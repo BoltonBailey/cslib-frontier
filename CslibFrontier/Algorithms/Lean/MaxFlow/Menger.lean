@@ -14,13 +14,8 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.E
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.VertexConnectivity
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Foundations.Data.Finset.CardCover
-import CslibFrontier.Foundations.Data.List.ConsecutivePairs
-import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Prod
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Menger's Theorem via Integral Max-Flow/Min-Cut
@@ -127,19 +122,14 @@ private theorem exists_cap_flowPaths (N : Network V) (hst : N.s ≠ N.t) :
   have hval' : f₀.cancel.value = (N.cutCapacity S : ℤ) := by rw [Network.Flow.value_cancel, hval]
   obtain ⟨P, hP, hcount⟩ := f₀.cancel.exists_flowPaths
   have hk : f₀.cancel.value.toNat = N.cutCapacity S := by omega
-  have hcap : ∀ u v, f₀.cancel u v ≤ N.cap u v := fun u v => f₀.cancel.le_cap u v
-  refine ⟨S, hScut.1, fun i => P (Fin.cast hk.symm i), fun i => ?_, fun u v => ?_, fun i j a b =>
-      ?_⟩
+  refine ⟨S, hScut.1, fun i => P (Fin.cast hk.symm i), fun i => ?_, fun u v => ?_,
+    fun i j a b hab hba => (f₀.cancel_eq_zero_or a b).elim
+      ((hP _).2.2.2 _ hab).ne' ((hP _).2.2.2 _ hba).ne'⟩
   · obtain ⟨hnd, hs, ht, hpos⟩ := hP (Fin.cast hk.symm i)
     exact ⟨hnd, hs, ht, List.isChain_iff_forall_mem_consecutivePairs.mpr fun e he =>
-      lt_of_lt_of_le (hpos e he) (hcap e.1 e.2)⟩
-  · refine (Finset.card_le_card_of_injOn (Fin.cast hk.symm)
-      (fun _ hi => by simpa using hi)
-      fun _ _ _ _ h => Fin.cast_injective _ h).trans ((hcount u v).trans (hcap u v))
-  · intro hab hba
-    have h1 := (hP (Fin.cast hk.symm i)).2.2.2 _ hab
-    have h2 := (hP (Fin.cast hk.symm j)).2.2.2 _ hba
-    exact (f₀.cancel_eq_zero_or a b).elim h1.ne' h2.ne'
+      lt_of_lt_of_le (hpos e he) (f₀.cancel.le_cap e.1 e.2)⟩
+  · exact (Finset.card_le_card_of_injOn (Fin.cast hk.symm) (fun _ hi => by simpa using hi)
+      fun _ _ _ _ h => Fin.cast_injective _ h).trans ((hcount u v).trans (f₀.cancel.le_cap u v))
 
 omit [Fintype V] [DecidableEq V] in
 /-- **Weak duality for capacity-constrained paths**: if `k` simple `s`–`t` paths use each arc
@@ -178,18 +168,16 @@ has capacity at least `k`. -/
 theorem exists_arcCap_iff_forall_isCut (N : Network V) (k : ℕ) :
     (∃ P : Fin k → List V, (∀ i, N.posCapDigraph.IsDipath N.s N.t (P i)) ∧
       ∀ u v, (Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs).card ≤ N.cap u v) ↔
-      ∀ S : Finset V, N.IsCut S → k ≤ N.cutCapacity S := by
-  constructor
-  · rintro ⟨P, hP, hcap⟩ S hS; exact card_le_cutCapacity_of_cap hP hcap hS
-  · intro h
+      ∀ S : Finset V, N.IsCut S → k ≤ N.cutCapacity S :=
+  ⟨fun ⟨_, hP, hcap⟩ _ hS => card_le_cutCapacity_of_cap hP hcap hS, fun h => by
     by_cases hst : N.s = N.t
     · exact ⟨fun _ => [N.s], fun _ =>
         ⟨List.nodup_singleton _, rfl, by simp [hst], List.isChain_singleton _⟩, fun _ _ => by simp⟩
     · obtain ⟨S, hS, P, hP, hcap⟩ := exists_arcCap_eq_cutCapacity N hst
       have hk : k ≤ N.cutCapacity S := h S hS
-      refine ⟨fun i => P (Fin.castLE hk i), fun i => hP _, fun u v =>
+      exact ⟨fun i => P (Fin.castLE hk i), fun _ => hP _, fun u v =>
         (Finset.card_le_card_of_injOn (Fin.castLE hk) (fun _ hi => by simpa using hi)
-          fun _ _ _ _ h' => Fin.castLE_injective hk h').trans (hcap u v)⟩
+          fun _ _ _ _ h' => Fin.castLE_injective hk h').trans (hcap u v)⟩⟩
 
 end CapAndArc
 
@@ -210,21 +198,12 @@ private noncomputable def multiNetwork [DecidableEq V] [Fintype E]
 private theorem cutCapacity_multiNetwork [Fintype V] [DecidableEq V] [Fintype E] (s t : V)
     (S : Finset V) :
     (multiNetwork src tgt s t).cutCapacity S = (Multidigraph.outArcs src tgt S).card := by
-  classical
-  have hunion : Multidigraph.outArcs src tgt S =
-      S.biUnion fun u => (Finset.univ \ S).biUnion fun v =>
-        Finset.univ.filter fun e => src e = u ∧ tgt e = v := by
-    ext e; simp [Multidigraph.mem_outArcs]
-  rw [hunion, Finset.card_biUnion]
-  · simp only [Network.cutCapacity, multiNetwork]
-    refine Finset.sum_congr rfl fun _ _ => (Finset.card_biUnion fun _ _ _ _ hne =>
-      Finset.disjoint_left.mpr fun _ he he' => hne ?_).symm
-    simp only [Finset.mem_filter] at he he'; exact he.2.2.symm.trans he'.2.2
-  · intro u _ u' _ hne
-    refine Finset.disjoint_left.mpr fun e he he' => ?_
-    simp only [Finset.mem_biUnion, Finset.mem_filter] at he he'
-    obtain ⟨_, _, _, heu, _⟩ := he; obtain ⟨_, _, _, heu', _⟩ := he'
-    exact hne (heu.symm.trans heu')
+  simp only [Network.cutCapacity, multiNetwork, Multidigraph.outArcs, Finset.card_filter]
+  trans ∑ e : E, ∑ u ∈ S, ∑ v ∈ Finset.univ \ S, if src e = u ∧ tgt e = v then 1 else 0
+  · simp_rw [Finset.sum_comm (s := Finset.univ \ S)]
+    exact Finset.sum_comm
+  · refine Finset.sum_congr rfl fun e _ => ?_
+    simp [ite_and, Finset.sum_ite_irrel]
 
 /-- **Menger's theorem, directed multidigraph arc-disjoint form, with a matching cut**
 ([Menger1927]; [Schrijver2017], §4.1, Corollary 4.1b for directed multigraphs): for distinct
@@ -240,32 +219,29 @@ theorem exists_multidigraph_arcDisjoint_eq_outArcs [Finite V] [DecidableEq V] [F
   have := Fintype.ofFinite V
   obtain ⟨S, hS, P, hP, hcap⟩ := exists_arcCap_eq_cutCapacity (multiNetwork src tgt s t) hst
   have hcard := cutCapacity_multiNetwork src tgt s t S
-  let I (u v : V) : Finset (Fin ((multiNetwork src tgt s t).cutCapacity S)) :=
-    Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs
-  let A (u v : V) : Finset E := Finset.univ.filter fun e => src e = u ∧ tgt e = v
-  let pick (u v : V) i (hi : i ∈ I u v) : E :=
-    ((A u v).equivFin.symm (Fin.castLE (hcap u v) ((I u v).equivFin ⟨i, hi⟩))).val
-  have hpick_st : ∀ u v i (hi : i ∈ I u v), src (pick u v i hi) = u ∧ tgt (pick u v i hi) = v :=
-    fun u v i hi => (Finset.mem_filter.mp
-      ((A u v).equivFin.symm (Fin.castLE (hcap u v) ((I u v).equivFin ⟨i, hi⟩))).property).2
-  have hpick_inj : ∀ u₁ v₁ i₁ hi₁ u₂ v₂ i₂ hi₂,
-      pick u₁ v₁ i₁ hi₁ = pick u₂ v₂ i₂ hi₂ → i₁ = i₂ := by
-    intro u₁ v₁ i₁ hi₁ u₂ v₂ i₂ hi₂ heq
-    obtain rfl : u₁ = u₂ := (hpick_st _ _ _ hi₁).1.symm.trans (heq ▸ (hpick_st _ _ _ hi₂).1)
-    obtain rfl : v₁ = v₂ := (hpick_st _ _ _ hi₁).2.symm.trans (heq ▸ (hpick_st _ _ _ hi₂).2)
-    exact congrArg Subtype.val <| (((A u₁ v₁).equivFin.symm.injective.comp
-      (Fin.castLE_injective (hcap u₁ v₁))).comp (I u₁ v₁).equivFin.injective) (Subtype.ext heq)
-  let Q₀ (i : Fin ((multiNetwork src tgt s t).cutCapacity S)) : List E :=
-    ((P i).consecutivePairs).pmap
-      (fun e he => pick e.1 e.2 i (Finset.mem_filter.mpr ⟨Finset.mem_univ _, he⟩)) (fun _ he => he)
-  refine ⟨S, hS.1, hS.2, fun i => Q₀ (Fin.cast hcard.symm i), fun i => ?_, fun i j hij e hei hej =>
-      ?_⟩
-  · obtain ⟨hnd, hps, hpt, _⟩ := hP (Fin.cast hcard.symm i)
-    exact (Multidigraph.isDipath_pmap_zip_tail src tgt _
-      (fun e he => hpick_st e.1 e.2 _ _) hnd hps hpt (fun _ he => he)).1
-  · simp only [Q₀, List.mem_pmap] at hei hej
-    obtain ⟨p₁, hp₁, rfl⟩ := hei; obtain ⟨p₂, hp₂, heq⟩ := hej
-    exact hij (Fin.cast_injective _ (hpick_inj _ _ _ _ _ _ _ _ heq).symm)
+  let I (u v : V) := Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs
+  let A (u v : V) := Finset.univ.filter fun e : E => src e = u ∧ tgt e = v
+  let emb (u v : V) : I u v ↪ A u v :=
+    (I u v).equivFin.toEmbedding.trans
+      ((Fin.castLEEmb (hcap u v)).trans (A u v).equivFin.symm.toEmbedding)
+  have hpick (u v : V) (x : I u v) : src (emb u v x).val = u ∧ tgt (emb u v x).val = v :=
+    (Finset.mem_filter.mp (emb u v x).property).2
+  refine ⟨S, hS.1, hS.2, fun i => (P (Fin.cast hcard.symm i)).consecutivePairs.pmap
+      (fun e he => (emb e.1 e.2 ⟨Fin.cast hcard.symm i,
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _, he⟩⟩).val)
+      (fun _ he => he),
+    fun i => by
+      obtain ⟨hnd, hps, hpt, _⟩ := hP (Fin.cast hcard.symm i)
+      exact (Multidigraph.isDipath_pmap_zip_tail src tgt _
+        (fun e he => hpick e.1 e.2 _) hnd hps hpt (fun _ he => he)).1,
+    fun i j hij e hei hej => ?_⟩
+  obtain ⟨p₁, _, rfl⟩ := List.mem_pmap.mp hei
+  obtain ⟨p₂, _, heq⟩ := List.mem_pmap.mp hej
+  obtain rfl : p₁ = p₂ := Prod.ext
+    ((hpick _ _ _).1.symm.trans (heq ▸ (hpick _ _ _).1))
+    ((hpick _ _ _).2.symm.trans (heq ▸ (hpick _ _ _).2))
+  exact hij (Fin.cast_injective hcard.symm
+    (congrArg Subtype.val ((emb p₁.1 p₁.2).injective (Subtype.ext heq))).symm)
 
 /-- **Menger's theorem, directed multidigraph arc-disjoint form** ([Menger1927];
 [Schrijver2017], §4.1, Corollary 4.1b for directed multigraphs): in a finite multidigraph
@@ -279,20 +255,17 @@ theorem exists_multidigraph_arcDisjoint_iff_forall_isArcCut [Finite V] [Finite E
   classical
   have := Fintype.ofFinite V
   have := Fintype.ofFinite E
-  constructor
-  · rintro ⟨Q, hQ, hdisj⟩ C hC
-    exact Multidigraph.card_le_card_of_disjoint_of_isArcCut src tgt hQ hdisj hC
-  · intro h
-    by_cases hst : s = t
-    · subst hst
-      exact ⟨fun _ => [], fun _ => ⟨List.isChain_nil, List.nodup_singleton s,
-          fun _ h => by simp at h, fun _ => rfl, fun _ h => by simp at h⟩,
-        fun _ _ _ _ he => by simp at he⟩
-    · obtain ⟨S, hs, ht, Q, hQ, hdisj⟩ := exists_multidigraph_arcDisjoint_eq_outArcs src tgt hst
-      have hk : k ≤ (Multidigraph.outArcs src tgt S).card :=
-        h _ (Multidigraph.isArcCut_outArcs src tgt hs ht)
-      exact ⟨fun i => Q (Fin.castLE hk i), fun i => hQ _,
-        fun _ _ hij => hdisj ((Fin.castLE_injective hk).ne hij)⟩
+  refine ⟨fun ⟨_, hQ, hdisj⟩ _ hC =>
+      Multidigraph.card_le_card_of_disjoint_of_isArcCut src tgt hQ hdisj hC, fun h => ?_⟩
+  by_cases hst : s = t
+  · subst hst
+    exact ⟨fun _ => [], fun _ => ⟨List.isChain_nil, List.nodup_singleton s,
+        fun _ h => by simp at h, fun _ => rfl, fun _ h => by simp at h⟩,
+      fun _ _ _ _ he => by simp at he⟩
+  · obtain ⟨S, hs, ht, Q, hQ, hdisj⟩ := exists_multidigraph_arcDisjoint_eq_outArcs src tgt hst
+    have hk := h _ (Multidigraph.isArcCut_outArcs src tgt hs ht)
+    exact ⟨fun i => Q (Fin.castLE hk i), fun _ => hQ _,
+      fun _ _ hij => hdisj ((Fin.castLE_injective hk).ne hij)⟩
 
 end Multidigraph
 
@@ -324,19 +297,17 @@ private theorem exists_unit_flowPaths (G : Digraph V) [DecidableRel G.Adj] {s t 
       ∀ i j a b, (a, b) ∈ (P i).consecutivePairs → (b, a) ∉ (P j).consecutivePairs := by
   obtain ⟨S, hScut, P, hP, hcap, hanti⟩ := exists_cap_flowPaths (unitNetwork G s t) hst
   have hk := cutCapacity_unitNetwork G s t S
-  have hadj : ∀ i, ∀ e ∈ (P i).consecutivePairs, G.Adj e.1 e.2 := fun i e he => by
-    have hpos : 0 < (unitNetwork G s t).cap e.1 e.2 :=
-      (List.isChain_iff_forall_mem_consecutivePairs.mp (hP i).2.2.2) e he
-    simp only [unitNetwork] at hpos; split_ifs at hpos with h <;> [exact h; omega]
+  have hadj (i) (e) (he : e ∈ (P i).consecutivePairs) : G.Adj e.1 e.2 := by
+    have hpos := (List.isChain_iff_forall_mem_consecutivePairs.mp (hP i).2.2.2) e he
+    by_contra h
+    simp [Network.posCapDigraph, unitNetwork, h] at hpos
   refine ⟨S, hScut.1, hScut.2, fun i => P (Fin.cast hk.symm i),
     fun i => ⟨(hP _).1, (hP _).2.1, (hP _).2.2.1,
       List.isChain_iff_forall_mem_consecutivePairs.mpr (hadj _)⟩,
-    fun i j hij e hei hej => ?_, fun i j a b => hanti _ _ a b⟩
-  have h2 : 1 < (Finset.univ.filter fun l => (e.1, e.2) ∈ (P l).consecutivePairs).card :=
-    Finset.one_lt_card.mpr ⟨_, by simpa using hei, _, by simpa using hej,
-      fun h => hij (Fin.cast_injective _ h)⟩
-  have h1 : (unitNetwork G s t).cap e.1 e.2 = 1 := by simp [unitNetwork, hadj _ e hei]
-  have := hcap e.1 e.2; omega
+    fun i j hij e hei hej => hij <| Fin.cast_injective hk.symm <| Finset.card_le_one.mp
+      ((hcap e.1 e.2).trans (by simp [unitNetwork, hadj _ e hei]))
+      _ (by simpa using hei) _ (by simpa using hej),
+    fun i j a b => hanti _ _ a b⟩
 
 private theorem card_multidigraph_outArcs_arcSrc_arcTgt (G : Digraph V) [DecidableRel G.Adj]
     (S : Finset V) :
@@ -349,6 +320,25 @@ private theorem card_multidigraph_outArcs_arcSrc_arcTgt (G : Digraph V) [Decidab
       and_assoc]
   rw [← himg, Finset.card_map]
 
+omit [Fintype V] [DecidableEq V] in
+private theorem digraph_paths_of_multidigraph {G : Digraph V} {s t : V} {k : ℕ}
+    {Q : Fin k → List (Subtype fun e : V × V => G.Adj e.1 e.2)}
+    (hQ : ∀ i, Multidigraph.IsDipath (Multidigraph.arcSrc G) (Multidigraph.arcTgt G) s t (Q i))
+    (hdisj : Pairwise fun i j => (Q i).Disjoint (Q j)) :
+    let P : Fin k → List V := fun i => s :: (Q i).map (Multidigraph.arcTgt G)
+    (∀ i, G.IsDipath s t (P i)) ∧ Digraph.ArcDisjoint P := by
+  refine ⟨fun i => ⟨(hQ i).2.1, rfl, (hQ i).getLast?_vertices, by
+      have hc := (hQ i).isChain_toDigraph
+      rwa [Multidigraph.toDigraph_arcSrc_arcTgt] at hc⟩,
+    fun i j hij e hei hej => ?_⟩
+  change e ∈ (s :: (Q i).map (Multidigraph.arcTgt G)).consecutivePairs at hei
+  change e ∈ (s :: (Q j).map (Multidigraph.arcTgt G)).consecutivePairs at hej
+  rw [(hQ i).consecutivePairs_vertices, List.mem_map] at hei
+  rw [(hQ j).consecutivePairs_vertices, List.mem_map] at hej
+  obtain ⟨a₁, ha₁, rfl⟩ := hei
+  obtain ⟨a₂, ha₂, haEq⟩ := hej
+  exact hdisj hij ha₁ (Subtype.ext haEq.symm ▸ ha₂)
+
 /-- **Menger's theorem, directed arc-disjoint form, with a matching cut** ([Menger1927];
 [Schrijver2017], §4.1, Corollary 4.1b): for distinct `s`, `t` there are `(G.outArcs S).card`
 pairwise arc-disjoint directed `s`–`t` paths for some `S` with `s ∈ S`, `t ∉ S`. -/
@@ -359,19 +349,8 @@ theorem exists_arcDisjoint_eq_outArcs (G : Digraph V) [DecidableRel G.Adj] {s t 
   obtain ⟨S, hs, ht, Q, hQ, hdisj⟩ :=
     exists_multidigraph_arcDisjoint_eq_outArcs (Multidigraph.arcSrc G) (Multidigraph.arcTgt G) hst
   have hcard := card_multidigraph_outArcs_arcSrc_arcTgt G S
-  let P : Fin (G.outArcs S).card → List V :=
-    fun i => s :: (Q (Fin.cast hcard.symm i)).map (Multidigraph.arcTgt G)
-  refine ⟨S, hs, ht, P, fun i => ?_, fun i j hij e hei hej => ?_⟩
-  · have hQi := hQ (Fin.cast hcard.symm i)
-    exact ⟨hQi.2.1, rfl, hQi.getLast?_vertices,
-      Multidigraph.toDigraph_arcSrc_arcTgt G ▸ hQi.isChain_toDigraph⟩
-  · change e ∈ (P i).consecutivePairs at hei
-    change e ∈ (P j).consecutivePairs at hej
-    rw [(hQ _).consecutivePairs_vertices, List.mem_map] at hei
-    rw [(hQ _).consecutivePairs_vertices, List.mem_map] at hej
-    obtain ⟨a₁, ha₁, rfl⟩ := hei
-    obtain ⟨a₂, ha₂, haEq⟩ := hej
-    exact hdisj ((Fin.cast_injective _).ne hij) ha₁ (Subtype.ext haEq.symm ▸ ha₂)
+  exact ⟨S, hs, ht, _, digraph_paths_of_multidigraph (Q := fun i => Q (Fin.cast hcard.symm i))
+    (fun i => hQ _) fun _ _ hij => hdisj ((Fin.cast_injective _).ne hij)⟩
 
 omit [Fintype V] [DecidableEq V] in
 /-- **Menger's theorem, directed arc-disjoint form** ([Menger1927]; [Schrijver2017], §4.1,
@@ -382,33 +361,20 @@ theorem exists_arcDisjoint_iff_forall_isArcCut [Finite V] (G : Digraph V) (s t :
       ∀ C : Finset (V × V), G.IsArcCut s t C → k ≤ C.card := by
   classical
   have := Fintype.ofFinite V
-  constructor
-  · rintro ⟨P, hP, hdisj⟩ C hC; exact Digraph.card_le_card_of_arcDisjoint_of_isArcCut hP hdisj hC
-  · intro h
-    obtain ⟨Q, hQ, hdisj⟩ :=
-      (exists_multidigraph_arcDisjoint_iff_forall_isArcCut
-        (Multidigraph.arcSrc G) (Multidigraph.arcTgt G) s t k).mpr fun C' hC' => by
-          have hCut : G.IsArcCut s t (C'.map ⟨Subtype.val, Subtype.val_injective⟩) := by
-            intro p hp
-            obtain ⟨hq, -, hzip⟩ := Multidigraph.isDipath_pmap_zip_tail
-              (Multidigraph.arcSrc G) (Multidigraph.arcTgt G) (fun e he => ⟨e, he⟩)
-              (fun _ _ => ⟨rfl, rfl⟩) hp.1 hp.2.1 hp.2.2.1
-              (List.isChain_iff_forall_mem_consecutivePairs.mp hp.2.2.2)
-            obtain ⟨a, ha, haC'⟩ := hC' _ hq
-            exact ⟨a.val, hzip ▸ List.mem_map_of_mem ha, Finset.mem_map_of_mem _ haC'⟩
-          simpa using h _ hCut
-    refine ⟨fun i => s :: (Q i).map (Multidigraph.arcTgt G), fun i => ?_,
-      fun i j hij e hei hej => ?_⟩
-    · have hc := (hQ i).isChain_toDigraph
-      rw [Multidigraph.toDigraph_arcSrc_arcTgt] at hc
-      exact ⟨(hQ i).2.1, rfl, (hQ i).getLast?_vertices, hc⟩
-    change e ∈ (s :: (Q i).map (Multidigraph.arcTgt G)).consecutivePairs at hei
-    change e ∈ (s :: (Q j).map (Multidigraph.arcTgt G)).consecutivePairs at hej
-    rw [(hQ i).consecutivePairs_vertices, List.mem_map] at hei
-    rw [(hQ j).consecutivePairs_vertices, List.mem_map] at hej
-    obtain ⟨a₁, ha₁, rfl⟩ := hei
-    obtain ⟨a₂, ha₂, haEq⟩ := hej
-    exact hdisj hij ha₁ (Subtype.ext haEq.symm ▸ ha₂)
+  refine ⟨fun ⟨_, hP, hdisj⟩ _ hC => Digraph.card_le_card_of_arcDisjoint_of_isArcCut hP hdisj hC,
+    fun h => ?_⟩
+  obtain ⟨Q, hQ, hdisj⟩ :=
+    (exists_multidigraph_arcDisjoint_iff_forall_isArcCut
+      (Multidigraph.arcSrc G) (Multidigraph.arcTgt G) s t k).mpr fun C' hC' => by
+        have hCut : G.IsArcCut s t (C'.map ⟨Subtype.val, Subtype.val_injective⟩) := fun p hp => by
+          obtain ⟨hq, -, hzip⟩ := Multidigraph.isDipath_pmap_zip_tail
+            (Multidigraph.arcSrc G) (Multidigraph.arcTgt G) (fun e he => ⟨e, he⟩)
+            (fun _ _ => ⟨rfl, rfl⟩) hp.1 hp.2.1 hp.2.2.1
+            (List.isChain_iff_forall_mem_consecutivePairs.mp hp.2.2.2)
+          obtain ⟨a, ha, haC'⟩ := hC' _ hq
+          exact ⟨a.val, hzip ▸ List.mem_map_of_mem ha, Finset.mem_map_of_mem _ haC'⟩
+        simpa using h _ hCut
+  exact ⟨_, digraph_paths_of_multidigraph hQ hdisj⟩
 
 end CapAndArc
 
@@ -427,10 +393,12 @@ section Split
 
 variable [DecidableEq V] {G : Digraph V} [DecidableRel G.Adj] {s t : V}
 
+@[local simp]
 private theorem splitNetwork_cap_tf (u v : V) :
     (splitNetwork G s t).cap (u, true) (v, false) = if G.Adj u v then 2 else 0 := by
   simp [splitNetwork]
 
+@[local simp]
 private theorem splitNetwork_cap_ft (u v : V) :
     (splitNetwork G s t).cap (u, false) (v, true) =
       if u = v ∧ u ≠ s ∧ u ≠ t then 1 else 0 := by
@@ -448,17 +416,18 @@ private theorem split_flow_same (f : (splitNetwork G s t).Flow) (u v : V) (b : B
 
 private theorem split_flow_ft_le (f : (splitNetwork G s t).Flow) (v : V) :
     f (v, false) (v, true) ≤ 1 := by
-  have := (splitNetwork_cap_ft (G := G) (s := s) (t := t) v v) ▸ f.le_cap (v, false) (v, true)
+  have := f.le_cap (v, false) (v, true)
+  simp only [splitNetwork_cap_ft] at this
   split_ifs at this <;> omega
 
 private theorem split_flow_ft_ne (f : (splitNetwork G s t).Flow) {u v : V}
     (h : ¬ (u = v ∧ u ≠ s ∧ u ≠ t)) :
     f (u, false) (v, true) = 0 :=
-  split_flow_eq_zero f (by simp [splitNetwork_cap_ft, h])
+  split_flow_eq_zero f (by simp [h])
 
 private theorem split_flow_tf_zero (f : (splitNetwork G s t).Flow) {u v : V} (h : ¬ G.Adj u v) :
     f (u, true) (v, false) = 0 :=
-  split_flow_eq_zero f (by simp [splitNetwork_cap_tf, h])
+  split_flow_eq_zero f (by simp [h])
 
 omit [DecidableEq V] in
 private theorem sum_split {M : Type*} [AddCommMonoid M] (g : V × Bool → M) :
@@ -470,9 +439,8 @@ private theorem split_conserve (f : (splitNetwork G s t).Flow) (v : V) (b : Bool
     (hs : (v, b) ≠ (s, true)) (ht : (v, b) ≠ (t, false)) :
     ∑ w, f (w, !b) (v, b) = ∑ w, f (v, b) (w, !b) := by
   have hc := f.conserve (v, b) hs ht
-  change ∑ x, f x (v, b) = ∑ y, f (v, b) y at hc
-  cases b <;> simp only [sum_split, Bool.not_false, Bool.not_true, split_flow_same,
-    Finset.sum_const_zero, add_zero, zero_add] at hc ⊢ <;> exact hc
+  cases b <;> simpa only [sum_split, Bool.not_false, Bool.not_true, split_flow_same,
+    Finset.sum_const_zero, add_zero, zero_add] using hc
 
 /-- Flow entering the tail copy `(v, false)` all comes from head copies and leaves through the
 splitting arc. -/
@@ -480,7 +448,7 @@ private theorem split_inflow (f : (splitNetwork G s t).Flow) {v : V} (hvt : v �
     ∑ u, f (u, true) (v, false) = f (v, false) (v, true) := by
   rw [show ∑ u, f (u, true) (v, false) = ∑ w, f (v, false) (w, true) by
     simpa using split_conserve f v false (by simp) (by simp [hvt])]
-  exact Finset.sum_eq_single v (fun w _ hw => split_flow_ft_ne f fun h => hw h.1.symm) (by simp)
+  exact Finset.sum_eq_single v (fun _ _ hw => split_flow_ft_ne f fun h => hw h.1.symm) (by simp)
 
 /-- Flow leaving the head copy `(u, true)` all goes to tail copies and enters through the
 splitting arc. -/
@@ -488,14 +456,14 @@ private theorem split_outflow (f : (splitNetwork G s t).Flow) {u : V} (hus : u �
     ∑ v, f (u, true) (v, false) = f (u, false) (u, true) := by
   rw [show ∑ v, f (u, true) (v, false) = ∑ w, f (w, false) (u, true) by
     simpa using (split_conserve f u true (by simp [hus]) (by simp)).symm]
-  exact Finset.sum_eq_single u (fun w _ hw => split_flow_ft_ne f fun h => hw h.1) (by simp)
+  exact Finset.sum_eq_single u (fun _ _ hw => split_flow_ft_ne f fun h => hw h.1) (by simp)
 
 /-- Each arc of `G` carries at most one unit, except possibly a direct arc `s → t`. -/
 private theorem split_thru (f : (splitNetwork G s t).Flow) (hadj : ¬ G.Adj s t) (u v : V) :
     f (u, true) (v, false) ≤ 1 := by
-  by_cases hvt : v = t
-  · by_cases hus : u = s
-    · rw [hvt, hus, split_flow_tf_zero f hadj]; exact Nat.zero_le 1
+  rcases eq_or_ne v t with rfl | hvt
+  · rcases eq_or_ne u s with rfl | hus
+    · exact (split_flow_tf_zero f hadj).le.trans (Nat.zero_le 1)
     · exact (Finset.single_le_sum (f := fun w => f (u, true) (w, false))
         (fun _ _ => Nat.zero_le _) (Finset.mem_univ v)).trans
         ((split_outflow f hus).le.trans (split_flow_ft_le f u))
@@ -521,74 +489,61 @@ theorem exists_internallyDisjoint_eq_isVertexCut [Finite V] (G : Digraph V) {s t
   obtain ⟨hsR, htR⟩ : (s, true) ∈ f.reachableCut ∧ (t, false) ∉ f.reachableCut :=
     f.reachableCut_isCut hno
   have hval := f.value_eq_cutCapacity_reachableCut hno
-  have hprop : ∀ u v, G.Adj u v → (u, true) ∈ f.reachableCut → (v, false) ∈ f.reachableCut := by
-    intro u v huv hu
-    rw [Network.Flow.mem_reachableCut_iff] at hu ⊢
-    refine hu.tail ?_
-    have h1 := split_thru f hadj u v
-    change 0 < ((splitNetwork G s t).cap (u, true) (v, false) - f (u, true) (v, false)) +
-      f (v, false) (u, true)
-    simp only [splitNetwork_cap_tf, huv, ↓reduceIte]; omega
+  have hprop {u v} (huv : G.Adj u v) (hu : (u, true) ∈ f.reachableCut) :
+      (v, false) ∈ f.reachableCut :=
+    (f.mem_reachableCut_iff _).mpr <| ((f.mem_reachableCut_iff _).mp hu).tail <| by
+      have := split_thru f hadj u v
+      change 0 < ((splitNetwork G s t).cap (u, true) (v, false) - f (u, true) (v, false)) +
+        f (v, false) (u, true)
+      simp only [splitNetwork_cap_tf, huv, ↓reduceIte]
+      omega
   let T : Finset V := Finset.univ.filter fun v =>
     (v, false) ∈ f.reachableCut ∧ (v, true) ∉ f.reachableCut
-  have hT (v : V) : v ∈ T ↔ (v, false) ∈ f.reachableCut ∧ (v, true) ∉ f.reachableCut := by
-    simp [T]
-  have hsT : s ∉ T := fun h => ((hT s).mp h).2 hsR
-  have htT : t ∉ T := fun h => htR ((hT t).mp h).1
-  have hTcut : G.IsVertexCut s t T := by
-    refine ⟨hsT, htT, fun p ⟨_, hps, hpt, hchain⟩ => ?_⟩
-    rw [List.isChain_iff_forall_mem_consecutivePairs] at hchain
-    obtain ⟨e, he, hSe, hSe'⟩ := List.exists_mem_consecutivePairs_boundary
-      (fun v => (v, false) ∈ f.reachableCut ∨ v = s) hps hpt (Or.inr rfl)
-      (by rintro (h | h); exacts [htR h, hst h.symm])
-    have hna : (e.1, true) ∉ f.reachableCut := fun h => hSe' (Or.inl (hprop _ _ (hchain e he) h))
-    exact ⟨e.1, List.fst_mem_of_mem_consecutivePairs he,
-      (hT _).mpr ⟨hSe.elim id fun h => absurd (h ▸ hsR) hna, hna⟩⟩
+  have hTcut : G.IsVertexCut s t T := ⟨fun h => (Finset.mem_filter.mp h).2.2 hsR,
+    fun h => htR (Finset.mem_filter.mp h).2.1, fun p ⟨_, hps, hpt, hchain⟩ => by
+      obtain ⟨e, he, hSe, hSe'⟩ := List.exists_mem_consecutivePairs_boundary
+        (fun v => (v, false) ∈ f.reachableCut ∨ v = s) hps hpt (Or.inr rfl)
+        (by rintro (h | h); exacts [htR h, hst h.symm])
+      have hna : (e.1, true) ∉ f.reachableCut := fun h =>
+        hSe' (Or.inl (hprop (List.isChain_iff_forall_mem_consecutivePairs.mp hchain e he) h))
+      exact ⟨e.1, List.fst_mem_of_mem_consecutivePairs he, Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, hSe.elim id fun h => absurd (h ▸ hsR) hna, hna⟩⟩⟩
   have hTcap : T.card ≤ (splitNetwork G s t).cutCapacity f.reachableCut := by
-    have hsub : T.image (fun v => ((v, false), (v, true))) ⊆
-        f.reachableCut ×ˢ (Finset.univ \ f.reachableCut) := fun x hx => by
-      obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hx; simpa using (hT v).mp hv
-    have hone : ∀ v ∈ T, (splitNetwork G s t).cap (v, false) (v, true) = 1 := fun v hv => by
-      simp [splitNetwork_cap_ft, ne_of_mem_of_not_mem hv hsT, ne_of_mem_of_not_mem hv htT]
-    calc T.card = ∑ v ∈ T, (splitNetwork G s t).cap (v, false) (v, true) := by
-          rw [Finset.sum_congr rfl hone, Finset.sum_const, smul_eq_mul, mul_one]
-      _ = ∑ x ∈ T.image (fun v => ((v, false), (v, true))), (splitNetwork G s t).cap x.1 x.2 := by
-          rw [Finset.sum_image]; intro _ _ _ _ h; simpa using h
-      _ ≤ (splitNetwork G s t).cutCapacity f.reachableCut := by
-          rw [Network.cutCapacity, ← Finset.sum_product']; exact Finset.sum_le_sum_of_subset hsub
+    rw [Network.cutCapacity, ← Finset.sum_product']
+    refine le_trans (le_of_eq ?_) (Finset.sum_le_sum_of_subset (s := T.image fun v =>
+        ((v, false), (v, true))) fun _ hx =>
+      let ⟨_, hv, heq⟩ := Finset.mem_image.mp hx
+      heq ▸ by simpa using (Finset.mem_filter.mp hv).2)
+    rw [Finset.sum_image fun _ _ _ _ h => by simpa using h, Finset.card_eq_sum_ones]
+    exact Finset.sum_congr rfl fun v hv => by
+      simp [splitNetwork_cap_ft, ne_of_mem_of_not_mem hv hTcut.1, ne_of_mem_of_not_mem hv hTcut.2.1]
   let g : (unitNetwork G s t).Flow :=
     { toFun := fun u v => f (u, true) (v, false)
       le_cap := fun u v => by
-        change f (u, true) (v, false) ≤ if G.Adj u v then 1 else 0
+        dsimp only [unitNetwork]
         split_ifs with huv
         · exact split_thru f hadj u v
         · exact (split_flow_tf_zero f huv).le
-      conserve := fun v hvs hvt => by
-        show ∑ u, f (u, true) (v, false) = ∑ w, f (v, true) (w, false)
-        rw [split_inflow f hvt, split_outflow f hvs] }
+      conserve := fun v hvs hvt => (split_inflow f hvt).trans (split_outflow f hvs).symm }
   have hgval : g.value = f.value := by
-    have hin := split_inflow f hst; rw [split_flow_ft_ne f (fun h => h.2.1 rfl)] at hin
+    have hin := (split_inflow f hst).trans (split_flow_ft_ne f fun h => h.2.1 rfl)
     change (∑ w, (f (s, true) (w, false) : ℤ)) - ∑ u, (f (u, true) (s, false) : ℤ) =
       (∑ y, (f (s, true) y : ℤ)) - ∑ x, (f x (s, true) : ℤ)
     rw [sum_split (fun y => (f (s, true) y : ℤ)), sum_split (fun x => (f x (s, true) : ℤ))]
     simp [split_flow_same, split_flow_ft_ne f (fun h => h.2.1 h.1), ← Nat.cast_sum, hin]
   obtain ⟨P, hP, hcount⟩ := g.exists_flowPaths
-  have hPdi : ∀ i, G.IsDipath s t (P i) := fun i =>
+  have hPdi (i) : G.IsDipath s t (P i) :=
     ⟨(hP i).1, (hP i).2.1, (hP i).2.2.1,
       List.isChain_iff_forall_mem_consecutivePairs.mpr fun e he =>
-      by_contra fun hne => ((hP i).2.2.2 e he).ne'
-        (split_flow_tf_zero f hne)⟩
-  have hPdisj : Digraph.InternallyDisjoint s t P := by
-    intro i j hij v hvi hvj; by_contra hv; rw [not_or] at hv
-    have hle := card_filter_mem_le_sum P v
-      (fun l h => hv.1 (Option.some.inj (h.symm.trans (hP l).2.1))) (fun u w => g u w)
-      (fun u => hcount u v)
-    have h1 : ∑ u, g u v = f (v, false) (v, true) := split_inflow f hv.2
-    have h2 := split_flow_ft_le f v
-    have h3 : 1 < (Finset.univ.filter fun l => v ∈ P l).card :=
-      Finset.one_lt_card.mpr ⟨i, by simpa using hvi, j, by simpa using hvj, hij⟩
-    omega
-  have hle := Digraph.card_le_card_of_internallyDisjoint_of_isVertexCut hPdi hPdisj hTcut
+        by_contra fun hne => ((hP i).2.2.2 e he).ne' (split_flow_tf_zero f hne)⟩
+  have hPdisj : Digraph.InternallyDisjoint s t P := fun i j hij v hvi hvj => by_contra fun hv =>
+    let ⟨hvs, hvt⟩ := not_or.mp hv
+    hij <| Finset.card_le_one.mp
+      ((card_filter_mem_le_sum P v (fun l h => hvs (Option.some.inj (h.symm.trans (hP l).2.1)))
+        (fun u w => g u w) (fun u => hcount u v)).trans
+        ((split_inflow f hvt).le.trans (split_flow_ft_le f v)))
+      i (by simpa using hvi) j (by simpa using hvj)
+  have := Digraph.card_le_card_of_internallyDisjoint_of_isVertexCut hPdi hPdisj hTcut
   exact ⟨g.value.toNat, P, hPdi, hPdisj, T, hTcut, by omega⟩
 
 /-- **Menger's theorem, directed vertex form** ([Menger1927]; [Schrijver2017], §4.1,
@@ -600,21 +555,19 @@ theorem exists_internallyDisjoint_iff_forall_isVertexCut [Finite V] (G : Digraph
       ∀ T : Finset V, G.IsVertexCut s t T → k ≤ T.card := by
   classical
   have := Fintype.ofFinite V
-  constructor
-  · rintro ⟨P, hP, hdisj⟩ T hT
-    exact Digraph.card_le_card_of_internallyDisjoint_of_isVertexCut hP hdisj hT
-  · intro h
-    by_cases hst : s = t
-    · subst hst
-      exact ⟨fun _ => [s], fun _ => ⟨List.nodup_singleton s, rfl, rfl, List.isChain_singleton s⟩,
-        fun _ _ _ v hv _ => Or.inl (List.mem_singleton.mp hv)⟩
-    by_cases hadj : G.Adj s t
-    · exact ⟨fun _ => [s, t], fun _ => ⟨by simp [hst], rfl, rfl, by simp [hadj]⟩,
-        fun _ _ _ v hv _ => by simpa using hv⟩
-    obtain ⟨m, P, hP, hdisj, T, hT, hTm⟩ := exists_internallyDisjoint_eq_isVertexCut G hst hadj
-    have hk : k ≤ m := hTm ▸ h T hT
-    exact ⟨fun i => P (Fin.castLE hk i), fun i => hP _,
-      fun _ _ hij => hdisj ((Fin.castLE_injective hk).ne hij)⟩
+  refine ⟨fun ⟨_, hP, hdisj⟩ _ hT =>
+      Digraph.card_le_card_of_internallyDisjoint_of_isVertexCut hP hdisj hT, fun h => ?_⟩
+  by_cases hst : s = t
+  · subst hst
+    exact ⟨fun _ => [s], fun _ => ⟨List.nodup_singleton s, rfl, rfl, List.isChain_singleton s⟩,
+      fun _ _ _ _ hv _ => Or.inl (List.mem_singleton.mp hv)⟩
+  by_cases hadj : G.Adj s t
+  · exact ⟨fun _ => [s, t], fun _ => ⟨by simp [hst], rfl, rfl, by simp [hadj]⟩,
+      fun _ _ _ _ hv _ => by simpa using hv⟩
+  obtain ⟨_, P, hP, hdisj, T, hT, hTm⟩ := exists_internallyDisjoint_eq_isVertexCut G hst hadj
+  have hk := hTm ▸ h T hT
+  exact ⟨fun i => P (Fin.castLE hk i), fun _ => hP _,
+    fun _ _ hij => hdisj ((Fin.castLE_injective hk).ne hij)⟩
 
 /-! ### Set-to-set `A`–`B` Menger (directed) -/
 
@@ -627,65 +580,40 @@ private def extDigraph (G : Digraph V) (A B : Set V) : Digraph (Bool ⊕ V) wher
     | .inr u, .inr v => G.Adj u v
     | _, _ => False
 
-private theorem isChain_extDigraph_append {G : Digraph V} {A B : Set V} :
-    ∀ {p : List V} {b : V}, p ≠ [] → p.getLast? = some b → p.IsChain G.Adj → b ∈ B →
-      (p.map Sum.inr ++ [Sum.inl false]).IsChain (extDigraph G A B).Adj
-  | [], _, hne, _, _, _ => absurd rfl hne
-  | [x], b, _, hlast, _, hb => by
-    simp only [List.getLast?_singleton, Option.some.injEq] at hlast
-    subst hlast; simp [extDigraph, hb]
-  | x :: y :: rest, b, _, hlast, hchain, hb => by
-    rw [List.isChain_cons_cons] at hchain
-    simpa [List.map_cons, extDigraph, hchain.1] using isChain_extDigraph_append (A := A)
-      (p := y :: rest) (List.cons_ne_nil y rest) (by simpa using hlast) hchain.2 hb
-
-private theorem unwrap_extDigraph_mid {G : Digraph V} {A B : Set V} :
-    ∀ {r : List (Bool ⊕ V)}, r.Nodup → r.getLast? = some (Sum.inl false) →
-      r.IsChain (extDigraph G A B).Adj → ∀ {u : V}, r.head? = some (Sum.inr u) →
-      ∃ Q : List V, r = Q.map Sum.inr ++ [Sum.inl false] ∧ Q.Nodup ∧ Q.head? = some u ∧
-        (∃ b ∈ B, Q.getLast? = some b) ∧ Q.IsChain G.Adj
-  | [], _, _, _, _, hhead => by simp at hhead
-  | [Sum.inr _], _, hlast, _, _, _ => by simp at hlast
-  | [Sum.inl _], _, _, _, _, hhead => by simp at hhead
-  | Sum.inl _ :: _, _, _, _, _, hhead => by simp at hhead
-  | Sum.inr u :: Sum.inl c :: rest, _, _, hchain, w, hhead => by
-    obtain rfl : u = w := by simpa using hhead
-    rw [List.isChain_cons_cons] at hchain
-    rcases c with _ | _
-    · cases rest with
-      | nil => exact ⟨[u], rfl, List.nodup_singleton _, rfl, ⟨u, hchain.1, rfl⟩,
-          List.isChain_singleton _⟩
-      | cons _ _ => exact absurd (List.isChain_cons_cons.mp hchain.2).1 (by simp [extDigraph])
-    · exact absurd hchain.1 (by simp [extDigraph])
-  | Sum.inr u :: Sum.inr v :: rest, hnd, hlast, hchain, w, hhead => by
-    obtain rfl : u = w := by simpa using hhead
-    rw [List.isChain_cons_cons] at hchain
-    obtain ⟨hu, hnd'⟩ := List.nodup_cons.mp hnd
-    obtain ⟨Q, hQeq, hQnd, hQhead, ⟨b, hbB, hQlast⟩, hQchain⟩ :=
-      unwrap_extDigraph_mid hnd' (by simpa using hlast) hchain.2 rfl
-    rcases Q with _ | ⟨q₀, qs⟩
-    · simp at hQhead
-    · obtain rfl : q₀ = v := by simpa using hQhead
-      refine ⟨u :: q₀ :: qs, by simp [hQeq], List.nodup_cons.mpr ⟨fun h => hu ?_, hQnd⟩, rfl,
-        ⟨b, hbB, by simpa using hQlast⟩, List.isChain_cons_cons.mpr ⟨hchain.1, hQchain⟩⟩
-      rw [hQeq, List.mem_append, List.mem_map]
-      exact Or.inl ⟨u, h, rfl⟩
-
 private theorem unwrap_extDigraph_dipath {G : Digraph V} {A B : Set V} {p : List (Bool ⊕ V)}
     (hp : (extDigraph G A B).IsDipath (Sum.inl true) (Sum.inl false) p) :
     ∃ Q : List V, p = Sum.inl true :: (Q.map Sum.inr ++ [Sum.inl false]) ∧
       ∃ a ∈ A, ∃ b ∈ B, G.IsDipath a b Q := by
   obtain ⟨hnd, hhead, hlast, hchain⟩ := hp
-  rcases p with _ | ⟨x, p⟩
-  · simp at hhead
-  obtain rfl : x = Sum.inl true := by simpa using hhead
-  rcases p with _ | ⟨_ | a, r'⟩
-  · simp at hlast
-  all_goals rw [List.isChain_cons_cons] at hchain
-  · exact absurd hchain.1 (by cases ‹Bool› <;> simp [extDigraph])
-  obtain ⟨Q, hQeq, hQnd, hQhead, ⟨b, hbB, hQlast⟩, hQchain⟩ :=
-    unwrap_extDigraph_mid (List.nodup_cons.mp hnd).2 (by simpa using hlast) hchain.2 rfl
-  exact ⟨Q, by simp [hQeq], a, hchain.1, b, hbB, hQnd, hQhead, hQlast, hQchain⟩
+  obtain ⟨r, rfl⟩ := List.head?_eq_some_iff.mp hhead
+  obtain ⟨hnd_t, hnd_r⟩ := List.nodup_cons.mp hnd
+  obtain ⟨mid, rfl⟩ := List.getLast?_eq_some_iff.mp
+    (show r.getLast? = some (Sum.inl false) by cases r <;> simp_all)
+  have hmid : ∃ Q : List V, mid = Q.map Sum.inr := by
+    have hnot : ∀ z ∈ mid, z ≠ Sum.inl true ∧ z ≠ Sum.inl false := fun z hz =>
+      ⟨fun h => hnd_t (h ▸ List.mem_append_left _ hz),
+        fun h => (List.nodup_append.mp hnd_r).2.2 _ hz _ List.mem_cons_self h⟩
+    clear hnd hhead hlast hchain hnd_t hnd_r
+    induction mid with
+    | nil => exact ⟨[], rfl⟩
+    | cons z zs ih => match z with
+      | .inl false => exact absurd rfl (hnot _ List.mem_cons_self).2
+      | .inl true => exact absurd rfl (hnot _ List.mem_cons_self).1
+      | .inr v =>
+        let ⟨Q, hQ⟩ := ih fun w hw => hnot w (List.mem_cons_of_mem _ hw)
+        exact ⟨v :: Q, hQ ▸ rfl⟩
+  obtain ⟨Q, rfl⟩ := hmid
+  rw [List.isChain_cons, List.isChain_append, List.isChain_map] at hchain
+  obtain ⟨hfirst, hQchain, -, hlast_adj⟩ := hchain
+  rcases Q with _ | ⟨a, qs⟩
+  · exact absurd (hfirst _ rfl) (by simp [extDigraph])
+  obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (List.getLast?_isSome.mpr (List.cons_ne_nil a qs))
+  exact ⟨a :: qs, rfl, a, by simpa [extDigraph] using hfirst _ rfl, b,
+    by
+      simpa [extDigraph] using hlast_adj (Sum.inr b)
+        (show ((a :: qs).map Sum.inr).getLast? = some (Sum.inr b) by
+          simp only [List.getLast?_map, hb, Option.map_some]) _ rfl,
+    List.Nodup.of_map Sum.inr (List.nodup_append.mp hnd_r).1, rfl, hb, hQchain⟩
 
 /-- **Menger's theorem, directed `A`–`B` vertex-disjoint form, with a matching separator**
 ([Menger1927]; [Schrijver2017], §4.1, Theorem 4.1): in a finite digraph, for any vertex sets
@@ -706,27 +634,25 @@ theorem exists_vertexDisjoint_eq_isSeparator [Finite V] (G : Digraph V) (A B : S
     have hmap : Y.map ⟨Sum.inr, Sum.inr_injective⟩ = T := by
       ext (⟨_ | _⟩ | v) <;> simp [Y, hTcut.1, hTcut.2.1]
     rw [← Finset.card_map ⟨Sum.inr, Sum.inr_injective⟩, hmap, hTm]
-  have hYsep : G.IsSeparator A B ↑Y := by
-    intro u hu v hv p ⟨hpnd, hps, hpt, hpchain⟩
-    rcases p with _ | ⟨x, xs⟩
-    · simp at hps
-    obtain rfl : x = u := by simpa using hps
-    let p' : List (Bool ⊕ V) := Sum.inl true :: ((x :: xs).map Sum.inr ++ [Sum.inl false])
-    have hp'nd : p'.Nodup := List.nodup_cons.mpr
-      ⟨by simp, List.nodup_append.mpr ⟨hpnd.map Sum.inr_injective, List.nodup_singleton _,
-        fun _ h₁ _ h₂ => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp h₁; simp_all⟩⟩
-    have hp'chain : p'.IsChain (extDigraph G A B).Adj := List.isChain_cons_cons.mpr
-      ⟨hu, isChain_extDigraph_append (List.cons_ne_nil _ _) hpt hpchain hv⟩
-    obtain ⟨z, hz, hzT⟩ := hTcut.2.2 p' ⟨hp'nd, rfl, by simp [p', List.getLast?_cons], hp'chain⟩
-    simp only [p', List.mem_cons, List.mem_append, List.mem_map, List.mem_nil_iff, or_false] at hz
-    rcases hz with rfl | ⟨w, hwp, rfl⟩ | rfl
-    · exact absurd hzT hTcut.1
-    · exact ⟨w, List.mem_cons.mpr hwp, by simpa [Y] using hzT⟩
-    · exact absurd hzT hTcut.2.1
-  refine ⟨m, Q, fun i => ⟨a i, ha i, b i, hb i, hQ i⟩, fun i j hij v hvi hvj => ?_, Y, hYsep,
-    hYcard⟩
-  rcases hdisj₀ hij (Sum.inr v) (by simp [hQeq i, hvi]) (by simp [hQeq j, hvj]) with h | h <;>
-    simp at h
+  refine ⟨m, Q, fun i => ⟨a i, ha i, b i, hb i, hQ i⟩,
+    fun i j hij v hvi hvj => by
+      rcases hdisj₀ hij (Sum.inr v) (by simp [hQeq i, hvi]) (by simp [hQeq j, hvj]) with h | h <;>
+        simp at h,
+    Y, fun u hu v hv p ⟨hpnd, hps, hpt, hpchain⟩ => ?_, hYcard⟩
+  obtain ⟨xs, rfl⟩ := List.head?_eq_some_iff.mp hps
+  let p' : List (Bool ⊕ V) := Sum.inl true :: ((u :: xs).map Sum.inr ++ [Sum.inl false])
+  obtain ⟨z, hz, hzT⟩ := hTcut.2.2 p'
+    ⟨List.nodup_cons.mpr ⟨by simp, List.nodup_append.mpr
+        ⟨hpnd.map Sum.inr_injective, List.nodup_singleton _, by simp⟩⟩,
+      rfl, by simp [p', List.getLast?_cons], by
+        rw [List.isChain_cons, List.isChain_append, List.isChain_map, List.getLast?_map, hpt]
+        exact ⟨by simp [extDigraph, hu], hpchain, List.isChain_singleton _,
+          by simp [extDigraph, hv]⟩⟩
+  simp only [p', List.mem_cons, List.mem_append, List.mem_map, List.mem_nil_iff, or_false] at hz
+  rcases hz with rfl | ⟨w, hwp, rfl⟩ | rfl
+  · exact absurd hzT hTcut.1
+  · exact ⟨w, List.mem_cons.mpr hwp, by simpa [Y] using hzT⟩
+  · exact absurd hzT hTcut.2.1
 
 /-- **Menger's theorem, directed `A`–`B` vertex-disjoint form** ([Menger1927]; [Schrijver2017],
 §4.1, Theorem 4.1): in a finite digraph, there are `k` pairwise vertex-disjoint directed `A`–`B`
@@ -736,14 +662,12 @@ theorem exists_vertexDisjoint_iff_forall_isSeparator [Finite V] (G : Digraph V)
     (∃ P : Fin k → List V,
       (∀ i, ∃ a ∈ A, ∃ b ∈ B, G.IsDipath a b (P i)) ∧
       Pairwise fun i j => (P i).Disjoint (P j)) ↔
-      ∀ Y : Finset V, G.IsSeparator A B ↑Y → k ≤ Y.card := by
-  constructor
-  · rintro ⟨P, hP, hdisj⟩ Y hY; exact Digraph.card_le_card_of_disjoint_of_isSeparator hP hdisj hY
-  · intro h
-    obtain ⟨m, P, hP, hdisj, Y, hY, hYm⟩ := exists_vertexDisjoint_eq_isSeparator G A B
-    have hk : k ≤ m := hYm ▸ h Y hY
-    exact ⟨fun i => P (Fin.castLE hk i), fun i => hP _,
-      fun _ _ hij => hdisj ((Fin.castLE_injective hk).ne hij)⟩
+      ∀ Y : Finset V, G.IsSeparator A B ↑Y → k ≤ Y.card :=
+  ⟨fun ⟨_, hP, hdisj⟩ _ hY => Digraph.card_le_card_of_disjoint_of_isSeparator hP hdisj hY, fun h =>
+    let ⟨_, P, hP, hdisj, Y, hY, hYm⟩ := exists_vertexDisjoint_eq_isSeparator G A B
+    let hk := hYm ▸ h Y hY
+    ⟨fun i => P (Fin.castLE hk i), fun _ => hP _,
+      fun _ _ hij => hdisj ((Fin.castLE_injective hk).ne hij)⟩⟩
 
 end Directed
 
@@ -759,20 +683,19 @@ variable {V : Type*}
 private def toDigraph (G : SimpleGraph V) : Digraph V := ⟨G.Adj⟩
 
 private theorem isDipath_support {G : SimpleGraph V} {u v : V} {w : G.Walk u v}
-    (hw : w.IsPath) : (toDigraph G).IsDipath u v w.support := by
-  refine ⟨hw.support_nodup, ?_, ?_, w.isChain_adj_support⟩
-  · rw [List.head?_eq_some_head (Walk.support_ne_nil w), Walk.head_support]
-  · rw [List.getLast?_eq_some_getLast (Walk.support_ne_nil w), Walk.getLast_support]
+    (hw : w.IsPath) : (toDigraph G).IsDipath u v w.support :=
+  ⟨hw.support_nodup, by simp [List.head?_eq_some_head (Walk.support_ne_nil w)],
+    by simp [List.getLast?_eq_some_getLast (Walk.support_ne_nil w)], w.isChain_adj_support⟩
 
 private theorem exists_walk_of_isDipath {G : SimpleGraph V} {u v : V} {p : List V}
     (hp : (toDigraph G).IsDipath u v p) : ∃ w : G.Walk u v, w.IsPath ∧ w.support = p := by
   obtain ⟨hnd, hu, hv, hchain⟩ := hp
   have hchain' : p.IsChain G.Adj := hchain
   have hne : p ≠ [] := fun h => by simp [h] at hu
-  refine ⟨(Walk.ofSupport p hne hchain').copy
+  exact ⟨(Walk.ofSupport p hne hchain').copy
       (Option.some.inj (by rwa [← List.head?_eq_some_head hne]))
       (Option.some.inj (by rwa [← List.getLast?_eq_some_getLast hne])),
-    by rw [Walk.isPath_copy]; exact Walk.IsPath.mk' (by rw [Walk.support_ofSupport]; exact hnd),
+    (Walk.isPath_copy ..).mpr (Walk.IsPath.mk' (by rw [Walk.support_ofSupport]; exact hnd)),
     by rw [Walk.support_copy, Walk.support_ofSupport]⟩
 
 /-- **Menger's theorem, undirected edge form, with a matching cut** ([Menger1927];
@@ -792,21 +715,19 @@ theorem exists_edgeDisjoint_eq_not_reachable [Finite V] (G : SimpleGraph V) {u v
     induction w with
     | nil => simp
     | cons _ p ih => cases p <;> simp [Walk.edges_cons, Walk.support_cons, *]
-  have hWdisj : Pairwise fun i j => ∀ e ∈ (W i).edges, e ∉ (W j).edges := by
-    intro i j hij e hei hej
-    rw [hedges, hWs i] at hei; rw [hedges, hWs j] at hej
-    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hei; obtain ⟨b, hb, hab⟩ := List.mem_map.mp hej
-    rcases Sym2.eq_iff.mp hab with ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact hdisj hij a ha (Prod.ext h1 h2 ▸ hb)
-    · exact hanti i j a.1 a.2 ha ((Prod.ext h1 h2 : b = (a.2, a.1)) ▸ hb)
+  have hWdisj : Pairwise fun i j => ∀ e ∈ (W i).edges, e ∉ (W j).edges := fun i j hij e hei hej =>
+    let ⟨a, ha, h1⟩ := List.mem_map.mp (hWs i ▸ hedges (W i) ▸ hei)
+    let ⟨b, hb, h2⟩ := List.mem_map.mp (hWs j ▸ hedges (W j) ▸ hej)
+    (Sym2.eq_iff.mp (h2.trans h1.symm)).elim
+      (fun ⟨ha1, ha2⟩ => hdisj hij a ha (Prod.ext ha1 ha2 ▸ hb))
+      fun ⟨ha1, ha2⟩ => hanti i j a.1 a.2 ha ((Prod.ext ha1 ha2 : b = (a.2, a.1)) ▸ hb)
   let C : Finset (Sym2 V) := ((toDigraph G).outArcs S).image fun e => s(e.1, e.2)
   have hCreach : ¬ (G.deleteEdges ↑C).Reachable u v :=
     not_reachable_deleteEdges_of_forall_adj (S := ↑S) hu hv fun x hx y hxy hy =>
       Finset.mem_coe.mpr (Finset.mem_image.mpr ⟨(x, y), Digraph.mem_outArcs.mpr ⟨hx, hy, hxy⟩, rfl⟩)
-  have hle : ((toDigraph G).outArcs S).card ≤ C.card := by
+  exact ⟨_, W, hW, hWdisj, C, le_antisymm Finset.card_image_le (by
     simpa [Set.encard_coe_eq_coe_finsetCard] using
-      le_encard_of_edgeDisjoint_of_not_reachable W hWdisj hCreach
-  exact ⟨_, W, hW, hWdisj, C, le_antisymm Finset.card_image_le hle, hCreach⟩
+      le_encard_of_edgeDisjoint_of_not_reachable W hWdisj hCreach), hCreach⟩
 
 /-- **Menger's theorem, undirected edge form** ([Menger1927]; [Diestel2025],
 Corollary 3.3.5 (ii)): in a finite simple graph, `u` and `v` are `k`-edge-reachable if and only
@@ -814,25 +735,23 @@ if there are `k` pairwise edge-disjoint `u`–`v` paths. -/
 theorem isEdgeReachable_iff_exists_edgeDisjoint [Finite V] (G : SimpleGraph V) (u v : V)
     (k : ℕ) :
     G.IsEdgeReachable k u v ↔ ∃ W : Fin k → G.Walk u v, (∀ i, (W i).IsPath) ∧
-      Pairwise fun i j => ∀ e ∈ (W i).edges, e ∉ (W j).edges := by
-  constructor
-  · intro h
+      Pairwise fun i j => ∀ e ∈ (W i).edges, e ∉ (W j).edges :=
+  ⟨fun h => (by
     by_cases huv : u = v
     · subst huv
       exact ⟨fun _ => Walk.nil, fun _ => Walk.IsPath.nil, fun _ _ _ _ he => by simp at he⟩
-    · obtain ⟨m, W, hW, hdisj, C, hCm, hC⟩ := exists_edgeDisjoint_eq_not_reachable G huv
-      have hk : k ≤ m := not_lt.mp fun hlt =>
+    · obtain ⟨_, W, hW, hdisj, C, hCm, hC⟩ := exists_edgeDisjoint_eq_not_reachable G huv
+      have hk := not_lt.mp fun hlt =>
         hC (h (by rw [Set.encard_coe_eq_coe_finsetCard, hCm]; exact_mod_cast hlt))
-      exact ⟨fun i => W (Fin.castLE hk i), fun i => hW _,
-        fun _ _ hij => hdisj ((Fin.castLE_injective hk).ne hij)⟩
-  · rintro ⟨W, -, hdisj⟩ s hs
-    by_contra hreach
-    exact absurd hs (not_lt.mpr (le_encard_of_edgeDisjoint_of_not_reachable W hdisj hreach))
+      exact ⟨fun i => W (Fin.castLE hk i), fun _ => hW _,
+        fun _ _ hij => hdisj ((Fin.castLE_injective hk).ne hij)⟩),
+   fun ⟨W, _, hdisj⟩ _ hs => by_contra fun hreach =>
+    absurd hs (not_lt.mpr (le_encard_of_edgeDisjoint_of_not_reachable W hdisj hreach))⟩
 
 private theorem isVertexSeparator_iff_isVertexCut {G : SimpleGraph V} {u v : V} {T : Finset V} :
     G.IsVertexSeparator u v T ↔ (toDigraph G).IsVertexCut u v T :=
-  ⟨fun ⟨hu, hv, h⟩ => ⟨hu, hv, fun _ hp => by
-      obtain ⟨w, hw, rfl⟩ := exists_walk_of_isDipath hp; exact h w hw⟩,
+  ⟨fun ⟨hu, hv, h⟩ => ⟨hu, hv, fun _ hp =>
+      let ⟨w, hw, hws⟩ := exists_walk_of_isDipath hp; hws ▸ h w hw⟩,
    fun ⟨hu, hv, h⟩ => ⟨hu, hv, fun _ hw => h _ (isDipath_support hw)⟩⟩
 
 /-- **Menger's theorem, undirected vertex form, with a matching separator** ([Menger1927];
@@ -855,24 +774,21 @@ Corollary 3.3.5 (i)): in a finite simple graph there are `k` pairwise internally
 theorem exists_internallyDisjoint_iff_forall_isVertexSeparator [Finite V] (G : SimpleGraph V)
     (u v : V) (k : ℕ) :
     (∃ W : Fin k → G.Walk u v, (∀ i, (W i).IsPath) ∧ SimpleGraph.InternallyDisjoint W) ↔
-      ∀ T : Finset V, G.IsVertexSeparator u v T → k ≤ T.card := by
-  constructor
-  · rintro ⟨W, _, hdisj⟩ T hT
-    exact card_le_card_of_internallyDisjoint_of_isVertexSeparator hdisj hT
-  · intro h
+      ∀ T : Finset V, G.IsVertexSeparator u v T → k ≤ T.card :=
+  ⟨fun ⟨_, _, hdisj⟩ _ hT => card_le_card_of_internallyDisjoint_of_isVertexSeparator hdisj hT,
+   fun h => by
     obtain ⟨P, hP, hdisj⟩ := (exists_internallyDisjoint_iff_forall_isVertexCut _ u v k).mpr
       fun T hT => h T (isVertexSeparator_iff_isVertexCut.mpr hT)
     choose W hW hWs using fun i => exists_walk_of_isDipath (hP i)
-    exact ⟨W, hW, fun i j hij x hxi hxj => hdisj hij x (hWs i ▸ hxi) (hWs j ▸ hxj)⟩
+    exact ⟨W, hW, fun i j hij x hxi hxj => hdisj hij x (hWs i ▸ hxi) (hWs j ▸ hxj)⟩⟩
 
 /-! ### Undirected `A`–`B` Menger -/
 
 private theorem isSeparator_simpleGraph_iff_toDigraph {G : SimpleGraph V} {A B Y : Set V} :
-    IsSeparator G A B Y ↔ (toDigraph G).IsSeparator A B Y := by
-  rw [SimpleGraph.isSeparator_iff_forall_isPath]
-  exact ⟨fun h _ ha _ hb _ hp => by
-      obtain ⟨w, hw, rfl⟩ := exists_walk_of_isDipath hp; exact h ha hb w hw,
-    fun h _ ha _ hb w hw => h ha hb w.support (isDipath_support hw)⟩
+    IsSeparator G A B Y ↔ (toDigraph G).IsSeparator A B Y :=
+  SimpleGraph.isSeparator_iff_forall_isPath.trans
+    ⟨fun h _ ha _ hb _ hp => let ⟨w, hw, hws⟩ := exists_walk_of_isDipath hp; hws ▸ h ha hb w hw,
+     fun h _ ha _ hb w hw => h ha hb w.support (isDipath_support hw)⟩
 
 /-- **Menger's theorem, undirected `A`–`B` set form, with a matching separator** ([Menger1927];
 [Diestel2025], Theorem 3.3.1): in a finite simple graph, for any `A, B : Set V`, there exist `m`
@@ -905,16 +821,15 @@ theorem exists_disjoint_walk_iff_forall_isSeparator [Finite V] (G : SimpleGraph 
     (∃ (a b : Fin k → V) (W : ∀ i, G.Walk (a i) (b i)),
         (∀ i, a i ∈ A) ∧ (∀ i, b i ∈ B) ∧ (∀ i, (W i).IsPath) ∧
         Pairwise fun i j => (W i).support.Disjoint (W j).support) ↔
-      ∀ Y : Finset V, IsSeparator G A B ↑Y → k ≤ Y.card := by
-  constructor
-  · rintro ⟨a, b, W, ha, hb, -, hdisj⟩ Y hY
-    exact card_le_card_of_disjoint_of_isSeparator ha hb W hdisj hY
-  · intro h
-    obtain ⟨m, a, b, W, ha, hb, hW, hdisj, Y, hY, hYm⟩ := exists_disjoint_walk_eq_isSeparator G A B
-    have hk : k ≤ m := hYm ▸ h Y hY
-    exact ⟨fun i => a (Fin.castLE hk i), fun i => b (Fin.castLE hk i),
-      fun i => W (Fin.castLE hk i), fun i => ha _, fun i => hb _, fun i => hW _,
-      fun _ _ hij => hdisj ((Fin.castLE_injective hk).ne hij)⟩
+      ∀ Y : Finset V, IsSeparator G A B ↑Y → k ≤ Y.card :=
+  ⟨fun ⟨_, _, W, ha, hb, _, hdisj⟩ _ hY =>
+      card_le_card_of_disjoint_of_isSeparator ha hb W hdisj hY,
+   fun h =>
+    let ⟨_, a, b, W, ha, hb, hW, hdisj, Y, hY, hYm⟩ := exists_disjoint_walk_eq_isSeparator G A B
+    let hk := hYm ▸ h Y hY
+    ⟨fun i => a (Fin.castLE hk i), fun i => b (Fin.castLE hk i), fun i => W (Fin.castLE hk i),
+      fun _ => ha _, fun _ => hb _, fun _ => hW _,
+      fun _ _ hij => hdisj ((Fin.castLE_injective hk).ne hij)⟩⟩
 
 /-! ### Global `k`-connectivity Menger -/
 
@@ -930,36 +845,27 @@ theorem exists_disjoint_walk_induce_compl_of_isVertexConnected [Finite V]
       (∀ i, a i ∈ A) ∧ (∀ i, b i ∈ B) ∧ (∀ i, (W i).IsPath) ∧
         Pairwise fun i j => (W i).support.Disjoint (W j).support := by
   classical
-  let survivors : Set V := (↑Z : Set V)ᶜ
-  let H := G.induce survivors
-  apply (exists_disjoint_walk_iff_forall_isSeparator H ↑A ↑B k).mpr
-  intro Y hY
-  by_contra! hcard
+  refine (exists_disjoint_walk_iff_forall_isSeparator (G.induce (↑Z : Set V)ᶜ) ↑A ↑B k).mpr
+    fun Y hY => by_contra fun hcard => ?_
+  have hcard : Y.card < k := not_le.mp hcard
   obtain ⟨a, haA, haY⟩ := Finset.not_subset.mp
     fun hsub => (not_le_of_gt hcard) (hA.trans (Finset.card_le_card hsub))
   obtain ⟨b, hbB, hbY⟩ := Finset.not_subset.mp
     fun hsub => (not_le_of_gt hcard) (hB.trans (Finset.card_le_card hsub))
-  let deleted : Set V := ↑Z ∪ Subtype.val '' (↑Y : Set survivors)
-  have hdeleted : deleted.encard < (↑(k + Z.card) : ℕ∞) := by
-    calc
-      _ ≤ (↑Z : Set V).encard + (Subtype.val '' (↑Y : Set survivors)).encard :=
-        Set.encard_union_le _ _
-      _ = (Z.card : ℕ∞) + Y.card := by
-        rw [Subtype.val_injective.encard_image, Set.encard_coe_eq_coe_finsetCard,
-          Set.encard_coe_eq_coe_finsetCard]
-      _ < _ := by exact_mod_cast (show Z.card + Y.card < k + Z.card by omega)
-  have survives {u : survivors} (hu : u ∉ Y) : u.val ∈ deletedᶜ := by
-    rintro (hZ | ⟨w, hw, heq⟩)
-    · exact u.property hZ
-    · exact hu (Subtype.ext heq ▸ hw)
-  let embed : G.induce deletedᶜ →g H.induce (↑Y : Set survivors)ᶜ :=
-    ⟨fun u => ⟨⟨u.val, fun h => u.property (Or.inl h)⟩,
-      fun h => u.property (Or.inr ⟨_, h, rfl⟩)⟩, fun h => h⟩
-  have hsep : H.IsVertexSeparator a b Y :=
-    isVertexSeparator_iff_forall_walk.mpr ⟨haY, hbY, hY.exists_mem_support haA hbB⟩
-  obtain ⟨_, _, hnoPath⟩ := isVertexSeparator_iff_not_reachable_induce.mp hsep
-  exact hnoPath (((hG.2 deleted hdeleted).preconnected
-    ⟨a.val, survives haY⟩ ⟨b.val, survives hbY⟩).map embed)
+  let deleted : Set V := ↑Z ∪ Subtype.val '' (↑Y : Set ((↑Z : Set V)ᶜ : Set V))
+  have hdeleted : deleted.encard < (↑(k + Z.card) : ℕ∞) :=
+    (Set.encard_union_le _ _).trans_lt <| by
+      rw [Subtype.val_injective.encard_image, Set.encard_coe_eq_coe_finsetCard,
+        Set.encard_coe_eq_coe_finsetCard]
+      exact_mod_cast (show Z.card + Y.card < k + Z.card by omega)
+  have survives {u : ((↑Z : Set V)ᶜ : Set V)} (hu : u ∉ Y) : u.val ∈ deletedᶜ :=
+    fun h => h.elim u.property fun ⟨_, hw, heq⟩ => hu (Subtype.ext heq ▸ hw)
+  exact (isVertexSeparator_iff_not_reachable_induce.mp <|
+    isVertexSeparator_iff_forall_walk.mpr ⟨haY, hbY, hY.exists_mem_support haA hbB⟩).2.2
+    (((hG.2 deleted hdeleted).preconnected ⟨a.val, survives haY⟩ ⟨b.val, survives hbY⟩).map
+      ({ toFun := fun u => ⟨⟨u.val, fun h => u.property (Or.inl h)⟩,
+           fun h => u.property (Or.inr ⟨_, h, rfl⟩)⟩
+         map_rel' := fun h => h } : G.induce deletedᶜ →g (G.induce (↑Z : Set V)ᶜ).induce (↑Y)ᶜ))
 
 /-- After deleting `Z` from a `(2 + Z.card)`-vertex-connected graph, two distinct surviving
 starts can be joined to two distinct surviving finishes by vertex-disjoint paths. The two
@@ -976,30 +882,26 @@ theorem exists_two_disjoint_walk_induce_compl_of_isVertexConnected [Finite V]
   obtain ⟨s, t, W, hs, ht, hpath, hdisj⟩ :=
     exists_disjoint_walk_induce_compl_of_isVertexConnected hG {a, b} {c, d}
       (by simp [hab]) (by simp [hcd])
-  have starts (i : Fin 2) : s i = a ∨ s i = b := by
-    simpa only [Finset.mem_insert, Finset.mem_singleton] using hs i
-  have finishes (i : Fin 2) : t i = c ∨ t i = d := by
-    simpa only [Finset.mem_insert, Finset.mem_singleton] using ht i
-  have starts_ne {i j : Fin 2} (hne : i ≠ j) : s i ≠ s j := fun he =>
-    hdisj hne (W i).start_mem_support (he.symm ▸ (W j).start_mem_support)
-  have finishes_ne {i j : Fin 2} (hne : i ≠ j) : t i ≠ t j := fun he =>
-    hdisj hne (W i).end_mem_support (he.symm ▸ (W j).end_mem_support)
   have ordered {i j : Fin 2} (hne : i ≠ j) (hi : s i = a) (hj : s j = b) :
       ∃ c' d', (c' = c ∧ d' = d ∨ c' = d ∧ d' = c) ∧
         ∃ (p : H.Walk a c') (q : H.Walk b d'), p.IsPath ∧ q.IsPath ∧
-          p.support.Disjoint q.support := by
-    refine ⟨t i, t j, ?_, (W i).copy hi rfl, (W j).copy hj rfl, ?_, ?_, ?_⟩
-    · rcases finishes i with hc | hd
-      · exact .inl ⟨hc, (finishes j).resolve_left (fun he => finishes_ne hne (hc.trans he.symm))⟩
-      · exact .inr ⟨hd, (finishes j).resolve_right (fun he => finishes_ne hne (hd.trans he.symm))⟩
-    · simpa only [Walk.isPath_copy] using hpath i
-    · simpa only [Walk.isPath_copy] using hpath j
-    · simpa only [Walk.support_copy] using hdisj hne
-  rcases starts 0 with h0 | h0
-  · have hne : (0 : Fin 2) ≠ 1 := by decide
-    exact ordered hne h0 ((starts 1).resolve_left fun h1 => starts_ne hne (h0.trans h1.symm))
-  · have hne : (1 : Fin 2) ≠ 0 := by decide
-    exact ordered hne ((starts 1).resolve_right fun h1 => starts_ne hne (h1.trans h0.symm)) h0
+          p.support.Disjoint q.support :=
+    have hfin {k : Fin 2} : t k = c ∨ t k = d := by simpa using ht k
+    have hne_t : t i ≠ t j := fun he =>
+      hdisj hne (W i).end_mem_support (he.symm ▸ (W j).end_mem_support)
+    ⟨t i, t j, hfin.elim (fun hc => .inl ⟨hc, hfin.resolve_left fun he => hne_t (hc.trans he.symm)⟩)
+        fun hd => .inr ⟨hd, hfin.resolve_right fun he => hne_t (hd.trans he.symm)⟩,
+      (W i).copy hi rfl, (W j).copy hj rfl, by simpa using hpath i, by simpa using hpath j,
+      by simpa using hdisj hne⟩
+  have hst0 : s 0 = a ∨ s 0 = b := by simpa using hs 0
+  have hst1 : s 1 = a ∨ s 1 = b := by simpa using hs 1
+  have hne_s : s 0 ≠ s 1 := fun he =>
+    hdisj (by decide : (0 : Fin 2) ≠ 1) (W 0).start_mem_support (he.symm ▸ (W 1).start_mem_support)
+  exact hst0.elim
+    (fun h0 => ordered (by decide : (0 : Fin 2) ≠ 1) h0
+      (hst1.resolve_left fun h1 => hne_s (h0.trans h1.symm)))
+    fun h0 => ordered (by decide : (1 : Fin 2) ≠ 0)
+      (hst1.resolve_right fun h1 => hne_s (h0.trans h1.symm)) h0
 
 /-- **Menger's theorem, global edge-connectivity form** ([Diestel2025], Theorem 3.3.6 (ii)): a
 finite simple graph is `k`-edge-connected iff every pair of vertices is joined by `k` pairwise
@@ -1023,14 +925,13 @@ theorem isEdgeConnected_iff_forall_ne_exists_injective_edgeDisjoint [Finite V]
     G.IsEdgeConnected k ↔
       ∀ ⦃u v : V⦄, u ≠ v → ∃ W : Fin k → G.Walk u v,
         Function.Injective W ∧ (∀ i, (W i).IsPath) ∧
-        Pairwise fun i j => ∀ e ∈ (W i).edges, e ∉ (W j).edges := by
-  constructor
-  · intro h u v huv
-    obtain ⟨W, hW, hdisj⟩ := (isEdgeReachable_iff_exists_edgeDisjoint G u v k).mp (h u v)
-    exact ⟨W, injective_of_edgeDisjoint huv hdisj, hW, hdisj⟩
-  · intro h
-    exact isEdgeConnected_of_forall_exists_edgeDisjoint fun u v huv =>
-      let ⟨W, _, _, hdisj⟩ := h huv; ⟨W, hdisj⟩
+        Pairwise fun i j => ∀ e ∈ (W i).edges, e ∉ (W j).edges :=
+  ⟨fun h u v huv =>
+      let ⟨W, hW, hdisj⟩ := (isEdgeReachable_iff_exists_edgeDisjoint G u v k).mp (h u v)
+      ⟨W, injective_of_edgeDisjoint huv hdisj, hW, hdisj⟩,
+   fun h => isEdgeConnected_of_forall_exists_edgeDisjoint fun _ _ huv =>
+      let ⟨W, _, _, hdisj⟩ := h huv
+      ⟨W, hdisj⟩⟩
 
 /-- Helper for Diestel's edge-deletion argument in Theorem 3.3.6 (i): if `w ∉ T ∪ {a, b}` is not
 reachable from `a` in `(G.deleteEdges {s(a, b)}) - T`, then `insert b T` separates `a` from `w` in
@@ -1038,16 +939,15 @@ reachable from `a` in `(G.deleteEdges {s(a, b)}) - T`, then `insert b T` separat
 private theorem isVertexSeparator_insert_of_not_reachable [DecidableEq V] {G : SimpleGraph V}
     {a b w : V} {T : Finset V} (hab : a ≠ b) (hbw : b ≠ w) (haT : a ∉ T) (hwT : w ∉ T)
     (hnr : ¬ ((G.deleteEdges {s(a, b)}).induce (T : Set V)ᶜ).Reachable ⟨a, haT⟩ ⟨w, hwT⟩) :
-    G.IsVertexSeparator a w (insert b T) := by
-  rw [isVertexSeparator_iff_not_reachable_induce]
-  refine ⟨by simp [hab, haT], by simp [hbw.symm, hwT], fun ⟨p⟩ => hnr ?_⟩
-  let q : G.Walk a w := p.map (Embedding.induce (↑(insert b T) : Set V)ᶜ).toHom
-  have hqsupp : ∀ x ∈ q.support, x ∉ (insert b T : Finset V) :=
-    fun _ hx => p.mem_of_mem_support_map_induce hx
-  exact ⟨(q.toDeleteEdge s(a, b) fun he =>
-    hqsupp b (Walk.snd_mem_support_of_mem_edges q he) (Finset.mem_insert_self b T)).induce
-      (T : Set V)ᶜ fun x hx => fun h => hqsupp x (by simpa using hx)
-        (Finset.mem_insert_of_mem h)⟩
+    G.IsVertexSeparator a w (insert b T) :=
+  isVertexSeparator_iff_not_reachable_induce.mpr
+    ⟨by simp [hab, haT], by simp [hbw.symm, hwT], fun ⟨p⟩ => hnr
+      (let q : G.Walk a w := p.map (Embedding.induce (↑(insert b T) : Set V)ᶜ).toHom
+      ⟨(q.toDeleteEdge s(a, b) fun he =>
+          p.mem_of_mem_support_map_induce (Walk.snd_mem_support_of_mem_edges q he)
+            (Finset.mem_insert_self b T)).induce
+        (T : Set V)ᶜ fun _ hx h =>
+          p.mem_of_mem_support_map_induce (by simpa using hx) (Finset.mem_insert_of_mem h)⟩)⟩
 
 /-- **Menger's theorem, global vertex-connectivity form** ([Menger1927]; [Diestel2025],
 Theorem 3.3.6 (i)): a finite simple graph is `k`-vertex-connected iff `|V| > k` and every pair of
@@ -1061,69 +961,65 @@ theorem isVertexConnected_iff_forall_exists_injective_internallyDisjoint [Finite
           Function.Injective W ∧ (∀ i, (W i).IsPath) ∧ SimpleGraph.InternallyDisjoint W := by
   classical
   have := Fintype.ofFinite V
-  constructor
-  · intro hconn
-    refine ⟨hconn.card_gt, fun u v huv => ?_⟩
-    rcases k with _ | _ | k'
-    · exact ⟨Fin.elim0, fun i => i.elim0, fun i => i.elim0, fun i => i.elim0⟩
-    · obtain ⟨w, hw⟩ := ((hconn.connected le_rfl).preconnected u v).exists_isPath
-      exact ⟨fun _ => w, fun _ _ _ => Fin.ext (by omega), fun _ => hw,
-        fun _ _ hij => absurd (Fin.ext (by omega)) hij⟩
-    · set k := k' + 2
-      by_cases hadj : G.Adj u v
-      · let G₀ := G.deleteEdges {s(u, v)}
-        have hadj₀ : ¬ G₀.Adj u v := by simp [G₀]
-        have hsep₀ : ∀ T : Finset V, G₀.IsVertexSeparator u v T → k - 1 ≤ T.card := by
-          intro T hT
-          by_contra! hTlt
-          have hcardV : k < Fintype.card V := by
-            simpa [ENat.card_eq_coe_fintype_card] using hconn.card_gt
-          obtain ⟨w, hwins⟩ : ∃ w : V, w ∉ insert u (insert v T) := by finset_card
+  refine ⟨fun hconn => ⟨hconn.card_gt, fun u v huv => ?_⟩, fun ⟨hcard, hpaths⟩ =>
+    isVertexConnected_of_forall_exists_internallyDisjoint hcard fun _ _ huv =>
+      let ⟨W, _, hW, hdisj⟩ := hpaths huv
+      ⟨W, hW, hdisj⟩⟩
+  rcases k with _ | _ | k'
+  · exact ⟨Fin.elim0, fun i => i.elim0, fun i => i.elim0, fun i => i.elim0⟩
+  · obtain ⟨w, hw⟩ := ((hconn.connected le_rfl).preconnected u v).exists_isPath
+    exact ⟨fun _ => w, fun _ _ _ => Fin.ext (by omega), fun _ => hw,
+      fun _ _ hij => absurd (Fin.ext (by omega)) hij⟩
+  · by_cases hadj : G.Adj u v
+    · let G₀ := G.deleteEdges {s(u, v)}
+      have hadj₀ : ¬ G₀.Adj u v := by simp [G₀]
+      have hsep₀ : ∀ T : Finset V, G₀.IsVertexSeparator u v T → k' + 1 ≤ T.card := fun T hT =>
+        by_contra fun hTlt => by
+          have : k' + 2 < Fintype.card V := by
+            have := hconn.card_gt
+            rw [ENat.card_eq_coe_fintype_card] at this
+            exact_mod_cast this
+          have := (Finset.card_insert_le u (insert v T)).trans
+            (Nat.add_le_add_right (Finset.card_insert_le v T) 1)
+          obtain ⟨w, -, hwins⟩ := Finset.exists_mem_notMem_of_card_lt_card
+            (s := insert u (insert v T)) (t := Finset.univ) (by rw [Finset.card_univ]; omega)
           obtain ⟨hwu, hwv, hwT⟩ : w ≠ u ∧ w ≠ v ∧ w ∉ T := by simpa using hwins
           obtain ⟨huT, hvT, huvnr⟩ := isVertexSeparator_iff_not_reachable_induce.mp hT
           have step {a b : V} (haT : a ∉ T) (hab : a ≠ b) (haw : a ≠ w) (hbw : b ≠ w)
               (hnr : ¬ ((G.deleteEdges {s(a, b)}).induce (T : Set V)ᶜ).Reachable
                 ⟨a, haT⟩ ⟨w, hwT⟩) : False := by
-            have hkT := (isVertexConnected_iff_forall_isVertexSeparator.mp hconn).2 haw
-              (insert b T) (isVertexSeparator_insert_of_not_reachable hab hbw haT hwT hnr)
-            have := Finset.card_insert_le b T; omega
+            have := (isVertexConnected_iff_forall_isVertexSeparator.mp hconn).2 haw (insert b T)
+              (isVertexSeparator_insert_of_not_reachable hab hbw haT hwT hnr)
+            have := Finset.card_insert_le b T
+            omega
           by_cases hru : (G₀.induce (T : Set V)ᶜ).Reachable ⟨u, huT⟩ ⟨w, hwT⟩
-          · exact step hvT huv.symm (Ne.symm hwv) (Ne.symm hwu)
+          · exact step hvT huv.symm hwv.symm hwu.symm
               (by simpa [G₀, Sym2.eq_swap] using fun hrv => huvnr (hru.trans hrv.symm))
-          · exact step huT huv (Ne.symm hwu) (Ne.symm hwv) hru
-        obtain ⟨W₀, hW₀, hdisj₀⟩ :=
-          (exists_internallyDisjoint_iff_forall_isVertexSeparator G₀ u v (k' + 1)).mpr hsep₀
-        have hinj₀ := injective_of_internallyDisjoint_of_not_adj huv hadj₀ hW₀ hdisj₀
-        let W : Fin (k' + 2) → G.Walk u v := fun i =>
-          Fin.lastCases hadj.toWalk (fun j => (W₀ j).mapLe (G.deleteEdges_le _)) i
-        have hlen (j : Fin (k' + 1)) (h : hadj.toWalk = (W₀ j).mapLe (G.deleteEdges_le _)) :
-            False :=
-          hadj₀ (Walk.adj_of_length_eq_one (by simpa using (congrArg Walk.length h).symm))
-        refine ⟨W, fun i j hij => ?_, fun i => ?_, fun i j hij x hxi hxj => ?_⟩
-        · induction i using Fin.lastCases <;> induction j using Fin.lastCases <;>
-            simp only [W, Fin.lastCases_last, Fin.lastCases_castSucc] at hij ⊢
-          · exact (hlen _ hij).elim
-          · exact (hlen _ hij.symm).elim
-          · exact congrArg _ (hinj₀ (Walk.map_injective_of_injective
-              (f := Hom.ofLE (G.deleteEdges_le {s(u, v)})) Function.injective_id u v hij))
-        · induction i using Fin.lastCases <;>
-            simp only [W, Fin.lastCases_last, Fin.lastCases_castSucc]
-          · exact hadj.isPath_toWalk
-          · exact (hW₀ _).mapLe _
-        · induction i using Fin.lastCases <;> induction j using Fin.lastCases <;>
-            simp only [W, Fin.lastCases_last, Fin.lastCases_castSucc,
-              Walk.support_mapLe_eq_support] at hxi hxj
-          · exact absurd rfl hij
-          · simpa using hxi
-          · simpa using hxj
-          · exact hdisj₀ (fun h => hij (congrArg _ h)) x hxi hxj
-      · have hsep := (isVertexConnected_iff_forall_isVertexSeparator.mp hconn).2 huv
-        obtain ⟨W, hW, hdisj⟩ :=
-          (exists_internallyDisjoint_iff_forall_isVertexSeparator G u v k).mpr hsep
-        exact ⟨W, injective_of_internallyDisjoint_of_not_adj huv hadj hW hdisj, hW, hdisj⟩
-  · rintro ⟨hcard, hpaths⟩
-    exact isVertexConnected_of_forall_exists_internallyDisjoint hcard fun u v huv =>
-      let ⟨W, _, hW, hdisj⟩ := hpaths huv; ⟨W, hW, hdisj⟩
+          · exact step huT huv hwu.symm hwv.symm hru
+      obtain ⟨W₀, hW₀, hdisj₀⟩ :=
+        (exists_internallyDisjoint_iff_forall_isVertexSeparator G₀ u v (k' + 1)).mpr hsep₀
+      have hinj₀ := injective_of_internallyDisjoint_of_not_adj huv hadj₀ hW₀ hdisj₀
+      let W : Fin (k' + 2) → G.Walk u v :=
+        Fin.lastCases hadj.toWalk fun j => (W₀ j).mapLe (G.deleteEdges_le _)
+      have hlen (j) (h : hadj.toWalk = (W₀ j).mapLe (G.deleteEdges_le _)) : False :=
+        hadj₀ (Walk.adj_of_length_eq_one (by simpa using (congrArg Walk.length h).symm))
+      refine ⟨W, fun i j hij => ?_, fun i => ?_, fun i j hij x hxi hxj => ?_⟩
+      · induction i using Fin.lastCases <;> induction j using Fin.lastCases <;>
+          simp only [W, Fin.lastCases_last, Fin.lastCases_castSucc] at hij ⊢
+        exacts [(hlen _ hij).elim, (hlen _ hij.symm).elim, congrArg _ (hinj₀
+          (Walk.map_injective_of_injective (f := Hom.ofLE (G.deleteEdges_le _))
+            Function.injective_id u v hij))]
+      · induction i using Fin.lastCases <;>
+          simp only [W, Fin.lastCases_last, Fin.lastCases_castSucc]
+        exacts [hadj.isPath_toWalk, (hW₀ _).mapLe _]
+      · induction i using Fin.lastCases <;> induction j using Fin.lastCases <;>
+          simp only [W, Fin.lastCases_last, Fin.lastCases_castSucc,
+            Walk.support_mapLe_eq_support] at hxi hxj
+        exacts [absurd rfl hij, by simpa using hxi, by simpa using hxj,
+          hdisj₀ (fun h => hij (congrArg _ h)) x hxi hxj]
+    · obtain ⟨W, hW, hdisj⟩ := (exists_internallyDisjoint_iff_forall_isVertexSeparator G u v _).mpr
+        ((isVertexConnected_iff_forall_isVertexSeparator.mp hconn).2 huv)
+      exact ⟨W, injective_of_internallyDisjoint_of_not_adj huv hadj hW hdisj, hW, hdisj⟩
 
 /-- **Menger's theorem, global vertex-connectivity form for nontrivial graphs**: on a finite
 vertex type with at least two vertices, `G` is `k`-vertex-connected iff every pair of distinct
@@ -1151,13 +1047,11 @@ theorem isVertexConnected_iff_forall_exists_finset [Finite V] (G : SimpleGraph V
 /-- Every finite `k`-vertex-connected simple graph is `k`-edge-connected (`κ(G) ≤ λ(G)`,
 [Diestel2025], Proposition 1.4.2). -/
 theorem isEdgeConnected_of_isVertexConnected [Finite V] {G : SimpleGraph V} {k : ℕ}
-    (h : IsVertexConnected G k) : G.IsEdgeConnected k := by
-  rw [isEdgeConnected_iff_forall_ne_exists_injective_edgeDisjoint]
-  obtain ⟨-, hpaths⟩ :=
-    (isVertexConnected_iff_forall_exists_injective_internallyDisjoint G k).mp h
-  intro u v huv
-  obtain ⟨W, hinj, hW, hdisj⟩ := hpaths huv
-  exact ⟨W, hinj, hW, edgeDisjoint_of_injective_internallyDisjoint hinj hW hdisj⟩
+    (h : IsVertexConnected G k) : G.IsEdgeConnected k :=
+  (isEdgeConnected_iff_forall_ne_exists_injective_edgeDisjoint G k).mpr fun _ _ huv =>
+    let ⟨W, hinj, hW, hdisj⟩ :=
+      ((isVertexConnected_iff_forall_exists_injective_internallyDisjoint G k).mp h).2 huv
+    ⟨W, hinj, hW, edgeDisjoint_of_injective_internallyDisjoint hinj hW hdisj⟩
 
 end Undirected
 

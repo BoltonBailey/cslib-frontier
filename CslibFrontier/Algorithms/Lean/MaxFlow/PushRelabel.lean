@@ -219,6 +219,35 @@ instance (σ : State N) : DecidablePred σ.IsSatPush
 theorem isRun_cons {σ : State N} {o : Op V} {os : List (Op V)} :
     σ.IsRun (o :: os) ↔ σ.Admissible o ∧ (σ.apply o).IsRun os := Iff.rfl
 
+/-- Zero operations occur along the empty list. -/
+@[simp] theorem countOps_nil (p : State N → Op V → Prop) [∀ σ o, Decidable (p σ o)]
+    (σ : State N) : σ.countOps p [] = 0 := rfl
+
+/-- One-step recurrence for `countOps` along a cons list. -/
+theorem countOps_cons (p : State N → Op V → Prop) [∀ σ o, Decidable (p σ o)]
+    (σ : State N) (o : Op V) (os : List (Op V)) :
+    σ.countOps p (o :: os) = (if p σ o then 1 else 0) + (σ.apply o).countOps p os := rfl
+
+/-- Operation counts are additive along concatenated operation lists. -/
+theorem countOps_append (p : State N → Op V → Prop) [∀ σ o, Decidable (p σ o)] (σ : State N) :
+    ∀ (os₁ os₂ : List (Op V)),
+      σ.countOps p (os₁ ++ os₂) = σ.countOps p os₁ + (σ.run os₁).countOps p os₂
+  | [], _ => by simp
+  | o :: os₁, os₂ => by
+    simp only [List.cons_append, countOps_cons, run_cons, countOps_append p (σ.apply o) os₁ os₂]
+    omega
+
+/-- Pointwise decomposition of an operation predicate into a finite sum lifts to `countOps`. -/
+theorem countOps_eq_sum {ι : Type*} (s : Finset ι) (p : State N → Op V → Prop)
+    [∀ σ o, Decidable (p σ o)] (q : ι → State N → Op V → Prop) [∀ i σ o, Decidable (q i σ o)]
+    (h : ∀ σ o, (if p σ o then 1 else 0) = ∑ i ∈ s, if q i σ o then 1 else 0)
+    (σ : State N) (os : List (Op V)) :
+    σ.countOps p os = ∑ i ∈ s, σ.countOps (q i) os := by
+  induction os generalizing σ with
+  | nil => simp
+  | cons o os ih =>
+    simp only [countOps_cons, Finset.sum_add_distrib, ← h σ o, ih (σ.apply o)]
+
 theorem numRelabels_cons (σ : State N) (o : Op V) (os : List (Op V)) :
     σ.numRelabels (o :: os) = (if o.IsRelabel then 1 else 0) + (σ.apply o).numRelabels os := rfl
 
@@ -244,15 +273,11 @@ theorem isRun_append {σ : State N} :
   | [], _, _, h₂ => h₂
   | _ :: _, _, h₁, h₂ => ⟨h₁.1, isRun_append h₁.2 h₂⟩
 
-theorem numNonsatPushes_append (σ : State N) :
-    ∀ (os₁ os₂ : List (Op V)),
-      σ.numNonsatPushes (os₁ ++ os₂) =
-        σ.numNonsatPushes os₁ + (σ.run os₁).numNonsatPushes os₂
-  | [], _ => by simp [numNonsatPushes, countOps]
-  | o :: os₁, os₂ => by
-    simp only [List.cons_append, numNonsatPushes_cons, run_cons,
-      numNonsatPushes_append (σ.apply o) os₁ os₂]
-    omega
+/-- Nonsaturating-push counts are additive along concatenated operation lists. -/
+theorem numNonsatPushes_append (σ : State N) (os₁ os₂ : List (Op V)) :
+    σ.numNonsatPushes (os₁ ++ os₂) =
+      σ.numNonsatPushes os₁ + (σ.run os₁).numNonsatPushes os₂ :=
+  σ.countOps_append _ os₁ os₂
 
 /-- Every operation of a run is a relabel, a saturating push or a nonsaturating push. -/
 theorem length_eq (σ : State N) (os : List (Op V)) :
@@ -260,12 +285,13 @@ theorem length_eq (σ : State N) (os : List (Op V)) :
   induction os generalizing σ with
   | nil => rfl
   | cons o os ih =>
-    rw [numRelabels_cons, numSatPushes_cons, numNonsatPushes_cons, List.length_cons,
-      ih (σ.apply o)]
-    by_cases h : σ.IsSatPush o <;> cases o <;>
-      simp only [Op.IsRelabel, Op.IsPush, h, not_true_eq_false, not_false_eq_true, true_and,
-        false_and, ↓reduceIte] <;>
-      first | omega | cases h
+    rw [numRelabels_cons, numSatPushes_cons, numNonsatPushes_cons, List.length_cons, ih (σ.apply o)]
+    cases o with
+    | relabel _ => simp only [Op.IsRelabel, Op.IsPush, IsSatPush, ↓reduceIte, false_and]; omega
+    | push u v =>
+      simp only [Op.IsRelabel, Op.IsPush, IsSatPush, ↓reduceIte, true_and]
+      by_cases h : σ.flow.pushAmount u v = σ.flow.resCap u v <;>
+        simp only [h, not_true_eq_false, not_false_eq_true, ↓reduceIte] <;> omega
 
 /-! ### Invariants -/
 
@@ -313,22 +339,19 @@ theorem le_height_apply {σ : State N} {o : Op V} (ho : σ.Admissible o) (x : V)
 theorem numRelabels_add_sum_le {σ : State N} {os : List (Op V)} (hos : σ.IsRun os) :
     σ.numRelabels os + ∑ v, σ.height v ≤ ∑ v, (σ.run os).height v := by
   induction os generalizing σ with
-  | nil => simp [numRelabels, countOps]
+  | nil => simp [numRelabels]
   | cons o os ih =>
     have h1 := ih hos.2
-    have hstep : (∑ v, σ.height v) + (if o.IsRelabel then 1 else 0) ≤
-        ∑ v, (σ.apply o).height v := by
-      cases o with
-      | push u v => simp [apply, Op.IsRelabel]
-      | relabel u =>
-        have hlt : ∑ v, σ.height v < ∑ v, (σ.apply (.relabel u)).height v :=
-          Finset.sum_lt_sum (fun x _ => le_height_apply hos.1 x)
-            ⟨u, Finset.mem_univ _, by
-              simpa only [apply_relabel_height, relabel_self] using
-                CanRelabel.lt_relabelHeight hos.1⟩
-        simp only [Op.IsRelabel, ↓reduceIte]; omega
     rw [numRelabels_cons, run_cons]
-    omega
+    cases o with
+    | push u v => simpa [Op.IsRelabel, apply_push_height] using h1
+    | relabel u =>
+      have hlt : ∑ v, σ.height v < ∑ v, (σ.apply (.relabel u)).height v :=
+        Finset.sum_lt_sum (fun x _ => le_height_apply hos.1 x)
+          ⟨u, Finset.mem_univ _, by
+            simpa only [apply_relabel_height, relabel_self] using CanRelabel.lt_relabelHeight hos.1⟩
+      simp only [Op.IsRelabel, ↓reduceIte]
+      omega
 
 omit [DecidableEq V] in
 theorem sum_height_le {σ : State N} (hσ : σ.Inv) :
@@ -338,10 +361,10 @@ theorem sum_height_le {σ : State N} (hσ : σ.Inv) :
   rw [← Finset.add_sum_erase _ _ (Finset.mem_univ N.s),
     ← Finset.add_sum_erase _ _ (Finset.mem_erase.mpr ⟨hst.symm, Finset.mem_univ N.t⟩),
     hσ.valid.source, hσ.valid.sink]
-  have hcard : ((Finset.univ.erase N.s).erase N.t).card = Fintype.card V - 2 := by grind
-  have := Finset.sum_le_card_nsmul ((Finset.univ.erase N.s).erase N.t) (fun v => σ.height v)
-    (2 * Fintype.card V - 1) fun v _ => hσ.height_le v
-  rw [hcard, Nat.nsmul_eq_mul] at this
+  have := (Finset.sum_le_card_nsmul ((Finset.univ.erase N.s).erase N.t) (fun v => σ.height v)
+    (2 * Fintype.card V - 1) fun v _ => hσ.height_le v).trans_eq
+    (by rw [Nat.nsmul_eq_mul, show ((Finset.univ.erase N.s).erase N.t).card = Fintype.card V - 2
+      by grind])
   omega
 
 /-! ### Saturating pushes -/
@@ -356,40 +379,35 @@ theorem PairInv.apply {a b : V} {σ : State N} {c : ℕ} (hc : σ.PairInv a b c)
     (ho : σ.Admissible o) :
     (σ.apply o).PairInv a b (c + if o = .push a b ∧ σ.IsSatPush o then 1 else 0) := by
   cases o with
-  | relabel u =>
-    rw [ite_eq_right (fun h => by cases h.1), Nat.add_zero]
+  | relabel _ =>
     have hle := le_height_apply ho
-    exact ⟨fun h0 => by have := hc.1 h0; have := hle a; omega,
-      fun hpos => (hc.2 hpos).trans (hle b)⟩
+    simp only [PairInv, apply_relabel_flow, reduceCtorEq, false_and, ↓reduceIte, Nat.add_zero]
+    exact ⟨fun h0 => (hc.1 h0).trans (Nat.add_le_add_right (hle a) 1),
+      fun hp => (hc.2 hp).trans (hle b)⟩
   | push u v =>
     have huv := ho.ne
-    have hδ := σ.flow.pushAmount_le_resCap u v
-    have hδpos := ho.pushAmount_pos
-    simp only [PairInv, apply_push_flow, apply_push_height]
+    have := σ.flow.pushAmount_le_resCap u v
+    have := ho.pushAmount_pos
+    have := ho.height_eq
+    simp only [PairInv, apply_push_flow, apply_push_height, Op.push.injEq, IsSatPush]
     by_cases hab : u = a ∧ v = b
     · obtain ⟨rfl, rfl⟩ := hab
-      have hr := σ.flow.resCap_push_self huv
-      have hc2 := hc.2 ho.resCap_pos
-      have heq := ho.height_eq
-      by_cases hsat : σ.flow.pushAmount u v = σ.flow.resCap u v
-      · rw [ite_eq_left ⟨rfl, hsat⟩]
-        exact ⟨fun _ => by omega, fun _ => by omega⟩
-      · rw [ite_eq_right fun h => hsat h.2, Nat.add_zero]
-        exact ⟨fun _ => by omega, fun _ => hc2⟩
-    · rw [ite_eq_right fun ⟨h, _⟩ => hab (Op.push.inj h), Nat.add_zero]
+      have := σ.flow.resCap_push_self huv
+      have := hc.2 ho.resCap_pos
+      split_ifs <;> exact ⟨fun _ => by omega, fun _ => by omega⟩
+    · rw [ite_eq_right fun h => hab h.1, Nat.add_zero]
       by_cases hba : u = b ∧ v = a
       · obtain ⟨rfl, rfl⟩ := hba
-        have hr := σ.flow.resCap_push_swap huv
-        have heq := ho.height_eq
-        have ⟨hc1, hc2⟩ := hc
-        exact ⟨fun _ => by omega, fun _ => by omega⟩
+        have := σ.flow.resCap_push_swap huv
+        exact ⟨fun _ => by omega, fun _ => (Nat.eq_zero_or_pos (σ.flow.resCap v u)).elim
+          (fun h0 => (hc.1 h0).trans (by omega)) fun hp => (hc.2 hp).trans (by omega)⟩
       · rwa [σ.flow.resCap_push_of_ne (fun h => hab ⟨h.1.symm, h.2.symm⟩)
           (fun h => hba ⟨h.2.symm, h.1.symm⟩)]
 
 theorem PairInv.run {a b : V} {σ : State N} {c : ℕ} (hc : σ.PairInv a b c) {os : List (Op V)}
     (hos : σ.IsRun os) : (σ.run os).PairInv a b (c + σ.numSatPushesAt a b os) := by
   induction os generalizing σ c with
-  | nil => simpa [numSatPushesAt, countOps] using hc
+  | nil => simpa [numSatPushesAt] using hc
   | cons o os ih =>
     rw [numSatPushesAt_cons, run_cons, ← Nat.add_assoc]
     exact ih (hc.apply hos.1) hos.2
@@ -399,26 +417,19 @@ theorem numSatPushesAt_le {σ : State N} (hσ : σ.Inv) {os : List (Op V)} (hos 
     (a b : V) : σ.numSatPushesAt a b os ≤ Fintype.card V := by
   obtain ⟨h1, h2⟩ := PairInv.run (σ := σ) (a := a) (b := b) (c := 0)
     ⟨fun _ => Nat.zero_le _, fun _ => Nat.zero_le _⟩ hos
-  have ha := (hσ.run hos).height_le a
-  have hb := (hσ.run hos).height_le b
+  have := (hσ.run hos).height_le a
+  have := (hσ.run hos).height_le b
   omega
 
 theorem numSatPushes_eq_sum (σ : State N) (os : List (Op V)) :
-    σ.numSatPushes os = ∑ e : V × V, σ.numSatPushesAt e.1 e.2 os := by
-  induction os generalizing σ with
-  | nil => simp [numSatPushes, numSatPushesAt, countOps]
-  | cons o os ih =>
-    rw [numSatPushes_cons, ih]
-    simp only [numSatPushesAt_cons, Finset.sum_add_distrib]
-    congr 1
+    σ.numSatPushes os = ∑ e : V × V, σ.numSatPushesAt e.1 e.2 os :=
+  σ.countOps_eq_sum Finset.univ _ _ (fun _ o => by
     cases o with
-    | relabel u => simp [IsSatPush]
+    | relabel _ => simp [IsSatPush]
     | push u v =>
-      rw [Finset.sum_eq_single (u, v)]
-      · simp
-      · rintro ⟨a, b⟩ _ he
-        exact ite_eq_right fun ⟨h, _⟩ => he (by rw [(Op.push.inj h).1, (Op.push.inj h).2])
-      · exact fun h => absurd (Finset.mem_univ _) h
+      rw [Finset.sum_eq_single (u, v) (fun _ _ he => ite_eq_right fun h => he (by grind))
+        (fun h => absurd (Finset.mem_univ _) h)]
+      simp) os
 
 theorem numSatPushesAt_eq_zero {a b : V} (hab : (a, b) ∉ N.symArcs) (σ : State N)
     {os : List (Op V)} (hos : σ.IsRun os) : σ.numSatPushesAt a b os = 0 := by
@@ -427,10 +438,9 @@ theorem numSatPushesAt_eq_zero {a b : V} (hab : (a, b) ∉ N.symArcs) (σ : Stat
   | cons o os ih =>
     rw [numSatPushesAt_cons, ih _ hos.2, Nat.add_zero, ite_eq_right]
     rintro ⟨rfl, _⟩
-    have hp : σ.flow.CanPush σ.height a b := hos.1
-    have hle := σ.flow.resCap_le_cap_add_cap a b
-    have := hp.resCap_pos
-    exact hab (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hp.ne, by dsimp; omega⟩)
+    have := σ.flow.resCap_le_cap_add_cap a b
+    have := hos.1.resCap_pos
+    exact hab (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hos.1.ne, by dsimp; omega⟩)
 
 theorem numSatPushes_le_of_inv {σ : State N} (hσ : σ.Inv) {os : List (Op V)} (hos : σ.IsRun os) :
     σ.numSatPushes os ≤ Fintype.card V * N.symArcs.card := by
@@ -448,10 +458,9 @@ def potential (σ : State N) : ℕ :=
 
 private theorem sum_split_two {u v : V} (huv : u ≠ v) (g : V → ℕ) :
     ∑ x, g x = g u + g v + ∑ x ∈ (Finset.univ.erase u).erase v, g x := by
-  have hu : u ∈ (Finset.univ : Finset V) := Finset.mem_univ _
-  have hv : v ∈ (Finset.univ.erase u : Finset V) :=
-    Finset.mem_erase.mpr ⟨huv.symm, Finset.mem_univ _⟩
-  rw [← Finset.add_sum_erase _ _ hu, ← Finset.add_sum_erase _ _ hv, Nat.add_assoc]
+  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ u),
+    ← Finset.add_sum_erase _ _ (Finset.mem_erase.mpr ⟨huv.symm, Finset.mem_univ v⟩),
+    Nat.add_assoc]
 
 /-- One admissible operation raises the potential by at most the height increase, plus `2|V| - 1`
 for a saturating push, and lowers it by at least one for a nonsaturating push ([CLRS2009], proof of
@@ -462,61 +471,47 @@ theorem potential_apply_le {σ : State N} (hσ : σ.Inv) {o : Op V} (ho : σ.Adm
         (2 * Fintype.card V - 1) * (if σ.IsSatPush o then 1 else 0) := by
   cases o with
   | relabel u =>
-    simp only [Op.IsPush, IsSatPush, false_and, ↓reduceIte, Nat.mul_zero, Nat.add_zero]
-    have hpt (x : V) : (if (σ.apply (.relabel u)).flow.IsActive x then
-        (σ.apply (.relabel u)).height x else 0) + σ.height x ≤
-        (if σ.flow.IsActive x then σ.height x else 0) + (σ.apply (.relabel u)).height x := by
-      have := le_height_apply ho x
-      rw [apply_relabel_flow]
-      split_ifs <;> omega
-    simpa only [potential, Finset.sum_add_distrib] using
-      Finset.sum_le_sum fun x (_ : x ∈ Finset.univ) => hpt x
+    simp only [potential, apply, Op.IsPush, IsSatPush, false_and, ↓reduceIte, Nat.mul_zero,
+      Nat.add_zero, ← Finset.sum_add_distrib]
+    exact Finset.sum_le_sum fun x _ => by
+      have hx : σ.height x ≤ (σ.apply (.relabel u)).height x := le_height_apply ho x
+      dsimp only [apply] at hx
+      by_cases h : σ.flow.IsActive x <;> simp only [h, ↓reduceIte] <;> omega
   | push u v =>
-    have hp : σ.flow.CanPush σ.height u v := ho
-    have huv := hp.ne
-    have hδ := σ.flow.pushAmount_le_resCap u v
-    have hδpos := hp.pushAmount_pos
-    have hdec := sum_split_two huv
-    change (∑ x, if (σ.flow.push u v).IsActive x then σ.height x else 0) + ∑ v, σ.height v +
-        (if (Op.push u v : Op V).IsPush ∧ ¬ σ.IsSatPush (.push u v) then 1 else 0) ≤
-      (∑ x, if σ.flow.IsActive x then σ.height x else 0) + ∑ v, σ.height v +
-        (2 * Fintype.card V - 1) * (if σ.IsSatPush (.push u v) then 1 else 0)
-    rw [hdec (fun x => if (σ.flow.push u v).IsActive x then σ.height x else 0),
-      hdec (fun x => if σ.flow.IsActive x then σ.height x else 0)]
+    have huv := ho.ne
     have hrest : ∑ x ∈ (Finset.univ.erase u).erase v,
         (if (σ.flow.push u v).IsActive x then σ.height x else 0) =
         ∑ x ∈ (Finset.univ.erase u).erase v, (if σ.flow.IsActive x then σ.height x else 0) :=
       Finset.sum_congr rfl fun x hx => by
         simp only [isActive_push_of_ne σ.flow (Finset.ne_of_mem_erase (Finset.mem_of_mem_erase hx))
           (Finset.ne_of_mem_erase hx)]
-    have hex := σ.flow.excess_push_self huv
-    have hTv : (if (σ.flow.push u v).IsActive v then σ.height v else 0) ≤ σ.height v := by
-      split_ifs <;> omega
-    rw [ite_eq_left hp.active]
+    dsimp only [potential, apply, Op.IsPush]
+    rw [sum_split_two huv (fun x => if (σ.flow.push u v).IsActive x then σ.height x else 0),
+      sum_split_two huv (fun x => if σ.flow.IsActive x then σ.height x else 0)]
+    simp only [true_and, ite_eq_left ho.active, hrest]
+    have := hσ.height_le v
     by_cases hsat : σ.IsSatPush (.push u v)
-    · simp only [hsat, not_true_eq_false, and_false, ↓reduceIte, Nat.mul_one, Nat.add_zero]
-      have hTu : (if (σ.flow.push u v).IsActive u then σ.height u else 0) ≤ σ.height u := by
-        split_ifs <;> omega
-      have hv_le := hσ.height_le v
-      omega
-    · simp only [Op.IsPush, hsat, not_false_eq_true, and_self, ↓reduceIte, Nat.mul_zero,
-        Nat.add_zero]
-      -- a nonsaturating push moves the whole excess of `u`
-      have hamt : (σ.flow.pushAmount u v : ℤ) = σ.flow.excess u := by grind [pushAmount, IsSatPush]
-      have hTu0 : ¬ (σ.flow.push u v).IsActive u := fun h => by have := h.2.2; omega
-      have heq := hp.height_eq
-      rw [ite_eq_right hTu0]
-      omega
+    · simp only [hsat, not_true_eq_false, ↓reduceIte, Nat.mul_one, Nat.add_zero]
+      split_ifs <;> omega
+    · have hTu0 : ¬ (σ.flow.push u v).IsActive u := fun h => by
+        have hex := σ.flow.excess_push_self huv
+        have := ho.active.2.2
+        have := h.2.2
+        simp only [IsSatPush, pushAmount] at hsat hex
+        omega
+      have := ho.height_eq
+      simp only [hsat, not_false_eq_true, ↓reduceIte, Nat.mul_zero, Nat.add_zero, hTu0]
+      split_ifs <;> omega
 
 theorem numNonsatPushes_add_le {σ : State N} (hσ : σ.Inv) {os : List (Op V)} (hos : σ.IsRun os) :
     σ.numNonsatPushes os + (σ.run os).potential + ∑ v, σ.height v ≤
       σ.potential + ∑ v, (σ.run os).height v +
         (2 * Fintype.card V - 1) * σ.numSatPushes os := by
   induction os generalizing σ with
-  | nil => simp [numNonsatPushes, countOps]
+  | nil => simp [numNonsatPushes]
   | cons o os ih =>
-    have h1 := ih (hσ.apply hos.1) hos.2
-    have h2 := potential_apply_le hσ hos.1
+    have := ih (hσ.apply hos.1) hos.2
+    have := potential_apply_le hσ hos.1
     rw [numNonsatPushes_cons, numSatPushes_cons, run_cons, Nat.mul_add]
     omega
 
@@ -532,13 +527,12 @@ theorem inv_init (hst : N.s ≠ N.t) : (init N).Inv := by
   dsimp only [init, Preflow.initialHeight]
   split_ifs <;> omega
 
-theorem sum_height_init : ∑ v, (init N).height v = Fintype.card V := by
-  dsimp only [init, Preflow.initialHeight]
-  rw [Finset.sum_ite_eq' Finset.univ N.s, ite_eq_left (Finset.mem_univ _)]
+theorem sum_height_init : ∑ v, (init N).height v = Fintype.card V :=
+  (Finset.sum_ite_eq' Finset.univ N.s _).trans (ite_eq_left (Finset.mem_univ _))
 
-theorem potential_init : (init N).potential = 0 := by
-  refine Finset.sum_eq_zero fun x _ => ite_eq_right_iff.mpr fun hx => ?_
-  simp [init, Preflow.initialHeight, hx.1]
+theorem potential_init : (init N).potential = 0 :=
+  Finset.sum_eq_zero fun _ _ => ite_eq_right_iff.mpr fun hx => by
+    simp [init, Preflow.initialHeight, hx.1]
 
 /-- **Relabel bound** ([CLRS2009], Corollary 26.21): a run from the initial state performs at most
 `(|V| - 2)(2|V| - 1)` relabels. -/
@@ -550,15 +544,12 @@ theorem numRelabels_le (hst : N.s ≠ N.t) {os : List (Op V)} (hos : (init N).Is
 
 /-- **Relabel bound**, [CLRS2009]'s form (Corollary 26.21): fewer than `2|V|²` relabels. -/
 theorem numRelabels_lt (hst : N.s ≠ N.t) {os : List (Op V)} (hos : (init N).IsRun os) :
-    (init N).numRelabels os < 2 * Fintype.card V ^ 2 := by
-  have h := numRelabels_le hst hos
-  have hn : 0 < Fintype.card V := Fintype.card_pos_iff.mpr ⟨N.s⟩
-  have h1 : (Fintype.card V - 2) * (2 * Fintype.card V - 1) < 2 * Fintype.card V ^ 2 :=
+    (init N).numRelabels os < 2 * Fintype.card V ^ 2 :=
+  (numRelabels_le hst hos).trans_lt <|
     ((Nat.mul_le_mul (n₂ := Fintype.card V - 1) (m₂ := 2 * Fintype.card V)
       (by omega) (Nat.sub_le _ _)).trans_lt
-      (Nat.mul_lt_mul_of_pos_right (Nat.sub_lt hn zero_lt_one)
-        (Nat.mul_pos zero_lt_two hn))).trans_eq (by ring)
-  omega
+      (Nat.mul_lt_mul_of_pos_right (Nat.sub_lt (Fintype.card_pos_iff.mpr ⟨N.s⟩) zero_lt_one)
+        (Nat.mul_pos zero_lt_two (Fintype.card_pos_iff.mpr ⟨N.s⟩)))).trans_eq (by ring)
 
 /-- **Saturating-push bound** ([CLRS2009], Lemma 26.22): a run from the initial state performs at
 most `|V|` saturating pushes per pair of `N.symArcs`. -/
@@ -569,8 +560,8 @@ theorem numSatPushes_le (hst : N.s ≠ N.t) {os : List (Op V)} (hos : (init N).I
 /-- **Saturating-push bound**, [CLRS2009]'s form (Lemma 26.22): at most `2|V| |E|` saturating
 pushes, where `E = N.posArcs`. The source states `<`; the non-strict form also covers `E = ∅`. -/
 theorem numSatPushes_le_posArcs (hst : N.s ≠ N.t) {os : List (Op V)} (hos : (init N).IsRun os) :
-    (init N).numSatPushes os ≤ 2 * Fintype.card V * N.posArcs.card := by
-  exact (numSatPushes_le hst hos).trans
+    (init N).numSatPushes os ≤ 2 * Fintype.card V * N.posArcs.card :=
+  (numSatPushes_le hst hos).trans
     ((Nat.mul_le_mul_left _ N.card_symArcs_le_two_mul_posArcs).trans_eq (by ring))
 
 /-- **Nonsaturating-push bound** ([CLRS2009], Lemma 26.23): a run from the initial state performs at
@@ -589,21 +580,18 @@ nonsaturating pushes, where `E = N.posArcs`. -/
 theorem numNonsatPushes_lt_posArcs (hst : N.s ≠ N.t) {os : List (Op V)}
     (hos : (init N).IsRun os) :
     (init N).numNonsatPushes os < 4 * Fintype.card V ^ 2 * (Fintype.card V + N.posArcs.card) := by
-  have h := numNonsatPushes_le hst hos
   have hpos : 0 < Fintype.card V := Fintype.card_pos_iff.mpr ⟨N.s⟩
-  have h1 : (Fintype.card V - 2) * (2 * Fintype.card V - 1) ≤ 2 * Fintype.card V ^ 2 :=
-    (Nat.mul_le_mul (Nat.sub_le _ _) (Nat.sub_le _ _)).trans_eq (by ring)
-  have h2 : (2 * Fintype.card V - 1) * (Fintype.card V * N.symArcs.card) ≤
-      4 * Fintype.card V ^ 2 * N.posArcs.card :=
-    (Nat.mul_le_mul (Nat.sub_le _ _)
-      (Nat.mul_le_mul_left _ N.card_symArcs_le_two_mul_posArcs)).trans_eq (by ring)
-  have h1' : (Fintype.card V - 2) * (2 * Fintype.card V - 1) <
+  have h1 : (Fintype.card V - 2) * (2 * Fintype.card V - 1) <
       4 * Fintype.card V ^ 2 * Fintype.card V :=
-    h1.trans_lt (by
-      have := Nat.pow_pos (n := 2) hpos
-      have := Nat.le_mul_of_pos_right (4 * Fintype.card V ^ 2) hpos
-      omega)
-  exact h.trans_lt ((Nat.add_lt_add_of_lt_of_le h1' h2).trans_eq (by ring))
+    (show _ ≤ 2 * Fintype.card V ^ 2 from
+      (Nat.mul_le_mul (Nat.sub_le _ _) (Nat.sub_le _ _)).trans_eq (by ring)).trans_lt
+      (Nat.lt_of_lt_of_le (by have := Nat.pow_pos (n := 2) hpos; omega)
+        (Nat.le_mul_of_pos_right _ hpos))
+  exact (numNonsatPushes_le hst hos).trans_lt
+    ((Nat.add_lt_add_of_lt_of_le h1 (show _ ≤ 4 * Fintype.card V ^ 2 * N.posArcs.card from
+      (Nat.mul_le_mul (Nat.sub_le _ _)
+        (Nat.mul_le_mul_left _ N.card_symArcs_le_two_mul_posArcs)).trans_eq (by ring))).trans_eq
+      (by ring))
 
 /-- The total operation bound `2 (|V| - 2)(2|V| - 1) + 2|V| · |V| |N.symArcs|`; at most
 `4|V|²(1 + |E|)` by `maxOps_le`. -/
@@ -613,15 +601,15 @@ theorem numNonsatPushes_lt_posArcs (hst : N.s ≠ N.t) {os : List (Op V)}
 
 /-- `maxOps N ≤ 4|V|²(1 + |E|)` with `E = N.posArcs`, so `maxOps N = O(|V|² (|E| + 1))`. -/
 theorem maxOps_le (N : Network V) :
-    maxOps N ≤ 4 * Fintype.card V ^ 2 * (1 + N.posArcs.card) := by
-  unfold maxOps
-  have h1 : (Fintype.card V - 2) * (2 * Fintype.card V - 1) ≤ 2 * Fintype.card V ^ 2 :=
-    (Nat.mul_le_mul (Nat.sub_le _ _) (Nat.sub_le _ _)).trans_eq (by ring)
-  have h2 : 2 * Fintype.card V * (Fintype.card V * N.symArcs.card) ≤
-      4 * Fintype.card V ^ 2 * N.posArcs.card :=
-    (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
-      N.card_symArcs_le_two_mul_posArcs)).trans_eq (by ring)
-  exact (Nat.add_le_add (Nat.mul_le_mul_left 2 h1) h2).trans_eq (by ring)
+    maxOps N ≤ 4 * Fintype.card V ^ 2 * (1 + N.posArcs.card) :=
+  (Nat.add_le_add
+    (Nat.mul_le_mul_left 2
+      (show (Fintype.card V - 2) * (2 * Fintype.card V - 1) ≤ 2 * Fintype.card V ^ 2 from
+        (Nat.mul_le_mul (Nat.sub_le _ _) (Nat.sub_le _ _)).trans_eq (by ring)))
+    (show 2 * Fintype.card V * (Fintype.card V * N.symArcs.card) ≤
+        4 * Fintype.card V ^ 2 * N.posArcs.card from
+      (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
+        N.card_symArcs_le_two_mul_posArcs)).trans_eq (by ring))).trans_eq (by ring)
 
 /-- **Operation bound** ([CLRS2009], Theorem 26.24, operation count): every run of the generic
 algorithm from the initial state has at most `maxOps N ≤ 4|V|²(1 + |E|)` operations
@@ -629,14 +617,12 @@ algorithm from the initial state has at most `maxOps N ≤ 4|V|²(1 + |E|)` oper
 theorem length_le (hst : N.s ≠ N.t) {os : List (Op V)} (hos : (init N).IsRun os) :
     os.length ≤ maxOps N := by
   rw [length_eq (init N) os]
-  have h1 := numRelabels_le hst hos
-  have h2 := numSatPushes_le hst hos
-  have h3 := numNonsatPushes_le hst hos
+  have := numRelabels_le hst hos
+  have := numSatPushes_le hst hos
+  have := numNonsatPushes_le hst hos
+  have := (Nat.add_one_mul (2 * Fintype.card V - 1) (Fintype.card V * N.symArcs.card)).symm.trans
+    (by rw [Nat.sub_add_cancel (Nat.mul_pos zero_lt_two (Fintype.card_pos_iff.mpr ⟨N.s⟩))])
   unfold maxOps
-  have hn : 0 < Fintype.card V := Fintype.card_pos_iff.mpr ⟨N.s⟩
-  have h4 : (2 * Fintype.card V - 1) * (Fintype.card V * N.symArcs.card) + Fintype.card V *
-      N.symArcs.card = 2 * Fintype.card V * (Fintype.card V * N.symArcs.card) := by
-    rw [← Nat.succ_mul, Nat.succ_eq_add_one, Nat.sub_add_cancel (by omega)]
   omega
 
 /-- **Correctness of every run** ([CLRS2009], Lemma 26.14 and Theorem 26.18): if a run of the
@@ -684,19 +670,15 @@ theorem admissible_of_selectOp_eq_some {vs : List V} (hvs : ∀ v, v ∈ vs) {σ
   · cases h
   · rename_i u hu
     have hact : σ.flow.IsActive u :=
-      of_decide_eq_true (List.find?_some (p := fun u => decide (σ.flow.IsActive u)) hu)
-    split at h
-    · rename_i v hv
-      cases h
-      obtain ⟨h1, h2⟩ := of_decide_eq_true (List.find?_some
-        (p := fun v => decide (0 < σ.flow.resCap u v ∧ σ.height u = σ.height v + 1)) hv)
-      exact ⟨hact, h1, h2⟩
-    · rename_i hv
-      cases h
-      refine ⟨hact, fun v hpos => ?_⟩
-      have h1 := hσ.le_add_one u v hpos
-      have h2 := mt decide_eq_true (List.find?_eq_none.mp hv v (hvs v))
-      omega
+      of_decide_eq_true (List.find?_some (p := fun x => decide (σ.flow.IsActive x)) hu)
+    split at h <;> cases h
+    · exact let ⟨h1, h2⟩ := of_decide_eq_true (List.find?_some
+        (p := fun v => decide (0 < σ.flow.resCap u v ∧ σ.height u = σ.height v + 1)) ‹_›)
+      ⟨hact, h1, h2⟩
+    · exact ⟨hact, fun v hpos => by
+        have := hσ.le_add_one u v hpos
+        have := mt decide_eq_true (List.find?_eq_none.mp ‹_› v (hvs v))
+        omega⟩
 
 /-- Apply operations chosen by `selectOp vs` until none applies or `fuel` runs out, normalizing the
 state with `norm` after every step; returns the operations performed and the final state.
@@ -808,10 +790,9 @@ theorem pushRelabelWith_correct {vs : List V} (hvs : ∀ v, v ∈ vs) {norm : St
   have hlen := length_le hst hrun
   have hinv := hfin ▸ (inv_init hst).run hrun
   have hz := excess_eq_zero_of_forall_not_isActive _ (hterm (by omega))
-  obtain ⟨hmin, hval⟩ := hinv.valid.isMinCut_gapCut hz
-  unfold pushRelabelWith
-  simp only [ite_eq_right hst, PushRelabelOutput.ofState, dite_eq_left hz]
-  exact ⟨hinv.valid.isMaxFlow_toFlow hz, hmin, hval, hrun, hlen⟩
+  simp only [pushRelabelWith, ite_eq_right hst, PushRelabelOutput.ofState, dite_eq_left hz]
+  exact ⟨hinv.valid.isMaxFlow_toFlow hz, (hinv.valid.isMinCut_gapCut hz).1,
+    (hinv.valid.isMinCut_gapCut hz).2, hrun, hlen⟩
 
 /-- The generic push–relabel algorithm on `Fin n`: scan the vertices in increasing order, tabulating
 the state after every operation. -/

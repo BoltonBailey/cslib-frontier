@@ -10,14 +10,9 @@ module
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Dinitz
 public import CslibFrontier.Algorithms.ShortestPaths.Potential
 public import Mathlib.Algebra.Order.Monoid.Defs
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Module.BigOperators
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Monoid.Unbundled.Pow
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Ring
 
 /-!
@@ -160,10 +155,7 @@ instance [Fintype V] (M : CostNetwork V W) : CoeFun M.Flow (fun _ => V → V →
 theorem resCost_natAbs_le (M : CostNetwork V ℤ) {B : ℕ}
     (hB : ∀ u v, (M.cost u v).natAbs ≤ B) (a : ResArc V) :
     (M.resCost a).natAbs ≤ B := by
-  rcases a with ⟨u, v, b⟩
-  cases b
-  · simpa only [resCost, Bool.false_eq_true, ↓reduceIte, Int.natAbs_neg] using hB v u
-  · simpa only [resCost, ↓reduceIte] using hB u v
+  rcases a with ⟨u, v, _ | _⟩ <;> simp [resCost, hB]
 
 private abbrev resGraph [Neg W] (M : CostNetwork V W) : ArcGraph V (ResArc V) W :=
   ⟨ResArc.src, ResArc.dst, M.resCost⟩
@@ -268,17 +260,6 @@ theorem Flow.isResCycle_ne_nil {f : M.Flow} {arcs : List (ResArc V)} (h : f.IsRe
     arcs ≠ [] :=
   ((isSimpleCycle_arcGraph_iff (w := fun _ => ()) f).mpr h).ne_nil
 
-private theorem list_map_sub_isResWalk [DecidableEq V] {f : M.Flow} {u v : V} (x : V) :
-    ∀ {arcs : List (ResArc V)}, f.IsResWalk u v arcs →
-      (arcs.map fun a : ResArc V =>
-        (if a.src = x then (1 : ℤ) else 0) - (if a.dst = x then 1 else 0)).sum =
-        (if u = x then 1 else 0) - (if v = x then 1 else 0)
-  | [], huv => by subst huv; simp
-  | a :: rest, ⟨hsrc, _, hrest⟩ => by
-    have ih := list_map_sub_isResWalk x hrest
-    simp only [List.map_cons, List.sum_cons, hsrc] at ih ⊢
-    omega
-
 theorem Flow.pos_resCap_of_mem_isResCycle {f : M.Flow} {arcs : List (ResArc V)}
     (h : f.IsResCycle arcs) {a : ResArc V} (ha : a ∈ arcs) : 0 < f.resCap a :=
   ((isSimpleCycle_arcGraph_iff (w := fun _ => ()) f).mpr h).mem ha
@@ -303,31 +284,6 @@ theorem Flow.cycleBottleneck_pos {f : M.Flow} {arcs : List (ResArc V)}
     (fun h => hne (List.map_eq_nil_iff.mp h)))
   exact heq ▸ hpos a ha
 
-private theorem sum_ite_mem_src [DecidableEq V] {arcs : List (ResArc V)} (hnodup : arcs.Nodup)
-    (x : V) :
-    (∑ w : V, ((if ⟨x, w, true⟩ ∈ arcs then (1 : ℤ) else 0) +
-      (if ⟨x, w, false⟩ ∈ arcs then (1 : ℤ) else 0))) =
-      (arcs.map fun a : ResArc V => if a.src = x then (1 : ℤ) else 0).sum := by
-  have hpt : ∀ a : ResArc V, (if a.src = x then (1 : ℤ) else 0) =
-      ∑ w : V, ((if a = ⟨x, w, true⟩ then 1 else 0) + (if a = ⟨x, w, false⟩ then 1 else 0)) := by
-    rintro ⟨s, d, b⟩
-    rcases eq_or_ne s x with rfl | hs <;> cases b <;> simp [*]
-  simp only [← List.sum_toFinset _ hnodup, hpt]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun w _ => ?_
-  simp only [Finset.sum_add_distrib, Finset.sum_ite_eq', List.mem_toFinset]
-
-private theorem sum_ite_mem_dst [DecidableEq V] {arcs : List (ResArc V)} (hnodup : arcs.Nodup)
-    (x : V) :
-    (∑ w : V, ((if ⟨w, x, true⟩ ∈ arcs then (1 : ℤ) else 0) +
-      (if ⟨w, x, false⟩ ∈ arcs then (1 : ℤ) else 0))) =
-      (arcs.map fun a : ResArc V => if a.dst = x then (1 : ℤ) else 0).sum := by
-  let flip : ResArc V → ResArc V := fun a => ⟨a.dst, a.src, a.isFwd⟩
-  have hflip : Function.Injective flip := Function.Involutive.injective fun ⟨_, _, _⟩ => rfl
-  simp only [← List.mem_map_of_injective hflip (a := ⟨_, x, _⟩)]
-  rw [sum_ite_mem_src (hnodup.map hflip) x, List.map_map]
-  rfl
-
 /-- Raw arc-flow update adding `δ` on forward arcs of `arcs` and subtracting `δ` on backward arcs
 of `arcs`. -/
 @[expose] def Flow.cancelCycleFun [DecidableEq V] (f : M.Flow) (arcs : List (ResArc V))
@@ -345,26 +301,46 @@ private theorem Flow.cancelCycleFun_coe [DecidableEq V] (f : M.Flow) {arcs : Lis
     split_ifs <;> omega
   · by_cases h1 : (⟨u, v, true⟩ : ResArc V) ∈ arcs <;> simp [h1, h2]
 
-private theorem list_map_sum_sub {α : Type*} (f g : α → ℤ) :
-    ∀ l : List α, (l.map f).sum - (l.map g).sum = (l.map fun a => f a - g a).sum
-  | [] => by simp
-  | a :: rs => by
-    have ih := list_map_sum_sub f g rs
-    simp only [List.map_cons, List.sum_cons]
-    omega
-
 private theorem Flow.cancelCycle_le_cap [DecidableEq V] (f : M.Flow) {arcs : List (ResArc V)}
     {δ : ℕ} (hδ : ∀ a ∈ arcs, δ ≤ f.resCap a) (u v : V) :
     f.cancelCycleFun arcs δ u v ≤ M.cap u v := by
   unfold Flow.cancelCycleFun
-  have hle := f.le_cap u v
-  split_ifs
-  · have hres : δ ≤ M.cap u v - f u v := hδ ⟨u, v, true⟩ ‹_›
+  have := f.le_cap u v
+  by_cases h1 : (⟨u, v, true⟩ : ResArc V) ∈ arcs
+  · have : δ ≤ M.cap u v - f u v := hδ ⟨u, v, true⟩ h1
+    simp only [h1, ↓reduceIte]
+    split_ifs <;> omega
+  · simp only [h1, ↓reduceIte]
+    split_ifs <;> omega
+
+private theorem sum_resWalk_net [DecidableEq V] {f : M.Flow} {u v : V} (x : V) :
+    ∀ {arcs : List (ResArc V)}, arcs.Nodup → f.IsResWalk u v arcs →
+      (∑ w : V, (((if ⟨x, w, true⟩ ∈ arcs then (1 : ℤ) else 0) +
+          (if ⟨x, w, false⟩ ∈ arcs then 1 else 0)) -
+        ((if ⟨w, x, true⟩ ∈ arcs then 1 else 0) +
+          (if ⟨w, x, false⟩ ∈ arcs then 1 else 0)))) =
+      (if u = x then 1 else 0) - (if v = x then 1 else 0)
+  | [], _, huv => by subst huv; simp
+  | a :: rest, hnd, ⟨hsrc, _, hrest⟩ => by
+    obtain ⟨hnot, hnd'⟩ := List.nodup_cons.mp hnd
+    have hsplit (r : ResArc V) :
+        (if r ∈ a :: rest then (1 : ℤ) else 0) =
+          (if r = a then 1 else 0) + (if r ∈ rest then 1 else 0) := by
+      by_cases hr : r = a
+      · simp [hr, hnot]
+      · simp [hr]
+    have ha : (∑ w : V, (((if ⟨x, w, true⟩ = a then (1 : ℤ) else 0) +
+          (if ⟨x, w, false⟩ = a then 1 else 0)) -
+        ((if ⟨w, x, true⟩ = a then 1 else 0) +
+          (if ⟨w, x, false⟩ = a then 1 else 0)))) =
+        (if a.src = x then 1 else 0) - (if a.dst = x then 1 else 0) := by
+      rcases a with ⟨s, d, _ | _⟩ <;>
+        simp [Finset.sum_sub_distrib, ite_and, Finset.sum_ite_irrel, eq_comm]
+    have hrearr (a₁ b₁ a₂ b₂ c₁ d₁ c₂ d₂ : ℤ) :
+        ((a₁ + b₁) + (a₂ + b₂)) - ((c₁ + d₁) + (c₂ + d₂)) =
+          ((a₁ + a₂) - (c₁ + c₂)) + ((b₁ + b₂) - (d₁ + d₂)) := by ring
+    simp only [hsplit, hrearr, Finset.sum_add_distrib, ha, sum_resWalk_net x hnd' hrest, hsrc]
     omega
-  · have hres : δ ≤ M.cap u v - f u v := hδ ⟨u, v, true⟩ ‹_›
-    omega
-  · omega
-  · exact hle
 
 private theorem Flow.cancelCycle_balance_eq [DecidableEq V] (f : M.Flow) {arcs : List (ResArc V)}
     (hc : f.IsResCycle arcs) {δ : ℕ} (hδ : ∀ a ∈ arcs, δ ≤ f.resCap a) (x : V) :
@@ -374,26 +350,18 @@ private theorem Flow.cancelCycle_balance_eq [DecidableEq V] (f : M.Flow) {arcs :
   cases arcs with
   | nil => exact hc.elim
   | cons a₀ rest =>
-    have hw : f.IsResWalk a₀.src a₀.src (a₀ :: rest) := hc.1
-    have hnet :
-        (∑ w : V, ((f.cancelCycleFun (a₀ :: rest) δ x w : ℤ) -
-            (f.cancelCycleFun (a₀ :: rest) δ w x : ℤ))) = M.balance x := by
-      have hpt : ∀ w : V,
-          (f.cancelCycleFun (a₀ :: rest) δ x w : ℤ) -
-              (f.cancelCycleFun (a₀ :: rest) δ w x : ℤ) =
-            ((f x w : ℤ) - (f w x : ℤ)) +
-              (δ : ℤ) * (((if ⟨x, w, true⟩ ∈ a₀ :: rest then (1 : ℤ) else 0) +
-                (if ⟨x, w, false⟩ ∈ a₀ :: rest then 1 else 0)) -
-                ((if ⟨w, x, true⟩ ∈ a₀ :: rest then (1 : ℤ) else 0) +
-                  (if ⟨w, x, false⟩ ∈ a₀ :: rest then 1 else 0))) := by
-        intro w
-        rw [Flow.cancelCycleFun_coe f hδ x w, Flow.cancelCycleFun_coe f hδ w x]
-        split_ifs <;> ring
-      rw [Finset.sum_congr rfl fun w _ => hpt w, Finset.sum_add_distrib, ← Finset.mul_sum]
-      simp only [Finset.sum_sub_distrib, sum_ite_mem_src hnodup x, sum_ite_mem_dst hnodup x]
-      rw [list_map_sum_sub, list_map_sub_isResWalk x hw, sub_self, mul_zero, add_zero]
-      exact f.balance_eq x
-    rwa [Finset.sum_sub_distrib] at hnet
+    rw [← Finset.sum_sub_distrib]
+    have hpt (w : V) :
+        (f.cancelCycleFun (a₀ :: rest) δ x w : ℤ) - (f.cancelCycleFun (a₀ :: rest) δ w x : ℤ) =
+          ((f x w : ℤ) - (f w x : ℤ)) +
+            (δ : ℤ) * (((if ⟨x, w, true⟩ ∈ a₀ :: rest then (1 : ℤ) else 0) +
+              (if ⟨x, w, false⟩ ∈ a₀ :: rest then 1 else 0)) -
+              ((if ⟨w, x, true⟩ ∈ a₀ :: rest then 1 else 0) +
+                (if ⟨w, x, false⟩ ∈ a₀ :: rest then 1 else 0))) := by
+      rw [Flow.cancelCycleFun_coe f hδ x w, Flow.cancelCycleFun_coe f hδ w x]
+      split_ifs <;> ring
+    simp only [hpt, Finset.sum_add_distrib, ← Finset.mul_sum, sum_resWalk_net x hnodup hc.1,
+      sub_self, mul_zero, add_zero, Finset.sum_sub_distrib, f.balance_eq x]
 
 /-- Cancel `δ` units of flow around a residual cycle `arcs` (`δ ≤ f.resCap a` for all `a ∈ arcs`).
 -/
@@ -415,16 +383,12 @@ private theorem sum_resCost_ite [DecidableEq V] [AddCommGroup W] (M : CostNetwor
       M.walkCost arcs := by
   have hpt : ∀ a : ResArc V, M.resCost a = ∑ u : V, ∑ v : V,
       ((if a = ⟨u, v, true⟩ then M.cost u v else 0) -
-        (if a = ⟨v, u, false⟩ then M.cost u v else 0)) := by
-    rintro ⟨s, d, b⟩
-    cases b <;> simp [resCost, ite_and, Finset.sum_ite_irrel]
+        (if a = ⟨v, u, false⟩ then M.cost u v else 0)) :=
+    fun ⟨_, _, b⟩ => by cases b <;> simp [resCost, ite_and, Finset.sum_ite_irrel]
   simp only [walkCost, ← List.sum_toFinset _ hnodup, hpt]
   rw [Finset.sum_comm (s := arcs.toFinset)]
-  refine Finset.sum_congr rfl fun u _ => ?_
-  rw [Finset.sum_comm (s := arcs.toFinset)]
-  refine Finset.sum_congr rfl fun v _ => ?_
-  simp only [Finset.sum_sub_distrib, Finset.sum_ite_eq', List.mem_toFinset, ite_smul, one_smul,
-    zero_smul]
+  simp_rw [Finset.sum_comm (s := arcs.toFinset)]
+  simp [Finset.sum_sub_distrib, ite_smul]
 
 /-- Canceling `δ` units along a residual cycle `arcs` changes `totalCost` by `δ • M.walkCost arcs`.
 -/
@@ -509,26 +473,17 @@ variable {V : Type*} {W : Type*} [Fintype V]
 private theorem compSlackness_iff_isFeasiblePotential [AddCommGroup W] [PartialOrder W]
     [IsOrderedAddMonoid W] {M : CostNetwork V W} (f : M.Flow) (π : V → W) :
     M.CompSlackness f π ↔ M.resGraph.IsFeasiblePotential (fun a => 0 < f.resCap a) π := by
-  constructor
-  · rintro ⟨hfwd, hrev⟩ ⟨u, v, b⟩ hpos
-    cases b
-    · simp only [Flow.resCap, Bool.false_eq_true, ↓reduceIte] at hpos
-      simp only [resCost, Bool.false_eq_true, ↓reduceIte]
-      have h := hrev v u hpos
-      rw [← sub_eq_add_neg, le_sub_iff_add_le, add_comm]
-      exact sub_nonpos.mp h
-    · simp only [Flow.resCap, ↓reduceIte, Nat.sub_pos_iff_lt] at hpos
-      simp only [resCost, ↓reduceIte]
-      rw [add_comm]
-      exact sub_nonneg.mp (hfwd u v hpos)
-  · intro hpot
-    refine ⟨fun u v hlt => ?_, fun u v hpos => ?_⟩
-    · have h := hpot ⟨u, v, true⟩ (by simpa [Flow.resCap] using hlt)
-      simp only [resCost, ↓reduceIte] at h
-      exact sub_nonneg.mpr (add_comm (M.cost u v) (π u) ▸ h)
-    · have h := hpot ⟨v, u, false⟩ (by simpa [Flow.resCap] using hpos)
-      simp only [resCost, Bool.false_eq_true, ↓reduceIte, ← sub_eq_add_neg] at h
-      exact sub_nonpos.mpr (add_comm (M.cost u v) (π u) ▸ le_sub_iff_add_le.mp h)
+  refine ⟨fun ⟨hfwd, hrev⟩ ⟨u, v, b⟩ hpos => ?_,
+    fun hpot => ⟨fun u v hlt => ?_, fun u v hpos => ?_⟩⟩
+  · cases b
+    · simpa [resCost, ← sub_eq_add_neg, le_sub_iff_add_le, add_comm] using
+        sub_nonpos.mp (hrev v u hpos)
+    · simpa [resCost, add_comm] using sub_nonneg.mp (hfwd u v (Nat.sub_pos_iff_lt.mp hpos))
+  · simpa [resCost, add_comm] using
+      sub_nonneg.mpr (hpot ⟨u, v, true⟩ (by simpa [Flow.resCap] using hlt))
+  · have h := hpot ⟨v, u, false⟩ (by simpa [Flow.resCap] using hpos)
+    simp only [resCost, Bool.false_eq_true, ↓reduceIte, ← sub_eq_add_neg] at h
+    exact sub_nonpos.mpr (add_comm (M.cost u v) (π u) ▸ le_sub_iff_add_le.mp h)
 
 /-- All positive-residual-capacity arcs of `f` whose endpoints lie in `vs`. -/
 @[expose] def allResArcs (M : CostNetwork V W) (vs : List V) (f : M.Flow) : List (ResArc V) :=
@@ -554,10 +509,10 @@ theorem findNegCycleOrPotential_spec [DecidableEq V] [AddCommGroup W] [LinearOrd
     match findNegCycleOrPotential M vs f with
     | Sum.inl cyc => f.IsResCycle cyc ∧ M.walkCost cyc < 0
     | Sum.inr π => M.CompSlackness f π := by
-  have harcs : ∀ a ∈ allResArcs M vs f, 0 < f.resCap a := fun a ha => (mem_allResArcs.mp ha).2.2
-  have hall : ∀ a, 0 < f.resCap a → a ∈ allResArcs M vs f := fun a ha =>
-    mem_allResArcs.mpr ⟨hvs a.src, hvs a.dst, ha⟩
-  have hspec := ArcGraph.findNegCycleOrPotential_spec (G := M.resGraph) hvs harcs hall
+  have hspec := ArcGraph.findNegCycleOrPotential_spec (G := M.resGraph)
+    (p := fun a => 0 < f.resCap a) (arcs := M.allResArcs vs f) hvs
+    (fun _ ha => (mem_allResArcs.mp ha).2.2)
+    (fun a ha => mem_allResArcs.mpr ⟨hvs a.src, hvs a.dst, ha⟩)
   dsimp only [findNegCycleOrPotential]
   rcases hfind : M.resGraph.findNegCycleOrPotential vs (allResArcs M vs f) with cyc | π <;>
     rw [hfind] at hspec
@@ -577,15 +532,12 @@ private theorem exists_compSlackness_of_not_exists_negCycle [AddCommGroup W] [Li
     (hno : ¬ ∃ arcs : List (ResArc V), f.IsResCycle arcs ∧ M.walkCost arcs < 0) :
     ∃ π : V → W, M.CompSlackness f π := by
   classical
-  let vs : List V := (Finset.univ : Finset V).toList
-  have hvs : ∀ v, v ∈ vs := fun v => Finset.mem_toList.mpr (Finset.mem_univ v)
-  have harcs : ∀ a ∈ allResArcs M vs f, 0 < f.resCap a := fun a ha => (mem_allResArcs.mp ha).2.2
-  have hall : ∀ a, 0 < f.resCap a → a ∈ allResArcs M vs f := fun a ha =>
-    mem_allResArcs.mpr ⟨hvs a.src, hvs a.dst, ha⟩
-  obtain ⟨π, hπ⟩ :=
-    (ArcGraph.exists_isFeasiblePotential_iff_not_exists_negSimpleCycle (G := M.resGraph)
-      hvs harcs hall).mpr fun ⟨cyc, hc, hneg⟩ =>
-        hno ⟨cyc, (isSimpleCycle_arcGraph_iff (w := M.resCost) f).mp hc, hneg⟩
+  have hvs : ∀ v : V, v ∈ (Finset.univ : Finset V).toList := fun v =>
+    Finset.mem_toList.mpr (Finset.mem_univ v)
+  obtain ⟨π, hπ⟩ := (ArcGraph.exists_isFeasiblePotential_iff_not_exists_negSimpleCycle
+      (G := M.resGraph) hvs (fun _ ha => (mem_allResArcs.mp ha).2.2)
+      (fun a ha => mem_allResArcs.mpr ⟨hvs a.src, hvs a.dst, ha⟩)).mpr fun ⟨cyc, hc, hneg⟩ =>
+    hno ⟨cyc, (isSimpleCycle_arcGraph_iff (w := M.resCost) f).mp hc, hneg⟩
   exact ⟨π, (compSlackness_iff_isFeasiblePotential f π).mpr hπ⟩
 
 /-- **Klein's negative-cycle optimality theorem** ([Klein1967], pp. 205–220, locator not
@@ -683,7 +635,7 @@ private theorem cycleCancelLoop_spec [DecidableEq V] [AddCommGroup W] [LinearOrd
       out.flow.IsMinCost ∧ M.CompSlackness out.flow out.potential ∧
         P f count out.flow out.cancellations
   | 0, f, count, hfuel => by
-    have hmin : f.IsMinCost := h0 f (Nat.eq_zero_of_le_zero hfuel)
+    have hmin := h0 f (Nat.eq_zero_of_le_zero hfuel)
     have hspec := findNegCycleOrPotential_spec hvs f
     dsimp only [cycleCancelLoop]
     rcases hfind : findNegCycleOrPotential M vs f with cyc | π <;> rw [hfind] at hspec
@@ -693,17 +645,14 @@ private theorem cycleCancelLoop_spec [DecidableEq V] [AddCommGroup W] [LinearOrd
     have hspec := findNegCycleOrPotential_spec hvs f
     dsimp only [cycleCancelLoop]
     rcases hfind : findNegCycleOrPotential M vs f with cyc | π <;> rw [hfind] at hspec
-    · obtain ⟨hc, hneg⟩ := hspec
-      dsimp only
-      split_ifs
-      set δ := f.cycleBottleneck cyc
-      set f' := f.cancelCycle cyc hc δ fun _ ha => Flow.cycleBottleneck_le ha
-      have hδ_pos : 0 < δ :=
-        Flow.cycleBottleneck_pos (Flow.isResCycle_ne_nil hc)
-          (fun _ ha => Flow.pos_resCap_of_mem_isResCycle hc ha)
-      have hlt_cost : f'.totalCost < f.totalCost :=
-        Flow.totalCost_cancelCycle_lt f hc hδ_pos (fun _ ha => Flow.cycleBottleneck_le ha) hneg
-      have hrank_lt := hdrop f f' hlt_cost
+    · dsimp only
+      rw [dite_eq_left hspec.1]
+      set f' := f.cancelCycle cyc hspec.1 (f.cycleBottleneck cyc) fun _ => Flow.cycleBottleneck_le
+      have hlt_cost : f'.totalCost < f.totalCost := Flow.totalCost_cancelCycle_lt f hspec.1
+        (Flow.cycleBottleneck_pos (Flow.isResCycle_ne_nil hspec.1)
+          fun _ => Flow.pos_resCap_of_mem_isResCycle hspec.1)
+        (fun _ => Flow.cycleBottleneck_le) hspec.2
+      have := hdrop f f' hlt_cost
       obtain ⟨hmin, hcs, hP⟩ :=
         cycleCancelLoop_spec hvs rank h0 hdrop P hP_refl hP_step fuel f' (count + 1) (by omega)
       exact ⟨hmin, hcs, hP_step hlt_cost rfl hP⟩
@@ -716,24 +665,20 @@ theorem exists_isMinCost_of_feasible [AddCommGroup W] [LinearOrder W] [IsOrdered
     ∃ (f : M.Flow) (π : V → W), f.IsMinCost ∧ M.CompSlackness f π := by
   classical
   obtain ⟨f₀⟩ := hfeas
-  let vs : List V := (Finset.univ : Finset V).toList
-  have hvs : ∀ v, v ∈ vs := fun v => Finset.mem_toList.mpr (Finset.mem_univ v)
-  let fuel := Fintype.card (∀ p : V × V, Fin (M.cap p.1 p.2 + 1))
-  have h0 (f : M.Flow) (hcard0 : (cheaperCapMaps M f.totalCost).card = 0) : f.IsMinCost :=
-    fun g => not_lt.mp fun hlt =>
-      Finset.card_ne_zero_of_mem (mem_cheaperCapMaps.mpr ⟨g, rfl, hlt⟩) hcard0
-  have hdrop (f f' : M.Flow) (hlt : f'.totalCost < f.totalCost) :
-      (cheaperCapMaps M f'.totalCost).card < (cheaperCapMaps M f.totalCost).card := by
-    refine Finset.card_lt_card ((Finset.ssubset_iff_of_subset fun m hm => ?_).mpr ?_)
-    · obtain ⟨g, hmap, hg⟩ := mem_cheaperCapMaps.mp hm
-      exact mem_cheaperCapMaps.mpr ⟨g, hmap, hg.trans hlt⟩
-    · refine ⟨flowToCapMap f', mem_cheaperCapMaps.mpr ⟨f', rfl, hlt⟩, fun hmem => ?_⟩
-      obtain ⟨g, hmap, hg⟩ := mem_cheaperCapMaps.mp hmem
-      exact lt_irrefl _ (flowToCapMap_injective hmap ▸ hg)
-  have hcard : (cheaperCapMaps M f₀.totalCost).card ≤ fuel :=
-    (Finset.card_le_univ _).trans_eq Finset.card_univ
-  obtain ⟨hmin, hcs, _⟩ := cycleCancelLoop_spec hvs (fun f => (cheaperCapMaps M f.totalCost).card)
-    h0 hdrop (fun _ _ _ _ => True) (fun _ _ => trivial) (fun _ _ h => h) fuel f₀ 0 hcard
+  have ⟨hmin, hcs, _⟩ := cycleCancelLoop_spec
+    (vs := (Finset.univ : Finset V).toList) (fun v => Finset.mem_toList.mpr (Finset.mem_univ v))
+    (fun f => (cheaperCapMaps M f.totalCost).card)
+    (fun _ h0 g => not_lt.mp fun hlt =>
+      Finset.card_ne_zero_of_mem (mem_cheaperCapMaps.mpr ⟨g, rfl, hlt⟩) h0)
+    (fun _ f' hlt => Finset.card_lt_card <| (Finset.ssubset_iff_of_subset fun _ hm =>
+        let ⟨g, hmap, hg⟩ := mem_cheaperCapMaps.mp hm
+        mem_cheaperCapMaps.mpr ⟨g, hmap, hg.trans hlt⟩).mpr
+      ⟨flowToCapMap f', mem_cheaperCapMaps.mpr ⟨f', rfl, hlt⟩, fun hmem =>
+        let ⟨_, hmap, hg⟩ := mem_cheaperCapMaps.mp hmem
+        lt_irrefl _ (flowToCapMap_injective hmap ▸ hg)⟩)
+    (fun _ _ _ _ => True) (fun _ _ => trivial) (fun _ _ h => h)
+    (Fintype.card (∀ p : V × V, Fin (M.cap p.1 p.2 + 1))) f₀ 0
+    ((Finset.card_le_univ _).trans_eq Finset.card_univ)
   exact ⟨_, _, hmin, hcs⟩
 
 private theorem sum_toFinset_le_list_sum {α : Type*} [DecidableEq α] (L : List α)
@@ -744,18 +689,15 @@ private theorem sum_toFinset_le_list_sum {α : Type*} [DecidableEq α] (L : List
   | cons a t ih =>
     simp only [List.toFinset_cons, List.map_cons, List.sum_cons]
     by_cases ha : a ∈ t.toFinset
-    · rw [Finset.insert_eq_of_mem ha]
-      exact le_add_of_nonneg_of_le (Nat.zero_le _) ih
+    · exact (Finset.insert_eq_of_mem ha).symm ▸ Nat.le_add_left_of_le ih
     · rw [Finset.sum_insert ha]
       exact Nat.add_le_add_left ih _
 
 private theorem sum_le_list_map_sum {α : Type*} [Fintype α] {L : List α} (hL : ∀ x, x ∈ L)
     (fn : α → ℕ) : (∑ x : α, fn x) ≤ (L.map fn).sum := by
   classical
-  have huniv : L.toFinset = Finset.univ :=
-    Finset.eq_univ_iff_forall.mpr fun x => List.mem_toFinset.mpr (hL x)
-  rw [← huniv]
-  exact sum_toFinset_le_list_sum L fn
+  exact Finset.eq_univ_iff_forall.mpr (fun x => List.mem_toFinset.mpr (hL x)) ▸
+    sum_toFinset_le_list_sum L fn
 
 /-- Explicit upper bound on `|f.totalCost|` over a vertex enumeration `vs` for integer-cost
 networks. -/
@@ -766,42 +708,27 @@ private theorem totalCost_bound_aux {M : CostNetwork V ℤ} {vs : List V} (hvs :
     (f : M.Flow) :
     -(absCostBound M vs : ℤ) ≤ f.totalCost ∧ f.totalCost ≤ (absCostBound M vs : ℤ) := by
   have hsum_le :
-      (∑ u : V, ∑ v : V, M.cap u v * (M.cost u v).natAbs) ≤ absCostBound M vs := by
-    calc (∑ u : V, ∑ v : V, M.cap u v * (M.cost u v).natAbs)
-        ≤ ∑ u : V, (vs.map fun v => M.cap u v * (M.cost u v).natAbs).sum :=
-          Finset.sum_le_sum fun u _ => sum_le_list_map_sum hvs _
-      _ ≤ absCostBound M vs := sum_le_list_map_sum hvs _
-  have hpt : ∀ u v : V,
+      (∑ u : V, ∑ v : V, ((M.cap u v * (M.cost u v).natAbs : ℕ) : ℤ)) ≤ absCostBound M vs := by
+    simp only [← Nat.cast_sum]
+    exact_mod_cast (Finset.sum_le_sum fun _ _ => sum_le_list_map_sum hvs _).trans
+      (sum_le_list_map_sum hvs _)
+  have hpt (u v : V) :
       -((M.cap u v * (M.cost u v).natAbs : ℕ) : ℤ) ≤ f u v • M.cost u v ∧
         f u v • M.cost u v ≤ ((M.cap u v * (M.cost u v).natAbs : ℕ) : ℤ) := by
-    intro u v
     set k := (M.cost u v).natAbs
     have hmul : (f u v : ℤ) * k ≤ (M.cap u v : ℤ) * k := by
       exact_mod_cast Nat.mul_le_mul_right k (f.le_cap u v)
-    have h0 : (0 : ℤ) ≤ (f u v : ℤ) * k :=
-      Int.mul_nonneg (Int.natCast_nonneg _) (Int.natCast_nonneg _)
-    change -((M.cap u v : ℤ) * k) ≤ (f u v : ℤ) * M.cost u v ∧
-      (f u v : ℤ) * M.cost u v ≤ (M.cap u v : ℤ) * k
+    have : (0 : ℤ) ≤ (f u v : ℤ) * k := Int.mul_nonneg (Int.natCast_nonneg _) (Int.natCast_nonneg _)
+    simp only [nsmul_eq_mul, Nat.cast_mul]
     rcases Int.natAbs_eq (M.cost u v) with hc | hc
-    · change M.cost u v = k at hc
-      rw [hc]
+    · rw [show M.cost u v = k from hc]
       exact ⟨by omega, hmul⟩
-    · change M.cost u v = -k at hc
-      rw [hc, mul_neg]
-      exact ⟨by omega, by omega⟩
-  have hL :
-      -(∑ u : V, ∑ v : V, ((M.cap u v * (M.cost u v).natAbs : ℕ) : ℤ)) ≤ f.totalCost := by
-    simp only [Flow.totalCost, ← Finset.sum_neg_distrib]
-    exact Finset.sum_le_sum fun u _ => Finset.sum_le_sum fun v _ => (hpt u v).1
-  have hU :
-      f.totalCost ≤ ∑ u : V, ∑ v : V, ((M.cap u v * (M.cost u v).natAbs : ℕ) : ℤ) :=
-    Finset.sum_le_sum fun u _ => Finset.sum_le_sum fun v _ => (hpt u v).2
-  have hcast :
-      (∑ u : V, ∑ v : V, ((M.cap u v * (M.cost u v).natAbs : ℕ) : ℤ)) ≤
-        (absCostBound M vs : ℤ) := by
-    simp only [← Nat.cast_sum]
-    exact_mod_cast hsum_le
-  exact ⟨le_trans (neg_le_neg hcast) hL, le_trans hU hcast⟩
+    · rw [show M.cost u v = -k from hc, mul_neg]
+      omega
+  exact ⟨(neg_le_neg hsum_le).trans (by
+      simp only [Flow.totalCost, ← Finset.sum_neg_distrib]
+      exact Finset.sum_le_sum fun u _ => Finset.sum_le_sum fun v _ => (hpt u v).1),
+    (Finset.sum_le_sum fun u _ => Finset.sum_le_sum fun v _ => (hpt u v).2).trans hsum_le⟩
 
 /-- Executable integral negative-cycle canceling ([Klein1967], pp. 205–220, locator not
 re-verified against primary PDF): repeatedly extracts and cancels a negative simple residual cycle
@@ -820,21 +747,19 @@ theorem cycleCancelInt_correct [DecidableEq V] {M : CostNetwork V ℤ} {vs : Lis
     out.flow.IsMinCost ∧ M.CompSlackness out.flow out.potential ∧
       out.flow.totalCost + (out.cancellations : ℤ) ≤ f₀.totalCost ∧
       out.cancellations ≤ 2 * absCostBound M vs := by
-  have hbound (g : M.Flow) := totalCost_bound_aux hvs g
   obtain ⟨hmin, hcs, hdec⟩ := cycleCancelLoop_spec hvs
     (fun f => (f.totalCost + (absCostBound M vs : ℤ)).toNat)
-    (fun f _ g => by have := (hbound g).1; omega)
-    (fun f f' _ => by have := (hbound f').1; omega)
+    (fun f _ g => by have := (totalCost_bound_aux hvs g).1; omega)
+    (fun _ f' _ => by have := (totalCost_bound_aux hvs f').1; omega)
     (fun f₁ c₁ f₂ c₂ => f₂.totalCost + (c₂ : ℤ) ≤ f₁.totalCost + (c₁ : ℤ))
     (fun _ _ => le_rfl)
-    (fun {_ c₁ f₂ c₂ _ _} _ hc₂ hle => by
+    (fun {_ _ _ _ _ _} _ hc₂ hle => by
       subst hc₂
-      push_cast at hle ⊢
       omega)
     (f₀.totalCost + (absCostBound M vs : ℤ)).toNat f₀ 0 le_rfl
-  have hf₀ := hbound f₀
-  have hout_lo := (hbound (cycleCancelInt M vs f₀).flow).1
-  dsimp only [cycleCancelInt] at hout_lo hmin hcs hdec ⊢
+  have := totalCost_bound_aux hvs f₀
+  have := (totalCost_bound_aux hvs (cycleCancelInt M vs f₀).flow).1
+  dsimp only [cycleCancelInt] at this hmin hcs hdec ⊢
   simp only [Nat.cast_zero, add_zero] at hdec
   exact ⟨hmin, hcs, hdec, by omega⟩
 
@@ -875,25 +800,19 @@ feasible flows on `N` with the same `value` as `f`. -/
   toFun := g.toFun
   le_cap := g.le_cap
   balance_eq v := by
-    have hnet_eq : (∑ w : V, (g v w : ℤ)) - (∑ u : V, (g u v : ℤ)) = g.netOut v := rfl
-    rw [hnet_eq]
-    dsimp only [CostNetwork.ofNetwork]
+    change g.netOut v = (if v = N.s then val else 0) - (if v = N.t then val else 0)
     by_cases hst : N.s = N.t
     · have hg0 : val = 0 := hg.symm.trans (g.value_eq_zero_of_s_eq_t hst)
-      subst hg0
       obtain rfl | hvs := eq_or_ne v N.s
-      · simpa [Network.Flow.value] using hg
+      · simpa [Network.Flow.value, hst, hg0] using hg
       · simp [hst, g.netOut_eq_zero hvs (hst ▸ hvs)]
     · obtain rfl | hvs := eq_or_ne v N.s
-      · simp only [hst, ↓reduceIte, sub_zero]
-        exact hg
+      · simpa [hst, Network.Flow.value] using hg
       · obtain rfl | hvt := eq_or_ne v N.t
-        · have htot : ∑ x : V, g.netOut x = 0 := by
-            simp only [Network.Flow.netOut, Finset.sum_sub_distrib]
-            exact sub_eq_zero.mpr Finset.sum_comm
+        · have htot := g.sum_netOut_eq_zero
           have hrest := Fintype.sum_eq_add N.s N.t hst fun x hx => g.netOut_eq_zero hx.1 hx.2
-          have hs_val : g.netOut N.s = val := hg
-          simp [Ne.symm hst]
+          have : g.netOut N.s = val := hg
+          simp only [Ne.symm hst, ↓reduceIte, zero_sub]
           omega
         · simp [hvs, hvt, g.netOut_eq_zero hvs hvt]
 
@@ -1001,17 +920,17 @@ theorem minCostMaxFlow_correct {n : ℕ} (N : Network (Fin n)) (cost : Fin n →
     by_cases hst : N.s = N.t <;> simp only [f₀, hst, ↓reduceIte]
     · exact fun g => by rw [Network.Flow.value_zero, g.value_eq_zero_of_s_eq_t hst]
     · exact (dinitzDense_correct hst).1
-  let M := CostNetwork.ofNetwork N cost f₀.value
-  obtain ⟨hmin_c, hcs, _, _⟩ :=
-    CostNetwork.cycleCancelInt_correct (M := M) List.mem_finRange (f₀.toCostFlow cost)
-  set outC := CostNetwork.cycleCancelInt M (List.finRange n) (f₀.toCostFlow cost)
+  obtain ⟨hmin_c, hcs, _, _⟩ := CostNetwork.cycleCancelInt_correct
+    (M := CostNetwork.ofNetwork N cost f₀.value) List.mem_finRange (f₀.toCostFlow cost)
+  set outC := CostNetwork.cycleCancelInt (CostNetwork.ofNetwork N cost f₀.value)
+    (List.finRange n) (f₀.toCostFlow cost)
   have hval : outC.flow.toNetworkFlow.value = f₀.value := by
     by_cases hst : N.s = N.t <;> simp [hst, Network.Flow.value_eq_zero_of_s_eq_t]
   have hmax : outC.flow.toNetworkFlow.IsMaxFlow := fun g => hval.symm ▸ hf₀_max g
   have hmin_val : outC.flow.toNetworkFlow.IsMinCostOfValue cost :=
     fun g hg => hmin_c (g.toCostFlowOfVal cost (hg.trans hval))
   exact ⟨hmax, hmin_val,
-    fun g hg => hmin_val g (le_antisymm (hmax g) (hg outC.flow.toNetworkFlow)), hcs⟩
+    fun g hg => hmin_val g (le_antisymm (hmax g) (hg _)), hcs⟩
 
 end STFlowBridge
 

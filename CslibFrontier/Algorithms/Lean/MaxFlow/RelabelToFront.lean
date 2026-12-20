@@ -134,22 +134,12 @@ theorem nodup_exactAdj {n : ℕ} (N : Network (Fin n)) (u : Fin n) : (exactAdj N
 
 theorem adjSteps_exactAdj_eq {n : ℕ} (N : Network (Fin n)) :
     adjSteps (exactAdj N) = N.symArcs.card := by
-  have hsub (u : Fin n) :
-      (exactAdj N u).length = (Finset.univ.filter fun v => (u, v) ∈ N.symArcs).card :=
-    (nodup_exactAdj N u).length_eq_card_of_mem_iff fun v => by simp [exactAdj, Network.symArcs]
-  simp only [adjSteps, hsub]
-  have hpart :
-      N.symArcs = Finset.univ.biUnion fun u : Fin n =>
-        (Finset.univ.filter fun v => (u, v) ∈ N.symArcs).image (Prod.mk u) := by
-    ext ⟨u, v⟩
-    simp
-  conv_rhs => rw [hpart, Finset.card_biUnion fun a _ b _ hab =>
-    Finset.disjoint_left.mpr fun _ hx hy =>
-      let ⟨_, _, h1⟩ := Finset.mem_image.mp hx
-      let ⟨_, _, h2⟩ := Finset.mem_image.mp hy
-      hab (Prod.mk.inj (h1.trans h2.symm)).1]
-  exact Finset.sum_congr rfl fun u _ =>
-    (Finset.card_image_of_injective _ (Prod.mk_right_injective u)).symm
+  simp only [adjSteps, Network.symArcs, Finset.card_filter, ← Finset.univ_product_univ,
+    Finset.sum_product]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  rw [(nodup_exactAdj N u).length_eq_card_of_mem_iff
+    (s := Finset.univ.filter fun v => u ≠ v ∧ 0 < N.cap u v + N.cap v u)
+    fun v => by simp [exactAdj], Finset.card_filter]
 
 end Adjacency
 
@@ -190,16 +180,21 @@ theorem caInv_init [DecidableEq V] {adj : V → List V} (hst : N.s ≠ N.t) :
     CAInv adj (CAState.init N adj) :=
   ⟨inv_init hst, fun u => ⟨[], rfl, by simp⟩⟩
 
+private theorem mul_sub_add_le {a a' M c : ℕ} (hlt : a < a') (hle : a' ≤ M) :
+    (M - a') * c + c ≤ (M - a) * c := by
+  have h := Nat.mul_le_mul_right c (show M - a' + 1 ≤ M - a by omega)
+  rwa [Nat.add_mul, Nat.one_mul] at h
+
 private theorem canRelabel_of_cur_nil {adj : V → List V} (hadj : IsAdjacency N adj)
     {s : CAState N} (hs : CAInv adj s) {u : V} (hact : s.pr.flow.IsActive u)
     (hnil : s.cur u = []) : s.pr.flow.CanRelabel s.pr.height u := by
   refine ⟨hact, fun v hpos => ?_⟩
-  by_cases huv : u = v
-  · subst huv; exact le_rfl
+  rcases eq_or_ne u v with rfl | huv
+  · exact le_rfl
   · obtain ⟨pre, hpre, hno⟩ := hs.curInv u
     rw [hnil, List.append_nil] at hpre
-    have h1 := hs.prInv.valid.le_add_one u v hpos
-    have h2 := hno v (hpre ▸ hadj u v huv (by have := s.pr.flow.resCap_le_cap_add_cap u v; omega))
+    have := hs.prInv.valid.le_add_one u v hpos
+    have := hno v (hpre ▸ hadj u v huv (by have := s.pr.flow.resCap_le_cap_add_cap u v; omega))
     omega
 
 private def isHeadAdmissible (s : CAState N) (u : V) : Prop :=
@@ -227,13 +222,10 @@ private theorem dischargeMeasure_le_fuel {adj : V → List V} {u : V} {s : CASta
   unfold dischargeMeasure dischargeFuel
   have h2 := Nat.mul_le_mul_right (2 * (adj u).length + 2)
     (Nat.sub_le (2 * Fintype.card V - 1) (s.pr.height u))
-  have h3 : 2 * (s.cur u).length + (if isHeadAdmissible s u then 1 else 0) ≤
-      2 * (adj u).length + 1 := by
-    split_ifs <;> omega
   have h4 : (2 * Fintype.card V - 1) * (2 * (adj u).length + 2) + (2 * (adj u).length + 2) =
-      2 * Fintype.card V * (2 * (adj u).length + 2) := by
-    rw [← Nat.add_one_mul, Nat.sub_add_cancel (by omega)]
-  omega
+      2 * Fintype.card V * (2 * (adj u).length + 2) :=
+    (Nat.add_one_mul ..).symm.trans (by rw [Nat.sub_add_cancel (by omega)])
+  split_ifs <;> omega
 
 section Decidable
 
@@ -261,37 +253,41 @@ private theorem currentArcInv_advance {adj : V → List V} {σ : PushRelabel.Sta
     · exact List.mem_singleton.mp hw' ▸ hnon
   · exact Function.update_of_ne hxu vs cur ▸ ⟨pre, hpre, hno⟩
 
-private theorem currentArcInv_push {adj : V → List V} {σ : PushRelabel.State N}
-    {cur : V → List V} (hcur : CurrentArcInv adj σ cur) {u v : V}
-    (hp : σ.flow.CanPush σ.height u v) : CurrentArcInv adj (σ.apply (.push u v)) cur := by
-  intro x
-  obtain ⟨pre, hpre, hno⟩ := hcur x
-  refine ⟨pre, hpre, fun w hw ⟨hpos, heq⟩ => hno w hw ?_⟩
-  simp only [State.apply_push_flow, State.apply_push_height] at hpos heq
-  by_cases h1 : x = u ∧ w = v
+private theorem push_preserves_admissible_backward {σ : PushRelabel.State N} {u v : V}
+    (hp : σ.flow.CanPush σ.height u v) {x y : V}
+    (hadm : 0 < (σ.apply (.push u v)).flow.resCap x y ∧
+      (σ.apply (.push u v)).height x = (σ.apply (.push u v)).height y + 1) :
+    0 < σ.flow.resCap x y ∧ σ.height x = σ.height y + 1 := by
+  simp only [State.apply_push_height, State.apply_push_flow] at hadm
+  refine ⟨?_, hadm.2⟩
+  by_cases h1 : x = u ∧ y = v
   · obtain ⟨rfl, rfl⟩ := h1
-    rw [σ.flow.resCap_push_self hp.ne] at hpos
-    exact ⟨by omega, heq⟩
-  · by_cases h2 : x = v ∧ w = u
+    have := σ.flow.resCap_push_self hp.ne
+    omega
+  · by_cases h2 : x = v ∧ y = u
     · obtain ⟨rfl, rfl⟩ := h2
       have := hp.height_eq
       omega
-    · exact ⟨by rwa [σ.flow.resCap_push_of_ne h1 h2] at hpos, heq⟩
+    · exact (σ.flow.resCap_push_of_ne h1 h2) ▸ hadm.1
+
+private theorem currentArcInv_push {adj : V → List V} {σ : PushRelabel.State N}
+    {cur : V → List V} (hcur : CurrentArcInv adj σ cur) {u v : V}
+    (hp : σ.flow.CanPush σ.height u v) : CurrentArcInv adj (σ.apply (.push u v)) cur :=
+  fun x => let ⟨pre, hpre, hno⟩ := hcur x
+    ⟨pre, hpre, fun w hw hadm => hno w hw (push_preserves_admissible_backward hp hadm)⟩
 
 private theorem currentArcInv_relabel {adj : V → List V} {σ : PushRelabel.State N}
     {cur : V → List V} (hvalid : σ.flow.IsValidLabeling σ.height)
     (hcur : CurrentArcInv adj σ cur) {u : V} (hr : σ.flow.CanRelabel σ.height u) :
-    CurrentArcInv adj (σ.apply (.relabel u)) (Function.update cur u (adj u)) := by
-  intro x
-  by_cases hxu : x = u
-  · exact hxu ▸ ⟨[], by simp, by simp⟩
+    CurrentArcInv adj (σ.apply (.relabel u)) (Function.update cur u (adj u)) := fun x => by
+  rcases eq_or_ne x u with rfl | hxu
+  · exact ⟨[], by simp, by simp⟩
   · rw [Function.update_of_ne hxu]
     obtain ⟨pre, hpre, hno⟩ := hcur x
     refine ⟨pre, hpre, fun w hw ⟨hpos, heq⟩ => hno w hw ⟨hpos, ?_⟩⟩
     rw [relabel_height_of_ne σ hxu] at heq
-    by_cases hwu : w = u
-    · subst hwu
-      have := hvalid.le_add_one x w hpos
+    rcases eq_or_ne w u with rfl | hwu
+    · have := hvalid.le_add_one x w hpos
       have := relabel_height_self_lt hr
       omega
     · rwa [relabel_height_of_ne σ hwu] at heq
@@ -309,48 +305,33 @@ theorem curPotential_init (adj : V → List V) :
     curPotential adj (CAState.init N adj) =
       2 * Fintype.card V * ∑ u ∈ (Finset.univ.erase N.s).erase N.t, (adj u).length := by
   have hn : 0 < Fintype.card V := Fintype.card_pos_iff.mpr ⟨N.s⟩
-  unfold curPotential
-  rw [Finset.mul_sum]
+  rw [curPotential, Finset.mul_sum]
   refine Finset.sum_congr rfl fun u hu => ?_
   have hus : u ≠ N.s := Finset.ne_of_mem_erase (Finset.mem_of_mem_erase hu)
-  have hh : (CAState.init N adj).pr.height u = 0 := by
-    change Preflow.initialHeight N u = 0
-    simp [Preflow.initialHeight, hus]
-  have hcur : ((CAState.init N adj).cur u).length = (adj u).length := rfl
-  rw [hh, hcur, Nat.sub_zero]
-  have h2 : 2 * Fintype.card V - 1 + 1 = 2 * Fintype.card V := by omega
-  calc (2 * Fintype.card V - 1) * (adj u).length + (adj u).length
-      = (2 * Fintype.card V - 1 + 1) * (adj u).length := by ring
-    _ = 2 * Fintype.card V * (adj u).length := by rw [h2]
+  simp only [CAState.init, PushRelabel.init, Preflow.initialHeight, hus, ↓reduceIte, Nat.sub_zero,
+    ← Nat.add_one_mul, Nat.sub_add_cancel (by omega : 1 ≤ 2 * Fintype.card V)]
 
 /-- Duplicate-free neighbor lists bound initial `curPotential` by `2 * |V| ^ 3`. -/
 theorem curPotential_init_le_of_nodup {adj : V → List V} (hnd : ∀ v, (adj v).Nodup) :
     curPotential adj (CAState.init N adj) ≤ 2 * Fintype.card V ^ 3 := by
   rw [curPotential_init]
-  have hsub : ∑ u ∈ (Finset.univ.erase N.s).erase N.t, (adj u).length ≤ ∑ u : V, (adj u).length :=
-    Finset.sum_le_sum_of_subset (Finset.subset_univ _)
-  have hsum_le : ∑ v : V, (adj v).length ≤ Fintype.card V * Fintype.card V :=
-    calc ∑ v : V, (adj v).length
-        ≤ ∑ _ : V, Fintype.card V := Finset.sum_le_sum fun v _ => (hnd v).length_le_card
-      _ = Fintype.card V * Fintype.card V := by simp [Finset.sum_const]
-  calc 2 * Fintype.card V * ∑ u ∈ (Finset.univ.erase N.s).erase N.t, (adj u).length
-      ≤ 2 * Fintype.card V * (Fintype.card V * Fintype.card V) :=
-        Nat.mul_le_mul_left _ (hsub.trans hsum_le)
-    _ = 2 * Fintype.card V ^ 3 := by ring
+  have hsum : ∑ u ∈ (Finset.univ.erase N.s).erase N.t, (adj u).length ≤
+      Fintype.card V * Fintype.card V :=
+    (Finset.sum_le_sum_of_subset (Finset.subset_univ _)).trans <|
+      (Finset.sum_le_sum fun v _ => (hnd v).length_le_card).trans_eq (by simp)
+  exact (Nat.mul_le_mul_left _ hsum).trans_eq (by ring)
 
 /-- Dropping the head of `s.cur u` at a non-terminal vertex strictly decreases `curPotential` by
 `1`. -/
 theorem curPotential_advance_step (adj : V → List V) {s : CAState N} {u v : V} {vs : List V}
     (hus : u ≠ N.s) (hut : u ≠ N.t) (hcu : s.cur u = v :: vs) :
     curPotential adj ⟨s.pr, Function.update s.cur u vs⟩ + 1 = curPotential adj s := by
-  let S := (Finset.univ.erase N.s).erase N.t
-  have huS : u ∈ S := Finset.mem_erase.mpr ⟨hut, Finset.mem_erase.mpr ⟨hus, Finset.mem_univ u⟩⟩
+  have h := Finset.sum_apply_update_add_of_mem
+    (Finset.mem_erase.mpr ⟨hut, Finset.mem_erase.mpr ⟨hus, Finset.mem_univ u⟩⟩)
+    (fun x l => (2 * Fintype.card V - 1 - s.pr.height x) * (adj x).length + l.length) s.cur vs
+  rw [hcu, List.length_cons] at h
   unfold curPotential
   dsimp only
-  have h := Finset.sum_apply_update_add_of_mem huS
-    (fun x l => (2 * Fintype.card V - 1 - s.pr.height x) * (adj x).length + l.length) s.cur vs
-  dsimp only [S] at h
-  rw [hcu, List.length_cons] at h
   omega
 
 /-- Pushing flow preserves heights and current-arc suffixes, leaving `curPotential` unchanged. -/
@@ -364,33 +345,19 @@ theorem curPotential_relabel_step {adj : V → List V} (hadj : IsAdjacency N adj
     (hs : CAInv adj s) {u : V} (hact : s.pr.flow.IsActive u) (hcu : s.cur u = []) :
     curPotential adj ⟨s.pr.apply (.relabel u), Function.update s.cur u (adj u)⟩ ≤
       curPotential adj s := by
-  let s' : CAState N := ⟨s.pr.apply (.relabel u), Function.update s.cur u (adj u)⟩
   have hr := canRelabel_of_cur_nil hadj hs hact hcu
-  have hs' : CAInv adj s' :=
-    ⟨hs.prInv.apply (o := .relabel u) hr, currentArcInv_relabel hs.prInv.valid hs.curInv hr⟩
-  have hlt : s.pr.height u < s'.pr.height u := relabel_height_self_lt hr
-  have hle : s'.pr.height u ≤ 2 * Fintype.card V - 1 := hs'.prInv.height_le u
-  let S := (Finset.univ.erase N.s).erase N.t
-  have huS : u ∈ S :=
+  have huS : u ∈ (Finset.univ.erase N.s).erase N.t :=
     Finset.mem_erase.mpr ⟨hact.2.1, Finset.mem_erase.mpr ⟨hact.1, Finset.mem_univ u⟩⟩
-  change curPotential adj s' ≤ curPotential adj s
   unfold curPotential
-  rw [← Finset.add_sum_erase _ _ huS, ← Finset.add_sum_erase _ _ huS]
-  have hrest :
-      ∑ x ∈ S.erase u,
-        ((2 * Fintype.card V - 1 - s'.pr.height x) * (adj x).length + (s'.cur x).length) =
-      ∑ x ∈ S.erase u,
-        ((2 * Fintype.card V - 1 - s.pr.height x) * (adj x).length + (s.cur x).length) :=
-    Finset.sum_congr rfl fun x hx => by
-      have hne := Finset.ne_of_mem_erase hx
-      simp [s', Function.update_of_ne hne, relabel_height_of_ne s.pr hne]
-  rw [hrest]
-  have hcur' : (s'.cur u).length = (adj u).length := by simp [s']
-  have hcur0 : (s.cur u).length = 0 := by simp [hcu]
-  have h1 : 2 * Fintype.card V - 1 - s'.pr.height u + 1 ≤
-      2 * Fintype.card V - 1 - s.pr.height u := by omega
-  have h2 := Nat.mul_le_mul_right (adj u).length h1
-  rw [Nat.add_mul, Nat.one_mul] at h2
+  rw [← Finset.add_sum_erase _ _ huS, ← Finset.add_sum_erase _ _ huS,
+    Finset.sum_congr rfl (g := fun x =>
+        (2 * Fintype.card V - 1 - s.pr.height x) * (adj x).length + (s.cur x).length)
+      fun x hx => by
+        have hne := Finset.ne_of_mem_erase hx
+        simp [Function.update_of_ne hne, relabel_height_of_ne s.pr hne]]
+  have h2 := mul_sub_add_le (c := (adj u).length) (relabel_height_self_lt hr)
+    ((hs.prInv.apply (o := .relabel u) hr).height_le u)
+  simp only [hcu, Function.update_self, List.length_nil] at h2 ⊢
   omega
 
 /-- Result of discharging a single vertex `u`: the `PushRelabel` operations performed, the final
@@ -436,28 +403,6 @@ following [CLRS2009], Section 26.5, `DISCHARGE`). -/
     (s : CAState N) : DischargeOutput N :=
   dischargeLoop adj norm u (dischargeFuel adj u) s
 
-private theorem push_preserves_admissible_backward {σ : PushRelabel.State N} {u v : V}
-    (hp : σ.flow.CanPush σ.height u v) {x y : V}
-    (hadm : 0 < (σ.apply (.push u v)).flow.resCap x y ∧
-      (σ.apply (.push u v)).height x = (σ.apply (.push u v)).height y + 1) :
-    0 < σ.flow.resCap x y ∧ σ.height x = σ.height y + 1 := by
-  simp only [State.apply_push_height, State.apply_push_flow] at hadm
-  refine ⟨?_, hadm.2⟩
-  by_cases h1 : x = u ∧ y = v
-  · obtain ⟨rfl, rfl⟩ := h1
-    rw [σ.flow.resCap_push_self hp.ne] at hadm; omega
-  · by_cases h2 : x = v ∧ y = u
-    · obtain ⟨rfl, rfl⟩ := h2
-      have := hp.height_eq
-      omega
-    · rw [σ.flow.resCap_push_of_ne h1 h2] at hadm
-      exact hadm.1
-
-private theorem numRelabels_push_cons (σ : PushRelabel.State N) (u v : V) (os : List (Op V)) :
-    σ.numRelabels (.push u v :: os) = (σ.apply (.push u v)).numRelabels os := by
-  rw [State.numRelabels_cons, ite_eq_right (show ¬ (Op.push u v : Op V).IsRelabel from id),
-    Nat.zero_add]
-
 private theorem dischargeLoop_of_not_isActive {adj : V → List V} {norm : CAState N → CAState N}
     {u : V} {fuel : ℕ} {s : CAState N} (hact : ¬ s.pr.flow.IsActive u) :
     dischargeLoop adj norm u fuel s = ⟨[], s, false⟩ := by
@@ -499,10 +444,8 @@ private theorem dischargeMeasure_pos_of_isActive {adj : V → List V} (hadj : Is
   cases hcu : s.cur u with
   | nil =>
     have hr := canRelabel_of_cur_nil hadj hs hact hcu
-    have hlt := relabel_height_self_lt hr
-    have hle := (hs.prInv.apply (o := .relabel u) hr).height_le u
-    have := Nat.mul_pos (Nat.sub_pos_of_lt (hlt.trans_le hle))
-      (by omega : 0 < 2 * (adj u).length + 2)
+    have := Nat.mul_pos (Nat.sub_pos_of_lt ((relabel_height_self_lt hr).trans_le
+      ((hs.prInv.apply (o := .relabel u) hr).height_le u))) (by omega : 0 < 2 * (adj u).length + 2)
     omega
   | cons _ _ =>
     rw [List.length_cons]
@@ -513,22 +456,14 @@ private theorem dischargeMeasure_relabel_step {adj : V → List V} (hadj : IsAdj
     (hcu : s.cur u = []) :
     let s' : CAState N := ⟨s.pr.apply (.relabel u), Function.update s.cur u (adj u)⟩
     CAInv adj s' ∧ dischargeMeasure adj u s' + 1 ≤ dischargeMeasure adj u s := by
-  intro s'
   have hr := canRelabel_of_cur_nil hadj hs hact hcu
-  have hs' : CAInv adj s' :=
+  have hs' : CAInv adj ⟨s.pr.apply (.relabel u), Function.update s.cur u (adj u)⟩ :=
     ⟨hs.prInv.apply (o := .relabel u) hr, currentArcInv_relabel hs.prInv.valid hs.curInv hr⟩
   refine ⟨hs', ?_⟩
-  have hlt : s.pr.height u < s'.pr.height u := relabel_height_self_lt hr
-  have hle : s'.pr.height u ≤ 2 * Fintype.card V - 1 := hs'.prInv.height_le u
-  unfold dischargeMeasure
-  have had : (s'.cur u).length = (adj u).length := by simp [s']
-  have his : (if isHeadAdmissible s' u then 1 else 0) ≤ 1 := by split_ifs <;> omega
-  have h2 := Nat.mul_le_mul_right (2 * (adj u).length + 2)
-    (show 2 * Fintype.card V - 1 - s'.pr.height u + 1 ≤ 2 * Fintype.card V - 1 - s.pr.height u
-      by omega)
-  rw [Nat.add_mul, Nat.one_mul] at h2
-  rw [hcu, List.length_nil]
-  omega
+  have h2 := mul_sub_add_le (c := 2 * (adj u).length + 2) (relabel_height_self_lt hr)
+    (hs'.prInv.height_le u)
+  simp only [dischargeMeasure, hcu, Function.update_self, List.length_nil] at h2 ⊢
+  split_ifs <;> omega
 
 private theorem dischargeMeasure_satPush_step (adj : V → List V) {u v : V} {vs : List V}
     {s : CAState N} (hp : s.pr.flow.CanPush s.pr.height u v) (hcu : s.cur u = v :: vs)
@@ -536,46 +471,32 @@ private theorem dischargeMeasure_satPush_step (adj : V → List V) {u v : V} {vs
     (hsat : s.pr.IsSatPush (.push u v)) :
     let s' : CAState N := ⟨s.pr.apply (.push u v), s.cur⟩
     dischargeMeasure adj u s' + 1 ≤ dischargeMeasure adj u s := by
-  intro s'
   have hhead : isHeadAdmissible s u := by simp [isHeadAdmissible, hcu, hadm]
-  have hhead' : ¬ isHeadAdmissible s' u := by
-    simp only [isHeadAdmissible, s', State.apply_push_flow, hcu]
-    rw [s.pr.flow.resCap_push_self hp.ne]
-    have hsat' : s.pr.flow.pushAmount u v = s.pr.flow.resCap u v := hsat
+  have hhead' : ¬ isHeadAdmissible ⟨s.pr.apply (.push u v), s.cur⟩ u := fun h => by
+    simp only [isHeadAdmissible, State.apply_push_flow, hcu, s.pr.flow.resCap_push_self hp.ne] at h
+    have : s.pr.flow.pushAmount u v = s.pr.flow.resCap u v := hsat
     omega
-  unfold dischargeMeasure
-  rw [ite_eq_left hhead, ite_eq_right hhead']
-  change (2 * Fintype.card V - 1 - s.pr.height u) * _ + (2 * (s.cur u).length + 0) + 1 ≤ _
+  simp only [dischargeMeasure, State.apply_push_height, hhead, hhead', ↓reduceIte]
   omega
 
 private theorem not_isActive_of_nonsatPush {u v : V} {s : CAState N}
     (hp : s.pr.flow.CanPush s.pr.height u v) (hsat : ¬ s.pr.IsSatPush (.push u v)) :
     ¬ (⟨s.pr.apply (.push u v), s.cur⟩ : CAState N).pr.flow.IsActive u := fun h => by
-  have hex_pos : 0 < s.pr.flow.excess u := hp.active.2.2
-  have hamt : (s.pr.flow.pushAmount u v : ℤ) = s.pr.flow.excess u := by
-    rcases le_total (s.pr.flow.excess u).toNat (s.pr.flow.resCap u v) with hle | hlt
-    · simp only [Preflow.pushAmount, min_eq_left hle]; omega
-    · exact absurd (min_eq_right hlt : s.pr.flow.pushAmount u v = _) hsat
+  have := hp.active.2.2
   have hex := s.pr.flow.excess_push_self hp.ne
-  have h2 := h.2.2
-  change 0 < (s.pr.flow.push u v).excess u at h2
+  have : 0 < (s.pr.flow.push u v).excess u := h.2.2
+  simp only [State.IsSatPush, Preflow.pushAmount] at hsat hex
   omega
 
 private theorem dischargeMeasure_advance_step {adj : V → List V} {u v : V} {vs : List V}
     {s : CAState N} (hs : CAInv adj s) (hcu : s.cur u = v :: vs)
     (hadm : ¬ (0 < s.pr.flow.resCap u v ∧ s.pr.height u = s.pr.height v + 1)) :
     let s' : CAState N := ⟨s.pr, Function.update s.cur u vs⟩
-    CAInv adj s' ∧ dischargeMeasure adj u s' + 1 ≤ dischargeMeasure adj u s := by
-  intro s'
-  refine ⟨⟨hs.prInv, currentArcInv_advance hs.curInv hcu hadm⟩, ?_⟩
-  have hhead : ¬ isHeadAdmissible s u := by simp [isHeadAdmissible, hcu, hadm]
-  unfold dischargeMeasure
-  rw [ite_eq_right hhead]
-  have hlen : (s'.cur u).length = vs.length := by simp [s']
-  have hht : s'.pr.height u = s.pr.height u := rfl
-  have his : (if isHeadAdmissible s' u then 1 else 0) ≤ 1 := by split_ifs <;> omega
-  rw [hlen, hht, hcu, List.length_cons]
-  omega
+    CAInv adj s' ∧ dischargeMeasure adj u s' + 1 ≤ dischargeMeasure adj u s :=
+  ⟨⟨hs.prInv, currentArcInv_advance hs.curInv hcu hadm⟩, by
+    have hhead : ¬ isHeadAdmissible s u := by simp [isHeadAdmissible, hcu, hadm]
+    simp only [dischargeMeasure, hhead, ↓reduceIte, Function.update_self, hcu, List.length_cons]
+    split_ifs <;> omega⟩
 
 /-- Guarantees for the discharge of a vertex `u` from current-arc state `s`. -/
 structure DischargeSpec (adj : V → List V) (u : V) (s : CAState N) (r : DischargeOutput N) :
@@ -617,9 +538,8 @@ structure DischargeSpec (adj : V → List V) (u : V) (s : CAState N) (r : Discha
 private theorem dischargeSpec_inactive {adj : V → List V} {u : V} {s : CAState N}
     (hs : CAInv adj s) (hact : ¬ s.pr.flow.IsActive u) :
     DischargeSpec adj u s ⟨[], s, false⟩ :=
-  ⟨hs, trivial, rfl, hact, by simp [State.numNonsatPushes, State.countOps],
-    by simp [State.numRelabels, State.countOps], fun _ _ => ⟨rfl, rfl⟩,
-    by simp [State.numRelabels, State.countOps], le_rfl,
+  ⟨hs, trivial, rfl, hact, by simp [State.numNonsatPushes], by simp [State.numRelabels],
+    fun _ _ => ⟨rfl, rfl⟩, by simp [State.numRelabels], le_rfl,
     fun _ => rfl, fun _ _ _ h => h, fun _ _ _ _ => rfl, nofun, fun _ _ _ _ => rfl⟩
 
 private theorem dischargeLoop_spec {adj : V → List V} (hadj : IsAdjacency N adj)
@@ -630,109 +550,81 @@ private theorem dischargeLoop_spec {adj : V → List V} (hadj : IsAdjacency N ad
   | fuel, s, hs, hmeas => by
     by_cases hact : s.pr.flow.IsActive u
     swap
-    · rw [dischargeLoop_of_not_isActive hact]
-      exact dischargeSpec_inactive hs hact
-    have hpos := dischargeMeasure_pos_of_isActive hadj hs hact
+    · exact dischargeLoop_of_not_isActive hact ▸ dischargeSpec_inactive hs hact
+    have := dischargeMeasure_pos_of_isActive hadj hs hact
     obtain ⟨fuel, rfl⟩ := Nat.exists_eq_add_of_le' (show 1 ≤ fuel by omega)
     cases hcu : s.cur u with
     | nil =>
       have hr := canRelabel_of_cur_nil hadj hs hact hcu
       have hlt := relabel_height_self_lt hr
       obtain ⟨hs', hstep⟩ := dischargeMeasure_relabel_step hadj hs hact hcu
-      have hpot := curPotential_relabel_step hadj hs hact hcu
       have ih := dischargeLoop_spec hadj hnorm u fuel _ hs' (by omega)
       rw [dischargeLoop_relabel hnorm hact hcu]
       generalize dischargeLoop adj norm u fuel
         ⟨s.pr.apply (.relabel u), Function.update s.cur u (adj u)⟩ = r at ih ⊢
-      have hr_count : s.pr.numRelabels (.relabel u :: r.ops) =
-          (s.pr.apply (.relabel u)).numRelabels r.ops + 1 := by
-        rw [State.numRelabels_cons, ite_eq_left (show (Op.relabel u : Op V).IsRelabel from trivial),
-          Nat.add_comm]
-      refine ⟨ih.inv, ⟨hr, ih.isRun⟩, ih.pr_eq_run, ih.inactive, ?_, ?_,
+      refine ⟨ih.inv, ⟨hr, ih.isRun⟩, ih.pr_eq_run, ih.inactive,
+        by simpa [State.numNonsatPushes_cons, Op.IsPush] using ih.numNonsatPushes_le,
+        by simp [State.numRelabels_cons, Op.IsRelabel],
         fun x hx => ⟨(ih.cur_height_of_ne x hx).1.trans (Function.update_of_ne hx _ _),
-          (ih.cur_height_of_ne x hx).2.trans (relabel_height_of_ne _ hx)⟩, ?_,
-        ih.curPotential_le.trans hpot, nofun, nofun, nofun, ?_, ih.resCap_eq_of_ne⟩
-      · change s.pr.numNonsatPushes (.relabel u :: r.ops) ≤ 1
-        rw [State.numNonsatPushes_cons, ite_eq_right fun h => h.1, Nat.zero_add]
-        exact ih.numNonsatPushes_le
-      · change true = true ↔ 0 < s.pr.numRelabels (.relabel u :: r.ops)
-        rw [hr_count]
-        simp
-      · have h := ih.height_add_numRelabels_le
-        change s.pr.height u + s.pr.numRelabels (.relabel u :: r.ops) ≤ r.ca.pr.height u
-        rw [hr_count]
-        dsimp only at h
-        omega
-      · intro _ w hw hadm
-        cases hrel : r.relabeled
-        · have hadm' := ih.admissible_of_not_relabeled hrel w u hadm
-          have hp := hs.prInv.valid.le_add_one w u hadm'.1
-          have h := hadm'.2
-          rw [relabel_height_of_ne _ hw] at h
-          dsimp only at h
-          omega
-        · exact ih.not_admissible_into_of_relabeled hrel w hw hadm
+          (ih.cur_height_of_ne x hx).2.trans (relabel_height_of_ne _ hx)⟩,
+        by
+          have := ih.height_add_numRelabels_le
+          simp only [State.numRelabels_cons, Op.IsRelabel, ↓reduceIte] at this ⊢
+          omega,
+        ih.curPotential_le.trans (curPotential_relabel_step hadj hs hact hcu),
+        nofun, nofun, nofun, fun _ w hw hadm => by
+          cases hrel : r.relabeled
+          · have ⟨h1, h2⟩ := ih.admissible_of_not_relabeled hrel w u hadm
+            have := hs.prInv.valid.le_add_one w u h1
+            rw [relabel_height_of_ne _ hw] at h2
+            dsimp only at h2
+            omega
+          · exact ih.not_admissible_into_of_relabeled hrel w hw hadm,
+        ih.resCap_eq_of_ne⟩
     | cons v vs =>
       by_cases hadm : 0 < s.pr.flow.resCap u v ∧ s.pr.height u = s.pr.height v + 1
       swap
       · obtain ⟨hs', hstep⟩ := dischargeMeasure_advance_step hs hcu hadm
-        have hpot := curPotential_advance_step adj hact.1 hact.2.1 hcu
         have ih := dischargeLoop_spec hadj hnorm u fuel _ hs' (by omega)
         rw [dischargeLoop_advance hnorm hact hcu hadm]
-        generalize dischargeLoop adj norm u fuel ⟨s.pr, Function.update s.cur u vs⟩ = r at ih ⊢
-        refine ⟨ih.inv, ih.isRun, ih.pr_eq_run, ih.inactive, ih.numNonsatPushes_le,
-          ih.relabeled_iff, fun x hx => ⟨(ih.cur_height_of_ne x hx).1.trans
-            (Function.update_of_ne hx _ _), (ih.cur_height_of_ne x hx).2⟩,
-          ih.height_add_numRelabels_le, ?_, ih.height_eq_of_not_relabeled,
-          ih.admissible_of_not_relabeled, ih.excess_eq_of_not_relabeled,
-          ih.not_admissible_into_of_relabeled, ih.resCap_eq_of_ne⟩
-        have h := ih.curPotential_le
-        omega
+        exact ⟨ih.inv, ih.isRun, ih.pr_eq_run, ih.inactive, ih.numNonsatPushes_le, ih.relabeled_iff,
+          fun x hx => ⟨(ih.cur_height_of_ne x hx).1.trans (Function.update_of_ne hx _ _),
+            (ih.cur_height_of_ne x hx).2⟩,
+          ih.height_add_numRelabels_le,
+          ih.curPotential_le.trans
+            (Nat.le_of_succ_le (curPotential_advance_step adj hact.1 hact.2.1 hcu).le),
+          ih.height_eq_of_not_relabeled, ih.admissible_of_not_relabeled,
+          ih.excess_eq_of_not_relabeled, ih.not_admissible_into_of_relabeled, ih.resCap_eq_of_ne⟩
       have hp : s.pr.flow.CanPush s.pr.height u v := ⟨hact, hadm.1, hadm.2⟩
       have hs' : CAInv adj ⟨s.pr.apply (.push u v), s.cur⟩ :=
         ⟨hs.prInv.apply (o := .push u v) hp, currentArcInv_push hs.curInv hp⟩
-      have hpot := curPotential_push_step adj s u v
-      have hex (w : V) (hwu : w ≠ u)
-          (hnon : ¬ (0 < s.pr.flow.resCap u w ∧ s.pr.height u = s.pr.height w + 1)) :
-          (s.pr.apply (.push u v)).flow.excess w = s.pr.flow.excess w :=
-        s.pr.flow.excess_push_of_ne hwu fun h => hnon (h ▸ hadm)
-      have hres (x y : V) (hx : x ≠ u) (hy : y ≠ u) :
-          (s.pr.apply (.push u v)).flow.resCap x y = s.pr.flow.resCap x y :=
-        s.pr.flow.resCap_push_of_ne (fun h => hx h.1) (fun h => hy h.2)
-      let s' : CAState N := ⟨s.pr.apply (.push u v), s.cur⟩
-      let r := dischargeLoop adj norm u fuel s'
-      have ⟨ih, hNonsat⟩ : DischargeSpec adj u s' r ∧
+      let r := dischargeLoop adj norm u fuel ⟨s.pr.apply (.push u v), s.cur⟩
+      have ⟨ih, hNonsat⟩ : DischargeSpec adj u ⟨s.pr.apply (.push u v), s.cur⟩ r ∧
           s.pr.numNonsatPushes (.push u v :: r.ops) ≤ 1 := by
         by_cases hsat : s.pr.IsSatPush (.push u v)
-        · have ih := dischargeLoop_spec hadj hnorm u fuel s' hs' (by
-            dsimp only [s']
-            have := dischargeMeasure_satPush_step adj hp hcu hadm hsat
-            omega)
-          refine ⟨ih, ?_⟩
-          rw [State.numNonsatPushes_cons, ite_eq_right fun h => h.2 hsat, Nat.zero_add]
-          exact ih.numNonsatPushes_le
-        · have hinactive := not_isActive_of_nonsatPush hp hsat
-          dsimp only [r]
-          rw [dischargeLoop_of_not_isActive hinactive]
-          exact ⟨dischargeSpec_inactive hs' hinactive,
-            by simp [hsat, State.numNonsatPushes, State.countOps, Op.IsPush]⟩
+        · have := dischargeMeasure_satPush_step adj hp hcu hadm hsat
+          have ih := dischargeLoop_spec hadj hnorm u fuel _ hs' (by omega)
+          exact ⟨ih, by simpa [State.numNonsatPushes_cons, hsat] using ih.numNonsatPushes_le⟩
+        · have hn := not_isActive_of_nonsatPush hp hsat
+          rw [show r = ⟨[], ⟨s.pr.apply (.push u v), s.cur⟩, false⟩ from
+            dischargeLoop_of_not_isActive hn]
+          exact ⟨dischargeSpec_inactive hs' hn, by
+            rw [State.numNonsatPushes_cons, State.numNonsatPushes, State.countOps_nil]
+            simp [Op.IsPush, hsat]⟩
       rw [dischargeLoop_push hnorm hact hcu hadm]
-      change DischargeSpec adj u s ⟨.push u v :: r.ops, r.ca, r.relabeled⟩
-      refine ⟨ih.inv, ⟨hp, ih.isRun⟩, ih.pr_eq_run, ih.inactive, hNonsat, ?_,
-        ih.cur_height_of_ne, ?_, ih.curPotential_le.trans_eq hpot,
+      exact ⟨ih.inv, ⟨hp, ih.isRun⟩, ih.pr_eq_run, ih.inactive, hNonsat,
+        by simpa [State.numRelabels_cons, Op.IsRelabel] using ih.relabeled_iff, ih.cur_height_of_ne,
+        by simpa [State.numRelabels_cons, Op.IsRelabel] using ih.height_add_numRelabels_le,
+        ih.curPotential_le.trans_eq (curPotential_push_step adj s u v),
         ih.height_eq_of_not_relabeled,
         fun hrel x y hxy => push_preserves_admissible_backward hp
           (ih.admissible_of_not_relabeled hrel x y hxy),
         fun hrel w hwu hnon => (ih.excess_eq_of_not_relabeled hrel w hwu fun h =>
-          hnon (push_preserves_admissible_backward hp h)).trans (hex w hwu hnon),
+          hnon (push_preserves_admissible_backward hp h)).trans
+            (s.pr.flow.excess_push_of_ne hwu fun h => hnon (h ▸ hadm)),
         ih.not_admissible_into_of_relabeled,
-        fun x y hx hy => (ih.resCap_eq_of_ne x y hx hy).trans (hres x y hx hy)⟩
-      · change r.relabeled = true ↔ 0 < s.pr.numRelabels (.push u v :: r.ops)
-        rw [numRelabels_push_cons]
-        exact ih.relabeled_iff
-      · change s.pr.height u + s.pr.numRelabels (.push u v :: r.ops) ≤ r.ca.pr.height u
-        rw [numRelabels_push_cons]
-        exact ih.height_add_numRelabels_le
+        fun x y hx hy => (ih.resCap_eq_of_ne x y hx hy).trans
+          (s.pr.flow.resCap_push_of_ne (fun h => hx h.1) (fun h => hy h.2))⟩
 
 /-- Pure specification of `discharge` (step toward `#3373`, following [CLRS2009], Section 26.5):
 discharging `u` from any `CAInv` state executes a valid run of `PushRelabel` operations, preserves
@@ -759,42 +651,39 @@ private theorem dischargeLoop_eq_of_le {adj : V → List V} (hadj : IsAdjacency 
   | m, fuel₁, fuel₂, s, hs, hm, hf₁, hf₂ => by
     by_cases hact : s.pr.flow.IsActive u
     swap
-    · rw [dischargeLoop_of_not_isActive hact, dischargeLoop_of_not_isActive hact]
-    have hpos := dischargeMeasure_pos_of_isActive hadj hs hact
+    · simp only [dischargeLoop_of_not_isActive hact]
+    have := dischargeMeasure_pos_of_isActive hadj hs hact
     obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' (show 1 ≤ m by omega)
     obtain ⟨fuel₁, rfl⟩ := Nat.exists_eq_add_of_le' (show 1 ≤ fuel₁ by omega)
     obtain ⟨fuel₂, rfl⟩ := Nat.exists_eq_add_of_le' (show 1 ≤ fuel₂ by omega)
-    have hid : ∀ s : CAState N, id s = s := fun _ => rfl
     cases hcu : s.cur u with
     | nil =>
       obtain ⟨hs', hstep⟩ := dischargeMeasure_relabel_step hadj hs hact hcu
-      rw [dischargeLoop_relabel hid hact hcu, dischargeLoop_relabel hid hact hcu,
+      simp only [dischargeLoop_relabel (norm := id) (fun _ => rfl) hact hcu,
         dischargeLoop_eq_of_le hadj u m fuel₁ fuel₂ _ hs' (by omega) (by omega) (by omega)]
     | cons v vs =>
       by_cases hadm : 0 < s.pr.flow.resCap u v ∧ s.pr.height u = s.pr.height v + 1
       · have hp : s.pr.flow.CanPush s.pr.height u v := ⟨hact, hadm.1, hadm.2⟩
-        rw [dischargeLoop_push hid hact hcu hadm, dischargeLoop_push hid hact hcu hadm]
+        simp only [dischargeLoop_push (norm := id) (fun _ => rfl) hact hcu hadm]
         by_cases hsat : s.pr.IsSatPush (.push u v)
-        · have hstep := dischargeMeasure_satPush_step adj hp hcu hadm hsat
+        · have := dischargeMeasure_satPush_step adj hp hcu hadm hsat
           rw [dischargeLoop_eq_of_le hadj u m fuel₁ fuel₂ _
             ⟨hs.prInv.apply (o := .push u v) hp, currentArcInv_push hs.curInv hp⟩
             (by omega) (by omega) (by omega)]
-        · have hnact' := not_isActive_of_nonsatPush hp hsat
-          rw [dischargeLoop_of_not_isActive hnact', dischargeLoop_of_not_isActive hnact']
+        · simp only [dischargeLoop_of_not_isActive (not_isActive_of_nonsatPush hp hsat)]
       · obtain ⟨hs', hstep⟩ := dischargeMeasure_advance_step hs hcu hadm
-        rw [dischargeLoop_advance hid hact hcu hadm, dischargeLoop_advance hid hact hcu hadm,
+        simp only [dischargeLoop_advance (norm := id) (fun _ => rfl) hact hcu hadm,
           dischargeLoop_eq_of_le hadj u m fuel₁ fuel₂ _ hs' (by omega) (by omega) (by omega)]
 
 private theorem dischargeLoop_pred_fuel_eq {adj : V → List V} (hadj : IsAdjacency N adj) {u : V}
     {s s' : CAState N} (hs : CAInv adj s) (hs' : CAInv adj s')
     (hstep : dischargeMeasure adj u s' + 1 ≤ dischargeMeasure adj u s) :
     let f := dischargeFuel adj u - 1
-    dischargeFuel adj u = f + 1 ∧ dischargeLoop adj id u f s' = discharge adj id u s' := by
-  have hpos := dischargeFuel_pos adj u
-  have hm := dischargeMeasure_le_fuel (u := u) hs.curInv (Fintype.card_pos_iff.mpr ⟨u⟩)
+    dischargeFuel adj u = f + 1 ∧ dischargeLoop adj id u f s' = discharge adj id u s' :=
+  have := dischargeFuel_pos adj u
+  have := dischargeMeasure_le_fuel (u := u) hs.curInv (Fintype.card_pos_iff.mpr ⟨u⟩)
   have hm' := dischargeMeasure_le_fuel (u := u) hs'.curInv (Fintype.card_pos_iff.mpr ⟨u⟩)
-  exact ⟨by omega, dischargeLoop_eq_of_le hadj u (dischargeFuel adj u) _ _ s' hs' hm'
-    (by omega) hm'⟩
+  ⟨by omega, dischargeLoop_eq_of_le hadj u (dischargeFuel adj u) _ _ s' hs' hm' (by omega) hm'⟩
 
 /-- Evaluating `discharge` on an inactive vertex returns the trivial empty output. -/
 theorem discharge_eq_of_not_isActive {adj : V → List V} (norm : CAState N → CAState N)
@@ -825,14 +714,12 @@ theorem discharge_push_step {adj : V → List V} (hadj : IsAdjacency N adj) {u v
   have hs' : CAInv adj ⟨s.pr.apply (.push u v), s.cur⟩ :=
     ⟨hs.prInv.apply (o := .push u v) hp, currentArcInv_push hs.curInv hp⟩
   refine ⟨hs', ?_⟩
-  have hf : dischargeFuel adj u = dischargeFuel adj u - 1 + 1 :=
-    (Nat.sub_add_cancel (dischargeFuel_pos adj u)).symm
-  rw [discharge, hf, dischargeLoop_push (norm := id) (fun _ => rfl) hact hcu hadm]
+  rw [discharge, (Nat.sub_add_cancel (dischargeFuel_pos adj u)).symm,
+    dischargeLoop_push (norm := id) (fun _ => rfl) hact hcu hadm]
   by_cases hsat : s.pr.IsSatPush (.push u v)
   · rw [(dischargeLoop_pred_fuel_eq hadj hs hs'
       (dischargeMeasure_satPush_step adj hp hcu hadm hsat)).2]
-  · have hnact' := not_isActive_of_nonsatPush hp hsat
-    rw [dischargeLoop_of_not_isActive hnact', discharge_eq_of_not_isActive id hnact']
+  · simp only [discharge, dischargeLoop_of_not_isActive (not_isActive_of_nonsatPush hp hsat)]
 
 /-- One non-admissible cursor step of `discharge adj id u s` when `s.cur u = v :: vs`. -/
 theorem discharge_advance_step {adj : V → List V} (hadj : IsAdjacency N adj) {u v : V}
@@ -872,11 +759,9 @@ private theorem before_append_cons {α : Type*} {u v : α} :
     before_append_cons (fun h => hu (List.mem_cons_of_mem _ h)) htail
 
 private theorem not_before_of_nodup_append {α : Type*} {u v : α} {done rest : List α}
-    (hnd : (done ++ u :: rest).Nodup) (hv : v ∈ done) : ¬ Before u v (done ++ u :: rest) := by
-  intro hb
-  have hdisj := List.disjoint_left.mp hnd.disjoint
-  have hv_rest := before_append_cons (fun h => hdisj h List.mem_cons_self) hb
-  exact hdisj hv (List.mem_cons_of_mem _ hv_rest)
+    (hnd : (done ++ u :: rest).Nodup) (hv : v ∈ done) : ¬ Before u v (done ++ u :: rest) :=
+  fun hb => List.disjoint_left.mp hnd.disjoint hv (List.mem_cons_of_mem _
+    (before_append_cons (fun h => List.disjoint_left.mp hnd.disjoint h List.mem_cons_self) hb))
 
 private theorem before_erase_cons {α : Type*} {x y u : α} (hx : x ≠ u) (hy : y ≠ u) :
     ∀ {done rest : List α}, Before x y (done ++ u :: rest) → Before x y (done ++ rest)
@@ -984,9 +869,8 @@ private theorem card_sub_two_bound (n : ℕ) (hn : 2 ≤ n) :
     (n - 2) * ((n - 2) * (2 * n - 1) + 1) ≤ 2 * n ^ 3 := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hn
   rw [Nat.add_sub_cancel_right, show 2 * (k + 2) - 1 = 2 * k + 3 by omega]
-  have hsum :
-      2 * (k + 2) ^ 3 = k * (k * (2 * k + 3) + 1) + (9 * k ^ 2 + 23 * k + 16) := by ring
-  omega
+  exact Nat.le.intro (show k * (k * (2 * k + 3) + 1) + (9 * k ^ 2 + 23 * k + 16) =
+    2 * (k + 2) ^ 3 by ring)
 
 /-- Exact value of `rtfMeasure` on `RTFState.init`:
 `(|V| - 2) * ((|V| - 2) * (2 * |V| - 1) + 1)`. -/
@@ -994,12 +878,8 @@ theorem rtfMeasure_init (adj : V → List V) {vs : List V} (hnodup : vs.Nodup)
     (hmem : ∀ v, v ∈ vs ↔ v ≠ N.s ∧ v ≠ N.t) (hst : N.s ≠ N.t) :
     rtfMeasure V (RTFState.init N adj vs) =
       (Fintype.card V - 2) * ((Fintype.card V - 2) * (2 * Fintype.card V - 1) + 1) := by
-  have hlen : vs.length = Fintype.card V - 2 :=
-    list_nodup_length_eq_card_sub_two hnodup hmem hst
-  unfold rtfMeasure sumHeightMax
-  change (Fintype.card V + (Fintype.card V - 2) * (2 * Fintype.card V - 1) -
-      ∑ v, (PushRelabel.init N).height v) * (Fintype.card V - 2) + vs.length = _
-  rw [sum_height_init, hlen, Nat.add_sub_cancel_left]
+  rw [rtfMeasure, sumHeightMax, RTFState.init, CAState.init, sum_height_init,
+    list_nodup_length_eq_card_sub_two hnodup hmem hst, Nat.add_sub_cancel_left]
   ring
 
 /-- Cubic upper bound `rtfMeasure V (RTFState.init N adj vs) ≤ 2 * |V| ^ 3` when `N.s ≠ N.t`. -/
@@ -1024,18 +904,16 @@ private theorem rtfInv_relabel {adj : V → List V} {st : RTFState N} (hinv : RT
   refine ⟨hdInv, hnd, fun v => hperm.mem_iff.symm.trans (hinv.mem_iff v),
     fun x hx y hy hpos heq => ?_, fun w hw => List.mem_singleton.mp hw ▸ hdAct⟩
   rcases List.mem_cons.mp hx with rfl | hx'
-  · rcases List.mem_cons.mp hy with rfl | hy'
-    · omega
-    · exact .head hy'
+  · exact (List.mem_cons.mp hy).elim
+      (fun h => absurd (h ▸ heq) (Nat.ne_of_lt (Nat.lt_succ_self _))) .head
   have hxu : x ≠ u := fun h => (List.nodup_cons.mp hnd).1 (h ▸ hx')
   rcases List.mem_cons.mp hy with rfl | hy'
   · exact absurd ⟨hpos, heq⟩ (hdIn x hxu)
   have hyu : y ≠ u := fun h => (List.nodup_cons.mp hnd).1 (h ▸ hy')
-  have hb := hinv.topo x (hperm.mem_iff.mpr (List.mem_cons_of_mem _ hx'))
-    y (hperm.mem_iff.mpr (List.mem_cons_of_mem _ hy'))
-    (hdRes x y hxu hyu ▸ hpos) ((hdNe x hxu).2 ▸ (hdNe y hyu).2 ▸ heq)
-  rw [htodo] at hb
-  exact .tail (before_erase_cons (done := st.done) (rest := rest) hxu hyu hb)
+  exact .tail (before_erase_cons (done := st.done) (rest := rest) hxu hyu <| htodo ▸
+    hinv.topo x (hperm.mem_iff.mpr (List.mem_cons_of_mem _ hx'))
+      y (hperm.mem_iff.mpr (List.mem_cons_of_mem _ hy'))
+      (hdRes x y hxu hyu ▸ hpos) ((hdNe x hxu).2 ▸ (hdNe y hyu).2 ▸ heq))
 
 omit [DecidableEq V] in
 private theorem rtfInv_noRelabel {adj : V → List V} {st : RTFState N} (hinv : RTFInv adj st)
@@ -1049,22 +927,15 @@ private theorem rtfInv_noRelabel {adj : V → List V} {st : RTFState N} (hinv : 
     RTFInv adj { ca := d.ca, done := st.done ++ [u], todo := rest } := by
   have hassoc : st.done ++ st.todo = (st.done ++ [u]) ++ rest := by simp [htodo]
   refine ⟨hdInv, hassoc ▸ hinv.nodup, fun v => hassoc ▸ hinv.mem_iff v,
-    fun x hx y hy hpos heq => ?_, fun w hw => ?_⟩
-  · obtain ⟨hpos0, heq0⟩ := hdBk x y ⟨hpos, heq⟩
-    exact hassoc ▸ hinv.topo x (hassoc ▸ hx) y (hassoc ▸ hy) hpos0 heq0
-  rcases List.mem_append.mp hw with hw' | hw'
-  · have hnodup0 : (st.done ++ u :: rest).Nodup := htodo ▸ hinv.nodup
-    have hwu : w ≠ u := List.disjoint_iff_ne.mp hnodup0.disjoint _ hw' _ List.mem_cons_self
-    have hnon : ¬ (0 < st.ca.pr.flow.resCap u w ∧
-        st.ca.pr.height u = st.ca.pr.height w + 1) := by
-      rintro ⟨hpos, heq⟩
-      have hb := hinv.topo u (by simp [htodo]) w (List.mem_append_left _ hw') hpos heq
-      rw [htodo] at hb
-      exact not_before_of_nodup_append hnodup0 hw' hb
-    have hinact := hinv.done_inactive w hw'
-    unfold Preflow.IsActive at hinact ⊢
-    rwa [hdEx w hwu hnon]
-  · exact List.mem_singleton.mp hw' ▸ hdAct
+    fun x hx y hy hpos heq => let ⟨h1, h2⟩ := hdBk x y ⟨hpos, heq⟩
+      hassoc ▸ hinv.topo x (hassoc ▸ hx) y (hassoc ▸ hy) h1 h2,
+    fun w hw => (List.mem_append.mp hw).elim (fun hw' => ?_) (fun hw' =>
+      List.mem_singleton.mp hw' ▸ hdAct)⟩
+  have hnd : (st.done ++ u :: rest).Nodup := htodo ▸ hinv.nodup
+  have hwu : w ≠ u := List.disjoint_iff_ne.mp hnd.disjoint _ hw' _ List.mem_cons_self
+  have := hinv.done_inactive w hw'
+  simpa [Preflow.IsActive, hdEx w hwu fun ⟨hpos, heq⟩ => not_before_of_nodup_append hnd hw'
+    (htodo ▸ hinv.topo u (by simp [htodo]) w (List.mem_append_left _ hw') hpos heq)] using this
 
 /-- One outer step of `rtfLoop` preserves `RTFInv` and strictly decreases `rtfMeasure`. -/
 private theorem rtfNext_spec {adj : V → List V} (hadj : IsAdjacency N adj)
@@ -1080,26 +951,21 @@ private theorem rtfNext_spec {adj : V → List V} (hadj : IsAdjacency N adj)
     RTFInv adj st' ∧ rtfMeasure V st' + 1 ≤ rtfMeasure V st := by
   have hd := discharge_spec hadj hnorm u hinv.caInv
   generalize discharge adj norm u st.ca = d at *
-  have hlen : (st.done ++ u :: rest).length = Fintype.card V - 2 :=
-    list_nodup_length_eq_card_sub_two (htodo ▸ hinv.nodup) (htodo ▸ hinv.mem_iff) hst
+  have hlen := list_nodup_length_eq_card_sub_two (htodo ▸ hinv.nodup) (htodo ▸ hinv.mem_iff) hst
   rw [List.length_append, List.length_cons] at hlen
-  have hsum_d : st.ca.pr.numRelabels d.ops + ∑ v, st.ca.pr.height v ≤ ∑ v, d.ca.pr.height v :=
-    hd.pr_eq_run ▸ State.numRelabels_add_sum_le hd.isRun
+  have := hd.pr_eq_run ▸ State.numRelabels_add_sum_le hd.isRun
   have hsum_le : ∑ v, d.ca.pr.height v ≤ sumHeightMax V := State.sum_height_le hd.inv.prInv
-  cases hrel : d.relabeled
-  · simp only [hrel, Bool.false_eq_true, ↓reduceIte]
-    refine ⟨rtfInv_noRelabel hinv htodo hd.inv hd.inactive (hd.admissible_of_not_relabeled hrel)
+  cases hrel : d.relabeled <;> simp only [hrel, Bool.false_eq_true, ↓reduceIte]
+  · refine ⟨rtfInv_noRelabel hinv htodo hd.inv hd.inactive (hd.admissible_of_not_relabeled hrel)
       (hd.excess_eq_of_not_relabeled hrel), ?_⟩
-    simp only [rtfMeasure, htodo, hd.height_eq_of_not_relabeled hrel, List.length_cons]; omega
-  · have hpos := hd.relabeled_iff.mp hrel
-    simp only [hrel, ↓reduceIte]
-    refine ⟨rtfInv_relabel hinv htodo hd.inv hd.inactive hd.cur_height_of_ne
+    simp only [rtfMeasure, htodo, hd.height_eq_of_not_relabeled hrel, List.length_cons]
+    omega
+  · refine ⟨rtfInv_relabel hinv htodo hd.inv hd.inactive hd.cur_height_of_ne
       (hd.not_admissible_into_of_relabeled hrel) hd.resCap_eq_of_ne, ?_⟩
-    have h2 := Nat.mul_le_mul_right (Fintype.card V - 2)
-      (show sumHeightMax V - ∑ v, d.ca.pr.height v + 1 ≤ sumHeightMax V - ∑ v, st.ca.pr.height v
-        by omega)
-    rw [Nat.add_mul, Nat.one_mul] at h2
-    simp only [rtfMeasure, htodo, List.length_append, List.length_cons]; omega
+    have := hd.relabeled_iff.mp hrel
+    have := mul_sub_add_le (c := Fintype.card V - 2) (by omega : ∑ v, st.ca.pr.height v < _) hsum_le
+    simp only [rtfMeasure, htodo, List.length_append, List.length_cons]
+    omega
 
 private theorem rtfLoop_spec {adj : V → List V} (hadj : IsAdjacency N adj)
     {caNorm : CAState N → CAState N} (hcaNorm : ∀ s, caNorm s = s)
@@ -1122,52 +988,35 @@ private theorem rtfLoop_spec {adj : V → List V} (hadj : IsAdjacency N adj)
       | zero => exact absurd hmeas (Nat.not_lt_zero _)
       | succ fuel =>
         have hd := discharge_spec hadj hcaNorm u hinv.caInv
-        have hnext := rtfNext_spec hadj hcaNorm hst hinv htodo
-        generalize hd_eq : discharge adj caNorm u st.ca = d at hd hnext ⊢
+        have ⟨hinv', hmeas'⟩ := rtfNext_spec hadj hcaNorm hst hinv htodo
+        generalize hd_eq : discharge adj caNorm u st.ca = d at hd hinv' hmeas' ⊢
         rw [rtfLoop, htodo]
         simp only [hd_eq, hstNorm]
-        set st' : RTFState N :=
-          if d.relabeled then
-            { ca := d.ca, done := [u], todo := st.done ++ rest }
-          else
-            { ca := d.ca, done := st.done ++ [u], todo := rest }
-        obtain ⟨hinv', hmeas'⟩ : RTFInv adj st' ∧ rtfMeasure V st' + 1 ≤ rtfMeasure V st := hnext
-        have hca_eq : st'.ca = d.ca := by dsimp only [st']; split_ifs <;> rfl
         obtain ⟨ihInv, ihTodo, ihRun, ihPr, ihNs⟩ :=
-          rtfLoop_spec hadj hcaNorm hstNorm hst fuel st' hinv' (by omega)
+          rtfLoop_spec hadj hcaNorm hstNorm hst fuel _ hinv' (by omega)
+        have hca_eq : (if d.relabeled then { ca := d.ca, done := [u], todo := st.done ++ rest }
+            else ({ ca := d.ca, done := st.done ++ [u], todo := rest } : RTFState N)).ca =
+              d.ca := by
+          split_ifs <;> rfl
         rw [hca_eq, hd.pr_eq_run] at ihRun ihPr ihNs
-        refine ⟨ihInv, ihTodo, State.isRun_append hd.isRun ihRun,
-          st.ca.pr.run_append _ _ ▸ ihPr, ?_⟩
-        rw [State.numNonsatPushes_append]
         have := hd.numNonsatPushes_le
+        refine ⟨ihInv, ihTodo, State.isRun_append hd.isRun ihRun, st.ca.pr.run_append _ _ ▸ ihPr,
+          ?_⟩
+        rw [State.numNonsatPushes_append]
         omega
 
 omit [DecidableEq V] in
 private theorem rtfMeasure_lt_rtfFuel {adj : V → List V} {st : RTFState N} (hinv : RTFInv adj st)
     (hst : N.s ≠ N.t) : rtfMeasure V st < rtfFuel V := by
   classical
-  have hlen : (st.done ++ st.todo).length = Fintype.card V - 2 :=
-    list_nodup_length_eq_card_sub_two hinv.nodup hinv.mem_iff hst
-  have htodo : st.todo.length ≤ Fintype.card V - 2 := by
-    rw [List.length_append] at hlen
-    omega
-  have h2n : 2 ≤ Fintype.card V :=
-    Finset.card_pair hst ▸ Finset.card_le_univ {N.s, N.t}
-  have hsum_le : ∑ v, st.ca.pr.height v ≤ sumHeightMax V := State.sum_height_le hinv.caInv.prInv
-  have hsum_ge : Fintype.card V ≤ ∑ v, st.ca.pr.height v := by
-    have hs : st.ca.pr.height N.s = Fintype.card V := hinv.caInv.prInv.valid.source
-    have hsing := Finset.single_le_sum (fun v _ => Nat.zero_le (st.ca.pr.height v))
-      (Finset.mem_univ N.s)
-    omega
-  have h1 :
-      sumHeightMax V - ∑ v, st.ca.pr.height v ≤
-        (Fintype.card V - 2) * (2 * Fintype.card V - 1) := by
-    unfold sumHeightMax
-    omega
-  have h2 := Nat.mul_le_mul_right (Fintype.card V - 2) h1
+  have := List.length_append ▸ list_nodup_length_eq_card_sub_two hinv.nodup hinv.mem_iff hst
+  have : Fintype.card V ≤ ∑ v, st.ca.pr.height v := hinv.caInv.prInv.valid.source ▸
+    Finset.single_le_sum (fun v _ => Nat.zero_le (st.ca.pr.height v)) (Finset.mem_univ N.s)
+  have h2 := Nat.mul_le_mul_right (Fintype.card V - 2)
+    (show sumHeightMax V - ∑ v, st.ca.pr.height v ≤
+      (Fintype.card V - 2) * (2 * Fintype.card V - 1) by unfold sumHeightMax; omega)
   rw [Nat.mul_right_comm, Nat.mul_assoc] at h2
-  unfold rtfMeasure rtfFuel
-  rw [Nat.mul_add, Nat.mul_one]
+  simp only [rtfMeasure, rtfFuel, Nat.mul_add, Nat.mul_one]
   omega
 
 private theorem rtfLoop_eq_of_lt {adj : V → List V} (hadj : IsAdjacency N adj) (hst : N.s ≠ N.t) :
@@ -1202,36 +1051,25 @@ theorem rtfLoop_step {adj : V → List V} (hadj : IsAdjacency N adj) {st : RTFSt
     let r' := rtfLoop adj id id (rtfFuel V) st'
     RTFInv adj st' ∧ rtfMeasure V st' + 1 ≤ rtfMeasure V st ∧ r.1 = d.ops ++ r'.1 ∧ r.2 = r'.2 := by
   intro d st' r r'
-  have hlt : rtfMeasure V st < rtfFuel V := rtfMeasure_lt_rtfFuel hinv hst
+  have := rtfMeasure_lt_rtfFuel hinv hst
   obtain ⟨hinv', hmeas'⟩ : RTFInv adj st' ∧ rtfMeasure V st' + 1 ≤ rtfMeasure V st :=
     rtfNext_spec hadj (norm := id) (fun _ => rfl) hst hinv htodo
   obtain ⟨f, hf⟩ := Nat.exists_eq_add_of_le' (show 1 ≤ rtfFuel V by omega)
-  have hsub : rtfLoop adj id id f st' = r' :=
-    rtfLoop_eq_of_lt hadj hst (rtfFuel V) f (rtfFuel V) st' hinv'
-      (by omega) (by omega) (by omega)
   have hr : r = (d.ops ++ r'.1, r'.2) := by
     dsimp only [r]
     rw [hf, rtfLoop, htodo]
     simp only [id_eq]
-    change (let s := rtfLoop adj id id f st'; (d.ops ++ s.1, s.2)) = _
-    rw [hsub]
-  rw [hr]
-  exact ⟨hinv', hmeas', rfl, rfl⟩
+    rw [rtfLoop_eq_of_lt hadj hst (rtfFuel V) f (rtfFuel V) st' hinv'
+      (by omega) (by omega) (by omega)]
+  exact hr ▸ ⟨hinv', hmeas', rfl, rfl⟩
 
 /-- Sparse initial `curPotential` bound on `Fin n`: `exactAdj N` gives initial potential at most
 `4 * n * |N.posArcs|` (`#3373`). -/
 theorem curPotential_init_exactAdj_le {n : ℕ} (N : Network (Fin n)) :
     curPotential (exactAdj N) (CAState.init N (exactAdj N)) ≤ 4 * n * N.posArcs.card := by
   rw [curPotential_init, Fintype.card_fin]
-  have hsub :
-      ∑ u ∈ (Finset.univ.erase N.s).erase N.t, (exactAdj N u).length ≤ adjSteps (exactAdj N) :=
-    Finset.sum_le_sum_of_subset (Finset.subset_univ _)
-  rw [adjSteps_exactAdj_eq N] at hsub
-  calc 2 * n * ∑ u ∈ (Finset.univ.erase N.s).erase N.t, (exactAdj N u).length
-      ≤ 2 * n * N.symArcs.card := Nat.mul_le_mul_left _ hsub
-    _ ≤ 2 * n * (2 * N.posArcs.card) :=
-        Nat.mul_le_mul_left _ N.card_symArcs_le_two_mul_posArcs
-    _ = 4 * n * N.posArcs.card := by ring
+  exact (Nat.mul_le_mul_left _ (((Finset.sum_le_sum_of_subset (Finset.subset_univ _)).trans_eq
+    (adjSteps_exactAdj_eq N)).trans N.card_symArcs_le_two_mul_posArcs)).trans_eq (by ring)
 
 end RelabelToFrontSection
 
@@ -1243,14 +1081,9 @@ namespace State
 
 /-- Relabel-operation count is additive along concatenated operation lists. -/
 theorem numRelabels_append {V : Type*} [Fintype V] [DecidableEq V] {N : Network V}
-    (σ : State N) :
-    ∀ (os₁ os₂ : List (Op V)),
-      σ.numRelabels (os₁ ++ os₂) = σ.numRelabels os₁ + (σ.run os₁).numRelabels os₂
-  | [], _ => by simp [numRelabels, countOps]
-  | _ :: _, _ => by
-    simp only [List.cons_append, numRelabels_cons, run_cons,
-      numRelabels_append (σ.apply _) _ _]
-    omega
+    (σ : State N) (os₁ os₂ : List (Op V)) :
+    σ.numRelabels (os₁ ++ os₂) = σ.numRelabels os₁ + (σ.run os₁).numRelabels os₂ :=
+  σ.countOps_append _ os₁ os₂
 
 end State
 
@@ -1330,11 +1163,8 @@ private theorem ops_sum_bound (n : ℕ) (hn : 2 ≤ n) :
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hn
   rw [Nat.add_sub_cancel_right, show 2 * (k + 2) - 1 = 2 * k + 3 by omega,
     show k + 2 - 1 = k + 1 by omega]
-  have hsum :
-      4 * (k + 2) ^ 3 =
-        k * (2 * k + 3) + (k + 2) * ((k + 2) * (k + 1)) + k * (k * (2 * k + 3) + 1) +
-          (k ^ 3 + 14 * k ^ 2 + 36 * k + 28) := by ring
-  omega
+  exact Nat.le.intro (show k * (2 * k + 3) + (k + 2) * ((k + 2) * (k + 1)) +
+    k * (k * (2 * k + 3) + 1) + (k ^ 3 + 14 * k ^ 2 + 36 * k + 28) = 4 * (k + 2) ^ 3 by ring)
 
 /-- Combinatorial `PushRelabel` operation-count bounds for `relabelToFrontWith` (step toward
 `#3373`, following [GoldbergTarjan1988]; [CLRS2009], Sections 26.4–26.5; makes no machine
@@ -1352,20 +1182,14 @@ theorem relabelToFrontWith_bounds {vs : List V} (hnodup : vs.Nodup)
   obtain ⟨_, _, _, hrun, hns⟩ :=
     relabelToFrontWith_correct hnodup hmem hadj hcaNorm hstNorm hst
   have h2n : 2 ≤ Fintype.card V := Finset.card_pair hst ▸ Finset.card_le_univ {N.s, N.t}
-  have hns_cube :
-      (PushRelabel.init N).numNonsatPushes (relabelToFrontWith N vs adj caNorm stNorm).ops ≤
-        2 * Fintype.card V ^ 3 :=
-    hns.trans (by
-      rw [← rtfMeasure_init adj hnodup hmem hst]
-      exact rtfMeasure_init_le adj hnodup hmem hst)
-  have hlen : (relabelToFrontWith N vs adj caNorm stNorm).ops.length ≤ 4 * Fintype.card V ^ 3 := by
-    rw [State.length_eq (PushRelabel.init N)]
-    have := numRelabels_le hst hrun
-    have := numSatPushes_le hst hrun
-    have := Nat.mul_le_mul_left (Fintype.card V) N.card_symArcs_le_mul_pred
-    have := ops_sum_bound (Fintype.card V) h2n
-    omega
-  exact ⟨(numRelabels_lt hst hrun).le, numSatPushes_le_posArcs hst hrun, hns_cube, hlen⟩
+  refine ⟨(numRelabels_lt hst hrun).le, numSatPushes_le_posArcs hst hrun,
+    hns.trans (rtfMeasure_init adj hnodup hmem hst ▸ rtfMeasure_init_le adj hnodup hmem hst), ?_⟩
+  rw [State.length_eq (PushRelabel.init N)]
+  have := numRelabels_le hst hrun
+  have := numSatPushes_le hst hrun
+  have := Nat.mul_le_mul_left (Fintype.card V) N.card_symArcs_le_mul_pred
+  have := ops_sum_bound (Fintype.card V) h2n
+  omega
 
 /-! ### Executable tabulated instances on `Fin n` -/
 
@@ -1428,12 +1252,12 @@ theorem relabelToFront_correct {n : ℕ} {N : Network (Fin n)} {adj : Fin n → 
       (PushRelabel.init N).numSatPushes out.ops ≤ 2 * n * N.posArcs.card ∧
       (PushRelabel.init N).numNonsatPushes out.ops ≤ 2 * n ^ 3 ∧
       out.ops.length ≤ 4 * n ^ 3 := by
-  obtain ⟨hmax, hmin, hval, hrun, _⟩ := relabelToFrontWith_correct (nodup_nonTermFin N)
-    (mem_nonTermFin N) hadj tabulateCA_eq tabulateRTF_eq hst
-  obtain ⟨hrel, hsat, hns, hlen⟩ := relabelToFrontWith_bounds (nodup_nonTermFin N)
-    (mem_nonTermFin N) hadj tabulateCA_eq tabulateRTF_eq hst
-  simp only [Fintype.card_fin] at hrel hsat hns hlen
-  exact ⟨hmax, hmin, hval, hrun, hrel, hsat, hns, hlen⟩
+  have h1 := relabelToFrontWith_correct (nodup_nonTermFin N) (mem_nonTermFin N) hadj
+    tabulateCA_eq tabulateRTF_eq hst
+  have h2 := relabelToFrontWith_bounds (nodup_nonTermFin N) (mem_nonTermFin N) hadj
+    tabulateCA_eq tabulateRTF_eq hst
+  simp only [Fintype.card_fin] at h2
+  exact ⟨h1.1, h1.2.1, h1.2.2.1, h1.2.2.2.1, h2⟩
 
 /-- Pure correctness and `PushRelabel` operation-count bounds for `relabelToFrontDense` on `Fin n`
 (pure specification step consumed by `CslibFrontier.Algorithms.WordRAM.PushRelabel`, `#3373`). -/

@@ -16,7 +16,6 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 
@@ -115,11 +114,10 @@ theorem layerHybridPoint_succ {d L : ℕ} (a b : Fin d → Fin L) (s : Fin d) :
     layerHybridPoint a b s.succ = Function.update (layerHybridPoint a b s.castSucc) s (b s) := by
   funext j
   by_cases hjs : j = s
-  · subst hjs
-    simp [layerHybridPoint]
-  · have hval : j.val ≠ s.val := fun h => hjs (Fin.ext h)
-    have hiff : (j.val < s.val + 1) ↔ (j.val < s.val) := by omega
-    simp only [layerHybridPoint, Fin.val_succ, Fin.val_castSucc, Function.update_of_ne hjs, hiff]
+  · simp [hjs, layerHybridPoint]
+  · have : j.val ≠ s.val := Fin.val_ne_of_ne hjs
+    simp only [layerHybridPoint, Fin.val_succ, Fin.val_castSucc, Function.update_of_ne hjs]
+    exact if_congr (by omega) rfl rfl
 
 /-- For some `s`, `u` is in layer `s`, `v` is in layer `s + 1` and they differ at most in
 coordinate `s`. -/
@@ -135,15 +133,11 @@ instance instDecidableIsLayerStep {d L : ℕ} (u v : Fin (d + 1) × (Fin d → F
 coordinate numbered by the layer of `u`. -/
 theorem isLayerStep_iff {d L : ℕ} {u v : Fin (d + 1) × (Fin d → Fin L)} :
     IsLayerStep u v ↔
-      u.1.val < d ∧ v.1.val = u.1.val + 1 ∧ ∀ j : Fin d, j.val ≠ u.1.val → u.2 j = v.2 j := by
-  constructor
-  · rintro ⟨s, hu, hv, hj⟩
-    refine ⟨by simp [hu], by simp [hu, hv], fun j hne => hj j ?_⟩
-    intro heq
-    apply hne
-    simp [hu, heq]
-  · rintro ⟨hlt, hv, hj⟩
-    refine ⟨⟨u.1.val, hlt⟩, Fin.ext rfl, Fin.ext hv, fun j hne => hj j (Fin.val_ne_of_ne hne)⟩
+      u.1.val < d ∧ v.1.val = u.1.val + 1 ∧ ∀ j : Fin d, j.val ≠ u.1.val → u.2 j = v.2 j :=
+  ⟨fun ⟨s, hu, hv, hj⟩ => ⟨by simp [hu], by simp [hu, hv],
+      fun j hne => hj j fun heq => hne (by simp [hu, heq])⟩,
+    fun ⟨hlt, hv, hj⟩ => ⟨⟨u.1.val, hlt⟩, Fin.ext rfl, Fin.ext hv,
+      fun j hne => hj j (Fin.val_ne_of_ne hne)⟩⟩
 
 /-- The $(d + 1)$-layer `CostNetwork` on `Fin (d + 1) × (Fin d → Fin L)` for histograms `p, q`
 of total mass `k` and coordinate costs `coordCost`. Layer steps have capacity `k + 1`, which no
@@ -292,31 +286,23 @@ theorem flow_le_supply_on_separableGridCostNetwork {d L k : ℕ} {p q : (Fin d �
   · omega
   obtain ⟨s, hu, hv, -⟩ := isLayerStep_of_flow_ne_zero f h0
   let S : Finset (Fin (d + 1) × (Fin d → Fin L)) := univ.filter fun w => w.1 ≤ s.castSucc
-  have hin : ∑ w ∈ S, ∑ z ∈ Sᶜ, (f z w : ℤ) = 0 := by
-    refine Finset.sum_eq_zero fun w hw => Finset.sum_eq_zero fun z hz => ?_
-    by_contra hne
-    obtain ⟨r, hz', hw', -⟩ := isLayerStep_of_flow_ne_zero f (by exact_mod_cast hne)
-    simp only [S, mem_compl, mem_filter_univ, hw', hz', Fin.le_def, Fin.val_succ,
-      Fin.val_castSucc] at hw hz
-    omega
+  have hin : ∑ w ∈ S, ∑ z ∈ Sᶜ, (f z w : ℤ) = 0 :=
+    Finset.sum_eq_zero fun w hw => Finset.sum_eq_zero fun z hz => by_contra fun hne => by
+      obtain ⟨r, hz', hw', -⟩ := isLayerStep_of_flow_ne_zero f (by exact_mod_cast hne)
+      simp only [S, mem_compl, mem_filter_univ, hw', hz', Fin.le_def, Fin.val_succ,
+        Fin.val_castSucc] at hw hz
+      omega
   have hbal : ∑ w ∈ S, (separableGridCostNetwork k p q coordCost).balance w = k := by
     simp only [S, Finset.sum_filter, Fintype.sum_prod_type, separableGridCostNetwork]
-    rw [Finset.sum_eq_single 0 (fun t _ ht => ?_) (by simp)]
-    · have : (0 : Fin (d + 1)) ≠ Fin.last d := (Fin.zero_le _).trans_lt s.castSucc_lt_last |>.ne
-      simp [this, ← hk]
-    · refine Finset.sum_eq_zero fun x _ => ?_
+    rw [Finset.sum_eq_single 0 (fun t _ ht => Finset.sum_eq_zero fun x _ => by
       split_ifs with hts hl <;> simp_all [Fin.le_def]
-      omega
-  have hcut := f.sum_cut_sub_sum_cut S
-  rw [hin, hbal, sub_zero] at hcut
-  have hu' : u ∈ S := by simp [S, hu]
-  have hv' : v ∈ Sᶜ := by simp [S, hv]
-  have h1 : (f u v : ℤ) ≤ ∑ z ∈ Sᶜ, (f u z : ℤ) :=
-    Finset.single_le_sum (fun _ _ => Nat.cast_nonneg _) hv'
-  have h2 : ∑ z ∈ Sᶜ, (f u z : ℤ) ≤ ∑ w ∈ S, ∑ z ∈ Sᶜ, (f w z : ℤ) :=
+      omega) (by simp)]
+    simp [(Fin.zero_le _).trans_lt s.castSucc_lt_last |>.ne, ← hk]
+  have hcut : ∑ w ∈ S, ∑ z ∈ Sᶜ, (f w z : ℤ) = k := by
+    simpa [hin, hbal] using f.sum_cut_sub_sum_cut S
+  exact_mod_cast ((Finset.single_le_sum (fun _ _ => Nat.cast_nonneg _) (by simp [S, hv])).trans <|
     Finset.single_le_sum (f := fun w => ∑ z ∈ Sᶜ, (f w z : ℤ))
-      (fun _ _ => Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _) hu'
-  exact_mod_cast (h1.trans h2).trans hcut.le
+      (fun _ _ => Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _) (by simp [S, hu])).trans hcut.le
 
 /-- Two integral marginals of equal total mass have an integral coupling. -/
 private theorem exists_natCoupling {A B : Type*} [Fintype A] [Fintype B]
@@ -337,31 +323,31 @@ private theorem sum_flow_out {d L k : ℕ} {p q : (Fin d → Fin L) → ℕ}
     {coordCost : Fin d → Fin L → Fin L → ℕ} (f : (separableGridCostNetwork k p q coordCost).Flow)
     (s : Fin d) (x : Fin d → Fin L) {A : Type*} [AddCommMonoid A]
     (w : Fin (d + 1) × (Fin d → Fin L) → A) :
-    ∑ v, f (s.castSucc, x) v • w v = ∑ y, f (s.castSucc, x) (s.succ, y) • w (s.succ, y) := by
-  rw [Fintype.sum_prod_type, Finset.sum_eq_single s.succ (fun t _ ht => ?_) (by simp)]
-  refine Finset.sum_eq_zero fun y _ => ?_
-  rw [show f (s.castSucc, x) (t, y) = 0 from ?_, zero_nsmul]
-  by_contra h
-  obtain ⟨r, hr, ht', -⟩ := isLayerStep_of_flow_ne_zero f h
-  exact ht (ht'.trans (congrArg Fin.succ (Fin.castSucc_injective _ hr).symm))
+    ∑ v, f (s.castSucc, x) v • w v = ∑ y, f (s.castSucc, x) (s.succ, y) • w (s.succ, y) :=
+  (Fintype.sum_prod_type _).trans <| Finset.sum_eq_single s.succ
+    (fun t _ ht => Finset.sum_eq_zero fun y _ => (by_contra fun h =>
+      let ⟨_, hr, ht', _⟩ := isLayerStep_of_flow_ne_zero f h
+      ht (ht'.trans (congrArg Fin.succ (Fin.castSucc_injective _ hr).symm)) :
+        f (s.castSucc, x) (t, y) = 0) ▸ zero_nsmul _)
+    (by simp)
 
 private theorem sum_flow_in {d L k : ℕ} {p q : (Fin d → Fin L) → ℕ}
     {coordCost : Fin d → Fin L → Fin L → ℕ} (f : (separableGridCostNetwork k p q coordCost).Flow)
     (s : Fin d) (y : Fin d → Fin L) :
-    ∑ u, f u (s.succ, y) = ∑ x, f (s.castSucc, x) (s.succ, y) := by
-  rw [Fintype.sum_prod_type, Finset.sum_eq_single s.castSucc (fun t _ ht => ?_) (by simp)]
-  refine Finset.sum_eq_zero fun x _ => ?_
-  by_contra h
-  obtain ⟨r, ht', hr, -⟩ := isLayerStep_of_flow_ne_zero f h
-  exact ht (ht'.trans (congrArg Fin.castSucc (Fin.succ_injective _ hr).symm))
+    ∑ u, f u (s.succ, y) = ∑ x, f (s.castSucc, x) (s.succ, y) :=
+  (Fintype.sum_prod_type _).trans <| Finset.sum_eq_single s.castSucc
+    (fun _ _ ht => Finset.sum_eq_zero fun _ _ => by_contra fun h =>
+      let ⟨_, ht', hr, _⟩ := isLayerStep_of_flow_ne_zero f h
+      ht (ht'.trans (congrArg Fin.castSucc (Fin.succ_injective _ hr).symm)))
+    (by simp)
 
 private theorem eq_update_of_flow_ne_zero {d L k : ℕ} {p q : (Fin d → Fin L) → ℕ}
     {coordCost : Fin d → Fin L → Fin L → ℕ} (f : (separableGridCostNetwork k p q coordCost).Flow)
     {s : Fin d} {x y : Fin d → Fin L} (h : f (s.castSucc, x) (s.succ, y) ≠ 0) :
-    y = Function.update x s (y s) := by
-  obtain ⟨r, hr, -, hstep⟩ := isLayerStep_of_flow_ne_zero f h
-  obtain rfl : s = r := Fin.castSucc_injective _ hr
-  exact Function.eq_update_iff.mpr ⟨rfl, fun j hj => (hstep j hj).symm⟩
+    y = Function.update x s (y s) :=
+  let ⟨_, hr, _, hstep⟩ := isLayerStep_of_flow_ne_zero f h
+  Function.eq_update_iff.mpr
+    ⟨rfl, fun j hj => (hstep j (Fin.castSucc_injective _ hr ▸ hj)).symm⟩
 
 /-- For every feasible flow on `separableGridCostNetwork` there is an integral transport plan of the
 same cost. -/
@@ -377,83 +363,67 @@ theorem exists_integralPlan_of_flow {d L k : ℕ} {p q : (Fin d → Fin L) → �
         ∑ x, ∑ y, f (j.castSucc, x) (j.succ, y) * coordCost j (x j) (y j) := by
     induction t using Fin.induction with
     | zero =>
-      refine ⟨fun a x => if a = x then p a else 0, by simp, fun x => ?_, ?_, by simp⟩
-      · have hb := f.balance_eq (0, x)
-        have h0 : ∑ u, (f u (0, x) : ℤ) = 0 := Finset.sum_eq_zero fun u _ => by
-          by_contra h
-          obtain ⟨r, -, hr, -⟩ := isLayerStep_of_flow_ne_zero f (by exact_mod_cast h)
-          exact Fin.succ_ne_zero r hr.symm
-        simp only [separableGridCostNetwork, ↓reduceIte, h0, sub_zero] at hb
-        simp only [Finset.sum_ite_eq', mem_univ, ↓reduceIte]
-        zify
-        split_ifs at hb ⊢ <;> linarith
-      · intro a x h j _
-        simp only [ne_eq, ite_eq_right_iff, Classical.not_imp] at h
-        rw [h.1]
+      refine ⟨fun a x => if a = x then p a else 0, by simp, fun x => ?_, by simp_all, by simp⟩
+      have hb := f.balance_eq (0, x)
+      have h0 : ∑ u, (f u (0, x) : ℤ) = 0 := Finset.sum_eq_zero fun u _ => by_contra fun h =>
+        let ⟨r, _, hr, _⟩ := isLayerStep_of_flow_ne_zero f (show f u (0, x) ≠ 0 by exact_mod_cast h)
+        Fin.succ_ne_zero r hr.symm
+      simp only [separableGridCostNetwork, ↓reduceIte, h0, sub_zero] at hb
+      simp only [Finset.sum_ite_eq', mem_univ, ↓reduceIte]
+      zify
+      split_ifs at hb ⊢ <;> linarith
     | succ s ih =>
       obtain ⟨W, hrow, hcol, hsupp, hcost⟩ := ih
-      have hout x : ∑ a, W a x = ∑ y, f (s.castSucc, x) (s.succ, y) := by
+      choose K hKrow hKcol using fun x => exists_natCoupling (by
         simpa [s.castSucc_lt_last.ne] using (hcol x).trans
-          (by simpa [s.castSucc_lt_last.ne] using sum_flow_out f s x fun _ => (1 : ℕ))
-      choose K hKrow hKcol using fun x => exists_natCoupling (hout x)
-      have hKW x a y (h : K x a y ≠ 0) : W a x ≠ 0 := by
-        have := Finset.single_le_sum (f := K x a) (fun _ _ => Nat.zero_le _) (mem_univ y)
-        rw [hKrow] at this; omega
-      have hKf x a y (h : K x a y ≠ 0) (j : Fin d) (hj : j ≠ s) : y j = x j := by
-        have := Finset.single_le_sum (f := fun a => K x a y) (fun _ _ => Nat.zero_le _) (mem_univ a)
-        rw [hKcol] at this
-        rw [eq_update_of_flow_ne_zero f (s := s) (x := x) (y := y) (by omega),
-          Function.update_of_ne hj]
-      refine ⟨fun a y => ∑ x, K x a y, fun a => ?_, fun y => ?_, fun a y h j hj => ?_,
+          (by simpa [s.castSucc_lt_last.ne] using sum_flow_out f s x fun _ => (1 : ℕ)))
+      have hKW {x a y} (h : K x a y ≠ 0) : W a x ≠ 0 := fun h0 => h <| Nat.eq_zero_of_le_zero <|
+        (Finset.single_le_sum (f := K x a) (fun _ _ => Nat.zero_le _) (mem_univ y)).trans_eq
+          (hKrow x a ▸ h0)
+      have hKf {x a y} (h : K x a y ≠ 0) {j : Fin d} (hj : j ≠ s) : y j = x j :=
+        eq_update_of_flow_ne_zero f (fun h0 => h <| Nat.eq_zero_of_le_zero <|
+          (Finset.single_le_sum (f := fun a => K x a y) (fun _ _ => Nat.zero_le _)
+            (mem_univ a)).trans_eq (hKcol x y ▸ h0)) ▸ Function.update_of_ne hj ..
+      refine ⟨fun a y => ∑ x, K x a y,
+        fun a => (Finset.sum_comm.trans (Finset.sum_congr rfl fun x _ => hKrow x a)).trans (hrow a),
+        fun y => ?_, fun a y h j hj => let ⟨x, _, hx⟩ := Finset.exists_ne_zero_of_sum_ne_zero h
+          (hKf hx fun e => by simp [e] at hj).trans
+            (hsupp a x (hKW hx) j (s.castSucc_lt_succ.le.trans hj)),
         fun j hj => ?_⟩
-      · rw [Finset.sum_comm, ← hrow a]
-        exact Finset.sum_congr rfl fun x _ => hKrow x a
       · rw [Finset.sum_comm, Finset.sum_congr rfl fun x _ => hKcol x y, ← sum_flow_in]
         have hb := f.balance_eq (s.succ, y)
         simp only [separableGridCostNetwork, Fin.succ_ne_zero, ↓reduceIte] at hb
         zify
         split_ifs at hb ⊢ <;> linarith
-      · obtain ⟨x, -, hx⟩ := Finset.exists_ne_zero_of_sum_ne_zero h
-        rw [hKf x a y hx j fun e => by simp [e] at hj]
-        exact hsupp a x (hKW x a y hx) j (s.castSucc_lt_succ.le.trans hj)
       · simp only [Finset.sum_mul]
         rcases (Fin.castSucc_lt_succ_iff.mp hj).eq_or_lt with rfl | hlt
-        · calc _ = ∑ a, ∑ y, ∑ x, K x a y * coordCost j (x j) (y j) := by
-                refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun y _ =>
-                  Finset.sum_congr rfl fun x _ => ?_
-                by_cases h : K x a y = 0
-                · simp [h]
-                · rw [hsupp a x (hKW x a y h) j le_rfl]
-            _ = _ := by
-                sum_ring [← hKcol]
+        · trans ∑ a, ∑ y, ∑ x, K x a y * coordCost j (x j) (y j)
+          · exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun y _ =>
+              Finset.sum_congr rfl fun x _ => (eq_or_ne (K x a y) 0).elim
+                (fun h => by simp [h]) (fun h => by rw [hsupp a x (hKW h) j le_rfl])
+          · sum_ring [← hKcol]
         · rw [← hcost j (by simpa using hlt)]
-          refine Finset.sum_congr rfl fun a _ => ?_
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun x _ => ?_
-          rw [← hKrow, Finset.sum_mul]
-          refine Finset.sum_congr rfl fun y _ => ?_
-          by_cases h : K x a y = 0
-          · simp [h]
-          · rw [hKf x a y h j hlt.ne]
+          exact Finset.sum_congr rfl fun a _ => Finset.sum_comm.trans <|
+            Finset.sum_congr rfl fun x _ => (hKrow x a ▸ Finset.sum_mul ..).symm ▸
+              Finset.sum_congr rfl fun y _ => (eq_or_ne (K x a y) 0).elim
+                (fun h => by simp [h]) (fun h => by rw [hKf h hlt.ne])
   obtain ⟨M, hrow, hcol, -, hcost⟩ := key (Fin.last d)
-  have hlast x v : f (Fin.last d, x) v = 0 := by
-    by_contra h
-    obtain ⟨r, hr, -, -⟩ := isLayerStep_of_flow_ne_zero f h
-    exact r.castSucc_lt_last.ne hr.symm
+  have hlast x v : f (Fin.last d, x) v = 0 := by_contra fun h =>
+    let ⟨r, hr, _, _⟩ := isLayerStep_of_flow_ne_zero f h
+    r.castSucc_lt_last.ne hr.symm
   refine ⟨M, ⟨hrow, fun b => by simp [hcol, hlast]⟩, ?_⟩
   rw [CostNetwork.Flow.totalCost, Fintype.sum_prod_type, Fin.sum_univ_castSucc]
-  simp only [hlast, zero_nsmul, Finset.sum_const_zero, add_zero, sum_flow_out]
-  simp only [separablePlanCost, separablePairCost, Finset.mul_sum]
+  simp only [hlast, zero_nsmul, Finset.sum_const_zero, add_zero, sum_flow_out,
+    separablePlanCost, separablePairCost, Finset.mul_sum]
   simp_rw [Finset.sum_comm (s := (univ : Finset (Fin d → Fin L))) (t := (univ : Finset (Fin d)))]
   rw [Nat.cast_sum]
   refine Finset.sum_congr rfl fun s _ => ?_
   rw [hcost s s.castSucc_lt_last]
   push_cast
-  refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-  by_cases h : f (s.castSucc, x) (s.succ, y) = 0
-  · simp [h]
-  · rw [nsmul_eq_mul, eq_update_of_flow_ne_zero f h, separableGridCostNetwork_cost_step,
-      Function.update_self]
+  exact Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ =>
+    (eq_or_ne (f (s.castSucc, x) (s.succ, y)) 0).elim (fun h => by simp [h]) fun h => by
+      rw [nsmul_eq_mul, eq_update_of_flow_ne_zero f h, separableGridCostNetwork_cost_step,
+        Function.update_self]
 
 /-- A minimum-cost integral flow on `separableGridCostNetwork k p q coordCost` (`∑ a, p a = k`)
 costs at most every nonnegative real coupling `W` of `p` and `q`. -/
@@ -467,31 +437,29 @@ theorem totalCost_le_realCoupling_of_isMinCost {d L k : ℕ} {p q : (Fin d → F
     (f.totalCost : ℝ) ≤ ∑ a, ∑ b, W a b * (separablePairCost coordCost a b : ℝ) := by
   let N := separableGridCostNetwork k p q coordCost
   obtain ⟨π, hcs⟩ := (CostNetwork.isMinCost_iff_exists_compSlackness (M := N) (f := f)).mp hf
-  -- No layer arc is saturated, so every layer arc has nonnegative reduced cost.
-  have hred {u v} (h : IsLayerStep u v) : 0 ≤ N.cost u v + π u - π v := by
-    refine hcs.1 u v ?_
-    have hle := flow_le_supply_on_separableGridCostNetwork hk f u v
-    simp only [N, separableGridCostNetwork, h, ↓reduceIte]
-    omega
+  have hred {u v} (h : IsLayerStep u v) : 0 ≤ N.cost u v + π u - π v :=
+    hcs.1 u v (by
+      have := flow_le_supply_on_separableGridCostNetwork hk f u v
+      simp only [N, separableGridCostNetwork, h, ↓reduceIte]
+      omega)
   have hpair (a b : Fin d → Fin L) :
       π (Fin.last d, b) - π (0, a) ≤ (separablePairCost coordCost a b : ℤ) := by
-    have htel := sum_castSucc_sub_succ fun t => π (t, layerHybridPoint a b t)
     have hsum := Finset.sum_nonneg (s := univ) fun s _ => hred (isLayerStep_layerHybridPoint a b s)
     simp only [N, layerHybridPoint_succ, separableGridCostNetwork_cost_step, add_sub_assoc,
       Finset.sum_add_distrib] at hsum
-    simp only [← layerHybridPoint_succ, htel, layerHybridPoint_zero, layerHybridPoint_last] at hsum
-    simp only [layerHybridPoint, Fin.val_castSucc, lt_self_iff_false, ↓reduceIte] at hsum
+    simp only [← layerHybridPoint_succ,
+      sum_castSucc_sub_succ fun t => π (t, layerHybridPoint a b t),
+      layerHybridPoint_zero, layerHybridPoint_last, layerHybridPoint, Fin.val_castSucc,
+      lt_self_iff_false, ↓reduceIte] at hsum
     rw [separablePairCost, Nat.cast_sum]
     linarith
-  -- Complementary slackness makes the reduced cost vanish wherever `f` is positive.
   have hdual : f.totalCost + ∑ u, N.balance u * π u = 0 := by
     simp only [← smul_eq_mul, ← N.sum_balance_smul_potential f π, CostNetwork.Flow.totalCost,
       ← Finset.sum_add_distrib, ← nsmul_add, ← add_sub_assoc]
-    refine Finset.sum_eq_zero fun u _ => Finset.sum_eq_zero fun v _ => ?_
-    by_cases h0 : f u v = 0
-    · simp [h0]
-    · rw [le_antisymm (hcs.2 u v (Nat.pos_of_ne_zero h0))
-        (hred (isLayerStep_of_flow_ne_zero f h0)), nsmul_zero]
+    exact Finset.sum_eq_zero fun u _ => Finset.sum_eq_zero fun v _ =>
+      (eq_or_ne (f u v) 0).elim (fun h => by simp [h]) fun h0 => by
+        rw [le_antisymm (hcs.2 u v (Nat.pos_of_ne_zero h0))
+          (hred (isLayerStep_of_flow_ne_zero f h0)), nsmul_zero]
   have hcost : f.totalCost = ∑ b, (q b : ℤ) * π (Fin.last d, b) - ∑ a, (p a : ℤ) * π (0, a) := by
     simp only [N, separableGridCostNetwork, sub_mul, ite_mul, zero_mul, Fintype.sum_prod_type,
       Finset.sum_sub_distrib, Finset.sum_ite_irrel, Finset.sum_const_zero, Finset.sum_ite_eq',
@@ -501,9 +469,7 @@ theorem totalCost_le_realCoupling_of_isMinCost {d L k : ℕ} {p q : (Fin d → F
       = ∑ a, ∑ b, W a b * ((π (Fin.last d, b) : ℝ) - π (0, a)) := by
         simp_rw [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, hW_row]
         rw [Finset.sum_comm, hcost]
-        simp_rw [← Finset.sum_mul, hW_col]
-        push_cast
-        rfl
+        simp [← Finset.sum_mul, hW_col]
     _ ≤ _ := Finset.sum_le_sum fun a _ => Finset.sum_le_sum fun b _ =>
         mul_le_mul_of_nonneg_left (mod_cast hpair a b) (hW_nn a b)
 

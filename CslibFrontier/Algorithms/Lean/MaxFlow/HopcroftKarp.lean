@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.MaxFlow.AugmentingPath
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Nat.Sqrt
 
 /-!
 # Hopcroft–Karp Maximum Bipartite Matching
@@ -113,12 +111,9 @@ theorem bipAdjSteps_denseBipAdj : bipAdjSteps (denseBipAdj m r) = m * r := by
   simp [bipAdjSteps, denseBipAdj, Finset.sum_const]
 
 theorem bipAdjSteps_exactBipAdj_le (G : Fin m × Fin r → Bool) :
-    bipAdjSteps (exactBipAdj G) ≤ m * r := by
-  have hle : ∀ u : Fin m, (exactBipAdj G u).length ≤ r := fun u =>
-    (List.length_filter_le _ _).trans_eq (List.length_finRange)
-  calc bipAdjSteps (exactBipAdj G)
-      ≤ ∑ _ : Fin m, r := Finset.sum_le_sum fun u _ => hle u
-    _ = m * r := by simp [Finset.sum_const]
+    bipAdjSteps (exactBipAdj G) ≤ m * r :=
+  (Finset.sum_le_sum fun u _ =>
+    (List.length_filter_le _ _).trans_eq List.length_finRange).trans_eq (by simp)
 
 /-- Matching encoded by a right-vertex mate table: `(u, v)` is matched iff `mate[v] = some u`. -/
 @[expose] def mateMatching (mate : Vector (Option (Fin m)) r) : Finset (Fin m × Fin r) :=
@@ -343,12 +338,10 @@ theorem vecPotential_vset_add {α : Type*} {n : ℕ} {p : α → Prop} [Decidabl
 
 private theorem vecPotential_vset_le {α : Type*} {n : ℕ} {p : α → Prop} [DecidablePred p]
     {c : Fin n → ℕ} (t : Vector α n) (w : Fin n) {x : α} (hx : ¬ p x) :
-    vecPotential p c (vset t w x) ≤ vecPotential p c t := by
-  refine Finset.sum_le_sum_of_subset fun u hu => ?_
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
-  rcases eq_or_ne u w with rfl | h
-  · exact absurd (by simpa using hu) hx
-  · rwa [vget_vset_ne t x h.symm] at hu
+    vecPotential p c (vset t w x) ≤ vecPotential p c t :=
+  Finset.sum_le_sum_of_subset fun u hu => by
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
+    grind
 
 theorem vecPotential_le_sum {α : Type*} {n : ℕ} {p : α → Prop} [DecidablePred p]
     (c : Fin n → ℕ) (t : Vector α n) : vecPotential p c t ≤ ∑ u, c u :=
@@ -366,16 +359,14 @@ theorem vecPotential_replicate_le {G : Fin m × Fin r → Bool} {adj : Fin m →
     {mate : Vector (Option (Fin m)) r} (hM : IsMatching G (mateMatching mate)) :
     vecPotential (· = false) (hkDfsCost adj mate) (Vector.replicate r false) ≤ bipAdjSteps adj := by
   refine (vecPotential_le_sum _ _).trans ?_
-  have hc : ∀ v, hkDfsCost adj mate v =
-      ∑ u, if vget mate v = some u then (adj u).length else 0 := fun v => by
+  have hc (v : Fin r) : hkDfsCost adj mate v =
+      ∑ u, if vget mate v = some u then (adj u).length else 0 := by
     cases hv : vget mate v <;> simp [hkDfsCost, hv, Finset.sum_ite_eq]
-  simp_rw [hc]
-  rw [Finset.sum_comm]
-  refine Finset.sum_le_sum fun u _ => ?_
-  have hcard : (Finset.univ.filter fun v => vget mate v = some u).card ≤ 1 :=
-    Finset.card_le_one.mpr fun a ha b hb => hM.2.1 u a b
-      (by simpa [mem_mateMatching] using ha) (by simpa [mem_mateMatching] using hb)
-  simpa [← Finset.sum_filter, smul_eq_mul] using Nat.mul_le_mul_right (adj u).length hcard
+  rw [Finset.sum_congr rfl fun v _ => hc v, Finset.sum_comm]
+  refine Finset.sum_le_sum fun u _ => by
+    simpa [← Finset.sum_filter, smul_eq_mul] using Nat.mul_le_mul_right (adj u).length
+      (Finset.card_le_one.mpr fun a ha b hb => hM.2.1 u a b
+        (by simpa [mem_mateMatching] using ha) (by simpa [mem_mateMatching] using hb))
 
 /-! ### Matched left vertices -/
 
@@ -386,14 +377,14 @@ private theorem matchedLeft_foldl (mate : Vector (Option (Fin m)) r) (l : List (
   induction l generalizing b with
   | nil => simp
   | cons v l ih =>
-    rw [List.foldl_cons, ih]
-    rcases hv : vget mate v with _ | w <;> simp only [hkMarkStep, hv, List.mem_cons,
-      exists_eq_or_imp, reduceCtorEq, false_or, Option.some.injEq]
-    by_cases h : w = u <;> simp [h, vget_vset_ne]
+    rw [List.foldl_cons, ih, hkMarkStep]
+    cases hv : vget mate v with
+    | none => simp [hv]
+    | some w => rcases eq_or_ne w u with rfl | h <;> simp [*, vget_vset]
 
 private theorem hkMatchedLeft_spec (mate : Vector (Option (Fin m)) r) (u : Fin m) :
     vget (hkMatchedLeft mate) u = true ↔ u ∈ matchedLeft (mateMatching mate) := by
-  simp [hkMatchedLeft, matchedLeft_foldl, vget_replicate]
+  simp [hkMatchedLeft, matchedLeft_foldl]
 
 /-! ### Layer `0` -/
 
@@ -405,15 +396,14 @@ private theorem bfsInit_foldl (ml : Vector Bool m) (l : List (Fin m))
   induction l generalizing p with
   | nil => simp
   | cons x l ih =>
-    rw [List.foldl_cons]
     obtain ⟨ih1, ih2⟩ := ih (hkBfsInitStep ml p x)
     refine ⟨fun u => ?_, fun u => ?_⟩
-    · rw [ih1 u, hkBfsInitStep]
-      rcases eq_or_ne u x with rfl | hux
-      · by_cases hx : vget ml u = true <;> simp [hx]
-      · by_cases hx : vget ml x = true <;> simp [hx, hux, vget_vset_ne _ _ hux.symm]
-    · rw [ih2 u, hkBfsInitStep]
-      rcases eq_or_ne u x with rfl | hux <;> split_ifs with hx <;> simp [*]
+    · rw [List.foldl_cons, ih1 u]
+      rcases eq_or_ne x u with rfl | hux <;> cases hml : vget ml x <;>
+        simp [*, hkBfsInitStep, Ne.symm, vget_vset]
+    · rw [List.foldl_cons, ih2 u]
+      rcases eq_or_ne x u with rfl | hux <;> cases hml : vget ml x <;>
+        simp [*, hkBfsInitStep, Ne.symm]
 
 private theorem bfsInit_nodup (ml : Vector Bool m) (l : List (Fin m))
     (p : Vector (Option ℕ) m × List (Fin m)) (hl : l.Nodup) (hp : p.2.Nodup)
@@ -423,14 +413,11 @@ private theorem bfsInit_nodup (ml : Vector Bool m) (l : List (Fin m))
   | cons x l ih =>
     obtain ⟨hxl, hl⟩ := List.nodup_cons.mp hl
     simp only [List.foldl_cons, hkBfsInitStep]
-    split_ifs with hx
+    split_ifs
     · exact ih p hl hp fun y hy => hdisj y (List.mem_cons_of_mem _ hy)
-    · have hp' : (p.2 ++ [x]).Nodup :=
-        List.concat_eq_append ▸ hp.concat (hdisj x List.mem_cons_self)
-      refine ih _ hl hp' fun y hy h => ?_
-      rcases List.mem_append.mp h with h | h
-      · exact hdisj y (List.mem_cons_of_mem _ hy) h
-      · exact hxl (List.mem_singleton.mp h ▸ hy)
+    · exact ih _ hl (List.concat_eq_append ▸ hp.concat (hdisj x List.mem_cons_self)) fun y hy h =>
+        (List.mem_append.mp h).elim (hdisj y (List.mem_cons_of_mem _ hy)) fun h =>
+          hxl (List.mem_singleton.mp h ▸ hy)
 
 /-! ### Breadth-first search: one layer -/
 
@@ -458,8 +445,7 @@ private theorem hkBfsStep_inv {j : ℕ} {u : Fin m} (hu : u ∈ altLeft G (mateM
   unfold hkBfsStep
   split_ifs with hG
   · cases hm : vget mate v with
-    | none =>
-      exact ⟨hs.exact, hs.bound, hs.next_iff, hs.next_layer, hs.nodup, fun _ =>
+    | none => exact ⟨hs.exact, hs.bound, hs.next_iff, hs.next_layer, hs.nodup, fun _ =>
         ⟨v, mem_altRight.mpr ⟨u, hu, hG⟩, vget_mate_eq_none_iff.mp hm⟩⟩
     | some w =>
       dsimp only
@@ -467,25 +453,18 @@ private theorem hkBfsStep_inv {j : ℕ} {u : Fin m} (hu : u ∈ altLeft G (mateM
       · have hwl : IsLayer G (mateMatching mate) w (j + 1) := by
           obtain ⟨i, hi, hwi⟩ := exists_isLayer
             (mem_altLeft_succ_of_mem (mem_mateMatching.mpr hm) (mem_altRight.mpr ⟨u, hu, hG⟩))
-          rcases Nat.lt_or_eq_of_le hi with hlt | rfl
-          · exact absurd ((hs.exact w i (by omega)).mpr hwi) (by simp [hd])
-          · exact hwi
-        have hw_not_next : w ∉ s.next := fun h => by simpa [hd] using (hs.next_iff w).mpr h
-        have hnd' : (s.next ++ [w]).Nodup := List.concat_eq_append ▸ hs.nodup.concat hw_not_next
-        refine ⟨fun x i hi => ?_, fun x i hx => ?_, fun x => ?_,
+          exact (Nat.lt_or_eq_of_le hi).elim
+            (fun _ => absurd ((hs.exact w i (by omega)).mpr hwi) (by simp [hd])) (· ▸ hwi)
+        exact ⟨fun x i hi => by grind [hs.exact x i hi],
+          fun x i hx => by
+            have := hs.bound x i
+            grind,
+          fun x => by grind [hs.next_iff x],
           fun x hx => (List.mem_append.mp hx).elim (hs.next_layer x)
-            fun hx => List.mem_singleton.mp hx ▸ hwl,
-          hnd', hs.found⟩
-        · rcases eq_or_ne x w with rfl | hxw
-          · exact ⟨fun h => by simp at h; omega,
-              fun h => absurd ((hs.exact x i hi).mpr h) (by simp [hd])⟩
-          · simp [vget_vset_ne _ _ hxw.symm, hs.exact x i hi]
-        · rcases eq_or_ne x w with rfl | hxw
-          · simp at hx; omega
-          · exact hs.bound x i (by rwa [vget_vset_ne _ _ hxw.symm] at hx)
-        · rcases eq_or_ne x w with rfl | hxw
-          · simp
-          · simp [vget_vset_ne _ _ hxw.symm, hs.next_iff, hxw]
+            (List.mem_singleton.mp · ▸ hwl),
+          List.concat_eq_append ▸
+            hs.nodup.concat fun h => by simpa [hd] using (hs.next_iff w).mpr h,
+          hs.found⟩
       · exact hs
   · exact hs
 
@@ -508,17 +487,12 @@ private theorem HKStateLe.trans {s₁ s₂ s₃ : HKBfsState m} (h₁ : HKStateL
 private theorem hkBfsStep_le (j : ℕ) (u : Fin m) (s : HKBfsState m) (v : Fin r) :
     HKStateLe s (hkBfsStep G mate j u s v) := by
   unfold hkBfsStep
-  split_ifs with hG
-  · cases vget mate v with
-    | none => exact ⟨fun _ => rfl, fun _ _ h => h⟩
-    | some w =>
-      dsimp only
-      split_ifs with hd
-      · refine ⟨id, fun x i hx => ?_⟩
-        have hxw : x ≠ w := fun h => by rw [h, hd] at hx; exact nomatch hx
-        simpa [vget_vset_ne _ _ hxw.symm] using hx
-      · exact HKStateLe.refl s
-  · exact HKStateLe.refl s
+  split_ifs
+  · cases vget mate v
+    · exact ⟨fun _ => rfl, fun _ _ h => h⟩
+    · dsimp only
+      split_ifs <;> exact ⟨id, fun _ _ _ => by grind⟩
+  · exact .refl s
 
 private theorem foldl_hkBfsStep_le (j : ℕ) (u : Fin m) (l : List (Fin r)) (s : HKBfsState m) :
     HKStateLe s (l.foldl (hkBfsStep G mate j u) s) :=
@@ -532,26 +506,22 @@ private def HKStepDone (G : Fin m × Fin r → Bool) (mate : Vector (Option (Fin
     ∀ w, vget mate v = some w → vget s.dist w ≠ none
 
 private theorem HKStepDone.mono {u : Fin m} {s s' : HKBfsState m} {l : List (Fin r)}
-    (h : HKStepDone G mate u s l) (hle : HKStateLe s s') : HKStepDone G mate u s' l := by
-  intro v hv hG
-  refine ⟨fun hm => hle.1 ((h v hv hG).1 hm), fun w hw hd => ?_⟩
-  cases hs : vget s.dist w with
-  | none => exact (h v hv hG).2 w hw hs
-  | some i => rw [hle.2 w i hs] at hd; exact nomatch hd
+    (h : HKStepDone G mate u s l) (hle : HKStateLe s s') : HKStepDone G mate u s' l :=
+  fun v hv hG => ⟨fun hm => hle.1 ((h v hv hG).1 hm), fun w hw hd =>
+    let ⟨i, hi⟩ := Option.ne_none_iff_exists'.mp ((h v hv hG).2 w hw)
+    Option.some_ne_none i ((hle.2 w i hi).symm.trans hd)⟩
 
 private theorem foldl_hkBfsStep_done (j : ℕ) (u : Fin m) (l : List (Fin r)) (s : HKBfsState m) :
     HKStepDone G mate u (l.foldl (hkBfsStep G mate j u) s) l := by
   induction l generalizing s with
-  | nil => intro v hv; simp at hv
+  | nil => exact fun _ hv => nomatch hv
   | cons v l ih =>
-    intro x hx hG
-    rcases List.mem_cons.mp hx with rfl | hx
-    · refine HKStepDone.mono (l := [x]) (fun y hy hGy => ?_) (foldl_hkBfsStep_le j u l _) x
-        List.mem_cons_self hG
-      obtain rfl := List.mem_singleton.mp hy
-      refine ⟨fun hm => by simp [hkBfsStep, hGy, hm], fun w hw => ?_⟩
-      by_cases hd : vget s.dist w = none <;> simp [hkBfsStep, hGy, hw, hd]
-    · exact ih _ x hx hG
+    exact fun x hx hG => (List.mem_cons.mp hx).elim
+      (fun h => h ▸ (HKStepDone.mono (l := [x]) (fun y hy hGy => List.mem_singleton.mp hy ▸
+        ⟨fun hm => by simp [hkBfsStep, hGy, hm],
+          fun w hw => by by_cases hd : vget s.dist w = none <;> simp [hkBfsStep, hGy, hw, hd]⟩)
+        (foldl_hkBfsStep_le j u l _)) x List.mem_cons_self hG)
+      (fun hx => ih _ x hx hG)
 
 end BfsLayer
 
@@ -564,28 +534,22 @@ variable {G : Fin m × Fin r → Bool} {adj : Fin m → List (Fin r)} {mate : Ve
 private theorem layerFold_inv {j : ℕ} (us : List (Fin m))
     (hus : ∀ u ∈ us, u ∈ altLeft G (mateMatching mate) j) {s : HKBfsState m}
     (hs : HKStepInv G (mateMatching mate) j s) :
-    HKStepInv G (mateMatching mate) j (hkBfsLayer G adj mate j us s) := by
-  induction us generalizing s with
-  | nil => exact hs
-  | cons u us ih =>
-    exact ih (fun x hx => hus x (List.mem_cons_of_mem _ hx))
-      (foldl_hkBfsStep_inv (hus u List.mem_cons_self) (adj u) hs)
+    HKStepInv G (mateMatching mate) j (hkBfsLayer G adj mate j us s) :=
+  us.foldlRecOn (motive := HKStepInv G (mateMatching mate) j) _ hs
+    fun _ ht u hu => foldl_hkBfsStep_inv (hus u hu) (adj u) ht
 
 private theorem layerFold_le (j : ℕ) (us : List (Fin m)) (s : HKBfsState m) :
-    HKStateLe s (hkBfsLayer G adj mate j us s) := by
-  induction us generalizing s with
-  | nil => exact HKStateLe.refl s
-  | cons u us ih => exact (foldl_hkBfsStep_le j u (adj u) s).trans (ih _)
+    HKStateLe s (hkBfsLayer G adj mate j us s) :=
+  us.foldlRecOn (motive := HKStateLe s) _ (HKStateLe.refl s)
+    fun t ht u _ => ht.trans (foldl_hkBfsStep_le j u (adj u) t)
 
 private theorem layerFold_done (j : ℕ) (us : List (Fin m)) (s : HKBfsState m) :
     ∀ u ∈ us, HKStepDone G mate u (hkBfsLayer G adj mate j us s) (adj u) := by
   induction us generalizing s with
-  | nil => intro u hu; simp at hu
+  | nil => exact fun _ hu => nomatch hu
   | cons x us ih =>
-    intro u hu
-    rcases List.mem_cons.mp hu with rfl | hu
-    · exact (foldl_hkBfsStep_done j u (adj u) s).mono (layerFold_le j us _)
-    · exact ih _ u hu
+    exact fun u hu => (List.mem_cons.mp hu).elim
+      (· ▸ (foldl_hkBfsStep_done j u (adj u) s).mono (layerFold_le j us _)) (ih _ u)
 
 /-- After expanding the full layer-`j` frontier, every vertex of layer `j + 1` is discovered and
 a free right vertex adjacent to layer `j` sets `found`. -/
@@ -598,19 +562,16 @@ private theorem layer_complete (hadj : BipAdjValid G adj) {j : ℕ} {frontier : 
     (∀ t ∈ altRight G (mateMatching mate) j, t ∉ matchedRight (mateMatching mate) →
       s.found = true) := by
   refine ⟨fun w hw => ?_, fun t ht hfree => ?_⟩
-  · rcases mem_altLeft_succ.mp hw.1 with h | ⟨v, hwv, hv⟩
-    · exact absurd h (hw.2 j (Nat.lt_succ_self j))
+  · obtain ⟨v, hwv, hv⟩ := (mem_altLeft_succ.mp hw.1).resolve_left (hw.2 j (Nat.lt_succ_self j))
     obtain ⟨u, hu, hG⟩ := mem_altRight.mp hv
     obtain ⟨i, hij, hui⟩ := exists_isLayer hu
     have hi : i = j := by_contra fun _ => hw.2 (i + 1) (by omega)
       (mem_altLeft_succ_of_mem hwv (mem_altRight_of_isLayer hui le_rfl hG))
-    have hd := (hdone u ((hfront u).mpr (hi ▸ hui)) v (hadj u v hG) hG).2 w
-      (mem_mateMatching.mp hwv)
-    obtain ⟨i', hi'⟩ := Option.ne_none_iff_exists'.mp hd
-    rcases Nat.lt_or_eq_of_le (hs.bound w i' hi') with hlt | rfl
-    · have := hw.unique ((hs.exact w i' (by omega)).mp hi')
-      omega
-    · exact (hs.next_iff w).mp hi'
+    obtain ⟨i', hi'⟩ := Option.ne_none_iff_exists'.mp
+      ((hdone u ((hfront u).mpr (hi ▸ hui)) v (hadj u v hG) hG).2 w (mem_mateMatching.mp hwv))
+    exact (Nat.lt_or_eq_of_le (hs.bound w i' hi')).elim
+      (fun _ => absurd (hw.unique ((hs.exact w i' (by omega)).mp hi')) (by omega))
+      fun h => (hs.next_iff w).mp (h ▸ hi')
   · obtain ⟨u, hu, hG⟩ := mem_altRight.mp ht
     obtain ⟨i, hij, hui⟩ := exists_isLayer hu
     have hi : i = j := by_contra fun _ =>
@@ -646,48 +607,41 @@ private theorem hkBfsLoop_spec (hadj : BipAdjValid G adj) (fuel : ℕ) {j : ℕ}
     have := (Finset.card_le_univ (altLeft G (mateMatching mate) j)).trans_eq (Fintype.card_fin m)
     omega
   | succ fuel ih =>
-    have hs0 : HKStepInv G (mateMatching mate) j ⟨dist, [], false⟩ :=
-      ⟨hex, fun u i h => Nat.le_succ_of_le (hbd u i h),
-        fun u => ⟨fun h => (by have := hbd u _ h; omega), (nomatch ·)⟩,
-        fun _ hu => absurd hu List.not_mem_nil, List.nodup_nil, (nomatch ·)⟩
     set s := hkBfsLayer G adj mate j frontier ⟨dist, [], false⟩ with hsdef
     have hs : HKStepInv G (mateMatching mate) j s :=
-      layerFold_inv (adj := adj) frontier (fun u hu => ((hfront u).mp hu).1) hs0
-    obtain ⟨hcomp, hfound⟩ := layer_complete hadj hfront hN hs
-      (hsdef ▸ layerFold_done j frontier _)
+      layerFold_inv (adj := adj) frontier (fun u hu => ((hfront u).mp hu).1)
+        ⟨hex, fun u i h => Nat.le_succ_of_le (hbd u i h),
+          fun u => ⟨fun h => absurd (hbd u _ h) (Nat.not_succ_le_self j), (nomatch ·)⟩,
+          fun _ hu => (nomatch hu), List.nodup_nil, (nomatch ·)⟩
+    obtain ⟨hcomp, hfound⟩ := layer_complete hadj hfront hN hs (hsdef ▸ layerFold_done j frontier _)
     simp only [hkBfsLoop, ← hsdef]
     split_ifs with hf hne
-    · exact ⟨hN, hs.exact, fun _ => hs.found hf, fun h => by simp at h⟩
+    · exact ⟨hN, hs.exact, fun _ => hs.found hf, (nomatch ·)⟩
     · have hnil : s.next = [] := List.isEmpty_iff.mp hne
-      refine ⟨hN, hs.exact, fun h => by simp at h, fun _ => ⟨?_,
-        fun t ht => by_contra fun hfree => hf (hfound t ht hfree), fun u => ⟨fun hd hu => ?_,
-          fun hu => ?_⟩⟩⟩
-      · refine Finset.Subset.antisymm (fun w hw => ?_) (altLeft_mono (Nat.le_succ j))
-        obtain ⟨i, hij, hwi⟩ := exists_isLayer hw
-        rcases Nat.lt_or_eq_of_le hij with _ | rfl
-        · exact altLeft_mono (by omega) hwi.1
-        · exact absurd (hcomp w hwi) (by simp [hnil])
-      · obtain ⟨i, hij, hui⟩ := exists_isLayer hu
-        simp [(hs.exact u i hij).mpr hui] at hd
-      · cases hd : vget s.dist u with
-        | none => rfl
-        | some i =>
-          rcases Nat.lt_or_eq_of_le (hs.bound u i hd) with hlt | rfl
-          · exact absurd (altLeft_mono (Nat.lt_succ_iff.mp hlt)
-              ((hs.exact u i (Nat.lt_succ_iff.mp hlt)).mp hd).1) hu
-          · exact absurd ((hs.next_iff u).mp hd) (by simp [hnil])
+      refine ⟨hN, hs.exact, (nomatch ·), fun _ => ⟨Finset.Subset.antisymm (fun w hw =>
+          let ⟨i, hij, hwi⟩ := exists_isLayer hw
+          (Nat.lt_or_eq_of_le hij).elim (fun _ => altLeft_mono (by omega) hwi.1)
+            fun h => absurd (hcomp w (h ▸ hwi)) (by simp [hnil]))
+          (altLeft_mono (Nat.le_succ j)),
+        fun t ht => by_contra fun hfree => hf (hfound t ht hfree), fun u => ⟨fun hd hu =>
+          let ⟨i, hij, hui⟩ := exists_isLayer hu
+          by simp [(hs.exact u i hij).mpr hui] at hd,
+        fun hu => Option.eq_none_iff_forall_ne_some.mpr fun i hd =>
+          (Nat.lt_or_eq_of_le (hs.bound u i hd)).elim
+            (fun hlt => hu (altLeft_mono (Nat.lt_succ_iff.mp hlt)
+              ((hs.exact u i (Nat.lt_succ_iff.mp hlt)).mp hd).1))
+            fun h => absurd ((hs.next_iff u).mp (h ▸ hd)) (by simp [hnil])⟩⟩⟩
     · obtain ⟨w, hw⟩ := List.exists_mem_of_ne_nil s.next (fun h => hne (by simp [h]))
       have hwl := hs.next_layer w hw
       have hcard := Finset.card_lt_card <| Finset.ssubset_iff_subset_ne.mpr
         ⟨altLeft_mono (Nat.le_add_right j 1), fun h => hwl.2 j (Nat.lt_add_one j) (h ▸ hwl.1)⟩
-      refine ih (fun u i hi => ?_) hs.bound (fun u => ⟨hs.next_layer u, hcomp u⟩) hs.nodup
+      exact ih (fun u i hi => (Nat.lt_or_eq_of_le hi).elim (fun _ => hs.exact u i (by omega))
+          fun h => h ▸ ⟨fun h' => hs.next_layer u ((hs.next_iff u).mp h'),
+            fun h' => (hs.next_iff u).mpr (hcomp u h')⟩)
+        hs.bound (fun u => ⟨hs.next_layer u, hcomp u⟩) hs.nodup
         (fun j' hj' t ht => (Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hj')).elim
-          (fun h => hN j' h ht) (fun h => by_contra fun hf' => hf (hfound t (h ▸ ht) hf')))
+          (hN j' · ht) fun h => by_contra fun hf' => hf (hfound t (h ▸ ht) hf'))
         (by omega)
-      rcases Nat.lt_or_eq_of_le hi with _ | rfl
-      · exact hs.exact u i (by omega)
-      · exact ⟨fun h => hs.next_layer u ((hs.next_iff u).mp h),
-          fun h => (hs.next_iff u).mpr (hcomp u h)⟩
 
 theorem hkBfs_spec (hadj : BipAdjValid G adj) :
     HKBfsSpec G (mateMatching mate) (hkBfs G adj mate) := by
@@ -728,11 +682,12 @@ theorem bfsInit_potential (ml : Vector Bool m) (c : Fin m → ℕ) (l : List (Fi
   | nil => simp
   | cons x l ih =>
     refine (ih (hkBfsInitStep ml p x)).trans ?_
+    have := vecPotential_vset_le (p := (· = none)) (c := c) p.1 x (x := some 0) (by simp)
     simp only [hkBfsInitStep, List.map_cons, List.sum_cons]
     split_ifs
     · omega
-    · have := vecPotential_vset_le (p := (· = none)) (c := c) p.1 x (x := some 0) (by simp)
-      simp; omega
+    · simp only [List.map_append, List.map_singleton, List.sum_append, List.sum_singleton]
+      omega
 
 private theorem hkBfsStep_potential (G : Fin m × Fin r → Bool) (mate : Vector (Option (Fin m)) r)
     (c : Fin m → ℕ) (j : ℕ) (u : Fin m) (s : HKBfsState m) (v : Fin r) :
@@ -740,14 +695,13 @@ private theorem hkBfsStep_potential (G : Fin m × Fin r → Bool) (mate : Vector
         ((hkBfsStep G mate j u s v).next.map c).sum =
       vecPotential (· = none) c s.dist + (s.next.map c).sum := by
   unfold hkBfsStep
-  cases vget mate v with
-  | none => split_ifs <;> rfl
-  | some w =>
-    dsimp only
-    split_ifs with hG hd
+  cases vget mate v <;> dsimp only
+  · split_ifs <;> rfl
+  · split_ifs with hG hd
     · have := vecPotential_vset_add (c := c) (p := (· = none)) (t := s.dist)
         (x := some (j + 1)) hd (by simp)
-      simp; omega
+      simp
+      omega
     all_goals rfl
 
 theorem layerFold_potential (G : Fin m × Fin r → Bool) (adj : Fin m → List (Fin r))
@@ -756,11 +710,10 @@ theorem layerFold_potential (G : Fin m × Fin r → Bool) (adj : Fin m → List 
     vecPotential (· = none) c (hkBfsLayer G adj mate j us s).dist +
         ((hkBfsLayer G adj mate j us s).next.map c).sum =
       vecPotential (· = none) c s.dist + (s.next.map c).sum := by
-  unfold hkBfsLayer
   induction us generalizing s with
   | nil => rfl
   | cons u _ ih =>
-    rw [List.foldl_cons, ih]
+    rw [hkBfsLayer, List.foldl_cons, ← hkBfsLayer, ih]
     induction adj u generalizing s with
     | nil => rfl
     | cons _ _ ihl => rw [List.foldl_cons, ihl, hkBfsStep_potential]
@@ -803,8 +756,7 @@ private structure HKVisInv (G : Fin m × Fin r → Bool) (M : Finset (Fin m × F
 private def HKVisLe (vis vis' : Vector Bool r) : Prop := ∀ v, vget vis v = true → vget vis' v = true
 
 private theorem HKVisLe.vset (vis : Vector Bool r) (v : Fin r) : HKVisLe vis (vset vis v true) :=
-  fun x hx => (eq_or_ne x v).elim (· ▸ vget_vset_self vis v true)
-    fun h => by rwa [vget_vset_ne vis true h.symm]
+  fun _ _ => by grind
 
 /-- A layered path whose first edge ends at a right vertex `v` matched to `w` continues with a
 layered path from `w` in the next layer. -/
@@ -821,12 +773,10 @@ private theorem IsLayeredPath.of_mate {mate : Vector (Option (Fin m)) r} {U : Fi
 /-- Marking `v` visited while pushing it on the search stack preserves the visited invariant. -/
 private theorem HKVisInv.push {acc : List (Fin m × Fin r)} {S : Finset (Fin r)}
     {vis : Vector Bool r} (h : HKVisInv G M k acc S vis) (v : Fin r) :
-    HKVisInv G M k acc (insert v S) (vset vis v true) := by
-  refine ⟨fun x hx => HKVisLe.vset vis v x (h.acc_vis x hx), fun x hx => ?_⟩
-  rcases eq_or_ne x v with rfl | hxv
-  · exact .inr (.inl (Finset.mem_insert_self _ _))
-  · rw [vget_vset_ne vis true hxv.symm] at hx
-    exact (h.vis_cases x hx).imp_right (Or.imp_left Finset.mem_insert_of_mem)
+    HKVisInv G M k acc (insert v S) (vset vis v true) :=
+  ⟨fun x hx => HKVisLe.vset vis v x (h.acc_vis x hx), fun x hx =>
+    (eq_or_ne x v).elim (· ▸ .inr (.inl (Finset.mem_insert_self _ _))) fun hxv =>
+      (h.vis_cases x (by grind)).imp_right (Or.imp_left Finset.mem_insert_of_mem)⟩
 
 /-- Prepending a visited edge `(u, v)` to the accumulated paths moves `v` from the search stack
 to the matched vertices. -/
@@ -889,12 +839,10 @@ private def HKStackOK (G : Fin m × Fin r → Bool) (M : Finset (Fin m × Fin r)
 layer down. -/
 private theorem HKStackOK.insert {S : Finset (Fin r)} {i : ℕ} {w : Fin m} {v : Fin r}
     (hS : HKStackOK G M S i) (hw : (w, v) ∈ M) (hwl : IsLayer G M w (i + 1)) :
-    HKStackOK G M (insert v S) (i + 1) := by
-  intro x hx
-  rcases Finset.mem_insert.mp hx with rfl | hx
-  · exact ⟨w, i + 1, hw, hwl, le_rfl⟩
-  · obtain ⟨w', j, h1, h2, h3⟩ := hS x hx
-    exact ⟨w', j, h1, h2, by omega⟩
+    HKStackOK G M (insert v S) (i + 1) :=
+  fun x hx => (Finset.mem_insert.mp hx).elim (· ▸ ⟨w, i + 1, hw, hwl, le_rfl⟩) fun hx =>
+    let ⟨w', j, h1, h2, h3⟩ := hS x hx
+    ⟨w', j, h1, h2, Nat.le_succ_of_le h3⟩
 
 /-- Specification of a depth-first search procedure from layer `i`. -/
 private def HKDfsSpec (G : Fin m × Fin r → Bool) (M : Finset (Fin m × Fin r)) (k i : ℕ)
@@ -925,31 +873,28 @@ private theorem hkDfsLevel_post
         ((u, v) :: q))
       (hkDfsLevel G mate dist accept i next u vs vis acc) := by
   induction vs with
-  | nil => exact fun vis hinv => ⟨fun _ => id, fun _ hp => (nomatch hp),
+  | nil => exact fun _ hinv => ⟨fun _ => id, fun _ hp => (nomatch hp),
       fun _ => ⟨hinv, fun _ hv => nomatch hv⟩⟩
   | cons v vs ih =>
     intro vis hinv
     simp only [hkDfsLevel]
     split
     · next hc =>
-      have hvU : v ∉ matchedRight acc.toFinset := fun h =>
-        Bool.false_ne_true (hc.2.symm.trans (hinv.acc_vis v h))
-      cases hm : vget mate v with
-      | none =>
-        dsimp only
-        split
+      have hvU : v ∉ matchedRight acc.toFinset :=
+        fun h => Bool.false_ne_true (hc.2.symm.trans (hinv.acc_vis v h))
+      cases hm : vget mate v <;> dsimp only
+      · split
         · next ha =>
           obtain rfl : i = k := hacc.mp ha
-          exact ⟨HKVisLe.vset vis v, fun p hp => Option.some.inj hp ▸
+          exact ⟨HKVisLe.vset vis v, fun _ hp => Option.some.inj hp ▸
             ⟨[(u, v)], rfl, .last hu hc.1 (vget_mate_eq_none_iff.mp hm) hvU,
-              (hinv.push v).cons (vget_vset_self vis _ true)⟩, fun hp => nomatch hp⟩
+              (hinv.push v).cons (vget_vset_self vis _ true)⟩, (nomatch ·)⟩
         · next ha =>
           exact (ih vis hinv).skip (fun _ => id) fun _ hq =>
-            hq.cons_cases.2.2.elim (fun h => ha (hacc.mpr h.1)) fun ⟨_, hw, _⟩ => by
-              simp [mem_mateMatching, hm] at hw
-      | some w =>
+            hq.cons_cases.2.2.elim (fun h => ha (hacc.mpr h.1))
+              fun ⟨_, hw, _⟩ => by simp [mem_mateMatching, hm] at hw
+      · rename_i w
         have hwM : (w, v) ∈ mateMatching mate := mem_mateMatching.mpr hm
-        dsimp only
         split
         · next hb =>
           have hwl : IsLayer G (mateMatching mate) w (i + 1) := (hex w (i + 1)
@@ -966,18 +911,17 @@ private theorem hkDfsLevel_post
           · obtain ⟨q, rfl, hqpath, hqinv⟩ := hspec.found p' rfl
             exact ⟨fun x hx => hspec.le x (HKVisLe.vset vis v x hx),
               fun _ hp => Option.some.inj hp ▸ ⟨(u, v) :: q, rfl, .cons hu hc.1 hwM hvU hqpath,
-                hqinv.cons (hspec.le _ (vget_vset_self vis _ true))⟩, fun hp => nomatch hp⟩
+                hqinv.cons (hspec.le _ (vget_vset_self vis _ true))⟩, (nomatch ·)⟩
         · next hb =>
-          refine (ih vis hinv).skip (fun _ => id) fun _ hq => ?_
-          have hp := hq.of_mate hwM
-          exact hb ⟨Bool.eq_false_iff.mpr fun ha => by have := hacc.mp ha; have := hp.le; omega,
-            (hex w (i + 1) hp.le).mpr hp.isLayer⟩
+          exact (ih vis hinv).skip (fun _ => id) fun _ hq =>
+            let hp := hq.of_mate hwM
+            hb ⟨Bool.eq_false_iff.mpr fun ha => (Nat.not_succ_le_self k) (hacc.mp ha ▸ hp.le),
+              (hex w (i + 1) hp.le).mpr hp.isLayer⟩
     · next hc =>
       refine (ih vis hinv).skip (fun _ => id) fun q hq => ?_
-      obtain ⟨hG, hU, -⟩ := hq.cons_cases
-      rcases hinv.vis_cases v (Bool.of_not_eq_false fun h => hc ⟨hG, h⟩) with
+      rcases hinv.vis_cases v (Bool.of_not_eq_false fun h => hc ⟨hq.cons_cases.1, h⟩) with
         h | h | ⟨w, hw, hdead⟩
-      · exact hU h
+      · exact hq.cons_cases.2.1 h
       · obtain ⟨w, j, hw, hwl, _⟩ := hS v h
         have := hwl.unique (hq.of_mate hw).isLayer
         omega
@@ -1000,23 +944,18 @@ private theorem HKDfsPost.weaken {M : Finset (Fin m × Fin r)} {u : Fin m} {i : 
 private theorem hkDfs_spec (hadj : BipAdjValid G adj)
     (hex : ∀ u i, i ≤ k → (vget dist u = some i ↔ IsLayer G (mateMatching mate) u i)) :
     ∀ f i, f + i = k → HKDfsSpec G (mateMatching mate) k i (hkDfs G adj mate dist f i) := by
-  have blocked : ∀ {u : Fin m} {i : ℕ} {U : Finset (Fin r)},
-      (∀ v ∈ adj u, ∀ q, ¬ IsLayeredPath G (mateMatching mate) U k u i ((u, v) :: q)) →
-      ∀ q, ¬ IsLayeredPath G (mateMatching mate) U k u i q := by
-    intro u i U h q hq
-    obtain ⟨v, l, rfl⟩ := hq.head
-    exact h v (hadj u v hq.cons_cases.1) l hq
+  have blocked {u : Fin m} {i : ℕ} {U : Finset (Fin r)}
+      (h : ∀ v ∈ adj u, ∀ q, ¬ IsLayeredPath G (mateMatching mate) U k u i ((u, v) :: q))
+      (q : List (Fin m × Fin r)) (hq : IsLayeredPath G (mateMatching mate) U k u i q) : False :=
+    let ⟨v, l, hq'⟩ := hq.head
+    h v (hadj u v (hq' ▸ hq).cons_cases.1) l (hq' ▸ hq)
   intro f
   induction f with
-  | zero =>
-    exact fun i hi u vis acc S hu hS hinv =>
-      (hkDfsLevel_post (accept := true) hex (Nat.le_of_eq (Nat.zero_add i ▸ hi))
-        (iff_of_true rfl (Nat.zero_add i ▸ hi)) (fun h => nomatch h) hu hS (adj u) vis
-        hinv).weaken blocked
-  | succ f ih =>
-    exact fun i hi u vis acc S hu hS hinv =>
-      (hkDfsLevel_post (accept := false) hex (Nat.le_trans (Nat.le_add_left _ _) hi.le)
-        (iff_of_false Bool.false_ne_true (by omega))
+  | zero => exact fun i hi u vis acc S hu hS hinv =>
+      (hkDfsLevel_post (accept := true) hex (by omega) (iff_of_true rfl (by omega))
+        (nomatch ·) hu hS (adj u) vis hinv).weaken blocked
+  | succ f ih => exact fun i hi u vis acc S hu hS hinv =>
+      (hkDfsLevel_post (accept := false) hex (by omega) (iff_of_false Bool.false_ne_true (by omega))
         (fun _ => ih (i + 1) (by omega)) hu hS (adj u) vis hinv).weaken blocked
 
 private theorem hkDfsRoots_spec (hadj : BipAdjValid G adj)
@@ -1036,6 +975,7 @@ private theorem hkDfsRoots_spec (hadj : BipAdjValid G adj)
   | cons x us ih =>
     intro vis acc hfam hinv hroots hmax
     obtain ⟨hxus, hnd'⟩ := List.nodup_cons.mp hnd
+    have hroots' := fun y hy => hroots y (List.mem_cons_of_mem _ hy)
     simp only [hkDfsRoots]
     split_ifs with hd
     · have hx0 := (hex x 0 (Nat.zero_le _)).mp hd
@@ -1043,34 +983,27 @@ private theorem hkDfsRoots_spec (hadj : BipAdjValid G adj)
       generalize hkDfs G adj mate dist k 0 x vis acc = res at hspec ⊢
       rcases res with ⟨vis', _ | p⟩
       · obtain ⟨hinv', hblk⟩ := hspec.fail rfl
-        exact ih hnd' vis' acc hfam hinv' (fun y hy => hroots y (List.mem_cons_of_mem _ hy))
-          fun y hy hyacc => (eq_or_ne y x).elim (· ▸ hblk) fun hyx =>
+        exact ih hnd' vis' acc hfam hinv' hroots' fun y hy hyacc =>
+          (eq_or_ne y x).elim (· ▸ hblk) fun hyx =>
             hmax y (fun h => (List.mem_cons.mp h).elim hyx hy) hyacc
       · obtain ⟨q, rfl, hq, hinv'⟩ := hspec.found p rfl
-        have hsub : acc.toFinset ⊆ (q ++ acc).toFinset := by
-          simp only [List.toFinset_append]
-          exact Finset.subset_union_right
-        have hxacc : x ∉ acc.map Prod.fst := fun h => hroots x List.mem_cons_self hx0
-          (by simpa [matchedLeft] using h)
-        refine ih hnd' vis' (q ++ acc) (.cons hfam hxacc hq) hinv' (fun y hy hy0 hyacc => ?_)
-          fun y hy hyacc => ?_
-        · rcases Finset.mem_image.mp hyacc with ⟨e, he, rfl⟩
-          rcases List.mem_append.mp (List.mem_toFinset.mp he) with he | he
-          · rcases hq.mem_left e he with h | ⟨_, _, hM'⟩
-            · exact hxus (h ▸ hy)
-            · exact (isLayer_zero.mp hy0) (mem_matchedLeft.mpr ⟨_, hM'⟩)
-          · exact hroots e.1 (List.mem_cons_of_mem _ hy) hy0
-              (Finset.mem_image_of_mem _ (List.mem_toFinset.mpr he))
-        · rcases eq_or_ne y x with rfl | hyx
-          · obtain ⟨v, _, rfl⟩ := hq.head
-            exact absurd (mem_matchedLeft.mpr ⟨v, by simp⟩) hyacc
-          · exact fun p hp => hmax y (fun h => (List.mem_cons.mp h).elim hyx hy)
+        have hsub : acc.toFinset ⊆ (q ++ acc).toFinset := by simp
+        refine ih hnd' vis' (q ++ acc) (.cons hfam (fun h => hroots x List.mem_cons_self hx0
+            (by simpa [matchedLeft] using h)) hq) hinv' (fun y hy hy0 hyacc => ?_)
+          fun y hy hyacc => (eq_or_ne y x).elim
+            (fun h => let ⟨v, _, hq'⟩ := hq.head; absurd (mem_matchedLeft.mpr ⟨v, by simp [hq']⟩)
+              (h ▸ hyacc))
+            fun hyx p hp => hmax y (fun h => (List.mem_cons.mp h).elim hyx hy)
               (fun h => hyacc (Finset.image_subset_image hsub h)) p
               (hp.mono (Finset.image_subset_image hsub))
-    · exact ih hnd' vis acc hfam hinv (fun y hy => hroots y (List.mem_cons_of_mem _ hy))
-        fun y hy hyacc => (eq_or_ne y x).elim
-          (fun h q hq => hd ((hex x 0 (Nat.zero_le _)).mpr (h ▸ hq.isLayer)))
-          fun hyx => hmax y (fun h => (List.mem_cons.mp h).elim hyx hy) hyacc
+        obtain ⟨e, he, rfl⟩ := Finset.mem_image.mp hyacc
+        exact (List.mem_append.mp (List.mem_toFinset.mp he)).elim
+          (fun he => (hq.mem_left e he).elim (fun h => hxus (h ▸ hy))
+            fun ⟨_, _, hM'⟩ => (isLayer_zero.mp hy0) (mem_matchedLeft.mpr ⟨_, hM'⟩))
+          fun he => hroots' e.1 hy hy0 (Finset.mem_image_of_mem _ (List.mem_toFinset.mpr he))
+    · exact ih hnd' vis acc hfam hinv hroots' fun y hy hyacc => (eq_or_ne y x).elim
+        (fun h _ hq => hd ((hex x 0 (Nat.zero_le _)).mpr (h ▸ hq.isLayer)))
+        fun hyx => hmax y (fun h => (List.mem_cons.mp h).elim hyx hy) hyacc
 
 /-- The edge list found by one phase is a maximal layered augmentation. -/
 private theorem hkDfsRoots_maximal (hadj : BipAdjValid G adj)
@@ -1101,13 +1034,10 @@ theorem vget_foldl_apply (mate : Vector (Option (Fin m)) r) (es : List (Fin m ×
   induction es generalizing mate with
   | nil => simp
   | cons e es ih =>
-    obtain ⟨a, b⟩ := e
     obtain ⟨hb, hnd'⟩ := List.nodup_cons.mp (by simpa only [List.map_cons] using hnd)
     rw [List.foldl_cons, ih _ hnd']
-    rcases eq_or_ne v b with rfl | hvb
-    · have hne : (u, v) ∉ es := fun h => hb (List.mem_map.mpr ⟨_, h, rfl⟩)
-      simp [hb, hne, eq_comm]
-    · simp [vget_vset_ne mate _ hvb.symm, hvb]
+    have hne : (u, e.2) ∉ es := fun h => hb (List.mem_map.mpr ⟨_, h, rfl⟩)
+    grind
 
 /-- Two edge lists with distinct right ends and the same edge set induce the same mate table. -/
 theorem hkApplyEdges_eq_of_toFinset_eq (mate : Vector (Option (Fin m)) r)
@@ -1174,26 +1104,20 @@ structure HKLoopPost (G : Fin m × Fin r → Bool) (mate : Vector (Option (Fin m
 theorem hkLoop_spec (hadj : BipAdjValid G adj) :
     ∀ fuel n (mate : Vector (Option (Fin m)) r), IsMatching G (mateMatching mate) →
       m < fuel + (mateMatching mate).card →
-      HKLoopPost G mate n (hkLoop G adj fuel n mate) := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro _ mate hM hfuel
-    exact absurd hfuel (not_lt.mpr (by simpa using hM.card_le_card_left))
-  | succ fuel ih =>
-    intro n mate hM hfuel
+      HKLoopPost G mate n (hkLoop G adj fuel n mate)
+  | 0, _, mate, hM, hfuel =>
+    absurd hfuel (not_lt.mpr (by simpa using hM.card_le_card_left))
+  | fuel + 1, n, mate, hM, hfuel => by
     simp only [hkLoop]
     set b := hkBfs G adj mate
     have hb : HKBfsSpec G (mateMatching mate) b := hkBfs_spec hadj
     split_ifs with hf
     · obtain ⟨N, hN, hmate'⟩ := hkPhase_spec (dist := b.dist) hadj hM hb.exact
       obtain ⟨t, ht, hfree⟩ := hb.found_true hf
-      have hM' : IsMatching G (mateMatching (hkPhase G adj mate b.dist b.k)) :=
-        hmate' ▸ hN.isMatching_augment hM
       have hlt : (mateMatching mate).card <
           (mateMatching (hkPhase G adj mate b.dist b.k)).card :=
         hmate' ▸ hN.card_lt_card_augment_of_mem_altRight hM hb.noShort ht hfree
-      have hpost := ih (n + 1) _ hM' (by omega)
+      have hpost := hkLoop_spec hadj fuel (n + 1) _ (hmate' ▸ hN.isMatching_augment hM) (by omega)
       refine ⟨hpost.isMatching, Nat.le_of_succ_le hpost.le_phases, ?_, hpost.closed⟩
       rw [← Nat.sub_add_cancel (Nat.sub_pos_of_lt hpost.le_phases), Nat.sub_sub]
       exact .step hb.noShort ht hfree hN (hmate' ▸ hpost.run)
@@ -1212,9 +1136,7 @@ private theorem foldl_filter_of_id {α β : Type*} (step : α → β → α) (p 
   induction xs generalizing s with
   | nil => rfl
   | cons x xs ih =>
-    cases hp : p x
-    · rw [List.filter_cons_of_neg (by simp [hp]), List.foldl_cons, hid s x hp, ih]
-    · rw [List.filter_cons_of_pos hp, List.foldl_cons, List.foldl_cons, ih]
+    cases hp : p x <;> simp [hp, ih, hid]
 
 private theorem hkBfs_exactBipAdj (G : Fin m × Fin r → Bool) (mate : Vector (Option (Fin m)) r) :
     hkBfs G (exactBipAdj G) mate = hkBfs G (denseBipAdj m r) mate := by
@@ -1222,15 +1144,13 @@ private theorem hkBfs_exactBipAdj (G : Fin m × Fin r → Bool) (mate : Vector (
       hkBfsLayer G (exactBipAdj G) mate j us s = hkBfsLayer G (denseBipAdj m r) mate j us s :=
     congrArg (List.foldl · s us) (funext fun _ => funext fun _ =>
       foldl_filter_of_id _ _ (fun _ _ hG => by simp [hkBfsStep, hG]) _ _)
-  have hloop (fuel) : ∀ j dist frontier,
+  let rec hloop : ∀ fuel j dist frontier,
       hkBfsLoop G (exactBipAdj G) mate fuel j dist frontier =
-        hkBfsLoop G (denseBipAdj m r) mate fuel j dist frontier := by
-    induction fuel with
-    | zero => exact fun _ _ _ => rfl
-    | succ fuel ih =>
-      intro j dist frontier
+        hkBfsLoop G (denseBipAdj m r) mate fuel j dist frontier
+    | 0, _, _, _ => rfl
+    | fuel + 1, j, dist, frontier => by
       simp only [hkBfsLoop, hlayer]
-      split_ifs <;> [rfl; rfl; exact ih ..]
+      split_ifs <;> [rfl; rfl; exact hloop fuel ..]
   simp only [hkBfs, hloop]
 
 private theorem hkDfsLevel_filter (G : Fin m × Fin r → Bool) (mate : Vector (Option (Fin m)) r)
@@ -1244,46 +1164,36 @@ private theorem hkDfsLevel_filter (G : Fin m × Fin r → Bool) (mate : Vector (
   subst hnext
   induction vs generalizing vis acc with
   | nil => rfl
-  | cons v vs ih =>
-    cases hG : G (u, v)
-    · rw [List.filter_cons_of_neg (by simp [hG])]
-      simp [hkDfsLevel, hG, ih]
-    · rw [List.filter_cons_of_pos (p := fun v => G (u, v)) hG]
-      simp only [hkDfsLevel, hG, true_and, ih]
+  | cons v vs ih => cases hG : G (u, v) <;> simp [hkDfsLevel, hG, ih]
 
 private theorem hkPhase_exactBipAdj (G : Fin m × Fin r → Bool) (mate : Vector (Option (Fin m)) r)
     (dist : Vector (Option ℕ) m) (k : ℕ) :
     hkPhase G (exactBipAdj G) mate dist k = hkPhase G (denseBipAdj m r) mate dist k := by
-  have hdfs (f) : ∀ i, hkDfs G (exactBipAdj G) mate dist f i =
-      hkDfs G (denseBipAdj m r) mate dist f i := by
-    induction f with
-    | zero => exact fun i => funext fun u => funext fun vis => funext fun acc =>
-        hkDfsLevel_filter G mate dist true i _ _ rfl u (List.finRange r) vis acc
-    | succ f ih => exact fun i => funext fun u => funext fun vis => funext fun acc =>
-        hkDfsLevel_filter G mate dist false i _ _ (ih (i + 1)) u (List.finRange r) vis acc
-  have hroots (us) : ∀ vis acc,
+  let rec hdfs : ∀ f i, hkDfs G (exactBipAdj G) mate dist f i =
+      hkDfs G (denseBipAdj m r) mate dist f i
+    | 0, i => funext fun _ => funext fun _ => funext fun _ =>
+        hkDfsLevel_filter G mate dist true i _ _ rfl ..
+    | f + 1, i => funext fun _ => funext fun _ => funext fun _ =>
+        hkDfsLevel_filter G mate dist false i _ _ (hdfs f (i + 1)) ..
+  let rec hroots : ∀ us vis acc,
       hkDfsRoots G (exactBipAdj G) mate dist k us vis acc =
-        hkDfsRoots G (denseBipAdj m r) mate dist k us vis acc := by
-    induction us with
-    | nil => exact fun _ _ => rfl
-    | cons u us ih =>
-      intro vis acc
+        hkDfsRoots G (denseBipAdj m r) mate dist k us vis acc
+    | [], _, _ => rfl
+    | u :: us, vis, acc => by
       simp only [hkDfsRoots, hdfs]
-      split_ifs <;> exact ih ..
+      split_ifs <;> exact hroots us ..
   simp only [hkPhase, hroots]
 
 /-- Running `hopcroftKarp` on exact filtered neighbour lists `exactBipAdj G` produces the exact
 same output as `hopcroftKarpDense G`. -/
 theorem hopcroftKarp_exactBipAdj (G : Fin m × Fin r → Bool) :
     hopcroftKarp G (exactBipAdj G) = hopcroftKarpDense G := by
-  have hloop (fuel) : ∀ n mate,
-      hkLoop G (exactBipAdj G) fuel n mate = hkLoop G (denseBipAdj m r) fuel n mate := by
-    induction fuel with
-    | zero => intros; rfl
-    | succ fuel ih =>
-      intro n mate
+  let rec hloop : ∀ fuel n mate,
+      hkLoop G (exactBipAdj G) fuel n mate = hkLoop G (denseBipAdj m r) fuel n mate
+    | 0, _, _ => rfl
+    | fuel + 1, n, mate => by
       simp only [hkLoop, hkBfs_exactBipAdj, hkPhase_exactBipAdj]
-      split_ifs <;> [exact ih ..; rfl]
+      split_ifs <;> [exact hloop fuel ..; rfl]
   simp only [hopcroftKarpDense, hopcroftKarp, hloop]
 
 end ExactAdj
@@ -1328,22 +1238,19 @@ section Main
 variable {G : Fin m × Fin r → Bool} {adj : Fin m → List (Fin r)}
 
 theorem mateMatching_replicate_none :
-    mateMatching (Vector.replicate r (none : Option (Fin m))) = ∅ := by
-  ext e
-  simp [vget_replicate]
+    mateMatching (Vector.replicate r (none : Option (Fin m))) = ∅ :=
+  Finset.ext fun _ => by simp [vget_replicate]
 
 private theorem hkLoop_start (hadj : BipAdjValid G adj) :
     HKLoopPost G (Vector.replicate r none) 0
-      (hkLoop G adj (m + 1) 0 (Vector.replicate r none)) := by
-  refine hkLoop_spec hadj (m + 1) 0 _ ?_ (by omega)
-  rw [mateMatching_replicate_none]
-  exact ⟨by simp, by simp, by simp⟩
+      (hkLoop G adj (m + 1) 0 (Vector.replicate r none)) :=
+  hkLoop_spec hadj (m + 1) 0 _
+    (mateMatching_replicate_none ▸ ⟨by simp, by simp, by simp⟩) (by omega)
 
 theorem hopcroftKarp_matching_eq_mateMatching :
     (hopcroftKarp G adj).matching =
-      mateMatching (hkLoop G adj (m + 1) 0 (Vector.replicate r none)).mate := by
-  ext ⟨u, v⟩
-  simp [hopcroftKarp, mem_foldl_hkMatchingStep]
+      mateMatching (hkLoop G adj (m + 1) 0 (Vector.replicate r none)).mate :=
+  Finset.ext fun ⟨_, _⟩ => by simp [hopcroftKarp, mem_foldl_hkMatchingStep]
 
 /-- **Correctness of Hopcroft–Karp.** `hopcroftKarp G adj` returns a maximum matching and a
 minimum König vertex cover of equal size, after at most `2⌊√ν⌋` augmenting phases, where `ν` is

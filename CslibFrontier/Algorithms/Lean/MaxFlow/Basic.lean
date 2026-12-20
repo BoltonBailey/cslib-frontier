@@ -15,12 +15,8 @@ public import Mathlib.Data.Fintype.Defs
 public import Mathlib.Data.List.Nodup
 public import Mathlib.Logic.Relation
 public import Mathlib.Tactic.TypeStar
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Basic
-import Mathlib.Data.List.Chain
 
 /-!
 # Integral Network Flows and the Max-Flow / Min-Cut Theorem
@@ -137,8 +133,7 @@ theorem reflTransGen_of_pathArcs {r : V → V → Prop} {p : List V} {u v : V}
   have hne : p ≠ [] := by grind
   rw [List.head?_eq_some_head hne, Option.some.injEq] at hu
   rw [List.getLast?_eq_some_getLast hne, Option.some.injEq] at hv
-  subst hu hv
-  exact List.relationReflTransGen_of_exists_isChain p
+  exact hu ▸ hv ▸ List.relationReflTransGen_of_exists_isChain p
     (List.isChain_iff_forall_mem_consecutivePairs.mpr hp) hne
 
 private theorem pathArcs_suffix {l₁ l₂ : List V} (h : l₁ <:+ l₂) :
@@ -150,99 +145,69 @@ private theorem pathArcs_suffix {l₁ l₂ : List V} (h : l₁ <:+ l₂) :
     refine ih.trans ?_
     simp only [List.cons_append]
     rcases htail : pre' ++ l₁ with _ | ⟨b, rest⟩
-    · exact List.suffix_refl []
-    · exact List.suffix_cons (a, b) (List.consecutivePairs (b :: rest))
+    · simp
+    · exact List.suffix_cons (a, b) (b :: rest).consecutivePairs
 
-private theorem suffixFrom_eq_cons_and_suffix [DecidableEq V] {ys : List V} {x : V} (hx : x ∈ ys) :
-    ∃ rest, suffixFrom x ys = x :: rest ∧ (x :: rest) <:+ ys := by
+private theorem suffixFrom_spec [DecidableEq V] {ys : List V} {x : V} (hx : x ∈ ys) :
+    (suffixFrom x ys).head? = some x ∧ suffixFrom x ys <:+ ys ∧ suffixFrom x ys ≠ [] := by
   induction ys with
   | nil => simp at hx
   | cons y ys' ih =>
-    simp only [suffixFrom]
-    by_cases hxy : y = x
-    · subst hxy
-      exact ⟨ys', by simp, List.suffix_refl _⟩
-    · have hx' : x ∈ ys' := by grind
-      obtain ⟨rest, hdrop, hsuf⟩ := ih hx'
-      exact ⟨rest, by simp [hxy, hdrop], hsuf.trans (List.suffix_cons y ys')⟩
+    unfold suffixFrom
+    split_ifs with hxy
+    · exact hxy ▸ ⟨rfl, List.suffix_refl _, List.cons_ne_nil _ _⟩
+    · obtain ⟨hh, hs, hne⟩ := ih (by grind)
+      exact ⟨hh, hs.trans (List.suffix_cons y ys'), hne⟩
 
 theorem head?_loopErase [DecidableEq V] (p : List V) : (loopErase p).head? = p.head? := by
   fun_induction loopErase p with
   | case1 | case3 => rfl
-  | case2 x xs ys hx =>
-    obtain ⟨rest, hdrop, _⟩ := suffixFrom_eq_cons_and_suffix hx
-    rw [hdrop]
-    rfl
+  | case2 _ _ _ hx => exact (suffixFrom_spec hx).1
 
 theorem getLast?_loopErase [DecidableEq V] (p : List V) :
     (loopErase p).getLast? = p.getLast? := by
-  induction p with
-  | nil => rfl
-  | cons x xs ih =>
+  fun_induction loopErase p with
+  | case1 => rfl
+  | case2 x xs ys hx ih =>
+    obtain ⟨_, ⟨pre, hpre⟩, hne⟩ := suffixFrom_spec hx
+    have hxs : xs ≠ [] := fun h => by simp [ys, h, loopErase] at hx
+    exact (List.getLast?_append_of_ne_nil pre hne).symm.trans
+      (by rw [hpre, ih, List.getLast?_cons_of_ne_nil hxs])
+  | case3 x xs ys hx ih =>
     rcases xs with _ | ⟨y, xs'⟩
     · rfl
-    · have hys_ne : loopErase (y :: xs') ≠ [] := by
-        intro hnil
-        have hhead := head?_loopErase (y :: xs')
-        rw [hnil] at hhead
-        simp at hhead
-      rw [loopErase]
-      dsimp only
-      split_ifs with hx
-      · obtain ⟨rest, hdrop, hsuf⟩ := suffixFrom_eq_cons_and_suffix hx
-        obtain ⟨pre, hpre⟩ := hsuf
-        rw [hdrop]
-        have hlast : (pre ++ x :: rest).getLast? = (x :: rest).getLast? :=
-          List.getLast?_append_of_ne_nil pre (List.cons_ne_nil x rest)
-        rw [← hlast, hpre, ih, List.getLast?_cons_cons]
-      · rw [List.getLast?_cons_of_ne_nil hys_ne, ih, List.getLast?_cons_cons]
+    · rw [List.getLast?_cons_of_ne_nil fun h => by
+          simpa [show loopErase (y :: xs') = [] from h] using head?_loopErase (y :: xs'),
+        ih, List.getLast?_cons_cons]
 
 theorem nodup_loopErase [DecidableEq V] (p : List V) : (loopErase p).Nodup := by
   fun_induction loopErase p with
   | case1 => exact List.nodup_nil
-  | case2 x xs ys hx ih =>
-    obtain ⟨rest, hdrop, hsuf⟩ := suffixFrom_eq_cons_and_suffix hx
-    rw [hdrop]
-    exact ih.sublist hsuf.sublist
-  | case3 x xs ys hx ih => exact List.nodup_cons.mpr ⟨hx, ih⟩
+  | case2 _ _ _ hx ih => exact ih.sublist (suffixFrom_spec hx).2.1.sublist
+  | case3 _ _ _ hx ih => exact List.nodup_cons.mpr ⟨hx, ih⟩
 
 theorem mem_pathArcs_loopErase [DecidableEq V] {p : List V} {e : V × V}
     (he : e ∈ List.consecutivePairs (loopErase p)) : e ∈ p.consecutivePairs := by
-  induction p with
-  | nil => simp [loopErase] at he
-  | cons x xs ih =>
-    rw [loopErase] at he
-    dsimp only at he
-    split_ifs at he with hx
-    · obtain ⟨rest, hdrop, hsuf⟩ := suffixFrom_eq_cons_and_suffix hx
-      rw [hdrop] at he
-      have he_ys : e ∈ List.consecutivePairs (loopErase xs) := (pathArcs_suffix hsuf).subset he
-      have he_xs : e ∈ xs.consecutivePairs := ih he_ys
-      rcases xs with _ | ⟨y, xs'⟩
-      · simp at he_xs
-      · exact List.mem_cons_of_mem (x, y) he_xs
-    · rcases xs with _ | ⟨y, xs'⟩
-      · simp [loopErase] at he
-      · have hhead := head?_loopErase (y :: xs')
-        rcases hys : loopErase (y :: xs') with _ | ⟨z, zs⟩
-        · rw [hys] at hhead
-          simp at hhead
-        · rw [hys] at hhead he
-          simp only [List.head?_cons, Option.some.injEq] at hhead
-          subst hhead
-          simp only [List.consecutivePairs_cons_cons, List.mem_cons] at he ⊢
-          rcases he with rfl | he'
-          · exact .inl rfl
-          · exact .inr (ih (hys ▸ he'))
+  fun_induction loopErase p with
+  | case1 => simp at he
+  | case2 x xs _ hx ih =>
+    have he_xs := ih ((pathArcs_suffix (suffixFrom_spec hx).2.1).subset he)
+    rcases xs with _ | ⟨y, xs'⟩
+    · simp at he_xs
+    · exact List.mem_cons_of_mem (x, y) he_xs
+  | case3 x xs ys _ ih =>
+    rcases xs with _ | ⟨y, xs'⟩
+    · simp [ys, loopErase] at he
+    · obtain ⟨zs, hys⟩ := List.head?_eq_some_iff.mp (head?_loopErase (y :: xs'))
+      rw [show ys = y :: zs from hys] at he
+      exact List.mem_cons.mpr ((List.mem_cons.mp he).imp id fun h => ih (hys ▸ h))
 
 theorem length_loopErase_le [DecidableEq V] (p : List V) : (loopErase p).length ≤ p.length := by
   fun_induction loopErase p with
   | case1 => rfl
-  | case2 x xs ys hx ih =>
-    obtain ⟨rest, hdrop, hsuf⟩ := suffixFrom_eq_cons_and_suffix hx
-    rw [hdrop]
-    exact le_trans hsuf.sublist.length_le (Nat.le_succ_of_le ih)
-  | case3 x xs ys hx ih => exact Nat.succ_le_succ ih
+  | case2 _ _ _ hx ih =>
+    exact (suffixFrom_spec hx).2.1.sublist.length_le.trans (Nat.le_succ_of_le ih)
+  | case3 _ _ _ _ ih => exact Nat.succ_le_succ ih
 
 /-- A reflexive–transitive chain of `r`-steps from `u` to `v` is realized by a duplicate-free
 vertex list from `u` to `v` whose consecutive pairs are `r`-steps (loop erasure). -/
@@ -255,59 +220,30 @@ theorem exists_nodup_list_of_reflTransGen {r : V → V → Prop} {u v : V}
   exact ⟨loopErase p, nodup_loopErase p, by rw [head?_loopErase, hs],
     by rw [getLast?_loopErase, ht], fun e he => harcs e (mem_pathArcs_loopErase he)⟩
 
-private theorem sum_ite_mem_fst [Fintype V] [DecidableEq V] {q : List (V × V)} (hq : q.Nodup)
-    (u : V) :
-    (∑ v : V, if (u, v) ∈ q then (1 : ℤ) else 0) =
-      (q.map fun e => if e.1 = u then (1 : ℤ) else 0).sum := by
-  rw [← List.sum_toFinset _ hq, ← Finset.sum_filter, ← Finset.sum_filter]
-  refine Finset.sum_bij (fun v _ => (u, v)) (fun _ hv => by simpa using hv)
-    (fun _ _ _ _ h => congrArg Prod.snd h) ?_ (fun _ _ => rfl)
-  rintro ⟨a, b⟩ h
-  simp only [Finset.mem_filter, List.mem_toFinset] at h
-  obtain ⟨hm, rfl⟩ := h
-  exact ⟨b, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hm⟩, rfl⟩
-
-/-- The in-arc count of `u` in `q`, obtained from `sum_ite_mem_fst` on the reversed arcs. -/
-private theorem sum_ite_mem_snd [Fintype V] [DecidableEq V] {q : List (V × V)} (hq : q.Nodup)
-    (u : V) :
-    (∑ v : V, if (v, u) ∈ q then (1 : ℤ) else 0) =
-      (q.map fun e => if e.2 = u then (1 : ℤ) else 0).sum := by
-  have hmem : ∀ v, (v, u) ∈ q ↔ (u, v) ∈ q.map Prod.swap := fun v =>
-    (List.mem_map_of_injective (a := (v, u)) Prod.swap_injective).symm
-  simp only [hmem, sum_ite_mem_fst (hq.map Prod.swap_injective) u, List.map_map]
-  rfl
-
-private theorem map_pathArcs_sub_sum [DecidableEq V] {p : List V} {s t : V}
-    (hs : p.head? = some s) (ht : p.getLast? = some t) (u : V) :
-    ((p.consecutivePairs).map fun e =>
-      (if e.1 = u then (1 : ℤ) else 0) - (if e.2 = u then 1 else 0)).sum =
-      (if s = u then 1 else 0) - (if t = u then 1 else 0) := by
-  induction p generalizing s with
-  | nil => simp at hs
-  | cons x rest ih =>
-    simp only [List.head?_cons, Option.some.injEq] at hs
-    subst hs
-    rcases rest with _ | ⟨y, rest'⟩
-    · simp only [List.getLast?_singleton, Option.some.injEq] at ht
-      subst ht
-      simp
-    · simp only [List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons]
-      have hrec := ih (s := y) rfl (by simpa using ht)
-      omega
-
 theorem sum_pathArcs_sign [Fintype V] [DecidableEq V] {p : List V} {s t : V}
     (hp : p.Nodup) (hs : p.head? = some s) (ht : p.getLast? = some t) (u : V) :
     (∑ v : V, ((if (u, v) ∈ p.consecutivePairs then (1 : ℤ) else 0) -
       (if (v, u) ∈ p.consecutivePairs then (1 : ℤ) else 0))) =
       (if s = u then 1 else 0) - (if t = u then 1 else 0) := by
-  have hnodup := List.Nodup.consecutivePairs hp
-  rw [Finset.sum_sub_distrib, sum_ite_mem_fst hnodup u, sum_ite_mem_snd hnodup u,
-    ← map_pathArcs_sub_sum hs ht u]
-  induction p.consecutivePairs with
-  | nil => simp
-  | cons _ _ ih =>
-    simp only [List.map_cons, List.sum_cons]
-    omega
+  induction p generalizing s with
+  | nil => simp at hs
+  | cons x rest ih =>
+    obtain rfl : x = s := by simpa using hs
+    rcases rest with _ | ⟨y, rest'⟩
+    · obtain rfl : x = t := by simpa using ht
+      simp
+    · have hnot : (x, y) ∉ (y :: rest').consecutivePairs :=
+        (List.nodup_cons.mp hp.consecutivePairs).1
+      have hsplit (a b : V) :
+          (if (a, b) ∈ (x :: y :: rest').consecutivePairs then (1 : ℤ) else 0) =
+            (if (a, b) = (x, y) then 1 else 0) +
+              (if (a, b) ∈ (y :: rest').consecutivePairs then 1 else 0) :=
+        (eq_or_ne (a, b) (x, y)).elim (fun h => by simp [h, hnot]) fun h => by simp [h]
+      have hrec := ih (List.nodup_cons.mp hp).2 rfl (by simpa using ht)
+      simp only [hsplit, add_sub_add_comm, Finset.sum_add_distrib, Finset.sum_sub_distrib,
+        Prod.mk.injEq, ite_and, Finset.sum_ite_irrel, Finset.sum_const_zero, Finset.sum_ite_eq',
+        Finset.mem_univ, ↓reduceIte, hrec, eq_comm (a := u)]
+      omega
 
 end PathLemmas
 
@@ -376,25 +312,25 @@ theorem value_zero : (Flow.zero N).value = 0 := by
 
 theorem netOut_eq_zero (f : N.Flow) {v : V} (hvs : v ≠ N.s) (hvt : v ≠ N.t) :
     f.netOut v = 0 := by
-  unfold netOut
   have h := congrArg (Nat.cast (R := ℤ)) (f.conserve v hvs hvt)
-  rw [Nat.cast_sum, Nat.cast_sum] at h
-  omega
+  simp only [Nat.cast_sum] at h
+  rw [netOut, h, sub_self]
 
 theorem netOut_eq_sum_sub (f : N.Flow) (u : V) :
     f.netOut u = ∑ v, ((f u v : ℤ) - (f v u : ℤ)) := by
   rw [netOut, Finset.sum_sub_distrib]
 
+/-- The net outflows of any feasible flow sum to `0` across all vertices. -/
+theorem sum_netOut_eq_zero (f : N.Flow) : ∑ v, f.netOut v = 0 := by
+  simp only [netOut, Finset.sum_sub_distrib]
+  exact sub_eq_zero.mpr Finset.sum_comm
+
 /-- If source and sink coincide, every flow has value `0`: conservation holds at every other
 vertex and net outflows sum to `0`. -/
 theorem value_eq_zero_of_s_eq_t (f : N.Flow) (hst : N.s = N.t) : f.value = 0 := by
-  have htot : ∑ v, f.netOut v = 0 := by
-    simp only [netOut, Finset.sum_sub_distrib]
-    rw [Finset.sum_comm]
-    exact sub_self _
-  rw [Finset.sum_eq_single N.s (fun v _ hvs => f.netOut_eq_zero hvs (hst ▸ hvs))
+  have htot := f.sum_netOut_eq_zero
+  rwa [Finset.sum_eq_single N.s (fun v _ hvs => f.netOut_eq_zero hvs (hst ▸ hvs))
     (fun h => absurd (Finset.mem_univ _) h)] at htot
-  exact htot
 
 /-- A feasible flow `f` is a maximum flow if every feasible flow on `N` has value at most
 `f.value`. -/
@@ -404,11 +340,6 @@ theorem value_eq_zero_of_s_eq_t (f : N.Flow) (hst : N.s = N.t) : f.value = 0 := 
 theorem value_nonneg_of_isMaxFlow {f : N.Flow} (hf : f.IsMaxFlow) : 0 ≤ f.value := by
   simpa using hf (Flow.zero N)
 
-private theorem sum_univ_eq_add_sdiff [DecidableEq V] (S : Finset V) (g : V → ℤ) :
-    ∑ v, g v = (∑ v ∈ S, g v) + ∑ v ∈ Finset.univ \ S, g v := by
-  rw [← Finset.sum_union disjoint_sdiff_self_right,
-    Finset.union_sdiff_of_subset (Finset.subset_univ S)]
-
 /-- **Net-flow-across-cut lemma** ([FordFulkerson1962], Chapter I, Section 4, Lemma 4.1; [CLRS2009],
 Lemma 26.4, p. 721): for every feasible flow `f` and `s`-`t` cut `S`, `f.value` equals the total
 flow leaving `S` minus the total flow entering `S`. -/
@@ -416,13 +347,12 @@ theorem value_eq_netFlow_across_cut [DecidableEq V] (f : N.Flow) {S : Finset V} 
     f.value =
       (∑ u ∈ S, ∑ v ∈ Finset.univ \ S, (f u v : ℤ)) -
         (∑ u ∈ S, ∑ v ∈ Finset.univ \ S, (f v u : ℤ)) := by
-  have hval : f.value = ∑ u ∈ S, f.netOut u := by
-    symm
-    exact Finset.sum_eq_single N.s (fun u hu hus => f.netOut_eq_zero hus (fun h => hS.2 (h ▸ hu)))
-      (fun hs => absurd hS.1 hs)
-  simp only [hval, netOut, Finset.sum_sub_distrib, sum_univ_eq_add_sdiff S, Finset.sum_add_distrib]
-  have hcomm : (∑ u ∈ S, ∑ v ∈ S, (f v u : ℤ)) = ∑ u ∈ S, ∑ v ∈ S, (f u v : ℤ) :=
-    Finset.sum_comm
+  have hval : f.value = ∑ u ∈ S, f.netOut u :=
+    (Finset.sum_eq_single N.s (fun u hu hus => f.netOut_eq_zero hus (fun h => hS.2 (h ▸ hu)))
+      (fun hs => absurd hS.1 hs)).symm
+  simp only [hval, netOut, Finset.sum_sub_distrib, ← Finset.sum_sdiff (Finset.subset_univ S),
+    Finset.sum_add_distrib]
+  have hcomm : (∑ u ∈ S, ∑ v ∈ S, (f v u : ℤ)) = ∑ u ∈ S, ∑ v ∈ S, (f u v : ℤ) := Finset.sum_comm
   omega
 
 /-- **Weak duality** ([FordFulkerson1956], p. 400; [CLRS2009], Corollary 26.5, p. 723): the value
@@ -430,15 +360,11 @@ of any feasible flow is bounded above by the capacity of any `s`-`t` cut. -/
 theorem value_le_cutCapacity [DecidableEq V] (f : N.Flow) {S : Finset V} (hS : N.IsCut S) :
     f.value ≤ (N.cutCapacity S : ℤ) := by
   rw [f.value_eq_netFlow_across_cut hS]
-  have hle : ∑ u ∈ S, ∑ v ∈ Finset.univ \ S, (f u v : ℤ) ≤
-      ∑ u ∈ S, ∑ v ∈ Finset.univ \ S, (N.cap u v : ℤ) :=
-    Finset.sum_le_sum fun u _ => Finset.sum_le_sum fun v _ => by
-      have := f.le_cap u v
-      omega
+  have hle : ∑ u ∈ S, ∑ v ∈ Finset.univ \ S, (f u v : ℤ) ≤ (N.cutCapacity S : ℤ) := by
+    simpa only [cutCapacity, Nat.cast_sum] using Finset.sum_le_sum fun u _ =>
+      Finset.sum_le_sum fun v _ => Int.ofNat_le.mpr (f.le_cap u v)
   have hnonneg : 0 ≤ ∑ u ∈ S, ∑ v ∈ Finset.univ \ S, (f v u : ℤ) :=
-    Finset.sum_nonneg fun u _ => Finset.sum_nonneg fun v _ => by omega
-  have hcast : (N.cutCapacity S : ℤ) = ∑ u ∈ S, ∑ v ∈ Finset.univ \ S, (N.cap u v : ℤ) := by
-    simp only [cutCapacity, Nat.cast_sum]
+    Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => Int.natCast_nonneg _
   omega
 
 /-- Every feasible flow has value bounded above by the outgoing capacity of `{N.s}`. -/
@@ -522,12 +448,10 @@ theorem exists_mem_pathArcs_resCap_eq_bottleneck (f : N.Flow) {p : List V}
   exact List.mem_map.mp (List.min_mem _)
 
 theorem bottleneck_pos (f : N.Flow) (hst : N.s ≠ N.t) {p : List V} (hp : f.IsAugmentingPath p) :
-    0 < f.bottleneck p := by
-  obtain ⟨_, hs, ht, hpos⟩ := hp
-  have hne := List.consecutivePairs_ne_nil_of_head?_ne_getLast? hst hs ht
-  obtain ⟨e, he, heq⟩ := f.exists_mem_pathArcs_resCap_eq_bottleneck hne
-  rw [← heq]
-  exact hpos e he
+    0 < f.bottleneck p :=
+  let ⟨_, he, heq⟩ := f.exists_mem_pathArcs_resCap_eq_bottleneck
+    (List.consecutivePairs_ne_nil_of_head?_ne_getLast? hst hp.head? hp.getLast?)
+  heq ▸ hp.pos_resCap he
 
 /-- Pointwise arc-flow update pushing `δ` units along simple path `p` (cancelling reverse flow
 first before adding forward flow). -/
@@ -547,13 +471,17 @@ private theorem augmentFun_sub_eq [DecidableEq V] (f : N.Flow) {p : List V} (hp 
           (if (v, u) ∈ p.consecutivePairs then 1 else 0)) := by
   unfold augmentFun
   by_cases huv : (u, v) ∈ p.consecutivePairs
-  · have hvu : (v, u) ∉ p.consecutivePairs := List.not_swap_mem_consecutivePairs hp huv
+  · have hvu := List.not_swap_mem_consecutivePairs hp huv
     simp only [huv, hvu, ↓reduceIte]
     omega
-  · by_cases hvu : (v, u) ∈ p.consecutivePairs
-    · simp only [huv, hvu, ↓reduceIte]
-      omega
-    · simp [huv, hvu]
+  · split_ifs <;> omega
+
+private theorem netOut_augmentFun [DecidableEq V] (f : N.Flow) {p : List V} (hp : p.Nodup)
+    (hs : p.head? = some N.s) (ht : p.getLast? = some N.t) (δ : ℕ) (v : V) :
+    (∑ w : V, ((f.augmentFun p δ v w : ℤ) - (f.augmentFun p δ w v : ℤ))) =
+      f.netOut v + (δ : ℤ) * ((if N.s = v then 1 else 0) - (if N.t = v then 1 else 0)) := by
+  simp only [f.augmentFun_sub_eq hp δ v, Finset.sum_add_distrib, ← Finset.mul_sum,
+    sum_pathArcs_sign hp hs ht v, ← f.netOut_eq_sum_sub v]
 
 /-- Push `δ` units of flow along a simple `s`-`t` path `p` when `δ ≤ f.resCap e.1 e.2` on every
 arc of `p`. -/
@@ -565,40 +493,23 @@ arc of `p`. -/
     unfold augmentFun
     split_ifs with huv hvu
     · have hres : δ ≤ f.resCap u v := hδ (u, v) huv
-      unfold resCap at hres
       have hcap := f.le_cap u v
+      unfold resCap at hres
       omega
-    · exact le_trans (Nat.sub_le _ _) (f.le_cap u v)
+    · exact (Nat.sub_le _ _).trans (f.le_cap u v)
     · exact f.le_cap u v
   conserve v hvs hvt := by
-    have hsum : (∑ w : V, ((f.augmentFun p δ v w : ℤ) - (f.augmentFun p δ w v : ℤ))) = 0 := by
-      simp only [f.augmentFun_sub_eq hp δ v]
-      rw [Finset.sum_add_distrib, ← Finset.mul_sum, sum_pathArcs_sign hp hs ht v,
-        ← f.netOut_eq_sum_sub v, f.netOut_eq_zero hvs hvt]
-      have hsv : N.s ≠ v := hvs.symm
-      have htv : N.t ≠ v := hvt.symm
-      simp [hsv, htv]
-    rw [Finset.sum_sub_distrib] at hsum
-    have heq : ((∑ u : V, f.augmentFun p δ u v : ℕ) : ℤ) =
-        ((∑ w : V, f.augmentFun p δ v w : ℕ) : ℤ) := by
-      rw [Nat.cast_sum, Nat.cast_sum]
-      omega
-    exact Int.ofNat.inj heq
+    have hsum := f.netOut_augmentFun hp hs ht δ v
+    simp only [Finset.sum_sub_distrib, ← Nat.cast_sum, f.netOut_eq_zero hvs hvt,
+      hvs.symm, hvt.symm, ↓reduceIte, sub_self, mul_zero, add_zero] at hsum
+    exact Int.ofNat.inj (sub_eq_zero.mp hsum).symm
 
 theorem value_augment [DecidableEq V] (f : N.Flow) (hst : N.s ≠ N.t) {p : List V}
     (hp : p.Nodup) (hs : p.head? = some N.s) (ht : p.getLast? = some N.t) (δ : ℕ)
     (hδ : ∀ e ∈ p.consecutivePairs, δ ≤ f.resCap e.1 e.2) :
     (f.augment p hp hs ht δ hδ).value = f.value + (δ : ℤ) := by
-  have hts : N.t ≠ N.s := hst.symm
   rw [value, netOut_eq_sum_sub]
-  change ∑ v : V, ((f.augmentFun p δ N.s v : ℤ) - (f.augmentFun p δ v N.s : ℤ)) =
-    f.value + (δ : ℤ)
-  simp only [f.augmentFun_sub_eq hp δ N.s]
-  rw [Finset.sum_add_distrib, ← Finset.mul_sum, sum_pathArcs_sign hp hs ht N.s]
-  have hbase : (∑ x : V, ((f N.s x : ℤ) - (f x N.s : ℤ))) = f.value :=
-    (f.netOut_eq_sum_sub N.s).symm
-  rw [hbase]
-  simp [hts]
+  simpa [augment, hst.symm, value] using f.netOut_augmentFun hp hs ht δ N.s
 
 theorem resCap_augment [DecidableEq V] (f : N.Flow) {p : List V}
     (hp : p.Nodup) (hs : p.head? = some N.s) (ht : p.getLast? = some N.t) (δ : ℕ)
@@ -607,18 +518,16 @@ theorem resCap_augment [DecidableEq V] (f : N.Flow) {p : List V}
       if (u, v) ∈ p.consecutivePairs then f.resCap u v - δ
       else if (v, u) ∈ p.consecutivePairs then f.resCap u v + δ
       else f.resCap u v := by
-  have hcoe₁ := (f.augment p hp hs ht δ hδ).resCap_coe u v
-  have hcoe₂ := f.resCap_coe u v
+  have hcoe₁ : ((f.augment p hp hs ht δ hδ).resCap u v : ℤ) =
+      (N.cap u v : ℤ) - ((f.augmentFun p δ u v : ℤ) - (f.augmentFun p δ v u : ℤ)) :=
+    (f.augment p hp hs ht δ hδ).resCap_coe u v
+  have := f.resCap_coe u v
   have hdiff := f.augmentFun_sub_eq hp δ u v
-  change ((f.augment p hp hs ht δ hδ).resCap u v : ℤ) =
-    (N.cap u v : ℤ) - ((f.augmentFun p δ u v : ℤ) - (f.augmentFun p δ v u : ℤ)) at hcoe₁
   by_cases huv : (u, v) ∈ p.consecutivePairs
-  · have hvu : (v, u) ∉ p.consecutivePairs := List.not_swap_mem_consecutivePairs hp huv
-    have hle := hδ (u, v) huv
-    simp only [huv, hvu, ↓reduceIte] at hdiff ⊢
+  · have := hδ (u, v) huv
+    simp only [huv, List.not_swap_mem_consecutivePairs hp huv, ↓reduceIte] at hdiff ⊢
     omega
-  · by_cases hvu : (v, u) ∈ p.consecutivePairs <;>
-      simp only [huv, hvu, ↓reduceIte] at hdiff ⊢ <;> omega
+  · split_ifs at hdiff ⊢ <;> omega
 
 /-- Bottleneck augmentation along an augmenting path `p`. -/
 @[expose] def augmentByBottleneck [DecidableEq V] (f : N.Flow) (p : List V)
@@ -633,23 +542,19 @@ theorem value_augmentByBottleneck [DecidableEq V] (f : N.Flow) (hst : N.s ≠ N.
 
 theorem lt_value_augmentByBottleneck [DecidableEq V] (f : N.Flow) (hst : N.s ≠ N.t) {p : List V}
     (hp : f.IsAugmentingPath p) :
-    f.value < (f.augmentByBottleneck p hp).value := by
-  rw [f.value_augmentByBottleneck hst hp]
-  have hpos := f.bottleneck_pos hst hp
-  omega
+    f.value < (f.augmentByBottleneck p hp).value :=
+  (f.value_augmentByBottleneck hst hp).symm ▸
+    lt_add_of_pos_right _ (Int.natCast_pos.mpr (f.bottleneck_pos hst hp))
 
 /-- Residual reachability: `v` is reachable from `u` via positive-residual-capacity arcs. -/
 @[expose] def ResReachable (f : N.Flow) (u v : V) : Prop :=
   Relation.ReflTransGen (fun x y => 0 < f.resCap x y) u v
 
 theorem exists_augmentingPath_iff_resReachable (f : N.Flow) :
-    (∃ p, f.IsAugmentingPath p) ↔ f.ResReachable N.s N.t := by
-  constructor
-  · rintro ⟨p, _, hs, ht, harcs⟩
-    exact reflTransGen_of_pathArcs hs ht harcs
-  · intro hreach
-    obtain ⟨p, hnd, hs, ht, harcs⟩ := exists_nodup_list_of_reflTransGen hreach
-    exact ⟨p, hnd, hs, ht, harcs⟩
+    (∃ p, f.IsAugmentingPath p) ↔ f.ResReachable N.s N.t :=
+  ⟨fun ⟨_, _, hs, ht, harcs⟩ => reflTransGen_of_pathArcs hs ht harcs, fun hreach =>
+    let ⟨p, hnd, hs, ht, harcs⟩ := exists_nodup_list_of_reflTransGen hreach
+    ⟨p, hnd, hs, ht, harcs⟩⟩
 
 /-- Residual-reachability cut associated with a flow `f`: all vertices reachable from `N.s` along
 positive-residual-capacity arcs. -/
@@ -660,43 +565,33 @@ noncomputable def reachableCut (f : N.Flow) : Finset V :=
 theorem mem_reachableCut_iff (f : N.Flow) (v : V) :
     v ∈ f.reachableCut ↔ f.ResReachable N.s v := by
   classical
-  simp [reachableCut]
+  exact Finset.mem_filter.trans (and_iff_right (Finset.mem_univ _))
 
 theorem reachableCut_isCut (f : N.Flow) (hno : ¬ ∃ p, f.IsAugmentingPath p) :
-    N.IsCut f.reachableCut := by
-  refine ⟨(f.mem_reachableCut_iff N.s).mpr .refl, ?_⟩
-  rw [f.mem_reachableCut_iff, ← f.exists_augmentingPath_iff_resReachable]
-  exact hno
+    N.IsCut f.reachableCut :=
+  ⟨(f.mem_reachableCut_iff N.s).mpr .refl, fun h =>
+    hno (f.exists_augmentingPath_iff_resReachable.mpr ((f.mem_reachableCut_iff N.t).mp h))⟩
 
 /-- A flow with no residual capacity from a cut `S` to its complement saturates every arc leaving
 `S` and carries nothing into `S`, so its value is `N.cutCapacity S`. -/
 theorem value_eq_cutCapacity_of_resCap_eq_zero [DecidableEq V] (f : N.Flow) {S : Finset V}
     (hS : N.IsCut S) (h0 : ∀ u ∈ S, ∀ v ∈ Finset.univ \ S, f.resCap u v = 0) :
     f.value = (N.cutCapacity S : ℤ) := by
-  rw [f.value_eq_netFlow_across_cut hS]
-  have hsat : ∀ u ∈ S, ∀ v ∈ Finset.univ \ S, f u v = N.cap u v ∧ f v u = 0 := by
-    intro u hu v hv
-    have hz := h0 u hu v hv
-    unfold resCap at hz
-    have hle := f.le_cap u v
-    omega
-  have hfwd : (∑ u ∈ S, ∑ v ∈ Finset.univ \ S, (f u v : ℤ)) =
-      ∑ u ∈ S, ∑ v ∈ Finset.univ \ S, (N.cap u v : ℤ) :=
-    Finset.sum_congr rfl fun u hu => Finset.sum_congr rfl fun v hv => by
-      rw [(hsat u hu v hv).1]
-  have hbwd : (∑ u ∈ S, ∑ v ∈ Finset.univ \ S, (f v u : ℤ)) = 0 :=
-    Finset.sum_eq_zero fun u hu => Finset.sum_eq_zero fun v hv => by
-      simp [(hsat u hu v hv).2]
-  rw [hfwd, hbwd, sub_zero]
-  simp only [cutCapacity, Nat.cast_sum]
+  rw [f.value_eq_netFlow_across_cut hS, cutCapacity, Nat.cast_sum, ← Finset.sum_sub_distrib]
+  refine Finset.sum_congr rfl fun u hu => by
+    rw [Nat.cast_sum, ← Finset.sum_sub_distrib]
+    exact Finset.sum_congr rfl fun v hv => by
+      have := f.resCap_coe u v
+      have := h0 u hu v hv
+      omega
 
 theorem value_eq_cutCapacity_reachableCut [DecidableEq V] (f : N.Flow)
     (hno : ¬ ∃ p, f.IsAugmentingPath p) :
-    f.value = (N.cutCapacity f.reachableCut : ℤ) := by
-  refine f.value_eq_cutCapacity_of_resCap_eq_zero (f.reachableCut_isCut hno) fun u hu v hv => ?_
-  rw [Finset.mem_sdiff, f.mem_reachableCut_iff] at hv
-  by_contra hpos
-  exact hv.2 (((f.mem_reachableCut_iff u).mp hu).tail (Nat.pos_of_ne_zero hpos))
+    f.value = (N.cutCapacity f.reachableCut : ℤ) :=
+  f.value_eq_cutCapacity_of_resCap_eq_zero (f.reachableCut_isCut hno) fun u hu v hv =>
+    by_contra fun hpos => (Finset.mem_sdiff.mp hv).2 <|
+      (f.mem_reachableCut_iff v).mpr
+        (((f.mem_reachableCut_iff u).mp hu).tail (Nat.pos_of_ne_zero hpos))
 
 /-- **Ford–Fulkerson augmenting-path characterization** ([FordFulkerson1956], Theorem 1,
 pp. 400–402; [CLRS2009], Theorem 26.6, p. 723, `(1) ↔ (2)`): when `N.s ≠ N.t`, a feasible flow `f`
@@ -704,34 +599,23 @@ is a maximum flow if and only if it admits no residual `s`-`t` augmenting path. 
 theorem isMaxFlow_iff_not_exists_augmentingPath (f : N.Flow) (hst : N.s ≠ N.t) :
     f.IsMaxFlow ↔ ¬ ∃ p, f.IsAugmentingPath p := by
   classical
-  constructor
-  · rintro hf ⟨p, hp⟩
-    have hlt := f.lt_value_augmentByBottleneck hst hp
-    have hle := hf (f.augmentByBottleneck p hp)
-    omega
-  · intro hno g
-    rw [f.value_eq_cutCapacity_reachableCut hno]
-    exact g.value_le_cutCapacity (f.reachableCut_isCut hno)
+  exact ⟨fun hf ⟨p, hp⟩ => (f.lt_value_augmentByBottleneck hst hp).not_ge (hf _),
+    fun hno g => f.value_eq_cutCapacity_reachableCut hno ▸
+      g.value_le_cutCapacity (f.reachableCut_isCut hno)⟩
 
 /-- **Ford–Fulkerson strong-duality characterization** ([FordFulkerson1956], Theorem 1,
 pp. 400–402; [CLRS2009], Theorem 26.6, p. 723, `(1) ↔ (3)`): when `N.s ≠ N.t`, a feasible flow `f`
 is a maximum flow if and only if `f.value` equals the capacity of some `s`-`t` cut `S` (which is
 then automatically a minimum `s`-`t` cut). -/
 theorem isMaxFlow_iff_exists_cut_value_eq [DecidableEq V] (f : N.Flow) (hst : N.s ≠ N.t) :
-    f.IsMaxFlow ↔ ∃ S, N.IsCut S ∧ f.value = (N.cutCapacity S : ℤ) := by
-  constructor
-  · intro hf
-    have hno := (f.isMaxFlow_iff_not_exists_augmentingPath hst).mp hf
-    exact ⟨f.reachableCut, f.reachableCut_isCut hno, f.value_eq_cutCapacity_reachableCut hno⟩
-  · rintro ⟨S, hS, hval⟩ g
-    rw [hval]
-    exact g.value_le_cutCapacity hS
+    f.IsMaxFlow ↔ ∃ S, N.IsCut S ∧ f.value = (N.cutCapacity S : ℤ) :=
+  ⟨fun hf => let hno := (f.isMaxFlow_iff_not_exists_augmentingPath hst).mp hf
+    ⟨f.reachableCut, f.reachableCut_isCut hno, f.value_eq_cutCapacity_reachableCut hno⟩,
+   fun ⟨_, hS, hval⟩ g => hval ▸ g.value_le_cutCapacity hS⟩
 
 theorem isMinCut_of_value_eq_cutCapacity [DecidableEq V] (f : N.Flow) {S : Finset V}
-    (hS : N.IsCut S) (hval : f.value = (N.cutCapacity S : ℤ)) : N.IsMinCut S := by
-  refine ⟨hS, fun T hT => ?_⟩
-  have hle := f.value_le_cutCapacity hT
-  omega
+    (hS : N.IsCut S) (hval : f.value = (N.cutCapacity S : ℤ)) : N.IsMinCut S :=
+  ⟨hS, fun _ hT => Int.ofNat_le.mp (hval ▸ f.value_le_cutCapacity hT)⟩
 
 end Flow
 
@@ -743,33 +627,19 @@ every finite integral network `N` with `N.s ≠ N.t` admits an integral feasible
 theorem exists_maxFlow_eq_minCut [DecidableEq V] (hst : N.s ≠ N.t) :
     ∃ (f : N.Flow) (S : Finset V),
       f.IsMaxFlow ∧ N.IsMinCut S ∧ f.value = (N.cutCapacity S : ℤ) := by
-  have hstep : ∀ k : ℕ, ∀ f : N.Flow,
-      ((N.cutCapacity {N.s} : ℤ) - f.value).toNat ≤ k →
-      ∃ g : N.Flow, ¬ ∃ p, g.IsAugmentingPath p := by
-    intro k
-    induction k with
-    | zero =>
-      intro f hk
+  have hstep : ∀ k (f : N.Flow), ((N.cutCapacity {N.s} : ℤ) - f.value).toNat = k →
+      ∃ g : N.Flow, ¬ ∃ p, g.IsAugmentingPath p := fun k =>
+    Nat.strong_induction_on k fun k ih f hk => by
       by_cases haug : ∃ p, f.IsAugmentingPath p
       · obtain ⟨p, hp⟩ := haug
-        have hlt := f.lt_value_augmentByBottleneck hst hp
-        have hcap := (f.augmentByBottleneck p hp).value_le_source_outCap
-        omega
+        have := f.lt_value_augmentByBottleneck hst hp
+        have := (f.augmentByBottleneck p hp).value_le_source_outCap
+        exact ih _ (by omega) (f.augmentByBottleneck p hp) rfl
       · exact ⟨f, haug⟩
-    | succ k ih =>
-      intro f hk
-      by_cases haug : ∃ p, f.IsAugmentingPath p
-      · obtain ⟨p, hp⟩ := haug
-        let f' := f.augmentByBottleneck p hp
-        have hlt : f.value < f'.value := f.lt_value_augmentByBottleneck hst hp
-        have hcap : f'.value ≤ (N.cutCapacity {N.s} : ℤ) := f'.value_le_source_outCap
-        exact ih f' (by omega)
-      · exact ⟨f, haug⟩
-  obtain ⟨f, hno⟩ := hstep (N.cutCapacity {N.s}) (Flow.zero N) (by simp)
-  have hcut := f.reachableCut_isCut hno
-  have hval := f.value_eq_cutCapacity_reachableCut hno
+  obtain ⟨f, hno⟩ := hstep _ (Flow.zero N) rfl
   exact ⟨f, f.reachableCut, (f.isMaxFlow_iff_not_exists_augmentingPath hst).mpr hno,
-    f.isMinCut_of_value_eq_cutCapacity hcut hval, hval⟩
+    f.isMinCut_of_value_eq_cutCapacity (f.reachableCut_isCut hno)
+      (f.value_eq_cutCapacity_reachableCut hno), f.value_eq_cutCapacity_reachableCut hno⟩
 
 end CutsAndFlows
 
@@ -811,21 +681,19 @@ variable {V W : Type*}
 theorem Flow.value_reindex [Fintype V] [Fintype W] (e : V ≃ W) {N : Network V}
     (f : N.Flow) : (f.reindex e).value = f.value := by
   simp only [Flow.value, Flow.netOut, Network.reindex, Flow.reindex, Equiv.symm_apply_apply]
-  change (∑ y : W, (f N.s (e.symm y) : ℤ)) - (∑ y : W, (f (e.symm y) N.s : ℤ)) = _
-  rw [e.symm.sum_comp (fun v => (f N.s v : ℤ)), e.symm.sum_comp (fun u => (f u N.s : ℤ))]
+  exact congrArg₂ (· - ·) (e.symm.sum_comp fun v => (f N.s v : ℤ))
+    (e.symm.sum_comp fun u => (f u N.s : ℤ))
 
 @[simp]
 theorem Flow.value_ofReindex [Fintype V] [Fintype W] (e : V ≃ W) {N : Network V}
     (g : (N.reindex e).Flow) : (g.ofReindex e).value = g.value := by
   simp only [Flow.value, Flow.netOut, Network.reindex, Flow.ofReindex]
-  change (∑ v : V, (g (e N.s) (e v) : ℤ)) - (∑ v : V, (g (e v) (e N.s) : ℤ)) = _
-  rw [e.sum_comp (fun y => (g (e N.s) y : ℤ)), e.sum_comp (fun x => (g x (e N.s) : ℤ))]
+  exact congrArg₂ (· - ·) (e.sum_comp fun y => (g (e N.s) y : ℤ))
+    (e.sum_comp fun x => (g x (e N.s) : ℤ))
 
 theorem Flow.isMaxFlow_ofReindex [Fintype V] [Fintype W] (e : V ≃ W) {N : Network V}
-    {g : (N.reindex e).Flow} (hg : g.IsMaxFlow) : (g.ofReindex e).IsMaxFlow := by
-  intro f
-  rw [Flow.value_ofReindex, ← f.value_reindex e]
-  exact hg (f.reindex e)
+    {g : (N.reindex e).Flow} (hg : g.IsMaxFlow) : (g.ofReindex e).IsMaxFlow := fun f => by
+  simpa using hg (f.reindex e)
 
 /-- Pull an `s`-`t` cut `S : Finset W` of `N.reindex e` back to `Finset V`. -/
 @[expose] def cutOfReindex [Fintype V] [DecidableEq W] (e : V ≃ W)
@@ -839,25 +707,21 @@ theorem isCut_cutOfReindex [Fintype V] [DecidableEq W] (e : V ≃ W) {N : Networ
 theorem cutCapacity_cutOfReindex [Fintype V] [Fintype W] [DecidableEq V] [DecidableEq W]
     (e : V ≃ W) (N : Network V) (S : Finset W) :
     N.cutCapacity (cutOfReindex e S) = (N.reindex e).cutCapacity S := by
-  have hcut : cutOfReindex e S = S.map e.symm.toEmbedding := by
-    ext u
-    simp [cutOfReindex, Finset.mem_map_equiv]
-  have hsdiff : Finset.univ \ cutOfReindex e S = (Finset.univ \ S).map e.symm.toEmbedding := by
-    ext v
-    simp [cutOfReindex, Finset.mem_map_equiv]
-  rw [cutCapacity, hsdiff, hcut]
-  simp [cutCapacity, reindex, Finset.sum_map]
+  rw [cutCapacity, cutCapacity,
+    show Finset.univ \ cutOfReindex e S = (Finset.univ \ S).map e.symm.toEmbedding from
+      Finset.ext fun _ => by simp [cutOfReindex, Finset.mem_map_equiv],
+    show cutOfReindex e S = S.map e.symm.toEmbedding from
+      Finset.ext fun _ => by simp [cutOfReindex, Finset.mem_map_equiv]]
+  simp [reindex]
 
 theorem isMinCut_cutOfReindex [Fintype V] [Fintype W] [DecidableEq V] [DecidableEq W]
     (e : V ≃ W) {N : Network V} {S : Finset W} (hS : (N.reindex e).IsMinCut S) :
-    N.IsMinCut (cutOfReindex e S) := by
-  refine ⟨isCut_cutOfReindex e hS.1, fun T hT => ?_⟩
-  have hT' : (N.reindex e).IsCut (T.map e.toEmbedding) := by
-    simpa [IsCut, reindex, Finset.mem_map_equiv] using hT
-  have hround : cutOfReindex e (T.map e.toEmbedding) = T := by
-    ext x
-    simp [cutOfReindex]
-  simpa only [← cutCapacity_cutOfReindex e N, hround] using hS.2 _ hT'
+    N.IsMinCut (cutOfReindex e S) :=
+  ⟨isCut_cutOfReindex e hS.1, fun T hT => by
+    simpa only [← cutCapacity_cutOfReindex e N,
+      show cutOfReindex e (T.map e.toEmbedding) = T from
+        Finset.ext fun _ => by simp [cutOfReindex]] using
+      hS.2 (T.map e.toEmbedding) (by simpa [IsCut, reindex, Finset.mem_map_equiv] using hT)⟩
 
 end Reindex
 

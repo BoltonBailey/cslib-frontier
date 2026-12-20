@@ -233,39 +233,28 @@ private theorem hgArgmin_foldl (s : HgState n) (l : List (Fin n)) :
     ∀ (S : List (Fin n)) (b : Option (Fin n)), HgArgminOK s S b →
       HgArgminOK s (S ++ l) (l.foldl (hgArgminStep s) b) := by
   induction l with
-  | nil => intro S b h; simpa using h
+  | nil => exact fun _ _ h => by simpa using h
   | cons x l ih =>
     intro S b h
     rw [List.foldl_cons, ← List.singleton_append, ← List.append_assoc]
-    apply ih
+    refine ih (S ++ [x]) _ ?_
     unfold HgArgminOK at h
     unfold hgArgminStep
-    by_cases hx : vget s.used x = true
-    · rw [ite_eq_left hx]
-      refine ⟨fun hb j hj => (List.mem_append.mp hj).elim (h.1 hb j)
-          (fun hj => List.mem_singleton.mp hj ▸ hx), fun k hk => ?_⟩
-      obtain ⟨hk1, hk2⟩ := h.2 k hk
-      refine ⟨hk1, fun j hj hju => (List.mem_append.mp hj).elim (hk2 j · hju) fun hj => ?_⟩
-      exact (Bool.false_ne_true ((List.mem_singleton.mp hj ▸ hju).symm.trans hx)).elim
-    · rw [ite_eq_right hx]
-      have hx' : vget s.used x = false := Bool.eq_false_iff.mpr hx
-      have hsome (m : Fin n) (hm : vget s.used m = false)
+    split_ifs with hx
+    · exact ⟨fun hb j hj => by grind, fun k hk => ⟨(h.2 k hk).1, fun j hj hju => by grind⟩⟩
+    · have hsome {m : Fin n} (hm : vget s.used m = false)
           (hS : ∀ j ∈ S, vget s.used j = false → vget s.minv m ≤ vget s.minv j)
-          (hmx : vget s.minv m ≤ vget s.minv x) : HgArgminOK s (S ++ [x]) (some m) := by
-        refine ⟨(fun hb => nomatch hb), fun k hk => ?_⟩
-        cases hk
-        exact ⟨hm, fun j hj hju => (List.mem_append.mp hj).elim (hS j · hju)
-          fun hj => List.mem_singleton.mp hj ▸ hmx⟩
+          (hmx : vget s.minv m ≤ vget s.minv x) : HgArgminOK s (S ++ [x]) (some m) :=
+        ⟨nofun, fun _ hk => Option.some.inj hk ▸ ⟨hm, fun j hj hju => by grind⟩⟩
       cases b with
-      | none =>
-        exact hsome x hx' (fun j hj hju =>
-          absurd (hju.symm.trans (h.1 rfl j hj)) Bool.noConfusion) le_rfl
+      | none => exact hsome (Bool.eq_false_iff.mpr hx) (fun j hj hju => by grind) le_rfl
       | some k₀ =>
         obtain ⟨hk1, hk2⟩ := h.2 k₀ rfl
         dsimp only
         split_ifs with hlt
-        · exact hsome x hx' (fun j hj hju => hlt.le.trans (hk2 j hj hju)) le_rfl
-        · exact hsome k₀ hk1 hk2 (not_lt.mp hlt)
+        · exact hsome (Bool.eq_false_iff.mpr hx)
+            (fun j hj hju => hlt.le.trans (hk2 j hj hju)) le_rfl
+        · exact hsome hk1 hk2 (not_lt.mp hlt)
 
 theorem hgArgmin_none {s : HgState n} (h : hgArgmin s = none) :
     ∀ j, vget s.used j = true :=
@@ -283,18 +272,21 @@ theorem hgArgmin_some {s : HgState n} {k : Fin n} (h : hgArgmin s = some k) :
 @[simp] theorem hgDual_tree (s : HgState n) (δ : ℤ) : (hgDual s δ).tree = s.tree := rfl
 @[simp] theorem hgDual_path (s : HgState n) (δ : ℤ) : (hgDual s δ).path = s.path := rfl
 
+@[local grind =]
 theorem hgDual_y (s : HgState n) (δ : ℤ) (i : Fin n) :
     vget (hgDual s δ).y i = if vget s.tree i = true then vget s.y i + δ else vget s.y i := by
-  simp [hgDual, vget]
+  simp [hgDual]
 
+@[local grind =]
 theorem hgDual_z (s : HgState n) (δ : ℤ) (j : Fin n) :
     vget (hgDual s δ).z j = if vget s.used j = true then vget s.z j - δ else vget s.z j := by
-  simp [hgDual, vget]
+  simp [hgDual]
 
+@[local grind =]
 theorem hgDual_minv (s : HgState n) (δ : ℤ) (j : Fin n) :
     vget (hgDual s δ).minv j =
       if vget s.used j = true then vget s.minv j else vget s.minv j - δ := by
-  simp [hgDual, vget]
+  simp [hgDual]
 
 @[simp] theorem hgRelax_y (s : HgState n) (i j₁ : Fin n) : (hgRelax s c i j₁).y = s.y := rfl
 @[simp] theorem hgRelax_z (s : HgState n) (i j₁ : Fin n) : (hgRelax s c i j₁).z = s.z := rfl
@@ -305,18 +297,19 @@ theorem hgDual_minv (s : HgState n) (δ : ℤ) (j : Fin n) :
 @[simp] theorem hgRelax_tree (s : HgState n) (i j₁ : Fin n) :
     (hgRelax s c i j₁).tree = s.tree := rfl
 
+@[local grind =]
 theorem hgRelax_minv (s : HgState n) (i j₁ j : Fin n) :
     vget (hgRelax s c i j₁).minv j =
       if vget s.used j = true then vget s.minv j
       else min (vget s.minv j) (hgRed c s.y s.z i j) := by
-  simp [hgRelax, vget]
+  simp [hgRelax]
 
 theorem hgRelax_path (s : HgState n) (i j₁ j : Fin n) :
     vget (hgRelax s c i j₁).path j =
       if vget s.used j = false ∧ hgRed c s.y s.z i j < vget s.minv j then
         (i, j) :: vget s.path j₁
       else vget s.path j := by
-  simp only [hgRelax, vget, Vector.getElem_ofFn, Fin.eta]
+  simp only [hgRelax, vget_ofFn]
   exact if_congr ((Bool.and_eq_true _ _).to_iff.trans (and_congr (Bool.not_eq_true' _).to_iff
     decide_eq_true_iff)) rfl rfl
 
@@ -327,21 +320,25 @@ theorem hgRelax_path (s : HgState n) (i j₁ j : Fin n) :
 @[simp] theorem hgInit_mate (y z : Vector ℤ n) (mate : Vector (Option (Fin n)) n) (r : Fin n) :
     (hgInit c y z mate r).mate = mate := rfl
 
+@[local simp]
 theorem hgInit_used (y z : Vector ℤ n) (mate : Vector (Option (Fin n)) n) (r j : Fin n) :
     vget (hgInit c y z mate r).used j = false := by
-  simp [hgInit, vget]
+  simp [hgInit]
 
+@[local simp]
 theorem hgInit_tree (y z : Vector ℤ n) (mate : Vector (Option (Fin n)) n) (r i : Fin n) :
     vget (hgInit c y z mate r).tree i = decide (i = r) := by
-  simp [hgInit, vget]
+  simp [hgInit]
 
+@[local simp]
 theorem hgInit_minv (y z : Vector ℤ n) (mate : Vector (Option (Fin n)) n) (r j : Fin n) :
     vget (hgInit c y z mate r).minv j = hgRed c y z r j := by
-  simp [hgInit, vget]
+  simp [hgInit]
 
+@[local simp]
 theorem hgInit_path (y z : Vector ℤ n) (mate : Vector (Option (Fin n)) n) (r j : Fin n) :
     vget (hgInit c y z mate r).path j = [(r, j)] := by
-  simp [hgInit, vget]
+  simp [hgInit]
 
 /-! #### Invariants -/
 
@@ -411,39 +408,37 @@ variable {r : Fin n} {y z : Vector ℤ n} {mate : Vector (Option (Fin n)) n}
   {used tree : Vector Bool n} {minv : Vector ℤ n} {path : Vector (List (Fin n × Fin n)) n}
 
 theorem HgInv.tree_iff_used (h : HgInv c r y z mate used tree minv path) {i j : Fin n}
-    (hm : vget mate j = some i) : vget tree i = true ↔ vget used j = true := by
-  rw [h.tree_iff]
-  refine ⟨?_, fun hj => .inr ⟨j, hj, hm⟩⟩
-  rintro (rfl | ⟨j', hj', hm'⟩)
-  · exact absurd hm (h.root_free j)
-  · rwa [mate_inj h.matching hm hm']
+    (hm : vget mate j = some i) : vget tree i = true ↔ vget used j = true :=
+  (h.tree_iff i).trans
+    ⟨fun hi => hi.elim (fun heq => absurd hm (heq ▸ h.root_free j))
+      fun ⟨_, hj', hm'⟩ => mate_inj h.matching hm hm' ▸ hj',
+     fun hj => .inr ⟨j, hj, hm⟩⟩
 
 theorem HgInv.minv_nonneg (h : HgInv c r y z mate used tree minv path) {j : Fin n}
     (hj : vget used j = false) : 0 ≤ vget minv j := by
-  obtain ⟨e, l, hq⟩ := List.exists_cons_of_ne_nil (h.path_ok j).ne_nil
-  obtain ⟨_, h2⟩ := (h.path_ok j).head e (by simp [hq])
-  rw [hj, ite_eq_right Bool.false_ne_true] at h2
+  obtain ⟨e, _, hq⟩ := List.exists_cons_of_ne_nil (h.path_ok j).ne_nil
+  have h2 := ((h.path_ok j).head e (by simp [hq])).2
+  simp only [hj, Bool.false_eq_true, ↓reduceIte] at h2
   exact h2 ▸ h.feas _ _
 
 private theorem HgPath.mem_cases {used tree : Vector Bool n} {minv : Vector ℤ n} {j : Fin n}
     {q : List (Fin n × Fin n)} (hp : HgPath c y z mate used tree minv r j q) {e : Fin n × Fin n}
     (he : e ∈ q) : e.2 = j ∨ vget used e.2 = true := by
-  obtain ⟨a, l, rfl⟩ := List.exists_cons_of_ne_nil hp.ne_nil
-  rcases List.mem_cons.mp he with rfl | he
-  · exact .inl (hp.head e rfl).1
-  · exact .inr (hp.tail e he).2
+  obtain ⟨_, _, rfl⟩ := List.exists_cons_of_ne_nil hp.ne_nil
+  exact (List.mem_cons.mp he).elim (fun h => .inl (hp.head e (by simp [h])).1)
+    fun h => .inr (hp.tail e h).2
 
 end InvLemmas
 
 /-! #### The dual adjustment -/
 
+@[local grind =]
 private theorem hgRed_dual (s : HgState n) (δ : ℤ) (i j : Fin n) :
     hgRed c (hgDual s δ).y (hgDual s δ).z i j =
       hgRed c s.y s.z i j - (if vget s.tree i = true then δ else 0) +
         (if vget s.used j = true then δ else 0) := by
   unfold hgRed
-  rw [hgDual_y, hgDual_z]
-  split_ifs <;> omega
+  grind
 
 theorem hgInv_dual {r : Fin n} {s : HgState n}
     (h : HgInv c r s.y s.z s.mate s.used s.tree s.minv s.path) {j₁ : Fin n}
@@ -452,29 +447,17 @@ theorem hgInv_dual {r : Fin n} {s : HgState n}
     HgInv c r (hgDual s (vget s.minv j₁)).y (hgDual s (vget s.minv j₁)).z s.mate s.used
       s.tree (hgDual s (vget s.minv j₁)).minv s.path := by
   have hδ : 0 ≤ vget s.minv j₁ := h.minv_nonneg hj₁
-  refine ⟨h.matching, fun i j => ?_, fun i j hm => ?_, h.root_free, h.used_mate, h.tree_iff,
-    fun i j hi hj => ?_, fun j => ?_⟩
-  · rw [hgRed_dual]
-    have := h.feas i j
-    split_ifs with hi hj <;> try omega
-    have := (hmin j (Bool.eq_false_iff.mpr hj)).trans (h.minv_le i j hi (Bool.eq_false_iff.mpr hj))
-    omega
-  · rw [hgRed_dual, h.tight i j hm, if_congr (h.tree_iff_used hm) rfl rfl]
-    split_ifs <;> omega
-  · simp only [hgDual_minv, hgRed_dual, hi, hj, ↓reduceIte, Bool.false_eq_true]
-    have := h.minv_le i j hi hj
-    omega
-  · have hp := h.path_ok j
-    refine ⟨hp.ne_nil, fun e he => ?_, hp.last, hp.chain, hp.nodup_fst, hp.nodup_snd,
-      fun e he => ?_, hp.tree⟩
-    · obtain ⟨h1, h2⟩ := hp.head e he
-      refine ⟨h1, ?_⟩
-      rw [hgRed_dual, h2, ite_eq_left (hp.tree e (List.mem_of_mem_head? he)), hgDual_minv, h1]
-      split_ifs <;> omega
-    · obtain ⟨h1, h2⟩ := hp.tail e he
-      refine ⟨?_, h2⟩
-      rw [hgRed_dual, h1, ite_eq_left (hp.tree e (List.mem_of_mem_tail he)), ite_eq_left h2]
-      omega
+  refine ⟨h.matching,
+    fun i j => by
+      have := fun hi hj => (hmin j hj).trans (h.minv_le i j hi hj)
+      grind [h.feas i j],
+    fun i j hm => by grind [h.tight i j hm, h.tree_iff_used hm],
+    h.root_free, h.used_mate, h.tree_iff,
+    fun i j hi hj => by grind [h.minv_le i j hi hj],
+    fun j => let hp := h.path_ok j
+      ⟨hp.ne_nil, fun e he => by grind [hp.head e he, hp.tree e (List.mem_of_mem_head? he)],
+        hp.last, hp.chain, hp.nodup_fst, hp.nodup_snd,
+        fun e he => by grind [hp.tail e he, hp.tree e (List.mem_of_mem_tail he)], hp.tree⟩⟩
 
 theorem minv_dual_self (s : HgState n) {j₁ : Fin n} (hj₁ : vget s.used j₁ = false) :
     vget (hgDual s (vget s.minv j₁)).minv j₁ = 0 := by
@@ -490,56 +473,43 @@ theorem hgAugment {r : Fin n} {y z : Vector ℤ n} {mate : Vector (Option (Fin n
       matchedLeft (mateMatching (hgApplyEdges mate (vget path j₁))) =
         insert r (matchedLeft (mateMatching mate)) := by
   have hq := h.path_ok j₁
-  have hp : IsAugmentingPath (fun _ => true) (mateMatching mate) (vget path j₁).reverse := by
-    refine ⟨List.reverse_ne_nil_iff.mpr hq.ne_nil, fun _ _ => rfl,
+  have hp : IsAugmentingPath (fun _ => true) (mateMatching mate) (vget path j₁).reverse :=
+    ⟨List.reverse_ne_nil_iff.mpr hq.ne_nil, fun _ _ => rfl,
       by simpa only [List.map_reverse, List.nodup_reverse] using hq.nodup_fst,
       by simpa only [List.map_reverse, List.nodup_reverse] using hq.nodup_snd,
-      fun e he hr => ?_, fun e he hv => ?_, ?_⟩
-    · rw [List.head?_reverse] at he
-      obtain ⟨v, hv⟩ := mem_matchedLeft.mp (hq.last e he ▸ hr)
-      exact h.root_free v (mem_mateMatching.mp hv)
-    · rw [List.getLast?_reverse] at he
-      obtain ⟨u, hu⟩ := mem_matchedRight.mp ((hq.head e he).1 ▸ hv)
-      simp [mem_mateMatching, hfree] at hu
-    · rw [List.isChain_reverse]
-      exact hq.chain.imp fun a b hab => mem_mateMatching.mpr hab
-  have hcompat : ∀ u v, (u, v) ∈ mateMatching mate →
-      (u ∈ matchedLeft (vget path j₁).toFinset ↔ v ∈ matchedRight (vget path j₁).toFinset) := by
-    simpa only [List.toFinset_reverse] using hp.compat_iff h.matching
+      fun e he hr => let ⟨v, hv⟩ := mem_matchedLeft.mp (hq.last e (List.head?_reverse ▸ he) ▸ hr)
+        h.root_free v (mem_mateMatching.mp hv),
+      fun e he hv =>
+        let ⟨_, hu⟩ := mem_matchedRight.mp ((hq.head e (List.getLast?_reverse ▸ he)).1 ▸ hv)
+        by simp [mem_mateMatching, hfree] at hu,
+      List.isChain_reverse.mpr (hq.chain.imp fun _ _ => mem_mateMatching.mpr)⟩
   have hmatch : mateMatching (hgApplyEdges mate (vget path j₁)) =
       augment (mateMatching mate) (vget path j₁).toFinset :=
-    mateMatching_applyEdges mate _ hq.nodup_snd hcompat
-  have hM' : IsMatching (fun _ => true) (augment (mateMatching mate) (vget path j₁).toFinset) := by
-    simpa only [List.toFinset_reverse] using hp.isMatching_augment h.matching
-  refine ⟨⟨hmatch ▸ hM', h.feas, fun i j hm => ?_⟩, ?_⟩
-  · rw [hgApplyEdges, vget_foldl_apply mate _ hq.nodup_snd] at hm
-    rcases hm with hm | ⟨_, hm⟩
-    · obtain ⟨e, l, hql⟩ := List.exists_cons_of_ne_nil hq.ne_nil
-      rw [hql] at hm
-      rcases List.mem_cons.mp hm with rfl | he
-      · simpa [hj₁, hz] using (hq.head (i, j) (by simp [hql])).2
-      · exact (hq.tail (i, j) (by simp [hql, he])).1
-    · exact h.tight i j hm
-  · rw [hmatch, matchedLeft_augment]
-    refine Finset.Subset.antisymm (Finset.union_subset (fun u hu => ?_)
-      (Finset.subset_insert _ _)) (Finset.insert_subset_iff.mpr ⟨?_, Finset.subset_union_right⟩)
-    · rcases hp.matchedLeft_toFinset_subset u (by rwa [List.toFinset_reverse]) with
-        ⟨e, he, rfl⟩ | hu
-      · rw [List.head?_reverse] at he
-        exact Finset.mem_insert.mpr (.inl (hq.last e he))
-      · exact Finset.mem_insert_of_mem hu
-    · obtain ⟨e, he⟩ := Option.ne_none_iff_exists'.mp
-        (mt List.getLast?_eq_none_iff.mp hq.ne_nil)
-      exact Finset.mem_union_left _ (mem_matchedLeft.mpr
-        ⟨e.2, List.mem_toFinset.mpr (hq.last e he ▸ List.mem_of_getLast? he)⟩)
+    mateMatching_applyEdges mate _ hq.nodup_snd
+      (by simpa only [List.toFinset_reverse] using hp.compat_iff h.matching)
+  refine ⟨⟨hmatch ▸ (by simpa only [List.toFinset_reverse] using hp.isMatching_augment h.matching),
+    h.feas, fun i j hm => ((vget_foldl_apply mate _ hq.nodup_snd i j).mp hm).elim
+      (fun hm => let ⟨_, _, hql⟩ := List.exists_cons_of_ne_nil hq.ne_nil
+        (List.mem_cons.mp (hql ▸ hm)).elim
+          (fun h => by simpa [hj₁, hz] using (hq.head (i, j) (by simp [hql, h])).2)
+          fun he => (hq.tail (i, j) (by simp [hql, he])).1)
+      fun hm => h.tight i j hm.2⟩, by
+    rw [hmatch, matchedLeft_augment]
+    exact Finset.Subset.antisymm (Finset.union_subset (fun u hu =>
+        (hp.matchedLeft_toFinset_subset u (by rwa [List.toFinset_reverse])).elim
+          (fun ⟨e, he, h⟩ => Finset.mem_insert.mpr (.inl (h ▸ hq.last e (List.head?_reverse ▸ he))))
+          Finset.mem_insert_of_mem)
+      (Finset.subset_insert _ _)) (Finset.insert_subset_iff.mpr
+        ⟨(let ⟨e, he⟩ := Option.ne_none_iff_exists'.mp (mt List.getLast?_eq_none_iff.mp hq.ne_nil)
+          Finset.mem_union_left _ (mem_matchedLeft.mpr
+            ⟨e.2, List.mem_toFinset.mpr (hq.last e he ▸ List.mem_of_getLast? he)⟩)),
+        Finset.subset_union_right⟩)⟩
 
 /-! #### Growing the tree -/
 
 private theorem vget_vset_true {t : Vector Bool n} {j i : Fin n} :
     vget (vset t j true) i = true ↔ i = j ∨ vget t i = true := by
-  by_cases h : i = j
-  · simp [h]
-  · simp [h, vget_vset_ne _ _ (Ne.symm h)]
+  grind
 
 theorem hgInv_extend {r : Fin n} {s : HgState n}
     (h : HgInv c r s.y s.z s.mate s.used s.tree s.minv s.path) {j₁ i₀ : Fin n}
@@ -553,75 +523,44 @@ theorem hgInv_extend {r : Fin n} {s : HgState n}
     (hgRelax { s with used := vset s.used j₁ true, tree := vset s.tree i₀ true } c i₀ j₁).path
   have hi₀ : vget s.tree i₀ = false := by
     simpa only [hj₁, Bool.false_eq_true, iff_false, Bool.not_eq_true] using h.tree_iff_used hm
-  have hU' : ∀ j, j ≠ j₁ → vget (vset s.used j₁ true) j = vget s.used j := fun j hj =>
-    vget_vset_ne _ _ (Ne.symm hj)
   have hp₁ := h.path_ok j₁
-  -- Every edge of the path of `j₁` is tight and ends at a column of the enlarged tree.
   have htight : ∀ e ∈ vget s.path j₁,
       hgRed c s.y s.z e.1 e.2 = 0 ∧ vget (vset s.used j₁ true) e.2 = true := by
-    intro e he
     obtain ⟨b, l, hql⟩ := List.exists_cons_of_ne_nil hp₁.ne_nil
-    rw [hql] at he
-    rcases List.mem_cons.mp he with rfl | he
-    · have hb := hp₁.head e (by simp [hql])
-      rw [hj₁, hz, ite_self] at hb
-      exact ⟨hb.2, vget_vset_true.mpr (.inl hb.1)⟩
-    · have := hp₁.tail e (by simp [hql, he])
-      exact ⟨this.1, vget_vset_true.mpr (.inr this.2)⟩
-  refine ⟨h.matching, h.feas, h.tight, h.root_free, fun j hj => ?_, fun i => ?_,
-    fun i j hi hj => ?_, fun j => ?_⟩
-  · rcases vget_vset_true.mp hj with rfl | hj
-    · exact ⟨i₀, hm⟩
-    · exact h.used_mate j hj
-  · simp only [vget_vset_true, h.tree_iff, or_and_right, exists_or, exists_eq_left, hm,
-      Option.some.injEq, @eq_comm _ i₀ i]
-    exact or_left_comm
-  · have hjj : j ≠ j₁ := fun hjj => by simp [hjj] at hj
-    simp only [hgRelax_minv, hj, Bool.false_eq_true, ↓reduceIte]
-    rcases vget_vset_true.mp hi with rfl | hi
-    · exact min_le_right _ _
-    · exact (min_le_left _ _).trans (h.minv_le i j hi (by rwa [← hU' j hjj]))
-  · rw [hgRelax_path]
-    dsimp only
-    split_ifs with hc
-    · have hjj : j ≠ j₁ := fun hjj => by simp [hjj] at hc
-      have hjs : vget s.used j = false := by rw [← hU' j hjj]; exact hc.1
-      obtain ⟨b, l, hql⟩ := List.exists_cons_of_ne_nil hp₁.ne_nil
-      refine ⟨List.cons_ne_nil _ _, fun e he => ?_, fun e he => ?_, ?_, ?_, ?_,
-        fun e he => htight e he, fun e he => ?_⟩
-      · cases he
-        simp only [hgRelax_minv, hc.1, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨trivial, (min_eq_right hc.2.le).symm⟩
-      · exact hp₁.last e (by rwa [hql, List.getLast?_cons_cons, ← hql] at he)
-      · rw [hql]
-        exact List.IsChain.cons_cons ((hp₁.head b (by simp [hql])).1.symm ▸ hm) (hql ▸ hp₁.chain)
-      · rw [List.map_cons, List.nodup_cons]
-        refine ⟨fun hmem => ?_, hp₁.nodup_fst⟩
-        obtain ⟨e, he, rfl⟩ := List.mem_map.mp hmem
-        exact Bool.false_ne_true (hi₀.symm.trans (hp₁.tree e he))
-      · rw [List.map_cons, List.nodup_cons]
-        refine ⟨fun hmem => ?_, hp₁.nodup_snd⟩
-        obtain ⟨e, he, rfl⟩ := List.mem_map.mp hmem
-        rcases hp₁.mem_cases he with h1 | h1
-        · exact hjj h1
-        · exact Bool.false_ne_true (hjs.symm.trans h1)
-      · exact vget_vset_true.mpr ((List.mem_cons.mp he).imp (congrArg Prod.fst) (hp₁.tree e))
-    · have hp := h.path_ok j
-      refine ⟨hp.ne_nil, fun e he => ?_, hp.last, hp.chain, hp.nodup_fst, hp.nodup_snd,
-        fun e he => ?_, fun e he => vget_vset_true.mpr (.inr (hp.tree e he))⟩
-      · obtain ⟨h1, h2⟩ := hp.head e he
-        refine ⟨h1, ?_⟩
-        rw [hgRelax_minv]
-        dsimp only
-        obtain rfl | hjj := eq_or_ne j j₁
-        · rw [vget_vset_self, ite_eq_left rfl, h2, hj₁, hz, ite_self]
-        · rw [hU' j hjj] at hc ⊢
-          cases hju : vget s.used j <;>
-            simp only [hju, ite_true, Bool.false_eq_true, ite_false, true_and, not_lt] at h2 hc ⊢
-          · rw [h2, min_eq_left hc]
-          · exact h2
-      · obtain ⟨h1, h2⟩ := hp.tail e he
-        exact ⟨h1, vget_vset_true.mpr (.inr h2)⟩
+    intro e he
+    rcases List.mem_cons.mp (hql ▸ he) with rfl | he
+    · grind [hp₁.head e (by simp [hql])]
+    · grind [hp₁.tail e (by simp [hql, he])]
+  refine ⟨h.matching, h.feas, h.tight, h.root_free,
+    fun j hj => (vget_vset_true.mp hj).elim (· ▸ ⟨i₀, hm⟩) (h.used_mate j),
+    fun i => by
+      simp only [vget_vset_true, h.tree_iff, or_and_right, exists_or, exists_eq_left, hm,
+        Option.some.injEq, @eq_comm _ i₀ i]
+      exact or_left_comm,
+    fun i j hi hj => by
+      have := fun hi' hj' => h.minv_le i j hi' hj'
+      grind,
+    fun j => ?_⟩
+  rw [hgRelax_path]
+  dsimp only
+  split_ifs with hc
+  · obtain ⟨b, l, hql⟩ := List.exists_cons_of_ne_nil hp₁.ne_nil
+    refine ⟨List.cons_ne_nil _ _, fun e he => by grind [Option.some.inj he],
+      fun e he => hp₁.last e (by rwa [hql, List.getLast?_cons_cons, ← hql] at he),
+      hql ▸ List.IsChain.cons_cons ((hp₁.head b (by simp [hql])).1.symm ▸ hm) (hql ▸ hp₁.chain),
+      List.nodup_cons.mpr ⟨fun hmem => by
+        obtain ⟨e, he, heq⟩ := List.mem_map.mp hmem
+        dsimp only at heq
+        exact Bool.false_ne_true (hi₀.symm.trans (heq ▸ hp₁.tree e he)), hp₁.nodup_fst⟩,
+      List.nodup_cons.mpr ⟨fun hmem => by
+        obtain ⟨e, he, heq⟩ := List.mem_map.mp hmem
+        grind [hp₁.mem_cases he], hp₁.nodup_snd⟩,
+      fun e he => htight e he,
+      fun e he => (List.mem_cons.mp he).elim (· ▸ by simp) fun he => by grind [hp₁.tree e he]⟩
+  · have hp := h.path_ok j
+    exact ⟨hp.ne_nil, fun e he => by grind [hp.head e he], hp.last, hp.chain,
+      hp.nodup_fst, hp.nodup_snd, fun e he => by grind [hp.tail e he],
+      fun e he => by grind [hp.tree e he]⟩
 
 @[simp] theorem hgExtend_y (s : HgState n) (j₁ i₀ : Fin n) : (hgExtend c s j₁ i₀).y = s.y := rfl
 @[simp] theorem hgExtend_z (s : HgState n) (j₁ i₀ : Fin n) : (hgExtend c s j₁ i₀).z = s.z := rfl
@@ -641,20 +580,17 @@ theorem hgInv_extend {r : Fin n} {s : HgState n}
 theorem usedCount_le {mate : Vector (Option (Fin n)) n} {used : Vector Bool n}
     (hM : IsMatching (fun _ => true) (mateMatching mate))
     (hu : ∀ j, vget used j = true → ∃ i, vget mate j = some i) :
-    usedCount used ≤ (mateMatching mate).card := by
-  rw [← card_matchedRight hM]
-  refine Finset.card_le_card fun j hj => ?_
-  obtain ⟨i, hi⟩ := hu j (Finset.mem_filter.mp hj).2
-  exact mem_matchedRight.mpr ⟨i, mem_mateMatching.mpr hi⟩
+    usedCount used ≤ (mateMatching mate).card :=
+  card_matchedRight hM ▸ Finset.card_le_card fun j hj =>
+    let ⟨i, hi⟩ := hu j (Finset.mem_filter.mp hj).2
+    mem_matchedRight.mpr ⟨i, mem_mateMatching.mpr hi⟩
 
 theorem usedCount_vset {used : Vector Bool n} {j₁ : Fin n}
     (hj₁ : vget used j₁ = false) : usedCount (vset used j₁ true) = usedCount used + 1 := by
-  unfold usedCount
-  rw [← Finset.card_insert_of_notMem (s := Finset.univ.filter fun j => vget used j = true)
-    (a := j₁) (by simp [hj₁])]
-  congr 1
-  ext j
-  simp [vget_vset_true]
+  have heq : (Finset.univ.filter fun j => vget (vset used j₁ true) j = true) =
+      insert j₁ (Finset.univ.filter fun j => vget used j = true) :=
+    Finset.ext fun _ => by simp [vget_vset_true]
+  simpa [usedCount, heq] using Finset.card_insert_of_notMem (by simp [hj₁])
 
 theorem usedCount_all {used : Vector Bool n} (h : ∀ j, vget used j = true) :
     usedCount used = n := by
@@ -662,22 +598,20 @@ theorem usedCount_all {used : Vector Bool n} (h : ∀ j, vget used j = true) :
 
 theorem card_lt_of_root_free {mate : Vector (Option (Fin n)) n}
     (hM : IsMatching (fun _ => true) (mateMatching mate)) {r : Fin n}
-    (hr : ∀ j, vget mate j ≠ some r) : (mateMatching mate).card < n := by
-  rw [← card_matchedLeft hM]
-  have : r ∉ matchedLeft (mateMatching mate) := fun h =>
-    (mem_matchedLeft.mp h).elim fun v hv => hr v (mem_mateMatching.mp hv)
-  simpa using Finset.card_lt_univ_of_notMem this
+    (hr : ∀ j, vget mate j ≠ some r) : (mateMatching mate).card < n :=
+  card_matchedLeft hM ▸ by
+    simpa using Finset.card_lt_univ_of_notMem (s := matchedLeft (mateMatching mate))
+      fun h => (mem_matchedLeft.mp h).elim fun v hv => hr v (mem_mateMatching.mp hv)
 
 theorem exists_free_col_of_root_free {mate : Vector (Option (Fin n)) n}
     (hM : IsMatching (fun _ => true) (mateMatching mate)) {r : Fin n}
     (hr : ∀ j, vget mate j ≠ some r) : ∃ j : Fin n, vget mate j = none := by
   by_contra! hall
   have hlt := card_matchedRight hM ▸ card_lt_of_root_free hM hr
-  have huniv : matchedRight (mateMatching mate) = Finset.univ :=
-    Finset.eq_univ_of_forall fun j =>
-      let ⟨i, hi⟩ := Option.ne_none_iff_exists'.mp (hall j)
-      mem_matchedRight.mpr ⟨i, mem_mateMatching.mpr hi⟩
-  simp [huniv] at hlt
+  have : matchedRight (mateMatching mate) = Finset.univ := Finset.eq_univ_of_forall fun j =>
+    let ⟨i, hi⟩ := Option.ne_none_iff_exists'.mp (hall j)
+    mem_matchedRight.mpr ⟨i, mem_mateMatching.mpr hi⟩
+  simp [this] at hlt
 
 /-! #### The loop, the phase and the rows -/
 
@@ -686,19 +620,17 @@ private theorem hgLoop_spec {r : Fin n} :
       (mateMatching s.mate).card < fuel + usedCount s.used →
       HgOuter c (hgLoop c fuel s).y (hgLoop c fuel s).z (hgLoop c fuel s).mate ∧
         matchedLeft (mateMatching (hgLoop c fuel s).mate) =
-          insert r (matchedLeft (mateMatching s.mate)) := by
-  intro fuel s h hfuel
-  induction fuel generalizing s with
-  | zero =>
+          insert r (matchedLeft (mateMatching s.mate))
+  | 0, _, h, hfuel => by
     have := usedCount_le h.matching h.used_mate
     omega
-  | succ fuel ih =>
+  | fuel + 1, s, h, hfuel => by
     simp only [hgLoop]
     cases ha : hgArgmin s with
     | none =>
-      have h1 := usedCount_all (hgArgmin_none ha)
-      have h2 := usedCount_le h.matching h.used_mate
-      have h3 := card_lt_of_root_free h.matching h.root_free
+      have := usedCount_all (hgArgmin_none ha)
+      have := usedCount_le h.matching h.used_mate
+      have := card_lt_of_root_free h.matching h.root_free
       omega
     | some j₁ =>
       obtain ⟨hj₁, hmin⟩ := hgArgmin_some ha
@@ -706,10 +638,9 @@ private theorem hgLoop_spec {r : Fin n} :
       have hz := minv_dual_self s hj₁
       simp only [hgDual_mate]
       cases hm : vget s.mate j₁ with
-      | none =>
-        exact hgAugment hD hj₁ hz hm
+      | none => exact hgAugment hD hj₁ hz hm
       | some i₀ =>
-        refine ih _ (hgInv_extend (s := hgDual s (vget s.minv j₁)) hD hj₁ hz hm) ?_
+        refine hgLoop_spec fuel _ (hgInv_extend (s := hgDual s (vget s.minv j₁)) hD hj₁ hz hm) ?_
         rw [hgExtend_used, hgDual_used, usedCount_vset hj₁, hgExtend_mate, hgDual_mate]
         omega
 
@@ -718,18 +649,14 @@ theorem hgInv_init {y z : Vector ℤ n} {mate : Vector (Option (Fin n)) n} {r : 
     HgInv c r (hgInit c y z mate r).y (hgInit c y z mate r).z
       (hgInit c y z mate r).mate (hgInit c y z mate r).used
       (hgInit c y z mate r).tree (hgInit c y z mate r).minv
-      (hgInit c y z mate r).path := by
-  rw [hgInit_y, hgInit_z, hgInit_mate]
-  refine ⟨h.matching, h.feas, h.tight, fun j hj => hr ?_, fun j hj => ?_, fun i => ?_,
-    fun i j hi _ => ?_, fun j => ?_⟩
-  · exact mem_matchedLeft.mpr ⟨j, mem_mateMatching.mpr hj⟩
-  · simp [hgInit_used] at hj
-  · simp [hgInit_tree, hgInit_used]
-  · rw [hgInit_tree, decide_eq_true_eq] at hi
-    rw [hi, hgInit_minv]
-  · rw [hgInit_path]
-    refine ⟨List.cons_ne_nil _ _, ?_, ?_, List.isChain_singleton _, ?_, ?_, ?_, ?_⟩ <;>
-      simp [hgInit_used, hgInit_minv, hgInit_tree]
+      (hgInit c y z mate r).path :=
+  ⟨h.matching, h.feas, h.tight, fun j hj => hr (mem_matchedLeft.mpr ⟨j, mem_mateMatching.mpr hj⟩),
+    fun _ hj => by simp at hj, fun _ => by simp,
+    fun _ _ hi _ => by simp_all,
+    fun _ => by
+      rw [hgInit_path]
+      exact ⟨List.cons_ne_nil _ _, by simp, by simp, List.isChain_singleton _,
+        by simp, by simp, by simp, by simp⟩⟩
 
 private theorem hgPhase_spec {y z : Vector ℤ n} {mate : Vector (Option (Fin n)) n} {r : Fin n}
     (h : HgOuter c y z mate) (hr : r ∉ matchedLeft (mateMatching mate)) :
@@ -737,33 +664,25 @@ private theorem hgPhase_spec {y z : Vector ℤ n} {mate : Vector (Option (Fin n)
       matchedLeft (mateMatching (hgPhase c y z mate r).mate) =
         insert r (matchedLeft (mateMatching mate)) := by
   have hI := hgInv_init h hr
-  have hlt := card_lt_of_root_free h.matching (r := r) (fun j hj => hr
-    (mem_matchedLeft.mpr ⟨j, mem_mateMatching.mpr hj⟩))
-  have h0 : usedCount (hgInit c y z mate r).used = 0 := by simp [usedCount, hgInit_used]
-  exact hgLoop_spec n _ hI (by rw [h0, hgInit_mate]; omega)
+  have := card_lt_of_root_free h.matching hI.root_free
+  exact hgLoop_spec n _ hI (by simp [usedCount]; omega)
 
 private theorem hgRows_spec :
     ∀ (rows : List (Fin n)) (s : HgState n), rows.Nodup → HgOuter c s.y s.z s.mate →
       (∀ r ∈ rows, r ∉ matchedLeft (mateMatching s.mate)) →
       HgOuter c (hgRows c rows s).y (hgRows c rows s).z (hgRows c rows s).mate ∧
         matchedLeft (mateMatching (hgRows c rows s).mate) =
-          rows.toFinset ∪ matchedLeft (mateMatching s.mate) := by
-  intro rows s hnd h hfree
-  induction rows generalizing s with
-  | nil =>
+          rows.toFinset ∪ matchedLeft (mateMatching s.mate)
+  | [], _, _, h, _ => by
     simpa only [hgRows, List.toFinset_nil, Finset.empty_union, and_true] using h
-  | cons r rs ih =>
-    rw [List.nodup_cons] at hnd
+  | r :: rs, s, hnd, h, hfree => by
+    obtain ⟨hr, hnd'⟩ := List.nodup_cons.mp hnd
     obtain ⟨hO, hL⟩ := hgPhase_spec h (hfree r List.mem_cons_self)
-    obtain ⟨hO', hL'⟩ := ih (hgPhase c s.y s.z s.mate r) hnd.2 hO (by
-      intro r' hr' hmem
-      rw [hL, Finset.mem_insert] at hmem
-      rcases hmem with rfl | hmem
-      · exact hnd.1 hr'
-      · exact hfree r' (List.mem_cons_of_mem _ hr') hmem)
-    simp only [hgRows]
-    refine ⟨hO', ?_⟩
-    rw [hL', hL, List.toFinset_cons, Finset.union_insert, Finset.insert_union]
+    obtain ⟨hO', hL'⟩ := hgRows_spec rs _ hnd' hO fun r' hr' hmem =>
+      (Finset.mem_insert.mp (hL ▸ hmem)).elim (fun h : r' = r => hr (h ▸ hr'))
+        (hfree r' (List.mem_cons_of_mem _ hr'))
+    exact ⟨hO', by simp only [hgRows, hL', hL, List.toFinset_cons, Finset.union_insert,
+      Finset.insert_union]⟩
 
 /-! #### Bounded potential and predecessor-array invariants -/
 
@@ -801,17 +720,15 @@ structure HgStepInv (c : Fin n × Fin n → ℤ) (W : ℕ) (r : Fin n) (s : HgSt
 theorem hgStepInv_init {W : ℕ} {y z : Vector ℤ n} {mate : Vector (Option (Fin n)) n} {r : Fin n}
     (hc : ∀ u v, 0 ≤ c (u, v) ∧ c (u, v) ≤ W)
     (h : HgOuterBound c W y z mate) (hr : r ∉ matchedLeft (mateMatching mate)) :
-    HgStepInv c W r (hgInit c y z mate r) (fun _ => r) := by
-  have hI := hgInv_init h.toHgOuter hr
-  refine ⟨hI, h.y_bounds, h.z_bounds, h.free_z_zero, fun j => ?_, fun j => by simp [hgInit_path],
-    fun j _ => by simp [hgInit_path], fun j j' hm => absurd hm (hI.root_free j')⟩
-  rw [hgInit_minv]
-  refine ⟨h.feas r j, ?_⟩
-  have := (h.y_bounds r).1
-  have := (h.z_bounds j).1
-  have := (hc r j).2
-  unfold hgRed
-  omega
+    HgStepInv c W r (hgInit c y z mate r) (fun _ => r) :=
+  let hI := hgInv_init h.toHgOuter hr
+  ⟨hI, h.y_bounds, h.z_bounds, h.free_z_zero, fun j => ⟨by simpa using h.feas r j, by
+      have := (h.y_bounds r).1
+      have := (h.z_bounds j).1
+      have := (hc r j).2
+      simp only [hgInit_minv, hgRed]
+      omega⟩,
+    fun _ => by simp, fun _ _ => by simp, fun _ j' hm => absurd hm (hI.root_free j')⟩
 
 theorem hgStepInv_dual {W : ℕ} {r : Fin n} {s : HgState n} {bestRow : Fin n → Fin n}
     (hc : ∀ u v, 0 ≤ c (u, v) ∧ c (u, v) ≤ W)
@@ -821,43 +738,25 @@ theorem hgStepInv_dual {W : ℕ} {r : Fin n} {s : HgState n} {bestRow : Fin n �
     HgStepInv c W r (hgDual s (vget s.minv j₁)) bestRow := by
   have hD := hgInv_dual h.toHgInv hj₁ hmin
   have hδ : 0 ≤ vget s.minv j₁ := h.toHgInv.minv_nonneg hj₁
-  have hfree_z : ∀ j, vget (hgDual s (vget s.minv j₁)).mate j = none →
+  have hfree_z (j : Fin n) (hm : vget (hgDual s (vget s.minv j₁)).mate j = none) :
       vget (hgDual s (vget s.minv j₁)).z j = 0 := by
-    intro j hm
-    rw [hgDual_mate] at hm
-    rw [hgDual_z, h.free_z_zero j hm]
-    split_ifs with hu
-    · simpa [hm] using h.used_mate j hu
-    · rfl
+    have : vget s.used j ≠ true := fun hu => let ⟨_, hi⟩ := h.used_mate j hu; by simp_all
+    grind [h.free_z_zero j hm]
   obtain ⟨j_free, hj_free⟩ := exists_free_col_of_root_free h.matching h.root_free
-  have hz_free : vget (hgDual s (vget s.minv j₁)).z j_free = 0 := hfree_z j_free hj_free
-  have hy_bounds : ∀ i, 0 ≤ vget (hgDual s (vget s.minv j₁)).y i ∧
+  have hz_free := hfree_z j_free hj_free
+  have hy_bounds (i : Fin n) : 0 ≤ vget (hgDual s (vget s.minv j₁)).y i ∧
       vget (hgDual s (vget s.minv j₁)).y i ≤ W := by
-    intro i
     have hf := hD.feas i j_free
     unfold hgRed at hf
-    have := (h.y_bounds i).1
-    have := (hc i j_free).2
-    exact ⟨by rw [hgDual_y]; split_ifs <;> omega, by omega⟩
-  have hz_bounds : ∀ j, -(W : ℤ) ≤ vget (hgDual s (vget s.minv j₁)).z j ∧
-      vget (hgDual s (vget s.minv j₁)).z j ≤ 0 := by
-    intro j
-    refine ⟨?_, by rw [hgDual_z]; have := (h.z_bounds j).2; split_ifs <;> omega⟩
-    cases hm : vget s.mate j with
-    | none => rw [hfree_z j hm]; omega
-    | some i =>
-      have ht := hD.tight i j hm
-      unfold hgRed at ht
-      have := (hy_bounds i).2
-      have := (hc i j).1
-      omega
-  refine ⟨hD, hy_bounds, hz_bounds, hfree_z, fun j => ?_, h.head_eq, h.tail_root, h.tail_mate⟩
-  rw [hgDual_minv]
-  have := h.minv_bounds j
-  split_ifs with hu
-  · exact this
-  · have := hmin j (by simpa using hu)
-    omega
+    grind [(h.y_bounds i).1, (hc i j_free).2]
+  refine ⟨hD, hy_bounds, fun j => ⟨?_, by grind [(h.z_bounds j).2]⟩, hfree_z,
+    fun j => by grind [h.minv_bounds j, hmin j], h.head_eq, h.tail_root, h.tail_mate⟩
+  cases hm : vget s.mate j with
+  | none => exact hfree_z j hm ▸ by omega
+  | some i =>
+    have ht := hD.tight i j hm
+    unfold hgRed at ht
+    grind [(hy_bounds i).2, (hc i j).1]
 
 theorem hgStepInv_extend {W : ℕ} {r : Fin n} {s : HgState n} {bestRow : Fin n → Fin n}
     (hc : ∀ u v, 0 ≤ c (u, v) ∧ c (u, v) ≤ W)
@@ -866,78 +765,64 @@ theorem hgStepInv_extend {W : ℕ} {r : Fin n} {s : HgState n} {bestRow : Fin n 
     HgStepInv c W r (hgExtend c s j₁ i₀)
       (fun j => if vget (vset s.used j₁ true) j = false ∧ hgRed c s.y s.z i₀ j < vget s.minv j
         then i₀ else bestRow j) := by
-  have hE := hgInv_extend h.toHgInv hj₁ hz hm
-  have hpath_used : ∀ j', vget s.used j' = true →
-      vget (hgExtend c s j₁ i₀).path j' = vget s.path j' := fun j' hj' => by
-    simp [hgExtend, hgRelax_path, vget_vset_true, hj']
-  have hpath_j₁ : vget (hgExtend c s j₁ i₀).path j₁ = vget s.path j₁ := by
-    simp [hgExtend, hgRelax_path]
-  refine ⟨hE, h.y_bounds, h.z_bounds, h.free_z_zero, fun j => ?_, fun j => ?_,
-    fun j hbr => ?_, fun j j' hm' => ?_⟩
-  · let _ := hc
-    simp only [hgExtend, hgRelax_minv]
-    have hmb := h.minv_bounds j
-    split_ifs
-    · exact hmb
-    · exact ⟨le_min hmb.1 (h.feas i₀ j), (min_le_left _ _).trans hmb.2⟩
-  · simp only [hgExtend, hgRelax_path]
-    split_ifs
-    · rfl
-    · exact h.head_eq j
-  · simp only [hgExtend, hgRelax_path] at hbr ⊢
-    split_ifs at hbr ⊢
-    · exact absurd (hbr ▸ hm) (h.root_free j₁)
-    · exact h.tail_root j hbr
-  · simp only [hgExtend] at *
-    rw [hgRelax_path]
-    dsimp only at *
-    split_ifs with hcond
-    · rw [ite_eq_left hcond] at hm'
-      obtain rfl := mate_inj h.matching hm' hm
-      simpa only [List.tail_cons, hgExtend] using hpath_j₁.symm
-    · rw [ite_eq_right hcond] at hm'
-      have htree := (h.path_ok j).tree _ (List.mem_of_mem_head? (h.head_eq j))
-      rw [h.tail_mate j j' hm']
-      exact (hpath_used j' ((h.toHgInv.tree_iff_used hm').mp htree)).symm
+  have _ := hc
+  refine ⟨hgInv_extend h.toHgInv hj₁ hz hm, h.y_bounds, h.z_bounds, h.free_z_zero,
+    fun j => by
+      simp only [hgExtend]
+      grind [h.minv_bounds j, h.feas i₀ j],
+    fun j => by
+      simp only [hgExtend, hgRelax_path]
+      split_ifs <;> [rfl; exact h.head_eq j],
+    fun j hbr => by
+      simp only [hgExtend, hgRelax_path] at hbr ⊢
+      split_ifs at hbr ⊢
+      · exact absurd (hbr ▸ hm) (h.root_free j₁)
+      · exact h.tail_root j hbr,
+    fun j j' hm' => ?_⟩
+  simp only [hgExtend] at hm' ⊢
+  rw [hgRelax_path]
+  dsimp only at *
+  split_ifs with hcond
+  · rw [ite_eq_left hcond] at hm'
+    simp [mate_inj h.matching hm' hm, hgRelax_path]
+  · rw [ite_eq_right hcond] at hm'
+    have htree := (h.path_ok j).tree _ (List.mem_of_mem_head? (h.head_eq j))
+    rw [h.tail_mate j j' hm']
+    simp [hgRelax_path, vget_vset_true, (h.toHgInv.tree_iff_used hm').mp htree]
 
 private theorem vget_hgApplyEdges_eq_none {mate : Vector (Option (Fin n)) n}
     {es : List (Fin n × Fin n)} {j : Fin n}
     (h : vget (hgApplyEdges mate es) j = none) : vget mate j = none := by
   induction es generalizing mate with
   | nil => exact h
-  | cons e es ih =>
-    have hm := ih h
-    rcases eq_or_ne j e.2 with rfl | hje
-    · simp at hm
-    · rwa [vget_vset_ne _ _ hje.symm] at hm
+  | cons _ _ ih => grind [ih h]
 
 theorem hgOuterBound_augment {W : ℕ} {r : Fin n} {s : HgState n} {bestRow : Fin n → Fin n}
     (h : HgStepInv c W r s bestRow) {j₁ : Fin n} (hj₁ : vget s.used j₁ = false)
     (hz : vget s.minv j₁ = 0) (hfree : vget s.mate j₁ = none) :
     HgOuterBound c W s.y s.z (hgApplyEdges s.mate (vget s.path j₁)) ∧
       matchedLeft (mateMatching (hgApplyEdges s.mate (vget s.path j₁))) =
-        insert r (matchedLeft (mateMatching s.mate)) := by
-  obtain ⟨hO, hL⟩ := hgAugment h.toHgInv hj₁ hz hfree
-  exact ⟨⟨hO, h.y_bounds, h.z_bounds, fun j hm => h.free_z_zero j (vget_hgApplyEdges_eq_none hm)⟩,
-    hL⟩
+        insert r (matchedLeft (mateMatching s.mate)) :=
+  let ⟨hO, hL⟩ := hgAugment h.toHgInv hj₁ hz hfree
+  ⟨⟨hO, h.y_bounds, h.z_bounds, fun j hm => h.free_z_zero j (vget_hgApplyEdges_eq_none hm)⟩, hL⟩
 
 theorem HgStepInv.path_eq_singleton {W : ℕ} {r : Fin n} {s : HgState n}
     {bestRow : Fin n → Fin n} (h : HgStepInv c W r s bestRow) {j : Fin n}
     (hfree : ∀ j', vget s.mate j' ≠ some (bestRow j)) :
     vget s.path j = [(bestRow j, j)] := by
-  obtain ⟨e, l, hql⟩ := List.exists_cons_of_ne_nil (h.path_ok j).ne_nil
-  obtain rfl : e = (bestRow j, j) := by simpa [hql] using h.head_eq j
-  have htree := (h.path_ok j).tree _ (List.mem_of_mem_head? (h.head_eq j))
-  have hbr : bestRow j = r :=
-    ((h.tree_iff _).mp htree).elim id fun ⟨j', _, hm⟩ => absurd hm (hfree j')
+  obtain ⟨_, _, hql⟩ := List.exists_cons_of_ne_nil (h.path_ok j).ne_nil
+  obtain rfl : _ = (bestRow j, j) := by simpa [hql] using h.head_eq j
+  have hbr : bestRow j = r := ((h.tree_iff _).mp
+    ((h.path_ok j).tree _ (List.mem_of_mem_head? (h.head_eq j)))).elim id
+      fun ⟨_, _, hm⟩ => absurd hm (hfree _)
   simpa [hql] using congrArg ((bestRow j, j) :: ·) (h.tail_root j hbr)
 
 theorem HgStepInv.path_eq_cons {W : ℕ} {r : Fin n} {s : HgState n}
     {bestRow : Fin n → Fin n} (h : HgStepInv c W r s bestRow) {j j' : Fin n}
     (hm : vget s.mate j' = some (bestRow j)) :
     vget s.path j = (bestRow j, j) :: vget s.path j' := by
-  obtain ⟨e, l, hql⟩ := List.exists_cons_of_ne_nil (h.path_ok j).ne_nil
-  obtain rfl : e = (bestRow j, j) := by simpa [hql] using h.head_eq j
+  obtain ⟨_, _, hql⟩ := List.exists_cons_of_ne_nil (h.path_ok j).ne_nil
+  obtain rfl : _ = (bestRow j, j) := by simpa [hql] using h.head_eq j
   simpa [hql] using congrArg ((bestRow j, j) :: ·) (h.tail_mate j j' hm)
 
 theorem HgStepInv.length_path_le {W : ℕ} {r : Fin n} {s : HgState n}
@@ -972,24 +857,17 @@ theorem hgRowMin_bounds {c : Fin n × Fin n → ℤ} {W : ℕ}
   exact ⟨(hc u u).1, fun v _ => (hc u v).1⟩
 
 theorem hgOuter_start (c : Fin n × Fin n → ℤ) :
-    HgOuter c (Vector.ofFn (hgRowMin c)) (Vector.replicate n 0) (Vector.replicate n none) := by
-  refine ⟨⟨fun _ _ => rfl, fun u v₁ v₂ h₁ _ => ?_, fun u₁ u₂ v h₁ _ => ?_⟩,
-    fun i j => ?_, fun i j hm => ?_⟩
-  · simp [vget_replicate] at h₁
-  · simp [vget_replicate] at h₁
-  · have := hgRowMin_le c i j
-    simp only [hgRed, vget, Vector.getElem_ofFn, Fin.eta, Vector.getElem_replicate]
-    omega
-  · simp [vget_replicate] at hm
+    HgOuter c (Vector.ofFn (hgRowMin c)) (Vector.replicate n 0) (Vector.replicate n none) :=
+  ⟨⟨fun _ _ => rfl, fun _ _ _ h _ => by simp at h, fun _ _ _ h _ => by simp at h⟩,
+    fun i j => by have := hgRowMin_le c i j; simp only [hgRed, vget_ofFn, vget_replicate]; omega,
+    fun _ _ hm => by simp at hm⟩
 
 theorem hgOuterBound_start {c : Fin n × Fin n → ℤ} {W : ℕ}
     (hc : ∀ u v, 0 ≤ c (u, v) ∧ c (u, v) ≤ W) :
     HgOuterBound c W (Vector.ofFn (hgRowMin c)) (Vector.replicate n 0)
-      (Vector.replicate n none) := by
-  refine ⟨hgOuter_start c, fun i => ?_, fun j => ?_, fun j _ => ?_⟩
-  · simpa only [vget, Vector.getElem_ofFn, Fin.eta] using hgRowMin_bounds hc i
-  · simp [vget]
-  · simp [vget]
+      (Vector.replicate n none) :=
+  ⟨hgOuter_start c, fun i => by simpa using hgRowMin_bounds hc i, fun _ => by simp,
+    fun _ _ => by simp⟩
 
 private theorem hg_final {c : Fin n × Fin n → ℤ} {s : HgState n}
     (h : HgOuter c s.y s.z s.mate) (hL : matchedLeft (mateMatching s.mate) = Finset.univ) :
@@ -998,21 +876,21 @@ private theorem hg_final {c : Fin n × Fin n → ℤ} {s : HgState n}
       IsFeasiblePotential (fun _ => true) c (vget s.y) (vget s.z) ∧
       matchingCost c ((List.finRange n).foldl (hkMatchingStep s.mate) ∅) =
         ∑ u, vget s.y u + ∑ v, vget s.z v := by
-  have hM : (List.finRange n).foldl (hkMatchingStep s.mate) ∅ = mateMatching s.mate := by
-    ext ⟨u, v⟩
-    rw [mem_foldl_hkMatchingStep, mem_mateMatching]
-    simp
-  rw [hM]
-  have hR : matchedRight (mateMatching s.mate) = Finset.univ := by
-    refine Finset.eq_univ_of_card _ ?_
-    rw [card_matchedRight h.matching, ← card_matchedLeft h.matching, hL, Finset.card_univ]
-  have hP : IsPerfectMatching (fun _ => true) (mateMatching s.mate) := ⟨h.matching, hL, hR⟩
-  have hf : IsFeasiblePotential (fun _ => true) c (vget s.y) (vget s.z) := fun u v _ =>
-    sub_nonneg.mp (sub_sub (c (u, v)) (vget s.y u) (vget s.z v) ▸ h.feas u v)
-  have ht : ∀ e ∈ mateMatching s.mate, vget s.y e.1 + vget s.z e.2 = c e := fun ⟨u, v⟩ he =>
-    (sub_eq_zero.mp (sub_sub (c (u, v)) (vget s.y u) (vget s.z v) ▸
-      h.tight u v (mem_mateMatching.mp he))).symm
-  exact ⟨hP.isMinCostPerfectMatching_of_tight hf ht, hf,
+  have hM : (List.finRange n).foldl (hkMatchingStep s.mate) ∅ = mateMatching s.mate :=
+    Finset.ext fun ⟨_, _⟩ => by simp [mem_foldl_hkMatchingStep]
+  have hP : IsPerfectMatching (fun _ => true) (mateMatching s.mate) :=
+    ⟨h.matching, hL, Finset.eq_univ_of_card _
+      (by rw [card_matchedRight h.matching, ← card_matchedLeft h.matching, hL, Finset.card_univ])⟩
+  have hf : IsFeasiblePotential (fun _ => true) c (vget s.y) (vget s.z) := fun u v _ => by
+    have := h.feas u v
+    unfold hgRed at this
+    omega
+  have ht : ∀ e ∈ mateMatching s.mate, vget s.y e.1 + vget s.z e.2 = c e := fun ⟨u, v⟩ he => by
+    have := h.tight u v (mem_mateMatching.mp he)
+    unfold hgRed at this
+    dsimp only
+    omega
+  exact hM ▸ ⟨hP.isMinCostPerfectMatching_of_tight hf ht, hf,
     ((hP.potential_eq_cost_iff hf).mpr ht).symm⟩
 
 private theorem hungarian_rows (c : Fin n × Fin n → ℤ) :
@@ -1024,14 +902,11 @@ private theorem hungarian_rows (c : Fin n × Fin n → ℤ) :
         (Vector.replicate n 0) (Vector.replicate n none))).mate ∧
     matchedLeft (mateMatching (hgRows c (List.finRange n) (hgStartState
         (Vector.ofFn (hgRowMin c)) (Vector.replicate n 0) (Vector.replicate n none))).mate) =
-      Finset.univ := by
-  obtain ⟨hO, hL⟩ := hgRows_spec (c := c) (List.finRange n) (hgStartState
-    (Vector.ofFn (hgRowMin c)) (Vector.replicate n 0) (Vector.replicate n none))
-    (List.nodup_finRange n) (hgOuter_start c)
-    (fun r _ hr => by
-      obtain ⟨v, hv⟩ := mem_matchedLeft.mp hr
-      simp [hgStartState, mem_mateMatching, vget_replicate] at hv)
-  exact ⟨hO, hL ▸ Finset.eq_univ_of_forall fun u => Finset.mem_union_left _ (by simp)⟩
+      Finset.univ :=
+  let ⟨hO, hL⟩ := hgRows_spec (c := c) (List.finRange n) _ (List.nodup_finRange n)
+    (hgOuter_start c) fun _ _ hr => let ⟨_, hv⟩ := mem_matchedLeft.mp hr
+      by simp [hgStartState] at hv
+  ⟨hO, hL ▸ Finset.eq_univ_of_forall fun _ => Finset.mem_union_left _ (by simp)⟩
 
 /-- **Correctness of the Hungarian method.** The output is a minimum-cost perfect matching of the
 complete bipartite graph on `Fin n × Fin n`, the output potentials are feasible, and the cost of
@@ -1050,21 +925,18 @@ private def shiftHgState (S : ℤ) (s : HgState n) : HgState n :=
 
 private theorem hgRowMin_add_const (c : Fin n × Fin n → ℤ) (S : ℤ) (u : Fin n) :
     hgRowMin (fun e => c e + S) u = hgRowMin c u + S := by
-  have aux : ∀ (l : List (Fin n)) (a : ℤ),
+  let rec aux : ∀ (l : List (Fin n)) (a : ℤ),
       l.foldl (fun a v => min a (c (u, v) + S)) (a + S) =
-        l.foldl (fun a v => min a (c (u, v))) a + S := by
-    intro l
-    induction l with
-    | nil => intro a; rfl
-    | cons x l ih =>
-      intro a
-      have hm : min (a + S) (c (u, x) + S) = min a (c (u, x)) + S := by omega
-      simpa only [List.foldl_cons, hm] using ih (min a (c (u, x)))
+        l.foldl (fun a v => min a (c (u, v))) a + S
+    | [], _ => rfl
+    | x :: l, a => by
+      simpa [show min (a + S) (c (u, x) + S) = min a (c (u, x)) + S by omega]
+        using aux l (min a (c (u, x)))
   exact aux (List.finRange n) (c (u, u))
 
 private theorem hgRed_add_const (c : Fin n × Fin n → ℤ) (S : ℤ) (y z : Vector ℤ n) (u v : Fin n) :
     hgRed (fun e => c e + S) (y.map (· + S)) z u v = hgRed c y z u v := by
-  simp only [hgRed, vget, Vector.getElem_map]
+  simp only [hgRed, vget_map]
   omega
 
 private theorem hgArgmin_shiftHgState (S : ℤ) (s : HgState n) :
@@ -1091,40 +963,31 @@ private theorem hgInit_add_const (c : Fin n × Fin n → ℤ) (S : ℤ) (y z : V
 
 private theorem hgLoop_add_const (c : Fin n × Fin n → ℤ) (S : ℤ) :
     ∀ (fuel : ℕ) (s : HgState n),
-      hgLoop (fun e => c e + S) fuel (shiftHgState S s) = shiftHgState S (hgLoop c fuel s) := by
-  intro fuel
-  induction fuel with
-  | zero => intro s; rfl
-  | succ fuel ih =>
-    intro s
-    unfold hgLoop
-    rw [hgArgmin_shiftHgState]
+      hgLoop (fun e => c e + S) fuel (shiftHgState S s) = shiftHgState S (hgLoop c fuel s)
+  | 0, _ => rfl
+  | fuel + 1, s => by
+    simp only [hgLoop, hgArgmin_shiftHgState]
     cases hgArgmin s with
     | none => rfl
     | some j₁ =>
-      dsimp only
-      rw [hgDual_shiftHgState]
-      change (match vget (hgDual s (vget s.minv j₁)).mate j₁ with
-        | none => _ | some i₀ => _) = _
-      rw [hgDual_mate]
+      simp only [hgDual_shiftHgState, show (shiftHgState S s).minv = s.minv from rfl]
+      change (match vget s.mate j₁ with | none => _ | some _ => _) =
+        shiftHgState S (match vget s.mate j₁ with | none => _ | some _ => _)
       cases vget s.mate j₁ with
       | none => rfl
       | some i₀ =>
         dsimp only
-        rw [hgExtend_shiftHgState, ih]; rfl
+        rw [hgExtend_shiftHgState, hgLoop_add_const]
 
 private theorem hgRows_add_const (c : Fin n × Fin n → ℤ) (S : ℤ) :
     ∀ (rows : List (Fin n)) (s : HgState n),
-      hgRows (fun e => c e + S) rows (shiftHgState S s) = shiftHgState S (hgRows c rows s) := by
-  intro rows
-  induction rows with
-  | nil => intro s; rfl
-  | cons r rs ih =>
-    intro s
+      hgRows (fun e => c e + S) rows (shiftHgState S s) = shiftHgState S (hgRows c rows s)
+  | [], _ => rfl
+  | r :: rs, s => by
     simp only [hgRows, hgPhase]
     change hgRows (fun e => c e + S) rs
       (hgLoop (fun e => c e + S) n (hgInit (fun e => c e + S) (s.y.map (· + S)) s.z s.mate r)) = _
-    rw [hgInit_add_const, hgLoop_add_const, ih]
+    rw [hgInit_add_const, hgLoop_add_const, hgRows_add_const]
 
 /-- Adding a constant `S` to every cost shifts row potentials by `S` and leaves column potentials
 and the output matching unchanged. -/
@@ -1132,21 +995,18 @@ theorem hungarian_add_const (c : Fin n × Fin n → ℤ) (S : ℤ) :
     (hungarian fun e => c e + S).matching = (hungarian c).matching ∧
       (∀ u, (hungarian fun e => c e + S).y u = (hungarian c).y u + S) ∧
       (∀ v, (hungarian fun e => c e + S).z v = (hungarian c).z v) := by
-  have hy : Vector.ofFn (hgRowMin fun e => c e + S) =
-      (Vector.ofFn (hgRowMin c)).map (· + S) := by
-    ext i hi
-    simp [hgRowMin_add_const]
+  have hy : Vector.ofFn (hgRowMin fun e => c e + S) = (Vector.ofFn (hgRowMin c)).map (· + S) :=
+    Vector.ext fun _ _ => by simp [hgRowMin_add_const]
   have hrows : hgRows (fun e => c e + S) (List.finRange n)
       (hgStartState (Vector.ofFn (hgRowMin fun e => c e + S))
         (Vector.replicate n 0) (Vector.replicate n none)) =
       shiftHgState S (hgRows c (List.finRange n)
         (hgStartState (Vector.ofFn (hgRowMin c))
-          (Vector.replicate n 0) (Vector.replicate n none))) := by
-    rw [hy]
-    exact hgRows_add_const c S (List.finRange n)
+          (Vector.replicate n 0) (Vector.replicate n none))) :=
+    hy ▸ hgRows_add_const c S (List.finRange n)
       (hgStartState (Vector.ofFn (hgRowMin c)) (Vector.replicate n 0) (Vector.replicate n none))
   exact ⟨by simp only [hungarian, hrows, shiftHgState],
-    fun u => by simp only [hungarian, hrows, shiftHgState, vget, Vector.getElem_map],
+    fun u => by simp only [hungarian, hrows, shiftHgState, vget_map],
     fun v => by simp only [hungarian, hrows, shiftHgState]⟩
 
 /-- **Egerváry's theorem** for the integral assignment problem: there is a perfect matching of the
@@ -1165,13 +1025,10 @@ theorem isMinCostPerfectMatching_iff_exists_potential (c : Fin n × Fin n → �
     {M : Finset (Fin n × Fin n)} (hM : IsPerfectMatching (fun _ => true) M) :
     IsMinCostPerfectMatching (fun _ => true) c M ↔
       ∃ y z : Fin n → ℤ, IsFeasiblePotential (fun _ => true) c y z ∧
-        matchingCost c M = ∑ u, y u + ∑ v, z v := by
-  constructor
-  · intro hmin
-    obtain ⟨M', y, z, hM', hf, heq⟩ := exists_isMinCostPerfectMatching_potential_eq c
-    exact ⟨y, z, hf, le_antisymm (heq ▸ hmin.2 M' hM'.1) (hM.potential_le_cost hf)⟩
-  · rintro ⟨y, z, hf, heq⟩
-    exact ⟨hM, fun M' hM' => heq ▸ hM'.potential_le_cost hf⟩
+        matchingCost c M = ∑ u, y u + ∑ v, z v :=
+  ⟨fun hmin => let ⟨_, y, z, hM', hf, heq⟩ := exists_isMinCostPerfectMatching_potential_eq c
+      ⟨y, z, hf, le_antisymm (heq ▸ hmin.2 _ hM'.1) (hM.potential_le_cost hf)⟩,
+    fun ⟨_, _, hf, heq⟩ => ⟨hM, fun _ hM' => heq ▸ hM'.potential_le_cost hf⟩⟩
 
 /-- **Assignment problem, permutation form**: some permutation `σ` minimizes `∑ u, c (u, σ u)`
 over all permutations, certified by integral feasible potentials with equal total. -/

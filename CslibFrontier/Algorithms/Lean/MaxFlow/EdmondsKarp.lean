@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Data.Finset.CardCover
-import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 
 /-!
@@ -100,16 +99,20 @@ theorem card_symArcs_le_two_mul_posArcs [DecidableEq V] :
     by_cases huv : 0 < N.cap u v
     · exact Finset.mem_union_left _ (by simp [posArcs, he.1, huv])
     · exact Finset.mem_union_right _
-        (Finset.mem_image.mpr ⟨(v, u), by simp [posArcs, he.1.symm]; omega, rfl⟩)
-  finset_card
+        (Finset.mem_image.mpr
+          ⟨(v, u), Finset.mem_filter.mpr
+            ⟨Finset.mem_univ _, he.1.symm, show 0 < N.cap v u by omega⟩, rfl⟩)
+  exact (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans
+    ((Nat.add_le_add_left Finset.card_image_le _).trans_eq (Nat.two_mul _).symm))
 
 private theorem card_symArcs_mul_half_le [DecidableEq V] (m : ℕ) :
-    N.symArcs.card * (m / 2) ≤ m * N.posArcs.card :=
+    N.symArcs.card * (m / 2) ≤ m * N.posArcs.card := by
+  have h1 := N.card_symArcs_le_two_mul_posArcs
+  have h2 := Nat.mul_div_le m 2
   calc N.symArcs.card * (m / 2)
-      ≤ 2 * N.posArcs.card * (m / 2) := Nat.mul_le_mul_right _ N.card_symArcs_le_two_mul_posArcs
-    _ = N.posArcs.card * (2 * (m / 2)) := by rw [Nat.mul_comm 2, Nat.mul_assoc]
-    _ ≤ N.posArcs.card * m := Nat.mul_le_mul_left _ (Nat.mul_div_le m 2)
-    _ = m * N.posArcs.card := Nat.mul_comm _ _
+      ≤ 2 * N.posArcs.card * (m / 2) := Nat.mul_le_mul_right _ h1
+    _ = N.posArcs.card * (2 * (m / 2)) := by ac_rfl
+    _ ≤ m * N.posArcs.card := (Nat.mul_le_mul_left _ h2).trans_eq (Nat.mul_comm _ _)
 
 theorem card_symArcs_le_card_sq [DecidableEq V] :
     N.symArcs.card ≤ Fintype.card V * Fintype.card V :=
@@ -145,17 +148,13 @@ private theorem hasResWalkOfLen_add (f : N.Flow) (q : List V) {u w : V} {k : ℕ
   induction q generalizing u k with
   | nil => simp at hu
   | cons x rest ih =>
-    simp only [List.head?_cons, Option.some.injEq] at hu
-    subst hu
+    obtain rfl : x = u := by simpa using hu
     rcases rest with _ | ⟨y, rest'⟩
-    · simp only [List.getLast?_singleton, Option.some.injEq] at hw
-      subst hw
+    · obtain rfl : x = w := by simpa using hw
       simpa using hwalk
     · have hrec := ih (hwalk.succ (hq (x, y) List.mem_cons_self)) rfl (by simpa using hw)
         fun e he => hq e (List.mem_cons_of_mem _ he)
-      convert hrec using 1
-      simp only [List.consecutivePairs_cons_cons, List.length_cons]
-      omega
+      simpa [Nat.add_assoc, Nat.add_comm 1] using hrec
 
 theorem hasResWalkOfLen_of_walk (f : N.Flow) {p : List V} {v : V}
     (hs : p.head? = some N.s) (ht : p.getLast? = some v)
@@ -190,8 +189,8 @@ theorem resDist_lt_card_iff_resReachable (f : N.Flow) (v : V) :
   unfold resDist
   split_ifs with h
   · exact ⟨fun _ => (Nat.find_spec h).2.resReachable, fun _ => (Nat.find_spec h).1⟩
-  · exact ⟨fun hlt => absurd hlt (Nat.lt_irrefl _), fun hreach =>
-      False.elim (h (f.exists_hasResWalkOfLen_lt_card_of_resReachable hreach))⟩
+  · exact ⟨fun hlt => (Nat.lt_irrefl _ hlt).elim,
+      fun hreach => (h (f.exists_hasResWalkOfLen_lt_card_of_resReachable hreach)).elim⟩
 
 theorem hasResWalkOfLen_resDist (f : N.Flow) {v : V} (hlt : f.resDist v < Fintype.card V) :
     f.HasResWalkOfLen v (f.resDist v) := by
@@ -199,15 +198,14 @@ theorem hasResWalkOfLen_resDist (f : N.Flow) {v : V} (hlt : f.resDist v < Fintyp
   unfold resDist at hlt ⊢
   split_ifs at hlt ⊢ with h
   · exact (Nat.find_spec h).2
-  · omega
+  · exact (Nat.lt_irrefl _ hlt).elim
 
 theorem resDist_le_of_hasResWalkOfLen (f : N.Flow) {v : V} {k : ℕ}
     (hwalk : f.HasResWalkOfLen v k) : f.resDist v ≤ k := by
   classical
   by_cases hk : k < Fintype.card V
   · simpa [resDist, show ∃ m, m < Fintype.card V ∧ f.HasResWalkOfLen v m from ⟨k, hk, hwalk⟩]
-      using Nat.find_min' (⟨k, hk, hwalk⟩ : ∃ m, m < Fintype.card V ∧ f.HasResWalkOfLen v m)
-        ⟨hk, hwalk⟩
+      using Nat.find_min' ⟨k, hk, hwalk⟩ ⟨hk, hwalk⟩
   · exact (f.resDist_le_card v).trans (Nat.le_of_not_lt hk)
 
 @[simp]
@@ -216,8 +214,9 @@ theorem resDist_source (f : N.Flow) : f.resDist N.s = 0 :=
 
 theorem eq_source_of_resDist_eq_zero (f : N.Flow) {v : V} (hv : f.resDist v = 0) : v = N.s := by
   have : 0 < Fintype.card V := Fintype.card_pos_iff.mpr ⟨N.s⟩
-  have hwalk := f.hasResWalkOfLen_resDist (v := v) (by omega)
-  cases hv ▸ hwalk; rfl
+  have hwalk := hv ▸ f.hasResWalkOfLen_resDist (v := v) (by omega)
+  cases hwalk
+  rfl
 
 /-- Residual shortest-path triangle inequality: positive residual capacity on `(u, v)` gives
 `f.resDist v ≤ f.resDist u + 1` unconditionally (including when `u` is unreachable). -/
@@ -230,8 +229,7 @@ theorem resDist_le_add_one_of_pos_resCap (f : N.Flow) {u v : V} (hpos : 0 < f.re
 theorem exists_pred_of_resDist_eq_succ (f : N.Flow) {v : V} {k : ℕ}
     (hk : k + 1 < Fintype.card V) (hv : f.resDist v = k + 1) :
     ∃ u : V, f.resDist u = k ∧ 0 < f.resCap u v := by
-  have hwalk := hv ▸ f.hasResWalkOfLen_resDist (v := v) (by omega)
-  cases hwalk with
+  cases hv ▸ f.hasResWalkOfLen_resDist (v := v) (by omega) with
   | succ hprev hpos =>
     have := f.resDist_le_of_hasResWalkOfLen hprev
     have := f.resDist_le_add_one_of_pos_resCap hpos
@@ -244,28 +242,28 @@ theorem resDist_le_add_length_pathArcs (f : N.Flow) {q : List V} {u w : V}
   by_cases hlt : f.resDist u < Fintype.card V
   · exact f.resDist_le_of_hasResWalkOfLen
       (hasResWalkOfLen_add f q (f.hasResWalkOfLen_resDist hlt) hu hw hq)
-  · have := f.resDist_le_card w; omega
+  · exact (f.resDist_le_card w).trans (by omega)
 
 /-- Every vertex on a positive-residual-capacity walk starting at `N.s` has `resDist` bounded by
 the walk's arc length. -/
 theorem resDist_mem_le_length_pathArcs (f : N.Flow) {p : List V}
     (hs : p.head? = some N.s) (harcs : ∀ e ∈ p.consecutivePairs, 0 < f.resCap e.1 e.2)
     {x : V} (hx : x ∈ p) : f.resDist x ≤ (p.consecutivePairs).length := by
-  have hgen (q : List V) (u : V) (hu : q.head? = some u)
-      (hq : ∀ e ∈ q.consecutivePairs, 0 < f.resCap e.1 e.2) (hx : x ∈ q) :
-      f.resDist x ≤ f.resDist u + (q.consecutivePairs).length := by
-    induction q generalizing u with
-    | nil => simp at hx
-    | cons a rest ih =>
+  let rec hgen : ∀ (q : List V) (u : V), q.head? = some u →
+      (∀ e ∈ q.consecutivePairs, 0 < f.resCap e.1 e.2) → x ∈ q →
+      f.resDist x ≤ f.resDist u + q.consecutivePairs.length
+    | [], _, _, _, hx => by simp at hx
+    | [a], u, hu, _, hx => by
+      obtain ⟨rfl, rfl⟩ : a = u ∧ x = a := ⟨by simpa using hu, by simpa using hx⟩
+      exact Nat.le_add_right _ _
+    | a :: b :: rest, u, hu, hq, hx => by
       obtain rfl : a = u := by simpa using hu
-      rcases List.mem_cons.mp hx with rfl | hmem'
-      · exact Nat.le_add_right _ _
-      · rcases rest with _ | ⟨b, rest'⟩
-        · simp at hmem'
-        · have hstep : f.resDist b ≤ f.resDist a + 1 :=
-            f.resDist_le_add_one_of_pos_resCap (hq (a, b) List.mem_cons_self)
-          have hrec := ih b rfl (fun e he => hq e (List.mem_cons_of_mem _ he)) hmem'
-          simp only [List.consecutivePairs_cons_cons, List.length_cons]; omega
+      exact (List.mem_cons.mp hx).elim (fun h => h ▸ Nat.le_add_right _ _) fun hmem' => by
+        have := f.resDist_le_add_one_of_pos_resCap (u := a) (v := b)
+          (hq (a, b) List.mem_cons_self)
+        have := hgen (b :: rest) b rfl (fun e he => hq e (List.mem_cons_of_mem _ he)) hmem'
+        simp only [List.consecutivePairs_cons_cons, List.length_cons]
+        omega
   simpa using hgen p N.s hs harcs hx
 
 /-- A shortest augmenting path: a simple `s`-`t` augmenting path of minimum residual arc length
@@ -284,34 +282,24 @@ satisfies `f.resDist v ≤ f.resDist N.t`. -/
 theorem resDist_arc_of_isShortestAugmentingPath (f : N.Flow) {p : List V}
     (hp : f.IsShortestAugmentingPath p) {u v : V} (he : (u, v) ∈ p.consecutivePairs) :
     f.resDist v = f.resDist u + 1 ∧ f.resDist v ≤ f.resDist N.t := by
-  have hgen (q : List V) (x : V) (hx : q.head? = some x) (hqt : q.getLast? = some N.t)
-      (hq : ∀ a ∈ q.consecutivePairs, 0 < f.resCap a.1 a.2)
-      (hdists : f.resDist N.t = f.resDist x + (q.consecutivePairs).length)
-      (hmem : (u, v) ∈ q.consecutivePairs) :
-      f.resDist v = f.resDist u + 1 ∧ f.resDist v ≤ f.resDist N.t := by
-    induction q generalizing x with
-    | nil => simp at hmem
-    | cons a rest ih =>
+  let rec hgen : ∀ (q : List V) (x : V), q.head? = some x → q.getLast? = some N.t →
+      (∀ a ∈ q.consecutivePairs, 0 < f.resCap a.1 a.2) →
+      f.resDist N.t = f.resDist x + q.consecutivePairs.length →
+      (u, v) ∈ q.consecutivePairs →
+      f.resDist v = f.resDist u + 1 ∧ f.resDist v ≤ f.resDist N.t
+    | [], _, _, _, _, _, hmem | [_], _, _, _, _, _, hmem => by simp at hmem
+    | a :: b :: rest, x, hx, hqt, hq, hdists, hmem => by
       obtain rfl : a = x := by simpa using hx
-      rcases rest with _ | ⟨b, rest'⟩
-      · simp at hmem
-      · have htail := fun e he => hq e (List.mem_cons_of_mem _ he)
-        have hstep : f.resDist b ≤ f.resDist a + 1 :=
-          f.resDist_le_add_one_of_pos_resCap (hq (a, b) List.mem_cons_self)
-        have := f.resDist_le_add_length_pathArcs rfl (by simpa using hqt) htail
-        simp only [List.consecutivePairs_cons_cons, List.length_cons] at hdists
-        rcases List.mem_cons.mp
-          (show (u, v) ∈ (a, b) :: (b :: rest').consecutivePairs from hmem)
-          with hEq | hmem'
-        · rcases Prod.mk.inj hEq with ⟨rfl, rfl⟩; exact ⟨by omega, by omega⟩
-        · exact ih b rfl (by simpa using hqt) htail (by omega) hmem'
-  have haug := hp.isAugmentingPath
-  exact hgen p N.s haug.head? haug.getLast? (fun _ h => haug.pos_resCap h)
+      have htail := fun e he => hq e (List.mem_cons_of_mem _ he)
+      have := f.resDist_le_add_one_of_pos_resCap (u := a) (v := b) (hq (a, b) List.mem_cons_self)
+      have := f.resDist_le_add_length_pathArcs rfl (by simpa using hqt) htail
+      simp only [List.consecutivePairs_cons_cons, List.length_cons, List.mem_cons,
+        Prod.mk.injEq] at hdists hmem
+      exact hmem.elim (fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ ⟨by omega, by omega⟩)
+        (hgen (b :: rest) b rfl (by simpa using hqt) htail (by omega))
+  exact hgen p N.s hp.1.head? hp.1.getLast? (fun _ h => hp.1.pos_resCap h)
     (by simp [hp.length_eq]) he
 
-/-- **Edmonds–Karp shortest-path distance monotonicity** ([EdmondsKarp1972], Section 1, p. 251;
-[CLRS2009], Lemma 26.7, pp. 727–728): augmenting `f` along a shortest augmenting path `p` never
-decreases `resDist v` for any vertex `v`. -/
 private theorem resCap_augmentByBottleneck [DecidableEq V] (f : N.Flow) {p : List V}
     (hp : f.IsAugmentingPath p) (u w : V) :
     (f.augmentByBottleneck p hp).resCap u w =
@@ -321,24 +309,34 @@ private theorem resCap_augmentByBottleneck [DecidableEq V] (f : N.Flow) {p : Lis
   f.resCap_augment hp.nodup hp.head? hp.getLast? (f.bottleneck p)
     (fun _ he => f.bottleneck_le_resCap he) u w
 
+private theorem swap_mem_of_resCap_lt_augmentByBottleneck [DecidableEq V] {f : N.Flow} {p : List V}
+    (hp : f.IsAugmentingPath p) {u w : V}
+    (hlt : f.resCap u w < (f.augmentByBottleneck p hp).resCap u w) :
+    (w, u) ∈ p.consecutivePairs := by
+  rw [resCap_augmentByBottleneck] at hlt
+  by_contra h
+  split_ifs at hlt <;> omega
+
+/-- **Edmonds–Karp shortest-path distance monotonicity** ([EdmondsKarp1972], Section 1, p. 251;
+[CLRS2009], Lemma 26.7, pp. 727–728): augmenting `f` along a shortest augmenting path `p` never
+decreases `resDist v` for any vertex `v`. -/
 theorem resDist_le_augmentByBottleneck [DecidableEq V] (f : N.Flow) {p : List V}
     (hp : f.IsShortestAugmentingPath p) (v : V) :
     f.resDist v ≤ (f.augmentByBottleneck p hp.isAugmentingPath).resDist v := by
   let f' := f.augmentByBottleneck p hp.isAugmentingPath
   by_cases hlt : f'.resDist v < Fintype.card V
-  · have hind (k : ℕ) : k < Fintype.card V → ∀ w : V, f'.resDist w = k → f.resDist w ≤ k := by
-      induction k with
-      | zero => intro _ w hw; rw [f'.eq_source_of_resDist_eq_zero hw]; simp
-      | succ k ih =>
-        intro hk1 w hw
+  · let rec hind : ∀ k < Fintype.card V, ∀ w : V, f'.resDist w = k → f.resDist w ≤ k
+      | 0, _, w, hw => by simp [f'.eq_source_of_resDist_eq_zero hw]
+      | k + 1, hk1, w, hw => by
         obtain ⟨u, hu_dist, hpos'⟩ := f'.exists_pred_of_resDist_eq_succ hk1 hw
-        have := ih (by omega) u hu_dist
+        have := hind k (by omega) u hu_dist
         by_cases hpos : 0 < f.resCap u w
-        · have := f.resDist_le_add_one_of_pos_resCap hpos; omega
-        · have hres' : f'.resCap u w = _ := f.resCap_augmentByBottleneck hp.isAugmentingPath u w
-          have hwu : (w, u) ∈ p.consecutivePairs := by
-            by_contra h; split_ifs at hres' <;> omega
-          have := (f.resDist_arc_of_isShortestAugmentingPath hp hwu).1; omega
+        · have := f.resDist_le_add_one_of_pos_resCap hpos
+          omega
+        · have := (f.resDist_arc_of_isShortestAugmentingPath hp
+            (swap_mem_of_resCap_lt_augmentByBottleneck hp.isAugmentingPath (u := u) (w := w)
+              (by change f.resCap u w < f'.resCap u w; omega))).1
+          omega
     exact hind (f'.resDist v) hlt v rfl
   · exact (f.resDist_le_card v).trans (Nat.le_of_not_lt hlt)
 
@@ -368,7 +366,8 @@ private theorem exists_zero_to_pos_step {g : ℕ → ℕ} {a b : ℕ} (hab : a �
   | base => omega
   | succ k hle ih =>
     by_cases hpos : 0 < g k
-    · obtain ⟨r, hr₁, hr₂, hlt⟩ := ih hpos; exact ⟨r, hr₁, by omega, hlt⟩
+    · obtain ⟨r, hr₁, hr₂, hlt⟩ := ih hpos
+      exact ⟨r, hr₁, by omega, hlt⟩
     · exact ⟨k, hle, Nat.lt_succ_self k, by omega⟩
 
 /-- **Edmonds–Karp polynomial augmentation bound** ([EdmondsKarp1972], Section 1, Theorem 1,
@@ -380,54 +379,49 @@ theorem shortestAugmentingSeq_length_le [DecidableEq V] (hst : N.s ≠ N.t) {T :
     T ≤ N.symArcs.card * (Fintype.card V / 2) := by
   let isCrit (e : V × V) : Finset (Fin T) :=
     Finset.univ.filter fun t =>
-      e ∈ List.consecutivePairs (paths t.val) ∧
-          (flows t.val).resCap e.1 e.2 = (flows t.val).bottleneck (paths t.val)
-  have hcrit_card : ∀ e ∈ N.symArcs, (isCrit e).card ≤ Fintype.card V / 2 := by
-    rintro ⟨u, v⟩ _
-    have hmaps : ∀ t ∈ isCrit (u, v),
-        (flows t.val).resDist u / 2 ∈ Finset.range (Fintype.card V / 2) := fun t ht => by
-      obtain ⟨hp, _⟩ := hseq t.val t.isLt
-      have := (flows t.val).resDist_arc_of_isShortestAugmentingPath hp (Finset.mem_filter.mp ht).2.1
-      have := ((flows t.val).resDist_lt_card_iff_resReachable N.t).mpr
-        ((flows t.val).exists_augmentingPath_iff_resReachable.mp ⟨paths t.val, hp.isAugmentingPath⟩)
-      rw [Finset.mem_range]; omega
+      e ∈ (paths t.val).consecutivePairs ∧
+        (flows t.val).resCap e.1 e.2 = (flows t.val).bottleneck (paths t.val)
+  have hcrit_card : ∀ e ∈ N.symArcs, (isCrit e).card ≤ Fintype.card V / 2 := fun ⟨u, v⟩ _ => by
     have hgap {t₁ t₂ : Fin T} (ht₁ : t₁ ∈ isCrit (u, v)) (ht₂ : t₂ ∈ isCrit (u, v))
         (hlt : t₁.val < t₂.val) : (flows t₁.val).resDist u + 2 ≤ (flows t₂.val).resDist u := by
       obtain ⟨he₁, hbot₁⟩ := (Finset.mem_filter.mp ht₁).2
       obtain ⟨he₂, _⟩ := (Finset.mem_filter.mp ht₂).2
       obtain ⟨hp₁, hnext₁⟩ := hseq t₁.val t₁.isLt
       obtain ⟨hp₂, _⟩ := hseq t₂.val t₂.isLt
-      have hzero₁ : (flows (t₁.val + 1)).resCap u v = 0 := by
-        rw [hnext₁, Flow.resCap_augmentByBottleneck]; simp [he₁, hbot₁]
       obtain ⟨r, hr₁, hr₂, hinc⟩ := exists_zero_to_pos_step (g := fun k => (flows k).resCap u v)
-        (by omega) hzero₁ (hp₂.isAugmentingPath.pos_resCap he₂)
+        (a := t₁.val + 1) (b := t₂.val) (by omega)
+        (by simp [hnext₁, Flow.resCap_augmentByBottleneck, he₁, hbot₁])
+        (hp₂.isAugmentingPath.pos_resCap he₂)
       obtain ⟨hpr, hnextr⟩ := hseq r (by omega)
-      have hvu_r : (v, u) ∈ List.consecutivePairs (paths r) := by
-        rw [hnextr, Flow.resCap_augmentByBottleneck] at hinc
-        by_contra h; split_ifs at hinc <;> omega
       have := ((flows t₁.val).resDist_arc_of_isShortestAugmentingPath hp₁ he₁).1
-      have := ((flows r).resDist_arc_of_isShortestAugmentingPath hpr hvu_r).1
+      have := ((flows r).resDist_arc_of_isShortestAugmentingPath hpr
+        (Flow.swap_mem_of_resCap_lt_augmentByBottleneck hpr.isAugmentingPath (hnextr ▸ hinc))).1
       have := N.resDist_mono_of_seq hseq (i := t₁.val) (j := r) (by omega) (by omega) v
       have := N.resDist_mono_of_seq hseq (i := r) (j := t₂.val) (by omega) (by omega) u
       omega
-    have hinj : Set.InjOn (fun t : Fin T => (flows t.val).resDist u / 2) (isCrit (u, v)) :=
+    refine (Finset.card_le_card_of_injOn (fun t : Fin T => (flows t.val).resDist u / 2)
+      (fun t ht => by
+        obtain ⟨hp, _⟩ := hseq t.val t.isLt
+        have := (flows t.val).resDist_arc_of_isShortestAugmentingPath hp
+          (Finset.mem_filter.mp ht).2.1
+        have := ((flows t.val).resDist_lt_card_iff_resReachable N.t).mpr
+          ((flows t.val).exists_augmentingPath_iff_resReachable.mp ⟨_, hp.isAugmentingPath⟩)
+        simp only [Finset.mem_coe, Finset.mem_range]
+        omega)
       fun t₁ ht₁ t₂ ht₂ heq => by
         dsimp only at heq
-        rcases lt_trichotomy t₁.val t₂.val with hlt | heq' | hgt
-        · have := hgap ht₁ ht₂ hlt; omega
-        · exact Fin.ext heq'
-        · have := hgap ht₂ ht₁ hgt; omega
-    exact (Finset.card_le_card_of_injOn _ hmaps hinj).trans_eq (Finset.card_range _)
+        exact (lt_trichotomy t₁.val t₂.val).elim
+          (fun h => absurd (hgap ht₁ ht₂ h) (by omega)) fun h =>
+          h.elim Fin.ext fun h => absurd (hgap ht₂ ht₁ h) (by omega)).trans_eq (Finset.card_range _)
   refine (Finset.card_fin T).symm.trans_le <|
     Finset.card_le_card_mul_of_forall_exists isCrit (fun t _ => ?_) hcrit_card
   obtain ⟨hp, _⟩ := hseq t.val t.isLt
-  have haug := hp.isAugmentingPath
   obtain ⟨e, he, hbot⟩ := (flows t.val).exists_mem_pathArcs_resCap_eq_bottleneck
-    (List.consecutivePairs_ne_nil_of_head?_ne_getLast? hst haug.head? haug.getLast?)
-  have := haug.pos_resCap he
+    (List.consecutivePairs_ne_nil_of_head?_ne_getLast? hst hp.1.head? hp.1.getLast?)
+  have := hp.1.pos_resCap he
   have := (flows t.val).resCap_le_cap_add_cap e.1 e.2
   exact ⟨e, Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, List.ne_of_mem_consecutivePairs haug.nodup he, by omega⟩,
+      ⟨Finset.mem_univ _, List.ne_of_mem_consecutivePairs hp.1.nodup he, by omega⟩,
     Finset.mem_filter.mpr ⟨Finset.mem_univ _, he, hbot⟩⟩
 
 /-- Sparse `|V| * |E|` corollary of `shortestAugmentingSeq_length_le` ([CLRS2009], Theorem 26.8,
@@ -455,20 +449,40 @@ section ExecutableFin
 @[expose] def vset {α : Type*} {n : ℕ} (tbl : Vector α n) (v : Fin n) (x : α) : Vector α n :=
   tbl.set v.val x v.isLt
 
-@[simp]
+@[simp, scoped grind =]
 theorem vget_replicate {α : Type*} {n : ℕ} (a : α) (v : Fin n) :
     vget (Vector.replicate n a) v = a := by
   simp [vget]
 
+/-- Lookup in a vector built with `Vector.ofFn` evaluates the generating function. -/
+@[simp, scoped grind =]
+theorem vget_ofFn {α : Type*} {n : ℕ} (f : Fin n → α) (v : Fin n) :
+    vget (Vector.ofFn f) v = f v := by
+  simp [vget]
+
+/-- Lookup in a mapped vector applies the function to the underlying entry. -/
+@[simp, scoped grind =]
+theorem vget_map {α β : Type*} {n : ℕ} (f : α → β) (tbl : Vector α n) (v : Fin n) :
+    vget (tbl.map f) v = f (vget tbl v) := by
+  simp [vget]
+
+/-- Conditional lookup after a single-entry `vset` update. -/
+@[scoped grind =]
+theorem vget_vset {α : Type*} {n : ℕ} (tbl : Vector α n) (u v : Fin n) (x : α) :
+    vget (vset tbl u x) v = if u = v then x else vget tbl v := by
+  by_cases h : u = v
+  · subst h
+    simp [vget, vset]
+  · simp [vget, vset, h, Fin.val_ne_of_ne h]
+
 @[simp]
 theorem vget_vset_self {α : Type*} {n : ℕ} (tbl : Vector α n) (v : Fin n) (x : α) :
     vget (vset tbl v x) v = x := by
-  simp [vget, vset]
+  simp [vget_vset]
 
 theorem vget_vset_ne {α : Type*} {n : ℕ} (tbl : Vector α n) {u v : Fin n} (x : α) (h : u ≠ v) :
     vget (vset tbl u x) v = vget tbl v := by
-  have hne : u.val ≠ v.val := Fin.val_ne_of_ne h
-  simp [vget, vset, hne]
+  simp [vget_vset, h]
 
 /-- Lookup entry `(u, v)` in an `n × n` `Vector` matrix. -/
 @[expose] def fget {α : Type*} {n : ℕ} (mat : Vector (Vector α n) n) (u v : Fin n) : α :=
@@ -479,19 +493,22 @@ theorem vget_vset_ne {α : Type*} {n : ℕ} (tbl : Vector α n) {u v : Fin n} (x
     Vector (Vector α n) n :=
   vset mat u (vset (vget mat u) v x)
 
+/-- Conditional lookup after a single-entry `fset` matrix update. -/
+@[scoped grind =]
+theorem fget_fset {α : Type*} {n : ℕ} (mat : Vector (Vector α n) n) (a b u v : Fin n) (x : α) :
+    fget (fset mat a b x) u v = if (a, b) = (u, v) then x else fget mat u v := by
+  unfold fget fset
+  grind
+
 @[simp]
 theorem fget_fset_self {α : Type*} {n : ℕ} (mat : Vector (Vector α n) n) (u v : Fin n) (x : α) :
     fget (fset mat u v x) u v = x := by
-  simp [fget, fset]
+  simp [fget_fset]
 
 theorem fget_fset_ne {α : Type*} {n : ℕ} (mat : Vector (Vector α n) n) {a b u v : Fin n} (x : α)
     (hne : (a, b) ≠ (u, v)) :
     fget (fset mat a b x) u v = fget mat u v := by
-  by_cases hau : a = u
-  · subst hau
-    have hbv : b ≠ v := fun h => hne (congrArg (Prod.mk a) h)
-    simp [fget, fset, vget_vset_ne _ _ hbv]
-  · simp [fget, fset, vget_vset_ne _ _ hau]
+  simp [fget_fset, hne]
 
 /-- Candidate neighbor lists `adj` cover `N` when every non-loop pair `(u, v)` with positive
 capacity in either direction appears in `adj u`. -/
@@ -571,15 +588,11 @@ structure BfsResult {n : ℕ} {N : Network (Fin n)} (f : N.Flow) where
 
 theorem tblValid_init {n : ℕ} {N : Network (Fin n)} (f : N.Flow) :
     TblValid f (vset (Vector.replicate n none) N.s (some [N.s])) := by
-  have hget_eq {v : Fin n} {rp : List (Fin n)}
-      (h : vget (vset (Vector.replicate n none) N.s (some [N.s])) v = some rp) :
-      v = N.s ∧ rp = [N.s] := by
-    rcases eq_or_ne v N.s with rfl | hne
-    · simp_all
-    · simp [vget_vset_ne _ _ hne.symm] at h
   refine ⟨fun v rp h => ?_, fun v rp h x hx => ?_⟩
-  · obtain ⟨rfl, rfl⟩ := hget_eq h; exact ⟨List.nodup_singleton _, rfl, rfl, by simp⟩
-  · obtain ⟨rfl, rfl⟩ := hget_eq h; simp_all
+  · obtain ⟨rfl, rfl⟩ : v = N.s ∧ rp = [N.s] := by grind
+    exact ⟨List.nodup_singleton _, rfl, rfl, by simp⟩
+  · obtain ⟨rfl, rfl⟩ : v = N.s ∧ rp = [N.s] := by grind
+    simp_all
 
 theorem tblValid_insert {n : ℕ} {N : Network (Fin n)} {f : N.Flow}
     {tbl : Vector (Option (List (Fin n))) n} (htbl : TblValid f tbl)
@@ -589,37 +602,28 @@ theorem tblValid_insert {n : ℕ} {N : Network (Fin n)} {f : N.Flow}
     (hpos : 0 < f.resCap u v) (hnone : (vget tbl v).isNone = true) :
     TblValid f (vset tbl v (some (v :: rp_u))) ∧
       (∀ x ∈ rp_u.reverse, (vget (vset tbl v (some (v :: rp_u))) x).isSome = true) := by
-  have hpu_ne : rp_u.reverse ≠ [] := by intro h; simpa [h] using hu_walk.head?
-  have hv_walk : IsRevWalkTo f v (v :: rp_u) := by
-    have hv_notin : v ∉ rp_u.reverse := fun hv => by
-      have := hu_mem v hv; rw [Option.isNone_iff_eq_none.mp hnone] at this; simp at this
-    refine ⟨?_, by simpa [List.reverse_cons, List.head?_append_of_ne_nil _ hpu_ne] using
-        hu_walk.head?, by simp [List.reverse_cons], fun e he => ?_⟩
-    · rw [List.reverse_cons, List.nodup_append]
-      exact ⟨hu_walk.nodup, List.nodup_singleton v, fun a ha b hb hab => by
-        subst hab; rw [List.mem_singleton.mp hb] at ha; exact hv_notin ha⟩
-    · rw [List.reverse_cons, List.consecutivePairs_append_singleton hpu_ne hu_walk.getLast?,
-        List.mem_append, List.mem_singleton] at he
-      rcases he with h | rfl
-      · exact hu_walk.pos_resCap e h
-      · exact hpos
-  have hisSome_mono (x : Fin n) (hx : (vget tbl x).isSome = true) :
-      (vget (vset tbl v (some (v :: rp_u))) x).isSome = true := by
-    rcases eq_or_ne v x with rfl | hvx
-    · simp
-    · simp [vget_vset_ne _ _ hvx, hx]
-  refine ⟨⟨fun w rp hget => ?_, fun w rp hget x hx => ?_⟩, fun x hx => hisSome_mono x (hu_mem x hx)⟩
-  · rcases eq_or_ne v w with rfl | hvw
-    · obtain rfl : v :: rp_u = rp := by simpa using hget
-      exact hv_walk
-    · exact htbl.walk w rp (by simpa [vget_vset_ne _ _ hvw] using hget)
-  · rcases eq_or_ne v w with rfl | hvw
-    · obtain rfl : v :: rp_u = rp := by simpa using hget
-      rcases List.mem_append.mp (List.reverse_cons ▸ hx) with hx_u | hx_v
-      · exact hisSome_mono x (hu_mem x hx_u)
-      · rw [List.mem_singleton.mp hx_v]; simp
-    · exact hisSome_mono x
-        (htbl.mem_isSome w rp (by simpa [vget_vset_ne _ _ hvw] using hget) x hx)
+  have hpu_ne : rp_u.reverse ≠ [] := fun h => by simpa [h] using hu_walk.head?
+  have hv_walk : IsRevWalkTo f v (v :: rp_u) :=
+    ⟨List.reverse_cons ▸ List.nodup_append.mpr ⟨hu_walk.nodup, List.nodup_singleton v,
+        fun a ha b hb hab => by
+          have := hu_mem v ((hab.trans (List.mem_singleton.mp hb)) ▸ ha)
+          cases vget tbl v <;> simp_all⟩,
+      by simpa [List.reverse_cons, List.head?_append_of_ne_nil _ hpu_ne] using hu_walk.head?,
+      by simp [List.reverse_cons], fun e he => by
+        rw [List.reverse_cons, List.consecutivePairs_append_singleton hpu_ne hu_walk.getLast?,
+          List.mem_append, List.mem_singleton] at he
+        exact he.elim (hu_walk.pos_resCap e) (· ▸ hpos)⟩
+  exact ⟨⟨fun w rp hget => (eq_or_ne v w).elim
+      (fun h => (Option.some.inj (by grind : some (v :: rp_u) = some rp)) ▸ h ▸ hv_walk)
+      fun h => htbl.walk w rp (by grind),
+    fun w rp hget x hx => (eq_or_ne v w).elim
+      (fun h => by
+        obtain rfl : v :: rp_u = rp := Option.some.inj (by grind)
+        rcases List.mem_append.mp (List.reverse_cons ▸ hx) with hx_u | hx_v
+        · grind [hu_mem x hx_u]
+        · grind)
+      fun h => by grind [htbl.mem_isSome w rp (by grind) x hx]⟩,
+    fun x hx => by grind [hu_mem x hx]⟩
 
 /-- Scan candidate neighbors `vs` of `u`, discovering newly reachable vertices in the residual
 graph of `f`. -/
@@ -722,60 +726,53 @@ private theorem scanNeighbors_preserves {n : ℕ} {N : Network (Fin n)} {f : N.F
   | nil => exact ⟨hst, fun _ _ h => h, by simp⟩
   | cons v vs' ih =>
     simp only [scanNeighbors]
-    by_cases hcond : (0 < f.resCap u v && (vget st.revPath v).isNone) = true
-    · simp only [hcond, ↓reduceDIte]
-      obtain ⟨hpos', hnone⟩ := Bool.and_eq_true_iff.mp hcond
+    split_ifs with hcond
+    · obtain ⟨hpos', hnone⟩ := Bool.and_eq_true_iff.mp hcond
       have hpos : 0 < f.resCap u v := of_decide_eq_true hpos'
       have hnone_st : vget st.revPath v = none := Option.isNone_iff_eq_none.mp hnone
       have hnone_base : vget baseTbl v = none := Option.eq_none_iff_forall_ne_some.mpr
         fun rp hb => by simpa [hnone_st] using hst.mono_base v rp hb
       have hv_lt : f.resDist v < n := by
-        have hu_r := (f.resDist_lt_card_iff_resReachable u).mp (by simpa [Fintype.card_fin])
-        simpa [Fintype.card_fin] using (f.resDist_lt_card_iff_resReachable v).mpr (hu_r.tail hpos)
+        simpa [Fintype.card_fin] using (f.resDist_lt_card_iff_resReachable v).mpr
+          (((f.resDist_lt_card_iff_resReachable u).mp (by simpa [Fintype.card_fin])).tail hpos)
       have hv_not_le : ¬ f.resDist v ≤ d := fun h => by
-        have := (hbase v).mpr ⟨hv_lt, h⟩; simp [hnone_base] at this
+        simpa [hnone_base] using (hbase v).mpr ⟨hv_lt, h⟩
       have := f.resDist_le_add_one_of_pos_resCap hpos
       let hins := tblValid_insert st.tblValid hu_walk hu_mem hpos hnone
       let st' : BfsState f := ⟨vset st.revPath v (some (v :: rp_u)), v :: st.frontier, hins.1⟩
-      have hpu_ne : rp_u.reverse ≠ [] := by intro h; simpa [h] using hu_valid.head?
       have hv_valid : ValidRevPath f v (v :: rp_u) := ⟨hins.1.walk v (v :: rp_u) (by simp), by
-        rw [List.reverse_cons, List.consecutivePairs_append_singleton hpu_ne hu_valid.getLast?,
-          List.length_append, List.length_singleton, hu_valid.length_eq]; omega⟩
-      have hst' : StepInv f d baseTbl st' :=
-        ⟨List.nodup_cons.mpr ⟨fun h => by
-            have := (hst.mem_frontier v).mp h; simp [hnone_st] at this,
-            hst.frontier_nodup⟩,
+        rw [List.reverse_cons, List.consecutivePairs_append_singleton
+          (fun h => by simpa [h] using hu_valid.head?) hu_valid.getLast?,
+          List.length_append, List.length_singleton, hu_valid.length_eq]
+        omega⟩
+      obtain ⟨hfin, hmono', hcov'⟩ := ih hins.2 (st := st')
+        ⟨List.nodup_cons.mpr
+            ⟨fun h => by simpa [hnone_st] using (hst.mem_frontier v).mp h, hst.frontier_nodup⟩,
           fun w rp hbw => by
-            have hvw : v ≠ w := by rintro rfl; simp [hnone_base] at hbw
-            exact (vget_vset_ne _ _ hvw).trans (hst.mono_base w rp hbw),
-          fun w => by
-            rcases eq_or_ne w v with rfl | hwv
-            · simp [st', hnone_base]
-            · simp only [st', List.mem_cons, hwv, false_or, vget_vset_ne _ _ hwv.symm]
-              exact hst.mem_frontier w,
-          fun w rp hw => by
-            rcases eq_or_ne w v with rfl | hwv
-            · simp only [st', vget_vset_self, Option.some.injEq] at hw
-              exact hw ▸ ⟨hv_valid, hv_lt, by omega⟩
-            · exact hst.valid_entry w rp (by simpa [st', vget_vset_ne _ _ hwv.symm] using hw)⟩
-      obtain ⟨hfin, hmono', hcov'⟩ := ih hins.2 hst'
-      refine ⟨hfin, fun w rp hsw => hmono' w rp ?_, fun w hw hres_w => ?_⟩
-      · have hvw : v ≠ w := by rintro rfl; simp [hnone_st] at hsw
-        simpa [st', vget_vset_ne _ _ hvw] using hsw
-      · rcases List.mem_cons.mp hw with hEq | hw'
-        · rw [hEq, hmono' v (v :: rp_u) (by simp [st'])]; rfl
-        · exact hcov' w hw' hres_w
-    · simp only [hcond]
-      obtain ⟨hfin, hmono', hcov'⟩ := ih hu_mem hst
-      refine ⟨hfin, hmono', fun w hw hres_w => ?_⟩
-      rcases List.mem_cons.mp hw with rfl | hw'
-      · obtain ⟨rp_w, hrp_w⟩ : ∃ rp, vget st.revPath w = some rp := by
-          cases h : vget st.revPath w with
-          | none =>
-            exact absurd (Bool.and_eq_true_iff.mpr ⟨decide_eq_true hres_w, by simp [h]⟩) hcond
-          | some rp => exact ⟨rp, rfl⟩
-        simp [hmono' w rp_w hrp_w]
-      · exact hcov' w hw' hres_w
+            have hsw := hst.mono_base w rp hbw
+            simpa [st', vget_vset, show v ≠ w from fun h => by simp [← h, hnone_st] at hsw]
+              using hsw,
+          fun w => (eq_or_ne v w).elim (fun h => by simp [st', ← h, hnone_base])
+            fun h => by simp [st', h, Ne.symm h, vget_vset, hst.mem_frontier w],
+          fun w rp hw => (eq_or_ne v w).elim
+            (fun h => (Option.some.inj (by simpa [st', ← h] using hw)) ▸ h ▸
+              ⟨hv_valid, hv_lt, by omega⟩)
+            fun h => hst.valid_entry w rp (by simpa [st', vget_vset, h] using hw)⟩
+      exact ⟨hfin, fun w rp hsw => hmono' w rp (by
+          simpa [st', vget_vset, show v ≠ w from fun h => by simp [← h, hnone_st] at hsw]
+            using hsw), fun w hw hres_w =>
+        (List.mem_cons.mp hw).elim
+          (fun h => by
+            simpa [h] using congrArg Option.isSome (hmono' v (v :: rp_u) (by simp [st'])))
+          (fun hw' => hcov' w hw' hres_w)⟩
+    · obtain ⟨hfin, hmono', hcov'⟩ := ih hu_mem hst
+      exact ⟨hfin, hmono', fun w hw hres_w => (List.mem_cons.mp hw).elim
+        (fun h => by
+          cases h' : vget st.revPath w with
+          | none => exact absurd (Bool.and_eq_true_iff.mpr
+              ⟨decide_eq_true (h ▸ hres_w), by simp [← h, h']⟩) hcond
+          | some rp_w => simp [hmono' w rp_w h'])
+        (fun hw' => hcov' w hw' hres_w)⟩
 
 private theorem expandLayer_preserves {n : ℕ} {N : Network (Fin n)} {f : N.Flow}
     {adj : Fin n → List (Fin n)} {d : ℕ}
@@ -794,22 +791,22 @@ private theorem expandLayer_preserves {n : ℕ} {N : Network (Fin n)} {f : N.Flo
     obtain ⟨rp_u, hrp_base⟩ := Option.isSome_iff_exists.mp
       ((hinv.isSome_iff u).mpr ⟨hu_lt, hu_dist.le⟩)
     have hrp_st := hst.mono_base u rp_u hrp_base
-    simp only [expandLayer]
+    dsimp only [expandLayer]
     split
-    · simp_all
-    · rename_i rp_u' hget
-      obtain rfl : rp_u' = rp_u := Option.some.inj (hget.symm.trans hrp_st)
+    · next hnone => exact absurd (hrp_st.symm.trans hnone) (by simp)
+    · next rp_u' hsome =>
+      obtain rfl : rp_u = rp_u' := Option.some.inj (hrp_st.symm.trans hsome)
       obtain ⟨hst_mid, hmono_mid, hcov_u⟩ :=
-        scanNeighbors_preserves hinv.isSome_iff (st.tblValid.walk u rp_u' hget)
-          (hinv.valid_revPath u rp_u' hrp_base) hu_lt hu_dist (adj u)
-          (st.tblValid.mem_isSome u rp_u' hget) hst
+        scanNeighbors_preserves hinv.isSome_iff (st.tblValid.walk u rp_u hsome)
+          (hinv.valid_revPath u rp_u hrp_base) hu_lt hu_dist (adj u)
+          (st.tblValid.mem_isSome u rp_u hsome) hst
       obtain ⟨hst_end, hmono_end, hcov_us⟩ :=
         ih (fun x hx => hus x (List.mem_cons_of_mem u hx)) hst_mid
-      refine ⟨hst_end, fun w rp hw => hmono_end w rp (hmono_mid w rp hw), fun x hx v hv hpos => ?_⟩
-      rcases List.mem_cons.mp hx with rfl | hx'
-      · obtain ⟨rp_v, hrpv⟩ := Option.isSome_iff_exists.mp (hcov_u v hv hpos)
-        simp [hmono_end v rp_v hrpv]
-      · exact hcov_us x hx' v hv hpos
+      exact ⟨hst_end, fun w rp hw => hmono_end w rp (hmono_mid w rp hw),
+        fun x hx v hv hpos => (List.mem_cons.mp hx).elim
+          (fun h => let ⟨rp_v, hrpv⟩ := Option.isSome_iff_exists.mp (hcov_u v (h ▸ hv) (h ▸ hpos))
+            by simp [hmono_end v rp_v hrpv])
+          (fun hx' => hcov_us x hx' v hv hpos)⟩
 
 private theorem layerInv_step {n : ℕ} {N : Network (Fin n)} {f : N.Flow}
     {adj : Fin n → List (Fin n)} (hadj : AdjValid N adj) {d : ℕ}
@@ -817,51 +814,49 @@ private theorem layerInv_step {n : ℕ} {N : Network (Fin n)} {f : N.Flow}
     let st := expandLayer f adj baseSt.frontier
       { revPath := baseSt.revPath, frontier := [], tblValid := baseSt.tblValid }
     LayerInv f (d + 1) st := by
-  let st0 : BfsState f := ⟨baseSt.revPath, [], baseSt.tblValid⟩
-  have hst0 : StepInv f d baseSt.revPath st0 :=
-    ⟨List.nodup_nil, fun _ _ h => h, fun w => by cases vget baseSt.revPath w <;> simp [st0],
+  obtain ⟨hst, -, hcov⟩ := expandLayer_preserves hinv baseSt.frontier (fun _ h => h)
+    (st := ⟨baseSt.revPath, [], baseSt.tblValid⟩)
+    ⟨List.nodup_nil, fun _ _ h => h, fun w => by cases vget baseSt.revPath w <;> simp,
       fun w rp hw =>
-        let ⟨hlt, _⟩ := (hinv.isSome_iff w).mp (by simp [st0] at hw; simp [hw])
+        let ⟨hlt, _⟩ := (hinv.isSome_iff w).mp (by simp [hw])
         ⟨hinv.valid_revPath w rp hw, hlt, by omega⟩⟩
-  obtain ⟨hst, -, hcov⟩ := expandLayer_preserves hinv baseSt.frontier (fun _ h => h) hst0
   have hsome_iff (v : Fin n) :
-      (vget (expandLayer f adj baseSt.frontier st0).revPath v).isSome ↔
-        f.resDist v < n ∧ f.resDist v ≤ d + 1 := by
-    refine ⟨fun hs => let ⟨rp, hrp⟩ := Option.isSome_iff_exists.mp hs
-        let ⟨_, hlt, hle⟩ := hst.valid_entry v rp hrp; ⟨hlt, hle⟩,
-      fun ⟨hlt, hle⟩ => ?_⟩
-    by_cases hle_d : f.resDist v ≤ d
-    · obtain ⟨rp, hrp⟩ := Option.isSome_iff_exists.mp ((hinv.isSome_iff v).mpr ⟨hlt, hle_d⟩)
-      simp [hst.mono_base v rp hrp]
-    · obtain ⟨u, hu_dist, hpos⟩ := f.exists_pred_of_resDist_eq_succ
-        (by rw [Fintype.card_fin]; omega) (by omega : f.resDist v = d + 1)
-      have := f.resCap_le_cap_add_cap u v
-      exact hcov u ((hinv.mem_frontier u).mpr ⟨by omega, hu_dist⟩) v
-        (hadj u v (by rintro rfl; omega) (by omega)) hpos
-  refine ⟨hst.frontier_nodup, fun v => ?_, hsome_iff, fun v rp hrp => (hst.valid_entry v rp hrp).1⟩
-  rw [hst.mem_frontier v, hsome_iff v]
-  have : (vget baseSt.revPath v).isNone = true ↔ ¬ (f.resDist v < n ∧ f.resDist v ≤ d) := by
-    rw [← hinv.isSome_iff v]; cases vget baseSt.revPath v <;> simp
-  rw [this]; omega
+      (vget (expandLayer f adj baseSt.frontier ⟨baseSt.revPath, [], baseSt.tblValid⟩).revPath
+          v).isSome ↔ f.resDist v < n ∧ f.resDist v ≤ d + 1 :=
+    ⟨fun hs => let ⟨rp, hrp⟩ := Option.isSome_iff_exists.mp hs
+        ⟨(hst.valid_entry v rp hrp).2.1, (hst.valid_entry v rp hrp).2.2⟩,
+      fun ⟨hlt, hle⟩ => by
+        by_cases hle_d : f.resDist v ≤ d
+        · obtain ⟨rp, hrp⟩ := Option.isSome_iff_exists.mp ((hinv.isSome_iff v).mpr ⟨hlt, hle_d⟩)
+          simp [hst.mono_base v rp hrp]
+        · obtain ⟨u, hu_dist, hpos⟩ := f.exists_pred_of_resDist_eq_succ
+            (by rw [Fintype.card_fin]; omega) (by omega : f.resDist v = d + 1)
+          have := f.resCap_le_cap_add_cap u v
+          exact hcov u ((hinv.mem_frontier u).mpr ⟨by omega, hu_dist⟩) v
+            (hadj u v (fun h => by subst h; omega) (by omega)) hpos⟩
+  exact ⟨hst.frontier_nodup, fun v => by
+      rw [hst.mem_frontier v, hsome_iff v]
+      have := hinv.isSome_iff v
+      cases h : vget baseSt.revPath v <;> simp [h] at this ⊢ <;> omega,
+    hsome_iff, fun v rp hrp => (hst.valid_entry v rp hrp).1⟩
 
 private theorem layerInv_init {n : ℕ} {N : Network (Fin n)} (f : N.Flow) :
     LayerInv f 0
       { revPath := vset (Vector.replicate n none) N.s (some [N.s])
         frontier := [N.s]
-        tblValid := tblValid_init f } := by
+        tblValid := tblValid_init f } :=
   have hn : 0 < n := Nat.zero_lt_of_lt N.s.isLt
-  refine ⟨List.nodup_singleton N.s,
-    fun v => ⟨by rintro h; rw [List.mem_singleton.mp h]; exact ⟨by simp [hn], f.resDist_source⟩,
+  ⟨List.nodup_singleton N.s,
+    fun v => ⟨fun h => List.mem_singleton.mp h ▸ ⟨by simp [hn], f.resDist_source⟩,
       fun ⟨_, h0⟩ => List.mem_singleton.mpr (f.eq_source_of_resDist_eq_zero h0)⟩,
-    fun v => ?_, fun v rp hget => ?_⟩
-  · rcases eq_or_ne v N.s with rfl | hne
-    · simp [hn]
-    · simpa [vget_vset_ne _ _ hne.symm] using
-        fun _ h => hne (f.eq_source_of_resDist_eq_zero (Nat.eq_zero_of_le_zero h))
-  · rcases eq_or_ne v N.s with rfl | hne
-    · obtain rfl : [N.s] = rp := by simpa using hget
-      exact ⟨⟨List.nodup_singleton _, rfl, rfl, by simp⟩, by simp⟩
-    · simp [vget_vset_ne _ _ hne.symm] at hget
+    fun v => (eq_or_ne v N.s).elim (fun h => by simp [h, hn]) fun h => by
+      have : f.resDist v ≠ 0 := fun h0 => h (f.eq_source_of_resDist_eq_zero h0)
+      simp [vget_vset, h.symm, this],
+    fun v rp hget => by
+      obtain ⟨rfl, rfl⟩ : v = N.s ∧ rp = [N.s] := (eq_or_ne N.s v).elim
+        (fun h => ⟨h.symm, (Option.some.inj (by simpa [h] using hget)).symm⟩)
+        fun h => by simp [vget_vset, h] at hget
+      exact ⟨⟨List.nodup_singleton _, rfl, rfl, by simp⟩, by simp⟩⟩
 
 private theorem bfsLoop_spec {n : ℕ} {N : Network (Fin n)} {f : N.Flow}
     {adj : Fin n → List (Fin n)} (hadj : AdjValid N adj) :
@@ -883,34 +878,25 @@ theorem bfs_spec {n : ℕ} {N : Network (Fin n)} {adj : Fin n → List (Fin n)}
       f.IsShortestAugmentingPath p ∧ p.length ≤ n) ∧
     ((bfs N adj f).augPath = none →
       (¬ ∃ p, f.IsAugmentingPath p) ∧ (bfs N adj f).cut = f.reachableCut) := by
-  let initSt : BfsState f :=
-    { revPath := vset (Vector.replicate n none) N.s (some [N.s])
-      frontier := [N.s]
-      tblValid := tblValid_init f }
-  have hinv : LayerInv f (n - 1) (bfsLoop f adj (n - 1) initSt) := by
-    simpa using bfsLoop_spec hadj (n - 1) 0 initSt (layerInv_init f)
-  dsimp only [initSt] at hinv
+  have hinv := Nat.zero_add (n - 1) ▸ bfsLoop_spec hadj (n - 1) 0 _ (layerInv_init f)
   unfold bfs
   dsimp only
   split
   · rename_i rp_t hget
-    simp only [Option.some.injEq, reduceCtorEq, false_implies, and_true]
-    rintro p rfl
-    have hv := hinv.valid_revPath N.t rp_t hget
-    exact ⟨⟨hv.toIsRevWalkTo.isAugmentingPath, hv.length_eq⟩,
-      by simpa [Fintype.card_fin] using hv.nodup.length_le_card⟩
+    exact ⟨fun p hp => Option.some.inj hp ▸
+      let hv := hinv.valid_revPath N.t rp_t hget
+      ⟨⟨hv.toIsRevWalkTo.isAugmentingPath, hv.length_eq⟩,
+        by simpa [Fintype.card_fin] using hv.nodup.length_le_card⟩, nofun⟩
   · rename_i hget
-    simp only [reduceCtorEq, false_implies, implies_true, true_and]
-    refine fun _ => ⟨fun hex => ?_, ?_⟩
-    · have hlt : f.resDist N.t < n := by
-        simpa [Fintype.card_fin] using (f.resDist_lt_card_iff_resReachable N.t).mpr
-          (f.exists_augmentingPath_iff_resReachable.mp hex)
-      have hs := (hinv.isSome_iff N.t).mpr ⟨hlt, by omega⟩
-      rw [hget] at hs; simp at hs
-    · ext v
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, f.mem_reachableCut_iff,
-        ← f.resDist_lt_card_iff_resReachable, Fintype.card_fin, hinv.isSome_iff v]
-      omega
+    exact ⟨nofun, fun _ => ⟨fun hex => by
+        have hlt : f.resDist N.t < n := by
+          simpa [Fintype.card_fin] using (f.resDist_lt_card_iff_resReachable N.t).mpr
+            (f.exists_augmentingPath_iff_resReachable.mp hex)
+        simpa [hget] using (hinv.isSome_iff N.t).mpr ⟨hlt, by omega⟩,
+      Finset.ext fun v => by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, f.mem_reachableCut_iff,
+          ← f.resDist_lt_card_iff_resReachable, Fintype.card_fin, hinv.isSome_iff v]
+        omega⟩⟩
 
 /-! #### Explicit `n × n` `FlowMatrix` and arc-by-arc bottleneck augmentation -/
 
@@ -971,36 +957,20 @@ private theorem fget_updateArcsMat {n : ℕ} (δ : ℕ) {es : List (Fin n × Fin
     obtain ⟨hab_not, hnodup'⟩ := List.nodup_cons.mp hnodup
     have hba_not : (b, a) ∉ es' :=
       fun h => hnoswap a b List.mem_cons_self (List.mem_cons_of_mem _ h)
-    let cancel := min δ (fget mat b a)
-    let mat₁ := fset mat b a (fget mat b a - cancel)
-    let mat₂ := fset mat₁ a b (fget mat a b + (δ - cancel))
-    have hstep (x y : Fin n) : fget mat₂ x y =
-        if (x, y) = (a, b) then fget mat x y + (δ - min δ (fget mat y x))
-        else if (y, x) = (a, b) then fget mat x y - min δ (fget mat x y)
-        else fget mat x y := by
-      rcases eq_or_ne (x, y) (a, b) with hxy | hxy
-      · rcases Prod.mk.inj hxy with ⟨rfl, rfl⟩; simp [mat₂, cancel]
-      · rcases eq_or_ne (y, x) (a, b) with hyx | hyx
-        · rcases Prod.mk.inj hyx with ⟨rfl, rfl⟩
-          simp [hxy, mat₂, mat₁, cancel, fget_fset_ne _ _ hxy.symm]
-        · have hba : (b, a) ≠ (x, y) := fun h => by
-            rcases Prod.mk.inj h with ⟨rfl, rfl⟩; exact hyx rfl
-          simp [hxy, hyx, mat₂, mat₁, fget_fset_ne _ _ hxy.symm, fget_fset_ne _ _ hba]
+    have hne_ab : a ≠ b := hloopless (a, b) List.mem_cons_self
     simp only [updateArcsMat]
     rw [ih hnodup' (fun _ h => hloopless _ (List.mem_cons_of_mem _ h))
-      (fun x y h₁ h₂ => hnoswap x y (List.mem_cons_of_mem _ h₁) (List.mem_cons_of_mem _ h₂)) mat₂]
-    by_cases huv : (u, v) ∈ es'
-    · have h₁ : (u, v) ≠ (a, b) := fun h => hab_not (h ▸ huv)
-      have h₂ : (v, u) ≠ (a, b) := fun h =>
-        hba_not (by rcases Prod.mk.inj h with ⟨rfl, rfl⟩; exact huv)
-      simp only [huv, List.mem_cons_of_mem _ huv, ↓reduceIte, hstep, h₁, h₂]
-    · by_cases hvu : (v, u) ∈ es'
-      · have h₁ : (v, u) ≠ (a, b) := fun h => hab_not (h ▸ hvu)
-        have h₂ : (u, v) ≠ (a, b) := fun h =>
-          hba_not (by rcases Prod.mk.inj h with ⟨rfl, rfl⟩; exact hvu)
-        simp only [huv, hvu, List.mem_cons, h₂, false_or, List.mem_cons_of_mem _ hvu,
-          ↓reduceIte, hstep, h₁]
-      · simp only [huv, hvu, ↓reduceIte, hstep, List.mem_cons, or_false]
+      (fun x y h₁ h₂ => hnoswap x y (List.mem_cons_of_mem _ h₁) (List.mem_cons_of_mem _ h₂))]
+    rcases eq_or_ne (a, b) (u, v) with heq | hne1
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+      simp [hab_not, hba_not]
+    · rcases eq_or_ne (b, a) (u, v) with heq | hne2
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+        simp [hab_not, hba_not, fget_fset, hne_ab, hne_ab.symm]
+      · simp [fget_fset, hne1, hne2, Ne.symm hne1,
+          show (b, a) ≠ (v, u) from fun h => hne1 (congrArg Prod.swap h),
+          show (a, b) ≠ (v, u) from fun h => hne2 (congrArg Prod.swap h),
+          show (v, u) ≠ (a, b) from fun h => hne2 (congrArg Prod.swap h).symm]
 
 /-- Augment `M` along the augmenting path `p` by its bottleneck `M.toFlow.bottleneck p`. -/
 @[expose] def augmentFlowMatrix {n : ℕ} {N : Network (Fin n)} (M : FlowMatrix N)
@@ -1118,29 +1088,20 @@ private theorem edmondsKarpLoop_spec {n : ℕ} {N : Network (Fin n)}
     simp only [edmondsKarpLoop]
     rcases haug : (bfs N adj M.toFlow).augPath with _ | p
     · exact edmondsKarpLoop_stop hadj hst hseq haug
-    · have hlen' : k + 1 ≤ maxAugmentations N := by
+    · have : k + 1 ≤ maxAugmentations N := by
         simpa [maxAugmentations, Fintype.card_fin] using N.shortestAugmentingSeq_length_le hst
           (isShortestAugmentingSeq_snoc hseq (hfk ▸ ((bfs_spec hadj M.toFlow).1 p haug).1))
       omega
   | fuel + 1, k, M, flows, paths, hfuel, hseq, hfk => by
     simp only [edmondsKarpLoop]
     split
-    · rename_i haug
-      exact edmondsKarpLoop_stop hadj hst hseq haug
+    · exact edmondsKarpLoop_stop hadj hst hseq ‹_›
     · rename_i p haug
-      obtain ⟨hshort, _⟩ := (bfs_spec hadj M.toFlow).1 p haug
-      have hp := (bfs N adj M.toFlow).augPath_valid p haug
-      have hseq' := isShortestAugmentingSeq_snoc hseq (hfk ▸ hshort)
-      have hfk' :
-          (if k + 1 ≤ k then flows (k + 1)
-           else (flows k).augmentByBottleneck p (hfk ▸ hshort).isAugmentingPath) =
-            (augmentFlowMatrix M p hp).toFlow := by
-        simp only [show ¬ k + 1 ≤ k by omega, ↓reduceIte, augmentFlowMatrix_toFlow]
-        ext u v
-        change (flows k).augmentFun p ((flows k).bottleneck p) u v =
-          M.toFlow.augmentFun p (M.toFlow.bottleneck p) u v
-        rw [hfk]
-      exact edmondsKarpLoop_spec hadj hst fuel (k + 1) _ _ _ (by omega) hseq' hfk'
+      exact edmondsKarpLoop_spec hadj hst fuel (k + 1) _ _ _ (by omega)
+        (isShortestAugmentingSeq_snoc hseq (hfk ▸ ((bfs_spec hadj M.toFlow).1 p haug).1))
+        (by
+          simp only [show ¬ k + 1 ≤ k by omega, ↓reduceIte, augmentFlowMatrix_toFlow]
+          exact Network.Flow.ext (congrArg (fun f : N.Flow => f.augmentFun p (f.bottleneck p)) hfk))
 
 /-- **Edmonds–Karp correctness theorem** ([EdmondsKarp1972], Theorem 1, p. 251; [CLRS2009],
 Theorems 26.6 & 26.8, pp. 723, 729): on any integral network `N : Network (Fin n)` with `N.s ≠ N.t`
@@ -1161,15 +1122,13 @@ theorem edmondsKarp_correct {n : ℕ} {N : Network (Fin n)} {adj : Fin n → Lis
   obtain ⟨hno, hcut_eq, haug_sym, haug_pos⟩ :=
     edmondsKarpLoop_spec hadj hst (adjSteps adj * (n / 2)) 0 (initFlowMatrix N)
       (fun _ => Network.Flow.zero N) (fun _ => [])
-      (by
-        simp only [maxAugmentations, Nat.add_zero]
-        exact Nat.mul_le_mul_right _ (card_symArcs_le_adjSteps hadj))
+      (Nat.add_zero _ ▸ Nat.mul_le_mul_right _ (card_symArcs_le_adjSteps hadj))
       (fun _ ht => absurd ht (Nat.not_lt_zero _)) (initFlowMatrix_toFlow N).symm
   have hval := Network.Flow.value_eq_cutCapacity_reachableCut _ hno
-  have hmin := Network.Flow.isMinCut_of_value_eq_cutCapacity _
-    (Network.Flow.reachableCut_isCut _ hno) hval
   exact ⟨(Network.Flow.isMaxFlow_iff_not_exists_augmentingPath _ hst).mpr hno,
-    hcut_eq ▸ hmin, hcut_eq ▸ hval, hcut_eq, haug_sym, haug_pos⟩
+    hcut_eq ▸ Network.Flow.isMinCut_of_value_eq_cutCapacity _
+      (Network.Flow.reachableCut_isCut _ hno) hval,
+    hcut_eq ▸ hval, hcut_eq, haug_sym, haug_pos⟩
 
 /-- Correctness of `edmondsKarpDense` without external adjacency obligations. -/
 theorem edmondsKarpDense_correct {n : ℕ} {N : Network (Fin n)} (hst : N.s ≠ N.t) :
