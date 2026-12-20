@@ -84,16 +84,6 @@ end BoolExpr
 
 namespace Netlist
 
-/-- The assignment `a` of the variables `S` reads only bits below `|S|` of `a`. -/
-private theorem stableAssign_mod_two_pow (S : List ℕ) (c : ℕ → Bool) (a : ℕ) :
-    stableAssign S c (a % 2 ^ S.length) = stableAssign S c a := by
-  funext k
-  unfold stableAssign
-  split
-  · next p hp =>
-    rw [Nat.testBit_mod_two_pow, decide_eq_true (List.idxOf?_eq_some_iff.1 hp).1, Bool.true_and]
-  · rfl
-
 /-- **A signal equals a model expression** wherever their truth tables are equal: for a well-formed
 netlist, a closed cone, and a signal of it (or a stable signal) whose table over the variables `S`
 with the valuation `c` is the word of the expression `e`, the signal's value in the cycle given by

@@ -35,17 +35,37 @@ cone, bit `a < 2 ^ n` of the table of a signal of the cone (or a stable signal) 
 the cycle whose stable signals are given by `a` on `S` and by `c` elsewhere. So two signals whose
 tables are equal have the same function of the variables, which the kernel checks by comparing two
 natural numbers. The construction is generic in the netlist, the variables and the
-valuation.
+valuation. A table depends on the valuation only on the stable signals the cone reads
+(`Cslib.Digital.Netlist.truthTable_congr`).
+
+**Cones of any elements.** The cone evaluation does not depend on what the elements compute:
+element `j` reads the signals `args j` and computes its word `op j y` from the words `y` of its
+operands (`Cslib.Digital.Netlist.coneEvalBy`, `Cslib.Digital.Netlist.coneClosedBy`,
+`Cslib.Digital.Netlist.readsInBy`), with one soundness lemma, lane by lane
+(`Cslib.Digital.Netlist.testBit_coneEvalBy`), and one congruence lemma
+(`Cslib.Digital.Netlist.coneEvalBy_congr`). The gates of a netlist are one instance
+(`Cslib.Digital.Netlist.coneEval`); other kinds of elements (library cells, for instance) reuse
+the same evaluation and proofs.
+
+**Assignments.** `Cslib.Digital.Netlist.encodeBits v L` is the assignment of the values `v` to the
+variables `L` (`Cslib.Digital.Netlist.stableAssign_encodeBits`), and an assignment reads only its
+low `|S|` bits (`Cslib.Digital.Netlist.stableAssign_mod_two_pow`).
 
 ## Main definitions
 
 * `Cslib.Digital.Netlist.varWord`, `Cslib.Digital.Netlist.stableWord`,
   `Cslib.Digital.Netlist.coneEval`, `Cslib.Digital.Netlist.coneClosed`,
-  `Cslib.Digital.Netlist.truthTable`, `Cslib.Digital.Netlist.stableAssign`.
+  `Cslib.Digital.Netlist.readsIn`, `Cslib.Digital.Netlist.truthTable`,
+  `Cslib.Digital.Netlist.stableAssign`, `Cslib.Digital.Netlist.encodeBits`.
+* `Cslib.Digital.Netlist.coneEvalBy`, `Cslib.Digital.Netlist.coneClosedBy`,
+  `Cslib.Digital.Netlist.readsInBy`: the generic cone evaluation.
 
 ## Main results
 
-* `Cslib.Digital.Netlist.testBit_varWord`, `Cslib.Digital.Netlist.testBit_truthTable`.
+* `Cslib.Digital.Netlist.testBit_varWord`, `Cslib.Digital.Netlist.testBit_truthTable`,
+  `Cslib.Digital.Netlist.truthTable_congr`.
+* `Cslib.Digital.Netlist.testBit_coneEvalBy`, `Cslib.Digital.Netlist.coneEvalBy_congr`.
+* `Cslib.Digital.Netlist.stableAssign_mod_two_pow`, `Cslib.Digital.Netlist.stableAssign_encodeBits`.
 -/
 
 @[expose] public section
@@ -142,38 +162,197 @@ theorem testBit_stableWord {n : ℕ} (S : List ℕ) (c : ℕ → Bool) (k : ℕ)
   · split_ifs <;> simp [Nat.testBit_two_pow_sub_one, *]
   · simp [testBit_varWord, ha]
 
+/-- The assignment `a` of the variables `S` reads only bits below `|S|` of `a`. -/
+theorem stableAssign_mod_two_pow (S : List ℕ) (c : ℕ → Bool) (a : ℕ) :
+    stableAssign S c (a % 2 ^ S.length) = stableAssign S c a := by
+  funext k
+  unfold stableAssign
+  split
+  · next p hp =>
+    rw [Nat.testBit_mod_two_pow, decide_eq_true (List.idxOf?_eq_some_iff.1 hp).1, Bool.true_and]
+  · rfl
+
+/-- The table of a stable signal depends on the valuation only off the variables. -/
+theorem stableWord_congr {n : ℕ} {S : List ℕ} {c c' : ℕ → Bool} {k : ℕ}
+    (h : k ∈ S ∨ c k = c' k) : stableWord n S c k = stableWord n S c' k := by
+  unfold stableWord
+  rcases hk : S.idxOf? k with _ | p
+  · rcases h with h | h
+    · exact absurd (List.idxOf?_eq_none_iff.1 hk) (not_not.2 h)
+    · simp only [h]
+  · rfl
+
+/-- **The assignment of the values `v`** to the variables `L`: bit `p` is `v` at `L[p]`. -/
+def encodeBits (v : ℕ → Bool) : List ℕ → ℕ
+  | [] => 0
+  | x :: L => (if v x then 1 else 0) + 2 * encodeBits v L
+
+/-- The assignment of `v` to `L` is an assignment of `|L|` bits. -/
+theorem encodeBits_lt (v : ℕ → Bool) : ∀ L : List ℕ, encodeBits v L < 2 ^ L.length
+  | [] => by simp [encodeBits]
+  | x :: L => by
+    have := encodeBits_lt v L
+    simp only [encodeBits, List.length_cons, Nat.pow_succ]
+    split <;> omega
+
+/-- Bit `p` of the assignment of `v` to `L` is `v` at `L[p]`. -/
+theorem testBit_encodeBits (v : ℕ → Bool) :
+    ∀ (L : List ℕ) (p : ℕ) (hp : p < L.length), (encodeBits v L).testBit p = v L[p]
+  | [], _, hp => absurd hp (by simp)
+  | x :: L, 0, _ => by
+    simp only [encodeBits, Nat.testBit_zero, List.getElem_cons_zero]
+    cases v x <;> simp
+  | x :: L, p + 1, hp => by
+    simp only [encodeBits, Nat.testBit_succ, List.getElem_cons_succ]
+    rw [show ((if v x = true then 1 else 0) + 2 * encodeBits v L) / 2 = encodeBits v L by
+      split <;> omega]
+    exact testBit_encodeBits v L p (by simpa using hp)
+
+/-- **The assignment of `v` to the variables gives them the values of `v`**; the other stable
+signals follow the valuation. -/
+theorem stableAssign_encodeBits (S : List ℕ) (c v : ℕ → Bool) (k : ℕ) :
+    stableAssign S c (encodeBits v S) k = if k ∈ S then v k else c k := by
+  unfold stableAssign
+  rcases hk : S.idxOf? k with _ | p
+  · simp [List.idxOf?_eq_none_iff.1 hk]
+  · obtain ⟨hp, hx, -⟩ := List.idxOf?_eq_some_iff.1 hk
+    simp only [testBit_encodeBits v S p hp, hx]
+    split_ifs with h
+    · rfl
+    · exact absurd (hx ▸ List.getElem_mem hp) h
+
+/-! ### Cones of any combinational elements
+
+A cone is evaluated in the same way whatever its elements compute: element `j` reads the signals
+`args j` and computes its word `op j y` from the words `y` of its operands. Gates of a
+`Cslib.Digital.Netlist` and cells of a `Cslib.Digital.CellNetlist` are two instances. -/
+
+section Cones
+
+variable (st : ℕ) (args : ℕ → List ℕ) (op : ℕ → (ℕ → ℕ) → ℕ)
+
+/-- The word of operand `k`: a stable signal (below `st`) reads `sw`, another signal reads the
+words computed so far `acc`, a missing operand reads `0`. -/
+def coneOperand (sw : ℕ → ℕ) (acc : List (ℕ × ℕ)) (as : List ℕ) (k : ℕ) : ℕ :=
+  match as[k]? with
+  | some a => if a < st then sw a else (acc.lookup a).getD 0
+  | none => 0
+
+/-- **The words of the elements of a cone**, from the words `sw` of the stable signals: each
+element of the list, in order, is added with its word to `acc`. -/
+def coneEvalBy (sw : ℕ → ℕ) : List ℕ → List (ℕ × ℕ) → List (ℕ × ℕ)
+  | [], acc => acc
+  | j :: cone, acc => coneEvalBy sw cone ((j, op j (coneOperand st sw acc (args j))) :: acc)
+
+/-- **Closure of a cone**: every element is between `st` and `n`, and every operand of it is a
+stable signal or an element earlier in the list (`seen`, then the elements before it). -/
+def coneClosedBy (n : ℕ) : List ℕ → List ℕ → Bool
+  | _, [] => true
+  | seen, j :: cone =>
+    (decide (st ≤ j) && decide (j < n) &&
+      (args j).all fun a => decide (a < st) || seen.contains a) &&
+      coneClosedBy n (j :: seen) cone
+
+/-- The signal `j` and the elements of `cone` read only stable signals of `L` (and elements). -/
+def readsInBy (L cone : List ℕ) (j : ℕ) : Bool :=
+  (decide (st ≤ j) || L.contains j) &&
+    cone.all fun g => (args g).all fun a => decide (st ≤ a) || L.contains a
+
+variable {st args op}
+
+/-- The cone's words depend on the stable words only through the stable signals it reads. -/
+theorem coneEvalBy_congr {sw sw' : ℕ → ℕ} :
+    ∀ (cone : List ℕ) (acc : List (ℕ × ℕ)),
+      (∀ g ∈ cone, ∀ a ∈ args g, a < st → sw a = sw' a) →
+      coneEvalBy st args op sw cone acc = coneEvalBy st args op sw' cone acc
+  | [], _, _ => rfl
+  | g :: cone, acc, h => by
+    have hop : coneOperand st sw acc (args g) = coneOperand st sw' acc (args g) := by
+      funext k
+      unfold coneOperand
+      rcases hk : (args g)[k]? with _ | a
+      · rfl
+      · simp only
+        split_ifs with ha
+        · exact h g (by simp) a (List.mem_of_getElem? hk) ha
+        · rfl
+    simp only [coneEvalBy]
+    rw [hop]
+    exact coneEvalBy_congr cone _ fun g' hg' => h g' (by simp [hg'])
+
+/-- **Soundness of the cone evaluation, in one lane `ℓ`**: if bit `ℓ` of each stable word is the
+stable signal's value `val`, and each element's word has bit `ℓ` equal to its value whenever its
+operands' words do, then after `coneEvalBy` every signal of `seen` and of the closed cone has a
+word whose bit `ℓ` is its value. -/
+theorem testBit_coneEvalBy {n ℓ : ℕ} {sw : ℕ → ℕ} {val : ℕ → Bool}
+    (hst : ∀ k < st, (sw k).testBit ℓ = val k)
+    (hop : ∀ j, st ≤ j → j < n → ∀ y : ℕ → ℕ,
+      (∀ k, (y k).testBit ℓ = ((args j)[k]?).elim false val) → (op j y).testBit ℓ = val j) :
+    ∀ (cone seen : List ℕ) (acc : List (ℕ × ℕ)), coneClosedBy st args n seen cone = true →
+      (∀ s ∈ seen, ∃ w, acc.lookup s = some w ∧ w.testBit ℓ = val s) →
+      ∀ s ∈ seen ++ cone, ∃ w, (coneEvalBy st args op sw cone acc).lookup s = some w ∧
+        w.testBit ℓ = val s
+  | [], _, _, _, h => by simpa [coneEvalBy] using h
+  | j :: cone, seen, acc, hc, h => by
+    simp only [coneClosedBy, Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨⟨hj, hjn⟩, hops⟩, hrest⟩ := hc
+    have step : ∀ s ∈ j :: seen, ∃ w,
+        ((j, op j (coneOperand st sw acc (args j))) :: acc).lookup s = some w ∧
+          w.testBit ℓ = val s := by
+      intro s hs
+      by_cases hsj : s = j
+      · subst hsj
+        refine ⟨_, by simp only [List.lookup, BEq.rfl]; rfl, hop s hj hjn _ fun k => ?_⟩
+        unfold coneOperand
+        rcases hk : (args s)[k]? with _ | a
+        · simp
+        · have hmem := List.all_eq_true.1 hops a (List.mem_of_getElem? hk)
+          simp only [Option.elim]
+          split_ifs with hab
+          · exact hst a hab
+          · simp only [hab, decide_false, Bool.false_or, List.contains_iff_mem] at hmem
+            obtain ⟨w, hw, hwb⟩ := h a hmem
+            rw [hw, Option.getD_some, hwb]
+      · obtain ⟨w, hw, hwb⟩ := h s ((List.mem_cons.1 hs).resolve_left hsj)
+        have hb : (s == j) = false := by simpa using hsj
+        exact ⟨w, by simp only [List.lookup, hb, hw], hwb⟩
+    intro s hs
+    exact testBit_coneEvalBy hst hop cone (j :: seen) _ hrest step s
+      (by simp only [List.mem_append, List.mem_cons] at hs ⊢; tauto)
+
+end Cones
+
 variable (N : Netlist)
 
-/-- The lanes of operand `k` of a gate: a stable operand reads `sw`, an operand gate reads the
-tables computed so far `acc`, a missing operand reads `0`. -/
+/-- The word of operand `k` of a gate: a stable operand reads `sw`, an operand gate reads the
+words computed so far `acc`, a missing operand reads `0`. -/
 def operandWord (sw : ℕ → ℕ) (acc : List (ℕ × ℕ)) (args : List ℕ) (k : ℕ) : ℕ :=
-  match args[k]? with
-  | some a => if a < N.inputs + N.regs then sw a else (acc.lookup a).getD 0
-  | none => 0
+  coneOperand (N.inputs + N.regs) sw acc args k
+
+/-- The operands of signal `j` (a gate). -/
+def gateArgs (j : ℕ) : List ℕ := (N.gates.getD (j - (N.inputs + N.regs)) (.not, [])).2
+
+/-- The word of gate `j` in `L` lanes, from the words `y` of its operands. -/
+def gateWord (L j : ℕ) (y : ℕ → ℕ) : ℕ :=
+  opLanes L (N.gates.getD (j - (N.inputs + N.regs)) (.not, [])).1 y % 2 ^ L
 
 /-- **The tables of the gates of a cone**, in `L` lanes, from the tables `sw` of the stable signals:
 each gate of the list, in order, is added with its table to `acc`. -/
-def coneEval (L : ℕ) (sw : ℕ → ℕ) : List ℕ → List (ℕ × ℕ) → List (ℕ × ℕ)
-  | [], acc => acc
-  | j :: cone, acc =>
-    let g := N.gates.getD (j - (N.inputs + N.regs)) (.not, [])
-    coneEval L sw cone ((j, opLanes L g.1 (N.operandWord sw acc g.2) % 2 ^ L) :: acc)
+def coneEval (L : ℕ) (sw : ℕ → ℕ) : List ℕ → List (ℕ × ℕ) → List (ℕ × ℕ) :=
+  coneEvalBy (N.inputs + N.regs) N.gateArgs (N.gateWord L) sw
 
 /-- **Closure of a cone**: every gate of the list is a gate of the netlist, and every operand of it
 is a stable signal or a gate earlier in the list (`seen`, then the gates before it). -/
-def coneClosed : List ℕ → List ℕ → Bool
-  | _, [] => true
-  | seen, j :: cone =>
-    (decide (N.inputs + N.regs ≤ j) && decide (j < N.signalCount) &&
-      (N.gates.getD (j - (N.inputs + N.regs)) (.not, [])).2.all fun a =>
-        decide (a < N.inputs + N.regs) || seen.contains a) && coneClosed (j :: seen) cone
+def coneClosed : List ℕ → List ℕ → Bool := coneClosedBy (N.inputs + N.regs) N.gateArgs N.signalCount
+
+/-- The signal `j` and the gates of `cone` read only stable signals of `L` (and gates). -/
+def readsIn (L cone : List ℕ) (j : ℕ) : Bool := readsInBy (N.inputs + N.regs) N.gateArgs L cone j
 
 /-- **The truth table of signal `j`** over the variables `S`, with the valuation `c`, from the
 cone `cone`: the table of a stable signal, or the one `coneEval` computed. -/
 def truthTable (S : List ℕ) (c : ℕ → Bool) (cone : List ℕ) (j : ℕ) : ℕ :=
   if j < N.inputs + N.regs then stableWord S.length S c j
   else ((N.coneEval (2 ^ S.length) (stableWord S.length S c) cone []).lookup j).getD 0
-
 
 variable {N}
 
@@ -198,83 +377,6 @@ private theorem getD_signals_stable (u : BitString N.inputs) (x : BitString N.re
     (N.signals u x).getD k false = (List.ofFn u ++ List.ofFn x).getD k false :=
   Cslib.Circuits.getD_evalCode_of_lt _ _ _ _ (by simpa using hk)
 
-/-- The inputs of lane `ℓ`: bit `ℓ` of each stable signal's word. -/
-private def laneInputs (sw : ℕ → ℕ) (ℓ : ℕ) : BitString N.inputs := fun i => (sw i).testBit ℓ
-
-/-- The state of lane `ℓ`: bit `ℓ` of each flip-flop output's word. -/
-private def laneState (sw : ℕ → ℕ) (ℓ : ℕ) : BitString N.regs :=
-  fun r => (sw (N.inputs + r)).testBit ℓ
-
-private theorem getD_signals_lane_stable (sw : ℕ → ℕ) (ℓ : ℕ) {k : ℕ}
-    (hk : k < N.inputs + N.regs) :
-    (N.signals (N.laneInputs sw ℓ) (N.laneState sw ℓ)).getD k false = (sw k).testBit ℓ := by
-  rw [getD_signals_stable _ _ hk, List.getD_ofFn_append]
-  split_ifs with h1 h2
-  · rfl
-  · simp [laneState, Nat.add_sub_cancel' (not_lt.1 h1)]
-  · omega
-
-/-- The invariant of `coneEval`: each signal of `seen` has a word in `acc`, whose lanes are its
-values. -/
-private def ConeInv (L : ℕ) (sw : ℕ → ℕ) (seen : List ℕ) (acc : List (ℕ × ℕ)) : Prop :=
-  ∀ s ∈ seen, ∃ w, acc.lookup s = some w ∧ ∀ ℓ < L,
-    w.testBit ℓ = (N.signals (N.laneInputs sw ℓ) (N.laneState sw ℓ)).getD s false
-
-/-- One gate of a closed cone keeps the invariant. -/
-private theorem coneInv_cons (hN : N.WellFormed = true) {L : ℕ} {sw : ℕ → ℕ} {seen : List ℕ}
-    {acc : List (ℕ × ℕ)} (h : ConeInv (N := N) L sw seen acc) {j : ℕ}
-    (hj : N.inputs + N.regs ≤ j) (hjn : j < N.signalCount)
-    (hops : ((N.gates.getD (j - (N.inputs + N.regs)) (.not, [])).2.all fun a =>
-      decide (a < N.inputs + N.regs) || seen.contains a) = true) :
-    ConeInv (N := N) L sw (j :: seen) ((j, opLanes L
-      (N.gates.getD (j - (N.inputs + N.regs)) (.not, [])).1
-      (N.operandWord sw acc (N.gates.getD (j - (N.inputs + N.regs)) (.not, [])).2) % 2 ^ L) ::
-        acc) := by
-  have hi : j - (N.inputs + N.regs) < N.gates.length := by
-    simp only [signalCount] at hjn; omega
-  have hg : N.gates.getD (j - (N.inputs + N.regs)) (.not, []) = N.gates[j - (N.inputs + N.regs)] :=
-    List.getD_eq_getElem _ _ hi
-  intro s hs
-  by_cases hsj : s = j
-  · subst hsj
-    refine ⟨_, by simp only [List.lookup, BEq.rfl]; rfl, fun ℓ hℓ => ?_⟩
-    have hval := getD_signals_gate hN (N.laneInputs sw ℓ) (N.laneState sw ℓ) hi
-    rw [Nat.add_sub_cancel' hj] at hval
-    rw [Nat.testBit_mod_two_pow, decide_eq_true hℓ, Bool.true_and, testBit_opLanes hℓ, hval, hg]
-    congr 1
-    funext k
-    simp only [operandWord, hg] at hops ⊢
-    rcases ha : N.gates[s - (N.inputs + N.regs)].2[k.val]? with _ | a
-    · simp
-    · have hmem := List.all_eq_true.1 hops a (List.mem_of_getElem? ha)
-      simp only [Option.elim]
-      split_ifs with hab
-      · exact (getD_signals_lane_stable sw ℓ hab).symm
-      · simp only [hab, decide_false, Bool.false_or, List.contains_iff_mem] at hmem
-        obtain ⟨w, hw, hwb⟩ := h a hmem
-        rw [hw, Option.getD_some, hwb ℓ hℓ]
-  · obtain ⟨w, hw, hwb⟩ := h s ((List.mem_cons.1 hs).resolve_left hsj)
-    have hb : (s == j) = false := by simpa using hsj
-    exact ⟨w, by simp only [List.lookup, hb, hw], hwb⟩
-
-/-- **Soundness of the cone evaluation**: for a well-formed netlist and a cone closed over `seen`,
-if `acc` holds the words of `seen`, then after `coneEval` every signal of `seen` and of the cone
-has a word whose lanes `ℓ < L` are its values in the cycle of lane `ℓ`. -/
-private theorem testBit_coneEval (hN : N.WellFormed = true) {L : ℕ} (sw : ℕ → ℕ) :
-    ∀ (cone seen : List ℕ) (acc : List (ℕ × ℕ)), N.coneClosed seen cone = true →
-      (∀ s ∈ seen, ∃ w, acc.lookup s = some w ∧ ∀ ℓ < L,
-        w.testBit ℓ = (N.signals (N.laneInputs sw ℓ) (N.laneState sw ℓ)).getD s false) →
-      ∀ s ∈ seen ++ cone, ∃ w, (N.coneEval L sw cone acc).lookup s = some w ∧ ∀ ℓ < L,
-        w.testBit ℓ = (N.signals (N.laneInputs sw ℓ) (N.laneState sw ℓ)).getD s false
-  | [], _, _, _, h => by simpa [coneEval] using h
-  | j :: cone, seen, acc, hc, h => by
-    simp only [coneClosed, Bool.and_eq_true, decide_eq_true_eq] at hc
-    obtain ⟨⟨⟨hj, hjn⟩, hops⟩, hrest⟩ := hc
-    intro s hs
-    refine testBit_coneEval hN sw cone (j :: seen) _ hrest (coneInv_cons hN h hj hjn hops) s ?_
-    simp only [List.mem_append, List.mem_cons] at hs ⊢
-    tauto
-
 /-- **The truth table of a signal**: for a well-formed netlist and a closed cone, bit `a` of the
 table of a stable signal or of a gate of the cone is the signal's value in the cycle whose stable
 signals are `stableAssign S c a`. -/
@@ -283,18 +385,70 @@ theorem testBit_truthTable (hN : N.WellFormed = true) (S : List ℕ) (c : ℕ �
     (hj : j < N.inputs + N.regs ∨ j ∈ cone) {a : ℕ} (ha : a < 2 ^ S.length) :
     (N.truthTable S c cone j).testBit a = (N.signals (fun i : Fin N.inputs => stableAssign S c a i)
       (fun r : Fin N.regs => stableAssign S c a (N.inputs + r))).getD j false := by
-  have hU : N.laneInputs (stableWord S.length S c) a = fun i : Fin N.inputs =>
-      stableAssign S c a i := by
-    funext i; exact testBit_stableWord S c _ ha
-  have hX : N.laneState (stableWord S.length S c) a =
-      fun r : Fin N.regs => stableAssign S c a (N.inputs + r) := by
-    funext r; exact testBit_stableWord S c _ ha
-  rw [← hU, ← hX]
+  set u : BitString N.inputs := fun i => stableAssign S c a i
+  set x : BitString N.regs := fun r => stableAssign S c a (N.inputs + r)
+  have hst : ∀ k < N.inputs + N.regs,
+      (stableWord S.length S c k).testBit a = (N.signals u x).getD k false := by
+    intro k hk
+    rw [testBit_stableWord S c k ha, getD_signals_stable u x hk, List.getD_ofFn_append]
+    split_ifs with h1 h2
+    · rfl
+    · simp [x, Nat.add_sub_cancel' (not_lt.1 h1)]
+    · omega
   unfold truthTable
   split_ifs with hs
-  · exact (getD_signals_lane_stable _ a hs).symm
-  · obtain ⟨w, hw, hwb⟩ := testBit_coneEval hN (L := 2 ^ S.length) (stableWord S.length S c)
+  · exact hst j hs
+  · obtain ⟨w, hw, hwb⟩ := testBit_coneEvalBy (st := N.inputs + N.regs) (args := N.gateArgs)
+      (op := N.gateWord (2 ^ S.length)) (n := N.signalCount) hst
+      (fun g hg hgn y hy => by
+        have hi : g - (N.inputs + N.regs) < N.gates.length := by
+          simp only [signalCount] at hgn; omega
+        have hval := getD_signals_gate hN u x hi
+        rw [Nat.add_sub_cancel' hg] at hval
+        have hgg : N.gates.getD (g - (N.inputs + N.regs)) (.not, []) =
+            N.gates[g - (N.inputs + N.regs)] := List.getD_eq_getElem _ _ hi
+        simp only [gateWord, hgg, Nat.testBit_mod_two_pow, decide_eq_true ha, Bool.true_and,
+          testBit_opLanes ha, hval]
+        congr 1
+        funext k
+        have hk := hy k
+        rw [show N.gateArgs g = N.gates[g - (N.inputs + N.regs)].2 by rw [gateArgs, hgg]] at hk
+        exact hk)
       cone [] [] hc (by simp) j (by simpa [hs] using hj)
-    rw [hw, Option.getD_some, hwb a ha]
+    simp only [coneEval]
+    rw [hw, Option.getD_some, hwb]
+
+/-- **The table depends on the valuation only on what the cone reads**: if the cone reads only
+stable signals of `L`, and `c` and `c'` agree on the signals of `L` outside the variables `S`, the
+tables are equal. -/
+theorem truthTable_congr {S L : List ℕ} {c c' : ℕ → Bool} {cone : List ℕ} {j : ℕ}
+    (hr : N.readsIn L cone j = true) (hc : ∀ k ∈ L, k ∉ S → c k = c' k) :
+    N.truthTable S c cone j = N.truthTable S c' cone j := by
+  simp only [readsIn, readsInBy, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq,
+    List.contains_iff_mem, List.all_eq_true] at hr
+  obtain ⟨hj, hcone⟩ := hr
+  have hw : ∀ k, (N.inputs + N.regs ≤ k ∨ k ∈ L) → k < N.inputs + N.regs →
+      stableWord S.length S c k = stableWord S.length S c' k := by
+    intro k hk hlt
+    rcases hk with hk | hk
+    · omega
+    · by_cases hS : k ∈ S
+      · exact stableWord_congr (.inl hS)
+      · exact stableWord_congr (.inr (hc k hk hS))
+  unfold truthTable
+  split_ifs with hs
+  · exact hw j hj hs
+  · simp only [coneEval]
+    rw [coneEvalBy_congr cone [] fun g hg a ha hlt => hw a (hcone g hg a ha) hlt]
+
+/-! ### Example: a table does not depend on the stable signals the cone does not read -/
+
+/-- Three inputs and one gate `x₀ ⊕ x₁` (signal `3`); input `2` is not read. -/
+private def xorOf01 : Netlist := ⟨3, [], [(.xor, [0, 1])]⟩
+
+private example : xorOf01.coneClosed [] [3] = true ∧ xorOf01.readsIn [0, 1] [3] 3 = true ∧
+    xorOf01.truthTable [0, 1] (fun _ => false) [3] 3 =
+      xorOf01.truthTable [0, 1] (fun _ => true) [3] 3 := by
+  decide +kernel
 
 end Cslib.Digital.Netlist
