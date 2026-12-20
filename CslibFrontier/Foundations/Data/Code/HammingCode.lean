@@ -216,10 +216,7 @@ theorem three_le_minDist_hammingSyndrome_preimage (n : ℕ)
 /-- A Hamming ball of radius `1` in `Fin n → Bool` has `n + 1` words. -/
 private theorem card_hammingBall_one (n : ℕ) :
     #{y : Fin n → Bool | hammingDist (0 : Fin n → Bool) y ≤ 1} = n + 1 := by
-  rw [card_filter_hammingDist_le_eq_sum, sum_range_succ, sum_range_one,
-    card_filter_hammingDist_eq_choose_mul_pow (q := 2) (fun _ => rfl),
-    card_filter_hammingDist_eq_choose_mul_pow (q := 2) (fun _ => rfl)]
-  simp [add_comm]
+  simpa using card_filter_hammingDist_le_one (q := 2) (fun _ => rfl) (0 : Fin n → Bool)
 
 /-- The words of `parityCheckCode (hammingCheckMatrix n)`, as a `Finset`, are more than `2 * 1`
 apart: the hypothesis of the Hamming bound at radius `1`. -/

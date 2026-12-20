@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Foundations.Data.Code.BCHCode
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch
+import CslibFrontier.Foundations.Data.Code.CyclicHamming
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.ErasureDistance
 import CslibFrontier.Foundations.Data.Code.Hadamard
@@ -15,6 +16,7 @@ import CslibFrontier.Foundations.Data.Code.ReedMuller
 import CslibFrontier.Foundations.Data.Code.Singleton
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.FieldTheory.Finite.GaloisField
 
 /-!
 # Tests: algebraic codes
@@ -150,6 +152,36 @@ example : ¬ ∃ C : Set (Fin 4 → Bool), 3 ≤ minDist C ∧ ∀ y, ∃ x ∈ 
     have : 2 ^ 3 ≤ 2 ^ m := Nat.pow_le_pow_right (by norm_num) (by omega)
     omega
   interval_cases m <;> simp at hm
+
+/-! ### Cyclic Hamming codes -/
+
+open Cslib.Code.BerlekampMasseyBCHForney
+
+/-- Over the binary field a generator of the order-seven group gives a `[7, 4, 3]` code. -/
+example : ∃ α : GaloisField 2 3, orderOf α = 7 ∧
+    minDist (cyclicCodeOfGen 7 (minpoly (ZMod 2) α) : Set (Fin 7 → ZMod 2)) = 3 ∧
+    Module.finrank (ZMod 2) (cyclicCodeOfGen 7 (minpoly (ZMod 2) α)) = 4 := by
+  obtain ⟨α, hα⟩ := IsCyclic.exists_ofOrder_eq_natCard (α := (GaloisField 2 3)ˣ)
+  have ho : orderOf (α : GaloisField 2 3) = 7 := by
+    rw [orderOf_units, hα, Nat.card_units, GaloisField.card _ _ (by decide)]
+    decide
+  have hf := GaloisField.finrank 2 (n := 3) (by decide)
+  obtain ⟨_, hd, hm, _⟩ := cyclicHamming_parameters (ZMod 2)
+    (by rw [hf]; decide) (by rw [hf, ZMod.card]; decide) ho (by rw [ZMod.card]; decide)
+  exact ⟨α, ho, hm, by rwa [hf] at hd⟩
+
+/-- Over the ternary field a fourth root of unity of order four fails the distance test. -/
+example : ∃ α : GaloisField 3 2, orderOf α = 4 ∧
+    ¬ 3 ≤ minDist (cyclicCodeOfGen 4 (minpoly (ZMod 3) α) : Set (Fin 4 → ZMod 3)) := by
+  obtain ⟨β, hβ⟩ := IsCyclic.exists_ofOrder_eq_natCard (α := (GaloisField 3 2)ˣ)
+  let α : GaloisField 3 2 := ↑(β ^ 2)
+  have ho : orderOf α = 4 := by
+    rw [show α = _ from rfl, orderOf_units, orderOf_pow, hβ, Nat.card_units,
+      GaloisField.card _ _ (by decide)]
+    decide
+  refine ⟨α, ho, ?_⟩
+  rw [three_le_minDist_cyclicCodeOfGen_minpoly_iff (ZMod 3) (by decide) ho, ZMod.card]
+  decide
 
 /-! ### Reed–Solomon codes over `ZMod 5` -/
 

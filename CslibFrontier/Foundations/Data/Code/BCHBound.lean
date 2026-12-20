@@ -65,4 +65,29 @@ theorem le_minDist_cyclicCodeOfGen {F E : Type*} [Field F] [DecidableEq F] [Fiel
   · exact bch_cyclic_minWeight_bound ι hn ((IsPrimitiveRootOfOrder.iff_orderOf_eq hn).mpr hα)
       g b c δ hδ hcop hroots hx hx0
 
+/-- A binomial multiple of the generator with two distinct exponents below the word length
+gives a nonzero word of weight at most two. -/
+theorem minDist_le_two_of_dvd_X_pow_sub_C {F : Type*} [CommRing F] [Nontrivial F]
+    [DecidableEq F]
+    {n e : ℕ} (he : 0 < e) (hen : e < n) {g : F[X]} {a : F} (hd : g ∣ X ^ e - Polynomial.C a) :
+    minDist (cyclicCodeOfGen n g : Set (Fin n → F)) ≤ 2 := by
+  let w := polyToWordF n (X ^ e - Polynomial.C a)
+  have hw : wordToPolyF w = X ^ e - Polynomial.C a :=
+    wordToPolyF_polyToWordF_eq_self (Or.inr (by rw [natDegree_X_pow_sub_C]; exact hen))
+  have hwC : w ∈ cyclicCodeOfGen n g := (mem_cyclicCodeOfGen_iff _ _).mpr (hw.symm ▸ hd)
+  have hw0 : w ≠ 0 := fun h => X_pow_sub_C_ne_zero he a (by simp [← hw, h, wordToPolyF])
+  have hw2 : hammingNorm w ≤ 2 := by
+    let i : Fin n := ⟨e, hen⟩
+    let j : Fin n := ⟨0, he.trans hen⟩
+    refine (Finset.card_le_card ?_).trans (Finset.card_le_two (a := i) (b := j))
+    intro k hk
+    have hk0 := (Finset.mem_filter.mp hk).2
+    by_contra hn
+    simp only [Finset.mem_insert, Finset.mem_singleton, Fin.ext_iff, i, j, not_or] at hn
+    apply hk0
+    have h := congrArg (fun p : F[X] => p.coeff k.val) hw
+    simpa [wordToPolyF_coeff, coeff_sub, coeff_X_pow, coeff_C, hn.1, hn.2] using h
+  exact (minDist_le_hammingDist hwC (cyclicCodeOfGen n g).zero_mem hw0).trans
+    (by rw [hammingDist_zero_right]; exact_mod_cast hw2)
+
 end Cslib.Code.BerlekampMasseyBCHForney

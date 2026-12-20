@@ -6999,6 +6999,7 @@ public import CslibFrontier.Foundations.Data.Code.RegularSyndrome.Concentration
 public import CslibFrontier.Computability.Communication.Lifting.Dangerous
 public import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.INDCPAD
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveComposition.Internal
+public import CslibFrontier.Foundations.Data.Code.CyclicHamming
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.ShareOutput
 public import CslibFrontier.Foundations.TermRewriting.RankedTermGraph.Synchronous
 public import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
