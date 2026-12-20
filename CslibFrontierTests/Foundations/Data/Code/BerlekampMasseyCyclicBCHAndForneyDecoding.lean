@@ -23,6 +23,7 @@ Strict `module` client tests verifying:
   `ZMod 7`, and `ℚ`, plus symbolic witnesses over `ZMod 2` and `ℚ` (Fibonacci) exercising
   `massey_length_lower_bound`, `bmStep_len_eq`, `berlekampMasseyLFSR_generates_and_minimal`, both
   directions of `berlekampMasseyLFSR_unique_iff`, and `seqHankelMatrix_rank_eq_bmLen`;
+* fixed-width synthesis at capacity, with spare space, on overflow and at zero capacity;
 * the coefficient order and zero padding of the length-three generator matrix over ℕ;
 * public `polyToWordF_wordToPolyF` / `wordToPolyF_polyToWordF` round-trip identities, Prange's
   cyclic `[7, 4, 3]_2` Hamming code, reciprocal `[7, 3, 4]_2` simplex dual, separable generating
@@ -85,6 +86,21 @@ theorem bm_seqBin7_direct_eval :
       (berlekampMasseyLFSR seqBin7 7).conn 3 = 1 ∧
       (berlekampMasseyLFSR seqBin7 7).conn 4 = 0 := by
   decide +kernel
+
+-- The first seven symbols need exactly three stages. A spare slot stays zero.
+example :
+    boundedBerlekampMassey 3 seqBin7 7 = some ⟨3, #v[1, 0, 1, 1]⟩ ∧
+    boundedBerlekampMassey 4 seqBin7 7 = some ⟨3, #v[1, 0, 1, 1, 0]⟩ ∧
+    boundedBerlekampMassey 0 (fun _ => (0 : ZMod 2)) 4 = some ⟨0, #v[1]⟩ := by
+  refine ⟨?_, ?_, ?_⟩
+  all_goals
+    rw [boundedBerlekampMassey_eq, ite_eq_left (by decide +kernel),
+      Option.some.injEq, LFSRBuffer.mk.injEq]
+    decide +kernel
+
+example : ¬ ∃ R : LFSRConfig (ZMod 2), R.len ≤ 2 ∧ GeneratesSeqPrefix R seqBin7 7 :=
+  (boundedBerlekampMassey_eq_none_iff 2 seqBin7 7).mp
+    (by rw [boundedBerlekampMassey_eq, ite_eq_right (by decide +kernel)])
 
 theorem bm_seqFibF7_direct_eval :
     (berlekampMasseyLFSR seqFibF7 6).len = 2 ∧
