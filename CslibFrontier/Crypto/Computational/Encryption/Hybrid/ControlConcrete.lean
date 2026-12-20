@@ -107,7 +107,7 @@ theorem exists_withinControlProfile_hybridToKEMDistinguisher
       (by realize_ppt)
   exact ⟨kGlue, sGlue, c, d, hc, hd, fun n adversary B bit hA =>
     (hwrap n adversary B bit hA).congr fun x => by
-      simp [hybridToKEMDistinguisher, ProbComp.eval_bind]⟩
+      simp [ProbComp.eval_bind]⟩
 
 /-- Finite-control wrapper transfer for `Encryption.hybridToDEMAdversary keyGen encaps`. -/
 theorem exists_withinStageControl_hybridToDEMAdversary
@@ -165,9 +165,9 @@ theorem exists_withinStageControl_hybridToDEMAdversary
     (tapes₂ := B.choose.tapes + (t₄ + (t₃ + (t₂ + t₁ + 2) + 2) + 2))
     (states₂ := B.choose.states + (s₁ + s₂ + compOverheadStates + s₃ + compOverheadStates + s₄ +
       compOverheadStates)) (by omega) (by omega) (fun _ => le_rfl)
-  refine ⟨hcomb.congr fun _ => by simp [hybridToDEMAdversary, ProbComp.eval_bind,
-    ProbComp.eval_map], (hguess n B.guess (fun x => adversary.guess x.1 x.2.1 x.2.2)
-    hguessB).congr fun _ => rfl⟩
+  refine ⟨hcomb.congr fun _ => by simp [ProbComp.eval_bind, ProbComp.eval_map, PMF.map,
+      Function.comp_def],
+    (hguess n B.guess (fun x => adversary.guess x.1 x.2.1 x.2.2) hguessB).congr fun _ => rfl⟩
 
 /-- **Finite-control concrete IND-CPA transfer for KEM–DEM hybrid encryption**
 (`hybridEncrypt encaps encryptSym`), lifting any concrete KEM bound `WithinDistinguisherControl`

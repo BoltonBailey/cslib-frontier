@@ -49,8 +49,9 @@ profiles has already landed in #9445, while the original-model equivalence remai
 When the signer is corrupted, the two executions have the same output distribution
 (`eval_exec_sigProtocol_of_mem`). Otherwise the distinguishing advantage of an environment is at
 most the success probability of the forger `ucForger` (`advantage_sigProtocol_le_eufCma`). That
-forger wins exactly as often as `sigCutForger` (`eval_eufCmaGame_sigCutForger`), which is strict
-polynomial time (`isOraclePPT_sigCutForger`), so the advantage is negligible by unforgeability.
+forger wins exactly as often as its signing-oracle-cut wrapper `ucCutForger`
+(`eval_eufCmaGame_ucCutForger`), which is strict polynomial time (`isOraclePPT_ucCutForger`), so
+the advantage is negligible by unforgeability.
 
 ## Where `ProtocolCap` enters
 
@@ -95,7 +96,7 @@ and has capped protocol replies (`Computational.ProtocolCap`). The endpoints dis
 eligible adversaries (`sig_witness` via `IsPPT.link_of_reachable`, and `sig_dummy_witness` via
 `absorbAdversary_dummy`). With a corrupted signer the two executions have the same output
 distribution; otherwise the advantage is at most the success probability of `ucForger`, which
-equals that of the strict oracle polynomial-time forger `sigCutForger` at the cap. -/
+equals that of its strict oracle polynomial-time wrapper `ucCutForger` at the cap. -/
 theorem sig_close (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type}
     (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit Q R) (C : Finset (Fin 2))
     (Z : Environment 2 SigInput SigOutput Q R)
@@ -108,10 +109,10 @@ theorem sig_close (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type}
   · obtain ⟨cap, hcap, fit⟩ := hfit
     intro draw hdraw
     refine negligible_of_le
-      (hS.negligible _ (isOraclePPT_sigCutForger S C hZ hdraw hcap hcap)) fun κ => ?_
+      (hS.negligible _ (isOraclePPT_ucCutForger S C hZ hdraw hcap hcap)) fun κ => ?_
     exact (advantage_sigProtocol_le_eufCma S A h0 Z draw κ).trans
       (le_of_eq (congrArg Game.succProbability
-        (eval_eufCmaGame_sigCutForger S C _ draw cap fit κ)))
+        (eval_eufCmaGame_ucCutForger S C _ draw cap fit κ)))
 
 /-- Library construction (not the cited theorem, which is stated in another model): for a
 signature scheme `S` that is existentially unforgeable under chosen-message attack and an

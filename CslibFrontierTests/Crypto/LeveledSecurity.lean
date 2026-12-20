@@ -512,6 +512,17 @@ example (attempts depth capacity : ℕ → ℕ)
     (flatLeveledAdversary fixture attempts depth capacity adversary).IsPPT :=
   isPPT_flatLeveledAdversary keyGen_ppt encrypt_ppt adversary_ppt ha hd hc
 
+-- Dyadic-coin wrappers directly invoking `exactLinkAdversary` and `exactLeveledAdversary` are PPT.
+example (depth capacity : ℕ → ℕ) (bit : Bool)
+    (hd : ComputableInPolyTime depth encUnary encUnary)
+    (hc : ComputableInPolyTime capacity encUnary encUnary) :
+    (fixture.dyadicExactLinkAdversary depth capacity
+      (publicKeyGame fixture adversary bit)).IsPPT ∧
+      (dyadicExactLeveledAdversary fixture depth capacity adversary).IsPPT :=
+  ⟨Scheme.isPPT_dyadicExactLinkAdversary keyGen_ppt encrypt_ppt
+      (isPPTOn_publicKeyGame encrypt_ppt adversary_ppt bit) hd hc,
+    isPPT_dyadicExactLeveledAdversary keyGen_ppt encrypt_ppt adversary_ppt hd hc⟩
+
 -- This exposed-plaintext fixture has signed source gap -1, not a vacuous zero advantage.
 private theorem flat_signed_gap (attempts budget : ℕ → ℕ) (n : ℕ) :
     (Game.succProbability (ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt

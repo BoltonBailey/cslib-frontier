@@ -494,81 +494,6 @@ theorem hybridDecrypt_hybridEncrypt {Msg : Type}
   rw [hybridDecrypt_encProd, ite_eq_left (hctSpace k ctKem hkc), hkem k ctKem hkc]
   exact hdem k ctDem ⟨ctKem, hkc⟩ hdemSupp
 
-/-! ### Reductions and Asymptotic Security for the Corrected Exercise 11.9(b) -/
-
-/-- Direct per-bit KEM distinguisher $D_{\mathrm{kem}, b}$ for the two-distinguisher variant of
-the corrected [BonehShoup2023], Exercise 11.9(b). -/
-def hybridToKEMDistinguisher {Msg : Type}
-    (encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool))
-    (adversary : AdversaryOf Msg) (bit : Bool) : Distinguisher := fun n challenge => do
-  let pk := undelimit challenge
-  let rest := dropDelimited challenge
-  let k := undelimit rest
-  let ctKem := dropDelimited rest
-  let choice ← adversary.choose n pk
-  let ctDem ← encryptSym n k (if bit then choice.msg₁ else choice.msg₀)
-  adversary.guess n choice.state (encProd encBits encBits (ctKem, ctDem))
-
-/-- Single hidden-bit KEM distinguisher $\mathcal{B}_{\mathrm{kem}}$ for the corrected
-[BonehShoup2023], Exercise 11.9(b). -/
-noncomputable def hybridToKEMHiddenBitDistinguisher {Msg : Type}
-    (encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool))
-    (adversary : AdversaryOf Msg) : Distinguisher := fun n challenge => do
-  let pk := undelimit challenge
-  let rest := dropDelimited challenge
-  let k := undelimit rest
-  let ctKem := dropDelimited rest
-  let choice ← adversary.choose n pk
-  let bit ← ProbComp.uniform Bool
-  let ctDem ← encryptSym n k (if bit then choice.msg₁ else choice.msg₀)
-  let guess ← adversary.guess n choice.state (encProd encBits encBits (ctKem, ctDem))
-  return guess ^^ bit
-
-/-- Two-stage DEM adversary $\mathcal{B}_{\mathrm{s}}$ for the corrected [BonehShoup2023],
-Exercise 11.9(b). -/
-def hybridToDEMAdversary {Msg : Type} (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
-    (adversary : AdversaryOf Msg) : AdversaryOf Msg where
-  choose n _ := do
-    let keys ← keyGen n
-    let choice ← adversary.choose n keys.1
-    let encapsulated ← encaps n keys.1
-    return ⟨choice.toMessagePair, encProd encBits encBits (encapsulated.2, choice.state)⟩
-  guess n state ctDem :=
-    adversary.guess n (dropDelimited state) (encProd encBits encBits (undelimit state, ctDem))
-
-/-- `hybridToKEMDistinguisher` is uniform strict PPT whenever `encryptSym` and `adversary` are. -/
-theorem isPPT_hybridToKEMDistinguisher {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool)}
-    {adversary : AdversaryOf Msg}
-    (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨n, k, msg⟩ => encryptSym n k msg))
-    (hadversary : AdversaryOf.IsPPT encMsg adversary) (bit : Bool) :
-    IsPPT encBool (hybridToKEMDistinguisher encryptSym adversary bit) := by
-  realize_ppt [hybridToKEMDistinguisher]
-
-/-- `hybridToKEMHiddenBitDistinguisher` is uniform strict PPT whenever `encryptSym` and `adversary`
-are. -/
-theorem isPPT_hybridToKEMHiddenBitDistinguisher {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool)}
-    {adversary : AdversaryOf Msg}
-    (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨n, k, msg⟩ => encryptSym n k msg))
-    (hadversary : AdversaryOf.IsPPT encMsg adversary) :
-    IsPPT encBool (hybridToKEMHiddenBitDistinguisher encryptSym adversary) := by
-  realize_ppt [hybridToKEMHiddenBitDistinguisher]
-
-/-- `hybridToDEMAdversary` is uniform strict PPT whenever `keyGen`, `encaps`, and `adversary`
-are. -/
-theorem isPPT_hybridToDEMAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
-    {adversary : AdversaryOf Msg}
-    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
-    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-      (fun p => encaps p.1 p.2))
-    (hadversary : AdversaryOf.IsPPT encMsg adversary) :
-    AdversaryOf.IsPPT encMsg (hybridToDEMAdversary keyGen encaps adversary) :=
-  ⟨by realize_ppt [hybridToDEMAdversary], by realize_ppt [hybridToDEMAdversary]⟩
-
 /-! ### The word-level hybrid as an instance of the typed hybrid -/
 
 /-- Word-level KEM at parameter `n` as a typed `KEM` (swapping `(key, ct)` to `(ct, key)`). -/
@@ -592,6 +517,123 @@ def AdversaryOf.toHybridTwoStage {Msg : Type} (adversary : AdversaryOf Msg) (n :
     TwoStage (List Bool) (MessagePair Msg) (List Bool × List Bool) Bool (List Bool) where
   choose := (adversary.toTwoStage n).choose
   guess state ct := adversary.guess n state (encProd encBits encBits ct)
+
+/-! ### Reductions and Asymptotic Security for the Corrected Exercise 11.9(b) -/
+
+/-- Direct per-bit KEM distinguisher $D_{\mathrm{kem}, b}$ for the two-distinguisher variant of
+the corrected [BonehShoup2023], Exercise 11.9(b), invoking `KEM.hybridDistinguisher`. -/
+def hybridToKEMDistinguisher {Msg : Type}
+    (encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool))
+    (adversary : AdversaryOf Msg) (bit : Bool) : Distinguisher := fun n challenge =>
+  let pk := undelimit challenge
+  let rest := dropDelimited challenge
+  let k := undelimit rest
+  let ctKem := dropDelimited rest
+  KEM.hybridDistinguisher (wordCipher encryptSym (fun _ _ _ => none) n)
+    (fun _ _ => true) (adversary.toHybridTwoStage n) bit ⟨pk, ctKem, k⟩
+
+/-- Single hidden-bit KEM distinguisher $\mathcal{B}_{\mathrm{kem}}$ for the corrected
+[BonehShoup2023], Exercise 11.9(b). -/
+noncomputable def hybridToKEMHiddenBitDistinguisher {Msg : Type}
+    (encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool))
+    (adversary : AdversaryOf Msg) : Distinguisher := fun n challenge => do
+  let pk := undelimit challenge
+  let rest := dropDelimited challenge
+  let k := undelimit rest
+  let ctKem := dropDelimited rest
+  let choice ← adversary.choose n pk
+  let bit ← ProbComp.uniform Bool
+  let ctDem ← encryptSym n k (if bit then choice.msg₁ else choice.msg₀)
+  let guess ← adversary.guess n choice.state (encProd encBits encBits (ctKem, ctDem))
+  return guess ^^ bit
+
+/-- Two-stage DEM adversary $\mathcal{B}_{\mathrm{s}}$ for the corrected [BonehShoup2023],
+Exercise 11.9(b), invoking `KEM.hybridCipherAdversary`. -/
+def hybridToDEMAdversary {Msg : Type} (keyGen : ℕ → ProbComp (List Bool × List Bool))
+    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
+    (adversary : AdversaryOf Msg) : AdversaryOf Msg where
+  choose n _ := do
+    let res ← ((wordKEM keyGen encaps (fun _ _ _ => none) n).hybridCipherAdversary
+      (adversary.toHybridTwoStage n)).choose ()
+    return ⟨res.1, encProd encBits encBits res.2⟩
+  guess n state ctDem :=
+    ((wordKEM keyGen encaps (fun _ _ _ => none) n).hybridCipherAdversary
+      (adversary.toHybridTwoStage n)).guess (undelimit state, dropDelimited state) ctDem
+
+/-- Evaluation law of `hybridToKEMDistinguisher` on arbitrary word challenges. -/
+@[simp] theorem eval_hybridToKEMDistinguisher {Msg : Type}
+    (encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool))
+    (adversary : AdversaryOf Msg) (bit : Bool) (n : ℕ) (challenge : List Bool) :
+    ProbComp.eval (hybridToKEMDistinguisher encryptSym adversary bit n challenge) =
+      (ProbComp.eval (adversary.choose n (undelimit challenge))).bind fun choice =>
+        (ProbComp.eval (encryptSym n (undelimit (dropDelimited challenge))
+          (if bit then choice.msg₁ else choice.msg₀))).bind fun ctDem =>
+          ProbComp.eval (adversary.guess n choice.state
+            (encProd encBits encBits (dropDelimited (dropDelimited challenge), ctDem))) := by
+  cases bit <;>
+    simp only [hybridToKEMDistinguisher, KEM.hybridDistinguisher, wordCipher,
+      AdversaryOf.toHybridTwoStage, AdversaryOf.toTwoStage, eval_lrExperiment, ↓reduceIte,
+      Bool.false_eq_true, MessagePair.select_false, MessagePair.select_true, pmf_norm]
+
+/-- Evaluation law of the message-selection stage of `hybridToDEMAdversary`. -/
+@[simp] theorem eval_hybridToDEMAdversary_choose {Msg : Type}
+    (keyGen : ℕ → ProbComp (List Bool × List Bool))
+    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
+    (adversary : AdversaryOf Msg) (n : ℕ) (pk : List Bool) :
+    ProbComp.eval ((hybridToDEMAdversary keyGen encaps adversary).choose n pk) =
+      (ProbComp.eval (keyGen n)).bind fun keys =>
+        (ProbComp.eval (adversary.choose n keys.1)).bind fun choice =>
+          (ProbComp.eval (encaps n keys.1)).bind fun encapsulated =>
+            PMF.pure ⟨choice.toMessagePair,
+              encProd encBits encBits (encapsulated.2, choice.state)⟩ := by
+  simp only [hybridToDEMAdversary, KEM.hybridCipherAdversary, wordKEM,
+    AdversaryOf.toHybridTwoStage, AdversaryOf.toTwoStage, Prod.fst_swap, pmf_norm]
+
+/-- `hybridToKEMDistinguisher` is uniform strict PPT whenever `encryptSym` and `adversary` are. -/
+theorem isPPT_hybridToKEMDistinguisher {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool)}
+    {adversary : AdversaryOf Msg}
+    (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨n, k, msg⟩ => encryptSym n k msg))
+    (hadversary : AdversaryOf.IsPPT encMsg adversary) (bit : Bool) :
+    IsPPT encBool (hybridToKEMDistinguisher encryptSym adversary bit) :=
+  (by realize_ppt : IsPPT encBool fun n challenge => do
+    let choice ← adversary.choose n (undelimit challenge)
+    let ctDem ← encryptSym n (undelimit (dropDelimited challenge))
+      (if bit then choice.msg₁ else choice.msg₀)
+    adversary.guess n choice.state
+      (encProd encBits encBits (dropDelimited (dropDelimited challenge), ctDem))).congr fun n ch =>
+    by simp only [eval_hybridToKEMDistinguisher, ProbComp.eval_bind]
+
+/-- `hybridToKEMHiddenBitDistinguisher` is uniform strict PPT whenever `encryptSym` and `adversary`
+are. -/
+theorem isPPT_hybridToKEMHiddenBitDistinguisher {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool)}
+    {adversary : AdversaryOf Msg}
+    (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨n, k, msg⟩ => encryptSym n k msg))
+    (hadversary : AdversaryOf.IsPPT encMsg adversary) :
+    IsPPT encBool (hybridToKEMHiddenBitDistinguisher encryptSym adversary) := by
+  realize_ppt [hybridToKEMHiddenBitDistinguisher]
+
+/-- `hybridToDEMAdversary` is uniform strict PPT whenever `keyGen`, `encaps`, and `adversary`
+are. -/
+theorem isPPT_hybridToDEMAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
+    {adversary : AdversaryOf Msg}
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
+    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      (fun p => encaps p.1 p.2))
+    (hadversary : AdversaryOf.IsPPT encMsg adversary) :
+    AdversaryOf.IsPPT encMsg (hybridToDEMAdversary keyGen encaps adversary) :=
+  ⟨(by realize_ppt : IsPPT (encChoiceOut encMsg) fun n _ => do
+      let keys ← keyGen n
+      let choice ← adversary.choose n keys.1
+      let encapsulated ← encaps n keys.1
+      return ⟨choice.toMessagePair,
+        encProd encBits encBits (encapsulated.2, choice.state)⟩).congr fun n pk =>
+      by simp only [eval_hybridToDEMAdversary_choose, ProbComp.eval_bind, ProbComp.eval_pure],
+    by realize_ppt [hybridToDEMAdversary, KEM.hybridCipherAdversary,
+      AdversaryOf.toHybridTwoStage]⟩
 
 section WordHybrid
 
@@ -653,7 +695,7 @@ theorem eval_hybridToKEMDistinguisher_encKEMChallenge
   cases bit <;>
     simp only [hybridToKEMDistinguisher, KEM.hybridDistinguisher, wordCipher,
       AdversaryOf.toHybridTwoStage, AdversaryOf.toTwoStage, enc_simps, ↓reduceIte,
-      Bool.false_eq_true, eval_lrExperiment, MessagePair.select_false, MessagePair.select_true,
+      eval_lrExperiment, MessagePair.select_false, MessagePair.select_true,
       pmf_norm]
 
 /-- On a framed challenge, `hybridToKEMHiddenBitDistinguisher` has the law of
@@ -790,8 +832,10 @@ theorem eval_demKeyGame_hybridToDEMAdversary_restrict {Msg : Type} (keyLen : ℕ
         (hybridToDEMAdversary keyGen encaps (adversary.restrict valid)) bit n) =
       ProbComp.eval (demKeyGameOn valid keyLen encryptSym
         (hybridToDEMAdversary keyGen encaps (adversary.restrict valid)) bit n) := by
-  simp only [demKeyGame, demKeyGameOn, hybridToDEMAdversary, AdversaryOf.restrict, ↓reduceIte,
-    apply_ite ProbComp.eval, enc_simps, pmf_norm]
+  simp only [demKeyGame, demKeyGameOn, ↓reduceIte, ProbComp.eval_bind,
+    eval_hybridToDEMAdversary_choose]
+  simp only [hybridToDEMAdversary, KEM.hybridCipherAdversary, AdversaryOf.toHybridTwoStage,
+    AdversaryOf.restrict, apply_ite ProbComp.eval, enc_simps, pmf_norm]
   congr 1 with k : 1
   congr 1 with keys : 1
   congr 1 with choice : 1
