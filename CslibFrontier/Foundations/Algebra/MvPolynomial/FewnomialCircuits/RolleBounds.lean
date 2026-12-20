@@ -24,11 +24,12 @@ trinomial zero-bound modules.
 
 ## Main results
 
-* `MvPolynomial.finite_ncard_subset_le`: finiteness and cardinality bound transfer along set
-  inclusion.
-* `MvPolynomial.finite_ncard_union_le`: finiteness and additive cardinality bound for unions.
-* `MvPolynomial.rolle_zeros_le_succ`: on any `Set.OrdConnected` domain `I ⊆ ℝ`, if `f'` has at most
-  `k` zeros in `I`, then `f` has at most `k + 1` zeros in `I`.
+* `Cslib.ForMathlib.MvPolynomial.finite_ncard_subset_le`: finiteness and cardinality bound transfer
+  along set inclusion.
+* `Cslib.ForMathlib.MvPolynomial.finite_ncard_union_le`: finiteness and additive cardinality bound
+  for unions.
+* `Cslib.ForMathlib.MvPolynomial.rolle_zeros_le_succ`: on any `Set.OrdConnected` domain `I ⊆ ℝ`, if
+  `f'` has at most `k` zeros in `I`, then `f` has at most `k + 1` zeros in `I`.
 
 ## Implementation notes
 
@@ -40,7 +41,7 @@ clean composition.
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
 /-- Finiteness and cardinality bound transfer along set inclusion. -/
 lemma finite_ncard_subset_le {α : Type*} {s t : Set α} {k : ℕ}
@@ -138,6 +139,6 @@ lemma rolle_zeros_le_succ {k : ℕ} {I : Set ℝ} {f f' : ℝ → ℝ}
       exact Set.ncard_le_ncard hF'sub hZ'f
     omega
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
 end

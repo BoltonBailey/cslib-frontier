@@ -20,22 +20,22 @@ connected-component, and strict sign-pattern upper bounds.
 
 ## Main results
 
-* `MvPolynomial.card_commonZeros_diagMonic_le`: tight `D ^ n` common-zero bound for diagonal-monic
-  systems `X_j ^ D - r_j` over any field `K`
+* `Cslib.ForMathlib.MvPolynomial.card_commonZeros_diagMonic_le`: tight `D ^ n` common-zero bound
+  for diagonal-monic systems `X_j ^ D - r_j` over any field `K`
   (`CslibFrontier.Foundations.Algebra.MvPolynomial.WarrenZeroPatterns.ZeroPatterns`).
-* `MvPolynomial.card_zeroPatterns_mvPoly_le`: all-domain polynomial zero-pattern bound
-  `≤ (n + m * d).choose n` after Rónyai–Babai–Ganapathy (*J. Amer. Math. Soc.* 2001)
+* `Cslib.ForMathlib.MvPolynomial.card_zeroPatterns_mvPoly_le`: all-domain polynomial zero-pattern
+  bound `≤ (n + m * d).choose n` after Rónyai–Babai–Ganapathy (*J. Amer. Math. Soc.* 2001)
   (`CslibFrontier.Foundations.Algebra.MvPolynomial.WarrenZeroPatterns.ZeroPatterns`).
-* `MvPolynomial.card_components_mvPolyZero_le`: elementary real algebraic connected-component
-  bound `≤ (2 * d + 1) ^ n` after Petrovskii–Oleinik–Milnor–Thom (*Proc. AMS* 1964), via
-  Šura-Bura clopen separation and a coercive polynomial penalty reducing to
+* `Cslib.ForMathlib.MvPolynomial.card_components_mvPolyZero_le`: elementary real algebraic
+  connected-component bound `≤ (2 * d + 1) ^ n` after Petrovskii–Oleinik–Milnor–Thom
+  (*Proc. AMS* 1964), via Šura-Bura clopen separation and a coercive polynomial penalty reducing to
   `card_commonZeros_diagMonic_le` without Sard
   (`CslibFrontier.Foundations.Algebra.MvPolynomial.WarrenZeroPatterns.RealComponents`).
-* `MvPolynomial.card_strictSignPatterns_mvPoly_le` and
-  `MvPolynomial.card_strictSignPatterns_mvPoly_closed_le`: zero-log real polynomial
-  strict sign-pattern bounds after H. E. Warren (*Trans. AMS* 1968), via regular constant shifts
-  (`MvPolynomial.exists_regular_shift`), finite-graph Mayer–Vietoris double-tube wall-splitting,
-  and `card_components_mvPolyZero_le`
+* `Cslib.ForMathlib.MvPolynomial.card_strictSignPatterns_mvPoly_le` and
+  `Cslib.ForMathlib.MvPolynomial.card_strictSignPatterns_mvPoly_closed_le`: zero-log real
+  polynomial strict sign-pattern bounds after H. E. Warren (*Trans. AMS* 1968), via regular
+  constant shifts (`MvPolynomial.exists_regular_shift`), finite-graph Mayer–Vietoris double-tube
+  wall-splitting, and `card_components_mvPolyZero_le`
   (`CslibFrontier.Foundations.Algebra.MvPolynomial.WarrenZeroPatterns.StrictSignPatterns`).
 
 ## Implementation notes

@@ -37,28 +37,30 @@ simplex (`n + 1` monomials) and circuit (`n + 2` monomials) support configuratio
 
 ## Main definitions
 
-* `MvPolynomial.fewnomialJacMatrix`: formal Jacobian matrix on `ℝ_{>0}^n` of a real-exponent
-  fewnomial system.
-* `MvPolynomial.galeLogMasterZeros`: zero set in the open positivity chamber of a 1D Gale
-  logarithmic master function.
-* `MvPolynomial.fewnomialNondegPosZeros`: Jacobian-nondegenerate positive zero set of a
+* `Cslib.ForMathlib.MvPolynomial.fewnomialJacMatrix`: formal Jacobian matrix on `ℝ_{>0}^n` of a
   real-exponent fewnomial system.
-* `MvPolynomial.mvPolyNondegPosZeros`: Jacobian-nondegenerate positive zero set of a system in
-  `MvPolynomial (Fin n) ℝ`.
+* `Cslib.ForMathlib.MvPolynomial.galeLogMasterZeros`: zero set in the open positivity chamber of a
+  1D Gale logarithmic master function.
+* `Cslib.ForMathlib.MvPolynomial.fewnomialNondegPosZeros`: Jacobian-nondegenerate positive zero set
+  of a real-exponent fewnomial system.
+* `Cslib.ForMathlib.MvPolynomial.mvPolyNondegPosZeros`: Jacobian-nondegenerate positive zero set of
+  a system in `MvPolynomial (Fin n) ℝ`.
 
 ## Main results
 
-* `MvPolynomial.ncard_zeros_galeLogMaster_le`: every non-stationary 1D Gale logarithmic master
-  function on the positivity chamber of `n + 1` affine forms has at most `n + 1` zeros.
-* `MvPolynomial.galeLogMaster_deriv_ne_zero_of_ncard_eq`: when a non-stationary 1D Gale
-  logarithmic master function attains `n + 1` zeros, every zero is simple.
-* `MvPolynomial.ncard_nondegPosZeros_fewnomialSimplex_le`: `n` real-exponent fewnomials supported
-  on `n + 1` monomials have at most `1` Jacobian-nondegenerate positive zero.
-* `MvPolynomial.ncard_nondegPosZeros_fewnomialCircuit_le`: `n` real-exponent fewnomials supported
-  on `n + 2` monomials have at most `n + 1` Jacobian-nondegenerate positive zeros.
-* `MvPolynomial.ncard_nondegPosZeros_mvPolyCircuit_le`: `n` polynomials in `MvPolynomial (Fin n) ℝ`
-  with joint support of cardinality at most `n + 2` have at most `n + 1` Jacobian-nondegenerate
-  positive zeros.
+* `Cslib.ForMathlib.MvPolynomial.ncard_zeros_galeLogMaster_le`: every non-stationary 1D Gale
+  logarithmic master function on the positivity chamber of `n + 1` affine forms has at most `n + 1`
+  zeros.
+* `Cslib.ForMathlib.MvPolynomial.galeLogMaster_deriv_ne_zero_of_ncard_eq`: when a non-stationary 1D
+  Gale logarithmic master function attains `n + 1` zeros, every zero is simple.
+* `Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_fewnomialSimplex_le`: `n` real-exponent
+  fewnomials supported on `n + 1` monomials have at most `1` Jacobian-nondegenerate positive zero.
+* `Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_fewnomialCircuit_le`: `n` real-exponent
+  fewnomials supported on `n + 2` monomials have at most `n + 1` Jacobian-nondegenerate positive
+  zeros.
+* `Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_mvPolyCircuit_le`: `n` polynomials in
+  `MvPolynomial (Fin n) ℝ` with joint support of cardinality at most `n + 2` have at most `n + 1`
+  Jacobian-nondegenerate positive zeros.
 
 ## Implementation notes
 
@@ -78,7 +80,9 @@ set injectively to the zero set of a 1D non-stationary Gale logarithmic master f
 
 public section
 
-namespace MvPolynomial
+open MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 open Finset
 open scoped BigOperators
@@ -851,6 +855,6 @@ theorem ncard_nondegPosZeros_mvPolyCircuit_le {n : ℕ} (hn : 1 ≤ n)
 
 end MvPolyCircuit
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
 end

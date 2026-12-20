@@ -39,11 +39,11 @@ homology.
 
 ## Main results
 
-* `MvPolynomial.card_components_mvPolyZero_le`: a real algebraic variety defined by polynomials of
-  total degree at most `d` in `ℝ^n` has at most `(2 * d + 1) ^ n` connected components
-  (*Proc. AMS* 1964).
-* `MvPolynomial.WarrenZeroPatterns.compBound_variety_inter_ball`: intersecting such a variety with
-  a closed Euclidean ball `{x | ∑ j, x j ^ 2 ≤ R}` yields at most
+* `Cslib.ForMathlib.MvPolynomial.card_components_mvPolyZero_le`: a real algebraic variety defined
+  by polynomials of total degree at most `d` in `ℝ^n` has at most `(2 * d + 1) ^ n` connected
+  components (*Proc. AMS* 1964).
+* `Cslib.ForMathlib.MvPolynomial.WarrenZeroPatterns.compBound_variety_inter_ball`: intersecting
+  such a variety with a closed Euclidean ball `{x | ∑ j, x j ^ 2 ≤ R}` yields at most
   `2 * (2 * max d 2 + 1) ^ n` connected components.
 
 ## Implementation notes
@@ -57,7 +57,8 @@ homology.
      in each `ρ`-tube around `E t.castSucc`.
   3. First-order optimality (`eval_pderiv_eq_zero_of_isMinOn_open`) and the algebraic identity
      `pderiv_coercivePenalty` reduce the number of interior minimizers directly to the
-     diagonal-monic common-zero bound `MvPolynomial.card_commonZeros_diagMonic_le`.
+     diagonal-monic common-zero bound
+     `Cslib.ForMathlib.MvPolynomial.card_commonZeros_diagMonic_le`.
 * `compBound_variety_inter_ball` splits components of `V ∩ B_R` into those disjoint from the
   boundary sphere (which remain full components of `V` by Šura-Bura compactness) and those meeting
   the sphere (bounded by applying `card_components_mvPolyZero_le` to `V ∩ ∂B_R`).
@@ -71,9 +72,11 @@ offline.
 
 public section
 
-namespace MvPolynomial.WarrenZeroPatterns
+open MvPolynomial
 
-open Finset MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial.WarrenZeroPatterns
+
+open Finset
 open scoped BigOperators
 
 /-! ### Directional derivatives and even-power coercivity -/
@@ -424,13 +427,13 @@ private lemma eval_pderiv_eq_zero_of_isMinOn_open {n : ℕ} (L : MvPolynomial (F
 
 end MilnorThomHelpers
 
-end MvPolynomial.WarrenZeroPatterns
+end Cslib.ForMathlib.MvPolynomial.WarrenZeroPatterns
 
 /-! ### Petrovskii–Oleinik–Milnor–Thom real algebraic component bound -/
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Finset MvPolynomial.WarrenZeroPatterns
+open Finset WarrenZeroPatterns
 open scoped BigOperators
 
 /-- **3. Elementary Petrovskii–Oleinik–Milnor–Thom real algebraic component bound**
@@ -642,13 +645,13 @@ theorem card_components_mvPolyZero_le {n d k : ℕ}
     exact hxstar_zero t j
   simpa only [T, D, hZ_card] using hZ_bound
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
 /-! ### Component bound for a real algebraic variety intersected with a closed ball -/
 
-namespace MvPolynomial.WarrenZeroPatterns
+namespace Cslib.ForMathlib.MvPolynomial.WarrenZeroPatterns
 
-open Finset MvPolynomial
+open Finset
 open scoped BigOperators
 
 section VarietyInterBall
@@ -872,6 +875,6 @@ theorem compBound_variety_inter_ball {n d k : ℕ}
 
 end VarietyInterBall
 
-end MvPolynomial.WarrenZeroPatterns
+end Cslib.ForMathlib.MvPolynomial.WarrenZeroPatterns
 
 end

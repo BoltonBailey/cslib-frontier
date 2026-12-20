@@ -29,9 +29,10 @@ positive common zeros, all of which are Jacobian-nondegenerate.
 
 ## Main results
 
-* `MvPolynomial.exists_mvPolyCircuit_nondegPosZeros_eq`: for every `n ≥ 1`, there exist `n`
-  polynomials in `MvPolynomial (Fin n) ℝ` supported on a common finset of `n + 2` monomials with
-  exactly `n + 1` strictly positive common zeros, every one of which is Jacobian-nondegenerate.
+* `Cslib.ForMathlib.MvPolynomial.exists_mvPolyCircuit_nondegPosZeros_eq`: for every `n ≥ 1`, there
+  exist `n` polynomials in `MvPolynomial (Fin n) ℝ` supported on a common finset of `n + 2`
+  monomials with exactly `n + 1` strictly positive common zeros, every one of which is
+  Jacobian-nondegenerate.
 
 ## Implementation notes
 
@@ -46,7 +47,9 @@ zero in `sc.zeroSet` transfers directly to Jacobian nondegeneracy (`circuitLift_
 * F. Bihan, *J. London Math. Soc.* 2007 [exact locator not verified offline].
 -/
 
-namespace MvPolynomial
+open MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 open Finset
 open scoped BigOperators
@@ -702,4 +705,4 @@ public theorem exists_mvPolyCircuit_nondegPosZeros_eq (n : ℕ) (hn : 1 ≤ n) :
     exact (Nat.card_congr eZ).trans hZΦ_ncard
   exact ⟨P, S, hsupp, hS_card, Set.toFinite _, hZ_ncard, hnondeg_all⟩
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

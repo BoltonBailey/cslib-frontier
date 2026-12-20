@@ -29,12 +29,13 @@ has at most `5` zeros in `(0, 1)`.
 
 ## Main definitions
 
-* `MvPolynomial.betaTrinomialZeros`: zero set on `(0, 1)` of a 3-term real-exponent Beta trinomial.
+* `Cslib.ForMathlib.MvPolynomial.betaTrinomialZeros`: zero set on `(0, 1)` of a 3-term
+  real-exponent Beta trinomial.
 
 ## Main results
 
-* `MvPolynomial.ncard_zeros_betaTrinomial_le`: sharp `≤ 5` zero bound for identically-nonzero
-  real-exponent Beta trinomials on `(0, 1)`.
+* `Cslib.ForMathlib.MvPolynomial.ncard_zeros_betaTrinomial_le`: sharp `≤ 5` zero bound for
+  identically-nonzero real-exponent Beta trinomials on `(0, 1)`.
 
 ## Implementation notes
 
@@ -57,7 +58,7 @@ yielding at most `5` zeros for the Beta trinomial by Rolle's theorem.
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
 open Finset
 open scoped BigOperators
@@ -1276,6 +1277,6 @@ theorem ncard_zeros_betaTrinomial_le (c a b : Fin 3 → ℝ)
 
 end NormalizedBetaTrinomial
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
 end

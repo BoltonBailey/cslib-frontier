@@ -22,14 +22,15 @@ bypassing algebraic topology and homology.
 
 ## Main results
 
-* `MvPolynomial.WarrenZeroPatterns.CompSeparated`: a finite set of points in pairwise distinct
-  connected components of a subspace `Y`.
-* `MvPolynomial.WarrenZeroPatterns.CompBound`: upper bound on the cardinality of any
-  `CompSeparated` subset of `Y`.
-* `MvPolynomial.WarrenZeroPatterns.CompSeparated.eq_of_mem_connectedComponentIn`: uniqueness of the
-  representative in `F` whose connected component contains a given point `z`.
-* `MvPolynomial.WarrenZeroPatterns.doubleTube_compBound`: excising a double tube around the zero
-  set of a continuous function `h : X → ℝ` increases the component bound by at most `cp + cm`.
+* `Cslib.ForMathlib.MvPolynomial.WarrenZeroPatterns.CompSeparated`: a finite set of points in
+  pairwise distinct connected components of a subspace `Y`.
+* `Cslib.ForMathlib.MvPolynomial.WarrenZeroPatterns.CompBound`: upper bound on the cardinality of
+  any `CompSeparated` subset of `Y`.
+* `Cslib.ForMathlib.MvPolynomial.WarrenZeroPatterns.CompSeparated.eq_of_mem_connectedComponentIn`:
+  uniqueness of the representative in `F` whose connected component contains a given point `z`.
+* `Cslib.ForMathlib.MvPolynomial.WarrenZeroPatterns.doubleTube_compBound`: excising a double tube
+  around the zero set of a continuous function `h : X → ℝ` increases the component bound by at most
+  `cp + cm`.
 
 ## Implementation notes
 
@@ -46,7 +47,7 @@ bypassing algebraic topology and homology.
 
 public section
 
-namespace MvPolynomial.WarrenZeroPatterns
+namespace Cslib.ForMathlib.MvPolynomial.WarrenZeroPatterns
 
 open Finset
 
@@ -605,6 +606,6 @@ theorem doubleTube_compBound
 
 end MayerVietoris
 
-end MvPolynomial.WarrenZeroPatterns
+end Cslib.ForMathlib.MvPolynomial.WarrenZeroPatterns
 
 end

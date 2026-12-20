@@ -31,17 +31,20 @@ For the upper bound for basis partitions, `(1 + e^(-v)) / (1 - e^(-v)) ≤ 2 / v
 
 ## Main results
 
-* `Nat.Partition.Andrews.lambert_one_le`, `Nat.Partition.Andrews.le_lambert_one`
-* `Nat.Partition.Andrews.lambert_three_le`, `Nat.Partition.Andrews.lambert_three_le_of_le`
-* `Nat.Partition.Andrews.log_coth_le`
-* `Nat.Partition.Andrews.le_sqrt_one_sub`
+* `Cslib.ForMathlib.Nat.Partition.Andrews.lambert_one_le`,
+  `Cslib.ForMathlib.Nat.Partition.Andrews.le_lambert_one`
+* `Cslib.ForMathlib.Nat.Partition.Andrews.lambert_three_le`,
+  `Cslib.ForMathlib.Nat.Partition.Andrews.lambert_three_le_of_le`
+* `Cslib.ForMathlib.Nat.Partition.Andrews.log_coth_le`
+* `Cslib.ForMathlib.Nat.Partition.Andrews.le_sqrt_one_sub`
 -/
 
 public section
 
 open Finset Real
+open scoped Nat
 
-namespace Nat.Partition.Andrews
+namespace Cslib.ForMathlib.Nat.Partition.Andrews
 
 /-! ### The power series of `cosh` -/
 
@@ -261,4 +264,4 @@ theorem le_sqrt_one_sub {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
       positivity
     linarith
 
-end Nat.Partition.Andrews
+end Cslib.ForMathlib.Nat.Partition.Andrews

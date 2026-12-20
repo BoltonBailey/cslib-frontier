@@ -21,20 +21,20 @@ Let `p_S(n)` be the number of partitions of `n` into parts satisfying a predicat
 `n p_S(n) = ∑_{k = 1}^{n} σ_S(k) p_S(n - k)`.
 
 For `S = (¬ 3 ∣ ·)` this is the recurrence used in the elementary lower bound for 3-regular
-partitions (`Nat.Partition.AndrewsConjecture`). The proof takes the logarithmic derivative of the
-generating function: `X G' = G ∑_{S d} d X^d / (1 - X^d)` for the finite products
+partitions (`Cslib.ForMathlib.Nat.Partition.AndrewsConjecture`). The proof takes the logarithmic
+derivative of the generating function: `X G' = G ∑_{S d} d X^d / (1 - X^d)` for the finite products
 `G = ∏_{i < k} restrictedFactor S i`.
 
 ## Main results
 
-* `Nat.Partition.mul_card_restricted`: the recurrence.
+* `Cslib.ForMathlib.Nat.Partition.mul_card_restricted`: the recurrence.
 -/
 
 public section
 
-open Finset PowerSeries
+open Finset PowerSeries Nat.Partition Cslib.ForMathlib.PowerSeries
 
-namespace Nat.Partition
+namespace Cslib.ForMathlib.Nat.Partition
 
 variable (p : ℕ → Prop) [DecidablePred p]
 
@@ -135,4 +135,4 @@ theorem mul_card_restricted (n : ℕ) :
     ring
   exact_mod_cast h'
 
-end Nat.Partition
+end Cslib.ForMathlib.Nat.Partition

@@ -44,23 +44,25 @@ consecutive ranks (with `r_{d+1} = 0`), any tuple `δ ∈ ℤ^d` occurs, and the
 `d² + ∑_k k |δ_k|` cells (`YoungDiagram.card_basisDiagram`). The number of `δ` with
 `∑_k k |δ_k| = m` is the coefficient of `q^m` in `∏_{k ≤ d} (1 + q^k) / (1 - q^k)`.
 
-`Nat.Partition.basisCount` computes `B n` by a recursion that the kernel can evaluate
-(`Nat.Partition.card_basisPartitions`).
+`Cslib.ForMathlib.Nat.Partition.basisCount` computes `B n` by a recursion that the kernel can
+evaluate (`Cslib.ForMathlib.Nat.Partition.card_basisPartitions`).
 
 ## Main definitions
 
-* `Nat.Partition.rankVector`: the list of successive ranks of a partition.
-* `Nat.Partition.IsBasis`: the partition is a basis partition.
-* `Nat.Partition.basisPartitions`: the finset of basis partitions of `n`.
-* `Nat.Partition.basisCount`: a computable count of the basis partitions of `n`.
+* `Cslib.ForMathlib.Nat.Partition.rankVector`: the list of successive ranks of a partition.
+* `Cslib.ForMathlib.Nat.Partition.IsBasis`: the partition is a basis partition.
+* `Cslib.ForMathlib.Nat.Partition.basisPartitions`: the finset of basis partitions of `n`.
+* `Cslib.ForMathlib.Nat.Partition.basisCount`: a computable count of the basis partitions of `n`.
 
 ## Main results
 
-* `Nat.Partition.isBasis_iff`: a partition is a basis partition exactly when its Young diagram is
-  `YoungDiagram.ofSuccessiveRanks` of its rank vector.
-* `Nat.Partition.existsUnique_isBasis`: every rank vector has exactly one basis partition.
-* `Nat.Partition.card_basisPartitions`: `#(basisPartitions n) = basisCount n`.
-* `Nat.Partition.hasSum_basisPartitions`: the generating function of basis partitions.
+* `Cslib.ForMathlib.Nat.Partition.isBasis_iff`: a partition is a basis partition exactly when its
+  Young diagram is `YoungDiagram.ofSuccessiveRanks` of its rank vector.
+* `Cslib.ForMathlib.Nat.Partition.existsUnique_isBasis`: every rank vector has exactly one basis
+  partition.
+* `Cslib.ForMathlib.Nat.Partition.card_basisPartitions`: `#(basisPartitions n) = basisCount n`.
+* `Cslib.ForMathlib.Nat.Partition.hasSum_basisPartitions`: the generating function of basis
+  partitions.
 
 ## References
 
@@ -71,10 +73,10 @@ consecutive ranks (with `r_{d+1} = 0`), any tuple `δ ∈ ℤ^d` occurs, and the
 
 public section
 
-open Finset PowerSeries YoungDiagram
+open Finset PowerSeries YoungDiagram Nat.Partition Cslib.ForMathlib.PowerSeries
 open scoped PowerSeries.WithPiTopology
 
-namespace Nat.Partition
+namespace Cslib.ForMathlib.Nat.Partition
 
 variable {n : ℕ}
 
@@ -88,21 +90,21 @@ def rankVector (p : n.Partition) : List ℤ :=
 /-- `p` is a basis partition [NolanSavageWilf1998, §1, pp. 1–2]: no partition with the same rank
 vector, whatever its size, is smaller. -/
 def IsBasis (p : n.Partition) : Prop :=
-  ∀ ⦃m : ℕ⦄ (q : m.Partition), q.rankVector = p.rankVector → n ≤ m
+  ∀ ⦃m : ℕ⦄ (q : m.Partition), rankVector q = rankVector p → n ≤ m
 
-theorem length_rankVector (p : n.Partition) : p.rankVector.length = (ofPartition p).durfeeSide :=
+theorem length_rankVector (p : n.Partition) : (rankVector p).length = (ofPartition p).durfeeSide :=
   length_successiveRanks
 
 theorem rankVector_toPartition {μ : YoungDiagram} (h : μ.card = n) :
-    (μ.toPartition h).rankVector = μ.successiveRanks := by
+    rankVector (μ.toPartition h) = μ.successiveRanks := by
   rw [rankVector, ofPartition_toPartition]
 
 /-- A partition is a basis partition exactly when its diagram is the diagram with the fewest cells
 for its rank vector. -/
 theorem isBasis_iff {p : n.Partition} :
-    p.IsBasis ↔ ofPartition p = ofSuccessiveRanks p.rankVector := by
+    IsBasis p ↔ ofPartition p = ofSuccessiveRanks (rankVector p) := by
   refine ⟨fun h => eq_ofSuccessiveRanks_of_card_le rfl ?_, fun h m q hq => ?_⟩
-  · have := h ((ofSuccessiveRanks p.rankVector).toPartition rfl)
+  · have := h ((ofSuccessiveRanks (rankVector p)).toPartition rfl)
       (by rw [rankVector_toPartition, successiveRanks_ofSuccessiveRanks])
     rwa [card_ofPartition]
   · have := card_ofSuccessiveRanks_le (ν := ofPartition q) hq
@@ -120,8 +122,8 @@ private theorem sigma_eq_of_ofPartition_eq {m m' : ℕ} {q : m.Partition} {q' : 
 /-- Every list of integers is the rank vector of exactly one basis partition. The uniqueness of the
 partition of least size is Gupta's theorem [NolanSavageWilf1998, Theorem 1, p. 2]. -/
 theorem existsUnique_isBasis (ρ : List ℤ) :
-    ∃! p : (n : ℕ) × n.Partition, p.2.rankVector = ρ ∧ p.2.IsBasis := by
-  have hρ : ((ofSuccessiveRanks ρ).toPartition rfl).rankVector = ρ := by
+    ∃! p : (n : ℕ) × n.Partition, rankVector p.2 = ρ ∧ IsBasis p.2 := by
+  have hρ : rankVector ((ofSuccessiveRanks ρ).toPartition rfl) = ρ := by
     rw [rankVector_toPartition, successiveRanks_ofSuccessiveRanks]
   refine ⟨⟨_, (ofSuccessiveRanks ρ).toPartition rfl⟩, ⟨hρ, isBasis_iff.mpr ?_⟩, ?_⟩
   · rw [ofPartition_toPartition, hρ]
@@ -132,13 +134,13 @@ theorem existsUnique_isBasis (ρ : List ℤ) :
     exact sigma_eq_of_ofPartition_eq (h.trans (ofPartition_toPartition rfl).symm)
 
 open scoped Classical in
-/-- The basis partitions of `n`. Their number is `Nat.Partition.basisCount n`
-(`Nat.Partition.card_basisPartitions`). -/
+/-- The basis partitions of `n`. Their number is `Cslib.ForMathlib.Nat.Partition.basisCount n`
+(`Cslib.ForMathlib.Nat.Partition.card_basisPartitions`). -/
 noncomputable def basisPartitions (n : ℕ) : Finset n.Partition :=
-  {p | p.IsBasis}
+  {p | IsBasis p}
 
 @[simp]
-theorem mem_basisPartitions {p : n.Partition} : p ∈ basisPartitions n ↔ p.IsBasis := by
+theorem mem_basisPartitions {p : n.Partition} : p ∈ basisPartitions n ↔ IsBasis p := by
   simp [basisPartitions]
 
 /-- `gapCount d m` is the number of tuples `δ ∈ ℤ^d` with `∑_{k < d} (k + 1) |δ k| = m`, the
@@ -150,8 +152,9 @@ none otherwise. -/
   | d + 1, m => ∑ j ∈ range (m + 1),
       if j = 0 then gapCount d m else if (d + 1) ∣ j then 2 * gapCount d (m - j) else 0
 
-/-- The number of basis partitions of `n` (`Nat.Partition.card_basisPartitions`): those with
-Durfee side `d` have `n - d²` cells outside the Durfee square, counted by `gapCount d (n - d²)`. -/
+/-- The number of basis partitions of `n` (`Cslib.ForMathlib.Nat.Partition.card_basisPartitions`):
+those with Durfee side `d` have `n - d²` cells outside the Durfee square, counted by
+`gapCount d (n - d²)`. -/
 @[expose] def basisCount (n : ℕ) : ℕ :=
   ∑ d ∈ range (n + 1), if d * d ≤ n then gapCount d (n - d * d) else 0
 
@@ -242,9 +245,9 @@ private theorem sum_extendTuple {d : ℕ} (δ : Fin d → ℤ) :
 
 /-- The diagram of a basis partition with Durfee side `d` is `basisDiagram d` of the differences
 of its consecutive successive ranks. -/
-private theorem ofPartition_eq_basisDiagram {p : n.Partition} (hp : p.IsBasis) :
+private theorem ofPartition_eq_basisDiagram {p : n.Partition} (hp : IsBasis p) :
     ofPartition p = basisDiagram (ofPartition p).durfeeSide
-      fun k => p.rankVector.getD k 0 - p.rankVector.getD (k + 1) 0 := by
+      fun k => (rankVector p).getD k 0 - (rankVector p).getD (k + 1) 0 := by
   have h := isBasis_iff.mp hp
   rwa [ofSuccessiveRanks_eq, length_rankVector] at h
 
@@ -264,7 +267,7 @@ private theorem card_basis_fiber (n d : ℕ) :
     have hc {δ} (hδ : δ ∈ gapTuples d (n - d * d)) : (basisDiagram d (extendTuple δ)).card = n := by
       rw [card_basisDiagram, sum_extendTuple, mem_gapTuples.mp hδ]
       omega
-    refine Finset.card_bij' (fun p _ k => p.rankVector.getD k 0 - p.rankVector.getD (k + 1) 0)
+    refine Finset.card_bij' (fun p _ k => (rankVector p).getD k 0 - (rankVector p).getD (k + 1) 0)
       (fun δ hδ => (basisDiagram d (extendTuple δ)).toPartition (hc hδ))
       (fun p hp => ?_) (fun δ hδ => ?_) (fun p hp => ?_) fun δ hδ => ?_
     · rw [mem_filter, mem_basisPartitions] at hp
@@ -351,4 +354,4 @@ theorem hasSum_basisPartitions (K : Type*) [Field K] [TopologicalSpace K] :
     rw [mem_range, not_lt] at hd
     rw [ite_eq_right (by have := Nat.le_mul_self d; omega), Nat.cast_zero]
 
-end Nat.Partition
+end Cslib.ForMathlib.Nat.Partition

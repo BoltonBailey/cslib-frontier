@@ -16,11 +16,12 @@ import Mathlib.Combinatorics.Enumerative.Partition.Glaisher
 /-!
 # Counting restricted partitions by dynamic programming
 
-`Nat.Partition.restrictedCount p k m` is the number of partitions of `m` into parts that satisfy
-`p` and are at most `k`, computed by the recursion on `k` that multiplies the generating function
-by one factor `1 / (1 - X ^ k)` at a time. `Nat.Partition.card_restricted_eq_restrictedCount`
-identifies `restrictedCount p n n` with the number of partitions of `n` into parts satisfying `p`
-(Mathlib's `Nat.Partition.restricted`), so that values can be checked by kernel computation.
+`Cslib.ForMathlib.Nat.Partition.restrictedCount p k m` is the number of partitions of `m` into
+parts that satisfy `p` and are at most `k`, computed by the recursion on `k` that multiplies the
+generating function by one factor `1 / (1 - X ^ k)` at a time.
+`Cslib.ForMathlib.Nat.Partition.card_restricted_eq_restrictedCount` identifies
+`restrictedCount p n n` with the number of partitions of `n` into parts satisfying `p` (Mathlib's
+`Nat.Partition.restricted`), so that values can be checked by kernel computation.
 
 The proof reads the coefficient of `X ^ n` off Mathlib's product formula
 `Nat.Partition.hasProd_powerSeriesMk_card_restricted`: every factor for a part larger than `n` is
@@ -28,16 +29,18 @@ The proof reads the coefficient of `X ^ n` off Mathlib's product formula
 
 ## Main definitions
 
-* `Nat.Partition.restrictedCount`: the dynamic-programming count.
-* `Nat.Partition.restrictedFactor`: the factor `1 / (1 - X ^ (i + 1))` of the generating function.
+* `Cslib.ForMathlib.Nat.Partition.restrictedCount`: the dynamic-programming count.
+* `Cslib.ForMathlib.Nat.Partition.restrictedFactor`: the factor `1 / (1 - X ^ (i + 1))` of the
+  generating function.
 
 ## Main results
 
-* `PowerSeries.coeff_inv_one_sub_X_pow`: the coefficients of `1 / (1 - X ^ k)`.
-* `PowerSeries.coeff_mul_of_X_pow_dvd_sub_one`: a factor that is `1` modulo `X ^ (n + 1)` does not
-  change the coefficient of `X ^ n`.
-* `Nat.Partition.coeff_prod_restrictedFactor`: `restrictedCount` reads coefficients of the product.
-* `Nat.Partition.card_restricted_eq_restrictedCount`: the count is correct
+* `Cslib.ForMathlib.PowerSeries.coeff_inv_one_sub_X_pow`: the coefficients of `1 / (1 - X ^ k)`.
+* `Cslib.ForMathlib.PowerSeries.coeff_mul_of_X_pow_dvd_sub_one`: a factor that is `1` modulo
+  `X ^ (n + 1)` does not change the coefficient of `X ^ n`.
+* `Cslib.ForMathlib.Nat.Partition.coeff_prod_restrictedFactor`: `restrictedCount` reads
+  coefficients of the product.
+* `Cslib.ForMathlib.Nat.Partition.card_restricted_eq_restrictedCount`: the count is correct
   (`card_restricted_eq_restrictedCount_of_le` for any bound `k ≥ n` on the parts).
 -/
 
@@ -46,7 +49,7 @@ public section
 open Finset PowerSeries
 open scoped PowerSeries.WithPiTopology
 
-namespace PowerSeries
+namespace Cslib.ForMathlib.PowerSeries
 
 /-- The coefficients of `1 / (1 - X ^ k)` are `1` at the multiples of `k` and `0` elsewhere. -/
 theorem coeff_inv_one_sub_X_pow {K : Type*} [Field K] {k : ℕ} (hk : 0 < k) (j : ℕ) :
@@ -66,16 +69,18 @@ theorem coeff_inv_one_sub_X_pow {K : Type*} [Field K] {k : ℕ} (hk : 0 < k) (j 
   · rw [ite_eq_right hki, ite_eq_right hi.ne', ite_eq_right fun h => hki (Nat.le_of_dvd hi h),
       sub_zero]
 
-end PowerSeries
+end Cslib.ForMathlib.PowerSeries
 
-namespace Nat.Partition
+open Nat.Partition Cslib.ForMathlib.PowerSeries
+
+namespace Cslib.ForMathlib.Nat.Partition
 
 variable (p : ℕ → Prop) [DecidablePred p]
 
 /-- `restrictedCount p k m` is the number of partitions of `m` into parts that satisfy `p` and are
-at most `k` (`Nat.Partition.card_restricted_eq_restrictedCount` for `k = m`). A partition into parts
-at most `k + 1` is one into parts at most `k` together with `j` cells of parts equal to `k + 1`,
-where `k + 1` divides `j` and `j = 0` unless `p (k + 1)`. -/
+at most `k` (`Cslib.ForMathlib.Nat.Partition.card_restricted_eq_restrictedCount` for `k = m`). A
+partition into parts at most `k + 1` is one into parts at most `k` together with `j` cells of parts
+equal to `k + 1`, where `k + 1` divides `j` and `j = 0` unless `p (k + 1)`. -/
 @[expose] def restrictedCount : ℕ → ℕ → ℕ
   | 0, m => if m = 0 then 1 else 0
   | k + 1, m => ∑ j ∈ range (m + 1),
@@ -121,8 +126,8 @@ private theorem factor_eq_tsum {K : Type*} [TopologicalSpace K] [DiscreteTopolog
   exact WithPiTopology.tsum_pow_mul_one_sub_of_constantCoeff_eq_zero (by simp)
 
 /-- Multiplying by a series that is `1` modulo `X ^ (n + 1)` keeps the coefficient of `X ^ n`. -/
-theorem _root_.PowerSeries.coeff_mul_of_X_pow_dvd_sub_one {R : Type*} [CommRing R] {A B : R⟦X⟧}
-    {n : ℕ} (h : X ^ (n + 1) ∣ B - 1) :
+theorem _root_.Cslib.ForMathlib.PowerSeries.coeff_mul_of_X_pow_dvd_sub_one
+    {R : Type*} [CommRing R] {A B : R⟦X⟧} {n : ℕ} (h : X ^ (n + 1) ∣ B - 1) :
     coeff n (A * B) = coeff n A := by
   obtain ⟨C, hC⟩ := h
   have : A * B = A + X ^ (n + 1) * (A * C) := by
@@ -174,4 +179,4 @@ theorem card_restricted_eq_restrictedCount (n : ℕ) :
     #(restricted n p) = restrictedCount p n n :=
   card_restricted_eq_restrictedCount_of_le p le_rfl
 
-end Nat.Partition
+end Cslib.ForMathlib.Nat.Partition

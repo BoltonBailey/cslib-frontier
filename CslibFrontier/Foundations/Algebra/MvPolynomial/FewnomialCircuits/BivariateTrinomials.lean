@@ -28,17 +28,17 @@ exponents.
 
 ## Main definitions
 
-* `MvPolynomial.bivariateTrinomialEval`: evaluation of a bivariate real-exponent trinomial on
-  `ℝ_{>0}^2`.
-* `MvPolynomial.bivariateTrinomialJacDet`: formal Jacobian determinant of a pair of bivariate
-  real-exponent trinomials on `ℝ_{>0}^2`.
-* `MvPolynomial.bivariateTrinomialNondegPosZeros`: set of strictly positive Jacobian-nondegenerate
-  common zeros of a pair of bivariate real-exponent trinomials.
+* `Cslib.ForMathlib.MvPolynomial.bivariateTrinomialEval`: evaluation of a bivariate real-exponent
+  trinomial on `ℝ_{>0}^2`.
+* `Cslib.ForMathlib.MvPolynomial.bivariateTrinomialJacDet`: formal Jacobian determinant of a pair
+  of bivariate real-exponent trinomials on `ℝ_{>0}^2`.
+* `Cslib.ForMathlib.MvPolynomial.bivariateTrinomialNondegPosZeros`: set of strictly positive
+  Jacobian-nondegenerate common zeros of a pair of bivariate real-exponent trinomials.
 
 ## Main results
 
-* `MvPolynomial.ncard_nondegPosZeros_bivariateTrinomials_le`: sharp `≤ 5` nondegenerate positive
-  zero bound for bivariate real-exponent trinomial systems in `ℝ_{>0}^2`.
+* `Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_bivariateTrinomials_le`: sharp `≤ 5`
+  nondegenerate positive zero bound for bivariate real-exponent trinomial systems in `ℝ_{>0}^2`.
 
 ## Implementation notes
 
@@ -64,7 +64,7 @@ active monomial of the first equation to index `0`:
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
 open Finset
 open scoped BigOperators
@@ -993,6 +993,6 @@ theorem ncard_nondegPosZeros_bivariateTrinomials_le :
 
 end BivariateCases
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
 end

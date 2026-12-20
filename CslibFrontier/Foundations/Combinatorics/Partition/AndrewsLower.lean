@@ -27,28 +27,31 @@ import Mathlib.NumberTheory.ZetaValues
 
 Let `p₃(n)` be the number of partitions of `n` with no part divisible by `3`. This file proves
 `exp (103/50 · √n) ≤ 403 p₃(n)` for every `n`, by strong induction on the recurrence
-`n p₃(n) = ∑_{k ≤ n} σ₃(k) p₃(n - k)` (`Nat.Partition.mul_card_restricted`), where
+`n p₃(n) = ∑_{k ≤ n} σ₃(k) p₃(n - k)` (`Cslib.ForMathlib.Nat.Partition.mul_card_restricted`), where
 `σ₃(k) = ∑_{d ∣ k, 3 ∤ d} d`. The cases `n < 10⁴` are a kernel computation
-(`Nat.Partition.exp_le_card_restricted_of_lt_ten_thousand`).
+(`Cslib.ForMathlib.Nat.Partition.exp_le_card_restricted_of_lt_ten_thousand`).
 
 For `n ≥ 10⁴` put `a = 103/50` and `s = a / (2√n)`. The bound
 `a √(n - k) ≥ a √n - s k - s k² / (4n) - 3 s k³ / (4n²)` reduces the induction step to
 `W - s/(4n) M₂ - 3s/(4n²) M₃ ≥ n`, where `W`, `M₂` and `M₃` are the finite sums
 `∑_{k ≤ n} σ₃(k) kʲ e^(-sk)` for `j = 0, 2, 3`. Writing `k = m d`, each becomes a sum over `m` of
-truncated Lambert sums in `y = e^(-sm)`, which `Nat.Partition.Andrews.le_lambert_one` and
-`Nat.Partition.Andrews.lambert_three_le` bound. The resulting inequality holds with room
-`0.0034` at `n = 10⁴` and only improves for larger `n`.
+truncated Lambert sums in `y = e^(-sm)`, which
+`Cslib.ForMathlib.Nat.Partition.Andrews.le_lambert_one` and
+`Cslib.ForMathlib.Nat.Partition.Andrews.lambert_three_le` bound. The resulting inequality holds
+with room `0.0034` at `n = 10⁴` and only improves for larger `n`.
 
 ## Main results
 
-* `Nat.Partition.exp_le_card_restricted`: `exp (103/50 · √n) ≤ 403 p₃(n)` for every `n`.
+* `Cslib.ForMathlib.Nat.Partition.exp_le_card_restricted`: `exp (103/50 · √n) ≤ 403 p₃(n)` for
+  every `n`.
 -/
 
 public section
 
-open Finset Real
+open Finset Real Nat.Partition
+open scoped Nat
 
-namespace Nat.Partition
+namespace Cslib.ForMathlib.Nat.Partition
 
 namespace Andrews
 
@@ -606,4 +609,4 @@ theorem exp_le_card_restricted (n : ℕ) :
           rw [mul_left_comm, hrec]
           sum_ring
 
-end Nat.Partition
+end Cslib.ForMathlib.Nat.Partition

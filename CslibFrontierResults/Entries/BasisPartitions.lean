@@ -21,7 +21,7 @@ register_result "basis-partitions-generating-function" where
     { paper := NolanSavageWilf1998, theorem := "Corollary 2, eq. (3)",
       locator := "authors' manuscript, §2, p. 4 (the summand for a fixed Durfee side)" }
   ]
-  theorems := [Nat.Partition.hasSum_basisPartitions]
+  theorems := [Cslib.ForMathlib.Nat.Partition.hasSum_basisPartitions]
   review := .externalAgentReviewed
   reviewNote := "Outside-fleet agent reviewer-codex-edemaine checked Andrews (2021), eq. (3.6), \
     p. 76, in the journal version, and the definition and §2 of the Nolan–Savage–Wilf authors' \
@@ -42,7 +42,7 @@ register_result "basis-partition-unique-minimum" where
       locator := "authors' manuscript, §2, p. 2; existence of a partition for every rank vector \
         and the empty partition, §1, p. 2" }
   ]
-  theorems := [Nat.Partition.existsUnique_isBasis]
+  theorems := [Cslib.ForMathlib.Nat.Partition.existsUnique_isBasis]
   review := .externalAgentReviewed
   reviewNote := "Outside-fleet agent reviewer-codex-edemaine-11355 checked §2, p. 2, of the \
     Nolan–Savage–Wilf authors' manuscript, with the preceding paragraph, against \

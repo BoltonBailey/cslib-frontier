@@ -38,14 +38,14 @@ generating function are used. Then:
 
 ## Main results
 
-* `Nat.Partition.card_basisPartitions_le`: the bound for `B(n)`.
+* `Cslib.ForMathlib.Nat.Partition.card_basisPartitions_le`: the bound for `B(n)`.
 -/
 
 public section
 
 open Finset Real
 
-namespace Nat.Partition
+namespace Cslib.ForMathlib.Nat.Partition
 
 namespace Andrews
 
@@ -471,4 +471,4 @@ theorem card_basisPartitions_le {t : ℝ} (ht0 : 0 < t) (ht1 : t ≤ 1) (n : ℕ
   rw [card_basisPartitions]
   exact Andrews.basisCount_le ht0 ht1 n
 
-end Nat.Partition
+end Cslib.ForMathlib.Nat.Partition

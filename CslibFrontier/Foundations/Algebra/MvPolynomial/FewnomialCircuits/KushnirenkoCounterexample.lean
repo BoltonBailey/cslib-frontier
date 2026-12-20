@@ -35,17 +35,17 @@ sums to `5 ^ (n / 2) * 2 ^ (n % 2) > 2 ^ n` nondegenerate positive zeros in ever
 
 ## Main definitions
 
-* `MvPolynomial.drrsTrinomialSys`: the explicit degree-`6` bivariate trinomial system
-  `X₀^6 + (44/31) X₁^3 - X₁`, `X₁^6 + (44/31) X₀^3 - X₀`.
+* `Cslib.ForMathlib.MvPolynomial.drrsTrinomialSys`: the explicit degree-`6` bivariate trinomial
+  system `X₀^6 + (44/31) X₁^3 - X₁`, `X₁^6 + (44/31) X₀^3 - X₀`.
 
 ## Main results
 
-* `MvPolynomial.drrsTrinomialSys_nondegPosZeros_eq_five`: each polynomial in `drrsTrinomialSys`
-  has support cardinality `≤ 3`, and the system has exactly `5` Jacobian-nondegenerate strictly
-  positive zeros.
-* `MvPolynomial.exists_mvPolyTrinomialSys_nondegPosZeros_eq`: for every `n ≥ 2`, there exist `n`
-  trinomials in `MvPolynomial (Fin n) ℝ` with `5 ^ (n / 2) * 2 ^ (n % 2) > 2 ^ n` nondegenerate
-  strictly positive common zeros.
+* `Cslib.ForMathlib.MvPolynomial.drrsTrinomialSys_nondegPosZeros_eq_five`: each polynomial in
+  `drrsTrinomialSys` has support cardinality `≤ 3`, and the system has exactly `5`
+  Jacobian-nondegenerate strictly positive zeros.
+* `Cslib.ForMathlib.MvPolynomial.exists_mvPolyTrinomialSys_nondegPosZeros_eq`: for every `n ≥ 2`,
+  there exist `n` trinomials in `MvPolynomial (Fin n) ℝ` with `5 ^ (n / 2) * 2 ^ (n % 2) > 2 ^ n`
+  nondegenerate strictly positive common zeros.
 
 ## Implementation notes
 
@@ -66,7 +66,9 @@ Higher-dimensional counterexamples are built by strong induction on `n` using de
 
 public section
 
-namespace MvPolynomial
+open MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 open Finset
 open scoped BigOperators
@@ -713,6 +715,6 @@ theorem exists_mvPolyTrinomialSys_nondegPosZeros_eq (n : ℕ) (hn : 2 ≤ n) :
 
 end BlockSums
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
 end

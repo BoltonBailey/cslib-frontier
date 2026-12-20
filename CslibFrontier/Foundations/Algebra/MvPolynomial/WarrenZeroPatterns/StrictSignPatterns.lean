@@ -35,11 +35,11 @@ total degree at most `d` in `n` variables, following H. E. Warren (*Trans. AMS* 
 
 ## Main results
 
-* `MvPolynomial.card_strictSignPatterns_mvPoly_le`: exact truncated binomial bound
+* `Cslib.ForMathlib.MvPolynomial.card_strictSignPatterns_mvPoly_le`: exact truncated binomial bound
   `#𝒮 ≤ 1 + 2 * (2 * max d 2 + 1) ^ n * ∑ k ∈ Icc 1 (min n m), 2 ^ k * m.choose k`
   for all `n, m, d : ℕ`.
-* `MvPolynomial.card_strictSignPatterns_mvPoly_closed_le`: closed-form zero-log bound
-  `(#𝒮 : ℝ) ≤ 2 * (2 * exp 1 * (2 * d + 1) * m / n) ^ n` for `1 ≤ n ≤ m` and `2 ≤ d`.
+* `Cslib.ForMathlib.MvPolynomial.card_strictSignPatterns_mvPoly_closed_le`: closed-form zero-log
+  bound `(#𝒮 : ℝ) ≤ 2 * (2 * exp 1 * (2 * d + 1) * m / n) ^ n` for `1 ≤ n ≤ m` and `2 ≤ d`.
 
 ## Implementation notes
 
@@ -65,9 +65,11 @@ offline.
 
 public section
 
-namespace MvPolynomial
+open MvPolynomial
 
-open Finset MvPolynomial.WarrenZeroPatterns
+namespace Cslib.ForMathlib.MvPolynomial
+
+open Finset WarrenZeroPatterns
 open scoped BigOperators
 
 /-! ### Linear algebra, calculus, and Pascal-sum helpers -/
@@ -1415,6 +1417,6 @@ theorem card_strictSignPatterns_mvPoly_closed_le {n m d : ℕ} (_hn : 1 ≤ n) (
 
 end WarrenSignPatterns
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
 end

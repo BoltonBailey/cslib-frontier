@@ -25,32 +25,34 @@ then a right shift by `W e` bits, and multiplying by `1 + q^e` costs one shift a
 
 Packing is faithful while every coefficient fits in a slot. All series computed here have
 nondecreasing coefficients, so their largest coefficient is the one of `q^(n - 1)`, in the lowest
-slot. Each step checks that this coefficient is below `2 ^ (W - 1)` (`Nat.Partition.Packed.safe`);
-then the next addition cannot overflow. An evaluator returns `none` when a check fails.
+slot. Each step checks that this coefficient is below `2 ^ (W - 1)`
+(`Cslib.ForMathlib.Nat.Partition.Packed.safe`); then the next addition cannot overflow. An
+evaluator returns `none` when a check fails.
 
 ## Main definitions
 
-* `Nat.Partition.Packed.rpack`: the packing.
-* `Nat.Partition.Packed.restrictedPacked`: the packed counts of partitions into parts satisfying
-  `p`, by multiplying by `1 / (1 - q^k) = (1 + q^k)(1 + q^(2k))(1 + q^(4k))⋯` for each part `k`.
-* `Nat.Partition.Packed.basisPacked`: the packed counts of basis partitions, from
+* `Cslib.ForMathlib.Nat.Partition.Packed.rpack`: the packing.
+* `Cslib.ForMathlib.Nat.Partition.Packed.restrictedPacked`: the packed counts of partitions into
+  parts satisfying `p`, by multiplying by `1 / (1 - q^k) = (1 + q^k)(1 + q^(2k))(1 + q^(4k))⋯` for
+  each part `k`.
+* `Cslib.ForMathlib.Nat.Partition.Packed.basisPacked`: the packed counts of basis partitions, from
   `∑_d q^(d²) ∏_{k ≤ d} (1 + q^k) / (1 - q^k)`.
-* `Nat.Partition.Packed.checkAll`: checks a predicate on all slots of two packed numbers, splitting
-  them in halves.
+* `Cslib.ForMathlib.Nat.Partition.Packed.checkAll`: checks a predicate on all slots of two packed
+  numbers, splitting them in halves.
 
 ## Main results
 
-* `Nat.Partition.Packed.restrictedPacked_spec`, `Nat.Partition.Packed.basisPacked_spec`: the slots
-  are the counts.
-* `Nat.Partition.Packed.checkAll_spec`: `checkAll` checks every slot.
+* `Cslib.ForMathlib.Nat.Partition.Packed.restrictedPacked_spec`,
+  `Cslib.ForMathlib.Nat.Partition.Packed.basisPacked_spec`: the slots are the counts.
+* `Cslib.ForMathlib.Nat.Partition.Packed.checkAll_spec`: `checkAll` checks every slot.
 -/
 
 public section
 
-open Finset PowerSeries
+open Finset PowerSeries Nat.Partition Cslib.ForMathlib.PowerSeries
 open Cslib.BitString (swarOnes swarOnes_eq_sum)
 
-namespace Nat.Partition.Packed
+namespace Cslib.ForMathlib.Nat.Partition.Packed
 
 /-! ### Packing -/
 
@@ -461,4 +463,4 @@ theorem checkAll_spec (pred : ℕ → ℕ → ℕ → Bool) :
       rwa [show off + len / 2 + (i - len / 2) = off + i by omega,
         show len / 2 + (i - len / 2) = i by omega] at this
 
-end Nat.Partition.Packed
+end Cslib.ForMathlib.Nat.Partition.Packed

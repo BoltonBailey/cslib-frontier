@@ -37,15 +37,17 @@ bits, each rounded up, since `103/50 · √m ≤ 2⁸ y`.
 
 ## Main results
 
-* `Nat.Partition.andrews_of_lt_ten_thousand`: the conjecture's inequalities for `n < 10⁴`.
-* `Nat.Partition.exp_le_card_restricted_of_lt_ten_thousand`: the base cases of the lower bound.
+* `Cslib.ForMathlib.Nat.Partition.andrews_of_lt_ten_thousand`: the conjecture's inequalities for
+  `n < 10⁴`.
+* `Cslib.ForMathlib.Nat.Partition.exp_le_card_restricted_of_lt_ten_thousand`: the base cases of the
+  lower bound.
 -/
 
 public section
 
-open Finset Nat.Partition.Packed
+open Finset Nat.Partition Cslib.ForMathlib.Nat.Partition.Packed
 
-namespace Nat.Partition
+namespace Cslib.ForMathlib.Nat.Partition
 
 /-! ### The base cases of the lower bound -/
 
@@ -199,4 +201,4 @@ theorem exp_le_card_restricted_of_lt_ten_thousand {m : ℕ} (hm : m < 10000) :
   refine (baseOK_spec h.2).trans (mul_le_mul_of_nonneg_left ?_ (by norm_num))
   exact_mod_cast card_restricted_le m
 
-end Nat.Partition
+end Cslib.ForMathlib.Nat.Partition

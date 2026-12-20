@@ -26,18 +26,21 @@ conjecture and proves it.
 In this library `p₃(n)` is `#(Nat.Partition.restricted n (¬ 3 ∣ ·))`, Mathlib's count of partitions
 of `n` into parts satisfying a predicate, whose generating function is
 `Nat.Partition.hasProd_powerSeriesMk_card_restricted`. `B(n)` is
-`#(Nat.Partition.basisPartitions n)`, with generating function
-`Nat.Partition.hasSum_basisPartitions`. Both counts can be evaluated by the kernel through
-`Nat.Partition.card_restricted_eq_restrictedCount` and `Nat.Partition.card_basisPartitions`.
+`#(Cslib.ForMathlib.Nat.Partition.basisPartitions n)`, with generating function
+`Cslib.ForMathlib.Nat.Partition.hasSum_basisPartitions`. Both counts can be evaluated by the kernel
+through `Cslib.ForMathlib.Nat.Partition.card_restricted_eq_restrictedCount` and
+`Cslib.ForMathlib.Nat.Partition.card_basisPartitions`.
 
 The proof has three parts:
 
-* for `n < 10⁴` the kernel compares the two counts (`Nat.Partition.andrews_of_lt_ten_thousand`);
+* for `n < 10⁴` the kernel compares the two counts
+  (`Cslib.ForMathlib.Nat.Partition.andrews_of_lt_ten_thousand`);
 * `e^(103/50 · √n) ≤ 403 p₃(n)` for every `n`, by strong induction on the recurrence
   `n p₃(n) = ∑_{k ≤ n} σ(k) p₃(n - k)`, where `σ(k)` is the sum of the divisors of `k` not
-  divisible by `3` (`Nat.Partition.exp_le_card_restricted`);
+  divisible by `3` (`Cslib.ForMathlib.Nat.Partition.exp_le_card_restricted`);
 * `B(n) ≤ e^(nt + ψ̄/t) (β + √(6π / (5t)))` for `0 < t ≤ 1`, with `ψ̄ = 4843/5000` and
-  `β = 1707/707`, from the generating function (`Nat.Partition.card_basisPartitions_le`).
+  `β = 1707/707`, from the generating function
+  (`Cslib.ForMathlib.Nat.Partition.card_basisPartitions_le`).
 
 For `n ≥ 10⁴`, write `y = √n` and take `t = (123/125) / y`: the upper bound for `B(n)` becomes
 `e^(c y) (β + √(6π / (5t)))` with `c = 242107/123000 < 103/50`, and `403` times it is below
@@ -45,13 +48,15 @@ For `n ≥ 10⁴`, write `y = √n` and take `t = (123/125) / y`: the upper boun
 
 ## Main definitions
 
-* `Nat.Partition.AndrewsConjecture`: the statement of the conjecture.
+* `Cslib.ForMathlib.Nat.Partition.AndrewsConjecture`: the statement of the conjecture.
 
 ## Main results
 
-* `Nat.Partition.card_basisPartitions_le_card_restricted`: `B(n) ≤ p₃(n)` for every `n`.
-* `Nat.Partition.card_basisPartitions_lt_card_restricted`: `B(n) < p₃(n)` for `n > 3`.
-* `Nat.Partition.andrewsConjecture`: the conjecture holds.
+* `Cslib.ForMathlib.Nat.Partition.card_basisPartitions_le_card_restricted`: `B(n) ≤ p₃(n)` for
+  every `n`.
+* `Cslib.ForMathlib.Nat.Partition.card_basisPartitions_lt_card_restricted`: `B(n) < p₃(n)` for
+  `n > 3`.
+* `Cslib.ForMathlib.Nat.Partition.andrewsConjecture`: the conjecture holds.
 
 ## References
 
@@ -63,19 +68,20 @@ For `n ≥ 10⁴`, write `y = √n` and take `t = (123/125) / y`: the upper boun
 
 public section
 
-open Finset Real
+open Finset Real Nat.Partition
 
-namespace Nat.Partition
+namespace Cslib.ForMathlib.Nat.Partition
 
 /-- **Andrews' conjecture** [Andrews2021, §6, Conjecture, p. 80]: for every `n`, the number of
 partitions of `n` with no part divisible by `3` is at least the number of basis partitions of `n`
-(`Nat.Partition.basisPartitions`), and strictly greater when `n > 3`.
+(`Cslib.ForMathlib.Nat.Partition.basisPartitions`), and strictly greater when `n > 3`.
 
 Andrews does not define basis partitions; he uses only their generating function
 [Andrews2021, eq. (3.6), p. 76], which he attributes to [NolanSavageWilf1998]. Here basis
-partitions follow the definition `Nat.Partition.IsBasis` of [NolanSavageWilf1998, §1], and
-`Nat.Partition.hasSum_basisPartitions` proves that their generating function is eq. (3.6). The
-conjecture is proved as `Nat.Partition.andrewsConjecture`. -/
+partitions follow the definition `Cslib.ForMathlib.Nat.Partition.IsBasis` of
+[NolanSavageWilf1998, §1], and `Cslib.ForMathlib.Nat.Partition.hasSum_basisPartitions` proves that
+their generating function is eq. (3.6). The conjecture is proved as
+`Cslib.ForMathlib.Nat.Partition.andrewsConjecture`. -/
 @[expose] def AndrewsConjecture : Prop :=
   ∀ n : ℕ, #(basisPartitions n) ≤ #(restricted n (¬ 3 ∣ ·)) ∧
     (3 < n → #(basisPartitions n) < #(restricted n (¬ 3 ∣ ·)))
@@ -140,4 +146,4 @@ divisible by `3` is at least the number of basis partitions of `n`, and strictly
 theorem andrewsConjecture : AndrewsConjecture := fun n =>
   ⟨card_basisPartitions_le_card_restricted n, card_basisPartitions_lt_card_restricted⟩
 
-end Nat.Partition
+end Cslib.ForMathlib.Nat.Partition

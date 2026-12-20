@@ -26,10 +26,10 @@ arbitrary fields and integral domains.
 
 ## Main results
 
-* `MvPolynomial.card_commonZeros_diagMonic_le`: tight `D ^ n` common-zero bound for diagonal-monic
-  systems `X j ^ D - r j` with `totalDegree (r j) < D` over any field `K`.
-* `MvPolynomial.card_zeroPatterns_mvPoly_le`: all-domain polynomial zero-pattern bound
-  `#𝒮 ≤ (n + m * d).choose n` after Rónyai–Babai–Ganapathy (*J. Amer. Math. Soc.* 2001).
+* `Cslib.ForMathlib.MvPolynomial.card_commonZeros_diagMonic_le`: tight `D ^ n` common-zero bound
+  for diagonal-monic systems `X j ^ D - r j` with `totalDegree (r j) < D` over any field `K`.
+* `Cslib.ForMathlib.MvPolynomial.card_zeroPatterns_mvPoly_le`: all-domain polynomial zero-pattern
+  bound `#𝒮 ≤ (n + m * d).choose n` after Rónyai–Babai–Ganapathy (*J. Amer. Math. Soc.* 2001).
 
 ## Implementation notes
 
@@ -54,7 +54,9 @@ offline.
 
 public section
 
-namespace MvPolynomial
+open MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 open Finset
 open scoped BigOperators
@@ -440,6 +442,6 @@ theorem card_zeroPatterns_mvPoly_le {K : Type*} [CommRing K] [IsDomain K] {n m d
 
 end ZeroPatterns
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
 end

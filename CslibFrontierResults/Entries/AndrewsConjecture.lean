@@ -20,9 +20,9 @@ register_result "andrews-conjecture-basis-partitions" where
   sources := [
     { paper := Andrews2021, theorem := "Conjecture", locator := "§6, p. 80" }
   ]
-  theorems := [Nat.Partition.andrewsConjecture]
-  corollaries := [Nat.Partition.card_basisPartitions_le_card_restricted,
-    Nat.Partition.card_basisPartitions_lt_card_restricted]
+  theorems := [Cslib.ForMathlib.Nat.Partition.andrewsConjecture]
+  corollaries := [Cslib.ForMathlib.Nat.Partition.card_basisPartitions_le_card_restricted,
+    Cslib.ForMathlib.Nat.Partition.card_basisPartitions_lt_card_restricted]
   review := .externalAgentReviewed
   reviewNote := "Outside-fleet agent reviewer-codex-edemaine checked the statement \
     Nat.Partition.AndrewsConjecture against Andrews (2021), §6, p. 80, in the journal version, at \
