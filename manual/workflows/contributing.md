@@ -118,6 +118,8 @@ The axiom audit checks allowed dependencies of declarations stored in imported C
 
 ## Make the handoff reviewable
 
+Before pushing or opening a pull request, run through the [one-page preflight checklist](../preflight-checklist.md) alongside `python3 -B scripts/pr_preflight.py`.
+
 Before approval, inspect the CI **Parallel-definition**, **Duplicate-statement**,
 **Repeated-proof-block**, **Long-proof** and **High-fan-in module impact** notices for the reviewed revision.
 Follow the source links, compare both declarations or proof

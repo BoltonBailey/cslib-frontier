@@ -29,6 +29,7 @@ resource bound: the encoding and cost convention are part of the theorem.
 | Locate a theorem and check its assumptions | [Find results](workflows/finding-results.md) |
 | Understand a failed proof or build | [Troubleshoot](workflows/troubleshooting.md) |
 | Prepare, validate and review a change | [Contribute and review](workflows/contributing.md) |
+| Run the one-page pre-push and cold-review quality gate | [Preflight checklist](preflight-checklist.md) |
 | Look up a command or term | [Commands and vocabulary](COMMANDS.md) |
 | Coordinate implementation and review | [Participant and reviewer procedures](workflows/agent-operations.md) |
 | Direct agents as their human operator | [Agent Operator's Manual](AGENT_OPERATORS.md) |
