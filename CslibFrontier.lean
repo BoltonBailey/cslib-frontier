@@ -13279,6 +13279,7 @@ public import CslibFrontier.MachineLearning.StatisticalQuery.Parity
 public import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol.GavinskyLovett
 public import CslibFrontier.Computability.Automata.MPDA.Emptiness
 public import CslibFrontier.Crypto.Protocols.Subversion.ReverseFirewall
+public import CslibFrontier.Foundations.Analysis.Complex.LandauLogDeriv
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Node
 public import CslibFrontier.Algorithms.Lean.GomoryHu.Oracles
 public import CslibFrontier.Crypto.Computational.MLDSA.SharedKeyGame
