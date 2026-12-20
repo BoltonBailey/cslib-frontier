@@ -43,6 +43,7 @@ open scoped unitInterval
 namespace Cslib.CAT0.MetricGraphConeCAT0.Internal
 
 open SimpleGraph.MetricGraph
+open Cslib.ForMathlib.SimpleGraph.MetricGraph (eq_vertex_or_edgePoint_of_dist_vertex_lt)
 open Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic (dist_left dist_right)
 
 universe u

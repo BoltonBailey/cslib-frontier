@@ -62,7 +62,7 @@ strengthening is not stated in the source, whose Theorem 1 concerns individual s
 
 public section
 
-open SimpleGraph SimpleGraph.MetricGraph
+open SimpleGraph SimpleGraph.MetricGraph Cslib.ForMathlib.SimpleGraph.MetricGraph
 
 namespace Cslib.GameTheory.FacilityLocation
 

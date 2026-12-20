@@ -99,7 +99,7 @@ private theorem exists_deletion [Finite ι] (h : IsPartition P) (hs : Nonsingula
       2 * M.edgeSet.ncard + ((crossingGraph P).induce Sᶜ).oddComponents.ncard =
         Nat.card ι + S.ncard := by
   obtain ⟨S, he⟩ := hm.exists_ncard_verts_add_ncard_oddComponents_eq
-  rw [hm.isMatching.ncard_verts_eq_two_mul, odd_after_deletion] at he
+  rw [IsMatching.ncard_verts_eq_two_mul hm.isMatching, odd_after_deletion] at he
   have hc := Set.ncard_add_ncard_compl S
   have hu : (Sᶜ).Nonempty := by
     have ho := Set.ncard_le_card ((crossingGraph P).induce Sᶜ).oddComponents
@@ -107,7 +107,7 @@ private theorem exists_deletion [Finite ι] (h : IsPartition P) (hs : Nonsingula
       ((crossingGraph P).induce Sᶜ).connectedComponentMk (fun c => c.exists_rep)
     rw [Nat.card_coe_set_eq] at hle
     have hv := Set.ncard_le_card M.verts
-    rw [hm.isMatching.ncard_verts_eq_two_mul] at hv
+    rw [IsMatching.ncard_verts_eq_two_mul hm.isMatching] at hv
     have := Nat.card_pos (α := ι)
     exact (Set.ncard_pos (Set.toFinite _)).mp (by omega)
   obtain ⟨N, hn, hnS, hl⟩ := IsMatching.exists_subset_compl hm.isMatching S

@@ -24,7 +24,7 @@ public section
 
 namespace Cslib.Algorithms.PlantedClique
 
-open Cslib.Probability.PlantedClique Cslib.Probability.PMF
+open Cslib.Probability.PlantedClique Cslib.Probability.PMF Cslib.ForMathlib.SimpleGraph
 
 /-- For any fixed exposure and increasing enumeration away from the seed, the base recovery
 algorithm has exactly its usual planted-graph failure bound. -/
@@ -53,7 +53,7 @@ theorem prob_recover_commonNeighborhood_ne_le {n : ℕ} (S T : Finset (Fin n))
     (hsize : 1024 * Real.sqrt ((S.card : ℝ) + 2 * n * (2 ^ T.card : ℝ)⁻¹) ≤
       (S.card - T.card : ℕ)) :
     ((uniformOfFintype (Coins n)).toOuterMeasure {ω |
-      let U := (sample S ω).commonNeighborhood T
+      let U := commonNeighborhood (sample S ω) T
       let e := U.orderEmbOfFin rfl
       recover ((sample S ω).comap e) (S.card - T.card) ≠
         (Finset.univ.filter fun i => e i ∈ S)}).toReal ≤
@@ -63,12 +63,12 @@ theorem prob_recover_commonNeighborhood_ne_le {n : ℕ} (S T : Finset (Fin n))
   classical
   let coins := uniformOfFintype (Coins n)
   let failure : Set (Coins n) := {ω |
-    let U := (sample S ω).commonNeighborhood T
+    let U := commonNeighborhood (sample S ω) T
     let e := U.orderEmbOfFin rfl
     recover ((sample S ω).comap e) (S.card - T.card) ≠
       (Finset.univ.filter fun i => e i ∈ S)}
   let pre : Set (Coins n) := {ω |
-    (((sample S ω).commonNeighborhood T).card : ℝ) <
+    ((commonNeighborhood (sample S ω) T).card : ℝ) <
       (S.card : ℝ) + 2 * n * (2 ^ T.card : ℝ)⁻¹}
   let error : ℝ := 2 * Real.exp (-((S.card - T.card : ℕ) : ℝ)) +
     n * Real.exp (-((S.card - T.card : ℕ) : ℝ) / 32)
@@ -81,7 +81,7 @@ theorem prob_recover_commonNeighborhood_ne_le {n : ℕ} (S T : Finset (Fin n))
   have hstep : ∀ ω ∈ coins.support, ω ∈ pre →
       ((coins.map (resampleOffSeed T ω)).toOuterMeasure failure).toReal ≤ error := by
     intro ω _ hpre
-    let U := (sample S ω).commonNeighborhood T
+    let U := commonNeighborhood (sample S ω) T
     let e := U.orderEmbOfFin rfl
     let R := Finset.univ.filter fun i => e i ∈ S
     have hR : R.card = S.card - T.card :=
@@ -97,7 +97,7 @@ theorem prob_recover_commonNeighborhood_ne_le {n : ℕ} (S T : Finset (Fin n))
       exact (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (le_of_lt hpre))
         (by norm_num : (0 : ℝ) ≤ 1024)).trans hsize
     have he : ∀ i, e i ∉ T := fun i =>
-      (sample S ω).not_mem_of_mem_commonNeighborhood (U.orderEmbOfFin_mem rfl i)
+      not_mem_of_mem_commonNeighborhood (sample S ω) (U.orderEmbOfFin_mem rfl i)
     have hb := prob_recover_resampleOffSeed_ne_le S T ω e he hm
       (show 6 ≤ R.card by rw [hR]; exact hk) hsizeU
     have hevent : (resampleOffSeed T ω) ⁻¹' failure =

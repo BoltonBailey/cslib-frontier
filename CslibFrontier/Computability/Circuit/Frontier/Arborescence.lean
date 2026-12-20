@@ -26,7 +26,8 @@ Consequently, `clauseDigraph c.program I R` is a branching
 (`isBranching_clauseDigraph_of_sdiff_depthOneDetermined`), its underlying simple graph
 `u2ClauseGraph c.program I R` is unconditionally an acyclic forest
 (`isAcyclic_u2ClauseGraph_of_sdiff_depthOneDetermined`), and
-`SimpleGraph.logb_indepSetCount_fromRel_le_capped` bounds the number of distinct frontier states at
+`Cslib.ForMathlib.SimpleGraph.logb_indepSetCount_fromRel_le_capped` bounds the number of distinct
+frontier states at
 every layout step `t` by
 
 `Real.logb 2 |States_t| ≤ |W_t| - |D| - (53 / 200) * cappedEdges - (33 / 1000) * |activeRoots|`
@@ -71,7 +72,7 @@ public section
 
 namespace Cslib.Circuits.Frontier
 
-open Set
+open Set Cslib.ForMathlib.SimpleGraph
 
 universe v
 
@@ -187,12 +188,12 @@ theorem isAcyclic_u2ClauseGraph_cutWires_sdiff {c : Circuit σ n m} (hfan : c.Fa
 from `R` and at least one outgoing `ClauseEdge` into `R`. -/
 @[expose] def clauseActiveRoots (p : Program σ n s) (I : Interpretation σ Bool)
     (R : Set (Wire n s)) : Set R :=
-  SimpleGraph.arborescenceActiveRoots (clauseDigraph p I R)
+  arborescenceActiveRoots (clauseDigraph p I R)
 
 /-- Total outgoing `ClauseEdge`s in `R` after capping non-roots at `2` and roots at `3`. -/
 @[expose] noncomputable def clauseCappedEdges (p : Program σ n s) (I : Interpretation σ Bool)
     (R : Set (Wire n s)) : ℕ :=
-  SimpleGraph.arborescenceCappedEdges (clauseDigraph p I R)
+  arborescenceCappedEdges (clauseDigraph p I R)
 
 /-- **Arborescence `indepSetCount` bound on `u2ClauseGraph` (arbitrary out-degrees).** -/
 theorem logb_indepSetCount_u2ClauseGraph_le_capped {p : Program σ n s} (hfan : p.FanInAtMost 2)
@@ -201,7 +202,7 @@ theorem logb_indepSetCount_u2ClauseGraph_le_capped {p : Program σ n s} (hfan : 
     Real.logb 2 ((u2ClauseGraph p I R).indepSetCount : ℝ) ≤
       (R.ncard : ℝ) - (53 / 200 : ℝ) * (clauseCappedEdges p I R : ℝ) -
         (33 / 1000 : ℝ) * ((clauseActiveRoots p I R).ncard : ℝ) := by
-  have h := SimpleGraph.logb_indepSetCount_fromRel_le_capped
+  have h := logb_indepSetCount_fromRel_le_capped
     (isBranching_clauseDigraph_of_sdiff_depthOneDetermined hfan I hR)
   rw [← u2ClauseGraph_eq_fromRel, Nat.card_coe_set_eq] at h
   exact h
@@ -219,7 +220,7 @@ theorem logb_indepSetCount_u2ClauseGraph_le {p : Program σ n s} (hfan : p.FanIn
     Real.logb 2 ((u2ClauseGraph p I R).indepSetCount : ℝ) ≤
       (R.ncard : ℝ) - (53 / 200 : ℝ) * ((u2ClauseGraph p I R).edgeSet.ncard : ℝ) -
         (33 / 1000 : ℝ) * ((clauseActiveRoots p I R).ncard : ℝ) := by
-  have h := SimpleGraph.logb_indepSetCount_fromRel_le
+  have h := logb_indepSetCount_fromRel_le
     (isBranching_clauseDigraph_of_sdiff_depthOneDetermined hfan I hR)
     hout_int hout_root
   rw [← u2ClauseGraph_eq_fromRel, Nat.card_coe_set_eq] at h
@@ -420,7 +421,7 @@ theorem twoCappedClauseEdges_le_add_four_mul {p : Program σ n s} (hfan : p.FanI
       _ = 2 * D₀.ncard := by rw [Finset.sum_const, smul_eq_mul, mul_comm, hDfin_card]
   have hcap_eq : (∑ u : R, min {w : R | ClauseEdge p I u.val w.val}.ncard
       (if ∃ v : R, ClauseEdge p I v.val u.val then 2 else 3)) = clauseCappedEdges p I R := by
-    rw [clauseCappedEdges, SimpleGraph.arborescenceCappedEdges, finsum_eq_sum_of_fintype]
+    rw [clauseCappedEdges, arborescenceCappedEdges, finsum_eq_sum_of_fintype]
     refine Finset.sum_congr rfl fun u _ => ?_
     by_cases h : ∃ v : R, ClauseEdge p I v.val u.val <;> simp [clauseDigraph, h]
   have hsum_R : (∑ u : R, min {w : W | ClauseEdge p I u.val w.val}.ncard 2) ≤

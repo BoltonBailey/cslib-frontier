@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 import CslibFrontier.Foundations.Combinatorics.SetFamily.Oddtown
-import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Nat.Choose.Central
 
 /-!
@@ -30,21 +29,25 @@ by `v`. Hence `R(a + 1, b + 1) ≤ C(a + b, a)`, that is `R(k, l) ≤ C(k + l - 
 
 ## Main definitions
 
-* `SimpleGraph.ramseyNumber k l`: the Ramsey number `R(k, l)`.
-* `SimpleGraph.nagyGraph α`: Nagy's explicit Ramsey graph on the `3`-subsets of `α`.
+* `Cslib.ForMathlib.SimpleGraph.ramseyNumber k l`: the Ramsey number `R(k, l)`.
+* `Cslib.ForMathlib.SimpleGraph.nagyGraph α`: Nagy's explicit Ramsey graph on the `3`-subsets of
+  `α`.
 
 ## Main results
 
-* `SimpleGraph.exists_isNClique_or_isNIndepSet_of_choose_le`: every set of at least
-  `C(a + b, a)` vertices contains an `(a + 1)`-clique or a `(b + 1)`-independent set.
-* `SimpleGraph.ramseyNumber_le_card_iff`, `SimpleGraph.card_lt_ramseyNumber_iff`: the Ramsey number
-  in terms of graphs on an arbitrary finite vertex type.
-* `SimpleGraph.ramseyNumber_comm`: `R(k, l) = R(l, k)`.
-* `SimpleGraph.ramseyNumber_succ_succ_le`: `R(a + 1, b + 1) ≤ C(a + b, a)`.
-* `SimpleGraph.ramseyNumber_le_four_pow`: `R(k, k) ≤ 4 ^ (k - 1)`.
-* `SimpleGraph.cliqueFree_nagyGraph`, `SimpleGraph.indepSetFree_nagyGraph`: Nagy's graph has no
-  clique or independent set of size `|α| + 1`.
-* `SimpleGraph.choose_three_lt_ramseyNumber`: `C(t, 3) < R(t + 1, t + 1)` [Nagy1972].
+* `Cslib.ForMathlib.SimpleGraph.exists_isNClique_or_isNIndepSet_of_choose_le`: every set of at
+  least `C(a + b, a)` vertices contains an `(a + 1)`-clique or a `(b + 1)`-independent set.
+* `Cslib.ForMathlib.SimpleGraph.ramseyNumber_le_card_iff`,
+  `Cslib.ForMathlib.SimpleGraph.card_lt_ramseyNumber_iff`: the Ramsey number in terms of graphs on
+  an arbitrary finite vertex type.
+* `Cslib.ForMathlib.SimpleGraph.ramseyNumber_comm`: `R(k, l) = R(l, k)`.
+* `Cslib.ForMathlib.SimpleGraph.ramseyNumber_succ_succ_le`: `R(a + 1, b + 1) ≤ C(a + b, a)`.
+* `Cslib.ForMathlib.SimpleGraph.ramseyNumber_le_four_pow`: `R(k, k) ≤ 4 ^ (k - 1)`.
+* `Cslib.ForMathlib.SimpleGraph.cliqueFree_nagyGraph`,
+  `Cslib.ForMathlib.SimpleGraph.indepSetFree_nagyGraph`: Nagy's graph has no clique or independent
+  set of size `|α| + 1`.
+* `Cslib.ForMathlib.SimpleGraph.choose_three_lt_ramseyNumber`: `C(t, 3) < R(t + 1, t + 1)`
+  [Nagy1972].
 
 ## References
 
@@ -55,9 +58,9 @@ by `v`. Hence `R(a + 1, b + 1) ≤ C(a + b, a)`, that is `R(k, l) ≤ C(k + l - 
 
 public section
 
-open Finset
+open Finset _root_.SimpleGraph
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*}
 
@@ -121,8 +124,9 @@ private theorem exists_of_comap {W : Type*} (G : SimpleGraph W) (f : V ↪ W) {k
 /-- The **Ramsey number** `R(k, l)`: the least `n` such that every simple graph on `Fin n` has a
 clique of size `k` or an independent set of size `l`. Equivalently, every red/blue colouring of the
 edges of `K_n` has a red `K_k` or a blue `K_l`. The set of such `n` is nonempty by
-`SimpleGraph.exists_isNClique_or_isNIndepSet_of_choose_le`, so the infimum is attained, and
-`SimpleGraph.ramseyNumber_le_card_iff` characterizes it on every finite vertex type. -/
+`Cslib.ForMathlib.SimpleGraph.exists_isNClique_or_isNIndepSet_of_choose_le`, so the infimum is
+attained, and `Cslib.ForMathlib.SimpleGraph.ramseyNumber_le_card_iff` characterizes it on every
+finite vertex type. -/
 noncomputable def ramseyNumber (k l : ℕ) : ℕ :=
   sInf {n | ∀ G : SimpleGraph (Fin n), (∃ s, G.IsNClique k s) ∨ ∃ s, G.IsNIndepSet l s}
 
@@ -133,7 +137,7 @@ private theorem ramseyNumber_set_nonempty (k l : ℕ) :
   rcases l with _ | b
   · exact ⟨0, fun G => .inr ⟨∅, by simp [isNIndepSet_iff]⟩⟩
   refine ⟨(a + b).choose a, fun G => ?_⟩
-  rcases G.exists_isNClique_or_isNIndepSet_of_choose_le a b univ (by simp) with
+  rcases exists_isNClique_or_isNIndepSet_of_choose_le G a b univ (by simp) with
     ⟨t, -, ht⟩ | ⟨t, -, ht⟩
   · exact .inl ⟨t, ht⟩
   · exact .inr ⟨t, ht⟩
@@ -178,7 +182,7 @@ for `k, l ≥ 1` [ErdosSzekeres1935, pp. 466–467]. -/
 theorem ramseyNumber_succ_succ_le (a b : ℕ) :
     ramseyNumber (a + 1) (b + 1) ≤ (a + b).choose a := by
   rw [← Fintype.card_fin ((a + b).choose a), ramseyNumber_le_card_iff]
-  exact fun G => (G.exists_isNClique_or_isNIndepSet_of_choose_le a b univ (by simp)).imp
+  exact fun G => (exists_isNClique_or_isNIndepSet_of_choose_le G a b univ (by simp)).imp
     (fun ⟨t, _, ht⟩ => ⟨t, ht⟩) fun ⟨t, _, ht⟩ => ⟨t, ht⟩
 
 /-- The diagonal upper bound `R(k, k) ≤ C(2k - 2, k - 1) ≤ 4 ^ (k - 1)`. -/
@@ -238,8 +242,8 @@ theorem indepSetFree_nagyGraph : (nagyGraph α).IndepSetFree (Fintype.card α + 
     · rw [h0]; exact Even.zero
     · rw [h2]; exact even_two
 
-/-- **Nagy's bound**: `C(t, 3) < R(t + 1, t + 1)`, witnessed by `SimpleGraph.nagyGraph (Fin t)`
-[Nagy1972] [Jukna2011, §13.7]. -/
+/-- **Nagy's bound**: `C(t, 3) < R(t + 1, t + 1)`, witnessed by
+`Cslib.ForMathlib.SimpleGraph.nagyGraph (Fin t)` [Nagy1972] [Jukna2011, §13.7]. -/
 theorem choose_three_lt_ramseyNumber (t : ℕ) : t.choose 3 < ramseyNumber (t + 1) (t + 1) := by
   have h := card_lt_ramseyNumber_iff (k := t + 1) (l := t + 1)
     (V := {s : Finset (Fin t) // #s = 3})
@@ -250,6 +254,6 @@ theorem choose_three_lt_ramseyNumber (t : ℕ) : t.choose 3 < ramseyNumber (t + 
 
 end Nagy
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph
 
 end

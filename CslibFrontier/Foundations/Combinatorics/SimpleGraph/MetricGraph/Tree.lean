@@ -55,6 +55,7 @@ and branches at any base point `p` partition `{ q | q ≠ p }`.
 public section
 
 open scoped unitInterval
+open Cslib.ForMathlib.SimpleGraph.MetricGraph (eq_vertex_or_edgePoint_of_dist_vertex_lt)
 
 namespace SimpleGraph
 

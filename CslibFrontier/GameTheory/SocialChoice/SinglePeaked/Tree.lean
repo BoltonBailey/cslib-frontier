@@ -75,7 +75,8 @@ Building on the shared peaked-preference axioms and update-induction lemmas in
 
 public section
 
-open SimpleGraph SimpleGraph.MetricGraph Cslib.GameTheory.FacilityLocation
+open SimpleGraph SimpleGraph.MetricGraph Cslib.ForMathlib.SimpleGraph.MetricGraph
+open Cslib.GameTheory.FacilityLocation
 
 namespace Cslib.GameTheory.SocialChoice.SinglePeaked
 
@@ -395,7 +396,8 @@ theorem IsStrategyProof.isClosed_optionSet (hT : W.graph.IsTree) (hf : f.IsStrat
   linarith
 
 /-- For a strategy-proof surjective rule on ordinal tree-single-peaked preferences, every
-single-agent option set is geodesically convex (`SimpleGraph.MetricGraph.IsConvex`). -/
+single-agent option set is geodesically convex
+(`Cslib.ForMathlib.SimpleGraph.MetricGraph.IsConvex`). -/
 theorem IsStrategyProof.isConvex_optionSet [Finite ι] (hT : W.graph.IsTree)
     (hf : f.IsStrategyProof) (hsurj : Function.Surjective f) (P : Profile W ι) (i : ι) :
     IsConvex (f.optionSet P i) := by

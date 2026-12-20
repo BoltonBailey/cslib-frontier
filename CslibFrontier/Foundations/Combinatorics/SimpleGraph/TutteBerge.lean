@@ -111,7 +111,7 @@ theorem IsMatching.exists_of_mem_oddComponents [Finite V] (hM : M.IsMatching) {U
       exact (ConnectedComponent.connectedComponentMk_eq_of_adj
         (Subgraph.Adj.coe (deleteVerts_adj.mpr ⟨trivial, hv'.2, trivial, hwU, M.adj_sub hw⟩))).symm
     exact ⟨w, ⟨⟨⟨v, hv'⟩, hv, rfl⟩, ⟨⟨w, trivial, hwU⟩, hwc, rfl⟩, hw⟩, fun y hy => hwu y hy.2.2⟩
-  have hcard := hmatch.ncard_verts_eq_two_mul
+  have hcard := Cslib.ForMathlib.SimpleGraph.Subgraph.IsMatching.ncard_verts_eq_two_mul hmatch
   rw [induce_verts, Set.ncard_image_of_injective _ Subtype.val_injective] at hcard
   exact Nat.not_even_iff_odd.mpr (hcard ▸ show Odd c.supp.ncard from hc) (even_two_mul _)
 
@@ -334,7 +334,7 @@ theorem IsMaximumMatching.exists_ncard_verts_add_ncard_oddComponents_eq [Finite 
     ∃ U : Set V, M.verts.ncard + ((⊤ : G.Subgraph).deleteVerts U).coe.oddComponents.ncard =
       Nat.card V + U.ncard := by
   obtain ⟨M₀, U, hM₀, heq⟩ := G.exists_isMatching_ncard_verts_add_ncard_oddComponents_eq
-  have := (hM.isMatching.isMaximumMatching_iff_ncard_verts.mp hM) M₀ hM₀
+  have := (IsMatching.isMaximumMatching_iff_ncard_verts hM.isMatching).mp hM M₀ hM₀
   exact ⟨U, le_antisymm (hM.isMatching.ncard_verts_add_ncard_oddComponents_le U) (by omega)⟩
 
 /-- **The Tutte–Berge formula** ([Berge1958]; [Schrijver2017], Theorem 5.1): twice the size of a
@@ -344,7 +344,7 @@ theorem IsMaximumMatching.isLeast_two_mul_ncard_edgeSet [Finite V] (hM : IsMaxim
     IsLeast (Set.range fun U : Set V =>
       Nat.card V + U.ncard - ((⊤ : G.Subgraph).deleteVerts U).coe.oddComponents.ncard)
       (2 * M.edgeSet.ncard) := by
-  rw [← hM.isMatching.ncard_verts_eq_two_mul]
+  rw [← IsMatching.ncard_verts_eq_two_mul hM.isMatching]
   obtain ⟨U, hU⟩ := hM.exists_ncard_verts_add_ncard_oddComponents_eq
   refine ⟨⟨U, by dsimp only; omega⟩, ?_⟩
   rintro _ ⟨U', rfl⟩
@@ -367,7 +367,7 @@ theorem IsMatching.isMaximumMatching_iff_exists_ncard_verts_add_ncard_oddCompone
       M.verts.ncard + ((⊤ : G.Subgraph).deleteVerts U).coe.oddComponents.ncard =
         Nat.card V + U.ncard :=
   ⟨IsMaximumMatching.exists_ncard_verts_add_ncard_oddComponents_eq, fun ⟨U, hU⟩ =>
-    hM.isMaximumMatching_iff_ncard_verts.mpr fun _ hM' => by
+    (IsMatching.isMaximumMatching_iff_ncard_verts hM).mpr fun _ hM' => by
       have := hM'.ncard_verts_add_ncard_oddComponents_le U
       omega⟩
 

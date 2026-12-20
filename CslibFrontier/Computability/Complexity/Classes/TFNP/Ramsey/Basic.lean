@@ -17,8 +17,8 @@ import CslibFrontier.Logics.Propositional.CNF.Eval
 
 This module defines the propositional Ramsey formula `RAMSEY_{N, k, l}` and the total query
 search problem `RAMSEY(N, k, l)` over unordered edges `Cslib.BitString.Graph.Edge N` of the
-complete graph `K_N`, connecting `SimpleGraph.ramseyNumber` to `Cslib.Logic.PL.CNF`,
-`Cslib.DecisionTree.FindsFalsifiedClause`, and tree-like resolution
+complete graph `K_N`, connecting `Cslib.ForMathlib.SimpleGraph.ramseyNumber` to
+`Cslib.Logic.PL.CNF`, `Cslib.DecisionTree.FindsFalsifiedClause`, and tree-like resolution
 (`Cslib.Logic.PL.CNF.Derivation`):
 
 1. **Computable edge-coloring correspondence (`graphOfColoring`, `coloringOfGraph`)**:
@@ -30,13 +30,13 @@ complete graph `K_N`, connecting `SimpleGraph.ramseyNumber` to `Cslib.Logic.PL.C
 2. **Ramsey CNF formula and total query search problem**:
    - `Cslib.Complexity.Ramsey.ramseyFormula N k l`: the CNF forbidding red (`true`) `k`-cliques
      and blue (`false`) `l`-independent sets. It is satisfiable iff
-     `N < SimpleGraph.ramseyNumber k l` (`ramseyFormula_satisfiable_iff`).
+     `N < Cslib.ForMathlib.SimpleGraph.ramseyNumber k l` (`ramseyFormula_satisfiable_iff`).
    - `Cslib.Complexity.Ramsey.RamseyWitness N` and
      `Cslib.Complexity.Ramsey.ramseyQueryProblem N k l`: given `x : Edge N → Bool`, find a
      monochromatic `k`-clique (`isRed = true`) or `l`-independent set (`isRed = false`), which is
-     total whenever `SimpleGraph.ramseyNumber k l ≤ N` (`exists_ramseyQueryProblem`) and maps each
-     witness to a falsified clause of `ramseyFormula N k l`
-     (`ramseyQueryProblem_falsifies_clause`).
+     total whenever `Cslib.ForMathlib.SimpleGraph.ramseyNumber k l ≤ N`
+     (`exists_ramseyQueryProblem`) and maps each witness to a falsified clause of
+     `ramseyFormula N k l` (`ramseyQueryProblem_falsifies_clause`).
 3. **Query decision trees and tree-like resolution refutations**:
    - Any decision tree `t : DecisionTree (Edge N) (RamseyWitness N)` solving
      `ramseyQueryProblem N k l` yields a DPLL search tree
@@ -44,10 +44,11 @@ complete graph `K_N`, connecting `SimpleGraph.ramseyNumber` to `Cslib.Logic.PL.C
      (`findsFalsifiedClause_of_solves_ramseyQueryProblem`) and hence a tree-like resolution
      refutation with `d.size + 1 ≤ 2 * t.leafCount` and `d.toDecisionTree.rank ≤ t.rank`
      (`exists_derivation_of_solves_ramseyQueryProblem`).
-   - Whenever `SimpleGraph.ramseyNumber k l ≤ N`, a decision tree of depth at most `N.choose 2`
-     solves `ramseyQueryProblem N k l` (`exists_decisionTree_solves_ramseyQueryProblem`), and
-     `ramseyFormula N k l` has a tree-like resolution refutation iff
-     `SimpleGraph.ramseyNumber k l ≤ N` (`nonempty_derivation_ramseyFormula_iff`).
+   - Whenever `Cslib.ForMathlib.SimpleGraph.ramseyNumber k l ≤ N`, a decision tree of depth at most
+     `N.choose 2` solves `ramseyQueryProblem N k l`
+     (`exists_decisionTree_solves_ramseyQueryProblem`), and `ramseyFormula N k l` has a tree-like
+     resolution refutation iff `Cslib.ForMathlib.SimpleGraph.ramseyNumber k l ≤ N`
+     (`nonempty_derivation_ramseyFormula_iff`).
 
 Exact small Ramsey thresholds (`R(3, 3) = 6`, `R(3, 4) = 9`, `R(3, 5) = 14`, `R(4, 4) = 18`) live
 in `CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Small`.
@@ -64,7 +65,7 @@ in `CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Small`.
 ## Main results
 
 * `Cslib.Complexity.Ramsey.ramseyFormula_satisfiable_iff`: satisfiability characterizes
-  `N < SimpleGraph.ramseyNumber k l`.
+  `N < Cslib.ForMathlib.SimpleGraph.ramseyNumber k l`.
 * `Cslib.Complexity.Ramsey.exists_ramseyQueryProblem`: totality for `R(k, l) ≤ N`.
 * `Cslib.Complexity.Ramsey.ramseyQueryProblem_falsifies_clause`: every solution yields a falsified
   clause of `ramseyFormula N k l`.
@@ -79,7 +80,7 @@ in `CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Small`.
 
 public section
 
-open Finset SimpleGraph Cslib.BitString.Graph Cslib.Logic.PL
+open Finset SimpleGraph Cslib.ForMathlib.SimpleGraph Cslib.BitString.Graph Cslib.Logic.PL
 
 namespace Cslib.Complexity.Ramsey
 
@@ -229,10 +230,11 @@ theorem ramseyFormula_eval_iff {N k l : ℕ} (x : Edge N → Bool) :
       · exact absurd ⟨(eval_blueCliqueClause_eq_false_iff x T).mp hev, hT⟩ (hif T)
       · rfl
 
-/-- `ramseyFormula N k l` is satisfiable iff `N < SimpleGraph.ramseyNumber k l`. -/
+/-- `ramseyFormula N k l` is satisfiable iff
+`N < Cslib.ForMathlib.SimpleGraph.ramseyNumber k l`. -/
 theorem ramseyFormula_satisfiable_iff {N k l : ℕ} :
-    (ramseyFormula N k l).Satisfiable ↔ N < SimpleGraph.ramseyNumber k l := by
-  have hcard := SimpleGraph.card_lt_ramseyNumber_iff (V := Fin N) (k := k) (l := l)
+    (ramseyFormula N k l).Satisfiable ↔ N < ramseyNumber k l := by
+  have hcard := card_lt_ramseyNumber_iff (V := Fin N) (k := k) (l := l)
   rw [Fintype.card_fin] at hcard
   rw [hcard]
   constructor
@@ -265,11 +267,12 @@ structure RamseyWitness (N : ℕ) where
   (w.isRed = true ∧ (graphOfColoring x).IsNClique k w.verts) ∨
     (w.isRed = false ∧ (graphOfColoring x).IsNIndepSet l w.verts)
 
-/-- Totality of `RAMSEY(N, k, l)` whenever `SimpleGraph.ramseyNumber k l ≤ N`. -/
-theorem exists_ramseyQueryProblem {N k l : ℕ} (hN : SimpleGraph.ramseyNumber k l ≤ N)
+/-- Totality of `RAMSEY(N, k, l)` whenever
+`Cslib.ForMathlib.SimpleGraph.ramseyNumber k l ≤ N`. -/
+theorem exists_ramseyQueryProblem {N k l : ℕ} (hN : ramseyNumber k l ≤ N)
     (x : Edge N → Bool) :
     ∃ w : RamseyWitness N, ramseyQueryProblem N k l x w := by
-  have h := SimpleGraph.exists_isNClique_or_isNIndepSet (graphOfColoring x)
+  have h := exists_isNClique_or_isNIndepSet (graphOfColoring x)
     (by simpa [Fintype.card_fin] using hN)
   rcases h with ⟨S, hS⟩ | ⟨T, hT⟩
   · exact ⟨⟨S, true⟩, Or.inl ⟨rfl, hS⟩⟩
@@ -320,7 +323,7 @@ theorem exists_derivation_of_solves_ramseyQueryProblem {N k l : ℕ}
 /-- Whenever `R(k, l) ≤ N`, `RAMSEY(N, k, l)` is solved by a decision tree of depth at most
 `N.choose 2`. -/
 theorem exists_decisionTree_solves_ramseyQueryProblem {N k l : ℕ}
-    (hN : SimpleGraph.ramseyNumber k l ≤ N) :
+    (hN : ramseyNumber k l ≤ N) :
     ∃ t : DecisionTree (Edge N) (RamseyWitness N),
       (∀ x : Edge N → Bool, ramseyQueryProblem N k l x (t.eval x)) ∧ t.depth ≤ N.choose 2 := by
   classical
@@ -331,9 +334,9 @@ theorem exists_decisionTree_solves_ramseyQueryProblem {N k l : ℕ}
   exact (exists_ramseyQueryProblem hN x).choose_spec
 
 /-- `ramseyFormula N k l` has a tree-like resolution refutation iff
-`SimpleGraph.ramseyNumber k l ≤ N`. -/
+`Cslib.ForMathlib.SimpleGraph.ramseyNumber k l ≤ N`. -/
 theorem nonempty_derivation_ramseyFormula_iff {N k l : ℕ} :
-    Nonempty ((ramseyFormula N k l).Derivation []) ↔ SimpleGraph.ramseyNumber k l ≤ N := by
+    Nonempty ((ramseyFormula N k l).Derivation []) ↔ ramseyNumber k l ≤ N := by
   constructor
   · rintro ⟨d⟩
     have hunsat : ¬ (ramseyFormula N k l).Satisfiable :=

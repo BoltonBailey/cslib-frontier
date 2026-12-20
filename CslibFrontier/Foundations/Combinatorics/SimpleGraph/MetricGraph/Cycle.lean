@@ -26,35 +26,35 @@ arc-length parameterization `circleMap` of any cycle into `MetricGraph W`, prove
 
 ## Main definitions
 
-* `SimpleGraph.MetricGraph.IsShortestCycle`: predicate that a cycle minimizes `walkLength W.weight`
-  among all cycles in `W.graph`.
-* `SimpleGraph.MetricGraph.circleDist`: geodesic distance `(s, t) ↦ min (fract ((t - s)/L) * L) ...`
-  on a circle of circumference `L > 0`.
-* `SimpleGraph.MetricGraph.circleMap`: arc-length periodic parameterization `ℝ → MetricGraph W` of a
-  cycle `c`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.IsShortestCycle`: predicate that a cycle minimizes
+  `walkLength W.weight` among all cycles in `W.graph`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.circleDist`: geodesic distance
+  `(s, t) ↦ min (fract ((t - s)/L) * L) ...` on a circle of circumference `L > 0`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.circleMap`: arc-length periodic parameterization
+  `ℝ → MetricGraph W` of a cycle `c`.
 
 ## Main results
 
-* `SimpleGraph.MetricGraph.exists_isShortestCycle`: every non-acyclic finite weighted graph has a
-  shortest cycle.
-* `SimpleGraph.MetricGraph.circleMap_dist_eq_circleDist`,
-  `SimpleGraph.MetricGraph.circleMap_dist_eq_of_le`: `circleMap` of a shortest cycle preserves
-  `circleDist L` globally and `|s - t|` on arcs of length `≤ L / 2`.
-* `SimpleGraph.MetricGraph.edgePoint_mem_range_circleMap`: every point on an edge of a cycle `c`
-  lies in `Set.range (circleMap hc)`.
-* `SimpleGraph.MetricGraph.circleMap_surjective_of_cycleGraph`: every cycle in a graph isomorphic
-  to `cycleGraph (n + 3)` parameterizes all of `MetricGraph W`.
-* `SimpleGraph.MetricGraph.circleMap_local_dichotomy`: every parameter `s` lies either strictly
-  inside a cycle dart or at a cycle vertex whose two incident cycle edges are distinct.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.exists_isShortestCycle`: every non-acyclic finite
+  weighted graph has a shortest cycle.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.circleMap_dist_eq_circleDist`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.circleMap_dist_eq_of_le`: `circleMap` of a shortest
+  cycle preserves `circleDist L` globally and `|s - t|` on arcs of length `≤ L / 2`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.edgePoint_mem_range_circleMap`: every point on an edge
+  of a cycle `c` lies in `Set.range (circleMap hc)`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.circleMap_surjective_of_cycleGraph`: every cycle in a
+  graph isomorphic to `cycleGraph (n + 3)` parameterizes all of `MetricGraph W`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.circleMap_local_dichotomy`: every parameter `s` lies
+  either strictly inside a cycle dart or at a cycle vertex whose two incident cycle edges are
+  distinct.
 -/
 
 public section
 
 open scoped unitInterval
+open SimpleGraph SimpleGraph.MetricGraph
 
-namespace SimpleGraph
-
-namespace MetricGraph
+namespace Cslib.ForMathlib.SimpleGraph.MetricGraph
 
 universe u
 
@@ -1256,6 +1256,4 @@ theorem circleMap_local_dichotomy {v₀ : V} {c : W.graph.Walk v₀ v₀} (hc : 
 
 end CycleStructure
 
-end MetricGraph
-
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph.MetricGraph

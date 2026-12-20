@@ -36,33 +36,37 @@ is a child. The resulting entropy bound is
 
 `Real.logb 2 i(G) ≤ |V| - (53 / 200) * cappedEdges(B) - (33 / 1000) * |activeRoots(B)|`
 
-for arbitrary out-degrees (`SimpleGraph.logb_indepSetCount_fromRel_le_capped`), reducing to
-`(SimpleGraph.fromRel B.Adj).edgeSet.ncard` whenever internal vertices have out-degree at most `2`
-and roots have out-degree at most `3` (`SimpleGraph.logb_indepSetCount_fromRel_le`). These results
-are original to this library.
+for arbitrary out-degrees (`Cslib.ForMathlib.SimpleGraph.logb_indepSetCount_fromRel_le_capped`),
+reducing to `(SimpleGraph.fromRel B.Adj).edgeSet.ncard` whenever internal vertices have out-degree
+at most `2` and roots have out-degree at most `3`
+(`Cslib.ForMathlib.SimpleGraph.logb_indepSetCount_fromRel_le`). These results are original to this
+library.
 
 ## Main definitions
 
-* `SimpleGraph.arborescenceActiveRoots`: roots (`¬∃ u, B.Adj u r`) with at least one outgoing arc.
-* `SimpleGraph.arborescenceCappedEdges`: total outgoing arcs on a finite vertex type after capping
-  internal vertices at `2` and roots at `3`.
+* `Cslib.ForMathlib.SimpleGraph.arborescenceActiveRoots`: roots (`¬∃ u, B.Adj u r`) with at least
+  one outgoing arc.
+* `Cslib.ForMathlib.SimpleGraph.arborescenceCappedEdges`: total outgoing arcs on a finite vertex
+  type after capping internal vertices at `2` and roots at `3`.
 
 ## Main results
 
-* `SimpleGraph.indepSetCount_anti`: adding edges never increases `indepSetCount`.
-* `SimpleGraph.arborescenceCappedEdges_eq_ncard_edgeSet`: when non-roots have out-degree `≤ 2` and
-  roots have out-degree `≤ 3`, `arborescenceCappedEdges B` equals `(fromRel B.Adj).edgeSet.ncard`.
-* `SimpleGraph.logb_indepSetCount_fromRel_le_capped`: universal `(53 / 200)` edge and `(33 / 1000)`
-  active-root upper bound on `Real.logb 2 (fromRel B.Adj).indepSetCount`.
-* `SimpleGraph.logb_indepSetCount_fromRel_le`, `SimpleGraph.indepSetCount_fromRel_le_rpow`:
-  bounded-out-degree specializations in logarithmic and exponential (`2 ^ ·`) forms.
+* `Cslib.ForMathlib.SimpleGraph.indepSetCount_anti`: adding edges never increases `indepSetCount`.
+* `Cslib.ForMathlib.SimpleGraph.arborescenceCappedEdges_eq_ncard_edgeSet`: when non-roots have
+  out-degree `≤ 2` and roots have out-degree `≤ 3`, `arborescenceCappedEdges B` equals
+  `(fromRel B.Adj).edgeSet.ncard`.
+* `Cslib.ForMathlib.SimpleGraph.logb_indepSetCount_fromRel_le_capped`: universal `(53 / 200)` edge
+  and `(33 / 1000)` active-root upper bound on `Real.logb 2 (fromRel B.Adj).indepSetCount`.
+* `Cslib.ForMathlib.SimpleGraph.logb_indepSetCount_fromRel_le`,
+  `Cslib.ForMathlib.SimpleGraph.indepSetCount_fromRel_le_rpow`: bounded-out-degree
+  specializations in logarithmic and exponential (`2 ^ ·`) forms.
 -/
 
 public section
 
-open Set
+open Set SimpleGraph
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*}
 
@@ -967,4 +971,4 @@ theorem indepSetCount_fromRel_le_rpow [Finite V] {B : Digraph V} (hB : B.IsBranc
     Nat.cast_pos.mpr (SimpleGraph.fromRel B.Adj).indepSetCount_pos
   real_log [Real.logb, logb_indepSetCount_fromRel_le hB hout_int hout_root]
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

@@ -54,10 +54,8 @@ public section
 
 namespace Cslib.GameTheory.FacilityLocation
 
-open SimpleGraph SimpleGraph.MetricGraph
+open SimpleGraph SimpleGraph.MetricGraph Cslib.ForMathlib.SimpleGraph.MetricGraph
 open Cslib.ForMathlib.SimpleGraph.Walk.IsCycle (edge_eq_or_eq_of_fst_eq)
-open Cslib.ForMathlib.SimpleGraph.MetricGraph
-  (circleMap_eq_edgePoint_of_local circleMap_eq_edgePoint_of_vertex)
 open Cslib.ForMathlib.SimpleGraph.MetricGraph.IsShortestCycle (dist_circleMap_lt_dist_edgePoint)
 
 /-! ### Coalition strategyproofness and agent merging -/

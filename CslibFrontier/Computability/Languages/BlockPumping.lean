@@ -44,7 +44,8 @@ already implies regularity.
 For sufficiency, a language with the cancellation property for `k` is determined by its words of
 length less than `N = C(2k, k)`. For a longer word `w`, colour each pair `i < j < N` of
 positions by whether the word `w` with the factor between positions `i` and `j` deleted lies in
-`L`. The Erdős–Szekeres bound `SimpleGraph.exists_isNClique_or_isNIndepSet_of_choose_le` gives
+`L`. The Erdős–Szekeres bound
+`Cslib.ForMathlib.SimpleGraph.exists_isNClique_or_isNIndepSet_of_choose_le` gives
 `k + 1` positions in which all pairs have the same colour. These positions cut `w` into `k` blocks,
 and the cancellation property then decides `w ∈ L` from the common colour, which only depends on
 shorter words. Each left quotient of `L` also has the property, so there are only finitely many
@@ -56,6 +57,7 @@ left quotients, one for each subset of the words of length less than `N`.
 namespace Cslib.ForMathlib.Language
 
 open _root_.Language (mem_leftQuotient isRegular_iff_finite_range_leftQuotient)
+open Cslib.ForMathlib.SimpleGraph (exists_isNClique_or_isNIndepSet_of_choose_le)
 
 variable {α : Type*} {L L' : Language α} {k : ℕ}
 
@@ -207,7 +209,7 @@ theorem HasBlockCancellation.eq (hL : HasBlockCancellation L k) (hL' : HasBlockC
   have hG : ∀ i j, i < j → (G.Adj i j ↔ w.take i ++ w.drop j ∈ L) := fun i j hij => by
     simp [G, SimpleGraph.fromRel_adj, hij, hij.ne, not_lt_of_gt hij]
   obtain ⟨t, hts, ht⟩ | ⟨t, hts, ht⟩ :=
-    G.exists_isNClique_or_isNIndepSet_of_choose_le k k (Finset.range N) (by simp [N])
+    exists_isNClique_or_isNIndepSet_of_choose_le G k k (Finset.range N) (by simp [N])
   · exact main t True hts ht.card_eq fun i hi j hj hij =>
       iff_true_intro ((hG i j hij).mp (ht.isClique hi hj hij.ne))
   · exact main t False hts ht.card_eq fun i hi j hj hij =>

@@ -25,7 +25,7 @@ that every `Fin c`-edge-labeling of the complete graph on `Fin N` admits some co
 and a subset `S : Finset (Fin N)` forming a monochromatic `(t i)`-clique in `C.labelGraph i`.
 Specializing to constant target size `t = fun _ ↦ n` gives the symmetric `c`-color Ramsey number
 `Cslib.ForMathlib.SimpleGraph.multicolorRamsey c n` ($R^c(n)$), which agrees with the two-color
-Ramsey number `SimpleGraph.ramseyNumber n n` when `c = 2`.
+Ramsey number `Cslib.ForMathlib.SimpleGraph.ramseyNumber n n` when `c = 2`.
 
 ## Main definitions
 
@@ -42,7 +42,7 @@ Ramsey number `SimpleGraph.ramseyNumber n n` when `c = 2`.
   `Cslib.ForMathlib.SimpleGraph.multicolorRamsey_le_card_iff`: finite-type characterizations via
   `TopEdgeLabeling V (Fin c)`.
 * `Cslib.ForMathlib.SimpleGraph.multicolorRamsey_two_eq_ramseyNumber`: agreement $R^2(n) = R(n, n)$
-  with `SimpleGraph.ramseyNumber`.
+  with `Cslib.ForMathlib.SimpleGraph.ramseyNumber`.
 * `Cslib.ForMathlib.SimpleGraph.multicolorRamsey_le_pow_mul_pred`: exponential upper bound
   $R^c(n) \le c^{c(n - 1)}$ for $c \ge 2$.
 -/
@@ -276,7 +276,7 @@ theorem card_lt_multicolorRamsey_iff {c n : ℕ} [Fintype V] :
   simp only [← not_le, multicolorRamsey_le_card_iff, not_forall, not_exists, CliqueFree]
 
 /-- Agreement of the two-color symmetric multicolor Ramsey number with
-`SimpleGraph.ramseyNumber n n`. -/
+`Cslib.ForMathlib.SimpleGraph.ramseyNumber n n`. -/
 theorem multicolorRamsey_two_eq_ramseyNumber (n : ℕ) :
     multicolorRamsey 2 n = ramseyNumber n n := by
   refine le_antisymm ?_ ?_

@@ -25,30 +25,34 @@ pairs of close points on distinct edges (`exists_reorient_of_dist_edgePoint_le`)
 
 ## Main definitions
 
-* `SimpleGraph.MetricGraph.dartPoint`: point at arc-length offset `r` along a dart `d`, clamped to
-  `[0, W.weight d.edge]`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.dartPoint`: point at arc-length offset `r` along a
+  dart `d`, clamped to `[0, W.weight d.edge]`.
 
 ## Main results
 
-* `SimpleGraph.MetricGraph.fst_eq_or_snd_eq_of_dist_vertex_edgePoint_lt`: an edge point closer to
-  `v` than every other vertex lies on an edge at `v`.
-* `SimpleGraph.MetricGraph.dist_vertex_edgePoint_of_fst_eq`,
-  `SimpleGraph.MetricGraph.dist_vertex_edgePoint_of_snd_eq`: the distance from an endpoint of an
-  edge to a point on it, when that point is closer than the other endpoint.
-* `SimpleGraph.MetricGraph.eq_vertex_or_edgePoint_of_dist_vertex_lt`: a point closer to `v` than
-  every other vertex is `v` or an interior point of a dart out of `v`, at distance its offset.
-* `SimpleGraph.MetricGraph.dart_eq_of_edge_eq_of_fst_eq`: darts carrying the same edge and sharing
-  their starting vertex are equal.
-* `SimpleGraph.MetricGraph.dist_vertex_dartPoint`, `SimpleGraph.MetricGraph.dist_dartPoint_same`,
-  `SimpleGraph.MetricGraph.dist_dartPoint_of_edge_ne`: exact distances for `dartPoint` within half
-  the edge weight.
-* `SimpleGraph.MetricGraph.exists_reorient_of_dist_edgePoint_le`: two points on distinct edges
-  closer than every distinct pair of vertices re-orient to share a starting vertex.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.fst_eq_or_snd_eq_of_dist_vertex_edgePoint_lt`: an edge
+  point closer to `v` than every other vertex lies on an edge at `v`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.dist_vertex_edgePoint_of_fst_eq`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.dist_vertex_edgePoint_of_snd_eq`: the distance from an
+  endpoint of an edge to a point on it, when that point is closer than the other endpoint.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.eq_vertex_or_edgePoint_of_dist_vertex_lt`: a point
+  closer to `v` than every other vertex is `v` or an interior point of a dart out of `v`, at
+  distance its offset.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.dart_eq_of_edge_eq_of_fst_eq`: darts carrying the same
+  edge and sharing their starting vertex are equal.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.dist_vertex_dartPoint`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.dist_dartPoint_same`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.dist_dartPoint_of_edge_ne`: exact distances for
+  `dartPoint` within half the edge weight.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.exists_reorient_of_dist_edgePoint_le`: two points on
+  distinct edges closer than every distinct pair of vertices re-orient to share a starting vertex.
 -/
 
 public section
 
-namespace SimpleGraph.MetricGraph
+open SimpleGraph SimpleGraph.MetricGraph
+
+namespace Cslib.ForMathlib.SimpleGraph.MetricGraph
 
 section DartCoordinates
 
@@ -243,4 +247,4 @@ theorem exists_reorient_of_dist_edgePoint_le {d₁ d₂ : W.graph.Dart}
     exacts [⟨rfl, rfl⟩, ⟨edgePoint_symm d₂ t₂, Dart.edge_symm d₂⟩]
   exact ⟨d₁', d₂', u₁, u₂, h1, h2, hp1.1, hp2.1, hp1.2, hp2.2, hfst, hle⟩
 
-end SimpleGraph.MetricGraph
+end Cslib.ForMathlib.SimpleGraph.MetricGraph

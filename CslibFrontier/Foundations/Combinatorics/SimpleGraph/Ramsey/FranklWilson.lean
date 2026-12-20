@@ -12,9 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Basic
 public import Mathlib.Data.Nat.Prime.Defs
 import CslibFrontier.Foundations.Combinatorics.SetFamily.FranklWilsonInclusion
 import CslibFrontier.Foundations.Combinatorics.SetFamily.RayChaudhuriWilson
-import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -41,7 +39,8 @@ vertices and neither a clique nor an independent set of more than `C(p³, p - 1)
 (`Cslib.ForMathlib.SimpleGraph.choose_lt_ramseyNumber_franklWilson`). With `k = C(p³, p - 1) + 1`
 this is `k ^ Θ(log k / log log k)` vertices, superpolynomial in `k`;
 `Cslib.ForMathlib.SimpleGraph.pow_lt_ramseyNumber_franklWilson` records `k ^ c < R(k, k)` for every
-prime `p ≥ 6 c + 3`. Nagy's graph (`SimpleGraph.nagyGraph`) gives only `Θ(k ^ 3)` vertices.
+prime `p ≥ 6 c + 3`. Nagy's graph (`Cslib.ForMathlib.SimpleGraph.nagyGraph`) gives only `Θ(k ^ 3)`
+vertices.
 Polynomial-time names and adjacency are in
 `CslibFrontier.Computability.Complexity.ExplicitRamsey.FranklWilson`.
 

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
-import Mathlib.Data.Sym.Card
 
 /-!
 # Erdős's lower bound for Ramsey numbers
@@ -29,7 +28,8 @@ We count graphs exactly rather than build the uniform distribution: the graphs a
 edge indicators `Sym2 (Fin n) → Bool`, and the union bound becomes `Finset.card_biUnion_le`.
 
 The argument proves existence only. No explicit graph matching it is known; Nagy's explicit graph
-`SimpleGraph.nagyGraph` has only `C(t, 3)` vertices (`SimpleGraph.choose_three_lt_ramseyNumber`).
+`Cslib.ForMathlib.SimpleGraph.nagyGraph` has only `C(t, 3)` vertices
+(`Cslib.ForMathlib.SimpleGraph.choose_three_lt_ramseyNumber`).
 
 ## Main results
 

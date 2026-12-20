@@ -71,8 +71,8 @@ theorem pathWalk_isAugmentingPath : IsAugmentingPath pathMatching pathWalk where
 
 /-- By Berge's lemma, `{12}` is not a maximum matching of the path. -/
 example : ¬IsMaximumMatching pathMatching := fun h =>
-  ((IsMatching.subgraphOfAdj _).isMaximumMatching_iff_forall_not_isAugmentingPath.mp h)
-    0 3 pathWalk pathWalk_isAugmentingPath
+  ((IsMatching.isMaximumMatching_iff_forall_not_isAugmentingPath
+    (IsMatching.subgraphOfAdj _)).mp h) 0 3 pathWalk pathWalk_isAugmentingPath
 
 /-- The perfect matching `{01, 23}` of the path. -/
 def pathPerfect : (pathGraph 4).Subgraph where

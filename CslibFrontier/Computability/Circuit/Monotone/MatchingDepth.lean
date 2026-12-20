@@ -130,6 +130,7 @@ public section
 namespace Cslib.Circuits
 
 open Cslib Cslib.BitString Cslib.BitString.Graph Cslib.Communication Finset
+open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMatching.ncard_verts_eq_two_mul)
 
 /-! ### General-graph and bipartite matching functions -/
 
@@ -165,7 +166,7 @@ theorem hasMatchingOfSize_iff_exists_edgeFinset [Finite V]
   constructor
   · rintro ⟨M, hM, hcard⟩
     obtain ⟨E, hEsub, hEcard⟩ := Finset.exists_subset_card_eq (show k ≤ M.edgeSet.toFinset.card by
-      have := hM.ncard_verts_eq_two_mul
+      have := IsMatching.ncard_verts_eq_two_mul hM
       rw [← Set.ncard_eq_toFinset_card']
       omega)
     refine ⟨E, hEcard, fun e he => M.edgeSet_subset (Set.mem_toFinset.mp (hEsub he)),
@@ -189,7 +190,7 @@ theorem hasMatchingOfSize_iff_exists_edgeFinset [Finite V]
           fun h => G.loopless.irrefl v (h.2 ▸ hEsub s(v, u) hu))
         v (Sym2.mem_mk_left _ _) (Sym2.mem_mk_left _ _)⟩
     have hedge : M.edgeSet = (E : Set (Sym2 V)) := Set.ext fun e => e.ind fun _ _ => Iff.rfl
-    exact ⟨M, hM, by rw [hM.ncard_verts_eq_two_mul, hedge, Set.ncard_coe_finset, hEcard]⟩
+    exact ⟨M, hM, by rw [IsMatching.ncard_verts_eq_two_mul hM, hedge, Set.ncard_coe_finset, hEcard]⟩
 
 /-- On a vertex type of size `2 * n`, having a matching of size `n` is equivalent to having a
 perfect matching. -/

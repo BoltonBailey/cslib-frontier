@@ -35,52 +35,66 @@ and [DixonMortimer1996] (textbook locators not locally inspected).
 
 ## Conventions
 
-* Ground set `Fin m`; vertices `SimpleGraph.JohnsonVertex m t := {s : Finset (Fin m) // s.card = t}`
+* Ground set `Fin m`; vertices
+  `Cslib.ForMathlib.SimpleGraph.JohnsonVertex m t := {s : Finset (Fin m) // s.card = t}`
   (cardinality `Nat.choose m t` directly via Mathlib's `Fintype.card_finset_len`).
-* Adjacency in `SimpleGraph.johnsonGraph m t` is `(u.val ∩ v.val).card + 1 = t` (which already
-  implies `u ≠ v`).
-* Scheme color `SimpleGraph.johnsonColor m t u v := t - (u.val ∩ v.val).card` matches
-  `SimpleGraph.dist` and equals `(u.val \ v.val).card`.
-* `SimpleGraph.starClique A` (for `A.card + 1 = t`, cardinality `m - t + 1`) and
-  `SimpleGraph.topClique B` (for `B.card = t + 1`, cardinality `t + 1`) carry no proof arguments
-  and are strictly separated in size for `2 * t + 1 ≤ m`.
-* `Equiv.Perm (Fin m)` acts on the left via `SimpleGraph.johnsonPermHom`;
-  `SimpleGraph.johnsonGraphAutMulEquiv` is `noncomputable` (`MulEquiv.ofBijective`) with inverse
-  `SimpleGraph.johnsonPermHom m t`.
+* Adjacency in `Cslib.ForMathlib.SimpleGraph.johnsonGraph m t` is `(u.val ∩ v.val).card + 1 = t`
+  (which already implies `u ≠ v`).
+* Scheme color `Cslib.ForMathlib.SimpleGraph.johnsonColor m t u v := t - (u.val ∩ v.val).card`
+  matches `SimpleGraph.dist` and equals `(u.val \ v.val).card`.
+* `Cslib.ForMathlib.SimpleGraph.starClique A` (for `A.card + 1 = t`, cardinality `m - t + 1`) and
+  `Cslib.ForMathlib.SimpleGraph.topClique B` (for `B.card = t + 1`, cardinality `t + 1`) carry no
+  proof arguments and are strictly separated in size for `2 * t + 1 ≤ m`.
+* `Equiv.Perm (Fin m)` acts on the left via `Cslib.ForMathlib.SimpleGraph.johnsonPermHom`;
+  `Cslib.ForMathlib.SimpleGraph.johnsonGraphAutMulEquiv` is `noncomputable` (`MulEquiv.ofBijective`)
+  with inverse `Cslib.ForMathlib.SimpleGraph.johnsonPermHom m t`.
 
 ## Main definitions
 
-* `SimpleGraph.JohnsonVertex`: `t`-element subsets of `Fin m`.
-* `SimpleGraph.johnsonGraph`: the Johnson graph `J(m, t)`.
-* `SimpleGraph.johnsonColor`: the Johnson association scheme color (distance).
-* `SimpleGraph.johnsonPermHom`: the canonical `Equiv.Perm (Fin m)` action on `J(m, t)`.
-* `SimpleGraph.johnsonComplIso`: complementation isomorphism `J(m, t) ≃g J(m, m - t)` for `t ≤ m`.
-* `SimpleGraph.starClique`, `SimpleGraph.topClique`: star (lower) and top (upper) cliques.
-* `SimpleGraph.johnsonGraphAutMulEquiv`: the group isomorphism
+* `Cslib.ForMathlib.SimpleGraph.JohnsonVertex`: `t`-element subsets of `Fin m`.
+* `Cslib.ForMathlib.SimpleGraph.johnsonGraph`: the Johnson graph `J(m, t)`.
+* `Cslib.ForMathlib.SimpleGraph.johnsonColor`: the Johnson association scheme color (distance).
+* `Cslib.ForMathlib.SimpleGraph.johnsonPermHom`: the canonical `Equiv.Perm (Fin m)` action on
+  `J(m, t)`.
+* `Cslib.ForMathlib.SimpleGraph.johnsonComplIso`: complementation isomorphism
+  `J(m, t) ≃g J(m, m - t)` for `t ≤ m`.
+* `Cslib.ForMathlib.SimpleGraph.starClique`, `Cslib.ForMathlib.SimpleGraph.topClique`: star (lower)
+  and top (upper) cliques.
+* `Cslib.ForMathlib.SimpleGraph.johnsonGraphAutMulEquiv`: the group isomorphism
   `(johnsonGraph m t ≃g johnsonGraph m t) ≃* Equiv.Perm (Fin m)` for `1 ≤ t`, `t + 1 ≤ m`, and
   `2 ≤ t → m ≠ 2 * t`.
 
 ## Main results
 
-* `SimpleGraph.nonempty_johnsonVertex`: `Nonempty (JohnsonVertex m t) ↔ t ≤ m`.
-* `SimpleGraph.johnsonGraph_connected`, `SimpleGraph.johnsonGraph_dist`,
-  `SimpleGraph.johnsonGraph_degree`: connectedness, exact distance, and `t * (m - t)`-regularity.
-* `SimpleGraph.johnsonPermHom_injective`, `SimpleGraph.exists_perm_pair_of_johnsonColor_eq`,
-  `SimpleGraph.johnsonScheme_intersection_number_const`: faithfulness, pair-transitivity, and
-  association-scheme regularity.
-* `SimpleGraph.isClique_starClique`, `SimpleGraph.isClique_topClique`,
-  `SimpleGraph.card_starClique`, `SimpleGraph.card_topClique`, `SimpleGraph.starClique_injective`,
-  `SimpleGraph.johnsonGraph_clique_dichotomy`, `SimpleGraph.card_le_of_isClique_johnsonGraph`,
-  `SimpleGraph.isClique_and_card_eq_iff_starClique`,
-  `SimpleGraph.isMaximumClique_johnsonGraph_iff_starClique`,
-  `SimpleGraph.maximal_clique_gt_iff_starClique`: clique classification and sharp maximality.
-* `SimpleGraph.johnsonPermHom_surjective`: surjectivity of `johnsonPermHom` for
+* `Cslib.ForMathlib.SimpleGraph.nonempty_johnsonVertex`: `Nonempty (JohnsonVertex m t) ↔ t ≤ m`.
+* `Cslib.ForMathlib.SimpleGraph.johnsonGraph_connected`,
+  `Cslib.ForMathlib.SimpleGraph.johnsonGraph_dist`,
+  `Cslib.ForMathlib.SimpleGraph.johnsonGraph_degree`: connectedness, exact distance, and
+  `t * (m - t)`-regularity.
+* `Cslib.ForMathlib.SimpleGraph.johnsonPermHom_injective`,
+  `Cslib.ForMathlib.SimpleGraph.exists_perm_pair_of_johnsonColor_eq`,
+  `Cslib.ForMathlib.SimpleGraph.johnsonScheme_intersection_number_const`: faithfulness,
+  pair-transitivity, and association-scheme regularity.
+* `Cslib.ForMathlib.SimpleGraph.isClique_starClique`,
+  `Cslib.ForMathlib.SimpleGraph.isClique_topClique`,
+  `Cslib.ForMathlib.SimpleGraph.card_starClique`,
+  `Cslib.ForMathlib.SimpleGraph.card_topClique`,
+  `Cslib.ForMathlib.SimpleGraph.starClique_injective`,
+  `Cslib.ForMathlib.SimpleGraph.johnsonGraph_clique_dichotomy`,
+  `Cslib.ForMathlib.SimpleGraph.card_le_of_isClique_johnsonGraph`,
+  `Cslib.ForMathlib.SimpleGraph.isClique_and_card_eq_iff_starClique`,
+  `Cslib.ForMathlib.SimpleGraph.isMaximumClique_johnsonGraph_iff_starClique`,
+  `Cslib.ForMathlib.SimpleGraph.maximal_clique_gt_iff_starClique`: clique classification and sharp
+  maximality.
+* `Cslib.ForMathlib.SimpleGraph.johnsonPermHom_surjective`: surjectivity of `johnsonPermHom` for
   `2 ≤ t → m ≠ 2 * t`.
 -/
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
 
 /-! ### Johnson vertices, graph, and association scheme colors -/
 
@@ -728,4 +742,4 @@ private example :
     hval v ▸ Finset.mem_map_of_mem σ.toEmbedding (Finset.mem_insert_self 0 {σ 0})
   exact (Finset.mem_compl.mp hmem) (Finset.mem_insert_of_mem (Finset.mem_singleton_self (σ 0)))
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

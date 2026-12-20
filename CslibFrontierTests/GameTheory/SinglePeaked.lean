@@ -735,7 +735,7 @@ namespace CslibFrontierTests.GameTheory.SinglePeakedTree
 
 open Cslib.GameTheory.SocialChoice.SinglePeaked.Tree
 open Cslib.GameTheory.FacilityLocation SimpleGraph SimpleGraph.MetricGraph
-open Cslib.ForMathlib.SimpleGraph.MetricGraph (equalLength)
+open Cslib.ForMathlib.SimpleGraph.MetricGraph (equalLength IsConvex gate)
 
 private def tripodAdj (u v : Fin 4) : Prop :=
   (u = 0 ∧ v ≠ 0) ∨ (v = 0 ∧ u ≠ 0)

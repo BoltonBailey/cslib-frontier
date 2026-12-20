@@ -11,37 +11,41 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Basic
 import Mathlib.Combinatorics.SimpleGraph.Circulant
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
-import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.Ring
 
 /-!
 # Exact small Ramsey numbers and the neighborhood recurrence
 
 This module records basic monotonicity bounds, the neighborhood-split recurrence, and exact values
-for the classical small two-color Ramsey numbers `SimpleGraph.ramseyNumber k l`:
+for the classical small two-color Ramsey numbers `Cslib.ForMathlib.SimpleGraph.ramseyNumber k l`:
 
-* `SimpleGraph.le_ramseyNumber_left`, `SimpleGraph.le_ramseyNumber_right`,
-  `SimpleGraph.ramseyNumber_two_right`: `k ≤ R(k, l)` for `l ≥ 2`, `l ≤ R(k, l)` for `k ≥ 2`, and
-  `R(2, l) = l`.
-* `SimpleGraph.ramseyNumber_succ_succ_le_add`: the classical neighborhood recurrence
-  `R(k + 1, l + 1) ≤ R(k, l + 1) + R(k + 1, l)` for `0 < k + l` [ErdosSzekeres1935].
-* `SimpleGraph.ramseyNumber_three_three` (`R(3, 3) = 6`),
-  `SimpleGraph.ramseyNumber_three_four` (`R(3, 4) = 9`),
-  `SimpleGraph.ramseyNumber_three_five` (`R(3, 5) = 14`), and
-  `SimpleGraph.ramseyNumber_four_four` (`R(4, 4) = 18`), following the classical circulant-graph
-  and degree-parity arguments (Greenwood and Gleason, 1955): witness graphs on `ZMod 5`, `ZMod 8`,
-  `ZMod 13`, and the self-complementary Paley graph on `ZMod 17` via `SimpleGraph.circulantGraph`,
-  matched by the neighborhood recurrence and the non-existence of a `3`-regular graph on `9`
-  vertices.
+* `Cslib.ForMathlib.SimpleGraph.le_ramseyNumber_left`,
+  `Cslib.ForMathlib.SimpleGraph.le_ramseyNumber_right`,
+  `Cslib.ForMathlib.SimpleGraph.ramseyNumber_two_right`: `k ≤ R(k, l)` for `l ≥ 2`,
+  `l ≤ R(k, l)` for `k ≥ 2`, and `R(2, l) = l`.
+* `Cslib.ForMathlib.SimpleGraph.ramseyNumber_succ_succ_le_add`: the classical neighborhood
+  recurrence `R(k + 1, l + 1) ≤ R(k, l + 1) + R(k + 1, l)` for `0 < k + l` [ErdosSzekeres1935].
+* `Cslib.ForMathlib.SimpleGraph.ramseyNumber_three_three` (`R(3, 3) = 6`),
+  `Cslib.ForMathlib.SimpleGraph.ramseyNumber_three_four` (`R(3, 4) = 9`),
+  `Cslib.ForMathlib.SimpleGraph.ramseyNumber_three_five` (`R(3, 5) = 14`), and
+  `Cslib.ForMathlib.SimpleGraph.ramseyNumber_four_four` (`R(4, 4) = 18`), following the classical
+  circulant-graph and degree-parity arguments (Greenwood and Gleason, 1955): witness graphs on
+  `ZMod 5`, `ZMod 8`, `ZMod 13`, and the self-complementary Paley graph on `ZMod 17` via
+  `SimpleGraph.circulantGraph`, matched by the neighborhood recurrence and the non-existence of a
+  `3`-regular graph on `9` vertices.
 
 ## Main results
 
-* `SimpleGraph.le_ramseyNumber_left`, `SimpleGraph.le_ramseyNumber_right`,
-  `SimpleGraph.ramseyNumber_two_right`: elementary lower bounds and the `k = 2` values.
-* `SimpleGraph.ramseyNumber_succ_succ_le_add`: `R(k + 1, l + 1) ≤ R(k, l + 1) + R(k + 1, l)`.
-* `SimpleGraph.ramseyNumber_three_three`, `SimpleGraph.ramseyNumber_three_four`,
-  `SimpleGraph.ramseyNumber_three_five`, `SimpleGraph.ramseyNumber_four_four`: exact small Ramsey
-  thresholds.
+* `Cslib.ForMathlib.SimpleGraph.le_ramseyNumber_left`,
+  `Cslib.ForMathlib.SimpleGraph.le_ramseyNumber_right`,
+  `Cslib.ForMathlib.SimpleGraph.ramseyNumber_two_right`: elementary lower bounds and the `k = 2`
+  values.
+* `Cslib.ForMathlib.SimpleGraph.ramseyNumber_succ_succ_le_add`:
+  `R(k + 1, l + 1) ≤ R(k, l + 1) + R(k + 1, l)`.
+* `Cslib.ForMathlib.SimpleGraph.ramseyNumber_three_three`,
+  `Cslib.ForMathlib.SimpleGraph.ramseyNumber_three_four`,
+  `Cslib.ForMathlib.SimpleGraph.ramseyNumber_three_five`,
+  `Cslib.ForMathlib.SimpleGraph.ramseyNumber_four_four`: exact small Ramsey thresholds.
 
 ## References
 
@@ -50,9 +54,9 @@ for the classical small two-color Ramsey numbers `SimpleGraph.ramseyNumber k l`:
 
 public section
 
-open Finset
+open Finset _root_.SimpleGraph
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 /-! ### Elementary bounds and the neighborhood recurrence -/
 
@@ -448,6 +452,6 @@ theorem ramseyNumber_four_four : ramseyNumber 4 4 = 18 := by
     exact hmul3 (v - u) (sub_ne_zero.mpr huv.symm) hnot
   · rw [Finset.card_image_of_injective t hinj3, ht.card_eq]
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph
 
 end

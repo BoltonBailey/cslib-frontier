@@ -22,30 +22,30 @@ not verified against the primary manuscript.
 
 ## Main definitions
 
-* `SimpleGraph.MetricGraph.subdivide`: subdivide a weighted graph `W` at a finite set of points
-  `B : Finset (MetricGraph W)` containing all original vertices.
-* `SimpleGraph.MetricGraph.subdivideEquiv`: the isometric equivalence
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.subdivide`: subdivide a weighted graph `W` at a finite
+  set of points `B : Finset (MetricGraph W)` containing all original vertices.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.subdivideEquiv`: the isometric equivalence
   `MetricGraph (subdivide W B hV) ≃ᵢ MetricGraph W`.
-* `SimpleGraph.MetricGraph.pointBreakpoints`: a finite set containing all vertices and at most
-  three interior breakpoints per edge where `t ↦ dist p (edgePoint d t)` changes slope.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.pointBreakpoints`: a finite set containing all vertices
+  and at most three interior breakpoints per edge where `t ↦ dist p (edgePoint d t)` changes slope.
 
 ## Main results
 
-* `SimpleGraph.MetricGraph.vertexDist_subdivide`: vertex distances in `subdivide W B hV` agree
-  with geodesic distances in `MetricGraph W`.
-* `SimpleGraph.MetricGraph.subdivideEquiv_vertex`,
-  `SimpleGraph.MetricGraph.subdivideEquiv_edgePoint`: explicit evaluation of `subdivideEquiv`.
-* `SimpleGraph.MetricGraph.dist_subdivide_edgePoint_affine`: for any subdivision containing
-  `pointBreakpoints W p`, the distance from `p` is affine along every subdivided edge.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.vertexDist_subdivide`: vertex distances in
+  `subdivide W B hV` agree with geodesic distances in `MetricGraph W`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.subdivideEquiv_vertex`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.subdivideEquiv_edgePoint`: explicit evaluation of
+  `subdivideEquiv`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.dist_subdivide_edgePoint_affine`: for any subdivision
+  containing `pointBreakpoints W p`, the distance from `p` is affine along every subdivided edge.
 -/
 
 public section
 
 open scoped unitInterval
+open SimpleGraph SimpleGraph.MetricGraph
 
-namespace SimpleGraph
-
-namespace MetricGraph
+namespace Cslib.ForMathlib.SimpleGraph.MetricGraph
 
 universe u
 
@@ -890,6 +890,4 @@ theorem dist_subdivide_edgePoint_affine' [Finite V] {B : Finset (MetricGraph W)}
   rw [← hiso.dist_eq, ← hiso.dist_eq p' (vertex d'.fst), ← hiso.dist_eq p' (vertex d'.snd)]
   exact dist_subdivide_edgePoint_affine hV hBp d' τ
 
-end MetricGraph
-
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph.MetricGraph

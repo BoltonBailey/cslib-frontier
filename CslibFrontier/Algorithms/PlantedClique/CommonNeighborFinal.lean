@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.PlantedClique.CommonNeighborProgram
 public import CslibFrontier.Algorithms.PlantedClique.CommonNeighborRecovery
-public import CslibFrontier.Probability.PlantedClique.Uniqueness
+public import CslibFrontier.Probability.PlantedClique.Uniqueness -- shake: keep
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.Positivity
 
@@ -38,6 +38,7 @@ public section
 namespace Cslib.Algorithms.PlantedClique
 
 open Cslib.Probability Cslib.Probability.PlantedClique Cslib.Probability.PMF
+open Cslib.ForMathlib.SimpleGraph
 
 /-- The executable common-neighbor wrapper recovers every fixed planted set with the stated
 finite failure bound. Its premises are numerical size conditions; all exposure, independence,
@@ -60,7 +61,7 @@ theorem prob_commonNeighborRecover_ne_le {n : ℕ} (S : Finset (Fin n)) (s : ℕ
     vertexSet n (commonNeighborRecover recoverInput s
       (RecoveryInput.ofGraph (sample S ω) S.card)) ≠ S}
   let reducedFailure : Set (Coins n) := {ω |
-    let U := (sample S ω).commonNeighborhood T
+    let U := commonNeighborhood (sample S ω) T
     let e := U.orderEmbOfFin rfl
     recover ((sample S ω).comap e) (S.card - T.card) ≠
       Finset.univ.filter fun i => e i ∈ S}
@@ -75,7 +76,7 @@ theorem prob_commonNeighborRecover_ne_le {n : ℕ} (S : Finset (Fin n)) (s : ℕ
     have hunique (Q : Finset (Fin n)) (hQ : (sample S ω).IsClique (Q : Set (Fin n)))
         (hcard : Q.card = S.card) : Q = S :=
       Classical.byContradiction fun hne => hu ⟨Q, hQ, hcard, hne⟩
-    have hrec : let U := (sample S ω).commonNeighborhood T
+    have hrec : let U := commonNeighborhood (sample S ω) T
         let e := U.orderEmbOfFin rfl
         recover ((sample S ω).comap e) (S.card - T.card) =
           Finset.univ.filter fun i => e i ∈ S := by

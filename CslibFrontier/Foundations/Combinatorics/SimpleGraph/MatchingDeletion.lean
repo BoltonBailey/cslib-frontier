@@ -91,8 +91,8 @@ theorem Subgraph.IsMatching.exists_subset_compl {M : G.Subgraph} (h : M.IsMatchi
   have := Set.ncard_union_le N.verts (S ∪ partner '' S)
   have := Set.ncard_union_le S (partner '' S)
   have := Set.ncard_image_le (f := partner) (s := S)
-  have := hn.ncard_verts_eq_two_mul
-  have := h.ncard_verts_eq_two_mul
+  have := Subgraph.IsMatching.ncard_verts_eq_two_mul hn
+  have := Subgraph.IsMatching.ncard_verts_eq_two_mul h
   omega
 
 private theorem singleton_components_le (G : SimpleGraph V) :

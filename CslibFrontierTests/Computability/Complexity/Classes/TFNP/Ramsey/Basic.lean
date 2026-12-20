@@ -21,7 +21,7 @@ threshold, edge symmetry/looplessness via `Cslib.BitString.Graph`, holding and f
 
 namespace CslibFrontierTests.TFNP.Ramsey
 
-open Cslib.BitString.Graph Cslib.Complexity.Ramsey SimpleGraph
+open Cslib.BitString.Graph Cslib.Complexity.Ramsey SimpleGraph Cslib.ForMathlib.SimpleGraph
 
 /-- `RAMSEY_{5, 3, 3}` is satisfiable (`5 < R(3, 3) = 6`), while `RAMSEY_{6, 3, 3}` has a
 tree-like resolution refutation. -/

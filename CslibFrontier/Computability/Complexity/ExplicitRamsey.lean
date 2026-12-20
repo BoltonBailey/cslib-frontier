@@ -14,22 +14,21 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import Mathlib.Data.Finset.Sort
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import Mathlib.Tactic.FinCases
 
 /-!
 # A strongly explicit Ramsey graph
 
-Erdős's lower bound `2 ^ (k / 2) < R(k, k)` (`SimpleGraph.two_rpow_half_lt_ramseyNumber`) is a
-counting argument: it shows that most graphs on `2 ^ (k / 2)` vertices have neither a `k`-clique
-nor a `k`-independent set, but names none of them. Constructing such graphs explicitly is a
-standard benchmark for derandomization. Here a graph family on `N` vertices is *strongly explicit*
-if its vertices have names of length `O(log N)` that can be recognized, and adjacency of two named
-vertices can be decided, in time polynomial in the length of the names, that is, polylogarithmic in
-`N`.
+Erdős's lower bound `2 ^ (k / 2) < R(k, k)`
+(`Cslib.ForMathlib.SimpleGraph.two_rpow_half_lt_ramseyNumber`) is a counting argument: it shows
+that most graphs on `2 ^ (k / 2)` vertices have neither a `k`-clique nor a `k`-independent set, but
+names none of them. Constructing such graphs explicitly is a standard benchmark for
+derandomization. Here a graph family on `N` vertices is *strongly explicit* if its vertices have
+names of length `O(log N)` that can be recognized, and adjacency of two named vertices can be
+decided, in time polynomial in the length of the names, that is, polylogarithmic in `N`.
 
-Nagy's graph `SimpleGraph.nagyGraph (Fin t)` is strongly explicit in this sense:
+Nagy's graph `Cslib.ForMathlib.SimpleGraph.nagyGraph (Fin t)` is strongly explicit in this sense:
 
 * a vertex, a `3`-subset of `Fin t`, is named by its elements in increasing order, a triple
   `(a, b, c)` of naturals with `a < b < c < t` (`Cslib.ExplicitRamsey.nagyLabel`), and every such
@@ -42,9 +41,10 @@ Nagy's graph `SimpleGraph.nagyGraph (Fin t)` is strongly explicit in this sense:
   naturals (`Cslib.ExplicitRamsey.computableInPolyTime_nagyAdj`). One machine serves every `t`.
 
 The graph has `C(t, 3)` vertices and neither a clique nor an independent set of size `t + 1`
-(`SimpleGraph.cliqueFree_nagyGraph`, `SimpleGraph.indepSetFree_nagyGraph`), so with `k = t + 1` it
-is a strongly explicit graph on `Θ(k ^ 3)` vertices with no `k`-clique and no `k`-independent set
-[Nagy1972] [Jukna2011, §13.7]. Erdős's bound is exponential in `k`.
+(`Cslib.ForMathlib.SimpleGraph.cliqueFree_nagyGraph`,
+`Cslib.ForMathlib.SimpleGraph.indepSetFree_nagyGraph`), so with `k = t + 1` it is a strongly
+explicit graph on `Θ(k ^ 3)` vertices with no `k`-clique and no `k`-independent set [Nagy1972]
+[Jukna2011, §13.7]. Erdős's bound is exponential in `k`.
 
 The gap is the derandomization problem. Frankl and Wilson's explicit graphs reach
 `k ^ Θ(log k / log log k)` vertices [FranklWilson1981]; their bound and strongly explicit names are
@@ -56,7 +56,8 @@ exponent, is open. The disperser and extractor constructions are not formalized 
 
 ## Main definitions
 
-* `Cslib.ExplicitRamsey.nagyLabel`: the name of a vertex of `SimpleGraph.nagyGraph (Fin t)`.
+* `Cslib.ExplicitRamsey.nagyLabel`: the name of a vertex of
+  `Cslib.ForMathlib.SimpleGraph.nagyGraph (Fin t)`.
 * `Cslib.ExplicitRamsey.nagyIsLabel`: recognizes names.
 * `Cslib.ExplicitRamsey.nagyAdj`: adjacency on names.
 
@@ -82,7 +83,7 @@ exponent, is open. The disperser and extractor constructions are not formalized 
 
 public section
 
-open Finset SimpleGraph Turing.MultiTapeTM
+open Finset SimpleGraph Cslib.ForMathlib.SimpleGraph Turing.MultiTapeTM
 
 namespace Cslib.ExplicitRamsey
 
@@ -98,12 +99,13 @@ second. -/
 @[expose] def nagyAdj : (ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ) → Bool
   | ((a, b, c), q) => exactlyOne (memTriple a q) (memTriple b q) (memTriple c q)
 
-/-- Whether `(a, b, c)` names a vertex of `SimpleGraph.nagyGraph (Fin t)`: `a < b < c < t`. -/
+/-- Whether `(a, b, c)` names a vertex of `Cslib.ForMathlib.SimpleGraph.nagyGraph (Fin t)`:
+`a < b < c < t`. -/
 @[expose] def nagyIsLabel : ℕ × ℕ × ℕ × ℕ → Bool
   | (t, a, b, c) => decide (a < b) && decide (b < c) && decide (c < t)
 
-/-- The name of a vertex of `SimpleGraph.nagyGraph (Fin t)`: its three elements in increasing
-order. -/
+/-- The name of a vertex of `Cslib.ForMathlib.SimpleGraph.nagyGraph (Fin t)`: its three elements
+in increasing order. -/
 def nagyLabel {t : ℕ} (s : {s : Finset (Fin t) // #s = 3}) : ℕ × ℕ × ℕ :=
   (s.val.orderEmbOfFin s.property 0, s.val.orderEmbOfFin s.property 1,
     s.val.orderEmbOfFin s.property 2)

@@ -75,7 +75,7 @@ public section
 namespace Cslib.Combinatorics.HamiltonianAndGallai
 
 open scoped BigOperators
-open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMaximumMatching)
+open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMaximumMatching isMaximumMatching_iff_ncard)
 open Cslib.ForMathlib.SimpleGraph.Reachable (imp_of_adj)
 
 universe u
@@ -217,7 +217,7 @@ theorem isMaximumMatching_ncard_eq_maxMatchingSize
   obtain ⟨N, hNm, hNcard⟩ := exists_isMaxEdgeMatching G
   obtain ⟨S, hSm, hSE, _⟩ := (isEdgeMatching_iff_exists_subgraph_isMatching G N).mp hNm
   have hge : maxMatchingSize G ≤ M.edgeSet.ncard := by
-    have hSmax := (SimpleGraph.Subgraph.isMaximumMatching_iff_ncard.mp hM).right S hSm
+    have hSmax := (isMaximumMatching_iff_ncard.mp hM).right S hSm
     rw [hSE, Set.ncard_coe_finset, hNcard] at hSmax
     exact hSmax
   omega
@@ -232,8 +232,7 @@ theorem isMaxEdgeMatching_iff_exists_isMaximumMatching
   constructor
   · rintro ⟨hM, hcard⟩
     obtain ⟨S, hSm, hSE, hSV⟩ := (isEdgeMatching_iff_exists_subgraph_isMatching G M).mp hM
-    refine ⟨S, SimpleGraph.Subgraph.isMaximumMatching_iff_ncard.mpr ⟨hSm, fun S' hS' => ?_⟩,
-      hSE, hSV⟩
+    refine ⟨S, isMaximumMatching_iff_ncard.mpr ⟨hSm, fun S' hS' => ?_⟩, hSE, hSV⟩
     obtain ⟨M', hM', _, _, hM'card⟩ := subgraph_isMatching_to_finset hS'
     rw [hSE, Set.ncard_coe_finset, hcard, ← hM'card]
     exact matching_card_le_max G hM'

@@ -22,33 +22,36 @@ coordinates.
 
 ## Main definitions
 
-* `SimpleGraph.MetricGraph.realizationPoints`: the finite set of vertices together with two interior
-  subdivision points on each original edge, dividing every edge into three sub-segments.
-* `SimpleGraph.MetricGraph.realizationSubdivision`: the three-segment subdivision of `W`.
-* `SimpleGraph.MetricGraph.realizationMap`: the straight-edge map from
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.realizationPoints`: the finite set of vertices together
+  with two interior subdivision points on each original edge, dividing every edge into three
+  sub-segments.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.realizationSubdivision`: the three-segment subdivision
+  of `W`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.realizationMap`: the straight-edge map from
   `MetricGraph (realizationSubdivision W)` into
   `EuclideanSpace ℝ (Fin (Nat.card W.graph.edgeSet + 1))`.
-* `SimpleGraph.MetricGraph.realizationFromGraph`: the composed map from `MetricGraph W` into
-  `EuclideanSpace ℝ (Fin (Nat.card W.graph.edgeSet + 1))`.
-* `SimpleGraph.MetricGraph.realizationEuclideanGraph`: the weighted graph on `realizationPoints W`
-  whose weights are the Euclidean distances between endpoints of `realizationMap`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.realizationFromGraph`: the composed map from
+  `MetricGraph W` into `EuclideanSpace ℝ (Fin (Nat.card W.graph.edgeSet + 1))`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.realizationEuclideanGraph`: the weighted graph on
+  `realizationPoints W` whose weights are the Euclidean distances between endpoints of
+  `realizationMap`.
 
 ## Main results
 
-* `SimpleGraph.MetricGraph.realizationMap_vertex`,
-  `SimpleGraph.MetricGraph.realizationMap_edgePoint`:
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.realizationMap_vertex`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.realizationMap_edgePoint`:
   `realizationMap` maps every subdivided edge affinely onto the Euclidean straight line segment
   between its endpoints.
-* `SimpleGraph.MetricGraph.realizationMap_edge_dist`,
-  `SimpleGraph.MetricGraph.realizationMap_edgePoint_dist`: each subdivided edge is mapped
-  isometrically onto its Euclidean segment.
-* `SimpleGraph.MetricGraph.realizationMap_isClosedEmbedding`,
-  `SimpleGraph.MetricGraph.realizationFromGraph_isClosedEmbedding`: closed topological embeddings
-  into Euclidean space.
-* `SimpleGraph.MetricGraph.realizationEuclideanEquiv`: isometric equivalence between
-  `MetricGraph (realizationEuclideanGraph W)` and `MetricGraph W`.
-* `SimpleGraph.MetricGraph.realizationMap_vertex_rational`: rational weights give rational vertex
-  coordinates.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.realizationMap_edge_dist`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.realizationMap_edgePoint_dist`: each subdivided edge is
+  mapped isometrically onto its Euclidean segment.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.realizationMap_isClosedEmbedding`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.realizationFromGraph_isClosedEmbedding`: closed
+  topological embeddings into Euclidean space.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.realizationEuclideanEquiv`: isometric equivalence
+  between `MetricGraph (realizationEuclideanGraph W)` and `MetricGraph W`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.realizationMap_vertex_rational`: rational weights give
+  rational vertex coordinates.
 
 ## References
 
@@ -59,10 +62,9 @@ coordinates.
 public section
 
 open scoped unitInterval
+open SimpleGraph SimpleGraph.MetricGraph
 
-namespace SimpleGraph
-
-namespace MetricGraph
+namespace Cslib.ForMathlib.SimpleGraph.MetricGraph
 
 universe u
 
@@ -793,6 +795,4 @@ theorem realizationMap_vertex_rational [Finite V] (W : WeightedGraph V)
   · exact realizationVertexPos_bp1 W he.symm ▸ h_bp_rat e _
   · exact realizationVertexPos_bp2 W he.symm ▸ h_bp_rat e _
 
-end MetricGraph
-
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph.MetricGraph

@@ -40,8 +40,9 @@ undirected Ramsey graphs:
   symmetric `(k, k, ε)` two-source extractor produces a `K`-Ramsey graph
   (`CliqueFree K ∧ IndepSetFree K`) whenever `2 ^ k ≤ K` and `ε + 1 / K < 1 / 2`.
 * `Cslib.ForMathlib.SimpleGraph.card_lt_ramseyNumber_of_symm_twoSourceExtractor`:
-  diagonal Ramsey number lower bound `Fintype.card V < SimpleGraph.ramseyNumber K K` induced by a
-  symmetric two-source extractor.
+  diagonal Ramsey number lower bound
+  `Fintype.card V < Cslib.ForMathlib.SimpleGraph.ramseyNumber K K` induced by a symmetric
+  two-source extractor.
 -/
 
 public section
@@ -170,15 +171,15 @@ theorem ramseyGraph_of_symm_twoSourceExtractor {V : Type*} [Finite V]
     · rfl
     · exact (hnot ⟨hne, hval⟩).elim
 
-/-- Diagonal Ramsey number lower bound `Fintype.card V < SimpleGraph.ramseyNumber K K` derived
-from a symmetric two-source extractor. -/
+/-- Diagonal Ramsey number lower bound `Fintype.card V < ramseyNumber K K` derived from a
+symmetric two-source extractor. -/
 theorem card_lt_ramseyNumber_of_symm_twoSourceExtractor {V : Type*} [Fintype V]
     {ext : V → V → Bool} (hsymm : ∀ x y, ext x y = ext y x)
     {k ε : ℝ} {K : ℕ} (hK_ge : (2 : ℝ) ^ k ≤ (K : ℝ))
     (hε : ε + 1 / (K : ℝ) < 1 / 2)
     (hext : IsTwoSourceExtractor ext k k ε) :
-    Fintype.card V < _root_.SimpleGraph.ramseyNumber K K :=
-  _root_.SimpleGraph.card_lt_ramseyNumber_iff.mpr
+    Fintype.card V < ramseyNumber K K :=
+  card_lt_ramseyNumber_iff.mpr
     ⟨ramseyGraphOfExt ext hsymm,
       ramseyGraph_of_symm_twoSourceExtractor hsymm hK_ge hε hext⟩
 

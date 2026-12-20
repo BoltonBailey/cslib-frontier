@@ -32,7 +32,7 @@ public section
 
 namespace Cslib.Probability.PlantedClique
 
-open Cslib.Probability.PMF
+open Cslib.Probability.PMF Cslib.ForMathlib.SimpleGraph
 
 /-- Restriction along an increasing vertex embedding preserves the planted-graph sampler. -/
 theorem sample_comap_orderEmbedding {n m : ℕ} (S : Finset (Fin n)) (ω : Coins n)
@@ -81,10 +81,10 @@ theorem uniform_bind_bind_resampleOffSeed {n : ℕ} {α : Type*} (T : Finset (Fi
 coins cannot change which vertices survive. -/
 theorem commonNeighborhood_resampleOffSeed {n : ℕ} (S T : Finset (Fin n))
     (ω η : Coins n) :
-    (sample S (resampleOffSeed T ω η)).commonNeighborhood T =
-      (sample S ω).commonNeighborhood T := by
+    commonNeighborhood (sample S (resampleOffSeed T ω η)) T =
+      commonNeighborhood (sample S ω) T := by
   ext v
-  simp only [SimpleGraph.mem_commonNeighborhood]
+  simp only [mem_commonNeighborhood]
   refine and_congr_right fun _ => forall₂_congr fun t ht => ?_
   have hp : min t v ∈ T ∨ max t v ∈ T := by
     rcases le_total t v with h | h
@@ -119,7 +119,7 @@ theorem uniform_sample_resampleOffSeed_comap {n m : ℕ} (S T : Finset (Fin n)) 
 /-- After any fixed exposure, the graph induced on its common neighborhood is exactly a fresh
 planted-clique graph, with its planted vertices transported through the increasing enumeration. -/
 theorem uniform_sample_commonNeighborhood {n : ℕ} (S T : Finset (Fin n)) (ω : Coins n) :
-    let U := (sample S ω).commonNeighborhood T
+    let U := commonNeighborhood (sample S ω) T
     let e := U.orderEmbOfFin rfl
     (PMF.uniformOfFintype (Coins n)).map
         (fun η => (sample S (resampleOffSeed T ω η)).comap e) =
@@ -128,13 +128,13 @@ theorem uniform_sample_commonNeighborhood {n : ℕ} (S T : Finset (Fin n)) (ω :
   intro U e
   apply uniform_sample_resampleOffSeed_comap
   intro i
-  exact (sample S ω).not_mem_of_mem_commonNeighborhood (U.orderEmbOfFin_mem rfl i)
+  exact not_mem_of_mem_commonNeighborhood (sample S ω) (U.orderEmbOfFin_mem rfl i)
 
 /-- Any injective enumeration of the common neighborhood transports exactly `|S| - |T|`
 planted vertices. This permits both canonical and executable increasing enumerations. -/
 theorem card_filter_commonNeighborhood {n m : ℕ} (S T : Finset (Fin n)) (hT : T ⊆ S)
     (ω : Coins n) (e : Fin m ↪ Fin n)
-    (he : Finset.univ.image e = (sample S ω).commonNeighborhood T) :
+    (he : Finset.univ.image e = commonNeighborhood (sample S ω) T) :
     (Finset.univ.filter fun i => e i ∈ S).card = S.card - T.card := by
   rw [← Finset.card_sdiff_of_subset hT]
   have hclique : (sample S ω).IsClique (S : Set (Fin n)) :=
@@ -144,8 +144,8 @@ theorem card_filter_commonNeighborhood {n m : ℕ} (S T : Finset (Fin n)) (hT : 
   congr 1
   ext v
   rw [Finset.mem_filter, Finset.mem_sdiff]
-  exact ⟨fun ⟨hv, hvS⟩ => ⟨hvS, (sample S ω).not_mem_of_mem_commonNeighborhood hv⟩,
-    fun hv => ⟨(sample S ω).sdiff_subset_commonNeighborhood hT hclique
+  exact ⟨fun ⟨hv, hvS⟩ => ⟨hvS, not_mem_of_mem_commonNeighborhood (sample S ω) hv⟩,
+    fun hv => ⟨sdiff_subset_commonNeighborhood (sample S ω) hT hclique
       (Finset.mem_sdiff.mpr hv), hv.1⟩⟩
 
 end Cslib.Probability.PlantedClique

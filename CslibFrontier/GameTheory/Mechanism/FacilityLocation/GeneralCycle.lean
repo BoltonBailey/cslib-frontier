@@ -78,7 +78,7 @@ public section
 
 namespace Cslib.GameTheory.FacilityLocation
 
-open SimpleGraph SimpleGraph.MetricGraph
+open SimpleGraph SimpleGraph.MetricGraph Cslib.ForMathlib.SimpleGraph.MetricGraph
 
 /-! ### Cycle core of a weighted graph -/
 

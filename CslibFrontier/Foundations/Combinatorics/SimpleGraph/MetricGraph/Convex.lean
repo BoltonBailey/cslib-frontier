@@ -21,41 +21,46 @@ onto closed convex sets, the Helly property, and the subtrees spanned by vertex 
 
 ## Main definitions
 
-* `SimpleGraph.MetricGraph.IsConvex`: `K` contains `interval a b` whenever it contains `a` and `b`.
-* `SimpleGraph.MetricGraph.gate`: the gate of `y` in `K`, the point of `K` lying between `y` and
-  every point of `K`.
-* `SimpleGraph.MetricGraph.subtree`: the subtree spanned by a finite vertex set `S`, the union of
-  the intervals between vertices of `S`.
-* `SimpleGraph.MetricGraph.IsSubtreeVertexSet`: `S` is nonempty and contains every vertex of every
-  path between two of its vertices; in a tree, the vertex sets of subtrees.
-* `SimpleGraph.MetricGraph.removeBranch`: the vertices of `S` outside the branch at `c` toward `w`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.IsConvex`: `K` contains `interval a b` whenever it
+  contains `a` and `b`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.gate`: the gate of `y` in `K`, the point of `K` lying
+  between `y` and every point of `K`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.subtree`: the subtree spanned by a finite vertex set
+  `S`, the union of the intervals between vertices of `S`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.IsSubtreeVertexSet`: `S` is nonempty and contains every
+  vertex of every path between two of its vertices; in a tree, the vertex sets of subtrees.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.removeBranch`: the vertices of `S` outside the branch
+  at `c` toward `w`.
 
 ## Main results
 
-* `SimpleGraph.MetricGraph.IsConvex.exists_gate`, `SimpleGraph.MetricGraph.IsConvex.gate_mem`,
-  `SimpleGraph.MetricGraph.IsConvex.gate_mem_interval`: nonempty closed convex sets of a tree
-  metric graph have gates.
-* `SimpleGraph.MetricGraph.IsConvex.mem_branch_gate_iff`: a point and its gate lie in the same
-  branches based in `K`.
-* `SimpleGraph.MetricGraph.helly_theorem`: pairwise intersecting convex sets in a finite family
-  have a common point.
-* `SimpleGraph.MetricGraph.gate_subtree_mem`, `SimpleGraph.MetricGraph.mem_branch_gate_subtree_iff`:
-  the same for the subtree spanned by a nonempty vertex set.
-* `SimpleGraph.MetricGraph.isConvex_subtree`, `SimpleGraph.MetricGraph.vertex_mem_subtree_iff`,
-  `SimpleGraph.MetricGraph.edgePoint_mem_subtree_iff`: the spanned subtree is convex and contains
-  exactly the vertices and edges of `S` when `S` is a subtree vertex set.
-* `SimpleGraph.MetricGraph.IsSubtreeVertexSet.exists_subtree_eq_interval`: a subtree with maximum
-  degree two is an interval.
-* `SimpleGraph.MetricGraph.subtree_removeBranch`,
-  `SimpleGraph.MetricGraph.gate_subtree_removeBranch`: removing a branch at a vertex of a subtree
-  cuts the subtree along that branch, and gates the branch to that vertex.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.IsConvex.exists_gate`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.IsConvex.gate_mem`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.IsConvex.gate_mem_interval`: nonempty closed convex
+  sets of a tree metric graph have gates.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.IsConvex.mem_branch_gate_iff`: a point and its gate lie
+  in the same branches based in `K`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.helly_theorem`: pairwise intersecting convex sets in a
+  finite family have a common point.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.gate_subtree_mem`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.mem_branch_gate_subtree_iff`: the same for the subtree
+  spanned by a nonempty vertex set.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.isConvex_subtree`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.vertex_mem_subtree_iff`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.edgePoint_mem_subtree_iff`: the spanned subtree is
+  convex and contains exactly the vertices and edges of `S` when `S` is a subtree vertex set.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.IsSubtreeVertexSet.exists_subtree_eq_interval`: a
+  subtree with maximum degree two is an interval.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.subtree_removeBranch`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.gate_subtree_removeBranch`: removing a branch at a
+  vertex of a subtree cuts the subtree along that branch, and gates the branch to that vertex.
 -/
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph SimpleGraph.MetricGraph
 
-namespace MetricGraph
+namespace Cslib.ForMathlib.SimpleGraph.MetricGraph
 
 universe u
 
@@ -552,6 +557,4 @@ theorem gate_subtree_removeBranch (hT : W.graph.IsTree) {S : Finset V}
 
 end RemoveBranch
 
-end MetricGraph
-
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph.MetricGraph

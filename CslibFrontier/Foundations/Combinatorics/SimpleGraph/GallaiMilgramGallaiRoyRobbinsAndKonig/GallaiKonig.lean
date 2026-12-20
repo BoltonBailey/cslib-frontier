@@ -54,7 +54,8 @@ namespace Cslib.Combinatorics.GallaiMilgramRobbins
 
 open Cslib.ForMathlib.SimpleGraph (IsMatchingInto IsCrown exists_isCrown_forall_isCrown_eq_empty
   exists_isMatchingInto_or_exists_card_lt exists_isCrown_of_card_lt)
-open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMaximumMatching)
+open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMaximumMatching isMaximumMatching_iff_ncard
+  IsMatching.ncard_verts_eq_two_mul)
 
 universe u
 
@@ -114,7 +115,7 @@ private theorem exists_subgraph_matching_of_isMatchingInto {V : Type u} [Finite 
   have hcard : H.verts.ncard = 2 * A.card := by
     rw [hHverts, Set.ncard_union_eq hdisj (Set.toFinite _) (Set.toFinite _),
       hm.injOn.ncard_image, Set.ncard_coe_finset, two_mul]
-  have h2 := hHmat.ncard_verts_eq_two_mul
+  have h2 := IsMatching.ncard_verts_eq_two_mul hHmat
   exact ⟨H, hHmat, by omega⟩
 
 /-- **Gallai's first identity (1959):** on every finite simple graph `G`,
@@ -283,7 +284,8 @@ theorem gallai_maxMatch_add_minEdgeCoverCard {V : Type u} [Fintype V] [Decidable
     have hM_card : M.card = Msub.edgeSet.ncard := by
       rw [← Set.ncard_coe_finset, Set.Finite.coe_toFinset]
     have hcovM_card : covM.card = 2 * Msub.edgeSet.ncard := by
-      rw [← Set.ncard_coe_finset, Set.Finite.coe_toFinset, hMsub.isMatching.ncard_verts_eq_two_mul]
+      rw [← Set.ncard_coe_finset, Set.Finite.coe_toFinset,
+        IsMatching.ncard_verts_eq_two_mul hMsub.isMatching]
     let edgeOf (v : V) : Sym2 V := (exists_incident_edge (hdeg v)).choose
     let F' : Finset (Sym2 V) := M ∪ unM.image edgeOf
     have hF'_cov : IsFinsetEdgeCover G F' := by
@@ -312,7 +314,7 @@ theorem gallai_maxMatch_add_minEdgeCoverCard {V : Type u} [Fintype V] [Decidable
     rw [hcovF, Finset.card_univ, hFcard] at hbound
     obtain ⟨H', hH', hH'card⟩ := exists_subgraph_matching_of_isMatchingInto hm hAB
     have hAle : A.card ≤ Msub.edgeSet.ncard :=
-      hH'card ▸ (SimpleGraph.Subgraph.isMaximumMatching_iff_ncard.mp hMsub).right H' hH'
+      hH'card ▸ (isMaximumMatching_iff_ncard.mp hMsub).right H' hH'
     omega
   omega
 
@@ -388,8 +390,7 @@ private theorem bipartite_vertexCoverNum_le_matching {V : Type u} [Finite V]
         rw [Set.encard_coe_eq_coe_finsetCard, Finset.card_union_of_disjoint hHL',
           Finset.card_map, add_comm, Nat.cast_add]
     _ = (M'.edgeSet.ncard : ℕ∞) := by rw [hM'card]
-    _ ≤ (M.edgeSet.ncard : ℕ∞) := Nat.cast_le.mpr
-        ((SimpleGraph.Subgraph.isMaximumMatching_iff_ncard.mp hM).right M' hM')
+    _ ≤ (M.edgeSet.ncard : ℕ∞) := Nat.cast_le.mpr ((isMaximumMatching_iff_ncard.mp hM).right M' hM')
 
 /-- **Kőnig–Egerváry bipartite duality (1931):** on every finite bipartite simple graph `G`,
 every maximum matching `M` satisfies `ν(G) = τ(G)` (derived via crown reduction
