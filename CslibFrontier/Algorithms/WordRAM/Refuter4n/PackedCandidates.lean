@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedChoose
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.Evaluator
 import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterAffineRep
 import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
-import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.ListParity
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import Mathlib.Data.List.GetD
@@ -114,14 +113,11 @@ private theorem testBit_foldl_fstStep (l : List (ℕ × ℕ)) (m : ℕ × ℕ) (
   | cons c l ih =>
     obtain ⟨h₁, h₂⟩ := ih (fstStep m c)
     rw [List.foldl_cons, h₁, h₂]
-    constructor
-    · simp only [fstStep, Nat.testBit_or, Nat.testBit_two_pow, List.any_cons, Bool.or_assoc,
+    refine ⟨by simp [fstStep, Nat.testBit_or, Nat.testBit_two_pow, Bool.or_assoc,
+      Bool.beq_eq_decide_eq], ?_⟩
+    by_cases hc : c.1 % 2 = 1 <;>
+      simp [fstStep, hc, Nat.testBit_or, Nat.testBit_two_pow, Bool.or_assoc,
         Bool.beq_eq_decide_eq]
-    · by_cases hc : c.1 % 2 = 1
-      · simp only [fstStep, hc, ↓reduceIte, Nat.testBit_or, Nat.testBit_two_pow, List.any_cons,
-          Bool.or_assoc, Bool.beq_eq_decide_eq, decide_true, Bool.and_true]
-      · simp only [fstStep, hc, ↓reduceIte, List.any_cons, Bool.beq_eq_decide_eq, decide_false,
-          Bool.and_false, Bool.false_or]
 
 /-! ### The word of the parameter values -/
 
@@ -140,29 +136,19 @@ private theorem testBit_freeWord (d i : ℕ) (L : List ℕ) (j y : ℕ) :
   | nil => simp [freeWord]
   | cons x L ih =>
     rw [freeWord, Nat.testBit_or, Bool.or_eq_true, ih]
-    constructor
+    refine ⟨?_, ?_⟩
     · rintro (h | ⟨k, hk, hy, hb⟩)
-      · by_cases hb : i.testBit (d - 1 - j) = true
-        · simp only [hb, ↓reduceIte, Nat.testBit_two_pow, decide_eq_true_eq] at h
-          exact ⟨0, by simp, by simpa using h, by simpa using hb⟩
-        · simp [hb] at h
-      · refine ⟨k + 1, by simpa using hk, by simpa using hy, ?_⟩
-        rw [← hb]
-        congr 2
-        omega
-    · rintro ⟨k, hk, hy, hb⟩
-      cases k with
-      | zero =>
-        left
-        have hb' : i.testBit (d - 1 - j) = true := by simpa using hb
-        simp only [hb', ↓reduceIte, Nat.testBit_two_pow, decide_eq_true_eq]
-        simpa using hy
-      | succ k =>
-        right
-        refine ⟨k, by simpa using hk, by simpa using hy, ?_⟩
-        rw [← hb]
-        congr 2
-        omega
+      · cases hb : i.testBit (d - 1 - j) <;>
+          simp only [hb, Bool.false_eq_true, ↓reduceIte, Nat.zero_testBit, Nat.testBit_two_pow,
+            decide_eq_true_eq] at h
+        exact ⟨0, Nat.zero_lt_succ _, h, by simpa using hb⟩
+      · exact ⟨k + 1, Nat.succ_lt_succ hk, hy,
+          by simpa [show j + (k + 1) = j + 1 + k by omega] using hb⟩
+    · rintro ⟨_ | k, hk, hy, hb⟩
+      · exact .inl (by simpa [Nat.testBit_two_pow,
+          show i.testBit (d - 1 - j) = true by simpa using hb] using hy)
+      · exact .inr ⟨k, Nat.lt_of_succ_lt_succ hk, hy,
+          by simpa [show j + 1 + k = j + (k + 1) by omega] using hb⟩
 
 /-- The affine row with term mask `mask` and constant `b` at bit `N`. -/
 @[expose] def affRow (N mask : ℕ) (b : Bool) : ℕ :=
@@ -179,9 +165,6 @@ parameter map at the bits of `σ`. -/
   ∑ i ∈ range P.phiRows.length, (rowEval N (P.phiRows.getD i 0) σ.testBit).toNat * 2 ^ i
 
 /-! ### Candidate points read parameter values only -/
-
-private theorem pairCode_fst_div (pr : ZeroPair) : (pairCode pr).1 / 2 = pr.fst := by
-  rw [pairCode, ← Nat.bit_val, Nat.bit_div_two]
 
 private theorem pairCode_fst_mod (pr : ZeroPair) : ((pairCode pr).1 % 2 == 1) = pr.fstBias := by
   cases h : pr.fstBias <;> simp [pairCode, h, Nat.add_mod]
@@ -218,21 +201,21 @@ private theorem any_pairs_fst (h : Rep N E P S) (q : ℕ → Bool) :
 /-- The first mask of `pFstMasks`: the first members of the pairs. -/
 private theorem testBit_pFstMasks_fst (h : Rep N E P S) (y : ℕ) :
     (pFstMasks P).1.testBit y = decide (∃ pr ∈ S.pairs, pr.fst = y) := by
-  rw [pFstMasks, (testBit_foldl_fstStep P.pairs (0, 0) y).1, Nat.zero_testBit, Bool.false_or]
-  refine (h.any_pairs_fst fun c => c / 2 == y).trans ?_
-  simp only [pairCode_fst_div, beq_iff_eq]
+  rw [pFstMasks, (testBit_foldl_fstStep P.pairs (0, 0) y).1, Nat.zero_testBit, Bool.false_or,
+    h.any_pairs_fst fun c => c / 2 == y]
+  simp
 
 /-- The second mask of `pFstMasks`: the first members of the pairs with bias `true`. -/
 private theorem testBit_pFstMasks_snd (h : Rep N E P S) (y : ℕ) :
     (pFstMasks P).2.testBit y = decide (∃ pr ∈ S.pairs, pr.fst = y ∧ pr.fstBias = true) := by
-  rw [pFstMasks, (testBit_foldl_fstStep P.pairs (0, 0) y).2, Nat.zero_testBit, Bool.false_or]
-  refine (h.any_pairs_fst fun c => c / 2 == y && c % 2 == 1).trans ?_
-  simp only [pairCode_fst_div, pairCode_fst_mod, Bool.and_eq_true, beq_iff_eq]
+  rw [pFstMasks, (testBit_foldl_fstStep P.pairs (0, 0) y).2, Nat.zero_testBit, Bool.false_or,
+    h.any_pairs_fst fun c => c / 2 == y && c % 2 == 1]
+  simp [pairCode_fst_mod]
 
 /-- The packed free parameters are the free parameters scanned by `candidateFamily`. -/
 private theorem pFreeParams_eq (h : Rep N E P S) (hS : S.Valid f) :
     pFreeParams N P = freeParams S := by
-  rw [freeParams, sort_eq_filter_range (N := N) fun i hi => h.lt_of_mem_params hi,
+  rw [freeParams, sort_eq_filter_range (N := N) fun _ => h.lt_of_mem_params,
     List.filter_filter, pFreeParams]
   refine List.filter_congr fun x _ => ?_
   have hfst : isFstOfAnyPair S x = decide (∃ pr ∈ S.pairs, pr.fst = x) := by
@@ -268,25 +251,18 @@ private theorem foldl_freeStep (d free i : ℕ) (l : List ℕ) (wd j : ℕ) :
   | cons x l ih =>
     rw [List.foldl_cons]
     by_cases hx : free.testBit x = true
-    · have hstep : freeStep d free (wd, i * 2 ^ j % 2 ^ d) x =
-          (wd ||| (if (i * 2 ^ j % 2 ^ d).testBit (d - 1) then 2 ^ x else 0),
-            i * 2 ^ (j + 1) % 2 ^ d) := by
-        rw [freeStep, ite_eq_left hx, Nat.mul_mod_mod, pow_succ]
-        congr 2
-        ring
-      rw [hstep, ih, List.filter_cons_of_pos hx]
+    · rw [freeStep, ite_eq_left hx, Nat.mul_mod_mod, mul_comm 2, mul_assoc, ← pow_succ, ih,
+        List.filter_cons_of_pos hx]
       by_cases hjd : j < d
       · have hbit : (i * 2 ^ j % 2 ^ d).testBit (d - 1) = i.testBit (d - 1 - j) := by
-          rw [Nat.testBit_mod_two_pow, Nat.testBit_mul_two_pow]
-          simp [show d - 1 < d by omega, show j ≤ d - 1 by omega]
-        rw [hbit, show d - j = (d - (j + 1)) + 1 by omega, List.take_succ_cons, freeWord,
+          simp [Nat.testBit_mod_two_pow, Nat.testBit_mul_two_pow,
+            show d - 1 < d by omega, show j ≤ d - 1 by omega]
+        rw [hbit, show d - j = d - (j + 1) + 1 by omega, List.take_succ_cons, freeWord,
           Nat.or_assoc]
       · have hz : i * 2 ^ j % 2 ^ d = 0 :=
           Nat.mod_eq_zero_of_dvd (Dvd.dvd.mul_left (pow_dvd_pow 2 (by omega)) i)
         simp [hz, show d - j = 0 by omega, show d - (j + 1) = 0 by omega, freeWord]
-    · have hstep : freeStep d free (wd, i * 2 ^ j % 2 ^ d) x = (wd, i * 2 ^ j % 2 ^ d) := by
-        rw [freeStep, ite_eq_right hx]
-      rw [hstep, ih, List.filter_cons_of_neg hx]
+    · rw [freeStep, ite_eq_right hx, ih, List.filter_cons_of_neg hx]
 
 /-- **The scan of the free parameters.** For an index `i < 2 ^ d`, `freeScan` is `freeWord` on the
 first `d` names below `N` of the mask. -/
@@ -299,12 +275,7 @@ private theorem freeScan_eq {d i : ℕ} (hi : i < 2 ^ d) (N free : ℕ) :
 /-- Each step of the scan keeps the index bits below `2 ^ d`. -/
 theorem freeStep_snd_lt {d free : ℕ} {s : ℕ × ℕ} (hs : s.2 < 2 ^ d) (x : ℕ) :
     (freeStep d free s x).2 < 2 ^ d := by
-  unfold freeStep
-  by_cases hx : free.testBit x = true
-  · rw [ite_eq_left hx]
-    exact Nat.mod_lt _ (Nat.two_pow_pos d)
-  · rw [ite_eq_right hx]
-    exact hs
+  by_cases hx : free.testBit x = true <;> simp [freeStep, hx, Nat.mod_lt _ (Nat.two_pow_pos d), hs]
 
 /-- The parity of the low `K` bits of `x`, as `0` or `1`: bit `0` of the exclusive or of the
 shifts `x >>> j` for `j < K`. -/
@@ -316,8 +287,7 @@ private theorem testBit_zero_foldl_xor (x K : ℕ) :
       ∑ j ∈ range K, x.testBit j := by
   induction K with
   | zero =>
-    simp only [List.range_zero, List.foldl_nil, Finset.range_zero, Finset.sum_empty,
-      Nat.zero_testBit]
+    rw [List.range_zero, List.foldl_nil, Nat.zero_testBit, Finset.sum_range_zero]
     rfl
   | succ K ih =>
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, Nat.testBit_xor, ih,
@@ -328,20 +298,17 @@ private theorem testBit_zero_foldl_xor (x K : ℕ) :
 low `N + 1` bits of `r &&& (σ ||| 2 ^ N)`. -/
 theorem parityWord_row (N r σ : ℕ) :
     parityWord (N + 1) (r &&& (σ ||| 2 ^ N)) = (rowEval N r σ.testBit).toNat := by
-  have hlast : (r &&& (σ ||| 2 ^ N)).testBit N = r.testBit N := by
-    simp [Nat.testBit_and, Nat.testBit_or]
   have hsum : ∑ j ∈ range N, (r &&& (σ ||| 2 ^ N)).testBit j =
       ∑ j ∈ (range N).filter fun j => r.testBit j, σ.testBit j := by
     rw [Finset.sum_filter]
     refine Finset.sum_congr rfl fun j hj => ?_
-    have hj' : N ≠ j := (Finset.mem_range.1 hj).ne'
-    rw [Nat.testBit_and, Nat.testBit_or, Nat.testBit_two_pow, decide_eq_false hj',
-      Bool.or_false]
+    rw [Nat.testBit_and, Nat.testBit_or, Nat.testBit_two_pow,
+      decide_eq_false (Finset.mem_range.1 hj).ne', Bool.or_false]
     cases r.testBit j <;> rfl
-  have hbit : ∀ a : ℕ, a &&& 1 = (a.testBit 0).toNat := fun a => by
+  have hbit (a : ℕ) : a &&& 1 = (a.testBit 0).toNat := by
     simpa using Nat.shiftRight_and_one a 0
-  rw [parityWord, hbit, testBit_zero_foldl_xor, Finset.sum_range_succ, hlast, hsum, rowEval,
-    add_comm]
+  rw [parityWord, hbit, testBit_zero_foldl_xor, Finset.sum_range_succ, hsum, rowEval, add_comm]
+  simp [Nat.testBit_and, Nat.testBit_or]
 
 /-- A parity is `0` or `1`. -/
 theorem parityWord_le (K x : ℕ) : parityWord K x ≤ 1 :=
@@ -361,10 +328,9 @@ private theorem testBit_pinWord (N base w y row z : ℕ) :
     (pinWord N base w (2 ^ y) row).testBit z =
       if z = y then rowEval N row base.testBit else w.testBit z := by
   rw [pinWord, parityWord_row, Nat.testBit_or, testBit_andNot, Nat.testBit_two_pow]
-  by_cases hzy : z = y
-  · subst hzy
-    cases rowEval N row base.testBit <;> simp
-  · cases rowEval N row base.testBit <;> simp [hzy, Ne.symm hzy]
+  rcases eq_or_ne z y with rfl | hzy
+  · cases rowEval N row base.testBit <;> simp
+  · cases rowEval N row base.testBit <;> simp [hzy, hzy.symm]
 
 /-- The packed family as six words: the mask of the names whose first `d`, in increasing order,
 read the index; the bias mask; and two pins, each the one-bit mask of its name (`0` for no pin)
@@ -437,10 +403,9 @@ private theorem filter_ne_pFreeParams (N : ℕ) (P : PackedState) (t : ℕ) :
         (andNot (andNot P.params (pFstMasks P).1) (2 ^ t)).testBit x := by
   rw [pFreeParams_eq_filter, List.filter_filter]
   refine List.filter_congr fun x _ => ?_
-  rw [testBit_andNot _ (2 ^ t), Nat.testBit_two_pow]
-  by_cases hx : x = t
-  · simp [hx]
-  · simp [hx, Ne.symm hx]
+  rcases eq_or_ne x t with rfl | hx
+  · simp [testBit_andNot]
+  · simp [testBit_andNot, hx, hx.symm]
 
 /-! ### The family on a terminal state -/
 
@@ -456,44 +421,31 @@ private theorem terminalVal_eq_testBit {N E : ℕ} {P : PackedState} {S : State 
   rw [Nat.testBit_or, h.testBit_pFstMasks_snd]
   by_cases hx : isFstOfAnyPair S x = true
   · obtain ⟨pr, hpr, rfl⟩ := (isFstOfAnyPair_eq_true_iff hS).1 hx
-    have hfree : (freeWord d i L 0).testBit pr.fst = false := by
-      rw [← Bool.not_eq_true, testBit_freeWord]
-      rintro ⟨k, hk, hk', -⟩
-      have := hLF _ (List.getElem_mem hk)
-      rw [hk', hx] at this
-      exact absurd this (by simp)
+    have hfree : (freeWord d i L 0).testBit pr.fst = false :=
+      Bool.eq_false_iff.2 fun hw =>
+        let ⟨k, hk, hk', _⟩ := (testBit_freeWord d i L 0 pr.fst).1 hw
+        Bool.noConfusion ((hk' ▸ hLF _ (List.getElem_mem hk)).symm.trans hx)
     rw [terminalVal_fst hS _ _ hpr, hfree, Bool.or_false, Bool.eq_iff_iff, decide_eq_true_eq]
-    refine ⟨fun hb => ⟨pr, hpr, rfl, hb⟩, ?_⟩
-    rintro ⟨pr', hpr', hfst, hb⟩
-    have hpp : pr' = pr := by
-      by_contra hne
-      exact (hS.pairs_disjoint pr' hpr' pr hpr hne).1 hfst
-    exact hpp ▸ hb
-  · have hx' : isFstOfAnyPair S x = false := by simpa using hx
-    have hfix : decide (∃ pr ∈ S.pairs, pr.fst = x ∧ pr.fstBias = true) = false :=
-      decide_eq_false fun ⟨pr, hpr, hfst, _⟩ =>
-        hx ((isFstOfAnyPair_eq_true_iff hS).2 ⟨pr, hpr, hfst⟩)
-    rw [hfix, Bool.false_or]
+    exact ⟨fun hb => ⟨pr, hpr, rfl, hb⟩, fun ⟨pr', hpr', hfst, hb⟩ =>
+      (Classical.byContradiction fun hne =>
+        (hS.pairs_disjoint pr' hpr' pr hpr hne).1 hfst : pr' = pr) ▸ hb⟩
+  · have hx' : isFstOfAnyPair S x = false := Bool.eq_false_iff.2 hx
+    rw [decide_eq_false fun ⟨pr, hpr, hfst, _⟩ =>
+        hx ((isFstOfAnyPair_eq_true_iff hS).2 ⟨pr, hpr, hfst⟩), Bool.false_or]
     by_cases hxL : x ∈ L
     · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hxL
       rw [terminalVal_of_getElem hL _ hj hx', getD_allAssignments hi j (by omega),
         Bool.eq_iff_iff, testBit_freeWord]
-      refine ⟨fun hb => ⟨j, hj, rfl, by simpa using hb⟩, ?_⟩
-      rintro ⟨k, hk, hkj, hb⟩
-      obtain rfl : k = j := (hL.getElem_inj_iff).1 hkj
-      simpa using hb
-    · have hidx : L.findIdx? (· = x) = none := by
-        rw [List.findIdx?_eq_none_iff]
-        exact fun y hy => by simpa using fun hyx : y = x => hxL (hyx ▸ hy)
+      exact ⟨fun hb => ⟨j, hj, rfl, by simpa using hb⟩, fun ⟨k, _, hkj, hb⟩ => by
+        simpa [hL.getElem_inj_iff.1 hkj] using hb⟩
+    · have hidx : L.findIdx? (· = x) = none :=
+        List.findIdx?_eq_none_iff.2 fun y hy => by simpa using fun hyx : y = x => hxL (hyx ▸ hy)
       have h1 : terminalVal S L ((allAssignments d).getD i []) x = false := by
-        unfold terminalVal
-        rcases hfp : findPair S x with _ | pr
-        · simp [hidx]
-        · have hne : pr.fst ≠ x := by simpa [isFstOfAnyPair, hfp] using hx'
-          simp [hne, hidx]
+        rcases hfp : findPair S x with _ | pr <;>
+          simp [terminalVal, hfp, hidx, show ∀ pr', findPair S x = some pr' → pr'.fst ≠ x from
+            fun pr' h' => by simpa [isFstOfAnyPair, h'] using hx']
       rw [h1, eq_comm, ← Bool.not_eq_true, testBit_freeWord]
-      rintro ⟨k, hk, rfl, -⟩
-      exact hxL (List.getElem_mem hk)
+      exact fun ⟨k, hk, hkx, _⟩ => hxL (hkx ▸ List.getElem_mem hk)
 
 /-- A constant affine row evaluates to its constant. -/
 private theorem rowEval_affRow_zero (N : ℕ) (b : Bool) (val : ℕ → Bool) :
@@ -551,14 +503,13 @@ theorem andOnPair_packed (h : Rep N E P S) (hS : S.Valid f) {G p : ℕ}
       (findPair S p).isSome := by
   obtain ⟨G', hG', hb⟩ := List.exists_of_findSome?_eq_some hAOP
   have hbody := (h.andOnPair_body G').symm.trans hb
-  have hrow : rowAndOnPair P (pPairMasks N E P).1 (rowOf (S.gate G')) = true := by
-    by_contra hc
-    rw [ite_eq_right hc] at hbody
-    exact absurd hbody (by simp)
-  rw [ite_eq_left hrow] at hbody
-  obtain ⟨rfl, hp'⟩ := Prod.mk.inj (Option.some.inj hbody)
-  obtain ⟨-, -, ⟨pr₀, hpr₀, hc₀⟩, -⟩ := findAndOnPair_eq_some hAOP
-  exact ⟨(Finset.mem_sort _).1 hG', hrow, hp', findPair_isSome hS hpr₀ hc₀⟩
+  by_cases hrow : rowAndOnPair P (pPairMasks N E P).1 (rowOf (S.gate G')) = true
+  · rw [ite_eq_left hrow] at hbody
+    obtain ⟨rfl, hp'⟩ := Prod.mk.inj (Option.some.inj hbody)
+    obtain ⟨-, -, ⟨pr₀, hpr₀, hc₀⟩, -⟩ := findAndOnPair_eq_some hAOP
+    exact ⟨(Finset.mem_sort _).1 hG', hrow, hp', findPair_isSome hS hpr₀ hc₀⟩
+  · rw [ite_eq_right hrow] at hbody
+    cases hbody
 
 /-- **The packed family.** On a valid terminal represented state, `candidateFamily` is defined,
 and every bit of the assignment word of `pFamilyWords` at an index `i < 2 ^ d` is the parameter
@@ -571,20 +522,18 @@ theorem candidateFamily_eq (h : Rep N E P S) (hS : S.Valid f) (hterm : chooseSte
   have hF : (S.params.sort (· ≤ ·)).filter (fun x => !(isFstOfAnyPair S x)) = pFreeParams N P :=
     (h.pFreeParams_eq hS).symm
   rcases harg : S.out.arg with b | u
-  · -- a constant output
-    have hc : P.out / 2 < 2 := by have := Bool.toNat_le b; rw [hdiv, harg, argCode]; omega
+  · have hc : P.out / 2 < 2 := hdiv ▸ harg ▸ b.toNat_lt
     unfold candidateFamily pFamilyWords
     simp only [hF, harg, hc, ↓reduceIte, FamilyWords.assign, pinWord_zero]
     exact ⟨_, rfl, fun i hi y => testBit_base h hS hi _ _ _ _ y⟩
-  have hc : ¬ P.out / 2 < 2 := by rw [hdiv, harg, argCode]; omega
-  have hu : P.out / 2 - 2 = u := by rw [hdiv, harg, argCode]; omega
   have hgz : (P.gates == 0) = (S.gates.card == 0) := by
     rw [h.gates, Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, Finset.card_eq_zero, maskOf_eq_zero_iff]
+  have hc : ¬ P.out / 2 < 2 := by simp [hdiv, harg, argCode]
+  have hu : P.out / 2 - 2 = u := by simp [hdiv, harg, argCode]
   unfold candidateFamily pFamilyWords
   simp only [hF, harg, hc, ↓reduceIte, hu, h.testBit_params, hgz, FamilyWords.assign]
   by_cases hgate : u ∉ S.params ∧ S.gates.Nonempty
-  · -- a gate is left: the minimal gate, or the gate of Case 5a
-    obtain ⟨hup, hne⟩ := hgate
+  · obtain ⟨hup, hne⟩ := hgate
     have hcard : (S.gates.card == 0) = false := by simpa [Finset.card_eq_zero] using hne.ne_empty
     simp only [hup, decide_false, hcard, Bool.or_false, Bool.false_eq_true, ↓reduceIte,
       h.testBit_gates]
@@ -596,29 +545,26 @@ theorem candidateFamily_eq (h : Rep N E P S) (hS : S.Valid f) (hterm : chooseSte
           (List.findSome?_eq_none_iff.1 hAOP u ((Finset.mem_sort _).2 hG))
       simp only [hG, decide_true, h.gateRow u hG, hpa, Bool.and_false, Bool.false_eq_true,
         ↓reduceIte, hne, ↓reduceDIte, ← huG]
+      have hl : (if 2 ≤ (rowOf (S.gate u)).left then (rowOf (S.gate u)).left - 2 else 0) =
+          match (S.gate u).left with | .node x => x | _ => 0 := by
+        rcases hgl : (S.gate u).left with (_ | _) | x <;> simp [rowOf, argCode, hgl]
+      rw [hl]
       simp only [rowOf, testBit_ttOf, Bool.decide_eq_true, pinWord_zero]
-      refine ⟨_, rfl, fun i hi y => ?_⟩
-      rw [testBit_pinWord, rowEval_affRow_zero, testBit_base_ne h hS hi]
-      obtain ⟨b, hl⟩ | ⟨x, hl⟩ : (∃ b, (S.gate u).left = .const b) ∨
-          ∃ x, (S.gate u).left = .node x := by cases (S.gate u).left <;> simp
-      · simp [hl, argCode, show ¬ 2 ≤ b.toNat by have := Bool.toNat_le b; omega]
-      · simp [hl, argCode]
+      exact ⟨_, rfl, fun i hi y => by
+        rw [testBit_pinWord, rowEval_affRow_zero, testBit_base_ne h hS hi]
+        rcases (S.gate u).left with _ | _ <;> rfl⟩
     · obtain rfl : u = G := terminal_andOnPair hterm harg hup hAOP
       obtain ⟨hG, hrow, hp', hsome⟩ := h.andOnPair_packed hS hAOP
       obtain ⟨pr, hpr⟩ := Option.isSome_iff_exists.1 hsome
       simp only [hG, decide_true, h.gateRow _ hG, hrow, Bool.and_self, ↓reduceIte, hp',
         h.pFindPair_eq, hpr, rowFixArg_rowOf]
-      refine ⟨_, rfl, fun i hi y => ?_⟩
-      rw [testBit_pinWord, testBit_pinWord, rowEval_affRow_zero, rowEval_affRow_zero,
-        testBit_base_ne h hS hi]
-  -- the output is a parameter, or an auxiliary variable over no gates
+      exact ⟨_, rfl, fun i hi y => by
+        rw [testBit_pinWord, testBit_pinWord, rowEval_affRow_zero, rowEval_affRow_zero,
+          testBit_base_ne h hS hi]⟩
   have hB : (decide (u ∈ S.params) || S.gates.card == 0) = true := by
-    by_cases hup : u ∈ S.params
-    · simp [hup]
-    · simp [Finset.not_nonempty_iff_eq_empty.1 fun hn => hgate ⟨hup, hn⟩]
+    by_cases hup : u ∈ S.params <;> simp_all [Finset.not_nonempty_iff_eq_empty]
   have hneg : decide (P.out % 2 = 1) = S.out.neg := by
-    rw [h.out, litCode]
-    cases S.out.neg <;> simp [Nat.add_mod]
+    cases hn : S.out.neg <;> simp [h.out, hn, litCode_mod_two]
   simp only [hB, ↓reduceIte]
   obtain ⟨c, T, hT, hrepS, hrepP⟩ : ∃ (c : Bool) (T : Finset ℕ), (∀ j ∈ T, j ∈ S.params) ∧
       (if decide (u ∈ S.params) = true then (false, ({u} : Finset ℕ)) else findAffineRep S u) =
@@ -627,29 +573,25 @@ theorem candidateFamily_eq (h : Rep N E P S) (hS : S.Valid f) (hterm : chooseSte
         (c, maskOf T) := by
     by_cases hup : u ∈ S.params
     · exact ⟨false, {u}, by simpa using hup, by simp [hup], by simp [hup, maskOf]⟩
-    · have hg : S.gates = ∅ := by simpa [hup] using hB
-      have hu_aux : u ∈ S.aux := by simpa [live, hup, hg] using hS.wf.out_live u harg
-      exact ⟨(findAffineRep S u).1, (findAffineRep S u).2,
-        (findAffineRep_spec hS.wf hu_aux).1, by simp [hup],
-        by simp [hup, h.pFindAffineRep_eq (h.bounded hS) hS.wf hu_aux]⟩
+    · have hu_aux : u ∈ S.aux := by
+        simpa [live, hup, show S.gates = ∅ by simpa [hup] using hB] using hS.wf.out_live u harg
+      exact ⟨(findAffineRep S u).1, (findAffineRep S u).2, (findAffineRep_spec hS.wf hu_aux).1,
+        by simp [hup], by simp [hup, h.pFindAffineRep_eq (h.bounded hS) hS.wf hu_aux]⟩
   have hfind : ((pFreeParams N P).find? fun v => decide (v ∈ T)) =
       lowBit? N (andNot P.params (pFstMasks P).1 &&& maskOf T) := by
     rw [pFreeParams_eq_filter, List.find?_filter, lowBit?]
-    exact List.find?_congr rfl fun x _ => by simp [Nat.testBit_and, testBit_maskOf]
+    exact List.find?_congr rfl fun x _ => by simp [Nat.testBit_and]
   simp only [hrepS, hrepP, hfind]
   rcases lowBit? N (andNot P.params (pFstMasks P).1 &&& maskOf T) with _ | pivot
-  · have h0 : ∀ m : ℕ, andNot m 0 = m := fun m => by simp [andNot]
-    simp only [h0, pinWord_zero]
+  · simp only [show ∀ m : ℕ, andNot m 0 = m from fun m => by simp [andNot], pinWord_zero]
     exact ⟨_, rfl, fun i hi y => testBit_base h hS hi _ _ _ _ y⟩
-  · have hTe : ∀ j ∈ T.erase pivot, j < N := fun j hj =>
-      h.lt_of_mem_params (hT j (Finset.mem_of_mem_erase hj))
-    refine ⟨_, rfl, fun i hi y => ?_⟩
+  · refine ⟨_, rfl, fun i hi y => ?_⟩
     rw [pinWord_zero, testBit_pinWord]
     split_ifs with hy
     · subst hy
-      simp only [hneg, show andNot (maskOf T) (2 ^ y) = maskOf (T.erase y) from
-        (maskOf_erase T y).symm]
-      rw [rowEval_affRow hTe, foldl_xor_sort_eq_sum, Finset.filter_ne']
+      rw [hneg, show andNot (maskOf T) (2 ^ y) = maskOf (T.erase y) from (maskOf_erase T y).symm,
+        rowEval_affRow fun j hj => h.lt_of_mem_params (hT j (Finset.mem_of_mem_erase hj)),
+        foldl_xor_sort_eq_sum, Finset.filter_ne']
       simp only [testBit_base_ne h hS hi]
       rfl
     · exact testBit_base_ne h hS hi _ _ _ _ _ y
@@ -662,12 +604,9 @@ theorem candidates_eq (h : Rep N E P S) (hS : S.Valid f) (hterm : chooseStep? S 
       (List.range (2 ^ d)).map fun i => pCandidateWord N P ((pFamilyWords N E P).assign N d i) := by
   obtain ⟨σ, h₁, hF⟩ := h.candidateFamily_eq hS hterm d
   simp only [candidates, h₁, List.map_map]
-  apply List.ext_getElem
-  · simp [length_allAssignments]
-  · intro i h1 h2
-    have hi : i < 2 ^ d := by simpa using h2
-    simp only [List.getElem_map, List.getElem_range, Function.comp_apply]
-    refine h.pointWord_candidatePoint hS fun y _ => ?_
+  refine List.ext_getElem (by simp [length_allAssignments]) fun i _ h2 => ?_
+  have hi : i < 2 ^ d := by simpa using h2
+  simpa using h.pointWord_candidatePoint hS fun y _ => by
     rw [hF i hi y, List.getD_eq_getElem _ _ (by simpa [length_allAssignments] using hi)]
 
 end Rep

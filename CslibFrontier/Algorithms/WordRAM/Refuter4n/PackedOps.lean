@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.TruthTable
+import CslibFrontier.Foundations.Data.List.GetD
+import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.IntervalCases
 
 /-!
 # Packed primitive operations of the `4n - 9d` refuter
@@ -83,6 +84,7 @@ namespace Cslib.Algorithms.WordRAM.Refuter4n
 open Cslib.Circuits Cslib.Circuits.Boolean.AffineDisperser4n
 open Cslib.Circuits.Boolean.SemiCircuit
 open Cslib.Algorithms.WordRAM.XORSATDense
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
 open scoped symmDiff
 
 variable {n : ℕ}
@@ -103,24 +105,20 @@ theorem clearBit_lt {m w i : ℕ} (hm : m < 2 ^ w) : clearBit m i < 2 ^ w :=
 
 /-- Erasing a name clears its bit. -/
 theorem maskOf_erase (s : Finset ℕ) (i : ℕ) : maskOf (s.erase i) = clearBit (maskOf s) i := by
-  apply Nat.eq_of_testBit_eq
-  intro j
+  refine Nat.eq_of_testBit_eq fun j => ?_
   rw [testBit_maskOf, clearBit, Nat.testBit_xor, Nat.testBit_and, testBit_maskOf,
     Nat.testBit_two_pow]
-  by_cases h : i = j
-  · subst h
-    simp
-  · simp [h, Ne.symm h]
+  rcases eq_or_ne i j with rfl | h
+  · simp
+  · simp [h, h.symm]
 
 /-- Inserting a name sets its bit. -/
 theorem maskOf_insert (s : Finset ℕ) (i : ℕ) : maskOf (insert i s) = setBit (maskOf s) i := by
-  apply Nat.eq_of_testBit_eq
-  intro j
+  refine Nat.eq_of_testBit_eq fun j => ?_
   rw [testBit_maskOf, setBit, Nat.testBit_or, testBit_maskOf, Nat.testBit_two_pow]
-  by_cases h : i = j
-  · subst h
-    simp
-  · simp [h, Ne.symm h]
+  rcases eq_or_ne i j with rfl | h
+  · simp
+  · simp [h, h.symm]
 
 /-! ### Rerouting in gate rows and in the output -/
 
@@ -139,19 +137,11 @@ theorem maskOf_insert (s : Finset ℕ) (i : ℕ) : maskOf (insert i s) = setBit 
 
 /-- The code `v + 2` is the argument `node v`. -/
 theorem argCode_eq_node {a : Arg} {v : ℕ} : argCode a = v + 2 ↔ a = .node v := by
-  cases a with
-  | const b => cases b <;> simp [argCode]
-  | node i => simp [argCode]
-
-/-- A test of an argument code against `v + 2` is the test of the argument against `node v`. -/
-private theorem ite_argCode {α : Sort*} (a : Arg) (v : ℕ) (x y : α) :
-    (if argCode a = v + 2 then x else y) = if a = .node v then x else y :=
-  if_congr argCode_eq_node rfl rfl
+  rcases a with (_ | _) | i <;> simp [argCode]
 
 private theorem negBit_argCode (v : ℕ) (ℓ : Lit) (a : Arg) :
     negBit v ℓ.neg.toNat (argCode a) = (Gate.substNeg a v ℓ).toNat := by
-  unfold negBit Gate.substNeg
-  rw [ite_argCode]
+  simp only [negBit, Gate.substNeg, argCode_eq_node]
   split_ifs <;> rfl
 
 private theorem testBit_zero_toNat (b : Bool) : b.toNat.testBit 0 = b := by
@@ -159,22 +149,20 @@ private theorem testBit_zero_toNat (b : Bool) : b.toNat.testBit 0 = b := by
 
 private theorem substCode_argCode (v : ℕ) (t a : Arg) :
     substCode v (argCode t) (argCode a) = argCode (a.substArg v t) := by
-  unfold substCode Arg.substArg
-  rw [ite_argCode, apply_ite argCode]
+  simp [substCode, Arg.substArg, apply_ite argCode, argCode_eq_node]
 
 /-- Rerouting in a gate row is `Gate.subst`. -/
 theorem substRow_rowOf (g : Gate) (v : ℕ) (ℓ : Lit) :
     substRow v (argCode ℓ.arg) ℓ.neg.toNat (rowOf g) = rowOf (g.subst v ℓ) := by
-  simp only [substRow, rowOf, negBit_argCode, substCode_argCode]
-  rw [absorbNeg_ttOf, testBit_zero_toNat, testBit_zero_toNat]
+  simp only [substRow, rowOf, negBit_argCode, substCode_argCode, absorbNeg_ttOf,
+    testBit_zero_toNat]
   rfl
 
 /-- Rerouting keeps a row within range. -/
 theorem rowLt_substRow {N v la ln : ℕ} {r : GateRow} (hr : RowLt N r) (hla : la < N + 2) :
     RowLt N (substRow v la ln r) := by
-  obtain ⟨h1, h2, h3⟩ := hr
-  refine ⟨absorbNeg_lt h1 _ _, ?_, ?_⟩ <;> simp only [substRow, substCode] <;> split_ifs <;>
-    assumption
+  refine ⟨absorbNeg_lt hr.1 _ _, ?_, ?_⟩ <;> simp only [substRow, substCode] <;> split_ifs <;>
+    first | exact hla | exact hr.2.1 | exact hr.2.2
 
 /-- Reroute `v` to the literal with argument code `la` and negation bit `ln` in the output code
 `o = 2 · argCode + neg`. -/
@@ -184,14 +172,9 @@ theorem rowLt_substRow {N v la ln : ℕ} {r : GateRow} (hr : RowLt N r) (hla : l
 /-- Rerouting in the output code is `Lit.subst`. -/
 theorem substOut_litCode (v : ℕ) (ℓ o : Lit) :
     substOut v (argCode ℓ.arg) ℓ.neg.toNat (litCode o) = litCode (o.subst v ℓ) := by
-  obtain ⟨oa, on⟩ := o
-  obtain ⟨la, ln⟩ := ℓ
-  have hon := Bool.toNat_le on
-  have h2 : litCode ⟨oa, on⟩ / 2 = argCode oa := litCode_div_two _
-  have hm : litCode ⟨oa, on⟩ % 2 = on.toNat := by simp only [litCode]; omega
-  unfold substOut Lit.subst
-  dsimp only
-  rw [h2, hm, ite_argCode]
+  rcases o with ⟨oa, on⟩
+  rcases ℓ with ⟨la, ln⟩
+  simp only [substOut, Lit.subst, litCode_div_two, litCode_mod_two, argCode_eq_node]
   split_ifs
   · cases on <;> cases ln <;> simp [litCode]
   · rfl
@@ -200,45 +183,39 @@ theorem substOut_litCode (v : ℕ) (ℓ o : Lit) :
 
 private theorem rowWord_symmDiff {N t : ℕ} (ht : t < N) (T : Finset ℕ) (c : Bool) :
     rowWord (toDenseRow N (T ∆ {t}) c) = rowWord (toDenseRow N T c) ^^^ 2 ^ t := by
-  apply Nat.eq_of_testBit_eq
-  intro i
+  refine Nat.eq_of_testBit_eq fun i => ?_
   rw [Nat.testBit_xor, testBit_rowWord_toDenseRow, testBit_rowWord_toDenseRow,
     Nat.testBit_two_pow]
   by_cases hi : i < N
-  · rw [show decide (t = i) = decide (i = t) from decide_eq_decide.2 eq_comm]
-    simp only [hi, ↓reduceIte, Finset.mem_symmDiff, Finset.mem_singleton]
-    by_cases hit : i = t <;> by_cases hm : i ∈ T <;> simp_all
-  · simp only [hi, ↓reduceIte, decide_eq_false (show t ≠ i by omega), Bool.xor_false]
+  · rcases eq_or_ne i t with rfl | hit
+    · by_cases hm : i ∈ T <;> simp [hi, hm, Finset.mem_symmDiff]
+    · by_cases hm : i ∈ T <;> simp [hi, hit, hit.symm, hm, Finset.mem_symmDiff]
+  · simp [hi, show t ≠ i by omega]
 
 private theorem rowWord_xor_rhs (N : ℕ) (T : Finset ℕ) (c b : Bool) :
     rowWord (toDenseRow N T (c ^^ b)) = rowWord (toDenseRow N T c) ^^^ b.toNat * 2 ^ N := by
-  apply Nat.eq_of_testBit_eq
-  intro i
+  refine Nat.eq_of_testBit_eq fun i => ?_
   rw [Nat.testBit_xor, testBit_rowWord_toDenseRow, testBit_rowWord_toDenseRow,
     Nat.testBit_mul_two_pow, Nat.testBit_bool_toNat]
-  by_cases hi : i < N
+  rcases lt_trichotomy i N with hi | rfl | hi
   · simp [hi, show ¬ N ≤ i by omega]
-  · by_cases hiN : i = N
-    · subst hiN
-      simp
-    · simp [hi, hiN, show i - N ≠ 0 by omega]
+  · simp
+  · simp [show ¬ i < N by omega, show i ≠ N by omega, show i - N ≠ 0 by omega]
 
 /-- The dense row of the empty sum `0 = c` is the bias `c` at bit `N`. -/
 private theorem rowWord_empty (N : ℕ) (c : Bool) :
     rowWord (toDenseRow N ∅ c) = c.toNat * 2 ^ N := by
-  have h0 : rowWord (toDenseRow N ∅ false) = 0 := by
-    apply Nat.eq_of_testBit_eq
-    intro i
-    rw [testBit_rowWord_toDenseRow]
-    simp
-  have h := rowWord_xor_rhs N ∅ false c
-  rwa [Bool.false_xor, h0, Nat.zero_xor] at h
+  refine Nat.eq_of_testBit_eq fun i => ?_
+  rw [testBit_rowWord_toDenseRow, Nat.testBit_mul_two_pow, Nat.testBit_bool_toNat]
+  rcases lt_trichotomy i N with hi | rfl | hi
+  · simp [hi, show ¬ N ≤ i by omega]
+  · simp
+  · simp [show ¬ i < N by omega, show i ≠ N by omega, show i - N ≠ 0 by omega]
 
 private theorem rowWord_singleton {N J : ℕ} (hJ : J < N) (c : Bool) :
     rowWord (toDenseRow N {J} c) = 2 ^ J ^^^ c.toNat * 2 ^ N := by
-  have h := rowWord_symmDiff hJ ∅ c
-  rwa [show (∅ : Finset ℕ) ∆ {J} = {J} by ext; simp [Finset.mem_symmDiff], rowWord_empty,
-    Nat.xor_comm] at h
+  simpa [show (∅ : Finset ℕ) ∆ {J} = {J} by simp, rowWord_empty, Nat.xor_comm] using
+    rowWord_symmDiff hJ ∅ c
 
 /-- The row of an argument code: the constant `a` at bit `N` for `a < 2`, and the term `a - 2`
 otherwise. -/
@@ -253,49 +230,33 @@ otherwise. -/
 theorem argWord_lt {N a : ℕ} (ha : a < N + 2) : argWord N a < 2 ^ (N + 1) := by
   unfold argWord
   split_ifs with h
-  · interval_cases a
-    · simp
-    · rw [one_mul, pow_succ]; have := Nat.two_pow_pos N; omega
+  · rcases (by omega : a = 0 ∨ a = 1) with rfl | rfl <;> simp [pow_succ]
   · exact Nat.pow_lt_pow_right (by decide) (by omega)
 
 /-- The row of a literal fits in `N + 1` bits. -/
 theorem litWordOf_lt {N la ln : ℕ} (haN : la < N + 2) (hln : ln ≤ 1) :
     litWordOf N la ln < 2 ^ (N + 1) := by
-  have hpow : 2 ^ N < 2 ^ (N + 1) := Nat.pow_lt_pow_right (by decide) (by omega)
-  have hlnN : ln * 2 ^ N < 2 ^ (N + 1) := by
-    interval_cases ln <;> simp only [zero_mul, one_mul, Nat.two_pow_pos, hpow]
-  exact Nat.xor_lt_two_pow (argWord_lt haN) hlnN
+  refine Nat.xor_lt_two_pow (argWord_lt haN) ?_
+  rcases (by omega : ln = 0 ∨ ln = 1) with rfl | rfl <;> simp [pow_succ]
 
 /-- `litWordOf` computes the row `litWord` of a literal from its codes. -/
 theorem litWordOf_eq {N : ℕ} {ℓ : Lit} (h : ∀ y, ℓ.Reads y → y < N) :
     litWordOf N (argCode ℓ.arg) ℓ.neg.toNat = litWord N ℓ := by
-  obtain ⟨a, neg⟩ := ℓ
-  cases a with
-  | const b =>
-    have hb : b.toNat < 2 := by have := Bool.toNat_le b; omega
-    change argWord N b.toNat ^^^ neg.toNat * 2 ^ N = rowWord (toDenseRow N ∅ (b ^^ neg))
-    rw [argWord, ite_eq_left hb, rowWord_xor_rhs, rowWord_empty]
-  | node y =>
-    have hy : y < N := h y rfl
-    change argWord N (y + 2) ^^^ neg.toNat * 2 ^ N = rowWord (toDenseRow N {y} neg)
-    rw [argWord, ite_eq_right (by omega), Nat.add_sub_cancel, rowWord_singleton hy]
+  rcases ℓ with ⟨b | y, neg⟩
+  · simp [litWordOf, litWord, argCode, argWord, b.toNat_lt, rowWord_xor_rhs, rowWord_empty]
+  · simp [litWordOf, litWord, argCode, argWord, rowWord_singleton (h y rfl)]
 
 private theorem rowWord_addArg {N : ℕ} (T : Finset ℕ) (c b : Bool) {a : Arg}
     (ha : argCode a < N + 2) :
     rowWord (toDenseRow N (addArg (T, c) b a).1 (addArg (T, c) b a).2) =
       rowWord (toDenseRow N T c) ^^^ (if b then argWord N (argCode a) else 0) := by
-  cases b
+  rcases b with _ | _
   · simp [addArg]
-  · cases a with
-    | node t =>
-      have ht : t < N := by simp only [argCode] at ha; omega
-      simp only [addArg, ↓reduceIte, argCode, argWord, show ¬ t + 2 < 2 by omega,
+  · rcases a with v | t
+    · simp [addArg, argCode, argWord, v.toNat_lt, rowWord_xor_rhs]
+    · simp only [addArg, ↓reduceIte, argCode, argWord, show ¬ t + 2 < 2 by omega,
         Nat.add_sub_cancel]
-      exact rowWord_symmDiff ht T c
-    | const v =>
-      have hv : v.toNat < 2 := by have := Bool.toNat_le v; omega
-      simp only [addArg, ↓reduceIte, argCode, argWord, hv]
-      exact rowWord_xor_rhs N T c v
+      exact rowWord_symmDiff (by simp only [argCode] at ha; omega) T c
 
 /-- The equation word of the affine gate with row `r` moved into the affine system as `J`
 (`affEqn`): the terms `J`, `left` (if the operation depends on it) and `right` (likewise), the
@@ -322,12 +283,8 @@ theorem testBit_eqnWord (N : ℕ) (e : Equation) (alive : Bool) (i : ℕ) :
     (eqnWord N e alive).testBit i =
       ((if i < N then decide (i ∈ e.terms) else (decide (i = N) && e.rhs)) ||
         (decide (i = N + 1) && alive)) := by
-  rw [eqnWord, Nat.testBit_or, testBit_rowWord_toDenseRow]
-  congr 1
-  cases alive
-  · simp
-  · simp only [ite_true, Nat.testBit_two_pow, Bool.and_true]
-    exact decide_eq_decide.2 eq_comm
+  cases alive <;>
+    simp [eqnWord, Nat.testBit_or, testBit_rowWord_toDenseRow, Nat.testBit_two_pow, eq_comm]
 
 /-- The dense row of a rerouted equation: the term `v` is cleared and the row of the literal is
 added, its term by `rowWord_symmDiff` and its bias by `rowWord_xor_rhs`. The bound `he` on the
@@ -337,20 +294,12 @@ private theorem rowWord_subst {N v : ℕ} {ℓ : Lit} (hℓ : ∀ y, ℓ.Reads y
     rowWord (toDenseRow N (e.subst v ℓ).terms (e.subst v ℓ).rhs) =
       rowWord (toDenseRow N e.terms e.rhs) ^^^ (2 ^ v ^^^ litWord N ℓ) := by
   obtain ⟨T, r⟩ := e
-  obtain ⟨a, neg⟩ := ℓ
   have hT : rowWord (toDenseRow N T r) ^^^ 2 ^ v = rowWord (toDenseRow N (T.erase v) r) := by
-    rw [← rowWord_symmDiff (he v hve), symmDiff_of_ge
-      (Finset.singleton_subset_iff.2 (hve : v ∈ T)), Finset.sdiff_singleton_eq_erase]
-  rw [Equation.subst, ite_eq_left hve]
-  cases a with
-  | const b =>
-    change rowWord (toDenseRow N (T.erase v) (r ^^ b ^^ neg)) =
-      rowWord (toDenseRow N T r) ^^^ (2 ^ v ^^^ rowWord (toDenseRow N ∅ (b ^^ neg)))
-    rw [← Nat.xor_assoc, hT, Bool.xor_assoc, rowWord_xor_rhs, rowWord_empty]
-  | node t =>
-    have ht : t < N := hℓ t rfl
-    change rowWord (toDenseRow N (T.erase v ∆ {t}) (r ^^ neg)) =
-      rowWord (toDenseRow N T r) ^^^ (2 ^ v ^^^ rowWord (toDenseRow N {t} neg))
+    rw [← rowWord_symmDiff (he v hve),
+      symmDiff_of_ge (Finset.singleton_subset_iff.2 hve), Finset.sdiff_singleton_eq_erase]
+  rcases ℓ with ⟨b | t, neg⟩ <;> simp only [Equation.subst, hve, ↓reduceIte, litWord]
+  · rw [← Nat.xor_assoc, hT, Bool.xor_assoc, rowWord_xor_rhs, rowWord_empty]
+  · have ht : t < N := hℓ t rfl
     rw [← Nat.xor_assoc, hT, rowWord_symmDiff ht, rowWord_xor_rhs, rowWord_singleton ht,
       Nat.xor_assoc, Nat.xor_comm (2 ^ t)]
 
@@ -365,17 +314,13 @@ private theorem eqnWord_xor (N : ℕ) (e : Equation) (alive : Bool) {u : ℕ}
     (hu : u < 2 ^ (N + 1)) :
     eqnWord N e alive ^^^ u =
       (rowWord (toDenseRow N e.terms e.rhs) ^^^ u) ||| (if alive then 2 ^ (N + 1) else 0) := by
-  rw [eqnWord]
   cases alive
-  · simp
-  · apply Nat.eq_of_testBit_eq
-    intro i
+  · simp [eqnWord]
+  · refine Nat.eq_of_testBit_eq fun i => ?_
     by_cases hi : N + 1 = i
     · subst hi
-      rw [testBit_xor_of_lt hu]
-      simp only [ite_true, Nat.testBit_or, Nat.testBit_two_pow_self, Bool.or_true]
-    · simp only [ite_true, Nat.testBit_xor, Nat.testBit_or, Nat.testBit_two_pow]
-      simp [hi]
+      simp [eqnWord, testBit_xor_of_lt hu, Nat.testBit_or]
+    · simp [eqnWord, Nat.testBit_xor, Nat.testBit_or, hi]
 
 /-- **Equation update.** Rerouting `v` to `ℓ` in an equation (`Equation.subst`) is the row
 substitution `substWord` of the parameter map applied to its word, with the row of `ℓ`. -/
@@ -383,17 +328,15 @@ theorem substWord_eqnWord {N v : ℕ} (hv : v < N) {ℓ : Lit} (hℓ : ∀ y, �
     {e : Equation} (he : ∀ j ∈ e.terms, j < N) (alive : Bool) :
     substWord v (litWord N ℓ) (eqnWord N e alive) = eqnWord N (e.subst v ℓ) alive := by
   have hbit : (eqnWord N e alive).testBit v = decide (v ∈ e.terms) := by
-    rw [testBit_eqnWord]
-    simp [hv, show v ≠ N + 1 by omega]
+    simp [testBit_eqnWord, hv, show v ≠ N + 1 by omega]
   unfold substWord
   rw [hbit]
   by_cases hve : v ∈ e.terms
   · have hu : 2 ^ v ^^^ litWord N ℓ < 2 ^ (N + 1) :=
       Nat.xor_lt_two_pow (Nat.pow_lt_pow_right (by decide) (by omega)) (litWord_lt N ℓ)
-    simp only [hve, decide_true, ite_true]
+    simp only [hve, decide_true, ↓reduceIte]
     rw [Nat.xor_assoc, eqnWord_xor N e alive hu, ← rowWord_subst hℓ he hve, eqnWord]
-  · simp only [hve, decide_false, Bool.false_eq_true, ↓reduceIte]
-    rw [Equation.subst_of_notMem hve]
+  · simp [hve, Equation.subst_of_notMem hve]
 
 /-! ### Packed operations -/
 
@@ -496,19 +439,16 @@ private theorem eqnTable_erase {N E : ℕ} {L : List ℕ} {s : Finset ℕ} {eqn 
       (∀ e' ∈ s.erase e, (L.set e 0).getD e' 0 = eqnWord N (eqn e') true) ∧
       (∀ e' < E, ((L.set e 0).getD e' 0).testBit (N + 1) = decide (e' ∈ s.erase e)) ∧
       ∀ x ∈ L.set e 0, x < 2 ^ (N + 2) := by
-  have hne : ∀ e' ≠ e, (L.set e 0).getD e' 0 = L.getD e' 0 := fun e' he' => by
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_set_ne (Ne.symm he')]
   refine ⟨(Finset.erase_subset _ _).trans hs, by rw [List.length_set, hlen], fun e' he' =>
-    (hne e' (Finset.ne_of_mem_erase he')).trans (hrow e' (Finset.mem_of_mem_erase he')),
-    fun e' he' => ?_, fun x hx => ?_⟩
-  · by_cases h : e' = e
-    · rw [h]
-      simp [List.getD_eq_getElem?_getD, List.getElem?_set_self (by omega : e < L.length)]
-    · rw [hne e' h, halive e' he']
-      simp [Finset.mem_erase, h]
-  · rcases List.mem_or_eq_of_mem_set hx with hx | rfl
-    · exact hlt x hx
-    · exact Nat.two_pow_pos _
+    (getD_set_ne (Finset.ne_of_mem_erase he').symm).trans
+      (hrow e' (Finset.mem_of_mem_erase he')), fun e' he' => ?_,
+    List.forall_mem_set_of_forall_mem hlt (Nat.two_pow_pos _)⟩
+  by_cases h : e' = e
+  · subst h
+    rw [getD_set_self (hlen ▸ he')]
+    simp
+  · rw [getD_set_ne (Ne.symm h), halive e' he']
+    simp [h]
 
 /-! ### Bounded states -/
 
@@ -533,34 +473,19 @@ private theorem of_subst (hB : Bounded N S) {S' : State n} {v : ℕ} {ℓ : Lit}
     (hgate : ∀ K, S'.gate K = (S.gate K).subst v ℓ)
     (heqn : ∀ e, S'.eqn e = (S.eqn e).subst v ℓ) (hout : S'.out = S.out.subst v ℓ) :
     Bounded N S' where
-  terms e he' j hj := by
-    rw [heqn] at hj
-    rcases Equation.mem_of_mem_subst hj with hj | ⟨-, hj⟩
-    · exact hB.terms e (he he') j hj
-    · exact hℓ j hj
-  reads K hK i hi := by
-    rw [hgate] at hi
-    rcases Gate.reads_of_reads_subst hi with hi | ⟨-, hi⟩
-    · exact hB.reads K (hg hK) i hi
-    · exact hℓ i hi
-  out i hi := by
-    rw [hout] at hi
-    rcases Lit.reads_of_reads_subst hi with hi | ⟨-, hi⟩
-    · exact hB.out i hi
-    · exact hℓ i hi
+  terms e he' j hj :=
+    (Equation.mem_of_mem_subst (heqn e ▸ hj)).elim (hB.terms e (he he') j) fun h => hℓ j h.2
+  reads K hK i hi :=
+    (Gate.reads_of_reads_subst (hgate K ▸ hi)).elim (hB.reads K (hg hK) i) fun h => hℓ i h.2
+  out i hi :=
+    (Lit.reads_of_reads_subst (hout ▸ hi)).elim (hB.out i) fun h => hℓ i h.2
 
 private theorem of_le (hB : Bounded N S) {S' : State n} (hg : S'.gates ⊆ S.gates)
     (he : S'.eqns ⊆ S.eqns) (hgate : S'.gate = S.gate) (heqn : S'.eqn = S.eqn)
     (hout : S'.out = S.out) : Bounded N S' where
-  terms e he' j hj := by
-    rw [heqn] at hj
-    exact hB.terms e (he he') j hj
-  reads K hK i hi := by
-    rw [hgate] at hi
-    exact hB.reads K (hg hK) i hi
-  out i hi := by
-    rw [hout] at hi
-    exact hB.out i hi
+  terms e he' j hj := hB.terms e (he he') j (heqn ▸ hj)
+  reads K hK i hi := hB.reads K (hg hK) i (hgate ▸ hi)
+  out i hi := hB.out i (hout ▸ hi)
 
 /-- Deleting a gate preserves boundedness. -/
 theorem deleteGate (hB : Bounded N S) (J : ℕ) {ℓ : Lit} (hℓ : ∀ y, ℓ.Reads y → y < N) :
@@ -604,11 +529,10 @@ theorem moveAffine (hB : Bounded N S) {J : ℕ} (hJ : J ∈ S.gates) (hJN : J < 
     by_cases h' : e' = e
     · subst h'
       rw [Function.update_self] at hj
-      rcases mem_addArg hj with hj | hj
-      · rcases mem_addArg hj with hj | hj
-        · rw [Finset.mem_singleton.1 hj]; exact hJN
-        · exact hB.reads J hJ j (Or.inl hj)
-      · exact hB.reads J hJ j (Or.inr hj)
+      exact (mem_addArg hj).elim
+        (fun hj => (mem_addArg hj).elim (fun hj => Finset.mem_singleton.1 hj ▸ hJN)
+          fun hj => hB.reads J hJ j (.inl hj))
+        fun hj => hB.reads J hJ j (.inr hj)
     · rw [Function.update_of_ne h'] at hj
       exact hB.terms e' ((Finset.mem_insert.1 he').resolve_left h') j hj
   reads K hK i hi := hB.reads K (Finset.mem_of_mem_erase hK) i hi
@@ -633,51 +557,31 @@ private def substState (S : State n) (v : ℕ) (ℓ : Lit) : State n :=
 
 private theorem subst (h : Rep N E P S) (hB : Bounded N S) {v : ℕ}
     (hv : v < N) {ℓ : Lit} (hℓ : ∀ y, ℓ.Reads y → y < N) :
-    Rep N E (P.subst N v (argCode ℓ.arg) ℓ.neg.toNat) (substState S v ℓ) := by
-  have hlw : litWordOf N (argCode ℓ.arg) ℓ.neg.toNat = litWord N ℓ := litWordOf_eq hℓ
-  have hla : argCode ℓ.arg < N + 2 := argCode_lt (a := ℓ.arg) hℓ
+    Rep N E (P.subst N v (argCode ℓ.arg) ℓ.neg.toNat) (substState S v ℓ) :=
+  have hlw := litWordOf_eq hℓ
   have hlwlt := litWord_lt N ℓ
-  have hgD : ∀ J, (P.gateRows.map (substRow v (argCode ℓ.arg) ℓ.neg.toNat)).getD J ⟨0, 0, 0⟩ =
-      substRow v (argCode ℓ.arg) ℓ.neg.toNat (P.gateRows.getD J ⟨0, 0, 0⟩) := fun J =>
-    P.getD_gateRows_subst N v _ _ J
-  have heD : ∀ e, (P.eqnRows.map (substWord v (litWordOf N (argCode ℓ.arg) ℓ.neg.toNat))).getD e 0 =
-      substWord v (litWordOf N (argCode ℓ.arg) ℓ.neg.toNat) (P.eqnRows.getD e 0) := fun e =>
-    P.getD_eqnRows_subst N v _ _ e
-  exact
-    { names := h.names
-      eqns := h.eqns
-      params := h.params
-      aux := h.aux
-      gates := h.gates
-      gateRows_length := by simp [PackedState.subst, h.gateRows_length]
-      gateRow := fun J hJ => by
-        have hJ' : J ∈ S.gates := hJ
-        change (P.gateRows.map (substRow v (argCode ℓ.arg) ℓ.neg.toNat)).getD J ⟨0, 0, 0⟩ =
-          rowOf ((S.gate J).subst v ℓ)
-        rw [hgD, h.gateRow J hJ', substRow_rowOf]
-      gateRow_lt := fun r hr => by
-        obtain ⟨r₀, hr₀, rfl⟩ := List.mem_map.1 hr
-        exact rowLt_substRow (h.gateRow_lt r₀ hr₀) hla
-      eqnRows_length := by simp [PackedState.subst, h.eqnRows_length]
-      eqnRow := fun e he => by
-        change (P.eqnRows.map (substWord v (litWordOf N (argCode ℓ.arg) ℓ.neg.toNat))).getD e 0 =
-          eqnWord N ((S.eqn e).subst v ℓ) true
-        rw [heD, h.eqnRow e he, hlw, substWord_eqnWord hv hℓ (hB.terms e he)]
-      eqnRow_alive := fun e he => by
-        change ((P.eqnRows.map (substWord v (litWordOf N (argCode ℓ.arg) ℓ.neg.toNat))).getD e
-          0).testBit (N + 1) = decide (e ∈ S.eqns)
-        rw [heD, hlw,
-          testBit_substWord_of_lt (by omega) hlwlt, h.eqnRow_alive e he]
-      eqnRow_lt := fun x hx => by
-        obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hx
-        rw [hlw]
-        exact substWord_lt (N := N + 1) (by omega)
-          (hlwlt.trans_le (Nat.pow_le_pow_right two_pos (by omega))) (h.eqnRow_lt r hr)
-      out := by
-        change substOut v (argCode ℓ.arg) ℓ.neg.toNat P.out = litCode (S.out.subst v ℓ)
-        rw [h.out, substOut_litCode]
-      pairs := h.pairs
-      phi := ⟨h.phi.length, h.phi.lt, h.phi.eval⟩ }
+  { h with
+    gateRows_length := by simp [PackedState.subst, h.gateRows_length]
+    gateRow := fun J hJ =>
+      (P.getD_gateRows_subst ..).trans (h.gateRow J hJ ▸ substRow_rowOf (S.gate J) v ℓ)
+    gateRow_lt := fun _ hr => by
+      obtain ⟨r₀, hr₀, rfl⟩ := List.mem_map.1 hr
+      exact rowLt_substRow (h.gateRow_lt r₀ hr₀) (argCode_lt (a := ℓ.arg) hℓ)
+    eqnRows_length := by simp [PackedState.subst, h.eqnRows_length]
+    eqnRow := fun e he =>
+      (P.getD_eqnRows_subst ..).trans
+        (h.eqnRow e he ▸ hlw ▸ substWord_eqnWord hv hℓ (hB.terms e he) true)
+    eqnRow_alive := fun e he =>
+      (congrArg (·.testBit (N + 1)) (P.getD_eqnRows_subst ..)).trans
+        ((hlw.symm ▸ testBit_substWord_of_lt (x := v) (by omega) hlwlt).trans
+          (h.eqnRow_alive e he))
+    eqnRow_lt := fun _ hx => by
+      obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hx
+      rw [hlw]
+      exact substWord_lt (N := N + 1) (by omega)
+        (hlwlt.trans_le (Nat.pow_le_pow_right two_pos (by omega))) (h.eqnRow_lt r hr)
+    out := (congrArg (substOut v _ _) h.out).trans (substOut_litCode v ℓ S.out)
+    phi := ⟨h.phi.length, h.phi.lt, h.phi.eval⟩ }
 
 /-- **Deleting a gate.** `PackedState.deleteGate` represents `State.deleteGate J ℓ`. -/
 theorem deleteGate (h : Rep N E P S) (hB : Bounded N S) {J : ℕ}
@@ -687,9 +591,7 @@ theorem deleteGate (h : Rep N E P S) (hB : Bounded N S) {J : ℕ}
   { h' with
     names := (nameSet_subset (S := S) (S' := S.deleteGate J ℓ) (Finset.Subset.refl _)
       (Finset.Subset.refl _) (Finset.erase_subset _ _)).trans h.names
-    gates := by
-      change clearBit P.gates J = maskOf (S.gates.erase J)
-      rw [h.gates, maskOf_erase]
+    gates := (congrArg (clearBit · J) h.gates).trans (maskOf_erase S.gates J).symm
     gateRow := fun K hK => h'.gateRow K (Finset.mem_of_mem_erase hK)
     phi := ⟨h.phi.length, h.phi.lt, h.phi.eval⟩ }
 
@@ -703,33 +605,21 @@ theorem restrictAvoid (h : Rep N E P S) (hB : Bounded N S) {x : ℕ}
   { h' with
     names := (nameSet_subset (S := S) (S' := S.restrict x ℓ (S.pairsAvoid x))
       (Finset.erase_subset _ _) (Finset.Subset.refl _) (Finset.Subset.refl _)).trans h.names
-    params := by
-      change clearBit P.params x = maskOf (S.params.erase x)
-      rw [h.params, maskOf_erase]
+    params := (congrArg (clearBit · x) h.params).trans (maskOf_erase S.params x).symm
     pairs := by
       obtain ⟨l, hl, hS, hP⟩ := h.pairs
       refine ⟨l.filter fun pr => !decide (config.Contains pr x), hl.filter _, ?_, ?_⟩
-      · change (l.filter _).toFinset = S.pairsAvoid x
-        ext pr
-        rw [List.mem_toFinset, List.mem_filter,
-          Cslib.Circuits.Boolean.AffineDisperserCore.State.pairsAvoid, Finset.mem_filter, ← hS,
-          List.mem_toFinset]
-        simp
-      · change P.pairs.filter (pairAvoids x) = _
+      · ext pr
+        simp [Cslib.Circuits.Boolean.AffineDisperserCore.State.pairsAvoid, ← hS]
+      · dsimp only [PackedState.restrictAvoid]
         rw [hP, List.filter_map]
         congr 1
         refine List.filter_congr fun pr _ => ?_
-        have h1 : (pairCode pr).1 / 2 = pr.fst := by
-          have := Bool.toNat_le pr.fstBias; simp only [pairCode]; omega
-        have h2 : (pairCode pr).2 / 2 = pr.snd := by
-          have := Bool.toNat_le pr.sndBias; simp only [pairCode]; omega
-        rw [Function.comp_apply, pairAvoids, h1, h2]
         by_cases ha : pr.fst = x <;> by_cases hb : pr.snd = x <;>
-          simp [ha, hb, Cslib.Circuits.Boolean.AffineDisperserCore.Config.Contains]
+          simp [pairAvoids, pairCode_snd_div, ha, hb, Boolean.AffineDisperserCore.Config.Contains]
     phi := by
-      have := h.phi.restrict hx hℓ (S.pairsAvoid x)
-      rw [← litWordOf_eq hℓ] at this
-      exact this }
+      simpa [PackedState.restrictAvoid, litWordOf_eq hℓ] using
+        h.phi.restrict hx hℓ (S.pairsAvoid x) }
 
 /-- **Fixing a parameter.** `PackedState.restrictAvoid N w b.toNat 0` represents
 `State.fixConst w b`. -/
@@ -756,9 +646,7 @@ theorem dropEqn (h : Rep N E P S) (e v : ℕ) : Rep N E (P.dropEqn e v) (S.dropE
   { h.dropTrivialEqn e with
     names := (nameSet_subset (S := S) (S' := S.dropEqn e v) (Finset.Subset.refl _)
       (Finset.erase_subset _ _) (Finset.Subset.refl _)).trans h.names
-    aux := by
-      change clearBit P.aux v = maskOf (S.aux.erase v)
-      rw [h.aux, maskOf_erase]
+    aux := (congrArg (clearBit · v) h.aux).trans (maskOf_erase S.aux v).symm
     phi := ⟨h.phi.length, h.phi.lt, h.phi.eval⟩ }
 
 /-- **Deleting an equation.** `PackedState.deleteEqn` represents `State.deleteEqn e v ℓ`: the
@@ -772,61 +660,39 @@ theorem deleteEqn (h : Rep N E P S) (hB : Bounded N S) (e : ℕ) {v : ℕ}
 gate `J` and an equation name `e < E`. -/
 theorem moveAffine (h : Rep N E P S) {J e : ℕ} (hJ : J ∈ S.gates) (he : e < E) :
     Rep N E (P.moveAffine N J e) (S.moveAffine J e) := by
-  have hJN : J < N := Finset.mem_range.1 (h.names (by simp [nameSet, hJ]))
-  have hJlen : J < P.gateRows.length := by rw [h.gateRows_length]; exact hJN
-  have hrow : P.gateRows.getD J ⟨0, 0, 0⟩ = rowOf (S.gate J) := h.gateRow J hJ
-  have hlt : RowLt N (rowOf (S.gate J)) := hrow ▸ h.gateRow_lt _ (by
-    rw [List.getD_eq_getElem _ _ hJlen]; exact List.getElem_mem hJlen)
+  have hJN : J < N := h.lt_of_mem_gates hJ
+  have hlt : RowLt N (rowOf (S.gate J)) :=
+    h.gateRow J hJ ▸ h.gateRow_lt _ (List.getD_mem _ (h.gateRows_length ▸ hJN))
   have hw : affWord N (P.gateRows.getD J ⟨0, 0, 0⟩) J = eqnWord N (affEqn (S.gate J) J) true := by
-    rw [hrow, affWord_rowOf hJN hlt.2.1 hlt.2.2]
-  have helen : e < P.eqnRows.length := by rw [h.eqnRows_length]; exact he
-  have hget : ∀ e', (P.moveAffine N J e).eqnRows.getD e' 0 =
-      if e' = e then eqnWord N (affEqn (S.gate J) J) true else P.eqnRows.getD e' 0 := by
-    intro e'
-    change (P.eqnRows.set e _).getD e' 0 = _
-    split_ifs with h'
-    · subst h'
-      rw [List.getD_eq_getElem?_getD, List.getElem?_set_self helen, Option.getD_some, hw]
-    · simp only [List.getD_eq_getElem?_getD, List.getElem?_set_ne (Ne.symm h')]
+    rw [h.gateRow J hJ, affWord_rowOf hJN hlt.2.1 hlt.2.2]
   exact
-    { names := fun i hi => h.names (by
+    { h with
+      names := fun i hi => h.names (by
         have hi' : i ∈ S.params ∪ insert J S.aux ∪ S.gates.erase J := hi
         simp only [nameSet, Finset.mem_union, Finset.mem_insert, Finset.mem_erase] at hi' ⊢
         rcases hi' with (hi | rfl | hi) | ⟨-, hi⟩ <;> tauto)
       eqns := Finset.insert_subset_iff.2 ⟨Finset.mem_range.2 he, h.eqns⟩
-      params := h.params
-      aux := by
-        change setBit P.aux J = maskOf (insert J S.aux)
-        rw [h.aux, maskOf_insert]
-      gates := by
-        change clearBit P.gates J = maskOf (S.gates.erase J)
-        rw [h.gates, maskOf_erase]
-      gateRows_length := h.gateRows_length
+      aux := (congrArg (setBit · J) h.aux).trans (maskOf_insert S.aux J).symm
+      gates := (congrArg (clearBit · J) h.gates).trans (maskOf_erase S.gates J).symm
       gateRow := fun K hK => h.gateRow K (Finset.mem_of_mem_erase hK)
-      gateRow_lt := h.gateRow_lt
-      eqnRows_length := by
-        change (P.eqnRows.set e _).length = E
-        rw [List.length_set, h.eqnRows_length]
+      eqnRows_length := by simp [PackedState.moveAffine, h.eqnRows_length]
       eqnRow := fun e' he' => by
-        rw [hget]
-        change _ = eqnWord N (Function.update S.eqn e (affEqn (S.gate J) J) e') true
-        split_ifs with h'
-        · subst h'; rw [Function.update_self]
-        · rw [Function.update_of_ne h']
+        change (P.eqnRows.set e _).getD e' 0 =
+          eqnWord N (Function.update S.eqn e (affEqn (S.gate J) J) e') true
+        by_cases h' : e' = e
+        · subst h'
+          rw [getD_set_self (h.eqnRows_length ▸ he), Function.update_self, hw]
+        · rw [getD_set_ne (Ne.symm h'), Function.update_of_ne h']
           exact h.eqnRow e' ((Finset.mem_insert.1 he').resolve_left h')
       eqnRow_alive := fun e' he' => by
-        rw [hget]
-        change _ = decide (e' ∈ insert e S.eqns)
-        split_ifs with h'
-        · subst h'; simp
-        · rw [h.eqnRow_alive e' he']
-          simp [Finset.mem_insert, h']
-      eqnRow_lt := fun x hx => by
-        rcases List.mem_or_eq_of_mem_set hx with hx | rfl
-        · exact h.eqnRow_lt x hx
-        · rw [hw]; exact eqnWord_lt _ _ _
-      out := h.out
-      pairs := h.pairs
+        change ((P.eqnRows.set e _).getD e' 0).testBit (N + 1) = decide (e' ∈ insert e S.eqns)
+        by_cases h' : e' = e
+        · subst h'
+          rw [getD_set_self (h.eqnRows_length ▸ he), hw]
+          simp
+        · rw [getD_set_ne (Ne.symm h'), h.eqnRow_alive e' he']
+          simp [h']
+      eqnRow_lt := List.forall_mem_set_of_forall_mem h.eqnRow_lt (hw ▸ eqnWord_lt _ _ _)
       phi := ⟨h.phi.length, h.phi.lt, h.phi.eval⟩ }
 
 /-- **Affine reparameterisation.** `PackedState.swap` with the row of `∑ ((T \ {x}) ∆ {Q}) = c`
@@ -843,14 +709,11 @@ theorem swap (h : Rep N E P S) {x Q : ℕ} (hx : x < N) (hQ : Q < N) {T : Finset
       · exact Finset.mem_range.2 hQ
       · exact h.names (by simp [nameSet, hi])
       · exact Finset.mem_range.2 hx
-      · exact h.names (by simp [nameSet, hi])
-      · exact h.names (by simp [nameSet, hi])
-    params := by
-      change setBit (clearBit P.params x) Q = maskOf (insert Q (S.params.erase x))
-      rw [h.params, maskOf_insert, maskOf_erase]
-    aux := by
-      change setBit (clearBit P.aux Q) x = maskOf (insert x (S.aux.erase Q))
-      rw [h.aux, maskOf_insert, maskOf_erase]
+      all_goals exact h.names (by simp [nameSet, hi])
+    params := (congrArg (fun m => setBit (clearBit m x) Q) h.params).trans
+      ((congrArg (setBit · Q) (maskOf_erase S.params x).symm).trans (maskOf_insert _ Q).symm)
+    aux := (congrArg (fun m => setBit (clearBit m Q) x) h.aux).trans
+      ((congrArg (setBit · x) (maskOf_erase S.aux Q).symm).trans (maskOf_insert _ x).symm)
     phi := h.phi.swap hx hQ hT c }
 
 /-- **Pair creation.** `PackedState.addPair (pairCode pr)` represents `State.addPair pr` for a
@@ -860,16 +723,10 @@ theorem addPair (h : Rep N E P S) {pr : ZeroPair} (hpr : pr ∉ S.pairs) :
   { h with
     pairs := by
       obtain ⟨l, hl, hS, hP⟩ := h.pairs
-      refine ⟨l ++ [pr], ?_, ?_, ?_⟩
-      · rw [List.nodup_append_comm]
-        exact List.nodup_cons.2 ⟨fun hm => hpr (hS ▸ List.mem_toFinset.2 hm), hl⟩
-      · change (l ++ [pr]).toFinset = insert pr S.pairs
-        rw [List.toFinset_append, hS]
-        ext
-        simp
-      · change P.pairs ++ [pairCode pr] = _
-        rw [hP, List.map_append]
-        rfl
+      exact ⟨l ++ [pr],
+        List.nodup_append_comm.2 (List.nodup_cons.2 ⟨fun hm => hpr (hS ▸ List.mem_toFinset.2 hm),
+          hl⟩),
+        by simp [hS], by simp [PackedState.addPair, hP]⟩
     phi := ⟨h.phi.length, h.phi.lt, h.phi.eval⟩ }
 
 end Rep

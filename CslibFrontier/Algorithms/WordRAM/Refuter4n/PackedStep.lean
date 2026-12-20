@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedOps
 import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import Mathlib.Data.List.GetD
 
 /-!
@@ -130,17 +131,10 @@ private theorem find?_range_eq_none_of_empty {s : Finset ℕ} {N : ℕ} (h : ¬ 
 
 /-- `rowLit` computes the codes of `Gate.lit`. -/
 theorem rowLit_rowOf (g : Gate) : rowLit (rowOf g) = (argCode g.lit.arg, g.lit.neg.toNat) := by
-  obtain ⟨op, l, r⟩ := g
-  have key : ∀ a b, (ttOf op).testBit (idx a b) = op a b := testBit_ttOf op
-  have hb : ∀ b : Bool, decide (b.toNat = 1) = b := by decide
-  have hnode : ∀ t : ℕ, ¬ t + 2 < 2 := fun t => by omega
-  cases l with
-  | const b =>
-    simp only [rowLit, rowOf, argCode, b.toNat_lt, ↓reduceIte, key, Gate.lit]
+  rcases g with ⟨op, b | t, c | s⟩ <;>
+    simp only [rowLit, rowOf, argCode, Bool.toNat_lt, show ∀ x : ℕ, ¬ x + 2 < 2 by omega,
+      ↓reduceIte, testBit_ttOf, Gate.lit] <;>
     split_ifs <;> simp_all [Lit.const]
-  | node t =>
-    cases r <;> simp only [rowLit, rowOf, argCode, hnode, Bool.toNat_lt, ↓reduceIte, key,
-      Gate.lit] <;> split_ifs <;> simp_all [Lit.const]
 
 /-! ### Gate rows reading a name -/
 
@@ -151,7 +145,7 @@ theorem rowLit_rowOf (g : Gate) : rowLit (rowOf g) = (argCode g.lit.arg, g.lit.n
 /-- `rowReads` on the row of a gate is `Gate.Reads`. -/
 theorem rowReads_rowOf (g : Gate) (G : ℕ) : rowReads (rowOf g) G = decide (g.Reads G) := by
   rw [rowReads, Bool.eq_iff_iff, decide_eq_true_eq]
-  simp [rowOf, argCode_eq_node, Gate.Reads]
+  simp [rowOf, Gate.Reads, argCode_eq_node]
 
 /-! ### Deleting a constraint -/
 
@@ -222,15 +216,13 @@ equations whose word has bit `p`, in increasing order. -/
 
 private theorem pairCode_injective : Function.Injective pairCode := by
   rintro ⟨a₁, a₂, a₃, a₄⟩ ⟨b₁, b₂, b₃, b₄⟩ hab
-  simp only [pairCode, Prod.mk.injEq] at hab
-  obtain ⟨h₁, h₂⟩ := hab
-  cases a₂ <;> cases b₂ <;> cases a₄ <;> cases b₄ <;>
-    simp only [Bool.toNat_true, Bool.toNat_false] at h₁ h₂ <;>
-    first
-    | (exfalso; omega)
-    | (obtain rfl : a₁ = b₁ := by omega
-       obtain rfl : a₃ = b₃ := by omega
-       rfl)
+  obtain rfl : a₁ = b₁ := (pairCode_fst_div ⟨a₁, a₂, a₃, a₄⟩).symm.trans <|
+    (congrArg (·.1 / 2) hab).trans (pairCode_fst_div _)
+  obtain rfl : a₃ = b₃ := (pairCode_snd_div ⟨a₁, a₂, a₃, a₄⟩).symm.trans <|
+    (congrArg (·.2 / 2) hab).trans (pairCode_snd_div _)
+  obtain ⟨h₂, h₄⟩ := Prod.mk.inj hab
+  simp only [Nat.add_left_cancel_iff, Bool.toNat_inj] at h₂ h₄
+  simp only [h₂, h₄]
 
 /-! ### Constraints after a deletion -/
 
@@ -240,9 +232,8 @@ theorem forall_reads_const {p : ℕ → Prop} (c : Bool) : ∀ y, (Lit.const c).
 
 /-- The literal of a node reads only that node. -/
 theorem forall_reads_node {p : ℕ → Prop} {t : ℕ} (ht : p t) (c : Bool) :
-    ∀ y, (⟨.node t, c⟩ : Lit).Reads y → p y := fun y hy => by
-  have hy' : y = t := by simpa [Lit.Reads] using hy.symm
-  exact hy' ▸ ht
+    ∀ y, (⟨.node t, c⟩ : Lit).Reads y → p y := fun _ hy =>
+  (by simpa [Lit.Reads] using hy.symm : _ = t) ▸ ht
 
 /-- Fixing a parameter preserves boundedness. -/
 theorem Bounded.fixConst {N : ℕ} {S : State n} (hB : Bounded N S) (w : ℕ) (b : Bool) :
@@ -284,10 +275,8 @@ theorem elim_mem_deleteConstraint {S : State n} {c c' : ℕ ⊕ ℕ} (hne : c' �
   · rcases c' with K | e'
     · exact Finset.mem_erase.2 ⟨fun h => hne (congrArg Sum.inl h), hc'⟩
     · exact hc'
-  · obtain ⟨v, ℓ, -, h⟩ | h := deleteConstraint_inr S e <;> rw [h] <;> rcases c' with K | e'
-    all_goals first
-      | exact hc'
-      | exact Finset.mem_erase.2 ⟨fun h => hne (congrArg Sum.inr h), hc'⟩
+  · obtain ⟨_, _, -, h⟩ | h := deleteConstraint_inr S e <;> rw [h] <;> rcases c' with K | e' <;>
+      first | exact hc' | exact Finset.mem_erase.2 ⟨fun h => hne (congrArg Sum.inr h), hc'⟩
 
 /-- Deleting a constraint preserves boundedness. -/
 theorem Bounded.deleteConstraint {N : ℕ} {S : State n} (hB : Bounded N S) {c : ℕ ⊕ ℕ}
@@ -325,11 +314,9 @@ and delete its first two children. -/
 private theorem freshEqn_eq_sup (S : State n) : S.freshEqn = S.eqns.sup (· + 1) := by
   unfold State.freshEqn
   split_ifs with hne
-  · apply le_antisymm
-    · exact Finset.le_sup (f := (· + 1)) (S.eqns.max'_mem hne)
-    · exact Finset.sup_le fun e he => by have := S.eqns.le_max' e he; omega
-  · rw [Finset.not_nonempty_iff_eq_empty.1 hne, Finset.sup_empty]
-    rfl
+  · exact le_antisymm (Finset.le_sup (f := (· + 1)) (S.eqns.max'_mem hne))
+      (Finset.sup_le fun e he => Nat.succ_le_succ (S.eqns.le_max' e he))
+  · simp [Finset.not_nonempty_iff_eq_empty.1 hne]
 
 private theorem foldl_alive (s : Finset ℕ) (alive : ℕ → Bool)
     (halive : ∀ e, alive e = decide (e ∈ s)) (k : ℕ) :
@@ -341,17 +328,14 @@ private theorem foldl_alive (s : Finset ℕ) (alive : ℕ → Bool)
     rw [List.range_succ, List.foldl_append, ih, List.foldl_cons, List.foldl_nil, halive]
     by_cases hk : k ∈ s
     · simp only [hk, decide_true, ↓reduceIte]
-      apply le_antisymm
-      · exact Finset.le_sup (f := (· + 1)) (Finset.mem_filter.2 ⟨hk, by omega⟩)
-      · exact Finset.sup_le fun e he => by have := (Finset.mem_filter.1 he).2; omega
+      exact le_antisymm (Finset.le_sup (f := (· + 1)) (Finset.mem_filter.2 ⟨hk, by omega⟩))
+        (Finset.sup_le fun e he => Nat.succ_le_succ (Nat.le_of_lt_succ (Finset.mem_filter.1 he).2))
     · simp only [hk, decide_false, Bool.false_eq_true, ↓reduceIte]
       congr 1
       ext e
-      simp only [Finset.mem_filter]
-      refine ⟨fun h => ⟨h.1, by omega⟩, fun h => ⟨h.1, ?_⟩⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.1 h.2 with h' | h'
-      · exact h'
-      · exact absurd (h' ▸ h.1) hk
+      simp only [Finset.mem_filter, Nat.lt_succ_iff]
+      exact ⟨fun ⟨he, h⟩ => ⟨he, Nat.le_of_lt h⟩,
+        fun ⟨he, h⟩ => ⟨he, lt_of_le_of_ne h fun h' => hk (h' ▸ he)⟩⟩
 
 namespace Rep
 
@@ -376,13 +360,13 @@ theorem testBit_alive (h : Rep N E P S) (e : ℕ) :
     (P.eqnRows.getD e 0).testBit (N + 1) = decide (e ∈ S.eqns) := by
   by_cases he : e < E
   · exact h.eqnRow_alive e he
-  · rw [List.getD_eq_default _ _ (by rw [h.eqnRows_length]; omega), Nat.zero_testBit]
+  · rw [List.getD_eq_default _ _ (h.eqnRows_length.symm ▸ Nat.le_of_not_lt he), Nat.zero_testBit]
     simpa using fun hm => he (Finset.mem_range.1 (h.eqns hm))
 
 /-- The packed reader search is the reader search `findReader` of `applyStep`. -/
 theorem pFindReader_eq (h : Rep N E P S) (G : ℕ) : pFindReader N G P = findReader S G := by
-  rw [findReader, find?_sort_eq_find?_range (N := N) fun _ hi =>
-    h.lt_of_mem_gates hi, pFindReader, ← h.gates]
+  rw [findReader, find?_sort_eq_find?_range (N := N) fun _ => h.lt_of_mem_gates, pFindReader,
+    ← h.gates]
   refine List.find?_congr rfl fun K _ => ?_
   by_cases hK : K ∈ S.gates
   · rw [h.gateRow K hK, rowReads_rowOf]
@@ -391,13 +375,11 @@ theorem pFindReader_eq (h : Rep N E P S) (G : ℕ) : pFindReader N G P = findRea
 
 /-- The packed fresh equation name is `State.freshEqn`. -/
 theorem pFreshEqn_eq (h : Rep N E P S) : pFreshEqn N E P = S.freshEqn := by
-  have halive := h.testBit_alive
-  have := foldl_alive S.eqns (fun e => (P.eqnRows.getD e 0).testBit (N + 1)) halive E
-  rw [freshEqn_eq_sup]
-  refine this.trans (congrArg (Finset.sup · (· + 1)) ?_)
+  rw [freshEqn_eq_sup, pFreshEqn, foldl_alive S.eqns _ h.testBit_alive E]
+  congr 1
   ext e
-  simp only [Finset.mem_filter]
-  exact ⟨fun h' => h'.1, fun he => ⟨he, Finset.mem_range.1 (h.eqns he)⟩⟩
+  exact ⟨fun h' => (Finset.mem_filter.1 h').1,
+    fun he => Finset.mem_filter.2 ⟨he, Finset.mem_range.1 (h.eqns he)⟩⟩
 
 /-- **Deleting a constraint.** On a bounded represented state, `pDeleteConstraint` represents
 `State.deleteConstraint` of a gate or of an equation of a bounded state. -/
@@ -405,64 +387,49 @@ theorem pDeleteConstraint (h : Rep N E P S) (hB : Bounded N S) {c : ℕ ⊕ ℕ}
     (hc : c.elim (· ∈ S.gates) (· ∈ S.eqns)) :
     Rep N E (Refuter4n.pDeleteConstraint N P c) (S.deleteConstraint c) := by
   rcases c with J | e
-  · change J ∈ S.gates at hc
-    have hrow : rowLit (P.gateRows.getD J ⟨0, 0, 0⟩) =
-        (argCode (S.gate J).lit.arg, (S.gate J).lit.neg.toNat) := by
-      rw [h.gateRow J hc, rowLit_rowOf]
-    change Rep N E (P.deleteGate N J (rowLit (P.gateRows.getD J ⟨0, 0, 0⟩)).1
-      (rowLit (P.gateRows.getD J ⟨0, 0, 0⟩)).2) (S.deleteGate J (S.gate J).lit)
-    rw [hrow]
+  · simp only [Refuter4n.pDeleteConstraint,
+      Cslib.Circuits.Boolean.AffineDisperserCore.State.deleteConstraint, h.gateRow J hc,
+      rowLit_rowOf]
     exact h.deleteGate hB (h.lt_of_mem_gates hc)
       fun y hy => hB.reads J hc y (Gate.reads_of_lit_reads hy)
-  · change e ∈ S.eqns at hc
-    have hw : ∀ i, (P.eqnRows.getD e 0).testBit i = (eqnWord N (S.eqn e) true).testBit i :=
-      fun i => by rw [h.eqnRow e hc]
-    have hT : ∀ j ∈ (S.eqn e).terms, j < N := hB.terms e hc
-    have hbit : ∀ i < N, (P.eqnRows.getD e 0).testBit i = decide (i ∈ (S.eqn e).terms) :=
-      fun i hi => by rw [hw, testBit_eqnWord]; simp [hi, show i ≠ N + 1 by omega]
-    have hrhs : (P.eqnRows.getD e 0).testBit N = (S.eqn e).rhs := by
-      rw [hw, testBit_eqnWord]; simp
-    have haux := h.testBit_aux
-    set A := (S.eqn e).terms.filter (· ∈ S.aux) with hA
+  · have hT := hB.terms e hc
+    have hbit {i : ℕ} (hi : i < N) :
+        (P.eqnRows.getD e 0).testBit i = decide (i ∈ (S.eqn e).terms) := by
+      rw [h.eqnRow e hc, testBit_eqnWord]
+      simp [hi, show i ≠ N + 1 by omega]
+    set A := (S.eqn e).terms.filter (· ∈ S.aux)
+    have hAN : ∀ i ∈ A, i < N := fun i hi => hT i (Finset.mem_of_mem_filter i hi)
     have hfindA : (List.range N).find?
         (fun i => (P.eqnRows.getD e 0).testBit i && P.aux.testBit i) =
         (List.range N).find? (fun i => decide (i ∈ A)) :=
       List.find?_congr rfl fun i hi => by
-        rw [hbit i (List.mem_range.1 hi), haux]
-        simp [hA]
-    have hAN : ∀ i ∈ A, i < N := fun i hi => hT i (Finset.mem_of_mem_filter i hi)
-    unfold Refuter4n.pDeleteConstraint pDeleteEqn
-    dsimp only
-    rw [hfindA]
-    change Rep N E _ (if hA : A.Nonempty then
-      if hR : ((S.eqn e).terms.erase (A.min' hA)).Nonempty then
-        S.deleteEqn e (A.min' hA) ⟨.node (((S.eqn e).terms.erase (A.min' hA)).min' hR),
-          (S.eqn e).rhs⟩
-      else S.deleteEqn e (A.min' hA) (Lit.const (S.eqn e).rhs)
-      else S.dropTrivialEqn e)
+        rw [hbit (List.mem_range.1 hi), h.testBit_aux]
+        simp [A]
+    have hrhs : (P.eqnRows.getD e 0).testBit N = (S.eqn e).rhs := by
+      rw [h.eqnRow e hc, testBit_eqnWord]
+      simp
+    simp only [Refuter4n.pDeleteConstraint, pDeleteEqn,
+      Cslib.Circuits.Boolean.AffineDisperserCore.State.deleteConstraint, hfindA]
     by_cases hne : A.Nonempty
     · rw [dite_eq_left hne, find?_range_eq_min' hAN hne]
-      have hv : A.min' hne < N := hAN _ (A.min'_mem hne)
-      set R := (S.eqn e).terms.erase (A.min' hne) with hR
+      set R := (S.eqn e).terms.erase (A.min' hne)
       have hRN : ∀ i ∈ R, i < N := fun i hi => hT i (Finset.mem_of_mem_erase hi)
       have hfindR : (List.range N).find?
           (fun i => (P.eqnRows.getD e 0).testBit i && i != A.min' hne) =
           (List.range N).find? (fun i => decide (i ∈ R)) :=
         List.find?_congr rfl fun i hi => by
-          rw [hbit i (List.mem_range.1 hi)]
-          by_cases him : i = A.min' hne <;> simp [hR, him]
+          rw [hbit (List.mem_range.1 hi)]
+          by_cases him : i = A.min' hne <;> simp [R, him]
       dsimp only
       rw [hfindR, hrhs]
       by_cases hRne : R.Nonempty
       · rw [dite_eq_left hRne, find?_range_eq_min' hRN hRne]
-        dsimp only
-        exact h.deleteEqn hB e (ℓ := ⟨.node (R.min' hRne), (S.eqn e).rhs⟩) hv
-          (forall_reads_node (p := (· < N)) (hRN _ (R.min'_mem hRne)) _)
+        exact h.deleteEqn hB e (ℓ := ⟨.node (R.min' hRne), (S.eqn e).rhs⟩)
+          (hAN _ (A.min'_mem hne)) (forall_reads_node (p := (· < N)) (hRN _ (R.min'_mem hRne)) _)
       · rw [dite_eq_right hRne, find?_range_eq_none_of_empty hRne]
-        dsimp only
-        exact h.deleteEqn hB e (ℓ := Lit.const (S.eqn e).rhs) hv (forall_reads_const _)
+        exact h.deleteEqn hB e (ℓ := Lit.const (S.eqn e).rhs)
+          (hAN _ (A.min'_mem hne)) (forall_reads_const _)
     · rw [dite_eq_right hne, find?_range_eq_none_of_empty hne]
-      dsimp only
       exact h.dropTrivialEqn e
 
 /-! ### Steps -/
@@ -510,22 +477,18 @@ theorem pFindPair_eq (h : Rep N E P S) (p : ℕ) : pFindPair N p P = findPair S 
 theorem pGetChildren_eq (h : Rep N E P S) {p : ℕ} (hp : p < N) :
     pGetChildren N E p P = getChildren S p := by
   unfold pGetChildren getChildren
-  rw [sort_eq_filter_range (N := N) fun _ hi =>
-      h.lt_of_mem_gates hi,
-    sort_eq_filter_range (N := E) fun e he => Finset.mem_range.1 (h.eqns he),
+  rw [sort_eq_filter_range (N := N) fun _ => h.lt_of_mem_gates,
+    sort_eq_filter_range (N := E) fun _ he => Finset.mem_range.1 (h.eqns he),
     List.filterMap_filter, List.filterMap_filter]
-  congr 1
-  · congr 1
-    funext J
-    by_cases hJ : J ∈ S.gates
+  refine congrArg₂ (· ++ ·) (List.filterMap_congr rfl fun J _ => ?_)
+    (List.filterMap_congr rfl fun e _ => ?_)
+  · by_cases hJ : J ∈ S.gates
     · rw [h.gateRow J hJ, rowReads_rowOf]
       simp [h.testBit_gates, hJ]
     · simp [h.testBit_gates, hJ]
-  · congr 1
-    funext e
-    by_cases he : e ∈ S.eqns
+  · by_cases he : e ∈ S.eqns
     · rw [h.eqnRow e he, testBit_eqnWord, testBit_eqnWord]
-      simp [he, hp, show ¬ N + 1 < N by omega, show p ≠ N + 1 by omega]
+      simp [he, hp, show p ≠ N + 1 by omega]
     · rw [h.testBit_alive]
       simp [he]
 
@@ -551,25 +514,21 @@ theorem applyStep_degeneratePair (h : Rep N E P S) (hS : S.Valid f) {p : ℕ} (h
   simp only [applyStep]
   rcases hf : findPair S p with _ | pr
   · exact h
-  · obtain ⟨hmem, -⟩ := findPair_spec hf
-    dsimp only
-    split_ifs with hd
-    · exact h.fixConst hB (h.partner_lt hS hmem p) _
-    · have hnd := nodup_getChildren S p
-      rcases hc : getChildren S p with _ | ⟨N₁, _ | ⟨N₂, rest⟩⟩
+  · dsimp only
+    split_ifs
+    · exact h.fixConst hB (h.partner_lt hS (findPair_spec hf).1 p) _
+    · rcases hc : getChildren S p with _ | ⟨N₁, _ | ⟨N₂, rest⟩⟩
       · exact h
       · exact h
-      · rw [hc] at hnd
-        have hB₁ := hB.fixConst p (pr.bias p)
-        -- fixing a parameter keeps the gates and the equations
-        have hm : ∀ c ∈ getChildren S p, c.elim (· ∈ (S.fixConst p (pr.bias p)).gates)
-            (· ∈ (S.fixConst p (pr.bias p)).eqns) := fun c hc' =>
+      · have hm {c} (hc' : c ∈ getChildren S p) :=
           elim_mem_of_mem_children (S := S) (mem_getChildren.1 hc')
-        have hm₁ := hm N₁ (by rw [hc]; simp)
-        have hm₂ := hm N₂ (by rw [hc]; simp)
-        have hne : N₂ ≠ N₁ := fun he => (List.nodup_cons.1 hnd).1 (by rw [← he]; simp)
-        exact ((h.fixConst hB hp (pr.bias p)).pDeleteConstraint hB₁ hm₁).pDeleteConstraint
-          (hB₁.deleteConstraint hm₁) (elim_mem_deleteConstraint hne hm₂)
+        have hm₁ := hm (hc ▸ List.mem_cons_self)
+        have hne : N₂ ≠ N₁ := fun he =>
+          (List.nodup_cons.1 (hc ▸ nodup_getChildren S p)).1 (he ▸ List.mem_cons_self)
+        exact ((h.fixConst hB hp (pr.bias p)).pDeleteConstraint
+            (hB.fixConst p _) hm₁).pDeleteConstraint
+          ((hB.fixConst p _).deleteConstraint hm₁)
+          (elim_mem_deleteConstraint hne (hm (hc ▸ by simp)))
 
 /-- **Pair creation.** On a bounded represented state, for a gate `G` whose first argument is
 the first member of no pair, the packed pair creation represents `applyStep` of
@@ -577,38 +536,25 @@ the first member of no pair, the packed pair creation represents `applyStep` of
 theorem applyStep_pairCreation (h : Rep N E P S) (hB : Bounded N S) {G : ℕ}
     (hG : G ∈ S.gates) (hfresh : ∀ t, (S.gate G).left = .node t → ∀ pr ∈ S.pairs, pr.fst ≠ t) :
     Rep N E (pPairCreation N G P) (applyStep S (.pairCreation G)) := by
-  have hGN : G < N := h.lt_of_mem_gates hG
   have hrow := h.gateRow G hG
-  rcases hgate : S.gate G with ⟨op, l, r⟩
-  rw [hgate] at hrow hfresh
-  have key : ∀ a b, (ttOf op).testBit (idx a b) = op a b := testBit_ttOf op
-  cases l with
-  | const b =>
-    have : ¬ 2 ≤ b.toNat := Nat.not_le.2 b.toNat_lt
-    simp only [pPairCreation, hrow, rowOf, argCode, this, false_and, ↓reduceIte]
-    simpa only [applyStep, hgate] using h
-  | node t₁ =>
-    cases r with
-    | const b =>
-      have : ¬ 2 ≤ b.toNat := Nat.not_le.2 b.toNat_lt
-      simp only [pPairCreation, hrow, rowOf, argCode, this, and_false, ↓reduceIte]
-      simpa only [applyStep, hgate] using h
-    | node t₂ =>
-      simp only [pPairCreation, hrow, rowOf, argCode, le_add_iff_nonneg_left, zero_le, and_self,
-        ↓reduceIte, key, Nat.add_sub_cancel, h.pFindReader_eq]
-      simp only [applyStep, hgate]
-      rcases hK : findReader S G with _ | K
-      · exact h
-      · obtain ⟨hKmem, hKp, -⟩ := findReader_spec hK
-        set α := decide (op true false = op true true)
-        set β := decide (op false true = op true true)
-        have hpr : (⟨t₁, α, t₂, β⟩ : ZeroPair) ∉ S.pairs := fun hm =>
-          hfresh t₁ rfl _ hm rfl
-        have h₁ := h.addPair hpr
-        have h₂ := h₁.deleteGate_const (hB.addPair _) hGN (op α β)
-        have hB₂ := (hB.addPair (⟨t₁, α, t₂, β⟩ : ZeroPair)).deleteGate G
-          (ℓ := Lit.const (op α β)) (forall_reads_const _)
-        exact h₂.pDeleteConstraint hB₂ (c := .inl K) (Finset.mem_erase.2 ⟨hKp, hKmem⟩)
+  rcases hgate : S.gate G with ⟨op, b | t₁, r⟩
+  · simpa only [pPairCreation, applyStep, hgate, hrow, rowOf, argCode, Nat.not_le.2 b.toNat_lt,
+      false_and, ↓reduceIte] using h
+  rcases r with c | t₂
+  · simpa only [pPairCreation, applyStep, hgate, hrow, rowOf, argCode, Nat.not_le.2 c.toNat_lt,
+      and_false, ↓reduceIte] using h
+  simp only [pPairCreation, applyStep, hgate, hrow, rowOf, argCode, le_add_iff_nonneg_left,
+    zero_le, and_self, ↓reduceIte, testBit_ttOf, Nat.add_sub_cancel, h.pFindReader_eq]
+  rcases hK : findReader S G with _ | K
+  · exact h
+  · obtain ⟨hKmem, hKp, -⟩ := findReader_spec hK
+    set pr : ZeroPair := ⟨t₁, decide (op true false = op true true), t₂,
+      decide (op false true = op true true)⟩
+    have hpr : pr ∉ S.pairs := fun hm => hfresh t₁ (by simp [hgate]) _ hm rfl
+    exact ((h.addPair hpr).deleteGate_const (hB.addPair pr) (h.lt_of_mem_gates hG)
+      (op pr.fstBias pr.sndBias)).pDeleteConstraint
+      ((hB.addPair pr).deleteGate G (forall_reads_const _)) (c := .inl K)
+      (Finset.mem_erase.2 ⟨hKp, hKmem⟩)
 
 end Rep
 

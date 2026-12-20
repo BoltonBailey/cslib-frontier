@@ -87,17 +87,13 @@ variable {n : ℕ}
 `c` at bit `N`. -/
 theorem maskOf_or_rhs {N : ℕ} {T : Finset ℕ} (hT : ∀ j ∈ T, j < N) (c : Bool) :
     maskOf T ||| (if c then 2 ^ N else 0) = rowWord (toDenseRow N T c) := by
-  apply Nat.eq_of_testBit_eq
-  intro i
-  have hif : (if c then 2 ^ N else 0).testBit i = (decide (i = N) && c) := by
-    cases c
-    · simp
-    · simp only [ite_true, Nat.testBit_two_pow, Bool.and_true]
-      exact decide_eq_decide.2 eq_comm
-  rw [Nat.testBit_or, testBit_maskOf, testBit_rowWord_toDenseRow, hif]
-  by_cases hi : i < N
-  · simp [hi, show i ≠ N by omega]
-  · simp [hi, show i ∉ T from fun hm => hi (hT i hm)]
+  refine Nat.eq_of_testBit_eq fun i => ?_
+  rw [Nat.testBit_or, testBit_maskOf, testBit_rowWord_toDenseRow]
+  rcases lt_trichotomy i N with hi | rfl | hi
+  · cases c <;> simp [hi, show N ≠ i by omega]
+  · cases c <;> simp [show i ∉ T from fun hm => lt_irrefl i (hT i hm)]
+  · cases c <;> simp [show ¬ i < N by omega, show i ≠ N by omega, show N ≠ i by omega,
+      show i ∉ T from fun hm => absurd (hT i hm) (by omega)]
 
 /-- `unitWord` is the packed dense row of `x_p = b`. -/
 theorem unitWord_eq {N p : ℕ} (hp : p < N) (b : Bool) :
@@ -159,20 +155,14 @@ private theorem forall_mem_filterMap_ite {α β : Type*} (l : List α) (q : α �
     (∀ r ∈ l.filterMap (fun x => if q x then some (g x) else none), R r) ↔
       ∀ x ∈ l, q x → R (g x) := by
   simp only [List.mem_filterMap]
-  refine ⟨fun H x hx hq => H _ ⟨x, hx, by simp [hq]⟩, ?_⟩
-  rintro H r ⟨x, hx, hr⟩
-  by_cases hq : q x
-  · rw [ite_eq_left hq] at hr
-    obtain rfl := Option.some.inj hr
-    exact H x hx hq
-  · rw [ite_eq_right hq] at hr
-    cases hr
+  refine ⟨fun H x hx hq => H _ ⟨x, hx, by simp [hq]⟩, fun H _ ⟨x, hx, hr⟩ => ?_⟩
+  by_cases hq : q x <;> simp only [hq, ↓reduceIte, Option.some.injEq, reduceCtorEq] at hr
+  exact hr ▸ H x hx hq
 
 private theorem width_auxRows (N E a : ℕ) (S : State n) (val : ℕ → Bool) :
     Width N (auxRows N E a S val) := by
-  unfold Width auxRows
-  rw [List.forall_mem_append, List.forall_mem_append, List.forall_mem_singleton,
-    forall_mem_filterMap_ite, forall_mem_filterMap_ite]
+  simp only [Width, auxRows, List.forall_mem_append, List.forall_mem_singleton,
+    forall_mem_filterMap_ite]
   exact ⟨⟨fun _ _ _ => by simp [toDenseRow], fun _ _ _ => by simp [toDenseRow]⟩,
     by simp [toDenseRow]⟩
 
@@ -181,24 +171,21 @@ private theorem holds_auxRows_iff {N E : ℕ} {S : State n} (hB : Bounded N S)
     (val v : ℕ → Bool) :
     Holds (auxRows N E a S val) ((List.range N).map v) ↔
       S.EqnsHold v ∧ (∀ p ∈ S.params, v p = val p) ∧ v a = false := by
-  unfold Holds auxRows
-  rw [List.forall_mem_append, List.forall_mem_append, List.forall_mem_singleton,
-    forall_mem_filterMap_ite, forall_mem_filterMap_ite, and_assoc]
-  have hsing : ∀ {q : ℕ}, q < N → ∀ i ∈ ({q} : Finset ℕ), i < N := fun hq i hi =>
-    (Finset.mem_singleton.1 hi) ▸ hq
-  refine and_congr ⟨fun H e he => ?_, fun H e _ he => ?_⟩
-    (and_congr ⟨fun H q hq => ?_, fun H q _ hq => ?_⟩ ?_)
-  · have := H e (List.mem_range.2 (hE e he)) he
-    rw [dot_toDenseRow (hB.terms e he)] at this
-    exact this
-  · rw [dot_toDenseRow (hB.terms e he)]
-    exact H e he
-  · have := H q (List.mem_range.2 (hp q hq)) hq
-    rwa [dot_toDenseRow (hsing (hp q hq)), Finset.sum_singleton] at this
-  · rw [dot_toDenseRow (hsing (hp q hq)), Finset.sum_singleton]
-    exact H q hq
-  · rw [dot_toDenseRow (hsing ha), Finset.sum_singleton]
-    rfl
+  simp only [Holds, auxRows, List.forall_mem_append, List.forall_mem_singleton,
+    forall_mem_filterMap_ite, and_assoc, List.mem_range]
+  have hdot {T : Finset ℕ} {c : Bool} (hT : ∀ i ∈ T, i < N) :
+      BitString.listDot (toDenseRow N T c).coeffs ((List.range N).map v) = (toDenseRow N T c).rhs ↔
+        (∑ i ∈ T, v i) = c :=
+    congrArg (· = c) (dot_toDenseRow hT c v) ▸ Iff.rfl
+  have hsing {q : ℕ} (hq : q < N) (c : Bool) :=
+    Finset.sum_singleton v q ▸ hdot (c := c) (T := {q}) fun _ hi => Finset.mem_singleton.1 hi ▸ hq
+  exact and_congr
+    ⟨fun H e he => (hdot (hB.terms e he)).1 (H e (hE e he) he),
+      fun H e _ he => (hdot (hB.terms e he)).2 (H e he)⟩
+    (and_congr
+      ⟨fun H q hq => (hsing (hp q hq) _).1 (H q (hp q hq) hq),
+        fun H q _ hq => (hsing (hp q hq) _).2 (H q hq)⟩
+      (hsing ha false))
 
 private theorem satisfiable_auxRows_iff {N E : ℕ} {S : State n} (hB : Bounded N S)
     (hE : ∀ e ∈ S.eqns, e < E) (hp : ∀ p ∈ S.params, p < N) {a : ℕ} (ha : a < N)
@@ -228,35 +215,24 @@ private theorem auxWords_eq (h : Rep N E P S) {a : ℕ} (ha : a < N)
       simp [hm]
     · simp [hm]
   · refine List.filterMap_congr rfl fun p hp => ?_
-    rw [h.testBit_params]
-    by_cases hm : p ∈ S.params
-    · simp [hm, unitWord_eq (List.mem_range.1 hp)]
-    · simp [hm]
+    by_cases hm : p ∈ S.params <;> simp [h.testBit_params, hm, unitWord_eq (List.mem_range.1 hp)]
 
 /-- **The packed oracle.** On a bounded well-formed represented state, `pEvaluateAux` is
 `evaluateAux` at every auxiliary variable and every parameter assignment. -/
 theorem pEvaluateAux_eq (h : Rep N E P S) (hB : Bounded N S) (hwf : S.WellFormed) {a : ℕ}
     (ha : a ∈ S.aux) (val : ℕ → Bool) : pEvaluateAux N E a P val = evaluateAux S a val := by
-  have haN : a < N := h.lt_of_mem_aux ha
-  have hE : ∀ e ∈ S.eqns, e < E := fun e he => Finset.mem_range.1 (h.eqns he)
-  have hp : ∀ p ∈ S.params, p < N := fun _ hp => h.lt_of_mem_params hp
+  have haN := h.lt_of_mem_aux ha
   obtain ⟨w, hw, hweq⟩ := hwf.solvable val
   have hd := decide_eq_cols ⟨N, auxRows N E a S val⟩ (width_auxRows N E a S val)
-  dsimp only at hd
-  rw [evaluateAux_eq hwf ha hw hweq, pEvaluateAux, h.auxWords_eq haN, ← hd]
-  have key : Cslib.Complexity.XORSAT.Dense.decide ⟨N, auxRows N E a S val⟩ = true ↔
-      w a = false := by
-    rw [Cslib.Complexity.XORSAT.Dense.decide_eq_true_iff, and_iff_right (width_auxRows N E a S val),
-      satisfiable_auxRows_iff hB hE hp haN]
-    exact ⟨fun ⟨v, hv, hvp, hva⟩ =>
-      hva ▸ hwf.unique w v (fun j hj => (hw j hj).trans (hvp j hj).symm) hweq hv a ha,
-      fun hwa => ⟨w, hweq, hw, hwa⟩⟩
-  cases hdq : Cslib.Complexity.XORSAT.Dense.decide ⟨N, auxRows N E a S val⟩
-  · cases hwa : w a
-    · exact absurd (key.2 hwa) (by rw [hdq]; decide)
-    · rfl
-  · rw [key.1 hdq]
-    rfl
+  rw [evaluateAux_eq hwf ha hw hweq, pEvaluateAux, h.auxWords_eq haN, ← hd, Bool.eq_iff_iff,
+    Bool.not_eq_true', Bool.eq_false_iff, ne_eq, Cslib.Complexity.XORSAT.Dense.decide_eq_true_iff,
+    and_iff_right (width_auxRows N E a S val),
+    satisfiable_auxRows_iff hB (fun _ he => Finset.mem_range.1 (h.eqns he))
+      (fun _ => h.lt_of_mem_params) haN]
+  exact ⟨fun H => Bool.eq_true_of_not_eq_false fun hwa => H ⟨w, hweq, hw, hwa⟩,
+    fun hwa ⟨v, hv, hvp, hva⟩ => by
+      have := hwf.unique w v (fun j hj => (hw j hj).trans (hvp j hj).symm) hweq hv a ha
+      simp [hwa, hva] at this⟩
 
 /-- **The packed affine representation.** On a bounded well-formed represented state,
 `pFindAffineRep` is `findAffineRep` at every auxiliary variable, with the representation set as
@@ -264,15 +240,11 @@ its mask. -/
 theorem pFindAffineRep_eq (h : Rep N E P S) (hB : Bounded N S) (hwf : S.WellFormed) {a : ℕ}
     (ha : a ∈ S.aux) :
     pFindAffineRep N E a P = ((findAffineRep S a).1, maskOf (findAffineRep S a).2) := by
-  have hev := h.pEvaluateAux_eq hB hwf ha
-  have hp : ∀ p ∈ S.params, p < N := fun _ hp => h.lt_of_mem_params hp
-  simp only [pFindAffineRep, findAffineRep, hev]
-  refine Prod.ext rfl ?_
-  dsimp only
-  refine (List.nodup_range.filter _).sum_map_eq_sum_of_mem_iff fun y => ?_
+  simp only [pFindAffineRep, findAffineRep, h.pEvaluateAux_eq hB hwf ha]
+  refine Prod.ext rfl ((List.nodup_range.filter _).sum_map_eq_sum_of_mem_iff fun y => ?_)
   simp only [List.mem_filter, List.mem_range, Finset.mem_filter, h.params,
     testBit_maskOf, Bool.and_eq_true, decide_eq_true_eq]
-  exact ⟨fun ⟨_, hy, hne⟩ => ⟨hy, hne⟩, fun ⟨hy, hne⟩ => ⟨hp y hy, hy, hne⟩⟩
+  exact ⟨fun ⟨_, hy, hne⟩ => ⟨hy, hne⟩, fun ⟨hy, hne⟩ => ⟨h.lt_of_mem_params hy, hy, hne⟩⟩
 
 end Rep
 
@@ -289,21 +261,15 @@ constant `c` and the mask of `T`: for `T` and `Q` below `N`, the packed row of
 that `Rep.swap` takes). -/
 theorem swapWord_eq {N x Q : ℕ} {T : Finset ℕ} (hT : ∀ j ∈ T, j < N) (hQ : Q < N) (c : Bool) :
     swapWord N x Q (c, maskOf T) = rowWord (toDenseRow N (symmDiff (T.erase x) {Q}) c) := by
-  have hsymm : ∀ j ∈ symmDiff (T.erase x) {Q}, j < N := fun j hj => by
-    rcases Finset.mem_symmDiff.1 hj with ⟨hj, -⟩ | ⟨hj, -⟩
-    · exact hT j (Finset.mem_of_mem_erase hj)
-    · exact Finset.mem_singleton.1 hj ▸ hQ
+  have hsymm : ∀ j ∈ symmDiff (T.erase x) {Q}, j < N := fun j hj =>
+    (Finset.mem_symmDiff.1 hj).elim (fun h => hT j (Finset.mem_of_mem_erase h.1))
+      fun h => Finset.mem_singleton.1 h.1 ▸ hQ
   rw [swapWord, ← maskOf_erase, ← maskOf_or_rhs hsymm c]
-  dsimp only
-  congr 1
-  apply Nat.eq_of_testBit_eq
-  intro i
+  refine congrArg (· ||| _) (Nat.eq_of_testBit_eq fun i => ?_)
   rw [Nat.testBit_xor, testBit_maskOf, testBit_maskOf, Nat.testBit_two_pow]
-  by_cases hQi : Q = i
-  · subst hQi
-    by_cases h1 : Q ∈ T.erase x <;> simp [h1, Finset.mem_symmDiff]
-  · have hiQ : i ≠ Q := Ne.symm hQi
-    by_cases h1 : i ∈ T.erase x <;> simp [h1, hQi, hiQ, Finset.mem_symmDiff]
+  rcases eq_or_ne Q i with rfl | hQi
+  · by_cases h1 : Q ∈ T.erase x <;> simp [h1, Finset.mem_symmDiff]
+  · by_cases h1 : i ∈ T.erase x <;> simp [h1, hQi, hQi.symm, Finset.mem_symmDiff]
 
 /-- `unitDelete` on the packed state: swap `x` with the least auxiliary variable whose packed
 representation mask has bit `x`, then drop the equation `e` and `x`. -/
@@ -330,24 +296,19 @@ theorem unitDelete (h : Rep N E P S) (hB : Bounded N S) (hwf : S.WellFormed) {x 
   have hfind : (List.range N).find?
       (fun Q => P.aux.testBit Q && (pFindAffineRep N E Q P).2.testBit x) =
       (S.aux.sort (· ≤ ·)).find? (fun Q => decide (x ∈ (findAffineRep S Q).2)) := by
-    rw [find?_sort_eq_find?_range (N := N) fun _ hi => h.lt_of_mem_aux hi,
-      ← h.aux]
+    rw [find?_sort_eq_find?_range (N := N) fun _ => h.lt_of_mem_aux, ← h.aux]
     refine List.find?_congr rfl fun Q _ => ?_
     by_cases hQ : Q ∈ S.aux
-    · have hbit : P.aux.testBit Q = true := (h.testBit_aux Q).trans (decide_eq_true hQ)
-      rw [hbit, h.pFindAffineRep_eq hB hwf hQ, testBit_maskOf]
-    · have hbit : P.aux.testBit Q = false := (h.testBit_aux Q).trans (decide_eq_false hQ)
-      simp [hbit]
+    · simp [h.testBit_aux, hQ, h.pFindAffineRep_eq hB hwf hQ]
+    · simp [h.testBit_aux, hQ]
   unfold pUnitDelete Cslib.Circuits.Boolean.AffineDisperser4n.unitDelete
   rw [hfind]
-  rcases hQ : (S.aux.sort (· ≤ ·)).find? (fun Q => decide (x ∈ (findAffineRep S Q).2))
-    with _ | Q
+  rcases hQ : (S.aux.sort (· ≤ ·)).find? (fun Q => decide (x ∈ (findAffineRep S Q).2)) with _ | Q
   · exact h
   · have hQaux : Q ∈ S.aux := (Finset.mem_sort _).1 (List.mem_of_find?_eq_some hQ)
-    have hQN : Q < N := h.lt_of_mem_aux hQaux
     dsimp only
-    rw [h.pFindAffineRep_eq hB hwf hQaux, swapWord_eq (h.rep_lt hwf hQaux) hQN]
-    exact (h.swap hx hQN (h.rep_lt hwf hQaux) _).dropEqn e x
+    rw [h.pFindAffineRep_eq hB hwf hQaux, swapWord_eq (h.rep_lt hwf hQaux) (h.lt_of_mem_aux hQaux)]
+    exact (h.swap hx (h.lt_of_mem_aux hQaux) (h.rep_lt hwf hQaux) _).dropEqn e x
 
 /-- **`(D4)`.** The packed unit deletion of `x` below `N` represents `applyStep` of
 `.deleteUnitParam x e`. -/
@@ -405,29 +366,21 @@ variable {N E : ℕ} {P : PackedState} {S : State n} {f : BooleanFunction n}
 
 /-- The packed auxiliary arguments of a gate are `auxArgs`. -/
 theorem pAuxArgs_eq (h : Rep N E P S) (g : Gate) : pAuxArgs P (rowOf g) = auxArgs S g := by
-  obtain ⟨op, l, r⟩ := g
-  have haux := h.testBit_aux
-  cases l with
-  | const b =>
-    have : ¬ 2 ≤ b.toNat := Nat.not_le.2 b.toNat_lt
-    simp [pAuxArgs, auxArgs, rowOf, argCode, this]
-  | node u =>
-    cases r with
-    | const b =>
-      have : ¬ 2 ≤ b.toNat := Nat.not_le.2 b.toNat_lt
-      simp [pAuxArgs, auxArgs, rowOf, argCode, this]
-    | node v =>
-      simp only [pAuxArgs, auxArgs, rowOf, argCode, le_add_iff_nonneg_left, zero_le, and_self,
-        ↓reduceIte, Nat.add_sub_cancel, haux]
-      by_cases hu : u ∈ S.aux <;> by_cases hv : v ∈ S.aux <;> simp [hu, hv]
+  rcases g with ⟨op, b | u, r⟩
+  · simp [pAuxArgs, auxArgs, rowOf, argCode, Nat.not_le.2 b.toNat_lt]
+  rcases r with c | v
+  · simp [pAuxArgs, auxArgs, rowOf, argCode, Nat.not_le.2 c.toNat_lt]
+  simp only [pAuxArgs, auxArgs, rowOf, argCode, le_add_iff_nonneg_left, zero_le, and_self,
+    ↓reduceIte, Nat.add_sub_cancel, h.testBit_aux]
+  by_cases hu : u ∈ S.aux <;> by_cases hv : v ∈ S.aux <;> simp [hu, hv]
 
 /-- The packed pairing test is `State.Paired`. -/
 theorem pPaired_eq (h : Rep N E P S) (y : ℕ) : pPaired P y = decide (S.Paired y) := by
   obtain ⟨l, -, hS, hP⟩ := h.pairs
   rw [pPaired, hP, List.any_map, Bool.eq_iff_iff, List.any_eq_true, decide_eq_true_eq]
-  simp only [Function.comp_apply, pairAvoids, pairCode, ← Nat.bit_val, Nat.bit_div_two, bne,
+  simp only [Function.comp_apply, pairAvoids, pairCode_fst_div, pairCode_snd_div, bne,
     Bool.not_and, Bool.not_not, Bool.or_eq_true, beq_iff_eq]
-  refine ⟨fun ⟨pr, hpr, hc⟩ => ⟨pr, hS ▸ List.mem_toFinset.2 hpr, hc⟩,
+  exact ⟨fun ⟨pr, hpr, hc⟩ => ⟨pr, hS ▸ List.mem_toFinset.2 hpr, hc⟩,
     fun ⟨pr, hpr, hc⟩ => ⟨pr, List.mem_toFinset.1 (hS ▸ hpr), hc⟩⟩
 
 /-- **Swapping an auxiliary argument.** On a valid represented state, for a gate `G` of the
@@ -435,77 +388,53 @@ state, the packed `.swapAuxIn` step represents `applyStep` of `.swapAuxIn G`. -/
 theorem applyStep_swapAuxIn (h : Rep N E P S) (hS : S.Valid f) {G : ℕ} (hG : G ∈ S.gates) :
     Rep N E (pSwapAuxIn N E G P) (applyStep S (.swapAuxIn G)) := by
   have hB := h.bounded hS
-  have hGN : G < N := h.lt_of_mem_gates hG
   have hrow := h.gateRow G hG
-  unfold pSwapAuxIn
-  simp only [applyStep]
-  rw [hrow, h.pAuxArgs_eq]
+  simp only [pSwapAuxIn, applyStep, hrow, h.pAuxArgs_eq]
   rcases hargs : auxArgs S (S.gate G) with _ | ⟨a, b⟩
   · exact h
-  · -- `a` is an auxiliary variable and `b` the other argument of `G`
-    have hab : a ∈ S.aux ∧ ((S.gate G).Reads a ∧ (S.gate G).Reads b) := by
-      rcases hg : S.gate G with ⟨op, l, r⟩
-      rw [hg] at hargs
-      cases l with
-      | const _ => simp [auxArgs] at hargs
-      | node u =>
-        cases r with
-        | const _ => simp [auxArgs] at hargs
-        | node v =>
-          simp only [auxArgs] at hargs
-          split_ifs at hargs with hu hv
-          · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hargs)
-            exact ⟨hu, .inl rfl, .inr rfl⟩
-          · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hargs)
-            exact ⟨hv, .inr rfl, .inl rfl⟩
-    obtain ⟨ha, hra, hrb⟩ := hab
-    have haN : a < N := hB.reads G hG a hra
-    have hbN : b < N := hB.reads G hG b hrb
+  · obtain ⟨ha, hra, hrb⟩ : a ∈ S.aux ∧ (S.gate G).Reads a ∧ (S.gate G).Reads b := by
+      rcases hg : S.gate G with ⟨op, _ | u, _ | v⟩ <;>
+        simp only [auxArgs, hg, reduceCtorEq] at hargs
+      split_ifs at hargs with hu hv <;> cases hargs
+      · exact ⟨hu, .inl rfl, .inr rfl⟩
+      · exact ⟨hv, .inr rfl, .inl rfl⟩
+    have haN := hB.reads G hG a hra
+    have hbN := hB.reads G hG b hrb
     have hT := h.rep_lt hS.wf ha
-    dsimp only
-    rw [h.pFindAffineRep_eq hB hS.wf ha]
-    dsimp only
+    simp only [h.pFindAffineRep_eq hB hS.wf ha]
     set c := (findAffineRep S a).1
     set T := (findAffineRep S a).2
     have hsub : clearBit (maskOf T) b = 0 ↔ T ⊆ {b} := by
       rw [← maskOf_erase, maskOf_eq_zero_iff, Finset.erase_eq_empty_iff,
         Finset.subset_singleton_iff]
-    have hzero : maskOf T = 0 ↔ T = ∅ := maskOf_eq_zero_iff T
     by_cases hTb : T ⊆ {b}
     · rw [ite_eq_left (hsub.2 hTb), ite_eq_left hTb]
-      set ℓ : Lit := if T = ∅ then Lit.const c else ⟨.node b, c⟩ with hℓdef
-      obtain ⟨hla, hln, hℓ⟩ : (if maskOf T = 0 then c.toNat else b + 2) = argCode ℓ.arg ∧
+      set ℓ : Lit := if T = ∅ then Lit.const c else ⟨.node b, c⟩
+      have hℓ : (if maskOf T = 0 then c.toNat else b + 2) = argCode ℓ.arg ∧
           (if maskOf T = 0 then 0 else c.toNat) = ℓ.neg.toNat ∧ ∀ y, ℓ.Reads y → y < N := by
-        by_cases hT0 : T = ∅
-        · simp only [ite_eq_left (hzero.2 hT0)]
-          exact ⟨by simp [hℓdef, hT0, Lit.const, argCode], by simp [hℓdef, hT0, Lit.const],
-            fun y hy => by simp [hℓdef, hT0, Lit.Reads, Lit.const] at hy⟩
-        · simp only [ite_eq_right (mt hzero.1 hT0)]
-          refine ⟨by simp [hℓdef, hT0, argCode], by simp [hℓdef, hT0], fun y hy => ?_⟩
-          have : y = b := by simpa [hℓdef, hT0, Lit.Reads] using hy.symm
-          exact this ▸ hbN
-      rw [hla, hln, substRow_rowOf, rowLit_rowOf]
-      exact h.deleteGate hB hGN fun y hy =>
+        by_cases hT0 : T = ∅ <;>
+          simp [ℓ, hT0, maskOf_eq_zero_iff, Lit.const, argCode, Lit.Reads, hbN]
+      rw [hℓ.1, hℓ.2.1, substRow_rowOf, rowLit_rowOf]
+      exact h.deleteGate hB (h.lt_of_mem_gates hG) fun y hy =>
         (Gate.reads_of_reads_subst (Gate.reads_of_lit_reads hy)).elim
-          (fun hy' => hB.reads G hG y hy') fun hy' => hℓ y hy'.2
+          (hB.reads G hG y) fun hy' => hℓ.2.2 y hy'.2
     · rw [ite_eq_right (mt hsub.1 hTb), ite_eq_right hTb]
       have hfind : (List.range N).find? (fun y => (maskOf T).testBit y && (y != b) &&
           P.params.testBit y && !pPaired P y) =
           (T.sort (· ≤ ·)).find? (fun y => decide (y ≠ b ∧ y ∈ S.unpaired)) := by
         rw [find?_sort_eq_find?_range (N := N) hT]
         refine List.find?_congr rfl fun y _ => ?_
-        rw [h.testBit_params, h.pPaired_eq]
         by_cases hyT : y ∈ T
-        · have hyp : y ∈ S.params := (findAffineRep_spec hS.wf ha).1 hyT
-          by_cases hyb : y = b <;> simp [hyT, hyb, hyp, State.unpaired]
+        · by_cases hyb : y = b <;>
+            simp [h.testBit_params, h.pPaired_eq, hyT, hyb, (findAffineRep_spec hS.wf ha).1 hyT,
+              State.unpaired]
         · simp [hyT]
       rw [hfind]
       rcases hy : (T.sort (· ≤ ·)).find? (fun y => decide (y ≠ b ∧ y ∈ S.unpaired)) with _ | y
       · exact h
-      · have hyT : y ∈ T := (Finset.mem_sort _).1 (List.mem_of_find?_eq_some hy)
-        dsimp only
-        rw [swapWord_eq hT haN]
-        exact h.swap (hT y hyT) haN hT c
+      · dsimp only
+        exact (swapWord_eq hT haN c).symm ▸
+          h.swap (hT y ((Finset.mem_sort _).1 (List.mem_of_find?_eq_some hy))) haN hT c
 
 end Rep
 
