@@ -23,7 +23,6 @@ import Mathlib.Analysis.SpecialFunctions.Gamma.Beta
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Hansen's Inequality, Hansen–Pedersen's Operator Jensen Inequality, and Löwner–Heinz
@@ -141,6 +140,18 @@ private theorem integrableOn_conjTranspose_mul_mul (A : Matrix m n 𝕜) {F : �
   (⟨conjLinearMap A, (conjLinearMap A).continuous_of_finiteDimensional⟩ :
     Matrix m m 𝕜 →L[ℝ] Matrix n n 𝕜).integrable_comp hF
 
+omit [Fintype n] [DecidableEq m] [DecidableEq n] in
+private lemma nonneg_conj {T : Matrix m m 𝕜} (hT : 0 ≤ T) (A : Matrix m n 𝕜) :
+    0 ≤ Aᴴ * T * A := by
+  simpa only [Matrix.mul_zero, Matrix.zero_mul] using conj_le_conj hT A
+
+omit [Fintype m] [DecidableEq m] [Fintype k] [DecidableEq k] in
+private lemma spectrum_zero_subset {I : Set ℝ} (h0 : (0 : ℝ) ∈ I) :
+    spectrum ℝ (0 : Matrix n n 𝕜) ⊆ I := by
+  simpa only [map_zero] using
+    (CFC.spectrum_algebraMap_subset (R := ℝ) (A := Matrix n n 𝕜) (0 : ℝ)).trans
+      (Set.singleton_subset_iff.mpr h0)
+
 end Helpers
 
 /-! ### Resolvent kernel -/
@@ -149,15 +160,18 @@ section Resolvent
 
 variable {m n 𝕜 : Type*} [Fintype m] [Fintype n] [DecidableEq m] [DecidableEq n] [RCLike 𝕜]
 
+omit [Fintype m] [DecidableEq m] [Fintype n] in
+private lemma posDef_add_smul_one {T : Matrix n n 𝕜} (hT : 0 ≤ T) {s : ℝ} (hs : 0 < s) :
+    (T + s • (1 : Matrix n n 𝕜)).PosDef :=
+  PosDef.posSemidef_add (Matrix.nonneg_iff_posSemidef.mp hT) (PosDef.one.smul hs)
+
 omit [Fintype m] [DecidableEq m] in
 /-- Monotonicity of the resolvent inverse kernel: for `0 ≤ A ≤ B` and `0 < s`,
 `(B + s • 1)⁻¹ ≤ (A + s • 1)⁻¹`. -/
 theorem add_smul_one_inv_le_add_smul_one_inv {A B : Matrix n n 𝕜}
     (hA : 0 ≤ A) (hAB : A ≤ B) {s : ℝ} (hs : 0 < s) :
     (B + s • (1 : Matrix n n 𝕜))⁻¹ ≤ (A + s • (1 : Matrix n n 𝕜))⁻¹ :=
-  inv_le_inv_of_le
-    (PosDef.posSemidef_add (Matrix.nonneg_iff_posSemidef.mp hA) (PosDef.one.smul hs))
-    (add_le_add_left hAB _)
+  inv_le_inv_of_le (posDef_add_smul_one hA hs) (add_le_add_left hAB _)
 
 omit [Fintype m] [DecidableEq m] in
 /-- Operator monotonicity of `t ↦ t / (t + s)` on positive semidefinite matrices for `0 < s`. -/
@@ -175,12 +189,9 @@ theorem hansen_div_add {T : Matrix m m 𝕜} (hT : 0 ≤ T) {A : Matrix m n 𝕜
     {s : ℝ} (hs : 0 < s) :
     Aᴴ * cfc (fun t : ℝ => t / (t + s)) T * A ≤
       cfc (fun t : ℝ => t / (t + s)) (Aᴴ * T * A) := by
-  have hATA : 0 ≤ Aᴴ * T * A := Matrix.nonneg_iff_posSemidef.mpr
-    ((Matrix.nonneg_iff_posSemidef.mp hT).conjTranspose_mul_mul_same A)
-  have hTs : (T + s • (1 : Matrix m m 𝕜)).PosDef :=
-    PosDef.posSemidef_add (Matrix.nonneg_iff_posSemidef.mp hT) (PosDef.one.smul hs)
-  have hBs : (Aᴴ * T * A + s • (1 : Matrix n n 𝕜)).PosDef :=
-    PosDef.posSemidef_add (Matrix.nonneg_iff_posSemidef.mp hATA) (PosDef.one.smul hs)
+  have hATA : 0 ≤ Aᴴ * T * A := nonneg_conj hT A
+  have hTs := posDef_add_smul_one hT hs
+  have hBs := posDef_add_smul_one hATA hs
   let : Invertible (T + s • (1 : Matrix m m 𝕜)) := hTs.isUnit.invertible
   let : Invertible (Aᴴ * T * A + s • (1 : Matrix n n 𝕜)) := hBs.isUnit.invertible
   let M1 : Matrix (n ⊕ n) (n ⊕ n) 𝕜 :=
@@ -188,49 +199,31 @@ theorem hansen_div_add {T : Matrix m m 𝕜} (hT : 0 ≤ T) {A : Matrix m n 𝕜
       fromBlocks (T + s • (1 : Matrix m m 𝕜)) 1 1 (T + s • (1 : Matrix m m 𝕜))⁻¹ *
       fromBlocks A 0 0 A
   have hM1 : M1.PosSemidef := PosSemidef.conjTranspose_mul_mul_same
-    (by
-      simpa only [conjTranspose_one] using
-        (PosDef.fromBlocks₁₁ (1 : Matrix m m 𝕜) (T + s • (1 : Matrix m m 𝕜))⁻¹ hTs).mpr (by
-          simp only [conjTranspose_one, one_mul, mul_one, sub_self, PosSemidef.zero]))
-    (fromBlocks A 0 0 A)
+    (by simpa only [conjTranspose_one] using
+      (PosDef.fromBlocks₁₁ (1 : Matrix m m 𝕜) _ hTs).mpr (by simp [PosSemidef.zero])) _
   let H : Matrix n n 𝕜 := 1 - Aᴴ * A
   let P2 : Matrix (n ⊕ n) (n ⊕ n) 𝕜 := fromBlocks (s • (1 : Matrix n n 𝕜)) 1 0 0
   let M2 : Matrix (n ⊕ n) (n ⊕ n) 𝕜 := s⁻¹ • (P2ᴴ * fromBlocks H 0 0 0 * P2)
-  have hM2 : M2.PosSemidef := Matrix.nonneg_iff_posSemidef.mp <| smul_nonneg (inv_nonneg.mpr hs.le)
-    (Matrix.nonneg_iff_posSemidef.mpr
-      ((Matrix.fromBlocks_posSemidef_diagonal _ _ (Matrix.le_iff.mp hA)
-        (PosSemidef.zero : (0 : Matrix n n 𝕜).PosSemidef)).conjTranspose_mul_mul_same P2))
+  have hM2 : M2.PosSemidef :=
+    ((Matrix.fromBlocks_posSemidef_diagonal _ _
+      (Matrix.le_iff.mp hA) .zero).conjTranspose_mul_mul_same P2).smul (inv_nonneg.mpr hs.le)
   have hsum : M1 + M2 = fromBlocks (Aᴴ * T * A + s • 1) 1 1
       (Aᴴ * (T + s • 1)⁻¹ * A + s⁻¹ • H) := by
-    have hM1_blk : M1 = fromBlocks (Aᴴ * T * A + s • (Aᴴ * A)) (Aᴴ * A) (Aᴴ * A)
-        (Aᴴ * (T + s • 1)⁻¹ * A) := by
-      simp only [M1, Matrix.fromBlocks_conjTranspose, Matrix.fromBlocks_multiply,
-        Matrix.conjTranspose_zero, Matrix.zero_mul, Matrix.mul_zero, add_zero, zero_add,
-        Matrix.one_mul, Matrix.mul_add, Matrix.add_mul, Matrix.mul_smul, Matrix.smul_mul,
-        Matrix.mul_assoc, smul_zero]
-    have hM2_blk : M2 = fromBlocks (s • H) H H (s⁻¹ • H) := by
-      simp only [M2, P2, Matrix.fromBlocks_conjTranspose, Matrix.fromBlocks_multiply,
-        Matrix.conjTranspose_zero, conjTranspose_one, conjTranspose_smul, star_trivial,
-        Matrix.mul_zero, add_zero, Matrix.mul_one, Matrix.one_mul, Matrix.mul_smul,
-        Matrix.smul_mul, Matrix.fromBlocks_smul, smul_smul, inv_mul_cancel₀ hs.ne', one_smul,
-        inv_mul_cancel_left₀ hs.ne']
-    rw [hM1_blk, hM2_blk, fromBlocks_add]
+    simp only [M1, M2, P2, fromBlocks_conjTranspose, fromBlocks_multiply, fromBlocks_smul,
+      fromBlocks_add, conjTranspose_zero, conjTranspose_one, conjTranspose_smul, star_trivial,
+      Matrix.zero_mul, Matrix.mul_zero, add_zero, zero_add, Matrix.one_mul, Matrix.mul_one,
+      Matrix.mul_add, Matrix.add_mul, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_assoc,
+      smul_zero, smul_smul, inv_mul_cancel₀ hs.ne', inv_mul_cancel_left₀ hs.ne', one_smul]
     congr 1 <;> simp only [H, smul_sub, add_assoc, add_sub_cancel]
   have hschur := (PosDef.fromBlocks₁₁ (1 : Matrix n n 𝕜)
-    (Aᴴ * (T + s • 1)⁻¹ * A + s⁻¹ • H) hBs).mp <| by
-      simpa only [conjTranspose_one] using hsum ▸ hM1.add hM2
-  simp only [conjTranspose_one, one_mul, mul_one] at hschur
-  have hsmul := smul_le_smul_of_nonneg_left (Matrix.le_iff.mpr hschur) hs.le
-  rw [smul_add, smul_smul, mul_inv_cancel₀ hs.ne', one_smul] at hsmul
-  rw [cfc_div_add_eq hT hs, cfc_div_add_eq hATA hs, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one,
-    Matrix.mul_smul, Matrix.smul_mul]
-  rw [Matrix.le_iff] at hsmul ⊢
-  have heq : 1 - s • (Aᴴ * T * A + s • (1 : Matrix n n 𝕜))⁻¹ -
-      (Aᴴ * A - s • (Aᴴ * (T + s • 1)⁻¹ * A)) =
-      s • (Aᴴ * (T + s • 1)⁻¹ * A) + H - s • (Aᴴ * T * A + s • 1)⁻¹ := by
-    simp only [H]
-    abel
-  simpa only [heq] using hsmul
+    (Aᴴ * (T + s • 1)⁻¹ * A + s⁻¹ • H) hBs).mp
+    (by simpa only [conjTranspose_one] using hsum ▸ hM1.add hM2)
+  rw [cfc_div_add_eq hT hs, cfc_div_add_eq hATA hs, Matrix.le_iff]
+  convert hschur.smul hs.le using 1
+  simp only [H, conjTranspose_one, Matrix.one_mul, Matrix.mul_one, smul_add, smul_sub, smul_smul,
+    mul_inv_cancel₀ hs.ne', one_smul, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_smul,
+    Matrix.smul_mul]
+  abel
 
 end Resolvent
 
@@ -251,10 +244,8 @@ private theorem concave_of_fin {I : Set ℝ} {f : ℝ → ℝ}
     (hBI : spectrum ℝ B ⊆ I) ⦃a b : ℝ⦄ (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : a + b = 1) :
     a • cfc f A + b • cfc f B ≤ cfc f (a • A + b • B) := by
   let e := Fintype.equivFin n
-  have hA' : (A.reindex e e).IsHermitian := hA.submatrix e.symm
-  have hB' : (B.reindex e e).IsHermitian := hB.submatrix e.symm
-  have h := hconc _ hA' hB'
-    (by rwa [spectrum_reindex]) (by rwa [spectrum_reindex]) ha hb hab
+  have h := hconc _ (A := A.reindex e e) (B := B.reindex e e) (hA.submatrix e.symm)
+    (hB.submatrix e.symm) (by rwa [spectrum_reindex]) (by rwa [spectrum_reindex]) ha hb hab
   rw [cfc_reindex e f hA, cfc_reindex e f hB,
     show a • A.reindex e e + b • B.reindex e e = (a • A + b • B).reindex e e from rfl,
     cfc_reindex e f ((hA.smul (IsSelfAdjoint.all a)).add (hB.smul (IsSelfAdjoint.all b)))] at h
@@ -284,9 +275,8 @@ private theorem isometry_of_concave {I : Set ℝ} {f : ℝ → ℝ}
     {T : Matrix m m 𝕜} (hT : T.IsHermitian) (hTI : spectrum ℝ T ⊆ I) {V : Matrix m n 𝕜}
     (hV : Vᴴ * V = 1) : Vᴴ * cfc f T * V ≤ cfc f (Vᴴ * T * V) := by
   let R : Matrix m m 𝕜 := (2 : ℝ) • (V * Vᴴ) - 1
-  have hRh : Rᴴ = R := by
-    simp only [R, conjTranspose_sub, conjTranspose_smul, star_trivial, conjTranspose_mul,
-      conjTranspose_conjTranspose, conjTranspose_one]
+  have hRh : Rᴴ = R :=
+    (((isHermitian_mul_conjTranspose_self V).smul (IsSelfAdjoint.all _)).sub isHermitian_one).eq
   have hP : V * Vᴴ * (V * Vᴴ) = V * Vᴴ := by
     rw [Matrix.mul_assoc, ← Matrix.mul_assoc Vᴴ, hV, Matrix.one_mul]
   have hRR : Rᴴ * R = 1 := by
@@ -299,25 +289,24 @@ private theorem isometry_of_concave {I : Set ℝ} {f : ℝ → ℝ}
     module
   have hVR : Vᴴ * R = Vᴴ := by
     simpa only [conjTranspose_mul, hRh] using congrArg conjTranspose hRV
-  have hR2 : R * Rᴴ = 1 := by simpa only [hRh] using hRR
   have hRT := isHermitian_conjTranspose_mul_mul R hT
-  have h := hconc hT hRT hTI ((spectrum_unitary_conj R hRR hR2 T).symm ▸ hTI)
-    (a := 1 / 2) (b := 1 / 2) (by norm_num) (by norm_num) (by norm_num)
-  rw [← cfc_unitary_conj R hRR hR2 f hT] at h
-  have hcomp (X : Matrix m m 𝕜) :
-      Vᴴ * ((1 / 2 : ℝ) • X + (1 / 2 : ℝ) • (Rᴴ * X * R)) * V = Vᴴ * X * V := by
+  have hcomp : Vᴴ * ((1 / 2 : ℝ) • cfc f T + (1 / 2 : ℝ) • (Rᴴ * cfc f T * R)) * V =
+      Vᴴ * cfc f T * V := by
     simp only [hRh, Matrix.mul_add, Matrix.add_mul, Matrix.mul_smul, Matrix.smul_mul,
       ← Matrix.mul_assoc, hVR]
     simp only [Matrix.mul_assoc, hRV]
     module
   have hQV : ((1 / 2 : ℝ) • T + (1 / 2 : ℝ) • (Rᴴ * T * R)) * V = V * (Vᴴ * T * V) := by
-    simp only [hRh, Matrix.add_mul, Matrix.smul_mul, Matrix.mul_assoc, hRV]
-    simp only [R, Matrix.sub_mul, Matrix.smul_mul, Matrix.one_mul, Matrix.mul_assoc]
+    simp only [hRh, Matrix.add_mul, Matrix.smul_mul, Matrix.mul_assoc, hRV, R, Matrix.sub_mul,
+      Matrix.one_mul]
     module
-  have h' := (Matrix.le_iff.mp h).conjTranspose_mul_mul_same V
-  rw [Matrix.mul_sub, Matrix.sub_mul, hcomp, conjTranspose_mul_cfc_mul_of_mul_eq f hV
-    ((hT.smul (IsSelfAdjoint.all _)).add (hRT.smul (IsSelfAdjoint.all _))) hQV] at h'
-  exact Matrix.le_iff.mpr h'
+  have hRR' : R * Rᴴ = 1 := by simpa only [hRh] using hRR
+  have h' := conj_le_conj (hconc hT hRT hTI
+    ((spectrum_unitary_conj R hRR hRR' T).symm ▸ hTI)
+    (a := 1 / 2) (b := 1 / 2) (by norm_num) (by norm_num) (by norm_num)) V
+  rwa [← cfc_unitary_conj R hRR hRR' f hT, hcomp,
+    conjTranspose_mul_cfc_mul_of_mul_eq f hV
+      ((hT.smul (IsSelfAdjoint.all _)).add (hRT.smul (IsSelfAdjoint.all _))) hQV] at h'
 
 omit [Fintype k] [DecidableEq k] in
 /-- The projection inequality in all `Fin d` dimensions gives the isometry inequality, by
@@ -331,24 +320,18 @@ private theorem isometry_of_proj {I : Set ℝ} {f : ℝ → ℝ}
   have hPTP : (V * Vᴴ * T * (V * Vᴴ)).IsHermitian := by
     simpa only [conjTranspose_mul, conjTranspose_conjTranspose] using
       isHermitian_conjTranspose_mul_mul (V * Vᴴ) hT
-  have hmul (X Y : Matrix m m 𝕜) :
-      (X * Y).reindex e e = X.reindex e e * Y.reindex e e := by
+  have hmul (X Y : Matrix m m 𝕜) : (X * Y).reindex e e = X.reindex e e * Y.reindex e e := by
     simp only [reindex_apply, Matrix.submatrix_mul_equiv]
-  have hT' : (T.reindex e e).IsHermitian := hT.submatrix e.symm
-  have hV' : ((V * Vᴴ).reindex e e).IsHermitian :=
-    (isHermitian_mul_conjTranspose_self V).submatrix e.symm
-  have h := hproj _ hT' (by rwa [spectrum_reindex]) hV'
+  have h := hproj _ (T := T.reindex e e) (P := (V * Vᴴ).reindex e e) (hT.submatrix e.symm)
+    (by rwa [spectrum_reindex]) ((isHermitian_mul_conjTranspose_self V).submatrix e.symm)
     (by rw [← hmul, Matrix.mul_assoc, ← Matrix.mul_assoc Vᴴ, hV, Matrix.one_mul])
   simp only [cfc_reindex e f hT, ← hmul] at h
   rw [cfc_reindex e f hPTP, reindex_le_reindex_iff] at h
-  have hc (X : Matrix m m 𝕜) : Vᴴ * (V * Vᴴ * X * (V * Vᴴ)) * V = Vᴴ * X * V := by
-    simp only [← Matrix.mul_assoc, hV, Matrix.one_mul]
-    simp only [Matrix.mul_assoc, hV, Matrix.mul_one]
-  have hMV : (V * Vᴴ * T * (V * Vᴴ)) * V = V * (Vᴴ * T * V) := by
-    simp only [Matrix.mul_assoc, hV, Matrix.mul_one]
-  have h' := (Matrix.le_iff.mp h).conjTranspose_mul_mul_same V
-  rw [Matrix.mul_sub, Matrix.sub_mul, hc, conjTranspose_mul_cfc_mul_of_mul_eq f hV hPTP hMV] at h'
-  exact Matrix.le_iff.mpr h'
+  have h' := conj_le_conj h V
+  rw [conjTranspose_mul_cfc_mul_of_mul_eq f hV hPTP (N := Vᴴ * T * V)
+    (by simp only [Matrix.mul_assoc, hV, Matrix.mul_one])] at h'
+  simp only [← Matrix.mul_assoc, hV, Matrix.one_mul] at h'
+  simpa only [Matrix.mul_assoc, hV, Matrix.mul_one] using h'
 
 omit [Fintype k] [DecidableEq k] in
 /-- Transfer of the isometry inequality from all `Fin` dimensions to arbitrary finite types. -/
@@ -359,15 +342,15 @@ private theorem isometry_of_fin {I : Set ℝ} {f : ℝ → ℝ}
     (hV : Vᴴ * V = 1) : Vᴴ * cfc f T * V ≤ cfc f (Vᴴ * T * V) := by
   let em := Fintype.equivFin m
   let en := Fintype.equivFin n
-  have hT' : (T.reindex em em).IsHermitian := hT.submatrix em.symm
-  have hc (M : Matrix m m 𝕜) : (V.reindex em en)ᴴ * M.reindex em em * V.reindex em en =
-      (Vᴴ * M * V).reindex en en := by
-    simp only [reindex_apply, conjTranspose_submatrix, submatrix_mul_equiv]
-  have h := hiso _ _ hT' (by rwa [spectrum_reindex]) (V := V.reindex em en)
+  have h := hiso _ _ (T := T.reindex em em) (V := V.reindex em en) (hT.submatrix em.symm)
+    (by rwa [spectrum_reindex])
     (by simp only [reindex_apply, conjTranspose_submatrix, submatrix_mul_equiv, hV,
       submatrix_one_equiv])
-  rwa [cfc_reindex em f hT, hc, hc, cfc_reindex en f (isHermitian_conjTranspose_mul_mul V hT),
+  rw [cfc_reindex em f hT] at h
+  simp only [reindex_apply, conjTranspose_submatrix, submatrix_mul_equiv] at h
+  rw [← reindex_apply, ← reindex_apply, cfc_reindex en f (isHermitian_conjTranspose_mul_mul V hT),
     reindex_le_reindex_iff] at h
+  exact h
 
 omit [Fintype k] [DecidableEq k] in
 /-- The isometry inequality at the ambient type `m ⊕ n` gives the rectangular contraction
@@ -383,11 +366,8 @@ private theorem contraction_of_isometry {I : Set ℝ} (h0 : (0 : ℝ) ∈ I) {f 
     (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (1 - Aᴴ * A))).isHermitian
   have hYY : Y * Y = 1 - Aᴴ * A := CFC.sqrt_mul_sqrt_self _ (sub_nonneg.mpr hA)
   have h := hiso (hT.fromBlocks conjTranspose_zero isHermitian_zero)
-    ((spectrum_fromBlocks_diagonal_subset T 0).trans (Set.union_subset hTI
-      (by
-        have hs := CFC.spectrum_algebraMap_subset (R := ℝ) (A := Matrix n n 𝕜) (0 : ℝ)
-        rw [map_zero] at hs
-        exact hs.trans (Set.singleton_subset_iff.mpr h0)))) (V := fromRows A Y)
+    ((spectrum_fromBlocks_diagonal_subset T 0).trans
+      (Set.union_subset hTI (spectrum_zero_subset h0))) (V := fromRows A Y)
     (by rw [conjTranspose_fromRows_eq_fromCols_conjTranspose, fromCols_mul_fromRows, hYh.eq, hYY,
       add_sub_cancel])
   rw [cfc_fromBlocks_diagonal f hT isHermitian_zero, cfc_apply_zero,
@@ -401,28 +381,14 @@ omit [Fintype n] [DecidableEq m] [DecidableEq n] in
 private lemma stackedIsometry_mul_blockDiagonal (A : k → Matrix m n 𝕜) (X : k → Matrix m m 𝕜) :
     let V : Matrix (m × k) n 𝕜 := Matrix.of fun p c => A p.2 p.1 c
     Vᴴ * V = ∑ i, (A i)ᴴ * A i ∧ Vᴴ * blockDiagonal X * V = ∑ i, (A i)ᴴ * X i * A i := by
-  let V : Matrix (m × k) n 𝕜 := Matrix.of fun p c => A p.2 p.1 c
-  refine ⟨?_, ?_⟩
-  · ext c₁ c₂
-    simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, Matrix.of_apply, Matrix.sum_apply,
+  refine ⟨?_, ?_⟩ <;> ext c₁ c₂
+  · simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, Matrix.of_apply, Matrix.sum_apply,
       Fintype.sum_prod_type]
     exact Finset.sum_comm
-  · ext c₁ c₂
-    calc (Vᴴ * blockDiagonal X * V) c₁ c₂
-        = ∑ p : m × k, (∑ q : m × k, (star (A q.2 q.1 c₁) *
-            (if q.2 = p.2 then X q.2 q.1 p.1 else 0))) * A p.2 p.1 c₂ := by
-          simp [V, Matrix.mul_apply, Matrix.conjTranspose_apply, blockDiagonal_apply]
-      _ = ∑ i : k, ∑ r : m, (∑ q : m, star (A i q c₁) * X i q r) * A i r c₂ := by
-          rw [Fintype.sum_prod_type_right]
-          refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun r _ => ?_
-          congr 1
-          rw [Fintype.sum_prod_type_right, Finset.sum_eq_single i]
-          · simp
-          · intro j _ hji
-            simp [hji]
-          · simp
-      _ = (∑ i : k, (A i)ᴴ * X i * A i) c₁ c₂ := by
-          simp [Matrix.sum_apply, Matrix.mul_apply, Matrix.conjTranspose_apply]
+  · simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, Matrix.of_apply, Matrix.sum_apply,
+      blockDiagonal_apply, Fintype.sum_prod_type, mul_ite, mul_zero, sum_ite_eq', mem_univ,
+      ite_true]
+    exact Finset.sum_comm
 
 /-- Block-diagonal stacking: a single-conjugation inequality for the stacked column
 `V = (A i)ᵢ` and `blockDiagonal T` gives the finite-sum operator Jensen inequality. -/
@@ -440,30 +406,20 @@ private theorem fin_jensen_of_stacked {I : Set ℝ} {f : ℝ → ℝ} {c : Matri
   rwa [cfc_blockDiagonal f T hT, hVc, hVT] at hle
 
 omit [Fintype m] [Fintype k] [DecidableEq m] [DecidableEq k] in
-private lemma fin2_sqrt_smul_sum_isometry {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : a + b = 1) :
-    let C : Fin 2 → Matrix n n 𝕜 := ![(Real.sqrt a : ℝ) • 1, (Real.sqrt b : ℝ) • 1]
-    ∑ i, (C i)ᴴ * C i = 1 := by
-  intro C
-  have hsq (x : ℝ) (hx : 0 ≤ x) :
-      ((Real.sqrt x : ℝ) • (1 : Matrix n n 𝕜))ᴴ * ((Real.sqrt x : ℝ) • 1) = x • 1 := by
-    simp only [conjTranspose_smul, star_trivial, conjTranspose_one, Matrix.mul_smul,
-      Matrix.mul_one, smul_smul, Real.mul_self_sqrt hx]
-  rw [Fin.sum_univ_two]
-  simp only [C, Matrix.cons_val_zero, Matrix.cons_val_one, hsq a ha, hsq b hb, ← add_smul, hab,
-    one_smul]
-
-omit [Fintype m] [Fintype k] [DecidableEq m] [DecidableEq k] in
 private lemma fin2_sqrt_smul_sum_conj {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b)
     (X : Fin 2 → Matrix n n 𝕜) :
     let C : Fin 2 → Matrix n n 𝕜 := ![(Real.sqrt a : ℝ) • 1, (Real.sqrt b : ℝ) • 1]
     ∑ i, (C i)ᴴ * X i * C i = a • X 0 + b • X 1 := by
   intro C
-  have hsq (x : ℝ) (hx : 0 ≤ x) (M : Matrix n n 𝕜) :
-      ((Real.sqrt x : ℝ) • (1 : Matrix n n 𝕜))ᴴ * M * ((Real.sqrt x : ℝ) • 1) = x • M := by
-    simp only [conjTranspose_smul, star_trivial, conjTranspose_one, Matrix.smul_mul,
-      Matrix.mul_smul, Matrix.one_mul, Matrix.mul_one, smul_smul, Real.mul_self_sqrt hx]
   rw [Fin.sum_univ_two]
-  simp only [C, Matrix.cons_val_zero, Matrix.cons_val_one, hsq a ha, hsq b hb]
+  simp [C, smul_smul, Real.mul_self_sqrt ha, Real.mul_self_sqrt hb]
+
+omit [Fintype m] [Fintype k] [DecidableEq m] [DecidableEq k] in
+private lemma fin2_sqrt_smul_sum_isometry {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : a + b = 1) :
+    let C : Fin 2 → Matrix n n 𝕜 := ![(Real.sqrt a : ℝ) • 1, (Real.sqrt b : ℝ) • 1]
+    ∑ i, (C i)ᴴ * C i = 1 := by
+  simpa only [Matrix.mul_one, ← add_smul, hab, one_smul] using
+    fin2_sqrt_smul_sum_conj (𝕜 := 𝕜) (n := n) ha hb (fun _ => 1)
 
 private theorem fin_jensen_implies_concave {I : Set ℝ} (f : ℝ → ℝ) {d : ℕ}
     (hjensen : ∀ (T A : Fin 2 → Matrix (Fin d) (Fin d) 𝕜),
@@ -497,12 +453,9 @@ private theorem re_star_dotProduct_cfc_smul_tendsto {A : Matrix n n 𝕜} (hA : 
   refine tendsto_finsetSum Finset.univ fun i _ => Tendsto.mul_const _ ?_
   have hlam : hAh.eigenvalues i ∈ Set.Ici 0 :=
     (Matrix.nonneg_iff_posSemidef.mp hA).eigenvalues_nonneg i
-  have hmul : Tendsto (fun c => c * hAh.eigenvalues i) l (𝓝[Set.Ici 0] hAh.eigenvalues i) := by
-    rw [tendsto_nhdsWithin_iff]
-    refine ⟨by simpa only [one_mul, id_eq] using htend.mul_const (hAh.eigenvalues i), ?_⟩
-    filter_upwards [hl] with c hc
-    exact mul_nonneg hc hlam
-  exact (hfcont (hAh.eigenvalues i) hlam).tendsto.comp hmul
+  exact (hfcont _ hlam).tendsto.comp <| tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _
+    (by simpa only [one_mul, id_eq] using htend.mul_const (hAh.eigenvalues i))
+    (hl.mono fun c hc => mul_nonneg hc hlam)
 
 omit [Fintype m] [Fintype k] [DecidableEq m] [DecidableEq k] in
 /-- Limit step shared by the monotone and concave arguments: if `X c ≤ cfc f (c • A)` eventually
@@ -521,8 +474,8 @@ private theorem le_cfc_of_tendsto {A : Matrix n n 𝕜} (hA : 0 ≤ A) {f : ℝ 
   refine le_of_tendsto_of_tendsto ((hq.tendsto X₀).comp hX)
     (re_star_dotProduct_cfc_smul_tendsto hA hfcont v hl htend) ?_
   filter_upwards [h] with c hc
-  have hdiff := (Matrix.le_iff.mp hc).re_dotProduct_nonneg v
-  rwa [sub_mulVec, dotProduct_sub, map_sub, sub_nonneg] at hdiff
+  simpa only [Function.comp_apply, sub_mulVec, dotProduct_sub, map_sub, sub_nonneg] using
+    (Matrix.le_iff.mp hc).re_dotProduct_nonneg v
 
 omit [Fintype m] [Fintype k] [DecidableEq m] [DecidableEq k] in
 /-- Theorem 2.5 of [HansenPedersen1982], direction (i) ⇒ (vi) applied to `-f`: a continuous
@@ -536,33 +489,29 @@ private theorem concave_implies_monotone {f : ℝ → ℝ}
     {A B : Matrix n n 𝕜} (hA : 0 ≤ A) (hAB : A ≤ B) : cfc f A ≤ cfc f B := by
   have htend : Tendsto id (𝓝[<] (1 : ℝ)) (𝓝 1) := tendsto_nhdsWithin_of_tendsto_nhds tendsto_id
   refine le_cfc_of_tendsto (hA.trans hAB) hfcont
-    (by filter_upwards [Ioo_mem_nhdsLT zero_lt_one] with c hc using hc.1.le) htend
-    (cfc_predicate f A) (X := fun c => c • cfc f A)
-    (by simpa only [id_eq, one_smul] using htend.smul_const (cfc f A)) ?_
+    (Filter.Eventually.mono (Ioo_mem_nhdsLT zero_lt_one) fun _ hc => hc.1.le) htend
+    (cfc_predicate f A) (by simpa only [id_eq, one_smul] using htend.smul_const (cfc f A)) ?_
   filter_upwards [Ioo_mem_nhdsLT zero_lt_one] with lam ⟨hl0, hl1⟩
   let C : Matrix n n 𝕜 := (lam / (1 - lam)) • (B - A)
-  have hC : 0 ≤ C := smul_nonneg (div_nonneg hl0.le (sub_nonneg.mpr hl1.le))
-    (Matrix.le_iff.mp hAB).nonneg
+  have hC : 0 ≤ C := smul_nonneg (div_nonneg hl0.le (sub_nonneg.mpr hl1.le)) (sub_nonneg.mpr hAB)
   have h := concave_of_fin hconc (Matrix.nonneg_iff_posSemidef.mp hA).isHermitian
     (Matrix.nonneg_iff_posSemidef.mp hC).isHermitian (fun _ ht => spectrum_nonneg_of_nonneg hA ht)
     (fun _ ht => spectrum_nonneg_of_nonneg hC ht) hl0.le (sub_nonneg.mpr hl1.le)
     (add_sub_cancel lam 1)
-  have hcomb : lam • A + (1 - lam) • C = lam • B := by
+  rw [show lam • A + (1 - lam) • C = lam • B by
     simp only [C, smul_smul, mul_div_cancel₀ _ (sub_ne_zero.mpr hl1.ne'), smul_sub]
-    abel
-  rw [hcomb] at h
-  refine (le_add_of_nonneg_right (smul_nonneg (sub_nonneg.mpr hl1.le) ?_)).trans h
-  exact cfc_nonneg fun t ht => hfnonneg t (spectrum_nonneg_of_nonneg hC ht)
+    abel] at h
+  exact (le_add_of_nonneg_right (smul_nonneg (sub_nonneg.mpr hl1.le)
+    (cfc_nonneg fun t ht => hfnonneg t (spectrum_nonneg_of_nonneg hC ht)))).trans h
 
 omit [Fintype m] [Fintype k] [DecidableEq m] [DecidableEq k] in
 private lemma nonneg_eval_zero_of_zero_le_cfc {f : ℝ → ℝ}
     (h : (0 : Matrix (Fin 1) (Fin 1) 𝕜) ≤ cfc f (0 : Matrix (Fin 1) (Fin 1) 𝕜)) :
     0 ≤ f 0 := by
   rw [cfc_apply_zero, Algebra.algebraMap_eq_smul_one] at h
-  have hv := (Matrix.le_iff.mp h).re_dotProduct_nonneg ![1]
   simpa only [sub_zero, Matrix.smul_mulVec, Matrix.one_mulVec, dotProduct, Fin.sum_univ_one,
     Pi.star_apply, Pi.smul_apply, Matrix.cons_val_zero, star_one, one_mul, RCLike.smul_re,
-    RCLike.one_re, mul_one] using hv
+    RCLike.one_re, mul_one] using (Matrix.le_iff.mp h).re_dotProduct_nonneg ![1]
 
 end HansenPedersenHelpers
 
@@ -594,31 +543,28 @@ theorem hansenPedersen_concave_tfae (𝕜 : Type*) [RCLike 𝕜] {I : Set ℝ}
   tfae_have 1 → 2 := fun ⟨hconc, hf0⟩ _ _ _ hT hTI hA => contraction_of_isometry h0 hf0
     (fun _ _ hT' hT'I hV => isometry_of_concave (concave_of_fin hconc) hT' hT'I hV) hT hTI hA
   tfae_have 2 → 4 := fun hcontr d _ P hT hTI hP hPP => by
-    have h1P : 1 - Pᴴ * P = (1 - P)ᴴ * (1 - P) := by
-      simp only [conjTranspose_sub, conjTranspose_one, hP.eq, Matrix.sub_mul, Matrix.mul_sub,
-        Matrix.one_mul, Matrix.mul_one, hPP, sub_self, sub_zero]
-    have hle : Pᴴ * P ≤ 1 := Matrix.le_iff.mpr (h1P ▸ posSemidef_conjTranspose_mul_self _)
+    have hle : Pᴴ * P ≤ 1 := Matrix.le_iff.mpr <| by
+      rw [show (1 : Matrix (Fin d) (Fin d) 𝕜) - Pᴴ * P = (1 - P)ᴴ * (1 - P) by
+        simp only [conjTranspose_sub, conjTranspose_one, hP.eq, Matrix.sub_mul, Matrix.mul_sub,
+          Matrix.one_mul, Matrix.mul_one, hPP, sub_self, sub_zero]]
+      exact posSemidef_conjTranspose_mul_self _
     simpa only [hP.eq] using hcontr d hT hTI hle
   tfae_have 4 → 3 := fun hproj _ _ T A hT hTI hA => by
-    have hspec0 : spectrum ℝ (0 : Matrix (Fin 1) (Fin 1) 𝕜) ⊆ I := by
-      have hs := CFC.spectrum_algebraMap_subset (R := ℝ) (A := Matrix (Fin 1) (Fin 1) 𝕜) (0 : ℝ)
-      rw [map_zero] at hs
-      exact hs.trans (Set.singleton_subset_iff.mpr h0)
     have hf0 : 0 ≤ f 0 := nonneg_eval_zero_of_zero_le_cfc (𝕜 := 𝕜) <| by
       simpa only [Matrix.zero_mul, Matrix.mul_zero] using
-        hproj 1 isHermitian_zero hspec0 isHermitian_zero (Matrix.mul_zero 0)
+        hproj 1 isHermitian_zero (spectrum_zero_subset h0) isHermitian_zero (Matrix.mul_zero 0)
     exact fin_jensen_of_stacked (c := (· ≤ 1))
       (fun _ _ hS hSI hV => contraction_of_isometry h0 hf0
         (fun _ _ hT' hT'I hW => isometry_of_proj hproj hT' hT'I hW) hS hSI hV) T A hT hTI hA
-  tfae_have 3 → 1 := fun hjensen => by
-    have hf0 : 0 ≤ f 0 := nonneg_eval_zero_of_zero_le_cfc (𝕜 := 𝕜) <| by
-      simpa only [Finset.univ_eq_empty, Finset.sum_empty] using
-        hjensen 1 0 Fin.elim0 Fin.elim0 (fun i => Fin.elim0 i) (fun i => Fin.elim0 i)
-          (by simp only [Finset.univ_eq_empty, Finset.sum_empty,
-            Matrix.nonneg_iff_posSemidef.mpr Matrix.PosSemidef.one])
-    exact ⟨fun d _ _ hA hB hAI hBI _ _ ha hb hab =>
+  tfae_have 3 → 1 := fun hjensen =>
+    ⟨fun d _ _ hA hB hAI hBI _ _ ha hb hab =>
       fin_jensen_implies_concave f (fun T A hT hTI hC => hjensen d 2 T A hT hTI hC.le)
-        hA hB hAI hBI ha hb hab, hf0⟩
+        hA hB hAI hBI ha hb hab,
+      nonneg_eval_zero_of_zero_le_cfc (𝕜 := 𝕜) <| by
+        simpa only [Finset.univ_eq_empty, Finset.sum_empty] using
+          hjensen 1 0 Fin.elim0 Fin.elim0 (fun i => Fin.elim0 i) (fun i => Fin.elim0 i)
+            (by simp only [Finset.univ_eq_empty, Finset.sum_empty,
+              Matrix.nonneg_iff_posSemidef.mpr Matrix.PosSemidef.one])⟩
   tfae_finish
 
 /-- Finite-matrix generalization of Theorem 2.1 of [HansenPedersen1982] (convex form, the form
@@ -640,31 +586,9 @@ theorem hansenPedersen_convex_tfae (𝕜 : Type*) [RCLike 𝕜] {I : Set ℝ}
           cfc f (∑ i, (A i)ᴴ * T i * A i) ≤ ∑ i, (A i)ᴴ * cfc f (T i) * A i,
         ∀ d : ℕ, ∀ ⦃T P : Matrix (Fin d) (Fin d) 𝕜⦄, T.IsHermitian → spectrum ℝ T ⊆ I →
           P.IsHermitian → P * P = P → cfc f (P * T * P) ≤ P * cfc f T * P ] := by
-  have hneg := hansenPedersen_concave_tfae 𝕜 h0 (-f)
-  have heq :
-      [ (∀ d : ℕ, ∀ ⦃A B : Matrix (Fin d) (Fin d) 𝕜⦄, A.IsHermitian → B.IsHermitian →
-          spectrum ℝ A ⊆ I → spectrum ℝ B ⊆ I → ∀ ⦃a b : ℝ⦄, 0 ≤ a → 0 ≤ b → a + b = 1 →
-          a • cfc (-f) A + b • cfc (-f) B ≤ cfc (-f) (a • A + b • B)) ∧ 0 ≤ (-f) 0,
-        ∀ d : ℕ, ∀ ⦃T A : Matrix (Fin d) (Fin d) 𝕜⦄, T.IsHermitian → spectrum ℝ T ⊆ I →
-          Aᴴ * A ≤ 1 → Aᴴ * cfc (-f) T * A ≤ cfc (-f) (Aᴴ * T * A),
-        ∀ d k : ℕ, ∀ (T A : Fin k → Matrix (Fin d) (Fin d) 𝕜), (∀ i, (T i).IsHermitian) →
-          (∀ i, spectrum ℝ (T i) ⊆ I) → ∑ i, (A i)ᴴ * A i ≤ 1 →
-          ∑ i, (A i)ᴴ * cfc (-f) (T i) * A i ≤ cfc (-f) (∑ i, (A i)ᴴ * T i * A i),
-        ∀ d : ℕ, ∀ ⦃T P : Matrix (Fin d) (Fin d) 𝕜⦄, T.IsHermitian → spectrum ℝ T ⊆ I →
-          P.IsHermitian → P * P = P → P * cfc (-f) T * P ≤ cfc (-f) (P * T * P) ] =
-      [ (∀ d : ℕ, ∀ ⦃A B : Matrix (Fin d) (Fin d) 𝕜⦄, A.IsHermitian → B.IsHermitian →
-          spectrum ℝ A ⊆ I → spectrum ℝ B ⊆ I → ∀ ⦃a b : ℝ⦄, 0 ≤ a → 0 ≤ b → a + b = 1 →
-          cfc f (a • A + b • B) ≤ a • cfc f A + b • cfc f B) ∧ f 0 ≤ 0,
-        ∀ d : ℕ, ∀ ⦃T A : Matrix (Fin d) (Fin d) 𝕜⦄, T.IsHermitian → spectrum ℝ T ⊆ I →
-          Aᴴ * A ≤ 1 → cfc f (Aᴴ * T * A) ≤ Aᴴ * cfc f T * A,
-        ∀ d k : ℕ, ∀ (T A : Fin k → Matrix (Fin d) (Fin d) 𝕜), (∀ i, (T i).IsHermitian) →
-          (∀ i, spectrum ℝ (T i) ⊆ I) → ∑ i, (A i)ᴴ * A i ≤ 1 →
-          cfc f (∑ i, (A i)ᴴ * T i * A i) ≤ ∑ i, (A i)ᴴ * cfc f (T i) * A i,
-        ∀ d : ℕ, ∀ ⦃T P : Matrix (Fin d) (Fin d) 𝕜⦄, T.IsHermitian → spectrum ℝ T ⊆ I →
-          P.IsHermitian → P * P = P → cfc f (P * T * P) ≤ P * cfc f T * P ] := by
-    simp only [Pi.neg_apply, cfc_neg, smul_neg, ← neg_add, neg_le_neg_iff, Matrix.mul_neg,
-      Matrix.neg_mul, Finset.sum_neg_distrib, neg_nonneg]
-  rwa [heq] at hneg
+  simpa only [Pi.neg_apply, cfc_neg, smul_neg, ← neg_add, neg_le_neg_iff, Matrix.mul_neg,
+    Matrix.neg_mul, Finset.sum_neg_distrib, neg_nonneg] using
+    hansenPedersen_concave_tfae 𝕜 h0 (-f)
 
 /-- Isometric-weight variant of Theorem 2.1 of [HansenPedersen1982] (not stated in the paper; the
 reflection `2P - 1` adapts the paired unitary conjugations in (i) ⇒ (ii), printed p. 230, while
@@ -708,22 +632,16 @@ theorem hansen_of_operatorMonotone_smul {f : ℝ → ℝ} (hf0 : 0 ≤ f 0)
     Aᴴ * cfc f T * A ≤ cfc f (c • (Aᴴ * T * A)) := by
   have hTh : T.IsHermitian := (Matrix.nonneg_iff_posSemidef.mp hT).isHermitian
   let X := CFC.sqrt (1 - A * Aᴴ)
-  let Y := CFC.sqrt (1 - Aᴴ * A)
-  let U : Matrix (m ⊕ n) (n ⊕ m) 𝕜 := fromBlocks A X Y (-Aᴴ)
+  let U : Matrix (m ⊕ n) (n ⊕ m) 𝕜 := fromBlocks A X (CFC.sqrt (1 - Aᴴ * A)) (-Aᴴ)
   obtain ⟨hU1, hU2⟩ := fromBlocks_dilation_unitary hA
-  have hYh : Y.IsHermitian :=
-    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (1 - Aᴴ * A))).isHermitian
-  have hYY : Y * Y = 1 - Aᴴ * A := CFC.sqrt_mul_sqrt_self _ (sub_nonneg.mpr hA)
-  have hZ0 : 0 ≤ fromBlocks T 0 0 (0 : Matrix n n 𝕜) := Matrix.nonneg_iff_posSemidef.mpr
-    (Matrix.fromBlocks_posSemidef_diagonal _ _ (Matrix.nonneg_iff_posSemidef.mp hT) .zero)
-  have hZ : Uᴴ * fromBlocks T 0 0 0 * U =
+  have hZ : Uᴴ * fromBlocks T 0 0 (0 : Matrix n n 𝕜) * U =
       fromBlocks (Aᴴ * T * A) (Aᴴ * T * X) (Xᴴ * T * A) (Xᴴ * T * X) := by
     simp only [U, fromBlocks_conjTranspose, fromBlocks_multiply, Matrix.zero_mul, Matrix.mul_zero,
       add_zero]
   have hle := fromBlocks_conj_le_smul_diagonal hT A X (sub_pos.mpr hc)
   rw [add_sub_cancel, ← hZ] at hle
-  have hmon := cfc_le_cfc_of_fin hfmon (Matrix.nonneg_iff_posSemidef.mpr
-    ((Matrix.nonneg_iff_posSemidef.mp hZ0).conjTranspose_mul_mul_same U)) hle
+  have hmon := cfc_le_cfc_of_fin hfmon (nonneg_conj (Matrix.nonneg_iff_posSemidef.mpr
+    (Matrix.fromBlocks_posSemidef_diagonal _ _ (Matrix.nonneg_iff_posSemidef.mp hT) .zero)) U) hle
   rw [← cfc_unitary_conj U hU1 hU2 f (hTh.fromBlocks conjTranspose_zero isHermitian_zero),
     cfc_fromBlocks_diagonal f hTh isHermitian_zero, cfc_apply_zero, Algebra.algebraMap_eq_smul_one,
     cfc_fromBlocks_diagonal f ((isHermitian_conjTranspose_mul_mul A hTh).smul (IsSelfAdjoint.all _))
@@ -731,8 +649,9 @@ theorem hansen_of_operatorMonotone_smul {f : ℝ → ℝ} (hf0 : 0 ≤ f 0)
   have h11 : (Uᴴ * fromBlocks (cfc f T) 0 0 (f 0 • 1) * U).toBlocks₁₁ ≤ cfc f (c • (Aᴴ * T * A)) :=
     Matrix.le_iff.mpr ((Matrix.le_iff.mp hmon).submatrix Sum.inl)
   simp only [U, fromBlocks_conjTranspose, fromBlocks_multiply, toBlocks_fromBlocks₁₁,
-    Matrix.mul_zero, add_zero, zero_add, Matrix.mul_smul, Matrix.smul_mul,
-    Matrix.mul_one, hYh.eq, hYY] at h11
+    Matrix.mul_zero, add_zero, zero_add, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_one,
+    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (1 - Aᴴ * A))).isHermitian.eq,
+    CFC.sqrt_mul_sqrt_self _ (sub_nonneg.mpr hA)] at h11
   exact (le_add_of_nonneg_right (smul_nonneg hf0 (sub_nonneg.mpr hA))).trans h11
 
 /-- Rectangular Hansen inequality [Hansen1980] for a continuous operator monotone function `f` on
@@ -746,9 +665,8 @@ theorem hansen_of_operatorMonotone {f : ℝ → ℝ}
     (hfmon : ∀ d : ℕ, ∀ ⦃A B : Matrix (Fin d) (Fin d) 𝕜⦄, 0 ≤ A → A ≤ B → cfc f A ≤ cfc f B)
     {T : Matrix m m 𝕜} (hT : 0 ≤ T) {A : Matrix m n 𝕜} (hA : Aᴴ * A ≤ 1) :
     Aᴴ * cfc f T * A ≤ cfc f (Aᴴ * T * A) :=
-  le_cfc_of_tendsto (Matrix.nonneg_iff_posSemidef.mpr
-      ((Matrix.nonneg_iff_posSemidef.mp hT).conjTranspose_mul_mul_same A)) hfcont
-    (l := 𝓝[>] 1) (eventually_nhdsWithin_of_forall fun _ hc => (zero_lt_one.trans hc).le)
+  le_cfc_of_tendsto (nonneg_conj hT A) hfcont (l := 𝓝[>] 1)
+    (eventually_nhdsWithin_of_forall fun _ hc => (zero_lt_one.trans hc).le)
     (tendsto_nhdsWithin_of_tendsto_nhds tendsto_id)
     (isHermitian_conjTranspose_mul_mul A (cfc_predicate f T)) tendsto_const_nhds
     (eventually_nhdsWithin_of_forall fun _ hc => hansen_of_operatorMonotone_smul hf0 hfmon hT hA hc)
@@ -795,12 +713,11 @@ theorem hansenPedersen_monotone_iff (𝕜 : Type*) [RCLike 𝕜] {f : ℝ → �
         spectrum ℝ A ⊆ Set.Ici 0 → spectrum ℝ B ⊆ Set.Ici 0 →
         ∀ ⦃a b : ℝ⦄, 0 ≤ a → 0 ≤ b → a + b = 1 →
         a • cfc f A + b • cfc f B ≤ cfc f (a • A + b • B)) := by
-  have hf0 : 0 ≤ f 0 := hfnonneg 0 (Set.mem_Ici.mpr le_rfl)
-  refine ⟨fun hfmon => ?_, fun hconc _ _ _ hA hAB => concave_implies_monotone hfcont hfnonneg
-    hconc hA hAB⟩
   have htfae := (hansenPedersen_concave_tfae 𝕜 (Set.mem_Ici.mpr le_rfl) f).out 2 1
-  exact (htfae.mp fun _ T _ hT hTI hA => hansen_of_operatorMonotone hfcont hf0 hfmon
-    ((StarOrderedRing.nonneg_iff_spectrum_nonneg (R := ℝ) T hT.isSelfAdjoint).mpr hTI) hA).1
+  exact ⟨fun hfmon => (htfae.mp fun _ T _ hT hTI hA =>
+      hansen_of_operatorMonotone hfcont (hfnonneg 0 le_rfl) hfmon
+        ((StarOrderedRing.nonneg_iff_spectrum_nonneg (R := ℝ) T hT.isSelfAdjoint).mpr hTI) hA).1,
+    fun hconc _ _ _ hA hAB => concave_implies_monotone hfcont hfnonneg hconc hA hAB⟩
 
 end HansenPedersen
 
@@ -810,28 +727,16 @@ section ScalarIntegralHelpers
 
 private lemma integrableOn_one_add_sq_inv :
     IntegrableOn (fun s : ℝ => (1 + s) ^ (-2 : ℝ)) (Set.Ioi 0) := by
-  have hderiv : ∀ s ∈ Set.Ici (0 : ℝ),
-      HasDerivAt (fun x : ℝ => -(1 + x)⁻¹) ((1 + s) ^ (-2 : ℝ)) s := by
-    intro s hs
-    have hpos : (1 + s) ≠ 0 := by linarith [hs.out]
-    have hd : HasDerivAt (fun x : ℝ => 1 + x) 1 s := (hasDerivAt_id' s).const_add 1
-    convert (hd.inv hpos).neg using 1
-    rw [show (-2 : ℝ) = -(2 : ℕ) by norm_num, Real.rpow_neg (by linarith [hs.out]),
-      Real.rpow_natCast]
-    ring
-  have hnonneg : ∀ s ∈ Set.Ioi (0 : ℝ), 0 ≤ (1 + s) ^ (-2 : ℝ) := fun s hs =>
-    Real.rpow_nonneg (by linarith [hs.out]) (-2)
-  have htend : Tendsto (fun x : ℝ => -(1 + x)⁻¹) atTop (nhds 0) := by
-    have ht : Tendsto (fun x : ℝ => (1 : ℝ) + x) atTop atTop :=
-      tendsto_const_nhds.add_atTop tendsto_id
-    simpa only [Function.comp_def, neg_zero] using (tendsto_inv_atTop_zero.comp ht).neg
-  exact MeasureTheory.integrableOn_Ioi_deriv_of_nonneg' hderiv hnonneg htend
+  have h := ((measurePreserving_add_left volume (1 : ℝ)).integrableOn_comp_preimage
+    (MeasurableEquiv.addLeft (1 : ℝ)).measurableEmbedding (s := Set.Ioi 1)).mpr
+    (integrableOn_Ioi_rpow_of_lt (by norm_num : (-2 : ℝ) < -1) zero_lt_one)
+  rwa [show (fun x : ℝ => (1 : ℝ) + x) ⁻¹' Set.Ioi 1 = Set.Ioi 0 from Set.ext fun _ => by
+    simp only [Set.mem_preimage, Set.mem_Ioi, lt_add_iff_pos_right]] at h
 
 private lemma betaIntegral_rpow_eq_pi_div_sin {p : ℝ} (hp : p ∈ Set.Ioo 0 1) :
     ↑(∫ x in Set.Ioo (0 : ℝ) 1, x ^ (p - 1) * (1 - x) ^ (-p)) =
       (↑(Real.pi / Real.sin (Real.pi * p)) : ℂ) := by
-  have hbeta : Complex.betaIntegral (p : ℂ) (1 - p : ℂ) =
-      ↑(Real.pi / Real.sin (Real.pi * p)) := by
+  have hbeta : Complex.betaIntegral (p : ℂ) (1 - p : ℂ) = ↑(Real.pi / Real.sin (Real.pi * p)) := by
     rw [Complex.betaIntegral_eq_Gamma_mul_div (p : ℂ) (1 - p : ℂ) (by simpa using hp.1)
       (by simpa using sub_pos.mpr hp.2), add_sub_cancel, Complex.Gamma_one, div_one,
       Complex.Gamma_mul_Gamma_one_sub]
@@ -839,54 +744,43 @@ private lemma betaIntegral_rpow_eq_pi_div_sin {p : ℝ} (hp : p ∈ Set.Ioo 0 1)
     rfl
   rw [← hbeta, Complex.betaIntegral, intervalIntegral.integral_of_le zero_le_one,
     MeasureTheory.integral_Ioc_eq_integral_Ioo]
-  have hcongr : Set.EqOn
-      (fun x : ℝ => (x : ℂ) ^ ((p : ℂ) - 1) * (1 - (x : ℂ)) ^ ((1 - (p : ℂ)) - 1))
-      (fun x : ℝ => ((x ^ (p - 1) * (1 - x) ^ (-p) : ℝ) : ℂ))
-      (Set.Ioo (0 : ℝ) 1) := by
-    intro x hx
-    dsimp only
-    rw [show (p : ℂ) - 1 = ↑(p - 1) by simp, show (1 - (p : ℂ)) - 1 = ↑(-p) by simp,
-      show (1 : ℂ) - (x : ℂ) = ↑(1 - x) by simp, ← Complex.ofReal_cpow hx.1.le,
-      ← Complex.ofReal_cpow (sub_nonneg.mpr hx.2.le), ← Complex.ofReal_mul]
-  rw [MeasureTheory.setIntegral_congr_fun measurableSet_Ioo hcongr]
-  exact (integral_ofReal (𝕜 := ℂ) (f := fun x : ℝ => x ^ (p - 1) * (1 - x) ^ (-p))).symm
+  refine Eq.symm <| (MeasureTheory.setIntegral_congr_fun measurableSet_Ioo
+    (g := fun x : ℝ => ((x ^ (p - 1) * (1 - x) ^ (-p) : ℝ) : ℂ)) fun x hx => ?_).trans
+      (integral_ofReal (𝕜 := ℂ))
+  simp only [Complex.ofReal_mul, Complex.ofReal_cpow hx.1.le,
+    Complex.ofReal_cpow (sub_nonneg.mpr hx.2.le), Complex.ofReal_sub, Complex.ofReal_one,
+    Complex.ofReal_neg, sub_sub_cancel_left]
 
 private lemma rpowIntegrand₀₁_change_of_variables {p : ℝ} (hp : p ∈ Set.Ioo 0 1) :
     ∫ x in Set.Ioo (0 : ℝ) 1, x ^ (p - 1) * (1 - x) ^ (-p) =
       ∫ t in Set.Ioi (0 : ℝ), Real.rpowIntegrand₀₁ p t 1 := by
   let g : ℝ → ℝ := fun t => t / (t + 1)
-  have hderiv : ∀ t ∈ Set.Ioi (0 : ℝ), HasDerivWithinAt g ((t + 1)⁻¹ ^ 2) (Set.Ioi 0) t := by
-    intro t ht
-    have hd1 : HasDerivAt (fun s : ℝ => s) 1 t := hasDerivAt_id' t
-    refine (hd1.div (hd1.add_const 1) (by linarith [ht.out])).hasDerivWithinAt.congr_deriv ?_
-    rw [one_mul, mul_one, add_sub_cancel_left, one_div, inv_pow]
-  have hinj : Set.InjOn g (Set.Ioi 0) := by
-    intro a ha b hb hab
+  have hderiv : ∀ t ∈ Set.Ioi (0 : ℝ), HasDerivWithinAt g ((t + 1)⁻¹ ^ 2) (Set.Ioi 0) t :=
+    fun t ht => (((hasDerivAt_id' t).div ((hasDerivAt_id' t).add_const 1)
+      (by linarith [ht.out])).hasDerivWithinAt.congr_deriv (by
+        rw [one_mul, mul_one, add_sub_cancel_left, one_div, inv_pow]))
+  have hinj : Set.InjOn g (Set.Ioi 0) := fun a ha b hb hab => by
     rw [div_eq_div_iff (by linarith [ha.out]) (by linarith [hb.out])] at hab
     linarith
-  have himg : g '' Set.Ioi 0 = Set.Ioo 0 1 := by
-    ext x
-    refine ⟨?_, fun hx => ⟨x / (1 - x), div_pos hx.1 (sub_pos.mpr hx.2), ?_⟩⟩
-    · rintro ⟨t, ht, rfl⟩
-      exact ⟨div_pos ht.out (by linarith [ht.out]),
-        (div_lt_one (by linarith [ht.out])).mpr (by linarith [ht.out])⟩
-    · have h1x : 1 - x ≠ 0 := sub_ne_zero.mpr hx.2.ne'
-      simp only [g]
+  have himg : g '' Set.Ioi 0 = Set.Ioo 0 1 := Set.Subset.antisymm
+    (Set.image_subset_iff.mpr fun t ht => ⟨div_pos ht.out (by linarith [ht.out]),
+      (div_lt_one (by linarith [ht.out])).mpr (by linarith [ht.out])⟩)
+    fun x hx => ⟨x / (1 - x), div_pos hx.1 (sub_pos.mpr hx.2), by
+      have h1x : 1 - x ≠ 0 := sub_ne_zero.mpr hx.2.ne'
+      dsimp only [g]
       field_simp
-      ring
+      ring⟩
   rw [← himg, MeasureTheory.integral_image_eq_integral_abs_deriv_smul measurableSet_Ioi
     hderiv hinj]
   refine MeasureTheory.setIntegral_congr_fun measurableSet_Ioi fun t ht => ?_
   have ht0 : 0 < t := ht.out
   have ht1 : 0 < t + 1 := by linarith
-  have h1g : (1 : ℝ) - g t = (t + 1)⁻¹ := by
-    simp only [g]
-    field_simp
-    ring
   have hpow : 0 < (t + 1) ^ p := Real.rpow_pos_of_pos ht1 p
   rw [Real.rpowIntegrand₀₁_eq_pow_div hp ht0.le zero_le_one, smul_eq_mul,
-    abs_of_nonneg (by positivity), Real.div_rpow ht0.le ht1.le, h1g, Real.inv_rpow ht1.le,
-    Real.rpow_neg ht1.le, inv_inv, Real.rpow_sub_one ht1.ne']
+    abs_of_nonneg (by positivity), Real.div_rpow ht0.le ht1.le,
+    show (1 : ℝ) - g t = (t + 1)⁻¹ from (one_sub_div ht1.ne').trans (by
+      rw [add_sub_cancel_left, one_div]),
+    Real.inv_rpow ht1.le, Real.rpow_neg ht1.le, inv_inv, Real.rpow_sub_one ht1.ne']
   field_simp
 
 /-- Scalar integral representation `t ^ p = (sin (π p) / π) ∫₀^∞ s ^ (p - 1) (t / (t + s)) ds`
@@ -908,65 +802,49 @@ private lemma norm_inv_sub_inv_le {c t s : ℝ} (hc : 0 < c) (hc1 : c ≤ 1) (hc
   have h1s : 0 < 1 + s := by linarith
   have hts : 0 < t + s := by linarith
   have hmin : c * (1 + s) ≤ t + s := by nlinarith [mul_nonneg (sub_nonneg.mpr hc1) hs.le]
-  have heq : (1 + s)⁻¹ - (t + s)⁻¹ = (t - 1) / ((1 + s) * (t + s)) := by
-    field_simp
-    ring
-  rw [Real.norm_eq_abs, heq, abs_div, abs_of_pos (mul_pos h1s hts),
-    show (1 + s) ^ (-2 : ℝ) = ((1 + s) * (1 + s))⁻¹ by
-      rw [show (-2 : ℝ) = -(2 : ℕ) by norm_num, Real.rpow_neg h1s.le, Real.rpow_natCast, sq]]
-  calc |t - 1| / ((1 + s) * (t + s))
-      ≤ |t - 1| / ((1 + s) * (c * (1 + s))) :=
-        div_le_div_of_nonneg_left (abs_nonneg _) (mul_pos h1s (mul_pos hc h1s))
-          (mul_le_mul_of_nonneg_left hmin h1s.le)
-    _ = |t - 1| * c⁻¹ * ((1 + s) * (1 + s))⁻¹ := by field_simp
+  rw [Real.norm_eq_abs, inv_sub_inv h1s.ne' hts.ne', add_sub_add_right_eq_sub, abs_div,
+    abs_of_pos (mul_pos h1s hts), show (-2 : ℝ) = -(2 : ℕ) by norm_num, Real.rpow_neg h1s.le,
+    Real.rpow_natCast, sq]
+  exact (div_le_div_of_nonneg_left (abs_nonneg _) (mul_pos h1s (mul_pos hc h1s))
+    (mul_le_mul_of_nonneg_left hmin h1s.le)).trans_eq (by field_simp)
 
 private lemma integrableOn_inv_sub_inv {t : ℝ} (ht : 0 < t) :
-    IntegrableOn (fun s : ℝ => (1 + s)⁻¹ - (t + s)⁻¹) (Set.Ioi 0) := by
-  let c : ℝ := min 1 t
-  have hc : 0 < c := lt_min one_pos ht
-  refine (integrableOn_one_add_sq_inv.const_mul (|t - 1| * c⁻¹)).mono' ?_ ?_
-  · refine AEStronglyMeasurable.sub ?_ ?_
-    · exact (ContinuousOn.inv₀ (continuousOn_const.add continuousOn_id)
-        fun (s : ℝ) hs => show (1 : ℝ) + s ≠ 0 by linarith [hs.out]).aestronglyMeasurable
-          measurableSet_Ioi
-    · exact (ContinuousOn.inv₀ (continuousOn_const.add continuousOn_id)
-        fun (s : ℝ) hs => show t + s ≠ 0 by linarith [hs.out]).aestronglyMeasurable
-          measurableSet_Ioi
-  · filter_upwards [ae_restrict_mem measurableSet_Ioi] with s hs
-    exact norm_inv_sub_inv_le hc (min_le_left 1 t) (min_le_right 1 t) hs.out
+    IntegrableOn (fun s : ℝ => (1 + s)⁻¹ - (t + s)⁻¹) (Set.Ioi 0) :=
+  (integrableOn_one_add_sq_inv.const_mul (|t - 1| * (min 1 t)⁻¹)).mono'
+    ((((continuousOn_const.add continuousOn_id).inv₀ fun s hs =>
+        show (1 : ℝ) + s ≠ 0 by linarith [hs.out]).sub
+      ((continuousOn_const.add continuousOn_id).inv₀ fun s hs =>
+        show t + s ≠ 0 by linarith [hs.out])).aestronglyMeasurable
+      measurableSet_Ioi)
+    ((ae_restrict_mem measurableSet_Ioi).mono fun _ hs =>
+      norm_inv_sub_inv_le (lt_min one_pos ht) (min_le_left 1 t) (min_le_right 1 t) hs.out)
 
 private lemma tendsto_log_one_add_div {t : ℝ} :
     Tendsto (fun s : ℝ => Real.log ((1 + s) / (t + s))) atTop (nhds 0) := by
   have hdiv : Tendsto (fun s : ℝ => (1 + s) / (t + s)) atTop (nhds 1) := by
-    have hrew : ∀ᶠ s : ℝ in atTop, (1 + s) / (t + s) = (s⁻¹ + 1) / (t * s⁻¹ + 1) := by
-      filter_upwards [eventually_gt_atTop (0 : ℝ)] with s hs
-      have hs0 : s ≠ 0 := hs.ne'
-      field_simp
-    rw [tendsto_congr' hrew]
-    have h1 : Tendsto (fun s : ℝ => s⁻¹ + 1) atTop (nhds (0 + 1)) :=
-      tendsto_inv_atTop_zero.add_const 1
-    have h2 : Tendsto (fun s : ℝ => t * s⁻¹ + 1) atTop (nhds (t * 0 + 1)) :=
-      (tendsto_inv_atTop_zero.const_mul t).add_const 1
-    simpa only [Pi.div_def, zero_add, mul_zero, div_one] using h1.div h2 (by norm_num)
+    rw [tendsto_congr' (f₂ := fun s => (s⁻¹ + 1) / (t * s⁻¹ + 1)) <|
+      (eventually_gt_atTop (0 : ℝ)).mono fun s hs => by
+        have hs0 : s ≠ 0 := hs.ne'
+        field_simp]
+    simpa only [Pi.div_def, zero_add, mul_zero, div_one] using
+      (tendsto_inv_atTop_zero.add_const (1 : ℝ)).div
+        ((tendsto_inv_atTop_zero.const_mul t).add_const 1) (by norm_num)
   simpa only [Function.comp_def, Real.log_one] using
     (Real.continuousAt_log one_ne_zero).tendsto.comp hdiv
 
 /-- Scalar integral representation `Real.log t = ∫₀^∞ ((1 + s)⁻¹ - (t + s)⁻¹) ds` for `0 < t`. -/
 private theorem log_eq_setIntegral_inv_sub {t : ℝ} (ht : 0 < t) :
     Real.log t = ∫ s in Set.Ioi (0 : ℝ), ((1 + s)⁻¹ - (t + s)⁻¹) := by
-  let F : ℝ → ℝ := fun s => Real.log ((1 + s) / (t + s))
-  have hderiv : ∀ s ∈ Set.Ici (0 : ℝ), HasDerivAt F ((1 + s)⁻¹ - (t + s)⁻¹) s := by
-    intro s hs
-    have h1 : 0 < 1 + s := by linarith [hs.out]
-    have ht' : 0 < t + s := by linarith [hs.out]
-    have hdiv : HasDerivAt (fun x : ℝ => (1 + x) / (t + x))
-        ((1 * (t + s) - (1 + s) * 1) / (t + s) ^ 2) s :=
-      ((hasDerivAt_id' s).const_add 1).div ((hasDerivAt_id' s).const_add t) ht'.ne'
-    convert hdiv.log (div_pos h1 ht').ne' using 1
-    field_simp
-  have hftc := MeasureTheory.integral_Ioi_of_hasDerivAt_of_tendsto' hderiv
+  have hftc := MeasureTheory.integral_Ioi_of_hasDerivAt_of_tendsto'
+    (fun s hs => by
+      have h1 : 0 < 1 + s := by linarith [hs.out]
+      have ht' : 0 < t + s := by linarith [hs.out]
+      convert ((((hasDerivAt_id' s).const_add 1).div ((hasDerivAt_id' s).const_add t) ht'.ne').log
+        (div_pos h1 ht').ne') using 1
+      dsimp only [Pi.div_def]
+      field_simp)
     (integrableOn_inv_sub_inv ht) tendsto_log_one_add_div
-  have hF0 : F 0 = -Real.log t := by simp [F, Real.log_inv]
+  simp only [add_zero, one_div, Real.log_inv] at hftc
   linarith
 
 end ScalarIntegralHelpers
@@ -975,30 +853,38 @@ end ScalarIntegralHelpers
 
 section IntegralRepresentations
 
+private lemma integrableOn_and_cfc_setIntegral {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RCLike 𝕜]
+    {f : ℝ → ℝ → ℝ} {bound : ℝ → ℝ} (A : Matrix n n 𝕜)
+    (hcont : ContinuousOn f.uncurry (Set.Ioi 0 ×ˢ spectrum ℝ A))
+    (hbound : ∀ᵐ (s : ℝ) ∂volume.restrict (Set.Ioi 0), ∀ t ∈ spectrum ℝ A, ‖f s t‖ ≤ bound s)
+    (hfin : HasFiniteIntegral bound (volume.restrict (Set.Ioi 0))) (hsa : IsSelfAdjoint A) :
+    IntegrableOn (fun s : ℝ => cfc (f s) A) (Set.Ioi 0) ∧
+      cfc (fun t : ℝ => ∫ s in Set.Ioi (0 : ℝ), f s t) A =
+        ∫ s in Set.Ioi (0 : ℝ), cfc (f s) A :=
+  ⟨integrableOn_cfc measurableSet_Ioi f bound A hcont hbound hfin hsa,
+    cfc_setIntegral measurableSet_Ioi f bound A hcont hbound hfin hsa⟩
+
 private lemma continuousOn_rpow_resolvent {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RCLike 𝕜]
     {A : Matrix n n 𝕜} (hA : 0 ≤ A) {p : ℝ} :
     ContinuousOn (fun q : ℝ × ℝ => q.1 ^ (p - 1) * (q.2 / (q.2 + q.1)))
-      (Set.Ioi 0 ×ˢ spectrum ℝ A) := by
-  refine ContinuousOn.mul
-    (ContinuousOn.rpow_const continuousOn_fst fun q hq => Or.inl hq.1.out.ne') ?_
-  refine ContinuousOn.div continuousOn_snd (continuousOn_snd.add continuousOn_fst) ?_
-  rintro ⟨s, t⟩ ⟨hs, ht⟩
-  exact (add_pos_of_nonneg_of_pos (spectrum_nonneg_of_nonneg hA ht) hs.out).ne'
+      (Set.Ioi 0 ×ˢ spectrum ℝ A) :=
+  (continuousOn_fst.rpow_const fun _ (hq : _ ∈ Set.Ioi 0 ×ˢ spectrum ℝ A) =>
+    Or.inl hq.1.out.ne').mul <|
+    continuousOn_snd.div (continuousOn_snd.add continuousOn_fst)
+      fun _ ⟨hs, ht⟩ => (add_pos_of_nonneg_of_pos (spectrum_nonneg_of_nonneg hA ht) hs.out).ne'
 
 private lemma bound_rpow_resolvent_ae {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RCLike 𝕜]
     {A : Matrix n n 𝕜} (hA : 0 ≤ A) {p : ℝ} (hp : p ∈ Set.Ioo 0 1) :
     ∀ᵐ (s : ℝ) ∂volume.restrict (Set.Ioi 0),
       ∀ t ∈ spectrum ℝ A, ‖s ^ (p - 1) * (t / (t + s))‖ ≤ Real.rpowIntegrand₀₁ p s (max ‖A‖ 1) := by
-  have hR : 0 ≤ max ‖A‖ 1 := by positivity
   filter_upwards [ae_restrict_mem measurableSet_Ioi] with s hs t ht
-  have hs0 : 0 < s := hs.out
   have ht0 : 0 ≤ t := spectrum_nonneg_of_nonneg hA ht
-  have htR : t ≤ max ‖A‖ 1 := (le_abs_self t).trans <|
-    ((Real.norm_eq_abs t).symm.trans_le (spectrum.norm_le_norm_of_mem ht)).trans (le_max_left _ _)
-  rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (Real.rpow_nonneg hs0.le _)
-    (div_nonneg ht0 (add_nonneg ht0 hs0.le))),
-    ← mul_div_assoc, add_comm t s, ← Real.rpowIntegrand₀₁_eq_pow_div hp hs0.le ht0]
-  exact Real.rpowIntegrand₀₁_monotoneOn hp hs0.le ht0 hR htR
+  rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (Real.rpow_nonneg hs.out.le _)
+    (div_nonneg ht0 (add_nonneg ht0 hs.out.le))), ← mul_div_assoc, add_comm t s,
+    ← Real.rpowIntegrand₀₁_eq_pow_div hp hs.out.le ht0]
+  exact Real.rpowIntegrand₀₁_monotoneOn hp hs.out.le ht0 (le_max_of_le_right zero_le_one) <|
+    (le_abs_self t).trans (((Real.norm_eq_abs t).symm.trans_le
+      (spectrum.norm_le_norm_of_mem ht)).trans (le_max_left _ _))
 
 /-- The integrability and the `cfc_setIntegral` interchange for the `t ^ p` resolvent integrand,
 proved from one set of `cfc` integral hypotheses. -/
@@ -1007,21 +893,14 @@ private lemma cfc_rpow_resolvent_integral {n 𝕜 : Type*} [Fintype n] [Decidabl
     IntegrableOn (fun s : ℝ => s ^ (p - 1) • cfc (fun t : ℝ => t / (t + s)) A) (Set.Ioi 0) ∧
       cfc (fun t : ℝ => ∫ s in Set.Ioi (0 : ℝ), s ^ (p - 1) * (t / (t + s))) A =
         ∫ s in Set.Ioi (0 : ℝ), s ^ (p - 1) • cfc (fun t : ℝ => t / (t + s)) A := by
-  have hb := (Real.integrableOn_rpowIntegrand₀₁_Ioi hp (by positivity : 0 ≤ max ‖A‖ 1))
-  have hsa : IsSelfAdjoint A := IsSelfAdjoint.of_nonneg hA
   have hcongr (s : ℝ) : cfc (fun t : ℝ => s ^ (p - 1) * (t / (t + s))) A =
       s ^ (p - 1) • cfc (fun t : ℝ => t / (t + s)) A :=
     cfc_const_mul (s ^ (p - 1)) _ A (continuousOn_spectrum_matrix A _)
   simp only [← hcongr]
-  exact ⟨integrableOn_cfc measurableSet_Ioi _ _ A (continuousOn_rpow_resolvent hA)
-    (bound_rpow_resolvent_ae hA hp) hb.hasFiniteIntegral hsa,
-    cfc_setIntegral measurableSet_Ioi _ _ A (continuousOn_rpow_resolvent hA)
-    (bound_rpow_resolvent_ae hA hp) hb.hasFiniteIntegral hsa⟩
-
-private lemma integrableOn_cfc_rpow_resolvent {n 𝕜 : Type*} [Fintype n] [DecidableEq n]
-    [RCLike 𝕜] {A : Matrix n n 𝕜} (hA : 0 ≤ A) {p : ℝ} (hp : p ∈ Set.Ioo 0 1) :
-    IntegrableOn (fun s : ℝ => s ^ (p - 1) • cfc (fun t : ℝ => t / (t + s)) A) (Set.Ioi 0) :=
-  (cfc_rpow_resolvent_integral hA hp).1
+  exact integrableOn_and_cfc_setIntegral A (continuousOn_rpow_resolvent hA)
+    (bound_rpow_resolvent_ae hA hp)
+    (Real.integrableOn_rpowIntegrand₀₁_Ioi hp (by positivity : 0 ≤ max ‖A‖ 1)).hasFiniteIntegral
+    (IsSelfAdjoint.of_nonneg hA)
 
 /-- Matrix Bochner integral representation via `cfc_setIntegral` for `t ^ p` (`p ∈ (0, 1)`):
 `cfc (fun t => t ^ p) A = (sin (π p) / π) • ∫₀^∞ s ^ (p - 1) • cfc (fun t => t / (t + s)) A ds`.
@@ -1032,57 +911,44 @@ theorem cfc_rpow_eq_setIntegral {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RC
     cfc (fun t : ℝ => t ^ p) A =
       (Real.sin (Real.pi * p) / Real.pi) •
         ∫ s in Set.Ioi (0 : ℝ), s ^ (p - 1) • cfc (fun t : ℝ => t / (t + s)) A := by
-  have hcongr : cfc (fun t : ℝ => t ^ p) A =
-      cfc (fun t : ℝ => (Real.sin (Real.pi * p) / Real.pi) *
-        ∫ s in Set.Ioi (0 : ℝ), s ^ (p - 1) * (t / (t + s))) A :=
-    cfc_congr fun t ht =>
-      rpow_eq_const_mul_setIntegral_div_add hp (spectrum_nonneg_of_nonneg hA ht)
-  rw [hcongr, cfc_const_mul _ _ A (continuousOn_spectrum_matrix A _),
-    (cfc_rpow_resolvent_integral hA hp).2]
+  rw [cfc_congr fun t ht =>
+      rpow_eq_const_mul_setIntegral_div_add hp (spectrum_nonneg_of_nonneg hA ht),
+    cfc_const_mul _ _ A (continuousOn_spectrum_matrix A _), (cfc_rpow_resolvent_integral hA hp).2]
 
 private lemma continuousOn_log_resolvent {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RCLike 𝕜]
     {A : Matrix n n 𝕜} (hA : A.PosDef) :
-    ContinuousOn (fun q : ℝ × ℝ => (1 + q.1)⁻¹ - (q.2 + q.1)⁻¹) (Set.Ioi 0 ×ˢ spectrum ℝ A) := by
-  refine ContinuousOn.sub ?_ ?_
-  · refine ContinuousOn.inv₀ (continuousOn_const.add continuousOn_fst) ?_
-    rintro ⟨s, t⟩ ⟨hs, _⟩
-    change 1 + s ≠ 0
-    exact (add_pos one_pos hs.out).ne'
-  · refine ContinuousOn.inv₀ (continuousOn_snd.add continuousOn_fst) ?_
-    rintro ⟨s, t⟩ ⟨hs, ht⟩
-    change t + s ≠ 0
-    exact (add_pos (hA.isStrictlyPositive.spectrum_pos ht) hs.out).ne'
+    ContinuousOn (fun q : ℝ × ℝ => (1 + q.1)⁻¹ - (q.2 + q.1)⁻¹) (Set.Ioi 0 ×ˢ spectrum ℝ A) :=
+  ((continuousOn_const.add continuousOn_fst).inv₀ fun _ (hq : _ ∈ Set.Ioi 0 ×ˢ spectrum ℝ A) =>
+    (add_pos one_pos hq.1.out).ne').sub
+    ((continuousOn_snd.add continuousOn_fst).inv₀ fun _ (hq : _ ∈ Set.Ioi 0 ×ˢ spectrum ℝ A) =>
+      (add_pos (hA.isStrictlyPositive.spectrum_pos hq.2) hq.1.out).ne')
 
 private lemma bound_log_resolvent_ae {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RCLike 𝕜]
     [Nonempty n] {A : Matrix n n 𝕜} (hA : A.PosDef) :
     let c : ℝ := min 1 (Finset.univ.inf' Finset.univ_nonempty hA.isHermitian.eigenvalues)
     ∀ᵐ (s : ℝ) ∂volume.restrict (Set.Ioi 0),
       ∀ t ∈ spectrum ℝ A, ‖(1 + s)⁻¹ - (t + s)⁻¹‖ ≤ (max ‖A‖ 1 + 1) * c⁻¹ * (1 + s) ^ (-2 : ℝ) := by
-  have hAh : A.IsHermitian := hA.isHermitian
-  let c : ℝ := min 1 (Finset.univ.inf' Finset.univ_nonempty hAh.eigenvalues)
+  let c : ℝ := min 1 (Finset.univ.inf' Finset.univ_nonempty hA.isHermitian.eigenvalues)
   have hc : 0 < c := lt_min one_pos <|
     (Finset.lt_inf'_iff Finset.univ_nonempty).mpr fun i _ => hA.eigenvalues_pos i
   filter_upwards [ae_restrict_mem measurableSet_Ioi] with s hs t ht
-  have hs0 : 0 < s := hs.out
   have hct : c ≤ t := by
-    rw [hAh.spectrum_real_eq_range_eigenvalues] at ht
-    rcases ht with ⟨i, rfl⟩
+    rcases hA.isHermitian.spectrum_real_eq_range_eigenvalues ▸ ht with ⟨i, rfl⟩
     exact min_le_of_right_le (Finset.inf'_le _ (Finset.mem_univ i))
-  have ht1 : |t - 1| ≤ max ‖A‖ 1 + 1 := by
-    have htn : |t| ≤ max ‖A‖ 1 :=
-      ((Real.norm_eq_abs t).symm.trans_le (spectrum.norm_le_norm_of_mem ht)).trans (le_max_left _ _)
-    exact (abs_sub t 1).trans (add_le_add htn (by norm_num))
-  refine (norm_inv_sub_inv_le hc (min_le_left _ _) hct hs0).trans ?_
-  gcongr
+  have ht1 : |t - 1| ≤ max ‖A‖ 1 + 1 := (abs_sub t 1).trans <| add_le_add
+    (((Real.norm_eq_abs t).symm.trans_le (spectrum.norm_le_norm_of_mem ht)).trans (le_max_left _ _))
+    (by norm_num)
+  exact (norm_inv_sub_inv_le hc (min_le_left _ _) hct hs.out).trans <|
+    mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right ht1 (inv_nonneg.mpr hc.le))
+      (Real.rpow_nonneg (by linarith [hs.out]) _)
 
 private lemma cfc_log_integrand_eq {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RCLike 𝕜]
     {A : Matrix n n 𝕜} (hA : A.PosDef) {s : ℝ} (hs : 0 < s) :
     cfc (fun t : ℝ => (1 + s)⁻¹ - (t + s)⁻¹) A =
       (1 + s)⁻¹ • (1 : Matrix n n 𝕜) - (A + s • (1 : Matrix n n 𝕜))⁻¹ := by
-  have hAh : A.IsHermitian := hA.isHermitian
-  have hinv := add_smul_one_inv_eq_cfc hAh fun i => (add_pos (hA.eigenvalues_pos i) hs).ne'
-  rw [hinv, cfc_sub _ _ A (continuousOn_spectrum_matrix A _) (continuousOn_spectrum_matrix A _),
-    cfc_const (1 + s)⁻¹ A hAh.isSelfAdjoint, Algebra.algebraMap_eq_smul_one]
+  rw [add_smul_one_inv_eq_cfc hA.isHermitian fun i => (add_pos (hA.eigenvalues_pos i) hs).ne',
+    cfc_sub _ _ A (continuousOn_spectrum_matrix A _) (continuousOn_spectrum_matrix A _),
+    cfc_const (1 + s)⁻¹ A hA.isHermitian.isSelfAdjoint, Algebra.algebraMap_eq_smul_one]
 
 /-- The integrability and the `cfc_setIntegral` interchange for the `Real.log` resolvent
 integrand, proved from one set of `cfc` integral hypotheses. -/
@@ -1095,28 +961,18 @@ private lemma cfc_log_resolvent_integral {n 𝕜 : Type*} [Fintype n] [Decidable
           ((1 + s)⁻¹ • (1 : Matrix n n 𝕜) - (A + s • (1 : Matrix n n 𝕜))⁻¹) := by
   by_cases hn : Nonempty n
   · let c : ℝ := min 1 (Finset.univ.inf' Finset.univ_nonempty hA.isHermitian.eigenvalues)
-    have hb : HasFiniteIntegral (fun s : ℝ => (max ‖A‖ 1 + 1) * c⁻¹ * (1 + s) ^ (-2 : ℝ))
-        (volume.restrict (Set.Ioi 0)) :=
-      (integrableOn_one_add_sq_inv.const_mul ((max ‖A‖ 1 + 1) * c⁻¹)).hasFiniteIntegral
     have hcongr : Set.EqOn (fun s : ℝ => cfc (fun t : ℝ => (1 + s)⁻¹ - (t + s)⁻¹) A)
         (fun s => (1 + s)⁻¹ • (1 : Matrix n n 𝕜) - (A + s • (1 : Matrix n n 𝕜))⁻¹) (Set.Ioi 0) :=
-      fun s hs => cfc_log_integrand_eq hA hs.out
-    exact ⟨(integrableOn_cfc measurableSet_Ioi _ _ A (continuousOn_log_resolvent hA)
-      (bound_log_resolvent_ae hA) hb hA.isHermitian.isSelfAdjoint).congr_fun hcongr
-        measurableSet_Ioi,
-      (cfc_setIntegral measurableSet_Ioi _ _ A (continuousOn_log_resolvent hA)
-        (bound_log_resolvent_ae hA) hb hA.isHermitian.isSelfAdjoint).trans
-        (MeasureTheory.setIntegral_congr_fun measurableSet_Ioi hcongr)⟩
+      fun _ hs => cfc_log_integrand_eq hA hs.out
+    obtain ⟨hint, heq⟩ := integrableOn_and_cfc_setIntegral (f := fun s t => (1 + s)⁻¹ - (t + s)⁻¹)
+      A (continuousOn_log_resolvent hA) (bound_log_resolvent_ae hA)
+      (integrableOn_one_add_sq_inv.const_mul ((max ‖A‖ 1 + 1) * c⁻¹)).hasFiniteIntegral
+      hA.isHermitian.isSelfAdjoint
+    exact ⟨hint.congr_fun hcongr measurableSet_Ioi,
+      heq.trans (MeasureTheory.setIntegral_congr_fun measurableSet_Ioi hcongr)⟩
   · have : IsEmpty n := not_nonempty_iff.mp hn
     exact ⟨integrableOn_zero.congr_fun (fun _ _ => Subsingleton.elim _ _) measurableSet_Ioi,
       Subsingleton.elim _ _⟩
-
-private lemma integrableOn_cfc_log_resolvent {n 𝕜 : Type*} [Fintype n] [DecidableEq n]
-    [RCLike 𝕜] {A : Matrix n n 𝕜} (hA : A.PosDef) :
-    IntegrableOn
-      (fun s : ℝ => (1 + s)⁻¹ • (1 : Matrix n n 𝕜) - (A + s • (1 : Matrix n n 𝕜))⁻¹)
-      (Set.Ioi 0) :=
-  (cfc_log_resolvent_integral hA).1
 
 /-- Matrix Bochner integral representation via `cfc_setIntegral` for `Real.log` on `A.PosDef`:
 `cfc Real.log A = ∫₀^∞ ((1 + s)⁻¹ • 1 - (A + s • 1)⁻¹) ds`.
@@ -1138,66 +994,53 @@ section PowerSqrtLogInequalities
 variable {m n ι 𝕜 : Type*} [Fintype m] [Fintype n] [Fintype ι]
   [DecidableEq m] [DecidableEq n] [RCLike 𝕜]
 
+private lemma sin_pi_mul_div_pi_nonneg {p : ℝ} (hp : p ∈ Set.Ioo 0 1) :
+    0 ≤ Real.sin (Real.pi * p) / Real.pi :=
+  div_nonneg (Real.sin_nonneg_of_nonneg_of_le_pi (mul_nonneg Real.pi_pos.le hp.1.le)
+    (mul_le_of_le_one_right Real.pi_pos.le hp.2.le)) Real.pi_pos.le
+
 /-- Hansen's inequality for fractional powers `t ^ p` (`p ∈ [0, 1]`): for `0 ≤ T` and any
 contraction `Aᴴ * A ≤ 1`, `Aᴴ * cfc (fun t => t ^ p) T * A ≤ cfc (fun t => t ^ p) (Aᴴ * T * A)`. -/
 theorem hansen_rpow {T : Matrix m m 𝕜} (hT : 0 ≤ T) {A : Matrix m n 𝕜} (hA : Aᴴ * A ≤ 1)
     {p : ℝ} (hp : p ∈ Set.Icc 0 1) :
     Aᴴ * cfc (fun t : ℝ => t ^ p) T * A ≤ cfc (fun t : ℝ => t ^ p) (Aᴴ * T * A) := by
-  have hATA : 0 ≤ Aᴴ * T * A := Matrix.nonneg_iff_posSemidef.mpr
-    ((Matrix.nonneg_iff_posSemidef.mp hT).conjTranspose_mul_mul_same A)
+  have hATA : 0 ≤ Aᴴ * T * A := nonneg_conj hT A
   rcases hp.1.eq_or_lt with rfl | hp0
-  · have hc0 : (fun t : ℝ => t ^ (0 : ℝ)) = 1 := funext fun _ => Real.rpow_zero _
-    rw [hc0, cfc_one ℝ T, cfc_one ℝ (Aᴴ * T * A), Matrix.mul_one]
-    exact hA
+  · simpa only [show (fun t : ℝ => t ^ (0 : ℝ)) = 1 from funext fun _ => Real.rpow_zero _,
+      cfc_one ℝ T, cfc_one ℝ (Aᴴ * T * A), Matrix.mul_one] using hA
   · rcases hp.2.eq_or_lt with rfl | hp1
-    · have hc1 : (fun t : ℝ => t ^ (1 : ℝ)) = id := funext fun _ => Real.rpow_one _
-      rw [hc1, cfc_id ℝ T, cfc_id ℝ (Aᴴ * T * A)]
+    · rw [show (fun t : ℝ => t ^ (1 : ℝ)) = id from funext fun _ => Real.rpow_one _,
+        cfc_id ℝ T, cfc_id ℝ (Aᴴ * T * A)]
     · have hp' : p ∈ Set.Ioo 0 1 := ⟨hp0, hp1⟩
-      rw [cfc_rpow_eq_setIntegral hT hp', cfc_rpow_eq_setIntegral hATA hp',
-        Matrix.mul_smul, Matrix.smul_mul,
-        conjTranspose_mul_setIntegral_mul A (integrableOn_cfc_rpow_resolvent hT hp')]
-      have hcoef : 0 ≤ Real.sin (Real.pi * p) / Real.pi := div_nonneg
-        (Real.sin_nonneg_of_nonneg_of_le_pi (mul_nonneg Real.pi_pos.le hp0.le)
-          (mul_le_of_le_one_right Real.pi_pos.le hp1.le))
-        Real.pi_pos.le
-      refine smul_le_smul_of_nonneg_left ?_ hcoef
-      refine MeasureTheory.setIntegral_mono_on
-        (integrableOn_conjTranspose_mul_mul A (integrableOn_cfc_rpow_resolvent hT hp'))
-        (integrableOn_cfc_rpow_resolvent hATA hp') measurableSet_Ioi fun s hs => ?_
+      rw [cfc_rpow_eq_setIntegral hT hp', cfc_rpow_eq_setIntegral hATA hp', Matrix.mul_smul,
+        Matrix.smul_mul, conjTranspose_mul_setIntegral_mul A (cfc_rpow_resolvent_integral hT hp').1]
+      refine smul_le_smul_of_nonneg_left (MeasureTheory.setIntegral_mono_on
+        (integrableOn_conjTranspose_mul_mul A (cfc_rpow_resolvent_integral hT hp').1)
+        (cfc_rpow_resolvent_integral hATA hp').1 measurableSet_Ioi fun s hs => ?_)
+        (sin_pi_mul_div_pi_nonneg hp')
       rw [Matrix.mul_smul, Matrix.smul_mul]
-      exact smul_le_smul_of_nonneg_left (hansen_div_add hT hA hs.out)
-        (Real.rpow_nonneg hs.out.le _)
+      exact smul_le_smul_of_nonneg_left (hansen_div_add hT hA hs.out) (Real.rpow_nonneg hs.out.le _)
 
 /-- Hansen's inequality for `Real.log` on positive definite matrices and isometric `V`
 (`Vᴴ * V = 1`): `Vᴴ * cfc Real.log T * V ≤ cfc Real.log (Vᴴ * T * V)`. -/
 theorem hansen_log {T : Matrix m m 𝕜} (hT : T.PosDef) {V : Matrix m n 𝕜} (hV : Vᴴ * V = 1) :
     Vᴴ * cfc Real.log T * V ≤ cfc Real.log (Vᴴ * T * V) := by
   have hT0 : 0 ≤ T := Matrix.nonneg_iff_posSemidef.mpr hT.posSemidef
-  have hVTV : (Vᴴ * T * V).PosDef := hT.conjTranspose_mul_mul_same fun x y h => by
+  have hVTV : (Vᴴ * T * V).PosDef := hT.conjTranspose_mul_mul_same fun _ _ h => by
     simpa only [Matrix.mulVec_mulVec, hV, Matrix.one_mulVec] using congrArg (Vᴴ *ᵥ ·) h
   rw [cfc_log_eq_setIntegral hT, cfc_log_eq_setIntegral hVTV,
-    conjTranspose_mul_setIntegral_mul V (integrableOn_cfc_log_resolvent hT)]
+    conjTranspose_mul_setIntegral_mul V (cfc_log_resolvent_integral hT).1]
   refine MeasureTheory.setIntegral_mono_on
-    (integrableOn_conjTranspose_mul_mul V (integrableOn_cfc_log_resolvent hT))
-    (integrableOn_cfc_log_resolvent hVTV) measurableSet_Ioi fun s hs => ?_
-  have hs0 : 0 < s := hs.out
-  have hdiv := hansen_div_add hT0 hV.le hs0
-  have hVTV0 : 0 ≤ Vᴴ * T * V := Matrix.nonneg_iff_posSemidef.mpr hVTV.posSemidef
-  rw [cfc_div_add_eq hT0 hs0, cfc_div_add_eq hVTV0 hs0, Matrix.mul_sub, Matrix.sub_mul,
-    Matrix.mul_one, Matrix.mul_smul, Matrix.smul_mul, hV] at hdiv
-  have hinv_le : (Vᴴ * T * V + s • (1 : Matrix n n 𝕜))⁻¹ ≤
-      Vᴴ * (T + s • (1 : Matrix m m 𝕜))⁻¹ * V := by
-    have hsmul : s • (Vᴴ * T * V + s • (1 : Matrix n n 𝕜))⁻¹ ≤
-        s • (Vᴴ * (T + s • (1 : Matrix m m 𝕜))⁻¹ * V) := by
-      have h1 := sub_le_sub_left hdiv 1
-      simpa only [sub_sub_cancel] using h1
-    simpa only [smul_smul, inv_mul_cancel₀ hs0.ne', one_smul] using
-      smul_le_smul_of_nonneg_left hsmul (inv_nonneg.mpr hs0.le)
-  have hconj1 : Vᴴ * ((1 + s)⁻¹ • (1 : Matrix m m 𝕜) - (T + s • 1)⁻¹) * V =
-      (1 + s)⁻¹ • (1 : Matrix n n 𝕜) - Vᴴ * (T + s • 1)⁻¹ * V := by
-    simp only [Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_one, hV]
-  rw [hconj1]
-  exact sub_le_sub_left hinv_le _
+    (integrableOn_conjTranspose_mul_mul V (cfc_log_resolvent_integral hT).1)
+    (cfc_log_resolvent_integral hVTV).1 measurableSet_Ioi fun s hs => ?_
+  have hdiv := hansen_div_add hT0 hV.le hs.out
+  rw [cfc_div_add_eq hT0 hs.out, cfc_div_add_eq (Matrix.nonneg_iff_posSemidef.mpr hVTV.posSemidef)
+    hs.out, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, Matrix.mul_smul, Matrix.smul_mul,
+    hV] at hdiv
+  simp only [Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_one, hV]
+  exact sub_le_sub_left (by
+    simpa only [smul_smul, inv_mul_cancel₀ hs.out.ne', one_smul] using
+      smul_le_smul_of_nonneg_left ((sub_le_sub_iff_left _).mp hdiv) (inv_nonneg.mpr hs.out.le)) _
 
 /-- Hansen–Pedersen operator Jensen inequality for fractional powers `t ^ p` (`p ∈ [0, 1]`). -/
 theorem operatorJensen_rpow (T : ι → Matrix m m 𝕜) (A : ι → Matrix m n 𝕜) (hT : ∀ i, 0 ≤ T i)
@@ -1205,15 +1048,13 @@ theorem operatorJensen_rpow (T : ι → Matrix m m 𝕜) (A : ι → Matrix m n 
     ∑ i, (A i)ᴴ * cfc (fun t : ℝ => t ^ p) (T i) * A i ≤
       cfc (fun t : ℝ => t ^ p) (∑ i, (A i)ᴴ * T i * A i) := by
   classical
-  let Tbig : Matrix (m × ι) (m × ι) 𝕜 := blockDiagonal T
-  let V : Matrix (m × ι) n 𝕜 := Matrix.of fun q c => A q.2 q.1 c
-  have hTbig : 0 ≤ Tbig := Matrix.nonneg_iff_posSemidef.mpr <|
-    Matrix.posSemidef_blockDiagonal fun i => Matrix.nonneg_iff_posSemidef.mp (hT i)
-  have hTh : ∀ i, (T i).IsHermitian := fun i => (Matrix.nonneg_iff_posSemidef.mp (hT i)).isHermitian
   obtain ⟨hVV, hVblock⟩ := stackedIsometry_mul_blockDiagonal A T
   obtain ⟨_, hVc⟩ := stackedIsometry_mul_blockDiagonal A (fun i => cfc (fun t : ℝ => t ^ p) (T i))
-  have hle := hansen_rpow hTbig (hVV.le.trans hA) hp
-  rwa [cfc_blockDiagonal (fun t : ℝ => t ^ p) T hTh, hVc, hVblock] at hle
+  have hle := hansen_rpow (Matrix.nonneg_iff_posSemidef.mpr <|
+    Matrix.posSemidef_blockDiagonal fun i => Matrix.nonneg_iff_posSemidef.mp (hT i))
+    (hVV.le.trans hA) hp
+  rwa [cfc_blockDiagonal _ T fun i => (Matrix.nonneg_iff_posSemidef.mp (hT i)).isHermitian,
+    hVc, hVblock] at hle
 
 /-- Hansen–Pedersen operator Jensen inequality for `Real.log` on positive definite matrices and
 isometric weights `∑ i, (A i)ᴴ * A i = 1`. -/
@@ -1221,14 +1062,10 @@ theorem operatorJensen_log (T : ι → Matrix m m 𝕜) (A : ι → Matrix m n �
     (hT : ∀ i, (T i).PosDef) (hA : ∑ i, (A i)ᴴ * A i = 1) :
     ∑ i, (A i)ᴴ * cfc Real.log (T i) * A i ≤ cfc Real.log (∑ i, (A i)ᴴ * T i * A i) := by
   classical
-  let Tbig : Matrix (m × ι) (m × ι) 𝕜 := blockDiagonal T
-  let V : Matrix (m × ι) n 𝕜 := Matrix.of fun q c => A q.2 q.1 c
-  have hTbig : Tbig.PosDef := posDef_blockDiagonal hT
-  have hTh : ∀ i, (T i).IsHermitian := fun i => (hT i).isHermitian
   obtain ⟨hVV, hVblock⟩ := stackedIsometry_mul_blockDiagonal A T
   obtain ⟨_, hVc⟩ := stackedIsometry_mul_blockDiagonal A (fun i => cfc Real.log (T i))
-  have hle := hansen_log hTbig (hVV.trans hA)
-  rwa [cfc_blockDiagonal Real.log T hTh, hVc, hVblock] at hle
+  have hle := hansen_log (posDef_blockDiagonal hT) (hVV.trans hA)
+  rwa [cfc_blockDiagonal Real.log T fun i => (hT i).isHermitian, hVc, hVblock] at hle
 
 /-- Operator concavity of `t ↦ t ^ p` (`p ∈ [0, 1]`) on positive semidefinite matrices. -/
 theorem concaveOn_cfc_rpow {A B : Matrix n n 𝕜} (hA : 0 ≤ A) (hB : 0 ≤ B)
@@ -1236,9 +1073,8 @@ theorem concaveOn_cfc_rpow {A B : Matrix n n 𝕜} (hA : 0 ≤ A) (hB : 0 ≤ B)
     a • cfc (fun t : ℝ => t ^ p) A + b • cfc (fun t : ℝ => t ^ p) B ≤
       cfc (fun t : ℝ => t ^ p) (a • A + b • B) := by
   let T : Fin 2 → Matrix n n 𝕜 := ![A, B]
-  let C : Fin 2 → Matrix n n 𝕜 := ![(Real.sqrt a : ℝ) • 1, (Real.sqrt b : ℝ) • 1]
-  have hle := operatorJensen_rpow T C (fun i => by fin_cases i <;> assumption)
-    (fin2_sqrt_smul_sum_isometry ha hb hab).le hp
+  have hle := operatorJensen_rpow T ![(Real.sqrt a : ℝ) • 1, (Real.sqrt b : ℝ) • 1]
+    (fun i => by fin_cases i <;> assumption) (fin2_sqrt_smul_sum_isometry ha hb hab).le hp
   rwa [fin2_sqrt_smul_sum_conj ha hb (fun i => cfc (fun t : ℝ => t ^ p) (T i)),
     fin2_sqrt_smul_sum_conj ha hb T] at hle
 
@@ -1247,9 +1083,8 @@ theorem concaveOn_cfc_log {A B : Matrix n n 𝕜} (hA : A.PosDef) (hB : B.PosDef
     {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : a + b = 1) :
     a • cfc Real.log A + b • cfc Real.log B ≤ cfc Real.log (a • A + b • B) := by
   let T : Fin 2 → Matrix n n 𝕜 := ![A, B]
-  let C : Fin 2 → Matrix n n 𝕜 := ![(Real.sqrt a : ℝ) • 1, (Real.sqrt b : ℝ) • 1]
-  have hle := operatorJensen_log T C (fun i => by fin_cases i <;> assumption)
-    (fin2_sqrt_smul_sum_isometry ha hb hab)
+  have hle := operatorJensen_log T ![(Real.sqrt a : ℝ) • 1, (Real.sqrt b : ℝ) • 1]
+    (fun i => by fin_cases i <;> assumption) (fin2_sqrt_smul_sum_isometry ha hb hab)
   rwa [fin2_sqrt_smul_sum_conj ha hb (fun i => cfc Real.log (T i)),
     fin2_sqrt_smul_sum_conj ha hb T] at hle
 
@@ -1260,22 +1095,18 @@ theorem loewnerHeinz_rpow {A B : Matrix n n 𝕜} (hA : 0 ≤ A) (hAB : A ≤ B)
     cfc (fun t : ℝ => t ^ p) A ≤ cfc (fun t : ℝ => t ^ p) B := by
   have hB : 0 ≤ B := hA.trans hAB
   rcases hp.1.eq_or_lt with rfl | hp0
-  · have hc0 : (fun t : ℝ => t ^ (0 : ℝ)) = 1 := funext fun _ => Real.rpow_zero _
-    rw [hc0, cfc_one ℝ A, cfc_one ℝ B]
+  · rw [show (fun t : ℝ => t ^ (0 : ℝ)) = 1 from funext fun _ => Real.rpow_zero _,
+      cfc_one ℝ A, cfc_one ℝ B]
   · rcases hp.2.eq_or_lt with rfl | hp1
-    · have hc1 : (fun t : ℝ => t ^ (1 : ℝ)) = id := funext fun _ => Real.rpow_one _
-      rwa [hc1, cfc_id ℝ A, cfc_id ℝ B]
+    · rwa [show (fun t : ℝ => t ^ (1 : ℝ)) = id from funext fun _ => Real.rpow_one _,
+        cfc_id ℝ A, cfc_id ℝ B]
     · have hp' : p ∈ Set.Ioo 0 1 := ⟨hp0, hp1⟩
       rw [cfc_rpow_eq_setIntegral hA hp', cfc_rpow_eq_setIntegral hB hp']
-      have hcoef : 0 ≤ Real.sin (Real.pi * p) / Real.pi := div_nonneg
-        (Real.sin_nonneg_of_nonneg_of_le_pi (mul_nonneg Real.pi_pos.le hp0.le)
-          (mul_le_of_le_one_right Real.pi_pos.le hp1.le))
-        Real.pi_pos.le
-      refine smul_le_smul_of_nonneg_left ?_ hcoef
-      refine MeasureTheory.setIntegral_mono_on (integrableOn_cfc_rpow_resolvent hA hp')
-        (integrableOn_cfc_rpow_resolvent hB hp') measurableSet_Ioi fun s hs => ?_
-      exact smul_le_smul_of_nonneg_left (cfc_div_add_le hA hAB hs.out)
-        (Real.rpow_nonneg hs.out.le _)
+      exact smul_le_smul_of_nonneg_left (MeasureTheory.setIntegral_mono_on
+        (cfc_rpow_resolvent_integral hA hp').1 (cfc_rpow_resolvent_integral hB hp').1
+        measurableSet_Ioi fun s hs =>
+          smul_le_smul_of_nonneg_left (cfc_div_add_le hA hAB hs.out) (Real.rpow_nonneg hs.out.le _))
+        (sin_pi_mul_div_pi_nonneg hp')
 
 /-- Operator monotonicity of `Real.log` on positive definite matrices:
 `0 ≺ A ≤ B` implies `cfc Real.log A ≤ cfc Real.log B`. -/
@@ -1283,10 +1114,10 @@ theorem loewnerHeinz_log {A B : Matrix n n 𝕜} (hA : A.PosDef) (hAB : A ≤ B)
     cfc Real.log A ≤ cfc Real.log B := by
   have hB : B.PosDef := posDef_of_le hA hAB
   rw [cfc_log_eq_setIntegral hA, cfc_log_eq_setIntegral hB]
-  refine MeasureTheory.setIntegral_mono_on (integrableOn_cfc_log_resolvent hA)
-    (integrableOn_cfc_log_resolvent hB) measurableSet_Ioi fun s hs => ?_
-  exact sub_le_sub_left (add_smul_one_inv_le_add_smul_one_inv
-    (Matrix.nonneg_iff_posSemidef.mpr hA.posSemidef) hAB hs.out) _
+  exact MeasureTheory.setIntegral_mono_on (cfc_log_resolvent_integral hA).1
+    (cfc_log_resolvent_integral hB).1 measurableSet_Ioi fun s hs =>
+      sub_le_sub_left (add_smul_one_inv_le_add_smul_one_inv
+        (Matrix.nonneg_iff_posSemidef.mpr hA.posSemidef) hAB hs.out) _
 
 end PowerSqrtLogInequalities
 
@@ -1294,15 +1125,16 @@ section SqrtInequalities
 
 variable {m n ι 𝕜 : Type*} [Fintype m] [Fintype n] [Fintype ι] [RCLike 𝕜]
 
+private lemma sqrt_eq_cfc_rpow [DecidableEq n] {A : Matrix n n 𝕜} (hA : 0 ≤ A) :
+    CFC.sqrt A = cfc (fun t : ℝ => t ^ ((1 : ℝ) / 2)) A :=
+  CFC.sqrt_eq_rpow.trans (CFC.rpow_eq_cfc_real hA)
+
 open scoped Classical in
 /-- Hansen's inequality for `CFC.sqrt`: for `0 ≤ T` and any contraction `Aᴴ * A ≤ 1`,
 `Aᴴ * CFC.sqrt T * A ≤ CFC.sqrt (Aᴴ * T * A)`. -/
 theorem hansen_sqrt [DecidableEq n] {T : Matrix m m 𝕜} (hT : 0 ≤ T) {A : Matrix m n 𝕜}
     (hA : Aᴴ * A ≤ 1) : Aᴴ * CFC.sqrt T * A ≤ CFC.sqrt (Aᴴ * T * A) := by
-  classical
-  have hATA : 0 ≤ Aᴴ * T * A := Matrix.nonneg_iff_posSemidef.mpr
-    ((Matrix.nonneg_iff_posSemidef.mp hT).conjTranspose_mul_mul_same A)
-  rw [CFC.sqrt_eq_rpow, CFC.rpow_eq_cfc_real hT, CFC.sqrt_eq_rpow, CFC.rpow_eq_cfc_real hATA]
+  rw [sqrt_eq_cfc_rpow hT, sqrt_eq_cfc_rpow (nonneg_conj hT A)]
   exact hansen_rpow hT hA ⟨by norm_num, by norm_num⟩
 
 open scoped Classical in
@@ -1310,33 +1142,24 @@ open scoped Classical in
 theorem operatorJensen_sqrt [DecidableEq n] (T : ι → Matrix m m 𝕜) (A : ι → Matrix m n 𝕜)
     (hT : ∀ i, 0 ≤ T i) (hA : ∑ i, (A i)ᴴ * A i ≤ 1) :
     ∑ i, (A i)ᴴ * CFC.sqrt (T i) * A i ≤ CFC.sqrt (∑ i, (A i)ᴴ * T i * A i) := by
-  classical
-  have hsum : 0 ≤ ∑ i, (A i)ᴴ * T i * A i :=
-    Finset.sum_nonneg fun i _ => Matrix.nonneg_iff_posSemidef.mpr
-      ((Matrix.nonneg_iff_posSemidef.mp (hT i)).conjTranspose_mul_mul_same (A i))
-  have hterm : ∀ i, cfc (fun t : ℝ => t ^ ((1 : ℝ) / 2)) (T i) = CFC.sqrt (T i) := fun i =>
-    (CFC.sqrt_eq_rpow.trans (CFC.rpow_eq_cfc_real (hT i))).symm
-  rw [CFC.sqrt_eq_rpow, CFC.rpow_eq_cfc_real hsum]
-  simpa only [← hterm] using operatorJensen_rpow T A hT hA ⟨by norm_num, by norm_num⟩
+  rw [sqrt_eq_cfc_rpow (Finset.sum_nonneg fun i _ => nonneg_conj (hT i) (A i))]
+  simpa only [fun i => sqrt_eq_cfc_rpow (hT i)] using
+    operatorJensen_rpow T A hT hA ⟨by norm_num, by norm_num⟩
 
 open scoped Classical in
 /-- Operator concavity of `CFC.sqrt` on positive semidefinite matrices. -/
 theorem concaveOn_sqrt {A B : Matrix n n 𝕜} (hA : 0 ≤ A) (hB : 0 ≤ B)
     {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : a + b = 1) :
     a • CFC.sqrt A + b • CFC.sqrt B ≤ CFC.sqrt (a • A + b • B) := by
-  classical
-  have hsum : 0 ≤ a • A + b • B := add_nonneg (smul_nonneg ha hA) (smul_nonneg hb hB)
-  rw [CFC.sqrt_eq_rpow, CFC.rpow_eq_cfc_real hA, CFC.sqrt_eq_rpow, CFC.rpow_eq_cfc_real hB,
-    CFC.sqrt_eq_rpow, CFC.rpow_eq_cfc_real hsum]
+  rw [sqrt_eq_cfc_rpow hA, sqrt_eq_cfc_rpow hB,
+    sqrt_eq_cfc_rpow (add_nonneg (smul_nonneg ha hA) (smul_nonneg hb hB))]
   exact concaveOn_cfc_rpow hA hB ha hb hab ⟨by norm_num, by norm_num⟩
 
 open scoped Classical in
 /-- The Löwner–Heinz inequality for `CFC.sqrt`: `0 ≤ A ≤ B` implies `CFC.sqrt A ≤ CFC.sqrt B`. -/
 theorem loewnerHeinz_sqrt {A B : Matrix n n 𝕜} (hA : 0 ≤ A) (hAB : A ≤ B) :
     CFC.sqrt A ≤ CFC.sqrt B := by
-  classical
-  rw [CFC.sqrt_eq_rpow, CFC.rpow_eq_cfc_real hA, CFC.sqrt_eq_rpow,
-    CFC.rpow_eq_cfc_real (hA.trans hAB)]
+  rw [sqrt_eq_cfc_rpow hA, sqrt_eq_cfc_rpow (hA.trans hAB)]
   exact loewnerHeinz_rpow hA hAB ⟨by norm_num, by norm_num⟩
 
 end SqrtInequalities

@@ -10,11 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Dimension.LinearMap
 public import Mathlib.LinearAlgebra.Matrix.Rank
-import Mathlib.LinearAlgebra.Dimension.DivisionRing
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Subadditivity of matrix rank and rank factorization
@@ -65,9 +60,8 @@ open _root_.Matrix
 variable {m n K : Type*} [Finite n]
 
 /-- Negation does not change the rank of a matrix. -/
-@[simp] theorem rank_neg {R : Type*} [CommRing R] (A : Matrix m n R) : (-A).rank = A.rank := by
-  rw [← neg_one_smul R A]
-  exact rank_smul_of_mem_nonZeroDivisors A isUnit_one.neg.mem_nonZeroDivisors
+@[simp] theorem rank_neg {R : Type*} [CommRing R] (A : Matrix m n R) : (-A).rank = A.rank :=
+  neg_one_smul R A ▸ rank_smul_of_mem_nonZeroDivisors A isUnit_one.neg.mem_nonZeroDivisors
 
 variable [Field K]
 
@@ -109,11 +103,9 @@ theorem rank_fromBlocks_zero_zero {i j : Type*} [Finite j] (A : Matrix m n K) (B
   let e := LinearEquiv.sumArrowLequivProdArrow m i K K
   let f := LinearEquiv.sumArrowLequivProdArrow n j K K
   have h : e.toLinearMap.comp (fromBlocks A 0 0 B).mulVecLin =
-      (A.mulVecLin.prodMap B.mulVecLin).comp f.toLinearMap := by
-    apply LinearMap.ext
-    intro x
-    change e (fromBlocks A 0 0 B *ᵥ x) = _
-    rw [fromBlocks_mulVec, zero_mulVec, zero_mulVec, zero_add, add_zero]
+      (A.mulVecLin.prodMap B.mulVecLin).comp f.toLinearMap := LinearMap.ext fun x => by
+    simp only [LinearMap.comp_apply, mulVecLin_apply, fromBlocks_mulVec, zero_mulVec,
+      zero_add, add_zero]
     rfl
   rw [← finrank_range_mulVecLin, ← e.finrank_map_eq, ← LinearMap.range_comp, h,
     LinearEquiv.range_comp, LinearMap.range_prodMap, (Submodule.prodEquiv ..).finrank_eq,
@@ -126,9 +118,8 @@ theorem card_le_rank_of_submatrix_eq_diagonal {ι : Type*} [Fintype ι] [Decidab
     (M : Matrix m n K) (r : ι → m) (c : ι → n) {d : ι → K} (hd : ∀ i, d i ≠ 0)
     (h : M.submatrix r c = diagonal d) : Fintype.card ι ≤ M.rank := by
   classical
-  refine le_of_eq_of_le ?_ (rank_submatrix_le M r c)
-  rw [h, rank_diagonal]
-  exact (Fintype.card_congr (Equiv.subtypeUnivEquiv hd)).symm
+  simpa only [h, rank_diagonal, Fintype.card_congr (Equiv.subtypeUnivEquiv hd)] using
+    rank_submatrix_le M r c
 
 /-- **Rank factorization**: a matrix with finitely many columns is the product of a matrix with
 `A.rank` columns and a matrix with `A.rank` rows. The first factor lists a basis of the column
@@ -139,25 +130,20 @@ theorem exists_eq_mul_rank (A : Matrix m n K) :
   have := Module.Finite.span_of_finite K (Set.finite_range A.col)
   let b := (Module.finBasis K (Submodule.span K (Set.range A.col))).reindex
     (finCongr A.finrank_span_range_col)
-  let col (j : n) : Submodule.span K (Set.range A.col) :=
-    ⟨A.col j, Submodule.subset_span ⟨j, rfl⟩⟩
+  let col (j : n) : Submodule.span K (Set.range A.col) := ⟨A.col j, Submodule.subset_span ⟨j, rfl⟩⟩
   refine ⟨of fun i k => (b k : m → K) i, of fun k j => b.repr (col j) k, ?_⟩
   ext i j
-  have h := congrArg (fun v : Submodule.span K (Set.range A.col) => (v : m → K) i)
-    (b.sum_repr (col j))
-  simp only [Submodule.coe_sum, Submodule.coe_smul, Finset.sum_apply, Pi.smul_apply,
-    smul_eq_mul] at h
-  simpa [Matrix.mul_apply, col, mul_comm] using h.symm
+  simpa only [Submodule.coe_sum, Submodule.coe_smul, Finset.sum_apply, Pi.smul_apply,
+    smul_eq_mul, mul_comm, Matrix.mul_apply, of_apply, Matrix.col_apply, col] using
+    (congrFun (congrArg Subtype.val (b.sum_repr (col j))) i).symm
 
 omit [Finite n] in
 /-- A matrix over a field whose rank is its number of rows has a right inverse. -/
 theorem exists_mul_eq_one_of_rank_eq_card [Fintype n] [Fintype m] [DecidableEq m] {A : Matrix m n K}
-    (h : A.rank = Fintype.card m) : ∃ B : Matrix n m K, A * B = 1 := by
-  refine mulVec_surjective_iff_exists_right_inverse.1 fun y => ?_
-  have hA : LinearMap.range A.mulVecLin = ⊤ :=
+    (h : A.rank = Fintype.card m) : ∃ B : Matrix n m K, A * B = 1 :=
+  mulVec_surjective_iff_exists_right_inverse.1 <| LinearMap.range_eq_top.1 <|
     Submodule.eq_top_of_finrank_eq
       (A.finrank_range_mulVecLin.trans (h.trans (Module.finrank_fintype_fun_eq_card K).symm))
-  exact LinearMap.range_eq_top.1 hA y
 
 /-- Every finite matrix `A` over a field contains an injective `A.rank × A.rank` submatrix with
 nonzero determinant. -/
@@ -167,21 +153,19 @@ theorem exists_submatrix_det_ne_zero [Finite m] (A : Matrix m n K) :
   classical
   cases nonempty_fintype m
   obtain ⟨κ, c, hc, hspan_c, hli_c⟩ := exists_linearIndependent' K A.col
-  have : Finite κ := Finite.of_injective c hc
-  let _ : Fintype κ := Fintype.ofFinite κ
-  have hcard_c : Fintype.card κ = A.rank := by
-    rw [← finrank_span_range_col, ← hspan_c, finrank_span_eq_card hli_c]
-  have hrank_sub : (A.submatrix id c).rank = Fintype.card κ := by
-    rw [← finrank_span_range_col, show (A.submatrix id c).col = A.col ∘ c from rfl,
-      finrank_span_eq_card hli_c]
+  let _ := @Fintype.ofFinite κ (Finite.of_injective c hc)
+  have hcard_c : Fintype.card κ = A.rank :=
+    (finrank_span_eq_card hli_c).symm.trans (hspan_c ▸ A.finrank_span_range_col)
   obtain ⟨μ, r, hr, hspan_r, hli_r⟩ := exists_linearIndependent' K (A.submatrix id c).row
-  have : Finite μ := Finite.of_injective r hr
-  let _ : Fintype μ := Fintype.ofFinite μ
-  have hcard_r : Fintype.card μ = Fintype.card κ := by
-    rw [← hrank_sub, ← finrank_span_range_row, ← hspan_r, finrank_span_eq_card hli_r]
-  let ec : Fin A.rank ≃ κ := (Fintype.equivFinOfCardEq hcard_c).symm
-  let er : Fin A.rank ≃ μ := (Fintype.equivFinOfCardEq (hcard_r.trans hcard_c)).symm
-  refine ⟨r ∘ er, c ∘ ec, hr.comp er.injective, hc.comp ec.injective,
+  let _ := @Fintype.ofFinite μ (Finite.of_injective r hr)
+  have hcard_r : Fintype.card μ = A.rank :=
+    (finrank_span_eq_card hli_r).symm.trans <|
+      (hspan_r ▸ (A.submatrix id c).finrank_span_range_row).trans <|
+        (A.submatrix id c).finrank_span_range_col.symm.trans <|
+          (finrank_span_eq_card hli_c).trans hcard_c
+  let ec := (Fintype.equivFinOfCardEq hcard_c).symm
+  let er := (Fintype.equivFinOfCardEq hcard_r).symm
+  exact ⟨r ∘ er, c ∘ ec, hr.comp er.injective, hc.comp ec.injective,
     IsUnit.ne_zero ((Matrix.isUnit_iff_isUnit_det _).mp (Matrix.linearIndependent_row_iff_isUnit.mp
       ((hli_r.comp er er.injective).map' (LinearEquiv.funCongrLeft K K ec).toLinearMap
         (LinearEquiv.ker _))))⟩
@@ -225,19 +209,13 @@ theorem rank_map_le_rank_map_of_injective {R L : Type*} [Finite m] [CommRing R] 
   have := Fintype.ofFinite m
   have := Fintype.ofFinite n
   obtain ⟨f, g, _, _, hdet⟩ := exists_submatrix_det_ne_zero (M.map φ)
-  have hdetR : (M.submatrix f g).det ≠ 0 := by
-    intro h0
-    apply hdet
+  have hdetL : ((M.map ψ).submatrix f g).det ≠ 0 := fun h0 => hdet <| by
     change (φ.mapMatrix (M.submatrix f g)).det = 0
-    rw [← RingHom.map_det, h0, map_zero]
-  have hdetL : ((M.map ψ).submatrix f g).det ≠ 0 := by
-    change (ψ.mapMatrix (M.submatrix f g)).det ≠ 0
-    rw [← RingHom.map_det]
-    intro h0
-    exact hdetR (hψ (h0.trans (map_zero ψ).symm))
-  have hsub : ((M.map ψ).submatrix f g).rank = (M.map φ).rank := by
-    rw [Matrix.rank_of_det_ne_zero hdetL, Fintype.card_fin]
-  exact hsub ▸ Matrix.rank_submatrix_le (M.map ψ) f g
+    change (ψ.mapMatrix (M.submatrix f g)).det = 0 at h0
+    rw [← RingHom.map_det] at h0 ⊢
+    rw [hψ (h0.trans ψ.map_zero.symm), map_zero]
+  simpa only [Matrix.rank_of_det_ne_zero hdetL, Fintype.card_fin] using
+    Matrix.rank_submatrix_le (M.map ψ) f g
 
 omit [Finite n] in
 /-- The natural rank of a finite matrix agrees with the cardinal rank of its linear map. -/
@@ -256,35 +234,6 @@ theorem rank_eq_zero_iff {C : Matrix m n K} : C.rank = 0 ↔ C = 0 := by
 
 /-! ### Submatrix rank split on a constant rectangle -/
 
-/-- Restriction of column vectors to a row subset `A`. -/
-private def restrictRows {X R : Type*} [Semiring R] (A : Set X) : (X → R) →ₗ[R] (A → R) where
-  toFun v x := v x.val
-  map_add' _ _ := rfl
-  map_smul' _ _ := rfl
-
-private theorem range_mulVecLin_submatrix_col_le {X Y R : Type*} [CommSemiring R]
-    [Fintype Y] (M : Matrix X Y R) (B : Set Y) [Fintype B] :
-    LinearMap.range (M.submatrix id (Subtype.val : B → Y)).mulVecLin ≤
-      LinearMap.range M.mulVecLin := by
-  classical
-  rintro _ ⟨v, rfl⟩
-  refine ⟨fun y => if h : y ∈ B then v ⟨y, h⟩ else 0, ?_⟩
-  ext x
-  simp only [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct, Matrix.submatrix_apply, id_eq]
-  have hsplit : ∀ y : Y, M x y * (if h : y ∈ B then v ⟨y, h⟩ else 0) =
-      if h : y ∈ B then M x y * v ⟨y, h⟩ else 0 := fun y => by split_ifs <;> simp
-  simp_rw [hsplit]
-  rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (· ∈ B)]
-  have h0 : ∑ y ∈ Finset.univ.filter (fun y => ¬ y ∈ B),
-      (if h : y ∈ B then M x y * v ⟨y, h⟩ else 0) = 0 :=
-    Finset.sum_eq_zero fun y hy => by simp [(Finset.mem_filter.mp hy).2]
-  rw [h0, add_zero]
-  refine Finset.sum_bij (fun y hy => (⟨y, (Finset.mem_filter.mp hy).2⟩ : B))
-    (fun _ _ => Finset.mem_univ _)
-    (fun _ _ _ _ h => congrArg Subtype.val h)
-    (fun y _ => ⟨y.val, Finset.mem_filter.mpr ⟨Finset.mem_univ _, y.property⟩, rfl⟩)
-    (fun y hy => by simp [(Finset.mem_filter.mp hy).2])
-
 /-- Common rank-nullity core for the zero-block and constant-block rank splits. -/
 private theorem rank_submatrix_add_le_aux {X Y R : Type*} [Field R] [Finite Y]
     (M : Matrix X Y R) (A : Set X) (B : Set Y) [Finite B] (c : R)
@@ -297,50 +246,35 @@ private theorem rank_submatrix_add_le_aux {X Y R : Type*} [Field R] [Finite Y]
   have := Fintype.ofFinite B
   let W := LinearMap.range M.mulVecLin
   let W_B := LinearMap.range (M.submatrix id (Subtype.val : B → Y)).mulVecLin
-  have hWB_le : W_B ≤ W := range_mulVecLin_submatrix_col_le M B
-  let resA : (X → R) →ₗ[R] (A → R) := restrictRows A
-  let φ : W →ₗ[R] (A → R) := resA.domRestrict W
-  let φ_B : W_B →ₗ[R] (A → R) := resA.domRestrict W_B
+  have hWB_le : W_B ≤ W := by
+    simp only [W_B, W, Matrix.range_mulVecLin]
+    exact Submodule.span_mono (Set.range_comp_subset_range (Subtype.val : B → Y) M.col)
+  let resA : (X → R) →ₗ[R] (A → R) := LinearMap.funLeft R R (Subtype.val : A → X)
+  let φ := resA.domRestrict W
+  let φ_B := resA.domRestrict W_B
   have hrange_φ : LinearMap.range φ =
       LinearMap.range (M.submatrix (Subtype.val : A → X) id).mulVecLin := by
-    ext w
-    simp only [LinearMap.mem_range, Subtype.exists]
-    constructor
-    · rintro ⟨_, ⟨v, rfl⟩, rfl⟩
-      exact ⟨v, rfl⟩
-    · rintro ⟨v, rfl⟩
-      exact ⟨M.mulVecLin v, ⟨v, rfl⟩, rfl⟩
-  have hker_le : Module.finrank R (LinearMap.ker φ_B) ≤ Module.finrank R (LinearMap.ker φ) := by
-    let ι : LinearMap.ker φ_B →ₗ[R] LinearMap.ker φ :=
+    rw [LinearMap.range_domRestrict, ← LinearMap.range_comp]
+    rfl
+  have hker_le : Module.finrank R (LinearMap.ker φ_B) ≤ Module.finrank R (LinearMap.ker φ) :=
+    LinearMap.finrank_le_finrank_of_injective (f :=
       { toFun := fun w => ⟨⟨w.val.val, hWB_le w.val.property⟩, w.property⟩
         map_add' := fun _ _ => rfl
-        map_smul' := fun _ _ => rfl }
-    have hinj : Function.Injective ι := fun a b hab =>
-      Subtype.ext (Subtype.ext (congrArg (fun z => z.val.val) hab))
-    exact LinearMap.finrank_le_finrank_of_injective hinj
+        map_smul' := fun _ _ => rfl })
+      fun _ _ h => Subtype.ext (Subtype.ext (congrArg (fun z => z.val.val) h))
   have hrange_φB : LinearMap.range φ_B ≤ Submodule.span R ({fun _ : A => c} : Set (A → R)) := by
-    rintro _ ⟨⟨_, ⟨v, rfl⟩⟩, rfl⟩
-    have hconst : resA ((M.submatrix id (Subtype.val : B → Y)).mulVecLin v) =
-        (∑ y : B, v y) • (fun _ : A => c) := by
-      ext x
-      simp only [resA, restrictRows, LinearMap.coe_mk, AddHom.coe_mk, Matrix.mulVecLin_apply,
-        Matrix.mulVec, dotProduct, Matrix.submatrix_apply, id_eq, Pi.smul_apply, smul_eq_mul,
-        Finset.sum_mul]
-      refine Finset.sum_congr rfl fun y _ => ?_
-      rw [hc x.val x.property y.val y.property, mul_comm]
-    change resA ((M.submatrix id (Subtype.val : B → Y)).mulVecLin v) ∈ _
-    rw [hconst]
-    exact Submodule.smul_mem _ _ (Submodule.subset_span (Set.mem_singleton _))
-  have hfin_φB : Module.finrank R (LinearMap.range φ_B) ≤
-      Module.finrank R (Submodule.span R ({fun _ : A => c} : Set (A → R))) :=
-    Submodule.finrank_mono hrange_φB
+    rw [LinearMap.range_domRestrict, ← LinearMap.range_comp,
+      show resA.comp (M.submatrix id (Subtype.val : B → Y)).mulVecLin =
+        (M.submatrix (Subtype.val : A → X) (Subtype.val : B → Y)).mulVecLin from rfl,
+      Matrix.range_mulVecLin, Submodule.span_le]
+    rintro _ ⟨y, rfl⟩
+    exact Submodule.subset_span (Set.mem_singleton_iff.mpr
+      (funext fun x => hc x.val x.property y.val y.property))
   have h1 := LinearMap.finrank_range_add_finrank_ker φ
   have h2 := LinearMap.finrank_range_add_finrank_ker φ_B
-  have hW_rk : Module.finrank R W = M.rank := Matrix.finrank_range_mulVecLin _
-  have hWB_rk : Module.finrank R W_B = (M.submatrix id (Subtype.val : B → Y)).rank :=
-    Matrix.finrank_range_mulVecLin _
-  rw [hrange_φ, Matrix.finrank_range_mulVecLin, hW_rk] at h1
-  rw [hWB_rk] at h2
+  have hfin_φB := Submodule.finrank_mono hrange_φB
+  rw [hrange_φ, Matrix.finrank_range_mulVecLin, Matrix.finrank_range_mulVecLin] at h1
+  rw [Matrix.finrank_range_mulVecLin] at h2
   omega
 
 /-- **Zero-block rank split** [NisanWigderson1995, §2]: if a matrix `M` over a field vanishes on a
@@ -351,10 +285,9 @@ theorem rank_submatrix_add_le_of_eq_zero {X Y R : Type*} [Field R] [Finite Y]
     (h0 : ∀ x ∈ A, ∀ y ∈ B, M x y = 0) :
     (M.submatrix (Subtype.val : A → X) id).rank +
       (M.submatrix id (Subtype.val : B → Y)).rank ≤ M.rank := by
-  have h := rank_submatrix_add_le_aux M A B 0 h0
-  have hzero : Submodule.span R ({fun _ : A => (0 : R)} : Set (A → R)) = ⊥ := by
-    rw [show (fun _ : A => (0 : R)) = (0 : A → R) from rfl, Submodule.span_zero_singleton]
-  rw [hzero, finrank_bot, add_zero] at h
+  have h : _ ≤ M.rank + Module.finrank R (Submodule.span R ({0} : Set (A → R))) :=
+    rank_submatrix_add_le_aux M A B 0 h0
+  rw [Submodule.span_zero_singleton, finrank_bot, add_zero] at h
   exact h
 
 /-- **Constant-block rank split** [NisanWigderson1995, §2]: if a matrix `M` over a field takes a
@@ -365,12 +298,10 @@ theorem rank_submatrix_add_le_of_eq_const {X Y R : Type*} [Field R] [Finite Y]
     (hc : ∀ x ∈ A, ∀ y ∈ B, M x y = c) :
     (M.submatrix (Subtype.val : A → X) id).rank +
       (M.submatrix id (Subtype.val : B → Y)).rank ≤ M.rank + 1 := by
-  have h := rank_submatrix_add_le_aux M A B c hc
-  have hle : Module.finrank R (Submodule.span R ({fun _ : A => c} : Set (A → R))) ≤ 1 := by
-    by_cases h0 : (fun _ : A => c) = 0
-    · rw [h0, Submodule.span_zero_singleton, finrank_bot]
-      exact Nat.zero_le 1
-    · rw [finrank_span_singleton h0]
-  omega
+  refine (rank_submatrix_add_le_aux M A B c hc).trans (Nat.add_le_add_left ?_ _)
+  by_cases h0 : (fun _ : A => c) = 0
+  · rw [h0, Submodule.span_zero_singleton, finrank_bot]
+    exact Nat.zero_le 1
+  · rw [finrank_span_singleton h0]
 
 end Matrix

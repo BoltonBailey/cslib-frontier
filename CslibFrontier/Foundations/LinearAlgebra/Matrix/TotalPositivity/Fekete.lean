@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.Basic
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.JacobiMinors
-import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
@@ -107,55 +106,39 @@ theorem mem_blockFinset {m : ℕ} (a k : ℕ) (i : Fin m) :
 /-- Cardinality of an in-bounds `blockFinset`. -/
 theorem card_blockFinset {m : ℕ} (a k : ℕ) (h : a + k ≤ m) :
     (blockFinset a k : Finset (Fin m)).card = k := by
-  have hbij : (blockFinset a k : Finset (Fin m)).card = (Finset.univ : Finset (Fin k)).card := by
-    refine Finset.card_bij (fun i hi => ⟨i.val - a, by
-        have hm := (mem_blockFinset a k i).mp hi
-        omega⟩) ?_ ?_ ?_
-    · intro _ _
-      exact Finset.mem_univ _
-    · intro i₁ hi₁ i₂ hi₂ heq
-      have h1 := (mem_blockFinset a k i₁).mp hi₁
-      have h2 := (mem_blockFinset a k i₂).mp hi₂
-      have hv := congrArg Fin.val heq
-      ext
-      dsimp only at hv
-      omega
-    · intro r _
-      refine ⟨⟨a + r.val, by omega⟩, (mem_blockFinset a k _).mpr ?_, ?_⟩
-      · exact ⟨Nat.le_add_right a r.val, Nat.add_lt_add_left r.isLt a⟩
-      · ext
-        simp
-  simpa [Fintype.card_fin] using hbij
+  suffices (Finset.univ : Finset (Fin k)).card = (blockFinset a k : Finset (Fin m)).card by
+    simpa using this.symm
+  exact Finset.card_bij (fun (r : Fin k) _ => (⟨a + r.val, by omega⟩ : Fin m))
+    (fun r _ => (mem_blockFinset a k _).mpr ⟨Nat.le_add_right _ _, Nat.add_lt_add_left r.isLt _⟩)
+    (fun _ _ _ _ heq => Fin.ext (Nat.add_left_cancel (congrArg Fin.val heq)))
+    fun i hi => ⟨⟨i.val - a, Nat.sub_lt_left_of_lt_add ((mem_blockFinset a k i).mp hi).1
+      ((mem_blockFinset a k i).mp hi).2⟩, Finset.mem_univ _,
+      Fin.ext (Nat.add_sub_cancel' ((mem_blockFinset a k i).mp hi).1)⟩
 
 /-- An in-bounds `blockFinset a k` of positive length `1 ≤ k` is nonempty. -/
 theorem blockFinset_nonempty {m : ℕ} (a k : ℕ) (h : a + k ≤ m) (hk : 1 ≤ k) :
     (blockFinset a k : Finset (Fin m)).Nonempty :=
-  Finset.card_pos.mp (by rw [card_blockFinset a k h]; omega)
+  Finset.card_pos.mp ((card_blockFinset a k h).symm ▸ hk)
 
 /-- Every `blockFinset` is contiguous. -/
 private theorem isContiguousFinset_blockFinset {m : ℕ} (a k : ℕ) :
-    IsContiguousFinset (blockFinset a k : Finset (Fin m)) := by
-  intro i hi j hj x hix hxj
-  have hi' := (mem_blockFinset a k i).mp hi
-  have hj' := (mem_blockFinset a k j).mp hj
-  exact (mem_blockFinset a k x).mpr ⟨le_trans hi'.left hix, lt_of_le_of_lt hxj hj'.right⟩
+    IsContiguousFinset (blockFinset a k : Finset (Fin m)) := fun i hi j hj x hix hxj =>
+  (mem_blockFinset a k x).mpr
+    ⟨le_trans ((mem_blockFinset a k i).mp hi).1 hix,
+      lt_of_le_of_lt hxj ((mem_blockFinset a k j).mp hj).2⟩
 
 /-- A nonempty in-bounds `blockFinset a k` is initial iff `a = 0`. -/
 theorem isInitialFinset_blockFinset_iff {m : ℕ} (a k : ℕ) (h : a + k ≤ m) (hk : 1 ≤ k) :
     IsInitialFinset (blockFinset a k : Finset (Fin m)) ↔ a = 0 := by
-  constructor
-  · intro hinit
-    have ha_mem : (⟨a, by omega⟩ : Fin m) ∈ blockFinset a k :=
-      (mem_blockFinset a k _).mpr ⟨le_rfl, Nat.lt_add_of_pos_right hk⟩
-    have h0_mem : (⟨0, by omega⟩ : Fin m) ∈ blockFinset a k :=
-      hinit ⟨a, by omega⟩ ha_mem ⟨0, by omega⟩ (Fin.mk_le_mk.mpr (Nat.zero_le a))
-    have h0' := (mem_blockFinset a k _).mp h0_mem
-    dsimp only at h0'
+  refine ⟨fun hinit => ?_, fun ha i hi i' hi' => ?_⟩
+  · have h0 := (mem_blockFinset a k ⟨0, by omega⟩).mp
+      (hinit ⟨a, by omega⟩ ((mem_blockFinset a k _).mpr ⟨le_rfl, Nat.lt_add_of_pos_right hk⟩)
+        ⟨0, by omega⟩ (Fin.mk_le_mk.mpr (Nat.zero_le a)))
+    dsimp only at h0
     omega
-  · intro ha i hi i' hi'
-    subst ha
-    have hi'' := (mem_blockFinset 0 k i).mp hi
-    exact (mem_blockFinset 0 k i').mpr ⟨Nat.zero_le _, lt_of_le_of_lt hi' hi''.right⟩
+  · subst ha
+    exact (mem_blockFinset 0 k i').mpr
+      ⟨Nat.zero_le _, lt_of_le_of_lt hi' ((mem_blockFinset 0 k i).mp hi).2⟩
 
 /-- Every nonempty contiguous finset equals `blockFinset (I.min' hI).val I.card`. -/
 theorem exists_blockFinset_of_isContiguous {m : ℕ} {I : Finset (Fin m)}
@@ -164,37 +147,27 @@ theorem exists_blockFinset_of_isContiguous {m : ℕ} {I : Finset (Fin m)}
   set lo := I.min' hI
   set hi := I.max' hI
   have hle : lo ≤ hi := Finset.min'_le I hi (Finset.max'_mem I hI)
-  have hIeq : I = blockFinset lo.val (hi.val + 1 - lo.val) := by
-    ext x
+  have hIeq : I = blockFinset lo.val (hi.val + 1 - lo.val) := Finset.ext fun x => by
     rw [mem_blockFinset]
-    constructor
-    · intro hx
-      have h1 : lo ≤ x := Finset.min'_le I x hx
-      have h2 : x ≤ hi := Finset.le_max' I x hx
-      exact ⟨h1, by omega⟩
-    · rintro ⟨h1, h2⟩
-      exact hIc lo (Finset.min'_mem I hI) hi (Finset.max'_mem I hI) x h1 (by omega)
+    exact ⟨fun hx => ⟨Finset.min'_le I x hx, Nat.lt_of_le_of_lt (Finset.le_max' I x hx) (by omega)⟩,
+      fun ⟨h1, h2⟩ => hIc lo (Finset.min'_mem I hI) hi (Finset.max'_mem I hI) x h1 (by omega)⟩
   have hcard : I.card = hi.val + 1 - lo.val := by
     rw [hIeq, card_blockFinset _ _ (by omega)]
-  have hbound : lo.val + I.card ≤ m := by
-    have := hi.isLt
-    omega
-  refine ⟨hbound, ?_⟩
-  rw [hcard]
-  exact hIeq
+  exact ⟨by
+      have := hi.isLt
+      omega,
+    hcard ▸ hIeq⟩
 
 private theorem blockFinset_max' {m : ℕ} (a k : ℕ) (h : a + k ≤ m) (hk : 1 ≤ k)
     (hne : (blockFinset a k : Finset (Fin m)).Nonempty) :
     (blockFinset a k : Finset (Fin m)).max' hne = ⟨a + k - 1, by omega⟩ := by
-  apply le_antisymm
-  · refine Finset.max'_le _ _ _ fun x hx => ?_
-    have hx' := (mem_blockFinset a k x).mp hx
-    refine Fin.le_def.mpr ?_
-    change x.val ≤ a + k - 1
-    omega
-  · refine Finset.le_max' _ _ ((mem_blockFinset a k _).mpr ?_)
-    change a ≤ a + k - 1 ∧ a + k - 1 < a + k
-    omega
+  refine le_antisymm (Finset.max'_le _ _ _ fun x hx => Fin.le_def.mpr ?_)
+    (Finset.le_max' _ _ ((mem_blockFinset a k _).mpr
+      ⟨Nat.le_sub_one_of_lt (Nat.lt_add_of_pos_right hk),
+        Nat.sub_lt (by omega) zero_lt_one⟩))
+  have hx' := (mem_blockFinset a k x).mp hx
+  change x.val ≤ a + k - 1
+  omega
 
 /-- An ordered minor on contiguous blocks equals the determinant of the shifted submatrix. -/
 theorem orderedMinor_blockFinset {R : Type*} [CommRing R] {m n : ℕ}
@@ -202,17 +175,13 @@ theorem orderedMinor_blockFinset {R : Type*} [CommRing R] {m n : ℕ}
     orderedMinor A (blockFinset a k) (blockFinset b k)
         (by rw [card_blockFinset _ _ ha, card_blockFinset _ _ hb]) =
       (A.submatrix (fun r : Fin k => ⟨a + r.val, by omega⟩)
-        (fun c : Fin k => ⟨b + c.val, by omega⟩)).det := by
-  refine orderedMinor_eq_det_of_strictMono A (blockFinset a k) (blockFinset b k) _
-    (card_blockFinset a k ha) ?_ ?_ ?_ ?_
-  · intro r
-    exact (mem_blockFinset a k _).mpr ⟨Nat.le_add_right a r.val, Nat.add_lt_add_left r.isLt a⟩
-  · intro r₁ r₂ hlt
-    exact Fin.mk_lt_mk.mpr (by omega)
-  · intro c
-    exact (mem_blockFinset b k _).mpr ⟨Nat.le_add_right b c.val, Nat.add_lt_add_left c.isLt b⟩
-  · intro c₁ c₂ hlt
-    exact Fin.mk_lt_mk.mpr (by omega)
+        (fun c : Fin k => ⟨b + c.val, by omega⟩)).det :=
+  orderedMinor_eq_det_of_strictMono A (blockFinset a k) (blockFinset b k) _
+    (card_blockFinset a k ha)
+    (fun r => (mem_blockFinset a k _).mpr ⟨Nat.le_add_right a r.val, Nat.add_lt_add_left r.isLt a⟩)
+    (fun _ _ hlt => Fin.mk_lt_mk.mpr (by omega))
+    (fun c => (mem_blockFinset b k _).mpr ⟨Nat.le_add_right b c.val, Nat.add_lt_add_left c.isLt b⟩)
+    (fun _ _ hlt => Fin.mk_lt_mk.mpr (by omega))
 
 private theorem exists_blockFinset_pair_of_isContiguous {m n : ℕ}
     {I : Finset (Fin m)} {J : Finset (Fin n)} (hIJ : I.card = J.card)
@@ -224,11 +193,9 @@ private theorem exists_blockFinset_pair_of_isContiguous {m n : ℕ}
   rcases exists_blockFinset_of_isContiguous hIne hIc with ⟨ha, hIeq⟩
   rcases exists_blockFinset_of_isContiguous hJne hJc with ⟨hb, hJeq⟩
   have hk1 : 1 ≤ I.card := Finset.card_pos.mpr hIne
-  have hb' : (J.min' hJne).val + I.card ≤ n := by omega
-  have hJeq' : J = blockFinset (J.min' hJne).val I.card := hIJ ▸ hJeq
-  exact ⟨(I.min' hIne).val, (J.min' hJne).val, ha, hb', hk1, hIeq, hJeq',
+  exact ⟨(I.min' hIne).val, (J.min' hJne).val, ha, hIJ ▸ hb, hk1, hIeq, hIJ ▸ hJeq,
     fun hi => (isInitialFinset_blockFinset_iff _ _ ha hk1).mp (hIeq ▸ hi),
-    fun hj => (isInitialFinset_blockFinset_iff _ _ hb' hk1).mp (hJeq' ▸ hj)⟩
+    fun hj => (isInitialFinset_blockFinset_iff _ _ (hIJ ▸ hb) hk1).mp ((hIJ ▸ hJeq) ▸ hj)⟩
 
 /-- Express any nonempty contiguous ordered minor in canonical `blockFinset` coordinates. -/
 theorem exists_orderedMinor_blockFinset_of_isContiguous {R : Type*} [CommRing R] {m n : ℕ}
@@ -249,89 +216,63 @@ theorem card_initialContiguousPairs (m n : ℕ) :
       p.fst.card = p.snd.card ∧ p.fst.Nonempty ∧
       IsContiguousFinset p.fst ∧ IsContiguousFinset p.snd ∧
       (IsInitialFinset p.fst ∨ IsInitialFinset p.snd)).card = m * n := by
-  -- Biject initial-contiguous pairs with their bottom-right corner `(I.max', J.max')`.
-  have hbij :
+  -- Biject bottom-right corners `(i, j)` with initial-contiguous pairs ending at `(i, j)`.
+  suffices (Finset.univ : Finset (Fin m × Fin n)).card =
       ((Finset.univ : Finset (Finset (Fin m) × Finset (Fin n))).filter fun p =>
         p.fst.card = p.snd.card ∧ p.fst.Nonempty ∧
         IsContiguousFinset p.fst ∧ IsContiguousFinset p.snd ∧
-        (IsInitialFinset p.fst ∨ IsInitialFinset p.snd)).card =
-      (Finset.univ : Finset (Fin m × Fin n)).card := by
-    refine Finset.card_bij
-      (fun p hp =>
-        match (Finset.mem_filter.mp hp).right with
-        | ⟨hcard, hneI, _, _, _⟩ =>
-          (p.fst.max' hneI, p.snd.max' (Finset.card_pos.mp (hcard ▸ Finset.card_pos.mpr hneI))))
-      ?_ ?_ ?_
-    · intro _ _
-      exact Finset.mem_univ _
-    · intro p₁ hp₁ p₂ hp₂ heq
-      rcases (Finset.mem_filter.mp hp₁).right with ⟨hcard₁, hneI₁, hIc₁, hJc₁, hinitP₁⟩
-      rcases (Finset.mem_filter.mp hp₂).right with ⟨hcard₂, hneI₂, hIc₂, hJc₂, hinitP₂⟩
-      have hneJ₁ : p₁.snd.Nonempty := Finset.card_pos.mp (hcard₁ ▸ Finset.card_pos.mpr hneI₁)
-      have hneJ₂ : p₂.snd.Nonempty := Finset.card_pos.mp (hcard₂ ▸ Finset.card_pos.mpr hneI₂)
-      rcases exists_blockFinset_pair_of_isContiguous hcard₁ hneI₁ hIc₁ hJc₁ with
-        ⟨a₁, b₁, ha₁, hb₁, hk₁, hI₁, hJ₁, hiI₁, hiJ₁⟩
-      rcases exists_blockFinset_pair_of_isContiguous hcard₂ hneI₂ hIc₂ hJc₂ with
-        ⟨a₂, b₂, ha₂, hb₂, hk₂, hI₂, hJ₂, hiI₂, hiJ₂⟩
-      have hinit₁ : a₁ = 0 ∨ b₁ = 0 := hinitP₁.imp hiI₁ hiJ₁
-      have hinit₂ : a₂ = 0 ∨ b₂ = 0 := hinitP₂.imp hiI₂ hiJ₂
-      have hmax_of : ∀ {r a k : ℕ} {S : Finset (Fin r)} (hne : S.Nonempty)
-          (ha : a + k ≤ r) (hk : 1 ≤ k) (hS : S = blockFinset a k),
-          (S.max' hne).val = a + k - 1 := by
-        intro r a k S hne ha hk hS
-        have hm := blockFinset_max' a k ha hk (hS ▸ hne)
-        have hm' : S.max' hne = ⟨a + k - 1, by omega⟩ := by simpa [← hS] using hm
-        exact congrArg Fin.val hm'
-      have hmaxI₁ := hmax_of hneI₁ ha₁ hk₁ hI₁
-      have hmaxJ₁ := hmax_of hneJ₁ hb₁ hk₁ hJ₁
-      have hmaxI₂ := hmax_of hneI₂ ha₂ hk₂ hI₂
-      have hmaxJ₂ := hmax_of hneJ₂ hb₂ hk₂ hJ₂
-      have hfst : (p₁.fst.max' hneI₁).val = (p₂.fst.max' hneI₂).val :=
-        congrArg (fun q : Fin m × Fin n => q.fst.val) heq
-      have hsnd : (p₁.snd.max' hneJ₁).val = (p₂.snd.max' hneJ₂).val :=
-        congrArg (fun q : Fin m × Fin n => q.snd.val) heq
-      have hcardEq : p₁.fst.card = p₂.fst.card := by omega
-      have haEq : a₁ = a₂ := by omega
-      have hbEq : b₁ = b₂ := by omega
-      exact Prod.ext (by rw [hI₁, hI₂, haEq, hcardEq]) (by rw [hJ₁, hJ₂, hbEq, hcardEq])
-    · intro q _
-      set r := min q.fst.val q.snd.val
-      have ha : (q.fst.val - r) + (r + 1) ≤ m := by
-        have := q.fst.isLt
-        omega
-      have hb : (q.snd.val - r) + (r + 1) ≤ n := by
-        have := q.snd.isLt
-        omega
-      let I : Finset (Fin m) := blockFinset (q.fst.val - r) (r + 1)
-      let J : Finset (Fin n) := blockFinset (q.snd.val - r) (r + 1)
-      have hneI : I.Nonempty := blockFinset_nonempty _ _ ha (by omega)
-      have hneJ : J.Nonempty := blockFinset_nonempty _ _ hb (by omega)
-      have hmem : (I, J) ∈ (Finset.univ : Finset (Finset (Fin m) × Finset (Fin n))).filter
-          fun p => p.fst.card = p.snd.card ∧ p.fst.Nonempty ∧
-            IsContiguousFinset p.fst ∧ IsContiguousFinset p.snd ∧
-            (IsInitialFinset p.fst ∨ IsInitialFinset p.snd) := by
-        rw [Finset.mem_filter]
-        refine ⟨Finset.mem_univ _, ?_, hneI,
-          isContiguousFinset_blockFinset _ _, isContiguousFinset_blockFinset _ _, ?_⟩
-        · rw [card_blockFinset _ _ ha, card_blockFinset _ _ hb]
-        · rcases le_total q.fst.val q.snd.val with hle | hle
-          · left
-            rw [isInitialFinset_blockFinset_iff _ _ ha (by omega)]
-            omega
-          · right
-            rw [isInitialFinset_blockFinset_iff _ _ hb (by omega)]
-            omega
-      refine ⟨(I, J), hmem, ?_⟩
-      ext
-      · have hm : (I.max' hneI).val = (q.fst.val - r) + (r + 1) - 1 :=
-          congrArg Fin.val (blockFinset_max' (q.fst.val - r) (r + 1) ha (by omega) hneI)
-        change (I.max' hneI).val = q.fst.val
-        omega
-      · have hm : (J.max' hneJ).val = (q.snd.val - r) + (r + 1) - 1 :=
-          congrArg Fin.val (blockFinset_max' (q.snd.val - r) (r + 1) hb (by omega) hneJ)
-        change (J.max' hneJ).val = q.snd.val
-        omega
-  simpa [Fintype.card_prod, Fintype.card_fin] using hbij
+        (IsInitialFinset p.fst ∨ IsInitialFinset p.snd)).card by
+    simpa [Fintype.card_prod] using this.symm
+  refine Finset.card_bij
+    (fun (q : Fin m × Fin n) _ =>
+      (blockFinset (q.1.val - min q.1.val q.2.val) (min q.1.val q.2.val + 1),
+       blockFinset (q.2.val - min q.1.val q.2.val) (min q.1.val q.2.val + 1))) ?_ ?_ ?_
+  · intro q _
+    have ha : q.1.val - min q.1.val q.2.val + (min q.1.val q.2.val + 1) ≤ m := by
+      have := q.1.isLt
+      omega
+    have hb : q.2.val - min q.1.val q.2.val + (min q.1.val q.2.val + 1) ≤ n := by
+      have := q.2.isLt
+      omega
+    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+      (card_blockFinset _ _ ha).trans (card_blockFinset _ _ hb).symm,
+      blockFinset_nonempty _ _ ha (by omega),
+      isContiguousFinset_blockFinset _ _, isContiguousFinset_blockFinset _ _, ?_⟩
+    rcases le_total q.1.val q.2.val with hle | hle
+    · exact Or.inl ((isInitialFinset_blockFinset_iff _ _ ha (by omega)).mpr (by omega))
+    · exact Or.inr ((isInitialFinset_blockFinset_iff _ _ hb (by omega)).mpr (by omega))
+  · intro q₁ _ q₂ _ heq
+    have hmax {r : ℕ} {a₁ a₂ k₁ k₂ : ℕ} (h1 : a₁ + k₁ ≤ r) (h2 : a₂ + k₂ ≤ r)
+        (hk1 : 1 ≤ k₁) (hk2 : 1 ≤ k₂)
+        (hs : (blockFinset a₁ k₁ : Finset (Fin r)) = blockFinset a₂ k₂) :
+        a₁ + k₁ - 1 = a₂ + k₂ - 1 := by
+      have hcongr {S₁ S₂ : Finset (Fin r)} (h : S₁ = S₂) (hn1 : S₁.Nonempty) (hn2 : S₂.Nonempty) :
+          S₁.max' hn1 = S₂.max' hn2 := by
+        subst h
+        rfl
+      exact congrArg Fin.val ((blockFinset_max' a₁ k₁ h1 hk1 _).symm.trans
+        ((hcongr hs (blockFinset_nonempty _ _ h1 hk1) (blockFinset_nonempty _ _ h2 hk2)).trans
+          (blockFinset_max' a₂ k₂ h2 hk2 _)))
+    have hlt1 := q₁.1.isLt
+    have hlt2 := q₂.1.isLt
+    have hlt3 := q₁.2.isLt
+    have hlt4 := q₂.2.isLt
+    have h1 := hmax (by omega) (by omega) (by omega) (by omega) (congrArg Prod.fst heq)
+    have h2 := hmax (by omega) (by omega) (by omega) (by omega) (congrArg Prod.snd heq)
+    exact Prod.ext (Fin.ext (by omega)) (Fin.ext (by omega))
+  · intro p hp
+    rcases (Finset.mem_filter.mp hp).2 with ⟨hcard, hneI, hIc, hJc, hinit⟩
+    rcases exists_blockFinset_pair_of_isContiguous hcard hneI hIc hJc with
+      ⟨a, b, ha, hb, hk, hI, hJ, hiI, hiJ⟩
+    have h0 : a = 0 ∨ b = 0 := hinit.imp hiI hiJ
+    set k := p.1.card
+    refine ⟨(⟨a + k - 1, by omega⟩, ⟨b + k - 1, by omega⟩), Finset.mem_univ _, Prod.ext ?_ ?_⟩
+    · dsimp only
+      rw [hI]
+      congr 1 <;> omega
+    · dsimp only
+      rw [hJ]
+      congr 1 <;> omega
 
 end ContiguousBlocks
 
@@ -350,98 +291,53 @@ private theorem fekete_three_term_det {R : Type*} [CommRing R] {k : ℕ}
       (C.submatrix Fin.succ id).det *
         (C.submatrix (Fin.castSucc ∘ t'.succ.succAbove) Fin.succ).det := by
   let t : Fin (k + 2) := t'.castSucc.succ
-  let dropBoth : Fin k → Fin (k + 2) := Fin.succ ∘ Fin.castSucc
   let M : Matrix (Fin (k + 2)) (Fin (k + 2)) R :=
     Matrix.of fun i j => Fin.lastCases (if i = t then 1 else 0) (fun j' => C i j') j
   have hdj := desnanot_jacobi_det M
-  have hM_last (i : Fin (k + 2)) : M i (Fin.last (k + 1)) = if i = t then 1 else 0 := by simp [M]
-  have hM_cast (i : Fin (k + 2)) (j : Fin (k + 1)) : M i j.castSucc = C i j := by simp [M]
-  -- Expand any matrix whose last column is the standard basis vector `e_r`.
-  have hdet_last : ∀ {m : ℕ} (N : Matrix (Fin (m + 1)) (Fin (m + 1)) R) (r : Fin (m + 1)),
-      (∀ i, N i (Fin.last m) = if i = r then 1 else 0) →
+  have hdet_last {m : ℕ} (N : Matrix (Fin (m + 1)) (Fin (m + 1)) R) (r : Fin (m + 1))
+      (hcol : ∀ i, N i (Fin.last m) = if i = r then 1 else 0) :
       N.det = (-1 : R) ^ (r.val + m) * (N.submatrix r.succAbove Fin.castSucc).det := by
-    intro m N r hcol
-    rw [Matrix.det_succ_column N (Fin.last m), Finset.sum_eq_single r]
-    · simp only [Fin.val_last, hcol r, ↓reduceIte, mul_one]
-      congr 2
-      ext i j
-      simp [Matrix.submatrix_apply, Fin.succAbove_last]
-    · intro i _ hir
-      simp [hcol i, hir]
-    · simp
-  have hM_det : M.det = (-1 : R) ^ (t.val + (k + 1)) * (C.submatrix t.succAbove id).det := by
-    rw [hdet_last M t hM_last]
-    congr 2
-    ext i j
-    simp [hM_cast]
-  have hcol_succ (j : Fin k) : Fin.succ j.castSucc = (Fin.succ j).castSucc := Fin.ext (by fin_index)
-  have hM_both : M.submatrix dropBoth dropBoth = C.submatrix dropBoth Fin.succ := by
-    ext i j
-    simp only [Matrix.submatrix_apply, dropBoth, Function.comp_apply, hcol_succ, hM_cast]
-  have hM_LL : M.submatrix Fin.castSucc Fin.castSucc = C.submatrix Fin.castSucc id := by
-    ext i j
-    simp [hM_cast]
-  have hM_FL : M.submatrix Fin.succ Fin.castSucc = C.submatrix Fin.succ id := by
-    ext i j
-    simp [hM_cast]
+    rw [Matrix.det_succ_column N (Fin.last m),
+      Finset.sum_eq_single_of_mem r (Finset.mem_univ r) fun i _ hi => by simp [hcol i, hi]]
+    simp [hcol, Fin.succAbove_last]
+  have hM_det : M.det = (-1 : R) ^ (t'.val + k) * (C.submatrix t.succAbove id).det := by
+    rw [hdet_last M t (fun _ => by simp [M]), show t.val + (k + 1) = (t'.val + k) + 2 by
+      dsimp only [t, Fin.val_succ, Fin.val_castSucc]
+      omega, pow_add]
+    simp [M, show M.submatrix t.succAbove Fin.castSucc = C.submatrix t.succAbove id from
+      Matrix.ext fun _ _ => by simp [M]]
   have hM_FF : (M.submatrix Fin.succ Fin.succ).det =
       (-1 : R) ^ (t'.val + k) *
         (C.submatrix (Fin.succ ∘ t'.castSucc.succAbove) Fin.succ).det := by
-    rw [hdet_last (M.submatrix Fin.succ Fin.succ) t'.castSucc (fun i => by
-      simp only [Matrix.submatrix_apply, Fin.succ_last, hM_last, t]
-      by_cases hi : i = t'.castSucc <;> simp [hi])]
-    simp only [Fin.val_castSucc]
-    congr 2
-    ext i j
-    simp only [Matrix.submatrix_apply, hcol_succ, hM_cast, Function.comp_apply]
+    rw [hdet_last _ t'.castSucc fun i => by simp [M, t]]
+    exact congrArg ((-1 : R) ^ (t'.val + k) * Matrix.det ·)
+      (Matrix.ext fun _ _ => by simp [M, ← Fin.castSucc_succ])
   have hM_LF : (M.submatrix Fin.castSucc Fin.succ).det =
-      (-1 : R) ^ (t.val + k) *
+      -((-1 : R) ^ (t'.val + k)) *
         (C.submatrix (Fin.castSucc ∘ t'.succ.succAbove) Fin.succ).det := by
-    have hcast : t'.succ.castSucc = t := Fin.ext (by simp [t])
-    rw [hdet_last (M.submatrix Fin.castSucc Fin.succ) t'.succ (fun i => by
-      simp only [Matrix.submatrix_apply, Fin.succ_last, hM_last]
-      by_cases hi : i = t'.succ
-      · simp [hi, hcast]
-      · have hne : i.castSucc ≠ t := fun h => hi (Fin.castSucc_injective _ (h.trans hcast.symm))
-        simp [hi, hne])]
-    have hval : t'.succ.val = t.val := by simp [t]
-    rw [hval]
-    congr 2
-    ext i j
-    simp only [Matrix.submatrix_apply, hcol_succ, hM_cast, Function.comp_apply]
-  -- Cancel the common sign factor `s = (-1) ^ (t'.val + k)`.
-  set s : R := (-1 : R) ^ (t'.val + k)
-  have hs1 : (-1 : R) ^ (t.val + (k + 1)) = s := by
-    have hexp : t.val + (k + 1) = (t'.val + k) + 2 := by
-      dsimp [t]
-      fin_index
-    rw [hexp, pow_add]
-    simp [s]
-  have hs2 : (-1 : R) ^ (t.val + k) = -s := by
-    have hexp : t.val + k = (t'.val + k) + 1 := by
-      dsimp [t]
-      fin_index
-    rw [hexp, pow_succ]
+    rw [hdet_last _ t'.succ fun i => by
+        simp [M, t, show i.castSucc = t'.castSucc.succ ↔ i = t'.succ from by
+          rw [← Fin.castSucc_succ, Fin.castSucc_inj]],
+      show t'.succ.val + k = (t'.val + k) + 1 by
+        dsimp only [Fin.val_succ]
+        omega, pow_succ]
+    simpa [mul_neg, neg_mul] using congrArg (-((-1 : R) ^ (t'.val + k)) * Matrix.det ·)
+      (Matrix.ext fun _ _ => by simp [M, ← Fin.castSucc_succ])
+  rw [hM_det, hM_FF, hM_LF,
+    show M.submatrix (Fin.succ ∘ Fin.castSucc) (Fin.succ ∘ Fin.castSucc) =
+        C.submatrix (Fin.succ ∘ Fin.castSucc) Fin.succ from
+      Matrix.ext fun _ _ => by simp [M, ← Fin.castSucc_succ],
+    show M.submatrix Fin.castSucc Fin.castSucc = C.submatrix Fin.castSucc id from
+      Matrix.ext fun _ _ => by simp [M],
+    show M.submatrix Fin.succ Fin.castSucc = C.submatrix Fin.succ id from
+      Matrix.ext fun _ _ => by simp [M]] at hdj
+  rcases neg_one_pow_eq_or R (t'.val + k) with hs | hs <;> simp only [hs] at hdj
+  · simp only [one_mul] at hdj
+    rw [hdj]
     ring
-  have hs_sq : s * s = 1 := by
-    rw [← pow_add, ← two_mul, pow_mul]
-    simp
-  rw [hM_det, hM_both, hM_FF, hM_LL, hM_FL, hM_LF, hs1, hs2] at hdj
-  have hmul := congrArg (fun x => s * x) hdj
-  calc
-    (C.submatrix t.succAbove id).det * (C.submatrix dropBoth Fin.succ).det
-        = (s * s) * ((C.submatrix t.succAbove id).det * (C.submatrix dropBoth Fin.succ).det) := by
-          rw [hs_sq, one_mul]
-    _ = s * (s * (C.submatrix t.succAbove id).det * (C.submatrix dropBoth Fin.succ).det) := by ring
-    _ = s * (s * (C.submatrix (Fin.succ ∘ t'.castSucc.succAbove) Fin.succ).det *
-            (C.submatrix Fin.castSucc id).det -
-          (C.submatrix Fin.succ id).det *
-            (-s * (C.submatrix (Fin.castSucc ∘ t'.succ.succAbove) Fin.succ).det)) := hmul
-    _ = (s * s) * ((C.submatrix (Fin.succ ∘ t'.castSucc.succAbove) Fin.succ).det *
-            (C.submatrix Fin.castSucc id).det +
-          (C.submatrix Fin.succ id).det *
-            (C.submatrix (Fin.castSucc ∘ t'.succ.succAbove) Fin.succ).det) := by ring
-    _ = _ := by rw [hs_sq, one_mul]
+  · simp only [neg_mul, one_mul, neg_neg] at hdj
+    rw [← neg_neg (_ * _), hdj]
+    ring
 
 section OrderedField
 
@@ -459,60 +355,42 @@ private theorem blockMinor_pos_of_initialContiguous {m n : ℕ} (A : Matrix (Fin
   | ind s ihs =>
     intro a b k
     induction k with
-    | zero =>
-      intro _ _ _ hk
-      omega
+    | zero => exact fun _ _ _ hk => absurd hk (by omega)
     | succ k' ihk =>
       intro ha hb hs _
       rcases Nat.eq_zero_or_pos a with rfl | hapos
-      · refine hinit (blockFinset 0 (k' + 1)) (blockFinset b (k' + 1)) _
-          (blockFinset_nonempty 0 (k' + 1) ha (by omega))
-          (isContiguousFinset_blockFinset _ _) (isContiguousFinset_blockFinset _ _) ?_
-        left
-        exact (isInitialFinset_blockFinset_iff 0 (k' + 1) ha (by omega)).mpr rfl
+      · exact hinit _ _ _ (blockFinset_nonempty _ _ ha (by omega))
+          (isContiguousFinset_blockFinset _ _) (isContiguousFinset_blockFinset _ _)
+          (Or.inl ((isInitialFinset_blockFinset_iff _ _ ha (by omega)).mpr rfl))
       · rcases Nat.eq_zero_or_pos b with rfl | hbpos
-        · refine hinit (blockFinset a (k' + 1)) (blockFinset 0 (k' + 1)) _
-            (blockFinset_nonempty a (k' + 1) ha (by omega))
-            (isContiguousFinset_blockFinset _ _) (isContiguousFinset_blockFinset _ _) ?_
-          right
-          exact (isInitialFinset_blockFinset_iff 0 (k' + 1) hb (by omega)).mpr rfl
-        · -- Shift both block starts back by `1` and apply rectangular Dodgson condensation.
-          obtain ⟨a', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hapos)
-          obtain ⟨b', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hbpos)
-          have ha_big : a' + (k' + 2) ≤ m := by omega
-          have hb_big : b' + (k' + 2) ≤ n := by omega
-          have hdj := Cslib.ForMathlib.Matrix.dodgson_condensation ha_big hb_big A
-          rw [← orderedMinor_blockFinset A a' b' (k' + 2) ha_big hb_big,
+        · exact hinit _ _ _ (blockFinset_nonempty _ _ ha (by omega))
+            (isContiguousFinset_blockFinset _ _) (isContiguousFinset_blockFinset _ _)
+            (Or.inr ((isInitialFinset_blockFinset_iff _ _ hb (by omega)).mpr rfl))
+        · obtain ⟨a', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hapos.ne'
+          obtain ⟨b', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hbpos.ne'
+          have hdj := Cslib.ForMathlib.Matrix.dodgson_condensation
+            (by omega : a' + (k' + 2) ≤ m) (by omega : b' + (k' + 2) ≤ n) A
+          rw [← orderedMinor_blockFinset A a' b' (k' + 2) (by omega) (by omega),
             ← orderedMinor_blockFinset A a' b' (k' + 1) (by omega) (by omega),
             ← orderedMinor_blockFinset A (a' + 1) (b' + 1) (k' + 1) ha hb,
             ← orderedMinor_blockFinset A a' (b' + 1) (k' + 1) (by omega) hb,
             ← orderedMinor_blockFinset A (a' + 1) b' (k' + 1) ha (by omega)] at hdj
-          have hinner_pos :
+          have hinner :
               0 < (A.submatrix (fun r : Fin k' => (⟨a' + 1 + r.val, by omega⟩ : Fin m))
                 (fun c : Fin k' => (⟨b' + 1 + c.val, by omega⟩ : Fin n))).det := by
             cases k' with
-            | zero =>
-              rw [Matrix.det_isEmpty]
-              exact zero_lt_one
+            | zero => simp
             | succ k'' =>
               rw [← orderedMinor_blockFinset A (a' + 1) (b' + 1) (k'' + 1) (by omega) (by omega)]
               exact ihk (by omega) (by omega) hs (by omega)
-          have hM_pos := ihs (a' + b') (by omega) a' b' (k' + 2) ha_big hb_big rfl (by omega)
-          have hLL_pos := ihs (a' + b') (by omega) a' b' (k' + 1) (by omega) (by omega) rfl
-            (by omega)
-          have hFL_pos := ihs ((a' + 1) + b') (by omega) (a' + 1) b' (k' + 1) ha (by omega) rfl
-            (by omega)
-          have hLF_pos := ihs (a' + (b' + 1)) (by omega) a' (b' + 1) (k' + 1) (by omega) hb rfl
-            (by omega)
-          have hprod : 0 < orderedMinor A (blockFinset (a' + 1) (k' + 1))
-                (blockFinset (b' + 1) (k' + 1))
-                (by rw [card_blockFinset _ _ ha, card_blockFinset _ _ hb]) *
-              orderedMinor A (blockFinset a' (k' + 1)) (blockFinset b' (k' + 1))
-                (by rw [card_blockFinset _ _ (by omega : a' + (k' + 1) ≤ m),
-                  card_blockFinset _ _ (by omega : b' + (k' + 1) ≤ n)]) := by
-            rw [mul_comm, eq_add_of_sub_eq hdj.symm]
-            exact add_pos (mul_pos hM_pos hinner_pos) (mul_pos hLF_pos hFL_pos)
-          exact pos_of_mul_pos_left hprod (le_of_lt hLL_pos)
+          have hM := ihs (a' + b') (by omega) a' b' (k' + 2) (by omega) (by omega) rfl (by omega)
+          have hLL := ihs (a' + b') (by omega) a' b' (k' + 1) (by omega) (by omega) rfl (by omega)
+          have hFL := ihs (a' + 1 + b') (by omega) (a' + 1) b' (k' + 1) ha (by omega) rfl (by omega)
+          have hLF :=
+            ihs (a' + (b' + 1)) (by omega) a' (b' + 1) (k' + 1) (by omega) hb rfl (by omega)
+          refine pos_of_mul_pos_right ?_ hLL.le
+          rw [eq_add_of_sub_eq hdj.symm]
+          positivity
 
 /-- Every nonempty non-contiguous finset in `Fin m` omits an element strictly between its
 minimum and maximum. -/
@@ -522,23 +400,20 @@ private theorem exists_gap_of_not_isContiguousFinset {m : ℕ} {I : Finset (Fin 
   unfold IsContiguousFinset at hIc
   push Not at hIc
   rcases hIc with ⟨i, hi, j, hj, x, hix, hxj, hxnot⟩
-  have hmin : I.min' hI ≤ i := Finset.min'_le I i hi
-  have hmax : j ≤ I.max' hI := Finset.le_max' I j hj
-  have hne1 : I.min' hI ≠ x := fun h => hxnot (h ▸ Finset.min'_mem I hI)
-  have hne2 : x ≠ I.max' hI := fun h => hxnot (h ▸ Finset.max'_mem I hI)
-  exact ⟨x, lt_of_le_of_ne (le_trans hmin hix) hne1,
-    lt_of_le_of_ne (le_trans hxj hmax) hne2, hxnot⟩
+  exact ⟨x, lt_of_le_of_ne (le_trans (Finset.min'_le I i hi) hix) fun h =>
+      hxnot (h ▸ Finset.min'_mem I hI),
+    lt_of_le_of_ne (le_trans hxj (Finset.le_max' I j hj)) fun h =>
+      hxnot (h ▸ Finset.max'_mem I hI), hxnot⟩
 
 /-- Erasing the minimum element of a contiguous finset preserves contiguity. -/
 private theorem isContiguousFinset_erase_min' {n : ℕ} {J : Finset (Fin n)}
     (hJne : J.Nonempty) (hJc : IsContiguousFinset J) :
     IsContiguousFinset (J.erase (J.min' hJne)) := by
   intro a ha b hb y hay hyb
-  have ha' := Finset.mem_erase.mp ha
-  have hb' := Finset.mem_erase.mp hb
-  refine Finset.mem_erase.mpr ⟨?_, hJc a ha'.right b hb'.right y hay hyb⟩
-  have hlt : J.min' hJne < a := lt_of_le_of_ne (Finset.min'_le J a ha'.right) ha'.left.symm
-  exact ne_of_gt (lt_of_lt_of_le hlt hay)
+  rcases Finset.mem_erase.mp ha with ⟨hane, haJ⟩
+  exact Finset.mem_erase.mpr
+    ⟨ne_of_gt (lt_of_lt_of_le (lt_of_le_of_ne (Finset.min'_le J a haJ) hane.symm) hay),
+      hJc a haJ b (Finset.mem_erase.mp hb).2 y hay hyb⟩
 
 /-- Inserting an interior gap and dropping either endpoint strictly lowers dispersion. -/
 private theorem dispersion_erase_endpoint_lt {m : ℕ} {I : Finset (Fin m)} {x : Fin m}
@@ -553,39 +428,27 @@ private theorem dispersion_erase_endpoint_lt {m : ℕ} {I : Finset (Fin m)} {x :
         (((insert x I).erase (I.min' hI)).min' hmin_ne).val -
         ((insert x I).erase (I.min' hI)).card <
       (I.max' hI).val + 1 - (I.min' hI).val - I.card := by
-  set I' := insert x I
-  have hbounds : ∀ y ∈ I', I.min' hI ≤ y ∧ y ≤ I.max' hI := fun y hy => by
-    rcases Finset.mem_insert.mp hy with rfl | hyI
-    · exact ⟨le_of_lt hminx, le_of_lt hxmax⟩
-    · exact ⟨Finset.min'_le I y hyI, Finset.le_max' I y hyI⟩
+  have hbounds (y) (hy : y ∈ insert x I) : I.min' hI ≤ y ∧ y ≤ I.max' hI :=
+    (Finset.mem_insert.mp hy).elim (fun h => h ▸ ⟨hminx.le, hxmax.le⟩)
+      fun h => ⟨Finset.min'_le I y h, Finset.le_max' I y h⟩
   have hstrict : I.card < (I.max' hI).val + 1 - (I.min' hI).val := by
-    have hsub : I ⊂ blockFinset (I.min' hI).val ((I.max' hI).val + 1 - (I.min' hI).val) := by
-      rw [Finset.ssubset_iff_of_subset]
-      · refine ⟨x, (mem_blockFinset _ _ x).mpr ⟨le_of_lt hminx, by omega⟩, hxnot⟩
-      · intro y hy
-        rw [mem_blockFinset]
-        have h1 := Finset.min'_le I y hy
-        have h2 := Finset.le_max' I y hy
-        exact ⟨h1, by omega⟩
-    have hclt := Finset.card_lt_card hsub
-    rwa [card_blockFinset _ _ (by omega)] at hclt
+    rw [← card_blockFinset (m := m) (I.min' hI).val ((I.max' hI).val + 1 - (I.min' hI).val)
+      (by omega)]
+    exact Finset.card_lt_card <|
+      (Finset.ssubset_iff_of_subset fun y hy => (mem_blockFinset _ _ y).mpr
+      ⟨Finset.min'_le I y hy, Nat.lt_of_le_of_lt (Finset.le_max' I y hy) (by omega)⟩).mpr
+      ⟨x, (mem_blockFinset _ _ x).mpr ⟨hminx.le, by omega⟩, hxnot⟩
   have hmax_mem : I.max' hI ∈ I := Finset.max'_mem I hI
   have hmin_mem : I.min' hI ∈ I := Finset.min'_mem I hI
   have hcard_nolast : ((insert x I).erase (I.max' hI)).card = I.card := by finset_card
   have hcard_nofirst : ((insert x I).erase (I.min' hI)).card = I.card := by finset_card
-  constructor
-  · have h1 := Finset.mem_erase.mp (Finset.max'_mem _ hmax_ne)
-    have hmax_lt : (((insert x I).erase (I.max' hI)).max' hmax_ne).val < (I.max' hI).val :=
-      Fin.lt_def.mp (lt_of_le_of_ne (hbounds _ h1.right).right h1.left)
-    have hmin_ge : (I.min' hI).val ≤ (((insert x I).erase (I.max' hI)).min' hmax_ne).val :=
-      (hbounds _ (Finset.mem_erase.mp (Finset.min'_mem _ hmax_ne)).right).left
-    omega
-  · have h1 := Finset.mem_erase.mp (Finset.min'_mem _ hmin_ne)
-    have hmin_gt : (I.min' hI).val < (((insert x I).erase (I.min' hI)).min' hmin_ne).val :=
-      Fin.lt_def.mp (lt_of_le_of_ne (hbounds _ h1.right).left h1.left.symm)
-    have hmax_le : (((insert x I).erase (I.min' hI)).max' hmin_ne).val ≤ (I.max' hI).val :=
-      (hbounds _ (Finset.mem_erase.mp (Finset.max'_mem _ hmin_ne)).right).right
-    omega
+  have h1 := Finset.mem_erase.mp (Finset.max'_mem _ hmax_ne)
+  have h2 := Finset.mem_erase.mp (Finset.min'_mem _ hmin_ne)
+  have hmax_lt := Fin.lt_def.mp (lt_of_le_of_ne (hbounds _ h1.2).2 h1.1)
+  have hmin_ge := (hbounds _ (Finset.mem_erase.mp (Finset.min'_mem _ hmax_ne)).2).1
+  have hmin_gt := Fin.lt_def.mp (lt_of_le_of_ne (hbounds _ h2.2).1 h2.1.symm)
+  have hmax_le := (hbounds _ (Finset.mem_erase.mp (Finset.max'_mem _ hmin_ne)).2).2
+  exact ⟨by omega, by omega⟩
 
 private theorem orderedMinor_pos_of_contiguous_col {m n : ℕ} (A : Matrix (Fin m) (Fin n) K)
     (hcontig : ∀ (I : Finset (Fin m)) (J : Finset (Fin n)) (hIJ : I.card = J.card),
@@ -595,203 +458,93 @@ private theorem orderedMinor_pos_of_contiguous_col {m n : ℕ} (A : Matrix (Fin 
       I.card = c → I.Nonempty → IsContiguousFinset J → 0 < orderedMinor A I J hIJ := by
   intro c
   induction c with
-  | zero =>
-    intro I _ _ hc hne _
-    have := Finset.card_pos.mpr hne
-    omega
+  | zero => exact fun _ _ _ hc hne _ => absurd (Finset.card_pos.mpr hne) (by omega)
   | succ c' ihc =>
     cases c' with
     | zero =>
       intro I J hIJ hc hne hJc
-      refine hcontig I J hIJ hne ?_ hJc
-      intro i hi j hj x hix hxj
       obtain ⟨y, rfl⟩ := Finset.card_eq_one.mp hc
-      simp only [Finset.mem_singleton] at hi hj ⊢
-      subst hi
-      subst hj
-      exact le_antisymm hxj hix
+      exact hcontig _ J hIJ hne (fun _ hi _ hj _ h1 h2 =>
+        Finset.mem_singleton.mpr (le_antisymm (Finset.mem_singleton.mp hj ▸ h2)
+          (Finset.mem_singleton.mp hi ▸ h1))) hJc
     | succ k =>
-      -- Inner strong induction on row dispersion `d = max' + 1 - min' - card`.
-      have hdisp :
-          ∀ d (I : Finset (Fin m)) (J : Finset (Fin n)) (hIJ : I.card = J.card),
-            I.card = k + 2 → (hI : I.Nonempty) →
-            (I.max' hI).val + 1 - (I.min' hI).val - I.card = d →
-            IsContiguousFinset J → 0 < orderedMinor A I J hIJ := by
-        intro d
-        induction d using Nat.strong_induction_on with
-        | ind d ihd =>
-          intro I J hIJ hcard hI hd hJc
-          by_cases hIc : IsContiguousFinset I
-          · exact hcontig I J hIJ hI hIc hJc
-          · rcases exists_gap_of_not_isContiguousFinset hI hIc with ⟨x, hminx, hxmax, hxnot⟩
-            let I' := insert x I
-            have hI'card : I'.card = k + 3 := by
-              rw [Finset.card_insert_of_notMem hxnot, hcard]
-            have hI'ne : I'.Nonempty := Finset.insert_nonempty x I
-            have hJne : J.Nonempty := Finset.card_pos.mp (by omega)
-            have hJcard : J.card = k + 2 := by omega
-            let eI' : Fin (k + 3) ↪o Fin m := I'.orderEmbOfFin hI'card
-            let eJ : Fin (k + 2) ↪o Fin n := J.orderEmbOfFin hJcard
-            -- Locate the inserted gap `x` strictly in the interior of `I'`.
-            obtain ⟨t, ht⟩ : ∃ t : Fin (k + 3), eI' t = x :=
-              (Set.ext_iff.mp (Finset.range_orderEmbOfFin I' hI'card) x).mpr
-                (Finset.mem_insert_self x I)
-            have hbounds : ∀ y ∈ I', I.min' hI ≤ y ∧ y ≤ I.max' hI := fun y hy => by
-              rcases Finset.mem_insert.mp hy with rfl | hyI
-              · exact ⟨le_of_lt hminx, le_of_lt hxmax⟩
-              · exact ⟨Finset.min'_le I y hyI, Finset.le_max' I y hyI⟩
-            have hminI' : eI' 0 = I.min' hI := by
-              have h0 : eI' 0 = I'.min' hI'ne := Finset.orderEmbOfFin_zero hI'card (by omega)
-              rw [h0]
-              exact le_antisymm
-                (Finset.min'_le I' _ (Finset.mem_insert_of_mem (Finset.min'_mem I hI)))
-                (Finset.le_min' I' hI'ne _ fun y hy => (hbounds y hy).left)
-            have hmaxI' : eI' (Fin.last (k + 2)) = I.max' hI := by
-              have hlast : eI' (Fin.last (k + 2)) = I'.max' hI'ne :=
-                Finset.orderEmbOfFin_last hI'card (by omega)
-              rw [hlast]
-              exact le_antisymm
-                (Finset.max'_le I' hI'ne _ fun y hy => (hbounds y hy).right)
-                (Finset.le_max' I' _ (Finset.mem_insert_of_mem (Finset.max'_mem I hI)))
-            have ht0 : 0 < t.val :=
-              Fin.lt_def.mp (eI'.lt_iff_lt.mp (hminI'.symm ▸ ht.symm ▸ hminx))
-            have htlast : t.val < k + 2 :=
-              Fin.lt_def.mp (eI'.lt_iff_lt.mp (ht.symm ▸ hmaxI'.symm ▸ hxmax))
-            let t' : Fin (k + 1) := ⟨t.val - 1, by omega⟩
-            have ht_eq : t'.castSucc.succ = t := by
-              ext
-              dsimp [t']
-              fin_index
-            have ht_eq' : t'.succ.castSucc = t := by
-              ext
-              dsimp [t']
-              fin_index
-            -- Apply Fekete's three-term identity to `C = A.submatrix eI' eJ`.
-            let C : Matrix (Fin (k + 3)) (Fin (k + 2)) K := A.submatrix eI' eJ
-            have h3 := fekete_three_term_det C t'
-            rw [ht_eq] at h3
-            let J_R := J.erase (eJ 0)
-            have hJR_card : J_R.card = k + 1 := by
-              rw [Finset.card_erase_of_mem (Finset.orderEmbOfFin_mem J hJcard 0), hJcard]
-              rfl
-            have hJR_contig : IsContiguousFinset J_R := by
-              have he0 : eJ 0 = J.min' hJne := Finset.orderEmbOfFin_zero hJcard (by omega)
-              simpa only [J_R, he0] using isContiguousFinset_erase_min' hJne hJc
-            have hJR_mem : ∀ j : Fin (k + 1), eJ j.succ ∈ J_R := fun j =>
-              Finset.mem_erase.mpr
-                ⟨ne_of_gt (eJ.strictMono (Fin.succ_pos j)),
-                  Finset.orderEmbOfFin_mem J hJcard j.succ⟩
-            have hJR_mono : StrictMono (fun j : Fin (k + 1) => eJ j.succ) :=
-              fun _ _ hlt => eJ.strictMono (Fin.succ_lt_succ_iff.mpr hlt)
-            -- Identify each of the six determinants in `h3` as an ordered minor of `A`.
-            have hdet_erase1 : ∀ {S : Finset (Fin m)} {u : Fin (k + 3)}
-                {f : Fin (k + 2) → Fin (k + 3)} (hS : S = I'.erase (eI' u))
-                (hSJ : S.card = J.card), StrictMono f → (∀ a, f a ≠ u) →
-                (C.submatrix f id).det = orderedMinor A S J hSJ := fun hS hSJ hf hne => by
-              symm
-              exact orderedMinor_eq_det_of_strictMono A _ J hSJ (hSJ.trans hJcard)
-                (fun a => hS ▸ Finset.mem_erase.mpr
-                  ⟨eI'.injective.ne (hne a), Finset.orderEmbOfFin_mem I' hI'card _⟩)
-                (eI'.strictMono.comp hf)
-                (fun b => Finset.orderEmbOfFin_mem J hJcard b) eJ.strictMono
-            have hdet_erase2 : ∀ {S : Finset (Fin m)} {u v : Fin (k + 3)}
-                {f : Fin (k + 1) → Fin (k + 3)} (hS : S = (I'.erase (eI' u)).erase (eI' v))
-                (hSJ : S.card = J_R.card), StrictMono f → (∀ a, f a ≠ u) → (∀ a, f a ≠ v) →
-                (C.submatrix f Fin.succ).det = orderedMinor A S J_R hSJ :=
-              fun hS hSJ hf hneu hnev => by
-                symm
-                exact orderedMinor_eq_det_of_strictMono A _ J_R hSJ (hSJ.trans hJR_card)
-                  (fun a => hS ▸ Finset.mem_erase.mpr ⟨eI'.injective.ne (hnev a),
-                    Finset.mem_erase.mpr
-                      ⟨eI'.injective.ne (hneu a), Finset.orderEmbOfFin_mem I' hI'card _⟩⟩)
-                  (eI'.strictMono.comp hf) hJR_mem hJR_mono
-            have hI_eq : I = I'.erase (eI' t) := by
-              rw [ht]
-              exact (Finset.erase_insert hxnot).symm
-            let I_both := (I'.erase (eI' 0)).erase (eI' (Fin.last (k + 2)))
-            let I_no0 := I.erase (I.min' hI)
-            let I_nolast := I'.erase (I.max' hI)
-            let I_nofirst := I'.erase (I.min' hI)
-            let I_nomax := I.erase (I.max' hI)
-            have hIboth_card : I_both.card = k + 1 := by
-              have h0_ne_last : eI' 0 ≠ eI' (Fin.last (k + 2)) :=
-                eI'.injective.ne (Fin.ne_of_val_ne (by simp))
-              have h0_mem : eI' 0 ∈ I' := Finset.orderEmbOfFin_mem I' hI'card 0
-              have hlast_mem : eI' (Fin.last (k + 2)) ∈ I' :=
-                Finset.orderEmbOfFin_mem I' hI'card (Fin.last (k + 2))
-              dsimp only [I_both]
-              finset_card
-            have hIno0_card : I_no0.card = k + 1 := by
-              rw [Finset.card_erase_of_mem (Finset.min'_mem I hI), hcard]
-              rfl
-            have hInolast_card : I_nolast.card = k + 2 := by
-              rw [Finset.card_erase_of_mem (Finset.mem_insert_of_mem (Finset.max'_mem I hI)),
-                hI'card]
-              rfl
-            have hInofirst_card : I_nofirst.card = k + 2 := by
-              rw [Finset.card_erase_of_mem (Finset.mem_insert_of_mem (Finset.min'_mem I hI)),
-                hI'card]
-              rfl
-            have hInomax_card : I_nomax.card = k + 1 := by
-              rw [Finset.card_erase_of_mem (Finset.max'_mem I hI), hcard]
-              rfl
-            have hIboth_ne : I_both.Nonempty := Finset.card_pos.mp (by omega)
-            have hIno0_ne : I_no0.Nonempty := Finset.card_pos.mp (by omega)
-            have hInolast_ne : I_nolast.Nonempty := Finset.card_pos.mp (by omega)
-            have hInofirst_ne : I_nofirst.Nonempty := Finset.card_pos.mp (by omega)
-            have hInomax_ne : I_nomax.Nonempty := Finset.card_pos.mp (by omega)
-            have hD1 : (C.submatrix t.succAbove id).det = orderedMinor A I J hIJ :=
-              hdet_erase1 hI_eq hIJ (Fin.strictMono_succAbove t) (Fin.succAbove_ne t)
-            have hD2 : (C.submatrix (Fin.succ ∘ Fin.castSucc) Fin.succ).det =
-                orderedMinor A I_both J_R (by rw [hIboth_card, hJR_card]) :=
-              hdet_erase2 rfl _ (Fin.strictMono_succ.comp (Fin.strictMono_castSucc (n := k + 1)))
-                (fun _ => Fin.succ_ne_zero _)
-                (fun a => Fin.ne_of_val_ne (by
-                  simp only [Function.comp_apply, Fin.val_succ, Fin.val_castSucc, Fin.val_last]
-                  omega))
-            have hD3 : (C.submatrix (Fin.succ ∘ t'.castSucc.succAbove) Fin.succ).det =
-                orderedMinor A I_no0 J_R (by rw [hIno0_card, hJR_card]) :=
-              hdet_erase2 (by rw [← hI_eq, hminI']) _
-                (Fin.strictMono_succ.comp (Fin.strictMono_succAbove t'.castSucc))
-                (fun a h => Fin.succAbove_ne t'.castSucc a
-                  (Fin.succ_injective _ (h.trans ht_eq.symm)))
-                (fun _ => Fin.succ_ne_zero _)
-            have hD4 : (C.submatrix Fin.castSucc id).det =
-                orderedMinor A I_nolast J (by rw [hInolast_card, hJcard]) :=
-              hdet_erase1 (by rw [hmaxI']) _ (Fin.strictMono_castSucc (n := k + 2))
-                Fin.castSucc_ne_last
-            have hD5 : (C.submatrix Fin.succ id).det =
-                orderedMinor A I_nofirst J (by rw [hInofirst_card, hJcard]) :=
-              hdet_erase1 (by rw [hminI']) _ Fin.strictMono_succ Fin.succ_ne_zero
-            have hD6 : (C.submatrix (Fin.castSucc ∘ t'.succ.succAbove) Fin.succ).det =
-                orderedMinor A I_nomax J_R (by rw [hInomax_card, hJR_card]) :=
-              hdet_erase2 (by rw [← hI_eq, hmaxI']) _
-                ((Fin.strictMono_castSucc (n := k + 2)).comp (Fin.strictMono_succAbove t'.succ))
-                (fun a h => Fin.succAbove_ne t'.succ a
-                  (Fin.castSucc_injective _ (h.trans ht_eq'.symm)))
-                (fun _ => Fin.castSucc_ne_last _)
-            -- Discharge positivity of the five auxiliary minors by outer and inner IH.
-            have hpos2 : 0 < orderedMinor A I_both J_R (by rw [hIboth_card, hJR_card]) :=
-              ihc I_both J_R _ hIboth_card hIboth_ne hJR_contig
-            have hpos3 : 0 < orderedMinor A I_no0 J_R (by rw [hIno0_card, hJR_card]) :=
-              ihc I_no0 J_R _ hIno0_card hIno0_ne hJR_contig
-            have hpos6 : 0 < orderedMinor A I_nomax J_R (by rw [hInomax_card, hJR_card]) :=
-              ihc I_nomax J_R _ hInomax_card hInomax_ne hJR_contig
-            rcases dispersion_erase_endpoint_lt hI hminx hxmax hxnot hInolast_ne hInofirst_ne with
-              ⟨hdisp4, hdisp5⟩
-            rw [hd] at hdisp4 hdisp5
-            have hpos4 : 0 < orderedMinor A I_nolast J (by rw [hInolast_card, hJcard]) :=
-              ihd _ hdisp4 I_nolast J _ hInolast_card hInolast_ne rfl hJc
-            have hpos5 : 0 < orderedMinor A I_nofirst J (by rw [hInofirst_card, hJcard]) :=
-              ihd _ hdisp5 I_nofirst J _ hInofirst_card hInofirst_ne rfl hJc
-            rw [hD1, hD2, hD3, hD4, hD5, hD6] at h3
-            have hprod : 0 < orderedMinor A I J hIJ *
-                orderedMinor A I_both J_R (by rw [hIboth_card, hJR_card]) := by
-              rw [h3]
-              exact add_pos (mul_pos hpos3 hpos4) (mul_pos hpos5 hpos6)
-            exact pos_of_mul_pos_left hprod (le_of_lt hpos2)
-      intro I J hIJ hcard hne hJc
-      exact hdisp _ I J hIJ hcard hne rfl hJc
+      intro I J hIJ hcard hI hJc
+      generalize hd : (I.max' hI).val + 1 - (I.min' hI).val - I.card = d
+      induction d using Nat.strong_induction_on generalizing I J with
+      | ind d ihd =>
+        by_cases hIc : IsContiguousFinset I
+        · exact hcontig I J hIJ hI hIc hJc
+        · rcases exists_gap_of_not_isContiguousFinset hI hIc with ⟨x, hminx, hxmax, hxnot⟩
+          let I' := insert x I
+          have hI'card : I'.card = k + 3 := by rw [Finset.card_insert_of_notMem hxnot, hcard]
+          have hJne : J.Nonempty := Finset.card_pos.mp (by omega)
+          have hJcard : J.card = k + 2 := by omega
+          let eI' := I'.orderEmbOfFin hI'card
+          let eJ := J.orderEmbOfFin hJcard
+          obtain ⟨t, ht⟩ := (Set.ext_iff.mp (Finset.range_orderEmbOfFin I' hI'card) x).mpr
+            (Finset.mem_insert_self x I)
+          have hminI' : eI' 0 = I.min' hI := (Finset.orderEmbOfFin_zero hI'card (by omega)).trans <|
+            (Finset.min'_insert x I hI).trans (min_eq_right hminx.le)
+          have hmaxI' : eI' (Fin.last (k + 2)) = I.max' hI :=
+            (Finset.orderEmbOfFin_last hI'card (by omega)).trans <|
+              (Finset.max'_insert x I hI).trans (max_eq_right hxmax.le)
+          have ht0 : 0 < t.val := Fin.lt_def.mp (eI'.lt_iff_lt.mp (hminI'.symm ▸ ht.symm ▸ hminx))
+          let t' : Fin (k + 1) := ⟨t.val - 1, Nat.sub_lt_right_of_lt_add ht0
+            (Fin.lt_def.mp (eI'.lt_iff_lt.mp (ht.symm ▸ hmaxI'.symm ▸ hxmax)))⟩
+          let C := A.submatrix eI' eJ
+          have h3 := fekete_three_term_det C t'
+          rw [show t'.castSucc.succ = t from Fin.ext (Nat.sub_add_cancel ht0)] at h3
+          let J_R := J.erase (eJ 0)
+          have hJR_card : J_R.card = k + 1 :=
+            (Finset.card_erase_of_mem (Finset.orderEmbOfFin_mem J hJcard 0)).trans
+              (congrArg Nat.pred hJcard)
+          have hJR_contig : IsContiguousFinset J_R :=
+            show IsContiguousFinset (J.erase (eJ 0)) from
+              (Finset.orderEmbOfFin_zero hJcard (by omega) : eJ 0 = J.min' hJne).symm ▸
+                isContiguousFinset_erase_min' hJne hJc
+          have hpos_sub (f : Fin (k + 1) → Fin (k + 3)) (hf : StrictMono f) :
+              0 < (C.submatrix f Fin.succ).det := by
+            let S := Finset.univ.image (eI' ∘ f)
+            have hScard : S.card = k + 1 := by
+              simp [S, Finset.card_image_of_injective _ (eI'.strictMono.comp hf).injective]
+            rw [show C.submatrix f Fin.succ = A.submatrix (eI' ∘ f) (fun j => eJ j.succ) from rfl,
+              ← orderedMinor_eq_det_of_strictMono A S J_R (hScard.trans hJR_card.symm) hScard
+                (fun a => Finset.mem_image_of_mem _ (Finset.mem_univ a)) (eI'.strictMono.comp hf)
+                (fun j => Finset.mem_erase.mpr ⟨ne_of_gt (eJ.strictMono (Fin.succ_pos j)),
+                  Finset.orderEmbOfFin_mem J hJcard j.succ⟩)
+                (eJ.strictMono.comp Fin.strictMono_succ)]
+            exact ihc S J_R _ hScard (Finset.card_pos.mp (by omega)) hJR_contig
+          have hcard_erase (u : Fin (k + 3)) : (I'.erase (eI' u)).card = k + 2 :=
+            (Finset.card_erase_of_mem (Finset.orderEmbOfFin_mem I' hI'card u)).trans
+              (congrArg Nat.pred hI'card)
+          have hdet_drop (u : Fin (k + 3)) :
+              (C.submatrix u.succAbove id).det =
+                orderedMinor A (I'.erase (eI' u)) J ((hcard_erase u).trans hJcard.symm) :=
+            (orderedMinor_eq_det_of_strictMono A _ J _ (hcard_erase u)
+              (fun a => Finset.mem_erase.mpr ⟨eI'.injective.ne (Fin.succAbove_ne u a),
+                Finset.orderEmbOfFin_mem I' hI'card _⟩)
+              (eI'.strictMono.comp (Fin.strictMono_succAbove u))
+              (fun b => Finset.orderEmbOfFin_mem J hJcard b) eJ.strictMono).symm
+          have hne_end (u) : (I'.erase (eI' u)).Nonempty :=
+            Finset.card_pos.mp ((hcard_erase u).symm ▸ Nat.succ_pos _)
+          rcases dispersion_erase_endpoint_lt hI hminx hxmax hxnot
+            (hmaxI' ▸ hne_end (Fin.last (k + 2))) (hminI' ▸ hne_end 0) with ⟨hdisp4, hdisp5⟩
+          have hpos_end {u : Fin (k + 3)} {y : Fin m} (hu : eI' u = y) (hne : (I'.erase y).Nonempty)
+              (hdisp : ((I'.erase y).max' hne).val + 1 - ((I'.erase y).min' hne).val -
+                (I'.erase y).card < d) : 0 < (C.submatrix u.succAbove id).det := by
+            subst hu
+            exact (hdet_drop u).symm ▸ ihd _ hdisp _ J _ (hcard_erase u) hne hJc rfl
+          rw [← (hdet_drop t).trans
+            (orderedMinor_congr A (ht ▸ Finset.erase_insert hxnot) rfl _ hIJ)]
+          refine pos_of_mul_pos_left ?_
+            (hpos_sub _ (Fin.strictMono_succ.comp (Fin.strictMono_castSucc (n := k + 1)))).le
+          rw [h3]
+          exact add_pos
+            (mul_pos (hpos_sub _ (Fin.strictMono_succ.comp (Fin.strictMono_succAbove t'.castSucc)))
+              (by simpa [Fin.succAbove_last] using hpos_end hmaxI' _ (hd ▸ hdisp4)))
+            (mul_pos (by simpa [Fin.succAbove_zero] using hpos_end hminI' _ (hd ▸ hdisp5))
+              (hpos_sub _ ((Fin.strictMono_castSucc (n := k + 2)).comp
+                (Fin.strictMono_succAbove t'.succ))))
 
 /-- **Fekete's contiguous-minor criterion:** a matrix over a linearly ordered field is totally
 positive iff all nonempty contiguous square minors are strictly positive. -/
@@ -800,50 +553,31 @@ theorem isTotallyPositive_iff_contiguous {m n : ℕ} (A : Matrix (Fin m) (Fin n)
       ∀ (I : Finset (Fin m)) (J : Finset (Fin n)) (hIJ : I.card = J.card),
         I.Nonempty → IsContiguousFinset I → IsContiguousFinset J →
         0 < orderedMinor A I J hIJ := by
-  constructor
-  · intro hA I J hIJ hne _ _
-    exact hA I J hIJ hne
-  · intro hcontig
-    have hpass1 : ∀ (I : Finset (Fin m)) (J : Finset (Fin n)) (hIJ : I.card = J.card),
-        I.Nonempty → IsContiguousFinset J → 0 < orderedMinor A I J hIJ :=
-      fun I J hIJ hne hJc =>
-        orderedMinor_pos_of_contiguous_col A hcontig I.card I J hIJ rfl hne hJc
-    intro I J hIJ hIne
-    have hJne : J.Nonempty := Finset.card_pos.mp (hIJ ▸ Finset.card_pos.mpr hIne)
-    -- Apply row-gap elimination to the transpose restricted to rows `I`.
-    let A_I : Matrix (Fin n) (Fin I.card) K := (A.submatrix (I.orderEmbOfFin rfl) id).transpose
-    have hAI_contig : ∀ (J' : Finset (Fin n)) (S : Finset (Fin I.card)) (hJS : J'.card = S.card),
-        J'.Nonempty → IsContiguousFinset J' → IsContiguousFinset S →
-        0 < orderedMinor A_I J' S hJS := by
-      intro J' S hJS hJ'ne hJ'c _
+  refine ⟨fun hA I J hIJ hne _ _ => hA I J hIJ hne, fun hcontig I J hIJ hIne => ?_⟩
+  have hJne : J.Nonempty := Finset.card_pos.mp (hIJ ▸ Finset.card_pos.mpr hIne)
+  let A_I : Matrix (Fin n) (Fin I.card) K := (A.submatrix (I.orderEmbOfFin rfl) id).transpose
+  have hAI_pos := orderedMinor_pos_of_contiguous_col A_I (fun J' S hJS hJ'ne hJ'c _ => by
       let I' := S.map (I.orderEmbOfFin rfl).toEmbedding
       have hI'card : I'.card = S.card := Finset.card_map _
-      have hI'J' : I'.card = J'.card := hI'card.trans hJS.symm
-      have hI'ne : I'.Nonempty := Finset.card_pos.mp (by
-        have := Finset.card_pos.mpr hJ'ne
-        omega)
-      have hEq : orderedMinor A_I J' S hJS = orderedMinor A I' J' hI'J' := by
+      have hEq : orderedMinor A_I J' S hJS = orderedMinor A I' J' (hI'card.trans hJS.symm) := by
         rw [orderedMinor_transpose]
-        symm
-        refine orderedMinor_eq_det_of_strictMono A I' J' hI'J' hI'card ?_ ?_
-          (fun b => Finset.orderEmbOfFin_mem J' hJS _) (J'.orderEmbOfFin hJS).strictMono
-        · intro a
-          exact Finset.mem_map.mpr
-            ⟨S.orderEmbOfFin rfl a, Finset.orderEmbOfFin_mem S rfl a, rfl⟩
-        · exact fun _ _ hlt =>
-            (I.orderEmbOfFin rfl).strictMono ((S.orderEmbOfFin rfl).strictMono hlt)
+        exact (orderedMinor_eq_det_of_strictMono A I' J' _ hI'card
+          (fun a => Finset.mem_map.mpr
+            ⟨S.orderEmbOfFin rfl a, Finset.orderEmbOfFin_mem S rfl a, rfl⟩)
+          ((I.orderEmbOfFin rfl).strictMono.comp (S.orderEmbOfFin rfl).strictMono)
+          (fun b => Finset.orderEmbOfFin_mem J' hJS _) (J'.orderEmbOfFin hJS).strictMono).symm
       rw [hEq]
-      exact hpass1 I' J' hI'J' hI'ne hJ'c
-    have hAI_pos := orderedMinor_pos_of_contiguous_col A_I hAI_contig J.card J Finset.univ
-      (by simp [hIJ]) rfl hJne (fun _ _ _ _ _ _ _ => Finset.mem_univ _)
-    have hEqFinal : orderedMinor A_I J Finset.univ (by simp [hIJ]) = orderedMinor A I J hIJ := by
-      rw [orderedMinor_transpose,
-        orderedMinor_eq_det_of_strictMono (A.submatrix (I.orderEmbOfFin rfl) id) Finset.univ J
-          (by simp [hIJ]) (Fintype.card_fin I.card)
-          (fun _ => Finset.mem_univ _) strictMono_id
-          (fun b => Finset.orderEmbOfFin_mem J hIJ.symm b) (J.orderEmbOfFin hIJ.symm).strictMono]
-      rfl
-    rwa [hEqFinal] at hAI_pos
+      exact orderedMinor_pos_of_contiguous_col A hcontig I'.card I' J' _ rfl
+        (Finset.card_pos.mp (hI'card.symm ▸ hJS ▸ Finset.card_pos.mpr hJ'ne)) hJ'c)
+    J.card J Finset.univ (by simp [hIJ]) rfl hJne (fun _ _ _ _ _ _ _ => Finset.mem_univ _)
+  have hEqFinal : orderedMinor A_I J Finset.univ (by simp [hIJ]) = orderedMinor A I J hIJ := by
+    rw [orderedMinor_transpose,
+      orderedMinor_eq_det_of_strictMono (A.submatrix (I.orderEmbOfFin rfl) id) Finset.univ J
+        (by simp [hIJ]) (Fintype.card_fin I.card)
+        (fun _ => Finset.mem_univ _) strictMono_id
+        (fun b => Finset.orderEmbOfFin_mem J hIJ.symm b) (J.orderEmbOfFin hIJ.symm).strictMono]
+    rfl
+  rwa [hEqFinal] at hAI_pos
 
 /-- **Gasca–Peña initial-minor criterion:** a matrix over a linearly ordered field is totally
 positive iff all `m * n` nonempty initial-contiguous minors are strictly positive. -/
@@ -853,16 +587,11 @@ theorem isTotallyPositive_iff_initialContiguous {m n : ℕ} (A : Matrix (Fin m) 
         I.Nonempty → IsContiguousFinset I → IsContiguousFinset J →
         (IsInitialFinset I ∨ IsInitialFinset J) →
         0 < orderedMinor A I J hIJ := by
-  constructor
-  · intro hA I J hIJ hne _ _ _
-    exact hA I J hIJ hne
-  · intro hinit
-    rw [isTotallyPositive_iff_contiguous]
-    intro I J hIJ hIne hIc hJc
-    rcases exists_orderedMinor_blockFinset_of_isContiguous A hIJ hIne hIc hJc with
-      ⟨a, b, ha, hb, hk, _, _, hEq⟩
-    rw [hEq]
-    exact blockMinor_pos_of_initialContiguous A hinit (a + b) a b I.card ha hb rfl hk
+  refine ⟨fun hA I J hIJ hne _ _ _ => hA I J hIJ hne, fun hinit =>
+    (isTotallyPositive_iff_contiguous A).mpr fun I J hIJ hIne hIc hJc => ?_⟩
+  rcases exists_orderedMinor_blockFinset_of_isContiguous A hIJ hIne hIc hJc with
+    ⟨a, b, ha, hb, hk, _, _, hEq⟩
+  exact hEq ▸ blockMinor_pos_of_initialContiguous A hinit (a + b) a b I.card ha hb rfl hk
 
 end OrderedField
 
@@ -887,81 +616,56 @@ theorem exists_contiguous_nonneg_not_isTotallyNonnegative :
   let A : Matrix (Fin 3) (Fin 3) ℚ := fun i j => if i = 2 ∧ j = 2 then 0 else 1
   let B : Matrix (Fin 3) (Fin 3) ℚ := fun i j =>
     if i = 0 then (j.val : ℚ) else if i = 1 then 0 else 1
-  have h3check : ∀ (M : Matrix (Fin 3) (Fin 3) ℚ) (P : ℕ → ℕ → Prop),
-      (∀ a b : Fin 3, 0 ≤ M a b) →
-      (∀ a b : Fin 2, P a.val b.val →
+  have h3check (M : Matrix (Fin 3) (Fin 3) ℚ) (P : ℕ → ℕ → Prop)
+      (h1 : ∀ a b : Fin 3, 0 ≤ M a b)
+      (h2 : ∀ a b : Fin 2, P a.val b.val →
         0 ≤ M a.castSucc b.castSucc * M a.succ b.succ -
-            M a.castSucc b.succ * M a.succ b.castSucc) →
-      0 ≤ M.det →
-      ∀ (a b k : ℕ) (ha : a + k ≤ 3) (hb : b + k ≤ 3), 1 ≤ k → P a b →
-        0 ≤ orderedMinor M (blockFinset a k) (blockFinset b k)
-          (by rw [card_blockFinset _ _ ha, card_blockFinset _ _ hb]) := by
-    intro M P h1 h2 h3 a b k ha hb hk hP
+            M a.castSucc b.succ * M a.succ b.castSucc)
+      (h3 : 0 ≤ M.det) {a b k : ℕ} (ha : a + k ≤ 3) (hb : b + k ≤ 3) (hk : 1 ≤ k) (hP : P a b) :
+      0 ≤ orderedMinor M (blockFinset a k) (blockFinset b k)
+        (by rw [card_blockFinset _ _ ha, card_blockFinset _ _ hb]) := by
     rw [orderedMinor_blockFinset M a b k ha hb]
-    have hk3 : k = 1 ∨ k = 2 ∨ k = 3 := by omega
-    rcases hk3 with rfl | rfl | rfl
+    rcases (by omega : k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl
     · rw [Matrix.det_fin_one]
       exact h1 ⟨a, by omega⟩ ⟨b, by omega⟩
     · rw [Matrix.det_fin_two]
       exact h2 ⟨a, by omega⟩ ⟨b, by omega⟩ hP
-    · have ha0 : a = 0 := by omega
-      have hb0 : b = 0 := by omega
-      subst ha0 hb0
-      have hsub : M.submatrix (fun r : Fin 3 => ⟨0 + r.val, by omega⟩)
-          (fun c : Fin 3 => ⟨0 + c.val, by omega⟩) = M := by
-        ext r c
-        simp
-      rw [hsub]
+    · obtain ⟨rfl, rfl⟩ : a = 0 ∧ b = 0 := by omega
+      rw [show M.submatrix (fun r : Fin 3 => ⟨0 + r.val, by omega⟩)
+          (fun c : Fin 3 => ⟨0 + c.val, by omega⟩) = M from Matrix.ext fun _ _ => by simp]
       exact h3
-  constructor
-  · -- Witness `A`: initial-contiguous minors are `≥ 0`, but the bottom-right `2 × 2` minor is `-1`.
-    refine ⟨A, ?_, ?_⟩
-    · intro I J hIJ hIne hIc hJc hinit
-      rcases exists_orderedMinor_blockFinset_of_isContiguous A hIJ hIne hIc hJc with
-        ⟨a, b, ha, hb, hk, hiI, hiJ, hEq⟩
-      rw [hEq]
-      have hA1 : ∀ i j : Fin 3, 0 ≤ A i j := fun i j => by
+  refine ⟨⟨A, fun I J hIJ hIne hIc hJc hinit => ?_,
+      ⟨blockFinset 1 2, blockFinset 1 2, rfl, isContiguousFinset_blockFinset _ _,
+        isContiguousFinset_blockFinset _ _, ?_⟩⟩,
+    ⟨B, fun I J hIJ hIne hIc hJc => ?_, fun hB => ?_⟩⟩
+  · rcases exists_orderedMinor_blockFinset_of_isContiguous A hIJ hIne hIc hJc with
+      ⟨a, b, ha, hb, hk, hiI, hiJ, hEq⟩
+    exact hEq ▸ h3check A (fun a b => a = 0 ∨ b = 0)
+      (fun i j => by
         dsimp only [A]
-        split_ifs <;> norm_num
-      have hA2 : ∀ a b : Fin 2, (a.val = 0 ∨ b.val = 0) →
-          0 ≤ A a.castSucc b.castSucc * A a.succ b.succ -
-              A a.castSucc b.succ * A a.succ b.castSucc := fun a b h => by
-        fin_cases a <;> fin_cases b <;> simp_all [A]
-      have hA3 : 0 ≤ A.det := by
-        rw [Matrix.det_zero_of_row_eq (by decide : (0 : Fin 3) ≠ 1) (funext fun j => by simp [A])]
-      exact h3check A (fun a b => a = 0 ∨ b = 0) hA1 hA2 hA3 a b I.card ha hb hk (hinit.imp hiI hiJ)
-    · refine ⟨blockFinset 1 2, blockFinset 1 2, rfl,
-        isContiguousFinset_blockFinset _ _, isContiguousFinset_blockFinset _ _, ?_⟩
-      rw [orderedMinor_blockFinset A 1 1 2 (by omega) (by omega), Matrix.det_fin_two]
-      simp only [Matrix.submatrix_apply]
-      simp [A, Fin.ext_iff]
-  · -- Witness `B`: all contiguous minors are `≥ 0`, while the `{0, 2} × {1, 2}` minor is `-1`.
-    refine ⟨B, ?_, ?_⟩
-    · intro I J hIJ hIne hIc hJc
-      rcases exists_orderedMinor_blockFinset_of_isContiguous B hIJ hIne hIc hJc with
-        ⟨a, b, ha, hb, hk, _, _, hEq⟩
-      rw [hEq]
-      have hB1 : ∀ i j : Fin 3, 0 ≤ B i j := fun i j => by
+        split_ifs <;> norm_num)
+      (fun a b h => by fin_cases a <;> fin_cases b <;> simp_all [A])
+      (by rw [Matrix.det_zero_of_row_eq (by decide : (0 : Fin 3) ≠ 1)
+        (funext fun _ => by simp [A])])
+      ha hb hk (hinit.imp hiI hiJ)
+  · rw [orderedMinor_blockFinset A 1 1 2 (by omega) (by omega), Matrix.det_fin_two]
+    simp only [Matrix.submatrix_apply]
+    simp [A, Fin.ext_iff]
+  · rcases exists_orderedMinor_blockFinset_of_isContiguous B hIJ hIne hIc hJc with
+      ⟨a, b, ha, hb, hk, _, _, hEq⟩
+    exact hEq ▸ h3check B (fun _ _ => True)
+      (fun i j => by
         dsimp only [B]
-        split_ifs <;> positivity
-      have hB2 : ∀ a b : Fin 2, True →
-          0 ≤ B a.castSucc b.castSucc * B a.succ b.succ -
-              B a.castSucc b.succ * B a.succ b.castSucc := fun a b _ => by
-        fin_cases a <;> simp [B]
-      have hB3 : 0 ≤ B.det := by
-        rw [Matrix.det_eq_zero_of_row_eq_zero 1 fun j => by simp [B]]
-      exact h3check B (fun _ _ => True) hB1 hB2 hB3 a b I.card ha hb hk trivial
-    · intro hB
-      let I : Finset (Fin 3) := {0, 2}
-      let J : Finset (Fin 3) := {1, 2}
-      have hIJ : I.card = J.card := by decide
-      have hnn := hB I J hIJ
-      have hEq : orderedMinor B I J hIJ = (B.submatrix ![0, 2] ![1, 2]).det :=
-        orderedMinor_eq_det_of_strictMono B I J hIJ (by decide)
-          (by decide) (by decide) (by decide) (by decide)
-      rw [hEq, Matrix.det_fin_two] at hnn
-      simp only [Matrix.submatrix_apply] at hnn
-      simp [B] at hnn
+        split_ifs <;> positivity)
+      (fun a _ _ => by fin_cases a <;> simp [B])
+      (by rw [Matrix.det_eq_zero_of_row_eq_zero 1 fun _ => by simp [B]])
+      ha hb hk trivial
+  · have hnn := hB {0, 2} {1, 2} (by decide)
+    rw [orderedMinor_eq_det_of_strictMono B {0, 2} {1, 2} (by decide) (by decide)
+      (f := ![0, 2]) (by decide) (by decide) (g := ![1, 2]) (by decide) (by decide),
+      Matrix.det_fin_two] at hnn
+    simp only [Matrix.submatrix_apply] at hnn
+    simp [B] at hnn
 
 end WeakFailureWitness
 

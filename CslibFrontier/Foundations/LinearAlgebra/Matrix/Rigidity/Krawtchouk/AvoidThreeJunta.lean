@@ -11,9 +11,6 @@ public import Cslib.Computability.Circuit.Basic
 public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
 import Cslib.Computability.Circuit.Depth
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.List.Sort
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -216,21 +213,18 @@ private def allPow2 (p : Nat → Bool) : Nat → Nat → Bool
 
 private theorem allPow2_spec (p : Nat → Bool) :
     ∀ (d lo : Nat), allPow2 p d lo = true → ∀ k, lo ≤ k → k < lo + 2 ^ d → p k = true
-  | 0, lo, h, k, hlo, hhi => by
-      have hk : k = lo := by omega
-      subst hk; exact h
+  | 0, lo, h, k, hlo, hhi => (show k = lo by omega) ▸ h
   | d + 1, lo, h, k, hlo, hhi => by
-      have h12 := (Bool.and_eq_true _ _).mp h
+      rw [allPow2, Bool.and_eq_true] at h
+      rw [Nat.pow_succ] at hhi
       by_cases hlt : k < lo + 2 ^ d
-      · exact allPow2_spec p d lo h12.1 k hlo hlt
-      · exact allPow2_spec p d (lo + 2 ^ d) h12.2 k (by omega)
-          (by rw [Nat.pow_succ] at hhi; omega)
+      · exact allPow2_spec p d lo h.1 k hlo hlt
+      · exact allPow2_spec p d (lo + 2 ^ d) h.2 k (by omega) (by omega)
 
 private theorem forall_fin256_of_allPow2 (p : Fin 256 → Bool)
     (h : allPow2 (fun k => if hk : k < 256 then p ⟨k, hk⟩ else false) 8 0 = true) :
     ∀ x : Fin 256, p x = true := fun x => by
-  have hx := allPow2_spec _ 8 0 h x.val (Nat.zero_le _) (by simp)
-  simpa [x.isLt] using hx
+  simpa [x.isLt] using allPow2_spec _ 8 0 h x.val (Nat.zero_le _) (by simp)
 
 /-- Depth-`d` binary-tree count over `[lo, lo + 2^d)`. -/
 private def countPow2 (p : Nat → Bool) : Nat → Nat → Nat
@@ -241,35 +235,24 @@ private theorem countPow2_eq (p : Nat → Bool) :
     ∀ (d lo : Nat),
       countPow2 p d lo = #((Finset.Ico lo (lo + 2 ^ d)).filter fun k => p k = true)
   | 0, lo => by
-      have hsing : Finset.Ico lo (lo + 2 ^ 0) = {lo} := by
-        ext k; simp only [Finset.mem_Ico, Finset.mem_singleton, Nat.pow_zero]; omega
-      simp only [countPow2, hsing, Finset.filter_singleton]
+      simp only [countPow2, Nat.pow_zero, Nat.Ico_succ_singleton, Finset.filter_singleton]
       split_ifs <;> simp
   | d + 1, lo => by
-      simp only [countPow2]
-      rw [countPow2_eq p d lo, countPow2_eq p d (lo + 2 ^ d)]
-      have hunion : Finset.Ico lo (lo + 2 ^ (d + 1)) =
-          Finset.Ico lo (lo + 2 ^ d) ∪ Finset.Ico (lo + 2 ^ d) (lo + 2 ^ d + 2 ^ d) := by
-        ext k; simp only [Finset.mem_Ico, Finset.mem_union]; rw [Nat.pow_succ]; omega
-      have hdisj : Disjoint (Finset.Ico lo (lo + 2 ^ d))
-          (Finset.Ico (lo + 2 ^ d) (lo + 2 ^ d + 2 ^ d)) :=
-        Finset.Ico_disjoint_Ico_consecutive lo (lo + 2 ^ d) (lo + 2 ^ d + 2 ^ d)
-      rw [hunion, Finset.filter_union,
-        Finset.card_union_of_disjoint (hdisj.mono (filter_subset _ _) (filter_subset _ _))]
+      rw [countPow2, countPow2_eq p d lo, countPow2_eq p d (lo + 2 ^ d),
+        ← Finset.card_union_of_disjoint
+          ((Finset.Ico_disjoint_Ico_consecutive lo (lo + 2 ^ d) _).mono
+            (filter_subset _ _) (filter_subset _ _)),
+        ← Finset.filter_union,
+        Finset.Ico_union_Ico_eq_Ico (Nat.le_add_right _ _) (Nat.le_add_right _ _)]
+      congr 3
+      rw [Nat.pow_succ, Nat.mul_two, add_assoc]
 
 private theorem card_filter_fin256_eq_countPow2 (p : Fin 256 → Bool) :
     #(univ.filter fun x : Fin 256 => p x = true) =
       countPow2 (fun k => if hk : k < 256 then p ⟨k, hk⟩ else false) 8 0 := by
-  rw [countPow2_eq]
-  refine Finset.card_bij (fun x _ => x.val) (fun x hx => ?_) (fun _ _ _ _ h => Fin.ext h) ?_
-  · simp only [mem_filter, mem_univ, true_and, Finset.mem_Ico] at hx ⊢
-    exact ⟨⟨Nat.zero_le _, by simp⟩, by simp [x.isLt, hx]⟩
-  · intro k hk
-    simp only [mem_filter, Finset.mem_Ico] at hk
-    have hlt : k < 256 := by simpa using hk.1.2
-    refine ⟨⟨k, hlt⟩, ?_, rfl⟩
-    simp only [mem_filter, mem_univ, true_and]
-    simpa [hlt] using hk.2
+  rw [countPow2_eq, zero_add, show 2 ^ 8 = 256 by rfl, Nat.Ico_zero_eq_range,
+    card_filter, card_filter, ← Fin.sum_univ_eq_sum_range]
+  exact Finset.sum_congr rfl fun x _ => by simp [x.isLt]
 
 private theorem testBit_foldl_or {α : Type*} (L : List α) (f : α → Nat) (init k : Nat) :
     (L.foldl (fun acc a => acc ||| f a) init).testBit k =
@@ -288,34 +271,18 @@ private def npnOrbitMask3 (c : Fin 256) : Nat :=
 
 private theorem testBit_npnOrbitMask3 (c tt : Fin 256) :
     (npnOrbitMask3 c).testBit tt.val = isNpnEquiv3 c tt := by
-  have hbeq (x y : Fin 256) : decide (x.val = y.val) = (x == y) := by
-    by_cases h : x.val = y.val
-    · rw [decide_eq_true h]
-      exact (beq_iff_eq.mpr (Fin.ext h)).symm
-    · rw [decide_eq_false h]
-      exact (beq_false_of_ne fun heq => h (congrArg Fin.val heq)).symm
+  have hbeq (x y : Fin 256) : decide (x.val = y.val) = (x == y) :=
+    Bool.eq_iff_iff.2 (by simp [Fin.ext_iff])
   simp only [npnOrbitMask3, isNpnEquiv3, testBit_foldl_or, Nat.zero_testBit, Bool.false_or,
     Nat.one_shiftLeft, Nat.testBit_two_pow, hbeq]
 
 private theorem card_filter_isNpnEquiv3_eq (c : Fin 256) :
     #(univ.filter fun tt : Fin 256 => isNpnEquiv3 c tt = true) =
       countPow2 (fun k => (npnOrbitMask3 c).testBit k) 8 0 := by
-  rw [card_filter_fin256_eq_countPow2]
-  have hcongr : ∀ (d lo : Nat), lo + 2 ^ d ≤ 256 →
-      countPow2 (fun k => if hk : k < 256 then isNpnEquiv3 c ⟨k, hk⟩ else false) d lo =
-        countPow2 (fun k => (npnOrbitMask3 c).testBit k) d lo := by
-    intro d
-    induction d with
-    | zero =>
-        intro lo hlo
-        have hlt : lo < 256 := by simp at hlo; omega
-        simp only [countPow2, hlt, ↓reduceDIte, ← testBit_npnOrbitMask3 c ⟨lo, hlt⟩]
-    | succ d ih =>
-        intro lo hlo
-        rw [Nat.pow_succ] at hlo
-        simp only [countPow2]
-        rw [ih lo (by omega), ih (lo + 2 ^ d) (by omega)]
-  exact hcongr 8 0 (by decide)
+  rw [card_filter_fin256_eq_countPow2, countPow2_eq, countPow2_eq]
+  refine congrArg Finset.card (filter_congr fun k hk => ?_)
+  have hlt : k < 256 := by simpa using (Finset.mem_Ico.mp hk).2
+  simp [hlt, testBit_npnOrbitMask3 c ⟨k, hlt⟩]
 
 /-- Exact tier sizes `88 + 56 + 48 + 64 = 256` across all 3-juntas. -/
 theorem junta3_tier_counts :
@@ -323,29 +290,23 @@ theorem junta3_tier_counts :
       #(univ.filter fun tt : Fin 256 => tierOfJunta3 tt = .tierII) = 56 ∧
       #(univ.filter fun tt : Fin 256 => tierOfJunta3 tt = .tierIII) = 48 ∧
       #(univ.filter fun tt : Fin 256 => tierOfJunta3 tt = .tierIV) = 64 := by
-  have h1 : #(univ.filter fun tt : Fin 256 => (tierOfJunta3 tt == .tierI) = true) = 88 := by
-    rw [card_filter_fin256_eq_countPow2]; decide
-  have h2 : #(univ.filter fun tt : Fin 256 => (tierOfJunta3 tt == .tierII) = true) = 56 := by
-    rw [card_filter_fin256_eq_countPow2]; decide
-  have h3 : #(univ.filter fun tt : Fin 256 => (tierOfJunta3 tt == .tierIII) = true) = 48 := by
-    rw [card_filter_fin256_eq_countPow2]; decide
-  have h4 : #(univ.filter fun tt : Fin 256 => (tierOfJunta3 tt == .tierIV) = true) = 64 := by
-    rw [card_filter_fin256_eq_countPow2]; decide
-  simpa only [beq_iff_eq] using ⟨h1, h2, h3, h4⟩
+  have h (t : JuntaTier) :
+      #(univ.filter fun tt : Fin 256 => tierOfJunta3 tt = t) =
+        countPow2 (fun k => if hk : k < 256 then tierOfJunta3 ⟨k, hk⟩ == t else false) 8 0 := by
+    simpa only [beq_iff_eq] using card_filter_fin256_eq_countPow2 (fun tt => tierOfJunta3 tt == t)
+  rw [h .tierI, h .tierII, h .tierIII, h .tierIV]
+  decide
 
 /-- Every Tier-IV 3-junta is unbalanced (`wt ∈ {3, 5}`), non-unate, cubic (`deg = 3`), and has
 zero single-variable linearizers (`|L(f)| = 0`). -/
 theorem junta3_tierIV_characterization :
     ∀ tt : Fin 256, tierOfJunta3 tt = .tierIV →
       isUnate3 tt = false ∧ isCubic3 tt = true ∧
-        (weight3 tt = 3 ∨ weight3 tt = 5) ∧ linearizerCount3 tt = 0 := by
-  have hall : ∀ tt : Fin 256,
-      (!(tierOfJunta3 tt == .tierIV) ||
-        (!isUnate3 tt && isCubic3 tt &&
-          (weight3 tt == 3 || weight3 tt == 5) && linearizerCount3 tt == 0)) = true :=
-    forall_fin256_of_allPow2 _ (by decide)
-  intro tt htt
-  have h := hall tt
+        (weight3 tt = 3 ∨ weight3 tt = 5) ∧ linearizerCount3 tt = 0 := fun tt htt => by
+  have h := forall_fin256_of_allPow2 (fun tt =>
+    !(tierOfJunta3 tt == .tierIV) ||
+      (!isUnate3 tt && isCubic3 tt &&
+        (weight3 tt == 3 || weight3 tt == 5) && linearizerCount3 tt == 0)) (by decide) tt
   simp only [htt, beq_self_eq_true, Bool.not_true, Bool.false_or, Bool.and_eq_true,
     Bool.not_eq_true', Bool.or_eq_true, beq_iff_eq] at h
   exact ⟨h.1.1.1, h.1.1.2, h.1.2, h.2⟩
@@ -393,18 +354,15 @@ theorem junta3_nonunate_tierI_and_tierIII_classes :
       #(univ.filter fun tt : Fin 256 => isNpnEquiv3 27 tt = true) = 24 ∧
     linearizerCount3 30 = 2 ∧
       #(univ.filter fun tt : Fin 256 => isNpnEquiv3 30 tt = true) = 24 := by
-  have h40 : #(univ.filter fun tt : Fin 256 =>
-      ((tierOfJunta3 tt == .tierI) && !isUnate3 tt) = true) = 40 := by
-    rw [card_filter_fin256_eq_countPow2]; decide
-  have h40' : #(univ.filter fun tt : Fin 256 =>
-      tierOfJunta3 tt = .tierI ∧ isUnate3 tt = false) = 40 := by
-    simpa only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] using h40
-  rw [card_filter_isNpnEquiv3_eq 6, card_filter_isNpnEquiv3_eq 24,
+  have h40 : #(univ.filter fun tt : Fin 256 => tierOfJunta3 tt = .tierI ∧ isUnate3 tt = false) =
+      countPow2 (fun k => if hk : k < 256 then
+        (tierOfJunta3 ⟨k, hk⟩ == .tierI) && !isUnate3 ⟨k, hk⟩ else false) 8 0 := by
+    simpa only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] using
+      card_filter_fin256_eq_countPow2 (fun tt => (tierOfJunta3 tt == .tierI) && !isUnate3 tt)
+  rw [h40, card_filter_isNpnEquiv3_eq 6, card_filter_isNpnEquiv3_eq 24,
     card_filter_isNpnEquiv3_eq 60, card_filter_isNpnEquiv3_eq 105,
     card_filter_isNpnEquiv3_eq 27, card_filter_isNpnEquiv3_eq 30]
-  refine ⟨by decide, by decide, by decide, by decide,
-    by decide, by decide, by decide, by decide, h40',
-    by decide, by decide, by decide, by decide, by decide, by decide⟩
+  decide
 
 /-- Complete coverage: summing the exact NPN orbit sizes of the 14 canonical representatives in
 `npnCanons14` gives `256` (every 3-junta lies in one of the 14 orbits). -/
@@ -420,26 +378,19 @@ theorem junta3_npn_partition_14 :
     ∀ tt : Fin 256, ∃! c, c ∈ npnCanons14 ∧ isNpnEquiv3 c tt = true := by
   have hcover : npnCanons14.foldl (fun acc c => acc ||| npnOrbitMask3 c) 0 = 2 ^ 256 - 1 := by
     decide
-  have hdisj :
-      npnCanons14.all (fun c₁ =>
-        npnCanons14.all fun c₂ =>
-          if c₁ == c₂ then true
-          else (npnOrbitMask3 c₁ &&& npnOrbitMask3 c₂) == 0) = true := by
+  have hdisj : npnCanons14.all (fun c₁ => npnCanons14.all fun c₂ =>
+      if c₁ == c₂ then true else (npnOrbitMask3 c₁ &&& npnOrbitMask3 c₂) == 0) = true := by
     decide
   intro tt
   have hbit := congrArg (fun m => m.testBit tt.val) hcover
-  rw [testBit_foldl_or, Nat.zero_testBit, Bool.false_or, Nat.testBit_two_pow_sub_one] at hbit
-  simp only [testBit_npnOrbitMask3, tt.isLt, decide_true] at hbit
-  obtain ⟨c, hc_mem, hc_eq⟩ := List.any_eq_true.mp hbit
-  refine ⟨c, ⟨hc_mem, hc_eq⟩, fun c' ⟨hc'_mem, hc'_eq⟩ => ?_⟩
-  by_contra hne
+  simp only [testBit_foldl_or, Nat.zero_testBit, Bool.false_or, Nat.testBit_two_pow_sub_one,
+    testBit_npnOrbitMask3, tt.isLt, decide_true, List.any_eq_true] at hbit
+  obtain ⟨c, hc_mem, hc_eq⟩ := hbit
+  refine ⟨c, ⟨hc_mem, hc_eq⟩, fun c' ⟨hc'_mem, hc'_eq⟩ => by_contra fun hne => ?_⟩
   have hpair := List.all_eq_true.mp (List.all_eq_true.mp hdisj c' hc'_mem) c hc_mem
-  have hbeq : (c' == c) = false := beq_false_of_ne hne
-  simp only [hbeq, Bool.false_eq_true, ↓reduceIte, beq_iff_eq] at hpair
+  simp only [beq_false_of_ne hne, Bool.false_eq_true, ↓reduceIte, beq_iff_eq] at hpair
   have hand := congrArg (fun m => m.testBit tt.val) hpair
-  rw [Nat.testBit_and, Nat.zero_testBit, testBit_npnOrbitMask3, testBit_npnOrbitMask3,
-    hc'_eq, hc_eq] at hand
-  cases hand
+  simp [Nat.testBit_and, testBit_npnOrbitMask3, hc'_eq, hc_eq] at hand
 
 /-! ### Exact affine-fiber extractor for Tier-I 3-juntas -/
 
@@ -509,11 +460,6 @@ private def fiberSpec3Ok (tt : Fin 256) : Bool :=
 private theorem fiberSpec3_check_all : ∀ tt : Fin 256, fiberSpec3Ok tt = true :=
   forall_fin256_of_allPow2 fiberSpec3Ok (by decide)
 
-private theorem zmod2_eq_zero_or_one (a : ZMod 2) : a = 0 ∨ a = 1 := by
-  fin_cases a
-  · left; rfl
-  · right; rfl
-
 private theorem dotMask3_eq_sum_fin :
     ∀ (m : Fin 8) (b0 b1 b2 : ZMod 2),
       dotMask3 m.val (vec3ToNat ![b0, b1, b2]) =
@@ -521,67 +467,40 @@ private theorem dotMask3_eq_sum_fin :
   decide
 
 private theorem dotMask3_eq_sum {m : Nat} (hm : m < 8) (x : Fin 3 → ZMod 2) :
-    dotMask3 m (vec3ToNat x) = ∑ j : Fin 3, maskToVec3 m j * x j := by
-  have hx : x = ![x 0, x 1, x 2] := by
-    ext j; fin_cases j <;> rfl
-  conv_lhs => rw [hx]
-  conv_rhs => rw [hx]
-  exact dotMask3_eq_sum_fin ⟨m, hm⟩ (x 0) (x 1) (x 2)
+    dotMask3 m (vec3ToNat x) = ∑ j : Fin 3, maskToVec3 m j * x j :=
+  have hx : ![x 0, x 1, x 2] = x := funext fun j => by fin_cases j <;> rfl
+  hx ▸ dotMask3_eq_sum_fin ⟨m, hm⟩ (x 0) (x 1) (x 2)
+
+private theorem vec3ToNat_lt (x : Fin 3 → ZMod 2) : vec3ToNat x < 8 := by
+  dsimp only [vec3ToNat]
+  split_ifs <;> omega
 
 private theorem fiberSpec3_isSome_of_tierI {tt : Fin 256} (ht : tierOfJunta3 tt = .tierI) :
     (fiberSpec3 tt).isSome = true := by
   have haff : hasAffineFiber3 tt = true := by
-    by_contra h
-    have hf : hasAffineFiber3 tt = false := Bool.eq_false_iff.mpr h
-    simp only [tierOfJunta3, hf, Bool.false_eq_true, ↓reduceIte] at ht
-    split_ifs at ht
+    unfold tierOfJunta3 at ht
+    split_ifs at ht with h
+    exact h
   have hall := fiberSpec3_check_all tt
-  simp only [fiberSpec3Ok] at hall
-  cases hs : fiberSpec3 tt with
-  | none =>
-      rw [hs] at hall
-      simp [haff] at hall
-  | some _ => rfl
+  cases hs : fiberSpec3 tt <;> simp [fiberSpec3Ok, hs, haff] at hall ⊢
 
 private theorem fiberSpec3_impossible_sound {tt : Fin 256} {r : ZMod 2}
     (hs : fiberSpec3 tt = some (.impossible r)) (x : Fin 3 → ZMod 2) :
     evalJunta3Vec tt x ≠ r := by
   have hall := fiberSpec3_check_all tt
-  simp only [fiberSpec3Ok, hs] at hall
-  have hbits := (Bool.and_eq_true _ _).mp hall |>.2
-  have hlt : vec3ToNat x < 8 := by
-    have h0 : x 0 = 0 ∨ x 0 = 1 := zmod2_eq_zero_or_one (x 0)
-    have h1 : x 1 = 0 ∨ x 1 = 1 := zmod2_eq_zero_or_one (x 1)
-    have h2 : x 2 = 0 ∨ x 2 = 1 := zmod2_eq_zero_or_one (x 2)
-    rcases h0 with h0 | h0 <;> rcases h1 with h1 | h1 <;> rcases h2 with h2 | h2 <;>
-      simp [vec3ToNat, h0, h1, h2]
-  have hx := List.all_eq_true.mp hbits (vec3ToNat x) (List.mem_range.mpr hlt)
-  simpa [evalJunta3Vec, evalJunta3, vec3ToNat] using hx
+  simp only [fiberSpec3Ok, hs, Bool.and_eq_true, List.all_eq_true] at hall
+  simpa [evalJunta3Vec, evalJunta3, vec3ToNat] using
+    hall.2 (vec3ToNat x) (List.mem_range.mpr (vec3ToNat_lt x))
 
 private theorem fiberSpec3_affine_sound {tt : Fin 256} {r : ZMod 2} {eqs : List (Nat × ZMod 2)}
     (hs : fiberSpec3 tt = some (.affine r eqs)) (x : Fin 3 → ZMod 2) :
     evalJunta3Vec tt x = r ↔ ∀ e ∈ eqs, (∑ j : Fin 3, maskToVec3 e.1 j * x j) = e.2 := by
   have hall := fiberSpec3_check_all tt
-  simp only [fiberSpec3Ok, hs, Bool.and_eq_true] at hall
-  have hlt8 : ∀ e ∈ eqs, e.1 < 8 := fun e he => by
-    simpa using List.all_eq_true.mp hall.1.2 e he
-  have hbits := hall.2
-  have hlt : vec3ToNat x < 8 := by
-    have h0 : x 0 = 0 ∨ x 0 = 1 := zmod2_eq_zero_or_one (x 0)
-    have h1 : x 1 = 0 ∨ x 1 = 1 := zmod2_eq_zero_or_one (x 1)
-    have h2 : x 2 = 0 ∨ x 2 = 1 := zmod2_eq_zero_or_one (x 2)
-    rcases h0 with h0 | h0 <;> rcases h1 with h1 | h1 <;> rcases h2 with h2 | h2 <;>
-      simp [vec3ToNat, h0, h1, h2]
-  have hx := List.all_eq_true.mp hbits (vec3ToNat x) (List.mem_range.mpr hlt)
-  have hiff : (evalJunta3Vec tt x == r) = true ↔
-      (eqs.all fun e => dotMask3 e.1 (vec3ToNat x) == e.2) = true := by
-    have : (evalJunta3Vec tt x == r) = (eqs.all fun e => dotMask3 e.1 (vec3ToNat x) == e.2) := by
-      simpa [evalJunta3Vec, evalJunta3, vec3ToNat] using beq_iff_eq.mp hx
-    rw [this]
-  rw [beq_iff_eq, List.all_eq_true] at hiff
-  refine hiff.trans ⟨fun h e he => ?_, fun h e he => ?_⟩
-  · rw [← dotMask3_eq_sum (hlt8 e he)]; exact beq_iff_eq.mp (h e he)
-  · rw [beq_iff_eq, dotMask3_eq_sum (hlt8 e he)]; exact h e he
+  simp only [fiberSpec3Ok, hs, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hall
+  have hx := beq_iff_eq.mp (hall.2 (vec3ToNat x) (List.mem_range.mpr (vec3ToNat_lt x)))
+  have hiff : evalJunta3Vec tt x = r ↔ ∀ e ∈ eqs, dotMask3 e.1 (vec3ToNat x) = e.2 := by
+    simpa [evalJunta3Vec, evalJunta3, vec3ToNat, List.all_eq_true] using congrArg (· = true) hx
+  exact hiff.trans (forall₂_congr fun e he => by rw [dotMask3_eq_sum (hall.1.2 e he)])
 
 /-! ### `NC⁰_3` circuits over `ZMod 2` -/
 
@@ -783,70 +702,50 @@ private theorem reduceEq_equiv {n : ℕ} {E : List (EchelonRow n)} {x : Fin n �
 private theorem reduceEq_zero_at_pivots {n : ℕ} {E : List (EchelonRow n)} (hE : ValidBasis E)
     (c : Fin n → ZMod 2) (r : ZMod 2) :
     ∀ row ∈ E, (reduceEq E c r).1 row.piv = 0 := by
-  unfold reduceEq
+  have hpres (L : List (EchelonRow n)) (u : Fin n) :
+      ∀ c₀ r₀, (∀ e ∈ L, u < e.piv ∧ ∀ j, j < e.piv → e.coeff j = 0) →
+        (reduceEq L c₀ r₀).1 u = c₀ u := by
+    induction L with
+    | nil => exact fun _ _ _ => rfl
+    | cons e es ih =>
+        intro c₀ r₀ hL
+        have he := hL e List.mem_cons_self
+        have hes := fun e' h => hL e' (List.mem_cons_of_mem _ h)
+        simp only [reduceEq, List.foldl_cons]
+        split_ifs
+        · exact (ih _ _ hes).trans (by rw [he.2 u he.1, add_zero])
+        · exact ih c₀ r₀ hes
   induction E generalizing c r with
-  | nil => intro row h; cases h
+  | nil => exact fun _ h => nomatch h
   | cons hd tl ih =>
       rcases hE with ⟨hpw, hrows⟩
       simp only [List.map_cons, List.pairwise_cons] at hpw
-      have hhd_spec := hrows hd List.mem_cons_self
-      have htl_valid : ValidBasis tl := ⟨hpw.2, fun e he => hrows e (List.mem_cons_of_mem hd he)⟩
-      -- Helper: folding over `tl` preserves any coordinate `< all pivots in tl`.
-      have hpres : ∀ (L : List (EchelonRow n)) (u : Fin n) (c₀ : Fin n → ZMod 2) (r₀ : ZMod 2),
-          (∀ e ∈ L, u < e.piv ∧ ∀ j, j < e.piv → e.coeff j = 0) →
-          (L.foldl (fun (acc : (Fin n → ZMod 2) × ZMod 2) row =>
-            if acc.1 row.piv = 1 then (fun k => acc.1 k + row.coeff k, acc.2 + row.rhs)
-            else acc) (c₀, r₀)).1 u = c₀ u := by
-        intro L u
-        induction L with
-        | nil => intro c₀ r₀ _; rfl
-        | cons e es ihes =>
-            intro c₀ r₀ hL
-            simp only [List.foldl_cons]
-            have he := hL e List.mem_cons_self
-            have hes := fun e' he' => hL e' (List.mem_cons_of_mem e he')
-            split_ifs
-            · rw [ihes _ _ hes, he.2 u he.1, add_zero]
-            · exact ihes c₀ r₀ hes
-      simp only [List.foldl_cons]
+      have htl : ValidBasis tl := ⟨hpw.2, fun e he => hrows e (List.mem_cons_of_mem hd he)⟩
       intro row hmem
+      simp only [reduceEq, List.foldl_cons]
       rcases List.mem_cons.mp hmem with rfl | hmem_tl
       · have hL : ∀ e ∈ tl, row.piv < e.piv ∧ ∀ j, j < e.piv → e.coeff j = 0 := fun e he =>
           ⟨hpw.1 e.piv (List.mem_map_of_mem he), (hrows e (List.mem_cons_of_mem row he)).2⟩
         split_ifs with h1
-        · rw [hpres tl row.piv _ _ hL, h1, hhd_spec.1, zmod2_add_cancel_self]
-        · rw [hpres tl row.piv c r hL]
-          rcases zmod2_eq_zero_or_one (c row.piv) with h0 | h1'
-          · exact h0
-          · exact absurd h1' h1
-      · split_ifs
-        · exact ih htl_valid _ _ row hmem_tl
-        · exact ih htl_valid c r row hmem_tl
+        · exact (hpres tl row.piv _ _ hL).trans
+            (by rw [h1, (hrows row List.mem_cons_self).1, zmod2_add_cancel_self])
+        · exact (hpres tl row.piv c r hL).trans
+            ((by decide : ∀ z : ZMod 2, z ≠ 1 → z = 0) _ h1)
+      · split_ifs <;> exact ih htl _ _ row hmem_tl
 
 private theorem firstNonzero_none_iff {n : ℕ} (c : Fin n → ZMod 2) :
-    firstNonzero c = none → ∀ u : Fin n, c u = 0 := by
-  intro h u
-  unfold firstNonzero at h
-  have h' := List.find?_eq_none.mp h u (List.mem_finRange u)
-  simpa using h'
+    firstNonzero c = none → ∀ u : Fin n, c u = 0 := fun h u => by
+  simpa using List.find?_eq_none.mp h u (List.mem_finRange u)
 
 private theorem firstNonzero_some_spec {n : ℕ} {c : Fin n → ZMod 2} {p : Fin n}
     (h : firstNonzero c = some p) :
     c p = 1 ∧ ∀ j : Fin n, j < p → c j = 0 := by
-  unfold firstNonzero at h
-  have hp_ne : c p ≠ 0 := by
-    have := List.find?_some h
-    simpa using this
-  have hp1 : c p = 1 := (zmod2_eq_zero_or_one (c p)).resolve_left hp_ne
-  refine ⟨hp1, fun j hj => ?_⟩
-  by_contra hj_ne
-  -- Walk `List.finRange n` index characterization using `List.find?_eq_some_iff_getElem`.
-  obtain ⟨_, idx, hidx, hget, hbefore⟩ := List.find?_eq_some_iff_getElem.mp h
-  have hp_eq : idx = p.val := by
-    have := congrArg Fin.val hget
-    simpa [List.getElem_finRange] using this
-  have hj_lt : j.val < idx := by rw [hp_eq]; exact hj
-  have hjb := hbefore j.val hj_lt
+  have hp_ne : c p ≠ 0 := by simpa using List.find?_some h
+  refine ⟨(by decide : ∀ z : ZMod 2, z ≠ 0 → z = 1) _ hp_ne,
+    fun j hj => by_contra fun hj_ne => ?_⟩
+  obtain ⟨_, idx, _, hget, hbefore⟩ := List.find?_eq_some_iff_getElem.mp h
+  have hp_eq : idx = p.val := by simpa [List.getElem_finRange] using congrArg Fin.val hget
+  have hjb := hbefore j.val (hp_eq ▸ hj)
   simp [List.getElem_finRange, hj_ne] at hjb
 
 private theorem insertSortedRow_length {n : ℕ} (row : EchelonRow n) (E : List (EchelonRow n)) :
@@ -863,46 +762,37 @@ private theorem mem_insertSortedRow {n : ℕ} (row e : EchelonRow n) (E : List (
   | nil => simp [insertSortedRow]
   | cons h t ih =>
       simp only [insertSortedRow]
-      split_ifs
-      · simp
-      · simp only [List.mem_cons, ih]; tauto
+      split_ifs <;> simp [ih, or_left_comm]
 
 private theorem insertSortedRow_valid {n : ℕ} {E : List (EchelonRow n)} {row : EchelonRow n}
     (hE : ValidBasis E)
     (hrow : row.coeff row.piv = 1 ∧ ∀ j : Fin n, j < row.piv → row.coeff j = 0)
     (hne : ∀ e ∈ E, row.piv ≠ e.piv) :
     ValidBasis (insertSortedRow row E) := by
-  refine ⟨?_, fun e he => ?_⟩
-  · have hpw := hE.1
-    induction E with
-    | nil => simp [insertSortedRow]
-    | cons h t ih =>
-        simp only [insertSortedRow, List.map_cons, List.pairwise_cons] at hpw ⊢
-        split_ifs with hlt
-        · simp only [List.map_cons, List.pairwise_cons]
-          refine ⟨fun p hp => ?_, hpw.1, hpw.2⟩
-          rcases List.mem_cons.mp hp with rfl | hpt
-          · exact hlt
-          · exact hlt.trans (hpw.1 p hpt)
-        · simp only [List.map_cons, List.pairwise_cons]
-          have hgt : h.piv < row.piv :=
-            lt_of_le_of_ne (not_lt.mp hlt) (hne h List.mem_cons_self).symm
-          refine ⟨fun p hp => ?_, ih ⟨hpw.2, fun e he => hE.2 e (List.mem_cons_of_mem h he)⟩
-            (fun e he => hne e (List.mem_cons_of_mem h he)) hpw.2⟩
-          obtain ⟨e, he, rfl⟩ := List.mem_map.mp hp
-          rcases (mem_insertSortedRow row e t).mp he with rfl | het
-          · exact hgt
-          · exact hpw.1 e.piv (List.mem_map_of_mem het)
-  · rcases (mem_insertSortedRow row e E).mp he with rfl | heE
-    · exact hrow
-    · exact hE.2 e heE
+  refine ⟨?_, fun e he => (mem_insertSortedRow row e E).mp he |>.elim (· ▸ hrow) (hE.2 e)⟩
+  have hpw := hE.1
+  induction E with
+  | nil => simp [insertSortedRow]
+  | cons h t ih =>
+      simp only [insertSortedRow, List.map_cons, List.pairwise_cons] at hpw ⊢
+      split_ifs with hlt
+      · simp only [List.map_cons, List.pairwise_cons]
+        exact ⟨fun p hp => (List.mem_cons.mp hp).elim (· ▸ hlt) fun hpt => hlt.trans (hpw.1 p hpt),
+          hpw.1, hpw.2⟩
+      · simp only [List.map_cons, List.pairwise_cons]
+        have hgt : h.piv < row.piv :=
+          lt_of_le_of_ne (not_lt.mp hlt) (hne h List.mem_cons_self).symm
+        refine ⟨fun p hp => ?_, ih ⟨hpw.2, fun e he => hE.2 e (List.mem_cons_of_mem h he)⟩
+          (fun e he => hne e (List.mem_cons_of_mem h he)) hpw.2⟩
+        obtain ⟨e, he, rfl⟩ := List.mem_map.mp hp
+        exact (mem_insertSortedRow row e t).mp he |>.elim (· ▸ hgt)
+          fun het => hpw.1 e.piv (List.mem_map_of_mem het)
 
 private theorem validBasis_length_le {n : ℕ} {E : List (EchelonRow n)} (hE : ValidBasis E) :
     E.length ≤ n := by
-  have hnd : (E.map EchelonRow.piv).Nodup := hE.1.imp (fun h => ne_of_lt h)
   have hcard : (E.map EchelonRow.piv).toFinset.card ≤ Fintype.card (Fin n) := card_le_univ _
-  rw [List.toFinset_card_of_nodup hnd, List.length_map, Fintype.card_fin] at hcard
-  exact hcard
+  rwa [List.toFinset_card_of_nodup (hE.1.imp fun h => ne_of_lt h), List.length_map,
+    Fintype.card_fin] at hcard
 
 private theorem insertEqs_sound {n : ℕ} (E : List (EchelonRow n)) (hE : ValidBasis E)
     (eqs : List ((Fin n → ZMod 2) × ZMod 2)) :
@@ -915,120 +805,77 @@ private theorem insertEqs_sound {n : ℕ} (E : List (EchelonRow n)) (hE : ValidB
         ValidBasis E' ∧ E.length + 1 ≤ E'.length ∧
           ∀ x : Fin n → ZMod 2, SatisfiesBasis E x → (∀ e ∈ eqs, dotZMod2 e.1 x = e.2) →
             SatisfiesBasis E' x := by
-  suffices hgo : ∀ (cur : List (EchelonRow n)) (grew : Bool)
-      (rest : List ((Fin n → ZMod 2) × ZMod 2)),
-      ValidBasis cur →
-      (grew = true → E.length + 1 ≤ cur.length) →
-      (grew = false → cur.length = E.length) →
+  suffices hgo : ∀ (rest : List ((Fin n → ZMod 2) × ZMod 2)) (cur : List (EchelonRow n))
+      (grew : Bool), ValidBasis cur →
       match insertEqsGo cur grew rest with
       | .inconsistent =>
           ∀ x : Fin n → ZMod 2, SatisfiesBasis cur x → ¬ (∀ e ∈ rest, dotZMod2 e.1 x = e.2)
       | .redundant =>
-          ∀ x : Fin n → ZMod 2, SatisfiesBasis cur x → ∀ e ∈ rest, dotZMod2 e.1 x = e.2
+          grew = false ∧ ∀ x : Fin n → ZMod 2, SatisfiesBasis cur x →
+            ∀ e ∈ rest, dotZMod2 e.1 x = e.2
       | .extended E' =>
-          ValidBasis E' ∧ E.length + 1 ≤ E'.length ∧
+          ValidBasis E' ∧ cur.length + (if grew then 0 else 1) ≤ E'.length ∧
             ∀ x : Fin n → ZMod 2, SatisfiesBasis cur x → (∀ e ∈ rest, dotZMod2 e.1 x = e.2) →
               SatisfiesBasis E' x by
-    exact hgo E false eqs hE (fun h => by cases h) (fun _ => rfl)
-  intro cur grew rest
-  induction rest generalizing cur grew with
+    have h := hgo eqs E false hE
+    dsimp only [insertEqs]
+    cases ho : insertEqsGo E false eqs <;> rw [ho] at h
+    · exact h
+    · exact h.2
+    · exact h
+  intro rest
+  induction rest with
   | nil =>
-      intro hcur hgt hgf
-      cases grew with
-      | false =>
-          simp only [insertEqsGo, Bool.false_eq_true, ↓reduceIte]
-          intro _ _ _ he; cases he
-      | true =>
-          simp only [insertEqsGo, ↓reduceIte]
-          exact ⟨hcur, hgt rfl, fun _ hx _ => hx⟩
+      intro cur grew hcur
+      cases grew <;> simp only [insertEqsGo, Bool.false_eq_true, ↓reduceIte]
+      · exact ⟨trivial, fun _ _ _ he => nomatch he⟩
+      · exact ⟨hcur, by omega, fun _ hx _ => hx⟩
   | cons hd tl ih =>
-      intro hcur hgt hgf
+      intro cur grew hcur
       rcases hd with ⟨c, r⟩
       simp only [insertEqsGo]
       set cr := reduceEq cur c r
       cases hfn : firstNonzero cr.1 with
       | none =>
-          have hcz : ∀ u : Fin n, cr.1 u = 0 := firstNonzero_none_iff cr.1 hfn
-          have hdot0 (x : Fin n → ZMod 2) : dotZMod2 cr.1 x = 0 := by
-            simp [dotZMod2, hcz]
-          split_ifs with hr0
-          · have hsub := ih cur grew hcur hgt hgf
-            cases ho : insertEqsGo cur grew tl with
-            | inconsistent =>
-                rw [ho] at hsub
-                intro x hx hall
-                exact hsub x hx fun e he => hall e (List.mem_cons_of_mem _ he)
-            | redundant =>
-                rw [ho] at hsub
-                intro x hx e he
-                rcases List.mem_cons.mp he with rfl | het
-                · exact (reduceEq_equiv hx c r).mp (by rw [hdot0, hr0])
-                · exact hsub x hx e het
-            | extended E' =>
-                rw [ho] at hsub
-                exact ⟨hsub.1, hsub.2.1, fun x hx hall =>
-                  hsub.2.2 x hx fun e he => hall e (List.mem_cons_of_mem _ he)⟩
-          · intro x hx hall
-            have heq := (reduceEq_equiv hx c r).mpr (hall (c, r) List.mem_cons_self)
-            rw [hdot0] at heq
-            exact hr0 heq.symm
-      | some p =>
-          have hp_spec := firstNonzero_some_spec hfn
-          have hp_ne : ∀ e ∈ cur, p ≠ e.piv := fun e he heq => by
-            have hz := reduceEq_zero_at_pivots hcur c r e he
-            rw [← heq] at hz
-            have h1 := hp_spec.1
-            rw [h1] at hz
-            exact one_ne_zero hz
-          set cur' := insertSortedRow ⟨p, cr.1, cr.2⟩ cur
-          have hcur'_valid : ValidBasis cur' := insertSortedRow_valid hcur hp_spec hp_ne
-          have hcur'_len : E.length + 1 ≤ cur'.length := by
-            rw [insertSortedRow_length]
-            cases grew with
-            | false => have := hgf rfl; omega
-            | true => have := hgt rfl; omega
-          have hsub := ih cur' true hcur'_valid (fun _ => hcur'_len) (fun h => by cases h)
-          have hsat_step (x : Fin n → ZMod 2) (hx : SatisfiesBasis cur x) (hhd : dotZMod2 c x = r) :
-              SatisfiesBasis cur' x := by
-            intro row hrow
-            rcases (mem_insertSortedRow _ row cur).mp hrow with rfl | hrc
-            · exact (reduceEq_equiv hx c r).mpr hhd
-            · exact hx row hrc
           dsimp only
-          cases ho : insertEqsGo cur' true tl with
-          | inconsistent =>
-              rw [ho] at hsub
-              dsimp only at hsub ⊢
-              intro x hx hall
-              exact hsub x (hsat_step x hx (hall (c, r) List.mem_cons_self))
-                fun e he => hall e (List.mem_cons_of_mem _ he)
-          | redundant =>
-              rw [ho] at hsub
-              dsimp only at hsub ⊢
-              intro x hx e he
-              -- Note `grew = true` can never return `.redundant`, handled seamlessly by `go`.
-              exfalso
-              clear hsub
-              suffices ∀ (L : List (EchelonRow n)) (es : List ((Fin n → ZMod 2) × ZMod 2)),
-                  insertEqsGo L true es ≠ .redundant from this cur' tl ho
-              intro L es
-              induction es generalizing L with
-              | nil => simp [insertEqsGo]
-              | cons e' es' ihes =>
-                  rcases e' with ⟨c₁, r₁⟩
-                  simp only [insertEqsGo]
-                  cases firstNonzero (reduceEq L c₁ r₁).1 with
-                  | none =>
-                      split_ifs
-                      · exact ihes L
-                      · simp
-                  | some p₁ => exact ihes _
-          | extended E' =>
-              rw [ho] at hsub
-              dsimp only at hsub ⊢
-              exact ⟨hsub.1, hsub.2.1, fun x hx hall =>
-                hsub.2.2 x (hsat_step x hx (hall (c, r) List.mem_cons_self))
-                  fun e he => hall e (List.mem_cons_of_mem _ he)⟩
+          have hdot0 (x : Fin n → ZMod 2) : dotZMod2 cr.1 x = 0 := by
+            simp [dotZMod2, firstNonzero_none_iff cr.1 hfn]
+          by_cases hr0 : cr.2 = 0
+          · simp only [hr0, ↓reduceIte]
+            have hsub := ih cur grew hcur
+            cases ho : insertEqsGo cur grew tl <;> rw [ho] at hsub
+            · exact fun x hx hall => hsub x hx fun e he => hall e (List.mem_cons_of_mem _ he)
+            · refine ⟨hsub.1, fun x hx e he => (List.mem_cons.mp he).elim ?_ (hsub.2 x hx e)⟩
+              rintro rfl
+              exact (reduceEq_equiv hx c r).mp (by rw [hdot0, hr0])
+            · exact ⟨hsub.1, hsub.2.1, fun x hx hall =>
+                hsub.2.2 x hx fun e he => hall e (List.mem_cons_of_mem _ he)⟩
+          · simp only [hr0, ↓reduceIte]
+            intro x hx hall
+            exact hr0 (((reduceEq_equiv hx c r).mpr (hall (c, r) List.mem_cons_self)).symm.trans
+              (hdot0 x))
+      | some p =>
+          dsimp only
+          have hp_spec := firstNonzero_some_spec hfn
+          have hp_ne : ∀ e ∈ cur, p ≠ e.piv := fun e he heq =>
+            one_ne_zero (hp_spec.1.symm.trans (heq ▸ reduceEq_zero_at_pivots hcur c r e he))
+          set cur' := insertSortedRow ⟨p, cr.1, cr.2⟩ cur
+          have hsub := ih cur' true (insertSortedRow_valid hcur hp_spec hp_ne)
+          have hstep (x : Fin n → ZMod 2) (hx : SatisfiesBasis cur x) (hhd : dotZMod2 c x = r) :
+              SatisfiesBasis cur' x := fun row hrow =>
+            (mem_insertSortedRow _ row cur).mp hrow |>.elim
+              (· ▸ (reduceEq_equiv hx c r).mpr hhd) (hx row)
+          cases ho : insertEqsGo cur' true tl <;> rw [ho] at hsub
+          · exact fun x hx hall => hsub x (hstep x hx (hall (c, r) List.mem_cons_self))
+              fun e he => hall e (List.mem_cons_of_mem _ he)
+          · exact nomatch hsub.1
+          · refine ⟨hsub.1, ?_, fun x hx hall =>
+              hsub.2.2 x (hstep x hx (hall (c, r) List.mem_cons_self))
+                fun e he => hall e (List.mem_cons_of_mem _ he)⟩
+            have hlen : cur'.length = cur.length + 1 := insertSortedRow_length ⟨p, cr.1, cr.2⟩ cur
+            have hsub_len := hsub.2.1
+            have : (if grew = true then 0 else 1) ≤ 1 := by split_ifs <;> omega
+            omega
 
 /-! ### Executable Tier-I `Avoid` solver and soundness proof -/
 
@@ -1070,21 +917,17 @@ theorem solveTier1Avoid_not_mem_range {n m : ℕ} (C : NC03Circuit n m)
     (hm : n + 1 ≤ m) (hT1 : ∀ i : Fin m, tierOfJunta3 (C.gates i).tt = .tierI) :
     solveTier1Avoid C ∉ Set.range (evalNC03Circuit C) := by
   suffices haux : ∀ (rem i : ℕ) (E : List (EchelonRow n)) (y : Fin m → ZMod 2),
-      m - i = rem →
-      i ≤ m →
-      ValidBasis E →
-      i ≤ E.length →
+      m - i = rem → i ≤ m → ValidBasis E → i ≤ E.length →
       (∀ x : Fin n → ZMod 2,
         (∀ j : Fin m, j.val < i → evalNC03Circuit C x j = y j) → SatisfiesBasis E x) →
       solveTier1AvoidAux C i E y ∉ Set.range (evalNC03Circuit C) by
     exact haux m 0 [] (fun _ => 0) (by omega) (by omega)
-      ⟨by simp, fun _ h => by cases h⟩ (by simp) (fun _ _ _ h => by cases h)
+      ⟨by simp, fun _ h => nomatch h⟩ (by simp) (fun _ _ _ h => nomatch h)
   intro rem
   induction rem with
   | zero =>
       intro i E y hrem him hvalid hlen _
-      have hi_eq : i = m := by omega
-      have hle_n : E.length ≤ n := validBasis_length_le hvalid
+      have := validBasis_length_le hvalid
       omega
   | succ rem ih =>
       intro i E y hrem him hvalid hlen hpref
@@ -1094,86 +937,55 @@ theorem solveTier1Avoid_not_mem_range {n m : ℕ} (C : NC03Circuit n m)
       set g := C.gates ⟨i, hi⟩
       have hisSome := fiberSpec3_isSome_of_tierI (hT1 ⟨i, hi⟩)
       cases hs : fiberSpec3 g.tt with
-      | none => rw [hs] at hisSome; cases hisSome
+      | none =>
+          rw [hs] at hisSome
+          cases hisSome
       | some spec =>
           cases spec with
           | impossible r =>
               rintro ⟨x, hx⟩
-              have hxi := congrFun hx ⟨i, hi⟩
-              simp only [Function.update_self] at hxi
-              exact fiberSpec3_impossible_sound hs (fun j => x (g.wires j)) hxi
+              exact fiberSpec3_impossible_sound hs (fun j => x (g.wires j))
+                (by simpa [evalNC03Circuit, g] using congrFun hx ⟨i, hi⟩)
           | affine r eqs3 =>
               dsimp only
+              have hsat_of {v : ZMod 2} {x : Fin n → ZMod 2}
+                  (h : ∀ j : Fin m, j.val < i →
+                    evalNC03Circuit C x j = Function.update y ⟨i, hi⟩ v j) :
+                  SatisfiesBasis E x :=
+                hpref x fun j hj => by
+                  have hne : j ≠ ⟨i, hi⟩ := fun he => Nat.ne_of_lt hj (congrArg Fin.val he)
+                  simpa [Function.update_of_ne hne] using h j hj
+              have heqs_iff (x : Fin n → ZMod 2) :
+                  evalNC03Circuit C x ⟨i, hi⟩ = r ↔
+                    ∀ e ∈ eqs3.map (liftEq3 g.wires), dotZMod2 e.1 x = e.2 := by
+                simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂,
+                  dotZMod2_liftEq3]
+                exact fiberSpec3_affine_sound hs (fun j => x (g.wires j))
               have hins := insertEqs_sound E hvalid (eqs3.map (liftEq3 g.wires))
-              cases ho : insertEqs E (eqs3.map (liftEq3 g.wires)) with
-              | inconsistent =>
-                  rw [ho] at hins
-                  dsimp only at hins ⊢
-                  rintro ⟨x, hx⟩
-                  have hsatE : SatisfiesBasis E x := hpref x fun j hj => by
-                    have hxj := congrFun hx j
-                    have hne : j ≠ ⟨i, hi⟩ := fun h => by subst h; simp at hj
-                    simpa [Function.update_of_ne hne] using hxj
-                  have hxi : evalJunta3Vec g.tt (fun j => x (g.wires j)) = r := by
-                    have := congrFun hx ⟨i, hi⟩
-                    simpa [evalNC03Circuit, g] using this
-                  have heqs := (fiberSpec3_affine_sound hs _).mp hxi
-                  refine hins x hsatE fun e he => ?_
-                  obtain ⟨e₀, he₀, rfl⟩ := List.mem_map.mp he
-                  rw [dotZMod2_liftEq3]
-                  exact heqs e₀ he₀
-              | redundant =>
-                  rw [ho] at hins
-                  dsimp only at hins ⊢
-                  rintro ⟨x, hx⟩
-                  have hsatE : SatisfiesBasis E x := hpref x fun j hj => by
-                    have hxj := congrFun hx j
-                    have hne : j ≠ ⟨i, hi⟩ := fun h => by subst h; simp at hj
-                    simpa [Function.update_of_ne hne] using hxj
-                  have hall := hins x hsatE
-                  have heqs : ∀ e₀ ∈ eqs3,
-                      (∑ j : Fin 3, maskToVec3 e₀.1 j * x (g.wires j)) = e₀.2 := fun e₀ he₀ => by
-                    rw [← dotZMod2_liftEq3 g.wires e₀ x]
-                    exact hall (liftEq3 g.wires e₀) (List.mem_map_of_mem he₀)
-                  have hval_r : evalJunta3Vec g.tt (fun j => x (g.wires j)) = r :=
-                    (fiberSpec3_affine_sound hs _).mpr heqs
-                  have hval_r1 : evalJunta3Vec g.tt (fun j => x (g.wires j)) = r + 1 := by
-                    have := congrFun hx ⟨i, hi⟩
-                    simpa [evalNC03Circuit, g] using this
-                  rw [hval_r] at hval_r1
-                  have : (0 : ZMod 2) = 1 := by
-                    have := congrArg (fun z => r + z) hval_r1
-                    rw [zmod2_add_cancel_self, ← add_assoc, zmod2_add_cancel_self,
-                      zero_add] at this
-                    exact this
-                  exact zero_ne_one this
-              | extended E' =>
-                  rw [ho] at hins
-                  dsimp only at hins ⊢
-                  refine ih (i + 1) E' (Function.update y ⟨i, hi⟩ r) (by omega) (by omega)
-                    hins.1 (by omega) fun x hxj => ?_
-                  have hsatE : SatisfiesBasis E x := hpref x fun j hj => by
-                    have := hxj j (by omega)
-                    have hne : j ≠ ⟨i, hi⟩ := fun h => by subst h; simp at hj
-                    simpa [Function.update_of_ne hne] using this
-                  have hxi : evalJunta3Vec g.tt (fun j => x (g.wires j)) = r := by
-                    have := hxj ⟨i, hi⟩ (Nat.lt_succ_self i)
-                    simpa [evalNC03Circuit, g] using this
-                  have heqs := (fiberSpec3_affine_sound hs _).mp hxi
-                  refine hins.2.2 x hsatE fun e he => ?_
-                  obtain ⟨e₀, he₀, rfl⟩ := List.mem_map.mp he
-                  rw [dotZMod2_liftEq3]
-                  exact heqs e₀ he₀
+              cases ho : insertEqs E (eqs3.map (liftEq3 g.wires)) <;> rw [ho] at hins
+              · rintro ⟨x, hx⟩
+                exact hins x (hsat_of fun j _ => congrFun hx j)
+                  ((heqs_iff x).mp (by simpa using congrFun hx ⟨i, hi⟩))
+              · rintro ⟨x, hx⟩
+                have h1 : evalNC03Circuit C x ⟨i, hi⟩ = r :=
+                  (heqs_iff x).mpr (hins x (hsat_of fun j _ => congrFun hx j))
+                have h2 : evalNC03Circuit C x ⟨i, hi⟩ = r + 1 := by
+                  simpa using congrFun hx ⟨i, hi⟩
+                have h01 : (0 : ZMod 2) = 1 := by
+                  simpa [← add_assoc, zmod2_add_cancel_self] using
+                    congrArg (r + ·) (h1.symm.trans h2)
+                exact zero_ne_one h01
+              · refine ih (i + 1) _ (Function.update y ⟨i, hi⟩ r) (by omega) (by omega)
+                  hins.1 (by omega) fun x hx =>
+                    hins.2.2 x (hsat_of fun j hj => hx j (by omega))
+                      ((heqs_iff x).mp (by simpa using hx ⟨i, hi⟩ (Nat.lt_succ_self i)))
 
 /-- Canonical `Cslib.Circuits.Circuit` form of `solveTier1Avoid_not_mem_range`:
 `solveTier1Avoid C` lies outside the range of `C.toCircuit.eval Cslib.Circuits.fullInterpretation`
 (functional soundness only; machine-model runtime lowering is tracked in #1231). -/
 theorem solveTier1Avoid_not_mem_range_toCircuit {n m : ℕ} (C : NC03Circuit n m)
     (hm : n + 1 ≤ m) (hT1 : ∀ i : Fin m, tierOfJunta3 (C.gates i).tt = .tierI) :
-    solveTier1Avoid C ∉ Set.range (C.toCircuit.eval Cslib.Circuits.fullInterpretation) := by
-  have heq : C.toCircuit.eval Cslib.Circuits.fullInterpretation = evalNC03Circuit C :=
-    funext C.toCircuit_eval
-  rw [heq]
-  exact solveTier1Avoid_not_mem_range C hm hT1
+    solveTier1Avoid C ∉ Set.range (C.toCircuit.eval Cslib.Circuits.fullInterpretation) :=
+  funext C.toCircuit_eval ▸ solveTier1Avoid_not_mem_range C hm hT1
 
 end Cslib.KrawtchoukRigidity

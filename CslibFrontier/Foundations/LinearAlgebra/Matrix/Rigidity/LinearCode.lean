@@ -12,16 +12,12 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.Nat.Log
 public import Mathlib.InformationTheory.Hamming
-import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Code.Justesen
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Linear-code matrix rigidity and explicit square `ZMod 2` Justesen rigidity
@@ -113,38 +109,29 @@ theorem sum_submatrix_rigidity_le {m n κ : Type*} [Finite m] [Finite n] [Fintyp
     (r : ℕ) :
     ∑ t, (A.submatrix (row t) (col t)).rigidity r ≤ A.rigidity r := by
   classical
-  cases nonempty_fintype m
-  cases nonempty_fintype n
-  have _ := fun t => Fintype.ofFinite (ι t)
-  have _ := fun t => Fintype.ofFinite (ν t)
+  have := Fintype.ofFinite m
+  have := Fintype.ofFinite n
+  have := fun t => Fintype.ofFinite (ι t)
+  have := fun t => Fintype.ofFinite (ν t)
   obtain ⟨B, hB, hAB⟩ := exists_rigidity_eq A r
-  rw [← hAB, diffCount_eq_card_filter]
-  let S : Finset (m × n) := univ.filter fun p => A p.1 p.2 ≠ B p.1 p.2
-  let cell (t : κ) : ι t × ν t → m × n := fun p => (row t p.1, col t p.2)
-  let S_blk (t : κ) : Finset (m × n) :=
+  let blk (t : κ) : Finset (m × n) :=
     (univ.filter fun p : ι t × ν t => A (row t p.1) (col t p.2) ≠ B (row t p.1) (col t p.2)).image
-      (cell t)
-  have hblock (t : κ) : (A.submatrix (row t) (col t)).rigidity r ≤ #(S_blk t) := by
-    have hrk : (B.submatrix (row t) (col t)).rank ≤ r :=
-      (rank_submatrix_le B (row t) (col t)).trans hB
-    refine (rigidity_le hrk).trans ?_
-    rw [diffCount_eq_card_filter]
-    exact (card_image_of_injective _ (hinj t)).symm.le
-  have hpd : ((univ : Finset κ) : Set κ).PairwiseDisjoint S_blk := by
-    intro t₁ _ t₂ _ hne
-    refine disjoint_left.2 fun q hq₁ hq₂ => ?_
-    obtain ⟨p₁, -, rfl⟩ := mem_image.1 hq₁
-    obtain ⟨p₂, -, heq⟩ := mem_image.1 hq₂
-    exact hdisj t₁ t₂ hne p₁ p₂ heq.symm
-  have hsub : univ.biUnion S_blk ⊆ S := by
-    intro q hq
-    obtain ⟨t, -, hqt⟩ := mem_biUnion.1 hq
-    obtain ⟨p, hp, rfl⟩ := mem_image.1 hqt
-    exact mem_filter.2 ⟨mem_univ _, (mem_filter.1 hp).2⟩
+      fun p => (row t p.1, col t p.2)
+  rw [← hAB, diffCount_eq_card_filter]
   calc ∑ t, (A.submatrix (row t) (col t)).rigidity r
-      ≤ ∑ t, #(S_blk t) := sum_le_sum fun t _ => hblock t
-    _ = #(univ.biUnion S_blk) := (card_biUnion hpd).symm
-    _ ≤ #S := card_le_card hsub
+      ≤ ∑ t, #(blk t) := sum_le_sum fun t _ =>
+        (rigidity_le ((rank_submatrix_le B (row t) (col t)).trans hB)).trans <| by
+          rw [diffCount_eq_card_filter, card_image_of_injective _ (hinj t)]
+          exact le_rfl
+    _ = #(univ.biUnion blk) := (card_biUnion fun t₁ _ t₂ _ hne =>
+        disjoint_left.2 fun q h₁ h₂ => by
+          obtain ⟨p₁, -, rfl⟩ := mem_image.1 h₁
+          obtain ⟨p₂, -, heq⟩ := mem_image.1 h₂
+          exact hdisj t₁ t₂ hne p₁ p₂ heq.symm).symm
+    _ ≤ #_ := card_le_card fun q hq => by
+        obtain ⟨t, -, hqt⟩ := mem_biUnion.1 hq
+        obtain ⟨p, hp, rfl⟩ := mem_image.1 hqt
+        exact mem_filter.2 ⟨mem_univ _, (mem_filter.1 hp).2⟩
 
 /-- Pairwise row-disjoint row-submatrices of `A` contribute additively to `A.rigidity r`. -/
 theorem sum_submatrix_rigidity_rows_le {m n κ : Type*} [Finite m] [Finite n] [Fintype κ]
@@ -162,13 +149,9 @@ private theorem hammingNorm_vecMul_le_sum {m n : Type*} [Fintype m] [Fintype n]
     {K : Type*} [Semiring K] [DecidableEq K] (c : m → K) (S : Matrix m n K) :
     hammingNorm (c ᵥ* S) ≤ ∑ i, hammingNorm (S i) := by
   classical
-  have hsub : (univ.filter fun j : n => (c ᵥ* S) j ≠ 0) ⊆
-      univ.biUnion fun i : m => univ.filter fun j : n => S i j ≠ 0 := by
-    intro j hj
-    have hne : ∑ i, c i * S i j ≠ 0 := (mem_filter.1 hj).2
-    obtain ⟨i, -, hi⟩ := exists_ne_zero_of_sum_ne_zero hne
-    exact mem_biUnion.2 ⟨i, mem_univ i, mem_filter.2 ⟨mem_univ j, right_ne_zero_of_mul hi⟩⟩
-  exact (card_le_card hsub).trans card_biUnion_le
+  refine (card_le_card fun j hj => ?_).trans card_biUnion_le
+  obtain ⟨i, -, hi⟩ := exists_ne_zero_of_sum_ne_zero (mem_filter.1 hj).2
+  exact mem_biUnion.2 ⟨i, mem_univ i, mem_filter.2 ⟨mem_univ j, right_ne_zero_of_mul hi⟩⟩
 
 /-- Extending a nonzero vector `c : ι → K` by `0` outside an injective row embedding `emb : ι → m`
 yields a nonzero `x : m → K` satisfying `x ᵥ* M = c ᵥ* M.submatrix emb id` for every `M`. -/
@@ -178,20 +161,12 @@ theorem exists_vecMul_eq_submatrix_of_injective {m n ι : Type*} [Fintype m]
     ∃ x : m → K, x ≠ 0 ∧ ∀ M : Matrix m n K, x ᵥ* M = c ᵥ* M.submatrix emb id := by
   classical
   let x : m → K := fun i => ∑ u : ι, if emb u = i then c u else 0
-  have hx_emb (u : ι) : x (emb u) = c u := by
-    dsimp only [x]
-    rw [sum_eq_single u (fun v _ hv => ite_eq_right_iff.2 fun h => absurd (hinj h) hv)
-      (fun h => absurd (mem_univ u) h)]
-    simp only [↓reduceIte]
-  have hx0 : x ≠ 0 := by
-    obtain ⟨u, hu⟩ := Function.ne_iff.1 hc0
-    exact fun hx => hu (by rw [← hx_emb u, hx]; rfl)
-  refine ⟨x, hx0, fun M => ?_⟩
-  ext j
-  simp only [vecMul, dotProduct, submatrix_apply, id_eq, x, sum_mul]
-  rw [sum_comm]
-  refine sum_congr rfl fun u _ => ?_
-  simp only [ite_mul, zero_mul, sum_ite_eq, mem_univ, ↓reduceIte]
+  refine ⟨x, fun hx => ?_, fun M => funext fun j => ?_⟩
+  · obtain ⟨u, hu⟩ := Function.ne_iff.1 hc0
+    exact hu (by simpa [x, hinj.eq_iff] using congrFun hx (emb u))
+  · simp only [vecMul, dotProduct, submatrix_apply, id_eq, x, sum_mul]
+    rw [sum_comm]
+    simp only [ite_mul, zero_mul, sum_ite_eq, mem_univ, ↓reduceIte]
 
 /-- **Linear-code row-block rigidity bound.** If every nonzero left linear combination
 `x ᵥ* G` of an `m × n` matrix `G` over a field `K` [DecidableEq K] has Hamming weight at least `d`,
@@ -200,53 +175,30 @@ theorem linearCode_rigidity_ge_div_mul_dist {m n : ℕ} {K : Type*} [Field K] [D
     (G : Matrix (Fin m) (Fin n) K) (d : ℕ)
     (hdist : ∀ x : Fin m → K, x ≠ 0 → d ≤ hammingNorm (x ᵥ* G)) (r : ℕ) :
     (m / (r + 1)) * d ≤ G.rigidity r := by
-  obtain ⟨B, hB, hAB⟩ := exists_rigidity_eq G r
-  rw [← hAB]
-  let S : Matrix (Fin m) (Fin n) K := G - B
-  have hdiff : diffCount G B = ∑ i : Fin m, hammingNorm (S i) := by
-    rw [diffCount_eq_sum]
-    exact sum_congr rfl fun i _ => (Cslib.ForMathlib.hammingNorm_sub (G i) (B i)).symm
-  rw [hdiff]
-  let emb : Fin (m / (r + 1)) → Fin (r + 1) → Fin m := fun t u =>
-    ⟨t.val * (r + 1) + u.val, by
-      have := Nat.div_mul_le_self m (r + 1)
-      nlinarith [t.isLt, u.isLt]⟩
-  have hinj (t : Fin (m / (r + 1))) : Function.Injective (emb t) := fun u₁ u₂ h => by
-    have hv := congrArg Fin.val h
-    dsimp only [emb] at hv
-    exact Fin.ext (by omega)
-  have hdisj : ((univ : Finset (Fin (m / (r + 1)))) : Set _).PairwiseDisjoint
-      fun t => univ.image (emb t) := by
-    intro t₁ _ t₂ _ hne
-    refine disjoint_left.2 fun i hi₁ hi₂ => ?_
-    obtain ⟨u₁, -, rfl⟩ := mem_image.1 hi₁
-    obtain ⟨u₂, -, heq⟩ := mem_image.1 hi₂
-    have hv := congrArg Fin.val heq
-    dsimp only [emb] at hv
-    have ht : t₁.val = t₂.val := by nlinarith [u₁.isLt, u₂.isLt]
-    exact hne (Fin.ext ht)
-  have hblock (t : Fin (m / (r + 1))) : d ≤ ∑ i ∈ univ.image (emb t), hammingNorm (S i) := by
-    have hrk : (B.submatrix (emb t) id).rank < r + 1 :=
-      Nat.lt_succ_of_le ((rank_submatrix_le B (emb t) id).trans hB)
-    obtain ⟨c, hc0, hcB⟩ := Matrix.exists_vecMul_eq_zero_of_rank_lt _ (by rwa [Fintype.card_fin])
+  have hle : m / (r + 1) * (r + 1) ≤ m := Nat.div_mul_le_self m (r + 1)
+  let emb (t : Fin (m / (r + 1))) (u : Fin (r + 1)) : Fin m :=
+    (finProdFinEquiv (t, u)).castLE hle
+  have hinj (t : Fin (m / (r + 1))) : Function.Injective (emb t) := fun _ _ h =>
+    (Prod.mk.inj (finProdFinEquiv.injective (Fin.castLE_injective hle h))).2
+  have hblock (t : Fin (m / (r + 1))) : d ≤ (G.submatrix (emb t) id).rigidity r := by
+    rw [le_rigidity_iff]
+    intro B hB
+    obtain ⟨c, hc0, hcB⟩ := Matrix.exists_vecMul_eq_zero_of_rank_lt B
+      (by simpa only [Fintype.card_fin] using Nat.lt_succ_of_le hB)
     obtain ⟨x, hx0, hxM⟩ := exists_vecMul_eq_submatrix_of_injective (n := Fin n) (hinj t) hc0
-    have hxS : x ᵥ* S = x ᵥ* G := by
-      have : x ᵥ* S = x ᵥ* G - x ᵥ* B := vecMul_sub G B x
-      rw [this, hxM B, hcB, sub_zero]
     calc d ≤ hammingNorm (x ᵥ* G) := hdist x hx0
-      _ = hammingNorm (c ᵥ* S.submatrix (emb t) id) := by rw [← hxS, hxM S]
-      _ ≤ ∑ u : Fin (r + 1), hammingNorm ((S.submatrix (emb t) id) u) :=
-          hammingNorm_vecMul_le_sum c _
-      _ = ∑ i ∈ univ.image (emb t), hammingNorm (S i) := by
-          rw [sum_image fun _ _ _ _ h => hinj t h]
-          rfl
+      _ = hammingNorm (c ᵥ* (G.submatrix (emb t) id - B)) := by
+          rw [vecMul_sub, hcB, sub_zero, hxM G]
+      _ ≤ ∑ u, hammingNorm ((G.submatrix (emb t) id - B) u) := hammingNorm_vecMul_le_sum c _
+      _ = diffCount (G.submatrix (emb t) id) B := by
+          rw [diffCount_eq_sum]
+          exact sum_congr rfl fun u _ => Cslib.ForMathlib.hammingNorm_sub _ _
   calc (m / (r + 1)) * d
       = ∑ _t : Fin (m / (r + 1)), d := by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-    _ ≤ ∑ t : Fin (m / (r + 1)), ∑ i ∈ univ.image (emb t), hammingNorm (S i) :=
-        sum_le_sum fun t _ => hblock t
-    _ = ∑ i ∈ univ.biUnion (fun t => univ.image (emb t)), hammingNorm (S i) :=
-        (sum_biUnion hdisj).symm
-    _ ≤ ∑ i : Fin m, hammingNorm (S i) := sum_le_sum_of_subset (subset_univ _)
+    _ ≤ ∑ t, (G.submatrix (emb t) id).rigidity r := sum_le_sum fun t _ => hblock t
+    _ ≤ G.rigidity r := sum_submatrix_rigidity_rows_le G emb hinj
+        (fun _ _ hne _ _ h => hne (Prod.mk.inj (finProdFinEquiv.injective
+          (Fin.castLE_injective hle h))).1) r
 
 /-- **`argmin` distinct-rows bucket bound.** Over a finite field `K`, if any two
 distinct rows of `G` are at Hamming distance at least `d`, then
@@ -257,75 +209,58 @@ theorem distinctRows_two_mul_rigidity_ge {m n : ℕ} {K : Type*} [Field K] [Fint
     (m - Fintype.card K ^ r) * d ≤ 2 * G.rigidity r := by
   classical
   obtain ⟨B, hB, hAB⟩ := exists_rigidity_eq G r
-  rw [← hAB, diffCount_eq_sum]
-  have hdiff_row (i : Fin m) : #{j : Fin n | G i j ≠ B i j} = hammingDist (G i) (B i) := rfl
-  simp_rw [hdiff_row]
-  let R : Finset (Fin n → K) := univ.image fun i : Fin m => B i
+  let rowB : Fin m → Fin n → K := fun i => B i
+  let R : Finset (Fin n → K) := univ.image rowB
+  let P (b : Fin n → K) : Finset (Fin m) := univ.filter fun i => rowB i = b
+  have hmaps : ∀ i ∈ (univ : Finset (Fin m)), rowB i ∈ R := fun i hi => mem_image_of_mem rowB hi
   have hR_card : #R ≤ Fintype.card K ^ r := by
     let W := Submodule.span K (Set.range B.row)
-    have hsub : (R : Set (Fin n → K)) ⊆ (W : Set (Fin n → K)) := by
-      intro b hb
-      rw [mem_coe, mem_image] at hb
-      obtain ⟨i, -, rfl⟩ := hb
-      exact Submodule.subset_span ⟨i, rfl⟩
     have _ : Fintype W := Fintype.ofFinite W
+    have hsub : (R : Set (Fin n → K)) ⊆ (W : Set (Fin n → K)) := fun b hb => by
+      obtain ⟨i, -, rfl⟩ := mem_image.1 (mem_coe.1 hb)
+      exact Submodule.subset_span ⟨i, rfl⟩
     calc #R = Set.ncard (R : Set (Fin n → K)) := (Set.ncard_coe_finset R).symm
-      _ ≤ Set.ncard (W : Set (Fin n → K)) := Set.ncard_le_ncard hsub
-      _ = Nat.card W := rfl
+      _ ≤ Nat.card W := Set.ncard_le_ncard hsub
       _ = Fintype.card K ^ Module.finrank K W := by
           rw [@Nat.card_eq_fintype_card W, @Module.card_eq_pow_finrank K W]
       _ ≤ Fintype.card K ^ r :=
           Nat.pow_le_pow_right Fintype.card_pos (B.finrank_span_range_row.symm ▸ hB)
-  let P : (Fin n → K) → Finset (Fin m) := fun b => univ.filter fun i => B i = b
   have hbucket (b : Fin n → K) (hb : b ∈ R) :
-      (#(P b) - 1) * d ≤ 2 * ∑ i ∈ P b, hammingDist (G i) b := by
-    have hne : (P b).Nonempty := by
-      obtain ⟨i, -, rfl⟩ := mem_image.1 hb
-      exact ⟨i, mem_filter.2 ⟨mem_univ i, rfl⟩⟩
-    obtain ⟨i₀, hi₀, hmin⟩ := exists_min_image (P b) (fun i => hammingDist (G i) b) hne
-    have hpair (i : Fin m) (hi : i ∈ (P b).erase i₀) : d ≤ 2 * hammingDist (G i) b := by
-      have hine : i ≠ i₀ := ne_of_mem_erase hi
-      have hiP : i ∈ P b := mem_of_mem_erase hi
-      calc d ≤ hammingDist (G i) (G i₀) := hdist i i₀ hine
-        _ ≤ hammingDist (G i) b + hammingDist b (G i₀) := hammingDist_triangle (G i) b (G i₀)
-        _ = hammingDist (G i) b + hammingDist (G i₀) b := by rw [hammingDist_comm b (G i₀)]
-        _ ≤ 2 * hammingDist (G i) b := by have := hmin i hiP; omega
-    calc (#(P b) - 1) * d
-        = #((P b).erase i₀) * d := by rw [card_erase_of_mem hi₀]
-      _ = ∑ _i ∈ (P b).erase i₀, d := by rw [sum_const, smul_eq_mul]
-      _ ≤ ∑ i ∈ (P b).erase i₀, 2 * hammingDist (G i) b := sum_le_sum fun i hi => hpair i hi
-      _ ≤ ∑ i ∈ P b, 2 * hammingDist (G i) b := sum_le_sum_of_subset (erase_subset i₀ (P b))
-      _ = 2 * ∑ i ∈ P b, hammingDist (G i) b := (mul_sum _ _ _).symm
-  have hpartR : R.biUnion P = (univ : Finset (Fin m)) := by
-    ext i
-    simp only [mem_biUnion, P, mem_filter, mem_univ, true_and]
-    exact ⟨fun _ => trivial, fun _ => ⟨B i, mem_image.2 ⟨i, mem_univ i, rfl⟩, rfl⟩⟩
-  have hdisjP : (R : Set (Fin n → K)).PairwiseDisjoint P := by
-    intro b₁ _ b₂ _ hne
-    refine disjoint_left.2 fun i hi₁ hi₂ => ?_
-    exact hne ((mem_filter.1 hi₁).2.symm.trans (mem_filter.1 hi₂).2)
-  have hm_eq : ∑ b ∈ R, #(P b) = m := by
-    have := congrArg Finset.card hpartR
-    rwa [card_biUnion hdisjP, card_univ, Fintype.card_fin] at this
+      (#(P b) - 1) * d ≤ 2 * ∑ i ∈ P b, hammingDist (G i) (B i) := by
+    obtain ⟨i, -, rfl⟩ := mem_image.1 hb
+    obtain ⟨i₀, hi₀, hmin⟩ := exists_min_image (P (rowB i)) (fun k => hammingDist (G k) (rowB i))
+      ⟨i, mem_filter.2 ⟨mem_univ i, rfl⟩⟩
+    calc (#(P (rowB i)) - 1) * d
+        = ∑ _k ∈ (P (rowB i)).erase i₀, d := by
+            rw [← card_erase_of_mem hi₀, sum_const, smul_eq_mul]
+      _ ≤ ∑ k ∈ (P (rowB i)).erase i₀, 2 * hammingDist (G k) (B k) := sum_le_sum fun k hk => by
+          have hkP := mem_of_mem_erase hk
+          have htri := hammingDist_triangle (G k) (rowB i) (G i₀)
+          rw [hammingDist_comm (rowB i) (G i₀)] at htri
+          have := hdist k i₀ (ne_of_mem_erase hk)
+          have := hmin k hkP
+          have hBk : B k = rowB i := (mem_filter.1 hkP).2
+          rw [hBk]
+          omega
+      _ ≤ 2 * ∑ k ∈ P (rowB i), hammingDist (G k) (B k) := by
+          rw [mul_sum]
+          exact sum_le_sum_of_subset (erase_subset _ _)
   have hsub_sum : m - #R ≤ ∑ b ∈ R, (#(P b) - 1) := by
-    have hle : ∑ b ∈ R, #(P b) ≤ (∑ b ∈ R, (#(P b) - 1)) + ∑ _b ∈ R, 1 := by
-      rw [← sum_add_distrib]
-      exact sum_le_sum fun b _ => by omega
-    rw [sum_const, smul_eq_mul, mul_one, hm_eq] at hle
+    have hm : m = ∑ b ∈ R, #(P b) := by
+      simpa only [P, card_univ, Fintype.card_fin] using card_eq_sum_card_fiberwise hmaps
+    have hle : ∑ b ∈ R, #(P b) ≤ (∑ b ∈ R, (#(P b) - 1)) + #R := by
+      rw [card_eq_sum_ones, ← sum_add_distrib]
+      exact sum_le_sum fun _ _ => by omega
     omega
-  have htot : ∑ b ∈ R, ∑ i ∈ P b, hammingDist (G i) b = ∑ i : Fin m, hammingDist (G i) (B i) := by
-    have hcongr : ∑ b ∈ R, ∑ i ∈ P b, hammingDist (G i) b =
-        ∑ b ∈ R, ∑ i ∈ P b, hammingDist (G i) (B i) :=
-      sum_congr rfl fun b _ => sum_congr rfl fun i hi => by
-        have hBi : B i = b := (mem_filter.1 hi).2
-        rw [hBi]
-    rw [hcongr, ← sum_biUnion hdisjP, hpartR]
+  rw [← hAB, diffCount_eq_sum]
   calc (m - Fintype.card K ^ r) * d
-      ≤ (m - #R) * d := Nat.mul_le_mul_right d (Nat.sub_le_sub_left hR_card m)
-    _ ≤ (∑ b ∈ R, (#(P b) - 1)) * d := Nat.mul_le_mul_right d hsub_sum
+      ≤ (∑ b ∈ R, (#(P b) - 1)) * d :=
+        Nat.mul_le_mul_right d ((Nat.sub_le_sub_left hR_card m).trans hsub_sum)
     _ = ∑ b ∈ R, (#(P b) - 1) * d := sum_mul _ _ _
-    _ ≤ ∑ b ∈ R, 2 * ∑ i ∈ P b, hammingDist (G i) b := sum_le_sum fun b hb => hbucket b hb
-    _ = 2 * ∑ i : Fin m, hammingDist (G i) (B i) := by rw [← mul_sum, htot]
+    _ ≤ ∑ b ∈ R, 2 * ∑ i ∈ P b, hammingDist (G i) (B i) := sum_le_sum hbucket
+    _ = 2 * ∑ i : Fin m, hammingDist (G i) (B i) := by
+        dsimp only [P]
+        rw [← mul_sum, sum_fiberwise_of_maps_to hmaps]
 
 /-- Stack `k` vertical copies of an `m × n` matrix `G` in the first `k * m` rows of an `N × n`
 matrix, padding any remaining rows with `0`. -/
@@ -342,37 +277,23 @@ theorem mul_rigidity_le_stackRows {m n : ℕ} {K : Type*} [Field K] {k N : ℕ} 
     (G : Matrix (Fin m) (Fin n) K) (r : ℕ) :
     k * G.rigidity r ≤ (stackRows k N G).rigidity r := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
-  · have h0 : G.rigidity r = 0 := by
-      have := G.rigidity_le_card r
-      simp only [Fintype.card_fin, zero_mul, Nat.le_zero] at this
-      exact this
-    simp only [h0, mul_zero, zero_le]
-  let emb : Fin k → Fin m → Fin N := fun t u =>
-    ⟨t.val * m + u.val, by nlinarith [t.isLt, u.isLt]⟩
-  have hinj (t : Fin k) : Function.Injective (emb t) := fun u₁ u₂ h => by
-    have hv := congrArg Fin.val h
-    dsimp only [emb] at hv
-    exact Fin.ext (by omega)
-  have hdisj : ∀ t₁ t₂ : Fin k, t₁ ≠ t₂ → ∀ u₁ u₂ : Fin m, emb t₁ u₁ ≠ emb t₂ u₂ := by
-    intro t₁ t₂ hne u₁ u₂ heq
-    have hv := congrArg Fin.val heq
-    dsimp only [emb] at hv
-    have ht : t₁.val = t₂.val := by nlinarith [u₁.isLt, u₂.isLt]
-    exact hne (Fin.ext ht)
+  · have := G.rigidity_le_card r
+    simp only [Fintype.card_fin, zero_mul, Nat.le_zero] at this
+    simp [this]
+  let emb (t : Fin k) (u : Fin m) : Fin N := (finProdFinEquiv (t, u)).castLE hkN
   have hsub (t : Fin k) : (stackRows k N G).submatrix (emb t) id = G := by
     ext u j
-    simp only [submatrix_apply, id_eq, stackRows, of_apply, emb]
-    have hlt : t.val * m + u.val < k * m := by nlinarith [t.isLt, u.isLt]
-    have hcond : 0 < m ∧ t.val * m + u.val < k * m := ⟨hm, hlt⟩
-    simp only [hcond, and_self, ↓reduceDIte]
-    have hmod : (t.val * m + u.val) % m = u.val := by
-      rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt u.isLt]
-    exact congrArg (fun idx => G idx j) (Fin.ext hmod)
+    have hlt : (emb t u).val < k * m := (finProdFinEquiv (t, u)).isLt
+    simp only [submatrix_apply, id_eq, stackRows, of_apply, hm, hlt, and_self, ↓reduceDIte]
+    exact congrArg (fun idx => G idx j)
+      (Fin.ext (by simp [emb, finProdFinEquiv, Nat.mod_eq_of_lt u.isLt]))
   calc k * G.rigidity r
       = ∑ t : Fin k, ((stackRows k N G).submatrix (emb t) id).rigidity r := by
           simp only [hsub, sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-    _ ≤ (stackRows k N G).rigidity r :=
-        sum_submatrix_rigidity_rows_le (stackRows k N G) emb hinj hdisj r
+    _ ≤ (stackRows k N G).rigidity r := sum_submatrix_rigidity_rows_le (stackRows k N G) emb
+        (fun _ _ _ h => (Prod.mk.inj (finProdFinEquiv.injective (Fin.castLE_injective hkN h))).2)
+        (fun _ _ hne _ _ h =>
+          hne (Prod.mk.inj (finProdFinEquiv.injective (Fin.castLE_injective hkN h))).1) r
 
 /-! ### Section 2: Explicit square `ZMod 2` Justesen matrix family -/
 
@@ -468,33 +389,15 @@ theorem justesenSquareMatrix_eq (s : ℕ) :
 /-- `justesen φ` is additive (with `Bool`'s `xor` addition from `BooleanRing Bool`). -/
 private theorem justesen_add {F : Type*} [Field F] {b : ℕ} (φ : F ≃+ BitString b)
     (c₁ c₂ : Fˣ → F) : justesen φ (c₁ + c₂) = justesen φ c₁ + justesen φ c₂ := by
-  funext ⟨u, h, t⟩
-  have hsub := wozencraft_sub φ (u : F) (c₁ u + c₂ u) (c₂ u)
-  rw [add_sub_cancel_right] at hsub
-  have h1 : justesen φ (c₁ + c₂) (u, (h, t)) = wozencraft φ (u : F) (c₁ u + c₂ u) (h, t) := rfl
-  have h2 : (justesen φ c₁ + justesen φ c₂) (u, (h, t)) =
-      wozencraft φ (u : F) (c₁ u) (h, t) + wozencraft φ (u : F) (c₂ u) (h, t) := rfl
-  rw [h1, h2]
-  have hbool : ∀ x y : Bool, x - y = x + y := by decide
-  have hpt := congrFun hsub (h, t)
-  simp only [Pi.sub_apply, hbool] at hpt
-  have : wozencraft φ (u : F) (c₁ u + c₂ u) (h, t) + wozencraft φ (u : F) (c₂ u) (h, t) +
-      wozencraft φ (u : F) (c₂ u) (h, t) =
-      wozencraft φ (u : F) (c₁ u) (h, t) + wozencraft φ (u : F) (c₂ u) (h, t) := by
-    rw [← hpt]
-  have hcancel : ∀ a b : Bool, a + b + b = a := by decide
-  rwa [hcancel] at this
+  funext ⟨u, j⟩
+  simp only [justesen, concat, wozencraft, Pi.add_apply, mul_add]
+  split_ifs <;> simp [map_add]
 
 private theorem justesen_zero {F : Type*} [Field F] {b : ℕ} (φ : F ≃+ BitString b) :
     justesen φ 0 = 0 := by
-  have h := justesen_add φ 0 0
-  rw [add_zero] at h
-  have hc : ∀ x : Fˣ × (Fin 2 × Fin b) → Bool, x = x + x → x = 0 := fun x hx => funext fun p => by
-    have hp := congrFun hx p
-    simp only [Pi.add_apply, Pi.zero_apply] at hp ⊢
-    revert hp
-    cases x p <;> decide
-  exact hc _ h
+  funext ⟨u, j⟩
+  simp only [justesen, concat, wozencraft, Pi.zero_apply, mul_zero]
+  split_ifs <;> simp
 
 /-- Every nonzero `ZMod 2`-linear combination of rows of `justesenGenMatrix s` (`s ≥ 1`) has
 Hamming weight at least `(justesenDim s + 127) / 128`. -/
@@ -506,9 +409,9 @@ theorem justesenGenMatrix_dist {s : ℕ} (hs : 1 ≤ s) (x : Fin (justesenInDim 
   let F := BinaryField (16 * s)
   let φ : F ≃+ BitString (16 * s) := BinaryField.equivBits hb
   let Kdim : ℕ := 2 ^ (16 * s - 1)
-  let coeffBits : Fin Kdim → BitString (16 * s) := fun k t =>
-    BitString.bitEquiv (x (justesenInEquiv s (k, t)))
-  let coeffF : Fin Kdim → F := fun k => φ.symm (coeffBits k)
+  let coeffBits (k : Fin Kdim) : BitString (16 * s) :=
+    fun t => BitString.bitEquiv (x (justesenInEquiv s (k, t)))
+  let coeffF (k : Fin Kdim) : F := φ.symm (coeffBits k)
   let p : F[X] := ∑ k : Fin Kdim, Polynomial.C (coeffF k) * Polynomial.X ^ k.val
   have hbits_sum (k : Fin Kdim) :
       ∑ t : Fin (16 * s),
@@ -517,74 +420,39 @@ theorem justesenGenMatrix_dist {s : ℕ} (hs : 1 ≤ s) (x : Fin (justesenInDim 
     apply φ.injective
     rw [map_sum, AddEquiv.apply_symm_apply]
     funext t₀
-    simp only [Finset.sum_apply]
-    have hterm (t : Fin (16 * s)) :
-        φ (if x (justesenInEquiv s (k, t)) = 1 then φ.symm (Pi.single t true) else 0) t₀ =
-          if t = t₀ then BitString.bitEquiv (x (justesenInEquiv s (k, t))) else 0 := by
-      by_cases hx1 : x (justesenInEquiv s (k, t)) = 1 <;> by_cases htt : t = t₀
-      · subst htt
-        simp only [hx1, ↓reduceIte, AddEquiv.apply_symm_apply, Pi.single_eq_same]
-        rfl
-      · simp only [hx1, htt, ↓reduceIte, AddEquiv.apply_symm_apply,
-          Pi.single_eq_of_ne (Ne.symm htt)]
-      · subst htt
-        have hx0 : x (justesenInEquiv s (k, t)) = 0 := by
-          generalize x (justesenInEquiv s (k, t)) = z at hx1 ⊢
-          decide +revert
-        simp only [hx1, ↓reduceIte, map_zero]
-        rw [hx0]
-        rfl
-      · simp only [hx1, htt, ↓reduceIte, map_zero]
-        rfl
-    simp_rw [hterm]
-    rw [sum_eq_single t₀ (fun t _ ht => by simp only [ht, ↓reduceIte])
-      (fun h => absurd (mem_univ t₀) h)]
+    have hzb (z : ZMod 2) : (if z = 1 then true else (0 : Bool)) = BitString.bitEquiv z := by
+      fin_cases z <;> decide
+    simp only [Finset.sum_apply, apply_ite φ, AddEquiv.apply_symm_apply, map_zero,
+      apply_ite (fun f : BitString (16 * s) => f t₀), Pi.zero_apply, Pi.single_apply]
+    rw [sum_eq_single t₀ (fun t _ ht => by simp [Ne.symm ht]) (fun h => absurd (mem_univ t₀) h)]
     simp only [↓reduceIte, coeffBits]
+    exact hzb _
   have hvec (j : Fin (justesenDim s)) :
       (x ᵥ* justesenGenMatrix s) j =
         BitString.bitEquiv.symm (justesen φ (fun u : Fˣ => p.eval (u : F))
           (justesenCoordEquiv hs j)) := by
     let jMap : (Fˣ → F) →+ (Fˣ × (Fin 2 × Fin (16 * s)) → Bool) :=
-      { toFun := justesen φ
-        map_zero' := justesen_zero φ
-        map_add' := justesen_add φ }
-    have hsum_eq :
-        (x ᵥ* justesenGenMatrix s) j =
-          ∑ i : Fin Kdim × Fin (16 * s),
-            x (justesenInEquiv s i) *
-              BitString.bitEquiv.symm
-                (justesen φ
-                  (fun u : Fˣ => φ.symm (Pi.single i.2 true) * (u : F) ^ i.1.val)
-                  (justesenCoordEquiv hs j)) := by
-      simp only [vecMul, dotProduct]
-      refine (Fintype.sum_equiv (justesenInEquiv s) _ _ fun i => ?_).symm
-      simp only [justesenGenMatrix, hs, ↓reduceDIte, of_apply, Equiv.symm_apply_apply]
-      rfl
-    rw [hsum_eq]
+      ⟨⟨justesen φ, justesen_zero φ⟩, justesen_add φ⟩
     have hscalar (z : ZMod 2) (w : Bool) :
         z * BitString.bitEquiv.symm w = BitString.bitEquiv.symm (if z = 1 then w else false) := by
       fin_cases z <;> cases w <;> decide
-    simp_rw [hscalar]
-    rw [← map_sum BitString.bitEquiv.symm]
-    congr 1
-    have hite (i : Fin Kdim × Fin (16 * s)) :
-        (if x (justesenInEquiv s i) = 1 then
-            justesen φ (fun u : Fˣ => φ.symm (Pi.single i.2 true) * (u : F) ^ i.1.val)
-              (justesenCoordEquiv hs j)
-          else false) =
-        jMap (fun u : Fˣ =>
-          (if x (justesenInEquiv s i) = 1 then φ.symm (Pi.single i.2 true) else 0) *
-            (u : F) ^ i.1.val) (justesenCoordEquiv hs j) := by
-      split_ifs with h1
+    have hsum_eq :
+        (x ᵥ* justesenGenMatrix s) j =
+          ∑ i : Fin Kdim × Fin (16 * s),
+            BitString.bitEquiv.symm
+              (jMap (fun u : Fˣ =>
+                (if x (justesenInEquiv s i) = 1 then φ.symm (Pi.single i.2 true) else 0) *
+                  (u : F) ^ i.1.val) (justesenCoordEquiv hs j)) := by
+      refine (Fintype.sum_equiv (justesenInEquiv s) _ _ fun i => ?_).symm
+      simp only [justesenGenMatrix, hs, ↓reduceDIte, of_apply, Equiv.symm_apply_apply, hscalar]
+      congr 1
+      split_ifs
       · rfl
       · simp only [zero_mul]
-        change false = jMap 0 (justesenCoordEquiv hs j)
-        rw [map_zero]
-        rfl
-    simp_rw [hite]
-    change (∑ i : Fin Kdim × Fin (16 * s), jMap _ (justesenCoordEquiv hs j)) = _
-    rw [← Finset.sum_apply, ← map_sum jMap, Fintype.sum_prod_type]
-    change justesen φ _ (justesenCoordEquiv hs j) = justesen φ _ (justesenCoordEquiv hs j)
+        exact congrFun (justesen_zero φ) (justesenCoordEquiv hs j)
+    rw [hsum_eq, ← map_sum BitString.bitEquiv.symm, ← Finset.sum_apply, ← map_sum jMap,
+      Fintype.sum_prod_type]
+    change BitString.bitEquiv.symm (justesen φ _ _) = _
     congr 2
     funext u
     simp only [Finset.sum_apply, ← sum_mul, hbits_sum, p]
@@ -593,110 +461,58 @@ theorem justesenGenMatrix_dist {s : ℕ} (hs : 1 ≤ s) (x : Fin (justesenInDim 
       Polynomial.eval_pow, Polynomial.eval_X]
   have hp_ne : p ≠ 0 := by
     obtain ⟨i, hi⟩ := Function.ne_iff.1 hx
-    let kt : Fin Kdim × Fin (16 * s) := (justesenInEquiv s).symm i
-    have hkt : x (justesenInEquiv s kt) ≠ 0 := by
-      dsimp only [kt]
-      rw [Equiv.apply_symm_apply]
-      exact hi
-    have hcf : coeffF kt.1 ≠ 0 := by
-      intro h0
-      have hb0 : coeffBits kt.1 kt.2 = false := by
-        have := congrFun (congrArg φ h0) kt.2
-        rw [AddEquiv.apply_symm_apply, map_zero] at this
-        exact this
-      have : x (justesenInEquiv s kt) = 0 := by
-        have hbt : BitString.bitEquiv (x (justesenInEquiv s kt)) = BitString.bitEquiv 0 := hb0
-        exact BitString.bitEquiv.injective hbt
-      exact hkt this
+    let kt := (justesenInEquiv s).symm i
     intro hp0
     have hcoeff : p.coeff kt.1.val = coeffF kt.1 := by
-      simp only [p, Polynomial.finsetSum_coeff]
-      rw [sum_eq_single kt.1]
-      · simp only [Polynomial.coeff_C_mul_X_pow, ↓reduceIte]
-      · intro k _ hk
-        have hval : kt.1.val ≠ k.val := fun h => hk (Fin.ext h.symm)
-        simp only [Polynomial.coeff_C_mul_X_pow, hval, ↓reduceIte]
-      · exact fun h => absurd (mem_univ _) h
-    rw [hp0, Polynomial.coeff_zero] at hcoeff
-    exact hcf hcoeff.symm
+      simp [p, ← Fin.ext_iff]
+    have hcf : coeffF kt.1 = 0 := by rw [← hcoeff, hp0, Polynomial.coeff_zero]
+    have hbt := congrFun (congrArg φ hcf) kt.2
+    simp only [coeffF, AddEquiv.apply_symm_apply, map_zero, coeffBits] at hbt
+    rw [Prod.mk.eta, Equiv.apply_symm_apply] at hbt
+    exact hi (BitString.bitEquiv.injective (hbt.trans BitString.bitEquiv.map_zero.symm))
   have hp_deg : p.degree < Kdim := by nat_degree
-  have hmem_rs : (fun u : Fˣ => p.eval (u : F)) ∈ reedSolomon (fun u : Fˣ => (u : F)) Kdim :=
-    eval_mem_reedSolomon _ hp_deg
-  have heval_ne : (fun u : Fˣ => p.eval (u : F)) ≠ 0 := by
-    intro he0
-    have hroots : #{u : Fˣ | p.eval (u : F) = 0} = Fintype.card Fˣ := by
-      rw [← card_univ]
-      refine congrArg Finset.card (Finset.ext fun u => ?_)
-      simp only [mem_filter, mem_univ, true_and]
-      exact iff_of_true (congrFun he0 u) trivial
+  have heval_ne : (fun u : Fˣ => p.eval (u : F)) ≠ 0 := fun he0 => by
     have hle := card_filter_eval_eq_zero_le (α := fun u : Fˣ => (u : F)) Units.val_injective hp_ne
-    rw [hroots] at hle
+    have hroots : #{u : Fˣ | p.eval (u : F) = 0} = Fintype.card Fˣ := by
+      rw [filter_true_of_mem (s := (univ : Finset Fˣ)) fun u _ => by simpa using congrFun he0 u,
+        card_univ]
     have hnd : p.natDegree < Kdim := (Polynomial.natDegree_lt_iff_degree_lt hp_ne).2 hp_deg
     have hcardF : Fintype.card Fˣ = 2 ^ (16 * s) - 1 := by
       rw [Fintype.card_units, BinaryField.card hb]
-    have h2 : 2 * Kdim = 2 ^ (16 * s) := by
-      dsimp only [Kdim]
-      rw [← pow_succ']
-      congr 1
-      omega
+    have h2 : 2 * Kdim = 2 ^ (16 * s) := by rw [← pow_succ', Nat.sub_add_cancel (by omega)]
     have hK2 : 2 ≤ Kdim := Nat.pow_le_pow_right Nat.zero_lt_two (by omega : 1 ≤ 16 * s - 1)
     omega
-  have hc_mem : justesen φ (fun u : Fˣ => p.eval (u : F)) ∈ justesenCode φ Kdim :=
-    ⟨_, hmem_rs, rfl⟩
-  have hc0_mem : (0 : Fˣ × (Fin 2 × Fin (16 * s)) → Bool) ∈ justesenCode φ Kdim :=
-    ⟨0, Submodule.zero_mem _, justesen_zero φ⟩
-  have hc_ne : justesen φ (fun u : Fˣ => p.eval (u : F)) ≠ 0 := fun h =>
-    heval_ne (justesen_injective φ (h.trans (justesen_zero φ).symm))
   have hmd : (Fintype.card (Fˣ × (Fin 2 × Fin (16 * s))) : ℕ∞) ≤
       128 * (hammingDist (justesen φ fun u : Fˣ => p.eval (u : F)) 0 : ℕ∞) :=
-    (card_le_mul_minDist_justesenCode hs φ).trans
-      (mul_le_mul_of_nonneg_left (minDist_le_hammingDist hc_mem hc0_mem hc_ne) zero_le)
+    (card_le_mul_minDist_justesenCode hs φ).trans <|
+      mul_le_mul_of_nonneg_left
+        (minDist_le_hammingDist ⟨_, eval_mem_reedSolomon _ hp_deg, rfl⟩
+          ⟨0, Submodule.zero_mem _, justesen_zero φ⟩
+          fun h => heval_ne (justesen_injective φ (h.trans (justesen_zero φ).symm)))
+        zero_le
   have hlen : Fintype.card (Fˣ × (Fin 2 × Fin (16 * s))) = justesenDim s := by
     rw [Fintype.card_prod, Fintype.card_units, BinaryField.card hb, Fintype.card_prod,
       Fintype.card_fin, Fintype.card_fin, justesenDim]
   rw [hlen, ← Nat.cast_ofNat, ← Nat.cast_mul, Nat.cast_le, hammingDist_zero_right] at hmd
   have hwt_eq : hammingNorm (x ᵥ* justesenGenMatrix s) =
       hammingNorm (justesen φ fun u : Fˣ => p.eval (u : F)) := by
-    simp only [hammingNorm]
-    refine card_bij (fun j _ => justesenCoordEquiv hs j) (fun j hj => ?_)
-      (fun _ _ _ _ h => (justesenCoordEquiv hs).injective h) (fun q hq => ?_)
-    · rw [mem_filter] at hj ⊢
-      refine ⟨mem_univ _, fun hfalse => hj.2 ?_⟩
-      rw [hvec j, show justesen φ (fun u : Fˣ => p.eval (u : F)) (justesenCoordEquiv hs j) = false
-        from hfalse, BitString.bitEquiv_symm_false]
-    · refine ⟨(justesenCoordEquiv hs).symm q, ?_, (justesenCoordEquiv hs).apply_symm_apply q⟩
-      rw [mem_filter] at hq ⊢
-      refine ⟨mem_univ _, ?_⟩
-      rw [hvec, (justesenCoordEquiv hs).apply_symm_apply]
-      intro h0
-      apply hq.2
-      have := congrArg BitString.bitEquiv h0
-      simpa only [RingEquiv.apply_symm_apply, map_zero] using this
-  rw [hwt_eq]
+    simp only [hammingNorm, card_filter, hvec,
+      map_ne_zero_iff _ BitString.bitEquiv.symm.injective]
+    exact Fintype.sum_equiv (justesenCoordEquiv hs) _ _ fun _ => rfl
   omega
 
 /-- Dimension bounds for the scale-`s` Justesen family (`s ≥ 1`): `3 * n_in ≤ N ≤ 4 * n_in`. -/
 theorem justesenInDim_bounds {s : ℕ} (hs : 1 ≤ s) :
     3 * justesenInDim s ≤ justesenDim s ∧ justesenDim s ≤ 4 * justesenInDim s := by
   have hpow : 2 ^ (16 * s) = 2 * 2 ^ (16 * s - 1) := by
-    rw [← pow_succ']
-    congr 1
-    omega
+    rw [← pow_succ', Nat.sub_add_cancel (by omega)]
   have hge : 2 ≤ 2 ^ (16 * s - 1) :=
     Nat.pow_le_pow_right Nat.zero_lt_two (by omega : 1 ≤ 16 * s - 1)
   have h1 : 3 * 2 ^ (16 * s - 1) ≤ (2 * 2 ^ (16 * s - 1) - 1) * 2 := by omega
   have h2 : (2 * 2 ^ (16 * s - 1) - 1) * 2 ≤ 4 * 2 ^ (16 * s - 1) := by omega
   dsimp only [justesenInDim, justesenDim]
   rw [hpow]
-  refine ⟨?_, ?_⟩
-  · calc 3 * (2 ^ (16 * s - 1) * (16 * s))
-        = (3 * 2 ^ (16 * s - 1)) * (16 * s) := by ring
-      _ ≤ ((2 * 2 ^ (16 * s - 1) - 1) * 2) * (16 * s) := Nat.mul_le_mul_right _ h1
-      _ = (2 * 2 ^ (16 * s - 1) - 1) * (2 * (16 * s)) := by ring
-  · calc (2 * 2 ^ (16 * s - 1) - 1) * (2 * (16 * s))
-        = ((2 * 2 ^ (16 * s - 1) - 1) * 2) * (16 * s) := by ring
-      _ ≤ (4 * 2 ^ (16 * s - 1)) * (16 * s) := Nat.mul_le_mul_right _ h2
-      _ = 4 * (2 ^ (16 * s - 1) * (16 * s)) := by ring
+  exact ⟨by nlinarith, by nlinarith⟩
 
 /-- **Explicit square `ZMod 2` Justesen rigidity for `r + 1 ≤ justesenInDim s / 2`.** For every
 `s ≥ 1` and `r + 1 ≤ justesenInDim s / 2`,
@@ -711,35 +527,17 @@ theorem justesenSquareMatrix_rigidity_allRank {s : ℕ} (hs : 1 ≤ s) {r : ℕ}
   have hcode := linearCode_rigidity_ge_div_mul_dist (justesenGenMatrix s)
     ((justesenDim s + 127) / 128) (justesenGenMatrix_dist hs) r
   have hdiv : justesenInDim s ≤ 2 * (r + 1) * (justesenInDim s / (r + 1)) := by
-    have hdm := Nat.div_add_mod (justesenInDim s) (r + 1)
-    have hlt := Nat.mod_lt (justesenInDim s) (by omega : 0 < r + 1)
-    have hq1 : 2 ≤ justesenInDim s / (r + 1) :=
-      (Nat.le_div_iff_mul_le (by omega)).2 (by omega)
+    have := Nat.div_add_mod (justesenInDim s) (r + 1)
+    have := Nat.mod_lt (justesenInDim s) (Nat.succ_pos r)
+    have : 2 ≤ justesenInDim s / (r + 1) := (Nat.le_div_iff_mul_le (Nat.succ_pos r)).2 (by omega)
     nlinarith
   have hd : justesenDim s ≤ 128 * ((justesenDim s + 127) / 128) := by omega
-  have hR : 3 * (justesenInDim s / (r + 1)) * ((justesenDim s + 127) / 128) ≤
-      (justesenSquareMatrix s).rigidity r := by
-    rw [mul_assoc]
-    exact (Nat.mul_le_mul_left 3 hcode).trans hstack
+  have hN8 : justesenDim s ≤ 8 * (r + 1) * (justesenInDim s / (r + 1)) := by nlinarith
   have hN2 : justesenDim s ^ 2 ≤
       1024 * (r + 1) * ((justesenInDim s / (r + 1)) * ((justesenDim s + 127) / 128)) := by
-    have hN8 : justesenDim s ≤ 8 * (r + 1) * (justesenInDim s / (r + 1)) := by
-      calc justesenDim s ≤ 4 * justesenInDim s := hle4
-        _ ≤ 4 * (2 * (r + 1) * (justesenInDim s / (r + 1))) := Nat.mul_le_mul_left 4 hdiv
-        _ = 8 * (r + 1) * (justesenInDim s / (r + 1)) := by ring
-    calc justesenDim s ^ 2 = justesenDim s * justesenDim s := sq _
-      _ ≤ (8 * (r + 1) * (justesenInDim s / (r + 1))) *
-            (128 * ((justesenDim s + 127) / 128)) := Nat.mul_le_mul hN8 hd
-      _ = 1024 * (r + 1) * ((justesenInDim s / (r + 1)) * ((justesenDim s + 127) / 128)) := by
-          ring
-  calc 3 * justesenDim s ^ 2
-      ≤ 3 * (1024 * (r + 1) *
-          ((justesenInDim s / (r + 1)) * ((justesenDim s + 127) / 128))) :=
-        Nat.mul_le_mul_left 3 hN2
-    _ = 1024 * (r + 1) *
-          (3 * (justesenInDim s / (r + 1)) * ((justesenDim s + 127) / 128)) := by ring
-    _ ≤ 1024 * (r + 1) * (justesenSquareMatrix s).rigidity r :=
-        Nat.mul_le_mul_left _ hR
+    nlinarith [Nat.mul_le_mul hN8 hd]
+  dsimp only [justesenSquareMatrix]
+  nlinarith
 
 /-- **Explicit square `ZMod 2` Justesen rigidity at logarithmic rank.** For every
 `s ≥ 1` and `r ≤ Nat.log 2 (justesenInDim s) / 2`,
@@ -749,61 +547,36 @@ theorem justesenSquareMatrix_rigidity_logRank {s : ℕ} (hs : 1 ≤ s) {r : ℕ}
     3 * justesenDim s ^ 2 ≤ 2048 * (justesenSquareMatrix s).rigidity r := by
   obtain ⟨h3le, hle4⟩ := justesenInDim_bounds hs
   have hstack := mul_rigidity_le_stackRows h3le (justesenGenMatrix s) r
-  have hpair : ∀ i₁ i₂ : Fin (justesenInDim s), i₁ ≠ i₂ →
+  have hpair (i₁ i₂ : Fin (justesenInDim s)) (hne : i₁ ≠ i₂) :
       (justesenDim s + 127) / 128 ≤
         hammingDist (justesenGenMatrix s i₁) (justesenGenMatrix s i₂) := by
-    intro i₁ i₂ hne
     let x : Fin (justesenInDim s) → ZMod 2 := Pi.single i₁ 1 - Pi.single i₂ 1
-    have hx0 : x ≠ 0 := by
-      intro hx
-      have := congrFun hx i₁
-      simp only [x, Pi.sub_apply, Pi.single_eq_same, Pi.single_eq_of_ne hne, sub_zero,
-        Pi.zero_apply, one_ne_zero] at this
+    have hx0 : x ≠ 0 := fun hx => by simpa [x, hne] using congrFun hx i₁
     have hv : x ᵥ* justesenGenMatrix s = justesenGenMatrix s i₁ - justesenGenMatrix s i₂ := by
-      rw [sub_vecMul, single_one_vecMul, single_one_vecMul]
-      rfl
+      simp [x, sub_vecMul, row]
     rw [← Cslib.ForMathlib.hammingNorm_sub, ← hv]
     exact justesenGenMatrix_dist hs x hx0
   have hbuck := distinctRows_two_mul_rigidity_ge (justesenGenMatrix s)
     ((justesenDim s + 127) / 128) hpair r
-  have hcardK : Fintype.card (ZMod 2) = 2 := ZMod.card 2
-  rw [hcardK] at hbuck
+  rw [ZMod.card 2] at hbuck
   have hin_ge : 128 ≤ justesenInDim s := by
     have : 2 ^ 15 ≤ 2 ^ (16 * s - 1) := Nat.pow_le_pow_right Nat.zero_lt_two (by omega)
     dsimp only [justesenInDim]
     nlinarith
   have h2r : 2 ^ r ≤ justesenInDim s / 2 := by
-    have hr2 : 2 * r ≤ Nat.log 2 (justesenInDim s) := by omega
     have hp : 2 ^ (2 * r) ≤ justesenInDim s :=
-      (Nat.pow_le_pow_right Nat.zero_lt_two hr2).trans
-        (Nat.pow_log_le_self 2 (by omega))
+      (Nat.pow_le_pow_right Nat.zero_lt_two (by omega)).trans (Nat.pow_log_le_self 2 (by omega))
     rcases Nat.eq_zero_or_pos r with rfl | hrpos
     · omega
-    · have h2r2 : 2 ≤ 2 ^ r := Nat.pow_le_pow_right Nat.zero_lt_two hrpos
-      have hmul : 2 ^ r * 2 ^ r = 2 ^ (2 * r) := by rw [← pow_add, two_mul]
-      refine (Nat.le_div_iff_mul_le Nat.zero_lt_two).2 ?_
-      calc 2 ^ r * 2 ≤ 2 ^ r * 2 ^ r := Nat.mul_le_mul_left _ h2r2
-        _ = 2 ^ (2 * r) := hmul
-        _ ≤ justesenInDim s := hp
+    · have : 2 ≤ 2 ^ r := Nat.pow_le_pow_right Nat.zero_lt_two hrpos
+      have : 2 ^ r * 2 ^ r = 2 ^ (2 * r) := by rw [← pow_add, two_mul]
+      exact (Nat.le_div_iff_mul_le Nat.zero_lt_two).2 (by nlinarith)
   have hd : justesenDim s ≤ 128 * ((justesenDim s + 127) / 128) := by omega
   have hN8 : justesenDim s ≤ 8 * (justesenInDim s - 2 ^ r) := by omega
-  have h6 : 3 * ((justesenInDim s - 2 ^ r) * ((justesenDim s + 127) / 128)) ≤
-      2 * (justesenSquareMatrix s).rigidity r := by
-    have h1 := Nat.mul_le_mul_left 3 hbuck
-    have h2 := Nat.mul_le_mul_left 2 hstack
-    dsimp only [justesenSquareMatrix] at *
-    omega
   have hN2 : justesenDim s ^ 2 ≤
       1024 * ((justesenInDim s - 2 ^ r) * ((justesenDim s + 127) / 128)) := by
-    calc justesenDim s ^ 2 = justesenDim s * justesenDim s := sq _
-      _ ≤ (8 * (justesenInDim s - 2 ^ r)) *
-            (128 * ((justesenDim s + 127) / 128)) := Nat.mul_le_mul hN8 hd
-      _ = 1024 * ((justesenInDim s - 2 ^ r) * ((justesenDim s + 127) / 128)) := by ring
-  calc 3 * justesenDim s ^ 2
-      ≤ 3 * (1024 * ((justesenInDim s - 2 ^ r) * ((justesenDim s + 127) / 128))) :=
-        Nat.mul_le_mul_left 3 hN2
-    _ = 1024 * (3 * ((justesenInDim s - 2 ^ r) * ((justesenDim s + 127) / 128))) := by ring
-    _ ≤ 1024 * (2 * (justesenSquareMatrix s).rigidity r) := Nat.mul_le_mul_left 1024 h6
-    _ = 2048 * (justesenSquareMatrix s).rigidity r := by ring
+    nlinarith [Nat.mul_le_mul hN8 hd]
+  dsimp only [justesenSquareMatrix]
+  nlinarith
 
 end Matrix

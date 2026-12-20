@@ -15,8 +15,6 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.CoinStep
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PowPerturbation
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Ring.GeomSum
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Preconditioned Richardson iteration and layered Neumann-series error reduction
@@ -120,17 +118,9 @@ variable {ι R : Type*} [Fintype ι] [DecidableEq ι] [Ring R]
 
 /-- Intertwining of left and right residuals across `B`. -/
 theorem mul_one_sub_mul_pow (A B : Matrix ι ι R) (j : ℕ) :
-    B * (1 - A * B) ^ j = (1 - B * A) ^ j * B := by
-  induction j with
-  | zero => simp only [pow_zero, mul_one, one_mul]
-  | succ j ih =>
-    calc B * (1 - A * B) ^ (j + 1)
-        = (B * (1 - A * B) ^ j) * (1 - A * B) := by rw [pow_succ, Matrix.mul_assoc]
-      _ = ((1 - B * A) ^ j * B) * (1 - A * B) := by rw [ih]
-      _ = (1 - B * A) ^ j * (B * (1 - A * B)) := by rw [Matrix.mul_assoc]
-      _ = (1 - B * A) ^ j * ((1 - B * A) * B) := by
-          rw [mul_sub, mul_one, sub_mul, one_mul, Matrix.mul_assoc]
-      _ = (1 - B * A) ^ (j + 1) * B := by rw [← Matrix.mul_assoc, ← pow_succ]
+    B * (1 - A * B) ^ j = (1 - B * A) ^ j * B :=
+  (show SemiconjBy B (1 - A * B) (1 - B * A) by
+    simp only [SemiconjBy, mul_sub, sub_mul, mul_one, one_mul, Matrix.mul_assoc]).pow_right j
 
 /-- The right- and left-preconditioned Richardson iterates are identically equal. -/
 theorem richardsonRight_eq_left (A B : Matrix ι ι R) (k : ℕ) :
@@ -153,30 +143,22 @@ theorem richardsonRight_succ_eq_add_mul (A B : Matrix ι ι R) (k : ℕ) :
 /-- **Exact right residual identity**: `1 - A * R_k = (1 - A * B) ^ k`. -/
 theorem one_sub_mul_richardsonRight (A B : Matrix ι ι R) (k : ℕ) :
     1 - A * richardsonRight A B k = (1 - A * B) ^ k := by
-  induction k with
+  cases k with
   | zero => simp only [richardsonRight_zero, mul_zero, sub_zero, pow_zero]
-  | succ k ih =>
-    calc 1 - A * richardsonRight A B (k + 1)
-        = (1 - A * richardsonRight A B k) - (A * B) * (1 - A * B) ^ k := by
-          rw [richardsonRight_succ, mul_add, ← Matrix.mul_assoc, sub_add_eq_sub_sub]
-      _ = (1 - A * B) ^ k - (A * B) * (1 - A * B) ^ k := by rw [ih]
-      _ = (1 - A * B) * (1 - A * B) ^ k := by rw [sub_mul, one_mul]
-      _ = (1 - A * B) ^ (k + 1) := by rw [pow_succ']
+  | succ k =>
+    have h := mul_neg_geom_sum (1 - A * B) (k + 1)
+    rw [sub_sub_cancel] at h
+    rw [richardsonRight, ← Matrix.mul_assoc, h, sub_sub_cancel]
 
 /-- **Exact left residual identity**: `1 - L_k * A = (1 - B * A) ^ k`. -/
 theorem one_sub_richardsonLeft_mul (A B : Matrix ι ι R) (k : ℕ) :
     1 - richardsonLeft A B k * A = (1 - B * A) ^ k := by
-  induction k with
+  cases k with
   | zero => simp only [richardsonLeft_zero, zero_mul, sub_zero, pow_zero]
-  | succ k ih =>
-    have hsucc : richardsonLeft A B (k + 1) = richardsonLeft A B k + (1 - B * A) ^ k * B := by
-      simp only [richardsonLeft, sum_range_succ, add_mul]
-    calc 1 - richardsonLeft A B (k + 1) * A
-        = (1 - richardsonLeft A B k * A) - (1 - B * A) ^ k * (B * A) := by
-          rw [hsucc, add_mul, Matrix.mul_assoc, sub_add_eq_sub_sub]
-      _ = (1 - B * A) ^ k - (1 - B * A) ^ k * (B * A) := by rw [ih]
-      _ = (1 - B * A) ^ k * (1 - B * A) := by rw [mul_sub, mul_one]
-      _ = (1 - B * A) ^ (k + 1) := by rw [pow_succ]
+  | succ k =>
+    have h := geom_sum_mul_neg (1 - B * A) (k + 1)
+    rw [sub_sub_cancel] at h
+    rw [richardsonLeft, Matrix.mul_assoc, h, sub_sub_cancel]
 
 /-- Exact error formula given any left inverse `Ainv` of `A`:
 `Ainv - R_k = Ainv * (1 - A * B) ^ k`. -/
@@ -212,12 +194,9 @@ theorem inv_sub_richardsonLeft {A : Matrix ι ι R} (hA : IsUnit A.det) (B : Mat
 
 /-- If `M ^ N = 0`, then `1 - M` has determinant a unit (hence `1 - M` is invertible). -/
 theorem isUnit_det_one_sub_of_pow_eq_zero {M : Matrix ι ι R} {N : ℕ} (hM : M ^ N = 0) :
-    IsUnit (1 - M).det := by
-  have hmul : (1 - M) * (∑ t ∈ range N, M ^ t) = 1 := by
-    rw [mul_neg_geom_sum, hM, sub_zero]
-  have hdet : (1 - M).det * (∑ t ∈ range N, M ^ t).det = 1 := by
-    rw [← det_mul, hmul, det_one]
-  exact isUnit_iff_exists_inv.mpr ⟨_, hdet⟩
+    IsUnit (1 - M).det :=
+  isUnit_iff_exists_inv.mpr ⟨(∑ t ∈ range N, M ^ t).det, by
+    rw [← det_mul, mul_neg_geom_sum, hM, sub_zero, det_one]⟩
 
 end CommRingInv
 
@@ -231,12 +210,11 @@ theorem sum_abs_mul_le {ι κ μ : Type*} [Fintype κ] [Fintype μ]
     (hc₂ : 0 ≤ c₂) (hX : ∀ i, ∑ k, |X i k| ≤ c₁) (hY : ∀ k, ∑ j, |Y k j| ≤ c₂) (i : ι) :
     ∑ j, |(X * Y) i j| ≤ c₁ * c₂ := by
   calc ∑ j, |(X * Y) i j|
-      = ∑ j, |∑ k, X i k * Y k j| := rfl
-    _ ≤ ∑ j, ∑ k, |X i k * Y k j| := Finset.sum_le_sum fun j _ => abs_sum_le_sum_abs _ _
+      ≤ ∑ j, ∑ k, |X i k * Y k j| := Finset.sum_le_sum fun j _ => abs_sum_le_sum_abs _ _
     _ = ∑ k, |X i k| * ∑ j, |Y k j| := by sum_ring [abs_mul]
-    _ ≤ ∑ k, |X i k| * c₂ :=
-        Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left (hY k) (abs_nonneg _)
-    _ = (∑ k, |X i k|) * c₂ := (Finset.sum_mul ..).symm
+    _ ≤ (∑ k, |X i k|) * c₂ := by
+        rw [Finset.sum_mul]
+        exact Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left (hY k) (abs_nonneg _)
     _ ≤ c₁ * c₂ := mul_le_mul_of_nonneg_right (hX i) hc₂
 
 /-- Applying a matrix with row-`ℓ₁` norm at most `δ` to a vector in `[-1, 1]` yields entries of
@@ -246,11 +224,9 @@ theorem abs_mulVec_le_of_sum_abs_le {ι κ : Type*} [Fintype κ]
     (hX : ∀ i, ∑ j, |X i j| ≤ δ) (hv : ∀ j, |v j| ≤ 1) (i : ι) :
     |(X *ᵥ v) i| ≤ δ := by
   calc |(X *ᵥ v) i|
-      = |∑ j, X i j * v j| := rfl
-    _ ≤ ∑ j, |X i j * v j| := abs_sum_le_sum_abs _ _
+      ≤ ∑ j, |X i j * v j| := abs_sum_le_sum_abs _ _
     _ ≤ ∑ j, |X i j| := Finset.sum_le_sum fun j _ => by
-        rw [abs_mul]
-        exact mul_le_of_le_one_right (abs_nonneg _) (hv j)
+        simpa only [abs_mul] using mul_le_of_le_one_right (abs_nonneg _) (hv j)
     _ ≤ δ := hX i
 
 variable {ι : Type*} [Fintype ι]
@@ -268,11 +244,8 @@ theorem sum_abs_pow_le [DecidableEq ι] {E : Matrix ι ι ℝ} {η : ℝ}
     ∑ j, |(E ^ k) i j| ≤ η ^ k := by
   have hη : 0 ≤ η := (Finset.sum_nonneg fun _ _ => abs_nonneg _).trans (hE i)
   induction k generalizing i with
-  | zero =>
-    simp only [pow_zero, sum_abs_one_apply, le_refl]
-  | succ k ih =>
-    rw [pow_succ']
-    simpa only [pow_succ'] using sum_abs_mul_le (pow_nonneg hη k) hE ih i
+  | zero => simp only [pow_zero, sum_abs_one_apply, le_refl]
+  | succ k ih => simpa only [pow_succ'] using sum_abs_mul_le (pow_nonneg hη k) hE ih i
 
 /-- **General preconditioned Richardson `∞`-norm contraction**: if `A` is invertible with
 `‖A⁻¹‖_∞ ≤ C` and preconditioner `B` satisfies `‖1 - A * B‖_∞ ≤ η`, then
@@ -294,15 +267,12 @@ theorem sum_abs_inv_one_sub_le [DecidableEq ι] {M : Matrix ι ι ℝ} {N : ℕ}
     ∑ j, |(1 - M)⁻¹ i j| ≤ N := by
   rw [inv_one_sub_eq_sum_pow hN]
   calc ∑ j, |(∑ t ∈ range N, M ^ t) i j|
-      = ∑ j, |∑ t ∈ range N, (M ^ t) i j| := by simp only [Matrix.sum_apply]
-    _ ≤ ∑ j, ∑ t ∈ range N, |(M ^ t) i j| :=
-        Finset.sum_le_sum fun j _ => abs_sum_le_sum_abs _ _
+      ≤ ∑ j, ∑ t ∈ range N, |(M ^ t) i j| := by
+        simpa only [Matrix.sum_apply] using Finset.sum_le_sum fun j _ => abs_sum_le_sum_abs _ _
     _ = ∑ t ∈ range N, ∑ j, |(M ^ t) i j| := Finset.sum_comm
-    _ ≤ ∑ _t ∈ range N, (1 : ℝ) := Finset.sum_le_sum fun t _ => by
-        calc ∑ j, |(M ^ t) i j|
-            = ∑ j, (M ^ t) i j :=
-              Finset.sum_congr rfl fun j _ => abs_of_nonneg (pow_apply_nonneg h0 t i j)
-          _ ≤ 1 := sum_pow_apply_le_one h0 h1 t i
+    _ ≤ ∑ _t ∈ range N, (1 : ℝ) := Finset.sum_le_sum fun t _ =>
+        (Finset.sum_congr rfl fun j _ => abs_of_nonneg (pow_apply_nonneg h0 t i j)).trans_le
+          (sum_pow_apply_le_one h0 h1 t i)
     _ = N := by simp only [Finset.sum_const, card_range, nsmul_eq_mul, mul_one]
 
 /-- **Preconditioned Richardson contraction on nilpotent substochastic systems**: for nonnegative
@@ -348,18 +318,14 @@ recursion on `b`: it equals `1` whenever `b ≤ a`. -/
     intervalProd M a a = 1 := by
   cases a with
   | zero => rfl
-  | succ a =>
-    have hnot : ¬ (a + 1 ≤ a) := by omega
-    simp only [intervalProd, hnot, false_and, ↓reduceDIte]
+  | succ a => simp only [intervalProd, Nat.not_succ_le_self, false_and, ↓reduceDIte]
 
 theorem intervalProd_of_le [Fintype S] [DecidableEq S] [Semiring R] {L : ℕ}
     (M : Fin L → Matrix S S R) {a b : ℕ} (h : b ≤ a) :
     intervalProd M a b = 1 := by
   cases b with
   | zero => rfl
-  | succ b =>
-    have hnot : ¬ a ≤ b := by omega
-    simp only [intervalProd, hnot, false_and, ↓reduceDIte]
+  | succ b => simp only [intervalProd, not_le.mpr (Nat.lt_of_succ_le h), false_and, ↓reduceDIte]
 
 theorem intervalProd_succ_right [Fintype S] [DecidableEq S] [Semiring R] {L : ℕ}
     (M : Fin L → Matrix S S R) {a b : ℕ} (hab : a ≤ b) (hb : b < L) :
@@ -373,25 +339,45 @@ theorem intervalProd_mul [Fintype S] [DecidableEq S] [Semiring R] {L : ℕ}
     intervalProd M a b * intervalProd M b c = intervalProd M a c := by
   induction c with
   | zero =>
-    obtain rfl : b = 0 := Nat.eq_zero_of_le_zero hbc
-    obtain rfl : a = 0 := Nat.eq_zero_of_le_zero hab
+    obtain rfl := Nat.eq_zero_of_le_zero hbc
+    obtain rfl := Nat.eq_zero_of_le_zero hab
     simp only [intervalProd_self, mul_one]
   | succ c ih =>
     rcases Nat.eq_or_lt_of_le hbc with rfl | hlt
     · simp only [intervalProd_self, mul_one]
     · have hbc' : b ≤ c := Nat.lt_succ_iff.mp hlt
-      have hac' : a ≤ c := hab.trans hbc'
       have hc' : c < L := Nat.lt_of_succ_le hc
-      rw [intervalProd_succ_right M hbc' hc', intervalProd_succ_right M hac' hc',
+      rw [intervalProd_succ_right M hbc' hc', intervalProd_succ_right M (hab.trans hbc') hc',
         ← Matrix.mul_assoc, ih hbc' hc'.le]
 
 theorem intervalProd_succ_left [Fintype S] [DecidableEq S] [Semiring R] {L : ℕ}
     (M : Fin L → Matrix S S R) {a b : ℕ} (hab : a < b) (hb : b ≤ L) :
     intervalProd M a b = M ⟨a, hab.trans_le hb⟩ * intervalProd M (a + 1) b := by
-  have h1 : intervalProd M a (a + 1) = M ⟨a, hab.trans_le hb⟩ := by
-    rw [intervalProd_succ_right M le_rfl (hab.trans_le hb), intervalProd_self, one_mul]
-  rw [← h1]
-  exact (intervalProd_mul M (Nat.le_succ a) hab hb).symm
+  simpa only [intervalProd_succ_right M le_rfl (hab.trans_le hb), intervalProd_self, one_mul] using
+    (intervalProd_mul M (Nat.le_succ a) hab hb).symm
+
+private theorem mul_layeredStepMatrix_apply [Fintype S] [Semiring R] {L : ℕ}
+    (X : Matrix (Fin (L + 1) × S) (Fin (L + 1) × S) R) (M : Fin L → Matrix S S R)
+    (p : Fin (L + 1) × S) (b : Fin (L + 1)) (t : S) :
+    (X * layeredStepMatrix M) p (b, t) =
+      if h : 0 < b.val then
+        ∑ u : S, X p (⟨b.val - 1, by omega⟩, u) * M ⟨b.val - 1, by have := b.isLt; omega⟩ u t
+      else 0 := by
+  rw [Matrix.mul_apply, Fintype.sum_prod_type]
+  split_ifs with hb
+  · rw [Finset.sum_eq_single (⟨b.val - 1, by omega⟩ : Fin (L + 1))]
+    · refine Finset.sum_congr rfl fun u _ => ?_
+      have hcond : b.val - 1 < L ∧ b.val - 1 + 1 = b.val :=
+        ⟨Nat.sub_one_lt_of_le hb (Nat.le_of_lt_succ b.isLt), Nat.sub_add_cancel hb⟩
+      simp only [layeredStepMatrix, dite_eq_left hcond]
+    · exact fun r _ hrc => Finset.sum_eq_zero fun u _ => by
+        have hnot : ¬ (r.val < L ∧ r.val + 1 = b.val) :=
+          fun h => hrc (Fin.ext (Nat.eq_sub_of_add_eq h.2))
+        simp only [layeredStepMatrix, dite_eq_right hnot, mul_zero]
+    · exact fun h => absurd (mem_univ _) h
+  · exact Finset.sum_eq_zero fun r _ => Finset.sum_eq_zero fun u _ => by
+      have hnot : ¬ (r.val < L ∧ r.val + 1 = b.val) := by omega
+      simp only [layeredStepMatrix, dite_eq_right hnot, mul_zero]
 
 /-- Powers of `layeredStepMatrix M` shift layers forward by exactly `k` and evaluate the
 corresponding `k`-step ordered matrix product. -/
@@ -407,37 +393,31 @@ theorem layeredStepMatrix_pow_apply [Fintype S] [DecidableEq S] [Semiring R] {L 
     by_cases hab : a = b
     · subst hab
       simp only [↓reduceIte, true_and, intervalProd_self, Matrix.one_apply]
-    · have hne : a.val ≠ b.val := fun h => hab (Fin.ext h)
-      simp only [hab, false_and, ↓reduceIte, hne]
+    · simp only [hab, false_and, ↓reduceIte, Fin.val_ne_iff.mpr hab]
   | succ k ih =>
-    rw [pow_succ, Matrix.mul_apply, Fintype.sum_prod_type]
-    by_cases hq : p.1.val + (k + 1) = q.1.val
-    · rw [ite_eq_left hq]
-      have hmidLt : p.1.val + k < L := by
-        have := q.1.isLt; omega
-      let c : Fin (L + 1) := ⟨p.1.val + k, by omega⟩
-      have hcval : c.val = p.1.val + k := rfl
-      rw [Finset.sum_eq_single c]
-      · have hEq : intervalProd M p.1.val q.1.val =
-            intervalProd M p.1.val c.val * M ⟨c.val, hmidLt⟩ := by
-          rw [show q.1.val = c.val + 1 by omega]
-          exact intervalProd_succ_right M (by omega) hmidLt
-        rw [hEq, Matrix.mul_apply]
-        refine Finset.sum_congr rfl fun u _ => ?_
-        rw [ih (c, u), ite_eq_left hcval.symm]
-        have hcond : c.val < L ∧ c.val + 1 = q.1.val := ⟨hmidLt, by omega⟩
-        simp only [layeredStepMatrix, dite_eq_left hcond]
-      · intro r _ hrc
-        refine Finset.sum_eq_zero fun u _ => ?_
-        have hne : p.1.val + k ≠ r.val := fun h => hrc (Fin.ext h.symm)
-        rw [ih (r, u), ite_eq_right hne, zero_mul]
-      · intro hc; exact absurd (mem_univ c) hc
+    rcases q with ⟨b, t⟩
+    rw [pow_succ, mul_layeredStepMatrix_apply]
+    by_cases hq : p.1.val + (k + 1) = b.val
+    · have hb : 0 < b.val := by omega
+      have hblt : b.val - 1 < L := by
+        have := b.isLt
+        omega
+      rw [ite_eq_left hq, dite_eq_left hb,
+        show intervalProd M p.1.val b.val =
+            intervalProd M p.1.val (b.val - 1) * M ⟨b.val - 1, hblt⟩ by
+          simpa only [Nat.sub_add_cancel hb] using intervalProd_succ_right M (by omega) hblt,
+        Matrix.mul_apply]
+      refine Finset.sum_congr rfl fun u _ => ?_
+      rw [ih (⟨b.val - 1, by omega⟩, u)]
+      dsimp only
+      rw [ite_eq_left (by omega)]
     · rw [ite_eq_right hq]
-      refine Finset.sum_eq_zero fun r _ => Finset.sum_eq_zero fun u _ => ?_
-      by_cases hr : p.1.val + k = r.val
-      · have hnot : ¬ (r.val < L ∧ r.val + 1 = q.1.val) := by omega
-        simp only [layeredStepMatrix, dite_eq_right hnot, mul_zero]
-      · rw [ih (r, u), ite_eq_right hr, zero_mul]
+      split_ifs with hb
+      · refine Finset.sum_eq_zero fun u _ => ?_
+        rw [ih (⟨b.val - 1, by omega⟩, u)]
+        dsimp only
+        rw [ite_eq_right (by omega), zero_mul]
+      · rfl
 
 /-- A layered transition matrix of length `L` is nilpotent of index at most `L + 1`. -/
 theorem layeredStepMatrix_pow_eq_zero [Fintype S] [DecidableEq S] [Semiring R] {L : ℕ}
@@ -445,7 +425,7 @@ theorem layeredStepMatrix_pow_eq_zero [Fintype S] [DecidableEq S] [Semiring R] {
     layeredStepMatrix M ^ (L + 1) = 0 := by
   ext p q
   rw [layeredStepMatrix_pow_apply, Matrix.zero_apply]
-  exact ite_eq_right (by have := q.1.isLt; omega)
+  exact ite_eq_right (Nat.ne_of_gt (Nat.lt_of_lt_of_le q.1.isLt (Nat.le_add_left _ _)))
 
 /-- **Exact block inverse of a layered transition matrix**:
 `((1 - layeredStepMatrix M)⁻¹) (a, s) (b, t) = intervalProd M a b s t` for `a ≤ b`, and `0`
@@ -455,18 +435,14 @@ theorem inv_one_sub_layeredStepMatrix [Fintype S] [DecidableEq S] [CommRing R] {
     (1 - layeredStepMatrix M)⁻¹ p q =
       if p.1.val ≤ q.1.val then intervalProd M p.1.val q.1.val p.2 q.2 else 0 := by
   rw [inv_one_sub_eq_sum_pow (layeredStepMatrix_pow_eq_zero M), Matrix.sum_apply]
-  by_cases hpq : p.1.val ≤ q.1.val
-  · rw [ite_eq_left hpq]
-    have hk : q.1.val - p.1.val ∈ range (L + 1) := by
-      rw [mem_range]; have := q.1.isLt; omega
-    rw [Finset.sum_eq_single (q.1.val - p.1.val)]
+  split_ifs with hpq
+  · rw [Finset.sum_eq_single_of_mem (q.1.val - p.1.val)
+        (mem_range.mpr (Nat.lt_of_le_of_lt (Nat.sub_le ..) q.1.isLt))]
     · rw [layeredStepMatrix_pow_apply, ite_eq_left (by omega)]
     · intro k _ hne
       rw [layeredStepMatrix_pow_apply, ite_eq_right (by omega)]
-    · intro hmem; exact absurd hk hmem
-  · rw [ite_eq_right hpq]
-    refine Finset.sum_eq_zero fun k _ => ?_
-    rw [layeredStepMatrix_pow_apply, ite_eq_right (by omega)]
+  · exact Finset.sum_eq_zero fun k _ => by
+      rw [layeredStepMatrix_pow_apply, ite_eq_right (by omega)]
 
 /-- A block-upper-triangular matrix on `Fin (L + 1) × S` with identity blocks on the diagonal
 (`a = b`), supplied blocks `P a b` for `a < b`, and zero below the diagonal (`b < a`). -/
@@ -496,6 +472,19 @@ private theorem blockUpperBlock_of_gt [DecidableEq S] [Zero R] [One R] {L : ℕ}
   simp only [blockUpperBlock, Fin.ext_iff, Fin.lt_def]
   rw [ite_eq_right (by omega), ite_eq_right (by omega)]
 
+private theorem one_sub_blockUpperMatrix_apply [DecidableEq S] [Ring R] {L : ℕ}
+    (P : Fin (L + 1) → Fin (L + 1) → Matrix S S R) (a b : Fin (L + 1)) (s t : S) :
+    (1 - blockUpperMatrix P) (a, s) (b, t) =
+      if a.val < b.val then -(blockUpperBlock P a b s t) else 0 := by
+  rw [Matrix.sub_apply, blockUpperMatrix_apply, Matrix.one_apply]
+  simp only [Prod.mk.injEq, Fin.ext_iff]
+  rcases lt_trichotomy a.val b.val with hab | heq | hba
+  · simp only [hab, ↓reduceIte, hab.ne, false_and, zero_sub]
+  · obtain rfl : a = b := Fin.ext heq
+    simp only [lt_irrefl, ↓reduceIte, true_and, blockUpperBlock, Matrix.one_apply, sub_self]
+  · simp only [not_lt.mpr hba.le, ↓reduceIte, hba.ne', false_and, blockUpperBlock_of_gt P hba,
+      Matrix.zero_apply, sub_zero]
+
 /-- Exact block formula for the left residual `1 - B * (1 - layeredStepMatrix M)`: it vanishes
 on and below the block diagonal (`b ≤ a`), and on `a < b` equals
 `B_{a, b - 1} * M_{b - 1} - B_{a, b}`. -/
@@ -508,55 +497,18 @@ theorem leftResidual_layered_apply [Fintype S] [DecidableEq S] [Ring R] {L : ℕ
             M ⟨b.val - 1, by have := b.isLt; omega⟩ -
           blockUpperBlock P a b) s t
       else 0 := by
-  have hmul : (blockUpperMatrix P * layeredStepMatrix M) (a, s) (b, t) =
-      if h : 0 < b.val then
-        (blockUpperBlock P a ⟨b.val - 1, by omega⟩ *
-          M ⟨b.val - 1, by have := b.isLt; omega⟩) s t
-      else 0 := by
-    rw [Matrix.mul_apply, Fintype.sum_prod_type]
-    split_ifs with hb
-    · let c : Fin (L + 1) := ⟨b.val - 1, by omega⟩
-      rw [Finset.sum_eq_single c]
-      · have hcond : c.val < L ∧ c.val + 1 = b.val :=
-          ⟨by have := b.isLt; simp only [c]; omega, by simp only [c]; omega⟩
-        simp only [blockUpperMatrix_apply, layeredStepMatrix, dite_eq_left hcond]
-        rfl
-      · exact fun r _ hrc => Finset.sum_eq_zero fun u _ => by
-          have hnot : ¬ (r.val < L ∧ r.val + 1 = b.val) := fun h =>
-            hrc (Fin.ext (by simp only [c]; omega))
-          simp only [layeredStepMatrix, dite_eq_right hnot, mul_zero]
-      · exact fun hc => absurd (mem_univ c) hc
-    · exact Finset.sum_eq_zero fun r _ => Finset.sum_eq_zero fun u _ => by
-        have hnot : ¬ (r.val < L ∧ r.val + 1 = b.val) := by omega
-        simp only [layeredStepMatrix, dite_eq_right hnot, mul_zero]
-  rw [mul_sub, mul_one, sub_sub_eq_add_sub, Matrix.sub_apply, Matrix.add_apply, hmul,
-    blockUpperMatrix_apply]
+  rw [mul_sub, mul_one, sub_sub_eq_add_sub, add_sub_right_comm, Matrix.add_apply,
+    one_sub_blockUpperMatrix_apply, mul_layeredStepMatrix_apply]
   by_cases hab : a.val < b.val
-  · rw [dite_eq_left hab, dite_eq_left (by omega : 0 < b.val), Matrix.one_apply,
-      ite_eq_right (fun h => by
-        have hv : a.val = b.val := congrArg (fun x : Fin (L + 1) × S => x.1.val) h
-        omega),
-      zero_add, Matrix.sub_apply]
-  · rw [dite_eq_right hab]
-    rcases Nat.eq_or_lt_of_le (not_lt.mp hab) with heq | hba
-    · obtain rfl : a = b := Fin.ext heq.symm
-      have hblk : blockUpperBlock P a a = 1 := by simp only [blockUpperBlock, ↓reduceIte]
-      have hterm : (if h : 0 < a.val then
-          (blockUpperBlock P a ⟨a.val - 1, by omega⟩ *
-            M ⟨a.val - 1, by have := a.isLt; omega⟩) s t else 0) = 0 := by
-        split_ifs
-        · rw [blockUpperBlock_of_gt P (by dsimp only; omega), zero_mul, Matrix.zero_apply]
-        · rfl
-      rw [hterm, hblk]
-      simp only [Matrix.one_apply, Prod.mk.injEq, true_and, add_zero, sub_self]
-    · rw [Matrix.one_apply,
-        ite_eq_right (fun h => by
-          have hv : a.val = b.val := congrArg (fun x : Fin (L + 1) × S => x.1.val) h
-          omega),
-        blockUpperBlock_of_gt P hba, Matrix.zero_apply, zero_add, sub_zero]
-      split_ifs
-      · rw [blockUpperBlock_of_gt P (by dsimp only; omega), zero_mul, Matrix.zero_apply]
-      · rfl
+  · rw [ite_eq_left hab, dite_eq_left hab, dite_eq_left (by omega : 0 < b.val), Matrix.sub_apply,
+      Matrix.mul_apply, neg_add_eq_sub]
+    simp only [blockUpperMatrix_apply]
+  · rw [ite_eq_right hab, dite_eq_right hab, zero_add]
+    split_ifs with hb
+    · refine Finset.sum_eq_zero fun u _ => ?_
+      rw [blockUpperMatrix_apply, blockUpperBlock_of_gt P (Nat.sub_one_lt_of_le hb (not_lt.mp hab)),
+        Matrix.zero_apply, zero_mul]
+    · rfl
 
 /-- Exact block formula for the right residual `1 - (1 - layeredStepMatrix M) * B`: it vanishes
 on and below the block diagonal (`b ≤ a`), and on `a < b` equals
@@ -570,49 +522,33 @@ theorem rightResidual_layered_apply [Fintype S] [DecidableEq S] [Ring R] {L : �
             blockUpperBlock P ⟨a.val + 1, by have := b.isLt; omega⟩ b -
           blockUpperBlock P a b) s t
       else 0 := by
+  rw [sub_mul, one_mul, sub_sub_eq_add_sub, add_sub_right_comm, Matrix.add_apply,
+    one_sub_blockUpperMatrix_apply]
   have hmul : (layeredStepMatrix M * blockUpperMatrix P) (a, s) (b, t) =
       if h : a.val < L then
         (M ⟨a.val, h⟩ * blockUpperBlock P ⟨a.val + 1, by omega⟩ b) s t
       else 0 := by
     rw [Matrix.mul_apply, Fintype.sum_prod_type]
-    by_cases ha : a.val < L
-    · rw [dite_eq_left ha, Finset.sum_eq_single (⟨a.val + 1, by omega⟩ : Fin (L + 1))]
+    split_ifs with ha
+    · rw [Finset.sum_eq_single ⟨a.val + 1, by omega⟩]
       · simp only [layeredStepMatrix, blockUpperMatrix_apply, ha, and_self, ↓reduceDIte]
         rfl
-      · intro r _ hrc
-        exact Finset.sum_eq_zero fun u _ => by
+      · exact fun r _ hrc => Finset.sum_eq_zero fun u _ => by
           have hnot : ¬ (a.val < L ∧ a.val + 1 = r.val) := fun h => hrc (Fin.ext h.2.symm)
           simp only [layeredStepMatrix, dite_eq_right hnot, zero_mul]
-      · intro hc; exact absurd (mem_univ _) hc
-    · rw [dite_eq_right ha]
-      exact Finset.sum_eq_zero fun r _ => Finset.sum_eq_zero fun u _ => by
+      · exact fun hc => absurd (mem_univ _) hc
+    · exact Finset.sum_eq_zero fun r _ => Finset.sum_eq_zero fun u _ => by
         have hnot : ¬ (a.val < L ∧ a.val + 1 = r.val) := fun h => ha h.1
         simp only [layeredStepMatrix, dite_eq_right hnot, zero_mul]
-  rw [sub_mul, one_mul, sub_sub_eq_add_sub, Matrix.sub_apply, Matrix.add_apply, hmul,
-    blockUpperMatrix_apply]
+  rw [hmul]
   by_cases hab : a.val < b.val
-  · have haL : a.val < L := by have := b.isLt; omega
-    have hne : (a, s) ≠ (b, t) := fun h => by
-      have hv : a.val = b.val := congrArg (fun x : Fin (L + 1) × S => x.1.val) h
-      omega
-    rw [dite_eq_left hab, dite_eq_left haL, Matrix.one_apply, ite_eq_right hne, zero_add,
-      Matrix.sub_apply]
-  · rw [dite_eq_right hab]
-    have hterm : (if h : a.val < L then
-        (M ⟨a.val, h⟩ * blockUpperBlock P ⟨a.val + 1, by omega⟩ b) s t else 0) = 0 := by
-      split_ifs with haL
-      · rw [blockUpperBlock_of_gt P (by dsimp only; omega), mul_zero, Matrix.zero_apply]
-      · rfl
-    rw [hterm, add_zero]
-    rcases Nat.eq_or_lt_of_le (not_lt.mp hab) with heq | hba
-    · obtain rfl : a = b := Fin.ext heq.symm
-      have hblk : blockUpperBlock P a a = 1 := by simp only [blockUpperBlock, ↓reduceIte]
-      simp only [hblk, Matrix.one_apply, Prod.mk.injEq, true_and, sub_self]
-    · have hne : (a, s) ≠ (b, t) := fun h => by
-        have hv : a.val = b.val := congrArg (fun x : Fin (L + 1) × S => x.1.val) h
-        omega
-      rw [Matrix.one_apply, ite_eq_right hne, blockUpperBlock_of_gt P hba, Matrix.zero_apply,
-        sub_zero]
+  · rw [ite_eq_left hab, dite_eq_left hab,
+      dite_eq_left (Nat.lt_of_lt_of_le hab (Nat.le_of_lt_succ b.isLt)),
+      Matrix.sub_apply, neg_add_eq_sub]
+  · rw [ite_eq_right hab, dite_eq_right hab, zero_add]
+    split_ifs with haL
+    · rw [blockUpperBlock_of_gt P (Nat.lt_succ_of_le (not_lt.mp hab)), mul_zero, Matrix.zero_apply]
+    · rfl
 
 /-- Every interval product of nonnegative substochastic matrices is nonnegative and
 substochastic. -/
@@ -621,35 +557,25 @@ theorem intervalProd_nonneg_and_sum_le_one [Fintype S] [DecidableEq S] {L : ℕ}
     (h0 : ∀ i s t, 0 ≤ M i s t) (h1 : ∀ i s, ∑ t, M i s t ≤ 1)
     (a b : ℕ) :
     (∀ s t, 0 ≤ intervalProd M a b s t) ∧ (∀ s, ∑ t, intervalProd M a b s t ≤ 1) := by
+  have hone : (∀ s t, 0 ≤ (1 : Matrix S S ℝ) s t) ∧ (∀ s, ∑ t, (1 : Matrix S S ℝ) s t ≤ 1) :=
+    ⟨fun s t => by
+      simp only [Matrix.one_apply]
+      split_ifs <;> norm_num,
+    fun s => by
+      simp only [Matrix.one_apply, Finset.sum_ite_eq, mem_univ, ↓reduceIte, le_refl]⟩
   induction b with
-  | zero =>
-    refine ⟨fun s t => by simp only [intervalProd, Matrix.one_apply]; split_ifs <;> norm_num,
-      fun s => ?_⟩
-    simp only [intervalProd, Matrix.one_apply]
-    rw [Finset.sum_eq_single s]
-    · simp only [↓reduceIte, le_refl]
-    · intro t _ hts; exact ite_eq_right (Ne.symm hts)
-    · intro hs; exact absurd (mem_univ s) hs
+  | zero => exact hone
   | succ b ih =>
     unfold intervalProd
     split_ifs with h
-    · refine ⟨fun s t => Finset.sum_nonneg fun u _ => mul_nonneg (ih.1 s u) (h0 _ u t),
-        fun s => ?_⟩
-      have h1' : ∀ u, ∑ t, |M ⟨b, h.2⟩ u t| ≤ 1 := fun u =>
+    · refine ⟨fun s t => Finset.sum_nonneg fun u _ => mul_nonneg (ih.1 s u) (h0 _ u t), fun s => ?_⟩
+      have h1' (u : S) : ∑ t, |M ⟨b, h.2⟩ u t| ≤ 1 :=
         (Finset.sum_congr rfl fun t _ => abs_of_nonneg (h0 _ u t)).trans_le (h1 _ u)
-      have hih' : ∀ u, ∑ t, |intervalProd M a b u t| ≤ 1 := fun u =>
+      have hih' (u : S) : ∑ t, |intervalProd M a b u t| ≤ 1 :=
         (Finset.sum_congr rfl fun t _ => abs_of_nonneg (ih.1 u t)).trans_le (ih.2 u)
-      calc ∑ t, (intervalProd M a b * M ⟨b, h.2⟩) s t
-          ≤ ∑ t, |(intervalProd M a b * M ⟨b, h.2⟩) s t| :=
-            Finset.sum_le_sum fun t _ => le_abs_self _
-        _ ≤ 1 * 1 := sum_abs_mul_le zero_le_one hih' h1' s
-        _ = 1 := one_mul 1
-    · refine ⟨fun s t => by simp only [Matrix.one_apply]; split_ifs <;> norm_num, fun s => ?_⟩
-      simp only [Matrix.one_apply]
-      rw [Finset.sum_eq_single s]
-      · simp only [↓reduceIte, le_refl]
-      · intro t _ hts; exact ite_eq_right (Ne.symm hts)
-      · intro hs; exact absurd (mem_univ s) hs
+      exact (Finset.sum_le_sum fun t _ => le_abs_self _).trans <| by
+        simpa only [mul_one] using sum_abs_mul_le zero_le_one hih' h1' s
+    · exact hone
 
 /-- **Left-residual `∞`-norm bound for a layered preconditioner**: if every step matrix `M i`
 is substochastic and every strictly upper block `P a b` (`a < b`) approximates
@@ -664,97 +590,70 @@ theorem sum_abs_leftResidual_layered_le [Fintype S] [DecidableEq S] {L : ℕ}
     (p : Fin (L + 1) × S) :
     ∑ q, |(1 - blockUpperMatrix P * (1 - layeredStepMatrix M)) p q| ≤ 2 * L * ε₀ := by
   rcases p with ⟨a, s⟩
-  have hMabs : ∀ i u, ∑ t, |M i u t| ≤ 1 := fun i u =>
+  rw [Fintype.sum_prod_type]
+  rcases Nat.eq_zero_or_pos L with rfl | hL
+  · rw [Finset.sum_eq_zero fun b _ => Finset.sum_eq_zero fun t _ => by
+      have hb : ¬ a.val < b.val := by
+        have := b.isLt
+        omega
+      rw [leftResidual_layered_apply, dite_eq_right hb, abs_zero]]
+    simp only [Nat.cast_zero, mul_zero, zero_mul, le_refl]
+  have hε₀ : 0 ≤ ε₀ := (Finset.sum_nonneg fun _ _ => abs_nonneg _).trans
+    (hP ⟨0, Nat.succ_pos L⟩ ⟨1, Nat.succ_lt_succ hL⟩ (Fin.mk_lt_mk.mpr Nat.zero_lt_one) s)
+  have hMabs (i : Fin L) (u : S) : ∑ t, |M i u t| ≤ 1 :=
     (Finset.sum_congr rfl fun t _ => abs_of_nonneg (h0 i u t)).trans_le (h1 i u)
-  have hblk_err (hε₀ : 0 ≤ ε₀) : ∀ (b : Fin (L + 1)), a.val ≤ b.val → ∀ u,
+  have hblk_err (b : Fin (L + 1)) (hab : a.val ≤ b.val) (u : S) :
       ∑ t, |(blockUpperBlock P a b - intervalProd M a.val b.val) u t| ≤ ε₀ := by
-    intro b hab u
     rcases Nat.eq_or_lt_of_le hab with heq | hlt
     · obtain rfl : a = b := Fin.ext heq
       simp only [blockUpperBlock, ↓reduceIte, intervalProd_self, sub_self, Matrix.zero_apply,
         abs_zero, sum_const_zero, hε₀]
-    · have hab' : a < b := hlt
-      have hne : a ≠ b := ne_of_lt hab'
-      have hblk : blockUpperBlock P a b = P a b := by
-        dsimp only [blockUpperBlock]
-        rw [ite_eq_right hne, ite_eq_left hab']
-      rw [hblk]
-      exact hP a b hab' u
-  have hstep_block (hε₀ : 0 ≤ ε₀) : ∀ (b : Fin (L + 1)) (hab : a.val < b.val),
+    · simp only [blockUpperBlock, ite_eq_right (ne_of_lt (show a < b from hlt)),
+        ite_eq_left (show a < b from hlt)]
+      exact hP a b hlt u
+  have hstep_block (b : Fin (L + 1)) :
       ∑ t, |(1 - blockUpperMatrix P * (1 - layeredStepMatrix M)) (a, s) (b, t)| ≤ 2 * ε₀ := by
-    intro b hab
-    let b' : Fin (L + 1) := ⟨b.val - 1, by omega⟩
-    let bi : Fin L := ⟨b.val - 1, by have := b.isLt; omega⟩
-    have hprod : intervalProd M a.val b'.val * M bi = intervalProd M a.val b.val := by
-      have hEq : b'.val + 1 = b.val := by dsimp only [b']; omega
-      have ha' : a.val ≤ b'.val := by dsimp only [b']; omega
-      have hb' : b'.val < L := by dsimp only [b']; have := b.isLt; omega
-      rw [← hEq, intervalProd_succ_right M ha' hb']
-    have hrew : blockUpperBlock P a b' * M bi - blockUpperBlock P a b =
-        (blockUpperBlock P a b' - intervalProd M a.val b'.val) * M bi -
-          (blockUpperBlock P a b - intervalProd M a.val b.val) := by
-      rw [sub_mul, hprod]
-      abel
-    have hterm1 : ∑ t, |((blockUpperBlock P a b' - intervalProd M a.val b'.val) * M bi) s t| ≤
-        ε₀ := by
-      simpa only [mul_one] using
-        sum_abs_mul_le zero_le_one (hblk_err hε₀ b' (by simp only [b']; omega)) (hMabs bi) s
-    have hterm2 : ∑ t, |(blockUpperBlock P a b - intervalProd M a.val b.val) s t| ≤ ε₀ :=
-      hblk_err hε₀ b hab.le s
-    calc ∑ t, |(1 - blockUpperMatrix P * (1 - layeredStepMatrix M)) (a, s) (b, t)|
-        = ∑ t, |(blockUpperBlock P a b' * M bi - blockUpperBlock P a b) s t| :=
-          Finset.sum_congr rfl fun t _ => by rw [leftResidual_layered_apply, dite_eq_left hab]
-      _ = ∑ t, |((blockUpperBlock P a b' - intervalProd M a.val b'.val) * M bi -
-            (blockUpperBlock P a b - intervalProd M a.val b.val)) s t| := by rw [hrew]
-      _ ≤ ∑ t, (|((blockUpperBlock P a b' - intervalProd M a.val b'.val) * M bi) s t| +
-            |(blockUpperBlock P a b - intervalProd M a.val b.val) s t|) :=
-          Finset.sum_le_sum fun t _ => by
-            simpa only [Matrix.sub_apply] using abs_sub _ _
-      _ = (∑ t, |((blockUpperBlock P a b' - intervalProd M a.val b'.val) * M bi) s t|) +
-            (∑ t, |(blockUpperBlock P a b - intervalProd M a.val b.val) s t|) :=
-          Finset.sum_add_distrib
-      _ ≤ ε₀ + ε₀ := add_le_add hterm1 hterm2
-      _ = 2 * ε₀ := by ring
-  rw [Fintype.sum_prod_type]
-  have hfilter : ∑ b : Fin (L + 1),
-      ∑ t : S, |(1 - blockUpperMatrix P * (1 - layeredStepMatrix M)) (a, s) (b, t)| =
-      ∑ b ∈ Finset.univ.filter (fun b : Fin (L + 1) => a.val < b.val),
-        ∑ t : S, |(1 - blockUpperMatrix P * (1 - layeredStepMatrix M)) (a, s) (b, t)| := by
-    rw [Finset.sum_filter]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    split_ifs with hab
-    · rfl
-    · exact Finset.sum_eq_zero fun t _ => by
-        rw [leftResidual_layered_apply, dite_eq_right hab, abs_zero]
-  rw [hfilter]
-  rcases Nat.eq_zero_or_pos L with rfl | hL
-  · have hempty : Finset.univ.filter (fun b : Fin (0 + 1) => a.val < b.val) = ∅ :=
-      Finset.filter_eq_empty_iff.mpr fun b _ => by have := Fin.isLt b; omega
-    simp
-  · have hε₀ : 0 ≤ ε₀ :=
-      (Finset.sum_nonneg fun _ _ => abs_nonneg _).trans
-        (hP ⟨0, Nat.succ_pos L⟩ ⟨1, Nat.succ_lt_succ hL⟩ (Fin.mk_lt_mk.mpr Nat.zero_lt_one) s)
-    have hcard : #(Finset.univ.filter fun b : Fin (L + 1) => a.val < b.val) ≤ L := by
-      have hsub : Finset.univ.filter (fun b : Fin (L + 1) => a.val < b.val) ⊆
-          Finset.univ.erase (0 : Fin (L + 1)) := by
-        intro b hb
-        rw [mem_erase, mem_filter] at *
-        refine ⟨?_, mem_univ b⟩
-        intro h0b
-        rw [h0b, Fin.val_zero] at hb
-        omega
-      exact (Finset.card_le_card hsub).trans_eq <| by
-        rw [Finset.card_erase_of_mem (mem_univ _), Finset.card_univ, Fintype.card_fin,
-          Nat.add_sub_cancel]
-    calc ∑ b ∈ Finset.univ.filter (fun b : Fin (L + 1) => a.val < b.val),
-          ∑ t : S, |(1 - blockUpperMatrix P * (1 - layeredStepMatrix M)) (a, s) (b, t)|
-        ≤ ∑ _b ∈ Finset.univ.filter (fun b : Fin (L + 1) => a.val < b.val), (2 * ε₀) :=
-          Finset.sum_le_sum fun b hb => hstep_block hε₀ b (mem_filter.mp hb).2
-      _ = (#(Finset.univ.filter fun b : Fin (L + 1) => a.val < b.val) : ℝ) * (2 * ε₀) := by
-          simp only [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ (L : ℝ) * (2 * ε₀) :=
-          mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) (by positivity)
-      _ = 2 * L * ε₀ := by ring
+    by_cases hab : a.val < b.val
+    · let b' : Fin (L + 1) := ⟨b.val - 1, by omega⟩
+      let bi : Fin L :=
+        ⟨b.val - 1, Nat.sub_one_lt_of_le (Nat.pos_of_ne_zero (by omega))
+          (Nat.le_of_lt_succ b.isLt)⟩
+      have hprod : intervalProd M a.val b'.val * M bi = intervalProd M a.val b.val := by
+        simpa only [b', Nat.sub_add_cancel (by omega : 1 ≤ b.val)] using
+          (intervalProd_succ_right M (by omega : a.val ≤ b.val - 1) bi.isLt).symm
+      have hrew : blockUpperBlock P a b' * M bi - blockUpperBlock P a b =
+          (blockUpperBlock P a b' - intervalProd M a.val b'.val) * M bi -
+            (blockUpperBlock P a b - intervalProd M a.val b.val) := by
+        rw [sub_mul, hprod]
+        abel
+      calc ∑ t, |(1 - blockUpperMatrix P * (1 - layeredStepMatrix M)) (a, s) (b, t)|
+          = ∑ t, |((blockUpperBlock P a b' - intervalProd M a.val b'.val) * M bi -
+              (blockUpperBlock P a b - intervalProd M a.val b.val)) s t| :=
+            Finset.sum_congr rfl fun t _ => by
+              rw [leftResidual_layered_apply, dite_eq_left hab, hrew]
+        _ ≤ ∑ t, |((blockUpperBlock P a b' - intervalProd M a.val b'.val) * M bi) s t| +
+              ∑ t, |(blockUpperBlock P a b - intervalProd M a.val b.val) s t| := by
+            rw [← Finset.sum_add_distrib]
+            exact Finset.sum_le_sum fun t _ => abs_sub _ _
+        _ ≤ ε₀ + ε₀ := add_le_add (by
+            simpa only [mul_one] using
+              sum_abs_mul_le zero_le_one (hblk_err b' (Nat.le_sub_one_of_lt hab)) (hMabs bi) s)
+            (hblk_err b hab.le s)
+        _ = 2 * ε₀ := by ring
+    · exact (Finset.sum_eq_zero fun t _ => by
+        rw [leftResidual_layered_apply, dite_eq_right hab, abs_zero]).trans_le
+        (mul_nonneg zero_le_two hε₀)
+  rw [← Finset.add_sum_erase _ _ (mem_univ a),
+    Finset.sum_eq_zero fun t _ => by
+      rw [leftResidual_layered_apply, dite_eq_right (lt_irrefl a.val), abs_zero],
+    zero_add]
+  calc ∑ b ∈ univ.erase a,
+        ∑ t : S, |(1 - blockUpperMatrix P * (1 - layeredStepMatrix M)) (a, s) (b, t)|
+      ≤ ∑ _b ∈ univ.erase a, (2 * ε₀) := Finset.sum_le_sum fun b _ => hstep_block b
+    _ = 2 * L * ε₀ := by
+        simp only [Finset.sum_const, card_erase_of_mem (mem_univ a), card_univ,
+          Fintype.card_fin, Nat.add_sub_cancel, nsmul_eq_mul]
+        ring
 
 /-- **Sharp block-by-block Richardson contraction (zero extra `L + 1` factor)**: for any layered
 substochastic sequence `M : Fin L → Matrix S S ℝ` and any block-upper-triangular preconditioner
@@ -779,41 +678,25 @@ theorem sum_abs_intervalProd_sub_richardson_le [Fintype S] [DecidableEq S] {L : 
   let A := 1 - layeredStepMatrix M
   let B := blockUpperMatrix P
   let E := 1 - B * A
+  let Y : Matrix (Fin (L + 1) × S) S ℝ := fun q t => A⁻¹ q (b, t)
   have hA : IsUnit A.det := isUnit_det_one_sub_of_pow_eq_zero (layeredStepMatrix_pow_eq_zero M)
-  have hE : ∀ p, ∑ q, |E p q| ≤ 2 * L * ε₀ := sum_abs_leftResidual_layered_le h0 h1 hP
-  have hEk : ∀ p, ∑ q, |(E ^ k) p q| ≤ (2 * L * ε₀) ^ k := sum_abs_pow_le hE k
-  have herr_eq : ∀ t, intervalProd M a.val b.val s t - richardsonRight A B k (a, s) (b, t) =
-      (E ^ k * A⁻¹) (a, s) (b, t) := fun t => by
+  have hEk := sum_abs_pow_le (sum_abs_leftResidual_layered_le h0 h1 hP) k
+  have hinv_sum (q : Fin (L + 1) × S) : ∑ t : S, |Y q t| ≤ 1 := by
+    by_cases hcb : q.1.val ≤ b.val
+    · have hM := intervalProd_nonneg_and_sum_le_one h0 h1 q.1.val b.val
+      exact (Finset.sum_congr rfl fun t _ => by
+        simp only [Y, A, inv_one_sub_layeredStepMatrix, ite_eq_left hcb, abs_of_nonneg (hM.1 q.2 t)]
+      ).trans_le (hM.2 q.2)
+    · exact (Finset.sum_eq_zero fun t _ => by
+        simp only [Y, A, inv_one_sub_layeredStepMatrix, ite_eq_right hcb, abs_zero]).trans_le
+        zero_le_one
+  have herr : ∑ t, |intervalProd M a.val b.val s t - richardsonRight A B k (a, s) (b, t)| =
+      ∑ t, |(E ^ k * Y) (a, s) t| := Finset.sum_congr rfl fun t _ => by
+    change _ = |(E ^ k * A⁻¹) (a, s) (b, t)|
     rw [richardsonRight_eq_left, ← inv_sub_richardsonLeft hA B k, Matrix.sub_apply,
       inv_one_sub_layeredStepMatrix M (a, s) (b, t), ite_eq_left hab]
-  have hinv_sum : ∀ (c : Fin (L + 1)) (u : S), ∑ t : S, |A⁻¹ (c, u) (b, t)| ≤ 1 := by
-    intro c u
-    by_cases hcb : c.val ≤ b.val
-    · have hnn := (intervalProd_nonneg_and_sum_le_one h0 h1 c.val b.val).1
-      have hle := (intervalProd_nonneg_and_sum_le_one h0 h1 c.val b.val).2
-      calc ∑ t : S, |A⁻¹ (c, u) (b, t)|
-          = ∑ t : S, |intervalProd M c.val b.val u t| :=
-            Finset.sum_congr rfl fun t _ => by
-              rw [inv_one_sub_layeredStepMatrix M (c, u) (b, t), ite_eq_left hcb]
-        _ = ∑ t : S, intervalProd M c.val b.val u t :=
-            Finset.sum_congr rfl fun t _ => abs_of_nonneg (hnn u t)
-        _ ≤ 1 := hle u
-    · calc ∑ t : S, |A⁻¹ (c, u) (b, t)|
-          = ∑ _t : S, (0 : ℝ) := Finset.sum_congr rfl fun t _ => by
-              rw [inv_one_sub_layeredStepMatrix M (c, u) (b, t), ite_eq_right hcb, abs_zero]
-        _ ≤ 1 := by simp only [sum_const_zero, zero_le_one]
-  calc ∑ t, |intervalProd M a.val b.val s t - richardsonRight A B k (a, s) (b, t)|
-      = ∑ t, |(E ^ k * A⁻¹) (a, s) (b, t)| := Finset.sum_congr rfl fun t _ => by rw [herr_eq t]
-    _ = ∑ t, |∑ q : Fin (L + 1) × S, (E ^ k) (a, s) q * A⁻¹ q (b, t)| := rfl
-    _ ≤ ∑ t, ∑ q : Fin (L + 1) × S, |(E ^ k) (a, s) q * A⁻¹ q (b, t)| :=
-        Finset.sum_le_sum fun t _ => abs_sum_le_sum_abs _ _
-    _ = ∑ q : Fin (L + 1) × S, |(E ^ k) (a, s) q| * ∑ t : S, |A⁻¹ q (b, t)| := by
-        sum_ring [abs_mul]
-    _ ≤ ∑ q : Fin (L + 1) × S, |(E ^ k) (a, s) q| * 1 :=
-        Finset.sum_le_sum fun q _ =>
-          mul_le_mul_of_nonneg_left (hinv_sum q.1 q.2) (abs_nonneg _)
-    _ = ∑ q : Fin (L + 1) × S, |(E ^ k) (a, s) q| := by simp only [mul_one]
-    _ ≤ (2 * L * ε₀) ^ k := hEk (a, s)
+  rw [herr]
+  simpa only [mul_one] using sum_abs_mul_le zero_le_one hEk hinv_sum (a, s)
 
 /-! ### Exact cutpoint-tuple expansion of the `(0, L)`-block -/
 
@@ -868,34 +751,22 @@ abbrev CutConfig (L k : ℕ) : Type := Σ j : Fin k, CutTuple L j.val
 `Fin n`, so there are `n.choose j` of them. -/
 theorem card_cutTuple (n j : ℕ) : Fintype.card (CutTuple n j) = n.choose j := by
   classical
+  have hcard (f : CutTuple n j) : (Finset.univ.image f.val).card = j := by
+    rw [Finset.card_image_of_injective _ f.property.injective, Finset.card_univ, Fintype.card_fin]
   let e : CutTuple n j ≃ ↥(Finset.powersetCard j (Finset.univ : Finset (Fin n))) :=
-    { toFun := fun f => ⟨Finset.univ.image f.val, Finset.mem_powersetCard.mpr
-        ⟨Finset.subset_univ _, by
-          rw [Finset.card_image_of_injective _ f.property.injective, Finset.card_univ,
-            Fintype.card_fin]⟩⟩
+    { toFun := fun f => ⟨Finset.univ.image f.val,
+        Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, hcard f⟩⟩
       invFun := fun T =>
-        have hT : T.val.card = j := (Finset.mem_powersetCard.mp T.property).2
+        have hT := (Finset.mem_powersetCard.mp T.property).2
         ⟨T.val.orderEmbOfFin hT, (T.val.orderEmbOfFin hT).strictMono⟩
-      left_inv := fun f => by
-        apply Subtype.ext
-        have hcard : (Finset.univ.image f.val).card = j := by
-          rw [Finset.card_image_of_injective _ f.property.injective, Finset.card_univ,
-            Fintype.card_fin]
-        exact (Finset.orderEmbOfFin_unique hcard
+      left_inv := fun f => Subtype.ext <|
+        (Finset.orderEmbOfFin_unique (hcard f)
           (fun i => Finset.mem_image_of_mem f.val (mem_univ i)) f.property).symm
-      right_inv := fun T => by
-        apply Subtype.ext
-        have hT : T.val.card = j := (Finset.mem_powersetCard.mp T.property).2
+      right_inv := fun T => Subtype.ext <| by
         ext x
         simp only [Finset.mem_image, Finset.mem_univ, true_and]
-        constructor
-        · rintro ⟨i, rfl⟩
-          exact Finset.orderEmbOfFin_mem T.val hT i
-        · intro hx
-          have hmem : x ∈ Set.range (T.val.orderEmbOfFin hT) := by
-            rw [Finset.range_orderEmbOfFin]
-            exact hx
-          exact hmem }
+        exact ⟨fun ⟨i, hi⟩ => hi ▸ Finset.orderEmbOfFin_mem T.val _ i,
+          fun hx => Set.mem_range.mp (Finset.range_orderEmbOfFin T.val _ ▸ hx)⟩ }
   rw [Fintype.card_congr e, Fintype.card_coe, Finset.card_powersetCard, Finset.card_univ,
     Fintype.card_fin]
 
@@ -910,26 +781,24 @@ theorem card_cutConfig (L k : ℕ) :
 theorem card_cutConfig_le_pow (L k : ℕ) :
     Fintype.card (CutConfig L k) ≤ (L + 1) ^ k := by
   rw [card_cutConfig]
-  have hchoose_le : ∀ j, L.choose j ≤ L ^ j := fun j => by
-    calc L.choose j
-        ≤ j.factorial * L.choose j := Nat.le_mul_of_pos_left _ (Nat.factorial_pos j)
-      _ = L.descFactorial j := (Nat.descFactorial_eq_factorial_mul_choose L j).symm
-      _ ≤ L ^ j := Nat.descFactorial_le_pow L j
   induction k with
   | zero => simp only [range_zero, sum_empty, pow_zero, Nat.zero_le]
   | succ k ih =>
-    rw [sum_range_succ, pow_succ]
-    rcases Nat.eq_zero_or_pos L with rfl | hL
-    · cases k with
-      | zero => simp only [range_zero, sum_empty, Nat.choose_zero_right, zero_add, pow_zero,
-          mul_one, le_refl]
-      | succ k' =>
-        rw [Nat.choose_eq_zero_of_lt (Nat.succ_pos k'), add_zero]
-        exact ih.trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos 0))
-    · have hpow : L ^ k ≤ (L + 1) ^ k := Nat.pow_le_pow_left (Nat.le_succ L) k
-      have h1 : 1 ≤ (L + 1) ^ k := Nat.one_le_pow k (L + 1) (Nat.succ_pos L)
-      have hstep : (L + 1) ^ k + (L + 1) ^ k ≤ (L + 1) ^ k * (L + 1) := by nlinarith
-      exact (Nat.add_le_add ih ((hchoose_le k).trans hpow)).trans hstep
+    cases k with
+    | zero => simp only [Nat.zero_add, range_one, sum_singleton, Nat.choose_zero_right, pow_one,
+        Nat.le_add_left]
+    | succ k =>
+      have hch : L.choose (k + 1) ≤ L ^ (k + 1) :=
+        ((Nat.le_mul_of_pos_left _ (Nat.factorial_pos _)).trans_eq
+          (Nat.descFactorial_eq_factorial_mul_choose L _).symm).trans (Nat.descFactorial_le_pow ..)
+      have htail : L.choose (k + 1) ≤ (L + 1) ^ (k + 1) * L :=
+        hch.trans <| by
+          rw [pow_succ]
+          exact Nat.mul_le_mul_right L
+            ((Nat.pow_le_pow_left (Nat.le_succ L) k).trans
+              (Nat.pow_le_pow_right (Nat.succ_pos L) (Nat.le_succ k)))
+      rw [sum_range_succ, pow_succ, Nat.mul_succ, add_comm ((L + 1) ^ (k + 1) * L)]
+      exact Nat.add_le_add ih htail
 
 /-- Ordered block product `B_{0, t₁} * E_{t₁, t₂} * … * E_{t_j, b}` associated with a strictly
 increasing tuple `f : CutTuple b.val j`. -/
@@ -952,77 +821,36 @@ theorem block_mul_pow_eq_sum_cutBlockProd [Fintype S] [DecidableEq S] [Semiring 
     (BM * EM ^ j) (0, s) (b, t) = ∑ f : CutTuple b.val j, (cutBlockProd L B E b f) s t := by
   induction j generalizing b t with
   | zero =>
-    have huniq : Unique (CutTuple b.val 0) :=
-      { default := ⟨Fin.elim0, fun i => i.elim0⟩
-        uniq := fun f => Subtype.ext (funext fun i => i.elim0) }
+    have : Unique (CutTuple b.val 0) :=
+      ⟨⟨⟨Fin.elim0, fun i => i.elim0⟩⟩, fun f => Subtype.ext (funext fun i => i.elim0)⟩
     rw [pow_zero, mul_one, hB, Fintype.sum_unique]
     rfl
   | succ j ih =>
-    rw [pow_succ, ← Matrix.mul_assoc, Matrix.mul_apply, Fintype.sum_prod_type]
-    have hsum_lt :
-        ∑ c : Fin (L + 1), ∑ u : S, (BM * EM ^ j) (0, s) (c, u) * EM (c, u) (b, t) =
-        ∑ c : Fin b.val, ∑ u : S,
-          (BM * EM ^ j) (0, s) (⟨c.val, c.isLt.trans b.isLt⟩, u) *
-            E ⟨c.val, c.isLt.trans b.isLt⟩ b u t := by
-      have hfilter :
-          ∑ c : Fin (L + 1), ∑ u : S, (BM * EM ^ j) (0, s) (c, u) * EM (c, u) (b, t) =
-          ∑ c ∈ Finset.univ.filter (fun c : Fin (L + 1) => c.val < b.val),
-            ∑ u : S, (BM * EM ^ j) (0, s) (c, u) * E c b u t := by
-        rw [Finset.sum_filter]
-        refine Finset.sum_congr rfl fun c _ => ?_
-        split_ifs with hc
-        · exact Finset.sum_congr rfl fun u _ => by rw [hE, ite_eq_left hc]
-        · exact Finset.sum_eq_zero fun u _ => by rw [hE, ite_eq_right hc, mul_zero]
-      rw [hfilter]
-      symm
-      refine Finset.sum_bij (fun (c : Fin b.val) _ => (⟨c.val, c.isLt.trans b.isLt⟩ : Fin (L + 1)))
-        (fun c _ => mem_filter.mpr ⟨mem_univ _, c.isLt⟩)
-        (fun c₁ _ c₂ _ h => Fin.ext (congrArg (fun x : Fin (L + 1) => x.val) h))
-        (fun c hc => ⟨⟨c.val, (mem_filter.mp hc).2⟩, mem_univ _, Fin.ext rfl⟩)
-        (fun _ _ => rfl)
-    rw [hsum_lt]
-    have hsum_eqv :
-        ∑ f : CutTuple b.val (j + 1), (cutBlockProd L B E b f) s t =
-        ∑ c : Fin b.val, ∑ g : CutTuple c.val j,
-          (cutBlockProd L B E b (cutSnoc c g)) s t := by
-      rw [Fintype.sum_equiv (cutTupleSuccEquiv b.val j)
-        (fun f => (cutBlockProd L B E b f) s t)
-        (fun p => (cutBlockProd L B E b (cutSnoc p.1 p.2)) s t)
-        (fun f => by
-          change (cutBlockProd L B E b f) s t =
-            (cutBlockProd L B E b ((cutTupleSuccEquiv b.val j).symm
-              (cutTupleSuccEquiv b.val j f))) s t
-          rw [Equiv.symm_apply_apply])]
-      exact Fintype.sum_sigma fun p : Σ c : Fin b.val, CutTuple c.val j =>
-        (cutBlockProd L B E b (cutSnoc p.1 p.2)) s t
-    rw [hsum_eqv]
+    rw [pow_succ, ← Matrix.mul_assoc, Matrix.mul_apply, Fintype.sum_prod_type,
+      ← (cutTupleSuccEquiv b.val j).symm.sum_comp, Fintype.sum_sigma]
+    rw [← Finset.sum_subset (Finset.subset_univ (Finset.univ.image (Fin.castLE b.isLt.le)))
+      fun c _ hc => Finset.sum_eq_zero fun u _ => by
+        have hnot : ¬ c.val < b.val := fun hlt =>
+          hc (Finset.mem_image.mpr ⟨⟨c.val, hlt⟩, mem_univ _, Fin.ext rfl⟩)
+        rw [hE, ite_eq_right hnot, mul_zero]]
+    rw [Finset.sum_image fun _ _ _ _ h => Fin.castLE_injective _ h]
     refine Finset.sum_congr rfl fun c _ => ?_
-    let c' : Fin (L + 1) := ⟨c.val, c.isLt.trans b.isLt⟩
-    have hterm : ∀ g : CutTuple c.val j,
-        (cutBlockProd L B E b (cutSnoc c g)) s t =
-          (cutBlockProd L B E c' g * E c' b) s t := by
-      intro g
-      have hlast : (cutSnoc c g).val (Fin.last j) = c := by simp only [cutSnoc, Fin.snoc_last]
-      have hprod_eq : ∀ (c₁ c₂ : Fin b.val) (hc : c₁ = c₂) (g₁ : CutTuple c₁.val j)
-          (g₂ : CutTuple c₂.val j), (∀ i, (g₁.val i).val = (g₂.val i).val) →
-          cutBlockProd L B E ⟨c₁.val, c₁.isLt.trans b.isLt⟩ g₁ *
-            E ⟨c₁.val, c₁.isLt.trans b.isLt⟩ b =
-          cutBlockProd L B E ⟨c₂.val, c₂.isLt.trans b.isLt⟩ g₂ *
-            E ⟨c₂.val, c₂.isLt.trans b.isLt⟩ b := by
-        rintro c₁ _ rfl g₁ g₂ hg
-        have : g₁ = g₂ := Subtype.ext (funext fun i => Fin.ext (hg i))
-        rw [this]
-      exact congrArg (fun X : Matrix S S R => X s t)
-        (hprod_eq ((cutSnoc c g).val (Fin.last j)) c hlast (cutInit (cutSnoc c g)) g fun i => by
-          simp only [cutInit, cutSnoc, Fin.snoc_castSucc])
-    calc ∑ u : S, (BM * EM ^ j) (0, s) (c', u) * E c' b u t
+    let c' : Fin (L + 1) := Fin.castLE b.isLt.le c
+    have hterm (g : CutTuple c.val j) :
+        cutBlockProd L B E b (cutSnoc c g) = cutBlockProd L B E c' g * E c' b :=
+      congrArg (fun p : Σ c : Fin b.val, CutTuple c.val j =>
+        cutBlockProd L B E (Fin.castLE b.isLt.le p.1) p.2 * E (Fin.castLE b.isLt.le p.1) b)
+        ((cutTupleSuccEquiv b.val j).apply_symm_apply ⟨c, g⟩)
+    calc ∑ u : S, (BM * EM ^ j) (0, s) (c', u) * EM (c', u) (b, t)
         = ∑ u : S, (∑ g : CutTuple c.val j, (cutBlockProd L B E c' g) s u) * E c' b u t :=
-          Finset.sum_congr rfl fun u _ => by rw [ih c' u]
+          Finset.sum_congr rfl fun u _ => by
+            rw [ih c' u, hE, ite_eq_left (Fin.val_castLE b.isLt.le c ▸ c.isLt)]
+            rfl
       _ = ∑ g : CutTuple c.val j, ∑ u : S, (cutBlockProd L B E c' g) s u * E c' b u t := by
           simp_rw [Finset.sum_mul]
           exact Finset.sum_comm
       _ = ∑ g : CutTuple c.val j, (cutBlockProd L B E b (cutSnoc c g)) s t :=
-          Finset.sum_congr rfl fun g _ => (hterm g).symm
+          Finset.sum_congr rfl fun g _ => by rw [hterm g, Matrix.mul_apply]
 
 /-- **Exact cutpoint-configuration expansion of the `(0, L)`-block of layered Richardson**:
 for `B = blockUpperMatrix P` and `E_R = 1 - (1 - layeredStepMatrix M) * B`, the `(0, L)`-block
@@ -1041,24 +869,18 @@ theorem richardsonRight_layered_zero_last_eq_sum [Fintype S] [DecidableEq S] [Ri
         (0, s) (Fin.last L, t) =
       ∑ cfg : CutConfig L k, (cutBlockProd L Bblk Eblk (Fin.last L) cfg.2) s t := by
   intro Bblk Eblk
-  simp only [richardsonRight, Finset.mul_sum, Matrix.sum_apply]
-  have hrhs : ∑ cfg : CutConfig L k, (cutBlockProd L Bblk Eblk (Fin.last L) cfg.2) s t =
-      ∑ j ∈ range k, ∑ f : CutTuple L j, (cutBlockProd L Bblk Eblk (Fin.last L) f) s t := by
-    rw [Fintype.sum_sigma (f := fun cfg : CutConfig L k =>
-      (cutBlockProd L Bblk Eblk (Fin.last L) cfg.2) s t)]
-    exact Fin.sum_univ_eq_sum_range (fun j =>
-      ∑ f : CutTuple L j, (cutBlockProd L Bblk Eblk (Fin.last L) f) s t) k
-  rw [hrhs]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  exact block_mul_pow_eq_sum_cutBlockProd (blockUpperMatrix P)
-    (1 - (1 - layeredStepMatrix M) * blockUpperMatrix P) Bblk Eblk
-    (fun a b u v => blockUpperMatrix_apply P (a, u) (b, v))
-    (fun a b u v => by
-      rw [rightResidual_layered_apply]
-      by_cases hab : a.val < b.val
-      · simp only [dite_eq_left hab, ite_eq_left hab, Eblk, Bblk]
-      · simp only [dite_eq_right hab, ite_eq_right hab])
-    j (Fin.last L) s t
+  simp only [richardsonRight, Finset.mul_sum, Matrix.sum_apply, Fintype.sum_sigma]
+  rw [Fin.sum_univ_eq_sum_range (fun j =>
+    ∑ f : CutTuple L j, (cutBlockProd L Bblk Eblk (Fin.last L) f) s t)]
+  refine Finset.sum_congr rfl fun j _ =>
+    block_mul_pow_eq_sum_cutBlockProd (blockUpperMatrix P)
+      (1 - (1 - layeredStepMatrix M) * blockUpperMatrix P) Bblk Eblk
+      (fun a b u v => blockUpperMatrix_apply P (a, u) (b, v))
+      (fun a b u v => by
+        rw [rightResidual_layered_apply]
+        simp only [Eblk, Bblk]
+        split_ifs <;> rfl)
+      j (Fin.last L) s t
 
 end Layered
 

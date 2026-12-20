@@ -118,29 +118,8 @@ theorem isBilinearSosDecomp_mul_self (R : Type*) [CommRing R] (d : ℕ) :
       (∑ i : Fin d, ∑ j : Fin d,
         MvPolynomial.C (Matrix.single (e k).1 (e k).2 (1 : R) i j) *
           MvPolynomial.X (Sum.inl i) * MvPolynomial.X (Sum.inr j)) =
-      MvPolynomial.X (Sum.inl (e k).1) * MvPolynomial.X (Sum.inr (e k).2) := by
-    intro k
-    have hinner : ∀ i : Fin d,
-        (∑ j : Fin d,
-          MvPolynomial.C (Matrix.single (e k).1 (e k).2 (1 : R) i j) *
-            (MvPolynomial.X (Sum.inl i) : MvPolynomial (Fin d ⊕ Fin d) R) *
-            MvPolynomial.X (Sum.inr j)) =
-        if i = (e k).1 then
-          MvPolynomial.X (Sum.inl i) * MvPolynomial.X (Sum.inr (e k).2)
-        else 0 := by
-      intro i
-      by_cases hi : i = (e k).1
-      · subst hi
-        simp only [↓reduceIte]
-        rw [Finset.sum_eq_single (e k).2]
-        · simp only [Matrix.single_apply, and_self, ↓reduceIte, map_one, one_mul]
-        · intro j _ hj
-          simp only [Matrix.single_apply, hj.symm, and_false, ↓reduceIte, map_zero, zero_mul]
-        · exact fun h => (h (Finset.mem_univ _)).elim
-      · simp only [hi, ↓reduceIte]
-        refine Finset.sum_eq_zero fun j _ => ?_
-        simp only [Matrix.single_apply, Ne.symm hi, false_and, ↓reduceIte, map_zero, zero_mul]
-    simp only [hinner, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+      MvPolynomial.X (Sum.inl (e k).1) * MvPolynomial.X (Sum.inr (e k).2) := fun k => by
+    simp [Matrix.single_apply, ite_and, apply_ite MvPolynomial.C, ite_mul]
   simp only [hterm]
   rw [Equiv.sum_comp e (fun p : Fin d × Fin d =>
     ((MvPolynomial.X (Sum.inl p.1) : MvPolynomial (Fin d ⊕ Fin d) R) *
@@ -214,11 +193,10 @@ private theorem exists_psd_sum_vecMulVec_of_rank_le {ι 𝕜 : Type*} [Finite ι
     ∃ u : Fin R → ι → 𝕜, A = ∑ α : Fin R, Matrix.vecMulVec (u α) (star (u α)) := by
   classical
   cases nonempty_fintype ι
-  -- Scale eigenvectors of nonzero eigenvalues by `√λ_i` and pad with zeros to `Fin R`.
   set hH := hA.isHermitian
   set S := {i : ι // hH.eigenvalues i ≠ 0}
-  have hcard : Fintype.card S = A.rank := hH.rank_eq_card_non_zero_eigs.symm
-  set e : Fin A.rank ≃ S := (Fintype.equivOfCardEq (by rw [Fintype.card_fin, hcard])).symm
+  set e : Fin A.rank ≃ S :=
+    (Fintype.equivOfCardEq (by rw [Fintype.card_fin, hH.rank_eq_card_non_zero_eigs])).symm
   set u : Fin R → ι → 𝕜 := fun α p =>
     if hα : (α : ℕ) < A.rank then
       ((Real.sqrt (hH.eigenvalues (e ⟨α.val, hα⟩).val) : ℝ) : 𝕜) *
@@ -226,72 +204,31 @@ private theorem exists_psd_sum_vecMulVec_of_rank_le {ι 𝕜 : Type*} [Finite ι
     else 0
   refine ⟨u, ?_⟩
   ext p q
+  let term : ι → 𝕜 := fun i =>
+    hH.eigenvectorUnitary p i * ((hH.eigenvalues i : ℝ) : 𝕜) * star (hH.eigenvectorUnitary q i)
   conv_lhs => rw [hH.spectral_theorem, Unitary.conjStarAlgAut_apply]
   rw [Matrix.mul_apply, Matrix.sum_apply]
   simp only [Matrix.star_eq_conjTranspose, Matrix.conjTranspose_apply, Matrix.vecMulVec_apply,
     Pi.star_apply]
   have hrhs : ∀ α : Fin R, u α p * star (u α q) =
-      if hα : (α : ℕ) < A.rank then
-        hH.eigenvectorUnitary p (e ⟨α.val, hα⟩).val *
-          ((hH.eigenvalues (e ⟨α.val, hα⟩).val : ℝ) : 𝕜) *
-          star (hH.eigenvectorUnitary q (e ⟨α.val, hα⟩).val)
-      else 0 := by
-    intro α
-    by_cases hα : (α : ℕ) < A.rank
-    · simp only [u, hα, ↓reduceDIte, RCLike.star_def, map_mul, RCLike.conj_ofReal]
-      have hsq : ((Real.sqrt (hH.eigenvalues (e ⟨α.val, hα⟩).val) : ℝ) : 𝕜) *
-          ((Real.sqrt (hH.eigenvalues (e ⟨α.val, hα⟩).val) : ℝ) : 𝕜) =
-          ((hH.eigenvalues (e ⟨α.val, hα⟩).val : ℝ) : 𝕜) := by
-        rw [← RCLike.ofReal_mul, Real.mul_self_sqrt (hA.eigenvalues_nonneg _)]
-      calc ((Real.sqrt (hH.eigenvalues (e ⟨α.val, hα⟩).val) : ℝ) : 𝕜) *
-              hH.eigenvectorUnitary p (e ⟨α.val, hα⟩).val *
-              (((Real.sqrt (hH.eigenvalues (e ⟨α.val, hα⟩).val) : ℝ) : 𝕜) *
-                starRingEnd 𝕜 (hH.eigenvectorUnitary q (e ⟨α.val, hα⟩).val))
-          = hH.eigenvectorUnitary p (e ⟨α.val, hα⟩).val *
-              (((Real.sqrt (hH.eigenvalues (e ⟨α.val, hα⟩).val) : ℝ) : 𝕜) *
-                ((Real.sqrt (hH.eigenvalues (e ⟨α.val, hα⟩).val) : ℝ) : 𝕜)) *
-              starRingEnd 𝕜 (hH.eigenvectorUnitary q (e ⟨α.val, hα⟩).val) := by ring
-        _ = hH.eigenvectorUnitary p (e ⟨α.val, hα⟩).val *
-              ((hH.eigenvalues (e ⟨α.val, hα⟩).val : ℝ) : 𝕜) *
-              star (hH.eigenvectorUnitary q (e ⟨α.val, hα⟩).val) := by
-              rw [hsq, RCLike.star_def]
-    · simp only [u, hα, ↓reduceDIte, star_zero, mul_zero]
-  -- Drop zero-padded terms and match against the full spectral sum over `ι`.
-  simp only [hrhs]
-  rw [Fin.sum_pad_zero hR (fun k : Fin A.rank =>
-    hH.eigenvectorUnitary p (e k).val * ((hH.eigenvalues (e k).val : ℝ) : 𝕜) *
-      star (hH.eigenvectorUnitary q (e k).val)),
-    Equiv.sum_comp e fun x : S =>
-      hH.eigenvectorUnitary p x.val * ((hH.eigenvalues x.val : ℝ) : 𝕜) *
-        star (hH.eigenvectorUnitary q x.val)]
-  have hsub : ∑ x : S,
-      hH.eigenvectorUnitary p x.val * ((hH.eigenvalues x.val : ℝ) : 𝕜) *
-        star (hH.eigenvectorUnitary q x.val) =
-      ∑ i ∈ Finset.univ.filter (fun i : ι => hH.eigenvalues i ≠ 0),
-        hH.eigenvectorUnitary p i * ((hH.eigenvalues i : ℝ) : 𝕜) *
-          star (hH.eigenvectorUnitary q i) :=
-    (Finset.sum_subtype (Finset.univ.filter fun i : ι => hH.eigenvalues i ≠ 0)
-      (fun i => by simp only [Finset.mem_filter, Finset.mem_univ, true_and])
-      (fun i => hH.eigenvectorUnitary p i * ((hH.eigenvalues i : ℝ) : 𝕜) *
-        star (hH.eigenvectorUnitary q i))).symm
-  rw [hsub]
-  have h1 : ∑ i : ι,
-      ((hH.eigenvectorUnitary : Matrix ι ι 𝕜) *
-          Matrix.diagonal (RCLike.ofReal (K := 𝕜) ∘ hH.eigenvalues)) p i *
-        star (hH.eigenvectorUnitary q i) =
-      ∑ i : ι, hH.eigenvectorUnitary p i * ((hH.eigenvalues i : ℝ) : 𝕜) *
-        star (hH.eigenvectorUnitary q i) := by
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Matrix.mul_diagonal]
-    rfl
-  rw [h1]
+      if hα : (α : ℕ) < A.rank then term (e ⟨α.val, hα⟩).val else 0 := fun α => by
+    split_ifs with hα
+    · simp only [u, hα, ↓reduceDIte, RCLike.star_def, map_mul, RCLike.conj_ofReal, term]
+      rw [mul_mul_mul_comm, ← RCLike.ofReal_mul, Real.mul_self_sqrt (hA.eigenvalues_nonneg _)]
+      ring
+    · simp [u, hα]
+  simp only [hrhs, Fin.sum_pad_zero hR (fun k : Fin A.rank => term (e k).val),
+    Equiv.sum_comp e (fun x : S => term x.val)]
+  rw [← Finset.sum_subtype (Finset.univ.filter fun i : ι => hH.eigenvalues i ≠ 0)
+      (fun _ => by simp) term]
   symm
-  refine Finset.sum_subset
-    (Finset.filter_subset (fun i : ι => hH.eigenvalues i ≠ 0) Finset.univ) fun i _ hi => ?_
-  have h0 : hH.eigenvalues i = 0 := by
-    by_contra hne
-    exact hi (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hne⟩)
-  simp only [h0, RCLike.ofReal_zero, mul_zero, zero_mul]
+  rw [← Finset.sum_subset (Finset.filter_subset _ Finset.univ) fun i _ hi => by
+    have h0 : hH.eigenvalues i = 0 :=
+      not_not.mp fun hne => hi (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hne⟩)
+    simp [h0]]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [Matrix.mul_diagonal]
+  rfl
 
 /-- Core polynomial-sum identity: if
 `∑ α, u α (i,j) * u α (i',j') + ∑ β, p β (i,j') * p β (i',j) = δ_{i,i'} δ_{j,j'}`
@@ -305,98 +242,52 @@ private theorem isBilinearSosDecomp_of_sum_outer_eq_one {R : Type*} [CommRing R]
     Fin.addCases (fun α => Matrix.of fun i j => u α (i, j))
       (fun β => Matrix.of fun i j => p β (i, j))
   refine ⟨A, ?_⟩
-  let f : (Fin d × Fin d → R) → MvPolynomial (Fin d ⊕ Fin d) R :=
-    fun w => ∑ i : Fin d, ∑ j : Fin d,
-      MvPolynomial.C (w (i, j)) * MvPolynomial.X (Sum.inl i) * MvPolynomial.X (Sum.inr j)
-  let mon : Fin d → Fin d → Fin d → Fin d → MvPolynomial (Fin d ⊕ Fin d) R :=
-    fun i i' j j' =>
-      MvPolynomial.X (Sum.inl i) * MvPolynomial.X (Sum.inl i') *
-        MvPolynomial.X (Sum.inr j) * MvPolynomial.X (Sum.inr j')
-  -- Expand `f w ^ 2` in both the standard `(i, j, i', j')` and partial-transpose `(i, j', i', j)`
-  -- monomial orderings.
-  have hsq_expand : ∀ w : Fin d × Fin d → R,
-      f w ^ 2 = ∑ i : Fin d, ∑ i' : Fin d, ∑ j : Fin d, ∑ j' : Fin d,
-        MvPolynomial.C (w (i, j) * w (i', j')) * mon i i' j j' := by
-    intro w
-    rw [sq]
-    simp only [f, Finset.sum_mul, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i' _ => Finset.sum_congr rfl fun j _ =>
-      Finset.sum_congr rfl fun j' _ => by
-        simp only [mon, map_mul]
-        ring
-  have hsq_expand_pt : ∀ w : Fin d × Fin d → R,
-      f w ^ 2 = ∑ i : Fin d, ∑ i' : Fin d, ∑ j : Fin d, ∑ j' : Fin d,
-        MvPolynomial.C (w (i, j') * w (i', j)) * mon i i' j j' := by
-    intro w
-    rw [hsq_expand w]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun i' _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun j' _ => by
-      simp only [mon]
+  let X : Fin d → MvPolynomial (Fin d ⊕ Fin d) R := fun i => MvPolynomial.X (Sum.inl i)
+  let Y : Fin d → MvPolynomial (Fin d ⊕ Fin d) R := fun j => MvPolynomial.X (Sum.inr j)
+  let ePT : ((Fin d × Fin d) × (Fin d × Fin d)) ≃ ((Fin d × Fin d) × (Fin d × Fin d)) :=
+    ⟨fun q => ((q.1.1, q.2.2), (q.2.1, q.1.2)), fun q => ((q.1.1, q.2.2), (q.2.1, q.1.2)),
+      fun _ => rfl, fun _ => rfl⟩
+  have hsq : ∀ w : Fin d × Fin d → R,
+      (∑ i : Fin d, ∑ j : Fin d, MvPolynomial.C (w (i, j)) * X i * Y j) ^ 2 =
+      ∑ q : (Fin d × Fin d) × (Fin d × Fin d),
+        MvPolynomial.C (w q.1 * w q.2) * (X q.1.1 * X q.2.1 * Y q.1.2 * Y q.2.2) := fun w => by
+    simp only [sq, ← Fintype.sum_prod_type', Finset.sum_mul, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun _ _ => ?_
+    rw [map_mul]
+    ring
+  have hpt : ∀ w : Fin d × Fin d → R,
+      (∑ i : Fin d, ∑ j : Fin d, MvPolynomial.C (w (i, j)) * X i * Y j) ^ 2 =
+      ∑ q : (Fin d × Fin d) × (Fin d × Fin d),
+        MvPolynomial.C (w (q.1.1, q.2.2) * w (q.2.1, q.1.2)) *
+          (X q.1.1 * X q.2.1 * Y q.1.2 * Y q.2.2) := fun w => by
+    rw [hsq w, ← Equiv.sum_comp ePT]
+    refine Finset.sum_congr rfl fun _ _ => ?_
+    simp only [ePT, Equiv.coe_fn_mk]
+    ring
+  rw [Fin.sum_univ_add]
+  simp only [A, Fin.addCases_left, Fin.addCases_right, Matrix.of_apply]
+  change _ = (∑ α : Fin RA,
+      (∑ i : Fin d, ∑ j : Fin d, MvPolynomial.C (u α (i, j)) * X i * Y j) ^ 2) +
+    ∑ β : Fin RB, (∑ i : Fin d, ∑ j : Fin d, MvPolynomial.C (p β (i, j)) * X i * Y j) ^ 2
+  simp_rw [hsq (u _), hpt (p _)]
+  rw [congrArg₂ (· + ·) Finset.sum_comm Finset.sum_comm, ← Finset.sum_add_distrib]
+  have hcomb : ∀ q : (Fin d × Fin d) × (Fin d × Fin d),
+      (∑ α : Fin RA, MvPolynomial.C (u α q.1 * u α q.2) * (X q.1.1 * X q.2.1 * Y q.1.2 * Y q.2.2)) +
+      (∑ β : Fin RB, MvPolynomial.C (p β (q.1.1, q.2.2) * p β (q.2.1, q.1.2)) *
+        (X q.1.1 * X q.2.1 * Y q.1.2 * Y q.2.2)) =
+      if q.1 = q.2 then X q.1.1 ^ 2 * Y q.1.2 ^ 2 else 0 := fun q => by
+    rw [← Finset.sum_mul, ← Finset.sum_mul, ← add_mul, ← map_sum, ← map_sum, ← map_add]
+    have hq := congrArg (fun M : Matrix (Fin d × Fin d) (Fin d × Fin d) R => M q.1 q.2) hEq
+    simp only [Matrix.add_apply, partialTransposeRight_apply, Matrix.sum_apply,
+      Matrix.vecMulVec_apply, Matrix.one_apply] at hq
+    rw [hq]
+    split_ifs with hqeq
+    · rw [hqeq, map_one, one_mul]
       ring
-  have hrhs : ∑ k : Fin (RA + RB),
-      (∑ i : Fin d, ∑ j : Fin d,
-        MvPolynomial.C (A k i j) * MvPolynomial.X (Sum.inl i) *
-          MvPolynomial.X (Sum.inr j)) ^ 2 =
-      (∑ α : Fin RA, f (u α) ^ 2) + ∑ β : Fin RB, f (p β) ^ 2 := by
-    rw [Fin.sum_univ_add]
-    congr 1
-    · refine Finset.sum_congr rfl fun α _ => ?_
-      simp only [A, Fin.addCases_left, Matrix.of_apply, f]
-    · refine Finset.sum_congr rfl fun β _ => ?_
-      simp only [A, Fin.addCases_right, Matrix.of_apply, f]
-  rw [hrhs]
-  -- Swap the outer cut index past the four coordinate sums and combine coefficients via `hEq`.
-  have hswap4 : ∀ {n : ℕ} (g : Fin n → Fin d → Fin d → Fin d → Fin d → R),
-      (∑ a : Fin n, ∑ i : Fin d, ∑ i' : Fin d, ∑ j : Fin d, ∑ j' : Fin d,
-        MvPolynomial.C (g a i i' j j') * mon i i' j j') =
-      ∑ i : Fin d, ∑ i' : Fin d, ∑ j : Fin d, ∑ j' : Fin d,
-        MvPolynomial.C (∑ a : Fin n, g a i i' j j') * mon i i' j j' := by
-    intro n g
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i' _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun j' _ => ?_
-    rw [map_sum, Finset.sum_mul]
-  have hA_sum : ∑ α : Fin RA, f (u α) ^ 2 =
-      ∑ i : Fin d, ∑ i' : Fin d, ∑ j : Fin d, ∑ j' : Fin d,
-        MvPolynomial.C (∑ α : Fin RA, u α (i, j) * u α (i', j')) * mon i i' j j' := by
-    simp only [hsq_expand]
-    exact hswap4 fun α i i' j j' => u α (i, j) * u α (i', j')
-  have hB_sum : ∑ β : Fin RB, f (p β) ^ 2 =
-      ∑ i : Fin d, ∑ i' : Fin d, ∑ j : Fin d, ∑ j' : Fin d,
-        MvPolynomial.C (∑ β : Fin RB, p β (i, j') * p β (i', j)) * mon i i' j j' := by
-    simp only [hsq_expand_pt]
-    exact hswap4 fun β i i' j j' => p β (i, j') * p β (i', j)
-  have hcomb : ∀ i i' j j' : Fin d,
-      (∑ α : Fin RA, u α (i, j) * u α (i', j')) +
-        (∑ β : Fin RB, p β (i, j') * p β (i', j)) =
-      if i = i' ∧ j = j' then 1 else 0 := fun i i' j j' => by
-    simpa only [Matrix.add_apply, partialTransposeRight_apply, Matrix.sum_apply,
-      Matrix.vecMulVec_apply, Matrix.one_apply, Prod.mk.injEq] using
-      congrArg (fun M : Matrix (Fin d × Fin d) (Fin d × Fin d) R => M (i, j) (i', j')) hEq
-  rw [hA_sum, hB_sum, Finset.sum_mul]
-  simp only [← Finset.sum_add_distrib, ← add_mul, ← map_add, hcomb]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  symm
-  rw [Finset.sum_eq_single i]
-  · rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Finset.sum_eq_single j]
-    · simp only [and_self, ↓reduceIte, map_one, one_mul, mon]
-      ring
-    · intro j' _ hj'
-      simp only [hj'.symm, and_false, ↓reduceIte, map_zero, zero_mul]
-    · exact fun h => (h (Finset.mem_univ _)).elim
-  · intro i' _ hi'
-    simp only [hi'.symm, false_and, ↓reduceIte, map_zero, zero_mul, Finset.sum_const_zero]
-  · exact fun h => (h (Finset.mem_univ _)).elim
+    · rw [map_zero, zero_mul]
+  simp only [hcomb, Fintype.sum_prod_type, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
+    Finset.sum_mul, Finset.mul_sum]
+  exact Finset.sum_comm
 
 /-- **Real PSD-to-SoS bound**: any real PSD crossing decomposition of ranks `(RA, RB)` yields a
 real bilinear sum-of-squares decomposition of size `RA + RB`. -/
@@ -422,28 +313,17 @@ theorem isBilinearSosDecomp_of_isPsdCrossingDecomp_complex {d RA RB : ℕ}
   have hEqR : (∑ α : Fin (RA + RA), Matrix.vecMulVec (uR α) (uR α)) +
       partialTransposeRight (∑ β : Fin (RB + RB), Matrix.vecMulVec (pR β) (pR β)) = 1 := by
     ext ⟨i, j⟩ ⟨i', j'⟩
-    have hre := congrArg Complex.re
-      (congrArg (fun M : Matrix (Fin d × Fin d) (Fin d × Fin d) ℂ => M (i, j) (i', j')) hEq)
+    have hre := congrArg
+      (fun M : Matrix (Fin d × Fin d) (Fin d × Fin d) ℂ => (M (i, j) (i', j')).re) hEq
     simp only [Matrix.add_apply, partialTransposeRight_apply, Matrix.sum_apply,
-      Matrix.vecMulVec_apply] at hre ⊢
-    simp only [Pi.star_apply, RCLike.star_def, Complex.add_re, Complex.re_sum] at hre
-    simp only [Complex.mul_re, Complex.conj_re, Complex.conj_im, mul_neg, sub_neg_eq_add] at hre
-    simp only [Matrix.one_apply, Prod.mk.injEq] at hre ⊢
-    rw [Fin.sum_univ_add, Fin.sum_univ_add]
-    simp only [uR, pR, Fin.addCases_left, Fin.addCases_right]
-    have h1 : (∑ α : Fin RA, (u α (i, j)).re * (u α (i', j')).re) +
-        (∑ α : Fin RA, (u α (i, j)).im * (u α (i', j')).im) =
-        ∑ α : Fin RA, ((u α (i, j)).re * (u α (i', j')).re +
-          (u α (i, j)).im * (u α (i', j')).im) := (Finset.sum_add_distrib).symm
-    have h2 : (∑ β : Fin RB, (p β (i, j')).re * (p β (i', j)).re) +
-        (∑ β : Fin RB, (p β (i, j')).im * (p β (i', j)).im) =
-        ∑ β : Fin RB, ((p β (i, j')).re * (p β (i', j)).re +
-          (p β (i, j')).im * (p β (i', j)).im) := (Finset.sum_add_distrib).symm
-    rw [h1, h2, hre]
+      Matrix.vecMulVec_apply, Pi.star_apply, RCLike.star_def, Complex.add_re, Complex.re_sum,
+      Complex.mul_re, Complex.conj_re, Complex.conj_im, mul_neg, sub_neg_eq_add,
+      Matrix.one_apply, Prod.mk.injEq, Fin.sum_univ_add, uR, pR, Fin.addCases_left,
+      Fin.addCases_right, ← Finset.sum_add_distrib] at hre ⊢
+    rw [hre]
     split_ifs <;> simp
   have hsos := isBilinearSosDecomp_of_sum_outer_eq_one uR pR hEqR
-  have hcard : (RA + RA) + (RB + RB) = 2 * (RA + RB) := by omega
-  rwa [hcard] at hsos
+  rwa [show (RA + RA) + (RB + RB) = 2 * (RA + RB) by omega] at hsos
 
 /-- Polarization of a real bilinear sum-of-squares identity by evaluating at standard basis
 vectors and their pairwise sums. -/
@@ -459,92 +339,57 @@ private theorem bilinearSos_polarization_entry {d s : ℕ}
     (1 / 2 : ℝ) * ((∑ k : Fin s, A k i j * A k i' j') +
         (∑ k : Fin s, A k i j' * A k i' j)) =
       if i = i' ∧ j = j' then 1 else 0 := by
-  let B : Fin s → (Fin d → ℝ) → (Fin d → ℝ) → ℝ :=
-    fun k x y => ∑ c : Fin d, ∑ g : Fin d, A k c g * x c * y g
-  have heval : ∀ x y : Fin d → ℝ,
-      (∑ a : Fin d, x a ^ 2) * (∑ b : Fin d, y b ^ 2) = ∑ k : Fin s, B k x y ^ 2 := by
-    intro x y
-    have := congrArg (MvPolynomial.eval (Sum.elim x y)) h
-    simpa only [B, map_mul, map_sum, map_pow, MvPolynomial.eval_X, MvPolynomial.eval_C,
-      Sum.elim_inl, Sum.elim_inr] using this
-  -- Bilinearity of `B k` and evaluation on standard basis vectors `e a = Pi.single a 1`.
   let e : Fin d → Fin d → ℝ := fun a => Pi.single a (1 : ℝ)
-  have hB_add_left : ∀ k x₁ x₂ y, B k (x₁ + x₂) y = B k x₁ y + B k x₂ y := by
-    intro k x₁ x₂ y
-    simp only [B, Pi.add_apply, ← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun c _ => Finset.sum_congr rfl fun g _ => by ring
-  have hB_add_right : ∀ k x y₁ y₂, B k x (y₁ + y₂) = B k x y₁ + B k x y₂ := by
-    intro k x y₁ y₂
-    simp only [B, Pi.add_apply, ← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun c _ => Finset.sum_congr rfl fun g _ => by ring
-  have hB_basis : ∀ k a b, B k (e a) (e b) = A k a b := by
-    intro k a b
-    simp only [B, e, Pi.single_apply, mul_ite, mul_one, mul_zero,
+  have heval : ∀ (s₁ s₂ : ℝ),
+      (∑ c : Fin d, (e i c + s₁ * e i' c) ^ 2) * (∑ g : Fin d, (e j g + s₂ * e j' g) ^ 2) =
+        ∑ k : Fin s, (A k i j + s₂ * A k i j' + s₁ * A k i' j + s₁ * s₂ * A k i' j') ^ 2 := by
+    intro s₁ s₂
+    have hv := congrArg (MvPolynomial.eval
+      (Sum.elim (fun c => e i c + s₁ * e i' c) (fun g => e j g + s₂ * e j' g))) h
+    simp only [map_mul, map_sum, map_pow, MvPolynomial.eval_X, MvPolynomial.eval_C,
+      Sum.elim_inl, Sum.elim_inr] at hv
+    refine hv.trans (Finset.sum_congr rfl fun k _ => congrArg (· ^ 2) ?_)
+    have hexp : ∀ c g : Fin d,
+        A k c g * (e i c + s₁ * e i' c) * (e j g + s₂ * e j' g) =
+          (A k c g * e i c * e j g + s₂ * (A k c g * e i c * e j' g)) +
+          (s₁ * (A k c g * e i' c * e j g) + s₁ * s₂ * (A k c g * e i' c * e j' g)) :=
+      fun c g => by ring
+    simp_rw [hexp]
+    simp only [Finset.sum_add_distrib, e, Pi.single_apply, mul_ite, mul_one, mul_zero,
       Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  have he_sq : ∀ a : Fin d, ∑ c : Fin d, e a c ^ 2 = 1 := by
-    intro a
-    simp [e, Pi.single_apply]
-  have hnorm_pair : ∀ (a b : Fin d), a ≠ b → ∑ c : Fin d, (e a c + e b c) ^ 2 = 2 := by
-    intro a b hab
-    rw [Finset.sum_eq_add a b hab]
-    · simp [e, hab, hab.symm]
-      norm_num
-    · rintro c _ ⟨hca, hcb⟩
-      simp [e, hca, hcb]
-    · exact fun h => (h (Finset.mem_univ _)).elim
-    · exact fun h => (h (Finset.mem_univ _)).elim
-  have hsum_sq_add : ∀ u v : Fin s → ℝ,
-      ∑ k : Fin s, (u k + v k) ^ 2 =
-        (∑ k : Fin s, u k * u k) + 2 * (∑ k : Fin s, u k * v k) + (∑ k : Fin s, v k * v k) := by
-    intro u v
-    rw [Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+    ring
+  have hdiff : ∀ a b : Fin d,
+      (∑ c : Fin d, (e a c + 1 * e b c) ^ 2) - (∑ c : Fin d, (e a c + (-1) * e b c) ^ 2) =
+        if a = b then 4 else 0 := fun a b => by
+    rw [← Finset.sum_sub_distrib]
+    have h4 : ∀ c : Fin d, (e a c + 1 * e b c) ^ 2 - (e a c + (-1) * e b c) ^ 2 =
+        4 * (e a c * e b c) := fun c => by ring
+    simp_rw [h4]
+    simp only [e, Pi.single_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ,
+      ↓reduceIte, eq_comm (a := b)]
+  have h11 := heval 1 1
+  have h1m := heval 1 (-1)
+  have hm1 := heval (-1) 1
+  have hmm := heval (-1) (-1)
+  have hcomb :
+      ((∑ c : Fin d, (e i c + 1 * e i' c) ^ 2) - (∑ c : Fin d, (e i c + (-1) * e i' c) ^ 2)) *
+      ((∑ g : Fin d, (e j g + 1 * e j' g) ^ 2) - (∑ g : Fin d, (e j g + (-1) * e j' g) ^ 2)) =
+      8 * ((∑ k : Fin s, A k i j * A k i' j') + (∑ k : Fin s, A k i j' * A k i' j)) := by
+    have hlin :
+        ((∑ c : Fin d, (e i c + 1 * e i' c) ^ 2) - (∑ c : Fin d, (e i c + (-1) * e i' c) ^ 2)) *
+        ((∑ g : Fin d, (e j g + 1 * e j' g) ^ 2) - (∑ g : Fin d, (e j g + (-1) * e j' g) ^ 2)) =
+        (∑ k : Fin s, (A k i j + 1 * A k i j' + 1 * A k i' j + 1 * 1 * A k i' j') ^ 2) -
+        (∑ k : Fin s, (A k i j + (-1) * A k i j' + 1 * A k i' j + 1 * (-1) * A k i' j') ^ 2) -
+        (∑ k : Fin s, (A k i j + 1 * A k i j' + (-1) * A k i' j + (-1) * 1 * A k i' j') ^ 2) +
+        (∑ k : Fin s,
+          (A k i j + (-1) * A k i j' + (-1) * A k i' j + (-1) * (-1) * A k i' j') ^ 2) := by
+      linarith
+    rw [hlin, ← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib,
+      ← Finset.sum_add_distrib, Finset.mul_sum]
     exact Finset.sum_congr rfl fun k _ => by ring
-  -- Deduce diagonal norms and single-row / single-column orthogonality.
-  have hdiag : ∀ a b : Fin d, ∑ k : Fin s, A k a b * A k a b = 1 := by
-    intro a b
-    have h1 := heval (e a) (e b)
-    rw [he_sq a, he_sq b, mul_one] at h1
-    simp only [hB_basis, sq] at h1
-    exact h1.symm
-  have hcol : ∀ (a b b' : Fin d), b ≠ b' → ∑ k : Fin s, A k a b * A k a b' = 0 := by
-    intro a b b' hbb'
-    have h1 := heval (e a) (e b + e b')
-    simp only [Pi.add_apply, he_sq, hnorm_pair b b' hbb', one_mul, hB_add_right, hB_basis] at h1
-    rw [hsum_sq_add (fun k => A k a b) (fun k => A k a b'), hdiag a b, hdiag a b'] at h1
-    linarith
-  have hrow : ∀ (a a' b : Fin d), a ≠ a' → ∑ k : Fin s, A k a b * A k a' b = 0 := by
-    intro a a' b haa'
-    have h1 := heval (e a + e a') (e b)
-    simp only [Pi.add_apply, hnorm_pair a a' haa', he_sq, mul_one, hB_add_left, hB_basis] at h1
-    rw [hsum_sq_add (fun k => A k a b) (fun k => A k a' b), hdiag a b, hdiag a' b] at h1
-    linarith
-  -- Polarize the four cases of `(i = i', j = j')`.
-  by_cases hi : i = i' <;> by_cases hj : j = j'
-  · subst hi
-    subst hj
-    simp only [and_self, ↓reduceIte, hdiag]
-    norm_num
-  · subst hi
-    simp only [hj, and_false, ↓reduceIte, hcol i j j' hj, hcol i j' j (Ne.symm hj)]
-    norm_num
-  · subst hj
-    simp only [hi, false_and, ↓reduceIte, hrow i i' j hi]
-    norm_num
-  · simp only [hi, false_and, ↓reduceIte]
-    have h1 := heval (e i + e i') (e j + e j')
-    simp only [Pi.add_apply, hnorm_pair i i' hi, hnorm_pair j j' hj, hB_add_left, hB_add_right,
-      hB_basis] at h1
-    have hexp : ∑ k : Fin s, (A k i j + A k i j' + (A k i' j + A k i' j')) ^ 2 =
-        (∑ k : Fin s, A k i j * A k i j) + (∑ k : Fin s, A k i j' * A k i j') +
-        (∑ k : Fin s, A k i' j * A k i' j) + (∑ k : Fin s, A k i' j' * A k i' j') +
-        2 * (∑ k : Fin s, A k i j * A k i j') + 2 * (∑ k : Fin s, A k i' j * A k i' j') +
-        2 * (∑ k : Fin s, A k i j * A k i' j) + 2 * (∑ k : Fin s, A k i j' * A k i' j') +
-        2 * ((∑ k : Fin s, A k i j * A k i' j') + (∑ k : Fin s, A k i j' * A k i' j)) := by
-      simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun k _ => by ring
-    rw [hexp, hdiag i j, hdiag i j', hdiag i' j, hdiag i' j',
-      hcol i j j' hj, hcol i' j j' hj, hrow i i' j hi, hrow i i' j' hi] at h1
-    linarith
+  rw [hdiff i i', hdiff j j'] at hcomb
+  by_cases hi : i = i' <;> by_cases hj : j = j' <;>
+    simp only [hi, hj, ↓reduceIte, and_self, and_false, false_and] at hcomb ⊢ <;> linarith
 
 /-- **SoS-to-PSD bound (over both `ℝ` and `ℂ`)**: any real bilinear sum-of-squares decomposition
 of size `s` yields a symmetric PSD crossing decomposition of ranks `(s, s)` over `[RCLike 𝕜]`. -/
@@ -554,31 +399,20 @@ theorem isPsdCrossingDecomp_of_isBilinearSosDecomp_real (𝕜 : Type*) [RCLike �
   let C : Matrix (Fin d × Fin d) (Fin s) 𝕜 :=
     Matrix.of fun p k => ((Real.sqrt (1 / 2) * A k p.1 p.2 : ℝ) : 𝕜)
   let X : Matrix (Fin d × Fin d) (Fin d × Fin d) 𝕜 := C * Cᴴ
-  have hXpsd : X.PosSemidef := Matrix.posSemidef_self_mul_conjTranspose C
-  have hXrk : X.rank ≤ s :=
-    (Matrix.rank_mul_le_left C Cᴴ).trans (by
-      simpa only [Fintype.card_fin] using Matrix.rank_le_card_width C)
+  have hXrk : X.rank ≤ s := (Matrix.rank_mul_le_left C Cᴴ).trans
+    (by simpa only [Fintype.card_fin] using Matrix.rank_le_card_width C)
   have hXentry : ∀ p q : Fin d × Fin d,
-      X p q = (((1 / 2 : ℝ) * ∑ k : Fin s, A k p.1 p.2 * A k q.1 q.2 : ℝ) : 𝕜) := by
-    intro p q
-    change ∑ k : Fin s, C p k * star (C q k) = _
-    rw [RCLike.ofReal_mul, RCLike.ofReal_sum, Finset.mul_sum]
+      X p q = (((1 / 2 : ℝ) * ∑ k : Fin s, A k p.1 p.2 * A k q.1 q.2 : ℝ) : 𝕜) := fun p q => by
+    simp only [X, C, Matrix.mul_apply, Matrix.conjTranspose_apply, Matrix.of_apply,
+      RCLike.star_def, map_mul, RCLike.conj_ofReal, RCLike.ofReal_sum, Finset.mul_sum]
     refine Finset.sum_congr rfl fun k _ => ?_
-    simp only [C, Matrix.of_apply, RCLike.star_def, map_mul, RCLike.conj_ofReal]
-    have hsq : ((Real.sqrt (1 / 2) : ℝ) : 𝕜) * ((Real.sqrt (1 / 2) : ℝ) : 𝕜) =
-        ((1 / 2 : ℝ) : 𝕜) := by
-      rw [← RCLike.ofReal_mul, Real.mul_self_sqrt (by norm_num)]
-    calc ((Real.sqrt (1 / 2) : ℝ) : 𝕜) * (A k p.1 p.2 : 𝕜) *
-            (((Real.sqrt (1 / 2) : ℝ) : 𝕜) * (A k q.1 q.2 : 𝕜))
-        = (((Real.sqrt (1 / 2) : ℝ) : 𝕜) * ((Real.sqrt (1 / 2) : ℝ) : 𝕜)) *
-            ((A k p.1 p.2 : 𝕜) * (A k q.1 q.2 : 𝕜)) := by ring
-      _ = ((1 / 2 : ℝ) : 𝕜) * ((A k p.1 p.2 : 𝕜) * (A k q.1 q.2 : 𝕜)) := by rw [hsq]
-  refine ⟨X, X, hXpsd, hXpsd, hXrk, hXrk, ?_⟩
+    rw [mul_mul_mul_comm, ← RCLike.ofReal_mul, Real.mul_self_sqrt (by norm_num)]
+  refine ⟨X, X, Matrix.posSemidef_self_mul_conjTranspose C,
+    Matrix.posSemidef_self_mul_conjTranspose C, hXrk, hXrk, ?_⟩
   ext ⟨i, j⟩ ⟨i', j'⟩
   rw [Matrix.add_apply, partialTransposeRight_apply, hXentry, hXentry, Matrix.one_apply,
     ← RCLike.ofReal_add, ← mul_add]
-  simp only [Prod.mk.injEq]
-  rw [bilinearSos_polarization_entry hA i i' j j']
+  simp only [Prod.mk.injEq, bilinearSos_polarization_entry hA i i' j j']
   split_ifs <;> simp
 
 /-- **Real PSD sandwich (lower bound)**: `σ_ℝ(d) ≤ 2 * R_ℝ^{PSD}(d, d)`. -/
@@ -598,9 +432,8 @@ theorem minPsdCrossingRank_real_le_minBilinearSosRank (d : ℕ) :
 theorem minBilinearSosRank_le_four_mul_minPsdCrossingRank_complex (d : ℕ) :
     minBilinearSosRank ℝ d ≤ 4 * minPsdCrossingRank ℂ d := by
   have h := isBilinearSosDecomp_of_isPsdCrossingDecomp_complex (minPsdCrossingRank_spec ℂ d)
-  have h4 : 2 * (minPsdCrossingRank ℂ d + minPsdCrossingRank ℂ d) =
-      4 * minPsdCrossingRank ℂ d := by omega
-  rw [h4] at h
+  rw [show 2 * (minPsdCrossingRank ℂ d + minPsdCrossingRank ℂ d) = 4 * minPsdCrossingRank ℂ d by
+    omega] at h
   exact minBilinearSosRank_le h
 
 /-- **Complex PSD sandwich (upper bound)**: `R_ℂ^{PSD}(d, d) ≤ σ_ℝ(d)`. -/
@@ -679,17 +512,13 @@ private theorem isCrossingSaturation_of_intOrth
   have hcast : ∀ {r : ℕ} (v : Fin r → ι → ℤ) (c : ℤ),
       (∀ a b : Fin r, ∑ x : ι, v a x * v b x = if a = b then c else 0) →
       ∀ a b : Fin r,
-        ∑ x : ι, star (v a x : 𝕜) * (v b x : 𝕜) = if a = b then ((c : ℝ) : 𝕜) else 0 := by
-    intro r v c hInt a b
-    simpa only [RCLike.star_def, map_intCast, Int.cast_sum, Int.cast_mul,
-      apply_ite (Int.cast (R := 𝕜)), RCLike.ofReal_intCast, Int.cast_zero] using
-      congrArg (Int.cast (R := 𝕜)) (hInt a b)
-  have hX : IsScaledProjectorSpec (scaledOrthogonalOuterSum s fun a q => (vX a q : 𝕜))
-      RA (s * (cX : ℝ)) :=
-    scaledOrthogonalOuterSum_props hs hcX _ (hcast vX cX horthX)
-  have hY : IsScaledProjectorSpec (scaledOrthogonalOuterSum s fun b q => (vY b q : 𝕜))
-      RB (s * (cY : ℝ)) :=
-    scaledOrthogonalOuterSum_props hs hcY _ (hcast vY cY horthY)
+        ∑ x : ι, star (v a x : 𝕜) * (v b x : 𝕜) = if a = b then ((c : ℝ) : 𝕜) else 0 :=
+    fun v c hInt a b => by
+      simpa only [RCLike.star_def, map_intCast, Int.cast_sum, Int.cast_mul,
+        apply_ite (Int.cast (R := 𝕜)), RCLike.ofReal_intCast, Int.cast_zero] using
+        congrArg (Int.cast (R := 𝕜)) (hInt a b)
+  have hX := scaledOrthogonalOuterSum_props hs hcX _ (hcast vX cX horthX)
+  have hY := scaledOrthogonalOuterSum_props hs hcY _ (hcast vY cY horthY)
   exact ⟨hX.posSemidef, hY.posSemidef, hX.rank_eq, hY.rank_eq, hX.frobSq_eq.trans hfX,
     hY.frobSq_eq.trans hfY, (hX.opNorm_eq hRA).trans hoX, (hY.opNorm_eq hRB).trans hoY,
     by rw [hX.frobSq_eq, hY.frobSq_eq, hfX, hfY, hFrob],
@@ -706,16 +535,12 @@ private theorem int_outer_partialTranspose_cast {dX dY RA RB : ℕ} {𝕜 : Type
     scaledOrthogonalOuterSum s (fun a q => (u a q : 𝕜)) +
       partialTransposeRight (scaledOrthogonalOuterSum s (fun b q => (p b q : 𝕜))) = 1 := by
   ext ⟨i, j⟩ ⟨i', j'⟩
-  rw [Matrix.add_apply, partialTransposeRight_apply, scaledOrthogonalOuterSum_apply,
-    scaledOrthogonalOuterSum_apply, ← mul_add, Matrix.one_apply]
-  simp only [RCLike.star_def, map_intCast, Prod.mk.injEq]
   have hcast := congrArg (Int.cast (R := 𝕜)) (hInt i i' j j')
   simp only [Int.cast_add, Int.cast_sum, Int.cast_mul, apply_ite (Int.cast (R := 𝕜)),
     Int.cast_zero] at hcast
-  rw [hcast]
-  split_ifs
-  · exact hs
-  · exact mul_zero _
+  simp only [Matrix.add_apply, partialTransposeRight_apply, scaledOrthogonalOuterSum_apply,
+    ← mul_add, Matrix.one_apply, RCLike.star_def, map_intCast, Prod.mk.injEq, hcast]
+  split_ifs <;> simp [hs]
 
 /-! #### Witness 1: `(2, 2; 1, 1)` exact Frobenius, Schatten-`∞`, and PSD-sandwich saturation -/
 
@@ -778,42 +603,30 @@ theorem minPsdCrossingRank_two (𝕜 : Type*) [RCLike 𝕜] : minPsdCrossingRank
       hs.posSemidef_right, hs.rank_left.le, hs.rank_right.le,
       witnessTwoTwo_add_partialTranspose_eq_one 𝕜⟩
   · by_contra h0
-    have hz : minPsdCrossingRank 𝕜 2 = 0 := by omega
-    have hspec := minPsdCrossingRank_spec 𝕜 2
-    rw [hz] at hspec
-    obtain ⟨X, Y, _, _, hX, hY, hEq⟩ := hspec
+    obtain ⟨X, Y, _, _, hX, hY, hEq⟩ :=
+      (show minPsdCrossingRank 𝕜 2 = 0 by omega) ▸ minPsdCrossingRank_spec 𝕜 2
     have hsq := sq_mul_le_add_mul_frobSq_add hX hY hEq
     norm_num at hsq
 
 /-- Exact evaluation `minBilinearSosRank ℝ 2 = 2`, proving tightness of
 `minBilinearSosRank ℝ d ≤ 2 * minPsdCrossingRank ℝ d`. -/
 theorem minBilinearSosRank_real_two : minBilinearSosRank ℝ 2 = 2 := by
-  refine le_antisymm ?_ ?_
-  · have h := minBilinearSosRank_le_two_mul_minPsdCrossingRank_real 2
-    rwa [minPsdCrossingRank_two ℝ] at h
-  · by_contra hlt
-    have hs : minBilinearSosRank ℝ 2 ≤ 1 := by omega
-    have hspec := minBilinearSosRank_spec ℝ 2
-    rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hs with h0 | h1
-    · rw [h0] at hspec
-      obtain ⟨A, hA⟩ := hspec
-      have hpol := bilinearSos_polarization_entry hA 0 0 0 0
-      simp only [Finset.univ_eq_empty, Finset.sum_empty, add_zero, mul_zero, and_self,
-        ↓reduceIte] at hpol
-      norm_num at hpol
-    · rw [h1] at hspec
-      obtain ⟨A, hA⟩ := hspec
-      have h00 := bilinearSos_polarization_entry hA 0 0 0 0
-      have h01 := bilinearSos_polarization_entry hA 0 0 1 1
-      have hcross := bilinearSos_polarization_entry hA 0 0 0 1
-      simp only [Finset.univ_unique, Finset.sum_singleton, Fin.default_eq_zero, and_self,
-        ↓reduceIte, zero_ne_one, and_false] at h00 h01 hcross
-      set a := A 0 0 0
-      set b := A 0 0 1
-      have ha2 : a ^ 2 = 1 := by nlinarith
-      have hb2 : b ^ 2 = 1 := by nlinarith
-      have hab : a * b = 0 := by nlinarith
-      nlinarith [sq_nonneg (a * b)]
+  refine le_antisymm
+    (by simpa only [minPsdCrossingRank_two] using
+      minBilinearSosRank_le_two_mul_minPsdCrossingRank_real 2) ?_
+  by_contra hlt
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp (show minBilinearSosRank ℝ 2 ≤ 1 by omega) with h0 | h1
+  · obtain ⟨A, hA⟩ := h0 ▸ minBilinearSosRank_spec ℝ 2
+    have hpol := bilinearSos_polarization_entry hA 0 0 0 0
+    simp at hpol
+  · obtain ⟨A, hA⟩ := h1 ▸ minBilinearSosRank_spec ℝ 2
+    have h00 := bilinearSos_polarization_entry hA 0 0 0 0
+    have h01 := bilinearSos_polarization_entry hA 0 0 1 1
+    have hcross := bilinearSos_polarization_entry hA 0 0 0 1
+    simp only [Finset.univ_unique, Finset.sum_singleton, Fin.default_eq_zero, and_self,
+      ↓reduceIte, zero_ne_one, and_false] at h00 h01 hcross
+    have hsq0 : (A 0 0 0 * A 0 0 1) ^ 2 = 0 := by nlinarith
+    nlinarith
 
 /-! #### Witness 2: Quaternion `(4, 4; 4, 4)` exact Frobenius and Schatten-`∞` saturation -/
 
