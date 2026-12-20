@@ -84,15 +84,16 @@ theorem computableInPolyTime_roundsWith {BOf : P → ℕ}
   polytime
 
 private theorem length_context_iterate_le {MOf : P → ℕ} {K k B D : ℕ} {p : P}
-    (hM : 1 ≤ MOf p) (hK : 1 ≤ K) (hM2 : 2 ≤ MOf p) (hkK : k ≤ K)
-    (hTB : CountingTreeBound (MOf p) K B D hM hK) (g : P × CNF ℕ → ℕ)
+    (hK : 1 ≤ K) (hM2 : 2 ≤ MOf p) (hkK : k ≤ K)
+    (hTB : CountingTreeBound (MOf p) K B D ((by decide : 1 ≤ 2).trans hM2) hK) (g : P × CNF ℕ → ℕ)
     (φ : CNF ℕ) (i : ℕ) :
     (encProd encP encState
       ((stepWith (fun q => countingThreshold (MOf q)) K g)^[i] (p, init k φ))).length ≤
       2 * (encP p).length + 1 + stateBound K D φ := by
   rw [iterate_stepWith_countingThreshold, length_encProd]
   exact Nat.add_le_add_left
-    (iterate_step_prefix_bounds hM hK hM2 hkK hTB (fun ψ => g (p, ψ)) φ i).2.1 _
+    (iterate_step_prefix_bounds ((by decide : 1 ≤ 2).trans hM2) hK hM2 hkK hTB
+      (fun ψ => g (p, ψ)) φ i).2.1 _
 
 private theorem polyTime_inO {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {f : α → β} (hf : ComputableInPolyTime f encA encB) :
@@ -133,29 +134,27 @@ theorem exists_computableInO_normalizeDeclaredLeaf {NOf : P → ℕ}
       (2 ^ d + 1) *
         (v x + ((encProd encP encCNF x).length + (encNat (h x)).length + 1) ^ (d + 1)) := by
     let W := (encProd encP encCNF x).length + (encNat (h x)).length + 1
-    have hW : 1 ≤ W := by dsimp [W]; omega
     have hL : (encProd encP encCNF x).length ≤ W ^ (d + 1) :=
       (by dsimp [W]; omega : (encProd encP encCNF x).length ≤ W).trans
         (Nat.le_self_pow (by omega) W)
     have hp : ((encProd (encProd encP encCNF) encNat (x, h x)).length + 1) ^ d ≤
-        2 ^ d * W ^ (d + 1) := by
-      calc
-        _ ≤ (2 * W) ^ d := Nat.pow_le_pow_left (by rw [length_encProd]; dsimp [W]; omega) d
-        _ = 2 ^ d * W ^ d := mul_pow _ _ _
-        _ ≤ _ := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW (by omega))
-    have := Nat.zero_le (2 ^ d * v x)
+        2 ^ d * W ^ (d + 1) := calc
+      _ ≤ (2 * W) ^ d := Nat.pow_le_pow_left (by rw [length_encProd]; dsimp [W]; omega) d
+      _ = 2 ^ d * W ^ d := mul_pow _ _ _
+      _ ≤ 2 ^ d * W ^ (d + 1) :=
+        Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by dsimp [W]; omega) (by omega))
     dsimp only [W] at hL hp
-    nlinarith
+    nlinarith [Nat.zero_le (2 ^ d * v x)]
   exact ⟨d + 1, (hc.mono (2 ^ d + 1)
-    (fun x => (hbound t x).trans (Nat.mul_le_mul_left _ (by omega)))
-    (fun x => (hbound s x).trans (Nat.mul_le_mul_left _ (by omega)))).of_enc_eq fun _ => rfl⟩
+    (fun x => (hbound t x).trans (Nat.mul_le_mul_left _ (Nat.le_succ _)))
+    (fun x => (hbound s x).trans (Nat.mul_le_mul_left _ (Nat.le_succ _)))).of_enc_eq fun _ => rfl⟩
 
 private theorem declared_resources_of_step
     {NOf MOf BOf D : P → ℕ} {K k d : ℕ}
     (hN : ComputableInPolyTime NOf encP encUnary)
     (hB : ComputableInPolyTime BOf encP encNat)
-    (hM : ∀ p, 1 ≤ MOf p) (hK : 1 ≤ K) (hM2 : ∀ p, 2 ≤ MOf p) (hkK : k ≤ K)
-    (hTB : ∀ p, CountingTreeBound (MOf p) K (BOf p) (D p) (hM p) hK)
+    (hK : 1 ≤ K) (hM2 : ∀ p, 2 ≤ MOf p) (hkK : k ≤ K)
+    (hTB : ∀ p, CountingTreeBound (MOf p) K (BOf p) (D p) ((by decide : 1 ≤ 2).trans (hM2 p)) hK)
     (hD : PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length) (fun x => D x.1))
     {g t s : P × CNF ℕ → ℕ} {R Q : P × CNF ℕ → ℕ}
     (hstep : ComputableInOWithOutput (stepWith (fun p => countingThreshold (MOf p)) K g)
@@ -199,38 +198,32 @@ private theorem declared_resources_of_step
     (stepWith (fun p => countingThreshold (MOf p)) K g)^[i] (x.1, init k x.2)
   let A (x : P × CNF ℕ) := 2 * (2 * B x + 1) ^ d
   let clock (x : P × CNF ℕ) := (encNat (q x)).length
-  have hstate (x : P × CNF ℕ) (i : ℕ) :
-      (encProd encP encState (run x i)).length ≤ B x :=
-    length_context_iterate_le (hM x.1) hK (hM2 x.1) hkK (hTB x.1) g x.2 i
+  have hstate (x : P × CNF ℕ) (i : ℕ) : (encProd encP encState (run x i)).length ≤ B x :=
+    length_context_iterate_le hK (hM2 x.1) hkK (hTB x.1) g x.2 i
   obtain ⟨dn, di, Tloop, Sloop, hloop, hTloop, hSloop⟩ := exists_computableInO_searchIterate
     (Valid := fun x : P × CNF ℕ => validDeclaredInput k (NOf x.1) x.2 = true)
     (B := B) (R := R) (Q := Q)
     (computableInPolyTime_roundsWith hB) (computableInPolyTime_init_uniform (encP := encP) k)
     hstep (fun x _ i _ => hstate x i)
     (fun x hx i hi hc => by
-      have hprefix := iterate_step_prefix_bounds (hM x.1) hK (hM2 x.1) hkK (hTB x.1)
-        (fun ψ => g (x.1, ψ)) x.2 i
+      have hprefix := iterate_step_prefix_bounds ((by decide : 1 ≤ 2).trans (hM2 x.1)) hK
+        (hM2 x.1) hkK (hTB x.1) (fun ψ => g (x.1, ψ)) x.2 i
       rw [iterate_stepWith_countingThreshold] at hc ⊢
       have hglen := length_encNat_le_of_le_two_pow ((hg x hx i hi hc).trans
         (Nat.pow_le_pow_right (by decide) (hprefix.2.2.2 hc).2.2.1))
       have := hprefix.2.2.1
       dsimp only [B]
       omega)
-    (fun x hx i hi hc => by
-      rw [iterate_stepWith_countingThreshold] at hc ⊢
-      exact ht x hx i hi hc)
-    (fun x hx i hi hc => by
-      rw [iterate_stepWith_countingThreshold] at hc ⊢
-      exact hs x hx i hi hc)
+    (fun x hx i hi hc => by rw [iterate_stepWith_countingThreshold] at hc ⊢; exact ht x hx i hi hc)
+    (fun x hx i hi hc => by rw [iterate_stepWith_countingThreshold] at hc ⊢; exact hs x hx i hi hc)
   let I (x : P × CNF ℕ) := (L x + 1) ^ dn + (L x + 1) ^ di
   obtain ⟨df, hf⟩ := polyTime_inO (computableInPolyTime_finish hN)
   let F (x : P × CNF ℕ) := (B x + 1) ^ df
-  have hfinish (x : P × CNF ℕ) :
-      ((encProd encP encState (run x (q x))).length + 1) ^ df ≤ F x :=
-    Nat.pow_le_pow_left (Nat.add_le_add_right (hstate x (q x)) 1) df
   have hscaled := (hf.comp hloop).mono_le
-    (fun x => Nat.add_le_add_left (hfinish x) (Tloop x))
-    (fun x => Nat.add_le_add_left (hfinish x) (Sloop x))
+    (fun x => Nat.add_le_add_left
+      (Nat.pow_le_pow_left (Nat.add_le_add_right (hstate x (q x)) 1) df) _)
+    (fun x => Nat.add_le_add_left
+      (Nat.pow_le_pow_left (Nat.add_le_add_right (hstate x (q x)) 1) df) _)
   obtain ⟨dc, hc⟩ := polyTime_inO (computableInPolyTime_validDeclaredInput k hN)
   have hwhole := hc.ite hscaled (ComputableInOWithOutput.const (encIn := encProd encP encCNF) 0)
   let W (x : P × CNF ℕ) := (L x + 1) ^ dc + I x + A x + B x +
@@ -242,75 +235,59 @@ private theorem declared_resources_of_step
     have hclk := (computableInPolyTime_roundsWith hB).polyBounded_length
     dsimp only [W, I, A, B, F, clock, stateBound]
     growth_poly [hnode, hnum, hclk]
-  have htime (x : P × CNF ℕ) :
-      (L x + 1) ^ dc +
-        (if validDeclaredInput k (NOf x.1) x.2 then Tloop x + F x else L x) ≤
-      W x + (if validDeclaredInput k (NOf x.1) x.2 then (q x + 1) * (W x + R x) else 0) := by
-    split_ifs with hx
-    · have hTl := hTloop x hx
-      have hout : (L x + 1) ^ dc + I x + F x ≤ W x := by dsimp [W]; omega
-      have hin : A x + B x + (clock x + 1) ^ 2 ≤ W x := by dsimp [W]; omega
-      calc
-        _ ≤ ((L x + 1) ^ dc + I x + F x) +
-              (q x + 1) * ((A x + B x + (clock x + 1) ^ 2) + R x) := by
-            dsimp only [L, I, A, q, clock] at hTl ⊢
-            omega
-        _ ≤ _ := Nat.add_le_add hout (Nat.mul_le_mul_left _ (Nat.add_le_add_right hin _))
-    · dsimp only [W]
-      omega
-  have hspace (x : P × CNF ℕ) :
-      (L x + 1) ^ dc +
-        (if validDeclaredInput k (NOf x.1) x.2 then Sloop x + F x else L x) ≤ W x + Q x := by
-    split_ifs with hx
-    · have hSl := hSloop x hx
-      dsimp only [W, I, A, L, q, clock] at hSl ⊢
-      omega
-    · dsimp only [W]
-      omega
   obtain ⟨c, e, hce⟩ := hW.exists_le
-  refine ⟨c, e, ?_⟩
-  have hcert := hwhole.mono_le
+  refine ⟨c, e, (hwhole.mono_le
     (T' := fun x => c * (L x + 1) ^ e +
       if validDeclaredInput k (NOf x.1) x.2 then (q x + 1) * (c * (L x + 1) ^ e + R x) else 0)
-    (fun x => (htime x).trans (Nat.add_le_add (hce x) (by
-      split_ifs
-      · exact Nat.mul_le_mul_left _ (Nat.add_le_add_right (hce x) (R x))
-      · exact le_rfl)))
-    (fun x => (hspace x).trans (Nat.add_le_add_right (hce x) (Q x)))
-  refine hcert.of_enc_eq fun x => ?_
-  have hret : (run x (q x)).2.numVars = x.2.distinctVars.length := by
-    dsimp only [run]
-    rw [iterate_stepWith_countingThreshold]
-    exact (iterate_step_prefix_bounds (hM x.1) hK (hM2 x.1) hkK (hTB x.1)
-      (fun ψ => g (x.1, ψ)) x.2 (q x)).1
-  simp only [searchDeclaredWith, Function.comp_apply]
-  split_ifs
-  · change encNat (searchWith MOf BOf K k g x.1 x.2 <<< (NOf x.1 - x.2.distinctVars.length)) =
-      encNat ((run x (q x)).2.acc <<< (NOf (run x (q x)).1 - (run x (q x)).2.numVars))
-    rw [hret, iterate_stepWith_fst]
-    rfl
-  · rfl
+    (fun x => ?_) (fun x => ?_)).of_enc_eq fun x => ?_⟩
+  · have hWx := hce x
+    split_ifs with hx
+    · have hTl := hTloop x hx
+      have hin : A x + B x + (clock x + 1) ^ 2 ≤ W x := by dsimp [W]; omega
+      have hmul : (q x + 1) * (A x + B x + (clock x + 1) ^ 2 + R x) ≤
+          (q x + 1) * (c * (L x + 1) ^ e + R x) := by gcongr; omega
+      dsimp only [W, I, A, F, L, q, clock] at hTl hWx hmul ⊢
+      omega
+    · dsimp only [W, L] at hWx ⊢; omega
+  · have hWx := hce x
+    split_ifs with hx
+    · have hSl := hSloop x hx
+      dsimp only [W, I, A, F, L, q, clock] at hSl hWx ⊢
+      omega
+    · dsimp only [W, L] at hWx ⊢; omega
+  · have hret : (run x (q x)).2.numVars = x.2.distinctVars.length := by
+      dsimp only [run]
+      rw [iterate_stepWith_countingThreshold]
+      exact (iterate_step_prefix_bounds ((by decide : 1 ≤ 2).trans (hM2 x.1)) hK (hM2 x.1) hkK
+        (hTB x.1) (fun ψ => g (x.1, ψ)) x.2 (q x)).1
+    simp only [searchDeclaredWith, Function.comp_apply]
+    split_ifs
+    · change encNat (searchWith MOf BOf K k g x.1 x.2 <<< (NOf x.1 - x.2.distinctVars.length)) =
+        encNat ((run x (q x)).2.acc <<< (NOf (run x (q x)).1 - (run x (q x)).2.numVars))
+      rw [hret, iterate_stepWith_fst]
+      rfl
+    · rfl
 
 /-- The declared wrapper's binary output fits in `NOf p + 1` bits, even when the supplied leaf
 routine is only a diagnostic. The old accumulator cap and the support guard suffice. -/
 theorem length_encNat_searchDeclaredWith_le {NOf MOf BOf : P → ℕ} {K k D : ℕ} {p : P}
-    (hM : 1 ≤ MOf p) (hK : 1 ≤ K) (hM2 : 2 ≤ MOf p) (hkK : k ≤ K)
-    (hTB : CountingTreeBound (MOf p) K (BOf p) D hM hK)
+    (hK : 1 ≤ K) (hM2 : 2 ≤ MOf p) (hkK : k ≤ K)
+    (hTB : CountingTreeBound (MOf p) K (BOf p) D ((by decide : 1 ≤ 2).trans hM2) hK)
     (g : P × CNF ℕ → ℕ) (φ : CNF ℕ) :
     (encNat (searchDeclaredWith NOf MOf BOf K k g p φ)).length ≤ NOf p + 1 := by
   rw [searchDeclaredWith_eq_ite_mul]
   split_ifs with hvalid
-  · have hsub := (validDeclaredInput_eq_true_iff.mp hvalid).2
-    have hn : φ.numVars ≤ NOf p := by
-      simpa only [CNF.numVars, Finset.card_range] using Finset.card_le_card hsub
-    obtain ⟨W, _, heq⟩ := (iterate_step hM hK hM2 hkK hTB (fun ψ => g (p, ψ)) φ).1
+  · have hn : φ.numVars ≤ NOf p := by
+      simpa only [CNF.numVars, Finset.card_range] using
+        Finset.card_le_card (validDeclaredInput_eq_true_iff.mp hvalid).2
+    obtain ⟨W, _, heq⟩ :=
+      (iterate_step ((by decide : 1 ≤ 2).trans hM2) hK hM2 hkK hTB (fun ψ => g (p, ψ)) φ).1
     have hcount : search (MOf p) K k (BOf p) (fun ψ => g (p, ψ)) φ ≤ 2 ^ φ.numVars := by
       unfold search
       rw [heq]
       simpa only [CNF.length_distinctVars] using Nat.min_le_left (2 ^ φ.distinctVars.length) _
     apply length_encNat_le_of_le_two_pow
-    calc
-      _ ≤ 2 ^ (NOf p - φ.numVars) * 2 ^ φ.numVars := Nat.mul_le_mul_left _ hcount
+    calc _ ≤ 2 ^ (NOf p - φ.numVars) * 2 ^ φ.numVars := by gcongr
       _ = 2 ^ NOf p := by rw [← pow_add, Nat.sub_add_cancel hn]
   · change 0 ≤ NOf p + 1
     omega
@@ -351,18 +328,18 @@ private theorem declared_resources_input {C : Type} {encC : C ↪ List Bool}
     dsimp only [L, L', rearrange]
     enc_len
   have hpoly (x : C × ℕ × CNF ℕ) :
-      (L x + 1) ^ da + c * (L' x + 1) ^ e ≤
-        (1 + c * 2 ^ e) * (L x + 1) ^ (da + e) := by
-    have ha' := Nat.pow_le_pow_right (by omega : 1 ≤ L x + 1) (Nat.le_add_right da e)
-    have he' := Nat.pow_le_pow_right (by omega : 1 ≤ L x + 1) (Nat.le_add_left e da)
-    have hL' : (L' x + 1) ^ e ≤ 2 ^ e * (L x + 1) ^ (da + e) := by
-      calc
-        _ ≤ (2 * (L x + 1)) ^ e := Nat.pow_le_pow_left (hlen x) e
-        _ = 2 ^ e * (L x + 1) ^ e := mul_pow _ _ _
-        _ ≤ _ := Nat.mul_le_mul_left _ he'
-    nlinarith [Nat.mul_le_mul_left c hL']
-  refine ⟨1 + c * 2 ^ e, da + e, ?_⟩
-  refine ((hcore.comp ha).mono_le (fun x => ?_) (fun x => ?_)).of_enc_eq fun _ => rfl
+      (L x + 1) ^ da + c * (L' x + 1) ^ e ≤ (1 + c * 2 ^ e) * (L x + 1) ^ (da + e) := by
+    have h1 : 1 ≤ L x + 1 := Nat.le_add_left 1 _
+    have ha' : (L x + 1) ^ da ≤ (L x + 1) ^ (da + e) :=
+      Nat.pow_le_pow_right h1 (Nat.le_add_right ..)
+    have hL' : (L' x + 1) ^ e ≤ 2 ^ e * (L x + 1) ^ (da + e) := calc
+      _ ≤ (2 * (L x + 1)) ^ e := Nat.pow_le_pow_left (hlen x) e
+      _ = 2 ^ e * (L x + 1) ^ e := mul_pow _ _ _
+      _ ≤ 2 ^ e * (L x + 1) ^ (da + e) :=
+          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right h1 (Nat.le_add_left e da))
+    nlinarith
+  refine ⟨1 + c * 2 ^ e, da + e, ((hcore.comp ha).mono_le (fun x => ?_) (fun x => ?_)).of_enc_eq
+    fun _ => rfl⟩
   · obtain ⟨context, declared, formula⟩ := x
     let x : C × ℕ × CNF ℕ := (context, declared, formula)
     let W := (1 + c * 2 ^ e) * (L x + 1) ^ (da + e)
@@ -375,7 +352,7 @@ private theorem declared_resources_input {C : Type} {encC : C ↪ List Bool}
     refine Nat.add_le_add (hpoly x) ?_
     split_ifs
     · have hinside : c * (L' x + 1) ^ e ≤ W := (Nat.le_add_left _ _).trans (hpoly x)
-      exact Nat.mul_le_mul_left _ (Nat.add_le_add_right hinside _)
+      gcongr
     · exact le_rfl
   · have hsum := Nat.add_le_add_right (hpoly x) (Q (rearrange x))
     dsimp only [Function.comp_apply, rearrange, L, L'] at hsum ⊢
@@ -458,7 +435,7 @@ theorem exists_computableInO_searchDeclaredWith {C : Type} {encC : C ↪ List Bo
   obtain ⟨c, e, hcore⟩ := declared_resources_of_step
     (show ComputableInPolyTime (Prod.snd : C × ℕ → ℕ) (encProd encC encUnary) encUnary by
       fun_prop)
-    hB hM hK hM2 hkK hTB hD' hstep
+    hB hK hM2 hkK hTB hD' hstep
     (fun x hx i hi => hg (toFull x) hx i hi)
     (fun x hx i hi => ht (toFull x) hx i hi)
     (fun x hx i hi => hs (toFull x) hx i hi)
@@ -508,8 +485,8 @@ theorem schedule_numVars_le {k : ℕ} {x : (ℕ × CNF ℕ)}
 leaf encoding is at most `scheduleLeafSize`. -/
 private theorem schedule_prefix_bounds {k K : ℕ} {MOf BOf : (Unit × ℕ) → ℕ}
     {D : (Unit × ℕ) → ℕ} {g : (Unit × ℕ) × CNF ℕ → ℕ}
-    (hM1 : ∀ p, 1 ≤ MOf p) (hK : 1 ≤ K) (hM2 : ∀ p, 2 ≤ MOf p) (hkK : k ≤ K)
-    (hTB : ∀ p, CountingTreeBound (MOf p) K (BOf p) (D p) (hM1 p) hK)
+    (hK : 1 ≤ K) (hM2 : ∀ p, 2 ≤ MOf p) (hkK : k ≤ K)
+    (hTB : ∀ p, CountingTreeBound (MOf p) K (BOf p) (D p) ((by decide : 1 ≤ 2).trans (hM2 p)) hK)
     (x : (Unit × ℕ × CNF ℕ)) (hx : validDeclaredInput k x.2.1 x.2.2 = true) (i : ℕ)
     (hactive : let p := (x.1, x.2.1)
       let st := (step (MOf p) K (fun ψ => g (p, ψ)))^[i] (init k x.2.2)
@@ -519,13 +496,12 @@ private theorem schedule_prefix_bounds {k K : ℕ} {MOf BOf : (Unit × ℕ) → 
     let ψ := ((step (MOf p) K (fun ψ => g (p, ψ)))^[i] (init k x.2.2)).stack.headD []
     ψ.length ≤ occBound K (MOf p) * x.2.1 + 1 ∧
       (encLeafTag (p, ψ)).length ≤ scheduleLeafSize K D x := by
-  have hb := (iterate_step_prefix_bounds (hM1 (x.1, x.2.1)) hK (hM2 (x.1, x.2.1)) hkK
-    (hTB (x.1, x.2.1)) (fun ψ => g ((x.1, x.2.1), ψ)) x.2.2 i).2.2.2 hactive
+  have hb := (iterate_step_prefix_bounds ((by decide : 1 ≤ 2).trans (hM2 (x.1, x.2.1))) hK
+    (hM2 (x.1, x.2.1)) hkK (hTB (x.1, x.2.1)) (fun ψ => g ((x.1, x.2.1), ψ)) x.2.2 i).2.2.2 hactive
   have hn := schedule_numVars_le (x := (x.2.1, x.2.2)) hx
-  refine ⟨?_, ?_⟩
-  · exact hb.2.2.2.1.trans (Nat.add_le_add_right (Nat.mul_le_mul_left _ hn) 1)
-  · have := hb.2.2.2.2
-    enc_len [encLeafTag, encUnit_apply, scheduleLeafSize]
+  refine ⟨hb.2.2.2.1.trans (by gcongr), ?_⟩
+  have := hb.2.2.2.2
+  enc_len [encLeafTag, encUnit_apply, scheduleLeafSize]
 
 /-- Absorb a polynomial prepare cost, a polynomial per-round cost and a leaf envelope
 `2 ^ (Aₜ · scale n)` into `2 ^ ((Aₜ + Aq) · scale n)`, using a caller-supplied round bound
@@ -556,9 +532,7 @@ private theorem declaredScheduleTimeEnvelope (k : ℕ) (scale : ℕ → ℝ)
   let P (x : (ℕ × CNF ℕ)) := (size x + 1) ^ d + W x + U x + 1
   have hP : PolyBounded size P := by
     have hleaf := polyBounded_scheduleLeafSize (K := K) hD
-    have hU : ∀ x : ℕ × CNF ℕ, U x = Cₜ * (scheduleLeafSize K D ((), x) + 1) ^ dₜ := by
-      rintro ⟨n, φ⟩
-      simp [U, scheduleLeafSize]
+    have hU : ∀ x : ℕ × CNF ℕ, U x = Cₜ * (scheduleLeafSize K D ((), x) + 1) ^ dₜ := fun _ => rfl
     simp only [hU, P, W]
     unfold size
     growth_poly [computableInPolyTime_schedulePrepare]
@@ -567,13 +541,10 @@ private theorem declaredScheduleTimeEnvelope (k : ℕ) (scale : ℕ → ℝ)
   let X : ℝ := (2 : ℝ) ^ ((Aₜ : ℝ) * scale x.1)
   let Y : ℝ := (2 : ℝ) ^ ((Aq : ℝ) * scale x.1)
   let p : ℝ := Cₚ * ((size x : ℝ) + 1) ^ E
-  have hX : 1 ≤ X := Real.one_le_rpow one_le_two
-    (mul_nonneg (Nat.cast_nonneg Aₜ) (hscale _))
-  have hY : 1 ≤ Y := Real.one_le_rpow one_le_two
-    (mul_nonneg (Nat.cast_nonneg Aq) (hscale _))
-  have hp : 0 ≤ p := by dsimp [p]; positivity
-  have hPXY : p ≤ p * (X * Y) :=
-    le_mul_of_one_le_right hp (one_le_mul_of_one_le_of_one_le hX hY)
+  have hX : 1 ≤ X := Real.one_le_rpow one_le_two (mul_nonneg (Nat.cast_nonneg Aₜ) (hscale _))
+  have hY : 1 ≤ Y := Real.one_le_rpow one_le_two (mul_nonneg (Nat.cast_nonneg Aq) (hscale _))
+  have hp : 0 ≤ p := mul_nonneg (Nat.cast_nonneg Cₚ) (by positivity)
+  have hPXY : p ≤ p * (X * Y) := le_mul_of_one_le_right hp (one_le_mul_of_one_le_of_one_le hX hY)
   have hPr : (P x : ℝ) ≤ p := by
     dsimp only [p]
     exact_mod_cast hP x
@@ -594,7 +565,7 @@ private theorem declaredScheduleTimeEnvelope (k : ℕ) (scale : ℕ → ℝ)
   have hpol : (((size x + 1) ^ d + W x : ℕ) : ℝ) ≤ p := by
     dsimp only [P] at hPr
     cast_linarith
-  by_cases hx : validDeclaredInput k x.1 x.2 = true
+  split_ifs with hx
   · have hround : ((rounds (BOf ((), x.1)) x.2 + 1 : ℕ) : ℝ) ≤ Cq * Y := by
       simpa only [Y] using hrounds x hx
     have hinside : ((W x + R x : ℕ) : ℝ) ≤ p * X := by
@@ -603,33 +574,21 @@ private theorem declaredScheduleTimeEnvelope (k : ℕ) (scale : ℕ → ℝ)
         cast_linarith [show (0 : ℝ) ≤ ((size x : ℝ) + 1) ^ d by positivity]
       cast_nlinarith [hX, mul_le_mul_of_nonneg_right hWU (by positivity : 0 ≤ X)]
     have hprod := mul_le_mul hround hinside (by positivity) (by positivity)
-    rw [ite_eq_left hx]
-    calc
-      (((size x + 1) ^ d + (W x +
-          (rounds (BOf ((), x.1)) x.2 + 1) * (W x + R x) : ℕ) : ℕ) : ℝ)
-        ≤ p + (Cq : ℝ) * Y * (p * X) := by
-          rw [← Nat.add_assoc, Nat.cast_add, Nat.cast_mul]
-          exact add_le_add hpol hprod
-      _ ≤ p * (X * Y) + (Cq : ℝ) * Y * (p * X) := add_le_add hPXY le_rfl
-      _ = (Cq + 1 : ℝ) * p * (X * Y) := by ring
-      _ ≤ _ := htarget
-  · rw [ite_eq_right hx, Nat.add_zero]
-    apply hpol.trans (hPXY.trans (le_trans ?_ htarget))
-    calc
-      p * (X * Y) ≤ ((Cq : ℝ) + 1) * (p * (X * Y)) :=
-        le_mul_of_one_le_left (by positivity) (le_add_of_nonneg_left (Nat.cast_nonneg Cq))
-      _ = _ := by ring
+    rw [← Nat.add_assoc, Nat.cast_add, Nat.cast_mul]
+    nlinarith
+  · rw [Nat.add_zero]
+    have hstep : p * (X * Y) ≤ (Cq + 1 : ℝ) * p * (X * Y) := by
+      nlinarith [Nat.cast_nonneg (α := ℝ) Cq]
+    exact hpol.trans (hPXY.trans (hstep.trans htarget))
 
 /-- `P + T ≤ (C' + 1) · L ^ d · Y` when `P ≤ L ^ d · Y` and `T ≤ C' · L ^ e · Y` for `e ≤ d`. -/
 theorem poly_add_rpow_le {P T L Y C' : ℝ} {d e : ℕ}
     (hL : 1 ≤ L) (hY : 0 ≤ Y) (hC : 0 ≤ C') (hd : e ≤ d)
     (hP : P ≤ L ^ d * Y) (hT : T ≤ C' * L ^ e * Y) :
     P + T ≤ (C' + 1) * (L ^ d * Y) := by
-  have hpow : C' * (L ^ e * Y) ≤ C' * (L ^ d * Y) :=
-    mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ hL hd) hY) hC
-  calc
-    P + T ≤ L ^ d * Y + C' * (L ^ e * Y) := by simpa [mul_assoc] using add_le_add hP hT
-    _ ≤ L ^ d * Y + C' * (L ^ d * Y) := add_le_add_right hpow _
+  have : L ^ e ≤ L ^ d := pow_le_pow_right₀ hL hd
+  calc P + T ≤ L ^ d * Y + C' * L ^ e * Y := add_le_add hP hT
+    _ ≤ L ^ d * Y + C' * L ^ d * Y := by gcongr
     _ = (C' + 1) * (L ^ d * Y) := by ring
 
 /-- The leaf counter's time, plus the polynomial cost of reading its tagged encoding, fits in the
@@ -640,31 +599,22 @@ private theorem declaredLeafTime_le {L leaf inner dProj dₜ denv Cₜ Cenv Aₜ
     (ht : (t : ℝ) ≤ (Cₜ : ℝ) * ((inner : ℝ) + 1) ^ dₜ * (2 : ℝ) ^ ((Aₜ : ℝ) * s)) :
     (leaf + 1) ^ dProj + t ≤
       ⌈((Cenv * L ^ denv : ℕ) : ℝ) * (2 : ℝ) ^ ((Aₜ : ℝ) * s)⌉₊ := by
-  have hdegT : (inner + 1) ^ dₜ ≤ L ^ denv :=
-    (Nat.pow_le_pow_left hinner _).trans (Nat.pow_le_pow_right (by omega : 0 < L) hdenvT)
-  have hdegP : (leaf + 1) ^ dProj ≤ L ^ denv :=
-    (Nat.pow_le_pow_left hleaf _).trans (Nat.pow_le_pow_right (by omega : 0 < L) hdenvL)
+  have hdegT : ((inner : ℝ) + 1) ^ dₜ ≤ (L : ℝ) ^ denv := by
+    exact_mod_cast (Nat.pow_le_pow_left hinner _).trans (Nat.pow_le_pow_right (by omega) hdenvT)
+  have hdegP : (((leaf + 1) ^ dProj : ℕ) : ℝ) ≤ (L : ℝ) ^ denv := by
+    exact_mod_cast (Nat.pow_le_pow_left hleaf _).trans (Nat.pow_le_pow_right (by omega) hdenvL)
   have htwo : (1 : ℝ) ≤ (2 : ℝ) ^ ((Aₜ : ℝ) * s) :=
     Real.one_le_rpow (by norm_num) (mul_nonneg (Nat.cast_nonneg _) hs)
-  have hreal : (t : ℝ) ≤ (Cₜ : ℝ) * (L : ℝ) ^ denv * (2 : ℝ) ^ ((Aₜ : ℝ) * s) := by
-    refine ht.trans (mul_le_mul_of_nonneg_right ?_ (by positivity))
-    exact mul_le_mul_of_nonneg_left (by exact_mod_cast hdegT) (Nat.cast_nonneg _)
-  have hpolyR : (((leaf + 1) ^ dProj : ℕ) : ℝ) ≤
-      (L : ℝ) ^ denv * (2 : ℝ) ^ ((Aₜ : ℝ) * s) := by
-    have hbase := (Nat.cast_le (α := ℝ)).mpr hdegP
-    rw [Nat.cast_pow (α := ℝ) L denv] at hbase
-    exact hbase.trans (le_mul_of_one_le_right (pow_nonneg (Nat.cast_nonneg (α := ℝ) L) denv) htwo)
   suffices hcast : (((leaf + 1) ^ dProj + t : ℕ) : ℝ) ≤
       ((Cenv * L ^ denv : ℕ) : ℝ) * (2 : ℝ) ^ ((Aₜ : ℝ) * s) from
     Nat.cast_le.mp (hcast.trans (Nat.le_ceil _))
-  rw [Nat.cast_add]
-  refine (poly_add_rpow_le (L := (L : ℝ)) (Y := (2 : ℝ) ^ ((Aₜ : ℝ) * s))
-      (C' := (Cₜ : ℝ)) (d := denv) (e := denv)
-      (by exact_mod_cast (show 1 ≤ L by omega)) (by positivity)
-      (Nat.cast_nonneg _) le_rfl hpolyR hreal).trans ?_
-  refine le_of_eq ?_
-  rw [hCenv, Nat.cast_mul, Nat.cast_pow, Nat.cast_add, Nat.cast_one]
-  ring
+  have hreal : (t : ℝ) ≤ (Cₜ : ℝ) * (L : ℝ) ^ denv * (2 : ℝ) ^ ((Aₜ : ℝ) * s) :=
+    ht.trans (by gcongr)
+  have hpolyR : (((leaf + 1) ^ dProj : ℕ) : ℝ) ≤ (L : ℝ) ^ denv * (2 : ℝ) ^ ((Aₜ : ℝ) * s) :=
+    hdegP.trans (le_mul_of_one_le_right (by positivity) htwo)
+  rw [Nat.cast_add, hCenv]
+  push_cast at hpolyR ⊢
+  linarith
 
 /-- **Declared counter for a caller-supplied schedule and real exponent.**
 `MOf`, `BOf` and `D` are functions of the declared size. On every sparse prefix whose clause
@@ -716,15 +666,15 @@ theorem exists_declaredCounterOfSchedule (k : ℕ) (BOf MOf D : ℕ → ℕ) (K 
   have hθCtx : ComputableInPolyTime
       (fun (((), n), j, count) => decide (countingThreshold (MCtx ((), n)) j ≤ count))
       (encProd (encProd encUnit encUnary) (encProd encUnary encUnary)) encBool :=
-    (hθ.comp (by polytime : ComputableInPolyTime
+    hθ.comp (by polytime : ComputableInPolyTime
       (fun (((), n), rest) => (n, rest))
       (encProd (encProd encUnit encUnary) (encProd encUnary encUnary))
-      (encProd encUnary (encProd encUnary encUnary))))
+      (encProd encUnary (encProd encUnary encUnary)))
   have hdrop : ComputableInPolyTime (fun ((), n, φ) => (n, φ))
       encTagged encDeclared := by polytime
   have hDfull : PolyBounded (fun x : Unit × ℕ × CNF ℕ => (encTagged x).length)
       (fun x => DCtx (x.1, x.2.1)) := by
-    simpa [DCtx] using hD.comp hdrop.polyBounded_length
+    simpa only [DCtx] using hD.comp hdrop.polyBounded_length
   have hproj : ComputableInPolyTime (fun (((), n), φ) => (n, φ))
       encLeafTag encDeclared := by polytime
   obtain ⟨dProj, _, hp⟩ := hproj.exists_degree
@@ -745,49 +695,42 @@ theorem exists_declaredCounterOfSchedule (k : ℕ) (BOf MOf D : ℕ → ℕ) (K 
     (fun p => hTB p.2) hDfull hcounterCtx
     (fun _ _ _ _ _ => hcap _) (R := R) (Q := Q)
     (fun x hx i _ ha => by
-      obtain ⟨hclause, hlen⟩ := schedule_prefix_bounds (fun p => hM1 p.2) hK
-        (fun p => hM2 p.2) hkK (fun p => hTB p.2) x hx i ha
+      obtain ⟨hclause, hlen⟩ := schedule_prefix_bounds hK (fun p => hM2 p.2) hkK
+        (fun p => hTB p.2) x hx i ha
       let p := (x.1, x.2.1)
       let ψ := ((step (MCtx p) K (fun φ => g (p.2, φ)))^[i] (init k x.2.2)).stack.headD []
-      have ht := htime (p.2, ψ) hclause
       have henc : (encDeclared (p.2, ψ)).length ≤ (encLeafTag (p, ψ)).length := by enc_len
-      set L := scheduleLeafSize K DCtx x + 1
-      have hleaf : (encLeafTag (p, ψ)).length + 1 ≤ L := Nat.add_le_add_right hlen 1
+      have hleaf : (encLeafTag (p, ψ)).length + 1 ≤ scheduleLeafSize K DCtx x + 1 :=
+        Nat.add_le_add_right hlen 1
       exact declaredLeafTime_le (Nat.le_max_left dProj dₜ) (Nat.le_max_right dProj dₜ) rfl
-        (hscale x.2.1) hleaf ((Nat.add_le_add_right henc 1).trans hleaf) ht)
+        (hscale x.2.1) hleaf ((Nat.add_le_add_right henc 1).trans hleaf) (htime (p.2, ψ) hclause))
     (fun x hx i _ ha => by
-      obtain ⟨_, hlen⟩ := schedule_prefix_bounds (fun p => hM1 p.2) hK (fun p => hM2 p.2) hkK
+      obtain ⟨_, hlen⟩ := schedule_prefix_bounds hK (fun p => hM2 p.2) hkK
         (fun p => hTB p.2) x hx i ha
       let p := (x.1, x.2.1)
       let ψ := ((step (MCtx p) K (fun φ => g (p.2, φ)))^[i] (init k x.2.2)).stack.headD []
       have henc : (encDeclared (p.2, ψ)).length ≤ (encLeafTag (p, ψ)).length := by enc_len
       set L := scheduleLeafSize K DCtx x + 1
       have hleaf : (encLeafTag (p, ψ)).length + 1 ≤ L := Nat.add_le_add_right hlen 1
-      have ht : (s (p.2, ψ) : ℝ) ≤ (Cₛ : ℝ) *
-          ((((encDeclared (p.2, ψ)).length : ℝ) + 1) ^ dₛ) *
-          (2 : ℝ) ^ (((0 : ℕ) : ℝ) * (0 : ℝ)) := by
-        rw [Nat.cast_zero, mul_zero, Real.rpow_zero, mul_one]
-        exact_mod_cast hsle (p.2, ψ)
-      have hbound := declaredLeafTime_le (Nat.le_max_left dProj dₛ) (Nat.le_max_right dProj dₛ) rfl
-        (le_refl (0 : ℝ)) hleaf ((Nat.add_le_add_right henc 1).trans hleaf) ht
-      have hceil : ⌈((Cspace * L ^ dspace : ℕ) : ℝ) *
-          (2 : ℝ) ^ (((0 : ℕ) : ℝ) * (0 : ℝ))⌉₊ = Q x := by
-        rw [Nat.cast_zero, mul_zero, Real.rpow_zero, mul_one, Nat.ceil_natCast]
-      exact hbound.trans (Nat.le_of_eq hceil))
+      have h1 : ((encLeafTag (p, ψ)).length + 1) ^ dProj ≤ L ^ dspace :=
+        (Nat.pow_le_pow_left hleaf _).trans
+          (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_max_left ..))
+      have h2 : s (p.2, ψ) ≤ Cₛ * L ^ dspace :=
+        (hsle (p.2, ψ)).trans <| Nat.mul_le_mul_left _ <|
+          (Nat.pow_le_pow_left ((Nat.add_le_add_right henc 1).trans hleaf) _).trans
+            (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_max_right ..))
+      change ((encLeafTag (p, ψ)).length + 1) ^ dProj + s (p.2, ψ) ≤ (Cₛ + 1) * L ^ dspace
+      nlinarith)
   obtain ⟨d, _, hp⟩ := computableInPolyTime_schedulePrepare.exists_degree
-  have hcomposed := hsearch.comp hp.inO
   obtain ⟨a, b, hab⟩ := (((PolyBounded.self.add (.const 1)).pow d).add
     ((hS hQ).comp computableInPolyTime_schedulePrepare.polyBounded_length)).exists_le
   obtain ⟨C, E, hT⟩ := declaredScheduleTimeEnvelope k scale BCtx K DCtx hscale hDfull
     d c e Cenv denv Aₜ Aq Cq hrounds
-  refine ⟨_, _, _, Aₜ + Aq, C, E, a, b, hcomposed, ?_, ?_, hab⟩
-  · intro x
-    exact searchDeclaredWith_eq_ite_modelCountOn_of_normalized
+  refine ⟨_, _, _, Aₜ + Aq, C, E, a, b, hsearch.comp hp.inO, fun x =>
+    searchDeclaredWith_eq_ite_modelCountOn_of_normalized
       (NOf := Prod.snd) (MOf := MCtx) (BOf := BCtx) (p := ((), x.1))
-      (by simpa [MCtx] using hM1 x.1) hK (by simpa [MCtx] using hM2 x.1) hkK
-      (by simpa [MCtx, BCtx, DCtx] using hTB x.1)
-      (fun ψ _ hw _ hsub hlen => hcorrect x.1 ψ hw hsub (by simpa [MCtx] using hlen)) x.2
-  · rintro ⟨declared, formula⟩
-    exact hT (declared, formula)
+      (hM1 x.1) hK (hM2 x.1) hkK (hTB x.1)
+      (fun ψ _ hw _ hsub hlen => hcorrect x.1 ψ hw hsub hlen) x.2,
+    fun ⟨declared, formula⟩ => hT (declared, formula), hab⟩
 
 end Cslib.Complexity.CountingSparsify

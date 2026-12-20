@@ -129,38 +129,29 @@ private theorem exists_seededClockOfWidth {β : Type} {encOut : β ↪ List Bool
     dsimp only [K]
     cast_linarith
   have hseed : (w.length : ℝ) ≤ l * ((tℓ a : ℝ) + 1) := by
-    rw [hw]
-    have h := hlen a
-    rw [encUnary_apply, List.length_replicate] at h
-    exact_mod_cast h
+    exact_mod_cast (by simpa only [hw, encUnary_apply, List.length_replicate] using hlen a)
   have hframe : ((encProd enc encBits (a, w)).length : ℝ) ≤ J * (P a + 1) := by
     have hseed' : (w.length : ℝ) ≤ l * (K * (P a + 1)) :=
       hseed.trans (mul_le_mul_of_nonneg_left (by dsimp only [K]; cast_linarith) (Nat.cast_nonneg l))
-    have hprefix : 2 * ((enc a).length : ℝ) + 1 ≤ 3 * (P a + 1) := by linarith
-    simp only [length_encProd, encBits_apply, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat,
-      Nat.cast_one]
-    refine (add_le_add hprefix hseed').trans_eq ?_
-    simp only [J, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
-    ring
+    simp only [length_encProd, encBits_apply, J]
+    push_cast
+    linarith
   have hverifier := reduction_add_time_le hP₁ hX₁ (C := 1) zero_le_one hframe
-    (show X a ≤ 1 * X a by rw [one_mul]) (htV (a, w))
+    (one_mul _).symm.le (htV (a, w))
   have hstep : (tV (a, w) : ℝ) ≤ M * (X a * P a ^ (f + 1)) := by
     dsimp only [M]
     rw [mul_one] at hverifier
     cast_linarith
   have hlarge : P a ≤ X a * P a ^ (f + 1) :=
-    (le_self_pow₀ hP₁ (Nat.succ_ne_zero f)).trans
-      (le_mul_of_one_le_left (by positivity) hX₁)
-  have hwork : ((enc a).length : ℝ) + tℓ a + tV (a, w) ≤
-      (K + M : ℕ) * (X a * P a ^ (f + 1)) := by
+    (le_self_pow₀ hP₁ (Nat.succ_ne_zero f)).trans (le_mul_of_one_le_left (by positivity) hX₁)
+  have hwork : ((enc a).length : ℝ) + tℓ a + tV (a, w) ≤ (K + M : ℕ) * (X a * P a ^ (f + 1)) := by
     cast_nlinarith [hlarge]
   have henv := power_reduction_envelope_le (C := C) (d := d') (e := f)
     (x := (μ a + 1 : ℝ)) (y := ((enc a).length + 1 : ℝ)) (R := (D : ℝ))
     (q := q) (r := p) (le_add_of_nonneg_left (Nat.cast_nonneg _))
     (by positivity) (Nat.cast_nonneg D)
   rw [max_eq_left hpq] at henv
-  exact (hwork.trans (mul_le_mul_of_nonneg_left henv (Nat.cast_nonneg (K + M)))).trans
-    (le_add_of_nonneg_right (Nat.cast_nonneg (K + M)))
+  exact (hwork.trans (by gcongr)).trans (le_add_of_nonneg_right (by positivity))
 
 private theorem exists_seededClock {β : Type} {encOut : β ↪ List Bool}
     (hμ : ComputableInPolyTime μ enc encUnary) (hp : p < 1) {V : α × List Bool → β}
@@ -259,47 +250,38 @@ private theorem exists_amplificationBudget {C e c : ℕ} {target ℓ Tℓ Sℓ :
   have hX (x : β) : 1 ≤ X (a x) := Real.one_le_rpow one_le_two (by positivity)
   have hL (x : β) : 1 ≤ (l x + 1 : ℝ) := le_add_of_nonneg_left (Nat.cast_nonneg _)
   have hfull (x : β) : X (a x) * (l x + 1 : ℝ) ^ E ≤ size' x := Nat.le_ceil _
-  have hl' (x : β) : l x ≤ size' x := by
-    have h := (pow_le_pow_right₀ (hL x) (le_max_right (max e b) 1)).trans
-      ((le_mul_of_one_le_left (by positivity) (hX x)).trans (hfull x))
-    rw [pow_one] at h
-    exact Nat.cast_le.mp ((le_add_of_nonneg_right zero_le_one).trans h)
   have hbound (m : ℕ) (hm : m ≤ E) (x : β) :
       (((enc (a x)).length : ℝ) + 1) ^ m ≤ (l x + 1 : ℝ) ^ E :=
-    (pow_le_pow_left₀ (by positivity)
-      (add_le_add_left (Nat.cast_le.mpr (hl x)) 1) _).trans (pow_le_pow_right₀ (hL x) hm)
+    (pow_le_pow_left₀ (by positivity) (by exact_mod_cast Nat.add_le_add_right (hl x) 1) _).trans
+      (pow_le_pow_right₀ (hL x) hm)
+  have hl' (x : β) : l x ≤ size' x := by
+    have h1 : (l x + 1 : ℝ) ^ 1 ≤ (l x + 1 : ℝ) ^ E := pow_le_pow_right₀ (hL x) (le_max_right _ _)
+    have h2 : (l x + 1 : ℝ) ^ E ≤ X (a x) * (l x + 1 : ℝ) ^ E :=
+      le_mul_of_one_le_left (by positivity) (hX x)
+    exact_mod_cast (by linarith [hfull x] : (l x : ℝ) ≤ size' x)
   have hP (x : β) : P (a x) ≤ size' x :=
-    (mul_le_mul_of_nonneg_left (hbound e ((le_max_left e b).trans (le_max_left _ _)) x)
-      (zero_le_one.trans (hX x))).trans (hfull x)
+    (mul_le_mul_of_nonneg_left (hbound e (by omega) x) (by positivity)).trans (hfull x)
   have hTr'' (x : β) : Tr (a x) ≤ K * size' x := by
-    have h := (hbound b ((le_max_right e b).trans (le_max_left _ _)) x).trans
-      ((le_mul_of_one_le_left (by positivity) (hX x)).trans (hfull x))
-    have hb' : ((enc (a x)).length + 1) ^ b ≤ size' x := by exact_mod_cast h
+    have hb' : ((enc (a x)).length + 1) ^ b ≤ size' x := by
+      exact_mod_cast (hbound b (by omega) x).trans
+        ((le_mul_of_one_le_left (by positivity) (hX x)).trans (hfull x))
     exact (hTr' (a x)).trans (Nat.mul_le_mul_left K hb')
-  have hcost (x : β) : c * P (a x) + c ≤ (c * size' x + c : ℕ) := by
-    push_cast
-    exact add_le_add_left (mul_le_mul_of_nonneg_left (hP x) (Nat.cast_nonneg c)) _
-  have hTℓ' (x : β) : Tℓ (a x) ≤ c * size' x + c :=
-    Nat.cast_le.mp ((hTℓ (a x)).trans (hcost x))
-  have hR' (x : β) : R (a x) ≤ c * size' x + c :=
-    Nat.ceil_le.mpr (hcost x)
+  have hcost (x : β) : c * P (a x) + c ≤ (c * size' x + c : ℕ) := by push_cast; gcongr; exact hP x
+  have hTℓ' (x : β) : Tℓ (a x) ≤ c * size' x + c := Nat.cast_le.mp ((hTℓ (a x)).trans (hcost x))
+  have hR' (x : β) : R (a x) ≤ c * size' x + c := Nat.ceil_le.mpr (hcost x)
   dsimp only [R] at hR'
   simp only [encUnary_apply, List.length_replicate] at hlenR hlenℓ
   have hTr₀ : PolyBounded size' (Tr ∘ a) := by growth_poly [hTr'']
   have hTℓ₀ : PolyBounded size' (Tℓ ∘ a) := by growth_poly [hTℓ']
-  refine ⟨by growth_poly [hl'], hTr₀, by growth_poly [fun x => hlenR (a x)],
+  exact ⟨by growth_poly [hl'], hTr₀, by growth_poly [fun x => hlenR (a x)],
     hTℓ₀, by growth_poly [fun x => hlenℓ (a x)], by growth_poly [hR']⟩
 
 private theorem amplificationRate (k : ℕ) :
     (4 * (1 / 3 : ℝ) * (1 - 1 / 3)) ^ (10 * (k + 1)) ≤ (1 / 3 : ℝ) / 2 ^ k := by
-  rw [show (4 * (1 / 3 : ℝ) * (1 - 1 / 3)) = 8 / 9 by norm_num]
-  rw [pow_mul]
-  calc
-    _ ≤ (1 / 3 : ℝ) ^ (k + 1) := pow_le_pow_left₀ (by positivity) (by norm_num) _
-    _ ≤ (1 / 3 : ℝ) * (1 / 2) ^ k := by
-      rw [pow_succ']
-      exact mul_le_mul_of_nonneg_left
-        (pow_le_pow_left₀ (by positivity) (by norm_num) _) (by positivity)
+  rw [show (4 * (1 / 3 : ℝ) * (1 - 1 / 3)) = 8 / 9 by norm_num, pow_mul]
+  calc _ ≤ (1 / 3 : ℝ) ^ (k + 1) := by gcongr; norm_num
+    _ = (1 / 3 : ℝ) * (1 / 3 : ℝ) ^ k := pow_succ' ..
+    _ ≤ (1 / 3 : ℝ) * (1 / 2) ^ k := by gcongr; norm_num
     _ = _ := by simp only [div_eq_mul_inv, one_mul, inv_pow]
 
 /-- A polynomial-time unary schedule `target` can lower bounded two-sided error to
@@ -443,40 +425,25 @@ theorem ComputesWithErrorInPowerExpTime.combine_polyTime {β γ : Type}
   let bad (i : Bool) (x : α × List Bool) :=
     if i then V₁ x != f₁ x.1 else V₀ x != f₀ x.1
   have hw (i : Bool) : width i ≤ ℓ a := by
-    cases i
-    · exact le_max_left _ _
-    · exact le_max_right _ _
-  have hbad (i : Bool) : (acceptCount (bad i) a (width i) : ℝ) ≤
-      (1 / 6 : ℝ) * 2 ^ width i := by
+    cases i <;> [exact le_max_left _ _; exact le_max_right _ _]
+  have hbad (i : Bool) : (acceptCount (bad i) a (width i) : ℝ) ≤ (1 / 6 : ℝ) * 2 ^ width i := by
     have hε : (1 / 3 : ℝ) / 2 ^ (1 : ℕ) = 1 / 6 := by norm_num
     cases i
-    · have h := he₀ a
-      rw [hε] at h
-      exact h
-    · have h := he₁ a
-      rw [hε] at h
-      exact h
+    · simpa only [bad, width, hε, Bool.false_eq_true, ↓reduceIte] using he₀ a
+    · simpa only [bad, width, hε, ↓reduceIte] using he₁ a
   have hcover := acceptCount_le_sum_of_take_cover Finset.univ bad width
     (fun x => V x != g (f₀ x.1, f₁ x.1)) a (ℓ a) (fun i _ => hw i) (by
       intro w _ hne
       by_cases h₀ : V₀ (a, w.take (w₀ a)) = f₀ a
-      · refine ⟨true, Finset.mem_univ _, ?_⟩
-        simpa [bad, width] using (show (V₁ (a, w.take (w₁ a)) != f₁ a) = true from by
-          rw [bne_iff_ne]
-          intro h₁
-          simp [V, h₀, h₁] at hne)
+      · exact ⟨true, Finset.mem_univ _, by
+          simpa [bad, width, bne_iff_ne] using fun h₁ => by simp [V, h₀, h₁] at hne⟩
       · exact ⟨false, Finset.mem_univ _, by simpa [bad, width] using h₀⟩)
-  calc
-    _ ≤ ∑ i : Bool, (2 : ℝ) ^ (ℓ a - width i) * acceptCount (bad i) a (width i) := by
-      exact_mod_cast hcover
-    _ ≤ ∑ _ : Bool, (1 / 6 : ℝ) * (2 : ℝ) ^ ℓ a := by
-      apply Finset.sum_le_sum
-      intro i _
-      refine (mul_le_mul_of_nonneg_left (hbad i) (by positivity)).trans_eq ?_
-      rw [mul_left_comm, ← pow_add, Nat.sub_add_cancel (hw i)]
-    _ = _ := by
-      rw [Fintype.sum_bool]
-      ring
+  calc _ ≤ ∑ i : Bool, (2 : ℝ) ^ (ℓ a - width i) * acceptCount (bad i) a (width i) := by
+        exact_mod_cast hcover
+    _ ≤ ∑ _ : Bool, (1 / 6 : ℝ) * (2 : ℝ) ^ ℓ a := Finset.sum_le_sum fun i _ =>
+        (mul_le_mul_of_nonneg_left (hbad i) (by positivity)).trans_eq <| by
+          rw [mul_left_comm, ← pow_add, Nat.sub_add_cancel (hw i)]
+    _ = _ := by rw [Fintype.sum_bool]; ring
 
 /-- Zero-error seeded solvers of a language and deterministic deciders have the same power
 bound. The polynomial factor can absorb the cost of reading the encoded input. -/

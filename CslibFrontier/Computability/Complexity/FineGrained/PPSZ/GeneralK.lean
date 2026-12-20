@@ -12,10 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
-import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.MeasureTheory.Integral.Layercake
-import Mathlib.Topology.Order.MonotoneContinuity
 
 /-!
 # PPSZ for unique k-SAT: the limit of the depth recursion for general `k`
@@ -237,15 +234,12 @@ private theorem one_sub_S (hk : 2 ≤ k) (ht : t ∈ Ico (0 : ℝ) 1) :
 /-- `S k` is monotone on `[0, 1)`. -/
 theorem monotoneOn_S (hk : 2 ≤ k) : MonotoneOn (S k) (Ico 0 1) := by
   intro t ht t' ht' htt'
-  have h := one_sub_S hk ht
-  have h' := one_sub_S hk ht'
-  have hu0 : 0 ≤ t ^ (1 / ((k : ℝ) - 1)) := Real.rpow_nonneg ht.1 _
   have hle : ∑ i ∈ Finset.range (k - 1), (t ^ (1 / ((k : ℝ) - 1))) ^ i ≤
-      ∑ i ∈ Finset.range (k - 1), (t' ^ (1 / ((k : ℝ) - 1))) ^ i :=
-    Finset.sum_le_sum fun i _ => pow_le_pow_left₀ hu0
-      (Real.rpow_le_rpow ht.1 htt' (exponent_pos hk).le) i
-  have := one_div_le_one_div_of_le (by linarith [one_le_geom_sum hk hu0]) hle
-  linarith
+      ∑ i ∈ Finset.range (k - 1), (t' ^ (1 / ((k : ℝ) - 1))) ^ i := by
+    have := ht.1; have := (exponent_pos hk).le; gcongr
+  have := one_div_le_one_div_of_le
+    (by linarith [one_le_geom_sum hk (Real.rpow_nonneg ht.1 (1 / ((k : ℝ) - 1)))]) hle
+  linarith [one_sub_S hk ht, one_sub_S hk ht']
 
 /-- `S k t < 1` on `[0, 1)`. -/
 theorem S_lt_one (hk : 2 ≤ k) (ht : t ∈ Ico (0 : ℝ) 1) : S k t < 1 := by
@@ -255,17 +249,15 @@ theorem S_lt_one (hk : 2 ≤ k) (ht : t ∈ Ico (0 : ℝ) 1) : S k t < 1 := by
 /-- `S k` is strictly monotone on `[0, 1)` for `k ≥ 3`. -/
 theorem strictMonoOn_S (hk : 3 ≤ k) : StrictMonoOn (S k) (Ico 0 1) := by
   intro t ht t' ht' htt'
-  have h := one_sub_S (k := k) (by omega) ht
-  have h' := one_sub_S (k := k) (by omega) ht'
   have hu0 : 0 ≤ t ^ (1 / ((k : ℝ) - 1)) := Real.rpow_nonneg ht.1 _
   have hlt' : t ^ (1 / ((k : ℝ) - 1)) < t' ^ (1 / ((k : ℝ) - 1)) :=
     Real.rpow_lt_rpow ht.1 htt' (exponent_pos (by omega))
   have hlt : ∑ i ∈ Finset.range (k - 1), (t ^ (1 / ((k : ℝ) - 1))) ^ i <
       ∑ i ∈ Finset.range (k - 1), (t' ^ (1 / ((k : ℝ) - 1))) ^ i :=
-    Finset.sum_lt_sum (fun i _ => pow_le_pow_left₀ hu0 hlt'.le i)
+    Finset.sum_lt_sum (fun i _ => by gcongr)
       ⟨1, Finset.mem_range.2 (by omega), by rwa [pow_one, pow_one]⟩
   have := one_div_lt_one_div_of_lt (by linarith [one_le_geom_sum (k := k) (by omega) hu0]) hlt
-  linarith
+  linarith [one_sub_S (k := k) (by omega) ht, one_sub_S (k := k) (by omega) ht']
 
 /-- For `k ≥ 3`, `S k t < (k - 2) / (k - 1)` on `[0, 1)`. -/
 theorem S_lt (hk : 3 ≤ k) (ht : t ∈ Ico (0 : ℝ) 1) : S k t < ((k : ℝ) - 2) / ((k : ℝ) - 1) := by
@@ -339,25 +331,21 @@ theorem R_lt_one (hk : 3 ≤ k) (hr0 : 0 ≤ r) (hr : r < ((k : ℝ) - 2) / ((k 
     R k r < 1 := by
   have hk2 : 2 ≤ k := by omega
   set a := 1 / ((k : ℝ) - 1)
-  have hP : ContinuousAt (fun t : ℝ => ∑ i ∈ Finset.range (k - 1), (t ^ a) ^ i) 1 :=
-    (continuous_finsetSum (Finset.range (k - 1)) fun i _ =>
-      continuous_pow (M := ℝ) i).continuousAt.comp
-      (Real.continuousAt_rpow_const 1 a (Or.inl one_ne_zero))
+  have hP : ContinuousAt (fun t : ℝ => ∑ i ∈ Finset.range (k - 1), (t ^ a) ^ i) 1 := by
+    fun_prop (disch := norm_num)
   have hP1 : ∑ i ∈ Finset.range (k - 1), ((1 : ℝ) ^ a) ^ i = (k : ℝ) - 1 := by
     simp [Real.one_rpow, Nat.cast_sub (by omega : 1 ≤ k)]
   have hk1 : (k : ℝ) - 1 ≠ 0 := by cast_linarith
   have hlim : Tendsto (fun t : ℝ => 1 - 1 / ∑ i ∈ Finset.range (k - 1), (t ^ a) ^ i) (𝓝 1)
       (𝓝 (((k : ℝ) - 2) / ((k : ℝ) - 1))) := by
-    have h := (tendsto_const_nhds (x := (1 : ℝ))).div hP.tendsto (by rw [hP1]; exact hk1)
+    have h := (tendsto_const_nhds (x := (1 : ℝ))).div hP.tendsto (hP1 ▸ hk1)
     rw [hP1] at h
-    convert h.const_sub 1 using 2
-    field_simp; ring
+    convert h.const_sub 1 using 2; field_simp; ring
   obtain ⟨t, htr, ht⟩ := (((tendsto_order.1 hlim).1 r hr).filter_mono nhdsWithin_le_nhds |>.and
     (Ioo_mem_nhdsLT (zero_lt_one' ℝ))).exists
   have htI : t ∈ Ico (0 : ℝ) 1 := ⟨ht.1.le, ht.2⟩
-  have hS : r ≤ S k t := by linarith [one_sub_S hk2 htI]
-  exact ((R_le_iff_le_S hk2 ⟨hr0, (hr.trans (div_lt_one_of_three_le hk)).le⟩ htI).2 hS).trans_lt
-    ht.2
+  exact ((R_le_iff_le_S hk2 ⟨hr0, (hr.trans (div_lt_one_of_three_le hk)).le⟩ htI).2
+    (by linarith [one_sub_S hk2 htI])).trans_lt ht.2
 
 /-- **`R k` is strictly increasing on `[0, (k - 2) / (k - 1)]`**
 [Paturi, Pudlák, Saks, Zane, Claim 1 (p. 352)][PaturiPudlakSaksZane2005], for `k ≥ 3`. -/
@@ -441,15 +429,14 @@ private theorem sum_sub_rpow_eq {a : ℝ} (ha : 0 < a) (ht : 0 ≤ t) (N : ℕ) 
 private theorem integral_sum_sub_rpow {a : ℝ} (ha : 0 < a) (N : ℕ) :
     ∫ t in (0 : ℝ)..1, ∑ i ∈ Finset.range N, (t ^ i - t ^ ((i : ℝ) + a)) =
       ∑ i ∈ Finset.range N, (1 / ((i : ℝ) + 1) - 1 / ((i : ℝ) + a + 1)) := by
-  have hrc : ∀ i : ℕ, Continuous fun t : ℝ => t ^ ((i : ℝ) + a) := fun i =>
-    Real.continuous_rpow_const (by positivity)
-  have hc : ∀ i : ℕ, Continuous fun t : ℝ => t ^ i - t ^ ((i : ℝ) + a) := fun i =>
-    (continuous_pow i).sub (hrc i)
-  rw [intervalIntegral.integral_finsetSum fun i _ => (hc i).intervalIntegrable 0 1]
+  rw [intervalIntegral.integral_finsetSum fun i _ =>
+    (by fun_prop (disch := positivity) : Continuous fun t : ℝ => _).intervalIntegrable 0 1]
   refine Finset.sum_congr rfl fun i _ => ?_
-  have hi : (-1 : ℝ) < (i : ℝ) + a := by linarith [(Nat.cast_nonneg i : (0 : ℝ) ≤ i)]
-  rw [intervalIntegral.integral_sub ((continuous_pow i).intervalIntegrable 0 1)
-      ((hrc i).intervalIntegrable 0 1), integral_pow, integral_rpow (Or.inl hi), Real.one_rpow,
+  have hi : (-1 : ℝ) < (i : ℝ) + a := by linarith [Nat.cast_nonneg (α := ℝ) i]
+  rw [intervalIntegral.integral_sub
+      ((by fun_prop : Continuous fun t : ℝ => t ^ i).intervalIntegrable 0 1)
+      ((by fun_prop (disch := positivity) : Continuous fun t : ℝ => _).intervalIntegrable 0 1),
+    integral_pow, integral_rpow (Or.inl hi), Real.one_rpow,
     Real.zero_rpow (by linarith : (i : ℝ) + a + 1 ≠ 0)]
   simp
 
@@ -463,38 +450,33 @@ private theorem hasSum_integral {a : ℝ} (ha : 0 < a) (ha1 : a ≤ 1) :
   refine (hasSum_iff_tendsto_nat_of_nonneg (fun i => sub_nonneg.2
     (one_div_le_one_div_of_le (by positivity) (by linarith))) _).2 ?_
   refine Tendsto.congr (fun N => integral_sum_sub_rpow ha N) ?_
-  have hmem : ∀ t ∈ uIoc (0 : ℝ) 1, t ∈ Ioc (0 : ℝ) 1 := fun t ht => by
-    rwa [uIoc_of_le zero_le_one] at ht
   refine intervalIntegral.tendsto_integral_filter_of_dominated_convergence (fun _ => 1)
-    (Eventually.of_forall fun N => (continuous_finsetSum _ fun i _ => (continuous_pow i).sub
-      (Real.continuous_rpow_const (by positivity))).aestronglyMeasurable)
+    (Eventually.of_forall fun N => by fun_prop (disch := positivity))
     (Eventually.of_forall fun N => ae_of_all _ fun t ht => ?_) intervalIntegrable_const
     (ae_of_all _ fun t ht => ?_)
-  · obtain ⟨ht0, ht1⟩ := hmem t ht
+  · rw [uIoc_of_le zero_le_one] at ht
+    obtain ⟨ht0, ht1⟩ := ht
     rw [sum_sub_rpow_eq ha ht0.le]
     have hta : t ≤ t ^ a := Real.self_le_rpow_of_le_one ht0.le ht1 ha1
     have hta1 : t ^ a ≤ 1 := Real.rpow_le_one ht0.le ht1 ha.le
-    have hP0 : 0 ≤ ∑ i ∈ Finset.range N, t ^ i :=
-      Finset.sum_nonneg fun i _ => pow_nonneg ht0.le i
-    have hg := geom_sum_mul_neg t N
+    have hP0 : 0 ≤ ∑ i ∈ Finset.range N, t ^ i := Finset.sum_nonneg fun i _ => pow_nonneg ht0.le i
     have hle : (∑ i ∈ Finset.range N, t ^ i) * (1 - t ^ a) ≤
-        (∑ i ∈ Finset.range N, t ^ i) * (1 - t) :=
-      mul_le_mul_of_nonneg_left (by linarith) hP0
+        (∑ i ∈ Finset.range N, t ^ i) * (1 - t) := by gcongr
     rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg hP0 (sub_nonneg.2 hta1))]
-    linarith [pow_nonneg ht0.le N]
-  · obtain ⟨ht0, ht1⟩ := hmem t ht
+    linarith [geom_sum_mul_neg t N, pow_nonneg ht0.le N]
+  · rw [uIoc_of_le zero_le_one] at ht
+    obtain ⟨ht0, ht1⟩ := ht
     rcases ht1.lt_or_eq with ht1 | rfl
     · have h := ((hasSum_geometric_of_lt_one ht0.le ht1).mul_right (1 - t ^ a)).tendsto_sum_nat
       rw [inv_mul_eq_div] at h
-      refine h.congr fun N => ?_
-      rw [sum_sub_rpow_eq ha ht0.le, Finset.sum_mul]
+      exact h.congr fun N => by rw [sum_sub_rpow_eq ha ht0.le, Finset.sum_mul]
     · simp
 
 private theorem sub_one_div_div {a : ℝ} (ha : 0 < a) (j : ℕ) :
     (1 / ((j : ℝ) + 1) - 1 / ((j : ℝ) + a + 1)) / a = 1 / (((j : ℝ) + 1) * ((j : ℝ) + 1 + a)) := by
-  have hj : (0 : ℝ) < (j : ℝ) + 1 := by positivity
-  have hja : (0 : ℝ) < (j : ℝ) + a + 1 := by positivity
-  have hja' : (0 : ℝ) < (j : ℝ) + 1 + a := by positivity
+  have : (0 : ℝ) < (j : ℝ) + 1 := by positivity
+  have : (0 : ℝ) < (j : ℝ) + a + 1 := by positivity
+  have : (0 : ℝ) < (j : ℝ) + 1 + a := by positivity
   field_simp
   ring
 

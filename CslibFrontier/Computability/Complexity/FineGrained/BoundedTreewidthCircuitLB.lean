@@ -201,9 +201,6 @@ private theorem computableInPolyTime_headerCheck {γ : Type} {encIn : γ ↪ Lis
     (ComputableInPolyTime.binary_lt' (ComputableInPolyTime.snd encIn encNat)
       (hglenB.comp (ComputableInPolyTime.fst encIn encNat)))
     ComputableInPolyTime.id' hcut
-  have hc2 : ComputableInPolyTime (fun a => decide ((code a).2.length = 1)) encIn encBool :=
-    (ComputableInPolyTime.unary_beq ((ComputableInPolyTime.length encNat).comp houts)
-      (ComputableInPolyTime.const 1)).of_enc_eq fun _ => congrArg encBool (by simp [BEq.beq])
   have hc3 := ComputableInPolyTime.binary_lt' hout0
     (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.unary_add' hr hglen))
   have hc4 : ComputableInPolyTime (fun a => decide ((code a).1.length ≤ cfg.sizeBudget (x a)))
@@ -214,12 +211,7 @@ private theorem computableInPolyTime_headerCheck {γ : Type} {encIn : γ ↪ Lis
     (ComputableInPolyTime.unary_le.comp
       (((ComputableInPolyTime.length encNat).comp hcut).prod (hcut_pt.comp hx))).of_enc_eq
       fun _ => rfl
-  exact ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.bool_and'
-        (ComputableInPolyTime.bool_and'
-          (ComputableInPolyTime.bool_and'
-            (ComputableInPolyTime.bool_and' hck hc2) hc3) hc4) hc5) hall) hdepOk
+  polytime
 
 private theorem computableInPolyTime_headerToCNFs (cfg : CutBudgetCfg) :
     ComputableInPolyTime (fun p : List Bool × List Bool => cfg.headerToCNFs p.1 p.2)
@@ -318,56 +310,36 @@ private theorem headerToCNFs_complete (cfg : CutBudgetCfg) (hK1 : 1 ≤ cfg.K_de
   have hcut_iff : ∀ j : Fin W.size, j.val ∈ cut ↔ j ∈ Cut := fun j => by
     simp only [cut, List.mem_map, Finset.mem_toList]
     exact ⟨fun ⟨k, hk, hkj⟩ => (Fin.ext hkj) ▸ hk, fun hj => ⟨j, hj, rfl⟩⟩
-  have hcut_len : cut.length = Cut.card := by simp [cut]
   have hcut_lt : ∀ c ∈ cut, c < W.size := fun c hc => by
     obtain ⟨j, -, rfl⟩ := List.mem_map.mp hc
     exact j.isLt
-  have hlen_W : W.code.1.length = W.size := Circuit.length_code_fst W
-  have hdep_ok : (buildDepTable cfg.K_dep cfg.K_chk
-      (packedWidthR (cfg.spec.layout x) cfg.spec.D.pairs.length) W.code.1 cut).1 = true :=
+  have hdep_ok :=
     (buildDepTable_fst_eq_true_iff cfg.K_dep cfg.K_chk hK1 hK W cut Cut hcut_iff).mpr
       ⟨hres_bd, hchk_bd⟩
   let hdr : List Bool := encProd encFullCode (encList encNat) (W.code, cut)
   have hhdr_len : hdr.length ≤ cfg.headerCap x := by
     have h1 := length_encCode_fullOp2_le W hW_sz
     have h2 : (encList encNat cut).length ≤
-        cfg.cutBudget x * (2 * (Nat.size (cfg.sizeBudget x) + 1) + 1) := by
-      refine (length_encList_le encNat cut (b := Nat.size (cfg.sizeBudget x) + 1)
-        fun c hc => ?_).trans (Nat.mul_le_mul_right _ (hcut_len.trans_le hCut_card))
-      rw [length_encNat_eq_size]
-      exact (Nat.size_le_size ((hcut_lt c hc).le.trans hW_sz)).trans (Nat.le_succ _)
+        cfg.cutBudget x * (2 * (Nat.size (cfg.sizeBudget x) + 1) + 1) :=
+      (length_encList_le encNat cut (b := Nat.size (cfg.sizeBudget x) + 1) fun c hc => by
+        rw [length_encNat_eq_size]
+        exact (Nat.size_le_size ((hcut_lt c hc).le.trans hW_sz)).trans (Nat.le_succ _)).trans
+        (Nat.mul_le_mul_right _ ((by simp [cut] : cut.length = Cut.card).trans_le hCut_card))
     dsimp only [hdr, CutBudgetCfg.headerCap]
     rw [length_encProd]
-    dsimp only
-    change 2 * (Circuit.encCode encFullOp2 W.code).length + 1 + _ ≤ _
-    omega
-  have hvalCode :
-      (codeCheck (fullSignature 2 Bool) (packedWidthR (cfg.spec.layout x) cfg.spec.D.pairs.length)
-          W.code.1 &&
-        decide (W.code.2.length = 1) &&
-        decide (W.code.2.getD 0 0 <
-          packedWidthR (cfg.spec.layout x) cfg.spec.D.pairs.length + W.code.1.length)) = true :=
-    (validRawFullCode_iff (packedWidthR (cfg.spec.layout x) cfg.spec.D.pairs.length) W.code).mpr
-      (by simp [Circuit.ofCode_code])
+    exact Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 2 h1) 1) h2
   have hsome : cfg.headerToCNFs x hdr =
       some (allBranchCNFsOfSpec cfg.K_dep cfg.K_chk cfg.spec x W.code cut) := by
-    unfold CutBudgetCfg.headerToCNFs
-    rw [partialDecoderHeader.decode_enc (W.code, cut)]
-    have hcond :
-        (codeCheck (fullSignature 2 Bool) (packedWidthR (cfg.spec.layout x) cfg.spec.D.pairs.length)
-            W.code.1 &&
-          decide (W.code.2.length = 1) &&
-          decide (W.code.2.getD 0 0 <
-            packedWidthR (cfg.spec.layout x) cfg.spec.D.pairs.length + W.code.1.length) &&
-          decide (W.code.1.length ≤ cfg.sizeBudget x) &&
-          decide (cut.length ≤ cfg.cutBudget x) &&
-          cut.all (fun c => decide (c < W.code.1.length)) &&
-          (buildDepTable cfg.K_dep cfg.K_chk
-            (packedWidthR (cfg.spec.layout x) cfg.spec.D.pairs.length) W.code.1 cut).1) = true := by
-      simp only [hvalCode, Bool.true_and, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
-      exact ⟨⟨⟨hlen_W.trans_le hW_sz, hcut_len.trans_le hCut_card⟩,
-        fun c hc => hlen_W ▸ hcut_lt c hc⟩, hdep_ok⟩
-    simp only [hcond, ↓reduceIte]
+    have hvalCode :=
+      (validRawFullCode_iff (packedWidthR (cfg.spec.layout x) cfg.spec.D.pairs.length) W.code).mpr
+        (by simp [Circuit.ofCode_code])
+    have hlen_W := Circuit.length_code_fst W
+    simp only [CutBudgetCfg.headerToCNFs, hdr, partialDecoderHeader.decode_enc, hvalCode,
+      Bool.true_and, ite_eq_left_iff, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
+    intro hne
+    exact absurd ⟨⟨⟨hlen_W.trans_le hW_sz,
+      (by simp [cut] : cut.length = Cut.card).trans_le hCut_card⟩,
+      fun c hc => hlen_W ▸ hcut_lt c hc⟩, hdep_ok⟩ hne
   exact ⟨hdr, allBranchCNFsOfSpec cfg.K_dep cfg.K_chk cfg.spec x W.code cut, hhdr_len, hsome,
     (allBranchCNFsOfSpec_spec cfg.K_dep cfg.K_chk hK1 hK cfg.spec x W cut hcut_lt hdep_ok).2.mp
       hsat⟩
@@ -392,11 +364,7 @@ private theorem foldl_verifyStreamStep_length_le (ℓ_u : CNF ℕ → ℕ) (V_u 
     rw [List.foldl_cons]
     refine (ih _).trans ?_
     dsimp only [verifyStreamStep]
-    split_ifs
-    · exact length_dropDelimited_le st.2
-    · exact Nat.zero_le _
-    · exact Nat.zero_le _
-    · exact Nat.zero_le _
+    split_ifs <;> first | exact length_dropDelimited_le st.2 | exact Nat.zero_le _
 
 private theorem foldl_verifyStreamStep_sound (ℓ_u : CNF ℕ → ℕ) (V_u : CNF ℕ × List Bool → Bool)
     (cnfs : List (CNF ℕ)) (st : Bool × List Bool)
@@ -455,24 +423,20 @@ private theorem exists_lin_bound_encNat_pair {T S : ℕ × ℕ → ℕ}
   obtain ⟨C_sz, hC_sz⟩ := exists_pow_length_encNat_le D
   refine ⟨(Ct + Cs) * (3 ^ D * C_sz), fun a b => ?_⟩
   have hpair : (encProd encNat encNat (a, b)).length + 1 ≤ 3 * ((encNat (max a b)).length + 1) := by
-    have ha : (encNat a).length ≤ (encNat (max a b)).length := by
-      simp only [length_encNat_eq_size]
-      exact Nat.size_le_size (le_max_left a b)
-    have hb : (encNat b).length ≤ (encNat (max a b)).length := by
-      simp only [length_encNat_eq_size]
-      exact Nat.size_le_size (le_max_right a b)
-    enc_len
-  have hpow : ((encProd encNat encNat (a, b)).length + 1) ^ D ≤ 3 ^ D * C_sz * (a + b + 1) :=
-    calc ((encProd encNat encNat (a, b)).length + 1) ^ D
-        ≤ (3 * ((encNat (max a b)).length + 1)) ^ D := Nat.pow_le_pow_left hpair D
-      _ = 3 ^ D * ((encNat (max a b)).length + 1) ^ D := Nat.mul_pow _ _ _
-      _ ≤ 3 ^ D * (C_sz * (max a b + 1)) := Nat.mul_le_mul_left _ (hC_sz (max a b))
-      _ = 3 ^ D * C_sz * (max a b + 1) := by ring
-      _ ≤ 3 ^ D * C_sz * (a + b + 1) := Nat.mul_le_mul_left _ (by omega)
-  have h1 := (hTt (a, b)).trans (Nat.mul_le_mul (Nat.le_add_right Ct Cs)
-    (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left dt ds)))
-  have h2 := (hSs (a, b)).trans (Nat.mul_le_mul (Nat.le_add_left Cs Ct)
-    (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right dt ds)))
+    have ha := Nat.size_le_size (le_max_left a b)
+    have hb := Nat.size_le_size (le_max_right a b)
+    enc_len [length_encNat_eq_size]
+  have hpow : ((encProd encNat encNat (a, b)).length + 1) ^ D ≤ 3 ^ D * C_sz * (a + b + 1) := calc
+    _ ≤ (3 * ((encNat (max a b)).length + 1)) ^ D := by gcongr
+    _ = 3 ^ D * ((encNat (max a b)).length + 1) ^ D := Nat.mul_pow _ _ _
+    _ ≤ 3 ^ D * (C_sz * (max a b + 1)) := by gcongr; exact hC_sz (max a b)
+    _ ≤ 3 ^ D * C_sz * (a + b + 1) := by rw [Nat.mul_assoc]; gcongr; omega
+  have h1 : T (a, b) ≤ (Ct + Cs) * ((encProd encNat encNat (a, b)).length + 1) ^ D :=
+    (hTt (a, b)).trans (Nat.mul_le_mul (Nat.le_add_right Ct Cs)
+      (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left dt ds)))
+  have h2 : S (a, b) ≤ (Ct + Cs) * ((encProd encNat encNat (a, b)).length + 1) ^ D :=
+    (hSs (a, b)).trans (Nat.mul_le_mul (Nat.le_add_left Cs Ct)
+      (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right dt ds)))
   exact ⟨h1.trans ((Nat.mul_le_mul_left _ hpow).trans_eq (by ring)),
     h2.trans ((Nat.mul_le_mul_left _ hpow).trans_eq (by ring))⟩
 
@@ -551,23 +515,15 @@ private theorem computableInO_verifyStreamStep
       (by simp only [verifyStreamStep, decide_eq_true_eq, Function.comp_apply])
   refine ⟨K_eq + 50, hstepO.mono_le (fun ⟨⟨acc, rem⟩, φ⟩ => ?_) (fun ⟨⟨acc, rem⟩, φ⟩ => ?_)⟩
   all_goals
-    have hstep_len : (encStep ((acc, rem), φ)).length = 2 * rem.length + (encCNF φ).length + 7 := by
-      dsimp only [encStep, encSt]
-      rw [length_encProd, length_encProd]
-      simp only [encBool_apply, List.length_singleton, encBits_apply]
-      omega
+    have hstep_len : (encProd encSt encCNF ((acc, rem), φ)).length =
+        2 * rem.length + (encCNF φ).length + 7 := by enc_len [encSt]
     have hunf_le := length_undelimit_le rem
     obtain ⟨hT_q, hS_q⟩ := hTeq_lin (undelimit rem).length (ℓ_u φ)
-    have hT_q' := hT_q.trans (Nat.mul_le_mul_left K_eq
-      (by omega : (undelimit rem).length + ℓ_u φ + 1 ≤ rem.length + ℓ_u φ + 1))
-    have hS_q' := hS_q.trans (Nat.mul_le_mul_left K_eq
-      (by omega : (undelimit rem).length + ℓ_u φ + 1 ≤ rem.length + ℓ_u φ + 1))
+    have hmul := Nat.mul_le_mul_left K_eq
+      (by omega : (undelimit rem).length + ℓ_u φ + 1 ≤ rem.length + ℓ_u φ + 1)
     dsimp only [Function.comp_apply]
-    change _ ≤ _
-    rw [show (encProd encSt encCNF ((acc, rem), φ)).length = (encStep ((acc, rem), φ)).length
-      from rfl]
     simp only [decide_eq_true_eq]
-    split_ifs <;> nlinarith only [hstep_len, hunf_le, hT_q', hS_q']
+    split_ifs <;> nlinarith only [hstep_len, hunf_le, hT_q.trans hmul, hS_q.trans hmul]
 
 attribute [local irreducible] ComputableInOWithOutput in
 private theorem computableInO_optCnfsOfHeader (cfg : CutBudgetCfg) :
@@ -611,41 +567,40 @@ private theorem computableInO_optCnfsOfHeader (cfg : CutBudgetCfg) :
   let P_opt (n : ℕ) : ℕ :=
     8 * (2 * n + 1) + Ccap_t * (n + 1) ^ dcap_t + (K_le + 1) * (Ccap_v * (n + 1) ^ dcap_v + 1) +
       Ch_t * (H_poly n + 1) ^ dh_t + 4
-  have hE_mono {a b : ℕ} (hab : a ≤ b) : E_max a ≤ E_max b := by
-    dsimp only [E_max, H_poly]
-    gcongr
-  have hP_mono {a b : ℕ} (hab : a ≤ b) : P_opt a ≤ P_opt b := by
-    dsimp only [P_opt, H_poly]
-    gcongr
   have hH_poly : PolynomiallyBounded H_poly := by
     dsimp only [H_poly]
-    fun_prop
-  have hE_poly : PolynomiallyBounded E_max := by
-    dsimp only [E_max]
-    fun_prop
-  have hP_poly : PolynomiallyBounded P_opt := by
-    dsimp only [P_opt]
     fun_prop
   have hcap_le_x (x : List Bool) : cfg.headerCap x ≤ Ccap_v * (x.length + 1) ^ dcap_v := by
     simpa only [encBits_apply] using hcap_val x
   have hhdr_enc_le (x hdr : List Bool) (hle : hdr.length ≤ cfg.headerCap x) :
       (encProd encBits encBits (x, hdr)).length ≤ H_poly x.length := by
     have hc := hcap_le_x x
-    dsimp only [H_poly]
-    enc_len
+    enc_len [H_poly]
   have hhdr_cnfs (x hdr : List Bool) (cnfs : List (CNF ℕ))
       (hle : hdr.length ≤ cfg.headerCap x) (hsome : cfg.headerToCNFs x hdr = some cnfs) :
       (encList encCNF cnfs).length ≤ E_max x.length := by
-    have h1 : (encOption (encList encCNF) (cfg.headerToCNFs x hdr)).length ≤
-        Ch_o * ((encProd encBits encBits (x, hdr)).length + 1) ^ d_out := hCh_o (x, hdr)
+    have h1 := hCh_o (x, hdr)
+    dsimp only at h1
     rw [hsome, encOption_some, List.length_cons] at h1
     have h2 := hhdr_enc_le x hdr hle
-    have h3 := h1.trans
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right h2 1) d_out))
+    have h3 : (encList encCNF cnfs).length + 1 ≤ Ch_o * (H_poly x.length + 1) ^ d_out :=
+      h1.trans (by gcongr)
     dsimp only [E_max]
     omega
-  refine ⟨Ccap_v, dcap_v, K_le + 8, E_max, P_opt, _, _, hE_poly, hE_mono,
-    hP_poly, hP_mono, hcap_le_x, hhdr_cnfs, fun p => ?_, hoptO, fun p => ?_⟩
+  refine ⟨Ccap_v, dcap_v, K_le + 8, E_max, P_opt, _, _,
+    by
+      dsimp only [E_max]
+      fun_prop,
+    fun hab => by
+      dsimp only [E_max, H_poly]
+      gcongr,
+    by
+      dsimp only [P_opt]
+      fun_prop,
+    fun hab => by
+      dsimp only [P_opt, H_poly]
+      gcongr,
+    hcap_le_x, hhdr_cnfs, fun p => ?_, hoptO, fun p => ?_⟩
   · cases hc : cfg.optCnfsOfHeader p with
     | none => simp [encList_nil, E_max]
     | some cs =>
@@ -668,10 +623,9 @@ private theorem computableInO_optCnfsOfHeader (cfg : CutBudgetCfg) :
           else (encXW p).length) ≤
         2 * (encXW p).length + Ch_t * (H_poly n + 1) ^ dh_t := by
       split_ifs with hle
-      · have h2 : (encProd encBits encBits (p.1, undelimit p.2)).length ≤ H_poly n :=
-          hhdr_enc_le p.1 (undelimit p.2) (of_decide_eq_true hle)
-        have h3 := (hTh_le (p.1, undelimit p.2)).trans
-          (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right h2 1) dh_t))
+      · have h2 := hhdr_enc_le p.1 (undelimit p.2) (of_decide_eq_true hle)
+        have h3 : Th (p.1, undelimit p.2) ≤ Ch_t * (H_poly n + 1) ^ dh_t :=
+          (hTh_le _).trans (by gcongr)
         omega
       · omega
     dsimp only [Function.comp_apply, P_opt, encXW] at hxw hTh_if ⊢
@@ -692,25 +646,14 @@ private theorem verifyHeaderAndStream_T_unsat_le (cfg : CutBudgetCfg)
       ⌈(c_u : ℝ) * ((2 : ℝ) ^ (δ *
         (((cfg.spec.layout x).τ + 3 * cfg.cutBudget x : ℕ) : ℝ)) *
         ((E_max x.length : ℝ) + 1) ^ e_u) + c_u⌉₊ := by
-  have hnv := ((headerToCNFs_sound cfg hK1 hK x hdr cnfs hsome).1 φ hφ).2
-  have hlen_φ := (length_le_encList_of_mem encCNF hφ).trans henc
-  have hmono :
-      (c_u : ℝ) * ((2 : ℝ) ^ (δ * (φ.numVars : ℝ)) * (((encCNF φ).length : ℝ) + 1) ^ e_u) + c_u ≤
-      (c_u : ℝ) * ((2 : ℝ) ^ (δ *
-        (((cfg.spec.layout x).τ + 3 * cfg.cutBudget x : ℕ) : ℝ)) *
-        ((E_max x.length : ℝ) + 1) ^ e_u) + c_u := by
-    have h1 : (φ.numVars : ℝ) ≤ (((cfg.spec.layout x).τ + 3 * cfg.cutBudget x : ℕ) : ℝ) := by
-      exact_mod_cast hnv
-    have h2 : ((encCNF φ).length : ℝ) ≤ (E_max x.length : ℝ) := by exact_mod_cast hlen_φ
-    have h12 : (1 : ℝ) ≤ 2 := by norm_num
-    gcongr
-  have hstep : (((encCNF φ).length + Tℓ φ + Tv (φ, u) : ℕ) : ℝ) ≤
-      (c_u : ℝ) * ((2 : ℝ) ^ (δ *
-        (((cfg.spec.layout x).τ + 3 * cfg.cutBudget x : ℕ) : ℝ)) *
-        ((E_max x.length : ℝ) + 1) ^ e_u) + c_u := by
-    rw [Nat.cast_add, Nat.cast_add]
-    exact (ht_u φ u hu).trans hmono
-  exact_mod_cast hstep.trans (Nat.le_ceil _)
+  have hnv : (φ.numVars : ℝ) ≤ (((cfg.spec.layout x).τ + 3 * cfg.cutBudget x : ℕ) : ℝ) := by
+    exact_mod_cast ((headerToCNFs_sound cfg hK1 hK x hdr cnfs hsome).1 φ hφ).2
+  have hlen_φ : ((encCNF φ).length : ℝ) ≤ (E_max x.length : ℝ) := by
+    exact_mod_cast (length_le_encList_of_mem encCNF hφ).trans henc
+  have h12 : (1 : ℝ) ≤ 2 := by norm_num
+  refine Nat.cast_le (α := ℝ) |>.mp (le_trans ?_ (Nat.le_ceil _))
+  push_cast at hnv ⊢
+  exact (ht_u φ u hu).trans (by gcongr)
 
 private theorem verifyHeaderAndStream_fold_mul_le {K_st c_ℓ_len lenW E T lenCs encCs : ℕ}
     (hlen : lenCs ≤ E) (henc : encCs ≤ E) :
@@ -718,9 +661,7 @@ private theorem verifyHeaderAndStream_fold_mul_le {K_st c_ℓ_len lenW E T lenCs
       (K_st * (c_ℓ_len + 3) + 4) * (E + 1) * (lenW + E + T + 1) := by
   have h1 : lenW + E + (c_ℓ_len + 2) * (T + 1) + 1 ≤ (c_ℓ_len + 3) * (lenW + E + T + 1) := by
     nlinarith
-  have h2 : K_st * (lenW + E + (c_ℓ_len + 2) * (T + 1) + 1) ≤
-      K_st * (c_ℓ_len + 3) * (lenW + E + T + 1) :=
-    (Nat.mul_le_mul_left K_st h1).trans_eq (by ring)
+  have h2 := Nat.mul_le_mul_left K_st h1
   have hR : K_st * (lenW + E + (c_ℓ_len + 2) * (T + 1) + 1) + (lenW + 3) + encCs ≤
       (K_st * (c_ℓ_len + 3) + 4) * (lenW + E + T + 1) := by nlinarith only [h2, henc]
   exact (Nat.mul_le_mul (Nat.add_le_add_right hlen 1) hR).trans_eq (by ring)
@@ -836,13 +777,11 @@ private theorem computableInO_verifyHeaderAndStream (cfg : CutBudgetCfg)
   have hℓ_bd_hdr (x hdr : List Bool) (cnfs : List (CNF ℕ))
       (hle : hdr.length ≤ cfg.headerCap x) (hsome : cfg.headerToCNFs x hdr = some cnfs)
       (φ : CNF ℕ) (hφ : φ ∈ cnfs) : ℓ_u φ ≤ c_ℓ_len * (T_unsat x + 1) := by
-    have h1 : Tℓ φ ≤ T_unsat x := by
-      have := hT_unsat_hdr x hdr cnfs hle hsome φ hφ
-        (List.replicate (ℓ_u φ) false) List.length_replicate
-      omega
+    have h1 := hT_unsat_hdr x hdr cnfs hle hsome φ hφ
+      (List.replicate (ℓ_u φ) false) List.length_replicate
     have h2 : ℓ_u φ ≤ c_ℓ_len * (Tℓ φ + 1) := by
       simpa only [encUnary_apply, List.length_replicate] using hℓ_len φ
-    exact h2.trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right h1 1))
+    exact h2.trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right (by omega) 1))
   let R_fold (p : List Bool × List Bool) : ℕ :=
     K_st * (p.2.length + E_max p.1.length + (c_ℓ_len + 2) * (T_unsat p.1 + 1) + 1)
   have hfold_step := verifyHeaderAndStream_fold_step_le cfg K_st c_ℓ_len
@@ -858,8 +797,7 @@ private theorem computableInO_verifyHeaderAndStream (cfg : CutBudgetCfg)
       have hst := (foldl_verifyStreamStep_length_le ℓ_u V_u
         (((cfg.optCnfsOfHeader p).getD []).take i)
         (true, dropDelimited p.2)).trans (length_dropDelimited_le p.2)
-      dsimp only [encSt]
-      enc_len
+      enc_len [encSt]
   have hV_mainO := (((ComputableInDegree.isSome (encList encCNF)).inO_one.comp hoptO).ite
     hfoldO.fst' (ComputableInOWithOutput.const (encMid := encBool) false)).of_enc_eq
     (g := cfg.verifyHeaderAndStream ℓ_u V_u) fun p =>
@@ -867,11 +805,11 @@ private theorem computableInO_verifyHeaderAndStream (cfg : CutBudgetCfg)
   let P_ver (n : ℕ) : ℕ :=
     2 * P_opt n + 4 * (2 * n + 1) + E_max n + Coe_t * (E_max n + 2) ^ doe_t + 6
   let C_ver : ℕ := 2 * K_opt + K_st * (c_ℓ_len + 3) + 12
-  have hP_ver_poly : PolynomiallyBounded P_ver := by
-    dsimp only [P_ver]
-    fun_prop
-  refine ⟨Ccap_v, dcap_v, c_ℓ_len, C_ver, E_max, P_ver, _, _, hE_poly, hE_mono, hP_ver_poly,
-    fun {a b} hab => by
+  refine ⟨Ccap_v, dcap_v, c_ℓ_len, C_ver, E_max, P_ver, _, _, hE_poly, hE_mono,
+    by
+      dsimp only [P_ver]
+      fun_prop,
+    fun hab => by
       have := hP_opt_mono hab
       have := hE_mono hab
       dsimp only [P_ver]
@@ -882,25 +820,26 @@ private theorem computableInO_verifyHeaderAndStream (cfg : CutBudgetCfg)
     simp only [encXW, n, length_encProd, encBits_apply]
   have hTopt := hT_opt_le p
   have hopt_enc : (encOption (encList encCNF) (cfg.optCnfsOfHeader p)).length ≤ E_max n + 1 := by
-    have hc : (encList encCNF ((cfg.optCnfsOfHeader p).getD [])).length ≤ E_max n := hcnfs_enc_bd p
+    have hc := hcnfs_enc_bd p
     cases h : cfg.optCnfsOfHeader p with
     | none => simp [encOption_none]
     | some cs =>
       rw [h, Option.getD_some] at hc
       rw [encOption_some, List.length_cons]
+      dsimp only [n]
       omega
   have hToe_bd : Toe (cfg.optCnfsOfHeader p) ≤ Coe_t * (E_max n + 2) ^ doe_t :=
-    (hToe_le _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) doe_t))
+    (hToe_le _).trans
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hopt_enc 1) _))
   have hcnfs_len := (SizedListEncoding.length_le (encA := encCNF) (encL := encList encCNF)
     ((cfg.optCnfsOfHeader p).getD [])).trans (hcnfs_enc_bd p)
   have hfold_mul := verifyHeaderAndStream_fold_mul_le (K_st := K_st) (c_ℓ_len := c_ℓ_len)
     (lenW := p.2.length) (T := T_unsat p.1) hcnfs_len (hcnfs_enc_bd p)
   have hlin_mul : 2 * (K_opt * p.2.length) + 8 * p.2.length ≤
-      (2 * K_opt + 8) * (E_max n + 1) * (p.2.length + E_max n + T_unsat p.1 + 1) :=
-    (by ring : 2 * (K_opt * p.2.length) + 8 * p.2.length = (2 * K_opt + 8) * p.2.length) ▸
-      (Nat.mul_le_mul_left (2 * K_opt + 8)
-        (by nlinarith : p.2.length ≤ (E_max n + 1) * (p.2.length + E_max n + T_unsat p.1 + 1))
-      ).trans_eq (by ring)
+      (2 * K_opt + 8) * (E_max n + 1) * (p.2.length + E_max n + T_unsat p.1 + 1) := by
+    have h1 : p.2.length ≤ (E_max n + 1) * (p.2.length + E_max n + T_unsat p.1 + 1) := by nlinarith
+    have := Nat.mul_le_mul_left (2 * K_opt + 8) h1
+    linarith
   have hC_split : C_ver * (E_max n + 1) * (p.2.length + E_max n + T_unsat p.1 + 1) =
       (2 * K_opt + 8) * (E_max n + 1) * (p.2.length + E_max n + T_unsat p.1 + 1) +
       (K_st * (c_ℓ_len + 3) + 4) * (E_max n + 1) * (p.2.length + E_max n + T_unsat p.1 + 1) := by
@@ -919,30 +858,23 @@ private theorem T_unsat_rpow_le {M C₀ c_u e_u : ℕ} {δ : ℝ} (hM : 4 ≤ M)
       (((c_u * 2 ^ C₀ + c_u + 1) * (E + 1) ^ e_u + 1 : ℕ) : ℝ) *
         (2 : ℝ) ^ ((1 - 2 / (M : ℝ)) * (n : ℝ)) := by
   have hpow_le : (2 : ℝ) ^ (δ * (V : ℝ)) ≤
-      (2 : ℝ) ^ (C₀ : ℝ) * (2 : ℝ) ^ ((1 - 2 / (M : ℝ)) * (n : ℝ)) := by
-    rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2), add_comm]
+      (2 : ℝ) ^ C₀ * (2 : ℝ) ^ ((1 - 2 / (M : ℝ)) * (n : ℝ)) := by
+    rw [← Real.rpow_natCast, ← Real.rpow_add (by norm_num : (0 : ℝ) < 2), add_comm]
     exact Real.rpow_le_rpow_of_exponent_le (by norm_num) hrate
-  have h2pow_ge1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((1 - 2 / (M : ℝ)) * (n : ℝ)) := by
-    refine Real.one_le_rpow (by norm_num) (mul_nonneg ?_ (Nat.cast_nonneg _))
-    have hdiv : (2 : ℝ) / (M : ℝ) ≤ 1 := (div_le_one (by cast_linarith)).mpr (by cast_linarith)
-    linarith
+  have h2pow_ge1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((1 - 2 / (M : ℝ)) * (n : ℝ)) :=
+    Real.one_le_rpow (by norm_num) <| mul_nonneg
+      (sub_nonneg.mpr ((div_le_one (by cast_linarith)).mpr (by cast_linarith))) (Nat.cast_nonneg _)
   have hE_ge1 : (1 : ℝ) ≤ ((E : ℝ) + 1) ^ e_u :=
     one_le_pow₀ (by linarith [Nat.cast_nonneg (α := ℝ) E])
-  have hceil_le : ((⌈(c_u : ℝ) * ((2 : ℝ) ^ (δ * (V : ℝ)) * ((E : ℝ) + 1) ^ e_u) + c_u⌉₊ : ℕ) : ℝ) ≤
-      ((c_u : ℝ) * ((2 : ℝ) ^ (δ * (V : ℝ)) * ((E : ℝ) + 1) ^ e_u) + c_u) + 1 :=
-    (Nat.ceil_lt_add_one (by positivity)).le
-  have h2C0 : (2 : ℝ) ^ (C₀ : ℝ) = (2 : ℝ) ^ C₀ := Real.rpow_natCast 2 C₀
+  have hceil_le := (Nat.ceil_lt_add_one
+    (by positivity : 0 ≤ (c_u : ℝ) * ((2 : ℝ) ^ (δ * (V : ℝ)) * ((E : ℝ) + 1) ^ e_u) + c_u)).le
   have hstep1 : (c_u : ℝ) * ((2 : ℝ) ^ (δ * (V : ℝ)) * ((E : ℝ) + 1) ^ e_u) ≤
-      (c_u : ℝ) * (2 : ℝ) ^ C₀ * ((E : ℝ) + 1) ^ e_u * (2 : ℝ) ^ ((1 - 2 / (M : ℝ)) * (n : ℝ)) := by
-    rw [← h2C0]
-    have := mul_le_mul_of_nonneg_left
-      (mul_le_mul_of_nonneg_right hpow_le (by positivity : 0 ≤ ((E : ℝ) + 1) ^ e_u))
-      (Nat.cast_nonneg c_u)
-    linarith
-  have hstep2 : (c_u : ℝ) + 1 ≤ ((c_u : ℝ) + 1) * ((E : ℝ) + 1) ^ e_u *
-      (2 : ℝ) ^ ((1 - 2 / (M : ℝ)) * (n : ℝ)) := by
-    have : (1 : ℝ) ≤ ((E : ℝ) + 1) ^ e_u * (2 : ℝ) ^ ((1 - 2 / (M : ℝ)) * (n : ℝ)) := by nlinarith
-    nlinarith
+      (c_u : ℝ) * ((2 : ℝ) ^ C₀ * (2 : ℝ) ^ ((1 - 2 / (M : ℝ)) * (n : ℝ)) *
+        ((E : ℝ) + 1) ^ e_u) := by gcongr
+  have hstep2 : (c_u : ℝ) + 1 ≤
+      ((c_u : ℝ) + 1) * ((E : ℝ) + 1) ^ e_u * (2 : ℝ) ^ ((1 - 2 / (M : ℝ)) * (n : ℝ)) := by
+    have := one_le_mul_of_one_le_of_one_le hE_ge1 h2pow_ge1
+    nlinarith [Nat.cast_nonneg (α := ℝ) c_u]
   cast_nlinarith
 
 private theorem poly_mul_rpow_le_two_pow {M Q₀ n : ℕ} (hM : 4 ≤ M)
@@ -951,27 +883,20 @@ private theorem poly_mul_rpow_le_two_pow {M Q₀ n : ℕ} (hM : 4 ≤ M)
     (P n : ℝ) * (2 : ℝ) ^ ((1 - 2 / (M : ℝ)) * (n : ℝ)) ≤ ((2 ^ (n - n / M) : ℕ) : ℝ) := by
   have hq_ge : Q₀ ≤ n / (2 * M) :=
     (Nat.le_div_iff_mul_le (by omega)).mpr (by rw [Nat.mul_comm]; exact hn)
-  have hn_le : n ≤ 2 * M * (n / (2 * M) + 1) := (Nat.lt_mul_div_succ n (by omega : 0 < 2 * M)).le
   have hP_lt : P n ≤ 2 ^ (n / M) :=
-    ((hP_mono hn_le).trans (hQ₀ _ hq_ge).le).trans
+    ((hP_mono (Nat.lt_mul_div_succ n (by omega : 0 < 2 * M)).le).trans (hQ₀ _ hq_ge).le).trans
       (Nat.pow_le_pow_right Nat.one_lt_two.le (Nat.div_le_div_left (by omega) (by omega)))
   have hexp_le : (1 - 2 / (M : ℝ)) * (n : ℝ) + ((n / M : ℕ) : ℝ) ≤ ((n - n / M : ℕ) : ℝ) := by
-    have hdivR : ((n / M : ℕ) : ℝ) ≤ (n : ℝ) / (M : ℝ) := by
-      rw [le_div_iff₀ (by positivity)]
-      exact_mod_cast (mul_comm (n / M) M ▸ Nat.mul_div_le n M)
+    have hdivR : ((n / M : ℕ) : ℝ) ≤ (n : ℝ) / (M : ℝ) := Nat.cast_div_le
     rw [Nat.cast_sub (Nat.div_le_self n M)]
     have : (1 - 2 / (M : ℝ)) * (n : ℝ) = (n : ℝ) - 2 * ((n : ℝ) / (M : ℝ)) := by ring
     linarith
   calc (P n : ℝ) * (2 : ℝ) ^ ((1 - 2 / (M : ℝ)) * (n : ℝ))
-      ≤ ((2 ^ (n / M) : ℕ) : ℝ) * (2 : ℝ) ^ ((1 - 2 / (M : ℝ)) * (n : ℝ)) :=
-        mul_le_mul_of_nonneg_right (by exact_mod_cast hP_lt) (by positivity)
+      ≤ ((2 ^ (n / M) : ℕ) : ℝ) * (2 : ℝ) ^ ((1 - 2 / (M : ℝ)) * (n : ℝ)) := by gcongr
     _ = (2 : ℝ) ^ ((1 - 2 / (M : ℝ)) * (n : ℝ) + ((n / M : ℕ) : ℝ)) := by
-        rw [Real.rpow_add (by norm_num : (0 : ℝ) < 2), mul_comm, Real.rpow_natCast]
-        norm_cast
+        rw [Real.rpow_add (by norm_num : (0 : ℝ) < 2), mul_comm, Real.rpow_natCast]; norm_cast
     _ ≤ (2 : ℝ) ^ ((n - n / M : ℕ) : ℝ) := Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp_le
-    _ = ((2 ^ (n - n / M) : ℕ) : ℝ) := by
-        rw [Real.rpow_natCast]
-        norm_cast
+    _ = ((2 ^ (n - n / M) : ℕ) : ℝ) := by rw [Real.rpow_natCast]; norm_cast
 
 private theorem poly_mul_two_pow_sub_le {M Q₀ n : ℕ} (hM : 4 ≤ M)
     {P : ℕ → ℕ} (hP_mono : ∀ {a b}, a ≤ b → P a ≤ P b)
@@ -979,14 +904,14 @@ private theorem poly_mul_two_pow_sub_le {M Q₀ n : ℕ} (hM : 4 ≤ M)
     P n * 2 ^ (n - n / M) ≤ 2 ^ (n - n / (2 * M)) := by
   have hq_ge : Q₀ ≤ n / (2 * M) :=
     (Nat.le_div_iff_mul_le (by omega)).mpr (by rw [Nat.mul_comm]; exact hn)
-  have hn_le : n ≤ 2 * M * (n / (2 * M) + 1) := (Nat.lt_mul_div_succ n (by omega : 0 < 2 * M)).le
-  have hP_lt : P n ≤ 2 ^ (n / (2 * M)) := (hP_mono hn_le).trans (hQ₀ _ hq_ge).le
+  have hP_lt : P n ≤ 2 ^ (n / (2 * M)) :=
+    (hP_mono (Nat.lt_mul_div_succ n (by omega : 0 < 2 * M)).le).trans (hQ₀ _ hq_ge).le
   have hsum_exp : (n - n / M) + n / (2 * M) ≤ n - n / (2 * M) := by
     have hdiv2 : n / (2 * M) = (n / M) / 2 := by rw [Nat.mul_comm 2 M, ← Nat.div_div_eq_div_mul]
     have hle_n : n / M ≤ n := Nat.div_le_self n M
     omega
   calc P n * 2 ^ (n - n / M)
-      ≤ 2 ^ (n / (2 * M)) * 2 ^ (n - n / M) := Nat.mul_le_mul_right _ hP_lt
+      ≤ 2 ^ (n / (2 * M)) * 2 ^ (n - n / M) := by gcongr
     _ = 2 ^ ((n - n / M) + n / (2 * M)) := by rw [mul_comm, ← pow_add]
     _ ≤ 2 ^ (n - n / (2 * M)) := Nat.pow_le_pow_right Nat.one_lt_two.le hsum_exp
 
@@ -1045,48 +970,36 @@ private theorem verifyHeaderAndStream_complete_on_ge (cfg : CutBudgetCfg)
   have hwcore_le : w_core.length ≤ 2 ^ (x.length - x.length / M) := by
     have hcap := hcap_val x
     have hlen_core : w_core.length ≤ 2 * (Ccap_v * (x.length + 1) ^ dcap_v) + 1 +
-        E_max x.length * (2 * c_ℓ_len * (T_unsat x + 1) + 1) := by
-      dsimp only [w_core]
-      enc_len
+        E_max x.length * (2 * c_ℓ_len * (T_unsat x + 1) + 1) := by dsimp only [w_core]; enc_len
     set e : ℝ := (2 : ℝ) ^ ((1 - 2 / (M : ℝ)) * (x.length : ℝ))
-    have h2ge1 : (1 : ℝ) ≤ e := by
-      refine Real.one_le_rpow (by norm_num) (mul_nonneg ?_ (Nat.cast_nonneg _))
-      have : (2 : ℝ) / (M : ℝ) ≤ 1 := (div_le_one (by cast_linarith)).mpr (by cast_linarith)
-      linarith
-    have hT_r : ((T_unsat x : ℕ) : ℝ) ≤ (P_unsat x.length : ℝ) * e := hT_rpow x
+    have h2ge1 : (1 : ℝ) ≤ e := Real.one_le_rpow (by norm_num) <| mul_nonneg
+      (sub_nonneg.mpr ((div_le_one (by cast_linarith)).mpr (by cast_linarith))) (Nat.cast_nonneg _)
+    have hT_r := hT_rpow x
     have hcast : ((w_core.length : ℕ) : ℝ) ≤
         2 * ((Ccap_v : ℝ) * ((x.length : ℝ) + 1) ^ dcap_v) + 1 +
         (E_max x.length : ℝ) * (2 * (c_ℓ_len : ℝ) * ((T_unsat x : ℝ) + 1) + 1) := by
       exact_mod_cast hlen_core
     have hE_part : (E_max x.length : ℝ) * (2 * (c_ℓ_len : ℝ) * ((T_unsat x : ℝ) + 1) + 1) ≤
-        (E_max x.length : ℝ) * (2 * (c_ℓ_len : ℝ) * ((P_unsat x.length : ℝ) + 1) + 1) * e := by
-      have h1 : 2 * (c_ℓ_len : ℝ) * ((T_unsat x : ℝ) + 1) + 1 ≤
-          (2 * (c_ℓ_len : ℝ) * ((P_unsat x.length : ℝ) + 1) + 1) * e := by
-        nlinarith [Nat.cast_nonneg (α := ℝ) c_ℓ_len, Nat.cast_nonneg (α := ℝ) (P_unsat x.length)]
-      have := mul_le_mul_of_nonneg_left h1 (Nat.cast_nonneg (E_max x.length))
-      linarith only [this]
+        (E_max x.length : ℝ) * ((2 * (c_ℓ_len : ℝ) * ((P_unsat x.length : ℝ) + 1) + 1) * e) := by
+      gcongr
+      nlinarith [Nat.cast_nonneg (α := ℝ) c_ℓ_len, Nat.cast_nonneg (α := ℝ) (P_unsat x.length)]
     have hcap_mul := le_mul_of_one_le_right
       (by positivity : (0 : ℝ) ≤ 2 * ((Ccap_v : ℝ) * ((x.length : ℝ) + 1) ^ dcap_v) + 1) h2ge1
     have hPu_nn : (0 : ℝ) ≤ (P_unsat x.length : ℝ) * e := by positivity
     have hR : ((w_core.length : ℕ) : ℝ) ≤
         ((2 * (Ccap_v * (x.length + 1) ^ dcap_v) + 1 +
           E_max x.length * (2 * c_ℓ_len * (P_unsat x.length + 1) + 1) +
-          P_unsat x.length : ℕ) : ℝ) * e := by
-      cast_linarith
+          P_unsat x.length : ℕ) : ℝ) * e := by cast_linarith
     exact_mod_cast hR.trans hwit_le
   let pad := List.replicate (2 ^ (x.length - x.length / M) - w_core.length) false
   refine ⟨w_core ++ pad, by rw [List.length_append, List.length_replicate]; omega, ?_⟩
-  have hw_eq' : w_core ++ pad = delimit hdr ++ (stream ++ pad) := by
-    dsimp only [w_core]
-    rw [List.append_assoc]
+  have hw_eq' : w_core ++ pad = delimit hdr ++ (stream ++ pad) := List.append_assoc ..
   have hopt_w : cfg.optCnfsOfHeader (x, w_core ++ pad) = some cnfs := by
-    dsimp only [CutBudgetCfg.optCnfsOfHeader]
-    rw [hw_eq', undelimit_delimit_append]
-    simp only [hhdr_le, ↓reduceIte, hhdr_some]
-  dsimp only [CutBudgetCfg.verifyHeaderAndStream]
-  rw [hopt_w]
-  simp only [Option.isSome_some, ↓reduceIte, Option.getD_some, hw_eq',
-    dropDelimited_delimit_append]
+    simp only [CutBudgetCfg.optCnfsOfHeader, hw_eq', undelimit_delimit_append, hhdr_le, ↓reduceIte,
+      hhdr_some]
+  simp only [CutBudgetCfg.verifyHeaderAndStream, hopt_w, Option.isSome_some, ↓reduceIte,
+    Option.getD_some]
+  rw [hw_eq', dropDelimited_delimit_append]
   exact foldl_verifyStreamStep_complete ℓ_u V_u cnfs certs hcerts_spec pad
 
 private theorem mem_NTIME_large_time_bound {M C_small C_lt2 Clt dlt Cexp_t dexp_t C_ver : ℕ}
@@ -1114,30 +1027,21 @@ private theorem mem_NTIME_large_time_bound {M C_small C_lt2 Clt dlt Cexp_t dexp_
     rw [hw_eq] at hTver_x
     have hP := Nat.le_mul_of_pos_right (P_ver n) h2ge1
     have hE := Nat.le_mul_of_pos_right (E_max n) h2ge1
-    have h2 := Nat.mul_le_mul_left (C_ver * (E_max n + 1)) (by
-      linarith only [hTunsat, h2ge1, hE] :
-      2 ^ (n - n / M) + E_max n + T_unsat x + 1 ≤ (E_max n + 3) * 2 ^ (n - n / M))
-    calc T_ver (x, w)
-        ≤ P_ver n + C_ver * (E_max n + 1) * (2 ^ (n - n / M) + E_max n + T_unsat x + 1) := hTver_x
-      _ ≤ P_ver n * 2 ^ (n - n / M) +
-            C_ver * (E_max n + 1) * ((E_max n + 3) * 2 ^ (n - n / M)) := Nat.add_le_add hP h2
-      _ = (P_ver n + C_ver * (E_max n + 1) * (E_max n + 3)) * 2 ^ (n - n / M) := by ring
+    have h2 : C_ver * (E_max n + 1) * (2 ^ (n - n / M) + E_max n + T_unsat x + 1) ≤
+        C_ver * (E_max n + 1) * ((E_max n + 3) * 2 ^ (n - n / M)) := by gcongr; linarith
+    linarith
   have hTlt_bd : 2 * Tlt x ≤ C_lt2 * 2 ^ (n - n / (2 * M)) := by
     have hpow := Nat.pow_le_pow_left (by omega : n + 1 ≤ 2 * (n / 2) + 1 + 1) dlt
     have hdiv2 : n / 2 ≤ n - n / (2 * M) := by
-      have := Nat.div_le_div_left (a := n) (by omega : 2 ≤ 2 * M) (by omega : 0 < 2)
-      omega
+      have := Nat.div_le_div_left (a := n) (by omega : 2 ≤ 2 * M) (by omega : 0 < 2); omega
     have h1 : 2 * Tlt x ≤ 2 * Clt * (2 * (n / 2) + 1 + 1) ^ dlt + 1 := by nlinarith
-    exact (h1.trans (hC_lt2 (n / 2))).trans
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right Nat.one_lt_two.le hdiv2))
+    exact (h1.trans (hC_lt2 (n / 2))).trans (by gcongr)
   have hsub_mul :=
     Nat.mul_le_mul_right (2 ^ (n - n / M)) (Nat.add_le_add_right (Nat.sub_le n (n / M)) 1)
   have hsmall_mul := Nat.le_mul_of_pos_right (3 * n + 1 + Cexp_t * (n + 1) ^ dexp_t) h2ge1
   have hbase_le :
       n + Texp x + (n - n / M + 1) * 2 ^ (n - n / M) + (2 * n + 1 + 2 ^ (n - n / M)) +
-        T_ver (x, w) ≤ P_run n * 2 ^ (n - n / M) := by
-    rw [hP_run_def]
-    nlinarith
+        T_ver (x, w) ≤ P_run n * 2 ^ (n - n / M) := by rw [hP_run_def]; nlinarith
   have h2tot : 1 ≤ 2 ^ (n - n / (2 * M)) := Nat.one_le_two_pow
   nlinarith only [hbase_le, hPrun_le, hTlt_bd, h2tot]
 
@@ -1336,10 +1240,8 @@ private theorem mem_NTIME_of_cutBounded_witness
   by_cases hlt : x.length < M₀
   · have hwnil : w = [] := List.length_eq_zero_iff.mp (by simpa [ℓ_tot, hlt] using hw)
     have hxw : (encProd encBits encBits (x, w)).length = 2 * x.length + 1 := by simp [hwnil]
-    have hTlt_x : Tlt x ≤ Clt * (M₀ + 1) ^ dlt :=
-      (hTlt_le x).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) dlt))
-    have hTsm_x : Tsm x ≤ Csm * (M₀ + 1) ^ dsm :=
-      (hTsm_le x).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) dsm))
+    have hTlt_x : Tlt x ≤ Clt * (M₀ + 1) ^ dlt := (hTlt_le x).trans (by gcongr)
+    have hTsm_x : Tsm x ≤ Csm * (M₀ + 1) ^ dsm := (hTsm_le x).trans (by gcongr)
     have h2pos : 1 ≤ 2 ^ (x.length - x.length / (2 * M)) := Nat.one_le_two_pow
     simp only [hlt, decide_true, ↓reduceIte, hxw, Function.comp_apply]
     have hCsm : x.length + Tlt x + 0 + (2 * x.length + 1) + Tlt x +
@@ -1357,11 +1259,9 @@ private theorem mem_NTIME_of_cutBounded_witness
     have hTunsat : T_unsat x ≤ 2 ^ (x.length - x.length / M) := by
       have h1 : (P_unsat x.length : ℝ) ≤ (P_wit x.length : ℝ) := by
         exact_mod_cast (Nat.le_add_left (P_unsat x.length) _ : P_unsat x.length ≤ P_wit x.length)
-      have hR : (T_unsat x : ℝ) ≤ ((2 ^ (x.length - x.length / M) : ℕ) : ℝ) := by
-        dsimp only [T_unsat, P_unsat] at h1 ⊢
-        exact (T_unsat_rpow_le hM (hrate_x x)).trans
-          ((mul_le_mul_of_nonneg_right h1 (by positivity)).trans (hwit_2pow x hn))
-      exact_mod_cast hR
+      dsimp only [T_unsat]
+      exact_mod_cast (T_unsat_rpow_le hM (hrate_x x)).trans
+        ((mul_le_mul_of_nonneg_right h1 (by positivity)).trans (hwit_2pow x hn))
     simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte, hxw, Function.comp_apply]
     have hbd := mem_NTIME_large_time_bound (C_small := C_small) hM (fun _ => rfl) hC_lt2 hw_eq
       (hTlt_le x) (by simpa only [encBits_apply] using hTexp_le x) hTunsat (hT_ver_le (x, w))
@@ -1403,18 +1303,9 @@ private theorem exists_witnessSizeBudget_linear (spec : PackedSpec) (c_spec c_W 
   obtain ⟨k₀, hk₀⟩ := exists_natLog_le_div_add (c_spec + 1) (by omega)
   refine ⟨c_W * (c_spec * k₀ + c_spec + 2) + 2, fun x => ?_⟩
   have hlog : c_spec * Nat.log 2 (x.length + 2) ≤ x.length + c_spec * k₀ := by
-    have h1 := Nat.mul_le_mul_left c_spec (hk₀ x.length)
-    have h2 := Nat.mul_div_le x.length (c_spec + 1)
-    have h3 : c_spec * (x.length / (c_spec + 1)) ≤ (c_spec + 1) * (x.length / (c_spec + 1)) :=
-      Nat.mul_le_mul_right _ (Nat.le_succ _)
-    rw [Nat.mul_add] at h1
-    omega
-  have hr : packedWidthR (spec.layout x) spec.D.pairs.length ≤
-      2 * x.length + c_spec * k₀ + c_spec := by
-    have := hr_le x
-    omega
+    nlinarith [Nat.mul_le_mul_left c_spec (hk₀ x.length), Nat.mul_div_le x.length (c_spec + 1)]
   dsimp only [witnessSizeBudget]
-  nlinarith
+  nlinarith [hr_le x]
 
 private theorem eval_formula_of_prefix_witness_circuit {H : Set (List Bool)}
     (R_red : PolySuccinctReduction H) {x : List Bool} {r : ℕ}
@@ -1537,9 +1428,7 @@ private theorem mem_NTIME_of_witness_mem_linearSize
   let cfg : CutBudgetCfg := ⟨spec, 1, 2, 1, 1, c_W⟩
   let A_lin : ℕ := 1 + 12 * c_W
   let δ : ℝ := (1 / 2 : ℝ) / (A_lin : ℝ)
-  have hA_pos : (0 : ℝ) < (A_lin : ℝ) := by
-    dsimp only [A_lin]
-    positivity
+  have hA_pos : (0 : ℝ) < (A_lin : ℝ) := Nat.cast_pos.mpr (Nat.add_pos_left one_pos _)
   have hδ_pos : 0 < δ := div_pos (by norm_num) hA_pos
   have hKSAT3 : CoNondetDecidableInExpTime (KSAT (2 + 1)) encCNF CNF.numVars δ := h3SAT δ hδ_pos
   have hrate : ∃ C₀ : ℕ, ∀ x : List Bool,
@@ -1553,18 +1442,13 @@ private theorem mem_NTIME_of_witness_mem_linearSize
         A_lin * x.length + (spec.κ + 1 + 3 * C_s) := by
       rw [hm_eq]
       simp only [CutBudgetCfg.cutBudget, CutBudgetCfg.sizeBudget, cfg, Nat.div_one, Nat.mul_one]
-      have := hCs x
       dsimp only [A_lin]
-      nlinarith
+      nlinarith [hCs x]
     have hδ_le1 : δ ≤ 1 := by
-      have hA_ge1 : (1 : ℝ) ≤ (A_lin : ℝ) := by
-        exact_mod_cast (by dsimp only [A_lin]; omega : 1 ≤ A_lin)
-      dsimp only [δ]
-      rw [div_le_one hA_pos]
-      linarith
+      have : (1 : ℝ) ≤ A_lin := by exact_mod_cast Nat.le_add_right 1 (12 * c_W)
+      exact (div_le_one hA_pos).mpr (by linarith)
     calc δ * (((spec.layout x).τ + 3 * cfg.cutBudget x : ℕ) : ℝ)
-        ≤ δ * ((A_lin * x.length + (spec.κ + 1 + 3 * C_s) : ℕ) : ℝ) :=
-          mul_le_mul_of_nonneg_left (by exact_mod_cast hV_le) hδ_pos.le
+        ≤ δ * ((A_lin * x.length + (spec.κ + 1 + 3 * C_s) : ℕ) : ℝ) := by gcongr
       _ = (δ * (A_lin : ℝ)) * (x.length : ℝ) + δ * ((spec.κ + 1 + 3 * C_s : ℕ) : ℝ) := by
           push_cast
           ring
@@ -1581,26 +1465,18 @@ private theorem mem_NTIME_of_witness_mem_linearSize
   obtain ⟨hW_sz, -, hsat⟩ :=
     exists_hardwired_witness_circuit hH_iff ((hH_iff x).mp hxH) C hcomp hsz
   let W := hardwirePrefixB2 (delimit x) C
-  refine ⟨W, Finset.univ, hW_sz,
-    by simpa [CutBudgetCfg.cutBudget, CutBudgetCfg.sizeBudget, cfg] using hW_sz,
-    fun w => ?_, fun j _ => ?_, hsat⟩
-  · cases w with
+  have hres (w : Wire (packedWidthR (spec.layout x) spec.D.pairs.length) W.size) :
+      (residualWireDep W Finset.univ w).card ≤ 1 := by
+    cases w with
     | input _ => rw [residualWireDep_input, Finset.card_singleton]
     | gate j =>
       rw [residualWireDep_gate_of_mem W Finset.univ (Finset.mem_univ j), Finset.card_singleton]
-  · unfold gateCheckWireDep
-    refine Finset.card_biUnion_le.trans ?_
-    have h1 : ∑ a : Fin ((fullSignature 2 Bool).Arity (W.program.lines j).op),
-        (residualWireDep W Finset.univ ((W.program.lines j).wires a)).card ≤
-        ∑ _a : Fin ((fullSignature 2 Bool).Arity (W.program.lines j).op), 1 :=
-      Finset.sum_le_sum fun a _ => by
-        cases (W.program.lines j).wires a with
-        | input _ => rw [residualWireDep_input, Finset.card_singleton]
-        | gate k =>
-          rw [residualWireDep_gate_of_mem W Finset.univ (Finset.mem_univ k), Finset.card_singleton]
-    refine h1.trans ?_
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
-    cases (W.program.lines j).op <;> simp [fullSignature, cfg]
+  refine ⟨W, Finset.univ, hW_sz,
+    by simpa [CutBudgetCfg.cutBudget, CutBudgetCfg.sizeBudget, cfg] using hW_sz,
+    hres, fun j _ => ?_, hsat⟩
+  refine Finset.card_biUnion_le.trans <| (Finset.sum_le_sum fun a _ => hres _).trans ?_
+  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
+  cases (W.program.lines j).op <;> simp [fullSignature, cfg]
 
 private theorem mem_NTIME_of_linear_cutBounded_witness
     {H : Set (List Bool)} (cfg : CutBudgetCfg) (c_spec : ℕ)
@@ -1653,16 +1529,14 @@ private theorem mem_NTIME_of_linear_cutBounded_witness
     have hcut_r : ((cfg.cutBudget x : ℕ) : ℝ) ≤
         ((4 * cfg.c_W * x.length + C_s : ℕ) : ℝ) / (cfg.D_cut : ℝ) * (cfg.C_cut : ℝ) := by
       have hdiv_r : ((cfg.sizeBudget x / cfg.D_cut : ℕ) : ℝ) ≤
-          ((4 * cfg.c_W * x.length + C_s : ℕ) : ℝ) / (cfg.D_cut : ℝ) := by
-        rw [le_div_iff₀ hD_rpos]
-        exact_mod_cast (Nat.div_mul_le_self _ _).trans (hCs x)
+          ((4 * cfg.c_W * x.length + C_s : ℕ) : ℝ) / (cfg.D_cut : ℝ) :=
+        Nat.cast_div_le.trans (div_le_div_of_nonneg_right (by exact_mod_cast hCs x) hD_rpos.le)
       dsimp only [CutBudgetCfg.cutBudget]
-      rw [Nat.cast_mul]
-      exact mul_le_mul_of_nonneg_right hdiv_r (Nat.cast_nonneg _)
+      push_cast at hdiv_r ⊢
+      gcongr
     have hslope : 12 * (cfg.c_W : ℝ) * (cfg.C_cut : ℝ) / (cfg.D_cut : ℝ) ≤ ε' / 2 := by
       rw [div_le_div_iff₀ hD_rpos (by norm_num)]
-      have := (div_lt_iff₀ hε'_pos).mp hD_gt
-      linarith
+      linarith [(div_lt_iff₀ hε'_pos).mp hD_gt]
     have h3cut_r : 3 * ((cfg.cutBudget x : ℕ) : ℝ) ≤
         (ε' / 2) * (x.length : ℝ) + ((3 * C_s * cfg.C_cut : ℕ) : ℝ) := by
       have h1 : 3 * (((4 * cfg.c_W * x.length + C_s : ℕ) : ℝ) / (cfg.D_cut : ℝ) *
@@ -1681,11 +1555,9 @@ private theorem mem_NTIME_of_linear_cutBounded_witness
       rw [hm_eq]
       cast_linarith
     have hprod_slope : (1 - ε') * (1 + ε' / 2) ≤ 1 - 2 / (M : ℝ) := by nlinarith
-    have h1 := mul_le_mul_of_nonneg_left hV_r hδ_nonneg
-    have h2 := mul_le_mul_of_nonneg_right hprod_slope (Nat.cast_nonneg x.length)
-    have h3 := mul_le_mul_of_nonneg_right (by linarith : 1 - ε' ≤ 1)
-      (Nat.cast_nonneg (cfg.spec.κ + 1 + 3 * C_s * cfg.C_cut))
-    linarith
+    nlinarith [mul_le_mul_of_nonneg_left hV_r hδ_nonneg,
+      Nat.cast_nonneg (α := ℝ) x.length,
+      Nat.cast_nonneg (α := ℝ) (cfg.spec.κ + 1 + 3 * C_s * cfg.C_cut)]
   exact mem_NTIME_of_cutBounded_witness cfg hH_iff M hKdep hKchk
     (le_max_left _ _) hδ_nonneg ((hKSAT (cfg.K_chk + 1)).mono (by linarith)) hrate hwit
 

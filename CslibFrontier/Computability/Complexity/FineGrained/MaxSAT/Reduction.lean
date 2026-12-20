@@ -12,16 +12,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.MaxSAT.Histogra
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Logics.Propositional.CSP.MaxCSPSampling
-import CslibFrontier.Computability.Complexity.FineGrained.Reduction
-import CslibFrontier.Computability.Circuit.FanIn
-import CslibFrontier.Computability.Complexity.FineGrained.BruteForce
-import CslibFrontier.Computability.Complexity.FineGrained.CircuitCounting
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
@@ -237,15 +228,15 @@ theorem exists_sample_score_abs_sub_ge_le (F : Instance) (hm : 0 < F.clauses.len
   congr 2; ext ω
   simp only [Set.mem_preimage, Set.mem_ofPred_eq, toMaxCSP,
     MaxCSPInstance.length_constraints_ofCNF]
-  refine exists_congr fun x => ?_
-  have hsc : (F.toMaxCSP.sample (e ω)).score MaxCSP.clauseSem x = score (F.sample ω) x :=
-    F.score_toMaxCSP_sample ω x
-  have hfull : F.toMaxCSP.score MaxCSP.clauseSem x = score F x := F.score_toMaxCSP x
-  change _ ↔ δ * (F.clauses.length : ℝ) ≤
-    |(F.clauses.length : ℝ) / (s : ℝ) *
-      (((F.toMaxCSP.sample (e ω)).score MaxCSP.clauseSem x : ℕ) : ℝ) -
-      ((F.toMaxCSP.score MaxCSP.clauseSem x : ℕ) : ℝ)|
-  rw [hsc, hfull]
+  exact exists_congr fun x => by
+    have hsc : (F.toMaxCSP.sample (e ω)).score MaxCSP.clauseSem x = score (F.sample ω) x :=
+      F.score_toMaxCSP_sample ω x
+    have hfull : F.toMaxCSP.score MaxCSP.clauseSem x = score F x := F.score_toMaxCSP x
+    change _ ↔ δ * (F.clauses.length : ℝ) ≤
+      |(F.clauses.length : ℝ) / (s : ℝ) *
+        (((F.toMaxCSP.sample (e ω)).score MaxCSP.clauseSem x : ℕ) : ℝ) -
+        ((F.toMaxCSP.score MaxCSP.clauseSem x : ℕ) : ℝ)|
+    rw [hsc, hfull]
 
 private theorem hunif_toMaxCSP (F : Instance) {s : ℕ}
     (ω : Fin s → Fin F.clauses.length) {ε : ℝ}
@@ -271,22 +262,16 @@ theorem optimum_sub_score_le_two_mul (F : Instance) {s : ℕ}
     {xHat : BitString F.numVars}
     (hmax : ∀ x : BitString F.numVars, score (F.sample ω) x ≤ score (F.sample ω) xHat) :
     (optimum F : ℝ) - (score F xHat : ℝ) ≤ 2 * δ * (F.clauses.length : ℝ) := by
-  have hunif' : ∀ x : BitString F.toMaxCSP.numVars,
-      |(F.toMaxCSP.constraints.length : ℝ) / (s : ℝ) *
-          ((F.toMaxCSP.sample (F.castSampleIdx ω)).score MaxCSP.clauseSem x : ℝ) -
-        (F.toMaxCSP.score MaxCSP.clauseSem x : ℝ)| ≤
-        δ * (F.toMaxCSP.constraints.length : ℝ) := by
-    simpa only [toMaxCSP, MaxCSPInstance.length_constraints_ofCNF] using F.hunif_toMaxCSP ω hunif
-  have hmax' : ∀ x : BitString F.toMaxCSP.numVars,
-      (F.toMaxCSP.sample (F.castSampleIdx ω)).score MaxCSP.clauseSem x ≤
-        (F.toMaxCSP.sample (F.castSampleIdx ω)).score MaxCSP.clauseSem xHat := fun x => by
-    let x' : BitString F.numVars := x
-    change (F.toMaxCSP.sample (F.castSampleIdx ω)).score MaxCSP.clauseSem x' ≤
-      (F.toMaxCSP.sample (F.castSampleIdx ω)).score MaxCSP.clauseSem xHat
-    rw [F.score_toMaxCSP_sample ω x', F.score_toMaxCSP_sample ω xHat]
-    exact hmax x'
   have h := F.toMaxCSP.optimum_sub_score_le_two_mul MaxCSP.clauseSem (F.castSampleIdx ω)
-    hunif' hmax'
+    (xHat := xHat)
+    (by
+      simpa only [toMaxCSP, MaxCSPInstance.length_constraints_ofCNF] using F.hunif_toMaxCSP ω hunif)
+    (fun x => by
+      let x' : BitString F.numVars := x
+      change (F.toMaxCSP.sample (F.castSampleIdx ω)).score MaxCSP.clauseSem x' ≤
+        (F.toMaxCSP.sample (F.castSampleIdx ω)).score MaxCSP.clauseSem xHat
+      rw [F.score_toMaxCSP_sample ω x', F.score_toMaxCSP_sample ω xHat]
+      exact hmax x')
   rw [F.optimum_toMaxCSP, F.score_toMaxCSP xHat] at h
   simpa only [toMaxCSP, MaxCSPInstance.length_constraints_ofCNF] using h
 
@@ -311,27 +296,14 @@ theorem one_sub_le_sample_good (F : Instance) (hm : 0 < F.clauses.length) (s : �
               (optimum F : ℝ) - (score F xHat : ℝ) ≤ 2 * δ * (F.clauses.length : ℝ)) ∧
           |(F.clauses.length : ℝ) / (s : ℝ) * (optimum (F.sample ω) : ℝ) -
             (optimum F : ℝ)| ≤ δ * (F.clauses.length : ℝ)}).toReal := by
-  set good : Set (Fin s → Fin F.clauses.length) :=
-    {ω | (∀ xHat : BitString F.numVars,
-        (∀ x, score (F.sample ω) x ≤ score (F.sample ω) xHat) →
-          (optimum F : ℝ) - (score F xHat : ℝ) ≤ 2 * δ * (F.clauses.length : ℝ)) ∧
-      |(F.clauses.length : ℝ) / (s : ℝ) * (optimum (F.sample ω) : ℝ) -
-        (optimum F : ℝ)| ≤ δ * (F.clauses.length : ℝ)}
-  have hsum := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl (F.samplePMF hm s) good
-  have hcompl :
-      ((F.samplePMF hm s).toOuterMeasure goodᶜ).toReal ≤
-        2 ^ (F.numVars + 1) * Real.exp (-2 * (s : ℝ) * δ ^ 2) := by
-    refine (Cslib.Probability.PMF.toOuterMeasure_toReal_mono (F.samplePMF hm s) ?_).trans
-      (F.exists_sample_score_abs_sub_ge_le hm s hδ)
-    intro ω hω
+  refine (sub_le_sub_left ?_ 1).trans_eq (eq_sub_of_add_eq
+    (Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl (F.samplePMF hm s) _)).symm
+  exact (Cslib.Probability.PMF.toOuterMeasure_toReal_mono (F.samplePMF hm s) fun ω hω => by
     by_contra hnb
     simp only [Set.mem_ofPred_eq, not_exists, not_le] at hnb
-    have hunif : ∀ x : BitString F.numVars,
-        |(F.clauses.length : ℝ) / (s : ℝ) * (score (F.sample ω) x : ℝ) - (score F x : ℝ)| ≤
-          δ * (F.clauses.length : ℝ) := fun x => (hnb x).le
-    exact hω ⟨fun _ hmax => F.optimum_sub_score_le_two_mul ω hunif hmax,
-      F.abs_rescaled_optimum_sub_le ω hunif⟩
-  linarith
+    exact hω ⟨fun _ hmax => F.optimum_sub_score_le_two_mul ω (fun x => (hnb x).le) hmax,
+      F.abs_rescaled_optimum_sub_le ω fun x => (hnb x).le⟩).trans
+    (F.exists_sample_score_abs_sub_ge_le hm s hδ)
 
 /-- **Success probability `≥ 1 - η` for MAX-SAT subsampling under
 `(n + 1) * log 2 + log (1 / η) ≤ 2 * s * δ ^ 2`.** -/
@@ -345,9 +317,7 @@ theorem one_sub_le_sample_good_of_sample_size (F : Instance) (hm : 0 < F.clauses
               (optimum F : ℝ) - (score F xHat : ℝ) ≤ 2 * δ * (F.clauses.length : ℝ)) ∧
           |(F.clauses.length : ℝ) / (s : ℝ) * (optimum (F.sample ω) : ℝ) -
             (optimum F : ℝ)| ≤ δ * (F.clauses.length : ℝ)}).toReal := by
-  have h1 := MaxCSP.two_pow_succ_mul_exp_le_eta hη hs
-  have h2 := F.one_sub_le_sample_good hm s hδ
-  linarith
+  linarith [MaxCSP.two_pow_succ_mul_exp_le_eta hη hs, F.one_sub_le_sample_good hm s hδ]
 
 end Instance
 
@@ -377,9 +347,8 @@ theorem optimum_maxCSPToStruct_add_length {Rel : Type} {w : ℕ} (sem : Rel → 
     {F : MaxCSPInstance Rel ℕ} (hw : ∀ c ∈ F.constraints, c.scope.length ≤ w) :
     optimum (maxCSPToStruct w sem F) + F.constraints.length =
       (maxCSPToStruct w sem F).clauses.length + F.optimum sem := by
-  dsimp only [maxCSPToStruct]
   rw [← Instance.optimum_toMaxCSP]
-  dsimp only [Instance.toMaxCSP]
+  dsimp only [maxCSPToStruct, Instance.toMaxCSP]
   rw [CSP.toCNFBounded_eq_toCNF hw]
   exact F.optimum_ofCNF_toCNF_add_length sem
 
@@ -570,46 +539,34 @@ theorem FixedWidthSATSolver.exists_bruteForce (k : ℕ) :
     dsimp only; omega
   have hloop := ComputableInOWithOutput.iterate hdn.inO hdi.inO hds.inO
     (R := fun φ => (B φ + 1) ^ ds) (Q := fun φ => (B φ + 1) ^ ds) (B := B)
-    (fun φ m hm => Nat.pow_le_pow_left (Nat.add_le_add_right (hstate φ m hm) 1) ds)
-    (fun φ m hm => Nat.pow_le_pow_left (Nat.add_le_add_right (hstate φ m hm) 1) ds)
-    hstate
+    (fun φ m hm => by have := hstate φ m hm; gcongr)
+    (fun φ m hm => by have := hstate φ m hm; gcongr) hstate
   have hnvP : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) CNF.numVars :=
     SAT.computableInPolyTime_numVars.polyBounded_length.mono fun φ => by
       simp only [encUnary_apply, List.length_replicate, le_rfl]
   have hB_poly : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) B := by growth_poly
-  have hU_poly : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length)
-      (fun φ => ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-        2 * ((B φ + 1) ^ ds + B φ + (φ.numVars + 2) ^ 2)) := by growth_poly
-  have hV_poly : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length)
-      (fun φ => ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-        (B φ + 1) ^ ds + B φ + (φ.numVars + 1)) := by growth_poly
-  obtain ⟨cU, dU, hU⟩ := hU_poly.exists_le
-  obtain ⟨cV, dV, hV⟩ := hV_poly.exists_le
+  obtain ⟨cU, dU, hU⟩ := (by growth_poly : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length)
+    (fun φ => ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
+      2 * ((B φ + 1) ^ ds + B φ + (φ.numVars + 2) ^ 2))).exists_le
+  obtain ⟨cV, dV, hV⟩ := (by growth_poly : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length)
+    (fun φ => ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
+      (B φ + 1) ^ ds + B φ + (φ.numVars + 1))).exists_le
   have hloop_std : ComputableInOWithOutput (fun φ => bfStep^[bfRounds φ] (bfInit φ)) encCNF encBf
       (fun φ => 2 ^ φ.numVars * ((encCNF φ).length + 1) ^ dU)
       (fun φ => ((encCNF φ).length + 1) ^ dV) := by
     refine hloop.mono (cU + cV + 1) (fun φ => ?_) (fun φ => ?_)
     · have hN1 : 1 ≤ 2 ^ φ.numVars := Nat.one_le_two_pow
       have h2N : bfRounds φ + 1 ≤ 2 * 2 ^ φ.numVars := by dsimp only [bfRounds]; omega
-      calc ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-            (bfRounds φ + 1) * ((B φ + 1) ^ ds + B φ + ((encNat (bfRounds φ)).length + 1) ^ 2)
-          ≤ 2 ^ φ.numVars * (((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-              2 * ((B φ + 1) ^ ds + B φ + (φ.numVars + 2) ^ 2)) := by
-            rw [hrounds_len]
-            exact (Nat.add_le_add (Nat.le_mul_of_pos_left _ hN1)
-              (Nat.mul_le_mul_right _ h2N)).trans_eq (by ring)
-        _ ≤ 2 ^ φ.numVars * (cU * ((encCNF φ).length + 1) ^ dU) :=
-            Nat.mul_le_mul_left _ (hU φ)
-        _ = cU * (2 ^ φ.numVars * ((encCNF φ).length + 1) ^ dU) := by ring
-        _ ≤ (cU + cV + 1) * (2 ^ φ.numVars * ((encCNF φ).length + 1) ^ dU + 1) :=
-            Nat.mul_le_mul (by omega) (Nat.le_succ _)
-    · calc ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-            (B φ + 1) ^ ds + B φ + (encNat (bfRounds φ)).length
-          = ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-              (B φ + 1) ^ ds + B φ + (φ.numVars + 1) := by rw [hrounds_len]
-        _ ≤ cV * ((encCNF φ).length + 1) ^ dV := hV φ
-        _ ≤ (cU + cV + 1) * (((encCNF φ).length + 1) ^ dV + 1) :=
-            Nat.mul_le_mul (by omega) (Nat.le_succ _)
+      rw [hrounds_len]
+      have h1 : ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
+            (bfRounds φ + 1) * ((B φ + 1) ^ ds + B φ + (φ.numVars + 1 + 1) ^ 2) ≤
+          cU * (2 ^ φ.numVars * ((encCNF φ).length + 1) ^ dU) :=
+        (((Nat.add_le_add (Nat.le_mul_of_pos_left _ hN1)
+          (Nat.mul_le_mul_right _ h2N)).trans_eq (by ring)).trans
+          (Nat.mul_le_mul_left (2 ^ φ.numVars) (hU φ))).trans_eq (by ring)
+      exact h1.trans (Nat.mul_le_mul (by omega) (Nat.le_succ _))
+    · rw [hrounds_len]
+      exact (hV φ).trans (Nat.mul_le_mul (by omega) (Nat.le_succ _))
   obtain ⟨d, hsearch_inO⟩ := hloop_std.polynomial_postprocessing
     (snd (encProd encCNF encNat) encBool) (fun _ => Nat.one_le_two_pow)
   have hsearch_eq : BruteForce.search =
@@ -686,13 +643,11 @@ theorem FixedWidthSATSolver.exists_optimum_algorithm {k : ℕ} (hk : 3 ≤ k)
   have hle (p : Instance × CNF ℕ) (R exp : ℕ) (hR : 1 ≤ R) :
       ((encP p).length + 1) ^ dg ≤ R * ((encP p).length + 1) ^ max dg (max exp 1) ∧
         (encP p).length ≤ R * ((encP p).length + 1) ^ max dg (max exp 1) := by
-    set L := (encP p).length
-    have hL1 : 1 ≤ L + 1 := Nat.le_add_left 1 L
+    have hL1 : 1 ≤ (encP p).length + 1 := Nat.le_add_left 1 _
     refine ⟨(Nat.pow_le_pow_right hL1 (le_max_left _ _)).trans (Nat.le_mul_of_pos_left _ hR), ?_⟩
     have h2 := (Nat.pow_le_pow_right hL1 ((le_max_right exp 1).trans (le_max_right dg _))).trans
       (Nat.le_mul_of_pos_left _ hR)
-    rw [pow_one] at h2
-    omega
+    rw [pow_one] at h2; omega
   have hanswer : ComputableInOWithOutput
       (fun p : Instance × CNF ℕ => if guard p then solver.solve p.2 else false)
       encP encBool
@@ -795,15 +750,14 @@ private theorem eval_pinnedClauses_iff {n : ℕ} (x : BitString n) {bits : List 
       ∀ j (hj : j < bits.length), x ⟨j, hj.trans_le hbits⟩ = bits[j] := by
   constructor
   · intro hall j hj
-    have hlen : j < (pinnedClauses bits).length := by simpa using hj
-    have hmem : (pinnedClauses bits)[j] ∈ pinnedClauses bits := List.getElem_mem hlen
-    have heq : (pinnedClauses bits)[j] = [(j, bits[j])] := by simp [pinnedClauses]
-    exact (eval_unit_clause_iff x (hj.trans_le hbits) bits[j]).mp (heq ▸ hall _ hmem)
+    have heq : (pinnedClauses bits)[j]'(by simpa using hj) = [(j, bits[j])] := by
+      simp [pinnedClauses]
+    exact (eval_unit_clause_iff x (hj.trans_le hbits) bits[j]).mp
+      (heq ▸ hall _ (List.getElem_mem _))
   · intro hx c hc
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hc
     have hj' : j < bits.length := by simpa using hj
-    have heq : (pinnedClauses bits)[j] = [(j, bits[j])] := by simp [pinnedClauses]
-    rw [heq]
+    rw [show (pinnedClauses bits)[j] = [(j, bits[j])] by simp [pinnedClauses]]
     exact (eval_unit_clause_iff x (hj'.trans_le hbits) bits[j]).mpr (hx j hj')
 
 private theorem eval_pinnedClauses_append_singleton {n : ℕ} (x : BitString n)
@@ -811,19 +765,11 @@ private theorem eval_pinnedClauses_append_singleton {n : ℕ} (x : BitString n)
     (∀ c ∈ pinnedClauses (bits ++ [bit]), Clause.eval (assignment n x) c = true) ↔
       (∀ c ∈ pinnedClauses bits, Clause.eval (assignment n x) c = true) ∧
         x ⟨bits.length, hbits⟩ = bit := by
-  rw [eval_pinnedClauses_iff x (by simp; omega), eval_pinnedClauses_iff x hbits.le]
-  constructor
-  · intro hall
-    refine ⟨fun j hj => ?_, ?_⟩
-    · have h := hall j (by simp; omega)
-      simpa [List.getElem_append_left hj] using h
-    · have h := hall bits.length (by simp)
-      simpa [List.getElem_append_right (le_refl bits.length)] using h
-  · rintro ⟨hprev, hlast⟩ j hj
-    simp only [List.length_append, List.length_singleton] at hj
-    rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hlt | rfl
-    · simpa [List.getElem_append_left hlt] using hprev j hlt
-    · simpa [List.getElem_append_right (le_refl bits.length)] using hlast
+  have hpin : pinnedClauses (bits ++ [bit]) = pinnedClauses bits ++ [[(bits.length, bit)]] := by
+    simp [pinnedClauses, List.zipIdx_append]
+  rw [hpin]
+  simp only [List.mem_append, List.mem_singleton, or_imp, forall_and, forall_eq,
+    eval_unit_clause_iff x hbits bit]
 
 /-- Single step of unit-clause prefix pinning on `(F, opt)`: extend `bits` at variable
 `bits.length` with `true` if `thresholdToCNF` remains satisfiable at cutoff
@@ -899,15 +845,12 @@ private theorem Instance.recoverBits_score_eq_optimum {k : ℕ} (hk : 3 ≤ k)
       rw [Function.iterate_succ_apply']
       exact hstep_inv _ (by simp [Instance.length_iterate_recoverStep]; omega) (ih (by omega))
   obtain ⟨x, hx_opt, hx_all⟩ := hiter_inv F.numVars le_rfl
-  have hlen : (F.recoverBits solve (optimum F)).length = F.numVars :=
-    F.length_recoverBits solve (optimum F)
+  have hlen := F.length_recoverBits solve (optimum F)
   have hall := (eval_pinnedClauses_iff x hlen.le).mp hx_all
-  have hxeq : BitString.ofList F.numVars (F.recoverBits solve (optimum F)) = x := by
-    funext j
+  have hxeq : BitString.ofList F.numVars (F.recoverBits solve (optimum F)) = x := funext fun j => by
     have hj : j.val < (F.recoverBits solve (optimum F)).length := by rw [hlen]; exact j.isLt
-    simp only [BitString.ofList, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem hj, Option.getD_some]
-    simpa using (hall j.val hj).symm
+    simpa [BitString.ofList, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj] using
+      (hall j.val hj).symm
   rw [hxeq, hx_opt]
 
 /-- Native MAX-SAT optimization with witness recovery from a supplied SAT decider `solve`: computes
@@ -1040,27 +983,23 @@ theorem optimumByBinarySearch_eq_optimum {k : ℕ} (hk : 3 ≤ k) {solve : CNF �
     rw [hspec _ (fun _ hcl => (length_clause_mem_thresholdToCNF ⟨F, q⟩ hcl).trans hk),
       satisfiable_thresholdToCNF_iff]
   have hmono : ∀ m m', 1 ≤ m → m ≤ m' → m' < F.clauses.length + 1 →
-      probe m' = true → probe m = true := by
-    intro m m' _ hmm' _ hm'
-    exact (hprobe m).mpr (hmm'.trans ((hprobe m').mp hm'))
+      probe m' = true → probe m = true := fun m m' _ hmm' _ hm' =>
+    (hprobe m).mpr (hmm'.trans ((hprobe m').mp hm'))
   obtain ⟨hlo, hhi, htrue, hfalse⟩ :=
     lowerBound_spec probe (lo := 1) (hi := F.clauses.length + 1) hmono
-  have hopt_le : optimum F ≤ F.clauses.length := optimum_le F
+  have hopt_le := optimum_le F
   dsimp only [optimumByBinarySearch]
   set r := lowerBound probe 1 (F.clauses.length + 1)
-  have hnot_of_false {q : ℕ} (hqr : r ≤ q) (hqm : q < F.clauses.length + 1) : ¬ q ≤ optimum F :=
-    fun h => by
-      have hf := hfalse q hqr hqm
-      rw [(hprobe q).mpr h] at hf
-      exact Bool.noConfusion hf
+  have hnot {q : ℕ} (hqr : r ≤ q) (hqm : q < F.clauses.length + 1) : ¬ q ≤ optimum F := fun h =>
+    Bool.noConfusion (((hprobe q).mpr h).symm.trans (hfalse q hqr hqm))
   by_cases hr1 : r = 1
   · rcases Nat.eq_zero_or_pos F.clauses.length with hm0 | hmpos
     · omega
-    · have := hnot_of_false (q := 1) (by omega) (by omega); omega
+    · have := hnot (q := 1) (by omega) (by omega); omega
   · have hge : r - 1 ≤ optimum F := (hprobe (r - 1)).mp (htrue (r - 1) (by omega) (by omega))
     by_cases hrm : r = F.clauses.length + 1
     · omega
-    · have := hnot_of_false (q := r) le_rfl (by omega); omega
+    · have := hnot (q := r) le_rfl (by omega); omega
 
 /-- **Weighted query-cost bound for `optimumByBinarySearchQ`:** if every 3-CNF of at most
 `thresholdVarBudget (workSize F)` variables has weight at most `C`, then `optimumByBinarySearchQ F`
@@ -1160,24 +1099,20 @@ private theorem cost_recoverLoopQ_le (oracle : {ι : Type} → SATQuery ι → �
   | succ rem ih =>
     let cand := pinnedClauses (bits ++ [true])
     let q : Query := ⟨⟨F.numVars, cand ++ F.clauses⟩, cand.length + opt⟩
-    have hcand_len : cand.length = bits.length + 1 := by simp [cand]
-    have hcand_vars : cand.vars.length = bits.length + 1 := by
-      simpa [cand] using length_vars_pinnedClauses (bits ++ [true])
     have hws_q : q.workSize ≤ workSize F + 2 * F.numVars := by
+      have h1 : cand.length = bits.length + 1 := by simp [cand]
+      have h2 : cand.vars.length = bits.length + 1 := by
+        simpa [cand] using length_vars_pinnedClauses (bits ++ [true])
       simp only [Query.workSize, MaxSAT.workSize, CNF.vars, List.flatten_append,
-        List.map_append, List.length_append, q] at hcand_len hcand_vars ⊢
+        List.map_append, List.length_append, q] at h1 h2 ⊢
       omega
     have hstep : weight (.sat (thresholdToCNF q)) ≤ C :=
       hcost _ (fun _ hcl => length_clause_mem_thresholdToCNF q hcl)
         ((numVars_thresholdToCNF_le q).trans (thresholdVarBudget_mono hws_q))
     dsimp only [q, cand] at hstep
     simp only [recoverLoopQ, FreeM.cost_bind, FreeM.cost_lift, SATQuery.eval_ask]
-    set b := oracle (.sat (thresholdToCNF
-      ⟨⟨F.numVars, (pinnedClauses (bits ++ [true])) ++ F.clauses⟩,
-        (pinnedClauses (bits ++ [true])).length + opt⟩))
-    have hrec := ih (bits ++ [b]) (by simp; omega)
-    rw [Nat.mul_succ]
-    omega
+    exact (Nat.add_le_add hstep (ih _ (by simp; omega))).trans_eq
+      ((Nat.add_comm _ _).trans (Nat.mul_succ C rem).symm)
 
 /-- Pure exact MAX-SAT optimization with witness recovery: finds `opt = optimum F` by bisection and
 constructs an `F.numVars`-bit assignment achieving `score F ... = optimum F` by unit-clause prefix

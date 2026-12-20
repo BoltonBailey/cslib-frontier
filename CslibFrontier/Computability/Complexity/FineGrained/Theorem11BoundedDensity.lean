@@ -77,36 +77,23 @@ private def clauseNetworkBranch (k : ℕ) (x : ℕ × CNF ℕ) : Bool :=
     decide (x.2.length ≤ x.1 * Nat.clog 2 (Nat.clog 2 x.1))
 
 private theorem computableInPolyTime_clauseNetworkBranch (k : ℕ) :
-    ComputableInPolyTime (clauseNetworkBranch k) (encProd encUnary encCNF) encBool := by
-  have hvalid := computableInPolyTime_validDeclaredInput (P := ℕ) (encP := encUnary) k
-    (id' (α := ℕ) (encIn := encUnary))
-  have hrest : ComputableInPolyTime
-      (fun x : ℕ × CNF ℕ =>
-        decide (x.2.length ≤ x.1 * Nat.clog 2 (Nat.clog 2 x.1)))
-      (encProd encUnary encCNF) encBool := by
-    fun_prop
-  unfold clauseNetworkBranch
-  exact hvalid.bool_and' hrest
+    ComputableInPolyTime (clauseNetworkBranch k) (encProd encUnary encCNF) encBool :=
+  (computableInPolyTime_validDeclaredInput (P := ℕ) (encP := encUnary) k
+    (id' (α := ℕ) (encIn := encUnary))).bool_and' (by fun_prop)
 
 /-- `2 ^ (n - numVars φ)`, the factor from unused declared variables. -/
 private def declaredShift (x : ℕ × CNF ℕ) : ℕ :=
   2 ^ (x.1 - x.2.numVars)
 
 private theorem computableInPolyTime_declaredShift :
-    ComputableInPolyTime declaredShift (encProd encUnary encCNF) encNat := by
-  have hfst : ComputableInPolyTime (Prod.fst : ℕ × CNF ℕ → ℕ)
-      (encProd encUnary encCNF) encUnary := by
-    polytime
-  have hnum := SAT.computableInPolyTime_numVars.comp
-    (ComputableInPolyTime.snd (α := ℕ) (β := CNF ℕ) encUnary encCNF)
-  unfold declaredShift
-  exact binary_two_pow.comp (unary_sub' hfst hnum)
+    ComputableInPolyTime declaredShift (encProd encUnary encCNF) encNat :=
+  binary_two_pow.comp (unary_sub' (by polytime)
+    (SAT.computableInPolyTime_numVars.comp (snd encUnary encCNF)))
 
 private theorem cast_two_pow_le {e : ℕ} {r : ℝ} (hr : (e : ℝ) ≤ r) :
     ((2 ^ e : ℕ) : ℝ) ≤ (2 : ℝ) ^ r := by
-  calc ((2 ^ e : ℕ) : ℝ) = (2 : ℝ) ^ (e : ℕ) := by simp [Nat.cast_pow]
-    _ = (2 : ℝ) ^ (e : ℝ) := by rw [Real.rpow_natCast]
-    _ ≤ (2 : ℝ) ^ r := Real.rpow_le_rpow_of_exponent_le (by norm_num) hr
+  simpa only [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast] using
+    Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hr
 
 /-- `(guardLen) ^ d ≤ (n + m + 1) ^ encDeg` for a valid declared input with `n ≥ 20`. -/
 private abbrev encDeg (k d : ℕ) : ℕ := 2 * ((10 * k + 14) * d)
@@ -134,28 +121,16 @@ private abbrev clauseSpaceExpr (dS bC dM : ℕ) (raw : ℕ × CNF ℕ → ℕ)
 private theorem encPow_le {k d n : ℕ} {φ : CNF ℕ} (hL : 2 ≤ n + φ.length + 1)
     (hv : validDeclaredInput k n φ = true) :
     guardLen (n, φ) ^ d ≤ (n + φ.length + 1) ^ encDeg k d := by
-  have hsquare : n + φ.length + 2 ≤ (n + φ.length + 1) ^ 2 := by
-    rw [Nat.pow_two]
-    exact (by omega : n + φ.length + 2 ≤ 2 * (n + φ.length + 1)).trans
-      (Nat.mul_le_mul_right _ hL)
   have henc := (ArbitraryDensityCounter.enc_declared_le hv).trans
-    (Nat.pow_le_pow_left hsquare _)
-  calc guardLen (n, φ) ^ d
-      ≤ (((n + φ.length + 1) ^ 2) ^ (10 * k + 14)) ^ d := Nat.pow_le_pow_left henc _
-    _ = (n + φ.length + 1) ^ encDeg k d := by rw [← Nat.pow_mul, ← Nat.pow_mul]
-
-private theorem mul_div_le_mul_div_add {A n s : ℕ} :
-    A * n / s ≤ A * (n / s) + A :=
-  Nat.mul_div_le_mul_div_add A n s
+    (Nat.pow_le_pow_left (by nlinarith : n + φ.length + 2 ≤ (n + φ.length + 1) ^ 2) _)
+  simpa only [encDeg, ← Nat.pow_mul, Nat.mul_assoc] using Nat.pow_le_pow_left henc d
 
 private theorem nat_time_le_rpow {T L E e : ℕ} {r : ℝ} (hT : T ≤ L ^ E * 2 ^ e)
     (hpow : ((2 ^ e : ℕ) : ℝ) ≤ (2 : ℝ) ^ r) :
     (T : ℝ) ≤ ((L : ℕ) : ℝ) ^ E * (2 : ℝ) ^ r := by
-  calc (T : ℝ) ≤ ((L ^ E * 2 ^ e : ℕ) : ℝ) := by exact_mod_cast hT
-    _ = ((L ^ E : ℕ) : ℝ) * ((2 ^ e : ℕ) : ℝ) := by simp [Nat.cast_mul]
-    _ = ((L : ℕ) : ℝ) ^ E * ((2 ^ e : ℕ) : ℝ) := by simp [Nat.cast_pow]
-    _ ≤ ((L : ℕ) : ℝ) ^ E * (2 : ℝ) ^ r :=
-        mul_le_mul_of_nonneg_left hpow (by positivity)
+  calc (T : ℝ) ≤ (L : ℝ) ^ E * ((2 ^ e : ℕ) : ℝ) := by
+        simpa only [Nat.cast_mul, Nat.cast_pow] using Nat.cast_le (α := ℝ).mpr hT
+    _ ≤ (L : ℝ) ^ E * (2 : ℝ) ^ r := by gcongr
 
 /-- Polynomial degree budget, independent of the density `D`. -/
 private abbrev room (k dG dS eC bC dM e11 a11 b11 : ℕ) : ℕ :=
@@ -175,59 +150,34 @@ private theorem clausePieces_le {k n dG dS dC dM E0 : ℕ} {φ : CNF ℕ} {raw :
       ((encProd encNat encNat (declaredShift (n, φ), raw)).length + 1) ^ dM ≤
         (n + φ.length + 1) ^ E0 := by
   set L := n + φ.length + 1
-  have hpos : 0 < L := by dsimp [L]; omega
-  have hL : 2 ≤ L := by simpa [L] using hsize
   have lift {d : ℕ} (hd : encDeg k d ≤ E0) : guardLen (n, φ) ^ d ≤ L ^ E0 :=
-    (encPow_le (d := d) hL hv).trans (Nat.pow_le_pow_right hpos hd)
-  have hlen : (encProd encUnary encCNF (n, φ)).length ≤ L ^ E0 := by
-    have hbase : guardLen (n, φ) ≤ L ^ E0 := by simpa [Nat.pow_one] using lift h1
-    exact (Nat.le_succ _).trans hbase
+    (encPow_le (d := d) hsize hv).trans (Nat.pow_le_pow_right (by omega) hd)
+  have hlen : (encProd encUnary encCNF (n, φ)).length ≤ L ^ E0 :=
+    (Nat.le_succ _).trans (by simpa only [Nat.pow_one] using lift h1)
   have hc : ((encCNF φ).length + 1) ^ dC ≤ L ^ E0 := by
-    have hle : (encCNF φ).length + 1 ≤ guardLen (n, φ) := by
-      have hright := length_le_encProd_right encUnary encCNF (n, φ)
-      simp only [guardLen] at hright ⊢
-      omega
+    have hle : (encCNF φ).length + 1 ≤ guardLen (n, φ) :=
+      Nat.add_le_add_right (length_le_encProd_right encUnary encCNF (n, φ)) 1
     exact (Nat.pow_le_pow_left hle dC).trans (lift hC)
-  have hsub := (validDeclaredInput_eq_true_iff.mp hv).2
   have hnum : φ.numVars ≤ n := by
-    simpa [CNF.numVars, Finset.card_range] using Finset.card_le_card hsub
+    simpa only [CNF.numVars, Finset.card_range] using
+      Finset.card_le_card (validDeclaredInput_eq_true_iff.mp hv).2
   have hshiftLen : (encNat (declaredShift (n, φ))).length ≤ n + 1 :=
-    length_encNat_le_of_le_two_pow
-      (Nat.pow_le_pow_right (by decide) (Nat.sub_le n φ.numVars))
+    length_encNat_le_of_le_two_pow (Nat.pow_le_pow_right (by decide) (Nat.sub_le n φ.numVars))
   have hrawLen : (encNat raw).length ≤ n + 1 :=
-    length_encNat_le_of_le_two_pow (by
-      rw [hraw]
-      exact (φ.modelCount_le_two_pow_numVars).trans
-        (Nat.pow_le_pow_right (by decide) hnum))
+    length_encNat_le_of_le_two_pow <| hraw ▸
+      φ.modelCount_le_two_pow_numVars.trans (Nat.pow_le_pow_right (by decide) hnum)
   have hpair : (encProd encNat encNat (declaredShift (n, φ), raw)).length + 1 ≤ 5 * L := by
-    have hb1 : (declaredShift (n, φ)).bits.length ≤ n + 1 := by
-      simpa [encNat] using hshiftLen
-    have hb2 : raw.bits.length ≤ n + 1 := by simpa [encNat] using hrawLen
-    rw [length_encProd, encNat]
-    dsimp [L]
-    omega
-  have hpairE : ((encProd encNat encNat (declaredShift (n, φ), raw)).length + 1) ^ dM ≤
-      L ^ E0 := by
-    have hmul : (5 * L) ^ dM = 5 ^ dM * L ^ dM := Nat.mul_pow _ _ _
-    exact ((Nat.pow_le_pow_left hpair dM).trans_eq hmul).trans
-      (Nat.mul_pow_le_pow_of_add_le hL hP)
+    rw [length_encProd]; dsimp only; omega
+  have hpairE : ((encProd encNat encNat (declaredShift (n, φ), raw)).length + 1) ^ dM ≤ L ^ E0 :=
+    ((Nat.pow_le_pow_left hpair dM).trans_eq (Nat.mul_pow ..)).trans
+      (Nat.mul_pow_le_pow_of_add_le hsize hP)
   exact ⟨lift hG, lift hS, hlen, hc, hpairE⟩
 
 /-- Five polynomial pieces, one of them multiplied by `2 ^ e`, fit in `L ^ E · 2 ^ e`. -/
 private theorem fiveClock_le {L E0 E e a b c d f : ℕ} (hL : 2 ≤ L) (h5 : 5 + E0 ≤ E)
     (ha : a ≤ L ^ E0) (hb : b ≤ L ^ E0) (hc : c ≤ L ^ E0) (hd : d ≤ L ^ E0)
     (hf : f ≤ L ^ E0) : a + (b + (c + 2 ^ e * d) + f) ≤ L ^ E * 2 ^ e := by
-  have hpow : 5 * L ^ E0 ≤ L ^ E := Nat.mul_pow_le_pow_of_add_le hL h5
-  have hM : ∀ t, t ≤ L ^ E0 → t ≤ L ^ E0 * 2 ^ e := fun t ht =>
-    ht.trans (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos e))
-  have hd' : 2 ^ e * d ≤ L ^ E0 * 2 ^ e :=
-    (Nat.mul_le_mul_left _ hd).trans_eq (Nat.mul_comm _ _)
-  calc a + (b + (c + 2 ^ e * d) + f)
-      ≤ L ^ E0 * 2 ^ e + (L ^ E0 * 2 ^ e + (L ^ E0 * 2 ^ e + L ^ E0 * 2 ^ e) + L ^ E0 * 2 ^ e) :=
-        Nat.add_le_add (hM a ha) (Nat.add_le_add (Nat.add_le_add (hM b hb)
-          (Nat.add_le_add (hM c hc) hd')) (hM f hf))
-    _ = 5 * L ^ E0 * 2 ^ e := by ring
-    _ ≤ L ^ E * 2 ^ e := Nat.mul_le_mul_right _ hpow
+  nlinarith [Nat.two_pow_pos e, Nat.mul_pow_le_pow_of_add_le hL h5]
 
 /-- The occurrence-machine exponent is at most `C` times the supplied scale. -/
 private theorem clauseBranchTime_le {k AC eC dG dS dM E0 E C K : ℕ} {x : ℕ × CNF ℕ}
@@ -241,38 +191,21 @@ private theorem clauseBranchTime_le {k AC eC dG dS dM E0 E C K : ℕ} {x : ℕ �
     (hone : (1 : ℝ) ≤ scale) (hC : AC * (K + 1) ≤ C) :
     (T x : ℝ) ≤ ((x.1 + x.2.length + 1 : ℕ) : ℝ) ^ E *
       (2 : ℝ) ^ ((C : ℝ) * scale) := by
-  set L : ℕ := x.1 + x.2.length + 1
   set N := x.2.vars.length
   set s := Nat.sqrt (Nat.log 2 (N + 2))
-  set q := (N + 1) / s
-  set eNat := AC * (N + 1) / s
   obtain ⟨ha, hb, hc, hd, hf⟩ :=
     clausePieces_le (raw := raw x) (by omega) hv hraw hG hS h1 hCe hP
-  have hTnat : T x ≤ L ^ E * 2 ^ eNat := by
+  have hTnat : T x ≤ (x.1 + x.2.length + 1) ^ E * 2 ^ (AC * (N + 1) / s) := by
     rw [hT, clauseTimeExpr, guardLen]
     exact fiveClock_le (by omega) h5 ha hb hc hd hf
-  have hExp : (eNat : ℝ) ≤ (C : ℝ) * scale := by
-    have hdiv := mul_div_le_mul_div_add (A := AC) (n := N + 1) (s := s)
-    have hqcast : (q : ℝ) ≤ Nat.cast (N + 1) / Nat.cast s := by
-      simp only [q]
-      exact Nat.cast_div_le
-    have hscale : ((K : ℕ) : ℝ) * scale + 1 ≤ ((K + 1 : ℕ) : ℝ) * scale := by
-      calc ((K : ℕ) : ℝ) * scale + 1 ≤ ((K : ℕ) : ℝ) * scale + scale := by gcongr
-        _ = ((K + 1 : ℕ) : ℝ) * scale := by simp [Nat.cast_add]; ring
-    have hcoeff : (AC : ℝ) * (((K + 1 : ℕ) : ℝ) * scale) ≤ (C : ℝ) * scale := by
-      calc (AC : ℝ) * (((K + 1 : ℕ) : ℝ) * scale)
-          = ((AC * (K + 1) : ℕ) : ℝ) * scale := by simp [Nat.cast_mul]; ring
-        _ ≤ (C : ℝ) * scale := mul_le_mul_of_nonneg_right (by exact_mod_cast hC)
-          (zero_le_one.trans hone)
-    calc (eNat : ℝ) ≤ ((AC * q + AC : ℕ) : ℝ) := by exact_mod_cast hdiv
-      _ = (AC : ℝ) * (q : ℝ) + (AC : ℝ) := by simp [Nat.cast_add, Nat.cast_mul]
-      _ ≤ (AC : ℝ) * (Nat.cast (N + 1) / Nat.cast s) + (AC : ℝ) := by gcongr
-      _ ≤ (AC : ℝ) * (((K : ℕ) : ℝ) * scale) + (AC : ℝ) := by gcongr
-      _ = (AC : ℝ) * (((K : ℕ) : ℝ) * scale + 1) := by ring
-      _ ≤ (AC : ℝ) * (((K + 1 : ℕ) : ℝ) * scale) := by gcongr
-      _ ≤ (C : ℝ) * scale := hcoeff
-  have hcast := nat_time_le_rpow hTnat (cast_two_pow_le hExp)
-  simpa [L] using hcast
+  have hExp : ((AC * (N + 1) / s : ℕ) : ℝ) ≤ (C : ℝ) * scale := by
+    have hdiv : ((AC * (N + 1) / s : ℕ) : ℝ) ≤ (AC : ℝ) * ((N + 1) / s : ℕ) + AC := by
+      exact_mod_cast Nat.mul_div_le_mul_div_add AC (N + 1) s
+    have hq : (((N + 1) / s : ℕ) : ℝ) ≤ ((N + 1 : ℕ) : ℝ) / s := Nat.cast_div_le
+    have hC' : (AC : ℝ) * ((K : ℝ) + 1) ≤ C := by exact_mod_cast hC
+    nlinarith [Nat.cast_nonneg (α := ℝ) AC, mul_le_mul_of_nonneg_left (hq.trans hquot)
+      (Nat.cast_nonneg (α := ℝ) AC)]
+  exact nat_time_le_rpow hTnat (cast_two_pow_le hExp)
 
 /-- Turn a `2 ^ (C₁₁ · sharp)` bound into `2 ^ (C · scale)` once the exponent has room for `+ 1`. -/
 private theorem parityBranchTime_le {k dG E0 E e11 C11 C : ℕ} {x : ℕ × CNF ℕ}
@@ -285,64 +218,39 @@ private theorem parityBranchTime_le {k dG E0 E e11 C11 C : ℕ} {x : ℕ × CNF 
     (hexp : (C11 : ℝ) * sharp + 1 ≤ (C : ℝ) * scale) (hnn : 0 ≤ sharp) :
     (T x : ℝ) ≤ ((x.1 + x.2.length + 1 : ℕ) : ℝ) ^ E * (2 : ℝ) ^ ((C : ℝ) * scale) := by
   set L : ℕ := x.1 + x.2.length + 1
-  have hguard : ((guardLen x ^ dG : ℕ) : ℝ) ≤ ((L : ℕ) : ℝ) ^ E := by
-    exact_mod_cast
-      ((encPow_le (d := dG) (by omega) hv).trans
-          (Nat.pow_le_pow_right (by dsimp [L]; omega : 0 < L) hG)).trans
-        (Nat.pow_le_pow_right (by dsimp [L]; omega : 0 < L) hEle)
-  have h11b : (T11 x : ℝ) ≤ ((L : ℕ) : ℝ) ^ E * (2 : ℝ) ^ ((C11 : ℝ) * sharp) := by
-    have hbase : ((L : ℕ) : ℝ) ^ e11 ≤ ((L : ℕ) : ℝ) ^ E :=
-      pow_le_pow_right₀ (by exact_mod_cast (show 1 ≤ L by dsimp [L]; omega)) he11
-    calc (T11 x : ℝ) ≤ ((L : ℕ) : ℝ) ^ e11 * (2 : ℝ) ^ ((C11 : ℝ) * sharp) := by
-          simpa [L] using hT11
-      _ ≤ ((L : ℕ) : ℝ) ^ E * (2 : ℝ) ^ ((C11 : ℝ) * sharp) :=
-          mul_le_mul_of_nonneg_right hbase (by positivity)
-  set A : ℝ := ((L : ℕ) : ℝ) ^ E
-  set s : ℝ := (C11 : ℝ) * sharp
-  have htwo : (1 : ℝ) ≤ (2 : ℝ) ^ s :=
-    Real.one_le_rpow (by norm_num) (mul_nonneg (Nat.cast_nonneg _) hnn)
-  have hsum : A + A * (2 : ℝ) ^ s ≤ A * (2 : ℝ) ^ (s + 1) := by
-    have hstep : (1 : ℝ) + (2 : ℝ) ^ s ≤ (2 : ℝ) ^ s + (2 : ℝ) ^ s := by linarith
-    calc A + A * (2 : ℝ) ^ s = A * (1 + (2 : ℝ) ^ s) := by ring
-      _ ≤ A * ((2 : ℝ) ^ s * 2) :=
-          mul_le_mul_of_nonneg_left (by rw [mul_comm, two_mul]; exact hstep) (by positivity)
-      _ = A * (2 : ℝ) ^ (s + 1) := by
-          rw [show (2 : ℝ) ^ s * 2 = (2 : ℝ) ^ (s + 1) from
-            (Real.rpow_add_one (by norm_num : (2 : ℝ) ≠ 0) s).symm]
-  calc (T x : ℝ) = ((guardLen x ^ dG + T11 x : ℕ) : ℝ) := by rw [hT]
-    _ = ((guardLen x ^ dG : ℕ) : ℝ) + (T11 x : ℝ) := by simp [Nat.cast_add]
-    _ ≤ A + A * (2 : ℝ) ^ s := add_le_add hguard (by simpa [A, s] using h11b)
-    _ ≤ A * (2 : ℝ) ^ (s + 1) := hsum
-    _ ≤ A * (2 : ℝ) ^ ((C : ℝ) * scale) :=
-        mul_le_mul_of_nonneg_left
-          (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by simpa [s] using hexp))
+  have hguard : ((guardLen x ^ dG : ℕ) : ℝ) ≤ (L : ℝ) ^ E := by
+    exact_mod_cast ((encPow_le (d := dG) (by omega) hv).trans
+      (Nat.pow_le_pow_right (by omega) (hG.trans hEle)))
+  have h11b : (T11 x : ℝ) ≤ (L : ℝ) ^ E * (2 : ℝ) ^ ((C11 : ℝ) * sharp) := by
+    have hL1 : (1 : ℝ) ≤ L := by exact_mod_cast (show 1 ≤ L by omega)
+    exact hT11.trans (by gcongr)
+  have htwo : (1 : ℝ) ≤ (2 : ℝ) ^ ((C11 : ℝ) * sharp) :=
+    Real.one_le_rpow (by norm_num) (by positivity)
+  have hadd : (2 : ℝ) ^ ((C11 : ℝ) * sharp + 1) = (2 : ℝ) ^ ((C11 : ℝ) * sharp) * 2 :=
+    Real.rpow_add_one (by norm_num) _
+  calc (T x : ℝ) = ((guardLen x ^ dG : ℕ) : ℝ) + (T11 x : ℝ) := by rw [hT, Nat.cast_add]
+    _ ≤ (L : ℝ) ^ E * (2 : ℝ) ^ ((C11 : ℝ) * sharp + 1) := by
+        nlinarith [pow_nonneg (Nat.cast_nonneg (α := ℝ) L) E]
+    _ ≤ (L : ℝ) ^ E * (2 : ℝ) ^ ((C : ℝ) * scale) :=
+        mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp)
           (by positivity)
 
 private theorem sharpParityExp {C11 C : ℕ} {sharp : ℝ} (hone : (1 : ℝ) ≤ sharp)
     (hC : C11 + 1 ≤ C) :
     (C11 : ℝ) * sharp + 1 ≤ (C : ℝ) * sharp := by
-  calc (C11 : ℝ) * sharp + 1 ≤ (C11 : ℝ) * sharp + sharp := by gcongr
-    _ = ((C11 : ℝ) + 1) * sharp := by ring
-    _ ≤ (C : ℝ) * sharp :=
-        mul_le_mul_of_nonneg_right (by simpa [Nat.cast_add] using (by exact_mod_cast hC))
-          (zero_le_one.trans hone)
+  have : (C11 : ℝ) + 1 ≤ C := by exact_mod_cast hC
+  nlinarith
 
 private theorem boundedParityExp {C11 C' D n : ℕ} (hn : 20 ≤ n)
     (hν : Nat.clog 2 (Nat.clog 2 n) < D) (hC : C11 * (D + 3) + 1 ≤ C') :
     (C11 : ℝ) * sharpCountingExponent n + 1 ≤ (C' : ℝ) * boundedDensityExponent n := by
-  set s := sharpCountingExponent n
-  set b := boundedDensityExponent n
-  have hone : (1 : ℝ) ≤ b := one_le_boundedDensityExponent hn
   have hsharp := sharpCountingExponent_le_mul_boundedDensityExponent (D := D - 1)
     (le_two_pow_of_clog_clog_lt hν)
-  have hsum : ((D - 1 : ℕ) : ℝ) + 4 = ((D + 3 : ℕ) : ℝ) := by
-    exact_mod_cast (by omega : (D - 1) + 4 = D + 3)
-  have hfac : s ≤ ((D + 3 : ℕ) : ℝ) * b := by simpa [hsum] using hsharp
-  calc (C11 : ℝ) * s + 1 ≤ (C11 : ℝ) * (((D + 3 : ℕ) : ℝ) * b) + b :=
-      add_le_add (mul_le_mul_of_nonneg_left hfac (Nat.cast_nonneg _)) hone
-    _ = ((C11 * (D + 3) + 1 : ℕ) : ℝ) * b := by simp [Nat.cast_mul, Nat.cast_add]; ring
-    _ ≤ (C' : ℝ) * b := mul_le_mul_of_nonneg_right (by exact_mod_cast hC)
-        (boundedDensityExponent_nonneg _)
+  have hsum : ((D - 1 : ℕ) : ℝ) + 4 = (D : ℝ) + 3 := by
+    exact_mod_cast (by omega : D - 1 + 4 = D + 3)
+  rw [hsum] at hsharp
+  have hC' : (C11 : ℝ) * ((D : ℝ) + 3) + 1 ≤ C' := by exact_mod_cast hC
+  nlinarith [one_le_boundedDensityExponent hn, boundedDensityExponent_nonneg n]
 
 private theorem branchCount_eq {k : ℕ} {count count11 : ℕ × CNF ℕ → ℕ} {countC : CNF ℕ → ℕ}
     {raw : ℕ × CNF ℕ → ℕ}
@@ -355,37 +263,31 @@ private theorem branchCount_eq {k : ℕ} {count count11 : ℕ × CNF ℕ → ℕ
     ∀ x, count x = if validDeclaredInput k x.1 x.2 then
       x.2.modelCountOn (Finset.range x.1) else 0 := by
   intro x
+  rw [hcount]
   by_cases hbr : clauseNetworkBranch k x = true
-  · have hv : validDeclaredInput k x.1 x.2 = true := by
-      cases hvb : validDeclaredInput k x.1 x.2 with
-      | true => rfl
-      | false => simp [clauseNetworkBranch, hvb] at hbr
+  · have hv : validDeclaredInput k x.1 x.2 = true := (Bool.and_eq_true_iff.mp hbr).1
     obtain ⟨hw, hsub⟩ := validDeclaredInput_eq_true_iff.mp hv
-    have hshift : declaredShift x = 2 ^ (x.1 - x.2.numVars) := rfl
-    have hrawEq : raw x = x.2.modelCount := by rw [hraw, hcountC x.2 hw]
-    have hon := x.2.modelCountOn_eq_mul_modelCount (Finset.range x.1) hsub
-    have hcx : count x = declaredShift x * raw x := by simp [hcount, hbr]
-    rw [hcx, hshift, hrawEq, ite_eq_left hv, hon, Finset.card_range]
-  · simp [hcount, Bool.eq_false_iff.mpr hbr, hval11]
+    rw [ite_eq_left hbr, ite_eq_left hv, declaredShift, hraw, hcountC x.2 hw,
+      x.2.modelCountOn_eq_mul_modelCount (Finset.range x.1) hsub, Finset.card_range]
+  · rw [ite_eq_right hbr]
+    exact hval11 x
 
 private theorem sharpClauseQuot {k : ℕ} {x : ℕ × CNF ℕ} (hn : 20 ≤ x.1)
     (hv : validDeclaredInput k x.1 x.2 = true) (hbr : clauseNetworkBranch k x = true) :
     ((x.2.vars.length + 1 : ℕ) : ℝ) / ↑(Nat.sqrt (Nat.log 2 (x.2.vars.length + 2))) ≤
       ((128 * (k + 1) : ℕ) : ℝ) * sharpCountingExponent x.1 :=
   occurrences_div_le_sharpCountingExponent (B := k) hn (by
-    simpa [Nat.mul_assoc] using (CNF.length_vars_le_mul_length
+    simpa only [Nat.mul_assoc] using (CNF.length_vars_le_mul_length
       (validDeclaredInput_eq_true_iff.mp hv).1).trans
-        (Nat.mul_le_mul_left k (by simpa [clauseNetworkBranch, hv] using hbr)))
+        (Nat.mul_le_mul_left k (by simpa only [clauseNetworkBranch, hv, Bool.true_and,
+          decide_eq_true_eq] using hbr)))
 
 private theorem boundedClauseQuot {k D : ℕ} {x : ℕ × CNF ℕ} (hn : 20 ≤ x.1)
     (hv : validDeclaredInput k x.1 x.2 = true) (hden : x.2.length ≤ D * x.1) :
     ((x.2.vars.length + 1 : ℕ) : ℝ) / ↑(Nat.sqrt (Nat.log 2 (x.2.vars.length + 2))) ≤
       ((128 * (k * D + 1) : ℕ) : ℝ) * boundedDensityExponent x.1 :=
-  occurrences_div_le_boundedDensityExponent hn (by
-    calc x.2.vars.length ≤ k * x.2.length :=
-          CNF.length_vars_le_mul_length (validDeclaredInput_eq_true_iff.mp hv).1
-      _ ≤ k * (D * x.1) := Nat.mul_le_mul_left _ hden
-      _ = (k * D) * x.1 := by rw [Nat.mul_assoc])
+  occurrences_div_le_boundedDensityExponent hn
+    (by nlinarith [CNF.length_vars_le_mul_length (validDeclaredInput_eq_true_iff.mp hv).1])
 
 private theorem clog_clog_lt_of_dense {k D : ℕ} {x : ℕ × CNF ℕ}
     (hv : validDeclaredInput k x.1 x.2 = true) (hden : x.2.length ≤ D * x.1)
@@ -441,18 +343,14 @@ private theorem paritySpace_le {k dG E0 E a11 b11 : ℕ} {x : ℕ × CNF ℕ} {S
     (hS : S11 x ≤ a11 * (x.1 + x.2.length + 1) ^ b11) (hG : encDeg k dG ≤ E0)
     (hab : a11 + b11 ≤ E0) (h2 : 2 + E0 ≤ E) :
     guardLen x ^ dG + S11 x ≤ (x.1 + x.2.length + 1) ^ E := by
-  set L : ℕ := x.1 + x.2.length + 1
-  have hpos : 0 < L := by omega
-  have htwoL : 2 ≤ L := by simpa [L] using hL
-  have hguard :=
-    (encPow_le (d := dG) htwoL hv).trans (Nat.pow_le_pow_right hpos hG)
-  have h11 : S11 x ≤ L ^ E0 := by
-    have hSL : S11 x ≤ a11 * L ^ b11 := by simpa [L] using hS
-    exact (hSL.trans (Nat.mul_pow_le_pow_of_add_le htwoL le_rfl)).trans
-      (Nat.pow_le_pow_right hpos hab)
-  exact (Nat.add_le_add hguard h11).trans (by
-    rw [show L ^ E0 + L ^ E0 = 2 * L ^ E0 by ring]
-    exact Nat.mul_pow_le_pow_of_add_le htwoL h2)
+  rcases x with ⟨n, φ⟩
+  set L : ℕ := n + φ.length + 1
+  have hguard : guardLen (n, φ) ^ dG ≤ L ^ E0 :=
+    (encPow_le (d := dG) hL hv).trans (Nat.pow_le_pow_right (by omega) hG)
+  have h11 : S11 (n, φ) ≤ L ^ E0 := (hS.trans (Nat.mul_pow_le_pow_of_add_le hL le_rfl)).trans
+    (Nat.pow_le_pow_right (by omega) hab)
+  have htwo := Nat.mul_pow_le_pow_of_add_le hL h2
+  omega
 
 private theorem branchSpace_le {k dG dS eC dM bC E0 E e11 a11 b11 : ℕ}
     {S S11 : ℕ × CNF ℕ → ℕ} {raw : ℕ × CNF ℕ → ℕ} {countC : CNF ℕ → ℕ}
@@ -483,9 +381,8 @@ private theorem branchSpace_le {k dG dS eC dM bC E0 E e11 a11 b11 : ℕ}
 
 private theorem eq_zero_nil_of_length_eq_one {x : ℕ × CNF ℕ} (h : x.1 + x.2.length + 1 = 1) :
     x = (0, []) := by
-  obtain ⟨n, φ⟩ := x
-  have h' : n + φ.length + 1 = 1 := h
-  simp [List.eq_nil_of_length_eq_zero (by omega : φ.length = 0), (by omega : n = 0)]
+  rcases x with ⟨n, φ⟩
+  cases φ <;> simp_all
 
 /-- **Theorem 1.1, both densities.** The declared count `n` is encoded in unary (`encUnary`).
 One machine returns `modelCountOn (Finset.range n)` on a
@@ -590,13 +487,11 @@ private example :
     rw [hcount (20, [[(20, true)]])]
     simp [hv]
   · have hv : validDeclaredInput 2 20 ([[(0, true)]] : CNF ℕ) = true := by decide
-    have hm : ([[(0, true)]] : CNF ℕ).length ≤ 1 * 20 := by decide
-    have hden := hC' (20, [[(0, true)]]) (by decide) hv hm
+    have hden := hC' (20, [[(0, true)]]) (by decide) hv (by decide)
+    dsimp only [List.length_cons, List.length_nil] at hden
     have hcmp := (div_sqrt_log_le_two_mul_boundedDensityExponent (by decide : 20 ≤ 20)).1
-    have hexp : (C' : ℝ) * boundedDensityExponent 20 ≤
-        (C' : ℝ) * ((20 : ℝ) / Real.sqrt (Real.log (20 : ℝ))) :=
-      mul_le_mul_of_nonneg_left hcmp (Nat.cast_nonneg _)
-    exact hden.trans (mul_le_mul_of_nonneg_left
-      (Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp) (by positivity))
+    push_cast at hcmp
+    exact hden.trans <| mul_le_mul_of_nonneg_left
+      (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by gcongr)) (by positivity)
 
 end Cslib.Complexity.Theorem11BoundedDensity

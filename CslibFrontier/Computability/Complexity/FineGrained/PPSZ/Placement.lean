@@ -194,9 +194,10 @@ theorem antitone_Q_width (hr : r ∈ Set.Icc (0 : ℝ) 1) (d : ℕ) : Antitone f
     obtain ⟨hb0, hb1⟩ := add_one_sub_mul_mem_Icc hr (Q_mem_Icc (k := k) (d := d) hr)
     calc Q k (d + 1) r ≤ (r + (1 - r) * Q k d r) ^ (j - 1) :=
           pow_le_pow_of_le_one hb0 hb1 (Nat.sub_le_sub_right hjk 1)
-      _ ≤ Q j (d + 1) r :=
-          pow_le_pow_left₀ hb0 ((add_le_add_iff_left r).2
-            (mul_le_mul_of_nonneg_left ih (sub_nonneg.2 hr.2))) _
+      _ ≤ Q j (d + 1) r := by
+          rw [Q_succ j d]
+          have := sub_nonneg.2 hr.2
+          gcongr
 
 /-- `qbar` is antitone in the clause width `k`; in particular `qbar k d ≤ qbar 3 d` for
 `k ≥ 3`. This is the finite-depth form of the remark of [Hertli, p. 8][Hertli2011] that `S_k`
@@ -432,12 +433,8 @@ theorem card_filter_placedBefore_mul_choose {x : Fin n} {S : Finset (Fin n)} (hx
     #(univ.filter fun π : Equiv.Perm (Fin n) => placedBefore π x = S) *
       (n * (n - 1).choose #S) = n.factorial := by
   have hs : #S ≤ n - 1 := Nat.le_sub_one_of_lt (card_lt_of_notMem hx)
-  rw [show (univ.filter fun π : Equiv.Perm (Fin n) => placedBefore π x = S) =
-        univ.filter fun π => univ.filter (fun j => π.symm j < π.symm x) = S from by
-      ext π
-      simp only [mem_filter, mem_univ, true_and]
-      rfl,
-    Equiv.Perm.card_filter_symm_lt_symm_eq hx, ← Nat.mul_factorial_pred x.pos.ne',
+  unfold placedBefore
+  rw [Equiv.Perm.card_filter_symm_lt_symm_eq hx, ← Nat.mul_factorial_pred x.pos.ne',
     ← Nat.choose_mul_factorial_mul_factorial hs]
   ring
 
@@ -447,15 +444,10 @@ theorem card_filter_placedBefore_div_factorial {x : Fin n} {S : Finset (Fin n)} 
     (#(univ.filter fun π : Equiv.Perm (Fin n) => placedBefore π x = S) : ℝ) / n.factorial =
       ∫ r in (0 : ℝ)..1, r ^ #S * (1 - r) ^ (n - 1 - #S) := by
   have hs := card_lt_of_notMem hx
-  rw [MeasureTheory.integral_pow_mul_one_sub_pow,
-    show (univ.filter fun π : Equiv.Perm (Fin n) => placedBefore π x = S) =
-        univ.filter fun π => univ.filter (fun j => π.symm j < π.symm x) = S from by
-      ext π
-      simp only [mem_filter, mem_univ, true_and]
-      rfl,
-    Equiv.Perm.card_filter_symm_lt_symm_eq hx, show #S + (n - 1 - #S) + 1 = n by omega]
-  push_cast
-  rfl
+  unfold placedBefore
+  rw [MeasureTheory.integral_pow_mul_one_sub_pow, Equiv.Perm.card_filter_symm_lt_symm_eq hx,
+    show #S + (n - 1 - #S) + 1 = n by omega]
+  push_cast; rfl
 
 /-- **Random orders as random placements** (original). For every event `E` on sets of variables,
 the probability over a uniformly random order that the set placed before `x` satisfies `E` is the

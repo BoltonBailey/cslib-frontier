@@ -15,11 +15,9 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Counti
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Declared
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParametersPolyTime
-import CslibFrontier.Logics.Propositional.CNF.ModelCount.DenseRelabel
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
@@ -148,14 +146,14 @@ private theorem rounds_bound {d : ℕ} (hd : 1 ≤ d) {φ : CNF ℕ} {n : ℕ}
       3 * (n + 1 : ℝ) ^ (1 - (d : ℝ)⁻¹) :=
     (Nat.cast_le.mpr ((Nat.div_le_div_right hn).trans (Nat.le_succ _))).trans
       (countingPowerBudget_quotient_le hd n)
-  calc
-    _ ≤ ((5 * 2 ^ (φ.numVars / countingPowerBudget d n) : ℕ) : ℝ) :=
-      Nat.cast_le.mpr (rounds_add_one_le _ _)
-    _ ≤ _ := by
-      push_cast
-      rw [← Real.rpow_natCast]
-      exact mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le one_le_two hq)
-        (by norm_num)
+  calc ((rounds (countingPowerBudget d n) φ + 1 : ℕ) : ℝ)
+      ≤ ((5 * 2 ^ (φ.numVars / countingPowerBudget d n) : ℕ) : ℝ) :=
+        Nat.cast_le.mpr (rounds_add_one_le _ _)
+    _ = 5 * (2 : ℝ) ^ ((φ.numVars / countingPowerBudget d n : ℕ) : ℝ) := by
+        push_cast
+        rw [Real.rpow_natCast]
+    _ ≤ 5 * 2 ^ (3 * (n + 1 : ℝ) ^ (1 - (d : ℝ)⁻¹)) :=
+        mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le one_le_two hq) (by norm_num)
 
 private abbrev declaredSearch {C : Type} (k d : ℕ) (g : (C × ℕ) × CNF ℕ → ℕ)
     (x : C × ℕ × CNF ℕ) : ℕ :=
@@ -230,7 +228,7 @@ private theorem declaredSearch_resources {C : Type} (encC : C ↪ List Bool)
   let Y : ℝ := 2 ^ (3 * (declared + 1 : ℝ) ^ (1 - (d : ℝ)⁻¹))
   let E : ℝ := (W : ℝ) + R x
   have hY : 1 ≤ Y := Real.one_le_rpow one_le_two (by positivity)
-  have hE : 0 ≤ E := by dsimp [E]; positivity
+  have hE : 0 ≤ E := add_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)
   have hfirst : (W : ℝ) ≤ Y * E :=
     (le_add_of_nonneg_right (Nat.cast_nonneg (R x))).trans (le_mul_of_one_le_left hE hY)
   have hE_eq : E = (c : ℝ) * (((encInput x).length : ℝ) + 1) ^ e + R x := by
@@ -238,20 +236,15 @@ private theorem declaredSearch_resources {C : Type} (encC : C ↪ List Bool)
     push_cast
     rfl
   change ((W + (if validDeclaredInput k declared formula then
-    (rounds (budget d (context, declared)) formula + 1) * (W + R x) else 0) : ℕ) : ℝ) ≤
-    6 * Y * _
+    (rounds (budget d (context, declared)) formula + 1) * (W + R x) else 0) : ℕ) : ℝ) ≤ 6 * Y * _
   rw [← hE_eq]
-  by_cases hx : validDeclaredInput k declared formula = true
-  · have hr := rounds_bound hd (hvars x hx)
-    let q := rounds (budget d (context, declared)) formula + 1
-    rw [ite_eq_left hx, Nat.cast_add W (q * (W + R x)), Nat.cast_mul q (W + R x),
-      Nat.cast_add W (R x)]
-    calc
-      _ ≤ Y * E + 5 * Y * E := add_le_add hfirst
-        (mul_le_mul hr (show (W : ℝ) + R x ≤ E from le_rfl) (by positivity) (by positivity))
-      _ = _ := by ring
-  · rw [ite_eq_right hx, Nat.add_zero]
-    exact hfirst.trans (by nlinarith [mul_nonneg (zero_le_one.trans hY) hE])
+  split_ifs with hx
+  · have hr : ((rounds (budget d (context, declared)) formula + 1 : ℕ) : ℝ) ≤ 5 * Y :=
+      rounds_bound hd (hvars x hx)
+    push_cast at hr ⊢
+    nlinarith [show (W : ℝ) + R x = E from rfl]
+  · rw [Nat.add_zero]
+    nlinarith [mul_nonneg (zero_le_one.trans hY) hE]
 
 /-- For unary declared variable counts, a fixed power budget gives a native counter from
 a certified leaf counter exact on sparse, supported leaves. The time bound holds on all inputs:
@@ -390,15 +383,14 @@ private theorem seededSearch_resources {γ : Type} {encOut : γ ↪ List Bool}
   let x := toSearch p
   have hL : 1 ≤ L := le_add_of_nonneg_left (Nat.cast_nonneg _)
   have hfactor : 1 ≤ factor := by
-    have htwo : (1 : ℝ) ≤ 2 ^ (3 * (p.1.numVars + 1 : ℝ) ^ (1 - (d : ℝ)⁻¹)) :=
+    have : (1 : ℝ) ≤ 2 ^ (3 * (p.1.numVars + 1 : ℝ) ^ (1 - (d : ℝ)⁻¹)) :=
       Real.one_le_rpow one_le_two (by positivity)
-    dsimp only [factor]
-    linarith
+    dsimp only [factor]; linarith
   have hM2 := two_le_countingThresholdBase k (countingPowerBudget d p.1.numVars)
   have hK : 1 ≤ k := by omega
   have hlen := length_encNat_searchDeclaredWith_le
     (NOf := Prod.snd) (MOf := base k d) (BOf := budget d) (p := (p.2, p.1.numVars))
-    ((by decide : 1 ≤ 2).trans hM2) hK hM2 le_rfl
+    hK hM2 le_rfl
     (countingTreeBound_countingThresholdBase hK (one_le_countingPowerBudget d p.1.numVars))
     g p.1.formula
   have hnative : ((encProd encBits (encProd encUnary encCNF) x).length + 1 : ℕ) ≤
@@ -406,48 +398,28 @@ private theorem seededSearch_resources {γ : Type} {encOut : γ ↪ List Bool}
     enc_len [x, toSearch, encInput, encDeclaredCNF_apply, encDeclaredCNFFields]
   have hnum : p.1.numVars + 2 ≤ (encInput p).length + 1 := by
     enc_len [encInput, encDeclaredCNF_apply, encDeclaredCNFFields]
-  have hout : ((encNat (declaredSearch k d g x)).length + 1 : ℝ) ≤ L := by
-    have h : (encNat (declaredSearch k d g x)).length + 1 ≤ (encInput p).length + 1 :=
-      (Nat.add_le_add_right hlen 1).trans hnum
-    simpa only [L, Nat.cast_add, Nat.cast_one] using (Nat.cast_le.mpr h : (_ : ℝ) ≤ _)
   have hLpow : L ≤ L ^ E := by
-    simpa only [pow_one] using pow_le_pow_right₀ hL
-      (show 1 ≤ E from (le_max_right b 1).trans (le_max_right e _))
-  have hreadoutClock : ((encNat (declaredSearch k d g x)).length + 1 : ℝ) ^ b ≤ L ^ E :=
-    (pow_le_pow_left₀ (by positivity) hout _).trans
-      (pow_le_pow_right₀ hL ((le_max_left b 1).trans (le_max_right e _)))
+    simpa only [pow_one] using pow_le_pow_right₀ hL (show 1 ≤ E by omega)
+  have hreadoutClock : ((encNat (declaredSearch k d g x)).length + 1 : ℝ) ^ b ≤ L ^ E := calc
+    _ ≤ L ^ b := by
+      gcongr; dsimp only [L, declaredSearch]
+      exact_mod_cast (Nat.add_le_add_right hlen 1).trans hnum
+    _ ≤ L ^ E := pow_le_pow_right₀ hL (by omega)
   have hpoly : (c : ℝ) * ((encProd encBits (encProd encUnary encCNF) x).length + 1 : ℝ) ^ e ≤
-      ((c * 2 ^ e : ℕ) : ℝ) * L ^ E := by
-    have hcast : ((encProd encBits (encProd encUnary encCNF) x).length + 1 : ℝ) ≤ 2 * L := by
-      simpa only [L, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one] using
-        (Nat.cast_le.mpr hnative : (_ : ℝ) ≤ _)
-    calc
-      _ ≤ c * (2 * L) ^ e :=
-        mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hcast _) (by positivity)
-      _ = ((c * 2 ^ e : ℕ) : ℝ) * L ^ e := by push_cast; rw [mul_pow, mul_assoc]
-      _ ≤ _ := mul_le_mul_of_nonneg_left
-        (pow_le_pow_right₀ hL (le_max_left e _)) (by positivity)
+      (c : ℝ) * 2 ^ e * L ^ E := calc
+    _ ≤ (c : ℝ) * (2 * L) ^ e := by gcongr; dsimp only [L]; exact_mod_cast hnative
+    _ = (c : ℝ) * 2 ^ e * L ^ e := by rw [mul_pow, mul_assoc]
+    _ ≤ (c : ℝ) * 2 ^ e * L ^ E := by gcongr; exact le_max_left e _
   have ht : (Tc x : ℝ) ≤ factor *
       (c * ((encProd encBits (encProd encUnary encCNF) x).length + 1 : ℝ) ^ e + R p) := htime x
+  have hsearch : (Tc x : ℝ) ≤ factor * ((c : ℝ) * 2 ^ e * L ^ E + R p) :=
+    ht.trans (by gcongr)
   change ((2 * (encInput p).length + (Tc x +
-    ((encNat (declaredSearch k d g x)).length + 1) ^ b) : ℕ) : ℝ) ≤ _
+    ((encNat (declaredSearch k d g x)).length + 1) ^ b) : ℕ) : ℝ) ≤
+    factor * (((c * 2 ^ e + 3 : ℕ) : ℝ) * L ^ E + R p)
   push_cast
-  calc
-    _ ≤ 2 * L ^ E + (factor * (((c * 2 ^ e : ℕ) : ℝ) * L ^ E + R p) + L ^ E) := by
-      have hprepClock : ((encInput p).length : ℝ) ≤ L ^ E :=
-        (le_add_of_nonneg_right zero_le_one).trans hLpow
-      have hsearchClock := ht.trans
-        (mul_le_mul_of_nonneg_left (add_le_add_left hpoly _) (zero_le_one.trans hfactor))
-      exact add_le_add (mul_le_mul_of_nonneg_left hprepClock (by norm_num))
-        (add_le_add hsearchClock hreadoutClock)
-    _ = factor * (((c * 2 ^ e : ℕ) : ℝ) * L ^ E + R p) + 3 * L ^ E := by ring
-    _ ≤ factor * (((c * 2 ^ e : ℕ) : ℝ) * L ^ E + R p) + factor * (3 * L ^ E) :=
-      add_le_add_right
-        (le_mul_of_one_le_left (show 0 ≤ 3 * L ^ E by positivity) hfactor) _
-    _ = _ := by
-      change _ = factor * (((c : ℝ) * 2 ^ e + 3) * L ^ E + R p)
-      push_cast
-      ring
+  nlinarith [show ((encInput p).length : ℝ) ≤ L ^ E by dsimp only [L]; linarith,
+    pow_nonneg (zero_le_one.trans hL) E]
 
 /-- Compile a declared-variable verifier with a shared seed into the power-budget search.
 The machine truncates the shared seed to the width requested by each leaf and tests the search
@@ -650,31 +622,24 @@ private theorem seededSearch_powerBudget {γ : Type} {encOut : γ ↪ List Bool}
     have hX : 1 ≤ X := le_add_of_nonneg_left (Nat.cast_nonneg _)
     have hL : 1 ≤ L x := le_add_of_nonneg_left (Nat.cast_nonneg _)
     have hZ : 1 ≤ Z := Real.one_le_rpow one_le_two (by positivity)
-    have hZE : 1 ≤ Z * L x ^ E :=
-      one_le_mul_of_one_le_of_one_le hZ (one_le_pow₀ hL)
-    have hRf : (R x : ℝ) ≤ Z * L x ^ E + Z * L x ^ E := by
-      have h := (Nat.ceil_lt_add_one (show 0 ≤ Z * L x ^ e by positivity)).le
-      exact h.trans (add_le_add
-        (mul_le_mul_of_nonneg_left (pow_le_pow_right₀ hL (le_max_left e f))
-          (zero_le_one.trans hZ)) hZE)
+    have hZE : 1 ≤ Z * L x ^ E := one_le_mul_of_one_le_of_one_le hZ (one_le_pow₀ hL)
+    have hRf : (R x : ℝ) ≤ 2 * (Z * L x ^ E) := by
+      have h1 := (Nat.ceil_lt_add_one (show 0 ≤ Z * L x ^ e by positivity)).le
+      have h2 : Z * L x ^ e ≤ Z * L x ^ E := by gcongr; exact le_max_left e f
+      linarith
     have hf' : L x ^ f ≤ Z * L x ^ E :=
-      (pow_le_pow_right₀ hL (le_max_right e f)).trans
-        (le_mul_of_one_le_left (by positivity) hZ)
+      (pow_le_pow_right₀ hL (le_max_right e f)).trans (le_mul_of_one_le_left (by positivity) hZ)
     have hrate : Y * Z ≤ (2 : ℝ) ^ (((3 + A : ℕ) : ℝ) * X ^ q) := by
       change 2 ^ (3 * X ^ (1 - (d : ℝ)⁻¹)) * 2 ^ (A * X ^ p) ≤ _
       rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
       apply Real.rpow_le_rpow_of_exponent_le one_le_two
-      have h₁ := Real.rpow_le_rpow_of_exponent_le hX (le_max_left (1 - (d : ℝ)⁻¹) p)
-      have h₂ := Real.rpow_le_rpow_of_exponent_le hX hpq
-      cast_nlinarith [mul_le_mul_of_nonneg_left h₂ (Nat.cast_nonneg A)]
-    calc
-      _ ≤ 6 * Y * (c * L x ^ f + R x) := hT x
-      _ ≤ 6 * Y * (c * (Z * L x ^ E) + (Z * L x ^ E + Z * L x ^ E)) :=
-        mul_le_mul_of_nonneg_left
-          (add_le_add (mul_le_mul_of_nonneg_left hf' (Nat.cast_nonneg c)) hRf) (by positivity)
+      have h₁ : X ^ (1 - (d : ℝ)⁻¹) ≤ X ^ q := Real.rpow_le_rpow_of_exponent_le hX (le_max_left ..)
+      have h₂ : X ^ p ≤ X ^ q := Real.rpow_le_rpow_of_exponent_le hX hpq
+      cast_nlinarith [Nat.cast_nonneg (α := ℝ) A]
+    calc (T x : ℝ) ≤ 6 * Y * (c * L x ^ f + R x) := hT x
+      _ ≤ 6 * Y * (c * (Z * L x ^ E) + 2 * (Z * L x ^ E)) := by gcongr
       _ = ((6 * (c + 2) : ℕ) : ℝ) * ((Y * Z) * L x ^ E) := by push_cast; ring
-      _ ≤ _ := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right hrate (by positivity))
-        (Nat.cast_nonneg _)
+      _ ≤ _ := by dsimp only [F]; gcongr
   refine ⟨3 + A, E, (ComputableInTimeO.of_computableInO hverify hbound).mono
     (6 * (c + 2)) (fun _ => le_add_of_nonneg_right (Nat.cast_nonneg _)) (fun _ => by positivity)⟩
 
@@ -943,39 +908,36 @@ private theorem computableInPowerExpTime_declaredSearch_of_size {k : ℕ} (hk : 
         let x : Unit × ℕ × CNF ℕ := (context, declared, formula)
         have hsize : (ψ.numVars + ψ.length + 1 : ℝ) ≤ (A + 1 : ℝ) * (X x) ^ b :=
           sparseLeaf_size_le hb hsupport ((Nat.cast_le.mpr hclauses).trans (hA hd declared))
-        have hpow := Real.rpow_le_rpow (by positivity) hsize hp.le
-        rw [Real.mul_rpow (by positivity) (by positivity),
-          ← Real.rpow_mul (zero_le_one.trans (hX x))] at hpow
         have hexp : (2 : ℝ) ^ (C * (ψ.numVars + ψ.length + 1 : ℝ) ^ p) ≤ Z x := by
+          have hpow := Real.rpow_le_rpow (by positivity) hsize hp.le
+          rw [Real.mul_rpow (by positivity) (by positivity),
+            ← Real.rpow_mul (zero_le_one.trans (hX x))] at hpow
+          have hce : (C : ℝ) * (A + 1 : ℝ) ^ p ≤ D := Nat.le_ceil _
           apply Real.rpow_le_rpow_of_exponent_le one_le_two
-          exact (mul_le_mul_of_nonneg_left hpow (Nat.cast_nonneg C)).trans
-            (by
-              rw [← mul_assoc]
-              exact mul_le_mul_of_nonneg_right (Nat.le_ceil _) (by positivity))
-        have hlen : (encLeaf ((context, declared), ψ)).length ≤ B x := by
-          change ((encProd (encProd encUnit encUnary) encCNF) ((context, declared), ψ)).length ≤ _
-          rw [length_encProd]
-          exact Nat.add_le_add_left hbits _
+          calc (C : ℝ) * (ψ.numVars + ψ.length + 1 : ℝ) ^ p
+              ≤ (C : ℝ) * ((A + 1 : ℝ) ^ p * (X x) ^ (b * p)) := by gcongr
+            _ = ((C : ℝ) * (A + 1 : ℝ) ^ p) * (X x) ^ (b * p) := by ring
+            _ ≤ (D : ℝ) * (X x) ^ (b * p) := by gcongr
+        have hlen' : ((encLeaf ((context, declared), ψ)).length : ℝ) + 1 ≤ (B x : ℝ) + 1 := by
+          exact_mod_cast Nat.add_le_add_right
+            ((length_encProd .. ▸ Nat.add_le_add_left hbits _) :
+              (encLeaf ((context, declared), ψ)).length ≤ B x) 1
         have hrun : (t ((context, declared), ψ) : ℝ) ≤ E x := by
           refine (ht ((context, declared), ψ)).trans ?_
           change (a : ℝ) * ((2 : ℝ) ^ (C * ((↑(ψ.numVars + ψ.length) : ℝ) + 1) ^ p) *
             (((encLeaf ((context, declared), ψ)).length : ℝ) + 1) ^ e) + a ≤ E x
           rw [Nat.cast_add]
-          have hlen' : ((encLeaf ((context, declared), ψ)).length : ℝ) + 1 ≤
-              (B x : ℝ) + 1 := by exact_mod_cast Nat.add_le_add_right hlen 1
           dsimp only [E]
           rw [mul_assoc]
-          exact add_le_add (mul_le_mul_of_nonneg_left
-            (mul_le_mul hexp (pow_le_pow_left₀ (by positivity) hlen' _) (by positivity)
-              (zero_le_one.trans (hZ x))) (Nat.cast_nonneg a)) le_rfl
-        have hR : t ((context, declared), ψ) ≤ R x :=
-          Nat.cast_le.mp (hrun.trans (Nat.le_ceil _))
+          gcongr
+        have hR : t ((context, declared), ψ) ≤ R x := Nat.cast_le.mp (hrun.trans (Nat.le_ceil _))
         exact ⟨hR, hR⟩)
   have hPR (x : Unit × ℕ × CNF ℕ) : (R x : ℝ) ≤ Z x * P x := by
-    have hceil := (Nat.ceil_lt_add_one (show 0 ≤ E x by dsimp [E]; positivity)).le
-    refine hceil.trans ?_
-    dsimp only [E, P]
-    cast_nlinarith [mul_le_mul_of_nonneg_right (hZ x) (show 0 ≤ (a : ℝ) + 1 by positivity)]
+    have hceil := (Nat.ceil_lt_add_one (show 0 ≤ E x by
+      dsimp only [E]
+      positivity)).le
+    dsimp only [E, P] at hceil ⊢
+    cast_nlinarith [hZ x]
   have hB : PolyBounded L B := by
     have hnode := polyBounded_nodeBound_powerBudget encUnit hk d
     dsimp only [B, L, encInput]
@@ -983,14 +945,14 @@ private theorem computableInPowerExpTime_declaredSearch_of_size {k : ℕ} (hk : 
   obtain ⟨m, f', hpoly⟩ := (by
     dsimp only [P]
     growth_poly : PolyBounded L (fun x => c * (L x + 1) ^ f + P x)).exists_le
-  let F (x : Unit × ℕ × CNF ℕ) : ℝ :=
-    2 ^ ((3 + D : ℝ) * (X x) ^ q) * ((L x : ℝ) + 1) ^ f'
+  let F (x : Unit × ℕ × CNF ℕ) : ℝ := 2 ^ ((3 + D : ℝ) * (X x) ^ q) * ((L x : ℝ) + 1) ^ f'
   have htime' (x : Unit × ℕ × CNF ℕ) : (T x : ℝ) ≤ (6 * m : ℕ) * F x := by
     obtain ⟨context, declared, formula⟩ := x
     let x : Unit × ℕ × CNF ℕ := (context, declared, formula)
     let Y : ℝ := 2 ^ (3 * (X x) ^ (1 - (d : ℝ)⁻¹))
     let W : ℝ := c * ((L x : ℝ) + 1) ^ f
-    have hW : W ≤ Z x * W := le_mul_of_one_le_left (by dsimp [W]; positivity) (hZ x)
+    have hW : W ≤ Z x * W :=
+      le_mul_of_one_le_left (mul_nonneg (Nat.cast_nonneg c) (by positivity)) (hZ x)
     have hWP : W + P x ≤ m * ((L x : ℝ) + 1) ^ f' := by
       dsimp only [W]
       exact_mod_cast hpoly x
@@ -998,29 +960,24 @@ private theorem computableInPowerExpTime_declaredSearch_of_size {k : ℕ} (hk : 
       dsimp only [Y, Z]
       rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
       apply Real.rpow_le_rpow_of_exponent_le one_le_two
-      have h₁ := Real.rpow_le_rpow_of_exponent_le (hX x)
-        (le_max_left (1 - (d : ℝ)⁻¹) (b * p))
-      have h₂ := Real.rpow_le_rpow_of_exponent_le (hX x)
-        (le_max_right (1 - (d : ℝ)⁻¹) (b * p))
-      dsimp only [q]
-      nlinarith [mul_le_mul_of_nonneg_left h₂ (Nat.cast_nonneg D)]
-    calc
-      (T x : ℝ) ≤ 6 * Y * (W + R x) := htime (context, declared, formula)
-      _ ≤ 6 * Y * (Z x * (W + P x)) := by
-        apply mul_le_mul_of_nonneg_left _ (by positivity)
-        rw [mul_add]
-        exact add_le_add hW (hPR x)
-      _ ≤ 6 * Y * (Z x * (m * ((L x : ℝ) + 1) ^ f')) :=
-        mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hWP (by dsimp [Z]; positivity))
-          (by positivity)
-      _ = 6 * m * ((Y * Z x) * ((L x : ℝ) + 1) ^ f') := by ring
-      _ ≤ _ := by
-        push_cast
-        exact mul_le_mul_of_nonneg_left
-          (mul_le_mul_of_nonneg_right hYZ (by positivity)) (by positivity)
-  refine ⟨3 + D, f', ?_⟩
-  exact (ComputableInTimeO.of_computableInO hm htime').mono (6 * m)
-    (fun x => by push_cast; exact le_add_of_nonneg_right (by positivity)) (fun _ => by positivity)
+      have h₁ : (X x) ^ (1 - (d : ℝ)⁻¹) ≤ (X x) ^ q :=
+        Real.rpow_le_rpow_of_exponent_le (hX x) (le_max_left ..)
+      have h₂ : (X x) ^ (b * p) ≤ (X x) ^ q :=
+        Real.rpow_le_rpow_of_exponent_le (hX x) (le_max_right ..)
+      nlinarith [Nat.cast_nonneg (α := ℝ) D]
+    calc (T x : ℝ) ≤ 6 * Y * (W + R x) := htime (context, declared, formula)
+      _ ≤ 6 * Y * (Z x * (W + P x)) :=
+          mul_le_mul_of_nonneg_left (by linarith [hPR x]) (by positivity)
+      _ ≤ 6 * Y * (Z x * (m * ((L x : ℝ) + 1) ^ f')) := by gcongr
+      _ = ((6 * m : ℕ) : ℝ) * ((Y * Z x) * ((L x : ℝ) + 1) ^ f') := by
+          push_cast
+          ring
+      _ ≤ _ := mul_le_mul_of_nonneg_left
+          (mul_le_mul_of_nonneg_right hYZ (by positivity)) (Nat.cast_nonneg _)
+  exact ⟨3 + D, f', (ComputableInTimeO.of_computableInO hm htime').mono (6 * m)
+    (fun _ => by
+      push_cast
+      exact le_add_of_nonneg_right (by positivity)) (fun _ => by positivity)⟩
 
 /-- A power-saving counter for fixed-width CNF measured by variables plus clauses gives a
 power-saving counter measured by the unary declared variable count. The formula may omit
@@ -1069,56 +1026,39 @@ private theorem decidableInPowerExpTime_declaredSat_of_size {k : ℕ} (hk : 2 �
   let encInput := encProd encUnit (encProd encUnary encCNF)
   obtain ⟨C, e, h⟩ := h
   obtain ⟨answer, hanswer, ha⟩ := decidableInTimeO_iff_exists_computableInTimeO.mp h
-  have hb : ComputableInPowerExpTime answer encCNF encBool
-      (fun φ => φ.numVars + φ.length) p := ⟨C, e, ha⟩
-  have hnat : ComputableInPowerExpTime Bool.toNat encBool encNat (fun _ => 0) 0 := by
-    have hc : ComputableInPolyTime Bool.toNat encBool encNat := .of_finite _
-    obtain ⟨f, hf⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0) hc
-    exact ⟨0, f, by simpa [ComputableInExpTime] using hf⟩
+  obtain ⟨f, hf⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0)
+    (ComputableInPolyTime.of_finite Bool.toNat : ComputableInPolyTime Bool.toNat encBool encNat)
+  have hnat : ComputableInPowerExpTime Bool.toNat encBool encNat (fun _ => 0) 0 :=
+    ⟨0, f, by simpa [ComputableInExpTime] using hf⟩
   let g := Bool.toNat ∘ answer
   have hg : ComputableInPowerExpTime g encCNF encNat (fun φ => φ.numVars + φ.length) p := by
     simpa only [mul_zero, max_eq_left hp.le] using
-      hnat.comp hb (K := 0) (b := 0) (fun _ => by norm_num) le_rfl
-  have hcap (φ : CNF ℕ) : g φ ≤ 2 ^ φ.numVars :=
-    (Bool.toNat_le (answer φ)).trans Nat.one_le_two_pow
-  have hpos (φ : CNF ℕ) : 0 < g φ ↔ φ ∈ KSAT k := by
-    rw [hanswer φ]
-    change 0 < (answer φ).toNat ↔ answer φ = true
-    cases answer φ <;> decide
-  obtain ⟨d, q, _, hq, hq1, hsearch⟩ :=
-    computableInPowerExpTime_declaredSearch_of_size hk hp hp1 hcap hg
+      hnat.comp ⟨C, e, ha⟩ (K := 0) (b := 0) (fun _ => by norm_num) le_rfl
+  obtain ⟨d, q, _, hq, hq1, D, f, hsearch⟩ :=
+    computableInPowerExpTime_declaredSearch_of_size hk hp hp1
+      (fun φ => (Bool.toNat_le (answer φ)).trans Nat.one_le_two_pow) hg
   let search := declaredSearch (C := Unit) k d (g ∘ Prod.snd)
   have hK : 1 ≤ k := by omega
   have hlen : PolyBounded (fun x => (encInput x).length)
-      (fun x => (encNat (search x)).length) := by
-    refine (PolyBounded.self.add (.const 1)).mono ?_
-    rintro ⟨context, declared, formula⟩
-    have hM2 := two_le_countingThresholdBase k (countingPowerBudget d declared)
-    apply (length_encNat_searchDeclaredWith_le
-      (NOf := Prod.snd) (MOf := base k d) (BOf := budget d) (p := (context, declared))
-      ((by decide : 1 ≤ 2).trans hM2) hK hM2 le_rfl
-      (countingTreeBound_countingThresholdBase hK (one_le_countingPowerBudget d declared))
-      (g ∘ Prod.snd) formula).trans
-    enc_len [encInput]
+      (fun x => (encNat (search x)).length) :=
+    (PolyBounded.self.add (.const 1)).mono fun ⟨context, declared, formula⟩ =>
+      (length_encNat_searchDeclaredWith_le (NOf := Prod.snd) (MOf := base k d) (BOf := budget d)
+        (p := (context, declared)) hK (two_le_countingThresholdBase k _) le_rfl
+        (countingTreeBound_countingThresholdBase hK (one_le_countingPowerBudget d declared))
+        (g ∘ Prod.snd) formula).trans (by enc_len [encInput])
   have hset : {x | decide (0 < search x) = true} = declaredSat k := by
-    ext x
-    obtain ⟨context, declared, formula⟩ := x
-    change (decide (0 < search (context, declared, formula)) = true) ↔
-      validDeclaredInput k declared formula = true ∧ formula.Satisfiable
-    rw [decide_eq_true_eq]
+    ext ⟨context, declared, formula⟩
     have hM2 := two_le_countingThresholdBase k (countingPowerBudget d declared)
-    refine searchDeclaredWith_pos_iff_of_normalized
-      (NOf := Prod.snd) (MOf := base k d) (BOf := budget d) (p := (context, declared))
-      ((by decide : 1 ≤ 2).trans hM2) hK hM2 le_rfl
-      (countingTreeBound_countingThresholdBase hK (one_le_countingPowerBudget d declared))
-      (g := g ∘ Prod.snd) ?_ formula
-    intro ψ _ hw _ _ _
-    exact (hpos ψ).trans (and_iff_right hw)
-  obtain ⟨D, f, hsearch⟩ := hsearch
+    simpa only [Set.mem_ofPred_eq, decide_eq_true_eq, declaredSat] using
+      searchDeclaredWith_pos_iff_of_normalized (NOf := Prod.snd) (MOf := base k d)
+        (BOf := budget d) (p := (context, declared)) ((by decide : 1 ≤ 2).trans hM2) hK hM2 le_rfl
+        (countingTreeBound_countingThresholdBase hK (one_le_countingPowerBudget d declared))
+        (g := g ∘ Prod.snd) (fun ψ _ hw _ _ _ => by
+          have hpos : 0 < (answer ψ).toNat ↔ answer ψ = true := by cases answer ψ <;> decide
+          exact (hpos.trans (hanswer ψ).symm).trans (and_iff_right hw)) formula
   obtain ⟨f', hdec⟩ := DecidableInTimeO.of_computableInTimeO_polyBounded
     (fun _ => by positivity) hsearch hlen ComputableInPolyTime.binary_pos
-  rw [hset] at hdec
-  exact ⟨q, hq, hq1, D, f', hdec⟩
+  exact ⟨q, hq, hq1, D, f', hset ▸ hdec⟩
 
 private theorem exists_declaredPowerBudgetLeafResources {k : ℕ} (hk : 2 ≤ k) {p : ℝ}
     (hp : 0 < p) (hp₁ : p < 1) {γ : Type} {encOut : γ ↪ List Bool}
@@ -1176,19 +1116,17 @@ private theorem exists_declaredPowerBudgetLeafResources {k : ℕ} (hk : 2 ≤ k)
   have habsorb (a : DeclaredCNF) : X a * (M * 2 ^ f : ℕ) ≤
       (2 : ℝ) ^ (A * (a.numVars + 1 : ℝ) ^ (b * p)) := by
     have hpow : (1 : ℝ) ≤ (a.numVars + 1 : ℝ) ^ (b * p) :=
-      Real.one_le_rpow (le_add_of_nonneg_left (Nat.cast_nonneg _))
-        (mul_nonneg (zero_le_one.trans hb) hp.le)
-    calc
-      _ ≤ X a * (2 : ℝ) ^ (M * 2 ^ f : ℕ) := by
-        apply mul_le_mul_of_nonneg_left _ (by dsimp only [X]; positivity)
-        exact_mod_cast (Nat.lt_two_pow_self (n := M * 2 ^ f)).le
-      _ ≤ _ := by
-        rw [← Real.rpow_natCast, show X a = 2 ^ (D * (a.numVars + 1 : ℝ) ^ (b * p)) from rfl,
-          ← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-        apply Real.rpow_le_rpow_of_exponent_le one_le_two
-        dsimp only [A]
-        cast_nlinarith [mul_le_mul_of_nonneg_left hpow
-          (show 0 ≤ (M : ℝ) * 2 ^ f by positivity)]
+      Real.one_le_rpow (le_add_of_nonneg_left (Nat.cast_nonneg _)) (by positivity)
+    calc X a * (M * 2 ^ f : ℕ) ≤ X a * (2 : ℝ) ^ ((M * 2 ^ f : ℕ) : ℝ) :=
+          mul_le_mul_of_nonneg_left
+            ((Real.rpow_natCast 2 _).symm ▸ (by exact_mod_cast Nat.lt_two_pow_self.le))
+            (by positivity)
+      _ = (2 : ℝ) ^ (D * (a.numVars + 1 : ℝ) ^ (b * p) + (M * 2 ^ f : ℕ)) :=
+          (Real.rpow_add (by norm_num) ..).symm
+      _ ≤ (2 : ℝ) ^ (A * (a.numVars + 1 : ℝ) ^ (b * p)) := by
+          apply Real.rpow_le_rpow_of_exponent_le one_le_two
+          dsimp only [A]
+          cast_nlinarith [show (0 : ℝ) ≤ (M : ℝ) * 2 ^ f by positivity]
   have hcharge (a : DeclaredCNF) (ψ : CNF ℕ) (seed : List Bool)
       (hsupport : ψ.vars.toFinset ⊆ Finset.range a.numVars)
       (hclauses : ψ.length ≤ occBound k
@@ -1201,13 +1139,13 @@ private theorem exists_declaredPowerBudgetLeafResources {k : ℕ} (hk : 2 ≤ k)
     have hsize : (μ leaf + 1 : ℝ) ≤ (J + 1 : ℝ) * (a.numVars + 1 : ℝ) ^ b := by
       simp only [μ, leaf, Nat.cast_add]
       exact sparseLeaf_size_le hb hsupport ((Nat.cast_le.mpr hclauses).trans (hJ hd a.numVars))
-    have hrate (C : ℕ) (hC : C ≤ max Cw Cv) :
-        (2 : ℝ) ^ (C * (μ leaf + 1 : ℝ) ^ p) ≤ X a := by
-      refine (two_rpow_mul_rpow_le_of_le_mul_rpow (C := C)
-        (by positivity) (by positivity) (by positivity) hsize hp.le).trans ?_
-      apply Real.rpow_le_rpow_of_exponent_le one_le_two
-      apply mul_le_mul_of_nonneg_right _ (by positivity)
-      exact (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hC) (by positivity)).trans (Nat.le_ceil _)
+    have hrate (C : ℕ) (hC : C ≤ max Cw Cv) : (2 : ℝ) ^ (C * (μ leaf + 1 : ℝ) ^ p) ≤ X a :=
+      (two_rpow_mul_rpow_le_of_le_mul_rpow (C := C)
+        (by positivity) (by positivity) (by positivity) hsize hp.le).trans <| by
+        apply Real.rpow_le_rpow_of_exponent_le one_le_two
+        gcongr
+        exact (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hC) (by positivity)).trans
+          (Nat.le_ceil _)
     have hlenSeed : (encSeeded (leaf, seed)).length ≤ B (a, seed) := by
       enc_len [B, L, encSeeded, leaf, encDeclaredCNF_apply, encDeclaredCNFFields]
     have hlenLeaf := (length_le_encProd_left encDeclaredCNF encBits (leaf, seed)).trans hlenSeed
@@ -1216,70 +1154,64 @@ private theorem exists_declaredPowerBudgetLeafResources {k : ℕ} (hk : 2 ≤ k)
       enc_len [encSeeded] at hlenSeed ⊢
     have hpoly (l j : ℕ) (hl : l ≤ B (a, seed)) (hj : j ≤ E) :
         (l + 1 : ℝ) ^ j ≤ (B (a, seed) + 1 : ℝ) ^ E :=
-      (pow_le_pow_left₀ (by positivity) (by exact_mod_cast (Nat.add_le_add_right hl 1)) _).trans
+      (pow_le_pow_left₀ (by positivity) (by exact_mod_cast Nat.add_le_add_right hl 1) j).trans
         (pow_le_pow_right₀ (le_add_of_nonneg_left (Nat.cast_nonneg _)) hj)
     have hwidth' : (Tw leaf : ℝ) ≤ cw * (X a * (B (a, seed) + 1 : ℝ) ^ E) + cw :=
-      (htw leaf).trans (add_le_add_left (mul_le_mul_of_nonneg_left
-        (mul_le_mul (hrate Cw (le_max_left _ _)) (hpoly _ _ hlenLeaf (le_max_left _ _))
-          (by positivity) (zero_le_one.trans (hX a))) (Nat.cast_nonneg cw)) _)
+      (htw leaf).trans (add_le_add (mul_le_mul_of_nonneg_left
+        (mul_le_mul (hrate Cw (le_max_left ..)) (hpoly _ _ hlenLeaf (le_max_left ..))
+          (by positivity) (by positivity)) (Nat.cast_nonneg cw)) le_rfl)
     have hverify' : (Tv (leaf, seed.take (width leaf)) : ℝ) ≤
         cv * (X a * (B (a, seed) + 1 : ℝ) ^ E) + cv :=
-      (htv (leaf, seed.take (width leaf))).trans (add_le_add_left (mul_le_mul_of_nonneg_left
-        (mul_le_mul (hrate Cv (le_max_right _ _)) (hpoly _ _ hlenQuery (le_max_right _ _))
-          (by positivity) (zero_le_one.trans (hX a))) (Nat.cast_nonneg cv)) _)
+      (htv (leaf, seed.take (width leaf))).trans (add_le_add (mul_le_mul_of_nonneg_left
+        (mul_le_mul (hrate Cv (le_max_right ..)) (hpoly _ _ hlenQuery (le_max_right ..))
+          (by positivity) (by positivity)) (Nat.cast_nonneg cv)) le_rfl)
     dsimp only [P]
-    cast_nlinarith [mul_le_mul_of_nonneg_right (hX a)
-      (show 0 ≤ 20 * (B (a, seed) : ℝ) + cw + cv + 1 by positivity)]
+    cast_nlinarith [hX a, show (0 : ℝ) ≤ 20 * (B (a, seed) : ℝ) + cw + cv + 1 by positivity]
   have hmajor (a : DeclaredCNF) (seed : List Bool) :
       ((2 * cl + 1) * P (a, seed) : ℝ) ≤ M * (L (a, seed) + 1 : ℝ) ^ f := by
     exact_mod_cast hM (a, seed)
-  have hframe (a : DeclaredCNF) : (L (a, []) : ℝ) + 1 =
-      2 * ((encDeclaredCNF a).length + 1 : ℝ) := by
-    simp only [L, encSeeded, length_encProd, encBits_apply, List.length_nil, Nat.add_zero,
-      Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
-    ring
-  refine ⟨d, A, f, Tw, Tv, hd, hdensity, hw, hv, ?_, ?_⟩
-  · intro a ψ seed ha
-    have h := hcharge a ψ seed ha.1 ha.2.1 ha.2.2
-    have hP' : (P (a, seed) : ℝ) ≤ M * (L (a, seed) + 1 : ℝ) ^ f := by
-      exact (le_mul_of_one_le_left (Nat.cast_nonneg _)
-        (le_add_of_nonneg_left (by positivity) : (1 : ℝ) ≤ 2 * cl + 1)).trans (hmajor a seed)
+  refine ⟨d, A, f, Tw, Tv, hd, hdensity, hw, hv, fun a ψ seed ha => ?_, fun a ψ ha => ?_⟩
+  · have hP' : (P (a, seed) : ℝ) ≤ M * (L (a, seed) + 1 : ℝ) ^ f :=
+      (le_mul_of_one_le_left (Nat.cast_nonneg _)
+        (le_add_of_nonneg_left (by positivity))).trans (hmajor a seed)
     have hM' : (M : ℝ) ≤ (M * 2 ^ f : ℕ) := by
       exact_mod_cast Nat.le_mul_of_pos_right _ (Nat.two_pow_pos f)
-    have htotal := h.trans (mul_le_mul_of_nonneg_left hP' (zero_le_one.trans (hX a)))
-    rw [← mul_assoc] at htotal
-    have hcomp := (mul_le_mul_of_nonneg_left hM' (zero_le_one.trans (hX a))).trans (habsorb a)
-    exact htotal.trans (mul_le_mul_of_nonneg_right hcomp (by positivity))
-  · intro a ψ ha
-    let leaf : DeclaredCNF := ⟨a.numVars, ψ⟩
+    calc _ ≤ X a * (M * (L (a, seed) + 1 : ℝ) ^ f) :=
+          (hcharge a ψ seed ha.1 ha.2.1 ha.2.2).trans
+            (mul_le_mul_of_nonneg_left hP' (by positivity))
+      _ ≤ (X a * (M * 2 ^ f : ℕ)) * (L (a, seed) + 1 : ℝ) ^ f :=
+          (mul_assoc ..).symm.trans_le
+            (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hM' (by positivity))
+              (by positivity))
+      _ ≤ _ := mul_le_mul_of_nonneg_right (habsorb a) (by positivity)
+  · let leaf : DeclaredCNF := ⟨a.numVars, ψ⟩
     have hwork := hcharge a ψ [] ha.1 ha.2.1 ha.2.2
     have ht : (Tw leaf : ℝ) ≤ X a * P (a, []) := by
       dsimp only at hwork
       cast_linarith
-    have hP₁ : 1 ≤ P (a, []) := by dsimp only [P]; omega
-    have hU : 1 ≤ X a * P (a, []) := one_le_mul_of_one_le_of_one_le (hX a) (by exact_mod_cast hP₁)
+    have hU : 1 ≤ X a * P (a, []) :=
+      one_le_mul_of_one_le_of_one_le (hX a) (by exact_mod_cast Nat.le_add_left 1 _)
     have hwidth' : (width leaf : ℝ) ≤ cl * ((Tw leaf : ℝ) + 1) := by
-      have hf' := hlenWidth leaf
-      rw [encUnary_apply, List.length_replicate] at hf'
-      exact_mod_cast hf'
+      exact_mod_cast (by simpa only [encUnary_apply, List.length_replicate] using hlenWidth leaf)
     have hW : (width leaf : ℝ) ≤ X a * ((2 * (cl : ℝ) + 1) * P (a, [])) := by
-      have h := mul_le_mul_of_nonneg_left (show (Tw leaf : ℝ) + 1 ≤ 2 * (X a * P (a, [])) by
-        linarith) (Nat.cast_nonneg cl)
-      linarith [hwidth'.trans h]
-    calc
-      _ ≤ X a * (M * (L (a, []) + 1 : ℝ) ^ f) :=
-        hW.trans (mul_le_mul_of_nonneg_left (hmajor a []) (zero_le_one.trans (hX a)))
+      nlinarith [Nat.cast_nonneg (α := ℝ) cl]
+    have hframe : (L (a, []) : ℝ) + 1 = 2 * ((encDeclaredCNF a).length + 1 : ℝ) := by
+      simp only [L, encSeeded, length_encProd, encBits_apply, List.length_nil, Nat.add_zero]
+      push_cast
+      ring
+    calc (width leaf : ℝ) ≤ X a * (M * (L (a, []) + 1 : ℝ) ^ f) :=
+          hW.trans (mul_le_mul_of_nonneg_left (hmajor a []) (by positivity))
       _ = (X a * (M * 2 ^ f : ℕ)) * ((encDeclaredCNF a).length + 1 : ℝ) ^ f := by
-        rw [hframe, mul_pow]
-        push_cast
-        ring
+          rw [hframe, mul_pow]
+          push_cast
+          ring
       _ ≤ _ := mul_le_mul_of_nonneg_right (habsorb a) (by positivity)
 
 private theorem declaredErrorAllowance_le (d n : ℕ) :
     (1 / 3 : ℝ) / 2 ^ (n + 1) ≤ (1 / 3 : ℝ) / 2 ^ (n / countingPowerBudget d n + 1) := by
-  have hpow : (2 : ℝ) ^ (n / countingPowerBudget d n + 1) ≤ 2 ^ (n + 1) :=
-    pow_le_pow_right₀ one_le_two (Nat.succ_le_succ (Nat.div_le_self ..))
-  exact div_le_div_of_nonneg_left (by norm_num) (by positivity) hpow
+  gcongr
+  · norm_num
+  · exact Nat.div_le_self ..
 
 private theorem solvesWithErrorInPowerExpTime_declaredSat_of_size {k : ℕ} (hk : 2 ≤ k)
     {p : ℝ} (hp : 0 < p) (hp₁ : p < 1)

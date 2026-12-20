@@ -145,22 +145,19 @@ private theorem padOverhead_le (dV dP dSh dSr D : ℕ) {m : ℕ} {x : Input}
       (3 + 50 ^ dSr) * Y ^ D := by
   intro Y
   have hY1 : 1 ≤ Y := Nat.le_add_left 1 _
+  have hle {d : ℕ} (hd : d ≤ D) : Y ^ d ≤ Y ^ D := Nat.pow_le_pow_right hY1 hd
   have hsr : ((encProd encNat encNat (m, padShift x)).length + 1) ^ dSr ≤ 50 ^ dSr * Y ^ D :=
     ((Nat.pow_le_pow_left (shiftPair_len_le hm) dSr).trans_eq (Nat.mul_pow 50 Y dSr)).trans
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 hdSr))
-  have h1 := Nat.pow_le_pow_right hY1 hdV
-  have h2 := Nat.pow_le_pow_right hY1 hdP
-  have h3 := Nat.pow_le_pow_right hY1 hdSh
-  nlinarith
+      (by gcongr)
+  nlinarith [hle hdV, hle hdP, hle hdSh]
 
 private theorem invalid_branch_le (dV D K : ℕ) {x : Input} (hdV : dV ≤ D) (hD : 1 ≤ D)
     (hK : 2 ≤ K) :
     ((encInput x).length + 1) ^ dV + (encInput x).length ≤ K * ((encInput x).length + 1) ^ D := by
   set Y := (encInput x).length + 1
   have h1 : Y ^ dV ≤ Y ^ D := Nat.pow_le_pow_right (Nat.le_add_left 1 _) hdV
-  have h2 : (encInput x).length ≤ Y ^ D :=
-    (Nat.le_succ _).trans (Nat.le_self_pow (by omega) Y)
-  exact (show Y ^ dV + (encInput x).length ≤ 2 * Y ^ D by omega).trans (Nat.mul_le_mul_right _ hK)
+  have h2 : (encInput x).length ≤ Y ^ D := (Nat.le_succ _).trans (Nat.le_self_pow (by omega) Y)
+  nlinarith
 
 private theorem padTval_le {C e E Tval : ℕ} {x : Input} (he : e ≤ E)
     (hTval : (Tval : ℝ) ≤ (((padDeclared x).1 + (padDeclared x).2.length + 1 : ℕ) : ℝ) ^ e *
@@ -168,17 +165,18 @@ private theorem padTval_le {C e E Tval : ℕ} {x : Input} (he : e ≤ E)
     (Tval : ℝ) ≤ (21 : ℝ) ^ e * (⌈(2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent 20)⌉₊ : ℝ) *
       ((2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent x.1) * (((encInput x).length : ℝ) + 1) ^ E) := by
   have hsz : (((padDeclared x).1 + (padDeclared x).2.length + 1 : ℕ) : ℝ) ^ e ≤
-      (21 : ℝ) ^ e * (((encInput x).length : ℝ) + 1) ^ e := by
-    rw [← mul_pow]
-    exact pow_le_pow_left₀ (by positivity) (by exact_mod_cast padSize_le x) e
-  have h1 := hTval.trans
-    (mul_le_mul hsz (two_pow_sharp_pad_le C x.1) (by positivity) (by positivity))
-  have hYe : (((encInput x).length : ℝ) + 1) ^ e ≤ (((encInput x).length : ℝ) + 1) ^ E :=
-    pow_le_pow_right₀ (le_add_of_nonneg_left (Nat.cast_nonneg _)) he
-  calc (Tval : ℝ) ≤ (21 : ℝ) ^ e * (⌈(2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent 20)⌉₊ : ℝ) *
-          ((2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent x.1) *
-            (((encInput x).length : ℝ) + 1) ^ e) := by linarith
-    _ ≤ _ := by gcongr
+      (21 : ℝ) ^ e * (((encInput x).length : ℝ) + 1) ^ E := calc
+    _ ≤ (21 * (((encInput x).length : ℝ) + 1)) ^ e :=
+        pow_le_pow_left₀ (by positivity) (by exact_mod_cast padSize_le x) e
+    _ = (21 : ℝ) ^ e * (((encInput x).length : ℝ) + 1) ^ e := mul_pow ..
+    _ ≤ (21 : ℝ) ^ e * (((encInput x).length : ℝ) + 1) ^ E :=
+        mul_le_mul_of_nonneg_left
+          (pow_le_pow_right₀ (le_add_of_nonneg_left (Nat.cast_nonneg _)) he) (by positivity)
+  calc (Tval : ℝ) ≤ ((21 : ℝ) ^ e * (((encInput x).length : ℝ) + 1) ^ E) *
+        ((⌈(2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent 20)⌉₊ : ℝ) *
+          (2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent x.1)) :=
+        hTval.trans (mul_le_mul hsz (two_pow_sharp_pad_le C x.1) (by positivity) (by positivity))
+    _ = _ := by ring
 
 end Cslib.Complexity.CountingNativeEndpointPrep
 
@@ -232,46 +230,36 @@ private theorem exists_common_dense_resources {count : Input → ℕ} {T S : Inp
   obtain ⟨p, q, hP⟩ := hP.exists_le
   let t (φ : CNF ℕ) := P φ + T (declareInput φ)
   let C := p + c * 3 ^ e + c
-  refine ⟨t, C, q + e, hcomp.mono_le (fun φ => ?_) (fun φ => ?_), fun φ => ?_⟩
-  · dsimp only [t, P]
-    omega
-  · dsimp only [t, P]
-    omega
-  · let Y : ℝ := (encCNF φ).length + 1
-    let X : ℝ := (2 : ℝ) ^ ((A : ℝ) * interpolationScale φ.numVars)
-    have hY : 1 ≤ Y := le_add_of_nonneg_left (Nat.cast_nonneg _)
-    have hX : 1 ≤ X :=
-      Real.one_le_rpow (by norm_num) (mul_nonneg (Nat.cast_nonneg A) (interpolationScale_nonneg _))
-    have hsharp : (2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent φ.numVars) ≤ X :=
-      two_pow_mul_sharpCountingExponent_le_interpolationScale A _
-    have hYq : Y ^ q ≤ Y ^ (q + e) := pow_le_pow_right₀ hY (by omega)
-    have hYe : Y ^ e ≤ Y ^ (q + e) := pow_le_pow_right₀ hY (by omega)
-    have hYP : Y ^ (q + e) ≤ X * Y ^ (q + e) :=
-      le_mul_of_one_le_left (by positivity) hX
-    have hPr : (P φ : ℝ) ≤ p * Y ^ q := by
-      dsimp only [Y]
-      exact_mod_cast hP φ
-    have hlen : ((encInput (declareInput φ)).length : ℝ) + 1 ≤ 3 * Y := by
-      dsimp only [Y]
-      exact_mod_cast length_declareInput φ
-    have hpower : (((encInput (declareInput φ)).length : ℝ) + 1) ^ e ≤
-        (3 : ℝ) ^ e * Y ^ (q + e) := by
-      calc _ ≤ (3 * Y) ^ e := pow_le_pow_left₀ (by positivity) hlen e
-        _ = 3 ^ e * Y ^ e := mul_pow _ _ _
-        _ ≤ _ := mul_le_mul_of_nonneg_left hYe (by positivity)
-    have hPfinal : (P φ : ℝ) ≤ p * (X * Y ^ (q + e)) :=
-      hPr.trans (mul_le_mul_of_nonneg_left (hYq.trans hYP) (Nat.cast_nonneg p))
-    have hTfinal : (T (declareInput φ) : ℝ) ≤
-        (c : ℝ) * 3 ^ e * (X * Y ^ (q + e)) + c := by
-      have hT' := hT (declareInput φ)
-      have hmul := mul_le_mul_of_nonneg_left
-        (mul_le_mul hsharp hpower (by positivity) (by positivity)) (Nat.cast_nonneg c)
-      dsimp only [declareInput] at hT' hmul ⊢
-      nlinarith
-    change ((P φ + T (declareInput φ) : ℕ) : ℝ) ≤ C * (X * Y ^ (q + e)) + C
-    dsimp only [C]
-    cast_linarith [mul_nonneg (Nat.cast_nonneg c) (by positivity : 0 ≤ X * Y ^ (q + e)),
-      show (0 : ℝ) ≤ c * 3 ^ e by positivity]
+  refine ⟨t, C, q + e,
+    hcomp.mono_le (fun _ => Nat.add_le_add_right (Nat.le_add_right _ _) _)
+      (fun _ => Nat.le_add_right _ _),
+    fun φ => ?_⟩
+  let Y : ℝ := (encCNF φ).length + 1
+  let X : ℝ := (2 : ℝ) ^ ((A : ℝ) * interpolationScale φ.numVars)
+  have hY : 1 ≤ Y := le_add_of_nonneg_left (Nat.cast_nonneg _)
+  have hX : 1 ≤ X :=
+    Real.one_le_rpow (by norm_num) (mul_nonneg (Nat.cast_nonneg A) (interpolationScale_nonneg _))
+  have hsharp : (2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent φ.numVars) ≤ X :=
+    two_pow_mul_sharpCountingExponent_le_interpolationScale A _
+  have hPr : (P φ : ℝ) ≤ p * (X * Y ^ (q + e)) :=
+    (show (P φ : ℝ) ≤ p * (((encCNF φ).length : ℝ) + 1) ^ q by exact_mod_cast hP φ).trans
+      (mul_le_mul_of_nonneg_left ((pow_le_pow_right₀ hY (Nat.le_add_right q e)).trans
+        (le_mul_of_one_le_left (by positivity) hX)) (Nat.cast_nonneg p))
+  have hpower : (((encInput (declareInput φ)).length : ℝ) + 1) ^ e ≤
+      (3 : ℝ) ^ e * Y ^ (q + e) := calc
+    _ ≤ (3 * (((encCNF φ).length : ℝ) + 1)) ^ e :=
+        pow_le_pow_left₀ (by positivity) (by exact_mod_cast length_declareInput φ) e
+    _ = 3 ^ e * Y ^ e := mul_pow ..
+    _ ≤ 3 ^ e * Y ^ (q + e) :=
+        mul_le_mul_of_nonneg_left (pow_le_pow_right₀ hY (Nat.le_add_left e q)) (by positivity)
+  have hTfinal : (T (declareInput φ) : ℝ) ≤ (c : ℝ) * 3 ^ e * (X * Y ^ (q + e)) + c :=
+    ((hT (declareInput φ)).trans (add_le_add (mul_le_mul_of_nonneg_left
+      (mul_le_mul hsharp hpower (by positivity) (by positivity)) (Nat.cast_nonneg c))
+      le_rfl)).trans_eq (by ring)
+  change ((P φ + T (declareInput φ) : ℕ) : ℝ) ≤ C * (X * Y ^ (q + e)) + C
+  dsimp only [C]
+  cast_linarith [show (0 : ℝ) ≤ (c : ℝ) * (X * Y ^ (q + e)) by positivity,
+    show (0 : ℝ) ≤ (c : ℝ) * 3 ^ e by positivity]
 
 private theorem KSAT_of_declared_contract {k : ℕ} {count : Input → ℕ} {T S : Input → ℕ}
     (hcount : ComputableInOWithOutput count encInput encNat T S)
@@ -323,7 +311,7 @@ public theorem exists_declaredCounter (k : ℕ) :
     rw [hspec11, padDeclared, ite_eq_left (padDeclared_valid hv)]
     simpa [Finset.card_range] using x.2.modelCountOn_le_two_pow_card (Finset.range (max 20 x.1))
   have hK {n : ℕ} : 2 ≤ 3 + 50 ^ dSr + n :=
-    (show 2 ≤ 3 by decide).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+    (by decide : 2 ≤ 3).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
   refine ⟨_, _, _, C, 3 + 50 ^ dSr + 21 ^ e * M, E, 3 + 50 ^ dSr + a * 21 ^ b, B,
     hite, fun x => ?_, fun x => ?_, fun x => ?_⟩
   · by_cases hv : validDeclaredInput k x.1 x.2 = true
@@ -333,35 +321,32 @@ public theorem exists_declaredCounter (k : ℕ) :
   · set X : ℝ := (2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent x.1)
     have hX1 : (1 : ℝ) ≤ X := Real.one_le_rpow one_le_two
       (mul_nonneg (Nat.cast_nonneg C) (sharpCountingExponent_nonneg _))
+    have hYX : (((encInput x).length : ℝ) + 1) ^ E ≤ X * (((encInput x).length : ℝ) + 1) ^ E :=
+      le_mul_of_one_le_left (by positivity) hX1
     by_cases hv : validDeclaredInput k x.1 x.2 = true
     · simp only [hv, ↓reduceIte, Function.comp_apply]
-      have hov := Nat.cast_le (α := ℝ).mpr
-        (padOverhead_le dV dP dSh dSr E (hm hv) (by omega) (by omega) (by omega) (by omega))
-      have hovX := mul_le_mul_of_nonneg_left
-        (le_mul_of_one_le_left (by positivity : (0 : ℝ) ≤ (((encInput x).length : ℝ) + 1) ^ E) hX1)
-        (Nat.cast_nonneg (α := ℝ) (3 + 50 ^ dSr))
+      have hov := padOverhead_le dV dP dSh dSr E (hm hv) (by omega) (by omega) (by omega) (by omega)
       have hTv := padTval_le (E := E) (by omega)
         (hT11 (padDeclared x) (le_max_left 20 x.1) (padDeclared_valid hv))
-      have hc0 : (0 : ℝ) ≤ ((3 + 50 ^ dSr + 21 ^ e * M : ℕ) : ℝ) := Nat.cast_nonneg _
-      push_cast [encInput, M, X] at hov hovX hTv hc0 ⊢
-      linarith
+      have hmul := mul_le_mul_of_nonneg_left hYX (by positivity : (0 : ℝ) ≤ (3 + 50 ^ dSr : ℕ))
+      dsimp only [encInput, M, X] at hov hTv hmul ⊢
+      cast_nlinarith [show (0 : ℝ) ≤ 3 + 50 ^ dSr + 21 ^ e * M by positivity]
     · simp only [hv, Bool.false_eq_true, ↓reduceIte]
-      have hinv := Nat.cast_le (α := ℝ).mpr
-        (invalid_branch_le (x := x) dV E (3 + 50 ^ dSr + 21 ^ e * M) (by omega) (by omega) hK)
-      have hX := mul_le_mul_of_nonneg_left
-        (le_mul_of_one_le_left (by positivity : (0 : ℝ) ≤ (((encInput x).length : ℝ) + 1) ^ E) hX1)
-        (Nat.cast_nonneg (α := ℝ) (3 + 50 ^ dSr + 21 ^ e * M))
-      push_cast [encInput, X] at hinv hX ⊢
-      exact (hinv.trans hX).trans (le_add_of_nonneg_right (by positivity))
+      have hinv := invalid_branch_le (x := x) dV E (3 + 50 ^ dSr + 21 ^ e * M)
+        (by omega) (by omega) hK
+      have hmul := mul_le_mul_of_nonneg_left hYX
+        (by positivity : (0 : ℝ) ≤ (3 + 50 ^ dSr + 21 ^ e * M : ℕ))
+      dsimp only [encInput, X] at hinv hmul ⊢
+      cast_nlinarith [show (0 : ℝ) ≤ 3 + 50 ^ dSr + 21 ^ e * M by positivity]
   · by_cases hv : validDeclaredInput k x.1 x.2 = true
     · simp only [hv, ↓reduceIte, Function.comp_apply]
       have hov := padOverhead_le dV dP dSh dSr B (hm hv) (by omega) (by omega) (by omega) (by omega)
       have hS11' : S11 (padDeclared x) ≤ a * 21 ^ b * ((encInput x).length + 1) ^ B :=
-        ((hS11 _ (padDeclared_valid hv)).trans (Nat.mul_le_mul_left a
-          (Nat.pow_le_pow_left (padSize_le x) b))).trans <| by
+        (hS11 _ (padDeclared_valid hv)).trans <|
+          (Nat.mul_le_mul_left a (Nat.pow_le_pow_left (padSize_le x) b)).trans <| by
             rw [Nat.mul_pow, ← Nat.mul_assoc]
             exact Nat.mul_le_mul_left (a * 21 ^ b)
-              (Nat.pow_le_pow_right (Nat.le_add_left 1 _) (show b ≤ B by omega))
+              (Nat.pow_le_pow_right (Nat.le_add_left 1 _) (by omega : b ≤ B))
       dsimp only [encInput] at hov hS11' ⊢
       nlinarith
     · simp only [hv, Bool.false_eq_true, ↓reduceIte]

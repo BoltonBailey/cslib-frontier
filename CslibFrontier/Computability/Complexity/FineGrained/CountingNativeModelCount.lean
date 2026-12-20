@@ -11,11 +11,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeE
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Declared
 import CslibFrontier.Computability.Complexity.FineGrained.CountingScaleBounds
 import CslibFrontier.Foundations.Data.Nat.Power
-import CslibFrontier.Logics.Propositional.CNF.ModelCount.DenseRelabel
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -88,19 +84,14 @@ public theorem exists_counter_of_polyTime_toDeclared {α : Type} {encA : α ↪ 
   let P (x : α) := ((encA x).length + 1) ^ dv + ((encA x).length + 1) ^ dg + (encA x).length
   let T (x : α) := P x + T₀ (g' x)
   let S (x : α) := P x + S₀ (g' x)
-  -- Shared by the time and space bounds: the reduced instance has polynomial length, and the
-  -- guard and reduction overhead `P x` is below `3 (|x| + 1) ^ E` for every `E > dv + dg`.
   have hpow : ∀ x k, ((encProd encUnary encCNF (g' x)).length + 1) ^ k ≤
       (p + 1) ^ k * ((encA x).length + 1) ^ (q * k) := fun x =>
     Nat.add_one_pow_le_of_le_mul_pow (Nat.succ_pos _) (hp x)
   have hP_le (x : α) (E : ℕ) (hE : dv + dg + 1 ≤ E) : P x ≤ 3 * ((encA x).length + 1) ^ E := by
-    have hle (d : ℕ) (hd : d ≤ E) := Nat.pow_le_pow_right (Nat.le_add_left 1 (encA x).length) hd
-    have h1 := hle dv (by omega)
-    have h2 := hle dg (by omega)
-    have h3 := (Nat.le_succ (encA x).length).trans
-      (@Nat.le_self_pow E (by omega) ((encA x).length + 1))
+    have hle {d : ℕ} (hd : d ≤ E) := Nat.pow_le_pow_right (Nat.le_add_left 1 (encA x).length) hd
+    have h3 := (Nat.le_succ (encA x).length).trans (Nat.le_self_pow (by omega : E ≠ 0) _)
     dsimp only [P]
-    omega
+    linarith [hle (by omega : dv ≤ E), hle (by omega : dg ≤ E)]
   refine ⟨fun x => if valid x then count₀ (g' x) else 0, T, S, A,
     3 + c₀ * (p + 1) ^ e₀, dv + dg + 1 + q * e₀,
     3 + a₀ * (p + 1) ^ b₀, dv + dg + 1 + q * b₀,
@@ -109,27 +100,27 @@ public theorem exists_counter_of_polyTime_toDeclared {α : Type} {encA : α ↪ 
   · split_ifs <;> simp only [T, P] <;> omega
   · split_ifs <;> simp only [S, P] <;> omega
   · by_cases hx : valid x = true <;> simp [hx, hspec₀ (g' x), hvalid_imp x, g']
-  · have hY1 : 1 ≤ (encA x).length + 1 := Nat.le_add_left 1 _
-    have hX1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((A : ℝ) * interpolationScale (g x).numVars) :=
-      Real.one_le_rpow (by norm_num) (mul_nonneg (Nat.cast_nonneg A) (interpolationScale_nonneg _))
-    have hsharp := two_pow_mul_sharpCountingExponent_le_interpolationScale A (g x).numVars
+  · set X : ℝ := (2 : ℝ) ^ ((A : ℝ) * interpolationScale (g x).numVars)
+    have hX1 : 1 ≤ X := Real.one_le_rpow one_le_two
+      (mul_nonneg (Nat.cast_nonneg A) (interpolationScale_nonneg _))
     have hW : (((encProd encUnary encCNF (g' x)).length : ℝ) + 1) ^ e₀ ≤
         ((p : ℝ) + 1) ^ e₀ * (((encA x).length : ℝ) + 1) ^ (dv + dg + 1 + q * e₀) := by
       exact_mod_cast (hpow x e₀).trans
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (Nat.le_add_left _ _)))
+        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.le_add_left 1 _) (Nat.le_add_left _ _)))
+    have hmul := mul_le_mul_of_nonneg_left
+      (mul_le_mul (two_pow_mul_sharpCountingExponent_le_interpolationScale A (g x).numVars) hW
+        (by positivity) (by positivity)) (Nat.cast_nonneg c₀)
     have hQ : (1 : ℝ) ≤ ((p : ℝ) + 1) ^ e₀ := one_le_pow₀ (by linarith)
-    have hZ : (0 : ℝ) ≤ (((encA x).length : ℝ) + 1) ^ (dv + dg + 1 + q * e₀) := by positivity
+    have hZX := le_mul_of_one_le_left
+      (show (0 : ℝ) ≤ (((encA x).length : ℝ) + 1) ^ (dv + dg + 1 + q * e₀) by positivity) hX1
     dsimp only [T]
-    cast_nlinarith [hP_le x (dv + dg + 1 + q * e₀) (Nat.le_add_right _ _), hT₀ (g' x),
-      mul_le_mul_of_nonneg_left
-        (mul_le_mul hsharp hW (by positivity) (zero_le_one.trans hX1)) (Nat.cast_nonneg c₀),
-      mul_le_mul_of_nonneg_right hX1 hZ]
-  · have hY1 : 1 ≤ (encA x).length + 1 := Nat.le_add_left 1 _
-    have hS₀x := (hS₀ (g' x)).trans (Nat.mul_le_mul_left a₀ ((hpow x b₀).trans
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (Nat.le_add_left _ (dv + dg + 1))))))
+    cast_nlinarith [hP_le x (dv + dg + 1 + q * e₀) (Nat.le_add_right _ _), hT₀ (g' x)]
+  · have hS₀x := (hS₀ (g' x)).trans (Nat.mul_le_mul_left a₀ ((hpow x b₀).trans
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.le_add_left 1 _)
+        (Nat.le_add_left _ (dv + dg + 1))))))
     have hP_B := hP_le x (dv + dg + 1 + q * b₀) (Nat.le_add_right _ _)
     dsimp only [S]
-    rw [Nat.add_mul, Nat.mul_assoc]; omega
+    nlinarith
 
 /-- Dense relabeling followed by declaring the number of variables. -/
 private theorem computableInPolyTime_declareDense :
@@ -164,35 +155,31 @@ public theorem exists_modelCounter (k : ℕ) :
     set Y := (encCNF φ).length + 1 with hY
     have hY1 : 1 ≤ Y := Nat.le_add_left 1 _
     have hpow := Nat.add_one_pow_le_of_le_mul_pow hY1 (hp φ)
-  · -- time
-    set X : ℝ := (2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent φ.numVars) with hX
+  · set X : ℝ := (2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent φ.numVars)
     set N := ⌈X⌉₊
-    have hXN : X ≤ N := Nat.le_ceil X
     have hN1 : 1 ≤ N := Nat.one_le_ceil_iff.mpr (Real.rpow_pos_of_pos (by norm_num) _)
-    have hTg : T (g φ) ≤ c * (p + 1) ^ e * (N * Y ^ (q * e)) + c := by
+    have hTg : T (g φ) ≤ c * (p + 1) ^ e * (N * Y ^ (q * e + d)) + c := by
       have h : (T (g φ) : ℝ) ≤
           c * (X * (((encProd encUnary encCNF (g φ)).length : ℝ) + 1) ^ e) + c := by
         simpa only [g, CNF.numVars_denseRelabel, X] using hT (g φ)
       have hpowR : (((encProd encUnary encCNF (g φ)).length : ℝ) + 1) ^ e ≤
-          (p + 1) ^ e * Y ^ (q * e) := by exact_mod_cast hpow e
+          (p + 1) ^ e * Y ^ (q * e + d) := by
+        exact_mod_cast (hpow e).trans
+          (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (Nat.le_add_right _ d)))
       have hmul := mul_le_mul_of_nonneg_left
-        (mul_le_mul hXN hpowR (by positivity) (by positivity)) (Nat.cast_nonneg c)
-      exact_mod_cast (by linarith : (T (g φ) : ℝ) ≤ c * (p + 1) ^ e * (N * Y ^ (q * e)) + c)
-    have hqe : Y ^ (q * e) ≤ Y ^ (q * e + d) := Nat.pow_le_pow_right hY1 (by omega)
-    have hd' : Y ^ d ≤ N * Y ^ (q * e + d) :=
-      (Nat.pow_le_pow_right hY1 (by omega)).trans (Nat.le_mul_of_pos_left _ hN1)
-    have hmul := Nat.mul_le_mul_left (c * (p + 1) ^ e) (Nat.mul_le_mul_left N hqe)
-    change Y ^ d + T (g φ) ≤ _ * (N * Y ^ (q * e + d) + 1)
-    generalize N * Y ^ (q * e + d) = Z, c * (p + 1) ^ e = u, a * (p + 1) ^ b = v at *
-    nlinarith [Nat.zero_le (c * Z), Nat.zero_le (v * Z), Nat.zero_le (u * Z)]
-  · -- space
-    have hSg : S (g φ) ≤ a * (p + 1) ^ b * Y ^ (q * b + d) := (hS (g φ)).trans <|
-      mul_assoc a _ _ ▸ Nat.mul_le_mul_left a ((hpow b).trans
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (by omega))))
-    have hd' : Y ^ d ≤ Y ^ (q * b + d) := Nat.pow_le_pow_right hY1 (by omega)
-    change Y ^ d + S (g φ) ≤ _ * (Y ^ (q * b + d) + 1)
-    generalize Y ^ (q * b + d) = Z, a * (p + 1) ^ b = v, c * (p + 1) ^ e = u at *
-    nlinarith [Nat.zero_le (c * Z), Nat.zero_le (v * Z), Nat.zero_le (u * Z)]
+        (mul_le_mul (Nat.le_ceil X) hpowR (by positivity) (by positivity)) (Nat.cast_nonneg c)
+      exact_mod_cast (by linarith : (T (g φ) : ℝ) ≤ c * (p + 1) ^ e * (N * Y ^ (q * e + d)) + c)
+    have hd' := (Nat.pow_le_pow_right hY1 (Nat.le_add_left d (q * e))).trans
+      (Nat.le_mul_of_pos_left _ hN1)
+    dsimp only [g] at hTg
+    simp only [Nat.add_mul, Nat.mul_add, Nat.one_mul, Nat.mul_one]
+    omega
+  · have hSg := (hS (g φ)).trans (Nat.mul_le_mul_left a ((hpow b).trans
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (Nat.le_add_right _ d)))))
+    have hd' := Nat.pow_le_pow_right hY1 (Nat.le_add_left d (q * b))
+    dsimp only [g] at hSg
+    simp only [Nat.add_mul, Nat.mul_add, Nat.one_mul, Nat.mul_one, Nat.mul_assoc] at hSg ⊢
+    omega
 
 /-- Compose `CountingNativeEndpoint.exists_modelCounter` with a polynomial-time CNF compilation
 `φ : α → CNF ℕ`, a polynomial-time unary binary-exponent shift `shift : α → ℕ`, a polynomial-time
@@ -254,7 +241,8 @@ public theorem exists_shiftedCounter_of_polyTime_toCNF {α : Type} {encA : α �
         (Nat.mul_le_mul_left c_pair (Nat.add_le_add hSpair_le (Nat.one_le_pow B₁ Y hY1)))
       dsimp only [Function.comp_apply] at h1
       refine Nat.pow_le_pow_mul_pow_of_le_mul_pow ?_ d₃
-      dsimp only [M]; nlinarith [Nat.one_le_pow B₁ Y hY1]
+      dsimp only [M]
+      nlinarith [Nat.one_le_pow B₁ Y hY1]
   · set N : ℕ := ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale (μ x))⌉₊
     have hN1 : 1 ≤ N := Nat.one_le_ceil_iff.mpr (Real.rpow_pos_of_pos (by norm_num) _)
     have hnum_le : (fCNF x).numVars ≤ C * μ x + D := by
@@ -263,35 +251,29 @@ public theorem exists_shiftedCounter_of_polyTime_toCNF {α : Type} {encA : α �
       · simp [fCNF, hvx, CNF.numVars, CNF.vars]
     have hle (k : ℕ) (hk : k ≤ e) : Y ^ k ≤ N * Y ^ e :=
       (Nat.pow_le_pow_right hY1 hk).trans (Nat.le_mul_of_pos_left _ hN1)
-    have hsub_T := Nat.mul_le_mul
-      ((Nat.ceil_le_ceil
-        (two_pow_mul_sharpCountingExponent_le_interpolationScale A₀ (fCNF x).numVars)).trans
-          (hK_bound hnum_le))
-      ((hφ_pow e₀).trans (Nat.mul_le_mul_left _
-        (Nat.pow_le_pow_right hY1 ((Nat.le_add_left _ B₁).trans (Nat.le_add_right _ (B₁ * d₃))))))
-    have hd₃ := hpair_d₃.trans (Nat.mul_le_mul_left _ (hle _ (by dsimp only [e]; omega)))
-    change Y ^ d₂ + (Y ^ d₁ + ⌈(2 : ℝ) ^ ((A₀ : ℝ) * sharpCountingExponent (fCNF x).numVars)⌉₊ *
-      ((encCNF (fCNF x)).length + 1) ^ e₀) +
-      ((encProd encNat encNat (fPow x, countCNF (fCNF x))).length + 1) ^ d₃ ≤
-      C_bound * (N * Y ^ e + 1)
-    dsimp only [C_bound]
-    calc _ ≤ N * Y ^ e + (N * Y ^ e + K * N * ((p + 1) ^ e₀ * Y ^ e)) + M ^ d₃ * (N * Y ^ e) :=
-          Nat.add_le_add (Nat.add_le_add (hle d₂ (by dsimp only [e, B₁]; omega))
-            (Nat.add_le_add (hle d₁ (by dsimp only [e, B₁]; omega)) hsub_T)) hd₃
-      _ = (2 + K * (p + 1) ^ e₀ + M ^ d₃) * (N * Y ^ e) := by ring
-      _ ≤ _ := Nat.mul_le_mul (by omega) (Nat.le_succ _)
-  · have hle {k} (hk : k ≤ b) : Y ^ k ≤ Y ^ b := Nat.pow_le_pow_right hY1 hk
-    have hs1 := hSpair_le.trans (Nat.mul_le_mul_left _ (hle (Nat.le_add_right _ _)))
-    have hs2 := hpair_d₃.trans (Nat.mul_le_mul_left _ (hle (Nat.le_add_left _ _)))
-    change Y ^ d₂ + (Y ^ d₁ + ((encCNF (fCNF x)).length + 1) ^ b₀) +
-      ((encProd encNat encNat (fPow x, countCNF (fCNF x))).length + 1) ^ d₃ ≤
-      C_bound * (Y ^ b + 1)
-    dsimp only [C_bound]
-    calc Y ^ d₂ + (Y ^ d₁ + ((encCNF (fCNF x)).length + 1) ^ b₀) +
-          ((encProd encNat encNat (fPow x, countCNF (fCNF x))).length + 1) ^ d₃
-        ≤ (2 + (p + 1) ^ b₀) * Y ^ b + M ^ d₃ * Y ^ b := Nat.add_le_add hs1 hs2
-      _ = (2 + (p + 1) ^ b₀ + M ^ d₃) * Y ^ b := by ring
-      _ ≤ (2 + K * (p + 1) ^ e₀ + (p + 1) ^ b₀ + M ^ d₃ + 1) * (Y ^ b + 1) :=
-          Nat.mul_le_mul (by omega) (Nat.le_succ _)
+    have hsub_T : ⌈(2 : ℝ) ^ ((A₀ : ℝ) * sharpCountingExponent (fCNF x).numVars)⌉₊ *
+        ((encCNF (fCNF x)).length + 1) ^ e₀ ≤ K * (p + 1) ^ e₀ * (N * Y ^ e) :=
+      (Nat.mul_le_mul
+        ((Nat.ceil_le_ceil (two_pow_mul_sharpCountingExponent_le_interpolationScale A₀ _)).trans
+          (show _ ≤ K * N from hK_bound hnum_le))
+        ((hφ_pow e₀).trans (Nat.mul_le_mul_left _
+          (Nat.pow_le_pow_right hY1
+            ((Nat.le_add_left _ B₁).trans (Nat.le_add_right _ (B₁ * d₃))))))).trans_eq
+        (by ring)
+    have hd₃ := hpair_d₃.trans (Nat.mul_le_mul_left _ (hle _ (Nat.le_add_left _ _)))
+    have h12 := (Nat.le_add_right (Y ^ d₂ + Y ^ d₁) _).trans
+      ((Nat.add_assoc (Y ^ d₂) (Y ^ d₁) _).trans_le
+        (hSpair_le.trans (Nat.mul_le_mul_left _
+          (hle _ ((Nat.le_add_right B₁ _).trans (Nat.le_add_right _ _))))))
+    dsimp only [Function.comp_apply, C_bound, fPow] at hd₃ ⊢
+    simp only [Nat.add_mul, Nat.mul_add, Nat.one_mul, Nat.mul_one] at h12 ⊢
+    omega
+  · have hs1 := hSpair_le.trans
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (Nat.le_add_right B₁ (B₁ * d₃))))
+    have hs2 := hpair_d₃.trans
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (Nat.le_add_left (B₁ * d₃) B₁)))
+    dsimp only [Function.comp_apply, C_bound, fPow, b] at hs2 ⊢
+    simp only [Nat.add_mul, Nat.mul_add, Nat.one_mul, Nat.mul_one] at hs1 ⊢
+    omega
 
 end Cslib.Complexity.CountingNativeEndpoint

@@ -14,14 +14,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Diam
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
@@ -285,22 +278,17 @@ theorem eq_of_mem_edges_toDiameter_vec₁ {w k : ℕ} (hk : k < p.left.length)
     (h : (w, vecVertex k) ∈ (toDiameter p).edges ∨ (vecVertex k, w) ∈ (toDiameter p).edges) :
     w = 0 ∨ ∃ i, ∃ hi : i < p.left[k].length, p.left[k][i] = true ∧ w = coordVertex i := by
   rcases h with h | h
-  · rcases mem_edges_toDiameter h with h | ⟨i, h | h⟩ | ⟨k', hk', h⟩ | ⟨j, hj, h⟩ |
-      ⟨k', hk', i, hi, hb, h⟩ | ⟨j, hj, i, hi, hb, h⟩
+  · rcases mem_edges_toDiameter h with h | ⟨i, h | h⟩ | ⟨k', -, h⟩ | ⟨j, -, h⟩ |
+      ⟨k', hk', i, hi, hb, h⟩ | ⟨j, -, i, -, -, h⟩
     · simp only [constEdges, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false,
         vecVertex] at h
       omega
     all_goals
-      rw [Prod.mk.injEq] at h
-      obtain ⟨rfl, he⟩ := h
+      obtain ⟨rfl, he⟩ := Prod.mk.inj h
       simp only [vecVertex, coordVertex] at he
-    · omega
-    · omega
-    · exact Or.inl rfl
-    · omega
-    · obtain rfl : k' = k := by omega
-      exact Or.inr ⟨i, hi, hb, rfl⟩
-    · omega
+      try omega
+    obtain rfl : k' = k := by omega
+    exact Or.inr ⟨i, hi, hb, rfl⟩
   · rcases fst_mem_edges_toDiameter h with h | h | ⟨i, h⟩ <;>
       simp only [vecVertex, coordVertex] at h <;> omega
 
@@ -310,22 +298,17 @@ theorem eq_of_mem_edges_toDiameter_vec₂ {w j : ℕ} (hj : j < p.right.length)
       (vecVertex (p.left.length + j), w) ∈ (toDiameter p).edges) :
     w = 1 ∨ ∃ i, ∃ hi : i < p.right[j].length, p.right[j][i] = true ∧ w = coordVertex i := by
   rcases h with h | h
-  · rcases mem_edges_toDiameter h with h | ⟨i, h | h⟩ | ⟨k', hk', h⟩ | ⟨j', hj', h⟩ |
-      ⟨k', hk', i, hi, hb, h⟩ | ⟨j', hj', i, hi, hb, h⟩
+  · rcases mem_edges_toDiameter h with h | ⟨i, h | h⟩ | ⟨k', hk', h⟩ | ⟨j', -, h⟩ |
+      ⟨k', hk', i, -, -, h⟩ | ⟨j', hj', i, hi, hb, h⟩
     · simp only [constEdges, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false,
         vecVertex] at h
       omega
     all_goals
-      rw [Prod.mk.injEq] at h
-      obtain ⟨rfl, he⟩ := h
+      obtain ⟨rfl, he⟩ := Prod.mk.inj h
       simp only [vecVertex, coordVertex] at he
-    · omega
-    · omega
-    · omega
-    · exact Or.inl rfl
-    · omega
-    · obtain rfl : j' = j := by omega
-      exact Or.inr ⟨i, hi, hb, rfl⟩
+      try omega
+    obtain rfl : j' = j := by omega
+    exact Or.inr ⟨i, hi, hb, rfl⟩
   · rcases fst_mem_edges_toDiameter h with h | h | ⟨i, h⟩ <;>
       simp only [vecVertex, coordVertex] at h <;> omega
 
@@ -390,31 +373,21 @@ private theorem edist_le_one_of {u v : {v // v ∈ (toDiameter p).vertices}}
   rw [SimpleGraph.edist_le_one_iff_adj_or_eq]
   by_cases huv : u.val = v.val
   · exact Or.inr (Subtype.ext huv)
-  · refine Or.inl (Graph.toSimpleGraph_adj.mpr ⟨huv, ?_⟩)
-    rcases h with h | h | h
-    · exact absurd h huv
-    · exact Or.inl h
-    · exact Or.inr h
+  · exact Or.inl (Graph.toSimpleGraph_adj.mpr ⟨huv, h.resolve_left huv⟩)
 
 /-- Two vertices with a common neighbour are at distance at most two. -/
 private theorem edist_le_two_of {u v w : {v // v ∈ (toDiameter p).vertices}}
     (hu : (toDiameter p).induced.edist u w ≤ 1) (hv : (toDiameter p).induced.edist w v ≤ 1) :
     (toDiameter p).induced.edist u v ≤ 2 :=
-  (SimpleGraph.edist_triangle).trans (by
-    calc _ ≤ (1 : ℕ∞) + 1 := add_le_add hu hv
-      _ = 2 := one_add_one_eq_two)
+  SimpleGraph.edist_triangle.trans ((add_le_add hu hv).trans_eq one_add_one_eq_two)
 
 /-- Two vertices joined by a path of three edges are at distance at most three. -/
 private theorem edist_le_three_of {u v w x : {v // v ∈ (toDiameter p).vertices}}
     (hu : (toDiameter p).induced.edist u w ≤ 1) (hw : (toDiameter p).induced.edist w x ≤ 1)
     (hv : (toDiameter p).induced.edist x v ≤ 1) :
     (toDiameter p).induced.edist u v ≤ 3 :=
-  (SimpleGraph.edist_triangle).trans (by
-    calc _ ≤ (toDiameter p).induced.edist u w + (toDiameter p).induced.edist w x +
-          (toDiameter p).induced.edist x v :=
-          add_le_add_left SimpleGraph.edist_triangle _
-      _ ≤ (1 : ℕ∞) + 1 + 1 := add_le_add (add_le_add hu hw) hv
-      _ = 3 := by norm_num)
+  SimpleGraph.edist_triangle.trans <| (add_le_add_left SimpleGraph.edist_triangle _).trans <|
+    (add_le_add (add_le_add hu hw) hv).trans_eq (by norm_num)
 
 /-- The hub `0` of the first list, a vertex of the gadget. -/
 def toDiameterHub₀ (p : OVInstance) : {v // v ∈ (toDiameter p).vertices} :=
@@ -497,16 +470,12 @@ theorem edist_toDiameter_le_two (hp : p ∉ OV) (u v : {v // v ∈ (toDiameter p
       (edist_le_one_of (Or.inr (Or.inr (hu ▸ coord_mem_edges_toDiameter₁ hk hia ha))))
       (edist_le_one_of (Or.inr (Or.inl (hv ▸ coord_mem_edges_toDiameter₂ hj hib hb))))
   rcases classify_toDiameter u with ⟨hu₀, hu₁⟩ | ⟨k, hk, hu, hu₀⟩ | ⟨j, hj, hu, hu₁⟩ <;>
-    rcases classify_toDiameter v with ⟨hv₀, hv₁⟩ | ⟨k', hk', hv, hv₀⟩ | ⟨j', hj', hv, hv₁⟩
-  · exact edist_le_two_of (SimpleGraph.edist_comm.trans_le hu₀) hv₀
-  · exact edist_le_two_of (SimpleGraph.edist_comm.trans_le hu₀) hv₀
-  · exact edist_le_two_of (SimpleGraph.edist_comm.trans_le hu₁) hv₁
-  · exact edist_le_two_of (SimpleGraph.edist_comm.trans_le hu₀) hv₀
-  · exact edist_le_two_of (SimpleGraph.edist_comm.trans_le hu₀) hv₀
-  · exact cross hk hj' hu hv
-  · exact edist_le_two_of (SimpleGraph.edist_comm.trans_le hu₁) hv₁
-  · exact SimpleGraph.edist_comm.trans_le (cross hk' hj hv hu)
-  · exact edist_le_two_of (SimpleGraph.edist_comm.trans_le hu₁) hv₁
+    rcases classify_toDiameter v with ⟨hv₀, hv₁⟩ | ⟨k', hk', hv, hv₀⟩ | ⟨j', hj', hv, hv₁⟩ <;>
+    first
+    | exact edist_le_two_of (SimpleGraph.edist_comm.trans_le hu₀) hv₀
+    | exact edist_le_two_of (SimpleGraph.edist_comm.trans_le hu₁) hv₁
+    | exact cross hk hj' hu hv
+    | exact SimpleGraph.edist_comm.trans_le (cross hk' hj hv hu)
 
 /-- **An orthogonal pair is at distance more than two.** -/
 theorem two_lt_edist_toDiameter {k j : ℕ} (hk : k < p.left.length) (hj : j < p.right.length)
@@ -514,9 +483,7 @@ theorem two_lt_edist_toDiameter {k j : ℕ} (hk : k < p.left.length) (hj : j < p
     2 < (toDiameter p).induced.edist ⟨vecVertex k, vec_mem_toDiameter₁ hk⟩
       ⟨vecVertex (p.left.length + j), vec_mem_toDiameter₂ hj⟩ := by
   rw [SimpleGraph.two_lt_edist_iff]
-  refine ⟨fun he => ?_, fun he => ?_, ?_⟩
-  · simp only [Subtype.ext_iff, vecVertex] at he
-    omega
+  refine ⟨fun he => by simp only [Subtype.ext_iff, vecVertex] at he; omega, fun he => ?_, ?_⟩
   · obtain ⟨-, he⟩ := Graph.toSimpleGraph_adj.mp he
     change (vecVertex k, vecVertex (p.left.length + j)) ∈ _ ∨
       (vecVertex (p.left.length + j), vecVertex k) ∈ _ at he
@@ -529,16 +496,12 @@ theorem two_lt_edist_toDiameter {k j : ℕ} (hk : k < p.left.length) (hj : j < p
     rcases eq_of_mem_edges_toDiameter_vec₁ hk hu.symm with hu | ⟨i, hia, ha, hu⟩ <;>
       rcases eq_of_mem_edges_toDiameter_vec₂ hj hv.symm with hv | ⟨i', hib, hb, hv⟩
     · omega
-    · simp only [coordVertex] at hv
-      omega
-    · simp only [coordVertex] at hu
-      omega
+    · simp only [coordVertex] at hv; omega
+    · simp only [coordVertex] at hu; omega
     · obtain rfl : i = i' := by simp only [coordVertex] at hu hv; omega
       rcases h i with h | h
-      · rw [List.getD_eq_getElem _ _ hia] at h
-        exact Bool.false_ne_true (h.symm.trans ha)
-      · rw [List.getD_eq_getElem _ _ hib] at h
-        exact Bool.false_ne_true (h.symm.trans hb)
+      · exact Bool.false_ne_true (((List.getD_eq_getElem _ _ hia).symm.trans h).symm.trans ha)
+      · exact Bool.false_ne_true (((List.getD_eq_getElem _ _ hib).symm.trans h).symm.trans hb)
 
 /-- The constant vertices `2` and `3` are not adjacent. -/
 theorem one_lt_edist_toDiameter_two_three :
@@ -820,16 +783,8 @@ theorem computableInPolyTime_parseEmit {β : Type} {enc : β ↪ List Bool} {f :
       (encProd encParseState encBool) (encList enc))
     (hg : ComputableInPolyTime (fun p : ParseState × Bool => g p.1.inSecond p.1.vec)
       (encProd encParseState encBool) (encList enc)) :
-    ComputableInPolyTime (parseEmit f g) (encProd encParseState encBool) (encList enc) := by
-  have hnil : ComputableInPolyTime (fun _ : ParseState × Bool => ([] : List β))
-      (encProd encParseState encBool) (encList enc) := by fun_prop
-  have hc₁ : ComputableInPolyTime (fun p : ParseState × Bool => !p.1.inSecond && !p.1.afterOuter)
-      (encProd encParseState encBool) encBool := by fun_prop
-  have hc₂ : ComputableInPolyTime (fun p : ParseState × Bool => p.1.expectBit)
-      (encProd encParseState encBool) encBool := by fun_prop
-  have hc₃ : ComputableInPolyTime (fun p : ParseState × Bool => p.2)
-      (encProd encParseState encBool) encBool := by fun_prop
-  exact ite' hc₁ hnil (ite' hc₂ hf (ite' hc₃ hnil hg))
+    ComputableInPolyTime (parseEmit f g) (encProd encParseState encBool) (encList enc) :=
+  ite' (by fun_prop) (by fun_prop) (ite' (by fun_prop) hf (ite' (by fun_prop) (by fun_prop) hg))
 
 open ComputableInPolyTime in
 /-- **One pass of the parser** over an encoded instance runs within time `L (log L) ^ D` on inputs
@@ -850,14 +805,11 @@ theorem computableInO_parseRun {β : Type} {enc : β ↪ List Bool} {f : ℕ →
   obtain ⟨cF, hF⟩ := computableInTimeAndSpace_of_const (α := ParseState) (encIn := encParseState)
     (encOut := encList enc) fin
   let reader : InputReader Bool Unit := ⟨(), fun _ b => (none, some b)⟩
-  -- the rounds take time polylogarithmic in the input length
   have hpow (x : List Bool) (d : ℕ) (hd : d ≤ dN + dE + 1) :
       (2 * (43 + 3 * Nat.size x.length) + 3) ^ d ≤
         89 ^ d * (Nat.size x.length + 1) ^ (dN + dE + 1) :=
-    calc (2 * (43 + 3 * Nat.size x.length) + 3) ^ d ≤ (89 * (Nat.size x.length + 1)) ^ d :=
-          Nat.pow_le_pow_left (by omega) d
-      _ = 89 ^ d * (Nat.size x.length + 1) ^ d := Nat.mul_pow _ _ _
-      _ ≤ 89 ^ d * (Nat.size x.length + 1) ^ (dN + dE + 1) := by gcongr
+    ((Nat.pow_le_pow_left (by omega : _ ≤ 89 * (Nat.size x.length + 1)) d).trans_eq
+      (Nat.mul_pow ..)).trans (by gcongr)
   have hround (x : List Bool) (j : ℕ) (hj : j < x.length) (c₁ c₂ : ℕ)
       (u₁ u₂ : ParseState × Bool → ℕ)
       (h₁ : ∀ a, u₁ a ≤ c₁ * ((encProd encParseState encBool a).length + 1) ^ dN)
@@ -866,15 +818,11 @@ theorem computableInO_parseRun {β : Type} {enc : β ↪ List Bool} {f : ℕ →
         u₂ (streamState ⟨false, false, false, 0, 0⟩ parseStep x j, x[j]) ≤
       c₁ * (2 * (43 + 3 * Nat.size x.length) + 3) ^ dN +
         c₂ * (2 * (43 + 3 * Nat.size x.length) + 3) ^ dE := by
-    have hs : (encParseState
-        (streamState ⟨false, false, false, 0, 0⟩ parseStep x j, x[j]).1).length ≤
-        43 + 3 * Nat.size x.length := length_encParseState_streamState_le x j
+    have hs := length_encParseState_streamState_le x j
     have e : (encProd encParseState encBool
         (streamState ⟨false, false, false, 0, 0⟩ parseStep x j, x[j])).length + 1 ≤
-        2 * (43 + 3 * Nat.size x.length) + 3 := by
-      enc_len at hs ⊢
-    exact Nat.add_le_add ((h₁ _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left e _)))
-      ((h₂ _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left e _)))
+        2 * (43 + 3 * Nat.size x.length) + 3 := by enc_len at hs ⊢
+    exact Nat.add_le_add ((h₁ _).trans (by gcongr)) ((h₂ _).trans (by gcongr))
   obtain ⟨c, h⟩ := ComputableInTimeAndSpace.streamFold reader (fun b => [b])
     (fun _ => List.cons_ne_nil _ _) (fun a rest => by simp [reader, InputReader.read])
     (encA := encBool) (encOut := encList enc) (fun x => x) (fun x => by simp) hI hN hE hF
@@ -897,8 +845,7 @@ theorem computableInO_parseRun {β : Type} {enc : β ↪ List Bool} {f : ℕ →
     Nat.one_le_pow _ _ (by omega)
   have hl (x : List Bool) : 43 + 3 * Nat.size x.length ≤
       43 * (Nat.size x.length + 1) ^ (dN + dE + 1) := by
-    have := Nat.le_self_pow (show dN + dE + 1 ≠ 0 by omega) (Nat.size x.length + 1)
-    omega
+    have := Nat.le_self_pow (show dN + dE + 1 ≠ 0 by omega) (Nat.size x.length + 1); omega
   have hlin (a b : ℕ) (hab : a * 89 ^ dN + b * 89 ^ dE ≤ M) (x : List Bool) :
       a * (2 * (43 + 3 * Nat.size x.length) + 3) ^ dN +
         b * (2 * (43 + 3 * Nat.size x.length) + 3) ^ dE ≤
@@ -906,26 +853,23 @@ theorem computableInO_parseRun {β : Type} {enc : β ↪ List Bool} {f : ℕ →
     have h₁ := Nat.mul_le_mul_left a (hpow x dN (by omega))
     have h₂ := Nat.mul_le_mul_left b (hpow x dE (by omega))
     have h₃ := Nat.mul_le_mul_right ((Nat.size x.length + 1) ^ (dN + dE + 1)) hab
-    simp only [Nat.add_mul, Nat.mul_assoc] at h₁ h₂ h₃
-    omega
+    simp only [Nat.add_mul, Nat.mul_assoc] at h₁ h₂ h₃; omega
   have ht := hlin cN cE (by simp only [M]; omega)
   have hs := hlin cN' cE' (by simp only [M]; omega)
-  refine ⟨dN + dE + 1, ComputableInOWithOutput.of_bounds h
-    (c * (cI + cF + M + 100)) (fun x => ?_) (fun x => ?_)
-    (fun x => (h.length_le x).trans ?_)⟩
-  · rw [Nat.mul_assoc, encBits_apply]
+  have htime_bd (x : List Bool) :
+      c * (cI + cF + (encBits x).length + (encBits x).length *
+        (cN * (2 * (43 + 3 * Nat.size x.length) + 3) ^ dN +
+          cE * (2 * (43 + 3 * Nat.size x.length) + 3) ^ dE +
+          (43 + 3 * Nat.size x.length) + 1) + (43 + 3 * Nat.size x.length) + 1) ≤
+      c * (cI + cF + M + 100) * ((x.length + 1) * (Nat.size x.length + 1) ^ (dN + dE + 1) + 1) := by
+    rw [Nat.mul_assoc, encBits_apply]
     exact Nat.mul_le_mul_left _ (key _ _ _ _ _ _ (hY x) (ht x) (hl x))
-  · rw [Nat.mul_assoc]
-    apply Nat.mul_le_mul_left
-    have h₁ := hs x
-    have h₂ := hl x
-    have h₃ := hY x
-    have h₄ : (Nat.size x.length + 1) ^ (dN + dE + 1) ≤
-        (x.length + 1) * (Nat.size x.length + 1) ^ (dN + dE + 1) :=
-      Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-    nlinarith
-  · rw [Nat.mul_assoc, encBits_apply]
-    exact Nat.mul_le_mul_left _ (key _ _ _ _ _ _ (hY x) (ht x) (hl x))
+  refine ⟨dN + dE + 1, ComputableInOWithOutput.of_bounds h (c * (cI + cF + M + 100))
+    htime_bd (fun x => ?_) (fun x => (h.length_le x).trans (htime_bd x))⟩
+  rw [Nat.mul_assoc]
+  apply Nat.mul_le_mul_left
+  nlinarith [hs x, hl x, hY x, Nat.le_mul_of_pos_left ((Nat.size x.length + 1) ^ (dN + dE + 1))
+    (Nat.succ_pos x.length)]
 
 open ComputableInPolyTime in
 /-- **The reduction from orthogonal vectors to diameter runs in quasi-linear time**: within time
@@ -944,17 +888,16 @@ theorem exists_computableInO_toDiameter : ∃ D, ComputableInOWithOutput toDiame
   obtain ⟨D₁, h₁⟩ := computableInO_parseRun constVertices hV
   obtain ⟨D₂, h₂⟩ := computableInO_parseRun constEdges hE
   have h := ((h₁.prod h₂).of_encIn_eq (encD := encOV) (fun p => encOV p) (fun _ => rfl)).of_enc_eq
-    (g := toDiameter)
-    (encC := encGraph) (fun p => by
+    (g := toDiameter) (encC := encGraph) fun p => by
       simp only [Function.comp_apply, toDiameter, parseRun_encOV]
-      rfl)
+      rfl
   refine ⟨D₁ + D₂, h.mono 2 (fun p => ?_) (fun p => ?_)⟩ <;>
   · simp only [Function.comp_apply]
     have a₁ := Nat.mul_le_mul_left ((encOV p).length + 1)
-      (Nat.pow_le_pow_right (Nat.add_pos_right (Nat.size (encOV p).length) Nat.one_pos)
+      (Nat.pow_le_pow_right (Nat.le_add_left 1 (Nat.size (encOV p).length))
         (Nat.le_add_right D₁ D₂))
     have a₂ := Nat.mul_le_mul_left ((encOV p).length + 1)
-      (Nat.pow_le_pow_right (Nat.add_pos_right (Nat.size (encOV p).length) Nat.one_pos)
+      (Nat.pow_le_pow_right (Nat.le_add_left 1 (Nat.size (encOV p).length))
         (Nat.le_add_left D₂ D₁))
     omega
 
@@ -962,14 +905,8 @@ theorem exists_computableInO_toDiameter : ∃ D, ComputableInOWithOutput toDiame
 theorem length_encOV_le (p : OVInstance) :
     (encOV p).length + 1 ≤ 4 * (p.left.length + p.right.length) * (OV.dim p + 1) + 2 := by
   have hl (l : List (List Bool)) (hd : ∀ v ∈ l, v.length ≤ OV.dim p) :
-      (encList encBits l).length ≤ l.length * (2 * OV.dim p + 1) := by
-    rw [length_encList]
-    calc (l.map fun a => 2 * (encBits a).length + 1).sum
-        ≤ (l.map fun _ => 2 * OV.dim p + 1).sum :=
-          List.sum_le_sum fun a ha => by
-            have := hd a ha
-            enc_len
-      _ = l.length * (2 * OV.dim p + 1) := by simp
+      (encList encBits l).length ≤ l.length * (2 * OV.dim p + 1) :=
+    length_encList_le encBits l fun a ha => by have := hd a ha; enc_len
   have h₁ := hl p.left fun v hv => le_listMax (f := List.length) (List.mem_append_left _ hv)
   have h₂ := hl p.right fun v hv => le_listMax (f := List.length) (List.mem_append_right _ hv)
   rw [encOV_apply, encOVFields, length_encProd]
@@ -1000,112 +937,92 @@ theorem DecidableInTimeO.decidableInTimeO_OV_of_diameter {ε : ℝ} (hε : 0 < �
   have hε₁ : ε₀ ≤ 1 := min_le_right ε 1
   have hεε : ε₀ ≤ ε := min_le_left ε 1
   obtain ⟨K, hK, hKb⟩ := Nat.exists_size_add_one_pow_le_mul_rpow D (ε := ε₀ / 4) (by positivity)
-  have hdec := (hg.comp hred).not'
   set r : ℝ := 2 - ε₀ / 2 with hr
-  -- the time of the composed decider, in terms of `X = L + 1`
-  have hc : (0 : ℝ) ≤ c := Nat.cast_nonneg c
   set C₁ : ℝ := cR * (K + 1) + 1 with hC₁
-  have hC₁1 : 1 ≤ C₁ := by
-    have : (0 : ℝ) ≤ cR * (K + 1) := by positivity
-    linarith
+  have hC₁1 : 1 ≤ C₁ := le_add_of_nonneg_left (by positivity)
+  set C₂ : ℝ := K + c * C₁ ^ 2 with hC₂
   have hbound (p : OVInstance) :
       ((((encOV p).length + 1) * (Nat.size (encOV p).length + 1) ^ D + t (toDiameter p) : ℕ) : ℝ) ≤
-        (K + c * C₁ ^ 2) * (((encOV p).length : ℝ) + 1) ^ r + c := by
+        C₂ * (((encOV p).length : ℝ) + 1) ^ r + c := by
     set X : ℝ := ((encOV p).length : ℝ) + 1 with hX
-    have hX1 : 1 ≤ X := by cast_linarith
-    have hX0 : 0 < X := by linarith
+    have hX1 : 1 ≤ X := le_add_of_nonneg_left (Nat.cast_nonneg _)
     have hT : (((encOV p).length + 1) * (Nat.size (encOV p).length + 1) ^ D : ℕ) ≤
         K * X ^ (1 + ε₀ / 4) := by
       push_cast
-      rw [Real.rpow_add hX0, Real.rpow_one]
-      have := hKb (encOV p).length
-      push_cast at this
-      calc X * ((Nat.size (encOV p).length : ℝ) + 1) ^ D ≤ X * (K * X ^ (ε₀ / 4)) := by gcongr
-        _ = K * (X * X ^ (ε₀ / 4)) := by ring
-    -- the reduced instance has encoded length `O(X ^ (1 + δ))`
+      rw [Real.rpow_add (by positivity), Real.rpow_one]
+      have h := hKb (encOV p).length
+      push_cast at h
+      exact (mul_le_mul_of_nonneg_left h (by positivity)).trans_eq (by ring)
     have hLG : ((encGraph (toDiameter p)).length : ℝ) + 1 ≤ C₁ * X ^ (1 + ε₀ / 4) := by
       have hXp : 1 ≤ X ^ (1 + ε₀ / 4) := Real.one_le_rpow hX1 (by positivity)
-      have := mul_le_mul_of_nonneg_left hT (Nat.cast_nonneg cR)
-      cast_nlinarith [hcR p, this]
+      cast_nlinarith [hcR p, mul_le_mul_of_nonneg_left hT (Nat.cast_nonneg cR)]
     have hpowLG : ((encGraph (toDiameter p)).length : ℝ) ^ (2 - ε) ≤
         (((encGraph (toDiameter p)).length : ℝ) + 1) ^ (2 - ε₀) := by
       rcases Nat.eq_zero_or_pos (encGraph (toDiameter p)).length with h0 | h0
       · rw [h0, Nat.cast_zero, zero_add, Real.one_rpow]
         by_cases h2 : 2 - ε = 0 <;> simp [h2, Real.zero_rpow]
       · have h1 : (1 : ℝ) ≤ (encGraph (toDiameter p)).length := by exact_mod_cast h0
-        calc ((encGraph (toDiameter p)).length : ℝ) ^ (2 - ε)
-            ≤ ((encGraph (toDiameter p)).length : ℝ) ^ (2 - ε₀) :=
-              Real.rpow_le_rpow_of_exponent_le h1 (by linarith)
-          _ ≤ (((encGraph (toDiameter p)).length : ℝ) + 1) ^ (2 - ε₀) :=
-              Real.rpow_le_rpow (by linarith) (by linarith) (by linarith)
-    have hLGr : (((encGraph (toDiameter p)).length : ℝ) + 1) ^ (2 - ε₀) ≤ C₁ ^ 2 * X ^ r := by
-      calc (((encGraph (toDiameter p)).length : ℝ) + 1) ^ (2 - ε₀)
-          ≤ (C₁ * X ^ (1 + ε₀ / 4)) ^ (2 - ε₀) :=
-            Real.rpow_le_rpow (by positivity) hLG (by linarith)
-        _ = C₁ ^ (2 - ε₀) * X ^ ((1 + ε₀ / 4) * (2 - ε₀)) := by
-            rw [Real.mul_rpow (by linarith) (by positivity), ← Real.rpow_mul hX0.le]
-        _ ≤ C₁ ^ (2 : ℝ) * X ^ r := by
-            refine mul_le_mul (Real.rpow_le_rpow_of_exponent_le hC₁1 (by linarith))
-              (Real.rpow_le_rpow_of_exponent_le hX1 ?_) (by positivity) (by positivity)
-            nlinarith
-        _ = C₁ ^ 2 * X ^ r := by rw [Real.rpow_two]
+        exact (Real.rpow_le_rpow_of_exponent_le h1 (by linarith)).trans
+          (Real.rpow_le_rpow (by linarith) (by linarith) (by linarith))
+    have hLGr : (((encGraph (toDiameter p)).length : ℝ) + 1) ^ (2 - ε₀) ≤ C₁ ^ 2 * X ^ r := calc
+      _ ≤ (C₁ * X ^ (1 + ε₀ / 4)) ^ (2 - ε₀) := Real.rpow_le_rpow (by positivity) hLG (by linarith)
+      _ = C₁ ^ (2 - ε₀) * X ^ ((1 + ε₀ / 4) * (2 - ε₀)) := by
+          rw [Real.mul_rpow (by positivity) (by positivity), ← Real.rpow_mul (by positivity)]
+      _ ≤ C₁ ^ (2 : ℝ) * X ^ r := mul_le_mul (Real.rpow_le_rpow_of_exponent_le hC₁1 (by linarith))
+          (Real.rpow_le_rpow_of_exponent_le hX1 (by nlinarith)) (by positivity) (by positivity)
+      _ = C₁ ^ 2 * X ^ r := by rw [Real.rpow_two]
     have htLG : (t (toDiameter p) : ℝ) ≤ c * (C₁ ^ 2 * X ^ r) + c :=
-      (ht _).trans (by nlinarith [hpowLG.trans hLGr])
+      (ht _).trans (by nlinarith [hpowLG.trans hLGr, Nat.cast_nonneg (α := ℝ) c])
     have hXr : X ^ (1 + ε₀ / 4) ≤ X ^ r := Real.rpow_le_rpow_of_exponent_le hX1 (by linarith)
     cast_nlinarith
-  -- in terms of the number `N` of vectors and the dimension `d`
-  set C₂ : ℝ := K + c * C₁ ^ 2 with hC₂
-  have hC₂0 : 0 ≤ C₂ := by positivity
   have hfinal (p : OVInstance) :
       ((((encOV p).length + 1) * (Nat.size (encOV p).length + 1) ^ D + t (toDiameter p) : ℕ) : ℝ) ≤
-        (40 * C₂ + c) * ((((p.left.length + p.right.length : ℕ) : ℝ) ^ (2 - ε₀ / 2) *
+        (40 * C₂ + c) * ((((p.left.length + p.right.length : ℕ) : ℝ) ^ r *
           ((OV.dim p : ℝ) + 1) ^ 2)) + (40 * C₂ + c) := by
     set X : ℝ := ((encOV p).length : ℝ) + 1 with hX
-    have hX1 : 1 ≤ X := by cast_linarith
-    have hlen := length_encOV_le p
     set N : ℕ := p.left.length + p.right.length
-    have hlen' : X ≤ 4 * (N : ℝ) * ((OV.dim p : ℝ) + 1) + 2 := by cast_linarith [hlen]
-    set Y : ℝ := (N : ℝ) ^ (2 - ε₀ / 2) * ((OV.dim p : ℝ) + 1) ^ 2
-    have hY0 : 0 ≤ Y := by positivity
+    have hlen' : X ≤ 4 * (N : ℝ) * ((OV.dim p : ℝ) + 1) + 2 := by
+      dsimp only [X, N]
+      exact_mod_cast length_encOV_le p
+    set Y : ℝ := (N : ℝ) ^ r * ((OV.dim p : ℝ) + 1) ^ 2
     have hXr : X ^ r ≤ 36 * Y + 4 := by
       rcases Nat.eq_zero_or_pos N with hN | hN
       · rw [hN, Nat.cast_zero, mul_zero, zero_mul, zero_add] at hlen'
-        calc X ^ r ≤ (2 : ℝ) ^ (2 : ℝ) :=
-              Real.rpow_le_rpow (by linarith) hlen' (by linarith) |>.trans
-                (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith))
-          _ = 4 := by norm_num
-          _ ≤ 36 * Y + 4 := by linarith
+        have h2 : X ^ r ≤ (2 : ℝ) ^ (2 : ℝ) :=
+          (Real.rpow_le_rpow (by positivity) hlen' (by linarith)).trans
+            (Real.rpow_le_rpow_of_exponent_le one_le_two (by linarith))
+        have : (0 : ℝ) ≤ Y := by positivity
+        norm_num at h2
+        linarith
       · have hX6 : X ≤ 6 * ((N : ℝ) * ((OV.dim p : ℝ) + 1)) := by cast_nlinarith [hN, hlen']
-        calc X ^ r ≤ (6 * ((N : ℝ) * ((OV.dim p : ℝ) + 1))) ^ r :=
-              Real.rpow_le_rpow (by linarith) hX6 (by linarith)
+        have h6 : (6 : ℝ) ^ r ≤ 36 :=
+          (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)).trans
+            (by norm_num : (6 : ℝ) ^ (2 : ℝ) ≤ 36)
+        have hd : ((OV.dim p : ℝ) + 1) ^ r ≤ ((OV.dim p : ℝ) + 1) ^ 2 := by
+          rw [← Real.rpow_two]
+          exact Real.rpow_le_rpow_of_exponent_le (by cast_linarith) (by linarith)
+        have hmain : X ^ r ≤ 36 * Y := calc
+          X ^ r ≤ (6 * ((N : ℝ) * ((OV.dim p : ℝ) + 1))) ^ r :=
+              Real.rpow_le_rpow (by positivity) hX6 (by linarith)
           _ = 6 ^ r * ((N : ℝ) ^ r * ((OV.dim p : ℝ) + 1) ^ r) := by
-              rw [Real.mul_rpow (by norm_num) (by positivity),
+              rw [Real.mul_rpow (by positivity) (by positivity),
                 Real.mul_rpow (by positivity) (by positivity)]
-          _ ≤ 36 * Y := by
-              have h6 : (6 : ℝ) ^ r ≤ 36 :=
-                (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)).trans
-                  (by norm_num : (6 : ℝ) ^ (2 : ℝ) ≤ 36)
-              have hd : ((OV.dim p : ℝ) + 1) ^ r ≤ ((OV.dim p : ℝ) + 1) ^ 2 := by
-                rw [← Real.rpow_two]
-                exact Real.rpow_le_rpow_of_exponent_le (by cast_linarith) (by linarith)
-              have hNr : (0 : ℝ) ≤ (N : ℝ) ^ r := by positivity
-              calc 6 ^ r * ((N : ℝ) ^ r * ((OV.dim p : ℝ) + 1) ^ r)
-                  ≤ 36 * ((N : ℝ) ^ r * ((OV.dim p : ℝ) + 1) ^ 2) := by gcongr
-                _ = 36 * Y := rfl
-          _ ≤ 36 * Y + 4 := by linarith
-    have := hbound p
+          _ ≤ 36 * Y := mul_le_mul h6 (mul_le_mul_of_nonneg_left hd (by positivity))
+              (by positivity) (by norm_num)
+        linarith
+    have hC₂0 : 0 ≤ C₂ := by positivity
+    have hY0 : 0 ≤ Y := by positivity
+    have hbp := hbound p
     nlinarith
-  refine (DecidableInTimeO.of_computableInO hdec (fun p => ?_) (fun p => hfinal p)).mono
-    (⌈40 * C₂ + c⌉₊) (fun p => ?_) (fun p => by positivity)
+  refine (DecidableInTimeO.of_computableInO (hg.comp hred).not' (fun p => ?_) hfinal).mono
+    (⌈40 * C₂ + c⌉₊) (fun p => ?_) (fun _ => by positivity)
   · simp only [Function.comp_apply]
     have h := ediam_toDiameter p
     by_cases hp : p ∈ OV <;> simp only [hp, ↓reduceIte] at h
     · simp [hp, (hgS (toDiameter p)).not.mp (hS₃ _ h)]
     · simp [hp, (hgS (toDiameter p)).mp (hS₂ _ h.le)]
-  · have hC : (40 * C₂ + c) ≤ (⌈40 * C₂ + c⌉₊ : ℝ) := Nat.le_ceil _
-    have hY0 : (0 : ℝ) ≤ ((p.left.length + p.right.length : ℕ) : ℝ) ^ (2 - ε₀ / 2) *
-        ((OV.dim p : ℝ) + 1) ^ 2 := by positivity
-    nlinarith
+  · nlinarith [Nat.le_ceil (40 * C₂ + c), show (0 : ℝ) ≤
+      ((p.left.length + p.right.length : ℕ) : ℝ) ^ r * ((OV.dim p : ℝ) + 1) ^ 2 by positivity]
 
 /-- **Orthogonal vectors hardness of diameter two versus three** [RodittyVassilevskaWilliams2013]:
 under the orthogonal vectors hypothesis, for every `ε > 0`, no procedure accepting the graphs of
@@ -1130,35 +1047,25 @@ theorem not_decidableInTimeO_diameter_size_of_OVH (hOVH : OVH) {ε : ℝ} (hε :
       ((G.vertices.length + G.edges.length : ℕ) : ℝ) ^ (2 - ε) + (encGraph G).length := by
   intro hS
   refine not_decidableInTimeO_diameter_of_OVH hOVH (lt_min hε one_pos) hS₂ hS₃
-    (hS.mono 2 (fun G => ?_) (fun G => Real.rpow_nonneg (Nat.cast_nonneg _) _))
+    (hS.mono 2 (fun G => ?_) (fun _ => by positivity))
   have hle : ((G.vertices.length + G.edges.length : ℕ) : ℝ) ≤ (encGraph G).length := by
     exact_mod_cast G.length_vertices_add_length_edges_le_encGraph
   have hL : (1 : ℝ) ≤ (encGraph G).length := by
-    have : 0 < (encGraph G).length := by enc_len [encGraph_apply]
-    exact_mod_cast this
-  have hpos : (0 : ℝ) ≤ ((encGraph G).length : ℝ) ^ (2 - min ε 1) :=
-    Real.rpow_nonneg (Nat.cast_nonneg _) _
-  -- the size term
+    exact_mod_cast (show 0 < (encGraph G).length by enc_len [encGraph_apply])
   have hA : ((G.vertices.length + G.edges.length : ℕ) : ℝ) ^ (2 - ε) ≤
       ((encGraph G).length : ℝ) ^ (2 - min ε 1) + 1 := by
     rcases Nat.eq_zero_or_pos (G.vertices.length + G.edges.length) with h0 | h0
     · rw [h0, Nat.cast_zero]
-      have h₁ : (0 : ℝ) ^ (2 - ε) ≤ 1 := by
-        by_cases h2 : 2 - ε = 0 <;> simp [h2, Real.zero_rpow]
-      linarith
+      have : (0 : ℝ) ^ (2 - ε) ≤ 1 := by by_cases h2 : 2 - ε = 0 <;> simp [h2, Real.zero_rpow]
+      linarith [show (0 : ℝ) ≤ ((encGraph G).length : ℝ) ^ (2 - min ε 1) by positivity]
     · have h1 : (1 : ℝ) ≤ ((G.vertices.length + G.edges.length : ℕ) : ℝ) := by exact_mod_cast h0
-      have h₁ : ((G.vertices.length + G.edges.length : ℕ) : ℝ) ^ (2 - ε) ≤
-          ((encGraph G).length : ℝ) ^ (2 - min ε 1) :=
-        (Real.rpow_le_rpow_of_exponent_le h1 (by linarith [min_le_left ε 1])).trans
-          (Real.rpow_le_rpow (by linarith) hle (by linarith [min_le_right ε 1]))
-      linarith
-  -- the length term
+      exact ((Real.rpow_le_rpow_of_exponent_le h1 (by linarith [min_le_left ε 1])).trans
+        (Real.rpow_le_rpow (by linarith) hle (by linarith [min_le_right ε 1]))).trans
+        (le_add_of_nonneg_right zero_le_one)
   have hB : ((encGraph G).length : ℝ) ≤ ((encGraph G).length : ℝ) ^ (2 - min ε 1) := by
-    have h := Real.rpow_le_rpow_of_exponent_le hL
+    simpa only [Real.rpow_one] using Real.rpow_le_rpow_of_exponent_le hL
       (show (1 : ℝ) ≤ 2 - min ε 1 by linarith [min_le_right ε 1])
-    rwa [Real.rpow_one] at h
-  simp only [Nat.cast_ofNat]
-  linarith
+  simp only [Nat.cast_ofNat]; linarith
 
 /-- **Diameter at most two is not decidable in subquadratic time under the orthogonal vectors
 hypothesis**, for graphs encoded in length `L`. -/
