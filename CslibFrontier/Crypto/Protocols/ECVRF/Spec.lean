@@ -138,11 +138,12 @@ private def encodeToCurveTAIPointLoop (pk alpha : List Byte) : ℕ → ℕ → O
     | none => encodeToCurveTAIPointLoop pk alpha fuel (ctr + 1)
 
 /-- Try-And-Increment loop returning the canonical 32-byte encoding of `8 • P` via `extMul8`. -/
-private def encodeToCurveTAILoop (pk alpha : List Byte) : ℕ → ℕ → Option (List Byte)
+@[expose] def encodeToCurveTAILoop (pk alpha : List Byte) : ℕ → ℕ → Option (List Byte)
   | 0, _ => none
   | fuel + 1, ctr =>
     let hashStr := SHA2.sha512Bytes
-      (suiteString ++ [encodeToCurveDomainSep] ++ pk ++ alpha ++ [natToByte ctr, domainSepBack])
+      (suiteString ++ [encodeToCurveDomainSep] ++ pk ++ alpha ++
+        [⟨ctr % 256, Nat.mod_lt _ (by decide)⟩, domainSepBack])
     match decodePoint (hashStr.take 32) with
     | some P => some (encodeExtPoint (extMul8 (extOfAffine P)))
     | none => encodeToCurveTAILoop pk alpha fuel (ctr + 1)
@@ -156,7 +157,7 @@ def encodeToCurveTAIPoint (pk alpha : List Byte) : Option Ed25519Point :=
 /-- RFC 9381 Section 5.4.1.1 `ECVRF_encode_to_curve_try_and_increment` returning the canonical
 32-byte encoding of `H = [8] • P`. Note: stops on the first decodable point `P` without skipping
 small-order points where `8 • P = 0`. -/
-def encodeToCurveTAI (pk alpha : List Byte) : Option (List Byte) :=
+@[expose] def encodeToCurveTAI (pk alpha : List Byte) : Option (List Byte) :=
   encodeToCurveTAILoop pk alpha 256 0
 
 private lemma encodeToCurveTAILoop_eq_map (pk alpha : List Byte) :
@@ -165,7 +166,7 @@ private lemma encodeToCurveTAILoop_eq_map (pk alpha : List Byte) :
         (encodeToCurveTAIPointLoop pk alpha fuel ctr).map encodePoint
   | 0, _ => rfl
   | fuel + 1, ctr => by
-    simp only [encodeToCurveTAILoop, encodeToCurveTAIPointLoop]
+    simp only [encodeToCurveTAILoop, encodeToCurveTAIPointLoop, natToByte]
     cases decodePoint _ with
     | none => exact encodeToCurveTAILoop_eq_map pk alpha fuel (ctr + 1)
     | some P =>
