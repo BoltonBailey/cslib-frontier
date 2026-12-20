@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Primitives.PRF.ToPRG
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Control.Monad.MapM
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -26,7 +27,18 @@ Theorem 4.8, p. 138).
 The word reduction `prgFromPRFReduction ℓ inLen outLen x A` wraps `PRF.prgReduction`, so
 certifying it via `isOraclePPT_prgFromPRFReduction` also certifies `PRF.prgReduction`. Theorem
 `PseudorandomFunctionOver.toPRG` uses `PseudorandomFunctionOver` rather than the fixed-width
-`PseudorandomFunction` (`inLen = outLen = id`), which cannot expand at seed length `0`.
+`PseudorandomFunction` (`inLen = outLen = id`), because `ℓ 0 * outLen 0 = 0` cannot strictly expand
+at seed length `0`.
+
+For a fixed-width `PseudorandomFunction` (`inLen = outLen = id`), `prfTwoBlockPRG` handles the
+`n = 0` boundary by returning the single-bit pad `[false]` on the empty seed `[]` and concatenating
+`family k 0ⁿ ++ family k 1ⁿ` on every nonempty seed `k` of length `n ≥ 1`, achieving exact output
+length `max 1 (2 * n)` (both strict expansion `n < max 1 (2 * n)` and length doubling
+`2 * n ≤ max 1 (2 * n)` at every `n`). Its explicit two-query reduction `prfTwoBlockReduction` is
+uniformly strict oracle PPT (`isOraclePPT_prfTwoBlockReduction`) and matches the PRG and PRF games
+exactly at every `n ≥ 1` (`advantage_prfTwoBlockPRG_eq`), yielding
+`PseudorandomFunction.pseudorandomGenerator_prfTwoBlockPRG` and
+`PseudorandomFunction.exists_pseudorandomGenerator`.
 
 ## Main definitions
 
@@ -34,6 +46,10 @@ certifying it via `isOraclePPT_prgFromPRFReduction` also certifies `PRF.prgReduc
 * `Cslib.Crypto.prgFromPRFReduction`: word PRF distinguisher wrapping `PRF.prgReduction`.
 * `Cslib.Crypto.prgFromPRFReductionPrefix`: word-level oracle prefix querying `x n` and
   concatenating padded `outLen n`-bit replies.
+* `Cslib.Crypto.prfTwoBlockPRG`: two-block length-doubling generator built from a fixed-width
+  keyed family, padding `n = 0` to `[false]` for output length `max 1 (2 * n)`.
+* `Cslib.Crypto.prfTwoBlockReduction`: explicit two-query oracle reduction from a PRG distinguisher
+  to a fixed-width PRF distinguisher.
 
 ## Main results
 
@@ -51,6 +67,14 @@ certifying it via `isOraclePPT_prgFromPRFReduction` also certifies `PRF.prgReduc
   strict expansion.
 * `Cslib.Crypto.PseudorandomFunctionOver.toPRG`: Boneh–Shoup Theorem 4.8 as a
   `PseudorandomGenerator`.
+* `Cslib.Crypto.length_prfTwoBlockPRG`, `Cslib.Crypto.computableInPolyTime_prfTwoBlockPRG`:
+  output-length and polynomial-time evaluation certificates for `prfTwoBlockPRG`.
+* `Cslib.Crypto.isOraclePPT_prfTwoBlockReduction`, `Cslib.Crypto.advantage_prfTwoBlockPRG_eq`:
+  uniform strict oracle-PPT certificate and exact advantage identity (`n ≥ 1`) for
+  `prfTwoBlockReduction`.
+* `Cslib.Crypto.PseudorandomFunction.pseudorandomGenerator_prfTwoBlockPRG`,
+  `Cslib.Crypto.PseudorandomFunction.exists_pseudorandomGenerator`: every fixed-width uniform
+  `PseudorandomFunction` yields a length-doubling `PseudorandomGenerator` (`n ↦ max 1 (2 * n)`).
 
 ## References
 
@@ -356,5 +380,161 @@ theorem PseudorandomFunctionOver.toPRG
         Nat.pos_of_ne_zero fun h0 => by simpa [h0] using hstretch n))
 
 end Security
+
+section FixedWidth
+
+/-! ### Two-block PRG from a fixed-width (`inLen = outLen = id`) PRF -/
+
+/-- Two-block length-doubling generator built from a length-preserving keyed family `family`:
+on the empty seed (`k.length = 0`), outputs the single-bit pad `[false]` so strict expansion
+`n < max 1 (2 * n)` holds at every seed length; on any nonempty seed `k` of length `n ≥ 1`,
+evaluates `family` at the two distinct `n`-bit queries `0ⁿ` and `1ⁿ` and concatenates the
+outputs. -/
+@[expose] def prfTwoBlockPRG (family : List Bool → List Bool → List Bool) (k : List Bool) :
+    List Bool :=
+  if k.length = 0 then [false]
+  else family k (List.replicate k.length false) ++ family k (List.replicate k.length true)
+
+/-- Concrete boundary witness: `prfTwoBlockPRG` maps `[]` to `[false]` (length `1`) and a
+single-bit seed `[b]` to `family [b] [false] ++ family [b] [true]`. -/
+private example (family : List Bool → List Bool → List Bool) (b : Bool) :
+    prfTwoBlockPRG family [] = [false] ∧
+      prfTwoBlockPRG family [b] = family [b] [false] ++ family [b] [true] :=
+  ⟨rfl, rfl⟩
+
+/-- On every seed `k`, `prfTwoBlockPRG family k` has exact length `max 1 (2 * k.length)` whenever
+`family` is length-preserving on valid `|k|`-bit queries. -/
+theorem length_prfTwoBlockPRG {family : List Bool → List Bool → List Bool}
+    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
+    (k : List Bool) :
+    (prfTwoBlockPRG family k).length = max 1 (2 * k.length) := by
+  unfold prfTwoBlockPRG
+  split_ifs with h0
+  · simp [h0]
+  · rw [List.length_append, hlength k _ (List.length_replicate),
+      hlength k _ (List.length_replicate)]
+    omega
+
+/-- `prfTwoBlockPRG family` is computable in deterministic polynomial time whenever `family` is. -/
+theorem computableInPolyTime_prfTwoBlockPRG {family : List Bool → List Bool → List Bool}
+    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits) :
+    ComputableInPolyTime (prfTwoBlockPRG family) encBits encBits := by
+  realize_ppt [prfTwoBlockPRG]
+
+/-- Explicit two-query PRF distinguisher built from a PRG distinguisher `D`: at parameter `n`,
+queries the external function oracle at `0ⁿ` and `1ⁿ` (capping each reply at `n` bits so the
+concatenated challenge length is uniformly bounded), and runs `D n` on the concatenation. -/
+@[expose] def prfTwoBlockReduction (D : Distinguisher) : OracleDistinguisher :=
+  fun n _ => do
+    let y₀ ← List.take n <$>
+      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+        ((), List.replicate n false)
+    let y₁ ← List.take n <$>
+      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+        ((), List.replicate n true)
+    ProbOracleComp.sample (D n (y₀ ++ y₁))
+
+/-- **Efficiency certificate for `prfTwoBlockReduction`**: for every uniform strict PPT PRG
+distinguisher `D`, `prfTwoBlockReduction D` is uniformly strict oracle PPT (`IsOraclePPT`). -/
+theorem isOraclePPT_prfTwoBlockReduction {D : Distinguisher} (hD : IsPPT encBool D) :
+    IsOraclePPT encBool (prfTwoBlockReduction D) := by
+  unfold prfTwoBlockReduction
+  exact IsOraclePPTOn.isOraclePPT (by realize_ppt)
+
+private theorem ofList_replicate (n : ℕ) (b : Bool) :
+    BitString.ofList n (List.replicate n b) = fun _ => b := by
+  funext i
+  simp [BitString.ofList]
+
+private theorem eval_prgRealGame_prfTwoBlockPRG {family : List Bool → List Bool → List Bool}
+    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
+    (D : Distinguisher) {n : ℕ} (hn : 1 ≤ n) :
+    ProbComp.eval (prgRealGame (prfTwoBlockPRG family) D n) =
+      ProbComp.eval (prfRealGame id family (prfTwoBlockReduction D) n) := by
+  simp only [prgRealGame, prfRealGame, prfTwoBlockReduction, id_eq, ProbComp.eval_bind,
+    BitString.eval_sampleList, ProbOracleComp.run_bind, ProbOracleComp.run_map,
+    ProbOracleComp.run_query, ProbOracleComp.run_sample, map_pure, pure_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun key hkey => ?_
+  have hk : key.length = n := BitString.length_of_mem_support_uniformList hkey
+  have hlen (b : Bool) : (family key (List.replicate n b)).length = n := by
+    simpa only [hk] using hlength key (List.replicate n b) (by simp [hk])
+  have hne : n ≠ 0 := by omega
+  simp only [prfTwoBlockPRG, hk, ite_eq_right hne, prfOracle, List.length_replicate, ↓reduceIte,
+    List.take_of_length_le (hlen false).le, List.take_of_length_le (hlen true).le]
+
+private theorem eval_prgIdealGame_prfTwoBlockReduction (D : Distinguisher) {n : ℕ} (hn : 1 ≤ n) :
+    ProbComp.eval (prgIdealGame (fun n => max 1 (2 * n)) D n) =
+      ProbComp.eval (prfIdealGame id id (prfTwoBlockReduction D) n) := by
+  let pts : Fin 2 ↪ BitString n :=
+    ⟨fun i => if i = 0 then fun _ => false else fun _ => true, fun a b h => by
+      fin_cases a <;> fin_cases b
+      · rfl
+      · exact absurd (congrFun h ⟨0, hn⟩) Bool.false_ne_true
+      · exact absurd (congrFun h ⟨0, hn⟩).symm Bool.false_ne_true
+      · rfl⟩
+  have hmap :
+      (PMF.uniformOfFintype (BitString n → BitString n)).map
+          (fun table =>
+            List.ofFn (table (fun _ => false)) ++ List.ofFn (table (fun _ => true))) =
+        BitString.uniformList (max 1 (2 * n)) := by
+    have hread := BitString.uniformOfFintype_map_readPrefixes pts (fun _ => n) (fun _ => le_rfl)
+    have hsum : (∑ _ : Fin 2, n) = max 1 (2 * n) := by
+      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+      omega
+    rw [hsum] at hread
+    refine Eq.trans ?_ hread
+    congr 1
+    funext table
+    simp only [List.ofFn_succ, List.ofFn_zero, List.flatten_cons, List.flatten_nil,
+      List.append_nil, List.take_of_length_le List.length_ofFn.le]
+    rfl
+  simp only [prgIdealGame, prfIdealGame, prfTwoBlockReduction, id_eq, ProbComp.eval_bind,
+    BitString.eval_sampleList, ProbComp.eval_uniform, ProbOracleComp.run_bind,
+    ProbOracleComp.run_map, ProbOracleComp.run_query, ProbOracleComp.run_sample, map_pure,
+    pure_bind, randomFunctionOracle, List.length_replicate, ↓reduceIte, ofList_replicate,
+    List.take_of_length_le List.length_ofFn.le]
+  rw [← hmap, PMF.bind_map]
+  rfl
+
+/-- **Exact two-block advantage identity**: for every `n ≥ 1`, any PRG distinguisher `D`'s
+advantage against `prfTwoBlockPRG family` equals the PRF distinguishing advantage of the
+explicit two-query reduction `prfTwoBlockReduction D`. -/
+theorem advantage_prfTwoBlockPRG_eq {family : List Bool → List Bool → List Bool}
+    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
+    (D : Distinguisher) {n : ℕ} (hn : 1 ≤ n) :
+    Game.advantage
+        (ProbComp.eval (prgRealGame (prfTwoBlockPRG family) D n))
+        (ProbComp.eval (prgIdealGame (fun n => max 1 (2 * n)) D n)) =
+      Game.advantage
+        (ProbComp.eval (prfRealGame id family (prfTwoBlockReduction D) n))
+        (ProbComp.eval (prfIdealGame id id (prfTwoBlockReduction D) n)) := by
+  rw [eval_prgRealGame_prfTwoBlockPRG hlength D hn, eval_prgIdealGame_prfTwoBlockReduction D hn]
+
+/-- **Length-doubling PRG from any length-preserving PRF**: evaluating a uniform
+`PseudorandomFunction` at `0ⁿ` and `1ⁿ` (with single-bit padding `[false]` at `n = 0`) yields a
+uniform `PseudorandomGenerator` with output length `n ↦ max 1 (2 * n)`. -/
+theorem PseudorandomFunction.pseudorandomGenerator_prfTwoBlockPRG
+    {family : List Bool → List Bool → List Bool} (hfamily : PseudorandomFunction family) :
+    PseudorandomGenerator (prfTwoBlockPRG family) (fun n => max 1 (2 * n)) := by
+  refine PseudorandomGenerator.of_indistinguishable
+    (computableInPolyTime_prfTwoBlockPRG hfamily.polyTime)
+    (length_prfTwoBlockPRG hfamily.length_eq)
+    (fun n => by omega)
+    fun D hD => ?_
+  have hsec := hfamily.secure (prfTwoBlockReduction D) (isOraclePPT_prfTwoBlockReduction hD)
+  refine negligible_of_eventually_le hsec ?_
+  filter_upwards [Filter.eventually_ge_atTop 1] with n hn
+  rw [← eval_prgRealGame, ← eval_prgIdealGame (fun n => max 1 (2 * n)),
+    advantage_prfTwoBlockPRG_eq hfamily.length_eq D hn]
+
+/-- Every uniform `PseudorandomFunction` implies the existence of a uniform
+`PseudorandomGenerator`. -/
+theorem PseudorandomFunction.exists_pseudorandomGenerator
+    {family : List Bool → List Bool → List Bool} (hfamily : PseudorandomFunction family) :
+    ∃ (generator : List Bool → List Bool) (ℓ : ℕ → ℕ), PseudorandomGenerator generator ℓ :=
+  ⟨prfTwoBlockPRG family, fun n => max 1 (2 * n), hfamily.pseudorandomGenerator_prfTwoBlockPRG⟩
+
+end FixedWidth
 
 end Cslib.Crypto

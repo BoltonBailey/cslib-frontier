@@ -16,7 +16,8 @@ import CslibFrontier.Tactic.EncLen
 # Concrete resource transfers for PRF-to-PRG
 
 Provides exact query-budget and machine-independent halting-runtime transfer certificates for
-`Cslib.Crypto.prgFromPRFReduction`, building on
+`Cslib.Crypto.prgFromPRFReduction`—together with the exact `2`-query bound for the fixed-width
+two-block reduction `Cslib.Crypto.prfTwoBlockReduction`—building on
 `CslibFrontier.Crypto.Computational.PseudorandomFunction.ToPRG` (a step toward [BonehShoup2023],
 §4.4.4, Theorem 4.8, p. 138).
 
@@ -34,6 +35,8 @@ Uniform asymptotic PRG security from `IsOraclePPT` adversaries is proven in
 
 * `Cslib.Crypto.isQueryBounded_prgFromPRFReduction`: exact `ℓ n` query bound on
   `prgFromPRFReduction`.
+* `Cslib.Crypto.isQueryBounded_prfTwoBlockReduction`: exact `2`-query bound on
+  `prfTwoBlockReduction`.
 * `Cslib.Crypto.exists_computesOracleInTime_prgFromPRFReduction`: explicit halting runtime transfer
   `overhead (n + m) + TA n (ℓ n * outLen n)`.
 
@@ -58,6 +61,20 @@ theorem isQueryBounded_prgFromPRFReduction (ℓ inLen outLen : ℕ → ℕ)
     (prgFromPRFReduction ℓ inLen outLen x A n aux).IsQueryBounded (ℓ n) :=
   (PRF.isQueryBounded_prgReduction (x n) _).simulate fun _ =>
     (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+
+/-- `prfTwoBlockReduction D` issues at most `2` external oracle queries on every input. -/
+theorem isQueryBounded_prfTwoBlockReduction (D : Distinguisher) (n : ℕ) (aux : List Bool) :
+    (prfTwoBlockReduction D n aux).IsQueryBounded 2 := by
+  unfold prfTwoBlockReduction
+  have hq (b : Bool) :
+      (List.take n <$>
+        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+          ((), List.replicate n b)).IsQueryBounded 1 := by
+    rw [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+    exact ProbOracleComp.IsQueryBounded.query _
+  exact (hq false).bind fun y₀ =>
+    (hq true).bind fun y₁ =>
+      ProbOracleComp.IsQueryBounded.sample (D n (y₀ ++ y₁))
 
 /-- There is a polynomially bounded additive runtime overhead depending only on `x` and `outLen`
 (never on the adversary's machine state space) such that any halting `A` yields a halting
