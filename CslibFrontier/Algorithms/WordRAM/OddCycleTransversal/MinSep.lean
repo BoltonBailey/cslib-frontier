@@ -13,7 +13,7 @@ import CslibFrontier.Algorithms.WordRAM.ResidualBfs.Semantics
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Foundations.Data.List.RowMajor
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Split-network semantics, BFS, and minimum-separator correctness
@@ -104,13 +104,12 @@ theorem splitNet_cap_outIdx_inIdx {n : ℕ} (G : SimpleGraph (Fin n)) [Decidable
     (splitNet G m s).cap (outIdx u) (inIdx v) =
       if (prefixGraph G m).Adj u v then n + 1 else 0 := by
   unfold splitNet; dsimp only [outIdx, inIdx]
-  have h4 : n + 2 ≤ u.val + n + 2 ∧ u.val + n + 2 < splitCount n ∧
-      2 ≤ v.val + 2 ∧ v.val + 2 < n + 2 := by wram_omega
   rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-    dite_eq_left h4]
-  have hu : (⟨u.val + n + 2 - (n + 2), by omega⟩ : Fin n) = u := Fin.ext (by dsimp only; omega)
-  have hv : (⟨v.val + 2 - 2, by omega⟩ : Fin n) = v := Fin.ext (by dsimp only; omega)
-  rw [hu, hv]
+    dite_eq_left (by wram_omega)]
+  exact ite_congr
+    (congrArg₂ (prefixGraph G m).Adj (Fin.ext (by dsimp only; omega))
+      (Fin.ext (by dsimp only; omega)))
+    (fun _ => rfl) (fun _ => rfl)
 
 /-- Every positive-capacity arc of `splitNet G m s` is one of the four split-network edge
 families: source-to-keep-in, flip-out-to-sink, non-`W` in-to-out (capacity `1`), or
@@ -126,27 +125,27 @@ theorem splitNet_cap_ne_zero {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G
   unfold splitNet at h
   dsimp only at h
   by_cases h1 : x.val = 0
-  · rw [ite_eq_left h1] at h
-    split_ifs at h with h2 h3 <;> try exact absurd rfl h
-    exact Or.inl ⟨Fin.ext h1, ⟨y.val - 2, by omega⟩, Fin.ext (by dsimp only [inIdx]; omega), h3⟩
-  · rw [ite_eq_right h1] at h
-    by_cases h2 : y.val = 1
-    · rw [ite_eq_left h2] at h
-      split_ifs at h with h3 h4 <;> try exact absurd rfl h
-      exact Or.inr (Or.inl ⟨⟨x.val - (n + 2), by wram_omega⟩,
-        Fin.ext (by dsimp only [outIdx]; omega), Fin.ext h2, h4⟩)
-    · rw [ite_eq_right h2] at h
-      by_cases h3 : 2 ≤ x.val ∧ x.val < n + 2
-      · rw [ite_eq_left h3] at h
-        split_ifs at h with h4 h5 <;> try exact absurd rfl h
-        refine Or.inr (Or.inr (Or.inl ⟨⟨x.val - 2, by omega⟩,
-          Fin.ext (by dsimp only [inIdx]; omega), Fin.ext (by dsimp only [outIdx]; omega), h5, ?_⟩))
-        unfold splitNet; dsimp only
-        rw [ite_eq_right h1, ite_eq_right h2, ite_eq_left h3, ite_eq_left h4, ite_eq_left h5]
-      · rw [ite_eq_right h3] at h
-        split_ifs at h with h4 h5 <;> try exact absurd rfl h
-        exact Or.inr (Or.inr (Or.inr ⟨⟨x.val - (n + 2), by wram_omega⟩, ⟨y.val - 2, by omega⟩,
-          Fin.ext (by dsimp only [outIdx]; omega), Fin.ext (by dsimp only [inIdx]; omega), h5⟩))
+  · simp only [h1, ↓reduceIte, ite_ne_right_iff] at h
+    exact Or.inl ⟨Fin.ext h1, ⟨y.val - 2, by omega⟩, Fin.ext (by dsimp only [inIdx]; omega), h.2.1⟩
+  rw [ite_eq_right h1] at h
+  by_cases h2 : y.val = 1
+  · simp only [h2, ↓reduceIte, ite_ne_right_iff] at h
+    exact Or.inr (Or.inl ⟨⟨x.val - (n + 2), by wram_omega⟩,
+      Fin.ext (by dsimp only [outIdx]; omega), Fin.ext h2, h.2.1⟩)
+  rw [ite_eq_right h2] at h
+  by_cases h3 : 2 ≤ x.val ∧ x.val < n + 2
+  · rw [ite_eq_left h3] at h
+    simp only [ite_ne_right_iff] at h
+    let v : Fin n := ⟨x.val - 2, by omega⟩
+    have hx : x = inIdx v := Fin.ext (by dsimp only [inIdx, v]; omega)
+    have hy : y = outIdx v := Fin.ext (by dsimp only [outIdx, v]; omega)
+    exact Or.inr (Or.inr (Or.inl ⟨v, hx, hy, h.2.1,
+      by rw [hx, hy, splitNet_cap_inIdx_outIdx, ite_eq_left h.2.1]⟩))
+  rw [ite_eq_right h3] at h
+  simp only [dite_ne_right_iff, ite_ne_right_iff] at h
+  obtain ⟨h4, h5, _⟩ := h
+  exact Or.inr (Or.inr (Or.inr ⟨⟨x.val - (n + 2), by wram_omega⟩, ⟨y.val - 2, by omega⟩,
+    Fin.ext (by dsimp only [outIdx]; omega), Fin.ext (by dsimp only [inIdx]; omega), h5⟩))
 
 /-- Any cut whose positive-capacity crossing arcs are unit in-to-out vertex-split edges of
 vertices in `A` has capacity at most `A.card`. -/
@@ -188,43 +187,22 @@ private theorem splitNet_congr {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel
   congr 1
   funext x y
   dsimp only
-  by_cases h1 : x.val = 0
-  · rw [ite_eq_left h1, ite_eq_left h1]
-    by_cases h2 : 2 ≤ y.val ∧ y.val < n + 2
-    · rw [ite_eq_left h2, ite_eq_left h2, h _ (by wram_omega)]
-    · rw [ite_eq_right h2, ite_eq_right h2]
-  · rw [ite_eq_right h1, ite_eq_right h1]
-    by_cases h2 : y.val = 1
-    · rw [ite_eq_left h2, ite_eq_left h2]
-      by_cases h3 : n + 2 ≤ x.val ∧ x.val < splitCount n
-      · rw [ite_eq_left h3, ite_eq_left h3, h _ (by wram_omega)]
-      · rw [ite_eq_right h3, ite_eq_right h3]
-    · rw [ite_eq_right h2, ite_eq_right h2]
-      by_cases h3 : 2 ≤ x.val ∧ x.val < n + 2
-      · rw [ite_eq_left h3, ite_eq_left h3]
-        by_cases h4 : y.val = x.val + n
-        · rw [ite_eq_left h4, ite_eq_left h4, h _ (by wram_omega)]
-        · rw [ite_eq_right h4, ite_eq_right h4]
-      · rw [ite_eq_right h3, ite_eq_right h3]
+  refine ite_congr rfl (fun _ => ite_congr rfl (fun _ => ?_) fun _ => rfl) fun _ =>
+    ite_congr rfl (fun _ => ite_congr rfl (fun _ => ?_) fun _ => rfl) fun _ =>
+      ite_congr rfl (fun _ => ite_congr rfl (fun _ => ?_) fun _ => rfl) fun _ => rfl
+  all_goals rw [h _ (by wram_omega)]
 
 private theorem cap_splitNet_le {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (m : ℕ) (s : Memory.State) (x y : Fin (splitCount n)) :
     (splitNet G m s).cap x y ≤ n + 1 := by
-  have hite {P : Prop} [Decidable P] {a b : ℕ} (ha : a ≤ n + 1) (hb : b ≤ n + 1) :
-      (if P then a else b) ≤ n + 1 := by
-    split_ifs <;> assumption
-  have hdite {P : Prop} [Decidable P] {a : P → ℕ} {b : ¬ P → ℕ}
-      (ha : ∀ h, a h ≤ n + 1) (hb : ∀ h, b h ≤ n + 1) :
-      (if h : P then a h else b h) ≤ n + 1 := by
-    split_ifs with h
-    · exact ha h
-    · exact hb h
-  unfold splitNet
-  dsimp only
-  exact hite (hite (hite le_rfl (Nat.zero_le _)) (Nat.zero_le _))
-    (hite (hite (hite le_rfl (Nat.zero_le _)) (Nat.zero_le _))
-      (hite (hite (hite (Nat.le_add_left 1 n) (Nat.zero_le _)) (Nat.zero_le _))
-        (hdite (fun _ => hite le_rfl (Nat.zero_le _)) fun _ => Nat.zero_le _)))
+  by_cases h0 : (splitNet G m s).cap x y = 0
+  · exact h0 ▸ Nat.zero_le _
+  · rcases splitNet_cap_ne_zero h0 with
+      ⟨rfl, v, rfl, h1⟩ | ⟨v, rfl, rfl, h1⟩ | ⟨_, _, _, _, h1⟩ | ⟨u, v, rfl, rfl, h1⟩
+    · rw [splitNet_cap_s_inIdx, ite_eq_left h1]
+    · rw [splitNet_cap_outIdx_t, ite_eq_left h1]
+    · rw [h1]; exact Nat.le_add_left 1 n
+    · rw [splitNet_cap_outIdx_inIdx, ite_eq_left h1]
 
 private theorem clientResult_readSplitCap {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     {m : ℕ} {s : Memory.State} (hG : MatrixLoaded G s) (x y : Fin (splitCount n)) :
@@ -234,42 +212,21 @@ private theorem clientResult_readSplitCap {n : ℕ} {G : SimpleGraph (Fin n)} [D
   refine ⟨?_, clientState_readSplitCap _ s⟩
   unfold readSplitCap splitNet
   dsimp only [SplitNetArgs.n, SplitNetArgs.m, SplitNetArgs.arg1]
-  rw [clientResult_bind_read]
-  by_cases h1 : x.val = 0
-  · simp only [h1, ↓reduceIte]
-    by_cases h2 : 2 ≤ y.val ∧ y.val < n + 2
-    · rw [ite_eq_left h2, ite_eq_left h2, clientResult_bind_read]; split <;> rfl
-    · rw [ite_eq_right h2, ite_eq_right h2]; rfl
-  · simp only [h1, ↓reduceIte]
-    by_cases h2 : y.val = 1
-    · simp only [h2, ↓reduceIte]
-      by_cases h3 : n + 2 ≤ x.val ∧ x.val < splitCount n
-      · rw [ite_eq_left h3, ite_eq_left h3, clientResult_bind_read]; split <;> rfl
-      · rw [ite_eq_right h3, ite_eq_right h3]; rfl
-    · simp only [h2, ↓reduceIte]
-      by_cases h3 : 2 ≤ x.val ∧ x.val < n + 2
-      · rw [ite_eq_left h3, ite_eq_left h3]
-        by_cases h4 : y.val = x.val + n
-        · rw [ite_eq_left h4, ite_eq_left h4, clientResult_bind_read]; split <;> rfl
-        · rw [ite_eq_right h4, ite_eq_right h4]; rfl
-      · rw [ite_eq_right h3, ite_eq_right h3]
-        by_cases h4 : n + 2 ≤ x.val ∧ x.val < splitCount n ∧ 2 ≤ y.val ∧ y.val < n + 2
-        · rw [ite_eq_left h4, dite_eq_left h4]
-          let u : Fin n := ⟨x.val - (n + 2), by wram_omega⟩
-          let v : Fin n := ⟨y.val - 2, by omega⟩
-          have hmem : s.mem (3 + (x.val - (n + 2)) * n + (y.val - 2)) =
-              if G.Adj u v then 1 else 0 := hG u v
-          by_cases hm : x.val - (n + 2) < m ∧ y.val - 2 < m
-          · rw [ite_eq_left hm, clientResult_bind_read, hmem]
-            by_cases hadj : G.Adj u v
-            · have hp : (prefixGraph G m).Adj u v := ⟨hadj, hm.1, hm.2⟩
-              rw [ite_eq_left hadj, ite_eq_left rfl, clientResult_pure, ite_eq_left hp]
-            · have hp : ¬ (prefixGraph G m).Adj u v := fun h => hadj h.1
-              rw [ite_eq_right hadj, ite_eq_right Nat.zero_ne_one, clientResult_pure,
-                ite_eq_right hp]
-          · rw [ite_eq_right hm, clientResult_pure,
-              ite_eq_right (fun h => hm ⟨h.2.1, h.2.2⟩ : ¬ (prefixGraph G m).Adj u v)]
-        · rw [ite_eq_right h4, dite_eq_right h4]; rfl
+  simp only [prog_clientResult_ite, clientResult_bind_read, clientResult_pure]
+  refine ite_congr rfl (fun _ => rfl) fun _ =>
+    ite_congr rfl (fun _ => rfl) fun _ =>
+      ite_congr rfl (fun _ => rfl) fun _ => ?_
+  by_cases h4 : n + 2 ≤ x.val ∧ x.val < splitCount n ∧ 2 ≤ y.val ∧ y.val < n + 2
+  · rw [ite_eq_left h4, dite_eq_left h4]
+    let u : Fin n := ⟨x.val - (n + 2), by wram_omega⟩
+    let v : Fin n := ⟨y.val - 2, by omega⟩
+    have hmem : s.mem (3 + (x.val - (n + 2)) * n + (y.val - 2)) =
+        if G.Adj u v then 1 else 0 := hG u v
+    rw [hmem]
+    by_cases hadj : G.Adj u v <;> by_cases hm : x.val - (n + 2) < m ∧ y.val - 2 < m <;>
+      simp only [prefixGraph_adj, u, v, hadj, hm, and_self, and_true, and_false,
+        ↓reduceIte, Nat.zero_ne_one]
+  · rw [ite_eq_right h4, dite_eq_right h4]
 
 private def FlowStored {n : ℕ} {N : Network (Fin (splitCount n))}
     (f : N.Flow) (s : Memory.State) : Prop :=
@@ -293,6 +250,11 @@ private theorem clientResult_readResCap {n : ℕ} {G : SimpleGraph (Fin n)} [Dec
       (f.le_cap y x).trans (cap_splitNet_le G m s₀ y x)⟩]
   exact ⟨rfl, rfl⟩
 
+private theorem flowAddr_lt_distBase {n a b : ℕ} (ha : a < splitCount n) (hb : b < splitCount n) :
+    flowBase n + a * splitCount n + b < distBase n :=
+  (Nat.add_assoc (flowBase n) _ _).symm ▸
+    Nat.add_lt_add_left (List.mul_add_lt_sq ha hb) (flowBase n)
+
 private theorem bfsProg_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     {m : ℕ} {s₀ s : Memory.State} (hG : MatrixLoaded G s₀)
     (hlow : ∀ a < flowBase n, s.mem a = s₀.mem a)
@@ -310,7 +272,7 @@ private theorem bfsProg_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G
     (c := (n, m)) (N := splitNet G m s₀) f le_rfl
   intro t ht u v
   refine clientResult_readResCap hG (fun a ha => (ht a (by wram_omega)).trans (hlow a ha))
-    (fun x y => (ht _ (by dsimp only [distBase]; nlinarith [x.isLt, y.isLt])).trans (hf x y)) u v
+    (fun x y => (ht _ (flowAddr_lt_distBase x.isLt y.isLt)).trans (hf x y)) u v
 
 private theorem pushUnitStep_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     {m : ℕ} {s₀ t : Memory.State} (f : (splitNet G m s₀).Flow)
@@ -421,7 +383,7 @@ private theorem augRoundStep_spec {n m r : ℕ} {G : SimpleGraph (Fin n)} [Decid
   have htb_flow : ∀ a < flowBase n, tb.mem a = s.mem a :=
     fun a ha => (htb_low a (by wram_omega)).trans (hst_low a ha)
   have hf_tb : FlowStored f tb := fun x y =>
-    (htb_low _ (by dsimp only [distBase]; nlinarith [x.isLt, y.isLt])).trans (hf_st x y)
+    (htb_low _ (flowAddr_lt_distBase x.isLt y.isLt)).trans (hf_st x y)
   have hd1_eq : tb.mem (distBase n + 1) = f.resDist N.t := htb_dist N.t
   dsimp only [t]
   unfold augRoundStep
@@ -496,30 +458,19 @@ private theorem extractSep_spec {n : ℕ} {s s3 : Memory.State}
         exact ⟨fun ⟨h1, h2, h3⟩ => ⟨h1, h2, by omega⟩, fun ⟨h1, h2, h3⟩ => ⟨h1, h2, by omega⟩⟩
       unfold extractSepStep
       dsimp only [LoopAccArgs.idx, LoopAccArgs.acc]
-      rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_read,
-        clientState_bind_read, clientResult_bind_read, clientState_bind_read,
-        hw_eq, hdin_eq, hdout_eq]
-      have hstep (val inc : ℕ) (hv : val = if vFin ∈ X₀ then 1 else 0)
-          (hinc : cnt + inc = (X₀.filter fun v => v.val < k + 1).card) :
-          (k + 1, cnt + inc).1 = k + 1 ∧
-            (∀ a < sepOutBase n, Function.update st.mem (sepOutBase n + k) val a = s3.mem a) ∧
-            (∀ v : Fin n, v.val < k + 1 →
-              Function.update st.mem (sepOutBase n + k) val (sepOutBase n + v.val) =
-                if v ∈ X₀ then 1 else 0) ∧
-            (k + 1, cnt + inc).2 = (X₀.filter fun v => v.val < k + 1).card :=
-        ⟨rfl, fun a ha => (Function.update_of_ne (by omega) _ _).trans (hst_pre a ha),
+      simp only [clientResult_bind_read, clientState_bind_read, hw_eq, hdin_eq, hdout_eq, hpred,
+        prog_clientResult_ite, prog_clientState_ite, clientResult_bind_write,
+        clientState_bind_write, clientResult_pure, clientState_pure]
+      by_cases hp : vFin ∈ X₀ <;> simp only [hp, ↓reduceIte]
+      all_goals
+        refine ⟨trivial,
+          fun a ha => (Function.update_of_ne
+            (Nat.ne_of_lt (lt_of_lt_of_le ha (Nat.le_add_right _ _))) _ _).trans (hst_pre a ha),
           (Fin.forall_val_lt_succ hk).mpr ⟨fun u hu =>
-            (Function.update_of_ne (by omega) _ _).trans (hprev u hu), by simp [vFin, hv]⟩,
-          hinc⟩
-      by_cases hp : vFin ∈ X₀
-      · rw [ite_eq_left (hpred.mpr hp), clientResult_bind_write, clientState_bind_write,
-          clientResult_pure, clientState_pure]
-        exact hstep 1 1 (by simp [hp])
-          (by rw [Fin.card_filter_val_lt_succ hk, ite_eq_left hp, hcnt])
-      · rw [ite_eq_right (mt hpred.mp hp), clientResult_bind_write, clientState_bind_write,
-          clientResult_pure, clientState_pure]
-        exact hstep 0 0 (by simp [hp])
-          (by rw [Fin.card_filter_val_lt_succ hk, ite_eq_right hp, hcnt]))
+            (Function.update_of_ne (Nat.ne_of_lt (Nat.add_lt_add_left hu _)) _ _).trans
+              (hprev u hu),
+            by simp only [Function.update_self, vFin, hp, ↓reduceIte]⟩,
+          by rw [Fin.card_filter_val_lt_succ hk, hcnt]; simp only [vFin, hp, ↓reduceIte, add_zero]⟩)
     0 s3 ⟨fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _), by simp⟩
   exact ⟨hpre_end, fun v => hsep_end v v.isLt, by
     rwa [Finset.filter_eq_self.mpr fun v _ => v.isLt] at hcnt_end⟩
@@ -543,7 +494,7 @@ private theorem minSepProg_functional {n : ℕ} {G : SimpleGraph (Fin n)} [Decid
   set s1 := (Memory.spec 0).clientState s (fillConstProg (flowBase n) 0 (M * M))
   have hs1 := fillConstProg_state (flowBase n) 0 (M * M) s
   have hf0 : FlowStored (Network.Flow.zero N) s1 := fun x y => by
-    have hxy := hs1.1 (x.val * M + y.val) (by dsimp only [M]; nlinarith [x.isLt, y.isLt])
+    have hxy := hs1.1 (x.val * M + y.val) (List.mul_add_lt_sq x.isLt y.isLt)
     rwa [← Nat.add_assoc] at hxy
   obtain ⟨_, hs2_low, f_end, hf_end, hdone_or⟩ := iterate_nat_inv augRoundStep (n, m) n
     (fun r st => (∀ a < flowBase n, st.mem a = s.mem a) ∧
@@ -611,13 +562,12 @@ private theorem minSepProg_functional {n : ℕ} {G : SimpleGraph (Fin n)} [Decid
 
 private theorem adjAddr_lt_frontier {n u v F : ℕ} (hu : u < n) (hv : v < n)
     (hF : octWorkspace n ≤ F) : 3 + u * n + v < F := by
-  have := Nat.mul_lt_mul_of_pos_right hu (by omega : 0 < n)
+  have := List.mul_add_lt_sq hu hv
   wram_omega
 
 private theorem flowAddr_lt_frontier {n a b F : ℕ} (ha : a < splitCount n) (hb : b < splitCount n)
-    (hF : octWorkspace n ≤ F) : flowBase n + a * splitCount n + b < F := by
-  have hlt : a * splitCount n + b < splitCount n * splitCount n := by nlinarith
-  wram_omega [hF, splitCount_sq n]
+    (hF : octWorkspace n ≤ F) : flowBase n + a * splitCount n + b < F :=
+  (flowAddr_lt_distBase ha hb).trans_le (by wram_omega [hF, splitCount_sq n])
 
 private theorem distAddr_lt_frontier {n a F : ℕ} (ha : a < splitCount n)
     (hF : octWorkspace n ≤ F) : distBase n + a < F := by
@@ -635,21 +585,10 @@ private theorem validHistory_readSplitCap {w n m x y : ℕ} {s : Memory.State}
     (hfr : octWorkspace n ≤ s.frontier) :
     (Memory.spec w).ValidHistory s
       ((Memory.spec w).clientHistory s (readSplitCap (((n, m), x), y))) := by
-  have hbr {P : Prop} [Decidable P] {a c1 c2 : ℕ} (ha : P → a < s.frontier) :
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-        (if P then Memory.read a >>= fun e => if e = c1 then pure c2 else pure 0 else pure 0)) :=
-    validHistory_ite (fun hp => validHistory_read_bind (ha hp)
-      (validHistory_ite (fun _ => validHistory_pure _ _ _) fun _ => validHistory_pure _ _ _))
-      fun _ => validHistory_pure _ _ _
   unfold readSplitCap
   dsimp only [SplitNetArgs.n, SplitNetArgs.m, SplitNetArgs.arg1]
-  exact validHistory_read_bind (by wram_omega)
-    (validHistory_ite (fun _ => hbr fun _ => by wram_omega)
-      fun _ => validHistory_ite (fun _ => hbr fun _ => by wram_omega)
-        fun _ => validHistory_ite (fun _ => hbr fun _ => by wram_omega)
-          fun _ => validHistory_ite
-            (fun h => hbr fun _ => adjAddr_lt_frontier (by wram_omega) (by omega) hfr)
-            fun _ => validHistory_pure _ _ _)
+  valid_prog
+  all_goals first | wram_omega | exact adjAddr_lt_frontier (by wram_omega) (by omega) hfr
 
 private theorem validHistory_bfsProg {w n m : ℕ} {s : Memory.State}
     (hs : MemReady w n s) :
