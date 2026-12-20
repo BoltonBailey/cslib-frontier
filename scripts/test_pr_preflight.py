@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -1405,6 +1406,523 @@ class ConsolidatedPreflightFeatureTests(TempRepoTestCase):
         self.assertEqual(js_lean["disclaimer"], pf.PREFLIGHT_WITH_LEAN_DISCLAIMER)
         js_src = pf.render_json_payload(snap, [], 0.1, with_lean=False)
         self.assertEqual(js_src["disclaimer"], pf.PREFLIGHT_DISCLAIMER)
+
+
+class LeanSurfaceMetaAndLinkTests(TempRepoTestCase):
+    def test_timem_forbidden_tokens_blocked_on_added_lines_only(self) -> None:
+        self._write(
+            "CslibFrontier/Algorithms/Cost.lean",
+            "module\n-- TimeM in a comment is fine\npublic section\n"
+            "theorem ok : True := trivial\nend\n",
+        )
+        self._commit("feat: base cost")
+        self._git("checkout", "-b", "feat/timem-check")
+        self._write(
+            "CslibFrontier/Algorithms/Cost.lean",
+            "module\n-- TimeM in a comment is fine\npublic section\n"
+            "theorem ok : True := trivial\n"
+            "def bad : Nat := TimeM.pure 0\n"
+            "end\n",
+        )
+        self._commit("feat: add TimeM use")
+        rc, payload = self._run_cli()
+        self.assertEqual(rc, 1)
+        chk = self._check_map(payload)["conflict-and-forbidden-markers"]
+        self.assertEqual(chk["status"], "FAIL")
+        self.assertTrue(any("TimeM" in d for d in chk["details"]), chk["details"])
+
+    def test_public_tactic_import_and_undocumented_import_all_warn(self) -> None:
+        self._git("checkout", "-b", "feat/tactic-import")
+        self._write(
+            "CslibFrontier/Algorithms/Demo.lean",
+            "module\n"
+            "public import Mathlib.Tactic.Ring\n"
+            "public import CslibFrontier.Tactic.WramOmega\n"
+            "public import Mathlib.Tactic.Linarith -- shake: keep\n"
+            "import all CslibFrontier.Foundations.Internal\n"
+            "-- needs private helper for bridge\n"
+            "import all CslibFrontier.Foundations.Documented\n"
+            "public section\ntheorem demo : True := trivial\nend\n",
+        )
+        # Files under CslibFrontier/Tactic/ are exempt from pure-tactic import checks.
+        self._write(
+            "CslibFrontier/Tactic/Helper.lean",
+            "module\npublic import Mathlib.Tactic.Ring\n"
+            "public section\ntheorem ok : True := trivial\nend\n",
+        )
+        self._commit("feat: imports test")
+        rc, payload = self._run_cli()
+        self.assertEqual(rc, 0)
+        chk = self._check_map(payload)["lean-surface-hygiene"]
+        self.assertEqual(chk["status"], "WARN")
+        joined = "\n".join(chk["details"])
+        self.assertIn("Mathlib.Tactic.Ring", joined)
+        self.assertIn("CslibFrontier.Tactic.WramOmega.Init", joined)
+        self.assertIn("import all CslibFrontier.Foundations.Internal", joined)
+        self.assertNotIn("Mathlib.Tactic.Linarith", joined)
+        self.assertNotIn("CslibFrontier.Foundations.Documented", joined)
+        self.assertNotIn("CslibFrontier/Tactic/Helper.lean", joined)
+
+    def test_dropped_attrs_visibility_downgrade_and_stripped_moddoc(self) -> None:
+        self._write(
+            "CslibFrontier/Crypto/Base.lean",
+            "module\n"
+            "/-!\n# Base\n\n## Main definitions\n- `f`\n\n## Main results\n- `foo`\n-/\n"
+            "public section\n"
+            "def f (x : Nat) : Nat := x\n"
+            "@[simp, scoped grind =] theorem foo : True := trivial\n"
+            "@[fun_prop] theorem bar : True := trivial\n"
+            "theorem kept_public : True := trivial\n"
+            "@[scoped simp] theorem upgraded : True := trivial\n"
+            "end\n",
+        )
+        self._commit("feat(Crypto): base module")
+        self._git("checkout", "-b", "refactor/regressions")
+        self._write(
+            "CslibFrontier/Crypto/Base.lean",
+            "module\n"
+            "/-!\n# Base\n\nShortened doc.\n-/\n"
+            "public section\n"
+            "def f (x : Nat) : Nat := x\n"
+            "theorem foo : True := trivial\n"
+            "@[fun_prop] theorem bar : True := trivial\n"
+            "private theorem kept_public : True := trivial\n"
+            "@[simp] theorem upgraded : True := trivial\n"
+            "end\n",
+        )
+        self._commit("refactor(Crypto): accidental regressions")
+        rc, payload = self._run_cli()
+        self.assertEqual(rc, 0)
+        chk = self._check_map(payload)["lean-surface-hygiene"]
+        self.assertEqual(chk["status"], "WARN")
+        joined = "\n".join(chk["details"])
+        self.assertIn("[dropped-attr]", joined)
+        self.assertIn("`foo`", joined)
+        self.assertIn("[visibility-downgrade]", joined)
+        self.assertIn("`kept_public`", joined)
+        self.assertIn("## Main results", joined)
+        self.assertIn("## Main definitions", joined)
+        # Upgrading `scoped simp` -> `simp` and untouched `@[fun_prop]` must not trigger.
+        self.assertNotIn("`upgraded`", joined)
+        self.assertNotIn("`bar`", joined)
+
+    def test_def_by_and_unexercised_scoped_grind_with_clean_counterexamples(self) -> None:
+        self._git("checkout", "-b", "feat/def-by-and-grind")
+        self._write(
+            "CslibFrontier/Algorithms/Widget.lean",
+            "module\npublic section\n"
+            "def badDef (n : Nat) : Nat := by\n  exact n\n"
+            "def goodSubtype (n : Nat) : { m : Nat // m = n } := ⟨n, by rfl⟩\n"
+            "meta def metaOk (n : Nat) : Nat := by\n  exact n\n"
+            "@[scoped grind =] theorem step_eq (n : Nat) : n + 0 = n := Nat.add_zero n\n"
+            "scoped grind_pattern step_eq => n + 0\n"
+            "end\n",
+        )
+        self._commit("feat(Algorithms): widget")
+        rc, payload = self._run_cli()
+        self.assertEqual(rc, 0)
+        chk = self._check_map(payload)["lean-surface-hygiene"]
+        self.assertEqual(chk["status"], "WARN")
+        joined = "\n".join(chk["details"])
+        self.assertIn("[def-by]", joined)
+        self.assertIn("badDef", joined)
+        self.assertNotIn("goodSubtype", joined)
+        self.assertNotIn("metaOk", joined)
+        self.assertIn("[unexercised-grind]", joined)
+
+        # Adding a genuine `grind` tactic caller clears `[unexercised-grind]`.
+        self._write(
+            "CslibFrontierTests/WidgetTest.lean",
+            "module\ntheorem use_it (n : Nat) : n + 0 = n := by\n  grind\n",
+        )
+        self._commit("test: exercise grind")
+        _, payload2 = self._run_cli()
+        joined2 = "\n".join(self._check_map(payload2)["lean-surface-hygiene"]["details"])
+        self.assertNotIn("[unexercised-grind]", joined2)
+        self.assertIn("[def-by]", joined2)
+
+    def test_meta_dir_guard_distinguishes_net_positive_and_net_negative(self) -> None:
+        self._write("scripts/helper.py", "a = 1\nb = 2\nc = 3\nd = 4\n")
+        self._commit("chore: seed scripts helper")
+
+        self._git("checkout", "-b", "feat/meta-positive")
+        self._write("scripts/helper.py", "a = 1\nb = 2\nc = 3\nd = 4\ne = 5\nf = 6\n")
+        self._commit("feat(scripts): grow helper")
+        rc_pos, payload_pos = self._run_cli("--strict")
+        self.assertEqual(rc_pos, 0, json.dumps(payload_pos, indent=2))
+        meta_pos = self._check_map(payload_pos)["meta-dir-guard"]
+        self.assertEqual(meta_pos["status"], "PASS")
+        self.assertIn("net +2", meta_pos["summary"])
+        self.assertTrue(payload_pos["highlights"]["meta_dir_signoff_required"])
+
+        self._git("checkout", "main")
+        self._git("checkout", "-b", "refactor/meta-negative")
+        self._write("scripts/helper.py", "a = 1\n")
+        self._commit("refactor(scripts): shrink helper")
+        rc_neg, payload_neg = self._run_cli("--strict")
+        self.assertEqual(rc_neg, 0)
+        meta_neg = self._check_map(payload_neg)["meta-dir-guard"]
+        self.assertEqual(meta_neg["status"], "PASS")
+        self.assertIn("net-zero/net-negative", meta_neg["summary"])
+        self.assertFalse(payload_neg["highlights"]["meta_dir_signoff_required"])
+
+    def test_markdown_local_links_catches_broken_and_ignores_fences_and_urls(self) -> None:
+        self._write("policy/review.md", "# Review\n")
+        self._commit("doc: add review policy")
+        self._git("checkout", "-b", "doc/readme-links")
+        self._write(
+            "README.md",
+            "# Demo\n\n"
+            "See [policy](policy/review.md#top) and [web](https://example.com/x).\n"
+            "Inline code `[ignored](missing/in-code.md)` is ignored.\n\n"
+            "```md\n[fenced](missing/in-fence.md)\n```\n\n"
+            "Broken [guide](policy/does-not-exist.md).\n",
+        )
+        self._commit("doc: add links")
+        rc, payload = self._run_cli()
+        self.assertEqual(rc, 1)
+        chk = self._check_map(payload)["markdown-local-links"]
+        self.assertEqual(chk["status"], "FAIL")
+        self.assertEqual(len(chk["details"]), 1, chk["details"])
+        self.assertIn("policy/does-not-exist.md", chk["details"][0])
+
+        self._write(
+            "README.md",
+            "# Demo\n\n"
+            "See [policy](policy/review.md#top) and [web](https://example.com/x).\n",
+        )
+        self._commit("doc: fix link")
+        rc_ok, payload_ok = self._run_cli("--strict")
+        self.assertEqual(rc_ok, 0, json.dumps(payload_ok, indent=2))
+        self.assertEqual(self._check_map(payload_ok)["markdown-local-links"]["status"], "PASS")
+
+    def test_markdown_links_commonmark_math_fences_and_head_symlink_isolation(self) -> None:
+        self._write("policy/review.md", "# Review\n")
+        self._commit("doc: base policy")
+        self._git("checkout", "-b", "doc/commonmark-edges")
+        self._write(
+            "results/libkin-like.md",
+            "# Notes\n\n"
+            "Normal form [trcl φ](min, max) for posTrCl.\n"
+            "Math span $[a,b](missing.md)$ and escaped \\[label\\](missing.md).\n"
+            "Valid with title: [Review](policy/review.md \"Title\") and "
+            "[Relative](../policy/review.md).\n\n"
+            "```md\n"
+            "```not-a-closing-fence\n"
+            "[still-inside-fence](missing/still-fenced.md)\n"
+            "```\n",
+        )
+        self._commit("doc: commonmark cases")
+        # Note: `policy/review.md` relative to `results/libkin-like.md` does NOT exist
+        # (`../policy/review.md` does); verify exact broken link detection without false hits on
+        # math, escaped brackets, or premature fences!
+        rc_one, payload_one = self._run_cli()
+        self.assertEqual(rc_one, 1)
+        details = self._check_map(payload_one)["markdown-local-links"]["details"]
+        self.assertEqual(len(details), 1, details)
+        self.assertIn("policy/review.md", details[0])
+
+        # Replace with valid ../policy/review.md and verify PASS in both working-tree and --head
+        # mode even when a working-tree symlink exists outside the commit!
+        self._write(
+            "results/libkin-like.md",
+            "# Notes\n\n"
+            "Normal form [trcl φ](min, max) for posTrCl.\n"
+            "Math span $[a,b](missing.md)$ and escaped \\[label\\](missing.md).\n"
+            "Valid with title: [Review](../policy/review.md \"Title\").\n\n"
+            "```md\n"
+            "```not-a-closing-fence\n"
+            "[still-inside-fence](missing/still-fenced.md)\n"
+            "```\n",
+        )
+        self._commit("doc: fix relative path")
+        rc_wt, p_wt = self._run_cli("--strict")
+        self.assertEqual(rc_wt, 0, json.dumps(p_wt, indent=2))
+
+        # Add a symlink in the working tree that is NOT committed; --head must ignore it.
+        self._write("results/symlink-case.md", "See [link](sym/review.md).\n")
+        self._commit("doc: link through uncommitted symlink")
+        (self.repo / "results" / "sym").symlink_to(self.repo / "policy")
+        rc_head, p_head = self._run_cli("--head", "HEAD")
+        self.assertEqual(rc_head, 1)
+        self.assertEqual(self._check_map(p_head)["markdown-local-links"]["status"], "FAIL")
+
+    def test_lean_scope_unicode_in_prefix_standalone_attrs_and_preexisting_grind(self) -> None:
+        self._write(
+            "CslibFrontier/Foundations/EdgeCases.lean",
+            "module\n"
+            "/-!\n# Edge\n\n## Main definitions\n- `f`\n\n## Main results\n- `isPacking_yao₁`\n-/\n"
+            "public section\n"
+            "namespace Cslib.ωLanguage\n"
+            "mutual\n"
+            "  def ping (n : Nat) : Nat := n\n"
+            "  def pong (n : Nat) : Nat := n\n"
+            "end\n"
+            "meta section\n"
+            "def metaHelper (n : Nat) : Nat := by; exact n\n"
+            "end\n"
+            "open Nat in\n"
+            "@[simp, scoped grind =] theorem isPacking_yao₁.{u} (α : Type u) : True := trivial\n"
+            "@[scoped fun_prop] theorem fp_keep : True := trivial\n"
+            "@[simp] theorem moved_to_attr : True := trivial\n"
+            "theorem _root_.Cslib.RootOk : True := trivial\n"
+            "end ωLanguage\n"
+            "end\n",
+        )
+        self._commit("feat: base edge cases")
+
+        self._git("checkout", "-b", "refactor/edge-cases")
+        # 1. Edit binder name on pre-existing `@[scoped grind =]` (must NOT warn unexercised!),
+        #    move `@[simp]` to standalone `attribute [simp]` (must NOT warn dropped-attr!),
+        #    keep `mutual` + `meta section` + `def ... := by;` inside `meta section` (must NOT warn!),
+        #    combine headings into `## Main definitions and results` (must NOT warn!),
+        #    stack 2 `import all` lines under a shared comment (must NOT warn!),
+        #    add `set_option grind.warning false` (must NOT count as grind caller if we add a new tag).
+        self._write(
+            "CslibFrontier/Foundations/EdgeCases.lean",
+            "module\n"
+            "-- Shared reason for both internal bridges\n"
+            "import all CslibFrontier.Foundations.InternalA\n"
+            "import all CslibFrontier.Foundations.InternalB\n"
+            "/-!\n# Edge\n\n## Main definitions and results\n- `f`\n- `isPacking_yao₁`\n-/\n"
+            "public section\n"
+            "namespace Cslib.ωLanguage\n"
+            "mutual\n"
+            "  def ping (n : Nat) : Nat := n\n"
+            "  def pong (n : Nat) : Nat := n\n"
+            "end\n"
+            "meta section\n"
+            "def metaHelper (n : Nat) : Nat := by; exact n\n"
+            "def metaNew (n : Nat) : Nat := by; exact n\n"
+            "end\n"
+            "open Nat in\n"
+            "@[simp, scoped grind =] theorem isPacking_yao₁.{u} (β : Type u) : True := trivial\n"
+            "@[fun_prop] theorem fp_keep : True := trivial\n"
+            "theorem moved_to_attr : True := trivial\n"
+            "attribute [simp] moved_to_attr\n"
+            "theorem _root_.Cslib.RootOk : True := trivial\n"
+            "end ωLanguage\n"
+            "end\n",
+        )
+        self._commit("refactor: preserve surface across edge cases")
+        ok_body = self._write(
+            "../edge_body.md",
+            "Refactors `CslibFrontier/Foundations/EdgeCases.lean` (`isPacking_yao₁`, `fp_keep`).\n\n"
+            + VALID_QPASS,
+        )
+        rc_clean, p_clean = self._run_cli("--body-file", str(ok_body), "--strict")
+        self.assertEqual(rc_clean, 0, json.dumps(p_clean, indent=2))
+        self.assertEqual(self._check_map(p_clean)["lean-surface-hygiene"]["status"], "PASS")
+
+        # 2. Downgrading `@[fun_prop]` -> `@[scoped fun_prop]` IS flagged, and `set_option
+        #    grind.warning false` + `attribute [scoped grind =]` do NOT count as a `grind` caller.
+        self._write(
+            "CslibFrontier/Foundations/EdgeCases.lean",
+            "module\n"
+            "set_option grind.warning false\n"
+            "/-!\n# Edge\n\n## Main definitions and results\n- `f`\n-/\n"
+            "public section\n"
+            "namespace Cslib.ωLanguage\n"
+            "@[simp,\n  scoped grind =] theorem isPacking_yao₁.{u} (β : Type u) : True := trivial\n"
+            "@[scoped fun_prop] theorem fp_keep : True := trivial\n"
+            "theorem moved_to_attr : True := trivial\n"
+            "attribute [simp] moved_to_attr\n"
+            "theorem brand_new : True := trivial\n"
+            "attribute [scoped grind =] brand_new\n"
+            "theorem _root_.Cslib.RootOk : True := trivial\n"
+            "end ωLanguage\n"
+            "end\n",
+        )
+        self._commit("refactor: test downgrade and non-caller grind")
+        # Compare against the previous commit (where `fp_keep` had `@[fun_prop]`).
+        rc_down, p_down = self._run_cli("--base", "HEAD~1", "--head", "HEAD")
+        self.assertEqual(rc_down, 0)
+        chk_down = self._check_map(p_down)["lean-surface-hygiene"]
+        self.assertEqual(chk_down["status"], "WARN")
+        joined_down = "\n".join(chk_down["details"])
+        self.assertIn("[dropped-attr]", joined_down)
+        self.assertIn("fp_keep", joined_down)
+        self.assertIn("[unexercised-grind]", joined_down)
+        self.assertNotIn("isPacking_yao₁", joined_down)
+
+        # 3. Private-only remaining file omitting `## Main results` must NOT warn `[stripped-moddoc]`.
+        self._write(
+            "CslibFrontier/Foundations/EdgeCases.lean",
+            "module\n/-!\n# Private helper module\n-/\n"
+            "private theorem internal_only : True := trivial\n",
+        )
+        self._commit("refactor: move all public decls out")
+        rc_priv, p_priv = self._run_cli("--base", "HEAD~1", "--head", "HEAD")
+        self.assertEqual(rc_priv, 0)
+        joined_priv = "\n".join(self._check_map(p_priv)["lean-surface-hygiene"]["details"])
+        self.assertNotIn("[stripped-moddoc]", joined_priv)
+
+    def test_pure_tactic_tables_match_frontier_lint_lean(self) -> None:
+        fl_path = ROOT / "scripts" / "FrontierLint.lean"
+        text = fl_path.read_text(encoding="utf-8")
+
+        m_mathlib = re.search(
+            r"def mathlibPureTactics\s*:\s*List Name\s*:=\s*\[(.*?)\]\.map", text, re.S
+        )
+        self.assertIsNotNone(m_mathlib)
+        fl_mathlib = {
+            f"Mathlib.Tactic.{tok}" for tok in re.findall(r'"([^"]+)"', m_mathlib.group(1))
+        }
+        self.assertEqual(pf.MATHLIB_PURE_TACTICS, fl_mathlib)
+
+        m_cslib = re.search(
+            r"def cslibPureTactics\s*:\s*List Name\s*:=\s*\(\[(.*?)\]\.map[^\[]*\[(.*?)\]",
+            text,
+            re.S,
+        )
+        self.assertIsNotNone(m_cslib)
+        fl_cslib = {
+            f"CslibFrontier.Tactic.{tok}"
+            for tok in re.findall(r'"([^"]+)"', m_cslib.group(1))
+        } | set(re.findall(r"`(CslibFrontier\.Tactic\.[A-Za-z0-9_.]+)", m_cslib.group(2)))
+        self.assertEqual(pf.CSLIB_PURE_TACTICS, fl_cslib)
+
+        m_comp = re.search(
+            r"def cslibTacticInitCompanion\s*:\s*List \(Name × String\)\s*:=\s*\[(.*?)\]",
+            text,
+            re.S,
+        )
+        self.assertIsNotNone(m_comp)
+        fl_comp = dict(
+            re.findall(
+                r"\(`(CslibFrontier\.Tactic\.[A-Za-z0-9_.]+),\s*\"([^\"]+)\"\)",
+                m_comp.group(1),
+            )
+        )
+        self.assertEqual(pf.CSLIB_TACTIC_INIT_COMPANION, fl_comp)
+
+    def test_scoped_grind_pattern_only_and_attr_target_boundary(self) -> None:
+        # 1. A module adding ONLY `scoped grind_pattern` (no `@[scoped grind]` attribute) MUST
+        #    trigger `[unexercised-grind]` and clear once a `grind` caller is added.
+        self._git("checkout", "-b", "feat/grind-pattern-only")
+        self._write(
+            "CslibFrontier/Algorithms/GrindPatOnly.lean",
+            "module\npublic section\n"
+            "theorem helper_bound (n : Nat) : n ≤ n := le_rfl\n"
+            "scoped grind_pattern helper_bound => n + 0\n"
+            "end\n",
+        )
+        self._commit("feat(Algorithms): add scoped grind_pattern only")
+        rc, payload = self._run_cli()
+        self.assertEqual(rc, 0)
+        chk = self._check_map(payload)["lean-surface-hygiene"]
+        self.assertEqual(chk["status"], "WARN")
+        joined = "\n".join(chk["details"])
+        self.assertIn("[unexercised-grind]", joined)
+        self.assertIn("`scoped grind_pattern`", joined)
+
+        # Adding a genuine `grind` caller clears `[unexercised-grind]`.
+        self._write(
+            "CslibFrontierTests/GrindPatOnlyTest.lean",
+            "module\ntheorem check_gp (n : Nat) : n ≤ n := by\n  grind\n",
+        )
+        self._commit("test: exercise scoped grind_pattern")
+        _, payload2 = self._run_cli()
+        joined2 = "\n".join(self._check_map(payload2)["lean-surface-hygiene"]["details"])
+        self.assertNotIn("[unexercised-grind]", joined2)
+
+        # 2. Standalone `attribute [scoped grind =]` followed by `scoped grind_pattern` lines must
+        #    NOT leak `scoped grind` onto declarations named only in the `grind_pattern` lines,
+        #    while still capturing legitimate indented multi-line targets.
+        self._git("checkout", "main")
+        self._write(
+            "CslibFrontier/Crypto/LayoutAttrBoundary.lean",
+            "module\npublic section\nnamespace Demo\n"
+            "theorem real_a : True := trivial\n"
+            "theorem real_b : True := trivial\n"
+            "theorem pat_only_thm : True := trivial\n"
+            "attribute [scoped grind =] real_a\n"
+            "  real_b\n\n"
+            "scoped grind_pattern pat_only_thm => real_a\n"
+            "end Demo\nend\n",
+        )
+        self._commit("feat: seed attribute + grind_pattern boundary")
+
+        self._git("checkout", "-b", "refactor/edit-grind-pattern")
+        # Editing/removing the `scoped grind_pattern` line must NOT cause `[dropped-attr]` on
+        # `pat_only_thm`, and `_scan_lean_decls` must attach `scoped grind` ONLY to `real_a`/`real_b`.
+        base_text = (self.repo / "CslibFrontier/Crypto/LayoutAttrBoundary.lean").read_text(
+            encoding="utf-8"
+        )
+        decls, gps, sa_grinds, _, _ = pf._scan_lean_decls(base_text)
+        by_short = {d.short_name: d for d in decls}
+        self.assertIn("scoped grind", by_short["real_a"].attrs)
+        self.assertIn("scoped grind", by_short["real_b"].attrs)
+        self.assertNotIn("scoped grind", by_short["pat_only_thm"].attrs)
+        self.assertEqual(len(gps), 1)
+        self.assertEqual(gps[0][0], 10)
+        self.assertEqual(len(sa_grinds), 1)
+        self.assertNotIn("pat_only_thm", sa_grinds[0][1])
+
+        self._write(
+            "CslibFrontier/Crypto/LayoutAttrBoundary.lean",
+            "module\npublic section\nnamespace Demo\n"
+            "theorem real_a : True := trivial\n"
+            "theorem real_b : True := trivial\n"
+            "theorem pat_only_thm : True := trivial\n"
+            "attribute [scoped grind =] real_a\n"
+            "  real_b\n"
+            "end Demo\nend\n",
+        )
+        self._commit("refactor: drop grind_pattern without touching attr targets")
+        body = self._write(
+            "../gp_body.md",
+            "Refactors `CslibFrontier/Crypto/LayoutAttrBoundary.lean` (`pat_only_thm`).\n\n"
+            + VALID_QPASS,
+        )
+        rc_b, payload_b = self._run_cli("--body-file", str(body), "--strict")
+        self.assertEqual(rc_b, 0, json.dumps(payload_b, indent=2))
+        self.assertEqual(self._check_map(payload_b)["lean-surface-hygiene"]["status"], "PASS")
+
+    def test_scope_keywords_do_not_cross_newlines_and_extended_in_prefixes(self) -> None:
+        text = (
+            "module\n"
+            "public section\n"
+            "assert_not_exists Mathlib.Foo.Bar\n"
+            "namespace Outer\n"
+            "section\n"
+            "register_simp_attr my_simps\n"
+            "theorem inside_anon : True := trivial\n"
+            "end\n"
+            "assert_not_exists Another.Mod\n"
+            "scoped attribute [simp] inside_anon in\n"
+            "theorem after_scoped_attr_in : True := trivial\n"
+            "unseal inside_anon in\n"
+            "theorem after_unseal_in : True := trivial\n"
+            "#guard_msgs in\n"
+            "theorem after_guard_msgs_in : True := trivial\n"
+            "#check let x := 1 in x\n"
+            "end Outer\n"
+            "end\n"
+        )
+        decls, _, _, _, _ = pf._scan_lean_decls(text)
+        by_short = {d.short_name: d for d in decls}
+        self.assertEqual(by_short["inside_anon"].qname, "Outer.inside_anon")
+        self.assertFalse(by_short["inside_anon"].is_private)
+        self.assertEqual(by_short["after_scoped_attr_in"].qname, "Outer.after_scoped_attr_in")
+        self.assertFalse(by_short["after_scoped_attr_in"].is_private)
+        self.assertEqual(by_short["after_unseal_in"].qname, "Outer.after_unseal_in")
+        self.assertEqual(by_short["after_guard_msgs_in"].qname, "Outer.after_guard_msgs_in")
+
+    def test_markdown_backtick_inline_code_does_not_open_fence(self) -> None:
+        self._git("checkout", "-b", "doc/backtick-inline-fence")
+        self._write(
+            "results/inline-fence.md",
+            "# Inline code line\n\n"
+            "```inline_code_not_a_fence```\n\n"
+            "See [missing](results/does-not-exist.md).\n",
+        )
+        self._commit("doc: add markdown with triple-backtick inline code")
+        rc, payload = self._run_cli()
+        self.assertEqual(rc, 1)
+        chk = self._check_map(payload)["markdown-local-links"]
+        self.assertEqual(chk["status"], "FAIL")
+        self.assertIn("does-not-exist.md", "\n".join(chk["details"]))
 
 
 if __name__ == "__main__":
