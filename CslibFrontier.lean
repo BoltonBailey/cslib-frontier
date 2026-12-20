@@ -12759,6 +12759,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.NonadaptiveCircuit
 public import CslibFrontier.Logics.Propositional.Frege.Counting
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Efficient
 public import CslibFrontier.Algorithms.Lean.LempelZiv.LZ77
+public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords.Continuation
 public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes
 public import CslibFrontier.Computability.Complexity.Problems.STCON.LayeredParameters
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
