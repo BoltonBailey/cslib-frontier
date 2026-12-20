@@ -66,18 +66,19 @@ with the untracked book products.
    The checker validates local paths and Markdown anchors, source line anchors (each starts a
    declaration and, when its link text names a declaration of the linked file, that one), visual
    markup, lists that would print as running text (a list item directly after a paragraph line),
-   locators inside citation link labels (which the PDF drops), that `sources.md` has one
-   sentence per line (`python3 scripts/sources_format.py --write`),
+   locators inside citation link labels (which the PDF drops), that `sources.md` and any flat
+   `sources/*.md` shards have one sentence per line (`python3 scripts/sources_format.py --write`),
    the book's chapter lists, excerpt registration and unique exact excerpt matches in
-   current source; its controls exercise failure and recovery. When editing [references.bib](../references.bib)
-   or [sources.md](sources.md), also run `python3 scripts/check_bib_sources.py --check`, which CI's
+   current source; its controls exercise failure and recovery. When editing [references.bib](../references.bib),
+   [sources.md](sources.md) or `manual/sources/*.md`, also run `python3 scripts/check_bib_sources.py --check`, which CI's
    `source-checks` job runs: [references.bib](../references.bib) is the single canonical citation
-   database (kept sorted by key), while [sources.md](sources.md) holds companion inspection and
-   provenance notes whose literature entries must each match a `references.bib` key (by explicit
+   database (kept sorted by key), while [sources.md](sources.md) and optional flat `manual/sources/*.md`
+   shards hold companion inspection and provenance notes whose literature entries must each match a
+   `references.bib` key (by explicit
    ``bibliography key `Key` `` note, DOI, arXiv/IACR/ECCC identifier, URL, ISBN or normalized
    title, author and year). Pass `--report` for a Markdown alignment and citation-coverage report,
    or `--export-json FILE` to emit the unified bibliography JSON joining BibTeX metadata, edition
-   and locator notes, matched `sources.md` prose notes and citing module and result counts.
+   and locator notes, matched `sources.md` / `sources/*.md` prose notes and citing module and result counts.
    In a frozen page `check_operator_manual.py` checks the
    page's own markup and its links to other frozen pages, but not its links to Lean source or
    to maintained pages, and `--fix-anchors` leaves frozen pages alone. Links from maintained

@@ -225,7 +225,7 @@ pushes nothing. Pushing its commit to the PR branch is a deliberate step by the 
 coordinator acting for them, who records the push. Existing approval carries forward when
 `scripts/check_restack.py` passes and CI passes at the new head, as
 [Restacks](../AGENTS.md#restacks) describes. When the only conflicts are in `references.bib`,
-`manual/sources.md`, `manual/programs-crypto-and-probability/assumptions.md`,
+`manual/sources.md`, `manual/sources/*.md`, `manual/programs-crypto-and-probability/assumptions.md`,
 `scripts/reduction_witnesses_baseline.json` or the `mk_all` aggregates,
 `python3 scripts/restack_mechanical.py <PR> --approved-head <SHA>` does the
 merge, the regeneration and that check in one step. It pushes only with `--push`, under the same

@@ -47,7 +47,7 @@ still carries them differs from the replay.
 The replay uses the attributes in the new head's base commit (`--attr-source`) and no others: it
 ignores `core.attributesFile` and the system file, and refuses to run when `info/attributes` sets
 anything. It pins the merge settings, including the rename limit. It runs the tracked `bibkeys`
-driver of `references.bib`, `sourcesmd` driver of `manual/sources.md`, `assumptionsmd` driver of
+driver of `references.bib`, `sourcesmd` driver of `manual/sources.md` and `manual/sources/*.md`, `assumptionsmd` driver of
 `manual/programs-crypto-and-probability/assumptions.md`, `witnessesjson` driver of
 `scripts/reduction_witnesses_baseline.json`, and `leanagg` driver of the aggregates as this
 checkout's `scripts/resolve_bib_conflict.py`, `scripts/resolve_sources_conflict.py`,
@@ -60,8 +60,8 @@ Local Git configuration and history-rewriting state therefore cannot change the 
 still trusts the object store and the refs it is given, so the non-author who queues reruns it in
 their own clone after `git fetch origin`. Run it from a checkout of current `origin/main`, not of
 the PR, since the replay runs this checkout's code. A `references.bib`, `manual/sources.md`,
-`manual/programs-crypto-and-probability/assumptions.md`, or `scripts/reduction_witnesses_baseline.json`
-merge written by its driver, with nothing else changed, passes.
+`manual/sources/*.md`, `manual/programs-crypto-and-probability/assumptions.md`, or
+`scripts/reduction_witnesses_baseline.json` merge written by its driver, with nothing else changed, passes.
 
 Exit status: 0 when NEW is the replayed approved change; 1 when it differs (the differing paths
 and diffs are printed); 2 on a usage or Git error, including an approved change that is empty

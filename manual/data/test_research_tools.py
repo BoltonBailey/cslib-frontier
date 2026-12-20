@@ -231,6 +231,34 @@ class CitationTests(unittest.TestCase):
             self.assertEqual(citations.check_citations(root)['errors'], [])
             (root / 'chapter.md').write_text('[missing][missing]\n\n[missing]: sources.md#missing\n')
             self.assertTrue(any('undefined citation' in error for error in citations.check_citations(root)['errors']))
+            # Sharded sources/*.md citations resolve against their defining shard.
+            (root / 'sources').mkdir()
+            (root / 'sources' / 'crypto.md').write_text('<a id="sharded"></a>\n## sharded\nSharded citation.\n')
+            (root / 'chapter.md').write_text(
+                '[example][example] and [sharded][sharded]\n\n'
+                '[example]: sources.md#example\n[sharded]: sources/crypto.md#sharded\n'
+            )
+            self.assertEqual(citations.check_citations(root)['errors'], [])
+            # Wrong shard path is rejected as noncanonical.
+            (root / 'chapter.md').write_text(
+                '[example][example] and [sharded][sharded]\n\n'
+                '[example]: sources.md#example\n[sharded]: sources.md#sharded\n'
+            )
+            self.assertTrue(any('noncanonical citation' in error for error in citations.check_citations(root)['errors']))
+            # Missing sources files fail closed rather than silently succeeding.
+            with tempfile.TemporaryDirectory(prefix='cslib-frontier-empty-src-') as empty_tmp:
+                empty_root = Path(empty_tmp)
+                self.assertTrue(
+                    any('Missing bibliography file' in e for e in citations.check_citations(empty_root)['errors'])
+                )
+            # Dangling symlinks under sources/ are reported cleanly without raising FileNotFoundError.
+            (root / 'chapter.md').write_text(
+                '[example][example] and [sharded][sharded]\n\n'
+                '[example]: sources.md#example\n[sharded]: sources/crypto.md#sharded\n'
+            )
+            (root / 'sources' / 'dangling.md').symlink_to(root / 'missing-target.md')
+            sym_errors = citations.check_citations(root)['errors']
+            self.assertTrue(any('must not be a symlink' in e for e in sym_errors), sym_errors)
 
 
 if __name__ == '__main__':

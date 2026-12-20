@@ -131,7 +131,8 @@ _UNVERIFIED_BARE_LEFT_RE = re.compile(r"(?:(?:^|[(\[,;:—–]|\s-)\s*|\.\s+)[*_
 _UNVERIFIED_BARE_RIGHT_RE = re.compile(r"^[*_`]*\s*(?:[)\],;—–]|\.(?!\w)|-\s|$)")
 UPDATE = "python3 scripts/check_hardness_assumptions.py --update-baseline"
 SOURCES_TARGET_RE = re.compile(
-    r"^(?!//|/|[a-zA-Z][a-zA-Z0-9+.-]*:)(?:(?:\.\.?|[A-Za-z0-9._-]+)/)*sources\.md(?:#[^\s]*)?$"
+    r"^(?!//|/|[a-zA-Z][a-zA-Z0-9+.-]*:)(?:(?:\.\.?|[A-Za-z0-9._-]+)/)*"
+    r"(?:sources\.md|sources/[A-Za-z0-9_-]+\.md)(?:#[^\s]*)?$"
 )
 BRACKET = re.compile(r"(?<![\\!])\[([^\[\]]*)\](?!\()")
 STEP = re.compile(r"\b(?:step|helper)\b", re.I)

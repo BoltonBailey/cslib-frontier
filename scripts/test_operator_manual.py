@@ -1076,6 +1076,73 @@ class DiagramFreshness(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Missing or changed diagram'):
             book.validate_manifest(self.root, self.output, ['README.md'])
 
+    def test_sharded_sources_files_manifest_latex_and_manual_check(self):
+        self.build()
+        # Unsharded hash stays byte-for-byte identical to sha(sources.md).
+        self.assertEqual(book.bibliography_sha256(self.root), book.sha(self.root / 'sources.md'))
+        (self.root / 'sources').mkdir()
+        shard = self.root / 'sources' / 'crypto.md'
+        shard.write_text('<a id="shardkey"></a>\n## shardkey\nSharded note.\n')
+        book.validate_inputs(self.root, ['README.md'])
+        self.assertEqual(list(book.bibliography_entries(self.root)), ['example', 'shardkey'])
+        self.assertNotEqual(book.bibliography_sha256(self.root), book.sha(self.root / 'sources.md'))
+        # Link into sources/crypto.md#shardkey compiles to \cite{shardkey} (resolved root for symlinked /tmp hosts).
+        self.assertTrue(book.base.is_sources_rel('sources/crypto.md'))
+        self.assertFalse(book.base.is_sources_rel('sources/sub/crypto.md'))
+        old_root = book.base.ROOT
+        book.base.ROOT = self.root.resolve()
+        try:
+            node = {'t': 'Link', 'c': [['', [], []], [{'t': 'Str', 'c': 'x'}], ['sources/crypto.md#shardkey', '']]}
+            self.assertEqual(book.base.transform(node, 'README.md'), {'t': 'RawInline', 'c': ['latex', r'\cite{shardkey}']})
+        finally:
+            book.base.ROOT = old_root
+        # Zero-entry / preamble-only individual shards are allowed when combined bibliography is non-empty.
+        empty_shard = self.root / 'sources' / 'preamble.md'
+        empty_shard.write_text('# Preamble-only shard\n\nNo entries yet.\n')
+        self.assertEqual(list(book.bibliography_entries(self.root)), ['example', 'shardkey'])
+        empty_shard.unlink()
+        # Cross-shard duplicate anchor is rejected by both book builder and check_operator_manual.
+        dup = self.root / 'sources' / 'dup.md'
+        dup.write_text('<a id="example"></a>\n## example\nDup.\n')
+        with self.assertRaisesRegex(ValueError, 'Duplicate bibliography key'):
+            book.bibliography_entries(self.root)
+        dup.unlink()
+        # Unlinked shard stays reachable via sources.md; formatting, label-locator, duplicate, and symlink guards hold.
+        with tempfile.TemporaryDirectory() as check_tmp:
+            repo = Path(check_tmp)
+            manual = repo / 'manual'
+            (manual / 'sources').mkdir(parents=True)
+            (manual / 'README.md').write_text(
+                '# Manual\n[Sources](sources.md)\n[Agent](AGENT_OPERATORS.md)\n'
+                '[Foo, Theorem 1](sources/crypto.md#shardkey)\n'
+            )
+            (manual / 'AGENT_OPERATORS.md').write_text('# Agent\n')
+            (manual / 'sources.md').write_text('<a id="example"></a>\n## example\nOne sentence.\n')
+            (manual / 'sources' / 'crypto.md').write_text(
+                '<a id="shardkey"></a>\n## shardkey\nFirst sentence. Second sentence.\n'
+            )
+            # `unlinked.md` has NO incoming link from README.md — exercises edges[sources.md].add(doc).
+            (manual / 'sources' / 'unlinked.md').write_text(
+                '<a id="unlinkedkey"></a>\n## unlinkedkey\nSingle sentence.\n'
+            )
+            res = check(repo, manual)
+            self.assertTrue(any('sources/crypto.md: Line 3' in e for e in res['errors']), res['errors'])
+            self.assertTrue(any(LABEL_LOCATOR in e for e in res['errors']), res['errors'])
+            self.assertFalse(any('Unreachable manual page: sources/unlinked.md' in e for e in res['errors']), res['errors'])
+            (manual / 'sources' / 'dup.md').write_text('<a id="example"></a>\n## example\nDup.\n')
+            dup_res = check(repo, manual)
+            self.assertTrue(any('duplicate source anchor `example`' in e for e in dup_res['errors']), dup_res['errors'])
+            (manual / 'sources' / 'dup.md').unlink()
+            # Dangling and external symlinks under sources/ are reported cleanly without opening or crashing.
+            (manual / 'sources' / 'dangling.md').symlink_to(manual / 'does-not-exist.md')
+            outside = repo / 'outside_secret.md'
+            outside.write_text('<a id="leaked"></a>\n## leaked\n[broken][missingref]\n')
+            (manual / 'sources' / 'ext.md').symlink_to(outside)
+            sym_res = check(repo, manual)
+            self.assertTrue(any('dangling.md: sources shard must not be a symlink' in e for e in sym_res['errors']), sym_res['errors'])
+            self.assertTrue(any('ext.md: sources shard must not be a symlink' in e for e in sym_res['errors']), sym_res['errors'])
+            self.assertFalse(any('missingref' in e for e in sym_res['errors']), sym_res['errors'])
+
 
 if __name__ == "__main__":
     unittest.main()

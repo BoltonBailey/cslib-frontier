@@ -126,6 +126,16 @@ def repository_link(resolved, parsed):
     return parsed._replace(scheme=repository.scheme, netloc=repository.netloc, path=path).geturl()
 
 
+_SHARD_NAME_RE = re.compile(r'[A-Za-z0-9_-]+\.md')
+
+
+def is_sources_rel(relative):
+    """Whether manual-relative `relative` is `sources.md` or a flat `sources/<name>.md` shard."""
+    if relative == 'sources.md':
+        return True
+    return relative.startswith('sources/') and _SHARD_NAME_RE.fullmatch(relative[8:]) is not None
+
+
 def transform(node, path, chapter_index=False, references=False):
     if isinstance(node, list):
         return [transform(x, path, chapter_index, references) for x in node]
@@ -150,9 +160,9 @@ def transform(node, path, chapter_index=False, references=False):
                 relative = resolved.relative_to(ROOT).as_posix()
             except ValueError:
                 relative = ''
-            if relative == 'sources.md' and parsed.fragment:
+            if is_sources_rel(relative) and parsed.fragment:
                 return raw('RawInline', r'\cite{' + parsed.fragment + '}')
-            if relative == 'sources.md':
+            if is_sources_rel(relative):
                 return {'t': 'Link', 'c': [attr, transform(content, path, chapter_index, references), ['#doc-sources', title]]}
             if relative in FILES:
                 return {'t': 'Link', 'c': [attr, transform(content, path, chapter_index, references), ['#' + label(relative, parsed.fragment), title]]}

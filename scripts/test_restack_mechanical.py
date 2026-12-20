@@ -36,6 +36,7 @@ PREAMBLE = "module  -- shake: keep-all --deprecated_module: ignore\n\n"
 ATTRIBUTES = ("CslibFrontier.lean merge=leanagg\nreferences.bib merge=bibkeys\n"
               "bib/*.bib merge=bibkeys\n"
               "manual/sources.md merge=sourcesmd\n"
+              "manual/sources/*.md merge=sourcesmd\n"
               "manual/programs-crypto-and-probability/assumptions.md merge=assumptionsmd\n"
               "scripts/reduction_witnesses_baseline.json merge=witnessesjson\n")
 LIB = "namespace Foo\ndef x := 1\nend Foo\n\nnamespace Bar\ndef y := 2\nend Bar\n"
@@ -285,6 +286,18 @@ class RestackMechanicalTests(unittest.TestCase):
         new = self.assert_restacked(approved, code, out)
         self.assertIn("in: manual/sources.md", out)
         self.assertEqual(self.git("show", f"{new}:manual/sources.md") + "\n", SOURCES.replace(
+            "Alpha two. Alpha three.", "Alpha two.\nAdded by the PR.\nAlpha three.").replace(
+            "Alpha one. ", "Alpha one.\n"))
+
+    def test_sharded_sources_conflict_is_merged_by_sentence(self) -> None:
+        self.on_main({"manual/sources/crypto.md": SOURCES})
+        approved = self.feature({"manual/sources/crypto.md": SOURCES.replace(
+            "Alpha two.", "Alpha two. Added by the PR.")})
+        self.on_main({"manual/sources/crypto.md": SOURCES.replace(". A", ".\nA")})
+        code, out = self.run_script(approved, "--push")
+        new = self.assert_restacked(approved, code, out)
+        self.assertIn("in: manual/sources/crypto.md", out)
+        self.assertEqual(self.git("show", f"{new}:manual/sources/crypto.md") + "\n", SOURCES.replace(
             "Alpha two. Alpha three.", "Alpha two.\nAdded by the PR.\nAlpha three.").replace(
             "Alpha one. ", "Alpha one.\n"))
 

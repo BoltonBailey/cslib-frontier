@@ -414,6 +414,48 @@ class CommandTest(unittest.TestCase):
             status, _ = self.run_main("--compare", str(fenced_old), str(fenced_new))
             self.assertEqual(status, 0)
 
+    def test_sharded_sources_discovery_and_guards(self) -> None:
+        self.assertTrue(sf.is_sources_path("manual/sources.md"))
+        self.assertTrue(sf.is_sources_path("manual/sources/crypto.md"))
+        for bad in ("manual/sources/sub/a.md", "manual/sources/.hidden.md", "manual/sources/.md", "manual/other.md"):
+            self.assertFalse(sf.is_sources_path(bad), bad)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            manual = root / "manual"
+            (manual / "sources").mkdir(parents=True)
+            (manual / "sources.md").write_text('<a id="a"></a>\n## a\nOne.\n', encoding="utf-8")
+            (manual / "sources" / "zeta.md").write_text('<a id="z"></a>\n## z\nZ.\n', encoding="utf-8")
+            (manual / "sources" / "alpha.md").write_text('<a id="al"></a>\n## al\nAl.\n', encoding="utf-8")
+            files, errs = sf.discover_sources_files(root=root)
+            self.assertEqual(errs, [])
+            self.assertEqual(
+                [p.relative_to(root).as_posix() for p in files],
+                ["manual/sources.md", "manual/sources/alpha.md", "manual/sources/zeta.md"],
+            )
+            # Explicit single-file override stays isolated.
+            only, errs2 = sf.discover_sources_files(root=root, sources_path=manual / "sources.md")
+            self.assertEqual(errs2, [])
+            self.assertEqual(only, [manual / "sources.md"])
+            # Reject nested shards and symlinks.
+            (manual / "sources" / "sub").mkdir()
+            (manual / "sources" / "sub" / "bad.md").write_text("x\n", encoding="utf-8")
+            _, nested_errs = sf.discover_sources_files(root=root)
+            self.assertTrue(any("nested sources shards" in e for e in nested_errs), nested_errs)
+            (manual / "sources" / "sub" / "bad.md").unlink()
+            (manual / "sources" / "link.md").symlink_to(manual / "sources.md")
+            _, link_errs = sf.discover_sources_files(root=root)
+            self.assertTrue(any("must not be a symlink" in e for e in link_errs), link_errs)
+            self.assertNotIn("manual/sources/link.md", [rel for rel, _ in sf.iter_sources_files(root)])
+            (manual / "sources" / "link.md").unlink()
+            # Hidden dotfiles and extra-dot names are rejected consistently with manual_markdown_path.
+            for bad_name in (".hidden.md", "..md", "bad.name.md"):
+                bad_path = manual / "sources" / bad_name
+                bad_path.write_text('<a id="h"></a>\n## h\nHidden.\n', encoding="utf-8")
+                _, bad_errs = sf.discover_sources_files(root=root)
+                self.assertTrue(any("invalid sources shard filename" in e for e in bad_errs), bad_errs)
+                self.assertNotIn(f"manual/sources/{bad_name}", [rel for rel, _ in sf.iter_sources_files(root)])
+                bad_path.unlink()
+
 
 if __name__ == "__main__":
     unittest.main()

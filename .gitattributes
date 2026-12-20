@@ -11,10 +11,11 @@ CslibFrontier.lean merge=leanagg
 # which merges entries by key. Where `merge.bibkeys.driver` is not configured, git uses its ordinary text merge.
 references.bib merge=bibkeys
 bib/*.bib merge=bibkeys
-# `manual/sources.md` names the opt-in local driver of `scripts/resolve_sources_conflict.py`, which
-# merges entries by key and their lines three ways. Where `merge.sourcesmd.driver` is not
-# configured, git uses its ordinary text merge.
+# `manual/sources.md` and `manual/sources/*.md` name the opt-in local driver of
+# `scripts/resolve_sources_conflict.py`, which merges entries by key and their lines three ways.
+# Where `merge.sourcesmd.driver` is not configured, git uses its ordinary text merge.
 manual/sources.md merge=sourcesmd
+manual/sources/*.md merge=sourcesmd
 # `manual/programs-crypto-and-probability/assumptions.md` names the opt-in local driver of
 # `scripts/resolve_assumptions_conflict.py`, which merges sections, prose lines, and inventory
 # table rows by assumption name. Where `merge.assumptionsmd.driver` is not configured, git uses its

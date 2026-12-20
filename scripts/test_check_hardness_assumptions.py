@@ -1220,6 +1220,13 @@ class CommittedFilesTests(unittest.TestCase):
             for name, why in entries.items():
                 self.assertTrue(why.strip(), f"{section}: {name}")
 
+    def test_cited_keys_accepts_sharded_sources_md_links(self) -> None:
+        keys = {"Regev2009", "Other2020"}
+        self.assertEqual(
+            c.cited_keys("See [Regev2009](../sources/crypto.md#regev09) and [Other2020](https://example.invalid).", keys),
+            ["Regev2009"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

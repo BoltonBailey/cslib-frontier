@@ -42,7 +42,7 @@ blank line before the list, or rewrap a prose line that merely starts with `-`, 
 number and a period. Items of an open list, nested ones included, need no blank line. Lists
 inside block quotes are not checked.
 
-It also reports a locator inside the label of a link into `sources.md`, such as
+It also reports a locator inside the label of a link into `sources.md` or `sources/*.md`, such as
 `[Boneh and Shoup, Section 5.6][bs23]`. The PDF prints such a link as a citation number and drops
 its label, so the locator is lost. Write the locator after the link:
 `[Boneh and Shoup][bs23], Section 5.6`. Section, chapter, page, statement, figure, table and
@@ -94,7 +94,7 @@ changed input text or converters, stale bibliography contents, missing or altere
 or altered generated TeX/PDF. A build that produces only TeX does not certify
 an older PDF left in the output directory. Rebuild after such changes and inspect the
 affected pages. A passing live link/excerpt check alone does not validate an older PDF.
-Bibliography bodies are read directly from canonical `sources.md`.
+Bibliography bodies are read directly from canonical `sources.md` and any flat `sources/*.md` shards.
 
 Without local publishing tools, use the **Operator's Manual PDFs** workflow. It runs on pull
 requests that change `manual/` or the manual scripts, and can also be started by hand. It builds

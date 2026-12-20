@@ -3,7 +3,7 @@
 
 Usage: python3 scripts/check_bib_sources.py [--check | --report]
            [--export-json FILE] [--summary-json]
-           [--bib FILE] [--bib-dir DIR] [--sources FILE] [--root DIR]
+           [--bib FILE] [--bib-dir DIR] [--sources FILE] [--sources-dir DIR] [--root DIR]
 
 `references.bib` (together with any optional area shards under `bib/*.bib`) is the repository's
 canonical citation database: module docstrings, the results registry (`CslibFrontierResults/`),
@@ -55,6 +55,7 @@ import bib_loader  # noqa: E402
 import check_hygiene as ch  # noqa: E402
 import check_security_premises as csp  # noqa: E402
 from lean_source import masks  # noqa: E402
+import sources_format  # noqa: E402
 
 DEFAULT_BIB = ROOT / "references.bib"
 DEFAULT_BIB_DIR = ROOT / "bib"
@@ -273,6 +274,7 @@ class SourceEntry:
     urls: tuple[str, ...]
     internal_refs: tuple[str, ...]
     checked_firsthand: bool
+    source_file: str = "manual/sources.md"
 
 
 @dataclass(frozen=True)
@@ -310,6 +312,7 @@ class IndexReport:
     warnings: list[str]
     citations: CitationCounts | None = None
     bib_files: tuple[str, ...] = ("references.bib",)
+    sources_files: tuple[str, ...] = ("manual/sources.md",)
 
 
 def _unwrap_href(s: str) -> str:
@@ -1112,6 +1115,7 @@ def parse_sources_md(text: str, rel: str = "manual/sources.md") -> tuple[list[So
                 urls=urls,
                 internal_refs=internal_refs,
                 checked_firsthand=checked_firsthand,
+                source_file=rel,
             )
         )
 
@@ -1125,6 +1129,45 @@ def parse_sources_md(text: str, rel: str = "manual/sources.md") -> tuple[list[So
                 )
 
     return entries, errors
+
+
+def discover_sources_files(
+    root: Path = ROOT,
+    sources_path: Path | None = None,
+    sources_dir: Path | None = None,
+) -> tuple[list[Path], list[str]]:
+    """Discover `manual/sources.md` plus sorted flat `manual/sources/*.md` shards under `root`."""
+    return sources_format.discover_sources_files(
+        root=root, sources_path=sources_path, sources_dir=sources_dir
+    )
+
+
+def parse_sources_md_files(
+    sources_files: Sequence[Path],
+    *,
+    root: Path = ROOT,
+) -> tuple[list[SourceEntry], list[str]]:
+    """Parse one or more sources Markdown files, enforcing global unique `<a id="...">` keys."""
+    all_entries: list[SourceEntry] = []
+    errors: list[str] = []
+    seen_global: dict[str, SourceEntry] = {}
+
+    for path in sources_files:
+        rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
+        entries, file_errors = parse_sources_md(path.read_text(encoding="utf-8"), rel=rel)
+        errors.extend(file_errors)
+        for entry in entries:
+            prev = seen_global.get(entry.source_id)
+            if prev is None:
+                seen_global[entry.source_id] = entry
+            elif prev.source_file != entry.source_file:
+                errors.append(
+                    f"{entry.source_file}:{entry.line}: duplicate source anchor `{entry.source_id}` "
+                    f"(conflicts with {prev.source_file}:{prev.line})"
+                )
+        all_entries.extend(entries)
+
+    return all_entries, errors
 
 
 def _author_matches(bib: BibEntry, header_folded: str) -> bool:
@@ -1195,10 +1238,16 @@ def match_sources_to_bib(
 
     matches: dict[str, SourceMatch] = {}
     for src in source_entries:
+        src_loc = (
+            src.source_file
+            if src.source_file
+            and (src.source_file != "manual/sources.md" or sources_rel == "manual/sources.md")
+            else sources_rel
+        )
         for exp_key in src.explicit_keys:
             if exp_key not in bib_by_key:
                 errors.append(
-                    f"{sources_rel}:{src.line}: entry `{src.source_id}` names bibliography key "
+                    f"{src_loc}:{src.line}: entry `{src.source_id}` names bibliography key "
                     f"`{exp_key}`, which is not in references.bib"
                 )
         if src.source_id in NON_BIB_SOURCE_ANCHORS:
@@ -1429,33 +1478,38 @@ def analyze(
     sources_path: Path | None = None,
     *,
     bib_dir: Path | None = None,
+    sources_dir: Path | None = None,
     include_citations: bool = False,
     legacy_unmatched: frozenset[str] = LEGACY_UNMATCHED_SOURCES,
     non_bib_anchors: frozenset[str] = NON_BIB_SOURCE_ANCHORS,
 ) -> IndexReport:
-    """Parse, validate, and cross-index `references.bib` (+ `bib/*.bib`) and `manual/sources.md`."""
+    """Parse, validate, and cross-index bibliography (`references.bib` + `bib/*.bib`) and sources."""
     bib_files, discover_errors = discover_bib_files(root=root, bib_path=bib_path, bib_dir=bib_dir)
-    sources_file = sources_path or (root / "manual" / "sources.md")
+    src_files, src_discover_errors = discover_sources_files(
+        root=root, sources_path=sources_path, sources_dir=sources_dir
+    )
     bib_rels = tuple(
         path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
         for path in bib_files
     )
+    src_rels = tuple(
+        path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
+        for path in src_files
+    )
     bib_rel = bib_rels[0] if len(bib_rels) == 1 else "references.bib / bib/*.bib"
     dup_rel = bib_rels[0] if len(bib_rels) == 1 else "bibliography"
-    src_rel = (
-        sources_file.relative_to(root).as_posix()
-        if sources_file.is_relative_to(root)
-        else str(sources_file)
-    )
+    src_rel = src_rels[0] if len(src_rels) == 1 else "manual/sources.md / manual/sources/*.md"
 
     bib_entries, bib_errors = parse_bibtex_files(bib_files, root=root) if bib_files else ([], [])
     dup_errors, warnings = check_bib_duplicates(bib_entries, rel=dup_rel)
-    source_entries, src_errors = parse_sources_md(
-        sources_file.read_text(encoding="utf-8"), rel=src_rel
+    source_entries, src_errors = (
+        parse_sources_md_files(src_files, root=root) if src_files else ([], [])
     )
     matches, match_errors = match_sources_to_bib(bib_entries, source_entries, sources_rel=src_rel)
 
-    errors = [*discover_errors, *bib_errors, *dup_errors, *src_errors, *match_errors]
+    errors = [
+        *discover_errors, *src_discover_errors, *bib_errors, *dup_errors, *src_errors, *match_errors
+    ]
     unmatched_non_bib: list[str] = []
     unmatched_legacy: list[str] = []
     unmatched_new: list[str] = []
@@ -1470,7 +1524,7 @@ def analyze(
             else:
                 unmatched_new.append(sid)
                 errors.append(
-                    f"{src_rel}:{src.line}: entry `{sid}` does not match any entry in "
+                    f"{src.source_file}:{src.line}: entry `{sid}` does not match any entry in "
                     f"{bib_rel}; add its BibTeX entry to {bib_rel} (sorted by key) or note "
                     "`bibliography key `BibKey`` in the entry"
                 )
@@ -1500,6 +1554,7 @@ def analyze(
         warnings=warnings,
         citations=citations,
         bib_files=bib_rels,
+        sources_files=src_rels,
     )
 
 
@@ -1520,6 +1575,7 @@ def build_summary(index: IndexReport) -> dict:
         "bib_with_locator_note": sum(1 for e in index.bib_entries if e.locator_note),
         "bib_with_source_notes": len(matched_bib_keys),
         "sources_entries": len(index.source_entries),
+        "sources_files": list(index.sources_files),
         "sources_matched": len(index.matches),
         "sources_match_methods": dict(sorted(method_counts.items())),
         "sources_checked_firsthand": firsthand_count,
@@ -1567,6 +1623,7 @@ def build_export_json(index: IndexReport) -> dict:
             s = sources_by_id[m.source_id]
             source_notes.append({
                 "source_id": s.source_id,
+                "file": s.source_file,
                 "line": s.line,
                 "match_method": m.method,
                 "match_evidence": m.evidence,
@@ -1623,6 +1680,7 @@ def build_export_json(index: IndexReport) -> dict:
         )
         unmatched_sources.append({
             "source_id": s.source_id,
+            "file": s.source_file,
             "line": s.line,
             "kind": kind,
             "checked_firsthand": s.checked_firsthand,
@@ -1690,7 +1748,7 @@ def format_report(index: IndexReport) -> str:
         for sid in index.unmatched_legacy:
             src = sources_by_id[sid]
             preview = " ".join(src.sentences[:2])
-            lines.append(f"- `{sid}` (`manual/sources.md:{src.line}`): {preview}")
+            lines.append(f"- `{sid}` (`{src.source_file}:{src.line}`): {preview}")
 
     shared_bib: dict[str, list[str]] = defaultdict(list)
     for m in index.matches.values():
@@ -1771,6 +1829,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bib", type=Path, help="override path to references.bib")
     parser.add_argument("--bib-dir", type=Path, help="override path to sharded bib/ directory")
     parser.add_argument("--sources", type=Path, help="override path to manual/sources.md")
+    parser.add_argument("--sources-dir", type=Path, help="override path to sharded manual/sources/ dir")
     args = parser.parse_args(argv)
 
     if args.export_json == "-" and args.summary_json:
@@ -1783,6 +1842,7 @@ def main(argv: list[str] | None = None) -> int:
         bib_path=args.bib,
         sources_path=args.sources,
         bib_dir=args.bib_dir,
+        sources_dir=args.sources_dir,
         include_citations=need_citations,
     )
 
@@ -1806,9 +1866,13 @@ def main(argv: list[str] | None = None) -> int:
                 if len(index.bib_files) <= 1
                 else f"{s['bib_entries']} bibliography entries ({len(index.bib_files)} files)"
             )
+            src_desc = (
+                f"{s['sources_entries']} manual/sources.md entries"
+                if len(index.sources_files) <= 1
+                else f"{s['sources_entries']} sources entries ({len(index.sources_files)} files)"
+            )
             print(
-                f"{bib_desc}, {s['sources_entries']} "
-                f"manual/sources.md entries ({s['sources_matched']} matched, "
+                f"{bib_desc}, {src_desc} ({s['sources_matched']} matched, "
                 f"{s['sources_non_bib_anchors']} non-bib anchors, "
                 f"{s['sources_unmatched_legacy']} legacy unmatched); bibliography hygiene ok."
             )

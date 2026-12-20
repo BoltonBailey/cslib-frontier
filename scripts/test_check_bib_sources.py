@@ -806,6 +806,41 @@ class CommittedBibliographyTests(unittest.TestCase):
                 for bad in ("łog", "ømega", "łdots", "łambda", "Standards & Technology"):
                     self.assertNotIn(bad, val, f"corrupted TeX in {key}.{fld}: {val!r}")
 
+    def test_sharded_sources_md_matching_and_duplicate_rejection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "references.bib").write_text(
+                "@article{Alpha2024,\n  author = {Alon, Noga},\n  title = {Alpha},\n  year = {2024}\n}\n\n"
+                "@article{Beta2025,\n  author = {Boppana, Ravi},\n  title = {Beta},\n  year = {2025}\n}\n",
+                encoding="utf-8",
+            )
+            (root / "manual" / "sources").mkdir(parents=True)
+            (root / "manual" / "sources.md").write_text(
+                '<a id="alpha2024"></a>\n## alpha2024\nNoga Alon, Alpha (2024). Key `Alpha2024`.\n',
+                encoding="utf-8",
+            )
+            (root / "manual" / "sources" / "complexity.md").write_text(
+                '<a id="beta2025"></a>\n## beta2025\nRavi Boppana, Beta (2025). Key `Beta2025`.\n',
+                encoding="utf-8",
+            )
+            report = cbs.analyze(root=root, legacy_unmatched=frozenset(), non_bib_anchors=frozenset())
+            self.assertEqual(report.errors, [])
+            self.assertEqual(report.sources_files, ("manual/sources.md", "manual/sources/complexity.md"))
+            self.assertEqual(set(report.matches), {"alpha2024", "beta2025"})
+            exported = cbs.build_export_json(report)
+            beta_rec = next(e for e in exported["entries"] if e["key"] == "Beta2025")
+            self.assertEqual(beta_rec["source_notes"][0]["file"], "manual/sources/complexity.md")
+
+            (root / "manual" / "sources" / "dup.md").write_text(
+                '<a id="alpha2024"></a>\n## alpha2024\nDuplicate. Key `Alpha2024`.\n',
+                encoding="utf-8",
+            )
+            dup_report = cbs.analyze(root=root, legacy_unmatched=frozenset(), non_bib_anchors=frozenset())
+            self.assertTrue(
+                any("duplicate source anchor `alpha2024`" in e and "manual/sources.md" in e for e in dup_report.errors),
+                dup_report.errors,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -193,7 +193,7 @@ Merge `main` only for conflicts, CI fixes, or landed lower layers; **dequeue bef
 or GraphQL `dequeuePullRequest`). Regenerate with `lake exe mk_all` or check optional
 [`leanagg`](../CONTRIBUTING.md#optional-git-merge-drivers)—never trust `merge=union`. For
 mechanical conflicts limited to aggregates, `references.bib`, `manual/sources.md`,
-`manual/programs-crypto-and-probability/assumptions.md`, or
+`manual/sources/*.md`, `manual/programs-crypto-and-probability/assumptions.md`, or
 `scripts/reduction_witnesses_baseline.json`, run `python3 scripts/restack_mechanical.py <PR>
 --approved-head <approved_sha> [--push]`. An approval posted while a PR is based on another branch
 must also name that lower branch's head (`<lower_sha>`). Approval carries when CI and `python3

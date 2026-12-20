@@ -25,7 +25,8 @@ continuation lines.
     python3 scripts/sources_format.py --write [FILE]      # rewrite FILE in the format
     python3 scripts/sources_format.py --compare OLD NEW   # same blocks and words?
 
-FILE defaults to `manual/sources.md`. `scripts/resolve_sources_conflict.py`, the file's merge
+With no FILE argument, `--check` and `--write` operate across `manual/sources.md` and any flat
+`manual/sources/*.md` shards. `scripts/resolve_sources_conflict.py`, their merge
 driver, uses `canonical` to merge versions written before and after the conversion.
 """
 
@@ -38,6 +39,101 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ROOT / "manual" / "sources.md"
+
+
+def _rel_path(path: Path, root: Path) -> str:
+    return path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
+
+
+_SHARD_NAME_RE = re.compile(r"[A-Za-z0-9_-]+\.md")
+
+
+def is_manual_sources_rel(rel: str) -> bool:
+    """Whether manual-relative `rel` is `sources.md` or a flat `sources/<name>.md` shard."""
+    if rel == "sources.md":
+        return True
+    return rel.startswith("sources/") and _SHARD_NAME_RE.fullmatch(rel[8:]) is not None
+
+
+def is_sources_path(rel: str) -> bool:
+    """Whether repo-relative `rel` is `manual/sources.md` or a flat `manual/sources/<name>.md`."""
+    return rel.startswith("manual/") and is_manual_sources_rel(rel[7:])
+
+
+def discover_sources_files(
+    root: Path = ROOT,
+    sources_path: Path | None = None,
+    sources_dir: Path | None = None,
+    *,
+    manual_dir: Path | None = None,
+    check_nested: bool = True,
+) -> tuple[list[Path], list[str]]:
+    """Discover `manual/sources.md` plus sorted flat `manual/sources/*.md` shards.
+
+    When `sources_path` is passed explicitly without `sources_dir`, only `sources_path` is
+    returned so single-file overrides stay isolated. Rejects symlinks and nested shards.
+    """
+    errors: list[str] = []
+    files: list[Path] = []
+    seen: set[Path] = set()
+    manual = manual_dir if manual_dir is not None else (root / "manual")
+
+    if sources_path is not None:
+        files.append(sources_path)
+        seen.add(sources_path.resolve())
+        shard_dir = sources_dir
+    else:
+        main_src = manual / "sources.md"
+        if main_src.is_symlink():
+            errors.append(f"{_rel_path(main_src, root)}: sources file must not be a symlink")
+        elif main_src.is_file():
+            files.append(main_src)
+            seen.add(main_src.resolve())
+        shard_dir = sources_dir if sources_dir is not None else (manual / "sources")
+
+    if shard_dir is not None:
+        if shard_dir.is_symlink():
+            errors.append(
+                f"{_rel_path(shard_dir, root)}: sources shard directory must not be a symlink"
+            )
+        elif shard_dir.is_dir():
+            for child in sorted(shard_dir.iterdir(), key=lambda p: p.name):
+                if child.is_symlink():
+                    if child.name.endswith(".md") or child.is_dir():
+                        errors.append(
+                            f"{_rel_path(child, root)}: sources shard must not be a symlink"
+                        )
+                elif child.is_dir():
+                    nested = sorted(child.rglob("*.md")) if check_nested else []
+                    if nested:
+                        errors.append(
+                            f"{_rel_path(nested[0], root)}: nested sources shards are not "
+                            "supported; place shards directly under `manual/sources/*.md`"
+                        )
+                elif child.name.endswith(".md") and not _SHARD_NAME_RE.fullmatch(child.name):
+                    errors.append(
+                        f"{_rel_path(child, root)}: invalid sources shard filename; "
+                        "use `manual/sources/<name>.md` with ASCII `[A-Za-z0-9_-]` characters"
+                    )
+                elif child.suffix == ".md" and child.is_file():
+                    resolved = child.resolve()
+                    if resolved not in seen:
+                        files.append(child)
+                        seen.add(resolved)
+        elif sources_dir is not None:
+            errors.append(
+                f"{_rel_path(shard_dir, root)}: sources shard directory does not exist"
+            )
+
+    if not files and not errors:
+        files.append(manual / "sources.md")
+    return files, errors
+
+
+def iter_sources_files(root: Path = ROOT) -> list[tuple[str, Path]]:
+    """Return `(repo_rel, path)` pairs for non-symlink `manual/sources.md` and `manual/sources/*.md`."""
+    files, _ = discover_sources_files(root=root, check_nested=False)
+    return [(_rel_path(path, root), path) for path in files if path.is_file()]
 
 # A top-level space-separated list item, any CommonMark §5.2 list item (0–3 leading spaces, space
 # or tab after the marker), and the CommonMark §5.2 subset — bullets or ordered item `1` — that
@@ -555,7 +651,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--write", action="store_true", help="rewrite the file in the format")
     mode.add_argument("--compare", nargs=2, metavar=("OLD", "NEW"), type=Path,
                       help="check that NEW has the text of OLD apart from line breaks")
-    parser.add_argument("file", nargs="?", type=Path, default=SOURCES)
+    parser.add_argument("file", nargs="?", type=Path, default=None)
     args = parser.parse_args(argv)
     if args.compare:
         old, new = (path.read_text(encoding="utf-8") for path in args.compare)
@@ -566,19 +662,29 @@ def main(argv: list[str] | None = None) -> int:
             print(f"sources_format: {args.compare[1]} has the text of {args.compare[0]} "
                   f"({len(words(old))} words) apart from line breaks and indentation")
         return 1 if differences else 0
-    text = args.file.read_text(encoding="utf-8")
-    if args.write:
-        formatted = canonical(text)
-        if formatted != text:
-            args.file.write_text(formatted, encoding="utf-8")
-        return 0
-    lines = unformatted(text)
-    if lines:
-        shown = ", ".join(map(str, lines[:20])) + (", ..." if len(lines) > 20 else "")
-        print(f"{args.file}: not one sentence per line at line {shown}; "
-              f"run `python3 scripts/sources_format.py --write {args.file}`")
-        return 1
-    return 0
+    if args.file is not None:
+        targets = [args.file]
+    else:
+        targets, disc_errors = discover_sources_files(root=ROOT)
+        if disc_errors:
+            for err in disc_errors:
+                print(err, file=sys.stderr)
+            return 1
+    exit_code = 0
+    for target in targets:
+        text = target.read_text(encoding="utf-8")
+        if args.write:
+            formatted = canonical(text)
+            if formatted != text:
+                target.write_text(formatted, encoding="utf-8")
+            continue
+        lines = unformatted(text)
+        if lines:
+            shown = ", ".join(map(str, lines[:20])) + (", ..." if len(lines) > 20 else "")
+            print(f"{target}: not one sentence per line at line {shown}; "
+                  f"run `python3 scripts/sources_format.py --write {target}`")
+            exit_code = 1
+    return exit_code
 
 
 if __name__ == "__main__":
