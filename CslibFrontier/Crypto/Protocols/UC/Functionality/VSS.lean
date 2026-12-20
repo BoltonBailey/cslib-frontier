@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatch
-import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Ideal `n`-party single-dealer Verifiable Secret Sharing functionality `fvss`
@@ -367,43 +367,32 @@ private abbrev VSSStepRel {n : ℕ} {S : Type} (dealer : Fin n) :
 private theorem vssStepRel_onInput {n : ℕ} {S : Type} (dealer i : Fin n) (x : VSSInput S)
     (s : VSSState n S) : VSSStepRel dealer s (s.onInput dealer i x).2 := by
   rcases s with ⟨cor, sub, out, ho, reqs, ddel, odel⟩
-  cases x with
-  | deal m =>
-    dsimp only [VSSState.onInput]
-    split_ifs with h
+  cases x <;> dsimp only [VSSState.onInput]
+  · split_ifs with h
     · exact SubmitLatchRel.submit Iff.rfl h.2.1 rfl
     · exact SubmitLatchRel.refl _ _ _ _
-  | openReq =>
-    dsimp only [VSSState.onInput]
-    rcases out with _ | _ | _ <;> try exact SubmitLatchRel.refl _ _ _ _
-    dsimp only; split_ifs <;> exact SubmitLatchRel.of_eq Iff.rfl rfl rfl
-  | poll => exact SubmitLatchRel.refl _ _ _ _
+  · rcases out with _ | _ | _ <;> try exact SubmitLatchRel.refl _ _ _ _
+    dsimp only
+    split_ifs <;> exact SubmitLatchRel.of_eq Iff.rfl rfl rfl
+  · exact SubmitLatchRel.refl _ _ _ _
 
 private theorem vssStepRel_onBackdoor {n : ℕ} {S L : Type} (dealer : Fin n) (leak : S → L)
     (q : VSSBackQ n S) (s : VSSState n S) : VSSStepRel dealer s (s.onBackdoor dealer leak q).2 := by
   rcases s with ⟨cor, sub, out, ho, reqs, ddel, odel⟩
-  cases q with
-  | poll => exact SubmitLatchRel.refl _ _ _ _
-  | finalizeDeal =>
-    dsimp only [VSSState.onBackdoor]
-    cases sub with
-    | none => exact SubmitLatchRel.refl _ _ _ _
-    | some m =>
-      split_ifs with h
+  cases q <;> dsimp only [VSSState.onBackdoor]
+  · exact SubmitLatchRel.refl _ _ _ _
+  · rcases sub with _ | m
+    · exact SubmitLatchRel.refl _ _ _ _
+    · split_ifs with h
       · exact SubmitLatchRel.finalize Iff.rfl rfl h.2 rfl rfl
       · exact SubmitLatchRel.refl _ _ _ _
-  | corruptDeal v =>
-    dsimp only [VSSState.onBackdoor]
-    split_ifs with h
+  · split_ifs with h
     · exact SubmitLatchRel.corruptLatch Iff.rfl (fun hn => hn h.1) h.2 rfl
     · exact SubmitLatchRel.refl _ _ _ _
-  | deliverDeal i =>
-    dsimp only [VSSState.onBackdoor]
+  · split_ifs <;> exact SubmitLatchRel.of_eq Iff.rfl rfl rfl
+  · rcases out with _ | _ | _ <;> try exact SubmitLatchRel.refl _ _ _ _
+    dsimp only
     split_ifs <;> exact SubmitLatchRel.of_eq Iff.rfl rfl rfl
-  | deliverOpen i =>
-    dsimp only [VSSState.onBackdoor]
-    rcases out with _ | _ | _ <;> try exact SubmitLatchRel.refl _ _ _ _
-    dsimp only; split_ifs <;> exact SubmitLatchRel.of_eq Iff.rfl rfl rfl
 
 private theorem vssStepRel_runFrom {n : ℕ} {S L α : Type} (dealer : Fin n) (leak : S → L)
     (κ : ℕ) (C : Finset (Fin n)) (prog : VSSProg n S L α) (s : VSSState n S)
@@ -425,17 +414,14 @@ private theorem outcome_of_partyView_eq_some {n : ℕ} {S : Type} {i : Fin n} {s
     | .aborted => s.dealOutcome = some none
     | .reconstructed v => s.dealOutcome = some (some v) := by
   dsimp only [VSSState.partyView] at h
-  cases ho : s.dealOutcome with
-  | none => rw [ho] at h; cases h
-  | some w =>
-    cases w with
-    | none =>
-      rw [ho] at h; dsimp only at h; split_ifs at h
-      cases h; rfl
-    | some m =>
-      rw [ho] at h; dsimp only at h; split_ifs at h
-      · cases h; rfl
-      · cases h; exact ⟨m, rfl⟩
+  rcases ho : s.dealOutcome with _ | _ | m <;> simp only [ho] at h
+  · cases h
+  · split_ifs at h
+    cases h
+    rfl
+  · split_ifs at h <;> cases h
+    · rfl
+    · exact ⟨m, rfl⟩
 
 /-- Deal-phase consistency of `fvss`: for every static corruption set `C` (including `dealer ∈ C`),
 once any party receives `.aborted` on `poll`, no party at any subsequent reachable state can
@@ -446,14 +432,13 @@ theorem fvss_deal_consistency {n : ℕ} {S L α : Type} (dealer : Fin n) (leak :
       ((corruptRouter C ((fvss n dealer S L leak).toProtocol κ C)).runFrom prog s₁)).support)
     {i j : Fin n} (hab : s₁.partyView i = some .aborted) :
     s₂.partyView j ≠ some .dealt ∧ ∀ v, s₂.partyView j ≠ some (.reconstructed v) := by
-  have hrel := vssStepRel_runFrom dealer leak κ C prog s₁ hx
   have ho₂ : s₂.dealOutcome = some none :=
-    hrel.outcome_mono none (outcome_of_partyView_eq_some hab)
-  refine ⟨fun h => ?_, fun v h => ?_⟩
-  · obtain ⟨w, hw⟩ := outcome_of_partyView_eq_some h
-    rw [ho₂] at hw; cases hw
-  · have hw := outcome_of_partyView_eq_some h
-    rw [ho₂] at hw; cases hw
+    (vssStepRel_runFrom dealer leak κ C prog s₁ hx).outcome_mono none
+      (outcome_of_partyView_eq_some hab)
+  refine ⟨fun h => ?_, fun _ h => ?_⟩
+  · obtain ⟨_, hw⟩ := outcome_of_partyView_eq_some h
+    cases ho₂.symm.trans hw
+  · cases ho₂.symm.trans (outcome_of_partyView_eq_some h)
 
 /-- Agreement of `fvss`: for every static corruption set `C` (including `dealer ∈ C`), if party `i`
 receives `.reconstructed v₁` at state `s₁` and party `j` receives `.reconstructed v₂` at any state
@@ -464,11 +449,10 @@ theorem fvss_agreement {n : ℕ} {S L α : Type} (dealer : Fin n) (leak : S → 
       ((corruptRouter C ((fvss n dealer S L leak).toProtocol κ C)).runFrom prog s₁)).support)
     {i j : Fin n} {v₁ v₂ : S} (h₁ : s₁.partyView i = some (.reconstructed v₁))
     (h₂ : s₂.partyView j = some (.reconstructed v₂)) :
-    v₁ = v₂ := by
-  have hrel := vssStepRel_runFrom dealer leak κ C prog s₁ hx
-  have h1 := hrel.outcome_mono (some v₁) (outcome_of_partyView_eq_some h₁)
-  have h2 := outcome_of_partyView_eq_some h₂
-  exact Option.some.inj (Option.some.inj (h1.symm.trans h2))
+    v₁ = v₂ :=
+  Option.some.inj (Option.some.inj
+    (((vssStepRel_runFrom dealer leak κ C prog s₁ hx).outcome_mono (some v₁)
+      (outcome_of_partyView_eq_some h₁)).symm.trans (outcome_of_partyView_eq_some h₂)))
 
 /-- Binding / commitment of `fvss`: for every static corruption set `C` (including `dealer ∈ C`),
 once any party `i` receives `.dealt` at state `s₁`, a unique secret `v` is already locked in
@@ -482,14 +466,12 @@ theorem fvss_binding {n : ℕ} {S L α : Type} (dealer : Fin n) (leak : S → L)
     ∃ v, s₁.dealOutcome = some (some v) ∧
       (∀ j, s₂.partyView j ≠ some .aborted) ∧
       (∀ j w, s₂.partyView j = some (.reconstructed w) → w = v) := by
-  have hrel := vssStepRel_runFrom dealer leak κ C prog s₁ hx
   obtain ⟨v, hv⟩ := outcome_of_partyView_eq_some hdealt
-  have hv₂ : s₂.dealOutcome = some (some v) := hrel.outcome_mono (some v) hv
-  refine ⟨v, hv, fun j hab => ?_, fun j w hw => ?_⟩
-  · have hno := outcome_of_partyView_eq_some hab
-    rw [hv₂] at hno; cases hno
-  · have hw' := outcome_of_partyView_eq_some hw
-    exact Option.some.inj (Option.some.inj (hw'.symm.trans hv₂))
+  have hv₂ : s₂.dealOutcome = some (some v) :=
+    (vssStepRel_runFrom dealer leak κ C prog s₁ hx).outcome_mono (some v) hv
+  exact ⟨v, hv, fun _ hab => (by cases hv₂.symm.trans (outcome_of_partyView_eq_some hab)),
+    fun _ _ hw =>
+      Option.some.inj (Option.some.inj ((outcome_of_partyView_eq_some hw).symm.trans hv₂))⟩
 
 private theorem fvss_validity_of_latch {n : ℕ} {S L α : Type} (dealer : Fin n) (leak : S → L)
     (κ : ℕ) (C : Finset (Fin n)) (prog : VSSProg n S L α) {s₁ s₂ : VSSState n S} {a : α}
@@ -499,11 +481,10 @@ private theorem fvss_validity_of_latch {n : ℕ} {S L α : Type} (dealer : Fin n
     VSSStepRel dealer s₁ s₂ ∧ (∀ i, s₂.partyView i ≠ some .aborted) ∧
       (∀ i v, s₂.partyView i = some (.reconstructed v) → s₂.submitted = some v) := by
   have hrel := vssStepRel_runFrom dealer leak κ C prog s₁ hx
-  refine ⟨hrel, fun i hab => ?_, fun i v hv => ?_⟩
-  · obtain ⟨_, _, hnone⟩ := hrel.honest_outcome_of_none hd hout (outcome_of_partyView_eq_some hab)
-    cases hnone
-  · obtain ⟨m, hsub, hmv⟩ := hrel.honest_outcome_of_none hd hout (outcome_of_partyView_eq_some hv)
-    rw [Option.some.inj hmv]; exact hsub
+  refine ⟨hrel, fun _ hab => ?_, fun _ _ hv => ?_⟩
+  · cases (hrel.honest_outcome_of_none hd hout (outcome_of_partyView_eq_some hab)).choose_spec.2
+  · obtain ⟨_, hsub, hmv⟩ := hrel.honest_outcome_of_none hd hout (outcome_of_partyView_eq_some hv)
+    exact Option.some.inj hmv ▸ hsub
 
 /-- Honest-dealer validity of `fvss` from initialization: when `dealer ∉ C`, along any execution
 starting from `{ corrupt := C }`, no party ever receives `.aborted`, and every party receiving
@@ -595,12 +576,10 @@ private theorem vss_onBackdoor_deliverOpen_of_not_honestOpen {n : ℕ} {S L : Ty
     (dealer : Fin n) (leak : S → L) (i : Fin n) {s : VSSState n S} (h : s.honestOpen = false) :
     s.onBackdoor dealer leak (.deliverOpen i) = (.ack, s) := by
   dsimp only [VSSState.onBackdoor]
-  cases s.dealOutcome with
-  | none => rfl
-  | some v =>
-    cases v with
-    | none => rfl
-    | some _ => simp only [h, Bool.false_eq_true, false_and, ↓reduceIte]
+  rcases s.dealOutcome with _ | _ | _
+  · rfl
+  · rfl
+  · simp only [h, Bool.false_eq_true, false_and, ↓reduceIte]
 
 private theorem vssDealEquiv_onInput {n : ℕ} {S L : Type} {C : Finset (Fin n)} {leak : S → L}
     {s₁ s₂ : VSSState n S} (h : VSSDealEquiv C leak s₁ s₂) (dealer i : Fin n) (x : VSSInput S)
@@ -609,10 +588,8 @@ private theorem vssDealEquiv_onInput {n : ℕ} {S L : Type} {C : Finset (Fin n)}
       VSSDealEquiv C leak (s₁.onInput dealer i x).2 (s₂.onInput dealer i x).2 := by
   cases x with
   | deal m =>
-    have hsubN := vssDealEquiv_submitted_isNone h
-    have houtN := vssDealEquiv_outcome_isNone h
     dsimp only [VSSState.onInput]
-    rw [hsubN, houtN]
+    rw [vssDealEquiv_submitted_isNone h, vssDealEquiv_outcome_isNone h]
     split_ifs
     · exact ⟨rfl, ⟨h.corrupt₁, h.corrupt₂, h.honestOpen₁, h.honestOpen₂, rfl,
         h.dealOutcome_shape, h.openReqs_eq, h.dealtDelivered_eq,
@@ -621,16 +598,16 @@ private theorem vssDealEquiv_onInput {n : ℕ} {S L : Type} {C : Finset (Fin n)}
   | openReq =>
     have hiC : i ∈ C := hx rfl
     dsimp only [VSSState.onInput]
-    rcases vssDealEquiv_outcome_cases h with ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩ | ⟨v₁, v₂, h₁, h₂⟩
-    · rw [h₁, h₂]; exact ⟨rfl, h⟩
-    · rw [h₁, h₂]; exact ⟨rfl, h⟩
+    rcases vssDealEquiv_outcome_cases h with ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩ | ⟨_, _, h₁, h₂⟩
+    · rw [h₁, h₂]
+      exact ⟨rfl, h⟩
+    · rw [h₁, h₂]
+      exact ⟨rfl, h⟩
     · rw [h₁, h₂, h.corrupt₁, h.corrupt₂, h.dealtDelivered_eq]
-      dsimp only
       simp only [hiC, not_true_eq_false, ↓reduceIte]
       split_ifs
-      · exact ⟨rfl, ⟨rfl, rfl, h.honestOpen₁, h.honestOpen₂,
-          h.submitted_leak, rfl, congrArg (insert i) h.openReqs_eq, rfl,
-          h.openDelivered₁, h.openDelivered₂⟩⟩
+      · exact ⟨rfl, ⟨rfl, rfl, h.honestOpen₁, h.honestOpen₂, h.submitted_leak, rfl,
+          congrArg (insert i) h.openReqs_eq, rfl, h.openDelivered₁, h.openDelivered₂⟩⟩
       · exact ⟨rfl, h⟩
   | poll => exact ⟨vssDealEquiv_partyView h i, h⟩
 
@@ -646,39 +623,29 @@ private theorem vssDealEquiv_onBackdoor {n : ℕ} {S L : Type} {C : Finset (Fin 
       h.honestOpen₂, h.openReqs_eq, h.dealtDelivered_eq, h.openDelivered₁, h.openDelivered₂,
       Bool.false_eq_true, ↓reduceIte]
   | finalizeDeal =>
-    have houtN := vssDealEquiv_outcome_isNone h
     have hsl := h.submitted_leak
     dsimp only [VSSState.onBackdoor]
-    rcases h₁ : s₁.submitted with _ | m₁ <;> rcases h₂ : s₂.submitted with _ | m₂
-    · exact ⟨rfl, h⟩
-    · rw [h₁, h₂] at hsl; cases hsl
-    · rw [h₁, h₂] at hsl; cases hsl
-    · rw [h.corrupt₁, h.corrupt₂, houtN]
-      dsimp only
-      split_ifs
-      · exact ⟨rfl, ⟨rfl, rfl, h.honestOpen₁, h.honestOpen₂,
-          by simpa only [h₁, h₂] using h.submitted_leak, rfl,
-          h.openReqs_eq, h.dealtDelivered_eq, h.openDelivered₁, h.openDelivered₂⟩⟩
-      · exact ⟨rfl, h⟩
+    rcases h₁ : s₁.submitted with _ | m₁ <;> rcases h₂ : s₂.submitted with _ | m₂ <;>
+      first | exact ⟨rfl, h⟩ | simp [h₁, h₂] at hsl
+    rw [h.corrupt₁, h.corrupt₂, vssDealEquiv_outcome_isNone h]
+    dsimp only
+    split_ifs <;> first | exact ⟨rfl, h⟩ | exact ⟨rfl, ⟨rfl, rfl, h.honestOpen₁, h.honestOpen₂,
+      by simpa only [h₁, h₂] using h.submitted_leak, rfl, h.openReqs_eq,
+      h.dealtDelivered_eq, h.openDelivered₁, h.openDelivered₂⟩⟩
   | corruptDeal v =>
-    have houtN := vssDealEquiv_outcome_isNone h
     dsimp only [VSSState.onBackdoor]
-    rw [h.corrupt₁, h.corrupt₂, houtN]
-    split_ifs
-    · exact ⟨rfl, ⟨rfl, rfl, h.honestOpen₁, h.honestOpen₂,
-        h.submitted_leak, rfl, h.openReqs_eq, h.dealtDelivered_eq,
-        h.openDelivered₁, h.openDelivered₂⟩⟩
-    · exact ⟨rfl, h⟩
+    rw [h.corrupt₁, h.corrupt₂, vssDealEquiv_outcome_isNone h]
+    split_ifs <;> first | exact ⟨rfl, h⟩ | exact ⟨rfl, ⟨rfl, rfl, h.honestOpen₁, h.honestOpen₂,
+      h.submitted_leak, rfl, h.openReqs_eq, h.dealtDelivered_eq,
+      h.openDelivered₁, h.openDelivered₂⟩⟩
   | deliverDeal i =>
     have hoSome : s₁.dealOutcome.isSome = s₂.dealOutcome.isSome := by
       simpa only [Option.isSome_map] using congrArg Option.isSome h.dealOutcome_shape
     dsimp only [VSSState.onBackdoor]
     rw [hoSome]
-    split_ifs
-    · exact ⟨rfl, ⟨h.corrupt₁, h.corrupt₂, h.honestOpen₁, h.honestOpen₂, h.submitted_leak,
-        h.dealOutcome_shape, h.openReqs_eq, congrArg (insert i) h.dealtDelivered_eq,
-        h.openDelivered₁, h.openDelivered₂⟩⟩
-    · exact ⟨rfl, h⟩
+    split_ifs <;> first | exact ⟨rfl, h⟩ | exact ⟨rfl, ⟨h.corrupt₁, h.corrupt₂, h.honestOpen₁,
+      h.honestOpen₂, h.submitted_leak, h.dealOutcome_shape, h.openReqs_eq,
+      congrArg (insert i) h.dealtDelivered_eq, h.openDelivered₁, h.openDelivered₂⟩⟩
   | deliverOpen i =>
     rw [vss_onBackdoor_deliverOpen_of_not_honestOpen dealer leak i h.honestOpen₁,
       vss_onBackdoor_deliverOpen_of_not_honestOpen dealer leak i h.honestOpen₂]
@@ -702,36 +669,14 @@ theorem fvss_deal_privacy {n : ℕ} {S L α : Type} (dealer : Fin n) (leak : S �
       (({ corrupt := C } : VSSState n S).onInput dealer dealer (.deal s₂)).2 := by
     simp only [VSSState.onInput, Option.isNone_none, and_self, ↓reduceIte]
     exact ⟨rfl, rfl, rfl, rfl, congrArg some hleak, rfl, rfl, rfl, rfl, rfl⟩
-  refine Machine.runFrom_intertwine
-    (corruptRouter C ((fvss n dealer S L leak).toProtocol κ C))
-    (corruptRouter C ((fvss n dealer S L leak).toProtocol κ C))
-    (NoHonestOpenReq C) (VSSDealEquiv C leak) prog hnoOpen _ _ hinit
-    (pure ∘ Prod.fst) (pure ∘ Prod.fst) (fun _ _ _ _ => rfl) ?_
-  intro q st₁ st₂ k₁ k₂ hq hR hcont
-  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | bq⟩
-  · by_cases hi : i ∈ C
-    · uc_norm [corruptRouter_handle_inl_of_mem C _ hi]
-      exact hcont none st₁ st₂ hR
-    · have hst := vssDealEquiv_onInput hR dealer i x fun heq => by subst heq; exact hq
-      uc_norm [corruptRouter_handle_inl_of_notMem C _ hi, IdealFunctionality.toProtocol, fvss,
-        StateT.run]
-      have h := hcont (st₁.onInput dealer i x).1 _ _ hst.2
-      conv_rhs at h => rw [hst.1]
-      exact h
-  · by_cases hi : i ∈ C
-    · have hst := vssDealEquiv_onInput hR dealer i x fun _ => hi
-      uc_norm [corruptRouter_handle_inr_inl_of_mem C _ hi, IdealFunctionality.toProtocol, fvss]
-      uc_norm [StateT.run]
-      have h := hcont (.inl (st₁.onInput dealer i x).1) _ _ hst.2
-      conv_rhs at h => rw [hst.1]
-      exact h
-    · uc_norm [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-      exact hcont (.inl none) st₁ st₂ hR
-  · have hst := vssDealEquiv_onBackdoor hR dealer bq
-    uc_norm [corruptRouter_handle_inr_inr, IdealFunctionality.toProtocol, fvss]
-    uc_norm [StateT.run]
-    have h := hcont (.inr (st₁.onBackdoor dealer leak bq).1) _ _ hst.2
-    conv_rhs at h => rw [hst.1]
-    exact h
+  exact corruptRouter_ideal_runFrom_intertwine_of_pure
+    (fvss n dealer S L leak) (fvss n dealer S L leak) κ C
+    (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+    (fun q => NoHonestOpenReq C (.inl q)) (fun _ => True) (VSSDealEquiv C leak)
+    (fun i x _ _ _ hq hR => vssDealEquiv_onInput hR dealer i x fun heq => by subst heq; exact hq)
+    (fun i x _ _ hi _ hR => vssDealEquiv_onInput hR dealer i x fun _ => hi)
+    (fun bq _ _ _ hR => vssDealEquiv_onBackdoor hR dealer bq)
+    prog (hnoOpen.mono fun q hq => by rcases q with _ | _ <;> exact hq)
+    _ _ hinit (pure ∘ Prod.fst) (pure ∘ Prod.fst) (fun _ _ _ _ => rfl)
 
 end Cslib.Crypto.Protocols.UC

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Foundations.Data.List.LookupUpdate
-import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 
@@ -338,13 +338,11 @@ theorem mem_of_lookupAttestVerify {tbl : List (Bool × QuoteStatement × List Bo
   induction tbl with
   | nil => simp at h
   | cons entry tbl ih =>
-    obtain ⟨ok₀, stmt₀, quote₀⟩ := entry
+    rcases entry with ⟨ok₀, stmt₀, quote₀⟩
     simp only [lookupAttestVerify_cons] at h
-    split at h
-    · rename_i hc
-      obtain ⟨rfl, rfl⟩ := hc
-      cases h
-      exact List.mem_cons.2 (Or.inl rfl)
+    split_ifs at h with hc
+    · rcases hc with ⟨rfl, rfl⟩
+      exact List.mem_cons.2 (Or.inl (by cases h; rfl))
     · exact List.mem_cons.2 (Or.inr (ih h))
 
 /-- Pull-model consistency guard for `deliverQuote`. -/
@@ -382,17 +380,14 @@ theorem AttestState.verdict_spec (s : AttestState) (stmt : QuoteStatement) (quot
   by_cases h1 : hasQuotedPair s.quoteLog stmt quote = true
   · exact Or.inl ⟨hasQuotedPair_iff.1 h1, by simp [AttestState.verdict, h1]⟩
   · by_cases h2 : s.hostCorrupt = false ∧ hasQuotedStmt s.quoteLog stmt = false
-    · refine Or.inr (Or.inl ⟨h2.1, fun q' hm => ?_, by simp [AttestState.verdict, h1, h2]⟩)
-      have hs := hasQuotedStmt_iff.2 ⟨q', hm⟩
-      rw [h2.2] at hs
-      cases hs
+    · exact Or.inr (Or.inl ⟨h2.1, fun q' hm => by
+        simpa [h2.2] using hasQuotedStmt_iff.2 ⟨q', hm⟩, by simp [AttestState.verdict, h1, h2]⟩)
     · refine Or.inr (Or.inr ⟨fun hm => h1 (hasQuotedPair_iff.2 hm), fun hc => ?_, ?_⟩)
       · cases hm : hasQuotedStmt s.quoteLog stmt
         · exact absurd ⟨hc, hm⟩ h2
         · exact hasQuotedStmt_iff.1 hm
-      · cases hl : lookupAttestVerify s.verifyTable stmt quote with
-        | none => exact Or.inr ⟨rfl, by simp [AttestState.verdict, h1, h2, hl]⟩
-        | some b => exact Or.inl ⟨b, rfl, by simp [AttestState.verdict, h1, h2, hl]⟩
+      · cases hl : lookupAttestVerify s.verifyTable stmt quote <;>
+          simp [AttestState.verdict, h1, h2, hl]
 
 /-- **Ideal quote unforgeability:** with an honest hardware platform (`hostCorrupt = false`) and no
 honest quote for `stmt`, `AttestState.verdict` unconditionally returns `false`. -/
@@ -629,92 +624,60 @@ abbrev fattNoCounter : IdealFunctionality 2 AttestInput AttestOutput AttestBackQ
     split <;> rfl
   | _ => rfl
 
+private theorem AttestSlots.onHost_enclaves_mono (checkEpoch : Bool) (p : AttestSlots)
+    (x : AttestInput) (e : List Bool) {r₀ : EnclaveRecord} (hr : p.getEnclave e = some r₀) :
+    ∃ r₁, (p.onHost checkEpoch x).2.getEnclave e = some r₁ ∧ r₁.prog = r₀.prog ∧
+      r₀.epoch ≤ r₁.epoch ∧ (r₁.epoch = r₀.epoch → r₁.sealed = r₀.sealed) := by
+  have hsame : ∃ r₁, p.getEnclave e = some r₁ ∧ r₁.prog = r₀.prog ∧
+      r₀.epoch ≤ r₁.epoch ∧ (r₁.epoch = r₀.epoch → r₁.sealed = r₀.sealed) :=
+    ⟨r₀, hr, rfl, le_rfl, fun _ => rfl⟩
+  cases x with
+  | install eid prog =>
+    cases hget : p.getEnclave eid with
+    | some r => simpa [AttestSlots.onHost_install_some _ _ _ _ r hget] using hsame
+    | none =>
+      have hne : e ≠ eid := fun h => Option.some_ne_none _ (hr.symm.trans (h ▸ hget))
+      simpa [AttestSlots.onHost_install_none _ _ _ _ hget, hne] using hsame
+  | attest eid _ _ =>
+    dsimp only [AttestSlots.onHost]
+    cases p.getEnclave eid <;> dsimp only <;> (try split_ifs) <;> exact hsame
+  | sealState eid payload =>
+    cases hget : p.getEnclave eid with
+    | none => simpa [AttestSlots.onHost_sealState_none _ _ _ _ hget] using hsame
+    | some r =>
+      rw [AttestSlots.onHost_sealState_some _ _ _ _ r hget]
+      rcases eq_or_ne e eid with rfl | he
+      · obtain rfl := Option.some.inj (hget.symm.trans hr)
+        exact ⟨{ r with epoch := r.epoch + 1, sealed := some payload },
+          by simp [AttestSlots.getEnclave, AttestSlots.setEnclave], rfl,
+          Nat.le_succ _, fun heq => by simp at heq⟩
+      · simpa [AttestSlots.getEnclave, AttestSlots.setEnclave, he] using hsame
+  | unsealState _ _ => simpa [AttestSlots.onHost_unsealState_snd] using hsame
+  | _ => exact hsame
+
 /-- **Write-once measured boot (party inputs):** once `eid` is installed with `r.prog`, no
 subsequent party input can unregister it or overwrite `prog`. -/
 theorem AttestState.prog_eq_of_onInputWith (checkEpoch : Bool) (i : Fin 2) (x : AttestInput)
     {s : AttestState} {eid : List Bool} {r : EnclaveRecord} (h : s.getEnclave eid = some r) :
     ∃ r', (fattOnInputWith checkEpoch i x s).2.getEnclave eid = some r' ∧ r'.prog = r.prog := by
-  revert i
-  refine Fin.forall_fin_two.2 ⟨?_, ?_⟩
-  · change ∃ r', (s.toAttestSlots.onHost checkEpoch x).2.getEnclave eid = some r' ∧
-      r'.prog = r.prog
-    cases x with
-    | install eid' prog =>
-      cases h' : s.toAttestSlots.getEnclave eid' with
-      | none =>
-        have hne : eid ≠ eid' := fun heq => by
-          rw [heq] at h
-          exact absurd (h.symm.trans h') (Option.some_ne_none _)
-        exact ⟨r, by simp [AttestSlots.onHost_install_none _ _ _ _ h', hne, h], rfl⟩
-      | some r₀ =>
-        exact ⟨r, by simp [AttestSlots.onHost_install_some _ _ _ _ r₀ h', h], rfl⟩
-    | attest eid' _ _ =>
-      dsimp only [AttestSlots.onHost]
-      cases s.toAttestSlots.getEnclave eid' with
-      | none => exact ⟨r, h, rfl⟩
-      | some _ =>
-        dsimp only
-        split_ifs <;> exact ⟨r, h, rfl⟩
-    | sealState eid' payload =>
-      cases h' : s.toAttestSlots.getEnclave eid' with
-      | none => exact ⟨r, by simp [AttestSlots.onHost_sealState_none _ _ _ _ h', h], rfl⟩
-      | some r₀ =>
-        rw [AttestSlots.onHost_sealState_some _ _ _ _ r₀ h']
-        by_cases heq : eid = eid'
-        · subst heq
-          obtain rfl := Option.some.inj (h.symm.trans h')
-          exact ⟨{ r with epoch := r.epoch + 1, sealed := some payload },
-            by simp [AttestSlots.getEnclave, AttestSlots.setEnclave], rfl⟩
-        · exact ⟨r, by
-            change (s.toAttestSlots.setEnclave eid' _).getEnclave eid = some r
-            simp [heq, h], rfl⟩
-    | unsealState eid' blob =>
-      rw [AttestSlots.onHost_unsealState_snd]
-      exact ⟨r, h, rfl⟩
-    | _ => exact ⟨r, h, rfl⟩
-  · refine ⟨r, ?_, rfl⟩
-    change (s.toAttestSlots.onVerifier x).2.getEnclave eid = some r
-    simpa [AttestSlots.getEnclave] using h
+  fin_cases i
+  · obtain ⟨r', hr', hprog, -, -⟩ := s.toAttestSlots.onHost_enclaves_mono checkEpoch x eid h
+    exact ⟨r', hr', hprog⟩
+  · exact ⟨r, by simpa [fattOnInputWith, AttestSlots.getEnclave] using h, rfl⟩
 
 /-- **Monotonic epoch counter (party inputs):** every party input leaves `enclaveEpoch eid`
 nondecreasing. -/
 theorem AttestState.epoch_le_of_onInputWith (checkEpoch : Bool) (i : Fin 2) (x : AttestInput)
     (s : AttestState) (eid : List Bool) :
     s.enclaveEpoch eid ≤ (fattOnInputWith checkEpoch i x s).2.enclaveEpoch eid := by
-  revert i
-  refine Fin.forall_fin_two.2 ⟨?_, ?_⟩
-  · change s.enclaveEpoch eid ≤ (s.toAttestSlots.onHost checkEpoch x).2.enclaveEpoch eid
-    cases x with
-    | install eid' prog =>
-      cases h' : s.toAttestSlots.getEnclave eid' with
-      | none =>
-        rw [AttestSlots.onHost_install_none _ _ _ _ h', AttestSlots.enclaveEpoch_setEnclave]
-        by_cases heq : eid = eid'
-        · subst heq
-          simp [AttestSlots.enclaveEpoch, h']
-        · simp [heq]
-      | some r₀ => rw [AttestSlots.onHost_install_some _ _ _ _ r₀ h']
-    | attest eid' _ _ =>
-      dsimp only [AttestSlots.onHost]
-      cases s.toAttestSlots.getEnclave eid' with
-      | none => exact le_rfl
-      | some _ =>
-        dsimp only
-        split_ifs <;> exact le_rfl
-    | sealState eid' payload =>
-      cases h' : s.toAttestSlots.getEnclave eid' with
-      | none => rw [AttestSlots.onHost_sealState_none _ _ _ _ h']
-      | some r₀ =>
-        rw [AttestSlots.onHost_sealState_some _ _ _ _ r₀ h']
-        change s.toAttestSlots.enclaveEpoch eid ≤
-          (s.toAttestSlots.setEnclave eid' _).enclaveEpoch eid
-        rw [AttestSlots.enclaveEpoch_setEnclave]
-        by_cases heq : eid = eid'
-        · subst heq
-          simp [AttestSlots.enclaveEpoch, h']
-        · simp [heq]
-    | unsealState eid' blob => rw [AttestSlots.onHost_unsealState_snd]
-    | _ => exact le_rfl
+  fin_cases i
+  · cases hget : s.toAttestSlots.getEnclave eid with
+    | none =>
+      simp only [AttestSlots.enclaveEpoch, hget]
+      exact Nat.zero_le _
+    | some r₀ =>
+      obtain ⟨r₁, hr₁, -, hle, -⟩ := s.toAttestSlots.onHost_enclaves_mono checkEpoch x eid hget
+      simpa [fattOnInputWith, AttestSlots.enclaveEpoch, hget, hr₁] using hle
   · simp [fattOnInputWith, AttestSlots.enclaveEpoch, AttestSlots.getEnclave]
 
 /-- **Strict epoch advance on `sealState`:** sealing on an installed enclave strictly increases its
@@ -725,15 +688,11 @@ theorem AttestState.epoch_lt_after_seal (checkEpoch : Bool) (eid payload : List 
       s.enclaveEpoch eid <
         (fattOnInputWith checkEpoch 0 (.sealState eid payload) s).2.enclaveEpoch eid := by
   intro hne
-  cases h : s.toAttestSlots.getEnclave eid with
-  | none => exact (hne h).elim
-  | some r =>
-    change s.toAttestSlots.enclaveEpoch eid <
-      (s.toAttestSlots.onHost checkEpoch (.sealState eid payload)).2.enclaveEpoch eid
-    rw [AttestSlots.onHost_sealState_some _ _ _ _ r h]
-    change s.toAttestSlots.enclaveEpoch eid < (s.toAttestSlots.setEnclave eid _).enclaveEpoch eid
-    rw [AttestSlots.enclaveEpoch_setEnclave]
-    simp [AttestSlots.enclaveEpoch, h]
+  rcases h : s.toAttestSlots.getEnclave eid with _ | r
+  · exact (hne h).elim
+  · simp only [fattOnInputWith, AttestSlots.onInput_zero,
+      AttestSlots.onHost_sealState_some _ _ _ _ r h, AttestSlots.enclaveEpoch, h]
+    simp [AttestSlots.getEnclave, AttestSlots.setEnclave]
 
 /-- **Monotonic epoch counter (backdoor):** backdoor queries preserve every enclave's epoch. -/
 theorem AttestState.epoch_le_of_onBackdoor (q : AttestBackQ) (s : AttestState) (eid : List Bool) :
@@ -808,63 +767,54 @@ private theorem AttestState.Inv.of_enclaves_update {s : AttestState} (h : s.Inv)
 /-- Every party input preserves `AttestState.Inv`. -/
 theorem AttestState.Inv.onInputWith {s : AttestState} (h : s.Inv) (checkEpoch : Bool)
     (i : Fin 2) (x : AttestInput) : (fattOnInputWith checkEpoch i x s).2.Inv := by
-  revert i
-  refine Fin.forall_fin_two.2 ⟨?_, ?_⟩
+  fin_cases i
   · change ({ s with toAttestSlots := (s.toAttestSlots.onHost checkEpoch x).2 } : AttestState).Inv
+    have hmono := s.toAttestSlots.onHost_enclaves_mono checkEpoch x
     cases x with
-    | install eid prog =>
-      cases hget : s.toAttestSlots.getEnclave eid with
-      | some r₀ =>
-        rw [AttestSlots.onHost_install_some _ _ _ _ r₀ hget]
-        exact h
-      | none =>
-        rw [AttestSlots.onHost_install_none _ _ _ _ hget]
-        refine h.of_enclaves_update rfl (fun e r₀ hr => ?_) (fun _ hb => Or.inl hb)
-        have hne : e ≠ eid := fun heq => Option.some_ne_none _ (hr.symm.trans (heq ▸ hget))
-        exact ⟨r₀, by simp [hne, hr], rfl, le_rfl, fun _ => rfl⟩
     | attest eid inp out =>
       dsimp only [AttestSlots.onHost]
-      cases hget : s.toAttestSlots.getEnclave eid with
-      | none => exact h
-      | some r =>
-        dsimp only
+      rcases hget : s.toAttestSlots.getEnclave eid with _ | r
+      · exact h
+      · dsimp only
         split_ifs
         · exact ⟨fun _ hp => ⟨r, Option.some.inj hp ▸ hget, Option.some.inj hp ▸ rfl⟩,
             h.quotedInstalled, h.sealedConsistent, h.rejected, h.accepted⟩
         · exact h
     | sealState eid payload =>
-      cases hget : s.toAttestSlots.getEnclave eid with
-      | none =>
-        rw [AttestSlots.onHost_sealState_none _ _ _ _ hget]
-        exact h
-      | some r =>
-        rw [AttestSlots.onHost_sealState_some _ _ _ _ r hget]
-        refine h.of_enclaves_update rfl (fun e r₀ hr => ?_) (fun b hb => ?_)
-        · by_cases he : e = eid
-          · subst he
-            obtain rfl := Option.some.inj (hget.symm.trans hr)
-            exact ⟨{ r with epoch := r.epoch + 1, sealed := some payload },
-              by simp [AttestSlots.getEnclave, AttestSlots.setEnclave], rfl,
-              Nat.le_succ _, fun heq => by simp at heq⟩
-          · exact ⟨r₀, by simpa [AttestSlots.getEnclave, AttestSlots.setEnclave, he] using hr, rfl,
-              le_rfl, fun _ => rfl⟩
-        · rcases List.mem_cons.1 hb with rfl | hold
-          · exact Or.inr ⟨{ r with epoch := r.epoch + 1, sealed := some payload },
-              by simp [AttestSlots.getEnclave, AttestSlots.setEnclave], rfl,
-              Nat.succ_pos _, le_rfl, fun _ => rfl⟩
-          · exact Or.inl hold
-    | unsealState eid blob =>
-      rw [AttestSlots.onHost_unsealState_snd]
-      exact h
+      rcases hget : s.toAttestSlots.getEnclave eid with _ | r
+      · simpa [AttestSlots.onHost_sealState_none _ _ _ _ hget] using h
+      · refine h.of_enclaves_update (by rw [AttestSlots.onHost_sealState_some _ _ _ _ r hget]; rfl)
+          (fun e r₀ hr => hmono e hr) fun b hb => ?_
+        rw [AttestSlots.onHost_sealState_some _ _ _ _ r hget] at hb ⊢
+        rcases List.mem_cons.1 hb with rfl | hold
+        · exact Or.inr ⟨{ r with epoch := r.epoch + 1, sealed := some payload },
+            by simp [AttestSlots.getEnclave, AttestSlots.setEnclave], rfl,
+            Nat.succ_pos _, le_rfl, fun _ => rfl⟩
+        · exact Or.inl hold
+    | install eid prog =>
+      rcases hget : s.toAttestSlots.getEnclave eid with _ | r₀
+      · refine h.of_enclaves_update (by rw [AttestSlots.onHost_install_none _ _ _ _ hget]; rfl)
+          (fun e r₀ hr => hmono e hr) fun b hb => Or.inl
+          (by simpa [AttestSlots.onHost_install_none _ _ _ _ hget] using hb)
+      · simpa [AttestSlots.onHost_install_some _ _ _ _ r₀ hget] using h
+    | unsealState _ _ => simpa [AttestSlots.onHost_unsealState_snd] using h
     | _ => exact h
   · change ({ s with toAttestSlots := (s.toAttestSlots.onVerifier x).2 } : AttestState).Inv
     cases x with
     | verify _ _ =>
       dsimp only [AttestSlots.onVerifier]
-      split_ifs
-      · exact ⟨h.pendingInstalled, h.quotedInstalled, h.sealedConsistent, h.rejected, h.accepted⟩
-      · exact h
+      split_ifs <;>
+        exact ⟨h.pendingInstalled, h.quotedInstalled, h.sealedConsistent, h.rejected, h.accepted⟩
     | _ => exact h
+
+private theorem lookupAttestVerify_cons_eq_some
+    {t : List (Bool × QuoteStatement × List Bool)} {b₀ b : Bool} {stmt stmt' : QuoteStatement}
+    {sig sig' : List Bool} (h : lookupAttestVerify ((b₀, stmt, sig) :: t) stmt' sig' = some b) :
+    (stmt = stmt' ∧ sig = sig' ∧ b₀ = b) ∨ lookupAttestVerify t stmt' sig' = some b := by
+  simp only [lookupAttestVerify_cons] at h
+  split_ifs at h with hc
+  · exact Or.inl ⟨hc.1, hc.2, Option.some.inj h⟩
+  · exact Or.inr h
 
 /-- Every backdoor query preserves `AttestState.Inv`. -/
 theorem AttestState.Inv.onBackdoor {s : AttestState} (h : s.Inv) (q : AttestBackQ) :
@@ -879,56 +829,35 @@ theorem AttestState.Inv.onBackdoor {s : AttestState} (h : s.Inv) (q : AttestBack
       dsimp only
       split_ifs with hacc
       · have hne := AttestState.acceptsQuote_iff.1 hacc
-        refine ⟨(fun _ h0 => by cases h0), fun st sg hm => ?_, h.sealedConsistent,
-          fun st sg hl hm => ?_, fun st sg hc hl => ?_⟩
-        · rcases List.mem_cons.1 hm with heq | hold
-          · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-            exact h.pendingInstalled st hp
-          · exact h.quotedInstalled st sg hold
-        · rcases List.mem_cons.1 hm with heq | hold
-          · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-            exact hne hl
-          · exact h.rejected st sg hl hold
-        · obtain ⟨sg', hm⟩ := h.accepted st sg hc hl
-          exact ⟨sg', List.mem_cons.2 (Or.inr hm)⟩
+        refine ⟨(fun _ h0 => by cases h0), fun st sg hm => (List.mem_cons.1 hm).elim
+            (fun heq => Prod.mk.inj heq |>.1 ▸ h.pendingInstalled stmt hp)
+            (h.quotedInstalled st sg),
+          h.sealedConsistent, fun st sg hl hm => (List.mem_cons.1 hm).elim
+            (fun heq => hne ((Prod.mk.inj heq).1 ▸ (Prod.mk.inj heq).2 ▸ hl))
+            (h.rejected st sg hl),
+          fun st sg hc hl =>
+            let ⟨sg', hm⟩ := h.accepted st sg hc hl
+            ⟨sg', List.mem_cons_of_mem _ hm⟩⟩
       · exact h
   | deliverVerify ok =>
     dsimp only [fattOnBackdoor]
-    cases s.pendingVerify with
-    | none => exact h
-    | some req =>
-      obtain ⟨stmt, quote⟩ := req
-      dsimp only
-      refine ⟨h.pendingInstalled, h.quotedInstalled, h.sealedConsistent,
-        fun st sg hl => ?_, fun st sg hc hl => ?_⟩
-      · rcases s.verdict_spec stmt quote ok with
-          ⟨-, he⟩ | ⟨-, hm, he⟩ | ⟨hn1, -, ⟨_, -, he⟩ | ⟨-, he⟩⟩ <;>
-          simp only [he, lookupAttestVerify_cons] at hl
-        · exact h.rejected st sg hl
-        · split at hl
-          · rename_i heq
-            obtain ⟨rfl, rfl⟩ := heq
-            exact hm quote
-          · exact h.rejected st sg hl
-        · exact h.rejected st sg hl
-        · split at hl
-          · rename_i heq
-            obtain ⟨rfl, rfl⟩ := heq
-            exact hn1
-          · exact h.rejected st sg hl
-      · rcases s.verdict_spec stmt quote ok with
-          ⟨-, he⟩ | ⟨-, -, he⟩ | ⟨-, hn2, ⟨_, -, he⟩ | ⟨-, he⟩⟩ <;>
-          simp only [he, lookupAttestVerify_cons] at hl
-        · exact h.accepted st sg hc hl
-        · split at hl
-          · cases hl
-          · exact h.accepted st sg hc hl
-        · exact h.accepted st sg hc hl
-        · split at hl
-          · rename_i heq
-            obtain ⟨rfl, rfl⟩ := heq
-            exact hn2 hc
-          · exact h.accepted st sg hc hl
+    rcases s.pendingVerify with _ | ⟨stmt, quote⟩
+    · exact h
+    · dsimp only
+      rcases s.verdict_spec stmt quote ok with
+        ⟨-, he⟩ | ⟨-, hm, he⟩ | ⟨hn1, hn2, ⟨_, -, he⟩ | ⟨-, he⟩⟩ <;> simp only [he]
+      · exact ⟨h.pendingInstalled, h.quotedInstalled, h.sealedConsistent, h.rejected, h.accepted⟩
+      · exact ⟨h.pendingInstalled, h.quotedInstalled, h.sealedConsistent,
+          fun st sg hl => (lookupAttestVerify_cons_eq_some hl).elim
+            (fun ⟨rfl, rfl, _⟩ => hm quote) (h.rejected st sg),
+          fun st sg hc hl => (lookupAttestVerify_cons_eq_some hl).elim
+            (fun ⟨_, _, hb⟩ => nomatch hb) (h.accepted st sg hc)⟩
+      · exact ⟨h.pendingInstalled, h.quotedInstalled, h.sealedConsistent, h.rejected, h.accepted⟩
+      · exact ⟨h.pendingInstalled, h.quotedInstalled, h.sealedConsistent,
+          fun st sg hl => (lookupAttestVerify_cons_eq_some hl).elim
+            (fun ⟨rfl, rfl, _⟩ => hn1) (h.rejected st sg),
+          fun st sg hc hl => (lookupAttestVerify_cons_eq_some hl).elim
+            (fun ⟨rfl, rfl, _⟩ => hn2 hc) (h.accepted st sg hc)⟩
 
 /-- **Unconditional stale-blob rejection on `fatt`:** whenever `blob.epoch ≠ r.epoch`,
 `unsealState` rejects and returns `some (.unsealed none)`. -/
@@ -946,18 +875,14 @@ theorem unseal_fatt_eq_current {s : AttestState} (hinv : s.Inv) {eid p : List Bo
     ∃ r, s.getEnclave eid = some r ∧ r.sealed = some p := by
   change (s.toAttestSlots.onHost true (.unsealState eid blob)).1 = some (.unsealed (some p)) at hacc
   unfold AttestSlots.onHost at hacc
-  cases hget : s.getEnclave eid with
-  | none => simp [hget] at hacc
-  | some r =>
-    simp only [hget, Bool.not_true, Bool.false_or] at hacc
+  rcases hget : s.getEnclave eid with _ | r
+  · simp [hget] at hacc
+  · simp only [hget, Bool.not_true, Bool.false_or] at hacc
     split_ifs at hacc with hcond
     · simp only [Bool.and_eq_true, List.contains_iff_mem, beq_iff_eq] at hcond
-      obtain ⟨⟨⟨hmem, heid⟩, _⟩, hepoch⟩ := hcond
-      obtain ⟨r₀, h0, _, _, _, hcur⟩ := hinv.sealedConsistent blob hmem
-      rw [heid, hget] at h0
-      obtain rfl := Option.some.inj h0
-      simp only [Option.some.injEq, AttestOutput.unsealed.injEq] at hacc
-      exact ⟨r, rfl, hacc ▸ hcur hepoch⟩
+      obtain ⟨r₀, h0, _, _, _, hcur⟩ := hinv.sealedConsistent blob hcond.1.1.1
+      obtain rfl := Option.some.inj (hget.symm.trans (hcond.1.1.2 ▸ h0))
+      exact ⟨r, rfl, (AttestOutput.unsealed.inj (Option.some.inj hacc)) ▸ hcur hcond.2⟩
     · simp at hacc
 
 /-- `fattWith checkEpoch` (`fatt` and `fattNoCounter`) makes zero oracle calls per activation. -/
@@ -994,28 +919,29 @@ theorem eval_exec_fattWith_rollbackEnv (checkEpoch : Bool) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 AttestInput AttestOutput AttestBackQ AttestBackR AdvQ AdvR)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (κ : ℕ) (z : List Bool) :
     (exec (fattWith checkEpoch).toProtocol A C rollbackEnv κ z).eval = PMF.pure (!checkEpoch) := by
-  rw [exec, SSP.eval_run_eq_runWith]
-  have hinit : (execMachine (fattWith checkEpoch).toProtocol A κ C).init.eval =
-      (A κ C).init.eval.bind fun a =>
-        PMF.pure ((a, { hostCorrupt := decide ((0 : Fin 2) ∈ C) }) :
-          (execMachine (fattWith checkEpoch).toProtocol A κ C).State) := by
-    uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-      routeCorrupt, routeNet, IdealFunctionality.toProtocol, fattWith]
-  let step : (q : (Fin 2 × AttestInput) ⊕ AdvQ) → (A κ C).State × AttestState →
-      PMF (execSpec 2 AttestInput AttestOutput AdvQ AdvR q × ((A κ C).State × AttestState)) :=
+  change Machine.closeEval ((execMachine (fattWith checkEpoch).toProtocol A κ C).link
+    (rollbackEnv κ z)) = _
+  rw [Machine.link, execMachine_ideal_init_of_pure (fattWith checkEpoch) A κ C rfl]
+  uc_norm [PMF.bind_map]
+  refine (PMF.bind_congr_on_support _ _ _ fun a _ => ?_).trans (PMF.bind_const _ _)
+  let st₀ : (execMachine (fattWith checkEpoch).toProtocol A κ C).State :=
+    (a, { hostCorrupt := decide ((0 : Fin 2) ∈ C) })
+  change (Machine.closeEval ((execMachine (fattWith checkEpoch).toProtocol A κ C).runFrom
+    (rollbackEnv κ z) st₀)).map Prod.fst = _
+  rw [Machine.closeEval_runFrom]
+  let step : (q : (Fin 2 × AttestInput) ⊕ AdvQ) → (liftAdversary (A κ C)).State × AttestState →
+      PMF (execSpec 2 AttestInput AttestOutput AdvQ AdvR q ×
+        ((liftAdversary (A κ C)).State × AttestState)) :=
     fun q st =>
       Machine.closeEval (((execMachine (fattWith checkEpoch).toProtocol A κ C).handle q).run st)
-  have hstep : ∀ (x : AttestInput) (a : (A κ C).State) (s : AttestState),
-      step (.inl (0, x)) (a, s) =
+  have hstep (x : AttestInput) (a' : (liftAdversary (A κ C)).State) (s : AttestState) :
+      step (.inl (0, x)) (a', s) =
         PMF.pure ((fattOnInputWith checkEpoch 0 x s).1,
-          (a, (fattOnInputWith checkEpoch 0 x s).2)) := fun x a s => by
-    uc_norm [step, execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-      routeCorrupt, routeNet, IdealFunctionality.toProtocol, fattWith, h0, ↓reduceIte]
-  rw [hinit]
-  uc_norm
-  refine (PMF.bind_congr_on_support _ _ _ fun a _ => ?_).trans (PMF.bind_const _ _)
+          (a', (fattOnInputWith checkEpoch 0 x s).2)) := by
+    dsimp only [step]
+    uc_norm! [execMachine_ideal_handle_inl_of_pure (fattWith checkEpoch) A κ C h0 x (a', s) rfl]
   change (ProbOracleComp.runWith step (rollbackEnv κ z)
-    (a, { hostCorrupt := decide ((0 : Fin 2) ∈ C) })).map Prod.fst = PMF.pure (!checkEpoch)
+    (a, { hostCorrupt := decide ((0 : Fin 2) ∈ C) })).map Prod.fst = _
   simp only [rollbackEnv, queryParty, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     ProbOracleComp.runWith_pure, hstep, fattOnInputWith, AttestSlots.onInput_zero,
     AttestSlots.onHost, AttestSlots.getEnclave, AttestSlots.setEnclave, upsertAssoc, List.lookup,

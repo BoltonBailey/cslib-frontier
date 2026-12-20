@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Probability.PMF.Bind
@@ -168,25 +170,23 @@ private theorem eval_unifBool_bind_not {α : Type} (g : Bool → PMF α) :
 
 private theorem preDeliv_onInput_eq (i : Fin 2) (x : CoinTossInput) {s : CoinTossState}
     (hd0 : s.deliv0 = false) (hd1 : s.deliv1 = false) :
-    ProbComp.eval ((fcoin.onInput i x).run s) =
-      (ProbComp.eval ((fcoin.onInput i x).run (flipCoinBaseState s))).map
+    (fcoin.onInput i x s).eval =
+      (fcoin.onInput i x (flipCoinBaseState s)).eval.map
         (fun p => (p.1, flipCoinBaseState p.2)) := by
   rcases s with ⟨c0, c1, st0, st1, mc, d0, d1, ab0, ab1⟩
   subst hd0 hd1
-  have hi : i = 0 ∨ i = 1 := by omega
-  rcases hi with rfl | rfl <;> cases x <;>
-    dsimp only [fcoin, StateT.run, StateT.pure, flipCoinBaseState] <;>
-    simp only [↓reduceIte, one_ne_zero]
+  rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;> cases x <;>
+    simp only [fcoin, flipCoinBaseState, show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte]
   · cases st0 <;> cases st1 <;> cases mc
     case false.true.none =>
-      simp only [↓reduceIte, Option.isNone_none, Option.map_none, Option.map_some, Bool.and_true,
+      simp only [↓reduceIte, Option.isNone_none, Option.map_none, Bool.and_true,
         Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
       exact eval_unifBool_bind_not _
     all_goals simp [ProbComp.eval_pure, PMF.pure_map, Bool.not_not]
   · cases mc <;> simp [ProbComp.eval_pure, PMF.pure_map]
   · cases st1 <;> cases st0 <;> cases mc
     case false.true.none =>
-      simp only [↓reduceIte, Option.isNone_none, Option.map_none, Option.map_some, Bool.and_true,
+      simp only [↓reduceIte, Option.isNone_none, Option.map_none, Bool.and_true,
         Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
       exact eval_unifBool_bind_not _
     all_goals simp [ProbComp.eval_pure, PMF.pure_map, Bool.not_not]
@@ -253,26 +253,23 @@ private theorem maskNetBeforeDeliv0_sym {α : Type} (κ : ℕ) (C : Finset (Fin 
   · by_cases hi : i ∈ C
     · rw [closeEval_corruptRouter_inr_inl_mem C (fcoin.toProtocol κ C) hi x s,
         closeEval_corruptRouter_inr_inl_mem C (fcoin.toProtocol κ C) hi x (flipCoinBaseState s)]
-      uc_norm [PMF.map_comp]
-      dsimp only [IdealFunctionality.toProtocol]
-      rw [show StateT.run (fun s => ProbOracleComp.sample ((fcoin.onInput i x).run s)) =
-          fun s => ProbOracleComp.sample ((fcoin.onInput i x).run s) from rfl,
-        Machine.closeEval_sample, Machine.closeEval_sample, preDeliv_onInput_eq _ _ hd0 hd1]
-      uc_norm [PMF.map_comp]
+      uc_norm [PMF.map_comp, IdealFunctionality.toProtocol, StateT.run]
+      rw [preDeliv_onInput_eq i x hd0 hd1]
+      uc_norm [PMF.map_comp, Function.comp_def, flipCoinBaseState_involutive,
+        show ∀ s : CoinTossState, (flipCoinBaseState s).deliv0 = s.deliv0 from fun _ => rfl]
     · rw [closeEval_corruptRouter_inr_inl_notMem C (fcoin.toProtocol κ C) hi x s,
         closeEval_corruptRouter_inr_inl_notMem C (fcoin.toProtocol κ C) hi x
           (flipCoinBaseState s)]
       uc_norm
       rcases s with ⟨c0, c1, st0, st1, mc, d0, d1, ab0, ab1⟩
+      dsimp only at hd0
       subst hd0
-      cases mc <;> simp [flipCoinBaseState] <;> rfl
+      simp only [flipCoinBaseState, Option.map_map, Function.comp_def, Bool.not_not,
+        Bool.false_eq_true, ↓reduceIte]
+      cases mc <;> rfl
   · rw [closeEval_corruptRouter_inr_inr C (fcoin.toProtocol κ C) bq s,
       closeEval_corruptRouter_inr_inr C (fcoin.toProtocol κ C) bq (flipCoinBaseState s)]
-    uc_norm [PMF.map_comp]
-    dsimp only [IdealFunctionality.toProtocol]
-    rw [show StateT.run (fun s => ProbOracleComp.sample ((fcoin.onBackdoor bq).run s)) =
-        fun s => ProbOracleComp.sample ((fcoin.onBackdoor bq).run s) from rfl,
-      Machine.closeEval_sample, Machine.closeEval_sample]
+    uc_norm [PMF.map_comp, IdealFunctionality.toProtocol, StateT.run]
     rcases s with ⟨c0, c1, st0, st1, mc, d0, d1, ab0, ab1⟩
     obtain ⟨rfl, rfl⟩ := And.intro hc0 hd0
     have hmc : (mc.map Bool.not).map Bool.not = mc := by cases mc <;> simp
@@ -283,27 +280,22 @@ private theorem maskNetBeforeDeliv0_sym {α : Type} (κ : ℕ) (C : Finset (Fin 
 
 private theorem execMachine_coinSafeInv {AdvQ AdvR : Type} (A : FcoinAdversary AdvQ AdvR)
     (C : Finset (Fin 2)) (κ : ℕ) (q : (Fin 2 × CoinTossInput) ⊕ AdvQ)
-    (t : (A κ C).State × CoinTossState) (r : execSpec 2 CoinTossInput CoinTossOutput AdvQ AdvR q)
-    (t' : (A κ C).State × CoinTossState) (ht : PreDelivInv t.2)
+    (t : (execMachine fcoin.toProtocol A κ C).State)
+    (r : execSpec 2 CoinTossInput CoinTossOutput AdvQ AdvR q)
+    (t' : (execMachine fcoin.toProtocol A κ C).State) (ht : PreDelivInv t.2)
     (hmem : (r, t') ∈
       (Machine.closeEval (((execMachine fcoin.toProtocol A κ C).handle q).run t)).support)
     (hd' : t'.2.deliv0 = false) : PreDelivInv t'.2 := by
   have hs : CoinSafeInv t.2 := ⟨ht.1, fun h => by simp [ht.2.2] at h⟩
   rcases q with ⟨i, x⟩ | a
   · by_cases hi : i ∈ C
-    · have hstep :
-          Machine.closeEval (((execMachine fcoin.toProtocol A κ C).handle (.inl (i, x))).run t) =
-            PMF.pure (none, t) := by
-        uc_norm [execMachine_handle_inl_of_mem, hi]
-      have hmem' : (r, (t' : (execMachine fcoin.toProtocol A κ C).State)) = (none, t) :=
-        Iff.mp (PMF.mem_support_pure_iff _ _) (hstep ▸ hmem)
-      exact (congrArg (fun p : _ × (execMachine fcoin.toProtocol A κ C).State =>
-        (p.2.2 : CoinTossState)) hmem') ▸ ht
-    · have hstep := execMachine_handle_inl_of_notMem fcoin.toProtocol A κ C hi x t
-      supp_cases hmem [hstep, Machine.closeEval_map]
+    · rw [execMachine_handle_inl_of_mem fcoin.toProtocol A κ C hi] at hmem
+      exact (Prod.mk.inj (Machine.mem_support_closeEval_pure.mp hmem)).2 ▸ ht
+    · rw [execMachine_handle_inl_of_notMem fcoin.toProtocol A κ C hi] at hmem
+      supp_cases hmem [Machine.closeEval_map]
       exact (fcoin_coinSafeInv_single _ _ _ _ _ ‹_› hs).to_preDeliv hd'
-  · have hstep := execMachine_handle_inr fcoin.toProtocol A κ C a t
-    supp_cases hmem [hstep, Machine.closeEval_map] with ⟨⟨⟨_, sA₀⟩, sP₀⟩, hp', hmk⟩
+  · rw [execMachine_handle_inr fcoin.toProtocol A κ C a] at hmem
+    supp_cases hmem [Machine.closeEval_map] with ⟨⟨⟨_, _⟩, _⟩, hp', hmk⟩
     cases hmk
     exact (corruptRouter_invariant_of_mem_support_runFrom C (fcoin.toProtocol κ C)
       (fun s s' => CoinSafeInv s → CoinSafeInv s') (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h))
@@ -331,50 +323,33 @@ private theorem maskBeforeDeliv0_sym {AdvQ AdvR α : Type} (A : FcoinAdversary A
     (fun q t r t' _ ht hmem hd' => execMachine_coinSafeInv A C κ q t r t' ht hmem hd')
     (fun p t hdt => by
       have h1 := maskBeforeDeliv0_of_deliv0 A C κ p t.1 t.2 hdt
-      rw [Machine.closeEval_runFrom (execMachine fcoin.toProtocol A κ C) p (t.1, t.2)] at h1
-      have ht_eq : t = ((t.1, t.2) : (execMachine fcoin.toProtocol A κ C).State) := rfl
-      rw [ht_eq]
-      exact h1)
+      rwa [Machine.closeEval_runFrom (execMachine fcoin.toProtocol A κ C) p (t.1, t.2)] at h1)
     (fun q t _ ht => ?_) prog (sA, sF) hs.2.1 hs
   rcases t with ⟨tA, tF⟩
   dsimp only [flipExec]
   rcases q with ⟨i, x⟩ | a
   · by_cases hi : i ∈ C
-    · have hd0 : tF.deliv0 = false := ht.2.1
-      have hd0f : (flipCoinBaseState tF).deliv0 = false := hd0
-      uc_norm [execMachine_handle_inl_of_mem, hi]
-      rw [hd0, hd0f, flipCoinBaseState_involutive tF]
+    · rw [execMachine_handle_inl_of_mem fcoin.toProtocol A κ C hi]
+      uc_norm
+      have hd0 : tF.deliv0 = false := ht.2.1
+      uc_norm! [hd0, flipCoinBaseState_involutive,
+        show ∀ s : CoinTossState, (flipCoinBaseState s).deliv0 = s.deliv0 from fun _ => rfl]
     · rw [execMachine_handle_inl_of_notMem fcoin.toProtocol A κ C hi x (tA, tF),
         execMachine_handle_inl_of_notMem fcoin.toProtocol A κ C hi x
-          (tA, flipCoinBaseState tF),
-        Machine.closeEval_map, Machine.closeEval_map]
-      uc_norm [PMF.map_comp]
-      dsimp only [IdealFunctionality.toProtocol]
-      rw [show StateT.run (fun s => ProbOracleComp.sample ((fcoin.onInput i x).run s)) =
-          fun s => ProbOracleComp.sample ((fcoin.onInput i x).run s) from rfl,
-        Machine.closeEval_sample, Machine.closeEval_sample, preDeliv_onInput_eq i x ht.2.1 ht.2.2]
-      uc_norm [PMF.map_comp]
+          (tA, flipCoinBaseState tF)]
+      uc_norm [PMF.map_comp, IdealFunctionality.toProtocol, StateT.run]
+      rw [preDeliv_onInput_eq i x ht.2.1 ht.2.2]
+      uc_norm [PMF.map_comp, Function.comp_def, flipCoinBaseState_involutive,
+        show ∀ s : CoinTossState, (flipCoinBaseState s).deliv0 = s.deliv0 from fun _ => rfl]
   · rw [execMachine_handle_inr fcoin.toProtocol A κ C a (tA, tF),
-      execMachine_handle_inr fcoin.toProtocol A κ C a (tA, flipCoinBaseState tF),
-      Machine.closeEval_map, Machine.closeEval_map]
-    uc_norm [PMF.map_comp]
+      execMachine_handle_inr fcoin.toProtocol A κ C a (tA, flipCoinBaseState tF)]
     have hln := congrArg (PMF.map (Option.map fun p : (_ × _) × _ => (p.1.1, (p.1.2, p.2))))
       (maskNetBeforeDeliv0_sym κ C (((A κ C).handle a).run tA) tF ht)
-    have hln' :
-        PMF.map (fun x => Option.map (fun p : (_ × _) × _ => (p.1.1, (p.1.2, p.2)))
-            (maskNetBeforeDeliv0 x))
-          (Machine.closeEval ((corruptRouter C (fcoin.toProtocol κ C)).runFrom
-            (liftNet (((A κ C).handle a).run tA)) tF)) =
-        PMF.map (fun x => Option.map (fun p : (_ × _) × _ => (p.1.1, (p.1.2, p.2)))
-            (Option.map (Prod.map _root_.id flipCoinBaseState) (maskNetBeforeDeliv0 x)))
-          (Machine.closeEval ((corruptRouter C (fcoin.toProtocol κ C)).runFrom
-            (liftNet (((A κ C).handle a).run tA)) (flipCoinBaseState tF))) :=
-      (PMF.map_comp _ _ _).symm.trans
-        (hln.trans ((PMF.map_comp _ _ _).trans (PMF.map_comp _ _ _)))
+    uc_norm [PMF.map_comp] at hln
+    uc_norm [PMF.map_comp]
     refine (congrArg (fun f => PMF.map f _) (funext fun ⟨⟨_, _⟩, sF'⟩ => ?_)).trans
-      (hln'.trans (congrArg (fun f => PMF.map f _) (funext fun ⟨⟨_, _⟩, sF'⟩ => ?_))) <;>
-      · cases h : sF'.deliv0 <;> simp only [maskNetBeforeDeliv0, h]
-        all_goals rfl
+      (hln.trans (congrArg (fun f => PMF.map f _) (funext fun ⟨⟨_, _⟩, sF'⟩ => ?_))) <;>
+      · cases h : sF'.deliv0 <;> simp only [maskNetBeforeDeliv0, h] <;> rfl
 
 private theorem preDeliv_coinGuess_eq_flip {AdvQ AdvR : Type} (A : FcoinAdversary AdvQ AdvR)
     {C : Finset (Fin 2)} (hC0 : (0 : Fin 2) ∉ C)
@@ -391,17 +366,9 @@ private theorem preDeliv_coinGuess_eq_flip {AdvQ AdvR : Type} (A : FcoinAdversar
     dsimp only [run]
     uc_norm [PMF.map_bind]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨sA, sF⟩ hs => ?_
-    have hsF : sF = { corrupt0 := false, corrupt1 := decide ((1 : Fin 2) ∈ C) } := by
-      simp only [execMachine, Machine.comp, corruptRouter, fcoin, IdealFunctionality.toProtocol,
-        liftAdversary, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-        decide_eq_false hC0] at hs
-      exact Probability.PMF.snd_eq_of_mem_support_map_pair hs
-    have hpair : (sA, sF) =
-        ((sA, { corrupt0 := false, corrupt1 := decide ((1 : Fin 2) ∈ C) }) :
-          (execMachine fcoin.toProtocol A κ C).State) := Prod.ext rfl hsF
-    exact (hpair ▸ maskBeforeDeliv0_sym A C κ (Z κ z) sA
-      { corrupt0 := false, corrupt1 := decide ((1 : Fin 2) ∈ C) } ⟨rfl, rfl, rfl⟩).trans
-      (PMF.map_comp _ _ _)
+    obtain rfl : sF = { corrupt0 := false, corrupt1 := decide ((1 : Fin 2) ∈ C) } :=
+      mem_support_execMachine_ideal_init_of_pure (F := fcoin) (by simp [fcoin, hC0]) hs
+    exact (maskBeforeDeliv0_sym A C κ (Z κ z) sA _ ⟨rfl, rfl, rfl⟩).trans (PMF.map_comp _ _ _)
   have hpt := congrArg (fun p => p (some (g, some (!c)))) hrun
   rw [PMF.map_apply, tsum_eq_single (some (g, some c))] at hpt
   · simpa using hpt.symm
@@ -447,24 +414,20 @@ theorem succProbability_coinGuessGame_le_half {AdvQ AdvR : Type} (A : FcoinAdver
     simpa [S, add_assoc] using hle
   have h2 : 2 * (μ.map test) true ≤ 1 := by
     rw [hμ, two_mul]
+    have hf1 := preDeliv_coinGuess_eq_flip A hC0 Z κ z true true
+    have hf2 := preDeliv_coinGuess_eq_flip A hC0 Z κ z false false
+    simp only [Bool.not_true, Bool.not_false] at hf1 hf2
     calc (μ (some (true, some true)) + μ (some (false, some false))) +
           (μ (some (true, some true)) + μ (some (false, some false)))
-        = (μ (some (true, some true)) + μ (some (false, some false))) +
-          (μ (some (true, some (!true))) + μ (some (false, some (!false)))) :=
-          congrArg ((μ (some (true, some true)) + μ (some (false, some false))) + ·)
-            (congrArg₂ (· + ·) (preDeliv_coinGuess_eq_flip A hC0 Z κ z true true)
-              (preDeliv_coinGuess_eq_flip A hC0 Z κ z false false))
-      _ = μ (some (true, some true)) + μ (some (true, some false)) +
+        = μ (some (true, some true)) + μ (some (true, some false)) +
             μ (some (false, some false)) + μ (some (false, some true)) := by
-          simp only [Bool.not_true, Bool.not_false]; abel
+          rw [hf1, hf2]
+          abel
       _ ≤ 1 := hsum_le
   have hle_enn : (coinGuessGame A C z Z κ) true ≤ (2 : ℝ≥0∞)⁻¹ := by
-    rw [hGame]
-    calc (μ.map test) true
-        = (2 : ℝ≥0∞)⁻¹ * (2 * (μ.map test) true) := by
-          rw [← mul_assoc, ENNReal.inv_mul_cancel (by norm_num) (by norm_num), one_mul]
-      _ ≤ (2 : ℝ≥0∞)⁻¹ * 1 := by gcongr
-      _ = (2 : ℝ≥0∞)⁻¹ := mul_one _
+    rw [hGame, ← one_mul ((μ.map test) true),
+      ← ENNReal.inv_mul_cancel (a := (2 : ℝ≥0∞)) (by norm_num) (by norm_num), mul_assoc]
+    exact (mul_le_mul_right h2 _).trans (mul_one _).le
   ennreal_to_nnreal [Game.succProbability, one_div] using hle_enn
 
 /-- Guessing environment against `fcoin`: triggers `toss` on party `0` and party `1`, then
@@ -482,53 +445,28 @@ exactly `1 / 2` whenever `C = ∅`. -/
 theorem succProbability_coinGuessAttack_eq_half (b : Bool) (κ : ℕ) (z : List Bool) :
     Game.succProbability (coinGuessGame (dummyAdversary 2 _ _) ∅ z (coinGuessAttack b) κ) =
       1 / 2 := by
-  let M := execMachine fcoin.toProtocol (dummyAdversary 2 _ _) κ ∅
-  let s0 : CoinTossState := { corrupt0 := false, corrupt1 := false }
-  let s1 : CoinTossState := { s0 with started0 := true }
-  let s0M : M.State := ((), s0)
-  let s1M : M.State := ((), s1)
-  have hinit : M.init = pure s0M := by
-    dsimp only [M, execMachine, Machine.comp, corruptRouter, fcoin,
-      IdealFunctionality.toProtocol, dummyAdversary, liftAdversary, s0M]
-    simp only [Finset.notMem_empty, decide_false, pure_bind]; rfl
-  have hs1 :
-      Machine.closeEval ((M.handle (.inl (0, .toss))).run s0M) = PMF.pure (none, s1M) := by
-    have hstep := execMachine_handle_inl_of_notMem fcoin.toProtocol (dummyAdversary 2 _ _) κ ∅
-      (i := (0 : Fin 2)) (Finset.notMem_empty _) .toss s0M
-    rw [hstep, Machine.closeEval_map]
-    dsimp only [IdealFunctionality.toProtocol, fcoin, StateT.run, s0M, s1M, s0, s1]
-    simp only [Bool.false_and, ↓reduceIte, Option.isNone_none, Bool.false_eq_true]
-    uc_norm
-  have hs2 :
-      Machine.closeEval ((M.handle (.inl (1, .toss))).run s1M) =
-        unifBool.eval.map fun c => (none, ((), { s1 with started1 := true, coin := some c })) := by
-    have hstep := execMachine_handle_inl_of_notMem fcoin.toProtocol (dummyAdversary 2 _ _) κ ∅
-      (i := (1 : Fin 2)) (Finset.notMem_empty _) .toss s1M
-    rw [hstep, Machine.closeEval_map]
-    dsimp only [IdealFunctionality.toProtocol, fcoin, StateT.run, s1M, s0, s1]
-    simp only [show (1 : Fin 2) ≠ 0 by decide, Option.isNone_none, ↓reduceIte,
-      Bool.false_eq_true, Bool.true_and]
-    uc_norm [PMF.bind_pure_comp]
-  have hrun :
-      coinGuessGame (dummyAdversary 2 _ _) ∅ z (coinGuessAttack b) κ =
-        unifBool.eval.map (fun c => decide (b = c)) := by
-    change (Machine.closeEval do
-      let s ← ProbOracleComp.sample M.init
-      M.runFrom (coinGuessAttack b κ z) s).map
-      (fun ⟨g, _, sF⟩ => match sF.coin with
+  have hrun : coinGuessGame (dummyAdversary 2 _ _) ∅ z (coinGuessAttack b) κ =
+      unifBool.eval.map (fun c => decide (b = c)) := by
+    simp only [coinGuessGame, Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind]
+    refine (eval_execMachine_dummyAdversary_runFrom fcoin.toProtocol κ ∅ (coinGuessAttack b κ z)
+      fun (g, (sF : CoinTossState)) => match sF.coin with
         | some c => decide (g = c && !sF.deliv0)
-        | none => false) = unifBool.eval.map (fun c => decide (b = c))
-    dsimp only [coinGuessAttack]
-    uc_norm [hinit, hs1, hs2, PMF.bind_map, PMF.map_bind]
-    dsimp only [s1M, s1, s0]
-    simp only [Bool.not_false, Bool.and_true]
-    rw [← PMF.bind_pure_comp]; rfl
-  have hprob :
-      (coinGuessGame (dummyAdversary 2 _ _) ∅ z (coinGuessAttack b) κ) true =
-        ((1 / 2 : ℝ≥0) : ℝ≥0∞) := by
-    rw [hrun, PMF.map_apply, tsum_eq_single b]
-    · simp [one_div]
-    · intro c hc; simp [Ne.symm hc]
-  exact Game.succProbability_eq_iff_apply_true_eq.mpr hprob
+        | none => false).trans ?_
+    have hq (i : Fin 2) (x : CoinTossInput)
+        (s : (corruptRouter ∅ (fcoin.toProtocol κ ∅)).State) :
+        ((corruptRouter ∅ (fcoin.toProtocol κ ∅)).handle (.inl (i, x))).run s =
+          ProbOracleComp.sample (fcoin.onInput i x s) := by
+      rw [corruptRouter_handle_inl_of_notMem ∅ (fcoin.toProtocol κ ∅) (Finset.notMem_empty i)]
+      rfl
+    uc_norm! [coinGuessAttack, queryParty, hq]
+    uc_norm! [fcoin, IdealFunctionality.toProtocol, show ((1 : Fin 2) = 0) ↔ False by decide]
+    simp only [Finset.notMem_empty, decide_false, Bool.false_eq_true, Bool.false_and, ↓reduceIte]
+    uc_norm [Bool.false_eq_true, Bool.true_and, Option.isNone_none, Bool.not_false, Bool.and_true,
+      decide_eq_true_eq, ↓reduceIte, PMF.bind_pure_comp]
+  refine Game.succProbability_eq_iff_apply_true_eq.mpr ?_
+  rw [hrun, PMF.map_apply, tsum_eq_single b]
+  · simp [one_div]
+  · intro c hc
+    simp [Ne.symm hc]
 
 end Cslib.Crypto.Protocols.UC

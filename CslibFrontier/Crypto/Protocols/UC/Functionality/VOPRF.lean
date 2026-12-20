@@ -366,35 +366,19 @@ theorem fvoprf_isBounded {Param Key : Type} [DecidableEq Key]
   rcases q with ⟨i, x⟩ | q
   · refine (Machine.isQueryBounded_sample (program := fvoprfOnInput outBits i x s) ?_).mono
       (le_max_right _ 1)
-    by_cases hi : i = 0 <;> simp only [fvoprfOnInput, hi, ↓reduceIte]
-    · cases x
-      all_goals first | exact (htab ..).bind_pure | exact .pure _ 1
-    · cases x
-      all_goals try exact .pure _ 1
-      dsimp only; split_ifs
-      · exact (htab ..).bind_pure
-      · exact .pure _ 1
-      · cases s.pending <;> exact .pure _ 1
+    by_cases hi : i = 0 <;> simp only [fvoprfOnInput, hi, ↓reduceIte] <;> cases x <;>
+      first | exact (htab ..).bind_pure | exact .pure _ 1 |
+        (dsimp only; split_ifs <;> first | exact (htab ..).bind_pure | exact .pure _ 1 |
+          (cases s.pending <;> exact .pure _ 1))
   · refine (Machine.isQueryBounded_sample (program := fvoprfOnBackdoor outBits q s) ?_).mono
       (le_max_right _ 1)
-    cases q with
-    | status => exact .pure _ 1
-    | registerKey pk =>
-      dsimp only [fvoprfOnBackdoor]; split_ifs <;> exact .pure _ 1
-    | deliver =>
-      dsimp only [fvoprfOnBackdoor]
-      cases s.pending with
-      | none => exact .pure _ 1
-      | some inp =>
-        cases s.committedKey with
-        | none => exact .pure _ 1
-        | some pk =>
-          dsimp only; split_ifs
-          all_goals first | exact (htab ..).bind_pure | exact .pure _ 1
-    | offlineEval pk inp =>
-      dsimp only [fvoprfOnBackdoor]; split_ifs
-      · exact (htab ..).bind_pure
-      · exact .pure _ 1
+    cases q <;> dsimp only [fvoprfOnBackdoor] <;>
+      first | exact .pure _ 1 |
+        (split_ifs <;> first | exact (htab ..).bind_pure | exact .pure _ 1) |
+        (cases s.pending <;> try exact .pure _ 1
+         cases s.committedKey <;> try exact .pure _ 1
+         dsimp only
+         split_ifs <;> first | exact (htab ..).bind_pure | exact .pure _ 1)
 
 /-- `fvoprf gen outBits` has polynomial call budget `pGen + Polynomial.C 1` when `gen` has budget
 `pGen`. -/
@@ -498,45 +482,26 @@ theorem fvoprfOnBackdoor_inv {Param Key : Type} [DecidableEq Key] (outBits : ℕ
     (q : VOPRFBackQ Key) (s : VOPRFState Param Key) (hs : P s)
     {out : VOPRFBackR Param Key} {s' : VOPRFState Param Key}
     (h : (out, s') ∈ (fvoprfOnBackdoor outBits q s).eval.support) : P s' := by
-  cases q with
-  | status =>
-    supp_cases h [fvoprfOnBackdoor]
+  cases q <;> dsimp only [fvoprfOnBackdoor] at h
+  · supp_cases h
     exact hs
-  | registerKey pk =>
-    dsimp only [fvoprfOnBackdoor] at h
-    split_ifs at h with hcond
-    · supp_cases h
-      exact hreg s pk hs (Option.isNone_iff_eq_none.mp hcond)
+  · split_ifs at h with hcond <;> supp_cases h
+    · exact hreg s _ hs (Option.isNone_iff_eq_none.mp hcond)
+    · exact hs
+  · rcases hp : s.pending with _ | inp <;> rcases hpk : s.committedKey with _ | pk <;>
+      simp only [hp, hpk] at h
+    all_goals try (supp_cases h; exact hs)
+    split_ifs at h with hsc hlt
+    · supp_cases h with ⟨⟨y, s₁⟩, hmem, -, rfl⟩
+      exact hdelCorrupt s inp pk y s₁ hs hsc hpk (by simpa only [hp, hpk] using hmem)
+    · supp_cases h with ⟨⟨y, s₁⟩, hmem, -, rfl⟩
+      exact hdelHonest s inp pk y s₁ hs (Bool.eq_false_iff.mpr hsc) hpk hlt
+        (by simpa only [hp, hpk] using hmem)
     · supp_cases h
       exact hs
-  | deliver =>
-    dsimp only [fvoprfOnBackdoor] at h
-    cases hp : s.pending with
-    | none =>
-      supp_cases h [hp]
-      exact hs
-    | some inp =>
-      cases hpk : s.committedKey with
-      | none =>
-        supp_cases h [hp, hpk]
-        exact hs
-      | some pk =>
-        cases s
-        simp only at hp hpk
-        subst hp hpk
-        dsimp only at h
-        split_ifs at h with hsc hlt
-        · supp_cases h with ⟨⟨y, s₁⟩, hmem, -, rfl⟩
-          exact hdelCorrupt _ inp pk y s₁ hs hsc rfl hmem
-        · supp_cases h with ⟨⟨y, s₁⟩, hmem, -, rfl⟩
-          exact hdelHonest _ inp pk y s₁ hs (Bool.eq_false_iff.mpr hsc) rfl hlt hmem
-        · supp_cases h
-          exact hs
-  | offlineEval pk inp =>
-    dsimp only [fvoprfOnBackdoor] at h
-    split_ifs at h with hsc
+  · split_ifs at h with hsc
     · supp_cases h with ⟨⟨y, _⟩, hmem, -, rfl⟩
-      exact hoff s pk inp y s' hs hsc hmem
+      exact hoff s _ _ y s' hs hsc hmem
     · supp_cases h
       exact hs
 
@@ -569,22 +534,19 @@ private theorem fvoprf_runFrom_inv {Param Key : Type} [DecidableEq Key]
       (Machine.closeEval
         ((corruptRouter C ((fvoprf gen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
     P s' := by
-  have hstep : ∀ q (s₁ : VOPRFState Param Key) (y : _ × VOPRFState Param Key),
-      y ∈ (Machine.closeEval
-        ((((fvoprf gen outBits).toProtocol κ C).handle q).run s₁)).support →
-      P s₁ → P y.2 := by
-    rintro (⟨i, x⟩ | q) s₁ ⟨out, s₂⟩ hy hs₁
-    · change (out, s₂) ∈ (Machine.closeEval
-        (ProbOracleComp.sample (fvoprfOnInput outBits i x s₁))).support at hy
-      rw [Machine.closeEval_sample] at hy
-      exact fvoprfOnInput_inv outBits P hallow huse hpend htab i x s₁ hs₁ hy
-    · change (out, s₂) ∈ (Machine.closeEval
-        (ProbOracleComp.sample (fvoprfOnBackdoor outBits q s₁))).support at hy
-      rw [Machine.closeEval_sample] at hy
-      exact fvoprfOnBackdoor_inv outBits P hreg hdelCorrupt hdelHonest hoff q s₁ hs₁ hy
-  exact corruptRouter_invariant_of_mem_support_runFrom C
+  refine corruptRouter_invariant_of_mem_support_runFrom C
     ((fvoprf gen outBits).toProtocol κ C) (fun s₁ s₂ => P s₁ → P s₂)
-    (fun _ h => h) (fun h12 h23 h1 => h23 (h12 h1)) hstep prog s₀ h hs₀
+    (fun _ h => h) (fun h12 h23 h1 => h23 (h12 h1))
+    (fun q (s₁ : VOPRFState Param Key) y hy hs₁ => ?_) prog s₀ h hs₀
+  rcases q with ⟨i, x⟩ | q
+  · change y ∈ (Machine.closeEval (ProbOracleComp.sample (fvoprfOnInput outBits i x s₁))).support
+      at hy
+    rw [Machine.closeEval_sample] at hy
+    exact fvoprfOnInput_inv outBits P hallow huse hpend htab i x s₁ hs₁ hy
+  · change y ∈ (Machine.closeEval (ProbOracleComp.sample (fvoprfOnBackdoor outBits q s₁))).support
+      at hy
+    rw [Machine.closeEval_sample] at hy
+    exact fvoprfOnBackdoor_inv outBits P hreg hdelCorrupt hdelHonest hoff q s₁ hs₁ hy
 
 /-- Ticket conservation holds across every reachable state of any execution against `fvoprf`. -/
 theorem fvoprf_ticket_conservation {Param Key : Type} [DecidableEq Key]
@@ -601,14 +563,12 @@ theorem fvoprf_ticket_conservation {Param Key : Type} [DecidableEq Key]
     s'.TicketInv :=
   fvoprf_runFrom_inv gen outBits κ C VOPRFState.TicketInv
     (fun _ h => Nat.le_succ_of_le h) (fun _ _ hlt => Nat.succ_le_of_lt hlt) (fun _ _ h => h)
-    (fun _ _ _ _ ht _ hm => by rcases evalTable_mem_support outBits _ _ hm with ⟨_, rfl⟩; exact ht)
+    (fun _ _ _ _ ht _ hm => (evalTable_mem_support outBits _ _ hm).elim fun _ heq => heq ▸ ht)
     (fun _ _ h _ => h)
-    (fun _ _ _ _ _ ht _ _ hm => by
-      rcases evalTable_mem_support outBits _ _ hm with ⟨_, rfl⟩; exact ht)
-    (fun _ _ _ _ _ _ _ _ hlt hm => by
-      rcases evalTable_mem_support outBits _ _ hm with ⟨_, rfl⟩; exact Nat.succ_le_of_lt hlt)
-    (fun _ _ _ _ _ ht _ hm => by
-      rcases evalTable_mem_support outBits _ _ hm with ⟨_, rfl⟩; exact ht)
+    (fun _ _ _ _ _ ht _ _ hm => (evalTable_mem_support outBits _ _ hm).elim fun _ heq => heq ▸ ht)
+    (fun _ _ _ _ _ _ _ _ hlt hm =>
+      (evalTable_mem_support outBits _ _ hm).elim fun _ heq => heq ▸ Nat.succ_le_of_lt hlt)
+    (fun _ _ _ _ _ ht _ hm => (evalTable_mem_support outBits _ _ hm).elim fun _ heq => heq ▸ ht)
     prog s₀ hs₀ a s' h
 
 /-- Honest-server table-namespace isolation holds across every reachable state of any execution
@@ -689,38 +649,31 @@ theorem fvoprf_key_commitment_invariant {Param Key : Type} [DecidableEq Key]
     s'.KeyCommitmentInv ∧
       (∀ pk, s₀.committedKey = some pk → s'.committedKey = some pk) ∧
       (∀ k v, s₀.table.lookup k = some v → s'.table.lookup k = some v) := by
-  refine fvoprf_runFrom_inv gen outBits κ C
-    (fun s => s.KeyCommitmentInv ∧
+  let Q (s : VOPRFState Param Key) : Prop :=
+    s.KeyCommitmentInv ∧
       (∀ pk, s₀.committedKey = some pk → s.committedKey = some pk) ∧
-      (∀ k v, s₀.table.lookup k = some v → s.table.lookup k = some v))
+      (∀ k v, s₀.table.lookup k = some v → s.table.lookup k = some v)
+  have hdel (s s' : VOPRFState Param Key) (inp : List Bool) (pk : Key) (y : ℕ)
+      (hp : Q s) (hpk : s.committedKey = some pk)
+      (hm : (y, s') ∈
+        (evalTable outBits (if s.serverCorrupt then some pk else none, inp) s).eval.support) :
+      Q { s' with ready := some { input := inp, value := y } } := by
+    have ⟨hlu, hmono⟩ := evalTable_lookup_spec outBits _ s hm
+    rcases evalTable_mem_support outBits _ s hm with ⟨_, rfl⟩
+    exact ⟨fun _ hd => Option.some.inj hd ▸ ⟨pk, hpk, hlu⟩,
+      hp.2.1, fun k v hv => hmono k v (hp.2.2 k v hv)⟩
+  refine fvoprf_runFrom_inv gen outBits κ C Q
     (fun _ hp => hp) (fun _ hp _ => hp)
     (fun _ _ hp => ⟨fun _ h => (nomatch h), hp.2.1, hp.2.2⟩)
     (fun s key y s' hp _ hm => keyCommit_evalTable_step outBits s₀ s key y s' hp hm)
-    (fun s pk hp hnone => by
-      refine ⟨fun d hd => ?_, ?_, hp.2.2⟩
-      · obtain ⟨pk', hpk', _⟩ := hp.1 d hd
-        rw [hnone] at hpk'
-        cases hpk'
-      · intro pk₀ h0
-        have := hp.2.1 pk₀ h0
-        rw [hnone] at this
-        cases this)
-    (fun s inp pk y s' hp hsc hpk hm => by
-      have ⟨hlu, hmono⟩ :=
-        evalTable_lookup_spec outBits (some pk, inp) { s with pending := none } hm
-      rcases evalTable_mem_support outBits (some pk, inp) { s with pending := none } hm with
-        ⟨tab', rfl⟩
-      refine ⟨fun d hd => ?_, hp.2.1, fun k v hv => hmono k v (hp.2.2 k v hv)⟩
-      cases hd
-      exact ⟨pk, hpk, by simpa [hsc] using hlu⟩)
-    (fun s inp pk y s' hp hsc hpk _ hm => by
-      have ⟨hlu, hmono⟩ := evalTable_lookup_spec outBits (none, inp)
-        { s with pending := none, used := s.used + 1 } hm
-      rcases evalTable_mem_support outBits (none, inp)
-        { s with pending := none, used := s.used + 1 } hm with ⟨tab', rfl⟩
-      refine ⟨fun d hd => ?_, hp.2.1, fun k v hv => hmono k v (hp.2.2 k v hv)⟩
-      cases hd
-      exact ⟨pk, hpk, by simpa [hsc] using hlu⟩)
+    (fun _ _ hp hnone => ⟨fun d hd => (by cases hnone.symm.trans (hp.1 d hd).choose_spec.1),
+      fun pk₀ h0 => (by cases hnone.symm.trans (hp.2.1 pk₀ h0)), hp.2.2⟩)
+    (fun s inp pk y s' hp hsc hpk hm =>
+      hdel { s with pending := none } s' inp pk y ⟨hp.1, hp.2.1, hp.2.2⟩ hpk
+        (by simpa [hsc] using hm))
+    (fun s inp pk y s' hp hsc hpk _ hm =>
+      hdel { s with pending := none, used := s.used + 1 } s' inp pk y
+        ⟨hp.1, hp.2.1, hp.2.2⟩ hpk (by simpa [hsc] using hm))
     (fun s pk inp y s' hp _ hm => keyCommit_evalTable_step outBits s₀ s (some pk, inp) y s' hp hm)
     prog s₀ ⟨hs₀, fun _ h0 => h0, fun _ _ h0 => h0⟩ a s' h
 
@@ -740,17 +693,13 @@ theorem fvoprf_ready_agrees_with_eval {Param Key : Type} [DecidableEq Key] (outB
   obtain ⟨pk, hpk, hlu⟩ := hinv d hready
   refine ⟨pk, hpk, fun hsf => ?_, fun hst => ?_⟩
   · simp only [hsf, Bool.false_eq_true, ↓reduceIte] at hlu
-    simp only [fvoprfOnInput, ↓reduceIte, evalTable, evalRandomOracleOn, evalRandomOracle,
-      StateT.run]
-    rw [memoize_of_some _ _ _ _ hlu]
-    simp
+    simp [fvoprfOnInput, evalTable, evalRandomOracleOn, evalRandomOracle, StateT.run,
+      memoize_of_some _ _ _ _ hlu]
   · cases s
     simp only at hst hlu
     subst hst
     simp only [↓reduceIte] at hlu
-    simp only [fvoprfOnBackdoor, ↓reduceIte, evalTable, evalRandomOracleOn, evalRandomOracle,
-      StateT.run]
-    rw [memoize_of_some _ _ _ _ hlu]
-    simp only [pure_bind]
+    simp [fvoprfOnBackdoor, evalTable, evalRandomOracleOn, evalRandomOracle, StateT.run,
+      memoize_of_some _ _ _ _ hlu]
 
 end Cslib.Crypto.Protocols.UC.VOPRF

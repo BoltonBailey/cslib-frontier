@@ -372,27 +372,21 @@ abbrev KEMProg (α : Type) : Type :=
 private theorem onBackdoor_isQueryBounded {sampleKey : ℕ → ProbComp (List Bool)} {t : ℕ}
     (q : KEMBackQ) (s : KEMState) (ht : (sampleKey s.secParam).IsQueryBounded t) :
     (s.onBackdoor sampleKey q).IsQueryBounded t := by
-  cases q with
-  | readPending0 =>
-    dsimp only [KEMState.onBackdoor]
-    rcases s.pending0 with _ | (_ | _) <;>
-      first | exact .pure _ t | (dsimp only; split_ifs <;> exact .pure _ t)
-  | readPending1 => exact .pure _ t
-  | deliverKeyGen pk =>
-    dsimp only [KEMState.onBackdoor]; split_ifs <;> exact .pure _ t
-  | deliverEncap c kAdv =>
-    dsimp only [KEMState.onBackdoor]
-    cases s.pending1 with
+  cases q <;> dsimp only [KEMState.onBackdoor]
+  · rcases s.pending0 with _ | (_ | _) <;> try exact .pure _ t
+    dsimp only
+    split_ifs <;> exact .pure _ t
+  · exact .pure _ t
+  · split_ifs <;> exact .pure _ t
+  · cases s.pending1 with
     | none => exact .pure _ t
-    | some pk' =>
+    | some _ =>
       dsimp only
       split_ifs
       · exact .pure _ t
       · exact (ht.bind fun _ => .pure _ 0).mono (by omega)
       · exact .pure _ t
-  | deliverDecap k? =>
-    dsimp only [KEMState.onBackdoor]
-    rcases s.pending0 with _ | (_ | _) <;> exact .pure _ t
+  · rcases s.pending0 with _ | (_ | _) <;> exact .pure _ t
 
 /-- `fkem sampleKey` has per-activation call budget `B` on every state whenever `sampleKey κ'`
 makes at most `B` calls for every `κ'`. -/
@@ -480,39 +474,32 @@ private theorem kemStepRel_trans {sampleKey : ℕ → ProbComp (List Bool)} {a b
     fun ct k h => hbc.table_mono ct k (hab.table_mono ct k h),
     fun κ C ha => hbc.inv_step κ C (hab.inv_step κ C ha)⟩
 
+private theorem kemStepRel_of_same_table {sampleKey : ℕ → ProbComp (List Bool)}
+    {s₁ s₂ : KEMState} (hsec : s₂.secParam = s₁.secParam)
+    (hcor : s₂.receiverCorrupt = s₁.receiverCorrupt) (hpk : ∀ pk, s₁.pk = some pk → s₂.pk = some pk)
+    (htbl : s₂.table = s₁.table)
+    (hr0 : ∀ c, s₂.ready0 = some (.decapTable c) →
+      (s₁.table.lookup c).isSome = true ∨ s₁.ready0 = some (.decapTable c)) :
+    KEMStepRel sampleKey s₁ s₂ :=
+  ⟨hsec, hcor, hpk, fun _ _ h => htbl.symm ▸ h, fun _ _ hinv =>
+    ⟨hsec.trans hinv.secParam_eq, hcor.trans hinv.corrupt_eq,
+      fun c k h => hinv.table_support c k (htbl ▸ h),
+      fun h0 => htbl.trans (hinv.table_empty_of_corrupt h0),
+      fun c h => htbl.symm ▸ (hr0 c h).elim id (hinv.ready0_decapTable_recorded c)⟩⟩
+
 private theorem kemStepRel_onInput (sampleKey : ℕ → ProbComp (List Bool)) (i : Fin 2)
     (x : KEMInput) (s : KEMState) : KEMStepRel sampleKey s (s.onInput i x).2 := by
   dsimp only [KEMState.onInput]
-  by_cases hi : i = 0
-  · simp only [hi, ↓reduceIte]
-    cases x with
-    | keyGen =>
-      dsimp only; split_ifs with h
-      · exact ⟨rfl, rfl, fun _ hp => hp, fun _ _ ht => ht, fun κ C hinv => { hinv with }⟩
-      · exact kemStepRel_refl sampleKey s
-    | decap c =>
-      dsimp only; split_ifs with h
-      · exact ⟨rfl, rfl, fun _ hp => hp, fun _ _ ht => ht, fun κ C hinv => { hinv with }⟩
-      · exact kemStepRel_refl sampleKey s
-    | poll =>
-      dsimp only; cases s.ready0 with
-      | none => exact kemStepRel_refl sampleKey s
-      | some r =>
-        exact ⟨rfl, rfl, fun _ hp => hp, fun _ _ ht => ht, fun κ C hinv =>
-          { hinv with ready0_decapTable_recorded := fun _ h => by cases h }⟩
-    | encap _ => exact kemStepRel_refl sampleKey s
-  · simp only [hi, ↓reduceIte]
-    cases x with
-    | encap pk' =>
-      dsimp only; split_ifs
-      · exact ⟨rfl, rfl, fun _ hp => hp, fun _ _ ht => ht, fun κ C hinv => { hinv with }⟩
-      · exact kemStepRel_refl sampleKey s
-    | poll =>
-      dsimp only; cases s.ready1 with
-      | none => exact kemStepRel_refl sampleKey s
-      | some _ => exact ⟨rfl, rfl, fun _ hp => hp, fun _ _ ht => ht, fun κ C hinv => { hinv with }⟩
-    | keyGen => exact kemStepRel_refl sampleKey s
-    | decap _ => exact kemStepRel_refl sampleKey s
+  by_cases hi : i = 0 <;> simp only [hi, ↓reduceIte] <;> cases x <;> dsimp only
+  all_goals try exact kemStepRel_refl sampleKey s
+  · split_ifs <;> exact kemStepRel_of_same_table rfl rfl (fun _ h => h) rfl (fun _ h => Or.inr h)
+  · split_ifs <;> exact kemStepRel_of_same_table rfl rfl (fun _ h => h) rfl (fun _ h => Or.inr h)
+  · cases s.ready0
+    · exact kemStepRel_refl sampleKey s
+    · exact kemStepRel_of_same_table rfl rfl (fun _ h => h) rfl (fun _ h => by cases h)
+  · split_ifs <;> exact kemStepRel_of_same_table rfl rfl (fun _ h => h) rfl (fun _ h => Or.inr h)
+  · cases s.ready1 <;>
+      exact kemStepRel_of_same_table rfl rfl (fun _ h => h) rfl (fun _ h => Or.inr h)
 
 private theorem kemStepRel_deliverEncap_honest (sampleKey : ℕ → ProbComp (List Bool))
     (s : KEMState) (c pk' : List Bool)
@@ -522,88 +509,65 @@ private theorem kemStepRel_deliverEncap_honest (sampleKey : ℕ → ProbComp (Li
     KEMStepRel sampleKey s
       { s with pending1 := none, ready1 := some (c, k), table := (c, k) :: s.table } := by
   simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at hH
-  refine ⟨rfl, rfl, fun _ hp => hp, fun _ _ hl => ?_,
+  refine ⟨rfl, rfl, fun _ hp => hp,
+    fun _ _ hl => by
+      simpa [insertTableIfAbsent, hFresh] using lookup_insertTableIfAbsent_of_some hl c k,
     fun κ C hinv =>
       { secParam_eq := hinv.secParam_eq
         corrupt_eq := hinv.corrupt_eq
         table_support := fun c' k' hl => by
           rw [List.lookup_cons] at hl
-          cases hEq : (c' == c) with
-          | true => rw [hEq] at hl; cases hl; exact hinv.secParam_eq ▸ hk
-          | false => rw [hEq] at hl; exact hinv.table_support c' k' hl
-        table_empty_of_corrupt := fun h0 => by
-          have hc : decide ((0 : Fin 2) ∈ C) = false := hinv.corrupt_eq.symm.trans hH.1
-          exact absurd h0 (of_decide_eq_false hc)
+          cases hEq : (c' == c) <;> simp only [hEq] at hl
+          · exact hinv.table_support c' k' hl
+          · cases hl
+            exact hinv.secParam_eq ▸ hk
+        table_empty_of_corrupt := fun h0 =>
+          absurd h0 (of_decide_eq_false (hinv.corrupt_eq.symm.trans hH.1))
         ready0_decapTable_recorded := fun c' hr => by
-          have hsome := hinv.ready0_decapTable_recorded c' hr
           rw [List.lookup_cons]
-          cases c' == c with | true => rfl | false => exact hsome }⟩
-  simpa [insertTableIfAbsent, hFresh] using lookup_insertTableIfAbsent_of_some hl c k
-
-private theorem kemStepRel_onBackdoor_deliverEncap (sampleKey : ℕ → ProbComp (List Bool))
-    (c kAdv : List Bool) (s : KEMState) {r : KEMBackR × KEMState}
-    (hr : r ∈ (s.onBackdoor sampleKey (.deliverEncap c kAdv)).eval.support) :
-    KEMStepRel sampleKey s r.2 := by
-  cases hpend : s.pending1 with
-  | none =>
-    supp_cases hr [KEMState.onBackdoor, hpend]
-    exact kemStepRel_refl sampleKey s
-  | some pk' =>
-    dsimp only [KEMState.onBackdoor] at hr
-    rw [hpend] at hr
-    dsimp only at hr
-    split_ifs at hr with hH hFresh
-    · supp_cases hr
-      exact kemStepRel_refl sampleKey s
-    · supp_cases hr with ⟨k, hk, rfl⟩
-      exact kemStepRel_deliverEncap_honest sampleKey s c pk' hH
-        (Bool.eq_false_iff.mpr hFresh) hk
-    · supp_cases hr
-      exact ⟨rfl, rfl, fun _ hp => hp, fun _ _ ht => ht, fun κ C hinv => { hinv with }⟩
+          cases c' == c
+          · exact hinv.ready0_decapTable_recorded c' hr
+          · rfl }⟩
 
 private theorem kemStepRel_onBackdoor (sampleKey : ℕ → ProbComp (List Bool)) (q : KEMBackQ)
     (s : KEMState) {r : KEMBackR × KEMState} (hr : r ∈ (s.onBackdoor sampleKey q).eval.support) :
     KEMStepRel sampleKey s r.2 := by
   cases q with
   | readPending0 =>
-    rcases hpend : s.pending0 with _ | (_ | c)
-    · supp_cases hr [KEMState.onBackdoor, hpend]
-      exact kemStepRel_refl sampleKey s
-    · supp_cases hr [KEMState.onBackdoor, hpend]
-      exact kemStepRel_refl sampleKey s
-    · supp_cases hr [KEMState.onBackdoor, hpend, apply_ite ProbComp.eval]
-      · exact kemStepRel_refl sampleKey s
-      · exact kemStepRel_refl sampleKey s
+    rcases hpend : s.pending0 with _ | (_ | c) <;>
+      simp only [KEMState.onBackdoor, hpend] at hr <;>
+      (try split_ifs at hr) <;> supp_cases hr <;> exact kemStepRel_refl sampleKey s
   | readPending1 =>
     supp_cases hr [KEMState.onBackdoor]
     exact kemStepRel_refl sampleKey s
   | deliverKeyGen pk =>
     dsimp only [KEMState.onBackdoor] at hr
-    split_ifs at hr with h
-    · supp_cases hr
-      simp only [Bool.and_eq_true, Option.isNone_iff_eq_none, beq_iff_eq] at h
-      refine ⟨rfl, rfl, fun _ hp => ?_, fun _ _ ht => ht, fun κ C hinv =>
-        { hinv with ready0_decapTable_recorded := fun _ hr0 => by cases hr0 }⟩
-      rw [h.1] at hp
-      cases hp
-    · supp_cases hr
+    split_ifs at hr with h <;> supp_cases hr
+    · simp only [Bool.and_eq_true, Option.isNone_iff_eq_none, beq_iff_eq] at h
+      exact kemStepRel_of_same_table rfl rfl (fun _ hp => nomatch h.1.symm.trans hp)
+        rfl (fun _ hr0 => by cases hr0)
+    · exact kemStepRel_refl sampleKey s
+  | deliverEncap c kAdv =>
+    rcases hpend : s.pending1 with _ | pk'
+    · supp_cases hr [KEMState.onBackdoor, hpend]
       exact kemStepRel_refl sampleKey s
-  | deliverEncap c kAdv => exact kemStepRel_onBackdoor_deliverEncap sampleKey c kAdv s hr
+    · simp only [KEMState.onBackdoor, hpend] at hr
+      split_ifs at hr with hH hFresh
+      · supp_cases hr
+        exact kemStepRel_refl sampleKey s
+      · supp_cases hr with ⟨k, hk, rfl⟩
+        exact kemStepRel_deliverEncap_honest sampleKey s c pk' hH
+          (Bool.eq_false_iff.mpr hFresh) hk
+      · supp_cases hr
+        exact kemStepRel_of_same_table rfl rfl (fun _ h => h) rfl (fun _ h => Or.inr h)
   | deliverDecap k? =>
-    rcases hpend : s.pending0 with _ | (_ | c)
-    · supp_cases hr [KEMState.onBackdoor, hpend]
-      exact kemStepRel_refl sampleKey s
-    · supp_cases hr [KEMState.onBackdoor, hpend]
-      exact kemStepRel_refl sampleKey s
-    · supp_cases hr [KEMState.onBackdoor, hpend]
-      refine ⟨rfl, rfl, fun _ hp => hp, fun _ _ ht => ht, fun κ C hinv =>
-        { hinv with
-          ready0_decapTable_recorded := fun c' hr0 => by
-            dsimp only at hr0
-            split_ifs at hr0 with hcond
-            · cases hr0
-              exact (Bool.and_eq_true _ _ |>.mp hcond).2
-            · cases hr0 }⟩
+    rcases hpend : s.pending0 with _ | (_ | c) <;>
+      supp_cases hr [KEMState.onBackdoor, hpend] <;>
+      try exact kemStepRel_refl sampleKey s
+    refine kemStepRel_of_same_table rfl rfl (fun _ h => h) rfl fun c' hr0 => ?_
+    dsimp only at hr0
+    split_ifs at hr0 with hcond <;> cases hr0
+    exact Or.inl (Bool.and_eq_true _ _ |>.mp hcond).2
 
 /-- Single-step preservation of `KEMState.Inv` across party-port transition `KEMState.onInput`. -/
 theorem KEMState.Inv.onInput {sampleKey : ℕ → ProbComp (List Bool)} {κ : ℕ} {C : Finset (Fin 2)}
@@ -740,22 +704,6 @@ theorem fkem_honest_encap_decap_agreement {α : Type} (sampleKey : ℕ → ProbC
       hR0, Bool.and_self, KEMState.onBackdoor, hhon2, Bool.not_false, hlook2, ProbComp.eval_pure,
       PMF.pure_map, KEMReady0.resolve]
 
-private theorem eval_map_fst_deliverEncap (sampleKey : ℕ → ProbComp (List Bool))
-    (s : KEMState) (c kAdv : List Bool) :
-    (s.onBackdoor sampleKey (.deliverEncap c kAdv)).eval.map Prod.fst = PMF.pure .ack := by
-  dsimp only [KEMState.onBackdoor]
-  cases s.pending1 with
-  | none => uc_norm
-  | some pk' =>
-    dsimp only
-    split_ifs <;> uc_norm [PMF.bind_const]
-
-private theorem eval_map_fst_deliverDecap (sampleKey : ℕ → ProbComp (List Bool))
-    (s : KEMState) (k? : Option (List Bool)) :
-    (s.onBackdoor sampleKey (.deliverDecap k?)).eval.map Prod.fst = PMF.pure .ack := by
-  dsimp only [KEMState.onBackdoor]
-  rcases s.pending0 with _ | (_ | _) <;> simp only [ProbComp.eval_pure, PMF.pure_map]
-
 /-- **Single-call backdoor reply independence:** for any single `q : KEMBackQ`, any two states
 agreeing on `receiverCorrupt`, `pending0`, `pending1`, and recorded handle presence (even if they
 differ arbitrarily on stored session keys in `table` and `ready1`) produce identical immediate
@@ -769,25 +717,25 @@ theorem fkem_onBackdoor_reply_indep_of_keys (sampleKey : ℕ → ProbComp (List 
     (htbl : ∀ c, (s₁.table.lookup c).isSome = (s₂.table.lookup c).isSome) (q : KEMBackQ) :
     (s₁.onBackdoor sampleKey q).eval.map Prod.fst =
       (s₂.onBackdoor sampleKey q).eval.map Prod.fst := by
+  have hfst (s : KEMState) : match q with
+      | .readPending0 | .readPending1 => True
+      | _ => (s.onBackdoor sampleKey q).eval.map Prod.fst = PMF.pure .ack := by
+    cases q <;> try trivial
+    · dsimp only [KEMState.onBackdoor]
+      split_ifs <;> uc_norm
+    · dsimp only [KEMState.onBackdoor]
+      cases s.pending1 <;> dsimp only <;> (try split_ifs) <;> uc_norm [PMF.bind_const]
+    · dsimp only [KEMState.onBackdoor]
+      rcases s.pending0 with _ | (_ | _) <;> uc_norm
   cases q with
   | readPending0 =>
     dsimp only [KEMState.onBackdoor]
     rw [hp0]
-    rcases s₂.pending0 with _ | (_ | c)
-    · uc_norm
-    · uc_norm
-    · dsimp only
-      rw [hcor, htbl c]
-      split_ifs <;> uc_norm
-  | readPending1 =>
-    simp only [KEMState.onBackdoor, hp1, ProbComp.eval_pure, PMF.pure_map]
-  | deliverKeyGen pk =>
-    dsimp only [KEMState.onBackdoor]
-    split_ifs <;> simp only [ProbComp.eval_pure, PMF.pure_map]
-  | deliverEncap c kAdv =>
-    rw [eval_map_fst_deliverEncap sampleKey s₁ c kAdv,
-      eval_map_fst_deliverEncap sampleKey s₂ c kAdv]
-  | deliverDecap k? =>
-    rw [eval_map_fst_deliverDecap sampleKey s₁ k?, eval_map_fst_deliverDecap sampleKey s₂ k?]
+    rcases s₂.pending0 with _ | (_ | c) <;> try uc_norm
+    dsimp only
+    rw [hcor, htbl c]
+    split_ifs <;> uc_norm
+  | readPending1 => simp only [KEMState.onBackdoor, hp1, ProbComp.eval_pure, PMF.pure_map]
+  | deliverKeyGen _ | deliverEncap _ _ | deliverDecap _ => exact (hfst s₁).trans (hfst s₂).symm
 
 end Cslib.Crypto.Protocols.UC

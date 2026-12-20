@@ -185,10 +185,8 @@ theorem testGuard_eq_false_of_closed {α : Type} {status : PAKEStatus} {out : Op
     (h : status ≠ .fresh ∨ out.isSome = true) :
     (status == .fresh && out.isNone) = false := by
   rcases h with hne | hsome
-  · simp only [beq_false_of_ne hne, Bool.false_and]
-  · cases out with
-    | none => simp at hsome
-    | some _ => simp only [Option.isNone_some, Bool.and_false]
+  · simp [beq_false_of_ne hne]
+  · cases out <;> simp at hsome ⊢
 
 /-- Per-`(party, sid)` session record stored inside `PAKEState`. -/
 structure PAKEPartyRecord (Key : Type) : Type where
@@ -465,13 +463,11 @@ private theorem fpakeOnBackdoor_isQueryBounded {Key : Type} {sampleKey : ℕ →
       dsimp only
       split_ifs
       · exact .pure _ B
-      · match h :
-            (match rec.status with
-              | .compromised => chosenKey?
-              | .interrupted => none
-              | .fresh => s.freshPartnerKey p sid rec.password) with
-        | some _ => exact .pure _ B
-        | none => exact hB.bind_pure
+      · cases (match rec.status with
+          | .compromised => chosenKey?
+          | .interrupted => none
+          | .fresh => s.freshPartnerKey p sid rec.password) <;>
+          first | exact hB.bind_pure | exact .pure _ B
 
 /-- `fpake sampleKey` has per-activation call bound `B` whenever `sampleKey κ'` uses `≤ B` calls
 for every `κ'`. -/
@@ -539,10 +535,13 @@ private theorem pakeStepRel_onInput {Key : Type} (i : Fin 2) (x : PAKEInput) (s 
   · exact pakeStepRel_refl s
   · cases x with
     | newSession sid pw =>
-      dsimp only
       cases hrec : s.getRecord i sid with
-      | none => exact pakeStepRel_setRecord s i sid { password := pw } fun _ h => by cases hrec ▸ h
-      | some _ => exact pakeStepRel_refl s
+      | none =>
+        simp only [hrec]
+        exact pakeStepRel_setRecord s i sid { password := pw } fun _ h => by cases hrec ▸ h
+      | some _ =>
+        simp only [hrec]
+        exact pakeStepRel_refl s
     | poll sid =>
       dsimp only
       cases s.getRecord i sid <;> exact pakeStepRel_refl s
@@ -571,13 +570,8 @@ private theorem mem_support_fpakeOnBackdoor_newKey {Key : Type} (sampleKey : ℕ
           | .compromised => chosenKey?
           | .interrupted => none
           | .fresh => s.freshPartnerKey p sid rec.password) = fk at hr
-      cases fk with
-      | some k =>
-        supp_cases hr
-        exact Or.inr (Or.inr ⟨rec, k, rfl, Bool.eq_false_iff.mpr hdone, rfl⟩)
-      | none =>
-        supp_cases hr with ⟨k, _, rfl⟩
-        exact Or.inr (Or.inr ⟨rec, k, rfl, Bool.eq_false_iff.mpr hdone, rfl⟩)
+      cases fk <;> supp_cases hr <;>
+        exact Or.inr (Or.inr ⟨rec, _, rfl, Bool.eq_false_iff.mpr hdone, rfl⟩)
 
 private theorem pakeStepRel_onBackdoor {Key : Type} (sampleKey : ℕ → ProbComp Key)
     (q : PAKEBackQ Key) (s : PAKEState Key) {r : PAKEBackR × PAKEState Key}
@@ -631,8 +625,7 @@ private theorem pakeStepRel_runFrom {Key α : Type} (sampleKey : ℕ → ProbCom
       ((corruptRouter C ((fpake sampleKey).toProtocol κ C)).runFrom prog s)).support) :
     PAKEStepRel s x.2 := by
   refine corruptRouter_invariant_of_mem_support_runFrom C ((fpake sampleKey).toProtocol κ C)
-    PAKEStepRel pakeStepRel_refl pakeStepRel_trans ?_ prog s hx
-  intro q s' r hr
+    PAKEStepRel pakeStepRel_refl pakeStepRel_trans (fun q (s' : PAKEState Key) r hr => ?_) prog s hx
   rcases q with ⟨i, inp⟩ | bq
   · exact Machine.mem_support_closeEval_pure.mp hr ▸ pakeStepRel_onInput i inp s'
   · change r ∈ (Machine.closeEval
@@ -648,16 +641,13 @@ private theorem testClosed_after_testPwd {Key : Type} (sampleKey : ℕ → ProbC
     ∃ rec₁, s₁.getRecord p sid = some rec₁ ∧ rec₁.testClosed := by
   supp_cases h₁ [fpakeOnBackdoor, hrec]
   split_ifs at h₁ with hguard
-  · obtain ⟨_, rfl⟩ := Prod.mk.inj h₁
-    exact ⟨{ rec with status := .compromised }, by simp, Or.inl PAKEStatus.noConfusion⟩
-  · obtain ⟨_, rfl⟩ := Prod.mk.inj h₁
-    exact ⟨{ rec with status := .interrupted }, by simp, Or.inl PAKEStatus.noConfusion⟩
-  · obtain ⟨_, rfl⟩ := Prod.mk.inj h₁
-    refine ⟨rec, hrec, ?_⟩
+  · exact ⟨{ rec with status := .compromised }, by simp [(Prod.mk.inj h₁).2],
+      Or.inl PAKEStatus.noConfusion⟩
+  · exact ⟨{ rec with status := .interrupted }, by simp [(Prod.mk.inj h₁).2],
+      Or.inl PAKEStatus.noConfusion⟩
+  · refine ⟨rec, (Prod.mk.inj h₁).2 ▸ hrec, ?_⟩
     by_cases hst : rec.status = .fresh
-    · cases hk : rec.key with
-      | none => simp [hst, hk] at hguard
-      | some _ => exact Or.inr (by simp [hk])
+    · cases hk : rec.key <;> simp [PAKEPartyRecord.testClosed, hst, hk] at hguard ⊢
     · exact Or.inl hst
 
 /-- **Per-party-session single online `testPwd` conservation:** once `testPwd` is invoked against
@@ -874,21 +864,21 @@ theorem fpake_backdoor_hides_password {Key α : Type} (sampleKey : ℕ → ProbC
   | listSessions =>
     supp_cases h₁ [fpakeOnBackdoor]
     supp_cases h₂ [fpakeOnBackdoor]
-    exact ⟨by rw [hEq.sessionViews_eq], hEq⟩
+    exact ⟨congrArg PAKEBackR.sessionList hEq.sessionViews_eq, hEq⟩
   | readSession sid p =>
     supp_cases h₁ [fpakeOnBackdoor]
     supp_cases h₂ [fpakeOnBackdoor]
-    exact ⟨by rw [hEq.getView_eq p sid], hEq⟩
+    exact ⟨congrArg PAKEBackR.sessionView (hEq.getView_eq p sid), hEq⟩
   | testPwd _ _ _ => simp at hq
   | newKey sid p chosenKey? =>
     obtain ⟨hr₁, hv₁⟩ := newKey_step_reply_and_views sampleKey sid p chosenKey? a₁ h₁
     obtain ⟨hr₂, hv₂⟩ := newKey_step_reply_and_views sampleKey sid p chosenKey? a₂ h₂
-    have hrel₁ := pakeStepRel_onBackdoor sampleKey (.newKey sid p chosenKey?) a₁ h₁
-    have hrel₂ := pakeStepRel_onBackdoor sampleKey (.newKey sid p chosenKey?) a₂ h₂
-    refine ⟨by rw [hr₁, hr₂, hEq.getView_eq p sid],
-      ⟨hrel₁.secParam_eq.trans (hEq.secParam_eq.trans hrel₂.secParam_eq.symm),
-       hrel₁.corrupt0_eq.trans (hEq.corrupt0_eq.trans hrel₂.corrupt0_eq.symm),
-       hrel₁.corrupt1_eq.trans (hEq.corrupt1_eq.trans hrel₂.corrupt1_eq.symm),
+    have h1 := pakeStepRel_onBackdoor sampleKey (.newKey sid p chosenKey?) a₁ h₁
+    have h2 := pakeStepRel_onBackdoor sampleKey (.newKey sid p chosenKey?) a₂ h₂
+    exact ⟨by rw [hr₁, hr₂, hEq.getView_eq p sid],
+      ⟨h1.secParam_eq.trans (hEq.secParam_eq.trans h2.secParam_eq.symm),
+       h1.corrupt0_eq.trans (hEq.corrupt0_eq.trans h2.corrupt0_eq.symm),
+       h1.corrupt1_eq.trans (hEq.corrupt1_eq.trans h2.corrupt1_eq.symm),
        by rw [hv₁, hv₂, hEq.getView_eq p sid, hEq.sessionViews_eq]⟩⟩
 
 /-! ### Finite non-vacuity and boundary witnesses -/

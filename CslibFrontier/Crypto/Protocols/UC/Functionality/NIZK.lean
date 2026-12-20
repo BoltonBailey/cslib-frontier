@@ -475,11 +475,10 @@ private theorem NIZKState.verdict_cases {n : ℕ} (R : ℕ → List Bool → Lis
       refine Or.inr (Or.inr ⟨ha, rfl,
         match wit? with
         | some w => decide (w.length ≤ witBound s.secParam) && R s.secParam stmt w
-        | none => false, ?_, by simp [hna]⟩)
+        | none => false, fun h => ?_, by simp [hna]⟩)
       cases wit? with
-      | none => intro h; cases h
+      | none => cases h
       | some w =>
-        intro h
         simp only [Bool.and_eq_true, decide_eq_true_eq] at h
         exact ⟨w, h.1, h.2⟩
 
@@ -498,30 +497,26 @@ private theorem fnizkOnInput_snd_cases {n : ℕ} (R : ℕ → List Bool → List
           verifyEntries :=
             s.verifyEntries ++ [{ owner := i, phase := .pending stmt proof }] }) := by
   cases x with
-  | prove stmt wit =>
+  | prove _ _ =>
     dsimp only [fnizkOnInput]
     split_ifs with hc
     · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-      exact Or.inr (Or.inl ⟨stmt, wit, rfl, hc.1.1, hc.1.2, hc.2, rfl⟩)
-    · exact Or.inl rfl
-  | verify stmt proof =>
-    dsimp only [fnizkOnInput]
-    split_ifs with hc
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-      exact Or.inr (Or.inr ⟨stmt, proof, rfl, hc.1, hc.2, rfl⟩)
+      exact Or.inr (Or.inl ⟨_, _, rfl, hc.1.1, hc.1.2, hc.2, rfl⟩)
     · exact Or.inl rfl
   | pollProof h =>
     dsimp only [fnizkOnInput]
-    rcases s.proveEntries[h]? with _ | ⟨_, ph⟩
+    rcases s.proveEntries[h]? with _ | ⟨_, _ | _⟩ <;> dsimp only <;>
+      (try split_ifs) <;> exact Or.inl rfl
+  | verify _ _ =>
+    dsimp only [fnizkOnInput]
+    split_ifs with hc
+    · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+      exact Or.inr (Or.inr ⟨_, _, rfl, hc.1, hc.2, rfl⟩)
     · exact Or.inl rfl
-    · dsimp only
-      split_ifs <;> cases ph <;> exact Or.inl rfl
   | pollVerify h =>
     dsimp only [fnizkOnInput]
-    rcases s.verifyEntries[h]? with _ | ⟨_, ph⟩
-    · exact Or.inl rfl
-    · dsimp only
-      split_ifs <;> cases ph <;> exact Or.inl rfl
+    rcases s.verifyEntries[h]? with _ | ⟨_, ⟨_, _⟩ | _⟩ <;> dsimp only <;>
+      (try split_ifs) <;> exact Or.inl rfl
 
 private theorem fnizkOnBackdoor_snd_cases {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
     (witBound proofBound : ℕ → ℕ) (q : NIZKBackQ) (s : NIZKState n) :
@@ -545,29 +540,16 @@ private theorem fnizkOnBackdoor_snd_cases {n : ℕ} (R : ℕ → List Bool → L
   | poll => exact Or.inl rfl
   | deliverProof h pf =>
     dsimp only [fnizkOnBackdoor]
-    cases he : s.proveEntries[h]? with
-    | none => exact Or.inl rfl
-    | some e =>
-      dsimp only
-      cases hph : e.phase with
-      | delivered _ => exact Or.inl rfl
-      | pending stmt =>
-        dsimp only
-        split_ifs with hacc
-        · simp only [NIZKState.acceptsProof, Bool.and_eq_true, decide_eq_true_eq,
-            bne_iff_ne] at hacc
-          exact Or.inr (Or.inl ⟨h, pf, e, stmt, rfl, he, hph, hacc.1, hacc.2, rfl⟩)
-        · exact Or.inl rfl
+    rcases he : s.proveEntries[h]? with _ | ⟨o, stmt | _⟩ <;> try exact Or.inl rfl
+    dsimp only
+    split_ifs with hacc
+    · simp only [NIZKState.acceptsProof, Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] at hacc
+      exact Or.inr (Or.inl ⟨h, pf, ⟨o, .pending stmt⟩, stmt, rfl, he, rfl, hacc.1, hacc.2, rfl⟩)
+    · exact Or.inl rfl
   | deliverVerify h wit? =>
     dsimp only [fnizkOnBackdoor]
-    cases he : s.verifyEntries[h]? with
-    | none => exact Or.inl rfl
-    | some e =>
-      dsimp only
-      cases hph : e.phase with
-      | settled _ => exact Or.inl rfl
-      | pending stmt proof =>
-        exact Or.inr (Or.inr ⟨h, wit?, e, stmt, proof, rfl, he, hph, rfl⟩)
+    rcases he : s.verifyEntries[h]? with _ | ⟨o, ⟨stmt, proof⟩ | _⟩ <;> try exact Or.inl rfl
+    exact Or.inr (Or.inr ⟨h, wit?, ⟨o, .pending stmt proof⟩, stmt, proof, rfl, he, rfl, rfl⟩)
 
 /-- The verdict on `(stmt, proof)` is settled as `b`: either `b = true` and `(proof, stmt)` was
 delivered, or `b` is recorded in `verifyTable`. -/
@@ -606,62 +588,48 @@ theorem NIZKState.Inv.onInput {n : ℕ} {R : ℕ → List Bool → List Bool →
     (i : Fin (n + 1)) (x : NIZKInput) :
     (fnizkOnInput R stmtBound witBound proofBound i x s).2.Inv R witBound := by
   rcases fnizkOnInput_snd_cases R stmtBound witBound proofBound i x s with
-    hEq | ⟨stmt, wit, _, _, hw, hR, hEq⟩ | ⟨_, _, _, _, _, hEq⟩
-  · exact hEq.symm ▸ h
-  · rw [hEq]
-    refine ⟨fun e he stmt' hph => ?_, h.acceptedValid, h.rejectedNotAccepted, h.acceptedTableValid⟩
+    hEq | ⟨stmt, wit, _, _, hw, hR, hEq⟩ | ⟨_, _, _, _, _, hEq⟩ <;> rw [hEq]
+  · exact h
+  · refine ⟨fun e he stmt' hph => ?_, h.acceptedValid, h.rejectedNotAccepted, h.acceptedTableValid⟩
     rcases List.mem_append.1 he with hold | hnew
     · exact h.pendingProveValid e hold stmt' hph
-    · rw [List.mem_singleton] at hnew
-      subst hnew
+    · obtain rfl := List.mem_singleton.1 hnew
       cases hph
       exact ⟨wit, hw, hR⟩
-  · rw [hEq]
-    exact ⟨h.pendingProveValid, h.acceptedValid, h.rejectedNotAccepted, h.acceptedTableValid⟩
+  · exact ⟨h.pendingProveValid, h.acceptedValid, h.rejectedNotAccepted, h.acceptedTableValid⟩
 
 /-- Every backdoor transition preserves `NIZKState.Inv`. -/
 theorem NIZKState.Inv.onBackdoor {n : ℕ} {R : ℕ → List Bool → List Bool → Bool}
     {witBound proofBound : ℕ → ℕ} {s : NIZKState n} (h : s.Inv R witBound) (q : NIZKBackQ) :
     (fnizkOnBackdoor R witBound proofBound q s).2.Inv R witBound := by
   rcases fnizkOnBackdoor_snd_cases R witBound proofBound q s with
-    hEq | ⟨hIdx, pf, e, stmt, _, he, hph, _, hnotrej, hEq⟩ |
-    ⟨hIdx, wit?, e, stmt, proof, _, _, _, hEq⟩
-  · exact hEq.symm ▸ h
-  · rw [hEq]
-    refine ⟨fun e' hm stmt' hph' => ?_, fun proof' stmt' hm => ?_,
-      fun stmt' proof' hrej hm => ?_, h.acceptedTableValid⟩
-    · obtain ⟨k, hk⟩ := List.mem_iff_getElem?.1 hm
-      rcases eq_or_ne k hIdx with rfl | hne
-      · rw [List.getElem?_set_self (List.getElem?_eq_some_iff.1 he).1, Option.some.injEq] at hk
-        cases hk ▸ hph'
-      · rw [List.getElem?_set_ne hne.symm] at hk
-        exact h.pendingProveValid e' (List.mem_of_getElem? hk) stmt' hph'
-    · simp only [List.mem_cons, Prod.mk.injEq] at hm
-      rcases hm with ⟨rfl, rfl⟩ | hold
-      · exact h.pendingProveValid e (List.mem_of_getElem? he) stmt' hph
-      · exact h.acceptedValid proof' stmt' hold
-    · simp only [List.mem_cons, Prod.mk.injEq] at hm
-      rcases hm with ⟨rfl, rfl⟩ | hold
-      · exact hnotrej hrej
-      · exact h.rejectedNotAccepted stmt' proof' hrej hold
-  · rw [hEq]
-    rcases s.verdict_cases R witBound stmt proof wit? with
-      ⟨_, hv⟩ | ⟨_, _, _, hv⟩ | ⟨hna, _, ok, hok, hv⟩
-    · rw [hv]
-      exact ⟨h.pendingProveValid, h.acceptedValid, h.rejectedNotAccepted, h.acceptedTableValid⟩
-    · rw [hv]
-      exact ⟨h.pendingProveValid, h.acceptedValid, h.rejectedNotAccepted, h.acceptedTableValid⟩
-    · rw [hv]
-      refine ⟨h.pendingProveValid, h.acceptedValid, fun stmt' proof' hrej => ?_,
-        fun stmt' proof' hacc => ?_⟩
-      · rw [lookupVerify_cons] at hrej
-        split_ifs at hrej with heq
-        · exact heq.1 ▸ heq.2 ▸ hna
-        · exact h.rejectedNotAccepted stmt' proof' hrej
-      · rw [lookupVerify_cons] at hacc
-        split_ifs at hacc with heq
-        · exact heq.1 ▸ hok (Option.some.inj hacc)
-        · exact h.acceptedTableValid stmt' proof' hacc
+    hEq | ⟨_, _, e, _, _, he, hph, _, hnotrej, hEq⟩ |
+    ⟨_, wit?, _, stmt, proof, _, _, _, hEq⟩ <;> rw [hEq]
+  · exact h
+  · refine ⟨fun e' hm stmt' hph' => (List.mem_or_eq_of_mem_set hm).elim
+        (fun hold => h.pendingProveValid e' hold stmt' hph') (fun heq => by cases heq ▸ hph'),
+      fun proof' stmt' hm => (List.mem_cons.1 hm).elim
+        (fun heq =>
+          (Prod.mk.inj heq).2.symm ▸ h.pendingProveValid e (List.mem_of_getElem? he) _ hph)
+        (h.acceptedValid proof' stmt'),
+      fun stmt' proof' hrej hm => (List.mem_cons.1 hm).elim
+        (fun heq => by
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+          exact hnotrej hrej)
+        (h.rejectedNotAccepted stmt' proof' hrej), h.acceptedTableValid⟩
+  · rcases s.verdict_cases R witBound stmt proof wit? with
+      ⟨_, hv⟩ | ⟨_, _, _, hv⟩ | ⟨hna, _, ok, hok, hv⟩ <;> rw [hv] <;>
+      try exact ⟨h.pendingProveValid, h.acceptedValid, h.rejectedNotAccepted, h.acceptedTableValid⟩
+    refine ⟨h.pendingProveValid, h.acceptedValid, fun stmt' proof' hrej => ?_,
+      fun stmt' proof' hacc => ?_⟩
+    · rw [lookupVerify_cons] at hrej
+      split_ifs at hrej with heq
+      · exact heq.1 ▸ heq.2 ▸ hna
+      · exact h.rejectedNotAccepted stmt' proof' hrej
+    · rw [lookupVerify_cons] at hacc
+      split_ifs at hacc with heq
+      · exact heq.1 ▸ hok (Option.some.inj hacc)
+      · exact h.acceptedTableValid stmt' proof' hacc
 
 /-- Completeness: any previously delivered pair `(proof, stmt) ∈ s.accepted` always verifies to
 `true` without re-extracting a witness. -/
@@ -671,8 +639,7 @@ theorem NIZKState.verdict_of_accepted {n : ℕ} (R : ℕ → List Bool → List 
     s.verdict R witBound stmt proof wit? = (true, s.verifyTable) := by
   rcases s.verdict_cases R witBound stmt proof wit? with ⟨_, hv⟩ | ⟨hna, _⟩ | ⟨hna, _⟩
   · exact hv
-  · exact absurd hmem hna
-  · exact absurd hmem hna
+  all_goals exact absurd hmem hna
 
 /-- Consistency: any settled verdict is repeated by `NIZKState.verdict` regardless of `wit?`. -/
 theorem NIZKState.Inv.verdict_of_settled {n : ℕ} {R : ℕ → List Bool → List Bool → Bool}
@@ -684,13 +651,10 @@ theorem NIZKState.Inv.verdict_of_settled {n : ℕ} {R : ℕ → List Bool → Li
   · rcases s.verdict_cases R witBound stmt proof wit? with
       ⟨hm, hv⟩ | ⟨_, b', hb, hv⟩ | ⟨_, hnone, _⟩
     · rw [hv]
-      cases b
-      · exact absurd hm (h.rejectedNotAccepted stmt proof hl)
-      · rfl
+      cases b <;> first | exact absurd hm (h.rejectedNotAccepted stmt proof hl) | rfl
     · rw [hv]
       exact Option.some.inj (hb.symm.trans hl)
-    · rw [hnone] at hl
-      cases hl
+    · cases hnone.symm.trans hl
 
 /-- Once a verdict is settled, every backdoor query preserves it (without requiring `Inv`). -/
 theorem NIZKState.settled_onBackdoor {n : ℕ} {R : ℕ → List Bool → List Bool → Bool}
@@ -698,24 +662,19 @@ theorem NIZKState.settled_onBackdoor {n : ℕ} {R : ℕ → List Bool → List B
     (hs : s.Settled stmt proof b) (q : NIZKBackQ) :
     (fnizkOnBackdoor R witBound proofBound q s).2.Settled stmt proof b := by
   rcases fnizkOnBackdoor_snd_cases R witBound proofBound q s with
-    hEq | ⟨_, _, _, _, _, _, _, _, _, hEq⟩ | ⟨_, wit?, _, stmt', proof', _, _, _, hEq⟩
-  · exact hEq.symm ▸ hs
-  · rw [hEq]
-    exact hs.elim (fun ⟨hb, hm⟩ => Or.inl ⟨hb, List.mem_cons_of_mem _ hm⟩) Or.inr
-  · rw [hEq]
-    rcases hs with ⟨hb, hm⟩ | hl
-    · exact Or.inl ⟨hb, hm⟩
-    · refine Or.inr ?_
-      rcases s.verdict_cases R witBound stmt' proof' wit? with
-        ⟨_, hv⟩ | ⟨_, _, _, hv⟩ | ⟨_, hnone, _, _, hv⟩
-      · simpa [hv] using hl
-      · simpa [hv] using hl
-      · rw [hv, lookupVerify_cons]
-        split_ifs with heq
-        · rcases heq with ⟨rfl, rfl⟩
-          rw [hnone] at hl
-          cases hl
-        · exact hl
+    hEq | ⟨_, _, _, _, _, _, _, _, _, hEq⟩ | ⟨_, wit?, _, stmt', proof', _, _, _, hEq⟩ <;> rw [hEq]
+  · exact hs
+  · exact hs.elim (fun ⟨hb, hm⟩ => Or.inl ⟨hb, List.mem_cons_of_mem _ hm⟩) Or.inr
+  · refine hs.elim Or.inl fun hl => Or.inr ?_
+    rcases s.verdict_cases R witBound stmt' proof' wit? with
+      ⟨_, hv⟩ | ⟨_, _, _, hv⟩ | ⟨_, hnone, _, _, hv⟩ <;> rw [hv]
+    · exact hl
+    · exact hl
+    · rw [lookupVerify_cons]
+      split_ifs with heq
+      · rcases heq with ⟨rfl, rfl⟩
+        cases hnone.symm.trans hl
+      · exact hl
 
 /-- Ideal witness existence (soundness): under `NIZKState.Inv`, every accepted verification
 guarantees the existence of a bounded valid witness for `R`. -/
@@ -726,10 +685,8 @@ theorem NIZKState.Inv.extractable_of_verdict_true {n : ℕ} {R : ℕ → List Bo
   rcases s.verdict_cases R witBound stmt proof wit? with
     ⟨hm, _⟩ | ⟨_, _, hb, hv⟩ | ⟨_, _, _, hw, hv⟩
   · exact h.acceptedValid proof stmt hm
-  · rw [hv] at hok
-    exact h.acceptedTableValid stmt proof (hok ▸ hb)
-  · rw [hv] at hok
-    exact hw hok
+  · exact h.acceptedTableValid stmt proof (((congrArg Prod.fst hv).symm.trans hok) ▸ hb)
+  · exact hw ((congrArg Prod.fst hv).symm.trans hok)
 
 /-! ### Completed-but-unread persistence -/
 
@@ -755,14 +712,12 @@ theorem NIZKState.delivered_prove_onBackdoor {n : ℕ} (R : ℕ → List Bool �
     (fnizkOnBackdoor R witBound proofBound q s).2.proveEntries[h]? =
       some { owner := owner, phase := .delivered π } := by
   rcases fnizkOnBackdoor_snd_cases R witBound proofBound q s with
-    hEq | ⟨h', _, _, _, _, he', hph, _, _, hEq⟩ | ⟨_, _, _, _, _, _, _, _, hEq⟩
-  · exact hEq.symm ▸ he
-  · rw [hEq]
-    rcases eq_or_ne h' h with rfl | hne
-    · rw [he, Option.some.injEq] at he'
-      cases he' ▸ hph
+    hEq | ⟨h', _, _, _, _, he', hph, _, _, hEq⟩ | ⟨_, _, _, _, _, _, _, _, hEq⟩ <;> rw [hEq]
+  · exact he
+  · rcases eq_or_ne h' h with rfl | hne
+    · cases (Option.some.inj (he.symm.trans he')) ▸ hph
     · rw [List.getElem?_set_ne hne, he]
-  · exact hEq.symm ▸ he
+  · exact he
 
 /-- Completed-but-unread verification persistence across party inputs: once verify handle `h` is
 settled for `owner`, no subsequent party input alters entry `h`. -/
@@ -785,13 +740,11 @@ theorem NIZKState.settled_verify_onBackdoor {n : ℕ} (R : ℕ → List Bool →
     (fnizkOnBackdoor R witBound proofBound q s).2.verifyEntries[h]? =
       some { owner := owner, phase := .settled ok } := by
   rcases fnizkOnBackdoor_snd_cases R witBound proofBound q s with
-    hEq | ⟨_, _, _, _, _, _, _, _, _, hEq⟩ | ⟨h', _, _, _, _, _, he', hph, hEq⟩
-  · exact hEq.symm ▸ he
-  · exact hEq.symm ▸ he
-  · rw [hEq]
-    rcases eq_or_ne h' h with rfl | hne
-    · rw [he, Option.some.injEq] at he'
-      cases he' ▸ hph
+    hEq | ⟨_, _, _, _, _, _, _, _, _, hEq⟩ | ⟨h', _, _, _, _, _, he', hph, hEq⟩ <;> rw [hEq]
+  · exact he
+  · exact he
+  · rcases eq_or_ne h' h with rfl | hne
+    · cases (Option.some.inj (he.symm.trans he')) ▸ hph
     · rw [List.getElem?_set_ne hne, he]
 
 /-! ### Security-parameter capture and verify-entry soundness tracking -/
@@ -832,10 +785,8 @@ theorem NIZKState.VerifyEntryOK.onInput {n : ℕ} {R : ℕ → List Bool → Lis
       R witBound κ i₀ h stmt := by
   rcases hs with ⟨e, he, hown, hph⟩
   rcases fnizkOnInput_snd_cases R stmtBound witBound proofBound j x s with
-    hEq | ⟨_, _, _, _, _, _, hEq⟩ | ⟨_, _, _, _, _, hEq⟩
-  · exact hEq.symm ▸ ⟨e, he, hown, hph⟩
-  · exact ⟨e, by simp [hEq, he], hown, hph⟩
-  · exact ⟨e, by rw [hEq, List.getElem?_append_left (List.getElem?_eq_some_iff.1 he).1, he],
+    hEq | ⟨_, _, _, _, _, _, hEq⟩ | ⟨_, _, _, _, _, hEq⟩ <;>
+    exact ⟨e, by simp [hEq, he, List.getElem?_append_left (List.getElem?_eq_some_iff.1 he).1],
       hown, hph⟩
 
 /-- `NIZKState.VerifyEntryOK` is preserved by every backdoor query from an invariant state at
@@ -847,13 +798,12 @@ theorem NIZKState.VerifyEntryOK.onBackdoor {n : ℕ} {R : ℕ → List Bool → 
     (fnizkOnBackdoor R witBound proofBound q s).2.VerifyEntryOK R witBound κ i₀ h stmt := by
   rcases hs with ⟨e, he, hown, hph⟩
   rcases fnizkOnBackdoor_snd_cases R witBound proofBound q s with
-    hEq | ⟨_, _, _, _, _, _, _, _, _, hEq⟩ | ⟨h', wit?, e', stmt', pf', _, he', hph', hEq⟩
-  · exact hEq.symm ▸ ⟨e, he, hown, hph⟩
-  · exact ⟨e, by simp [hEq, he], hown, hph⟩
-  · rw [hEq]
-    rcases eq_or_ne h' h with rfl | hne
-    · rw [he] at he'
-      obtain rfl := Option.some.inj he'
+    hEq | ⟨_, _, _, _, _, _, _, _, _, hEq⟩ | ⟨h', wit?, e', stmt', pf', _, he', hph', hEq⟩ <;>
+    rw [hEq]
+  · exact ⟨e, he, hown, hph⟩
+  · exact ⟨e, he, hown, hph⟩
+  · rcases eq_or_ne h' h with rfl | hne
+    · obtain rfl := Option.some.inj (he.symm.trans he')
       refine ⟨{ e with phase := .settled (s.verdict R witBound stmt' pf' wit?).1 },
         by rw [List.getElem?_set_self (List.getElem?_eq_some_iff.1 he).1], hown, ?_⟩
       cases hv : (s.verdict R witBound stmt' pf' wit?).1
@@ -1045,8 +995,7 @@ private theorem fnizk_preserve_onInput (n : ℕ) (R : ℕ → List Bool → List
     obtain ⟨rfl, -⟩ := Prod.mk.inj (show (undelimit u, dropDelimited u) = _ from hpair)
     have := length_undelimit_add_dropDelimited_le u
     rw [hEq]
-    enc_len [length_encNIZKState, length_encList, List.map_append, List.map_singleton,
-      List.sum_append, List.sum_singleton, encNIZKProveEntry_apply, provePhaseEquiv,
+    enc_len [length_encNIZKState, encList_append, encNIZKProveEntry_apply, provePhaseEquiv,
       Equiv.toEmbedding_apply, Function.Embedding.trans_apply, Equiv.coe_fn_mk]
   · obtain ⟨u₁, hu₁, h1⟩ := decoder_sum_decode_eq_inr
       ((nizkInputEquiv.apply_symm_apply _).symm.trans (congrArg nizkInputEquiv hxEq))
@@ -1055,8 +1004,7 @@ private theorem fnizk_preserve_onInput (n : ℕ) (R : ℕ → List Bool → List
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (show (undelimit u₃, dropDelimited u₃) = _ from hpair)
     have := length_undelimit_add_dropDelimited_le u₃
     rw [hEq]
-    enc_len [length_encNIZKState, length_encList, List.map_append, List.map_singleton,
-      List.sum_append, List.sum_singleton, encNIZKVerifyEntry_apply, verifyPhaseEquiv,
+    enc_len [length_encNIZKState, encList_append, encNIZKVerifyEntry_apply, verifyPhaseEquiv,
       Equiv.toEmbedding_apply, Function.Embedding.trans_apply, Equiv.coe_fn_mk]
 
 private theorem fnizk_preserve_onBackdoor (n : ℕ) (R : ℕ → List Bool → List Bool → Bool)
@@ -1285,8 +1233,8 @@ private theorem computable_fnizkOnInput (n : ℕ) {R : ℕ → List Bool → Lis
       (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
       (by realize_ppt)).of_enc_eq fun ⟨⟨i, s⟩, h⟩ => congrArg _ <| by
         dsimp only [pollP, fn, fnizkOnInput]
-        rcases s.proveEntries[h]? with _ | ⟨o, _ | _⟩ <;> try rfl
-        all_goals by_cases ho : o = i <;> simp [ho]
+        rcases s.proveEntries[h]? with _ | ⟨o, _ | _⟩ <;> simp
+        split_ifs <;> rfl
   have _ : ComputableInPolyTime pollV encP encOut :=
     (computable_onVerifyHandle (st := fun p => p.1.2) (h := Prod.snd)
       (onNone := fun p => (none, p.1.2)) (onPending := fun p _ _ => (none, p.1.2))
@@ -1294,8 +1242,8 @@ private theorem computable_fnizkOnInput (n : ℕ) {R : ℕ → List Bool → Lis
       (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
       (by realize_ppt)).of_enc_eq fun ⟨⟨i, s⟩, h⟩ => congrArg _ <| by
         dsimp only [pollV, fn, fnizkOnInput]
-        rcases s.verifyEntries[h]? with _ | ⟨o, ⟨_, _⟩ | _⟩ <;> try rfl
-        all_goals by_cases ho : o = i <;> simp [ho]
+        rcases s.verifyEntries[h]? with _ | ⟨o, ⟨_, _⟩ | _⟩ <;> simp
+        split_ifs <;> rfl
   refine (by realize_ppt [fn, fnizkOnInput] : ComputableInPolyTime
     (fun p : (Fin (n + 1) × NIZKInput) × NIZKState n => (nizkInputEquiv p.1.2).elim
       (fun sw => fn p.1.1 (.prove sw.1 sw.2) p.2) (Sum.elim (fun h => pollP ((p.1.1, p.2), h))
@@ -1330,12 +1278,9 @@ private theorem computable_pendingProves (n : ℕ) :
       (encNIZKState n) (encList (encProd encNat encBits)) :=
   (computable_pendingEntries (entries := fun s : NIZKState n => s.proveEntries)
     (toSum := fun e : NIZKProveEntry n => provePhaseEquiv e.phase) [] (by realize_ppt)
-    (by realize_ppt)).of_enc_eq fun s => by
-      congr 1
-      unfold NIZKState.pendingProves
-      refine List.filterMap_congr rfl fun p _ => by
-        rcases p with ⟨⟨_, ph⟩, _⟩
-        cases ph <;> rfl
+    (by realize_ppt)).of_enc_eq fun s => congrArg _ <|
+      congrArg (List.filterMap · s.proveEntries.zipIdx) (funext fun ⟨⟨_, ph⟩, _⟩ => by
+        cases ph <;> rfl)
 
 @[local fun_prop]
 private theorem computable_pendingVerifies (n : ℕ) :
@@ -1343,12 +1288,9 @@ private theorem computable_pendingVerifies (n : ℕ) :
       (encNIZKState n) (encList (encProd encNat (encProd encBits encBits))) :=
   (computable_pendingEntries (entries := fun s : NIZKState n => s.verifyEntries)
     (toSum := fun e : NIZKVerifyEntry n => verifyPhaseEquiv e.phase) ([], []) (by realize_ppt)
-    (by realize_ppt)).of_enc_eq fun s => by
-      congr 1
-      unfold NIZKState.pendingVerifies
-      refine List.filterMap_congr rfl fun p _ => by
-        rcases p with ⟨⟨_, ph⟩, _⟩
-        cases ph <;> rfl
+    (by realize_ppt)).of_enc_eq fun s => congrArg _ <|
+      congrArg (List.filterMap · s.verifyEntries.zipIdx) (funext fun ⟨⟨_, ph⟩, _⟩ => by
+        cases ph <;> rfl)
 
 private theorem computable_fnizkOnBackdoor (n : ℕ) {R : ℕ → List Bool → List Bool → Bool}
     {witBound proofBound : ℕ → ℕ}

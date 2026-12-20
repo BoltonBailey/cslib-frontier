@@ -589,34 +589,25 @@ private theorem sum_map_set {α : Type} (f : α → ℕ) (l : List α) {idx : �
   | cons a rest ih =>
     cases idx with
     | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at h
-      subst h
+      obtain rfl : a = old := Option.some.inj h
       simp only [List.set_cons_zero, List.map_cons, List.sum_cons]
       omega
     | succ idx =>
-      have hrec := ih h
-      simp only [List.set_cons_succ, List.map_cons, List.sum_cons] at hrec ⊢
+      have := ih h
+      simp only [List.set_cons_succ, List.map_cons, List.sum_cons]
       omega
 
 private theorem not_mem_set_of_nodup {α : Type} {l : List α} {idx : ℕ} {old new : α}
     (hnd : l.Nodup) (hget : l[idx]? = some old) (hne : new ≠ old) :
     old ∉ l.set idx new := by
-  induction l generalizing idx with
-  | nil => simp at hget
-  | cons a rest ih =>
-    rw [List.nodup_cons] at hnd
-    cases idx with
-    | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at hget
-      subst hget
-      simp only [List.set_cons_zero, List.mem_cons, not_or]
-      exact ⟨hne.symm, hnd.1⟩
-    | succ idx =>
-      simp only [List.getElem?_cons_succ] at hget
-      simp only [List.set_cons_succ, List.mem_cons, not_or]
-      refine ⟨?_, ih hnd.2 hget⟩
-      rintro rfl
-      exact hnd.1 (List.mem_of_getElem? hget)
+  obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.mp hget
+  rw [List.mem_iff_getElem]
+  rintro ⟨j, hj, hjeq⟩
+  rw [List.length_set] at hj
+  rcases eq_or_ne j idx with rfl | hji
+  · exact hne (by simpa [hlt] using hjeq)
+  · rw [List.getElem_set_ne (Ne.symm hji)] at hjeq
+    exact hji ((List.Nodup.getElem_inj_iff hnd).mp hjeq)
 
 private theorem getElem?_append_of_eq_some {α : Type} {l xs : List α} {idx : ℕ} {e : α}
     (h : l[idx]? = some e) : (l ++ xs)[idx]? = some e := by
@@ -628,7 +619,11 @@ private theorem finalized_preserved_of_set {α β : Type} {l : List α} {idx : �
     {k : ℕ} (hfin : ∃ e b, l[k]? = some e ∧ isFin e b) :
     ∃ e b, (l.set idx e₁)[k]? = some e ∧ isFin e b := by
   obtain ⟨e, b, he, hb⟩ := hfin
-  have hne : k ≠ idx := by rintro rfl; rw [hget] at he; cases he; exact hnot b hb
+  have hne : k ≠ idx := by
+    rintro rfl
+    rw [hget] at he
+    cases he
+    exact hnot b hb
   exact ⟨e, b, by rw [List.getElem?_set_ne (Ne.symm hne)]; exact he, hb⟩
 
 private theorem not_mem_of_not_finalized {α β : Type} {l : List α} {idx : ℕ} {e₀ : α}
@@ -636,7 +631,128 @@ private theorem not_mem_of_not_finalized {α β : Type} {l : List α} {idx : ℕ
     (hget : l[idx]? = some e₀) (hnot : ∀ b, ¬ isFin e₀ b)
     (hinv : m ∈ ids → ∃ e b, l[idx]? = some e ∧ isFin e b) : m ∉ ids := fun hm => by
   obtain ⟨e', b', he', hb'⟩ := hinv hm
-  rw [hget] at he'; cases he'; exact hnot b' hb'
+  rw [hget] at he'
+  cases he'
+  exact hnot b' hb'
+
+/-- Case characterization of the successor state produced by `factOnInput`: either the state is
+unchanged, or one of four targeted transitions occurs (issuer `issueDecide` / `spendRefund`
+advancing a pending entry to decided, or client `issueReq` / `spendReq` appending a pending
+entry). -/
+theorem factOnInput_snd_cases {n : ℕ} (maxCredit ctxBound : ℕ → ℕ)
+    (i : Fin (n + 1)) (x : ACTInput) (s : ACTState n) :
+    let s' := (factOnInput maxCredit ctxBound i x s).2
+    s' = s ∨
+      (i = 0 ∧ ∃ reqId accept ctx amt cl, x = .issueDecide reqId accept ∧
+        s.issueReqs[reqId]? = some ⟨.pending ctx amt, cl⟩ ∧
+        s' = { s with issueReqs := s.issueReqs.set reqId ⟨.decided accept ctx amt, cl⟩ }) ∨
+      (i = 0 ∧ ∃ sid r? nid ctx d cl, x = .spendRefund sid r? ∧
+        s.spendReqs[sid]? = some ⟨.pending nid ctx d, cl⟩ ∧
+        s' = { s with spendReqs := s.spendReqs.set sid ⟨.decided r? nid ctx d, cl⟩ }) ∨
+      (i ≠ 0 ∧ ∃ ctx amt, x = .issueReq ctx amt ∧
+        s' = { s with issueReqs := s.issueReqs ++ [⟨.pending ctx amt, i⟩] }) ∨
+      (i ≠ 0 ∧ ∃ nid ctx d, x = .spendReq nid ctx d ∧
+        s' = { s with spendReqs := s.spendReqs ++ [⟨.pending nid ctx d, i⟩] }) := by
+  dsimp only [factOnInput]
+  by_cases hi : i = 0
+  · subst hi
+    cases x with
+    | issueDecide reqId acc =>
+      simp only [↓reduceIte]
+      rcases h : s.issueReqs[reqId]? with _ | ⟨⟨ctx, amt⟩ | ⟨_, _, _⟩ | ⟨_⟩, cl⟩ <;>
+        first
+          | exact Or.inl rfl
+          | exact Or.inr (Or.inl ⟨trivial, reqId, acc, ctx, amt, cl, rfl, h, rfl⟩)
+    | spendRefund sid r? =>
+      simp only [↓reduceIte]
+      split_ifs <;> try exact Or.inl rfl
+      rcases h : s.spendReqs[sid]? with _ | ⟨⟨nid, ctx, d⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, cl⟩ <;>
+        first
+          | exact Or.inl rfl
+          | exact Or.inr (Or.inr (Or.inl ⟨trivial, sid, r?, nid, ctx, d, cl, rfl, h, rfl⟩))
+    | _ => exact Or.inl (by simp)
+  · simp only [hi, ↓reduceIte]
+    cases x with
+    | issueReq ctx amt =>
+      dsimp only
+      split_ifs <;> first
+        | exact Or.inr (Or.inr (Or.inr (Or.inl ⟨hi, ctx, amt, rfl, rfl⟩)))
+        | exact Or.inl rfl
+    | pollIssue rid =>
+      dsimp only
+      rcases s.issueReqs[rid]? with _ | ⟨_ | _ | _, _⟩ <;> dsimp only <;>
+        (try split_ifs) <;> exact Or.inl rfl
+    | spendReq nid ctx d =>
+      dsimp only
+      split_ifs <;> try exact Or.inl rfl
+      cases s.noteOf i nid ctx <;> try exact Or.inl rfl
+      dsimp only
+      split_ifs <;> first
+        | exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hi, nid, ctx, d, rfl, rfl⟩)))
+        | exact Or.inl rfl
+    | pollSpend sid =>
+      dsimp only
+      rcases s.spendReqs[sid]? with _ | ⟨_ | _ | _, _⟩ <;> dsimp only <;>
+        (try split_ifs) <;> exact Or.inl rfl
+    | _ => exact Or.inl rfl
+
+/-- Case characterization of the successor state produced by `factOnBackdoor`: either the state
+is unchanged, or a decided issue/spend entry is finalized (accepted with note minting/replacement
+and `(V4)` range guards, or rejected to `none`). -/
+theorem factOnBackdoor_snd_cases {n : ℕ} (maxCredit : ℕ → ℕ)
+    (q : ACTBackQ) (s : ACTState n) :
+    let s' := (factOnBackdoor maxCredit q s).2
+    s' = s ∨
+      (∃ reqId ctx amt cl, q = .deliverIssue reqId ∧
+        s.issueReqs[reqId]? = some ⟨.decided true ctx amt, cl⟩ ∧
+        1 ≤ amt ∧ amt < maxCredit s.secParam ∧
+        s' = { s with
+          totalGranted := s.totalGranted + amt
+          issueReqs := s.issueReqs.set reqId ⟨.finalized (some (2 * reqId)), cl⟩
+          notes := ⟨2 * reqId, actOwnerOf s.corrupt cl, amt, 0, ctx⟩ :: s.notes }) ∨
+      (∃ reqId acc ctx amt cl, q = .deliverIssue reqId ∧
+        s.issueReqs[reqId]? = some ⟨.decided acc ctx amt, cl⟩ ∧
+        s' = { s with issueReqs := s.issueReqs.set reqId ⟨.finalized none, cl⟩ }) ∨
+      (∃ sid r nid ctx d cl old idx, q = .deliverSpend sid ∧
+        s.spendReqs[sid]? = some ⟨.decided (some r) nid ctx d, cl⟩ ∧
+        findACTNoteIdx s.notes nid (actOwnerOf s.corrupt cl) ctx = some (old, idx) ∧
+        old.canSpend (maxCredit s.secParam) d = true ∧ r < maxCredit s.secParam ∧
+        s' = { s with
+          totalGranted := s.totalGranted + r
+          totalSpent := s.totalSpent + d
+          spendReqs := s.spendReqs.set sid ⟨.finalized (some ⟨2 * sid + 1, r⟩), cl⟩
+          notes := s.notes.set idx
+            ⟨2 * sid + 1, actOwnerOf s.corrupt cl, old.balance - d, r, ctx⟩ }) ∨
+      (∃ sid r? nid ctx d cl, q = .deliverSpend sid ∧
+        s.spendReqs[sid]? = some ⟨.decided r? nid ctx d, cl⟩ ∧
+        s' = { s with spendReqs := s.spendReqs.set sid ⟨.finalized none, cl⟩ }) := by
+  cases q with
+  | poll => exact Or.inl rfl
+  | deliverIssue reqId =>
+    dsimp only [factOnBackdoor]
+    rcases h : s.issueReqs[reqId]? with _ | ⟨⟨_, _⟩ | ⟨acc, ctx, amt⟩ | ⟨_⟩, cl⟩ <;>
+      try exact Or.inl rfl
+    dsimp only [ACTState.settleIssue]
+    split_ifs with hc
+    · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+      obtain ⟨rfl, hpos, hlt⟩ := hc
+      exact Or.inr (Or.inl ⟨reqId, ctx, amt, cl, rfl, h, hpos, hlt, rfl⟩)
+    · exact Or.inr (Or.inr (Or.inl ⟨reqId, acc, ctx, amt, cl, rfl, h, rfl⟩))
+  | deliverSpend sid =>
+    dsimp only [factOnBackdoor]
+    rcases h : s.spendReqs[sid]? with _ | ⟨⟨_, _, _⟩ | ⟨r?, nid, ctx, d⟩ | ⟨_⟩, cl⟩ <;>
+      try exact Or.inl rfl
+    dsimp only [ACTState.settleSpend]
+    rcases r? with _ | r
+    · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨sid, none, nid, ctx, d, cl, rfl, h, rfl⟩)))
+    · rcases hf : findACTNoteIdx s.notes nid (actOwnerOf s.corrupt cl) ctx with _ | ⟨old, idx⟩
+      · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨sid, some r, nid, ctx, d, cl, rfl, h, rfl⟩)))
+      · dsimp only
+        split_ifs with hc
+        · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+          exact Or.inr (Or.inr (Or.inr (Or.inl
+            ⟨sid, r, nid, ctx, d, cl, old, idx, rfl, h, hf, hc.1, hc.2, rfl⟩)))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨sid, some r, nid, ctx, d, cl, rfl, h, rfl⟩)))
 
 /-- Conservation, separate `(V4)` credit/refund range, and note-handle uniqueness invariant of
 `ACTState`, matching `Credit.Ledger.Conserves` and `ACTMQ.NoteInRange`. -/
@@ -681,178 +797,80 @@ private theorem inv_set_openSpend {n : ℕ} {maxCredit : ℕ → ℕ} {s : ACTSt
   ⟨h.conserves, h.bounded, h.nodupIds, h.issuedFinalized,
     fun sid' hsid' => finalized_preserved_of_set hreq hopen (h.changeFinalized sid' hsid')⟩
 
-private theorem inv_onInput_issuer {n : ℕ} {maxCredit ctxBound : ℕ → ℕ} {s : ACTState n}
-    (h : s.Inv maxCredit) (x : ACTInput) :
-    (factOnInput maxCredit ctxBound 0 x s).2.Inv maxCredit := by
-  cases x with
-  | issueDecide rid acc =>
-    dsimp only [factOnInput]; simp only [↓reduceIte]
-    cases he : s.issueReqs[rid]? with
-    | none => exact h
-    | some e =>
-      rcases e with ⟨ph, cl⟩
-      cases ph with
-      | pending ctx amt => exact inv_set_openIssue h he (fun _ h => by cases h)
-      | decided _ _ _ | finalized _ => exact h
-  | spendRefund sid r? =>
-    dsimp only [factOnInput]; simp only [↓reduceIte]
-    split_ifs
-    · cases he : s.spendReqs[sid]? with
-      | none => exact h
-      | some e =>
-        rcases e with ⟨ph, cl⟩
-        cases ph with
-        | pending nid ctx d => exact inv_set_openSpend h he (fun _ h => by cases h)
-        | decided _ _ _ _ | finalized _ => exact h
-    · exact h
-  | _ => dsimp only [factOnInput]; simp only [↓reduceIte]; exact h
-
-private theorem inv_onInput_client {n : ℕ} {maxCredit ctxBound : ℕ → ℕ} {s : ACTState n}
-    (h : s.Inv maxCredit) {i : Fin (n + 1)} (hi : i ≠ 0) (x : ACTInput) :
-    (factOnInput maxCredit ctxBound i x s).2.Inv maxCredit := by
-  cases x with
-  | issueReq ctx amt =>
-    dsimp only [factOnInput]; simp only [hi, ↓reduceIte]
-    split_ifs
-    · exact ⟨h.conserves, h.bounded, h.nodupIds,
-        fun r hr => let ⟨e, nid?, he, hph⟩ := h.issuedFinalized r hr
-          ⟨e, nid?, getElem?_append_of_eq_some he, hph⟩,
-        h.changeFinalized⟩
-    · exact h
-  | pollIssue rid =>
-    dsimp only [factOnInput]; simp only [hi, ↓reduceIte]
-    split <;> first | exact h | (split_ifs <;> exact h)
-  | spendReq nid ctx d =>
-    dsimp only [factOnInput]; simp only [hi, ↓reduceIte]
-    split_ifs
-    · cases s.noteOf i nid ctx with
-      | none => exact h
-      | some note =>
-        dsimp only
-        split_ifs
-        · exact ⟨h.conserves, h.bounded, h.nodupIds, h.issuedFinalized,
-            fun sid hsid => let ⟨e, res?, he, hph⟩ := h.changeFinalized sid hsid
-              ⟨e, res?, getElem?_append_of_eq_some he, hph⟩⟩
-        · exact h
-    · exact h
-  | pollSpend sid =>
-    dsimp only [factOnInput]; simp only [hi, ↓reduceIte]
-    split <;> first | exact h | (split_ifs <;> exact h)
-  | _ => dsimp only [factOnInput]; simp only [hi, ↓reduceIte]; exact h
-
 /-- Every party-port activation preserves `ACTState.Inv` (party inputs never mutate `notes`,
 `totalGranted`, or `totalSpent`, and never reopen a finalized request entry). -/
 theorem ACTState.Inv.onInput {n : ℕ} {maxCredit ctxBound : ℕ → ℕ} {s : ACTState n}
     (h : s.Inv maxCredit) (i : Fin (n + 1)) (x : ACTInput) :
     (factOnInput maxCredit ctxBound i x s).2.Inv maxCredit := by
-  by_cases hi : i = 0
-  · subst hi; exact inv_onInput_issuer h x
-  · exact inv_onInput_client h hi x
-
-private theorem inv_deliverIssue {n : ℕ} {maxCredit : ℕ → ℕ} {s : ACTState n}
-    (h : s.Inv maxCredit) (reqId : ℕ) :
-    (factOnBackdoor maxCredit (.deliverIssue reqId) s).2.Inv maxCredit := by
-  dsimp only [factOnBackdoor]
-  cases he : s.issueReqs[reqId]? with
-  | none => exact h
-  | some e =>
-    have hlt : reqId < s.issueReqs.length := (List.getElem?_eq_some_iff.mp he).1
-    rcases e with ⟨ph, cl⟩
-    cases ph with
-    | pending _ _ | finalized _ => exact h
-    | decided accept ctx amt =>
-      have hopen : ∀ nid?, ({ phase := .decided accept ctx amt, client := cl } :
-          ACTIssueEntry n).phase ≠ .finalized nid? := fun _ h => by cases h
-      have hnotMem := not_mem_of_not_finalized he hopen (h.issuedFinalized reqId)
-      dsimp only [ACTState.settleIssue]
-      split_ifs with hc
-      · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-        refine ⟨?_, ?_, List.nodup_cons.2 ⟨hnotMem, h.nodupIds⟩, ?_, ?_⟩
-        · have hcon := h.conserves
-          simp only [ACTState.totalOutstanding, List.map_cons, List.sum_cons,
-            ACTNote.balance] at hcon ⊢
-          omega
-        · intro note hmem
-          rcases List.mem_cons.1 hmem with rfl | hold
-          · have hpos := hc.2.1; have hlt' := hc.2.2; exact ⟨hlt', by dsimp only; omega⟩
-          · exact h.bounded note hold
-        · intro r hr
-          simp only [List.map_cons, List.mem_cons] at hr
-          rcases hr with heq | hold
-          · have hrEq : r = reqId := by omega
-            subst hrEq
-            exact ⟨_, some (2 * r), by rw [List.getElem?_set_self hlt], rfl⟩
-          · exact finalized_preserved_of_set he hopen (h.issuedFinalized r hold)
-        · intro sid hsid
-          simp only [List.map_cons, List.mem_cons] at hsid
-          rcases hsid with heq | hold
-          · omega
-          · exact h.changeFinalized sid hold
-      · exact inv_set_openIssue h he hopen
-
-private theorem inv_deliverSpend {n : ℕ} {maxCredit : ℕ → ℕ} {s : ACTState n}
-    (h : s.Inv maxCredit) (sid : ℕ) :
-    (factOnBackdoor maxCredit (.deliverSpend sid) s).2.Inv maxCredit := by
-  dsimp only [factOnBackdoor]
-  cases he : s.spendReqs[sid]? with
-  | none => exact h
-  | some e =>
-    have hlt : sid < s.spendReqs.length := (List.getElem?_eq_some_iff.mp he).1
-    rcases e with ⟨ph, cl⟩
-    cases ph with
-    | pending _ _ _ | finalized _ => exact h
-    | decided r? noteId ctx debit =>
-      have hopen : ∀ res?, ({ phase := .decided r? noteId ctx debit, client := cl } :
-          ACTSpendEntry n).phase ≠ .finalized res? := fun _ h => by cases h
-      dsimp only [ACTState.settleSpend]
-      cases r? with
-      | none => exact inv_set_openSpend h he hopen
-      | some r =>
-        cases hf : findACTNoteIdx s.notes noteId (actOwnerOf s.corrupt cl) ctx with
-        | none => exact inv_set_openSpend h he hopen
-        | some p =>
-          rcases p with ⟨old, idx⟩
-          dsimp only
-          split_ifs with hc
-          · simp only [Bool.and_eq_true, ACTNote.canSpend, decide_eq_true_eq] at hc
-            have hget := (findACTNoteIdx_eq_some_spec hf).1
-            have hnotMem := not_mem_of_not_finalized he hopen (h.changeFinalized sid)
-            refine ⟨?_, ?_, ?_, ?_, ?_⟩
-            · have hsum := sum_map_set ACTNote.balance s.notes (new :=
-                { id := 2 * sid + 1, owner := actOwnerOf s.corrupt cl,
-                  credit := old.balance - debit, refund := r, ctx }) hget
-              have hcon := h.conserves; have hdeb := hc.1.2.2.2.1
-              dsimp only [ACTState.totalOutstanding, ACTNote.balance] at hcon hsum hdeb ⊢
-              omega
-            · intro note hmem
-              rcases List.mem_or_eq_of_mem_set hmem with hold | rfl
-              · exact h.bounded note hold
-              · exact ⟨hc.1.2.2.2.2, hc.2⟩
-            · rw [List.map_set]; exact h.nodupIds.set hnotMem
-            · intro r' hr'
-              rw [List.map_set] at hr'
-              rcases List.mem_or_eq_of_mem_set hr' with hold | heq
-              · exact h.issuedFinalized r' hold
-              · dsimp only at heq; omega
-            · intro sid' hsid'
-              rw [List.map_set] at hsid'
-              rcases List.mem_or_eq_of_mem_set hsid' with hold | heq
-              · exact finalized_preserved_of_set he hopen (h.changeFinalized sid' hold)
-              · dsimp only at heq
-                have hEq : sid' = sid := by omega
-                subst hEq
-                exact ⟨_, some ⟨2 * sid' + 1, r⟩, by rw [List.getElem?_set_self hlt], rfl⟩
-          · exact inv_set_openSpend h he hopen
+  rcases factOnInput_snd_cases maxCredit ctxBound i x s with
+    hs | ⟨_, rid, acc, ctx, amt, cl, _, he, hs⟩ |
+    ⟨_, sid, r?, nid, ctx, d, cl, _, he, hs⟩ | ⟨_, ctx, amt, _, hs⟩ | ⟨_, nid, ctx, d, _, hs⟩
+  · exact hs.symm ▸ h
+  · exact hs.symm ▸ inv_set_openIssue h he (fun _ hc => by cases hc)
+  · exact hs.symm ▸ inv_set_openSpend h he (fun _ hc => by cases hc)
+  · exact hs.symm ▸ ⟨h.conserves, h.bounded, h.nodupIds,
+      fun r hr => let ⟨e, nid?, he, hph⟩ := h.issuedFinalized r hr
+        ⟨e, nid?, getElem?_append_of_eq_some he, hph⟩, h.changeFinalized⟩
+  · exact hs.symm ▸ ⟨h.conserves, h.bounded, h.nodupIds, h.issuedFinalized,
+      fun sid hsid => let ⟨e, res?, he, hph⟩ := h.changeFinalized sid hsid
+        ⟨e, res?, getElem?_append_of_eq_some he, hph⟩⟩
 
 /-- Every backdoor activation preserves `ACTState.Inv` (exact conservation, separate `(V4)` note
 range bounds, handle uniqueness, and finalized-source tracking). -/
 theorem ACTState.Inv.onBackdoor {n : ℕ} {maxCredit : ℕ → ℕ} {s : ACTState n}
     (h : s.Inv maxCredit) (q : ACTBackQ) :
     (factOnBackdoor maxCredit q s).2.Inv maxCredit := by
-  cases q with
-  | poll => exact h
-  | deliverIssue reqId => exact inv_deliverIssue h reqId
-  | deliverSpend sid => exact inv_deliverSpend h sid
+  rcases factOnBackdoor_snd_cases maxCredit q s with
+    hs | ⟨reqId, ctx, amt, cl, _, he, hpos, hltMax, hs⟩ |
+    ⟨reqId, _, _, _, _, _, he, hs⟩ |
+    ⟨sid, r, nid, ctx, d, cl, old, idx, _, he, hf, hcan, hr, hs⟩ |
+    ⟨sid, _, _, _, _, _, _, he, hs⟩
+  · exact hs.symm ▸ h
+  · rw [hs]
+    have hlt := (List.getElem?_eq_some_iff.mp he).1
+    refine ⟨?_, ?_, List.nodup_cons.2 ⟨not_mem_of_not_finalized he (fun _ hc => nomatch hc)
+        (h.issuedFinalized reqId), h.nodupIds⟩, ?_, fun sid hsid =>
+        (List.mem_cons.1 (by simpa only [List.map_cons] using hsid)).elim
+          (fun heq => absurd heq (by omega)) (h.changeFinalized sid)⟩
+    · have hcon := h.conserves
+      simp only [ACTState.totalOutstanding, List.map_cons, List.sum_cons,
+        ACTNote.balance] at hcon ⊢
+      omega
+    · intro note hm
+      rcases List.mem_cons.1 hm with rfl | hold
+      · exact ⟨hltMax, Nat.lt_of_le_of_lt (Nat.zero_le _) hltMax⟩
+      · exact h.bounded note hold
+    · intro r hr
+      rcases List.mem_cons.1 (List.map_cons ▸ hr) with heq | hold
+      · obtain rfl : r = reqId := Nat.mul_left_cancel two_pos heq
+        exact ⟨_, some (2 * r), by rw [List.getElem?_set_self hlt], rfl⟩
+      · exact finalized_preserved_of_set he (fun _ hc => nomatch hc) (h.issuedFinalized r hold)
+  · exact hs.symm ▸ inv_set_openIssue h he (fun _ hc => nomatch hc)
+  · rw [hs]
+    have hlt := (List.getElem?_eq_some_iff.mp he).1
+    simp only [ACTNote.canSpend, decide_eq_true_eq] at hcan
+    refine ⟨?_, ?_, List.map_set ▸ h.nodupIds.set
+        (not_mem_of_not_finalized he (fun _ hc => nomatch hc) (h.changeFinalized sid)),
+      fun r' hr' => (List.mem_or_eq_of_mem_set (List.map_set ▸ hr')).elim
+        (h.issuedFinalized r')
+        (fun heq => absurd (show 2 * r' = 2 * sid + 1 from heq) (by omega)), ?_⟩
+    · have hsum := sum_map_set ACTNote.balance s.notes (new :=
+        { id := 2 * sid + 1, owner := actOwnerOf s.corrupt cl,
+          credit := old.balance - d, refund := r, ctx }) (findACTNoteIdx_eq_some_spec hf).1
+      have hcon := h.conserves
+      have hdeb := hcan.2.2.2.1
+      dsimp only [ACTState.totalOutstanding, ACTNote.balance] at hcon hsum hdeb ⊢
+      omega
+    · intro note hm
+      rcases List.mem_or_eq_of_mem_set hm with hold | rfl
+      · exact h.bounded note hold
+      · exact ⟨hcan.2.2.2.2, hr⟩
+    · intro sid' hsid'
+      rcases List.mem_or_eq_of_mem_set (List.map_set ▸ hsid') with hold | heq
+      · exact finalized_preserved_of_set he (fun _ hc => nomatch hc) (h.changeFinalized sid' hold)
+      · obtain rfl : sid' = sid := Nat.mul_left_cancel two_pos (Nat.add_right_cancel heq)
+        exact ⟨_, some ⟨2 * sid' + 1, r⟩, by rw [List.getElem?_set_self hlt], rfl⟩
+  · exact hs.symm ▸ inv_set_openSpend h he (fun _ hc => nomatch hc)
 
 /-- An accepted `deliverSpend` atomically consumes the referenced live note: its handle no longer
 appears in `notes` and no client (honest or corrupt) can look up `noteId` again. -/
@@ -866,35 +884,22 @@ theorem ACTState.Inv.deliverSpend_consumes_note {n : ℕ} {maxCredit : ℕ → �
     let s' := (factOnBackdoor maxCredit (.deliverSpend sid) s).2
     noteId ∉ s'.notes.map ACTNote.id ∧ ∀ i c, s'.noteOf i noteId c = none := by
   obtain ⟨hget, hid, -, -⟩ := findACTNoteIdx_eq_some_spec hfind
-  have hfresh : 2 * sid + 1 ∉ s.notes.map ACTNote.id := fun hm => by
-    obtain ⟨e', res?, he', hph'⟩ := h.changeFinalized sid hm
-    rw [hreq] at he'; cases he'; cases hph'
   have hgetMap : (s.notes.map ACTNote.id)[idx]? = some noteId := by
     rw [List.getElem?_map, hget, Option.map_some, hid]
-  have hne : 2 * sid + 1 ≠ noteId := by
-    intro heq
-    apply hfresh
-    rw [heq]
-    exact List.mem_of_getElem? hgetMap
   have hnotMem :
       noteId ∉ (factOnBackdoor maxCredit (.deliverSpend sid) s).2.notes.map ACTNote.id := by
     simp only [factOnBackdoor, ACTState.settleSpend, hreq, hfind, hcan,
       hr, decide_true, Bool.and_self, ↓reduceIte, List.map_set]
-    exact not_mem_set_of_nodup h.nodupIds hgetMap hne
+    exact not_mem_set_of_nodup h.nodupIds hgetMap fun heq =>
+      not_mem_of_not_finalized hreq (fun _ hc => nomatch hc) (h.changeFinalized sid)
+        (heq ▸ List.mem_of_getElem? hgetMap)
   refine ⟨hnotMem, fun i c => ?_⟩
   cases hf : findACTNoteIdx (factOnBackdoor maxCredit (.deliverSpend sid) s).2.notes noteId
-      (actOwnerOf s.corrupt i) c with
-  | none =>
-    dsimp only [ACTState.noteOf]
-    have hcor : (factOnBackdoor maxCredit (.deliverSpend sid) s).2.corrupt = s.corrupt := by
-      simp only [factOnBackdoor, ACTState.settleSpend, hreq, hfind,
-        hcan, hr, decide_true, Bool.and_self, ↓reduceIte]
-    rw [hcor, hf]
-    rfl
+      (actOwnerOf (factOnBackdoor maxCredit (.deliverSpend sid) s).2.corrupt i) c with
+  | none => simp only [ACTState.noteOf, hf, Option.map_none]
   | some p =>
-    exfalso
     obtain ⟨hget', hid', -, -⟩ := findACTNoteIdx_eq_some_spec hf
-    exact hnotMem (hid' ▸ List.mem_map_of_mem (List.mem_of_getElem? hget'))
+    exact False.elim (hnotMem (hid' ▸ List.mem_map_of_mem (List.mem_of_getElem? hget')))
 
 /-! ### Immediate spend-view invariance under matched admissible submissions -/
 
@@ -919,17 +924,8 @@ theorem factOnInput_zero_pollPendingSpend_mapSpendPrivate {n : ℕ} (maxCredit c
       (factOnInput maxCredit ctxBound 0 .pollPendingSpend s).1 := by
   simp only [factOnInput, ↓reduceIte, ACTState.nextPendingSpend, ACTState.mapSpendPrivate,
     List.zipIdx_map, List.findSome?_map]
-  have hfn : (fun p : ACTSpendEntry n × ℕ =>
-      match p.1.phase.mapNoteId fNote with
-      | .pending _ ctx debit => some (ACTOutput.pendingSpend (n := n) p.2 ctx debit)
-      | _ => none) =
-      (fun p : ACTSpendEntry n × ℕ =>
-      match p.1.phase with
-      | .pending _ ctx debit => some (ACTOutput.pendingSpend (n := n) p.2 ctx debit)
-      | _ => none) := by
-    funext p
-    cases p.1.phase <;> rfl
-  exact congrArg (List.findSome? · s.spendReqs.zipIdx) hfn
+  exact congrArg (List.findSome? · s.spendReqs.zipIdx) (funext fun ⟨⟨ph, _⟩, _⟩ => by
+    cases ph <;> rfl)
 
 /-- Issuer `0`'s `spendRefund` decision commutes with arbitrary relabelings of private client
 indices and note handles on `spendReqs`, relating both the output and the relabeled successor
@@ -946,15 +942,13 @@ theorem factOnInput_zero_spendRefund_mapSpendPrivate {n : ℕ} (maxCredit ctxBou
   cases refund? with
   | none =>
     simp only [↓reduceIte]
-    cases s.spendReqs[sid]? with
-    | none => rfl
-    | some e => rcases e with ⟨ph, cl⟩; cases ph <;> simp [ACTSpendPhase.mapNoteId, List.map_set]
+    rcases s.spendReqs[sid]? with _ | ⟨⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, _⟩ <;>
+      simp [ACTSpendPhase.mapNoteId, List.map_set]
   | some r =>
     by_cases hok : r < maxCredit s.secParam
     · simp only [hok, decide_true, ↓reduceIte]
-      cases s.spendReqs[sid]? with
-      | none => rfl
-      | some e => rcases e with ⟨ph, cl⟩; cases ph <;> simp [ACTSpendPhase.mapNoteId, List.map_set]
+      rcases s.spendReqs[sid]? with _ | ⟨⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, _⟩ <;>
+        simp [ACTSpendPhase.mapNoteId, List.map_set]
     · simp only [hok, decide_false, Bool.false_eq_true, ↓reduceIte]
 
 /-- Equality of immediate spend views under matched admissible submissions: two clients `i ≠ 0`
@@ -979,49 +973,26 @@ theorem factOnInput_spendReq_swap_views {n : ℕ} (maxCredit ctxBound : ℕ → 
     (factOnBackdoor maxCredit .poll s₁).1 = (factOnBackdoor maxCredit .poll s₂).1 ∧
     (factOnInput maxCredit ctxBound 0 .pollPendingSpend s₁).1 =
       (factOnInput maxCredit ctxBound 0 .pollPendingSpend s₂).1 := by
-  have hstep : ∀ (sp : List (ACTSpendEntry n)) {k : Fin (n + 1)} {nid : ℕ} {note : ACTNote n},
-      k ≠ 0 → s.noteOf k nid ctx = some note →
-      note.canSpend (maxCredit s.secParam) debit = true →
-      (factOnInput maxCredit ctxBound k (.spendReq nid ctx debit)
-        { s with spendReqs := sp }).2 =
-        { s with spendReqs := sp ++ [⟨.pending nid ctx debit, k⟩] } :=
-    fun sp {k nid note} hk htn htc' => by
-      dsimp only [factOnInput]
-      have hn' : ({ s with spendReqs := sp } : ACTState n).noteOf k nid ctx = some note := htn
-      simp only [hk, hctx, decide_true, ↓reduceIte, hn', htc']
-  have h1 : (factOnInput maxCredit ctxBound j (.spendReq nid₂ ctx debit)
-      (factOnInput maxCredit ctxBound i (.spendReq nid₁ ctx debit) s).2).2 =
-      { s with spendReqs := s.spendReqs ++
-        [{ phase := .pending nid₁ ctx debit, client := i },
-         { phase := .pending nid₂ ctx debit, client := j }] } := by
-    rw [hstep s.spendReqs hi hn₁ hc₁, hstep _ hj hn₂ hc₂]
-    simp only [List.append_assoc, List.cons_append, List.nil_append]
-  have h2 : (factOnInput maxCredit ctxBound i (.spendReq nid₁ ctx debit)
-      (factOnInput maxCredit ctxBound j (.spendReq nid₂ ctx debit) s).2).2 =
-      { s with spendReqs := s.spendReqs ++
-        [{ phase := .pending nid₂ ctx debit, client := j },
-         { phase := .pending nid₁ ctx debit, client := i }] } := by
-    rw [hstep s.spendReqs hj hn₂ hc₂, hstep _ hi hn₁ hc₁]
-    simp only [List.append_assoc, List.cons_append, List.nil_append]
-  have hconst : ∀ (a b : Fin (n + 1)) (u v : ℕ),
-      ({ s with spendReqs := s.spendReqs ++
-        [{ phase := .pending u ctx debit, client := a },
-         { phase := .pending v ctx debit, client := b }] } : ACTState n).mapSpendPrivate
+  have htwo (a b : Fin (n + 1)) (ha : a ≠ 0) (hb : b ≠ 0) {u v : ℕ} {na nb : ACTNote n}
+      (hna : s.noteOf a u ctx = some na) (hnb : s.noteOf b v ctx = some nb)
+      (hca : na.canSpend (maxCredit s.secParam) debit = true)
+      (hcb : nb.canSpend (maxCredit s.secParam) debit = true) :
+      ((factOnInput maxCredit ctxBound b (.spendReq v ctx debit)
+          (factOnInput maxCredit ctxBound a (.spendReq u ctx debit) s).2).2).mapSpendPrivate
         (fun _ => 0) (fun _ => 0) =
-      ({ s with spendReqs := s.spendReqs.map (fun e =>
+      { s with spendReqs := s.spendReqs.map (fun e =>
           { phase := e.phase.mapNoteId (fun _ => 0), client := 0 }) ++
         [{ phase := .pending 0 ctx debit, client := 0 },
-         { phase := .pending 0 ctx debit, client := 0 }] } : ACTState n) := by
-    intro a b u v
-    simp [ACTState.mapSpendPrivate, ACTSpendPhase.mapNoteId]
-  dsimp only
-  rw [h1, h2]
-  constructor
-  · rw [← factOnBackdoor_poll_mapSpendPrivate maxCredit (fun _ => 0) (fun _ => 0),
-      hconst i j nid₁ nid₂, ← hconst j i nid₂ nid₁, factOnBackdoor_poll_mapSpendPrivate]
-  · rw [← factOnInput_zero_pollPendingSpend_mapSpendPrivate maxCredit ctxBound
-        (fun _ => 0) (fun _ => 0),
-      hconst i j nid₁ nid₂, ← hconst j i nid₂ nid₁,
-      factOnInput_zero_pollPendingSpend_mapSpendPrivate]
+         { phase := .pending 0 ctx debit, client := 0 }] } := by
+    have hnb' : ({ s with spendReqs := s.spendReqs ++ [⟨.pending u ctx debit, a⟩] } :
+        ACTState n).noteOf b v ctx = some nb := hnb
+    simp only [factOnInput, ha, hb, hctx, decide_true, ↓reduceIte, hna, hca, hnb', hcb,
+      ACTState.mapSpendPrivate, ACTSpendPhase.mapNoteId, List.append_assoc, List.cons_append,
+      List.nil_append, List.map_append, List.map_cons, List.map_nil]
+  have hEq := (htwo i j hi hj hn₁ hn₂ hc₁ hc₂).trans (htwo j i hj hi hn₂ hn₁ hc₂ hc₁).symm
+  exact ⟨by rw [← factOnBackdoor_poll_mapSpendPrivate maxCredit (fun _ => 0) (fun _ => 0), hEq,
+      factOnBackdoor_poll_mapSpendPrivate],
+    by rw [← factOnInput_zero_pollPendingSpend_mapSpendPrivate maxCredit ctxBound
+        (fun _ => 0) (fun _ => 0), hEq, factOnInput_zero_pollPendingSpend_mapSpendPrivate]⟩
 
 end Cslib.Crypto.Protocols.UC

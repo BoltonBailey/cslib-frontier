@@ -356,54 +356,32 @@ theorem mem_of_lookupVerify {tbl : List (Bool × List Bool × List Bool × List 
   induction tbl with
   | nil => simp [lookupVerify] at h
   | cons entry tbl ih =>
-    obtain ⟨ok₀, pk₀, msg₀, sig₀⟩ := entry
+    rcases entry with ⟨ok₀, pk₀, msg₀, sig₀⟩
     simp only [lookupVerify] at h
-    split at h
-    · rename_i hc
-      obtain ⟨rfl, rfl, rfl⟩ := hc
-      cases h
-      exact List.mem_cons.2 (Or.inl rfl)
+    split_ifs at h with hc
+    · rcases hc with ⟨rfl, rfl, rfl⟩
+      exact List.mem_cons.2 (Or.inl (by cases h; rfl))
     · exact List.mem_cons.2 (Or.inr (ih h))
 
 /-- `hasSignedPair` decides membership in the list of delivered signatures. -/
 private theorem hasSignedPair_iff {pairs : List (List Bool × List Bool)} {msg sig : List Bool} :
     hasSignedPair pairs msg sig = true ↔ (sig, msg) ∈ pairs := by
-  unfold hasSignedPair
-  rw [List.any_eq_true]
-  constructor
-  · rintro ⟨⟨sig₀, msg₀⟩, hmem, hp⟩
-    simp only [Bool.and_eq_true, beq_iff_eq] at hp
-    obtain ⟨rfl, rfl⟩ := hp
-    exact hmem
-  · intro h
-    exact ⟨(sig, msg), h, by simp⟩
+  simp only [hasSignedPair, List.any_eq_true, Prod.exists, Bool.and_eq_true, beq_iff_eq]
+  exact ⟨fun ⟨_, _, h, h1, h2⟩ => h1 ▸ h2 ▸ h, fun h => ⟨sig, msg, h, rfl, rfl⟩⟩
 
 /-- `hasSignedMsg` decides whether some signature on the message was delivered. -/
 private theorem hasSignedMsg_iff {pairs : List (List Bool × List Bool)} {msg : List Bool} :
     hasSignedMsg pairs msg = true ↔ ∃ sig, (sig, msg) ∈ pairs := by
-  unfold hasSignedMsg
-  rw [List.any_eq_true]
-  constructor
-  · rintro ⟨⟨sig₀, msg₀⟩, hmem, hp⟩
-    simp only [beq_iff_eq] at hp
-    subst hp
-    exact ⟨sig₀, hmem⟩
-  · rintro ⟨sig, h⟩
-    exact ⟨(sig, msg), h, by simp⟩
+  simp only [hasSignedMsg, List.any_eq_true, Prod.exists, beq_iff_eq]
+  exact ⟨fun ⟨s, _, h, hm⟩ => ⟨s, hm ▸ h⟩, fun ⟨s, h⟩ => ⟨s, msg, h, rfl⟩⟩
 
 /-- Library infrastructure (no cited result): `hasAcceptedPk` decides whether the table holds an
 accepted verification under the key. -/
 theorem hasAcceptedPk_iff {t : List (Bool × List Bool × List Bool × List Bool)} {pk : List Bool} :
     hasAcceptedPk t pk = true ↔ ∃ msg sig, (true, pk, msg, sig) ∈ t := by
-  unfold hasAcceptedPk
-  rw [List.any_eq_true]
-  constructor
-  · rintro ⟨⟨ok, pk₀, msg, sig⟩, hmem, hp⟩
-    simp only [Bool.and_eq_true, beq_iff_eq] at hp
-    obtain ⟨rfl, rfl⟩ := hp
-    exact ⟨msg, sig, hmem⟩
-  · rintro ⟨msg, sig, h⟩
-    exact ⟨_, h, by simp⟩
+  simp only [hasAcceptedPk, List.any_eq_true, Prod.exists, Bool.and_eq_true, beq_iff_eq]
+  exact ⟨fun ⟨_, _, m, s, h, h1, h2⟩ => ⟨m, s, h1 ▸ h2 ▸ h⟩,
+    fun ⟨m, s, h⟩ => ⟨true, pk, m, s, h, rfl, rfl⟩⟩
 
 /-- Library infrastructure (no cited result): a signature is delivered exactly when a key is
 registered and the triple of that key, the message and the signature was not rejected. -/
@@ -411,9 +389,7 @@ theorem SigState.acceptsSig_iff {s : SigState} {msg sig : List Bool} :
     s.acceptsSig msg sig = true ↔
       ∃ pk, s.vk = some pk ∧ lookupVerify s.verifyTable pk msg sig ≠ some false := by
   unfold SigState.acceptsSig
-  cases s.vk with
-  | none => simp
-  | some pk => simp
+  cases s.vk <;> simp
 
 /-- The verdict on `(pk, msg, sig)` is settled as `ok`: the pair is signed under the registered
 key `pk` and `ok = true`, or `ok` is the recorded verdict. A settled verdict is the verdict of
@@ -449,37 +425,22 @@ theorem SigState.inv_init (corrupt : Bool) : ({ signerCorrupt := corrupt } : Sig
 touch the key or the ledger. -/
 theorem SigState.Inv.onInput {s : SigState} (h : s.Inv) (i : Fin 2) (x : SigInput) :
     (fsigOnInput i x s).2.Inv := by
-  revert i
-  refine Fin.forall_fin_two.2 ⟨?_, ?_⟩
+  fin_cases i
   · refine ⟨fun hv => ⟨(h.noKey hv).1, ?_⟩, fun hk => ?_, h.rejected, h.accepted⟩
-    · have hp := (h.noKey hv).2
-      have hv' : s.vk = none := hv
-      change (s.toSigSlots.onSigner s.vk x).2.pendingSign = none
-      rw [hv']
-      cases x <;> first | exact hp | (dsimp only [SigSlots.onSigner]; split <;> exact hp)
-    · change (s.toSigSlots.onSigner s.vk x).2.keyGenPending = true at hk
-      change s.vk = none
-      cases x with
-      | keyGen =>
-        dsimp only [SigSlots.onSigner] at hk
-        split at hk
-        · rename_i hc
-          exact Option.isNone_iff_eq_none.1 (Bool.and_eq_true_iff.1 hc).1
-        · exact h.keyGen hk
-      | sign msg =>
-        dsimp only [SigSlots.onSigner] at hk
-        split at hk <;> exact h.keyGen hk
-      | pollKey => exact h.keyGen hk
-      | pollSign => exact h.keyGen hk
-      | verify pk msg sig => exact h.keyGen hk
-      | pollVerify => exact h.keyGen hk
-  · refine ⟨fun hv => ⟨(h.noKey hv).1, ?_⟩, fun hk => h.keyGen ?_, h.rejected, h.accepted⟩
-    · have hp := (h.noKey hv).2
-      change (s.toSigSlots.onVerifier x).2.pendingSign = none
-      cases x <;> first | exact hp | (dsimp only [SigSlots.onVerifier]; split <;> exact hp)
-    · change (s.toSigSlots.onVerifier x).2.keyGenPending = true at hk
+    · change (s.toSigSlots.onSigner s.vk x).2.pendingSign = none
+      rw [show s.vk = none from hv]
       cases x <;>
-        first | exact hk | (dsimp only [SigSlots.onVerifier] at hk; split at hk <;> exact hk)
+        simp only [SigSlots.onSigner, Option.isSome_none, Bool.false_and, Bool.false_eq_true,
+          ↓reduceIte] <;>
+        (try split) <;> exact (h.noKey hv).2
+    · change (s.toSigSlots.onSigner s.vk x).2.keyGenPending = true at hk
+      cases x <;> dsimp only [SigSlots.onSigner] at hk <;> (try split at hk) <;>
+        first | exact Option.isNone_iff_eq_none.1 (Bool.and_eq_true_iff.1 ‹_›).1 | exact h.keyGen hk
+  · refine ⟨fun hv => ⟨(h.noKey hv).1, ?_⟩, fun hk => h.keyGen ?_, h.rejected, h.accepted⟩
+    · change (s.toSigSlots.onVerifier x).2.pendingSign = none
+      cases x <;> dsimp only [SigSlots.onVerifier] <;> (try split) <;> exact (h.noKey hv).2
+    · change (s.toSigSlots.onVerifier x).2.keyGenPending = true at hk
+      cases x <;> dsimp only [SigSlots.onVerifier] at hk <;> (try split at hk) <;> exact hk
 
 /-- Library infrastructure (no cited result): the four rules of `SigState.verdict`, with the
 verdict and the table that each returns: completeness, unforgeability, and consistency on a
@@ -496,35 +457,20 @@ theorem SigState.verdict_spec (s : SigState) (pk msg sig : List Bool) (ok : Bool
           (lookupVerify s.verifyTable pk msg sig = none ∧
             s.verdict pk msg sig ok = (ok, (ok, pk, msg, sig) :: s.verifyTable)))) := by
   by_cases h1 : s.vk = some pk ∧ hasSignedPair s.signedPairs msg sig = true
-  · refine Or.inl ⟨h1.1, hasSignedPair_iff.1 h1.2, ?_⟩
-    unfold SigState.verdict
-    split_ifs
-    rfl
+  · exact Or.inl ⟨h1.1, hasSignedPair_iff.1 h1.2, by simp [SigState.verdict, h1]⟩
   · by_cases h2 : s.vk = some pk ∧ s.signerCorrupt = false ∧
         hasSignedMsg s.signedPairs msg = false
-    · refine Or.inr (Or.inl ⟨h2.1, h2.2.1, fun sig' hmem => ?_, ?_⟩)
-      · have hs := hasSignedMsg_iff.2 ⟨sig', hmem⟩
-        rw [h2.2.2] at hs
-        exact absurd hs (by decide)
-      · unfold SigState.verdict
-        split_ifs
-        rfl
-    · refine Or.inr (Or.inr ⟨fun hv hmem => h1 ⟨hv, hasSignedPair_iff.2 hmem⟩,
-        fun hv hc => ?_, ?_⟩)
+    · refine Or.inr (Or.inl ⟨h2.1, h2.2.1, fun sig' hm => by
+        simpa [h2.2.2] using hasSignedMsg_iff.2 ⟨sig', hm⟩, ?_⟩)
+      dsimp only [SigState.verdict]
+      split_ifs
+      rfl
+    · refine Or.inr (Or.inr ⟨fun hv hm => h1 ⟨hv, hasSignedPair_iff.2 hm⟩, fun hv hc => ?_, ?_⟩)
       · cases hm : hasSignedMsg s.signedPairs msg
         · exact absurd ⟨hv, hc, hm⟩ h2
         · exact hasSignedMsg_iff.1 hm
-      · cases hl : lookupVerify s.verifyTable pk msg sig with
-        | none =>
-          refine Or.inr ⟨rfl, ?_⟩
-          unfold SigState.verdict
-          split_ifs
-          rw [hl]
-        | some b =>
-          refine Or.inl ⟨b, rfl, ?_⟩
-          unfold SigState.verdict
-          split_ifs
-          rw [hl]
+      · cases hl : lookupVerify s.verifyTable pk msg sig <;>
+          simp [SigState.verdict, h1, h2, hl]
 
 /-- Library infrastructure (no cited result): unforgeability rule of `SigState.verdict`: with a
 registered key, an honest signer and no delivered signature on the message, the verdict is
@@ -536,19 +482,21 @@ theorem SigState.verdict_of_unsigned {s : SigState} {pk msg sig : List Bool}
   rcases s.verdict_spec pk msg sig ok with ⟨-, hm, -⟩ | ⟨-, -, -, he⟩ | ⟨-, hn2, -⟩
   · exact (hno sig hm).elim
   · rw [he]
-  · obtain ⟨sig', hm⟩ := hn2 hvk hc
-    exact (hno sig' hm).elim
+  · exact (hno _ (hn2 hvk hc).choose_spec).elim
+
+private theorem lookupVerify_cons {t : List (Bool × List Bool × List Bool × List Bool)}
+    {b₀ : Bool} {pk msg sig pk' msg' sig' : List Bool} :
+    lookupVerify ((b₀, pk, msg, sig) :: t) pk' msg' sig' =
+      if pk = pk' ∧ msg = msg' ∧ sig = sig' then some b₀ else lookupVerify t pk' msg' sig' := rfl
 
 /-- A verdict found in a table with a new head entry is the head entry or was found before. -/
 private theorem lookupVerify_cons_eq_some {t : List (Bool × List Bool × List Bool × List Bool)}
     {b₀ b : Bool} {pk msg sig pk' msg' sig' : List Bool}
     (h : lookupVerify ((b₀, pk, msg, sig) :: t) pk' msg' sig' = some b) :
     (pk = pk' ∧ msg = msg' ∧ sig = sig' ∧ b₀ = b) ∨ lookupVerify t pk' msg' sig' = some b := by
-  change (if pk = pk' ∧ msg = msg' ∧ sig = sig' then some b₀
-    else lookupVerify t pk' msg' sig') = some b at h
-  split at h
-  · rename_i hc
-    exact Or.inl ⟨hc.1, hc.2.1, hc.2.2, Option.some.inj h⟩
+  rw [lookupVerify_cons] at h
+  split_ifs at h with hc
+  · exact Or.inl ⟨hc.1, hc.2.1, hc.2.2, Option.some.inj h⟩
   · exact Or.inr h
 
 /-- Library infrastructure (no cited result): a signature state accepting a key generation
@@ -643,9 +591,7 @@ that the rules allow. -/
 theorem SigState.Inv.onBackdoor {s : SigState} (h : s.Inv) (q : SigBackQ) :
     (fsigOnBackdoor q s).2.Inv := by
   cases q with
-  | pollKeyGen => exact h
-  | pollSign => exact h
-  | pollVerify => exact h
+  | pollKeyGen | pollSign | pollVerify => exact h
   | deliverKeyGen pk =>
     rcases fsigOnBackdoor_deliverKeyGen pk s with hs | ⟨-, hacc, hs⟩ <;> rw [hs]
     · exact h
@@ -653,92 +599,59 @@ theorem SigState.Inv.onBackdoor {s : SigState} (h : s.Inv) (q : SigBackQ) :
       have hguard : (s.signerCorrupt || !hasAcceptedPk s.verifyTable pk) = true :=
         (Bool.and_eq_true_iff.1 hacc).2
       refine ⟨fun hv => absurd hv (by simp), fun hk => absurd hk (by simp),
-        fun pk' msg sig _ _ hmem => ?_, fun pk' msg sig hcor hpk hl => ?_⟩
-      · have hmem' : (sig, msg) ∈ s.signedPairs := hmem
-        rw [(h.noKey hvk).1] at hmem'
-        cases hmem'
-      · have hcor' : s.signerCorrupt = false := hcor
-        have hpk' : pk = pk' := Option.some.inj hpk
-        have hl' : lookupVerify s.verifyTable pk' msg sig = some true := hl
-        have hacc' : hasAcceptedPk s.verifyTable pk = true :=
-          hasAcceptedPk_iff.2 ⟨msg, sig, hpk' ▸ mem_of_lookupVerify hl'⟩
-        rw [hcor', hacc'] at hguard
-        exact absurd hguard (by decide)
+        fun _ _ _ _ _ hm => List.not_mem_nil ((h.noKey hvk).1 ▸ hm),
+        fun pk' msg sig hcor hpk hl => ?_⟩
+      have hcor' : s.signerCorrupt = false := hcor
+      have hacc' : hasAcceptedPk s.verifyTable pk = true :=
+        hasAcceptedPk_iff.2 ⟨msg, sig, Option.some.inj hpk ▸ mem_of_lookupVerify hl⟩
+      simp [hcor', hacc'] at hguard
   | deliverSign sig =>
     rcases fsigOnBackdoor_deliverSign sig s with hs | ⟨msg, -, hacc, hs⟩ <;> rw [hs]
     · exact h
     · obtain ⟨pk, hvk, hne⟩ := SigState.acceptsSig_iff.1 hacc
       refine ⟨fun hv => absurd (hvk.symm.trans hv) (Option.some_ne_none pk), h.keyGen,
-        fun pk' msg' sig' hpk hl hmem => ?_, fun pk' msg' sig' hcor hpk hl => ?_⟩
-      · have hmem' : (sig', msg') ∈ (sig, msg) :: s.signedPairs := hmem
-        rcases List.mem_cons.1 hmem' with heq | hold
-        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-          have hpk' : pk' = pk := Option.some.inj ((Eq.symm hpk).trans hvk)
-          subst hpk'
-          exact hne hl
-        · exact h.rejected pk' msg' sig' hpk hl hold
-      · obtain ⟨sig'', hmem⟩ := h.accepted pk' msg' sig' hcor hpk hl
-        exact ⟨sig'', List.mem_cons.2 (Or.inr hmem)⟩
+        fun pk' msg' sig' hpk hl hmem => ?_, fun pk' msg' sig' hcor hpk hl =>
+          let ⟨sig'', hm⟩ := h.accepted pk' msg' sig' hcor hpk hl
+          ⟨sig'', List.mem_cons_of_mem _ hm⟩⟩
+      rcases List.mem_cons.1 hmem with heq | hold
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+        exact hne (Option.some.inj (hpk.symm.trans hvk) ▸ hl)
+      · exact h.rejected pk' msg' sig' hpk hl hold
   | deliverVerify ok =>
-    rcases fsigOnBackdoor_deliverVerify ok s with ⟨-, hs⟩ | ⟨pk, msg, sig, -, hs⟩ <;>
-      rw [hs]
+    rcases fsigOnBackdoor_deliverVerify ok s with ⟨-, hs⟩ | ⟨pk, msg, sig, -, hs⟩ <;> rw [hs]
     · exact h
-    · refine ⟨h.noKey, h.keyGen, fun pk' msg' sig' hv hl => ?_,
-        fun pk' msg' sig' hcor hv hl => ?_⟩
-      · have hv' : s.vk = some pk' := hv
-        have hl' : lookupVerify (s.verdict pk msg sig ok).2 pk' msg' sig' = some false := hl
-        rcases s.verdict_spec pk msg sig ok with
-          ⟨-, -, he⟩ | ⟨-, -, hm, he⟩ | ⟨hn1, -, ⟨b, -, he⟩ | ⟨-, he⟩⟩ <;> rw [he] at hl'
-        · exact h.rejected pk' msg' sig' hv' hl'
-        · rcases lookupVerify_cons_eq_some hl' with ⟨rfl, rfl, rfl, -⟩ | hold
-          · exact hm sig
-          · exact h.rejected pk' msg' sig' hv' hold
-        · exact h.rejected pk' msg' sig' hv' hl'
-        · rcases lookupVerify_cons_eq_some hl' with ⟨rfl, rfl, rfl, -⟩ | hold
-          · exact hn1 hv'
-          · exact h.rejected pk' msg' sig' hv' hold
-      · have hv' : s.vk = some pk' := hv
-        have hcor' : s.signerCorrupt = false := hcor
-        have hl' : lookupVerify (s.verdict pk msg sig ok).2 pk' msg' sig' = some true := hl
-        rcases s.verdict_spec pk msg sig ok with
-          ⟨-, -, he⟩ | ⟨-, -, -, he⟩ | ⟨-, hn2, ⟨b, -, he⟩ | ⟨-, he⟩⟩ <;> rw [he] at hl'
-        · exact h.accepted pk' msg' sig' hcor' hv' hl'
-        · rcases lookupVerify_cons_eq_some hl' with ⟨-, -, -, hb⟩ | hold
-          · cases hb
-          · exact h.accepted pk' msg' sig' hcor' hv' hold
-        · exact h.accepted pk' msg' sig' hcor' hv' hl'
-        · rcases lookupVerify_cons_eq_some hl' with ⟨rfl, rfl, rfl, -⟩ | hold
-          · exact hn2 hv' hcor'
-          · exact h.accepted pk' msg' sig' hcor' hv' hold
+    · rcases s.verdict_spec pk msg sig ok with
+        ⟨-, -, he⟩ | ⟨-, -, hm, he⟩ | ⟨hn1, hn2, ⟨_, -, he⟩ | ⟨-, he⟩⟩ <;> simp only [he]
+      · exact ⟨h.noKey, h.keyGen, h.rejected, h.accepted⟩
+      · refine ⟨h.noKey, h.keyGen, fun pk' msg' sig' hv hl => ?_,
+            fun pk' msg' sig' hcor hv hl => ?_⟩
+        · exact (lookupVerify_cons_eq_some hl).elim
+            (fun ⟨rfl, rfl, rfl, _⟩ => hm sig) (h.rejected pk' msg' sig' hv)
+        · exact (lookupVerify_cons_eq_some hl).elim
+            (fun ⟨_, _, _, hb⟩ => nomatch hb) (h.accepted pk' msg' sig' hcor hv)
+      · exact ⟨h.noKey, h.keyGen, h.rejected, h.accepted⟩
+      · refine ⟨h.noKey, h.keyGen, fun pk' msg' sig' hv hl => ?_,
+            fun pk' msg' sig' hcor hv hl => ?_⟩
+        · exact (lookupVerify_cons_eq_some hl).elim
+            (fun ⟨rfl, rfl, rfl, _⟩ => hn1 hv) (h.rejected pk' msg' sig' hv)
+        · exact (lookupVerify_cons_eq_some hl).elim
+            (fun ⟨rfl, rfl, rfl, _⟩ => hn2 hv hcor) (h.accepted pk' msg' sig' hcor hv)
 
 /-- Library infrastructure (no cited result): a settled verdict is the verdict of the
 verification rules, whatever the simulator proposes. -/
 theorem SigState.Inv.verdict_of_settled {s : SigState} (h : s.Inv) {pk msg sig : List Bool}
     {b : Bool} (hs : s.Settled pk msg sig b) (ok : Bool) : (s.verdict pk msg sig ok).1 = b := by
   rcases s.verdict_spec pk msg sig ok with
-    ⟨hv, hm, he⟩ | ⟨hv, hc, hm, he⟩ | ⟨hn1, -, ⟨b', hl, he⟩ | ⟨hl, he⟩⟩
-  · rw [he]
-    rcases hs with ⟨hb, -, -⟩ | hl
+    ⟨hv, hm, he⟩ | ⟨hv, hc, hm, he⟩ | ⟨hn1, -, ⟨b', hl, he⟩ | ⟨hl, he⟩⟩ <;> rw [he]
+  · rcases hs with ⟨hb, -, -⟩ | hl
     · exact hb.symm
-    · cases b
-      · exact absurd hm (h.rejected pk msg sig hv hl)
-      · rfl
-  · rw [he]
-    rcases hs with ⟨-, -, hm'⟩ | hl
+    · cases b <;> first | exact absurd hm (h.rejected pk msg sig hv hl) | rfl
+  · rcases hs with ⟨-, -, hm'⟩ | hl
     · exact absurd hm' (hm sig)
-    · cases b
-      · rfl
-      · obtain ⟨sig', hm'⟩ := h.accepted pk msg sig hc hv hl
-        exact absurd hm' (hm sig')
-  · rw [he]
-    rcases hs with ⟨-, hv, hm⟩ | hl'
-    · exact absurd hm (hn1 hv)
-    · exact Option.some.inj (hl.symm.trans hl')
-  · rw [he]
-    rcases hs with ⟨-, hv, hm⟩ | hl'
-    · exact absurd hm (hn1 hv)
-    · rw [hl] at hl'
-      cases hl'
+    · cases b <;> first | rfl | exact absurd (h.accepted pk msg sig hc hv hl).choose_spec (hm _)
+  · exact hs.elim (fun ⟨_, hv, hm⟩ => absurd hm (hn1 hv))
+      fun hl' => Option.some.inj (hl.symm.trans hl')
+  · exact hs.elim (fun ⟨_, hv, hm⟩ => absurd hm (hn1 hv)) fun hl' => by cases hl.symm.trans hl'
 
 /-- A recorded verdict stays recorded when a verification is answered. -/
 private theorem SigState.Inv.lookup_verdict {s : SigState} (h : s.Inv)
@@ -746,30 +659,18 @@ private theorem SigState.Inv.lookup_verdict {s : SigState} (h : s.Inv)
     (hl : lookupVerify s.verifyTable pk msg sig = some b) :
     lookupVerify (s.verdict pk' msg' sig' ok).2 pk msg sig = some b := by
   rcases s.verdict_spec pk' msg' sig' ok with
-    ⟨-, -, he⟩ | ⟨hv, hc, hm, he⟩ | ⟨-, -, ⟨b', -, he⟩ | ⟨hn, he⟩⟩
-  · rw [he]
-    exact hl
-  · rw [he]
-    change (if pk' = pk ∧ msg' = msg ∧ sig' = sig then some false
-      else lookupVerify s.verifyTable pk msg sig) = some b
-    split
-    · rename_i hc'
-      obtain ⟨rfl, rfl, rfl⟩ := hc'
-      cases b
-      · rfl
-      · obtain ⟨sig'', hm'⟩ := h.accepted _ _ _ hc hv hl
-        exact absurd hm' (hm sig'')
+    ⟨-, -, he⟩ | ⟨hv, hc, hm, he⟩ | ⟨-, -, ⟨_, -, he⟩ | ⟨hn, he⟩⟩ <;> rw [he]
+  · exact hl
+  · rw [lookupVerify_cons]
+    split_ifs with heq
+    · rcases heq with ⟨rfl, rfl, rfl⟩
+      cases b <;> first | rfl | exact absurd (h.accepted _ _ _ hc hv hl).choose_spec (hm _)
     · exact hl
-  · rw [he]
-    exact hl
-  · rw [he]
-    change (if pk' = pk ∧ msg' = msg ∧ sig' = sig then some ok
-      else lookupVerify s.verifyTable pk msg sig) = some b
-    split
-    · rename_i hc'
-      obtain ⟨rfl, rfl, rfl⟩ := hc'
-      rw [hn] at hl
-      cases hl
+  · exact hl
+  · rw [lookupVerify_cons]
+    split_ifs with heq
+    · rcases heq with ⟨rfl, rfl, rfl⟩
+      cases hn.symm.trans hl
     · exact hl
 
 /-- Library infrastructure (no cited result): a settled verdict stays settled under every backdoor
@@ -779,57 +680,33 @@ theorem SigState.Inv.settled_onBackdoor {s : SigState} (h : s.Inv) {pk msg sig :
     {b : Bool} (hs : s.Settled pk msg sig b) (q : SigBackQ) :
     (fsigOnBackdoor q s).2.Settled pk msg sig b := by
   cases q with
-  | pollKeyGen => exact hs
-  | pollSign => exact hs
-  | pollVerify => exact hs
+  | pollKeyGen | pollSign | pollVerify => exact hs
   | deliverKeyGen pk' =>
     rcases fsigOnBackdoor_deliverKeyGen pk' s with he | ⟨-, hacc, he⟩ <;> rw [he]
     · exact hs
-    · have hvk : s.vk = none := SigState.vk_none_of_acceptsKey hacc
-      rcases hs with ⟨-, hv, -⟩ | hl
-      · rw [hvk] at hv
-        cases hv
-      · exact Or.inr hl
+    · exact hs.elim (fun ⟨_, hv, _⟩ => by cases (SigState.vk_none_of_acceptsKey hacc).symm.trans hv)
+        Or.inr
   | deliverSign sig' =>
-    rcases fsigOnBackdoor_deliverSign sig' s with he | ⟨msg', -, -, he⟩ <;> rw [he]
+    rcases fsigOnBackdoor_deliverSign sig' s with he | ⟨_, -, -, he⟩ <;> rw [he]
     · exact hs
-    · rcases hs with ⟨hb, hv, hm⟩ | hl
-      · exact Or.inl ⟨hb, hv, List.mem_cons.2 (Or.inr hm)⟩
-      · exact Or.inr hl
+    · exact hs.elim (fun ⟨hb, hv, hm⟩ => Or.inl ⟨hb, hv, List.mem_cons_of_mem _ hm⟩) Or.inr
   | deliverVerify ok =>
-    rcases fsigOnBackdoor_deliverVerify ok s with ⟨-, he⟩ | ⟨pk', msg', sig', -, he⟩ <;>
-      rw [he]
+    rcases fsigOnBackdoor_deliverVerify ok s with ⟨-, he⟩ | ⟨_, _, _, -, he⟩ <;> rw [he]
     · exact hs
-    · rcases hs with ⟨hb, hv, hm⟩ | hl
-      · exact Or.inl ⟨hb, hv, hm⟩
-      · exact Or.inr (h.lookup_verdict hl)
+    · exact hs.elim Or.inl fun hl => Or.inr (h.lookup_verdict hl)
 
 /-- Library infrastructure (no cited result): answering the verification request `(pk, msg, sig)`
 settles its verdict. -/
 theorem SigState.settled_deliverVerify {s : SigState} {pk msg sig : List Bool}
     (hp : s.pendingVerify = some (pk, msg, sig)) (ok : Bool) :
     (fsigOnBackdoor (.deliverVerify ok) s).2.Settled pk msg sig (s.verdict pk msg sig ok).1 := by
-  have he : (fsigOnBackdoor (.deliverVerify ok) s).2 =
-      { s with pendingVerify := none, verifyOut := some (s.verdict pk msg sig ok).1,
-               verifyTable := (s.verdict pk msg sig ok).2 } := by
-    simp only [fsigOnBackdoor, hp]
-  rw [he]
+  simp only [fsigOnBackdoor, hp]
   rcases s.verdict_spec pk msg sig ok with
-    ⟨hv, hm, hw⟩ | ⟨-, -, -, hw⟩ | ⟨-, -, ⟨b, hl, hw⟩ | ⟨-, hw⟩⟩
-  · exact Or.inl ⟨by rw [hw], hv, hm⟩
-  · refine Or.inr ?_
-    rw [hw]
-    change (if pk = pk ∧ msg = msg ∧ sig = sig then some false
-      else lookupVerify s.verifyTable pk msg sig) = some false
-    simp
-  · refine Or.inr ?_
-    rw [hw]
-    exact hl
-  · refine Or.inr ?_
-    rw [hw]
-    change (if pk = pk ∧ msg = msg ∧ sig = sig then some ok
-      else lookupVerify s.verifyTable pk msg sig) = some ok
-    simp
+    ⟨hv, hm, hw⟩ | ⟨-, -, -, hw⟩ | ⟨-, -, ⟨_, hl, hw⟩ | ⟨-, hw⟩⟩ <;> rw [hw]
+  · exact Or.inl ⟨rfl, hv, hm⟩
+  · exact Or.inr (by simp [lookupVerify_cons])
+  · exact Or.inr hl
+  · exact Or.inr (by simp [lookupVerify_cons])
 
 /-- Library infrastructure (no cited result): an entry of the table after a verification is an
 entry from before, or the verdict just given. -/
@@ -838,14 +715,10 @@ theorem SigState.mem_verdict {s : SigState} {pk msg sig : List Bool} {ok : Bool}
     (he : entry ∈ (s.verdict pk msg sig ok).2) :
     entry ∈ s.verifyTable ∨ entry = ((s.verdict pk msg sig ok).1, pk, msg, sig) := by
   rcases s.verdict_spec pk msg sig ok with
-    ⟨-, -, hw⟩ | ⟨-, -, -, hw⟩ | ⟨-, -, ⟨b, -, hw⟩ | ⟨-, hw⟩⟩
-  · rw [hw] at he
-    exact Or.inl he
-  · rw [hw] at he ⊢
-    exact (List.mem_cons.1 he).symm
-  · rw [hw] at he
-    exact Or.inl he
-  · rw [hw] at he ⊢
-    exact (List.mem_cons.1 he).symm
+    ⟨-, -, hw⟩ | ⟨-, -, -, hw⟩ | ⟨-, -, ⟨_, -, hw⟩ | ⟨-, hw⟩⟩ <;> rw [hw] at he ⊢
+  · exact Or.inl he
+  · exact (List.mem_cons.1 he).symm
+  · exact Or.inl he
+  · exact (List.mem_cons.1 he).symm
 
 end Cslib.Crypto.Protocols.UC

@@ -334,21 +334,13 @@ theorem fanonOnBackdoor_mapClients {n : ℕ} (f : Fin (n + 1) → Fin (n + 1)) (
   cases q with
   | poll =>
     simp only [fanonOnBackdoor, pendingReqs_mapClients, pendingReplies_mapClients]
-  | deliverReq h =>
+  | deliverReq h | deliverReply h =>
     simp only [fanonOnBackdoor, AnonState.mapClients, List.getElem?_map]
     cases s.entries[h]? with
     | none => rfl
     | some e =>
       simp only [Option.map_some]
-      by_cases hd : e.reqDelivered <;> simp [hd, List.map_set]
-  | deliverReply h =>
-    simp only [fanonOnBackdoor, AnonState.mapClients, List.getElem?_map]
-    cases s.entries[h]? with
-    | none => rfl
-    | some e =>
-      simp only [Option.map_some]
-      by_cases hr : e.reply.isSome = true ∧ e.replyDelivered = false <;>
-        simp [hr, List.map_set]
+      split_ifs <;> simp [List.map_set]
 
 /-- Issuer `0`'s view and transition are completely independent of client indices under any
 relabeling `f`. -/
@@ -362,17 +354,12 @@ theorem fanonOnInput_zero_mapClients {n : ℕ} (reqDom repDom : ℕ → List Boo
     simp only [fanonOnInput, ↓reduceIte, nextDeliveredReq_mapClients]
   | sendReply h rep =>
     simp only [fanonOnInput, ↓reduceIte, AnonState.mapClients, List.getElem?_map]
-    by_cases hdom : repDom s.secParam rep = true
-    · simp only [hdom, ↓reduceIte]
-      cases s.entries[h]? with
-      | none => rfl
-      | some e =>
-        simp only [Option.map_some]
-        by_cases hc : e.reqDelivered = true ∧ e.reply = none
-        · rcases hc with ⟨hrd, hrn⟩
-          simp [hrd, hrn, List.map_set]
-        · cases hrd : e.reqDelivered <;> cases hrp : e.reply <;> simp_all
-    · simp [hdom]
+    split_ifs <;> try rfl
+    cases s.entries[h]? with
+    | none => rfl
+    | some e =>
+      simp only [Option.map_some]
+      split_ifs <;> simp [List.map_set]
   | sendReq _ | pollReply _ => rfl
 
 /-- Any permutation `σ` of parties fixing issuer `0` is an exact equivariance of `fanonOnInput`:
@@ -383,23 +370,20 @@ theorem fanonOnInput_client_mapClients {n : ℕ} (reqDom repDom : ℕ → List B
     fanonOnInput reqDom repDom (σ i) x (s.mapClients σ) =
       ((fanonOnInput reqDom repDom i x s).1,
         (fanonOnInput reqDom repDom i x s).2.mapClients σ) := by
-  by_cases hi : i = 0
-  · subst hi
-    rw [h0]
-    exact fanonOnInput_zero_mapClients reqDom repDom σ x s
+  rcases eq_or_ne i 0 with rfl | hi
+  · exact h0.symm ▸ fanonOnInput_zero_mapClients reqDom repDom σ x s
   · have hsi : σ i ≠ 0 := fun h => hi (σ.injective (h.trans h0.symm))
     cases x with
     | sendReq payload =>
       simp only [fanonOnInput, hi, hsi, ↓reduceIte, AnonState.mapClients, List.length_map]
-      by_cases hdom : reqDom s.secParam payload = true <;> simp [hdom]
+      split_ifs <;> simp
     | pollReply h =>
       simp only [fanonOnInput, hi, hsi, ↓reduceIte, AnonState.mapClients, List.getElem?_map]
       cases s.entries[h]? with
       | none => rfl
       | some e =>
         simp only [Option.map_some]
-        by_cases hci : e.client = i <;> cases hrd : e.replyDelivered <;>
-          simp [hci]
+        by_cases hci : e.client = i <;> cases e.replyDelivered <;> simp [hci]
     | pollReq | sendReply _ _ =>
       simp only [fanonOnInput, hi, hsi, ↓reduceIte]
 
@@ -487,23 +471,15 @@ private theorem anonInput_decode_payload_le (w : List Bool) :
       | _ => 0) ≤ w.length := by
   change (match anonInputEquiv.symm _ with
     | .sendReq p => p.length | .sendReply _ r => r.length | _ => 0) ≤ w.length
-  cases hw : w.headD false
-  · simp only [Decoder.sum, hw, Bool.false_eq_true, ↓reduceIte, anonInputEquiv, Decoder.bits,
-      Equiv.coe_fn_symm_mk, id_eq, List.length_tail]
-    exact Nat.sub_le w.length 1
-  · cases hw1 : w.tail.headD false
-    · simp only [Decoder.sum, hw, hw1, Bool.false_eq_true, ↓reduceIte, anonInputEquiv,
-        Equiv.coe_fn_symm_mk]
-      exact Nat.zero_le _
-    · cases hw2 : w.tail.tail.headD false
-      · simp only [Decoder.sum, hw, hw1, hw2, Bool.false_eq_true, ↓reduceIte, anonInputEquiv,
-          Equiv.coe_fn_symm_mk]
-        exact Nat.zero_le _
-      · simp only [Decoder.sum, hw, hw1, hw2, ↓reduceIte, anonInputEquiv, Decoder.pair,
-          Decoder.bits, Equiv.coe_fn_symm_mk, id_eq]
-        have hd := length_dropDelimited_le w.tail.tail.tail
-        simp only [List.length_tail] at hd
-        omega
+  dsimp only [Decoder.sum]
+  split_ifs <;> try exact Nat.zero_le _
+  · have hd := length_dropDelimited_le w.tail.tail.tail
+    simp only [List.length_tail] at hd
+    change (dropDelimited w.tail.tail.tail).length ≤ w.length
+    omega
+  · change w.tail.length ≤ w.length
+    simp only [List.length_tail]
+    omega
 
 private theorem fanon_preserve_onInput (n : ℕ) (reqDom repDom : ℕ → List Bool → Bool)
     (req : List Bool) (s : AnonState n)
@@ -519,40 +495,28 @@ private theorem fanon_preserve_onInput (n : ℕ) (reqDom repDom : ℕ → List B
   have hxlen : (match ((anonPartyPort n).queryDecoder.decode req).2 with
       | .sendReq p => p.length | .sendReply _ r => r.length | _ => 0) ≤ req.length :=
     (anonInput_decode_payload_le (dropDelimited req)).trans (length_dropDelimited_le req)
-  cases hdec : (anonPartyPort n).queryDecoder.decode req with
-  | mk i x =>
-    rw [hdec] at hxlen
-    by_cases hi : i = 0 <;> cases x <;> dsimp only at hxlen <;> dsimp only [fanonOnInput] <;>
-      simp only [hi, ↓reduceIte]
+  rcases hdec : (anonPartyPort n).queryDecoder.decode req with ⟨i, x⟩
+  rw [hdec] at hxlen
+  by_cases hi : i = 0 <;> cases x <;> dsimp only at hxlen <;>
+    simp only [fanonOnInput, hi, ↓reduceIte]
+  all_goals try exact Nat.le_add_right _ _
+  · rename_i h rep
+    split_ifs <;> try exact Nat.le_add_right _ _
+    rcases he : s.entries[h]? with _ | e
     · exact Nat.le_add_right _ _
-    · exact Nat.le_add_right _ _
-    · exact Nat.le_add_right _ _
-    · rename_i h rep
-      split_ifs
-      · cases he : s.entries[h]? with
-        | none => exact Nat.le_add_right _ _
-        | some e =>
-          dsimp only
-          split_ifs
-          · have hset := length_encAnonState_set_le s h e { e with reply := some rep } he
-              (rep.length + 1) (by enc_len [length_encAnonEntry])
-            dsimp only at hset ⊢; omega
-          · exact Nat.le_add_right _ _
-      · exact Nat.le_add_right _ _
-    · rename_i p
-      split_ifs
-      · dsimp only
-        rw [length_encAnonState, length_encAnonState, length_encList, length_encList,
-          List.map_append, List.map_singleton, List.sum_append, List.sum_singleton,
-          length_encAnonEntry]
-        have hfin : (encFinEnum (Fin (n + 1)) i).length < n + 1 := by
-          simpa [Nat.card_eq_fintype_card] using length_encFinEnum_lt i
-        enc_len
-      · exact Nat.le_add_right _ _
-    · rename_i h
-      cases s.entries[h]? <;> dsimp only <;> (try split_ifs) <;> exact Nat.le_add_right _ _
-    · exact Nat.le_add_right _ _
-    · exact Nat.le_add_right _ _
+    · dsimp only
+      split_ifs <;> try exact Nat.le_add_right _ _
+      have hset := length_encAnonState_set_le s h e { e with reply := some rep } he
+        (rep.length + 1) (by enc_len [length_encAnonEntry])
+      dsimp only at hset ⊢
+      omega
+  · split_ifs <;> try exact Nat.le_add_right _ _
+    have hfin : (encFinEnum (Fin (n + 1)) i).length < n + 1 := by
+      simpa [Nat.card_eq_fintype_card] using length_encFinEnum_lt i
+    dsimp only
+    enc_len [length_encAnonState, encList_append, length_encAnonEntry]
+  · rename_i h
+    cases s.entries[h]? <;> dsimp only <;> (try split_ifs) <;> exact Nat.le_add_right _ _
 
 private theorem fanon_preserve_deliver_flag {n : ℕ} (s : AnonState n) (h : ℕ)
     (cond : AnonEntry n → Bool) (upd : AnonEntry n → AnonEntry n)
@@ -681,8 +645,8 @@ private theorem computable_fanon_sendReply (n : ℕ) {repDom : ℕ → List Bool
       (fun p : SendReplyIn n =>
         fanonOnInput (fun _ _ => false) repDom 0 (.sendReply p.handle p.payload) p.state)
       (encSendReplyIn n)
-      (encProd (anonPartyPort n).reply (encAnonState n)) := by
-  have h : ComputableInPolyTime
+      (encProd (anonPartyPort n).reply (encAnonState n)) :=
+  (by realize_ppt : ComputableInPolyTime
       (fun p : SendReplyIn n =>
         ((none : Option AnonOutput),
           if repDom p.state.secParam p.payload then
@@ -692,15 +656,13 @@ private theorem computable_fanon_sendReply (n : ℕ) {repDom : ℕ → List Bool
                   entries := p.state.entries.set p.handle { e with reply := some p.payload } }
               else p.state
           else p.state)) (encSendReplyIn n)
-      (encProd (anonPartyPort n).reply (encAnonState n)) := by
-    realize_ppt
-  refine h.of_enc_eq fun p => ?_
-  simp only [fanonOnInput, ↓reduceIte]
-  by_cases hd : repDom p.state.secParam p.payload = true
-  · cases p.state.entries[p.handle]? with
-    | none => simp [hd]
-    | some e => by_cases hc : e.reqDelivered = true ∧ e.reply = none <;> simp [hd, hc]
-  · simp [hd]
+      (encProd (anonPartyPort n).reply (encAnonState n))).of_enc_eq fun p => by
+    simp only [fanonOnInput, ↓reduceIte]
+    by_cases hd : repDom p.state.secParam p.payload = true <;> simp only [hd, ↓reduceIte]
+    · rcases p.state.entries[p.handle]? with _ | e
+      · rfl
+      · by_cases hc : e.reqDelivered = true ∧ e.reply = none <;> simp [hc]
+    · rfl
 
 private theorem computable_fanon_issuer (n : ℕ) {reqDom repDom : ℕ → List Bool → Bool}
     (hrep : ComputableInPolyTime (fun p : ℕ × List Bool => repDom p.1 p.2)
@@ -843,9 +805,10 @@ theorem fanon_isPPT (n : ℕ) {reqDom repDom : ℕ → List Bool → Bool}
     (hrep : ComputableInPolyTime (fun p : ℕ × List Bool => repDom p.1 p.2)
       (encProd encUnary encBits) encBool) :
     (fanon n reqDom repDom).IsPPT (anonPartyPort n) anonBackPort := by
-  have hstepIn : ComputableInPolyTime
-      (fun p : AnonPartyCall n => fanonOnInput reqDom repDom p.party p.input p.state)
-      (encAnonPartyCall n)
+  have _ : ComputableInPolyTime
+      (fun p : (Fin (n + 1) × AnonInput) × AnonState n =>
+        fanonOnInput reqDom repDom p.1.1 p.1.2 p.2)
+      (encProd (anonPartyPort n).query (encAnonState n))
       (encProd (anonPartyPort n).reply (encAnonState n)) := by
     let encQ := encAnonPartyCall n
     let encR := encProd (anonPartyPort n).reply (encAnonState n)
@@ -853,41 +816,27 @@ theorem fanon_isPPT (n : ℕ) {reqDom repDom : ℕ → List Bool → Bool}
         (_ : ComputableInPolyTime f encQ encR) (_ : ComputableInPolyTime g encQ encR) :
         ComputableInPolyTime (fun p => if p.party = 0 then f p else g p) encQ encR := by
       realize_ppt
-    refine (hbranch (computable_fanon_issuer n (reqDom := reqDom) hrep)
-      (computable_fanon_client n hreq)).of_enc_eq fun ⟨i, x, _⟩ => by
-      by_cases hi : i = 0 <;> simp only [hi, ↓reduceIte, fanonOnInput] <;> rfl
-  have hwordIn : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        let q := (anonPartyPort n).queryDecoder.decode p.1
-        let r := fanonOnInput reqDom repDom q.1 q.2 ((anonStateDecoder n).decode p.2)
-        ((anonPartyPort n).reply r.1, encAnonState n r.2))
-      (encProd encBits encBits) (encProd encBits encBits) := by
-    have hq := (anonPartyPort n).queryDecoder.computableInPolyTime
-    have hdec := (anonStateDecoder n).computableInPolyTime
-    have hpack : ComputableInPolyTime
-        (fun p : List Bool × List Bool =>
-          let q := (anonPartyPort n).queryDecoder.decode p.1
-          (⟨q.1, q.2, (anonStateDecoder n).decode p.2⟩ : AnonPartyCall n))
-        (encProd encBits encBits) (encAnonPartyCall n) := by
-      realize_ppt
-    exact (hstepIn.comp hpack).of_enc_eq fun _ => rfl
+    refine ((hbranch (computable_fanon_issuer n (reqDom := reqDom) hrep)
+      (computable_fanon_client n hreq)).comp (by realize_ppt : ComputableInPolyTime
+        (fun p : (Fin (n + 1) × AnonInput) × AnonState n =>
+          (⟨p.1.1, p.1.2, p.2⟩ : AnonPartyCall n))
+        (encProd (anonPartyPort n).query (encAnonState n)) encQ)).of_enc_eq fun ⟨⟨i, x⟩, _⟩ => by
+      by_cases hi : i = 0 <;> simp only [Function.comp_apply, hi, ↓reduceIte, fanonOnInput] <;> rfl
+  have _ := computable_fanonOnBackdoor n
   refine ⟨{
     stateCodec := anonStateCodec n
-    init := (by realize_ppt : ComputableInPolyTime
-      (fun p : ℕ × Finset (Fin (n + 1)) => ({ secParam := p.1 } : AnonState n))
-      (encProd encUnary (encFinite (Finset (Fin (n + 1))))) (encAnonState n)).encoding_comp.isPPTOn
-      |>.congr fun _ => by
-        simp only [fanon, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]; rfl
-    onInput := hwordIn.isPPTOn.congr fun _ => by
-      simp only [IdealFunctionality.wordStep, fanon, StateT.run, ProbComp.eval_map,
-        ProbComp.eval_pure, PMF.pure_map]; rfl
-    onBackdoor := IdealFunctionality.wordStep_isPPTOn (anonStateDecoder n)
-      (fun p : AnonBackQ × AnonState n => fanonOnBackdoor p.1 p.2)
-      (fanon n reqDom repDom).onBackdoor (fun _ _ => rfl) (computable_fanonOnBackdoor n)
+    init := by realize_ppt [fanon, anonStateCodec, WordCodec.ofDecoder]
+    onInput := by
+      realize_ppt [IdealFunctionality.wordStep, fanon, anonStateCodec, WordCodec.ofDecoder,
+        StateT.run]
+    onBackdoor := by
+      realize_ppt [IdealFunctionality.wordStep, fanon, anonStateCodec, WordCodec.ofDecoder,
+        StateT.run]
     normalize := (anonStateDecoder n).computableInPolyTime.encoding_comp
     growth := fun req => 4 * req.length + 4 * n + 20
     growth_poly := PolyBounded.of_forall_le (4 * n + 24) 1 fun w => by
-      simp only [pow_one, Nat.mul_add, Nat.add_mul, Nat.mul_one]; omega
+      simp only [pow_one, Nat.mul_add, Nat.add_mul, Nat.mul_one]
+      omega
     preserve_onInput := fanon_preserve_onInput n reqDom repDom
     preserve_onBackdoor := fanon_preserve_onBackdoor n reqDom repDom }⟩
 

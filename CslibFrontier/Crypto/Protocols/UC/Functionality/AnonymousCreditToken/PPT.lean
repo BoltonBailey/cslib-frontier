@@ -410,11 +410,7 @@ private theorem corruptDecoder_computable (n : ℕ) :
       encBits encBits := by realize_ppt
   refine (hpad.of_enc_eq fun w => ?_).exists_degree
   simp only [encBits_apply]
-  refine List.ext_getElem
-    (by
-      simp only [length_encCorrupt, List.length_append, List.length_take, List.length_replicate]
-      omega)
-    fun k hk₁ hk₂ => ?_
+  refine List.ext_getElem (by simp [length_encCorrupt]; omega) fun k hk₁ _ => ?_
   simp only [length_encCorrupt] at hk₁
   have hlhs : (encCorrupt n (corruptDecode n w))[k] = decide (w[k]?.getD false = true) := by
     change ((List.finRange (n + 1)).map fun i =>
@@ -445,6 +441,13 @@ private def actStateCodec (n : ℕ) : WordCodec (ACTState n) where
   decode := (actStateDecoder n).decode
   decode_enc := (actStateDecoder n).decode_enc
 
+private theorem length_encList_set_of_getElem? {α : Type} (enc : α ↪ List Bool)
+    {l : List α} {h : ℕ} {e x : α} (he : l[h]? = some e) {sub add : ℕ}
+    (hb : (enc x).length + sub ≤ (enc e).length + add) :
+    (encList enc (l.set h x)).length + 2 * sub ≤ (encList enc l).length + 2 * add := by
+  have := length_encList_set_eq enc l h e x he
+  omega
+
 private theorem length_encACTState {n : ℕ} (s : ACTState n) :
     (encACTState n s).length =
       2 * s.secParam + 2 * (n + 1) + 2 * (encNat s.totalGranted).length +
@@ -453,19 +456,6 @@ private theorem length_encACTState {n : ℕ} (s : ACTState n) :
       2 * (encList (encACTSpendEntry n) s.spendReqs).length +
       (encList (encACTNote n) s.notes).length + 6 := by
   enc_len [encACTState_apply, length_encCorrupt]
-
-private theorem length_encList_set_sub_le {α : Type} (enc : α ↪ List Bool) (l : List α) (h : ℕ)
-    (x : α) (sub add : ℕ)
-    (hb : ∀ e, l[h]? = some e → (enc x).length + sub ≤ (enc e).length + add) :
-    (encList enc (l.set h x)).length + (if h < l.length then 2 * sub else 0) ≤
-      (encList enc l).length + 2 * add := by
-  by_cases hlt : h < l.length
-  · have hget : l[h]? = some l[h] := List.getElem?_eq_getElem hlt
-    have heq := length_encList_set_eq enc l h l[h] x hget
-    have hle := hb l[h] hget
-    simp only [hlt, ↓reduceIte]; omega
-  · simp only [hlt, ↓reduceIte, List.set_eq_of_length_le (Nat.le_of_not_lt hlt)]
-    omega
 
 private theorem length_encNat_add_sub_le (a b c : ℕ) :
     (encNat (a + b - c)).length ≤ (encNat a).length + (encNat b).length + 1 :=
@@ -528,50 +518,31 @@ private theorem actInput_decode_len (n : ℕ) (w : List Bool) :
     | .spendRefund _ r? => 16 * (encSilentOption encNat r?).length
     | _ => 0) ≤ 16 * w.length
   dsimp only [Decoder.sum]
-  cases w.headD false
-  · dsimp only [Bool.false_eq_true, ↓reduceIte, actInputEquiv, Equiv.coe_fn_symm_mk,
-      Decoder.pair, Decoder.bits, id_eq]
-    have hp := length_pairBitsNat_decode w.tail
-    have ht : w.tail.length ≤ w.length := by simp only [List.length_tail]; exact Nat.sub_le _ 1
+  split_ifs <;> try exact Nat.zero_le _
+  · set u := dropDelimited w.tail.tail.tail.tail.tail.tail.tail
+    have hu : u.length ≤ w.length :=
+      (length_dropDelimited_le _).trans (by simp only [List.length_tail]; omega)
+    change 16 * (encSilentOption encNat
+      (if u.isEmpty then none else some (Decoder.nat.decode u.tail))).length ≤ 16 * w.length
+    split_ifs with he
+    · enc_len
+    · have hpos : 0 < u.length := List.length_pos_of_ne_nil fun h => by simp [h] at he
+      have ho : (encNat (Decoder.nat.decode u.tail)).length ≤ u.tail.length :=
+        length_encNat_ofBits_le u.tail
+      simp only [List.length_tail] at ho
+      enc_len [List.length_tail]
+  · set v := w.tail.tail.tail
+    have hp := length_tripleNatBitsNat_decode v
+    have ht : v.length ≤ w.length := by simp only [v, List.length_tail]; omega
+    change 16 * (encNat (Decoder.nat.decode (undelimit v))).length +
+      16 * (undelimit (dropDelimited v)).length +
+      8 * (encNat (Decoder.nat.decode (dropDelimited (dropDelimited v)))).length ≤ 16 * w.length
+    omega
+  · have hp := length_pairBitsNat_decode w.tail
+    have ht : w.tail.length ≤ w.length := List.length_tail ▸ Nat.sub_le _ 1
     change 16 * (undelimit w.tail).length +
       8 * (encNat (Decoder.nat.decode (dropDelimited w.tail))).length ≤ 16 * w.length
     omega
-  · cases w.tail.headD false
-    · exact Nat.zero_le _
-    · cases w.tail.tail.headD false
-      · dsimp only [Bool.false_eq_true, ↓reduceIte, actInputEquiv, Equiv.coe_fn_symm_mk,
-          Decoder.pair, Decoder.bits, id_eq]
-        set v := w.tail.tail.tail
-        have hp := length_tripleNatBitsNat_decode v
-        have ht : v.length ≤ w.length := by simp only [v, List.length_tail]; omega
-        change 16 * (encNat (Decoder.nat.decode (undelimit v))).length +
-          16 * (undelimit (dropDelimited v)).length +
-          8 * (encNat (Decoder.nat.decode (dropDelimited (dropDelimited v)))).length ≤ 16 * w.length
-        omega
-      · cases w.tail.tail.tail.headD false
-        · exact Nat.zero_le _
-        · cases w.tail.tail.tail.tail.headD false
-          · exact Nat.zero_le _
-          · cases w.tail.tail.tail.tail.tail.headD false
-            · exact Nat.zero_le _
-            · cases w.tail.tail.tail.tail.tail.tail.headD false
-              · exact Nat.zero_le _
-              · dsimp only [↓reduceIte, actInputEquiv, Equiv.coe_fn_symm_mk,
-                  Decoder.pair, Decoder.option]
-                set u := dropDelimited w.tail.tail.tail.tail.tail.tail.tail
-                have hu : u.length ≤ w.length :=
-                  (length_dropDelimited_le _).trans (by simp only [List.length_tail]; omega)
-                change 16 * (encSilentOption encNat
-                  (if u.isEmpty then none else some (Decoder.nat.decode u.tail))).length ≤
-                  16 * w.length
-                split_ifs with he
-                · enc_len
-                · have hpos : 0 < u.length :=
-                    List.length_pos_of_ne_nil fun h => by simp [h] at he
-                  have ho : (encNat (Decoder.nat.decode u.tail)).length ≤ u.tail.length :=
-                    length_encNat_ofBits_le u.tail
-                  simp only [List.length_tail] at ho
-                  enc_len [List.length_tail]
 
 private theorem actBackQ_decode_len (n : ℕ) (w : List Bool) :
     (match (actBackPort n).queryDecoder.decode w with
@@ -583,91 +554,13 @@ private theorem actBackQ_decode_len (n : ℕ) (w : List Bool) :
     | .deliverIssue rid => (encNat rid).length
     | .deliverSpend sid => (encNat sid).length) ≤ w.length
   dsimp only [Decoder.sum]
-  cases w.headD false
-  · exact Nat.zero_le _
-  · cases w.tail.headD false <;>
-    · change (encNat (Decoder.nat.decode w.tail.tail)).length ≤ w.length
-      have ho : (encNat (Decoder.nat.decode w.tail.tail)).length ≤ w.tail.tail.length :=
-        length_encNat_ofBits_le w.tail.tail
-      simp only [List.length_tail] at ho
-      omega
-
-private theorem fact_preserve_onInput_issuer (n : ℕ) (maxCredit ctxBound : ℕ → ℕ)
-    (x : ACTInput) (s : ACTState n) (B : ℕ)
-    (hx : (match x with
-      | .issueReq c a => 16 * c.length + 8 * (encNat a).length
-      | .spendReq nid c d => 16 * (encNat nid).length + 16 * c.length + 8 * (encNat d).length
-      | .spendRefund _ r? => 16 * (encSilentOption encNat r?).length
-      | _ => 0) ≤ B) :
-    (encACTState n (factOnInput maxCredit ctxBound 0 x s).2).length ≤
-      (encACTState n s).length + (B + 4 * n + 128) := by
-  cases x <;> dsimp only [factOnInput] <;> simp only [↓reduceIte]
-  all_goals try exact Nat.le_add_right _ _
-  · rename_i rid acc
-    cases he : s.issueReqs[rid]? with
-    | none => exact Nat.le_add_right _ _
-    | some e =>
-      rcases e with ⟨ph, cl⟩
-      cases ph with
-      | decided _ _ _ | finalized _ => exact Nat.le_add_right _ _
-      | pending c a =>
-        rw [length_encACTState, length_encACTState]
-        have hset := length_encList_set_sub_le (encACTIssueEntry n) s.issueReqs rid
-          ⟨.decided acc c a, cl⟩ 0 8 (fun e' he' => by
-            rw [he] at he'; cases he'
-            enc_len [encACTIssueEntry_apply, encIssuePhase_pending, encIssuePhase_decided])
-        dsimp only at hset ⊢; omega
-  · rename_i sid r?
-    split_ifs
-    · cases he : s.spendReqs[sid]? with
-      | none => exact Nat.le_add_right _ _
-      | some e =>
-        rcases e with ⟨ph, cl⟩
-        cases ph with
-        | decided _ _ _ _ | finalized _ => exact Nat.le_add_right _ _
-        | pending nid c d =>
-          rw [length_encACTState, length_encACTState]
-          have hset := length_encList_set_sub_le (encACTSpendEntry n) s.spendReqs sid
-            ⟨.decided r? nid c d, cl⟩ 0 (4 * (encSilentOption encNat r?).length + 4)
-              (fun e' he' => by
-              rw [he] at he'; cases he'
-              enc_len [encACTSpendEntry_apply, encSpendPhase_pending, encSpendPhase_decided])
-          dsimp only at hx hset ⊢; omega
-    · exact Nat.le_add_right _ _
-
-private theorem fact_preserve_onInput_client (n : ℕ) (maxCredit ctxBound : ℕ → ℕ)
-    {i : Fin (n + 1)} (hi : i ≠ 0) (x : ACTInput) (s : ACTState n) (B : ℕ)
-    (hx : (match x with
-      | .issueReq c a => 16 * c.length + 8 * (encNat a).length
-      | .spendReq nid c d => 16 * (encNat nid).length + 16 * c.length + 8 * (encNat d).length
-      | .spendRefund _ r? => 16 * (encSilentOption encNat r?).length
-      | _ => 0) ≤ B) :
-    (encACTState n (factOnInput maxCredit ctxBound i x s).2).length ≤
-      (encACTState n s).length + (B + 4 * n + 128) := by
-  have hfin : (encFinEnum (Fin (n + 1)) i).length < n + 1 := by
-    simpa [Nat.card_eq_fintype_card] using length_encFinEnum_lt i
-  cases x <;> dsimp only [factOnInput] <;> simp only [hi, ↓reduceIte]
-  all_goals try exact Nat.le_add_right _ _
-  · rename_i c a
-    split_ifs
-    · dsimp only at hx ⊢
-      rw [length_encACTState, length_encACTState]
-      enc_len [encList_append, encACTIssueEntry_apply, encIssuePhase_pending]
-    · exact Nat.le_add_right _ _
-  · split <;> first | exact Nat.le_add_right _ _ | (split_ifs <;> exact Nat.le_add_right _ _)
-  · rename_i nid c d
-    split_ifs
-    · cases s.noteOf i nid c with
-      | none => exact Nat.le_add_right _ _
-      | some note =>
-        dsimp only
-        split_ifs
-        · dsimp only at hx ⊢
-          rw [length_encACTState, length_encACTState]
-          enc_len [encList_append, encACTSpendEntry_apply, encSpendPhase_pending]
-        · exact Nat.le_add_right _ _
-    · exact Nat.le_add_right _ _
-  · split <;> first | exact Nat.le_add_right _ _ | (split_ifs <;> exact Nat.le_add_right _ _)
+  split_ifs <;> try exact Nat.zero_le _
+  all_goals
+    change (encNat (Decoder.nat.decode w.tail.tail)).length ≤ w.length
+    have ho : (encNat (Decoder.nat.decode w.tail.tail)).length ≤ w.tail.tail.length :=
+      length_encNat_ofBits_le w.tail.tail
+    simp only [List.length_tail] at ho
+    omega
 
 private theorem fact_preserve_onInput (n : ℕ) (maxCredit ctxBound : ℕ → ℕ) (req : List Bool)
     (s : ACTState n) (result : Option (ACTOutput n) × ACTState n)
@@ -677,106 +570,49 @@ private theorem fact_preserve_onInput (n : ℕ) (maxCredit ctxBound : ℕ → �
         ((actPartyPort n).queryDecoder.decode req).2).run s)).support) :
     (encACTState n result.2).length ≤
       (encACTState n s).length + (24 * req.length + 4 * n + 128) := by
-  change result ∈ (PMF.pure _).support at hr
-  rw [PMF.mem_support_pure_iff] at hr
-  subst hr
+  obtain rfl : result = factOnInput maxCredit ctxBound
+      ((actPartyPort n).queryDecoder.decode req).1
+      ((actPartyPort n).queryDecoder.decode req).2 s :=
+    (PMF.mem_support_pure_iff _ _).mp hr
+  clear hr
   set i := ((actPartyPort n).queryDecoder.decode req).1
   set x := ((actPartyPort n).queryDecoder.decode req).2
-  have hx := (actInput_decode_len n (dropDelimited req)).trans
-    (Nat.mul_le_mul_left 16 (length_dropDelimited_le req))
-  by_cases hi : i = 0
-  · rw [hi]; exact (fact_preserve_onInput_issuer n maxCredit ctxBound x s _ hx).trans (by omega)
-  · exact (fact_preserve_onInput_client n maxCredit ctxBound hi x s _ hx).trans (by omega)
-
-private theorem fact_preserve_deliverIssue (n : ℕ) (maxCredit : ℕ → ℕ) (rid : ℕ)
-    (s : ACTState n) :
-    (encACTState n (factOnBackdoor maxCredit (.deliverIssue rid) s).2).length ≤
-      (encACTState n s).length + (12 * (encNat rid).length + 4 * n + 64) := by
-  dsimp only [factOnBackdoor]
-  cases he : s.issueReqs[rid]? with
-  | none => exact Nat.le_add_right _ _
-  | some e =>
-    have hlt : rid < s.issueReqs.length := (List.getElem?_eq_some_iff.mp he).1
-    rcases e with ⟨ph, cl⟩
-    cases ph with
-    | pending _ _ | finalized _ => exact Nat.le_add_right _ _
-    | decided acc c a =>
-      dsimp only [ACTState.settleIssue]
-      split_ifs
-      · rw [length_encACTState, length_encACTState]
-        have hset := length_encList_set_sub_le (encACTIssueEntry n) s.issueReqs rid
-          ⟨.finalized (some (2 * rid)), cl⟩
-          (4 * c.length + 2 * (encNat a).length) (2 * (encNat (2 * rid)).length) (fun e' he' => by
-            rw [he] at he'; cases he'
-            enc_len [encACTIssueEntry_apply, encIssuePhase_decided, encIssuePhase_finalized])
-        simp only [hlt, ↓reduceIte] at hset
-        have hg := length_encNat_add_le_add s.totalGranted a
-        have h2r := length_encNat_double_le rid
-        have hown := length_encOwner_le (actOwnerOf s.corrupt cl)
-        have h0 : (encNat 0).length = 0 := rfl
-        dsimp only at hset ⊢
-        enc_len [length_encACTNote]
-      · rw [length_encACTState, length_encACTState]
-        have hset := length_encList_set_sub_le (encACTIssueEntry n) s.issueReqs rid
-          ⟨.finalized none, cl⟩ 0 0 (fun e' he' => by
-            rw [he] at he'; cases he'
-            enc_len [encACTIssueEntry_apply, encIssuePhase_decided, encIssuePhase_finalized])
-        dsimp only at hset ⊢; omega
-
-private theorem fact_preserve_deliverSpend (n : ℕ) (maxCredit : ℕ → ℕ) (sid : ℕ)
-    (s : ACTState n) :
-    (encACTState n (factOnBackdoor maxCredit (.deliverSpend sid) s).2).length ≤
-      (encACTState n s).length + (20 * (encNat sid).length + 64) := by
-  dsimp only [factOnBackdoor]
-  cases he : s.spendReqs[sid]? with
-  | none => exact Nat.le_add_right _ _
-  | some e =>
-    have hlt : sid < s.spendReqs.length := (List.getElem?_eq_some_iff.mp he).1
-    rcases e with ⟨ph, cl⟩
-    cases ph with
-    | pending _ _ _ | finalized _ => exact Nat.le_add_right _ _
-    | decided r? nid c d =>
-      have hrej : (encACTState n
-          { s with spendReqs := s.spendReqs.set sid ⟨.finalized none, cl⟩ }).length ≤
-          (encACTState n s).length + (20 * (encNat sid).length + 64) := by
-        rw [length_encACTState, length_encACTState]
-        have hset := length_encList_set_sub_le (encACTSpendEntry n) s.spendReqs sid
-          ⟨.finalized none, cl⟩ 0 0 (fun e' he' => by
-            rw [he] at he'; cases he'
-            enc_len [encACTSpendEntry_apply, encSpendPhase_decided, encSpendPhase_finalized])
-        dsimp only at hset ⊢; omega
-      dsimp only [ACTState.settleSpend]
-      cases r? with
-      | none => exact hrej
-      | some r =>
-        cases hf : findACTNoteIdx s.notes nid (actOwnerOf s.corrupt cl) c with
-        | none => exact hrej
-        | some p =>
-          rcases p with ⟨old, idx⟩
-          dsimp only
-          split_ifs
-          · rw [length_encACTState, length_encACTState]
-            obtain ⟨hget, -, hown, hctx⟩ := findACTNoteIdx_eq_some_spec hf
-            have hset := length_encList_set_sub_le (encACTSpendEntry n) s.spendReqs sid
-              ⟨.finalized (some ⟨2 * sid + 1, r⟩), cl⟩
-              (2 * (encNat r).length + 4 * (encNat nid).length +
-                4 * c.length + 2 * (encNat d).length)
-              (4 * (encNat (2 * sid + 1)).length) (fun e' he' => by
-                rw [he] at he'; cases he'
-                enc_len [encACTSpendEntry_apply, encSpendPhase_decided, encSpendPhase_finalized,
-                  encACTSpendResult_apply])
-            simp only [hlt, ↓reduceIte] at hset
-            have hnotes := length_encList_set_sub_le (encACTNote n) s.notes idx
-              ⟨2 * sid + 1, actOwnerOf s.corrupt cl, old.balance - d, r, c⟩ 0
-              (2 * (encNat (2 * sid + 1)).length + 2 * (encNat r).length + 2) (fun e' he' => by
-                rw [hget] at he'; cases he'
-                have hcr := length_encNat_add_sub_le old.credit old.refund d
-                simp only [length_encACTNote, ACTNote.balance, hown, hctx] at hcr ⊢; omega)
-            have hg := length_encNat_add_le_add s.totalGranted r
-            have hsp := length_encNat_add_le_add s.totalSpent d
-            have h2s := length_encNat_double_succ_le sid
-            dsimp only at hset hnotes ⊢; omega
-          · exact hrej
+  have hx : (match x with
+      | .issueReq c a => 16 * c.length + 8 * (encNat a).length
+      | .spendReq nid c d => 16 * (encNat nid).length + 16 * c.length + 8 * (encNat d).length
+      | .spendRefund _ r? => 16 * (encSilentOption encNat r?).length
+      | _ => 0) ≤ 16 * req.length :=
+    (actInput_decode_len n (dropDelimited req)).trans
+      (Nat.mul_le_mul_left 16 (length_dropDelimited_le req))
+  have hfin : (encFinEnum (Fin (n + 1)) i).length < n + 1 := by
+    simpa [Nat.card_eq_fintype_card] using length_encFinEnum_lt i
+  rcases factOnInput_snd_cases maxCredit ctxBound i x s with
+    hs | ⟨_, rid, acc, c, a, cl, _, he, hs⟩ | ⟨_, sid, r?, nid, c, d, cl, hxEq, he, hs⟩ |
+    ⟨_, c, a, hxEq, hs⟩ | ⟨_, nid, c, d, hxEq, hs⟩
+  · rw [hs]
+    exact Nat.le_add_right _ _
+  · have hset := length_encList_set_of_getElem? (encACTIssueEntry n) he
+      (x := ⟨.decided acc c a, cl⟩) (sub := 0) (add := 8) (by
+        enc_len [encACTIssueEntry_apply, encIssuePhase_pending, encIssuePhase_decided])
+    rw [hs, length_encACTState, length_encACTState]
+    dsimp only at hset ⊢
+    omega
+  · rw [hxEq] at hx
+    have hset := length_encList_set_of_getElem? (encACTSpendEntry n) he
+      (x := ⟨.decided r? nid c d, cl⟩) (sub := 0)
+      (add := 4 * (encSilentOption encNat r?).length + 4)
+      (by enc_len [encACTSpendEntry_apply, encSpendPhase_pending, encSpendPhase_decided])
+    rw [hs, length_encACTState, length_encACTState]
+    dsimp only at hx hset ⊢
+    omega
+  · rw [hxEq] at hx
+    rw [hs, length_encACTState, length_encACTState]
+    dsimp only at hx ⊢
+    enc_len [encList_append, encACTIssueEntry_apply, encIssuePhase_pending]
+  · rw [hxEq] at hx
+    rw [hs, length_encACTState, length_encACTState]
+    dsimp only at hx ⊢
+    enc_len [encList_append, encACTSpendEntry_apply, encSpendPhase_pending]
 
 private theorem fact_preserve_onBackdoor (n : ℕ) (maxCredit ctxBound : ℕ → ℕ) (req : List Bool)
     (s : ACTState n) (result : ACTBackR n × ACTState n)
@@ -785,18 +621,60 @@ private theorem fact_preserve_onBackdoor (n : ℕ) (maxCredit ctxBound : ℕ →
         ((actBackPort n).queryDecoder.decode req)).run s)).support) :
     (encACTState n result.2).length ≤
       (encACTState n s).length + (24 * req.length + 4 * n + 128) := by
-  change result ∈ (PMF.pure _).support at hr
-  rw [PMF.mem_support_pure_iff] at hr
-  subst hr
+  obtain rfl : result = factOnBackdoor maxCredit ((actBackPort n).queryDecoder.decode req) s :=
+    (PMF.mem_support_pure_iff _ _).mp hr
   have hq := actBackQ_decode_len n req
-  cases hdec : (actBackPort n).queryDecoder.decode req with
-  | poll => dsimp only [factOnBackdoor]; omega
-  | deliverIssue rid =>
-    rw [hdec] at hq; dsimp only at hq
-    exact (fact_preserve_deliverIssue n maxCredit rid s).trans (by omega)
-  | deliverSpend sid =>
-    rw [hdec] at hq; dsimp only at hq
-    exact (fact_preserve_deliverSpend n maxCredit sid s).trans (by omega)
+  rcases factOnBackdoor_snd_cases maxCredit ((actBackPort n).queryDecoder.decode req) s with
+    hs | ⟨rid, c, a, cl, hdec, he, _, _, hs⟩ | ⟨rid, _, _, _, cl, _, he, hs⟩ |
+    ⟨sid, r, nid, c, d, cl, old, idx, hdec, he, hf, _, _, hs⟩ |
+    ⟨sid, _, _, _, _, cl, _, he, hs⟩
+  · rw [hs]
+    exact Nat.le_add_right _ _
+  · rw [hdec] at hq
+    have hset := length_encList_set_of_getElem? (encACTIssueEntry n) he
+      (x := ⟨.finalized (some (2 * rid)), cl⟩) (sub := 4 * c.length + 2 * (encNat a).length)
+      (add := 2 * (encNat (2 * rid)).length)
+      (by enc_len [encACTIssueEntry_apply, encIssuePhase_decided, encIssuePhase_finalized])
+    have hg := length_encNat_add_le_add s.totalGranted a
+    have h2r := length_encNat_double_le rid
+    have hown := length_encOwner_le (actOwnerOf s.corrupt cl)
+    have h0 : (encNat 0).length = 0 := rfl
+    rw [hs, length_encACTState, length_encACTState]
+    dsimp only at hq hset ⊢
+    enc_len [length_encACTNote]
+  · have hset := length_encList_set_of_getElem? (encACTIssueEntry n) he (x := ⟨.finalized none, cl⟩)
+      (sub := 0) (add := 0)
+      (by enc_len [encACTIssueEntry_apply, encIssuePhase_decided, encIssuePhase_finalized])
+    rw [hs, length_encACTState, length_encACTState]
+    dsimp only at hset ⊢
+    omega
+  · rw [hdec] at hq
+    obtain ⟨hget, -, hown, hctx⟩ := findACTNoteIdx_eq_some_spec hf
+    have hset := length_encList_set_of_getElem? (encACTSpendEntry n) he
+      (x := ⟨.finalized (some ⟨2 * sid + 1, r⟩), cl⟩)
+      (sub := 2 * (encNat r).length + 4 * (encNat nid).length +
+        4 * c.length + 2 * (encNat d).length)
+      (add := 4 * (encNat (2 * sid + 1)).length)
+      (by enc_len [encACTSpendEntry_apply, encSpendPhase_decided, encSpendPhase_finalized,
+        encACTSpendResult_apply])
+    have hnotes := length_encList_set_of_getElem? (encACTNote n) hget
+      (x := ⟨2 * sid + 1, actOwnerOf s.corrupt cl, old.balance - d, r, c⟩) (sub := 0)
+      (add := 2 * (encNat (2 * sid + 1)).length + 2 * (encNat r).length + 2) (by
+        have hcr := length_encNat_add_sub_le old.credit old.refund d
+        simp only [length_encACTNote, ACTNote.balance, hown, hctx] at hcr ⊢
+        omega)
+    have hg := length_encNat_add_le_add s.totalGranted r
+    have hsp := length_encNat_add_le_add s.totalSpent d
+    have h2s := length_encNat_double_succ_le sid
+    rw [hs, length_encACTState, length_encACTState]
+    dsimp only at hq hset hnotes ⊢
+    omega
+  · have hset := length_encList_set_of_getElem? (encACTSpendEntry n) he (x := ⟨.finalized none, cl⟩)
+      (sub := 0) (add := 0)
+      (by enc_len [encACTSpendEntry_apply, encSpendPhase_decided, encSpendPhase_finalized])
+    rw [hs, length_encACTState, length_encACTState]
+    dsimp only at hset ⊢
+    omega
 
 /-! ### Polynomial-time combinators, `@[local fun_prop]` constructors, and shared dispatch -/
 
@@ -1016,61 +894,50 @@ private theorem computable_filterMap {γ α β : Type}
 @[local fun_prop]
 private theorem computable_actOpenIssueViews (n : ℕ) :
     ComputableInPolyTime (ACTState.openIssueViews (n := n))
-      (encACTState n) (encList (encACTIssueView n)) := by
-  refine (computable_filterMap
-    (list := fun s : ACTState n => s.issueReqs.zipIdx)
+      (encACTState n) (encList (encACTIssueView n)) :=
+  (computable_filterMap (list := fun s : ACTState n => s.issueReqs.zipIdx)
     (f := fun _ (p : ACTIssueEntry n × ℕ) =>
       (Sum.elim (fun (c, a) => some ⟨p.2, p.1.client, c, a, none⟩)
         (Sum.elim (fun q => some ⟨p.2, p.1.client, q.ctx, q.amount, some q.accepted⟩)
-          (fun _ => none))
-        (issuePhaseEquiv p.1.phase) : Option (ACTIssueView n)))
-    (by realize_ppt) (by realize_ppt)).of_enc_eq fun s => ?_
-  congr 1
-  exact congrArg (List.filterMap · s.issueReqs.zipIdx) (funext fun ⟨⟨ph, _⟩, _⟩ => by
-    cases ph <;> rfl)
+          (fun _ => none)) (issuePhaseEquiv p.1.phase) : Option (ACTIssueView n)))
+    (by realize_ppt) (by realize_ppt)).of_enc_eq fun s => congrArg _ <|
+      congrArg (List.filterMap · s.issueReqs.zipIdx) (funext fun ⟨⟨p, _⟩, _⟩ => by cases p <;> rfl)
 
 @[local fun_prop]
 private theorem computable_actOpenSpendViews (n : ℕ) :
     ComputableInPolyTime (ACTState.openSpendViews (n := n))
-      (encACTState n) (encList encACTSpendView) := by
-  refine (computable_filterMap
-    (list := fun s : ACTState n => s.spendReqs.zipIdx)
+      (encACTState n) (encList encACTSpendView) :=
+  (computable_filterMap (list := fun s : ACTState n => s.spendReqs.zipIdx)
     (f := fun _ (p : ACTSpendEntry n × ℕ) =>
       (Sum.elim (fun q => some ⟨p.2, q.ctx, q.debit, none⟩)
         (Sum.elim (fun q => some ⟨p.2, q.ctx, q.debit, some q.refund⟩) (fun _ => none))
         (spendPhaseEquiv p.1.phase) : Option ACTSpendView))
-    (by realize_ppt) (by realize_ppt)).of_enc_eq fun s => ?_
-  congr 1
-  exact congrArg (List.filterMap · s.spendReqs.zipIdx) (funext fun ⟨⟨ph, _⟩, _⟩ => by
-    cases ph <;> rfl)
+    (by realize_ppt) (by realize_ppt)).of_enc_eq fun s => congrArg _ <|
+      congrArg (List.filterMap · s.spendReqs.zipIdx) (funext fun ⟨⟨p, _⟩, _⟩ => by cases p <;> rfl)
 
 @[local fun_prop]
 private theorem computable_actNextPendingIssue (n : ℕ) :
     ComputableInPolyTime (ACTState.nextPendingIssue (n := n))
-      (encACTState n) (actPartyPort n).reply := by
-  refine (ComputableInPolyTime.listFindSome?_with (encB := (actInputPort n).reply)
+      (encACTState n) (actPartyPort n).reply :=
+  (ComputableInPolyTime.listFindSome?_with (encB := (actInputPort n).reply)
     (list := fun s : ACTState n => s.issueReqs.zipIdx)
     (f := fun _ (p : ACTIssueEntry n × ℕ) =>
       Sum.elim (fun (c, a) => some (ACTOutput.pendingIssue p.2 p.1.client c a))
         (Sum.elim (fun _ => none) (fun _ => none)) (issuePhaseEquiv p.1.phase))
-    (by realize_ppt) (by realize_ppt)).of_enc_eq fun s => ?_
-  congr 1
-  exact congrArg (List.findSome? · s.issueReqs.zipIdx) (funext fun ⟨⟨ph, _⟩, _⟩ => by
-    cases ph <;> rfl)
+    (by realize_ppt) (by realize_ppt)).of_enc_eq fun s => congrArg _ <|
+      congrArg (List.findSome? · s.issueReqs.zipIdx) (funext fun ⟨⟨p, _⟩, _⟩ => by cases p <;> rfl)
 
 @[local fun_prop]
 private theorem computable_actNextPendingSpend (n : ℕ) :
     ComputableInPolyTime (ACTState.nextPendingSpend (n := n))
-      (encACTState n) (actPartyPort n).reply := by
-  refine (ComputableInPolyTime.listFindSome?_with (encB := (actInputPort n).reply)
+      (encACTState n) (actPartyPort n).reply :=
+  (ComputableInPolyTime.listFindSome?_with (encB := (actInputPort n).reply)
     (list := fun s : ACTState n => s.spendReqs.zipIdx)
     (f := fun _ (p : ACTSpendEntry n × ℕ) =>
       Sum.elim (fun q => some (ACTOutput.pendingSpend (n := n) p.2 q.ctx q.debit))
         (Sum.elim (fun _ => none) (fun _ => none)) (spendPhaseEquiv p.1.phase))
-    (by realize_ppt) (by realize_ppt)).of_enc_eq fun s => ?_
-  congr 1
-  exact congrArg (List.findSome? · s.spendReqs.zipIdx) (funext fun ⟨⟨ph, _⟩, _⟩ => by
-    cases ph <;> rfl)
+    (by realize_ppt) (by realize_ppt)).of_enc_eq fun s => congrArg _ <|
+      congrArg (List.findSome? · s.spendReqs.zipIdx) (funext fun ⟨⟨p, _⟩, _⟩ => by cases p <;> rfl)
 
 /-- Private party-and-state record `(party, state)` shared by the `factOnInput` branch
 certificates, avoiding repeated `.1.1`/`.1.2` tuple projection chains. -/
@@ -1140,8 +1007,8 @@ private theorem computable_act_pollIssue (n : ℕ) {maxCredit ctxBound : ℕ →
     ComputableInPolyTime (fun q : ACTPartyState n × ℕ =>
         factOnInput maxCredit ctxBound q.1.party (.pollIssue q.2) q.1.state)
       (encProd (encACTPartyState n) encNat)
-      (encProd (actPartyPort n).reply (encACTState n)) := by
-  refine (show ComputableInPolyTime (fun q : ACTPartyState n × ℕ =>
+      (encProd (actPartyPort n).reply (encACTState n)) :=
+  (show ComputableInPolyTime (fun q : ACTPartyState n × ℕ =>
       (if q.1.party = 0 then none
         else (q.1.state.issueReqs[q.2]?).elim none fun e =>
           Sum.elim (fun _ => none) (Sum.elim (fun _ => none) fun nid? =>
@@ -1149,12 +1016,9 @@ private theorem computable_act_pollIssue (n : ℕ) {maxCredit ctxBound : ℕ →
             (issuePhaseEquiv e.phase),
         q.1.state))
       (encProd (encACTPartyState n) encNat)
-      (encProd (actPartyPort n).reply (encACTState n)) by realize_ppt).of_enc_eq fun q => ?_
-  dsimp only [factOnInput]
-  by_cases hi : q.1.party = 0
-  · simp [hi]
-  · simp only [hi, ↓reduceIte]
-    rcases q.1.state.issueReqs[q.2]? with _ | ⟨⟨_, _⟩ | ⟨_, _, _⟩ | ⟨_⟩, _⟩ <;> try rfl
+      (encProd (actPartyPort n).reply (encACTState n)) by realize_ppt).of_enc_eq fun q => by
+    by_cases hi : q.1.party = 0 <;> simp only [factOnInput, hi, ↓reduceIte]
+    rcases q.1.state.issueReqs[q.2]? with _ | ⟨_ | _ | _, _⟩ <;> try rfl
     dsimp only [issuePhaseEquiv, Equiv.coe_fn_mk, Option.elim_some, Sum.elim_inr]
     split_ifs <;> rfl
 
@@ -1162,8 +1026,8 @@ private theorem computable_act_pollSpend (n : ℕ) {maxCredit ctxBound : ℕ →
     ComputableInPolyTime (fun q : ACTPartyState n × ℕ =>
         factOnInput maxCredit ctxBound q.1.party (.pollSpend q.2) q.1.state)
       (encProd (encACTPartyState n) encNat)
-      (encProd (actPartyPort n).reply (encACTState n)) := by
-  refine (show ComputableInPolyTime (fun q : ACTPartyState n × ℕ =>
+      (encProd (actPartyPort n).reply (encACTState n)) :=
+  (show ComputableInPolyTime (fun q : ACTPartyState n × ℕ =>
       (if q.1.party = 0 then none
         else (q.1.state.spendReqs[q.2]?).elim none fun e =>
           Sum.elim (fun _ => none) (Sum.elim (fun _ => none) fun res? =>
@@ -1171,12 +1035,9 @@ private theorem computable_act_pollSpend (n : ℕ) {maxCredit ctxBound : ℕ →
             (spendPhaseEquiv e.phase),
         q.1.state))
       (encProd (encACTPartyState n) encNat)
-      (encProd (actPartyPort n).reply (encACTState n)) by realize_ppt).of_enc_eq fun q => ?_
-  dsimp only [factOnInput]
-  by_cases hi : q.1.party = 0
-  · simp [hi]
-  · simp only [hi, ↓reduceIte]
-    rcases q.1.state.spendReqs[q.2]? with _ | ⟨⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, _⟩ <;> try rfl
+      (encProd (actPartyPort n).reply (encACTState n)) by realize_ppt).of_enc_eq fun q => by
+    by_cases hi : q.1.party = 0 <;> simp only [factOnInput, hi, ↓reduceIte]
+    rcases q.1.state.spendReqs[q.2]? with _ | ⟨_ | _ | _, _⟩ <;> try rfl
     dsimp only [spendPhaseEquiv, Equiv.coe_fn_mk, Option.elim_some, Sum.elim_inr]
     split_ifs <;> rfl
 
@@ -1185,25 +1046,21 @@ private theorem computable_act_issueDecide (n : ℕ) {maxCredit ctxBound : ℕ �
         factOnInput maxCredit ctxBound q.partyState.party (.issueDecide q.reqId q.accepted)
           q.partyState.state)
       (encACTIssueDecideIn n)
-      (encProd (actPartyPort n).reply (encACTState n)) := by
-  refine (show ComputableInPolyTime (fun q : ACTIssueDecideIn n =>
+      (encProd (actPartyPort n).reply (encACTState n)) :=
+  (show ComputableInPolyTime (fun q : ACTIssueDecideIn n =>
       ((none : Option (ACTOutput n)),
         if q.partyState.party = 0 then
           (q.partyState.state.issueReqs[q.reqId]?).elim q.partyState.state fun e =>
-            Sum.elim (fun (c, a) =>
-                { q.partyState.state with
-                  issueReqs := q.partyState.state.issueReqs.set q.reqId
-                    ⟨.decided q.accepted c a, e.client⟩ })
+            Sum.elim (fun (c, a) => { q.partyState.state with
+                issueReqs := q.partyState.state.issueReqs.set q.reqId
+                  ⟨.decided q.accepted c a, e.client⟩ })
               (Sum.elim (fun _ => q.partyState.state) (fun _ => q.partyState.state))
               (issuePhaseEquiv e.phase)
         else q.partyState.state))
       (encACTIssueDecideIn n)
-      (encProd (actPartyPort n).reply (encACTState n)) by realize_ppt).of_enc_eq fun q => ?_
-  dsimp only [factOnInput]
-  by_cases hi : q.partyState.party = 0
-  · simp only [hi, ↓reduceIte]
-    rcases q.partyState.state.issueReqs[q.reqId]? with _ | ⟨⟨_, _⟩ | ⟨_, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
-  · simp [hi]
+      (encProd (actPartyPort n).reply (encACTState n)) by realize_ppt).of_enc_eq fun q => by
+    by_cases hi : q.partyState.party = 0 <;> simp only [factOnInput, hi, ↓reduceIte]
+    rcases q.partyState.state.issueReqs[q.reqId]? with _ | ⟨_ | _ | _, _⟩ <;> rfl
 
 private theorem computable_act_spendRefund (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxCredit encUnary encNat) :
@@ -1211,37 +1068,28 @@ private theorem computable_act_spendRefund (n : ℕ) {maxCredit ctxBound : ℕ �
         factOnInput maxCredit ctxBound q.partyState.party (.spendRefund q.reqId q.refund)
           q.partyState.state)
       (encACTSpendRefundIn n)
-      (encProd (actPartyPort n).reply (encACTState n)) := by
-  refine (show ComputableInPolyTime (fun q : ACTSpendRefundIn n =>
+      (encProd (actPartyPort n).reply (encACTState n)) :=
+  (show ComputableInPolyTime (fun q : ACTSpendRefundIn n =>
       ((none : Option (ACTOutput n)),
         if q.partyState.party = 0 then
           if q.refund.elim true fun r => decide (r < maxCredit q.partyState.state.secParam) then
             (q.partyState.state.spendReqs[q.reqId]?).elim q.partyState.state fun e =>
-              Sum.elim (fun p =>
-                  { q.partyState.state with
-                    spendReqs := q.partyState.state.spendReqs.set q.reqId
-                      ⟨.decided q.refund p.noteId p.ctx p.debit, e.client⟩ })
+              Sum.elim (fun p => { q.partyState.state with
+                  spendReqs := q.partyState.state.spendReqs.set q.reqId
+                    ⟨.decided q.refund p.noteId p.ctx p.debit, e.client⟩ })
                 (Sum.elim (fun _ => q.partyState.state) (fun _ => q.partyState.state))
                 (spendPhaseEquiv e.phase)
           else q.partyState.state
         else q.partyState.state))
       (encACTSpendRefundIn n)
-      (encProd (actPartyPort n).reply (encACTState n)) by realize_ppt).of_enc_eq fun q => ?_
-  dsimp only [factOnInput]
-  by_cases hi : q.partyState.party = 0
-  · simp only [hi, ↓reduceIte]
-    cases hr : q.refund with
-    | none =>
-      simp only [Option.elim_none, ↓reduceIte]
-      rcases q.partyState.state.spendReqs[q.reqId]? with
-        _ | ⟨⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
-    | some r =>
-      by_cases hc : r < maxCredit q.partyState.state.secParam
-      · simp only [hc, decide_true, Option.elim_some, ↓reduceIte]
-        rcases q.partyState.state.spendReqs[q.reqId]? with
-          _ | ⟨⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
-      · simp [hc]
-  · simp [hi]
+      (encProd (actPartyPort n).reply (encACTState n)) by realize_ppt).of_enc_eq fun q => by
+    by_cases hi : q.partyState.party = 0 <;> simp only [factOnInput, hi, ↓reduceIte]
+    rcases q.refund with _ | r
+    · simp only [Option.elim_none, ↓reduceIte]
+      rcases q.partyState.state.spendReqs[q.reqId]? with _ | ⟨_ | _ | _, _⟩ <;> rfl
+    · by_cases hc : r < maxCredit q.partyState.state.secParam <;>
+        simp only [hc, decide_true, decide_false, Bool.false_eq_true, Option.elim_some, ↓reduceIte]
+      rcases q.partyState.state.spendReqs[q.reqId]? with _ | ⟨_ | _ | _, _⟩ <;> rfl
 
 private theorem computable_factOnInput (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxCredit encUnary encNat)
@@ -1360,47 +1208,24 @@ theorem fact_isPPT (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime ctxBound encUnary encUnary) :
     (fact n maxCredit ctxBound).IsPPT (actPartyPort n) (actBackPort n) := by
-  have hIn := computable_factOnInput n hmax hctx
-  have hBack := computable_factOnBackdoor n hmax
-  have hcor : ComputableInPolyTime (fun p : ℕ × Finset (Fin (n + 1)) => p.2)
+  have _ := computable_factOnInput n hmax hctx
+  have _ := computable_factOnBackdoor n hmax
+  have _ : ComputableInPolyTime (fun p : ℕ × Finset (Fin (n + 1)) => p.2)
       (encProd encUnary (encFinite (Finset (Fin (n + 1))))) (encCorrupt n) :=
     (ComputableInPolyTime.of_finite (id : Finset (Fin (n + 1)) → Finset (Fin (n + 1)))).comp
       (ComputableInPolyTime.snd _ _)
-  have hinit : ComputableInPolyTime
-      (fun p : ℕ × Finset (Fin (n + 1)) => encACTState n { secParam := p.1, corrupt := p.2 })
-      (encProd encUnary (encFinite (Finset (Fin (n + 1))))) encBits :=
-    (show ComputableInPolyTime
-      (fun p : ℕ × Finset (Fin (n + 1)) => ({ secParam := p.1, corrupt := p.2 } : ACTState n))
-      (encProd encUnary (encFinite (Finset (Fin (n + 1))))) (encACTState n) by
-      realize_ppt).encoding_comp
-  have hwordIn : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        let q := (actPartyPort n).queryDecoder.decode p.1
-        let r := factOnInput maxCredit ctxBound q.1 q.2 ((actStateDecoder n).decode p.2)
-        ((actPartyPort n).reply r.1, encACTState n r.2))
-      (encProd encBits encBits) (encProd encBits encBits) := by
-    realize_ppt
-  have hwordBack : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        let r := factOnBackdoor maxCredit ((actBackPort n).queryDecoder.decode p.1)
-          ((actStateDecoder n).decode p.2)
-        ((actBackPort n).reply r.1, encACTState n r.2))
-      (encProd encBits encBits) (encProd encBits encBits) := by
-    realize_ppt
   refine ⟨{
     stateCodec := actStateCodec n
-    init := hinit.isPPTOn.congr fun _ => by
-      simp only [fact, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]; rfl
-    onInput := hwordIn.isPPTOn.congr fun _ => by
-      simp only [IdealFunctionality.wordStep, fact, StateT.run, ProbComp.eval_map,
-        ProbComp.eval_pure, PMF.pure_map]; rfl
-    onBackdoor := hwordBack.isPPTOn.congr fun _ => by
-      simp only [IdealFunctionality.wordStep, fact, StateT.run, ProbComp.eval_map,
-        ProbComp.eval_pure, PMF.pure_map]; rfl
-    normalize := (actStateDecoder n).computableInPolyTime.of_enc_eq fun _ => rfl
+    init := by realize_ppt [fact, actStateCodec]
+    onInput := by
+      realize_ppt [IdealFunctionality.wordStep, fact, actStateCodec, StateT.run]
+    onBackdoor := by
+      realize_ppt [IdealFunctionality.wordStep, fact, actStateCodec, StateT.run]
+    normalize := (actStateDecoder n).computableInPolyTime.encoding_comp
     growth := fun req => 24 * req.length + 4 * n + 128
     growth_poly := PolyBounded.of_forall_le (4 * n + 152) 1 fun w => by
-      simp only [pow_one, Nat.mul_add, Nat.add_mul, Nat.mul_one]; omega
+      simp only [pow_one, Nat.mul_add, Nat.add_mul, Nat.mul_one]
+      omega
     preserve_onInput := fact_preserve_onInput n maxCredit ctxBound
     preserve_onBackdoor := fact_preserve_onBackdoor n maxCredit ctxBound }⟩
 

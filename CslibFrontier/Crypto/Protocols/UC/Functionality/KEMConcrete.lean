@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.KEM
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -203,19 +204,16 @@ private theorem resampleTable_lookup_eq (sampleKey : ℕ → ProbComp (List Bool
   | cons hd rest ih =>
     rcases hd with ⟨c₀, k₀⟩
     rw [resampleTable, PMF.map_bind]
-    by_cases hceq : c = c₀
-    · subst hceq
-      simp only [List.lookup_cons, beq_self_eq_true, ↓reduceIte, Option.isSome_some]
-      have hcongr : (fun tbl : List (List Bool × List Bool) =>
-          ((sampleKey κ).eval.map fun k => (c, k) :: tbl).map (fun t => t.lookup c)) =
-          fun _ => (sampleKey κ).eval.map some := by
-        funext tbl; rw [PMF.map_comp]; simp [Function.comp_def]
-      rw [hcongr, PMF.bind_const]
+    rcases eq_or_ne c c₀ with rfl | hceq
+    · simp only [List.lookup_cons, beq_self_eq_true, ↓reduceIte, Option.isSome_some]
+      refine (congrArg (PMF.bind _) (funext fun tbl => ?_)).trans (PMF.bind_const _ _)
+      rw [PMF.map_comp]
+      simp [Function.comp_def]
     · have hne : (c == c₀) = false := beq_false_of_ne hceq
       have hcongr : (fun tbl : List (List Bool × List Bool) =>
           ((sampleKey κ).eval.map fun k => (c₀, k) :: tbl).map (fun t => t.lookup c)) =
-          fun tbl => PMF.pure (tbl.lookup c) := by
-        funext tbl; rw [PMF.map_comp]
+          fun tbl => PMF.pure (tbl.lookup c) := funext fun tbl => by
+        rw [PMF.map_comp]
         simp only [Function.comp_def, List.lookup_cons, hne]
         exact PMF.map_const _ _
       rw [hcongr]
@@ -301,25 +299,23 @@ private def kemShadowFun :
 
 private theorem kemStateDist_bind_deliverEncap (sampleKey : ℕ → ProbComp (List Bool))
     {sh : KEMShadowState} (c kAdv : List Bool) :
-    (kemStateDist sampleKey sh).bind (fun sR => ((sR.onBackdoor sampleKey
-      (.deliverEncap c kAdv)).eval).map (fun (r, sR') =>
-        ((Sum.inr r : RoutedNetR KEMHiddenOutput KEMBackR), sR'))) =
+    (kemStateDist sampleKey sh).bind
+        (fun sR => (sR.onBackdoor sampleKey (.deliverEncap c kAdv)).eval) =
       let res := sh.stepBackdoor (.deliverEncap c kAdv)
-      (kemStateDist sampleKey res.2).map fun sR' => (Sum.inr res.1, sR') := by
+      (kemStateDist sampleKey res.2).map fun sR' => (res.1, sR') := by
   dsimp only [kemStateDist, KEMShadowState.stepBackdoor]
   cases hp : sh.kem.pending1 with
   | none =>
-    rw [PMF.bind_map, PMF.map_comp]; dsimp only [PMF.map]
+    rw [PMF.bind_map, PMF.map_comp]
     exact Probability.PMF.bind_congr_on_support _ _ _ fun tbl _ => by
-      simp only [Function.comp_def, KEMState.onBackdoor, hp, ProbComp.eval_pure, PMF.pure_bind]
+      simp only [Function.comp_def, KEMState.onBackdoor, hp, ProbComp.eval_pure]
   | some pk' =>
     by_cases hH : !sh.kem.receiverCorrupt && sh.kem.pk == some pk'
     · by_cases hsome : (sh.kem.table.lookup c).isSome
       · simp only [hp, hH, ite_true, hsome, PMF.bind_map, PMF.map_comp]
-        dsimp only [PMF.map]
         exact Probability.PMF.bind_congr_on_support _ _ _ fun tbl htbl => by
           simp only [Function.comp_def, KEMState.onBackdoor, hH, ite_true,
-            resampleTable_isSome htbl c, hsome, ProbComp.eval_pure, PMF.pure_bind]
+            resampleTable_isSome htbl c, hsome, ProbComp.eval_pure]
       · have hnone : (sh.kem.table.lookup c).isSome = false := Bool.eq_false_iff.mpr hsome
         simp only [hH, ite_true, hnone, Bool.false_eq_true, ite_false, resampleTable,
           PMF.bind_map, PMF.map_comp, PMF.map_bind]
@@ -328,76 +324,65 @@ private theorem kemStateDist_bind_deliverEncap (sampleKey : ℕ → ProbComp (Li
           (resampleTable_isSome htbl c).trans hnone
         dsimp only [Function.comp_def, PMF.map]
         simp only [KEMState.onBackdoor, hH, ite_true, htblNone, Bool.false_eq_true, ite_false,
-          ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, List.lookup_cons,
-          beq_self_eq_true, Option.getD_some, Option.map_some]
+          ProbComp.eval_bind, ProbComp.eval_pure, List.lookup_cons, beq_self_eq_true,
+          Option.getD_some, Option.map_some]
     · simp only [hH, Bool.false_eq_true, ite_false, PMF.bind_map, PMF.map_comp]
-      dsimp only [PMF.map]
       exact Probability.PMF.bind_congr_on_support _ _ _ fun tbl _ => by
         simp only [Function.comp_def, KEMState.onBackdoor, hH, Bool.false_eq_true, ite_false,
-          ProbComp.eval_pure, PMF.pure_bind]
-
-private theorem kemStateDist_bind_pure_backdoor (sampleKey : ℕ → ProbComp (List Bool))
-    {sh sh' : KEMShadowState} {r : KEMBackR} (q : KEMBackQ)
-    (hmeta : sh'.kem.secParam = sh.kem.secParam ∧ sh'.kem.table = sh.kem.table ∧
-      sh'.ready1FromTable = sh.ready1FromTable ∧ sh'.kem.ready1 = sh.kem.ready1)
-    (hpt : ∀ tbl ∈ (resampleTable sampleKey sh.kem.secParam sh.kem.table).support,
-      let mk (k : KEMState) : KEMState :=
-        { k with
-          table := tbl
-          ready1 := if sh.ready1FromTable then
-            k.ready1.map fun (x : List Bool × List Bool) => (x.1, (tbl.lookup x.1).getD [])
-          else k.ready1 }
-      ((mk sh.kem).onBackdoor sampleKey q).eval.map (fun (p : KEMBackR × KEMState) =>
-          ((Sum.inr p.1 : RoutedNetR KEMHiddenOutput KEMBackR), p.2)) =
-        PMF.pure ((Sum.inr r : RoutedNetR KEMHiddenOutput KEMBackR), mk sh'.kem)) :
-    (kemStateDist sampleKey sh).bind (fun sR => ((sR.onBackdoor sampleKey q).eval).map
-      (fun (r', sR') => ((Sum.inr r' : RoutedNetR KEMHiddenOutput KEMBackR), sR'))) =
-      (kemStateDist sampleKey sh').map fun sR' => (Sum.inr r, sR') := by
-  rcases hmeta with ⟨hsec, htbl, hrf, hr1⟩
-  dsimp only [kemStateDist]
-  rw [hsec, htbl, PMF.bind_map, PMF.map_comp]
-  dsimp only [PMF.map] at hpt ⊢
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun tbl hsupp => ?_
-  simpa only [Function.comp_def, hsec, ← hrf, ← hr1] using hpt tbl hsupp
+          ProbComp.eval_pure]
 
 private theorem kemStateDist_bind_onBackdoor (sampleKey : ℕ → ProbComp (List Bool))
     {sh : KEMShadowState} (q : KEMBackQ) :
-    (kemStateDist sampleKey sh).bind (fun sR => ((sR.onBackdoor sampleKey q).eval).map
-      (fun (r, sR') => ((Sum.inr r : RoutedNetR KEMHiddenOutput KEMBackR), sR'))) =
+    (kemStateDist sampleKey sh).bind (fun sR => (sR.onBackdoor sampleKey q).eval) =
       let res := sh.stepBackdoor q
-      (kemStateDist sampleKey res.2).map fun sR' => (Sum.inr res.1, sR') := by
+      (kemStateDist sampleKey res.2).map fun sR' => (res.1, sR') := by
+  have hpure {sh' : KEMShadowState} {r : KEMBackR}
+      (hpt : ∀ tbl ∈ (resampleTable sampleKey sh.kem.secParam sh.kem.table).support,
+        let mk (k : KEMState) : KEMState :=
+          { k with
+            table := tbl
+            ready1 := if sh.ready1FromTable then
+              k.ready1.map fun (x : List Bool × List Bool) => (x.1, (tbl.lookup x.1).getD [])
+            else k.ready1 }
+        ((mk sh.kem).onBackdoor sampleKey q).eval = PMF.pure (r, mk sh'.kem))
+      (hsec : sh'.kem.secParam = sh.kem.secParam := by rfl)
+      (htbl : sh'.kem.table = sh.kem.table := by rfl)
+      (hrf : sh'.ready1FromTable = sh.ready1FromTable := by rfl)
+      (hr1 : sh'.kem.ready1 = sh.kem.ready1 := by rfl) :
+      (kemStateDist sampleKey sh).bind (fun sR => (sR.onBackdoor sampleKey q).eval) =
+        (kemStateDist sampleKey sh').map fun sR' => (r, sR') := by
+    dsimp only [kemStateDist]
+    rw [hsec, htbl, PMF.bind_map, PMF.map_comp]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun tbl hsupp => ?_
+    simpa only [Function.comp_def, hsec, ← hrf, ← hr1] using hpt tbl hsupp
   cases q with
   | deliverEncap c kAdv => exact kemStateDist_bind_deliverEncap sampleKey c kAdv
   | readPending0 =>
     dsimp only [KEMShadowState.stepBackdoor, KEMState.stripBackdoor]
     rcases hp : sh.kem.pending0 with _ | (_ | c)
-    · refine kemStateDist_bind_pure_backdoor sampleKey _ ⟨rfl, rfl, rfl, rfl⟩
-        fun tbl _ => by simp [KEMState.onBackdoor, hp]
-    · refine kemStateDist_bind_pure_backdoor sampleKey _ ⟨rfl, rfl, rfl, rfl⟩
-        fun tbl _ => by simp [KEMState.onBackdoor, hp]
-    · dsimp only; split_ifs with hrec <;>
-        refine kemStateDist_bind_pure_backdoor sampleKey _ ⟨rfl, rfl, rfl, rfl⟩
-          fun tbl htbl => by simp [KEMState.onBackdoor, hp, resampleTable_isSome htbl c, hrec]
+    · exact hpure fun _ _ => by simp [KEMState.onBackdoor, hp]
+    · exact hpure fun _ _ => by simp [KEMState.onBackdoor, hp]
+    · dsimp only
+      split_ifs with hrec <;>
+        exact hpure fun tbl htbl => by
+          simp [KEMState.onBackdoor, hp, resampleTable_isSome htbl c, hrec]
   | readPending1 =>
     dsimp only [KEMShadowState.stepBackdoor, KEMState.stripBackdoor]
-    refine kemStateDist_bind_pure_backdoor sampleKey _ ⟨rfl, rfl, rfl, rfl⟩ fun tbl _ => ?_
-    simp [KEMState.onBackdoor, ProbComp.eval_pure, PMF.pure_map]
+    exact hpure fun _ _ => by simp [KEMState.onBackdoor]
   | deliverKeyGen pk =>
     dsimp only [KEMShadowState.stepBackdoor, KEMState.stripBackdoor]
     split_ifs with hcond <;>
-      refine kemStateDist_bind_pure_backdoor sampleKey _ ⟨rfl, rfl, rfl, rfl⟩ fun tbl _ => ?_ <;>
-      simp only [Bool.and_eq_true, Option.isNone_iff_eq_none, beq_iff_eq] at hcond <;>
-      simp [KEMState.onBackdoor, hcond]
+      exact hpure fun _ _ => by
+        simp only [Bool.and_eq_true, Option.isNone_iff_eq_none, beq_iff_eq] at hcond
+        simp [KEMState.onBackdoor, hcond]
   | deliverDecap k? =>
     dsimp only [KEMShadowState.stepBackdoor, KEMState.stripBackdoor]
     rcases hp : sh.kem.pending0 with _ | (_ | c)
-    · refine kemStateDist_bind_pure_backdoor sampleKey _ ⟨rfl, rfl, rfl, rfl⟩
-        fun tbl _ => by simp [KEMState.onBackdoor, hp]
-    · refine kemStateDist_bind_pure_backdoor sampleKey _ ⟨rfl, rfl, rfl, rfl⟩
-        fun tbl _ => by simp [KEMState.onBackdoor, hp]
-    · refine kemStateDist_bind_pure_backdoor sampleKey _ ⟨rfl, rfl, rfl, rfl⟩ fun tbl htbl => ?_
-      simp only [KEMState.onBackdoor, hp, ProbComp.eval_pure, PMF.pure_map]
-      rw [resampleTable_isSome htbl c]
+    · exact hpure fun _ _ => by simp [KEMState.onBackdoor, hp]
+    · exact hpure fun _ _ => by simp [KEMState.onBackdoor, hp]
+    · exact hpure fun tbl htbl => by
+        simp only [KEMState.onBackdoor, hp, ProbComp.eval_pure]
+        rw [resampleTable_isSome htbl c]
 
 private theorem onInput_secParam_table (i : Fin 2) (x : KEMInput) (s : KEMState) :
     (s.onInput i x).2.secParam = s.secParam ∧ (s.onInput i x).2.table = s.table := by
@@ -417,20 +402,19 @@ private theorem kemStateDist_bind_onInput (sampleKey : ℕ → ProbComp (List Bo
         fun sR' => ((sh.kem.onInput i x).1.map KEMOutput.mask, sR') := by
   obtain ⟨hsec, htbl⟩ := onInput_secParam_table i x sh.kem
   dsimp only [kemStateDist]
-  rw [hsec, htbl, PMF.bind_map, PMF.map_comp]; dsimp only [PMF.map]
+  rw [hsec, htbl, PMF.bind_map, PMF.map_comp]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun tbl htblS => ?_
-  rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;> cases x <;> dsimp only [KEMState.onInput]
-  · simp; split_ifs <;> simp
+  rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;> cases x <;>
+    dsimp only [KEMState.onInput]
+  · simp only [↓reduceIte, show decide ((0 : Fin 2) = 1) = false by decide, Bool.false_and]
+    rcases hpk : sh.kem.pk with _ | _ <;> rcases hp0 : sh.kem.pending0 with _ | _ <;>
+      rcases hr0 : sh.kem.ready0 with _ | _ <;> simp [hpk, hp0, hr0]
   · simp
-  · simp; split_ifs <;> simp
-  · cases hr0 : sh.kem.ready0 with
-    | none => simp [hr0]
-    | some r0 =>
-      cases r0 with
-      | publicKey pk => simp [KEMReady0.resolve, KEMOutput.mask]
-      | key k? => simp [KEMReady0.resolve, KEMOutput.mask]
-      | decapTable c =>
-        simp [KEMReady0.resolve, KEMOutput.mask, resampleTable_isSome htblS c]
+  · simp only [↓reduceIte, show decide ((0 : Fin 2) = 1) = false by decide, Bool.false_and]
+    rcases hpk : sh.kem.pk with _ | _ <;> rcases hp0 : sh.kem.pending0 with _ | _ <;>
+      rcases hr0 : sh.kem.ready0 with _ | _ <;> simp [hpk, hp0, hr0]
+  · rcases hr0 : sh.kem.ready0 with _ | (pk | c | k?) <;>
+      simp [hr0, KEMReady0.resolve, KEMOutput.mask, resampleTable_isSome htblS]
   · simp [show ((1 : Fin 2) = 0) ↔ False by decide]
   · cases hr1 : sh.kem.ready1 <;> cases hp1 : sh.kem.pending1 <;>
       by_cases hrf : sh.ready1FromTable <;>
@@ -440,28 +424,67 @@ private theorem kemStateDist_bind_onInput (sampleKey : ℕ → ProbComp (List Bo
     cases hr1 : sh.kem.ready1 <;> by_cases hrf : sh.ready1FromTable <;>
       simp [hr1, hrf, KEMOutput.mask]
 
-private theorem kemStateDist_netOracle_sim (sampleKey : ℕ → ProbComp (List Bool))
-    {AdvR β : Type} (prog : ProbOracleComp (netSpec (Fin 2 × KEMInput ⊕ KEMBackQ)
-      (RoutedNetR KEMHiddenOutput KEMBackR)) (AdvR × β)) (sh : KEMShadowState) :
-    (ProbOracleComp.runWith (idealNetOracle kemShadowFun ∅) prog sh).bind
-        (fun (a, sh') => (kemStateDist sampleKey sh').map fun sR' => (a, sR')) =
-      (kemStateDist sampleKey sh).bind fun sR =>
-        ProbOracleComp.runWith (idealNetOracle (kemHiddenFunctionality sampleKey) ∅) prog sR := by
-  refine ProbOracleComp.runWith_simulation _ _ (kemStateDist sampleKey)
-    (fun nq s' => ?_) prog sh
-  rcases nq with ⟨i, x⟩ | bq
-  · rw [idealNetOracle_inl kemShadowFun ∅ i x s']
-    rw [show idealNetOracle (kemHiddenFunctionality sampleKey) ∅ (.inl (i, x)) =
-        fun sR => PMF.pure (.inl none, sR) from
-      funext fun sR => (idealNetOracle_inl _ _ _ _ sR).trans (by simp [Finset.notMem_empty])]
-    simp only [Finset.notMem_empty, ↓reduceIte]
-    exact (PMF.pure_bind _ _).trans (PMF.bind_pure_comp _ _)
-  · simp only [idealNetOracle_inr, kemShadowFun, StateT.run, ProbComp.eval_pure, PMF.pure_map,
-      PMF.pure_bind]
-    rw [show idealNetOracle (kemHiddenFunctionality sampleKey) ∅ (.inr bq) = fun sR =>
-        ((sR.onBackdoor sampleKey bq).eval).map fun (r, sR') => (Sum.inr r, sR') from
-      funext fun sR => idealNetOracle_inr _ _ _ _]
-    exact (kemStateDist_bind_onBackdoor sampleKey bq).symm
+private theorem execMachine_ideal_kernel_empty
+    {F₁ F₂ : IdealFunctionality 2 KEMInput KEMHiddenOutput KEMBackQ KEMBackR}
+    (K : F₂.State → PMF F₁.State)
+    (hIn : ∀ i x s₂, (K s₂).bind (fun s₁ => ((F₁.onInput i x).run s₁).eval) =
+      (((F₂.onInput i x).run s₂).eval).bind fun (r, s₂') => (K s₂').map fun s₁' => (r, s₁'))
+    (hBack : ∀ bq s₂, (K s₂).bind (fun s₁ => ((F₁.onBackdoor bq).run s₁).eval) =
+      (((F₂.onBackdoor bq).run s₂).eval).bind fun (r, s₂') => (K s₂').map fun s₁' => (r, s₁'))
+    {κ : ℕ} {AdvQ AdvR α : Type}
+    (A : ExecAdversary 2 KEMInput KEMHiddenOutput KEMBackQ KEMBackR AdvQ AdvR)
+    (prog : ProbOracleComp (execSpec 2 KEMInput KEMHiddenOutput AdvQ AdvR) α)
+    (sA : (A κ ∅).State) (s₂ : F₂.State) :
+    (K s₂).bind (fun s₁ =>
+        Machine.closeEval ((execMachine F₁.toProtocol A κ ∅).runFrom prog (sA, s₁))) =
+      (Machine.closeEval ((execMachine F₂.toProtocol A κ ∅).runFrom prog (sA, s₂))).bind
+        fun (a, (sA', s₂')) => (K s₂').map fun s₁' => (a, (sA', s₁')) := by
+  let μ : (execMachine F₂.toProtocol A κ ∅).State → PMF (execMachine F₁.toProtocol A κ ∅).State :=
+    fun st => (K st.2).map fun s₁ => ((st.1, s₁) : (execMachine F₁.toProtocol A κ ∅).State)
+  have hnet (sA' : (A κ ∅).State) (advQ : AdvQ) (s₂' : F₂.State) :
+      (ProbOracleComp.runWith (idealNetOracle F₂ ∅) (((A κ ∅).handle advQ).run sA') s₂').bind
+        (fun (a, s₂'') => (K s₂'').map fun s₁'' => (a, s₁'')) =
+      (K s₂').bind fun s₁' =>
+        ProbOracleComp.runWith (idealNetOracle F₁ ∅) (((A κ ∅).handle advQ).run sA') s₁' := by
+    refine ProbOracleComp.runWith_simulation _ _ K (fun nq s' => ?_) _ s₂'
+    rcases nq with ⟨i, x⟩ | bq
+    · have hi (F : IdealFunctionality 2 KEMInput KEMHiddenOutput KEMBackQ KEMBackR) :
+          idealNetOracle F ∅ (.inl (i, x)) = fun s => PMF.pure (.inl none, s) :=
+        funext fun s => by
+          rw [idealNetOracle_inl]
+          simp [Finset.notMem_empty]
+      simp only [hi, PMF.pure_bind]
+      exact (PMF.bind_pure_comp _ _).symm
+    · have hr (F : IdealFunctionality 2 KEMInput KEMHiddenOutput KEMBackQ KEMBackR) :
+          idealNetOracle F ∅ (.inr bq) =
+            fun s => ((F.onBackdoor bq).run s).eval.map fun p => (.inr p.1, p.2) :=
+        funext fun s => idealNetOracle_inr F ∅ bq s
+      simp only [hr]
+      have h := congrArg
+        (PMF.map fun (r, s₁) => ((Sum.inr r : RoutedNetR KEMHiddenOutput KEMBackR), s₁))
+        (hBack bq s').symm
+      uc_norm [PMF.map_bind, PMF.bind_map, PMF.map_comp] at h
+      uc_norm [PMF.map_bind, PMF.bind_map, PMF.map_comp]
+      exact h
+  have hkern := Machine.closeEval_runFrom_kernel
+    (execMachine F₁.toProtocol A κ ∅) (execMachine F₂.toProtocol A κ ∅) (fun _ => True) μ
+    (fun q st _ => by
+      rcases st with ⟨sA', s₂'⟩
+      rcases q with ⟨i, x⟩ | advQ
+      · uc_norm! [μ, closeEval_execMachine_ideal_inl_of_notMem _ A κ (Finset.notMem_empty i) x,
+          PMF.bind_map, PMF.map_bind, PMF.map_comp]
+        have h := congrArg (PMF.map fun (r, s₁) => (r, (sA', s₁))) (hIn i x s₂')
+        uc_norm [PMF.map_bind, PMF.bind_map, PMF.map_comp] at h
+        exact h
+      · uc_norm! [μ, closeEval_execMachine_ideal_inr _ A κ ∅ advQ,
+          PMF.bind_map, PMF.map_bind, PMF.map_comp]
+        have h := congrArg (PMF.map fun ((r, sA''), s₁) => (r, (sA'', s₁)))
+          (hnet sA' advQ s₂').symm
+        uc_norm [PMF.map_bind, PMF.bind_map, PMF.map_comp] at h
+        exact h)
+    (fun _ _ _ _ _ => trivial) prog (sA, s₂) trivial
+  uc_norm! [μ, PMF.bind_map, PMF.map_comp] at hkern
+  exact hkern
 
 private theorem runFrom_execMachine_kemStateDist (sampleKey : ℕ → ProbComp (List Bool)) {κ : ℕ}
     {AdvQ AdvR α : Type} (A : ExecAdversary 2 KEMInput KEMHiddenOutput KEMBackQ KEMBackR AdvQ AdvR)
@@ -473,64 +496,18 @@ private theorem runFrom_execMachine_kemStateDist (sampleKey : ℕ → ProbComp (
       (kemStateDist sampleKey sh).bind fun sR =>
         Machine.closeEval
           ((execMachine (kemHiddenFunctionality sampleKey).toProtocol A κ ∅).runFrom prog
-            (sA, sR)) := by
-  let μ : (execMachine kemShadowFun.toProtocol A κ ∅).State →
-      PMF (execMachine (kemHiddenFunctionality sampleKey).toProtocol A κ ∅).State :=
-    fun st => (kemStateDist sampleKey st.2).map fun sR' => (st.1, sR')
-  have hkern := (Machine.closeEval_runFrom_kernel
-    (execMachine (kemHiddenFunctionality sampleKey).toProtocol A κ ∅)
-    (execMachine kemShadowFun.toProtocol A κ ∅) (fun _ => True) μ
-    (fun q st _ => by
-      rcases q with ⟨i, x⟩ | advQ
-      · have hL := (PMF.bind_map (kemStateDist sampleKey st.2) (fun sR' => (st.1, sR'))
-          (fun s₁ => Machine.closeEval (((execMachine (kemHiddenFunctionality sampleKey).toProtocol
-            A κ ∅).handle (.inl (i, x))).run s₁))).trans
-          (Probability.PMF.bind_congr_on_support _ _ _ fun sR _ =>
-            closeEval_execMachine_ideal_inl_of_notMem
-              (kemHiddenFunctionality sampleKey) A κ (Finset.notMem_empty i) x (st.1, sR))
-        have hR := congrArg (·.bind fun y => (μ y.2).map fun s₁ => (y.1, s₁))
-          (closeEval_execMachine_ideal_inl_of_notMem
-            kemShadowFun A κ (Finset.notMem_empty i) x st)
-        refine hL.trans (Eq.trans ?_ hR.symm)
-        dsimp only [μ, kemShadowFun, kemHiddenFunctionality, fkem, StateT.run]
-        simp only [ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
-        have hkm := congrArg (PMF.map fun (r, s') => (r, (st.1, s')))
-          (kemStateDist_bind_onInput sampleKey (sh := st.2) i x)
-        rw [PMF.map_bind] at hkm
-        simp only [PMF.pure_map] at hkm
-        rw [PMF.map_comp] at hkm
-        exact hkm.trans (Eq.symm (PMF.map_comp (fun sR' => ((st.1, sR') :
-            (execMachine (kemHiddenFunctionality sampleKey).toProtocol A κ ∅).State))
-          (kemStateDist sampleKey _) (fun s₁ =>
-            (Option.map KEMOutput.mask (KEMState.onInput i x st.2.kem).1, s₁))))
-      · have hL := (PMF.bind_map (kemStateDist sampleKey st.2) (fun sR' => (st.1, sR'))
-          (fun s₁ => Machine.closeEval (((execMachine (kemHiddenFunctionality sampleKey).toProtocol
-            A κ ∅).handle (.inr advQ)).run s₁))).trans
-          (Probability.PMF.bind_congr_on_support _ _ _ fun sR _ =>
-            closeEval_execMachine_ideal_inr
-              (kemHiddenFunctionality sampleKey) A κ ∅ advQ st.1 sR)
-        have hR := congrArg (·.bind fun y => (μ y.2).map fun s₁ => (y.1, s₁))
-          (closeEval_execMachine_ideal_inr kemShadowFun A κ ∅ advQ st.1 st.2)
-        refine hL.trans (Eq.trans ?_ hR.symm)
-        have hsim := congrArg (PMF.map fun ((r, sA''), sR') => (r, (sA'', sR')))
-          (kemStateDist_netOracle_sim sampleKey (((A κ ∅).handle advQ).run st.1) st.2)
-        refine (PMF.map_bind _ _ _).symm.trans (hsim.symm.trans ((PMF.map_bind _ _ _).trans ?_))
-        refine (Probability.PMF.bind_congr_on_support _ _ _ fun x _ => ?_).trans
-          (PMF.bind_map _ _ _).symm
-        rcases x with ⟨⟨r, sA''⟩, sh'⟩
-        exact (PMF.map_comp _ _ _).trans (PMF.map_comp (fun sR' => ((sA'', sR') :
-            (execMachine (kemHiddenFunctionality sampleKey).toProtocol A κ ∅).State))
-          (kemStateDist sampleKey sh') (fun s₁ => (r, s₁))).symm)
-    (fun _ _ _ _ _ => trivial) prog (sA, sh) trivial).symm
-  have hlhs :
-      (Machine.closeEval ((execMachine kemShadowFun.toProtocol A κ ∅).runFrom prog (sA, sh))).bind
-          (fun y => (μ y.2).map fun s₁ => (y.1, s₁)) =
-        (Machine.closeEval ((execMachine kemShadowFun.toProtocol A κ ∅).runFrom prog (sA, sh))).bind
-          (fun (a, (sA', sh')) =>
-            (kemStateDist sampleKey sh').map fun sR' => (a, (sA', sR'))) :=
-    Probability.PMF.bind_congr_on_support _ _ _ fun ⟨a, sA', sh'⟩ _ => PMF.map_comp _ _ _
-  rw [← hlhs, hkern]
-  exact PMF.bind_map _ _ _
+            (sA, sR)) :=
+  (execMachine_ideal_kernel_empty (F₁ := kemHiddenFunctionality sampleKey) (F₂ := kemShadowFun)
+    (kemStateDist sampleKey)
+    (fun i x sh => by
+      dsimp only [kemHiddenFunctionality, kemShadowFun, StateT.run]
+      rw [ProbComp.eval_pure, PMF.pure_bind]
+      simpa only [ProbComp.eval_pure] using kemStateDist_bind_onInput sampleKey i x)
+    (fun bq sh => by
+      dsimp only [kemHiddenFunctionality, kemShadowFun, fkem, StateT.run]
+      rw [ProbComp.eval_pure, PMF.pure_bind]
+      exact kemStateDist_bind_onBackdoor sampleKey bq)
+    A prog sA sh).symm
 
 private theorem stripKEM_onInput_comm (s : KEMState) (i : Fin 2) (x : KEMInput) :
     ((s.onInput i x).1.map KEMOutput.mask, stripKEM (s.onInput i x).2) =
@@ -540,9 +517,8 @@ private theorem stripKEM_onInput_comm (s : KEMState) (i : Fin 2) (x : KEMInput) 
       Option.isNone_map]
   · split_ifs with hc <;> simp [hc]
   · split_ifs with hc <;> simp [hc]
-  · cases hr0 : s.ready0 <;> simp only [hr0, Option.map_none, Prod.mk.injEq]
-    next r0 =>
-      cases r0 <;> simp [KEMReady0.resolve, KEMOutput.mask,
+  · rcases hr0 : s.ready0 with _ | (_ | _ | _) <;>
+      simp [hr0, KEMReady0.resolve, KEMOutput.mask,
         List.lookup_map_snd (f := fun _ => ([] : List Bool)), Option.isSome_map]
   · split_ifs <;> simp
   · cases hr1 : s.ready1 <;> simp [hr1, KEMOutput.mask]
@@ -579,66 +555,21 @@ private theorem closeEval_execMachine_real_map_fst_eq_strip
         prog (sA, s))).map Prod.fst =
       (Machine.closeEval ((execMachine kemStripFun.toProtocol A κ ∅).runFrom prog
         (sA, stripKEM s))).map Prod.fst := by
-  let M₁ := execMachine kemStripFun.toProtocol A κ ∅
-  let M₂ := execMachine (kemHiddenFunctionality sampleKey).toProtocol A κ ∅
-  let μ : M₂.State → PMF M₁.State := fun st => PMF.pure (st.1, stripKEM st.2)
-  have hkern := Machine.closeEval_runFrom_kernel M₁ M₂ (fun _ => True) μ (fun q st _ => by
-    rcases q with ⟨i, x⟩ | advQ
-    · have hL := (PMF.pure_bind ((st.1, stripKEM st.2) : M₁.State) fun s₁ =>
-          Machine.closeEval ((M₁.handle (.inl (i, x))).run s₁)).trans
-        (closeEval_execMachine_ideal_inl_of_notMem kemStripFun A κ (Finset.notMem_empty i) x
-          (st.1, stripKEM st.2))
-      have hR := congrArg (·.bind fun y => (μ y.2).map fun s₁ => (y.1, s₁))
-        (closeEval_execMachine_ideal_inl_of_notMem (kemHiddenFunctionality sampleKey) A κ
-          (Finset.notMem_empty i) x st)
-      refine hL.trans (Eq.trans ?_ hR.symm)
-      dsimp only [μ, kemStripFun, kemHiddenFunctionality, fkem, StateT.run]
-      simp only [ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
-      exact (congrArg (fun p => PMF.pure (p.1, (st.1, p.2)))
-        (stripKEM_onInput_comm st.2 i x).symm).trans (PMF.pure_map _ _).symm
-    · have hL := (PMF.pure_bind ((st.1, stripKEM st.2) : M₁.State) fun s₁ =>
-          Machine.closeEval ((M₁.handle (.inr advQ)).run s₁)).trans
-        (closeEval_execMachine_ideal_inr kemStripFun A κ ∅ advQ st.1 (stripKEM st.2))
-      have hR := congrArg (·.bind fun y => (μ y.2).map fun s₁ => (y.1, s₁))
-        (closeEval_execMachine_ideal_inr (kemHiddenFunctionality sampleKey) A κ ∅ advQ st.1 st.2)
-      refine hL.trans (Eq.trans ?_ hR.symm)
-      have hnet := ProbOracleComp.runWith_map_state
-        (idealNetOracle (kemHiddenFunctionality sampleKey) ∅)
-        (idealNetOracle kemStripFun ∅) stripKEM (fun nq s' => by
-          rcases nq with ⟨i, x⟩ | bq
-          · have hi (F : IdealFunctionality 2 KEMInput KEMHiddenOutput KEMBackQ KEMBackR)
-                (sF : F.State) :
-                idealNetOracle F ∅ (.inl (i, x)) sF = PMF.pure (.inl none, sF) :=
-              (idealNetOracle_inl F ∅ i x sF).trans
-                (ite_eq_right_iff.mpr fun h => (Finset.notMem_empty i h).elim)
-            exact (congrArg (PMF.map _) (hi (kemHiddenFunctionality sampleKey) s')).trans
-              ((PMF.pure_map _ (Sum.inl (none : Option KEMHiddenOutput), s')).trans
-                (hi kemStripFun (stripKEM s')).symm)
-          · have h2 : idealNetOracle kemStripFun ∅ (.inr bq) (stripKEM s') =
-                PMF.map (fun p : KEMBackR × KEMState => (Sum.inr p.1, p.2))
-                  (PMF.pure ((stripKEM s').stripBackdoor bq)) :=
-              (idealNetOracle_inr kemStripFun ∅ bq (stripKEM s')).trans
-                (congrArg (PMF.map fun p : KEMBackR × KEMState => (Sum.inr p.1, p.2))
-                  (ProbComp.eval_pure ((stripKEM s').stripBackdoor bq)))
-            exact (congrArg (PMF.map _) (idealNetOracle_inr _ ∅ bq s')).trans
-              ((PMF.map_comp _ _ _).trans ((PMF.map_comp
-                (fun p : KEMBackR × KEMState => (p.1, stripKEM p.2)) _
-                (fun p : KEMBackR × KEMState => (Sum.inr p.1, p.2))).symm.trans
-              ((congrArg (PMF.map fun p : KEMBackR × KEMState => (Sum.inr p.1, p.2))
-                (stripKEM_onBackdoor_comm sampleKey (s := s') bq)).trans h2.symm))))
-        (((A κ ∅).handle advQ).run st.1) st.2
-      refine (congrArg (PMF.map fun x => (x.1.1, (x.1.2, x.2))) hnet.symm).trans
-        ((PMF.map_comp _ _ _).trans ((PMF.bind_pure_comp _ _).symm.trans ?_))
-      exact (Probability.PMF.bind_congr_on_support _ _ _ fun x _ =>
-        (PMF.pure_map (fun s₁ => (x.1.1, s₁)) (x.1.2, stripKEM x.2)).symm).trans
-        (PMF.bind_map _ _ _).symm)
-    (fun _ _ _ _ _ => trivial) prog (sA, s) trivial
-  have hfst := congrArg (PMF.map Prod.fst) ((PMF.pure_bind ((sA, stripKEM s) : M₁.State)
-    fun s₁ => Machine.closeEval (M₁.runFrom prog s₁)).symm.trans hkern)
-  rw [PMF.map_bind] at hfst
-  refine (hfst.trans ?_).symm
-  exact (Probability.PMF.bind_congr_on_support _ _ _ fun a _ =>
-    (PMF.map_comp _ _ _).trans (PMF.pure_map _ _)).trans (PMF.bind_pure_comp _ _)
+  have h := congrArg (PMF.map Prod.fst) (execMachine_ideal_kernel_empty
+    (F₁ := kemStripFun) (F₂ := kemHiddenFunctionality sampleKey) (fun st => PMF.pure (stripKEM st))
+    (fun i x st => by
+      simp only [kemStripFun, kemHiddenFunctionality, StateT.run, ProbComp.eval_pure,
+        PMF.pure_bind, PMF.pure_map]
+      exact congrArg PMF.pure (stripKEM_onInput_comm st i x).symm)
+    (fun bq st => by
+      simp only [kemStripFun, kemHiddenFunctionality, fkem, StateT.run, ProbComp.eval_pure,
+        PMF.pure_bind, PMF.pure_map]
+      exact (stripKEM_onBackdoor_comm sampleKey bq).symm)
+    A prog sA s)
+  uc_norm! [PMF.pure_bind, PMF.map_bind] at h
+  refine (h.trans ?_).symm
+  rw [← PMF.bind_pure_comp]
+  exact congrArg (PMF.bind _) (funext fun ⟨_, _, _⟩ => PMF.pure_map _ _)
 
 private theorem kemShadow_secParam_of_runFrom {κ : ℕ} {AdvQ AdvR α : Type}
     (A : ExecAdversary 2 KEMInput KEMHiddenOutput KEMBackQ KEMBackR AdvQ AdvR)
@@ -647,27 +578,16 @@ private theorem kemShadow_secParam_of_runFrom {κ : ℕ} {AdvQ AdvR α : Type}
     (hch : (a, (sA₁, sh₁)) ∈ (Machine.closeEval ((execMachine kemShadowFun.toProtocol A κ ∅).runFrom
       prog (sA₀, { kem := { secParam := κ, receiverCorrupt := false } }))).support) :
     sh₁.kem.secParam = κ := by
-  refine (execMachine_invariant_of_mem_support_runFrom kemShadowFun.toProtocol A κ ∅
-    (fun a b => a.kem.secParam = b.kem.secParam) (fun _ => rfl) (fun hab hbc => hab.trans hbc)
-    (fun q₀ s' r hr => ?_) prog (sA₀, _) hch).symm
-  rcases q₀ with ⟨i, x⟩ | bq <;>
-    dsimp only [IdealFunctionality.toProtocol, kemShadowFun, StateT.run] at hr <;>
-    uc_norm at hr <;> supp_cases hr
-  · exact (onInput_secParam_table i x s'.kem).1.symm
-  · cases bq with
-    | deliverEncap c kAdv =>
-      dsimp only [KEMShadowState.stepBackdoor]
-      cases s'.kem.pending1 <;> [rfl; (dsimp only; split_ifs <;> rfl)]
-    | readPending0 =>
-      dsimp only [KEMShadowState.stepBackdoor, KEMState.stripBackdoor]
-      rcases s'.kem.pending0 with _ | (_ | c) <;> [rfl; rfl; (dsimp only; split_ifs <;> rfl)]
-    | readPending1 => rfl
-    | deliverKeyGen pk =>
-      dsimp only [KEMShadowState.stepBackdoor, KEMState.stripBackdoor]
-      split_ifs <;> rfl
-    | deliverDecap k? =>
-      dsimp only [KEMShadowState.stepBackdoor, KEMState.stripBackdoor]
-      rcases s'.kem.pending0 with _ | (_ | c) <;> rfl
+  refine execMachine_ideal_inv_of_pure kemShadowFun A κ ∅ (fun _ _ _ => rfl) (fun _ _ => rfl)
+    (fun sh => sh.kem.secParam = κ)
+    (fun i x s' hs => (onInput_secParam_table i x s'.kem).1.trans hs)
+    (fun bq s' hs => ?_) prog rfl hch
+  cases bq <;> dsimp only [KEMShadowState.stepBackdoor, KEMState.stripBackdoor]
+  · rcases s'.kem.pending0 with _ | (_ | _) <;> dsimp only <;> (try split_ifs) <;> exact hs
+  · exact hs
+  · split_ifs <;> exact hs
+  · cases s'.kem.pending1 <;> dsimp only <;> (try split_ifs) <;> exact hs
+  · rcases s'.kem.pending0 with _ | (_ | _) <;> exact hs
 
 private theorem kemStateDist_stripKEM {sampleKey : ℕ → ProbComp (List Bool)}
     {sh : KEMShadowState} {s : KEMState} (hs : s ∈ (kemStateDist sampleKey sh).support) :
@@ -675,9 +595,7 @@ private theorem kemStateDist_stripKEM {sampleKey : ℕ → ProbComp (List Bool)}
   supp_cases hs [kemStateDist] with ⟨tbl, htbl, rfl⟩
   dsimp only [stripKEM]
   congr 1
-  · split_ifs
-    · cases sh.kem.ready1 <;> rfl
-    · cases sh.kem.ready1 <;> rfl
+  · split_ifs <;> cases sh.kem.ready1 <;> rfl
   · exact resampleTable_map_strip htbl
 
 private theorem bind_execMachine_kemHidden_init (sampleKey : ℕ → ProbComp (List Bool))
@@ -688,10 +606,10 @@ private theorem bind_execMachine_kemHidden_init (sampleKey : ℕ → ProbComp (L
     (execMachine (kemHiddenFunctionality sampleKey).toProtocol A κ ∅).init.eval.bind f =
       ((A κ ∅).init.eval).bind fun sA₀ =>
         f (sA₀, ({ secParam := κ, receiverCorrupt := false } : KEMState)) := by
-  dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-    IdealFunctionality.toProtocol, kemHiddenFunctionality, fkem, Machine.id]
-  simp only [decide_false, Finset.notMem_empty]
-  uc_norm [PMF.bind_bind]
+  rw [execMachine_ideal_init_of_pure (kemHiddenFunctionality sampleKey) A κ ∅
+    (sF := { secParam := κ, receiverCorrupt := false })
+    (by simp [kemHiddenFunctionality, fkem])]
+  uc_norm [PMF.bind_map]
 
 private theorem closeEval_kemHidden_runFrom_eq_shadow
     (sampleKey : ℕ → ProbComp (List Bool)) {κ : ℕ} {AdvQ AdvR α : Type}
@@ -745,9 +663,9 @@ private theorem kemChallengeGame_eq_shadow (sampleKey : ℕ → ProbComp (List B
     exact closeEval_execMachine_real_map_fst_eq_strip sampleKey A (D.distinguish κ z k?) sA₁ s₁
   · cases b
     · simp only [kDist, Bool.false_eq_true, ↓reduceIte, kemStateDist, PMF.bind_map]
-      have hlk : ∀ (k? : Option (List Bool)),
+      have hlk (k? : Option (List Bool)) :
           (match k? with | none => PMF.pure none | some k => PMF.pure (some k)).bind stripRun =
-            stripRun k? := by rintro (_ | k) <;> exact PMF.pure_bind _ _
+            stripRun k? := by rcases k? with _ | _ <;> exact PMF.pure_bind _ _
       simp only [hlk]
       change (resampleTable sampleKey sh₁.kem.secParam sh₁.kem.table).bind
         (stripRun ∘ fun tbl => tbl.lookup c) = _
@@ -755,8 +673,7 @@ private theorem kemChallengeGame_eq_shadow (sampleKey : ℕ → ProbComp (List B
     · simp only [kDist, ↓reduceIte, kemStateDist, PMF.bind_map]
       refine (Probability.PMF.bind_congr_on_support _ _ _ fun tbl htbl => ?_).trans
         (PMF.bind_const _ _)
-      have hsome := resampleTable_isSome htbl c
-      cases hlt : tbl.lookup c <;> simp [hlt, ← hsome, stripRun]
+      cases hlt : tbl.lookup c <;> simp [hlt, ← resampleTable_isSome htbl c, stripRun]
 
 /-- **Information-theoretic adaptive-handle secrecy for `fkem`.** At `C = ∅`, for every
 `sampleKey`, adversary `A`, two-phase distinguisher `D : KEMChallengeEnv AdvQ AdvR`, `κ`, and
@@ -788,22 +705,12 @@ private theorem kemGuessGame_eq_shadow (sampleKey : ℕ → ProbComp (List Bool)
   refine Probability.PMF.bind_congr_on_support _ _ _ fun sA₀ _ => ?_
   rw [closeEval_kemHidden_runFrom_eq_shadow sampleKey A (G κ z) sA₀]
   uc_norm [PMF.map_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _
-    fun (p : (List Bool × List Bool) × ((A κ ∅).State × KEMShadowState)) hch => ?_
-  rcases p with ⟨⟨c, guess⟩, sA₁, sh₁⟩
-  dsimp only
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨⟨c, guess⟩, sA₁, sh₁⟩ hch => ?_
   have hsec := kemShadow_secParam_of_runFrom A (G κ z) sA₀ hch
-  dsimp only [kemStateDist]
-  change PMF.map (fun (x : (List Bool × List Bool) × (A κ ∅).State × KEMState) =>
-      match x with | ((c, guess), _, s₁) => decide (s₁.table.lookup c = some guess))
-    (PMF.map (fun sR' => ((c, guess), sA₁, sR'))
-      ((resampleTable sampleKey sh₁.kem.secParam sh₁.kem.table).map _)) = _
-  rw [PMF.map_comp, PMF.map_comp]
+  uc_norm [kemStateDist, PMF.map_comp]
   change (resampleTable sampleKey sh₁.kem.secParam sh₁.kem.table).map
-    (fun tbl => decide (tbl.lookup c = some guess)) = _
-  rw [hsec, show (fun tbl : List (List Bool × List Bool) => decide (tbl.lookup c = some guess)) =
-      (fun k? => decide (k? = some guess)) ∘ (fun tbl => tbl.lookup c) from rfl,
-    ← PMF.map_comp, resampleTable_lookup_eq]
+    ((fun k? => decide (k? = some guess)) ∘ (fun tbl => tbl.lookup c)) = _
+  rw [hsec, ← PMF.map_comp, resampleTable_lookup_eq]
   split_ifs <;> simp [PMF.map_comp, Function.comp_def]
 
 /-- **Per-atom guessing bound for `kemGuessGame`.** At `C = ∅`, if every key `k` has probability
@@ -866,35 +773,28 @@ theorem succProbability_kemConstGuessAttack_eq (sampleKey : ℕ → ProbComp (Li
       ((sampleKey κ).eval k₀).toNNReal := by
   have hrun : kemGuessGame sampleKey (dummyAdversary 2 _ _) z (kemConstGuessAttack k₀) κ =
       (sampleKey κ).eval.map fun k => decide (k = k₀) := by
-    let sA : (dummyAdversary 2 (RoutedNetQ 2 KEMInput KEMBackQ)
-      (RoutedNetR KEMHiddenOutput KEMBackR) κ ∅).State := PUnit.unit
     rw [kemGuessGame_eq_shadow]
-    change (PMF.pure sA).bind _ = _
-    rw [PMF.pure_bind]
-    dsimp only [kemConstGuessAttack]
-    refine (congrArg (fun d => PMF.bind d _) (closeEval_execMachine_ideal_queryParty kemShadowFun
-      (dummyAdversary 2 _ _) κ (Finset.notMem_empty 0) _ _ sA _)).trans ?_
-    simp only [kemShadowFun, StateT.run, ProbComp.eval_pure, PMF.pure_bind, KEMState.onInput,
-      ↓reduceIte, Option.isNone_none, Bool.true_and]
-    refine (congrArg (fun d => PMF.bind d _) (closeEval_execMachine_ideal_dummyBack kemShadowFun
-      κ ∅ _ _ sA _)).trans ?_
-    simp only [kemShadowFun, StateT.run, ProbComp.eval_pure, PMF.pure_bind,
-      KEMShadowState.stepBackdoor, KEMState.stripBackdoor, Option.isNone_none, Bool.true_and,
-      BEq.refl, ↓reduceIte]
-    refine (congrArg (fun d => PMF.bind d _) (closeEval_execMachine_ideal_queryParty kemShadowFun
-      (dummyAdversary 2 _ _) κ (Finset.notMem_empty 1) _ _ sA _)).trans ?_
-    simp only [kemShadowFun, StateT.run, ProbComp.eval_pure, PMF.pure_bind, KEMState.onInput,
-      show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte, Option.isNone_none, Bool.true_and]
-    refine (congrArg (fun d => PMF.bind d _) (closeEval_execMachine_ideal_dummyBack kemShadowFun
-      κ ∅ _ _ sA _)).trans ?_
-    simp only [kemShadowFun, StateT.run, ProbComp.eval_pure, KEMShadowState.stepBackdoor,
-      KEMState.stripBackdoor, PMF.pure_bind, Bool.not_false, Bool.true_and, beq_self_eq_true,
-      ↓reduceIte, List.lookup_nil, Option.isSome_none, Bool.false_eq_true]
-    refine (congrArg (fun d => PMF.bind d _)
-      ((congrArg Machine.closeEval (Machine.runFrom_pure _ ([false], k₀) _)).trans
-        (Machine.closeEval_pure _))).trans ?_
-    refine (PMF.pure_bind _ _).trans ?_
-    simp only [List.lookup_cons, beq_self_eq_true, ↓reduceIte, Option.isSome_some]
+    have hq (i : Fin 2) (x : KEMInput)
+        (st : (execMachine kemShadowFun.toProtocol (dummyAdversary 2 _ _) κ ∅).State) :
+        ((execMachine kemShadowFun.toProtocol (dummyAdversary 2 _ _) κ ∅).handle
+          (.inl (i, x))).run st =
+          pure ((st.2.kem.onInput i x).1.map KEMOutput.mask, ((st.1, {
+            kem := (st.2.kem.onInput i x).2
+            ready1FromTable :=
+              if i = 1 && x == .poll then false else st.2.ready1FromTable }) :
+            (execMachine kemShadowFun.toProtocol (dummyAdversary 2 _ _) κ ∅).State)) :=
+      execMachine_ideal_handle_inl_of_pure kemShadowFun (dummyAdversary 2 _ _) κ ∅
+        (Finset.notMem_empty i) x st rfl
+    have hb (q : KEMBackQ)
+        (st : (execMachine kemShadowFun.toProtocol (dummyAdversary 2 _ _) κ ∅).State) :
+        ((execMachine kemShadowFun.toProtocol (dummyAdversary 2 _ _) κ ∅).handle
+          (.inr (.inr q))).run st =
+          pure (.inr (st.2.stepBackdoor q).1, ((st.1, (st.2.stepBackdoor q).2) :
+            (execMachine kemShadowFun.toProtocol (dummyAdversary 2 _ _) κ ∅).State)) :=
+      execMachine_dummy_handle_inr_inr_of_pure kemShadowFun κ ∅ q st rfl
+    uc_norm! [kemConstGuessAttack, queryParty, queryAdv, hq, hb]
+    uc_norm! [dummyAdversary, Machine.id, KEMState.onInput, KEMShadowState.stepBackdoor,
+      KEMState.stripBackdoor, show ((1 : Fin 2) = 0) ↔ False by decide]
   rw [hrun, Game.succProbability, Probability.PMF.map_decide_eq_apply_true]
 
 end Cslib.Crypto.Protocols.UC
