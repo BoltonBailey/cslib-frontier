@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.Evaluate
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compile.Context
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Choose
@@ -21,10 +23,8 @@ import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.Nat.ResidueSum
-import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.ModEq
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Ring
 
 /-!
 # Executable layer evaluation, Beigel–Tarui collapse, and shared circuit compiler
@@ -196,6 +196,8 @@ private def restrictAndExpand (ctx : CompileCtx) (U : ℕ) (W : List WGate) : Sy
 
 section PolyEval
 
+open ComputableInPolyTime
+
 variable {α : Type} {encIn : α ↪ List Bool}
 variable {fctx : α → CompileCtx} {fk fM fU fB ft fa fe fb fx fw frOff fn : α → ℕ}
 variable {fW : α → List WGate} {fuSub fS fws : α → List ℕ} {fpows : α → List (List Bool)}
@@ -203,30 +205,25 @@ variable {fneg : α → Bool}
 
 local notation:50 f " ∈ₚ " enc => ComputableInPolyTime f encIn enc
 
-@[local fun_prop]
 private theorem computableInPolyTime_posMod (hM : fM ∈ₚ encNat) :
-    (fun a => posMod (fM a)) ∈ₚ encNat := by
-  polytime [posMod]
+    (fun a => posMod (fM a)) ∈ₚ encNat :=
+  ite_decide (decide_eq' hM (const 0)) (const 1) hM
 
-@[local fun_prop]
 private theorem computableInPolyTime_subMod (hM : fM ∈ₚ encNat) (hb : fb ∈ₚ encNat)
-    (hx : fx ∈ₚ encNat) : (fun a => subMod (fM a) (fb a) (fx a)) ∈ₚ encNat := by
-  polytime [subMod]
+    (hx : fx ∈ₚ encNat) : (fun a => subMod (fM a) (fb a) (fx a)) ∈ₚ encNat :=
+  binary_mod' (binary_sub' (binary_add' hM hb) (binary_mod' hx hM)) hM
 
-@[local fun_prop]
 private theorem computableInPolyTime_chooseMod (hM : fM ∈ₚ encNat) (hn : fn ∈ₚ encUnary)
-    (hk : fk ∈ₚ encUnary) : (fun a => chooseMod (fM a) (fn a) (fk a)) ∈ₚ encNat := by
-  polytime [chooseMod]
+    (hk : fk ∈ₚ encUnary) : (fun a => chooseMod (fM a) (fn a) (fk a)) ∈ₚ encNat :=
+  binary_mod' (binary_choose' hn hk) hM
 
-@[local fun_prop]
 private theorem computableInPolyTime_bitMod (hM : fM ∈ₚ encNat) (hb : fneg ∈ₚ encBool) :
-    (fun a => bitMod (fM a) (fneg a)) ∈ₚ encNat := by
-  polytime [bitMod]
+    (fun a => bitMod (fM a) (fneg a)) ∈ₚ encNat :=
+  ite hb (binary_mod' (const 1) hM) (const 0)
 
-@[local fun_prop]
 private theorem computableInPolyTime_powMod_unary (hM : fM ∈ₚ encNat) (ha : fa ∈ₚ encNat)
     (he : fe ∈ₚ encUnary) : (fun a => powMod (fM a) (fa a) (fe a)) ∈ₚ encNat :=
-  computableInPolyTime_powMod hM ha (ComputableInPolyTime.unary_to_binary.comp he)
+  computableInPolyTime_powMod hM ha (unary_to_binary.comp he)
 
 private theorem computableInPolyTime_foldlMod {γ : Type} {encA : γ ↪ List Bool}
     {flist : α → List γ} {finit : α → ℕ} {fstep : α → ℕ → γ → ℕ}
@@ -235,126 +232,189 @@ private theorem computableInPolyTime_foldlMod {γ : Type} {encA : γ ↪ List Bo
     (hstep : ComputableInPolyTime (fun ⟨⟨a, acc⟩, x⟩ => fstep a acc x)
       (encProd (encProd encIn encNat) encA) encNat) :
     (fun a => (flist a).foldl (fun acc x => fstep a acc x % posMod (fM a)) (finit a)) ∈ₚ encNat :=
-  ComputableInPolyTime.foldlWith_nat_le (encA := encA) ComputableInPolyTime.id'
-    hlist hinit (by fun_prop) (ComputableInPolyTime.binary_mod' hstep (by fun_prop))
+  foldlWith_nat_le (encA := encA) id' hlist hinit (computableInPolyTime_posMod hM)
+    (binary_mod' hstep
+      (computableInPolyTime_posMod (hM.comp ((fst encIn encNat).comp (fst _ _)))))
     hinit_le (fun a _ _ _ _ => (Nat.mod_lt _ (posMod_pos (fM a))).le)
 
-@[local fun_prop]
+private theorem computableInPolyTime_anyEqUnary (huSub : fuSub ∈ₚ encList encUnary)
+    (ht : ft ∈ₚ encUnary) :
+    (fun a => (fuSub a).any fun x => decide (x = ft a)) ∈ₚ encBool :=
+  anyWithInput huSub (decide_eq' (snd encIn encUnary) (ht.comp (fst encIn encUnary)))
+
 private theorem computableInPolyTime_evalOneSubParityAmpMod (hk : fk ∈ₚ encUnary)
     (hM : fM ∈ₚ encNat) (hy : fx ∈ₚ encNat) :
-    (fun a => evalOneSubParityAmpMod (fk a) (fM a) (fx a)) ∈ₚ encNat := by
-  unfold evalOneSubParityAmpMod
-  have _ : (fun a => ((List.range (fk a)).map fun j =>
-      chooseMod (fM a) (fk a - 1 + j) j * powMod (fM a) (fx a) j % fM a).sum) ∈ₚ encNat :=
-    ComputableInPolyTime.binary_sum.comp (by polytime)
-  exact computableInPolyTime_subMod hM (by fun_prop) (by polytime)
+    (fun a => evalOneSubParityAmpMod (fk a) (fM a) (fx a)) ∈ₚ encNat :=
+  computableInPolyTime_subMod hM (const 1) (binary_mul'
+    (computableInPolyTime_powMod_unary hM (computableInPolyTime_subMod hM (const 1) hy) hk)
+    (binary_mod' (binary_sum.comp (mapWithInput
+      (f := fun a j => chooseMod (fM a) (fk a - 1 + j) j * powMod (fM a) (fx a) j % fM a)
+      (range.comp hk) (binary_mod' (binary_mul'
+        (computableInPolyTime_chooseMod (hM.comp (fst _ _))
+          (unary_add' (unary_sub' (hk.comp (fst _ _)) (const 1)) (snd _ _)) (snd _ _))
+        (computableInPolyTime_powMod_unary (hM.comp (fst _ _)) (hy.comp (fst _ _)) (snd _ _)))
+        (hM.comp (fst _ _))))) hM))
 
-@[local fun_prop]
 private theorem computableInPolyTime_orTestProdMod (hw : fw ∈ₚ encUnary) (hM : fM ∈ₚ encNat)
     (hpows : fpows ∈ₚ encList encBits) (hws : fws ∈ₚ encList encUnary) (hrOff : frOff ∈ₚ encUnary)
     (huSub : fuSub ∈ₚ encList encUnary) (hneg : fneg ∈ₚ encBool) :
     (fun a => orTestProdMod (fw a) (fM a) (fpows a) (fws a) (frOff a) (fuSub a) (fneg a)) ∈ₚ
       encNat := by
-  unfold orTestProdMod
-  refine computableInPolyTime_foldlMod (encA := encUnary) hM (by polytime) (by polytime)
-    (fun a => (Nat.mod_lt 1 (posMod_pos (fM a))).le) ?_
-  have _ := ComputableInPolyTime.bool_xor
-  polytime
+  have ha := (fst encIn encNat).comp (fst (encProd encIn encNat) encUnary)
+  have hs := fst (encProd (encProd encIn encNat) encUnary) encUnary
+  have ha' := ha.comp hs
+  refine computableInPolyTime_foldlMod (encA := encUnary) hM (range.comp hw)
+    (binary_mod' (const 1) (computableInPolyTime_posMod hM))
+    (fun a => (Nat.mod_lt 1 (posMod_pos (fM a))).le)
+    (binary_mul' ((snd encIn encNat).comp (fst _ _))
+      (computableInPolyTime_subMod (computableInPolyTime_posMod (hM.comp ha)) (const 1)
+        (unary_to_binary.comp (countPWithInput (hws.comp ha) (bool_and'
+          (bitsGetDWithInput (listGetDWithInput (hpows.comp ha') (snd _ _) [])
+            ((snd _ _).comp hs) false)
+          (bool_xor.comp ((hneg.comp ha').prod
+            (computableInPolyTime_anyEqUnary (huSub.comp ha')
+              (unary_add' (hrOff.comp ha') (snd _ _))))))))))
 
-@[local fun_prop]
 private theorem computableInPolyTime_evalLayerQMod (m : ℕ) (layer : Option ℕ)
     (hctx : fctx ∈ₚ encCompileCtx) (hM : fM ∈ₚ encNat) (huSub : fuSub ∈ₚ encList encUnary)
     (ht : ft ∈ₚ encUnary) :
     (fun a => evalLayerQMod m layer (fctx a) (fM a) (fuSub a) (ft a)) ∈ₚ encNat := by
-  have hbitT : (fun a => bitMod (fM a) ((fuSub a).any fun x => decide (x = ft a))) ∈ₚ encNat := by
-    polytime
+  have hn := encCompileCtx_n_polyTime hctx
+  have hnSlot := encCompileCtx_nSlot_polyTime hctx
+  have hr := unary_div' ht hnSlot
+  have hs := unary_mod' ht hnSlot
+  have hrOff := unary_mul' hr hnSlot
+  have hnWire := unary_add' hn (encCompileCtx_g_polyTime hctx)
+  have hbitT := computableInPolyTime_bitMod hM (computableInPolyTime_anyEqUnary huSub ht)
   cases layer with
   | none =>
-    unfold evalLayerQMod
-    dsimp only
-    exact ComputableInPolyTime.ite (encC := encBool) (by polytime)
-      (ComputableInPolyTime.ite_decide (by fun_prop) (by polytime)
-        (ComputableInPolyTime.ite_decide (by fun_prop) (by fun_prop)
-          (ComputableInPolyTime.ite_decide (by fun_prop) (by fun_prop)
-            (computableInPolyTime_bitMod hM
-              (ComputableInPolyTime.anyWithInput
-                (encA := encProd encUnary encUnary) (by fun_prop) (by polytime)))))) hbitT
+    have hk := unary_sub' hs hn
+    have hgate := listGetDWithInput (encCompileCtx_gates_polyTime hctx) hk (0, [])
+    have hg1 := (fst encUnary (encList encUnary)).comp hgate
+    have hwsD := listGetDWithInput (encCompileCtx_gatesDedup_polyTime hctx) hk []
+    have hsp := listGetDWithInput (encCompileCtx_seedPows_polyTime hctx) hr []
+    exact ite (bool_and' (unary_le' hn hs) (unary_lt' hs hnWire))
+      (ite_decide (decide_eq' hg1 (const 0))
+        (computableInPolyTime_bitMod hM (bool_not.comp (computableInPolyTime_anyEqUnary huSub
+          (unary_add' hrOff (listGetDWithInput ((snd _ _).comp hgate) (const 0) 0)))))
+        (ite_decide (decide_eq' hg1 (const 1))
+          (computableInPolyTime_orTestProdMod (encCompileCtx_w_polyTime hctx) hM hsp hwsD hrOff
+            huSub (const true))
+          (ite_decide (decide_eq' hg1 (const 2))
+            (computableInPolyTime_subMod hM (const 1)
+              (computableInPolyTime_orTestProdMod (encCompileCtx_w_polyTime hctx) hM hsp hwsD hrOff
+                huSub (const false)))
+            (computableInPolyTime_bitMod hM (anyWithInput (encA := encProd encUnary encUnary)
+              (const (relList m)) (computableInPolyTime_anyEqUnary (huSub.comp (fst _ _))
+                (unary_add' (unary_add' (hrOff.comp (fst _ _)) (hnWire.comp (fst _ _)))
+                  (unary_add' (unary_add' (unary_mul' (hk.comp (fst _ _))
+                      (const ((m + 1) * (m + 1))))
+                    (unary_mul' ((fst encUnary encUnary).comp (snd _ _)) (const (m + 1))))
+                    ((snd encUnary encUnary).comp (snd _ _)))))))))) hbitT
   | some p₀ =>
-    unfold evalLayerQMod
-    dsimp only
-    have he := binary_min_unary_left'
-      (ComputableInPolyTime.binary_pow' (ComputableInPolyTime.const p₀)
-        (by fun_prop : (fun a => (ft a % (fctx a).nSlot - ((fctx a).n + (fctx a).g)) %
-          ((m + 1) * (m + 1)) % (m + 1)) ∈ₚ encUnary))
-      (ComputableInPolyTime.const m)
-    exact ComputableInPolyTime.ite_decide (by fun_prop) hbitT
-      (ComputableInPolyTime.ite (encC := encBool)
-        (ComputableInPolyTime.bool_and' (by fun_prop)
-          (ComputableInPolyTime.anyWithInput
-            (encA := encProd encUnary encUnary) (by fun_prop) (by fun_prop)))
-        (computableInPolyTime_chooseMod hM (by polytime) he) hbitT)
+    have hoff := unary_sub' hs hnWire
+    have hrem := unary_mod' hoff (const ((m + 1) * (m + 1)))
+    have hp := unary_div' hrem (const (m + 1))
+    have hi := unary_mod' hrem (const (m + 1))
+    exact ite_decide (unary_lt' hs hnWire) hbitT (ite (bool_and' (decide_eq' hp (const p₀))
+      (anyWithInput (encA := encProd encUnary encUnary) (const (relList m)) (bool_and'
+        (decide_eq' ((fst encUnary encUnary).comp (snd _ _)) (hp.comp (fst _ _)))
+        (decide_eq' ((snd encUnary encUnary).comp (snd _ _)) (hi.comp (fst _ _))))))
+      (computableInPolyTime_chooseMod hM
+        (countPWithInput ((snd encUnary (encList encUnary)).comp
+            (listGetDWithInput (encCompileCtx_gates_polyTime hctx)
+              (unary_div' hoff (const ((m + 1) * (m + 1)))) (0, [])))
+          (computableInPolyTime_anyEqUnary (huSub.comp (fst _ _))
+            (unary_add' (hrOff.comp (fst _ _)) (snd _ _))))
+        (binary_min_unary_left' (binary_pow' (const p₀) hi) (const m))) hbitT)
 
-@[local fun_prop]
 private theorem computableInPolyTime_ampGateProdMod (m : ℕ) (layer : Option ℕ)
     (hctx : fctx ∈ₚ encCompileCtx) (hk : fk ∈ₚ encUnary) (hM : fM ∈ₚ encNat)
     (huSub : fuSub ∈ₚ encList encUnary) (hS : fS ∈ₚ encList encUnary) :
     (fun a => ampGateProdMod m layer (fctx a) (fk a) (fM a) (fuSub a) (fS a)) ∈ₚ encNat := by
-  unfold ampGateProdMod
-  exact computableInPolyTime_foldlMod (encA := encUnary) hM hS (by polytime)
-    (fun a => (Nat.mod_lt 1 (posMod_pos (fM a))).le) (by polytime)
+  have ha := (fst encIn encNat).comp (fst (encProd encIn encNat) encUnary)
+  have hM' := computableInPolyTime_posMod (hM.comp ha)
+  exact computableInPolyTime_foldlMod (encA := encUnary) hM hS
+    (binary_mod' (const 1) (computableInPolyTime_posMod hM))
+    (fun a => (Nat.mod_lt 1 (posMod_pos (fM a))).le)
+    (binary_mul' ((snd encIn encNat).comp (fst _ _)) (computableInPolyTime_evalOneSubParityAmpMod
+      (hk.comp ha) hM' (computableInPolyTime_powMod_unary hM' (computableInPolyTime_evalLayerQMod
+        m layer (hctx.comp ha) hM' (huSub.comp ha) (snd _ _)) (const (layer.getD 2 - 1)))))
 
-@[local fun_prop]
 private theorem computableInPolyTime_amplifiedCountMod (m : ℕ) (layer : Option ℕ)
     (hctx : fctx ∈ₚ encCompileCtx) (hk : fk ∈ₚ encUnary) (hM : fM ∈ₚ encNat)
     (hW : fW ∈ₚ encWList) (huSub : fuSub ∈ₚ encList encUnary) :
     (fun a => amplifiedCountMod m layer (fctx a) (fk a) (fM a) (fW a) (fuSub a)) ∈ₚ encNat := by
-  unfold amplifiedCountMod
-  exact computableInPolyTime_foldlMod (encA := encWGate) hM hW (by fun_prop)
-    (fun _ => Nat.zero_le _) (by polytime)
+  have ha := (fst encIn encNat).comp (fst (encProd encIn encNat) encWGate)
+  have hM' := computableInPolyTime_posMod (hM.comp ha)
+  exact computableInPolyTime_foldlMod (encA := encWGate) hM hW (const 0) (fun _ => Nat.zero_le _)
+    (binary_add' ((snd encIn encNat).comp (fst _ _)) (binary_mod' (binary_mul'
+      (binary_mod' ((snd (encList encUnary) encNat).comp (snd _ _)) hM')
+      (computableInPolyTime_ampGateProdMod m layer (hctx.comp ha) (hk.comp ha) hM'
+        (huSub.comp ha) ((fst (encList encUnary) encNat).comp (snd _ _)))) hM'))
 
-@[local fun_prop]
 private theorem computableInPolyTime_mobiusCoeffMod (m : ℕ) (layer : Option ℕ)
     (hctx : fctx ∈ₚ encCompileCtx) (hk : fk ∈ₚ encUnary) (hM : fM ∈ₚ encNat)
     (hU : fU ∈ₚ encUnary) (hW : fW ∈ₚ encWList) (hS : fS ∈ₚ encList encUnary) :
     (fun a => mobiusCoeffMod m layer (fctx a) (fk a) (fM a) (fU a) (fW a) (fS a)) ∈ₚ encNat := by
-  unfold mobiusCoeffMod
+  have ha := (fst encIn encNat).comp (fst (encProd encIn encNat) (encList encUnary))
+  have hM' := computableInPolyTime_posMod (hM.comp ha)
+  have hval := computableInPolyTime_amplifiedCountMod m layer (hctx.comp ha) (hk.comp ha) hM'
+    (hW.comp ha) (snd _ _)
   exact computableInPolyTime_foldlMod (encA := encList encUnary) hM
-    (computableInPolyTime_sublistsLenLeCapped hS (by fun_prop) hU) (by fun_prop)
-    (fun _ => Nat.zero_le _) (by polytime)
+    (computableInPolyTime_sublistsLenLeCapped hS (length_list' hS) hU) (const 0)
+    (fun _ => Nat.zero_le _) (binary_add' ((snd encIn encNat).comp (fst _ _))
+      (ite_decide (decide_eq' (unary_mod' (unary_sub' (length_list' (hS.comp ha))
+          (length_list' (snd _ _))) (const 2)) (const 0))
+        (binary_mod' hval hM') (computableInPolyTime_subMod hM' (const 0) hval)))
 
-@[local fun_prop]
 private theorem computableInPolyTime_collapseStepExec (m : ℕ) (layer : Option ℕ)
     (hctx : fctx ∈ₚ encCompileCtx) (hU : fU ∈ₚ encUnary) (hB : fB ∈ₚ encUnary)
     (hW : fW ∈ₚ encWList) :
     (fun a => collapseStepExec m layer (fctx a) (fU a) (fB a) (fW a)) ∈ₚ encWList := by
-  have _ : (fun a => ((fW a).map fun e => e.1.length).foldl max 0) ∈ₚ encUnary :=
-    (ComputableInPolyTime.unary_foldl_max 0).comp (by fun_prop)
-  polytime [collapseStepExec]
+  have hk := unary_add' hB (const 1)
+  have hM := binary_pow' (const (layer.getD 2)) hk
+  have hcand := computableInPolyTime_sublistsLenLeCapped
+    (range.comp (unary_mul' (encCompileCtx_nSeed_polyTime hctx)
+      (encCompileCtx_nSlot_polyTime hctx)))
+    (unary_min' (unary_mul' ((unary_foldl_max 0).comp
+        ((map (length_list' (fst (encList encUnary) encNat))).comp hW))
+      (unary_mul' (unary_sub' (unary_mul' (const 2) hk) (const 1))
+        (unary_mul' (const (layer.getD 2 - 1)) hB))) hU) hU
+  exact (filter (binary_lt' (const 0) (snd (encList encUnary) encNat))).comp
+    (mapWithInput hcand ((snd encIn (encList encUnary)).prod
+      (computableInPolyTime_mobiusCoeffMod m layer (hctx.comp (fst _ _)) (hk.comp (fst _ _))
+        (hM.comp (fst _ _)) (hU.comp (fst _ _)) (hW.comp (fst _ _)) (snd _ _))))
 
-@[local fun_prop]
 private theorem computableInPolyTime_collapseRunExec (m : ℕ) (Ls : List (Option ℕ))
     (hctx : fctx ∈ₚ encCompileCtx) (hU : fU ∈ₚ encUnary) (hB : fB ∈ₚ encUnary)
     (hW : fW ∈ₚ encWList) :
     (fun a => collapseRunExec m (fctx a) (fU a) Ls (fB a) (fW a)) ∈ₚ
       encProd encWList (encList encNat) := by
   induction Ls generalizing fB fW with
-  | nil => polytime [collapseRunExec]
+  | nil => exact hW.prod (const [])
   | cons layer rest ih =>
-    unfold collapseRunExec
-    dsimp only
-    have hB' : (fun a => min (5 * fB a ^ 5) (fU a)) ∈ₚ encUnary :=
-      binary_min_unary_left' (by polytime) hU
-    have hW' : (fun a => collapseStepExec m layer (fctx a) (fU a) (fB a) (fW a)) ∈ₚ encWList := by
-      fun_prop
-    have _ := ih hB' hW'
-    fun_prop
+    have hres := ih (binary_min_unary_left' (binary_mul' (const 5)
+        (binary_pow' (unary_to_binary.comp hB) (const 5))) hU)
+      (computableInPolyTime_collapseStepExec m layer hctx hU hB hW)
+    exact hres.fst'.prod ((ComputableInPolyTime.cons encNat).comp
+      ((binary_pow' (const (layer.getD 2)) (unary_add' hB (const 1))).prod hres.snd'))
 
-@[local fun_prop]
 private theorem computableInPolyTime_restrictAndExpand (hctx : fctx ∈ₚ encCompileCtx)
     (hU : fU ∈ₚ encUnary) (hW : fW ∈ₚ encWList) :
     (fun a => restrictAndExpand (fctx a) (fU a) (fW a)) ∈ₚ encSymAndInstance := by
-  have _ := @binary_min_unary_left'
-  polytime [restrictAndExpand]
+  have hn := encCompileCtx_n_polyTime hctx
+  have hnSlot := encCompileCtx_nSlot_polyTime hctx
+  have hp1 := fst encIn encWGate
+  have hp2 := snd encIn encWGate
+  exact encSymAndInstance_mk_polyTime hn (flatMapWithInput
+    (filterWithInput hW (allWith (unary_lt' (unary_mod' (snd _ _) (hnSlot.comp (fst _ _)))
+      (hn.comp (fst _ _))) hp1 ((fst (encList encUnary) encNat).comp hp2)))
+    (replicate (binary_min_unary_left' ((snd (encList encUnary) encNat).comp hp2) (hU.comp hp1))
+      (listToBits.comp (mapWithInput (range.comp (hn.comp hp1))
+        (anyWithInput ((fst (encList encUnary) encNat).comp (hp2.comp (fst _ _)))
+          (decide_eq' (unary_mod' (snd _ _) (hnSlot.comp (hp1.comp ((fst _ _).comp (fst _ _)))))
+            ((snd (encProd encIn encWGate) encUnary).comp (fst _ _))))))))
 
 end PolyEval
 
@@ -363,11 +423,9 @@ end PolyEval
 private theorem subMod_modEq {M : ℕ} (hM : 0 < M) (b a : ℕ) :
     ((subMod M b a : ℕ) : ℤ) ≡ (b : ℤ) - (a : ℤ) [ZMOD (M : ℤ)] := by
   have hlt := Nat.mod_lt a hM
-  rw [subMod, Int.natCast_emod, Int.natCast_sub (by omega : a % M ≤ M + b), Nat.cast_add,
-    Int.natCast_emod]
-  have hzero : (M : ℤ) ≡ 0 [ZMOD (M : ℤ)] := Int.modEq_zero_iff_dvd.2 dvd_rfl
-  simpa only [zero_add] using
-    (Int.mod_modEq _ _).trans ((hzero.add_right (b : ℤ)).sub (Int.mod_modEq a M))
+  rw [subMod, Int.natCast_emod, Int.natCast_sub (by omega), Nat.cast_add, Int.natCast_emod]
+  simpa only [zero_add] using (Int.mod_modEq _ _).trans
+    (((Int.modEq_zero_iff_dvd.2 dvd_rfl).add_right (b : ℤ)).sub (Int.mod_modEq a M))
 
 private theorem subMod_one_modEq {M : ℕ} (hM : 0 < M) (a : ℕ) :
     ((subMod M 1 a : ℕ) : ℤ) ≡ 1 - (a : ℤ) [ZMOD (M : ℤ)] := by
@@ -381,9 +439,8 @@ private theorem powMod_modEq {M : ℕ} (hM : 0 < M) (a e : ℕ) :
 private theorem bitMod_modEq {M : ℕ} (b : Bool) :
     ((bitMod M b : ℕ) : ℤ) ≡ bitVal ℤ b [ZMOD (M : ℤ)] := by
   cases b
-  · simp [bitMod, bitVal]
-  · simp only [bitMod, ↓reduceIte, bitVal, Int.natCast_emod, Nat.cast_one]
-    exact Int.mod_modEq 1 M
+  · exact Int.ModEq.rfl
+  · simpa only [bitMod, ↓reduceIte, bitVal, Int.natCast_emod, Nat.cast_one] using Int.mod_modEq 1 M
 
 private theorem bitMod_any_eq_modEq {n g m ℓ M : ℕ} (uSub : List ℕ) (t : Seed ℓ × Slot n g m) :
     ((bitMod M (uSub.any fun x => decide (x = slotToNat t)) : ℕ) : ℤ) ≡
@@ -401,31 +458,25 @@ private theorem foldl_add_mod_modEq {α : Type*} {M : ℕ} (l : List α) (f : α
 private theorem any_relList_iff {m : ℕ} (P : ℕ × ℕ → Bool) :
     (relList m).any P = true ↔ ∃ pi ∈ rel m, P (pi.1.val, pi.2.val) = true := by
   simp only [List.any_eq_true, mem_rel]
-  refine ⟨fun ⟨⟨p, i⟩, hpi, hP⟩ => ?_, fun ⟨⟨p, i⟩, ⟨hpr, hdvd⟩, hP⟩ =>
-    ⟨(p.val, i.val), by simp [p.isLt, i.isLt, hpr, hdvd], hP⟩⟩
-  obtain ⟨hp, hi, hpr, hdvd⟩ := mem_relList_iff.1 hpi
-  exact ⟨(⟨p, hp⟩, ⟨i, hi⟩), ⟨hpr, hdvd⟩, hP⟩
+  exact ⟨fun ⟨⟨p, i⟩, hpi, hP⟩ =>
+      let ⟨hp, hi, hpr, hdvd⟩ := mem_relList_iff.1 hpi
+      ⟨(⟨p, hp⟩, ⟨i, hi⟩), ⟨hpr, hdvd⟩, hP⟩,
+    fun ⟨⟨p, i⟩, ⟨hpr, hdvd⟩, hP⟩ => ⟨(p.val, i.val), by simp [p.isLt, i.isLt, hpr, hdvd], hP⟩⟩
 
 private theorem evalOneSubParityAmpMod_modEq {k M y : ℕ} (hM : 0 < M) :
     ((evalOneSubParityAmpMod k M y : ℕ) : ℤ) ≡
       1 - (parityAmplifier k).eval (y : ℤ) [ZMOD (M : ℤ)] := by
-  have hfac : ((powMod M (subMod M 1 y) k : ℕ) : ℤ) ≡ (1 - (y : ℤ)) ^ k [ZMOD (M : ℤ)] :=
-    (powMod_modEq hM _ k).trans ((subMod_one_modEq hM y).pow k)
-  have hkern : ((((List.range k).map fun j =>
-      chooseMod M (k - 1 + j) j * powMod M y j % M).sum % M : ℕ) : ℤ) ≡
-      (parityKernel k).eval (y : ℤ) [ZMOD (M : ℤ)] := by
-    rw [Int.natCast_emod]
-    refine (Int.mod_modEq _ _).trans ?_
-    rw [parityKernel, paritySeriesAux, ← Polynomial.coe_evalRingHom, map_sum,
-      Nat.cast_list_sum, List.map_map, ← List.sum_toFinset _ List.nodup_range,
-      List.toFinset_range]
-    refine Int.ModEq.sum fun j _ => ?_
-    simp only [Function.comp_apply, Polynomial.coe_evalRingHom, eval_mul, eval_natCast, eval_pow,
-      eval_X, chooseMod, Int.natCast_emod, Nat.cast_mul]
-    exact (Int.mod_modEq _ _).trans ((Int.mod_modEq _ _).mul (powMod_modEq hM y j))
   refine (subMod_one_modEq hM _).trans (Int.ModEq.sub_left 1 ?_)
   rw [Nat.cast_mul, parityAmplifier, eval_mul, eval_pow, eval_sub, eval_one, eval_X]
-  exact hfac.mul hkern
+  refine ((powMod_modEq hM _ k).trans ((subMod_one_modEq hM y).pow k)).mul ?_
+  rw [Int.natCast_emod]
+  refine (Int.mod_modEq _ _).trans ?_
+  rw [parityKernel, paritySeriesAux, ← Polynomial.coe_evalRingHom, map_sum,
+    Nat.cast_list_sum, List.map_map, ← List.sum_toFinset _ List.nodup_range, List.toFinset_range]
+  refine Int.ModEq.sum fun j _ => ?_
+  simp only [Function.comp_apply, Polynomial.coe_evalRingHom, eval_mul, eval_natCast, eval_pow,
+    eval_X, chooseMod, Int.natCast_emod, Nat.cast_mul]
+  exact (Int.mod_modEq _ _).trans ((Int.mod_modEq _ _).mul (powMod_modEq hM y j))
 
 private theorem orTestProdMod_modEq {n g m ℓ M ar : ℕ} (hM : 0 < M) (r : Seed ℓ)
     (ws : Fin ar → Wire n g) (uSub : List ℕ) (neg : Bool) :
@@ -443,36 +494,29 @@ private theorem orTestProdMod_modEq {n g m ℓ M ar : ℕ} (hM : 0 < M) (r : See
   set rIdx := (BinaryField.equivFin hw r).val
   set wsD := (List.ofFn fun a => (ws a).toNat).eraseDupsBy fun a b => decide (a = b)
   set sp := seedPowsForSeed (fieldTable w) w (n + g) rIdx
-  have hwsD : wsD.toFinset = (Finset.univ.image ws).image Wire.toNat := by
-    ext x
-    simp [wsD, List.mem_eraseDupsBy_eq]
-  have hcnt_eq (j : Fin w) :
-      (wsD.countP fun wire =>
-        ((sp.getD wire []).getD j.val false) &&
-          xor neg (uSub.any fun x => decide (x = rIdx * slotCount n g m + wire)) : ℤ) =
-      ∑ wire ∈ Finset.univ.image ws,
-        (((seedBasis ℓ).repr (r ^ widx wire) j).val : ℤ) *
-          bitVal ℤ (xor neg (decide ((r, Sum.inl wire) ∈ decodeIdxSet n g m ℓ uSub))) := by
-    rw [List.countP_eq_length_filter,
-      ← List.toFinset_card_of_nodup ((List.nodup_eraseDupsBy_eq _).filter _),
-      List.toFinset_filter, hwsD, Finset.filter_image,
-      Finset.card_image_of_injective _ Wire.toNat_injective, Finset.card_filter, Nat.cast_sum]
-    refine Finset.sum_congr rfl fun wire _ => ?_
-    have hrepr : ((seedBasis ℓ).repr (r ^ widx wire) j).val =
-        ((sp.getD wire.toNat []).getD j.val false).toNat := by
-      have hfv := seedPowsForSeed_spec hw (n + g) (BinaryField.equivFin hw r).isLt
-        (Wire.toNat_lt wire)
-      rw [(BinaryField.equivFin hw).symm_apply_apply r] at hfv
-      rw [show widx wire = wire.toNat by cases wire <;> rfl, ← hfv, seedBasis, repr_fieldOfBits]
-      cases (sp.getD wire.toNat []).getD j.val false <;> rfl
-    simp only [hrepr, mem_decodeIdxSet, slotToNat_inl, ← List.decide_mem_eq_any]
-    cases (sp.getD wire.toNat []).getD j.val false <;>
-      cases xor neg (decide (rIdx * slotCount n g m + wire.toNat ∈ uSub)) <;> simp [bitVal]
   unfold orTestProdMod
   simp only [posMod_eq_of_pos hM, Nat.foldl_mul_mod, Nat.one_mul, Int.natCast_emod,
     List.prod_map_range, Nat.cast_prod]
-  exact (Int.mod_modEq _ _).trans (Int.ModEq.prod fun j _ =>
-    (subMod_one_modEq hM _).trans (by rw [hcnt_eq j]))
+  refine (Int.mod_modEq _ _).trans (Int.ModEq.prod fun j _ => (subMod_one_modEq hM _).trans ?_)
+  have hwsD : wsD.toFinset = (Finset.univ.image ws).image Wire.toNat := by
+    ext x
+    simp [wsD, List.mem_eraseDupsBy_eq]
+  rw [List.countP_eq_length_filter,
+    ← List.toFinset_card_of_nodup ((List.nodup_eraseDupsBy_eq _).filter _),
+    List.toFinset_filter, hwsD, Finset.filter_image,
+    Finset.card_image_of_injective _ Wire.toNat_injective, Finset.card_filter, Nat.cast_sum]
+  rw [Int.ModEq]
+  refine congrArg (fun s : ℤ => (1 - s) % (M : ℤ)) (Finset.sum_congr rfl fun wire _ => ?_)
+  have hrepr : ((seedBasis ℓ).repr (r ^ widx wire) j).val =
+      ((sp.getD wire.toNat []).getD j.val false).toNat := by
+    have hfv := seedPowsForSeed_spec hw (n + g) (BinaryField.equivFin hw r).isLt
+      (Wire.toNat_lt wire)
+    rw [(BinaryField.equivFin hw).symm_apply_apply r] at hfv
+    rw [show widx wire = wire.toNat by cases wire <;> rfl, ← hfv, seedBasis, repr_fieldOfBits]
+    cases (sp.getD wire.toNat []).getD j.val false <;> rfl
+  simp only [hrepr, mem_decodeIdxSet, slotToNat_inl, ← List.decide_mem_eq_any]
+  cases (sp.getD wire.toNat []).getD j.val false <;>
+    cases xor neg (decide (rIdx * slotCount n g m + wire.toNat ∈ uSub)) <;> simp [bitVal]
 
 private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M)
     (P : Program Unbounded.extSignature n g) {ctx : CompileCtx} (hctx : CtxValid P m ℓ ctx)
@@ -508,19 +552,19 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
           simpa only [Bool.true_xor] using orTestProdMod_modEq (m := m) (ℓ := ℓ) hM r ws uSub true
         · simp only [extOpTag, Nat.succ_ne_zero, show (2 : ℕ) ≠ 1 by decide, ↓reduceIte, linePoly,
             orTest]
-          have h := orTestProdMod_modEq (m := m) (ℓ := ℓ) hM r ws uSub false
-          simp only [Bool.false_xor] at h
-          exact (subMod_one_modEq hM _).trans (Int.ModEq.sub_left 1 h)
+          exact (subMod_one_modEq hM _).trans (Int.ModEq.sub_left 1
+            (by simpa only [Bool.false_xor] using
+              orTestProdMod_modEq (m := m) (ℓ := ℓ) hM r ws uSub false))
         · simp only [extOpTag, Nat.succ_ne_zero, show (3 : ℕ) ≠ 1 by decide,
             show (3 : ℕ) ≠ 2 by decide, ↓reduceIte, linePoly]
-          have hany_iff : ((relList m).any fun pi =>
+          rw [← bitVal_decide_exists_mem, Bool.eq_iff_iff.2 ((by
+            simp only [any_relList_iff, ← List.decide_mem_eq_any, decide_eq_true_eq,
+              mem_decodeIdxSet, slotToNat, slotOffset, Nat.add_assoc] :
+            ((relList m).any fun pi =>
               uSub.any fun x => decide (x = (BinaryField.equivFin hw r).val * slotCount n g m +
                 (n + g) + (k.val * ((m + 1) * (m + 1)) + pi.1 * (m + 1) + pi.2))) = true ↔
-              ∃ pi ∈ rel m, (r, Sum.inr (k, pi)) ∈ decodeIdxSet n g m ℓ uSub := by
-            simp only [any_relList_iff, ← List.decide_mem_eq_any, decide_eq_true_eq,
-              mem_decodeIdxSet, slotToNat, slotOffset, Nat.add_assoc]
-          rw [← bitVal_decide_exists_mem,
-            Bool.eq_iff_iff.2 (hany_iff.trans decide_eq_true_iff.symm)]
+              ∃ pi ∈ rel m, (r, Sum.inr (k, pi)) ∈ decodeIdxSet n g m ℓ uSub).trans
+            decide_eq_true_iff.symm)]
           exact bitMod_modEq _
     · simp only [slotOffset, Nat.not_lt.2 (Nat.le_add_right (n + g) _), decide_false,
         Bool.and_false, Bool.false_eq_true, ↓reduceIte, combineQ]
@@ -546,15 +590,16 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
           obtain ⟨rfl, hpi⟩ := hcond
           exact (Nat.pow_le_pow_right (mem_rel.1 hpi).1.pos (Nat.le_succ _)).trans
             (Nat.le_of_dvd hm (mem_rel.1 hpi).2)
-        rw [Nat.min_eq_left he_le, hctx.hgates k, digitPoly, sum_powersetCard_monomial, chooseMod]
-        have hcnt_eq : ((List.ofFn fun a => ((P.lines k).wires a).toNat).countP fun wire =>
-            uSub.any fun x => decide (x = (BinaryField.equivFin hw r).val * slotCount n g m + wire))
-            = #{a | decide ((r, Sum.inl ((P.lines k).wires a)) ∈ decodeIdxSet n g m ℓ uSub) = true}
-            := by
-          rw [List.countP_ofFn, Finset.card_filter, Finset.card_filter]
-          exact Finset.sum_congr rfl fun a _ => by
-            simp only [← List.decide_mem_eq_any, mem_decodeIdxSet, slotToNat_inl]
-        rw [hcnt_eq, Int.natCast_emod]
+        rw [Nat.min_eq_left he_le, hctx.hgates k, digitPoly, sum_powersetCard_monomial, chooseMod,
+          show ((List.ofFn fun a => ((P.lines k).wires a).toNat).countP fun wire =>
+              uSub.any fun x => decide (x = (BinaryField.equivFin hw r).val *
+                slotCount n g m + wire)) =
+              #{a | decide ((r, Sum.inl ((P.lines k).wires a)) ∈
+                decodeIdxSet n g m ℓ uSub) = true} by
+            rw [List.countP_ofFn, Finset.card_filter, Finset.card_filter]
+            exact Finset.sum_congr rfl fun a _ => by
+              simp only [← List.decide_mem_eq_any, mem_decodeIdxSet, slotToNat_inl],
+          Int.natCast_emod]
         exact Int.mod_modEq _ _
       · rw [ite_eq_right (fun h => hcond (hcond_iff.1 h)), ite_eq_right hcond]
         exact bitMod_any_eq_modEq uSub _
@@ -576,22 +621,12 @@ private theorem amplifiedCountMod_modEq {n g m ℓ M k : ℕ} (hm : 0 < m) (hM :
         (powMod M (evalLayerQMod m layer ctx M uSub (slotToNat t))
           (layer.getD 2 - 1)) : ℕ) : ℤ) ≡ slotF t [ZMOD (M : ℤ)] := by
     have hpow : ((powMod M (evalLayerQMod m layer ctx M uSub (slotToNat t))
-        (layer.getD 2 - 1) : ℕ) : ℤ) ≡ L.lift.q t v ^ (L.lift.p - 1) [ZMOD (M : ℤ)] :=
-      (powMod_modEq hM _ _).trans (by
-        rw [layerOfOpt_p]
-        exact (evalLayerQMod_modEq hm hM P hctx layer uSub t).pow _)
+        (layer.getD 2 - 1) : ℕ) : ℤ) ≡ L.lift.q t v ^ (L.lift.p - 1) [ZMOD (M : ℤ)] := by
+      rw [← layerOfOpt_p P m ℓ layer]
+      exact (powMod_modEq hM _ _).trans ((evalLayerQMod_modEq hm hM P hctx layer uSub t).pow _)
     refine (evalOneSubParityAmpMod_modEq hM).trans (Int.ModEq.sub_left 1 ?_)
     rw [Polynomial.eval_eq_sum_range, Polynomial.eval_eq_sum_range]
     exact Int.ModEq.sum fun i _ => Int.ModEq.mul_left _ (hpow.pow i)
-  have hprod_mod (S : List ℕ) (hnd : S.Nodup) (hlt : ∀ a ∈ S, a < totalSlots n g m ℓ) :
-      ((ampGateProdMod m layer ctx k M uSub S : ℕ) : ℤ) ≡
-      ∏ t ∈ decodeIdxSet n g m ℓ S, slotF t [ZMOD (M : ℤ)] := by
-    simp only [ampGateProdMod, posMod_eq_of_pos hM, Nat.foldl_mul_mod, Nat.one_mul,
-      Int.natCast_emod, Nat.cast_list_prod, List.map_map]
-    refine (Int.mod_modEq _ _).trans ?_
-    rw [← List.prod_toFinset _ hnd, ← image_slotToNat_decodeIdxSet hlt,
-      Finset.prod_image slotToNat_injective.injOn]
-    exact Int.ModEq.prod fun t _ => hslot_mod t
   have hsum_eq : SymAnd.amplifiedCount C L.lift k v =
       (W.map fun e => (e.2 : ℤ) * ∏ t ∈ decodeIdxSet n g m ℓ e.1, slotF t).sum := by
     rw [SymAnd.amplifiedCount, ← hW.1, decodeWList, Multiset.map_bind, Multiset.sum_bind]
@@ -602,7 +637,13 @@ private theorem amplifiedCountMod_modEq {n g m ℓ M k : ℕ} (hm : 0 < m) (hM :
   refine foldl_add_mod_modEq W _ _ fun e he => ?_
   obtain ⟨hnd, hlt, _⟩ := hW.2 e he
   rw [Int.natCast_emod, Nat.cast_mul, Int.natCast_emod]
-  exact (Int.mod_modEq _ _).trans ((Int.mod_modEq _ _).mul (hprod_mod e.1 hnd hlt))
+  refine (Int.mod_modEq _ _).trans ((Int.mod_modEq _ _).mul ?_)
+  simp only [ampGateProdMod, posMod_eq_of_pos hM, Nat.foldl_mul_mod, Nat.one_mul,
+    Int.natCast_emod, Nat.cast_list_prod, List.map_map]
+  refine (Int.mod_modEq _ _).trans ?_
+  rw [← List.prod_toFinset _ hnd, ← image_slotToNat_decodeIdxSet hlt,
+    Finset.prod_image slotToNat_injective.injOn]
+  exact Int.ModEq.prod fun t _ => hslot_mod t
 
 private theorem mobiusCoeffMod_eq {n g m ℓ k M U : ℕ} (hm : 0 < m) (hM : 0 < M)
     (P : Program Unbounded.extSignature n g) {ctx : CompileCtx} (hctx : CtxValid P m ℓ ctx)
@@ -620,11 +661,6 @@ private theorem mobiusCoeffMod_eq {n g m ℓ k M U : ℕ} (hm : 0 < m) (hM : 0 <
     sublistsLenLeCapped_eq ((List.length_filter_le _ _).trans (by simpa using h2S))
   have hSlen : #(decodeIdxSet n g m ℓ S) = S.length :=
     Finset.card_decodeFinEquiv (e := slotEquiv _ _ _ _) hSnd hSlt
-  have hmap_pow : (F : Multiset (List ℕ)).map (decodeIdxSet n g m ℓ) =
-      (decodeIdxSet n g m ℓ S).powerset.val := by
-    rw [map_decodeFinEquiv_sublists_filter (slotEquiv n g m ℓ) hSnd hSlt,
-      Finset.filter_true_of_mem fun U' hU' =>
-        (Finset.card_le_card (Finset.mem_powerset.1 hU')).trans_eq hSlen]
   let f (U' : Finset (Seed ℓ × Slot n g m)) : ℤ :=
     (-1 : ℤ) ^ (#(decodeIdxSet n g m ℓ S) - #U') *
       SymAnd.amplifiedCount C L.lift k fun t => decide (t ∈ U')
@@ -633,37 +669,31 @@ private theorem mobiusCoeffMod_eq {n g m ℓ k M U : ℕ} (hm : 0 < m) (hM : 0 <
         (decodeIdxSet n g m ℓ S) := by
     rw [← Multiset.sum_coe, ← Multiset.map_coe,
       show (fun u => f (decodeIdxSet n g m ℓ u)) = f ∘ decodeIdxSet n g m ℓ from rfl,
-      ← Multiset.map_map, hmap_pow, subsetMobius, Finset.sum_eq_multiset_sum]
+      ← Multiset.map_map, map_decodeFinEquiv_sublists_filter (slotEquiv n g m ℓ) hSnd hSlt,
+      Finset.filter_true_of_mem fun U' hU' =>
+        (Finset.card_le_card (Finset.mem_powerset.1 hU')).trans_eq hSlen,
+      subsetMobius, Finset.sum_eq_multiset_sum]
     simp only [f, zsmul_eq_mul, Int.cast_pow, Int.cast_neg, Int.cast_one]
-  let term (uSub : List ℕ) :=
-    let val := amplifiedCountMod m layer ctx k M W uSub
-    if (S.length - uSub.length) % 2 = 0 then val % M else subMod M 0 val
   have hltM : mobiusCoeffMod m layer ctx k M U W S < M := by
     rw [mobiusCoeffMod, posMod_eq_of_pos hM, hsubs]
-    exact Nat.foldl_add_mod term M F 0 ▸ Nat.mod_lt _ hM
-  have hmod : ((mobiusCoeffMod m layer ctx k M U W S : ℕ) : ℤ) ≡
-      subsetMobius (fun U' => SymAnd.amplifiedCount C L.lift k fun t => decide (t ∈ U'))
-        (decodeIdxSet n g m ℓ S) [ZMOD (M : ℤ)] := by
-    rw [mobiusCoeffMod, posMod_eq_of_pos hM, hsubs, ← hsum_f]
-    refine foldl_add_mod_modEq F term _ fun uSub hu => ?_
-    have huSub := List.mem_sublists'.1 (List.mem_filter.1 hu).1
-    have hulen : #(decodeIdxSet n g m ℓ uSub) = uSub.length :=
-      Finset.card_decodeFinEquiv (e := slotEquiv _ _ _ _) (huSub.nodup hSnd)
-        fun a ha => hSlt a (huSub.subset ha)
-    have hterm : (term uSub : ℤ) ≡ (-1 : ℤ) ^ (S.length - uSub.length) *
-        (amplifiedCountMod m layer ctx k M W uSub : ℤ) [ZMOD (M : ℤ)] := by
-      dsimp only [term]
-      by_cases hpar : (S.length - uSub.length) % 2 = 0
-      · rw [ite_eq_left hpar, Int.natCast_emod, (Nat.even_iff.2 hpar).neg_one_pow, one_mul]
-        exact Int.mod_modEq _ _
-      · rw [ite_eq_right hpar, (Nat.odd_iff.2 (by omega)).neg_one_pow, neg_one_mul]
-        simpa only [Nat.cast_zero, zero_sub] using subMod_modEq hM 0 _
-    dsimp only [f]
-    rw [hSlen, hulen]
-    exact hterm.trans
-      (Int.ModEq.mul_left _ (amplifiedCountMod_modEq hm hM P hctx layer W C hW uSub))
+    exact Nat.foldl_add_mod _ M F 0 ▸ Nat.mod_lt _ hM
   rw [← Nat.mod_eq_of_lt hltM, ← Int.toNat_natCast (_ % M), Int.natCast_emod]
-  exact congrArg Int.toNat hmod
+  refine congrArg Int.toNat ?_
+  rw [mobiusCoeffMod, posMod_eq_of_pos hM, hsubs, ← hsum_f]
+  refine foldl_add_mod_modEq F _ _ fun uSub hu => ?_
+  have huSub := List.mem_sublists'.1 (List.mem_filter.1 hu).1
+  have hulen : #(decodeIdxSet n g m ℓ uSub) = uSub.length :=
+    Finset.card_decodeFinEquiv (e := slotEquiv _ _ _ _) (huSub.nodup hSnd)
+      fun a ha => hSlt a (huSub.subset ha)
+  dsimp only [f]
+  rw [hSlen, hulen]
+  refine Int.ModEq.trans ?_
+    (Int.ModEq.mul_left _ (amplifiedCountMod_modEq hm hM P hctx layer W C hW uSub))
+  by_cases hpar : (S.length - uSub.length) % 2 = 0
+  · rw [ite_eq_left hpar, Int.natCast_emod, (Nat.even_iff.2 hpar).neg_one_pow, one_mul]
+    exact Int.mod_modEq _ _
+  · rw [ite_eq_right hpar, (Nat.odd_iff.2 (by omega)).neg_one_pow, neg_one_mul]
+    simpa only [Nat.cast_zero, zero_sub] using subMod_modEq hM 0 _
 
 private theorem collapseStepExec_rep {n g m ℓ B U : ℕ} (hm : 0 < m)
     (P : Program Unbounded.extSignature n g) {ctx : CompileCtx} (hctx : CtxValid P m ℓ ctx)
@@ -683,9 +713,8 @@ private theorem collapseStepExec_rep {n g m ℓ B U : ℕ} (hm : 0 < m)
   let D := C.fanIn * ((2 * (B + 1) - 1) * ((p - 1) * B))
   let F := (List.range (totalSlots n g m ℓ)).sublists'.filter fun s => decide (s.length ≤ D)
   have hD_min : min ((W.map fun e => e.1.length).foldl max 0 *
-      ((2 * (B + 1) - 1) * ((layer.getD 2 - 1) * B))) U = D := by
-    rw [fanIn_eq_of_wListRep hW]
-    exact Nat.min_eq_left hD_U
+      ((2 * (B + 1) - 1) * ((layer.getD 2 - 1) * B))) U = D :=
+    fanIn_eq_of_wListRep hW ▸ Nat.min_eq_left hD_U
   have hcand : sublistsLenLeCapped (List.range (totalSlots n g m ℓ)) D U = F :=
     sublistsLenLeCapped_eq ((length_sublists_range_filter_le _ D).trans
       (by rwa [← card_seed_slot_eq n g m ℓ]))
@@ -696,10 +725,8 @@ private theorem collapseStepExec_rep {n g m ℓ B U : ℕ} (hm : 0 < m)
     exact ⟨hsub'.nodup List.nodup_range, of_decide_eq_true hsl,
       fun a ha => List.mem_range.1 (hsub'.subset ha)⟩
   refine ⟨?_, fun e he => ?_⟩
-  · rw [collapseStepExec]
-    dsimp only
-    rw [hctx.hnSeed, hctx.hnSlot, hD_min, hcand, SymAnd.collapseStep, SymAnd.ofLowDegree,
-      SymAnd.mobiusGates, layerOfOpt_p]
+  · simp only [collapseStepExec, hctx.hnSeed, hctx.hnSlot, hD_min, hcand, SymAnd.collapseStep,
+      SymAnd.ofLowDegree, SymAnd.mobiusGates, layerOfOpt_p]
     have hbind_filt : decodeWList n g m ℓ
         ((F.map fun S => (S, mobiusCoeffMod m layer ctx (B + 1) M U W S)).filter
           fun e => decide (0 < e.2)) =
@@ -712,19 +739,15 @@ private theorem collapseStepExec_rep {n g m ℓ B U : ℕ} (hm : 0 < m)
       split_ifs with h
       · rfl
       · rw [Nat.eq_zero_of_not_pos h, Multiset.replicate_zero]
-    have hmap_sets : (F : Multiset (List ℕ)).map (decodeIdxSet n g m ℓ) =
-        (Finset.univ.filter fun S : Finset (Seed ℓ × Slot n g m) => #S ≤ D).val := by
-      rw [map_decodeFinEquiv_sublists_filter (slotEquiv n g m ℓ) List.nodup_range
-        (fun _ => List.mem_range.1), decodeFinEquiv_range_eq_univ, Finset.powerset_univ]
-    rw [hbind_filt, ← hmap_sets, Multiset.bind_map]
+    rw [hbind_filt, ← Finset.powerset_univ, ← decodeFinEquiv_range_eq_univ (slotEquiv n g m ℓ),
+      ← map_decodeFinEquiv_sublists_filter (slotEquiv n g m ℓ) List.nodup_range
+        (fun _ => List.mem_range.1), Multiset.bind_map]
     refine Multiset.bind_congr fun S hS => ?_
     obtain ⟨hSnd, hSl, hSlt⟩ := hF_mem S hS
     rw [mobiusCoeffMod_eq hm hM P hctx layer W C hW hSnd hSlt
       ((Nat.pow_le_pow_right (by decide) hSl).trans hPow_U)]
-  · rw [collapseStepExec] at he
-    dsimp only at he
-    rw [hctx.hnSeed, hctx.hnSlot, hD_min, hcand] at he
-    simp only [List.mem_filter, List.mem_map, decide_eq_true_eq] at he
+  · simp only [collapseStepExec, hctx.hnSeed, hctx.hnSlot, hD_min, hcand,
+      List.mem_filter, List.mem_map, decide_eq_true_eq] at he
     obtain ⟨⟨S, hS, rfl⟩, hpos⟩ := he
     obtain ⟨hnd, _, hlt⟩ := hF_mem S hS
     exact ⟨hnd, hlt, hpos⟩
@@ -750,20 +773,24 @@ private theorem tower_step_bounds {B p fanIn r : ℕ} (hp : 1 < p) (hpB : p ≤ 
   have hB1 : 1 ≤ B := le_trans hp.le hpB
   have hD : fanIn * ((2 * (B + 1) - 1) * ((p - 1) * B)) ≤ 3 * B ^ 4 :=
     (Nat.mul_le_mul hf (Nat.mul_le_mul (by omega : 2 * (B + 1) - 1 ≤ 3 * B)
-      (Nat.mul_le_mul_right B (by omega : p - 1 ≤ B)))).trans_eq (by ring)
+      (Nat.mul_le_mul_right B (by omega : p - 1 ≤ B)))).trans_eq <| by
+      rw [show B ^ 4 = B * (B * (B * B)) by
+        rw [pow_succ, pow_succ, pow_succ, pow_one, Nat.mul_assoc, Nat.mul_assoc]]
+      simp only [Nat.mul_assoc]
+      rw [Nat.mul_left_comm B 3]
   have hpow5 (e : ℕ) (he : e ≤ 5) : B ^ e ≤ B ^ 5 := Nat.pow_le_pow_right hB1 he
-  refine ⟨(Nat.le_self_pow (by norm_num) B).trans (Nat.le_mul_of_pos_left _ (by norm_num)),
-    hD.trans ((Nat.mul_le_mul_right _ (by decide : 3 ≤ 5)).trans
+  refine ⟨(Nat.le_self_pow (by decide) B).trans (Nat.le_mul_of_pos_left _ (by decide)),
+    hD.trans ((Nat.mul_le_mul_right _ (by decide)).trans
       (Nat.mul_le_mul_left 5 (hpow5 4 (by decide)))), ?_, ?_⟩
   · rw [pow_succ' 5 r, pow_mul]
-    refine Nat.pow_le_pow_left ?_ _
-    calc 2 * (5 * B ^ 5) = 10 * B ^ 5 := by ring
-      _ ≤ 32 * B ^ 5 := Nat.mul_le_mul_right _ (by decide)
-      _ = (2 * B) ^ 5 := by ring
-  · have h3 := (Nat.mul_le_mul_left B hD).trans_eq (by ring : B * (3 * B ^ 4) = 3 * B ^ 5)
+    exact Nat.pow_le_pow_left ((Nat.mul_assoc 2 5 _).symm.le.trans
+      ((Nat.mul_le_mul_right _ (by decide : 10 ≤ 32)).trans_eq (Nat.mul_pow 2 B 5).symm)) _
+  · have h3 : B * (fanIn * ((2 * (B + 1) - 1) * ((p - 1) * B))) ≤ 3 * B ^ 5 :=
+      (Nat.mul_le_mul_left B hD).trans_eq (by rw [Nat.mul_left_comm B 3, ← pow_succ'])
     have h1 := hpow5 1 (by decide)
     have h2 := hpow5 2 (by decide)
-    have hsum : B * (B + 1) = B ^ 2 + B ^ 1 := by ring
+    have hsum : B * (B + 1) = B ^ 2 + B ^ 1 := by rw [Nat.mul_add, sq, pow_one, Nat.mul_one]
+    change B * (B + 1) + B * (fanIn * ((2 * (B + 1) - 1) * ((p - 1) * B))) ≤ 5 * B ^ 5
     omega
 
 private theorem collapseRunExec_spec {n g m ℓ B_init B U : ℕ} (hm : 0 < m)
@@ -792,10 +819,9 @@ private theorem collapseRunExec_spec {n g m ℓ B_init B U : ℕ} (hm : 0 < m)
       rw [SymAnd.size, ← hW.1, decodeWList, Multiset.card_bind]
       simp only [Function.comp_def, Multiset.card_replicate]
       exact Multiset.le_sum_of_mem (Multiset.mem_map_of_mem _ (Multiset.mem_coe.2 he))
-    have hB0 : B ≤ (B_init + 2) * (2 * B) ^ 5 ^ 0 := by
-      simp only [pow_zero, pow_one]
-      nlinarith
-    exact hcard_le.trans (hs.trans ((Nat.pow_le_pow_right (by decide) hB0).trans hU))
+    exact hcard_le.trans (hs.trans ((Nat.pow_le_pow_right (by decide) <| by
+      simp only [List.length_nil, pow_zero, pow_one]
+      exact (by omega : B ≤ 2 * B).trans (Nat.le_mul_of_pos_left _ (by omega))).trans hU))
   | cons layer rest ih =>
     let p := layer.getD 2
     let D := C.fanIn * ((2 * (B + 1) - 1) * ((p - 1) * B))
@@ -803,15 +829,14 @@ private theorem collapseRunExec_spec {n g m ℓ B_init B U : ℕ} (hm : 0 < m)
     let E := (B_init + 2) * (2 * B) ^ 5 ^ (layer :: rest).length
     obtain ⟨hp, hpBi⟩ := hLs_ok layer List.mem_cons_self
     have hp1 := hp.one_lt
-    have hpB : p ≤ B := hpBi.trans hB_ge
     obtain ⟨hB_le_B1, hD_le_B1, h5pow, hlog⟩ :=
-      tower_step_bounds (r := rest.length) hp1 hpB hf
+      tower_step_bounds (r := rest.length) hp1 (hpBi.trans hB_ge) hf
     have h2E (a x : ℕ) (ha : a ≤ 2 ^ B_init) (hx : x ≤ (2 * B) ^ 5 ^ (layer :: rest).length) :
         a ^ x ≤ 2 ^ E :=
       ((Nat.pow_le_pow_left ha x).trans_eq (pow_mul 2 B_init x).symm).trans
         (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul (by omega) hx))
     have hB1_le_pow : B₁ ≤ (2 * B) ^ 5 ^ (layer :: rest).length :=
-      (show B₁ ≤ 2 * B₁ by omega).trans
+      (by omega : B₁ ≤ 2 * B₁).trans
         ((Nat.le_self_pow (pow_ne_zero _ (by decide)) (2 * B₁)).trans h5pow)
     have hExp_step : (B_init + 2) * (2 * B₁) ^ 5 ^ rest.length ≤ E := Nat.mul_le_mul_left _ h5pow
     have h2Bi : 2 ≤ 2 ^ B_init := Nat.le_self_pow (by omega) 2
@@ -820,26 +845,24 @@ private theorem collapseRunExec_spec {n g m ℓ B_init B U : ℕ} (hm : 0 < m)
       (Nat.lt_two_pow_self.le.trans hPow_U)
       ((h2E _ D hT (hD_le_B1.trans hB1_le_pow)).trans hU) hPow_U
     let L₀ := layerOfOpt P m ℓ layer
-    have hf1 : (SymAnd.collapseStep C L₀.lift (B + 1) B).fanIn ≤ B₁ := by
-      have h1 := SymAnd.fanIn_collapseStep_le C L₀.lift (B + 1) B
-      rw [layerOfOpt_p] at h1
-      exact h1.trans hD_le_B1
+    have hf1 : (SymAnd.collapseStep C L₀.lift (B + 1) B).fanIn ≤ B₁ :=
+      (layerOfOpt_p P m ℓ layer ▸ SymAnd.fanIn_collapseStep_le C L₀.lift (B + 1) B).trans hD_le_B1
     have hs1 : (SymAnd.collapseStep C L₀.lift (B + 1) B).size ≤ 2 ^ B₁ := by
       have h1 := SymAnd.size_collapseStep_le C L₀.lift (layerOfOpt_p P m ℓ layer ▸ hp.pos) (B + 1) B
       rw [layerOfOpt_p] at h1
       exact ((h1.trans (Nat.mul_le_mul
-          (Nat.pow_le_pow_left (hpB.trans Nat.lt_two_pow_self.le) _)
+          (Nat.pow_le_pow_left ((hpBi.trans hB_ge).trans Nat.lt_two_pow_self.le) _)
           (Nat.pow_le_pow_left (hT.trans (Nat.pow_le_pow_right (by decide) hB_ge)) _))).trans_eq
         (by rw [← pow_mul, ← pow_mul, ← pow_add])).trans (Nat.pow_le_pow_right (by decide) hlog)
     obtain ⟨hRep, hOut, hLen, hMods, hE⟩ := ih (collapseStepExec m layer ctx U B W)
       (SymAnd.collapseStep C L₀.lift (B + 1) B) hStep (hB_ge.trans hB_le_B1)
       (fun l hl => hLs_ok l (List.mem_cons_of_mem layer hl))
-      (fun L' hL' => by
-        obtain ⟨hL'p, hL'le, hL'q⟩ := hLs_deg L' (List.mem_cons_of_mem _ hL')
-        exact ⟨hL'p, hL'le.trans hB_le_B1, fun t => lowDegree_mono hB_le_B1 (hL'q t)⟩)
+      (fun L' hL' => let ⟨hL'p, hL'le, hL'q⟩ := hLs_deg L' (List.mem_cons_of_mem _ hL')
+        ⟨hL'p, hL'le.trans hB_le_B1, fun t => lowDegree_mono hB_le_B1 (hL'q t)⟩)
       hf1 hs1 ((Nat.pow_le_pow_right (by decide) hExp_step).trans hU)
     have hM_le : p ^ (B + 1) ≤ 2 ^ E := h2E p (B + 1) (hpBi.trans Nat.lt_two_pow_self.le)
-      ((show B + 1 ≤ 2 * B by omega).trans (Nat.le_self_pow (pow_ne_zero _ (by decide)) (2 * B)))
+      ((show B + 1 ≤ 2 * B by omega).trans
+        (Nat.le_self_pow (pow_ne_zero _ (by decide)) (2 * B)))
     have hminB1 : min (5 * B ^ 5) U = B₁ :=
       Nat.min_eq_left ((Nat.lt_two_pow_self.le.trans (h2E 2 B₁ h2Bi hB1_le_pow)).trans hU)
     dsimp only
@@ -884,10 +907,9 @@ private theorem restrictAndExpand_spec {n g m ℓ U : ℕ} {ctx : CompileCtx}
           ∀ t ∈ decodeIdxSet n g m ℓ e.1, (slotInput t).isSome := by
       obtain ⟨_, hlt, _⟩ := hW.2 e he
       simp only [List.all_eq_true, decide_eq_true_eq, mem_decodeIdxSet]
-      refine ⟨fun h t ht => (hSlot_mod t).1.1 (h (slotToNat t) ht), fun h a ha => ?_⟩
-      have ht_val := slotToNat_slotEquiv_symm (hlt a ha)
-      rw [← ht_val]
-      exact (hSlot_mod _).1.2 (h _ (ht_val.symm ▸ ha))
+      exact ⟨fun h t ht => (hSlot_mod t).1.1 (h (slotToNat t) ht), fun h a ha =>
+        slotToNat_slotEquiv_symm (hlt a ha) ▸
+          (hSlot_mod _).1.2 (h _ ((slotToNat_slotEquiv_symm (hlt a ha)).symm ▸ ha))⟩
     have hGateSet_eq (e : WGate) (he : e ∈ W) :
         gateSet n ((List.range n).map fun i => e.1.any fun a => decide (a % slotCount n g m = i)) =
           (decodeIdxSet n g m ℓ e.1).biUnion fun t => (slotInput t).toFinset := by
@@ -898,18 +920,18 @@ private theorem restrictAndExpand_spec {n g m ℓ U : ℕ} {ctx : CompileCtx}
       rw [List.getD_eq_getElem _ _ (by simp [i.isLt]), List.getElem_map, List.getElem_range,
         List.any_eq_true]
       simp only [decide_eq_true_eq]
-      refine ⟨fun ⟨a, ha, hmod⟩ => ?_,
+      exact ⟨fun ⟨a, ha, hmod⟩ =>
+          ⟨_, (slotToNat_slotEquiv_symm (hlt a ha)).symm ▸ ha,
+            ((hSlot_mod _).2 i).1 ((slotToNat_slotEquiv_symm (hlt a ha)).symm ▸ hmod)⟩,
         fun ⟨t, ht, hopt⟩ => ⟨slotToNat t, ht, ((hSlot_mod t).2 i).2 hopt⟩⟩
-      have ht_val := slotToNat_slotEquiv_symm (hlt a ha)
-      exact ⟨_, ht_val.symm ▸ ha, ((hSlot_mod _).2 i).1 (ht_val.symm ▸ hmod)⟩
-    have hfilt :
-        ((W.filter fun e => e.1.all fun a => decide (a % slotCount n g m < n)) : Multiset WGate) =
+    rw [← Multiset.map_coe, ← Multiset.coe_bind,
+      show ((W.filter fun e => e.1.all fun a =>
+          decide (a % slotCount n g m < n)) : Multiset WGate) =
         (W : Multiset WGate).filter fun e =>
-          (e.1.all fun a => decide (a % slotCount n g m < n)) = true := by
-      rw [Multiset.filter_coe]
-      simp only [Bool.decide_eq_true]
-    rw [← Multiset.map_coe, ← Multiset.coe_bind, hfilt, Multiset.map_bind, Multiset.bind_filter,
-      Multiset.filter_bind, Multiset.map_bind]
+          (e.1.all fun a => decide (a % slotCount n g m < n)) = true by
+        rw [Multiset.filter_coe]
+        simp only [Bool.decide_eq_true],
+      Multiset.map_bind, Multiset.bind_filter, Multiset.filter_bind, Multiset.map_bind]
     refine Multiset.bind_congr fun e he => ?_
     have he' : e ∈ W := Multiset.mem_coe.1 he
     by_cases hkeep : ∀ t ∈ decodeIdxSet n g m ℓ e.1, (slotInput t).isSome = true
@@ -953,23 +975,26 @@ theorem computableInPolyTime_compileCircuit (d m : ℕ) {α : Type} {encIn : α 
     ComputableInPolyTime
       (fun a => compileCircuit d m (fn a) (fgates a) (fouts a) (fℓ a) (fU a))
       encIn (encProd encSymAndInstance (encList encNat)) := by
-  unfold compileCircuit
+  open ComputableInPolyTime in
   have hctx := computableInPolyTime_buildCtxWithLog m hn hgates hℓ hU
-  have hctx1 := hctx.comp (ComputableInPolyTime.fst encIn encNat)
+  have hctx1 := hctx.comp (fst encIn encNat)
   have houtsU : ComputableInPolyTime
       (fun a => (fouts a).map fun o => min o ((buildCtxWithLog m (fn a) (fgates a) (fℓ a)
         (fU a)).n + (buildCtxWithLog m (fn a) (fgates a) (fℓ a) (fU a)).g))
       encIn (encList encUnary) :=
-    ComputableInPolyTime.mapWithInput houts
-      (binary_min_unary_left' (ComputableInPolyTime.snd _ _)
-        (ComputableInPolyTime.unary_add' (encCompileCtx_n_polyTime hctx1)
-          (encCompileCtx_g_polyTime hctx1)))
-  have hB₀ : ComputableInPolyTime (fun a => min (baseBound m (fℓ a)) (fU a)) encIn encUnary := by
-    polytime [baseBound]
-  have hres := computableInPolyTime_collapseRunExec m (layerSpec d m) hctx hU hB₀
+    mapWithInput houts (binary_min_unary_left' (snd _ _)
+      (unary_add' (encCompileCtx_n_polyTime hctx1) (encCompileCtx_g_polyTime hctx1)))
+  have hres := computableInPolyTime_collapseRunExec m (layerSpec d m) hctx hU
+    (unary_min' (unary_mul' (.const 3)
+      (unary_add' (unary_add' (.const ((m + 1) ^ 2)) hℓ) (.const 1))) hU)
     (computableInPolyTime_initW0 (encCompileCtx_nSeed_polyTime hctx)
       (encCompileCtx_nSlot_polyTime hctx) houtsU)
   exact (computableInPolyTime_restrictAndExpand hctx hU hres.fst').prod hres.snd'
+
+private theorem baseBound_bounds (m ℓ : ℕ) :
+    3 * (m + 1) ^ 2 + 3 * ℓ + 3 ≤ baseBound m ℓ := by
+  rw [baseBound_eq]
+  omega
 
 /-- Degree and slot-cardinality bounds for the lifted Beigel–Tarui tower `towerS`. -/
 theorem towerS_lift_bounds_core {n g : ℕ} (P : Program Unbounded.extSignature n g)
@@ -978,13 +1003,14 @@ theorem towerS_lift_bounds_core {n g : ℕ} (P : Program Unbounded.extSignature 
       L.p.Prime ∧ L.p ≤ baseBound m ℓ ∧
         ∀ t, L.q t ∈ lowDegree ℤ (Seed ℓ × Slot n g m) (baseBound m ℓ)) ∧
     Fintype.card (Seed ℓ × Slot n g m) + 1 ≤ 2 ^ baseBound m ℓ := by
+  have hbb := baseBound_bounds m ℓ
   refine ⟨fun L hL => ?_, (card_seed_slot_lt (m := m) hN).trans_le
-    (Nat.pow_le_pow_right (by decide) (by grind))⟩
+    (Nat.pow_le_pow_right (by decide) (by omega))⟩
   obtain ⟨L₀, hL₀, rfl⟩ := List.mem_map.1 hL
   obtain ⟨hp, hpB, hq⟩ := layer_ok P hm (mem_macroS_of_mem_towerS P hL₀)
   have hm1 : m + 1 ≤ (m + 1) ^ 2 := Nat.le_self_pow two_ne_zero _
-  exact ⟨hp, hpB.trans (by grind),
-    SLayer.lift_mem_lowDegree L₀ fun r s => lowDegree_mono (by grind) (hq r s)⟩
+  exact ⟨hp, hpB.trans (by omega),
+    SLayer.lift_mem_lowDegree L₀ fun r s => lowDegree_mono (by omega) (hq r s)⟩
 
 /-- Unified specification for `compileCircuit`: whenever `n + C.size < 2 ^ ℓ`,
 `(topMulti ℓ C.outputs).size ≤ 2 ^ baseBound m ℓ`, and `2 ^ budgetExpOf d m ℓ ≤ U`,
@@ -1009,19 +1035,22 @@ theorem compileCircuit_spec (d : ℕ) {m n k ℓ U : ℕ} (hm : 0 < m)
     res.2.length ≤ d * (m + 2) ∧
     ∀ M' ∈ res.2, M' ≤ 2 ^ budgetExpOf d m ℓ := by
   intro B₀ res
-  have h2w_U : 2 ^ (2 * ℓ + 2) ≤ U :=
-    (Nat.pow_le_pow_right (by decide) (by grind : 2 * ℓ + 2 ≤ budgetExpOf d m ℓ)).trans hU
+  have hbb : 3 * (m + 1) ^ 2 + 3 * ℓ + 3 ≤ B₀ := baseBound_bounds m ℓ
+  have h2w_U : 2 ^ (2 * ℓ + 2) ≤ U := (Nat.pow_le_pow_right (by decide)
+    ((by omega : 2 * ℓ + 2 ≤ B₀ + 2).trans (baseBound_add_two_le_budgetExpOf d m ℓ))).trans hU
   set ctx := buildCtxWithLog m n C.code.1 ℓ U
   have hctx : CtxValid C.program m ℓ ctx := ctxValid_buildCtxWithLog C h2w_U
   obtain ⟨hLs_tower, hT⟩ := towerS_lift_bounds_core C.program d hm hN
-  have hf : (topMulti (m := m) ℓ C.outputs).fanIn ≤ B₀ := by grind
+  have hf : (topMulti (m := m) ℓ C.outputs).fanIn ≤ B₀ :=
+    (fanIn_topMulti_le _ _).trans (by omega)
   have hLs_len := length_layerSpec_le d m
   have hPow_len : (2 * B₀) ^ 5 ^ (layerSpec d m).length ≤ (2 * B₀) ^ 5 ^ (d * (m + 2)) :=
-    Nat.pow_le_pow_right (by grind) (Nat.pow_le_pow_right (by decide) hLs_len)
+    Nat.pow_le_pow_right (by omega) (Nat.pow_le_pow_right (by decide) hLs_len)
   have hU_ge : 2 ^ ((B₀ + 2) * (2 * B₀) ^ 5 ^ (layerSpec d m).length) ≤ U :=
     (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ hPow_len)).trans hU
   have hB₀_U : B₀ ≤ U :=
-    (by grind : B₀ ≤ budgetExpOf d m ℓ).trans (Nat.lt_two_pow_self.le.trans hU)
+    ((Nat.le_add_right B₀ 2).trans (baseBound_add_two_le_budgetExpOf d m ℓ)).trans
+      (Nat.lt_two_pow_self.le.trans hU)
   set W₀ := initW0 ctx.nSeed ctx.nSlot (C.code.2.map fun o => min o (ctx.n + ctx.g))
   have hW₀ : WListRep n C.size m ℓ W₀ (topMulti (m := m) ℓ C.outputs) := by
     rw [show W₀ = initW0 (2 ^ (2 * ℓ + 2)) (slotCount n C.size m)
@@ -1031,17 +1060,17 @@ theorem compileCircuit_spec (d : ℕ) {m n k ℓ U : ℕ} (hm : 0 < m)
           congrArg (initW0 ctx.nSeed ctx.nSlot) (map_min_ofFn_toNat C.outputs)]
     exact wListRep_initW0 C.outputs
   have hLs_ok : ∀ layer ∈ layerSpec d m, (layer.getD 2).Prime ∧ layer.getD 2 ≤ B₀ := fun l hl => by
-    obtain ⟨hp, hpB, _⟩ := hLs_tower _ (List.mem_map_of_mem <| by
-      rw [← layersOfSpec_layerSpec]
-      exact List.mem_map_of_mem hl)
-    cases l <;> exact ⟨hp, hpB⟩
+    have hl' : layerOfOpt C.program m ℓ l ∈ towerS C.program m ℓ d := by
+      rw [← layersOfSpec_layerSpec C.program m ℓ d]
+      exact List.mem_map_of_mem hl
+    obtain ⟨hp, hpB, _⟩ := hLs_tower _ (List.mem_map_of_mem hl')
+    rw [layerOfOpt_p] at hp hpB
+    exact ⟨hp, hpB⟩
   obtain ⟨hRep, hOut, hLen, hMods, hE⟩ := collapseRunExec_spec hm C.program hctx (layerSpec d m)
     W₀ (topMulti (m := m) ℓ C.outputs) hW₀ le_rfl hLs_ok
     (by rwa [layersOfSpec_layerSpec]) hT hf hs hU_ge
   rw [layersOfSpec_layerSpec] at hRep hOut
-  obtain ⟨hinst_len, hinst_gates⟩ := restrictAndExpand_spec hctx.hn hctx.hnSlot _
-    (SymAnd.collapseRun (topMulti (m := m) ℓ C.outputs)
-      ((towerS C.program m ℓ d).map SLayer.lift) B₀) hRep hE
+  obtain ⟨hinst_len, hinst_gates⟩ := restrictAndExpand_spec hctx.hn hctx.hnSlot _ _ hRep hE
   have hPow_t : (2 * B₀) ^ 5 ^ ((towerS C.program m ℓ d).map SLayer.lift).length ≤
       (2 * B₀) ^ 5 ^ (d * (m + 2)) := by
     simpa only [List.length_map, length_towerS, ← length_layerSpec] using hPow_len
@@ -1052,14 +1081,13 @@ theorem compileCircuit_spec (d : ℕ) {m n k ℓ U : ℕ} (hm : 0 < m)
       (Nat.mul_le_mul_left _ hPow_len))⟩
   · have h1 := congrArg Multiset.card hinst_gates
     simp only [Multiset.coe_card, List.length_map] at h1
-    rw [h1]
-    exact (SymAnd.size_restrict_le _ _).trans
+    exact h1.le.trans ((SymAnd.size_restrict_le _ _).trans
       ((SymAnd.size_collapseRun_le _ _ hLs_tower hT hf hs).trans
-        (Nat.pow_le_pow_right (by decide) hPow_t))
-  · have hmem : gateSet n g' ∈
-        ((SymAnd.collapseRun (topMulti (m := m) ℓ C.outputs)
-          ((towerS C.program m ℓ d).map SLayer.lift) B₀).restrict slotInput).gates :=
-      hinst_gates ▸ Multiset.mem_map_of_mem _ (Multiset.mem_coe.2 hg')
+        (Nat.pow_le_pow_right (by decide) hPow_t)))
+  · have hmem : gateSet n g' ∈ (((topMulti ℓ C.outputs).collapseRun
+        ((towerS C.program m ℓ d).map SLayer.lift) B₀).restrict slotInput).gates := by
+      rw [← hinst_gates]
+      exact Multiset.mem_coe.2 (List.mem_map_of_mem hg')
     exact (SymAnd.card_le_fanIn hmem).trans
       ((SymAnd.fanIn_restrict_le _ _).trans
         ((SymAnd.fanIn_collapseRun_le _ _ hLs_tower hT hf hs).trans hPow_t))

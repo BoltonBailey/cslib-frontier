@@ -29,16 +29,12 @@ import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Reduction
 import CslibFrontier.Computability.Complexity.CookLevin.Witness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Non-composing witness verification and hard-formula transfer for `ACC⁰ ∘ THR`
@@ -154,15 +150,20 @@ private theorem badClauseDeMorganFn_delimit {H : Set (List Bool)}
 private theorem computableInPolyTime_badClauseDeMorganFn {H : Set (List Bool)}
     (R : CookLevin.Quasilinear.PolySuccinctReduction H) :
     ComputableInPolyTime (badClauseDeMorganFn R) encBits encBool := by
-  have hdec := decGatesOutput.computableInPolyTime
-  have hcl := R.clause_polyTime
-  have hr := R.variableBits_polyTime
-  have hbw := @Cslib.Complexity.binaryWord_polyTime
-  have hbv : ComputableInPolyTime Cslib.BitString.binaryValue encBits encNat := by fun_prop
-  have hu := ComputableInPolyTime.undelimit
-  have hd := ComputableInPolyTime.dropDelimited
-  have hev := @computableInPolyTime_evalOutput
-  realize_ppt [badClauseDeMorganFn]
+  open ComputableInPolyTime in
+  have hx := ComputableInPolyTime.undelimit.comp ComputableInPolyTime.undelimit
+  have hgo := decGatesOutput.computableInPolyTime.comp
+    (ComputableInPolyTime.dropDelimited.comp ComputableInPolyTime.undelimit)
+  have hcl := R.clause_polyTime.comp
+    (hx.prod (bitsBinaryValue.comp ComputableInPolyTime.dropDelimited))
+  have hp1 := fst encBits (encProd encNat encBool)
+  have hp2 := snd encBits (encProd encNat encBool)
+  exact bool_not.comp (anyWithInput hcl
+    ((computableInPolyTime_evalOutput
+      (Cslib.Complexity.binaryWord_polyTime (R.variableBits_polyTime.comp (hx.comp hp1))
+        ((fst encNat encBool).comp hp2))
+      ((fst _ _).comp (hgo.comp hp1)) ((snd _ _).comp (hgo.comp hp1))).beq
+      ((snd encNat encBool).comp hp2)))
 
 /-! ### 3. Non-composing `ACC⁰ ∘ THR` check circuit and raw code combinators -/
 
@@ -178,7 +179,8 @@ private theorem eval_projLTF (a : ℕ) (t : Fin a) (x : BitString a) :
       ∑ j : Fin a, if j = t then (if x j then (1 : ℤ) else 0) else 0 from
       Finset.sum_congr rfl fun j _ => by cases x j <;> simp [projLTF],
     Finset.sum_ite_eq']
-  cases x t <;> simp [projLTF]
+  simp only [Finset.mem_univ, ↓reduceIte, projLTF]
+  cases x t <;> decide
 
 /-- Append the `a` live input bits after the `P` outputs of `E : AccThrCircuit a P` using `a`
 unit-weight projection threshold gates at the bottom and zero extra top depth. -/
@@ -193,12 +195,8 @@ private theorem eval_accThrWithInputs {a P : ℕ} (E : AccThrCircuit a P) (m : �
     (accThrWithInputs E).eval m x = Fin.append (E.eval m x) x := by
   simp only [AccThrCircuit.eval, accThrWithInputs, Circuit.eval_append, Circuit.eval_comp,
     Circuit.eval_wiring]
-  congr 1
-  · congr 1
-    funext j
-    simp [Fin.append_left]
-  · funext t
-    simp [Fin.append_right, eval_projLTF]
+  exact congrArg₂ Fin.append (congrArg _ (funext fun j => by simp [Fin.append_left]))
+    (funext fun t => by simp [Fin.append_right, eval_projLTF])
 
 private theorem topDepth_accThrWithInputs_le {a P : ℕ} (E : AccThrCircuit a P) :
     (accThrWithInputs E).topDepth ≤ E.topDepth := by
@@ -232,13 +230,9 @@ private theorem eval_accThrCheckCircuit {K a : ℕ} (m : ℕ) (G : AccThrCircuit
         Fin.append (fun p : Fin P => G.eval m (Fin.append (bits p) i) 0) i ⟨v, h⟩ else false) := by
   rw [accThrCheckCircuit, AccThrCircuit.eval_compTop, Unbounded.eval_cnfCheck m (P + a) Φ hΦ,
     eval_accThrWithInputs]
-  congr 2
-  funext v
-  split_ifs with hv
-  · congr 1
-    funext p
-    exact G.eval_evalTable P bits m i p
-  · rfl
+  exact congrArg (fun f => !Φ.eval f) (funext fun v => dite_congr rfl (fun _ =>
+    congrArg (fun f => Fin.append f i _) (funext fun p => G.eval_evalTable P bits m i p))
+    fun _ => rfl)
 
 private theorem not_mem_AccThrSAT_accThrCheckCircuit_iff {K a : ℕ} (m : ℕ)
     (G : AccThrCircuit (K + a) 1) (P : ℕ) (bits : Fin P → BitString K) (Φ : CNF ℕ)
@@ -277,13 +271,11 @@ private theorem padToAccThr_mem_AccThrSAT_iff {a : ℕ} (m : ℕ) (C : AccThrCir
     (h : a ≤ N) :
     (⟨N, padToAccThr C N⟩ ∈ AccThrSAT m) ↔ ⟨a, C⟩ ∈ AccThrSAT m := by
   simp only [AccThrSAT, Set.mem_ofPred_eq, eval_padToAccThr C N h]
-  refine ⟨fun ⟨x, hx⟩ => ⟨fun i => x (Fin.castLE h i), hx⟩, fun ⟨y, hy⟩ => ?_⟩
-  refine ⟨fun i => if hi : i.val < a then y ⟨i.val, hi⟩ else false, ?_⟩
-  have hfun : (fun i : Fin a =>
-      if hi : (Fin.castLE h i).val < a then y ⟨(Fin.castLE h i).val, hi⟩ else false) = y := by
-    funext i
-    simp [i.isLt]
-  simpa only [hfun] using hy
+  refine ⟨fun ⟨x, hx⟩ => ⟨fun i => x (Fin.castLE h i), hx⟩,
+    fun ⟨y, hy⟩ => ⟨fun i => if hi : i.val < a then y ⟨i.val, hi⟩ else false, ?_⟩⟩
+  simpa only [show (fun i : Fin a =>
+      if hi : (Fin.castLE h i).val < a then y ⟨(Fin.castLE h i).val, hi⟩ else false) = y from
+    funext fun i => by simp [i.isLt]] using hy
 
 /-- Constant-`true` `AccThrCircuit` on `n` inputs (`topDepth = 0`, always satisfiable). -/
 private def constTrueAccThr (n : ℕ) : AccThrCircuit n 1 where
@@ -312,13 +304,12 @@ private theorem code_hardwirePrefix_intLTF {k n : ℕ} (p : BitString k) (g : In
   let f : ℕ → ℤ := fun i =>
     if (List.ofFn p).getD i false then (List.ofFn g.weights).getD i 0 else 0
   have h1 : (∑ i : Fin k, if p i then g.weights (Fin.castAdd n i) else 0) =
-      ∑ i : Fin k, f i.val := by
-    refine Finset.sum_congr rfl fun i _ => ?_
+      ∑ i : Fin k, f i.val := Finset.sum_congr rfl fun i _ => by
     simp only [f, List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.isLt,
       show i.val < k + n by omega, ↓reduceDIte, Option.getD_some]
     rfl
-  rw [h1, Fin.sum_univ_eq_sum_range f k, ← show (List.range k).toFinset = Finset.range k by
-      ext; simp, List.sum_toFinset f List.nodup_range]
+  rw [h1, Fin.sum_univ_eq_sum_range f k, ← List.toFinset_range,
+    List.sum_toFinset f List.nodup_range]
 
 private def evalTableAccThrCode (G : AccThrCode) (bits : List (List Bool)) : AccThrCode :=
   let P := bits.length
@@ -337,21 +328,17 @@ private theorem code_evalTableAccThr {k n P : ℕ} (G : AccThrCircuit (k + n) 1)
   refine ⟨?_, ?_⟩
   · rw [← List.flatMap_ofFn_prod (f := fun (a : Fin P) (j : Fin G.bottomCount) =>
         ((G.bottom j).hardwirePrefix (bits a)).code),
-      show (List.ofFn fun p : Fin P => List.ofFn (bits p)) =
-        (List.finRange P).map (fun p => List.ofFn (bits p)) from List.ofFn_eq_map,
-      List.flatMap_map]
+      List.ofFn_eq_map (f := fun p : Fin P => List.ofFn (bits p)), List.flatMap_map]
     refine List.flatMap_congr fun a _ => ?_
     simp only [List.ofFn_eq_map, List.map_map]
-    refine List.map_congr_left fun j _ => ?_
-    rw [Function.comp_apply, ← List.ofFn_eq_map]
-    exact code_hardwirePrefix_intLTF (bits a) (G.bottom j)
+    exact List.map_congr_left fun j _ => by
+      rw [Function.comp_apply, ← List.ofFn_eq_map]
+      exact code_hardwirePrefix_intLTF (bits a) (G.bottom j)
   · rw [Circuit.code_pi]
-    congr 1
-    refine List.ext_getElem (by simp) fun a _ _ => ?_
+    refine congrArg _ (List.ext_getElem (by simp) fun a _ _ => ?_)
     simp only [List.getElem_ofFn, List.getElem_map, List.getElem_range, Circuit.code_comp]
-    congr 1
-    exact Circuit.code_wiring_eq_map fun j => by
-      simp [finProdFinEquiv, Nat.mul_comm, Nat.add_comm]
+    exact congrArg _ (Circuit.code_wiring_eq_map fun j => by
+      simp [finProdFinEquiv, Nat.mul_comm, Nat.add_comm])
 
 private def projLTFCode (a t : ℕ) : IntLTFCode :=
   ⟨(List.range a).map fun j => if j = t then (1 : ℤ) else 0, 1⟩
@@ -416,56 +403,63 @@ private theorem code_padToAccThr {a : ℕ} (C : AccThrCircuit a 1) (N : ℕ) (h 
 private theorem computableInPolyTime_hardwireIntLTFCode :
     ComputableInPolyTime (fun p : List Bool × IntLTFCode => hardwireIntLTFCode p.1 p.2)
       (encProd encBits encIntLTFCode) encIntLTFCode := by
-  have hdrop : ComputableInPolyTime (fun p : List Bool × IntLTFCode => p.2.weights.drop p.1.length)
-      (encProd encBits encIntLTFCode) (encList encIntBin) := by polytime
-  have hsum : ComputableInPolyTime
-      (fun p : List Bool × IntLTFCode =>
-        ((List.range p.1.length).map fun i =>
-          if p.1.getD i false then p.2.weights.getD i 0 else 0).sum)
-      (encProd encBits encIntLTFCode) encIntBin := by
-    have := ComputableInPolyTime.intBin_sum
-    realize_ppt
-  have hth : ComputableInPolyTime
-      (fun p : List Bool × IntLTFCode =>
-        p.2.threshold - ((List.range p.1.length).map fun i =>
-          if p.1.getD i false then p.2.weights.getD i 0 else 0).sum)
-      (encProd encBits encIntLTFCode) encIntBin :=
-    ComputableInPolyTime.intBin_sub' (by fun_prop) hsum
-  realize_ppt [hardwireIntLTFCode]
+  open ComputableInPolyTime in
+  have hb := fst encBits encIntLTFCode
+  have hg := snd encBits encIntLTFCode
+  have hw := encIntLTFCode_weights_polyTime hg
+  have hlen := length_bits.comp hb
+  have hp1 := fst (encProd encBits encIntLTFCode) encUnary
+  exact encIntLTFCode_mk_polyTime (listDropWithInput hw hlen)
+    (intBin_sub' (encIntLTFCode_threshold_polyTime hg)
+      (intBin_sum.comp (mapWithInput (range.comp hlen)
+        (ite (bitsGetDWithInput (hb.comp hp1) (snd _ _) false)
+          (listGetDWithInput (hw.comp hp1) (snd _ _) 0) (const 0)))))
 
 private theorem computableInPolyTime_evalTableAccThrCode :
     ComputableInPolyTime (fun p : AccThrCode × List (List Bool) => evalTableAccThrCode p.1 p.2)
       (encProd encAccThrCode (encList encBits)) encAccThrCode := by
-  have := computableInPolyTime_hardwireIntLTFCode
-  realize_ppt [evalTableAccThrCode]
+  open ComputableInPolyTime in
+  let encP := encProd encAccThrCode (encList encBits)
+  have hG := fst encAccThrCode (encList encBits)
+  have hbits := snd encAccThrCode (encList encBits)
+  have hb := length_list' (encAccThrCode_bottom_polyTime hG)
+  have hPb := unary_to_binary.comp (unary_mul' (length_list' hbits) hb)
+  have ha1 := fst encP encUnary
+  exact encAccThrCode_mk_polyTime
+    (flatMapWithInput hbits (mapWithInput (encAccThrCode_bottom_polyTime (hG.comp (fst _ _)))
+      (computableInPolyTime_hardwireIntLTFCode.comp
+        (((snd encP encBits).comp (fst _ _)).prod (snd _ _)))))
+    (Circuit.computableInPolyTime_appendCodes hPb (mapWithInput (range.comp (length_list' hbits))
+      (Circuit.computableInPolyTime_compCode (hPb.comp ha1)
+        (encAccThrCode_top_polyTime (hG.comp ha1))
+        ((const (encOut := encList (Circuit.encGate Unbounded.encExtOp)) []).prod
+          ((mapWithInput (range.comp (hb.comp ha1))
+            (unary_add'
+              (unary_mul' ((snd encP encUnary).comp (fst _ _)) (hb.comp (ha1.comp (fst _ _))))
+              (snd _ _))).reencodeList unary_to_binary)))))
 
 private theorem computableInPolyTime_accThrWithInputsCode :
     ComputableInPolyTime (fun p : ℕ × AccThrCode => accThrWithInputsCode p.1 p.2)
       (encProd encUnary encAccThrCode) encAccThrCode := by
-  have hnil := ComputableInPolyTime.const (encIn := encProd encUnary encAccThrCode)
-    (encOut := encList (encProd Unbounded.encExtOp (encList encNat)))
-    ([] : List (Unbounded.ExtOp × List ℕ))
-  have h1 : ComputableInPolyTime
-      (fun p : ℕ × AccThrCode => (([] : List (Unbounded.ExtOp × List ℕ)),
-        List.range p.2.bottom.length))
-      (encProd encUnary encAccThrCode) (Circuit.encCode Unbounded.encExtOp) :=
-    hnil.prod ((ComputableInPolyTime.range.comp (by realize_ppt)).reencodeList .unary_to_binary)
-  have h2 : ComputableInPolyTime
-      (fun p : ℕ × AccThrCode => (([] : List (Unbounded.ExtOp × List ℕ)),
-        (List.range p.1).map fun t => p.2.bottom.length + t))
-      (encProd encUnary encAccThrCode) (Circuit.encCode Unbounded.encExtOp) :=
-    hnil.prod ((by realize_ppt : ComputableInPolyTime
-      (fun p : ℕ × AccThrCode => (List.range p.1).map fun t => p.2.bottom.length + t)
-      (encProd encUnary encAccThrCode) (encList encUnary)).reencodeList .unary_to_binary)
-  have hna : ComputableInPolyTime (fun p : ℕ × AccThrCode => p.2.bottom.length + p.1)
-      (encProd encUnary encAccThrCode) encNat := by realize_ppt
-  have htop := Circuit.computableInPolyTime_appendCode hna
-    (Circuit.computableInPolyTime_compCode hna
-      (by fun_prop : ComputableInPolyTime (fun p : ℕ × AccThrCode => p.2.top)
-        (encProd encUnary encAccThrCode) (Circuit.encCode Unbounded.encExtOp)) h1) h2
-  exact ((by realize_ppt [projLTFCode] : ComputableInPolyTime
-    (fun p : ℕ × AccThrCode => p.2.bottom ++ (List.range p.1).map (projLTFCode p.1))
-    (encProd encUnary encAccThrCode) (encList encIntLTFCode)).prod htop).of_enc_eq fun _ => rfl
+  open ComputableInPolyTime in
+  have ha := fst encUnary encAccThrCode
+  have hbot := encAccThrCode_bottom_polyTime (snd encUnary encAccThrCode)
+  have hb := length_list' hbot
+  have hna := unary_to_binary.comp (unary_add' hb ha)
+  have hnil := const (encIn := encProd encUnary encAccThrCode)
+    (encOut := encList (Circuit.encGate Unbounded.encExtOp)) []
+  exact encAccThrCode_mk_polyTime
+    ((listAppend encIntLTFCode).comp (hbot.prod (mapWithInput (range.comp ha)
+      (encIntLTFCode_mk_polyTime (mapWithInput (range.comp (ha.comp (fst _ _)))
+        (ite_decide (decide_eq' (snd _ _)
+            ((snd (encProd encUnary encAccThrCode) encUnary).comp (fst _ _)))
+          (const 1) (const 0))) (const 1)))))
+    (Circuit.computableInPolyTime_appendCode hna
+      (Circuit.computableInPolyTime_compCode hna
+        (encAccThrCode_top_polyTime (snd encUnary encAccThrCode))
+        (hnil.prod ((range.comp hb).reencodeList unary_to_binary)))
+      (hnil.prod ((mapWithInput (range.comp ha)
+        (unary_add' (hb.comp (fst _ _)) (snd _ _))).reencodeList unary_to_binary)))
 
 private theorem computableInPolyTime_accThrCheckCode :
     ComputableInPolyTime
@@ -473,15 +467,33 @@ private theorem computableInPolyTime_accThrCheckCode :
         accThrCheckCode p.1.1 p.1.2 p.2.1 p.2.2)
       (encProd (encProd encUnary encAccThrCode) (encProd (encList encBits) encCNF))
       encAccThrCode := by
-  have := computableInPolyTime_evalTableAccThrCode
-  have := computableInPolyTime_accThrWithInputsCode
-  have := @Unbounded.computableInPolyTime_cnfCheckCode
-  realize_ppt [accThrCheckCode]
+  open ComputableInPolyTime in
+  have hp1 := fst (encProd encUnary encAccThrCode) (encProd (encList encBits) encCNF)
+  have hp2 := snd (encProd encUnary encAccThrCode) (encProd (encList encBits) encCNF)
+  have ha := (fst encUnary encAccThrCode).comp hp1
+  have hbits := (fst (encList encBits) encCNF).comp hp2
+  have hE := computableInPolyTime_accThrWithInputsCode.comp
+    (ha.prod (computableInPolyTime_evalTableAccThrCode.comp
+      (((snd encUnary encAccThrCode).comp hp1).prod hbits)))
+  exact encAccThrCode_mk_polyTime (encAccThrCode_bottom_polyTime hE)
+    (Circuit.computableInPolyTime_compCode
+      (unary_to_binary.comp (length_list' (encAccThrCode_bottom_polyTime hE)))
+      (Unbounded.computableInPolyTime_cnfCheckCode
+        (unary_to_binary.comp (unary_add' (length_list' hbits) ha))
+        ((snd (encList encBits) encCNF).comp hp2)) (encAccThrCode_top_polyTime hE))
 
 private theorem computableInPolyTime_padToAccThrCode :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × AccThrCode => padToAccThrCode p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnary) encAccThrCode) encAccThrCode := by
-  realize_ppt [padToAccThrCode]
+  open ComputableInPolyTime in
+  have hp1 := fst (encProd encUnary encUnary) encAccThrCode
+  have hc := snd (encProd encUnary encUnary) encAccThrCode
+  exact encAccThrCode_mk_polyTime (mapWithInput (encAccThrCode_bottom_polyTime hc)
+    (encIntLTFCode_mk_polyTime ((listAppend encIntBin).comp
+      ((encIntLTFCode_weights_polyTime (snd _ _)).prod
+        (replicate ((unary_sub' ((snd _ _).comp hp1) ((fst _ _).comp hp1)).comp (fst _ _))
+          (const 0))))
+      (encIntLTFCode_threshold_polyTime (snd _ _)))) (encAccThrCode_top_polyTime hc)
 
 private theorem computableInPolyTime_accThrCircuit_code :
     ComputableInPolyTime (fun c : Σ k, AccThrCircuit k 1 => c.2.code)
@@ -556,65 +568,63 @@ private theorem computableInPolyTime_decodeAccThrWitness {α : Type} {enc : α �
       (fun a : α => (decodeAccThrWitness d (n a) (w a)).map
         fun G => (⟨n a, G⟩ : Σ k, AccThrCircuit k 1))
       enc (encSilentOption (encAccThrCircuit 1)) := by
+  open ComputableInPolyTime in
   let dec (a : α) := decAccThrCode.decode (undelimit (w a))
   have hu : ComputableInPolyTime (fun a : α => undelimit (w a)) enc encBits :=
     ComputableInPolyTime.undelimit.comp hw
   have hc : ComputableInPolyTime dec enc encAccThrCode := decAccThrCode.computableInPolyTime.comp hu
+  have hbot := encAccThrCode_bottom_polyTime hc
+  have htop := encAccThrCode_top_polyTime hc
   have hcan : ComputableInPolyTime
       (fun a : α => decide (encAccThrCode (dec a) = undelimit (w a))) enc encBool :=
-    ComputableInPolyTime.decide_eq' (hc.of_enc_eq (encD := encBits) fun _ => rfl) hu
-  have hck := Circuits.computableInPolyTime_codeCheck Unbounded.computableInPolyTime_extArity
-    (by polytime : ComputableInPolyTime (fun a : α => (dec a).bottom.length) enc encUnary)
-    (by fun_prop : ComputableInPolyTime (fun a : α => (dec a).top.1) enc
-      (encList (encProd Unbounded.encExtOp (encList encNat))))
-  have hvalid : ComputableInPolyTime
-      (fun a : α => decide (encAccThrCode (dec a) = undelimit (w a)) &&
-        ((dec a).bottom.all (fun g => decide (g.weights.length = n a)) &&
-          codeCheck Unbounded.extSignature (dec a).bottom.length (dec a).top.1 &&
-          decide ((dec a).top.2.length = 1) &&
-          decide ((dec a).top.2.getD 0 0 < (dec a).bottom.length + (dec a).top.1.length)))
-      enc encBool := by realize_ppt
+    decide_eq' (hc.of_enc_eq (encD := encBits) fun _ => rfl) hu
   let rawOpt (a : α) : Option (Σ k, AccThrCircuit k 1) :=
     if encAccThrCode (dec a) = undelimit (w a) then
       (AccThrCircuit.ofCode (n a) 1 (dec a)).map fun G => ⟨n a, G⟩
     else none
-  have hraw : ComputableInPolyTime rawOpt enc (encSilentOption (encAccThrCircuit 1)) := by
-    refine (hvalid.ite
-      ((ComputableInPolyTime.optionSome (encProd encUnary encAccThrCode)).comp (hn.prod hc))
-      (.const none)).of_enc_eq fun a => ?_
-    dsimp only [rawOpt, Function.comp_apply]
-    by_cases hcanp : encAccThrCode (dec a) = undelimit (w a)
-    · have hval := Bool.eq_iff_iff.mpr (isSome_ofCode_accThr_iff (n := n a) (dec a))
-      simp only [hcanp, ↓reduceIte, decide_true, Bool.true_and, ← hval]
-      rcases hof : AccThrCircuit.ofCode (n a) 1 (dec a) with _ | G
-      · simp
-      · simp [encAccThrCircuit_apply, AccThrCircuit.code_of_ofCode_eq_some hof, dec]
-    · simp only [hcanp, ↓reduceIte, decide_false, Bool.false_and, Bool.false_eq_true,
-        encSilentOption_none]
-  have htopCirc : ComputableInPolyTime
-      (fun c : Σ k, AccThrCircuit k 1 =>
-        (⟨c.2.bottomCount, c.2.top⟩ : Σ k, Circuit Unbounded.extSignature k 1))
-      (encAccThrCircuit 1) (Unbounded.encExtCircuit 1) := by
-    have := computableInPolyTime_accThrCircuit_code
-    exact (by polytime : ComputableInPolyTime
-      (fun c : Σ k, AccThrCircuit k 1 => (c.2.code.bottom.length, c.2.code.top))
-      (encAccThrCircuit 1) (encProd encUnary (Circuit.encCode Unbounded.encExtOp))).of_enc_eq
-      fun c => by simp [Unbounded.encExtCircuit, Circuit.encCircuit_apply, AccThrCircuit.code]
+  have hraw : ComputableInPolyTime rawOpt enc (encSilentOption (encAccThrCircuit 1)) :=
+    ((bool_and' hcan
+      (bool_and' (bool_and' (bool_and'
+        (allWith (decide_eq' (length_list' (encIntLTFCode_weights_polyTime (snd _ _))) (fst _ _))
+            hn hbot)
+        (Circuits.computableInPolyTime_codeCheck Unbounded.computableInPolyTime_extArity
+          (length_list' hbot) ((fst _ _).comp htop)))
+        (decide_eq' (length_list' ((snd _ _).comp htop)) (const 1)))
+        (binary_lt' (listGetDWithInput ((snd _ _).comp htop) (const 0) 0)
+          (unary_to_binary.comp
+            (unary_add' (length_list' hbot) (length_list' ((fst _ _).comp htop))))))).ite
+      ((optionSome (encProd encUnary encAccThrCode)).comp (hn.prod hc)) (const none)).of_enc_eq
+      fun a => by
+        dsimp only [rawOpt, Function.comp_apply]
+        by_cases hcanp : encAccThrCode (dec a) = undelimit (w a)
+        · have hval := Bool.eq_iff_iff.mpr (isSome_ofCode_accThr_iff (n := n a) (dec a))
+          simp only [hcanp, ↓reduceIte, decide_true, Bool.true_and, ← hval]
+          rcases hof : AccThrCircuit.ofCode (n a) 1 (dec a) with _ | G
+          · simp
+          · simp [encAccThrCircuit_apply, AccThrCircuit.code_of_ofCode_eq_some hof, dec]
+        · simp only [hcanp, ↓reduceIte, decide_false, Bool.false_and, Bool.false_eq_true,
+            encSilentOption_none]
   have hdepth : ComputableInPolyTime (fun c : Σ k, AccThrCircuit k 1 => c.2.topDepth)
       (encAccThrCircuit 1) encUnary :=
     (Circuit.computableInPolyTime_circuitDepth (σ := Unbounded.extSignature)
-      Unbounded.encExtOp 1).comp htopCirc
-  have helim : ComputableInPolyTime
-      (fun a : α => (rawOpt a).elim none fun c =>
-        if decide (c.2.topDepth ≤ d) then some c else none)
-      enc (encSilentOption (encAccThrCircuit 1)) := by realize_ppt
-  refine helim.of_enc_eq fun a => congrArg (encSilentOption (encAccThrCircuit 1)) ?_
+      Unbounded.encExtOp 1).comp ((((length_list _).comp
+        (encAccThrCode_bottom_polyTime computableInPolyTime_accThrCircuit_code)).prod
+        (encAccThrCode_top_polyTime computableInPolyTime_accThrCircuit_code)).of_enc_eq
+        (g := fun c : Σ k, AccThrCircuit k 1 =>
+          (⟨c.2.bottomCount, c.2.top⟩ : Σ k, Circuit Unbounded.extSignature k 1))
+        fun c => by simp [Circuit.encCircuit_apply, AccThrCircuit.code])
+  refine (optionElimWithInput (body := fun _ c => if c.2.topDepth ≤ d then some c else none)
+    hraw (const none)
+    (ite_decide (unary_le' (hdepth.comp (snd enc (encAccThrCircuit 1))) (const d))
+      ((optionSome (encAccThrCircuit 1)).comp (snd enc (encAccThrCircuit 1)))
+      (const none))).of_enc_eq
+    fun a => congrArg (encSilentOption (encAccThrCircuit 1)) ?_
   dsimp only [rawOpt, decodeAccThrWitness, dec]
   split_ifs with hcanp
   · cases AccThrCircuit.ofCode (n a) 1 (decAccThrCode.decode (undelimit (w a))) with
     | none => rfl
     | some G =>
-      simp only [Option.map_some, Option.elim_some, decide_eq_true_eq]
+      simp only [Option.map_some, Option.elim_some]
       split_ifs <;> rfl
   · rfl
 
@@ -886,63 +896,107 @@ private theorem thrCheckCircuit_complete (m : ℕ) {f : List Bool → Bool} {K :
 
 private theorem computableInPolyTime_thrWordLen :
     ComputableInPolyTime (fun p : List Bool × ℕ => thrWordLen p.1 p.2)
-      (encProd encBits encUnary) encUnary := by realize_ppt [thrWordLen]
+      (encProd encBits encUnary) encUnary :=
+  ComputableInPolyTime.unary_add'
+    (ComputableInPolyTime.unary_add'
+      (ComputableInPolyTime.unary_mul' (.const 2)
+        (ComputableInPolyTime.length_bits.comp (.fst _ _)))
+      (.const 1))
+    (.snd _ _)
 
 private theorem computableInPolyTime_thrSteps :
     ComputableInPolyTime (fun p : List Bool × ℕ => thrSteps cT dT p.1 p.2)
-      (encProd encBits encUnary) encUnary := by
-  have := computableInPolyTime_thrWordLen
-  realize_ppt [thrSteps]
+      (encProd encBits encUnary) encUnary :=
+  ComputableInPolyTime.unary_mul' (.const cT)
+    ((ComputableInPolyTime.unary_pow dT).comp
+      (ComputableInPolyTime.unary_add' computableInPolyTime_thrWordLen (.const 1)))
 
 private theorem computableInPolyTime_thrWidth :
     ComputableInPolyTime (fun p : List Bool × ℕ => thrWidth cT dT cI p.1 p.2)
-      (encProd encBits encUnary) encUnary := by
-  have := computableInPolyTime_thrWordLen
-  have := computableInPolyTime_thrSteps cT dT
-  realize_ppt [thrWidth]
+      (encProd encBits encUnary) encUnary :=
+  ComputableInPolyTime.unary_mul' (.const cI)
+    ((ComputableInPolyTime.unary_pow cI).comp
+      (ComputableInPolyTime.unary_add'
+        (ComputableInPolyTime.unary_add'
+          (ComputableInPolyTime.unary_add' computableInPolyTime_thrWordLen
+            computableInPolyTime_thrWordLen)
+          (computableInPolyTime_thrSteps cT dT))
+        (.const 1)))
 
 private theorem computableInPolyTime_thrVarBits :
     ComputableInPolyTime (fun p : List Bool × ℕ => thrVarBits cT dT cI p.1 p.2)
-      (encProd encBits encUnary) encUnary := by
-  have := computableInPolyTime_thrWidth cT dT cI
-  have := ComputableInPolyTime.unary_log_two
-  realize_ppt [thrVarBits]
+      (encProd encBits encUnary) encUnary :=
+  ComputableInPolyTime.unary_add'
+    (ComputableInPolyTime.unary_log_two.comp (computableInPolyTime_thrWidth cT dT cI)) (.const 1)
+
+attribute [local irreducible] thrVarBits
 
 omit [DecidableEq State] in
 private theorem computableInPolyTime_thrRunBit {K : List Bool → ℕ}
     (hK : ComputableInPolyTime K encBits encUnary) :
     ComputableInPolyTime (thrRunBit tm cT dT K) encBits encBool := by
-  have := ComputableInPolyTime.undelimit
-  have := ComputableInPolyTime.dropDelimited
-  have := ComputableInPolyTime.delimit
-  have := @CookLevin.computableInPolyTime_index k State _
-  have := computableInPolyTime_trueVars tm
-  have hbv : ComputableInPolyTime Cslib.BitString.binaryValue encBits encNat := by fun_prop
-  realize_ppt [thrRunBit]
+  open ComputableInPolyTime in
+  have hpref := ComputableInPolyTime.undelimit
+  have hrest := ComputableInPolyTime.dropDelimited
+  have hk := hK.comp hpref
+  have hidx := bitsBinaryValue.comp (bitsTakeWithInput hrest hk)
+  have hxw := bitsAppend (ComputableInPolyTime.delimit.comp hpref) (bitsDropWithInput hrest hk)
+  have htv := (computableInPolyTime_trueVars tm).comp
+    (((const []).prod hxw).prod
+      (unary_mul' (const cT) ((unary_pow dT).comp (unary_add' (length_bits.comp hxw) (const 1)))))
+  exact (anyWithInput
+    (test := fun w v =>
+      decide (v.index = Cslib.BitString.binaryValue (List.take (K (Encoding.undelimit w))
+        (Encoding.dropDelimited w))))
+    htv (decide_eq' ((@CookLevin.computableInPolyTime_index k State _).comp (snd _ _))
+      (hidx.comp (fst _ _)))).of_enc_eq fun w => congrArg encBool <| by
+        rw [thrRunBit, Bool.eq_iff_iff, decide_eq_true_eq, List.any_eq_true, List.mem_map]
+        exact exists_congr fun v => and_congr_right fun _ => by
+          rw [decide_eq_true_eq, eq_comm]
 
 private theorem computableInPolyTime_thrCheckFormula :
     ComputableInPolyTime (fun p : List Bool × ℕ => thrCheckFormula tm cT dT cI p.1 p.2)
       (encProd encBits encUnary) encCNF := by
-  have := computableInPolyTime_thrWordLen
-  have := computableInPolyTime_thrSteps cT dT
-  have := computableInPolyTime_thrWidth cT dT cI
-  have := ComputableInPolyTime.delimit
-  have := computableInPolyTime_runTableau tm
-  have := @CookLevin.computableInPolyTime_relabel k State _
-  have := @CookLevin.computableInPolyTime_holds k State _
-  have := @CookLevin.computableInPolyTime_index k State _
-  have : ComputableInPolyTime
+  open ComputableInPolyTime in
+  let encP := encProd encBits encUnary
+  let encLit : Literal ℕ ↪ List Bool := encProd encNat encBool
+  let encCl : Clause ℕ ↪ List Bool := encList encLit
+  have hL := computableInPolyTime_thrWordLen
+  have hS := computableInPolyTime_thrSteps cT dT
+  have hq1 := fst encP encUnary
+  have hp := snd encP encUnary
+  have hxw := (fst encBits encUnary).comp hq1
+  have hpre := unary_add' (unary_mul' (const 2) (length_bits.comp hxw)) (const 1)
+  have hpair := unary_to_binary.comp (unary_pair.comp ((const 1).prod hp))
+  have hvar2 := unary_to_binary.comp
+    (unary_add' ((computableInPolyTime_thrWidth cT dT cI).comp hq1) (unary_sub' hp hpre))
+  have mk1 {β γ : Type} {eb : β ↪ List Bool} {e : γ ↪ List Bool} {g : β → γ}
+      (f : ComputableInPolyTime g eb e) := (cons e).comp (f.prod (const []))
+  have hclauses : ComputableInPolyTime
       (fun q : (List Bool × ℕ) × ℕ => thrCertClauses cT dT cI q.1.1 q.1.2 q.2)
-      (encProd (encProd encBits encUnary) encUnary) encCNF := by polytime [thrCertClauses]
-  realize_ppt [thrCheckFormula, thrOutVar]
+      (encProd encP encUnary) encCNF :=
+    ite_decide (unary_lt' hp hpre)
+      (mk1 (mk1 (hpair.prod (bitsGetDWithInput (ComputableInPolyTime.delimit.comp hxw) hp false))))
+      ((cons encCl).comp ((((cons encLit).comp ((hpair.prod (const true)).prod
+          (mk1 (hvar2.prod (const false))))).prod
+        (mk1 ((cons encLit).comp ((hpair.prod (const false)).prod
+          (mk1 (hvar2.prod (const true)))))))))
+  exact (listAppend encCl).comp (((listAppend encCl).comp
+    (((@CookLevin.computableInPolyTime_relabel k State _).comp
+      ((computableInPolyTime_runTableau tm).comp ((const []).prod (hL.prod hS)))).prod
+    (flatMapWithInput (range.comp hL) hclauses))).prod
+    (mk1 (mk1 (((@CookLevin.computableInPolyTime_index k State _).comp
+      ((@CookLevin.computableInPolyTime_holds k State _).comp
+        (hS.prod (const (Feature.out (.one true)))))).prod (const false)))))
 
 private theorem computableInPolyTime_thrCheckPrefixes :
     ComputableInPolyTime (fun p : List Bool × ℕ => thrCheckPrefixes cT dT cI p.1 p.2)
-      (encProd encBits encUnary) (encList encBits) := by
-  have := computableInPolyTime_thrWidth cT dT cI
-  have := computableInPolyTime_thrVarBits cT dT cI
-  have := @Cslib.Complexity.binaryWord_polyTime
-  realize_ppt [thrCheckPrefixes]
+      (encProd encBits encUnary) (encList encBits) :=
+  ComputableInPolyTime.mapWithInput
+    (ComputableInPolyTime.range.comp (computableInPolyTime_thrWidth cT dT cI))
+    (Cslib.Complexity.binaryWord_polyTime
+      ((computableInPolyTime_thrVarBits cT dT cI).comp (ComputableInPolyTime.fst _ _))
+      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)))
 
 /-- Total padded `ACC⁰ ∘ THR` certificate circuit for `(x, cert)`: splits `cert` in half into
 `eW` (framing `uW`) and `eG` (framing the guessed `AccThrCircuit` `G` of `topDepth ≤ d`), and emits
@@ -983,51 +1037,59 @@ private theorem computableInPolyTime_thrCertCircuit {a : List Bool → ℕ} (d :
     (ha : ComputableInPolyTime a encBits encUnary) :
     ComputableInPolyTime (thrCertCircuit tm cT dT cI a d)
       (encProd encBits encBits) (encAccThrCircuit 1) := by
+  open ComputableInPolyTime in
   let encP := encProd encBits encBits
   let xw (p : List Bool × List Bool) := delimit p.1 ++ undelimit (p.2.take (p.2.length / 2))
   let N (p : List Bool × List Bool) := max (a p.1) p.1.length
-  have := ComputableInPolyTime.delimit
-  have := ComputableInPolyTime.undelimit
-  have := computableInPolyTime_thrVarBits cT dT cI
-  have := computableInPolyTime_thrCheckPrefixes cT dT cI
-  have := computableInPolyTime_thrCheckFormula tm cT dT cI
-  have := computableInPolyTime_accThrCheckCode
-  have := computableInPolyTime_padToAccThrCode
-  have := computableInPolyTime_accThrCircuit_code
+  have hp1 := fst encBits encBits
+  have hp2 := snd encBits encBits
+  have hhalf := unary_div' (length_bits.comp hp2) (const 2)
+  have hxw : ComputableInPolyTime xw encP encBits :=
+    bitsAppend (ComputableInPolyTime.delimit.comp hp1)
+      (ComputableInPolyTime.undelimit.comp (bitsTakeWithInput hp2 hhalf))
+  have ha1 := ha.comp hp1
+  have hxwa := hxw.prod ha1
   have hdec := computableInPolyTime_decodeAccThrWitness (enc := encP)
     (n := fun p => thrVarBits cT dT cI (xw p) (a p.1) + a p.1)
-    (w := fun p => p.2.drop (p.2.length / 2)) (by realize_ppt [xw]) (by polytime) d
-  have hN : ComputableInPolyTime N encP encUnary :=
-    ComputableInPolyTime.unary_max' (ha.comp (.fst _ _))
-      (((ComputableInPolyTime.encoding_length encBits).comp (.fst _ _)).of_enc_eq fun _ => rfl)
+    (w := fun p => p.2.drop (p.2.length / 2))
+    (unary_add' ((computableInPolyTime_thrVarBits cT dT cI).comp hxwa) ha1)
+    (bitsDropWithInput hp2 hhalf) d
+  have hN : ComputableInPolyTime N encP encUnary := unary_max' ha1 (length_bits.comp hp1)
   have hconst : ComputableInPolyTime (fun p => (N p, (constTrueAccThr (N p)).code))
-      encP (encProd encUnary encAccThrCode) := by
-    have hce (n : ℕ) : (constTrueAccThr n).code = ⟨[⟨List.replicate n 0, 0⟩], ([], [0])⟩ := by
-      simp [constTrueAccThr, AccThrCircuit.code, IntLTF.code, Circuit.code_wiring, List.ofFn_const]
-    simp only [hce]
-    realize_ppt
-  let body (p : List Bool × List Bool) (c : Σ k, AccThrCircuit k 1) :=
-    (N p, padToAccThrCode (a p.1) (N p)
-      (accThrCheckCode (a p.1) c.2.code
-        (thrCheckPrefixes cT dT cI (xw p) (a p.1))
-        (thrCheckFormula tm cT dT cI (xw p) (a p.1))))
-  have hsome : ComputableInPolyTime
-      (fun s : (List Bool × List Bool) × (Σ k, AccThrCircuit k 1) => body s.1 s.2)
-      (encProd encP (encAccThrCircuit 1)) (encProd encUnary encAccThrCode) := by
-    have : ComputableInPolyTime (fun s : (List Bool × List Bool) × (Σ k, AccThrCircuit k 1) =>
-        N s.1) (encProd encP (encAccThrCircuit 1)) encUnary := hN.comp (.fst _ _)
-    realize_ppt [body, xw]
-  refine (ComputableInPolyTime.optionElimWithInput
-    (body := body) hdec hconst hsome).of_enc_eq fun p => ?_
-  dsimp only [thrCertCircuit, Function.comp_apply, body, xw, N]
-  cases decodeAccThrWitness d (thrVarBits cT dT cI (xw p) (a p.1) + a p.1)
-      (p.2.drop (p.2.length / 2)) with
-  | none => simp [encAccThrCircuit_apply]
-  | some G =>
-    simp only [Option.map_some, Option.elim_some, encAccThrCircuit_apply]
-    congr 1
-    refine Prod.ext rfl ?_
-    rw [code_padToAccThr _ _ (le_max_left _ _), code_accThrCheckCircuit, list_ofFn_thrCheckBits]
+      encP (encProd encUnary encAccThrCode) :=
+    (hN.prod (encAccThrCode_mk_polyTime ((cons encIntLTFCode).comp
+      ((encIntLTFCode_mk_polyTime (replicate hN (const 0)) (const 0)).prod (const [])))
+      (const ([], [0])))).of_enc_eq fun p => congrArg (encProd encUnary encAccThrCode)
+        (Prod.ext rfl (by
+          simp [constTrueAccThr, AccThrCircuit.code, IntLTF.code, Circuit.code_wiring]))
+  have hs1 := fst encP (encAccThrCircuit 1)
+  have hbody : ComputableInPolyTime
+      (fun q : (List Bool × List Bool) × (Σ k, AccThrCircuit k 1) =>
+        (N q.1, padToAccThrCode (a q.1.1) (N q.1) (accThrCheckCode (a q.1.1) q.2.2.code
+          (thrCheckPrefixes cT dT cI (xw q.1) (a q.1.1))
+          (thrCheckFormula tm cT dT cI (xw q.1) (a q.1.1)))))
+      (encProd encP (encAccThrCircuit 1)) (encProd encUnary encAccThrCode) :=
+    (hN.comp hs1).prod (computableInPolyTime_padToAccThrCode.comp
+      (((ha1.comp hs1).prod (hN.comp hs1)).prod (computableInPolyTime_accThrCheckCode.comp
+        (((ha1.comp hs1).prod (computableInPolyTime_accThrCircuit_code.comp
+            (snd encP (encAccThrCircuit 1)))).prod
+          (((computableInPolyTime_thrCheckPrefixes cT dT cI).comp (hxwa.comp hs1)).prod
+            ((computableInPolyTime_thrCheckFormula tm cT dT cI).comp (hxwa.comp hs1)))))))
+  refine (optionElimWithInput
+    (body := fun (p : List Bool × List Bool) (c : Σ k, AccThrCircuit k 1) =>
+      (N p, padToAccThrCode (a p.1) (N p) (accThrCheckCode (a p.1) c.2.code
+        (thrCheckPrefixes cT dT cI (xw p) (a p.1)) (thrCheckFormula tm cT dT cI (xw p) (a p.1)))))
+    hdec hconst hbody).of_enc_eq
+    fun p => by
+      dsimp only [thrCertCircuit, Function.comp_apply, xw, N]
+      cases decodeAccThrWitness d (thrVarBits cT dT cI (xw p) (a p.1) + a p.1)
+          (p.2.drop (p.2.length / 2)) with
+      | none => simp [encAccThrCircuit_apply]
+      | some G =>
+        simp only [Option.map_some, Option.elim_some, encAccThrCircuit_apply]
+        exact congrArg (encProd encUnary encAccThrCode) (Prod.ext rfl <| by
+          rw [code_padToAccThr _ _ (le_max_left _ _), code_accThrCheckCircuit,
+            list_ofFn_thrCheckBits])
 
 private theorem thrCertCircuit_not_mem_imp {a : List Bool → ℕ} (m d : ℕ) {f : List Bool → Bool}
     (hrun : ∀ w, (tm.runFrom (tm.initCfg w) (cT * (w.length + 1) ^ dT)).state = none ∧
@@ -1041,14 +1103,12 @@ private theorem thrCertCircuit_not_mem_imp {a : List Bool → ℕ} (m d : ℕ) {
   cases hdec : decodeAccThrWitness d
       (thrVarBits cT dT cI (delimit x ++ undelimit (cert.take (cert.length / 2))) (a x) + a x)
       (cert.drop (cert.length / 2)) with
-  | none =>
-    rw [hdec] at hunsat
-    exact absurd (constTrueAccThr_mem_AccThrSAT m _) hunsat
+  | none => exact absurd (constTrueAccThr_mem_AccThrSAT m _) (hdec ▸ hunsat)
   | some G =>
     rw [hdec] at hunsat
     dsimp only at hunsat
-    rw [padToAccThr_mem_AccThrSAT_iff m _ _ (le_max_left _ _)] at hunsat
-    exact thrCheckCircuit_sound tm cT dT cI m hrun hI _ (a x) G hunsat i
+    exact thrCheckCircuit_sound tm cT dT cI m hrun hI _ (a x) G
+      ((padToAccThr_mem_AccThrSAT_iff m _ _ (le_max_left _ _)).2.mt hunsat) i
 
 private theorem thrCertCircuit_not_mem_of {a : List Bool → ℕ} (m d : ℕ) {f : List Bool → Bool}
     {K : List Bool → ℕ}
@@ -1068,8 +1128,8 @@ private theorem thrCertCircuit_not_mem_of {a : List Bool → ℕ} (m d : ℕ) {f
   dsimp only [thrCertCircuit]
   rw [hdec]
   dsimp only
-  rw [padToAccThr_mem_AccThrSAT_iff m _ _ (le_max_left _ _)]
-  exact thrCheckCircuit_complete tm cT dT cI m hrun hI _ (a x) hKq G hG hf
+  exact (padToAccThr_mem_AccThrSAT_iff m _ _ (le_max_left _ _)).1.mt
+    (thrCheckCircuit_complete tm cT dT cI m hrun hI _ (a x) hKq G hG hf)
 
 end ThrCompression
 
@@ -1121,42 +1181,55 @@ private theorem exists_accThr_prefix_of_circuitEval {d m : ℕ} {s : ℕ → ℕ
       dsimp only [M, P_in]
       omega
     set u := U N
-    have hUs1 : G₀.size + 1 ≤ u := by
-      have hG₀s : G₀.size ≤ t (P_in N) := hU₀s.le.trans ((hUs.trans (hst M)).trans (htm hM_le))
+    have hG₀s : G₀.size ≤ t (P_in N) := hU₀s.le.trans ((hUs.trans (hst M)).trans (htm hM_le))
+    have hG₀u : G₀.size + 1 ≤ u := by
       dsimp only [u, U]
       omega
-    have hUs_le : G₀.size ≤ u := by omega
     have hMu : M + 2 ≤ u := by
       dsimp only [u, U]
       omega
     have hwb : G₀.maxWeightBits + 1 ≤ 4 * u ^ 2 := by
       have hU₀wb := maxWeightBits_le_of_weightBound U₀ hU₀w hU₀t
-      have h1 := (U_L.maxWeightBits_hardwirePrefix_le (BitString.ofList _ p)).trans
-        (Nat.add_le_add_right
-          (U₀.maxWeightBits_hardwirePrefix_le (BitString.ofList _ (evalPrefix (D N)))) _)
-      have h5 : (M + 1) * (Nat.log 2 (M + 1) + 1) ≤ u * u :=
-        Nat.mul_le_mul (by omega) ((Nat.add_le_add_right (Nat.log_le_self 2 _) 1).trans (by omega))
-      dsimp only [M, N] at hMu
-      nlinarith only [hU₀wb, h1, Nat.size_le_self ((evalPrefix (D N)).length + 1),
-        Nat.size_le_self (p.length + 1), h5, hMu]
-    have hu1 : 1 ≤ u := by omega
-    dsimp only [M, N] at hMu
-    have h1 : 20 * G₀.bottomCount * (n + 1) * (G₀.maxWeightBits + 1) ≤ 80 * u ^ 4 := by
-      nlinarith only [Nat.mul_le_mul (Nat.mul_le_mul
-        (Nat.mul_le_mul_left 20 ((Nat.le_add_right _ _).trans hUs_le))
-        (show n + 1 ≤ u by omega)) hwb]
+      have h1 : G₀.maxWeightBits ≤
+          U₀.maxWeightBits + ((evalPrefix (D N)).length + 1).size + (p.length + 1).size :=
+        (U_L.maxWeightBits_hardwirePrefix_le (BitString.ofList _ p)).trans
+          (Nat.add_le_add_right
+            (U₀.maxWeightBits_hardwirePrefix_le (BitString.ofList _ (evalPrefix (D N)))) _)
+      have h5 : (M + 1) * (Nat.log 2 (M + 1) + 1) ≤ u ^ 2 :=
+        (Nat.mul_le_mul (by omega)
+          ((Nat.add_le_add_right (Nat.log_le_self 2 _) 1).trans (by omega))).trans_eq (sq u).symm
+      have hu2 := Nat.le_self_pow two_ne_zero u
+      have hs1 := Nat.size_le_self ((evalPrefix (D N)).length + 1)
+      have hs2 := Nat.size_le_self (p.length + 1)
+      dsimp only [M] at hMu ⊢
+      omega
+    have h1 : 20 * G₀.bottomCount * (n + 1) * (G₀.maxWeightBits + 1) ≤ 80 * u ^ 4 :=
+      (Nat.mul_le_mul (Nat.mul_le_mul
+        (Nat.mul_le_mul_left 20 ((Nat.le_add_right _ _).trans (by omega : G₀.size ≤ u)))
+        (show n + 1 ≤ u by
+          dsimp only [M, N] at hMu
+          omega)) hwb).trans_eq <| by
+        rw [show u ^ 4 = u * (u * u ^ 2) by rw [pow_succ', pow_succ']]
+        simp only [Nat.mul_assoc]
+        rw [Nat.mul_left_comm u 4, Nat.mul_left_comm u 4, ← Nat.mul_assoc 20 4]
     have h2 : 32 * (max m 1 * G₀.size + 1) * (G₀.size + 1) * (G₀.top.size + 1 + 1) ≤
         128 * (m + 1) * u ^ 4 := by
       have ha : max m 1 * G₀.size + 1 ≤ (m + 1) * u :=
         (Nat.add_le_add_left (le_max_right m 1) _).trans
-          ((Nat.mul_add_one (max m 1) G₀.size).symm.le.trans
-            (Nat.mul_le_mul (by omega) hUs1))
-      have hGt : G₀.top.size ≤ u := (Nat.le_add_left _ _).trans hUs_le
-      nlinarith only [Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul_left 32 ha)
-        (show G₀.size + 1 ≤ 2 * u by omega)) (show G₀.top.size + 1 + 1 ≤ 2 * u by omega),
-        Nat.pow_le_pow_right hu1 (by omega : 3 ≤ 4)]
+          ((Nat.mul_add_one (max m 1) G₀.size).symm.le.trans (Nat.mul_le_mul (by omega) hG₀u))
+      have hGt : G₀.top.size ≤ u := (Nat.le_add_left _ _).trans (by omega : G₀.size ≤ u)
+      exact ((Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul_left 32 ha) hG₀u)
+          (by omega : G₀.top.size + 1 + 1 ≤ 2 * u)).trans_eq <| by
+            rw [show u ^ 3 = u * (u * u) by rw [pow_succ', pow_succ', pow_one]]
+            simp only [Nat.mul_assoc]
+            rw [Nat.mul_left_comm u 2, Nat.mul_left_comm u 2, Nat.mul_left_comm (m + 1) 2,
+              ← Nat.mul_assoc 32 2]).trans
+        (Nat.mul_le_mul (Nat.mul_le_mul_right _ (by decide : 64 ≤ 128))
+          (Nat.pow_le_pow_right (by omega) (by decide)))
     exact (hGcode.trans (show _ ≤ (81 + 128 * (m + 1)) * u ^ 4 by
-      nlinarith only [h1, h2, Nat.one_le_pow 4 u hu1])).trans (hB_le N)
+      have hu4 := Nat.one_le_pow 4 u (by omega)
+      rw [Nat.add_mul]
+      omega)).trans (hB_le N)
 
 private theorem length_gatesOutputWord_le_two_pow_nthRoot {r_W cr kr c n r : ℕ}
     (W : Circuit signature r 1) (hr : r ≤ cr * (n + 1) ^ kr)
@@ -1167,22 +1240,20 @@ private theorem length_gatesOutputWord_le_two_pow_nthRoot {r_W cr kr c n r : ℕ
   set tW := Nat.nthRoot (2 * r_W) n
   have h1 : 1 ≤ 2 ^ tW := Nat.one_le_two_pow
   have h2 : 1 ≤ (n + 1) ^ kr := Nat.pow_pos (Nat.succ_pos _)
-  have hprod : 62 * (c * 2 ^ tW + 1) * (cr * (n + 1) ^ kr + c * 2 ^ tW + 2) ≤
-      62 * (c + 1) * (cr + c + 2) * (n + 1) ^ kr * 2 ^ (2 * tW) := by
-    have hfa : c * 2 ^ tW + 1 ≤ (c + 1) * 2 ^ tW := by nlinarith only [h1]
-    have hfb : cr * (n + 1) ^ kr + c * 2 ^ tW + 2 ≤ (cr + c + 2) * (n + 1) ^ kr * 2 ^ tW := by
-      have ha := Nat.mul_le_mul_left cr (Nat.le_mul_of_pos_right ((n + 1) ^ kr) h1)
-      have hb := Nat.mul_le_mul_left c (Nat.le_mul_of_pos_left (2 ^ tW) h2)
-      have hc := Nat.mul_le_mul_left 2 (Nat.mul_pos h2 h1)
-      linarith only [ha, hb, hc,
-        show (cr + c + 2) * (n + 1) ^ kr * 2 ^ tW = cr * ((n + 1) ^ kr * 2 ^ tW) +
-          c * ((n + 1) ^ kr * 2 ^ tW) + 2 * ((n + 1) ^ kr * 2 ^ tW) by ring]
-    have hmul := Nat.mul_le_mul (Nat.mul_le_mul_left 62 hfa) hfb
-    calc _ ≤ 62 * ((c + 1) * 2 ^ tW) * ((cr + c + 2) * (n + 1) ^ kr * 2 ^ tW) := hmul
-      _ = 62 * (c + 1) * (cr + c + 2) * (n + 1) ^ kr * 2 ^ (2 * tW) := by
-          rw [two_mul, pow_add]
-          ring
-  exact ((Boolean.length_gatesOutputWord_le_of_le hr W hWs).trans hprod).trans hNW
+  have hfa : c * 2 ^ tW + 1 ≤ (c + 1) * 2 ^ tW := by
+    rw [Nat.add_mul, Nat.one_mul]
+    omega
+  have hfb : cr * (n + 1) ^ kr + c * 2 ^ tW + 2 ≤ (cr + c + 2) * (n + 1) ^ kr * 2 ^ tW := by
+    have ha := Nat.mul_le_mul_left cr (Nat.le_mul_of_pos_right ((n + 1) ^ kr) h1)
+    have hb := Nat.mul_le_mul_left c (Nat.le_mul_of_pos_left (2 ^ tW) h2)
+    have hc := Nat.mul_le_mul_left 2 (Nat.mul_pos h2 h1)
+    simp only [Nat.add_mul, Nat.mul_assoc]
+    omega
+  exact ((Boolean.length_gatesOutputWord_le_of_le hr W hWs).trans
+    ((Nat.mul_le_mul (Nat.mul_le_mul_left 62 hfa) hfb).trans_eq <| by
+      rw [two_mul, pow_add]
+      simp only [Nat.mul_assoc]
+      rw [Nat.mul_left_comm (2 ^ tW), Nat.mul_left_comm (2 ^ tW)])).trans hNW
 
 private theorem exists_cert_split (uW cG : List Bool) {k : ℕ}
     (huW : uW.length ≤ 2 ^ k) (hcG : cG.length ≤ 2 ^ k) :
@@ -1191,23 +1262,24 @@ private theorem exists_cert_split (uW cG : List Bool) {k : ℕ}
       ∃ pad : List Bool, cert.drop (cert.length / 2) = delimit cG ++ pad := by
   set B := 2 ^ k
   have hB1 : 1 ≤ B := Nat.one_le_two_pow
+  have hpad (v : List Bool) (hv : v.length ≤ B) :
+      (delimit v ++ List.replicate (4 * B - (delimit v).length) false).length = 4 * B := by
+    simp only [List.length_append, length_delimit, List.length_replicate]
+    omega
   set eW := delimit uW ++ List.replicate (4 * B - (delimit uW).length) false
   set eG := delimit cG ++ List.replicate (4 * B - (delimit cG).length) false
-  have hW : eW.length = 4 * B := by
-    simp only [eW, List.length_append, length_delimit, List.length_replicate]
-    omega
-  have hG : eG.length = 4 * B := by
-    simp only [eG, List.length_append, length_delimit, List.length_replicate]
-    omega
+  have hW : eW.length = 4 * B := hpad uW huW
+  have hG : eG.length = 4 * B := hpad cG hcG
   have hhalf : (eW ++ eG).length / 2 = eW.length := by
     simp only [List.length_append, hW, hG]
     omega
-  refine ⟨eW ++ eG, ?_, ?_, List.replicate (4 * B - (delimit cG).length) false, ?_⟩
-  · simp only [List.length_append, hW, hG, B]
-    ring
-  · rw [hhalf, List.take_left]
-    exact undelimit_delimit_append uW _
-  · rw [hhalf, List.drop_left]
+  exact ⟨eW ++ eG, by
+      rw [List.length_append, hW, hG, Nat.add_zero, ← two_mul, ← Nat.mul_assoc]
+      rfl,
+    by rw [hhalf, List.take_left, undelimit_delimit_append],
+    List.replicate (4 * B - (delimit cG).length) false, by rw [hhalf, List.drop_left]⟩
+
+attribute [local irreducible] thrVarBits
 
 /-- **Parametric hard-formula transfer for `ACC⁰[m] ∘ THR`**: the hard-formula step for
 [MurrayWilliams2018], Theorem 1.3 (composed with `exists_accThrSAT_decider` from
@@ -1246,10 +1318,11 @@ theorem exists_hard_formula_deMorgan_of_accThrSAT {d m : ℕ}
     fun w => (htm w).runFrom_of_le (ht_le _)
   obtain ⟨cI, hI⟩ := exists_index_lt_of_determined k State
   let K : List Bool → ℕ := fun xw => thrVarBits cT dT cI xw (R.addressBits (undelimit xw))
+  have hK_poly0 := (computableInPolyTime_thrVarBits cT dT cI).comp
+    ((ComputableInPolyTime.id' (encIn := encBits)).prod
+      (R.addressBits_polyTime.comp ComputableInPolyTime.undelimit))
   have hK_poly : ComputableInPolyTime K encBits encUnary :=
-    (computableInPolyTime_thrVarBits cT dT cI).comp
-      ((ComputableInPolyTime.id' (encIn := encBits)).prod
-        (R.addressBits_polyTime.comp ComputableInPolyTime.undelimit))
+    hK_poly0.of_enc_eq fun _ => congrArg encUnary rfl
   let L_run : Language Bool := {w | thrRunBit tm cT dT K w = true}
   obtain ⟨cG, kG, hG_circ⟩ := exists_accThr_prefix_of_circuitEval hs hEval (L := L_run)
     ⟨_, computableInPolyTime_thrRunBit tm cT dT hK_poly, fun _ => Iff.rfl⟩
@@ -1268,11 +1341,11 @@ theorem exists_hard_formula_deMorgan_of_accThrSAT {d m : ℕ}
   have hℓO' := hℓO.mono_time
     (T' := fun x => a * ((x.length + 1) ^ a * 2 ^ (a * Nat.nthRoot r_G x.length))) Cℓ fun x => by
     have h1 : Tℓ x ≤ Cℓ * ((x.length + 1) ^ a * 2 ^ (a * Nat.nthRoot r_G x.length)) :=
-      (hTℓ x).trans ((Nat.mul_assoc _ _ _).le.trans (Nat.mul_le_mul_left Cℓ
-        (Nat.mul_le_mul (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_right dℓ 10))
-          (Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_right _ (Nat.le_add_right dℓ 10))))))
+      (hTℓ x).trans ((Nat.mul_assoc _ _ _).le.trans (Nat.mul_le_mul_left Cℓ (Nat.mul_le_mul
+        (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_right dℓ 10))
+        (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (Nat.le_add_right dℓ 10))))))
     exact h1.trans (Nat.mul_le_mul_left Cℓ
-      ((Nat.le_mul_of_pos_left _ (by dsimp only [a]; omega : 0 < a)).trans (Nat.le_succ _)))
+      ((Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans (Nat.le_succ _)))
   let L_check : Set (List Bool) := {x | ∃ cert : List Bool,
     cert.length = 8 * 2 ^ Nat.nthRoot r_G x.length + 0 ∧
       thrCertCircuit tm cT dT cI R.addressBits d (x, cert) ∉ AccThrSAT m}
@@ -1281,32 +1354,31 @@ theorem exists_hard_formula_deMorgan_of_accThrSAT {d m : ℕ}
     hNTIME (thrCertCircuit tm cT dT cI R.addressBits d) L_check a (5 + R.slack)
       hℓO' (computableInPolyTime_thrCertCircuit tm cT dT cI d R.addressBits_polyTime)
       (fun x w hw => by
-        have h1 : 1 ≤ 2 ^ Nat.nthRoot r_G x.length := Nat.one_le_two_pow
-        have ha1 : x.length + 1 ≤ (x.length + 1) * 2 ^ Nat.nthRoot r_G x.length :=
-          Nat.le_mul_of_pos_right _ h1
-        have hb1 : 2 ^ Nat.nthRoot r_G x.length ≤ (x.length + 1) * 2 ^ Nat.nthRoot r_G x.length :=
-          Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
+        have ha1 := Nat.le_mul_of_pos_right (x.length + 1)
+          (Nat.one_le_two_pow (n := Nat.nthRoot r_G x.length))
+        have hb1 := Nat.le_mul_of_pos_left (2 ^ Nat.nthRoot r_G x.length)
+          (show 0 < x.length + 1 from Nat.succ_pos _)
         have hpair : (encProd encBits encBits (x, w)).length + 1 ≤
-            10 * ((x.length + 1) * 2 ^ Nat.nthRoot r_G x.length) := by enc_len [hw]
+            10 * ((x.length + 1) * 2 ^ Nat.nthRoot r_G x.length) := by
+          simp only [length_encProd, encBits_apply, hw]
+          omega
         exact hpair.trans (Nat.mul_le_mul (Nat.le_add_left 10 dℓ) (Nat.mul_le_mul
-          (Nat.le_self_pow (by dsimp only [a]; omega : a ≠ 0) _)
-          (Nat.pow_le_pow_right (by norm_num)
-            (Nat.le_mul_of_pos_left _ (by dsimp only [a]; omega : 0 < a))))))
+          (Nat.le_self_pow (Nat.succ_ne_zero _) _)
+          (Nat.pow_le_pow_right (by decide) (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))))))
       (fun x w => topDepth_thrCertCircuit_le tm cT dT cI R.addressBits d (x, w))
-      (fun x w => le_max_right (R.addressBits x) x.length)
-      (fun x w => max_le (R.addressBits_le_mul x)
+      (fun x _ => le_max_right (R.addressBits x) x.length)
+      (fun x _ => max_le (R.addressBits_le_mul x)
         ((Nat.le_add_right x.length _).trans (Nat.le_add_right _ _)))
       (fun _ => Iff.rfl)
-  have hL_sub : L_check ⊆ H := fun x ⟨cert, _, hunsat⟩ => by
-    refine (R.mem_iff x).2 ⟨deMorganWordAssign (R.variableBits x)
-      (undelimit (cert.take (cert.length / 2))), ?_⟩
-    rw [CNF.eval_map_eq_true_iff]
-    intro idx hidx
-    have hbad := thrCertCircuit_not_mem_imp tm cT dT cI m d hrun hI hunsat
-      (BitString.ofList (R.addressBits x) (Cslib.BitString.binaryWord (R.addressBits x) idx))
-    rwa [BitString.ofFn_ofList (Cslib.BitString.length_binaryWord (List.mem_range.1 hidx)),
-      badClauseDeMorganFn_delimit, Cslib.BitString.binaryValue_binaryWord,
-      Bool.not_eq_false'] at hbad
+  have hL_sub : L_check ⊆ H := fun x ⟨cert, _, hunsat⟩ =>
+    (R.mem_iff x).2 ⟨deMorganWordAssign (R.variableBits x)
+      (undelimit (cert.take (cert.length / 2))),
+      (CNF.eval_map_eq_true_iff _ _ _).2 fun idx hidx => by
+      have hbad := thrCertCircuit_not_mem_imp tm cT dT cI m d hrun hI hunsat
+        (BitString.ofList (R.addressBits x) (Cslib.BitString.binaryWord (R.addressBits x) idx))
+      rwa [BitString.ofFn_ofList (Cslib.BitString.length_binaryWord (List.mem_range.1 hidx)),
+        badClauseDeMorganFn_delimit, Cslib.BitString.binaryValue_binaryWord,
+        Bool.not_eq_false'] at hbad⟩
   obtain ⟨cr, kr, hr_le⟩ := R.variableBits_polyTime.polyBounded_length.exists_le
   refine ⟨2 * r_W, H, R, Nat.mul_pos (by decide) hrW_pos, hH_mem, fun c N₀ => ?_⟩
   obtain ⟨N_W, hNW⟩ := eventually_atTop.1 (Nat.eventually_mul_pow_mul_two_pow_nthRoot_le
@@ -1314,11 +1386,11 @@ theorem exists_hard_formula_deMorgan_of_accThrSAT {d m : ℕ}
   obtain ⟨N_G, hNG⟩ := eventually_atTop.1
     (Nat.eventually_two_pow_log_pow_le_two_pow_nthRoot hrG_pos cG' kG' 1 1 1)
   obtain ⟨x, hxlen, hne⟩ := hH_ne L_check hL_ntime (max N₀ (max N_G N_W))
-  rw [max_le_iff, max_le_iff] at hxlen
-  obtain ⟨hxN₀, hxG, hxW⟩ := hxlen
+  obtain ⟨hxN₀, hxG, hxW⟩ : N₀ ≤ x.length ∧ N_G ≤ x.length ∧ N_W ≤ x.length := by
+    simpa only [max_le_iff] using hxlen
   have hxH : x ∈ H := by_contra fun h => hne ⟨fun h' => absurd h' h, fun h' => absurd (hL_sub h') h⟩
-  have hxnotL : x ∉ L_check := fun h => hne ⟨fun _ => h, fun _ => hxH⟩
-  refine ⟨x, hxH, hxN₀, fun W hWs => Bool.eq_false_iff.2 fun hWsat => hxnotL ?_⟩
+  refine ⟨x, hxH, hxN₀, fun W hWs => Bool.eq_false_iff.2 fun hWsat =>
+      hne ⟨fun _ => ?_, fun _ => hxH⟩⟩
   set uW := gatesOutputWord W
   have hWlen : uW.length ≤ 2 ^ Nat.nthRoot r_W x.length :=
     length_gatesOutputWord_le_two_pow_nthRoot W (by simpa [encUnary_apply] using hr_le x) hWs
@@ -1336,13 +1408,13 @@ theorem exists_hard_formula_deMorgan_of_accThrSAT {d m : ℕ}
           cN * (xw.length + 1) ^ kN by simpa [encUnary_apply, encBits_apply] using hN_le xw).trans
         (Nat.mul_le_mul_left cN (Nat.pow_le_pow_left
           (by simp only [xw, List.length_append, length_delimit]; omega) kN))
-    exact (hGcode.trans ((Nat.pow_le_pow_right (by norm_num)
+    exact (hGcode.trans ((Nat.pow_le_pow_right (by decide)
       (Nat.mul_le_mul_left cG (Nat.pow_le_pow_left
         (Nat.add_le_add_right (Nat.log_mono_right (b := 2) harg) 1) kG))).trans
       (hQG_le (x.length + uW.length)))).trans
       (hNG x.length hxG x.length uW.length (by simp) (by simpa using hWlen))
   obtain ⟨cert, hcert_len, huW_eq, pad, hcert_drop⟩ := exists_cert_split uW (encAccThrCode G.code)
-    (hWlen.trans (Nat.pow_le_pow_right (by norm_num)
+    (hWlen.trans (Nat.pow_le_pow_right (by decide)
       ((Nat.le_self_pow (Nat.succ_ne_zero kG') _).trans
         (Nat.nthRoot_pow_le_nthRoot (Nat.succ_ne_zero kG') hrG_pos.ne' x.length)))) hGlen
   refine ⟨cert, hcert_len,
