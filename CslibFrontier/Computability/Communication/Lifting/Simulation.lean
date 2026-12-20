@@ -69,6 +69,8 @@ are polynomial in `n`, as in the statement of Göös, Pitassi and Watson.
 
 public section
 
+open Cslib.ForMathlib.Finset (bigHalf card_le_two_mul_card_filter_bigHalf)
+
 namespace Cslib.Communication.Lifting
 
 open Finset

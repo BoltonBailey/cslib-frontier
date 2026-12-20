@@ -19,15 +19,17 @@ open upper endpoints. Counting reuses the general prime-window estimates.
 
 ## Main definitions
 
-* `Nat.sqrtPrimeWindow`: the primes in `[sqrt D / 2, sqrt D)`.
+* `Cslib.ForMathlib.Nat.sqrtPrimeWindow`: the primes in `[sqrt D / 2, sqrt D)`.
 
 ## Main results
 
-* `Real.four_le_sqrt_natCast`: the shared endpoint bound for natural parameters at least 16.
-* `Nat.mem_sqrtPrimeWindow`, `Nat.mem_sqrtPrimeWindow_iff_sq`: membership tests.
-* `Nat.sqrtPrimeWindow_eq_filter`: an integer-only enumeration.
-* `Nat.card_sqrtPrimeWindow_lt_sqrt`: the upper cardinality bound.
-* `Nat.exists_pos_mul_sqrt_div_log_le_card_sqrtPrimeWindow`: a uniform lower bound.
+* `Cslib.ForMathlib.Real.four_le_sqrt_natCast`: the shared endpoint bound for natural parameters at
+  least 16.
+* `Cslib.ForMathlib.Nat.mem_sqrtPrimeWindow`, `Cslib.ForMathlib.Nat.mem_sqrtPrimeWindow_iff_sq`:
+  membership tests.
+* `Cslib.ForMathlib.Nat.sqrtPrimeWindow_eq_filter`: an integer-only enumeration.
+* `Cslib.ForMathlib.Nat.card_sqrtPrimeWindow_lt_sqrt`: the upper cardinality bound.
+* `Cslib.ForMathlib.Nat.exists_pos_mul_sqrt_div_log_le_card_sqrtPrimeWindow`: a uniform lower bound.
 
 ## References
 
@@ -38,10 +40,10 @@ Adapted from the prime-window definitions and estimates in
 @[expose] public section
 
 /-- The real square root of a natural window parameter at least 16 is at least four. -/
-theorem Real.four_le_sqrt_natCast {D : ℕ} (hD : 16 ≤ D) : 4 ≤ Real.sqrt (D : ℝ) :=
+theorem Cslib.ForMathlib.Real.four_le_sqrt_natCast {D : ℕ} (hD : 16 ≤ D) : 4 ≤ Real.sqrt (D : ℝ) :=
   Real.le_sqrt_of_sq_le (by norm_num; exact_mod_cast hD)
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
 
 open Classical in
 /-- Prime numbers in the half-open real interval `[sqrt D / 2, sqrt D)`.
@@ -116,4 +118,4 @@ theorem exists_pos_mul_sqrt_div_log_le_card_sqrtPrimeWindow :
   exact ⟨c, hc, fun D hD => hcount D hD _
     fun _ hp hge hlt => mem_sqrtPrimeWindow.2 ⟨hp, hge, hlt⟩⟩
 
-end Nat
+end Cslib.ForMathlib.Nat

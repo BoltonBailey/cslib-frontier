@@ -215,7 +215,7 @@ register fits here are an internal setup postcondition, not a final caller admis
 The one global scan allowance and both positive/negative decisions are preserved exactly. -/
 theorem exec_compiled {W b m n g p total : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hD : 16 ≤ D m)
-    (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
+    (hg : 1 ≤ g) (hp : p ∈ Cslib.ForMathlib.Nat.sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
     (hv : ∀ z ∈ values, z.natAbs ≤ total)
     (x : Data 419) (hb : x.regs MemoryWindow.Reg.base = b)
     (hm : x.regs MemoryWindow.Reg.modulus = windowSize n (D m) g p total)
@@ -325,7 +325,7 @@ Original-word fits are still necessary for physical-word/prefix bounds: use `exe
 original-admission prefix rules for those claims. No source run or solver contract is assumed. -/
 theorem exec_at {W m n g p b : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hD : 16 ≤ D m)
-    (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
+    (hg : 1 ≤ g) (hp : p ∈ Cslib.ForMathlib.Nat.sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
     (x : Data 640) (xn : x.regs Reg.n = n) (xD : x.regs Reg.dimension = D m)
     (xg : x.regs Reg.groups = g) (xp : x.regs Reg.prime = p) (xb : x.regs Reg.base = b)
     (hab : x.regs Reg.ab + n * n ≤ b) (hbc : x.regs Reg.bc + n * n ≤ b)
@@ -418,7 +418,7 @@ protected. The original source spans may alias each other and all remaining memo
 No source execution, catalogue, order, solver, witness or time bound is supplied as a premise. -/
 theorem exec {W m n g p b : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hD : 16 ≤ D m)
-    (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
+    (hg : 1 ≤ g) (hp : p ∈ Cslib.ForMathlib.Nat.sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
     (x : Data 640) (xn : x.regs Reg.n = n) (xD : x.regs Reg.dimension = D m)
     (xg : x.regs Reg.groups = g) (xp : x.regs Reg.prime = p) (xb : x.regs Reg.base = b)
     (hab : x.regs Reg.ab + n * n ≤ b) (hbc : x.regs Reg.bc + n * n ≤ b)

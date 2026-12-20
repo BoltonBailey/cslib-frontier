@@ -252,7 +252,7 @@ theorem sum_subgroup_eval_mul_add (G : Subgroup Kˣ) [Fintype G]
   set qpoly : Polynomial K := p.eval₂ Polynomial.C
     (fun i => Polynomial.C (τ i) * Polynomial.X + Polynomial.C (x i))
   have hdeg : qpoly.natDegree < Fintype.card G :=
-    (FiniteField.natDegree_eval₂_line_le p τ x).trans_lt hp
+    (Cslib.ForMathlib.FiniteField.natDegree_eval₂_line_le p τ x).trans_lt hp
   have hsum : ∑ g : G, qpoly.eval ((g.val : Kˣ) : K) = (Fintype.card G : K) * qpoly.eval 0 := by
     rw [Polynomial.eval_eq_sum_range' hdeg]
     simp_rw [Polynomial.eval_eq_sum_range' hdeg]
@@ -268,9 +268,9 @@ theorem sum_subgroup_eval_mul_add (G : Subgroup Kˣ) [Fintype G]
   have hgeval (g : G) :
       MvPolynomial.eval (fun i => ((g.val : Kˣ) : K) * τ i + x i) p =
         qpoly.eval ((g.val : Kˣ) : K) :=
-    (FiniteField.eval_eval₂_line p τ x ((g.val : Kˣ) : K)).symm
+    (Cslib.ForMathlib.FiniteField.eval_eval₂_line p τ x ((g.val : Kˣ) : K)).symm
   have hg0 : qpoly.eval 0 = MvPolynomial.eval x p := by
-    simpa only [zero_mul, zero_add] using FiniteField.eval_eval₂_line p τ x 0
+    simpa only [zero_mul, zero_add] using Cslib.ForMathlib.FiniteField.eval_eval₂_line p τ x 0
   simp_rw [hgeval]
   rw [hsum, hg0, inv_mul_cancel_left₀ (card_subgroup_units_ne_zero G)]
 

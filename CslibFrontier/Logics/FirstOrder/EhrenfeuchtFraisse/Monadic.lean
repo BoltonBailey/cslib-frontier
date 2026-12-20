@@ -79,12 +79,26 @@ def color (m : M) : Set (L.Relations 1) := {R | RelMap R ![m]}
 private theorem eq_vecCons {X : Type*} (x : Fin 1 → X) : x = ![x 0] :=
   funext (Fin.forall_fin_one.2 rfl)
 
+end Cslib.Logic.FO.Monadic
+
+namespace Cslib.ForMathlib.FirstOrder.Language.Embedding
+
+open Cslib.Logic.FO.Monadic (color mem_color)
+
 /-- Embeddings preserve colors. -/
-theorem _root_.FirstOrder.Language.Embedding.color_apply (f : M ↪[L] N) (m : M) :
-    color L (f m) = color L m := by
+theorem color_apply {L : Language} {M N : Type*} [L.Structure M] [L.Structure N]
+    (f : M ↪[L] N) (m : M) : color L (f m) = color L m := by
   ext R
-  rw [mem_color, mem_color, ← f.map_rel R ![m], eq_vecCons (f ∘ ![m])]
+  rw [mem_color, mem_color, ← f.map_rel R ![m], Cslib.Logic.FO.Monadic.eq_vecCons (f ∘ ![m])]
   rfl
+
+end Cslib.ForMathlib.FirstOrder.Language.Embedding
+
+namespace Cslib.Logic.FO.Monadic
+
+open Cslib.ForMathlib.FirstOrder.Language.Embedding (color_apply)
+
+variable {L : Language} {M N : Type*} [L.Structure M] [L.Structure N]
 
 /-! ### Duplicator's invariant -/
 
@@ -237,12 +251,12 @@ theorem exists_substructure_realize [L.IsRelational] [Finite (L.Relations 1)]
     ext m
     simp only [Set.mem_image, Set.mem_ofPred_eq, Subtype.exists, exists_and_right, exists_eq_right]
     refine ⟨fun ⟨hm, hC⟩ => ?_, fun hm => ?_⟩
-    · have hc : color L m = C := (S.subtype.color_apply ⟨m, hm⟩).trans hC
+    · have hc : color L m = C := (color_apply S.subtype ⟨m, hm⟩).trans hC
       exact hc ▸ hm
     · have hm' : m ∈ S := by
         change m ∈ T (color L m)
         rwa [hTsub C hm]
-      exact ⟨hm', (S.subtype.color_apply ⟨m, hm'⟩).symm.trans (show color L m = C from hTsub C hm)⟩
+      exact ⟨hm', (color_apply S.subtype ⟨m, hm'⟩).symm.trans (show color L m = C from hTsub C hm)⟩
   have hcard : s.encard ≤ (Q * 2 ^ Nat.card (L.Relations 1) : ℕ) := by
     have := Fintype.ofFinite (L.Relations 1)
     calc s.encard ≤ ∑ C, (T C).encard :=

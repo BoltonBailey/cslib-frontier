@@ -24,6 +24,8 @@ consumer can derive detection semantics from the actual product, without an answ
 
 public section
 
+open Cslib.ForMathlib.Nat (mem_sqrtPrimeWindow_iff_sq sqrtPrimeWindow)
+
 namespace Cslib.Algorithms.WordRAM.ExactTriangle.RecordProduct
 
 open Cslib.Matrix Cslib.Algorithms.ExactTriangle
@@ -33,7 +35,7 @@ open Cslib.Algorithms.MatrixMultiplication.Schonhage
 have precisely the common-neighbor semantics of the existing finite modular instance. -/
 theorem product_ne_zero_iff {m n g p : ℕ} (values : ℕ → ℤ)
     (wAB wBC wAC : Fin n → Fin n → ℤ)
-    (hD : 16 ≤ D m) (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m))
+    (hD : 16 ≤ D m) (hg : 1 ≤ g) (hp : p ∈ sqrtPrimeWindow (D m))
     (hBC : ∀ b c, values (n * n + pairIndex (b, c)) = wBC b c)
     (hAC : ∀ a c, values (2 * (n * n) + pairIndex (a, c)) = wAC a c)
     (idx : InstanceIndex p) (a b : Fin n) :
@@ -47,7 +49,7 @@ theorem product_ne_zero_iff {m n g p : ℕ} (values : ℕ → ℤ)
   let Rleft (q : ℕ) := (values (2 * (n * n) + q) % (p : ℤ)).toNat
   let Rright (q : ℕ) := (values (n * n + q) % (p : ℤ)).toNat
   have hpad : A.length * p ≤ D m := pieceLength_mul_le_of_mem_sqrtPrimeWindow hg hp
-  have hp0 : 0 < p := (Nat.mem_sqrtPrimeWindow_iff_sq.mp hp).1.pos
+  have hp0 : 0 < p := (mem_sqrtPrimeWindow_iff_sq.mp hp).1.pos
   have loadLeft (u c : Fin n) : Rleft (u.val * n + c.val) = (wAC u c).natMod p :=
     congrArg (fun x => (x % (p : ℤ)).toNat) (hAC u c)
   have loadRight (u c : Fin n) : Rright (u.val * n + c.val) = (wBC u c).natMod p :=
@@ -112,7 +114,7 @@ theorem product_ne_zero_iff {m n g p : ℕ} (values : ℕ → ℤ)
 contract. Correct answers are a conclusion here, not a solver assumption. -/
 theorem product_answers_correct {m n g p : ℕ} (values : ℕ → ℤ)
     (wAB wBC wAC : Fin n → Fin n → ℤ)
-    (hD : 16 ≤ D m) (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m))
+    (hD : 16 ≤ D m) (hg : 1 ≤ g) (hp : p ∈ sqrtPrimeWindow (D m))
     (hBC : ∀ b c, values (n * n + pairIndex (b, c)) = wBC b c)
     (hAC : ∀ a c, values (2 * (n * n) + pairIndex (a, c)) = wAC a c) :
     AnswersCorrect wAB wBC wAC (D m) g p (fun idx q => decide
@@ -126,7 +128,7 @@ have no original witness inject into the existing finite failed scans. Their num
 therefore bounded by the existing original-weight false-positive count. -/
 theorem failed_occurrences_le {m n g p : ℕ} (values : ℕ → ℤ)
     (wAB wBC wAC : Fin n → Fin n → ℤ)
-    (hD : 16 ≤ D m) (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m))
+    (hD : 16 ≤ D m) (hg : 1 ≤ g) (hp : p ∈ sqrtPrimeWindow (D m))
     (hBC : ∀ b c, values (n * n + pairIndex (b, c)) = wBC b c)
     (hAC : ∀ a c, values (2 * (n * n) + pairIndex (a, c)) = wAC a c)
     (idx : InstanceIndex p) (hidx : idx ∈ instanceIndices wAB (D m) g p)
@@ -166,7 +168,7 @@ theorem failed_occurrences_le {m n g p : ℕ} (values : ℕ → ℤ)
     _ ≤ Fintype.card {s // s ∈ failures} := Fintype.card_le_of_injective f hf
     _ = failures.card := Fintype.card_coe _
     _ ≤ falsePositiveCount wAB wBC wAC p := card_failedScans_le
-      (Nat.mem_sqrtPrimeWindow_iff_sq.mp hp).1.ne_zero
+      (mem_sqrtPrimeWindow_iff_sq.mp hp).1.ne_zero
       (product_answers_correct values wAB wBC wAC hD hg hp hBC hAC)
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.RecordProduct

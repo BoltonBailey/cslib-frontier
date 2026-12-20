@@ -364,7 +364,7 @@ theorem sum_vanishingMult_piFinset_le {R : Type*} [CommRing R] [IsDomain R]
             Nat.mul_le_mul_left _ (ih hm hlead_ne)
           _ = q.leadingCoeff.totalDegree * S.card ^ m := by
             rw [mul_left_comm, ← pow_succ', Nat.sub_add_cancel hm]
-    rw [Fin.sum_piFinset_const_snoc, Finset.sum_comm, Nat.add_sub_cancel]
+    rw [Cslib.ForMathlib.Fin.sum_piFinset_const_snoc, Finset.sum_comm, Nat.add_sub_cancel]
     calc
       ∑ a' ∈ Fintype.piFinset (fun _ : Fin m => S), ∑ b ∈ S, vanishingMult P (Fin.snoc a' b)
           ≤ ∑ a' ∈ Fintype.piFinset (fun _ : Fin m => S),

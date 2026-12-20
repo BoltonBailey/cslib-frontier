@@ -310,7 +310,7 @@ public theorem PC.refutableInDegree_subsetSumPoly_iff (c : ι → F) (m : F) :
 omit [Fintype ι] in
 private theorem totalDegree_aeval_le_natDegree {S : MvPolynomial ι F} (hS : S.totalDegree ≤ 1)
     (p : Polynomial F) : (Polynomial.aeval S p).totalDegree ≤ p.natDegree :=
-  (Polynomial.totalDegree_aeval_mvPolynomial_le p S).trans (by
+  (Cslib.ForMathlib.Polynomial.totalDegree_aeval_mvPolynomial_le p S).trans (by
     simpa only [mul_one] using Nat.mul_le_mul_left p.natDegree hS)
 
 omit [Fintype ι] in

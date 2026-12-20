@@ -217,7 +217,7 @@ theorem sum_units_mul_add_of_mem_reedMuller {f : (Fin n → F) → F}
     (hf : f ∈ reedMuller F n D) (hD : D < Fintype.card F - 1) (τ x : Fin n → F) :
     ∑ u : Fˣ, f (fun i => (u : F) * τ i + x i) = -f x := by
   obtain ⟨P, hP, rfl⟩ := mem_reedMuller.mp hf
-  exact FiniteField.sum_units_eval_mul_add (hP.trans_lt hD) τ x
+  exact Cslib.ForMathlib.FiniteField.sum_units_eval_mul_add (hP.trans_lt hD) τ x
 
 /-- Summing the masked extension at a grid point gives minus the original table entry.
 The strict bound is on the total degree, not just on the alphabet size. -/

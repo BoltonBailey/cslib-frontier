@@ -24,7 +24,7 @@ high probability.
 
 For `n ≥ 13` the proof follows Erdős's proof of Bertrand's postulate. Write `m = 2 ^ (n - 1)`.
 Erdős's upper bound on the central binomial coefficient `C(2 m, m)` in terms of the number `K` of
-primes in `[m, 2 m)` (`Nat.centralBinom_le_pow_card_primes_Ico`, in
+primes in `[m, 2 m)` (`Cslib.ForMathlib.Nat.centralBinom_le_pow_card_primes_Ico`, in
 `CslibFrontier/Foundations/NumberTheory/CentralBinomPrimes.lean`) gives
 `C(2 m, m) ≤ (2 m) ^ √(2 m) 4 ^ (2 m / 3) (2 m) ^ K`. Comparing with `4 ^ m < m C(2 m, m)` bounds
 `K` from below. The cases `1 < n < 13` are checked against explicit lists of primes.
@@ -131,7 +131,7 @@ private theorem two_pow_le_card_primes_large (n : ℕ) (hn : 13 ≤ n) :
   by_contra hlt; push Not at hlt
   have H2 := Nat.four_pow_lt_mul_centralBinom m hm4
   have H3 : m.centralBinom ≤ (2 * m) ^ Nat.sqrt (2 * m) * 4 ^ (2 * m / 3) * (2 * m) ^ K := by
-    rw [← hK]; exact Nat.centralBinom_le_pow_card_primes_Ico m (by omega)
+    rw [← hK]; exact Cslib.ForMathlib.Nat.centralBinom_le_pow_card_primes_Ico m (by omega)
   generalize hs : Nat.sqrt (2 * m) = s at hnum H3
   have e0 : 2 * m = 2 ^ n := by rw [← hmdef, h2m]
   have e1 : (2 * m) ^ s = 2 ^ (n * s) := by rw [e0, pow_mul]

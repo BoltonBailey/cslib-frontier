@@ -75,6 +75,8 @@ with multiplicative update rule `w_i^{t+1} = w_i^t * (1 - η) ^ (ℓ_i^t)` (`rwm
 
 public section
 
+open Cslib.ForMathlib.Real (neg_sub_sq_le_log_one_sub)
+
 namespace Cslib.MachineLearning.OnlineLearning.Experts
 
 open Finset Real

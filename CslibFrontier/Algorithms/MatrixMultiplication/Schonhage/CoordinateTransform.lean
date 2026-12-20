@@ -49,6 +49,8 @@ not a separate machine or an instruction-counting semantics.
 
 @[expose] public section
 
+open Cslib.ForMathlib.Finset (abs_sum_mul_le)
+
 namespace Cslib.Algorithms.MatrixMultiplication.Schonhage.CoordinateTransform
 
 open Finset

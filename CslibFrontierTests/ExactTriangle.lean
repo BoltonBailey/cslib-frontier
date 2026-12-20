@@ -17,6 +17,8 @@ import Mathlib.Tactic.NormNum.NatSqrt
 Consolidated regression tests for Exact Triangle hashing and witness splitting.
 -/
 
+open Cslib.ForMathlib.Nat (mem_sqrtPrimeWindow_iff_sq sqrtPrimeWindow sqrtPrimeWindow_eq_filter)
+
 set_option linter.privateModule false
 
 /-! ## Modular Exact Triangle counting and prime-selection regressions -/
@@ -28,17 +30,17 @@ open Cslib Cslib.Algorithms.ExactTriangle
 private def ab (a _ : Fin 2) : ℤ := if a = 0 then 0 else 2
 private def z (_ _ : Fin 2) : ℤ := 0
 
-private theorem window16 : Nat.sqrtPrimeWindow 16 = {2, 3} := by
-  rw [Nat.sqrtPrimeWindow_eq_filter]
+private theorem window16 : sqrtPrimeWindow 16 = {2, 3} := by
+  rw [sqrtPrimeWindow_eq_filter]
   decide
 
 -- Both endpoints matter: prime 2 is admitted at the lower endpoint for D=16;
 -- prime 5 is excluded at the upper endpoint for D=25, and prime 3 is admitted there.
-example : 2 ∈ Nat.sqrtPrimeWindow 16 ∧ 5 ∉ Nat.sqrtPrimeWindow 25 ∧ 3 ∈ Nat.sqrtPrimeWindow 25 := by
-  simp only [Nat.mem_sqrtPrimeWindow_iff_sq]
+example : 2 ∈ sqrtPrimeWindow 16 ∧ 5 ∉ sqrtPrimeWindow 25 ∧ 3 ∈ sqrtPrimeWindow 25 := by
+  simp only [mem_sqrtPrimeWindow_iff_sq]
   decide
 
-example : 2 ∉ Nat.sqrtPrimeWindow 17 := by rw [Nat.mem_sqrtPrimeWindow_iff_sq]; decide
+example : 2 ∉ sqrtPrimeWindow 17 := by rw [mem_sqrtPrimeWindow_iff_sq]; decide
 
 example : countZeroMod ab z z 2 = 8 ∧ countZeroMod ab z z 3 = 4 := by
   unfold countZeroMod weightSum ab z
@@ -160,8 +162,8 @@ private def zeroWeight : Fin 16 → Fin 16 → ℤ := fun _ _ => 0
 private def falseWeight : Fin 16 → Fin 16 → ℤ := fun _ _ => 6
 
 -- The prime window admits p = 3 at the smallest supported D.
-private theorem prime3 : 3 ∈ Nat.sqrtPrimeWindow 16 := by
-  rw [Nat.mem_sqrtPrimeWindow_iff_sq]
+private theorem prime3 : 3 ∈ sqrtPrimeWindow 16 := by
+  rw [mem_sqrtPrimeWindow_iff_sq]
   decide
 
 -- All-zero matrices supply an admitted, nonempty splitting with the promised bounds.
@@ -256,7 +258,7 @@ example : ∃ L, IsScanOrder zeroWeight zeroWeight zeroWeight 16 2 3
 
 private theorem falseSelected : IsSelectedPrime falseWeight zeroWeight zeroWeight 16 3 := by
   refine ⟨prime3, fun q hq => ?_⟩
-  obtain ⟨hprime, -, hsq⟩ := Nat.mem_sqrtPrimeWindow_iff_sq.mp hq
+  obtain ⟨hprime, -, hsq⟩ := mem_sqrtPrimeWindow_iff_sq.mp hq
   have hq : q = 2 ∨ q = 3 := by
     have := hprime.two_le
     have : q < 4 := by nlinarith

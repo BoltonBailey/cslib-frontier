@@ -45,6 +45,8 @@ all-pairs priority test.
 
 @[expose] public section
 
+open Cslib.ForMathlib.Fin (exists_adjacent_ne_of_monotone_comp)
+
 namespace Cslib.Circuits.Boolean.Iteration
 
 universe u v
@@ -72,10 +74,10 @@ theorem adjacent_distinct_collision (input output : Fin R → α) (key : α → 
   have hkeys : key (output a) = key (output b) := by rwa [ha, hb]
   rcases lt_or_gt_of_ne fun h : a = b => hdiff (h ▸ rfl) with hlt | hlt
   · obtain ⟨p, hp, hd, hk, hi⟩ :=
-      Fin.exists_adjacent_ne_of_monotone_comp output key hs a b hlt hdiff hkeys
+      exists_adjacent_ne_of_monotone_comp output key hs a b hlt hdiff hkeys
     exact ⟨p, hp, hd, hk, hi.trans (congrArg key ha)⟩
   · obtain ⟨p, hp, hd, hk, hi⟩ :=
-      Fin.exists_adjacent_ne_of_monotone_comp output key hs b a hlt hdiff.symm hkeys.symm
+      exists_adjacent_ne_of_monotone_comp output key hs b a hlt hdiff.symm hkeys.symm
     exact ⟨p, hp, hd, hk, hi.trans ((congrArg key hb).trans heq.symm)⟩
 
 end Collision

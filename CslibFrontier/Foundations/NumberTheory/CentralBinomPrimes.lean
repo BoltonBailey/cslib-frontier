@@ -26,11 +26,11 @@ of primes in a window of ratio two needs.
 
 ## Main results
 
-* `Nat.centralBinom_le_pow_card_primes_Ioc`: for `2 < n`,
+* `Cslib.ForMathlib.Nat.centralBinom_le_pow_card_primes_Ioc`: for `2 < n`,
   `C(2 n, n) ≤ (2 n) ^ √(2 n) 4 ^ (2 n / 3) (2 n) ^ k`, where `k` is the number of primes in
   `(n, 2 n]`.
-* `Nat.centralBinom_le_pow_card_primes_Ico`: the same bound with `k` the number of primes in
-  `[n, 2 n)`.
+* `Cslib.ForMathlib.Nat.centralBinom_le_pow_card_primes_Ico`: the same bound with `k` the number of
+  primes in `[n, 2 n)`.
 
 ## References
 
@@ -105,11 +105,13 @@ private theorem prod_Ico_pow_factorization_centralBinom_le (n : ℕ) (hn : 2 < n
     _ ≤ _ := Nat.pow_le_pow_right (by omega)
           (Finset.card_le_card fun x hx => (Finset.mem_filter.mp hx).2)
 
+namespace Cslib.ForMathlib.Nat
+
 /-- **Erdős's upper bound on the central binomial coefficient**, keeping the primes of
 `(n, 2 n]`: `C(2 n, n) ≤ (2 n) ^ √(2 n) 4 ^ (2 n / 3) (2 n) ^ k`, where `k` is the number of
 primes in `(n, 2 n]`. Mathlib proves the case `k = 0` on the way to Bertrand's postulate
 (`Nat.centralBinom_le_of_no_bertrand_prime`). -/
-theorem Nat.centralBinom_le_pow_card_primes_Ioc (n : ℕ) (hn : 2 < n) :
+theorem centralBinom_le_pow_card_primes_Ioc (n : ℕ) (hn : 2 < n) :
     n.centralBinom ≤ (2 * n) ^ Nat.sqrt (2 * n) * 4 ^ (2 * n / 3) *
       (2 * n) ^ ((Finset.Ioc n (2 * n)).filter Nat.Prime).card := by
   rw [← Nat.prod_pow_factorization_centralBinom n,
@@ -119,17 +121,19 @@ theorem Nat.centralBinom_le_pow_card_primes_Ioc (n : ℕ) (hn : 2 < n) :
 
 /-- Erdős's upper bound on the central binomial coefficient with the primes of `[n, 2 n)`:
 `C(2 n, n) ≤ (2 n) ^ √(2 n) 4 ^ (2 n / 3) (2 n) ^ k`, where `k` is the number of primes in
-`[n, 2 n)`. It follows from `Nat.centralBinom_le_pow_card_primes_Ioc`, since `2 n` is not
-prime. -/
-theorem Nat.centralBinom_le_pow_card_primes_Ico (n : ℕ) (hn : 2 < n) :
+`[n, 2 n)`. It follows from `Cslib.ForMathlib.Nat.centralBinom_le_pow_card_primes_Ioc`, since `2 n`
+is not prime. -/
+theorem centralBinom_le_pow_card_primes_Ico (n : ℕ) (hn : 2 < n) :
     n.centralBinom ≤ (2 * n) ^ Nat.sqrt (2 * n) * 4 ^ (2 * n / 3) *
       (2 * n) ^ ((Finset.Ico n (2 * n)).filter Nat.Prime).card := by
-  refine (Nat.centralBinom_le_pow_card_primes_Ioc n hn).trans (Nat.mul_le_mul_left _
+  refine (centralBinom_le_pow_card_primes_Ioc n hn).trans (Nat.mul_le_mul_left _
     (Nat.pow_le_pow_right (by omega) (Finset.card_le_card fun p hp => ?_)))
   rw [Finset.mem_filter, Finset.mem_Ioc] at hp
   refine Finset.mem_filter.mpr ⟨Finset.mem_Ico.mpr ⟨hp.1.1.le, lt_of_le_of_ne hp.1.2 fun h => ?_⟩,
     hp.2⟩
   have := hp.2.eq_one_or_self_of_dvd 2 ⟨n, h⟩
   omega
+
+end Cslib.ForMathlib.Nat
 
 end

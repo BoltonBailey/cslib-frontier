@@ -34,7 +34,7 @@ The proof follows [BenSassonKopparty2012]. Parametrize `Yᵢ` by its image-subsp
 nonzero diagonal while for every rotation `ρ ≠ 0` some `Mᵢ[τᵢ - ρ]` has a zero row
 [BenSassonKopparty2012, Claims 6.2 and 6.3]. That coefficient is then `μ ∏ᵢ per(Mᵢ[τᵢ]) ≠ 0`,
 and a reduced polynomial with a nonzero coefficient is a nonzero function
-(`FiniteField.eq_zero_of_forall_sum_mul_prod_pow_eq_zero`).
+(`Cslib.ForMathlib.FiniteField.eq_zero_of_forall_sum_mul_prod_pow_eq_zero`).
 
 ## Main results
 
@@ -46,6 +46,8 @@ and a reduced polynomial with a nonzero coefficient is a nonzero function
 -/
 
 public section
+
+open Cslib.ForMathlib.FiniteField (eq_zero_of_forall_sum_mul_prod_pow_eq_zero)
 
 namespace Cslib.AffineDisperser
 
@@ -347,7 +349,7 @@ theorem exists_trace_mul_prod_det_mooreMatrix_ne_zero {ι : Type*} [Fintype ι] 
   -- every coefficient vanishes, since reduced monomials are independent
   have hC : ∀ τ', C τ' = 0 := by
     intro τ'
-    refine FiniteField.eq_zero_of_forall_sum_mul_prod_pow_eq_zero (σ := Σ i, Fin (k i))
+    refine eq_zero_of_forall_sum_mul_prod_pow_eq_zero (σ := Σ i, Fin (k i))
       (fun τ' v => 2 ^ (τ' v.1 v.2).val) ?_ ?_ C (fun x => ?_) τ'
     · intro τ₁ τ₂ h
       funext i l

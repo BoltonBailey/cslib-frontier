@@ -56,6 +56,8 @@ assert_not_exists Real
 
 public section
 
+open Cslib.ForMathlib.Nat (pow_dvd_iff_forall_dvd_choose)
+
 namespace Cslib.NumberTheory.BooleanAxKatz
 
 open Finset MvPolynomial
@@ -503,7 +505,7 @@ theorem lucas_prime_pow_zero_iff {n p e d : ℕ} [hp : Fact p.Prime]
       congr 1
       exact (sum_filter_of_ne (s := univ.erase ∅) (f := fun B => b_all k B * boolMonom B x)
         (fun B _ hne => left_ne_zero_of_mul hne)).symm
-    rw [hev x, ZMod.natCast_eq_zero_iff, Nat.pow_dvd_iff_forall_dvd_choose hp.out e]
+    rw [hev x, ZMod.natCast_eq_zero_iff, pow_dvd_iff_forall_dvd_choose hp.out e]
     constructor
     · intro h k
       have hk := h k.val k.isLt

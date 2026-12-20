@@ -341,6 +341,6 @@ the objective depends only on the endpoints of the finitely many edges. -/
 theorem exists_isMaxOn_sdpValue [Nontrivial F] (ends : ι → V × V)
     (w : ι → ℝ) : ∃ v : V → F, (∀ i, ‖v i‖ = 1) ∧
       IsMaxOn (sdpValue ends w) {v' | ∀ i, ‖v' i‖ = 1} v :=
-  NormedSpace.exists_isMaxOn_unitSphereFun (by unfold sdpValue; fun_prop)
+  Cslib.ForMathlib.NormedSpace.exists_isMaxOn_unitSphereFun (by unfold sdpValue; fun_prop)
 
 end Cslib.Algorithms.Lean.MaxCut

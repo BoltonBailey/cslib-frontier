@@ -69,6 +69,8 @@ Specializing `A = ∅` and `B = ∅` gives the general median-cut rectangle lemm
 
 namespace Cslib.Circuits.Boolean.WeightedThreshold
 
+open Cslib.ForMathlib.Finset (bigHalf card_le_two_mul_card_filter_bigHalf)
+
 open Finset
 
 variable {n g : ℕ}
@@ -352,8 +354,8 @@ private theorem cutInv_succ (prog : Program signature n g) (U A B : Finset (Fin 
       exact hμ (by linarith)
   · rw [ite_eq_left hU] at htU
     rw [ite_eq_right hV, add_zero] at htV
-    let b := P.bigHalf fun p => decide (0 ≤ α p + c)
-    have hb := P.card_le_two_mul_card_filter_bigHalf fun p => decide (0 ≤ α p + c)
+    let b := bigHalf P fun p => decide (0 ≤ α p + c)
+    have hb := card_le_two_mul_card_filter_bigHalf P fun p => decide (0 ≤ α p + c)
     refine ⟨P.filter fun p => decide (0 ≤ α p + c) = b, Q, Function.update v j₀ b,
       fun p hp => hPzero p (mem_filter.mp hp).1, hQzero,
       hext b _ Q (filter_subset _ _) subset_rfl fun p hp q hq => ?_,
@@ -363,8 +365,8 @@ private theorem cutInv_succ (prog : Program signature n g) (U A B : Finset (Fin 
     exact hpb
   · rw [ite_eq_right hU, add_zero] at htU
     rw [ite_eq_left hV] at htV
-    let b := Q.bigHalf fun q => decide (0 ≤ β q + c)
-    have hb := Q.card_le_two_mul_card_filter_bigHalf fun q => decide (0 ≤ β q + c)
+    let b := bigHalf Q fun q => decide (0 ≤ β q + c)
+    have hb := card_le_two_mul_card_filter_bigHalf Q fun q => decide (0 ≤ β q + c)
     refine ⟨P, Q.filter fun q => decide (0 ≤ β q + c) = b, Function.update v j₀ b,
       hPzero, fun q hq => hQzero q (mem_filter.mp hq).1,
       hext b P _ subset_rfl (filter_subset _ _) fun p hp q hq => ?_,

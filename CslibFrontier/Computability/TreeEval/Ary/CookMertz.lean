@@ -25,8 +25,8 @@ node with gate `f`, the procedure runs one round for every unit `u` of `K`. A ro
 child registers by `u`, adds the children's values to them by recursive calls, subtracts `c` times
 the multilinear extension of `f` at the masked values from register `t`, and then undoes the
 recursive calls and the scaling. Summed over all units, the masks cancel
-(`FiniteField.sum_units_eval_mul_add`), because the extension has degree at most `d * ℓ < |K| - 1`,
-and register `t` has gained `c • f (v₀, …, v_{d-1})`.
+(`Cslib.ForMathlib.FiniteField.sum_units_eval_mul_add`), because the extension has degree at most
+`d * ℓ < |K| - 1`, and register `t` has gained `c • f (v₀, …, v_{d-1})`.
 
 `procWith` separates the Boolean value length from the register width and accepts a supplied
 value representation and gate extension. Its correctness requires only a signed unmasking law;
@@ -64,6 +64,8 @@ This file proves correctness only; space bounds are separate.
 -/
 
 @[expose] public section
+
+open Cslib.ForMathlib.FiniteField (sum_units_eval_mul_add)
 
 open MvPolynomial Cslib.BitString
 
@@ -286,7 +288,7 @@ theorem proc_eq {us : List Kˣ} (hnd : us.Nodup) (hmem : ∀ u, u ∈ us)
   have hdeg : (gatePoly (K := K) f i).totalDegree < Fintype.card K - 1 :=
     (totalDegree_multilinearExtension_le _).trans_lt (by simpa using hK)
   simpa only [gatePoly, eval_multilinearExtension, embed] using
-    FiniteField.sum_units_eval_mul_add hdeg (fun q => τ q.1 q.2) (fun q => bitVal K (v q.1 q.2))
+    sum_units_eval_mul_add hdeg (fun q => τ q.1 q.2) (fun q => bitVal K (v q.1 q.2))
 
 /-- Started from zero registers, the procedure leaves the value of the tree in the target
 register. -/

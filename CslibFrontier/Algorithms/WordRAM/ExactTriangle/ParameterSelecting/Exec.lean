@@ -176,9 +176,9 @@ theorem exec_fast {w W n F b : ℕ} (values : List ℤ)
     (fun q hq => (congrFun sm _).trans (vbc q hq))
     (fun q hq => (congrFun sm _).trans (vac q hq)) hmag haddr hwidth hctrl
   let p := r.regs (selectorBank PrimeSelection.Reg.best)
-  have hp : p ∈ Nat.sqrtPrimeWindow (D (ParameterChoice.level n)) := hprime.1
+  have hp : p ∈ Cslib.ForMathlib.Nat.sqrtPrimeWindow (D (ParameterChoice.level n)) := hprime.1
   have hcap : p ≤ Nat.sqrt (D (ParameterChoice.level n)) := Nat.le_sqrt.mpr
-    (by simpa only [pow_two] using (Nat.mem_sqrtPrimeWindow_iff_sq.mp hp).2.2.le)
+    (by simpa only [pow_two] using (Cslib.ForMathlib.Nat.mem_sqrtPrimeWindow_iff_sq.mp hp).2.2.le)
   let q := r.set CallableFixedPrime.Reg.prime p
   have qkeep (j : Fin 640) (hj : 143 ≤ j.val := by decide)
       (hdj : j ≠ CallableFixedPrime.Reg.dimension := by decide)

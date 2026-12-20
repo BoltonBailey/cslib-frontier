@@ -24,8 +24,8 @@ The inclusion `ModP p ⊆ ModP (p ^ e)` is the divisor case
 [Beigel and Gill, Proposition 29][BeigelGill1992] (`Cslib.Complexity.ModP_subset_ModP_of_dvd`):
 for `k = j h ≠ 0`, `f a % j ≠ 0` exactly when `(h f a) % k ≠ 0`. For the reverse inclusion,
 `p ^ e` divides `f a` exactly when `p` divides `C(f a, p ^ i)` for every `i < e`
-(`Nat.pow_dvd_iff_forall_dvd_choose`, from Lucas's theorem; this is the digit criterion of
-[Beigel and Gill, Corollary 20][BeigelGill1992]). Each `C(f a, p ^ i)` is a #P
+(`Cslib.ForMathlib.Nat.pow_dvd_iff_forall_dvd_choose`, from Lucas's theorem; this is the digit
+criterion of [Beigel and Gill, Corollary 20][BeigelGill1992]). Each `C(f a, p ^ i)` is a #P
 count (`Cslib.Complexity.SharpP.choose_mem`), so a language in `ModP (p ^ e)` is a union of `e`
 languages in `ModP p`, and prime-modulus union closure (`Cslib.Complexity.union_mem_ModP`)
 finishes. Beigel and Gill induct on `e` and split off one digit at a time; here all `e` digit
@@ -84,7 +84,7 @@ theorem ModP_prime_pow {p : ℕ} (hp : p.Prime) {e : ℕ} (he : e ≠ 0) :
   convert hunion e using 1
   ext a
   rw [hA a, Set.mem_ofPred_eq, ne_eq, ← Nat.dvd_iff_mod_eq_zero,
-    Nat.pow_dvd_iff_forall_dvd_choose hp]
+    Cslib.ForMathlib.Nat.pow_dvd_iff_forall_dvd_choose hp]
   simp only [Nat.dvd_iff_mod_eq_zero, not_forall, exists_prop]
 
 /-- For a prime power `k`, `ModP k` is the class of its prime `k.minFac`. -/

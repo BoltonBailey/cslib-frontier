@@ -41,6 +41,8 @@ of Theorem J.3 (p. 54). Ported from the source module `Nc.Dl.Phases`.
 
 public section
 
+open Cslib.ForMathlib.Function (foldl_update_eq_extend)
+
 namespace Cslib.Circuits.Arithmetic.Separation.Dealing
 
 open Function Finset Interpreter Interpreter.Tree Cut

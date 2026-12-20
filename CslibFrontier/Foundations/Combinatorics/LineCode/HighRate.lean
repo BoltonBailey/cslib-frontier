@@ -51,8 +51,8 @@ rotated exponent is below `2 ^ (h * (m - 1))`, and with `ℓ ≤ 2 ^ h` coordina
 below `q - 1`; the Frobenius twist `HighRate.sum_prod_add_mul_pow_eq_zero` applies. Removing the
 term at the point itself, its value is the sum over the punctured line, since `-1 = 1` in
 characteristic two. The retained monomials are distinct and reduced, hence linearly independent
-(`FiniteField.linearIndependent_prod_pow`), so they span a line code with that many information
-symbols (`LineCode.exists_card_info_eq_of_linearIndependent`).
+(`Cslib.ForMathlib.FiniteField.linearIndependent_prod_pow`), so they span a line code with that
+many information symbols (`LineCode.exists_card_info_eq_of_linearIndependent`).
 
 Every codeword restricts on each line to a function of degree at most `q - 2`, so these codes are
 subcodes of the lifted Reed–Solomon codes of [GuoKoppartySudan2013]; this is not formalized here.
@@ -88,6 +88,8 @@ finding them is claimed.
 -/
 
 public section
+
+open Cslib.ForMathlib.FiniteField (linearIndependent_prod_pow sum_eval_eq_zero_of_natDegree_lt)
 
 namespace Cslib.LineCode
 
@@ -217,7 +219,7 @@ theorem sum_prod_add_mul_pow_eq_zero [CharP K 2] {ι : Type*} [Fintype ι] {r s 
     exact Finset.sum_le_sum fun _ _ => le_of_eq (by ring)
   rw [← hbij.sum_comp]
   simp only [hP]
-  exact FiniteField.sum_eval_eq_zero_of_natDegree_lt (hdeg.trans_lt he)
+  exact sum_eval_eq_zero_of_natDegree_lt (hdeg.trans_lt he)
 
 end Monomial
 
@@ -302,7 +304,7 @@ theorem exists_lineCode [DecidableEq K] [CharP K 2] (h m : ℕ) (hℓ : ℓ ≤ 
     rw [hK, pow_mul]
     exact (finFunctionFinEquiv _).isLt
   obtain ⟨C, hC⟩ := exists_card_info_eq_of_linearIndependent
-    (fun D (x : Fin ℓ → K) => ∏ i, x i ^ e D i) (FiniteField.linearIndependent_prod_pow e he hlt)
+    (fun D (x : Fin ℓ → K) => ∏ i, x i ^ e D i) (linearIndependent_prod_pow e he hlt)
     fun D u v _ => by
       obtain ⟨j, hj⟩ := D.property
       have hline := sum_prod_digits_eq_zero hℓ hK D.val hj u v

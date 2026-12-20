@@ -19,17 +19,17 @@ import Mathlib.Data.Nat.Factorization.Basic
 
 For a prime `p`, the base-`p` digits of `c` are read off modulo `p` by binomial coefficients:
 `C(c, p ^ i) ≡ ⌊c / p ^ i⌋ (mod p)` by Lucas's theorem. Hence `p ^ e ∣ c` exactly when
-`p ∣ C(c, p ^ i)` for every `i < e` (`Nat.pow_dvd_iff_forall_dvd_choose`), and `c` is not divisible
-by a positive `m` exactly when `p ∤ C(c, p ^ i)` for some prime `p` and some `i` with
-`p ^ (i + 1) ∣ m` (`Nat.mod_ne_zero_iff_exists_not_dvd_choose`). This is the reduction of a
-`MOD_m` gate to `MOD_p` tests of polynomials of degree below `m` [BeigelTarui1994, Lemma 2.1 and
-Fact 2.2].
+`p ∣ C(c, p ^ i)` for every `i < e` (`Cslib.ForMathlib.Nat.pow_dvd_iff_forall_dvd_choose`), and
+`c` is not divisible by a positive `m` exactly when `p ∤ C(c, p ^ i)` for some prime `p` and some
+`i` with `p ^ (i + 1) ∣ m` (`Cslib.ForMathlib.Nat.mod_ne_zero_iff_exists_not_dvd_choose`). This is
+the reduction of a `MOD_m` gate to `MOD_p` tests of polynomials of degree below `m`
+[BeigelTarui1994, Lemma 2.1 and Fact 2.2].
 
 ## Main results
 
-* `Nat.pow_dvd_iff_forall_dvd_choose`: `p ^ e ∣ c ↔ ∀ i < e, p ∣ C(c, p ^ i)`.
-* `Nat.mod_ne_zero_iff_exists_not_dvd_choose`: `c % m ≠ 0` through prime-power binomial
-  coefficients.
+* `Cslib.ForMathlib.Nat.pow_dvd_iff_forall_dvd_choose`: `p ^ e ∣ c ↔ ∀ i < e, p ∣ C(c, p ^ i)`.
+* `Cslib.ForMathlib.Nat.mod_ne_zero_iff_exists_not_dvd_choose`: `c % m ≠ 0` through prime-power
+  binomial coefficients.
 
 ## References
 
@@ -38,7 +38,9 @@ Fact 2.2].
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
+
+open _root_.Nat
 
 /-- `C(c, p ^ (i + 1)) ≡ C(c / p, p ^ i) (mod p)` for a prime `p`: one step of Lucas's theorem. -/
 theorem choose_pow_succ_modEq {p : ℕ} (hp : p.Prime) (c i : ℕ) :
@@ -94,4 +96,4 @@ theorem mod_ne_zero_iff_exists_not_dvd_choose {m : ℕ} (hm : 0 < m) (c : ℕ) :
     exact hpc ((pow_dvd_iff_forall_dvd_choose hp (i + 1) c).1
       (hpm.trans (Nat.dvd_of_mod_eq_zero hc)) i (by omega))
 
-end Nat
+end Cslib.ForMathlib.Nat

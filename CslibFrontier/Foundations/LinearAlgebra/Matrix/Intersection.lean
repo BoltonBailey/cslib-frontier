@@ -49,6 +49,8 @@ excluded because it would give a zero row.
 
 public section
 
+open Cslib.ForMathlib.Finset (sum_powerset_erase_neg_one_pow_card)
+
 namespace Matrix
 
 open Finset

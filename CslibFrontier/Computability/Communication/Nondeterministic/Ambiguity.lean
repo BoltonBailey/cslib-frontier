@@ -70,6 +70,8 @@ family is needed to improve this particular rank bound.
 
 public section
 
+open Cslib.ForMathlib.Finset (sum_powerset_erase_neg_one_pow_card)
+
 namespace Cslib.Communication.Nondeterministic
 
 open Finset

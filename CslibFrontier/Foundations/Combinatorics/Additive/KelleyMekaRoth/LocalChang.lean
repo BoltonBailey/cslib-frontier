@@ -304,7 +304,7 @@ private lemma lemma_2_6_step2_riesz_bound {T₀ R' : Finset (Vec n M)} (hT₀_su
           rw [Real.log_prod fun γ hγ => (h1u_pos γ hγ x).ne']
           exact sum_le_sum fun γ hγ => by
             simpa only [neg_neg, neg_sq, sub_neg_eq_add] using
-              Real.neg_sub_sq_le_log_one_sub (y := -(u γ x))
+              Cslib.ForMathlib.Real.neg_sub_sq_le_log_one_sub (y := -(u γ x))
                 (by linarith only [(abs_le.mp (hu_bdd γ hγ x)).left])
   have hEP_lt : avg T₀ P < 5 / (2 * τ) := by
     have hflat_lt : (1 / (Rp_card : ℝ)) * ∑ x ∈ T₀, P x < 2 := by

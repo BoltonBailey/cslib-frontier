@@ -54,6 +54,8 @@ remain separate.
 
 public section
 
+open Cslib.ForMathlib.Finset (expect_mul_dens_div_of_subset sum_mul_le_of_card_support_le)
+
 open Finset
 open scoped BigOperators
 

@@ -32,6 +32,9 @@ in the determinant.
 
 public section
 
+open Cslib.ForMathlib.Polynomial (coeffNorm1_aeval_mvPolynomial_le
+  totalDegree_aeval_mvPolynomial_le)
+
 namespace MvPolynomial.CriticalSystem
 
 open PurePower
@@ -147,9 +150,9 @@ theorem criticalLabelObjective_bounds {n ell b : ℕ} (hell : 2 ≤ ell)
     totalDegree_deformedPolynomial_le ell _ _ _ (hF.trans (Nat.le_succ _))
   have hv : v.coeffNorm1 ≤ 2 ^ bv :=
     (criticalSystem_coeffNorm1_at_pow_two_le (by omega) F hF hb u).2
-  refine ⟨(Polynomial.totalDegree_aeval_mvPolynomial_le g v).trans
+  refine ⟨(totalDegree_aeval_mvPolynomial_le g v).trans
     (Nat.mul_le_mul hdeg hvdeg), ?_⟩
-  refine (Polynomial.coeffNorm1_aeval_mvPolynomial_le g v Nat.one_le_two_pow hv).trans ?_
+  refine (coeffNorm1_aeval_mvPolynomial_le g v Nat.one_le_two_pow hv).trans ?_
   exact (Nat.mul_le_mul hnorm (Nat.pow_le_pow_right Nat.one_le_two_pow hdeg)).trans_eq
     (by rw [← pow_mul, ← pow_add, criticalLabelObjectiveCoeffNormExponent])
 

@@ -47,6 +47,8 @@ inequality of `LaurentReduction` with the Wronskian order bound of `Expansion`.
 
 @[expose] public section
 
+open Cslib.ForMathlib.Fin (sum_val_le_mul_self)
+
 namespace Cslib.Circuits
 
 namespace Rational.SmallExpansion
@@ -264,7 +266,7 @@ private lemma expansion_numeric (w B M N k l : ℕ) (hw : 1 ≤ w) (hN : 1 ≤ N
   have hh' : w * (k * (M - 1)) ≤ k * (N - 1) + w * (k * k + l * l) + (w - 1) * k * (M - 1) := by
     calc w * (k * (M - 1))
         ≤ k * (N - 1) + w * (k * k) + ((w - 1) * k * (M - 1) + w * (l * l)) :=
-          hh.trans (by gcongr; exacts [Fin.sum_val_le_mul_self k, Fin.sum_val_le_mul_self l])
+          hh.trans (by gcongr; exacts [sum_val_le_mul_self k, sum_val_le_mul_self l])
       _ = _ := by ring
   have hbase : k * (M - 1) ≤ k * (N - 1) + w * (k * k + l * l) :=
     Nat.le_of_add_le_add_right <| by

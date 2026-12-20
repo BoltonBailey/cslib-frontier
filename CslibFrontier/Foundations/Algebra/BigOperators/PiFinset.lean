@@ -17,11 +17,13 @@ import Mathlib.Data.Fin.Tuple.Finset
 # Products over the tuples with entries in a finite set
 
 A product over the tuples of `Fin (n + 1)` with all entries in a finite set `s` is a product over
-the last entry and over the tuples of the first `n` entries (`Fin.prod_piFinset_const_snoc`).
+the last entry and over the tuples of the first `n` entries
+(`Cslib.ForMathlib.Fin.prod_piFinset_const_snoc`).
 
 ## Main results
 
-* `Fin.prod_piFinset_const_snoc`, `Fin.sum_piFinset_const_snoc`: splitting off the last entry.
+* `Cslib.ForMathlib.Fin.prod_piFinset_const_snoc`, `Cslib.ForMathlib.Fin.sum_piFinset_const_snoc`:
+  splitting off the last entry.
 
 ## References
 
@@ -34,7 +36,7 @@ public section
 
 open Finset
 
-namespace Fin
+namespace Cslib.ForMathlib.Fin
 
 /-- A product over the tuples of `Fin (n + 1)` with entries in `s` is a product over the last
 entry and over the tuples of the first `n` entries. -/
@@ -50,4 +52,4 @@ theorem prod_piFinset_const_snoc {β M : Type*} [CommMonoid M] {n : ℕ} (s : Fi
   rw [h, prod_map, prod_product]
   rfl
 
-end Fin
+end Cslib.ForMathlib.Fin

@@ -20,10 +20,12 @@ import Mathlib.Tactic.Linarith
 
 ## Main results
 
-* `Finset.abs_sum_mul_le`: bounded signed linear combinations.
-* `Finset.sum_mul_le_of_card_support_le`: sums of bounded products with few nonzero factors.
-* `Finset.abs_prod_le_one`: products of coefficients bounded by one.
-* `List.abs_sum_map_le`: a sum of at most unit integers is bounded by the list length.
+* `Cslib.ForMathlib.Finset.abs_sum_mul_le`: bounded signed linear combinations.
+* `Cslib.ForMathlib.Finset.sum_mul_le_of_card_support_le`: sums of bounded products with few
+  nonzero factors.
+* `Cslib.ForMathlib.Finset.abs_prod_le_one`: products of coefficients bounded by one.
+* `Cslib.ForMathlib.List.abs_sum_map_le`: a sum of at most unit integers is bounded by the list
+  length.
 
 ## References
 
@@ -31,13 +33,15 @@ Adapted selectively from
 [Anthropic's pinned formal source](https://github.com/anthropics/formal-math/tree/16a5ce41304fcdaea4e0be7c132e1c361dc26da5/3sum-apsp/ThreeSumApsp/Sec2).
 Source pin: `16a5ce41304fcdaea4e0be7c132e1c361dc26da5`.
 
-`List.abs_sum_map_le` is moved from Samuel Schlesinger's AMS sketch
+`Cslib.ForMathlib.List.abs_sum_map_le` is moved from Samuel Schlesinger's AMS sketch
 (`CslibFrontier.Computability.Streaming.AMS`).
 -/
 
 public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 variable {ι R : Type*}
 
@@ -77,9 +81,9 @@ theorem abs_prod_le_one [CommRing R] [LinearOrder R] [IsStrictOrderedRing R] (s 
   (abs_prod s f).trans_le (prod_le_one₀ (fun _ _ => abs_nonneg _) h)
 
 
-end Finset
+end Cslib.ForMathlib.Finset
 
-namespace List
+namespace Cslib.ForMathlib.List
 
 /-- A sum of at most unit integers is bounded by the number of terms. -/
 theorem abs_sum_map_le {α : Type*} {f : α → ℤ} (hf : ∀ a, |f a| ≤ 1) (s : List α) :
@@ -90,4 +94,4 @@ theorem abs_sum_map_le {α : Type*} {f : α → ℤ} (hf : ∀ a, |f a| ≤ 1) (
     rw [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_succ]
     exact (abs_add_le _ _).trans (by linarith [hf a])
 
-end List
+end Cslib.ForMathlib.List

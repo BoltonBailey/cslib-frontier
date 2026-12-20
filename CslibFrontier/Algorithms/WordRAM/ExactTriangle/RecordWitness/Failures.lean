@@ -34,6 +34,8 @@ success predicate with an original zero triangle in the selected chunk and piece
 
 public section
 
+open Cslib.ForMathlib.Nat (mem_sqrtPrimeWindow_iff_sq sqrtPrimeWindow)
+
 namespace Cslib.Algorithms.WordRAM.ExactTriangle.RecordWitness
 
 open Cslib.WordRAM Cslib.Matrix Cslib.Algorithms.ExactTriangle
@@ -81,7 +83,7 @@ theorem native_failed_count_le {m n g p : ℕ} (values : ℕ → ℤ)
 occurs only once, so its count is bounded by original-weight modular false positives. -/
 theorem native_failed_occurrences_le {m n g p : ℕ} (values : ℕ → ℤ)
     (AB BC AC : ℕ → ℕ → ℤ) (wAB wBC wAC : Fin n → Fin n → ℤ)
-    (hD : 16 ≤ D m) (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m))
+    (hD : 16 ≤ D m) (hg : 1 ≤ g) (hp : p ∈ sqrtPrimeWindow (D m))
     (hAB : ∀ u v : Fin n, AB u.val v.val = wAB u v)
     (hBC : ∀ u v : Fin n, BC u.val v.val = wBC u v)
     (hAC : ∀ u v : Fin n, AC u.val v.val = wAC u v)
@@ -110,7 +112,7 @@ theorem native_failed_occurrences_le {m n g p : ℕ} (values : ℕ → ℤ)
 existing chunk and piece. The nonzero-product condition is derived for every genuine zero. -/
 theorem actual_success_iff {m n g p : ℕ} (values : ℕ → ℤ)
     (AB BC AC : ℕ → ℕ → ℤ) (wAB wBC wAC : Fin n → Fin n → ℤ)
-    (hD : 16 ≤ D m) (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m))
+    (hD : 16 ≤ D m) (hg : 1 ≤ g) (hp : p ∈ sqrtPrimeWindow (D m))
     (hAB : ∀ u v : Fin n, AB u.val v.val = wAB u v)
     (hBC : ∀ u v : Fin n, BC u.val v.val = wBC u v)
     (hAC : ∀ u v : Fin n, AC u.val v.val = wAC u v)
@@ -150,7 +152,7 @@ theorem actual_success_iff {m n g p : ℕ} (values : ℕ → ℤ)
     obtain ⟨ha, hb⟩ := hcoords j
     have hpair : (lopInstance wAB wBC wAC (D m) g p idx).HasCommonNeighbor q.1 q.2 :=
       (hasCommonNeighbor_lopInstance_iff wAB wBC wAC
-        (Nat.mem_sqrtPrimeWindow_iff_sq.mp hp).1.ne_zero hq).mpr ⟨c, hc, by rw [hz]⟩
+        (mem_sqrtPrimeWindow_iff_sq.mp hp).1.ne_zero hq).mpr ⟨c, hc, by rw [hz]⟩
     have hprod := (RecordProduct.product_ne_zero_iff values wAB wBC wAC hD hg hp
       hvaluesBC hvaluesAC idx q.1 q.2).mpr hpair
     obtain ⟨hlo, hhi⟩ := (mem_piece_iff_interval hD hg c).mp hc

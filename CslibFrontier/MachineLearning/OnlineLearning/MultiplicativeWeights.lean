@@ -33,8 +33,9 @@ every horizon `T` (`mw_regret_le_sqrt_of_mem_Icc`, [BlumMansour2007AGT, Theorems
 
 The proof combines the potential inequality `sum_log_le_log_card_add` with two estimates. The
 expected update factor is `1 - η` times the expected loss, and `log (1 - x) ≤ -x`. For the factor of
-expert `i`, `log (1 - y) ≥ -y - y ^ 2` for `y ≤ 1 / 2` (`Real.neg_sub_sq_le_log_one_sub`); this
-gives the second-order bound `η ∑ t, ℓ t i ^ 2` in place of `η ∑ t, |ℓ t i|` under the one-sided
+expert `i`, `log (1 - y) ≥ -y - y ^ 2` for `y ≤ 1 / 2`
+(`Cslib.ForMathlib.Real.neg_sub_sq_le_log_one_sub`); this gives the second-order bound
+`η ∑ t, ℓ t i ^ 2` in place of `η ∑ t, |ℓ t i|` under the one-sided
 hypothesis `η ℓ ≤ 1 / 2` alone (`mw_regret_le_sq`). [AroraHazanKale2012, proof of Theorem 2.1] uses
 the two convexity bounds `(1 - η) ^ x ≤ 1 - η x` on `[0, 1]` and `(1 + η) ^ (-x) ≤ 1 - η x` on
 `[-1, 0]` instead, followed by the same logarithm estimates at `x = ±1`.
@@ -74,6 +75,8 @@ the two convexity bounds `(1 - η) ^ x ≤ 1 - η x` on `[0, 1]` and `(1 + η) ^
 -/
 
 public section
+
+open Cslib.ForMathlib.Real (neg_sub_sq_le_log_one_sub)
 
 namespace Cslib.MachineLearning.OnlineLearning.Experts
 

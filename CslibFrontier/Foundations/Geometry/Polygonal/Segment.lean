@@ -452,7 +452,7 @@ theorem segmentCuts_cover {levels : Finset ℝ} {a b : ℝ} {t : ℝ} (ht : t �
   · refine ⟨L.length - 2, by omega,
       (segmentCuts_mem_Icc (List.getElem_mem (l := L) (by omega))).2.trans_eq ht1.symm, ?_⟩
     simp only [show L.length - 2 + 1 = L.length - 1 by omega, hends.2, ht1, le_rfl]
-  · obtain ⟨i, hlo, hhi⟩ := Fin.exists_le_lt_adjacent
+  · obtain ⟨i, hlo, hhi⟩ := Cslib.ForMathlib.Fin.exists_le_lt_adjacent
       (f := fun j : Fin (L.length - 1 + 1) => L[j.val]'(by have := j.isLt; omega)) (x := t)
       (by simpa only [Fin.val_zero, hends.1] using ht.1)
       (by simpa only [Fin.val_last, hends.2] using lt_of_le_of_ne ht.2 ht1)

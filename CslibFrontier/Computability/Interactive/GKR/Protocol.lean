@@ -86,12 +86,12 @@ noncomputable def restrictLine {k : ℕ} (y w : Fin k → F) (W : (Fin k → Boo
 
 theorem eval_restrictLine {k : ℕ} (y w : Fin k → F) (W : (Fin k → Bool) → F) (t : F) :
     (restrictLine y w W).eval t = eval (line y w t) (multilinearExtension W) :=
-  (FiniteField.eval_eval₂_line ..).trans
+  (Cslib.ForMathlib.FiniteField.eval_eval₂_line ..).trans
     (congrArg (eval · (multilinearExtension W)) (funext fun _ => add_comm _ _))
 
 theorem natDegree_restrictLine_le {k : ℕ} (y w : Fin k → F) (W : (Fin k → Bool) → F) :
     (restrictLine y w W).natDegree ≤ k :=
-  (FiniteField.natDegree_eval₂_line_le (multilinearExtension W) (w - y) y).trans
+  (Cslib.ForMathlib.FiniteField.natDegree_eval₂_line_le (multilinearExtension W) (w - y) y).trans
     ((totalDegree_multilinearExtension_le W).trans_eq (Fintype.card_fin k))
 
 /-! ### The line step -/

@@ -19,13 +19,16 @@ the list contains every index, the result is `Function.extend g v f`.
 
 ## Main results
 
-* `Function.foldl_update_apply`: the value after the updates of a list.
-* `Function.foldl_update_eq_extend`: updates at all indices give `Function.extend`.
+* `Cslib.ForMathlib.Function.foldl_update_apply`: the value after the updates of a list.
+* `Cslib.ForMathlib.Function.foldl_update_eq_extend`: updates at all indices give
+  `Function.extend`.
 -/
 
 public section
 
-namespace Function
+namespace Cslib.ForMathlib.Function
+
+open _root_.Function
 
 variable {ι α β : Type*} [DecidableEq β] {g : ι → β}
 
@@ -58,4 +61,4 @@ theorem foldl_update_eq_extend (hg : Injective g) (v : ι → α) {s : List ι} 
     exact ite_eq_left ⟨i, hs i, rfl⟩
   · rw [ite_eq_right fun ⟨i, _, hi⟩ => h ⟨i, hi⟩, extend_apply' _ _ _ h]
 
-end Function
+end Cslib.ForMathlib.Function

@@ -25,6 +25,8 @@ import Mathlib.Data.List.GetD
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.NormNum
 
+open Cslib.ForMathlib.Nat (mem_sqrtPrimeWindow_iff_sq sqrtPrimeWindow)
+
 set_option linter.hashCommand false
 /-! ## WordRAMExactTriangleDyadicParameters -/
 
@@ -722,7 +724,7 @@ example : ∃ y t, t + 1 ≤ 287 ∧
     Runs 12 (admittedEntry.program Reg.best) (State.init [999]) ⟨admittedEntry.size, y⟩ t ∧
     Executes 12 (admittedEntry.program Reg.best) (State.init [999])
       (y.regs Reg.best) (t + 1) ∧ y.Bounded 12 ∧
-    y.regs Reg.best ∈ Nat.sqrtPrimeWindow 16 ∧ y.regs Reg.bestCount = 1 ∧
+    y.regs Reg.best ∈ sqrtPrimeWindow 16 ∧ y.regs Reg.bestCount = 1 ∧
     y.regs Reg.found = 1 ∧ y.mem 1 = 999 := by
   have hinput : InputFits 12 [999] := by decide
   let x : Data 160 := (Data.init (r := 160) [999]).set Reg.window 16
@@ -731,7 +733,7 @@ example : ∃ y t, t + 1 ≤ 287 ∧
     ExecWithin.const (by decide)
   have hcount (z : Data 160) (hm : z.mem = (Data.init (r := 160) [999]).mem)
       (_ : ∀ i, 131 ≤ i.val ∧ i.val ≤ 136 → z.regs i = x.regs i)
-      (_ : z.regs Reg.cursor ∈ Nat.sqrtPrimeWindow 16) :
+      (_ : z.regs Reg.cursor ∈ sqrtPrimeWindow 16) :
       ∃ a, ExecWithin 12 (count constantScore) z a 7 ∧ a.regs Reg.countResult = 1 ∧
         a.mem = (Data.init (r := 160) [999]).mem := by
     let u := (((((z.set Reg.countSide (z.regs Reg.side)).set Reg.countPrime
@@ -751,8 +753,8 @@ example : ∃ y t, t + 1 ≤ 287 ∧
       exact ExecWithin.const (by decide)
     refine ⟨u.set Reg.countResult 1, hdeliver.seq htail, ?_, hm⟩
     simp
-  have htwo : 2 ∈ Nat.sqrtPrimeWindow 16 :=
-    Nat.mem_sqrtPrimeWindow_iff_sq.2 ⟨by decide, by decide, by decide⟩
+  have htwo : 2 ∈ sqrtPrimeWindow 16 :=
+    mem_sqrtPrimeWindow_iff_sq.2 ⟨by decide, by decide, by decide⟩
   obtain ⟨y, he, hf, hp, hc, _, hm, _⟩ := exec_of_count (w := 12) (D := 16) (T := 7)
     constantScore (fun _ => 1) (fun mem => mem = (Data.init (r := 160) [999]).mem) x
     (by decide) ⟨2, htwo⟩ rfl (by decide) rfl hcount
@@ -820,9 +822,9 @@ example : ∃ y t, t + 1 ≤ 5511 ∧
   obtain ⟨_, y, t, ht, run, halt, _, hp, hc, _, frame⟩ := runs_input
     (W := 32) (n := 1) (D := 16) (A := 4) [4, 0, 0]
     (by decide) (by decide) (by decide) (by decide +kernel)
-  have h3 : 3 ∈ Nat.sqrtPrimeWindow 16 :=
-    Nat.mem_sqrtPrimeWindow_iff_sq.2 ⟨by decide, by decide, by decide⟩
-  have hw := Nat.mem_sqrtPrimeWindow_iff_sq.1 hp.1
+  have h3 : 3 ∈ sqrtPrimeWindow 16 :=
+    mem_sqrtPrimeWindow_iff_sq.2 ⟨by decide, by decide, by decide⟩
+  have hw := mem_sqrtPrimeWindow_iff_sq.1 hp.1
   have hlo : 2 ≤ y.regs Reg.best := hw.1.two_le
   have hhi : y.regs Reg.best ≤ 3 := by nlinarith only [hw.2.2]
   have hb : y.regs Reg.best = 3 := by

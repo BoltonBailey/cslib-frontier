@@ -19,8 +19,9 @@ import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
 
 Concrete instances of the ingredients of `CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0`:
 
-* the prime-power digit tests of `Nat.pow_dvd_iff_forall_dvd_choose` and
-  `Nat.mod_ne_zero_iff_exists_not_dvd_choose`, on a residue with a witness and one without;
+* the prime-power digit tests of `Cslib.ForMathlib.Nat.pow_dvd_iff_forall_dvd_choose` and
+  `Cslib.ForMathlib.Nat.mod_ne_zero_iff_exists_not_dvd_choose`, on a residue with a witness and
+  one without;
 * the binomial count of `BitString.sum_powersetCard_monomial`;
 * the seeded OR test over `𝔽₂` with a seed that is bad for its argument set;
 * the restriction `SymAnd.restrict`, which drops the AND gates reading a fixed slot;
@@ -29,6 +30,8 @@ Concrete instances of the ingredients of `CslibFrontier.Computability.Circuit.Bo
   that take both values;
 * the explicit circuit `Circuit.toSymAnd` of the one-gate `MOD_6` circuit, evaluated on inputs.
 -/
+
+open Cslib.ForMathlib.Nat (mod_ne_zero_iff_exists_not_dvd_choose pow_dvd_iff_forall_dvd_choose)
 
 set_option linter.privateModule false
 
@@ -40,20 +43,20 @@ open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Finset
 
 /-- `8 ∣ 24`: the digits `C(24, 1)`, `C(24, 2)`, `C(24, 4)` are even. -/
 example : 2 ^ 3 ∣ 24 :=
-  (Nat.pow_dvd_iff_forall_dvd_choose Nat.prime_two 3 24).2 (by decide)
+  (pow_dvd_iff_forall_dvd_choose Nat.prime_two 3 24).2 (by decide)
 
 /-- `4 ∤ 6`: the digit `C(6, 2) = 15` is odd. -/
 example : ¬ 2 ^ 2 ∣ 6 := fun h =>
-  absurd ((Nat.pow_dvd_iff_forall_dvd_choose Nat.prime_two 2 6).1 h 1 (by decide)) (by decide)
+  absurd ((pow_dvd_iff_forall_dvd_choose Nat.prime_two 2 6).1 h 1 (by decide)) (by decide)
 
 /-- `7 % 6 ≠ 0` is witnessed by the prime `2` and the digit `C(7, 1) = 7`, which is odd. -/
 example : 7 % 6 ≠ 0 :=
-  (Nat.mod_ne_zero_iff_exists_not_dvd_choose (by decide) 7).2
+  (mod_ne_zero_iff_exists_not_dvd_choose (by decide) 7).2
     ⟨2, 0, Nat.prime_two, by decide, by decide⟩
 
 /-- `12 % 6 = 0`, so no prime power of `6` has a nonzero digit test on `12`. -/
 example : ¬ ∃ p i, p.Prime ∧ p ^ (i + 1) ∣ 6 ∧ ¬ p ∣ (12 : ℕ).choose (p ^ i) := fun h =>
-  (Nat.mod_ne_zero_iff_exists_not_dvd_choose (by decide) 12).2 h (by decide)
+  (mod_ne_zero_iff_exists_not_dvd_choose (by decide) 12).2 h (by decide)
 
 /-! ### Binomial counts and the seeded OR test -/
 

@@ -173,7 +173,7 @@ theorem weightedPointVariance_le_resampling (φ : AlgState A)
   simp only [expect_sum_comm]
   rw [sum_comm]
   exact sum_le_sum fun g _ =>
-    Fintype.expect_expect_norm_sub_sq_le_sum_expect_expect_norm_sub_update_sq (V g)
+    Cslib.ForMathlib.Fintype.expect_expect_norm_sub_sq_le_sum_expect_expect_norm_sub_update_sq (V g)
 
 /-- Averaging the pointwise square-root variance over independent points is bounded by
 the square root of `weightedPointVariance`. -/

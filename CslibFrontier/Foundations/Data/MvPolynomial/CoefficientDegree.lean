@@ -26,15 +26,17 @@ be any commutative ring. No Taylor reconstruction, truncation or quotient identi
 
 ## Main results
 
-* `MvPolynomial.totalDegree_coeff_eval₂_le`: polynomial substitution preserves the coefficient
-  degree bound.
-* `MvPolynomial.totalDegree_coeff_X_mul_map_le`: a scalar polynomial with zero constant term
-  can multiply a formal variable while preserving the bound.
+* `Cslib.ForMathlib.MvPolynomial.totalDegree_coeff_eval₂_le`: polynomial substitution preserves the
+  coefficient degree bound.
+* `Cslib.ForMathlib.MvPolynomial.totalDegree_coeff_X_mul_map_le`: a scalar polynomial with zero
+  constant term can multiply a formal variable while preserving the bound.
 -/
 
 open scoped BigOperators
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
 
 variable {ι κ R : Type*} [CommRing R]
 
@@ -67,4 +69,4 @@ public theorem totalDegree_coeff_X_mul_map_le (i : ι) (delta : Polynomial R)
   · simp [hj, hzero]
   · total_degree
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

@@ -34,8 +34,8 @@ that of Theorem 2.1 with the estimate `exp (-η x) ≤ 1 - η x + η ^ 2 x ^ 2` 
 proof here is that argument, carried out from the potential inequality `sum_log_le_log_card_add`.
 The factor of expert `i` contributes exactly `-η ℓ t i` to the logarithm. The expected update
 factor is at most `1 - η ⟨p t, ℓ t⟩ + η ^ 2 ⟨p t, ℓ t ^ 2⟩` by
-`Real.exp_neg_le_one_sub_add_sq` (which needs only `η x ≥ -1`), and `log (1 + x) ≤ x`. The
-hypothesis is thus one-sided (`hedge_regret_le_of_neg_one_le`).
+`Cslib.ForMathlib.Real.exp_neg_le_one_sub_add_sq` (which needs only `η x ≥ -1`), and
+`log (1 + x) ≤ x`. The hypothesis is thus one-sided (`hedge_regret_le_of_neg_one_le`).
 
 Since the learner's expected squared loss is at most `1` for losses in `[-1, 1]`, the learning
 rate `η = √(ln n / T)` gives regret at most `2 √(T ln n)` once `T ≥ ln n`
@@ -80,6 +80,8 @@ rate `η = √(ln n / T)` gives regret at most `2 √(T ln n)` once `T ≥ ln n`
 -/
 
 public section
+
+open Cslib.ForMathlib.Real (exp_neg_le_one_sub_add_sq)
 
 namespace Cslib.MachineLearning.OnlineLearning.Experts
 

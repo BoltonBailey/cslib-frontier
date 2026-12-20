@@ -113,7 +113,7 @@ theorem crossing_rectangle_sum_bound (time : X × Y → ℕ)
   have h := AbsCfg.card_mul_le_sum_time cfg time S K
     (b := (S.card - 2 * R * (Fintype.card (Option tm.State) + 1) ^ L) * L) fun k hk => by
       obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hk
-      exact Finset.card_sub_mul_pow_mul_le_sum_length (f := cs i) (fun s =>
+      exact Cslib.ForMathlib.Finset.card_sub_mul_pow_mul_le_sum_length (f := cs i) (fun s =>
         hfiber i (Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)) s) L
   simpa only [hcard, Nat.mul_assoc] using h
 

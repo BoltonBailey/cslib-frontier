@@ -19,6 +19,8 @@ facts previously private to the prepared-adjacency consumer, without changing th
 
 public section
 
+open Cslib.ForMathlib.Nat (mem_sqrtPrimeWindow_iff_sq sqrtPrimeWindow)
+
 namespace Cslib.Algorithms.ExactTriangle
 
 /-- Every enumerated piece begins at an original vertex, before the truncation endpoint. -/
@@ -30,10 +32,10 @@ theorem piece_start_lt {n D g k : ℕ} (hD : 16 ≤ D) (hg : 1 ≤ g)
 
 /-- The active piece/label rectangle fits in the source middle dimension. -/
 theorem pieceLength_mul_le_of_mem_sqrtPrimeWindow {D g p n k : ℕ} (hg : 1 ≤ g)
-    (hp : p ∈ Nat.sqrtPrimeWindow D) :
+    (hp : p ∈ sqrtPrimeWindow D) :
     min (pieceSize D g) (n - k * pieceSize D g) * p ≤ D :=
   (Nat.mul_le_mul ((min_le_left _ _).trans (pieceSize_le_sOf hg))
-    (Nat.le_sqrt'.mpr (Nat.mem_sqrtPrimeWindow_iff_sq.mp hp).2.2.le)).trans (Nat.sqrt_le D)
+    (Nat.le_sqrt'.mpr (mem_sqrtPrimeWindow_iff_sq.mp hp).2.2.le)).trans (Nat.sqrt_le D)
 
 /-- An original piece vertex has its computed local coordinate in the actual truncated interval. -/
 theorem piece_coordinate {n D g k : ℕ} (hD : 16 ≤ D) (hg : 1 ≤ g)

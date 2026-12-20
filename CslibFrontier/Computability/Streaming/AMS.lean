@@ -204,7 +204,7 @@ theorem mem_Icc_state_amsSketch_snd (hsgn : ∀ y, |sgn y| ≤ 1) (ω : Fin (2 *
     {m : ℕ} {s : List α} (hs : s.length ≤ m) (i : Fin (2 * r)) (l : Fin k) :
     ((amsSketch h sgn r k ω).state s).2 i l ∈ Icc (-(m : ℤ)) m := by
   rw [state_amsSketch, mem_Icc]
-  exact abs_le.1 ((List.abs_sum_map_le (fun a => hsgn (h (ω i l) a)) s).trans
+  exact abs_le.1 ((Cslib.ForMathlib.List.abs_sum_map_le (fun a => hsgn (h (ω i l) a)) s).trans
     (by exact_mod_cast hs : ((s.length : ℕ) : ℤ) ≤ m))
 
 /-- **The memory of the randomized AMS sketch** [AlonMatiasSzegedy1999, Theorem 2.2]: every sketch

@@ -23,7 +23,7 @@ coordinates times the variance under uniform single-coordinate resampling.
 
 ## Main results
 
-* `Fintype.expect_expect_norm_sub_sq_le_sum_expect_expect_norm_sub_update_sq`.
+* `Cslib.ForMathlib.Fintype.expect_expect_norm_sub_sq_le_sum_expect_expect_norm_sub_update_sq`.
 -/
 
 public section
@@ -31,7 +31,9 @@ public section
 open Finset Function
 open scoped BigOperators
 
-namespace Fintype
+namespace Cslib.ForMathlib.Fintype
+
+open _root_.Fintype
 
 private theorem expect_expect_norm_sub_sq_le_two {A E : Type*}
     [Fintype A] [Nonempty A] [SeminormedAddCommGroup E] [InnerProductSpace ℝ E] (f : A → E) :
@@ -83,4 +85,4 @@ theorem expect_expect_norm_sub_sq_le_sum_expect_expect_norm_sub_update_sq
   rw [sum_comm]
   exact sum_le_sum fun i _ => expect_expect_sq_sub_le_sum_expect_expect_sq_sub_update (c i)
 
-end Fintype
+end Cslib.ForMathlib.Fintype

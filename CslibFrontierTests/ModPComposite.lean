@@ -16,6 +16,8 @@ import CslibFrontier.Computability.Complexity.Classes.ModP.GapP
 
 /-! # Composite, prime-power, and GapP tests for ModP classes -/
 
+open Cslib.ForMathlib.Nat (pow_dvd_iff_forall_dvd_choose)
+
 namespace Cslib.Complexity.Tests
 
 open Turing.MultiTapeTM Cslib.Complexity
@@ -101,10 +103,10 @@ example : (21 : ℕ).choose 3 % 3 = 1 ∧ (21 : ℕ).choose 9 % 3 = 2 := by deci
 
 /-- `9 ∣ 18` and `27 ∤ 18`, read from the binomial coefficients at `3 ^ 0, 3 ^ 1, 3 ^ 2`. -/
 example : 3 ^ 2 ∣ 18 ∧ ¬3 ^ 3 ∣ 18 := by
-  refine ⟨(Nat.pow_dvd_iff_forall_dvd_choose Nat.prime_three 2 18).mpr fun i hi => ?_,
+  refine ⟨(pow_dvd_iff_forall_dvd_choose Nat.prime_three 2 18).mpr fun i hi => ?_,
     fun h => ?_⟩
   · interval_cases i <;> decide
-  · have := (Nat.pow_dvd_iff_forall_dvd_choose Nat.prime_three 3 18).mp h 2 (by decide)
+  · have := (pow_dvd_iff_forall_dvd_choose Nat.prime_three 3 18).mp h 2 (by decide)
     revert this
     decide
 

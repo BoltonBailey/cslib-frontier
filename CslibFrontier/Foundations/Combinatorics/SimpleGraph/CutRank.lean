@@ -114,7 +114,7 @@ private theorem ncard_neighbors_mem_le_blockRank_mul (S T : Set V) (d : ℕ)
       (Equiv.subtypeEquivRight fun v => ?_))
     simp only [B, Matrix.submatrix_apply, adjMatrix_apply, ne_eq, ite_eq_right_iff, one_ne_zero,
       imp_false, not_not, Subtype.exists, exists_prop]
-  have h := B.card_nonzero_columns_le_rank_mul d hrow
+  have h := Cslib.ForMathlib.Matrix.card_nonzero_columns_le_rank_mul B d hrow
   rw [hcols, show B.rank = (G.adjMatrix K).blockRank S T from
     ((G.adjMatrix K).blockRank_eq_rank S T).symm] at h
   simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred] using h

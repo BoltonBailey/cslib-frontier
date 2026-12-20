@@ -76,10 +76,10 @@ private theorem original_weights {n F : ℕ} (values : List ℤ)
   exact ⟨fun _ _ => hw _, fun _ _ => hw _, fun _ _ => hw _⟩
 
 private theorem scalar_bounds {n p : ℕ} (hn : 0 < n)
-    (hp : p ∈ Nat.sqrtPrimeWindow (window n)) :
+    (hp : p ∈ Cslib.ForMathlib.Nat.sqrtPrimeWindow (window n)) :
     window n ≤ n ∧ groups n ≤ n ∧ p ≤ n := by
   have hd := window_le hn
-  have hsq := (Nat.mem_sqrtPrimeWindow_iff_sq.mp hp).2.2
+  have hsq := (Cslib.ForMathlib.Nat.mem_sqrtPrimeWindow_iff_sq.mp hp).2.2
   exact ⟨hd, (groups_le_window n).trans hd,
     (Nat.le_self_pow (by decide : 2 ≠ 0) p).trans (hsq.le.trans hd)⟩
 

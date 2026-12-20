@@ -49,7 +49,8 @@ of the following layers make every gate of depth at most `d` correct:
 * one `MOD_2` layer updating every gate: NOT is `1 - y`; OR is the seeded test
   `Cslib.BitString.orTest` on the vectors `r ^ idx w` of its argument wires, of degree `κ`, and AND
   its dual; `MOD_m` is the OR of its digit tests, by `c % m ≠ 0 ↔ ∃ p i, p ^ (i + 1) ∣ m ∧
-  p ∤ C(c, p ^ i)` (`Nat.mod_ne_zero_iff_exists_not_dvd_choose`, [BeigelTarui1994, Lemma 2.1]).
+  p ∤ C(c, p ^ i)` (`Cslib.ForMathlib.Nat.mod_ne_zero_iff_exists_not_dvd_choose`,
+  [BeigelTarui1994, Lemma 2.1]).
 
 The seeded OR test is wrong for a gate only if the seed is a root of a nonzero polynomial of
 degree below `n + s` (`Cslib.BitString.card_filter_sum_pow_eq_zero_le`), so on every input fewer
@@ -311,7 +312,7 @@ private theorem linePoly_correct (r : Seed ℓ) (k : Fin g) (op : Unbounded.ExtO
     refine ((congrArg (fun z : ℤ => decide (z % 2 ≠ 0)) hdigits.symm).trans
       (decide_bitVal_emod (p := 2) (by decide) _)).trans ?_
     refine decide_eq_decide.2 ?_
-    rw [Nat.mod_ne_zero_iff_exists_not_dvd_choose hm]
+    rw [Cslib.ForMathlib.Nat.mod_ne_zero_iff_exists_not_dvd_choose hm]
     constructor
     · rintro ⟨pi, hpi, h⟩
       rw [haux pi hpi, decide_eq_true_iff] at h

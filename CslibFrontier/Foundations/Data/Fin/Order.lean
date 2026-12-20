@@ -22,12 +22,13 @@ The value type needs only a partial order. Also bounds the sum of all indices in
 
 ## Main results
 
-* `Fin.exists_ne_apply_eq_iff_adjacent`: an adjacent witness suffices for any repeated value.
-* `Fin.exists_adjacent_ne_of_monotone_comp`: two distinct entries with equal keys in a monotone-key
-  array force an adjacent pair of distinct entries with that key.
-* `Fin.exists_le_lt_adjacent`: a threshold between the first and last entries is crossed
-  by an actual adjacent pair, without a monotonicity premise.
-* `Fin.sum_val_le_mul_self`: `(∑ j : Fin n, j.val) ≤ n * n`.
+* `Cslib.ForMathlib.Fin.exists_ne_apply_eq_iff_adjacent`: an adjacent witness suffices for any
+  repeated value.
+* `Cslib.ForMathlib.Fin.exists_adjacent_ne_of_monotone_comp`: two distinct entries with equal keys
+  in a monotone-key array force an adjacent pair of distinct entries with that key.
+* `Cslib.ForMathlib.Fin.exists_le_lt_adjacent`: a threshold between the first and last entries is
+  crossed by an actual adjacent pair, without a monotonicity premise.
+* `Cslib.ForMathlib.Fin.sum_val_le_mul_self`: `(∑ j : Fin n, j.val) ≤ n * n`.
 * `Cslib.ForMathlib.Fin.strictMono_add_le`: any strictly monotone `f : Fin n → ℕ` satisfies
   `f i + (j.val - i.val) ≤ f j` for `i ≤ j`.
 
@@ -43,8 +44,10 @@ The value type needs only a partial order. Also bounds the sum of all indices in
 
 public section
 
+namespace Cslib.ForMathlib.Fin
+
 /-- In a monotone finite array, every repeated value has an equal neighbor. -/
-theorem Fin.exists_ne_apply_eq_iff_adjacent {α : Type*} [PartialOrder α] {count : ℕ}
+theorem exists_ne_apply_eq_iff_adjacent {α : Type*} [PartialOrder α] {count : ℕ}
     (f : Fin count → α) (ordered : Monotone f) (i : Fin count) :
     (∃ j, j ≠ i ∧ f j = f i) ↔
       ((∃ positive : 0 < i.val, f ⟨i.val - 1, by lia⟩ = f i) ∨
@@ -64,7 +67,7 @@ theorem Fin.exists_ne_apply_eq_iff_adjacent {α : Type*} [PartialOrder α] {coun
 
 /-- In a finite array with monotone keys, two different records with equal keys force an adjacent
 pair of different records with that key. -/
-theorem Fin.exists_adjacent_ne_of_monotone_comp {α β : Type*} [PartialOrder β] {R : ℕ}
+theorem exists_adjacent_ne_of_monotone_comp {α β : Type*} [PartialOrder β] {R : ℕ}
     (records : Fin R → α) (key : α → β)
     (hs : Monotone (key ∘ records)) (i j : Fin R) (hij : i < j)
     (hne : records i ≠ records j) (heq : key (records i) = key (records j)) :
@@ -89,14 +92,14 @@ theorem Fin.exists_adjacent_ne_of_monotone_comp {α β : Type*} [PartialOrder β
     by simpa only [hqp, hsame] using hqkey.symm, congrArg key hsame⟩
 
 /-- The sum of all values in `Fin n` is at most `n * n`. -/
-theorem Fin.sum_val_le_mul_self (n : ℕ) : (∑ j : Fin n, j.val) ≤ n * n := by
+theorem sum_val_le_mul_self (n : ℕ) : (∑ j : Fin n, j.val) ≤ n * n := by
   calc
     _ ≤ ∑ _j : Fin n, n := Finset.sum_le_sum fun j _ => j.isLt.le
     _ = n * n := by simp
 
 /-- A threshold at least the first value and strictly below the last is crossed by an
 actual adjacent pair. The finite sequence need not be monotone. -/
-theorem Fin.exists_le_lt_adjacent {α : Type*} [LinearOrder α] {n : ℕ}
+theorem exists_le_lt_adjacent {α : Type*} [LinearOrder α] {n : ℕ}
     {f : Fin (n + 1) → α} {x : α} (hfirst : f 0 ≤ x) (hlast : x < f (Fin.last n)) :
     ∃ i : Fin n, f i.castSucc ≤ x ∧ x < f i.succ := by
   classical
@@ -109,7 +112,7 @@ theorem Fin.exists_le_lt_adjacent {α : Type*} [LinearOrder α] {n : ℕ}
   · exact (not_le_of_gt hlast) (hall (show (0 : Fin (n + 1)) < Fin.last n from hn0) hfirst)
 
 /-- Any strictly monotone `f : Fin n → ℕ` grows by at least the index gap `j.val - i.val`. -/
-theorem Cslib.ForMathlib.Fin.strictMono_add_le {n : ℕ} {f : Fin n → ℕ} (hf : StrictMono f)
+theorem strictMono_add_le {n : ℕ} {f : Fin n → ℕ} (hf : StrictMono f)
     {i j : Fin n} (hij : i ≤ j) : f i + (j.val - i.val) ≤ f j := by
   have hgen : ∀ (k : ℕ) (hk : k < n), i.val ≤ k → f i + (k - i.val) ≤ f ⟨k, hk⟩ := fun k hk h => by
     induction k, h using Nat.le_induction with
@@ -120,3 +123,5 @@ theorem Cslib.ForMathlib.Fin.strictMono_add_le {n : ℕ} {f : Fin n → ℕ} (hf
       have h2 : f ⟨k, hk'⟩ < f ⟨k + 1, hk⟩ := hf (Nat.lt_succ_self k)
       omega
   exact hgen j.val j.isLt hij
+
+end Cslib.ForMathlib.Fin

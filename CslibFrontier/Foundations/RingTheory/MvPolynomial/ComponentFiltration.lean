@@ -109,7 +109,7 @@ theorem sum_component_filtrations_le (x : I → A) (hgen : adjoin k (range x) = 
     (hinc : ∀ i j, i ≠ j → ¬RingHom.ker (π i).toRingHom ≤ RingHom.ker (π j).toRingHom) :
     ∃ C, ∀ N, ∑ j, finrank k (evalFiltration k (π j ∘ x) N) ≤
       finrank k (evalFiltration k x (N + C)) := by
-  obtain ⟨s, hs, hs'⟩ := Ideal.exists_component_separators _ (fun j =>
+  obtain ⟨s, hs, hs'⟩ := Cslib.ForMathlib.Ideal.exists_component_separators _ (fun j =>
     RingHom.ker_isPrime (π j).toRingHom) hinc
   rw [Algebra.adjoin_range_eq_range_aeval, AlgHom.range_eq_top] at hgen
   choose S hS using fun i => hgen (s i)

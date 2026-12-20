@@ -52,6 +52,8 @@ complete charge envelope and its aggregate product saving at `m = 9k` (`timeBoun
 
 public section
 
+open Cslib.ForMathlib.Nat (mem_sqrtPrimeWindow_iff_sq sqrtPrimeWindow)
+
 namespace Cslib.Algorithms.WordRAM.ExactTriangle.FixedPrime
 
 open Cslib.WordRAM Cslib.Matrix Cslib.Algorithms.ExactTriangle
@@ -161,7 +163,7 @@ allowance is duplicated. The real product's detection theorem supplies answer co
 theorem sum_recordFailures_le {m n g p : ℕ} (hn : 0 < n) (values : ℕ → ℤ)
     {initial a : Data 64} (h : Instances.Output n (D m) g p values initial a)
     (hD : 16 ≤ D m) (hDn : D m ≤ n) (hg : 1 ≤ g)
-    (hp : p ∈ Nat.sqrtPrimeWindow (D m))
+    (hp : p ∈ sqrtPrimeWindow (D m))
     (I : Finset (InstanceIndex p))
     (hI : I ⊆ instanceIndices (fun u v : Fin n => values (pairIndex (u, v))) (D m) g p) :
     (∑ idx ∈ I, recordFailures (m := m) (g := g) hn values a.mem idx) ≤
@@ -178,7 +180,7 @@ theorem sum_recordFailures_le {m n g p : ℕ} (hn : 0 < n) (values : ℕ → ℤ
   let ans := fun (idx : InstanceIndex p) (q : Fin n × Fin n) => decide
     ((RecordProduct.leftMatrix m n g p values idx *
       RecordProduct.rightMatrix m n g p values idx) q.1 q.2 ≠ 0)
-  have hp0 := (Nat.mem_sqrtPrimeWindow_iff_sq.mp hp).1.ne_zero
+  have hp0 := (mem_sqrtPrimeWindow_iff_sq.mp hp).1.ne_zero
   have hans : AnswersCorrect wAB wBC wAC (D m) g p ans :=
     RecordProduct.product_answers_correct values wAB wBC wAC hD hg hp
       (by intro b c; rfl) (by intro u c; rfl)
@@ -256,7 +258,7 @@ without executing the standalone all-record preparation. No workspace clearing i
 standalone halt for each term as a conservative upper bound. Every occurrence bound is derived
 from the real chunk count; there is no supplied sparse execution or solver premise. -/
 theorem products_time_le {k n g p : ℕ} (hn : 0 < n) (values : ℕ → ℤ) (mem : ℕ → ℕ)
-    (hD : 16 ≤ D (9 * k)) (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D (9 * k)))
+    (hD : 16 ≤ D (9 * k)) (hg : 1 ≤ g) (hp : p ∈ sqrtPrimeWindow (D (9 * k)))
     (hN : D (9 * k) ^ 18 ≤ n) :
     let I := instanceIndices (fun u v : Fin n => values (pairIndex (u, v))) (D (9 * k)) g p
     let qs := fun idx => RecordProduct.decodedQueries hn mem
@@ -289,7 +291,7 @@ theorem products_time_le {k n g p : ℕ} (hn : 0 < n) (values : ℕ → ℤ) (me
 global failed-scan reserve. Root, query, ordinal, call, return and loop overheads are explicit.
 In particular this is not a prime-selection or an unconditional aggregate exponent theorem. -/
 theorem timeBound_le {k n g p : ℕ} (hn : 0 < n) (values : List ℤ) (mem : ℕ → ℕ)
-    (hD : 16 ≤ D (9 * k)) (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D (9 * k)))
+    (hD : 16 ≤ D (9 * k)) (hg : 1 ≤ g) (hp : p ∈ sqrtPrimeWindow (D (9 * k)))
     (hN : D (9 * k) ^ 18 ≤ n) :
     let V := fun q => values.getD q 0
     let F := falsePositiveCount (fun u v : Fin n => V (pairIndex (u, v)))

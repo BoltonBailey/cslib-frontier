@@ -91,6 +91,8 @@ This module formalizes four improvements on `Cslib.TreeEval.Ary.Tree` ([CookMert
 
 public section
 
+open Cslib.ForMathlib.FiniteField (eval_eval₂_line natDegree_eval₂_line_le)
+
 namespace Cslib.TreeEval.Ary.Incremental
 
 open Finset MvPolynomial
@@ -133,12 +135,12 @@ theorem sum_lagrangeOneWeight_eval {σ : Type*} (z : Fin m ↪ K) {p : MvPolynom
   set g := p.eval₂ Polynomial.C
     (fun i => Polynomial.C (x i - τ i) * Polynomial.X + Polynomial.C (τ i))
   have hg (t : K) : g.eval t = MvPolynomial.eval (fun i => (1 - t) * τ i + t * x i) p :=
-    (FiniteField.eval_eval₂_line p _ τ t).trans <|
+    (eval_eval₂_line p _ τ t).trans <|
       congrArg (fun f => MvPolynomial.eval f p) (funext fun i => by ring)
   have hdeg : g.degree < (univ : Finset (Fin m)).card := by
     rw [card_univ, Fintype.card_fin]
     exact Polynomial.degree_le_natDegree.trans_lt <|
-      WithBot.coe_lt_coe.mpr ((FiniteField.natDegree_eval₂_line_le p _ τ).trans_lt hp)
+      WithBot.coe_lt_coe.mpr ((natDegree_eval₂_line_le p _ τ).trans_lt hp)
   have h1 := Lagrange.eval_eq_sum_eval_basis_mul_eval (s := univ) (v := z)
     (fun a _ b _ h => z.injective h) hdeg 1
   rw [hg 1, show (fun i => (1 - (1 : K)) * τ i + 1 * x i) = x from funext fun i => by ring] at h1

@@ -40,6 +40,8 @@ modules `Nc.Dl.Run2` (the contents) and `Nc.Dl.Total`.
 
 public section
 
+open Cslib.ForMathlib.Function (foldl_update_eq_extend)
+
 namespace Cslib.Circuits.Arithmetic.Separation.Dealing
 
 open Function Finset Interpreter Interpreter.Tree Cut GroupProgram

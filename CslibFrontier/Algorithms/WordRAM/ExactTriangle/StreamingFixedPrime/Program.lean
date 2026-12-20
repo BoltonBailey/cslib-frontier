@@ -408,7 +408,7 @@ Only the immutable prefix is related to the standalone reference; current slot r
 supplied by the actual one-slot writer, not by an all-record Output assertion. -/
 theorem exec_record {w m n g p A : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hD : 16 ≤ D m)
-    (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
+    (hg : 1 ≤ g) (hp : p ∈ Cslib.ForMathlib.Nat.sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
     (hv : ∀ z ∈ values, z.natAbs ≤ A)
     (hW : FixedPrime.admissionWidth n (D m) g p A ≤ w + 2)
     (a : Data 64) (x : Data 416)
@@ -480,7 +480,7 @@ theorem exec_record {w m n g p A : ℕ} (values : List ℤ)
   let wAC := fun u c : Fin n => V (2 * (n * n) + pairIndex (u, c))
   have hDn : D m ≤ n := (Nat.le_self_pow (by decide : 18 ≠ 0) (D m)).trans hN
   have hn : 0 < n := lt_of_lt_of_le (by omega) hDn
-  have hp0 := (Nat.mem_sqrtPrimeWindow_iff_sq.mp hp).1.ne_zero
+  have hp0 := (Cslib.ForMathlib.Nat.mem_sqrtPrimeWindow_iff_sq.mp hp).1.ne_zero
   let z := x.comap recordBank
   have hq := RecordProduct.query_end_le_output V hp0 (by omega) hDn idx hidx
   dsimp only [V] at hq

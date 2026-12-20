@@ -58,6 +58,8 @@ not formalized.
 
 public section
 
+open Cslib.ForMathlib.NormedSpace (exists_isMaxOn_unitSphereFun)
+
 open MeasureTheory ProbabilityTheory Real Set Cslib.Logic.PL
 open scoped RealInnerProductSpace
 
@@ -194,7 +196,7 @@ end SignedMeasurable
 theorem exists_isMaxOn_signedSdpValue [FiniteDimensional ℝ F] [Nontrivial F]
     (ends : ι → V × V) (a b : ι → ℝ) :
     ∃ v : V → F, (∀ i, ‖v i‖ = 1) ∧ IsMaxOn (signedSdpValue ends a b) {v' | ∀ i, ‖v' i‖ = 1} v :=
-  NormedSpace.exists_isMaxOn_unitSphereFun (by unfold signedSdpValue; fun_prop)
+  exists_isMaxOn_unitSphereFun (by unfold signedSdpValue; fun_prop)
 
 /-! ### Boolean MAX-2SAT relaxation and random-hyperplane rounding -/
 
@@ -461,7 +463,7 @@ theorem exists_isMaxOn_satSdpValue [FiniteDimensional ℝ F] [Nontrivial F]
     ∃ v : Option V → F, (∀ o, ‖v o‖ = 1) ∧
       IsMaxOn (satSdpValue clauses w) {v' | ∀ o, ‖v' o‖ = 1} v := by
   unfold satSdpValue
-  refine NormedSpace.exists_isMaxOn_unitSphereFun (continuous_finsetSum _ fun j _ =>
+  refine exists_isMaxOn_unitSphereFun (continuous_finsetSum _ fun j _ =>
     continuous_const.mul ?_)
   rcases clauses j with _ | ⟨⟨_, _ | _⟩, _ | ⟨⟨_, _ | _⟩, _⟩⟩ <;>
     simp only [satSdpClause, litVector, Bool.false_eq_true, ↓reduceIte] <;> fun_prop

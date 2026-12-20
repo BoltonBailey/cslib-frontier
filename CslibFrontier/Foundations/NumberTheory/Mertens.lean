@@ -89,9 +89,11 @@ explicit `Θ(1 / Real.log x)` product corollary rather than a tight `Real.exp (-
 
 public section
 
+open Cslib.ForMathlib.Real (neg_sub_sq_le_log_one_sub)
+
 namespace Cslib.ForMathlib.NumberTheory.Mertens
 
-open Finset Filter MeasureTheory Real
+open Finset Filter MeasureTheory _root_.Real
 open scoped ArithmeticFunction BigOperators Nat Topology
 
 /-! ### Legendre's factorial identity and Mertens' first theorem -/

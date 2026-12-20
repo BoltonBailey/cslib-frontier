@@ -243,7 +243,7 @@ private theorem condKL_le_of_good_unifFail (S : PMF (P × Bool)) {γ Δ : ℝ} (
     rw [one_div, mul_inv, Real.log_mul (by positivity) (inv_ne_zero h1sub.ne'),
       ← Real.rpow_neg two_pos.le, neg_neg, Real.log_rpow two_pos]
   rw [hlogc, Real.log_inv]
-  nlinarith [Real.neg_sub_sq_le_log_one_sub heps,
+  nlinarith [Cslib.ForMathlib.Real.neg_sub_sq_le_log_one_sub heps,
     ENNReal.toReal_nonneg (a := J.toOuterMeasure Eaccᶜ),
     le_max_right (0 : ℝ) ((m : ℝ) * PMF.conditionalEntropy S + Δ - (k.val : ℝ)),
     Real.log_nonneg one_le_two]

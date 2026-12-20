@@ -105,7 +105,7 @@ theorem crossing_foolingSet_bound (L : ℕ) :
       (fun p : X × Y => tm.absInit ((leftWord p.1 ++ middle ++ rightWord p.2).map ι))
       (fun _ => T n) S K (b := (S.card - (Fintype.card (Option tm.State) + 1) ^ L) * L)
       fun k hk => let ⟨i, hi, heq⟩ := Finset.mem_image.mp hk
-        heq ▸ Finset.card_sub_pow_mul_le_sum_length
+        heq ▸ Cslib.ForMathlib.Finset.card_sub_pow_mul_le_sum_length
           (hinj i (by simpa only [Finset.mem_range, Nat.lt_succ_iff] using hi)) L
 
 /-- If the short crossing sequences can cover at most half the fooling set, the machine spends

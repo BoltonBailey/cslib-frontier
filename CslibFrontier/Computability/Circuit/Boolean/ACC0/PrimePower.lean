@@ -138,7 +138,7 @@ theorem computes_primePowerGateCircuit (p : ℕ) [Fact p.Prime] (k m : ℕ) :
     single, modGate]
   rw [Bool.eq_iff_iff]
   simp only [decide_eq_true_eq]
-  have hd := (Nat.pow_dvd_iff_forall_dvd_choose (Fact.out : p.Prime) k
+  have hd := (Cslib.ForMathlib.Nat.pow_dvd_iff_forall_dvd_choose (Fact.out : p.Prime) k
     (Finset.univ.filter fun j => x j = true).card).not
   simp only [Nat.dvd_iff_mod_eq_zero, not_forall] at hd
   constructor

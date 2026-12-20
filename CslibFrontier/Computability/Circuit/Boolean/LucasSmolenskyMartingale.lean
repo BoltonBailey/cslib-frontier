@@ -223,12 +223,12 @@ public theorem lucasModPrPoly_eval {p : ℕ} [Fact p.Prime] (r t : ℕ) (y : Bit
   by_cases hdvd : p ^ r ∣ N
   · have hmod : N % p ^ r = 0 := Nat.mod_eq_zero_of_dvd hdvd
     have hall : ∀ j < r, p ∣ N.choose (p ^ j) :=
-      (Nat.pow_dvd_iff_forall_dvd_choose hp r N).mp hdvd
+      (Cslib.ForMathlib.Nat.pow_dvd_iff_forall_dvd_choose hp r N).mp hdvd
     rw [hmod, show decide (0 ≠ 0) = false by decide, Bool.not_false, bitVal_true]
     exact Finset.prod_eq_one fun j hj => by rw [ite_eq_left (hall j (Finset.mem_range.mp hj))]
   · have hmod : N % p ^ r ≠ 0 := fun h => hdvd (Nat.dvd_of_mod_eq_zero h)
     have hnot_all : ¬ ∀ j < r, p ∣ N.choose (p ^ j) :=
-      fun hall => hdvd ((Nat.pow_dvd_iff_forall_dvd_choose hp r N).mpr hall)
+      fun hall => hdvd ((Cslib.ForMathlib.Nat.pow_dvd_iff_forall_dvd_choose hp r N).mpr hall)
     have hex : ∃ j ∈ Finset.range r, ¬ p ∣ N.choose (p ^ j) := by
       by_contra hno
       exact hnot_all fun j hj =>

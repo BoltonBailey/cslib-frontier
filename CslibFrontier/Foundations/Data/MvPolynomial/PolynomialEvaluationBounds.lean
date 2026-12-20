@@ -22,8 +22,9 @@ evaluation. Adapted from `PolynomialMultivariateCompositionBounds` in lean-canny
 
 public section
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
 
+open _root_.Polynomial
 open scoped BigOperators
 
 /-- The degree of a univariate polynomial times the total degree of its argument bounds the
@@ -52,4 +53,4 @@ theorem coeffNorm1_aeval_mvPolynomial_le {ι : Type*}
           (Nat.pow_le_pow_right hM (le_natDegree_of_mem_supp i hi))))
     _ = _ := by rw [coeffNorm1, Finset.sum_mul]
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

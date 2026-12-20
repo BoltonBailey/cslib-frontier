@@ -37,8 +37,8 @@ example : ∃ y t, t ≤ 2826240 ∧
     Executes (PreparationInput.width 16 16 1 3 1) PreparationInput.flatProgram
       (State.init (PreparationInput.input 16 16 1 3 values))
       (y.regs Instances.output) t := by
-  have hp : 3 ∈ Nat.sqrtPrimeWindow 16 :=
-    Nat.mem_sqrtPrimeWindow_iff_sq.mpr ⟨by decide, by decide, by decide⟩
+  have hp : 3 ∈ Cslib.ForMathlib.Nat.sqrtPrimeWindow 16 :=
+    Cslib.ForMathlib.Nat.mem_sqrtPrimeWindow_iff_sq.mpr ⟨by decide, by decide, by decide⟩
   obtain ⟨y, t, ht, hr, he, -, -, -⟩ := PreparationBounds.runs_input
     (n := 16) (D := 16) (g := 1) (p := 3) (A := 1) values
     values_length

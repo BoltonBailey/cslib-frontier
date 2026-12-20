@@ -21,8 +21,9 @@ import CslibFrontier.Tactic.StrideOmega
 # Concrete native minimum-count prime selection execution
 
 The selector calls the complete cyclic-Strassen counter on actual original signed arrays
-for every eligible prime in `Nat.sqrtPrimeWindow D`. This module establishes the prefix-minimum
-invariant `BestBefore`, concrete step/loop composition (`exec_of_count`), the embedded counter
+for every eligible prime in `Cslib.ForMathlib.Nat.sqrtPrimeWindow D`. This module establishes the
+prefix-minimum invariant `BestBefore`, concrete step/loop composition (`exec_of_count`), the
+embedded counter
 call (`exec_count`), the uniform pre-halt charge budget (`timeBound`), and the concrete
 caller execution rule (`exec`).
 
@@ -42,26 +43,28 @@ caller execution rule (`exec`).
 
 public section
 
+open Cslib.ForMathlib.Nat (mem_sqrtPrimeWindow_iff_sq sqrtPrimeWindow)
+
 namespace Cslib.Algorithms.WordRAM.ExactTriangle.PrimeSelection
 
 /-- Prefix-minimum invariant before candidate `k`: either no eligible prime below `k` has been
 seen (`found = 0`, `best = 0`), or `found = 1` and `best < k` is an eligible prime attaining the
 minimum `value = score best` over all eligible primes below `k`. -/
 @[expose] def BestBefore (D : ℕ) (score : ℕ → ℕ) (k best value found : ℕ) : Prop :=
-  (found = 0 ∧ best = 0 ∧ ∀ p ∈ Nat.sqrtPrimeWindow D, p < k → False) ∨
-    (found = 1 ∧ best ∈ Nat.sqrtPrimeWindow D ∧ best < k ∧ value = score best ∧
-      ∀ p ∈ Nat.sqrtPrimeWindow D, p < k → value ≤ score p)
+  (found = 0 ∧ best = 0 ∧ ∀ p ∈ sqrtPrimeWindow D, p < k → False) ∨
+    (found = 1 ∧ best ∈ sqrtPrimeWindow D ∧ best < k ∧ value = score best ∧
+      ∀ p ∈ sqrtPrimeWindow D, p < k → value ≤ score p)
 
 /-- The uninitialized state satisfies `BestBefore` at candidate `2`. -/
 theorem bestBefore_initial (D : ℕ) (score : ℕ → ℕ) :
     BestBefore D score 2 0 0 0 := by
   refine Or.inl ⟨rfl, rfl, fun _ hp _ => ?_⟩
-  have := (Nat.mem_sqrtPrimeWindow_iff_sq.1 hp).1.two_le
+  have := (mem_sqrtPrimeWindow_iff_sq.1 hp).1.two_le
   omega
 
 /-- Skipping an ineligible candidate `k` preserves `BestBefore`. -/
 theorem bestBefore_skip {D k best value found : ℕ} {score : ℕ → ℕ}
-    (h : BestBefore D score k best value found) (hk : k ∉ Nat.sqrtPrimeWindow D) :
+    (h : BestBefore D score k best value found) (hk : k ∉ sqrtPrimeWindow D) :
     BestBefore D score (k + 1) best value found := by
   obtain ⟨hf, hb, hnone⟩ | ⟨hf, hb, _, hv, hmin⟩ := h
   · exact Or.inl ⟨hf, hb, fun p hp hpk => hnone p hp
@@ -72,7 +75,7 @@ theorem bestBefore_skip {D k best value found : ℕ} {score : ℕ → ℕ}
 /-- Incorporating an eligible prime `k` with strict-improvement tie-breaking preserves
 `BestBefore`. -/
 theorem bestBefore_take {D k best value found : ℕ} {score : ℕ → ℕ}
-    (h : BestBefore D score k best value found) (hk : k ∈ Nat.sqrtPrimeWindow D) :
+    (h : BestBefore D score k best value found) (hk : k ∈ sqrtPrimeWindow D) :
     BestBefore D score (k + 1)
       (if found = 0 ∨ score k < value then k else best)
       (if found = 0 ∨ score k < value then score k else value) 1 := by
@@ -89,18 +92,18 @@ theorem bestBefore_take {D k best value found : ℕ} {score : ℕ → ℕ}
       exact Or.inr ⟨rfl, hb, by omega, hv, fun p hp hpk =>
         if he : p = k then he ▸ Nat.le_of_not_gt himprove else hmin p hp (by omega)⟩
 
-private theorem window_lt_of_exit {D k p : ℕ} (hp : p ∈ Nat.sqrtPrimeWindow D)
+private theorem window_lt_of_exit {D k p : ℕ} (hp : p ∈ sqrtPrimeWindow D)
     (hstop : D ≤ k * k) : p < k :=
   not_le.mp fun hle => not_le.mpr
-    (show p * p < D by simpa only [pow_two] using (Nat.mem_sqrtPrimeWindow_iff_sq.1 hp).2.2)
+    (show p * p < D by simpa only [pow_two] using (mem_sqrtPrimeWindow_iff_sq.1 hp).2.2)
     (hstop.trans (Nat.mul_self_le_mul_self hle))
 
 /-- Once `D ≤ k * k` on a nonempty window, `BestBefore` yields an attained global minimum. -/
 theorem bestBefore_exit {D k best value found : ℕ} {score : ℕ → ℕ}
-    (h : BestBefore D score k best value found) (hne : (Nat.sqrtPrimeWindow D).Nonempty)
+    (h : BestBefore D score k best value found) (hne : (sqrtPrimeWindow D).Nonempty)
     (hstop : D ≤ k * k) :
-    found = 1 ∧ best ∈ Nat.sqrtPrimeWindow D ∧ value = score best ∧
-      ∀ p ∈ Nat.sqrtPrimeWindow D, value ≤ score p := by
+    found = 1 ∧ best ∈ sqrtPrimeWindow D ∧ value = score best ∧
+      ∀ p ∈ sqrtPrimeWindow D, value ≤ score p := by
   obtain ⟨_, _, hnone⟩ | ⟨hf, hb, _, hv, hmin⟩ := h
   · obtain ⟨p, hp⟩ := hne
     exact False.elim (hnone p hp (window_lt_of_exit hp hstop))
@@ -171,7 +174,7 @@ private theorem exec_keep_bestBefore {w D : ℕ} (score : ℕ → ℕ) (x : Data
     (hz : x.regs Reg.zero = 0) (ho : x.regs Reg.one = 1)
     (hbest : BestBefore D score (x.regs Reg.cursor) (x.regs Reg.best)
       (x.regs Reg.bestCount) (x.regs Reg.found))
-    (hk : x.regs Reg.cursor ∈ Nat.sqrtPrimeWindow D)
+    (hk : x.regs Reg.cursor ∈ sqrtPrimeWindow D)
     (hscore : x.regs Reg.countResult = score (x.regs Reg.cursor)) :
     ∃ y, ExecWithin w keep x y 5 ∧
       BestBefore D score (x.regs Reg.cursor + 1) (y.regs Reg.best)
@@ -198,7 +201,7 @@ theorem exec_candidate_bestBefore {w D T : ℕ} (counter : Code .standard 128)
     (hbest : BestBefore D score (x.regs Reg.cursor) (x.regs Reg.best)
       (x.regs Reg.bestCount) (x.regs Reg.found))
     (hcount : ∀ z, Source z.mem → (∀ i, 128 ≤ i.val → z.regs i = x.regs i) →
-      x.regs Reg.cursor ∈ Nat.sqrtPrimeWindow D →
+      x.regs Reg.cursor ∈ sqrtPrimeWindow D →
       ∃ a, ExecWithin w (count counter) z a T ∧
         a.regs Reg.countResult = score (x.regs Reg.cursor) ∧ Source a.mem) :
     ∃ y, ExecWithin w (candidate counter) x y (T + 7 * x.regs Reg.cursor + 15) ∧
@@ -206,8 +209,8 @@ theorem exec_candidate_bestBefore {w D T : ℕ} (counter : Code .standard 128)
         (y.regs Reg.bestCount) (y.regs Reg.found) ∧ Source y.mem ∧
       ∀ i, 131 ≤ i.val → y.regs i = x.regs i := by
   by_cases hlo : 4 * (x.regs Reg.cursor * x.regs Reg.cursor) < D
-  · have hnot : x.regs Reg.cursor ∉ Nat.sqrtPrimeWindow D := fun hw => by
-      have hlow := (Nat.mem_sqrtPrimeWindow_iff_sq.1 hw).2.1; rw [pow_two] at hlow; omega
+  · have hnot : x.regs Reg.cursor ∉ sqrtPrimeWindow D := fun hw => by
+      have hlow := (mem_sqrtPrimeWindow_iff_sq.1 hw).2.1; rw [pow_two] at hlow; omega
     refine ⟨x, ?_, bestBefore_skip hbest hnot, hSource, fun _ _ => rfl⟩
     exact (ExecWithin.branch_pos
       (by simpa only [Cond.holds_lt, hfour, hD] using hlo) (exec_nop x)).mono (by omega)
@@ -218,8 +221,8 @@ theorem exec_candidate_bestBefore {w D T : ℕ} (counter : Code .standard 128)
     have hzOne : z.regs Reg.one = 1 := by regs_frame
     have hmeta : ∀ i, 128 ≤ i.val → z.regs i = x.regs i := fun i hi => hr i (by omega)
     by_cases hprime : (x.regs Reg.cursor).Prime
-    · have hwindow : x.regs Reg.cursor ∈ Nat.sqrtPrimeWindow D :=
-        Nat.mem_sqrtPrimeWindow_iff_sq.2 ⟨hprime,
+    · have hwindow : x.regs Reg.cursor ∈ sqrtPrimeWindow D :=
+        mem_sqrtPrimeWindow_iff_sq.2 ⟨hprime,
           by simpa only [pow_two] using Nat.le_of_not_gt hlo,
           by simpa only [pow_two] using hupper⟩
       have hbit : (Cond.eq Reg.trialFlag Reg.one).Holds z := by
@@ -240,8 +243,8 @@ theorem exec_candidate_bestBefore {w D T : ℕ} (counter : Code .standard 128)
         by simpa only [hym] using haSource, fun i hi => (hyr i hi).trans (hameta i (by omega))⟩
     · have hbit : ¬(Cond.eq Reg.trialFlag Reg.one).Holds z := by
         simp only [Cond.holds_eq, hflag, hprime, ↓reduceIte, hzOne, zero_ne_one, not_false_eq_true]
-      have hnot : x.regs Reg.cursor ∉ Nat.sqrtPrimeWindow D :=
-        fun hw => hprime (Nat.mem_sqrtPrimeWindow_iff_sq.1 hw).1
+      have hnot : x.regs Reg.cursor ∉ sqrtPrimeWindow D :=
+        fun hw => hprime (mem_sqrtPrimeWindow_iff_sq.1 hw).1
       exact ⟨z, (ExecWithin.branch_neg hneg
           (ht.seq (ExecWithin.branch_neg hbit (exec_nop z)))).mono (by omega),
         by simpa only [hmeta Reg.best (by decide), hmeta Reg.bestCount (by decide),
@@ -253,19 +256,19 @@ that call including its six argument copies. There is no supplied prime list. Th
 concrete-counter instantiation is proved below in `exec`. -/
 theorem exec_of_count {w D T : ℕ} (counter : Code .standard 128) (score : ℕ → ℕ)
     (Source : (ℕ → ℕ) → Prop) (x : Data 160) (hD : 4 ≤ D)
-    (hne : (Nat.sqrtPrimeWindow D).Nonempty) (hxD : x.regs Reg.window = D)
+    (hne : (sqrtPrimeWindow D).Nonempty) (hxD : x.regs Reg.window = D)
     (hfit : Fits w (4 * (D + 2) * (D + 2) + 4)) (hx : Source x.mem)
     (hcount : ∀ z, Source z.mem →
       (∀ i, 131 ≤ i.val ∧ i.val ≤ 136 → z.regs i = x.regs i) →
-      z.regs Reg.cursor ∈ Nat.sqrtPrimeWindow D →
+      z.regs Reg.cursor ∈ sqrtPrimeWindow D →
       ∃ a, ExecWithin w (count counter) z a T ∧
         a.regs Reg.countResult = score (z.regs Reg.cursor) ∧ Source a.mem) :
     ∃ y, ExecWithin w (program counter) x y
         ((Nat.sqrt D + 1) * (T + 7 * Nat.sqrt D + 20) + 10) ∧
       y.regs Reg.found = 1 ∧
-      y.regs Reg.best ∈ Nat.sqrtPrimeWindow D ∧
+      y.regs Reg.best ∈ sqrtPrimeWindow D ∧
       y.regs Reg.bestCount = score (y.regs Reg.best) ∧
-      (∀ p ∈ Nat.sqrtPrimeWindow D, score (y.regs Reg.best) ≤ score p) ∧ Source y.mem ∧
+      (∀ p ∈ sqrtPrimeWindow D, score (y.regs Reg.best) ≤ score p) ∧ Source y.mem ∧
       ∀ i, (131 ≤ i.val ∧ i.val ≤ 136) ∨ 143 ≤ i.val → y.regs i = x.regs i := by
   let I (y : Data 160) : Prop :=
     (∀ i, 131 ≤ i.val ∧ i.val ≤ 136 → y.regs i = x.regs i) ∧
@@ -396,13 +399,13 @@ theorem exec {w W n D scratch a b c A : ℕ} (x : Data 160) (u v z : ℕ → ℤ
   have hSource : Source x.mem := ⟨hinU, hinV, hinZ, fun _ _ => rfl⟩
   have hcount (q : Data 160) (hqSource : Source q.mem)
       (hstatic : ∀ i, 131 ≤ i.val ∧ i.val ≤ 136 → q.regs i = x.regs i)
-      (hpwin : q.regs Reg.cursor ∈ Nat.sqrtPrimeWindow D) :
+      (hpwin : q.regs Reg.cursor ∈ sqrtPrimeWindow D) :
       ∃ r, ExecWithin W (count CountPrime.program) q r (countTimeBound n D) ∧
         r.regs Reg.countResult = score (q.regs Reg.cursor) ∧ Source r.mem := by
     obtain ⟨qU, qV, qZ, qFrame⟩ := hqSource
-    have hp0 : 0 < q.regs Reg.cursor := (Nat.mem_sqrtPrimeWindow_iff_sq.1 hpwin).1.pos
+    have hp0 : 0 < q.regs Reg.cursor := (mem_sqrtPrimeWindow_iff_sq.1 hpwin).1.pos
     have hpc : q.regs Reg.cursor ≤ cap := Nat.le_sqrt.2 (by
-      simpa only [pow_two] using (Nat.mem_sqrtPrimeWindow_iff_sq.1 hpwin).2.2.le)
+      simpa only [pow_two] using (mem_sqrtPrimeWindow_iff_sq.1 hpwin).2.2.le)
     obtain ⟨r, he, hr, frame⟩ := exec_count q u v z hp0 (by regs_frame) rfl (by regs_frame)
       (by regs_frame) (by regs_frame) (by regs_frame) ha hb hc hu hv hz qU qV qZ
       (hmag.of_natAbs_le (by simpa using CountPrime.magnitudeBudget_monotone_modulus k A hpc))

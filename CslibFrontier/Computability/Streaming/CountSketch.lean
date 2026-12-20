@@ -271,7 +271,7 @@ theorem mem_Icc_state_countSketch_snd (hsgn : ∀ y, |sgn y| ≤ 1) (ω : Fin (2
     split_ifs
     · exact hsgn _
     · simp only [abs_zero, zero_le_one]
-  exact abs_le.1 ((List.abs_sum_map_le hle s).trans
+  exact abs_le.1 ((Cslib.ForMathlib.List.abs_sum_map_le hle s).trans
     (by exact_mod_cast hs : ((s.length : ℕ) : ℤ) ≤ m))
 
 /-- **The memory of the randomized Count-Sketch** [Chakrabarti2025, Section 5.3.2]: every sketch it

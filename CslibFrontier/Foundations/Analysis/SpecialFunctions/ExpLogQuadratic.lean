@@ -17,16 +17,17 @@ import Mathlib.Tactic.Linarith
 
 Two second-order estimates used in the analysis of multiplicative weights [AroraHazanKale2012]:
 
-* `Real.neg_sub_sq_le_log_one_sub`: `-y - y ^ 2 ≤ log (1 - y)` for `y ≤ 1 / 2`. For `0 ≤ y ≤ 1 / 2`
-  this is the bound `-ln (1 - η) ≤ η + η ^ 2` of [AroraHazanKale2012, §1.1, proof of Theorem 1.1];
-  for negative `y` it is the bound `ln (1 + η) ≥ η - η ^ 2` used in the proof of Theorem 2.1.
-* `Real.exp_neg_le_one_sub_add_sq`: `exp (-y) ≤ 1 - y + y ^ 2` for `-1 ≤ y`, the estimate behind
-  the Hedge bound [AroraHazanKale2012, §2.1, Theorem 2.3].
+* `Cslib.ForMathlib.Real.neg_sub_sq_le_log_one_sub`: `-y - y ^ 2 ≤ log (1 - y)` for `y ≤ 1 / 2`.
+  For `0 ≤ y ≤ 1 / 2` this is the bound `-ln (1 - η) ≤ η + η ^ 2` of
+  [AroraHazanKale2012, §1.1, proof of Theorem 1.1]; for negative `y` it is the bound
+  `ln (1 + η) ≥ η - η ^ 2` used in the proof of Theorem 2.1.
+* `Cslib.ForMathlib.Real.exp_neg_le_one_sub_add_sq`: `exp (-y) ≤ 1 - y + y ^ 2` for `-1 ≤ y`, the
+  estimate behind the Hedge bound [AroraHazanKale2012, §2.1, Theorem 2.3].
 
 ## Main results
 
-* `Real.neg_sub_sq_le_log_one_sub`: `-y - y ^ 2 ≤ log (1 - y)` for `y ≤ 1 / 2`.
-* `Real.exp_neg_le_one_sub_add_sq`: `exp (-y) ≤ 1 - y + y ^ 2` for `-1 ≤ y`.
+* `Cslib.ForMathlib.Real.neg_sub_sq_le_log_one_sub`: `-y - y ^ 2 ≤ log (1 - y)` for `y ≤ 1 / 2`.
+* `Cslib.ForMathlib.Real.exp_neg_le_one_sub_add_sq`: `exp (-y) ≤ 1 - y + y ^ 2` for `-1 ≤ y`.
 
 ## References
 
@@ -36,7 +37,9 @@ Two second-order estimates used in the analysis of multiplicative weights [Arora
 
 public section
 
-namespace Real
+namespace Cslib.ForMathlib.Real
+
+open _root_.Real
 
 /-- `(1 - y) exp (y + y ^ 2) ≥ 1` for `y ≤ 1 / 2`: for `y ≥ 0` from `exp x ≥ 1 + x + x ^ 2 / 2`,
 for `y < 0` from `exp x ≥ 1 + x`. -/
@@ -68,4 +71,4 @@ theorem exp_neg_le_one_sub_add_sq {y : ℝ} (hy : -1 ≤ y) : exp (-y) ≤ 1 - y
     linarith [neg_sq y]
   · nlinarith [exp_le_one_iff.mpr (show -y ≤ 0 by linarith)]
 
-end Real
+end Cslib.ForMathlib.Real

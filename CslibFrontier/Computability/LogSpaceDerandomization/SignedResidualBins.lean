@@ -52,6 +52,8 @@ remain outside this bounded client.
 
 public section
 
+open Cslib.ForMathlib.Finset (expect_mul_dens_div_of_subset)
+
 open Finset
 open scoped BigOperators
 

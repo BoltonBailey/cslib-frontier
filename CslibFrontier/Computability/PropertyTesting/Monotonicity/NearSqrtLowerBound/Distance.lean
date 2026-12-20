@@ -49,7 +49,7 @@ at least `noDistConst ℓ`, where `noDistConst ℓ = 1 / (24 * 2 ^ (144 * ℓ)) 
    `expect_prod_multiplexerTree` factors the joint unique-activation probability across all `2 * ℓ`
    levels.
 3. **Single-level unique activation lower bound (`single_level_prob_ge`):**
-   Using elementary `Real.exp` bounds (`Real.neg_sub_sq_le_log_one_sub` and
+   Using elementary `Real.exp` bounds (`Cslib.ForMathlib.Real.neg_sub_sq_le_log_one_sub` and
    `Real.one_add_pow_le_exp`), for `n ≥ 36` (`r ≥ 6`) each level's joint unique-activation
    probability for a middle-band `s`-edge `(x, x*)` is at least `(1 / 2 ^ 72) / 2 ^ r`.
 4. **Expectation and reverse Markov (`expect_relDistMonotone_noInstance_ge`,
@@ -85,6 +85,8 @@ at least `noDistConst ℓ`, where `noDistConst ℓ = 1 / (24 * 2 ^ (144 * ℓ)) 
 -/
 
 public section
+
+open Cslib.ForMathlib.Real (neg_sub_sq_le_log_one_sub)
 
 namespace Cslib.BitString.NearSqrtMono
 
@@ -194,7 +196,7 @@ theorem card_middleBandEdgeLower_ge {n : ℕ} (hn : 16 ≤ n) (s : Fin n) :
 private theorem exp_neg_two_mul_le_pow_one_sub {t : ℝ} (ht0 : 0 ≤ t) (ht1 : t ≤ 1 / 2) (k : ℕ) :
     Real.exp (-(2 * (k : ℝ) * t)) ≤ (1 - t) ^ k := by
   have hbase : Real.exp (-(2 * t)) ≤ 1 - t :=
-    (Real.exp_le_exp.2 (by nlinarith [Real.neg_sub_sq_le_log_one_sub ht1])).trans_eq
+    (Real.exp_le_exp.2 (by nlinarith [neg_sub_sq_le_log_one_sub ht1])).trans_eq
       (Real.exp_log (by linarith))
   have h := pow_le_pow_left₀ (Real.exp_pos _).le hbase k
   rw [← Real.exp_natCast_mul] at h

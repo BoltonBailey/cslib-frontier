@@ -24,8 +24,9 @@ Instantiates the quadratic-form read-`k` lower bound (`quadForm_readK_nbp_lower_
 upper-triangular half of the adjacency matrix of the powered explicit arithmetic expander
 `((RotationMap.arithmeticExpander m).pow (expanderWalkPower k)).toSimpleGraph`. Combining the
 expander mixing lemma (`RotationMap.abs_card_interedges_sub_le_mul_sqrt`) with the sparse-row
-rank bound (`Matrix.card_nonzero_columns_le_rank_mul`) yields `blockRank = Ω_k(m)` across all
-balanced disjoint pairs (`blockRank_toSimpleGraph_pow_ge`), giving unconditional `2 ^ Ω_k(m)`
+rank bound (`Cslib.ForMathlib.Matrix.card_nonzero_columns_le_rank_mul`) yields `blockRank = Ω_k(m)`
+across all balanced disjoint pairs (`blockRank_toSimpleGraph_pow_ge`), giving unconditional
+`2 ^ Ω_k(m)`
 size lower bounds and superpolynomial separations for syntactic read-`k`-times nondeterministic
 and deterministic Boolean branching programs
 [Borodin, Razborov and Smolensky][BorodinRazborovSmolensky1993],
@@ -62,6 +63,7 @@ public section
 namespace Cslib.BranchingPrograms
 
 open Finset Matrix Cslib.BitString Cslib.RotationMap
+open Cslib.ForMathlib.Matrix (card_nonzero_columns_le_rank_mul)
 
 /-! ### Explicit computable Boolean function family via powered arithmetic expanders -/
 
@@ -115,7 +117,7 @@ theorem blockRank_toSimpleGraph_pow_ge {m t s : ℕ} {D : Type*} [Fintype D] [No
     have hB₀_eq : B₀ = (Finset.univ.filter fun v : B => ∃ u : A, M u v ≠ 0).image Subtype.val :=
       Finset.ext fun v => by simp [B₀, hM_ne, and_comm]
     rw [hB₀_eq, card_image_of_injective _ Subtype.val_injective]
-    exact M.card_nonzero_columns_le_rank_mul ((Fintype.card D) ^ t) hrow
+    exact card_nonzero_columns_le_rank_mul M ((Fintype.card D) ^ t) hrow
   have hB_split : #B₁ + #B₀ = #B := card_sdiff_add_card_eq_card (filter_subset _ _)
   have hinter : Gt.interedges A B₁ = ∅ := eq_empty_iff_forall_notMem.mpr fun p hp => by
     obtain ⟨hpA, hpB₁⟩ := Gt.mem_interedges.mp hp

@@ -35,6 +35,8 @@ counts and identities; they give no native program or instruction-cost certifica
 
 public section
 
+open Cslib.ForMathlib.Finset (abs_prod_le_one abs_sum_le_card_mul abs_sum_mul_le)
+
 open Finset
 
 namespace Cslib.Algorithms.MatrixMultiplication.Schonhage

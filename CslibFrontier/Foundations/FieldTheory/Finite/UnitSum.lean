@@ -28,15 +28,15 @@ of a primitive root of unity of order `q - 1`, which run through the units.
 
 ## Main results
 
-* `FiniteField.sum_eval_eq_zero_of_natDegree_lt`: a polynomial of degree less than `q - 1` sums
-  to zero over `K`.
-* `FiniteField.sum_units_eval`: its sum over `Kˣ` is minus its value at `0`.
-* `FiniteField.natDegree_eval₂_line_le`: restricting a multivariate polynomial to a line gives a
-  univariate polynomial of degree at most the total degree.
-* `FiniteField.eval_eval₂_line`: evaluating the univariate line restriction at `t` evaluates the
-  multivariate polynomial at `t • τ + x`.
-* `FiniteField.sum_units_eval_mul_add`: for a multivariate polynomial of total degree less than
-  `q - 1`, `∑ u : Kˣ, p (u • τ + x) = -p x`.
+* `Cslib.ForMathlib.FiniteField.sum_eval_eq_zero_of_natDegree_lt`: a polynomial of degree less than
+  `q - 1` sums to zero over `K`.
+* `Cslib.ForMathlib.FiniteField.sum_units_eval`: its sum over `Kˣ` is minus its value at `0`.
+* `Cslib.ForMathlib.FiniteField.natDegree_eval₂_line_le`: restricting a multivariate polynomial to a
+  line gives a univariate polynomial of degree at most the total degree.
+* `Cslib.ForMathlib.FiniteField.eval_eval₂_line`: evaluating the univariate line restriction at `t`
+  evaluates the multivariate polynomial at `t • τ + x`.
+* `Cslib.ForMathlib.FiniteField.sum_units_eval_mul_add`: for a multivariate polynomial of total
+  degree less than `q - 1`, `∑ u : Kˣ, p (u • τ + x) = -p x`.
 
 ## References
 
@@ -46,11 +46,13 @@ of a primitive root of unity of order `q - 1`, which run through the units.
   Equation (3).
 -/
 
-@[expose] public section
+public section
 
 open Finset Polynomial
 
-namespace FiniteField
+namespace Cslib.ForMathlib.FiniteField
+
+open _root_.FiniteField
 
 variable {K : Type*} [Field K] [Fintype K]
 
@@ -103,4 +105,4 @@ theorem sum_units_eval_mul_add [DecidableEq K] {ι : Type*} {p : MvPolynomial ι
   simp_rw [h0, ← hg]
   exact sum_units_eval ((natDegree_eval₂_line_le p τ x).trans_lt hp)
 
-end FiniteField
+end Cslib.ForMathlib.FiniteField

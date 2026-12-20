@@ -73,6 +73,8 @@ No quotient ring truncation, Hermite interpolation, or enumeration complexity cl
 
 public section
 
+open Cslib.ForMathlib.MvPolynomial (totalDegree_coeff_X_mul_map_le totalDegree_coeff_eval₂_le)
+
 open scoped BigOperators
 open Finset Cslib.BitString
 
@@ -173,7 +175,7 @@ theorem totalDegree_coeff_affineInput_le [Fintype ι]
     (row : ι → Polynomial A) (t : A) (x : ι → Bool) (j : ℕ) :
     ((affineInput row t x).coeff j).totalDegree ≤ j := by
   total_degree [affineInput, Polynomial.coeff_add, Polynomial.finsetSum_coeff, Polynomial.coeff_C,
-    fun i => MvPolynomial.totalDegree_coeff_X_mul_map_le i _
+    fun i => totalDegree_coeff_X_mul_map_le i _
       (coeff_zero_taylor_sub_C_eval t (row i)) j]
 
 /-- Every outer Taylor coefficient `j` of `affineFactor` has multivariate total degree at most `j`
@@ -181,7 +183,7 @@ in the formal variables `X`. -/
 theorem totalDegree_coeff_affineFactor_le [Fintype ι] {σ : Type*}
     (Φ : MvPolynomial σ A) (rows : σ → ι → Polynomial A) (t : A) (x : ι → Bool) (j : ℕ) :
     ((affineFactor Φ rows t x).coeff j).totalDegree ≤ j :=
-  MvPolynomial.totalDegree_coeff_eval₂_le Φ (fun v => affineInput (rows v) t x)
+  totalDegree_coeff_eval₂_le Φ (fun v => affineInput (rows v) t x)
     (fun v k => totalDegree_coeff_affineInput_le (rows v) t x k) j
 
 /-- Every outer Taylor coefficient `j` of the full factor product `factorProduct` has multivariate
@@ -195,7 +197,7 @@ theorem totalDegree_coeff_factorProduct_le [Fintype ι]
   induction s using Finset.cons_induction with
   | empty =>
     intro k
-    have h1 := MvPolynomial.totalDegree_coeff_eval₂_le (ι := ι) (1 : MvPolynomial Empty A)
+    have h1 := totalDegree_coeff_eval₂_le (ι := ι) (1 : MvPolynomial Empty A)
       Empty.elim (fun v => Empty.elim v) k
     rwa [Finset.prod_empty,
       ← MvPolynomial.eval₂_one (Polynomial.C.comp MvPolynomial.C) Empty.elim]
@@ -204,7 +206,7 @@ theorem totalDegree_coeff_factorProduct_le [Fintype ι]
     rw [Finset.prod_cons]
     let Q : Bool → Polynomial (MvPolynomial ι A) :=
       fun b => cond b (affineFactor (Φ f) (P f) t x) (∏ g ∈ s, affineFactor (Φ g) (P g) t x)
-    have hmul := MvPolynomial.totalDegree_coeff_eval₂_le
+    have hmul := totalDegree_coeff_eval₂_le
       (MvPolynomial.X true * MvPolynomial.X false : MvPolynomial Bool A) Q
       (fun b => Bool.casesOn b ih (totalDegree_coeff_affineFactor_le (Φ f) (P f) t x)) k
     rwa [MvPolynomial.eval₂_mul, MvPolynomial.eval₂_X, MvPolynomial.eval₂_X] at hmul

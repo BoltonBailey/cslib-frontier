@@ -46,7 +46,7 @@ theorem commandMemory_eq_extend {a d : ℕ} (src : Fin d → Fin (2 ^ a))
     rw [List.map_ofFn]
     rfl
   rw [commandMemory, hrows, List.foldl_map]
-  exact Function.foldl_update_eq_extend (Fin.val_injective.comp hsrc) _
+  exact Cslib.ForMathlib.Function.foldl_update_eq_extend (Fin.val_injective.comp hsrc) _
     (fun i => List.mem_ofFn.mpr ⟨i, rfl⟩) m
 
 private theorem replay_commandWrites {a d : ℕ} (src : Fin d → Fin (2 ^ a)) (zs : BitString d)

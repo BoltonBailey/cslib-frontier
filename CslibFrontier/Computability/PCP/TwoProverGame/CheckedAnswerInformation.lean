@@ -43,6 +43,8 @@ the win probability. This is the information comparison used on the Alice side o
 
 public section
 
+open Cslib.ForMathlib.Matrix (reindex_blockDiagonal)
+
 namespace Cslib.PCP.QuantumStrategy
 
 open Quantum Matrix Finset Cslib.Probability.PMF

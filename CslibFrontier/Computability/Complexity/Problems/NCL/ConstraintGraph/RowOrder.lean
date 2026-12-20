@@ -19,7 +19,7 @@ vertex indices, and the resulting equivalence uses these actual array entries.
 
 ## Main definitions
 
-* `List.rowRank`: count the keys preceding one original index.
+* `Cslib.ForMathlib.List.rowRank`: count the keys preceding one original index.
 * `RowOrder.ranks`: the rank array indexed by original vertex index.
 * `RowOrder.indices`: the original vertex indices in sorted order.
 * `RowOrder.equiv`: the actual original-index to rank equivalence.
@@ -34,20 +34,22 @@ vertex indices, and the resulting equivalence uses these actual array entries.
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
 
 /-- The number of smaller `(row, index)` keys, breaking row ties by original index. -/
 @[expose] def rowRank (rows : List ℕ) (i : ℕ) : ℕ :=
   ((List.range rows.length).filter fun j =>
     decide (rows.getD j 0 < rows.getD i 0 ∨ rows.getD j 0 = rows.getD i 0 ∧ j < i)).length
 
-end List
+end Cslib.ForMathlib.List
 
 namespace Cslib.Complexity.NCL.ConstraintGraph.RowOrder
 
+open Cslib.ForMathlib.List (rowRank)
+
 /-- The rank of each original vertex, in original vertex order. -/
 @[expose] def ranks (rows : List ℕ) : List ℕ :=
-  (List.range rows.length).map (List.rowRank rows)
+  (List.range rows.length).map (rowRank rows)
 
 /-- The original vertex indices in increasing `(row, index)` order. -/
 @[expose] def indices (rows : List ℕ) : List ℕ :=
@@ -56,20 +58,20 @@ namespace Cslib.Complexity.NCL.ConstraintGraph.RowOrder
 private def key (rows : List ℕ) (i : ℕ) : ℕ ×ₗ ℕ := toLex (rows.getD i 0, i)
 
 private theorem rank_eq_card (rows : List ℕ) (i : ℕ) :
-    List.rowRank rows i =
+    rowRank rows i =
       ((Finset.range rows.length).filter fun j => key rows j < key rows i).card :=
   (List.nodup_range.filter _).length_eq_card_of_mem_iff fun j => by
     simp [key, Prod.Lex.toLex_lt_toLex]
 
 private theorem rank_lt (rows : List ℕ) {i : ℕ} (hi : i < rows.length) :
-    List.rowRank rows i < rows.length := by
+    rowRank rows i < rows.length := by
   rw [rank_eq_card]
   exact (Finset.card_lt_card
     (Finset.filter_ssubset.mpr ⟨i, Finset.mem_range.mpr hi, lt_irrefl (key rows i)⟩)).trans_eq
     (Finset.card_range _)
 
 private theorem rank_lt_rank (rows : List ℕ) {i j : ℕ} (hi : i < rows.length)
-    (hij : key rows i < key rows j) : List.rowRank rows i < List.rowRank rows j := by
+    (hij : key rows i < key rows j) : rowRank rows i < rowRank rows j := by
   simp only [rank_eq_card]
   refine Finset.card_lt_card (Finset.ssubset_iff_of_subset (fun k hk => ?_) |>.mpr
     ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hi, hij⟩,
@@ -78,14 +80,14 @@ private theorem rank_lt_rank (rows : List ℕ) {i j : ℕ} (hi : i < rows.length
 
 private theorem rank_injective (rows : List ℕ) {i j : ℕ}
     (hi : i < rows.length) (hj : j < rows.length)
-    (h : List.rowRank rows i = List.rowRank rows j) : i = j := by
+    (h : rowRank rows i = rowRank rows j) : i = j := by
   rcases lt_trichotomy (key rows i) (key rows j) with hij | he | hji
   · exact False.elim ((ne_of_lt (rank_lt_rank rows hi hij)) h)
   · exact congrArg (fun p : ℕ ×ₗ ℕ => (ofLex p).2) he
   · exact False.elim ((ne_of_lt (rank_lt_rank rows hj hji)) h.symm)
 
 private theorem rank_surjective (rows : List ℕ) :
-    Function.Surjective (fun i : Fin rows.length => (⟨List.rowRank rows i, rank_lt rows i.isLt⟩ :
+    Function.Surjective (fun i : Fin rows.length => (⟨rowRank rows i, rank_lt rows i.isLt⟩ :
       Fin rows.length)) :=
   Finite.surjective_of_injective fun i j h =>
     Fin.ext (rank_injective rows i.isLt j.isLt (congrArg Fin.val h))
@@ -105,12 +107,12 @@ private theorem mem_ranks_iff (rows : List ℕ) (k : ℕ) : k ∈ ranks rows ↔
     exact List.mem_map.mpr ⟨i.val, List.mem_range.mpr i.isLt, congrArg Fin.val hi⟩
 
 private theorem idxOf_rank (rows : List ℕ) {i : ℕ} (hi : i < rows.length) :
-    (ranks rows).idxOf (List.rowRank rows i) = i := by
+    (ranks rows).idxOf (rowRank rows i) = i := by
   simpa only [ranks, List.getElem_map, List.getElem_range] using
     (ranks_nodup rows).idxOf_getElem i (by simpa [ranks] using hi)
 
 private theorem rank_idxOf (rows : List ℕ) {i : ℕ} (hi : i < rows.length) :
-    List.rowRank rows ((ranks rows).idxOf i) = i := by
+    rowRank rows ((ranks rows).idxOf i) = i := by
   simpa only [ranks, List.getElem_map, List.getElem_range] using
     List.getElem_idxOf (List.idxOf_lt_length_of_mem ((mem_ranks_iff rows i).mpr hi))
 
@@ -121,7 +123,7 @@ private theorem idxOf_lt (rows : List ℕ) {i : ℕ} (hi : i < rows.length) :
 
 /-- The computed original-index to rank bijection, with inverse given by a rank-array scan. -/
 @[expose] def equiv (rows : List ℕ) : Fin rows.length ≃ Fin rows.length where
-  toFun i := ⟨List.rowRank rows i, by exact rank_lt rows i.isLt⟩
+  toFun i := ⟨rowRank rows i, by exact rank_lt rows i.isLt⟩
   invFun i := ⟨(ranks rows).idxOf i.val, by exact idxOf_lt rows i.isLt⟩
   left_inv i := by apply Fin.ext; exact idxOf_rank rows i.isLt
   right_inv i := by apply Fin.ext; exact rank_idxOf rows i.isLt
@@ -134,7 +136,7 @@ theorem ranks_perm_range (rows : List ℕ) : (ranks rows).Perm (List.range rows.
 /-- The forward equivalence is read directly from the computed rank array. -/
 theorem equiv_apply_eq_getElem (rows : List ℕ) (i : Fin rows.length) :
     (equiv rows i).val = (ranks rows)[i.val]'(by simp [ranks, i.isLt]) := by
-  change List.rowRank rows i.val = _
+  change rowRank rows i.val = _
   simp only [ranks, List.getElem_map, List.getElem_range]
 
 /-- The inverse equivalence is read directly from the computed sorted index array. -/

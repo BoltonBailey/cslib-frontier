@@ -15,20 +15,23 @@ public import Mathlib.Analysis.Normed.Module.FiniteDimension
 # Compactness and extrema on unit-vector assignments
 
 In a finite-dimensional real normed space `F`, the set of unit-vector assignments
-`{v : W → F | ∀ i, ‖v i‖ = 1}` is compact (`NormedSpace.isCompact_unitSphereFun`), so when `F` is
-nontrivial every continuous real-valued function on unit-vector assignments attains its maximum
-(`NormedSpace.exists_isMaxOn_unitSphereFun`).
+`{v : W → F | ∀ i, ‖v i‖ = 1}` is compact (`Cslib.ForMathlib.NormedSpace.isCompact_unitSphereFun`),
+so when `F` is nontrivial every continuous real-valued function on unit-vector assignments attains
+its maximum (`Cslib.ForMathlib.NormedSpace.exists_isMaxOn_unitSphereFun`).
 
 ## Main results
 
-* `NormedSpace.isCompact_unitSphereFun`: compactness of `{v : W → F | ∀ i, ‖v i‖ = 1}`.
-* `NormedSpace.exists_isMaxOn_unitSphereFun`: existence of a maximizer for any continuous
-  `f : (W → F) → ℝ` on unit-vector assignments.
+* `Cslib.ForMathlib.NormedSpace.isCompact_unitSphereFun`: compactness of
+  `{v : W → F | ∀ i, ‖v i‖ = 1}`.
+* `Cslib.ForMathlib.NormedSpace.exists_isMaxOn_unitSphereFun`: existence of a maximizer for any
+  continuous `f : (W → F) → ℝ` on unit-vector assignments.
 -/
 
 public section
 
-namespace NormedSpace
+namespace Cslib.ForMathlib.NormedSpace
+
+open _root_.NormedSpace
 
 /-- In a finite-dimensional real normed space, the set of unit-vector assignments `W → F` is
 compact. -/
@@ -47,4 +50,4 @@ theorem exists_isMaxOn_unitSphereFun {W F : Type*} [NormedAddCommGroup F] [Norme
   rw [mem_sphere_zero_iff_norm] at hu
   exact (isCompact_unitSphereFun W F).exists_isMaxOn ⟨fun _ => u, fun _ => hu⟩ hf.continuousOn
 
-end NormedSpace
+end Cslib.ForMathlib.NormedSpace

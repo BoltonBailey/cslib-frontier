@@ -30,7 +30,8 @@ prefix lengths or retrieving the selected block.
 
 * `Cslib.Algorithms.Lean.lowerBound_bracket` finds a true-to-false transition between
   given endpoints, even if the predicate changes direction elsewhere.
-* `List.getElem?_flatMap_lowerBound` reduces lookup to one block using its prefix offset.
+* `Cslib.ForMathlib.List.getElem?_flatMap_lowerBound` reduces lookup to one block using its prefix
+  offset.
 -/
 
 public section
@@ -72,9 +73,11 @@ end Cslib.Algorithms.Lean
 
 open Cslib.Algorithms.Lean
 
+namespace Cslib.ForMathlib.List
+
 /-- Given the prefix lengths `S` of a list of blocks, find the block containing position
 `j` by binary search. A position beyond the last block yields `none`. -/
-theorem List.getElem?_flatMap_lowerBound {α β : Type*} (l : List α) (f : α → List β)
+theorem getElem?_flatMap_lowerBound {α β : Type*} (l : List α) (f : α → List β)
     (S : ℕ → ℕ) (hS : ∀ i ≤ l.length, S i = ((l.take i).flatMap f).length) (j : ℕ) :
     let i := locateBlock S l.length j
     (l.flatMap f)[j]? =
@@ -95,6 +98,8 @@ theorem List.getElem?_flatMap_lowerBound {α β : Type*} (l : List α) (f : α �
     rw [← hS i hi'.le]
     omega
   · exact List.getElem?_eq_none (by omega)
+
+end Cslib.ForMathlib.List
 
 -- The transition skips empty blocks between two nonempty blocks.
 private example :

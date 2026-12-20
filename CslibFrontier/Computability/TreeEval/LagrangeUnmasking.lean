@@ -75,14 +75,14 @@ theorem sum_lagrangeZeroWeight_eval_mul_add {m : ℕ} (α : Fin m ↪ Kˣ)
   set g : Polynomial K := p.eval₂ Polynomial.C
     (fun i => Polynomial.C (τ i) * Polynomial.X + Polynomial.C (x i))
   have hg_eval (t : K) : g.eval t = MvPolynomial.eval (fun i => t * τ i + x i) p :=
-    FiniteField.eval_eval₂_line p τ x t
+    Cslib.ForMathlib.FiniteField.eval_eval₂_line p τ x t
   have hg_zero : g.eval 0 = MvPolynomial.eval x p := by
     rw [hg_eval 0]
     congr 2
     funext i
     rw [zero_mul, zero_add]
   have hg_deg : g.degree < (Finset.univ : Finset (Fin m)).card := by
-    have := FiniteField.natDegree_eval₂_line_le p τ x
+    have := Cslib.ForMathlib.FiniteField.natDegree_eval₂_line_le p τ x
     nat_degree
   have hinterp := Lagrange.eval_eq_sum_eval_basis_mul_eval (injOn_coe_units α) hg_deg 0
   rw [hg_zero] at hinterp

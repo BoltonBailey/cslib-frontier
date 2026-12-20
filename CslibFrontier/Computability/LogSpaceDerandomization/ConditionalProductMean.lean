@@ -50,6 +50,8 @@ contributions, and the recursive estimator remain separate.
 
 public section
 
+open Cslib.ForMathlib.Finset (expect_eq_dens_mul_expect_of_eq_zero)
+
 open Finset
 open scoped BigOperators
 

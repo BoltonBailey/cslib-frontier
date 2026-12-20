@@ -24,7 +24,8 @@ sum [Sipser, Theorem 7.56][Sipser2013].
 
 ## Main results
 
-* `Nat.sum_range_mul_pow_inj`: base-`b` digits below `b` are determined by the number.
+* `Cslib.ForMathlib.Nat.sum_range_mul_pow_inj`: base-`b` digits below `b` are determined by the
+  number.
 * `Cslib.Complexity.sum_sum_pow_eq_iff`: without carries, a subfamily sums to the number with
   digits `T` exactly when, at each position, `T` of its members have the digit one there.
 
@@ -37,7 +38,9 @@ public section
 
 open Finset
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
+
+open _root_.Nat
 
 /-- Base-`b` digits that are less than `b` are determined by the number they represent. -/
 theorem sum_range_mul_pow_inj {b N : ℕ} {a c : ℕ → ℕ} (ha : ∀ p < N, a p < b)
@@ -47,7 +50,7 @@ theorem sum_range_mul_pow_inj {b N : ℕ} {a c : ℕ → ℕ} (ha : ∀ p < N, a
   exact eq_of_sum_mul_pow_eq (e := id) Function.injective_id.injOn
     (fun j hj => ha j (mem_range.mp hj)) (fun j hj => hc j (mem_range.mp hj)) h p (mem_range.mpr hp)
 
-end Nat
+end Cslib.ForMathlib.Nat
 
 namespace Cslib.Complexity
 
@@ -70,7 +73,7 @@ theorem sum_sum_pow_eq_iff {ι : Type*} {U F : Finset ι} (hF : F ⊆ U)
           refine sum_congr rfl fun p _ => ?_
           rw [← sum_filter, sum_const, nsmul_eq_mul, Nat.cast_id]
   rw [hswap]
-  exact Nat.sum_range_mul_pow_inj
+  exact Cslib.ForMathlib.Nat.sum_range_mul_pow_inj
     (fun p hp => (card_le_card (filter_subset_filter _ hF)).trans_lt (hU p hp)) hT
 
 end Cslib.Complexity

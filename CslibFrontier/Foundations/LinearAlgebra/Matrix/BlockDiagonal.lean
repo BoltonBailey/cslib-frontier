@@ -23,8 +23,8 @@ that block diagonalization commutes with polynomial evaluation.
 
 ## Main results
 
-* `Matrix.reindex_blockDiagonal`: relabel the blocks by an equivalence.
-* `Matrix.blockDiagonal_mulVec_apply`: blockwise action on vectors.
+* `Cslib.ForMathlib.Matrix.reindex_blockDiagonal`: relabel the blocks by an equivalence.
+* `Cslib.ForMathlib.Matrix.blockDiagonal_mulVec_apply`: blockwise action on vectors.
 * `Cslib.ForMathlib.Matrix.cfc_blockDiagonal`: blockwise evaluation in the functional calculus.
 * `Cslib.ForMathlib.Matrix.cfc_diagonal_real`: entrywise evaluation on a real diagonal matrix.
 * `Cslib.ForMathlib.Matrix.spectrum_blockDiagonal_subset`: the real spectrum of a block-diagonal
@@ -33,9 +33,9 @@ that block diagonalization commutes with polynomial evaluation.
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset
+open _root_.Matrix Finset
 
 /-- Reindexing the block labels independently of the matrix indices reindexes the family of
 blocks. -/
@@ -87,13 +87,7 @@ private def diagonalRealAlgHom (𝕜 : Type*) [RCLike 𝕜] :
     ext i j
     by_cases h : i = j <;> simp [h, Algebra.algebraMap_eq_smul_one]
 
-end Matrix
-
-namespace Cslib.ForMathlib.Matrix
-
-open _root_.Matrix Finset
-
-variable {ι X 𝕜 : Type*} [Fintype ι] [Fintype X] [DecidableEq X] [DecidableEq ι] [RCLike 𝕜]
+variable {𝕜 : Type*} [RCLike 𝕜]
 
 /-- Evaluating a real function on a block-diagonal Hermitian matrix acts blockwise. -/
 theorem cfc_blockDiagonal (f : ℝ → ℝ) (A : X → Matrix ι ι 𝕜)
@@ -144,6 +138,6 @@ theorem spectrum_blockDiagonal_subset (T : X → Matrix ι ι 𝕜) :
     spectrum ℝ (blockDiagonal T) ⊆ ⋃ i : X, spectrum ℝ (T i) := by
   simpa only [blockDiagonalAlgHom, AlgHom.coe_mk, RingHom.coe_mk, MonoidHom.coe_mk,
     OneHom.coe_mk, blockDiagonalRingHom_apply, Pi.spectrum_eq] using
-    AlgHom.spectrum_apply_subset (_root_.Matrix.blockDiagonalAlgHom (ι := ι) (X := X) 𝕜) T
+    AlgHom.spectrum_apply_subset (blockDiagonalAlgHom (ι := ι) (X := X) 𝕜) T
 
 end Cslib.ForMathlib.Matrix

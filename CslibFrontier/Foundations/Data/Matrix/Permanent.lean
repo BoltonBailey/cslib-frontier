@@ -103,6 +103,8 @@ The minors of a placed gadget are read off in the gadget's own indices by
 
 public section
 
+open Cslib.ForMathlib.Finset (abs_prod_le_one abs_sum_le_card_mul)
+
 namespace Matrix
 
 open Equiv Finset Fintype
@@ -144,7 +146,7 @@ private theorem abs_prod_sub_prod_le {ι R : Type*}
     have hmem {i} (hi : i ∈ s) : i ∈ insert x s := Finset.mem_insert_of_mem hi
     have hpa := ih (fun _ hi => ha _ (hmem hi)) (fun _ hi => hb _ (hmem hi))
       (fun _ hi => hd _ (hmem hi))
-    have hpb : |∏ i ∈ s, b i| ≤ 1 := Finset.abs_prod_le_one s fun _ hi => hb _ (hmem hi)
+    have hpb : |∏ i ∈ s, b i| ≤ 1 := abs_prod_le_one s fun _ hi => hb _ (hmem hi)
     have h1 := (abs_mul (a x) _).trans_le <|
       (mul_le_of_le_one_left (abs_nonneg _) (ha x (Finset.mem_insert_self x s))).trans hpa
     have h2 := (abs_mul (a x - b x) _).trans_le <|
@@ -165,7 +167,7 @@ theorem abs_permanent_sub_le {α R : Type*} [Fintype α] [DecidableEq α]
     (hA : ∀ i j, |A i j| ≤ 1) (hB : ∀ i j, |B i j| ≤ 1) (hd : ∀ i j, |A i j - B i j| ≤ ε) :
     |A.permanent - B.permanent| ≤ ((Fintype.card α).factorial : R) * (Fintype.card α : R) * ε := by
   rw [Matrix.permanent, Matrix.permanent, ← Finset.sum_sub_distrib]
-  have hbound := Finset.abs_sum_le_card_mul (Finset.univ : Finset (Equiv.Perm α))
+  have hbound := abs_sum_le_card_mul (Finset.univ : Finset (Equiv.Perm α))
     (f := fun σ => ∏ i, A (σ i) i - ∏ i, B (σ i) i) (A := (Fintype.card α : R) * ε)
     fun σ _ => by
       simpa only [Finset.card_univ] using

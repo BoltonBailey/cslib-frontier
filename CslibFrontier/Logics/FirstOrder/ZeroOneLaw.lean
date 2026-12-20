@@ -64,6 +64,7 @@ between `1` and `0`) or an even number of edges (probability exactly `1/2` for `
 public section
 
 open FirstOrder Language Structure Cardinal CategoryTheory
+open Cslib.ForMathlib.SimpleGraph (EvenEdges)
 
 namespace Cslib.Logic.FO.graph
 
@@ -233,13 +234,13 @@ exactly the graphs with an even number of edges, even among graphs with sufficie
 vertices. The probability of an even number of edges is exactly `1/2` for `n ≥ 2`. -/
 theorem not_exists_sentence_evenEdges :
     ¬∃ φ : Language.graph.Sentence, ∀ᶠ n in Filter.atTop,
-      ∀ G : SimpleGraph (Fin n), Satisfies G φ ↔ G.EvenEdges := by
-  have hlim : Filter.Tendsto (fun n => randomGraphProb n SimpleGraph.EvenEdges) Filter.atTop
+      ∀ G : SimpleGraph (Fin n), Satisfies G φ ↔ EvenEdges G := by
+  have hlim : Filter.Tendsto (fun n => randomGraphProb n EvenEdges) Filter.atTop
       (nhds (1 / 2)) := by
     refine tendsto_const_nhds.congr' ?_
     filter_upwards [Filter.eventually_ge_atTop 2] with n hn
     exact (randomGraphProb_evenEdges hn).symm
-  refine not_exists_sentence_of_not_tendsto (fun _ => SimpleGraph.EvenEdges) (fun h => ?_)
+  refine not_exists_sentence_of_not_tendsto (fun _ => EvenEdges) (fun h => ?_)
     (fun h => ?_)
   · have := tendsto_nhds_unique hlim h
     norm_num at this

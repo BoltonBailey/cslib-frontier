@@ -76,7 +76,7 @@ theorem eval_adjacentDuplicateCircuit_iff {input count k : ℕ}
       ∃ j, j ≠ i ∧ x ∘ key j = x ∘ key i := by
   rw [show (∃ j, j ≠ i ∧ x ∘ key j = x ∘ key i) ↔
     ∃ j, j ≠ i ∧ toLex (x ∘ key j) = toLex (x ∘ key i) by simp only [toLex_inj],
-    Fin.exists_ne_apply_eq_iff_adjacent _ ordered]
+    Cslib.ForMathlib.Fin.exists_ne_apply_eq_iff_adjacent _ ordered]
   simp only [circuit_simps, toLex_inj, adjacentDuplicateCircuit, Bool.or_eq_true]
   by_cases h : i.val + 1 < count
   · simp only [h, ↓reduceDIte, eval_adjacentEqualityCircuit_iff,

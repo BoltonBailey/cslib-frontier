@@ -22,14 +22,17 @@ shorter than `L` and has at most `(|β| + 1) ^ L` entries over the full alphabet
 
 ## Main results
 
-* `Finset.card_sub_mul_pow_mul_le_sum_length`: if every fiber has at most `M` elements, then
-  the total length is at least `(|s| - M (|β| + 1) ^ L) L`.
-* `Finset.card_sub_pow_mul_le_sum_length`: the specialization to pairwise distinct lists.
+* `Cslib.ForMathlib.Finset.card_sub_mul_pow_mul_le_sum_length`: if every fiber has at most `M`
+  elements, then the total length is at least `(|s| - M (|β| + 1) ^ L) L`.
+* `Cslib.ForMathlib.Finset.card_sub_pow_mul_le_sum_length`: the specialization to pairwise distinct
+  lists.
 -/
 
 public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 /-- At most `(|β| + 1) ^ L` elements have pairwise distinct images that are lists of length
 `< L` over `β`. -/
@@ -87,4 +90,4 @@ theorem card_sub_pow_mul_le_sum_length {ι β : Type*} [Fintype β] {s : Finset 
       hf (mem_filter.mp hx).1 (mem_filter.mp hy).1
         ((mem_filter.mp hx).2.trans (mem_filter.mp hy).2.symm)) L
 
-end Finset
+end Cslib.ForMathlib.Finset

@@ -587,7 +587,7 @@ private theorem exists_pos_div_log_le_prod_primesLE_one_sub_inv :
           refine Finset.sum_le_sum fun p hp ↦ ?_
           have hp2 : (2 : ℝ) ≤ p := by exact_mod_cast Nat.two_le_of_mem_primesLE hp
           have hinv : (p : ℝ)⁻¹ ≤ 1 / 2 := by rw [one_div]; exact inv_anti₀ two_pos hp2
-          linarith [Real.neg_sub_sq_le_log_one_sub hinv]
+          linarith [Cslib.ForMathlib.Real.neg_sub_sq_le_log_one_sub hinv]
       _ = (∑ p ∈ Nat.primesLE ⌊x⌋₊, (p : ℝ)⁻¹) +
             ∑ p ∈ Nat.primesLE ⌊x⌋₊, ((p : ℝ)⁻¹) ^ 2 := Finset.sum_add_distrib
       _ ≤ (∑ p ∈ Nat.primesLE ⌊x⌋₊, (p : ℝ)⁻¹) + 1 := by

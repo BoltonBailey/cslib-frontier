@@ -13,6 +13,8 @@ Boundary checks for ordered list enumerations (repeated values, empty factors/su
 bounded-multiplicity list length counting (noninjective families and zero boundaries).
 -/
 
+open Cslib.ForMathlib.Finset (card_sub_mul_pow_mul_le_sum_length card_sub_pow_mul_le_sum_length)
+
 namespace CslibFrontierTests.ListEnumeration
 
 private def reversedBits : List.Enumeration [true, false] (id : Bool → Bool) :=
@@ -60,14 +62,14 @@ example : ¬ Set.InjOn (Prod.fst : List Unit × Bool → List Unit) (family : Se
               (fun p hp q hq heq => Prod.ext
                 ((Finset.mem_filter.mp hp).2.trans (Finset.mem_filter.mp hq).2.symm) heq)
         _ = 2 := by decide
-    simpa [family] using Finset.card_sub_mul_pow_mul_le_sum_length hf 1
+    simpa [family] using card_sub_mul_pow_mul_le_sum_length hf 1
 
 -- Zero multiplicity bound on the empty family and zero threshold on a nonempty family.
 example : (0 - 0 * (Fintype.card Unit + 1) ^ 3) * 3 ≤
     ∑ p ∈ (∅ : Finset (List Unit)), p.length ∧
     (({[()]} : Finset (List Unit)).card - (Fintype.card Unit + 1) ^ 0) * 0 ≤
     ∑ l ∈ ({[()]} : Finset (List Unit)), l.length :=
-  ⟨Finset.card_sub_mul_pow_mul_le_sum_length (s := ∅) (f := id) (M := 0) (by intro l; simp) 3,
-    Finset.card_sub_pow_mul_le_sum_length (f := id) (fun _ _ _ _ h => h) 0⟩
+  ⟨card_sub_mul_pow_mul_le_sum_length (s := ∅) (f := id) (M := 0) (by intro l; simp) 3,
+    card_sub_pow_mul_le_sum_length (f := id) (fun _ _ _ _ h => h) 0⟩
 
 end CslibFrontierTests.ListEnumeration

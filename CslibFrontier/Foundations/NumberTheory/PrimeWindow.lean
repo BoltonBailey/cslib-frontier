@@ -38,13 +38,14 @@ Adapted from [Anthropic's
 PrimesInWindow.lean](https://github.com/anthropics/formal-math/blob/16a5ce41304fcdaea4e0be7c132e1c361dc26da5/3sum-apsp/ThreeSumApsp/Util/PrimesInWindow.lean).
 Its concavity estimate adapts `Mathlib/NumberTheory/Bertrand.lean`, originally by Patrick Stevens
 and Bolton Bailey; that source credit is retained. Erdős's bound on the central binomial
-coefficient is `Nat.centralBinom_le_pow_card_primes_Ioc`, in
+coefficient is `Cslib.ForMathlib.Nat.centralBinom_le_pow_card_primes_Ioc`, in
 `CslibFrontier/Foundations/NumberTheory/CentralBinomPrimes.lean`.
 -/
 
 public section
 
 open Finset
+open Cslib.ForMathlib.Nat (centralBinom_le_pow_card_primes_Ioc)
 
 namespace Nat
 

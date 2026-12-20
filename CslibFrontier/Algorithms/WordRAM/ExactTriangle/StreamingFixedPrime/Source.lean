@@ -36,6 +36,8 @@ remaining memory (`exec_source`).
 
 public section
 
+open Cslib.ForMathlib.Nat (mem_sqrtPrimeWindow_iff_sq sqrtPrimeWindow)
+
 namespace Cslib.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime
 
 open Cslib.WordRAM Cslib.Matrix Cslib.Algorithms.ExactTriangle
@@ -52,7 +54,7 @@ attribute [local wram_arith] RecordWitness.admissionWidth RecordProduct.admissio
 includes every bridge instruction; the loop's two instructions appear on the left. -/
 theorem exec_step {w m n g p A i : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hD : 16 ≤ D m)
-    (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
+    (hg : 1 ≤ g) (hp : p ∈ sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
     (hv : ∀ z ∈ values, z.natAbs ≤ A)
     (hW : FixedPrime.admissionWidth n (D m) g p A ≤ w + 2)
     (a : Data 64) (x : Data 416)
@@ -104,7 +106,7 @@ theorem exec_step {w m n g p A i : ℕ} (values : List ℤ)
       y.regs (producerBank Instances.heap) = y.regs (producerBank Instances.output) := by
   let V := fun q => values.getD q 0
   have hDn : D m ≤ n := (Nat.le_self_pow (by decide : 18 ≠ 0) (D m)).trans hN
-  have hp0 := (Nat.mem_sqrtPrimeWindow_iff_sq.mp hp).1.ne_zero
+  have hp0 := (mem_sqrtPrimeWindow_iff_sq.mp hp).1.ne_zero
   have haout := hout.2.2.2.1
   have haprod := hout.2.2.2.2.1
   have hout' : x.regs (producerBank Instances.output) = a.regs Instances.output := by
@@ -264,7 +266,7 @@ private structure Invariant {m n g p : ℕ} (V : ℕ → ℤ) (a : Data 64)
 
 private theorem exec_body {w m n g p A : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hD : 16 ≤ D m)
-    (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
+    (hg : 1 ≤ g) (hp : p ∈ sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
     (hv : ∀ z ∈ values, z.natAbs ≤ A)
     (hW : admissionWidth n (D m) g p A ≤ w + 2)
     (a : Data 64) (x : Data 416)
@@ -329,7 +331,7 @@ witness. The reference readback indexes immutable catalogue data and mathematica
 the actual cursor starts with no records and resets its physical heap after each visit. -/
 theorem exec_traverse {w m n g p A : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hD : 16 ≤ D m)
-    (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
+    (hg : 1 ≤ g) (hp : p ∈ sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
     (hv : ∀ z ∈ values, z.natAbs ≤ A)
     (hW : admissionWidth n (D m) g p A ≤ w + 2)
     (a : Data 64) (x : Data 416)
@@ -372,7 +374,7 @@ theorem exec_traverse {w m n g p A : ℕ} (values : List ℤ)
   classical
   intro V wAB wBC wAC hn
   have hDn : D m ≤ n := (Nat.le_self_pow (by decide : 18 ≠ 0) (D m)).trans hN
-  have hp0 := (Nat.mem_sqrtPrimeWindow_iff_sq.mp hp).1.ne_zero
+  have hp0 := (mem_sqrtPrimeWindow_iff_sq.mp hp).1.ne_zero
   let M := a.regs Instances.produced
   let I := instanceIndices wAB (D m) g p
   obtain ⟨f, finj, hf, fsurj⟩ := exists_occupied_order V hout hD hDn hg hp0
@@ -453,7 +455,7 @@ the native execution runs the catalogue/setup prefix and then the single-slot lo
 allowance excludes one instruction reserved for the final halt. -/
 theorem exec_source {w m n g p A : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hD : 16 ≤ D m)
-    (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
+    (hg : 1 ≤ g) (hp : p ∈ sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
     (hv : ∀ z ∈ values, z.natAbs ≤ A)
     (hW : FixedPrime.admissionWidth n (D m) g p A ≤ w + 2)
     (initial : Data 416)
@@ -491,7 +493,7 @@ theorem exec_source {w m n g p A : ℕ} (values : List ℤ)
   let canonical : Data 64 := .init (PreparationInput.input n (D m) g p values)
   let a₀ := initial.comap producerBank
   have hDn : D m ≤ n := (Nat.le_self_pow (by decide : 18 ≠ 0) (D m)).trans hN
-  have hp0 := (Nat.mem_sqrtPrimeWindow_iff_sq.mp hp).1.pos
+  have hp0 := (mem_sqrtPrimeWindow_iff_sq.mp hp).1.pos
   have hw : PreparationInput.width n (D m) g p A ≤ w + 2 := by
     have hr := FixedPrime.record_admitted hW
     unfold RecordWitness.admissionWidth RecordProduct.admissionWidth at hr

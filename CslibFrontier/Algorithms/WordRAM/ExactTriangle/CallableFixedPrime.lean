@@ -44,6 +44,8 @@ computes them and invokes this solver.
 
 public section
 
+open Cslib.ForMathlib.Nat (sqrtPrimeWindow)
+
 namespace Cslib.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime
 
 open Cslib.WordRAM Cslib.Matrix Cslib.Algorithms.ExactTriangle
@@ -56,7 +58,7 @@ open Cslib.Algorithms.MatrixMultiplication.Schonhage
 /-- Minimum-width `FlatEndpoint` certificate for the initialized callable fixed-prime solver. -/
 theorem entry_endpoint {m n g p : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hD : 16 ≤ D m)
-    (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n) :
+    (hg : 1 ≤ g) (hp : p ∈ sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n) :
     let V := fun q => values.getD q 0
     let wAB := fun u v : Fin n => V (pairIndex (u, v))
     let wBC := fun u v : Fin n => V (n * n + pairIndex (u, v))
@@ -125,7 +127,7 @@ theorem entry_endpoint {m n g p : ℕ} (values : List ℤ)
 input fit; no producer state, prepared catalogue, layout, solver or run law is an input. -/
 theorem runs_input {W m n g p : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hD : 16 ≤ D m)
-    (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
+    (hg : 1 ≤ g) (hp : p ∈ sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
     (hW : inputWidth n (D m) g p values ≤ W) :
     let V := fun q => values.getD q 0
     let wAB := fun u v : Fin n => V (pairIndex (u, v))
@@ -168,7 +170,7 @@ theorem original_bounded {W n d g p T b P : ℕ} (x : Data 640)
 supplies the comparison run; no run, layout, witness or resource certificate is a premise. -/
 theorem bounded_reachable_caller {W m n g p b P k : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hD : 16 ≤ D m)
-    (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
+    (hg : 1 ≤ g) (hp : p ∈ sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
     (x : Data 640) (xn : x.regs Reg.n = n) (xD : x.regs Reg.dimension = D m)
     (xg : x.regs Reg.groups = g) (xp : x.regs Reg.prime = p) (xb : x.regs Reg.base = b)
     (hab : x.regs Reg.ab + n * n ≤ b) (hbc : x.regs Reg.bc + n * n ≤ b)
@@ -196,7 +198,7 @@ theorem bounded_reachable_caller {W m n g p b P k : ℕ} (values : List ℤ)
 independent of physical width. The concrete minimum-width run supplies the comparison. -/
 theorem bounded_reachable_input {W m n g p k : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hD : 16 ≤ D m)
-    (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
+    (hg : 1 ≤ g) (hp : p ∈ sqrtPrimeWindow (D m)) (hN : D m ^ 18 ≤ n)
     (hW : inputWidth n (D m) g p values ≤ W)
     {s : State 640} (hr : Runs W (entryProgram.program Reg.found)
       (State.init (PreparationInput.input n (D m) g p values)) s k) :
@@ -210,7 +212,7 @@ theorem bounded_reachable_input {W m n g p k : ℕ} (values : List ℤ)
 recursion, index/dispatch, normalization, return copies and exactly one final halt. The box
 source's own halt-inclusive bound is retained conservatively inside the factor-three term. -/
 theorem timeBound_le {k n g p : ℕ} (hn : 0 < n) (values : List ℤ) (mem : ℕ → ℕ)
-    (hD : 16 ≤ D (9 * k)) (hg : 1 ≤ g) (hp : p ∈ Nat.sqrtPrimeWindow (D (9 * k)))
+    (hD : 16 ≤ D (9 * k)) (hg : 1 ≤ g) (hp : p ∈ sqrtPrimeWindow (D (9 * k)))
     (hN : D (9 * k) ^ 18 ≤ n) :
     let V := fun q => values.getD q 0
     let F := falsePositiveCount (fun u v : Fin n => V (pairIndex (u, v)))

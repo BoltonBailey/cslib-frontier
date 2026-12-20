@@ -43,6 +43,8 @@ The dense table normalizes by a conditional mean over environments.
 
 public section
 
+open Cslib.ForMathlib.Finset (expect_mul_dens_div_of_subset)
+
 namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 open Matrix
 

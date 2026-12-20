@@ -156,7 +156,7 @@ private lemma card_mul_le_of_injOn (a : tm.AbsCfg) (t : ℕ) {S : Finset ℕ}
     rwa [Finset.sum_image fun i _ j _ hij => by exact_mod_cast hij] at h
   set m := S.card
   set L := (Nat.log 2 m - 1) / d with hL
-  have hcnt := Finset.card_sub_pow_mul_le_sum_length hS L
+  have hcnt := Cslib.ForMathlib.Finset.card_sub_pow_mul_le_sum_length hS L
   have hpow : Fintype.card (Option tm.State) + 1 ≤ 2 ^ d :=
     Fintype.card_option (α := tm.State) ▸ Nat.le_pow_clog one_lt_two _
   have hP : (Fintype.card (Option tm.State) + 1) ^ L ≤ 2 ^ (d * L) :=

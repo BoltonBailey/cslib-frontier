@@ -318,7 +318,7 @@ theorem afk_divisible_subgraph_of_edges {V : Type u} [Fintype V] [DecidableEq V]
     exact ⟨fun ⟨⟨i, hxi, h⟩, hve⟩ => ⟨i, ⟨h ▸ hve, hxi⟩, h⟩,
       fun ⟨i, ⟨hve, hxi⟩, h⟩ => ⟨⟨i, hxi, h⟩, h ▸ hve⟩⟩
   rw [himg, Finset.card_image_of_injective A hinj]
-  refine (Nat.pow_dvd_iff_forall_dvd_choose hp k A.card).mpr fun r hr => ?_
+  refine (Cslib.ForMathlib.Nat.pow_dvd_iff_forall_dvd_choose hp k A.card).mpr fun r hr => ?_
   have hev := hxeval (finProdFinEquiv (eVert.symm v, ⟨r, hr⟩))
   simp only [f, Equiv.symm_apply_apply, Equiv.apply_symm_apply] at hev
   rw [afkElemSymPoly_eval_eq_choose hp] at hev

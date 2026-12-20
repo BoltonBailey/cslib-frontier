@@ -152,7 +152,7 @@ private theorem dimension_after_one_cut {A : Type*} [CommRing A] [IsDomain A] [A
   let := hq.isPrime
   have hp : q ∈ (Ideal.span (range fun _ : Fin 1 => u)).minimalPrimes := by
     simpa only [Set.range_const] using hq
-  have hd := Ideal.trdeg_le_component_trdeg_add k _ hp
+  have hd := Cslib.ForMathlib.Ideal.trdeg_le_component_trdeg_add k _ hp
   by_contra! h
   obtain ⟨b, hb⟩ := Cardinal.lt_aleph0.mp (h.trans Cardinal.natCast_lt_aleph0)
   rw [hb] at hd h

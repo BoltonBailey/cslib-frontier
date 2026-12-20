@@ -36,6 +36,8 @@ induction. This proves [Bavarian, Vidick and Yuen, Lemma 5.10][BavarianVidickYue
 
 public section
 
+open Cslib.ForMathlib.Matrix (reindex_blockDiagonal)
+
 namespace Cslib.Quantum
 
 open Matrix Finset

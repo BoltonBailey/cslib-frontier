@@ -29,10 +29,10 @@ height theorem bounds the height of `m`, which is `trdeg k A`, by `trdeg k (A �
 
 ## Main results
 
-* `Ideal.exists_component_separators`: in a finite family of pairwise incomparable primes, each
-  member has an element outside it that lies in all the others.
-* `Ideal.trdeg_le_component_trdeg_add`: a component of a section of an affine domain by `r`
-  equations has transcendence degree at least that of the domain minus `r`.
+* `Cslib.ForMathlib.Ideal.exists_component_separators`: in a finite family of pairwise incomparable
+  primes, each member has an element outside it that lies in all the others.
+* `Cslib.ForMathlib.Ideal.trdeg_le_component_trdeg_add`: a component of a section of an affine
+  domain by `r` equations has transcendence degree at least that of the domain minus `r`.
 
 ## References
 
@@ -46,7 +46,9 @@ equation lowers the dimension of each component by at most one.
 
 public section
 
-namespace Ideal
+namespace Cslib.ForMathlib.Ideal
+
+open _root_.Ideal
 
 variable {A : Type*} [CommRing A]
 
@@ -88,10 +90,10 @@ private theorem exists_maximal_on_single_component [IsNoetherianRing A] [IsJacob
 the Krull dimension of `A ⧸ p`. -/
 private theorem height_map_le_ringKrullDim_quotient {I p m : Ideal A} [m.IsPrime] (hIm : I ≤ m)
     (honly : ∀ q : Ideal A, q.IsPrime → I ≤ q → q ≤ m → p ≤ q) :
-    ((m.map (Quotient.mk I)).height : WithBot ℕ∞) ≤ ringKrullDim (A ⧸ p) := by
+    ((m.map (Ideal.Quotient.mk I)).height : WithBot ℕ∞) ≤ ringKrullDim (A ⧸ p) := by
   let e := I.primeSpectrumQuotientOrderIsoZeroLocus
   let M : PrimeSpectrum (A ⧸ I) := e.symm ⟨⟨m, inferInstance⟩, hIm⟩
-  rw [show m.map (Quotient.mk I) = M.asIdeal from rfl, PrimeSpectrum.height_eq_orderHeight,
+  rw [show m.map (Ideal.Quotient.mk I) = M.asIdeal from rfl, PrimeSpectrum.height_eq_orderHeight,
     Order.height_eq_krullDim_Iic]
   have hle (x : Set.Iic M) : e x ≤ ⟨⟨m, inferInstance⟩, hIm⟩ := by
     simpa only [M, OrderIso.apply_symm_apply] using e.monotone x.prop
@@ -116,11 +118,11 @@ theorem trdeg_le_component_trdeg_add (k : Type*) [Field k] [IsDomain A]
   obtain ⟨a, ha, -, hma⟩ := m.exists_trdeg_eq_height k
   obtain ⟨n, hn⟩ := exists_maximal (A ⧸ p)
   obtain ⟨b, hb, hdim, -⟩ := n.exists_trdeg_eq_height k
-  have h : (m.map (Quotient.mk (span (Set.range f)))).height ≤ b := by
+  have h : (m.map (Ideal.Quotient.mk (span (Set.range f)))).height ≤ b := by
     exact_mod_cast hdim ▸ height_map_le_ringKrullDim_quotient hIm honly
   have hc : (Set.range f).encard ≤ r := by simpa using Set.encard_image_le f .univ
   have hh := height_le_height_add_encard_of_subset (Set.range f) (span_le.mp hIm)
   rw [ha, hb]
   exact_mod_cast hma ▸ hh.trans (add_le_add h hc)
 
-end Ideal
+end Cslib.ForMathlib.Ideal

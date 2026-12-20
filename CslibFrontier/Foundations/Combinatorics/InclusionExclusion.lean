@@ -16,7 +16,7 @@ import Mathlib.Data.Nat.Choose.Sum
 # Inclusion–exclusion for finite sets and self-maps
 
 The alternating sum over the nonempty subsets of a finite set is its nonemptiness indicator,
-over any ring (`Finset.sum_powerset_erase_neg_one_pow_card`).
+over any ring (`Cslib.ForMathlib.Finset.sum_powerset_erase_neg_one_pow_card`).
 
 On a finite type `V`, a self-map `w : V → V` is injective iff it is surjective
 (`Finite.injective_iff_surjective`), that is, it misses no element of `V`. Applying the
@@ -24,13 +24,15 @@ inclusion–exclusion principle for an intersection of complements
 (`Finset.inclusion_exclusion_sum_inf_compl`; see also [FominKratsch2010], Section 4.1, Theorem 4.2)
 to the sets of maps missing each `v : V` expresses the count of injective self-maps satisfying any
 decidable predicate `P : (V → V) → Prop` as an alternating sum over subsets `S ⊆ V` of the counts
-of maps satisfying `P` with range in `S` (`Finset.card_filter_injective_eq_sum_powerset`).
+of maps satisfying `P` with range in `S`
+(`Cslib.ForMathlib.Finset.card_filter_injective_eq_sum_powerset`).
 
 ## Main results
 
-* `Finset.sum_powerset_erase_neg_one_pow_card`: inclusion–exclusion over the nonempty subsets.
-* `Finset.card_filter_injective_eq_sum_powerset`: inclusion–exclusion over `S ⊆ V` for injective
-  self-maps `w : V → V` satisfying `P w`.
+* `Cslib.ForMathlib.Finset.sum_powerset_erase_neg_one_pow_card`: inclusion–exclusion over the
+  nonempty subsets.
+* `Cslib.ForMathlib.Finset.card_filter_injective_eq_sum_powerset`: inclusion–exclusion over
+  `S ⊆ V` for injective self-maps `w : V → V` satisfying `P w`.
 
 ## References
 
@@ -40,7 +42,9 @@ of maps satisfying `P` with range in `S` (`Finset.card_filter_injective_eq_sum_p
 
 public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 /-- The alternating sum over nonempty subsets is the nonemptiness indicator, over any ring. -/
 theorem sum_powerset_erase_neg_one_pow_card {κ R : Type*} [DecidableEq κ] [Ring R]
@@ -98,4 +102,4 @@ theorem card_filter_injective_eq_sum_powerset (P : (V → V) → Prop) [Decidabl
     compl_involutive) _ _ fun T => ?_
   rw [Function.Involutive.coe_toPerm, Finset.card_compl, Nat.sub_sub_self (Finset.card_le_univ T)]
 
-end Finset
+end Cslib.ForMathlib.Finset

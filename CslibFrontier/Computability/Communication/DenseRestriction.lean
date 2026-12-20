@@ -58,6 +58,8 @@ namespace Cslib.Communication
 
 namespace Protocol
 
+open Cslib.ForMathlib.Finset (bigHalf card_le_two_mul_card_filter_bigHalf)
+
 variable {U Z : Type*}
 
 private theorem diagonal_step {t : ℕ} {S : Finset U} {send : U → Bool}
@@ -71,8 +73,8 @@ private theorem diagonal_step {t : ℕ} {S : Finset U} {send : U → Bool}
     ∃ X ⊆ S, S.card ≤ 2 ^ (t + 1) * X.card ∧
       ∃ q : Protocol U U Z, (∀ x ∈ X, ∀ y ∈ X, q.run x y = p.run x y) ∧
         (q.depth = 0 ∨ q.depth + (t + 1) ≤ p.depth) := by
-  let b := S.bigHalf send
-  have hb := S.card_le_two_mul_card_filter_bigHalf send
+  let b := bigHalf S send
+  have hb := card_le_two_mul_card_filter_bigHalf S send
   obtain ⟨X, hXS, hX, q, hq, hd⟩ := ih b
   refine ⟨X, hXS.trans (Finset.filter_subset _ _), ?_, q, fun x hx y hy => ?_, ?_⟩
   · calc S.card ≤ 2 * (S.filter (send · = b)).card := hb

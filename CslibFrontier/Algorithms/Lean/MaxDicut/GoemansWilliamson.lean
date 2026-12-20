@@ -313,7 +313,7 @@ theorem exists_isMaxOn_tripleSdpValue [FiniteDimensional ℝ F] [Nontrivial F]
     (triples : ι → V × V × V) (c d : ι → ℝ) :
     ∃ v : V → F, (∀ i, ‖v i‖ = 1) ∧
       IsMaxOn (tripleSdpValue triples c d) {v' | ∀ i, ‖v' i‖ = 1} v :=
-  NormedSpace.exists_isMaxOn_unitSphereFun (by unfold tripleSdpValue; fun_prop)
+  Cslib.ForMathlib.NormedSpace.exists_isMaxOn_unitSphereFun (by unfold tripleSdpValue; fun_prop)
 
 /-! ### Weighted MAX-DICUT -/
 
@@ -439,7 +439,7 @@ theorem exists_isMaxOn_dicutSdpValue [FiniteDimensional ℝ F] [Nontrivial F]
     (ends : ι → V × V) (w : ι → ℝ) :
     ∃ v : Option V → F, (∀ o, ‖v o‖ = 1) ∧
       IsMaxOn (dicutSdpValue ends w) {v' | ∀ o, ‖v' o‖ = 1} v :=
-  NormedSpace.exists_isMaxOn_unitSphereFun (by unfold dicutSdpValue; fun_prop)
+  Cslib.ForMathlib.NormedSpace.exists_isMaxOn_unitSphereFun (by unfold dicutSdpValue; fun_prop)
 
 /-! ### Balanced (Eulerian) directed graphs achieve `α > 0.87856` -/
 

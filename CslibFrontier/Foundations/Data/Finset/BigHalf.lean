@@ -20,7 +20,9 @@ and threshold-circuit cuts.
 
 @[expose] public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 /-- The larger half of `s` under the bit `f`: at least half of `s` has `f a = bigHalf s f`. -/
 def bigHalf {α : Type*} (s : Finset α) (f : α → Bool) : Bool :=
@@ -37,4 +39,4 @@ theorem card_le_two_mul_card_filter_bigHalf {α : Type*} (s : Finset α) (f : α
     simp only [Bool.not_eq_true] at hsum
     omega
 
-end Finset
+end Cslib.ForMathlib.Finset

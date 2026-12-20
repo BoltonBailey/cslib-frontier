@@ -52,6 +52,8 @@ equation (27) on printed p. 21.
 
 public section
 
+open Cslib.ForMathlib.Matrix (blockDiagonal_mulVec_apply)
+
 namespace Cslib.Quantum
 
 open Matrix Finset InformationTheory

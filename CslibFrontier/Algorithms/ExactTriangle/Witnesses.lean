@@ -270,7 +270,7 @@ theorem falsePositiveCount_add_one_mul_pieceSize_le {κ : ℝ} (wAB wBC wAC : Fi
     (hT : WeightsBoundedBy wAB wBC wAC ((n : ℝ) ^ κ)) (hp : IsSelectedPrime wAB wBC wAC D p) :
     ((falsePositiveCount wAB wBC wAC p : ℝ) + 1) * (pieceSize D g : ℝ)
       ≤ (2 * falsePositiveConst + 2) * (κ * (n : ℝ) ^ 3 * Real.log n / (g : ℝ)) := by
-  have hsqrt : 4 ≤ Real.sqrt (D : ℝ) := Real.four_le_sqrt_natCast hD
+  have hsqrt : 4 ≤ Real.sqrt (D : ℝ) := Cslib.ForMathlib.Real.four_le_sqrt_natCast hD
   have hlog : 1 ≤ Real.log n := (Real.le_log_iff_exp_le (by cast_linarith)).2
     (Real.exp_one_lt_three.le.trans (by cast_linarith))
   set B := κ * (n : ℝ) ^ 3 * Real.log n
@@ -305,7 +305,7 @@ theorem recovery_correct (hD : 16 ≤ D) (hDn : D ≤ n) (hg1 : 1 ≤ g)
     {L : List (InstanceIndex p × (Fin n × Fin n))} (hL : IsScanOrder wAB wBC wAC D g p ans L) :
     IsSearchAnswer wAB wBC wAC (runScans wAB wBC wAC D g L).1 ∧
       (runScans wAB wBC wAC D g L).2 ≤ falsePositiveCount wAB wBC wAC p + 1 := by
-  have hp0 : p ≠ 0 := (Nat.mem_sqrtPrimeWindow.mp hp.1).1.ne_zero
+  have hp0 : p ≠ 0 := (Cslib.ForMathlib.Nat.mem_sqrtPrimeWindow.mp hp.1).1.ne_zero
   obtain ⟨hzero, hnone, hcount⟩ := runScans_spec wAB wBC wAC D g L
   refine ⟨⟨hzero, fun hout ⟨a, b, c, h0⟩ => ?_⟩, ?_⟩
   · -- "A zero triangle is always found": its scan cannot have failed.

@@ -445,7 +445,7 @@ private theorem sum_map_cuts_fresh {m : ℕ} (fl : Fin (m + 1) → ℕ) (acc : F
       (List.ofFn fun b => fl b.castSucc).reverse (List.ofFn fun b => acc b.castSucc).reverse
       (l.map code).reverse out).map G).sum =
       segSum sep code T fl acc l fun r => G (r ++ out) := by
-  rw [sum_map_cuts, segSum, Fin.sum_piFinset_const_snoc]
+  rw [sum_map_cuts, segSum, Cslib.ForMathlib.Fin.sum_piFinset_const_snoc]
   simp only [List.length_reverse, List.length_map, Bool.false_or, List.take_reverse,
     List.drop_reverse, List.reverse_reverse, ← List.map_drop, ← List.map_take, ← List.flatMap_def]
   have hcat (X : Fin m → List Γ) (Y : List Γ) :
@@ -501,7 +501,7 @@ private theorem sum_map_cutTapes {F : Type} [CommRing F] {m : ℕ} (hm : 0 < m) 
     obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
     rw [List.ofFn_succ, show cutTapes F sep (_ :: _) _ =
       (cutTape F sep _ _).weightedBind (cutTapes F sep _) from rfl,
-      List.map_snd_weightedBind, List.sum_map_flatMap, Fin.sum_piFinset_const_snoc,
+      List.map_snd_weightedBind, List.sum_map_flatMap, Cslib.ForMathlib.Fin.sum_piFinset_const_snoc,
       cutTape, List.map_map, List.map_map]
     simp only [Function.comp_def, Fin.rev_zero, Fin.rev_succ]
     rw [List.ofFn_succ' (n := m') (f := fl (Fin.last N)), List.ofFn_succ' (n := m') (f := acc)]

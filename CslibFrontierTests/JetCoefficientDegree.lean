@@ -11,6 +11,8 @@ import Mathlib.Tactic.Ring
 /-! Concrete checks of the diagonal coefficient-degree bound, including sharpness,
 cancellation, captured constants and failure without the zero-constant condition. -/
 
+open Cslib.ForMathlib.MvPolynomial (totalDegree_coeff_X_mul_map_le totalDegree_coeff_eval₂_le)
+
 namespace JetCoefficientDegreeTests
 
 private noncomputable def input {R : Type*} [CommRing R] (a : R) :
@@ -43,7 +45,7 @@ example (a : (Fin 2 → Bool) → ℤ) (x : Fin 2 → Bool) (j : ℕ) :
     ((MvPolynomial.eval₂ (Polynomial.C.comp MvPolynomial.C)
       (fun _ : Unit => input (a x))
       ((MvPolynomial.X () : MvPolynomial Unit ℤ) ^ 2)).coeff j).totalDegree ≤ j := by
-  exact MvPolynomial.totalDegree_coeff_eval₂_le _ _ (fun _ k => input_degree (a x) k) j
+  exact totalDegree_coeff_eval₂_le _ _ (fun _ k => input_degree (a x) k) j
 
 -- The second coefficient attains degree two, so the bound cannot be made constant in j.
 example : (((input (1 : ℤ)) ^ 2).coeff 2).totalDegree = 2 := by
@@ -66,7 +68,7 @@ example : ((Polynomial.C (MvPolynomial.X (0 : Fin 1)) *
 example (j : ℕ) :
     ((Polynomial.C (MvPolynomial.X (0 : Fin 1)) *
       (Polynomial.X ^ 3 : Polynomial ℤ).map MvPolynomial.C).coeff j).totalDegree ≤ j := by
-  exact MvPolynomial.totalDegree_coeff_X_mul_map_le _ _ (by simp) j
+  exact totalDegree_coeff_X_mul_map_le _ _ (by simp) j
 
 -- In characteristic two the degree-one cross coefficient cancels; no characteristic-zero
 -- argument or division by factorials is part of the coefficient-degree theorem.
@@ -83,7 +85,7 @@ example : ((input (1 : ZMod 2)) ^ 2).coeff 1 = 0 := by
 example (j : ℕ) :
     ((Polynomial.C (MvPolynomial.X (0 : Fin 1)) *
       (Polynomial.X : Polynomial (ZMod 1)).map MvPolynomial.C).coeff j).totalDegree ≤ j := by
-  exact MvPolynomial.totalDegree_coeff_X_mul_map_le _ _ (by simp) j
+  exact totalDegree_coeff_X_mul_map_le _ _ (by simp) j
 
 -- If a formal variable carries a nonzero constant correction, coefficient zero has degree one.
 example : ¬(((Polynomial.C (MvPolynomial.X (0 : Fin 1)) *
@@ -95,6 +97,6 @@ example (p : MvPolynomial (Fin 0) ℤ) (j : ℕ) :
     ((MvPolynomial.eval₂ (Polynomial.C.comp MvPolynomial.C)
       (fun v : Fin 0 => Fin.elim0 v)
       p : Polynomial (MvPolynomial (Fin 0) ℤ)).coeff j).totalDegree ≤ j := by
-  exact MvPolynomial.totalDegree_coeff_eval₂_le _ _ (fun v => Fin.elim0 v) j
+  exact totalDegree_coeff_eval₂_le _ _ (fun v => Fin.elim0 v) j
 
 end JetCoefficientDegreeTests

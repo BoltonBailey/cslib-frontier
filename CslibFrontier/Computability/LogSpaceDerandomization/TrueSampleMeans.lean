@@ -32,8 +32,8 @@ separate parts of the estimator construction.
 
 ## Main results
 
-* `Finset.expect_mul_dens_div_of_subset`: change a finite conditioning slice by its exact
-  density ratio, for a function supported on the smaller slice.
+* `Cslib.ForMathlib.Finset.expect_mul_dens_div_of_subset`: change a finite conditioning slice by
+  its exact density ratio, for a function supported on the smaller slice.
 * `Cslib.LogSpaceDerandomization.expect_denseAtom_change_usage`: the importance-weighted dense-atom
   mean.
 * `Cslib.LogSpaceDerandomization.expect_correctionAtom_unconditioned`: the correction-atom mean when
@@ -53,7 +53,7 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
 
 /-- A function supported on `T ⊆ S` has the same mean after restricting to `T` and multiplying
 its mean on `S` by the exact ratio of the two uniform densities. -/
@@ -78,10 +78,11 @@ theorem expect_eq_dens_mul_expect_of_eq_zero {Ω : Type*} [Fintype Ω] (S : Fins
   rw [expect_congr rfl fun σ _ => (show v σ = if σ ∈ S then v σ else 0 by grind)]
   simpa only [NNRat.smul_def] using Fintype.expect_ite_mem S v
 
-end Finset
+end Cslib.ForMathlib.Finset
 
 namespace Cslib.LogSpaceDerandomization
 open Matrix
+open Cslib.ForMathlib.Finset (expect_mul_dens_div_of_subset expect_eq_dens_mul_expect_of_eq_zero)
 
 variable {V κ : Type*} [Fintype V] [Fintype κ]
 

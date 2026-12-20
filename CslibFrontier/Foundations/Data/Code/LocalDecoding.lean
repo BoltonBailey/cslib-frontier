@@ -81,8 +81,8 @@ theorem exists_natDegree_le_eval_eq_of_mem_reedMuller {f : (Fin m → F) → F}
     ∃ g : Polynomial F, g.natDegree ≤ d ∧ ∀ t, g.eval t = f (x + t • v) := by
   obtain ⟨P, hP, rfl⟩ := mem_reedMuller.1 hf
   refine ⟨P.eval₂ Polynomial.C fun i => Polynomial.C (v i) * Polynomial.X + Polynomial.C (x i),
-    (FiniteField.natDegree_eval₂_line_le P v x).trans hP, fun t => ?_⟩
-  rw [FiniteField.eval_eval₂_line]
+    (Cslib.ForMathlib.FiniteField.natDegree_eval₂_line_le P v x).trans hP, fun t => ?_⟩
+  rw [Cslib.ForMathlib.FiniteField.eval_eval₂_line]
   congr 2 with i : 1
   exact add_comm _ _
 
@@ -94,7 +94,7 @@ theorem sum_add_smul_eq_zero_of_mem_reedMuller (hd : d + 1 < Fintype.card F)
     ∑ c : F, f (x + c • v) = 0 := by
   obtain ⟨g, hg, hgeval⟩ := exists_natDegree_le_eval_eq_of_mem_reedMuller hf x v
   simp only [← hgeval]
-  exact FiniteField.sum_eval_eq_zero_of_natDegree_lt (g := g) (by omega)
+  exact Cslib.ForMathlib.FiniteField.sum_eval_eq_zero_of_natDegree_lt (g := g) (by omega)
 
 variable [DecidableEq F]
 

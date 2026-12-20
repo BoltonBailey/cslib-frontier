@@ -154,13 +154,13 @@ private theorem degreeZero_pointVariance
       ‖(φ.toPreGNS x : φ.toPositiveLinearMap.GNS) - φ.toPreGNS y‖ = φ.norm (x - y) := by
     rw [← UniformSpace.Completion.coe_sub, UniformSpace.Completion.norm_coe, ← map_sub]; rfl
   have hglobal (a : F) :=
-    Fintype.expect_expect_norm_sub_sq_le_sum_expect_expect_norm_sub_update_sq (V a)
+    Cslib.ForMathlib.Fintype.expect_expect_norm_sub_sq_le_sum_expect_expect_norm_sub_update_sq (V a)
   simp only [V, hd] at hglobal
   have hlocal (i : Fin (n + 1)) (a : F) :
       (𝔼 u : Pt, 𝔼 t : F, φ.norm (A u a - A (update u i t) a) ^ 2) ≤
         2 * (𝔼 u : Pt, φ.norm (A u a - R i u a) ^ 2) := by
     simpa only [V, W, hd, fun u t => φ.norm_sub_comm (A (update u i t) a) (A u a)] using
-      Fintype.expect_expect_norm_sub_update_sq_le_two i (V a) (W i a)
+      Cslib.ForMathlib.Fintype.expect_expect_norm_sub_update_sq_le_two i (V a) (W i a)
         fun u t => by simp only [W, R, decodedCoordinate_update]
   have haxis :
       (𝔼 u : Pt, 𝔼 i : Fin (n + 1), ∑ a, φ.norm (A u a - R i u a) ^ 2) ≤

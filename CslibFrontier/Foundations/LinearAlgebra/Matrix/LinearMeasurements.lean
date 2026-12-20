@@ -239,7 +239,7 @@ theorem card_image_mulVec_le_two_mul_add_one_pow {α R : Type*} [Ring R] [Decida
     refine mem_image.mpr ⟨A *ᵥ z, Fintype.mem_piFinset.mpr fun i => ?_, funext fun i => ?_⟩
     · rw [mem_Icc, ← abs_le]
       simpa [mulVec, dotProduct] using
-        Finset.abs_sum_mul_le univ (fun j _ => hA_abs i j) (fun j _ => hz_abs j)
+        Cslib.ForMathlib.Finset.abs_sum_mul_le univ (fun j _ => hA_abs i j) (fun j _ => hz_abs j)
     · simp only [mulVec, dotProduct, Int.cast_sum, Int.cast_mul, hA_cast, hz_cast]
   calc #(X.image fun x => M *ᵥ φ x)
       ≤ #(box.image fun w i => (w i : R)) := card_le_card hsub

@@ -51,6 +51,8 @@ machine is not imported.
 
 @[expose] public section
 
+open Cslib.ForMathlib.Finset (abs_sum_le_card_mul)
+
 namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.PrunedQuery
 
 open Cslib.WordRAM Cslib.WordRAM.Signed

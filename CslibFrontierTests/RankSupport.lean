@@ -24,6 +24,8 @@ plus residual spectral cut-rank bound beating both the pure spectral and pure pi
 namespace CslibFrontierTests.RankSupport
 
 open Finset Matrix
+open Cslib.ForMathlib.Matrix
+  (card_nonzero_columns_le_rank_mul card_nonzero_entries_le_rank_mul_mul)
 open scoped BigOperators
 
 private def pairedColumns : Matrix (Fin 2) (Fin 4) (ZMod 2) :=
@@ -31,7 +33,7 @@ private def pairedColumns : Matrix (Fin 2) (Fin 4) (ZMod 2) :=
 
 -- The four nonzero columns and row support two force rank at least two, over characteristic two.
 example : pairedColumns.rank = 2 := by
-  have h := pairedColumns.card_nonzero_columns_le_rank_mul 2 (by decide)
+  have h := card_nonzero_columns_le_rank_mul pairedColumns 2 (by decide)
   have hcols : ∀ j : Fin 4, ∃ i : Fin 2, pairedColumns i j ≠ 0 := by decide
   simp only [hcols, filter_true, card_univ, Fintype.card_fin] at h
   have hu := pairedColumns.rank_le_card_height
@@ -40,14 +42,14 @@ example : pairedColumns.rank = 2 := by
 
 -- Counting four entries with row support two and column support one gives the same sharp bound.
 example : 2 ≤ pairedColumns.rank := by
-  have h := pairedColumns.card_nonzero_entries_le_rank_mul_mul 2 1 (by decide) (by decide)
+  have h := card_nonzero_entries_le_rank_mul_mul pairedColumns 2 1 (by decide) (by decide)
   have hc : #{p : Fin 2 × Fin 4 | pairedColumns p.1 p.2 ≠ 0} = 4 := by decide
   rw [hc] at h
   omega
 
 example (M : Matrix (Fin 0) (Fin 3) ℚ) :
     #{j | ∃ i, M i j ≠ 0} ≤ M.rank * 0 :=
-  M.card_nonzero_columns_le_rank_mul 0 (fun i ↦ Fin.elim0 i)
+  card_nonzero_columns_le_rank_mul M 0 (fun i ↦ Fin.elim0 i)
 
 private def matching : SimpleGraph (Fin 2 × Bool) where
   Adj u v := u.1 = v.1 ∧ u.2 ≠ v.2

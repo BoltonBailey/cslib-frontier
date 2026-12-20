@@ -30,6 +30,8 @@ Its product-size bound is the multiplicative form of the loss used in amortizing
 
 public section
 
+open Cslib.ForMathlib.Finset (bigHalf card_le_two_mul_card_filter_bigHalf)
+
 namespace Cslib.Communication.Lifting
 
 open Finset

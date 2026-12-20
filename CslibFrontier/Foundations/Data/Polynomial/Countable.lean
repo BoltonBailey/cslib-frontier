@@ -20,16 +20,18 @@ countable semiring form a countable type.
 
 ## Main results
 
-- `Polynomial.instCountable`: `R[X]` is countable whenever `R` is.
+- `Cslib.ForMathlib.Polynomial.instCountable`: `R[X]` is countable whenever `R` is.
 -/
 
 public section
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
+
+open _root_.Polynomial
 
 /-- Polynomials over a countable semiring form a countable type. -/
 instance instCountable {R : Type*} [Semiring R] [Countable R] : Countable R[X] :=
   Function.Injective.countable (f := fun p : R[X] => p.coeff)
     fun _ _ h => AddMonoidAlgebra.ext h
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

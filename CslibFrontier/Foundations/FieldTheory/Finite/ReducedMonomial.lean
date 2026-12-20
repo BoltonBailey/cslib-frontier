@@ -20,16 +20,16 @@ import Mathlib.FieldTheory.Finite.Polynomial
 
 Over a finite field `K`, monomials `∏ j, x j ^ e j` whose exponents are all below `Fintype.card K`
 are distinct as functions on `σ → K` when their exponent vectors are distinct, and in fact linearly
-independent (`FiniteField.linearIndependent_prod_pow`), by the combinatorial Nullstellensatz. So a
-combination of such monomials that vanishes at every point has zero coefficients
-(`FiniteField.eq_zero_of_forall_sum_mul_prod_pow_eq_zero`).
+independent (`Cslib.ForMathlib.FiniteField.linearIndependent_prod_pow`), by the combinatorial
+Nullstellensatz. So a combination of such monomials that vanishes at every point has zero
+coefficients (`Cslib.ForMathlib.FiniteField.eq_zero_of_forall_sum_mul_prod_pow_eq_zero`).
 
 ## Main results
 
-* `FiniteField.linearIndependent_prod_pow`: distinct reduced monomials are linearly independent
-  functions.
-* `FiniteField.eq_zero_of_forall_sum_mul_prod_pow_eq_zero`: a vanishing combination of distinct
-  reduced monomials has zero coefficients.
+* `Cslib.ForMathlib.FiniteField.linearIndependent_prod_pow`: distinct reduced monomials are
+  linearly independent functions.
+* `Cslib.ForMathlib.FiniteField.eq_zero_of_forall_sum_mul_prod_pow_eq_zero`: a vanishing
+  combination of distinct reduced monomials has zero coefficients.
 
 ## References
 
@@ -39,7 +39,7 @@ combination of such monomials that vanishes at every point has zero coefficients
 
 public section
 
-namespace FiniteField
+namespace Cslib.ForMathlib.FiniteField
 
 variable {K : Type*} [Field K] [Fintype K]
 
@@ -87,4 +87,4 @@ theorem eq_zero_of_forall_sum_mul_prod_pow_eq_zero {σ T : Type*} [Fintype σ] [
   simp only [Pi.smul_apply, smul_eq_mul]
   exact h x
 
-end FiniteField
+end Cslib.ForMathlib.FiniteField

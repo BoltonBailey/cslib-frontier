@@ -48,6 +48,8 @@ No final-estimator or machine-space contract is assumed.
 
 public section
 
+open Cslib.ForMathlib.Finset (sum_mul_le_of_card_support_le)
+
 open Finset
 open scoped BigOperators
 
