@@ -52,9 +52,7 @@ private def walkCost {G : SimpleGraph V} (edgeCost : Sym2 V → ℝ) {u v : V} (
 private theorem walkCost_nonneg {G : SimpleGraph V} {edgeCost : Sym2 V → ℝ}
     (hc : ∀ e, 0 ≤ edgeCost e) {u v : V} (p : G.Walk u v) :
     0 ≤ walkCost edgeCost p :=
-  List.sum_nonneg fun _ hx => by
-    obtain ⟨e, _, rfl⟩ := List.mem_map.mp hx
-    exact hc e
+  List.sum_nonneg fun _ hx => (List.mem_map.mp hx).elim fun _ h => h.2 ▸ hc _
 
 private theorem walkCost_append {G : SimpleGraph V} (edgeCost : Sym2 V → ℝ) {u v w : V}
     (p : G.Walk u v) (q : G.Walk v w) :
@@ -94,12 +92,10 @@ private theorem walkCost_shortestPath_le [Finite V] (G : SimpleGraph V) {edgeCos
     (hc : ∀ e, 0 ≤ edgeCost e) {u v : V} (hr : G.Reachable u v) (w : G.Walk u v) :
     walkCost edgeCost (shortestPath G edgeCost hr).val ≤ walkCost edgeCost w := by
   classical
-  have : Finite (G.Path u v) := finite_simpleGraph_path G u v
-  have : Nonempty (G.Path u v) :=
-    let ⟨p, hp⟩ := hr.exists_isPath
-    ⟨⟨p, hp⟩⟩
-  have hmin := (Finite.exists_min fun p : G.Path u v => walkCost edgeCost p.val).choose_spec
-  exact (hmin w.toPath).trans (walkCost_toPath_le hc w)
+  have := finite_simpleGraph_path G u v
+  have : Nonempty (G.Path u v) := ⟨⟨_, hr.exists_isPath.choose_spec⟩⟩
+  exact ((Finite.exists_min fun p : G.Path u v => walkCost edgeCost p.val).choose_spec
+    w.toPath).trans (walkCost_toPath_le hc w)
 
 /-- Shortest-path metric completion distance `δ(u, v)` in `(G, edgeCost)` (`0` when unreachable). -/
 noncomputable def graphDist [Finite V] (G : SimpleGraph V) (edgeCost : Sym2 V → ℝ)
@@ -137,8 +133,7 @@ theorem graphDist_symm [Finite V] {G : SimpleGraph V} {edgeCost : Sym2 V → ℝ
         (walkCost_reverse edgeCost _))
       ((walkCost_shortestPath_le G hc hr.symm (shortestPath G edgeCost hr).val.reverse).trans_eq
         (walkCost_reverse edgeCost _))
-  · have hr' : ¬ G.Reachable v u := fun h => hr h.symm
-    rw [dite_eq_right hr, dite_eq_right hr']
+  · rw [dite_eq_right hr, dite_eq_right (mt Reachable.symm hr)]
 
 private theorem graphDist_triangle [Finite V] {G : SimpleGraph V} {edgeCost : Sym2 V → ℝ}
     (hc : ∀ e, 0 ≤ edgeCost e) {u v w : V} (huv : G.Reachable u v) (hvw : G.Reachable v w) :
@@ -170,57 +165,32 @@ private theorem sum_consecutivePairs_le_of_sublist [Finite V] {G : SimpleGraph V
         ((a :: m₂).consecutivePairs.map fun e => graphDist G edgeCost e.1 e.2).sum := by
     intro a m₁ m₂ h
     induction h generalizing a with
-    | slnil =>
-      intro _ _
-      exact le_rfl
+    | slnil => exact fun _ _ => le_rfl
     | @cons m₁ m₂ x _ ih =>
       intro ha hm
-      have hx : G.Reachable x sink := hm x List.mem_cons_self
-      have hm' : ∀ v ∈ m₂, G.Reachable v sink := fun v hv => hm v (List.mem_cons_of_mem x hv)
-      refine (ih ha hm').trans ?_
+      refine (ih ha fun v hv => hm v (List.mem_cons_of_mem x hv)).trans ?_
       cases m₂ with
-      | nil =>
-        simp only [List.consecutivePairs_singleton, List.consecutivePairs_cons_cons, List.map_nil,
-          List.map_cons, List.sum_nil, List.sum_cons, add_zero]
-        exact graphDist_nonneg hc a x
-      | cons y m₂' =>
+      | nil => simpa using graphDist_nonneg hc a x
+      | cons y _ =>
         simp only [List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons]
-        have hy : G.Reachable y sink := hm' y List.mem_cons_self
-        have htri := graphDist_triangle hc (ha.trans hx.symm) (hx.trans hy.symm)
-        linarith
+        have hx := hm x List.mem_cons_self
+        have hy := hm y (List.mem_cons_of_mem x List.mem_cons_self)
+        linarith [graphDist_triangle hc (ha.trans hx.symm) (hx.trans hy.symm)]
     | @cons_cons m₁ m₂ x _ ih =>
       intro ha hm
-      have hx : G.Reachable x sink := hm x List.mem_cons_self
-      have hm' : ∀ v ∈ m₂, G.Reachable v sink := fun v hv => hm v (List.mem_cons_of_mem x hv)
       simp only [List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons]
-      linarith [ih hx hm']
-  cases l₁ with
-  | nil =>
-    simp only [List.consecutivePairs_nil, List.map_nil, List.sum_nil]
-    exact List.sum_nonneg fun _ hx => by
-      obtain ⟨e, _, rfl⟩ := List.mem_map.mp hx
-      exact graphDist_nonneg hc e.1 e.2
-  | cons a l₁' =>
-    obtain ⟨p, q, rfl, ha_p, hsub_q⟩ := List.cons_sublist_iff.mp hsub
-    obtain ⟨p₁, p₂, rfl⟩ := List.append_of_mem ha_p
-    have hsub_tail : l₁'.Sublist (p₂ ++ q) := hsub_q.trans (List.sublist_append_right p₂ q)
-    have hcons : ((a :: l₁').consecutivePairs.map fun e => graphDist G edgeCost e.1 e.2).sum ≤
-        ((a :: (p₂ ++ q)).consecutivePairs.map fun e => graphDist G edgeCost e.1 e.2).sum :=
-      haux hsub_tail (hreach a (by simp)) fun v hv => by
-        rcases List.mem_append.mp hv with hv | hv
-        · exact hreach v (by simp [hv])
-        · exact hreach v (by simp [hv])
-    have hsplit :
-        (((p₁ ++ a :: p₂) ++ q).consecutivePairs.map fun e => graphDist G edgeCost e.1 e.2).sum =
-        ((p₁ ++ [a]).consecutivePairs.map fun e => graphDist G edgeCost e.1 e.2).sum +
-          ((a :: (p₂ ++ q)).consecutivePairs.map fun e => graphDist G edgeCost e.1 e.2).sum := by
-      rw [List.append_assoc, List.cons_append, consecutivePairs_append_cons, List.map_append,
-        List.sum_append]
-    have hnn : 0 ≤ ((p₁ ++ [a]).consecutivePairs.map fun e => graphDist G edgeCost e.1 e.2).sum :=
-      List.sum_nonneg fun _ hx => by
-        obtain ⟨e, _, rfl⟩ := List.mem_map.mp hx
-        exact graphDist_nonneg hc e.1 e.2
-    linarith
+      linarith [ih (hm x List.mem_cons_self) fun v hv => hm v (List.mem_cons_of_mem x hv)]
+  induction hsub with
+  | slnil => exact le_rfl
+  | @cons l₁ l₂ x _ ih =>
+    refine (ih fun v hv => hreach v (List.mem_cons_of_mem x hv)).trans ?_
+    cases l₂ with
+    | nil => exact le_rfl
+    | cons y _ =>
+      simp only [List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons]
+      linarith [graphDist_nonneg (G := G) hc x y]
+  | @cons_cons l₁ l₂ x h _ =>
+    exact haux h (hreach x List.mem_cons_self) fun v hv => hreach v (List.mem_cons_of_mem x hv)
 
 /-- Terminals already connected before index `j` under prefix map `f : Fin m → ι`:
 the sink together with `{source (f r) | r < j}`. -/
@@ -234,13 +204,8 @@ private theorem prefixTerminals_snoc_last {ι : Type*} [DecidableEq V] {m : ℕ}
       insert sink (Finset.univ.image (source ∘ f)) := by
   ext x
   simp only [prefixTerminals, Finset.mem_insert, Finset.mem_image, Finset.mem_filter,
-    Finset.mem_univ, true_and, Function.comp_apply]
-  refine or_congr_right ⟨?_, ?_⟩
-  · rintro ⟨r, hr, rfl⟩
-    obtain ⟨r', rfl⟩ : ∃ r' : Fin m, r'.castSucc = r := ⟨⟨r.val, hr⟩, Fin.ext rfl⟩
-    exact ⟨r', by simp⟩
-  · rintro ⟨r, rfl⟩
-    exact ⟨Fin.castSucc r, Fin.castSucc_lt_last r, by simp⟩
+    Finset.mem_univ, true_and, Function.comp_apply, Fin.exists_fin_succ', lt_self_iff_false,
+    false_and, or_false, Fin.castSucc_lt_last, Fin.snoc_castSucc]
 
 private theorem prefixTerminals_snoc_castSucc {ι : Type*} [DecidableEq V] {m : ℕ}
     (source : ι → V) (sink : V) (f : Fin m → ι) (i_next : ι) (j₀ : Fin m) :
@@ -248,14 +213,9 @@ private theorem prefixTerminals_snoc_castSucc {ι : Type*} [DecidableEq V] {m : 
       prefixTerminals source sink f j₀ := by
   ext x
   simp only [prefixTerminals, Finset.mem_insert, Finset.mem_image, Finset.mem_filter,
-    Finset.mem_univ, true_and, Function.comp_apply]
-  refine or_congr_right ⟨?_, ?_⟩
-  · rintro ⟨r, hr, rfl⟩
-    obtain ⟨r', rfl⟩ : ∃ r' : Fin m, r'.castSucc = r :=
-      ⟨⟨r.val, lt_trans hr j₀.isLt⟩, Fin.ext rfl⟩
-    exact ⟨r', hr, by simp⟩
-  · rintro ⟨r, hr, rfl⟩
-    exact ⟨Fin.castSucc r, hr, by simp⟩
+    Finset.mem_univ, true_and, Function.comp_apply, Fin.exists_fin_succ',
+    Fin.castSucc_lt_castSucc_iff, Fin.snoc_castSucc, not_lt.mpr (Fin.le_last j₀.castSucc),
+    false_and, or_false]
 
 /-- Existence of a Prim-ordered bijection `order : Fin (Fintype.card ι) ≃ ι` and parent map
 `parent : Fin (Fintype.card ι) → V` such that at each step `j`, `(order j, parent j)` minimizes
@@ -274,84 +234,63 @@ theorem exists_primOrder {ι : Type*} [Finite V] [DecidableEq V] [Fintype ι]
       ∃ (f : Fin m ↪ ι) (par : Fin m → V),
         ∀ j : Fin m,
           par j ∈ prefixTerminals source sink f j ∧
-          (∀ j' : Fin m, j ≤ j' → ∀ v ∈ prefixTerminals source sink f j,
-            graphDist G edgeCost (source (f j)) (par j) ≤ graphDist G edgeCost (source (f j')) v) ∧
-          (∀ i : ι, (∀ r : Fin m, f r ≠ i) → ∀ v ∈ prefixTerminals source sink f j,
-            graphDist G edgeCost (source (f j)) (par j) ≤ graphDist G edgeCost (source i) v) := by
+          ∀ i : ι, (∀ r : Fin m, r < j → f r ≠ i) → ∀ v ∈ prefixTerminals source sink f j,
+            graphDist G edgeCost (source (f j)) (par j) ≤ graphDist G edgeCost (source i) v := by
     intro m
     induction m with
-    | zero =>
-      intro _
-      exact ⟨⟨Fin.elim0, fun a => a.elim0⟩, Fin.elim0, fun j => j.elim0⟩
+    | zero => exact fun _ => ⟨⟨Fin.elim0, fun a => a.elim0⟩, Fin.elim0, fun j => j.elim0⟩
     | succ m ih =>
       intro hm
       obtain ⟨f, par, hspec⟩ := ih (by omega)
-      let used : Finset ι := Finset.univ.image f
-      have hcard_used : used.card = m := by
-        rw [Finset.card_image_of_injective _ f.injective, Finset.card_univ, Fintype.card_fin]
-      let rem : Finset ι := Finset.univ \ used
+      let rem : Finset ι := Finset.univ \ Finset.univ.image f
       have hrem_ne : rem.Nonempty := by
-        rw [← Finset.card_pos, Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ,
-          hcard_used]
+        rw [← Finset.card_pos, Finset.card_sdiff_of_subset (Finset.subset_univ _),
+          Finset.card_image_of_injective _ f.injective, Finset.card_univ, Finset.card_univ,
+          Fintype.card_fin]
         omega
       let Vm : Finset V := insert sink (Finset.univ.image (source ∘ f))
       obtain ⟨⟨i_next, v_next⟩, hmem_prod, hmin_prod⟩ :=
         (rem ×ˢ Vm).exists_min_image (fun p : ι × V => graphDist G edgeCost (source p.1) p.2)
           (hrem_ne.product ⟨sink, Finset.mem_insert_self _ _⟩)
       obtain ⟨hi_rem, hv_Vm⟩ := Finset.mem_product.mp hmem_prod
-      have hi_fresh : ∀ r : Fin m, f r ≠ i_next := fun r hr =>
-        (Finset.mem_sdiff.mp hi_rem).2 (Finset.mem_image.mpr ⟨r, Finset.mem_univ r, hr⟩)
       let f' : Fin (m + 1) ↪ ι :=
-        ⟨Fin.snoc f i_next,
-          Fin.snoc_injective_of_injective f.injective fun ⟨r, hr⟩ => hi_fresh r hr⟩
-      let par' : Fin (m + 1) → V := Fin.snoc par v_next
-      refine ⟨f', par', fun j => ?_⟩
+        ⟨Fin.snoc f i_next, Fin.snoc_injective_of_injective f.injective fun ⟨r, hr⟩ =>
+          (Finset.mem_sdiff.mp hi_rem).2 (Finset.mem_image.mpr ⟨r, Finset.mem_univ r, hr⟩)⟩
+      refine ⟨f', Fin.snoc par v_next, fun j => ?_⟩
       cases j using Fin.lastCases with
       | last =>
         simp only [f', Function.Embedding.coeFn_mk]
         rw [prefixTerminals_snoc_last]
-        refine ⟨by simpa [par', Vm] using hv_Vm, fun j' hj' v hv => ?_, fun i hi v hv => ?_⟩
-        · have : j' = Fin.last m := le_antisymm (Fin.le_last j') hj'
-          subst this
-          simpa [par'] using hmin_prod (i_next, v) (Finset.mem_product.mpr ⟨hi_rem, hv⟩)
-        · have hi_rem' : i ∈ rem := Finset.mem_sdiff.mpr ⟨Finset.mem_univ i, fun h => by
-            obtain ⟨r, _, hr⟩ := Finset.mem_image.mp h
-            exact hi (Fin.castSucc r) (by simpa using hr)⟩
-          simpa [par'] using hmin_prod (i, v) (Finset.mem_product.mpr ⟨hi_rem', hv⟩)
+        refine ⟨by simpa [Vm] using hv_Vm, fun i hi v hv => ?_⟩
+        have hi_rem' : i ∈ rem := Finset.mem_sdiff.mpr ⟨Finset.mem_univ i, fun h => by
+          obtain ⟨r, _, hr⟩ := Finset.mem_image.mp h
+          exact hi r.castSucc (Fin.castSucc_lt_last r) (by simpa using hr)⟩
+        simpa using hmin_prod (i, v) (Finset.mem_product.mpr ⟨hi_rem', hv⟩)
       | cast j₀ =>
-        obtain ⟨hpar_mem, hle_in, hle_out⟩ := hspec j₀
+        obtain ⟨hpar_mem, hle⟩ := hspec j₀
         simp only [f', Function.Embedding.coeFn_mk]
         rw [prefixTerminals_snoc_castSucc]
-        refine ⟨by simpa [par'] using hpar_mem, fun j' hj' v hv => ?_, fun i hi v hv => ?_⟩
-        · cases j' using Fin.lastCases with
-          | last => simpa [par'] using hle_out i_next hi_fresh v hv
-          | cast j'₀ => simpa [par'] using hle_in j'₀ hj' v hv
-        · have hi_out : ∀ r : Fin m, f r ≠ i := fun r hr =>
-            hi (Fin.castSucc r) (by simpa using hr)
-          simpa [par'] using hle_out i hi_out v hv
+        refine ⟨by simpa using hpar_mem, fun i hi v hv => ?_⟩
+        simpa using hle i
+          (fun r hr => by simpa using hi r.castSucc (Fin.castSucc_lt_castSucc_iff.mpr hr)) v hv
   obtain ⟨f, par, hspec⟩ := hprefix (Fintype.card ι) le_rfl
   have hbij : Function.Bijective f :=
     (Fintype.bijective_iff_injective_and_card f).mpr ⟨f.injective, Fintype.card_fin _⟩
-  exact ⟨Equiv.ofBijective f hbij, par, fun j => ⟨(hspec j).1, (hspec j).2.1⟩⟩
-
-/-- Prefix subset of terminal vertices `U` already placed before step `m`. -/
-private def prefixSub {ι : Type*} [Fintype ι] [DecidableEq V] (source : ι → V) (sink : V)
-    (order : Fin (Fintype.card ι) ≃ ι) (U : Finset V) (m : ℕ) : Finset ↥U :=
-  Finset.univ.filter fun u : ↥U =>
-    u.val = sink ∨ ∃ r : Fin (Fintype.card ι), r.val < m ∧ source (order r) = u.val
+  exact ⟨Equiv.ofBijective f hbij, par, fun j => ⟨(hspec j).1, fun j' hj' v hv =>
+    (hspec j).2 (f j') (fun r hr => f.injective.ne (lt_of_lt_of_le hr hj').ne) v hv⟩⟩
 
 private theorem edgeWeightSum_sup_edge {α : Type*} [Finite α]
     (H : SimpleGraph α) (w : Sym2 α → ℝ) {p x : α} (hne : p ≠ x) (hnot : s(p, x) ∉ H.edgeSet) :
     edgeWeightSum (H ⊔ SimpleGraph.edge p x) w = edgeWeightSum H w + w s(p, x) := by
   have := Fintype.ofFinite α
   classical
-  rw [edgeWeightSum_eq_sum_edgeFinset, edgeWeightSum_eq_sum_edgeFinset,
-    show (H ⊔ SimpleGraph.edge p x).edgeFinset = insert s(p, x) H.edgeFinset from by
-      ext e
-      simp only [mem_edgeFinset, edgeSet_sup, edgeSet_edge, Set.mem_union, Set.mem_sdiff,
-        Set.mem_singleton_iff, Finset.mem_insert]
-      exact ⟨fun h => h.elim Or.inr fun ⟨he, _⟩ => Or.inl he,
-        fun h => h.elim (fun he => Or.inr ⟨he, by simpa [he] using hne⟩) Or.inl⟩,
+  have hedge : (H ⊔ SimpleGraph.edge p x).edgeFinset = insert s(p, x) H.edgeFinset := by
+    ext e
+    have hnd : e = s(p, x) → e ∉ Sym2.diagSet := fun h => by simpa [h] using hne
+    simp only [mem_edgeFinset, edgeSet_sup, edgeSet_edge, Set.mem_union, Set.mem_sdiff,
+      Set.mem_singleton_iff, Finset.mem_insert]
+    tauto
+  rw [edgeWeightSum_eq_sum_edgeFinset, edgeWeightSum_eq_sum_edgeFinset, hedge,
     Finset.sum_insert (mem_edgeFinset.not.mpr hnot), add_comm]
 
 /-- Prim's greedy sum `∑ j, graphDist (source (order j)) (parent j)` is at most the weight of any
@@ -373,18 +312,16 @@ theorem primSum_le_mst {ι : Type*} [Finite V] [DecidableEq V] [Fintype ι]
         edgeWeightSum T wU := by
   classical
   intro U wU T hT
-  have hsinkU : sink ∈ U := Finset.mem_insert_self _ _
-  have hsrcU : ∀ i : ι, source i ∈ U := fun i =>
-    Finset.mem_insert_of_mem (Finset.mem_image_of_mem source (Finset.mem_univ i))
-  have : Nonempty ↥U := ⟨⟨sink, hsinkU⟩⟩
-  have hind : ∀ m : ℕ, m ≤ Fintype.card ι →
+  have : Nonempty ↥U := ⟨⟨sink, Finset.mem_insert_self _ _⟩⟩
+  let Sm (m : ℕ) : Finset ↥U := Finset.univ.filter fun u : ↥U =>
+    u.val = sink ∨ ∃ r : Fin (Fintype.card ι), r.val < m ∧ source (order r) = u.val
+  have hind : ∀ (m : ℕ) (hm : m ≤ Fintype.card ι),
       ∃ (H T_mst : SimpleGraph ↥U),
         IsMST (⊤ : SimpleGraph ↥U) wU T_mst ∧ H ≤ T_mst ∧
-        (∀ ⦃x y : ↥U⦄, H.Adj x y →
-          x ∈ prefixSub source sink order U m ∧ y ∈ prefixSub source sink order U m) ∧
+        (∀ ⦃x y : ↥U⦄, H.Adj x y → x ∈ Sm m ∧ y ∈ Sm m) ∧
         edgeWeightSum H wU =
-          ∑ r ∈ Finset.univ.filter (fun r : Fin (Fintype.card ι) => r.val < m),
-            graphDist G edgeCost (source (order r)) (parent r) := by
+          ∑ r : Fin m, graphDist G edgeCost (source (order ⟨r.val, by omega⟩))
+            (parent ⟨r.val, by omega⟩) := by
     intro m
     induction m with
     | zero =>
@@ -395,50 +332,40 @@ theorem primSum_le_mst {ι : Type*} [Finite V] [DecidableEq V] [Fintype ι]
       intro hm
       obtain ⟨H, T_mst, hMST, hHT, hHSm, hHsum⟩ := ih (by omega)
       let jm : Fin (Fintype.card ι) := ⟨m, hm⟩
-      let Sm := prefixSub source sink order U m
-      let Sm' := prefixSub source sink order U (m + 1)
-      have hSm_sub : Sm ⊆ Sm' := fun _ hu =>
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-          (Finset.mem_filter.mp hu).2.imp id fun ⟨r, hr, heq⟩ => ⟨r, Nat.lt_succ_of_lt hr, heq⟩⟩
-      have hfilt_eq : Finset.univ.filter (fun r : Fin (Fintype.card ι) => r.val < m + 1) =
-          insert jm (Finset.univ.filter fun r : Fin (Fintype.card ι) => r.val < m) := by
-        ext r
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.ext_iff, jm]
-        omega
-      have hjm_not : jm ∉ Finset.univ.filter (fun r : Fin (Fintype.card ι) => r.val < m) := by
-        simp [jm]
-      have hVm_iff (u : ↥U) : u ∈ Sm ↔ u.val ∈ prefixTerminals source sink order jm := by
-        simp only [Sm, prefixSub, prefixTerminals, Finset.mem_filter, Finset.mem_univ, true_and,
+      have hSm_sub : Sm m ⊆ Sm (m + 1) := fun _ hu => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+        (Finset.mem_filter.mp hu).2.imp_right fun ⟨r, hr, h⟩ => ⟨r, Nat.lt_succ_of_lt hr, h⟩⟩
+      have hVm_iff (u : ↥U) : u ∈ Sm m ↔ u.val ∈ prefixTerminals source sink order jm := by
+        simp only [Sm, prefixTerminals, Finset.mem_filter, Finset.mem_univ, true_and,
           Finset.mem_insert, Finset.mem_image, Function.comp_apply, Fin.lt_def, jm]
       obtain ⟨hpar_mem, hpar_min⟩ := hprim jm
-      have hparU : parent jm ∈ U :=
-        Finset.insert_subset_insert sink (Finset.image_subset_iff.mpr fun r _ =>
-          Finset.mem_image_of_mem source (Finset.mem_univ _)) hpar_mem
-      let xU : ↥U := ⟨source (order jm), hsrcU (order jm)⟩
-      let pU : ↥U := ⟨parent jm, hparU⟩
-      by_cases hxSm : xU ∈ Sm
-      · have hd0 : graphDist G edgeCost (source (order jm)) (parent jm) = 0 :=
+      let xU : ↥U := ⟨source (order jm),
+        Finset.mem_insert_of_mem (Finset.mem_image_of_mem source (Finset.mem_univ _))⟩
+      let pU : ↥U := ⟨parent jm, Finset.insert_subset_insert sink
+        (Finset.image_subset_iff.mpr fun _ _ => Finset.mem_image_of_mem source (Finset.mem_univ _))
+        hpar_mem⟩
+      by_cases hxSm : xU ∈ Sm m
+      · refine ⟨H, T_mst, hMST, hHT,
+          fun _ _ hab => ⟨hSm_sub (hHSm hab).1, hSm_sub (hHSm hab).2⟩, ?_⟩
+        have hd0 : graphDist G edgeCost (source (order jm)) (parent jm) = 0 :=
           le_antisymm ((hpar_min jm le_rfl xU.val ((hVm_iff xU).mp hxSm)).trans_eq
             (graphDist_self hc _)) (graphDist_nonneg hc _ _)
-        refine ⟨H, T_mst, hMST, hHT, fun a b hab =>
-          ⟨hSm_sub (hHSm hab).1, hSm_sub (hHSm hab).2⟩, ?_⟩
-        rw [hfilt_eq, Finset.sum_insert hjm_not, hd0, zero_add, hHsum]
-      · have hpSm : pU ∈ Sm := (hVm_iff pU).mpr hpar_mem
+        rw [Fin.sum_univ_castSucc, hHsum]
+        simpa [jm] using hd0
+      · have hpSm : pU ∈ Sm m := (hVm_iff pU).mpr hpar_mem
         have hpx_ne : pU ≠ xU := fun h => hxSm (h ▸ hpSm)
-        have hmoe : IsMOE (⊤ : SimpleGraph ↥U) wU Sm s(pU, xU) := by
+        have hmoe : IsMOE (⊤ : SimpleGraph ↥U) wU (Sm m) s(pU, xU) := by
           refine ⟨isOutgoingEdge_mk.mpr ⟨hpx_ne, Or.inl ⟨hpSm, hxSm⟩⟩, ?_⟩
           rintro _ ⟨_, a, haS, b, hbS, rfl⟩
           obtain ⟨i', _, hi'⟩ := Finset.mem_image.mp ((Finset.mem_insert.mp b.property).resolve_left
             fun h => hbS (Finset.mem_filter.mpr ⟨Finset.mem_univ b, Or.inl h⟩))
-          have hj'_eq : source (order (order.symm i')) = b.val := by simpa using hi'
           have hjm_le : jm ≤ order.symm i' := le_of_not_gt fun hlt =>
-            hbS (Finset.mem_filter.mpr ⟨Finset.mem_univ b, Or.inr ⟨order.symm i', hlt, hj'_eq⟩⟩)
-          simpa only [wU, Sym2.lift_mk, pU, xU, hj'_eq, graphDist_symm hc a.val b.val,
-            graphDist_symm hc (parent jm)] using
+            hbS (Finset.mem_filter.mpr ⟨Finset.mem_univ b,
+              Or.inr ⟨order.symm i', hlt, by simpa using hi'⟩⟩)
+          simpa only [wU, Sym2.lift_mk, pU, xU, hi', Equiv.apply_symm_apply,
+            graphDist_symm hc a.val b.val, graphDist_symm hc (parent jm)] using
               hpar_min (order.symm i') hjm_le a.val ((hVm_iff a).mp haS)
         obtain ⟨T_mst', hMST', hH'_le⟩ := hMST.exists_sup_edge_of_isMOE hHT hHSm hmoe
-        have hnotH : s(pU, xU) ∉ H.edgeSet := fun hmem => hxSm (hHSm (H.mem_edgeSet.mp hmem)).2
-        have hxSm' : xU ∈ Sm' :=
+        have hxSm' : xU ∈ Sm (m + 1) :=
           Finset.mem_filter.mpr ⟨Finset.mem_univ xU, Or.inr ⟨jm, Nat.lt_succ_self m, rfl⟩⟩
         refine ⟨H ⊔ SimpleGraph.edge pU xU, T_mst', hMST', hH'_le, fun a b hab => ?_, ?_⟩
         · rcases (sup_adj _ _ _ _).mp hab with hH | hedge
@@ -446,11 +373,12 @@ theorem primSum_le_mst {ι : Type*} [Finite V] [DecidableEq V] [Fintype ι]
           · rcases ((edge_adj pU xU a b).mp hedge).1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
             · exact ⟨hSm_sub hpSm, hxSm'⟩
             · exact ⟨hxSm', hSm_sub hpSm⟩
-        · rw [edgeWeightSum_sup_edge H wU hpx_ne hnotH, hHsum, hfilt_eq, Finset.sum_insert hjm_not,
-            add_comm]
-          simp only [wU, Sym2.lift_mk, pU, xU, graphDist_symm hc (parent jm)]
+        · rw [edgeWeightSum_sup_edge H wU hpx_ne
+              fun hmem => hxSm (hHSm (H.mem_edgeSet.mp hmem)).2,
+            hHsum, Fin.sum_univ_castSucc]
+          simp only [wU, Sym2.lift_mk, pU, xU, graphDist_symm hc (parent jm), Fin.val_castSucc,
+            Fin.val_last, jm]
   obtain ⟨H, T_mst, hMST, hHT, _, hHsum⟩ := hind (Fintype.card ι) le_rfl
-  rw [Finset.filter_true_of_mem fun r _ => r.isLt] at hHsum
   refine hHsum.symm.trans_le (le_trans ?_ (hMST.2 T hT))
   rw [edgeWeightSum_eq_sum_edgeFinset, edgeWeightSum_eq_sum_edgeFinset]
   exact Finset.sum_le_sum_of_subset_of_nonneg (edgeFinset_mono hHT) fun e _ _ =>
@@ -479,60 +407,39 @@ private theorem exists_path_spanningTree_of_nodup_cover {α : Type*} [Finite α]
   have := Fintype.ofFinite α
   classical
   have hlen : L.length = Fintype.card α := by
-    rw [← L.toFinset_card_of_nodup hnd]
-    congr 1
-    ext x
-    simp [hcov x]
+    rw [← L.toFinset_card_of_nodup hnd, show L.toFinset = Finset.univ from Finset.ext fun x => by
+      simp [hcov x], Finset.card_univ]
   have hpos : 0 < L.length := hlen ▸ Fintype.card_pos
-  obtain ⟨m, hm⟩ : ∃ m, L.length = m + 1 := ⟨L.length - 1, by omega⟩
   let eL : Fin L.length ≃ α := Equiv.ofBijective (fun i : Fin L.length => L[i])
     ((Fintype.bijective_iff_injective_and_card _).mpr
-      ⟨fun i j hij => Fin.ext ((List.Nodup.getElem_inj_iff hnd).mp hij), by
+      ⟨fun _ _ hij => Fin.ext ((List.Nodup.getElem_inj_iff hnd).mp hij), by
         rw [Fintype.card_fin, hlen]⟩)
   let T : SimpleGraph α := SimpleGraph.comap eL.symm (pathGraph L.length)
   let hT_iso : pathGraph L.length ≃g T :=
-    { toEquiv := eL
-      map_rel_iff' := fun {i j} => by
-        simp only [T, comap_adj, Equiv.symm_apply_apply] }
-  have hP_tree : (pathGraph L.length).IsTree := hm ▸ isTree_pathGraph_add_one m
-  have hT_tree : T.IsTree :=
-    ⟨hP_tree.connected.map hT_iso.toHom hT_iso.surjective,
-      fun u p hp => hP_tree.isAcyclic (p.map hT_iso.symm.toHom)
-        (hp.map hT_iso.symm.injective)⟩
-  refine ⟨T, ⟨le_top, hT_tree⟩, ?_⟩
+    { toEquiv := eL, map_rel_iff' := by simp [T] }
+  have hP_tree : (pathGraph L.length).IsTree :=
+    (Nat.sub_add_cancel hpos) ▸ isTree_pathGraph_add_one (L.length - 1)
+  refine ⟨T, ⟨le_top, hP_tree.connected.map hT_iso.toHom hT_iso.surjective,
+    fun _ p hp => hP_tree.isAcyclic (p.map hT_iso.symm.toHom) (hp.map hT_iso.symm.injective)⟩, ?_⟩
   rw [edgeWeightSum_eq_sum_edgeFinset, sum_map_consecutivePairs_eq_fin_sum]
-  let g : Fin (L.length - 1) → Sym2 α := fun k => s(L[k.val]'(by omega), L[k.val + 1]'(by omega))
+  let g : Fin (L.length - 1) → Sym2 α :=
+    fun k => s(eL ⟨k.val, by omega⟩, eL ⟨k.val + 1, by omega⟩)
   symm
-  refine Finset.sum_nbij g ?_ ?_ ?_ fun _ _ => rfl
-  · intro k _
-    rw [mem_edgeFinset, mem_edgeSet]
-    have hadj : (pathGraph L.length).Adj ⟨k.val, by omega⟩ ⟨k.val + 1, by omega⟩ :=
-      pathGraph_adj.mpr (Or.inl rfl)
-    simpa only [g, hT_iso, RelIso.coe_fn_mk, eL, Equiv.ofBijective_apply, Fin.getElem_fin] using
-      hT_iso.map_rel_iff.mpr hadj
-  · intro a _ b _ hab
-    simp only [g, Sym2.eq_iff] at hab
-    rcases hab with ⟨h1, _⟩ | ⟨h1, h2⟩
-    · exact Fin.ext ((List.Nodup.getElem_inj_iff hnd).mp h1)
-    · have := (List.Nodup.getElem_inj_iff hnd).mp h1
-      have := (List.Nodup.getElem_inj_iff hnd).mp h2
-      omega
-  · intro e he
-    rw [Finset.mem_coe, mem_edgeFinset] at he
-    induction e using Sym2.ind with
+  refine Finset.sum_nbij g (fun k _ => by simp [g, T, pathGraph_adj]) (fun a _ b _ hab => ?_)
+    (fun e he => ?_) fun _ _ => rfl
+  · simp only [g, Sym2.eq_iff, EmbeddingLike.apply_eq_iff_eq, Fin.ext_iff] at hab
+    omega
+  · induction e using Sym2.ind with
     | _ x y =>
-      have hrel : (pathGraph L.length).Adj (eL.symm x) (eL.symm y) := (mem_edgeSet _).mp he
-      have hx : L[(eL.symm x).val]'(eL.symm x).isLt = x := by
-        simpa only [eL, Equiv.ofBijective_apply, Fin.getElem_fin] using eL.apply_symm_apply x
-      have hy : L[(eL.symm y).val]'(eL.symm y).isLt = y := by
-        simpa only [eL, Equiv.ofBijective_apply, Fin.getElem_fin] using eL.apply_symm_apply y
+      have hrel : (pathGraph L.length).Adj (eL.symm x) (eL.symm y) := by
+        simpa [T] using he
       rcases pathGraph_adj.mp hrel with h | h
       · refine ⟨⟨(eL.symm x).val, by omega⟩, Finset.mem_coe.mpr (Finset.mem_univ _), ?_⟩
-        have hidx : (eL.symm x).val + 1 = (eL.symm y).val := h
-        simp only [g, hx, hidx, hy]
+        have hidx : (⟨(eL.symm x).val + 1, by omega⟩ : Fin L.length) = eL.symm y := Fin.ext h
+        simp only [g, hidx, Fin.eta, Equiv.apply_symm_apply]
       · refine ⟨⟨(eL.symm y).val, by omega⟩, Finset.mem_coe.mpr (Finset.mem_univ _), ?_⟩
-        have hidx : (eL.symm y).val + 1 = (eL.symm x).val := h
-        simp only [g, hy, hidx, hx]
+        have hidx : (⟨(eL.symm y).val + 1, by omega⟩ : Fin L.length) = eL.symm x := Fin.ext h
+        simp only [g, hidx, Fin.eta, Equiv.apply_symm_apply]
         exact Sym2.eq_swap
 
 /-- Every edge set `F` of `G` connecting all vertices in `U` to `sink` admits a spanning tree on `U`
@@ -550,78 +457,66 @@ theorem exists_spanningTree_le_two_mul_steiner [Finite V] {G : SimpleGraph V}
   intro wU
   have : Nonempty ↥U := ⟨⟨sink, hsinkU⟩⟩
   let T_all : List (V × V) := F.toList.map Quot.out
-  have hT_all_adj : ∀ e ∈ T_all, G.Adj e.1 e.2 := by
-    intro e he
-    obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
-    have hfG : f ∈ G.edgeSet := hFG (Finset.mem_toList.mp hf)
-    have hq := Sym2.mk_fst_out_snd_out f
-    exact G.mem_edgeSet.mp (hq.symm ▸ hfG)
+  have hf_adj {f : Sym2 V} (hf : f ∈ F) : G.Adj (Quot.out f).1 (Quot.out f).2 :=
+    G.mem_edgeSet.mp ((Sym2.mk_fst_out_snd_out f).symm ▸ hFG hf)
+  have hT_all_adj : ∀ e ∈ T_all, G.Adj e.1 e.2 := fun e he =>
+    let ⟨f, hf, hfe⟩ := List.mem_map.mp he
+    hfe ▸ hf_adj (Finset.mem_toList.mp hf)
   have hT_all_cost : (T_all.map fun e => graphDist G edgeCost e.1 e.2).sum ≤
       ∑ e ∈ F, edgeCost e := by
     rw [← Finset.sum_map_toList F edgeCost]
     simp only [T_all, List.map_map, Function.comp_def]
-    refine List.sum_le_sum fun f hf => ?_
-    have hfG : f ∈ G.edgeSet := hFG (Finset.mem_toList.mp hf)
-    have hq := Sym2.mk_fst_out_snd_out f
-    have hadj : G.Adj (Quot.out f).1 (Quot.out f).2 := G.mem_edgeSet.mp (hq.symm ▸ hfG)
-    exact (graphDist_le_edgeCost hc hadj).trans_eq (congrArg edgeCost hq)
+    exact List.sum_le_sum fun f hf =>
+      (graphDist_le_edgeCost hc (hf_adj (Finset.mem_toList.mp hf))).trans_eq
+        (congrArg edgeCost (Sym2.mk_fst_out_snd_out f))
   -- Restrict `T_all` to `sink`'s component and double it for Hierholzer's Euler circuit.
   let T' : List (V × V) :=
     T_all.filter fun e => decide (Relation.EqvGen (fun x y => (x, y) ∈ T_all) e.1 sink)
-  have hT'_cost : (T'.map fun e => graphDist G edgeCost e.1 e.2).sum ≤
-      (T_all.map fun e => graphDist G edgeCost e.1 e.2).sum :=
-    List.Sublist.sum_le_sum (List.filter_sublist.map _) fun _ hx => by
-      obtain ⟨e, _, rfl⟩ := List.mem_map.mp hx
-      exact graphDist_nonneg hc e.1 e.2
   have hT'_u : ∀ e ∈ T', Relation.EqvGen (fun x y => (x, y) ∈ T') e.1 sink := fun e he =>
     let he1 := of_decide_eq_true (List.mem_filter.mp he).2
     Cslib.Algorithms.Lean.SteinerTree.eqvGen_filter_component he1 he1
-  have hU_T' : ∀ u ∈ U, Relation.EqvGen (fun x y => (x, y) ∈ T') u sink := fun u hu =>
-    let heqv := Cslib.Algorithms.Lean.SteinerTree.eqvGen_of_reachable (hFconn u hu)
-    Cslib.Algorithms.Lean.SteinerTree.eqvGen_filter_component heqv heqv
   let H_mult : List (V × V) := T' ++ T'.map Prod.swap
   let ew := eulerCircuit H_mult sink
   have hew : IsEulerCircuit H_mult sink ew := isEulerCircuit_double hT'_u
-  have hH_adj : ∀ e ∈ H_mult, G.Adj e.1 e.2 := by
-    intro e he
-    rcases List.mem_append.mp he with he | he
-    · exact hT_all_adj e (List.mem_filter.mp he).1
-    · obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
-      exact (hT_all_adj f (List.mem_filter.mp hf).1).symm
   have hew_reach : ∀ v ∈ ew, G.Reachable v sink := fun v hv =>
-    (reachable_is_equivalence _).eqvGen_iff.mp
-      ((eqvGen_mem_of_isEulerCircuit hew hv).mono fun a b hab => (hH_adj (a, b) hab).reachable)
+    (reachable_is_equivalence _).eqvGen_iff.mp ((eqvGen_mem_of_isEulerCircuit hew hv).mono
+      fun a b hab => (List.mem_append.mp hab).elim
+        (fun h => (hT_all_adj (a, b) (List.mem_filter.mp h).1).reachable)
+        (fun h => by
+          obtain ⟨⟨x, y⟩, hf, hsw⟩ := List.mem_map.mp h
+          cases hsw
+          exact (hT_all_adj (x, y) (List.mem_filter.mp hf).1).symm.reachable))
   have hew_cost : (ew.consecutivePairs.map fun e => graphDist G edgeCost e.1 e.2).sum ≤
       2 * ∑ e ∈ F, edgeCost e := by
-    rw [sum_map_consecutivePairs_eq (graphDist_symm hc) hew]
-    have hH_sum : (H_mult.map fun e => graphDist G edgeCost e.1 e.2).sum =
-        2 * (T'.map fun e => graphDist G edgeCost e.1 e.2).sum := by
-      rw [sum_map_double (graphDist_symm hc), two_nsmul, two_mul]
-    linarith [hT'_cost, hT_all_cost]
+    rw [sum_map_consecutivePairs_eq (graphDist_symm hc) hew,
+      sum_map_double (graphDist_symm hc), two_nsmul, two_mul]
+    have hT'_cost : (T'.map fun e => graphDist G edgeCost e.1 e.2).sum ≤
+        (T_all.map fun e => graphDist G edgeCost e.1 e.2).sum :=
+      List.Sublist.sum_le_sum (List.filter_sublist.map _) fun _ hx =>
+        (List.mem_map.mp hx).elim fun e h => h.2 ▸ graphDist_nonneg hc e.1 e.2
+    linarith [hT_all_cost]
   -- Shortcut `ew` to the duplicate-free sublist `L_raw` of terminals in `U`.
   let L_raw : List V := ew.dedup.filter fun x => decide (x ∈ U)
-  have hL_sub : L_raw.Sublist ew := (List.filter_sublist).trans (List.dedup_sublist ew)
-  have hL_nd : L_raw.Nodup := (List.nodup_dedup ew).sublist List.filter_sublist
-  have hL_memU : ∀ x ∈ L_raw, x ∈ U := fun x hx => of_decide_eq_true (List.mem_filter.mp hx).2
-  have hU_memL : ∀ u ∈ U, u ∈ L_raw := fun u hu =>
-    List.mem_filter.mpr ⟨List.mem_dedup.mpr (mem_of_isEulerCircuit hew
-      ((hU_T' u hu).mono fun _ _ hxy => List.mem_append_left _ hxy)),
-      decide_eq_true hu⟩
-  let L : List ↥U := L_raw.pmap (fun x hx => ⟨x, hx⟩) hL_memU
-  have hL_map : L.map Subtype.val = L_raw := by
-    simp only [L, List.map_pmap]
-    exact List.pmap_eq_self.mpr fun _ _ => rfl
-  have hL_nodup : L.Nodup := List.Nodup.of_map Subtype.val (hL_map.symm ▸ hL_nd)
-  have hL_cov : ∀ x : ↥U, x ∈ L := fun ⟨u, hu⟩ =>
-    List.mem_pmap.mpr ⟨u, hU_memL u hu, rfl⟩
-  obtain ⟨T, hT_span, hT_wt⟩ := exists_path_spanningTree_of_nodup_cover wU L hL_nodup hL_cov
-  refine ⟨T, hT_span, ?_⟩
+  let L : List ↥U := L_raw.attachWith (· ∈ U) fun _ hx =>
+    of_decide_eq_true (List.mem_filter.mp hx).2
+  have hL_map : L.map Subtype.val = L_raw := by simp [L]
+  obtain ⟨T, hT_span, hT_wt⟩ := exists_path_spanningTree_of_nodup_cover wU L
+    (List.Nodup.of_map Subtype.val
+      (hL_map.symm ▸ (List.nodup_dedup ew).sublist List.filter_sublist))
+    fun ⟨u, hu⟩ => List.mem_pmap.mpr ⟨u, List.mem_filter.mpr ⟨List.mem_dedup.mpr
+      (mem_of_isEulerCircuit hew
+        ((let heqv := Cslib.Algorithms.Lean.SteinerTree.eqvGen_of_reachable (hFconn u hu)
+          Cslib.Algorithms.Lean.SteinerTree.eqvGen_filter_component heqv heqv).mono
+          fun _ _ => List.mem_append_left _)),
+      decide_eq_true hu⟩, rfl⟩
+  refine ⟨T, hT_span, hT_wt.trans_le ?_⟩
   have hL_sum_eq : (L.consecutivePairs.map fun e => wU s(e.1, e.2)).sum =
       (L_raw.consecutivePairs.map fun e => graphDist G edgeCost e.1 e.2).sum := by
     rw [← hL_map, List.consecutivePairs_map, List.map_map]
     rfl
-  rw [hT_wt, hL_sum_eq]
-  exact (sum_consecutivePairs_le_of_sublist hc sink hL_sub hew_reach).trans hew_cost
+  rw [hL_sum_eq]
+  exact (sum_consecutivePairs_le_of_sublist hc sink
+    (List.filter_sublist.trans (List.dedup_sublist ew)) hew_reach).trans hew_cost
 
 end SingleSinkSteiner
 

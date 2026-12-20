@@ -8,8 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Connectivity
-public import CslibFrontier.GameTheory.Congestion.WeightedAffine
-import Mathlib.Algebra.BigOperators.Fin
+public import CslibFrontier.GameTheory.Congestion.Weighted
+public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.GameTheory.Congestion.WeightedAffine
+import Mathlib.Algebra.Field.GeomSum
+import Mathlib.NumberTheory.Real.GoldenRatio
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -178,7 +181,7 @@ private theorem isPureNash_of_two_allowed [Fintype ι] [DecidableEq ι] [Decidab
 /-- **Weighted affine price of anarchy upper bound `(3 + √5) / 2`** for asymmetric parallel-link
 scheduling ([Roughgarden2007Routing], Exercise 18.3(b), p. 485). -/
 theorem socialCost_le_golden_mul_of_isPureNash [Fintype ι] [DecidableEq ι] [DecidableEq E]
-    [Finite E] (h : G.HasAffineLatencies) (hw : ∀ i, 0 ≤ G.weight i)
+    (h : G.HasAffineLatencies) (hw : ∀ i, 0 ≤ G.weight i)
     {s : ∀ i, G.Strategy i} (hs : G.toCostGame.IsPureNash s) (s' : ∀ i, G.Strategy i) :
     G.toCostGame.socialCost s ≤ (3 + Real.sqrt 5) / 2 * G.toCostGame.socialCost s' :=
   G.toWeightedCongestionGame.socialCost_le_of_isPureNash h hw hs s'
@@ -304,15 +307,12 @@ theorem HasAffineLatencies.toAtomicRoutingGame [DecidableEq ι] [DecidableEq E]
     {G : AsymmetricSchedulingGame ι E} (h : G.HasAffineLatencies) :
     G.toAtomicRoutingGame.toWeightedCongestionGame.HasAffineLatencies := by
   obtain ⟨a, b, ha, hb, hl⟩ := h
-  refine ⟨fun | .feeder _ _ => 0 | .link e => a e,
-    fun | .feeder _ _ => 0 | .link e => b e,
-    fun r => by cases r <;> simp [ha], fun r => by cases r <;> simp [hb],
-    fun r x => ?_⟩
-  cases r with
-  | feeder _ _ =>
-    simp [AtomicRoutingGame.toWeightedCongestionGame, AsymmetricSchedulingGame.toAtomicRoutingGame,
-      ReductionArc.latency]
-  | link e => exact hl e x
+  exact ⟨fun | .feeder _ _ => 0 | .link e => a e, fun | .feeder _ _ => 0 | .link e => b e,
+    fun | .feeder _ _ => le_rfl | .link e => ha e,
+    fun | .feeder _ _ => le_rfl | .link e => hb e,
+    fun | .feeder _ _ => fun _ => by simp [AtomicRoutingGame.toWeightedCongestionGame,
+            AsymmetricSchedulingGame.toAtomicRoutingGame, ReductionArc.latency]
+        | .link e => hl e⟩
 
 /-- The canonical 2-arc dipath `[feeder i a, link a.val]` corresponding to strategy `a`. -/
 @[expose] def reductionPath {i : ι} (a : G.Strategy i) : G.toAtomicRoutingGame.Path i :=
@@ -333,24 +333,20 @@ theorem reductionPath_surjective {i : ι} (p : G.toAtomicRoutingGame.Path i) :
     ∃ a : G.Strategy i, p = G.reductionPath a := by
   obtain ⟨q, hchain, _, hhd, hnil, hlast⟩ := p
   rcases q with _ | ⟨e₁, qs⟩
-  · exact absurd (hnil rfl) (by rintro ⟨⟩)
+  · cases hnil rfl
   cases e₁ with
-  | link e => exact absurd (hhd (.link e) rfl) (by rintro ⟨⟩)
+  | link e => cases hhd _ rfl
   | feeder j a =>
-    cases hhd (.feeder j a) rfl
+    cases hhd _ rfl
     rcases qs with _ | ⟨e₂, rest⟩
-    · exact absurd (hlast (.feeder i a) rfl) (by rintro ⟨⟩)
+    · cases hlast _ rfl
     cases e₂ with
-    | feeder _ _ => exact absurd (List.isChain_cons_cons.mp hchain).1.symm (by rintro ⟨⟩)
+    | feeder _ _ => cases (List.isChain_cons_cons.mp hchain).1
     | link e =>
-      have he : e = a.val := by
-        have h := (List.isChain_cons_cons.mp hchain).1
-        exact ReductionVertex.entry.inj h.symm
-      subst he
+      obtain rfl := ReductionVertex.entry.inj (List.isChain_cons_cons.mp hchain).1.symm
       rcases rest with _ | ⟨e₃, _⟩
       · exact ⟨a, rfl⟩
-      · have hno := (List.isChain_cons_cons.mp (List.isChain_cons_cons.mp hchain).2).1
-        cases e₃ <;> exact absurd hno.symm (by rintro ⟨⟩)
+      · cases e₃ <;> cases (List.isChain_cons_cons.mp (List.isChain_cons_cons.mp hchain).2).1
 
 /-- **Strategy-space bijection** between `G.Strategy i` and simple directed `source i`–`sink` paths
 in `G.toAtomicRoutingGame` ([Roughgarden2007Routing], Exercise 18.3(a), p. 485). -/
@@ -406,11 +402,8 @@ theorem toAtomicRoutingGame_isPureNash_iff [Fintype ι] [DecidableEq ι] [Decida
       G.toCostGame.IsPureNash s := by
   have hupd (i : ι) (a : G.Strategy i) :
       Function.update (fun j => G.reductionPath (s j)) i (G.reductionPath a) =
-        fun j => G.reductionPath (Function.update s i a j) := by
-    funext j
-    by_cases hji : j = i
-    · subst hji; simp
-    · simp [hji]
+        fun j => G.reductionPath (Function.update s i a j) :=
+    funext fun j => (Function.apply_update (fun _ => G.reductionPath) s i a j).symm
   refine ⟨fun h i a => ?_, fun h i p => ?_⟩
   · simpa only [hupd, G.toAtomicRoutingGame_cost_eq] using h i (G.reductionPath a)
   · obtain ⟨a, rfl⟩ := G.reductionPath_surjective p
@@ -422,37 +415,22 @@ end RoutingReduction
 
 section WeightedLowerBound
 
-private noncomputable def phi : ℝ := (1 + Real.sqrt 5) / 2
-
-private lemma phi_pos : 0 < phi := by
-  have h2 : (2 : ℝ) < Real.sqrt 5 := Real.lt_sqrt_of_sq_lt (by norm_num)
-  dsimp [phi]; linarith
-
-private lemma phi_sq : phi ^ 2 = phi + 1 := by
-  have hs5 : Real.sqrt 5 ^ 2 = 5 := Real.sq_sqrt (by norm_num)
-  dsimp [phi]
-  calc ((1 + Real.sqrt 5) / 2) ^ 2 = (1 + 2 * Real.sqrt 5 + Real.sqrt 5 ^ 2) / 4 := by ring
-    _ = (1 + Real.sqrt 5) / 2 + 1 := by rw [hs5]; ring
-
-private lemma phi_sq_eq_golden : phi ^ 2 = (3 + Real.sqrt 5) / 2 := by
-  rw [phi_sq]; dsimp [phi]; ring
-
 /-- **Weighted linear parallel-link chain** of length `L + 1` ([Roughgarden2007Routing],
 Exercise 18.3(b), p. 485): player `i : Fin (L + 1)` has demand `φ ^ i` and may choose link
 `i.castSucc` or `i.succ`, and link `e : Fin (L + 2)` has linear latency `φ ^ (2 * (L - e)) * x`. -/
 noncomputable def weightedChain (L : ℕ) :
     AsymmetricSchedulingGame (Fin (L + 1)) (Fin (L + 2)) where
   allowed i := {i.castSucc, i.succ}
-  weight i := phi ^ (i : ℕ)
-  latency e x := phi ^ (2 * (L - (e : ℕ))) * x
+  weight i := Real.goldenRatio ^ (i : ℕ)
+  latency e x := Real.goldenRatio ^ (2 * (L - (e : ℕ))) * x
 
 theorem weightedChain_hasAffineLatencies (L : ℕ) : (weightedChain L).HasAffineLatencies :=
-  ⟨fun e => phi ^ (2 * (L - (e : ℕ))), fun _ => 0,
-    fun _ => pow_nonneg phi_pos.le _, fun _ => le_rfl,
+  ⟨fun e => Real.goldenRatio ^ (2 * (L - (e : ℕ))), fun _ => 0,
+    fun _ => pow_nonneg Real.goldenRatio_pos.le _, fun _ => le_rfl,
     fun _ _ => by simp [toWeightedCongestionGame, weightedChain]⟩
 
 theorem weightedChain_weight_pos (L : ℕ) (i : Fin (L + 1)) : 0 < (weightedChain L).weight i :=
-  pow_pos phi_pos _
+  pow_pos Real.goldenRatio_pos _
 
 /-- Equilibrium profile of `weightedChain L`: each player `i` chooses `i.castSucc`. -/
 noncomputable def weightedChainNE (L : ℕ) : ∀ i, (weightedChain L).Strategy i :=
@@ -464,7 +442,7 @@ noncomputable def weightedChainOpt (L : ℕ) : ∀ i, (weightedChain L).Strategy
 
 private theorem weightedChainNE_load (L : ℕ) (e : Fin (L + 2)) :
     (weightedChain L).toWeightedCongestionGame.load (weightedChainNE L) e =
-      if (e : ℕ) < L + 1 then phi ^ (e : ℕ) else 0 := by
+      if (e : ℕ) < L + 1 then Real.goldenRatio ^ (e : ℕ) else 0 := by
   split_ifs with he
   · exact (weightedChain L).load_eq_of_fiber (weightedChainNE L) e (some ⟨e, he⟩) fun i => by
       simp [weightedChainNE, Fin.ext_iff, eq_comm]
@@ -474,7 +452,7 @@ private theorem weightedChainNE_load (L : ℕ) (e : Fin (L + 2)) :
 
 private theorem weightedChainOpt_load (L : ℕ) (e : Fin (L + 2)) :
     (weightedChain L).toWeightedCongestionGame.load (weightedChainOpt L) e =
-      if 0 < (e : ℕ) then phi ^ ((e : ℕ) - 1) else 0 := by
+      if 0 < (e : ℕ) then Real.goldenRatio ^ ((e : ℕ) - 1) else 0 := by
   split_ifs with he
   · exact (weightedChain L).load_eq_of_fiber (weightedChainOpt L) e (some ⟨e - 1, by omega⟩)
       fun i => by
@@ -491,53 +469,41 @@ theorem isPureNash_weightedChainNE (L : ℕ) :
     (fun _ => Finset.Subset.rfl) (fun i => (weightedChain_weight_pos L i).le) fun i => ?_
   rw [weightedChainNE_load, weightedChainNE_load]
   simp only [weightedChainNE, Fin.val_castSucc, Fin.val_succ, i.isLt, ↓reduceIte, weightedChain]
-  by_cases hi : (i : ℕ) + 1 < L + 1
-  · rw [ite_eq_left hi]
-    have h1 : phi ^ ((i : ℕ) + 1) + phi ^ (i : ℕ) = phi ^ (i : ℕ) * phi ^ 2 := by
-      rw [phi_sq, pow_succ]
-      ring
-    have hexp : 2 * (L - (i : ℕ)) = 2 * (L - ((i : ℕ) + 1)) + 2 := by omega
-    rw [hexp, pow_add, h1]
+  split_ifs with hi
+  · rw [show 2 * (L - (i : ℕ)) = 2 * (L - ((i : ℕ) + 1)) + 2 by omega, pow_add,
+      Real.goldenRatio_sq, pow_succ]
     exact le_of_eq (by ring)
-  · rw [ite_eq_right hi, zero_add]
-    have hiL : (i : ℕ) = L := by omega
-    simp [hiL]
+  · simp [show (i : ℕ) = L by omega]
 
 /-- Exact social cost of `weightedChainNE L`: `(L + 1) * ((1 + √5) / 2) ^ (2 * L)`. -/
 theorem socialCost_weightedChainNE (L : ℕ) :
     (weightedChain L).toCostGame.socialCost (weightedChainNE L) =
       ((L : ℝ) + 1) * ((1 + Real.sqrt 5) / 2) ^ (2 * L) := by
-  change ∑ i : Fin (L + 1), (weightedChain L).toCostGame.cost i (weightedChainNE L) =
-    ((L : ℝ) + 1) * phi ^ (2 * L)
   have hterm (i : Fin (L + 1)) :
-      (weightedChain L).toCostGame.cost i (weightedChainNE L) = phi ^ (2 * L) := by
+      (weightedChain L).toCostGame.cost i (weightedChainNE L) = Real.goldenRatio ^ (2 * L) := by
     rw [toCostGame_cost, weightedChainNE_load]
     simp only [weightedChainNE, Fin.val_castSucc, i.isLt, ↓reduceIte, weightedChain, ← pow_add]
     rw [show (i : ℕ) + (2 * (L - (i : ℕ)) + (i : ℕ)) = 2 * L by omega]
-  simp [hterm]
+  simp [CostGame.socialCost, hterm, Real.goldenRatio]
 
 /-- Exact social cost of `weightedChainOpt L` for `1 ≤ L`:
 `(L + ((1 + √5) / 2) ^ 2) * ((1 + √5) / 2) ^ (2 * L - 2)`. -/
 theorem socialCost_weightedChainOpt {L : ℕ} (hL : 1 ≤ L) :
     (weightedChain L).toCostGame.socialCost (weightedChainOpt L) =
       ((L : ℝ) + ((1 + Real.sqrt 5) / 2) ^ 2) * ((1 + Real.sqrt 5) / 2) ^ (2 * L - 2) := by
-  change ∑ i : Fin (L + 1), (weightedChain L).toCostGame.cost i (weightedChainOpt L) =
-    ((L : ℝ) + phi ^ 2) * phi ^ (2 * L - 2)
-  rw [Fin.sum_univ_castSucc]
-  have hmid (i : Fin L) :
-      (weightedChain L).toCostGame.cost i.castSucc (weightedChainOpt L) = phi ^ (2 * L - 2) := by
+  rw [CostGame.socialCost, Fin.sum_univ_castSucc]
+  have hcost (i : Fin (L + 1)) :
+      (weightedChain L).toCostGame.cost i (weightedChainOpt L) =
+        Real.goldenRatio ^ (2 * (i : ℕ) + 2 * (L - ((i : ℕ) + 1))) := by
     rw [toCostGame_cost, weightedChainOpt_load]
-    simp only [weightedChainOpt, Fin.val_succ, Fin.val_castSucc, Nat.succ_pos', ↓reduceIte,
+    simp only [weightedChainOpt, Fin.val_succ, Nat.succ_pos', ↓reduceIte,
       Nat.add_sub_cancel, weightedChain, ← pow_add]
-    rw [show (i : ℕ) + (2 * (L - ((i : ℕ) + 1)) + (i : ℕ)) = 2 * L - 2 by omega]
-  have hlast :
-      (weightedChain L).toCostGame.cost (Fin.last L) (weightedChainOpt L) =
-        phi ^ 2 * phi ^ (2 * L - 2) := by
-    rw [toCostGame_cost, weightedChainOpt_load]
-    simp only [weightedChainOpt, Fin.val_succ, Fin.val_last, Nat.succ_pos', ↓reduceIte,
-      Nat.add_sub_cancel, weightedChain, ← pow_add]
-    rw [show L + (2 * (L - (L + 1)) + L) = 2 + (2 * L - 2) by omega]
-  simp only [hmid, hlast, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+    congr 1
+    omega
+  simp only [hcost, Fin.val_castSucc, Fin.val_last,
+    show ∀ i : Fin L, 2 * (i : ℕ) + 2 * (L - ((i : ℕ) + 1)) = 2 * L - 2 from fun i => by omega,
+    show 2 * L + 2 * (L - (L + 1)) = 2 + (2 * L - 2) by omega, pow_add,
+    Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, Real.goldenRatio]
   ring
 
 /-- **Tightness of `(3 + √5) / 2` for weighted affine asymmetric scheduling**
@@ -553,27 +519,26 @@ theorem exists_weighted_socialCost_gt_mul_of_lt_golden {r : ℝ} (hr : r < (3 + 
       0 < (weightedChain L).toCostGame.socialCost s' ∧
       r * (weightedChain L).toCostGame.socialCost s' <
         (weightedChain L).toCostGame.socialCost s := by
-  rw [← phi_sq_eq_golden] at hr
-  have hgap : 0 < phi ^ 2 - r := sub_pos.2 hr
-  obtain ⟨N, hN⟩ := exists_nat_gt ((r * phi ^ 2 - phi ^ 2) / (phi ^ 2 - r))
+  rw [show (3 + Real.sqrt 5) / 2 = Real.goldenRatio ^ 2 by grind [Real.goldenRatio_sq]] at hr
+  obtain ⟨N, hN⟩ := exists_nat_gt ((r * Real.goldenRatio ^ 2 - Real.goldenRatio ^ 2) /
+    (Real.goldenRatio ^ 2 - r))
   set L : ℕ := max N 1
   have hL1 : 1 ≤ L := le_max_right N 1
-  have hNL : (N : ℝ) ≤ (L : ℝ) := Nat.cast_le.2 (le_max_left N 1)
-  have hLgt : (r * phi ^ 2 - phi ^ 2) / (phi ^ 2 - r) < (L : ℝ) := lt_of_lt_of_le hN hNL
-  have hlin : r * ((L : ℝ) + phi ^ 2) < ((L : ℝ) + 1) * phi ^ 2 := by
-    have := (div_lt_iff₀ hgap).1 hLgt
+  have hlin : r * ((L : ℝ) + Real.goldenRatio ^ 2) < ((L : ℝ) + 1) * Real.goldenRatio ^ 2 := by
+    have := (div_lt_iff₀ (sub_pos.2 hr)).1 (hN.trans_le (Nat.cast_le.2 (le_max_left N 1)))
     nlinarith
-  have hpow : phi ^ (2 * L) = phi ^ 2 * phi ^ (2 * L - 2) := by
-    rw [← pow_add, show 2 + (2 * L - 2) = 2 * L by omega]
-  have hpow_pos : 0 < phi ^ (2 * L - 2) := pow_pos phi_pos _
+  have hφ : 0 < (1 + Real.sqrt 5) / 2 := Real.goldenRatio_pos
   refine ⟨L, weightedChainNE L, weightedChainOpt L, weightedChain_hasAffineLatencies L,
     weightedChain_weight_pos L, isPureNash_weightedChainNE L, ?_, ?_⟩
   · rw [socialCost_weightedChainOpt hL1]
-    exact mul_pos (add_pos_of_nonneg_of_pos (Nat.cast_nonneg _) (pow_pos phi_pos 2)) hpow_pos
+    positivity
   · rw [socialCost_weightedChainNE L, socialCost_weightedChainOpt hL1]
-    change r * (((L : ℝ) + phi ^ 2) * phi ^ (2 * L - 2)) < ((L : ℝ) + 1) * phi ^ (2 * L)
+    have hpow : ((1 + Real.sqrt 5) / 2) ^ (2 * L) =
+        ((1 + Real.sqrt 5) / 2) ^ 2 * ((1 + Real.sqrt 5) / 2) ^ (2 * L - 2) := by
+      rw [← pow_add, show 2 + (2 * L - 2) = 2 * L by omega]
+    dsimp only [Real.goldenRatio] at hlin
     rw [hpow]
-    nlinarith [mul_lt_mul_of_pos_right hlin hpow_pos]
+    nlinarith [mul_lt_mul_of_pos_right hlin (pow_pos hφ (2 * L - 2))]
 
 end WeightedLowerBound
 
@@ -652,75 +617,51 @@ noncomputable def treeTailOpt (k L : ℕ) : ∀ p, (unweightedTreeTail k L).Stra
 
 private theorem treeTailNE_load_inl (k L : ℕ) (ℓ : Fin (k + 1)) (v : Fin (ℓ : ℕ) → Bool) :
     (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L) (.inl ⟨ℓ, v⟩) = 2 := by
-  rw [load_eq_sum]
-  have hfilt : (Finset.univ.filter fun p : TreeTailPlayer k L =>
-      (treeTailNE k L p).val = .inl ⟨ℓ, v⟩) =
-      {.inl ⟨ℓ, (v, false)⟩, .inl ⟨ℓ, (v, true)⟩} := by
-    refine Finset.ext fun p => ?_
-    rw [Finset.mem_filter]
-    simp only [Finset.mem_univ, true_and, Finset.mem_insert, Finset.mem_singleton, treeTailNE]
-    rcases p with ⟨ℓ', ⟨v', b⟩⟩ | ⟨w, t⟩
-    · simp only [treeTailNELink, Sum.inl.injEq, Sigma.mk.inj_iff]
-      constructor
-      · rintro ⟨rfl, hv⟩
-        cases eq_of_heq hv
-        cases b <;> simp
-      · rintro (⟨rfl, h⟩ | ⟨rfl, h⟩) <;>
-          exact ⟨rfl, heq_of_eq (congrArg Prod.fst (eq_of_heq h))⟩
-    · simp [treeTailNELink]
-  rw [hfilt, Finset.sum_pair (by rintro ⟨⟩)]
-  norm_num [unweightedTreeTail]
+  rw [load_eq_sum, Finset.sum_filter, Fintype.sum_sum_type, Fintype.sum_sigma]
+  simp only [treeTailNE, treeTailNELink, unweightedTreeTail, reduceCtorEq, ↓reduceIte,
+    Finset.sum_const_zero, add_zero, Sum.inl.injEq, Sigma.mk.inj_iff]
+  rw [Finset.sum_eq_single ℓ (fun _ _ hne => by simp [hne]) (by simp), Fintype.sum_prod_type]
+  simp
 
 private theorem treeTailNE_load_inr (k L : ℕ) (v : Fin (k + 1) → Bool) (t : Fin (L + 1)) :
     (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L) (.inr (v, t)) =
       if (t : ℕ) < L then 1 else 0 := by
+  rw [load_eq_sum, Finset.sum_filter, Fintype.sum_sum_type]
+  simp only [treeTailNE, treeTailNELink, unweightedTreeTail, reduceCtorEq, ↓reduceIte,
+    Finset.sum_const_zero, zero_add, Sum.inr.injEq, Fintype.sum_prod_type]
   split_ifs with ht
-  · exact (unweightedTreeTail k L).load_eq_of_fiber (treeTailNE k L) (.inr (v, t))
-      (some (.inr (v, ⟨t, ht⟩))) fun p => by
-        rcases p with _ | ⟨w, s⟩
-        · simp [treeTailNE, treeTailNELink]
-        · simp [treeTailNE, treeTailNELink, Fin.ext_iff, eq_comm]
-  · exact (unweightedTreeTail k L).load_eq_of_fiber (treeTailNE k L) (.inr (v, t)) none fun p => by
-      rcases p with _ | ⟨w, s⟩
-      · simp [treeTailNE, treeTailNELink]
-      · simp only [treeTailNE, treeTailNELink, Sum.inr.injEq, Prod.mk.injEq, Fin.ext_iff,
-          Fin.val_castSucc, reduceCtorEq, iff_false]
-        omega
+  · rw [Finset.sum_eq_single v (fun _ _ h => by simp [h]) (by simp),
+      Finset.sum_eq_single ⟨t, ht⟩ (fun s _ h => by
+        simp [Fin.ext_iff, show (s : ℕ) ≠ (t : ℕ) from fun h' => h (Fin.ext h')]) (by simp)]
+    simp
+  · exact Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun s _ => by
+      simp [Fin.ext_iff, show (s : ℕ) ≠ (t : ℕ) by omega]
 
 /-- `treeTailNE k L` is a pure Nash equilibrium of `unweightedTreeTail k L` for `1 ≤ L`. -/
 theorem isPureNash_treeTailNE (k : ℕ) {L : ℕ} (hL : 1 ≤ L) :
     (unweightedTreeTail k L).toCostGame.IsPureNash (treeTailNE k L) := by
   refine (unweightedTreeTail k L).isPureNash_of_two_allowed (treeTailNE k L) (treeTailOptLink k L)
-    (fun _ => Finset.Subset.rfl) (fun _ => by norm_num [unweightedTreeTail]) fun p => ?_
-  change treeTailSlope k L (treeTailNELink k L p) *
-      (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L)
-        (treeTailNELink k L p) ≤
-    treeTailSlope k L (treeTailOptLink k L p) *
-      ((unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L)
-        (treeTailOptLink k L p) + 1)
+    (fun _ => Finset.Subset.rfl) (fun _ => zero_le_one) fun p => ?_
+  dsimp only [treeTailNE]
   rcases p with ⟨ℓ, ⟨v, b⟩⟩ | ⟨v, t⟩
   · dsimp only [treeTailNELink, treeTailOptLink]
     rw [treeTailNE_load_inl]
     split_ifs with hℓ
     · rw [treeTailNE_load_inl]
-      dsimp only [treeTailSlope]
-      rw [pow_succ]
-      exact le_of_eq (by ring)
-    · have hℓk : (ℓ : ℕ) = k := by omega
-      have hL0 : 0 < L := by omega
-      rw [treeTailNE_load_inr]
-      simp only [Fin.val_zero, hL0, ↓reduceIte, treeTailSlope, Nat.zero_min, pow_zero, mul_one,
-        hℓk]
+      simp only [unweightedTreeTail, treeTailSlope, pow_succ]
+      linarith
+    · rw [treeTailNE_load_inr]
+      simp only [unweightedTreeTail, Fin.val_zero, show 0 < L by omega, ↓reduceIte, treeTailSlope,
+        Nat.zero_min, pow_zero, mul_one, show (ℓ : ℕ) = k by omega]
       linarith
   · dsimp only [treeTailNELink, treeTailOptLink]
     rw [treeTailNE_load_inr, treeTailNE_load_inr]
-    simp only [Fin.val_castSucc, Fin.val_succ, t.isLt, ↓reduceIte, treeTailSlope,
-      show min (t : ℕ) (L - 1) = (t : ℕ) by omega]
-    split_ifs with ht1
-    · rw [show min ((t : ℕ) + 1) (L - 1) = (t : ℕ) + 1 by omega, pow_succ]
-      exact le_of_eq (by ring)
-    · rw [show min ((t : ℕ) + 1) (L - 1) = (t : ℕ) by omega]
-      exact le_of_eq (by ring)
+    simp only [unweightedTreeTail, Fin.val_castSucc, Fin.val_succ, t.isLt, ↓reduceIte,
+      treeTailSlope, show min (t : ℕ) (L - 1) = (t : ℕ) by omega]
+    split_ifs <;>
+      [rw [show min ((t : ℕ) + 1) (L - 1) = (t : ℕ) + 1 by omega, pow_succ];
+       rw [show min ((t : ℕ) + 1) (L - 1) = (t : ℕ) by omega]] <;>
+      linarith
 
 /-- Partial inverse of `treeTailOptLink k L`, returning `none` on the root link `ℓ = 0` and
 `some p` on every other link. -/
@@ -749,18 +690,13 @@ private theorem treeTailOptLink_eq_iff (k L : ℕ) (p : TreeTailPlayer k L) (e :
           Fin.last, heq_eq_eq, Prod.mk.injEq, true_and]
         exact ⟨funext fun i => by simp [appendBit, i.isLt], by simp [appendBit]⟩
     · rfl
-  · rcases e with ⟨⟨_ | ℓ, hℓ⟩, w⟩ | ⟨w, ⟨_ | t, ht⟩⟩
-    · simp [treeTailOptPreimage]
-    · simp only [treeTailOptPreimage, Option.some.injEq]
+  · rcases e with ⟨⟨_ | ℓ, hℓ⟩, w⟩ | ⟨w, ⟨_ | t, ht⟩⟩ <;>
+      simp only [treeTailOptPreimage, reduceCtorEq, false_implies, Option.some.injEq] <;>
       rintro rfl
-      simp only [treeTailOptLink, hℓ, ↓reduceDIte, appendBit_surj]
-    · simp only [treeTailOptPreimage, Option.some.injEq]
-      rintro rfl
-      simp only [treeTailOptLink, Fin.val_last, lt_self_iff_false, ↓reduceDIte, appendBit_surj]
+    · simp only [treeTailOptLink, hℓ, ↓reduceDIte, appendBit_surj]
+    · simp only [treeTailOptLink, Fin.val_last, lt_self_iff_false, ↓reduceDIte, appendBit_surj]
       rfl
-    · simp only [treeTailOptPreimage, Option.some.injEq]
-      rintro rfl
-      rfl
+    · rfl
 
 private theorem treeTailOpt_load_inl (k L : ℕ) (ℓ : Fin (k + 1)) (w : Fin (ℓ : ℕ) → Bool) :
     (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailOpt k L) (.inl ⟨ℓ, w⟩) =
@@ -774,24 +710,6 @@ private theorem treeTailOpt_load_inr (k L : ℕ) (w : Fin (k + 1) → Bool) (t :
   rw [(unweightedTreeTail k L).load_eq_of_fiber (treeTailOpt k L) (.inr (w, t))
     (treeTailOptPreimage k L (.inr (w, t))) fun p => treeTailOptLink_eq_iff k L p _]
   rcases t with ⟨_ | t, ht⟩ <;> simp [treeTailOptPreimage, unweightedTreeTail]
-
-private lemma sum_four_thirds_pow (k : ℕ) :
-    ∑ ℓ : Fin (k + 1), (4 / 3 : ℝ) ^ (ℓ : ℕ) = 4 * (4 / 3 : ℝ) ^ k - 3 := by
-  induction k with
-  | zero => simp; norm_num
-  | succ m ih =>
-    rw [Fin.sum_univ_castSucc]
-    simp only [Fin.val_castSucc, Fin.val_last, ih, pow_succ]
-    ring
-
-private lemma sum_half_pow (L : ℕ) :
-    ∑ t : Fin L, (1 / 2 : ℝ) ^ (t : ℕ) = 2 - 2 * (1 / 2 : ℝ) ^ L := by
-  induction L with
-  | zero => simp
-  | succ m ih =>
-    rw [Fin.sum_univ_castSucc]
-    simp only [Fin.val_castSucc, Fin.val_last, ih, pow_succ]
-    ring
 
 private theorem unweightedTreeTail_socialCost_eq (k L : ℕ)
     (s : ∀ p, (unweightedTreeTail k L).Strategy p)
@@ -818,26 +736,22 @@ private theorem unweightedTreeTail_socialCost_eq (k L : ℕ)
     simp only [toWeightedCongestionGame, unweightedTreeTail, treeTailSlope, Finset.sum_const,
       Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, nsmul_eq_mul,
       Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, hpow, mul_pow, pow_succ, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    ring
+    exact Finset.sum_congr rfl fun _ _ => by ring
 
-/-- Exact social cost of `treeTailNE k L` for `1 ≤ L`:
-`(20 - 4 * (1 / 2) ^ L) * (4 / 3) ^ k - 12`. -/
-theorem socialCost_treeTailNE (k : ℕ) {L : ℕ} (hL : 1 ≤ L) :
+/-- Exact social cost of `treeTailNE k L`: `(20 - 4 * (1 / 2) ^ L) * (4 / 3) ^ k - 12`. -/
+theorem socialCost_treeTailNE (k L : ℕ) :
     (unweightedTreeTail k L).toCostGame.socialCost (treeTailNE k L) =
       (20 - 4 * (1 / 2 : ℝ) ^ L) * (4 / 3 : ℝ) ^ k - 12 := by
   rw [unweightedTreeTail_socialCost_eq k L (treeTailNE k L) (fun _ => 2)
-    (fun t => if (t : ℕ) < L then 1 else 0) (treeTailNE_load_inl k L) (treeTailNE_load_inr k L)]
-  rw [← Finset.mul_sum, sum_four_thirds_pow, Fin.sum_univ_castSucc]
-  simp only [Fin.val_last, lt_self_iff_false, ↓reduceIte, ne_eq, OfNat.ofNat_ne_zero,
-    not_false_eq_true, zero_pow, zero_mul, add_zero, Fin.val_castSucc]
-  have htail : ∑ t : Fin L,
-      (if (t : ℕ) < L then (1 : ℝ) else 0) ^ 2 * (1 / 2 : ℝ) ^ min (t : ℕ) (L - 1) =
-      2 - 2 * (1 / 2 : ℝ) ^ L := by
-    rw [← sum_half_pow]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    simp only [t.isLt, ↓reduceIte, one_pow, one_mul, show min (t : ℕ) (L - 1) = (t : ℕ) by omega]
-  rw [htail]
+    (fun t => if (t : ℕ) < L then 1 else 0) (treeTailNE_load_inl k L) (treeTailNE_load_inr k L),
+    ← Finset.mul_sum, Fin.sum_univ_eq_sum_range (fun n => (4 / 3 : ℝ) ^ n),
+    Fin.sum_univ_castSucc]
+  simp only [Fin.val_last, lt_self_iff_false, ↓reduceIte, zero_pow two_ne_zero, zero_mul, add_zero,
+    Fin.val_castSucc, Fin.is_lt, one_pow, one_mul,
+    show ∀ t : Fin L, min (t : ℕ) (L - 1) = (t : ℕ) from fun t => by omega,
+    Fin.sum_univ_eq_sum_range (fun n => (1 / 2 : ℝ) ^ n),
+    geom_sum_eq (x := (4 / 3 : ℝ)) (by norm_num), geom_sum_eq (x := (1 / 2 : ℝ)) (by norm_num),
+    pow_succ]
   ring
 
 /-- Exact social cost of `treeTailOpt k L` for `1 ≤ L`: `8 * (4 / 3) ^ k - 4`. -/
@@ -846,31 +760,17 @@ theorem socialCost_treeTailOpt (k : ℕ) {L : ℕ} (hL : 1 ≤ L) :
       8 * (4 / 3 : ℝ) ^ k - 4 := by
   rw [unweightedTreeTail_socialCost_eq k L (treeTailOpt k L)
     (fun ℓ => if 0 < (ℓ : ℕ) then 1 else 0) (fun _ => 1)
-    (treeTailOpt_load_inl k L) (treeTailOpt_load_inr k L)]
-  have htree : ∑ ℓ : Fin (k + 1),
-      (if 0 < (ℓ : ℕ) then (1 : ℝ) else 0) ^ 2 * (4 / 3 : ℝ) ^ (ℓ : ℕ) =
-      4 * (4 / 3 : ℝ) ^ k - 4 := by
-    rw [Fin.sum_univ_succ]
-    simp only [Fin.val_zero, lt_self_iff_false, ↓reduceIte, ne_eq, OfNat.ofNat_ne_zero,
-      not_false_eq_true, zero_pow, zero_mul, zero_add, Fin.val_succ, Nat.succ_pos', one_pow,
-      one_mul]
-    have hsum := sum_four_thirds_pow k
-    rw [Fin.sum_univ_succ] at hsum
-    simp only [Fin.val_zero, pow_zero, Fin.val_succ] at hsum
-    linarith
-  have htail : ∑ t : Fin (L + 1), (1 : ℝ) ^ 2 * (1 / 2 : ℝ) ^ min (t : ℕ) (L - 1) = 2 := by
-    rw [Fin.sum_univ_castSucc]
-    have hcast (t : Fin L) : min ((t.castSucc : Fin (L + 1)) : ℕ) (L - 1) = (t : ℕ) := by
-      simp only [Fin.val_castSucc]
-      omega
-    simp only [one_pow, one_mul, hcast, sum_half_pow, Fin.val_last,
-      show min L (L - 1) = L - 1 by omega]
-    have hpow_eq : (1 / 2 : ℝ) ^ (L - 1) = 2 * (1 / 2 : ℝ) ^ L := by
-      obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hL
-      simp only [Nat.add_sub_cancel, pow_succ]
-      ring
-    linarith
-  rw [htree, htail]
+    (treeTailOpt_load_inl k L) (treeTailOpt_load_inr k L),
+    Fin.sum_univ_succ, Fin.sum_univ_castSucc]
+  simp only [Fin.val_zero, lt_self_iff_false, ↓reduceIte, zero_pow two_ne_zero, zero_mul, zero_add,
+    Fin.val_succ, Nat.succ_pos', one_pow, one_mul, pow_succ, ← Finset.sum_mul, Fin.val_castSucc,
+    show ∀ t : Fin L, min (t : ℕ) (L - 1) = (t : ℕ) from fun t => by omega,
+    Fin.sum_univ_eq_sum_range (fun n => (4 / 3 : ℝ) ^ n),
+    Fin.sum_univ_eq_sum_range (fun n => (1 / 2 : ℝ) ^ n),
+    geom_sum_eq (x := (4 / 3 : ℝ)) (by norm_num), geom_sum_eq (x := (1 / 2 : ℝ)) (by norm_num),
+    Fin.val_last, show min L (L - 1) = L - 1 by omega]
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hL
+  simp only [Nat.add_sub_cancel, pow_succ']
   ring
 
 /-- **Tightness of `5 / 2` for unweighted affine asymmetric scheduling** ([Roughgarden2007Routing],
@@ -887,34 +787,24 @@ theorem exists_unweighted_socialCost_gt_mul_of_lt_five_halves {r : ℝ} (hr : r 
       r * (unweightedTreeTail k L).toCostGame.socialCost s' <
         (unweightedTreeTail k L).toCostGame.socialCost s := by
   set r₀ : ℝ := max r 0
-  have hr₀_nn : 0 ≤ r₀ := le_max_right r 0
-  have hr_le : r ≤ r₀ := le_max_left r 0
-  have hr₀_lt : r₀ < 5 / 2 := max_lt hr (by norm_num)
   set δ : ℝ := (5 / 2 - r₀) / 2
-  have hδ : 0 < δ := by dsimp only [δ]; linarith
+  have hδ : 0 < δ := half_pos (sub_pos.2 (max_lt hr (by norm_num)))
   obtain ⟨L₀, hL₀⟩ := exists_pow_lt_of_lt_one hδ (by norm_num : (1 / 2 : ℝ) < 1)
   set L : ℕ := max L₀ 1
   have hL1 : 1 ≤ L := le_max_right L₀ 1
   have hhalf_L : (1 / 2 : ℝ) ^ L < δ :=
     (pow_le_pow_of_le_one (by norm_num) (by norm_num) (le_max_left L₀ 1)).trans_lt hL₀
   obtain ⟨k, hk⟩ := exists_pow_lt_of_lt_one hδ (by norm_num : (3 / 4 : ℝ) < 1)
-  have hX_ge : (1 : ℝ) ≤ (4 / 3 : ℝ) ^ k := one_le_pow₀ (by norm_num)
-  have hopt_pos : 0 < 8 * (4 / 3 : ℝ) ^ k - 4 := by linarith
+  have hk1 : (1 : ℝ) ≤ (4 / 3 : ℝ) ^ k := one_le_pow₀ (by norm_num)
   refine ⟨k, L, treeTailNE k L, treeTailOpt k L, unweightedTreeTail_hasAffineLatencies k L,
     unweightedTreeTail_weight_eq_one k L, isPureNash_treeTailNE k hL1, ?_, ?_⟩
-  · rw [socialCost_treeTailOpt k hL1]; exact hopt_pos
-  · rw [socialCost_treeTailNE k hL1, socialCost_treeTailOpt k hL1]
-    have hprod : (3 / 4 : ℝ) ^ k * (4 / 3 : ℝ) ^ k = 1 := by
-      rw [← mul_pow]; norm_num
+  · rw [socialCost_treeTailOpt k hL1]
+    linarith
+  · rw [socialCost_treeTailNE k L, socialCost_treeTailOpt k hL1]
     have h1 : 1 < δ * (4 / 3 : ℝ) ^ k := by
-      have := mul_lt_mul_of_pos_right hk (by positivity : (0 : ℝ) < (4 / 3 : ℝ) ^ k)
-      linarith
-    have hcoeff : 12 * δ < 20 - 4 * (1 / 2 : ℝ) ^ L - 8 * r₀ := by
-      dsimp only [δ] at hhalf_L ⊢; linarith
-    have h2 : r₀ * (8 * (4 / 3 : ℝ) ^ k - 4) ≤ 8 * r₀ * (4 / 3 : ℝ) ^ k := by nlinarith
-    have h3 : 8 * r₀ * (4 / 3 : ℝ) ^ k < (20 - 4 * (1 / 2 : ℝ) ^ L) * (4 / 3 : ℝ) ^ k - 12 := by
-      nlinarith
-    nlinarith
+      simpa [← mul_pow] using mul_lt_mul_of_pos_right hk (show (0 : ℝ) < (4 / 3) ^ k by positivity)
+    dsimp only [δ] at hhalf_L h1
+    nlinarith [le_max_left r 0, le_max_right r 0]
 
 end UnweightedLowerBound
 

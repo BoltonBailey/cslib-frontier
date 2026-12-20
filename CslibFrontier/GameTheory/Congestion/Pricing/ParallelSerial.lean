@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Congestion.Pricing.PricedWardrop
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Analysis.Calculus.Deriv.Add
 
 /-!
@@ -183,17 +182,6 @@ theorem serialPathPrice_updateSerialPrice_self_eq_sub [DecidableEq Path]
     eq_sub_of_add_eq (Finset.sum_erase_add Finset.univ (p i) (Finset.mem_univ j))]
   rfl
 
-/-- Strict quadratic best-response inequality for linear-demand pricing: if `c > 0`, `p > 0`,
-`0 ≤ p'`, `p' ≠ p`, `0 ≤ x`, and `0 < x → x ≤ c * (2 * p - p')`, then `p' * x < p * (c * p)`. -/
-private theorem mul_lt_mul_of_linear_demand_bound {c p p' x : ℝ} (hc : 0 < c) (hp : 0 < p)
-    (hp' : 0 ≤ p') (hne : p' ≠ p) (hx : 0 ≤ x) (hbound : 0 < x → x ≤ c * (2 * p - p')) :
-    p' * x < p * (c * p) := by
-  rcases hx.eq_or_lt with hzero | hpos
-  · rw [← hzero, mul_zero]
-    positivity
-  · nlinarith [mul_le_mul_of_nonneg_left (hbound hpos) hp',
-      mul_pos hc (sq_pos_of_ne_zero (sub_ne_zero.mpr hne))]
-
 @[simp]
 theorem serialPathPrice_updateSerialPrice_of_ne [DecidableEq Path]
     [∀ i, DecidableEq (SerialLink i)] (p : (i : Path) → SerialLink i → ℝ)
@@ -204,33 +192,31 @@ theorem serialPathPrice_updateSerialPrice_of_ne [DecidableEq Path]
 variable [Fintype Path]
 
 /-- **Strict OE Positivity** ([Acemoglu and Ozdaglar, Lemma 1, p. 1184][AcemogluOzdaglar2007JSAC]):
-at any strict oligopoly equilibrium with `0 ≤ d` and `0 ≤ R`, every link price `p i j` and every
-path flow `x i` is strictly positive. -/
+at any strict oligopoly equilibrium, every link price `p i j` and every path flow `x i` is strictly
+positive. -/
 theorem IsStrictSerialOligopolyEquilibrium.price_pos_and_flow_pos [DecidableEq Path]
     [∀ i, DecidableEq (SerialLink i)] {d R : ℝ}
     {latency latencyDeriv : (i : Path) → SerialLink i → ℝ → ℝ}
-    (h : SmoothConvexSerialLatencies latency latencyDeriv) (hd : 0 ≤ d) (hR : 0 ≤ R)
+    (h : SmoothConvexSerialLatencies latency latencyDeriv)
     {p : (i : Path) → SerialLink i → ℝ} {x : Path → ℝ}
     (hstrict : IsStrictSerialOligopolyEquilibrium d R latency p x) (i : Path) (j : SerialLink i) :
     0 < p i j ∧ 0 < x i := by
-  have hpath := h.toPath
   have hprod_pos : 0 < p i j * x i := by
     refine lt_of_le_of_ne (mul_nonneg (hstrict.1 i j) (hstrict.2.1.flow_nonneg i)) fun hzero => ?_
     let pHigh : ℝ := max (p i j + 1) (R + 1)
-    have hpHigh_nonneg : 0 ≤ pHigh := by linarith [(le_max_right _ _ : R + 1 ≤ pHigh)]
-    have hpHigh_ne : pHigh ≠ p i j := by linarith [(le_max_left _ _ : p i j + 1 ≤ pHigh)]
-    obtain ⟨x', hx'⟩ := exists_isPricedWardrop (R := R)
-      (fun m => hpath.continuousOn m) hd (serialPathPrice (updateSerialPrice p i j pHigh))
-    have hx'i0 : x' i = 0 := by
-      refine le_antisymm ?_ (hx'.1.1 i)
-      by_contra! hpos
+    obtain ⟨x', hx'⟩ := exists_isPricedWardrop (R := R) (fun m => h.toPath.continuousOn m)
+      ((Finset.sum_nonneg fun m _ => hstrict.2.1.flow_nonneg m).trans hstrict.2.1.sum_le_demand)
+      (serialPathPrice (updateSerialPrice p i j pHigh))
+    have hx'i0 : x' i = 0 := le_antisymm (not_lt.mp fun hpos => by
       have hcost_le := hx'.2.2.1 i hpos
       rw [serialPathPrice_updateSerialPrice_self] at hcost_le
-      linarith [hpath.latency_nonneg i (hx'.1.1 i),
+      linarith [h.toPath.latency_nonneg i (hx'.1.1 i),
         Finset.sum_nonneg fun k (_ : k ∈ Finset.univ.erase j) => hstrict.1 i k,
-        (le_max_right (p i j + 1) (R + 1) : R + 1 ≤ pHigh)]
+        le_max_right (p i j + 1) (R + 1)]) (hx'.1.1 i)
     exact lt_irrefl (0 : ℝ) (by
-      simpa [hx'i0, ← hzero] using hstrict.2.2 i j pHigh x' hpHigh_nonneg hpHigh_ne hx')
+      simpa [hx'i0, ← hzero] using hstrict.2.2 i j pHigh x'
+        (by linarith [hstrict.1 i j, le_max_left (p i j + 1) (R + 1)])
+        (by linarith [le_max_left (p i j + 1) (R + 1)]) hx')
   exact ⟨pos_of_mul_pos_left hprod_pos (hstrict.2.1.flow_nonneg i),
     pos_of_mul_pos_right hprod_pos (hstrict.1 i j)⟩
 
@@ -244,7 +230,7 @@ private theorem serial_link_markup_ge_of_bestResponse [DecidableEq Path]
     (hp : ∀ m k, 0 ≤ p m k)
     (hw : IsPricedWardrop d R (serialPathLatency latency) (serialPathPrice p) x)
     (i : Path) (j : SerialLink i)
-    (hbr : ∀ p' x', 0 ≤ p' → (p' ≠ p i j ∨ x' i ≤ x i) →
+    (hbr : ∀ p' x', 0 ≤ p' → x' i ≤ x i →
       IsPricedWardrop d R (serialPathLatency latency)
         (serialPathPrice (updateSerialPrice p i j p')) x' →
       p' * x' i ≤ p i j * x i) :
@@ -261,37 +247,30 @@ private theorem serial_link_markup_ge_of_bestResponse [DecidableEq Path]
         ← Finset.add_sum_erase _ _ (Finset.mem_univ j)]
       ring
     · simp [effLat, effPrice, hmi]
-  have hw_eff : IsPricedWardrop d R effLat effPrice x := by
-    simpa only [IsPricedWardrop, heff_sum] using hw
-  have hp_eff : ∀ m, 0 ≤ effPrice m := fun m => by
-    by_cases hmi : m = i
-    · simp [effPrice, hmi, hp i j]
-    · simpa [effPrice, hmi, serialPathPrice] using Finset.sum_nonneg fun k _ => hp m k
-  have hmono_i : MonotoneOn (effLat i) (Set.Ici 0) := fun a ha b hb hab => by
-    simpa only [effLat, ↓reduceIte] using add_le_add (hpath.monotoneOn i ha hb hab) (le_refl restP)
-  have hderiv_i : HasDerivAt (effLat i) (serialPathLatencyDeriv latencyDeriv i (x i)) (x i) := by
-    simpa only [effLat, ↓reduceIte] using (hpath.hasDerivAt i (x i) (hw.1.1 i)).add_const restP
-  have hcomp_mono : ∀ q, q ≠ i → MonotoneOn (effLat q) (Set.Ici 0) := fun q hqi => by
-    simpa [effLat, hqi] using hpath.monotoneOn q
-  have hcomp_cont : ∀ q, q ≠ i → ContinuousOn (effLat q) (Set.Ici 0) := fun q hqi => by
-    simpa [effLat, hqi] using hpath.continuousOn q
-  simpa [effPrice] using markup_ge_mul_deriv_of_wardrop_bestResponse (own := fun m => m = i) rfl
-    hp_eff hw_eff hmono_i hderiv_i hcomp_mono hcomp_cont
-    fun p' x' hp'0 hp'comp hchange hw' => by
+  simpa [effPrice] using markup_ge_mul_deriv_of_wardrop_bestResponse
+    (latency := effLat) (p := effPrice) (own := fun m => m = i) rfl
+    (fun m => by
+      dsimp only [effPrice]
+      split_ifs
+      · exact hp i j
+      · exact Finset.sum_nonneg fun k _ => hp m k)
+    (by simpa only [IsPricedWardrop, heff_sum] using hw)
+    (fun a ha b hb hab => by
+      simp only [effLat, ↓reduceIte]
+      exact add_le_add_left (hpath.monotoneOn i ha hb hab) _)
+    (by simpa only [effLat, ↓reduceIte] using (hpath.hasDerivAt i (x i) (hw.1.1 i)).add_const restP)
+    (fun q hqi => by simpa [effLat, hqi] using hpath.monotoneOn q)
+    (fun q hqi => by simpa [effLat, hqi] using hpath.continuousOn q)
+    fun p' x' hp'0 hp'comp hx' hw' => by
       simp only [Finset.sum_filter, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, effPrice]
-      have hw_upd : IsPricedWardrop d R (serialPathLatency latency)
-          (serialPathPrice (updateSerialPrice p i j (p' i))) x' := by
-        have hcost_upd (m : Path) (u : ℝ) :
-            serialPathLatency latency m u + serialPathPrice (updateSerialPrice p i j (p' i)) m =
-              effLat m u + p' m := by
-          rcases eq_or_ne m i with rfl | hmi
-          · simp only [serialPathPrice_updateSerialPrice_self, effLat, ↓reduceIte, restP]
-            ring
-          · simp [serialPathPrice_updateSerialPrice_of_ne p hmi, hp'comp m hmi, effLat, effPrice,
-              hmi]
-        simpa only [IsPricedWardrop, hcost_upd] using hw'
-      exact hbr (p' i) x' (hp'0 i)
-        (hchange.imp (fun ⟨_, hm, hne⟩ => by simpa [effPrice, hm] using hne) id) hw_upd
+      have hcost_upd (m : Path) (u : ℝ) :
+          serialPathLatency latency m u + serialPathPrice (updateSerialPrice p i j (p' i)) m =
+            effLat m u + p' m := by
+        rcases eq_or_ne m i with rfl | hmi
+        · simp only [serialPathPrice_updateSerialPrice_self, effLat, ↓reduceIte, restP]
+          ring
+        · simp [serialPathPrice_updateSerialPrice_of_ne p hmi, hp'comp m hmi, effLat, effPrice, hmi]
+      exact hbr (p' i) x' (hp'0 i) hx' (by simpa only [IsPricedWardrop, hcost_upd] using hw')
 
 /-- **Serial Provider Markup Lower Bound** ([Acemoglu and Ozdaglar, Proposition 6(a),
 p. 1185][AcemogluOzdaglar2007JSAC]): at any pure-strategy oligopoly equilibrium on a
@@ -316,11 +295,10 @@ theorem IsStrictSerialOligopolyEquilibrium.mul_pathLatencyDeriv_le_price [Decida
     (hstrict : IsStrictSerialOligopolyEquilibrium d R latency p x)
     (i : Path) (j : SerialLink i) :
     x i * serialPathLatencyDeriv latencyDeriv i (x i) ≤ p i j :=
-  serial_link_markup_ge_of_bestResponse h hstrict.1 hstrict.2.1 i j
-    fun p' x' hp' hcond hw' => by
-      rcases eq_or_ne p' (p i j) with rfl | hne
-      · exact mul_le_mul_of_nonneg_left (hcond.resolve_left (not_not.mpr rfl)) (hstrict.1 i j)
-      · exact (hstrict.2.2 i j p' x' hp' hne hw').le
+  serial_link_markup_ge_of_bestResponse h hstrict.1 hstrict.2.1 i j fun p' x' hp' hx' hw' =>
+    (eq_or_ne p' (p i j)).elim
+      (fun heq => heq ▸ mul_le_mul_of_nonneg_left hx' hp')
+      fun hne => (hstrict.2.2 i j p' x' hp' hne hw').le
 
 private theorem serial_surplus_half_of_markup_and_sum_eq [∀ i, Nonempty (SerialLink i)] {d R : ℝ}
     {latency latencyDeriv : (i : Path) → SerialLink i → ℝ → ℝ}
@@ -336,22 +314,17 @@ private theorem serial_surplus_half_of_markup_and_sum_eq [∀ i, Nonempty (Seria
   by_cases hy0 : socialSurplus R (serialPathLatency latency) y ≤ 0
   · linarith [hw.socialSurplus_nonneg fun i => Finset.sum_nonneg fun j _ => hp i j]
   push Not at hy0
-  have hR_pos : 0 < R := by
-    by_contra! hR0
-    refine hy0.not_ge (Finset.sum_nonpos fun i _ => mul_nonpos_of_nonpos_of_nonneg ?_ (hy.1 i))
-    linarith [hpath.latency_nonneg i (hy.1 i)]
-  have hlat_half : ∀ i, 0 < x i → serialPathLatency latency i (x i) ≤ R / 2 := fun i hxi => by
-    obtain ⟨j₀⟩ := (inferInstance : Nonempty (SerialLink i))
-    have hp_le : p i j₀ ≤ serialPathPrice p i :=
-      Finset.single_le_sum (fun j _ => hp i j) (Finset.mem_univ j₀)
-    linarith [hpath.latency_le_mul_deriv i hxi.le, hmark i j₀, hw.2.2.1 i hxi, hp_le]
-  have hx_lb : R * d / 2 ≤ socialSurplus R (serialPathLatency latency) x := by
-    have hsum_ge : ∑ i, (R / 2) * x i ≤ socialSurplus R (serialPathLatency latency) x :=
-      Finset.sum_le_sum fun i _ => (hw.1.1 i).eq_or_lt.elim
-        (fun hxi0 => by simp [← hxi0])
-        fun hxi => by nlinarith [hlat_half i hxi]
-    rw [← Finset.mul_sum, hsum] at hsum_ge
-    linarith
+  have hR_pos : 0 < R := lt_of_not_ge fun hR0 => hy0.not_ge <|
+    Finset.sum_nonpos fun i _ => mul_nonpos_of_nonpos_of_nonneg
+      (by linarith [hpath.latency_nonneg i (hy.1 i)]) (hy.1 i)
+  have hsum_ge : ∑ i, (R / 2) * x i ≤ socialSurplus R (serialPathLatency latency) x :=
+    Finset.sum_le_sum fun i _ => (hw.1.1 i).eq_or_lt.elim
+      (fun hxi0 => by simp [← hxi0]) fun hxi => by
+        obtain ⟨j₀⟩ := (inferInstance : Nonempty (SerialLink i))
+        have : p i j₀ ≤ serialPathPrice p i :=
+          Finset.single_le_sum (fun j _ => hp i j) (Finset.mem_univ j₀)
+        nlinarith [hpath.latency_le_mul_deriv i hxi.le, hmark i j₀, hw.2.2.1 i hxi]
+  rw [← Finset.mul_sum, hsum] at hsum_ge
   have hy_ub : socialSurplus R (serialPathLatency latency) y ≤ R * d :=
     ((Finset.sum_le_sum fun i _ => by nlinarith [hpath.latency_nonneg i (hy.1 i), hy.1 i]).trans_eq
       (Finset.mul_sum Finset.univ y R).symm).trans (mul_le_mul_of_nonneg_left hy.2 hR_pos.le)
@@ -412,43 +385,50 @@ path `0` has zero path latency, path `1` has affine path latency `b + u / c` (`c
 effective cost `cStar ≤ 1`, and every link satisfies `c * p i j = x i`. -/
 theorem isStrongSerialOligopolyEquilibrium_twoPath_affine
     {SerialLink : Fin 2 → Type*} [∀ i, Fintype (SerialLink i)] [∀ i, DecidableEq (SerialLink i)]
+    [∀ i, Nonempty (SerialLink i)]
     {latency : (i : Fin 2) → SerialLink i → ℝ → ℝ}
     {p : (i : Fin 2) → SerialLink i → ℝ} {x : Fin 2 → ℝ} {b c cStar : ℝ}
     (hc : 0 < c) (hlat0 : ∀ u, serialPathLatency latency 0 u = 0)
     (hlat1 : ∀ u, serialPathLatency latency 1 u = b + u / c)
-    (hp : ∀ i j, 0 < p i j) (hx0 : 0 ≤ x 0) (hx1 : 0 ≤ x 1) (hsum : x 0 + x 1 = 1)
+    (hp : ∀ i j, 0 < p i j) (hsum : x 0 + x 1 = 1)
     (heff0 : serialPathPrice p 0 = cStar) (heff1 : b + x 1 / c + serialPathPrice p 1 = cStar)
     (hcStar : cStar ≤ 1) (hpf : ∀ i j, c * p i j = x i) :
     IsStrongSerialOligopolyEquilibrium 1 1 latency p x := by
   have hsum_fin : ∑ i : Fin 2, x i = 1 := by simpa [Fin.sum_univ_two] using hsum
-  have hw : IsPricedWardrop 1 1 (serialPathLatency latency) (serialPathPrice p) x :=
-    isPricedWardrop_of_effectiveCost_eq (K := cStar)
-      ⟨fun i => by rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;> assumption, hsum_fin.le⟩
-      (fun k => by
-        rcases Fin.exists_fin_two.mp ⟨k, rfl⟩ with rfl | rfl
-        · rw [hlat0, heff0, zero_add]
-        · rw [hlat1, heff1])
-      hcStar (fun _ => hsum_fin)
-  refine ⟨⟨fun i j => (hp i j).le, hw, fun i j p' x' hp' hne hw' => ?_⟩, hsum_fin⟩
+  refine ⟨⟨fun i j => (hp i j).le, isPricedWardrop_of_effectiveCost_eq (K := cStar)
+    ⟨fun i => by
+      obtain ⟨j⟩ := (inferInstance : Nonempty (SerialLink i))
+      rw [← hpf i j]
+      exact mul_nonneg hc.le (hp i j).le, hsum_fin.le⟩
+    (fun k => by
+      rcases Fin.exists_fin_two.mp ⟨k, rfl⟩ with rfl | rfl
+      · rw [hlat0, heff0, zero_add]
+      · rw [hlat1, heff1])
+    hcStar (fun _ => hsum_fin), fun i j p' x' hp' hne hw' => ?_⟩, hsum_fin⟩
   rw [← hpf i j]
-  refine mul_lt_mul_of_linear_demand_bound hc (hp i j) hp' hne (hw'.1.1 i) fun hxi_pos => ?_
+  rcases (hw'.1.1 i).eq_or_lt with hzero | hxi_pos
+  · have := hp i j
+    rw [← hzero, mul_zero]
+    positivity
   have hdiv_pf : x i / c = p i j := (div_eq_iff hc.ne').mpr ((hpf i j).symm.trans (mul_comm _ _))
-  rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
-  · have hward := hw'.2.1 0 1 hxi_pos
-    rw [hlat0, zero_add, serialPathPrice_updateSerialPrice_self_eq_sub, heff0, hlat1,
-      serialPathPrice_updateSerialPrice_of_ne _ (by decide)] at hward
-    have hsum_le : x' 0 + x' 1 ≤ 1 := by simpa only [Fin.sum_univ_two] using hw'.1.2
-    have hdiv_le : x' 1 / c ≤ (1 - x' 0) / c := div_le_div_of_nonneg_right (by linarith) hc.le
-    have hx1_div : x 1 / c = 1 / c - x 0 / c := by
-      rw [show x 1 = 1 - x 0 by linarith, sub_div]
-    have hx'1_div : (1 - x' 0) / c = 1 / c - x' 0 / c := sub_div 1 (x' 0) c
-    have hbound : x' 0 / c ≤ 2 * p 0 j - p' := by linarith
-    exact (div_le_iff₀ hc).mp hbound |>.trans_eq (mul_comm _ _)
-  · have hward := hw'.2.1 1 0 hxi_pos
-    rw [hlat0, zero_add, serialPathPrice_updateSerialPrice_of_ne p (show (0 : Fin 2) ≠ 1 by decide),
-      heff0, hlat1, serialPathPrice_updateSerialPrice_self_eq_sub] at hward
-    have hbound : x' 1 / c ≤ 2 * p 1 j - p' := by linarith
-    exact (div_le_iff₀ hc).mp hbound |>.trans_eq (mul_comm _ _)
+  have hbound : x' i ≤ c * (2 * p i j - p') := by
+    refine (div_le_iff₀ hc).mp ?_ |>.trans_eq (mul_comm _ _)
+    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
+    · have hward := hw'.2.1 0 1 hxi_pos
+      rw [hlat0, zero_add, serialPathPrice_updateSerialPrice_self_eq_sub, heff0, hlat1,
+        serialPathPrice_updateSerialPrice_of_ne _ (by decide)] at hward
+      have hsum_le : x' 0 + x' 1 ≤ 1 := by simpa only [Fin.sum_univ_two] using hw'.1.2
+      have hdiv_le : (x' 1 - x 1) / c ≤ (x 0 - x' 0) / c :=
+        div_le_div_of_nonneg_right (by linarith) hc.le
+      rw [sub_div, sub_div] at hdiv_le
+      linarith
+    · have hward := hw'.2.1 1 0 hxi_pos
+      rw [hlat0, zero_add, serialPathPrice_updateSerialPrice_of_ne p
+          (show (0 : Fin 2) ≠ 1 by decide), heff0, hlat1,
+        serialPathPrice_updateSerialPrice_self_eq_sub] at hward
+      linarith
+  nlinarith [mul_le_mul_of_nonneg_left hbound hp',
+    mul_pos hc (sq_pos_of_ne_zero (sub_ne_zero.mpr hne))]
 
 end HalfBound
 
@@ -518,16 +498,6 @@ private theorem serialTightness_pathLatency_one (n : ℕ) (u : ℝ) :
     serialPathLatency (serialTightnessLatency n) 1 u = u / 2 := by
   simp [serialPathLatency, SerialTightnessLink, serialTightnessLatency]
 
-private theorem serialTightness_pathPrice_zero (n : ℕ) :
-    serialPathPrice (serialTightnessPrice n) 0 = ((n : ℝ) + 2) / ((n : ℝ) + 4) := by
-  simp only [serialPathPrice, SerialTightnessLink, ↓reduceIte, serialTightnessPrice,
-    Finset.sum_const, Finset.card_fin, nsmul_eq_mul, Nat.cast_add, Nat.cast_ofNat]
-  ring
-
-private theorem serialTightness_pathPrice_one (n : ℕ) :
-    serialPathPrice (serialTightnessPrice n) 1 = ((n : ℝ) + 2) / (2 * ((n : ℝ) + 4)) := by
-  simp [serialPathPrice, SerialTightnessLink, serialTightnessPrice]
-
 /-- `(serialTightnessPrice n, serialTightnessFlow n)` is a full-demand strict oligopoly equilibrium
 (`IsStrongSerialOligopolyEquilibrium`) for every `n : ℕ` ([Acemoglu and Ozdaglar, Example 4,
 p. 1185][AcemogluOzdaglar2007JSAC]). -/
@@ -541,16 +511,17 @@ theorem serialTightness_isStrongSerialOligopolyEquilibrium (n : ℕ) :
     (fun i _ => by
       rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
         simp only [serialTightnessPrice, ↓reduceIte, one_ne_zero] <;> positivity)
-    (by simp only [serialTightnessFlow, ↓reduceIte]; positivity)
-    (by simp only [serialTightnessFlow, one_ne_zero, ↓reduceIte]; positivity)
     (by
       simp only [serialTightnessFlow, ↓reduceIte, one_ne_zero]
       field_simp
       ring)
-    (serialTightness_pathPrice_zero n)
     (by
-      rw [zero_add, serialTightness_pathPrice_one]
-      simp only [serialTightnessFlow, one_ne_zero, ↓reduceIte]
+      simp only [serialPathPrice, SerialTightnessLink, ↓reduceIte, serialTightnessPrice,
+        Finset.sum_const, Finset.card_fin, nsmul_eq_mul, Nat.cast_add, Nat.cast_ofNat]
+      ring)
+    (by
+      simp only [zero_add, serialPathPrice, SerialTightnessLink, serialTightnessPrice,
+        serialTightnessFlow, one_ne_zero, ↓reduceIte, Finset.sum_const, Finset.card_fin, one_nsmul]
       field_simp
       ring)
     ((div_le_one hn4).mpr (by linarith)) fun i _ => by

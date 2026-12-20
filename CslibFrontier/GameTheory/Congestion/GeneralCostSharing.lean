@@ -16,7 +16,6 @@ import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # General network cost-sharing schemes, nonoblivious `PoA ≤ 2`, and substantial moves
@@ -81,80 +80,60 @@ section Theorem1915
 variable {V : Type*}
 
 /-- At any pure Nash equilibrium `s` of the Prim-ordered priority scheme, player `order j` pays at
-most `graphDist (source (order j)) (parent j)`. -/
+most `graphDist (source (order j)) v` for any previously connected terminal `v`. -/
 private theorem priority_equilibrium_player_cost_le {ι : Type*} [Finite V] [DecidableEq V]
     [Fintype ι] [DecidableEq ι] (G : SimpleGraph V) (edgeCost : Sym2 V → ℝ) (source : ι → V)
     (sink : V) (hc : ∀ e, 0 ≤ edgeCost e) (hreach : ∀ i, G.Reachable (source i) sink)
-    (order : Fin (Fintype.card ι) ≃ ι) (parent : Fin (Fintype.card ι) → V)
-    {s : ∀ i, G.Path (source i) sink}
+    (order : Fin (Fintype.card ι) ≃ ι) {s : ∀ i, G.Path (source i) sink}
     (hs : (NetworkCostSharingGame.mk (fun _ p => p.val.edges.toFinset) edgeCost
       (priorityShare order edgeCost)).toCostGame.IsPureNash s)
-    (j : Fin (Fintype.card ι))
-    (hpar_mem : parent j ∈ prefixTerminals source sink order j) :
+    (j : Fin (Fintype.card ι)) {v : V} (hv : v ∈ prefixTerminals source sink order j) :
     (NetworkCostSharingGame.mk (fun _ p => p.val.edges.toFinset) edgeCost
       (priorityShare order edgeCost)).toCostGame.cost (order j) s ≤
-      graphDist G edgeCost (source (order j)) (parent j) := by
-  have hfree : ∃ w_free : G.Walk (parent j) sink,
+      graphDist G edgeCost (source (order j)) v := by
+  let CG : NetworkCostSharingGame ι (fun i => G.Path (source i) sink) (Sym2 V) :=
+    ⟨fun _ p => p.val.edges.toFinset, edgeCost, priorityShare order edgeCost⟩
+  have hfree : ∃ w_free : G.Walk v sink,
       ∀ e ∈ w_free.edges,
         ∃ r : Fin (Fintype.card ι), r < j ∧ e ∈ (s (order r)).val.edges.toFinset := by
-    rcases Finset.mem_insert.mp hpar_mem with heq | himg
-    · subst heq
-      exact ⟨Walk.nil, fun _ h => False.elim (List.not_mem_nil h)⟩
-    · obtain ⟨r, hr, hreq⟩ := Finset.mem_image.mp himg
-      have hrlt : r < j := (Finset.mem_filter.mp hr).2
-      change source (order r) = parent j at hreq
-      have hcopy : ∀ {u : V}, source (order r) = u →
-          ∃ w_free : G.Walk u sink, ∀ e ∈ w_free.edges,
-            ∃ r' : Fin (Fintype.card ι), r' < j ∧ e ∈ (s (order r')).val.edges.toFinset := by
-        rintro _ rfl
-        exact ⟨(s (order r)).val, fun e he => ⟨r, hrlt, List.mem_toFinset.mpr he⟩⟩
-      exact hcopy hreq
+    rcases Finset.mem_insert.mp hv with rfl | himg
+    · exact ⟨Walk.nil, fun _ h => False.elim (List.not_mem_nil h)⟩
+    · obtain ⟨r, hr, rfl⟩ := Finset.mem_image.mp himg
+      exact ⟨(s (order r)).val, fun e he =>
+        ⟨r, (Finset.mem_filter.mp hr).2, List.mem_toFinset.mpr he⟩⟩
   obtain ⟨w_free, hw_free⟩ := hfree
-  have hr_sp : G.Reachable (source (order j)) (parent j) :=
-    (hreach (order j)).trans w_free.reachable.symm
+  have hr_sp : G.Reachable (source (order j)) v := (hreach (order j)).trans w_free.reachable.symm
   let p_short := shortestPath G edgeCost hr_sp
   let p_dev : G.Path (source (order j)) sink := (p_short.val.append w_free).toPath
-  have hdev_le := hs (order j) p_dev
-  refine hdev_le.trans ?_
+  refine (hs (order j) p_dev).trans ?_
   rw [NetworkCostSharingGame.toCostGame_cost, Function.update_self]
-  have hterm : ∀ e ∈ p_dev.val.edges.toFinset,
-      priorityShare order edgeCost e (order j)
-        ((NetworkCostSharingGame.mk (fun _ p => p.val.edges.toFinset) edgeCost
-          (priorityShare order edgeCost)).users (Function.update s (order j) p_dev) e) ≤
-        if e ∈ p_short.val.edges.toFinset then edgeCost e else 0 := by
-    intro e he
-    have he_app : e ∈ p_short.val.edges ∨ e ∈ w_free.edges := by
-      have hm := (p_short.val.append w_free).edges_toPath_subset_edges (List.mem_toFinset.mp he)
-      rwa [Walk.edges_append, List.mem_append] at hm
-    rw [priorityShare_eq_ite_earlier (fun _ p => p.val.edges.toFinset) edgeCost order
-      (Function.update s (order j) p_dev) j e (by simpa only [Function.update_self] using he)]
-    by_cases hp : e ∈ p_short.val.edges.toFinset
-    · simp only [hp, ↓reduceIte]
-      split_ifs
-      · exact hc e
-      · exact le_rfl
-    · simp only [hp, ↓reduceIte]
-      have hw : e ∈ w_free.edges := he_app.resolve_left fun h => hp (List.mem_toFinset.mpr h)
-      obtain ⟨r, hrlt, hre⟩ := hw_free e hw
-      have hne : order r ≠ order j := fun h => (ne_of_lt hrlt) (order.injective h)
-      have hex_r : ∃ r' : Fin (Fintype.card ι), r' < j ∧
-          e ∈ (Function.update s (order j) p_dev (order r')).val.edges.toFinset :=
-        ⟨r, hrlt, by simpa only [Function.update_of_ne hne] using hre⟩
-      simp only [hex_r, ↓reduceIte, le_refl]
   calc ∑ e ∈ p_dev.val.edges.toFinset,
-          priorityShare order edgeCost e (order j)
-            ((NetworkCostSharingGame.mk (fun _ p => p.val.edges.toFinset) edgeCost
-              (priorityShare order edgeCost)).users (Function.update s (order j) p_dev) e)
+          priorityShare order edgeCost e (order j) (CG.users (Function.update s (order j) p_dev) e)
       ≤ ∑ e ∈ p_dev.val.edges.toFinset,
-          if e ∈ p_short.val.edges.toFinset then edgeCost e else 0 := Finset.sum_le_sum hterm
-    _ = ∑ e ∈ p_dev.val.edges.toFinset ∩ p_short.val.edges.toFinset, edgeCost e := by
-          rw [Finset.sum_ite_mem]
+          if e ∈ p_short.val.edges.toFinset then edgeCost e else 0 :=
+            Finset.sum_le_sum fun e he => by
+              rw [priorityShare_eq_ite_earlier _ edgeCost order (Function.update s (order j) p_dev)
+                j e (by simpa only [Function.update_self] using he)]
+              by_cases hp : e ∈ p_short.val.edges.toFinset
+              · simp only [hp, ↓reduceIte]
+                split_ifs <;> simp [hc e]
+              · have hw : e ∈ w_free.edges :=
+                  (List.mem_append.mp (Walk.edges_append _ _ ▸
+                    (p_short.val.append w_free).edges_toPath_subset_edges
+                      (List.mem_toFinset.mp he))).resolve_left
+                    fun h => hp (List.mem_toFinset.mpr h)
+                obtain ⟨r, hrlt, hre⟩ := hw_free e hw
+                have hex_r : ∃ r' : Fin (Fintype.card ι), r' < j ∧
+                    e ∈ (Function.update s (order j) p_dev (order r')).val.edges.toFinset :=
+                  ⟨r, hrlt, by
+                    simpa only [Function.update_of_ne (order.injective.ne hrlt.ne)] using hre⟩
+                simp only [hp, hex_r, ↓reduceIte, le_refl]
+    _ = ∑ e ∈ p_dev.val.edges.toFinset ∩ p_short.val.edges.toFinset, edgeCost e :=
+          Finset.sum_ite_mem ..
     _ ≤ ∑ e ∈ p_short.val.edges.toFinset, edgeCost e :=
           Finset.sum_le_sum_of_subset_of_nonneg Finset.inter_subset_right fun e _ _ => hc e
-    _ = (p_short.val.edges.map edgeCost).sum := by
-          rw [List.sum_toFinset _ p_short.property.edges_nodup]
-    _ = graphDist G edgeCost (source (order j)) (parent j) :=
-          (graphDist_of_reachable G edgeCost hr_sp).symm
+    _ = graphDist G edgeCost (source (order j)) v := by
+          rw [List.sum_toFinset _ p_short.property.edges_nodup, graphDist_of_reachable]
 
 /-- **Theorem 19.15** ([TardosWexler2007], p. 501): on any finite undirected single-sink network
 with nonnegative edge costs where every player's source can reach the common sink, there exists a
@@ -178,53 +157,40 @@ theorem exists_nonoblivious_costSharing_poa_le_two {ι : Type*} [Finite V] [Deci
   obtain ⟨order, parent, hprim⟩ := exists_primOrder G edgeCost source sink
   refine ⟨priorityShare order edgeCost, ?_⟩
   intro CG
-  have hnn : CG.IsNonneg := priorityShare_nonneg order hc
-  have hfair : CG.IsFair := priorityShare_fair order edgeCost
   have hbb : CG.IsBudgetBalanced := priorityShare_budgetBalanced order edgeCost
   have : ∀ i, Finite (G.Path (source i) sink) := fun i => finite_simpleGraph_path G _ _
   have : ∀ i, Nonempty (G.Path (source i) sink) := fun i =>
-    let ⟨p, hp⟩ := (hreach i).exists_isPath
-    ⟨⟨p, hp⟩⟩
-  have hex : ∃ s, CG.toCostGame.IsPureNash s :=
-    exists_isPureNash_priority CG.resources edgeCost order
-  refine ⟨hnn, hfair, hbb, hex, fun s hs => ?_⟩
+    ⟨⟨_, (hreach i).exists_isPath.choose_spec⟩⟩
+  refine ⟨priorityShare_nonneg order hc, priorityShare_fair order edgeCost, hbb,
+    exists_isPureNash_priority CG.resources edgeCost order, fun s hs => ?_⟩
   have hsocial_le_prim : CG.toCostGame.socialCost s ≤
       ∑ j : Fin (Fintype.card ι), graphDist G edgeCost (source (order j)) (parent j) := by
     rw [CostGame.socialCost, ← Equiv.sum_comp order]
     exact Finset.sum_le_sum fun j _ =>
-      priority_equilibrium_player_cost_le G edgeCost source sink hc hreach order parent hs j
-        (hprim j).1
+      priority_equilibrium_player_cost_le G edgeCost source sink hc hreach order hs j (hprim j).1
   have hsteiner : ∀ F : Finset (Sym2 V),
       (↑F : Set (Sym2 V)) ⊆ G.edgeSet →
       (∀ i, (SimpleGraph.fromEdgeSet (↑F : Set (Sym2 V))).Reachable (source i) sink) →
       CG.toCostGame.socialCost s ≤ 2 * ∑ e ∈ F, edgeCost e := by
     intro F hFG hFconn
-    let U : Finset V := insert sink (Finset.univ.image source)
-    have hUconn : ∀ u ∈ U, (SimpleGraph.fromEdgeSet (↑F : Set (Sym2 V))).Reachable u sink := by
-      intro u hu
-      rcases Finset.mem_insert.mp hu with rfl | himg
-      · exact Reachable.rfl
-      · obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp himg
-        exact hFconn i
+    have hUconn : ∀ u ∈ insert sink (Finset.univ.image source),
+        (SimpleGraph.fromEdgeSet (↑F : Set (Sym2 V))).Reachable u sink := fun u hu =>
+      (Finset.mem_insert.mp hu).elim (· ▸ Reachable.rfl) fun h =>
+        let ⟨i, _, hi⟩ := Finset.mem_image.mp h
+        hi ▸ hFconn i
     obtain ⟨T, hT_span, hT_le⟩ :=
       exists_spanningTree_le_two_mul_steiner hc sink (Finset.mem_insert_self _ _) hFG hUconn
     exact hsocial_le_prim.trans
       ((primSum_le_mst G hc source sink order parent hprim T hT_span).trans hT_le)
-  constructor
-  · exact hsteiner
-  · intro s'
-    rw [CG.socialCost_eq_sum_formedEdges hbb s']
-    apply hsteiner (CG.formedEdges s')
-    · intro e he
-      obtain ⟨i, _, hi⟩ := Finset.mem_biUnion.mp he
-      exact (s' i).val.edges_subset_edgeSet (List.mem_toFinset.mp hi)
-    · intro i
-      exact ⟨(s' i).val.transfer (SimpleGraph.fromEdgeSet (↑(CG.formedEdges s') : Set (Sym2 V)))
-        fun e he => by
-          rw [edgeSet_fromEdgeSet]
-          exact ⟨Finset.mem_coe.mpr (Finset.mem_biUnion.mpr
-            ⟨i, Finset.mem_univ i, List.mem_toFinset.mpr he⟩),
-            G.not_isDiag_of_mem_edgeSet ((s' i).val.edges_subset_edgeSet he)⟩⟩
+  refine ⟨hsteiner, fun s' => ?_⟩
+  rw [CG.socialCost_eq_sum_formedEdges hbb s']
+  refine hsteiner (CG.formedEdges s') (fun e he => ?_) fun i => ?_
+  · obtain ⟨i, _, hi⟩ := Finset.mem_biUnion.mp he
+    exact (s' i).val.edges_subset_edgeSet (List.mem_toFinset.mp hi)
+  · exact ⟨(s' i).val.transfer (SimpleGraph.fromEdgeSet (↑(CG.formedEdges s') : Set (Sym2 V)))
+      fun e he => (edgeSet_fromEdgeSet _).symm ▸ ⟨Finset.mem_coe.mpr (Finset.mem_biUnion.mpr
+        ⟨i, Finset.mem_univ i, List.mem_toFinset.mpr he⟩),
+        G.not_isDiag_of_mem_edgeSet ((s' i).val.edges_subset_edgeSet he)⟩⟩
 
 end Theorem1915
 
@@ -252,30 +218,18 @@ theorem substantial_steps_le_div_mul_log {ι : Type*} {S : ι → Type*} [Decida
     (t : ℝ) ≤ (1 / δ) * Real.log (Φ_max / Φ_min) := by
   have h1δ : 0 < 1 - δ := sub_pos.mpr hδ1
   have hdecay : ∀ m ≤ t, Φ (γ m) ≤ (1 - δ) ^ m * Φ (γ 0) := by
-    intro m
+    intro m hm
     induction m with
-    | zero =>
-      intro _
-      simp
+    | zero => simp
     | succ m ih =>
-      intro hm
-      have hsm := (hstep m (by omega)).2
-      calc Φ (γ (m + 1))
-          ≤ (1 - δ) * Φ (γ m) := hsm
+      calc Φ (γ (m + 1)) ≤ (1 - δ) * Φ (γ m) := (hstep m (by omega)).2
         _ ≤ (1 - δ) * ((1 - δ) ^ m * Φ (γ 0)) :=
             mul_le_mul_of_nonneg_left (ih (by omega)) h1δ.le
-        _ = (1 - δ) ^ (m + 1) * Φ (γ 0) := by
-            rw [pow_succ']
-            ring
-  have hΦ0_pos : 0 < Φ (γ 0) := by
-    by_contra hle
-    push Not at hle
-    have := mul_nonpos_of_nonneg_of_nonpos (pow_nonneg h1δ.le t) hle
-    linarith [hdecay t le_rfl]
-  have hmax_pos : 0 < Φ_max := lt_of_lt_of_le hΦ0_pos h0
-  have h1e : 1 - δ ≤ Real.exp (-δ) := by linarith [Real.add_one_le_exp (-δ)]
+        _ = (1 - δ) ^ (m + 1) * Φ (γ 0) := by rw [pow_succ', mul_assoc]
   have hbound : Φ_min ≤ (1 - δ) ^ t * Φ_max :=
-    (ht.trans (hdecay t le_rfl)).trans (mul_le_mul_of_nonneg_left h0 (pow_nonneg h1δ.le t))
+    (ht.trans (hdecay t le_rfl)).trans (by gcongr)
+  have hmax_pos : 0 < Φ_max := by nlinarith [pow_nonneg h1δ.le t]
+  have h1e : 1 - δ ≤ Real.exp (-δ) := by linarith [Real.add_one_le_exp (-δ)]
   rw [one_div, inv_mul_eq_div, le_div_iff₀ hδ0]
   real_log [h1e, hbound]
 
@@ -294,33 +248,28 @@ theorem fairConnection_substantial_steps_le {ι V E : Type*} [Fintype ι] [Decid
     (t : ℝ) ≤ ((Fintype.card ι : ℝ) / ε) *
       Real.log ((harmonic (Fintype.card ι) : ℝ) * (Fintype.card E : ℝ) * c_max / c_min) := by
   have hk_pos : (0 : ℝ) < (Fintype.card ι : ℝ) := lt_trans hε0 hεk
-  have hc_nn : ∀ e, 0 ≤ G.edgeCost e := fun e => le_trans hc_min.le (hc_lo e)
+  have hc_nn : ∀ e, 0 ≤ G.edgeCost e := fun e => hc_min.le.trans (hc_lo e)
   have hΦ_lo : c_min ≤ G.potential (γ t) := by
     obtain ⟨e₀, he₀⟩ := hne
-    calc c_min ≤ G.edgeCost e₀ := hc_lo e₀
-      _ ≤ ∑ e ∈ G.formedEdges (γ t), G.edgeCost e :=
-          Finset.single_le_sum (fun e _ => hc_nn e) he₀
-      _ = G.toCostGame.socialCost (γ t) := (G.socialCost_eq_sum_formedEdges (γ t)).symm
-      _ ≤ G.potential (γ t) := G.socialCost_le_potential hc_nn (γ t)
+    exact ((hc_lo e₀).trans (Finset.single_le_sum (fun e _ => hc_nn e) he₀)).trans
+      ((G.socialCost_eq_sum_formedEdges (γ t)).symm.trans_le
+        (G.socialCost_le_potential hc_nn (γ t)))
   have hΦ_hi : G.potential (γ 0) ≤
       (harmonic (Fintype.card ι) : ℝ) * (Fintype.card E : ℝ) * c_max := by
+    have hcmax_nn : 0 ≤ c_max :=
+      let ⟨e₀, _⟩ := hne
+      hc_min.le.trans ((hc_lo e₀).trans (hc_hi e₀))
+    have hH_nn : (0 : ℝ) ≤ harmonic (Fintype.card ι) := by exact_mod_cast harmonic_nonneg _
     have hsc_le : G.toCostGame.socialCost (γ 0) ≤ (Fintype.card E : ℝ) * c_max := by
       rw [G.socialCost_eq_sum_formedEdges]
       calc ∑ e ∈ G.formedEdges (γ 0), G.edgeCost e
           ≤ ∑ _e ∈ G.formedEdges (γ 0), c_max := Finset.sum_le_sum fun e _ => hc_hi e
-        _ = ((G.formedEdges (γ 0)).card : ℝ) * c_max := by rw [Finset.sum_const, nsmul_eq_mul]
+        _ = ((G.formedEdges (γ 0)).card : ℝ) * c_max := by simp
         _ ≤ (Fintype.card E : ℝ) * c_max := by
-            have hcmax_nn : 0 ≤ c_max := by
-              obtain ⟨e₀, _⟩ := hne
-              exact le_trans hc_min.le ((hc_lo e₀).trans (hc_hi e₀))
-            exact mul_le_mul_of_nonneg_right
-              (Nat.cast_le.mpr (Finset.card_le_univ _)) hcmax_nn
-    calc G.potential (γ 0)
-        ≤ (harmonic (Fintype.card ι) : ℝ) * G.toCostGame.socialCost (γ 0) :=
-          G.potential_le_harmonic_mul_socialCost hc_nn (γ 0)
-      _ ≤ (harmonic (Fintype.card ι) : ℝ) * ((Fintype.card E : ℝ) * c_max) :=
-          mul_le_mul_of_nonneg_left hsc_le (by exact_mod_cast harmonic_nonneg _)
-      _ = (harmonic (Fintype.card ι) : ℝ) * (Fintype.card E : ℝ) * c_max := by ring
+            gcongr
+            exact Finset.card_le_univ _
+    exact ((G.potential_le_harmonic_mul_socialCost hc_nn (γ 0)).trans
+      (by gcongr)).trans_eq (mul_assoc ..).symm
   have h := substantial_steps_le_div_mul_log (div_pos hε0 hk_pos)
     ((div_lt_one hk_pos).mpr hεk) hc_min hstep hΦ_hi hΦ_lo
   rwa [one_div_div] at h
@@ -399,10 +348,7 @@ private theorem trapPath0_unique {M δ : ℝ} (p : (substantialTrapGame M δ).Pa
   obtain ⟨e, he, hsrc⟩ := trapPath_arcs_eq_singleton p
   cases p
   subst he
-  fin_cases e
-  · rfl
-  · simp [substantialTrapGame, substantialTrapArcSrc] at hsrc
-  · simp [substantialTrapGame, substantialTrapArcSrc] at hsrc
+  fin_cases e <;> first | rfl | simp [substantialTrapGame, substantialTrapArcSrc] at hsrc
 
 private theorem trapPath1_eq_or {M δ : ℝ} (p : (substantialTrapGame M δ).Path 1) :
     p = trapPath1Expensive M δ ∨ p = trapPath1Cheap M δ := by
@@ -433,15 +379,12 @@ private theorem trapProfile_cost_and_potential (M δ : ℝ) (b : Bool) :
         trapPath0, trapPath1Expensive, trapPath1Cheap]
   constructor
   · rw [FairConnectionGame.toCostGame_cost]
-    cases b
-    · change ∑ e ∈ ({2} : Finset (Fin 3)), G.edgeCost e / (G.edgeLoad (trapProfile M δ false) e : ℝ)
-        = δ
-      rw [Finset.sum_singleton, hload 2]
-      simp [G, substantialTrapGame]
-    · change ∑ e ∈ ({1} : Finset (Fin 3)), G.edgeCost e / (G.edgeLoad (trapProfile M δ true) e : ℝ)
-        = 1
-      rw [Finset.sum_singleton, hload 1]
-      simp [G, substantialTrapGame]
+    cases b <;>
+      · simp only [FairConnectionGame.pathEdges, FairConnectionGame.Path.arcs, trapProfile,
+          trapPath1Expensive, trapPath1Cheap, Bool.false_eq_true, ↓reduceIte, List.toFinset_cons,
+          List.toFinset_nil, insert_empty_eq, Finset.sum_singleton]
+        rw [hload]
+        simp [substantialTrapGame]
   · rw [FairConnectionGame.potential_eq, Fin.sum_univ_three, hload 0, hload 1, hload 2]
     cases b <;> simp [substantialTrapGame, harmonic_succ]
 
@@ -458,55 +401,34 @@ theorem exists_no_substantial_move_cost_ratio_gt {ε R : ℝ} (hε : 0 < ε) (hR
       R * G.toCostGame.cost 1 (Function.update s 1 a) < G.toCostGame.cost 1 s := by
   let M : ℝ := 2 / ε + 1
   let δ : ℝ := 1 / (R + 1)
-  have hM_pos : 0 < M := by
-    dsimp only [M]
-    positivity
-  have hδ_pos : 0 < δ := by
-    dsimp only [δ]
-    positivity
+  have hM_pos : 0 < M := by positivity
+  have hδ_pos : 0 < δ := by positivity
   let G := substantialTrapGame M δ
   let s := trapProfile M δ true
-  have hupd_eq : Function.update s 1 (trapPath1Cheap M δ) = trapProfile M δ false := by
-    funext i
-    fin_cases i <;> rfl
+  have hupd_eq : Function.update s 1 (trapPath1Cheap M δ) = trapProfile M δ false :=
+    funext fun i => by fin_cases i <;> rfl
   have htrue := trapProfile_cost_and_potential M δ true
   have hfalse := trapProfile_cost_and_potential M δ false
   simp only [↓reduceIte, Bool.false_eq_true] at htrue hfalse
-  refine ⟨G, s, trapPath1Cheap M δ, ?_, ?_, ?_, ?_⟩
-  · intro e
-    fin_cases e <;> simp only [G, substantialTrapGame] <;> linarith
+  refine ⟨G, s, trapPath1Cheap M δ,
+    fun e => by fin_cases e <;> simp only [G, substantialTrapGame] <;> positivity, ?_, ?_, ?_⟩
   · rintro t ⟨⟨i, a, rfl, himp⟩, hsub⟩
     match i with
     | 0 =>
-      have hsame : Function.update s 0 a = s := by
-        funext j
-        fin_cases j
-        · simp [s, trapProfile, trapPath0_unique a]
-        · rfl
-      rw [hsame] at himp
+      rw [trapPath0_unique a, show trapPath0 M δ = s 0 from rfl, Function.update_eq_self] at himp
       exact lt_irrefl _ himp
     | 1 =>
       rcases trapPath1_eq_or a with rfl | rfl
-      · have hsame : Function.update s 1 (trapPath1Expensive M δ) = s := by
-          funext j
-          fin_cases j <;> rfl
-        rw [hsame] at himp
+      · rw [show trapPath1Expensive M δ = s 1 from rfl, Function.update_eq_self] at himp
         exact lt_irrefl _ himp
-      · rw [hupd_eq] at hsub
-        have hΦ_s : G.potential s = M + 1 := htrue.2
-        have hΦ_dev : G.potential (trapProfile M δ false) = M + δ := hfalse.2
-        rw [hΦ_s, hΦ_dev] at hsub
+      · rw [hupd_eq, htrue.2, hfalse.2] at hsub
         have hεM : (ε / 2) * (2 / ε + 2) = 1 + ε := by field_simp
         dsimp only [M] at hsub
         linarith
-  · rw [hupd_eq]
-    exact hfalse.1.symm ▸ hδ_pos
-  · rw [hupd_eq]
-    have hc_s : G.toCostGame.cost 1 s = 1 := htrue.1
-    have hc_dev : G.toCostGame.cost 1 (trapProfile M δ false) = δ := hfalse.1
-    rw [hc_s, hc_dev]
+  · rwa [hupd_eq, hfalse.1]
+  · rw [hupd_eq, htrue.1, hfalse.1]
     dsimp only [δ]
-    rw [mul_one_div, div_lt_one (by linarith)]
+    rw [mul_one_div, div_lt_one (by positivity)]
     linarith
 
 end SubstantialMoves

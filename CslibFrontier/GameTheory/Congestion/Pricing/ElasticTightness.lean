@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.GameTheory.Congestion.Pricing.ElasticOligopoly
 import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
+import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Convex.Deriv
-import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
 # Asymptotic tightness of the `2 / 3` elastic-traffic oligopoly bound
@@ -65,18 +66,13 @@ noncomputable def elasticTightnessUtility (n : ℕ) (x : ℝ) : ℝ :=
 private theorem continuous_elasticTightnessSecondDeriv (n : ℕ) :
     Continuous (elasticTightnessUtilitySecondDeriv n) := by
   unfold elasticTightnessUtilitySecondDeriv
-  exact continuous_const.max
-    (continuous_const.min (((continuous_id.sub continuous_const).neg).div_const _))
+  fun_prop
 
 private theorem antitone_elasticTightnessSecondDeriv (n : ℕ) :
-    Antitone (elasticTightnessUtilitySecondDeriv n) := by
-  intro a b hab
+    Antitone (elasticTightnessUtilitySecondDeriv n) := fun _ _ hab => by
   simp only [elasticTightnessUtilitySecondDeriv]
   have hε : (0 : ℝ) < 1 / ((n : ℝ) + 2) := by positivity
-  have hdiv : -(b - (1 - 1 / ((n : ℝ) + 2))) / (1 / ((n : ℝ) + 2)) ≤
-      -(a - (1 - 1 / ((n : ℝ) + 2))) / (1 / ((n : ℝ) + 2)) :=
-    div_le_div_of_nonneg_right (by linarith) hε.le
-  exact max_le_max le_rfl (min_le_min le_rfl hdiv)
+  gcongr
 
 private theorem hasDerivAt_elasticTightnessDeriv (n : ℕ) (x : ℝ) :
     HasDerivAt (elasticTightnessUtilityDeriv n) (elasticTightnessUtilitySecondDeriv n x) x := by
@@ -121,18 +117,19 @@ theorem elasticTightness_smoothConcave (n : ℕ) :
   hasDerivAt x _ := hasDerivAt_elasticTightnessUtility n x
   hasSecondDerivAt x _ := hasDerivAt_elasticTightnessDeriv n x
 
-/-- Closed-form value of `elasticTightnessUtilityDeriv n x` on `[0, 1 - 1 / (n + 2)]`. -/
-theorem elasticTightnessDeriv_eq_of_le (n : ℕ) {x : ℝ} (hx0 : 0 ≤ x)
-    (hx : x ≤ 1 - 1 / ((n : ℝ) + 2)) :
+/-- Closed-form value of `elasticTightnessUtilityDeriv n x` on `(-∞, 1 - 1 / (n + 2)]`. -/
+theorem elasticTightnessDeriv_eq_of_le (n : ℕ) {x : ℝ} (hx : x ≤ 1 - 1 / ((n : ℝ) + 2)) :
     elasticTightnessUtilityDeriv n x = 1 + 1 / (2 * ((n : ℝ) + 2)) := by
   simp only [elasticTightnessUtilityDeriv]
+  have h1mε : 0 ≤ 1 - 1 / ((n : ℝ) + 2) :=
+    sub_nonneg.mpr (div_le_one_of_le₀ (by linarith) (by positivity))
   have hcongr : ∫ t in (0 : ℝ)..x, elasticTightnessUtilitySecondDeriv n t =
       ∫ _t in (0 : ℝ)..x, (0 : ℝ) := intervalIntegral.integral_congr fun t ht => by
-    rw [Set.uIcc_of_le hx0] at ht
     simp only [elasticTightnessUtilitySecondDeriv]
-    have hnn : 0 ≤ -(t - (1 - 1 / ((n : ℝ) + 2))) / (1 / ((n : ℝ) + 2)) :=
-      div_nonneg (by linarith [ht.2]) (by positivity)
-    rw [min_eq_left hnn, max_eq_right (by norm_num)]
+    have ht_le : t ≤ 1 - 1 / ((n : ℝ) + 2) := (Set.mem_uIcc.mp ht).elim
+      (fun h => h.2.trans hx) fun h => h.2.trans h1mε
+    have : 0 ≤ -(t - (1 - 1 / ((n : ℝ) + 2))) := by linarith
+    rw [min_eq_left (by positivity), max_eq_right (by norm_num)]
   simp [hcongr]
 
 /-- Closed-form value of `elasticTightnessUtilityDeriv n x` on `[1 - 1 / (n + 2), 1]`. -/
@@ -143,41 +140,27 @@ theorem elasticTightnessDeriv_eq_mid (n : ℕ) {x : ℝ}
         (x - (1 - 1 / ((n : ℝ) + 2))) ^ 2 / (2 * (1 / ((n : ℝ) + 2))) := by
   let ε : ℝ := 1 / ((n : ℝ) + 2)
   have hε : 0 < ε := by positivity
-  have h1mε : 0 ≤ 1 - ε := by
-    have hle : ε ≤ 1 / 2 := div_le_div_of_nonneg_left zero_le_one two_pos
-      (by linarith [Nat.cast_nonneg (α := ℝ) n])
-    linarith
-  have hc := continuous_elasticTightnessSecondDeriv n
-  have hadj := (intervalIntegral.integral_add_adjacent_intervals
-    (hc.intervalIntegrable (μ := MeasureTheory.volume) 0 (1 - ε))
-    (hc.intervalIntegrable (μ := MeasureTheory.volume) (1 - ε) x)).symm
-  have hint1 : ∫ t in (0 : ℝ)..(1 - ε), elasticTightnessUtilitySecondDeriv n t = 0 := by
-    have h0 := elasticTightnessDeriv_eq_of_le n h1mε le_rfl
-    simp only [elasticTightnessUtilityDeriv] at h0
-    linarith
-  have hint2 : ∫ t in (1 - ε)..x, elasticTightnessUtilitySecondDeriv n t =
-      -(x - (1 - ε)) ^ 2 / (2 * ε) := by
-    have hcongr : ∫ t in (1 - ε)..x, elasticTightnessUtilitySecondDeriv n t =
-        ∫ t in (1 - ε)..x, (-(t - (1 - ε)) / ε) := intervalIntegral.integral_congr fun t ht => by
+  have hF := intervalIntegral.integral_eq_sub_of_hasDerivAt (a := 1 - ε) (b := x)
+    (f := fun t => elasticTightnessUtilityDeriv n t -
+      (1 + 1 / (2 * ((n : ℝ) + 2)) - (t - (1 - ε)) ^ 2 / (2 * ε)))
+    (f' := fun _ => 0) (fun t ht => by
       rw [Set.uIcc_of_le hx1] at ht
-      simp only [elasticTightnessUtilitySecondDeriv]
-      change max (-1) (min 0 (-(t - (1 - ε)) / ε)) = -(t - (1 - ε)) / ε
-      have hnp : -(t - (1 - ε)) / ε ≤ 0 := div_nonpos_of_nonpos_of_nonneg (by linarith [ht.1]) hε.le
-      have hge1 : -1 ≤ -(t - (1 - ε)) / ε := by
-        rw [le_div_iff₀ hε]
-        linarith [ht.2]
-      rw [min_eq_right hnp, max_eq_right hge1]
-    rw [hcongr, intervalIntegral.integral_div, intervalIntegral.integral_neg,
-      intervalIntegral.integral_sub (continuous_id'.intervalIntegrable (1 - ε) x)
-        intervalIntegrable_const, integral_id, intervalIntegral.integral_const]
-    simp only [smul_eq_mul]
-    ring
-  simp only [elasticTightnessUtilityDeriv]
-  change (1 + 1 / (2 * ((n : ℝ) + 2))) +
-    ∫ t in (0 : ℝ)..x, elasticTightnessUtilitySecondDeriv n t =
-    1 + 1 / (2 * ((n : ℝ) + 2)) - (x - (1 - ε)) ^ 2 / (2 * ε)
-  rw [hadj, hint1, hint2]
-  ring
+      have hw : elasticTightnessUtilitySecondDeriv n t = -(t - (1 - ε)) / ε := by
+        simp only [elasticTightnessUtilitySecondDeriv]
+        change max (-1) (min 0 (-(t - (1 - ε)) / ε)) = -(t - (1 - ε)) / ε
+        rw [min_eq_right (div_nonpos_of_nonpos_of_nonneg (by linarith [ht.1]) hε.le),
+          max_eq_right ((le_div_iff₀ hε).mpr (by linarith [ht.2]))]
+      have hg : HasDerivAt (fun t => 1 + 1 / (2 * ((n : ℝ) + 2)) - (t - (1 - ε)) ^ 2 / (2 * ε))
+          (-(t - (1 - ε)) / ε) t := by
+        convert ((((hasDerivAt_id' t).sub_const (1 - ε)).fun_pow 2).div_const (2 * ε)).const_sub
+          (1 + 1 / (2 * ((n : ℝ) + 2))) using 1
+        simp only [Nat.cast_ofNat, Nat.add_one_sub_one, pow_one, mul_one]
+        field_simp
+      simpa only [hw, sub_self] using (hasDerivAt_elasticTightnessDeriv n t).fun_sub hg)
+    intervalIntegrable_const
+  simp only [intervalIntegral.integral_zero, sub_self, zero_pow two_ne_zero, zero_div, sub_zero]
+    at hF
+  linarith [elasticTightnessDeriv_eq_of_le n (le_rfl : 1 - ε ≤ 1 - 1 / ((n : ℝ) + 2))]
 
 /-- Closed-form value `2 - x` of `elasticTightnessUtilityDeriv n x` on `[1, ∞)`. -/
 theorem elasticTightnessDeriv_eq_of_ge_one (n : ℕ) {x : ℝ} (hx : 1 ≤ x) :
@@ -185,64 +168,37 @@ theorem elasticTightnessDeriv_eq_of_ge_one (n : ℕ) {x : ℝ} (hx : 1 ≤ x) :
   let ε : ℝ := 1 / ((n : ℝ) + 2)
   have hε : 0 < ε := by positivity
   have h_at1 : elasticTightnessUtilityDeriv n 1 = 1 := by
-    have hm := elasticTightnessDeriv_eq_mid n (by linarith : 1 - ε ≤ 1) le_rfl
-    have hn2 : ((n : ℝ) + 2) ≠ 0 := by positivity
-    rw [hm]
+    rw [elasticTightnessDeriv_eq_mid n (by linarith : 1 - ε ≤ 1) le_rfl]
     field_simp
     ring
-  have hc := continuous_elasticTightnessSecondDeriv n
-  have hadj := (intervalIntegral.integral_add_adjacent_intervals
-    (hc.intervalIntegrable (μ := MeasureTheory.volume) 0 1)
-    (hc.intervalIntegrable (μ := MeasureTheory.volume) 1 x)).symm
-  have hint2 : ∫ t in (1 : ℝ)..x, elasticTightnessUtilitySecondDeriv n t = -(x - 1) := by
-    have hcongr : ∫ t in (1 : ℝ)..x, elasticTightnessUtilitySecondDeriv n t =
-        ∫ _t in (1 : ℝ)..x, (-1 : ℝ) := intervalIntegral.integral_congr fun t ht => by
+  have hF := intervalIntegral.integral_eq_sub_of_hasDerivAt (a := 1) (b := x)
+    (f := fun t => elasticTightnessUtilityDeriv n t - (2 - t)) (f' := fun _ => 0) (fun t ht => by
       rw [Set.uIcc_of_le hx] at ht
-      simp only [elasticTightnessUtilitySecondDeriv]
-      change max (-1) (min 0 (-(t - (1 - ε)) / ε)) = -1
-      have hle1 : -(t - (1 - ε)) / ε ≤ -1 := by
-        rw [div_le_iff₀ hε]
-        linarith [ht.1]
-      rw [min_eq_right (hle1.trans (by norm_num)), max_eq_left hle1]
-    rw [hcongr, intervalIntegral.integral_const, smul_eq_mul]
-    ring
-  simp only [elasticTightnessUtilityDeriv] at h_at1 ⊢
-  linarith
-
-private theorem elasticTightnessUtility_one_ge_one (n : ℕ) :
-    1 ≤ elasticTightnessUtility n 1 := by
-  have hm := (((antitone_elasticTightnessDeriv n).antitoneOn _).intervalIntegral_bounds
-    zero_le_one).1
-  have h1 := elasticTightnessDeriv_eq_of_ge_one n le_rfl
-  simp only [elasticTightnessUtility]
-  linarith
-
-private theorem elasticTightnessUtility_one_le (n : ℕ) :
-    elasticTightnessUtility n 1 ≤ 1 + 1 / (2 * ((n : ℝ) + 2)) := by
-  have hm := (((antitone_elasticTightnessDeriv n).antitoneOn _).intervalIntegral_bounds
-    zero_le_one).2
-  have hle : 1 / ((n : ℝ) + 2) ≤ 1 / 2 :=
-    div_le_div_of_nonneg_left zero_le_one two_pos (by linarith [Nat.cast_nonneg (α := ℝ) n])
-  have h0 := elasticTightnessDeriv_eq_of_le n le_rfl (by linarith)
-  simp only [elasticTightnessUtility]
+      have hw : elasticTightnessUtilitySecondDeriv n t = -1 := by
+        simp only [elasticTightnessUtilitySecondDeriv]
+        change max (-1) (min 0 (-(t - (1 - ε)) / ε)) = -1
+        have hle1 : -(t - (1 - ε)) / ε ≤ -1 := (div_le_iff₀ hε).mpr (by linarith [ht.1])
+        rw [min_eq_right (hle1.trans (by norm_num)), max_eq_left hle1]
+      simpa only [hw, sub_self] using
+        (hasDerivAt_elasticTightnessDeriv n t).fun_sub ((hasDerivAt_id' t).const_sub 2))
+    intervalIntegrable_const
+  simp only [intervalIntegral.integral_zero, h_at1] at hF
   linarith
 
 /-- Closed-form step `elasticTightnessUtility n 2 = elasticTightnessUtility n 1 + 1 / 2`. -/
 theorem elasticTightnessUtility_two_eq (n : ℕ) :
     elasticTightnessUtility n 2 = elasticTightnessUtility n 1 + 1 / 2 := by
-  have hc := continuous_elasticTightnessDeriv n
-  have hadj := (intervalIntegral.integral_add_adjacent_intervals
-    (hc.intervalIntegrable (μ := MeasureTheory.volume) 0 1)
-    (hc.intervalIntegrable (μ := MeasureTheory.volume) 1 2)).symm
-  have hint12 : ∫ t in (1 : ℝ)..2, elasticTightnessUtilityDeriv n t = 1 / 2 := by
-    have hcongr : ∫ t in (1 : ℝ)..2, elasticTightnessUtilityDeriv n t =
-        ∫ t in (1 : ℝ)..2, (2 - t) := intervalIntegral.integral_congr fun t ht => by
+  have hF := intervalIntegral.integral_eq_sub_of_hasDerivAt (a := 1) (b := 2)
+    (f := fun t => elasticTightnessUtility n t - (2 * t - t ^ 2 / 2)) (f' := fun _ => 0)
+    (fun t ht => by
       rw [Set.uIcc_of_le (by norm_num : (1 : ℝ) ≤ 2)] at ht
-      exact elasticTightnessDeriv_eq_of_ge_one n ht.1
-    rw [hcongr, intervalIntegral.integral_sub intervalIntegrable_const
-      (continuous_id'.intervalIntegrable 1 2), intervalIntegral.integral_const, integral_id]
-    norm_num
-  simp only [elasticTightnessUtility] at hadj ⊢
+      have hg : HasDerivAt (fun t : ℝ => 2 * t - t ^ 2 / 2) (2 - t) t := by
+        convert ((hasDerivAt_id' t).const_mul 2).fun_sub ((hasDerivAt_pow 2 t).div_const 2) using 1
+        ring
+      simpa only [elasticTightnessDeriv_eq_of_ge_one n ht.1, sub_self] using
+        (hasDerivAt_elasticTightnessUtility n t).fun_sub hg)
+    intervalIntegrable_const
+  simp only [intervalIntegral.integral_zero] at hF
   linarith
 
 /-- Zero latency on `Fin 1` for the elastic tightness family. -/
@@ -274,26 +230,19 @@ theorem elasticTightness_isElasticOligopolyEquilibrium (n : ℕ) :
   rw [heff]
   let ε : ℝ := 1 / ((n : ℝ) + 2)
   have hε : 0 < ε := by positivity
-  have hhalf : 1 / (2 * ((n : ℝ) + 2)) = ε / 2 := by
-    simp only [ε]
-    field_simp
+  have hhalf : 1 / (2 * ((n : ℝ) + 2)) = ε / 2 := by simp only [ε, div_div, mul_comm]
   rcases le_or_gt (x' 0) (1 - ε) with hle_left | hgt_left
-  · rw [elasticTightnessDeriv_eq_of_le n hx0_pos.le hle_left, hhalf]
-    nlinarith [mul_le_mul_of_nonneg_left hle_left (by positivity : (0 : ℝ) ≤ 1 + ε / 2),
-      sq_nonneg ε]
+  · rw [elasticTightnessDeriv_eq_of_le n hle_left, hhalf]
+    nlinarith [sq_nonneg ε]
   · rcases le_or_gt (x' 0) 1 with hle_one | hgt_one
     · rw [elasticTightnessDeriv_eq_mid n hgt_left.le hle_one, hhalf]
       let s : ℝ := 1 - x' 0
-      have hx_s : x' 0 = 1 - s := by simp [s]
-      rw [hx_s]
+      rw [show x' 0 = 1 - s by simp [s]]
       have hid : 2 * ε * (1 - (1 + ε / 2 - (1 - s - (1 - ε)) ^ 2 / (2 * ε)) * (1 - s)) =
           s ^ 2 * (1 + 2 * ε - s) := by
         field_simp
         ring
-      have hfac : 0 ≤ 1 + 2 * ε - s := by
-        simp only [s]
-        linarith
-      nlinarith [mul_nonneg (sq_nonneg s) hfac]
+      nlinarith [mul_nonneg (sq_nonneg s) (show 0 ≤ 1 + 2 * ε - s by linarith)]
     · rw [elasticTightnessDeriv_eq_of_ge_one n hgt_one.le]
       nlinarith [sq_nonneg (x' 0 - 1)]
 
@@ -323,17 +272,18 @@ theorem elasticTightness_surplus_lt_two_thirds_add {δ : ℝ} (hδ : 0 < δ) :
   refine ⟨n, ?_⟩
   simp only [elasticSocialSurplus, elasticZeroLatency, Fin.sum_univ_one, zero_mul, sub_zero,
     elasticTightnessUtility_two_eq]
-  have hgt : 1 < (n : ℝ) * δ := (div_lt_iff₀ hδ).mp hn
-  have hu1_ge : 1 ≤ elasticTightnessUtility n 1 := elasticTightnessUtility_one_ge_one n
-  have hu1_le : elasticTightnessUtility n 1 ≤ 1 + 1 / (2 * ((n : ℝ) + 2)) :=
-    elasticTightnessUtility_one_le n
-  have h2 : 1 / (6 * ((n : ℝ) + 2)) < δ := by
-    rw [div_lt_iff₀ (by positivity)]
-    nlinarith [Nat.cast_nonneg (α := ℝ) n]
-  have h1 : (1 / 3) * (1 / (2 * ((n : ℝ) + 2))) = 1 / (6 * ((n : ℝ) + 2)) := by
-    have : ((n : ℝ) + 2) ≠ 0 := by positivity
-    field_simp
-    ring
+  obtain ⟨hu1_ge, hu1_le⟩ :=
+    ((antitone_elasticTightnessDeriv n).antitoneOn _).intervalIntegral_bounds zero_le_one
+  rw [elasticTightnessDeriv_eq_of_ge_one n le_rfl] at hu1_ge
+  rw [elasticTightnessDeriv_eq_of_le n
+    (sub_nonneg.mpr (div_le_one_of_le₀ (by linarith) (by positivity)))] at hu1_le
+  have h2 : 1 / (6 * ((n : ℝ) + 2)) < δ :=
+    (div_lt_iff₀ (by positivity)).mpr (by nlinarith [(div_lt_iff₀ hδ).mp hn])
+  change _ ≤ elasticTightnessUtility n 1 at hu1_ge
+  change elasticTightnessUtility n 1 ≤ _ at hu1_le
+  have h1 : (1 / 3 : ℝ) * (1 / (2 * ((n : ℝ) + 2))) = 1 / (6 * ((n : ℝ) + 2)) := by
+    simp only [one_div_mul_one_div, ← mul_assoc]
+    norm_num
   nlinarith
 
 end ElasticTightnessFamily

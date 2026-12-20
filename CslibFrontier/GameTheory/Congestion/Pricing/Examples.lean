@@ -13,21 +13,10 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Inv
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Convex.Deriv
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+import Mathlib.Analysis.Convex.Mul
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
-import Mathlib.Topology.Order.Compact
-import Mathlib.Topology.Order.IntermediateValue
 
 /-!
 # Worked examples and boundary families for network pricing games
@@ -120,59 +109,39 @@ Example 22.1. -/
 @[expose] noncomputable def twoLinkQuadDuopolyPrice : Fin 2 → ℝ :=
   ![(4 * Real.sqrt 6 + 36) / 75, (16 * Real.sqrt 6 - 6) / 75]
 
-theorem ex22_1_smoothConvex :
-    SmoothConvexLatencies twoLinkQuadLatency twoLinkQuadLatencyDeriv where
-  zero_at_zero i := by
-    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;> simp [twoLinkQuadLatency]
-  monotoneOn i := by
-    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
-    · intro a ha b _ hab
-      simp only [twoLinkQuadLatency, ↓reduceIte]
-      exact div_le_div_of_nonneg_right (pow_le_pow_left₀ ha hab 2) (by positivity)
-    · intro a _ b _ hab
-      simp only [twoLinkQuadLatency, one_ne_zero, ↓reduceIte]
-      linarith
-  convexOn i := by
-    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
-    · refine ⟨convex_Ici 0, fun a _ b _ w₁ w₂ hw₁ hw₂ hw => ?_⟩
-      simp only [twoLinkQuadLatency, ↓reduceIte, smul_eq_mul]
-      have hdiff : w₁ * (a ^ 2 / 3) + w₂ * (b ^ 2 / 3) - (w₁ * a + w₂ * b) ^ 2 / 3 =
-          w₁ * w₂ * (a - b) ^ 2 / 3 := by
-        rw [show w₁ = 1 - w₂ by linarith]
-        ring
-      have hnn : 0 ≤ w₁ * w₂ * (a - b) ^ 2 / 3 := by positivity
-      linarith
-    · refine ⟨convex_Ici 0, fun a _ b _ w₁ w₂ _ _ _ => ?_⟩
-      simp only [twoLinkQuadLatency, one_ne_zero, ↓reduceIte, smul_eq_mul]
-      linarith
-  hasDerivAt i x _ := by
-    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
-    · simp only [twoLinkQuadLatencyDeriv, ↓reduceIte]
-      have hfun : twoLinkQuadLatency 0 = fun y => (y * y) / 3 := by
-        ext y
-        simp only [twoLinkQuadLatency, ↓reduceIte]
-        ring
-      rw [hfun]
-      convert (((hasDerivAt_id' x).mul (hasDerivAt_id' x)).div_const 3) using 1
-      ring
-    · simp only [twoLinkQuadLatencyDeriv, one_ne_zero, ↓reduceIte]
-      have hfun : twoLinkQuadLatency 1 = fun y => (2 * y) / 3 := by
-        ext y
-        simp [twoLinkQuadLatency, one_ne_zero]
-      rw [hfun]
-      convert (((hasDerivAt_id' x).const_mul 2).div_const 3) using 1
-      ring
-
 private theorem ex22_1_strictMonoOn (i : Fin 2) :
     StrictMonoOn (twoLinkQuadLatency i) (Set.Ici 0) := by
   rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
   · intro a ha b _ hab
     simp only [twoLinkQuadLatency, ↓reduceIte]
-    have hsq : a ^ 2 < b ^ 2 := by nlinarith [Set.mem_Ici.mp ha]
-    linarith
+    nlinarith [Set.mem_Ici.mp ha]
   · intro a _ b _ hab
     simp only [twoLinkQuadLatency, one_ne_zero, ↓reduceIte]
     linarith
+
+theorem ex22_1_smoothConvex :
+    SmoothConvexLatencies twoLinkQuadLatency twoLinkQuadLatencyDeriv where
+  zero_at_zero i := by
+    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;> simp [twoLinkQuadLatency]
+  monotoneOn i := (ex22_1_strictMonoOn i).monotoneOn
+  convexOn i := by
+    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
+    · change ConvexOn ℝ (Set.Ici 0) (fun x => x ^ 2 / 3)
+      simpa [div_eq_inv_mul] using
+        (convexOn_pow (𝕜 := ℝ) 2).smul (by norm_num : (0 : ℝ) ≤ (3 : ℝ)⁻¹)
+    · change ConvexOn ℝ (Set.Ici 0) (fun x => 2 * x / 3)
+      convert (convexOn_id (convex_Ici (0 : ℝ))).smul (by norm_num : (0 : ℝ) ≤ 2 / 3) using 1
+      ext x
+      simp only [id_eq, smul_eq_mul]
+      ring
+  hasDerivAt i x _ := by
+    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
+    · change HasDerivAt (fun y => y ^ 2 / 3) (2 * x / 3) x
+      convert (hasDerivAt_pow 2 x).div_const 3 using 1
+      ring
+    · change HasDerivAt (fun y => 2 * y / 3) (2 / 3) x
+      convert ((hasDerivAt_id' x).const_mul 2).div_const 3 using 1
+      ring
 
 /-- Optimal social surplus `67 / 81` at `x^S = ![2 / 3, 1 / 3]` in Example 22.1
 ([OzdaglarSrikant2007], §22.2.1, p. 579). -/
@@ -194,20 +163,16 @@ theorem ex22_1_isSocialOptimum :
     IsSocialOptimum 1 1 twoLinkQuadLatency ![2 / 3, 1 / 3] ∧
       ∀ y, IsSocialOptimum 1 1 twoLinkQuadLatency y → y = ![2 / 3, 1 / 3] := by
   have hopt : IsSocialOptimum 1 1 twoLinkQuadLatency ![2 / 3, 1 / 3] := by
+    have hkkt (i : Fin 2) : 1 - twoLinkQuadLatency i (![2 / 3, 1 / 3] i) -
+        ![2 / 3, 1 / 3] i * twoLinkQuadLatencyDeriv i (![2 / 3, 1 / 3] i) = 5 / 9 := by
+      fin_cases i <;> simp [twoLinkQuadLatency, twoLinkQuadLatencyDeriv] <;> norm_num
     rw [ex22_1_smoothConvex.isSocialOptimum_iff_kkt]
-    refine ⟨⟨fun i => by fin_cases i <;> norm_num, by
-        simp [Fin.sum_univ_two]
-        norm_num⟩,
-      5 / 9, by norm_num, by
-        simp [Fin.sum_univ_two]
-        norm_num,
-      fun i => ?_, fun i _ => ?_⟩
-    · fin_cases i <;> simp [twoLinkQuadLatency, twoLinkQuadLatencyDeriv] <;> norm_num
-    · fin_cases i <;> simp [twoLinkQuadLatency, twoLinkQuadLatencyDeriv] <;> norm_num
+    exact ⟨⟨fun i => by fin_cases i <;> norm_num, by simp [Fin.sum_univ_two]; norm_num⟩,
+      5 / 9, by norm_num, by simp [Fin.sum_univ_two]; norm_num,
+      fun i => (hkkt i).le, fun i _ => hkkt i⟩
   refine ⟨hopt, fun y hy => ?_⟩
-  have hge : (67 : ℝ) / 81 ≤ socialSurplus 1 twoLinkQuadLatency y := by
-    rw [← ex22_1_socialSurplus_opt]
-    exact hy.2 ![2 / 3, 1 / 3] hopt.1
+  have hge : (67 : ℝ) / 81 ≤ socialSurplus 1 twoLinkQuadLatency y :=
+    ex22_1_socialSurplus_opt ▸ hy.2 ![2 / 3, 1 / 3] hopt.1
   have hid : 67 / 81 - socialSurplus 1 twoLinkQuadLatency y =
       (5 / 9) * (1 - y 0 - y 1) + (y 0 - 2 / 3) ^ 2 * (y 0 + 4 / 3) / 3 +
         (2 / 3) * (y 1 - 1 / 3) ^ 2 := by
@@ -215,38 +180,22 @@ theorem ex22_1_isSocialOptimum :
     ring
   have hysum : y 0 + y 1 ≤ 1 := by simpa only [Fin.sum_univ_two] using hy.1.2
   have hy0 : 0 ≤ y 0 := hy.1.1 0
-  have hterm0 : 0 ≤ (5 / 9 : ℝ) * (1 - y 0 - y 1) := by linarith
-  have hterm1 : 0 ≤ (y 0 - 2 / 3) ^ 2 * (y 0 + 4 / 3) / 3 := by positivity
-  have hterm2 : 0 ≤ (2 / 3 : ℝ) * (y 1 - 1 / 3) ^ 2 := by positivity
-  have hsq0 : (y 0 - 2 / 3) ^ 2 = 0 := by nlinarith
-  have hsq1 : (y 1 - 1 / 3) ^ 2 = 0 := by nlinarith
-  have heq0 : y 0 = 2 / 3 := by nlinarith [sq_eq_zero_iff.mp hsq0]
-  have heq1 : y 1 = 1 / 3 := by nlinarith [sq_eq_zero_iff.mp hsq1]
+  have : 0 ≤ (y 0 - 2 / 3) ^ 2 * (y 0 + 4 / 3) / 3 := by positivity
+  have heq0 : y 0 = 2 / 3 :=
+    sub_eq_zero.mp (sq_eq_zero_iff.mp (by nlinarith [sq_nonneg (y 1 - 1 / 3)]))
+  have heq1 : y 1 = 1 / 3 := sub_eq_zero.mp (sq_eq_zero_iff.mp (by nlinarith))
   funext i
-  rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
-  · simpa only [Matrix.cons_val_zero] using heq0
-  · simpa only [Matrix.cons_val_one, Matrix.cons_val_zero] using heq1
+  rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
+    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, heq0, heq1]
 
 private theorem sqrt_pow_three {c : ℝ} (hc : 0 ≤ c) : Real.sqrt c ^ 3 = c * Real.sqrt c := by
   rw [show (3 : ℕ) = 2 + 1 by rfl, pow_succ, Real.sq_sqrt hc]
 
-private theorem sqrt_three_bounds : (173 : ℝ) / 100 < Real.sqrt 3 ∧ Real.sqrt 3 < 174 / 100 := by
-  have hlo : (173 / 100 : ℝ) < Real.sqrt 3 := by
-    rw [Real.lt_sqrt (by norm_num)]
-    norm_num
-  have hhi : Real.sqrt 3 < 174 / 100 := by
-    rw [Real.sqrt_lt' (by norm_num)]
-    norm_num
-  exact ⟨hlo, hhi⟩
+private theorem sqrt_three_bounds : (173 : ℝ) / 100 < Real.sqrt 3 ∧ Real.sqrt 3 < 174 / 100 :=
+  ⟨(Real.lt_sqrt (by norm_num)).mpr (by norm_num), (Real.sqrt_lt' (by norm_num)).mpr (by norm_num)⟩
 
-private theorem sqrt_six_bounds : (244 : ℝ) / 100 < Real.sqrt 6 ∧ Real.sqrt 6 < 245 / 100 := by
-  have hlo : (244 / 100 : ℝ) < Real.sqrt 6 := by
-    rw [Real.lt_sqrt (by norm_num)]
-    norm_num
-  have hhi : Real.sqrt 6 < 245 / 100 := by
-    rw [Real.sqrt_lt' (by norm_num)]
-    norm_num
-  exact ⟨hlo, hhi⟩
+private theorem sqrt_six_bounds : (244 : ℝ) / 100 < Real.sqrt 6 ∧ Real.sqrt 6 < 245 / 100 :=
+  ⟨(Real.lt_sqrt (by norm_num)).mpr (by norm_num), (Real.sqrt_lt' (by norm_num)).mpr (by norm_num)⟩
 
 /-- Unpriced Wardrop equilibrium `x^{WE} = ![√3 - 1, 2 - √3]` in Example 22.1 and its uniqueness
 ([OzdaglarSrikant2007], §22.2.1, p. 579). -/
@@ -255,10 +204,6 @@ theorem ex22_1_isPricedWardrop_unpriced :
       ∀ y, IsPricedWardrop 1 1 twoLinkQuadLatency 0 y → y = twoLinkQuadUnpricedFlow := by
   have h3sq : Real.sqrt 3 ^ 2 = 3 := Real.sq_sqrt (by norm_num)
   obtain ⟨hlo, hhi⟩ := sqrt_three_bounds
-  have heq_lat : twoLinkQuadLatency 0 (Real.sqrt 3 - 1) =
-      twoLinkQuadLatency 1 (2 - Real.sqrt 3) := by
-    simp only [twoLinkQuadLatency, ↓reduceIte, one_ne_zero]
-    nlinarith [h3sq]
   have hsum : ∑ i : Fin 2, twoLinkQuadUnpricedFlow i = 1 := by
     simp only [Fin.sum_univ_two, twoLinkQuadUnpricedFlow, Matrix.cons_val_zero, Matrix.cons_val_one]
     ring
@@ -270,12 +215,12 @@ theorem ex22_1_isPricedWardrop_unpriced :
           linarith,
         hsum.le⟩
       (fun k => by
-        rcases Fin.exists_fin_two.mp ⟨k, rfl⟩ with rfl | rfl <;>
-          simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_zero, Matrix.cons_val_one,
-            Pi.zero_apply, add_zero]
-        · rw [heq_lat]
-          simp only [twoLinkQuadLatency, one_ne_zero, ↓reduceIte]
-        · simp only [twoLinkQuadLatency, one_ne_zero, ↓reduceIte])
+        rcases Fin.exists_fin_two.mp ⟨k, rfl⟩ with rfl | rfl
+        · simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_zero, Pi.zero_apply, add_zero,
+            twoLinkQuadLatency, ↓reduceIte]
+          nlinarith [h3sq]
+        · simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_one, Matrix.cons_val_zero,
+            Pi.zero_apply, add_zero, twoLinkQuadLatency, one_ne_zero, ↓reduceIte])
       (by linarith) (fun _ => hsum)
   exact ⟨hw, fun y hy => hy.eq_of_strictMonoOn ex22_1_strictMonoOn hw⟩
 
@@ -295,21 +240,11 @@ theorem ex22_1_unpriced_bounds :
     simp only [socialSurplus, Fin.sum_univ_two, twoLinkQuadUnpricedFlow,
       Matrix.cons_val_zero, Matrix.cons_val_one, twoLinkQuadLatency, ↓reduceIte, one_ne_zero]
     nlinarith [h3sq, sqrt_pow_three (by norm_num : (0 : ℝ) ≤ 3)]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_zero]
-    linarith
-  · simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_zero]
-    linarith
-  · simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_one, Matrix.cons_val_zero]
-    linarith
-  · simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_one, Matrix.cons_val_zero]
-    linarith
-  · simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_zero]
-    linarith
-  · rw [hsurp_we, ex22_1_socialSurplus_opt]
-    have hsq_lt : (27 * Real.sqrt 3) ^ 2 < 47 ^ 2 := by nlinarith [h3sq]
-    have hlt : 27 * Real.sqrt 3 < 47 := by nlinarith [Real.sqrt_nonneg 3]
-    linarith
+  rw [hsurp_we, ex22_1_socialSurplus_opt]
+  simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_zero, Matrix.cons_val_one]
+  refine ⟨by linarith, by linarith, by linarith, by linarith, by linarith, ?_⟩
+  have hsq_lt : (27 * Real.sqrt 3) ^ 2 < 47 ^ 2 := by nlinarith [h3sq]
+  nlinarith [Real.sqrt_nonneg 3]
 
 /-- Monopoly Equilibrium characterization in Example 22.1: `p^{ME} = ![23 / 27, 7 / 9]`,
 `x^{ME} = ![2 / 3, 1 / 3]`, zero consumer surplus, and full efficiency `67 / 81`
@@ -328,12 +263,8 @@ theorem ex22_1_monopoly_properties :
   have hp1 := hme.price_eq_sub_latency hlat0 (i := 1) (by simp)
   simp only [Matrix.cons_val_zero, Matrix.cons_val_one, twoLinkQuadLatency, ↓reduceIte,
     one_ne_zero] at hp0 hp1
-  refine ⟨?_, ?_, hme.consumerSurplus_eq_zero hlat0,
+  exact ⟨by linarith, by linarith, hme.consumerSurplus_eq_zero hlat0,
     (hme.monopolyProfit_eq_socialSurplus hlat0).trans ex22_1_socialSurplus_opt⟩
-  · rw [hp0]
-    norm_num
-  · rw [hp1]
-    norm_num
 
 /-- **Duopoly Oligopoly Equilibrium of NRTV Example 22.1** ([OzdaglarSrikant2007], §22.2.1, p. 580):
 with each link controlled by an independent provider (`owner = id`), `(twoLinkQuadDuopolyPrice,
@@ -351,26 +282,20 @@ theorem ex22_1_duopoly_isOligopolyEquilibrium :
   have ha_quad : 5 * a ^ 2 + 4 * a - 4 = 0 := by nlinarith [h6sq]
   have hp0_eq : p0 = 2 / 3 * a * (a + 1) := by nlinarith [h6sq]
   have hp1_eq : p1 = 2 / 3 * b * (a + 1) := by nlinarith [h6sq]
-  have ha_pos : 0 < a := by linarith
-  have hb_pos : 0 < b := by linarith
-  have hp0_pos : 0 < p0 := by linarith
-  have hp1_pos : 0 < p1 := by linarith
   have heff_eq : a ^ 2 / 3 + p0 = 2 * b / 3 + p1 := by nlinarith [hab, ha_quad, hp0_eq, hp1_eq]
-  have heff_lt : 2 * b / 3 + p1 < 1 := by linarith
   have hsum : ∑ i : Fin 2, twoLinkQuadDuopolyFlow i = 1 := by
     simpa only [Fin.sum_univ_two, twoLinkQuadDuopolyFlow, Matrix.cons_val_zero,
       Matrix.cons_val_one] using hab
-  have hp_nn : ∀ i : Fin 2, 0 ≤ twoLinkQuadDuopolyPrice i := fun i => by
-    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
-    · exact hp0_pos.le
-    · exact hp1_pos.le
+  have hp_nn (i : Fin 2) : 0 ≤ twoLinkQuadDuopolyPrice i := by
+    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
+      simp only [twoLinkQuadDuopolyPrice, Matrix.cons_val_zero, Matrix.cons_val_one] <;> linarith
   have hw : IsPricedWardrop 1 1 twoLinkQuadLatency
       twoLinkQuadDuopolyPrice twoLinkQuadDuopolyFlow :=
     isPricedWardrop_of_effectiveCost_eq (K := 2 * b / 3 + p1)
       ⟨fun i => by
-        rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
-        · exact ha_pos.le
-        · exact hb_pos.le,
+        rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
+          simp only [twoLinkQuadDuopolyFlow, Matrix.cons_val_zero, Matrix.cons_val_one] <;>
+          linarith,
         hsum.le⟩
       (fun k => by
         rcases Fin.exists_fin_two.mp ⟨k, rfl⟩ with rfl | rfl <;>
@@ -378,7 +303,7 @@ theorem ex22_1_duopoly_isOligopolyEquilibrium :
             Matrix.cons_val_one, twoLinkQuadLatency, ↓reduceIte, one_ne_zero]
         · exact heff_eq
         · rfl)
-      heff_lt.le (fun _ => hsum)
+      (by linarith) (fun _ => hsum)
   refine ⟨hp_nn, hw, fun s p' x' _ hp'other hw' => ?_⟩
   have hsum' : x' 0 + x' 1 ≤ 1 := by simpa only [Fin.sum_univ_two] using hw'.1.2
   simp only [providerProfit, id_eq, Finset.filter_eq', Finset.mem_univ, ↓reduceIte,
@@ -388,42 +313,29 @@ theorem ex22_1_duopoly_isOligopolyEquilibrium :
     exact mul_nonneg (hp_nn s) (hw.1.1 s)
   · rcases Fin.exists_fin_two.mp ⟨s, rfl⟩ with rfl | rfl
     · change p' 0 * x' 0 ≤ p0 * a
-      have hp'1 : p' 1 = p1 := hp'other 1 (by decide)
       have hward := hw'.2.1 0 1 hspos
-      simp only [twoLinkQuadLatency, ↓reduceIte, one_ne_zero, hp'1] at hward
-      have hle_p : p' 0 ≤ 2 * (1 - x' 0) / 3 + p1 - x' 0 ^ 2 / 3 := by linarith
-      have hprof_le : p' 0 * x' 0 ≤ (2 * (1 - x' 0) / 3 + p1 - x' 0 ^ 2 / 3) * x' 0 :=
-        mul_le_mul_of_nonneg_right hle_p hspos.le
+      simp only [twoLinkQuadLatency, ↓reduceIte, one_ne_zero, hp'other 1 (by decide),
+        twoLinkQuadDuopolyPrice, Matrix.cons_val_one, Matrix.cons_val_zero] at hward
       have hcubic : p0 * a - (2 * (1 - x' 0) / 3 + p1 - x' 0 ^ 2 / 3) * x' 0 =
           (x' 0 - a) ^ 2 * (x' 0 + 2 * a + 2) / 3 := by
-        have hp0_val : p0 = 2 * (1 - a) / 3 + p1 - a ^ 2 / 3 := by linarith [hab, heff_eq]
-        have hlin : p1 = a ^ 2 + 4 * a / 3 - 2 / 3 := by nlinarith [hab, ha_quad, hp1_eq]
-        rw [hp0_val, hlin]
+        rw [show p0 = 2 * (1 - a) / 3 + p1 - a ^ 2 / 3 by linarith [hab, heff_eq],
+          show p1 = a ^ 2 + 4 * a / 3 - 2 / 3 by nlinarith [hab, ha_quad, hp1_eq]]
         ring
-      have hnn : 0 ≤ (x' 0 - a) ^ 2 * (x' 0 + 2 * a + 2) / 3 := by
-        have hx0 := hw'.1.1 0
-        positivity
-      linarith
+      nlinarith [mul_le_mul_of_nonneg_right (by linarith :
+        p' 0 ≤ 2 * (1 - x' 0) / 3 + p1 - x' 0 ^ 2 / 3) hspos.le,
+        mul_nonneg (sq_nonneg (x' 0 - a)) (show 0 ≤ x' 0 + 2 * a + 2 by linarith)]
     · change p' 1 * x' 1 ≤ p1 * b
-      have hp'0 : p' 0 = p0 := hp'other 0 (by decide)
       have hward := hw'.2.1 1 0 hspos
-      simp only [twoLinkQuadLatency, ↓reduceIte, one_ne_zero, hp'0] at hward
-      have hx'0_le : x' 0 ^ 2 ≤ (1 - x' 1) ^ 2 :=
-        pow_le_pow_left₀ (hw'.1.1 0) (by linarith) 2
-      have hle_p : p' 1 ≤ (1 - x' 1) ^ 2 / 3 + p0 - 2 * x' 1 / 3 := by linarith
-      have hprof_le : p' 1 * x' 1 ≤ ((1 - x' 1) ^ 2 / 3 + p0 - 2 * x' 1 / 3) * x' 1 :=
-        mul_le_mul_of_nonneg_right hle_p hspos.le
+      simp only [twoLinkQuadLatency, ↓reduceIte, one_ne_zero, hp'other 0 (by decide),
+        twoLinkQuadDuopolyPrice, Matrix.cons_val_zero] at hward
       have hcubic : p1 * b - ((1 - x' 1) ^ 2 / 3 + p0 - 2 * x' 1 / 3) * x' 1 =
           (x' 1 - b) ^ 2 * (4 - 2 * b - x' 1) / 3 := by
-        have hp1_val : p1 = (1 - b) ^ 2 / 3 + p0 - 2 * b / 3 := by
-          rw [show (1 : ℝ) - b = a by linarith [hab]]
-          linarith [heff_eq]
-        have hlin : p0 = 8 * b / 3 - b ^ 2 - 1 / 3 := by nlinarith [hab, ha_quad, hp0_eq]
-        rw [hp1_val, hlin]
+        rw [show p1 = (1 - b) ^ 2 / 3 + p0 - 2 * b / 3 by nlinarith [hab, heff_eq],
+          show p0 = 8 * b / 3 - b ^ 2 - 1 / 3 by nlinarith [hab, ha_quad, hp0_eq]]
         ring
-      have hfac_pos : 0 ≤ 4 - 2 * b - x' 1 := by linarith [hw'.1.1 0]
-      have hnn : 0 ≤ (x' 1 - b) ^ 2 * (4 - 2 * b - x' 1) / 3 := by positivity
-      linarith
+      nlinarith [mul_le_mul_of_nonneg_right (by
+          nlinarith [hw'.1.1 0] : p' 1 ≤ (1 - x' 1) ^ 2 / 3 + p0 - 2 * x' 1 / 3) hspos.le,
+        mul_nonneg (sq_nonneg (x' 1 - b)) (show 0 ≤ 4 - 2 * b - x' 1 by linarith [hw'.1.1 0])]
 
 /-- Duopoly Eq. (22.27) markup identity in Example 22.1 ([OzdaglarSrikant2007], §22.2.1 & §22.2.4,
 pp. 580, 583). -/
@@ -447,11 +359,9 @@ theorem ex22_1_duopoly_markup (i : Fin 2) :
 theorem ex22_1_duopoly_consumerSurplus_pos :
     0 < consumerSurplus 1 twoLinkQuadLatency twoLinkQuadDuopolyPrice twoLinkQuadDuopolyFlow := by
   obtain ⟨hlo, hhi⟩ := sqrt_six_bounds
-  have h6sq : Real.sqrt 6 ^ 2 = 6 := Real.sq_sqrt (by norm_num)
-  have h6cube : Real.sqrt 6 ^ 3 = 6 * Real.sqrt 6 := sqrt_pow_three (by norm_num)
   simp only [consumerSurplus, Fin.sum_univ_two, twoLinkQuadDuopolyPrice, twoLinkQuadDuopolyFlow,
     Matrix.cons_val_zero, Matrix.cons_val_one, twoLinkQuadLatency, ↓reduceIte, one_ne_zero]
-  nlinarith [h6sq, h6cube]
+  nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 6), sqrt_pow_three (by norm_num : (0 : ℝ) ≤ 6)]
 
 /-- Strict inefficiency of the duopoly equilibrium relative to the social optimum (and monopoly)
 in Example 22.1 ([OzdaglarSrikant2007], §22.2.1, p. 580). -/
@@ -459,12 +369,10 @@ theorem ex22_1_duopoly_surplus_lt_opt :
     socialSurplus 1 twoLinkQuadLatency twoLinkQuadDuopolyFlow <
       socialSurplus 1 twoLinkQuadLatency ![2 / 3, 1 / 3] := by
   obtain ⟨hlo, hhi⟩ := sqrt_six_bounds
-  have h6sq : Real.sqrt 6 ^ 2 = 6 := Real.sq_sqrt (by norm_num)
-  have h6cube : Real.sqrt 6 ^ 3 = 6 * Real.sqrt 6 := sqrt_pow_three (by norm_num)
   rw [ex22_1_socialSurplus_opt]
   simp only [socialSurplus, Fin.sum_univ_two, twoLinkQuadDuopolyFlow, Matrix.cons_val_zero,
     Matrix.cons_val_one, twoLinkQuadLatency, ↓reduceIte, one_ne_zero]
-  nlinarith [h6sq, h6cube]
+  nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 6), sqrt_pow_three (by norm_num : (0 : ℝ) ≤ 6)]
 
 /-- Numerical interval bounds for the duopoly equilibrium flow and prices of Example 22.1
 ([OzdaglarSrikant2007], §22.2.1, p. 580). -/
@@ -505,51 +413,41 @@ theorem hasDerivAt_nonConcaveDerivUtility {x : ℝ} (hx : 0 ≤ x) :
     HasDerivAt nonConcaveDerivUtility (nonConcaveDerivUtilityDeriv x) x := by
   have h1x : 1 + x ≠ 0 := by linarith
   have hadd : HasDerivAt (fun y : ℝ => 1 + y) 1 x := (hasDerivAt_id' x).const_add 1
-  have hinv : HasDerivAt (fun y : ℝ => (1 + y)⁻¹) (-(1 / (1 + x) ^ 2)) x := by
-    simpa only [neg_div] using hadd.fun_inv h1x
-  have hlog : HasDerivAt (fun y : ℝ => Real.log (1 + y)) (1 / (1 + x)) x := hadd.log h1x
-  have hcomb : HasDerivAt (fun y : ℝ => 1 - (1 + y)⁻¹ + (1 / 8) * Real.log (1 + y))
-      (0 - -(1 / (1 + x) ^ 2) + (1 / 8) * (1 / (1 + x))) x :=
-    ((hasDerivAt_const x (1 : ℝ)).fun_sub hinv).fun_add (hlog.const_mul (1 / 8))
-  have hder : 0 - -(1 / (1 + x) ^ 2) + (1 / 8) * (1 / (1 + x)) =
-      nonConcaveDerivUtilityDeriv x := by
-    unfold nonConcaveDerivUtilityDeriv
-    field_simp [h1x]
-    ring
-  rw [hder] at hcomb
-  exact hcomb
+  unfold nonConcaveDerivUtility
+  convert ((hasDerivAt_const x (1 : ℝ)).fun_sub (hadd.fun_inv h1x)).fun_add
+    ((hadd.log h1x).const_mul (1 / 8)) using 1
+  unfold nonConcaveDerivUtilityDeriv
+  field_simp [h1x]
+  ring
 
 private theorem strictAntiOn_nonConcaveDerivUtilityDeriv :
-    StrictAntiOn nonConcaveDerivUtilityDeriv (Set.Ici 0) := by
-  intro a ha b hb hab
-  have ha1 : 0 < 1 + a := by linarith [Set.mem_Ici.mp ha]
-  have hb1 : 0 < 1 + b := by linarith [Set.mem_Ici.mp hb]
-  have hinv : (1 + b)⁻¹ < (1 + a)⁻¹ := inv_strictAnti₀ ha1 (by linarith)
-  have hinv_pos : 0 < (1 + b)⁻¹ := inv_pos.mpr hb1
+    StrictAntiOn nonConcaveDerivUtilityDeriv (Set.Ici 0) := fun a ha b hb hab => by
+  have hinv := inv_strictAnti₀ (by linarith [Set.mem_Ici.mp ha] : 0 < 1 + a)
+    (by linarith : 1 + a < 1 + b)
+  have : 0 < (1 + b)⁻¹ := inv_pos.mpr (by linarith [Set.mem_Ici.mp hb])
   unfold nonConcaveDerivUtilityDeriv
   nlinarith
 
 theorem nonConcaveDerivUtility_strictConcaveOn :
-    StrictConcaveOn ℝ (Set.Ici 0) nonConcaveDerivUtility := by
-  have hcont : ContinuousOn nonConcaveDerivUtility (Set.Ici 0) := fun x hx =>
-    (hasDerivAt_nonConcaveDerivUtility hx).continuousAt.continuousWithinAt
-  refine StrictAntiOn.strictConcaveOn_of_deriv (convex_Ici 0) hcont ?_
-  intro x hx y hy hxy
-  rw [interior_Ici] at hx hy
-  rw [(hasDerivAt_nonConcaveDerivUtility hx.le).deriv,
-    (hasDerivAt_nonConcaveDerivUtility hy.le).deriv]
-  exact strictAntiOn_nonConcaveDerivUtilityDeriv hx.le hy.le hxy
+    StrictConcaveOn ℝ (Set.Ici 0) nonConcaveDerivUtility :=
+  StrictAntiOn.strictConcaveOn_of_deriv (convex_Ici 0)
+    (fun x hx => (hasDerivAt_nonConcaveDerivUtility hx).continuousAt.continuousWithinAt)
+    fun x hx y hy hxy => by
+      rw [interior_Ici] at hx hy
+      rw [(hasDerivAt_nonConcaveDerivUtility hx.le).deriv,
+        (hasDerivAt_nonConcaveDerivUtility hy.le).deriv]
+      exact strictAntiOn_nonConcaveDerivUtilityDeriv hx.le hy.le hxy
 
 theorem nonConcaveDerivUtility_strictMonoOn :
-    StrictMonoOn nonConcaveDerivUtility (Set.Ici 0) := by
-  have hcont : ContinuousOn nonConcaveDerivUtility (Set.Ici 0) := fun x hx =>
-    (hasDerivAt_nonConcaveDerivUtility hx).continuousAt.continuousWithinAt
-  refine strictMonoOn_of_deriv_pos (convex_Ici 0) hcont fun x hx => ?_
-  rw [interior_Ici] at hx
-  rw [(hasDerivAt_nonConcaveDerivUtility hx.le).deriv]
-  unfold nonConcaveDerivUtilityDeriv
-  have h1x : 0 < 1 + x := by linarith [Set.mem_Ioi.mp hx]
-  positivity
+    StrictMonoOn nonConcaveDerivUtility (Set.Ici 0) :=
+  strictMonoOn_of_deriv_pos (convex_Ici 0)
+    (fun x hx => (hasDerivAt_nonConcaveDerivUtility hx).continuousAt.continuousWithinAt)
+    fun x hx => by
+      rw [interior_Ici] at hx
+      rw [(hasDerivAt_nonConcaveDerivUtility hx.le).deriv]
+      unfold nonConcaveDerivUtilityDeriv
+      have : 0 < 1 + x := by linarith [Set.mem_Ioi.mp hx]
+      positivity
 
 theorem not_concaveOn_nonConcaveDerivUtilityDeriv :
     ¬ ConcaveOn ℝ (Set.Ici 0) nonConcaveDerivUtilityDeriv := by
@@ -560,28 +458,19 @@ theorem not_concaveOn_nonConcaveDerivUtilityDeriv :
   simp only [smul_eq_mul, nonConcaveDerivUtilityDeriv] at hmid
   norm_num at hmid
 
-private theorem continuousAt_nonConcaveDerivUtilityDeriv {t : ℝ} (ht : 0 ≤ t) :
-    ContinuousAt nonConcaveDerivUtilityDeriv t := by
-  have h1t : 1 + t ≠ 0 := by positivity
-  unfold nonConcaveDerivUtilityDeriv
-  fun_prop (disch := assumption)
-
 /-- Monopolist elastic Oligopoly Equilibrium on `[0, 9 / 7]` for `nonConcaveDerivUtility` and
 single-link linear latency `δ * t` (`0 < δ ≤ 1 / 8`). -/
-private theorem exists_elasticNonConcaveDeriv_oe {δ : ℝ} (hδ_pos : 0 < δ) (hδ_le8 : δ ≤ 1 / 8) :
+private theorem exists_elasticNonConcaveDeriv_oe {δ : ℝ} (hδ_nn : 0 ≤ δ) (hδ_le8 : δ ≤ 1 / 8) :
     ∃ p0 x0 : ℝ, 0 ≤ x0 ∧ x0 ≤ 9 / 7 ∧
       IsElasticOligopolyEquilibrium nonConcaveDerivUtilityDeriv (fun (_ : Fin 1) t => δ * t)
         (fun _ => p0) (fun _ => x0) := by
   let prof : ℝ → ℝ := fun t => t * (nonConcaveDerivUtilityDeriv t - δ * t)
-  have hprof_cont : ContinuousOn prof (Set.Icc 0 (9 / 7)) := fun t ht =>
-    ContinuousAt.continuousWithinAt <|
-      continuousAt_id.mul
-        ((continuousAt_nonConcaveDerivUtilityDeriv ht.1).sub
-          (continuousAt_const.mul continuousAt_id))
+  have hprof_cont : ContinuousOn prof (Set.Icc 0 (9 / 7)) := by
+    unfold prof nonConcaveDerivUtilityDeriv
+    fun_prop (disch := intro t ht; linarith [ht.1])
   obtain ⟨x0, hx0_mem, hx0_max⟩ :=
     isCompact_Icc.exists_isMaxOn ⟨(0 : ℝ), by norm_num, by norm_num⟩ hprof_cont
-  have hx0_global : ∀ t : ℝ, 0 ≤ t → prof t ≤ prof x0 := by
-    intro t ht
+  have hx0_global (t : ℝ) (ht : 0 ≤ t) : prof t ≤ prof x0 := by
     rcases le_or_gt t (9 / 7) with hle | hgt
     · exact hx0_max ⟨ht, hle⟩
     · have hgap : 81 / 256 - t * nonConcaveDerivUtilityDeriv t =
@@ -589,27 +478,19 @@ private theorem exists_elasticNonConcaveDeriv_oe {δ : ℝ} (hδ_pos : 0 < δ) (
         unfold nonConcaveDerivUtilityDeriv
         field_simp [show 1 + t ≠ 0 by positivity]
         ring
-      have h1 : t * nonConcaveDerivUtilityDeriv t ≤ 81 / 256 := by
-        rw [← sub_nonneg, hgap]
-        positivity
       have hcut : (9 / 7 : ℝ) * nonConcaveDerivUtilityDeriv (9 / 7) = 81 / 256 := by
         norm_num [nonConcaveDerivUtilityDeriv]
-      have h2 : δ * (9 / 7 : ℝ) ^ 2 ≤ δ * t ^ 2 :=
-        mul_le_mul_of_nonneg_left (by nlinarith) hδ_pos.le
-      have h3 : prof t ≤ prof (9 / 7) := by
-        dsimp only [prof]
-        nlinarith
-      exact h3.trans (hx0_max ⟨by norm_num, le_rfl⟩)
-  have hprof_pos : 0 < prof x0 := by
-    have h1 : prof 1 ≤ prof x0 := hx0_max ⟨by norm_num, by norm_num⟩
-    have hprof1 : 0 < prof 1 := by
+      have : 0 ≤ (7 * t - 9) ^ 2 / (256 * (1 + t) ^ 2) := by positivity
+      have : δ * (9 / 7 : ℝ) ^ 2 ≤ δ * t ^ 2 := by gcongr
+      exact (show prof t ≤ prof (9 / 7) by dsimp only [prof]; nlinarith).trans
+        (hx0_max ⟨by norm_num, le_rfl⟩)
+  have hprof_pos : 0 < prof x0 := lt_of_lt_of_le (b := prof 1) (by
       dsimp only [prof, nonConcaveDerivUtilityDeriv]
       norm_num at hδ_le8 ⊢
-      linarith
-    linarith
+      linarith)
+    (hx0_max ⟨by norm_num, by norm_num⟩)
   have hx0_pos : 0 < x0 := lt_of_le_of_ne hx0_mem.1 fun hz => by
-    rw [← hz] at hprof_pos
-    simp only [prof, zero_mul, lt_self_iff_false] at hprof_pos
+    simp [prof, ← hz] at hprof_pos
   let p0 : ℝ := nonConcaveDerivUtilityDeriv x0 - δ * x0
   have hp0_pos : 0 < p0 := pos_of_mul_pos_right hprof_pos hx0_pos.le
   refine ⟨p0, x0, hx0_mem.1, hx0_mem.2, fun _ => hp0_pos.le,
@@ -619,7 +500,7 @@ private theorem exists_elasticNonConcaveDeriv_oe {δ : ℝ} (hδ_pos : 0 < δ) (
   obtain rfl : i = 0 := Subsingleton.elim i 0
   rcases (hw'.1 0).eq_or_lt with hz | hx'pos
   · rw [← hz, mul_zero]
-    exact mul_nonneg hp0_pos.le hx0_pos.le
+    positivity
   · have heff := hw'.2.1 0 hx'pos
     simp only [Function.update_self, Fin.sum_univ_one] at heff
     have hglob := hx0_global (x' 0) hx'pos.le
@@ -641,50 +522,36 @@ theorem elasticNonConcaveDeriv_efficiency_lt {ε : ℝ} (hε : 0 < ε) :
         ε * elasticSocialSurplus nonConcaveDerivUtility (fun _ t => δ * t) xS := by
   let A : ℝ := 2 / ε + 1
   let δ : ℝ := min (1 / 8) (Real.exp (-16 * A))
-  have hδ_pos : 0 < δ := lt_min (by norm_num) (Real.exp_pos _)
-  have hδ_le8 : δ ≤ 1 / 8 := min_le_left _ _
-  have hδ_exp : δ ≤ Real.exp (-16 * A) := min_le_right _ _
-  have hlat : SmoothConvexLatencies (fun (_ : Fin 1) t => δ * t) (fun (_ : Fin 1) _ => δ) :=
-    SmoothConvexLatencies.linear fun _ => hδ_pos.le
-  obtain ⟨p0, x0, hx0_nn, hx0_le, hoe⟩ := exists_elasticNonConcaveDeriv_oe hδ_pos hδ_le8
+  have hδ_pos : 0 < δ := by positivity
+  have hlat := SmoothConvexLatencies.linear (Link := Fin 1) (a := fun _ => δ) fun _ => hδ_pos.le
+  obtain ⟨p0, x0, hx0_nn, hx0_le, hoe⟩ :=
+    exists_elasticNonConcaveDeriv_oe hδ_pos.le (min_le_left _ _)
   let g : ℝ → ℝ := fun y => nonConcaveDerivUtilityDeriv y - 2 * δ * y
-  have hg_cont : ContinuousOn g (Set.Icc 0 (2 / δ)) := fun t ht =>
-    ((continuousAt_nonConcaveDerivUtilityDeriv ht.1).sub
-      (continuousAt_const.mul continuousAt_id)).continuousWithinAt
-  have hg0 : 0 ≤ g 0 := by
-    dsimp only [g, nonConcaveDerivUtilityDeriv]
-    norm_num
   have hg_hi : g (2 / δ) ≤ 0 := by
-    have h2δ : (0 : ℝ) ≤ 2 / δ := by positivity
-    have hle : nonConcaveDerivUtilityDeriv (2 / δ) ≤ nonConcaveDerivUtilityDeriv 0 :=
-      (strictAntiOn_nonConcaveDerivUtilityDeriv.antitoneOn) le_rfl h2δ h2δ
-    have h0 : nonConcaveDerivUtilityDeriv 0 = 9 / 8 := by
-      unfold nonConcaveDerivUtilityDeriv
-      norm_num
-    have hmul : 2 * δ * (2 / δ) = 4 := by
-      rw [mul_assoc, mul_div_cancel₀ _ hδ_pos.ne']
-      norm_num
+    have hle := strictAntiOn_nonConcaveDerivUtilityDeriv.antitoneOn le_rfl
+      (Set.mem_Ici.mpr (by positivity : (0 : ℝ) ≤ 2 / δ)) (by positivity)
     dsimp only [g]
-    linarith
+    nlinarith [mul_div_cancel₀ (2 : ℝ) hδ_pos.ne',
+      show nonConcaveDerivUtilityDeriv 0 = 9 / 8 by norm_num [nonConcaveDerivUtilityDeriv]]
   obtain ⟨yS, hyS_mem, hyS_eq⟩ := isPreconnected_Icc.intermediate_value₂ (g := fun _ => (0 : ℝ))
-    ⟨by positivity, le_rfl⟩ ⟨le_rfl, by positivity⟩ hg_cont continuousOn_const hg_hi hg0
-  have hyS_kkt : nonConcaveDerivUtilityDeriv yS = δ * yS + yS * δ := by
-    dsimp only [g] at hyS_eq
-    linarith
+    ⟨by positivity, le_rfl⟩ ⟨le_rfl, by positivity⟩
+    (by
+      unfold g nonConcaveDerivUtilityDeriv
+      fun_prop (disch := intro t ht; linarith [ht.1]))
+    continuousOn_const hg_hi (by dsimp only [g, nonConcaveDerivUtilityDeriv]; norm_num)
+  have hyS_kkt : nonConcaveDerivUtilityDeriv yS = 2 * δ * yS := sub_eq_zero.mp hyS_eq
   have hyS_opt : IsElasticSocialOptimum nonConcaveDerivUtility
       (fun (_ : Fin 1) t => δ * t) (fun _ => yS) :=
     isElasticSocialOptimum_of_concave_kkt nonConcaveDerivUtility_strictConcaveOn.concaveOn
       (fun _ ht => hasDerivAt_nonConcaveDerivUtility ht) hlat (fun _ => hyS_mem.1)
-      (fun _ => by simpa [Fin.sum_univ_one] using hyS_kkt.le)
-      (fun _ _ => by simpa [Fin.sum_univ_one] using hyS_kkt.symm)
+      (fun _ => by simp only [Fin.sum_univ_one]; linarith)
+      (fun _ _ => by simp only [Fin.sum_univ_one]; linarith)
   have hSx0_lt : elasticSocialSurplus nonConcaveDerivUtility
       (fun (_ : Fin 1) t => δ * t) (fun _ => x0) < 2 := by
     simp only [elasticSocialSurplus, Fin.sum_univ_one]
-    have hu_le : nonConcaveDerivUtility x0 ≤ nonConcaveDerivUtility (9 / 7) :=
-      nonConcaveDerivUtility_strictMonoOn.monotoneOn hx0_nn (by norm_num) hx0_le
-    have hlog_le : Real.log (1 + 9 / 7 : ℝ) ≤ (1 + 9 / 7 : ℝ) - 1 :=
-      Real.log_le_sub_one_of_pos (by norm_num)
-    have hquad_nn : 0 ≤ δ * x0 * x0 := by positivity
+    have hu_le := nonConcaveDerivUtility_strictMonoOn.monotoneOn hx0_nn (by norm_num) hx0_le
+    have hlog_le := Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 1 + 9 / 7)
+    have : 0 ≤ δ * x0 * x0 := by positivity
     unfold nonConcaveDerivUtility at hu_le ⊢
     norm_num at hu_le hlog_le
     linarith
@@ -692,15 +559,14 @@ theorem elasticNonConcaveDeriv_efficiency_lt {ε : ℝ} (hε : 0 < ε) :
       elasticSocialSurplus nonConcaveDerivUtility
         (fun (_ : Fin 1) t => δ * t) (fun _ => yS) := by
     let yTest := Real.exp (8 * A)
-    have hy : 0 < yTest := Real.exp_pos _
     have hlog : 8 * A < Real.log (1 + yTest) := by
-      simpa only [yTest, Real.log_exp] using Real.log_lt_log hy (lt_one_add yTest)
-    have hcost : δ * yTest * yTest ≤ 1 := by real_log [hδ_exp, yTest]
-    apply lt_of_lt_of_le ?_ (hyS_opt.2 (fun _ => yTest) fun _ => hy.le)
+      simpa only [yTest, Real.log_exp] using Real.log_lt_log (Real.exp_pos _) (lt_one_add yTest)
+    have hcost : δ * yTest * yTest ≤ 1 := by
+      real_log [min_le_right (1 / 8) (Real.exp (-16 * A)), yTest]
+    apply lt_of_lt_of_le ?_ (hyS_opt.2 (fun _ => yTest) fun _ => (Real.exp_pos _).le)
     simp only [elasticSocialSurplus, Fin.sum_univ_one, nonConcaveDerivUtility]
-    have hinv := inv_lt_one_of_one_lt₀ (lt_add_of_pos_right 1 hy)
     dsimp only [A] at hlog
-    linarith
+    linarith [inv_lt_one_of_one_lt₀ (lt_add_of_pos_right 1 (Real.exp_pos (8 * A)))]
   exact ⟨δ, hδ_pos, fun _ => p0, fun _ => x0, fun _ => yS, hlat, hoe, hyS_opt,
     (div_pos two_pos hε).trans hSyS_gt, hSx0_lt.trans ((div_lt_iff₀' hε).mp hSyS_gt)⟩
 
@@ -746,31 +612,14 @@ private theorem serialPosBase_pathLatency_one (m : ℕ) (u : ℝ) :
       (1 - 3 / ((m : ℝ) + 4)) + u / ((m : ℝ) + 4) := by
   simp [serialPathLatency, SerialPosBaseLink, serialPosBaseLatency]
 
-private theorem serialPosBase_pathPrice_zero (m : ℕ) :
-    serialPathPrice (serialPosBasePrice m) 0 =
-      ((m : ℝ) + 4) * (((m : ℝ) + 4) - 1) / (((m : ℝ) + 4) ^ 2 + 2) := by
-  have hk : ((m : ℝ) + 4) ≠ 0 := by positivity
-  simp only [serialPathPrice, SerialPosBaseLink, ↓reduceIte, serialPosBasePrice,
-    Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
-  push_cast
-  field_simp [hk]
-
-private theorem serialPosBase_pathPrice_one (m : ℕ) :
-    serialPathPrice (serialPosBasePrice m) 1 =
-      (((m : ℝ) + 4) ^ 2 - ((m : ℝ) + 4) + 3) /
-        (((m : ℝ) + 4) * (((m : ℝ) + 4) ^ 2 + 2)) := by
-  simp [serialPathPrice, SerialPosBaseLink, serialPosBasePrice]
-
 /-- `(serialPosBasePrice m, serialPosBaseFlow m)` is a full-demand strict oligopoly equilibrium
 (`IsStrongSerialOligopolyEquilibrium`) for every `m : ℕ` despite `l₁(0) > 0`. -/
 theorem serialPosBase_isStrongSerialOligopolyEquilibrium (m : ℕ) :
     IsStrongSerialOligopolyEquilibrium 1 1 (serialPosBaseLatency m)
       (serialPosBasePrice m) (serialPosBaseFlow m) := by
   set k : ℝ := (m : ℝ) + 4
-  have hk4 : 4 ≤ k := by
-    dsimp only [k]
-    linarith [Nat.cast_nonneg (α := ℝ) m]
-  have hk_pos : 0 < k := by linarith
+  have hk4 : 4 ≤ k := by linarith [Nat.cast_nonneg (α := ℝ) m]
+  have hk_pos : 0 < k := by positivity
   have hk2_pos : 0 < k ^ 2 + 2 := by positivity
   refine isStrongSerialOligopolyEquilibrium_twoPath_affine (b := 1 - 3 / k) (c := k)
     (cStar := k * (k - 1) / (k ^ 2 + 2)) hk_pos (serialPosBase_pathLatency_zero m)
@@ -778,30 +627,28 @@ theorem serialPosBase_isStrongSerialOligopolyEquilibrium (m : ℕ) :
     (fun i _ => by
       rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
         simp only [serialPosBasePrice, ↓reduceIte, one_ne_zero]
-      · exact div_pos (by linarith) (mul_pos hk_pos hk2_pos)
-      · exact div_pos (by nlinarith) (mul_pos hk_pos hk2_pos))
-    (by
-      simp only [serialPosBaseFlow, ↓reduceIte]
-      exact div_nonneg (by linarith) hk2_pos.le)
-    (by
-      simp only [serialPosBaseFlow, one_ne_zero, ↓reduceIte]
-      exact div_nonneg (by nlinarith) hk2_pos.le)
+      · have : 0 < k - 1 := by linarith
+        positivity
+      · have : 0 < k ^ 2 - k + 3 := by nlinarith
+        positivity)
     (by
       simp only [serialPosBaseFlow, ↓reduceIte, one_ne_zero]
       field_simp [hk2_pos.ne']
       ring)
-    (serialPosBase_pathPrice_zero m)
     (by
-      rw [serialPosBase_pathPrice_one]
-      simp only [serialPosBaseFlow, one_ne_zero, ↓reduceIte]
+      simp only [serialPathPrice, SerialPosBaseLink, ↓reduceIte, serialPosBasePrice,
+        Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+      push_cast
+      dsimp only [k]
+      field_simp [hk_pos.ne', hk2_pos.ne'])
+    (by
+      simp only [serialPathPrice, SerialPosBaseLink, serialPosBasePrice, serialPosBaseFlow,
+        one_ne_zero, ↓reduceIte, Finset.sum_const, Finset.card_fin, one_nsmul]
       field_simp [hk_pos.ne', hk2_pos.ne']
       ring)
     ((div_le_one hk2_pos).mpr (by nlinarith)) fun i _ => by
       rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
-        simp only [serialPosBasePrice, serialPosBaseFlow, ↓reduceIte, one_ne_zero]
-      · change k * ((k - 1) / (k * (k ^ 2 + 2))) = (k - 1) / (k ^ 2 + 2)
-        field_simp [hk_pos.ne', hk2_pos.ne']
-      · change k * ((k ^ 2 - k + 3) / (k * (k ^ 2 + 2))) = (k ^ 2 - k + 3) / (k ^ 2 + 2)
+        simp only [serialPosBasePrice, serialPosBaseFlow, ↓reduceIte, one_ne_zero, k] <;>
         field_simp [hk_pos.ne', hk2_pos.ne']
 
 /-- **Unbounded parallel-serial strict OE inefficiency when `l_i(0) > 0`** ([OzdaglarSrikant2007],
@@ -820,61 +667,34 @@ theorem serialPosBase_efficiency_lt {ε : ℝ} (hε : 0 < ε) :
           serialTightnessOptFlow := by
   obtain ⟨m, hm⟩ := exists_nat_gt (4 / ε)
   set k : ℝ := (m : ℝ) + 4
-  have hk4 : 4 ≤ k := by
-    dsimp only [k]
-    linarith [Nat.cast_nonneg (α := ℝ) m]
-  have hk_pos : 0 < k := by linarith
+  have hk4 : 4 ≤ k := by linarith [Nat.cast_nonneg (α := ℝ) m]
+  have hk_pos : 0 < k := by positivity
   have hk2_pos : 0 < k ^ 2 + 2 := by positivity
   have hbase_pos : 0 < serialPosBaseLatency m 1 ⟨0, Nat.zero_lt_one⟩ 0 := by
-    simp only [serialPosBaseLatency, one_ne_zero, ↓reduceIte, zero_div, add_zero]
-    rw [sub_pos, div_lt_one hk_pos]
-    linarith
+    simp only [serialPosBaseLatency, one_ne_zero, ↓reduceIte, zero_div, add_zero, sub_pos]
+    exact (div_lt_one hk_pos).mpr (by linarith)
   obtain ⟨hopt, hopt_val⟩ := isSocialOptimum_unit_zero
     (latency := serialPathLatency (serialPosBaseLatency m)) (0 : Fin 2)
     (serialPosBase_pathLatency_zero m 1) fun i u hu => by
       rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
       · rw [serialPosBase_pathLatency_zero]
       · rw [serialPosBase_pathLatency_one]
-        have h1 : 0 ≤ 1 - 3 / k := sub_nonneg.mpr ((div_le_one hk_pos).mpr (by linarith))
-        have h2 : 0 ≤ u / k := div_nonneg hu hk_pos.le
-        linarith
+        linarith [sub_nonneg.mpr ((div_le_one hk_pos).mpr (by linarith : (3 : ℝ) ≤ k)),
+          div_nonneg hu hk_pos.le]
   have hsurp_le : socialSurplus 1 (serialPathLatency (serialPosBaseLatency m))
       (serialPosBaseFlow m) ≤ 4 / k := by
     simp only [socialSurplus, Fin.sum_univ_two, serialPosBaseFlow, ↓reduceIte, one_ne_zero,
       serialPosBase_pathLatency_zero, serialPosBase_pathLatency_one]
-    change (1 - 0) * ((k - 1) / (k ^ 2 + 2)) +
-      (1 - ((1 - 3 / k) + (k ^ 2 - k + 3) / (k ^ 2 + 2) / k)) *
-        ((k ^ 2 - k + 3) / (k ^ 2 + 2)) ≤ 4 / k
-    have hx0_le : (k - 1) / (k ^ 2 + 2) ≤ 1 / k := by
-      rw [div_le_div_iff₀ hk2_pos hk_pos]
-      nlinarith
-    have hx1_le1 : (k ^ 2 - k + 3) / (k ^ 2 + 2) ≤ 1 := by
-      rw [div_le_one hk2_pos]
-      linarith
-    have hx1_nn : 0 ≤ (k ^ 2 - k + 3) / (k ^ 2 + 2) := div_nonneg (by nlinarith) hk2_pos.le
-    have hterm1_le : (1 - ((1 - 3 / k) + (k ^ 2 - k + 3) / (k ^ 2 + 2) / k)) *
-        ((k ^ 2 - k + 3) / (k ^ 2 + 2)) ≤ 3 / k := by
-      have h1 : 1 - ((1 - 3 / k) + (k ^ 2 - k + 3) / (k ^ 2 + 2) / k) ≤ 3 / k := by
-        have hpos_div : 0 ≤ (k ^ 2 - k + 3) / (k ^ 2 + 2) / k := div_nonneg hx1_nn hk_pos.le
-        linarith
-      have h3k_nn : 0 ≤ 3 / k := by positivity
-      calc (1 - ((1 - 3 / k) + (k ^ 2 - k + 3) / (k ^ 2 + 2) / k)) *
-              ((k ^ 2 - k + 3) / (k ^ 2 + 2))
-          ≤ (3 / k) * ((k ^ 2 - k + 3) / (k ^ 2 + 2)) := mul_le_mul_of_nonneg_right h1 hx1_nn
-        _ ≤ (3 / k) * 1 := mul_le_mul_of_nonneg_left hx1_le1 h3k_nn
-        _ = 3 / k := mul_one _
-    have hsum_k : 1 / k + 3 / k = 4 / k := by ring
-    linarith
-  have hlt : 4 / k < ε := by
-    rw [div_lt_iff₀ hk_pos]
-    have h1 := (div_lt_iff₀ hε).mp hm
-    dsimp only [k]
-    nlinarith
+    set x1 : ℝ := (k ^ 2 - k + 3) / (k ^ 2 + 2)
+    have hx0 : (k - 1) / (k ^ 2 + 2) ≤ 1 / k := (div_le_div_iff₀ hk2_pos hk_pos).mpr (by nlinarith)
+    have hx1_nn : 0 ≤ x1 := div_nonneg (by nlinarith) hk2_pos.le
+    have hx1_le : x1 ≤ 1 := (div_le_one hk2_pos).mpr (by linarith)
+    nlinarith [div_nonneg hx1_nn hk_pos.le, div_nonneg (by norm_num : (0 : ℝ) ≤ 3) hk_pos.le,
+      show 1 / k + 3 / k = 4 / k by ring]
   refine ⟨m, hbase_pos, serialPosBase_isStrongSerialOligopolyEquilibrium m, hopt, ?_⟩
-  change socialSurplus 1 (serialPathLatency (serialPosBaseLatency m)) serialTightnessOptFlow = 1
-    at hopt_val
-  rw [hopt_val, mul_one]
-  linarith
+  rw [show socialSurplus 1 (serialPathLatency (serialPosBaseLatency m))
+      serialTightnessOptFlow = 1 from hopt_val, mul_one]
+  exact hsurp_le.trans_lt ((div_lt_iff₀ hk_pos).mpr (by nlinarith [(div_lt_iff₀ hε).mp hm]))
 
 end ParallelSerialPosBase
 

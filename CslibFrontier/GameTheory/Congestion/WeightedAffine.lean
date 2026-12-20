@@ -11,10 +11,8 @@ public import CslibFrontier.GameTheory.Congestion.Affine
 public import CslibFrontier.GameTheory.Congestion.Weighted
 public import CslibFrontier.GameTheory.Strategic.Nash
 public import Mathlib.Analysis.Real.Sqrt
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.NumberTheory.Real.GoldenRatio
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -117,45 +115,23 @@ namespace WeightedCongestionGame
 
 /-! ### Golden-ratio smoothness algebra -/
 
-private lemma sqrt_five_bounds : 2 < Real.sqrt 5 ∧ Real.sqrt 5 < 3 := by
-  refine ⟨Real.lt_sqrt_of_sq_lt (by norm_num), ?_⟩
-  rw [Real.sqrt_lt' (by norm_num)]
-  norm_num
-
 /-- Real smoothness inequality underlying Awerbuch–Azar–Epstein's `(3 + √5) / 2` bound:
 `x² + x y ≤ (5 + √5) / 4 * x² + (√5 - 1) / 4 * y²` for all real numbers `x` and `y`, with equality
 when `y = (1 + √5) / 2 * x`. -/
 theorem sq_add_mul_le_golden_smooth (x y : ℝ) :
     x ^ 2 + x * y ≤ (5 + Real.sqrt 5) / 4 * x ^ 2 + (Real.sqrt 5 - 1) / 4 * y ^ 2 := by
-  have hs5 : Real.sqrt 5 ^ 2 = 5 := Real.sq_sqrt (by norm_num)
+  have h1 : (1 : ℝ) < Real.sqrt 5 := by
+    linarith [show 1 < (1 + Real.sqrt 5) / 2 from Real.one_lt_goldenRatio]
+  have hsq : 0 ≤ (Real.sqrt 5 - 1) / 4 * ((Real.sqrt 5 + 1) / 2 * x - y) ^ 2 := by positivity
   have hid : (Real.sqrt 5 - 1) / 4 * ((Real.sqrt 5 + 1) / 2 * x - y) ^ 2 =
       (1 + Real.sqrt 5) / 4 * x ^ 2 - x * y + (Real.sqrt 5 - 1) / 4 * y ^ 2 := by
-    calc (Real.sqrt 5 - 1) / 4 * ((Real.sqrt 5 + 1) / 2 * x - y) ^ 2
-      _ = (Real.sqrt 5 ^ 2 - 1) * (Real.sqrt 5 + 1) / 16 * x ^ 2 -
-            (Real.sqrt 5 ^ 2 - 1) / 4 * x * y + (Real.sqrt 5 - 1) / 4 * y ^ 2 := by ring
-      _ = (1 + Real.sqrt 5) / 4 * x ^ 2 - x * y + (Real.sqrt 5 - 1) / 4 * y ^ 2 := by
-            rw [hs5]; ring
-  linarith [mul_nonneg (by linarith [sqrt_five_bounds.1] : 0 ≤ (Real.sqrt 5 - 1) / 4)
-    (sq_nonneg ((Real.sqrt 5 + 1) / 2 * x - y))]
+    grind [Real.sq_sqrt (show (0 : ℝ) ≤ 5 by norm_num)]
+  linarith
 
 private lemma golden_smooth_ratio :
     ((5 + Real.sqrt 5) / 4) / (1 - (Real.sqrt 5 - 1) / 4) = (3 + Real.sqrt 5) / 2 := by
-  have hs5 : Real.sqrt 5 ^ 2 = 5 := Real.sq_sqrt (by norm_num)
-  rw [div_eq_iff (by linarith [sqrt_five_bounds.2])]
-  calc (5 + Real.sqrt 5) / 4
-    _ = (15 + 2 * Real.sqrt 5 - Real.sqrt 5 ^ 2) / 8 := by rw [hs5]; ring
-    _ = (3 + Real.sqrt 5) / 2 * (1 - (Real.sqrt 5 - 1) / 4) := by ring
-
-private lemma goldenRatio_identities {φ : ℝ} (hφ : φ = (1 + Real.sqrt 5) / 2) :
-    0 < φ ∧ φ ^ 2 = φ + 1 ∧ (3 + Real.sqrt 5) / 2 = φ ^ 2 := by
-  subst hφ
-  have hs5 : Real.sqrt 5 ^ 2 = 5 := Real.sq_sqrt (by norm_num)
-  have hgt2 : 2 < Real.sqrt 5 := sqrt_five_bounds.1
-  have hφ_sq : ((1 + Real.sqrt 5) / 2) ^ 2 = (1 + Real.sqrt 5) / 2 + 1 := by
-    calc ((1 + Real.sqrt 5) / 2) ^ 2
-      _ = (1 + 2 * Real.sqrt 5 + Real.sqrt 5 ^ 2) / 4 := by ring
-      _ = (1 + Real.sqrt 5) / 2 + 1 := by rw [hs5]; ring
-  exact ⟨by linarith, hφ_sq, by linarith⟩
+  rw [div_eq_iff (by linarith [show (1 + Real.sqrt 5) / 2 < 2 from Real.goldenRatio_lt_two])]
+  nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 5)]
 
 /-! ### Equilibrium inequalities, smoothness, and `(3 + √5) / 2` Price of Anarchy -/
 
@@ -173,7 +149,9 @@ theorem unitCost_update_le {a b : E → ℝ} (ha : ∀ e, 0 ≤ a e)
     W.unitCost i (Function.update s i a') ≤
       ∑ e ∈ W.resources i a', (a e * (W.load s e + W.weight i) + b e) := by
   simp only [unitCost, Function.update_self]
-  exact Finset.sum_le_sum fun e _ => by rw [hl]; nlinarith [ha e, W.load_update_le (s := s) hi a' e]
+  exact Finset.sum_le_sum fun e _ => by
+    rw [hl]
+    nlinarith [ha e, W.load_update_le (s := s) hi a' e]
 
 /-- **Equilibrium condition for weighted affine congestion games** ([Roughgarden2007Routing],
 §18.4.2, Lemma 18.24, Eq. (18.8), p. 476): at any pure Nash equilibrium `s` with `0 < weight i`,
@@ -188,16 +166,37 @@ theorem unitCost_le_of_isPureNash {a b : E → ℝ} (ha : ∀ e, 0 ≤ a e)
   simpa only [unitCost, hl] using hcost.trans (W.unitCost_update_le ha hl hi.le a')
 
 omit [DecidableEq ι] in
-/-- Sum-of-squares domination on a resource: for nonnegative weights,
-`∑_{i : e ∈ s'_i} (weight i)² ≤ (load s' e)²`. -/
-private lemma sum_sq_weight_le_sq_load (hw : ∀ i, 0 ≤ W.weight i) (s' : ∀ i, S i) (e : E) :
-    ∑ i with e ∈ W.resources i (s' i), W.weight i ^ 2 ≤ W.load s' e ^ 2 := by
-  calc ∑ i with e ∈ W.resources i (s' i), W.weight i ^ 2
-    _ ≤ ∑ i with e ∈ W.resources i (s' i), W.weight i * W.load s' e :=
-          Finset.sum_le_sum fun i hi => by
-            have hle : W.weight i ≤ W.load s' e := Finset.single_le_sum (fun j _ => hw j) hi
-            nlinarith [hw i]
-    _ = W.load s' e ^ 2 := by rw [← Finset.sum_mul, ← load, sq]
+private lemma sum_mul_sum_resources_of_subset {U : Finset E} (t : ∀ i, S i)
+    (ht : ∀ i, W.resources i (t i) ⊆ U) (w : ι → ℝ) (f : E → ℝ) :
+    ∑ i, w i * ∑ e ∈ W.resources i (t i), f e =
+      ∑ e ∈ U, (∑ i with e ∈ W.resources i (t i), w i) * f e := by
+  simp only [Finset.sum_mul, Finset.sum_filter, ite_mul, zero_mul, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun i _ => by rw [Finset.sum_ite_mem, Finset.inter_eq_right.2 (ht i)]
+
+private theorem sum_cost_update_le_finset {U : Finset E} {a b : E → ℝ} (ha : ∀ e, 0 ≤ a e)
+    (hl : ∀ e x, W.latency e x = a e * x + b e) (hw : ∀ i, 0 ≤ W.weight i)
+    {s s' : ∀ i, S i} (hU : ∀ i, W.resources i (s' i) ⊆ U) :
+    ∑ i, W.toCostGame.cost i (Function.update s i (s' i)) ≤
+      ∑ e ∈ U, (W.load s' e * W.latency e (W.load s' e) + a e * W.load s e * W.load s' e) := by
+  calc ∑ i, W.toCostGame.cost i (Function.update s i (s' i))
+      ≤ ∑ i, (W.weight i * ∑ e ∈ W.resources i (s' i), (a e * W.load s e + b e) +
+          W.weight i ^ 2 * ∑ e ∈ W.resources i (s' i), a e) :=
+        Finset.sum_le_sum fun i _ =>
+          (mul_le_mul_of_nonneg_left (W.unitCost_update_le ha hl (hw i) (s' i)) (hw i)).trans_eq
+            (by sum_ring)
+    _ = ∑ e ∈ U, (W.load s' e * (a e * W.load s e + b e) +
+          (∑ i with e ∈ W.resources i (s' i), W.weight i ^ 2) * a e) := by
+        rw [Finset.sum_add_distrib, W.sum_mul_sum_resources_of_subset s' hU W.weight,
+          W.sum_mul_sum_resources_of_subset s' hU (fun i => W.weight i ^ 2),
+          ← Finset.sum_add_distrib]
+        rfl
+    _ ≤ ∑ e ∈ U, (W.load s' e * W.latency e (W.load s' e) + a e * W.load s e * W.load s' e) :=
+        Finset.sum_le_sum fun e _ => by
+          have hsq : ∑ i with e ∈ W.resources i (s' i), W.weight i ^ 2 ≤ W.load s' e ^ 2 :=
+            Finset.sum_sq_le_sq_sum_of_nonneg fun i _ => hw i
+          rw [hl]
+          nlinarith [mul_le_mul_of_nonneg_left hsq (ha e)]
 
 /-- **Deviation-sum inequality** underlying Lemma 18.25: for arbitrary profiles `s` and `s'`,
 `∑ i, cost i (update s i (s' i)) ≤ socialCost s' + ∑ e, a e * load s e * load s' e`. -/
@@ -205,30 +204,9 @@ theorem sum_cost_update_le_socialCost_add [Fintype E] {a b : E → ℝ} (ha : �
     (hl : ∀ e x, W.latency e x = a e * x + b e) (hw : ∀ i, 0 ≤ W.weight i)
     (s s' : ∀ i, S i) :
     ∑ i, W.toCostGame.cost i (Function.update s i (s' i)) ≤
-      W.toCostGame.socialCost s' + ∑ e, a e * W.load s e * W.load s' e := by
-  have hdev (i : ι) : W.toCostGame.cost i (Function.update s i (s' i)) ≤
-      (W.weight i * ∑ e ∈ W.resources i (s' i), (a e * W.load s e + b e)) +
-        ∑ e ∈ W.resources i (s' i), a e * W.weight i ^ 2 := by
-    refine (mul_le_mul_of_nonneg_left (W.unitCost_update_le ha hl (hw i) (s' i)) (hw i)).trans_eq
-      (by sum_ring)
-  have hexch_sq : (∑ i, ∑ e ∈ W.resources i (s' i), a e * W.weight i ^ 2) =
-      ∑ e, a e * ∑ i with e ∈ W.resources i (s' i), W.weight i ^ 2 := by
-    simp_rw [Finset.mul_sum, Finset.sum_filter]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun i _ => by rw [Finset.sum_ite_mem, Finset.univ_inter]
-  calc ∑ i, W.toCostGame.cost i (Function.update s i (s' i))
-    _ ≤ (∑ i, W.weight i * ∑ e ∈ W.resources i (s' i), (a e * W.load s e + b e)) +
-          ∑ i, ∑ e ∈ W.resources i (s' i), a e * W.weight i ^ 2 := by
-          rw [← Finset.sum_add_distrib]
-          exact Finset.sum_le_sum fun i _ => hdev i
-    _ = (∑ e, W.load s' e * (a e * W.load s e + b e)) +
-          ∑ e, a e * ∑ i with e ∈ W.resources i (s' i), W.weight i ^ 2 := by
-          rw [W.sum_weight_mul_sum_resources s' (fun e => a e * W.load s e + b e), hexch_sq]
-    _ ≤ (∑ e, W.load s' e * (a e * W.load s e + b e)) + ∑ e, a e * W.load s' e ^ 2 :=
-          add_le_add_right (Finset.sum_le_sum fun e _ =>
-            mul_le_mul_of_nonneg_left (W.sum_sq_weight_le_sq_load hw s' e) (ha e)) _
-    _ = W.toCostGame.socialCost s' + ∑ e, a e * W.load s e * W.load s' e := by
-          sum_ring [W.socialCost_toCostGame s', hl]
+      W.toCostGame.socialCost s' + ∑ e, a e * W.load s e * W.load s' e :=
+  (W.sum_cost_update_le_finset ha hl hw fun _ => Finset.subset_univ _).trans_eq
+    (by rw [Finset.sum_add_distrib, W.socialCost_toCostGame])
 
 /-- **Equilibrium inequality for weighted affine congestion games** ([Roughgarden2007Routing],
 §18.4.2, Lemma 18.25, Eq. (18.9), pp. 476–477): at any pure Nash equilibrium `s`,
@@ -241,31 +219,35 @@ theorem socialCost_le_add_sum_mul_load_of_isPureNash [Fintype E] {a b : E → �
   (Finset.sum_le_sum fun i _ => hs i (s' i)).trans
     (W.sum_cost_update_le_socialCost_add ha hl hw s s')
 
-variable [Finite E]
-
 /-- Weighted atomic congestion games with nonnegative weights and nonnegative affine latencies are
 **`((5 + √5) / 4, (√5 - 1) / 4)`-smooth**. -/
 theorem isSmooth_of_hasAffineLatencies (h : W.HasAffineLatencies) (hw : ∀ i, 0 ≤ W.weight i) :
     W.toCostGame.IsSmooth ((5 + Real.sqrt 5) / 4) ((Real.sqrt 5 - 1) / 4) := by
-  have := Fintype.ofFinite E
   obtain ⟨a, b, ha, hb, hl⟩ := h
-  have hgt2 : 2 < Real.sqrt 5 := sqrt_five_bounds.1
+  have h1 : (1 : ℝ) < Real.sqrt 5 := by
+    linarith [show 1 < (1 + Real.sqrt 5) / 2 from Real.one_lt_goldenRatio]
   intro s s'
+  let U := Finset.univ.biUnion fun i => W.resources i (s i) ∪ W.resources i (s' i)
+  have hsU (i) : W.resources i (s i) ⊆ U := fun _ h =>
+    Finset.mem_biUnion.2 ⟨i, Finset.mem_univ i, Finset.mem_union_left _ h⟩
+  have hs'U (i) : W.resources i (s' i) ⊆ U := fun _ h =>
+    Finset.mem_biUnion.2 ⟨i, Finset.mem_univ i, Finset.mem_union_right _ h⟩
   calc ∑ i, W.toCostGame.cost i (Function.update s i (s' i))
-    _ ≤ W.toCostGame.socialCost s' + ∑ e, a e * W.load s e * W.load s' e :=
-          W.sum_cost_update_le_socialCost_add ha hl hw s s'
-    _ = ∑ e, (a e * (W.load s' e ^ 2 + W.load s' e * W.load s e) + b e * W.load s' e) := by
-          sum_ring [W.socialCost_toCostGame s', hl]
-    _ ≤ ∑ e, ((5 + Real.sqrt 5) / 4 * (W.load s' e * W.latency e (W.load s' e)) +
-            (Real.sqrt 5 - 1) / 4 * (W.load s e * W.latency e (W.load s e))) :=
-          Finset.sum_le_sum fun e _ => by
-            rw [hl, hl]
-            nlinarith [mul_le_mul_of_nonneg_left
-              (sq_add_mul_le_golden_smooth (W.load s' e) (W.load s e)) (ha e),
-              mul_nonneg (hb e) (W.load_nonneg hw s' e), mul_nonneg (hb e) (W.load_nonneg hw s e)]
+      ≤ ∑ e ∈ U, (W.load s' e * W.latency e (W.load s' e) + a e * W.load s e * W.load s' e) :=
+        W.sum_cost_update_le_finset ha hl hw hs'U
+    _ ≤ ∑ e ∈ U, ((5 + Real.sqrt 5) / 4 * (W.load s' e * W.latency e (W.load s' e)) +
+          (Real.sqrt 5 - 1) / 4 * (W.load s e * W.latency e (W.load s e))) :=
+        Finset.sum_le_sum fun e _ => by
+          rw [hl, hl]
+          nlinarith [mul_le_mul_of_nonneg_left
+            (sq_add_mul_le_golden_smooth (W.load s' e) (W.load s e)) (ha e),
+            mul_nonneg (hb e) (W.load_nonneg hw s' e), mul_nonneg (hb e) (W.load_nonneg hw s e)]
     _ = (5 + Real.sqrt 5) / 4 * W.toCostGame.socialCost s' +
           (Real.sqrt 5 - 1) / 4 * W.toCostGame.socialCost s := by
-          sum_ring [W.socialCost_toCostGame s', W.socialCost_toCostGame s]
+        rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
+        simpa only [CostGame.socialCost, toCostGame_cost, unitCost, load] using congrArg₂ (· + ·)
+          (congrArg _ (W.sum_mul_sum_resources_of_subset s' hs'U W.weight _).symm)
+          (congrArg _ (W.sum_mul_sum_resources_of_subset s hsU W.weight _).symm)
 
 /-- **Awerbuch–Azar–Epstein theorem: pure Price of Anarchy at most `(3 + √5) / 2`**
 ([AwerbuchAzarEpstein2005]; [Roughgarden2007Routing], §18.4.2, Theorem 18.23, pp. 476–477). -/
@@ -274,7 +256,7 @@ theorem socialCost_le_of_isPureNash (h : W.HasAffineLatencies) (hw : ∀ i, 0 �
     W.toCostGame.socialCost s ≤ (3 + Real.sqrt 5) / 2 * W.toCostGame.socialCost s' := by
   simpa only [golden_smooth_ratio] using
     (W.isSmooth_of_hasAffineLatencies h hw).socialCost_le_of_isPureNash
-      (by linarith [sqrt_five_bounds.2]) hs s'
+      (by linarith [show (1 + Real.sqrt 5) / 2 < 2 from Real.goldenRatio_lt_two]) hs s'
 
 /-- **Robust Price of Anarchy at most `(3 + √5) / 2` for coarse correlated equilibria**
 ([AwerbuchAzarEpstein2005]; [Roughgarden2015], Theorem 3.2). -/
@@ -285,7 +267,7 @@ theorem expected_socialCost_le (h : W.HasAffineLatencies) (hw : ∀ i, 0 ≤ W.w
       (3 + Real.sqrt 5) / 2 * W.toCostGame.socialCost s' := by
   simpa only [golden_smooth_ratio] using
     (W.isSmooth_of_hasAffineLatencies h hw).expected_socialCost_le
-      (by linarith [sqrt_five_bounds.2]) hσ s'
+      (by linarith [show (1 + Real.sqrt 5) / 2 < 2 from Real.goldenRatio_lt_two]) hσ s'
 
 /-- **Mixed Nash Price of Anarchy at most `(3 + √5) / 2`** ([AwerbuchAzarEpstein2005]). -/
 theorem expected_socialCost_le_of_isMixedNash [∀ i, Fintype (S i)] (h : W.HasAffineLatencies)
@@ -370,25 +352,17 @@ theorem aaeTriangleGame_weighted_golden :
       (aaeTriangleGame φ 1).toCostGame.socialCost (fun _ => false) =
         (3 + Real.sqrt 5) / 2 * (aaeTriangleGame φ 1).toCostGame.socialCost (fun _ => true) := by
   intro φ
-  obtain ⟨hφ_pos, hφ_sq, hgolden⟩ := goldenRatio_identities (φ := φ) rfl
-  have htrue : (aaeTriangleGame φ 1).toCostGame.socialCost (fun _ => true) = 2 * φ ^ 2 + 2 := by
-    simp only [CostGame.socialCost, Fin.sum_univ_four, toCostGame_cost, unitCost,
-      aaeTriangleLoad_eq]
-    norm_num [aaeTriangleGame, aaeTrianglePaths, Fin.isValue]
-    ring
-  refine ⟨fun i a => ?_, htrue ▸ by positivity, ?_⟩
-  · fin_cases i <;> cases a <;> simp only [toCostGame_cost, unitCost, aaeTriangleLoad_eq] <;>
-      norm_num [aaeTriangleGame, aaeTrianglePaths, Function.update, Fin.isValue] <;>
-      nlinarith [hφ_sq, hφ_pos]
-  · calc (aaeTriangleGame φ 1).toCostGame.socialCost (fun _ => false)
-      _ = 2 * φ * (φ + (φ + 1)) + 2 * (φ + 1) := by
-            simp only [CostGame.socialCost, Fin.sum_univ_four, toCostGame_cost, unitCost,
-              aaeTriangleLoad_eq]
-            norm_num [aaeTriangleGame, aaeTrianglePaths, Fin.isValue]
-            ring
-      _ = (3 + Real.sqrt 5) / 2 * (aaeTriangleGame φ 1).toCostGame.socialCost (fun _ => true) := by
-            rw [htrue, hgolden]
-            nlinarith [hφ_sq]
+  have hsc (b : Bool) : (aaeTriangleGame φ 1).toCostGame.socialCost (fun _ => b) =
+      if b then 2 * φ ^ 2 + 2 else 4 * φ ^ 2 + 4 * φ + 2 := by
+    cases b <;>
+      simp only [CostGame.socialCost, Fin.sum_univ_four, toCostGame_cost, unitCost,
+        aaeTriangleLoad_eq] <;>
+      norm_num [aaeTriangleGame, aaeTrianglePaths, Fin.isValue] <;> ring
+  refine ⟨fun i a => ?_, by simp only [hsc, ↓reduceIte]; positivity,
+    by simp only [hsc, ↓reduceIte]; grind [Real.goldenRatio_sq]⟩
+  fin_cases i <;> cases a <;> simp only [toCostGame_cost, unitCost, aaeTriangleLoad_eq] <;>
+    norm_num [aaeTriangleGame, aaeTrianglePaths, Function.update, Fin.isValue] <;>
+    nlinarith [Real.goldenRatio_pos, Real.goldenRatio_sq]
 
 /-- Resource sets of a **three-player** weighted game attaining `(3 + √5) / 2`
 ([Roughgarden2007Routing], Exercise 18.2(b), p. 484). -/
@@ -410,37 +384,29 @@ theorem exists_three_player_socialCost_eq_golden_mul :
       W.HasAffineLatencies ∧ (∀ i, 0 < W.weight i) ∧ W.toCostGame.IsPureNash s ∧
         0 < W.toCostGame.socialCost s' ∧
         W.toCostGame.socialCost s = (3 + Real.sqrt 5) / 2 * W.toCostGame.socialCost s' := by
-  let φ := (1 + Real.sqrt 5) / 2
-  obtain ⟨hφ_pos, hφ_sq, hgolden⟩ := goldenRatio_identities (φ := φ) rfl
+  let φ := Real.goldenRatio
   let W : WeightedCongestionGame (Fin 3) (fun _ => Bool) (Fin 4) :=
-    { resources := threePlayerGoldenPaths
-      weight := fun i => if i = 0 then 1 else φ
-      latency := fun _ x => x }
+    ⟨threePlayerGoldenPaths, fun i => if i = 0 then 1 else φ, fun _ x => x⟩
   have hload (t : Fin 3 → Bool) (e : Fin 4) :
       W.load t e = (if e ∈ threePlayerGoldenPaths 0 (t 0) then 1 else 0) +
         (if e ∈ threePlayerGoldenPaths 1 (t 1) then φ else 0) +
         (if e ∈ threePlayerGoldenPaths 2 (t 2) then φ else 0) := by
     rw [load, Finset.sum_filter, Fin.sum_univ_three]
     norm_num [W, Fin.isValue]
-  have htrue : W.toCostGame.socialCost (fun _ => true) = 2 + 2 * φ ^ 2 := by
-    simp only [CostGame.socialCost, Fin.sum_univ_three, toCostGame_cost, unitCost, hload]
-    norm_num [W, threePlayerGoldenPaths, Fin.isValue]
-    ring
+  have hsc (b : Bool) : W.toCostGame.socialCost (fun _ => b) =
+      if b then 2 + 2 * φ ^ 2 else 4 * φ ^ 2 + 4 * φ + 2 := by
+    cases b <;>
+      simp only [CostGame.socialCost, Fin.sum_univ_three, toCostGame_cost, unitCost, hload] <;>
+      norm_num [W, threePlayerGoldenPaths, Fin.isValue] <;> ring
   refine ⟨W, fun _ => false, fun _ => true,
     ⟨fun _ => 1, fun _ => 0, fun _ => zero_le_one, fun _ => le_rfl, fun _ x => by simp [W]⟩,
-    fun i => by fin_cases i <;> simp [W, hφ_pos], fun i a => ?_,
-    htrue ▸ by positivity, ?_⟩
-  · fin_cases i <;> cases a <;> simp only [toCostGame_cost, unitCost, hload] <;>
-      norm_num [W, threePlayerGoldenPaths, Function.update, Fin.isValue] <;>
-      nlinarith [hφ_sq, hφ_pos]
-  · calc W.toCostGame.socialCost (fun _ => false)
-      _ = 2 * (1 + φ) + 2 * φ * (φ + (1 + φ)) := by
-            simp only [CostGame.socialCost, Fin.sum_univ_three, toCostGame_cost, unitCost, hload]
-            norm_num [W, threePlayerGoldenPaths, Fin.isValue]
-            ring
-      _ = (3 + Real.sqrt 5) / 2 * W.toCostGame.socialCost (fun _ => true) := by
-            rw [htrue, hgolden]
-            nlinarith [hφ_sq]
+    fun i => by
+      fin_cases i <;> dsimp [W, φ] <;> first | exact zero_lt_one | exact Real.goldenRatio_pos,
+    fun i a => ?_, by simp only [hsc, ↓reduceIte]; positivity,
+    by simp only [hsc, ↓reduceIte]; grind [Real.goldenRatio_sq]⟩
+  fin_cases i <;> cases a <;> simp only [toCostGame_cost, unitCost, hload] <;>
+    norm_num [W, threePlayerGoldenPaths, Function.update, Fin.isValue] <;>
+    nlinarith [Real.goldenRatio_pos, Real.goldenRatio_sq]
 
 end TightnessWitnesses
 
@@ -470,109 +436,64 @@ theorem twoPlayerRatio_le_twenty_one_tenths {w₀ w₁ : ℝ} (hw₀ : 0 ≤ w�
         3 / 4 * w₀ * (w₁ - 259 / 240 * w₀) ^ 2 + 17399 / 76800 * w₀ ^ 3 := by ring
   rw [hid]; positivity
 
-private lemma twoPlayer_linear_edge_le {w₀ w₁ : ℝ} (hw₀ : 0 ≤ w₀) (hw₀₁ : w₀ ≤ w₁)
-    (b'_0 b'_1 b_0 b_1 : Bool) :
-    let D := w₀ ^ 3 + w₀ ^ 2 * w₁ + w₁ ^ 3
-    let N := (w₀ + w₁) * (w₀ ^ 2 + w₀ * w₁ + w₁ ^ 2)
-    let Y₁ := w₁ * (w₀ ^ 2 + w₀ * w₁ + w₁ ^ 2)
-    let ld' := (if b'_0 then w₀ else 0) + (if b'_1 then w₁ else 0)
-    let ld := (if b_0 then w₀ else 0) + (if b_1 then w₁ else 0)
-    let ld0 := (if b'_0 then w₀ else 0) + (if b_1 then w₁ else 0)
-    let ld1 := (if b_0 then w₀ else 0) + (if b'_1 then w₁ else 0)
-    D * ld ^ 2 + D * (w₀ * ((if b'_0 then ld0 else 0) - (if b_0 then ld else 0))) +
-      Y₁ * (w₁ * ((if b'_1 then ld1 else 0) - (if b_1 then ld else 0))) ≤ N * ld' ^ 2 := by
-  intro D N Y₁ ld' ld ld0 ld1
-  set d := w₁ - w₀ with hd_def
-  have hd : 0 ≤ d := sub_nonneg.mpr hw₀₁
-  rw [← sub_nonneg]
-  dsimp only [D, N, Y₁, ld', ld, ld0, ld1]
-  rw [← sub_add_cancel w₁ w₀, ← hd_def]
-  cases b'_0 <;> cases b'_1 <;> cases b_0 <;> cases b_1 <;>
-    simp only [Bool.false_eq_true, ↓reduceIte] <;> ring_nf <;> positivity
-
-private lemma twoPlayer_const_edge_le {w₀ w₁ : ℝ} (hw₀ : 0 ≤ w₀) (hw₀₁ : w₀ ≤ w₁)
-    (b'_0 b'_1 b_0 b_1 : Bool) :
-    let D := w₀ ^ 3 + w₀ ^ 2 * w₁ + w₁ ^ 3
-    let N := (w₀ + w₁) * (w₀ ^ 2 + w₀ * w₁ + w₁ ^ 2)
-    let Y₁ := w₁ * (w₀ ^ 2 + w₀ * w₁ + w₁ ^ 2)
-    let ld' := (if b'_0 then w₀ else 0) + (if b'_1 then w₁ else 0)
-    let ld := (if b_0 then w₀ else 0) + (if b_1 then w₁ else 0)
-    D * ld + D * (w₀ * ((if b'_0 then 1 else 0) - (if b_0 then 1 else 0))) +
-      Y₁ * (w₁ * ((if b'_1 then 1 else 0) - (if b_1 then 1 else 0))) ≤ N * ld' := by
-  intro D N Y₁ ld' ld
-  set d := w₁ - w₀ with hd_def
-  have hd : 0 ≤ d := sub_nonneg.mpr hw₀₁
-  rw [← sub_nonneg]
-  dsimp only [D, N, Y₁, ld', ld]
-  rw [← sub_add_cancel w₁ w₀, ← hd_def]
-  cases b'_0 <;> cases b'_1 <;> cases b_0 <;> cases b_1 <;>
-    simp only [Bool.false_eq_true, ↓reduceIte] <;> ring_nf <;> positivity
-
 /-- **Exact two-player weighted affine Price of Anarchy upper bound**: for any two-player weighted
 congestion game on `Fin 2` with `0 ≤ weight 0 ≤ weight 1` and `0 < weight 1`, every pure Nash
 equilibrium `s` satisfies
 `socialCost s ≤ twoPlayerRatio (weight 0) (weight 1) * socialCost s'`. -/
 theorem socialCost_le_twoPlayerRatio_mul_of_isPureNash {S : Fin 2 → Type*} {E : Type*}
-    [DecidableEq E] [Finite E] (W : WeightedCongestionGame (Fin 2) S E)
+    [DecidableEq E] (W : WeightedCongestionGame (Fin 2) S E)
     (h : W.HasAffineLatencies) (hw₀ : 0 ≤ W.weight 0) (hw₀₁ : W.weight 0 ≤ W.weight 1)
     (hw₁ : 0 < W.weight 1) {s : ∀ i, S i} (hs : W.toCostGame.IsPureNash s) (s' : ∀ i, S i) :
     W.toCostGame.socialCost s ≤ twoPlayerRatio (W.weight 0) (W.weight 1) *
       W.toCostGame.socialCost s' := by
-  have := Fintype.ofFinite E
   obtain ⟨a, b, ha, hb, hl⟩ := h
-  let w₀ := W.weight 0
-  let w₁ := W.weight 1
-  let D := w₀ ^ 3 + w₀ ^ 2 * w₁ + w₁ ^ 3
-  let N := (w₀ + w₁) * (w₀ ^ 2 + w₀ * w₁ + w₁ ^ 2)
-  let Y₁ := w₁ * (w₀ ^ 2 + w₀ * w₁ + w₁ ^ 2)
-  have hD_pos : 0 < D := by dsimp [D, w₀, w₁]; positivity
-  have hY₁_nonneg : 0 ≤ Y₁ := by dsimp [Y₁, w₀, w₁]; positivity
-  have hload2 (t : ∀ i, S i) (e : E) :
-      W.load t e = (if decide (e ∈ W.resources 0 (t 0)) then w₀ else 0) +
-        (if decide (e ∈ W.resources 1 (t 1)) then w₁ else 0) := by
+  set w₀ := W.weight 0
+  set w₁ := W.weight 1
+  set D := w₀ ^ 3 + w₀ ^ 2 * w₁ + w₁ ^ 3
+  set N := (w₀ + w₁) * (w₀ ^ 2 + w₀ * w₁ + w₁ ^ 2)
+  set Y₁ := w₁ * (w₀ ^ 2 + w₀ * w₁ + w₁ ^ 2)
+  rw [twoPlayerRatio, div_mul_eq_mul_div, le_div_iff₀ (by positivity : 0 < D)]
+  suffices hsum : D * W.toCostGame.cost 0 (Function.update s 0 (s' 0)) +
+      Y₁ * W.toCostGame.cost 1 (Function.update s 1 (s' 1)) ≤
+      N * (W.toCostGame.cost 0 s' + W.toCostGame.cost 1 s') +
+        (Y₁ - D) * W.toCostGame.cost 1 s by
+    simp only [CostGame.socialCost, Fin.sum_univ_two]
+    linarith [mul_le_mul_of_nonneg_left (hs 0 (s' 0)) (by positivity : 0 ≤ D),
+      mul_le_mul_of_nonneg_left (hs 1 (s' 1)) (by positivity : 0 ≤ Y₁)]
+  let U := Finset.univ.biUnion fun i => W.resources i (s i) ∪ W.resources i (s' i)
+  have hcost (i : Fin 2) (t : ∀ j, S j) (ht : W.resources i (t i) ⊆ U) :
+      W.toCostGame.cost i t = ∑ e ∈ U, if decide (e ∈ W.resources i (t i)) then
+        (if i = 0 then w₀ else w₁) * W.latency e (W.load t e) else 0 := by
+    have hw_eq : W.weight i = if i = 0 then w₀ else w₁ := by fin_cases i <;> rfl
+    simp only [toCostGame_cost, unitCost, hw_eq, Finset.mul_sum, decide_eq_true_eq,
+      Finset.sum_ite_mem, Finset.inter_eq_right.2 ht]
+  have hsU (i) : W.resources i (s i) ⊆ U := fun _ h =>
+    Finset.mem_biUnion.2 ⟨i, Finset.mem_univ i, Finset.mem_union_left _ h⟩
+  have hs'U (i) : W.resources i (s' i) ⊆ U := fun _ h =>
+    Finset.mem_biUnion.2 ⟨i, Finset.mem_univ i, Finset.mem_union_right _ h⟩
+  rw [hcost 0 _ (by simpa using hs'U 0), hcost 1 _ (by simpa using hs'U 1),
+    hcost 0 s' (hs'U 0), hcost 1 s' (hs'U 1), hcost 1 s (hsU 1)]
+  simp only [mul_add, Finset.mul_sum, ← Finset.sum_add_distrib]
+  refine Finset.sum_le_sum fun e _ => ?_
+  have hload2 (t : ∀ i, S i) : W.load t e = (if decide (e ∈ W.resources 0 (t 0)) then w₀ else 0) +
+      (if decide (e ∈ W.resources 1 (t 1)) then w₁ else 0) := by
     simp [load, Finset.sum_filter, Fin.sum_univ_two, w₀, w₁]
-  have hcost_diff (i : Fin 2) (t' : S i) :
-      W.toCostGame.cost i (Function.update s i t') - W.toCostGame.cost i s =
-        W.weight i * ∑ e : E,
-          ((if decide (e ∈ W.resources i t') then
-              W.latency e (W.load (Function.update s i t') e) else 0) -
-            (if decide (e ∈ W.resources i (s i)) then W.latency e (W.load s e) else 0)) := by
-    simp only [toCostGame_cost, unitCost, Function.update_self, Finset.sum_sub_distrib,
-      decide_eq_true_eq, Finset.sum_ite_mem, Finset.univ_inter]
-    ring
-  have hpt (e : E) :
-      D * (W.load s e * W.latency e (W.load s e)) +
-          D * (w₀ * ((if decide (e ∈ W.resources 0 (s' 0)) then
-              W.latency e (W.load (Function.update s 0 (s' 0)) e) else 0) -
-            (if decide (e ∈ W.resources 0 (s 0)) then W.latency e (W.load s e) else 0))) +
-          Y₁ * (w₁ * ((if decide (e ∈ W.resources 1 (s' 1)) then
-              W.latency e (W.load (Function.update s 1 (s' 1)) e) else 0) -
-            (if decide (e ∈ W.resources 1 (s 1)) then W.latency e (W.load s e) else 0))) ≤
-        N * (W.load s' e * W.latency e (W.load s' e)) := by
-    rw [hl, hl, hl, hl, hload2 (Function.update s 0 (s' 0)) e,
-      hload2 (Function.update s 1 (s' 1)) e, hload2 s e, hload2 s' e]
-    simp only [Function.update_self, Function.update_of_ne (one_ne_zero : (1 : Fin 2) ≠ 0),
-      Function.update_of_ne (zero_ne_one : (0 : Fin 2) ≠ 1)]
-    generalize decide (e ∈ W.resources 0 (s' 0)) = b'_0,
-      decide (e ∈ W.resources 1 (s' 1)) = b'_1,
-      decide (e ∈ W.resources 0 (s 0)) = b_0,
-      decide (e ∈ W.resources 1 (s 1)) = b_1
-    have hlin :=
-      mul_le_mul_of_nonneg_left (twoPlayer_linear_edge_le hw₀ hw₀₁ b'_0 b'_1 b_0 b_1) (ha e)
-    have hcon :=
-      mul_le_mul_of_nonneg_left (twoPlayer_const_edge_le hw₀ hw₀₁ b'_0 b'_1 b_0 b_1) (hb e)
-    dsimp only [D, N, Y₁, w₀, w₁] at hlin hcon ⊢
-    cases b'_0 <;> cases b'_1 <;> cases b_0 <;> cases b_1 <;>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hlin hcon ⊢ <;>
-      (ring_nf at hlin hcon ⊢; linarith)
-  have hsum := Finset.sum_le_sum fun e (_ : e ∈ Finset.univ) => hpt e
-  simp only [Finset.sum_add_distrib, ← Finset.mul_sum] at hsum
-  rw [← W.socialCost_toCostGame s, ← W.socialCost_toCostGame s',
-    ← hcost_diff 0 (s' 0), ← hcost_diff 1 (s' 1)] at hsum
-  unfold twoPlayerRatio
-  rw [div_mul_eq_mul_div, le_div_iff₀ hD_pos]
-  linarith [mul_nonneg hD_pos.le (sub_nonneg.mpr (hs 0 (s' 0))),
-    mul_nonneg hY₁_nonneg (sub_nonneg.mpr (hs 1 (s' 1)))]
+  simp only [hl, hload2, Function.update_self, one_ne_zero, ↓reduceIte,
+    Function.update_of_ne (one_ne_zero : (1 : Fin 2) ≠ 0),
+    Function.update_of_ne (zero_ne_one : (0 : Fin 2) ≠ 1)]
+  have ⟨_, _⟩ : 0 ≤ a e ∧ 0 ≤ b e := ⟨ha e, hb e⟩
+  obtain ⟨d, hd, hw1⟩ : ∃ d ≥ 0, w₁ = w₀ + d := ⟨w₁ - w₀, sub_nonneg.mpr hw₀₁, by ring⟩
+  generalize a e = ae, b e = be at *
+  generalize decide (e ∈ W.resources 0 (s' 0)) = b'_0, decide (e ∈ W.resources 1 (s' 1)) = b'_1,
+    decide (e ∈ W.resources 0 (s 0)) = b_0, decide (e ∈ W.resources 1 (s 1)) = b_1
+  cases b'_0 <;> cases b'_1 <;> cases b_0 <;> cases b_1
+  all_goals
+    simp only [Bool.false_eq_true, ↓reduceIte, mul_zero, add_zero, zero_add]
+    rw [← sub_nonneg]
+    try dsimp only [D, N, Y₁]
+    try rw [hw1]
+    ring_nf
+    positivity
 
 /-- Resource sets of `twoPlayerTightGame`: player `0` chooses between `{0}` and `{1, 2}`, while
 player `1` chooses between `{1}` and `{0}`. -/
@@ -619,21 +540,18 @@ theorem exists_two_player_socialCost_eq_twoPlayerRatio_mul {w₀ w₁ : ℝ}
       (twoPlayerTightGame w₀ w₁).toCostGame.socialCost (fun _ => false) =
         twoPlayerRatio w₀ w₁ *
           (twoPlayerTightGame w₀ w₁).toCostGame.socialCost (fun _ => true) := by
-  have htrue : (twoPlayerTightGame w₀ w₁).toCostGame.socialCost (fun _ => true) =
-      w₀ ^ 3 + w₀ ^ 2 * w₁ + w₁ ^ 3 := by
-    simp only [CostGame.socialCost, Fin.sum_univ_two, toCostGame_cost, unitCost,
-      twoPlayerTightLoad_eq]
-    norm_num [twoPlayerTightGame, twoPlayerTightPaths, Fin.isValue]
-    ring
-  have hden_pos : 0 < w₀ ^ 3 + w₀ ^ 2 * w₁ + w₁ ^ 3 := by positivity
-  refine ⟨fun i a => ?_, htrue ▸ hden_pos, ?_⟩
+  have hsc (b : Bool) : (twoPlayerTightGame w₀ w₁).toCostGame.socialCost (fun _ => b) =
+      if b then w₀ ^ 3 + w₀ ^ 2 * w₁ + w₁ ^ 3
+      else (w₀ + w₁) * (w₀ ^ 2 + w₀ * w₁ + w₁ ^ 2) := by
+    cases b <;>
+      simp only [CostGame.socialCost, Fin.sum_univ_two, toCostGame_cost, unitCost,
+        twoPlayerTightLoad_eq] <;>
+      norm_num [twoPlayerTightGame, twoPlayerTightPaths, Fin.isValue] <;> ring
+  refine ⟨fun i a => ?_, by simp only [hsc, ↓reduceIte]; positivity, ?_⟩
   · fin_cases i <;> cases a <;> simp only [toCostGame_cost, unitCost, twoPlayerTightLoad_eq] <;>
       norm_num [twoPlayerTightGame, twoPlayerTightPaths, Function.update, Fin.isValue] <;> nlinarith
-  · rw [htrue, twoPlayerRatio, div_mul_cancel₀ _ hden_pos.ne']
-    simp only [CostGame.socialCost, Fin.sum_univ_two, toCostGame_cost, unitCost,
-      twoPlayerTightLoad_eq]
-    norm_num [twoPlayerTightGame, twoPlayerTightPaths, Fin.isValue]
-    ring
+  · simp only [hsc, Bool.false_eq_true, ↓reduceIte, twoPlayerRatio,
+      div_mul_cancel₀ _ (by positivity : w₀ ^ 3 + w₀ ^ 2 * w₁ + w₁ ^ 3 ≠ 0)]
 
 end TwoPlayersWeighted
 
@@ -646,28 +564,25 @@ namespace CongestionGame
 section TwoPlayersUnweighted
 
 variable {ι : Type*} {S : ι → Type*} {E : Type*} [Fintype ι] [DecidableEq ι] [DecidableEq E]
-  [Finite E] (C : CongestionGame ι S E)
+  (C : CongestionGame ι S E)
 
 /-- Every unweighted affine congestion game with at most two players is **`(2, 0)`-smooth**
 ([Roughgarden2007Routing], Exercise 18.2(c), p. 485). -/
 theorem isSmooth_two_zero_of_card_le_two (hcard : Fintype.card ι ≤ 2) (h : C.HasAffineLatencies) :
     C.toCostGame.IsSmooth 2 0 := by
-  have := Fintype.ofFinite E
   have hmono := HasAffineLatencies.monotone_latency h
   obtain ⟨a, b, ha, hb, hl⟩ := h
   intro s s'
-  calc ∑ i, C.toCostGame.cost i (Function.update s i (s' i))
-    _ ≤ ∑ i, ∑ e ∈ C.resources i (s' i), C.latency e 2 :=
-          Finset.sum_le_sum fun i _ => by
-            rw [toCostGame_cost, Function.update_self]
-            exact Finset.sum_le_sum fun e _ => hmono e ((Finset.card_le_univ _).trans hcard)
-    _ = ∑ e, (C.load s' e : ℝ) * C.latency e 2 := C.sum_sum_resources_eq_sum_load_mul s' _
-    _ ≤ ∑ e, 2 * ((C.load s' e : ℝ) * C.latency e (C.load s' e)) :=
-          Finset.sum_le_sum fun e _ => by
-            rw [hl, hl]
-            cast_nlinarith only [Nat.le_self_pow two_ne_zero (C.load s' e), ha e, hb e]
-    _ = 2 * C.toCostGame.socialCost s' + 0 * C.toCostGame.socialCost s := by
-          rw [C.socialCost_toCostGame s', Finset.mul_sum, zero_mul, add_zero]
+  rw [zero_mul, add_zero, CostGame.socialCost, Finset.mul_sum]
+  refine Finset.sum_le_sum fun i _ => ?_
+  rw [toCostGame_cost, toCostGame_cost, Function.update_self, Finset.mul_sum]
+  refine Finset.sum_le_sum fun e he => ?_
+  have h1 : (1 : ℝ) ≤ C.load s' e := by
+    exact_mod_cast Finset.card_pos.2 ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ i, he⟩⟩
+  have h2 : C.latency e (C.load (Function.update s i (s' i)) e) ≤ C.latency e 2 :=
+    hmono e ((Finset.card_le_univ _).trans hcard)
+  simp only [hl, Nat.cast_ofNat] at h2 ⊢
+  nlinarith [ha e, hb e]
 
 /-- **Unweighted two-player affine Price of Anarchy is at most `2`** ([Roughgarden2007Routing],
 Exercise 18.2(c), p. 485). -/
@@ -695,8 +610,7 @@ theorem exists_two_player_socialCost_eq_two_mul :
       C.HasAffineLatencies ∧ C.toCostGame.IsPureNash s ∧ 0 < C.toCostGame.socialCost s' ∧
         C.toCostGame.socialCost s = 2 * C.toCostGame.socialCost s' := by
   let W := WeightedCongestionGame.twoPlayerTightGame 1 1
-  let C := W.toUniformCongestionGame 1
-  have hto : C.toCostGame = W.toCostGame :=
+  have hto : (W.toUniformCongestionGame 1).toCostGame = W.toCostGame :=
     W.toCostGame_toUniformCongestionGame 1 fun i => by
       fin_cases i <;> simp [W, WeightedCongestionGame.twoPlayerTightGame]
   obtain ⟨hne, hpos, heq⟩ :=
@@ -704,11 +618,9 @@ theorem exists_two_player_socialCost_eq_two_mul :
       zero_lt_one zero_lt_one
   obtain ⟨a, b, ha, hb, hl⟩ :=
     WeightedCongestionGame.hasAffineLatencies_twoPlayerTightGame zero_le_one zero_le_one
-  exact ⟨C, fun _ => false, fun _ => true,
-    ⟨a, b, ha, hb, fun e k => by
-      simp [C, W, WeightedCongestionGame.toUniformCongestionGame, hl]⟩,
-    hto ▸ hne, hto ▸ hpos,
-    by rw [hto, heq, WeightedCongestionGame.twoPlayerRatio_self one_ne_zero]⟩
+  exact ⟨W.toUniformCongestionGame 1, fun _ => false, fun _ => true,
+    ⟨a, b, ha, hb, fun e k => by simp [W, WeightedCongestionGame.toUniformCongestionGame, hl]⟩,
+    hto ▸ hne, hto ▸ hpos, by rw [hto, heq, WeightedCongestionGame.twoPlayerRatio_self one_ne_zero]⟩
 
 end TwoPlayersUnweighted
 

@@ -349,14 +349,14 @@ theorem exists_reflTransGen_isPureNash_socialCost_le_harmonic_mul [DecidableEq �
 
 /-- **`(k, 0)`-smoothness of fair connection games** ([Roughgarden2015], Definition 2.1;
 [TardosWexler2007], Section 19.3). -/
-theorem isSmooth [DecidableEq ι] [Finite E] (hc : ∀ e, 0 ≤ G.edgeCost e) :
+theorem isSmooth [DecidableEq ι] (hc : ∀ e, 0 ≤ G.edgeCost e) :
     G.toCostGame.IsSmooth (Fintype.card ι) 0 :=
   CongestionGame.isSmooth_fairCostSharing _ _ hc
 
 /-- **Price of anarchy at most `k`** ([Roughgarden2015], Theorem 3.2; [TardosWexler2007],
 Section 19.3): every pure Nash equilibrium `s` of a `k`-player fair connection game with nonnegative
 edge costs satisfies `socialCost s ≤ k * socialCost s'` for every profile `s'`. -/
-theorem socialCost_le_card_mul_of_isPureNash [DecidableEq ι] [Finite E]
+theorem socialCost_le_card_mul_of_isPureNash [DecidableEq ι]
     (hc : ∀ e, 0 ≤ G.edgeCost e) {s : ∀ i, G.Path i} (hs : G.toCostGame.IsPureNash s)
     (s' : ∀ i, G.Path i) :
     G.toCostGame.socialCost s ≤ Fintype.card ι * G.toCostGame.socialCost s' :=
@@ -364,7 +364,7 @@ theorem socialCost_le_card_mul_of_isPureNash [DecidableEq ι] [Finite E]
 
 /-- **Price of anarchy at most `k` against centralized Steiner subnetworks**: every pure Nash
 equilibrium `s` costs at most `k * ∑ e ∈ F, edgeCost e` for every Steiner subnetwork `F`. -/
-theorem socialCost_le_card_mul_steinerCost_of_isPureNash [DecidableEq ι] [Finite E]
+theorem socialCost_le_card_mul_steinerCost_of_isPureNash [DecidableEq ι]
     (hc : ∀ e, 0 ≤ G.edgeCost e) {s : ∀ i, G.Path i} (hs : G.toCostGame.IsPureNash s)
     {F : Finset E} (hF : G.IsSteinerSubgraph F) :
     G.toCostGame.socialCost s ≤ Fintype.card ι * ∑ e ∈ F, G.edgeCost e := by
@@ -481,7 +481,7 @@ theorem exists_isPureNash_socialCost_le_harmonic_mul [Fintype ι] [DecidableEq �
   have := (G.terminalsConnected_iff_nonempty).1 hconn
   CongestionGame.exists_isPureNash_fairCostSharing_socialCost_le_harmonic_mul _ _ hc
 
-theorem socialCost_le_card_mul_of_isPureNash [Fintype ι] [DecidableEq ι] [DecidableEq V] [Finite V]
+theorem socialCost_le_card_mul_of_isPureNash [Fintype ι] [DecidableEq ι] [DecidableEq V]
     (hc : ∀ e, 0 ≤ G.edgeCost e) {s : ∀ i, G.Path i} (hs : G.toCostGame.IsPureNash s)
     (s' : ∀ i, G.Path i) :
     G.toCostGame.socialCost s ≤ Fintype.card ι * G.toCostGame.socialCost s' :=

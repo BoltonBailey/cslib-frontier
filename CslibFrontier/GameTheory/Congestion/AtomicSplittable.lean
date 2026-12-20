@@ -13,12 +13,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.Sum
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Tactic.SumRing
@@ -123,6 +118,7 @@ section Basic
 
 variable {K ι P E : Type*} [Fintype P] [DecidableEq E] (G : AtomicSplittableGame K ι P E)
 
+omit [DecidableEq E] in
 /-- A path flow `g : P → ℝ` is **feasible for player `i`** if it is nonnegative, vanishes on paths
 of commodities other than `playerCommodity i`, and routes total demand `rate i`. -/
 structure IsPlayerFeasible [DecidableEq K] (i : ι) (g : P → ℝ) : Prop where
@@ -133,6 +129,7 @@ structure IsPlayerFeasible [DecidableEq K] (i : ι) (g : P → ℝ) : Prop where
   /-- Total flow across player `i`'s commodity equals `rate i`. -/
   sum_eq : ∑ p with G.commodity p = G.playerCommodity i, g p = G.rate i
 
+omit [DecidableEq E] in
 /-- A flow profile `f : ι → P → ℝ` is **feasible** if each player's flow is feasible for that
 player. -/
 @[expose] def IsFeasible [DecidableEq K] (f : ι → P → ℝ) : Prop :=
@@ -170,6 +167,7 @@ own demand fractionally. -/
 @[expose] def IsOptimal [DecidableEq K] [Fintype ι] (f : ι → P → ℝ) : Prop :=
   G.IsFeasible f ∧ ∀ g, G.IsFeasible g → G.cost f ≤ G.cost g
 
+omit [Fintype P] [DecidableEq E] in
 /-- `G` has **affine latencies** if every resource latency has the form `a e * x + b e` with
 `a e, b e ≥ 0`. -/
 @[expose] def HasAffineLatencies : Prop :=
@@ -279,14 +277,12 @@ theorem isEquilibrium_iff_affine_vi [Fintype E] {a b : E → ℝ} (ha : ∀ e, 0
       ((∑ p with e ∈ G.resources p, g p) - G.playerEdgeFlow f i e)
     set Q := ∑ e, a e * ((∑ p with e ∈ G.resources p, g p) - G.playerEdgeFlow f i e) ^ 2
     have hQ : 0 ≤ Q := Finset.sum_nonneg fun e _ => mul_nonneg (ha e) (sq_nonneg _)
-    by_contra hneg
-    push Not at hneg
+    by_contra! hneg
     set t : ℝ := min 1 (-L / (2 * (Q + 1)))
     have ht0 : 0 < t := lt_min zero_lt_one (div_pos (by linarith) (by positivity))
-    have ht1 : t ≤ 1 := min_le_left _ _
-    have ht_ub : t ≤ -L / (2 * (Q + 1)) := min_le_right _ _
     let gt : P → ℝ := fun p => (1 - t) * f i p + t * g p
-    have hgt : G.IsPlayerFeasible i gt := isPlayerFeasible_convexCombo (hf i) hg ht0.le ht1
+    have hgt : G.IsPlayerFeasible i gt :=
+      isPlayerFeasible_convexCombo (hf i) hg ht0.le (min_le_left _ _)
     have hdiff_e (e : E) :
         G.playerEdgeFlow (Function.update f i gt) i e - G.playerEdgeFlow f i e =
           t * ((∑ p with e ∈ G.resources p, g p) - G.playerEdgeFlow f i e) := by
@@ -298,9 +294,7 @@ theorem isEquilibrium_iff_affine_vi [Fintype E] {a b : E → ℝ} (ha : ∀ e, 0
     have hquad : G.playerCost (Function.update f i gt) i - G.playerCost f i =
         t * L + t ^ 2 * Q := by
       sum_ring [hcost_diff, L, Q, hdiff_e]
-    have htQ : t * Q ≤ -L / 2 := by
-      have h1 : t * (2 * (Q + 1)) ≤ -L := (le_div_iff₀ (by positivity)).1 ht_ub
-      nlinarith
+    have h1 : t * (2 * (Q + 1)) ≤ -L := (le_div_iff₀ (by positivity)).1 (min_le_right _ _)
     nlinarith
   · have hquad := playerCost_update_sub_affine G hl f i g
     have hQ : 0 ≤ ∑ e, a e *
@@ -318,63 +312,53 @@ theorem isEquilibrium_cost_eq_of_hasAffineLatencies [Finite E] (haff : G.HasAffi
     G.cost f = G.cost g := by
   have := Fintype.ofFinite E
   obtain ⟨a, b, ha, -, hl⟩ := haff
-  have hvi_f := (isEquilibrium_iff_affine_vi ha hl).1 hf
-  have hvi_g := (isEquilibrium_iff_affine_vi ha hl).1 hg
-  let V (f₁ f₂ : ι → P → ℝ) : ℝ :=
-    ∑ i, ∑ e, (a e * G.edgeFlow f₁ e + b e + a e * G.playerEdgeFlow f₁ i e) *
+  let V (f₁ f₂ : ι → P → ℝ) := ∑ e, ∑ i,
+    (a e * G.edgeFlow f₁ e + b e + a e * G.playerEdgeFlow f₁ i e) *
       (G.playerEdgeFlow f₂ i e - G.playerEdgeFlow f₁ i e)
-  have hV_f : 0 ≤ V f g := Finset.sum_nonneg fun i _ => hvi_f.2 i (g i) (hvi_g.1 i)
-  have hV_g : 0 ≤ V g f := Finset.sum_nonneg fun i _ => hvi_g.2 i (f i) (hvi_f.1 i)
-  have hsum_zero :
-      ∑ p : E × ι, a p.1 * (G.playerEdgeFlow f p.2 p.1 - G.playerEdgeFlow g p.2 p.1) ^ 2 = 0 := by
-    have hexpand : V f g + V g f =
-        -(∑ e, a e * (G.edgeFlow f e - G.edgeFlow g e) ^ 2 +
-          ∑ p : E × ι, a p.1 * (G.playerEdgeFlow f p.2 p.1 - G.playerEdgeFlow g p.2 p.1) ^ 2) := by
-      rw [Fintype.sum_prod_type]
-      dsimp only [V]
-      rw [← Finset.sum_add_distrib]
-      simp_rw [← Finset.sum_add_distrib]
-      rw [Finset.sum_comm, ← Finset.sum_neg_distrib]
+  have hV {f₁ f₂} (h₁ : G.IsEquilibrium f₁) (h₂ : G.IsFeasible f₂) : 0 ≤ V f₁ f₂ := by
+    rw [show V f₁ f₂ = _ from Finset.sum_comm]
+    exact Finset.sum_nonneg fun i _ => ((isEquilibrium_iff_affine_vi ha hl).1 h₁).2 i (f₂ i) (h₂ i)
+  have hsum_neg : ∑ e, (a e * (G.edgeFlow f e - G.edgeFlow g e) ^ 2 +
+      ∑ i, a e * (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) ^ 2) ≤ 0 := by
+    have hcomb : V f g + V g f = -∑ e, (a e * (G.edgeFlow f e - G.edgeFlow g e) ^ 2 +
+        ∑ i, a e * (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) ^ 2) := by
+      rw [← Finset.sum_add_distrib, ← Finset.sum_neg_distrib]
       refine Finset.sum_congr rfl fun e _ => ?_
-      trans ∑ i, (-a e * (G.edgeFlow f e - G.edgeFlow g e) *
-          (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) -
-        a e * (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) ^ 2)
-      · exact Finset.sum_congr rfl fun i _ => by ring
-      · rw [Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_sub_distrib]
-        change -a e * (G.edgeFlow f e - G.edgeFlow g e) * (G.edgeFlow f e - G.edgeFlow g e) - _ = _
+      have hsq : a e * (G.edgeFlow f e - G.edgeFlow g e) ^ 2 =
+          ∑ i, a e * (G.edgeFlow f e - G.edgeFlow g e) *
+            (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) := by
+        rw [← Finset.mul_sum, Finset.sum_sub_distrib, ← edgeFlow, ← edgeFlow]
         ring
-    have he_nn : 0 ≤ ∑ e, a e * (G.edgeFlow f e - G.edgeFlow g e) ^ 2 :=
-      Finset.sum_nonneg fun e _ => mul_nonneg (ha e) (sq_nonneg _)
-    have hp_nn : 0 ≤ ∑ p : E × ι,
-        a p.1 * (G.playerEdgeFlow f p.2 p.1 - G.playerEdgeFlow g p.2 p.1) ^ 2 :=
-      Finset.sum_nonneg fun p _ => mul_nonneg (ha p.1) (sq_nonneg _)
-    linarith
-  have ha_cases (e : E) :
-      a e = 0 ∨ ∀ i, G.playerEdgeFlow f i e = G.playerEdgeFlow g i e :=
-    or_iff_not_imp_left.2 fun hne i =>
-      have hsq0 := congrFun ((Fintype.sum_eq_zero_iff_of_nonneg
-        fun p : E × ι => mul_nonneg (ha p.1) (sq_nonneg
-          (G.playerEdgeFlow f p.2 p.1 - G.playerEdgeFlow g p.2 p.1))).1 hsum_zero) (e, i)
-      eq_of_sub_eq_zero (sq_eq_zero_iff.1 ((mul_eq_zero.1 hsq0).resolve_left hne))
+      sum_ring [hsq]
+    linarith [hV hf hg.1, hV hg hf.1]
+  have ha_cases (e : E) : a e = 0 ∨ ∀ i, G.playerEdgeFlow f i e = G.playerEdgeFlow g i e := by
+    refine or_iff_not_imp_left.2 fun hne i => ?_
+    have hpe_nn (e' : E) (i' : ι) := mul_nonneg (ha e')
+      (sq_nonneg (G.playerEdgeFlow f i' e' - G.playerEdgeFlow g i' e'))
+    have h1 := Finset.single_le_sum (fun i' _ => hpe_nn e i') (Finset.mem_univ i)
+    have h2 := Finset.single_le_sum (fun e' _ => add_nonneg
+      (mul_nonneg (ha e') (sq_nonneg (G.edgeFlow f e' - G.edgeFlow g e')))
+      (Finset.sum_nonneg (s := Finset.univ) fun i' _ => hpe_nn e' i')) (Finset.mem_univ e)
+    have h0 : a e * (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) ^ 2 = 0 := by
+      nlinarith [mul_nonneg (ha e) (sq_nonneg (G.edgeFlow f e - G.edgeFlow g e)), hpe_nn e i]
+    exact eq_of_sub_eq_zero (sq_eq_zero_iff.1 ((mul_eq_zero.1 h0).resolve_left hne))
   have hV_b (f₁ f₂ : ι → P → ℝ)
       (hc : ∀ e, a e = 0 ∨ ∀ i, G.playerEdgeFlow f₁ i e = G.playerEdgeFlow f₂ i e) :
-      V f₁ f₂ = ∑ e, b e * (G.edgeFlow f₂ e - G.edgeFlow f₁ e) := by
-    dsimp only [V]
-    rw [Finset.sum_comm]
+      V f₁ f₂ = ∑ e, G.edgeFlow f₂ e * b e - ∑ e, G.edgeFlow f₁ e * b e := by
+    rw [← Finset.sum_sub_distrib]
     refine Finset.sum_congr rfl fun e _ => ?_
-    rcases hc e with ha0 | hpe
-    · simp [ha0, edgeFlow, Finset.mul_sum, Finset.sum_sub_distrib, mul_sub]
-    · simp [hpe, edgeFlow]
-  rw [G.cost_eq_sum_edgeFlow, G.cost_eq_sum_edgeFlow]
-  simp_rw [hl, mul_add, Finset.sum_add_distrib]
-  congr 1
-  · exact Finset.sum_congr rfl fun e _ =>
+    rcases hc e with h | h <;>
+      simp [h, edgeFlow, Finset.mul_sum, Finset.sum_sub_distrib, mul_sub, mul_comm]
+  have hVf := hV hf hg.1
+  have hVg := hV hg hf.1
+  rw [hV_b f g ha_cases] at hVf
+  rw [hV_b g f fun e => (ha_cases e).imp_right fun h i => (h i).symm] at hVg
+  simp only [G.cost_eq_sum_edgeFlow, hl, mul_add, Finset.sum_add_distrib]
+  have ha_eq : ∑ e, G.edgeFlow f e * (a e * G.edgeFlow f e) =
+      ∑ e, G.edgeFlow g e * (a e * G.edgeFlow g e) :=
+    Finset.sum_congr rfl fun e _ =>
       (ha_cases e).elim (fun h => by simp [h]) (fun h => by simp [h, edgeFlow])
-  · have h1 := hV_b f g ha_cases
-    have h2 := hV_b g f fun e => (ha_cases e).imp_right fun h i => (h i).symm
-    simp only [mul_sub, Finset.sum_sub_distrib] at h1 h2
-    have hb_eq : ∑ e, b e * G.edgeFlow f e = ∑ e, b e * G.edgeFlow g e := by linarith
-    simpa only [mul_comm] using hb_eq
+  linarith
 
 end AffineEquilibrium
 
@@ -418,27 +402,12 @@ variable [Fintype P]
 
 theorem isFeasible_splitFlow [DecidableEq K] {f : ι → P → ℝ} (hf : G.IsFeasible f) :
     (G.splitPlayer i₀).IsFeasible (splitFlow i₀ f) := by
-  intro j
-  cases j with
-  | inl b =>
-    refine ⟨fun p => div_nonneg ((hf i₀).nonneg p) zero_le_two,
+  rintro (b | j)
+  · refine ⟨fun p => div_nonneg ((hf i₀).nonneg p) zero_le_two,
       fun p hp => by dsimp only [splitFlow]; rw [(hf i₀).zero_of_ne p hp, zero_div], ?_⟩
-    have hfilt : (Finset.univ.filter fun p =>
-        (G.splitPlayer i₀).commodity p = (G.splitPlayer i₀).playerCommodity (.inl b)) =
-        (Finset.univ.filter fun p => G.commodity p = G.playerCommodity i₀) := by
-      refine Finset.ext fun p => ?_
-      rw [Finset.mem_filter, Finset.mem_filter]
-      rfl
-    change (∑ p ∈ Finset.univ.filter _, f i₀ p / 2) = G.rate i₀ / 2
-    rw [hfilt, ← Finset.sum_div, (hf i₀).sum_eq]
-  | inr j =>
-    refine ⟨(hf j.val).nonneg, (hf j.val).zero_of_ne, ?_⟩
-    have hfilt : (Finset.univ.filter fun p =>
-        (G.splitPlayer i₀).commodity p = (G.splitPlayer i₀).playerCommodity (.inr j)) =
-        (Finset.univ.filter fun p => G.commodity p = G.playerCommodity j.val) :=
-      Finset.ext fun p => by rw [Finset.mem_filter, Finset.mem_filter]; rfl
-    change (∑ p ∈ Finset.univ.filter _, f j.val p) = G.rate j.val
-    rw [hfilt, (hf j.val).sum_eq]
+    change (∑ p with G.commodity p = G.playerCommodity i₀, f i₀ p / 2) = G.rate i₀ / 2
+    rw [← Finset.sum_div, (hf i₀).sum_eq]
+  · exact ⟨(hf j.val).nonneg, (hf j.val).zero_of_ne, (hf j.val).sum_eq⟩
 
 theorem isFeasible_mergeFlow [DecidableEq K] [DecidableEq ι] {f' : SplitPlayer ι i₀ → P → ℝ}
     (hf' : (G.splitPlayer i₀).IsFeasible f') :
@@ -447,11 +416,11 @@ theorem isFeasible_mergeFlow [DecidableEq K] [DecidableEq ι] {f' : SplitPlayer 
   by_cases hi : i = i₀
   · subst hi
     refine ⟨fun p => by
-        simp only [mergeFlow, ↓reduceDIte]
-        exact add_nonneg ((hf' (.inl false)).nonneg p) ((hf' (.inl true)).nonneg p),
+        simpa [mergeFlow] using
+          add_nonneg ((hf' (.inl false)).nonneg p) ((hf' (.inl true)).nonneg p),
       fun p hp => by
-        simp only [mergeFlow, ↓reduceDIte]
-        rw [(hf' (.inl false)).zero_of_ne p hp, (hf' (.inl true)).zero_of_ne p hp, add_zero], ?_⟩
+        simp [mergeFlow, (hf' (.inl false)).zero_of_ne p hp,
+          (hf' (.inl true)).zero_of_ne p hp], ?_⟩
     simp only [mergeFlow, ↓reduceDIte, Finset.sum_add_distrib]
     have h1 : ∑ p with G.commodity p = G.playerCommodity i, f' (.inl false) p = G.rate i / 2 :=
       (hf' (.inl false)).sum_eq
@@ -460,85 +429,77 @@ theorem isFeasible_mergeFlow [DecidableEq K] [DecidableEq ι] {f' : SplitPlayer 
     linarith
   · refine ⟨fun p => by simpa [mergeFlow, hi] using (hf' (.inr ⟨i, hi⟩)).nonneg p,
       fun p hp => by simpa [mergeFlow, hi] using (hf' (.inr ⟨i, hi⟩)).zero_of_ne p hp, ?_⟩
-    have hsum : ∑ p with G.commodity p = G.playerCommodity i, mergeFlow i₀ f' i p =
-        ∑ p with G.commodity p = G.playerCommodity i, f' (.inr ⟨i, hi⟩) p :=
-      Finset.sum_congr rfl fun p _ => by simp [mergeFlow, hi]
-    rw [hsum]
-    exact (hf' (.inr ⟨i, hi⟩)).sum_eq
+    exact (Finset.sum_congr rfl fun p _ => by simp [mergeFlow, hi]).trans
+      (hf' (.inr ⟨i, hi⟩)).sum_eq
+
+omit [Fintype P] in
+private theorem sum_splitFlow [Fintype ι] [DecidableEq ι] (f : ι → P → ℝ) (p : P) :
+    ∑ j : SplitPlayer ι i₀, splitFlow i₀ f j p = ∑ i, f i p := by
+  rw [Fintype.sum_sum_type, Fintype.sum_bool, ← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)]
+  simp only [splitFlow, add_halves]
+  congr 1
+  exact (Finset.sum_subtype (Finset.univ.erase i₀) (p := (· ≠ i₀)) (fun _ => by simp)
+    (fun j => f j p)).symm
+
+omit [Fintype P] in
+private theorem sum_mergeFlow [Fintype ι] [DecidableEq ι] (f' : SplitPlayer ι i₀ → P → ℝ) (p : P) :
+    ∑ i, mergeFlow i₀ f' i p = ∑ j : SplitPlayer ι i₀, f' j p := by
+  rw [Fintype.sum_sum_type, Fintype.sum_bool, ← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)]
+  simp only [mergeFlow, ↓reduceDIte, add_comm]
+  congr 1
+  rw [Finset.sum_subtype (Finset.univ.erase i₀) (p := (· ≠ i₀)) (fun _ => by simp)]
+  exact Finset.sum_congr rfl fun j _ => by simp [j.property]
 
 variable [DecidableEq E]
 
 theorem edgeFlow_splitFlow [Fintype ι] [DecidableEq ι] (f : ι → P → ℝ) (e : E) :
     (G.splitPlayer i₀).edgeFlow (splitFlow i₀ f) e = G.edgeFlow f e := by
-  rw [edgeFlow, edgeFlow, Fintype.sum_sum_type, Fintype.sum_bool,
-    ← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)]
-  have h1 : (G.splitPlayer i₀).playerEdgeFlow (splitFlow i₀ f) (.inl true) e +
-      (G.splitPlayer i₀).playerEdgeFlow (splitFlow i₀ f) (.inl false) e =
-      G.playerEdgeFlow f i₀ e := by
-    have hfilt : (Finset.univ.filter fun p => e ∈ (G.splitPlayer i₀).resources p) =
-        (Finset.univ.filter fun p => e ∈ G.resources p) :=
-      Finset.ext fun p => by rw [Finset.mem_filter, Finset.mem_filter]; rfl
-    change (∑ p ∈ Finset.univ.filter _, f i₀ p / 2) +
-        (∑ p ∈ Finset.univ.filter _, f i₀ p / 2) =
-      ∑ p ∈ Finset.univ.filter _, f i₀ p
-    sum_ring [hfilt]
-  have h2 : ∑ j : {j : ι // j ≠ i₀},
-      (G.splitPlayer i₀).playerEdgeFlow (splitFlow i₀ f) (.inr j) e =
-      ∑ j ∈ Finset.univ.erase i₀, G.playerEdgeFlow f j e :=
-    (Finset.sum_subtype (Finset.univ.erase i₀) (p := (· ≠ i₀)) (fun _ => by simp)
-      (fun j => G.playerEdgeFlow f j e)).symm
-  rw [h1, h2]
+  simp only [edgeFlow, playerEdgeFlow]
+  change ∑ j, ∑ p with e ∈ G.resources p, splitFlow i₀ f j p = _
+  rw [Finset.sum_comm]
+  conv_rhs => rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun p _ => sum_splitFlow i₀ f p
 
 theorem edgeFlow_mergeFlow [Fintype ι] [DecidableEq ι] (f' : SplitPlayer ι i₀ → P → ℝ) (e : E) :
     G.edgeFlow (mergeFlow i₀ f') e = (G.splitPlayer i₀).edgeFlow f' e := by
-  rw [edgeFlow, edgeFlow, Fintype.sum_sum_type, Fintype.sum_bool,
-    ← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)]
-  have hfilt : (Finset.univ.filter fun p => e ∈ (G.splitPlayer i₀).resources p) =
-      (Finset.univ.filter fun p => e ∈ G.resources p) :=
-    Finset.ext fun p => by rw [Finset.mem_filter, Finset.mem_filter]; rfl
-  have h1 : G.playerEdgeFlow (mergeFlow i₀ f') i₀ e =
-      (G.splitPlayer i₀).playerEdgeFlow f' (.inl true) e +
-        (G.splitPlayer i₀).playerEdgeFlow f' (.inl false) e := by
-    change (∑ p ∈ Finset.univ.filter _, mergeFlow i₀ f' i₀ p) =
-      (∑ p ∈ Finset.univ.filter _, f' (.inl true) p) +
-      (∑ p ∈ Finset.univ.filter _, f' (.inl false) p)
-    sum_ring [hfilt, mergeFlow, ↓reduceDIte]
-  have h2 : ∑ j ∈ Finset.univ.erase i₀, G.playerEdgeFlow (mergeFlow i₀ f') j e =
-      ∑ j : {j : ι // j ≠ i₀}, (G.splitPlayer i₀).playerEdgeFlow f' (.inr j) e := by
-    rw [Finset.sum_subtype (Finset.univ.erase i₀) (p := (· ≠ i₀)) (fun _ => by simp)]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    change (∑ p ∈ Finset.univ.filter _, mergeFlow i₀ f' j.val p) =
-      ∑ p ∈ Finset.univ.filter _, f' (.inr j) p
-    rw [hfilt]
-    exact Finset.sum_congr rfl fun p _ => by simp [mergeFlow, j.property]
-  rw [h1, h2]
+  simp only [edgeFlow, playerEdgeFlow]
+  change _ = ∑ j, ∑ p with e ∈ G.resources p, f' j p
+  rw [Finset.sum_comm]
+  conv_rhs => rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun p _ => sum_mergeFlow i₀ f' p
 
-theorem cost_splitFlow [Fintype ι] [DecidableEq ι] [Finite E] (f : ι → P → ℝ) :
+theorem cost_splitFlow [Fintype ι] [DecidableEq ι] (f : ι → P → ℝ) :
     (G.splitPlayer i₀).cost (splitFlow i₀ f) = G.cost f := by
-  have := Fintype.ofFinite E
-  rw [(G.splitPlayer i₀).cost_eq_sum_edgeFlow, G.cost_eq_sum_edgeFlow]
-  exact Finset.sum_congr rfl fun e _ => by rw [G.edgeFlow_splitFlow i₀ f e]; rfl
+  simp only [cost, playerCost, pathLatency, G.edgeFlow_splitFlow i₀ f]
+  change ∑ j, ∑ p, splitFlow i₀ f j p * G.pathLatency f p = _
+  rw [Finset.sum_comm]
+  conv_rhs => rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun p _ => by
+    rw [← Finset.sum_mul, ← Finset.sum_mul, sum_splitFlow, pathLatency]
 
-theorem cost_mergeFlow [Fintype ι] [DecidableEq ι] [Finite E] (f' : SplitPlayer ι i₀ → P → ℝ) :
+theorem cost_mergeFlow [Fintype ι] [DecidableEq ι] (f' : SplitPlayer ι i₀ → P → ℝ) :
     G.cost (mergeFlow i₀ f') = (G.splitPlayer i₀).cost f' := by
-  have := Fintype.ofFinite E
-  rw [(G.splitPlayer i₀).cost_eq_sum_edgeFlow, G.cost_eq_sum_edgeFlow]
-  exact Finset.sum_congr rfl fun e _ => by rw [G.edgeFlow_mergeFlow i₀ f' e]; rfl
+  simp only [cost, playerCost, pathLatency, G.edgeFlow_mergeFlow i₀ f']
+  change ∑ i, ∑ p, mergeFlow i₀ f' i p * (G.splitPlayer i₀).pathLatency f' p = _
+  rw [Finset.sum_comm]
+  conv_rhs => rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun p _ => by
+    rw [← Finset.sum_mul, ← Finset.sum_mul, sum_mergeFlow, pathLatency]
 
 /-- **Splitting a player preserves optimal flows and optimal cost** ([Roughgarden2007Routing],
 Exercise 18.9, p. 486): `f` is socially optimal for `G` if and only if `splitFlow i₀ f` is socially
 optimal for `G.splitPlayer i₀` (with the exact same cost). -/
-theorem isOptimal_splitFlow_iff [DecidableEq K] [Fintype ι] [DecidableEq ι] [Finite E]
+theorem isOptimal_splitFlow_iff [DecidableEq K] [Fintype ι] [DecidableEq ι]
     {f : ι → P → ℝ} :
     G.IsOptimal f ↔ (G.splitPlayer i₀).IsOptimal (splitFlow i₀ f) := by
   refine ⟨fun ⟨hf, hopt⟩ => ⟨G.isFeasible_splitFlow i₀ hf, fun g' hg' => ?_⟩,
     fun ⟨hf', hopt'⟩ => ⟨?_, fun g hg => ?_⟩⟩
   · rw [G.cost_splitFlow, ← G.cost_mergeFlow i₀ g']
     exact hopt _ (G.isFeasible_mergeFlow i₀ hg')
-  · have hmerge : mergeFlow i₀ (splitFlow i₀ f) = f := by
-      funext i p
+  · have hmerge : mergeFlow i₀ (splitFlow i₀ f) = f := funext fun i => funext fun p => by
       by_cases hi : i = i₀
-      · subst hi; simp [mergeFlow, splitFlow]
+      · subst hi
+        simp [mergeFlow, splitFlow]
       · simp [mergeFlow, splitFlow, hi]
     rw [← hmerge]
     exact G.isFeasible_mergeFlow i₀ hf'
@@ -601,31 +562,44 @@ two demand-`1 / 2` players (cost `124 / 49 < 64 / 25`): each half-player routes 
   | .inl _ => ![3 / 7, 1 / 14, 0, 0]
   | .inr _ => ![0, 0, 3 / 7, 4 / 7]
 
-private theorem splittingParadox_sum_resources (g : Fin 4 → ℝ) (e : Fin 3) :
-    (∑ p with e ∈ splittingParadoxGame.resources p, g p) =
+private theorem splittingParadox_sum_resources {ι : Type*}
+    {G : AtomicSplittableGame (Fin 2) ι (Fin 4) (Fin 3)}
+    (hres : G.resources = splittingParadoxGame.resources) (g : Fin 4 → ℝ) (e : Fin 3) :
+    (∑ p with e ∈ G.resources p, g p) =
       match e with
       | 0 => g 0
       | 1 => g 1 + g 2
       | 2 => g 3 := by
   rw [Finset.sum_filter, Fin.sum_univ_four]
-  fin_cases e <;> simp [splittingParadoxGame]
+  fin_cases e <;> simp [hres, splittingParadoxGame]
 
-private theorem splittingParadox_playerEdgeFlow (f : Fin 2 → Fin 4 → ℝ) (i : Fin 2) (e : Fin 3) :
-    splittingParadoxGame.playerEdgeFlow f i e =
-      match e with
-      | 0 => f i 0
-      | 1 => f i 1 + f i 2
-      | 2 => f i 3 :=
-  splittingParadox_sum_resources (f i) e
-
-private theorem splittingParadox_split_playerEdgeFlow (f : SplitPlayer (Fin 2) 0 → Fin 4 → ℝ)
-    (i : SplitPlayer (Fin 2) 0) (e : Fin 3) :
-    (splittingParadoxGame.splitPlayer 0).playerEdgeFlow f i e =
-      match e with
-      | 0 => f i 0
-      | 1 => f i 1 + f i 2
-      | 2 => f i 3 :=
-  splittingParadox_sum_resources (f i) e
+private theorem splittingParadox_isPlayerFeasible_iff {ι : Type*}
+    {G : AtomicSplittableGame (Fin 2) ι (Fin 4) (Fin 3)}
+    (hcomm : G.commodity = splittingParadoxGame.commodity) (i : ι) (g : Fin 4 → ℝ) :
+    G.IsPlayerFeasible i g ↔
+      match G.playerCommodity i with
+      | 0 => 0 ≤ g 0 ∧ 0 ≤ g 1 ∧ g 2 = 0 ∧ g 3 = 0 ∧ g 0 + g 1 = G.rate i
+      | 1 => g 0 = 0 ∧ g 1 = 0 ∧ 0 ≤ g 2 ∧ 0 ≤ g 3 ∧ g 2 + g 3 = G.rate i := by
+  have hk : G.playerCommodity i = 0 ∨ G.playerCommodity i = 1 := by
+    have := (G.playerCommodity i).isLt
+    omega
+  rcases hk with h | h <;> rw [h] <;> refine ⟨fun hg => ?_, fun ⟨h0, h1, h2, h3, hs⟩ => ?_⟩
+  · exact ⟨hg.nonneg 0, hg.nonneg 1,
+      hg.zero_of_ne 2 (by simp [hcomm, splittingParadoxGame, h]),
+      hg.zero_of_ne 3 (by simp [hcomm, splittingParadoxGame, h]),
+      by simpa [hcomm, splittingParadoxGame, h, Finset.sum_filter, Fin.sum_univ_four]
+        using hg.sum_eq⟩
+  · exact ⟨fun p => by fin_cases p <;> simp [h0, h1, h2, h3],
+      fun p hp => by fin_cases p <;> simp [hcomm, splittingParadoxGame, h, h2, h3] at hp ⊢,
+      by simpa [hcomm, splittingParadoxGame, h, Finset.sum_filter, Fin.sum_univ_four] using hs⟩
+  · exact ⟨hg.zero_of_ne 0 (by simp [hcomm, splittingParadoxGame, h]),
+      hg.zero_of_ne 1 (by simp [hcomm, splittingParadoxGame, h]),
+      hg.nonneg 2, hg.nonneg 3,
+      by simpa [hcomm, splittingParadoxGame, h, Finset.sum_filter, Fin.sum_univ_four]
+        using hg.sum_eq⟩
+  · exact ⟨fun p => by fin_cases p <;> simp [h0, h1, h2, h3],
+      fun p hp => by fin_cases p <;> simp [hcomm, splittingParadoxGame, h, h0, h1] at hp ⊢,
+      by simpa [hcomm, splittingParadoxGame, h, Finset.sum_filter, Fin.sum_univ_four] using hs⟩
 
 /-- `splittingParadoxOpt` is socially optimal for `splittingParadoxGame` with exact cost `5 / 2`. -/
 theorem splittingParadoxOpt_isOptimal :
@@ -633,35 +607,21 @@ theorem splittingParadoxOpt_isOptimal :
       splittingParadoxGame.cost splittingParadoxOpt = 5 / 2 := by
   have hopt_cost : splittingParadoxGame.cost splittingParadoxOpt = 5 / 2 := by
     rw [splittingParadoxGame.cost_eq_sum_edgeFlow, Fin.sum_univ_three]
-    simp_rw [edgeFlow, Fin.sum_univ_two, splittingParadox_playerEdgeFlow]
-    simp [splittingParadoxOpt, splittingParadoxGame]
-    norm_num
+    simp_rw [edgeFlow, Fin.sum_univ_two, playerEdgeFlow,
+      splittingParadox_sum_resources (G := splittingParadoxGame) rfl]
+    norm_num [splittingParadoxOpt, splittingParadoxGame]
   refine ⟨⟨fun i => ?_, fun g hg => ?_⟩, hopt_cost⟩
-  · fin_cases i
-    · refine ⟨fun p => by fin_cases p <;> norm_num [splittingParadoxOpt],
-        fun p hp => by fin_cases p <;> simp [splittingParadoxGame, splittingParadoxOpt] at hp ⊢, ?_⟩
-      simp [splittingParadoxGame, splittingParadoxOpt, Finset.sum_filter, Fin.sum_univ_four]
-    · refine ⟨fun p => by fin_cases p <;> norm_num [splittingParadoxOpt],
-        fun p hp => by fin_cases p <;> simp [splittingParadoxGame, splittingParadoxOpt] at hp ⊢, ?_⟩
-      simp [splittingParadoxGame, splittingParadoxOpt, Finset.sum_filter, Fin.sum_univ_four]
-      norm_num
+  · rw [splittingParadox_isPlayerFeasible_iff (G := splittingParadoxGame) rfl]
+    fin_cases i <;> norm_num [splittingParadoxGame, splittingParadoxOpt]
   · rw [hopt_cost, splittingParadoxGame.cost_eq_sum_edgeFlow, Fin.sum_univ_three]
-    simp_rw [edgeFlow, Fin.sum_univ_two, splittingParadox_playerEdgeFlow]
+    simp_rw [edgeFlow, Fin.sum_univ_two, playerEdgeFlow,
+      splittingParadox_sum_resources (G := splittingParadoxGame) rfl]
     simp only [splittingParadoxGame]
-    have h02 : g 0 2 = 0 := (hg 0).zero_of_ne 2 (by decide)
-    have h03 : g 0 3 = 0 := (hg 0).zero_of_ne 3 (by decide)
-    have h10 : g 1 0 = 0 := (hg 1).zero_of_ne 0 (by decide)
-    have h11 : g 1 1 = 0 := (hg 1).zero_of_ne 1 (by decide)
-    have hs0 : g 0 0 + g 0 1 = 1 := by
-      have h := (hg 0).sum_eq
-      simpa [splittingParadoxGame, Finset.sum_filter, Fin.sum_univ_four] using h
-    have hs1 : g 1 2 + g 1 3 = 1 := by
-      have h := (hg 1).sum_eq
-      simpa [splittingParadoxGame, Finset.sum_filter, Fin.sum_univ_four] using h
-    rw [h02, h03, h10, h11]
-    have hg00 : g 0 0 = 1 - g 0 1 := by linarith
-    have hg13 : g 1 3 = 1 - g 1 2 := by linarith
-    rw [hg00, hg13]
+    have h0 := (splittingParadox_isPlayerFeasible_iff (G := splittingParadoxGame) rfl 0 (g 0)).1
+      (hg 0)
+    have h1 := (splittingParadox_isPlayerFeasible_iff (G := splittingParadoxGame) rfl 1 (g 1)).1
+      (hg 1)
+    simp only [splittingParadoxGame] at h0 h1
     nlinarith [sq_nonneg (g 0 1), sq_nonneg (g 0 1 + g 1 2 - 1 / 2)]
 
 /-- `splittingParadoxEq` is an equilibrium of `splittingParadoxGame` with exact cost `64 / 25`. -/
@@ -670,40 +630,23 @@ theorem splittingParadoxEq_isEquilibrium :
       splittingParadoxGame.cost splittingParadoxEq = 64 / 25 := by
   have hcost : splittingParadoxGame.cost splittingParadoxEq = 64 / 25 := by
     rw [splittingParadoxGame.cost_eq_sum_edgeFlow, Fin.sum_univ_three]
-    simp_rw [edgeFlow, Fin.sum_univ_two, splittingParadox_playerEdgeFlow]
-    simp [splittingParadoxEq, splittingParadoxGame]
-    norm_num
+    simp_rw [edgeFlow, Fin.sum_univ_two, playerEdgeFlow,
+      splittingParadox_sum_resources (G := splittingParadoxGame) rfl]
+    norm_num [splittingParadoxEq, splittingParadoxGame]
   refine ⟨(isEquilibrium_iff_affine_vi (a := ![1, 2, 0]) (b := ![0, 0, 2])
     (fun e => by fin_cases e <;> norm_num)
     (fun e x => by fin_cases e <;> simp [splittingParadoxGame])).2 ⟨fun i => ?_, fun i g hg => ?_⟩,
     hcost⟩
-  · fin_cases i
-    · refine ⟨fun p => by fin_cases p <;> norm_num [splittingParadoxEq],
-        fun p hp => by fin_cases p <;> simp [splittingParadoxGame, splittingParadoxEq] at hp ⊢, ?_⟩
-      simp [splittingParadoxGame, splittingParadoxEq, Finset.sum_filter, Fin.sum_univ_four]
-      norm_num
-    · refine ⟨fun p => by fin_cases p <;> norm_num [splittingParadoxEq],
-        fun p hp => by fin_cases p <;> simp [splittingParadoxGame, splittingParadoxEq] at hp ⊢, ?_⟩
-      simp [splittingParadoxGame, splittingParadoxEq, Finset.sum_filter, Fin.sum_univ_four]
-      norm_num
-  · rw [Fin.sum_univ_three]
-    simp_rw [splittingParadox_sum_resources, edgeFlow, Fin.sum_univ_two,
-      splittingParadox_playerEdgeFlow]
-    simp only [splittingParadoxEq, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    fin_cases i
-    · have h2 : g 2 = 0 := hg.zero_of_ne 2 (by decide)
-      have h3 : g 3 = 0 := hg.zero_of_ne 3 (by decide)
-      have hsum : g 0 + g 1 = 1 := by
-        simpa [splittingParadoxGame, Finset.sum_filter, Fin.sum_univ_four] using hg.sum_eq
-      rw [h2, h3]
-      norm_num
-      linarith
-    · have h0 : g 0 = 0 := hg.zero_of_ne 0 (by decide)
-      have h1 : g 1 = 0 := hg.zero_of_ne 1 (by decide)
-      have hsum : g 2 + g 3 = 1 := by
-        simpa [splittingParadoxGame, Finset.sum_filter, Fin.sum_univ_four] using hg.sum_eq
-      rw [h0, h1]
-      norm_num
+  · rw [splittingParadox_isPlayerFeasible_iff (G := splittingParadoxGame) rfl]
+    fin_cases i <;> norm_num [splittingParadoxGame, splittingParadoxEq]
+  · rw [splittingParadox_isPlayerFeasible_iff (G := splittingParadoxGame) rfl] at hg
+    rw [Fin.sum_univ_three]
+    simp_rw [splittingParadox_sum_resources (G := splittingParadoxGame) rfl, edgeFlow,
+      Fin.sum_univ_two, playerEdgeFlow,
+      splittingParadox_sum_resources (G := splittingParadoxGame) rfl]
+    fin_cases i <;>
+      simp only [splittingParadoxGame, splittingParadoxEq,
+        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val] at hg ⊢ <;>
       linarith
 
 /-- `splittingParadoxSplitEq` is an equilibrium of `splittingParadoxGame.splitPlayer 0` with exact
@@ -712,71 +655,43 @@ theorem splittingParadoxSplitEq_isEquilibrium :
     (splittingParadoxGame.splitPlayer 0).IsEquilibrium splittingParadoxSplitEq ∧
       (splittingParadoxGame.splitPlayer 0).cost splittingParadoxSplitEq = 124 / 49 := by
   have hsub : (Finset.univ : Finset {j : Fin 2 // j ≠ 0}) = {⟨1, by decide⟩} := by
-    refine Finset.ext fun j => ?_
-    simp only [Finset.mem_univ, Finset.mem_singleton, true_iff]
-    rcases j with ⟨j, hj⟩
+    ext ⟨j, hj⟩
     fin_cases j
     · exact absurd rfl hj
-    · rfl
+    · simp
   have hedge (e : Fin 3) :
       (splittingParadoxGame.splitPlayer 0).edgeFlow splittingParadoxSplitEq e =
         match e with | 0 => 6 / 7 | 1 => 4 / 7 | 2 => 4 / 7 := by
     rw [edgeFlow, Fintype.sum_sum_type, Fintype.sum_bool, hsub, Finset.sum_singleton]
-    fin_cases e <;>
-      simp [splittingParadox_split_playerEdgeFlow, splittingParadoxSplitEq] <;> norm_num
+    simp_rw [playerEdgeFlow,
+      splittingParadox_sum_resources (G := splittingParadoxGame.splitPlayer 0) rfl]
+    fin_cases e <;> norm_num [splittingParadoxSplitEq]
   have hcost : (splittingParadoxGame.splitPlayer 0).cost splittingParadoxSplitEq = 124 / 49 := by
     rw [(splittingParadoxGame.splitPlayer 0).cost_eq_sum_edgeFlow, Fin.sum_univ_three]
     simp_rw [hedge]
-    simp only [splitPlayer, splittingParadoxGame]
-    norm_num
+    norm_num [splitPlayer, splittingParadoxGame]
   refine ⟨(isEquilibrium_iff_affine_vi (G := splittingParadoxGame.splitPlayer 0)
     (a := ![1, 2, 0]) (b := ![0, 0, 2])
     (fun e => by fin_cases e <;> norm_num)
     (fun e x => by fin_cases e <;> simp [splitPlayer, splittingParadoxGame])).2
       ⟨fun i => ?_, fun i g hg => ?_⟩, hcost⟩
-  · rcases i with b | ⟨j, hj⟩
-    · refine ⟨fun p => by fin_cases p <;> norm_num [splittingParadoxSplitEq],
-        fun p hp => by
-          fin_cases p <;> simp [splitPlayer, splittingParadoxGame, splittingParadoxSplitEq] at hp ⊢,
-        ?_⟩
-      simp [splitPlayer, splittingParadoxGame, splittingParadoxSplitEq, Finset.sum_filter,
-        Fin.sum_univ_four]
-      norm_num
-    · fin_cases j
-      · exact absurd rfl hj
-      · refine ⟨fun p => by fin_cases p <;> norm_num [splittingParadoxSplitEq],
-          fun p hp => by
-            fin_cases p <;>
-              simp [splitPlayer, splittingParadoxGame, splittingParadoxSplitEq] at hp ⊢,
-          ?_⟩
-        simp [splitPlayer, splittingParadoxGame, splittingParadoxSplitEq, Finset.sum_filter,
-          Fin.sum_univ_four]
-        norm_num
-  · rw [Fin.sum_univ_three]
-    simp_rw [show ∀ e, (∑ p with e ∈ (splittingParadoxGame.splitPlayer 0).resources p, g p) =
-        match e with | 0 => g 0 | 1 => g 1 + g 2 | 2 => g 3 from
-        splittingParadox_sum_resources g,
-      hedge, splittingParadox_split_playerEdgeFlow]
-    simp only [splittingParadoxSplitEq, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+  · rw [splittingParadox_isPlayerFeasible_iff (G := splittingParadoxGame.splitPlayer 0) rfl]
     rcases i with b | ⟨j, hj⟩
-    · have h2 : g 2 = 0 := hg.zero_of_ne 2 (by simp [splitPlayer, splittingParadoxGame])
-      have h3 : g 3 = 0 := hg.zero_of_ne 3 (by simp [splitPlayer, splittingParadoxGame])
-      have hsum : g 0 + g 1 = 1 / 2 := by
-        simpa [splitPlayer, splittingParadoxGame, Finset.sum_filter, Fin.sum_univ_four] using
-          hg.sum_eq
-      rw [h2, h3]
-      norm_num
+    · norm_num [splitPlayer, splittingParadoxGame, splittingParadoxSplitEq]
+    · obtain rfl : j = 1 := by omega
+      norm_num [splitPlayer, splittingParadoxGame, splittingParadoxSplitEq]
+  · rw [splittingParadox_isPlayerFeasible_iff (G := splittingParadoxGame.splitPlayer 0) rfl] at hg
+    rw [Fin.sum_univ_three]
+    simp_rw [splittingParadox_sum_resources (G := splittingParadoxGame.splitPlayer 0) rfl, hedge,
+      playerEdgeFlow, splittingParadox_sum_resources (G := splittingParadoxGame.splitPlayer 0) rfl]
+    rcases i with b | ⟨j, hj⟩
+    · simp only [splitPlayer, splittingParadoxGame, splittingParadoxSplitEq,
+        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val] at hg ⊢
       linarith
-    · fin_cases j
-      · exact absurd rfl hj
-      · have h0 : g 0 = 0 := hg.zero_of_ne 0 (by simp [splitPlayer, splittingParadoxGame])
-        have h1 : g 1 = 0 := hg.zero_of_ne 1 (by simp [splitPlayer, splittingParadoxGame])
-        have hsum : g 2 + g 3 = 1 := by
-          simpa [splitPlayer, splittingParadoxGame, Finset.sum_filter, Fin.sum_univ_four] using
-            hg.sum_eq
-        rw [h0, h1]
-        norm_num
-        linarith
+    · obtain rfl : j = 1 := by omega
+      simp only [splitPlayer, splittingParadoxGame, splittingParadoxSplitEq,
+        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val] at hg ⊢
+      linarith
 
 /-- **Player-splitting paradox** ([Roughgarden2007Routing], Exercise 18.9, pp. 485–486;
 Catoni–Pallottino 1991): in the multicommodity affine atomic splittable network

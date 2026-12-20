@@ -12,8 +12,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Basic.ENNReal.Real
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
@@ -138,20 +136,14 @@ private theorem pigou_num_eq_zero_of_denom_nonpos {c : ℝ → ℝ} (hc : ∀ x,
   have hcr := hc r hr
   have hcx := hc x hx
   rcases le_total x r with hxr | hrx
-  · have h1 : 0 ≤ x * c x := mul_nonneg hx hcx
-    have h2 : 0 ≤ (r - x) * c r := mul_nonneg (sub_nonneg.2 hxr) hcr
-    have h1' : x * c x = 0 := by linarith
-    have h2' : (r - x) * c r = 0 := by linarith
+  · have h1 : x * c x = 0 := by nlinarith
+    have h2 : (r - x) * c r = 0 := by nlinarith
     refine ⟨?_, by linarith⟩
-    rcases mul_eq_zero.1 h2' with h | h
-    · rw [show r = x by linarith]
-      exact h1'
+    rcases mul_eq_zero.1 h2 with h | h
+    · rwa [show r = x by linarith]
     · rw [h, mul_zero]
   · have hle : c r ≤ c x := hcm hr hx hrx
-    have h1 : 0 ≤ r * c r := mul_nonneg hr hcr
-    have h2 : r * c r ≤ x * c x + (r - x) * c r := by
-      nlinarith [mul_nonneg hx (sub_nonneg.2 hle)]
-    exact ⟨by linarith, by linarith⟩
+    exact ⟨by nlinarith, by nlinarith⟩
 
 /-- **The Pigou inequality**: if `α(C)` is finite and `c ∈ C` is nonnegative and nondecreasing on
 `[0, ∞)`, then `r c(r) ≤ α(C) (x c(x) + (r - x) c(r))` for all `r, x ≥ 0`. -/
@@ -175,13 +167,11 @@ theorem pigouBound_le_ofReal_inv_one_sub {C : Set (ℝ → ℝ)} {β : ℝ} (hβ
     pigouBound C ≤ ENNReal.ofReal (1 - β)⁻¹ := by
   refine pigouBound_le fun c hc r x hr hx => ENNReal.ofReal_le_ofReal ?_
   have h1 : 0 < 1 - β := sub_pos.2 hβ
-  have hN : 0 ≤ r * c r := mul_nonneg hr (hC c hc r hr)
-  have hkey : (1 - β) * (r * c r) ≤ x * c x + (r - x) * c r := by
-    linarith [h c hc r x hr hx]
+  have hcr := hC c hc r hr
   rcases le_or_gt (x * c x + (r - x) * c r) 0 with hD | hD
-  · exact (div_nonpos_of_nonneg_of_nonpos hN hD).trans (inv_nonneg.2 h1.le)
+  · exact (div_nonpos_of_nonneg_of_nonpos (by positivity) hD).trans (by positivity)
   · rw [div_le_iff₀ hD, inv_mul_eq_div, le_div_iff₀ h1]
-    linarith
+    linarith [h c hc r x hr hx]
 
 /-! ### Polynomial latencies -/
 
@@ -214,7 +204,7 @@ theorem nonneg_of_mem_polynomialLatencies {d : ℕ} {c : ℝ → ℝ} (hc : c �
     {x : ℝ} (hx : 0 ≤ x) : 0 ≤ c x := by
   obtain ⟨a, ha, hc⟩ := hc
   rw [hc]
-  exact Finset.sum_nonneg fun i _ => mul_nonneg (ha i) (pow_nonneg hx _)
+  exact Finset.sum_nonneg fun i _ => mul_nonneg (ha i) (by positivity)
 
 /-- Polynomial latencies with nonnegative coefficients are nondecreasing on `[0, ∞)`. -/
 theorem monotoneOn_of_mem_polynomialLatencies {d : ℕ} {c : ℝ → ℝ}
@@ -222,8 +212,8 @@ theorem monotoneOn_of_mem_polynomialLatencies {d : ℕ} {c : ℝ → ℝ}
   obtain ⟨a, ha, hc⟩ := hc
   intro x hx y _ hxy
   rw [hc, hc]
-  exact Finset.sum_le_sum fun i _ =>
-    mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hx hxy _) (ha i)
+  gcongr with i
+  exact ha i
 
 /-- The parameter `t = (d + 1)^{-1/d}` (for `d ≥ 1`) maximizes `x (1 - x ^ d)` on `[0, 1]`:
 `t ∈ (0, 1]`, `t ^ d (d + 1) = 1` and `d (d + 1)^{-(d + 1)/d} = d t ^ (d + 1)`. -/
@@ -245,43 +235,40 @@ private theorem mul_sub_pow_le {d : ℕ} (hd : 1 ≤ d) {r x : ℝ} (hr : 0 ≤ 
   obtain ⟨ht0, -, htd, hβ⟩ := pigouParam_spec hd
   set t := ((d : ℝ) + 1) ^ (-(1 / (d : ℝ)))
   rw [hβ]
-  have hy : 0 ≤ t * r := mul_nonneg ht0.le hr
-  have htan := Real.pow_add_mul_sub_le_pow hx hy d
+  have htan := Real.pow_add_mul_sub_le_pow hx (by positivity : 0 ≤ t * r) d
   have hyd : (t * r) ^ d * ((d : ℝ) + 1) = r ^ d := by
     rw [mul_pow, mul_right_comm, htd, one_mul]
-  have hy1 : (t * r) ^ d * (t * r) = t ^ (d + 1) * r ^ (d + 1) := by
-    rw [← pow_succ, mul_pow]
   calc x * (r ^ d - x ^ d) = x * ((t * r) ^ d * ((d : ℝ) + 1)) - x ^ (d + 1) := by
-        rw [hyd, pow_succ]; ring
+        rw [hyd, pow_succ]
+        ring
     _ ≤ (d : ℝ) * ((t * r) ^ d * (t * r)) := by linear_combination htan
-    _ = (d : ℝ) * t ^ (d + 1) * r ^ (d + 1) := by rw [hy1]; ring
+    _ = (d : ℝ) * t ^ (d + 1) * r ^ (d + 1) := by
+        rw [← pow_succ, mul_pow]
+        ring
 
 /-- Lower-degree monomials obey the same bound as the top-degree one (`d ≥ 1`). -/
 private theorem mul_sub_pow_le_of_le {d i : ℕ} (hd : 1 ≤ d) (hid : i ≤ d) {r x : ℝ} (hr : 0 ≤ r)
     (hx : 0 ≤ x) :
     x * (r ^ i - x ^ i) ≤ (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)) * r ^ (i + 1) := by
-  set β := (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d))
-  have hβ : 0 ≤ β := by positivity
   rcases le_total r x with hrx | hxr
-  · have : x * (r ^ i - x ^ i) ≤ 0 :=
-      mul_nonpos_of_nonneg_of_nonpos hx (sub_nonpos.2 (pow_le_pow_left₀ hr hrx _))
-    exact this.trans (by positivity)
+  · have : r ^ i ≤ x ^ i := by gcongr
+    have : 0 ≤ (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)) * r ^ (i + 1) := by positivity
+    nlinarith
   rcases hr.eq_or_lt with rfl | hr
-  · rcases Nat.eq_zero_or_pos i with rfl | hi
-    · simp
-    · have hx0 : x = 0 := le_antisymm hxr hx
-      simp [hx0]
+  · simp [le_antisymm hxr hx]
   · have key := mul_sub_pow_le hd hr.le hx
-    have hk : 0 < r ^ (d - i) := pow_pos hr _
-    have hrd : r ^ d = r ^ i * r ^ (d - i) := by rw [← pow_add, Nat.add_sub_cancel' hid]
-    have hxd : x ^ d = x ^ i * x ^ (d - i) := by rw [← pow_add, Nat.add_sub_cancel' hid]
-    have hrd1 : r ^ (d + 1) = r ^ (i + 1) * r ^ (d - i) := by
-      rw [← pow_add, show i + 1 + (d - i) = d + 1 by omega]
-    have hxk : x ^ (d - i) ≤ r ^ (d - i) := pow_le_pow_left₀ hx hxr _
-    rw [hrd, hxd, hrd1] at key
-    refine le_of_mul_le_mul_right ?_ hk
-    have hxi : 0 ≤ x * x ^ i := mul_nonneg hx (pow_nonneg hx _)
-    nlinarith [mul_le_mul_of_nonneg_left hxk hxi]
+    have hxk : x ^ (d - i) ≤ r ^ (d - i) := by gcongr
+    have hsub : i + (d - i) = d := Nat.add_sub_cancel' hid
+    have h1 : x * (r ^ i - x ^ i) * r ^ (d - i) ≤ x * (r ^ d - x ^ d) := by
+      rw [show r ^ d = r ^ i * r ^ (d - i) by rw [← pow_add, hsub],
+        show x ^ d = x ^ i * x ^ (d - i) by rw [← pow_add, hsub]]
+      nlinarith [mul_le_mul_of_nonneg_left hxk (by positivity : 0 ≤ x * x ^ i)]
+    have h2 : (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)) * r ^ (d + 1) =
+        (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)) * r ^ (i + 1) * r ^ (d - i) := by
+      rw [show r ^ (d + 1) = r ^ (i + 1) * r ^ (d - i) by
+        rw [← pow_add, show i + 1 + (d - i) = d + 1 by omega]]
+      ring
+    exact le_of_mul_le_mul_right (h1.trans (h2 ▸ key)) (by positivity)
 
 /-- Polynomial latencies of degree at most `d ≥ 1` satisfy
 `x (c(r) - c(x)) ≤ d (d+1)^{-(d+1)/d} r c(r)` for `r, x ≥ 0`. -/
@@ -291,23 +278,19 @@ private theorem mul_sub_le_of_mem_polynomialLatencies {d : ℕ} (hd : 1 ≤ d) {
   obtain ⟨a, ha, hc⟩ := hc
   rw [hc, hc, ← Finset.sum_sub_distrib, Finset.mul_sum, Finset.mul_sum, Finset.mul_sum]
   refine Finset.sum_le_sum fun i _ => ?_
-  have hi := mul_sub_pow_le_of_le hd (Nat.lt_succ_iff.1 i.isLt) hr hx
-  calc x * (a i * r ^ (i : ℕ) - a i * x ^ (i : ℕ)) = a i * (x * (r ^ (i : ℕ) - x ^ (i : ℕ))) := by
-        ring
-    _ ≤ a i * ((d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)) * r ^ ((i : ℕ) + 1)) :=
-        mul_le_mul_of_nonneg_left hi (ha i)
-    _ = _ := by ring
+  have hi := mul_le_mul_of_nonneg_left (mul_sub_pow_le_of_le hd (Nat.lt_succ_iff.1 i.isLt) hr hx)
+    (ha i)
+  rw [pow_succ'] at hi
+  linarith
 
 /-- For `d ≥ 1`, `1 - d (d+1)^{-(d+1)/d} > 0`, so the polynomial Pigou bound is finite. -/
 theorem one_sub_pigouConst_pos {d : ℕ} (hd : 1 ≤ d) :
     0 < 1 - (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)) := by
   obtain ⟨ht0, ht1, htd, hβ⟩ := pigouParam_spec hd
   set t := ((d : ℝ) + 1) ^ (-(1 / (d : ℝ)))
-  rw [hβ]
   have h : (d : ℝ) * t ^ (d + 1) = t - t ^ (d + 1) := by
     rw [pow_succ]; linear_combination t * htd
-  rw [h]
-  have : 0 < t ^ (d + 1) := pow_pos ht0 _
+  have : 0 < t ^ (d + 1) := by positivity
   linarith
 
 /-- Constant latencies (`d = 0`) have Pigou bound `1`: selfish routing is optimal. -/
@@ -337,10 +320,7 @@ theorem pigouBound_polynomialLatencies {d : ℕ} (hd : 1 ≤ d) :
   have hden : t * t ^ d + (1 - t) * 1 = 1 - (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)) := by
     rw [hβ, pow_succ]
     linear_combination t * htd
-  rw [pigouRatio]
-  congr 1
-  rw [← hden]
-  simp
+  simp [pigouRatio, ← hden]
 
 /-- The polynomial Pigou bound for `d = 1` is `4/3`. -/
 private theorem pigouConst_one : (1 - ((1 : ℕ) : ℝ) * (((1 : ℕ) : ℝ) + 1) ^
@@ -369,12 +349,10 @@ theorem IsWardrop.cost_le_mul_of_forall_mul_le [DecidableEq K] [Finite E] {α : 
     G.cost f ≤ α * G.cost g := by
   have := Fintype.ofFinite E
   have hvi := hf.cost_le_sum_mul_pathLatency hg
-  simp only [pathLatency] at hvi
-  rw [G.sum_mul_sum_resources g, G.cost_eq_sum_edgeFlow] at hvi
-  rw [G.cost_eq_sum_edgeFlow, G.cost_eq_sum_edgeFlow]
-  have hfe : ∀ e, 0 ≤ G.edgeFlow f e := fun e => Finset.sum_nonneg fun p _ => hf.1.1 p
-  have hge : ∀ e, 0 ≤ G.edgeFlow g e := fun e => Finset.sum_nonneg fun p _ => hg.1 p
-  have hsum := Finset.sum_le_sum fun e (_ : e ∈ Finset.univ) => h e _ _ (hfe e) (hge e)
+  simp only [pathLatency, G.sum_mul_sum_resources, G.cost_eq_sum_edgeFlow] at hvi ⊢
+  have hsum := Finset.sum_le_sum fun e (_ : e ∈ Finset.univ) =>
+    h e (G.edgeFlow f e) (G.edgeFlow g e)
+      (Finset.sum_nonneg fun p _ => hf.1.1 p) (Finset.sum_nonneg fun p _ => hg.1 p)
   rw [← Finset.mul_sum] at hsum
   simp only [sub_mul, add_sub_assoc', Finset.sum_sub_distrib, Finset.sum_add_distrib] at hsum
   nlinarith [mul_nonneg hα (sub_nonneg.2 hvi)]
@@ -448,10 +426,8 @@ theorem pigouNetwork_isFeasible (c : ℝ → ℝ) {r x : ℝ} (hx : 0 ≤ x) (hx
 theorem pigouNetwork_isWardrop (c : ℝ → ℝ) {r : ℝ} (hr : 0 ≤ r) :
     (pigouNetwork c r).IsWardrop ![r, 0] := by
   refine ⟨by simpa using pigouNetwork_isFeasible c hr le_rfl, fun p q _ _ => ?_⟩
-  have hlat : ∀ p, (pigouNetwork c r).pathLatency ![r, 0] p = c r := fun p => by
-    simp only [pathLatency, pigouNetwork_edgeFlow]
-    fin_cases p <;> simp [pigouNetwork]
-  rw [hlat, hlat]
+  simp only [pathLatency, pigouNetwork_edgeFlow]
+  fin_cases p <;> fin_cases q <;> simp [pigouNetwork]
 
 /-- **Pigou-like networks attain the Pigou bound** ([Roughgarden2003], Lemma 4.1 and
 Theorem 4.2; [Roughgarden2013CS364A], Lecture #11, Section 3): if `C` consists of nonnegative
@@ -466,33 +442,24 @@ theorem exists_lt_cost_of_lt_pigouBound {C : Set (ℝ → ℝ)} (hC : ∀ c ∈ 
       (∀ e, G.latency e ∈ C) ∧ G.IsWardrop f ∧ G.IsFeasible g ∧ 0 < G.cost g ∧
         β * G.cost g < G.cost f := by
   rcases lt_or_ge β 1 with hβ1 | hβ1
-  · refine ⟨pigouNetwork (fun _ => 1) 1, ![1, 0], ![1, 0],
+  · exact ⟨pigouNetwork (fun _ => 1) 1, ![1, 0], ![1, 0],
       Fin.forall_fin_two.2 ⟨hconst 1 zero_le_one, hconst 1 zero_le_one⟩,
-      pigouNetwork_isWardrop _ zero_le_one, (pigouNetwork_isWardrop _ zero_le_one).1, ?_, ?_⟩
-    · rw [pigouNetwork_cost]; norm_num
-    · rw [pigouNetwork_cost]; norm_num [hβ1]
+      pigouNetwork_isWardrop _ zero_le_one, (pigouNetwork_isWardrop _ zero_le_one).1,
+      by norm_num [pigouNetwork_cost], by norm_num [pigouNetwork_cost, hβ1]⟩
   obtain ⟨c, hc, r, x, hr, hx, hlt⟩ := lt_pigouBound_iff.1 hβ
   rw [pigouRatio, ENNReal.ofReal_lt_ofReal_iff'] at hlt
   obtain ⟨hlt, hpos⟩ := hlt
-  have hcr := hC c hc r hr
-  have hcx := hC c hc x hx
   have hD : 0 < x * c x + (r - x) * c r := by
     by_contra hD
-    have hzero := (pigou_num_eq_zero_of_denom_nonpos (hC c hc) (hCm c hc) hr hx (not_lt.1 hD)).2
-    simp [hzero] at hpos
+    simp [(pigou_num_eq_zero_of_denom_nonpos (hC c hc) (hCm c hc) hr hx (not_lt.1 hD)).2] at hpos
   have hxr : x < r := by
     by_contra hrx
-    have hle : c r ≤ c x := hCm c hc hr hx (not_lt.1 hrx)
-    have : r * c r ≤ x * c x + (r - x) * c r := by
-      nlinarith [mul_nonneg hx (sub_nonneg.2 hle)]
-    linarith [(div_le_one hD).2 this]
+    have hle := hCm c hc hr hx (not_lt.1 hrx)
+    linarith [(div_le_one hD).2 (show r * c r ≤ x * c x + (r - x) * c r by nlinarith)]
   refine ⟨pigouNetwork c r, ![r, 0], ![x, r - x],
-    Fin.forall_fin_two.2 ⟨hc, hconst _ hcr⟩, pigouNetwork_isWardrop c hr,
-    pigouNetwork_isFeasible c hx hxr.le, ?_, ?_⟩
-  · rw [pigouNetwork_cost]; simpa using hD
-  · rw [pigouNetwork_cost, pigouNetwork_cost]
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, zero_mul, add_zero]
-    rwa [lt_div_iff₀ hD] at hlt
+    Fin.forall_fin_two.2 ⟨hc, hconst _ (hC c hc r hr)⟩, pigouNetwork_isWardrop c hr,
+    pigouNetwork_isFeasible c hx hxr.le, by simpa [pigouNetwork_cost] using hD, ?_⟩
+  simpa [pigouNetwork_cost] using (lt_div_iff₀ hD).1 hlt
 
 /-- **The Pigou bound is the exact worst-case price of anarchy** ([Roughgarden2003], Theorem 4.2;
 [Roughgarden2013CS364A], Lecture #11, Section 3): if `C` consists of nonnegative functions that
@@ -508,23 +475,17 @@ theorem pigouBound_le_ofReal_iff {C : Set (ℝ → ℝ)} (hC : ∀ c ∈ C, ∀ 
       ∀ (K P E : Type) [Fintype P] [Finite E] [DecidableEq K] [DecidableEq E]
         (G : NonatomicCongestionGame K P E) (f g : P → ℝ), (∀ e, G.latency e ∈ C) →
           G.IsWardrop f → G.IsFeasible g → G.cost f ≤ β * G.cost g := by
-  constructor
-  · intro h K P E _ _ _ _ G f g hG hf hg
-    have hβ : 0 ≤ β := by
-      have h1 := (one_le_pigouBound (hconst 1 zero_le_one) zero_le_one (by norm_num)).trans h
-      by_contra hβ
-      rw [ENNReal.ofReal_of_nonpos (not_le.1 hβ).le] at h1
-      exact absurd h1 (by norm_num)
-    have htop : pigouBound C ≠ ⊤ := ne_top_of_le_ne_top ENNReal.ofReal_ne_top h
-    have hcost := hf.cost_le_toReal_pigouBound_mul htop hG (fun e => hC _ (hG e))
-      (fun e => hCm _ (hG e)) hg
-    exact hcost.trans (mul_le_mul_of_nonneg_right (ENNReal.toReal_le_of_le_ofReal hβ h)
-      (G.cost_nonneg (fun e => hC _ (hG e)) hg.1))
-  · intro h
-    by_contra hlt
-    obtain ⟨G, f, g, hG, hf, hg, -, hlt'⟩ := exists_lt_cost_of_lt_pigouBound hC hCm hconst
-      (not_le.1 hlt)
-    exact absurd (h Unit (Fin 2) (Fin 2) G f g hG hf hg) (not_le.2 hlt')
+  refine ⟨fun h K P E _ _ _ _ G f g hG hf hg => ?_, fun h => by_contra fun hlt => ?_⟩
+  · have hβ : 0 < β := ENNReal.ofReal_pos.1 <| lt_of_lt_of_le zero_lt_one <|
+      (one_le_pigouBound (hconst 1 zero_le_one) zero_le_one (by norm_num)).trans h
+    refine (hf.cost_le_toReal_pigouBound_mul (ne_top_of_le_ne_top ENNReal.ofReal_ne_top h)
+      hG (fun e => hC _ (hG e)) (fun e => hCm _ (hG e)) hg).trans ?_
+    gcongr
+    · exact G.cost_nonneg (fun e => hC _ (hG e)) hg.1
+    · exact ENNReal.toReal_le_of_le_ofReal hβ.le h
+  · obtain ⟨G, f, g, hG, hf, hg, -, hlt'⟩ :=
+      exists_lt_cost_of_lt_pigouBound hC hCm hconst (not_le.1 hlt)
+    exact (not_le.2 hlt') (h Unit (Fin 2) (Fin 2) G f g hG hf hg)
 
 /-- **Pigou's example attains the polynomial bound** ([Roughgarden2003], Section 2.4 and
 Remark 5.2): for `d ≥ 1`, with latency `x ^ d` on one link and `1` on the other, one unit of
@@ -546,11 +507,9 @@ theorem exists_cost_eq_mul_of_mem_polynomialLatencies {d : ℕ} (hd : 1 ≤ d) :
     linear_combination t * htd
   refine ⟨pigouNetwork (fun x => x ^ d) 1, ![1, 0], ![t, 1 - t],
     Fin.forall_fin_two.2 ⟨pow_mem_polynomialLatencies d,
-      const_mem_polynomialLatencies _ (pow_nonneg zero_le_one d)⟩,
-    pigouNetwork_isWardrop _ zero_le_one, pigouNetwork_isFeasible _ ht0.le ht1, ?_, ?_⟩
-  · rw [hcost]; exact hpos
-  · rw [hcost, inv_mul_cancel₀ hpos.ne', pigouNetwork_cost]
-    simp
+      const_mem_polynomialLatencies ((1 : ℝ) ^ d) (by positivity)⟩,
+    pigouNetwork_isWardrop _ zero_le_one, pigouNetwork_isFeasible _ ht0.le ht1, hcost.symm ▸ hpos,
+    by simp [hcost, inv_mul_cancel₀ hpos.ne', pigouNetwork_cost]⟩
 
 /-! ### Affine latencies -/
 
@@ -581,15 +540,12 @@ is a nonatomic congestion game with affine latencies, a Wardrop equilibrium `f` 
 theorem exists_cost_eq_four_thirds_mul :
     ∃ (G : NonatomicCongestionGame Unit (Fin 2) (Fin 2)) (f g : Fin 2 → ℝ),
       G.HasAffineLatencies ∧ G.IsWardrop f ∧ G.IsFeasible g ∧ 0 < G.cost g ∧
-        G.cost f = 4 / 3 * G.cost g := by
-  obtain ⟨G, f, g, hG, hf, hg, hpos, heq⟩ := exists_cost_eq_mul_of_mem_polynomialLatencies le_rfl
-  rw [pigouConst_one] at heq
-  refine ⟨G, f, g, ?_, hf, hg, hpos, heq⟩
-  choose a ha hl using hG
-  refine ⟨fun e => a e 1, fun e => a e 0, fun e => ha e 1, fun e => ha e 0, fun e x => ?_⟩
-  rw [hl, Fin.sum_univ_two]
-  simp only [Fin.val_zero, Fin.val_one, pow_zero, pow_one, mul_one]
-  ring
+        G.cost f = 4 / 3 * G.cost g :=
+  ⟨pigouNetwork id 1, ![1, 0], ![1 / 2, 1 - 1 / 2],
+    ⟨![1, 0], ![0, 1], fun e => by fin_cases e <;> norm_num, fun e => by fin_cases e <;> norm_num,
+      fun e x => by fin_cases e <;> simp [pigouNetwork]⟩,
+    pigouNetwork_isWardrop _ zero_le_one, pigouNetwork_isFeasible _ (by norm_num) (by norm_num),
+    by norm_num [pigouNetwork_cost], by norm_num [pigouNetwork_cost]⟩
 
 end NonatomicCongestionGame
 

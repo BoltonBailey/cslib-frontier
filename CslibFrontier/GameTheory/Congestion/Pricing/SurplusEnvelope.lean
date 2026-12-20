@@ -63,8 +63,8 @@ theorem SmoothConvexLatencies.exists_step_lt {Link : Type*}
     ∃ δ, 0 < δ ∧ δ < η ∧ δ < c ∧ latency i (xi + δ) < K := by
   obtain ⟨η₁, hη₁, hlt⟩ := h.exists_radius_add_lt i hxi hlt_K
   let δ : ℝ := min (min η η₁) c / 2
-  have hδ0 : 0 < δ := half_pos (lt_min (lt_min hη hη₁) hc)
-  have hδlt : δ < min (min η η₁) c := half_lt_self (lt_min (lt_min hη hη₁) hc)
+  have hδ0 : 0 < δ := by positivity
+  have hδlt : δ < min (min η η₁) c := half_lt_self (by positivity)
   exact ⟨δ, hδ0, hδlt.trans_le ((min_le_left _ _).trans (min_le_left _ _)),
     hδlt.trans_le (min_le_right _ _),
     hlt δ hδ0 (hδlt.trans_le ((min_le_left _ _).trans (min_le_right _ _)))⟩
@@ -110,10 +110,11 @@ theorem SmoothConvexLatencies.exists_sub_steps_of_deriv_pos {Link : Type*}
   classical
   rcases S.eq_empty_or_nonempty with rfl | hne
   · exact ⟨1, one_pos, fun _ _ _ => ⟨0, by simp, by simpa using hB, by simp⟩⟩
-  have hcard : 0 < (S.card : ℝ) := Nat.cast_pos.2 hne.card_pos
   let rStep : Link → ℝ := fun q => min (x q / 2) (B / S.card)
-  have hr_pos : ∀ q ∈ S, 0 < rStep q := fun q hq =>
-    lt_min (half_pos (hx q hq)) (div_pos hB hcard)
+  have hr_pos (q : Link) (hq : q ∈ S) : 0 < rStep q := by
+    have := hx q hq
+    have := hne.card_pos
+    positivity
   have hr_lt : ∀ q ∈ S, rStep q < x q := fun q hq =>
     (min_le_left _ _).trans_lt (half_lt_self (hx q hq))
   obtain ⟨b, hb, hb_lt⟩ := exists_pos_lt_finset S
@@ -164,39 +165,23 @@ theorem linkSurplusEnvelope_ge {Link : Type*} {latency latencyDeriv : Link → �
   rcases (h.latencyDeriv_nonneg i hx).eq_or_lt with hdi0 | hdi_pos
   · have hdi_z : latencyDeriv i x = 0 := hdi0.symm
     have hl0 : latency i x = 0 := le_antisymm
-      ((h.latency_le_mul_deriv i hx).trans (by rw [hdi_z, mul_zero])) (h.latency_nonneg i hx)
-    have hm_zero : m = 0 :=
-      le_antisymm (by rw [hl0, hdi_z, mul_zero, add_zero] at hm_le; exact hm_le) hm0
+      ((h.latency_le_mul_deriv i hx).trans (by simp [hdi_z])) (h.latency_nonneg i hx)
+    have hm_zero : m = 0 := le_antisymm (by simpa [hl0, hdi_z] using hm_le) hm0
     simp only [linkSurplusEnvelope, hdi_z, ↓reduceIte, hm_zero, zero_mul, zero_sub]
-    linarith [mul_nonneg hy (h.latency_nonneg i hy)]
+    nlinarith [h.latency_nonneg i hy]
   · simp only [linkSurplusEnvelope, hdi_pos.ne', ↓reduceIte]
-    let l := latency i x
-    let di := latencyDeriv i x
-    let t := x * di
-    let a : ℝ := (t - l) / di
-    have hda : di * a = t - l := mul_div_cancel₀ (t - l) hdi_pos.ne'
-    change m * y - y * latency i y ≤ m * a + max 0 (m - (t - l)) ^ 2 / (4 * di)
-    rcases le_or_gt y a with hya | hay
-    · have hyl : 0 ≤ y * latency i y := mul_nonneg hy (h.latency_nonneg i hy)
-      have hmy : m * y ≤ m * a := mul_le_mul_of_nonneg_left hya hm0
-      have hsq : 0 ≤ max 0 (m - (t - l)) ^ 2 / (4 * di) := by positivity
-      linarith
-    · let z : ℝ := y - a
-      have hlat_ge : di * z ≤ latency i y := by
-        have htan := h.add_deriv_mul_le i hx hy
-        simp only [z, t] at hda ⊢
-        nlinarith
-      have hy_lat : y * (di * z) ≤ y * latency i y := mul_le_mul_of_nonneg_left hlat_ge hy
-      have hquad : m * y - y * (di * z) = m * a + ((m - (t - l)) * z - di * z ^ 2) := by
-        have hy_eq : y = a + z := by simp [z]
-        rw [hy_eq]
-        nlinarith [hda]
-      have hsq : (m - (t - l)) * z - di * z ^ 2 ≤ max 0 (m - (t - l)) ^ 2 / (4 * di) := by
-        have hstep1 : (m - (t - l)) * z ≤ max 0 (m - (t - l)) * z :=
-          mul_le_mul_of_nonneg_right (le_max_right _ _) (sub_pos.mpr hay).le
-        rw [le_div_iff₀ (by positivity : 0 < 4 * di)]
-        nlinarith [sq_nonneg (2 * di * z - max 0 (m - (t - l)))]
-      linarith
+    rw [← mul_le_mul_iff_right₀ (by positivity : 0 < 4 * latencyDeriv i x)]
+    field_simp [hdi_pos.ne']
+    set a : ℝ := latencyDeriv i x * x - latency i x
+    rcases le_or_gt (latencyDeriv i x * y) a with hya | hay
+    · nlinarith [mul_nonneg (by positivity : 0 ≤ latencyDeriv i x * y) (h.latency_nonneg i hy),
+        sq_nonneg (max 0 (m - a))]
+    · have htan := h.add_deriv_mul_le i hx hy
+      set z : ℝ := latencyDeriv i x * y - a
+      set M : ℝ := max 0 (m - a)
+      have hM : m - a ≤ M := le_max_right _ _
+      nlinarith [mul_le_mul_of_nonneg_left htan (by positivity : 0 ≤ 4 * latencyDeriv i x * y),
+        mul_le_mul_of_nonneg_right hM (by linarith : 0 ≤ 4 * z), sq_nonneg (2 * z - M)]
 
 /-- At `m = l + x * di` (`0 ≤ l`), `linkSurplusEnvelope` evaluates identically to `x ^ 2 * di`. -/
 private theorem linkSurplusEnvelope_at_min {x l di : ℝ} (hl0 : 0 ≤ l) :
@@ -213,69 +198,43 @@ private theorem linkSurplusEnvelope_at_min {x l di : ℝ} (hl0 : 0 ≤ l) :
 private theorem self_le_linkSurplusEnvelope {x l di m : ℝ} (hl0 : 0 ≤ l) (hdi : 0 < di) :
     m * x - x * l ≤ linkSurplusEnvelope m l (x * di) di := by
   simp only [linkSurplusEnvelope, hdi.ne', ↓reduceIte]
+  rw [← mul_le_mul_iff_right₀ (by positivity : 0 < 4 * di)]
+  field_simp [hdi.ne']
   rcases le_or_gt m (x * di - l) with hm_le | hm_gt
   · rw [max_eq_left (by linarith)]
-    have hnn : 0 ≤ l * (x * di - m) / di := div_nonneg (mul_nonneg hl0 (by linarith)) hdi.le
-    have hid : m * ((x * di - l) / di) + 0 ^ 2 / (4 * di) - (m * x - x * l) =
-        l * (x * di - m) / di := by
-      field_simp
-      ring
-    linarith
+    nlinarith
   · rw [max_eq_right (by linarith)]
-    have hnn : 0 ≤ (m - x * di - l) ^ 2 / (4 * di) := div_nonneg (sq_nonneg _) (by positivity)
-    have hid : m * ((x * di - l) / di) + (m - (x * di - l)) ^ 2 / (4 * di) - (m * x - x * l) =
-        (m - x * di - l) ^ 2 / (4 * di) := by
-      field_simp
-      ring
-    linarith
+    nlinarith [sq_nonneg (m - x * di - l)]
 
 /-- Key per-competitor polynomial inequality for `c ≤ 5` (instantiated at `c = 5` for Theorem 22.3
 and `c = 2` for Theorem 22.4): for every link with `0 ≤ l ≤ x * d_q`, `0 < d_q`,
 `0 ≤ m ≤ l + x * d_q ≤ m + dU`, we have
 `c * linkSurplusEnvelope m l (x * d_q) d_q ≤ (c + 1) * (m * x - x * l) + dU ^ 2 / d_q + dU * x`. -/
 private theorem linkSurplusEnvelope_competitor_le {x l di m dU c : ℝ}
-    (hx : 0 ≤ x) (hl0 : 0 ≤ l) (hdi_pos : 0 < di) (hlt : l ≤ x * di)
+    (hl0 : 0 ≤ l) (hdi_pos : 0 < di) (hlt : l ≤ x * di)
     (hm0 : 0 ≤ m) (hmlt : m ≤ l + x * di) (hdU_ge : l + x * di - m ≤ dU) (hc : c ≤ 5) :
     c * linkSurplusEnvelope m l (x * di) di ≤
       (c + 1) * (m * x - x * l) + dU ^ 2 / di + dU * x := by
+  have hx : 0 ≤ x := nonneg_of_mul_nonneg_left (hl0.trans hlt) hdi_pos
   have h5 : 5 * linkSurplusEnvelope m l (x * di) di ≤
       6 * (m * x - x * l) + dU ^ 2 / di + dU * x := by
-    let t : ℝ := x * di
-    let dU₀ : ℝ := l + t - m
-    have hdU_sq : dU₀ ^ 2 / di ≤ dU ^ 2 / di :=
-      div_le_div_of_nonneg_right (pow_le_pow_left₀ (by linarith) hdU_ge 2) hdi_pos.le
-    have hdU_x : dU₀ * x ≤ dU * x := mul_le_mul_of_nonneg_right hdU_ge hx
-    suffices h0 : 5 * linkSurplusEnvelope m l t di ≤
+    let dU₀ : ℝ := l + x * di - m
+    have hdU₀ : 0 ≤ dU₀ := by linarith
+    have hdU_sq : dU₀ ^ 2 / di ≤ dU ^ 2 / di := by gcongr
+    have hdU_x : dU₀ * x ≤ dU * x := by gcongr
+    suffices h0 : 5 * linkSurplusEnvelope m l (x * di) di ≤
         6 * (m * x - x * l) + dU₀ ^ 2 / di + dU₀ * x by linarith
     simp only [linkSurplusEnvelope, hdi_pos.ne', ↓reduceIte]
-    have hx_eq : x = t / di := by
-      simp only [t]
-      field_simp
-    rw [hx_eq]
-    rcases le_or_gt m (t - l) with hm_le | hm_gt
+    rw [← mul_le_mul_iff_right₀ (by positivity : 0 < 4 * di)]
+    field_simp [hdi_pos.ne']
+    rcases le_or_gt m (x * di - l) with hm_le | hm_gt
     · rw [max_eq_left (by linarith)]
-      have hid : 6 * (m * (t / di) - t / di * l) + dU₀ ^ 2 / di + dU₀ * (t / di) -
-          5 * (m * ((t - l) / di) + 0 ^ 2 / (4 * di)) =
-          ((t - l - m) ^ 2 + (t - l) ^ 2 + l * (t - l + m)) / di := by
-        simp only [dU₀]
-        field_simp
-        ring
-      have h3 : 0 ≤ l * (t - l + m) := mul_nonneg hl0 (by linarith)
-      have hnn : 0 ≤ ((t - l - m) ^ 2 + (t - l) ^ 2 + l * (t - l + m)) / di :=
-        div_nonneg (by nlinarith [sq_nonneg (t - l - m), sq_nonneg (t - l)]) hdi_pos.le
-      linarith
+      nlinarith [sq_nonneg (x * di - l - m), sq_nonneg (x * di - l),
+        mul_nonneg hl0 (by linarith : 0 ≤ x * di - l + m)]
     · rw [max_eq_right (by linarith)]
-      have hid : 6 * (m * (t / di) - t / di * l) + dU₀ ^ 2 / di + dU₀ * (t / di) -
-          5 * (m * ((t - l) / di) + (m - (t - l)) ^ 2 / (4 * di)) =
-          ((m + t - l) * (3 * t + l - m)) / (4 * di) := by
-        simp only [dU₀]
-        field_simp
-        ring
-      have hnn : 0 ≤ ((m + t - l) * (3 * t + l - m)) / (4 * di) :=
-        div_nonneg (mul_nonneg (by linarith) (by linarith)) (by positivity)
-      linarith
-  have hself := self_le_linkSurplusEnvelope (x := x) (m := m) hl0 hdi_pos
-  nlinarith
+      nlinarith [mul_nonneg (by linarith : 0 ≤ m + x * di - l)
+        (by linarith : 0 ≤ 3 * (x * di) + l - m)]
+  nlinarith [self_le_linkSurplusEnvelope (x := x) (m := m) hl0 hdi_pos]
 
 /-- Unified weak-duality aggregate envelope inequality for any `c ≤ 5` (instantiated at `c = 5`
 for Theorem 22.3 and `c = 2` for Theorem 22.4): given a set `compSet` of competitor links with
@@ -296,18 +255,19 @@ theorem sum_linkSurplusEnvelope_bound {Link : Type*} [Fintype Link]
       (c + 1) * ∑ k, (m * x k - x k * latency k (x k)) +
         ∑ q ∈ compSet, (dU ^ 2 / latencyDeriv q (x q) + dU * x q) := by
   classical
-  have hcomp_ite : ∑ q ∈ compSet, (dU ^ 2 / latencyDeriv q (x q) + dU * x q) =
-      ∑ k, if k ∈ compSet then dU ^ 2 / latencyDeriv k (x k) + dU * x k else 0 := by
-    rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
-  rw [hcomp_ite, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
+  rw [show ∑ q ∈ compSet, (dU ^ 2 / latencyDeriv q (x q) + dU * x q) =
+      ∑ k, if k ∈ compSet then dU ^ 2 / latencyDeriv k (x k) + dU * x k else 0 by
+        simp [Finset.sum_ite_mem],
+    Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
   refine Finset.sum_le_sum fun k _ => ?_
   by_cases hk : k ∈ compSet
   · simp only [hk, ↓reduceIte]
-    linarith [linkSurplusEnvelope_competitor_le (dU := dU) (hx k) (h.latency_nonneg k (hx k))
+    linarith [linkSurplusEnvelope_competitor_le (dU := dU) (h.latency_nonneg k (hx k))
       (hcomp_pos k hk) (h.latency_le_mul_deriv k (hx k)) hm0 (hmin k) (hcomp_dU k hk) hc]
   · simp only [hk, ↓reduceIte, add_zero, ← hmin_eq k hk]
     rw [linkSurplusEnvelope_at_min (h.latency_nonneg k (hx k))]
-    nlinarith [mul_nonneg (sq_nonneg (x k)) (h.latencyDeriv_nonneg k (hx k))]
+    have := h.latencyDeriv_nonneg k (hx k)
+    nlinarith [sq_nonneg (x k)]
 
 end QuadraticEnvelope
 

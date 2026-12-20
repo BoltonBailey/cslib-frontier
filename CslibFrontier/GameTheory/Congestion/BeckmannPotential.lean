@@ -16,8 +16,6 @@ import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-import Mathlib.Topology.Algebra.Monoid
-import Mathlib.Topology.Compactness.Compact
 import Mathlib.Topology.Order.Compact
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -155,7 +153,7 @@ theorem isCompact_setOf_isFeasible [DecidableEq K] :
       isClosed_iInter fun p => isClosed_le continuous_const (continuous_apply p)
   have h2 : IsClosed {f : P → ℝ | ∀ k, ∑ p with G.commodity p = k, f p = G.rate k} := by
     simpa only [ofPred_forall] using isClosed_iInter fun k =>
-      isClosed_eq (continuous_finsetSum _ fun p _ => continuous_apply p) continuous_const
+      isClosed_eq (by fun_prop) continuous_const
   exact h1.inter h2
 
 /-- If every commodity has nonnegative demand rate and every commodity with positive demand has at
@@ -166,20 +164,17 @@ theorem nonempty_setOf_isFeasible [DecidableEq K] (hr : ∀ k, 0 ≤ G.rate k)
   let f : P → ℝ := fun p =>
     G.rate (G.commodity p) /
       ((Finset.univ.filter (G.commodity · = G.commodity p)).card : ℝ)
-  refine ⟨f, ⟨fun p => div_nonneg (hr _) (Nat.cast_nonneg _), fun k => ?_⟩⟩
+  refine ⟨f, ⟨fun p => by have := hr (G.commodity p); positivity, fun k => ?_⟩⟩
   set S := Finset.univ.filter (G.commodity · = k)
-  have hcongr : ∑ p ∈ S, f p = ∑ _p ∈ S, G.rate k / (S.card : ℝ) := by
-    refine Finset.sum_congr rfl fun p hp => ?_
-    have hpk : G.commodity p = k := (Finset.mem_filter.1 hp).2
-    simp only [f, hpk, S]
+  have hcongr : ∑ p ∈ S, f p = ∑ _p ∈ S, G.rate k / (S.card : ℝ) :=
+    Finset.sum_congr rfl fun p hp => by simp only [f, (Finset.mem_filter.1 hp).2, S]
   rw [hcongr, Finset.sum_const, nsmul_eq_mul]
   rcases Nat.eq_zero_or_pos S.card with h0 | hpos
   · rw [h0, Nat.cast_zero, zero_mul]
     by_contra hne
     obtain ⟨p, hp⟩ := hpath k (Ne.symm hne)
-    exact Finset.notMem_empty p
-      ((Finset.card_eq_zero.1 h0).subset (Finset.mem_filter.2 ⟨Finset.mem_univ p, hp⟩))
-  · exact mul_div_cancel₀ _ (Nat.cast_ne_zero.2 hpos.ne')
+    exact Finset.card_ne_zero.2 ⟨p, Finset.mem_filter.2 ⟨Finset.mem_univ p, hp⟩⟩ h0
+  · exact mul_div_cancel₀ _ (by positivity)
 
 end Feasibility
 
@@ -199,55 +194,24 @@ theorem isWardrop_iff_forall_cost_le_sum_mul_pathLatency [DecidableEq K] {f : P 
   rintro ⟨hf, hvi⟩
   refine ⟨hf, fun p q hpq hfp => ?_⟩
   classical
-  by_cases hpne : p = q
-  · subst hpne; exact le_rfl
-  · let g : P → ℝ := fun r => if r = p then 0 else if r = q then f q + f p else f r
-    have hg_nonneg : ∀ r, 0 ≤ g r := fun r => by
-      dsimp only [g]
-      split_ifs
-      · exact le_rfl
-      · exact add_nonneg (hf.1 q) (hf.1 p)
-      · exact hf.1 r
-    have hg_sum : ∀ (S : Finset P) (w : P → ℝ), (p ∈ S ↔ q ∈ S) →
-        ∑ r ∈ S, g r * w r - ∑ r ∈ S, f r * w r =
-          if p ∈ S then f p * (w q - w p) else 0 := by
-      intro S w hpqS
-      rw [← Finset.sum_sub_distrib]
-      by_cases hpS : p ∈ S
-      · have hqS : q ∈ S := hpqS.1 hpS
-        simp only [hpS, ↓reduceIte]
-        rw [← Finset.add_sum_erase _ _ hpS]
-        have hqS' : q ∈ S.erase p := Finset.mem_erase.2 ⟨Ne.symm hpne, hqS⟩
-        rw [← Finset.add_sum_erase _ _ hqS']
-        have hrest : ∑ x ∈ (S.erase p).erase q, (g x * w x - f x * w x) = 0 := by
-          refine Finset.sum_eq_zero fun x hx => ?_
-          have hxq : x ≠ q := (Finset.mem_erase.1 hx).1
-          have hxp : x ≠ p := (Finset.mem_erase.1 (Finset.mem_erase.1 hx).2).1
-          simp only [g, hxp, hxq, ↓reduceIte, sub_self]
-        rw [hrest, add_zero]
-        have hqp : q ≠ p := Ne.symm hpne
-        simp only [g, hqp, ↓reduceIte]
-        ring
-      · have hqS : q ∉ S := fun hq => hpS (hpqS.2 hq)
-        simp only [hpS, ↓reduceIte]
-        refine Finset.sum_eq_zero fun x hx => ?_
-        have hxp : x ≠ p := fun h => hpS (h ▸ hx)
-        have hxq : x ≠ q := fun h => hqS (h ▸ hx)
-        simp only [g, hxp, hxq, ↓reduceIte, sub_self]
-    have hg : G.IsFeasible g := by
-      refine ⟨hg_nonneg, fun k => ?_⟩
-      have hdiff := hg_sum (Finset.univ.filter (G.commodity · = k)) (fun _ => 1)
-        (by simp only [Finset.mem_filter, Finset.mem_univ, true_and, hpq])
-      simp only [mul_one, sub_self, mul_zero, ite_self] at hdiff
-      linarith [hf.2 k]
-    have hcost := hvi g hg
-    unfold cost at hcost
-    have hdiff := hg_sum Finset.univ (G.pathLatency f) (by simp only [Finset.mem_univ])
-    simp only [Finset.mem_univ, ↓reduceIte] at hdiff
-    have h0 : 0 ≤ f p * (G.pathLatency f q - G.pathLatency f p) := by linarith
-    have hsub : 0 ≤ G.pathLatency f q - G.pathLatency f p :=
-      nonneg_of_mul_nonneg_right h0 hfp
-    linarith
+  let g : P → ℝ := fun r => f r + (if r = q then f p else 0) - (if r = p then f p else 0)
+  have hg : G.IsFeasible g := by
+    refine ⟨fun r => ?_, fun k => ?_⟩
+    · dsimp only [g]
+      split_ifs with h1 h2 h3
+      · linarith [hf.1 r]
+      · linarith [hf.1 r, hf.1 p]
+      · simp [h3]
+      · linarith [hf.1 r]
+    · simp only [g, Finset.sum_sub_distrib, Finset.sum_add_distrib, Finset.sum_ite_eq',
+        Finset.mem_filter, Finset.mem_univ, true_and, hpq, add_sub_cancel_right, hf.2 k]
+  have hcost := hvi g hg
+  have hrhs : ∑ r, g r * G.pathLatency f r =
+      G.cost f + f p * (G.pathLatency f q - G.pathLatency f p) := by
+    simp only [g, sub_mul, add_mul, ite_mul, zero_mul, Finset.sum_sub_distrib,
+      Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, cost]
+    ring
+  nlinarith
 
 /-- **Variational inequality characterization, edge form** ([Roughgarden2007Routing],
 Proposition 18.20): a flow `f` is a Wardrop equilibrium if and only if `f` is feasible and
@@ -259,16 +223,8 @@ theorem isWardrop_iff_variationalInequality [DecidableEq K] [Fintype E] {f : P �
         ∑ e, G.latency e (G.edgeFlow f e) * G.edgeFlow f e ≤
           ∑ e, G.latency e (G.edgeFlow f e) * G.edgeFlow g e := by
   rw [isWardrop_iff_forall_cost_le_sum_mul_pathLatency]
-  refine and_congr_right fun _ => forall_congr' fun g => imp_congr_right fun _ => ?_
-  have h1 : G.cost f = ∑ e, G.latency e (G.edgeFlow f e) * G.edgeFlow f e := by
-    rw [G.cost_eq_sum_edgeFlow]
-    exact Finset.sum_congr rfl fun e _ => mul_comm _ _
-  have h2 : ∑ p, g p * G.pathLatency f p =
-      ∑ e, G.latency e (G.edgeFlow f e) * G.edgeFlow g e := by
-    simp only [pathLatency]
-    rw [G.sum_mul_sum_resources]
-    exact Finset.sum_congr rfl fun e _ => mul_comm _ _
-  rw [h1, h2]
+  simp_rw [G.cost_eq_sum_edgeFlow, pathLatency, G.sum_mul_sum_resources,
+    mul_comm (G.edgeFlow _ _)]
 
 end VariationalInequality
 
@@ -289,50 +245,31 @@ theorem beckmannPotential_def (f : P → ℝ) :
     G.beckmannPotential f = ∑ e, ∫ x in (0 : ℝ)..G.edgeFlow f e, G.latency e x := by
   rfl
 
-/-- A function continuous on `[0, ∞)` is interval-integrable between any two nonnegative reals. -/
-private theorem intervalIntegrable_of_continuousOn_Ici {c : ℝ → ℝ} (hc : ContinuousOn c (Ici 0))
-    {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
-    IntervalIntegrable c MeasureTheory.volume a b :=
-  (hc.mono (fun _ hx => le_trans (le_min ha hb) (mem_Icc.1 hx).1)).intervalIntegrable
-
-/-- Adjacent-interval difference formula for the primitive `u ↦ ∫ x in 0..u, c x` on `[0, ∞)`. -/
-private theorem integral_sub_zero_eq {c : ℝ → ℝ} (hc : ContinuousOn c (Ici 0))
-    {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
-    (∫ x in (0 : ℝ)..b, c x) - (∫ x in (0 : ℝ)..a, c x) = ∫ x in a..b, c x :=
-  sub_eq_of_eq_add' (integral_add_adjacent_intervals
-    (intervalIntegrable_of_continuousOn_Ici hc le_rfl ha)
-    (intervalIntegrable_of_continuousOn_Ici hc ha hb)).symm
-
 /-- Two-sided subgradient inequality for the primitive `u ↦ ∫ x in 0..u, c x` of a continuous
 nondecreasing function on `[0, ∞)`. -/
 private theorem mul_sub_le_integral_sub_and_le {c : ℝ → ℝ} (hc : ContinuousOn c (Ici 0))
     (hm : MonotoneOn c (Ici 0)) {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
     c a * (b - a) ≤ (∫ x in (0 : ℝ)..b, c x) - (∫ x in (0 : ℝ)..a, c x) ∧
       (∫ x in (0 : ℝ)..b, c x) - (∫ x in (0 : ℝ)..a, c x) ≤ c b * (b - a) := by
-  rw [integral_sub_zero_eq hc ha hb]
-  have hint_ab := intervalIntegrable_of_continuousOn_Ici hc ha hb
+  have hint {u v : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) :
+      IntervalIntegrable c MeasureTheory.volume u v :=
+    (hc.mono fun _ hx => le_trans (le_min hu hv) (mem_Icc.1 hx).1).intervalIntegrable
+  have hsub : (∫ x in (0 : ℝ)..b, c x) - (∫ x in (0 : ℝ)..a, c x) = ∫ x in a..b, c x :=
+    sub_eq_of_eq_add' (integral_add_adjacent_intervals (hint le_rfl ha) (hint ha hb)).symm
+  have hord {u v : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) (huv : u ≤ v) :
+      c u * (v - u) ≤ (∫ x in u..v, c x) ∧ (∫ x in u..v, c x) ≤ c v * (v - u) :=
+    ⟨by simpa only [integral_const, smul_eq_mul, mul_comm] using
+        integral_mono_on huv intervalIntegrable_const (hint hu hv)
+          fun x hx => hm hu (hu.trans hx.1) hx.1,
+     by simpa only [integral_const, smul_eq_mul, mul_comm] using
+        integral_mono_on huv (hint hu hv) intervalIntegrable_const
+          fun x hx => hm (hu.trans hx.1) hv hx.2⟩
+  rw [hsub]
   rcases le_total a b with hab | hba
-  · constructor
-    · have hle : ∫ _ in a..b, c a ≤ ∫ x in a..b, c x :=
-        integral_mono_on hab intervalIntegrable_const hint_ab
-          fun x hx => hm ha (le_trans ha hx.1) hx.1
-      rw [integral_const, smul_eq_mul, mul_comm] at hle
-      exact hle
-    · have hle : ∫ x in a..b, c x ≤ ∫ _ in a..b, c b :=
-        integral_mono_on hab hint_ab intervalIntegrable_const
-          fun x hx => hm (le_trans ha hx.1) hb hx.2
-      rw [integral_const, smul_eq_mul, mul_comm] at hle
-      exact hle
+  · exact hord ha hb hab
   · rw [integral_symm b a]
-    have hint_ba := intervalIntegrable_of_continuousOn_Ici hc hb ha
-    have hlo : ∫ _ in b..a, c b ≤ ∫ x in b..a, c x :=
-      integral_mono_on hba intervalIntegrable_const hint_ba
-        fun x hx => hm hb (le_trans hb hx.1) hx.1
-    have hhi : ∫ x in b..a, c x ≤ ∫ _ in b..a, c a :=
-      integral_mono_on hba hint_ba intervalIntegrable_const
-        fun x hx => hm (le_trans hb hx.1) ha hx.2
-    rw [integral_const, smul_eq_mul] at hlo hhi
-    constructor <;> linarith
+    obtain ⟨h1, h2⟩ := hord hb ha hba
+    exact ⟨by linarith, by linarith⟩
 
 /-- First-order variational inequality for a separable edge-flow objective: if `f` is feasible and
 minimizes `g ↦ ∑ e, H e (G.edgeFlow g e)` over `{g | G.IsFeasible g}`, and each `H e` has
@@ -345,32 +282,23 @@ theorem IsFeasible.sum_mul_edgeFlow_le_of_isMinOn [DecidableEq K]
     (hderiv : ∀ e, HasDerivWithinAt (H e) (d e) (Ici 0) (G.edgeFlow f e))
     {g : P → ℝ} (hg : G.IsFeasible g) :
     ∑ e, d e * G.edgeFlow f e ≤ ∑ e, d e * G.edgeFlow g e := by
-  have hterm : ∀ e, HasDerivWithinAt
+  have hterm (e : E) : HasDerivWithinAt
       (fun t : ℝ => H e ((1 - t) * G.edgeFlow f e + t * G.edgeFlow g e))
       (d e * (G.edgeFlow g e - G.edgeFlow f e)) (Icc 0 1) 0 := by
-    intro e
     have hlin : HasDerivAt (fun t : ℝ => (1 - t) * G.edgeFlow f e + t * G.edgeFlow g e)
         (G.edgeFlow g e - G.edgeFlow f e) 0 := by
-      have h1 : HasDerivAt (fun t : ℝ => (1 - t) * G.edgeFlow f e) (-G.edgeFlow f e) 0 := by
-        simpa only [id_eq, smul_eq_mul, neg_one_mul] using
-          ((hasDerivAt_id (0 : ℝ)).const_sub (1 : ℝ)).smul_const (G.edgeFlow f e)
-      have h2 : HasDerivAt (fun t : ℝ => t * G.edgeFlow g e) (G.edgeFlow g e) 0 := by
-        simpa only [id_eq, smul_eq_mul, one_mul] using
-          (hasDerivAt_id (0 : ℝ)).smul_const (G.edgeFlow g e)
-      simpa only [sub_eq_neg_add] using h1.fun_add h2
-    have h0 : (1 - (0 : ℝ)) * G.edgeFlow f e + (0 : ℝ) * G.edgeFlow g e = G.edgeFlow f e := by
-      ring
-    have hH : HasDerivWithinAt (H e) (d e) (Ici 0)
-        ((1 - (0 : ℝ)) * G.edgeFlow f e + (0 : ℝ) * G.edgeFlow g e) := by
-      rw [h0]
-      exact hderiv e
+      simpa only [id_eq, one_mul, neg_one_mul, sub_eq_neg_add] using
+        (((hasDerivAt_id (0 : ℝ)).const_sub 1).mul_const (G.edgeFlow f e)).fun_add
+          ((hasDerivAt_id (0 : ℝ)).mul_const (G.edgeFlow g e))
     have hmaps : MapsTo (fun t : ℝ => (1 - t) * G.edgeFlow f e + t * G.edgeFlow g e)
-        (Icc 0 1) (Ici 0) := fun t ⟨ht0, ht1⟩ =>
-      add_nonneg (mul_nonneg (sub_nonneg.2 ht1) (G.edgeFlow_nonneg hf.1 e))
-        (mul_nonneg ht0 (G.edgeFlow_nonneg hg.1 e))
-    simpa only [Function.comp_def, smul_eq_mul,
-      mul_comm (G.edgeFlow g e - G.edgeFlow f e)] using
-      hH.scomp (0 : ℝ) hlin.hasDerivWithinAt hmaps
+        (Icc 0 1) (Ici 0) := fun t ⟨ht0, ht1⟩ => by
+      change 0 ≤ (1 - t) * G.edgeFlow f e + t * G.edgeFlow g e
+      have : 0 ≤ 1 - t := sub_nonneg.2 ht1
+      have := G.edgeFlow_nonneg hf.1 e
+      have := G.edgeFlow_nonneg hg.1 e
+      positivity
+    simpa only [Function.comp_def, smul_eq_mul, mul_comm (G.edgeFlow g e - G.edgeFlow f e)] using
+      (hderiv e).scomp_of_eq (0 : ℝ) hlin.hasDerivWithinAt hmaps (by ring)
   have hsum : HasDerivWithinAt
       (fun t : ℝ => ∑ e, H e ((1 - t) * G.edgeFlow f e + t * G.edgeFlow g e))
       (∑ e, d e * (G.edgeFlow g e - G.edgeFlow f e)) (Ioc 0 1) 0 :=
@@ -380,20 +308,12 @@ theorem IsFeasible.sum_mul_edgeFlow_le_of_isMinOn [DecidableEq K]
       0 ≤ slope (fun t : ℝ => ∑ e, H e ((1 - t) * G.edgeFlow f e + t * G.edgeFlow g e)) 0 t := by
     filter_upwards [self_mem_nhdsWithin] with t ⟨ht0, ht1⟩
     rw [slope_def_field]
-    have hfeas : G.IsFeasible ((1 - t) • f + t • g) :=
-      hf.convex_combo G hg (sub_nonneg.2 ht1) ht0.le (sub_add_cancel 1 t)
-    have hval_t : ∑ e, H e ((1 - t) * G.edgeFlow f e + t * G.edgeFlow g e) =
-        ∑ e, H e (G.edgeFlow ((1 - t) • f + t • g) e) :=
-      Finset.sum_congr rfl fun e _ => by simp only [G.edgeFlow_add, G.edgeFlow_smul]
-    have hval_0 : ∑ e, H e (1 * G.edgeFlow f e + 0 * G.edgeFlow g e) =
-        ∑ e, H e (G.edgeFlow f e) :=
-      Finset.sum_congr rfl fun e _ => by ring_nf
-    simp only [sub_zero]
-    rw [hval_t, hval_0]
+    have hfeas := hf.convex_combo G hg (sub_nonneg.2 ht1) ht0.le (sub_add_cancel 1 t)
+    simp only [sub_zero, one_mul, zero_mul, add_zero]
+    simp_rw [← G.edgeFlow_smul, ← G.edgeFlow_add]
     exact div_nonneg (sub_nonneg.2 (hmin hfeas)) ht0.le
-  have hnt : (𝓝[Ioc (0 : ℝ) 1] 0).NeBot :=
-    mem_closure_iff_nhdsWithin_neBot.1
-      (by rw [closure_Ioc zero_ne_one]; exact left_mem_Icc.2 zero_le_one)
+  have : (𝓝[Ioc (0 : ℝ) 1] 0).NeBot :=
+    mem_closure_iff_nhdsWithin_neBot.1 (by simp [closure_Ioc])
   have hlim := ge_of_tendsto hslope hnonneg
   simp only [mul_sub, Finset.sum_sub_distrib] at hlim
   linarith
@@ -402,14 +322,14 @@ theorem IsFeasible.sum_mul_edgeFlow_le_of_isMinOn [DecidableEq K]
 are continuous on `[0, ∞)`. -/
 theorem continuousOn_beckmannPotential (hc : ∀ e, ContinuousOn (G.latency e) (Ici 0)) :
     ContinuousOn G.beckmannPotential {f : P → ℝ | ∀ p, 0 ≤ f p} := by
-  unfold beckmannPotential
   refine continuousOn_finsetSum _ fun e _ => ?_
-  have hef : Continuous (fun f : P → ℝ => G.edgeFlow f e) :=
-    continuous_finsetSum _ fun p _ => continuous_apply p
-  have hprim : ContinuousOn (fun u => ∫ x in (0 : ℝ)..u, G.latency e x) (Ici 0) :=
-    fun _ hu =>
-      (MeasureTheory.hasDerivWithinAt_integral_Ici_of_continuousOn (hc e) hu).continuousWithinAt
-  exact hprim.comp hef.continuousOn fun f hf => G.edgeFlow_nonneg hf e
+  have hef : Continuous (fun f : P → ℝ => G.edgeFlow f e) := by
+    unfold edgeFlow
+    fun_prop
+  exact ContinuousOn.comp
+    (fun _ hu =>
+      (MeasureTheory.hasDerivWithinAt_integral_Ici_of_continuousOn (hc e) hu).continuousWithinAt)
+    hef.continuousOn fun f hf => G.edgeFlow_nonneg hf e
 
 /-- `beckmannPotential` is convex on the feasible flow polytope when resource latencies are
 continuous and nondecreasing on `[0, ∞)`. -/
@@ -425,18 +345,16 @@ theorem convexOn_beckmannPotential [DecidableEq K]
   set xz := G.edgeFlow (a • f + b • g) e
   have hxf : 0 ≤ xf := G.edgeFlow_nonneg hf.1 e
   have hxg : 0 ≤ xg := G.edgeFlow_nonneg hg.1 e
-  have hxz_eq : xz = a * xf + b * xg := by
-    simp only [xz, xf, xg, G.edgeFlow_add, G.edgeFlow_smul]
+  have hxz_eq : xz = a * xf + b * xg := by simp only [xz, xf, xg, G.edgeFlow_add, G.edgeFlow_smul]
   have hxz : 0 ≤ xz := by rw [hxz_eq]; positivity
   have h1 := (mul_sub_le_integral_sub_and_le (hc e) (hm e) hxz hxf).1
   have h2 := (mul_sub_le_integral_sub_and_le (hc e) (hm e) hxz hxg).1
   have hcomb : a * (G.latency e xz * (xf - xz)) + b * (G.latency e xz * (xg - xz)) = 0 := by
     rw [hxz_eq]
     linear_combination -G.latency e (a * xf + b * xg) * (a * xf + b * xg) * hab
-  have hsum := add_le_add (mul_le_mul_of_nonneg_left h1 ha) (mul_le_mul_of_nonneg_left h2 hb)
-  have hint_eq : (a + b) * ∫ x in (0 : ℝ)..xz, G.latency e x =
-      ∫ x in (0 : ℝ)..xz, G.latency e x := by rw [hab, one_mul]
-  linarith
+  linarith [mul_le_mul_of_nonneg_left h1 ha, mul_le_mul_of_nonneg_left h2 hb,
+    show (a + b) * ∫ x in (0 : ℝ)..xz, G.latency e x = ∫ x in (0 : ℝ)..xz, G.latency e x by
+      rw [hab, one_mul]]
 
 /-- With continuous nondecreasing latencies, every Wardrop equilibrium globally minimizes Beckmann's
 potential over feasible flows. -/
@@ -450,12 +368,10 @@ theorem IsWardrop.isMinOn_beckmannPotential [DecidableEq K] {G : NonatomicConges
   have hsub : ∑ e, G.latency e (G.edgeFlow f e) * (G.edgeFlow g e - G.edgeFlow f e) ≤
       G.beckmannPotential g - G.beckmannPotential f := by
     simp only [beckmannPotential_def, ← Finset.sum_sub_distrib]
-    refine Finset.sum_le_sum fun e _ =>
+    exact Finset.sum_le_sum fun e _ =>
       (mul_sub_le_integral_sub_and_le (hc e) (hm e)
         (G.edgeFlow_nonneg hf.1.1 e) (G.edgeFlow_nonneg hg.1 e)).1
-  have h0 : 0 ≤ ∑ e, G.latency e (G.edgeFlow f e) * (G.edgeFlow g e - G.edgeFlow f e) := by
-    simp only [mul_sub, Finset.sum_sub_distrib]
-    linarith
+  simp only [mul_sub, Finset.sum_sub_distrib] at hsub
   change G.beckmannPotential f ≤ G.beckmannPotential g
   linarith
 
@@ -541,14 +457,7 @@ theorem isWardrop_latency_eq [DecidableEq K] [Finite E]
         (sub_nonpos.2 (hm e' hfe hge hle)) (sub_nonpos.2 hle)
   have hsum : ∑ e', (G.latency e' (G.edgeFlow f e') - G.latency e' (G.edgeFlow g e')) *
       (G.edgeFlow f e' - G.edgeFlow g e') ≤ 0 := by
-    have hexpand : ∀ e',
-        (G.latency e' (G.edgeFlow f e') - G.latency e' (G.edgeFlow g e')) *
-          (G.edgeFlow f e' - G.edgeFlow g e') =
-        (G.latency e' (G.edgeFlow f e') * G.edgeFlow f e' -
-          G.latency e' (G.edgeFlow f e') * G.edgeFlow g e') +
-        (G.latency e' (G.edgeFlow g e') * G.edgeFlow g e' -
-          G.latency e' (G.edgeFlow g e') * G.edgeFlow f e') := fun _ => by ring
-    simp only [hexpand, Finset.sum_add_distrib, Finset.sum_sub_distrib]
+    simp only [sub_mul, mul_sub, Finset.sum_sub_distrib]
     linarith
   have hzero := (Finset.sum_eq_zero_iff_of_nonneg hterm).1
     (le_antisymm hsum (Finset.sum_nonneg hterm)) e (Finset.mem_univ e)
@@ -571,7 +480,6 @@ theorem isWardrop_cost_eq [DecidableEq K] [Finite E]
     (hm : ∀ e, MonotoneOn (G.latency e) (Ici 0))
     {f g : P → ℝ} (hf : G.IsWardrop f) (hg : G.IsWardrop g) :
     G.cost f = G.cost g := by
-  have := Fintype.ofFinite E
   have h1 := hf.cost_le_sum_mul_pathLatency hg.1
   have h2 := hg.cost_le_sum_mul_pathLatency hf.1
   have heq1 : ∑ p, g p * G.pathLatency f p = G.cost g :=
@@ -674,37 +582,29 @@ theorem IsWardrop.cost_le_succ_mul_of_mem_polynomialLatencies [DecidableEq K] [F
     (hG : ∀ e, G.latency e ∈ polynomialLatencies d)
     {f g : P → ℝ} (hf : G.IsWardrop f) (hg : G.IsFeasible g) :
     G.cost f ≤ ((d : ℝ) + 1) * G.cost g := by
-  have hc : ∀ e, ContinuousOn (G.latency e) (Ici 0) := by
-    intro e
+  have hc : ∀ e, ContinuousOn (G.latency e) (Ici 0) := fun e => by
     obtain ⟨a, _, heq⟩ := mem_polynomialLatencies.1 (hG e)
-    have hcont : Continuous (G.latency e) := by
-      rw [funext heq]
-      exact continuous_finsetSum _ fun i _ => continuous_const.mul (continuous_pow _)
-    exact hcont.continuousOn
+    rw [funext heq]
+    fun_prop
   refine hf.cost_le_mul_of_le_mul_integral (by positivity) hc
     (fun e => monotoneOn_of_mem_polynomialLatencies (hG e)) (fun e x hx => ?_) hg
   obtain ⟨a, ha, heq⟩ := mem_polynomialLatencies.1 (hG e)
-  have hint : ∀ i ∈ (Finset.univ : Finset (Fin (d + 1))),
-      IntervalIntegrable (fun y : ℝ => a i * y ^ (i : ℕ)) MeasureTheory.volume 0 x :=
-    fun i _ => (continuous_const.mul (continuous_pow (i : ℕ))).intervalIntegrable 0 x
   have hcalc : ∫ y in (0 : ℝ)..x, G.latency e y =
       ∑ i : Fin (d + 1), a i * (x ^ ((i : ℕ) + 1) / ((i : ℕ) + 1)) := by
     simp only [heq]
-    rw [integral_finsetSum hint]
+    rw [integral_finsetSum fun i _ =>
+      (by fun_prop : Continuous fun y : ℝ => a i * y ^ (i : ℕ)).intervalIntegrable 0 x]
     refine Finset.sum_congr rfl fun i _ => ?_
     rw [integral_const_mul, integral_pow, zero_pow (Nat.succ_ne_zero _), sub_zero]
   rw [hcalc, heq, Finset.mul_sum, Finset.mul_sum]
   refine Finset.sum_le_sum fun i _ => ?_
   have hi_le : ((i : ℕ) : ℝ) + 1 ≤ (d : ℝ) + 1 := by
     exact_mod_cast Nat.succ_le_succ (Nat.lt_succ_iff.1 i.isLt)
-  have hi_pos : (0 : ℝ) < (i : ℕ) + 1 := by positivity
-  have hd_pos : (0 : ℝ) < (d : ℝ) + 1 := by positivity
-  calc x * (a i * x ^ (i : ℕ))
-      = a i * x ^ ((i : ℕ) + 1) := by rw [pow_succ]; ring
-    _ = ((d : ℝ) + 1) * (a i * (x ^ ((i : ℕ) + 1) / ((d : ℝ) + 1))) := by field_simp [hd_pos.ne']
-    _ ≤ ((d : ℝ) + 1) * (a i * (x ^ ((i : ℕ) + 1) / ((i : ℕ) + 1))) := by
-        refine mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left ?_ (ha i)) hd_pos.le
-        exact div_le_div_of_nonneg_left (pow_nonneg hx _) hi_pos hi_le
+  have hxi : 0 ≤ a i * x ^ ((i : ℕ) + 1) := by have := ha i; positivity
+  rw [show x * (a i * x ^ (i : ℕ)) = a i * x ^ ((i : ℕ) + 1) by rw [pow_succ]; ring,
+    show ((d : ℝ) + 1) * (a i * (x ^ ((i : ℕ) + 1) / ((i : ℕ) + 1))) =
+      (((d : ℝ) + 1) / ((i : ℕ) + 1)) * (a i * x ^ ((i : ℕ) + 1)) by ring]
+  exact le_mul_of_one_le_left hxi ((one_le_div (by positivity)).2 hi_le)
 
 end PotentialPoA
 

@@ -10,15 +10,7 @@ module
 public import CslibFrontier.GameTheory.Congestion.Basic
 public import CslibFrontier.GameTheory.Congestion.MarginalCostPricing
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Comp
-import Mathlib.Analysis.Calculus.Deriv.Inv
-import Mathlib.Analysis.Convex.Slope
 import Mathlib.Analysis.Convex.SpecificFunctions.Pow
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -162,37 +154,29 @@ concavity between `0` and `r` gives `c(x) ≥ (x / r) c(r)`, whence
 theorem pigouBound_concaveLatencies :
     pigouBound concaveLatencies = ENNReal.ofReal (4 / 3) := by
   refine le_antisymm ?_ ?_
-  · have hinv : (1 - (1 / 4 : ℝ))⁻¹ = 4 / 3 := by norm_num
-    rw [← hinv]
+  · rw [show (4 / 3 : ℝ) = (1 - 1 / 4)⁻¹ by norm_num]
     refine pigouBound_le_ofReal_inv_one_sub (by norm_num) (fun c hc => hc.1)
       fun c ⟨hc0, hcm, hconc⟩ r x hr hx => ?_
     rcases le_total r x with hrx | hxr
-    · have hle : c r ≤ c x := hcm hr hx hrx
-      have hnonpos : x * (c r - c x) ≤ 0 := mul_nonpos_of_nonneg_of_nonpos hx (sub_nonpos.2 hle)
-      exact hnonpos.trans (mul_nonneg (by norm_num) (mul_nonneg hr (hc0 r hr)))
+    · have := hcm hr hx hrx
+      have := hc0 r hr
+      nlinarith
     · rcases hr.eq_or_lt with rfl | hr_pos
-      · have hx0 : x = 0 := le_antisymm hxr hx
-        simp [hx0]
+      · simp [le_antisymm hxr hx]
       · set t := x / r
-        have ht0 : 0 ≤ t := div_nonneg hx hr_pos.le
+        have ht0 : 0 ≤ t := by positivity
         have ht1 : t ≤ 1 := (div_le_one hr_pos).2 hxr
-        have hconv_pt : (1 - t) • (0 : ℝ) + t • r = x := by
-          simp only [smul_eq_mul, mul_zero, zero_add, t, div_mul_cancel₀ _ hr_pos.ne']
         have hconc_ineq := hconc.2 (le_rfl : (0 : ℝ) ∈ Ici 0) hr_pos.le
           (sub_nonneg.2 ht1) ht0 (sub_add_cancel 1 t)
-        rw [hconv_pt] at hconc_ineq
-        simp only [smul_eq_mul] at hconc_ineq
-        have hc0_nonneg : 0 ≤ (1 - t) * c 0 := mul_nonneg (sub_nonneg.2 ht1) (hc0 0 le_rfl)
-        have hcx_ge : t * c r ≤ c x := by linarith
-        have hx_eq : x = t * r := by simp only [t, div_mul_cancel₀ _ hr_pos.ne']
-        have hcr0 : 0 ≤ r * c r := mul_nonneg hr_pos.le (hc0 r hr_pos.le)
+        simp only [smul_eq_mul, mul_zero, zero_add, t, div_mul_cancel₀ _ hr_pos.ne'] at hconc_ineq
+        have hcx_ge : t * c r ≤ c x := by nlinarith [hc0 0 le_rfl]
+        have hx_eq : x = t * r := (div_mul_cancel₀ x hr_pos.ne').symm
+        have hcr0 := hc0 r hr_pos.le
         have ht_quad : t * (1 - t) ≤ 1 / 4 := by nlinarith [sq_nonneg (t - 1 / 2)]
         calc x * (c r - c x)
-            ≤ x * (c r - t * c r) := mul_le_mul_of_nonneg_left (by linarith) hx
-          _ = t * (1 - t) * (r * c r) := by
-                rw [hx_eq]
-                ring
-          _ ≤ 1 / 4 * (r * c r) := mul_le_mul_of_nonneg_right ht_quad hcr0
+            ≤ x * (c r - t * c r) := by gcongr
+          _ = t * (1 - t) * (r * c r) := by rw [hx_eq]; ring
+          _ ≤ 1 / 4 * (r * c r) := by gcongr
   · refine le_of_eq_of_le ?_
       (pigouRatio_le_pigouBound id_mem_concaveLatencies zero_le_one (by norm_num : (0 : ℝ) ≤ 1 / 2))
     norm_num [pigouRatio]
@@ -220,106 +204,85 @@ private theorem tendsto_polynomialPigouBound_mul_log_div :
     Tendsto (fun p : ℝ => (1 - p * (p + 1) ^ (-(p + 1) / p))⁻¹ * (Real.log p / p))
       atTop (𝓝 1) := by
   set u : ℝ → ℝ := fun p => Real.log (p + 1) / p
-  have h1p : Tendsto (fun p : ℝ => 1 + p⁻¹) atTop (𝓝 1) := by
-    simpa only [add_zero] using (tendsto_const_nhds (x := (1 : ℝ))).add tendsto_inv_atTop_zero
-  have hinv_log : Tendsto (fun p : ℝ => (Real.log p)⁻¹) atTop (𝓝 0) :=
-    tendsto_inv_atTop_zero.comp Real.tendsto_log_atTop
-  have hu_zero : Tendsto u atTop (𝓝 0) := by
-    have hlog_div : Tendsto (fun x : ℝ => Real.log x / x) atTop (𝓝 0) := by
-      simpa only [pow_one, one_mul, add_zero] using
-        Real.tendsto_pow_log_div_mul_add_atTop 1 0 1 one_ne_zero
-    have h1 : Tendsto (fun p : ℝ => Real.log (p + 1) / (p + 1)) atTop (𝓝 0) :=
-      hlog_div.comp (tendsto_atTop_add_const_right atTop 1 tendsto_id)
-    have hprod : Tendsto (fun p : ℝ => Real.log (p + 1) / (p + 1) * (1 + p⁻¹)) atTop (𝓝 0) := by
-      simpa only [zero_mul] using h1.mul h1p
-    refine hprod.congr' ?_
-    filter_upwards [eventually_ge_atTop (1 : ℝ)] with p hp
-    dsimp only [u]
-    have hp0 : p ≠ 0 := by linarith
-    have hp1 : p + 1 ≠ 0 := by linarith
-    field_simp
-  have hu_pos : ∀ᶠ p in atTop, u p ∈ Ioi (0 : ℝ) := by
-    filter_upwards [eventually_ge_atTop (2 : ℝ)] with p hp
-    exact div_pos (Real.log_pos (by linarith)) (by linarith)
-  have hu_nhds : Tendsto u atTop (𝓝[>] 0) :=
-    tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within u hu_zero hu_pos
-  have hexp_slope : Tendsto (fun p : ℝ => (1 - Real.exp (-u p)) / u p) atTop (𝓝 1) := by
-    let ψ : ℝ → ℝ := fun y => 1 - Real.exp (-y)
-    have hderiv : HasDerivAt ψ 1 0 := by
-      have h1 := ((Real.hasDerivAt_exp (-(0 : ℝ))).comp (0 : ℝ)
-        (hasDerivAt_neg (0 : ℝ))).const_sub (1 : ℝ)
-      simpa only [ψ, Function.comp_def, neg_zero, Real.exp_zero, mul_neg, mul_one, neg_neg] using h1
-    have hsl := (hasDerivWithinAt_iff_tendsto_slope' self_notMem_Ioi).1 hderiv.hasDerivWithinAt
-    refine (hsl.comp hu_nhds).congr' ?_
-    filter_upwards [eventually_ge_atTop (2 : ℝ)] with p _
-    simp only [Function.comp_apply, slope_def_field, ψ, neg_zero, Real.exp_zero, sub_self, sub_zero]
-  have hlog_ratio : Tendsto (fun p : ℝ => Real.log (p + 1) / Real.log p) atTop (𝓝 1) := by
-    have hlog1p : Tendsto (fun p : ℝ => Real.log (1 + p⁻¹)) atTop (𝓝 0) := by
-      simpa only [Function.comp_def, Real.log_one] using
-        (Real.continuousAt_log one_ne_zero).tendsto.comp h1p
-    have hsum : Tendsto (fun p : ℝ => 1 + Real.log (1 + p⁻¹) * (Real.log p)⁻¹) atTop (𝓝 1) := by
-      simpa only [mul_zero, add_zero] using
-        (tendsto_const_nhds (x := (1 : ℝ))).add (hlog1p.mul hinv_log)
-    refine hsum.congr' ?_
-    filter_upwards [eventually_ge_atTop (2 : ℝ)] with p hp
-    have hp0 : 0 < p := by linarith
-    have hp_inv_pos : 0 < 1 + p⁻¹ := by positivity
-    have hlogp_ne : Real.log p ≠ 0 := (Real.log_pos (by linarith)).ne'
-    have hmul : p + 1 = p * (1 + p⁻¹) := by field_simp [hp0.ne']
-    rw [hmul, Real.log_mul hp0.ne' hp_inv_pos.ne']
-    field_simp [hlogp_ne]
-  have hrem : Tendsto (fun p : ℝ => (1 + p⁻¹)⁻¹ * (Real.log p)⁻¹ * Real.exp (-u p))
-      atTop (𝓝 0) := by
-    have h1 : Tendsto (fun p : ℝ => (1 + p⁻¹)⁻¹) atTop (𝓝 1) := by
-      simpa only [inv_one] using h1p.inv₀ one_ne_zero
-    have h3 : Tendsto (fun p : ℝ => Real.exp (-u p)) atTop (𝓝 1) := by
-      simpa only [Function.comp_def, neg_zero, Real.exp_zero] using
-        Real.continuous_exp.continuousAt.tendsto.comp hu_zero.neg
-    simpa only [mul_zero, zero_mul] using (h1.mul hinv_log).mul h3
-  have hF : Tendsto
-      (fun p : ℝ => (1 - p * (p + 1) ^ (-(p + 1) / p)) * (p / Real.log p)) atTop (𝓝 1) := by
-    have hmain : Tendsto
-        (fun p : ℝ => ((1 - Real.exp (-u p)) / u p) * (Real.log (p + 1) / Real.log p) +
-          (1 + p⁻¹)⁻¹ * (Real.log p)⁻¹ * Real.exp (-u p)) atTop (𝓝 1) := by
-      simpa only [mul_one, add_zero] using (hexp_slope.mul hlog_ratio).add hrem
-    refine hmain.congr' ?_
+  have hu_zero : Tendsto u atTop (𝓝 0) :=
+    ((Real.tendsto_pow_log_div_mul_add_atTop 1 (-1) 1 one_ne_zero).comp
+      (tendsto_atTop_add_const_right atTop 1 tendsto_id)).congr fun p => by
+      simp [u]
+  have hbounds : ∀ᶠ p : ℝ in atTop,
+      (1 + u p)⁻¹ ≤ (1 - p * (p + 1) ^ (-(p + 1) / p)) * (p / Real.log p) ∧
+      (1 - p * (p + 1) ^ (-(p + 1) / p)) * (p / Real.log p) ≤ 1 + 2 * (Real.log p)⁻¹ := by
     filter_upwards [eventually_ge_atTop (2 : ℝ)] with p hp
     have hp0 : 0 < p := by linarith
     have hp1 : 0 < p + 1 := by linarith
     have hlogp : 0 < Real.log p := Real.log_pos (by linarith)
-    have hlogp1 : 0 < Real.log (p + 1) := Real.log_pos (by linarith)
+    have hlog1 : 0 < Real.log (p + 1) := Real.log_pos (by linarith)
+    have hup : 0 < u p := div_pos hlog1 hp0
     have hrpow : (p + 1) ^ (-(p + 1) / p) = (p + 1)⁻¹ * Real.exp (-u p) := by real_log [u]
     rw [hrpow]
-    dsimp only [u]
-    have h1pinv : 1 + p⁻¹ ≠ 0 := by positivity
-    field_simp [hp0.ne', hp1.ne', hlogp.ne', hlogp1.ne', h1pinv]
-    ring
-  have hinv := hF.inv₀ one_ne_zero
-  rw [inv_one] at hinv
+    constructor
+    · have hlog_ge : Real.log p ≤ Real.log (p + 1) := Real.log_le_log hp0 (by linarith)
+      have hexp : Real.exp (-u p) ≤ (1 + u p)⁻¹ := by
+        rw [Real.exp_neg]
+        exact inv_anti₀ (by positivity) (by linarith [Real.add_one_le_exp (u p)])
+      have h1 : p * ((p + 1)⁻¹ * Real.exp (-u p)) ≤ (1 + u p)⁻¹ := by
+        rw [← mul_assoc, ← div_eq_mul_inv]
+        exact (mul_le_mul_of_nonneg_right ((div_le_one hp1).2 (by linarith)) (by positivity)).trans
+          (by simpa only [one_mul] using hexp)
+      calc (1 + u p)⁻¹ = u p / (1 + u p) * (p / Real.log (p + 1)) := by
+              dsimp only [u]
+              field_simp [hp0.ne', (lt_of_lt_of_le hlogp hlog_ge).ne',
+                (by positivity : 1 + Real.log (p + 1) / p ≠ 0)]
+        _ ≤ u p / (1 + u p) * (p / Real.log p) := by gcongr
+        _ = (1 - (1 + u p)⁻¹) * (p / Real.log p) := by
+              congr 1
+              field_simp [(by positivity : 1 + u p ≠ 0)]
+              ring
+        _ ≤ (1 - p * ((p + 1)⁻¹ * Real.exp (-u p))) * (p / Real.log p) := by gcongr
+    · have hexp_ge : 1 - u p ≤ Real.exp (-u p) := by linarith [Real.add_one_le_exp (-u p)]
+      have hlog_le : Real.log (p + 1) ≤ Real.log p + 1 := by
+        rw [show p + 1 = p * (1 + p⁻¹) by field_simp [hp0.ne'],
+          Real.log_mul hp0.ne' (by positivity)]
+        have hp_inv : p⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (by linarith)
+        linarith [Real.log_le_sub_one_of_pos (by positivity : 0 < 1 + p⁻¹)]
+      calc (1 - p * ((p + 1)⁻¹ * Real.exp (-u p))) * (p / Real.log p)
+          ≤ (1 - p * ((p + 1)⁻¹ * (1 - u p))) * (p / Real.log p) := by gcongr
+        _ = p / (p + 1) * ((1 + Real.log (p + 1)) / Real.log p) := by
+              dsimp only [u]
+              field_simp [hp0.ne', hp1.ne', hlogp.ne']
+              ring
+        _ ≤ 1 * ((1 + (Real.log p + 1)) / Real.log p) := by
+              gcongr
+              exact (div_le_one hp1).2 (by linarith)
+        _ = 1 + 2 * (Real.log p)⁻¹ := by
+              field_simp [hlogp.ne']
+              ring
+  have hlo : Tendsto (fun p : ℝ => (1 + u p)⁻¹) atTop (𝓝 1) := by
+    simpa only [add_zero, inv_one] using
+      ((tendsto_const_nhds (x := (1 : ℝ))).add hu_zero).inv₀ (by norm_num)
+  have hhi : Tendsto (fun p : ℝ => 1 + 2 * (Real.log p)⁻¹) atTop (𝓝 1) := by
+    simpa only [Function.comp_def, mul_zero, add_zero] using
+      (tendsto_const_nhds (x := (1 : ℝ))).add
+        ((tendsto_const_nhds (x := (2 : ℝ))).mul
+          (tendsto_inv_atTop_zero.comp Real.tendsto_log_atTop))
+  have hF := tendsto_of_tendsto_of_tendsto_of_le_of_le' hlo hhi
+    (hbounds.mono fun _ h => h.1) (hbounds.mono fun _ h => h.2)
+  have hinv : Tendsto
+      (fun p : ℝ => ((1 - p * (p + 1) ^ (-(p + 1) / p)) * (p / Real.log p))⁻¹) atTop (𝓝 1) := by
+    simpa only [inv_one] using hF.inv₀ one_ne_zero
   refine hinv.congr' ?_
   filter_upwards [eventually_ge_atTop (2 : ℝ)] with p hp
   have hp0 : p ≠ 0 := by linarith
   have hlogp : Real.log p ≠ 0 := (Real.log_pos (by linarith)).ne'
   field_simp [hp0, hlogp]
 
-/-- Natural-number degree form of the polynomial Pigou bound asymptotics:
-`(1 - d * (d + 1) ^ (-(d + 1) / d))⁻¹ * (Real.log d / d) → 1` as `d → ∞`. -/
-private theorem tendsto_polynomialPigouBound_nat_mul_log_div :
-    Tendsto (fun d : ℕ =>
-        (1 - (d : ℝ) * ((d : ℝ) + 1) ^ (-((d : ℝ) + 1) / (d : ℝ)))⁻¹ * (Real.log d / d))
-      atTop (𝓝 1) := by
-  have h := tendsto_polynomialPigouBound_mul_log_div.comp tendsto_natCast_atTop_atTop
-  refine h.congr fun d => ?_
-  simp only [Function.comp_apply, neg_add_rev]
-
 /-- Asymptotic growth of `pigouBound (polynomialLatencies d)` ([Roughgarden2007Routing],
 Exercise 18.1): `(pigouBound (polynomialLatencies d)).toReal * (Real.log d / d) → 1` as `d → ∞`. -/
 theorem tendsto_toReal_pigouBound_polynomialLatencies_mul_log_div :
     Tendsto (fun d : ℕ => (pigouBound (polynomialLatencies d)).toReal * (Real.log d / d))
       atTop (𝓝 1) := by
-  refine tendsto_polynomialPigouBound_nat_mul_log_div.congr' ?_
+  refine (tendsto_polynomialPigouBound_mul_log_div.comp tendsto_natCast_atTop_atTop).congr' ?_
   filter_upwards [eventually_ge_atTop 1] with d hd
-  rw [pigouBound_polynomialLatencies hd,
+  simp only [Function.comp_apply, pigouBound_polynomialLatencies hd,
     ENNReal.toReal_ofReal (inv_nonneg.2 (one_sub_pigouConst_pos hd).le), neg_div]
 
 /-! ### Capacity augmentation (Theorem 18.29, Corollary 18.30, Example 18.28, Exercise 18.8) -/
@@ -427,37 +390,31 @@ theorem IsWardrop.cost_le_inv_mul_of_scaleRate [DecidableEq K] [Finite E]
     (hf : G.IsWardrop f) (hg : (G.scaleRate (1 + δ)).IsFeasible g) :
     G.cost f ≤ (1 / δ) * G.cost g := by
   have := Fintype.ofFinite E
-  let cbar : E → ℝ → ℝ := fun e x => max (G.latency e (G.edgeFlow f e)) (G.latency e x)
-  let Gbar : NonatomicCongestionGame K P E := { G with latency := cbar }
+  let Gbar : NonatomicCongestionGame K P E :=
+    { G with latency := fun e x => max (G.latency e (G.edgeFlow f e)) (G.latency e x) }
   have hdiff_le : Gbar.cost g - G.cost g ≤ G.cost f := by
     rw [Gbar.cost_eq_sum_edgeFlow, G.cost_eq_sum_edgeFlow, G.cost_eq_sum_edgeFlow,
       ← Finset.sum_sub_distrib]
     refine Finset.sum_le_sum fun e _ => ?_
-    have hfe : 0 ≤ G.edgeFlow f e := G.edgeFlow_nonneg hf.1.1 e
-    have hge : 0 ≤ G.edgeFlow g e := G.edgeFlow_nonneg hg.1 e
-    change G.edgeFlow g e * cbar e (G.edgeFlow g e) -
+    have hfe := G.edgeFlow_nonneg hf.1.1 e
+    have hge := G.edgeFlow_nonneg hg.1 e
+    change G.edgeFlow g e * max (G.latency e (G.edgeFlow f e)) (G.latency e (G.edgeFlow g e)) -
         G.edgeFlow g e * G.latency e (G.edgeFlow g e) ≤
       G.edgeFlow f e * G.latency e (G.edgeFlow f e)
-    dsimp only [cbar]
     rcases le_total (G.edgeFlow f e) (G.edgeFlow g e) with hle | hle
     · rw [max_eq_right (hm e hfe hge hle), sub_self]
       exact mul_nonneg hfe (h0 e _ hfe)
     · rw [max_eq_left (hm e hge hfe hle)]
-      have hlat_ge : 0 ≤ G.latency e (G.edgeFlow g e) := h0 e _ hge
-      have hlat_fe : 0 ≤ G.latency e (G.edgeFlow f e) := h0 e _ hfe
-      nlinarith
+      nlinarith [h0 e _ hge, h0 e _ hfe]
   have hlower : (1 + δ) * G.cost f ≤ Gbar.cost g := by
     have h1δ : 0 < 1 + δ := by linarith
     have hvi := hf.cost_le_sum_mul_pathLatency (isFeasible_inv_smul_of_scaleRate h1δ hg)
-    have hsum_eq : ∑ p, ((1 + δ)⁻¹ • g) p * G.pathLatency f p =
-        (1 + δ)⁻¹ * ∑ p, g p * G.pathLatency f p := by
-      simp only [Pi.smul_apply, smul_eq_mul, mul_assoc, ← Finset.mul_sum]
-    rw [hsum_eq, le_inv_mul_iff₀ h1δ] at hvi
+    simp only [Pi.smul_apply, smul_eq_mul, mul_assoc, ← Finset.mul_sum,
+      le_inv_mul_iff₀ h1δ] at hvi
     refine hvi.trans (Finset.sum_le_sum fun p _ => mul_le_mul_of_nonneg_left ?_ (hg.1 p))
     exact Finset.sum_le_sum fun e _ => le_max_left _ _
-  have hmul : δ * G.cost f ≤ G.cost g := by linarith
   rw [one_div, le_inv_mul_iff₀ hδ]
-  exact hmul
+  linarith
 
 /-- **Roughgarden–Tardos `2r` capacity-augmentation theorem** ([Roughgarden2007Routing],
 Theorem 18.29, originally [RoughgardenTardos2002]): for arbitrary nonnegative nondecreasing
@@ -468,11 +425,7 @@ theorem IsWardrop.cost_le_of_scaleRate_two [DecidableEq K] [Finite E]
     (hm : ∀ e, MonotoneOn (G.latency e) (Ici 0))
     {f g : P → ℝ} (hf : G.IsWardrop f) (hg : (G.scaleRate 2).IsFeasible g) :
     G.cost f ≤ G.cost g := by
-  have hg' : (G.scaleRate (1 + 1)).IsFeasible g := by
-    norm_num
-    exact hg
-  have h := hf.cost_le_inv_mul_of_scaleRate h0 hm zero_lt_one hg'
-  linarith
+  simpa using hf.cost_le_inv_mul_of_scaleRate h0 hm zero_lt_one (by norm_num; exact hg)
 
 /-- **Link-speedup corollary, general `(1 + δ)` factor** ([Roughgarden2007Routing], Corollary 18.30
 and Exercise 18.8(a)): deduced directly from `IsWardrop.cost_le_inv_mul_of_scaleRate` by rescaling
@@ -488,29 +441,21 @@ theorem IsWardrop.speedup_cost_le [DecidableEq K] [Finite E]
   have hα : 0 < α := by linarith
   let G' := G.scaleRate α⁻¹
   have hf' : G'.IsWardrop (α⁻¹ • f_tilde) := by
-    refine ⟨⟨fun p => mul_nonneg (inv_nonneg.2 hα.le) (hf.1.1 p), fun k => ?_⟩,
-      fun p q hpq hpos => ?_⟩
-    · dsimp only [G', scaleRate]
-      simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum]
-      exact congrArg (α⁻¹ * ·) (hf.1.2 k)
-    · have hfp_pos : 0 < f_tilde p := by
-        simp only [Pi.smul_apply, smul_eq_mul] at hpos
-        exact pos_of_mul_pos_right hpos (inv_nonneg.2 hα.le)
-      have hle := hf.2 p q hpq hfp_pos
-      have hlat : ∀ r, (G.speedup α).pathLatency f_tilde r =
-          α⁻¹ * G'.pathLatency (α⁻¹ • f_tilde) r := by
-        intro r
-        simp only [pathLatency, speedup_resources, speedup_latency, speedup_edgeFlow, G',
-          scaleRate_resources, scaleRate_latency, scaleRate_edgeFlow, G.edgeFlow_smul,
-          Finset.mul_sum]
-        refine Finset.sum_congr rfl fun e _ => ?_
-        rw [div_eq_inv_mul, div_eq_inv_mul]
-      rw [hlat p, hlat q] at hle
-      exact le_of_mul_le_mul_left hle (inv_pos.2 hα)
-  have hg' : (G'.scaleRate α).IsFeasible g := by
-    refine ⟨hg.1, fun k => ?_⟩
-    simp only [G', scaleRate_commodity, scaleRate_rate, mul_inv_cancel_left₀ hα.ne']
-    exact hg.2 k
+    refine ⟨hf.1.smul_scaleRate (by positivity), fun p q hpq hpos => ?_⟩
+    have hfp_pos : 0 < f_tilde p :=
+      pos_of_mul_pos_right (by simpa only [Pi.smul_apply, smul_eq_mul] using hpos) (by positivity)
+    have hlat (r : P) : (G.speedup α).pathLatency f_tilde r =
+        α⁻¹ * G'.pathLatency (α⁻¹ • f_tilde) r := by
+      simp only [pathLatency, speedup_resources, speedup_latency, speedup_edgeFlow, G',
+        scaleRate_resources, scaleRate_latency, scaleRate_edgeFlow, G.edgeFlow_smul,
+        div_eq_inv_mul, Finset.mul_sum]
+    have hle := hf.2 p q hpq hfp_pos
+    rw [hlat p, hlat q] at hle
+    exact le_of_mul_le_mul_left hle (by positivity)
+  have hg' : (G'.scaleRate α).IsFeasible g :=
+    ⟨hg.1, fun k => by
+      simp only [G', scaleRate_commodity, scaleRate_rate, mul_inv_cancel_left₀ hα.ne']
+      exact hg.2 k⟩
   have hcost_eq : (G.speedup α).cost f_tilde = G'.cost (α⁻¹ • f_tilde) := by
     rw [(G.speedup α).cost_eq_sum_edgeFlow, G'.cost_eq_sum_edgeFlow]
     refine Finset.sum_congr rfl fun e _ => ?_
@@ -528,10 +473,7 @@ theorem IsWardrop.speedup_two_cost_le [DecidableEq K] [Finite E]
     (hm : ∀ e, MonotoneOn (G.latency e) (Ici 0))
     {f_tilde g : P → ℝ} (hf : (G.speedup 2).IsWardrop f_tilde) (hg : G.IsFeasible g) :
     (G.speedup 2).cost f_tilde ≤ G.cost g := by
-  have hf' : (G.speedup (1 + 1)).IsWardrop f_tilde := by
-    norm_num
-    exact hf
-  have h := hf'.speedup_cost_le h0 hm zero_lt_one hg
+  have h := IsWardrop.speedup_cost_le h0 hm zero_lt_one (by norm_num; exact hf) hg
   norm_num at h ⊢
   exact h
 
@@ -549,28 +491,23 @@ theorem exists_pigouNetwork_pow_isWardrop_scaleRate_cost_lt {δ ε : ℝ} (hδ :
         (pigouNetwork (fun x : ℝ => x ^ d) 1).cost g < δ + ε := by
   set η := min (1 / 2) (ε / 2)
   have hη_pos : 0 < η := lt_min (by norm_num) (half_pos hε)
-  have hη_le_half : η ≤ 1 / 2 := min_le_left _ _
-  have hη_le_eps : η ≤ ε / 2 := min_le_right _ _
-  set t := 1 - η
-  have ht_pos : 0 < t := by linarith
-  have ht_lt_one : t < 1 := by linarith
-  obtain ⟨d, hd⟩ := exists_pow_lt_of_lt_one hη_pos ht_lt_one
-  refine ⟨d, ![1, 0], ![t, 1 + δ - t], pigouNetwork_isWardrop _ zero_le_one,
-    by simp [pigouNetwork_cost], ?_, ?_⟩
-  · refine ⟨fun p => ?_, fun _ => ?_⟩
-    · fin_cases p
-      · exact ht_pos.le
-      · change 0 ≤ 1 + δ - t
-        linarith
-    · simp [scaleRate_commodity, scaleRate_rate, pigouNetwork, Fin.sum_univ_two]
-  · rw [pigouNetwork_cost]
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, one_pow, mul_one]
-    have hpow : t * t ^ d ≤ t ^ d := mul_le_of_le_one_left (pow_nonneg ht_pos.le d) ht_lt_one.le
-    have hsub : 1 + δ - t = δ + η := by
-      dsimp only [t]
-      ring
-    rw [hsub]
-    linarith
+  have ht_pos : 0 < 1 - η := by linarith [min_le_left (1 / 2 : ℝ) (ε / 2)]
+  obtain ⟨d, hd⟩ := exists_pow_lt_of_lt_one hη_pos (by linarith : 1 - η < 1)
+  refine ⟨d, ![1, 0], ![1 - η, δ + η], pigouNetwork_isWardrop _ zero_le_one,
+    by simp [pigouNetwork_cost],
+    ⟨fun p => by
+        fin_cases p <;>
+          simp only [Fin.zero_eta, Fin.mk_one, Matrix.cons_val_zero, Matrix.cons_val_one] <;>
+          linarith,
+      fun _ => by
+      simp only [scaleRate_commodity, scaleRate_rate, pigouNetwork, Finset.filter_true,
+        Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one]
+      ring⟩, ?_⟩
+  rw [pigouNetwork_cost]
+  simp only [Matrix.cons_val_zero, Matrix.cons_val_one, one_pow, mul_one]
+  have hpow : (1 - η) * (1 - η) ^ d ≤ (1 - η) ^ d :=
+    mul_le_of_le_one_left (by positivity) (by linarith)
+  linarith [min_le_right (1 / 2 : ℝ) (ε / 2)]
 
 /-! ### Exercise 18.8(e): exact affine capacity-augmentation threshold `δ = 1/4` -/
 
@@ -589,23 +526,15 @@ theorem HasAffineLatencies.cost_le_of_scaleRate [DecidableEq K] [Finite E]
     (isFeasible_inv_smul_of_scaleRate h1δ hg)
   have hrhs : ∑ e, G.latency e (G.edgeFlow f e) * G.edgeFlow ((1 + δ)⁻¹ • g) e =
       (1 + δ)⁻¹ * ∑ e, G.latency e (G.edgeFlow f e) * G.edgeFlow g e := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun e _ => ?_
-    rw [G.edgeFlow_smul]
-    ring
+    simp only [G.edgeFlow_smul, Finset.mul_sum, mul_left_comm]
   rw [hrhs, le_inv_mul_iff₀ h1δ] at hvi
   have hcost_f_nonneg : 0 ≤ G.cost f :=
-    G.cost_nonneg (fun e x hx => by
-      rw [hl]
-      nlinarith [ha e, hb e]) hf.1.1
+    G.cost_nonneg (fun e x hx => by rw [hl]; nlinarith [ha e, hb e]) hf.1.1
   have hcost_f_eq : G.cost f = ∑ e, G.latency e (G.edgeFlow f e) * G.edgeFlow f e := by
     rw [G.cost_eq_sum_edgeFlow]
     exact Finset.sum_congr rfl fun e _ => mul_comm _ _
-  rw [← hcost_f_eq] at hvi
   have h54 : (5 / 4 : ℝ) * G.cost f ≤ ∑ e, G.latency e (G.edgeFlow f e) * G.edgeFlow g e := by
-    have : (5 / 4 : ℝ) * G.cost f ≤ (1 + δ) * G.cost f :=
-      mul_le_mul_of_nonneg_right (by linarith) hcost_f_nonneg
-    linarith
+    nlinarith [hcost_f_eq ▸ hvi]
   rw [G.cost_eq_sum_edgeFlow, G.cost_eq_sum_edgeFlow]
   have hsq : ∑ e, G.edgeFlow f e * G.latency e (G.edgeFlow f e) +
       (∑ e, G.latency e (G.edgeFlow f e) * G.edgeFlow g e - (5 / 4 : ℝ) * G.cost f) ≤
@@ -613,7 +542,7 @@ theorem HasAffineLatencies.cost_le_of_scaleRate [DecidableEq K] [Finite E]
     rw [hcost_f_eq, Finset.mul_sum, ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun e _ => ?_
     rw [hl, hl]
-    have hfe : 0 ≤ G.edgeFlow f e := G.edgeFlow_nonneg hf.1.1 e
+    have hfe := G.edgeFlow_nonneg hf.1.1 e
     nlinarith [sq_nonneg (G.edgeFlow g e - G.edgeFlow f e / 2), ha e, hb e]
   linarith
 
@@ -635,25 +564,22 @@ theorem affine_scaleRate_bound_iff {δ : ℝ} (hδ0 : 0 ≤ δ) :
   have hG : G.HasAffineLatencies :=
     ⟨![1, 0], ![0, 1], fun e => by fin_cases e <;> norm_num,
       fun e => by fin_cases e <;> norm_num, fun e x => by fin_cases e <;> simp [G, pigouNetwork]⟩
-  have hf : G.IsWardrop ![1, 0] := pigouNetwork_isWardrop _ zero_le_one
   let g : Fin 2 → ℝ := ![1 / 2, 1 / 2 + δ]
-  have hg_feas : (G.scaleRate (1 + δ)).IsFeasible g := by
-    refine ⟨fun p => ?_, fun _ => ?_⟩
-    · fin_cases p
-      · simp [g]
-      · simp [g]
-        linarith
-    · simp [G, scaleRate_commodity, scaleRate_rate, pigouNetwork, g, Fin.sum_univ_two]
-      ring
   have hg_opt : (G.scaleRate (1 + δ)).IsOptimal g := by
-    refine ⟨hg_feas, fun q hq => ?_⟩
-    simp only [scaleRate_cost, G, pigouNetwork_cost, g, Matrix.cons_val_zero, Matrix.cons_val_one,
-      mul_one]
-    have hsum : q 0 + q 1 = 1 + δ := by
-      have hs := hq.2 ()
-      simpa [G, scaleRate_commodity, scaleRate_rate, pigouNetwork, Fin.sum_univ_two] using hs
-    nlinarith [sq_nonneg (q 0 - 1 / 2)]
-  have hbound := h Unit (Fin 2) (Fin 2) G ![1, 0] g hG hf hg_opt
+    refine ⟨⟨fun p => ?_, fun _ => by
+      simp [G, scaleRate_commodity, scaleRate_rate, pigouNetwork, g, Fin.sum_univ_two]
+      ring⟩, fun q hq => ?_⟩
+    · fin_cases p
+      · norm_num [g]
+      · simp only [g]
+        change 0 ≤ 1 / 2 + δ
+        linarith
+    · simp only [scaleRate_cost, G, pigouNetwork_cost, g, Matrix.cons_val_zero, Matrix.cons_val_one,
+        mul_one]
+      have hsum : q 0 + q 1 = 1 + δ := by
+        simpa [G, scaleRate_commodity, scaleRate_rate, pigouNetwork, Fin.sum_univ_two] using hq.2 ()
+      nlinarith [sq_nonneg (q 0 - 1 / 2)]
+  have hbound := h Unit (Fin 2) (Fin 2) G ![1, 0] g hG (pigouNetwork_isWardrop _ zero_le_one) hg_opt
   simp only [G, pigouNetwork_cost, g, Matrix.cons_val_zero, Matrix.cons_val_one, mul_one,
     add_zero] at hbound
   linarith
@@ -802,13 +728,11 @@ theorem edgeFlow_extend (f₁ : P₁ → ℝ) (e : E) :
 
 /-- Zero-extension preserves total social cost: in particular, adding paths/edges to a network can
 only decrease or preserve the minimum feasible cost. -/
-theorem cost_extend [Finite E] (f₁ : P₁ → ℝ) :
+theorem cost_extend (f₁ : P₁ → ℝ) :
     G.cost (Function.extend ι f₁ 0) = (G.restrictPaths ι).cost f₁ := by
-  have := Fintype.ofFinite E
-  rw [G.cost_eq_sum_edgeFlow, (G.restrictPaths ι).cost_eq_sum_edgeFlow]
-  exact Finset.sum_congr rfl fun e _ => by
-    rw [G.edgeFlow_extend ι f₁ e]
-    rfl
+  rw [cost, sum_extend_mul]
+  exact Finset.sum_congr rfl fun p₁ _ => congrArg (f₁ p₁ * ·) <|
+    Finset.sum_congr rfl fun e _ => congrArg (G.latency e) (G.edgeFlow_extend ι f₁ e)
 
 /-- **General bound on Braess's paradox** ([Roughgarden2007Routing], Remark 18.22): if `G` has
 nonnegative nondecreasing latencies in `C` with `pigouBound C ≠ ⊤`, then any Wardrop equilibrium
@@ -894,16 +818,12 @@ theorem braessAugmented_hasAffineLatencies : braessAugmented.HasAffineLatencies 
 private theorem braessInitial_edgeFlow_zero (f : Fin 2 → ℝ) :
     braessInitial.edgeFlow f 0 = f 0 := by
   rw [edgeFlow, Finset.sum_filter, Fin.sum_univ_two]
-  have h0 : (0 : Fin 4) ∈ braessInitial.resources 0 := by decide
-  have h1 : (0 : Fin 4) ∉ braessInitial.resources 1 := by decide
-  simp only [h0, h1, ↓reduceIte, add_zero]
+  simp [braessInitial]
 
 private theorem braessInitial_edgeFlow_three (f : Fin 2 → ℝ) :
     braessInitial.edgeFlow f 3 = f 1 := by
   rw [edgeFlow, Finset.sum_filter, Fin.sum_univ_two]
-  have h0 : (3 : Fin 4) ∉ braessInitial.resources 0 := by decide
-  have h1 : (3 : Fin 4) ∈ braessInitial.resources 1 := by decide
-  simp only [h0, h1, ↓reduceIte, zero_add]
+  simp [braessInitial]
 
 /-- Path latencies in `braessInitial`: `f 0 + 1` and `1 + f 1`. -/
 theorem braessInitial_pathLatency (f : Fin 2 → ℝ) (p : Fin 2) :
@@ -929,12 +849,10 @@ Example 18.4): `f` is a Wardrop equilibrium of `braessInitial` iff `f = ![1 / 2,
 total cost `3 / 2`. -/
 theorem braessInitial_isWardrop_iff {f : Fin 2 → ℝ} :
     braessInitial.IsWardrop f ↔ f = ![1 / 2, 1 / 2] := by
-  have hw_half : braessInitial.IsWardrop ![1 / 2, 1 / 2] := by
-    refine ⟨⟨fun p => by fin_cases p <;> norm_num, fun _ => ?_⟩, fun p q _ _ => ?_⟩
-    · simp [braessInitial, Fin.sum_univ_two]
-      norm_num
-    · rw [braessInitial_pathLatency, braessInitial_pathLatency]
-      fin_cases p <;> fin_cases q <;> norm_num
+  have hw_half : braessInitial.IsWardrop ![1 / 2, 1 / 2] :=
+    ⟨⟨fun p => by fin_cases p <;> norm_num, fun _ => by
+        simp [braessInitial, Fin.sum_univ_two]; norm_num⟩,
+      fun p q _ _ => by fin_cases p <;> fin_cases q <;> norm_num [braessInitial_pathLatency]⟩
   refine ⟨fun hf => ?_, fun h => h ▸ hw_half⟩
   have hm : ∀ e, MonotoneOn (braessInitial.latency e) (Ici 0) := fun e x _ y _ hxy => by
     fin_cases e <;> simp [braessInitial, hxy]
@@ -954,28 +872,19 @@ theorem braessAugmented_pathLatency (f : Fin 3 → ℝ) :
       braessAugmented.pathLatency f 2 = (f 0 + f 2) + (f 1 + f 2) := by
   have he0 : braessAugmented.edgeFlow f 0 = f 0 + f 2 := by
     rw [edgeFlow, Finset.sum_filter, Fin.sum_univ_three]
-    have h0 : (0 : Fin 5) ∈ braessAugmented.resources 0 := by decide
-    have h1 : (0 : Fin 5) ∉ braessAugmented.resources 1 := by decide
-    have h2 : (0 : Fin 5) ∈ braessAugmented.resources 2 := by decide
-    simp only [h0, h1, h2, ↓reduceIte, add_zero]
+    simp [braessAugmented]
   have he3 : braessAugmented.edgeFlow f 3 = f 1 + f 2 := by
     rw [edgeFlow, Finset.sum_filter, Fin.sum_univ_three]
-    have h0 : (3 : Fin 5) ∉ braessAugmented.resources 0 := by decide
-    have h1 : (3 : Fin 5) ∈ braessAugmented.resources 1 := by decide
-    have h2 : (3 : Fin 5) ∈ braessAugmented.resources 2 := by decide
-    simp only [h0, h1, h2, ↓reduceIte, zero_add]
+    simp [braessAugmented]
   refine ⟨?_, ?_, ?_⟩
-  · change ∑ e ∈ ({0, 1} : Finset (Fin 5)),
-        braessAugmented.latency e (braessAugmented.edgeFlow f e) = (f 0 + f 2) + 1
-    rw [Finset.sum_pair (by decide), he0]
+  · rw [pathLatency, show braessAugmented.resources 0 = {0, 1} from rfl,
+      Finset.sum_pair (by decide), he0]
     rfl
-  · change ∑ e ∈ ({2, 3} : Finset (Fin 5)),
-        braessAugmented.latency e (braessAugmented.edgeFlow f e) = 1 + (f 1 + f 2)
-    rw [Finset.sum_pair (by decide), he3]
+  · rw [pathLatency, show braessAugmented.resources 1 = {2, 3} from rfl,
+      Finset.sum_pair (by decide), he3]
     rfl
-  · change ∑ e ∈ ({0, 4, 3} : Finset (Fin 5)),
-        braessAugmented.latency e (braessAugmented.edgeFlow f e) = (f 0 + f 2) + (f 1 + f 2)
-    rw [Finset.sum_insert (by decide), Finset.sum_pair (by decide), he0, he3]
+  · rw [pathLatency, show braessAugmented.resources 2 = {0, 4, 3} from rfl,
+      Finset.sum_insert (by decide), Finset.sum_pair (by decide), he0, he3]
     change (f 0 + f 2) + (0 + (f 1 + f 2)) = (f 0 + f 2) + (f 1 + f 2)
     ring
 
@@ -993,27 +902,20 @@ cost `2 = 4 / 3 * (3 / 2)` (whereas `![1 / 2, 1 / 2, 0]` is socially optimal of 
 theorem braessAugmented_isWardrop_iff {f : Fin 3 → ℝ} :
     braessAugmented.IsWardrop f ↔ f = ![0, 0, 1] := by
   obtain ⟨hl0, hl1, hl2⟩ := braessAugmented_pathLatency f
-  constructor
-  · intro hf
-    have hsum : f 0 + f 1 + f 2 = 1 := by
-      have h := hf.1.2 ()
-      simpa [braessAugmented, Fin.sum_univ_three, add_assoc] using h
-    have hf0 : 0 ≤ f 0 := hf.1.1 0
-    have hf1 : 0 ≤ f 1 := hf.1.1 1
-    have hf2 : 0 ≤ f 2 := hf.1.1 2
+  refine ⟨fun hf => ?_, ?_⟩
+  · have hsum : f 0 + f 1 + f 2 = 1 := by
+      simpa [braessAugmented, Fin.sum_univ_three, add_assoc] using hf.1.2 ()
+    have hf0 := hf.1.1 0
+    have hf1 := hf.1.1 1
+    have hf2 := hf.1.1 2
     have h0_eq : f 0 = 0 := by
       by_contra hne
       have hpos : 0 < f 0 := lt_of_le_of_ne hf0 (Ne.symm hne)
-      have hle := hf.2 0 2 rfl hpos
-      rw [hl0, hl2] at hle
-      have hge1 : 1 ≤ f 1 + f 2 := by linarith
-      linarith
+      linarith [hf.2 0 2 rfl hpos, hl0, hl2]
     have h1_eq : f 1 = 0 := by
       by_contra hne
       have hpos : 0 < f 1 := lt_of_le_of_ne hf1 (Ne.symm hne)
-      have hle := hf.2 1 2 rfl hpos
-      rw [hl1, hl2] at hle
-      linarith
+      linarith [hf.2 1 2 rfl hpos, hl1, hl2]
     ext i
     fin_cases i
     · exact h0_eq
@@ -1021,17 +923,10 @@ theorem braessAugmented_isWardrop_iff {f : Fin 3 → ℝ} :
     · change f 2 = 1
       linarith
   · rintro rfl
-    refine ⟨⟨fun p => by fin_cases p <;> norm_num, fun _ => ?_⟩, fun p q _ _ => ?_⟩
-    · simp [braessAugmented, Fin.sum_univ_three]
-    · obtain ⟨h0', h1', h2'⟩ := braessAugmented_pathLatency ![0, 0, 1]
-      norm_num at h0' h1' h2'
-      have hall : ∀ r : Fin 3, braessAugmented.pathLatency ![0, 0, 1] r = 2 := by
-        intro r
-        fin_cases r
-        · exact h0'
-        · exact h1'
-        · exact h2'
-      rw [hall p, hall q]
+    refine ⟨⟨fun p => by fin_cases p <;> norm_num, fun _ => by
+        simp [braessAugmented, Fin.sum_univ_three]⟩, fun p q _ _ => ?_⟩
+    obtain ⟨h0', h1', h2'⟩ := braessAugmented_pathLatency ![0, 0, 1]
+    fin_cases p <;> fin_cases q <;> norm_num [h0', h1', h2']
 
 /-- The even split `![1 / 2, 1 / 2, 0]` (avoiding the cross edge) is socially optimal in
 `braessAugmented`, with total cost `3 / 2`. -/

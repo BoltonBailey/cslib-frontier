@@ -12,13 +12,7 @@ public import CslibFrontier.GameTheory.Strategic.Smooth
 public import Mathlib.NumberTheory.Harmonic.Defs
 import CslibFrontier.Foundations.NumberTheory.Harmonic
 import CslibFrontier.GameTheory.Strategic.Stability
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.NumberTheory.Harmonic.Int
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -139,14 +133,14 @@ theorem fairCostSharing_latency (resources : ∀ i, S i → Finset E) (c : E →
     (fairCostSharing resources c).latency e k = c e / k := by
   rw [fairCostSharing]
 
-/-- The latencies `c e / n` of a fair cost-sharing game with nonnegative costs are nonincreasing in
-the load `n ≥ 1`: more users means a smaller share. -/
+/-- The latencies `c e / n` of a fair cost-sharing game with nonnegative cost `c e ≥ 0` are
+nonincreasing in the load `n ≥ 1`: more users means a smaller share. -/
 theorem antitoneOn_latency_fairCostSharing (resources : ∀ i, S i → Finset E) {c : E → ℝ}
-    (hc : ∀ e, 0 ≤ c e) (e : E) :
+    {e : E} (hc : 0 ≤ c e) :
     AntitoneOn ((fairCostSharing resources c).latency e) (Set.Ici 1) := by
   intro m hm n _ hmn
   rw [fairCostSharing_latency, fairCostSharing_latency]
-  exact div_le_div_of_nonneg_left (hc e) (by exact_mod_cast hm) (by exact_mod_cast hmn)
+  exact div_le_div_of_nonneg_left hc (by exact_mod_cast hm) (by exact_mod_cast hmn)
 
 variable [Fintype ι] [DecidableEq E] (resources : ∀ i, S i → Finset E) (c : E → ℝ)
 
@@ -156,15 +150,14 @@ resource sets**, `∑ e ∈ Finset.univ.biUnion fun i => resources i (s i), c e`
 theorem socialCost_fairCostSharing_biUnion (s : ∀ i, S i) :
     (fairCostSharing resources c).toCostGame.socialCost s =
       ∑ e ∈ Finset.univ.biUnion (fun i => resources i (s i)), c e := by
-  set U := Finset.univ.biUnion fun i => resources i (s i)
-  have hpad (i : ι) (_ : i ∈ (Finset.univ : Finset ι)) :
-      (fairCostSharing resources c).toCostGame.cost i s =
-        ∑ e ∈ U, if e ∈ resources i (s i) then
-          c e / (fairCostSharing resources c).load s e else 0 := by
-    rw [toCostGame_cost, fairCostSharing_resources, Finset.sum_ite_mem,
-      Finset.inter_eq_right.2 (Finset.subset_biUnion_of_mem _ (Finset.mem_univ i))]
-    exact Finset.sum_congr rfl fun _ _ => fairCostSharing_latency ..
-  rw [CostGame.socialCost, Finset.sum_congr rfl hpad, Finset.sum_comm]
+  have hsum : (fairCostSharing resources c).toCostGame.socialCost s =
+      ∑ i, ∑ e ∈ Finset.univ.biUnion (fun j => resources j (s j)),
+        if e ∈ resources i (s i) then c e / (fairCostSharing resources c).load s e else 0 :=
+    Finset.sum_congr rfl fun i _ => by
+      rw [toCostGame_cost, fairCostSharing_resources, Finset.sum_ite_mem,
+        Finset.inter_eq_right.2 (Finset.subset_biUnion_of_mem _ (Finset.mem_univ i))]
+      rfl
+  rw [hsum, Finset.sum_comm]
   refine Finset.sum_congr rfl fun e he => ?_
   obtain ⟨i, hi, hei⟩ := Finset.mem_biUnion.1 he
   have hpos : ((fairCostSharing resources c).load s e : ℝ) ≠ 0 :=
@@ -180,8 +173,7 @@ theorem socialCost_fairCostSharing [Fintype E] (s : ∀ i, S i) :
   rw [socialCost_fairCostSharing_biUnion]
   refine Finset.sum_congr ?_ fun _ _ => rfl
   ext e
-  simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_filter,
-    load, Finset.card_pos, Finset.Nonempty, fairCostSharing_resources]
+  simp [load, Finset.card_pos, Finset.Nonempty]
 
 /-- **Rosenthal's potential of a fair cost-sharing game** is `∑ e, c e * H (load s e)`
 ([TardosWexler2007], Section 19.3.1; [Roughgarden2013CS364A], Lecture #15, (3)). -/
@@ -201,7 +193,7 @@ theorem socialCost_le_rosenthalPotential_fairCostSharing [Fintype E] (hc : ∀ e
   refine Finset.sum_le_sum fun e _ => ?_
   split_ifs with h
   · exact le_mul_of_one_le_right (hc e) (by exact_mod_cast one_le_harmonic h.ne')
-  · exact mul_nonneg (hc e) (by exact_mod_cast harmonic_nonneg _)
+  · simp [Nat.eq_zero_of_not_pos h]
 
 /-- **The potential overestimates the social cost by at most `H k`** ([TardosWexler2007],
 Lemma 19.8, second inequality): with nonnegative costs and `k = Fintype.card ι` players, no resource
@@ -215,20 +207,19 @@ theorem rosenthalPotential_fairCostSharing_le_harmonic_mul [Fintype E] (hc : ∀
   refine Finset.sum_le_sum fun e _ => ?_
   split_ifs with h
   · rw [mul_comm]
-    refine mul_le_mul_of_nonneg_right ?_ (hc e)
+    have := hc e
+    gcongr
     exact_mod_cast harmonic_mono ((Finset.card_filter_le _ _).trans_eq Finset.card_univ)
-  · rw [Nat.eq_zero_of_not_pos h, harmonic_zero, Rat.cast_zero, mul_zero, mul_zero]
+  · simp [Nat.eq_zero_of_not_pos h]
 
 /-- In a fair cost-sharing game with nonnegative costs, **the social cost is at least the cost of
 any single player's resource set**: those resources are all in use. -/
-theorem sum_le_socialCost_fairCostSharing [Finite E] (hc : ∀ e, 0 ≤ c e) (s : ∀ i, S i)
-    (j : ι) :
+theorem sum_le_socialCost_fairCostSharing (hc : ∀ e, 0 ≤ c e) (s : ∀ i, S i) (j : ι) :
     ∑ e ∈ resources j (s j), c e ≤ (fairCostSharing resources c).toCostGame.socialCost s := by
-  have := Fintype.ofFinite E
-  rw [socialCost_fairCostSharing]
-  refine Finset.sum_le_sum_of_subset_of_nonneg (fun e he => ?_) fun e _ _ => hc e
-  exact Finset.mem_filter.2 ⟨Finset.mem_univ e,
-    Finset.card_pos.2 ⟨j, Finset.mem_filter.2 ⟨Finset.mem_univ j, he⟩⟩⟩
+  rw [socialCost_fairCostSharing_biUnion]
+  exact Finset.sum_le_sum_of_subset_of_nonneg
+    (Finset.subset_biUnion_of_mem (fun i => resources i (s i)) (Finset.mem_univ j))
+    fun e _ _ => hc e
 
 /-- In a fair cost-sharing game with nonnegative costs and `k = Fintype.card ι` players, **every
 player pays at least a `1 / k` share of the cost of its resources**: no resource has more than `k`
@@ -238,10 +229,12 @@ theorem sum_div_card_le_cost_fairCostSharing (hc : ∀ e, 0 ≤ c e) (s : ∀ i,
       ≤ (fairCostSharing resources c).toCostGame.cost i s := by
   rw [toCostGame_cost, fairCostSharing_resources, Finset.sum_div]
   refine Finset.sum_le_sum fun e he => ?_
-  have hpos : 0 < (fairCostSharing resources c).load s e :=
-    Finset.card_pos.2 ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ i, he⟩⟩
-  exact div_le_div_of_nonneg_left (hc e) (by exact_mod_cast hpos)
-    (by exact_mod_cast (Finset.card_filter_le _ _).trans_eq Finset.card_univ)
+  rw [fairCostSharing_latency]
+  have hpos : (0 : ℝ) < (fairCostSharing resources c).load s e := by
+    exact_mod_cast Finset.card_pos.2 ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ i, he⟩⟩
+  have := hc e
+  gcongr
+  exact_mod_cast (Finset.card_filter_le _ _).trans_eq Finset.card_univ
 
 /-- In a fair cost-sharing game with nonnegative costs, **a player deviating to `a` pays at most
 the standalone cost `∑ e ∈ resources i a, c e`** of its chosen resources: every resource in
@@ -258,23 +251,23 @@ theorem cost_fairCostSharing_update_le [DecidableEq ι] (hc : ∀ e, 0 ≤ c e) 
 [TardosWexler2007], Section 19.3): with `k = Fintype.card ι` players and nonnegative resource
 costs, switching player `i` to `s' i` costs `i` at most the standalone cost of
 `resources i (s' i)`, which is at most `socialCost s'`. -/
-theorem isSmooth_fairCostSharing [DecidableEq ι] [Finite E] (hc : ∀ e, 0 ≤ c e) :
+theorem isSmooth_fairCostSharing [DecidableEq ι] (hc : ∀ e, 0 ≤ c e) :
     (fairCostSharing resources c).toCostGame.IsSmooth (Fintype.card ι) 0 := by
   intro s s'
   rw [zero_mul, add_zero]
   calc ∑ i, (fairCostSharing resources c).toCostGame.cost i (Function.update s i (s' i))
-      ≤ ∑ i, ∑ e ∈ resources i (s' i), c e :=
-        Finset.sum_le_sum fun i _ => cost_fairCostSharing_update_le resources c hc s i (s' i)
-    _ ≤ ∑ _i : ι, (fairCostSharing resources c).toCostGame.socialCost s' :=
-        Finset.sum_le_sum fun i _ => sum_le_socialCost_fairCostSharing resources c hc s' i
+      ≤ ∑ _i : ι, (fairCostSharing resources c).toCostGame.socialCost s' :=
+        Finset.sum_le_sum fun i _ =>
+          (cost_fairCostSharing_update_le resources c hc s i (s' i)).trans
+            (sum_le_socialCost_fairCostSharing resources c hc s' i)
     _ = Fintype.card ι * (fairCostSharing resources c).toCostGame.socialCost s' := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+        simp
 
 /-- **The price of anarchy of fair cost-sharing games is at most `k`** ([Roughgarden2015],
 Theorem 3.2; [TardosWexler2007], Section 19.3): in a fair cost-sharing game with
 `k = Fintype.card ι` players and nonnegative resource costs, every pure Nash equilibrium `s`
 satisfies `socialCost s ≤ k * socialCost s'` for every profile `s'`. -/
-theorem socialCost_fairCostSharing_le_card_mul_of_isPureNash [DecidableEq ι] [Finite E]
+theorem socialCost_fairCostSharing_le_card_mul_of_isPureNash [DecidableEq ι]
     (hc : ∀ e, 0 ≤ c e) {s : ∀ i, S i}
     (hs : (fairCostSharing resources c).toCostGame.IsPureNash s) (s' : ∀ i, S i) :
     (fairCostSharing resources c).toCostGame.socialCost s
@@ -286,7 +279,7 @@ theorem socialCost_fairCostSharing_le_card_mul_of_isPureNash [DecidableEq ι] [F
 Theorem 3.2): in a fair cost-sharing game with `k = Fintype.card ι` players and nonnegative
 resource costs, the expected social cost of every coarse correlated equilibrium `σ` is at most
 `k * socialCost s'` for every profile `s'`. -/
-theorem expected_socialCost_fairCostSharing_le_card_mul [DecidableEq ι] [Finite E]
+theorem expected_socialCost_fairCostSharing_le_card_mul [DecidableEq ι]
     (hc : ∀ e, 0 ≤ c e) {σ : Convexity.StdSimplex ℝ (∀ i, S i)}
     (hσ : (fairCostSharing resources c).toCostGame.IsCoarseCorrelatedEquilibrium σ)
     (s' : ∀ i, S i) :
@@ -315,9 +308,10 @@ strategy `p`, the social cost is the cost of `R p` (with at least one player). -
 theorem socialCost_fairCostSharing_const [Nonempty ι] (p : P) :
     (fairCostSharing (fun (_ : ι) => R) c).toCostGame.socialCost (fun _ => p)
       = ∑ e ∈ R p, c e := by
-  rw [CostGame.socialCost, Finset.sum_congr rfl fun i _ => cost_fairCostSharing_const c p i,
-    Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-    mul_div_cancel₀ _ (Nat.cast_ne_zero.2 Fintype.card_ne_zero)]
+  rw [socialCost_fairCostSharing_biUnion]
+  congr 1
+  ext e
+  simp
 
 end Common
 
@@ -395,34 +389,12 @@ theorem optOut_def : optOut k ε = fairCostSharing (optOutResources k) (optOutCo
 
 /-- For `ε ≥ 0` the resource costs of the opt-out game are nonnegative, the hypothesis of the
 `H k` bounds for fair cost-sharing games. -/
-theorem optOutCost_nonneg (hε : 0 ≤ ε) : ∀ e, 0 ≤ optOutCost k ε e
-  | some _ => by
-      rw [optOutCost]
-      positivity
-  | none => by
-      rw [optOutCost]
-      linarith
+theorem optOutCost_nonneg (hε : 0 ≤ ε) (e : Option (Fin k)) : 0 ≤ optOutCost k ε e := by
+  cases e <;> simp only [optOutCost] <;> positivity
 
 private theorem optOut_resources (i : Fin k) (b : Bool) :
     (optOut k ε).resources i b = if b then {some i} else {none} := by
   cases b <;> rfl
-
-/-- The private resource of player `j` has load `1` if `j` opts out and `0` otherwise. -/
-private theorem optOut_load_some (s : Fin k → Bool) (j : Fin k) :
-    (optOut k ε).load s (some j) = if s j then 1 else 0 := by
-  have hmem (i : Fin k) : some j ∈ (optOut k ε).resources i (s i) ↔ i = j ∧ s j = true := by
-    simp only [optOut_resources]
-    grind
-  unfold load
-  rw [Finset.filter_congr fun i _ => hmem i]
-  cases s j <;> simp [Finset.filter_eq']
-
-/-- The shared resource is used by the players that do not opt out. -/
-private theorem optOut_load_none (s : Fin k → Bool) :
-    (optOut k ε).load s none = (Finset.univ.filter fun i => s i = false).card := by
-  unfold load
-  refine congrArg Finset.card (Finset.filter_congr fun i _ => ?_)
-  cases s i <;> simp [optOut_resources]
 
 /-- The cost of player `i` in the opt-out game: `1 / (i + 1)` if it opts out, and the share
 `(1 + ε) / m` of the shared resource if `m` players (including `i`) do not opt out. -/
@@ -431,9 +403,19 @@ theorem optOut_cost (s : Fin k → Bool) (i : Fin k) :
       = if s i then 1 / ((i : ℕ) + 1 : ℝ)
         else (1 + ε) / (Finset.univ.filter fun j => s j = false).card := by
   rw [toCostGame_cost, optOut_resources]
-  cases hi : s i <;>
-    simp only [hi, Bool.false_eq_true, ↓reduceIte, Finset.sum_singleton,
-      optOut_load_none, optOut_load_some] <;> simp [optOut_def, optOutCost]
+  cases hi : s i
+  · simp only [Bool.false_eq_true, ↓reduceIte, Finset.sum_singleton, optOut_def,
+      fairCostSharing_latency, optOutCost]
+    congr 2
+    exact congrArg Finset.card (Finset.filter_congr fun j _ => by
+      cases s j <;> simp [optOutResources])
+  · simp only [↓reduceIte, Finset.sum_singleton, optOut_def, fairCostSharing_latency, optOutCost]
+    have h1 : (fairCostSharing (optOutResources k) (optOutCost k ε)).load s (some i) = 1 :=
+      Finset.card_eq_one.2 ⟨i, Finset.ext fun j => by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, fairCostSharing_resources,
+          Finset.mem_singleton]
+        cases hj : s j <;> grind [optOutResources]⟩
+    rw [h1, Nat.cast_one, div_one]
 
 /-- **Some sharing player pays more than its private cost**: for `ε > 0`, if not every player opts
 out, then among the players that share, the one with the largest index `j` pays at least
@@ -443,21 +425,21 @@ theorem exists_one_div_lt_cost_optOut (hε : 0 < ε) {s : Fin k → Bool}
     (hs : s ≠ fun _ => true) :
     ∃ j, s j = false ∧ 1 / ((j : ℕ) + 1 : ℝ) < (optOut k ε).toCostGame.cost j s := by
   set F := Finset.univ.filter fun j => s j = false with hF
-  obtain ⟨j₀, hj₀⟩ := Function.ne_iff.1 hs
-  have hFne : F.Nonempty := ⟨j₀, by simpa [hF] using hj₀⟩
+  have hFne : F.Nonempty :=
+    let ⟨j₀, hj₀⟩ := Function.ne_iff.1 hs
+    ⟨j₀, by simpa [hF] using hj₀⟩
   obtain ⟨j, hjF, hjmax⟩ := F.exists_max_image (fun i : Fin k => (i : ℕ)) hFne
   have hj : s j = false := by simpa [hF] using hjF
-  have hcard : F.card ≤ (j : ℕ) + 1 := by
-    simpa using Finset.card_le_card_of_injOn (fun i : Fin k => (i : ℕ))
+  have hcard : (F.card : ℝ) ≤ (j : ℕ) + 1 := by
+    exact_mod_cast (Finset.card_le_card_of_injOn (fun i : Fin k => (i : ℕ))
       (t := Finset.range ((j : ℕ) + 1))
       (fun i hi => Finset.mem_range.2 (Nat.lt_succ_of_le (hjmax i hi)))
-      (fun _ _ _ _ hab => Fin.ext hab)
+      (fun _ _ _ _ hab => Fin.ext hab)).trans_eq (Finset.card_range _)
   refine ⟨j, hj, ?_⟩
-  rw [optOut_cost, hj, ← hF, ite_eq_right (by decide)]
-  have hFR : (0 : ℝ) < F.card := by exact_mod_cast Finset.card_pos.2 hFne
+  rw [optOut_cost, hj, ← hF, ite_eq_right (by decide),
+    div_lt_div_iff₀ (by positivity) (by exact_mod_cast Finset.card_pos.2 hFne)]
   have hj1 : (0 : ℝ) < (j : ℕ) + 1 := by positivity
-  rw [div_lt_div_iff₀ hj1 hFR]
-  cast_nlinarith [hcard, mul_pos hε hj1]
+  nlinarith
 
 /-- **The opt-out game has a unique pure Nash equilibrium** for `ε > 0`: every player opts out
 ([Roughgarden2013CS364A], Lecture #15, Section 1.4). If some players share, the one among them
@@ -471,12 +453,12 @@ theorem isPureNash_optOut_iff (hε : 0 < ε) (s : Fin k → Bool) :
     rw [optOut_cost (Function.update s j true), Function.update_self, ite_eq_left rfl] at hdev
     linarith
   · rintro rfl i (_ | _)
-    · simp only [optOut_cost, Function.update_self, Bool.false_eq_true, ↓reduceIte]
-      have hflt : (Finset.univ.filter fun j =>
-          Function.update (fun _ : Fin k => true) i false j = false) = {i} :=
-        Finset.ext fun j => by simp [Function.update_apply]
-      rw [hflt, Finset.card_singleton, Nat.cast_one, div_one, div_le_iff₀ (by positivity)]
-      nlinarith [Nat.cast_nonneg (α := ℝ) i]
+    · simp only [optOut_cost, Function.update_self, Bool.false_eq_true, ↓reduceIte,
+        show (Finset.univ.filter fun j =>
+          Function.update (fun _ : Fin k => true) i false j = false) = {i} from
+          Finset.ext fun j => by simp [Function.update_apply],
+        Finset.card_singleton, Nat.cast_one, div_one]
+      exact (div_le_self zero_le_one (by linarith [Nat.cast_nonneg (α := ℝ) i])).trans (by linarith)
     · rw [Function.update_eq_self]
 
 /-- In the opt-out game, the profile in which every player opts out has social cost `H k`. -/
@@ -502,11 +484,11 @@ theorem exists_forall_isPureNash_optOut_mul_lt (hk : k ≠ 0) {r : ℝ} (hr : r 
     ∃ ε > 0, ∀ s, (optOut k ε).toCostGame.IsPureNash s →
       r * (optOut k ε).toCostGame.socialCost (fun _ => false)
         < (optOut k ε).toCostGame.socialCost s := by
-  have hH : (0 : ℝ) < harmonic k := by exact_mod_cast harmonic_pos hk
+  have hH : (0 : ℝ) < harmonic k := by exact_mod_cast zero_lt_one.trans_le (one_le_harmonic hk)
   let m := max r (harmonic k / 2)
   have hm0 : 0 < m := lt_max_of_lt_right (half_pos hH)
   have hm1 : m < harmonic k := max_lt hr (half_lt_self hH)
-  have hε : 0 < (harmonic k - m) / (2 * m) := div_pos (sub_pos.2 hm1) (mul_pos zero_lt_two hm0)
+  have hε : 0 < (harmonic k - m) / (2 * m) := div_pos (sub_pos.2 hm1) (by positivity)
   have hmid : m * (1 + (harmonic k - m) / (2 * m)) = (m + harmonic k) / 2 := by
     field_simp
     ring
