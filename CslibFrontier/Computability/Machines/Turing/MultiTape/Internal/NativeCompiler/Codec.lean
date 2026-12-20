@@ -24,38 +24,28 @@ existing input rewind, with its constructive state encoding, exact description, 
 zero workspace. It does not select a machine from an existential computability certificate.
 
 The named codecs are total on malformed words. In particular, the Boolean decoder uses `false` on
-empty input, frame decoders follow the existing incomplete-frame convention, and `framesDecoder`
-closes a final incomplete frame. Pair projections reuse those same machines directly rather than
-treating encoded tuple access as a semantic callback.
+empty input and frame decoders follow the existing incomplete-frame convention. Pair projections
+reuse those same machines directly rather than treating encoded tuple access as a semantic
+callback.
 
 ## Main definitions
 
 * `Turing.MultiTapeTM.Internal.NativeCompiler.ofTransducer`: retain a finite transducer as a named
   tidy compiler.
-* `Turing.MultiTapeTM.Internal.NativeCompiler.prefixBit`: retain a raw-word prefix operation.
-* `Turing.MultiTapeTM.Internal.NativeCompiler.optionSome`, `.sumInl`, `.sumInr`: retain the direct
-  one-bit prefix transducers for standard option and sum encodings.
+* `Turing.MultiTapeTM.Internal.NativeCompiler.optionSome`: retain the direct one-bit prefix
+  transducer for standard option encodings.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.optionIsSomeBool`, `.optionIsSomeTest`: retain the
   standard option-constructor test in Boolean and branch-test encodings.
-* `Turing.MultiTapeTM.Internal.NativeCompiler.sumTag`, `.sumPayload`: retain the constructor tag
-  and untagged payload word.
-* `Turing.MultiTapeTM.Internal.NativeCompiler.framedValue`: retain standard framing while keeping
-  the semantic value type.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.first`,
   `Turing.MultiTapeTM.Internal.NativeCompiler.second`: direct standard-pair projections.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.unaryDecoder`,
   `Turing.MultiTapeTM.Internal.NativeCompiler.boolDecoder`: total unary and Boolean decoders.
-* `Turing.MultiTapeTM.Internal.NativeCompiler.isEmpty`, `.boolToTest`, `.unaryIsZero`,
-  `.unaryIsZeroTest`, `.unaryPred`: retained empty-word testing, the explicit Boolean-to-branch
-  tag conversion, unary zero testing and saturating unary predecessor.
+* `Turing.MultiTapeTM.Internal.NativeCompiler.boolToTest`: explicit Boolean-to-branch tag
+  conversion.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.undelimitDecoder`,
-  `Turing.MultiTapeTM.Internal.NativeCompiler.undelimitValue`,
-  `Turing.MultiTapeTM.Internal.NativeCompiler.dropDelimitedDecoder`,
-  `Turing.MultiTapeTM.Internal.NativeCompiler.framesDecoder`: named total frame parsers.
-* `Turing.MultiTapeTM.Internal.NativeCompiler.unaryListDecoder`: split a raw word into frames and
-  replace every frame by its unary length in one streaming pass.
-* `Turing.MultiTapeTM.Internal.NativeCompiler.takeUnary`, `.dropUnary`: retain the direct linear
-  encoded-list prefix and suffix machines through the existing tidy normal form.
+  `Turing.MultiTapeTM.Internal.NativeCompiler.undelimitValue`: named total frame parsers.
+* `Turing.MultiTapeTM.Internal.NativeCompiler.takeDropUnary`, `.takeUnary`: retain the direct
+  linear encoded-list prefix machine through the existing tidy normal form.
 
 -/
 
@@ -113,33 +103,11 @@ theorem prefixBitT_run (tag : Bool) (input : List Bool) :
   | nil => rfl
   | cons bit input => exact congrArg (tag :: bit :: ·) (copy input)
 
-/-- Retained raw-word prefix operation. -/
-@[expose] def prefixBit (tag : Bool) :
-    NativeCompiler (fun word => tag :: word) encBits encBits :=
-  ofTransducer (prefixBitT tag) Universal.eBit (prefixBitT_run tag)
-
 /-- Retained constructor for the standard `some` tag. -/
 @[expose] def optionSome {Alpha : Type*} (enc : Alpha ↪ List Bool) :
     NativeCompiler some enc (encSilentOption enc) :=
   ofTransducer (prefixBitT true) Universal.eBit fun input => by
     simp only [encSilentOption_some, prefixBitT_run]
-
-/-- Retained constructor for the standard left-sum tag. -/
-@[expose] def sumInl {Alpha Beta : Type*} (encLeft : Alpha ↪ List Bool)
-    (encRight : Beta ↪ List Bool) : NativeCompiler Sum.inl encLeft (encSum encLeft encRight) :=
-  ofTransducer (prefixBitT false) Universal.eBit fun input => by
-    simp only [encSum_inl, prefixBitT_run]
-
-/-- Retained constructor for the standard right-sum tag. -/
-@[expose] def sumInr {Alpha Beta : Type*} (encLeft : Alpha ↪ List Bool)
-    (encRight : Beta ↪ List Bool) : NativeCompiler Sum.inr encRight (encSum encLeft encRight) :=
-  ofTransducer (prefixBitT true) Universal.eBit fun input => by
-    simp only [encSum_inr, prefixBitT_run]
-
-/-- Retained standard framing with the semantic value type unchanged. -/
-@[expose] def framedValue {Alpha : Type*} (enc : Alpha ↪ List Bool) :
-    NativeCompiler id enc (encDelimited enc) :=
-  (encodeFrame enc).ofOutputEq (g := id) fun _ => rfl
 
 /-- Drop the first bit of a raw word. -/
 @[expose] def tailDecoder : NativeCompiler List.tail encBits encBits :=
@@ -151,29 +119,9 @@ theorem prefixBitT_run (tag : Bool) (input : List Bool) :
   ofTransducer (headDefaultT false) Universal.eBit fun input =>
     headDefaultT_run false input
 
-/-- Read the constructor tag of a standard sum encoding. -/
-@[expose] def sumTag {Alpha Beta : Type*} (encLeft : Alpha ↪ List Bool)
-    (encRight : Beta ↪ List Bool) :
-    NativeCompiler Sum.isRight (encSum encLeft encRight) encBool :=
-  (boolDecoder.ofInputEq (fun value => encSum encLeft encRight value) fun _ => rfl).ofOutputEq
-    fun value => by cases value <;> rfl
-
-/-- Emit the untagged payload word of a standard sum encoding. -/
-@[expose] def sumPayload {Alpha Beta : Type*} (encLeft : Alpha ↪ List Bool)
-    (encRight : Beta ↪ List Bool) :
-    NativeCompiler (fun value => (encSum encLeft encRight value).tail)
-      (encSum encLeft encRight) encBits :=
-  tailDecoder.ofInputEq (fun value => encSum encLeft encRight value) fun _ => rfl
-
-
 /-- Explicit encoding of the three frame-parser states. -/
 @[expose] def frameStateEncoding : FrameState ↪ ℕ :=
   ⟨fun state => match state with | .marker => 0 | .bit => 1 | .done => 2,
-    by intro a b h; cases a <;> cases b <;> simp_all⟩
-
-/-- Explicit encoding of the three list-frame-parser states. -/
-@[expose] def framesStateEncoding : FramesState ↪ ℕ :=
-  ⟨fun state => match state with | .between => 0 | .marker => 1 | .symbol => 2,
     by intro a b h; cases a <;> cases b <;> simp_all⟩
 
 /-- Explicit encoding of the direct unary take/drop kernel's eight control states. -/
@@ -199,73 +147,6 @@ theorem prefixBitT_run (tag : Bool) (input : List Bool) :
   | 0 => unitStateEncoding
   | count + 1 =>
       sumStateEncoding clearShadowedStateEncoding (clearListStateEncoding count)
-
-/-- Decode a framed list of words to their unary lengths in one streaming pass. This uses the
-same total convention as `frames`: a final incomplete frame is closed. -/
-def unaryListT : Transducer Bool FramesState where
-  q₀ := .between
-  step
-    | .between, true => (.marker, [])
-    | .between, false => (.between, [false])
-    | .marker, _ => (.symbol, [true, true])
-    | .symbol, true => (.marker, [])
-    | .symbol, false => (.between, [false])
-  final
-    | .between => []
-    | _ => [false]
-  length_step_le state bit := by cases state <;> cases bit <;> simp
-  length_final_le state := by cases state <;> simp
-
-private lemma unaryListT_step_between_false :
-    unaryListT.step .between false = (.between, [false]) := rfl
-
-private lemma unaryListT_step_between_true :
-    unaryListT.step .between true = (.marker, []) := rfl
-
-private lemma unaryListT_step_marker (bit : Bool) :
-    unaryListT.step .marker bit = (.symbol, [true, true]) := by
-  cases bit <;> rfl
-
-private lemma unaryListT_step_symbol_false :
-    unaryListT.step .symbol false = (.between, [false]) := rfl
-
-private lemma unaryListT_step_symbol_true :
-    unaryListT.step .symbol true = (.marker, []) := rfl
-
-/-- While inside a frame, `unaryListT` emits the unary length of that frame and continues with
-the remaining framed word. -/
-theorem unaryListT_run_symbol : ∀ word : List Bool,
-    unaryListT.run .symbol word =
-      delimit (encUnary (undelimit word).length) ++ unaryListT.run .between (dropDelimited word)
-  | [] => rfl
-  | [true] => rfl
-  | false :: word => by
-      rw [Transducer.run_cons, unaryListT_step_symbol_false]
-      simp
-  | true :: bit :: word => by
-    rw [Transducer.run_cons, unaryListT_step_symbol_true, Transducer.run_cons,
-      unaryListT_step_marker, unaryListT_run_symbol word]
-    simp only [List.nil_append, undelimit_true_cons_cons, dropDelimited_true_cons_cons,
-      List.length_cons, encUnary_apply, List.replicate_succ, delimit_cons, List.cons_append]
-
-/-- The streaming decoder emits the standard encoded list of all decoded unary lengths. -/
-theorem unaryListT_run (word : List Bool) :
-    unaryListT.run .between word =
-      encList encUnary ((frames word).map List.length) := by
-  induction word using frames.induct with
-  | case1 => rw [frames_nil]; rfl
-  | case2 word hword ih =>
-    rw [frames_of_ne_nil hword, List.map_cons, encList_cons, ← ih]
-    rcases word with _ | ⟨_ | _, rest⟩
-    · exact absurd rfl hword
-    · rw [Transducer.run_cons, unaryListT_step_between_false]
-      simp [encUnary_apply]
-    · rcases rest with _ | ⟨bit, rest⟩
-      · rfl
-      · rw [Transducer.run_cons, unaryListT_step_between_true, Transducer.run_cons,
-          unaryListT_step_marker, unaryListT_run_symbol rest]
-        simp only [List.nil_append, undelimit_true_cons_cons, dropDelimited_true_cons_cons,
-          List.length_cons, encUnary_apply, List.replicate_succ, delimit_cons, List.cons_append]
 
 /-- The first projection of the standard framed pair encoding, using the frame parser directly. -/
 @[expose] def first {Alpha : Type u} {Beta : Type v}
@@ -300,12 +181,6 @@ theorem unaryListT_run (word : List Bool) :
   (boolDecoder.ofInputEq (fun value => encSilentOption enc value) fun _ => rfl).ofOutputEq
     fun value => by cases value <;> rfl
 
-/-- Test whether a raw word is empty. The machine scans the whole input, emits the standard
-Boolean encoding and rewinds; malformedness is irrelevant because every raw word is accepted. -/
-@[expose] def isEmpty :
-    NativeCompiler (fun input : List Bool => input.isEmpty) encBits encBool :=
-  ofTransducer isEmptyT Universal.eBit isEmptyT_run
-
 /-- Convert the one-bit Boolean encoding to the branch-test encoding: false becomes the empty
 word and true becomes `[true]`. Branching consumers must charge this retained conversion rather
 than interpreting `encBool` as `encTest`. -/
@@ -330,26 +205,6 @@ theorem boolToTestT_run (input : Bool) :
     NativeCompiler Option.isSome (encSilentOption enc) encTest :=
   boolToTest.comp (optionIsSomeBool enc)
 
-/-- Test whether a unary natural is zero using the same retained empty-word transducer. -/
-@[expose] def unaryIsZero :
-    NativeCompiler (fun input : ℕ => decide (input = 0)) encUnary encBool :=
-  ofTransducer isEmptyT Universal.eBit fun input => by
-    rw [isEmptyT_run]
-    cases input <;> rfl
-
-/-- Unary zero test in the empty/nonempty branch encoding, including the retained tag conversion. -/
-@[expose] def unaryIsZeroTest :
-    NativeCompiler (fun input : ℕ => decide (input = 0)) encUnary encTest :=
-  boolToTest.comp unaryIsZero
-
-/-- Saturating predecessor on unary naturals. This is the public `headT` drop-first-symbol
-machine, not the private proof-local predecessor transducer from the degree calculus. -/
-@[expose] def unaryPred :
-    NativeCompiler (fun input : ℕ => input - 1) encUnary encUnary :=
-  ofTransducer (headT (some false)) Universal.eBit fun input => by
-    rw [headT_some_false_run]
-    cases input <;> simp [encUnary_apply, List.replicate_succ]
-
 /-- Total first-frame decoder, including the existing incomplete-frame behavior. -/
 @[expose] def undelimitDecoder : NativeCompiler undelimit encBits encBits :=
   ofTransducer (readFrameT true) frameStateEncoding readFrameT_run_true
@@ -362,23 +217,6 @@ machine, not the private proof-local predecessor transducer from the degree calc
     change (readFrameT true).run .marker (encDelimited enc input) = enc input
     rw [readFrameT_run_true]
     exact undelimit_delimit (enc input)
-
-/-- Total decoder for the word following the first frame. -/
-@[expose] def dropDelimitedDecoder : NativeCompiler dropDelimited encBits encBits :=
-  ofTransducer (readFrameT false) frameStateEncoding readFrameT_run_false
-
-/-- Split a raw word into framed words, closing a final incomplete frame. -/
-@[expose] def framesDecoder :
-    NativeCompiler frames encBits (encList encBits) :=
-  ofTransducer framesT framesStateEncoding framesT_run
-
-/-- Decode every framed word to its unary length. A final incomplete frame is closed exactly as
-by `frames`; no semantic list-map callback is hidden behind this compiler. -/
-@[expose] def unaryListDecoder :
-    NativeCompiler (fun word => (frames word).map List.length) encBits (encList encUnary) :=
-  ofTransducer unaryListT framesStateEncoding fun input => by
-    change unaryListT.run .between input = encList encUnary ((frames input).map List.length)
-    exact unaryListT_run input
 
 /-- Retain the direct encoded-list take/drop kernel through its existing tidy normal form. The
 clock and workspace expose both the kernel bound and the exact normal-form overhead. -/
@@ -417,11 +255,5 @@ clock and workspace expose both the kernel bound and the exact normal-form overh
     NativeCompiler (fun input : List Alpha × ℕ => input.1.take input.2)
       (encProd (encList enc) encUnary) (encList enc) :=
   takeDropUnary true enc
-
-/-- Retained linear-time suffix of an encoded list at a unary count. -/
-@[expose] def dropUnary {Alpha : Type*} (enc : Alpha ↪ List Bool) :
-    NativeCompiler (fun input : List Alpha × ℕ => input.1.drop input.2)
-      (encProd (encList enc) encUnary) (encList enc) :=
-  takeDropUnary false enc
 
 end Turing.MultiTapeTM.Internal.NativeCompiler

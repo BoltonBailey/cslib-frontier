@@ -17,10 +17,9 @@ namespace CslibFrontierTests.Machines.Turing.MultiTape.Internal.NativeCompilerNa
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.Internal Turing.MultiTapeTM.Internal.NativeCompiler
 
-/-- Successor and saturating predecessor cover the zero and carry/borrow boundaries. -/
+/-- Saturating predecessor covers the zero and borrow boundaries. -/
 example :
-    natSucc.outputBits 0 = 1 ∧ natSucc.outputBits 3 = 3 ∧
-      natPred.outputBits 0 = 0 ∧ natPred.outputBits 4 = 2 := by
+    natPred.outputBits 0 = 0 ∧ natPred.outputBits 4 = 2 := by
   decide
 
 /-- The Boolean and branch-test zero encodings remain distinct and explicit. -/
@@ -31,7 +30,7 @@ example :
 
 /-- The exact zero-work streaming clock is retained by each transducer wrapper. -/
 example (n : ℕ) :
-    natSucc.time n = 4 * (encNat n).length + 8 ∧ natSucc.workspace n = 0 :=
+    natPred.time n = 4 * (encNat n).length + 8 ∧ natPred.workspace n = 0 :=
   ⟨rfl, rfl⟩
 
 end CslibFrontierTests.Machines.Turing.MultiTape.Internal.NativeCompilerNat

@@ -33,12 +33,8 @@ example :
       4 * (encProd encUnary encBool (3, true)).length + 8 :=
   ⟨rfl, rfl⟩
 
-/-- Standard option and sum constructors are direct one-bit prefix transducers. -/
-example :
-    (optionSome encUnary).outputBits 3 = 4 ∧
-      (sumInl encUnary encBool).outputBits 3 = 4 ∧
-      (sumInr encUnary encBool).outputBits true = 2 ∧
-      (framedValue encUnary).outputBits 3 = 7 := by
+/-- The standard option constructor is a direct one-bit prefix transducer. -/
+example : (optionSome encUnary).outputBits 3 = 4 := by
   decide
 
 /-- Typed unframing removes only the concrete frame around the encoded value. -/
@@ -60,21 +56,13 @@ example (input : List Bool) :
   · simp [NativeCompiler.outputBits, encUnary_apply]
   · exact (unaryDecoder.computes input).length_output_le
 
-/-- Empty-word and unary boundary primitives retain the public finite transducers. -/
-example :
-    isEmpty.outputBits [] = 1 ∧ isEmpty.outputBits [true] = 1 ∧
-      unaryIsZero.outputBits 0 = 1 ∧ unaryPred.outputBits 0 = 0 ∧
-      unaryPred.outputBits 3 = 2 := by
-  decide
-
 /-- Branch tests use the empty/nonempty encoding, not the one-bit Boolean encoding. -/
 example :
     boolToTest.outputBits false = 0 ∧ boolToTest.outputBits true = 1 ∧
       (optionIsSomeBool encUnary).outputBits none = 1 ∧
       (optionIsSomeBool encUnary).outputBits (some 3) = 1 ∧
       (optionIsSomeTest encUnary).outputBits none = 0 ∧
-      (optionIsSomeTest encUnary).outputBits (some 3) = 1 ∧
-      unaryIsZeroTest.outputBits 0 = 1 ∧ unaryIsZeroTest.outputBits 1 = 0 := by
+      (optionIsSomeTest encUnary).outputBits (some 3) = 1 := by
   decide
 
 /-- The state range is computed from the actual retained encoding. -/
@@ -96,21 +84,6 @@ example : unaryDecoder.stateEncoding =
 example (input : List Bool) :
     unaryDecoder.time input = 4 * input.length + 8 ∧ unaryDecoder.workspace input = 0 :=
   ⟨rfl, rfl⟩
-
-/-- The retained unary-list decoder preserves the total incomplete-frame convention: a dangling
-final marker is discarded rather than becoming an additional empty frame. -/
-example :
-    (frames [true, false, true]).map List.length = [1] ∧
-      unaryListDecoder.outputBits [true, false, true] = 3 := by
-  have hframes : frames [true, false, true] = [[false]] := by
-    rw [frames_of_ne_nil (by decide)]
-    simp [frames_nil]
-  constructor
-  · rw [hframes]
-    rfl
-  · simp only [NativeCompiler.outputBits, hframes, List.map_cons, List.map_nil, encList_cons,
-      encList_nil, encUnary_apply, length_delimit, List.length_append, List.length_replicate,
-      List.length_cons, List.length_nil]
 
 /-- Bounded reply decoding can use the retained direct list-prefix kernel. -/
 example :

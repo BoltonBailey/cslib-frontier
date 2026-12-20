@@ -11,20 +11,16 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Codec
 
 /-!
-# Named native sum destructors
+# Named native option destructors
 
-The standard sum encoding begins with a constructor bit. These total destructors retain the tag
-test, payload-tail transducer and conditional default substitution. The opposite-constructor
-default is explicit, so clients can extract a typed payload without a decoder callback or an
-invalid cast.
+The standard option encoding begins with a constructor bit. These total destructors retain the tag
+test, payload-tail transducer and conditional default substitution. The `none` default is explicit,
+so clients can extract a typed payload without a decoder callback or an invalid cast.
 
 ## Main definitions
 
-* `Turing.MultiTapeTM.Internal.NativeCompiler.sumLeftD`: left payload or an explicit default.
-* `Turing.MultiTapeTM.Internal.NativeCompiler.sumRightD`: right payload or an explicit default.
+* `Turing.MultiTapeTM.Internal.NativeCompiler.optionPayload`: untagged payload word of an option.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.optionGetD`: optional payload or an explicit default.
-* `Turing.MultiTapeTM.Internal.NativeCompiler.listHeadD`, `.listGetDUnary`: total standard-list
-  access with an explicit default.
 -/
 
 public section
@@ -44,55 +40,5 @@ namespace Turing.MultiTapeTM.Internal.NativeCompiler
   let fallback := const (encSilentOption enc) encBits (enc default)
   (ite (optionIsSomeTest enc) (optionPayload enc) fallback).ofOutputEq
     fun value => by cases value <;> rfl
-
-/-- Test whether a standard encoded list is empty. -/
-@[expose] def listIsEmpty {Alpha : Type*} (enc : Alpha ↪ List Bool) :
-    NativeCompiler List.isEmpty (encList enc) encTest :=
-  (boolToTest.comp
-    (isEmpty.ofInputEq (fun list => encList enc list) fun _ => rfl)).ofOutputEq fun list => by
-      cases list <;> simp [encList_cons]
-
-/-- Emit the first framed list element as a raw payload word. On the empty list this emits the
-frame parser's total empty-word result, which is replaced by `listHeadD`. -/
-@[expose] def listHeadPayload {Alpha : Type*} (enc : Alpha ↪ List Bool) :
-    NativeCompiler (fun list : List Alpha => undelimit (encList enc list))
-      (encList enc) encBits :=
-  undelimitDecoder.ofInputEq (fun list => encList enc list) fun _ => rfl
-
-/-- First list element, or the explicit default on the empty list. -/
-@[expose] def listHeadD {Alpha : Type*} (default : Alpha)
-    (enc : Alpha ↪ List Bool) :
-    NativeCompiler (fun list : List Alpha => list.headD default) (encList enc) enc :=
-  let fallback := const (encList enc) encBits (enc default)
-  (ite (listIsEmpty enc) fallback (listHeadPayload enc)).ofOutputEq fun list => by
-    cases list <;> simp [encList_cons, undelimit_delimit_append]
-
-/-- Unary-indexed list access, including the direct suffix scan and total head default. -/
-@[expose] def listGetDUnary {Alpha : Type*} (default : Alpha)
-    (enc : Alpha ↪ List Bool) :
-    NativeCompiler (fun input : List Alpha × ℕ => input.1.getD input.2 default)
-      (encProd (encList enc) encUnary) enc :=
-  ((listHeadD default enc).comp (dropUnary enc)).ofOutputEq fun input => by
-    simp [List.headD_eq_head?_getD, List.head?_drop, List.getD_eq_getElem?_getD]
-
-/-- Extract a left payload, using the explicit default on right inputs. -/
-@[expose] def sumLeftD {Alpha Beta : Type*} (default : Alpha)
-    (encLeft : Alpha ↪ List Bool) (encRight : Beta ↪ List Bool) :
-    NativeCompiler (Sum.elim id (Function.const Beta default))
-      (encSum encLeft encRight) encLeft :=
-  let tag := boolToTest.comp (sumTag encLeft encRight)
-  let payload := sumPayload encLeft encRight
-  let fallback := const (encSum encLeft encRight) encBits (encLeft default)
-  (ite tag fallback payload).ofOutputEq fun value => by cases value <;> rfl
-
-/-- Extract a right payload, using the explicit default on left inputs. -/
-@[expose] def sumRightD {Alpha Beta : Type*} (default : Beta)
-    (encLeft : Alpha ↪ List Bool) (encRight : Beta ↪ List Bool) :
-    NativeCompiler (Sum.elim (Function.const Alpha default) id)
-      (encSum encLeft encRight) encRight :=
-  let tag := boolToTest.comp (sumTag encLeft encRight)
-  let payload := sumPayload encLeft encRight
-  let fallback := const (encSum encLeft encRight) encBits (encRight default)
-  (ite tag payload fallback).ofOutputEq fun value => by cases value <;> rfl
 
 end Turing.MultiTapeTM.Internal.NativeCompiler
