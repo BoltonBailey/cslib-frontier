@@ -14,7 +14,6 @@ public import CslibFrontier.DataStructure.Dictionary.Spec
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.CuckooHashing.HashFamily
 import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Tactic.WramOmega
 
@@ -179,31 +178,11 @@ def KeysValsRep (base c_exp n_max U V : ℕ) (ks : List (Fin U)) (s : Dictionary
     s (ks[idx]) = some (mem (valsBase base c_exp n_max + idx))) ∧
   Dictionary.ValuesBounded V s
 
-private theorem KeysValsRep.toFinset_eq_dom {base c_exp n_max U V : ℕ} {ks : List (Fin U)}
-    {s : Dictionary.State U} {mem : ℕ → ℕ} (h : KeysValsRep base c_exp n_max U V ks s mem) :
-    ks.toFinset = Dictionary.dom s := by
-  ext u
-  exact List.mem_toFinset.trans (h.2.2.2.1 u)
-
 theorem KeysValsRep.card_dom_eq {base c_exp n_max U V : ℕ} {ks : List (Fin U)}
     {s : Dictionary.State U} {mem : ℕ → ℕ} (h : KeysValsRep base c_exp n_max U V ks s mem) :
     (Dictionary.dom s).card = ks.length := by
-  rw [← h.toFinset_eq_dom, List.card_toFinset, List.dedup_eq_self.mpr h.1]
-
-private theorem KeysValsRep.unique {base c_exp n_max U V : ℕ} {ks₁ ks₂ : List (Fin U)}
-    {s₁ s₂ : Dictionary.State U} {mem : ℕ → ℕ}
-    (h₁ : KeysValsRep base c_exp n_max U V ks₁ s₁ mem)
-    (h₂ : KeysValsRep base c_exp n_max U V ks₂ s₂ mem) :
-    s₁ = s₂ := by
-  funext u
-  have hks_eq : ks₁ = ks₂ := List.ext_getElem (h₁.2.2.1.symm.trans h₂.2.2.1)
-    fun idx hlt1 hlt2 => Fin.ext ((h₁.2.2.2.2.1 idx hlt1).1.symm.trans (h₂.2.2.2.2.1 idx hlt2).1)
-  subst hks_eq
-  by_cases hu : u ∈ ks₁
-  · obtain ⟨idx, hlt, rfl⟩ := List.mem_iff_getElem.mp hu
-    rw [(h₁.2.2.2.2.1 idx hlt).2, (h₂.2.2.2.2.1 idx hlt).2]
-  · rw [Dictionary.notMem_dom_iff.mp fun h => hu ((h₁.2.2.2.1 u).mpr h),
-      Dictionary.notMem_dom_iff.mp fun h => hu ((h₂.2.2.2.1 u).mpr h)]
+  rw [← (Finset.ext fun u => List.mem_toFinset.trans (h.2.2.2.1 u) : ks.toFinset = _),
+    List.card_toFinset, List.dedup_eq_self.mpr h.1]
 
 /-- Insertion-order-indexed representation invariant `RepWithKeys w base c_exp n_max U V ks s x`
 for cuckoo hashing: stores the static header, the hash pair `θ_mem = extractSeed ... x.mem`, the
@@ -240,10 +219,9 @@ theorem RepWithKeys.extractSeed_mem_survivingSeeds {w base c_exp n_max U V : ℕ
     (hrep : RepWithKeys w base c_exp n_max U V ks s x) :
     extractSeed (hashBase base) c_exp n_max U (tableBits n_max) x.mem ∈
       survivingSeeds (Θ := Seed c_exp n_max U (tableBits n_max))
-        evalHash1 evalHash2 (maxEvictions n_max) ks := by
-  obtain ⟨-, -, -, -, -, tbl, hreplay, -⟩ := hrep
-  rw [mem_survivingSeeds, hreplay]
-  rfl
+        evalHash1 evalHash2 (maxEvictions n_max) ks :=
+  let ⟨_, _, _, _, _, _, hreplay, _⟩ := hrep
+  mem_survivingSeeds.mpr (hreplay ▸ rfl)
 
 theorem Rep.bounded {w base c_exp n_max U V : ℕ} {s : Dictionary.State U} {x : Data 19}
     (h : Rep w base c_exp n_max U V s x) : x.Bounded w :=
@@ -255,16 +233,16 @@ theorem Rep.unique {w base c_exp n_max U V : ℕ}
     {s₁ s₂ : Dictionary.State U} {x : Data 19}
     (h₁ : Rep w base c_exp n_max U V s₁ x) (h₂ : Rep w base c_exp n_max U V s₂ x) :
     s₁ = s₂ := by
-  obtain ⟨ks₁, -, -, -, -, hkv₁, -, -, -⟩ := h₁
-  obtain ⟨ks₂, -, -, -, -, hkv₂, -, -, -⟩ := h₂
-  exact hkv₁.unique hkv₂
-
-private theorem extractSeed_congr_of_block_footprint {base c_exp n_max U : ℕ} {mem mem' : ℕ → ℕ}
-    (hmem : ∀ a ∈ (Block.mk base (space c_exp n_max)).footprint, mem' a = mem a) :
-    extractSeed (hashBase base) c_exp n_max U (tableBits n_max) mem' =
-      extractSeed (hashBase base) c_exp n_max U (tableBits n_max) mem :=
-  extractSeed_congr_of_footprint fun a ha1 ha2 =>
-    hmem a (by simp only [Block.mem_footprint]; wram_omega)
+  obtain ⟨ks₁, _, _, _, _, hkv₁, _⟩ := h₁
+  obtain ⟨ks₂, _, _, _, _, hkv₂, _⟩ := h₂
+  obtain rfl : ks₁ = ks₂ := List.ext_getElem (hkv₁.2.2.1.symm.trans hkv₂.2.2.1)
+    fun idx h1 h2 => Fin.ext ((hkv₁.2.2.2.2.1 idx h1).1.symm.trans (hkv₂.2.2.2.2.1 idx h2).1)
+  funext u
+  by_cases hu : u ∈ ks₁
+  · obtain ⟨idx, hlt, rfl⟩ := List.mem_iff_getElem.mp hu
+    exact (hkv₁.2.2.2.2.1 idx hlt).2.trans (hkv₂.2.2.2.2.1 idx hlt).2.symm
+  · rw [Dictionary.notMem_dom_iff.mp fun h => hu ((hkv₁.2.2.2.1 u).mpr h),
+      Dictionary.notMem_dom_iff.mp fun h => hu ((hkv₂.2.2.2.1 u).mpr h)]
 
 theorem RepWithKeys.supported {w base c_exp n_max U V : ℕ} {ks : List (Fin U)}
     {s : Dictionary.State U} {x x' : Data 19}
@@ -276,7 +254,8 @@ theorem RepWithKeys.supported {w base c_exp n_max U V : ℕ} {ks : List (Fin U)}
   obtain ⟨_, h0, hhdr, hhash, hkv, tbl, hreplay, hslots⟩ := hrep
   have hθ_eq : extractSeed (hashBase base) c_exp n_max U (tableBits n_max) x'.mem =
       extractSeed (hashBase base) c_exp n_max U (tableBits n_max) x.mem :=
-    extractSeed_congr_of_block_footprint hmem
+    extractSeed_congr_of_footprint fun a ha1 ha2 =>
+      hmem a (Block.mem_footprint.mpr (by wram_omega))
   have hle_sp := le_space c_exp n_max
   have hlen_le : ks.length ≤ n_max := hkv.2.1
   have hts : tableSize n_max = 2 ^ tableBits n_max := rfl
@@ -307,26 +286,6 @@ private def computeScaleCode (c_exp n_max : ℕ) : Code .exact 19 :=
   (.seq (.op (.const 11 (hashPairSpace c_exp n_max)))
         (.op (.const 13 (space c_exp n_max)))))))
 
-private theorem computeScaleCode_execWithin {w c_exp n_max : ℕ} {x : Data 19}
-    (hfit_sp : Fits w (space c_exp n_max))
-    (hfit_ev : Fits w (maxEvictions n_max)) :
-    ∃ y : Data 19,
-      ExecWithin w (computeScaleCode c_exp n_max) x y 6 ∧
-      y.mem = x.mem ∧
-      (∀ r : Fin 19, r.val ≤ 4 → y.regs r = x.regs r) ∧
-      y.regs 6 = 1 ∧
-      y.regs 8 = tableBits n_max ∧
-      y.regs 9 = tableSize n_max ∧
-      y.regs 10 = maxEvictions n_max ∧
-      y.regs 11 = hashPairSpace c_exp n_max ∧
-      y.regs 13 = space c_exp n_max := by
-  have hM_lt : tableBits n_max < tableSize n_max := Nat.lt_two_pow_self
-  have hsp : space c_exp n_max =
-      20 + hashPairSpace c_exp n_max + 2 * tableSize n_max + 2 * n_max := rfl
-  wram_exec * [computeScaleCode]
-  exact ⟨rfl, fun r hr => by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-    by wram_simp, by wram_simp⟩
-
 /-- `allocSpan` program: sets `reg 0 = base` and advances `reg 1` (`frontierReg`) to
 `base + space c_exp n_max`. -/
 def allocSpan (c_exp n_max : ℕ) : Code .exact 19 :=
@@ -350,14 +309,11 @@ theorem allocSpan_execWithin {w base c_exp n_max U : ℕ} {x : Data 19}
       x₁.regs 1 = base + space c_exp n_max ∧
       x₁.regs 3 = n_max ∧
       x₁.regs 4 = U := by
-  have hfit_sp : Fits w (space c_exp n_max) := by fits
-  unfold allocSpan spanSteps
-  wram_exec *
-  wram_call (computeScaleCode_execWithin (c_exp := c_exp) (n_max := n_max) hfit_sp hfit_ev)
-    with d ⟨hd_mem, hd_low, -, -, -, -, -, hd_13⟩
-  have hd_0 : d.regs 0 = base := by regs_frame
-  wram_exec *
-  exact ⟨hd_mem, by regs_frame, by wram_simp, by regs_frame, by regs_frame⟩
+  have hM_lt : tableBits n_max < tableSize n_max := Nat.lt_two_pow_self
+  have hsp : space c_exp n_max =
+      20 + hashPairSpace c_exp n_max + 2 * tableSize n_max + 2 * n_max := rfl
+  wram_exec * [allocSpan, spanSteps, computeScaleCode]
+  exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp [h3], by wram_simp [h4]⟩
 
 /-- Subprogram storing the static header constants `base + 0 .. 10`, saving `reg 1` (`frontierReg`)
 at `base + 19`, and setting `(reg 0, reg 1, reg 2, reg 3) = (hashBase base, n_max, U, M)`. -/
@@ -398,61 +354,12 @@ private def writeHeaderAndAdvanceCode : Code .exact 19 :=
   (.seq (.op (.copy 2 4))
         (.op (.copy 3 8)))))))))))))))))))))))))))))))))))
 
-private theorem writeHeaderAndAdvanceCode_exec {w base c_exp n_max U : ℕ} {x : Data 19}
-    (h0 : x.regs 0 = base) (h1 : x.regs 1 = base + space c_exp n_max)
-    (h3 : x.regs 3 = n_max) (h4 : x.regs 4 = U)
-    (h6 : x.regs 6 = 1) (h8 : x.regs 8 = tableBits n_max)
-    (h9 : x.regs 9 = tableSize n_max) (h10 : x.regs 10 = maxEvictions n_max)
-    (h11 : x.regs 11 = hashPairSpace c_exp n_max)
-    (hfit_end : Fits w (base + space c_exp n_max)) :
-    ∃ y : Data 19,
-      Exec w writeHeaderAndAdvanceCode x y 35 ∧
-      y.regs 0 = hashBase base ∧
-      y.regs 1 = n_max ∧
-      y.regs 2 = U ∧
-      y.regs 3 = tableBits n_max ∧
-      HeaderConstsRep base c_exp n_max U y.mem ∧
-      y.mem (base + 5) = 0 ∧
-      y.mem (base + 19) = base + space c_exp n_max ∧
-      (∀ a, (a < base ∨ base + 20 ≤ a) → y.mem a = x.mem a) := by
-  have hle_sp := le_space c_exp n_max
-  wram_exec * [writeHeaderAndAdvanceCode]
-  refine ⟨by wram_simp [hashBase], by wram_simp, by wram_simp, by wram_simp, ?_, by wram_simp,
-    by wram_simp, fun a ha => by mem_frame⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> wram_simp <;> rfl
-
-private def restoreAfterHashInitData (base c_exp n_max : ℕ) (d : Data 19) : Data 19 :=
-  ((((d.set 15 20).set 0 base).set 15 19).set 1 (base + 19)).set 1 (base + space c_exp n_max)
-
 private def restoreAfterHashInitCode : Code .exact 19 :=
   .seq (.op (.const 15 20))
   (.seq (.op (.exactBin .sub 0 0 15))
   (.seq (.op (.const 15 19))
   (.seq (.op (.exactBin .add 1 0 15))
         (.op (.load 1 1)))))
-
-private theorem restoreAfterHashInitCode_exec {w base c_exp n_max : ℕ} {d : Data 19}
-    (h0 : d.regs 0 = hashBase base)
-    (hm19 : d.mem (base + 19) = base + space c_exp n_max)
-    (hfit_end : Fits w (base + space c_exp n_max)) :
-    Exec w restoreAfterHashInitCode d (restoreAfterHashInitData base c_exp n_max d) 5 := by
-  have hle_sp := le_space c_exp n_max
-  unfold restoreAfterHashInitCode restoreAfterHashInitData
-  wram_exec * [hashBase, Nat.add_sub_cancel]
-
-@[simp]
-private theorem restoreAfterHashInitData_mem (base c_exp n_max : ℕ) (d : Data 19) :
-    (restoreAfterHashInitData base c_exp n_max d).mem = d.mem := rfl
-
-@[simp]
-private theorem restoreAfterHashInitData_regs_zero (base c_exp n_max : ℕ) (d : Data 19) :
-    (restoreAfterHashInitData base c_exp n_max d).regs 0 = base := by
-  simp +decide [restoreAfterHashInitData]
-
-@[simp]
-private theorem restoreAfterHashInitData_regs_one (base c_exp n_max : ℕ) (d : Data 19) :
-    (restoreAfterHashInitData base c_exp n_max d).regs 1 = base + space c_exp n_max := by
-  simp +decide [restoreAfterHashInitData]
 
 private def initSetupDetPrefix (c_exp n_max : ℕ) : Code .exact 19 :=
   .seq (computeScaleCode c_exp n_max)
@@ -490,21 +397,17 @@ private theorem resampleHashPairCode_execCodeDist {w hashBase c_exp n_max U M : 
       (∀ a, (a < hashBase ∨ hashBase + hashPairSpace c_exp n_max ≤ a) → y.mem a = x.mem a) := by
   intro μ_res
   have hres := resampleHashPairCode_execRand (w := w) htab h0 hfit_end hfit_q
-  refine ⟨?_, ?_, ?_⟩
-  · refine (ExecCodeDist.of_execRand hres).mono ?_
-    refine (ProbComp.expect_mono_on_support fun z hz => ?_).trans (ProbComp.expect_const _ _).le
-    obtain ⟨ht, -, -, -⟩ := mem_support_resampleHashPairComp htab h0 hz
-    exact_mod_cast ht
-  · dsimp only [μ_res]
-    rw [ProbComp.eval_map, PMF.map_comp]
-    exact map_extractSeed_eval_resampleHashPairComp htab h0
-  · intro y hy
-    dsimp only [μ_res] at hy
-    rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hy
-    obtain ⟨z, hz, rfl⟩ := hy
-    rw [ProbComp.support_eval] at hz
-    obtain ⟨-, hz_0, hz_hash, hz_frame⟩ := mem_support_resampleHashPairComp htab h0 hz
-    exact ⟨hz_0, hz_hash, hz_frame⟩
+  refine ⟨by simpa only [μ_res, ProbComp.eval_map] using
+      ExecCodeDist.of_execRand_le hres fun z hz => (mem_support_resampleHashPairComp htab h0 hz).1,
+    by
+      dsimp only [μ_res]
+      rw [ProbComp.eval_map, PMF.map_comp]
+      exact map_extractSeed_eval_resampleHashPairComp htab h0,
+    fun y hy => ?_⟩
+  dsimp only [μ_res] at hy
+  rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hy
+  obtain ⟨z, hz, rfl⟩ := hy
+  exact (mem_support_resampleHashPairComp htab h0 (ProbComp.support_eval _ ▸ hz)).2
 
 /-- Couples a state distribution `μ : PMF (Data 19)` with its extracted in-memory seed. -/
 noncomputable def coupleExtractedSeed (base c_exp n_max U : ℕ) (μ : PMF (Data 19)) :
@@ -550,68 +453,60 @@ theorem initSetup_spec {w base c_exp n_max U V : ℕ} {x₁ : Data 19}
         RepWithKeys w base c_exp n_max U V [] (Dictionary.empty U) p.2 ∧
         Modifies (Block.mk base (space c_exp n_max)).footprint x₁.mem p.2.mem := by
   have hfit_end : Fits w (base + space c_exp n_max) := hfr ▸ hx₁.1 1
-  have hfit_sp : Fits w (space c_exp n_max) := by fits
   have hle_sp := le_space c_exp n_max
   have hle_hp := le_hashPairSpace c_exp n_max
   have hts : tableSize n_max = 2 ^ tableBits n_max := rfl
   have h4le := four_mul_max_le_tableSize n_max
-  have hfit_n : Fits w (max n_max 2) := by wram_omega
-  have hfit_hp : Fits w (hashBase base + hashPairSpace c_exp n_max) := by wram_omega
-  obtain ⟨d1, ⟨t_sc, ht_sc, he_sc⟩, hd1_mem, hd1_low, hd1_6, hd1_8, hd1_9, hd1_10,
-      hd1_11, -⟩ :=
-    computeScaleCode_execWithin (w := w) (c_exp := c_exp) (n_max := n_max) (x := x₁)
-      hfit_sp hfit_ev
-  obtain ⟨d2, he_wh, hd2_0, hd2_1, hd2_2, hd2_3, hd2_hdr, hd2_m5, hd2_m19, hd2_frame⟩ :=
-    writeHeaderAndAdvanceCode_exec (w := w) (base := base) (c_exp := c_exp) (n_max := n_max)
-      (U := U) (x := d1) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      hd1_6 hd1_8 hd1_9 hd1_10 hd1_11 hfit_end
-  obtain ⟨d3, ⟨t_it, ht_it, he_it⟩, hd3_tab, hd3_0, hd3_frame⟩ :=
-    initTableHashPairCode_execWithin (w := w) (hashBase := hashBase base) (c_exp := c_exp)
-      (n_max := n_max) (U := U) (M := tableBits n_max) (x := d2)
-      hd2_0 hd2_1 hd2_2 hd2_3 hfit_hp hfit_n hfit_U hfit_q
-  have he_pref : Exec w (initSetupDetPrefix c_exp n_max) x₁ d3 (t_sc + (35 + t_it)) :=
-    he_sc.seq (he_wh.seq he_it)
+  have hM_lt : tableBits n_max < tableSize n_max := Nat.lt_two_pow_self
+  have ⟨d3, ⟨t_det, ht_det, he_det⟩, hd3_tab, hd3_0, hd3_hdr, hd3_m5, hd3_m19, hd3_frame⟩ :
+      ∃ d3, ExecWithin w (initSetupDetPrefix c_exp n_max) x₁ d3
+          (41 + initTableHashPairSteps c_exp n_max U (tableBits n_max)) ∧
+        HashPairTableRep (hashBase base) c_exp n_max U (tableBits n_max) d3.mem ∧
+        d3.regs 0 = hashBase base ∧ HeaderConstsRep base c_exp n_max U d3.mem ∧
+        d3.mem (base + 5) = 0 ∧ d3.mem (base + 19) = base + space c_exp n_max ∧
+        ∀ a, (a < base ∨ hashBase base + hashPairSpace c_exp n_max ≤ a) → d3.mem a = x₁.mem a := by
+    wram_exec * [initSetupDetPrefix, computeScaleCode, writeHeaderAndAdvanceCode]
+    refine WP.name fun d2 hd2 => ?_
+    have hd2_hdr : HeaderConstsRep base c_exp n_max U d2.mem := by
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> wram_simp [hd2] <;> rfl
+    wram_call (initTableHashPairCode_execWithin (w := w) (hashBase := hashBase base)
+        (c_exp := c_exp) (n_max := n_max) (U := U) (M := tableBits n_max)
+        (by wram_simp [hd2, hashBase]) (by wram_simp [hd2]) (by wram_simp [hd2])
+        (by wram_simp [hd2]) (by wram_omega) (by wram_omega) hfit_U hfit_q)
+      with d3 ⟨hd3_tab, hd3_0, hd3_frame⟩
+    exact ⟨by omega, hd3_tab, hd3_0, by struct_frame hd2_hdr,
+      (hd3_frame _ (by wram_omega)).trans (by wram_simp [hd2]),
+      (hd3_frame _ (by wram_omega)).trans (by wram_simp [hd2]),
+      fun a ha => (hd3_frame a (by wram_omega)).trans (by mem_frame)⟩
   obtain ⟨hres_dist, hres_law, hres_supp⟩ :=
-    resampleHashPairCode_execCodeDist (w := w) hd3_tab hd3_0 hfit_hp hfit_q
-  let μ_res : PMF (Data 19) :=
-    (Prod.fst <$> resampleHashPairComp (hashBase base) c_exp n_max U (tableBits n_max) d3).eval
-  have hout : ∀ z ∈ μ_res.support, ∀ a,
-      (a < hashBase base ∨ hashBase base + hashPairSpace c_exp n_max ≤ a) →
-      z.mem a = d2.mem a :=
-    fun z hz a ha => ((hres_supp z hz).2.2 a ha).trans (hd3_frame a ha)
-  have hrestore : ∀ z ∈ μ_res.support,
-      ExecCodeDist w restoreAfterHashInitCode z
-        (PMF.pure (restoreAfterHashInitData base c_exp n_max z)) 5 := fun z hz =>
-    ExecCodeDist.of_exec (restoreAfterHashInitCode_exec (hres_supp z hz).1
-      (by have := hout z hz; mem_frame) hfit_end)
-  let μ_init : PMF (Data 19) := μ_res.map (restoreAfterHashInitData base c_exp n_max)
+    resampleHashPairCode_execCodeDist (w := w) hd3_tab hd3_0 (by wram_omega) hfit_q
+  let restoreFn : Data 19 → Data 19 := fun d =>
+    ((((d.set 15 20).set 0 base).set 15 19).set 1 (base + 19)).set 1 (base + space c_exp n_max)
+  let μ_init : PMF (Data 19) :=
+    (Prod.fst <$> resampleHashPairComp (hashBase base) c_exp n_max U (tableBits n_max)
+      d3).eval.map restoreFn
   have hfull_dist :
-      ExecCodeDist w (initSetup c_exp n_max) x₁ μ_init (setupSteps c_exp n_max U) :=
-    ((ExecCodeDist.of_exec he_pref).seq_pure
-      ((hres_dist.seq_const hrestore (fun _ _ => le_rfl)).congr_dist rfl le_rfl)).mono
-      (by exact_mod_cast (by dsimp only [setupSteps]; omega : t_sc + (35 + t_it) +
-        (resampleHashPairSteps c_exp n_max + 5) ≤ setupSteps c_exp n_max U))
-  refine ⟨coupleExtractedSeed base c_exp n_max U μ_init, ?_, ?_, fun p hp => ?_⟩
-  · simpa only [map_snd_coupleExtractedSeed] using hfull_dist
-  · rw [map_fst_coupleExtractedSeed]
-    exact (PMF.map_comp ..).trans hres_law
-  · obtain ⟨hp1, hy⟩ := mem_support_coupleExtractedSeed hp
-    rcases p with ⟨θ₀, y⟩
-    have hy_bdd : y.Bounded w := hfull_dist.bounded hx₁ y hy
-    dsimp only [μ_init] at hy
-    rw [PMF.mem_support_map_iff] at hy
-    obtain ⟨z₀, hz₀, rfl⟩ := hy
-    have hz₀_out := hout z₀ hz₀
-    have hrmem : (restoreAfterHashInitData base c_exp n_max z₀).mem = z₀.mem := rfl
-    exact ⟨hp1, restoreAfterHashInitData_regs_one base c_exp n_max z₀,
-      ⟨hy_bdd, restoreAfterHashInitData_regs_zero base c_exp n_max z₀,
-        by struct_frame hd2_hdr, (hres_supp z₀ hz₀).2.1,
-        ⟨List.nodup_nil, Nat.zero_le _, by mem_frame,
-          fun u => by simp [Dictionary.dom_empty], fun _ h => by simp at h,
-          Dictionary.valuesBounded_empty U V⟩,
-        PureTable.empty U (2 ^ tableBits n_max), rfl,
-        by mem_frame, by mem_frame⟩,
-      by mem_frame⟩
+      ExecCodeDist w (initSetup c_exp n_max) x₁ μ_init (setupSteps c_exp n_max U) := by
+    unfold initSetup restoreAfterHashInitCode setupSteps
+    refine WP.Dist.execCodeDist ?_
+    wram_rand_call he_det
+    wram_rand_call hres_dist with z hz
+    · wram_rand_exec [(hres_supp z hz).1,
+        (hres_supp z hz).2.2 (base + 19) (by wram_omega) |>.trans hd3_m19, hashBase,
+        Nat.add_sub_cancel]
+    · exact ⟨by simp only [μ_init, restoreFn, ← PMF.bind_pure_comp, Function.comp_def],
+        by exact_mod_cast (by omega : t_det + (resampleHashPairSteps c_exp n_max + 5) ≤ _)⟩
+  refine ⟨coupleExtractedSeed base c_exp n_max U μ_init, by simpa using hfull_dist,
+    ((map_fst_coupleExtractedSeed ..).trans (PMF.map_comp ..)).trans hres_law, fun ⟨θ₀, y⟩ hp => ?_⟩
+  obtain ⟨hp1, hy⟩ := mem_support_coupleExtractedSeed hp
+  obtain ⟨z₀, hz₀, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
+  have hz₀_out := (hres_supp z₀ hz₀).2.2
+  have hrmem : (restoreFn z₀).mem = z₀.mem := rfl
+  exact ⟨hp1, by wram_simp [restoreFn], ⟨hfull_dist.bounded hx₁ _ hy, by wram_simp [restoreFn],
+    by struct_frame hd3_hdr, (hres_supp z₀ hz₀).2.1, ⟨List.nodup_nil, Nat.zero_le _, by mem_frame,
+      fun _ => by simp [Dictionary.dom_empty], fun _ h => by simp at h,
+      Dictionary.valuesBounded_empty U V⟩, PureTable.empty U (2 ^ tableBits n_max), rfl,
+    by mem_frame, by mem_frame⟩, by mem_frame⟩
 
 /-! ### Section 3: Base-shifted hash wrappers, `probeKeyCode`, and `queryCode` -/
 
@@ -677,27 +572,16 @@ private theorem evalHashAtBaseCode_execWithin (second : Bool) {w base c_exp n_ma
       y.mem = x.mem := by
   have hle_sp := le_space c_exp n_max
   have hfit_hp : Fits w (hashBase base + hashPairSpace c_exp n_max) := by wram_omega
-  set s1 := (x.set 15 20).set 0 (hashBase base)
-  have hs1_eval : ∃ s2 : Data 19,
-      ExecWithin w (cond second (evalHash2Code c_exp n_max) (evalHash1Code c_exp n_max))
-        s1 s2 (evalHashSteps c_exp n_max U (tableBits n_max)) ∧
-      s2.regs 0 = hashBase base ∧
-      s2.regs 2 = (cond second (evalHash2 θ u) (evalHash1 θ u)).val ∧
-      s2.mem = x.mem := by
-    cases second
-    · obtain ⟨s2, he, h0', -, h2', -, hm⟩ :=
-        evalHash1Code_execWithin (x := s1) u hrep (by wram_simp [s1]) (by wram_simp [s1, h1])
-          hw hfit_hp
-      exact ⟨s2, he, h0', h2', hm⟩
-    · obtain ⟨s2, he, h0', -, h2', -, hm⟩ :=
-        evalHash2Code_execWithin (x := s1) u hrep (by wram_simp [s1]) (by wram_simp [s1, h1])
-          hw hfit_hp
-      exact ⟨s2, he, h0', h2', hm⟩
   unfold evalHashAtBaseCode evalHashAtBaseSteps shiftToHashBaseCode unshiftFromHashBaseCode
   wram_exec * [show base + 20 = hashBase base from rfl]
-  wram_call hs1_eval with s2 ⟨hs2_0, hs2_2, hs2_mem⟩
-  wram_exec * [hashBase, Nat.add_sub_cancel]
-  exact ⟨by wram_simp, by wram_simp [hs2_2], hs2_mem⟩
+  cases second <;>
+    (first
+      | wram_call (evalHash1Code_execWithin u hrep (by wram_simp) (by wram_simp [h1]) hw hfit_hp)
+          with s2 ⟨hs2_0, -, hs2_2, -, hs2_mem⟩
+      | wram_call (evalHash2Code_execWithin u hrep (by wram_simp) (by wram_simp [h1]) hw hfit_hp)
+          with s2 ⟨hs2_0, -, hs2_2, -, hs2_mem⟩) <;>
+    wram_exec * [hashBase, Nat.add_sub_cancel] <;>
+    wram_simp [hs2_2, hs2_mem, Bool.cond_false, Bool.cond_true]
 
 /-- Distributional execution specification for `resampleAtBaseCode`. -/
 theorem resampleAtBaseCode_execCodeDist {w base c_exp n_max U : ℕ} {x : Data 19}
@@ -716,30 +600,21 @@ theorem resampleAtBaseCode_execCodeDist {w base c_exp n_max U : ℕ} {x : Data 1
         (∀ a, (a < hashBase base ∨
           hashBase base + hashPairSpace c_exp n_max ≤ a) → y.mem a = x.mem a) := by
   have hle_sp := le_space c_exp n_max
-  have hfit_hp : Fits w (hashBase base + hashPairSpace c_exp n_max) := by wram_omega
   set s1 := (x.set 15 20).set 0 (hashBase base)
   obtain ⟨hres_dist, hres_law, hres_supp⟩ :=
-    resampleHashPairCode_execCodeDist (w := w) (x := s1) htab (by wram_simp [s1]) hfit_hp hfit_q
+    resampleHashPairCode_execCodeDist (w := w) (x := s1) htab (by wram_simp [s1]) (by wram_omega)
+      hfit_q
   let unshiftFn : Data 19 → Data 19 := fun d => (d.set 15 20).set 0 base
-  let μ_res : PMF (Data 19) :=
-    (Prod.fst <$>
-      resampleHashPairComp (hashBase base) c_exp n_max U (tableBits n_max) s1).eval.map unshiftFn
-  refine ⟨μ_res, ?_, ?_, ?_⟩
+  refine ⟨(Prod.fst <$> resampleHashPairComp (hashBase base) c_exp n_max U (tableBits n_max)
+      s1).eval.map unshiftFn, ?_, (PMF.map_comp ..).trans hres_law, fun y hy => ?_⟩
   · unfold resampleAtBaseCode shiftToHashBaseCode unshiftFromHashBaseCode resampleAtBaseSteps
     wram_rand_exec [h0, show base + 20 = hashBase base from rfl]
     wram_rand_call hres_dist with z hz
     · wram_rand_exec [(hres_supp z hz).1, hashBase, Nat.add_sub_cancel]
-    · exact ⟨by simp only [μ_res, unshiftFn, ← PMF.bind_pure_comp, Function.comp_def],
-        by norm_cast; omega⟩
-  · dsimp only [μ_res]
-    rw [PMF.map_comp]
-    exact hres_law
-  · intro y hy
-    dsimp only [μ_res] at hy
-    rw [PMF.mem_support_map_iff] at hy
-    obtain ⟨z, hz, rfl⟩ := hy
-    obtain ⟨-, hz_hash, hz_frame⟩ := hres_supp z hz
-    exact ⟨by wram_simp [unshiftFn], hz_hash, hz_frame⟩
+    · refine ⟨by simp only [unshiftFn, ← PMF.bind_pure_comp, Function.comp_def], ?_⟩
+      exact_mod_cast (by omega : 2 + (resampleHashPairSteps c_exp n_max + 2) ≤ _)
+  · obtain ⟨z, hz, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
+    exact ⟨by wram_simp [unshiftFn], (hres_supp z hz).2⟩
 
 /-- Helper subprogram that loads `mem[base + off]` into `reg dst` using `reg 15` as scratch. -/
 @[expose]
@@ -815,32 +690,6 @@ private def probeTableSlotCode (second : Bool) (c_exp n_max : ℕ) : Code .exact
 private def probeTableSlotSteps (c_exp n_max U : ℕ) : ℕ :=
   evalHashAtBaseSteps c_exp n_max U + 31
 
-private theorem probeCheckOccupiedCode_execWithin {w base c_exp n_max U : ℕ}
-    {ks : List (Fin U)} {e : SlotEntry U} {u : Fin U} {x : Data 19}
-    (h0 : x.regs 0 = base)
-    (h17 : x.regs 17 = e.idx + 1)
-    (hm9 : x.mem (base + 9) = keysBase base c_exp n_max)
-    (hm11 : x.mem (base + 11) = u.val)
-    (hidx_lt : e.idx < ks.length)
-    (hlen_le : ks.length ≤ n_max)
-    (hkey_idx : ks[e.idx]? = some e.key)
-    (hmem_key : x.mem (keysBase base c_exp n_max + e.idx) = ks[e.idx].val)
-    (hfit_end : Fits w (base + space c_exp n_max)) :
-    ∃ y : Data 19,
-      ExecWithin w probeCheckOccupiedCode x y 19 ∧
-      y.regs 0 = base ∧
-      y.mem (base + 13) = (if e.key = u then 1 else x.mem (base + 13)) ∧
-      y.mem (base + 14) = (if e.key = u then e.idx else x.mem (base + 14)) ∧
-      (∀ a, a ≠ base + 13 → a ≠ base + 14 → y.mem a = x.mem a) := by
-  have hle_sp := le_space c_exp n_max
-  have hks_eq : ks[e.idx] = e.key := by
-    rw [List.getElem?_eq_getElem hidx_lt] at hkey_idx
-    exact Option.some.inj hkey_idx
-  unfold probeCheckOccupiedCode loadHeaderCode storeHeaderConstCode storeHeaderCode
-  by_cases hku : e.key = u <;>
-    wram_exec * [hks_eq, hku, Fin.val_inj, Nat.add_sub_cancel] <;>
-    exact ⟨by regs_frame, by wram_simp [hku], by wram_simp [hku], by mem_frame⟩
-
 private theorem probeTableSlotCode_execWithin (second : Bool) {w base c_exp n_max U : ℕ}
     {θ : Seed c_exp n_max U (tableBits n_max)} {ks : List (Fin U)}
     {tbl : PureTable U (2 ^ tableBits n_max)} {u : Fin U} {x : Data 19}
@@ -874,50 +723,37 @@ private theorem probeTableSlotCode_execWithin (second : Bool) {w base c_exp n_ma
   have hle_sp := le_space c_exp n_max
   have hhp := le_hashPairSpace c_exp n_max
   have hts : tableSize n_max = 2 ^ tableBits n_max := rfl
-  let tablePtrOff := cond second 8 7
   let tableBase := cond second (t2Base base c_exp n_max) (t1Base base c_exp n_max)
   let b := cond second (evalHash2 θ u) (evalHash1 θ u)
   have hb_lt := b.isLt
-  have hoff_le : tablePtrOff ≤ 10 := by cases second <;> decide
-  have hm_ptr : x.mem (base + cond second 8 7) = tableBase := by
-    cases second <;> [exact hm7; exact hm8]
-  have htb_hi : tableBase + 2 ^ tableBits n_max ≤ base + space c_exp n_max := by
-    rw [← hts]
-    cases second <;> dsimp only [tableBase, Bool.cond_false, Bool.cond_true] <;> wram_omega
-  have hslot_mem : x.mem (tableBase + b.val) = encodeSlot slotOpt := by
-    cases second <;> [exact hslots.1 _; exact hslots.2 _]
-  have hslot_valid : ∀ e, slotOpt = some e → e.idx < ks.length ∧ ks[e.idx]? = some e.key := by
-    intro e he
-    cases second
-    · exact htiv e (Or.inl ⟨evalHash1 θ u, he⟩)
-    · exact htiv e (Or.inr ⟨evalHash2 θ u, he⟩)
-  unfold probeTableSlotCode probeTableSlotSteps loadHeaderCode
+  have ⟨hoff_le, hm_ptr, htb_hi, hslot_mem⟩ :
+      cond second 8 7 ≤ 10 ∧ x.mem (base + cond second 8 7) = tableBase ∧
+      tableBase + 2 ^ tableBits n_max ≤ base + space c_exp n_max ∧
+      x.mem (tableBase + b.val) = encodeSlot slotOpt := by
+    cases second <;> dsimp only [tableBase, b, slotOpt, Bool.cond_false, Bool.cond_true] <;>
+      exact ⟨by decide, by first | exact hm7 | exact hm8, by wram_omega [hts],
+        by first | exact hslots.1 _ | exact hslots.2 _⟩
+  unfold probeTableSlotCode probeTableSlotSteps probeCheckOccupiedCode loadHeaderCode
+    storeHeaderConstCode storeHeaderCode
   wram_exec *
   wram_call (evalHashAtBaseCode_execWithin second (u := u) hrep_hash (by regs_frame) (by wram_simp)
       hw hfit_end)
     with s2 ⟨hs2_0, hs2_2, hs2_mem⟩
-  have hs2_mem_x : s2.mem = x.mem := hs2_mem
   change s2.regs 2 = b.val at hs2_2
-  wram_exec * -split [hs2_mem_x, hm_ptr, hslot_mem]
   cases hslot_eq : slotOpt with
   | none =>
-    wram_exec * [encodeSlot_none]
-    exact ⟨by regs_frame, congrFun hs2_mem_x _, congrFun hs2_mem_x _,
-      fun a _ _ => congrFun hs2_mem_x a⟩
+    wram_exec * [hs2_mem, hm_ptr, hslot_mem, hslot_eq, encodeSlot_none]
+    exact ⟨by regs_frame, by mem_frame, by mem_frame, by mem_frame⟩
   | some e =>
-    obtain ⟨hidx_lt, hkey_idx⟩ := hslot_valid e hslot_eq
-    wram_exec * [encodeSlot_some]
-    wram_call (probeCheckOccupiedCode_execWithin (c_exp := c_exp) (e := e) (u := u)
-      (by regs_frame) (by wram_simp [encodeSlot_some])
-      (by dsimp only [Data.set]; rw [hs2_mem_x]; exact hm9)
-      (by dsimp only [Data.set]; rw [hs2_mem_x]; exact hm11)
-      hidx_lt hlen_le hkey_idx
-      (by dsimp only [Data.set]; rw [hs2_mem_x]; exact hmem_keys _ hidx_lt) hfit_end)
-      with s7 ⟨hs7_0, hs7_13, hs7_14, hs7_frame⟩
-    dsimp only [Data.set] at hs7_13 hs7_14 hs7_frame
-    rw [hs2_mem_x] at hs7_13 hs7_14
-    exact ⟨by omega, hs7_0, hs7_13, hs7_14,
-      fun a h13 h14 => (hs7_frame a h13 h14).trans (congrFun hs2_mem_x a)⟩
+    obtain ⟨hidx_lt, hkey_idx⟩ : e.idx < ks.length ∧ ks[e.idx]? = some e.key := by
+      cases second <;> first
+        | exact htiv e (Or.inl ⟨evalHash1 θ u, hslot_eq⟩)
+        | exact htiv e (Or.inr ⟨evalHash2 θ u, hslot_eq⟩)
+    by_cases hku : e.key = u <;>
+      wram_exec * [hs2_mem, hm_ptr, hslot_mem, hslot_eq, encodeSlot_some, hm9, hmem_keys _ hidx_lt,
+        Option.some.inj (List.getElem?_eq_getElem hidx_lt ▸ hkey_idx), hku, Fin.val_inj,
+        Nat.add_sub_cancel] <;>
+      exact ⟨by regs_frame, by wram_simp [hku, hs2_mem], by wram_simp [hku, hs2_mem], by mem_frame⟩
 
 /-- Two-probe cuckoo lookup (`probeKeyCode`): probes `T₁[h₁(u)]`, and if `u` is not found in `T₁`,
 probes `T₂[h₂(u)]`. Stores `foundFlag ∈ {0, 1}` in `mem[base + 13]` and `foundIdx` in
@@ -962,49 +798,28 @@ theorem probeKeyCode_execWithin {w base c_exp n_max U : ℕ}
   unfold probeKeyCode probeKeySteps storeHeaderConstCode storeHeaderCode loadHeaderCode
   wram_exec *
   refine WP.name fun s1 hs1 => ?_
-  have hs1_13 : s1.mem (base + 13) = 0 := by mem_frame
-  wram_call (probeTableSlotCode_execWithin false (θ := θ) (ks := ks) (tbl := tbl) (u := u)
-      (by struct_frame hhdr) (hrep_hash.congr_of_ge_hashBase (by mem_frame))
-      (by struct_frame hslots) htiv hlen_le (by mem_frame)
-      (by regs_frame) (by mem_frame) hw hfit_end)
+  wram_call (probeTableSlotCode_execWithin false (by struct_frame hhdr)
+      (hrep_hash.congr_of_ge_hashBase (by mem_frame)) (by struct_frame hslots) htiv hlen_le
+      (by mem_frame) (by regs_frame) (by mem_frame) hw hfit_end)
     with s2 ⟨hs2_0, hs2_13, hs2_14, hs2_frame⟩
-  dsimp only [Bool.cond_false] at hs2_13 hs2_14
-  rw [hs1_13] at hs2_13
+  rw [(by mem_frame : s1.mem (base + 13) = 0)] at hs2_13
   by_cases hfound1 : ∃ e₁, tbl.t1 (evalHash1 θ u) = some e₁ ∧ e₁.key = u
   · obtain ⟨e₁, ht1, hk1⟩ := hfound1
-    simp only [ht1, hk1, ↓reduceIte] at hs2_13 hs2_14
+    simp only [Bool.cond_false, ht1, hk1, ↓reduceIte] at hs2_13 hs2_14
     wram_exec *
-    refine ⟨by regs_frame, ?_, by mem_frame⟩
-    simp only [lookupEntry, ht1, hk1, ↓reduceIte]
-    exact ⟨hs2_13, hs2_14⟩
+    exact ⟨by regs_frame, by simp [lookupEntry, ht1, hk1, hs2_13, hs2_14], by mem_frame⟩
   · have hs2_13_eq : s2.mem (base + 13) = 0 := by
-      rw [hs2_13]
-      cases ht1 : tbl.t1 (evalHash1 θ u) with
-      | none => rfl
-      | some e₁ => simp only [show e₁.key ≠ u from fun h => hfound1 ⟨e₁, ht1, h⟩, ↓reduceIte]
+      cases ht1 : tbl.t1 (evalHash1 θ u) <;> simp_all
     wram_exec *
-    wram_call (probeTableSlotCode_execWithin true (θ := θ) (ks := ks) (tbl := tbl) (u := u)
-        (by struct_frame hhdr) (hrep_hash.congr_of_ge_hashBase (by mem_frame))
-        (by struct_frame hslots) htiv hlen_le (by mem_frame)
-        (by regs_frame) (by mem_frame) hw hfit_end)
+    wram_call (probeTableSlotCode_execWithin true (by struct_frame hhdr)
+        (hrep_hash.congr_of_ge_hashBase (by mem_frame)) (by struct_frame hslots) htiv hlen_le
+        (by mem_frame) (by regs_frame) (by mem_frame) hw hfit_end)
       with s5 ⟨hs5_0, hs5_13, hs5_14, hs5_frame⟩
     dsimp only [Bool.cond_true, Data.set] at hs5_13 hs5_14
     refine ⟨by omega, hs5_0, ?_, by mem_frame⟩
-    have hlookup_eq : lookupEntry (evalHash1 θ) (evalHash2 θ) tbl u =
-        (match tbl.t2 (evalHash2 θ u) with
-         | some e₂ => if e₂.key = u then some e₂ else none
-         | none => none) := by
-      dsimp only [lookupEntry]
-      cases ht1 : tbl.t1 (evalHash1 θ u) with
-      | none => rfl
-      | some e₁ =>
-        simp only [show e₁.key ≠ u from fun h => hfound1 ⟨e₁, ht1, h⟩, ↓reduceIte]
-        cases tbl.t2 (evalHash2 θ u) <;> rfl
-    rw [hlookup_eq]
-    cases ht2 : tbl.t2 (evalHash2 θ u) with
-    | none => simpa only [hs5_13, ht2] using hs2_13_eq
-    | some e₂ =>
-      by_cases hk2 : e₂.key = u <;> simp [hk2, hs5_13, hs5_14, ht2, hs2_13_eq]
+    dsimp only [lookupEntry]
+    cases ht1 : tbl.t1 (evalHash1 θ u) <;> cases ht2 : tbl.t2 (evalHash2 θ u) <;> simp_all
+    all_goals split_ifs <;> simp_all
 
 private def queryFoundBranchCode : Code .exact 19 :=
   .seq (loadHeaderCode 17 14)
@@ -1041,7 +856,7 @@ theorem queryCode_execWithin {w base c_exp n_max U V : ℕ}
         extractSeed (hashBase base) c_exp n_max U (tableBits n_max) x.mem ∧
       Modifies (Block.mk base (space c_exp n_max)).footprint x.mem y.mem := by
   obtain ⟨hx_bdd, h0, hhdr, hhash, hkv, tbl, hreplay, hslots⟩ := hrep
-  obtain ⟨hnodup, hlen_le, hm5, hdom_iff, hkv_idx, hvb⟩ := id hkv
+  obtain ⟨hnodup, hlen_le, _, hdom_iff, hkv_idx, hvb⟩ := id hkv
   have hle_sp := le_space c_exp n_max
   have hhp := le_hashPairSpace c_exp n_max
   have hts : tableSize n_max = 2 ^ tableBits n_max := rfl
@@ -1056,62 +871,33 @@ theorem queryCode_execWithin {w base c_exp n_max U V : ℕ}
       (fun idx hlt => by have := (hkv_idx idx hlt).1; mem_frame)
       (by regs_frame) (by mem_frame) hw hfit_end)
     with s2 ⟨hs2_0, hs2_lookup, hs2_frame⟩
-  have hs2_mod : Modifies (Block.mk base (space c_exp n_max)).footprint x.mem s2.mem := by
-    mem_frame
   have hs2_seed_x : extractSeed (hashBase base) c_exp n_max U (tableBits n_max) s2.mem =
       extractSeed (hashBase base) c_exp n_max U (tableBits n_max) x.mem :=
     extractSeed_congr_of_ge_hashBase (by mem_frame)
   have hs2_hdr : HeaderConstsRep base c_exp n_max U s2.mem := by struct_frame hhdr
   have hs2_kv : KeysValsRep base c_exp n_max U V ks s s2.mem := by struct_frame hkv
-  have hrep2 : ∀ y : Data 19, y.Bounded w → y.regs 0 = base → y.mem = s2.mem →
-      RepWithKeys w base c_exp n_max U V ks s y := fun y hb hy0 hym =>
-    ⟨hb, hy0, hym ▸ hs2_hdr, hym ▸ hs2_seed_x ▸ hhash.congr_of_ge_hashBase (by mem_frame),
+  have hfin (y : Data 19) (hb : y.Bounded w) (hy0 : y.regs 0 = base) (hym : y.mem = s2.mem) :
+      RepWithKeys w base c_exp n_max U V ks s y ∧
+        extractSeed (hashBase base) c_exp n_max U (tableBits n_max) y.mem =
+          extractSeed (hashBase base) c_exp n_max U (tableBits n_max) x.mem ∧
+        Modifies (Block.mk base (space c_exp n_max)).footprint x.mem y.mem :=
+    ⟨⟨hb, hy0, hym ▸ hs2_hdr, hym ▸ hs2_seed_x ▸ hhash.congr_of_ge_hashBase (by mem_frame),
       hym ▸ hs2_kv, tbl, hym ▸ hs2_seed_x ▸ hreplay,
-      hym ▸ (by struct_frame hslots : TableSlotsRep _ _ tbl s2.mem)⟩
+      hym ▸ (by struct_frame hslots : TableSlotsRep _ _ tbl s2.mem)⟩,
+      hym ▸ hs2_seed_x, hym ▸ (by mem_frame)⟩
   by_cases hmem : u ∈ ks
-  · obtain ⟨idx, hlt, hks_idx⟩ := List.mem_iff_getElem.mp hmem
-    have hlkp := pureReplay_lookupEntry_of_mem hnodup hreplay hlt
-    rw [hks_idx] at hlkp
-    rw [hlkp] at hs2_lookup
-    have hsu : s u = some (s2.mem (valsBase base c_exp n_max + idx)) :=
-      hks_idx ▸ (hs2_kv.2.2.2.2.1 idx hlt).2
-    have hv_lt : s2.mem (valsBase base c_exp n_max + idx) < V := hvb u _ hsu
+  · obtain ⟨idx, hlt, rfl⟩ := List.mem_iff_getElem.mp hmem
+    rw [pureReplay_lookupEntry_of_mem hnodup hreplay hlt] at hs2_lookup
+    have hsu := (hs2_kv.2.2.2.2.1 idx hlt).2
+    have hv_lt : s2.mem (valsBase base c_exp n_max + idx) < V := hvb _ _ hsu
     wram_exec * [hs2_lookup.1, hs2_lookup.2, hs2_hdr.2.2.2.2.2.2.2.2.2]
-    exact fun hb => ⟨by omega, by wram_simp [hsu, encodeOptionNat],
-      hrep2 _ hb (by regs_frame) rfl, hs2_seed_x, hs2_mod⟩
-  · have hlkp := pureReplay_lookupEntry_of_notMem hnodup hreplay hmem
-    rw [hlkp] at hs2_lookup
-    have hsu : s u = none := by
-      rw [← Dictionary.notMem_dom_iff]
-      exact fun h => hmem ((hdom_iff u).mpr h)
+    exact fun hb => ⟨by omega, by wram_simp [hsu, encodeOptionNat], hfin _ hb (by regs_frame) rfl⟩
+  · rw [pureReplay_lookupEntry_of_notMem hnodup hreplay hmem] at hs2_lookup
+    have hsu : s u = none := Dictionary.notMem_dom_iff.mp fun h => hmem ((hdom_iff u).mpr h)
     wram_exec *
-    exact fun hb => ⟨by omega, by wram_simp [hsu, encodeOptionNat],
-      hrep2 _ hb (by regs_frame) rfl, hs2_seed_x, hs2_mod⟩
+    exact fun hb => ⟨by omega, by wram_simp [hsu, encodeOptionNat], hfin _ hb (by regs_frame) rfl⟩
 
 /-! ### Section 4: Bounded cuckoo eviction loop (`putTableSlotCode`, `evictLoopCode`) -/
-
-private theorem slotUpdate_valid {U m : ℕ} {ks : List (Fin U)}
-    {slotFn : Fin m → Option (SlotEntry U)} {b₀ : Fin m} {e d : SlotEntry U}
-    (horig : ∀ b, slotFn b = some d → d.idx < ks.length ∧ ks[d.idx]? = some d.key)
-    (he : e.idx < ks.length ∧ ks[e.idx]? = some e.key) {b : Fin m}
-    (hb : Function.update slotFn b₀ (some e) b = some d) :
-    d.idx < ks.length ∧ ks[d.idx]? = some d.key := by
-  by_cases hbb₀ : b = b₀
-  · subst hbb₀
-    rw [Function.update_self, Option.some.injEq] at hb
-    exact hb ▸ he
-  · rw [Function.update_of_ne hbb₀] at hb
-    exact horig b hb
-
-private theorem tableIdxValid_putSide (second : Bool) {U m : ℕ}
-    {h₁ h₂ : Fin U → Fin m} {ks : List (Fin U)} {tbl : PureTable U m} {e : SlotEntry U}
-    (htiv : TableIdxValid ks tbl) (he : e.idx < ks.length ∧ ks[e.idx]? = some e.key) :
-    TableIdxValid ks (cond second (putT2 h₂ tbl e).1 (putT1 h₁ tbl e).1) := by
-  cases second <;> rintro d (⟨b, hb⟩ | ⟨b, hb⟩)
-  · exact slotUpdate_valid (fun b' hb' => htiv d (Or.inl ⟨b', hb'⟩)) he hb
-  · exact htiv d (Or.inr ⟨b, hb⟩)
-  · exact htiv d (Or.inl ⟨b, hb⟩)
-  · exact slotUpdate_valid (fun b' hb' => htiv d (Or.inr ⟨b', hb'⟩)) he hb
 
 private def putDisplacedBranchCode : Code .exact 19 :=
   .seq (.op (.const 15 1))
@@ -1181,83 +967,69 @@ private theorem putTableSlotCode_execWithin (second : Bool) {w base c_exp n_max 
   have hle_hp := le_hashPairSpace c_exp n_max
   have hts : tableSize n_max = 2 ^ tableBits n_max := rfl
   have he_idx : e.idx < n_max := lt_of_lt_of_le he.1 hlen_le
-  let tablePtrOff := cond second 8 7
   let tableBase := cond second (t2Base base c_exp n_max) (t1Base base c_exp n_max)
   let b₀ := cond second (evalHash2 θ e.key) (evalHash1 θ e.key)
   let slotFn := cond second tbl.t2 tbl.t1
   have hb_lt := b₀.isLt
-  have hptr_lt : tablePtrOff < 20 := by cases second <;> decide
-  have hm_ptr : x.mem (base + cond second 8 7) = tableBase := by
-    cases second <;> [exact hm7; exact hm8]
-  have htb_ge : t1Base base c_exp n_max ≤ tableBase := by
-    cases second <;> dsimp only [tableBase, Bool.cond_false, Bool.cond_true] <;> wram_omega
-  have htb_le : tableBase + 2 ^ tableBits n_max ≤ keysBase base c_exp n_max := by
-    rw [← hts]
-    cases second <;> dsimp only [tableBase, Bool.cond_false, Bool.cond_true] <;> wram_omega
-  have hslots_side : ∀ b : Fin (2 ^ tableBits n_max),
-      x.mem (tableBase + b.val) = encodeSlot (slotFn b) := by
-    intro b; cases second <;> [exact hslots.1 b; exact hslots.2 b]
-  have hvalid_slot : ∀ e_old, slotFn b₀ = some e_old →
-      e_old.idx < ks.length ∧ ks[e_old.idx]? = some e_old.key := by
-    intro e_old hold
-    cases second
-    · exact htiv e_old (Or.inl ⟨evalHash1 θ e.key, hold⟩)
-    · exact htiv e_old (Or.inr ⟨evalHash2 θ e.key, hold⟩)
-  have hne : ∀ b : Fin (2 ^ tableBits n_max), b ≠ b₀ →
-      tableBase + b.val ≠ tableBase + b₀.val := fun b hb hbe => hb (Fin.ext (by omega))
-  have hslots_post : ∀ (m : ℕ → ℕ),
-      m (tableBase + b₀.val) = e.idx + 1 →
-      (∀ a, a ≠ base + 11 → a ≠ base + 12 → a ≠ base + 16 →
-        a ≠ tableBase + b₀.val → m a = x.mem a) →
+  have ⟨hptr_lt, hm_ptr, htb_ge, htb_le, hslots_side, hres2⟩ :
+      cond second 8 7 < 20 ∧ x.mem (base + cond second 8 7) = tableBase ∧
+      t1Base base c_exp n_max ≤ tableBase ∧
+      tableBase + 2 ^ tableBits n_max ≤ keysBase base c_exp n_max ∧
+      (∀ b : Fin (2 ^ tableBits n_max), x.mem (tableBase + b.val) = encodeSlot (slotFn b)) ∧
+      res.2 = slotFn b₀ := by
+    cases second <;> dsimp only [res, tableBase, slotFn, b₀, putT1, putT2, Bool.cond_false,
+      Bool.cond_true] <;>
+      exact ⟨by decide, by first | exact hm7 | exact hm8, by wram_omega, by wram_omega [hts],
+        by first | exact hslots.1 | exact hslots.2, rfl⟩
+  have hslots_post (m : ℕ → ℕ) (hm_self : m (tableBase + b₀.val) = e.idx + 1)
+      (hm_other : ∀ a, a ≠ base + 11 → a ≠ base + 12 → a ≠ base + 16 →
+        a ≠ tableBase + b₀.val → m a = x.mem a) :
       TableSlotsRep (t1Base base c_exp n_max) (t2Base base c_exp n_max) res.1 m := by
-    intro m hm_self hm_other
-    have hupd : ∀ b : Fin (2 ^ tableBits n_max),
+    have hoth {a : ℕ} (h1 : t1Base base c_exp n_max ≤ a) (h2 : a ≠ tableBase + b₀.val) :
+        m a = x.mem a := hm_other a (by wram_omega) (by wram_omega) (by wram_omega) h2
+    have h1 (b : Fin (2 ^ tableBits n_max)) :
         m (tableBase + b.val) = encodeSlot (Function.update slotFn b₀ (some e) b) := by
-      intro b
-      by_cases hb : b = b₀
-      · subst hb; rw [Function.update_self, hm_self]; rfl
-      · rw [Function.update_of_ne hb,
-          hm_other _ (by wram_omega) (by wram_omega) (by wram_omega) (hne b hb)]
-        exact hslots_side b
-    have hother : ∀ b : Fin (2 ^ tableBits n_max),
-        m (cond second (t1Base base c_exp n_max) (t2Base base c_exp n_max) + b.val) =
-          encodeSlot (cond second tbl.t1 tbl.t2 b) := by
-      intro b
-      have hb_ts : b.val < tableSize n_max := by rw [hts]; exact b.isLt
-      have hb0_ts : b₀.val < tableSize n_max := by rw [hts]; exact b₀.isLt
-      rw [hm_other _ (by cases second <;> dsimp only [Bool.cond_false, Bool.cond_true] <;>
-            wram_omega)
-          (by cases second <;> dsimp only [Bool.cond_false, Bool.cond_true] <;> wram_omega)
-          (by cases second <;> dsimp only [Bool.cond_false, Bool.cond_true] <;> wram_omega)
-          (by cases second <;>
-            dsimp only [tableBase, Bool.cond_false, Bool.cond_true] at * <;> wram_omega)]
-      cases second <;> [exact hslots.2 b; exact hslots.1 b]
-    cases second <;> [exact ⟨hupd, hother⟩; exact ⟨hother, hupd⟩]
-  have hres_fst : res.1 = cond second (putT2 (evalHash2 θ) tbl e).1
-      (putT1 (evalHash1 θ) tbl e).1 := by cases second <;> rfl
-  have hres_snd : res.2 = slotFn b₀ := by cases second <;> rfl
-  have htiv_res : TableIdxValid ks res.1 := hres_fst ▸ tableIdxValid_putSide second htiv he
+      rcases eq_or_ne b b₀ with rfl | hb
+      · simp [hm_self]
+      · exact (hoth (by wram_omega) (fun h => hb (Fin.ext (by omega)))).trans
+          ((hslots_side b).trans (Function.update_of_ne hb (some e) slotFn ▸ rfl))
+    cases second
+    · dsimp only [tableBase, Bool.cond_false] at hoth
+      exact ⟨h1, fun b => (hoth (by wram_omega) (by wram_omega [b.isLt, b₀.isLt, hts])).trans
+        (hslots.2 b)⟩
+    · dsimp only [tableBase, Bool.cond_true] at hoth
+      exact ⟨fun b => (hoth (by wram_omega) (by wram_omega [b.isLt, b₀.isLt, hts])).trans
+        (hslots.1 b), h1⟩
+  have htiv_res : TableIdxValid ks res.1 := by
+    cases second <;> rintro d (⟨b, hb⟩ | ⟨b, hb⟩) <;>
+      dsimp only [res, putT1, putT2, Bool.cond_false, Bool.cond_true] at hb
+    · exact if h : b = evalHash1 θ e.key then Option.some.inj (by simpa [h] using hb) ▸ he
+        else htiv d (Or.inl ⟨b, by simpa [Function.update_of_ne h] using hb⟩)
+    · exact htiv d (Or.inr ⟨b, hb⟩)
+    · exact htiv d (Or.inl ⟨b, hb⟩)
+    · exact if h : b = evalHash2 θ e.key then Option.some.inj (by simpa [h] using hb) ▸ he
+        else htiv d (Or.inr ⟨b, by simpa [Function.update_of_ne h] using hb⟩)
   unfold putTableSlotCode putTableSlotSteps putSlotSwapCode putDisplacedBranchCode
     storeHeaderConstCode storeHeaderCode loadHeaderCode
   wram_exec *
   wram_call (evalHashAtBaseCode_execWithin second (u := e.key) hrep_hash (by regs_frame)
       (by wram_simp) hw hfit_end)
     with s2 ⟨hs2_0, hs2_2, hs2_mem⟩
-  have hs2_mem_x : s2.mem = x.mem := hs2_mem
   change s2.regs 2 = b₀.val at hs2_2
-  rw [hres_snd]
+  rw [hres2]
   cases hold : slotFn b₀ with
   | none =>
-    wram_exec * [hs2_mem_x, hm_ptr, hm12, hslots_side b₀, hold, encodeSlot_none]
+    wram_exec * [hs2_mem, hm_ptr, hm12, hslots_side b₀, hold, encodeSlot_none]
     exact ⟨by regs_frame, hslots_post _ (by mem_frame) (by mem_frame), htiv_res,
       by mem_frame, by mem_frame⟩
   | some e_old =>
-    obtain ⟨hidx_lt, hkey_idx⟩ := hvalid_slot e_old hold
-    have hks_eq : ks[e_old.idx] = e_old.key := by
-      rw [List.getElem?_eq_getElem hidx_lt] at hkey_idx
-      exact Option.some.inj hkey_idx
-    wram_exec * [hs2_mem_x, hm_ptr, hm12, hslots_side b₀, hold, encodeSlot_some, hm9,
-      hmem_keys _ hidx_lt, hks_eq, Nat.add_sub_cancel]
+    obtain ⟨hidx_lt, hkey_idx⟩ : e_old.idx < ks.length ∧ ks[e_old.idx]? = some e_old.key := by
+      cases second <;> first
+        | exact htiv e_old (Or.inl ⟨evalHash1 θ e.key, hold⟩)
+        | exact htiv e_old (Or.inr ⟨evalHash2 θ e.key, hold⟩)
+    wram_exec * [hs2_mem, hm_ptr, hm12, hslots_side b₀, hold, encodeSlot_some, hm9,
+      hmem_keys _ hidx_lt, Option.some.inj (List.getElem?_eq_getElem hidx_lt ▸ hkey_idx),
+      Nat.add_sub_cancel]
     exact ⟨by regs_frame, hslots_post _ (by mem_frame) (by mem_frame), htiv_res,
       ⟨by mem_frame, by mem_frame, by mem_frame, hidx_lt, hkey_idx⟩, by mem_frame⟩
 
@@ -1319,19 +1091,13 @@ private theorem evictRoundBodyCode_execWithin {w base c_exp n_max U fuel : ℕ}
   wram_call (putTableSlotCode_execWithin false hhdr hrep_hash hslots htiv he hlen_le hmem_keys
       h0 hm11 hm12 hw hfit_end)
     with s1 ⟨hs1_0, hs1_slots, hs1_tiv, hs1_out, hs1_frame⟩
-  dsimp only [Bool.cond_false] at hs1_slots hs1_tiv hs1_out
-  rcases hput1 : putT1 (evalHash1 θ) tbl e with ⟨tbl₁, disp₁⟩
-  rw [hput1] at hs1_slots hs1_tiv hs1_out
-  cases disp₁ with
-  | none =>
-    have hres_eq : res = (tbl₁, none) := by simp only [res, pureEvictRound, hput1]
-    rw [hres_eq]
+  rcases hput1 : putT1 (evalHash1 θ) tbl e with ⟨tbl₁, _ | e₁⟩ <;>
+    simp only [Bool.cond_false, hput1] at hs1_slots hs1_tiv hs1_out
+  · simp only [res, pureEvictRound, hput1]
     wram_exec * [Nat.add_sub_cancel, (by mem_frame : s1.mem (base + 15) = fuel + 1)]
     exact ⟨by regs_frame, by struct_frame hhdr, hrep_hash.congr_of_footprint (by mem_frame),
       by struct_frame hs1_slots, hs1_tiv, by mem_frame, by mem_frame, by mem_frame⟩
-  | some e₁ =>
-    have hres_eq : res = putT2 (evalHash2 θ) tbl₁ e₁ := by simp only [res, pureEvictRound, hput1]
-    rw [hres_eq]
+  · simp only [res, pureEvictRound, hput1]
     obtain ⟨hs1_16, hs1_11, hs1_12, he₁⟩ := hs1_out
     wram_exec *
     wram_call (putTableSlotCode_execWithin true (by struct_frame hhdr)
@@ -1342,11 +1108,9 @@ private theorem evictRoundBodyCode_execWithin {w base c_exp n_max U fuel : ℕ}
     wram_exec * [Nat.add_sub_cancel, (by mem_frame : s4.mem (base + 15) = fuel + 1)]
     refine ⟨by regs_frame, by struct_frame hhdr, hrep_hash.congr_of_footprint (by mem_frame),
       by struct_frame hs4_slots, hs4_tiv, by mem_frame, ?_, by mem_frame⟩
-    cases hput2 : (putT2 (evalHash2 θ) tbl₁ e₁).2 with
-    | none => rw [hput2] at hs4_out; mem_frame
-    | some e₂ =>
-      rw [hput2] at hs4_out
-      exact ⟨by mem_frame, by mem_frame, by mem_frame, hs4_out.2.2.2.1, hs4_out.2.2.2.2⟩
+    rcases hput2 : (putT2 (evalHash2 θ) tbl₁ e₁).2 with _ | e₂ <;> rw [hput2] at hs4_out
+    · mem_frame
+    · exact ⟨by mem_frame, by mem_frame, by mem_frame, hs4_out.2.2.2.1, hs4_out.2.2.2.2⟩
 
 private def syncEvictCondCode : Code .exact 19 :=
   .seq (loadHeaderCode 16 16)
@@ -1422,52 +1186,38 @@ private theorem evictLoopInner_execWithin {w base c_exp n_max U : ℕ}
            y.mem (base + 16) = 1) ∧
         (∀ a, a ≠ base + 11 → a ≠ base + 12 → a ≠ base + 15 → a ≠ base + 16 →
           (a < t1Base base c_exp n_max ∨ keysBase base c_exp n_max ≤ a) → y.mem a = x.mem a)
-  | 0, tbl, e, x, hhdr, hhash, _, _, _, _, h0, h17, h18, _, _, _, hm16, _ => by
-    have hcond : ¬(Cond.lt 18 17 : Cond 19).Holds x := by
-      simp [Cond.Holds, h17, h18]
-    refine ⟨x, ⟨2, by simp [evictRounds], Exec.loop_exit hcond⟩,
+  | 0, tbl, e, x, hhdr, hhash, _, _, _, _, h0, h17, h18, _, _, _, hm16, _ =>
+    ⟨x, ⟨2, by simp [evictRounds], Exec.loop_exit (by simp [Cond.Holds, h17, h18])⟩,
       h0, hhdr, hhash, hm16, fun _ _ _ _ _ _ => rfl⟩
   | fuel + 1, tbl, e, x, hhdr, hhash, hslots, htiv, he, hmem_keys,
       h0, h17, h18, hm11, hm12, hm15, _, hfit_fuel1 => by
-    have hcond : (Cond.lt 18 17 : Cond 19).Holds x := by
-      simp [Cond.Holds, h17, h18]
     have hfit_fuel : Fits w fuel := by fits
-    obtain ⟨s1, he_bd, hs1_0, hs1_hdr, hs1_hash, hs1_slots, hs1_tiv, hs1_15, hs1_res,
-        hs1_frame⟩ :=
+    obtain ⟨s1, he_bd, hs1_0, hs1_hdr, hs1_hash, hs1_slots, hs1_tiv, hs1_15, hs1_res, hs1_frame⟩ :=
       evictRoundBodyCode_execWithin (fuel := fuel) hhdr hhash hslots htiv he hlen_le hmem_keys
         h0 hm11 hm12 hm15 hfit_fuel hw hfit_end
     unfold pureEvict evictRounds
-    cases hround : pureEvictRound (evalHash1 θ) (evalHash2 θ) tbl e with
-    | mk tbl' oe =>
-      rw [hround] at hs1_slots hs1_tiv hs1_res
-      cases oe with
-      | none =>
-        obtain ⟨s2, he_sync, hs2_0, hs2_17, hs2_18, hs2_mem⟩ :=
-          syncEvictCondCode_exec (act := 0) (fuel := fuel) hs1_0 hs1_15 hs1_res
-            (by decide) hfit_fuel hfit_end
-        have hcond2 : ¬(Cond.lt 18 17 : Cond 19).Holds s2 := by
-          simp [Cond.Holds, hs2_17, hs2_18]
-        refine ⟨s2, ((he_bd.seq he_sync.within).loop_iter hcond
-          (ExecWithin.loop_exit hcond2)).mono (by dsimp only [evictIterSteps]; omega), hs2_0, ?_⟩
-        rw [hs2_mem]
-        exact ⟨hs1_hdr, hs1_hash, ⟨hs1_res, hs1_slots, hs1_tiv⟩, hs1_frame⟩
-      | some e' =>
-        obtain ⟨hs1_16, hs1_11, hs1_12, he'⟩ := hs1_res
-        obtain ⟨s2, he_sync, hs2_0, hs2_17, hs2_18, hs2_mem⟩ :=
-          syncEvictCondCode_exec (act := 1) (fuel := fuel) hs1_0 hs1_15 hs1_16
-            le_rfl hfit_fuel hfit_end
-        rw [Nat.one_mul] at hs2_17
-        rw [← hs2_mem] at hs1_hdr hs1_hash hs1_slots hs1_11 hs1_12 hs1_15 hs1_16 hs1_frame
-        obtain ⟨y, he_rec, hy_0, hy_hdr, hy_hash, hy_res, hy_frame⟩ :=
-          evictLoopInner_execWithin hlen_le hw hfit_end fuel hs1_hdr hs1_hash hs1_slots hs1_tiv
-            he' (by mem_frame) hs2_0 hs2_17 hs2_18 hs1_11 hs1_12 hs1_15 hs1_16 hfit_fuel
-        refine ⟨y, ((he_bd.seq he_sync.within).loop_iter hcond he_rec).mono ?_, hy_0, hy_hdr,
-          hy_hash, hy_res, by mem_frame⟩
-        change _ ≤ (1 + evictRounds (evalHash1 θ) (evalHash2 θ) fuel tbl' e') *
-          evictIterSteps c_exp n_max U + 2
-        rw [Nat.add_mul, Nat.one_mul]
-        dsimp only [evictIterSteps]
-        omega
+    rcases hround : pureEvictRound (evalHash1 θ) (evalHash2 θ) tbl e with ⟨tbl', _ | e'⟩
+    · rw [hround] at hs1_slots hs1_tiv hs1_res
+      obtain ⟨s2, he_sync, hs2_0, hs2_17, hs2_18, hs2_mem⟩ :=
+        syncEvictCondCode_exec (act := 0) hs1_0 hs1_15 hs1_res (Nat.zero_le 1) hfit_fuel hfit_end
+      exact ⟨s2, ((he_bd.seq he_sync.within).loop_iter (by simp [Cond.Holds, h17, h18])
+        (ExecWithin.loop_exit (by simp [Cond.Holds, hs2_17, hs2_18]))).mono (by
+          dsimp only [evictIterSteps]
+          omega), hs2_0, hs2_mem ▸ hs1_hdr, hs2_mem ▸ hs1_hash,
+        ⟨hs2_mem ▸ hs1_res, hs2_mem ▸ hs1_slots, hs1_tiv⟩, hs2_mem ▸ hs1_frame⟩
+    · rw [hround] at hs1_slots hs1_tiv hs1_res
+      obtain ⟨hs1_16, hs1_11, hs1_12, he'⟩ := hs1_res
+      obtain ⟨s2, he_sync, hs2_0, hs2_17, hs2_18, hs2_mem⟩ :=
+        syncEvictCondCode_exec (act := 1) hs1_0 hs1_15 hs1_16 le_rfl hfit_fuel hfit_end
+      rw [← hs2_mem] at hs1_hdr hs1_hash hs1_slots hs1_11 hs1_12 hs1_15 hs1_16 hs1_frame
+      obtain ⟨y, he_rec, hy_0, hy_hdr, hy_hash, hy_res, hy_frame⟩ :=
+        evictLoopInner_execWithin hlen_le hw hfit_end fuel hs1_hdr hs1_hash hs1_slots hs1_tiv
+          he' (by mem_frame) hs2_0 (Nat.one_mul fuel ▸ hs2_17) hs2_18 hs1_11 hs1_12 hs1_15 hs1_16
+          hfit_fuel
+      exact ⟨y, ((he_bd.seq he_sync.within).loop_iter (by simp [Cond.Holds, h17, h18])
+        he_rec).mono (by
+          simp only [evictIterSteps, Nat.add_mul, Nat.one_mul]
+          omega), hy_0, hy_hdr, hy_hash, hy_res, by mem_frame⟩
 
 /-- Deterministic execution specification for `evictLoopCode`, bounding steps in terms of
 `evictRounds` and relating the post-state to `pureEvict`. -/
@@ -1507,23 +1257,20 @@ theorem evictLoopCode_execWithin {w base c_exp n_max U fuel : ℕ}
       (∀ a, a ≠ base + 11 → a ≠ base + 12 → a ≠ base + 15 → a ≠ base + 16 →
         (a < t1Base base c_exp n_max ∨ keysBase base c_exp n_max ≤ a) → y.mem a = x.mem a) := by
   obtain ⟨s1, he_sync, hs1_0, hs1_17, hs1_18, hs1_mem⟩ :=
-    syncEvictCondCode_exec (act := 1) (fuel := fuel) h0 hm15 hm16 le_rfl hfit_fuel hfit_end
-  rw [Nat.one_mul] at hs1_17
+    syncEvictCondCode_exec (act := 1) h0 hm15 hm16 le_rfl hfit_fuel hfit_end
   rw [← hs1_mem] at hhdr hrep_hash hslots hmem_keys hm11 hm12 hm15 hm16
   obtain ⟨y, he_in, hy_0, hy_hdr, hy_hash, hy_res, hy_frame⟩ :=
     evictLoopInner_execWithin hlen_le hw hfit_end fuel hhdr hrep_hash hslots htiv he hmem_keys
-      hs1_0 hs1_17 hs1_18 hm11 hm12 hm15 hm16 hfit_fuel
-  rw [hs1_mem] at hy_frame
-  exact ⟨y, (he_sync.within.seq he_in).mono (by omega), hy_0, hy_hdr, hy_hash, hy_res, hy_frame⟩
+      hs1_0 (Nat.one_mul fuel ▸ hs1_17) hs1_18 hm11 hm12 hm15 hm16 hfit_fuel
+  exact ⟨y, (he_sync.within.seq he_in).mono (by omega), hy_0, hy_hdr, hy_hash, hy_res,
+    hs1_mem ▸ hy_frame⟩
 
 /-! ### Step-bound inequalities for `probeKeyCode`, `queryCode`, and `evictLoopCode` -/
 
 private theorem tableBits_le_clog (c_exp n_max : ℕ) :
-    tableBits n_max ≤ max c_exp 1 * Nat.clog 2 (max n_max 4) + 5 := by
-  have h1 := tableBits_le n_max
-  have h2 : 1 * Nat.clog 2 (max n_max 4) ≤ max c_exp 1 * Nat.clog 2 (max n_max 4) :=
-    Nat.mul_le_mul_right _ (le_max_right c_exp 1)
-  omega
+    tableBits n_max ≤ max c_exp 1 * Nat.clog 2 (max n_max 4) + 5 :=
+  (tableBits_le n_max).trans (Nat.add_le_add_right
+    (by simpa only [Nat.one_mul] using Nat.mul_le_mul_right _ (le_max_right c_exp 1)) 5)
 
 private theorem evalHashSteps_tableBits_le {c_exp n_max U : ℕ}
     (hU : U ≤ max n_max 4 ^ c_exp) :

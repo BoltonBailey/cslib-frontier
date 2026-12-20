@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabDemote
-import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
@@ -90,19 +90,17 @@ private theorem slotStoreInv_multi_of_bucket {n_max b : ℕ} {gm₀ gm₁ : ℕ 
     (hother : ∀ b' < numBuckets n_max, b' ≠ b →
       gm₁ (gmQIdx b') = gm₀ (gmQIdx b') ∧ gm₁ (gmRIdx b') = gm₀ (gmRIdx b'))
     (htot : gm₁ 0 * slabSize n_max + gm₁ 1 ≤ n_max) :
-    SlotStoreInv n_max gm₁ := by
-  refine ⟨fun _ => by omega, fun _ => htail, fun _ => hslab, fun _ b' hb' => ?_, fun _ => htot⟩
-  by_cases hbeq : b' = b
-  · exact hbeq ▸ hb_bounds
-  · rw [(hother b' hb' hbeq).1, (hother b' hb' hbeq).2]
-    exact hinv.multi_r_bounds hb_pos b' hb'
+    SlotStoreInv n_max gm₁ :=
+  ⟨fun _ => by omega, fun _ => htail, fun _ => hslab, fun _ b' hb' =>
+    if h : b' = b then h ▸ hb_bounds
+    else (hother b' hb' h).1 ▸ (hother b' hb' h).2 ▸ hinv.multi_r_bounds hb_pos b' hb',
+    fun _ => htot⟩
 
 private theorem r_lt_two_slabSize {n_max b : ℕ} {gm : ℕ → ℕ}
     (hb_pos : 0 < bucketBits n_max) (hinv : SlotStoreInv n_max gm)
     (hb : b < numBuckets n_max) : gm (gmRIdx b) < 2 * slabSize n_max := by
-  have h := (hinv.multi_r_bounds hb_pos b hb).1
-  unfold tailCapPerBucket at h
-  rwa [ite_eq_right (by omega)] at h
+  simpa only [tailCapPerBucket, ite_eq_right (Nat.ne_of_gt hb_pos)] using
+    (hinv.multi_r_bounds hb_pos b hb).1
 
 theorem readGM_r_result {U V w n_max h_space base b : ℕ}
     (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max) (s : Memory.State) :
@@ -125,17 +123,16 @@ private theorem gmRIdx_fits {U V w₀ n_max h_space w base b : ℕ}
 private theorem bCount_multi_eq {n_max b : ℕ} {gm : ℕ → ℕ}
     (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max) :
     bCount n_max gm b = gm (gmQIdx b) * slabSize n_max + gm (gmRIdx b) := by
-  unfold bCount; simp [Nat.ne_of_gt hb_pos, hb]
+  simp only [bCount, Nat.ne_of_gt hb_pos, ↓reduceIte, hb]
 
 private theorem totalSlots_multi_eq {n_max : ℕ} {gm : ℕ → ℕ}
     (hb_pos : 0 < bucketBits n_max) :
-    totalSlots n_max gm = gm 0 * slabSize n_max + gm 1 := by
-  unfold totalSlots; exact ite_eq_right (Nat.ne_of_gt hb_pos)
+    totalSlots n_max gm = gm 0 * slabSize n_max + gm 1 :=
+  ite_eq_right (Nat.ne_of_gt hb_pos)
 
 theorem totalSlots_of_zero (n_max : ℕ) {gm : ℕ → ℕ} (hzero : ∀ i, gm i = 0) :
     totalSlots n_max gm = 0 := by
-  unfold totalSlots
-  split_ifs <;> simp [hzero]
+  simp [totalSlots, hzero]
 
 theorem totalSlots_le {n_max : ℕ} {gm : ℕ → ℕ} (hinv : SlotStoreInv n_max gm) :
     totalSlots n_max gm ≤ n_max := by
@@ -147,7 +144,8 @@ theorem bCount_le_totalSlots {n_max : ℕ} {gm : ℕ → ℕ} (hinv : SlotStoreI
     (b : ℕ) (hb : b < numBuckets n_max) :
     bCount n_max gm b ≤ totalSlots n_max gm := by
   rcases Nat.eq_zero_or_pos (bucketBits n_max) with hb0 | hb_pos
-  · unfold bCount totalSlots; simp only [hb0, ↓reduceIte]; split_ifs <;> omega
+  · simp only [bCount, totalSlots, hb0, ↓reduceIte]
+    split_ifs <;> omega
   · rw [bCount_multi_eq hb_pos hb, totalSlots_multi_eq hb_pos]
     stride_omega [q_le_nslabs_of_slabBijection (hinv.multi_slab hb_pos) hb,
       r_le_ntails_of_tailBijection (hinv.multi_tail hb_pos) hb]
@@ -159,18 +157,15 @@ private theorem slotPotential_single_bucket_le {n_max b work : ℕ} {gm gm' : �
     (hpt : bucketPotential (slabSize n_max) (gm' (gmQIdx b)) (gm' (gmRIdx b)) + work ≤
       bucketPotential (slabSize n_max) (gm (gmQIdx b)) (gm (gmRIdx b)) + 1) :
     slotPotential n_max gm' + work ≤ slotPotential n_max gm + 1 := by
-  unfold slotPotential
-  rw [ite_eq_right (Nat.ne_of_gt hb_pos), ite_eq_right (Nat.ne_of_gt hb_pos)]
+  simp only [slotPotential, ite_eq_right (Nat.ne_of_gt hb_pos)]
   have hmem : b ∈ Finset.range (numBuckets n_max) := Finset.mem_range.mpr hb
   rw [← Finset.add_sum_erase _ _ hmem,
-    ← Finset.add_sum_erase (Finset.range (numBuckets n_max))
-      (fun b' => bucketPotential (slabSize n_max) (gm (gmQIdx b')) (gm (gmRIdx b'))) hmem]
-  have hsum_eq := Finset.sum_congr (s₁ := (Finset.range (numBuckets n_max)).erase b) rfl
-    (f := fun x => bucketPotential (slabSize n_max) (gm' (gmQIdx x)) (gm' (gmRIdx x)))
-    (g := fun x => bucketPotential (slabSize n_max) (gm (gmQIdx x)) (gm (gmRIdx x)))
-    fun x hx => by
+    ← Finset.add_sum_erase _ (fun b' =>
+      bucketPotential (slabSize n_max) (gm (gmQIdx b')) (gm (gmRIdx b'))) hmem,
+    Finset.sum_congr rfl fun x hx => by
       obtain ⟨hne, hlt⟩ := Finset.mem_erase.mp hx
-      rw [(hother x (Finset.mem_range.mp hlt) hne).1, (hother x (Finset.mem_range.mp hlt) hne).2]
+      rw [(hother x (Finset.mem_range.mp hlt) hne).1,
+        (hother x (Finset.mem_range.mp hlt) hne).2]]
   omega
 
 /-- Global potential bound when bucket `b` transitions according to `pushBackCounts`. -/
@@ -208,16 +203,12 @@ private theorem card_range_eq_sum_of_bij {B n : ℕ} {f : ℕ → ℕ}
     n = ∑ b ∈ Finset.range B, f b := by
   have hcard := Finset.card_bij (s := (Finset.range B).sigma fun b => Finset.range (f b))
     (t := Finset.range n) (fun x _ => ptr x.1 x.2)
-    (fun x hx => by
-      simp only [Finset.mem_sigma, Finset.mem_range] at hx ⊢
-      exact hptr_lt x.1 hx.1 x.2 hx.2)
+    (fun x hx => Finset.mem_range.mpr
+      (hptr_lt _ (Finset.mem_range.mp (Finset.mem_sigma.mp hx).1) _
+        (Finset.mem_range.mp (Finset.mem_sigma.mp hx).2)))
     (fun x₁ hx₁ x₂ hx₂ heq => by
       simp only [Finset.mem_sigma, Finset.mem_range] at hx₁ hx₂
-      have h1 := hleft x₁.1 hx₁.1 x₁.2 hx₁.2
-      have h2 := hleft x₂.1 hx₂.1 x₂.2 hx₂.2
-      ext
-      · exact h1.1.symm.trans (heq ▸ h2.1)
-      · exact heq_of_eq (h1.2.symm.trans (heq ▸ h2.2)))
+      grind [hleft x₁.1 hx₁.1 x₁.2 hx₁.2, hleft x₂.1 hx₂.1 x₂.2 hx₂.2])
     (fun p hp =>
       let ⟨hb, hr, heq⟩ := hright p (Finset.mem_range.mp hp)
       ⟨⟨invB p, invR p⟩,
@@ -242,14 +233,13 @@ theorem ntails_eq_sum {n_max : ℕ} {gm : ℕ → ℕ} {r_fn : ℕ → ℕ} {n_t
     (fun t => gm (gmTailOwnerIdx n_max t) / tailCapPerBucket n_max)
     (fun t => gm (gmTailOwnerIdx n_max t) % tailCapPerBucket n_max)
     htail.ptr_lt
-    (fun b hb r hr => by
-      rw [htail.owner_ptr b hb r hr]
-      exact mul_add_div_mod_of_lt (lt_of_lt_of_le hr (htail.r_le b hb)))
+    (fun b hb r hr => htail.owner_ptr b hb r hr ▸
+      mul_add_div_mod_of_lt (lt_of_lt_of_le hr (htail.r_le b hb)))
     (fun t ht => by
       obtain ⟨hb, hr, hptr⟩ := htail.owner_valid t ht
       refine ⟨hb, hr, ?_⟩
       dsimp only [gmTailPtrIdx]
-      rwa [Nat.div_add_mod' (gm (gmTailOwnerIdx n_max t)) (tailCapPerBucket n_max)])
+      rwa [Nat.div_add_mod'])
 
 /-- In the multi-bucket regime (`0 < bucketBits n_max`), the total active slot count
 `gm 0 * slabSize n_max + gm 1` equals the sum of per-bucket item counts `bCount n_max gm b`. -/
@@ -268,12 +258,11 @@ over all buckets `b < numBuckets n_max`. -/
 theorem totalSlots_eq_sum_bCount {n_max : ℕ} {gm : ℕ → ℕ}
     (hinv : SlotStoreInv n_max gm) :
     totalSlots n_max gm =
-      ∑ b ∈ Finset.range (numBuckets n_max), bCount n_max gm b := by
-  rcases Nat.eq_zero_or_pos (bucketBits n_max) with hb0 | hb_pos
-  · have hB1 : numBuckets n_max = 1 := by simp [numBuckets, hb0]
-    simp [totalSlots, hb0, hB1, bCount]
-  · rw [totalSlots_multi_eq hb_pos]
-    exact total_eq_sum_bCount hb_pos (hinv.multi_tail hb_pos) (hinv.multi_slab hb_pos)
+      ∑ b ∈ Finset.range (numBuckets n_max), bCount n_max gm b :=
+  (Nat.eq_zero_or_pos (bucketBits n_max)).elim
+    (fun hb0 => by simp [totalSlots, numBuckets, hb0, bCount])
+    fun hb_pos => (totalSlots_multi_eq hb_pos).trans
+      (total_eq_sum_bCount hb_pos (hinv.multi_tail hb_pos) (hinv.multi_slab hb_pos))
 
 /-- `promoteSlabProg` preserves `gm 0 * slabSize n_max + gm 1`. -/
 theorem promoteSlabProg_tot_eq {U V w n_max h_space base b : ℕ}
@@ -354,11 +343,11 @@ private theorem slotOf_ne_freshTail {n_max : ℕ} {gm : ℕ → ℕ}
     {b' j : ℕ} (hb' : b' < numBuckets n_max) (hj : j < bCount n_max gm b') :
     slotOf n_max gm b' j ≠ n_max - 1 - gm 1 := by
   rw [bCount_multi_eq hb_pos hb'] at hj
-  unfold slotOf; rw [ite_eq_right (Nat.ne_of_gt hb_pos)]
+  simp only [slotOf, ite_eq_right (Nat.ne_of_gt hb_pos)]
   split_ifs with hj_slab
-  · have hp_lt := hslab.ptr_lt b' hb' (j / slabSize n_max) (by stride_omega [slabSize_pos n_max])
-    stride_omega [slabSize_pos n_max]
-  · have ht'_lt := htail.ptr_lt b' hb' (j - gm (gmQIdx b') * slabSize n_max) (by omega)
+  · stride_omega [slabSize_pos n_max,
+      hslab.ptr_lt b' hb' (j / slabSize n_max) (by stride_omega [slabSize_pos n_max])]
+  · have := htail.ptr_lt b' hb' (j - gm (gmQIdx b') * slabSize n_max) (by omega)
     omega
 
 /-- Pure state effect and return value of `pushBackTailWriteProg`. -/
@@ -399,13 +388,11 @@ theorem pushBackTailWriteProg_effect {U V w n_max h_space base b q_val v_val : �
         valAt base U V w n_max h_space s.mem (slotOf n_max gm₀ b' j)) := by
   intro gm₀ d s₁ gm₁
   rw [totalSlots_multi_eq hb_pos] at htot
-  have htail₀ := hinv.multi_tail hb_pos
-  have hslab₀ := hinv.multi_slab hb_pos
-  have hr_lt := (hinv.multi_r_bounds hb_pos b hb).1
+  have ⟨htail₀, hslab₀, hr_lt⟩ : _ ∧ _ ∧ _ :=
+    ⟨hinv.multi_tail hb_pos, hinv.multi_slab hb_pos, (hinv.multi_r_bounds hb_pos b hb).1⟩
   have ht_lt := ntails_lt_maxTailItems_of_r_lt hb hr_lt htail₀
   obtain ⟨hres_app, hf_app, hout_app, hq_app, hv_app, hl_app, hgm_app⟩ :=
-    appendTailItemProg_effect (U := U) (V := V) (h_space := h_space)
-      hw hb_pos hb s htail₀ hr_lt
+    appendTailItemProg_effect (U := U) (V := V) (h_space := h_space) hw hb_pos hb s htail₀ hr_lt
   let s_app := (Memory.spec 0).clientState s (appendTailItemProg U V w n_max h_space (base, b))
   let g_new := (n_max - 1) - gm₀ 1
   obtain ⟨hf_wq, hout_wq, hq_wq, hv_wq, hl_wq, hgm_wq⟩ :=
@@ -414,53 +401,32 @@ theorem pushBackTailWriteProg_effect {U V w n_max h_space base b q_val v_val : �
   let s_wq := (Memory.spec 0).clientState s_app
     (writeQuotProg U w n_max h_space ((base, g_new), q_val))
   obtain ⟨hf_wv, hout_wv, hq_wv, hv_wv, hl_wv, hgm_wv⟩ :=
-    writeValProg_effect (base := base) (h_space := h_space) hw (by omega : g_new < n_max)
+    writeValProg_effect (U := U) (base := base) (h_space := h_space) hw (by omega : g_new < n_max)
       hv_lt s_wq
-  let s_wv := (Memory.spec 0).clientState s_wq
-    (writeValProg U V w n_max h_space ((base, g_new), v_val))
-  have hst : s₁ = s_wv := by
-    simp only [s₁, pushBackTailWriteProg, pushBackTailWriteGenProg, p_nMaxSubOne_mk,
-      appendTailItemGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk, readGMGenProg_mk, d]
-    rw [StateTransitionSpec.clientState_bind, hres_app,
-      StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
-      clientState_readGMProg]
-  have hgm1_eq : gm₁ = gmAppendTail n_max gm₀ b := by
-    dsimp only [gm₁]; rw [hst, hgm_wv, hgm_wq, hgm_app]
-  rcases gmAppendTail_preserves_nonTail gm₀ hb hr_lt ht_lt with
-    ⟨hp0, hp1, hpR, hpOther, hpQ, -⟩
-  have hres : (Memory.spec 0).clientResult s (pushBackTailWriteProg U V w n_max h_space d) =
-      gm₀ (gmRIdx b) + 1 := by
-    simp only [pushBackTailWriteProg, pushBackTailWriteGenProg, p_nMaxSubOne_mk,
-      appendTailItemGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk, readGMGenProg_mk, d]
-    rw [StateTransitionSpec.clientResult_bind, hres_app,
-      StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
-      readGM_r_result hb_pos hb s_wv, ← hst]
-    exact congrFun hgm1_eq (gmRIdx b) |>.trans hpR
+  have ⟨hst, hres⟩ : s₁ = (Memory.spec 0).clientState s_wq
+        (writeValProg U V w n_max h_space ((base, g_new), v_val)) ∧
+      (Memory.spec 0).clientResult s (pushBackTailWriteProg U V w n_max h_space d) =
+        gm₁ (gmRIdx b) := by
+    simp only [s₁, gm₁, s_wq, s_app, g_new, gm₀, pushBackTailWriteProg, pushBackTailWriteGenProg,
+      succinct_param_simps, appendTailItemGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk,
+      readGMGenProg_mk, d, client_simps, hres_app, clientState_readGMProg,
+      readGM_r_result hb_pos hb, and_self]
+  rcases gmAppendTail_preserves_nonTail gm₀ hb hr_lt ht_lt with ⟨hp0, hp1, hpR, hpOther, hpQ, -⟩
   have hslot_app := slotOf_gmAppendTail hb_pos hb hr_lt ht_lt htail₀ hslab₀
-  have hslot_new : slotOf n_max gm₁ b (bCount n_max gm₀ b) = g_new := by
-    rw [hgm1_eq, bCount_multi_eq hb_pos hb, hslot_app.1]
-  refine ⟨hres, by rw [hst, hf_wv, hf_wq, hf_app],
-    fun a ha => by
-      rw [hst, hout_wv a (by wram_omega [ha]), hout_wq a (by wram_omega [ha]),
-        hout_app a (by wram_omega [ha])],
-    by rw [hst, hl_wv, hl_wq, hl_app],
-    hgm1_eq,
-    hgm1_eq ▸ tailBijection_gmAppendTail hb hr_lt ht_lt htail₀,
-    hgm1_eq ▸ (slabBijection_gmAppendTail hb hr_lt ht_lt hslab₀).2,
-    by rw [hgm1_eq, hp0, hp1]; omega,
-    by rw [hgm1_eq, hpQ b hb],
-    by rw [hgm1_eq, hpR],
-    fun b' hb' hne => ⟨by rw [hgm1_eq, hpQ b' hb'], by rw [hgm1_eq, hpOther b' hb' hne]⟩,
-    by rw [bCount_multi_eq hb_pos hb, bCount_multi_eq hb_pos hb, hgm1_eq, hpQ b hb, hpR]; omega,
-    fun b' hb' hne => by
-      rw [bCount_multi_eq hb_pos hb', bCount_multi_eq hb_pos hb', hgm1_eq, hpQ b' hb',
-        hpOther b' hb' hne],
-    by rw [hst, hq_wv, hq_wq, hslot_new]; update_simp,
-    by rw [hst, hv_wv, hslot_new]; update_simp,
+  dsimp only [gm₁, gm₀] at hres hslot_app hp0 hp1 hpR hpOther hpQ ⊢
+  rw [hres, hst, hf_wv, hf_wq, hf_app, hl_wv, hl_wq, hl_app, hgm_wv, hgm_wq, hgm_app, hq_wv, hq_wq,
+    hq_app, hv_wv, hv_wq, hv_app]
+  simp only [bCount_multi_eq hb_pos hb, hp0, hp1, hpQ b hb, hpR, hslot_app.1, g_new, gm₀,
+    Function.update_self, Nat.add_assoc, true_and]
+  refine ⟨fun a ha => (hout_wv a (by wram_omega [ha])).trans
+      ((hout_wq a (by wram_omega [ha])).trans (hout_app a (by wram_omega [ha]))),
+    tailBijection_gmAppendTail hb hr_lt ht_lt htail₀,
+    hp0 ▸ (slabBijection_gmAppendTail hb hr_lt ht_lt hslab₀).2,
+    fun b' hb' hne => ⟨hpQ b' hb', hpOther b' hb' hne⟩,
+    fun b' hb' hne => by simp only [bCount_multi_eq hb_pos hb', hpQ b' hb', hpOther b' hb' hne],
     fun b' hb' j hj => ?_⟩
   have hne := slotOf_ne_freshTail hb_pos htail₀ hslab₀ htot hb' hj
-  exact ⟨by rw [hst, hq_wv, hq_wq, hq_app, hgm1_eq, hslot_app.2 b' hb' j hj]; update_simp,
-    by rw [hst, hv_wv, hv_wq, hv_app, hgm1_eq, hslot_app.2 b' hb' j hj]; update_simp⟩
+  simp only [hslot_app.2 b' hb' j hj, Function.update_of_ne hne, and_self]
 
 /-- Precondition for `pushBackSlotProg` in `Realizes`. -/
 @[expose]
@@ -496,18 +462,6 @@ def PushBackTailWriteGenPre (w : ℕ) : ((DictParams × (ℕ × ℕ)) × ℕ) ×
       (PushBackSlotPre U V w₀ n_max h_space w ((d1, d2), d3) s ∧ 0 < bucketBits n_max) :=
   and_congr_left' (pushBackSlotGenPre_mk U V w₀ n_max h_space w d1 d2 d3 s)
 
-private theorem appendTailItem_lt_n_max {U V w₀ n_max h_space w : ℕ}
-    (hw : 0 < w₀) (hb_pos : 0 < bucketBits n_max)
-    (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State)
-    (h : PushBackSlotPre U V w₀ n_max h_space w d s) :
-    (Memory.spec 0).clientResult s (appendTailItemProg U V w₀ n_max h_space d.1.1) < n_max := by
-  have hres := (appendTailItemProg_effect hw hb_pos h.2.2.1 s (h.2.1.multi_tail hb_pos)
-    (h.2.1.multi_r_bounds hb_pos d.1.1.2 h.2.2.1).1).1
-  have htot := h.2.2.2.1
-  rw [totalSlots_multi_eq hb_pos] at htot
-  rcases d with ⟨⟨⟨base, b⟩, q_val⟩, v_val⟩
-  dsimp only at hres htot ⊢; omega
-
 theorem realizes_pushBackTailWriteGen :
     Realizes .exact pushBackTailWriteGenProg
       (WordEncoding.encode (α := ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ))
@@ -520,14 +474,17 @@ theorem realizes_pushBackTailWriteGen :
     cases ⟨⟨⟨dp, base, b⟩, q_val⟩, v_val⟩ from h.1.1
   all_goals
     dsimp only [PushBackSlotPre] at *
-    let d := (((base, b), q_val), v_val)
-  · exact ⟨h.1.1, h.1.2.1.multi_tail h.2, h.1.2.2.1,
-      (h.1.2.1.multi_r_bounds h.2 d.1.1.2 h.1.2.2.1).1, h.2⟩
-  · have hlt := appendTailItem_lt_n_max hw h.2 d s h.1; dsimp only [d] at hlt; omega
-  · exact h.1.1
-  · have hlt := appendTailItem_lt_n_max hw h.2 d s h.1; dsimp only [d] at hlt; omega
-  · exact gmRIdx_fits h.1.1 h.2 h.1.2.2.1
-  · exact gmRIdx_lt h.2 h.1.2.2.1
+    first
+    | exact h.1.1
+    | exact gmRIdx_fits h.1.1 h.2 h.1.2.2.1
+    | exact gmRIdx_lt h.2 h.1.2.2.1
+    | exact ⟨h.1.1, h.1.2.1.multi_tail h.2, h.1.2.2.1,
+        (h.1.2.1.multi_r_bounds h.2 b h.1.2.2.1).1, h.2⟩
+    | (have := (appendTailItemProg_effect hw h.2 h.1.2.2.1 s (h.1.2.1.multi_tail h.2)
+         (h.1.2.1.multi_r_bounds h.2 b h.1.2.2.1).1).1
+       have htot := h.1.2.2.2.1
+       rw [totalSlots_multi_eq h.2] at htot
+       omega)
 
 /-- Parameter-free `Memory.Prog` operation appending `(q_val, v_val) = (d.1.2, d.2)` at logical
 slot `bCount n_max gm b` of bucket `b = d.1.1.2.2` at `base = d.1.1.2.1`. -/
@@ -573,13 +530,10 @@ private theorem pushBackSlotProg_execution {U V w n_max h_space base b q_val v_v
     memoryCost (pushBackSlotProg U V w n_max h_space (((base, b), q_val), v_val)) s =
       30 + (if r = 2 * slabSize n_max then
         memoryCost (promoteSlabProg U V w n_max h_space (base, b)) s₁ else 0) := by
-  simp only [pushBackSlotProg, pushBackSlotGenProg, ite_bucketBits_mk, p_twoSlabSize_mk,
-    readGMGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk, writeGMGenProg_mk,
-    pushBackTailWriteGenProg_mk, promoteSlabGenProg_mk, hb0, ↓reduceIte]
-  constructor
-  · rw [StateTransitionSpec.clientState_bind, hs1, hres]; split_ifs <;> rfl
-  · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_pushBackTailWriteProg,
-      hs1, hres]; split_ifs <;> rfl
+  simp only [pushBackSlotProg, pushBackSlotGenProg, succinct_param_simps,
+    pushBackTailWriteGenProg_mk, promoteSlabGenProg_mk, hb0, ↓reduceIte, client_simps, hs1, hres,
+    memoryCost_pushBackTailWriteProg]
+  split_ifs <;> simp only [client_simps, and_self]
 
 theorem promoteSlabInv_of_other_and_tail {U V w n_max h_space base b : ℕ}
     {s₀ s₁ : Memory.State} (hb_pos : 0 < bucketBits n_max)
@@ -635,56 +589,41 @@ private theorem pushBackSlotProg_effect_single {U V w n_max h_space base b q_val
     PushBackSlotPost U V w n_max h_space base b q_val v_val s
       ((Memory.spec 0).clientState s
         (pushBackSlotProg U V w n_max h_space (((base, b), q_val), v_val))) := by
-  have hb_eq := bucket_eq_zero_of_bits_eq_zero hb0 hb
-  subst hb_eq
-  unfold totalSlots at htot; rw [ite_eq_left hb0] at htot
+  obtain rfl := bucket_eq_zero_of_bits_eq_zero hb0 hb
+  simp only [totalSlots, hb0, ↓reduceIte] at htot
+  let c := gmAt base U V w n_max h_space s.mem 0
   have h0_lt : 0 < globalMetaLen n_max := by wram_omega
-  have hc1_lt := lt_two_pow_globalPtrBits_of_le_n_max (n_max := n_max)
-    (x := gmAt base U V w n_max h_space s.mem 0 + 1) (by omega)
   obtain ⟨hf1, hout1, hq1, hv1, hl1, hg1⟩ :=
     writeQuotProg_effect (base := base) (V := V) (h_space := h_space) hw htot hq_lt s
-  let s₁ := (Memory.spec 0).clientState s
-    (writeQuotProg U w n_max h_space ((base, gmAt base U V w n_max h_space s.mem 0), q_val))
+  let s₁ := (Memory.spec 0).clientState s (writeQuotProg U w n_max h_space ((base, c), q_val))
   obtain ⟨hf2, hout2, hq2, hv2, hl2, hg2⟩ :=
     writeValProg_effect (base := base) (h_space := h_space) hw htot hv_lt s₁
-  let s₂ := (Memory.spec 0).clientState s₁
-    (writeValProg U V w n_max h_space ((base, gmAt base U V w n_max h_space s.mem 0), v_val))
+  let s₂ := (Memory.spec 0).clientState s₁ (writeValProg U V w n_max h_space ((base, c), v_val))
   obtain ⟨hf3, hout3, hq3, hv3, hl3, hg3⟩ :=
-    writeGMProg_effect (base := base) (V := V) (h_space := h_space) hw h0_lt hc1_lt s₂
+    writeGMProg_effect (base := base) (V := V) (h_space := h_space) hw h0_lt
+      (lt_two_pow_globalPtrBits_of_le_n_max (n_max := n_max) (x := c + 1) (by omega)) s₂
   have hst : (Memory.spec 0).clientState s
       (pushBackSlotProg U V w n_max h_space (((base, 0), q_val), v_val)) =
-      (Memory.spec 0).clientState s₂ (writeGMProg U V w n_max h_space
-        ((base, 0), gmAt base U V w n_max h_space s.mem 0 + 1)) := by
-    simp only [pushBackSlotProg, pushBackSlotGenProg, ite_bucketBits_mk, readGMGenProg_mk,
-      writeQuotGenProg_mk, writeValGenProg_mk, writeGMGenProg_mk, hb0, ↓reduceIte]
-    rw [StateTransitionSpec.clientState_bind, clientState_readGMProg,
-      clientResult_readGMProg s h0_lt, StateTransitionSpec.clientState_bind,
-      StateTransitionSpec.clientState_bind]
-  have hgm' : gmAt base U V w n_max h_space ((Memory.spec 0).clientState s
-      (pushBackSlotProg U V w n_max h_space (((base, 0), q_val), v_val))).mem =
-      Function.update (gmAt base U V w n_max h_space s.mem) 0
-        (gmAt base U V w n_max h_space s.mem 0 + 1) := by rw [hst, hg3, hg2, hg1]
+      (Memory.spec 0).clientState s₂ (writeGMProg U V w n_max h_space ((base, 0), c + 1)) := by
+    simp only [s₂, s₁, c, pushBackSlotProg, pushBackSlotGenProg, ite_bucketBits_mk,
+      readGMGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk, writeGMGenProg_mk, hb0,
+      ↓reduceIte, client_simps, clientState_readGMProg, clientResult_readGMProg s h0_lt]
   have hcost : memoryCost (pushBackSlotProg U V w n_max h_space (((base, 0), q_val), v_val)) s =
       14 := by
-    simp [pushBackSlotProg, pushBackSlotGenProg,
-      writeQuotGenProg_mk, writeValGenProg_mk, writeGMGenProg_mk, hb0,
-      ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-  refine ⟨by rw [hst, hf3, hf2, hf1],
-    fun a ha => by
-      rw [hst, hout3 a (by wram_omega [ha]), hout2 a (by wram_omega [ha]),
-        hout1 a (by wram_omega [ha])],
-    by rw [hst, hl3, hl2, hl1],
-    slotStoreInv_single hb0 (by rw [hgm']; update_simp; omega),
-    by unfold totalSlots; simp only [hb0, ↓reduceIte, hgm']; update_simp,
-    by unfold bCount; simp only [hb0, ↓reduceIte, hgm']; update_simp,
+    simp [pushBackSlotProg, pushBackSlotGenProg, writeQuotGenProg_mk, writeValGenProg_mk,
+      writeGMGenProg_mk, hb0, client_simps]
+  dsimp only [PushBackSlotPost]
+  rw [hst, hf3, hf2, hf1, hl3, hl2, hl1, hg3, hg2, hg1, hq3, hq2, hq1, hv3, hv2, hv1]
+  simp only [totalSlots, bCount, slotOf, slotPotential, hb0, ↓reduceIte, hcost, c,
+    Function.update_self, true_and]
+  refine ⟨fun a ha => (hout3 a (by wram_omega [ha])).trans
+      ((hout2 a (by wram_omega [ha])).trans (hout1 a (by wram_omega [ha]))),
+    slotStoreInv_single hb0 ((Function.update_self 0 _ _).symm ▸ htot),
     fun b' hb' hne => absurd (bucket_eq_zero_of_bits_eq_zero hb0 hb') hne,
-    by rw [hst, hq3, hq2, hq1]; simp only [slotOf, bCount, hb0, ↓reduceIte]; update_simp,
-    by rw [hst, hv3, hv2]; simp only [slotOf, bCount, hb0, ↓reduceIte]; update_simp,
-    fun b' hb' j hj => ?_, by unfold slotPotential; simp [hb0, hcost]⟩
+    fun b' hb' j hj => ?_, by omega⟩
   obtain rfl := bucket_eq_zero_of_bits_eq_zero hb0 hb'
-  simp only [bCount, hb0, ↓reduceIte] at hj
-  simp only [slotOf, hb0, ↓reduceIte]
-  exact ⟨by rw [hst, hq3, hq2, hq1]; update_simp, by rw [hst, hv3, hv2, hv1]; update_simp⟩
+  simp only [↓reduceIte] at hj
+  simp only [Function.update_of_ne (Nat.ne_of_lt hj), and_self]
 
 private theorem pushBackSlotProg_effect_multi {U V w n_max h_space base b q_val v_val : ℕ}
     (hw : 0 < w) (hb_pos : 0 < bucketBits n_max) (s : Memory.State)
@@ -696,68 +635,46 @@ private theorem pushBackSlotProg_effect_multi {U V w n_max h_space base b q_val 
     (hrun : (Memory.spec 0).clientState s
       (pushBackSlotProg U V w n_max h_space (((base, b), q_val), v_val)) = s') :
     PushBackSlotPost U V w n_max h_space base b q_val v_val s s' := by
-  unfold PushBackSlotPost
-  intro gm₀ gm'
-  let d := (((base, b), q_val), v_val)
-  have hr0_lt : gm₀ (gmRIdx b) < 2 * slabSize n_max := r_lt_two_slabSize hb_pos hinv hb
-  have htot0 : gm₀ 0 * slabSize n_max + gm₀ 1 < n_max := by
-    have h := htot; rw [totalSlots_multi_eq hb_pos] at h; exact h
+  have hr0_lt := r_lt_two_slabSize hb_pos hinv hb
   obtain ⟨hres1, hf1, hout1, hl1, -, htail1, hslab1, htot1, hqb1, hrb1, hother1,
       hbc_b1, hbc_other1, hq_new1, hv_new1, hold1⟩ :=
     pushBackTailWriteProg_effect (U := U) (V := V) (h_space := h_space)
       hw hb_pos s hinv hb htot hq_lt hv_lt
+  rw [totalSlots_multi_eq hb_pos] at htot
   obtain ⟨hexec, hcharge⟩ := pushBackSlotProg_execution s _ (Nat.ne_of_gt hb_pos) rfl _ hres1
   generalize hs₁ : (Memory.spec 0).clientState s
-    (pushBackTailWriteProg U V w n_max h_space d) = s₁ at *
-  have hexec' := hrun.symm.trans hexec
+    (pushBackTailWriteProg U V w n_max h_space (((base, b), q_val), v_val)) = s₁ at *
   by_cases hprom : gmAt base U V w n_max h_space s.mem (gmRIdx b) + 1 = 2 * slabSize n_max
-  · have hst : s' = (Memory.spec 0).clientState s₁
-        (promoteSlabProg U V w n_max h_space (base, b)) := hexec'.trans (ite_eq_left hprom)
-    have htot1_le : gmAt base U V w n_max h_space s₁.mem 0 * slabSize n_max +
-        gmAt base U V w n_max h_space s₁.mem 1 ≤ n_max := by
-      dsimp only [gm₀] at htot0; omega
-    have hpre : PromoteSlabInv U V w n_max h_space base b s₁ :=
-      promoteSlabInv_of_other_and_tail hb_pos hinv hb htail1 hslab1 (by rw [hrb1, hprom])
-        hother1 htot1_le
+  · obtain rfl := hrun.symm.trans (hexec.trans (ite_eq_left hprom))
+    have hpre := promoteSlabInv_of_other_and_tail hb_pos hinv hb htail1 hslab1 (by rw [hrb1, hprom])
+      hother1 (by omega)
     obtain ⟨hf2, hout2, hl2, hinv2, hqb2, hrb2, hother2, hbc2, hslot2, hcost2⟩ :=
       promoteSlabProg_effect hw hb_pos s₁ hpre
     have htot2 := promoteSlabProg_tot_eq hw hb_pos s₁ hpre
-    rw [← hst] at hf2 hout2 hl2 hinv2 hqb2 hrb2 hother2 hbc2 hslot2 htot2
     have hpot := slotPotential_pushBack_le hb_pos hb
-      ⟨by unfold pushBackCounts; rw [ite_eq_left hprom, hqb2, hqb1],
-       by unfold pushBackCounts; rw [ite_eq_left hprom, hrb2]⟩
+      (by simp only [pushBackCounts, hprom, ↓reduceIte, hqb2, hqb1, hrb2, and_self])
       fun b' hb' hne => ⟨(hother2 b' hb' hne).1.trans (hother1 b' hb' hne).1,
         (hother2 b' hb' hne).2.trans (hother1 b' hb' hne).2⟩
-    unfold pushBackWork at hpot; rw [ite_eq_left hprom] at hpot hcharge
-    have hbc_lt : bCount n_max gm' b = bCount n_max gm₀ b + 1 := (hbc2 b hb).trans hbc_b1
-    have hbc_old_lt : bCount n_max gm₀ b < bCount n_max gm' b := by rw [hbc_lt]; omega
+    simp only [pushBackWork, hprom, ↓reduceIte] at hpot hcharge
+    have hbc_lt := (hbc2 b hb).trans hbc_b1
+    have hsb := hslot2 b hb (bCount n_max (gmAt base U V w n_max h_space s.mem) b) (by omega)
     refine ⟨hf2.trans hf1, fun a ha => (hout2 a ha).trans (hout1 a ha), hl2.trans hl1, hinv2,
-      by rw [totalSlots_multi_eq hb_pos, totalSlots_multi_eq hb_pos, htot2, htot1],
-      hbc_lt, fun b' hb' hne => (hbc2 b' hb').trans (hbc_other1 b' hb' hne),
-      by rw [(hslot2 b hb _ hbc_old_lt).1, hq_new1],
-      by rw [(hslot2 b hb _ hbc_old_lt).2, hv_new1],
-      fun b' hb' j hj => ?_, ?_⟩
-    · have hj' : j < bCount n_max gm' b' := by
-        by_cases hbeq : b' = b
-        · subst b'; rw [hbc_lt]; omega
-        · rw [hbc2 b' hb', hbc_other1 b' hb' hbeq]; exact hj
-      exact ⟨(hslot2 b' hb' j hj').1.trans (hold1 b' hb' j hj).1,
-        (hslot2 b' hb' j hj').2.trans (hold1 b' hb' j hj).2⟩
-    · dsimp only [d, gm₀, gm'] at hcharge hcost2 hpot ⊢; omega
-  · have hst : s' = s₁ := hexec'.trans (ite_eq_right hprom)
-    subst hst
+      by simp only [totalSlots_multi_eq hb_pos, htot2, htot1], hbc_lt,
+      fun b' hb' hne => (hbc2 b' hb').trans (hbc_other1 b' hb' hne),
+      hsb.1.trans hq_new1, hsb.2.trans hv_new1, fun b' hb' j hj => ?_, by omega⟩
+    have hs2 := hslot2 b' hb' j (by by_cases h : b' = b <;> grind [hbc2 b' hb', hbc_other1 b' hb'])
+    exact ⟨hs2.1.trans (hold1 b' hb' j hj).1, hs2.2.trans (hold1 b' hb' j hj).2⟩
+  · obtain rfl := hrun.symm.trans (hexec.trans (ite_eq_right hprom))
     have hinv1 := slotStoreInv_multi_of_bucket hb_pos hinv htail1 hslab1
-      (by rw [hqb1, hrb1]; unfold tailCapPerBucket; rw [ite_eq_right (Nat.ne_of_gt hb_pos)]
-          dsimp only [gm₀] at hr0_lt; omega)
-      hother1 (by dsimp only [gm₀] at htot0; omega)
+      (by
+        simp only [hqb1, hrb1, tailCapPerBucket, ite_eq_right (Nat.ne_of_gt hb_pos)]
+        omega)
+      hother1 (by omega)
     have hpot := slotPotential_pushBack_le hb_pos hb
-      ⟨by unfold pushBackCounts; rw [ite_eq_right hprom, hqb1],
-       by unfold pushBackCounts; rw [ite_eq_right hprom, hrb1]⟩ hother1
-    unfold pushBackWork at hpot; rw [ite_eq_right hprom] at hpot hcharge
-    exact ⟨hf1, hout1, hl1, hinv1,
-      by rw [totalSlots_multi_eq hb_pos, totalSlots_multi_eq hb_pos, htot1],
-      hbc_b1, hbc_other1, hq_new1, hv_new1, hold1,
-      by dsimp only [d, gm₀, gm'] at hcharge hpot ⊢; omega⟩
+      (by simp only [pushBackCounts, hprom, ↓reduceIte, hqb1, hrb1, and_self]) hother1
+    simp only [pushBackWork, hprom, ↓reduceIte] at hpot hcharge
+    exact ⟨hf1, hout1, hl1, hinv1, by simp only [totalSlots_multi_eq hb_pos, htot1],
+      hbc_b1, hbc_other1, hq_new1, hv_new1, hold1, by omega⟩
 
 /-- Pure state effect and amortized `memoryCost` bound of `pushBackSlotProg`. -/
 theorem pushBackSlotProg_effect {U V w n_max h_space base b q_val v_val : ℕ}
@@ -804,24 +721,23 @@ theorem realizes_pushBackSlotGen :
       realizes_pushBackTailWriteGen, realizes_promoteSlabGen]
     cases ⟨⟨⟨dp, base, b⟩, q_val⟩, v_val⟩ from h.1
   all_goals dsimp only [PushBackSlotPre] at *
-  · exact h.1
-  · wram_omega
-  · rw [clientResult_readGMProg _ (by wram_omega : 0 < globalMetaLen n_max)]
-    have htot := h.2.2.2.1; unfold totalSlots at htot; rwa [ite_eq_left hc] at htot
-  · rw [clientResult_readGMProg _ (by wram_omega : 0 < globalMetaLen n_max)]
-    have htot := h.2.2.2.1; unfold totalSlots at htot; rw [ite_eq_left hc] at htot
-    exact fits_of_le_max_n_one h.1 (by omega)
-  · exact ⟨h, Nat.pos_of_ne_zero hc⟩
-  · rename_i hc0
-    have hb_pos := Nat.pos_of_ne_zero hc0
-    rcases h with ⟨hdict, hinv, hb, htot, hq_lt, hv_lt⟩
-    obtain ⟨hres1, _, _, _, _, htail1, hslab1, htot1, _, hrb1, hother1, _⟩ :=
-      pushBackTailWriteProg_effect (U := U) (V := V) (h_space := h_space)
-        hw hb_pos s hinv hb htot hq_lt hv_lt
-    rw [totalSlots_multi_eq hb_pos] at htot
-    rw [hres1] at hc
-    exact ⟨hdict, promoteSlabInv_of_other_and_tail hb_pos hinv hb htail1 hslab1
-      (by rw [hrb1, hc]) hother1 (by omega), hb_pos⟩
+  all_goals try first
+    | exact h.1
+    | wram_omega
+    | exact ⟨h, Nat.pos_of_ne_zero hc⟩
+    | (simp only [clientResult_readGMProg _ (by wram_omega : 0 < globalMetaLen n_max)]
+       have htot : gmAt base U V w₀ n_max h_space s.mem 0 < n_max := by
+         simpa only [totalSlots, hc, ↓reduceIte] using h.2.2.2.1
+       first | exact htot | exact fits_of_le_max_n_one h.1 (by omega))
+  rename_i hc0
+  have hb_pos := Nat.pos_of_ne_zero hc0
+  rcases h with ⟨hdict, hinv, hb, htot, hq_lt, hv_lt⟩
+  obtain ⟨hres1, _, _, _, _, htail1, hslab1, htot1, _, hrb1, hother1, _⟩ :=
+    pushBackTailWriteProg_effect (U := U) (V := V) (h_space := h_space)
+      hw hb_pos s hinv hb htot hq_lt hv_lt
+  rw [totalSlots_multi_eq hb_pos] at htot
+  exact ⟨hdict, promoteSlabInv_of_other_and_tail hb_pos hinv hb htail1 hslab1
+    (by rw [hrb1, ← hres1, hc]) hother1 (by omega), hb_pos⟩
 
 /-! ## Section 3: `popBackSlotProg` via `realize` -/
 
@@ -896,10 +812,8 @@ theorem popBackSlotProg_execution {U V w n_max h_space base b : ℕ}
   simp only [popBackSlotProg, popBackSlotGenProg, ite_bucketBits_mk, readGMGenProg_mk,
     writeGMGenProg_mk, removeLastTailItemGenProg_mk, demoteSlabGenProg_mk, hb0, ↓reduceIte]
   constructor
-  · rw [StateTransitionSpec.clientState_bind, hs1,
-      StateTransitionSpec.clientState_bind, clientState_readGMProg, hr,
-      StateTransitionSpec.clientState_bind, clientState_readGMProg, hq]
-    by_cases hr0 : r = 0 <;> by_cases hq0 : 0 < q <;> simp [hr0, hq0] <;> rfl
+  · simp only [client_simps, hs1, clientState_readGMProg, hr, hq]
+    by_cases hr0 : r = 0 <;> by_cases hq0 : 0 < q <;> simp [hr0, hq0]
   · prog_cost [memoryCost_removeLastTailItemProg, hs1, memoryCost_readGMProg,
       clientState_readGMProg, hr, hq]
 
@@ -913,23 +827,24 @@ theorem removeTail_slab_spec {U V w N h_space base b : ℕ} {s : Memory.State}
     SlabBijection N gm' (fun b' => gm' (gmQIdx b')) (gm' 0) ∧
     totalSlots N gm' + 1 = totalSlots N gm ∧
     (gm' (gmRIdx b) = 0 → 0 < gm' (gmQIdx b) → DemoteSlabInv U V w N h_space base b s) := by
-  have htail := hinv.multi_tail hb_pos
+  have ⟨htail, hle⟩ : _ ∧ _ := ⟨hinv.multi_tail hb_pos, totalSlots_le hinv⟩
   obtain ⟨hslabs, htails, _, hotherR, hotherQ, _⟩ := gmRemoveTail_preserves_nonTail hb hr htail
   have htail' := hgm.symm ▸ tailBijection_gmRemoveTail hb hr htail
   have hslab' := hgm.symm ▸ (slabBijection_gmRemoveTail hb hr htail (hinv.multi_slab hb_pos)).2
   have hcount : totalSlots N gm' + 1 = totalSlots N gm := by
-    have hpos := hr.trans (r_le_ntails_of_tailBijection htail hb)
-    rw [totalSlots_multi_eq hb_pos, totalSlots_multi_eq hb_pos, hgm, hslabs, htails,
-      Nat.add_assoc, Nat.sub_add_cancel hpos]
+    have := hr.trans (r_le_ntails_of_tailBijection htail hb)
+    simp only [totalSlots_multi_eq hb_pos, hgm, hslabs, htails]
+    omega
   refine ⟨htail', hslab', hcount, fun hr0 hq => ?_⟩
   unfold DemoteSlabInv
   rw [← hread]
-  refine ⟨hb, htail', hslab', hr0, hq, fun b' hb' hne => ?_, ?_⟩
-  · rw [hgm, hotherR b' hb' hne, hotherQ b' hb']
-    exact hinv.multi_r_bounds hb_pos b' hb'
-  · have hbound := totalSlots_le hinv
-    rw [totalSlots_multi_eq hb_pos] at hcount
-    omega
+  exact ⟨hb, htail', hslab', hr0, hq,
+    fun b' hb' hne => by
+      simp only [hgm, hotherR b' hb' hne, hotherQ b' hb']
+      exact hinv.multi_r_bounds hb_pos b' hb',
+    by
+      simp only [totalSlots_multi_eq hb_pos] at hcount hle
+      omega⟩
 
 theorem popBackTailRemove_effect {U V w n_max h_space base b : ℕ}
     (hw : 0 < w) (hb_pos : 0 < bucketBits n_max) (s : Memory.State)
@@ -959,38 +874,30 @@ theorem popBackTailRemove_effect {U V w n_max h_space base b : ℕ}
       valAt base U V w n_max h_space s₁.mem (slotOf n_max gm₁ b' j) =
         valAt base U V w n_max h_space s.mem (slotOf n_max gm₀ b' j)) := by
   intro gm₀ s₁ gm₁
-  have hr0_pos := pos_gmRIdx_of_pos_bCount hb_pos hinv hb hbc
-  have htail₀ := hinv.multi_tail hb_pos
-  have hslab₀ := hinv.multi_slab hb_pos
-  have htot₀ := hinv.multi_total_le hb_pos
+  have ⟨hr0_pos, htail₀, hslab₀⟩ : _ ∧ _ ∧ _ :=
+    ⟨pos_gmRIdx_of_pos_bCount hb_pos hinv hb hbc, hinv.multi_tail hb_pos, hinv.multi_slab hb_pos⟩
   obtain ⟨hf1, hout1, hq1, hv1, hl1, hgm1_eq⟩ :=
     removeLastTailItemProg_effect (U := U) (V := V) (h_space := h_space)
       hw hb_pos hb s htail₀ hr0_pos
-  change gm₁ = gmRemoveTail n_max gm₀ b at hgm1_eq
   obtain ⟨htail1, hslab1, hcount, hdemote⟩ :=
     removeTail_slab_spec hb_pos hinv hb hr0_pos hgm1_eq (s := s₁) rfl
   simp only [totalSlots_multi_eq hb_pos] at hcount
   rcases gmRemoveTail_preserves_nonTail hb hr0_pos htail₀ with ⟨_, _, hpR, hpOther, hpQ, -⟩
-  have hq_slot := (update_slotOf_gmRemoveTail (quotAt base U w n_max h_space s.mem)
-    hb_pos hb hr0_pos htail₀ hslab₀ htot₀).1
-  have hv_slot := (update_slotOf_gmRemoveTail (valAt base U V w n_max h_space s.mem)
-    hb_pos hb hr0_pos htail₀ hslab₀ htot₀).1
+  dsimp only [gm₀, gm₁, s₁] at hr0_pos hgm1_eq hpR hpOther hpQ ⊢
   refine ⟨hdemote, hf1, hout1, hl1, htail1, hslab1, hcount,
-    by rw [hgm1_eq, hpQ b hb],
-    by rw [hgm1_eq, hpR],
-    fun b' hb' hne => ⟨by rw [hgm1_eq, hpQ b' hb'],
-      by rw [hgm1_eq, hpOther b' hb' hne]⟩,
-    by rw [bCount_multi_eq hb_pos hb, bCount_multi_eq hb_pos hb, hgm1_eq, hpQ b hb, hpR]
-       change 1 ≤ gm₀ (gmRIdx b) at hr0_pos
-       dsimp only [gm₀] at *
-       omega,
+    hgm1_eq ▸ hpQ b hb, hgm1_eq ▸ hpR,
+    fun b' hb' hne => ⟨hgm1_eq ▸ hpQ b' hb', hgm1_eq ▸ hpOther b' hb' hne⟩,
+    by
+      simp only [bCount_multi_eq hb_pos hb, hgm1_eq, hpQ b hb, hpR]
+      omega,
     fun b' hb' hne => by
-      rw [bCount_multi_eq hb_pos hb', bCount_multi_eq hb_pos hb', hgm1_eq, hpQ b' hb',
-        hpOther b' hb' hne],
+      simp only [bCount_multi_eq hb_pos hb', hgm1_eq, hpQ b' hb', hpOther b' hb' hne],
     fun b' hb' j hj => ?_⟩
-  rw [hq1, hv1, hgm1_eq]
-  rw [hgm1_eq] at hj
-  exact ⟨hq_slot b' hb' j hj, hv_slot b' hb' j hj⟩
+  simp only [hq1, hv1, hgm1_eq] at hj ⊢
+  have hu (f : ℕ → ℕ) :=
+    (update_slotOf_gmRemoveTail f hb_pos hb hr0_pos htail₀ hslab₀ (hinv.multi_total_le hb_pos)).1
+      b' hb' j hj
+  exact ⟨hu _, hu _⟩
 
 /-- Postcondition of `popBackSlotProg` summarizing its memory frame, `SlotStoreInv` preservation,
 payload agreement, and amortized `memoryCost` bound. -/
@@ -1021,39 +928,29 @@ private theorem popBackSlotProg_effect_single {U V w n_max h_space base b : ℕ}
     (hbc : 1 ≤ bCount n_max (gmAt base U V w n_max h_space s.mem) b) :
     PopBackSlotPost U V w n_max h_space base b s
       ((Memory.spec 0).clientState s (popBackSlotProg U V w n_max h_space (base, b))) := by
-  have hb_eq := bucket_eq_zero_of_bits_eq_zero hb0 hb
-  subst hb_eq
-  unfold bCount at hbc; simp only [hb0, ↓reduceIte] at hbc
-  let gm₀ := gmAt base U V w n_max h_space s.mem
-  have hc_le : gm₀ 0 ≤ n_max := hinv.single_valid hb0
-  have h0_lt : 0 < globalMetaLen n_max := by wram_omega
-  have hc1_lt := lt_two_pow_globalPtrBits_of_le_n_max (n_max := n_max) (x := gm₀ 0 - 1) (by omega)
+  obtain rfl := bucket_eq_zero_of_bits_eq_zero hb0 hb
+  simp only [bCount, hb0, ↓reduceIte] at hbc
+  have ⟨hc_le, h0_lt⟩ : _ ∧ _ := ⟨hinv.single_valid hb0, (by wram_omega : 0 < globalMetaLen n_max)⟩
   obtain ⟨hf1, hout1, hq1, hv1, hl1, hg1⟩ :=
-    writeGMProg_effect (base := base) (V := V) (h_space := h_space) hw h0_lt hc1_lt s
+    writeGMProg_effect (base := base) (V := V) (h_space := h_space) hw h0_lt
+      (lt_two_pow_globalPtrBits_of_le_n_max (n_max := n_max)
+        (x := gmAt base U V w n_max h_space s.mem 0 - 1) (by omega)) s
   have hst : (Memory.spec 0).clientState s (popBackSlotProg U V w n_max h_space (base, 0)) =
-      (Memory.spec 0).clientState s (writeGMProg U V w n_max h_space ((base, 0), gm₀ 0 - 1)) := by
+      (Memory.spec 0).clientState s (writeGMProg U V w n_max h_space
+        ((base, 0), gmAt base U V w n_max h_space s.mem 0 - 1)) := by
     simp only [popBackSlotProg, popBackSlotGenProg, ite_bucketBits_mk, readGMGenProg_mk,
-      writeGMGenProg_mk, hb0, ↓reduceIte]
-    rw [StateTransitionSpec.clientState_bind, clientState_readGMProg,
+      writeGMGenProg_mk, hb0, ↓reduceIte, client_simps, clientState_readGMProg,
       clientResult_readGMProg s h0_lt]
-  have hgm' : gmAt base U V w n_max h_space ((Memory.spec 0).clientState s
-      (popBackSlotProg U V w n_max h_space (base, 0))).mem =
-      Function.update gm₀ 0 (gm₀ 0 - 1) := by rw [hst, hg1]
   have hcost : memoryCost (popBackSlotProg U V w n_max h_space (base, 0)) s = 6 := by
-    simp [popBackSlotProg, popBackSlotGenProg, writeGMGenProg_mk, hb0,
-      ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-  refine ⟨by rw [hst, hf1],
-    fun a ha => by rw [hst, hout1 a (by wram_omega [ha])],
-    by rw [hst, hl1],
-    slotStoreInv_single hb0 (by rw [hgm']; update_simp; omega),
-    by unfold totalSlots
-       simp only [hb0, ↓reduceIte, hgm']; update_simp
-       change 1 ≤ gmAt base U V w n_max h_space s.mem 0 at hbc
-       dsimp only [gm₀]; omega,
-    by unfold bCount; simp only [hb0, ↓reduceIte, hgm']; update_simp,
-    fun b' hb' hne => absurd (bucket_eq_zero_of_bits_eq_zero hb0 hb') hne,
-    fun b' _ j _ => by simp only [slotOf, hb0, ↓reduceIte]; rw [hst, hq1, hv1]; exact ⟨rfl, rfl⟩,
-    by unfold slotPotential; simp [hb0, hcost]⟩
+    simp [popBackSlotProg, popBackSlotGenProg, writeGMGenProg_mk, hb0, client_simps]
+  dsimp only [PopBackSlotPost]
+  rw [hst, hf1, hl1, hg1, hq1, hv1]
+  simp only [totalSlots, bCount, slotOf, slotPotential, hb0, ↓reduceIte, hcost,
+    Function.update_self, true_and]
+  exact ⟨fun a ha => hout1 a (by wram_omega [ha]),
+    slotStoreInv_single hb0 ((Function.update_self 0 _ _).symm ▸ (Nat.sub_le _ 1).trans hc_le),
+    by omega, fun b' hb' hne => absurd (bucket_eq_zero_of_bits_eq_zero hb0 hb') hne,
+    fun _ _ _ _ => trivial, by omega⟩
 
 theorem popBackSlotProg_effect_multi {U V w n_max h_space base b : ℕ}
     (hw : 0 < w) (hb_pos : 0 < bucketBits n_max) (s : Memory.State)
@@ -1068,57 +965,47 @@ theorem popBackSlotProg_effect_multi {U V w n_max h_space base b : ℕ}
        slotPotential n_max (gmAt base U V w n_max h_space s'.mem) +
            popBackWork (slabSize n_max) (gm (gmQIdx b)) (gm (gmRIdx b)) ≤
          slotPotential n_max gm + 1) := by
-  have hr0_pos := pos_gmRIdx_of_pos_bCount hb_pos hinv hb hbc
-  have hr0_lt := r_lt_two_slabSize hb_pos hinv hb
-  have htot₀ := hinv.multi_total_le hb_pos
+  have ⟨hr0_pos, hr0_lt, htot₀⟩ : _ ∧ _ ∧ _ :=
+    ⟨pos_gmRIdx_of_pos_bCount hb_pos hinv hb hbc, r_lt_two_slabSize hb_pos hinv hb,
+      hinv.multi_total_le hb_pos⟩
   obtain ⟨hdemote, hf1, hout1, hl1, htail1, hslab1, htot1, hqb1, hrb1, hother1,
       hbc_b1, hbc_other1, hold1⟩ := popBackTailRemove_effect hw hb_pos s hinv hb hbc
   obtain ⟨hexec, hcharge⟩ := popBackSlotProg_execution s _ (Nat.ne_of_gt hb_pos) rfl _ _ rfl rfl
   generalize hs₁ : (Memory.spec 0).clientState s
     (removeLastTailItemProg U V w n_max h_space (base, b)) = s₁ at *
-  rw [readGM_r_result hb_pos hb s₁, readGM_q_result hb_pos hb s₁] at hexec hcharge
-  have hexec' := hrun.symm.trans hexec
-  have hguard : (gmAt base U V w n_max h_space s₁.mem (gmRIdx b) = 0 ∧
-      0 < gmAt base U V w n_max h_space s₁.mem (gmQIdx b)) ↔
-      (gmAt base U V w n_max h_space s.mem (gmRIdx b) = 1 ∧
-        0 < gmAt base U V w n_max h_space s.mem (gmQIdx b)) := by
-    rw [hrb1, hqb1]; omega
-  simp only [hguard] at hexec' hcharge
+  rw [readGM_r_result hb_pos hb s₁, readGM_q_result hb_pos hb s₁, hrb1, hqb1] at hexec hcharge
+  have hguard : (gmAt base U V w n_max h_space s.mem (gmRIdx b) - 1 = 0) ↔
+      (gmAt base U V w n_max h_space s.mem (gmRIdx b) = 1) := by omega
+  simp only [hguard] at hexec hcharge
   by_cases hdem : gmAt base U V w n_max h_space s.mem (gmRIdx b) = 1 ∧
       0 < gmAt base U V w n_max h_space s.mem (gmQIdx b)
-  · have hst : s' = (Memory.spec 0).clientState s₁
-        (demoteSlabProg U V w n_max h_space (base, b)) := hexec'.trans (ite_eq_left hdem)
-    have hpre := hdemote (hguard.mpr hdem).1 (hguard.mpr hdem).2
+  · obtain rfl := hrun.symm.trans (hexec.trans (ite_eq_left hdem))
+    have hpre := hdemote (by omega) (hqb1.symm ▸ hdem.2)
     obtain ⟨hf2, hout2, hl2, hinv2, hqb2, hrb2, hother2, hbc2, hslot2, hcost2⟩ :=
       demoteSlabProg_effect hw hb_pos s₁ hpre
     have htot2 := demoteSlabProg_tot_eq hw hb_pos s₁ hpre
-    rw [← hst] at hf2 hout2 hl2 hinv2 hqb2 hrb2 hother2 hbc2 hslot2 htot2
     have hpot := slotPotential_popBack_le hb_pos hb hr0_pos hr0_lt
-      ⟨by unfold popBackCounts; rw [ite_eq_left hdem, hqb2, hqb1],
-       by unfold popBackCounts; rw [ite_eq_left hdem, hrb2]⟩
+      (by simp only [popBackCounts, ite_eq_left hdem, hqb2, hqb1, hrb2, and_self])
       fun b' hb' hne => ⟨(hother2 b' hb' hne).1.trans (hother1 b' hb' hne).1,
         (hother2 b' hb' hne).2.trans (hother1 b' hb' hne).2⟩
     refine ⟨?_, hpot⟩
-    unfold popBackWork at hpot; rw [ite_eq_left hdem] at hpot hcharge
-    refine ⟨hf2.trans hf1, fun a ha => (hout2 a ha).trans (hout1 a ha), hl2.trans hl1, hinv2,
-      by rw [totalSlots_multi_eq hb_pos, totalSlots_multi_eq hb_pos, htot2, htot1],
+    simp only [popBackWork, ite_eq_left hdem] at hpot hcharge
+    exact ⟨hf2.trans hf1, fun a ha => (hout2 a ha).trans (hout1 a ha), hl2.trans hl1, hinv2,
+      by simp only [totalSlots_multi_eq hb_pos, htot2, htot1],
       (hbc2 b hb).trans hbc_b1, fun b' hb' hne => (hbc2 b' hb').trans (hbc_other1 b' hb' hne),
       fun b' hb' j hj => ⟨(hslot2 b' hb' j hj).1.trans (hold1 b' hb' j (hbc2 b' hb' ▸ hj)).1,
-        (hslot2 b' hb' j hj).2.trans (hold1 b' hb' j (hbc2 b' hb' ▸ hj)).2⟩,
-      by omega⟩
-  · have hst : s' = s₁ := hexec'.trans (ite_eq_right hdem)
-    subst hst
+        (hslot2 b' hb' j hj).2.trans (hold1 b' hb' j (hbc2 b' hb' ▸ hj)).2⟩, by omega⟩
+  · obtain rfl := hrun.symm.trans (hexec.trans (ite_eq_right hdem))
     have hinv1 := slotStoreInv_multi_of_bucket hb_pos hinv htail1 hslab1
-      (by rw [hqb1, hrb1]; unfold tailCapPerBucket; rw [ite_eq_right (Nat.ne_of_gt hb_pos)]
-          refine ⟨by omega, fun hq => ?_⟩; by_contra hlt; exact hdem ⟨by omega, hq⟩)
+      (by
+        simp only [hqb1, hrb1, tailCapPerBucket, ite_eq_right (Nat.ne_of_gt hb_pos)]
+        grind)
       hother1 (by omega)
     have hpot := slotPotential_popBack_le hb_pos hb hr0_pos hr0_lt
-      ⟨by unfold popBackCounts; rw [ite_eq_right hdem, hqb1],
-       by unfold popBackCounts; rw [ite_eq_right hdem, hrb1]⟩ hother1
+      (by simp only [popBackCounts, hdem, ↓reduceIte, hqb1, hrb1, and_self]) hother1
     refine ⟨?_, hpot⟩
-    unfold popBackWork at hpot; rw [ite_eq_right hdem] at hpot hcharge
-    exact ⟨hf1, hout1, hl1, hinv1,
-      by rw [totalSlots_multi_eq hb_pos, totalSlots_multi_eq hb_pos, htot1],
+    simp only [popBackWork, hdem, ↓reduceIte] at hpot hcharge
+    exact ⟨hf1, hout1, hl1, hinv1, by simp only [totalSlots_multi_eq hb_pos, htot1],
       hbc_b1, hbc_other1, hold1, by omega⟩
 
 /-- Pure state effect and amortized `memoryCost` bound of `popBackSlotProg`. -/
@@ -1150,14 +1037,6 @@ theorem popBackSlotProg_effect {U V w n_max h_space base b : ℕ}
   · exact popBackSlotProg_effect_single hw hb0 s hinv hb hbc
   · exact (popBackSlotProg_effect_multi hw hb_pos s hinv hb hbc _ rfl).1
 
-private theorem single_gm0_pos_of_bCount {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
-    (hb0 : bucketBits n_max = 0) (hb : d.2 < numBuckets n_max)
-    (hbc : 1 ≤ bCount n_max (gmAt d.1 U V w₀ n_max h_space s.mem) d.2) :
-    1 ≤ (Memory.spec 0).clientResult s (readGMProg U V w₀ n_max h_space (d.1, 0)) := by
-  rw [clientResult_readGMProg _ (by wram_omega : 0 < globalMetaLen n_max)]
-  have hd2 := bucket_eq_zero_of_bits_eq_zero hb0 hb
-  simpa [bCount, hb0, hd2] using hbc
-
 theorem realizes_popBackSlotGen :
     Realizes .exact popBackSlotGenProg
       (WordEncoding.encode (α := DictParams × (ℕ × ℕ))) (WordEncoding.encode (α := Unit))
@@ -1167,29 +1046,25 @@ theorem realizes_popBackSlotGen :
     demoteSlabGenPre_mk, demoteSlabGenProg_mk] using
     [realizes_readGMGen, realizes_writeGMGen, realizes_removeLastTailItemGen,
       realizes_demoteSlabGen]
-  · exact h.1
-  · wram_omega
-  · exact single_gm0_pos_of_bCount hc h.2.2.1 h.2.2.2
-  · have hb_pos := Nat.pos_of_ne_zero hc
-    exact ⟨h.1, h.2.1.multi_tail hb_pos, h.2.2.1,
-      pos_gmRIdx_of_pos_bCount hb_pos h.2.1 h.2.2.1 h.2.2.2, hb_pos⟩
-  · exact gmRIdx_fits h.1 (Nat.pos_of_ne_zero hc) h.2.2.1
-  · exact h.1
-  · exact gmRIdx_lt (Nat.pos_of_ne_zero hc) h.2.2.1
-  · exact fits_of_le_globalMetaLen h.1 (Nat.pos_of_ne_zero hc)
-      (le_of_lt (gmQIdx_lt (Nat.pos_of_ne_zero hc) h.2.2.1))
-  · exact gmQIdx_lt (Nat.pos_of_ne_zero hc) h.2.2.1
-  · rename_i hc0 hc1
-    have hb_pos := Nat.pos_of_ne_zero hc0
-    rcases d with ⟨base, b⟩
-    rcases h with ⟨hdict, hinv, hb, hbc⟩
-    dsimp only at hdict hinv hb hbc hc1 hc ⊢
-    obtain ⟨hdemote, _⟩ :=
-      popBackTailRemove_effect (U := U) (V := V) (h_space := h_space) hw hb_pos s hinv hb hbc
-    rw [clientState_readGMProg] at hc
-    rw [clientState_readGMProg, clientState_readGMProg]
-    rw [readGM_r_result hb_pos hb] at hc1
-    rw [readGM_q_result hb_pos hb] at hc
-    exact ⟨hdict, hdemote hc1 hc, hb_pos⟩
+  all_goals try first
+    | exact h.1
+    | wram_omega
+    | (rw [clientResult_readGMProg _ (by wram_omega : 0 < globalMetaLen n_max)]
+       simpa [bCount, hc, bucket_eq_zero_of_bits_eq_zero hc h.2.2.1] using h.2.2.2)
+    | exact gmRIdx_fits h.1 (Nat.pos_of_ne_zero hc) h.2.2.1
+    | exact gmRIdx_lt (Nat.pos_of_ne_zero hc) h.2.2.1
+    | exact fits_of_le_globalMetaLen h.1 (Nat.pos_of_ne_zero hc)
+        (le_of_lt (gmQIdx_lt (Nat.pos_of_ne_zero hc) h.2.2.1))
+    | exact gmQIdx_lt (Nat.pos_of_ne_zero hc) h.2.2.1
+    | exact ⟨h.1, h.2.1.multi_tail (Nat.pos_of_ne_zero hc), h.2.2.1,
+        pos_gmRIdx_of_pos_bCount (Nat.pos_of_ne_zero hc) h.2.1 h.2.2.1 h.2.2.2,
+        Nat.pos_of_ne_zero hc⟩
+  rename_i hc0 hc1
+  have hb_pos := Nat.pos_of_ne_zero hc0
+  obtain ⟨hdemote, _⟩ := popBackTailRemove_effect (U := U) (V := V) (h_space := h_space)
+    hw hb_pos s h.2.1 h.2.2.1 h.2.2.2
+  simp only [clientState_readGMProg, readGM_r_result hb_pos h.2.2.1,
+    readGM_q_result hb_pos h.2.2.1] at hc hc1 ⊢
+  exact ⟨h.1, hdemote hc1 hc, hb_pos⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.Succinct

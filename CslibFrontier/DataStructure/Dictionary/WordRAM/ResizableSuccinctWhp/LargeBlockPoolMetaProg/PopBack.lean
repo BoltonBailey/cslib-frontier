@@ -14,11 +14,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Queries
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Foundations.Data.Nat.Div
-import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.StrideOmega
-import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Tactic.Ring
 
 /-!
 # Pop-Back Metadata Programs for `BlockPoolState`
@@ -54,6 +49,14 @@ open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
+open Cslib.DataStructure.Memory (FramedTriple)
+open Function (update_apply update_self update_of_ne)
+open BlockPoolLayout (bktMeta_idx_lt bktMeta_idx_fit bktMeta_idx_inj bktMeta_slot_ne_other
+  tailRing_idx_lt tailRing_slot_inj tailRing_slot_ne_tb tb_idx_lt tailOwner_idx_lt
+  inFrontier_bounds BktMetaOtherFrame rdBktMeta rdBlkMeta1 rdTbPhysBlk rdUnresStack)
+open BlockPoolState (hdrVal bktMetaVal commitPopBktBack freeTb unresRemoveAt actCur_of_eq
+  popTopCoord rem physOfTail bFull)
+open BlockPoolCell (updIf)
 open scoped BlockPoolCell
 
 /-- Read both tail coordinates and owner entries before swapping `(t₁, t₂)`. -/
@@ -97,36 +100,22 @@ private structure LiveTailInfo (L : BlockPoolLayout) (bp : BlockPoolState) (m : 
 private theorem liveTail_coords_aux {w t : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {m : ℕ → ℕ} (hval : L.Valid w) (hrep : BlockPoolRep L bp m) (hcv : bp.CoreValid)
     (ht : bp.LiveTail t) : LiveTailInfo L bp m w t := by
-  have hK := hrep.K_eq
-  have hM := hrep.M_eq
-  obtain ⟨b, hb, k, hk1, hk2, htr⟩ := ht
+  have ⟨b, hb, k, hk1, hk2, htr⟩ := ht
   have htf := hcv.tail_fwd b hb k hk1 hk2
   dsimp only at htf
   rw [htr] at htf
-  have htb_p0 := hrep.tbPhysBlk _ htf.2.1 (htf.2.2.2.1.imp And.left (fun h => h.2.1))
-  unfold BlockPoolLayout.rdTbPhysBlk at htb_p0
-  rw [htf.2.2.1] at htb_p0
-  have ht_lt : t < 8 * L.M * L.K := hM ▸ hK ▸ htf.1
-  have hdiv_lt : t / L.K < 8 * L.M := (Nat.div_lt_iff_lt_mul hval.K_pos).mpr ht_lt
-  have hphys_lt : bp.physOfTail t < 2 ^ w := by
-    have hp := hcv.toPhys_lt hb (by
-      unfold BlockPoolState.bktCount
-      omega : bp.q b * bp.K + k < bp.bktCount b)
-    rw [bp.toPhys_tailRing hk1, htr] at hp
-    exact hp.trans (hval.hwEq ▸ hrep.nSide_fits)
-  exact
-    { t_lt := ht_lt
-      b_lt := hM ▸ htf.2.2.2.2.1 ▸ hb
-      rk_lt := hK ▸ htf.2.2.2.2.2 ▸ Nat.mod_lt _ (Nat.mul_pos (by decide) hcv.K_pos)
-      tob := hrep.tailOwnerBkt t ⟨b, hb, k, hk1, hk2, htr⟩
-      tor := hrep.tailOwnerRing t ⟨b, hb, k, hk1, hk2, htr⟩
-      tb := by simpa only [← hK] using htb_p0
-      idx_lt := (BlockPoolLayout.tb_idx_lt hdiv_lt).2
-      p_fit :=
-        (htf.2.1.trans_lt (hcv.bFull_lt_maxBlks (hK ▸ hrep.nSide_lt))).trans hval.fits_maxBlks
-      eff_fit := by
-        unfold Fits
-        simpa only [BlockPoolState.physOfTail, hK] using hphys_lt }
+  have htb_p0 := hrep.tbPhysBlk _ htf.2.1 (htf.2.2.2.1.imp And.left (·.2.1))
+  rw [BlockPoolLayout.rdTbPhysBlk, htf.2.2.1] at htb_p0
+  have ht_lt : t < 8 * L.M * L.K := hrep.M_eq ▸ hrep.K_eq ▸ htf.1
+  exact ⟨ht_lt, hrep.M_eq ▸ htf.2.2.2.2.1 ▸ hb,
+    hrep.K_eq ▸ htf.2.2.2.2.2 ▸ Nat.mod_lt _ (Nat.mul_pos (by decide) hcv.K_pos),
+    hrep.tailOwnerBkt t ht, hrep.tailOwnerRing t ht, by simpa only [← hrep.K_eq] using htb_p0,
+    (BlockPoolLayout.tb_idx_lt ((Nat.div_lt_iff_lt_mul hval.K_pos).mpr ht_lt)).2,
+    (htf.2.1.trans_lt (hcv.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt))).trans hval.fits_maxBlks,
+    by simpa only [Fits, physOfTail, hrep.K_eq] using
+      (show bp.physOfTail t < bp.nSide from by
+        simpa only [bp.toPhys_tailRing hk1, htr] using
+          hcv.toPhys_lt hb (Nat.add_lt_add_left hk2 _)).trans (hval.hwEq ▸ hrep.nSide_fits)⟩
 
 @[local simp] private abbrev swapTailUpd (L : BlockPoolLayout) (g₀ : BlockPoolCell → ℕ)
     (b₁ rk₁ b₂ rk₂ t₁ t₂ : ℕ) : BlockPoolCell → ℕ :=
@@ -139,104 +128,6 @@ private theorem liveTail_coords_aux {w t : ℕ} {L : BlockPoolLayout} {bp : Bloc
     (.tailOwner (2 * t₁)) b₂)
     (.tailOwner (2 * t₁ + 1)) rk₂
 
-private theorem swapTail_tailRing_abs {w t₁ t₂ : ℕ} {L : BlockPoolLayout}
-    {bp : BlockPoolState} {g₀ g : BlockPoolCell → ℕ} (hval : L.Valid w)
-    (hM : bp.M = L.M) (hK : bp.K = L.K) (hcv : bp.CoreValid)
-    (ht₁ : bp.LiveTail t₁) (ht₂ : bp.LiveTail t₂) (hne : t₁ ≠ t₂)
-    (hb₁ : bp.tailOwnerBkt t₁ < L.M) (hrk₁ : bp.tailOwnerRing t₁ < 6 * L.K)
-    (hb₂ : bp.tailOwnerBkt t₂ < L.M) (hrk₂ : bp.tailOwnerRing t₂ < 6 * L.K)
-    (a₀ : BlockPoolAbsRep L bp g₀)
-    (hg : g = swapTailUpd L g₀ (bp.tailOwnerBkt t₁) (bp.tailOwnerRing t₁)
-      (bp.tailOwnerBkt t₂) (bp.tailOwnerRing t₂) t₁ t₂) :
-    let bp' := (bp.swapTailCoords t₁ t₂).1
-    (∀ b < L.M, ∀ k, bp'.actCur b ≤ k → k < bp'.r b →
-      g (.tailRing (b * (6 * L.K) + (bp'.head b + k) % (6 * L.K))) =
-        bp'.tailRing b ((bp'.head b + k) % (6 * L.K))) ∧
-    (∀ i < bp'.freeTbTop, g (.tailRing (6 * L.M * L.K + 2 * i)) = bp'.freeTbStack i) ∧
-    (∀ P ≤ bp'.bFull, (bp'.blkTag P = 0 ∨ bp'.blkTag P = 2) →
-      g (.tailRing (6 * L.M * L.K + 2 * bp'.blkMeta2 P + 1)) =
-        bp'.tbPhysBlk (bp'.blkMeta2 P)) := by
-  have huf := bp.swapTailCoords_unchanged t₁ t₂
-  obtain ⟨_, htr_live, _, _⟩ := hcv.swapTailCoords_coreValid ht₁ ht₂
-  have htr : ∀ ix, g (.tailRing ix) =
-      Function.update (Function.update (fun i => g₀ (.tailRing i))
-        (bp.tailOwnerBkt t₁ * (6 * L.K) + bp.tailOwnerRing t₁) t₂)
-        (bp.tailOwnerBkt t₂ * (6 * L.K) + bp.tailOwnerRing t₂) t₁ ix :=
-    fun _ => by simp [hg]
-  refine ⟨fun b hb k hk1 hk2 => ?_, fun i hi => ?_, fun P hP ht => ?_⟩
-  · rw [huf.r] at hk2
-    rw [BlockPoolState.actCur_of_eq huf.K (congrFun huf.actCode b)] at hk1
-    rw [huf.head, htr, ← hK, htr_live b (hM ▸ hb) k hk1 hk2, Equiv.swap_apply_def]
-    have hrk_lt := Nat.mod_lt (bp.head b + k) (Nat.mul_pos (by decide : 0 < 6) hval.K_pos)
-    have htf := hcv.tail_fwd b (hM ▸ hb) k hk1 hk2
-    by_cases h2 : b = bp.tailOwnerBkt t₂ ∧ (bp.head b + k) % (6 * bp.K) = bp.tailOwnerRing t₂
-    · have heq : bp.tailRing b ((bp.head b + k) % (6 * bp.K)) = t₂ :=
-        h2.2 ▸ h2.1 ▸ hcv.liveTail_owner_ring_eq ht₂
-      rw [heq, h2.2, h2.1, Function.update_self, ite_eq_right hne.symm, ite_eq_left rfl]
-    · rw [Function.update_of_ne (hK ▸ BlockPoolLayout.tailRing_slot_inj hrk_lt hrk₂
-        (not_and_or.mp (hK ▸ h2)))]
-      by_cases h1 : b = bp.tailOwnerBkt t₁ ∧ (bp.head b + k) % (6 * bp.K) = bp.tailOwnerRing t₁
-      · have heq : bp.tailRing b ((bp.head b + k) % (6 * bp.K)) = t₁ :=
-          h1.2 ▸ h1.1 ▸ hcv.liveTail_owner_ring_eq ht₁
-        rw [heq, h1.2, h1.1, Function.update_self, ite_eq_left rfl]
-      · have hne1 : bp.tailRing b ((bp.head b + k) % (6 * bp.K)) ≠ t₁ := fun hs =>
-          h1 ⟨(hs ▸ htf.2.2.2.2.1).symm, (hs ▸ htf.2.2.2.2.2).symm⟩
-        have hne2 : bp.tailRing b ((bp.head b + k) % (6 * bp.K)) ≠ t₂ := fun hs =>
-          h2 ⟨(hs ▸ htf.2.2.2.2.1).symm, (hs ▸ htf.2.2.2.2.2).symm⟩
-        rw [Function.update_of_ne (hK ▸ BlockPoolLayout.tailRing_slot_inj hrk_lt hrk₁
-            (not_and_or.mp (hK ▸ h1))), ite_eq_right hne1, ite_eq_right hne2]
-        simpa only [hK] using a₀.bkt_tailRing b hb k hk1 hk2
-  · rw [htr, huf.freeTbStack]
-    have := BlockPoolLayout.tailRing_slot_ne_tb (i := 2 * i) hb₂ hrk₂
-    have := BlockPoolLayout.tailRing_slot_ne_tb (i := 2 * i) hb₁ hrk₁
-    update_simp using a₀.freeTbStack i (huf.freeTbTop ▸ hi)
-  · rw [htr, huf.blkMeta2, huf.tbPhysBlk]
-    have := Nat.add_assoc .. ▸ BlockPoolLayout.tailRing_slot_ne_tb (i := 2 * bp.blkMeta2 P + 1)
-      hb₂ hrk₂
-    have := Nat.add_assoc .. ▸ BlockPoolLayout.tailRing_slot_ne_tb (i := 2 * bp.blkMeta2 P + 1)
-      hb₁ hrk₁
-    update_simp using a₀.tbPhysBlk P
-      (by simpa only [BlockPoolState.bFull, huf.nSide, huf.K] using hP) (huf.blkTag ▸ ht)
-
-private theorem swapTail_tailOwner_abs {t₁ t₂ : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {g₀ g : BlockPoolCell → ℕ} (hcv : bp.CoreValid) (ht₁ : bp.LiveTail t₁) (ht₂ : bp.LiveTail t₂)
-    (hne : t₁ ≠ t₂) (a₀ : BlockPoolAbsRep L bp g₀)
-    (hg : g = swapTailUpd L g₀ (bp.tailOwnerBkt t₁) (bp.tailOwnerRing t₁)
-      (bp.tailOwnerBkt t₂) (bp.tailOwnerRing t₂) t₁ t₂) :
-    let bp' := (bp.swapTailCoords t₁ t₂).1
-    ∀ x, bp'.LiveTail x →
-      g (.tailOwner (2 * x)) = bp'.tailOwnerBkt x ∧
-      g (.tailOwner (2 * x + 1)) = bp'.tailOwnerRing x := by
-  have huf := bp.swapTailCoords_unchanged t₁ t₂
-  obtain ⟨_, htr_live, hob', hor'⟩ := hcv.swapTailCoords_coreValid ht₁ ht₂
-  have hto : ∀ ix, g (.tailOwner ix) =
-      Function.update (Function.update (Function.update (Function.update
-        (fun i => g₀ (.tailOwner i)) (2 * t₂) (bp.tailOwnerBkt t₁))
-        (2 * t₂ + 1) (bp.tailOwnerRing t₁)) (2 * t₁) (bp.tailOwnerBkt t₂))
-        (2 * t₁ + 1) (bp.tailOwnerRing t₂) ix :=
-    fun _ => by simp [hg]
-  intro bp' x hx
-  rw [hto, hto, hob', hor', Equiv.swap_apply_def]
-  split_ifs with hx1 hx2
-  · subst hx1
-    exact ⟨by update_simp, by update_simp⟩
-  · subst hx2
-    exact ⟨by update_simp, by update_simp⟩
-  · have hx0 : bp.LiveTail x := by
-      obtain ⟨b, hb, k, hk1, hk2, htr_x⟩ := hx
-      rw [huf.M] at hb
-      rw [huf.r] at hk2
-      rw [BlockPoolState.actCur_of_eq huf.K (congrFun huf.actCode b)] at hk1
-      have hr_eq := htr_live b hb k hk1 hk2
-      rw [huf.K, huf.head] at htr_x
-      rw [htr_x, Equiv.swap_apply_def] at hr_eq
-      split_ifs at hr_eq
-      · exact absurd hr_eq hx2
-      · exact absurd hr_eq hx1
-      · exact ⟨b, hb, k, hk1, hk2, hr_eq.symm⟩
-    exact ⟨by update_simp using a₀.tailOwnerBkt x hx0,
-      by update_simp using a₀.tailOwnerRing x hx0⟩
-
 private theorem swapTail_rep_of_abs {w t₁ t₂ : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {s₀ t : Memory.State} (hval : L.Valid w) (hwf₀ : Memory.WellFormed w s₀)
     (hwt : Memory.WellFormed w t) (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid)
@@ -248,39 +139,63 @@ private theorem swapTail_rep_of_abs {w t₁ t₂ : ℕ} {L : BlockPoolLayout} {b
         (bp.tailOwnerBkt t₂) (bp.tailOwnerRing t₂) t₁ t₂) :
     BlockPoolRep L (bp.swapTailCoords t₁ t₂).1 t.mem := by
   have huf := bp.swapTailCoords_unchanged t₁ t₂
-  have hcv' := (hcv.swapTailCoords_coreValid ht₁ ht₂).1
+  obtain ⟨hcv', htr_live, hob', hor'⟩ := hcv.swapTailCoords_coreValid ht₁ ht₂
   have a₀ := hrep.to_absRep hval hwf₀ hcv
-  have htr := swapTail_tailRing_abs hval hrep.M_eq hrep.K_eq hcv ht₁ ht₂ hne
-    hb₁ hrk₁ hb₂ hrk₂ a₀ habs
-  have hto := swapTail_tailOwner_abs hcv ht₁ ht₂ hne a₀ habs
   have hbf : (bp.swapTailCoords t₁ t₂).1.bFull = bp.bFull := congrArg₂ Nat.div huf.nSide huf.K
-  have hunch : ∀ {c : BlockPoolCell}, (∀ i, c ≠ .tailRing i) → (∀ i, c ≠ .tailOwner i) →
-      (L.packedLayout hval).abs t.mem c = (L.packedLayout hval).abs s₀.mem c :=
-    fun h1 h2 => by simp [habs, h1, h2]
-  exact BlockPoolRep.of_absRep hval hwt hcv' (huf.M.trans hrep.M_eq) (huf.K.trans hrep.K_eq)
-    (huf.maxSlabs.trans hrep.maxSlabs_eq) (huf.nSide ▸ hrep.nSide_lt)
-    { hdr := fun j hj => (hunch (by simp) (by simp)).trans ((a₀.hdr j hj).trans (match j, hj with
-          | 0, _ => huf.nSide.symm | 1, _ => huf.unresLen.symm | 2, _ => huf.tbHighWater.symm
-          | 3, _ => huf.freeTbTop.symm | 4, _ => huf.topSwapAct.symm | 5, _ => huf.topSwapSrc.symm
-          | 6, _ => huf.topSwapDst.symm | 7, _ => huf.topSwapCur.symm))
-      bktMeta := fun b hb j hj h4 => (hunch (by simp) (by simp)).trans
-        ((a₀.bktMeta b hb j hj (huf.actCode ▸ h4)).trans (match j, hj with
-          | 0, _ => congrFun huf.q.symm b | 1, _ => congrFun huf.r.symm b
-          | 2, _ => congrFun huf.head.symm b | 3, _ => congrFun huf.actCode.symm b
-          | 4, _ => congrFun huf.actBlk.symm b))
-      bkt_slabOf := fun b hb vp hvp => (hunch (by simp) (by simp)).trans
-        ((a₀.bkt_slabOf b hb vp (huf.q ▸ hvp)).trans (congrFun (congrFun huf.slabOf.symm b) vp))
-      bkt_tailRing := htr.1
-      blkTag := fun P hP => (hunch (by simp) (by simp)).trans
-        ((a₀.blkTag P (hbf ▸ hP)).trans (congrFun huf.blkTag.symm P))
-      blkMeta1 := fun P hP => (hunch (by simp) (by simp)).trans
-        ((a₀.blkMeta1 P (hbf ▸ hP)).trans (congrFun huf.blkMeta1.symm P))
-      blkMeta2 := fun P hP => (hunch (by simp) (by simp)).trans
-        ((a₀.blkMeta2 P (hbf ▸ hP)).trans (congrFun huf.blkMeta2.symm P))
-      unresStack := fun i hi => (hunch (by simp) (by simp)).trans
-        ((a₀.unresStack i (huf.unresLen ▸ hi)).trans (congrFun huf.unresStack.symm i))
-      freeTbStack := htr.2.1, tbPhysBlk := htr.2.2
-      tailOwnerBkt := fun x hx => (hto x hx).1, tailOwnerRing := fun x hx => (hto x hx).2 }
+  have hlive : ∀ x, (bp.swapTailCoords t₁ t₂).1.LiveTail x → x ≠ t₁ → x ≠ t₂ → bp.LiveTail x :=
+    fun x ⟨b, hb, k, hk1, hk2, htr_x⟩ hx1 hx2 => by
+      have hk1' := BlockPoolState.actCur_of_eq huf.K (congrFun huf.actCode b) ▸ hk1
+      have hr_eq := htr_live b (huf.M ▸ hb) k hk1' (huf.r ▸ hk2)
+      rw [huf.K, huf.head] at htr_x
+      rw [htr_x, Equiv.swap_apply_def] at hr_eq
+      exact ⟨b, huf.M ▸ hb, k, hk1', huf.r ▸ hk2, by grind⟩
+  refine BlockPoolRep.of_absRep hval hwt hcv' (huf.M.trans hrep.M_eq) (huf.K.trans hrep.K_eq)
+    (huf.maxSlabs.trans hrep.maxSlabs_eq) (huf.nSide ▸ hrep.nSide_lt) (habs ▸ ?_)
+  refine
+    { hdr := fun j hj => by
+        simpa [hdrVal, huf.nSide, huf.unresLen, huf.tbHighWater, huf.freeTbTop, huf.topSwapAct,
+          huf.topSwapSrc, huf.topSwapDst, huf.topSwapCur] using a₀.hdr j hj
+      bktMeta := fun b hb j hj h4 => by
+        simpa [bktMetaVal, huf.q, huf.r, huf.head, huf.actCode, huf.actBlk] using
+          a₀.bktMeta b hb j hj (huf.actCode ▸ h4)
+      bkt_slabOf := fun b hb vp hvp => by
+        simpa [huf.slabOf] using a₀.bkt_slabOf b hb vp (huf.q ▸ hvp)
+      bkt_tailRing := fun b hb k hk1 hk2 => by
+        have hrk_lt := Nat.mod_lt (bp.head b + k) (Nat.mul_pos (by decide : 0 < 6) hval.K_pos)
+        have hk1' := actCur_of_eq huf.K (congrFun huf.actCode b) ▸ hk1
+        have := hcv.tail_fwd b (hrep.M_eq ▸ hb) k hk1' (huf.r ▸ hk2)
+        have := And.intro (hcv.liveTail_owner_ring_eq ht₁) (hcv.liveTail_owner_ring_eq ht₂)
+        have := fun h => tailRing_slot_inj (b₁ := b) (b₂ := bp.tailOwnerBkt t₁) hrk_lt hrk₁ h
+        have := fun h => tailRing_slot_inj (b₁ := b) (b₂ := bp.tailOwnerBkt t₂) hrk_lt hrk₂ h
+        have := a₀.bkt_tailRing b hb k hk1' (huf.r ▸ hk2)
+        rw [huf.head, ← hrep.K_eq, htr_live b (hrep.M_eq ▸ hb) k hk1' (huf.r ▸ hk2),
+          Equiv.swap_apply_def]
+        dsimp only [swapTailUpd]
+        simp only [update_apply]
+        grind [hrep.K_eq]
+      blkTag := fun P hP => by simpa [huf.blkTag] using a₀.blkTag P (hbf ▸ hP)
+      blkMeta1 := fun P hP => by simpa [huf.blkMeta1] using a₀.blkMeta1 P (hbf ▸ hP)
+      blkMeta2 := fun P hP => by simpa [huf.blkMeta2] using a₀.blkMeta2 P (hbf ▸ hP)
+      unresStack := fun i hi => by simpa [huf.unresStack] using a₀.unresStack i (huf.unresLen ▸ hi)
+      freeTbStack := fun i hi => by
+        simpa [huf.freeTbStack, tailRing_slot_ne_tb (i := 2 * i) hb₁ hrk₁,
+          tailRing_slot_ne_tb (i := 2 * i) hb₂ hrk₂] using a₀.freeTbStack i (huf.freeTbTop ▸ hi)
+      tbPhysBlk := fun P hP ht => by
+        simpa [huf.blkMeta2, huf.tbPhysBlk, Nat.add_assoc,
+          tailRing_slot_ne_tb (i := 2 * bp.blkMeta2 P + 1) hb₁ hrk₁,
+          tailRing_slot_ne_tb (i := 2 * bp.blkMeta2 P + 1) hb₂ hrk₂] using
+          a₀.tbPhysBlk P (hbf ▸ hP) (huf.blkTag ▸ ht)
+      tailOwnerBkt := ?_, tailOwnerRing := ?_ }
+  all_goals
+    intro x hx
+    have := fun h1 h2 =>
+      And.intro (a₀.tailOwnerBkt x (hlive x hx h1 h2)) (a₀.tailOwnerRing x (hlive x hx h1 h2))
+    try rw [hob']
+    try rw [hor']
+    rw [Equiv.swap_apply_def]
+    dsimp only [swapTailUpd]
+    simp only [update_apply]
+    grind
 
 private theorem swapTailRead_ft {w t₁ t₂ : ℕ} {L : BlockPoolLayout}
     {bp : BlockPoolState} {s₀ : Memory.State} (hval : L.Valid w)
@@ -289,22 +204,19 @@ private theorem swapTailRead_ft {w t₁ t₂ : ℕ} {L : BlockPoolLayout}
     Memory.FramedTriple w s₀ (swapTailReadProg (L, (t₁, t₂))) 20 ∅ fun r t =>
       r = (bp.tailOwnerBkt t₁, (bp.tailOwnerRing t₁, (bp.tailOwnerBkt t₂, (bp.tailOwnerRing t₂,
         (bp.physOfTail t₁, bp.physOfTail t₂))))) ∧ t = s₀ := by
-  have hK := hrep.K_eq
   obtain ⟨ht1, _, _, htob1, htor1, htb1, hidx1, _, _⟩ := liveTail_coords_aux hval hrep hcv ht₁
   obtain ⟨ht2, _, _, htob2, htor2, htb2, hidx2, _, _⟩ := liveTail_coords_aux hval hrep hcv ht₂
-  have hb_tr := (BlockPoolLayout.inFrontier_bounds hfr).2.2.2.1
-  have h_16 : 16 * L.M * L.K = 2 * (8 * L.M * L.K) := by ring
-  have r1 := htob1 ▸ ft_rdTailOwner hval hfr (by omega : 2 * t₁ < 16 * L.M * L.K)
-  have r2 := htor1 ▸ ft_rdTailOwner hval hfr (by omega : 2 * t₁ + 1 < 16 * L.M * L.K)
-  have r3 := htob2 ▸ ft_rdTailOwner hval hfr (by omega : 2 * t₂ < 16 * L.M * L.K)
-  have r4 := htor2 ▸ ft_rdTailOwner hval hfr (by omega : 2 * t₂ + 1 < 16 * L.M * L.K)
-  have r5 := htb1 ▸ ft_rdPacked hval hb_tr hidx1
-  have r6 := htb2 ▸ ft_rdPacked hval hb_tr hidx2
+  have r1 := htob1 ▸ ft_rdTailOwner hval hfr (BlockPoolLayout.tailOwner_idx_lt ht1).1
+  have r2 := htor1 ▸ ft_rdTailOwner hval hfr (BlockPoolLayout.tailOwner_idx_lt ht1).2
+  have r3 := htob2 ▸ ft_rdTailOwner hval hfr (BlockPoolLayout.tailOwner_idx_lt ht2).1
+  have r4 := htor2 ▸ ft_rdTailOwner hval hfr (BlockPoolLayout.tailOwner_idx_lt ht2).2
+  have r5 := htb1 ▸ ft_rdTailRing hval hfr hidx1
+  have r6 := htb2 ▸ ft_rdTailRing hval hfr hidx2
   have he1 := effBlkProg_framedTriple (w := w) hfr hrep (bp.tbPhysBlk (t₁ / bp.K)) (t₁ % L.K)
   have he2 := effBlkProg_framedTriple (w := w) hfr hrep (bp.tbPhysBlk (t₂ / bp.K)) (t₂ % L.K)
   unfold swapTailReadProg
   framed_triple
-  exact ⟨by simp only [BlockPoolState.physOfTail, ← hK], rfl⟩
+  exact ⟨by simp only [BlockPoolState.physOfTail, ← hrep.K_eq], rfl⟩
 
 /-- `FramedTriple` specification for `swapTailCoordsProg` (`cost ≤ 44`). -/
 theorem swapTailCoordsProg_framedTriple {w t₁ t₂ : ℕ} {L : BlockPoolLayout}
@@ -348,20 +260,21 @@ private theorem realizesBounded_swapTailRead :
     obtain ⟨bp, hval, hfr, hrep, hcv, ht₁, ht₂⟩ := h
     obtain ⟨ht1, _, _, _, _, htb1, hidx1, hp1, heff1⟩ := liveTail_coords_aux hval hrep hcv ht₁
     obtain ⟨ht2, _, _, _, _, htb2, hidx2, hp2, heff2⟩ := liveTail_coords_aux hval hrep hcv ht₂
+    have := BlockPoolLayout.tailOwner_idx_lt ht1
+    have := BlockPoolLayout.tailOwner_idx_lt ht2
+    have := hval.realize_bounds
+    have := Nat.mod_lt t₁ hval.K_pos
+    have := Nat.mod_lt t₂ hval.K_pos
+    have := Nat.div_le_self t₁ L.K
+    have := Nat.div_le_self t₂ L.K
+    have := Nat.le_mul_of_pos_right (bp.effBlk (bp.tbPhysBlk (t₁ / bp.K)) (t₁ % L.K)) hval.K_pos
+    have := Nat.le_mul_of_pos_right (bp.effBlk (bp.tbPhysBlk (t₂ / bp.K)) (t₂ % L.K)) hval.K_pos
     simp only [client_simps, clientResult_effBlkProg hrep, htb1, htb2] at *
-  all_goals first
+    first
     | exact hval | exact hidx1 | exact hidx2 | exact heff1 | exact heff2
     | exact ⟨hval, hfr, hp1, (Nat.mod_lt _ hval.K_pos).trans hval.fits_K⟩
     | exact ⟨hval, hfr, hp2, (Nat.mod_lt _ hval.K_pos).trans hval.fits_K⟩
-    | (have := hval.realize_bounds
-       have : 8 * L.M * L.K * 2 = 16 * L.M * L.K := by ring
-       have := Nat.mod_lt t₁ hval.K_pos
-       have := Nat.mod_lt t₂ hval.K_pos
-       have := Nat.div_le_self t₁ L.K
-       have := Nat.div_le_self t₂ L.K
-       have := Nat.le_mul_of_pos_right (bp.effBlk (bp.tbPhysBlk (t₁ / bp.K)) (t₁ % L.K)) hval.K_pos
-       have := Nat.le_mul_of_pos_right (bp.effBlk (bp.tbPhysBlk (t₂ / bp.K)) (t₂ % L.K)) hval.K_pos
-       first | fits | omega)
+    | fits | omega
 
 /-- Bounded realization for `swapTailCoordsProg`. -/
 theorem realizesBounded_swapTailCoords :
@@ -411,30 +324,23 @@ theorem unresRemoveAtProg_framedTriple_abs {w idx : ℕ} {L : BlockPoolLayout}
     Memory.FramedTriple w s₀ (unresRemoveAtProg (L, idx)) 14 (L.hdrReg ∪ L.blkReg)
       (AbsPost L hval s₀
         (if idx < lastIdx then Function.update g₂ (.blk (4 * P_last + 1)) idx else g₂)) := by
-  have hpb := ptr_bounds hval
-  have hb_hdr := (BlockPoolLayout.inFrontier_bounds hfr).1
-  set lastIdx := s₀.mem (L.hdrBase + 1) - 1
-  have hfit_last : Fits w lastIdx := lt_trans (by omega : lastIdx < L.maxBlks) hval.fits_maxBlks
-  have r1 := ft_rdBlk hval hfr (by omega : 4 * lastIdx + 3 < 4 * L.maxBlks)
+  have hb_hdr := (inFrontier_bounds hfr).1
+  unfold rdUnresStack at hPl
   unfold unresRemoveAtProg
   framed_triple_step
-  refine Memory.FramedTriple.call_eq (c₂ := 11) r1 (Set.empty_subset _) ?_
-  refine (ft_abs_wr (c₂ := 8) (ft_wrHdr_abs hval hwf hfr (j := 1) (by decide) hfit_last) rfl
-    Set.subset_union_left Set.Subset.rfl fun _ f₁ hw₁ g₁ =>
-    ft_abs_wr (c₂ := 4) (ft_wrBlk_abs hval hw₁ (f₁ ▸ hfr) (by omega : 4 * idx + 3 < 4 * L.maxBlks)
-        (hPl.trans_le hpb.2.2.2.2.2.2.1)) g₁ Set.subset_union_right Set.Subset.rfl
-      fun _ f₂ hw₂ g₂ =>
-      Memory.FramedTriple.ite
-        (fun hlt => by
-          rw [ite_eq_left hlt]
-          exact (ft_wr_on (ft_wrBlk_abs hval hw₂ (f₂ ▸ f₁ ▸ hfr)
-            (by omega : 4 * L.rdUnresStack s₀.mem lastIdx + 1 < 4 * L.maxBlks)
-            ((hidx.trans_le hu_le).trans_le hpb.2.2.2.2.2.2.1)) g₂).frame_mono
-            Set.subset_union_right)
-        (fun hnl => by
-          rw [ite_eq_right hnl]
-          exact (Memory.FramedTriple.pure ⟨rfl, rfl, hw₂, g₂⟩).mono (Nat.zero_le _)
-            fun _ _ h => h)).mono (by decide) fun _ _ h => h
+  refine FramedTriple.call_eq (c₂ := 11) (ft_rdBlk hval hfr (by omega)) (Set.empty_subset _)
+    ((ft_abs_wr (c₂ := 8) (ft_wrHdr_abs hval hwf hfr (j := 1) (by decide)
+        (lt_trans (by omega) hval.fits_maxBlks)) rfl Set.subset_union_left .rfl fun _ f₁ hw₁ g₁ =>
+      ft_abs_wr (c₂ := 4) (ft_wrBlk_abs hval hw₁ (f₁ ▸ hfr) (by omega)
+          (hPl.trans_le (ptr_bounds hval).2.2.2.2.2.2.1)) g₁ Set.subset_union_right .rfl
+        fun _ f₂ hw₂ g₂ =>
+        FramedTriple.ite
+          (fun hlt => (ite_eq_left hlt).symm ▸ (ft_wr_on (ft_wrBlk_abs hval hw₂ (f₂ ▸ f₁ ▸ hfr)
+            (by omega) ((hidx.trans_le hu_le).trans_le (ptr_bounds hval).2.2.2.2.2.2.1))
+            g₂).frame_mono Set.subset_union_right)
+          (fun hnl => (ite_eq_right hnl).symm ▸
+            (FramedTriple.pure ⟨rfl, rfl, hw₂, g₂⟩).mono (Nat.zero_le _) fun _ _ => id)).mono
+      (by decide) fun _ _ => id)
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `unresRemoveAtProg`. -/
 theorem realizesBounded_unresRemoveAt :
@@ -469,16 +375,15 @@ theorem freeTbProg_framedTriple_abs {w tb : ℕ} {L : BlockPoolLayout} {s₀ : M
         (Function.update (Function.update ((L.packedLayout hval).abs s₀.mem)
           (.tailRing (6 * L.M * L.K + 2 * ft)) tb) (.hdr 3) (ft + 1))) := by
   have hb_hdr := (BlockPoolLayout.inFrontier_bounds hfr).1
-  have hft_fit : Fits w (s₀.mem (L.hdrBase + 3) + 1) :=
-    Nat.lt_of_le_of_lt
-      (Nat.le_trans hft (hval.arith_bounds.2.2.2.1.trans hval.arith_bounds.2.2.2.2.1))
-      hval.fit_tailOwner
   unfold freeTbProg
   refine Memory.FramedTriple.read_bind (c := 5) (by omega) ?_
   exact ft_abs_wr (ft_wrTailRing_abs hval hwf hfr (BlockPoolLayout.tb_idx_lt hft).1
       (htb.trans_le (ptr_bounds hval).2.2.2.1)) rfl Set.subset_union_right Set.subset_union_left
     fun _ f₁ hw₁ g₁ =>
-    ft_wr_on (ft_wrHdr_abs hval hw₁ (f₁ ▸ hfr) (j := 3) (by decide) hft_fit) g₁
+    ft_wr_on (ft_wrHdr_abs hval hw₁ (f₁ ▸ hfr) (j := 3) (by decide)
+      (by
+        have := hval.realize_bounds
+        fits)) g₁
 
 /-- `FramedTriple` specification for `freeTbProg` (`cost ≤ 6`). -/
 theorem freeTbProg_framedTriple {w tb : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
@@ -493,25 +398,20 @@ theorem freeTbProg_framedTriple {w tb : ℕ} {L : BlockPoolLayout} {s₀ : Memor
       (∀ i < 8 * L.M, i ≠ ft → L.rdFreeTbStack t.mem i = L.rdFreeTbStack s₀.mem i) ∧
       (∀ b < L.M, ∀ rk < 6 * L.K, L.rdTailRing t.mem b rk = L.rdTailRing s₀.mem b rk) ∧
       (∀ tb' < 8 * L.M, L.rdTbPhysBlk t.mem tb' = L.rdTbPhysBlk s₀.mem tb') :=
-  (freeTbProg_framedTriple_abs hval hwf hfr htb hft).mono le_rfl
-    fun _ t ⟨hr, fr, hwt, habs⟩ => by
-      have htr : ∀ {ix}, ix < L.tailRingCap → ix ≠ 6 * L.M * L.K + 2 * s₀.mem (L.hdrBase + 3) →
-          readPacked L.tailRingBase L.ptrBits L.w t.mem ix =
-            readPacked L.tailRingBase L.ptrBits L.w s₀.mem ix := fun hix hne => by
-        rw [← L.abs_tailRing hval hix, habs]
-        simp [hne, L.abs_tailRing hval hix]
-      refine ⟨hr, fr, hwt,
-        L.hdr_eq_of_abs hval hwt (by decide) (by rw [habs, Function.update_self]),
-        fun j hj hne => L.hdr_eq_of_abs hval hwt hj (by
-          simp [habs, hne, L.abs_hdr hval hj (hval.hwEq ▸ hwf.mem_fits _)]),
-        by
-          rw [BlockPoolLayout.rdFreeTbStack,
-            ← L.abs_tailRing hval (BlockPoolLayout.tb_idx_lt hft).1, habs]
-          simp,
-        fun i hi _ => htr (BlockPoolLayout.tb_idx_lt hi).1 (by omega),
-        fun b hb rk hrk => htr (BlockPoolLayout.tailRing_idx_lt hb hrk)
-          (BlockPoolLayout.tailRing_slot_ne_tb hb hrk).symm,
-        fun tb' htb' => htr (BlockPoolLayout.tb_idx_lt htb').2 (by omega)⟩
+  (freeTbProg_framedTriple_abs hval hwf hfr htb hft).mono le_rfl fun _ t ⟨hr, fr, hwt, habs⟩ =>
+    let htr {ix} (hix : ix < L.tailRingCap)
+        (hne : ix ≠ 6 * L.M * L.K + 2 * s₀.mem (L.hdrBase + 3)) :
+        readPacked L.tailRingBase L.ptrBits L.w t.mem ix =
+          readPacked L.tailRingBase L.ptrBits L.w s₀.mem ix :=
+      (L.abs_tailRing (m := t.mem) hval hix).symm.trans
+        (by simp [habs, hne, L.abs_tailRing (m := s₀.mem) hval hix])
+    ⟨hr, fr, hwt, L.hdr_eq_of_abs hval hwt (by decide) (by rw [habs, update_self]),
+      fun j hj hne => L.hdr_eq_of_abs hval hwt hj
+        (by simp [habs, hne, L.abs_hdr hval hj (hval.hwEq ▸ hwf.mem_fits _)]),
+      (L.abs_tailRing (m := t.mem) hval (tb_idx_lt hft).1).symm.trans (by simp [habs]),
+      fun i hi _ => htr (tb_idx_lt hi).1 (by omega),
+      fun b hb rk hrk => htr (tailRing_idx_lt hb hrk) (tailRing_slot_ne_tb hb hrk).symm,
+      fun tb' htb' => htr (tb_idx_lt htb').2 (by omega)⟩
 
 /-- Bounded realization for `freeTbProg`. -/
 theorem realizesBounded_freeTb :
@@ -572,87 +472,35 @@ private theorem popEnd_live_facts {w b : ℕ} {L : BlockPoolLayout} {bp : BlockP
     bp.bktCount b ≤ bp.nSide ∧
     b * (6 * L.K) + (bp.head b + (bp.r b - 1)) % (6 * L.K) < L.tailRingCap ∧
     L.rdTailRing m b ((bp.head b + (bp.r b - 1)) % (6 * L.K)) = bp.popEndCoord b := by
-  have hcv := hbal.core
-  have hK := hrep.K_eq
-  have hb_bp : b < bp.M := hrep.M_eq ▸ hb
-  obtain ⟨hr_pos, hcur_le⟩ := (hbal.hyst b hb_bp).pos_r_and_actCur_lt hcnt
+  obtain ⟨hr_pos, hcur_le⟩ := (hbal.hyst b (hrep.M_eq ▸ hb)).pos_r_and_actCur_lt hcnt
   have hrm1 : bp.r b - 1 < bp.r b := Nat.sub_lt hr_pos Nat.one_pos
-  have hlive : bp.LiveTail (bp.popEndCoord b) := ⟨b, hb_bp, bp.r b - 1, hcur_le, hrm1, rfl⟩
-  have hbc_le := hrep.bktCount_le_nSide hcv hb
-  have hn_pos : 0 < bp.nSide := lt_of_lt_of_le hcnt hbc_le
-  have hrk := BlockPoolLayout.tailRing_idx_lt hb
-    (rk := (bp.head b + (bp.r b - 1)) % (6 * L.K))
-    (Nat.mod_lt _ (Nat.mul_pos (by decide) hval.K_pos))
-  have htr := hrep.bkt_tailRing b hb (bp.r b - 1) hcur_le hrm1
-  refine ⟨hr_pos, hcur_le, hlive, hn_pos, hbc_le, hrk, ?_⟩
-  simpa only [BlockPoolState.popEndCoord, hK] using htr
-
-private theorem popTop_read_aux {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {m : ℕ → ℕ} (hval : L.Valid w) (hrep : BlockPoolRep L bp m) (hbal : bp.Balanced)
-    (hn : 0 < bp.nSide) :
-    (0 < bp.rem → 4 * bp.bFull + 2 < 4 * L.maxBlks ∧ Fits w (4 * bp.bFull + 2) ∧
-      readPacked L.blkBase L.ptrBits L.w m (4 * bp.bFull + 2) = bp.blkMeta2 bp.bFull ∧
-      bp.blkMeta2 bp.bFull * L.K + (bp.rem - 1) < 2 ^ w ∧
-      Fits w (bp.blkMeta2 bp.bFull)) ∧
-    (bp.rem = 0 → 1 ≤ bp.bFull ∧ 4 * (bp.bFull - 1) + 2 < 4 * L.maxBlks ∧
-      Fits w (4 * (bp.bFull - 1) + 2) ∧
-      readPacked L.blkBase L.ptrBits L.w m (4 * (bp.bFull - 1) + 2) = bp.blkMeta2 (bp.bFull - 1) ∧
-      bp.blkMeta2 (bp.bFull - 1) * L.K + (L.K - 1) < 2 ^ w ∧
-      Fits w (bp.blkMeta2 (bp.bFull - 1))) := by
-  have hK := hrep.K_eq
-  have hcv := hbal.core
-  have hbf_lt : bp.bFull < L.maxBlks := hcv.bFull_lt_maxBlks (hK ▸ hrep.nSide_lt)
-  have mk : ∀ P off, P ≤ bp.bFull → (bp.blkTag P = 0 ∨ bp.blkTag P = 2) → off < bp.K →
-      4 * P + 2 < 4 * L.maxBlks ∧ Fits w (4 * P + 2) ∧
-      readPacked L.blkBase L.ptrBits L.w m (4 * P + 2) = bp.blkMeta2 P ∧
-      bp.blkMeta2 P * L.K + off < 2 ^ w ∧ Fits w (bp.blkMeta2 P) := fun P off hP ht hoff => by
-    have hm2 : readPacked L.blkBase L.ptrBits L.w m (4 * P + 2) = bp.blkMeta2 P :=
-      hrep.blkMeta2 P hP
-    have htb_lt := (hcv.tbAlloc.tb_fwd P hP ht).1.trans_le hcv.tbAlloc.tbHighWater_le_max
-    have h_le : bp.blkMeta2 P * bp.K + off < 8 * bp.M * bp.K := by
-      rw [Nat.mul_comm (bp.blkMeta2 P)]
-      exact Nat.mul_add_lt_mul_of_lt_of_lt htb_lt hoff
-    have h8_16 : 8 * bp.M * bp.K ≤ 16 * L.M * L.K := by
-      rw [hrep.M_eq, hK]
-      exact Nat.mul_le_mul_right L.K (by omega)
-    exact ⟨by omega, (by omega : 4 * P + 2 < 4 * L.maxBlks).trans hval.hfitBlk, hm2, by
-      rw [← hK]
-      exact (h_le.trans_le h8_16).trans (hval.hwEq ▸ hval.fit_tailOwner),
-      hm2 ▸ hval.fits_readPacked_ptr⟩
-  refine ⟨fun _ => mk _ _ le_rfl (Or.inl hcv.blkTag_top)
-      (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.mod_lt bp.nSide hcv.K_pos)),
-    fun hr0 => ?_⟩
-  have htop := hbal.rem_zero_top_block hn hr0
-  exact ⟨htop.1, hK ▸ mk _ _ (Nat.sub_le ..) (Or.inl htop.2.1) (Nat.sub_lt hcv.K_pos Nat.one_pos)⟩
+  have hbc_le := hrep.bktCount_le_nSide hbal.core hb
+  exact ⟨hr_pos, hcur_le, ⟨b, hrep.M_eq ▸ hb, bp.r b - 1, hcur_le, hrm1, rfl⟩,
+    lt_of_lt_of_le hcnt hbc_le, hbc_le,
+    BlockPoolLayout.tailRing_idx_lt hb (Nat.mod_lt _ (Nat.mul_pos (by decide) hval.K_pos)),
+    by simpa only [BlockPoolState.popEndCoord, hrep.K_eq] using
+      hrep.bkt_tailRing b hb (bp.r b - 1) hcur_le hrm1⟩
 
 private theorem prepPop_read_t2_ft {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {s₀ : Memory.State} (hval : L.Valid w) (hfr : L.inFrontier s₀.frontier)
-    (hrep : BlockPoolRep L bp s₀.mem) (hbal : bp.Balanced) (hn : 0 < bp.nSide) :
+    (hrep : BlockPoolRep L bp s₀.mem) (hbal : bp.Balanced) :
     Memory.FramedTriple w s₀ (prepPopT2Prog (L, bp.nSide)) 2 ∅ fun r t =>
       r = bp.popTopCoord ∧ t = s₀ := by
-  have hK := hrep.K_eq
-  have hax := popTop_read_aux hval hrep hbal hn
-  have hbf_eq : bp.nSide / L.K = bp.bFull := by rw [← hK, BlockPoolState.bFull]
+  have hbf_lt : bp.bFull < L.maxBlks := hbal.core.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt)
   unfold prepPopT2Prog
   dsimp only
-  rw [hbf_eq]
+  rw [show bp.nSide / L.K = bp.bFull from hrep.K_eq ▸ rfl]
   by_cases hr : 0 < bp.nSide % L.K
-  · have hr' : 0 < bp.rem := by simpa only [BlockPoolState.rem, hK] using hr
-    obtain ⟨hlt, _, hrd, _, _⟩ := hax.1 hr'
-    have hft := hrd ▸ ft_rdBlk hval hfr hlt
+  · have hft := (show readPacked L.blkBase L.ptrBits L.w s₀.mem (4 * bp.bFull + 2) = _ from
+      hrep.blkMeta2 bp.bFull le_rfl) ▸ ft_rdBlk hval hfr (by omega)
     framed_triple [hr]
-    refine ⟨?_, rfl⟩
-    unfold BlockPoolState.popTopCoord BlockPoolState.rem
-    rw [ite_eq_left (hK ▸ hr), hK]
-  · have hr0 : bp.rem = 0 := by
-      have : bp.rem = bp.nSide % L.K := by rw [BlockPoolState.rem, hK]
-      omega
-    obtain ⟨_, hlt, _, hrd, _, _⟩ := hax.2 hr0
-    have hft := hrd ▸ ft_rdBlk hval hfr hlt
+    exact ⟨by simp only [BlockPoolState.popTopCoord, BlockPoolState.rem, hrep.K_eq, hr, ↓reduceIte],
+      rfl⟩
+  · have hft := (show readPacked L.blkBase L.ptrBits L.w s₀.mem (4 * (bp.bFull - 1) + 2) = _ from
+      hrep.blkMeta2 (bp.bFull - 1) (Nat.sub_le ..)) ▸ ft_rdBlk hval hfr (by omega)
     framed_triple [hr]
-    refine ⟨?_, rfl⟩
-    unfold BlockPoolState.popTopCoord BlockPoolState.rem
-    rw [ite_eq_right (hK ▸ hr), hK]
+    exact ⟨by simp only [BlockPoolState.popTopCoord, BlockPoolState.rem, hrep.K_eq, hr, ↓reduceIte],
+      rfl⟩
 
 /-- Framed correctness-and-cost triple for `prepPopBktBackMetaProg` (`cost ≤ 56`). -/
 theorem prepPopBktBackMetaProg_framedTriple {w b : ℕ} {L : BlockPoolLayout}
@@ -663,26 +511,25 @@ theorem prepPopBktBackMetaProg_framedTriple {w b : ℕ} {L : BlockPoolLayout}
       r = encOptSwap (bp.prepPopBktBack b).2 ∧ t.frontier = s₀.frontier ∧
       Memory.WellFormed w t ∧ BlockPoolRep L (bp.prepPopBktBack b).1 t.mem ∧
       L.BktMetaOtherFrame s₀.mem t.mem := by
-  have hd := hval.disj_pairs
   have hpe := popEnd_live_facts hval hrep hbal hb hcnt
   have hpt := hbal.popTopCoord_live_and_phys hpe.2.2.2.1
   have hb_hdr := (BlockPoolLayout.inFrontier_bounds hfr).1
-  have hrd1 := (hrep.bkt_r b hb) ▸ ft_rdBktMeta hval hfr
-    (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 1) (by omega))
-  have hrd2 := (hrep.bkt_head b hb) ▸ ft_rdBktMeta hval hfr
-    (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 2) (by omega))
+  have hrd1 := hrep.bkt_r b hb ▸
+    ft_rdBktMeta hval hfr (BlockPoolLayout.bktMeta_idx_lt hval hb (by decide))
+  have hrd2 := hrep.bkt_head b hb ▸
+    ft_rdBktMeta hval hfr (BlockPoolLayout.bktMeta_idx_lt hval hb (by decide))
   have htr_e : readPacked L.tailRingBase L.ptrBits L.w s₀.mem
       (b * (6 * L.K) + (bp.head b + (bp.r b - 1)) % (6 * L.K)) = bp.popEndCoord b :=
     hpe.2.2.2.2.2.2
   have hrd3 := htr_e ▸ ft_rdTailRing hval hfr hpe.2.2.2.2.2.1
-  have ht2 := prepPop_read_t2_ft hval hfr hrep hbal hpe.2.2.2.1
+  have ht2 := prepPop_read_t2_ft hval hfr hrep hbal
   obtain ⟨_, _, -, -, hsw, hm, h1, h2, h3, h4⟩ :=
     (swapTailCoordsProg_framedTriple hval hwf hfr hrep hbal.core hpe.2.2.1 hpt.1).exists_eq
   unfold prepPopBktBackMetaProg
   framed_triple [hrep.hdr_nSide]
   · exact Set.union_subset L.reg_sub_fp.2.2.2.1 L.reg_sub_fp.2.2.2.2.2
   · exact ⟨h1, h2, h3, h4, BlockPoolLayout.BktMetaOtherFrame.of_modifies_disj hval hfr
-      (Disjoint.union_left hd.2.1.2.1.symm hd.2.1.2.2.2.symm) hm⟩
+      (Disjoint.union_left hval.disj_pairs.2.1.2.1.symm hval.disj_pairs.2.1.2.2.2.symm) hm⟩
 
 private theorem realizesBounded_prepPopT2 :
     RealizesBounded .exact prepPopT2Prog
@@ -694,23 +541,23 @@ private theorem realizesBounded_prepPopT2 :
   all_goals
     obtain ⟨bp, hval, hfr, hrep, hbal, rfl, hn_pos⟩ := h
     have hK := hrep.K_eq
-    have hax := popTop_read_aux hval hrep hbal hn_pos
-    have hbf_eq : bp.nSide / L.K = bp.bFull := by rw [← hK, BlockPoolState.bFull]
-    have : Fits w bp.nSide := hval.hwEq ▸ hrep.nSide_fits
-    have := hval.bounds_for_omega
-    simp only [client_simps, hbf_eq] at *
-  all_goals first
-    | exact hval | exact hval.K_pos.ne' | fits | omega
-    | (obtain ⟨hlt, _, hrd, hlt_w, _⟩ := hax.1 (by simpa only [BlockPoolState.rem, hK] using hc)
-       rw [BlockPoolState.rem, hK] at hlt_w
-       rw [hrd] at *
-       first | fits | omega)
-    | (have hr0 : bp.rem = 0 := by
-         rw [BlockPoolState.rem, hK]
-         omega
-       obtain ⟨_, hlt, _, hrd, hlt_w, _⟩ := hax.2 hr0
-       rw [hrd] at *
-       first | fits | omega)
+    have hbf_eq : bp.nSide / L.K = bp.bFull := hK ▸ rfl
+    have hm1 : readPacked L.blkBase L.ptrBits L.w s.mem (4 * bp.bFull + 2) = bp.blkMeta2 bp.bFull :=
+      hrep.blkMeta2 bp.bFull le_rfl
+    have hm2 : readPacked L.blkBase L.ptrBits L.w s.mem (4 * (bp.bFull - 1) + 2) =
+        bp.blkMeta2 (bp.bFull - 1) := hrep.blkMeta2 (bp.bFull - 1) (Nat.sub_le ..)
+    have htop : bp.popTopCoord < 8 * L.M * L.K :=
+      hrep.M_eq ▸ hK ▸ hbal.core.liveTail_lt (hbal.popTopCoord_live_and_phys hn_pos).1
+    unfold BlockPoolState.popTopCoord BlockPoolState.rem at htop
+    rw [hK] at htop
+    have := hval.realize_bounds
+    have := hbal.core.bFull_lt_maxBlks (hK ▸ hrep.nSide_lt)
+    have := hval.hwEq ▸ hrep.nSide_fits
+    have := Nat.mod_lt bp.nSide hval.K_pos
+    try have := (hbal.rem_zero_top_block hn_pos
+      (Nat.eq_zero_of_not_pos ((hK ▸ rfl : bp.nSide % L.K = bp.rem) ▸ ‹_›))).1
+    simp only [client_simps, hbf_eq, hm1, hm2] at *
+    split_ifs at htop <;> first | exact hval | exact hval.K_pos.ne' | fits | omega
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `prepPopBktBackMetaProg`. -/
 theorem realizesBounded_prepPopBktBackMeta :
@@ -727,26 +574,25 @@ theorem realizesBounded_prepPopBktBackMeta :
     have hpe_r : readPacked L.tailRingBase L.ptrBits L.w s.mem (b * (6 * L.K) +
         (bp.head b + (bp.r b - 1)) % (6 * L.K)) = bp.popEndCoord b := hpe.2.2.2.2.2.2
     obtain ⟨ht2_res, ht2_st⟩ :=
-      (framedTriple_iff_realization.mp (prepPop_read_t2_ft hval hfr hrep hbal hpe.2.2.2.1)).2.2.2
+      (framedTriple_iff_realization.mp (prepPop_read_t2_ft hval hfr hrep hbal)).2.2.2
+    have := (BlockPoolLayout.inFrontier_bounds hfr).1
+    have := hval.realize_bounds
+    have := hK.symm ▸ (hbal.core.bkt_bounds b (hrep.M_eq ▸ hb)).2.1
+    have := hK.symm ▸ (hbal.core.bkt_bounds b (hrep.M_eq ▸ hb)).2.2.1
+    have := hpe.1
+    have := hpe.2.2.2.2.2.1
+    have : Fits w bp.nSide := hval.hwEq ▸ hrep.nSide_fits
     simp only [client_simps, hrep.hdr_nSide₀, ht2_st, ht2_res, hrep.bkt_r b hb, hrep.bkt_head b hb,
       hpe_r] at *
-  all_goals first
-    | exact hval | exact hval.fits_6K | exact (Nat.mul_ne_zero (by decide) hval.K_pos.ne')
+    first
+    | exact hval | exact hpe.2.2.2.2.2.1.trans hval.fits_tailRingCap
+    | exact (Nat.mul_ne_zero (by decide) hval.K_pos.ne')
     | exact BlockPoolLayout.bktMeta_idx_lt hval hb (by omega)
     | exact BlockPoolLayout.bktMeta_idx_fit hval hb (by omega)
-    | exact hpe.2.2.2.2.2.1 | exact hpe.2.2.2.2.2.1.trans hval.fits_tailRingCap
     | exact ⟨bp, hval, hfr, hrep, hbal, rfl, hpe.2.2.2.1⟩
     | exact ⟨bp, hval, hfr, hrep, hbal.core, hpe.2.2.1,
         (hbal.popTopCoord_live_and_phys hpe.2.2.2.1).1⟩
-    | (have := (BlockPoolLayout.inFrontier_bounds hfr).1
-       have := hval.realize_bounds
-       have := hK.symm ▸ (hbal.core.bkt_bounds b (hrep.M_eq ▸ hb)).2.1
-       have := hK.symm ▸ (hbal.core.bkt_bounds b (hrep.M_eq ▸ hb)).2.2.1
-       have := hpe.1
-       have : Fits w (bp.r b) := hrep.bkt_r b hb ▸ hval.fits_readPacked_ptr
-       have : Fits w (bp.head b) := hrep.bkt_head b hb ▸ hval.fits_readPacked_ptr
-       have : Fits w bp.nSide := hval.hwEq ▸ hrep.nSide_fits
-       first | fits | omega)
+    | fits | omega
 
 /-- Compile `bp.commitPopBktBack b` into Word-RAM metadata operations (`cost ≤ 32`). -/
 @[expose] def commitPopBktBackMetaProg : BlockPoolLayout × ℕ → Memory.Prog Unit
@@ -771,20 +617,6 @@ theorem realizesBounded_prepPopBktBackMeta :
     ∃ bp : BlockPoolState, L.Valid w ∧ L.inFrontier s.frontier ∧ BlockPoolRep L bp s.mem ∧
       bp.Balanced ∧ b < L.M ∧ 0 < bp.bktCount b
 
-private theorem commitPop_liveTail_back {bp : BlockPoolState} (b t' : ℕ)
-    (ht : (bp.commitPopBktBack b).LiveTail t') : bp.LiveTail t' := by
-  rcases ht with ⟨b', hb', k', hk1, hk2, htr⟩
-  unfold BlockPoolState.commitPopBktBack at hb' hk1 hk2 htr
-  split_ifs at hb' hk1 hk2 htr <;>
-    (dsimp only at hb' hk1 hk2 htr
-     rw [BlockPoolState.actCur_of_eq rfl rfl] at hk1
-     by_cases he : b' = b
-     · subst he
-       rw [Function.update_self] at hk2
-       exact ⟨b', hb', k', hk1, by omega, htr⟩
-     · rw [Function.update_of_ne he] at hk2
-       exact ⟨b', hb', k', hk1, hk2, htr⟩)
-
 private theorem commitPop_pre_facts {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {m : ℕ → ℕ} (hrep : BlockPoolRep L bp m) (hbal : bp.Balanced)
     (hb : b < L.M) (hcnt : 0 < bp.bktCount b) :
@@ -796,29 +628,31 @@ private theorem commitPop_pre_facts {b : ℕ} {L : BlockPoolLayout} {bp : BlockP
       bp.blkMeta2 bp.bFull < 8 * L.M ∧ bp.freeTbTop < 8 * L.M ∧
       (bp.commitPopBktBack b).bFull = bp.bFull - 1) := by
   have hcv := hbal.core
-  have hK := hcv.K_pos
-  have hb_bp : b < bp.M := hrep.M_eq ▸ hb
-  obtain ⟨hr_pos, _⟩ := (hbal.hyst b hb_bp).pos_r_and_actCur_lt hcnt
+  obtain ⟨hr_pos, _⟩ := (hbal.hyst b (hrep.M_eq ▸ hb)).pos_r_and_actCur_lt hcnt
   have hn_pos : 0 < bp.nSide := lt_of_lt_of_le hcnt (hrep.bktCount_le_nSide hcv hb)
   have hbf_lt : bp.bFull < L.maxBlks := hcv.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt)
   refine ⟨hr_pos, hn_pos, fun hr => ?_, fun hr0 => ?_⟩
-  · unfold BlockPoolState.commitPopBktBack
-    rw [ite_eq_left hr]
-    unfold BlockPoolState.bFull
-    unfold BlockPoolState.rem at hr
-    stride_omega
+  · have := bp.nSide_eq
+    have := Nat.add_one_mul bp.bFull bp.K
+    have : bp.rem < bp.K := Nat.mod_lt bp.nSide hcv.K_pos
+    rw [BlockPoolState.bFull, BlockPoolState.commitPopBktBack, ite_eq_left hr]
+    dsimp only
+    exact Nat.div_eq_of_lt_le (by omega) (by omega)
   · obtain ⟨hBf, ht0, _, hlast⟩ := hbal.rem_zero_top_block hn_pos hr0
     have hpos := (hcv.unres_bwd (bp.bFull - 1) (by omega) ht0).1
     exact ⟨hBf, ht0, hpos, Nat.lt_of_le_of_lt (Nat.zero_le _) hpos,
-      hcv.unresLen_le_bFull.trans hbf_lt.le,
-      (hcv.unres_fwd _ (by omega)).1.trans hbf_lt,
+      hcv.unresLen_le_bFull.trans hbf_lt.le, (hcv.unres_fwd _ (by omega)).1.trans hbf_lt,
       hrep.M_eq ▸ ((hcv.tbAlloc.tb_fwd bp.bFull le_rfl (Or.inl hcv.blkTag_top)).1.trans_le
         hcv.tbAlloc.tbHighWater_le_max),
       hrep.M_eq ▸ hcv.freeTb_push_lt le_rfl (Or.inl hcv.blkTag_top), by
-        unfold BlockPoolState.commitPopBktBack
-        rw [ite_eq_right (by omega : ¬ 0 < bp.rem)]
-        change (bp.nSide - 1) / bp.K = bp.bFull - 1
-        rw [hlast, Nat.mul_add_div_of_lt _ (Nat.sub_lt hK Nat.one_pos)]⟩
+        have hsub : bp.bFull - 1 + 1 = bp.bFull := Nat.sub_add_cancel hBf
+        have hmul := Nat.add_one_mul (bp.bFull - 1) bp.K
+        rw [hsub] at hmul
+        have := hcv.K_pos
+        rw [BlockPoolState.bFull, BlockPoolState.commitPopBktBack,
+          ite_eq_right (by omega : ¬ 0 < bp.rem)]
+        dsimp only [BlockPoolState.freeTb, BlockPoolState.unresRemoveAt]
+        exact Nat.div_eq_of_lt_le (by omega) (hsub.symm ▸ by omega)⟩
 
 @[local simp] private abbrev commitPopWrite2Upd (L : BlockPoolLayout) (g : BlockPoolCell → ℕ)
     (b n_new r_new : ℕ) : BlockPoolCell → ℕ :=
@@ -854,150 +688,6 @@ private theorem commitPop_write2_abs {w b n_new r_new : ℕ} {L : BlockPoolLayou
     ft_wr_on (ft_wrBktMeta_abs hval hw₂ (f₂ ▸ hfr)
       (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 1) (by decide)) hr) g₂
 
-private theorem commitPop_bkt_abs {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {g₀ g : BlockPoolCell → ℕ} (hval : L.Valid w) (hb : b < L.M) (a₀ : BlockPoolAbsRep L bp g₀)
-    (hg : g = commitPopUpd L g₀ bp b) :
-    let bp' := bp.commitPopBktBack b
-    (∀ b' < L.M, ∀ j < 5, (j = 4 → bp'.actCode b' ≠ 0) →
-      g (.bktMeta (L.bktStride * b' + j)) = bp'.bktMetaVal b' j) ∧
-    (∀ b' < L.M, ∀ vp < bp'.q b', g (.slabOf (b' * L.maxSlabs + vp)) = bp'.slabOf b' vp) ∧
-    (∀ b' < L.M, ∀ k, bp'.actCur b' ≤ k → k < bp'.r b' →
-      g (.tailRing (b' * (6 * L.K) + (bp'.head b' + k) % (6 * L.K))) =
-        bp'.tailRing b' ((bp'.head b' + k) % (6 * L.K))) ∧
-    (∀ u, bp'.LiveTail u →
-      g (.tailOwner (2 * u)) = bp'.tailOwnerBkt u ∧
-      g (.tailOwner (2 * u + 1)) = bp'.tailOwnerRing u) := by
-  have hf : (bp.commitPopBktBack b).q = bp.q ∧
-      (bp.commitPopBktBack b).r = Function.update bp.r b (bp.r b - 1) ∧
-      (bp.commitPopBktBack b).head = bp.head ∧ (bp.commitPopBktBack b).actCode = bp.actCode ∧
-      (bp.commitPopBktBack b).actBlk = bp.actBlk ∧ (bp.commitPopBktBack b).slabOf = bp.slabOf ∧
-      (bp.commitPopBktBack b).tailRing = bp.tailRing ∧
-      (bp.commitPopBktBack b).tailOwnerBkt = bp.tailOwnerBkt ∧
-      (bp.commitPopBktBack b).tailOwnerRing = bp.tailOwnerRing ∧
-      (∀ b', (bp.commitPopBktBack b).actCur b' = bp.actCur b') := by
-    unfold BlockPoolState.commitPopBktBack
-    split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      fun _ => BlockPoolState.actCur_of_eq rfl rfl⟩
-  refine ⟨a₀.bktMeta_single hval hb (fun b' _ => congrFun hf.1 b')
-      (fun b' h => (congrFun hf.2.1 b').trans (Function.update_of_ne h ..))
-      (fun b' _ => congrFun hf.2.2.1 b') (fun b' _ => congrFun hf.2.2.2.1 b')
-      (fun b' _ => congrFun hf.2.2.2.2.1 b')
-      (fun _ _ hne => by simp [hg, ite_apply, hne])
-      (fun h => by simpa [hg, ite_apply, hf.1] using h)
-      (fun _ => by simp [hg, hf.2.1])
-      (fun h => by simpa [hg, ite_apply, hf.2.2.1] using h)
-      (fun h => by simpa [hg, ite_apply, hf.2.2.2.1] using h)
-      (fun h4 h => by simpa [hg, ite_apply, hf.2.2.2.2.1] using h (hf.2.2.2.1 ▸ h4)),
-    fun b' hb' vp hvp => by
-      simpa [hg, ite_apply] using hf.2.2.2.2.2.1 ▸ a₀.bkt_slabOf b' hb' vp (hf.1 ▸ hvp),
-    fun b' hb' k hk1 hk2 => by
-      have hne_tb := (BlockPoolLayout.tailRing_slot_ne_tb (i := 2 * bp.freeTbTop) hb'
-        (Nat.mod_lt (bp.head b' + k) (Nat.mul_pos (by decide : 0 < 6) hval.K_pos))).symm
-      rw [hf.2.2.2.2.2.2.2.2.2 b'] at hk1
-      rw [hf.2.1] at hk2
-      have hlt : k < bp.r b' := by grind [Function.update_apply]
-      simpa [hg, ite_apply, hne_tb, hf.2.2.1, hf.2.2.2.2.2.2.1] using
-        a₀.bkt_tailRing b' hb' k hk1 hlt,
-    fun u hu =>
-      have hlive := commitPop_liveTail_back b u hu
-      ⟨by simpa [hg, ite_apply] using hf.2.2.2.2.2.2.2.1 ▸ a₀.tailOwnerBkt u hlive,
-       by simpa [hg, ite_apply] using hf.2.2.2.2.2.2.2.2.1 ▸ a₀.tailOwnerRing u hlive⟩⟩
-
-private theorem commitPop_else_hdr_blk_tb_abs {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {g₀ g : BlockPoolCell → ℕ} (hr : ¬ 0 < bp.rem)
-    (hbf : (bp.commitPopBktBack b).bFull = bp.bFull - 1)
-    (a₀ : BlockPoolAbsRep L bp g₀) (hg : g = commitPopUpd L g₀ bp b) :
-    let bp' := bp.commitPopBktBack b
-    (∀ j < 8, g (.hdr j) = bp'.hdrVal j) ∧
-    (∀ P ≤ bp'.bFull, g (.blk (4 * P)) = bp'.blkTag P ∧
-      (P < bp'.bFull → g (.blk (4 * P + 1)) = bp'.blkMeta1 P) ∧
-      g (.blk (4 * P + 2)) = bp'.blkMeta2 P) ∧
-    (∀ i < bp'.unresLen, g (.blk (4 * i + 3)) = bp'.unresStack i) ∧
-    (∀ i < bp'.freeTbTop, g (.tailRing (6 * L.M * L.K + 2 * i)) = bp'.freeTbStack i) ∧
-    (∀ P ≤ bp'.bFull, (bp'.blkTag P = 0 ∨ bp'.blkTag P = 2) →
-      g (.tailRing (6 * L.M * L.K + 2 * bp'.blkMeta2 P + 1)) =
-        bp'.tbPhysBlk (bp'.blkMeta2 P)) := by
-  rw [commitPopUpd, ite_eq_right hr] at hg
-  dsimp only
-  unfold BlockPoolState.commitPopBktBack at hbf ⊢
-  rw [ite_eq_right hr] at hbf ⊢
-  dsimp only [BlockPoolState.freeTb, BlockPoolState.unresRemoveAt] at hbf ⊢
-  have hblk : ∀ ix, g (.blk ix) =
-      BlockPoolCell.updIf (bp.blkMeta1 (bp.bFull - 1) < bp.unresLen - 1)
-        (Function.update (fun i => g₀ (.blk i))
-          (4 * bp.blkMeta1 (bp.bFull - 1) + 3) (bp.unresStack (bp.unresLen - 1)))
-        (4 * bp.unresStack (bp.unresLen - 1) + 1) (bp.blkMeta1 (bp.bFull - 1)) ix :=
-    fun _ => by simp [hg]
-  have htr : ∀ ix, g (.tailRing ix) = Function.update (fun i => g₀ (.tailRing i))
-      (6 * L.M * L.K + 2 * bp.freeTbTop) (bp.blkMeta2 bp.bFull) ix :=
-    fun _ => by simp [hg]
-  refine ⟨fun j hj => match j, hj, a₀.hdr j hj with
-      | 0, _, _ | 1, _, _ | 3, _, _ => by simp [hg, BlockPoolState.hdrVal]
-      | 2, _, h0 | 4, _, h0 | 5, _, h0 | 6, _, h0 | 7, _, h0 => by
-        simpa [hg, BlockPoolState.hdrVal] using h0,
-    fun P hP => by
-      rw [hbf] at hP
-      rw [hblk, hblk, hblk]
-      exact ⟨by
-          rw [BlockPoolCell.updIf_of_ne (by omega)]
-          update_simp using a₀.blkTag P (by omega),
-        fun hPlt => by
-          rw [hbf] at hPlt
-          dsimp only [BlockPoolCell.updIf]
-          split_ifs with hlt
-          · rcases eq_or_ne P (bp.unresStack (bp.unresLen - 1)) with rfl | hne <;>
-              first | update_simp using a₀.blkMeta1 P (by omega) | update_simp
-          · update_simp using a₀.blkMeta1 P (by omega),
-        by
-          rw [BlockPoolCell.updIf_of_ne (by omega)]
-          update_simp using a₀.blkMeta2 P (by omega)⟩,
-    fun i hi => by
-      rw [hblk, BlockPoolCell.updIf_of_ne (by omega)]
-      rcases eq_or_ne i (bp.blkMeta1 (bp.bFull - 1)) with rfl | hne <;>
-        first | update_simp using a₀.unresStack i (by omega) | update_simp,
-    fun i hi => by
-      rw [htr]
-      rcases eq_or_ne i bp.freeTbTop with rfl | hne <;>
-        first | update_simp using a₀.freeTbStack i (by omega) | update_simp,
-    fun P hP ht => by
-      rw [hbf] at hP
-      rw [htr]
-      update_simp using a₀.tbPhysBlk P (by omega) ht⟩
-
-private theorem commitPop_hdr_blk_tb_abs {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {g₀ g : BlockPoolCell → ℕ} (hbf_then : 0 < bp.rem → (bp.commitPopBktBack b).bFull = bp.bFull)
-    (hbf_else : bp.rem = 0 → (bp.commitPopBktBack b).bFull = bp.bFull - 1)
-    (a₀ : BlockPoolAbsRep L bp g₀) (hg : g = commitPopUpd L g₀ bp b) :
-    let bp' := bp.commitPopBktBack b
-    (∀ j < 8, g (.hdr j) = bp'.hdrVal j) ∧
-    (∀ P ≤ bp'.bFull, g (.blk (4 * P)) = bp'.blkTag P ∧
-      (P < bp'.bFull → g (.blk (4 * P + 1)) = bp'.blkMeta1 P) ∧
-      g (.blk (4 * P + 2)) = bp'.blkMeta2 P) ∧
-    (∀ i < bp'.unresLen, g (.blk (4 * i + 3)) = bp'.unresStack i) ∧
-    (∀ i < bp'.freeTbTop, g (.tailRing (6 * L.M * L.K + 2 * i)) = bp'.freeTbStack i) ∧
-    (∀ P ≤ bp'.bFull, (bp'.blkTag P = 0 ∨ bp'.blkTag P = 2) →
-      g (.tailRing (6 * L.M * L.K + 2 * bp'.blkMeta2 P + 1)) =
-        bp'.tbPhysBlk (bp'.blkMeta2 P)) := by
-  by_cases hr : 0 < bp.rem
-  · have hbf := hbf_then hr
-    rw [commitPopUpd, ite_eq_left hr] at hg
-    have hunch : ∀ {c : BlockPoolCell}, c ≠ .hdr 0 → (∀ k, c ≠ .bktMeta k) → g c = g₀ c :=
-      fun h0 hbm => by simp [hg, h0, hbm]
-    dsimp only
-    unfold BlockPoolState.commitPopBktBack at hbf ⊢
-    rw [ite_eq_left hr] at hbf ⊢
-    exact ⟨fun j hj => match j, hj, a₀.hdr j hj with
-        | 0, _, _ => by simp [hg, BlockPoolState.hdrVal]
-        | 1, _, h0 | 2, _, h0 | 3, _, h0 | 4, _, h0 | 5, _, h0 | 6, _, h0 | 7, _, h0 =>
-          (hunch (by simp) (by simp)).trans h0,
-      fun P hP => ⟨(hunch (by simp) (by simp)).trans (a₀.blkTag P (hbf ▸ hP)),
-        fun hP' => (hunch (by simp) (by simp)).trans (a₀.blkMeta1 P (hbf ▸ hP')),
-        (hunch (by simp) (by simp)).trans (a₀.blkMeta2 P (hbf ▸ hP))⟩,
-      fun i hi => (hunch (by simp) (by simp)).trans (a₀.unresStack i hi),
-      fun i hi => (hunch (by simp) (by simp)).trans (a₀.freeTbStack i hi),
-      fun P hP ht => (hunch (by simp) (by simp)).trans (a₀.tbPhysBlk P (hbf ▸ hP) ht)⟩
-  · exact commitPop_else_hdr_blk_tb_abs hr (hbf_else (Nat.eq_zero_of_not_pos hr)) a₀ hg
-
 private theorem commitPop_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {s₀ t : Memory.State} (hval : L.Valid w) (hwf₀ : Memory.WellFormed w s₀)
     (hwt : Memory.WellFormed w t) (hrep : BlockPoolRep L bp s₀.mem) (hbal : bp.Balanced)
@@ -1008,45 +698,79 @@ private theorem commitPop_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {bp : Blo
   have hpf := commitPop_pre_facts hrep hbal hb hcnt
   have hbf_lt := hbal.core.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt)
   have a₀ := hrep.to_absRep hval hwf₀ hbal.core
-  have hbkt := commitPop_bkt_abs hval hb a₀ habs
-  have hhb := commitPop_hdr_blk_tb_abs hpf.2.2.1
-    (fun hr0 => (hpf.2.2.2 hr0).2.2.2.2.2.2.2.2) a₀ habs
-  have hbf_le : (bp.commitPopBktBack b).bFull ≤ bp.bFull :=
-    if hr : 0 < bp.rem then (hpf.2.2.1 hr).le
-    else (hpf.2.2.2 (Nat.eq_zero_of_not_pos hr)).2.2.2.2.2.2.2.2 ▸ Nat.sub_le _ _
-  have hstatic : (bp.commitPopBktBack b).M = L.M ∧ (bp.commitPopBktBack b).K = L.K ∧
-      (bp.commitPopBktBack b).maxSlabs = L.maxSlabs ∧
-      (bp.commitPopBktBack b).nSide = bp.nSide - 1 ∧
-      (bp.commitPopBktBack b).q = bp.q ∧ (bp.commitPopBktBack b).unresLen ≤ bp.unresLen ∧
-      (bp.commitPopBktBack b).freeTbTop ≤ 8 * L.M ∧ (bp.commitPopBktBack b).blkTag = bp.blkTag ∧
-      (bp.commitPopBktBack b).blkMeta2 = bp.blkMeta2 := by
-    unfold BlockPoolState.commitPopBktBack
-    split_ifs with hr
-    · exact ⟨hrep.M_eq, hrep.K_eq, hrep.maxSlabs_eq, rfl, rfl, le_rfl,
-        hrep.M_eq ▸ hbal.core.freeTbTop_le_max, rfl, rfl⟩
-    · have hft := (hpf.2.2.2 (Nat.eq_zero_of_not_pos hr)).2.2.2.2.2.2.2.1
-      dsimp only [BlockPoolState.freeTb, BlockPoolState.unresRemoveAt]
-      exact ⟨hrep.M_eq, hrep.K_eq, hrep.maxSlabs_eq, rfl, rfl, Nat.sub_le _ _, by omega, rfl, rfl⟩
-  refine ⟨BlockPoolRep.of_absRep_bounds hval hwt hstatic.1 hstatic.2.1 hstatic.2.2.1
-      (hstatic.2.2.2.1 ▸ (Nat.sub_le _ _).trans_lt hrep.nSide_lt)
-      (fun b' hb' => hstatic.2.2.2.2.1 ▸ hrep.maxSlabs_eq ▸
-        (hbal.core.bkt_bounds b' (hrep.M_eq ▸ hb')).1)
-      (hstatic.2.2.2.2.2.1.trans (hbal.core.unresLen_le_bFull.trans hbf_lt.le))
-      hstatic.2.2.2.2.2.2.1
-      (fun P hP ht => hstatic.2.2.2.2.2.2.2.2 ▸ hrep.M_eq ▸
-        (hbal.core.tbAlloc.tb_fwd P (hP.trans hbf_le)
-          (hstatic.2.2.2.2.2.2.2.1 ▸ ht)).1.trans_le hbal.core.tbAlloc.tbHighWater_le_max)
-      (fun u hu => (hbal.core.liveTail_lt (commitPop_liveTail_back b u hu)).trans_eq
-        (by rw [hrep.M_eq, hrep.K_eq]))
-      { hdr := hhb.1, bktMeta := hbkt.1, bkt_slabOf := hbkt.2.1, bkt_tailRing := hbkt.2.2.1
-        blkTag := fun P hP => (hhb.2.1 P hP).1, blkMeta1 := fun P hP => (hhb.2.1 P hP.le).2.1 hP
-        blkMeta2 := fun P hP => (hhb.2.1 P hP).2.2, unresStack := hhb.2.2.1
-        freeTbStack := hhb.2.2.2.1, tbPhysBlk := hhb.2.2.2.2
-        tailOwnerBkt := fun u hu => (hbkt.2.2.2 u hu).1
-        tailOwnerRing := fun u hu => (hbkt.2.2.2 u hu).2 },
-    BlockPoolLayout.BktMetaOtherFrame.of_abs hval fun b' _ s hs5 hslt => by
-      simp [habs, ite_apply,
-        BlockPoolLayout.bktMeta_slot_ne_other (b' := b') (b := b) (j := 1) (by decide) hs5 hslt]⟩
+  set bp' := bp.commitPopBktBack b
+  have hlive : ∀ u, bp'.LiveTail u → bp.LiveTail u := fun u ⟨b', hb', k, hk1, hk2, htr⟩ => by
+    dsimp only [bp', commitPopBktBack, freeTb, unresRemoveAt] at hb' hk1 hk2 htr
+    split_ifs at hb' hk1 hk2 htr <;>
+      exact ⟨b', hb', k, actCur_of_eq rfl rfl ▸ hk1, by grind [update_apply], htr⟩
+  obtain ⟨hM, hK, hms, hns, hq, hac, hbt, hbm2, hu_le, hft_le, hbf⟩ :
+      bp'.M = L.M ∧ bp'.K = L.K ∧ bp'.maxSlabs = L.maxSlabs ∧ bp'.nSide = bp.nSide - 1 ∧
+      bp'.q = bp.q ∧ bp'.actCode = bp.actCode ∧ bp'.blkTag = bp.blkTag ∧
+      bp'.blkMeta2 = bp.blkMeta2 ∧ bp'.unresLen ≤ L.maxBlks ∧ bp'.freeTbTop ≤ 8 * L.M ∧
+      bp'.bFull ≤ bp.bFull := by
+    by_cases hr : 0 < bp.rem
+    · have := (hpf.2.2.1 hr).le
+      dsimp only [bp', commitPopBktBack] at this ⊢
+      rw [ite_eq_left hr] at this ⊢
+      exact ⟨hrep.M_eq, hrep.K_eq, hrep.maxSlabs_eq, rfl, rfl, rfl, rfl, rfl,
+        hbal.core.unresLen_le_bFull.trans hbf_lt.le, hrep.M_eq ▸ hbal.core.freeTbTop_le_max, this⟩
+    · have h2 := (hpf.2.2.2 (Nat.eq_zero_of_not_pos hr)).2.2.2.2.2.2.2
+      have hbf2 : bp'.bFull ≤ bp.bFull := h2.2 ▸ Nat.sub_le _ _
+      dsimp only [bp', commitPopBktBack] at hbf2 ⊢
+      rw [ite_eq_right hr] at hbf2 ⊢
+      dsimp only [freeTb, unresRemoveAt] at hbf2 ⊢
+      exact ⟨hrep.M_eq, hrep.K_eq, hrep.maxSlabs_eq, rfl, rfl, rfl, rfl, rfl,
+        (Nat.sub_le ..).trans (hbal.core.unresLen_le_bFull.trans hbf_lt.le), by omega, hbf2⟩
+  refine ⟨BlockPoolRep.of_absRep_bounds hval hwt hM hK hms
+      (hns ▸ (Nat.sub_le _ _).trans_lt hrep.nSide_lt)
+      (fun b' hb' => hq ▸ hrep.maxSlabs_eq ▸ (hbal.core.bkt_bounds b' (hrep.M_eq ▸ hb')).1)
+      hu_le hft_le (fun P hP ht => hbm2 ▸ hrep.M_eq ▸
+        (hbal.core.tbAlloc.tb_fwd P (hP.trans hbf) (hbt ▸ ht)).1.trans_le
+          hbal.core.tbAlloc.tbHighWater_le_max)
+      (fun u hu' => (hbal.core.liveTail_lt (hlive u hu')).trans_eq (by rw [hrep.M_eq, hrep.K_eq]))
+      (habs ▸ ?_),
+    BktMetaOtherFrame.of_abs hval fun b' _ s hs5 hslt => by
+      simp [habs, ite_apply, bktMeta_slot_ne_other (b' := b') (b := b) (j := 1) (by decide)
+        hs5 hslt]⟩
+  constructor
+  case hdr =>
+    intro j hj
+    match j, hj, a₀.hdr j hj with
+    | 0, _, h0 | 1, _, h0 | 2, _, h0 | 3, _, h0 | 4, _, h0 | 5, _, h0 | 6, _, h0 | 7, _, h0 =>
+      dsimp only [bp', commitPopUpd, commitPopWrite2Upd, commitPopElsePreUpd, updIf,
+        commitPopBktBack, freeTb, unresRemoveAt, hdrVal] at h0 ⊢
+      split_ifs <;> simp only [update_apply] <;> grind
+  case bktMeta =>
+    intro b' hb' j hj h4
+    have := fun h => bktMeta_idx_inj hval (b := b) (b' := b') (by decide : 1 < 5) hj h
+    match j, hj, a₀.bktMeta b' hb' j hj (hac ▸ h4) with
+    | 0, _, h0 | 1, _, h0 | 2, _, h0 | 3, _, h0 | 4, _, h0 =>
+      dsimp only [bp', commitPopUpd, commitPopWrite2Upd, commitPopElsePreUpd, updIf,
+        commitPopBktBack, freeTb, unresRemoveAt, bktMetaVal] at h0 ⊢
+      split_ifs <;> simp only [update_apply] <;> grind
+  case bkt_slabOf =>
+    exact fun b' hb' vp hvp => by
+      dsimp only [bp', commitPopBktBack, freeTb, unresRemoveAt]
+      split_ifs <;> simpa [ite_apply] using a₀.bkt_slabOf b' hb' vp (hq ▸ hvp)
+  case bkt_tailRing =>
+    intro b' hb' k hk1 hk2
+    dsimp only [bp', commitPopBktBack, freeTb, unresRemoveAt] at hk1 hk2 ⊢
+    split_ifs at hk1 hk2 ⊢ <;> simpa [ite_apply, (tailRing_slot_ne_tb
+      (i := 2 * bp.freeTbTop) hb' (Nat.mod_lt _ (Nat.mul_pos (by decide) hval.K_pos))).symm] using
+      a₀.bkt_tailRing b' hb' k (actCur_of_eq rfl rfl ▸ hk1) (by grind [update_apply])
+  all_goals
+    intro x hx
+    try have := a₀.blkTag x (hx.trans hbf)
+    try have := a₀.blkMeta1 x (lt_of_lt_of_le hx hbf)
+    try have := a₀.blkMeta2 x (hx.trans hbf)
+    have (_ : x < bp.unresLen) := a₀.unresStack x
+    have (_ : x < bp.freeTbTop) := a₀.freeTbStack x
+    try (intro ht
+         have := a₀.tbPhysBlk x (hx.trans hbf) (hbt ▸ ht))
+    try have := And.intro (a₀.tailOwnerBkt x (hlive x hx)) (a₀.tailOwnerRing x (hlive x hx))
+    dsimp only [bp', commitPopUpd, commitPopWrite2Upd, commitPopElsePreUpd, updIf,
+      commitPopBktBack, freeTb, unresRemoveAt] at hx ⊢
+    split_ifs <;> simp only [update_apply] <;> grind
 
 private theorem commitPop_after_freeTb {w tb : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {s₀ s₁ : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
@@ -1059,14 +783,12 @@ private theorem commitPop_after_freeTb {w tb : ℕ} {L : BlockPoolLayout} {bp : 
     s₁.mem (L.hdrBase + 1) = bp.unresLen ∧
     L.rdBlkMeta1 s₁.mem (bp.bFull - 1) = bp.blkMeta1 (bp.bFull - 1) ∧
     L.rdUnresStack s₁.mem (bp.unresLen - 1) = bp.unresStack (bp.unresLen - 1) := by
-  have hbf_lt : bp.bFull < L.maxBlks := hcv.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt)
-  have hu_le : bp.unresLen ≤ L.maxBlks := hcv.unresLen_le_bFull.trans hbf_lt.le
+  have hbf_lt := hcv.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt)
+  have hu_le := hcv.unresLen_le_bFull.trans hbf_lt.le
   have a₀ := hrep.to_absRep hval hwf hcv
-  have hblk1 : ∀ {ix}, ix < 4 * L.maxBlks →
+  have hblk1 {ix} (hix : ix < 4 * L.maxBlks) :
       readPacked L.blkBase L.ptrBits L.w s₁.mem ix = (L.packedLayout hval).abs s₀.mem (.blk ix) :=
-    fun hix => by
-      rw [← L.abs_blk hval hix, g₁]
-      simp
+    (L.abs_blk (m := s₁.mem) hval hix).symm.trans (by simp [g₁])
   exact ⟨L.hdr_eq_of_abs hval hw₁ (by decide)
       (by simpa [g₁, BlockPoolState.hdrVal] using a₀.hdr 1 (by decide)),
     (hblk1 (by omega)).trans (a₀.blkMeta1 (bp.bFull - 1) (by omega)),
@@ -1086,33 +808,28 @@ private theorem commitPop_else_abs {w b : ℕ} {L : BlockPoolLayout} {bp : Block
       wrBktMetaProg (L, (L.bktStride * b + 1, bp.r b - 1))
     Memory.FramedTriple w s₀ prog 29 L.footprint
       (AbsPost L hval s₀ (commitPopUpd L ((L.packedLayout hval).abs s₀.mem) bp b)) := by
-  have hpf := commitPop_pre_facts hrep hbal hb hcnt
-  obtain ⟨hBf, _, hpos, hu_pos, hu_le, hPl, htb_lt, hft_lt, _⟩ := hpf.2.2.2 hr0
-  have hbf_lt : bp.bFull < L.maxBlks := hbal.core.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt)
-  have hrd1 := (show readPacked L.blkBase L.ptrBits L.w s₀.mem (4 * bp.bFull + 2) =
-      bp.blkMeta2 bp.bFull from hrep.blkMeta2 bp.bFull le_rfl) ▸
-    ft_rdBlk hval hfr (by omega : 4 * bp.bFull + 2 < 4 * L.maxBlks)
-  refine Memory.FramedTriple.call_eq (c₂ := 27) hrd1 (Set.empty_subset _) ?_
-  refine ft_abs_seq (c₂ := 21) (freeTbProg_framedTriple_abs hval hwf hfr htb_lt
-      (hrep.hdr_freeTbTop ▸ hft_lt)) (Set.union_subset L.reg_sub_fp.1 L.reg_sub_fp.2.2.2.1)
-      Set.Subset.rfl fun s₁ f₁ hw₁ g₁ => ?_
-  have hfr₁ : L.inFrontier s₁.frontier := f₁ ▸ hfr
-  obtain ⟨hs1_u, hs1_b1, hs1_us⟩ :=
-    commitPop_after_freeTb hval hwf hw₁ hrep hbal.core hBf hu_pos g₁
-  refine Memory.FramedTriple.call_eq (c₂ := 19)
-    ((show readPacked L.blkBase L.ptrBits L.w s₁.mem (4 * (bp.bFull - 1) + 1) =
-        bp.blkMeta1 (bp.bFull - 1) from hs1_b1) ▸
-      ft_rdBlk hval hfr₁ (by omega : 4 * (bp.bFull - 1) + 1 < 4 * L.maxBlks))
-    (Set.empty_subset _) ?_
-  refine ft_abs_seq (c₂ := 5) (unresRemoveAtProg_framedTriple_abs hval hw₁ hfr₁
-      (hs1_u ▸ hu_le) (hs1_u ▸ hpos) (hs1_u ▸ hs1_us ▸ hPl))
-      (Set.union_subset L.reg_sub_fp.1 L.reg_sub_fp.2.2.2.2.1)
-      (Set.union_subset L.reg_sub_fp.1 L.reg_sub_fp.2.1) fun s₂ f₂ hw₂ g₂ =>
-    (commitPop_write2_abs hval hw₂ (f₂ ▸ hfr₁) hb hns_f hr_lt).mono le_rfl
-      fun _ _ ⟨hr_u, ft, hwt, habs⟩ => ⟨hr_u, ft, hwt, by
-        rw [habs, g₂, g₁, hrep.hdr_freeTbTop, hs1_u, hs1_us, commitPopUpd,
-          ite_eq_right (by omega : ¬ 0 < bp.rem)]
-        rfl⟩
+  obtain ⟨hBf, _, hpos, hu_pos, hu_le, hPl, htb_lt, hft_lt, _⟩ :=
+    (commitPop_pre_facts hrep hbal hb hcnt).2.2.2 hr0
+  have hbf_lt := hbal.core.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt)
+  refine Memory.FramedTriple.call_eq (c₂ := 27)
+    (hrep.blkMeta2 bp.bFull le_rfl ▸ ft_rdBlk hval hfr (by omega)) (Set.empty_subset _)
+    (ft_abs_seq (c₂ := 21) (freeTbProg_framedTriple_abs hval hwf hfr htb_lt
+        (hrep.hdr_freeTbTop ▸ hft_lt)) (Set.union_subset L.reg_sub_fp.1 L.reg_sub_fp.2.2.2.1)
+      Set.Subset.rfl fun _ f₁ hw₁ g₁ =>
+      let ⟨hs1_u, hs1_b1, hs1_us⟩ :=
+        commitPop_after_freeTb hval hwf hw₁ hrep hbal.core hBf hu_pos g₁
+      Memory.FramedTriple.call_eq (c₂ := 19)
+        ((hs1_b1 : readPacked L.blkBase L.ptrBits L.w _ _ = _) ▸
+          ft_rdBlk hval (f₁ ▸ hfr) (by omega)) (Set.empty_subset _)
+        (ft_abs_seq (c₂ := 5) (unresRemoveAtProg_framedTriple_abs hval hw₁ (f₁ ▸ hfr)
+            (hs1_u ▸ hu_le) (hs1_u ▸ hpos) (hs1_u ▸ hs1_us ▸ hPl))
+          (Set.union_subset L.reg_sub_fp.1 L.reg_sub_fp.2.2.2.2.1)
+          (Set.union_subset L.reg_sub_fp.1 L.reg_sub_fp.2.1) fun _ f₂ hw₂ g₂ =>
+          (commitPop_write2_abs hval hw₂ (f₂ ▸ f₁ ▸ hfr) hb hns_f hr_lt).mono le_rfl
+            fun _ _ ⟨hr_u, ft, hwt, habs⟩ => ⟨hr_u, ft, hwt, by
+              rw [habs, g₂, g₁, hrep.hdr_freeTbTop, hs1_u, hs1_us, commitPopUpd,
+                ite_eq_right (by omega : ¬ 0 < bp.rem)]
+              rfl⟩))
 
 /-- Framed correctness-and-cost triple for `commitPopBktBackMetaProg` (`cost ≤ 32`). -/
 theorem commitPopBktBackMetaProg_framedTriple {w b : ℕ} {L : BlockPoolLayout}
@@ -1122,37 +839,29 @@ theorem commitPopBktBackMetaProg_framedTriple {w b : ℕ} {L : BlockPoolLayout}
     Memory.FramedTriple w s₀ (commitPopBktBackMetaProg (L, b)) 32 L.footprint fun r t =>
       r = () ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
       BlockPoolRep L (bp.commitPopBktBack b) t.mem ∧ L.BktMetaOtherFrame s₀.mem t.mem := by
-  have hK := hrep.K_eq
+  have hrem : bp.nSide % L.K = bp.rem := hrep.K_eq ▸ rfl
   have hb_hdr := (BlockPoolLayout.inFrontier_bounds hfr).1
-  have hns_f : Fits w (bp.nSide - 1) :=
-    (Nat.sub_le _ _).trans_lt (hval.hwEq ▸ hrep.nSide_fits)
+  have hns_f : Fits w (bp.nSide - 1) := (Nat.sub_le _ _).trans_lt (hval.hwEq ▸ hrep.nSide_fits)
   have hr_lt : bp.r b - 1 < 2 ^ L.ptrBits :=
-    ((Nat.sub_le _ _).trans_lt (hK ▸ (hbal.core.bkt_bounds b (hrep.M_eq ▸ hb)).2.1)).trans_le
+    ((Nat.sub_le _ _).trans_lt (hrep.K_eq ▸ (hbal.core.bkt_bounds b (hrep.M_eq ▸ hb)).2.1)).trans_le
       (ptr_bounds hval).2.2.1
-  have hrd1 := (hrep.bkt_r b hb) ▸ ft_rdBktMeta hval hfr
-    (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 1) (by omega))
   unfold commitPopBktBackMetaProg
-  refine Memory.FramedTriple.read_bind (c := 31) (by omega) ?_
+  refine FramedTriple.read_bind (c := 31) (by omega) ?_
   rw [hrep.hdr_nSide]
-  refine Memory.FramedTriple.call_eq (c₂ := 29) hrd1 (Set.empty_subset _) ?_
-  by_cases hr : 0 < bp.nSide % L.K
-  · have hr' : 0 < bp.rem := by simpa only [BlockPoolState.rem, hK] using hr
-    rw [ite_eq_left hr]
-    exact ((commitPop_write2_abs hval hwf hfr hb hns_f hr_lt).frame_mono
-        (Set.union_subset L.reg_sub_fp.1 L.reg_sub_fp.2.1)).mono (by decide)
-      fun _ t ⟨hr_u, ft, hwt, habs⟩ =>
-        let ⟨hrep', hbmo⟩ := commitPop_rep_of_abs hval hwf hwt hrep hbal hb hcnt (by
-          rw [commitPopUpd, ite_eq_left hr']
-          exact habs)
-        ⟨hr_u, ft, hwt, hrep', hbmo⟩
-  · have hr0 : bp.rem = 0 := by
-      rw [BlockPoolState.rem, hK]
-      omega
-    rw [ite_eq_right hr, show bp.nSide / L.K = bp.bFull by rw [← hK, BlockPoolState.bFull]]
-    exact (commitPop_else_abs hval hwf hfr hrep hbal hb hcnt hr0 hns_f hr_lt).mono le_rfl
-      fun _ t ⟨hr_u, ft, hwt, habs⟩ =>
+  refine FramedTriple.call_eq (c₂ := 29) (hrep.bkt_r b hb ▸
+      ft_rdBktMeta hval hfr (bktMeta_idx_lt hval hb (by decide))) (Set.empty_subset _)
+    ((FramedTriple.ite
+      (fun hr => ((commitPop_write2_abs hval hwf hfr hb hns_f hr_lt).frame_mono
+          (Set.union_subset L.reg_sub_fp.1 L.reg_sub_fp.2.1)).mono (by decide)
+        fun _ _ ⟨hr_u, ft, hwt, habs⟩ =>
+        ⟨hr_u, ft, hwt, by simpa only [commitPopUpd, ite_eq_left (hrem ▸ hr : 0 < bp.rem)] using
+          habs⟩)
+      fun hr => (show bp.nSide / L.K = bp.bFull from hrep.K_eq ▸ rfl) ▸
+        commitPop_else_abs hval hwf hfr hrep hbal hb hcnt
+          (Nat.eq_zero_of_not_pos (hrem ▸ hr)) hns_f hr_lt).mono
+      le_rfl fun _ _ ⟨hr_u, ft, hwt, habs⟩ =>
         let ⟨hrep', hbmo⟩ := commitPop_rep_of_abs hval hwf hwt hrep hbal hb hcnt habs
-        ⟨hr_u, ft, hwt, hrep', hbmo⟩
+        ⟨hr_u, ft, hwt, hrep', hbmo⟩)
 
 private theorem commitPop_else_realize_aux {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {s : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w s)
@@ -1187,32 +896,27 @@ theorem realizesBounded_commitPopBktBackMeta :
     obtain ⟨bp, hval, hfr, hrep, hbal, hb, hcnt⟩ := h
     have hK := hrep.K_eq
     have hpf := commitPop_pre_facts hrep hbal hb hcnt
-    have hr_b := hrep.bkt_r b hb
-    unfold BlockPoolLayout.rdBktMeta at hr_b
-    have : Fits w bp.bFull := (Nat.div_le_self bp.nSide bp.K).trans_lt (hval.hwEq ▸ hrep.nSide_fits)
+    have hr_b : readPacked L.bktMetaBase L.ptrBits L.w s.mem (L.bktStride * b + 1) = bp.r b :=
+      hrep.bkt_r b hb
     have : Fits w (bp.r b) := hr_b ▸ hval.fits_readPacked_ptr
     have := hval.realize_bounds
     have := (BlockPoolLayout.inFrontier_bounds hfr).1
     have hbf_lt : bp.bFull < L.maxBlks := hbal.core.bFull_lt_maxBlks (hK ▸ hrep.nSide_lt)
     simp only [client_simps, BlockPoolLayout.rdBktMeta, hr_b, hrep.hdr_nSide₀] at *
-  all_goals first
+    first
     | exact hval | exact hfr | exact hval.K_pos.ne'
     | exact BlockPoolLayout.bktMeta_idx_lt hval hb (by omega)
     | exact BlockPoolLayout.bktMeta_idx_fit hval hb (by omega) | fits | omega
-    | (by_cases hr : 0 < bp.nSide % L.K
-       · exact absurd (by simpa only [← hrep.hdr_nSide₀] using hr) hc
-       · have hr0 : bp.rem = 0 := by
-           rw [BlockPoolState.rem, hK]
-           omega
-         obtain ⟨_, _, _, _, _, _, htb_lt, hft_lt, _⟩ := hpf.2.2.2 hr0
-         have hbf_eq : bp.nSide / L.K = bp.bFull := by rw [← hK, BlockPoolState.bFull]
-         have hblk_bf : readPacked L.blkBase L.ptrBits L.w s.mem (4 * bp.bFull + 2) =
-             bp.blkMeta2 bp.bFull := hrep.blkMeta2 bp.bFull le_rfl
-         have hax := commitPop_else_realize_aux hval hmem hfr hrep hbal hb hcnt hr0
-         have hb1 : readPacked L.blkBase L.ptrBits L.w _ (4 * (bp.bFull - 1) + 1) =
-             bp.blkMeta1 (bp.bFull - 1) := hax.2.2.1
-         simp only [client_simps, hbf_eq, hblk_bf, hb1, hax.2.1, hax.2.2.2.1,
-           hax.2.2.2.2.2, hrep.hdr_freeTbTop] at *
-         first | omega | fits)
+    | (have hr0 : bp.rem = 0 := Nat.eq_zero_of_not_pos ((hK ▸ rfl : bp.nSide % L.K = bp.rem) ▸ ‹_›)
+       obtain ⟨_, _, _, _, _, _, htb_lt, hft_lt, _⟩ := hpf.2.2.2 hr0
+       have hbf_eq : bp.nSide / L.K = bp.bFull := hK ▸ rfl
+       have hblk_bf : readPacked L.blkBase L.ptrBits L.w s.mem (4 * bp.bFull + 2) =
+           bp.blkMeta2 bp.bFull := hrep.blkMeta2 bp.bFull le_rfl
+       have hax := commitPop_else_realize_aux hval hmem hfr hrep hbal hb hcnt hr0
+       have hb1 : readPacked L.blkBase L.ptrBits L.w _ (4 * (bp.bFull - 1) + 1) =
+           bp.blkMeta1 (bp.bFull - 1) := hax.2.2.1
+       simp only [client_simps, BlockPoolLayout.rdBlkMeta1, hbf_eq, hblk_bf, hb1, hax.2.1,
+         hax.2.2.2.1, hax.2.2.2.2.2, hrep.hdr_freeTbTop] at *
+       first | omega | fits)
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
