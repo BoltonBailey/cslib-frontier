@@ -223,14 +223,16 @@ private def exceptStateCodec {m : ℕ} {j₀ : Fin m} {S : {j : Fin m // j ≠ j
   decode w j hj := (codecs ⟨j, hj⟩).decode (((Decoder.list Decoder.bits).decode w).getD j.val [])
   decode_enc r := by
     funext j hj
-    have hget : (List.ofFn (exceptStateWords codecs r)).getD j.val [] =
-        exceptStateWords codecs r j := by
-      simp [List.getD_eq_getElem?_getD]
     change (codecs ⟨j, hj⟩).decode
       (((Decoder.list Decoder.bits).decode
         (encList encBits (List.ofFn (exceptStateWords codecs r)))).getD j.val []) = r j hj
-    rw [(Decoder.list Decoder.bits).decode_enc, hget]
-    simp only [exceptStateWords, dite_eq_right hj, (codecs ⟨j, hj⟩).decode_enc]
+    simp [(Decoder.list Decoder.bits).decode_enc, List.getD_eq_getElem?_getD, exceptStateWords,
+      dite_eq_right hj, (codecs ⟨j, hj⟩).decode_enc]
+
+private def codecNorm {m : ℕ} {j₀ : Fin m} {S : {j : Fin m // j ≠ j₀} → ℕ → Type}
+    (codecs : (i : {j : Fin m // j ≠ j₀}) → (κ : ℕ) → Finset (Fin 0) → WordCodec (S i κ))
+    (i : {j : Fin m // j ≠ j₀}) (p : PPTParam 0) (u : List Bool) : List Bool :=
+  (codecs i p.secParam p.corrupted).enc ((codecs i p.secParam p.corrupted).decode u)
 
 private def exceptNorm {m : ℕ} {j₀ : Fin m}
     (norm : (i : {j : Fin m // j ≠ j₀}) → PPTParam 0 → List Bool → List Bool)
@@ -246,19 +248,13 @@ private theorem computable_exceptNorm {m : ℕ} {j₀ : Fin m}
     ComputableInPolyTime (fun x : PPTParam 0 × List Bool => exceptNorm norm x.1 x.2)
       (encProd (encPPTParam 0) encBits) encBits := by
   have _ := (Decoder.list Decoder.bits).computableInPolyTime
-  have hfin : ComputableInPolyTime
-      (fun x : PPTParam 0 × List Bool => fun j : Fin m =>
-        if h : j = j₀ then []
-        else norm ⟨j, h⟩ x.1 (((Decoder.list Decoder.bits).decode x.2).getD j.val []))
-      (encProd (encPPTParam 0) encBits) (encFinFn m encBits) := by
-    refine ComputableInPolyTime.finFn fun j => ?_
-    by_cases h : j = j₀
-    · simp only [dite_eq_left h]
-      realize_ppt
-    · simp only [dite_eq_right h]
-      have := hnorm ⟨j, h⟩
-      realize_ppt
-  exact hfin.of_enc_eq fun _ => rfl
+  refine (ComputableInPolyTime.finFn fun j => ?_).of_enc_eq fun _ => rfl
+  by_cases h : j = j₀
+  · simp only [dite_eq_left h]
+    realize_ppt
+  · simp only [dite_eq_right h]
+    have := hnorm ⟨j, h⟩
+    realize_ppt
 
 private def updateExceptWord {m : ℕ} {j₀ : Fin m}
     (norm : (i : {j : Fin m // j ≠ j₀}) → PPTParam 0 → List Bool → List Bool)
@@ -277,23 +273,16 @@ private theorem computable_updateExceptWord {m : ℕ} {j₀ : Fin m}
       (fun x : (PPTParam 0 × List Bool) × List Bool => updateExceptWord norm j x.1.1 x.1.2 x.2)
       (encProd (encProd (encPPTParam 0) encBits) encBits) encBits := by
   have _ := (Decoder.list Decoder.bits).computableInPolyTime
-  have hfin : ComputableInPolyTime
-      (fun x : (PPTParam 0 × List Bool) × List Bool => fun j' : Fin m =>
-        if j' = j then x.2
-        else if h' : j' = j₀ then []
-        else norm ⟨j', h'⟩ x.1.1 (((Decoder.list Decoder.bits).decode x.1.2).getD j'.val []))
-      (encProd (encProd (encPPTParam 0) encBits) encBits) (encFinFn m encBits) := by
-    refine ComputableInPolyTime.finFn fun j' => ?_
-    by_cases hj' : j' = j
-    · simp only [ite_eq_left hj']
+  refine (ComputableInPolyTime.finFn fun j' => ?_).of_enc_eq fun _ => rfl
+  by_cases hj' : j' = j
+  · simp only [ite_eq_left hj']
+    realize_ppt
+  · by_cases h' : j' = j₀
+    · simp only [ite_eq_right hj', dite_eq_left h']
       realize_ppt
-    · by_cases h' : j' = j₀
-      · simp only [ite_eq_right hj', dite_eq_left h']
-        realize_ppt
-      · simp only [ite_eq_right hj', dite_eq_right h']
-        have := hnorm ⟨j', h'⟩
-        realize_ppt
-  exact hfin.of_enc_eq fun _ => rfl
+    · simp only [ite_eq_right hj', dite_eq_right h']
+      have := hnorm ⟨j', h'⟩
+      realize_ppt
 
 private theorem updateExceptWord_eq {m : ℕ} {j₀ : Fin m} {S : {j : Fin m // j ≠ j₀} → Type}
     (codecs : (i : {j : Fin m // j ≠ j₀}) → WordCodec (S i))
@@ -357,36 +346,25 @@ private theorem isPPTOn_exceptInit {m : ℕ} {j₀ : Fin m}
         exact (ComputableInPolyTime.const (encIn := encPPTParam 0) (encOut := encBits) []).isPPTOn
       · simp only [wordInit, dite_eq_right h]
         exact hinit ⟨j, h⟩
-  rw [isPPTOn_iff_encoded] at hpi
-  refine hpi.congr fun p => ?_
+  refine (isPPTOn_iff_encoded.mp hpi).congr fun p => ?_
   rw [ProbComp.eval_map, ProbComp.eval_map]
   change PMF.map (encFinFn m encBits) _ =
     PMF.map (encFinFn m encBits ∘ exceptStateWords fun i => codecs i p.secParam p.corrupted) _
   rw [← PMF.map_comp]
   refine congrArg (PMF.map (encFinFn m encBits)) ?_
-  change _ = PMF.map (fun (r : (j : Fin m) → (h : j ≠ j₀) → S ⟨j, h⟩ p.secParam) j =>
-    if h : j = j₀ then [] else (codecs ⟨j, h⟩ p.secParam p.corrupted).enc (r j h)) _
+  unfold exceptStateWords
   rw [← ProbComp.eval_pi_map (β := fun _ => List Bool) _
     (fun (j : Fin m) (v : (h : j ≠ j₀) → S ⟨j, h⟩ p.secParam) =>
       if h : j = j₀ then [] else (codecs ⟨j, h⟩ p.secParam p.corrupted).enc (v h))]
   refine ProbComp.eval_pi_congr fun j => ?_
-  by_cases h : j = j₀
-  · simp only [wordInit, dite_eq_left h, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
-  · simp only [wordInit, dite_eq_right h, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
+  by_cases h : j = j₀ <;>
+    simp only [wordInit, dite_eq_left, dite_eq_right, h, not_false_eq_true, ProbComp.eval_map,
+      ProbComp.eval_pure, PMF.pure_map, PMF.map_comp, Function.comp_def]
 
 private def sumExceptGrowth {m : ℕ} {j₀ : Fin m}
     (g : {j : Fin m // j ≠ j₀} → PPTParam 0 → List Bool → ℕ)
     (p : PPTParam 0) (w : List Bool) : ℕ :=
   2 * ∑ i : {j : Fin m // j ≠ j₀}, g i p w
-
-private theorem polyBounded_sumExceptGrowth {m : ℕ} {j₀ : Fin m}
-    (g : {j : Fin m // j ≠ j₀} → PPTParam 0 → List Bool → ℕ)
-    (hg : ∀ i, PolyBounded (fun pair : PPTParam 0 × List Bool =>
-        (encProd (encPPTParam 0) encBits pair).length) (fun pair => g i pair.1 pair.2)) :
-    PolyBounded (fun pair : PPTParam 0 × List Bool =>
-        (encProd (encPPTParam 0) encBits pair).length)
-      (fun pair => sumExceptGrowth g pair.1 pair.2) :=
-  (PolyBounded.const 2).mul (PolyBounded.sum Finset.univ fun i _ => hg i)
 
 private theorem run_lowerWith_empty_eq_closeProgram {α : Type} (rb : ℕ)
     (p : ProbOracleComp OracleSpec.empty α) :
@@ -415,34 +393,49 @@ private theorem liftInr_eq_adapt_inr {ιE ιI α : Type} {E : ιE → Type} {I :
   exact congrArg (OracleComp.interpret · p)
     (funext fun | .inl _ => rfl | .inr _ => (id_map _).symm)
 
-private theorem isPPT_hybridFamily_except {m : ℕ} {ιI : Type} {I : ιI → Type}
+private theorem hybridFamily_except_prop {m : ℕ} {ιI : Type} {I : ιI → Type}
     {ι : Fin m → Type} {E : (j : Fin m) → ι j → Type}
-    {iI : WordInterface I} {iE : (j : Fin m) → WordInterface (E j)}
+    (P : (j : Fin m) → Package I (E j) → Prop)
     {real ideal : (j : Fin m) → Package I (E j)} {j₀ : Fin m}
-    (hreal : ∀ j, j₀ < j → (real j).IsPPT iI (iE j))
-    (hideal : ∀ j, j < j₀ → (ideal j).IsPPT iI (iE j))
+    (hreal : ∀ j, j₀ < j → P j (real j)) (hideal : ∀ j, j < j₀ → P j (ideal j))
     (i : {j : Fin m // j ≠ j₀}) :
-    Package.IsPPT (fun κ => hybridFamily (fun j => real j κ) (fun j => ideal j κ) j₀.val i.val)
-      iI (iE i.val) := by
+    P i.val (fun κ => hybridFamily (fun j => real j κ) (fun j => ideal j κ) j₀.val i.val) := by
   by_cases hlt : i.val.val < j₀.val
   · simpa only [hybridFamily, ite_eq_left hlt] using hideal i.val hlt
   · have hgt : j₀ < i.val := lt_of_le_of_ne (Nat.le_of_not_lt hlt) (Ne.symm i.property)
     simpa only [hybridFamily, ite_eq_right hlt] using hreal i.val hgt
 
-private theorem isReplyBounded_hybridFamily_except {m : ℕ} {ιI : Type} {I : ιI → Type}
-    {ι : Fin m → Type} {E : (j : Fin m) → ι j → Type}
-    {iI : WordInterface I} {iE : (j : Fin m) → WordInterface (E j)}
-    {real ideal : (j : Fin m) → Package I (E j)} {j₀ : Fin m}
-    (hreal : ∀ j, j₀ < j → (real j).IsReplyBounded iI (iE j))
-    (hideal : ∀ j, j < j₀ → (ideal j).IsReplyBounded iI (iE j))
-    (i : {j : Fin m // j ≠ j₀}) :
-    Package.IsReplyBounded
-      (fun κ => hybridFamily (fun j => real j κ) (fun j => ideal j κ) j₀.val i.val)
-      iI (iE i.val) := by
-  by_cases hlt : i.val.val < j₀.val
-  · simpa only [hybridFamily, ite_eq_left hlt] using hideal i.val hlt
-  · have hgt : j₀ < i.val := lt_of_le_of_ne (Nat.le_of_not_lt hlt) (Ne.symm i.property)
-    simpa only [hybridFamily, ite_eq_right hlt] using hreal i.val hgt
+private theorem single_le_exceptSum {m : ℕ} {j₀ : Fin m}
+    (f : {j : Fin m // j ≠ j₀} → ℕ) (i : {j : Fin m // j ≠ j₀}) :
+    f i ≤ ∑ k : {j : Fin m // j ≠ j₀}, f k :=
+  Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
+
+private theorem mem_support_lowerWith_forward {ιJ β : Type} {J : ιJ → Type}
+    (iJ : WordInterface J) (rb : ℕ) (q : ιJ) (r : β) {x : J q × β}
+    (hx : x ∈ OracleComp.support (ProbOracleComp.lowerWith iJ rb
+      ((fun a => (a, r)) <$> ProbOracleComp.query (spec := J) q))) :
+    (∃ w : List Bool, x.1 = iJ.decodeReply q (w.take rb)) ∧ x.2 = r := by
+  supp_cases hx [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
+    ProbOracleComp.simulate_query, WordInterface.lowerQuery] with
+    ⟨_, ⟨_, ⟨w, -, rfl⟩, rfl⟩, rfl⟩
+  exact ⟨⟨w, rfl⟩, rfl⟩
+
+private theorem preserve_forward_step {ιJ β : Type} {J : ιJ → Type}
+    (iJ : WordInterface J) (rb : ℕ) (q : ιJ) (r : β) (f : J q → List Bool)
+    (enc : β → List Bool) {res : List Bool × List Bool} {g : ℕ}
+    (hres : res ∈ OracleComp.support ((fun result : J q × β => (f result.1, enc result.2)) <$>
+      ProbOracleComp.lowerWith iJ rb
+        ((fun a => (a, r)) <$> ProbOracleComp.query (spec := J) q))) :
+    res.2.length ≤ (enc r).length + g := by
+  rcases OracleComp.mem_supportWith_map_iff.mp hres with ⟨x, hx, rfl⟩
+  rw [(mem_support_lowerWith_forward iJ rb q r hx).2]
+  exact Nat.le_add_right _ _
+
+private theorem negligible_of_le_fin_sum {m : ℕ} {f : ℕ → ℝ≥0} {g : Fin m → ℕ → ℝ≥0}
+    (hsum : ∀ j, Negligible (g j)) (hle : ∀ κ, f κ ≤ ∑ j : Fin m, g j κ) : Negligible f := by
+  refine negligible_of_le ?_ hle
+  rw [← Finset.sum_fn]
+  exact Negligible.sum Finset.univ fun j _ => hsum j
 
 private theorem isPPT_forward_branch {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     {iI : WordInterface I} {iE : WordInterface E}
@@ -505,14 +498,10 @@ private theorem preserve_except_step {m : ℕ} {j₀ : Fin m}
     exact ⟨x, hx, rfl⟩
   have hstep := (certs ⟨j, hj⟩).preserve p (cE, req) (r j hj) _ hmem
   dsimp only at hstep
-  have hupd := length_exceptStateCodec_update_le
-    (fun i => (certs i).codec p.secParam p.corrupted) r hj x.2 hstep
-  have hsum : 2 * (certs ⟨j, hj⟩).growth p req ≤
-      sumExceptGrowth (fun i => (certs i).growth) p req :=
-    Nat.mul_le_mul_left 2
-      (Finset.single_le_sum (f := fun i : {j : Fin m // j ≠ j₀} => (certs i).growth p req)
-        (fun _ _ => Nat.zero_le _) (Finset.mem_univ (⟨j, hj⟩ : {j : Fin m // j ≠ j₀})))
-  exact hupd.trans (Nat.add_le_add_left hsum _)
+  exact (length_exceptStateCodec_update_le
+    (fun i => (certs i).codec p.secParam p.corrupted) r hj x.2 hstep).trans
+    (Nat.add_le_add_left (Nat.mul_le_mul_left 2
+      (single_le_exceptSum (fun i => (certs i).growth p req) ⟨j, hj⟩)) _)
 
 private theorem isPPT_except_update_step {m : ℕ} {j₀ : Fin m} {ChOut Op : Type}
     [Finite ChOut] [DecidableEq Op]
@@ -532,6 +521,20 @@ private theorem isPPT_except_update_step {m : ℕ} {j₀ : Fin m} {ChOut Op : Ty
     unfold encHandlerCall
     realize_ppt)
 
+private abbrev exceptMachine {m : ℕ} {j₀ : Fin m}
+    {ιI : {j : Fin m // j ≠ j₀} → Type} {I : (i : {j : Fin m // j ≠ j₀}) → ιI i → Type}
+    {ιE : {j : Fin m // j ≠ j₀} → Type} {E : (i : {j : Fin m // j ≠ j₀}) → ιE i → Type}
+    {F : (i : {j : Fin m // j ≠ j₀}) → Package (I i) (E i)}
+    {ιJ ιK : Type} {J : ιJ → Type} {K : ιK → Type}
+    (handleFn : (κ : ℕ) → (q : ιK) →
+      StateT ((j : Fin m) → (h : j ≠ j₀) → (F ⟨j, h⟩ κ).State) (ProbOracleComp J) (K q))
+    (κ : ℕ) : Machine J K where
+  State := (j : Fin m) → (h : j ≠ j₀) → (F ⟨j, h⟩ κ).State
+  init := OracleComp.pi fun j =>
+    if h : j = j₀ then pure fun h' => absurd h h'
+    else (fun s (_ : j ≠ j₀) => s) <$> (F ⟨j, h⟩ κ).init
+  handle := handleFn κ
+
 private theorem mkExceptPPTFamily {m : ℕ} {j₀ : Fin m}
     {ιI : {j : Fin m // j ≠ j₀} → Type} {I : (i : {j : Fin m // j ≠ j₀}) → ιI i → Type}
     {ιE : {j : Fin m // j ≠ j₀} → Type} {E : (i : {j : Fin m // j ≠ j₀}) → ιE i → Type}
@@ -546,13 +549,7 @@ private theorem mkExceptPPTFamily {m : ℕ} {j₀ : Fin m}
       PPTCertificate (n := 0) (fun κ _ => F i κ) (iI i) (iE i))
     (hhandle : ∀ ch : iK.Channel, IsOraclePPTOn (Operation := iJ.Channel)
       (encHandlerCall (encPPTParam 0) (encFinite iK.Channel) encBits) (encProd encBits encBits)
-      (fun x => wordHandle
-        (fun κ _ => ({
-          State := (j : Fin m) → (h : j ≠ j₀) → (F ⟨j, h⟩ κ).State
-          init := OracleComp.pi fun j =>
-            if h : j = j₀ then pure fun h' => absurd h h'
-            else (fun s (_ : j ≠ j₀) => s) <$> (F ⟨j, h⟩ κ).init
-          handle := handleFn κ } : Machine J K))
+      (fun x => wordHandle (fun κ _ => exceptMachine (F := F) handleFn κ)
         iJ iK (fun κ C => exceptStateCodec fun i => (certs i).codec κ C)
         x.1 (ch, x.2.1.2) x.2.2))
     (hpreserve : ∀ (p : PPTParam 0) (req : iK.Channel × List Bool)
@@ -565,35 +562,21 @@ private theorem mkExceptPPTFamily {m : ℕ} {j₀ : Fin m}
       res.2.length ≤
         ((exceptStateCodec fun i => (certs i).codec p.secParam p.corrupted).enc r).length +
           sumExceptGrowth (fun i => (certs i).growth) p req.2) :
-    Package.IsPPT
-      (fun κ => ({
-        State := (j : Fin m) → (h : j ≠ j₀) → (F ⟨j, h⟩ κ).State
-        init := OracleComp.pi fun j =>
-          if h : j = j₀ then pure fun h' => absurd h h'
-          else (fun s (_ : j ≠ j₀) => s) <$> (F ⟨j, h⟩ κ).init
-        handle := handleFn κ } : Machine J K))
-      iJ iK :=
+    Package.IsPPT (exceptMachine (F := F) handleFn) iJ iK :=
   ⟨{
     codec := fun κ C => exceptStateCodec fun i => (certs i).codec κ C
     init := isPPTOn_exceptInit (fun i κ => (F i κ).init) (fun i => (certs i).codec)
       fun i => (certs i).init
-    normalize := computable_exceptNorm
-      (fun i p u => ((certs i).codec p.secParam p.corrupted).enc
-        (((certs i).codec p.secParam p.corrupted).decode u))
+    normalize := computable_exceptNorm (codecNorm fun i => (certs i).codec)
       fun i => (certs i).normalize
     growth := sumExceptGrowth fun i => (certs i).growth
-    growth_poly := polyBounded_sumExceptGrowth _ fun i => (certs i).growth_poly
+    growth_poly := (PolyBounded.const 2).mul (PolyBounded.sum Finset.univ fun i _ =>
+      (certs i).growth_poly)
     handle := IsOraclePPTOn.finite_cases (Operation := iJ.Channel)
       (tagEncoding := encFinite iK.Channel)
       (tag := fun x : PPTParam 0 × (iK.Channel × List Bool) × List Bool => x.2.1.1)
       (branch := fun ch (x : PPTParam 0 × (iK.Channel × List Bool) × List Bool) =>
-        wordHandle
-          (fun κ _ => ({
-            State := (j : Fin m) → (h : j ≠ j₀) → (F ⟨j, h⟩ κ).State
-            init := OracleComp.pi fun j =>
-              if h : j = j₀ then pure fun h' => absurd h h'
-              else (fun s (_ : j ≠ j₀) => s) <$> (F ⟨j, h⟩ κ).init
-            handle := handleFn κ } : Machine J K))
+        wordHandle (fun κ _ => exceptMachine (F := F) handleFn κ)
           iJ iK (fun κ C => exceptStateCodec fun i => (certs i).codec κ C)
           x.1 (ch, x.2.1.2) x.2.2)
       (by
@@ -604,12 +587,6 @@ private theorem mkExceptPPTFamily {m : ℕ} {j₀ : Fin m}
       dsimp only [wordHandle] at hres
       rw [(exceptStateCodec fun i => (certs i).codec p.secParam p.corrupted).decode_enc r] at hres
       exact hpreserve p req r res hres }⟩
-
-private theorem support_lowerWith_liftInr {ιE ιI α : Type} {E : ιE → Type} {I : ιI → Type}
-    (iE : WordInterface E) (iI : WordInterface I) (limit : ℕ) (p : ProbOracleComp I α) :
-    OracleComp.support (ProbOracleComp.lowerWith (iE.sum iI) limit (liftInr (E := E) p)) =
-      OracleComp.support (ProbOracleComp.lowerWith iI limit p) :=
-  support_lowerWith_liftRightProgram iE iI limit p
 
 end ExceptState
 
@@ -632,16 +609,16 @@ private theorem handle_hybridReductionDep_branch {m : ℕ}
       (fun x => wordHandle (fun κ _ => hybridReductionDep j₀ fun i => F i κ)
         (iE j₀) (depSessionInterface iE) codec x.1 (ch, x.2.1.2) x.2.2) := by
   intro codec
-  let norm (i : {j : Fin m // j ≠ j₀}) (p : PPTParam 0) (u : List Bool) : List Bool :=
-    ((certs i).codec p.secParam p.corrupted).enc (((certs i).codec p.secParam p.corrupted).decode u)
-  have hnorm : ∀ i, ComputableInPolyTime (fun x : PPTParam 0 × List Bool => norm i x.1 x.2)
+  have hnorm : ∀ i, ComputableInPolyTime
+      (fun x : PPTParam 0 × List Bool => codecNorm (fun k => (certs k).codec) i x.1 x.2)
       (encProd (encPPTParam 0) encBits) encBits := fun i => (certs i).normalize
   rcases ch with ⟨j, cE⟩
   by_cases hj : j = j₀
   · subst hj
-    refine (isPPT_forward_branch (iE := depSessionInterface iE) cE (exceptNorm norm)
-      (computable_exceptNorm norm hnorm)).congr fun x _ _ _ => ?_
-    simp only [wordHandle, depSessionInterface, hybridReductionDep, codec, exceptNorm, norm,
+    refine (isPPT_forward_branch (iE := depSessionInterface iE) cE
+      (exceptNorm (codecNorm fun k => (certs k).codec)) (computable_exceptNorm _ hnorm)).congr
+      fun x _ _ _ => ?_
+    simp only [wordHandle, depSessionInterface, hybridReductionDep, codec, exceptNorm, codecNorm,
       StateT.run, ProbOracleComp.lowerWith, Functor.map_map]
     rfl
   · let i : {j : Fin m // j ≠ j₀} := ⟨j, hj⟩
@@ -651,26 +628,16 @@ private theorem handle_hybridReductionDep_branch {m : ℕ}
     refine (isPPT_except_update_step (ChOut := (depSessionInterface iE).Channel)
       hnorm j hstep).congr fun x _ _ _ => ?_
     refine congrArg (fun prog => ProbOracleComp.runWith _ prog _) ?_
-    have hword : wordHandle (fun κ _ => hybridReductionDep j₀ fun i => F i κ)
-        (iE j₀) (depSessionInterface iE) codec x.1 (⟨j, cE⟩, x.2.1.2) x.2.2 =
-        (fun res => ((iE j).reply ((iE j).decodeQuery cE x.2.1.2) res.1,
-          (codec x.1.secParam x.1.corrupted).enc
-            (Function.update ((codec x.1.secParam x.1.corrupted).decode x.2.2) j
-              fun _ => res.2))) <$>
-          ProbOracleComp.sample (Machine.closeProgram
-            (((F i x.1.secParam).handle ((iE j).decodeQuery cE x.2.1.2)).run
-              ((codec x.1.secParam x.1.corrupted).decode x.2.2 j hj))) := by
-      dsimp only [wordHandle, depSessionInterface, hybridReductionDep, StateT.run]
+    dsimp only [wordHandle]
+    rw [ProbOracleComp.run_map, run_lowerWith_empty_eq_closeProgram, ProbOracleComp.sample_map,
+      Functor.map_map]
+    conv_rhs =>
+      dsimp only [depSessionInterface, hybridReductionDep, StateT.run]
       rw [dite_eq_right hj, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
         ProbOracleComp.simulate_sample, Functor.map_map]
-      rfl
-    rw [hword]
-    dsimp only [wordHandle]
-    rw [ProbOracleComp.run_map, run_lowerWith_empty_eq_closeProgram,
-      ProbOracleComp.sample_map, Functor.map_map]
-    refine congrArg (· <$> ProbOracleComp.sample _) (funext fun res => ?_)
-    exact Prod.ext rfl
-      (updateExceptWord_eq (fun k => (certs k).codec x.1.secParam x.1.corrupted) hj x.1 x.2.2 res.2)
+    exact congrArg (· <$> ProbOracleComp.sample _) (funext fun res => Prod.ext rfl
+      (updateExceptWord_eq (fun k => (certs k).codec x.1.secParam x.1.corrupted) hj x.1 x.2.2
+        res.2))
 
 /-- Library infrastructure (no cited result): `hybridReductionDep` is strict PPT whenever every
 simulated session `F i` (`i ≠ j₀`) is strict PPT. -/
@@ -690,10 +657,8 @@ theorem isPPT_hybridReductionDep {m : ℕ}
   dsimp only [depSessionInterface, hybridReductionDep, StateT.run] at hres
   by_cases hj : j = j₀
   · subst hj
-    supp_cases hres [dite_eq_left rfl, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-      ProbOracleComp.simulate_query, WordInterface.lowerQuery] with
-      ⟨_, ⟨_, ⟨_, -, rfl⟩, rfl⟩, rfl⟩
-    exact Nat.le_add_right _ _
+    rw [dite_eq_left rfl] at hres
+    exact preserve_forward_step (iE j) p.replyBound _ r _ _ hres
   · supp_cases hres [dite_eq_right hj, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
       ProbOracleComp.simulate_sample, ProbOracleComp.support_sample] with ⟨_, ⟨x, hx, rfl⟩, rfl⟩
     exact preserve_except_step certs p hj cE req r x
@@ -716,18 +681,14 @@ theorem isReplyBounded_hybridReductionDep {m : ℕ}
   dsimp only [hybridReductionDep, depSessionInterface, StateT.run] at hx ⊢
   by_cases hj : j = j₀
   · subst hj
-    supp_cases hx [dite_eq_left rfl, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-      ProbOracleComp.simulate_query, WordInterface.lowerQuery] with
-      ⟨_, ⟨_, ⟨w, -, rfl⟩, rfl⟩, rfl⟩
-    exact (hle0 p e w).trans (Nat.le_add_right _ _)
+    rw [dite_eq_left rfl] at hx
+    obtain ⟨⟨w, hw⟩, _⟩ := mem_support_lowerWith_forward (iE j) p.replyBound e r hx
+    exact hw ▸ (hle0 p e w).trans (Nat.le_add_right _ _)
   · supp_cases hx [dite_eq_right hj, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
       ProbOracleComp.simulate_sample, ProbOracleComp.support_sample] with ⟨y, hy, rfl⟩
-    have hmem := mem_support_lowerWith_empty_of_mem_closeProgram p.replyBound _ hy
-    have h1 := hle ⟨j, hj⟩ p e (r j hj) y hmem
-    have h2 : bound ⟨j, hj⟩ p ≤ ∑ i : {j : Fin m // j ≠ j₀}, bound i p :=
-      Finset.single_le_sum (f := fun i : {j : Fin m // j ≠ j₀} => bound i p)
-        (fun _ _ => Nat.zero_le _) (Finset.mem_univ (⟨j, hj⟩ : {j : Fin m // j ≠ j₀}))
-    exact h1.trans (h2.trans (Nat.le_add_left _ _))
+    exact (hle ⟨j, hj⟩ p e (r j hj) y
+      (mem_support_lowerWith_empty_of_mem_closeProgram p.replyBound _ hy)).trans
+      ((single_le_exceptSum (fun i => bound i p) ⟨j, hj⟩).trans (Nat.le_add_left _ _))
 
 /-- Direct strict-PPT efficiency witness for `hybridDistinguisherDep`: linking a strict-PPT
 multi-session distinguisher `A` with hop `j₀` of the heterogeneous hybrid reduction yields a
@@ -747,8 +708,11 @@ theorem isPPT_hybridDistinguisherDep {m : ℕ}
       (fun κ z => hybridDistinguisherDep (fun j => real j κ) (fun j => ideal j κ) (A κ z) j₀)
       (iE j₀) :=
   Machine.isOraclePPTOn_lowerWith_link hA
-    (isPPT_hybridReductionDep j₀ (isPPT_hybridFamily_except hreal hideal))
-    (isReplyBounded_hybridReductionDep j₀ (isReplyBounded_hybridFamily_except hrealR hidealR))
+    (isPPT_hybridReductionDep j₀
+      (hybridFamily_except_prop (fun j M => M.IsPPT WordInterface.empty (iE j)) hreal hideal))
+    (isReplyBounded_hybridReductionDep j₀
+      (hybridFamily_except_prop (fun j M => M.IsReplyBounded WordInterface.empty (iE j))
+        hrealR hidealR))
     (∅ : Finset (Fin 0))
 
 /-- **Computational heterogeneous multi-session hybrid theorem.** If `real j` and `ideal j` are
@@ -769,18 +733,13 @@ theorem negligible_advantage_parFinDep_of_isPPT {m : ℕ}
     (hsingle : ∀ (j : Fin m) (D : Distinguisher (E j)), D.IsPPT (iE j) →
       Negligible (fun κ => advantage (D κ (z κ)) (real j κ) (ideal j κ))) :
     Negligible (fun κ =>
-      advantage (A κ (z κ)) (parFinDep fun j => real j κ) (parFinDep fun j => ideal j κ)) := by
-  have hsum : Negligible (fun κ => ∑ j : Fin m,
-      advantage (hybridDistinguisherDep (fun k => real k κ) (fun k => ideal k κ) (A κ (z κ)) j)
-        (real j κ) (ideal j κ)) := by
-    rw [← Finset.sum_fn]
-    exact Negligible.sum Finset.univ fun j _ =>
-      hsingle j (fun κ w => hybridDistinguisherDep (fun k => real k κ) (fun k => ideal k κ)
-        (A κ w) j)
-        (isPPT_hybridDistinguisherDep j (fun k _ => hreal k) (fun k _ => hrealR k)
-          (fun k _ => hideal k) (fun k _ => hidealR k) hA)
-  exact negligible_of_le hsum fun κ =>
-    advantage_parFinDep_le_sum (fun j => real j κ) (fun j => ideal j κ) (A κ (z κ))
+      advantage (A κ (z κ)) (parFinDep fun j => real j κ) (parFinDep fun j => ideal j κ)) :=
+  negligible_of_le_fin_sum
+    (fun j => hsingle j (fun κ w =>
+      hybridDistinguisherDep (fun k => real k κ) (fun k => ideal k κ) (A κ w) j)
+      (isPPT_hybridDistinguisherDep j (fun k _ => hreal k) (fun k _ => hrealR k)
+        (fun k _ => hideal k) (fun k _ => hidealR k) hA))
+    (fun κ => advantage_parFinDep_le_sum (fun j => real j κ) (fun j => ideal j κ) (A κ (z κ)))
 
 end DepHybrid
 
@@ -813,14 +772,6 @@ private theorem isPPT_prodOfDep {m : ℕ} {ιI ιE : Type} {I : ιI → Type} {E
         realize_ppt)).congr fun _ _ _ _ => rfl
     preserve := fun p ⟨⟨j, c⟩, req⟩ s res hres => cert.preserve p (⟨j, c⟩, req) s res hres }⟩
 
-private theorem isReplyBounded_prodOfDep {m : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    {iI : WordInterface I} {iE : WordInterface E}
-    {M : Package I (depSessionSpec fun _ : Fin m => E)}
-    (hM : M.IsReplyBounded iI (depSessionInterface fun _ => iE)) :
-    Package.IsReplyBounded (fun κ => prodOfDep (M κ)) iI (sessionInterface m iE) := by
-  obtain ⟨bound, hpoly, hle⟩ := hM
-  exact ⟨bound, hpoly, fun p ⟨j, e⟩ s x hx => hle p ⟨j, e⟩ s x hx⟩
-
 /-- Library infrastructure (no cited result): `hybridReduction` is strict PPT whenever every
 simulated session `F i` (`i ≠ j₀`) is strict PPT. -/
 theorem isPPT_hybridReduction {m : ℕ} {ιE : Type} {E : ιE → Type}
@@ -837,9 +788,10 @@ theorem isReplyBounded_hybridReduction {m : ℕ} {ιE : Type} {E : ιE → Type}
     {F : {j : Fin m // j ≠ j₀} → Package OracleSpec.empty E}
     (hF : ∀ i, (F i).IsReplyBounded WordInterface.empty iE) :
     Package.IsReplyBounded (fun κ => hybridReduction j₀ fun i => F i κ) iE
-      (sessionInterface m iE) :=
-  isReplyBounded_prodOfDep
-    (isReplyBounded_hybridReductionDep (E := fun _ => E) (iE := fun _ => iE) j₀ hF)
+      (sessionInterface m iE) := by
+  obtain ⟨bound, hpoly, hle⟩ :=
+    isReplyBounded_hybridReductionDep (E := fun _ => E) (iE := fun _ => iE) j₀ hF
+  exact ⟨bound, hpoly, fun p ⟨j, e⟩ s x hx => hle p ⟨j, e⟩ s x hx⟩
 
 /-- Direct strict-PPT efficiency witness for `hybridDistinguisher`: linking a strict-PPT uniform
 multi-session distinguisher `A` with hop `j₀` of `hybridReduction` yields a strict-PPT
@@ -858,9 +810,11 @@ theorem isPPT_hybridDistinguisher {m : ℕ} {ιE : Type} {E : ιE → Type}
       (fun κ z => hybridDistinguisher (fun j => real j κ) (fun j => ideal j κ) (A κ z) j₀) iE :=
   Machine.isOraclePPTOn_lowerWith_link hA
     (isPPT_hybridReduction j₀
-      (isPPT_hybridFamily_except (E := fun _ => E) (iE := fun _ => iE) hreal hideal))
+      (hybridFamily_except_prop (E := fun _ => E) (fun _ M => M.IsPPT WordInterface.empty iE)
+        hreal hideal))
     (isReplyBounded_hybridReduction j₀
-      (isReplyBounded_hybridFamily_except (E := fun _ => E) (iE := fun _ => iE) hrealR hidealR))
+      (hybridFamily_except_prop (E := fun _ => E)
+        (fun _ M => M.IsReplyBounded WordInterface.empty iE) hrealR hidealR))
     (∅ : Finset (Fin 0))
 
 /-- **Computational multi-session hybrid theorem.** If `real j` and `ideal j` are strict PPT and
@@ -879,17 +833,13 @@ theorem negligible_advantage_parFin_of_isPPT {m : ℕ} {ιE : Type} {E : ιE →
     (hsingle : ∀ (j : Fin m) (D : Distinguisher E), D.IsPPT iE →
       Negligible (fun κ => advantage (D κ (z κ)) (real j κ) (ideal j κ))) :
     Negligible (fun κ =>
-      advantage (A κ (z κ)) (parFin fun j => real j κ) (parFin fun j => ideal j κ)) := by
-  have hsum : Negligible (fun κ => ∑ j : Fin m,
-      advantage (hybridDistinguisher (fun k => real k κ) (fun k => ideal k κ) (A κ (z κ)) j)
-        (real j κ) (ideal j κ)) := by
-    rw [← Finset.sum_fn]
-    exact Negligible.sum Finset.univ fun j _ =>
-      hsingle j (fun κ w => hybridDistinguisher (fun k => real k κ) (fun k => ideal k κ) (A κ w) j)
-        (isPPT_hybridDistinguisher j (fun k _ => hreal k) (fun k _ => hrealR k)
-          (fun k _ => hideal k) (fun k _ => hidealR k) hA)
-  exact negligible_of_le hsum fun κ =>
-    advantage_parFin_le_sum (fun j => real j κ) (fun j => ideal j κ) (A κ (z κ))
+      advantage (A κ (z κ)) (parFin fun j => real j κ) (parFin fun j => ideal j κ)) :=
+  negligible_of_le_fin_sum
+    (fun j => hsingle j (fun κ w =>
+      hybridDistinguisher (fun k => real k κ) (fun k => ideal k κ) (A κ w) j)
+      (isPPT_hybridDistinguisher j (fun k _ => hreal k) (fun k _ => hrealR k)
+        (fun k _ => hideal k) (fun k _ => hidealR k) hA))
+    (fun κ => advantage_parFin_le_sum (fun j => real j κ) (fun j => ideal j κ) (A κ (z κ)))
 
 end UniformHybrid
 
@@ -912,55 +862,52 @@ private theorem handle_globalReduction_branch {m : ℕ} {ιI ιE : Type}
       (fun x => wordHandle (fun κ _ => globalReduction j₀ fun i => F i κ)
         (iE.sum iI) ((sessionInterface m iE).sum iI) codec x.1 (ch, x.2.1.2) x.2.2) := by
   intro codec
-  let norm (i : {j : Fin m // j ≠ j₀}) (p : PPTParam 0) (u : List Bool) : List Bool :=
-    ((certs i).codec p.secParam p.corrupted).enc (((certs i).codec p.secParam p.corrupted).decode u)
-  have hnorm : ∀ i, ComputableInPolyTime (fun x : PPTParam 0 × List Bool => norm i x.1 x.2)
-      (encProd (encPPTParam 0) encBits) encBits := fun i => (certs i).normalize
+  have hnorm := computable_exceptNorm (codecNorm fun k => (certs k).codec)
+    fun i => (certs i).normalize
   rcases ch with ⟨j, cE⟩ | cI
   · by_cases hj : j = j₀
     · subst hj
       refine (isPPT_forward_branch (iI := iE.sum iI) (iE := (sessionInterface m iE).sum iI)
-        (.inl cE) (exceptNorm norm) (computable_exceptNorm norm hnorm)).congr fun x _ _ _ => ?_
+        (.inl cE) _ hnorm).congr fun x _ _ _ => ?_
       simp only [wordHandle, WordInterface.sum, sessionInterface, globalReduction, codec,
-        exceptNorm, norm, StateT.run, ProbOracleComp.lowerWith]
+        exceptNorm, codecNorm, StateT.run, ProbOracleComp.lowerWith]
       rfl
     · let i : {j : Fin m // j ≠ j₀} := ⟨j, hj⟩
-      let prog
-          (x : PPTParam 0 × (((sessionInterface m iE).sum iI).Channel × List Bool) × List Bool) :
-          ProbOracleComp I (List Bool × List Bool) :=
-        let q := iE.decodeQuery cE x.2.1.2
-        (fun res => (iE.reply q res.1, ((certs i).codec x.1.secParam x.1.corrupted).enc res.2)) <$>
-          (((F i x.1.secParam).handle q).run
-            (((certs i).codec x.1.secParam x.1.corrupted).decode
-              (((Decoder.list Decoder.bits).decode x.2.2).getD j.val [])))
       have hadapt := WordInterface.isOraclePPTOn_lowerWith_adapt
-        (WordInterface.PortMap.inr iE iI) (program := prog)
+        (WordInterface.PortMap.inr iE iI)
+        (program := fun (x : PPTParam 0 × (((sessionInterface m iE).sum iI).Channel × List Bool) ×
+            List Bool) =>
+          let q := iE.decodeQuery cE x.2.1.2
+          let cd := (certs i).codec x.1.secParam x.1.corrupted
+          (fun res => (iE.reply q res.1, cd.enc res.2)) <$>
+            (((F i x.1.secParam).handle q).run
+              (cd.decode (((Decoder.list Decoder.bits).decode x.2.2).getD j.val []))))
         (((certs i).handle.preprocess
           (computable_exceptCallPrep (ChOut := ((sessionInterface m iE).sum iI).Channel)
             cE j.val)).congr fun x _ _ _ => by
-          simp only [prog, wordHandle, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map])
+          simp only [wordHandle, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map])
         (by
           unfold encHandlerCall
           realize_ppt)
         (fun x _ w => List.length_take_le x.1.replyBound w)
       refine (isPPT_except_update_step (ChOut := ((sessionInterface m iE).sum iI).Channel)
-        hnorm j hadapt).congr fun x _ _ _ => ?_
+        (norm := codecNorm fun k => (certs k).codec)
+        (fun k => (certs k).normalize) j hadapt).congr fun x _ _ _ => ?_
       refine congrArg (fun p => ProbOracleComp.runWith _ p _) ?_
-      dsimp only [wordHandle, globalReduction, prog, StateT.run]
+      dsimp only [wordHandle, globalReduction, StateT.run]
       rw [show ((sessionInterface m iE).sum iI).decodeQuery (.inl (j, cE)) x.2.1.2 =
           .inl (j, iE.decodeQuery cE x.2.1.2) from rfl]
       dsimp only
       rw [dite_eq_right hj, liftInr_eq_adapt_inr iE iI]
-      simp only [WordInterface.PortMap.adapt, ProbOracleComp.lowerWith,
-        ProbOracleComp.simulate_map, Functor.map_map]
-      refine congrArg (· <$> ProbOracleComp.simulate _ _) (funext fun res => ?_)
-      exact Prod.ext rfl
+      simp only [WordInterface.PortMap.adapt, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
+        Functor.map_map]
+      exact congrArg (· <$> ProbOracleComp.simulate _ _) (funext fun res => Prod.ext rfl
         (updateExceptWord_eq (fun k => (certs k).codec x.1.secParam x.1.corrupted) hj x.1 x.2.2
-          res.2)
+          res.2))
   · refine (isPPT_forward_branch (iI := iE.sum iI) (iE := (sessionInterface m iE).sum iI)
-      (.inr cI) (exceptNorm norm) (computable_exceptNorm norm hnorm)).congr fun x _ _ _ => ?_
+      (.inr cI) _ hnorm).congr fun x _ _ _ => ?_
     simp only [wordHandle, WordInterface.sum, sessionInterface, globalReduction, codec,
-      exceptNorm, norm, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map]
+      exceptNorm, codecNorm, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map]
     rfl
 
 /-- Library infrastructure (no cited result): `globalReduction` is strict PPT whenever every
@@ -977,32 +924,25 @@ theorem isPPT_globalReduction {m : ℕ} {ιI ιE : Type} {I : ιI → Type} {E :
   refine mkExceptPPTFamily (I := fun _ => I) (E := fun _ => E) (iI := fun _ => iI)
     (iE := fun _ => iE) (fun κ => (globalReduction j₀ fun i => F i κ).handle)
     certs (handle_globalReduction_branch certs) fun p req r res hres => ?_
-  rcases req with ⟨ch, req⟩
-  rcases ch with ⟨j, cE⟩ | cI
+  rcases req with ⟨⟨j, cE⟩ | cI, req⟩
   · rw [show ((sessionInterface m iE).sum iI).decodeQuery (.inl (j, cE)) req =
         .inl (j, iE.decodeQuery cE req) from rfl] at hres
     dsimp only [globalReduction, StateT.run] at hres
     by_cases hj : j = j₀
     · subst hj
-      supp_cases hres [dite_eq_left rfl, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-        ProbOracleComp.simulate_query, WordInterface.lowerQuery] with
-        ⟨_, ⟨_, ⟨_, -, rfl⟩, rfl⟩, rfl⟩
-      exact Nat.le_add_right _ _
+      rw [dite_eq_left rfl] at hres
+      exact preserve_forward_step (iE.sum iI) p.replyBound (.inl _) r _ _ hres
     · supp_cases hres [dite_eq_right hj, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map] with
         ⟨_, ⟨x, hx, rfl⟩, rfl⟩
       change x ∈ OracleComp.support (ProbOracleComp.lowerWith (iE.sum iI) p.replyBound
-        (liftInr (E := E) (((F ⟨j, hj⟩ p.secParam).handle (iE.decodeQuery cE req)).run
+        (Machine.liftRightProgram E (((F ⟨j, hj⟩ p.secParam).handle (iE.decodeQuery cE req)).run
           (r j hj)))) at hx
-      rw [support_lowerWith_liftInr iE iI p.replyBound] at hx
+      rw [support_lowerWith_liftRightProgram iE iI p.replyBound] at hx
       exact preserve_except_step (I := fun _ => I) (E := fun _ => E) (iI := fun _ => iI)
         (iE := fun _ => iE) certs p hj cE req r x hx
   · rw [show ((sessionInterface m iE).sum iI).decodeQuery (.inr cI) req =
         .inr (iI.decodeQuery cI req) from rfl] at hres
-    dsimp only [globalReduction, StateT.run] at hres
-    supp_cases hres [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-      ProbOracleComp.simulate_query, WordInterface.lowerQuery] with
-      ⟨_, ⟨_, ⟨_, -, rfl⟩, rfl⟩, rfl⟩
-    exact Nat.le_add_right _ _
+    exact preserve_forward_step (iE.sum iI) p.replyBound (.inr _) r _ _ hres
 
 /-- Library infrastructure (no cited result): `globalReduction` is reply-bounded whenever every
 simulated session `F i` (`i ≠ j₀`) is reply-bounded. -/
@@ -1023,25 +963,19 @@ theorem isReplyBounded_globalReduction {m : ℕ} {ιI ιE : Type}
   · dsimp only [globalReduction, sessionInterface, StateT.run] at hx ⊢
     by_cases hj : j = j₀
     · subst hj
-      supp_cases hx [dite_eq_left rfl, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-        ProbOracleComp.simulate_query, WordInterface.lowerQuery] with
-        ⟨_, ⟨_, ⟨w, -, rfl⟩, rfl⟩, rfl⟩
-      exact (hleE p e w).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+      rw [dite_eq_left rfl] at hx
+      obtain ⟨⟨w, hw⟩, _⟩ := mem_support_lowerWith_forward (iE.sum iI) p.replyBound (.inl e) r hx
+      exact hw ▸ (hleE p e w).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
     · supp_cases hx [dite_eq_right hj, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map] with
         ⟨y, hy, rfl⟩
       change y ∈ OracleComp.support (ProbOracleComp.lowerWith (iE.sum iI) p.replyBound
-        (liftInr (E := E) (((F ⟨j, hj⟩ p.secParam).handle e).run (r j hj)))) at hy
-      rw [support_lowerWith_liftInr iE iI p.replyBound] at hy
-      have h1 := hle ⟨j, hj⟩ p e (r j hj) y hy
-      have h2 : bound ⟨j, hj⟩ p ≤ ∑ i : {j : Fin m // j ≠ j₀}, bound i p :=
-        Finset.single_le_sum (f := fun i : {j : Fin m // j ≠ j₀} => bound i p)
-          (fun _ _ => Nat.zero_le _) (Finset.mem_univ (⟨j, hj⟩ : {j : Fin m // j ≠ j₀}))
-      exact h1.trans (h2.trans (Nat.le_add_left _ _))
+        (Machine.liftRightProgram E (((F ⟨j, hj⟩ p.secParam).handle e).run (r j hj)))) at hy
+      rw [support_lowerWith_liftRightProgram iE iI p.replyBound] at hy
+      exact (hle ⟨j, hj⟩ p e (r j hj) y hy).trans
+        ((single_le_exceptSum (fun i => bound i p) ⟨j, hj⟩).trans (Nat.le_add_left _ _))
   · dsimp only [globalReduction, WordInterface.sum, sessionInterface, StateT.run] at hx ⊢
-    supp_cases hx [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-      ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.sum] with
-      ⟨_, ⟨_, ⟨w, -, rfl⟩, rfl⟩, rfl⟩
-    exact (hleI p qI w).trans ((Nat.le_add_left _ _).trans (Nat.le_add_right _ _))
+    obtain ⟨⟨w, hw⟩, _⟩ := mem_support_lowerWith_forward (iE.sum iI) p.replyBound (.inr qI) r hx
+    exact hw ▸ (hleI p qI w).trans ((Nat.le_add_left _ _).trans (Nat.le_add_right _ _))
 
 /-- Direct strict-PPT efficiency witness for `globalDistinguisher`: linking a strict-PPT
 global-setup multi-session distinguisher `A` with hop `j₀` of `globalReduction` yields a
@@ -1058,15 +992,14 @@ theorem isPPT_globalDistinguisher {m : ℕ} {ιI ιE : Type} {I : ιI → Type} 
     (hA : A.IsPPT ((sessionInterface m iE).sum iI)) :
     Distinguisher.IsPPT
       (fun κ z => globalDistinguisher (fun j => real j κ) (fun j => ideal j κ) (A κ z) j₀)
-      (iE.sum iI) := by
-  let F : {j : Fin m // j ≠ j₀} → Package I E :=
-    fun i κ => hybridFamily (fun j => real j κ) (fun j => ideal j κ) j₀.val i.val
-  have hF : ∀ i, (F i).IsPPT iI iE := fun i =>
-    isPPT_hybridFamily_except (E := fun _ => E) (iE := fun _ => iE) hreal hideal i
-  have hFR : ∀ i, (F i).IsReplyBounded iI iE := fun i =>
-    isReplyBounded_hybridFamily_except (E := fun _ => E) (iE := fun _ => iE) hrealR hidealR i
-  exact Machine.isOraclePPTOn_lowerWith_link (M := fun κ _ => globalReduction j₀ fun i => F i κ)
-    hA (isPPT_globalReduction j₀ hF) (isReplyBounded_globalReduction j₀ hFR) (∅ : Finset (Fin 0))
+      (iE.sum iI) :=
+  Machine.isOraclePPTOn_lowerWith_link hA
+    (isPPT_globalReduction j₀
+      (hybridFamily_except_prop (E := fun _ => E) (fun _ M => M.IsPPT iI iE) hreal hideal))
+    (isReplyBounded_globalReduction j₀
+      (hybridFamily_except_prop (E := fun _ => E) (fun _ M => M.IsReplyBounded iI iE)
+        hrealR hidealR))
+    (∅ : Finset (Fin 0))
 
 /-- **Computational global-setup multi-session hybrid theorem.** If `real j` and `ideal j` are
 strict PPT and reply-bounded and each single-session world `eucWorld (real j) G` is
@@ -1090,17 +1023,14 @@ theorem negligible_advantage_globalWorld_of_isPPT {m : ℕ} {ιI ιE : Type}
         advantage (D κ (z κ)) (eucWorld (real j κ) (G κ)) (eucWorld (ideal j κ) (G κ)))) :
     Negligible (fun κ =>
       advantage (A κ (z κ))
-        (globalWorld (fun j => real j κ) (G κ)) (globalWorld (fun j => ideal j κ) (G κ))) := by
-  have hsum : Negligible (fun κ => ∑ j : Fin m,
-      advantage (globalDistinguisher (fun k => real k κ) (fun k => ideal k κ) (A κ (z κ)) j)
-        (eucWorld (real j κ) (G κ)) (eucWorld (ideal j κ) (G κ))) := by
-    rw [← Finset.sum_fn]
-    exact Negligible.sum Finset.univ fun j _ =>
-      hsingle j (fun κ w => globalDistinguisher (fun k => real k κ) (fun k => ideal k κ) (A κ w) j)
-        (isPPT_globalDistinguisher j (fun k _ => hreal k) (fun k _ => hrealR k)
-          (fun k _ => hideal k) (fun k _ => hidealR k) hA)
-  exact negligible_of_le hsum fun κ =>
-    advantage_globalWorld_le_sum (fun j => real j κ) (fun j => ideal j κ) (G κ) (A κ (z κ))
+        (globalWorld (fun j => real j κ) (G κ)) (globalWorld (fun j => ideal j κ) (G κ))) :=
+  negligible_of_le_fin_sum
+    (fun j => hsingle j (fun κ w =>
+      globalDistinguisher (fun k => real k κ) (fun k => ideal k κ) (A κ w) j)
+      (isPPT_globalDistinguisher j (fun k _ => hreal k) (fun k _ => hrealR k)
+        (fun k _ => hideal k) (fun k _ => hidealR k) hA))
+    (fun κ =>
+      advantage_globalWorld_le_sum (fun j => real j κ) (fun j => ideal j κ) (G κ) (A κ (z κ)))
 
 end GlobalHybrid
 
@@ -1110,6 +1040,11 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Probability Turing.MultiTapeTM
 
+private theorem computable_fixPPTParam {n : ℕ} (C : Finset (Fin n)) :
+    ComputableInPolyTime (fun p : PPTParam 0 => (⟨p.secParam, p.replyBound, C⟩ : PPTParam n))
+      (encPPTParam 0) (encPPTParam n) := by
+  realize_ppt
+
 /-- Library infrastructure (no cited result): fixing the static corruption set `C : Finset (Fin n)`
 transports an `n`-party `Machine.IsPPTFamily` to an `SSP.Package.IsPPT` certificate. -/
 theorem Machine.IsPPTFamily.toPackage {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
@@ -1118,27 +1053,22 @@ theorem Machine.IsPPTFamily.toPackage {n : ℕ} {ιI ιE : Type} {I : ιI → Ty
     (hM : Machine.IsPPTFamily M iI iE) (C : Finset (Fin n)) :
     SSP.Package.IsPPT (fun κ => M κ C) iI iE := by
   obtain ⟨cert⟩ := hM
-  have hfix : ComputableInPolyTime
-      (fun p : PPTParam 0 => (⟨p.secParam, p.replyBound, C⟩ : PPTParam n))
-      (encPPTParam 0) (encPPTParam n) := by realize_ppt
   have hnormPrep : ComputableInPolyTime
       (fun pair : PPTParam 0 × List Bool =>
         ((⟨pair.1.secParam, pair.1.replyBound, C⟩ : PPTParam n), pair.2))
       (encProd (encPPTParam 0) encBits) (encProd (encPPTParam n) encBits) := by realize_ppt
-  have hgp : Turing.MultiTapeTM.PolyBounded
-      (fun pair : PPTParam 0 × List Bool => (encProd (encPPTParam 0) encBits pair).length)
-      (fun pair => cert.growth ⟨pair.1.secParam, pair.1.replyBound, C⟩ pair.2) :=
-    cert.growth_poly.comp hnormPrep.polyBounded_length
   refine ⟨{
     codec := fun κ _ => cert.codec κ C
-    init := cert.init.preprocess hfix
+    init := cert.init.preprocess (computable_fixPPTParam C)
     normalize := (cert.normalize.comp hnormPrep).of_enc_eq fun _ => rfl
     handle := cert.handle.preprocess
       (prepare := fun x : PPTParam 0 × (iE.Channel × List Bool) × List Bool =>
         (⟨x.1.secParam, x.1.replyBound, C⟩, x.2.1, x.2.2))
-      (by unfold encHandlerCall; realize_ppt)
+      (by
+        unfold encHandlerCall
+        realize_ppt)
     growth := fun p w => cert.growth ⟨p.secParam, p.replyBound, C⟩ w
-    growth_poly := hgp
+    growth_poly := cert.growth_poly.comp hnormPrep.polyBounded_length
     preserve := fun p req s res hres =>
       cert.preserve ⟨p.secParam, p.replyBound, C⟩ req s res hres }⟩
 
@@ -1150,10 +1080,8 @@ theorem Machine.IsReplyBounded.toPackage {n : ℕ} {ιI ιE : Type} {I : ιI →
     (hM : Machine.IsReplyBounded M iI iE) (C : Finset (Fin n)) :
     SSP.Package.IsReplyBounded (fun κ => M κ C) iI iE := by
   obtain ⟨bound, hpoly, hle⟩ := hM
-  have hfix : ComputableInPolyTime
-      (fun p : PPTParam 0 => (⟨p.secParam, p.replyBound, C⟩ : PPTParam n))
-      (encPPTParam 0) (encPPTParam n) := by realize_ppt
-  exact ⟨fun p => bound ⟨p.secParam, p.replyBound, C⟩, hpoly.comp hfix.polyBounded_length,
+  exact ⟨fun p => bound ⟨p.secParam, p.replyBound, C⟩,
+    hpoly.comp (computable_fixPPTParam C).polyBounded_length,
     fun p q s x hx => hle ⟨p.secParam, p.replyBound, C⟩ q s x hx⟩
 
 end Cslib.Crypto.Protocols.UC

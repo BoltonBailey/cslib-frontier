@@ -84,31 +84,6 @@ private theorem liftLeftProgram_eq_simulate (R : ιR → Type) (p : ProbOracleCo
   exact congrArg (fun h => OracleComp.interpret h p) (funext fun q => by
     rcases q with n | q <;> simp only [sumHandler, ProbOracleComp.sample_unifFin])
 
-private theorem runFrom_simulate_same (M₁ : UC.Machine I E₁) (M₂ : UC.Machine I E₂)
-    (φ : M₂.State → M₁.State) (σ : (q : ιE₂) → ProbOracleComp E₁ (E₂ q))
-    (h : ∀ q s, M₁.runFrom (σ q) (φ s) = Prod.map _root_.id φ <$> (M₂.handle q).run s)
-    (prog : ProbOracleComp E₂ α) (s : M₂.State) :
-    M₁.runFrom (ProbOracleComp.simulate σ prog) (φ s) =
-      Prod.map _root_.id φ <$> M₂.runFrom prog s := by
-  simpa only [ProbOracleComp.simulate_query_self] using
-    UC.Machine.runFrom_simulate_left M₁ M₂ φ σ ProbOracleComp.query
-      (fun q s => by rw [ProbOracleComp.simulate_query_self]; exact h q s) prog s
-
-private theorem runFrom_simulate_const (M : UC.Machine I E₁) (s : M.State)
-    (σ : (q : ιK) → ProbOracleComp E₁ (K q)) (τ : (q : ιK) → ProbOracleComp I (K q))
-    (hstep : ∀ q, M.runFrom (σ q) s = (fun a => (a, s)) <$> τ q)
-    (prog : ProbOracleComp K α) :
-    M.runFrom (ProbOracleComp.simulate σ prog) s =
-      (fun a => (a, s)) <$> ProbOracleComp.simulate τ prog := by
-  have h := UC.Machine.runFrom_simulate_left M (UC.Machine.id K) (fun _ => s) σ τ
-    (fun q _ => by
-      change M.runFrom (σ q) s = Prod.map _root_.id (fun _ => s) <$>
-        ProbOracleComp.simulate τ ((fun a => (a, PUnit.unit)) <$> ProbOracleComp.query q)
-      rw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, Functor.map_map, hstep q]
-      rfl) prog PUnit.unit
-  erw [UC.Machine.runFrom_id, ProbOracleComp.simulate_map, Functor.map_map] at h
-  exact h
-
 private theorem runFrom_forward_query {S : Type} (M : UC.Machine I E) (q : ιE) (s' : S)
     (s : M.State) :
     Equiv.prodAssoc _ _ _ <$> M.runFrom ((StateT.lift (ProbOracleComp.query q)).run s') s =
@@ -125,12 +100,6 @@ private theorem runFrom_closed_side {S' : Type} (M : UC.Machine OracleSpec.empty
   conv_rhs => rw [← UC.Machine.sample_closeProgram p]
   rfl
 
-private theorem runFrom_query_lift (M : UC.Machine I E) (q : ιE) (s : M.State)
-    (p : ProbOracleComp I (E q)) (h : (M.handle q).run s = (StateT.lift p).run s) :
-    M.runFrom (ProbOracleComp.query q) s = (fun a => (a, s)) <$> p :=
-  (UC.Machine.runFrom_query M q s).trans
-    (h.trans ((StateT.run_lift p s).trans (bind_pure_comp _ _)))
-
 private theorem runFrom_par_step {ιI₁ ιI₂ : Type} {I₁ : ιI₁ → Type} {I₂ : ιI₂ → Type}
     {S₁ S₂ T₁ β : Type} (M : UC.Machine OracleSpec.empty E₁)
     (M₂ : UC.Machine OracleSpec.empty (I₁ ⊕ₒ I₂))
@@ -143,9 +112,31 @@ private theorem runFrom_par_step {ιI₁ ιI₂ : Type} {I₁ : ιI₁ → Type}
     (hlift : prog' = ProbOracleComp.simulate σ prog) (s : M.State) :
     Equiv.prodAssoc _ _ _ <$> M₂.runFrom (g <$> prog') (φ s) =
       Prod.map _root_.id f <$> (k <$> (Equiv.prodAssoc _ _ _ <$> M.runFrom prog s)) := by
-  rw [hlift, UC.Machine.runFrom_map, runFrom_simulate_same M₂ M φ σ h prog s, Functor.map_map,
-    Functor.map_map, Functor.map_map, Functor.map_map]
+  have hsim : M₂.runFrom (ProbOracleComp.simulate σ prog) (φ s) =
+      Prod.map _root_.id φ <$> M.runFrom prog s := by
+    simpa only [ProbOracleComp.simulate_query_self] using
+      UC.Machine.runFrom_simulate_left M₂ M φ σ ProbOracleComp.query
+        (fun q s => by
+          rw [ProbOracleComp.simulate_query_self]
+          exact h q s) prog s
+  rw [hlift, UC.Machine.runFrom_map, hsim, Functor.map_map, Functor.map_map, Functor.map_map,
+    Functor.map_map]
   exact congrArg (· <$> M.runFrom prog s) (funext fun ⟨⟨b, s₁⟩, s'⟩ => hcomm b s₁ s')
+
+private theorem closeEval_runFrom_const_eq (M₁ M₂ : UC.Machine OracleSpec.empty E)
+    (s₁ : M₁.State) (s₂ : M₂.State) (ans : (q : ιE) → E q)
+    (h₁ : ∀ q, (M₁.handle q).run s₁ = pure (ans q, s₁))
+    (h₂ : ∀ q, (M₂.handle q).run s₂ = pure (ans q, s₂))
+    (p : ProbOracleComp E α) :
+    (UC.Machine.closeEval (M₁.runFrom p s₁)).map Prod.fst =
+      (UC.Machine.closeEval (M₂.runFrom p s₂)).map Prod.fst := by
+  induction p using ProbOracleComp.induction with
+  | pure _ => simp only [UC.Machine.runFrom_pure, UC.Machine.closeEval_pure, PMF.pure_map]
+  | sample_bind _ _ ih => simp only [UC.Machine.closeEval_runFrom_sample_bind, PMF.map_bind, ih]
+  | query_bind q _ ih =>
+    rw [UC.Machine.runFrom_query_bind_of_pure M₁ (h₁ q),
+      UC.Machine.runFrom_query_bind_of_pure M₂ (h₂ q)]
+    exact ih (ans q)
 
 private theorem eval_run_eq_bind_fst (M : UC.Machine OracleSpec.empty E) {γ : Type}
     (μ : PMF γ) (g : γ → M.State) (hinit : M.init.eval = μ.bind (fun k => PMF.pure (g k)))
@@ -293,11 +284,11 @@ theorem distAdvantage_triangle (D : Distinguisher E) (R S T : Resource E) :
   · intro q ⟨⟨sπ₁, sR₁⟩, ⟨sπ₂, sR₂⟩⟩
     rcases q with q₁ | q₂
     · exact runFrom_par_step R₁.machine (SSP.par R₁.machine R₂.machine) (fun s => (s, sR₂)) _
-        (fun _ _ => by erw [UC.Machine.runFrom_query]; rfl)
+        (fun _ _ => by uc_norm)
         (fun p => (p.1, (p.2, sπ₂))) (fun p => (p.1, (p.2, (sπ₂, sR₂)))) f (fun _ _ _ => rfl)
         (liftLeftProgram_eq_simulate I₂ _) sR₁
     · exact runFrom_par_step R₂.machine (SSP.par R₁.machine R₂.machine) (fun s => (sR₁, s)) _
-        (fun _ _ => by erw [UC.Machine.runFrom_query]; rfl)
+        (fun _ _ => by uc_norm)
         (fun p => (p.1, (sπ₁, p.2))) (fun p => (p.1, ((sπ₁, sR₁), p.2))) f (fun _ _ _ => rfl)
         (UC.Machine.liftRightProgram_eq_simulate I₁ _) sR₂
 
@@ -419,10 +410,10 @@ private theorem exec_reassocTwo_par (D : Distinguisher ((H₁ ⊕ₒ H₂) ⊕�
     Resource.par, SSP.par, Resource.parTwo, UC.Machine.comp, pmf_norm, f]) ?_ D.program
   intro q ⟨s₁, s₂⟩
   rcases q with (h₁ | h₂) | (e₁ | e₂) <;>
-    · dsimp only [Converter.reassocTwo, Converter.attach, Resource.par, Resource.parTwo,
-        UC.Machine.comp, StateT.run, StateT.lift, f]
-      erw [bind_pure_comp, UC.Machine.runFrom_map, UC.Machine.runFrom_query]
-      simp only [SSP.par, StateT.run, Functor.map_map]; rfl
+    · uc_norm [Converter.reassocTwo, Converter.attach, Resource.par, Resource.parTwo,
+        UC.Machine.comp, SSP.par, f]
+      simp only [StateT.run, bind_pure_comp, Functor.map_map]
+      rfl
 
 private theorem distAdvantage_liftLeftTwo (D : Distinguisher ((H₁ ⊕ₒ H₂) ⊕ₒ (E₁ ⊕ₒ E₂)))
     (R₁ S₁ : Resource (H₁ ⊕ₒ E₁)) (R₂ : Resource (H₂ ⊕ₒ E₂)) :
@@ -458,7 +449,7 @@ private theorem runFrom_reassocTwo {α : Type}
     M.runFrom p (PUnit.unit : M.State) =
       (fun a => (a, PUnit.unit)) <$> ProbOracleComp.simulate reassocQuery p := by
   intro M
-  have h := runFrom_simulate_const M PUnit.unit ProbOracleComp.query reassocQuery
+  have h := UC.Machine.runFrom_simulate_of_forward M PUnit.unit ProbOracleComp.query reassocQuery
     (fun q => (UC.Machine.runFrom_query M q PUnit.unit).trans (reassocTwo_handle q)) p
   rwa [ProbOracleComp.simulate_query_self] at h
 
@@ -479,49 +470,47 @@ theorem exec_attachLeft_attachRight (D : Distinguisher (H₂ ⊕ₒ E₂))
         Prod.map _root_.id Prod.swap <$> (Equiv.prodAssoc _ _ _ <$>
           (π.liftLeft E₁).machine.runFrom
             ((StateT.lift (ProbOracleComp.query (.inl h₂))).run sσ) sπ)
-      rw [liftLeftProgram_eq_simulate, runFrom_simulate_const (σ.liftRight H₁).machine sσ
-        (fun h₁ => ProbOracleComp.query (Sum.inl h₁)) (fun h₁ => ProbOracleComp.query (Sum.inl h₁))
-        (fun _ => runFrom_query_lift _ _ _ _ rfl)]
-      erw [runFrom_forward_query]
-      simp only [Converter.liftLeft, UC.Machine.liftLeft, StateT.run, liftLeftProgram_eq_simulate,
-        Functor.map_map]; rfl
+      rw [liftLeftProgram_eq_simulate,
+        UC.Machine.runFrom_simulate_of_forward (σ.liftRight H₁).machine sσ
+          (fun h₁ => ProbOracleComp.query (Sum.inl h₁))
+          (fun h₁ => ProbOracleComp.query (Sum.inl h₁))
+          (fun _ => by uc_norm [Converter.liftRight, UC.Machine.liftRight, bind_pure_comp])]
+      uc_norm [Converter.liftLeft, UC.Machine.liftLeft, liftLeftProgram_eq_simulate, bind_pure_comp]
     · change Equiv.prodAssoc _ _ _ <$> (σ.liftRight H₁).machine.runFrom
           ((StateT.lift (ProbOracleComp.query (.inr e₂))).run sπ) sσ =
         Prod.map _root_.id Prod.swap <$> (Equiv.prodAssoc _ _ _ <$> (π.liftLeft E₁).machine.runFrom
           (UC.Machine.liftRightProgram H₂ ((σ.machine.handle e₂).run sσ)) sπ)
-      rw [UC.Machine.liftRightProgram_eq_simulate, runFrom_simulate_const (π.liftLeft E₁).machine sπ
-        (fun e₁ => ProbOracleComp.query (Sum.inr e₁)) (fun e₁ => ProbOracleComp.query (Sum.inr e₁))
-        (fun _ => runFrom_query_lift _ _ _ _ rfl)]
-      erw [runFrom_forward_query]
-      simp only [Converter.liftRight, UC.Machine.liftRight, StateT.run,
-        UC.Machine.liftRightProgram_eq_simulate, Functor.map_map]; rfl
+      rw [UC.Machine.liftRightProgram_eq_simulate, UC.Machine.runFrom_simulate_of_forward
+        (π.liftLeft E₁).machine sπ (fun e₁ => ProbOracleComp.query (Sum.inr e₁))
+        (fun e₁ => ProbOracleComp.query (Sum.inr e₁))
+        (fun _ => by uc_norm [Converter.liftLeft, UC.Machine.liftLeft, bind_pure_comp])]
+      uc_norm [Converter.liftRight, UC.Machine.liftRight, UC.Machine.liftRightProgram_eq_simulate,
+        bind_pure_comp]
 
-private theorem exec_reassoc_comm
+private theorem exec_attach_parTwo_eq
     (D : Distinguisher ((H₁' ⊕ₒ H₂') ⊕ₒ (E₁' ⊕ₒ E₂')))
     (A : Converter ((H₁ ⊕ₒ H₂) ⊕ₒ (E₁ ⊕ₒ E₂)) ((H₁' ⊕ₒ H₂') ⊕ₒ (E₁' ⊕ₒ E₂')))
-    (B : Converter ((H₁ ⊕ₒ E₁) ⊕ₒ (H₂ ⊕ₒ E₂)) ((H₁' ⊕ₒ E₁') ⊕ₒ (H₂' ⊕ₒ E₂')))
+    (B₁ : Converter (H₁ ⊕ₒ E₁) (H₁' ⊕ₒ E₁')) (B₂ : Converter (H₂ ⊕ₒ E₂) (H₂' ⊕ₒ E₂'))
     (R₁ : Resource (H₁ ⊕ₒ E₁)) (R₂ : Resource (H₂ ⊕ₒ E₂))
-    (f : B.machine.State → A.machine.State)
-    (hinit : A.machine.init.eval = B.machine.init.eval.map f)
+    (f : (B₁.par B₂).machine.State → A.machine.State)
+    (hinit : A.machine.init.eval = (B₁.par B₂).machine.init.eval.map f)
     (hstep : ∀ q s,
       ProbOracleComp.simulate reassocQuery ((A.machine.handle q).run (f s)) =
-        Prod.map _root_.id f <$> B.machine.runFrom (reassocQuery q) s) :
-    D.exec (A.attach (R₁.parTwo R₂)) =
-      D.exec (Converter.reassocTwo.attach (B.attach (R₁.par R₂))) := by
-  rw [← exec_precomp D A, ← exec_reassocTwo_par _ R₁ R₂, exec_precomp, ← exec_attach_comp,
-    ← exec_attach_comp]
-  let g : PUnit × B.machine.State → A.machine.State × PUnit := fun ⟨_, s⟩ => (f s, PUnit.unit)
+        Prod.map _root_.id f <$> (B₁.par B₂).machine.runFrom (reassocQuery q) s) :
+    D.exec (A.attach (R₁.parTwo R₂)) = D.exec ((B₁.attach R₁).parTwo (B₂.attach R₂)) := by
+  rw [← exec_reassocTwo_par D (B₁.attach R₁) (B₂.attach R₂), ← exec_precomp D Converter.reassocTwo,
+    ← exec_attach_par, exec_precomp, ← exec_precomp D A, ← exec_reassocTwo_par _ R₁ R₂,
+    exec_precomp, ← exec_attach_comp, ← exec_attach_comp]
+  let g : PUnit × (B₁.par B₂).machine.State → A.machine.State × PUnit :=
+    fun ⟨_, s⟩ => (f s, PUnit.unit)
   refine UC.Machine.comp_right_eval_run_map_state _ _ (R₁.par R₂).machine g ?_ ?_ D.program
   · simp only [Converter.comp, Converter.reassocTwo, UC.Machine.comp, pmf_norm, hinit, g]
   · intro q ⟨(), s⟩
     change Equiv.prodAssoc _ _ _ <$>
         Converter.reassocTwo.machine.runFrom ((A.machine.handle q).run (f s)) PUnit.unit =
       Prod.map _root_.id g <$> (Equiv.prodAssoc _ _ _ <$>
-        B.machine.runFrom ((Converter.reassocTwo.machine.handle q).run PUnit.unit) s)
-    rw [runFrom_reassocTwo, reassocTwo_handle, UC.Machine.runFrom_map, hstep q s,
-      Functor.map_map, Functor.map_map, Functor.map_map]
-    erw [Functor.map_map]
-    rfl
+        (B₁.par B₂).machine.runFrom ((Converter.reassocTwo.machine.handle q).run PUnit.unit) s)
+    uc_norm [runFrom_reassocTwo, reassocTwo_handle, hstep q s, g]
 
 /-- Parallel honest-side interchange law for two-interface resources. -/
 @[simp, scoped grind =] theorem exec_attachLeft_parTwo
@@ -530,11 +519,8 @@ private theorem exec_reassoc_comm
     (R₁ : Resource (H₁ ⊕ₒ E₁)) (R₂ : Resource (H₂ ⊕ₒ E₂)) :
     D.exec ((π₁.par π₂).attachLeft (R₁.parTwo R₂)) =
       D.exec ((π₁.attachLeft R₁).parTwo (π₂.attachLeft R₂)) := by
-  rw [← exec_reassocTwo_par D (π₁.attachLeft R₁) (π₂.attachLeft R₂)]
-  simp only [Converter.attachLeft]
-  rw [← exec_precomp D Converter.reassocTwo, ← exec_attach_par, exec_precomp]
-  refine exec_reassoc_comm D _ _ R₁ R₂ _root_.id (PMF.map_id _).symm
-    fun q ⟨s₁, s₂⟩ => ?_
+  refine exec_attach_parTwo_eq D ((π₁.par π₂).liftLeft _) (π₁.liftLeft _) (π₂.liftLeft _)
+    R₁ R₂ _root_.id (PMF.map_id _).symm fun q ⟨s₁, s₂⟩ => ?_
   rcases q with (h₁ | h₂) | (e₁ | e₂) <;>
     · simp only [Converter.liftLeft, Converter.par, UC.Machine.liftLeft, reassocQuery,
         UC.Machine.runFrom_query, StateT.run, StateT.lift, bind_pure_comp,
@@ -550,11 +536,8 @@ private theorem exec_reassoc_comm
     (R₁ : Resource (H₁ ⊕ₒ E₁)) (R₂ : Resource (H₂ ⊕ₒ E₂)) :
     D.exec ((σ₁.par σ₂).attachRight (R₁.parTwo R₂)) =
       D.exec ((σ₁.attachRight R₁).parTwo (σ₂.attachRight R₂)) := by
-  rw [← exec_reassocTwo_par D (σ₁.attachRight R₁) (σ₂.attachRight R₂)]
-  simp only [Converter.attachRight]
-  rw [← exec_precomp D Converter.reassocTwo, ← exec_attach_par, exec_precomp]
-  refine exec_reassoc_comm D _ _ R₁ R₂ _root_.id (PMF.map_id _).symm
-    fun q ⟨s₁, s₂⟩ => ?_
+  refine exec_attach_parTwo_eq D ((σ₁.par σ₂).liftRight _) (σ₁.liftRight _) (σ₂.liftRight _)
+    R₁ R₂ _root_.id (PMF.map_id _).symm fun q ⟨s₁, s₂⟩ => ?_
   rcases q with (h₁ | h₂) | (e₁ | e₂) <;>
     · simp only [Converter.liftRight, Converter.par, UC.Machine.liftRight, reassocQuery,
         UC.Machine.runFrom_query, StateT.run, StateT.lift, bind_pure_comp,
@@ -602,19 +585,11 @@ theorem ConstructsWith.comp_serial
   obtain ⟨σ₁, hσ₁, hadv₁⟩ := h₁
   obtain ⟨σ₂, hσ₂, hadv₂⟩ := h₂
   refine ⟨σ₁.comp σ₂, h𝒮 σ₁ σ₂ hσ₁ hσ₂, fun D hD => ?_⟩
-  have h1 : distAdvantage D (π₂.attachLeft (π₁.attachLeft R))
-      (π₂.attachLeft (σ₁.attachRight S)) ≤ ε₁ := by
-    change distAdvantage D ((π₂.liftLeft E₁).attach _) ((π₂.liftLeft E₁).attach _) ≤ ε₁
-    rw [← distAdvantage_precomp]
-    exact hadv₁ _ (h𝒟₁ D hD)
-  have h2 : distAdvantage D (π₂.attachLeft (σ₁.attachRight S))
-      (σ₁.attachRight (σ₂.attachRight T)) ≤ ε₂ := by
-    rw [distAdvantage, exec_attachLeft_attachRight]
-    change distAdvantage D ((σ₁.liftRight H₃).attach _) ((σ₁.liftRight H₃).attach _) ≤ ε₂
-    rw [← distAdvantage_precomp]
-    exact hadv₂ _ (h𝒟₂ σ₁ hσ₁ D hD)
   rw [distAdvantage, exec_attachLeft_comp, exec_attachRight_comp]
-  exact (distAdvantage_triangle D _ _ _).trans (add_le_add h1 h2)
+  refine (distAdvantage_triangle D _ (π₂.attachLeft (σ₁.attachRight S)) _).trans (add_le_add ?_ ?_)
+  · simpa only [Converter.attachLeft, ← distAdvantage_precomp] using hadv₁ _ (h𝒟₁ D hD)
+  · rw [distAdvantage, exec_attachLeft_attachRight, ← distAdvantage]
+    simpa only [Converter.attachRight, ← distAdvantage_precomp] using hadv₂ _ (h𝒟₂ σ₁ hσ₁ D hD)
 /-- Parallel composition of `ConstructsWith` with additive error `ε₁ + ε₂`. -/
 theorem ConstructsWith.comp_parallel
     {𝒟₁ : Distinguisher (H₁' ⊕ₒ E₁) → Prop} {𝒟₂ : Distinguisher (H₂' ⊕ₒ E₂) → Prop}
@@ -631,16 +606,10 @@ theorem ConstructsWith.comp_parallel
   obtain ⟨σ₁, hσ₁, hadv₁⟩ := h₁
   obtain ⟨σ₂, hσ₂, hadv₂⟩ := h₂
   refine ⟨σ₁.par σ₂, h𝒮 σ₁ σ₂ hσ₁ hσ₂, fun D hD => ?_⟩
-  have h1 : distAdvantage D ((π₁.attachLeft R₁).parTwo (π₂.attachLeft R₂))
-      ((σ₁.attachRight S₁).parTwo (π₂.attachLeft R₂)) ≤ ε₁ := by
-    rw [← distAdvantage_liftLeftTwo]
-    exact hadv₁ _ (h𝒟₁ D hD)
-  have h2 : distAdvantage D ((σ₁.attachRight S₁).parTwo (π₂.attachLeft R₂))
-      ((σ₁.attachRight S₁).parTwo (σ₂.attachRight S₂)) ≤ ε₂ := by
-    rw [← distAdvantage_liftRightTwo]
-    exact hadv₂ _ (h𝒟₂ σ₁ hσ₁ D hD)
   rw [distAdvantage, exec_attachLeft_parTwo, exec_attachRight_parTwo]
-  exact (distAdvantage_triangle D _ _ _).trans (add_le_add h1 h2)
+  exact (distAdvantage_triangle D _ ((σ₁.attachRight S₁).parTwo (π₂.attachLeft R₂)) _).trans
+    (add_le_add ((distAdvantage_liftLeftTwo D _ _ _).symm.trans_le (hadv₁ _ (h𝒟₁ D hD)))
+      ((distAdvantage_liftRightTwo _ D _ _).symm.trans_le (hadv₂ _ (h𝒟₂ σ₁ hσ₁ D hD))))
 /-- Unconstrained reflexivity: every resource constructs itself with zero error. -/
 theorem Constructs.refl (R : Resource (H₁ ⊕ₒ E₁)) : Constructs (Converter.id H₁) R R 0 :=
   ConstructsWith.refl R trivial
@@ -720,6 +689,13 @@ private theorem singletonEnv_polyBounded {pZ : Polynomial ℕ} {κ : ℕ}
     exact hD
   · exact OracleComp.IsCostBounded.pure false _
 
+private theorem distAdvantage_singletonEnv (κ : ℕ)
+    (D : Distinguisher (UC.partySpec n In Out ⊕ₒ UC.netSpec AdvQ AdvR))
+    (R S : Resource (UC.partySpec n In Out ⊕ₒ UC.netSpec AdvQ AdvR)) :
+    distAdvantage (ucEnvToDist (singletonEnv κ D) κ []) R S = distAdvantage D R S := by
+  simp only [distAdvantage, Distinguisher.exec, Distinguisher.run, ucEnvToDist, singletonEnv,
+    ↓reduceIte]
+
 /-- Step transferring call-bounded statistical `UC.EmulatesWithin` into a pointwise fixed-parameter
 `ConstructsWith` witness at `(A, C, κ, pZ)` with honest converter `Converter.id` (does not cover
 computational strict-PPT `UC.Computational.EmulatesOn`; see #18300). -/
@@ -732,13 +708,8 @@ theorem ucEmulatesWithin_to_ccConstructs
       (ucProtoToResource π A C κ) (ucRoutedProtoToResource φ κ C) (ε pA pZ κ) := by
   obtain ⟨S, pS, hS, hSg, hadv⟩ := h AdvQ AdvR A pA hA
   refine ⟨ucAdvToConverter S κ C, (hS κ C).mono (hSg κ), fun D hD => ?_⟩
-  have hrun : (ucEnvToDist (singletonEnv κ D) κ []).program = D.program := by
-    simp only [ucEnvToDist, singletonEnv, ↓reduceIte]
-  have h1 := hadv C (singletonEnv κ D) pZ (singletonEnv_polyBounded hD) κ []
-  rw [← distAdvantage_ucToCC] at h1
-  rw [distAdvantage, exec_attachLeft_id]
-  simpa only [distAdvantage, Distinguisher.exec, Distinguisher.run, ucProtoToResource, hrun]
-    using h1
+  rw [distAdvantage, exec_attachLeft_id, ← distAdvantage, ← distAdvantage_singletonEnv κ D]
+  exact hadv C (singletonEnv κ D) pZ (singletonEnv_polyBounded hD) κ []
 
 /-- Step transferring call-bounded statistical `UC.EmulatesDummyWithin` into a pointwise
 fixed-parameter `ConstructsWith` witness at `(C, κ, pZ)` with honest converter `Converter.id` (does
@@ -752,14 +723,9 @@ theorem ucEmulatesDummyWithin_to_ccConstructs
       (ucRoutedProtoToResource π κ C) (ucRoutedProtoToResource φ κ C) (ε pZ κ) := by
   obtain ⟨S_D, hSD, hadv⟩ := h
   refine ⟨ucAdvToConverter S_D κ C, hSD κ C, fun D hD => ?_⟩
-  have hrun : (ucEnvToDist (singletonEnv κ D) κ []).program = D.program := by
-    simp only [ucEnvToDist, singletonEnv, ↓reduceIte]
-  have h1 := hadv C (singletonEnv κ D) pZ (singletonEnv_polyBounded hD) κ []
-  rw [← distAdvantage_ucToCC] at h1
   rw [distAdvantage, exec_attachLeft_id, ← exec_attachRight_id D (ucRoutedProtoToResource π κ C),
-    ← ucAdvToConverter_dummy κ C]
-  simpa only [distAdvantage, Distinguisher.exec, Distinguisher.run, ucProtoToResource, hrun]
-    using h1
+    ← ucAdvToConverter_dummy κ C, ← distAdvantage, ← distAdvantage_singletonEnv κ D]
+  exact hadv C (singletonEnv κ D) pZ (singletonEnv_polyBounded hD) κ []
 
 /-! #### Reverse embedding into call-bounded statistical UC -/
 
@@ -896,47 +862,40 @@ private noncomputable def otpLazyMachine (G : Type) [AddCommGroup G] [Fintype G]
           | some mc => pure ((), some mc)
       | .inl .recv => fun st => pure (st.map Prod.fst, st) | .inr (.inl e) => Empty.elim e
       | .inr (.inr .eavesdrop) => fun st => pure (st.map Prod.snd, st) }
-private theorem otp_equiv_lazy {G α : Type} [AddCommGroup G] [Fintype G]
-    (M : UC.Machine OracleSpec.empty (chanHonestSpec G ⊕ₒ (OracleSpec.empty ⊕ₒ chanEveSpec G)))
-    (before : G → M.State) (after : G → G → M.State) (enc : G → G → G)
+private theorem otp_equiv_lazy {G : Type} [AddCommGroup G] [Fintype G]
+    (R : Resource (chanHonestSpec G ⊕ₒ (OracleSpec.empty ⊕ₒ chanEveSpec G)))
+    (before : G → R.machine.State) (after : G → G → R.machine.State) (enc : G → G → G)
+    (hinit : R.machine.init.eval = (ProbComp.uniform G).eval.bind fun k => PMF.pure (before k))
     (henc : ∀ m, Function.Bijective (enc m))
-    (hb_send : ∀ k m, (M.handle (.inl (.send m))).run (before k) = pure ((), after k m))
-    (hb_recv : ∀ k, (M.handle (.inl .recv)).run (before k) = pure (none, before k))
-    (hb_eav : ∀ k, (M.handle (.inr (.inr .eavesdrop))).run (before k) = pure (none, before k))
-    (ha_send : ∀ k m m', (M.handle (.inl (.send m'))).run (after k m) = pure ((), after k m))
-    (ha_recv : ∀ k m, (M.handle (.inl .recv)).run (after k m) = pure (some m, after k m))
-    (ha_eav : ∀ k m, (M.handle (.inr (.inr .eavesdrop))).run (after k m) =
+    (hb_send : ∀ k m, (R.machine.handle (.inl (.send m))).run (before k) = pure ((), after k m))
+    (hb_recv : ∀ k, (R.machine.handle (.inl .recv)).run (before k) = pure (none, before k))
+    (hb_eav : ∀ k, (R.machine.handle (.inr (.inr .eavesdrop))).run (before k) =
+      pure (none, before k))
+    (ha_send : ∀ k m m', (R.machine.handle (.inl (.send m'))).run (after k m) =
+      pure ((), after k m))
+    (ha_recv : ∀ k m, (R.machine.handle (.inl .recv)).run (after k m) = pure (some m, after k m))
+    (ha_eav : ∀ k m, (R.machine.handle (.inr (.inr .eavesdrop))).run (after k m) =
       pure (some (enc m k), after k m))
-    (prog : ProbOracleComp (chanHonestSpec G ⊕ₒ (OracleSpec.empty ⊕ₒ chanEveSpec G)) α) :
-    (ProbComp.uniform G).eval.bind (fun k =>
-        (UC.Machine.closeEval (M.runFrom prog (before k))).map Prod.fst) =
+    (D : Distinguisher (chanHonestSpec G ⊕ₒ (OracleSpec.empty ⊕ₒ chanEveSpec G))) :
+    D.exec R =
       (UC.Machine.closeEval
-        ((otpLazyMachine G).runFrom prog (none : (otpLazyMachine G).State))).map Prod.fst := by
+        ((otpLazyMachine G).runFrom D.program (none : (otpLazyMachine G).State))).map Prod.fst := by
   let L := otpLazyMachine G
   let s₀ : L.State := none
-  change _ = (UC.Machine.closeEval (L.runFrom prog s₀)).map Prod.fst
-  have hafter : ∀ (p : ProbOracleComp _ α) (k m : G),
-      (UC.Machine.closeEval (M.runFrom p (after k m))).map Prod.fst =
-        (UC.Machine.closeEval (L.runFrom p (some (m, enc m k) : L.State))).map Prod.fst := by
-    intro p k m
-    have hinter := UC.Machine.runFrom_intertwine M L (fun _ => True)
-      (fun s₁ s₂ => s₁ = after k m ∧ s₂ = (some (m, enc m k) : L.State)) p
-      (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-      (after k m) (some (m, enc m k) : L.State) ⟨rfl, rfl⟩
-      (fun x => pure x.1) (fun x => pure x.1) (fun _ _ _ _ => rfl)
-      (fun q _ _ _ _ _ ⟨hs₁, hs₂⟩ hcont => by
-        rcases hs₁, hs₂ with ⟨rfl, rfl⟩
-        rcases q with (m' | _) | (e | _)
-        · erw [ha_send k m m', pure_bind, pure_bind]
-          exact hcont () _ _ ⟨rfl, rfl⟩
-        · erw [ha_recv k m, pure_bind, pure_bind]
-          exact hcont (some m) _ _ ⟨rfl, rfl⟩
-        · exact Empty.elim e
-        · erw [ha_eav k m, pure_bind, pure_bind]
-          exact hcont (some (enc m k)) _ _ ⟨rfl, rfl⟩)
-    simpa only [← map_eq_pure_bind, UC.Machine.closeEval_map] using
-      congrArg UC.Machine.closeEval hinter
-  induction prog using ProbOracleComp.induction with
+  rw [Distinguisher.exec, Distinguisher.run,
+    eval_run_eq_bind_fst R.machine (ProbComp.uniform G).eval before hinit]
+  change _ = (UC.Machine.closeEval (L.runFrom D.program s₀)).map Prod.fst
+  have hafter (p : ProbOracleComp _ Bool) (k m : G) :
+      (UC.Machine.closeEval (R.machine.runFrom p (after k m))).map Prod.fst =
+        (UC.Machine.closeEval (L.runFrom p (some (m, enc m k) : L.State))).map Prod.fst :=
+    closeEval_runFrom_const_eq R.machine L (after k m) (some (m, enc m k) : L.State)
+      (fun | .inl (.send _) => () | .inl .recv => some m | .inr (.inl e) => Empty.elim e
+           | .inr (.inr .eavesdrop) => some (enc m k))
+      (fun | .inl (.send m') => ha_send k m m' | .inl .recv => ha_recv k m
+           | .inr (.inl e) => Empty.elim e | .inr (.inr .eavesdrop) => ha_eav k m)
+      (fun | .inl (.send _) => rfl | .inl .recv => rfl
+           | .inr (.inl e) => Empty.elim e | .inr (.inr .eavesdrop) => rfl) p
+  induction D.program using ProbOracleComp.induction with
   | pure a =>
     simp only [UC.Machine.runFrom_pure, UC.Machine.closeEval_pure, PMF.pure_map, PMF.bind_const]
   | sample_bind n cont ih =>
@@ -949,54 +908,42 @@ private theorem otp_equiv_lazy {G α : Type} [AddCommGroup G] [Fintype G]
             (ProbOracleComp.query (.inl (.send m)) >>= cont) s₀)).map Prod.fst =
           (ProbComp.uniform G).eval.bind fun c =>
             (UC.Machine.closeEval (L.runFrom (cont ()) (some (m, c) : L.State))).map Prod.fst := by
-        rw [UC.Machine.closeEval_runFrom_query_bind]
-        simp only [L, s₀, otpLazyMachine, StateT.run, UC.Machine.closeEval_bind,
-          UC.Machine.closeEval_sample, UC.Machine.closeEval_pure, PMF.map_bind, PMF.bind_bind,
-          PMF.pure_bind]
-      simp only [UC.Machine.runFrom_query_bind_of_pure M (hb_send _ m), hafter, hR,
+        rw [UC.Machine.closeEval_runFrom_query_bind,
+          show (L.handle (.inl (.send m))).run s₀ =
+            ProbOracleComp.sample (ProbComp.uniform G) >>= fun c =>
+              pure ((), (some (m, c) : L.State)) from rfl]
+        uc_norm
+      simp only [UC.Machine.runFrom_query_bind_of_pure R.machine (hb_send _ m), hafter, hR,
         ProbComp.eval_uniform]
       exact PMF.uniformOfFintype_bind_bijective (henc m) (fun _ => rfl)
-    · have hL : (L.handle (.inl .recv)).run s₀ = pure (none, s₀) := rfl
-      rw [UC.Machine.runFrom_query_bind_of_pure L hL]
-      simpa only [UC.Machine.runFrom_query_bind_of_pure M (hb_recv _)] using ih none
+    · rw [UC.Machine.runFrom_query_bind_of_pure L (v := (none, s₀)) rfl]
+      simpa only [UC.Machine.runFrom_query_bind_of_pure R.machine (hb_recv _)] using ih none
     · exact Empty.elim e
-    · have hL : (L.handle (.inr (.inr .eavesdrop))).run s₀ = pure (none, s₀) := rfl
-      rw [UC.Machine.runFrom_query_bind_of_pure L hL]
-      simpa only [UC.Machine.runFrom_query_bind_of_pure M (hb_eav _)] using ih none
+    · rw [UC.Machine.runFrom_query_bind_of_pure L (v := (none, s₀)) rfl]
+      simpa only [UC.Machine.runFrom_query_bind_of_pure R.machine (hb_eav _)] using ih none
 /-- Exact game equivalence for the one-time pad against any adaptive distinguisher. -/
 theorem otp_exec_eq (G : Type) [AddCommGroup G] [Fintype G]
     (D : Distinguisher (chanHonestSpec G ⊕ₒ (OracleSpec.empty ⊕ₒ chanEveSpec G))) :
     D.exec ((otpConverter G).attachLeft ((keyResource G).parTwo (authChannel G))) =
       D.exec ((otpSimulator G).attachRight (confChannel G)) := by
-  let Mreal := ((otpConverter G).attachLeft ((keyResource G).parTwo (authChannel G))).machine
-  let Mideal := ((otpSimulator G).attachRight (confChannel G)).machine
-  have hreal : D.exec ((otpConverter G).attachLeft ((keyResource G).parTwo (authChannel G))) =
-      (UC.Machine.closeEval
-        ((otpLazyMachine G).runFrom D.program (none : (otpLazyMachine G).State))).map Prod.fst := by
-    rw [Distinguisher.exec, Distinguisher.run, eval_run_eq_bind_fst Mreal (ProbComp.uniform G).eval
-      (fun k => ((PUnit.unit, (k, (none : Option G))) : Mreal.State)) (by
-        simp only [Mreal, otpConverter, keyResource, authChannel, Converter.attachLeft,
-          Converter.liftLeft, Converter.attach, Resource.parTwo, UC.Machine.liftLeft,
-          UC.Machine.comp, pmf_norm])]
-    exact otp_equiv_lazy Mreal (fun k => ((PUnit.unit, (k, (none : Option G))) : Mreal.State))
-      (fun k m => ((PUnit.unit, (k, some (m + k))) : Mreal.State))
-      (fun m k => m + k) (fun m => (Equiv.addLeft m).bijective) (fun _ _ => rfl) (fun _ => rfl)
-      (fun _ => rfl) (fun _ _ _ => rfl) (fun k m => by
+  let Rreal := (otpConverter G).attachLeft ((keyResource G).parTwo (authChannel G))
+  let Rideal := (otpSimulator G).attachRight (confChannel G)
+  refine (otp_equiv_lazy Rreal (fun k => ((PUnit.unit, (k, none)) : Rreal.machine.State))
+      (fun k m => ((PUnit.unit, (k, some (m + k))) : Rreal.machine.State)) (fun m k => m + k)
+      (by simp only [Rreal, otpConverter, keyResource, authChannel, Converter.attachLeft,
+            Converter.liftLeft, Converter.attach, Resource.parTwo, UC.Machine.liftLeft,
+            UC.Machine.comp, pmf_norm])
+      (fun m => (Equiv.addLeft m).bijective) (fun _ _ => rfl) (fun _ => rfl) (fun _ => rfl)
+      (fun _ _ _ => rfl) (fun k m => by
         change (pure (some (m + k - k), (PUnit.unit, (k, some (m + k)))) :
-          ProbOracleComp OracleSpec.empty (Option G × Mreal.State)) = _
-        rw [add_sub_cancel_right]) (fun _ _ => rfl) D.program
-  have hideal : D.exec ((otpSimulator G).attachRight (confChannel G)) =
-      (UC.Machine.closeEval
-        ((otpLazyMachine G).runFrom D.program (none : (otpLazyMachine G).State))).map Prod.fst := by
-    rw [Distinguisher.exec, Distinguisher.run, eval_run_eq_bind_fst Mideal (ProbComp.uniform G).eval
-      (fun c => ((c, (none : Option G)) : Mideal.State)) (by
-        simp only [Mideal, otpSimulator, confChannel, Converter.attachRight, Converter.liftRight,
-          Converter.attach, UC.Machine.liftRight, UC.Machine.comp, pmf_norm])]
-    exact otp_equiv_lazy Mideal (fun c => ((c, (none : Option G)) : Mideal.State))
-      (fun c m => ((c, some m) : Mideal.State)) (fun _ c => c) (fun _ => Function.bijective_id)
-      (fun _ _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl)
-      (fun _ _ => rfl) D.program
-  exact hreal.trans hideal.symm
+          ProbOracleComp OracleSpec.empty (Option G × Rreal.machine.State)) = _
+        rw [add_sub_cancel_right]) (fun _ _ => rfl) D).trans ?_
+  exact (otp_equiv_lazy Rideal (fun c => ((c, none) : Rideal.machine.State))
+      (fun c m => ((c, some m) : Rideal.machine.State)) (fun _ c => c)
+      (by simp only [Rideal, otpSimulator, confChannel, Converter.attachRight, Converter.liftRight,
+            Converter.attach, UC.Machine.liftRight, UC.Machine.comp, pmf_norm])
+      (fun _ => Function.bijective_id) (fun _ _ => rfl) (fun _ => rfl) (fun _ => rfl)
+      (fun _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) D).symm
 /-- One-time pad constructs `confChannel` from `keyResource` and `authChannel` with exact error
 `0`. -/
 theorem otp_constructs_confChannel (G : Type) [AddCommGroup G] [Fintype G] :
@@ -1022,6 +969,19 @@ section NegativeWitnesses
     let _ ← ProbOracleComp.query (.inl (.send m))
     let r ← ProbOracleComp.query (.inl .recv)
     return decide (r = some m)
+private theorem authChannel_send_then_read {G : Type} (m : G) (q : ChanHonestQ G ⊕ ChanEveQ)
+    (val : (chanHonestSpec G ⊕ₒ chanEveSpec G) q) (p : (chanHonestSpec G ⊕ₒ chanEveSpec G) q → Bool)
+    (hq : ((authChannel G).machine.handle q).run (some m : (authChannel G).machine.State) =
+      pure (val, (some m : (authChannel G).machine.State))) (hp : p val = true) :
+    ((authChannel G).machine.run (ProbOracleComp.query (.inl (.send m)) >>= fun _ =>
+      ProbOracleComp.query q >>= fun r => pure (p r))).eval = PMF.pure true := by
+  let s₀ : (authChannel G).machine.State := none
+  let s₁ : (authChannel G).machine.State := some m
+  rw [UC.Machine.eval_run_of_init_pure _ _ (ProbComp.eval_pure s₀),
+    UC.Machine.runFrom_query_bind_of_pure (authChannel G).machine (v := ((), s₁)) rfl,
+    UC.Machine.runFrom_query_bind_of_pure (authChannel G).machine hq]
+  uc_norm [hp]
+
 /-- Exact advantage `1` negative witness: no simulator can simulate delivery on `deadChannel`. -/
 theorem nonSimulatable_resource_advantage_one {G : Type} [DecidableEq G] (m : G)
     (σ : Converter confEveSpec (chanEveSpec G)) :
@@ -1030,30 +990,22 @@ theorem nonSimulatable_resource_advantage_one {G : Type} [DecidableEq G] (m : G)
       (σ.attachRight (deadChannel G)) = 1 := by
   have hreal : (deliveryDistinguisher m).exec
       ((Converter.id (chanHonestSpec G)).attachLeft (authChannel G)) = PMF.pure true := by
-    let s₀ : (authChannel G).machine.State := none
-    let s₁ : (authChannel G).machine.State := some m
-    rw [exec_attachLeft_id, Distinguisher.exec, Distinguisher.run, deliveryDistinguisher]
-    dsimp only
-    rw [UC.Machine.eval_run_of_init_pure _ _ (ProbComp.eval_pure s₀),
-      UC.Machine.runFrom_query_bind_of_pure (authChannel G).machine (v := ((), s₁)) rfl,
-      UC.Machine.runFrom_query_bind_of_pure (authChannel G).machine (v := (some m, s₁)) rfl,
-      UC.Machine.runFrom_pure, UC.Machine.closeEval_pure, PMF.pure_map]
-    simp only [decide_true]
+    rw [exec_attachLeft_id]
+    exact authChannel_send_then_read m (.inl .recv) (some m) (fun r => decide (r = some m))
+      rfl (decide_eq_true rfl)
   have hideal : (deliveryDistinguisher m).exec (σ.attachRight (deadChannel G)) =
       PMF.pure false := by
     let Mid := (σ.attachRight (deadChannel G)).machine
-    rw [Distinguisher.exec, Distinguisher.run, deliveryDistinguisher]
-    dsimp only
-    rw [eval_run_eq_bind_fst Mid σ.machine.init.eval (fun sσ => ((sσ, PUnit.unit) : Mid.State)) (by
+    rw [Distinguisher.exec, Distinguisher.run, deliveryDistinguisher,
+      eval_run_eq_bind_fst Mid σ.machine.init.eval (fun sσ => ((sσ, PUnit.unit) : Mid.State)) (by
         simp only [Mid, deadChannel, Converter.attachRight, Converter.liftRight, Converter.attach,
           UC.Machine.liftRight, UC.Machine.comp, pmf_norm])]
     drop_uniform with sσ
     let s : Mid.State := (sσ, PUnit.unit)
     change (UC.Machine.closeEval (Mid.runFrom _ s)).map Prod.fst = _
     rw [UC.Machine.runFrom_query_bind_of_pure Mid (v := ((), s)) rfl,
-      UC.Machine.runFrom_query_bind_of_pure Mid (v := (none, s)) rfl,
-      UC.Machine.runFrom_pure, UC.Machine.closeEval_pure, PMF.pure_map]
-    simp only [reduceCtorEq, decide_false]
+      UC.Machine.runFrom_query_bind_of_pure Mid (v := (none, s)) rfl]
+    uc_norm [reduceCtorEq, decide_false]
   rw [distAdvantage, hreal, hideal, Game.advantage_pure_false]
   simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
 /-- No construction with error `< 1` can realize `deadChannel` from `authChannel`. -/
@@ -1093,10 +1045,9 @@ theorem confChannel_liftRight_indep_msg {G α : Type} (prog : ProbOracleComp con
     exact bind_congr fun x => by rw [ih x, map_eq_pure_bind]
   | query_bind q cont ih =>
     cases q
-    have h1 : ((confChannel G).machine.handle (.inr .hasSent)).run s₁ = pure (true, s₁) := rfl
-    have h0 : ((confChannel G).machine.handle (.inr .hasSent)).run s₀ = pure (true, s₀) := rfl
     rw [UC.Machine.liftRightProgram_bind, UC.Machine.liftRightProgram_query,
-      UC.Machine.runFrom_query_bind_of_pure _ h1, UC.Machine.runFrom_query_bind_of_pure _ h0]
+      UC.Machine.runFrom_query_bind_of_pure _ (v := (true, s₁)) rfl,
+      UC.Machine.runFrom_query_bind_of_pure _ (v := (true, s₀)) rfl]
     exact ih true
 /-- Confidentiality negative witness: plaintext transmission over `authChannel G` cannot be
 simulated on `confChannel G`; every simulator suffers advantage `≥ 1 - (Fintype.card G : ℝ≥0)⁻¹`. -/
@@ -1111,18 +1062,11 @@ theorem plaintextChannel_eavesdrop_advantage_ge
   let Mid := (σ.attachRight (confChannel G)).machine
   have hreal : (eavesdropDistinguisher G).exec
       ((Converter.id (chanHonestSpec G)).attachLeft (authChannel G)) = PMF.pure true := by
-    rw [exec_attachLeft_id, Distinguisher.exec, Distinguisher.run, eavesdropDistinguisher]
-    dsimp only
-    rw [UC.Machine.eval_run_sample_bind]
+    rw [exec_attachLeft_id, Distinguisher.exec, Distinguisher.run, eavesdropDistinguisher,
+      UC.Machine.eval_run_sample_bind]
     drop_uniform with m
-    rw [UC.Machine.eval_run_of_init_pure _ _
-      (ProbComp.eval_pure (none : (authChannel G).machine.State))]
-    erw [UC.Machine.runFrom_query_bind_of_pure (authChannel G).machine
-      (v := ((), (some m : (authChannel G).machine.State))) rfl,
-      UC.Machine.runFrom_query_bind_of_pure (authChannel G).machine
-        (v := (some m, (some m : (authChannel G).machine.State))) rfl,
-      UC.Machine.runFrom_pure, UC.Machine.closeEval_pure, PMF.pure_map]
-    simp only [decide_true]
+    exact authChannel_send_then_read m (.inr .eavesdrop) (some m) (fun r => decide (r = some m))
+      rfl (decide_eq_true rfl)
   let μ : PMF (Option G) := σ.machine.init.eval.bind fun sσ =>
     (UC.Machine.closeEval ((confChannel G).machine.runFrom
       (UC.Machine.liftRightProgram (chanHonestSpec G) ((σ.machine.handle .eavesdrop).run sσ))
@@ -1131,25 +1075,24 @@ theorem plaintextChannel_eavesdrop_advantage_ge
       μ.bind fun e => (PMF.uniformOfFintype G).map (fun m => decide (e = some m)) := by
     rw [Distinguisher.exec, Distinguisher.run, eavesdropDistinguisher,
       UC.Machine.eval_run_sample_bind, ProbComp.eval_uniform]
-    have hpt : ∀ m : G, (Mid.run (ProbOracleComp.query (.inl (.send m)) >>= fun _ =>
+    have hpt (m : G) : (Mid.run (ProbOracleComp.query (.inl (.send m)) >>= fun _ =>
         ProbOracleComp.query (.inr .eavesdrop) >>= fun e => pure (decide (e = some m)))).eval =
-        μ.bind (fun e => PMF.pure (decide (e = some m))) := fun m => by
+        μ.bind (fun e => PMF.pure (decide (e = some m))) := by
       rw [eval_run_eq_bind_fst Mid σ.machine.init.eval (fun sσ => ((sσ, none) : Mid.State)) (by
         simp only [Mid, confChannel, Converter.attachRight, Converter.liftRight, Converter.attach,
           UC.Machine.liftRight, UC.Machine.comp, pmf_norm])]
       simp only [μ, pmf_norm]
       refine congrArg (PMF.bind σ.machine.init.eval) (funext fun sσ => ?_)
+      let s₀ : Mid.State := (sσ, none)
       let s₁ : Mid.State := (sσ, some m)
-      erw [UC.Machine.runFrom_query_bind_of_pure Mid (v := ((), s₁)) rfl,
-        UC.Machine.closeEval_runFrom_query_bind]
-      have h2 : (Mid.handle (.inr .eavesdrop)).run s₁ = Equiv.prodAssoc _ _ _ <$>
-          (confChannel G).machine.runFrom (UC.Machine.liftRightProgram (chanHonestSpec G)
-            ((σ.machine.handle .eavesdrop).run sσ)) (some m : (confChannel G).machine.State) := rfl
-      rw [h2, confChannel_liftRight_indep_msg _ m m₀]
-      erw [Functor.map_map, UC.Machine.closeEval_map, PMF.bind_map, PMF.map_bind]
-      refine congrArg (PMF.bind _) (funext fun ((e, _), _) => ?_)
-      simp only [UC.Machine.runFrom_pure, UC.Machine.closeEval_pure, PMF.pure_map, Function.comp]
-      rfl
+      have h2 : (Mid.handle (.inr .eavesdrop)).run s₁ =
+          Equiv.prodAssoc _ _ _ <$> (confChannel G).machine.runFrom
+            (UC.Machine.liftRightProgram (chanHonestSpec G) ((σ.machine.handle .eavesdrop).run sσ))
+            (some m : (confChannel G).machine.State) := rfl
+      change (UC.Machine.closeEval (Mid.runFrom _ s₀)).map Prod.fst = _
+      rw [UC.Machine.runFrom_query_bind_of_pure Mid (v := ((), s₁)) rfl,
+        UC.Machine.closeEval_runFrom_query_bind, h2, confChannel_liftRight_indep_msg _ m m₀]
+      uc_norm
     change (PMF.uniformOfFintype G).bind (fun m => (Mid.run _).eval) = _
     simp only [hpt]
     pmf_swap
@@ -1161,9 +1104,8 @@ theorem plaintextChannel_eavesdrop_advantage_ge
     refine (tsum_le_tsum fun e =>
       mul_le_mul_of_nonneg_left (c := (Fintype.card G : ENNReal)⁻¹) ?_ zero_le).trans_eq ?_
     · rw [← PMF.bind_pure_comp]
-      exact PMF.uniformOfFintype_bind_pure_apply_true_le fun m₁ hm₁ m₂ hm₂ => by
-        simp only [Set.mem_ofPred_eq, decide_eq_true_eq] at hm₁ hm₂
-        exact Option.some.inj (hm₁.symm.trans hm₂)
+      exact PMF.uniformOfFintype_bind_pure_apply_true_le fun _ hm₁ _ hm₂ =>
+        Option.some.inj ((of_decide_eq_true hm₁).symm.trans (of_decide_eq_true hm₂))
     · rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
   ennreal_to_nnreal [Game.succProbability] using hle
 /-- Plaintext over `authChannel G` cannot construct `confChannel G` with error `< 1 - 1 / |G|`. -/

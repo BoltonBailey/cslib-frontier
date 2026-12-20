@@ -263,10 +263,9 @@ theorem ssp_parFinLazy_fin_indistinguishableWithin_queries {m : ℕ}
       (fun _ q A => OracleComp.IsQueryBounded A q)
       (fun κ qA => ∑ j : Fin m, ε j κ (m * t κ + 1 + qA * (m * t κ + 2))) := by
   intro κ qA A hA
-  have hcongr := advantage_congr
-    (run_parFinLazy_eq_parFin (real κ) A) (run_parFinLazy_eq_parFin (ideal κ) A)
   rw [show Game.advantage ((parFinLazy (real κ)).run A).eval ((parFinLazy (ideal κ)).run A).eval =
-    advantage A (parFinLazy (real κ)) (parFinLazy (ideal κ)) from rfl, hcongr]
+      advantage A (parFin (real κ)) (parFin (ideal κ)) from
+    advantage_congr (run_parFinLazy_eq_parFin (real κ) A) (run_parFinLazy_eq_parFin (ideal κ) A)]
   exact advantage_parFin_le_sum_of_isQueryBounded (hreal κ) (hideal κ)
     (fun j D hD => hsec j κ _ D hD) hA
 

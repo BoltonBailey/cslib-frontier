@@ -14,7 +14,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
-import CslibFrontier.Languages.Probabilistic.Simulation
 
 /-!
 # State-separating proofs: parallel sessions and distinguishing advantage
@@ -171,14 +170,14 @@ program (`(j : Fin m) × ιE`). -/
 /-- `sessionToDepProg` commutes with monadic bind. -/
 theorem sessionToDepProg_bind {m : ℕ} {ιE : Type} {E : ιE → Type} {α β : Type}
     (p : ProbOracleComp (sessionSpec m E) α) (k : α → ProbOracleComp (sessionSpec m E) β) :
-    sessionToDepProg (p >>= k) = sessionToDepProg p >>= fun a => sessionToDepProg (k a) := by
-  rw [sessionToDepProg]; erw [OracleComp.interpret_bind]; rfl
+    sessionToDepProg (p >>= k) = sessionToDepProg p >>= fun a => sessionToDepProg (k a) :=
+  OracleComp.interpret_bind _ p k
 
 /-- `sessionToDepProg` commutes with `Functor.map`. -/
 theorem sessionToDepProg_map {m : ℕ} {ιE : Type} {E : ιE → Type} {α β : Type}
     (f : α → β) (p : ProbOracleComp (sessionSpec m E) α) :
-    sessionToDepProg (f <$> p) = f <$> sessionToDepProg p := by
-  rw [sessionToDepProg, OracleComp.interpret_map]; rfl
+    sessionToDepProg (f <$> p) = f <$> sessionToDepProg p :=
+  OracleComp.interpret_map _ f p
 
 /-- `sessionToDepProg` preserves private sampling. -/
 theorem sessionToDepProg_sample {m : ℕ} {ιE : Type} {E : ιE → Type} {α : Type} (p : ProbComp α) :
@@ -190,16 +189,16 @@ theorem sessionToDepProg_sample {m : ℕ} {ιE : Type} {E : ιE → Type} {α : 
 theorem sessionToDepProg_query_inl {m : ℕ} {ιE : Type} {E : ιE → Type} (k : ℕ) :
     sessionToDepProg
       (OracleComp.query (spec := probOracleSpec (sessionSpec m E)) (.inl k)) =
-      OracleComp.query (spec := probOracleSpec (depSessionSpec fun _ : Fin m => E)) (.inl k) := by
-  rw [sessionToDepProg]; erw [OracleComp.interpret_query]
+      OracleComp.query (spec := probOracleSpec (depSessionSpec fun _ : Fin m => E)) (.inl k) :=
+  OracleComp.interpret_query _ _
 
 /-- `sessionToDepProg` maps `.inr (j, q)` to `.inr ⟨j, q⟩`. -/
 theorem sessionToDepProg_query_inr {m : ℕ} {ιE : Type} {E : ιE → Type} (q : Fin m × ιE) :
     sessionToDepProg
       (OracleComp.query (spec := probOracleSpec (sessionSpec m E)) (.inr q)) =
       OracleComp.query (spec := probOracleSpec (depSessionSpec fun _ : Fin m => E))
-        (.inr ⟨q.1, q.2⟩) := by
-  rw [sessionToDepProg]; erw [OracleComp.interpret_query]
+        (.inr ⟨q.1, q.2⟩) :=
+  OracleComp.interpret_query _ _
 
 /-- Two packages importing the same interface, run side by side behind the sum of their exported
 interfaces: each query is answered by the corresponding package, on its own state. -/
@@ -303,9 +302,9 @@ theorem eval_run_prodOfDep {m : ℕ} {ιE : Type} {E : ιE → Type} {α : Type}
   rw [sessionToDepProg, OracleComp.interpret_interpret]
   refine congrArg (fun h => (OracleComp.interpret (m := StateT M.State PMF) h A).run s)
     (funext fun q => ?_)
-  cases q with
-  | inl k => simp only [sumHandler, OracleComp.interpret_query]; rfl
-  | inr q => simp only [sumHandler, OracleComp.interpret_query]; rfl
+  cases q <;>
+    · simp only [sumHandler, OracleComp.interpret_query]
+      rfl
 
 /-- Running `parFin G` on `A` has the same output distribution as running `parFinDep G` on
 `sessionToDepProg A`. -/

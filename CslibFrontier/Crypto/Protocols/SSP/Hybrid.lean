@@ -72,12 +72,6 @@ open OracleComp (sumHandler)
 
 variable {ιE : Type} {E : ιE → Type} {α : Type}
 
-/-- Mapping the outputs of a program before closing and evaluating it. -/
-private theorem eval_closeProgram_map_map {γ δ ε : Type} (f : γ → δ) (g : δ → ε)
-    (p : ProbOracleComp OracleSpec.empty γ) :
-    (Machine.closeProgram (f <$> p)).eval.map g = (Machine.closeProgram p).eval.map (g ∘ f) := by
-  rw [Machine.closeProgram_map, ProbComp.eval_map, PMF.map_comp]
-
 /-- State simulation through a sequential composition: `A.comp P` gives every program the same
 output distribution as the closed package `M` when each pair of states of `A` and `P` is
 represented by a state of `M`, compatibly with initialization and with every activation of `A` run
@@ -97,9 +91,11 @@ private theorem eval_run_comp_eq_of_represent {ιJ : Type} {J : ιJ → Type} (A
       (ProbComp.eval (P.init >>= fun sP => A.init >>= fun sA => pure (sA, sP))) = _
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
   · intro q s
-    change PMF.map _ (Machine.closeProgram (Functor.map (β := E q × (A.comp P).State)
-      ⇑(Equiv.prodAssoc (E q) A.State P.State) (P.runFrom ((A.handle q).run s.1) s.2))).eval = _
-    exact (eval_closeProgram_map_map _ _ _).trans (step q s.1 s.2)
+    change PMF.map (fun x : E q × A.State × P.State => (x.1, represent x.2.1 x.2.2))
+      (Machine.closeProgram (Equiv.prodAssoc (E q) A.State P.State <$>
+        P.runFrom ((A.handle q).run s.1) s.2)).eval = _
+    rw [Machine.closeProgram_map, ProbComp.eval_map, PMF.map_comp]
+    exact step q s.1 s.2
 
 /-! ### Filling in one coordinate -/
 
@@ -111,37 +107,47 @@ variable {m : ℕ} {β : Fin m → Type} {j₀ : Fin m}
 private def glue (r : (j : Fin m) → j ≠ j₀ → β j) (t : β j₀) : (j : Fin m) → β j :=
   fun j => if h : j = j₀ then h ▸ t else r j h
 
-private theorem glue_self (r : (j : Fin m) → j ≠ j₀ → β j) (t : β j₀) : glue r t j₀ = t :=
+@[local grind =] private theorem glue_self (r : (j : Fin m) → j ≠ j₀ → β j)
+    (t : β j₀) : glue r t j₀ = t :=
   dite_eq_left rfl
 
-private theorem glue_of_ne (r : (j : Fin m) → j ≠ j₀ → β j) (t : β j₀) {j : Fin m}
-    (h : j ≠ j₀) : glue r t j = r j h :=
+@[local grind =] private theorem glue_of_ne (r : (j : Fin m) → j ≠ j₀ → β j)
+    (t : β j₀) {j : Fin m} (h : j ≠ j₀) : glue r t j = r j h :=
   dite_eq_right h
 
 private theorem update_glue_self (r : (j : Fin m) → j ≠ j₀ → β j) (t t' : β j₀) :
     Function.update (glue r t) j₀ t' = glue r t' := by
   funext j
-  rcases eq_or_ne j j₀ with rfl | h
-  · rw [Function.update_self, glue_self]
-  · rw [Function.update_of_ne h, glue_of_ne r t h, glue_of_ne r t' h]
+  grind [Function.update_apply]
 
-private theorem update_glue_of_ne (r : (j : Fin m) → j ≠ j₀ → β j) (t : β j₀) {j : Fin m}
-    (hj : j ≠ j₀) (s : β j) :
+private theorem update_glue_of_ne (r : (j : Fin m) → j ≠ j₀ → β j) (t : β j₀)
+    {j : Fin m} (hj : j ≠ j₀) (s : β j) :
     Function.update (glue r t) j s = glue (Function.update r j fun _ => s) t := by
   funext i
   rcases eq_or_ne i j₀ with rfl | hi
-  · rw [Function.update_of_ne (Ne.symm hj), glue_self, glue_self]
+  · grind [Function.update_apply]
   · rcases eq_or_ne i j with rfl | hij
-    · rw [glue_of_ne _ _ hi, Function.update_self, Function.update_self]
-    · rw [glue_of_ne _ _ hi, Function.update_of_ne hij, Function.update_of_ne hij,
-        glue_of_ne _ _ hi]
+    · simp [glue_of_ne, hi]
+    · simp [glue_of_ne, hi, hij]
 
 private theorem glue_const (r : (j : Fin m) → β j) (t : β j₀) :
     glue (fun j _ => r j) t = Function.update r j₀ t := by
   funext j
-  rcases eq_or_ne j j₀ with rfl | h
-  · rw [glue_self, Function.update_self]
-  · rw [glue_of_ne _ _ h, Function.update_of_ne h]
+  grind [Function.update_apply]
+
+private theorem isCostBounded_exceptInit {m : ℕ} (j₀ : Fin m)
+    {α : {j : Fin m // j ≠ j₀} → Type}
+    {initF : (i : {j : Fin m // j ≠ j₀}) → ProbComp (α i)} {t : ℕ}
+    (hinit : ∀ i, (initF i).IsQueryBounded t) :
+    (OracleComp.pi (α := fun j => (h : j ≠ j₀) → α ⟨j, h⟩) fun j : Fin m =>
+      if h : j = j₀ then pure fun h' => absurd h h'
+      else (fun (s : α ⟨j, h⟩) (_ : j ≠ j₀) => s) <$> initF ⟨j, h⟩).IsQueryBounded (m * t + 1) := by
+  refine (OracleComp.isCostBounded_pi fun j => ?_).mono (Nat.le_succ _)
+  by_cases h : j = j₀
+  · rw [dite_eq_left h]
+    exact .pure _ _
+  · rw [dite_eq_right h]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hinit ⟨j, h⟩)
 
 /-- Sampling the coordinates other than `j₀` of a product of independent programs, then the
 coordinate `j₀`, samples the product. -/
@@ -276,25 +282,24 @@ theorem advantage_parFinDep_le_sum (real ideal : (j : Fin m) → Machine OracleS
   simp only [hybridFamily_zero, hybridFamily_self, ← Fin.sum_univ_eq_sum_range] at h
   exact h.trans_eq (Finset.sum_congr rfl fun j _ => advantage_hybridFamilyDep_succ real ideal A j)
 
+private theorem isBounded_map_query {ιI α : Type} {I : ιI → Type}
+    {q : ιI} {f : I q → α} {n : ℕ} (hn : 1 ≤ n) :
+    OracleComp.IsQueryBounded (f <$> ProbOracleComp.query (spec := I) q) n :=
+  (OracleComp.isCostBounded_map_iff _ _ _).mpr ((OracleComp.IsCostBounded.query _).mono hn)
+
 /-- Call budget of the heterogeneous hybrid reduction for session `j₀`. -/
 theorem isBounded_hybridReductionDep (j₀ : Fin m)
     (F : (i : {j : Fin m // j ≠ j₀}) → Machine OracleSpec.empty (E i.val)) {t : ℕ}
     (hF : ∀ j, (F j).IsBounded t) : (hybridReductionDep j₀ F).IsBounded (m * t + 1) := by
-  refine ⟨(OracleComp.isCostBounded_pi fun j => ?_).mono (Nat.le_succ _), fun ⟨j, e⟩ r => ?_⟩
-  · by_cases h : j = j₀
-    · rw [dite_eq_left h]
-      exact .pure _ _
-    · rw [dite_eq_right h]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hF ⟨j, h⟩).1
-  · rcases eq_or_ne j j₀ with rfl | h
-    · rw [hybridReductionDep_handle_self]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((OracleComp.IsCostBounded.query _).mono (by omega))
-    · rw [hybridReductionDep_handle_of_ne F h]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((Machine.isQueryBounded_sample
-          (Machine.isQueryBounded_closeProgram ((hF ⟨j, h⟩).2 e (r j h)))).mono
-          (by have := Nat.le_mul_of_pos_left t j₀.pos; omega))
+  refine ⟨isCostBounded_exceptInit j₀ fun i => (hF i).1, fun ⟨j, e⟩ r => ?_⟩
+  rcases eq_or_ne j j₀ with rfl | h
+  · rw [hybridReductionDep_handle_self]
+    exact isBounded_map_query (Nat.le_add_left 1 _)
+  · rw [hybridReductionDep_handle_of_ne F h]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((Machine.isQueryBounded_sample
+        (Machine.isQueryBounded_closeProgram ((hF ⟨j, h⟩).2 e (r j h)))).mono
+        (Nat.le_succ_of_le (Nat.le_mul_of_pos_left t j₀.pos)))
 
 /-- Query budget of the heterogeneous single-session distinguisher at hop `j₀`. -/
 theorem isQueryBounded_hybridDistinguisherDep
@@ -489,68 +494,37 @@ private theorem globalReduction_handle_inr {m : ℕ} (j₀ : Fin m)
         ProbOracleComp.query (spec := E ⊕ₒ I) (.inr i) :=
   rfl
 
-/-- The initial distribution of a package placed beside the forwarding package, composed with a
-global package. -/
-private theorem eval_init_par_id_comp {ιK : Type} {K : ιK → Type} (X : Machine I K)
-    (G : Machine OracleSpec.empty I) :
-    ((par X (Machine.id I)).comp G).init.eval = G.init.eval.bind fun g => X.init.eval.bind fun s =>
-      PMF.pure (α := ((par X (Machine.id I)).comp G).State) ((s, PUnit.unit), g) := by
-  change ProbComp.eval (G.init >>= fun g => (X.init >>= fun s₁ =>
-    (pure PUnit.unit : ProbComp PUnit) >>= fun s₂ => pure (s₁, s₂)) >>= fun s => pure (s, g)) = _
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  rfl
-
-private theorem eval_eucWorld_init (Q : Machine I E) (G : Machine OracleSpec.empty I) :
-    (eucWorld Q G).init.eval = G.init.eval.bind fun g => Q.init.eval.bind fun s =>
-      PMF.pure (α := (eucWorld Q G).State) ((s, PUnit.unit), g) :=
-  eval_init_par_id_comp Q G
-
-private theorem eval_globalWorld_init {m : ℕ} (P : Fin m → Machine I E)
-    (G : Machine OracleSpec.empty I) :
-    (globalWorld P G).init.eval = G.init.eval.bind fun g =>
-      (ProbComp.eval (OracleComp.pi fun j => (P j).init)).bind fun s =>
-        PMF.pure (α := (globalWorld P G).State) ((s, PUnit.unit), g) :=
-  eval_init_par_id_comp (parFin P) G
-
-private theorem eucWorld_handle (Q : Machine I E) (G : Machine OracleSpec.empty I) (q : ιE ⊕ ιI)
-    (s : (eucWorld Q G).State) :
-    ((eucWorld Q G).handle q).run s =
-      (fun x => ((x.1.1, (x.1.2, x.2)) : (E ⊕ₒ I) q × (eucWorld Q G).State)) <$>
-        G.runFrom (((par Q (Machine.id I)).handle q).run s.1) s.2 :=
-  rfl
-
-private theorem eucWorld_runFrom (Q : Machine I E) (G : Machine OracleSpec.empty I) {β : Type}
-    (program : ProbOracleComp (E ⊕ₒ I) β) (s : (eucWorld Q G).State) :
-    (eucWorld Q G).runFrom program s =
-      (fun x => ((x.1.1, (x.1.2, x.2)) : β × (eucWorld Q G).State)) <$>
-        G.runFrom ((par Q (Machine.id I)).runFrom program s.1) s.2 :=
-  Machine.runFrom_comp (par Q (Machine.id I)) G program s.1 s.2
-
-/-- An activation of a session of `globalWorld P G`, on the state `((s, u), g)`. -/
-private theorem globalWorld_handle_inl {m : ℕ} (P : Fin m → Machine I E)
-    (G : Machine OracleSpec.empty I) (j : Fin m) (e : ιE) (s : (parFin P).State)
-    (u : (Machine.id I).State) (g : G.State) :
-    ((globalWorld P G).handle (.inl (j, e))).run ((s, u), g) =
-      (fun x => ((x.1.1, (x.1.2, x.2)) :
-          (sessionSpec m E ⊕ₒ I) (.inl (j, e)) × (globalWorld P G).State)) <$>
-        G.runFrom ((fun x => ((x.1, (x.2, u)) :
-            (sessionSpec m E ⊕ₒ I) (.inl (j, e)) × (par (parFin P) (Machine.id I)).State)) <$>
-          ((fun x => ((x.1, Function.update s j x.2) :
-              sessionSpec m E (j, e) × (parFin P).State)) <$>
-            ((P j).handle e).run (s j))) g :=
-  rfl
-
-/-- A direct query to the global package of `globalWorld P G`, on the state `((s, u), g)`. -/
-private theorem globalWorld_handle_inr {m : ℕ} (P : Fin m → Machine I E)
-    (G : Machine OracleSpec.empty I) (i : ιI) (s : (parFin P).State) (u : (Machine.id I).State)
-    (g : G.State) :
-    ((globalWorld P G).handle (.inr i)).run ((s, u), g) =
-      (fun x => ((x.1.1, (x.1.2, x.2)) :
-          (sessionSpec m E ⊕ₒ I) (.inr i) × (globalWorld P G).State)) <$>
-        G.runFrom ((fun x => ((x.1, (s, x.2)) :
-            (sessionSpec m E ⊕ₒ I) (.inr i) × (par (parFin P) (Machine.id I)).State)) <$>
-          ((Machine.id I).handle i).run u) g :=
-  rfl
+/-- State simulation on a composed outer machine `A.comp P` transports across right composition
+with a closed package `G`. -/
+private theorem eval_run_comp_right_of_represent {ιJ ιK : Type} {J : ιJ → Type} {K : ιK → Type}
+    (A : Machine K J) (P : Machine I K) (M : Machine I J) (G : Machine OracleSpec.empty I)
+    (rep : A.State → P.State → M.State)
+    (hinit : (P.init.eval.bind fun sP => A.init.eval.bind fun sA => PMF.pure (rep sA sP)) =
+      M.init.eval)
+    (hstep : ∀ q sA sP, (M.handle q).run (rep sA sP) =
+      (fun x => (x.1.1, rep x.1.2 x.2)) <$> P.runFrom ((A.handle q).run sA) sP)
+    (prog : ProbOracleComp J α) :
+    (((A.comp P).comp G).run prog).eval = ((M.comp G).run prog).eval := by
+  refine eval_run_eq_of_represent ((A.comp P).comp G) (M.comp G)
+    (fun s => (rep s.1.1 s.1.2, s.2)) ?_ ?_ prog
+  · change PMF.map (fun s : (A.State × P.State) × G.State => (rep s.1.1 s.1.2, s.2))
+        (ProbComp.eval (G.init >>= fun g =>
+          (P.init >>= fun sP => A.init >>= fun sA => pure (sA, sP)) >>= fun s => pure (s, g))) =
+      ProbComp.eval (G.init >>= fun g => M.init >>= fun s => pure (s, g))
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, ← hinit, PMF.map_bind, PMF.bind_bind,
+      PMF.pure_bind, PMF.pure_map]
+  · intro q ⟨⟨sA, sP⟩, g⟩
+    change PMF.map
+        (fun x : J q × (A.State × P.State) × G.State => (x.1, rep x.2.1.1 x.2.1.2, x.2.2))
+        (Machine.closeProgram (Equiv.prodAssoc _ _ _ <$>
+          G.runFrom (Equiv.prodAssoc _ _ _ <$> P.runFrom ((A.handle q).run sA) sP) g)).eval =
+      (Machine.closeProgram (Equiv.prodAssoc _ _ _ <$>
+        G.runFrom ((M.handle q).run (rep sA sP)) g)).eval
+    rw [hstep q sA sP, Machine.runFrom_map, Machine.runFrom_map, Machine.closeProgram_map,
+      Machine.closeProgram_map, Machine.closeProgram_map, Machine.closeProgram_map,
+      ProbComp.eval_map, ProbComp.eval_map, ProbComp.eval_map, ProbComp.eval_map,
+      PMF.map_comp, PMF.map_comp, PMF.map_comp]
+    rfl
 
 /-- The reduction for the session `j₀`, running the sessions `j ≠ j₀` with `P j` and composed with
 the single-session world of `P j₀`, behaves as the sessions `P` sharing the global package. -/
@@ -558,36 +532,30 @@ private theorem eval_run_globalReduction_comp_self {m : ℕ} (P : Fin m → Mach
     (G : Machine OracleSpec.empty I) (j₀ : Fin m) (A : ProbOracleComp (sessionSpec m E ⊕ₒ I) α) :
     (((globalReduction j₀ fun i => P i.val).comp (eucWorld (P j₀) G)).run A).eval =
       ((globalWorld P G).run A).eval := by
-  refine eval_run_comp_eq_of_represent (globalReduction j₀ fun i => P i.val) (eucWorld (P j₀) G)
-    (globalWorld P G) (fun r s => ((glue (β := fun j => (P j).State) r s.1.1, s.1.2), s.2)) ?_ ?_
-    A
-  · rw [eval_eucWorld_init, eval_globalWorld_init]
-    simp only [PMF.bind_bind]
-    refine congrArg (ProbComp.eval G.init).bind (funext fun g => ?_)
-    refine Eq.trans (congrArg (ProbComp.eval (P j₀).init).bind (funext fun _ => PMF.pure_bind _ _))
-      (eval_bind_pi_except (fun j => (P j).init) j₀
-        fun r => PMF.pure (α := (globalWorld P G).State) ((r, PUnit.unit), g))
+  rw [eucWorld, Machine.run_comp, Machine.run_comp, ← Machine.link_comp, ← Machine.run_comp]
+  let rep (r : (globalReduction j₀ fun i => P i.val).State)
+      (s : (par (P j₀) (Machine.id I)).State) : (par (parFin P) (Machine.id I)).State :=
+    (glue (β := fun j => (P j).State) r s.1, s.2)
+  refine eval_run_comp_right_of_represent (globalReduction j₀ fun i => P i.val)
+    (par (P j₀) (Machine.id I)) (par (parFin P) (Machine.id I)) G rep ?_ ?_ A
+  · simp only [par, parFin, parFinDep, prodOfDep, Machine.id, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    exact eval_bind_pi_except (fun j => (P j).init) j₀ fun s => PMF.pure (s, PUnit.unit)
   · rintro (⟨j, e⟩ | i) r s
-    · rw [globalWorld_handle_inl P G j e (glue (β := fun j => (P j).State) r s.1.1) s.1.2 s.2]
+    · rw [par_handle_inl, parFin_handle]
       rcases eq_or_ne j j₀ with rfl | h
-      · rw [globalReduction_handle_inl_self j (fun k => P k.val) e r, Machine.runFrom_map,
-          Machine.runFrom_query, eucWorld_handle (P j) G (.inl e) s,
-          par_handle_inl (P j) (Machine.id I) e s.1]
-        simp only [Machine.runFrom_map, glue_self (β := fun j => (P j).State) r s.1.1,
-          update_glue_self (β := fun j => (P j).State) r s.1.1, Machine.closeProgram_map,
-          ProbComp.eval_map, PMF.map_comp]
+      · rw [globalReduction_handle_inl_self, Machine.runFrom_map, Machine.runFrom_query,
+          par_handle_inl, Functor.map_map, Functor.map_map]
+        simp only [rep, glue_self (β := fun j => (P j).State) r s.1,
+          update_glue_self (β := fun j => (P j).State) r s.1, Functor.map_map]
         rfl
-      · simp only [globalReduction_handle_inl_of_ne _ h, Machine.runFrom_map, eucWorld_runFrom,
-          runFrom_par_id_liftInr, glue_of_ne (β := fun j => (P j).State) r s.1.1 h,
-          update_glue_of_ne (β := fun j => (P j).State) r s.1.1 h, Machine.closeProgram_map,
-          ProbComp.eval_map, PMF.map_comp]
+      · rw [globalReduction_handle_inl_of_ne _ h, Machine.runFrom_map, runFrom_par_id_liftInr,
+          Functor.map_map, Functor.map_map]
+        simp only [rep, glue_of_ne (β := fun j => (P j).State) r s.1 h,
+          update_glue_of_ne (β := fun j => (P j).State) r s.1 h, Functor.map_map]
         rfl
-    · rw [globalWorld_handle_inr P G i (glue (β := fun j => (P j).State) r s.1.1) s.1.2 s.2,
-        globalReduction_handle_inr j₀ (fun k => P k.val) i r, Machine.runFrom_map,
-        Machine.runFrom_query, eucWorld_handle (P j₀) G (.inr i) s,
-        par_handle_inr (P j₀) (Machine.id I) i s.1]
-      simp only [Machine.runFrom_map, Machine.runFrom_query, id_handle,
-        Machine.closeProgram_map, ProbComp.eval_map, PMF.map_comp]
+    · rw [par_handle_inr, globalReduction_handle_inr, Machine.runFrom_map, Machine.runFrom_query,
+        par_handle_inr, id_handle, Functor.map_map, Functor.map_map]
       rfl
 
 /-- **Hybrid reduction with a global package.** The reduction for the session `j₀`, running the
@@ -643,22 +611,17 @@ has call budget `m * t + 1`. -/
 theorem isBounded_globalReduction {m : ℕ} (j₀ : Fin m)
     (F : {j : Fin m // j ≠ j₀} → Machine I E) {t : ℕ}
     (hF : ∀ j, (F j).IsBounded t) : (globalReduction j₀ F).IsBounded (m * t + 1) := by
-  refine ⟨(OracleComp.isCostBounded_pi fun j => ?_).mono (Nat.le_succ _), fun q r => ?_⟩
-  · by_cases h : j = j₀
-    · rw [dite_eq_left h]; exact .pure _ _
-    · rw [dite_eq_right h]; exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hF ⟨j, h⟩).1
-  · rcases q with ⟨j, e⟩ | i
-    · by_cases h : j = j₀
-      · simp only [globalReduction, h, ↓reduceDIte, StateT.run]
-        exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          ((OracleComp.IsCostBounded.query _).mono (by omega))
-      · simp only [globalReduction, h, ↓reduceDIte, StateT.run]
-        exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          ((Machine.isQueryBounded_liftRightProgram E ((hF ⟨j, h⟩).2 e (r j h))).mono
-            (by have := Nat.le_mul_of_pos_left t j₀.pos; omega))
-    · simp only [globalReduction, StateT.run]
+  refine ⟨isCostBounded_exceptInit j₀ fun i => (hF i).1, fun q r => ?_⟩
+  rcases q with ⟨j, e⟩ | i
+  · rcases eq_or_ne j j₀ with rfl | h
+    · rw [globalReduction_handle_inl_self]
+      exact isBounded_map_query (Nat.le_add_left 1 _)
+    · rw [globalReduction_handle_inl_of_ne F h]
       exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((OracleComp.IsCostBounded.query _).mono (by omega))
+        ((Machine.isQueryBounded_liftRightProgram E ((hF ⟨j, h⟩).2 e (r j h))).mono
+          (Nat.le_succ_of_le (Nat.le_mul_of_pos_left t j₀.pos)))
+  · rw [globalReduction_handle_inr]
+    exact isBounded_map_query (Nat.le_add_left 1 _)
 
 /-- The single-session distinguisher of hop `j₀` sharing a global package `G` has query budget
 `m * t + 1 + qA * (m * t + 2)`. -/
@@ -667,12 +630,9 @@ theorem isQueryBounded_globalDistinguisher {m : ℕ} (real ideal : Fin m → Mac
     (hreal : ∀ j, (real j).IsBounded t) (hideal : ∀ j, (ideal j).IsBounded t)
     (hA : OracleComp.IsQueryBounded A qA) :
     OracleComp.IsQueryBounded (globalDistinguisher real ideal A j₀)
-      (m * t + 1 + qA * (m * t + 2)) := by
-  have hb := Machine.isQueryBounded_link
-    (isBounded_globalReduction j₀ (fun i => Game.hybridFamily real ideal j₀.val i.val) fun j => by
-      dsimp only [Game.hybridFamily]
-      split_ifs <;> [exact hideal j.val; exact hreal j.val]) hA
-  exact hb.mono (le_of_eq (by ring))
+      (m * t + 1 + qA * (m * t + 2)) :=
+  Machine.isQueryBounded_link (isBounded_globalReduction j₀ _ fun j =>
+    isBounded_hybridFamily (E := fun _ => E) hreal hideal j.val) hA
 
 end Global
 
