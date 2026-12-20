@@ -7,8 +7,9 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
+import CslibFrontier.Computability.WordRAM.ExactLog
+import CslibFrontier.Computability.WordRAM.MapOp
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import Mathlib.Tactic.Linarith
 public import CslibFrontier.Computability.WordRAM.Notation
 public import Mathlib.Data.Nat.Log
 
@@ -76,7 +77,7 @@ theorem exec_halving {w T : ℕ} (c : Code .standard 4) (f : ℕ → ℕ)
   · dsimp only [I]; wram_simp [le_rfl]
   · rintro y ⟨⟨ho, ht, _, hsum, hm⟩, hc⟩
     have hzero : f (y.regs arg) = 0 := hf0 _ (by simp only [Cond.holds_lt, ho, not_lt] at hc; omega)
-    exact ⟨by wram_simp; nlinarith, by omega, hm, ho, ht⟩
+    exact ⟨by wram_simp [Nat.mul_comm (T + 2), le_rfl], by omega, hm, ho, ht⟩
 
 /-- Compute the floor binary logarithm in at most `4 log₂ n + 5` instructions.
 Memory is untouched and the input quotient is consumed. -/
@@ -103,40 +104,33 @@ theorem exec_rename {r w : ℕ} (f : Fin 4 → Fin r) (hf : f.Injective) (x : Da
   obtain ⟨y, hy, hpost, -⟩ := ExecWithin.rename_post hf (exec (x.comap f) h2 hn hout)
   exact ⟨y, hy, hpost⟩
 
-/-- Halving by right shifts on any three distinct registers: from `rem = n ≥ 1` and `idx = 0`,
+/-- Halving by right shifts on any three distinct registers: from `rem = n` and `idx = 0`,
 `while one < rem do [rem ← rem >>> one; idx ← idx + one]` leaves `idx = Nat.log 2 n` within
 `4 * Nat.log 2 n + 2` instructions. Memory and every register other than `rem` and `idx` are
-unchanged. `Cslib.WordRAM.ExactLog.log2Loop` is the exact-basis counterpart. -/
+unchanged. Delegates to `Cslib.WordRAM.ExactLog.log2Loop_exec` via `Basis.Simulates.exactStandard`
+and `Code.rename`. -/
 theorem shiftLoop_exec {r w n : ℕ} {one rem idx : Fin r} (hor : one ≠ rem) (hoi : one ≠ idx)
-    (hri : rem ≠ idx) {x : Data r} (hn : 1 ≤ n) (hone : x.regs one = 1) (hrem : x.regs rem = n)
-    (hidx : x.regs idx = 0) (hn_fit : Fits w n) (hlg_fit : Fits w (Nat.log 2 n)) :
+    (hri : rem ≠ idx) {x : Data r} (hone : x.regs one = 1) (hrem : x.regs rem = n)
+    (hidx : x.regs idx = 0) (hn_fit : Fits w n) :
     ∃ y, ExecWithin (B := .standard) w
         (.loop (.lt one rem) ram[rem ← rem >>> one; idx ← idx + one]) x y
         (4 * Nat.log 2 n + 2) ∧
       y.mem = x.mem ∧ y.regs idx = Nat.log 2 n ∧
       ∀ i, i ≠ rem → i ≠ idx → y.regs i = x.regs i := by
-  let I (y : Data r) : Prop :=
-    y.mem = x.mem ∧ (∀ i, i ≠ rem → i ≠ idx → y.regs i = x.regs i) ∧
-    1 ≤ y.regs rem ∧ y.regs rem ≤ n ∧ y.regs idx + Nat.log 2 (y.regs rem) = Nat.log 2 n
-  have hbody (y : Data r) (hy : I y) (hc : (Cond.lt one rem).Holds y) :
-      ∃ z, ExecWithin (B := .standard) w ram[rem ← rem >>> one; idx ← idx + one] y z 2 ∧
-        I z ∧ Nat.log 2 (z.regs rem) < Nat.log 2 (y.regs rem) := by
-    obtain ⟨hym, hyf, _, hyr_le, hy_sum⟩ := hy
-    have hy1 : y.regs one = 1 := (hyf one hor hoi).trans hone
-    have hgt1 : 1 < y.regs rem := by simpa only [Cond.holds_lt, hy1] using hc
-    have hshr : y.regs rem >>> 1 = y.regs rem / 2 := by rw [Nat.shiftRight_eq_div_pow, pow_one]
-    have hlog : Nat.log 2 (y.regs rem) = Nat.log 2 (y.regs rem / 2) + 1 :=
-      Nat.log_of_one_lt_of_le (by decide) (by omega)
-    wram_exec [hy1, hshr]
-    dsimp only [I]
-    wram_simp [hym]
-    refine ⟨⟨fun i hir hii => by wram_simp [hir, hii, hyf i hir hii], ?_, ?_, ?_⟩, ?_⟩ <;> omega
-  obtain ⟨y, he, ⟨hym, hyf, hyr_ge, _, hy_sum⟩, hnc⟩ := ExecWithin.loop_invariant I
-    (fun y => Nat.log 2 (y.regs rem)) hbody
-    ⟨rfl, fun _ _ _ => rfl, by omega, hrem.le, by rw [hidx, hrem, zero_add]⟩
-  have hy1 : y.regs one = 1 := (hyf one hor hoi).trans hone
-  have hyr_eq1 : y.regs rem = 1 := by simp only [Cond.holds_lt, hy1, not_lt] at hnc; omega
-  rw [hyr_eq1, Nat.log_one_right, add_zero] at hy_sum
-  exact ⟨y, he.mono (by rw [hrem]; omega), hym, hy_sum, hyf⟩
+  let g : Fin 3 → Fin r := ![rem, idx, one]
+  have hg : g.Injective := by
+    rintro ⟨_ | _ | _ | _, _⟩ ⟨_ | _ | _ | _, _⟩ h <;>
+      first | omega | simp_all [g, hor.symm, hoi.symm, hri.symm]
+  have hcode : (ExactLog.log2Loop.mapSimulates .exactStandard).rename g =
+      .loop (.lt one rem) ram[rem ← rem >>> one; idx ← idx + one] := by
+    change Code.loop (.lt (g 2) (g 0))
+      (.seq (.op ((Op.bin .shiftRight 0 0 2).rename g)) (.op ((Op.bin .add 1 1 2).rename g))) = _
+    simp only [Op.rename_bin, g, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+  have hrun := ((ExactLog.log2Loop_exec n (x := x.comap g) hrem hidx hone hn_fit
+    (by rw [zero_add]; exact hn_fit.of_le (Nat.log_le_self 2 n))).mapSimulates
+      .exactStandard).rename hg
+  rw [hcode, ExactLog.log2LoopData, Data.extend_set hg, Data.extend_set hg,
+    Data.extend_comap hg, zero_add] at hrun
+  exact ⟨_, hrun.within, rfl, by wram_simp [g], fun i hir hii => by wram_simp [g, hir, hii]⟩
 
 end Cslib.WordRAM.NatLog
