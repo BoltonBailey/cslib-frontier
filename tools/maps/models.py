@@ -255,7 +255,7 @@ BRIDGE_SPECS: list[tuple[str, str, str, str, str, str, bool]] = [
      "Path-sum simulation puts uniform quantum circuits inside classical counting classes (`BQP ⊆ PP ⊆ PSPACE`, `QMA_subset_PP`, `PostBQP_eq_PP`).",
      False),
     ("word-ram", "query-cellprobe", "Word RAM → Cell-probe simulation",
-     "CslibFrontier/Computability/CellProbe/OfWordRAM.lean",
+     "CslibFrontier/Computability/CellProbe/OfWordRAM/Randomized.lean",
      "simExecRand",
      "Simulates randomized and bounded deterministic Word-RAM executions (`simExecRand`, `simExecWithin`, `simProgDet_spec`) by adaptive cell-probe trees so chronogram lower bounds transfer to Word RAM.",
      False),

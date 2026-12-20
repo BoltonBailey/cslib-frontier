@@ -7,9 +7,10 @@
 # GitHub ignores custom drivers (and `merge=union`), and git without the driver configured uses
 # its ordinary text merge. `lake exe mk_all --check` in CI pins the content.
 CslibFrontier.lean merge=leanagg
-# `references.bib` names the opt-in local driver of `scripts/resolve_bib_conflict.py`, which merges
-# entries by key. Where `merge.bibkeys.driver` is not configured, git uses its ordinary text merge.
+# `references.bib` and `bib/*.bib` name the opt-in local driver of `scripts/resolve_bib_conflict.py`,
+# which merges entries by key. Where `merge.bibkeys.driver` is not configured, git uses its ordinary text merge.
 references.bib merge=bibkeys
+bib/*.bib merge=bibkeys
 # `manual/sources.md` names the opt-in local driver of `scripts/resolve_sources_conflict.py`, which
 # merges entries by key and their lines three ways. Where `merge.sourcesmd.driver` is not
 # configured, git uses its ordinary text merge.

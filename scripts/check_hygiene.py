@@ -88,6 +88,7 @@ _SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 for _dir in (str(_SCRIPTS_DIR / "ci"), str(_SCRIPTS_DIR)):
     if _dir not in sys.path:
         sys.path.insert(0, _dir)
+import bib_loader  # noqa: E402
 from lean_source import (  # noqa: E402
     CHAR_LITERAL,
     COMMAND,
@@ -174,7 +175,7 @@ EXTRA_UMBRELLA_IMPORT_FILES = (
 _SKIP_DIRS = frozenset({".lake", ".git", "node_modules"})
 UMBRELLA_MATHLIB_IMPORTS = frozenset({"Mathlib", "Mathlib.Tactic"})
 # cslib pads some keys with spaces.
-BIB_KEY_RE = re.compile(r"^@\w+\s*\{\s*([^,\s]+)\s*,", re.M)
+BIB_KEY_RE = bib_loader.BIB_KEY_RE
 
 DOC_DEP_ROOTS = ("Cslib", "Mathlib", "Batteries", "Std", "Init", "Lean")
 DOC_FENCE_RE = re.compile(
@@ -775,19 +776,7 @@ def check_file(
 
 def check_bibliography(text: str, rel: str = "references.bib") -> list[str]:
     """Keys are unique and entries sorted by key, compared case-insensitively."""
-    errors: list[str] = []
-    entries = [(m.group(1), m.group(1).casefold(), text.count("\n", 0, m.start()) + 1)
-               for m in BIB_KEY_RE.finditer(text)]
-    seen: dict[str, int] = {}
-    for key, folded, line in entries:
-        if folded in seen:
-            errors.append(f"{rel}:{line}: duplicate key `{key}` (first at line {seen[folded]})")
-        seen.setdefault(folded, line)
-    for (before, folded_before, _), (key, folded, line) in zip(entries, entries[1:]):
-        if folded < folded_before:
-            errors.append(f"{rel}:{line}: entry `{key}` comes after `{before}`; keep entries "
-                          "sorted by key")
-    return errors
+    return bib_loader.check_bibliography(text, rel=rel)
 
 
 # The visible-text budget of one top-level `ROADMAP.md` entry: room for a direction's scope in a
@@ -1167,15 +1156,8 @@ def main(
     full_selection = not args.paths and not args.added_only and not args.lines_only
     if args.lines_only:
         errors = check_line_counts(targets, root=root, max_lines=args.max_lines) if targets else []
-        bibliography = (
-            (root / "references.bib").read_text(encoding="utf-8") if args.check_metadata else ""
-        )
     else:
-        bibliography = (
-            (root / "references.bib").read_text(encoding="utf-8")
-            if targets or full_selection or args.check_metadata
-            else ""
-        )
+        bib_keys = bib_loader.load_bibliography_keys(root) if targets else frozenset()
         heartbeat_caps = load_heartbeat_allowlist(root / HEARTBEAT_LIMIT.allowlist_rel)
         rec_depth_caps = load_rec_depth_allowlist(root / REC_DEPTH_LIMIT.allowlist_rel)
         errors = check_paths(
@@ -1183,7 +1165,7 @@ def main(
             root=root,
             check_simp=args.check_simp,
             max_lines=args.max_lines,
-            bib_keys=bibliography_keys(bibliography),
+            bib_keys=bib_keys,
             heartbeat_caps=heartbeat_caps,
             rec_depth_caps=rec_depth_caps,
             jobs=args.jobs,
@@ -1193,7 +1175,7 @@ def main(
             errors += check_heartbeat_allowlist_stale(heartbeat_caps, root=root)
             errors += check_rec_depth_allowlist_stale(rec_depth_caps, root=root)
     if full_selection or args.check_metadata:
-        errors += check_bibliography(bibliography)
+        errors += bib_loader.check_bibliography_files(root)
         errors += check_agents_size(root / "AGENTS.md")
         errors += check_subtree_agents_sizes(root)
         for roadmap in roadmap_files(root):

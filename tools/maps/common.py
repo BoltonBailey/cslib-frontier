@@ -16,14 +16,16 @@ from pathlib import Path
 _TOOLS_DIR = str(Path(__file__).resolve().parent.parent)
 if _TOOLS_DIR not in sys.path:
     sys.path.append(_TOOLS_DIR)
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[2] / "scripts")
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.append(_SCRIPTS_DIR)
 
+import bib_loader  # noqa: E402
 from _md_links import iter_md_links, strip_md_links  # noqa: E402, F401
 
 DEFAULT_REPO_URL = "https://github.com/cslib-community/cslib-frontier"
 LOCAL_DOC_PREFIXES = ("./CslibFrontier/", "./Cslib/")
 
-_BIB_ENTRY_START_RE = re.compile(r"^@([A-Za-z]+)[ \t]*\{[ \t]*([^,\s]+)[ \t]*,", re.MULTILINE)
-_BIB_FIELD_HEAD_RE = re.compile(r"([A-Za-z_][\w-]*)\s*=\s*")
 _CITE_CAND_RE = re.compile(r"\[([A-Z][A-Za-z0-9_:-]{4,})\]")
 _TWO_DIGITS_RE = re.compile(r"\d{2}")
 _LATEX_BRACE_RE = re.compile(r"\{([^{}]*)\}")
@@ -148,82 +150,10 @@ def _clean_bib_value(val: str) -> str:
     return val.strip()
 
 
-def _parse_bib_fields(body: str) -> dict[str, str]:
-    """Parse BibTeX `name = value` fields in O(n) time, handling balanced braces and `\\"` escapes."""
-    fields: dict[str, str] = {}
-    i, n = 0, len(body)
-    while i < n:
-        while i < n and body[i] in " \t\r\n,":
-            i += 1
-        if i >= n or body[i] == "}":
-            break
-        m = _BIB_FIELD_HEAD_RE.match(body, i)
-        if not m:
-            nl = body.find("\n", i)
-            if nl < 0:
-                break
-            i = nl + 1
-            continue
-        fname = m.group(1).lower()
-        i = m.end()
-        if i >= n:
-            break
-        if body[i] == "{":
-            depth = 1
-            i += 1
-            start = i
-            while i < n and depth > 0:
-                if body[i] == "{":
-                    depth += 1
-                elif body[i] == "}":
-                    depth -= 1
-                i += 1
-            val = body[start : i - 1 if depth == 0 else i]
-        elif body[i] == '"':
-            i += 1
-            start = i
-            escaped = False
-            while i < n:
-                ch = body[i]
-                if escaped:
-                    escaped = False
-                elif ch == "\\":
-                    escaped = True
-                elif ch == '"':
-                    break
-                i += 1
-            val = body[start:i]
-            if i < n:
-                i += 1
-        else:
-            start = i
-            while i < n and body[i] not in ",}\r\n":
-                i += 1
-            val = body[start:i].strip()
-        fields[fname] = val
-    return fields
-
-
-def load_bibliography(repo: Path) -> dict[str, dict]:
-    """Parse `references.bib` into `{key: {author, title, year, note, url}}`."""
-    bib_path = repo / "references.bib"
-    if not bib_path.is_file():
-        return {}
-    text = bib_path.read_text(encoding="utf-8", errors="replace")
-    return parse_bibliography_text(text)
-
-
-def parse_bibliography_text(text: str) -> dict[str, dict]:
-    """Parse raw BibTeX text into `{key: {author, title, year, note, url}}` in O(n) time."""
+def _bib_records_from_raw(raw_entries: list[bib_loader.RawBibEntry]) -> dict[str, dict]:
     entries: dict[str, dict] = {}
-    matches = list(_BIB_ENTRY_START_RE.finditer(text))
-    for idx, m in enumerate(matches):
-        etype = m.group(1).lower()
-        if etype in ("comment", "preamble", "string"):
-            continue
-        key = m.group(2)
-        end_pos = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
-        raw_fields = _parse_bib_fields(text[m.end() : end_pos])
+    for raw in raw_entries:
+        raw_fields = bib_loader.parse_bib_fields(raw.body)
         fields: dict[str, str] = {
             fname: _clean_bib_value(val)
             for fname, val in raw_fields.items()
@@ -235,15 +165,27 @@ def parse_bibliography_text(text: str) -> dict[str, dict]:
             author = "–".join(parts[:3]) + (" et al." if len(parts) > 3 else "")
         elif "," in author:
             author = author.split(",", 1)[0].strip()
-        entries[key] = {
-            "key": key,
+        entries[raw.key] = {
+            "key": raw.key,
             "author": author,
-            "title": fields.get("title", key),
+            "title": fields.get("title", raw.key),
             "year": fields.get("year", ""),
             "note": fields.get("note", ""),
-            "url": fields.get("url") or (f"https://doi.org/{fields['doi']}" if fields.get("doi") else ""),
+            "url": fields.get("url") or (
+                f"https://doi.org/{fields['doi']}" if fields.get("doi") else ""
+            ),
         }
     return entries
+
+
+def load_bibliography(repo: Path) -> dict[str, dict]:
+    """Parse `references.bib` and optional `bib/*.bib` shards into citation records."""
+    return _bib_records_from_raw(bib_loader.iter_raw_entries(repo, errors="replace"))
+
+
+def parse_bibliography_text(text: str) -> dict[str, dict]:
+    """Parse raw BibTeX text into `{key: {author, title, year, note, url}}` in O(n) time."""
+    return _bib_records_from_raw(bib_loader.iter_raw_entries_text(text))
 
 
 def extract_citations(text: str, bib: dict[str, dict]) -> list[str]:

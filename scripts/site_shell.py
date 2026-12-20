@@ -26,6 +26,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import bib_loader
 from check_docs import API_DOCS_URL, effective_page_dir
 from site_pages import discover_subsite_pages, doc_exists, esc, guide_pages, resolve_verified_decl_url
 from site_search import (
@@ -68,7 +69,6 @@ DATA_JSON_RE = re.compile(
     r'<script\s+id="data"\s+type="application/json">(.*?)</script>',
     re.DOTALL,
 )
-BIB_ENTRY_RE = re.compile(r"^\s*@\w+\s*\{\s*([^,\s]+)\s*,", re.MULTILINE)
 
 DOCGEN_SHELL_PAGES = (
     "api.html",
@@ -2704,10 +2704,10 @@ def load_declaration_index(docs: Path) -> tuple[dict[str, str], dict[str, int]]:
 
 
 def load_bibliography_keys(docs: Path, repo: Path) -> set[str]:
-    for candidate in (docs / "references.bib", repo / "references.bib"):
-        if candidate.is_file():
-            return set(BIB_ENTRY_RE.findall(candidate.read_text(encoding="utf-8")))
-    return set()
+    docs_bib = docs / "references.bib"
+    if docs_bib.is_file():
+        return set(bib_loader.load_bibliography_keys(repo, bib_path=docs_bib, bib_dir=repo / "bib"))
+    return set(bib_loader.load_bibliography_keys(repo))
 
 
 # ---------------------------------------------------------------------------

@@ -51,6 +51,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
+import bib_loader  # noqa: E402
 import check_hardness_assumptions as cha  # noqa: E402
 import check_hygiene  # noqa: E402
 import proof_lengths  # noqa: E402
@@ -120,7 +121,6 @@ _YEAR_RE = re.compile(r"\b(19\d\d|20\d\d)\b")
 _PREPRINT_2026_KEY_RE = re.compile(r"(?:202[6-9]|(?<![0-9])2[6-9])(?=[A-Za-z]*$)")
 _CODE_SPAN_RE = re.compile(r"`([^`\n]+)`")
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
-_BIB_START_RE = re.compile(r"^@([A-Za-z]+)\s*\{\s*([^,\s]+)\s*,", re.M)
 
 
 def _normalize_url(url: str) -> str:
@@ -142,6 +142,7 @@ class BibEntry:
     end_line: int
     raw: str
     fields: dict[str, str]
+    source_file: str = "references.bib"
 
     @property
     def year(self) -> int | None:
@@ -198,78 +199,13 @@ class BibEntry:
         return False
 
 
-def _parse_bib_fields(body: str) -> dict[str, str]:
-    fields: dict[str, str] = {}
-    i = 0
-    n = len(body)
-    while i < n:
-        while i < n and body[i] in " \t\r\n,":
-            i += 1
-        if i >= n or body[i] == "}":
-            break
-        m = re.match(r"([A-Za-z][A-Za-z0-9_-]*)\s*=\s*", body[i:])
-        if not m:
-            nl = body.find("\n", i)
-            i = n if nl == -1 else nl + 1
-            continue
-        name = m.group(1).lower()
-        i += m.end()
-        if i >= n:
-            break
-        if body[i] == "{":
-            depth = 1
-            i += 1
-            start = i
-            while i < n and depth > 0:
-                if body[i] == "{":
-                    depth += 1
-                elif body[i] == "}":
-                    depth -= 1
-                i += 1
-            val = body[start : i - 1]
-        elif body[i] == '"':
-            i += 1
-            start = i
-            while i < n and not (body[i] == '"' and body[i - 1] != "\\"):
-                i += 1
-            val = body[start:i]
-            i += 1
-        else:
-            start = i
-            while i < n and body[i] not in ",}\r\n":
-                i += 1
-            val = body[start:i]
-        fields[name] = " ".join(val.split())
-    return fields
-
-
 def parse_bibtex(root: Path) -> dict[str, BibEntry]:
-    bib_path = root / "references.bib"
-    if not bib_path.is_file():
-        return {}
-    text = bib_path.read_text(encoding="utf-8")
     entries: dict[str, BibEntry] = {}
-    for match in _BIB_START_RE.finditer(text):
-        etype = match.group(1).lower()
-        key = match.group(2)
-        if etype in {"comment", "preamble", "string"}:
-            continue
-        brace_open = text.find("{", match.start())
-        depth = 1
-        i = brace_open + 1
-        n = len(text)
-        while i < n and depth > 0:
-            ch = text[i]
-            if ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-            i += 1
-        raw = text[match.start() : i].strip()
-        start_line = text.count("\n", 0, match.start()) + 1
-        end_line = text.count("\n", 0, i) + 1
-        fields = _parse_bib_fields(text[match.end() : max(match.end(), i - 1)])
-        entries[key] = BibEntry(key, etype, start_line, end_line, raw, fields)
+    for raw in bib_loader.iter_raw_entries(root, errors="strict"):
+        fields = bib_loader.parse_bib_fields(raw.body, normalize_ws=True)
+        entries[raw.key] = BibEntry(
+            raw.key, raw.entry_type, raw.line, raw.end_line, raw.raw, fields, raw.source_file
+        )
     return entries
 
 
@@ -4685,7 +4621,7 @@ def build_packet(
             "bib_key": bkey,
             "source_theorem": ref.get("source_theorem"),
             "locator": ref.get("locator"),
-            "bib_file": "references.bib" if bib else None,
+            "bib_file": bib.source_file if bib else None,
             "bib_start_line": bib.start_line if bib else None,
             "bib_end_line": bib.end_line if bib else None,
             "bibtex": bib.raw if bib else None,

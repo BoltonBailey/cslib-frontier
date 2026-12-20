@@ -53,10 +53,10 @@ MAX_ADVISORY_CHARS, MAX_AUDIT_PACKET_CHARS, MAX_TACTICS_CHARS = 12_000, 18_000, 
 _MANAGED_MCP_DIRS = {"darwin": "/Library/Application Support/ClaudeCode", "win32": r"C:\Program Files\ClaudeCode"}
 _FORBIDDEN_SYMLINK_PREFIXES: tuple[str, ...] = (
     "CslibFrontier/", "CslibFrontierResults/", "CslibFrontierTests/",
-    "scripts/", "policy/", "manual/", "results/",
+    "bib/", "scripts/", "policy/", "manual/", "results/",
 )
 _FORBIDDEN_SYMLINK_EXACT: frozenset[str] = frozenset({
-    "references.bib", "AGENTS.md", "CslibFrontier", "CslibFrontierResults",
+    "references.bib", "bib", "AGENTS.md", "CslibFrontier", "CslibFrontierResults",
     "CslibFrontierTests", "scripts", "policy",
     "manual", "results",
 })

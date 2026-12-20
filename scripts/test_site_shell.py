@@ -1196,6 +1196,18 @@ class SiteShellTests(unittest.TestCase):
                 proc = subprocess.run([gjs, tf.name], capture_output=True, text=True)
                 self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
 
+    def test_load_bibliography_keys_includes_repo_shards_with_docs_bib(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            docs, repo = Path(tmp) / "docs", Path(tmp) / "repo"
+            docs.mkdir()
+            (repo / "bib").mkdir(parents=True)
+            (docs / "references.bib").write_text("@book{DocsKey2020,\n}\n", encoding="utf-8")
+            (repo / "bib" / "shard.bib").write_text("@article{ShardKey2026,\n}\n", encoding="utf-8")
+            self.assertEqual(
+                site_shell.load_bibliography_keys(docs, repo),
+                {"DocsKey2020", "ShardKey2026"},
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

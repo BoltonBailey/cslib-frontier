@@ -36,8 +36,8 @@ _SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
+import bib_loader  # noqa: E402
 from check_hygiene import (  # noqa: E402
-    BIB_KEY_RE,
     CITATION_KEY_RE,
     CITATION_SEGMENT_RE,
     DOC_BLOCKQUOTE_RE,
@@ -581,20 +581,8 @@ def parse_marker(raw: str) -> MarkerInfo:
 
 
 def load_bibliography(root: pathlib.Path) -> tuple[frozenset[str], dict[str, str]]:
-    """Return `(keys, key_to_entry_block)` from `references.bib` if present."""
-    bib_path = root / "references.bib"
-    if not bib_path.is_file():
-        return frozenset(), {}
-    text = bib_path.read_text(encoding="utf-8")
-    matches = list(BIB_KEY_RE.finditer(text))
-    if not matches:
-        return frozenset(), {}
-    entries: dict[str, str] = {}
-    for idx, match in enumerate(matches):
-        key = match.group(1)
-        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
-        entries[key] = text[match.start():end].rstrip()
-    return frozenset(entries), entries
+    """Return `(keys, key_to_entry_block)` from `references.bib` and `bib/*.bib` if present."""
+    return bib_loader.load_bibliography_blocks(root)
 
 
 def format_bib_entries(keys: list[str] | tuple[str, ...], bib_entries: dict[str, str]) -> str:

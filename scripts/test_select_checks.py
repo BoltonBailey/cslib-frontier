@@ -226,3 +226,13 @@ class SelectionTests(unittest.TestCase):
                 group["merge_group"]["head_sha"] = head
                 with self.assertRaises(ValueError):
                     select_checks.event_paths("merge_group", group, merge)
+
+    def test_sharded_bib_paths(self):
+        self.assertTrue(select_checks.is_bib_path("references.bib"))
+        self.assertTrue(select_checks.is_bib_path("bib/crypto.bib"))
+        for bad in ("bib/sub/crypto.bib", "bib/.hidden.bib", "bib/.bib", "bib/readme.md", "other.bib"):
+            self.assertFalse(select_checks.is_bib_path(bad), bad)
+        self.assertEqual(
+            select_checks.classify("pull_request", ["bib/crypto.bib"]),
+            (True, False, False),
+        )

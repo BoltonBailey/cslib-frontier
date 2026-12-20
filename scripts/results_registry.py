@@ -21,6 +21,7 @@ import subprocess
 import sys
 from urllib.parse import quote
 
+import bib_loader
 import check_hygiene
 import lean_outputs
 
@@ -450,8 +451,7 @@ def validate(
     from_source: bool = False,
     legacy_unverified_reviewed: frozenset[str] = LEGACY_UNVERIFIED_REVIEWED_IDS,
 ) -> None:
-    bib_text = (root / "references.bib").read_text(encoding="utf-8")
-    bib_keys = set(check_hygiene.BIB_KEY_RE.findall(bib_text))
+    bib_keys = set(bib_loader.load_bibliography_keys(root))
     ids: set[str] = set()
     declarations: set[str] = set()
     reg_line_counts: dict[str, int] = {}
@@ -906,12 +906,7 @@ def collect_from_source(root: Path | None = None) -> list[dict]:
 
 
 def bibliography_links(root: Path) -> dict[str, str]:
-    text = (root / "references.bib").read_text(encoding="utf-8")
-    newlines = _newline_offsets(text)
-    return {
-        m.group(1): REPOSITORY + "references.bib#L" + str(_line_number(newlines, m.start()))
-        for m in check_hygiene.BIB_KEY_RE.finditer(text)
-    }
+    return bib_loader.load_bibliography_links(root, REPOSITORY)
 
 
 def _format_sources_line(entry: dict, links: dict[str, str]) -> str:

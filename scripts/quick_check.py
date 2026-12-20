@@ -19,10 +19,10 @@ import tomllib
 
 try:
     from check_progress import run_logged
-    from ci.select_checks import is_subtree_agents_md, prose_path
+    from ci.select_checks import is_bib_path, is_subtree_agents_md, prose_path
 except ModuleNotFoundError:
     from scripts.check_progress import run_logged
-    from scripts.ci.select_checks import is_subtree_agents_md, prose_path
+    from scripts.ci.select_checks import is_bib_path, is_subtree_agents_md, prose_path
 
 
 class FullCheck(Exception):
@@ -413,7 +413,7 @@ def lint_scope(root: Path, aggregates: set[str], affected: set[str],
 def mixed_prose(path: str) -> bool:
     # The shell preflight checks manual pages. The assumptions inventory also has a whole-library
     # compiled checker, so leave changes to it on the full route.
-    return (prose_path(path) or path == "references.bib"
+    return (prose_path(path) or is_bib_path(path)
             or (re.fullmatch(r"manual/(?:[a-z][a-z0-9-]*/)?[A-Za-z0-9_-]+\.md", path) is not None
                 and path != "manual/programs-crypto-and-probability/assumptions.md"))
 
@@ -775,7 +775,8 @@ def _git_changed_entries(root: Path, base: str) -> tuple[list[tuple[str, str]], 
 
 def _is_metadata_prose(path: str) -> bool:
     return (
-        path in {"references.bib", "ROADMAP.md", "AGENTS.md"}
+        is_bib_path(path)
+        or path in {"ROADMAP.md", "AGENTS.md"}
         or path.startswith("roadmap/")
         or is_subtree_agents_md(path)
     )
@@ -858,12 +859,19 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
         (label, [base if part == "{base}" else part for part in command])
         for path, (label, command) in POST_BUILD_DATA_CHECKS.items() if path in changed_paths
     ]
-    if "references.bib" in prose and not lint_only:
+    status_by_path = {path: status for status, path in changes}
+    bib_prose = sorted(p for p in prose if is_bib_path(p))
+    if bib_prose and not lint_only:
         # Removed or edited entries can break existing compiled inventories. Limit the local
-        # route to inserting lines, the common case when a paper is cited for the first time.
-        new_lines = iter((root / "references.bib").read_text().splitlines())
-        if not all(line in new_lines for line in git(root, "show", f"{base}:references.bib").splitlines()):
-            raise FullCheck("existing bibliography entries changed")
+        # route to inserting lines (or adding a new `bib/*.bib` shard), the common case when a
+        # paper is cited for the first time.
+        for bib_path in bib_prose:
+            if status_by_path.get(bib_path) == "A":
+                continue
+            new_lines = iter((root / bib_path).read_text().splitlines())
+            if not all(line in new_lines
+                       for line in git(root, "show", f"{base}:{bib_path}").splitlines()):
+                raise FullCheck("existing bibliography entries changed")
         checks.append(("documentation configuration and bibliography",
                        [sys.executable, "-B", "scripts/check_docs.py", "--config-only"]))
     changed_inputs = {path for _, path in changes if path in needed_inputs}

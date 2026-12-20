@@ -42,6 +42,16 @@ def is_subtree_agents_md(path: str) -> bool:
     return _SUBTREE_AGENTS_RE.fullmatch(path) is not None
 
 
+def is_bib_path(path: str) -> bool:
+    """Whether `path` is `references.bib` or a flat `bib/<name>.bib` shard."""
+    if path == "references.bib":
+        return True
+    if not (path.startswith("bib/") and path.endswith(".bib")):
+        return False
+    name = path[4:]
+    return "/" not in name and name not in {".bib", "..bib"} and not name.startswith(".")
+
+
 def prose_path(path: str) -> bool:
     """Markdown maintained as prose, outside the compiled registries and Guide."""
     return (path in {"AGENTS.md", "README.md", "CONTRIBUTING.md", "ROADMAP.md"}
@@ -84,7 +94,7 @@ def classify(event: str, paths: list[str]) -> tuple[bool, bool, bool]:
         return True, True, True
     lean_unaffected = all(prose_path(path) or web_only_path(path) for path in paths)
     origin_unaffected = all(
-        prose_path(path) or web_only_path(path) or path == "references.bib"
+        prose_path(path) or web_only_path(path) or is_bib_path(path)
         or manual_markdown_path(path) or LEAN_SOURCE.fullmatch(path)
         for path in paths)
     tooling_unaffected = origin_unaffected and "CslibFrontierResults/Registry.lean" not in paths

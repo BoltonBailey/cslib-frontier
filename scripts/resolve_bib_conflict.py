@@ -54,7 +54,7 @@ MERGE_CONFIG = ("merge.renames=true", "merge.directoryRenames=conflict", "merge.
 
 def split_entries(text: str, side: str) -> tuple[str, dict[str, str]]:
     """The text before the first entry and each entry block by folded key, for a sorted file."""
-    from check_hygiene import BIB_KEY_RE, check_bibliography
+    from bib_loader import BIB_KEY_RE, check_bibliography
 
     errors = check_bibliography(text, rel=f"{BIB} ({side})")
     if errors:
@@ -67,7 +67,7 @@ def split_entries(text: str, side: str) -> tuple[str, dict[str, str]]:
 
 def merge_bib(base: str, ours: str, theirs: str) -> str:
     """Merge three versions of a sorted bibliography, or raise `Refusal`."""
-    from check_hygiene import check_bibliography
+    from bib_loader import check_bibliography
 
     (base_pre, base_blocks) = split_entries(base, "base")
     (ours_pre, ours_blocks) = split_entries(ours, "ours")

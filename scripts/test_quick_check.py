@@ -118,6 +118,17 @@ class QuickCheckTests(unittest.TestCase):
         with self.assertRaisesRegex(quick.FullCheck, "existing bibliography"):
             self.plan()
         self.write("references.bib", "@book{Existing,\n}\n")
+        self.write("bib/crypto.bib", "@article{ShardAdded,\n}\n")
+        shard_plan = self.plan()
+        self.assertTrue(any("--config-only" in command for _, command in shard_plan.checks))
+        self.assertTrue(any("--check-metadata" in command for _, command in shard_plan.checks))
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.write("Demo/Base.lean", "def value := 3\n")
+        self.write("bib/crypto.bib", "@article{ShardEdited,\n}\n")
+        with self.assertRaisesRegex(quick.FullCheck, "existing bibliography"):
+            self.plan()
+        self.write("bib/crypto.bib", "@article{ShardAdded,\n}\n")
         (self.root / "results/link.md").symlink_to(self.root / "Demo/Base.lean")
         with self.assertRaisesRegex(quick.FullCheck, "symlinked"):
             self.plan()

@@ -36,7 +36,7 @@ PLAYGROUND_DIR = TOOLS_DIR / "playground"
 INSTALL_LEAN_DIR = REPO / ".github" / "actions" / "install-lean"
 
 # Load pure-stdlib modules from tools/, tools/maps, tools/viz, and tools/stats cleanly.
-for _d in (str(TOOLS_DIR), str(MAPS_DIR), str(VIZ_DIR)):
+for _d in (str(REPO / "scripts"), str(TOOLS_DIR), str(MAPS_DIR), str(VIZ_DIR)):
     if _d not in sys.path:
         sys.path.insert(0, _d)
 
@@ -44,6 +44,7 @@ import _md_links  # noqa: E402
 import agent_activity  # noqa: E402
 import algorithms as maps_algorithms  # noqa: E402
 import audits as viz_audits  # noqa: E402
+import bib_loader  # noqa: E402
 import blueprints as maps_blueprints  # noqa: E402
 import common as maps_common  # noqa: E402
 import crypto as maps_crypto  # noqa: E402
@@ -130,13 +131,13 @@ class MapsHardeningTests(unittest.TestCase):
         self.assertEqual(parsed["Nested2025"]["year"], "2025")
 
         # Unclosed quotes/braces terminate cleanly.
-        self.assertEqual(maps_common._parse_bib_fields('title = "unclosed'), {"title": "unclosed"})
-        self.assertEqual(maps_common._parse_bib_fields('title = "trailing\\'), {"title": "trailing\\"})
-        self.assertEqual(maps_common._parse_bib_fields("title = {unclosed {nested"), {"title": "unclosed {nested"})
+        self.assertEqual(bib_loader.parse_bib_fields('title = "unclosed'), {"title": "unclosed"})
+        self.assertEqual(bib_loader.parse_bib_fields('title = "trailing\\'), {"title": "trailing\\"})
+        self.assertEqual(bib_loader.parse_bib_fields("title = {unclosed {nested"), {"title": "unclosed {nested"})
 
         # Adversarial ReDoS payloads stay linear and fast.
         self.assertLess(_measure_ms(maps_common.parse_bibliography_text, "@misc{k,\n" * 2000), MAX_16K_MS)
-        self.assertLess(_measure_ms(maps_common._parse_bib_fields, "  a = {x\n" * 2000), MAX_16K_MS)
+        self.assertLess(_measure_ms(bib_loader.parse_bib_fields, "  a = {x\n" * 2000), MAX_16K_MS)
         self.assertLess(_measure_ms(lambda s: list(maps_common._DECL_LINE_RE.finditer(s)), "@[a]\n" * 3500), MAX_16K_MS)
         self.assertLess(_measure_ms(lambda s: maps_common.extract_citations(s, {}), "[A" + "1" * 16384 + "!"), MAX_16K_MS)
         self.assertLess(_measure_ms(maps_common.parse_module_header, "/-!\n" * 4096), MAX_16K_MS)
@@ -302,7 +303,7 @@ class VizParsersHardeningTests(unittest.TestCase):
             'note = "Quote \\"inside\\" and backslash \\\\",\n'
             'author = "Triple \\\\\\" still inside",\n'
         )
-        parsed = repo_meta._parse_bib_fields(body)
+        parsed = bib_loader.parse_bib_fields(body)
         self.assertEqual(parsed["title"], r"Ends with escaped backslash \\")
         self.assertEqual(parsed["year"], "2026")
         self.assertEqual(parsed["note"], r'Quote \"inside\" and backslash \\')
@@ -318,7 +319,7 @@ class VizParsersHardeningTests(unittest.TestCase):
 
         self.assertLess(_measure_ms(repo_meta._split_bibtex_authors, "a" + " " * 16384 + "b"), MAX_16K_MS)
         self.assertLess(_measure_ms(repo_meta._split_bibtex_authors, "a " * 8192), MAX_16K_MS)
-        self.assertLess(_measure_ms(repo_meta._parse_bib_fields, "a = {b},\n" * 2000), MAX_16K_MS)
+        self.assertLess(_measure_ms(bib_loader.parse_bib_fields, "a = {b},\n" * 2000), MAX_16K_MS)
         self.assertLess(_measure_ms(repo_meta._strip_md_links, "[a" * 8192), MAX_16K_MS)
         self.assertLess(_measure_ms(repo_meta._strip_md_links, "[a](x" * 3200 + " )"), MAX_16K_MS)
         self.assertLess(_measure_ms(repo_meta._find_bracket_keys, "[A" + "1" * 16384 + "!"), MAX_16K_MS)

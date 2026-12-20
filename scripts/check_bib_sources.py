@@ -51,6 +51,7 @@ import unicodedata
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import bib_loader  # noqa: E402
 import check_hygiene as ch  # noqa: E402
 import check_security_premises as csp  # noqa: E402
 from lean_source import masks  # noqa: E402
@@ -727,60 +728,8 @@ def discover_bib_files(
     bib_path: Path | None = None,
     bib_dir: Path | None = None,
 ) -> tuple[list[Path], list[str]]:
-    """Discover `references.bib` plus sorted `bib/*.bib` shards under `root`.
-
-    When `bib_path` is supplied explicitly without `bib_dir`, only `bib_path` is returned so
-    single-file overrides remain isolated. Rejects symlinked `bib/` directories, symlinked
-    shard files, and nested `bib/*/*.bib` files so shards stay flat and repository-contained.
-    """
-    errors: list[str] = []
-    files: list[Path] = []
-    seen: set[Path] = set()
-
-    def _rel(path: Path) -> str:
-        return path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
-
-    if bib_path is not None:
-        files.append(bib_path)
-        seen.add(bib_path.resolve())
-        shard_dir = bib_dir
-    else:
-        main_bib = root / "references.bib"
-        if main_bib.is_symlink():
-            errors.append(f"{_rel(main_bib)}: bibliography file must not be a symlink")
-        elif main_bib.is_file():
-            files.append(main_bib)
-            seen.add(main_bib.resolve())
-        shard_dir = bib_dir if bib_dir is not None else (root / "bib")
-
-    if shard_dir is not None:
-        if shard_dir.is_symlink():
-            errors.append(f"{_rel(shard_dir)}: bibliography shard directory must not be a symlink")
-        elif shard_dir.is_dir():
-            for child in sorted(shard_dir.iterdir(), key=lambda p: p.name):
-                if child.is_symlink():
-                    if child.suffix == ".bib" or child.is_dir():
-                        errors.append(f"{_rel(child)}: bibliography shard must not be a symlink")
-                    continue
-                if child.is_dir():
-                    nested = sorted(child.rglob("*.bib"))
-                    if nested:
-                        errors.append(
-                            f"{_rel(nested[0])}: nested bibliography shards are not supported; "
-                            "place shards directly under `bib/*.bib`"
-                        )
-                    continue
-                if child.suffix == ".bib" and child.is_file():
-                    resolved = child.resolve()
-                    if resolved not in seen:
-                        files.append(child)
-                        seen.add(resolved)
-        elif bib_dir is not None:
-            errors.append(f"{_rel(shard_dir)}: bibliography shard directory does not exist")
-
-    if not files and not errors:
-        files.append(root / "references.bib")
-    return files, errors
+    """Discover `references.bib` plus sorted `bib/*.bib` shards under `root`."""
+    return bib_loader.discover_bib_files(root=root, bib_path=bib_path, bib_dir=bib_dir)
 
 
 def parse_bibtex_files(
