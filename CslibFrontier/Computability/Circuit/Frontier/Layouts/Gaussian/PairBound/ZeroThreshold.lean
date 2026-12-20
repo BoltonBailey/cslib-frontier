@@ -103,65 +103,28 @@ private theorem maskCost_submodular {B T₁ T₂ : Finset (Fin 4)} (hsub : T₁ 
   let c (k : Fin 4) : Fin 4 :=
     if k ∈ B then 0 else if k ∈ T₁ then 1 else if k ∈ T₂ then 2 else 3
   have hc := of_decide_eq_true (codeCheck_all (c 0) (c 1) (c 2) (c 3))
-  have hc_eq (k : Fin 4) : codeAt (c 0) (c 1) (c 2) (c 3) k = c k := by
-    fin_cases k <;> rfl
-  have ht1 (k : Fin 4) : (codeAt (c 0) (c 1) (c 2) (c 3) k == 1) = decide (k ∈ T₁) := by
-    rw [hc_eq]
-    have hkB : k ∈ T₁ → k ∉ B := fun hk => Finset.disjoint_left.mp hdisj (hsub hk)
-    dsimp [c]
-    by_cases hB : k ∈ B <;> by_cases h1 : k ∈ T₁ <;> by_cases h2 : k ∈ T₂
-    · exact (hkB h1 hB).elim
-    · exact (hkB h1 hB).elim
-    · simp [hB, h1]
-    · simp [hB, h1]
-    · simp [hB, h1]
-    · simp [hB, h1]
-    · simp [hB, h1, h2]
-    · simp [hB, h1, h2]
-  have ht2 (k : Fin 4) :
-      ((codeAt (c 0) (c 1) (c 2) (c 3) k == 1) || (codeAt (c 0) (c 1) (c 2) (c 3) k == 2)) =
-        decide (k ∈ T₂) := by
-    rw [hc_eq]
-    have hkB : k ∈ T₂ → k ∉ B := fun hk => Finset.disjoint_left.mp hdisj hk
-    have hk12 : k ∈ T₁ → k ∈ T₂ := fun hk => hsub hk
-    dsimp [c]
-    by_cases hB : k ∈ B <;> by_cases h1 : k ∈ T₁ <;> by_cases h2 : k ∈ T₂
-    · exact (hkB h2 hB).elim
-    · exact (h2 (hk12 h1)).elim
-    · exact (hkB h2 hB).elim
-    · simp [hB, h2]
-    · simp [hB, h1, h2]
-    · exact (h2 (hk12 h1)).elim
-    · simp [hB, h1, h2]
-    · simp [hB, h1, h2]
-  have ht1B (k : Fin 4) :
-      ((codeAt (c 0) (c 1) (c 2) (c 3) k == 1) || (codeAt (c 0) (c 1) (c 2) (c 3) k == 0)) =
-        decide (k ∈ T₁ ∪ B) := by
-    rw [hc_eq]
-    dsimp [c]
-    by_cases hB : k ∈ B <;> by_cases h1 : k ∈ T₁ <;> by_cases h2 : k ∈ T₂ <;>
-      simp [Finset.mem_union, hB, h1, h2]
-  have ht2B (k : Fin 4) :
-      ((codeAt (c 0) (c 1) (c 2) (c 3) k == 1) || (codeAt (c 0) (c 1) (c 2) (c 3) k == 2) ||
+  have hmem (k : Fin 4) :
+      (codeAt (c 0) (c 1) (c 2) (c 3) k == 1) = decide (k ∈ T₁) ∧
+      ((codeAt (c 0) (c 1) (c 2) (c 3) k == 1) ||
+        (codeAt (c 0) (c 1) (c 2) (c 3) k == 2)) = decide (k ∈ T₂) ∧
+      ((codeAt (c 0) (c 1) (c 2) (c 3) k == 1) ||
+        (codeAt (c 0) (c 1) (c 2) (c 3) k == 0)) = decide (k ∈ T₁ ∪ B) ∧
+      ((codeAt (c 0) (c 1) (c 2) (c 3) k == 1) ||
+        (codeAt (c 0) (c 1) (c 2) (c 3) k == 2) ||
         (codeAt (c 0) (c 1) (c 2) (c 3) k == 0)) = decide (k ∈ T₂ ∪ B) := by
-    rw [hc_eq]
-    have hk12 : k ∈ T₁ → k ∈ T₂ := fun hk => hsub hk
-    dsimp [c]
-    by_cases hB : k ∈ B <;> by_cases h1 : k ∈ T₁ <;> by_cases h2 : k ∈ T₂
-    · simp [Finset.mem_union, hB]
-    · simp [Finset.mem_union, hB]
-    · simp [Finset.mem_union, hB]
-    · simp [Finset.mem_union, hB]
-    · simp [Finset.mem_union, hB, h1, h2]
-    · exact (h2 (hk12 h1)).elim
-    · simp [Finset.mem_union, hB, h1, h2]
-    · simp [Finset.mem_union, hB, h1, h2]
-  dsimp [codeCheck] at hc
-  rw [ht2B 0, ht2B 1, ht2B 2, ht2B 3, ht2 0, ht2 1, ht2 2, ht2 3,
-    ht1B 0, ht1B 1, ht1B 2, ht1B 3, ht1 0, ht1 1, ht1 2, ht1 3] at hc
-  have hcast : ((maskCost (T₂ ∪ B) : ℤ) - maskCost T₂ : ℝ) ≤
-      ((maskCost (T₁ ∪ B) : ℤ) - maskCost T₁ : ℝ) := by exact_mod_cast hc
-  simpa using hcast
+    have hce : codeAt (c 0) (c 1) (c 2) (c 3) k = c k := by fin_cases k <;> rfl
+    have h12 : k ∈ T₁ → k ∈ T₂ := fun hk => hsub hk
+    have h2B : k ∈ T₂ → k ∉ B := fun hk => Finset.disjoint_left.mp hdisj hk
+    rw [hce]
+    dsimp only [c]
+    split_ifs <;> simp_all
+  dsimp only [codeCheck] at hc
+  rw [(hmem 0).2.2.2, (hmem 1).2.2.2, (hmem 2).2.2.2, (hmem 3).2.2.2,
+    (hmem 0).2.2.1, (hmem 1).2.2.1, (hmem 2).2.2.1, (hmem 3).2.2.1,
+    (hmem 0).2.1, (hmem 1).2.1, (hmem 2).2.1, (hmem 3).2.1,
+    (hmem 0).1, (hmem 1).1, (hmem 2).1, (hmem 3).1] at hc
+  exact_mod_cast (hc : (maskCost (T₂ ∪ B) : ℤ) - maskCost T₂ ≤
+    (maskCost (T₁ ∪ B) : ℤ) - maskCost T₁)
 
 /-! ### Equivalence blocks of `u : Fin 4 → α` -/
 
@@ -215,7 +178,8 @@ private theorem measurableSet_straddlesOn_inner (u : Fin 4 → E) (t : ℝ) (S :
     MeasurableSet {x : E | StraddlesOn (fun i => ⟪u i, x⟫) t S} := by
   have heq : {x : E | StraddlesOn (fun i => ⟪u i, x⟫) t S} =
       (⋃ i ∈ S, {x | ⟪u i, x⟫ < t}) ∩ (⋃ i ∈ S, {x | t ≤ ⟪u i, x⟫}) := by
-    ext x; simp [StraddlesOn]
+    ext x
+    simp [StraddlesOn]
   rw [heq]
   exact ((toFinite S).measurableSet_biUnion fun i _ =>
       measurableSet_lt (by fun_prop) measurable_const).inter
@@ -235,83 +199,39 @@ private theorem indicator_sum_eq_maskCost (u : Fin 4 → E) (t : ℝ) (x : E) :
     (anyStradSet u t).indicator (1 : E → ℝ) x + (bothStradSet u t).indicator (1 : E → ℝ) x =
       (maskCost (Finset.univ.filter fun k : Fin 4 => ⟪u k, x⟫ < t) : ℝ) := by
   classical
-  let S := Finset.univ.filter fun k : Fin 4 => ⟪u k, x⟫ < t
-  have hmem (k : Fin 4) : (k ∈ S) ↔ ⟪u k, x⟫ < t := by simp [S]
-  have hany : (x ∈ anyStradSet u t) ↔
-      ((decide (0 ∈ S) && decide (1 ∈ S) && decide (2 ∈ S) && decide (3 ∈ S)) = false ∧
-       (decide (0 ∈ S) || decide (1 ∈ S) || decide (2 ∈ S) || decide (3 ∈ S)) = true) := by
-    simp only [anyStradSet, mem_ofPred_eq, StraddlesOn, mem_univ, true_and, not_lt.symm, ← hmem]
-    constructor
-    · rintro ⟨⟨i, hi⟩, ⟨j, hj⟩⟩
-      fin_cases i <;> fin_cases j <;> simp_all
-    · rintro ⟨h1, h2⟩
-      by_cases b0 : 0 ∈ S <;> by_cases b1 : 1 ∈ S <;> by_cases b2 : 2 ∈ S <;> by_cases b3 : 3 ∈ S
-      · simp [b0, b1, b2, b3] at h1
-      · exact ⟨⟨0, b0⟩, ⟨3, b3⟩⟩
-      · exact ⟨⟨0, b0⟩, ⟨2, b2⟩⟩
-      · exact ⟨⟨0, b0⟩, ⟨2, b2⟩⟩
-      · exact ⟨⟨0, b0⟩, ⟨1, b1⟩⟩
-      · exact ⟨⟨0, b0⟩, ⟨1, b1⟩⟩
-      · exact ⟨⟨0, b0⟩, ⟨1, b1⟩⟩
-      · exact ⟨⟨0, b0⟩, ⟨1, b1⟩⟩
-      · exact ⟨⟨1, b1⟩, ⟨0, b0⟩⟩
-      · exact ⟨⟨1, b1⟩, ⟨0, b0⟩⟩
-      · exact ⟨⟨1, b1⟩, ⟨0, b0⟩⟩
-      · exact ⟨⟨1, b1⟩, ⟨0, b0⟩⟩
-      · exact ⟨⟨2, b2⟩, ⟨0, b0⟩⟩
-      · exact ⟨⟨2, b2⟩, ⟨0, b0⟩⟩
-      · exact ⟨⟨3, b3⟩, ⟨0, b0⟩⟩
-      · simp [b0, b1, b2, b3] at h2
-  have hboth : (x ∈ bothStradSet u t) ↔
-      (decide (0 ∈ S) != decide (1 ∈ S)) = true ∧ (decide (2 ∈ S) != decide (3 ∈ S)) = true := by
+  generalize hS : (Finset.univ.filter fun k : Fin 4 => ⟪u k, x⟫ < t) = S
+  have hmem (k : Fin 4) : ⟪u k, x⟫ < t ↔ k ∈ S := by
+    rw [← hS]
+    simp
+  have hany : x ∈ anyStradSet u t ↔ (∃ k : Fin 4, k ∈ S) ∧ (∃ k : Fin 4, k ∉ S) := by
+    simp only [anyStradSet, mem_ofPred_eq, StraddlesOn, mem_univ, true_and, ← not_lt, hmem]
+  have hboth : x ∈ bothStradSet u t ↔ (0 ∈ S ↔ 1 ∉ S) ∧ (2 ∈ S ↔ 3 ∉ S) := by
     simp only [bothStradSet, mem_ofPred_eq, StraddlesOn, mem_insert_iff, mem_singleton_iff,
-      not_lt.symm, ← hmem]
-    constructor
-    · rintro ⟨⟨⟨i, hi1, hi2⟩, ⟨j, hj1, hj2⟩⟩, ⟨⟨k, hk1, hk2⟩, ⟨l, hl1, hl2⟩⟩⟩
-      rcases hi1 with rfl | rfl <;> rcases hj1 with rfl | rfl <;>
-        rcases hk1 with rfl | rfl <;> rcases hl1 with rfl | rfl <;> simp_all
-    · rintro ⟨h01, h23⟩
-      refine ⟨?_, ?_⟩
-      · by_cases b0 : 0 ∈ S <;> by_cases b1 : 1 ∈ S <;> simp [b0, b1] at h01
-        · exact ⟨⟨0, Or.inl rfl, b0⟩, ⟨1, Or.inr rfl, b1⟩⟩
-        · exact ⟨⟨1, Or.inr rfl, b1⟩, ⟨0, Or.inl rfl, b0⟩⟩
-      · by_cases b2 : 2 ∈ S <;> by_cases b3 : 3 ∈ S <;> simp [b2, b3] at h23
-        · exact ⟨⟨2, Or.inl rfl, b2⟩, ⟨3, Or.inr rfl, b3⟩⟩
-        · exact ⟨⟨3, Or.inr rfl, b3⟩, ⟨2, Or.inl rfl, b2⟩⟩
-  have hbool : ∀ b0 b1 b2 b3 : Bool,
-      (if (b0 && b1 && b2 && b3) = false ∧ (b0 || b1 || b2 || b3) = true then (1 : ℕ) else 0) +
-      (if (b0 != b1) = true ∧ (b2 != b3) = true then 1 else 0) =
-      twoVertexCost b0 b1 b2 b3 := by decide
-  have hinst :
-      ((if x ∈ anyStradSet u t then (1 : ℕ) else 0) +
-        if x ∈ bothStradSet u t then 1 else 0) = maskCost S := by
-    simpa only [hany, hboth, maskCost] using
-      hbool (decide (0 ∈ S)) (decide (1 ∈ S)) (decide (2 ∈ S)) (decide (3 ∈ S))
-  have hcast : ((if x ∈ anyStradSet u t then (1 : ℝ) else 0) +
-      if x ∈ bothStradSet u t then (1 : ℝ) else 0) = (maskCost S : ℝ) := by
-    exact_mod_cast hinst
-  simpa only [indicator_apply, Pi.one_apply, S] using hcast
+      ← not_lt, hmem]
+    grind
+  simp only [indicator_apply, Pi.one_apply, hany, hboth, maskCost, Fin.exists_fin_succ,
+    Fin.exists_fin_zero, or_false]
+  by_cases h0 : (0 : Fin 4) ∈ S <;> by_cases h1 : (1 : Fin 4) ∈ S <;>
+    by_cases h2 : (2 : Fin 4) ∈ S <;> by_cases h3 : (3 : Fin 4) ∈ S <;>
+    simp [h0, h1, h2, h3, twoVertexCost] <;> norm_num
 
 private theorem pairCost_eq_integral_maskCost (u : Fin 4 → E) (t : ℝ) :
     pairCost u t = ∫ x, (maskCost (Finset.univ.filter fun k => ⟪u k, x⟫ < t) : ℝ)
       ∂stdGaussian E := by
   have hA := measurableSet_anyStradSet u t
   have hB := measurableSet_bothStradSet u t
-  have hintA : Integrable ((anyStradSet u t).indicator (1 : E → ℝ)) (stdGaussian E) :=
+  have hiA : Integrable ((anyStradSet u t).indicator (1 : E → ℝ)) (stdGaussian E) :=
     (integrable_const (1 : ℝ)).indicator hA
-  have hintB : Integrable ((bothStradSet u t).indicator (1 : E → ℝ)) (stdGaussian E) :=
+  have hiB : Integrable ((bothStradSet u t).indicator (1 : E → ℝ)) (stdGaussian E) :=
     (integrable_const (1 : ℝ)).indicator hB
-  rw [pairCost, ← integral_indicator_one hA, ← integral_indicator_one hB,
-    ← integral_add hintA hintB]
+  rw [pairCost, ← integral_indicator_one hA, ← integral_indicator_one hB, ← integral_add hiA hiB]
   exact integral_congr_ae (ae_of_all _ (indicator_sum_eq_maskCost u t))
 
 private theorem integrable_maskCost (u : Fin 4 → E) (t : ℝ) :
     Integrable (fun x => (maskCost (Finset.univ.filter fun k => ⟪u k, x⟫ < t) : ℝ))
-      (stdGaussian E) := by
-  have hA := measurableSet_anyStradSet u t
-  have hB := measurableSet_bothStradSet u t
-  exact (((integrable_const (1 : ℝ)).indicator hA).add
-    ((integrable_const (1 : ℝ)).indicator hB)).congr
+      (stdGaussian E) :=
+  (((integrable_const (1 : ℝ)).indicator (measurableSet_anyStradSet u t)).add
+    ((integrable_const (1 : ℝ)).indicator (measurableSet_bothStradSet u t))).congr
     (ae_of_all _ (indicator_sum_eq_maskCost u t))
 
 /-- Integral representation of `pairCost` via `twoVertexCost`. -/
@@ -331,7 +251,8 @@ theorem integrable_twoVertexCost (u : Fin 4 → E) (t : ℝ) :
 private theorem stdGaussian_inner_ne_const_ae {v : E} (hv : v ≠ 0) (c : ℝ) :
     ∀ᵐ x ∂stdGaussian E, ⟪v, x⟫ ≠ c := by
   rw [ae_iff]
-  have hset : {x : E | ¬⟪v, x⟫ ≠ c} = {x : E | ⟪v, x⟫ ∈ ({c} : Set ℝ)} := by ext x; simp
+  have hset : {x : E | ¬⟪v, x⟫ ≠ c} = {x : E | ⟪v, x⟫ ∈ ({c} : Set ℝ)} :=
+    Set.ext fun _ => by simp
   rw [hset]
   have hle := stdGaussian_inner_mem_le hv (measurableSet_singleton c)
   simpa only [Real.volume_singleton, mul_zero, nonpos_iff_eq_zero] using hle
@@ -343,19 +264,16 @@ private theorem pairCost_neg {u : Fin 4 → E} (hu : ∀ i, u i ≠ 0) (t : ℝ)
   let f : E ≃ₗᵢ[ℝ] E := LinearIsometryEquiv.neg ℝ
   have hmp : MeasurePreserving f (stdGaussian E) (stdGaussian E) :=
     ⟨f.continuous.measurable, stdGaussian_map f⟩
-  have hemb : MeasurableEmbedding f := f.toHomeomorph.measurableEmbedding
-  rw [← hmp.integral_comp hemb]
+  rw [← hmp.integral_comp f.toHomeomorph.measurableEmbedding]
   refine integral_congr_ae ?_
-  have hae : ∀ᵐ x ∂stdGaussian E, ∀ k : Fin 4, ⟪u k, x⟫ ≠ t :=
-    eventually_all.mpr fun k => stdGaussian_inner_ne_const_ae (hu k) t
-  filter_upwards [hae] with x hx
+  filter_upwards [eventually_all.mpr fun k => stdGaussian_inner_ne_const_ae (hu k) t] with x hx
   have hset : (Finset.univ.filter fun k : Fin 4 => ⟪u k, f x⟫ < -t) =
       Finset.univ \ (Finset.univ.filter fun k : Fin 4 => ⟪u k, x⟫ < t) := by
     ext k
-    have hfx : f x = -x := rfl
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_sdiff, hfx,
-      inner_neg_right, neg_lt_neg_iff, not_lt]
-    exact ⟨fun h => h.le, fun h => lt_of_le_of_ne h (hx k).symm⟩
+    simp only [Finset.mem_sdiff, Finset.mem_univ, Finset.mem_filter, true_and]
+    change ⟪u k, -x⟫ < -t ↔ ¬⟪u k, x⟫ < t
+    rw [inner_neg_right, neg_lt_neg_iff, not_lt]
+    exact ⟨le_of_lt, fun h => lt_of_le_of_ne h (hx k).symm⟩
   rw [hset, maskCost_compl]
 
 /-! ### Finite step-jump telescoping for `0 ≤ t` -/
@@ -378,122 +296,78 @@ private theorem maskCost_telescope {u : Fin 4 → E} {x : E} {t : ℝ} (ht : 0 �
     (maskCost (Finset.univ.filter fun k => ⟪u k, x⟫ < t) : ℝ) -
         maskCost (Finset.univ.filter fun k => ⟪u k, x⟫ < 0) =
       ∑ i ∈ eqReps u, blockJump u i t x := by
-  unfold blockJump
-  let S₀ : Finset (Fin 4) := Finset.univ.filter fun k => ⟪u k, x⟫ < 0
-  let A : Finset (Fin 4) := (eqReps u).filter fun i => 0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < t
-  have hind : ∀ (n : ℕ) (R : Finset (Fin 4)), R.card = n → R ⊆ A →
-      (∀ i ∈ R, ∀ j ∈ A, ⟪u j, x⟫ < ⟪u i, x⟫ → j ∈ R) →
-      (maskCost (S₀ ∪ R.biUnion (eqBlock u)) : ℝ) - maskCost S₀ =
-        ∑ i ∈ R, ((maskCost (beforeBlock u i x ∪ eqBlock u i) : ℝ) -
-          maskCost (beforeBlock u i x)) := by
-    intro n
-    induction n with
-    | zero =>
-      intro R hcard _ _
-      rw [Finset.card_eq_zero.mp hcard]
-      simp
-    | succ n ih =>
-      intro R hcard hRA hdown
-      have hRne : R.Nonempty := Finset.card_pos.mp (by omega)
-      obtain ⟨im, himR, hmax⟩ := R.exists_max_image (fun i => ⟪u i, x⟫) hRne
-      let R' := R.erase im
-      have hcard' : R'.card = n := by rw [Finset.card_erase_of_mem himR, hcard]; omega
-      have hR'A : R' ⊆ A := (Finset.erase_subset im R).trans hRA
-      have himA : im ∈ A := hRA himR
-      have him_rep : im ∈ eqReps u := (Finset.mem_filter.mp himA).1
-      have him_pos : 0 < ⟪u im, x⟫ ∧ ⟪u im, x⟫ < t := (Finset.mem_filter.mp himA).2
-      have hlt_im : ∀ j ∈ R', ⟪u j, x⟫ < ⟪u im, x⟫ := by
-        intro j hj
-        have hjR : j ∈ R := Finset.mem_of_mem_erase hj
-        have hjne : j ≠ im := Finset.ne_of_mem_erase hj
-        have hujeq : u j ≠ u im := fun heq =>
-          hjne (eq_of_mem_eqReps (Finset.mem_filter.mp (hRA hjR)).1 him_rep heq)
-        exact lt_of_le_of_ne (hmax j hjR) (hne j im hujeq)
-      have hdown' : ∀ i ∈ R', ∀ j ∈ A, ⟪u j, x⟫ < ⟪u i, x⟫ → j ∈ R' := by
-        intro i hi j hj hji
-        have hjR : j ∈ R := hdown i (Finset.mem_of_mem_erase hi) j hj hji
-        refine Finset.mem_erase.mpr ⟨?_, hjR⟩
-        rintro rfl
-        exact lt_asymm (hlt_im i hi) hji
-      have hbase_eq : S₀ ∪ R'.biUnion (eqBlock u) = beforeBlock u im x := by
-        ext k
-        simp only [S₀, beforeBlock, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and,
-          Finset.mem_biUnion, eqBlock]
-        constructor
-        · rintro (hk0 | ⟨j, hjR', hkj⟩)
-          · refine ⟨fun heq => ?_, hk0.trans him_pos.1⟩
-            rw [heq] at hk0
-            exact lt_asymm hk0 him_pos.1
-          · have hjne : j ≠ im := Finset.ne_of_mem_erase hjR'
-            have hujeq : u j ≠ u im := fun heq =>
-              hjne (eq_of_mem_eqReps (Finset.mem_filter.mp (hR'A hjR')).1 him_rep heq)
-            rw [hkj]
-            exact ⟨hujeq, hlt_im j hjR'⟩
-        · rintro ⟨hk_ne, hk_lt⟩
-          rcases lt_trichotomy ⟪u k, x⟫ 0 with hk0 | hk0 | hk0
-          · exact Or.inl hk0
-          · exact (h0 k hk0).elim
-          · obtain ⟨j, hj_rep, hkj⟩ := mem_eqReps_min u k
-            right
-            refine ⟨j, ?_, hkj⟩
-            have hjA : j ∈ A := Finset.mem_filter.mpr
-              ⟨hj_rep, by rwa [← hkj], (by rwa [← hkj] : ⟪u j, x⟫ < ⟪u im, x⟫).trans him_pos.2⟩
-            have hjR : j ∈ R := hdown im himR j hjA (by rwa [← hkj])
-            refine Finset.mem_erase.mpr ⟨fun hjeq => hk_ne ?_, hjR⟩
-            rw [hkj, hjeq]
-      have hunion : S₀ ∪ R.biUnion (eqBlock u) =
-          (S₀ ∪ R'.biUnion (eqBlock u)) ∪ eqBlock u im := by
-        ext k
-        simp only [Finset.mem_union, Finset.mem_biUnion, R', Finset.mem_erase]
-        constructor
-        · rintro (hk | ⟨j, hj, hkj⟩)
-          · exact Or.inl (Or.inl hk)
-          · by_cases hjeq : j = im
-            · exact Or.inr (hjeq ▸ hkj)
-            · exact Or.inl (Or.inr ⟨j, ⟨hjeq, hj⟩, hkj⟩)
-        · rintro ((hk | ⟨j, ⟨_, hj⟩, hkj⟩) | hkim)
-          · exact Or.inl hk
-          · exact Or.inr ⟨j, hj, hkj⟩
-          · exact Or.inr ⟨im, himR, hkim⟩
-      have step := ih R' hcard' hR'A hdown'
-      rw [← Finset.sum_erase_add _ _ himR, ← step, hunion, hbase_eq]
-      ring
-  have htot : S₀ ∪ A.biUnion (eqBlock u) = Finset.univ.filter fun k => ⟪u k, x⟫ < t := by
-    ext k
-    simp only [S₀, A, eqBlock, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and,
-      Finset.mem_biUnion]
-    constructor
-    · rintro (hk0 | ⟨i, ⟨_, _, hit⟩, hki⟩)
-      · exact hk0.trans_le ht
-      · rwa [hki]
-    · intro hkt
-      rcases lt_trichotomy ⟪u k, x⟫ 0 with hk0 | hk0 | hk0
-      · exact Or.inl hk0
-      · exact (h0 k hk0).elim
-      · obtain ⟨i, hi_rep, hki⟩ := mem_eqReps_min u k
-        exact Or.inr ⟨i, ⟨hi_rep, by rwa [← hki], by rwa [← hki]⟩, hki⟩
-  have hmain := hind A.card A rfl Finset.Subset.rfl (fun _ _ _ hj _ => hj)
-  rw [htot] at hmain
-  rw [hmain, ← Finset.sum_filter]
+  let A (c : ℝ) : Finset (Fin 4) := (eqReps u).filter fun i => 0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < c
+  suffices ∀ (n : ℕ) (c : ℝ), 0 ≤ c → (A c).card = n →
+      (maskCost (Finset.univ.filter fun k => ⟪u k, x⟫ < c) : ℝ) -
+        maskCost (Finset.univ.filter fun k => ⟪u k, x⟫ < 0) =
+      ∑ i ∈ A c, ((maskCost (beforeBlock u i x ∪ eqBlock u i) : ℝ) -
+        maskCost (beforeBlock u i x)) by
+    simpa only [blockJump, ← Finset.sum_filter] using this (A t).card t ht rfl
+  intro n
+  induction n with
+  | zero =>
+    intro c hc hcard
+    have hA0 := Finset.card_eq_zero.mp hcard
+    have heq : (Finset.univ.filter fun k => ⟪u k, x⟫ < c) =
+        Finset.univ.filter fun k => ⟪u k, x⟫ < 0 := by
+      ext k
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+      refine ⟨fun hkc => lt_of_le_of_ne (not_lt.mp fun hkpos => ?_) (h0 k),
+        fun hk0 => hk0.trans_le hc⟩
+      obtain ⟨i, hi, hki⟩ := mem_eqReps_min u k
+      have : i ∈ A c := Finset.mem_filter.mpr ⟨hi, hki ▸ hkpos, hki ▸ hkc⟩
+      simp [hA0] at this
+    rw [heq, hA0, sub_self, Finset.sum_empty]
+  | succ n ih =>
+    intro c _ hcard
+    obtain ⟨im, himA, hmax⟩ := (A c).exists_max_image (fun i => ⟪u i, x⟫)
+      (Finset.card_pos.mp (by omega))
+    obtain ⟨him_rep, him_pos, him_lt⟩ := Finset.mem_filter.mp himA
+    have hA_erase : A ⟪u im, x⟫ = (A c).erase im := by
+      ext j
+      simp only [A, Finset.mem_erase, Finset.mem_filter]
+      refine ⟨fun ⟨hj, hpos, hlt⟩ => ⟨fun h => (h ▸ hlt).false, hj, hpos, hlt.trans him_lt⟩,
+        fun ⟨hjne, hj, hpos, hlt⟩ => ⟨hj, hpos, lt_of_le_of_ne
+          (hmax j (Finset.mem_filter.mpr ⟨hj, hpos, hlt⟩))
+          (hne j im fun heq => hjne (eq_of_mem_eqReps hj him_rep heq))⟩⟩
+    have hlt_eq : (Finset.univ.filter fun k => ⟪u k, x⟫ < ⟪u im, x⟫) = beforeBlock u im x := by
+      ext k
+      simp only [beforeBlock, Finset.mem_filter, Finset.mem_univ, true_and]
+      exact ⟨fun h => ⟨fun heq => (heq ▸ h).false, h⟩, And.right⟩
+    have hfull_eq : (Finset.univ.filter fun k => ⟪u k, x⟫ < c) =
+        beforeBlock u im x ∪ eqBlock u im := by
+      ext k
+      simp only [beforeBlock, eqBlock, Finset.mem_union, Finset.mem_filter, Finset.mem_univ,
+        true_and]
+      refine ⟨fun hkc => ?_, fun h => h.elim (fun h => h.2.trans him_lt) (fun h => h ▸ him_lt)⟩
+      rcases lt_trichotomy ⟪u k, x⟫ ⟪u im, x⟫ with hlt | heq | hgt
+      · exact Or.inl ⟨fun h => (h ▸ hlt).false, hlt⟩
+      · exact Or.inr (by_contra fun h => hne k im h heq)
+      · obtain ⟨j, hj, hkj⟩ := mem_eqReps_min u k
+        exact absurd (hmax j (Finset.mem_filter.mpr ⟨hj, hkj ▸ him_pos.trans hgt, hkj ▸ hkc⟩))
+          (not_le.mpr (hkj ▸ hgt))
+    have hih := ih ⟪u im, x⟫ him_pos.le (by
+      rw [hA_erase, Finset.card_erase_of_mem himA, hcard]
+      omega)
+    rw [hA_erase, hlt_eq] at hih
+    rw [← Finset.sum_erase_add _ _ himA, ← hih, hfull_eq]
+    ring
 
 /-! ### Reflection and nonpositivity of each block jump -/
 
 private theorem integrable_blockJump (u : Fin 4 → E) (i : Fin 4) (t : ℝ) :
     Integrable (blockJump u i t) (stdGaussian E) := by
   classical
-  have coord (j : Fin 4) : Measurable fun x : E => ⟪u j, x⟫ := by fun_prop
-  have hm : Measurable (beforeBlock u i) := by
-    apply measurable_finset_iff.mpr
-    intro j
+  have hm : Measurable (beforeBlock u i) := measurable_finset_iff.mpr fun j => by
     simp only [beforeBlock, Finset.mem_filter, Finset.mem_univ, true_and]
     apply measurableSet_setOfPred.mp
-    exact (MeasurableSet.const _).inter (measurableSet_lt (coord j) (coord i))
+    exact (MeasurableSet.const _).inter
+      (measurableSet_lt (by fun_prop : Measurable fun x : E => ⟪u j, x⟫) (by fun_prop))
   let delta := SimpleFunc.ofFinite fun T : Finset (Fin 4) =>
     (maskCost (T ∪ eqBlock u i) : ℝ) - maskCost T
-  have hwin : MeasurableSet {x : E | 0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < t} :=
-    coord i measurableSet_Ioo
-  have hint := (delta.comp _ hm).integrable_of_isFiniteMeasure (μ := stdGaussian E)
-  refine (hint.indicator hwin).congr (ae_of_all _ fun x => ?_)
+  have hint := ((delta.comp _ hm).integrable_of_isFiniteMeasure (μ := stdGaussian E)).indicator
+    ((by fun_prop : Measurable fun x : E => ⟪u i, x⟫) (measurableSet_Ioo (a := (0 : ℝ)) (b := t)))
+  refine hint.congr (ae_of_all _ fun x => ?_)
   by_cases hx : 0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < t <;>
     simp [blockJump, hx, delta, SimpleFunc.ofFinite]
 
@@ -510,7 +384,6 @@ private theorem jump_integral_nonpos {u : Fin 4 → E} (hu : ∀ k, ‖u k‖ = 
     split_ifs with hz
     · let B := eqBlock u i
       let T := beforeBlock u i
-      -- Every vector outside the block falls below its threshold in at least one sample.
       have hsub : Finset.univ \ (T (R x) ∪ B) ⊆ T x := by
         intro j hj
         have hj' := (Finset.mem_sdiff.mp hj).2
@@ -528,22 +401,21 @@ private theorem jump_integral_nonpos {u : Fin 4 → E} (hu : ∀ k, ‖u k‖ = 
         (Finset.mem_filter.mp hj).2.1 (Finset.mem_filter.mp hB).2
       have hcompl : (Finset.univ \ (T (R x) ∪ B)) ∪ B = Finset.univ \ T (R x) := by
         ext j
-        simp [T, beforeBlock, B, eqBlock]
+        have hdj : j ∈ T (R x) → j ∉ B := fun h1 h2 =>
+          (Finset.mem_filter.mp h1).2.1 (Finset.mem_filter.mp h2).2
+        simp only [Finset.mem_union, Finset.mem_sdiff, Finset.mem_univ, true_and]
         tauto
       have hle := maskCost_submodular hsub hdisj
       rw [hcompl, maskCost_compl, maskCost_compl] at hle
-      change (maskCost (T x ∪ B) : ℝ) - maskCost (T x) +
-        ((maskCost (T (R x) ∪ B) : ℝ) - maskCost (T (R x))) ≤ 0
       linarith only [hle]
-    · exact le_of_eq (add_zero 0)
+    · simp
   have hmp : MeasurePreserving R (stdGaussian E) (stdGaussian E) :=
     ⟨R.continuous.measurable, stdGaussian_map R⟩
-  have hemb := R.toHomeomorph.measurableEmbedding
   have hint := integrable_blockJump u i t
   have hintR : Integrable (fun x => blockJump u i t (R x)) (stdGaussian E) :=
-    (hmp.integrable_comp_emb hemb).mpr hint
+    (hmp.integrable_comp_emb R.toHomeomorph.measurableEmbedding).mpr hint
   have hsum := integral_nonpos (μ := stdGaussian E) hpair
-  rw [integral_add hint hintR, hmp.integral_comp hemb] at hsum
+  rw [integral_add hint hintR, hmp.integral_comp R.toHomeomorph.measurableEmbedding] at hsum
   linarith
 
 open Classical in
@@ -552,22 +424,20 @@ private theorem pairCost_le_zero_of_nonneg {u : Fin 4 → E} (hu : ∀ k, ‖u k
   have hu_ne (k : Fin 4) : u k ≠ 0 := fun h => by simpa [h] using hu k
   have hae0 : ∀ᵐ x ∂stdGaussian E, ∀ k : Fin 4, ⟪u k, x⟫ ≠ 0 :=
     eventually_all.mpr fun k => stdGaussian_inner_ne_const_ae (hu_ne k) 0
-  have hae_ne : ∀ᵐ x ∂stdGaussian E, ∀ i j : Fin 4, u i ≠ u j → ⟪u i, x⟫ ≠ ⟪u j, x⟫ := by
-    refine eventually_all.mpr fun i => eventually_all.mpr fun j => ?_
-    by_cases hij : u i = u j
-    · exact ae_of_all _ fun _ h => (h hij).elim
-    · filter_upwards [stdGaussian_inner_ne_const_ae (sub_ne_zero.mpr hij) 0] with x hx _
-      rwa [inner_sub_left, sub_ne_zero] at hx
-  rw [pairCost_eq_integral_maskCost, pairCost_eq_integral_maskCost, ← sub_nonpos,
-    ← integral_sub (integrable_maskCost u t) (integrable_maskCost u 0)]
-  have hcongr : ∫ x, ((maskCost (Finset.univ.filter fun k => ⟪u k, x⟫ < t) : ℝ) -
-        maskCost (Finset.univ.filter fun k => ⟪u k, x⟫ < 0)) ∂stdGaussian E =
-      ∫ x, (∑ i ∈ eqReps u, blockJump u i t x) ∂stdGaussian E := by
-    refine integral_congr_ae ?_
+  have hae_ne : ∀ᵐ x ∂stdGaussian E, ∀ i j : Fin 4, u i ≠ u j → ⟪u i, x⟫ ≠ ⟪u j, x⟫ :=
+    eventually_all.mpr fun i => eventually_all.mpr fun j => by
+      by_cases hij : u i = u j
+      · exact ae_of_all _ fun _ h => (h hij).elim
+      · filter_upwards [stdGaussian_inner_ne_const_ae (sub_ne_zero.mpr hij) 0] with x hx _
+        rwa [inner_sub_left, sub_ne_zero] at hx
+  have htel : (fun x => (maskCost (Finset.univ.filter fun k => ⟪u k, x⟫ < t) : ℝ) -
+      maskCost (Finset.univ.filter fun k => ⟪u k, x⟫ < 0)) =ᵐ[stdGaussian E]
+      fun x => ∑ i ∈ eqReps u, blockJump u i t x := by
     filter_upwards [hae0, hae_ne] with x hx0 hxne
     exact maskCost_telescope ht hx0 hxne
-  rw [hcongr]
-  rw [integral_finsetSum _ fun i _ => integrable_blockJump u i t]
+  rw [pairCost_eq_integral_maskCost, pairCost_eq_integral_maskCost, ← sub_nonpos,
+    ← integral_sub (integrable_maskCost u t) (integrable_maskCost u 0),
+    integral_congr_ae htel, integral_finsetSum _ fun i _ => integrable_blockJump u i t]
   exact Finset.sum_nonpos fun i _ => jump_integral_nonpos hu i
 
 /-- **Zero-threshold maximality.** For any four unit vectors `u : Fin 4 → E` and any threshold
@@ -576,11 +446,8 @@ theorem pairCost_le_zero {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1) (t : ℝ)
     pairCost u t ≤ pairCost u 0 := by
   rcases le_total 0 t with ht | ht
   · exact pairCost_le_zero_of_nonneg hu ht
-  · have hu_ne (i : Fin 4) : u i ≠ 0 := fun h => by simpa [h] using hu i
-    have hneg := pairCost_neg hu_ne (-t)
-    rw [neg_neg] at hneg
-    rw [hneg]
-    exact pairCost_le_zero_of_nonneg hu (by linarith)
+  · rw [← neg_neg t, pairCost_neg (fun i h => by simpa [h] using hu i) (-t)]
+    exact pairCost_le_zero_of_nonneg hu (neg_nonneg.mpr ht)
 
 end Space
 

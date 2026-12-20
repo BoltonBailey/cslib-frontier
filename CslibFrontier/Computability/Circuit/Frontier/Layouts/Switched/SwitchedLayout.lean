@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Conn
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Pathwidth
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 import CslibFrontier.Foundations.Data.Finset.CardCover
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Zify
@@ -139,19 +140,18 @@ private theorem ends_subset (u : Fin n) : ends G y u ⊆ Wp G y := Finset.filter
 
 open Classical in
 /-- An item has at most two neighbors in `W'`: three would force it into `D`. -/
-private theorem ends_card_le (hG : (∀ v, G.degree v ≤ 3)) {u : Fin n} (hu : u ∈ Up G y) :
+private theorem ends_card_le (hG : ∀ v, G.degree v ≤ 3) {u : Fin n} (hu : u ∈ Up G y) :
     (ends G y u).card ≤ 2 := by
   obtain ⟨huU, huD⟩ := Finset.mem_sdiff.mp hu
   have hsub' : ends G y u ⊆ G.neighborFinset u := fun w hw =>
     (G.mem_neighborFinset u w).mpr (Finset.mem_filter.mp hw).2
-  have hle : (ends G y u).card ≤ G.degree u :=
-    (Finset.card_le_card hsub').trans_eq (G.card_neighborFinset_eq_degree u)
   by_contra h
+  have hle := (Finset.card_le_card hsub').trans_eq (G.card_neighborFinset_eq_degree u)
   have h3 : G.degree u = 3 := le_antisymm (hG u) (by omega)
   have heq : ends G y u = G.neighborFinset u :=
     Finset.eq_of_subset_of_card_le hsub' (by rw [G.card_neighborFinset_eq_degree]; omega)
   refine huD ((mem_crossFull G y).mpr ⟨h3, fun z hz => ?_⟩)
-  have hzW : z ∈ Wp G y := ends_subset G y u (heq ▸ (G.mem_neighborFinset u z).mpr hz)
+  have hzW := ends_subset G y u (heq ▸ (G.mem_neighborFinset u z).mpr hz)
   exact ⟨fun _ => ((mem_outer G y).mp (Finset.mem_sdiff.mp hzW).1).1,
     fun _ => ((mem_inner G y).mp huU).1⟩
 
@@ -201,35 +201,34 @@ private theorem crossFull_nbr {x z : Fin n} (hx : x ∈ crossFull G y) (hz : G.A
 
 open Classical in
 private theorem crossFull_exists_nbr {x : Fin n} (hx : x ∈ crossFull G y) : ∃ z, G.Adj x z := by
-  obtain ⟨z, hz⟩ : (G.neighborFinset x).Nonempty := by
-    rw [← Finset.card_pos, G.card_neighborFinset_eq_degree, ((mem_crossFull G y).mp hx).1]
+  obtain ⟨z, hz⟩ : (G.neighborFinset x).Nonempty := Finset.card_pos.mp <| by
+    rw [G.card_neighborFinset_eq_degree, ((mem_crossFull G y).mp hx).1]
     norm_num
   exact ⟨z, (G.mem_neighborFinset x z).mp hz⟩
 
 open Classical in
-/-- A lower vertex outside `U` has only lower neighbors. -/
-private theorem nbr_lower_of_not_inner {v z : Fin n} (hv : y v ≤ 0)
-    (hU : v ∉ innerFrontier G y 0) (hz : G.Adj v z) : y z ≤ 0 := by
-  by_contra! h
-  exact hU ((mem_inner G y).mpr ⟨hv, z, hz, h⟩)
+private theorem crossFull_mem_inner {v : Fin n} (hD : v ∈ crossFull G y) (hv : y v ≤ 0) :
+    v ∈ innerFrontier G y 0 :=
+  let ⟨z, hz⟩ := crossFull_exists_nbr G y hD
+  (mem_inner G y).mpr ⟨hv, z, hz, (crossFull_nbr G y hD hz).mp hv⟩
+
+open Classical in
+private theorem crossFull_mem_outer {v : Fin n} (hD : v ∈ crossFull G y) (hv : 0 < y v) :
+    v ∈ outerFrontier G y 0 :=
+  let ⟨z, hz⟩ := crossFull_exists_nbr G y hD
+  (mem_outer G y).mpr ⟨hv, z, hz.symm,
+    not_lt.mp fun h => hv.not_ge ((crossFull_nbr G y hD hz).mpr h)⟩
 
 open Classical in
 /-- A lower vertex outside `U` and all of its neighbors rank below `lowerCount y`. -/
 private theorem sup_rank_lt_of_not_inner {v : Fin n} (hv : y v ≤ 0)
     (hU : v ∉ innerFrontier G y 0) :
     (insert v (G.neighborFinset v)).sup (rank y) < lowerCount y := by
-  refine (Finset.sup_lt_iff (Nat.zero_lt_of_lt ((lower_iff y v).mpr hv))).mpr fun z hz => ?_
+  refine (Finset.sup_lt_iff (Nat.zero_lt_of_lt ((lower_iff y v).mpr hv))).mpr fun z hz =>
+    (lower_iff y z).mpr ?_
   rcases Finset.mem_insert.mp hz with rfl | hz
-  · exact (lower_iff y z).mpr hv
-  · exact (lower_iff y z).mpr
-      (nbr_lower_of_not_inner G y hv hU ((G.mem_neighborFinset v z).mp hz))
-
-open Classical in
-/-- An upper vertex outside `W` has only upper neighbors. -/
-private theorem nbr_upper_of_not_outer {v z : Fin n} (hv : 0 < y v)
-    (hW : v ∉ outerFrontier G y 0) (hz : G.Adj v z) : 0 < y z := by
-  by_contra! h
-  exact hW ((mem_outer G y).mpr ⟨hv, z, hz.symm, h⟩)
+  · exact hv
+  · exact not_lt.mp fun h => hU ((mem_inner G y).mpr ⟨hv, z, (G.mem_neighborFinset v z).mp hz, h⟩)
 
 /-! ## Connector order properties -/
 
@@ -244,23 +243,19 @@ private theorem length_eq : l.length = K G y := by
   rw [K, ← hl.2.1, List.toFinset_card_of_nodup hl.1]
 
 open Classical in
-private theorem pos_lt {w : Fin n} (hw : w ∈ Wp G y) : pos l w < K G y := by
-  have hwl : w ∈ l := List.mem_toFinset.mp (hl.2.1 ▸ hw)
-  rw [← length_eq hl]
-  exact List.idxOf_lt_length_of_mem hwl
+private theorem pos_lt {w : Fin n} (hw : w ∈ Wp G y) : pos l w < K G y :=
+  length_eq hl ▸ List.idxOf_lt_length_of_mem (List.mem_toFinset.mp (hl.2.1 ▸ hw))
 
 open Classical in
 private theorem mem_prefix_iff {w : Fin n} (hw : w ∈ Wp G y) (k : ℕ) :
-    w ∈ (l.take k).toFinset ↔ pos l w < k := by
-  have hwl : w ∈ l := List.mem_toFinset.mp (hl.2.1 ▸ hw)
-  rw [List.mem_toFinset]
-  exact List.mem_take_iff_idxOf_lt hwl
+    w ∈ (l.take k).toFinset ↔ pos l w < k :=
+  List.mem_toFinset.trans (List.mem_take_iff_idxOf_lt (List.mem_toFinset.mp (hl.2.1 ▸ hw)))
 
 open Classical in
 private theorem lowEnd_le (v : Fin n) (hv : y v ≤ 0) :
     lowEnd G y l v ≤ lowerCount y + K G y + 1 := by
   unfold lowEnd
-  split_ifs with hD hU hne
+  split_ifs with _ hU hne
   · exact le_rfl
   · obtain ⟨w, hw⟩ := hne
     have : (ends G y v).sup (pos l) < K G y :=
@@ -294,12 +289,11 @@ open Classical in
 private theorem lowerCount_le_inf'_of_not_outer {v : Fin n} (hv : ¬ y v ≤ 0)
     (hW : v ∉ outerFrontier G y 0) :
     lowerCount y ≤ (insert v (G.neighborFinset v)).inf' (Finset.insert_nonempty _ _) (rank y) := by
-  rw [Finset.le_inf'_iff]
-  intro z hz
+  refine (Finset.le_inf'_iff _ _).mpr fun z hz => upper_rank ?_
   rcases Finset.mem_insert.mp hz with rfl | hz
-  · exact upper_rank hv
-  · exact upper_rank (not_le.mpr (nbr_upper_of_not_outer G y (not_le.mp hv) hW
-      ((G.mem_neighborFinset v z).mp hz)))
+  · exact hv
+  · exact fun h =>
+      hW ((mem_outer G y).mpr ⟨not_le.mp hv, z, ((G.mem_neighborFinset v z).mp hz).symm, h⟩)
 
 open Classical in
 /-- Inner phase. -/
@@ -309,22 +303,19 @@ private theorem mem_inner_phase {t : ℕ} (ht : t < lowerCount y) {v : Fin n}
   obtain ⟨hs, he⟩ := mem_bag.mp hv
   by_cases hlow : y v ≤ 0
   · simp only [start, finish, hlow, ↓reduceIte] at hs he
-    rcases Nat.lt_or_ge (rank y v) t with hlt | hge
-    · refine Or.inr ⟨hlt, ?_⟩
+    rcases Nat.lt_or_ge (rank y v) t with hlt | _
+    · refine .inr ⟨hlt, ?_⟩
       by_cases hU : v ∈ innerFrontier G y 0
       · obtain ⟨-, z, hz, hz0⟩ := (mem_inner G y).mp hU
         exact ⟨z, hz, (ht.trans_le (upper_rank (not_le.mpr hz0))).le⟩
-      · have hD : v ∉ crossFull G y := fun hD =>
-          let ⟨z, hz⟩ := crossFull_exists_nbr G y hD
-          hU ((mem_inner G y).mpr ⟨hlow, z, hz, (crossFull_nbr G y hD hz).mp hlow⟩)
+      · have hD : v ∉ crossFull G y := fun hD => hU (crossFull_mem_inner G y hD hlow)
         simp only [lowEnd, hD, hU, ↓reduceIte] at he
         obtain ⟨z, hz, hzt⟩ := (Finset.le_sup_iff (Nat.pos_of_ne_zero (by omega))).mp he
         rcases Finset.mem_insert.mp hz with rfl | hz
         · omega
         · exact ⟨z, (G.mem_neighborFinset v z).mp hz, hzt⟩
-    · exact Or.inl (by omega)
+    · exact .inl (by omega)
   · simp only [start, hlow, ↓reduceIte, upStart] at hs
-    have hu := upper_rank hlow
     split_ifs at hs with _ hW
     · omega
     · omega
@@ -340,26 +331,23 @@ private theorem mem_outer_phase (hl : Connector.Good (Wp G y) (items G y) (ends 
   obtain ⟨hs, he⟩ := mem_bag.mp hv
   by_cases hlow : y v ≤ 0
   · simp only [finish, hlow, ↓reduceIte] at he
-    have hle := lowEnd_le hl v hlow
+    have := lowEnd_le hl v hlow
     omega
   · simp only [start, finish, hlow, ↓reduceIte] at hs he
-    rcases Nat.lt_or_ge i (rank y v) with hlt | hge
-    · refine Or.inr ⟨hlt, ?_⟩
+    rcases Nat.lt_or_ge i (rank y v) with hlt | _
+    · refine .inr ⟨hlt, ?_⟩
       by_cases hW : v ∈ outerFrontier G y 0
       · obtain ⟨-, z, hz, hz0⟩ := (mem_outer G y).mp hW
         exact ⟨z, hz.symm, ((lower_iff y z).mpr hz0).le.trans hi⟩
-      · have hD : v ∉ crossFull G y := fun hD =>
-          let ⟨z, hz⟩ := crossFull_exists_nbr G y hD
-          hW ((mem_outer G y).mpr ⟨not_le.mp hlow, z, hz.symm,
-            not_lt.mp fun h => hlow ((crossFull_nbr G y hD hz).mpr h)⟩)
+      · have hD : v ∉ crossFull G y := fun hD => hW (crossFull_mem_outer G y hD (not_le.mp hlow))
         simp only [upStart, hD, hW, ↓reduceIte] at hs
-        have hinf : (insert v (G.neighborFinset v)).inf' (Finset.insert_nonempty _ _)
-            (rank y) ≤ i := by omega
-        obtain ⟨z, hz, hzi⟩ := (Finset.inf'_le_iff _).mp hinf
+        obtain ⟨z, hz, hzi⟩ := (Finset.inf'_le_iff _).mp
+          (show (insert v (G.neighborFinset v)).inf' (Finset.insert_nonempty _ _) (rank y) ≤ i by
+            omega)
         rcases Finset.mem_insert.mp hz with rfl | hz
         · omega
         · exact ⟨z, (G.mem_neighborFinset v z).mp hz, hzi⟩
-    · exact Or.inl (by omega)
+    · exact .inl (by omega)
 
 open Classical in
 /-- Connector phase. -/
@@ -371,32 +359,26 @@ private theorem mem_conn_phase (hl : Connector.Good (Wp G y) (items G y) (ends G
       (v ∈ Wp G y ∧ pos l v < k) := by
   obtain ⟨hs, he⟩ := mem_bag.mp hv
   by_cases hD : v ∈ crossFull G y
-  · exact Or.inl hD
+  · exact .inl hD
   by_cases hlow : y v ≤ 0
-  · simp only [finish, hlow, ↓reduceIte] at he
-    unfold lowEnd at he
+  · simp only [finish, hlow, ↓reduceIte, lowEnd, hD] at he
     split_ifs at he with hU hne
     · have hvUp : v ∈ Up G y := Finset.mem_sdiff.mpr ⟨hU, hD⟩
       rcases Nat.eq_zero_or_pos k with h0 | hpos
-      · exact Or.inr (Or.inl ⟨hvUp, h0⟩)
-      · right; right; left
-        refine ⟨Finset.mem_filter.mpr ⟨hvUp, hne⟩, hpos, ?_⟩
-        intro hsub
+      · exact .inr (.inl ⟨hvUp, h0⟩)
+      · refine .inr (.inr (.inl ⟨Finset.mem_filter.mpr ⟨hvUp, hne⟩, hpos, fun hsub => ?_⟩))
         have hmem (w) (hw : w ∈ ends G y v) : pos l w < k - 1 :=
           (mem_prefix_iff hl (ends_subset G y v hw) (k - 1)).mp (hsub hw)
         obtain ⟨w, hw⟩ := hne
         have := (Finset.sup_lt_iff (Nat.zero_lt_of_lt (hmem w hw))).mpr hmem
         omega
-    · have hvUp : v ∈ Up G y := Finset.mem_sdiff.mpr ⟨hU, hD⟩
-      exact Or.inr (Or.inl ⟨hvUp, by omega⟩)
-    · have hlt := sup_rank_lt_of_not_inner G y hlow hU
+    · exact .inr (.inl ⟨Finset.mem_sdiff.mpr ⟨hU, hD⟩, by omega⟩)
+    · have := sup_rank_lt_of_not_inner G y hlow hU
       omega
-  · simp only [start, hlow, ↓reduceIte] at hs
-    unfold upStart at hs
+  · simp only [start, hlow, ↓reduceIte, upStart, hD] at hs
     split_ifs at hs with hW
-    · right; right; right
-      exact ⟨Finset.mem_sdiff.mpr ⟨hW, hD⟩, by omega⟩
-    · have hle := lowerCount_le_inf'_of_not_outer hlow hW
+    · exact .inr (.inr (.inr ⟨Finset.mem_sdiff.mpr ⟨hW, hD⟩, by omega⟩))
+    · have := lowerCount_le_inf'_of_not_outer hlow hW
       omega
 
 end Members
@@ -405,39 +387,19 @@ end Members
 
 open Classical in
 private theorem card_D_Up : (crossFull G y).card + (Up G y).card ≤ lowerZero G y := by
-  have hsplit := Finset.card_filter_add_card_filter_not (s := crossFull G y) (fun x => 0 < y x)
-  have hsub : Up G y ∪ (crossFull G y).filter (fun x => ¬ 0 < y x) ⊆ innerFrontier G y 0 := by
-    intro x hx
-    rcases Finset.mem_union.mp hx with hx | hx
-    · exact (Finset.mem_sdiff.mp hx).1
-    · obtain ⟨hD, hneg⟩ := Finset.mem_filter.mp hx
-      obtain ⟨z, hz⟩ := crossFull_exists_nbr G y hD
-      have hx0 : y x ≤ 0 := not_lt.mp hneg
-      exact (mem_inner G y).mpr ⟨hx0, z, hz, (crossFull_nbr G y hD hz).mp hx0⟩
-  have hdisj : Disjoint (Up G y) ((crossFull G y).filter (fun x => ¬ 0 < y x)) :=
-    Finset.disjoint_left.mpr fun _ hx hx' =>
-      (Finset.mem_sdiff.mp hx).2 (Finset.mem_filter.mp hx').1
-  have h := (Finset.card_union_of_disjoint hdisj).symm.trans_le (Finset.card_le_card hsub)
-  unfold lowerZero
-  omega
+  have hsub : crossFull G y \ innerFrontier G y 0 ⊆ (crossFull G y).filter (fun x => 0 < y x) :=
+    fun _ hx => let ⟨hD, hnot⟩ := Finset.mem_sdiff.mp hx
+      Finset.mem_filter.mpr ⟨hD, lt_of_not_ge fun h => hnot (crossFull_mem_inner G y hD h)⟩
+  unfold lowerZero Up
+  finset_card
 
 open Classical in
 private theorem card_D_Wp : (crossFull G y).card + K G y ≤ upperZero G y := by
-  have hsplit := Finset.card_filter_add_card_filter_not (s := crossFull G y) (fun x => y x ≤ 0)
-  have hsub : Wp G y ∪ (crossFull G y).filter (fun x => ¬ y x ≤ 0) ⊆ outerFrontier G y 0 := by
-    intro x hx
-    rcases Finset.mem_union.mp hx with hx | hx
-    · exact (Finset.mem_sdiff.mp hx).1
-    · obtain ⟨hD, hneg⟩ := Finset.mem_filter.mp hx
-      obtain ⟨z, hz⟩ := crossFull_exists_nbr G y hD
-      have hz0 : y z ≤ 0 := not_lt.mp fun h => hneg ((crossFull_nbr G y hD hz).mpr h)
-      exact (mem_outer G y).mpr ⟨not_le.mp hneg, z, hz.symm, hz0⟩
-  have hdisj : Disjoint (Wp G y) ((crossFull G y).filter (fun x => ¬ y x ≤ 0)) :=
-    Finset.disjoint_left.mpr fun _ hx hx' =>
-      (Finset.mem_sdiff.mp hx).2 (Finset.mem_filter.mp hx').1
-  have h := (Finset.card_union_of_disjoint hdisj).symm.trans_le (Finset.card_le_card hsub)
-  unfold upperZero K
-  omega
+  have hsub : crossFull G y \ outerFrontier G y 0 ⊆ (crossFull G y).filter (fun x => y x ≤ 0) :=
+    fun _ hx => let ⟨hD, hnot⟩ := Finset.mem_sdiff.mp hx
+      Finset.mem_filter.mpr ⟨hD, le_of_not_gt fun h => hnot (crossFull_mem_outer G y hD h)⟩
+  unfold upperZero K Wp
+  finset_card
 
 /-! ## Interval facts -/
 
@@ -454,12 +416,9 @@ private theorem lowEnd_ge_L {u : Fin n} (hU : u ∈ innerFrontier G y 0) :
 open Classical in
 private theorem lowEnd_ge_nbr {u z : Fin n} (hu : y u ≤ 0) (hz : G.Adj u z) (hz0 : y z ≤ 0) :
     rank y z ≤ lowEnd G y l u := by
-  have hzL := (lower_iff y z).mpr hz0
   by_cases hU : u ∈ innerFrontier G y 0
-  · exact le_trans hzL.le (lowEnd_ge_L hU)
-  · have hD : u ∉ crossFull G y := fun hD =>
-      let ⟨z', hz'⟩ := crossFull_exists_nbr G y hD
-      hU ((mem_inner G y).mpr ⟨hu, z', hz', (crossFull_nbr G y hD hz').mp hu⟩)
+  · exact ((lower_iff y z).mpr hz0).le.trans (lowEnd_ge_L hU)
+  · have hD : u ∉ crossFull G y := fun hD => hU (crossFull_mem_inner G y hD hu)
     simp only [lowEnd, hD, hU, ↓reduceIte]
     exact Finset.le_sup (Finset.mem_insert_of_mem ((G.mem_neighborFinset u z).mpr hz))
 
@@ -468,13 +427,11 @@ private theorem start_le_finish (hl : Connector.Good (Wp G y) (items G y) (ends 
     (v : Fin n) :
     start G y l v ≤ finish G y l v := by
   by_cases hlow : y v ≤ 0
-  · simp only [start, finish, hlow, ↓reduceIte]
-    have hvL := (lower_iff y v).mpr hlow
-    unfold lowEnd
+  · simp only [start, finish, hlow, ↓reduceIte, lowEnd]
+    have := (lower_iff y v).mpr hlow
     split_ifs <;> first | omega | exact Finset.le_sup (Finset.mem_insert_self v _)
-  · simp only [start, finish, hlow, ↓reduceIte]
-    have hL := upper_rank hlow
-    unfold upStart
+  · simp only [start, finish, hlow, ↓reduceIte, upStart]
+    have := upper_rank hlow
     split_ifs with hD hW
     · omega
     · have := pos_lt hl (Finset.mem_sdiff.mpr ⟨hW, hD⟩)
@@ -485,21 +442,20 @@ private theorem start_le_finish (hl : Connector.Good (Wp G y) (items G y) (ends 
 open Classical in
 private theorem finish_le (hl : Connector.Good (Wp G y) (items G y) (ends G y) l) (v : Fin n) :
     finish G y l v ≤ n + K G y + 1 := by
-  have hLn : lowerCount y ≤ n :=
-    (Finset.card_le_univ _).trans_eq (Fintype.card_fin n)
+  have hLn : lowerCount y ≤ n := (Finset.card_le_univ _).trans_eq (Fintype.card_fin n)
   by_cases hlow : y v ≤ 0
-  · simp only [finish, hlow, ↓reduceIte]
-    have := lowEnd_le hl v hlow
+  · have := lowEnd_le hl v hlow
+    simp only [finish, hlow, ↓reduceIte]
     omega
-  · simp only [finish, hlow, ↓reduceIte]
-    have := rank_lt_n y v
+  · have := rank_lt_n y v
+    simp only [finish, hlow, ↓reduceIte]
     omega
 
 open Classical in
 private theorem upStart_le_nbr (hl : Connector.Good (Wp G y) (items G y) (ends G y) l)
     {v z : Fin n} (hz : G.Adj v z) (hz0 : ¬ y z ≤ 0) :
     upStart G y l v ≤ rank y z + K G y + 2 := by
-  have hzL := upper_rank hz0
+  have := upper_rank hz0
   unfold upStart
   split_ifs with hD hW
   · omega
@@ -525,15 +481,15 @@ private theorem crossing_edge (hl : Connector.Good (Wp G y) (items G y) (ends G 
   have hvWp : v ∈ Wp G y := Finset.mem_sdiff.mpr ⟨hvW, hvD⟩
   have hpos := pos_lt hl hvWp
   by_cases huD : u ∈ crossFull G y
-  · refine ⟨lowerCount y + K G y + 1, by omega, by simp [lowEnd, huD], ?_, by omega⟩
-    simp only [upStart, hvD, hvW, ↓reduceIte]
-    omega
+  · exact ⟨lowerCount y + K G y + 1, by omega, by simp [lowEnd, huD],
+      by simp only [upStart, hvD, hvW, ↓reduceIte]; omega, by omega⟩
   · have hvends : v ∈ ends G y u := Finset.mem_filter.mpr ⟨hvWp, huv⟩
-    have hne : (ends G y u).Nonempty := ⟨v, hvends⟩
-    refine ⟨lowerCount y + 1 + pos l v, by omega, ?_, by simp [upStart, hvD, hvW], by omega⟩
-    simp only [lowEnd, huD, huU, hne, ↓reduceIte]
-    have := Finset.le_sup (f := pos l) hvends
-    omega
+    have hsup := Finset.le_sup (f := pos l) hvends
+    exact ⟨lowerCount y + 1 + pos l v, by omega,
+      by
+        simp only [lowEnd, huD, huU, show (ends G y u).Nonempty from ⟨v, hvends⟩, ↓reduceIte]
+        omega,
+      by simp [upStart, hvD, hvW], by omega⟩
 
 open Classical in
 private theorem edge_meet (hy : Function.Injective y)
@@ -548,18 +504,15 @@ private theorem edge_meet (hy : Function.Injective y)
   intro u v huv hlt
   have hyuv : y u < y v := (rank_lt_iff hy).mp hlt
   by_cases hu : y u ≤ 0 <;> by_cases hv : y v ≤ 0
-  · -- both lower: meet at the larger rank
-    refine ⟨rank y v, ?_, ?_, by simp [start, hv], ?_⟩
-    · simp only [start, hu, ↓reduceIte]; omega
-    · simpa only [finish, hu, ↓reduceIte] using lowEnd_ge_nbr hu huv hv
-    · simpa [start, hv] using start_le_finish hl v
+  · exact ⟨rank y v, by simp only [start, hu, ↓reduceIte]; omega,
+      by simpa only [finish, hu, ↓reduceIte] using lowEnd_ge_nbr hu huv hv,
+      by simp [start, hv], by simpa [start, hv] using start_le_finish hl v⟩
   · exact crossing_edge hl huv hu hv
   · linarith
-  · -- both upper: meet at the smaller rank's last time
-    refine ⟨rank y u + K G y + 2, ?_, by simp [finish, hu], ?_, ?_⟩
-    · simpa [finish, hu] using start_le_finish hl u
-    · simpa only [start, hv, ↓reduceIte] using upStart_le_nbr hl huv.symm hu
-    · simp only [finish, hv, ↓reduceIte]; omega
+  · exact ⟨rank y u + K G y + 2, by simpa [finish, hu] using start_le_finish hl u,
+      by simp [finish, hu],
+      by simpa only [start, hv, ↓reduceIte] using upStart_le_nbr hl huv.symm hu,
+      by simp only [finish, hv, ↓reduceIte]; omega⟩
 
 end Facts
 
@@ -581,22 +534,18 @@ private theorem inner_bag_card (hy : Function.Injective y) {w : ℝ} (hw0 : 0 �
   have hcard : (intervalBag (start G y l) (finish G y l) t).card ≤ A.card + B.card :=
     Finset.card_le_card_add_card fun v hv =>
       (mem_inner_phase ht hv).imp (fun h => by simp [A, h]) fun h => by simp [B, h]
-  have hA : (A.card : ℝ) ≤ 1 := by exact_mod_cast card_rank_eq_le hy t
   have hB : (B.card : ℝ) ≤ w := by
-    rcases Nat.eq_zero_or_pos t with h0 | hpos
-    · rw [show B = ∅ by ext v; simp [B, h0]]
-      simpa using hw0
-    · have hLn : lowerCount y ≤ n := by
-        unfold lowerCount
-        exact (Finset.card_le_univ _).trans (by simp)
+    rcases Nat.eq_zero_or_pos t with rfl | hpos
+    · simpa [show B = ∅ by ext v; simp [B]] using hw0
+    · have hLn : lowerCount y ≤ n := (Finset.card_le_univ _).trans_eq (Fintype.card_fin n)
       obtain ⟨x, hx⟩ := exists_rank_eq hy (i := t - 1) (by omega)
       obtain ⟨x', hx'⟩ := exists_rank_eq hy (i := t) (by omega)
       have hx'0 : y x' ≤ 0 := (lower_iff y x').mp (by omega)
       have hxx' : y x < y x' := (rank_lt_iff hy).mp (by omega)
-      refine (Nat.cast_le.mpr (Finset.card_filter_le_card_filter fun v _ ⟨hvt, z, hz, hzt⟩ =>
+      exact (Nat.cast_le.mpr (Finset.card_filter_le_card_filter fun v _ ⟨hvt, z, hz, hzt⟩ =>
         ⟨(rank_le_iff hy).mp (by omega), z, hz, (rank_lt_iff hy).mp (by omega)⟩)).trans
         (hin (y x) (by linarith))
-  cast_linarith [hcard]
+  cast_linarith [hcard, card_rank_eq_le hy t]
 
 open Classical in
 /-- Outer phase: at most one leaving vertex plus an outer frontier at a
@@ -628,43 +577,41 @@ private theorem conn_bag_card (hl : Connector.Good (Wp G y) (items G y) (ends G 
   have hDU := card_D_Up G y
   have hDW := card_D_Wp G y
   have hitems : (items G y).card ≤ (Up G y).card := Finset.card_le_card (Finset.filter_subset _ _)
-  rcases Nat.eq_zero_or_pos k with h0 | hpos
-  · subst h0
-    have : (intervalBag (start G y l) (finish G y l) (lowerCount y + 0)).card ≤
+  rcases Nat.eq_zero_or_pos k with rfl | hpos
+  · have : (intervalBag (start G y l) (finish G y l) (lowerCount y + 0)).card ≤
         (crossFull G y).card + (Up G y).card :=
       Finset.card_le_card_add_card fun v hv => by
         rcases mem_conn_phase hl hk hv with h | h | h | h
-        exacts [Or.inl h, Or.inr h.1, by omega, by omega]
+        exacts [.inl h, .inr h.1, by omega, by omega]
     have := le_max_left (lowerZero G y) (upperZero G y)
     omega
   · set X := (l.take (k - 1)).toFinset
     set I := (items G y).filter fun u => ¬ ends G y u ⊆ X
     set J := (Wp G y).filter fun w => pos l w < k
     have hsub : intervalBag (start G y l) (finish G y l) (lowerCount y + k) ⊆
-        crossFull G y ∪ I ∪ J := by
-      intro v hv
+        crossFull G y ∪ I ∪ J := fun v hv => by
       rcases mem_conn_phase hl hk hv with h | h | h | h
       · exact Finset.mem_union_left _ (Finset.mem_union_left _ h)
       · omega
       · exact Finset.mem_union_left _ (Finset.mem_union_right _
           (Finset.mem_filter.mpr ⟨h.1, h.2.2⟩))
       · exact Finset.mem_union_right _ (Finset.mem_filter.mpr h)
-    have hcard := (Finset.card_le_card hsub).trans
-      ((Finset.card_union_le _ _).trans (Nat.add_le_add_right (Finset.card_union_le _ _) _))
-    -- `|I| = |items| - covered`
+    have hcard : (intervalBag (start G y l) (finish G y l) (lowerCount y + k)).card ≤
+        (crossFull G y).card + I.card + J.card := by
+      finset_card
     have hI : I.card + Connector.covered (items G y) (ends G y) X = (items G y).card := by
-      rw [Connector.covered, add_comm]
-      exact Finset.card_filter_add_card_filter_not _
-    -- `|J| ≤ k` and `|J| ≤ |W'|`
-    have hJk : J.card ≤ k := by
-      have : J ⊆ (l.take k).toFinset := fun w hw =>
-        (mem_prefix_iff hl (Finset.mem_filter.mp hw).1 k).mpr (Finset.mem_filter.mp hw).2
-      exact (Finset.card_le_card this).trans ((List.toFinset_card_le _).trans (by simp))
-    have hJK : J.card ≤ K G y := Finset.card_le_card (Finset.filter_subset _ _)
-    -- the connector order bound at `j = k - 1`
-    have hgood := hl.2.2 (k - 1) (by unfold K at hk; omega)
-    change ((k - 1 : ℕ) : ℤ) - (Connector.covered (items G y) (ends G y) X : ℤ) ≤
-      max 0 ((K G y : ℤ) - (items G y).card) + 1 at hgood
+      unfold Connector.covered I
+      finset_card
+    have hJk : J.card ≤ k :=
+      (Finset.card_le_card fun w hw =>
+        (mem_prefix_iff hl (Finset.mem_filter.mp hw).1 k).mpr (Finset.mem_filter.mp hw).2).trans
+        ((List.toFinset_card_le _).trans (by simp))
+    have hJK : J.card ≤ K G y := by
+      unfold K J
+      finset_card
+    have hgood : ((k - 1 : ℕ) : ℤ) - (Connector.covered (items G y) (ends G y) X : ℤ) ≤
+        max 0 ((K G y : ℤ) - (items G y).card) + 1 :=
+      hl.2.2 (k - 1) (by unfold K at hk; omega)
     zify [hpos] at hcard hI hJk hJK hitems hDU hDW hgood ⊢
     omega
 
@@ -692,24 +639,21 @@ public theorem exists_intervals_of_loads {n : ℕ} (G : SimpleGraph (Fin n))
     (fun p _ => ends_subset G y p)
     (fun p hp => (Finset.mem_filter.mp hp).2)
     (fun p hp => ends_card_le G y hG (Finset.mem_filter.mp hp).1)
-  refine ⟨n + K G y + 1, start G y l, finish G y l,
-    start_le_finish hl, finish_le hl, ?_, ?_⟩
-  · intro u v huv
-    obtain ⟨t, hsu, hteu, hsv, htev⟩ := edge_meet hy hl huv
-    exact le_min (max_le hsu hsv |>.trans hteu) (max_le hsu hsv |>.trans htev)
-  · intro t ht
-    by_cases h1 : t < lowerCount y
-    · have h : (intervalBag (start G y l) (finish G y l) t).card ≤ w + 1 := mod_cast
-        inner_bag_card (l := l) hy (Nat.cast_nonneg w) (fun s hs => mod_cast hin s hs) h1
+  refine ⟨n + K G y + 1, start G y l, finish G y l, start_le_finish hl, finish_le hl,
+    fun u v huv => let ⟨t, h1, h2, h3, h4⟩ := edge_meet hy hl huv
+      le_min ((max_le h1 h3).trans h2) ((max_le h1 h3).trans h4), fun t ht => ?_⟩
+  by_cases h1 : t < lowerCount y
+  · have : (intervalBag (start G y l) (finish G y l) t).card ≤ w + 1 := mod_cast
+      inner_bag_card (l := l) hy (Nat.cast_nonneg w) (fun s hs => mod_cast hin s hs) h1
+    omega
+  · by_cases h2 : t ≤ lowerCount y + K G y + 1
+    · obtain ⟨k, rfl⟩ : ∃ k, t = lowerCount y + k := ⟨t - lowerCount y, by omega⟩
+      exact (conn_bag_card hl (k := k) (by omega)).trans (by omega)
+    · obtain ⟨i, rfl⟩ : ∃ i, t = i + K G y + 2 := ⟨t - K G y - 2, by omega⟩
+      have : (intervalBag (start G y l) (finish G y l) (i + K G y + 2)).card ≤ w + 1 := mod_cast
+        outer_bag_card hy hl (w := (w : ℝ)) (i := i) (fun s hs => mod_cast hout s hs)
+          (by omega) (by omega)
       omega
-    · by_cases h2 : t ≤ lowerCount y + K G y + 1
-      · obtain ⟨k, rfl⟩ : ∃ k, t = lowerCount y + k := ⟨t - lowerCount y, by omega⟩
-        exact (conn_bag_card hl (k := k) (by omega)).trans (by omega)
-      · obtain ⟨i, rfl⟩ : ∃ i, t = i + K G y + 2 := ⟨t - K G y - 2, by omega⟩
-        have h : (intervalBag (start G y l) (finish G y l) (i + K G y + 2)).card ≤ w + 1 := mod_cast
-          outer_bag_card hy hl (w := (w : ℝ)) (i := i) (fun s hs => mod_cast hout s hs)
-            (by omega) (by omega)
-        omega
 
 end
 

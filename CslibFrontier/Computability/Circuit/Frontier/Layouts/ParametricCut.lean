@@ -126,12 +126,9 @@ theorem rfimEnergy_crossing_le [DecidableEq V] [Finite E] (G : Multigraph V E) (
     rw [Finset.coe_inter, Finset.coe_union]
     exact_mod_cast G.ncard_edgeCut_inter_add_union_le (A : Set V) (B : Set V)
   have hA : ∑ v ∈ A, (y v - t₁) = (∑ v ∈ A ∩ B, (y v - t₁)) + ∑ v ∈ A \ B, (y v - t₁) := by
-    conv_lhs => rw [← Finset.sdiff_union_inter A B]
-    rw [Finset.sum_union (Finset.disjoint_sdiff_inter A B), add_comm]
-  have hB : ∑ v ∈ A ∪ B, (y v - t₂) =
-      (∑ v ∈ A \ B, (y v - t₂)) + ∑ v ∈ B, (y v - t₂) := by
-    rw [← Finset.sdiff_union_self_eq_union, Finset.sum_union
-      (Finset.disjoint_left.mpr fun _ h₁ h₂ => (Finset.mem_sdiff.mp h₁).2 h₂)]
+    rw [add_comm, ← Finset.sum_union (Finset.disjoint_sdiff_inter A B), Finset.sdiff_union_inter]
+  have hB : ∑ v ∈ A ∪ B, (y v - t₂) = (∑ v ∈ A \ B, (y v - t₂)) + ∑ v ∈ B, (y v - t₂) := by
+    rw [← Finset.sdiff_union_self_eq_union, Finset.sum_union Finset.sdiff_disjoint]
   have hdiff : (∑ v ∈ A \ B, (y v - t₂)) - (∑ v ∈ A \ B, (y v - t₁)) =
       -(t₂ - t₁) * ((A \ B).card : ℝ) := by
     sum_ring
@@ -194,17 +191,15 @@ theorem isRFIMMinCut_rfimMinCut [Finite V] [Finite E] (G : Multigraph V E) (y : 
   unfold rfimMinCut
   let _ := Fintype.ofFinite V
   obtain ⟨S₀, hS₀⟩ := G.exists_isRFIMMinCut y α t
-  have hclosed (s : Finset (Finset V)) (hs : s.Nonempty) :
-      (∀ S ∈ s, G.IsRFIMMinCut y α t S) → G.IsRFIMMinCut y α t (s.inf id) := by
-    induction hs using Finset.Nonempty.cons_induction with
-    | singleton a => exact fun ha => by simpa using ha a (Finset.mem_singleton_self a)
-    | cons a s _ _ ih =>
-      intro hall
+  suffices ∀ F : Finset (Finset V), F.Nonempty → (∀ S ∈ F, G.IsRFIMMinCut y α t S) →
+      G.IsRFIMMinCut y α t (F.inf id) from
+    this _ ⟨S₀, by simp [hS₀]⟩ fun S hS => (Finset.mem_filter.mp hS).2
+  intro F hF
+  refine hF.cons_induction (fun a ha => by simpa using ha a (Finset.mem_singleton_self a))
+    fun a s _ _ ih hall => by
       rw [Finset.inf_cons]
       exact (hall a (Finset.mem_cons_self a s)).inter
         (ih fun b hb => hall b (Finset.mem_cons_of_mem hb))
-  exact hclosed _ ⟨S₀, Finset.mem_filter.mpr ⟨Finset.mem_univ S₀, hS₀⟩⟩
-    fun S hS => (Finset.mem_filter.mp hS).2
 
 /-- `rfimMinCut G y α t` is contained in every global minimizer at `(α, t)`. -/
 theorem rfimMinCut_subset [Finite V] [Finite E]
@@ -264,15 +259,16 @@ theorem IsMedianAt.eq_of_ncard_eq_three {G : Multigraph V E} {y : V → α} {v :
   have hp₁ := (ncard_sep_add_not (G.incidenceSet v) fun e => y (G.otherEnd v e) ≤ a).trans hv
   have hp₂ := (ncard_sep_add_not (G.incidenceSet v) fun e => b ≤ y (G.otherEnd v e)).trans hv
   simp only [not_le] at hp₁ hp₂
+  set s₁ : Set E := {e ∈ G.incidenceSet v | y (G.otherEnd v e) ≤ a}
+  set s₂ : Set E := {e ∈ G.incidenceSet v | b ≤ y (G.otherEnd v e)}
+  have htot : s₁.ncard + s₂.ncard ≤ 3 :=
+    (ncard_union_eq (s := s₁) (t := s₂)
+      (disjoint_left.mpr fun _ h₁ h₂ => (h₁.2.trans_lt hab).not_ge h₂.2)
+    ).symm.trans_le ((ncard_le_ncard (union_subset (s := s₁) (t := s₂)
+      (fun _ h => h.1) fun _ h => h.1)).trans_eq hv)
   have := ha.2.1
   have := hb.2.2
-  have hdisj : Disjoint {e ∈ G.incidenceSet v | y (G.otherEnd v e) ≤ a}
-      {e ∈ G.incidenceSet v | b ≤ y (G.otherEnd v e)} :=
-    disjoint_left.mpr fun _ he₁ he₂ => (he₁.2.trans_lt hab).not_ge he₂.2
-  have hsub : {e ∈ G.incidenceSet v | y (G.otherEnd v e) ≤ a} ∪
-      {e ∈ G.incidenceSet v | b ≤ y (G.otherEnd v e)} ⊆ G.incidenceSet v :=
-    union_subset (fun _ h => h.1) fun _ h => h.1
-  have htot := (ncard_union_eq hdisj).symm.trans_le ((ncard_le_ncard hsub).trans_eq hv)
+  dsimp only [s₁, s₂] at hp₁ hp₂ htot
   omega
 
 omit [Finite E] in
@@ -377,28 +373,19 @@ private theorem ncard_key_eq_le_four (G : Multigraph V E)
     {v : V | key v = c}.ncard ≤ 4 := by
   rcases {v : V | key v = c}.eq_empty_or_nonempty with hemp | ⟨v₀, hv₀⟩
   · simp [hemp]
-  · obtain ⟨w, rfl⟩ : ∃ w : V, y w = c := by
-      simp only [mem_ofPred_eq] at hv₀
-      rcases hchoice v₀ with hm | hm
-      · exact ⟨v₀, hm.symm.trans hv₀⟩
-      · obtain ⟨e, -, he⟩ := G.exists_nbrMedian_eq_otherEnd y (h3 v₀)
-        exact ⟨G.otherEnd v₀ e, he.symm.trans (hm.symm.trans hv₀)⟩
-    have hsub : {v : V | key v = y w} ⊆
-        insert w ((G.otherEnd w) '' G.incidenceSet w) := by
-      intro v hv
-      simp only [mem_ofPred_eq] at hv
-      rcases hchoice v with hm | hm
-      · exact Or.inl (hy (hm.symm.trans hv))
-      · obtain ⟨e, hev, heq⟩ := G.exists_nbrMedian_eq_otherEnd y (h3 v)
-        have hvw : G.otherEnd v e = w := hy (heq.symm.trans (hm.symm.trans hv))
-        obtain ⟨hew, hvw_eq | hov⟩ := mem_incidenceSet_otherEnd_eq hev hvw
-        · exact Or.inl hvw_eq
-        · exact Or.inr ⟨e, hew, hov⟩
-    calc {v : V | key v = y w}.ncard
-        ≤ (insert w ((G.otherEnd w) '' G.incidenceSet w)).ncard := ncard_le_ncard hsub
-      _ ≤ ((G.otherEnd w) '' G.incidenceSet w).ncard + 1 := ncard_insert_le _ _
-      _ ≤ (G.incidenceSet w).ncard + 1 := Nat.add_le_add_right (ncard_image_le (toFinite _)) 1
-      _ = 4 := by rw [h3 w]
+  · obtain ⟨w, rfl⟩ : ∃ w : V, y w = c := (hchoice v₀).elim (fun hm => ⟨v₀, hm.symm.trans hv₀⟩)
+      fun hm => let ⟨e, _, he⟩ := G.exists_nbrMedian_eq_otherEnd y (h3 v₀)
+        ⟨G.otherEnd v₀ e, he.symm.trans (hm.symm.trans hv₀)⟩
+    have hsub : {v : V | key v = y w} ⊆ insert w ((G.otherEnd w) '' G.incidenceSet w) :=
+      fun v hv => (hchoice v).elim (fun hm => Or.inl (hy (hm.symm.trans hv))) fun hm => by
+        obtain ⟨e, hev, heq⟩ := G.exists_nbrMedian_eq_otherEnd y (h3 v)
+        obtain ⟨hew, hvw_eq | hov⟩ :=
+          mem_incidenceSet_otherEnd_eq hev (hy (heq.symm.trans (hm.symm.trans hv)))
+        exacts [Or.inl hvw_eq, Or.inr ⟨e, hew, hov⟩]
+    have h1 := ncard_le_ncard hsub
+    have h2 := ncard_insert_le w ((G.otherEnd w) '' G.incidenceSet w)
+    have h3' := (ncard_image_le (f := G.otherEnd w) (toFinite (G.incidenceSet w))).trans_eq (h3 w)
+    omega
 
 /-- **Tie-group bound `≤ 4` for `lowerKey`.** When `y` is injective on a degree-`3` multigraph,
 at most `4` vertices can share any key value `c` under `lowerKey G y` (parallel edges allowed). -/
@@ -456,13 +443,13 @@ theorem nbrMedian_le_iff_innerCrossDeg_le_one (G : Multigraph V E) (y : V → α
     rw [innerCrossDeg] at hsum ⊢
     have hle : {e ∈ G.incidenceSet v | t < y (G.otherEnd v e)}.ncard ≤
         {e ∈ G.incidenceSet v | G.nbrMedian y v < y (G.otherEnd v e)}.ncard :=
-      ncard_le_ncard fun e he => ⟨he.1, hmt.trans_lt he.2⟩
+      ncard_le_ncard fun _ he => ⟨he.1, hmt.trans_lt he.2⟩
     omega
   · have hsum := (ncard_sep_add_not (G.incidenceSet v)
       fun e => G.nbrMedian y v ≤ y (G.otherEnd v e)).trans hv
     simp only [not_le] at hsum hnot
     have hle : {e ∈ G.incidenceSet v | G.nbrMedian y v ≤ y (G.otherEnd v e)}.ncard ≤
-        G.innerCrossDeg y t v := ncard_le_ncard fun e he => ⟨he.1, hnot.trans_le he.2⟩
+        G.innerCrossDeg y t v := ncard_le_ncard fun _ he => ⟨he.1, hnot.trans_le he.2⟩
     omega
 
 /-- Exact characterization of `L_-(t)` on a cubic multigraph: `v ∈ L_-(t)` iff `y v ≤ t` and
@@ -524,18 +511,27 @@ theorem ncard_edgeCut_lowerSublevel_add_two_mul [Finite V] (G : Multigraph V E)
   set U₂ := G.innerFrontierClass y t 2
   set E₂₂ := G.internalEdges U₂
   have hL (v : V) : v ∈ L ↔ y v ≤ t ∧ G.innerCrossDeg y t v ≤ 1 := G.mem_lowerSublevel_iff h3 y t v
-  have hU₂L {v : V} (hv : v ∈ U₂) : v ∉ L := fun h => by
-    have := ((hL v).mp h).2; have := hv.2; omega
-  -- A lower vertex outside `L` has at most one incident edge to a lower vertex.
+  have hU₂L {v : V} (hv : v ∈ U₂) : v ∉ L := fun h => by linarith [((hL v).mp h).2, hv.2]
+  have hdeg_ge {u : V} (hy : y u ≤ t) (hu : u ∉ L) :
+      G.innerCrossDeg y t u + {e ∈ G.incidenceSet u | y (G.otherEnd u e) ≤ t}.ncard = 3 ∧
+        2 ≤ G.innerCrossDeg y t u :=
+    ⟨innerCrossDeg_add_low_eq (h3 u) y t, by_contra fun h => hu ((hL u).mpr ⟨hy, by omega⟩)⟩
+  have hU₂_of_low {u : V} (hy : y u ≤ t) (hu : u ∉ L) {e : E} (he : e ∈ G.incidenceSet u)
+      (hye : y (G.otherEnd u e) ≤ t) : u ∈ U₂ := by
+    have := hdeg_ge hy hu
+    have : 0 < {e' ∈ G.incidenceSet u | y (G.otherEnd u e') ≤ t}.ncard :=
+      (ncard_pos (toFinite _)).mpr ⟨e, he, hye⟩
+    exact ⟨hy, by omega⟩
   have hlow_eq {u : V} (hy : y u ≤ t) (hu : u ∉ L) {e₁ e₂ : E} (h₁ : e₁ ∈ G.incidenceSet u)
       (hy₁ : y (G.otherEnd u e₁) ≤ t) (h₂ : e₂ ∈ G.incidenceSet u)
       (hy₂ : y (G.otherEnd u e₂) ≤ t) : e₁ = e₂ := by
-    have := innerCrossDeg_add_low_eq (h3 u) y t
-    have : ¬G.innerCrossDeg y t u ≤ 1 := fun h => hu ((hL u).mpr ⟨hy, h⟩)
+    have := hdeg_ge hy hu
     exact (ncard_le_one (s := {e ∈ G.incidenceSet u | y (G.otherEnd u e) ≤ t}) (toFinite _)).mp
       (by omega) e₁ ⟨h₁, hy₁⟩ e₂ ⟨h₂, hy₂⟩
   have hyE₂₂ {u : V} {e : E} (he : e ∈ E₂₂) : y (G.otherEnd u e) ≤ t := by
-    unfold otherEnd; split_ifs; exacts [he.2.1, he.1.1]
+    unfold otherEnd
+    split_ifs
+    exacts [he.2.1, he.1.1]
   let inEnd (e : E) : V := if G.src e ∈ L then G.src e else G.tgt e
   let outEnd (e : E) : V := if G.src e ∈ L then G.tgt e else G.src e
   let charge (e : E) : V := if t < y (outEnd e) then inEnd e else outEnd e
@@ -543,7 +539,6 @@ theorem ncard_edgeCut_lowerSublevel_add_two_mul [Finite V] (G : Multigraph V E)
       inEnd e ∈ L ∧ outEnd e ∉ L ∧ e ∈ G.incidenceSet (inEnd e) ∧
         e ∈ G.incidenceSet (outEnd e) ∧ G.otherEnd (inEnd e) e = outEnd e ∧
         G.otherEnd (outEnd e) e = inEnd e := by
-    rw [mem_edgeCut] at he
     have hne := hloop e
     by_cases hs : G.src e ∈ L
     · simp only [inEnd, outEnd, ite_eq_left hs]
@@ -556,43 +551,29 @@ theorem ncard_edgeCut_lowerSublevel_add_two_mul [Finite V] (G : Multigraph V E)
       (u ∈ L → inEnd e = u) ∧ (u ∉ L → outEnd e = u) := by
     obtain ⟨hin, hout, -⟩ := hends he
     have hmem : inEnd e = u ∨ outEnd e = u := by
-      simp only [inEnd, outEnd]; split_ifs; exacts [hinc, hinc.symm]
+      simp only [inEnd, outEnd]
+      split_ifs
+      exacts [hinc, hinc.symm]
     exact ⟨fun hu => hmem.resolve_right fun h => hout (h ▸ hu),
       fun hu => hmem.resolve_left fun h => hu (h ▸ hin)⟩
-  have hdisjU : Disjoint U₁ U₂ :=
-    disjoint_left.mpr fun _ h₁ h₂ => by
-      simp only [U₁, U₂, innerFrontierClass, mem_ofPred_eq] at h₁ h₂
-      omega
-  -- 1. `charge` maps `G.edgeCut L` into `U₁ ∪ U₂`.
-  have hmaps : MapsTo charge (G.edgeCut L) (U₁ ∪ U₂) := by
-    intro e he
+  have hmaps : MapsTo charge (G.edgeCut L) (U₁ ∪ U₂) := fun e he => by
     obtain ⟨hin, hout, he_in, he_out, hov_in, hov_out⟩ := hends he
     obtain ⟨hy_in, hdeg_in⟩ := (hL _).mp hin
     by_cases hgt : t < y (outEnd e) <;> simp only [charge, hgt, ↓reduceIte]
     · exact Or.inl ⟨hy_in, le_antisymm hdeg_in
         ((ncard_pos (toFinite _)).mpr ⟨e, he_in, by rwa [hov_in]⟩)⟩
-    · have hy_out : y (outEnd e) ≤ t := not_lt.mp hgt
-      have : ¬G.innerCrossDeg y t (outEnd e) ≤ 1 := fun h1 => hout ((hL _).mpr ⟨hy_out, h1⟩)
-      have : 0 < {e' ∈ G.incidenceSet (outEnd e) | y (G.otherEnd (outEnd e) e') ≤ t}.ncard :=
-        (ncard_pos (toFinite _)).mpr ⟨e, he_out, by rwa [hov_out]⟩
-      have := innerCrossDeg_add_low_eq (h3 (outEnd e)) y t
-      exact Or.inr ⟨hy_out, by omega⟩
-  -- 2. `charge` is injective on `G.edgeCut L`.
-  have hinj : InjOn charge (G.edgeCut L) := by
-    intro e₁ he₁ e₂ he₂ heq
+    · exact Or.inr (hU₂_of_low (not_lt.mp hgt) hout he_out (hov_out ▸ hy_in))
+  have hinj : InjOn charge (G.edgeCut L) := fun e₁ he₁ e₂ he₂ heq => by
     obtain ⟨hin₁, hout₁, he_in₁, he_out₁, hov_in₁, hov_out₁⟩ := hends he₁
     obtain ⟨hin₂, hout₂, he_in₂, he_out₂, hov_in₂, hov_out₂⟩ := hends he₂
     by_cases hgt₁ : t < y (outEnd e₁) <;> by_cases hgt₂ : t < y (outEnd e₂) <;>
       simp only [charge, hgt₁, hgt₂, ↓reduceIte] at heq
-    · have hle1 : {e ∈ G.incidenceSet (inEnd e₁) | t < y (G.otherEnd (inEnd e₁) e)}.ncard ≤ 1 :=
-        ((hL _).mp hin₁).2
-      exact (ncard_le_one (toFinite _)).mp hle1 e₁ ⟨he_in₁, by rwa [hov_in₁]⟩ e₂
+    · exact (ncard_le_one (toFinite _)).mp ((hL _).mp hin₁).2 e₁ ⟨he_in₁, by rwa [hov_in₁]⟩ e₂
         ⟨heq ▸ he_in₂, by rw [heq, hov_in₂]; exact hgt₂⟩
     · exact absurd (heq ▸ hin₁) hout₂
     · exact absurd (heq ▸ hin₂) hout₁
-    · exact hlow_eq (not_lt.mp hgt₁) hout₁ he_out₁ (by rw [hov_out₁]; exact ((hL _).mp hin₁).1)
+    · exact hlow_eq (not_lt.mp hgt₁) hout₁ he_out₁ (hov_out₁ ▸ ((hL _).mp hin₁).1)
         (heq ▸ he_out₂) (by rw [heq, hov_out₂]; exact ((hL _).mp hin₂).1)
-  -- 3. Identify `(U₁ ∪ U₂) \ (charge '' G.edgeCut L)` as the endpoints of `E₂₂`.
   let U₂int : Set V := {u ∈ U₂ | ∃ e ∈ E₂₂, e ∈ G.incidenceSet u}
   have hcompl : (U₁ ∪ U₂) \ (charge '' G.edgeCut L) = U₂int := by
     ext u
@@ -605,7 +586,7 @@ theorem ncard_edgeCut_lowerSublevel_add_two_mul [Finite V] (G : Multigraph V E)
         have he_cut : e ∈ G.edgeCut L := (G.mem_edgeCut_iff_otherEnd he_inc).mpr fun h =>
           hgt.not_ge ((hL _).mp (h.mp huL)).1
         have hu_eq := (hend_eq he_cut he_inc).1 huL
-        have hout_eq : outEnd e = G.otherEnd u e := by rw [← (hends he_cut).2.2.2.2.1, hu_eq]
+        have hout_eq : outEnd e = G.otherEnd u e := by rw [← hu_eq, (hends he_cut).2.2.2.2.1]
         exact absurd ⟨e, he_cut, by simp only [charge, hout_eq, hgt, ↓reduceIte, hu_eq]⟩ hnot
       · refine ⟨hu2, ?_⟩
         have := innerCrossDeg_add_low_eq (h3 u) y t
@@ -614,68 +595,51 @@ theorem ncard_edgeCut_lowerSublevel_add_two_mul [Finite V] (G : Multigraph V E)
           nonempty_of_ncard_ne_zero (by omega)
         obtain ⟨-, he_z, hov_z⟩ := otherEnd_symm_of_loopless hloop he_inc
         by_cases hzL : G.otherEnd u e ∈ L
-        · have he_cut : e ∈ G.edgeCut L := (G.mem_edgeCut_iff_otherEnd he_inc).mpr fun h =>
-            hU₂L hu2 (h.mpr hzL)
-          refine absurd ⟨e, he_cut, ?_⟩ hnot
-          simp only [charge, (hend_eq he_cut he_inc).2 (hU₂L hu2), not_lt.mpr hu2.1, ↓reduceIte]
-        · have hz2 : G.otherEnd u e ∈ U₂ := by
-            have := innerCrossDeg_add_low_eq (h3 (G.otherEnd u e)) y t
-            have : ¬G.innerCrossDeg y t (G.otherEnd u e) ≤ 1 := fun h1 =>
-              hzL ((hL _).mpr ⟨hyz, h1⟩)
-            have : 0 < {e' ∈ G.incidenceSet (G.otherEnd u e) |
-                y (G.otherEnd (G.otherEnd u e) e') ≤ t}.ncard :=
-              (ncard_pos (toFinite _)).mpr ⟨e, he_z, by rw [hov_z]; exact hu2.1⟩
-            exact ⟨hyz, by omega⟩
+        · have he_cut : e ∈ G.edgeCut L :=
+            (G.mem_edgeCut_iff_otherEnd he_inc).mpr fun h => hU₂L hu2 (h.mpr hzL)
+          exact absurd ⟨e, he_cut, by
+            simp only [charge, (hend_eq he_cut he_inc).2 (hU₂L hu2), not_lt.mpr hu2.1, ↓reduceIte]⟩
+            hnot
+        · have hz2 := hU₂_of_low hyz hzL he_z (by rw [hov_z]; exact hu2.1)
           refine ⟨e, ?_, he_inc⟩
           unfold otherEnd at hz2
           split_ifs at hz2 with hs
           exacts [⟨hs ▸ hu2, hz2⟩, ⟨hz2, he_inc.resolve_left hs ▸ hu2⟩]
     · rintro ⟨hu2, e, he22, he_inc⟩
-      refine ⟨Or.inr hu2, ?_⟩
-      rintro ⟨e', he'_cut, hcharge⟩
+      refine ⟨Or.inr hu2, fun ⟨e', he'_cut, hcharge⟩ => ?_⟩
       obtain ⟨hin', -, -, he_out', -, hov_out'⟩ := hends he'_cut
       by_cases hgt' : t < y (outEnd e') <;> simp only [charge, hgt', ↓reduceIte] at hcharge
       · exact hU₂L hu2 (hcharge ▸ hin')
       · subst hcharge
-        obtain rfl := hlow_eq hu2.1 (hU₂L hu2) he_out'
-          (by rw [hov_out']; exact ((hL _).mp hin').1) he_inc (hyE₂₂ he22)
+        obtain rfl := hlow_eq hu2.1 (hU₂L hu2) he_out' (hov_out' ▸ ((hL _).mp hin').1)
+          he_inc (hyE₂₂ he22)
         exact hU₂L (show inEnd e' ∈ U₂ by simp only [inEnd]; split_ifs; exacts [he22.1, he22.2])
           hin'
-  -- 4. `E₂₂` is a matching on `U₂int`, so `U₂int.ncard = 2 * E₂₂.ncard`.
   have hcard_U₂int : U₂int.ncard = 2 * E₂₂.ncard := by
-    have := Fintype.ofFinite V
-    have := Fintype.ofFinite E
-    let F_U : Finset V := Finset.univ.filter (· ∈ U₂int)
-    let F_E : Finset E := Finset.univ.filter (· ∈ E₂₂)
-    have hcU : U₂int.ncard = F_U.card := by simp [← ncard_coe_finset, F_U]
-    have hcE : E₂₂.ncard = F_E.card := by simp [← ncard_coe_finset, F_E]
-    rw [hcU, hcE]
-    have h1 : F_U.card = ∑ u ∈ F_U, ∑ e ∈ F_E, if e ∈ G.incidenceSet u then 1 else 0 := by
-      rw [Finset.card_eq_sum_ones]
-      refine Finset.sum_congr rfl fun u hu => ?_
-      obtain ⟨hu2, e₀, he₀E, he₀I⟩ := (Finset.mem_filter.mp hu).2
-      rw [Finset.sum_eq_single_of_mem e₀ (Finset.mem_filter.mpr ⟨Finset.mem_univ e₀, he₀E⟩)
-        fun e' he' hne => ?_]
-      · simp [he₀I]
-      · refine ite_eq_right_iff.mpr fun hi' => absurd ?_ hne
-        exact hlow_eq hu2.1 (hU₂L hu2) hi' (hyE₂₂ (Finset.mem_filter.mp he').2) he₀I (hyE₂₂ he₀E)
-    have h2 : (∑ e ∈ F_E, ∑ u ∈ F_U, if e ∈ G.incidenceSet u then 1 else 0) = 2 * F_E.card := by
-      rw [Finset.card_eq_sum_ones, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun e he => ?_
-      obtain ⟨hs2, ht2⟩ := (Finset.mem_filter.mp he).2
-      rw [Finset.sum_boole, mul_one]
-      have hpair : F_U.filter (fun u => e ∈ G.incidenceSet u) = {G.src e, G.tgt e} := by
-        ext u
-        simp only [Finset.mem_filter, F_U, Finset.mem_univ, true_and, Finset.mem_insert,
-          Finset.mem_singleton, mem_incidenceSet]
-        refine ⟨fun ⟨_, h⟩ => h.imp Eq.symm Eq.symm, ?_⟩
-        rintro (rfl | rfl)
-        exacts [⟨⟨hs2, e, ⟨hs2, ht2⟩, Or.inl rfl⟩, Or.inl rfl⟩,
-          ⟨⟨ht2, e, ⟨hs2, ht2⟩, Or.inr rfl⟩, Or.inr rfl⟩]
-      rw [hpair, Finset.card_pair (hloop e)]
-      rfl
-    rw [h1, Finset.sum_comm, h2]
-  -- 5. Combine `hinj.ncard_image` with `(charge '' δ(L)) ⊔ U₂int = U₁ ⊔ U₂`.
+    let f : E₂₂ × Bool → U₂int := fun ⟨e, b⟩ =>
+      if b then ⟨G.src e.val, e.property.1, e.val, e.property, Or.inl rfl⟩
+      else ⟨G.tgt e.val, e.property.2, e.val, e.property, Or.inr rfl⟩
+    have hbij : Function.Bijective f := by
+      refine ⟨fun ⟨e₁, b₁⟩ ⟨e₂, b₂⟩ h => ?_, fun ⟨u, _, e, he, hinc⟩ =>
+        hinc.elim (fun hs => ⟨⟨⟨e, he⟩, true⟩, Subtype.ext hs⟩)
+          (fun ht => ⟨⟨⟨e, he⟩, false⟩, Subtype.ext ht⟩)⟩
+      have hv := congrArg Subtype.val h
+      have hinc₁ : e₁.val ∈ G.incidenceSet (f ⟨e₁, b₁⟩).val := by
+        cases b₁ <;> simp [f, incidenceSet]
+      have hinc₂ : e₂.val ∈ G.incidenceSet (f ⟨e₁, b₁⟩).val := by
+        rw [hv]
+        cases b₂ <;> simp [f, incidenceSet]
+      have he : e₁ = e₂ := Subtype.ext (hlow_eq (f ⟨e₁, b₁⟩).property.1.1
+        (hU₂L (f ⟨e₁, b₁⟩).property.1) hinc₁ (hyE₂₂ e₁.property) hinc₂ (hyE₂₂ e₂.property))
+      subst he
+      cases b₁ <;> cases b₂
+      · rfl
+      · exact (hloop e₁.val (by simpa [f] using hv.symm)).elim
+      · exact (hloop e₁.val (by simpa [f] using hv)).elim
+      · rfl
+    simpa only [Nat.card_prod, Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool,
+      Nat.card_coe_set_eq, mul_comm] using (Nat.card_congr (Equiv.ofBijective f hbij)).symm
+  have hdisjU : Disjoint U₁ U₂ := disjoint_left.mpr fun _ h₁ h₂ => by linarith [h₁.2, h₂.2]
   have hpart := Set.ncard_sdiff_add_ncard_of_subset hmaps.image_subset (toFinite _)
   rw [hinj.ncard_image, hcompl, hcard_U₂int, ncard_union_eq hdisjU] at hpart
   omega
@@ -699,8 +663,7 @@ theorem ncard_edgeCut_lowerSublevel_le_innerFrontier [Finite V] (G : Multigraph 
   have hsub : G.innerFrontierClass y t 1 ∪ G.innerFrontierClass y t 2 ⊆
       G.innerFrontierSet y t := G.innerFrontierSet_eq_union h3 y t ▸ subset_union_left
   have hdisj : Disjoint (G.innerFrontierClass y t 1) (G.innerFrontierClass y t 2) :=
-    disjoint_left.mpr fun _ h₁ h₂ => by
-      simp only [innerFrontierClass, mem_ofPred_eq] at h₁ h₂; omega
+    disjoint_left.mpr fun _ h₁ h₂ => by linarith [h₁.2, h₂.2]
   have hle := (ncard_union_eq hdisj).symm.trans_le (ncard_le_ncard hsub)
   omega
 

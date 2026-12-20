@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Coefficient
 public import CslibFrontier.Foundations.Probability.Gaussian.CDF
 import CslibFrontier.Foundations.Probability.Gaussian.Real
-import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
 # The carving-width coefficient and its numerical bound `0.137432 < c₃`
@@ -77,26 +74,23 @@ noncomputable def carvingCoefficient : ℝ :=
 theorem half_mul_gaussianCoefficient_le_carvingAt {t : ℝ} (ht : t ≤ 0) :
     1 / 2 * gaussianCoefficient ≤ carvingAt t := by
   have hcdf : cdf (gaussianReal 0 1) t ≤ 1 / 2 := by
-    have h0 : cdf (gaussianReal 0 1) 0 = 2⁻¹ := cdf_gaussianReal_zero_zero one_ne_zero
-    have hmono := (strictMono_cdf_gaussianReal 0 one_ne_zero).monotone ht
+    have := (strictMono_cdf_gaussianReal 0 one_ne_zero).monotone ht
+    rw [cdf_gaussianReal_zero_zero one_ne_zero] at this
     linarith
-  have hp_pos := gaussianCoefficient_pos
   have hp_le : gaussianCoefficient ≤ 3 / 4 := by
-    unfold gaussianCoefficient
-    have harc : arccos ((1 + 2 * √2) / 4) ≤ π / 2 := arccos_le_pi_div_two.mpr (by positivity)
-    have hpi := pi_pos
-    calc 3 / (2 * π) * arccos ((1 + 2 * √2) / 4) ≤ 3 / (2 * π) * (π / 2) := by gcongr
-      _ = 3 / 4 := by field_simp; ring
+    rw [gaussianCoefficient, div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
+    linarith [arccos_le_pi_div_two.mpr (by positivity : (0 : ℝ) ≤ (1 + 2 * √2) / 4)]
   have hnonneg : 0 ≤ (1 / 2 - 2 / 3 * gaussianCoefficient) *
       (exp (-t ^ 2 / 2) * gaussianCoefficient) :=
-    mul_nonneg (by linarith) (mul_nonneg (exp_pos _).le hp_pos.le)
+    mul_nonneg (by linarith) (mul_nonneg (exp_pos _).le gaussianCoefficient_pos.le)
   refine le_trans ?_ (le_max_right _ _)
-  nlinarith
+  nlinarith [gaussianCoefficient_pos]
 
 /-- `carvingAt` is bounded below on `{t // t ≤ 0}`. -/
 theorem bddBelow_carvingAt : BddBelow (range fun t : {t : ℝ // t ≤ 0} => carvingAt t.val) :=
   ⟨1 / 2 * gaussianCoefficient, by
-    rintro _ ⟨t, rfl⟩; exact half_mul_gaussianCoefficient_le_carvingAt t.property⟩
+    rintro _ ⟨t, rfl⟩
+    exact half_mul_gaussianCoefficient_le_carvingAt t.property⟩
 
 /-- For any `t ≤ 0`, `carvingCoefficient ≤ carvingAt t`. -/
 theorem carvingCoefficient_le_carvingAt {t : ℝ} (ht : t ≤ 0) :
@@ -106,8 +100,8 @@ theorem carvingCoefficient_le_carvingAt {t : ℝ} (ht : t ≤ 0) :
 /-- `carvingCoefficient` is strictly positive (at least `1 / 40`). -/
 theorem carvingCoefficient_ge : 1 / 40 ≤ carvingCoefficient := by
   have : Nonempty {t : ℝ // t ≤ 0} := ⟨⟨0, le_rfl⟩⟩
-  have h1 : (1 / 40 : ℝ) ≤ 1 / 2 * gaussianCoefficient := by linarith [gaussianCoefficient_ge]
-  exact h1.trans (le_ciInf fun t => half_mul_gaussianCoefficient_le_carvingAt t.property)
+  exact (by linarith [gaussianCoefficient_ge] : (1 / 40 : ℝ) ≤ 1 / 2 * gaussianCoefficient).trans
+    (le_ciInf fun t => half_mul_gaussianCoefficient_le_carvingAt t.property)
 
 /-- `carvingCoefficient > 0`. -/
 theorem carvingCoefficient_pos : 0 < carvingCoefficient :=
@@ -132,33 +126,26 @@ private theorem sin_maclaurin_bounds {t : ℝ} (ht : 0 ≤ t) :
     t - t ^ 3 / 6 + t ^ 5 / 120 - t ^ 7 / 5040 ≤ sin t ∧
       sin t ≤ t - t ^ 3 / 6 + t ^ 5 / 120 := by
   have hc4 : ∀ x ≥ 0, 0 ≤ (1 - x ^ 2 / 2 + x ^ 4 / 24) - cos x :=
-    nonneg_of_hasDerivAt_of_nonneg
-      (f := fun x => (1 - x ^ 2 / 2 + x ^ 4 / 24) - cos x)
-      (g := fun x => sin x - (x - x ^ 3 / 6))
-      (fun x => (((((hasDerivAt_const x (1 : ℝ)).sub ((hasDerivAt_pow 2 x).div_const 2)).add
+    nonneg_of_hasDerivAt_of_nonneg (g := fun x => sin x - (x - x ^ 3 / 6)) (fun x =>
+      (((((hasDerivAt_const x (1 : ℝ)).sub ((hasDerivAt_pow 2 x).div_const 2)).add
         ((hasDerivAt_pow 4 x).div_const 24)).sub (hasDerivAt_cos x)).congr_deriv (by ring)))
       (fun x hx => by linarith [sin_ge_sub_cube hx]) (by simp)
   have hs5 : ∀ x ≥ 0, 0 ≤ (x - x ^ 3 / 6 + x ^ 5 / 120) - sin x :=
-    nonneg_of_hasDerivAt_of_nonneg
-      (f := fun x => (x - x ^ 3 / 6 + x ^ 5 / 120) - sin x)
-      (g := fun x => (1 - x ^ 2 / 2 + x ^ 4 / 24) - cos x)
-      (fun x => (((((hasDerivAt_id x).sub ((hasDerivAt_pow 3 x).div_const 6)).add
+    nonneg_of_hasDerivAt_of_nonneg (g := fun x => (1 - x ^ 2 / 2 + x ^ 4 / 24) - cos x) (fun x =>
+      (((((hasDerivAt_id x).sub ((hasDerivAt_pow 3 x).div_const 6)).add
         ((hasDerivAt_pow 5 x).div_const 120)).sub (hasDerivAt_sin x)).congr_deriv (by ring)))
       hc4 (by simp)
   have hc6 : ∀ x ≥ 0, 0 ≤ cos x - (1 - x ^ 2 / 2 + x ^ 4 / 24 - x ^ 6 / 720) :=
-    nonneg_of_hasDerivAt_of_nonneg
-      (f := fun x => cos x - (1 - x ^ 2 / 2 + x ^ 4 / 24 - x ^ 6 / 720))
-      (g := fun x => (x - x ^ 3 / 6 + x ^ 5 / 120) - sin x)
-      (fun x => ((hasDerivAt_cos x).sub
+    nonneg_of_hasDerivAt_of_nonneg (g := fun x => (x - x ^ 3 / 6 + x ^ 5 / 120) - sin x) (fun x =>
+      ((hasDerivAt_cos x).sub
         ((((hasDerivAt_const x (1 : ℝ)).sub ((hasDerivAt_pow 2 x).div_const 2)).add
           ((hasDerivAt_pow 4 x).div_const 24)).sub
           ((hasDerivAt_pow 6 x).div_const 720))).congr_deriv (by ring))
       hs5 (by simp)
   have hs7 : ∀ x ≥ 0, 0 ≤ sin x - (x - x ^ 3 / 6 + x ^ 5 / 120 - x ^ 7 / 5040) :=
     nonneg_of_hasDerivAt_of_nonneg
-      (f := fun x => sin x - (x - x ^ 3 / 6 + x ^ 5 / 120 - x ^ 7 / 5040))
-      (g := fun x => cos x - (1 - x ^ 2 / 2 + x ^ 4 / 24 - x ^ 6 / 720))
-      (fun x => ((hasDerivAt_sin x).sub
+      (g := fun x => cos x - (1 - x ^ 2 / 2 + x ^ 4 / 24 - x ^ 6 / 720)) (fun x =>
+      ((hasDerivAt_sin x).sub
         ((((hasDerivAt_id x).sub ((hasDerivAt_pow 3 x).div_const 6)).add
           ((hasDerivAt_pow 5 x).div_const 120)).sub
           ((hasDerivAt_pow 7 x).div_const 5040))).congr_deriv (by ring))
@@ -188,93 +175,64 @@ private theorem le_arccos_of_sin_hi {r x : ℝ} (hx0 : 0 ≤ x) (hx3 : x ≤ 3)
 
 /-- Sharp upper bound `arccos ((1 + 2√2) / 4) ≤ 2939503850 / 10^10`. -/
 private theorem arccos_edgeCorr_le :
-    arccos ((1 + 2 * √2) / 4) ≤ 2939503850 / 10000000000 := by
-  have hsqrt : (141421356237309 : ℝ) / 100000000000000 < √2 :=
-    (lt_sqrt (by norm_num)).mpr (by norm_num)
-  refine arccos_le_of_sin_lo (by norm_num) (by norm_num) (by norm_num) ?_
-  have hnum : 1 - 2 * ((2939503850 / 10000000000 : ℝ) / 2 -
-      ((2939503850 / 10000000000 : ℝ) / 2) ^ 3 / 6 +
-      ((2939503850 / 10000000000 : ℝ) / 2) ^ 5 / 120 -
-      ((2939503850 / 10000000000 : ℝ) / 2) ^ 7 / 5040) ^ 2 ≤
-      (1 + 2 * (141421356237309 / 100000000000000 : ℝ)) / 4 := by norm_num
-  linarith
+    arccos ((1 + 2 * √2) / 4) ≤ 2939503850 / 10000000000 :=
+  arccos_le_of_sin_lo (by norm_num) (by norm_num) (by norm_num) (by
+    have := (lt_sqrt (by norm_num)).mpr
+      (by norm_num : ((141421356237309 : ℝ) / 10 ^ 14) ^ 2 < 2)
+    linarith)
 
 /-- Sharp lower bound `29395035 / 10^8 ≤ arccos ((1 + 2√2) / 4)`. -/
 private theorem le_arccos_edgeCorr :
-    (29395035 / 100000000 : ℝ) ≤ arccos ((1 + 2 * √2) / 4) := by
-  have hsqrt : √2 < (141421356237310 : ℝ) / 100000000000000 :=
-    (sqrt_lt' (by norm_num)).mpr (by norm_num)
-  refine le_arccos_of_sin_hi (by norm_num) (by norm_num) ?_
-  have hnum : (1 + 2 * (141421356237310 / 100000000000000 : ℝ)) / 4 ≤
-      1 - 2 * ((29395035 / 100000000 : ℝ) / 2 -
-        ((29395035 / 100000000 : ℝ) / 2) ^ 3 / 6 +
-        ((29395035 / 100000000 : ℝ) / 2) ^ 5 / 120) ^ 2 := by norm_num
-  linarith
+    (29395035 / 100000000 : ℝ) ≤ arccos ((1 + 2 * √2) / 4) :=
+  le_arccos_of_sin_hi (by norm_num) (by norm_num) (by
+    have := (sqrt_lt' (by norm_num)).mpr
+      (by norm_num : (2 : ℝ) < ((141421356237310 : ℝ) / 10 ^ 14) ^ 2)
+    linarith)
 
 /-- Sharp rational bounds on `gaussianCoefficient`:
 `14035095 / 10^8 ≤ gaussianCoefficient ≤ 140350971 / 10^9`. -/
 private theorem gaussianCoefficient_bounds :
     14035095 / 100000000 ≤ gaussianCoefficient ∧ gaussianCoefficient ≤ 140350971 / 1000000000 := by
-  have hpi_lo : (314159265358979 : ℝ) / 100000000000000 < π := by linarith [pi_gt_d20]
-  have hpi_hi : π < (314159265358980 : ℝ) / 100000000000000 := by linarith [pi_lt_d20]
   unfold gaussianCoefficient
-  rw [div_mul_eq_mul_div]
-  have hlo : 3 * (29395035 / 100000000) / (2 * (314159265358980 / 100000000000000)) ≤
-      3 * arccos ((1 + 2 * √2) / 4) / (2 * π) :=
-    div_le_div₀ (mul_nonneg (by norm_num) (arccos_nonneg _))
-      (mul_le_mul_of_nonneg_left le_arccos_edgeCorr (by norm_num))
-      (by linarith) (by linarith)
-  have hhi : 3 * arccos ((1 + 2 * √2) / 4) / (2 * π) ≤
-      3 * (2939503850 / 10000000000) / (2 * (314159265358979 / 100000000000000)) :=
-    div_le_div₀ (by positivity)
-      (mul_le_mul_of_nonneg_left arccos_edgeCorr_le (by norm_num))
-      (by norm_num) (by linarith)
-  exact ⟨by norm_num at hlo; linarith, by norm_num at hhi; linarith⟩
+  rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity), div_le_iff₀ (by positivity)]
+  exact ⟨by linarith [le_arccos_edgeCorr, pi_lt_d20],
+    by linarith [arccos_edgeCorr_le, pi_gt_d20]⟩
 
 private noncomputable def expNegTaylor (n : ℕ) (y : ℝ) : ℝ :=
   ∑ k ∈ Finset.range (n + 1), (-y) ^ k / k.factorial
 
 private theorem hasDerivAt_expNegTaylor (n : ℕ) (t : ℝ) :
     HasDerivAt (expNegTaylor (n + 1)) (-expNegTaylor n t) t := by
-  have hd : ∀ k ∈ Finset.range (n + 1),
+  have hfun : expNegTaylor (n + 1) =
+      fun x : ℝ => 1 + ∑ k ∈ Finset.range (n + 1), (-x) ^ (k + 1) / (k + 1).factorial :=
+    funext fun x => by
+      rw [expNegTaylor, Finset.sum_range_succ']
+      simp [add_comm]
+  have hd (k : ℕ) (_ : k ∈ Finset.range (n + 1)) :
       HasDerivAt (fun x : ℝ => (-x) ^ (k + 1) / (k + 1).factorial)
-        (-((-t) ^ k / k.factorial)) t := fun k _ => by
-    have h1 : HasDerivAt (fun x : ℝ => (-x) ^ (k + 1)) (-((k : ℝ) + 1) * (-t) ^ k) t :=
-      ((hasDerivAt_neg t).pow (k + 1)).congr_deriv (by push_cast; ring)
-    refine (h1.div_const ((k + 1).factorial : ℝ)).congr_deriv ?_
-    rw [Nat.factorial_succ, Nat.cast_mul, Nat.cast_add, Nat.cast_one]
+        (-((-t) ^ k / k.factorial)) t := by
+    refine (((hasDerivAt_neg t).pow (k + 1)).div_const ((k + 1).factorial : ℝ)).congr_deriv ?_
+    rw [Nat.factorial_succ, Nat.cast_mul, Nat.cast_add, Nat.cast_one, Nat.add_sub_cancel]
     have hpos : (k : ℝ) + 1 ≠ 0 := by positivity
     field_simp [hpos]
-  have hfun : expNegTaylor (n + 1) =
-      fun x : ℝ => 1 + ∑ k ∈ Finset.range (n + 1), (-x) ^ (k + 1) / (k + 1).factorial := by
-    funext x
-    unfold expNegTaylor
-    rw [Finset.sum_range_succ']
-    simp [add_comm]
   rw [hfun]
   exact ((hasDerivAt_const t (1 : ℝ)).add (HasDerivAt.fun_sum hd)).congr_deriv
-    (by unfold expNegTaylor; rw [Finset.sum_neg_distrib, zero_add])
+    (by simp [expNegTaylor, Finset.sum_neg_distrib])
 
 /-- Alternating Maclaurin remainder sign for `exp (-y)` on `[0, ∞)`: odd-degree partial sums
 under-approximate `exp (-y)` and even-degree partial sums over-approximate it. -/
 private theorem exp_neg_taylor_nonneg : ∀ (n : ℕ) {y : ℝ}, 0 ≤ y →
     0 ≤ (-1 : ℝ) ^ (n + 1) * (exp (-y) - expNegTaylor n y)
   | 0, y, hy => by
-    unfold expNegTaylor
-    simp only [zero_add, Finset.sum_range_one, pow_zero, Nat.factorial_zero,
+    simp only [expNegTaylor, zero_add, Finset.sum_range_one, pow_zero, Nat.factorial_zero,
       Nat.cast_one, div_one, pow_one]
     linarith [exp_le_one_iff.mpr (neg_nonpos.mpr hy)]
-  | n + 1, y, hy => by
-    refine nonneg_of_hasDerivAt_of_nonneg
-      (f := fun t => (-1 : ℝ) ^ (n + 2) * (exp (-t) - expNegTaylor (n + 1) t))
-      (g := fun t => (-1 : ℝ) ^ (n + 1) * (exp (-t) - expNegTaylor n t)) (fun t => ?_)
+  | n + 1, y, hy =>
+    nonneg_of_hasDerivAt_of_nonneg (fun t =>
+      (((hasDerivAt_neg t).exp.sub (hasDerivAt_expNegTaylor n t)).const_mul
+        ((-1 : ℝ) ^ (n + 2))).congr_deriv (by rw [pow_succ (-1 : ℝ) (n + 1)]; ring))
       (fun t ht => exp_neg_taylor_nonneg n ht)
-      (by unfold expNegTaylor; rw [Finset.sum_range_succ']; simp) y hy
-    have hexp : HasDerivAt (fun x => exp (-x)) (-exp (-t)) t :=
-      (hasDerivAt_neg t).exp.congr_deriv (by ring)
-    exact (HasDerivAt.const_mul ((-1 : ℝ) ^ (n + 2))
-      (hexp.sub (hasDerivAt_expNegTaylor n t))).congr_deriv
-      (by rw [pow_succ (-1 : ℝ) (n + 1)]; ring)
+      (by simp [expNegTaylor, Finset.sum_range_succ']) y hy
 
 private noncomputable def cdfTaylor (n : ℕ) (a : ℝ) : ℝ :=
   ∑ k ∈ Finset.range (n + 1),
@@ -287,49 +245,40 @@ private theorem cdf_gaussianReal_taylor_nonneg (n : ℕ) {a : ℝ} (ha : 0 ≤ a
       (cdf (gaussianReal 0 1) a - (1 / 2 + (√(2 * π))⁻¹ * cdfTaylor n a)) := by
   have hsplit : cdf (gaussianReal 0 1) a =
       1 / 2 + (√(2 * π))⁻¹ * ∫ u in (0 : ℝ)..a, exp (-u ^ 2 / 2) := by
-    rw [cdf_gaussianReal_eq_integral 0 one_ne_zero a,
-      ← Iic_union_Ioc_eq_Iic ha,
+    rw [cdf_gaussianReal_eq_integral 0 one_ne_zero a, ← Iic_union_Ioc_eq_Iic ha,
       setIntegral_union (Iic_disjoint_Ioc le_rfl) measurableSet_Ioc
         (integrable_gaussianPDFReal 0 1).integrableOn
         (integrable_gaussianPDFReal 0 1).integrableOn,
-      ← cdf_gaussianReal_eq_integral 0 one_ne_zero 0,
-      cdf_gaussianReal_zero_zero one_ne_zero,
+      ← cdf_gaussianReal_eq_integral 0 one_ne_zero 0, cdf_gaussianReal_zero_zero one_ne_zero,
       ← intervalIntegral.integral_of_le ha]
-    have hpdf : (fun u => gaussianPDFReal 0 1 u) = fun u => (√(2 * π))⁻¹ * exp (-u ^ 2 / 2) := by
-      funext u; simp [gaussianPDFReal_def]
-    rw [hpdf, intervalIntegral.integral_const_mul]
+    simp only [gaussianPDFReal_def, NNReal.coe_one, mul_one, sub_zero, neg_div,
+      intervalIntegral.integral_const_mul]
     ring
-  have hQ_deriv : ∀ u ∈ uIcc 0 a, HasDerivAt (cdfTaylor n) (expNegTaylor n (u ^ 2 / 2)) u := by
-    intro u _
-    unfold cdfTaylor expNegTaylor
-    refine HasDerivAt.fun_sum fun k _ => ?_
-    have h1 := HasDerivAt.const_mul ((-2⁻¹ : ℝ) ^ k / ((k.factorial : ℝ) * (2 * k + 1)))
-      (hasDerivAt_pow (2 * k + 1) u)
-    refine h1.congr_deriv ?_
-    have hpos : (2 * (k : ℝ) + 1) ≠ 0 := by positivity
-    have hpow : (-2⁻¹ : ℝ) ^ k * u ^ (2 * k) = (-(u ^ 2 / 2)) ^ k := by
-      rw [pow_mul, ← mul_pow]; congr 1; ring
-    push_cast
-    calc (-2⁻¹ : ℝ) ^ k / ((k.factorial : ℝ) * (2 * k + 1)) * ((2 * k + 1) * u ^ (2 * k))
-        = (-2⁻¹ : ℝ) ^ k * u ^ (2 * k) / k.factorial := by field_simp [hpos]
-      _ = (-(u ^ 2 / 2)) ^ k / k.factorial := by rw [hpow]
+  have hQ_deriv (u : ℝ) (_ : u ∈ uIcc 0 a) :
+      HasDerivAt (cdfTaylor n) (expNegTaylor n (u ^ 2 / 2)) u :=
+    HasDerivAt.fun_sum fun k _ =>
+      ((hasDerivAt_pow (2 * k + 1) u).const_mul _).congr_deriv (by
+        have hpos : (2 * (k : ℝ) + 1) ≠ 0 := by positivity
+        have hpow : (-2⁻¹ : ℝ) ^ k * u ^ (2 * k) = (-(u ^ 2 / 2)) ^ k := by
+          rw [pow_mul, ← mul_pow]
+          congr 1
+          ring
+        push_cast
+        rw [← hpow]
+        field_simp [hpos])
   have hP_cont : Continuous fun u : ℝ => expNegTaylor n (u ^ 2 / 2) := by
-    unfold expNegTaylor; fun_prop
-  have hint_Q : ∫ u in (0 : ℝ)..a, expNegTaylor n (u ^ 2 / 2) = cdfTaylor n a := by
-    rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hQ_deriv (hP_cont.intervalIntegrable 0 a)]
-    unfold cdfTaylor; simp
-  have hint_diff : ∫ u in (0 : ℝ)..a,
-      (-1 : ℝ) ^ (n + 1) * (exp (-u ^ 2 / 2) - expNegTaylor n (u ^ 2 / 2)) =
-      (-1 : ℝ) ^ (n + 1) * ((∫ u in (0 : ℝ)..a, exp (-u ^ 2 / 2)) - cdfTaylor n a) := by
-    rw [intervalIntegral.integral_const_mul,
-      intervalIntegral.integral_sub
-        ((by fun_prop : Continuous fun u : ℝ => exp (-u ^ 2 / 2)).intervalIntegrable 0 a)
-        (hP_cont.intervalIntegrable 0 a), hint_Q]
+    unfold expNegTaylor
+    fun_prop
   have hnn : 0 ≤ ∫ u in (0 : ℝ)..a,
-      (-1 : ℝ) ^ (n + 1) * (exp (-u ^ 2 / 2) - expNegTaylor n (u ^ 2 / 2)) := by
-    refine intervalIntegral.integral_nonneg ha fun u _ => ?_
-    simpa [neg_div] using exp_neg_taylor_nonneg n (show 0 ≤ u ^ 2 / 2 by positivity)
-  rw [hint_diff] at hnn
+      (-1 : ℝ) ^ (n + 1) * (exp (-u ^ 2 / 2) - expNegTaylor n (u ^ 2 / 2)) :=
+    intervalIntegral.integral_nonneg ha fun u _ => by
+      simpa [neg_div] using exp_neg_taylor_nonneg n (by positivity)
+  rw [intervalIntegral.integral_const_mul,
+    intervalIntegral.integral_sub
+      ((by fun_prop : Continuous fun u : ℝ => exp (-u ^ 2 / 2)).intervalIntegrable 0 a)
+      (hP_cont.intervalIntegrable 0 a),
+    intervalIntegral.integral_eq_sub_of_hasDerivAt hQ_deriv (hP_cont.intervalIntegrable 0 a),
+    show cdfTaylor n 0 = 0 by simp [cdfTaylor], sub_zero] at hnn
   rw [hsplit]
   linarith [mul_nonneg (by positivity : (0 : ℝ) ≤ (√(2 * π))⁻¹) hnn]
 
@@ -339,8 +288,7 @@ private theorem cdf_gaussianReal_le_poly {a : ℝ} (ha : 0 ≤ a) :
       1 / 2 + (√(2 * π))⁻¹ * (a - a ^ 3 / 6 + a ^ 5 / 40 - a ^ 7 / 336 + a ^ 9 / 3456) := by
   have h := cdf_gaussianReal_taylor_nonneg 4 ha
   have h4 : cdfTaylor 4 a = a - a ^ 3 / 6 + a ^ 5 / 40 - a ^ 7 / 336 + a ^ 9 / 3456 := by
-    unfold cdfTaylor
-    simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial]
+    simp only [cdfTaylor, Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial]
     norm_num
     ring
   rw [h4, show (-1 : ℝ) ^ (4 + 1) = -1 by norm_num] at h
@@ -357,8 +305,7 @@ private theorem quartic_le_exp {y : ℝ} (hy : 0 ≤ y) :
 `carvingCoefficient ≤ 137432 / 1000000 = 0.137432`. -/
 theorem carvingCoefficient_le_137432 : carvingCoefficient ≤ 137432 / 1000000 := by
   set a : ℝ := 2050219 / 10000000
-  have ha_pos : 0 < a := by norm_num [a]
-  refine (carvingCoefficient_le_carvingAt (t := -a) (by linarith)).trans ?_
+  refine (carvingCoefficient_le_carvingAt (t := -a) (by norm_num [a])).trans ?_
   unfold carvingAt
   obtain ⟨hpg_lo, hpg_hi⟩ := gaussianCoefficient_bounds
   have hpg_pos := gaussianCoefficient_pos
@@ -369,30 +316,25 @@ theorem carvingCoefficient_le_137432 : carvingCoefficient ≤ 137432 / 1000000 :
     rw [show -(-a) ^ 2 / 2 = -y by dsimp [y]; ring, exp_neg]
     exact inv_anti₀ hE_pos (quartic_le_exp (by positivity))
   have hcdf_symm : 1 - cdf (gaussianReal 0 1) (-a) = cdf (gaussianReal 0 1) a := by
-    rw [cdf_gaussianReal_neg one_ne_zero a]; ring
+    rw [cdf_gaussianReal_neg one_ne_zero a]
+    ring
   have hsqrt_2pi : (250662827463099 : ℝ) / 100000000000000 ≤ √(2 * π) :=
     (le_sqrt (by norm_num) (by positivity)).mpr (by nlinarith [pi_gt_d20])
   have hcdf_hi : 1 - cdf (gaussianReal 0 1) (-a) ≤
       1 / 2 + ((250662827463099 : ℝ) / 100000000000000)⁻¹ *
         (a - a ^ 3 / 6 + a ^ 5 / 40 - a ^ 7 / 336 + a ^ 9 / 3456) := by
     rw [hcdf_symm]
-    refine (cdf_gaussianReal_le_poly ha_pos.le).trans ?_
-    have hpoly_pos : 0 ≤ a - a ^ 3 / 6 + a ^ 5 / 40 - a ^ 7 / 336 + a ^ 9 / 3456 := by
-      norm_num [a]
+    refine (cdf_gaussianReal_le_poly (by norm_num [a])).trans ?_
+    have : 0 ≤ a - a ^ 3 / 6 + a ^ 5 / 40 - a ^ 7 / 336 + a ^ 9 / 3456 := by norm_num [a]
     gcongr
   have hprod_hi : exp (-(-a) ^ 2 / 2) * gaussianCoefficient ≤
       E_lo⁻¹ * (140350971 / 1000000000) :=
     mul_le_mul hexp_hi hpg_hi hpg_pos.le (inv_pos.mpr hE_pos).le
   refine max_le (hprod_hi.trans (by norm_num [E_lo, y, a])) ?_
-  have hterm1 : gaussianCoefficient * (1 - cdf (gaussianReal 0 1) (-a)) ≤
-      (140350971 / 1000000000) *
-        (1 / 2 + ((250662827463099 : ℝ) / 100000000000000)⁻¹ *
-          (a - a ^ 3 / 6 + a ^ 5 / 40 - a ^ 7 / 336 + a ^ 9 / 3456)) :=
-    mul_le_mul hpg_hi hcdf_hi (by rw [hcdf_symm]; exact cdf_nonneg _ _) (by norm_num)
-  have hterm2 : (1 / 2 - 2 / 3 * gaussianCoefficient) *
-        (exp (-(-a) ^ 2 / 2) * gaussianCoefficient) ≤
-      (1 / 2 - 2 / 3 * (14035095 / 100000000)) * (E_lo⁻¹ * (140350971 / 1000000000)) :=
-    mul_le_mul (by linarith) hprod_hi (mul_nonneg (exp_pos _).le hpg_pos.le) (by norm_num)
+  have hterm1 := mul_le_mul hpg_hi hcdf_hi (hcdf_symm ▸ cdf_nonneg _ _) (by norm_num)
+  have hterm2 := mul_le_mul (show 1 / 2 - 2 / 3 * gaussianCoefficient ≤
+      1 / 2 - 2 / 3 * (14035095 / 100000000) by linarith) hprod_hi
+    (mul_nonneg (exp_pos _).le hpg_pos.le) (by norm_num)
   exact (add_le_add hterm1 hterm2).trans (by norm_num [E_lo, y, a])
 
 /-- Lower bound `139821 / 1000000 ≤ Switched.switchedCoefficient` (`c₃ ≈ 0.13982212`). -/
@@ -426,8 +368,7 @@ private noncomputable abbrev expPolyLo (y : ℝ) : ℝ :=
 private theorem exp_neg_ge_septic {y : ℝ} (hy : 0 ≤ y) : expPolyLo y ≤ exp (-y) := by
   have h := exp_neg_taylor_nonneg 7 hy
   have h7 : expNegTaylor 7 y = expPolyLo y := by
-    unfold expNegTaylor expPolyLo
-    simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial]
+    simp only [expNegTaylor, expPolyLo, Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial]
     norm_num
     ring
   rw [h7, show (-1 : ℝ) ^ (7 + 1) = 1 by norm_num] at h
@@ -440,77 +381,71 @@ private theorem one_sub_cdf_ge_of_le {t b : ℝ} (htb : t ≤ b) (hb0 : b ≤ 0)
   have hcdf_ge : 1 / 2 + (√(2 * π))⁻¹ * cdfPolyLo (-b) ≤ cdf (gaussianReal 0 1) (-b) := by
     have h := cdf_gaussianReal_taylor_nonneg 7 (show 0 ≤ -b by linarith)
     have h7 : cdfTaylor 7 (-b) = cdfPolyLo (-b) := by
-      unfold cdfTaylor cdfPolyLo
-      simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial]
+      simp only [cdfTaylor, cdfPolyLo, Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial]
       norm_num
       ring
     rw [h7, show (-1 : ℝ) ^ (7 + 1) = 1 by norm_num] at h
     linarith
-  have hsqrt_pos : 0 < √(2 * π) := sqrt_pos.mpr (by positivity)
   have hsqrt_hi : √(2 * π) ≤ 2506629 / 1000000 :=
     sqrt_le_iff.mpr ⟨by norm_num, by nlinarith [pi_lt_d20]⟩
   have hcdf_tb := (strictMono_cdf_gaussianReal 0 one_ne_zero).monotone htb
   have hsymm := cdf_gaussianReal_neg one_ne_zero (-b)
   rw [neg_neg] at hsymm
-  calc 1 / 2 + (2506629 / 1000000 : ℝ)⁻¹ * cdfPolyLo (-b)
-      ≤ 1 / 2 + (√(2 * π))⁻¹ * cdfPolyLo (-b) := by gcongr
-    _ ≤ cdf (gaussianReal 0 1) (-b) := hcdf_ge
-    _ ≤ 1 - cdf (gaussianReal 0 1) t := by linarith
+  have hinv : (2506629 / 1000000 : ℝ)⁻¹ * cdfPolyLo (-b) ≤ (√(2 * π))⁻¹ * cdfPolyLo (-b) := by
+    gcongr
+  linarith
 
-private theorem carvingAt_gt_on_Icc {a b t : ℝ} (ht : t ∈ Icc a b)
-    (hcert : b ≤ 0 ∧ 0 ≤ expPolyLo (a ^ 2 / 2) ∧ 0 ≤ cdfPolyLo (-b) ∧
-      138 / 1000 <
-        (140350 / 1000000) * (1 / 2 + (2506629 / 1000000)⁻¹ * cdfPolyLo (-b)) +
-          (1 / 2 - 2 / 3 * (140352 / 1000000)) * (expPolyLo (a ^ 2 / 2) * (140350 / 1000000))) :
+private theorem carvingAt_gt_of_lower {t b e_lo : ℝ} (htb : t ≤ b) (hb0 : b ≤ 0)
+    (he0 : 0 ≤ e_lo) (he_le : e_lo ≤ exp (-t ^ 2 / 2)) (hc0 : 0 ≤ cdfPolyLo (-b))
+    (hval : 138 / 1000 <
+      (140350 / 1000000) * (1 / 2 + (2506629 / 1000000)⁻¹ * cdfPolyLo (-b)) +
+        (1 / 2 - 2 / 3 * (140352 / 1000000)) * (e_lo * (140350 / 1000000))) :
     138 / 1000 < carvingAt t := by
-  rcases hcert with ⟨hb0, he0, hc0, hval⟩
   obtain ⟨hp_lo', hp_hi'⟩ := gaussianCoefficient_bounds
   have hp_lo : 140350 / 1000000 ≤ gaussianCoefficient := by linarith
-  have hp_hi : gaussianCoefficient ≤ 140352 / 1000000 := by linarith
-  have hcdf_lo := one_sub_cdf_ge_of_le ht.2 hb0 hc0
-  have hexp_lo : expPolyLo (a ^ 2 / 2) ≤ exp (-t ^ 2 / 2) := by
-    have hsq : t ^ 2 ≤ a ^ 2 := by nlinarith [ht.1, ht.2]
-    exact (exp_neg_ge_septic (by positivity)).trans (exp_le_exp.mpr (by linarith))
   refine hval.trans_le ((add_le_add ?_ ?_).trans (le_max_right _ _))
-  · exact mul_le_mul hp_lo hcdf_lo (by positivity) gaussianCoefficient_pos.le
-  · have hprod : expPolyLo (a ^ 2 / 2) * (140350 / 1000000) ≤
-        exp (-t ^ 2 / 2) * gaussianCoefficient :=
-      mul_le_mul hexp_lo hp_lo (by norm_num) (exp_pos _).le
-    exact mul_le_mul (by linarith) hprod (mul_nonneg he0 (by norm_num)) (by linarith)
+  · exact mul_le_mul hp_lo (one_sub_cdf_ge_of_le htb hb0 hc0) (by positivity)
+      gaussianCoefficient_pos.le
+  · exact mul_le_mul (by linarith)
+      (mul_le_mul he_le hp_lo (by norm_num) (exp_pos _).le)
+      (mul_nonneg he0 (by norm_num)) (by linarith)
 
 /-- For every threshold `t < -3 / 10`, `138 / 1000 < carvingAt t` (`> carvingCoefficient`). -/
 private theorem carvingAt_gt_of_lt_neg_three_tenths {t : ℝ} (ht : t < -3 / 10) :
     138 / 1000 < carvingAt t := by
   rcases le_or_gt t (-23 / 10) with h23 | h23
-  · obtain ⟨hp_lo', hp_hi'⟩ := gaussianCoefficient_bounds
-    have hp_lo : 140350 / 1000000 ≤ gaussianCoefficient := by linarith
-    have hc0 : 0 ≤ cdfPolyLo (-(-23 / 10)) := by dsimp only [cdfPolyLo]; norm_num
-    have hcdf_lo := one_sub_cdf_ge_of_le h23 (by norm_num) hc0
-    have hnonneg : 0 ≤ (1 / 2 - 2 / 3 * gaussianCoefficient) *
-        (exp (-t ^ 2 / 2) * gaussianCoefficient) :=
-      mul_nonneg (by linarith) (mul_nonneg (exp_pos _).le gaussianCoefficient_pos.le)
-    have hnum : (138 / 1000 : ℝ) <
-        (140350 / 1000000) * (1 / 2 + (2506629 / 1000000)⁻¹ * cdfPolyLo (-(-23 / 10))) := by
-      dsimp only [cdfPolyLo]; norm_num
-    have hm := mul_le_mul hp_lo hcdf_lo (by positivity) gaussianCoefficient_pos.le
-    exact hnum.trans_le ((show _ ≤ _ by linarith).trans (le_max_right _ _))
-  rcases le_or_gt t (-2) with h20 | h20
-  · exact carvingAt_gt_on_Icc ⟨h23.le, h20⟩ (by dsimp only [expPolyLo, cdfPolyLo]; norm_num)
-  rcases le_or_gt t (-17 / 10) with h17 | h17
-  · exact carvingAt_gt_on_Icc ⟨h20.le, h17⟩ (by dsimp only [expPolyLo, cdfPolyLo]; norm_num)
-  rcases le_or_gt t (-7 / 5) with h14 | h14
-  · exact carvingAt_gt_on_Icc ⟨h17.le, h14⟩ (by dsimp only [expPolyLo, cdfPolyLo]; norm_num)
-  rcases le_or_gt t (-11 / 10) with h11 | h11
-  · exact carvingAt_gt_on_Icc ⟨h14.le, h11⟩ (by dsimp only [expPolyLo, cdfPolyLo]; norm_num)
-  rcases le_or_gt t (-4 / 5) with h08 | h08
-  · exact carvingAt_gt_on_Icc ⟨h11.le, h08⟩ (by dsimp only [expPolyLo, cdfPolyLo]; norm_num)
-  rcases le_or_gt t (-1 / 2) with h05 | h05
-  · exact carvingAt_gt_on_Icc ⟨h08.le, h05⟩ (by dsimp only [expPolyLo, cdfPolyLo]; norm_num)
-  rcases le_or_gt t (-21 / 50) with h042 | h042
-  · exact carvingAt_gt_on_Icc ⟨h05.le, h042⟩ (by dsimp only [expPolyLo, cdfPolyLo]; norm_num)
-  rcases le_or_gt t (-7 / 20) with h035 | h035
-  · exact carvingAt_gt_on_Icc ⟨h042.le, h035⟩ (by dsimp only [expPolyLo, cdfPolyLo]; norm_num)
-  · exact carvingAt_gt_on_Icc ⟨h035.le, ht.le⟩ (by dsimp only [expPolyLo, cdfPolyLo]; norm_num)
+  · exact carvingAt_gt_of_lower h23 (by norm_num) le_rfl (exp_pos _).le
+      (by norm_num [cdfPolyLo]) (by norm_num [cdfPolyLo])
+  have go : ∀ {a : ℝ} (bs : List ℝ), a ≤ t →
+      (match bs.getLast? with | none => False | some b => t ≤ b) →
+      (∀ p ∈ (a :: bs).zip bs,
+        p.2 ≤ 0 ∧ 0 ≤ expPolyLo (p.1 ^ 2 / 2) ∧ 0 ≤ cdfPolyLo (-p.2) ∧
+        138 / 1000 <
+          (140350 / 1000000) * (1 / 2 + (2506629 / 1000000)⁻¹ * cdfPolyLo (-p.2)) +
+          (1 / 2 - 2 / 3 * (140352 / 1000000)) *
+            (expPolyLo (p.1 ^ 2 / 2) * (140350 / 1000000))) →
+      138 / 1000 < carvingAt t := by
+    intro a bs
+    induction bs generalizing a with
+    | nil => exact fun _ h _ => h.elim
+    | cons b rest ih =>
+      intro ha hlast hcert
+      have hstep (htb : t ≤ b) : 138 / 1000 < carvingAt t :=
+        let ⟨hb0, he0, hc0, hval⟩ := hcert (a, b) (by simp)
+        carvingAt_gt_of_lower htb hb0 he0
+          ((exp_neg_ge_septic (by positivity)).trans (exp_le_exp.mpr (by nlinarith))) hc0 hval
+      cases rest with
+      | nil => exact hstep hlast
+      | cons c rest' =>
+        rcases le_or_gt t b with htb | htb
+        · exact hstep htb
+        · exact ih htb.le hlast fun p hp => hcert p (List.mem_cons_of_mem _ hp)
+  refine go [-2, -17 / 10, -7 / 5, -11 / 10, -4 / 5, -1 / 2, -21 / 50, -7 / 20, -3 / 10]
+    h23.le ht.le fun p hp => ?_
+  simp only [List.zip_cons_cons, List.zip_nil_right, List.mem_cons, List.not_mem_nil,
+    or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    norm_num [expPolyLo, cdfPolyLo]
 
 /-- Every `ξ > 0` admits a threshold `t₀ ∈ [-3 / 10, 0]` with
 `carvingAt t₀ < carvingCoefficient + ξ`. -/
@@ -518,45 +453,32 @@ theorem exists_mem_Icc_carvingAt_lt {ξ : ℝ} (hξ : 0 < ξ) :
     ∃ t₀ ∈ Icc (-3 / 10 : ℝ) 0, carvingAt t₀ < carvingCoefficient + ξ := by
   have : Nonempty {t : ℝ // t ≤ 0} := ⟨⟨0, le_rfl⟩⟩
   set δ := min ξ (1 / 2000)
-  have hδ : 0 < δ := lt_min hξ (by norm_num)
-  have hlt_inf : ⨅ t : {t : ℝ // t ≤ 0}, carvingAt t.val < carvingCoefficient + δ := by
-    rw [← carvingCoefficient]
-    linarith
-  obtain ⟨⟨t₀, ht₀⟩, hlt⟩ := exists_lt_of_ciInf_lt hlt_inf
-  refine ⟨t₀, ⟨?_, ht₀⟩, by linarith [min_le_left ξ (1 / 2000)]⟩
-  by_contra hneg
-  have hgt := carvingAt_gt_of_lt_neg_three_tenths (not_le.mp hneg)
-  have hle : carvingCoefficient + δ ≤ 137432 / 1000000 + 1 / 2000 :=
-    add_le_add carvingCoefficient_le_137432 (min_le_right _ _)
-  linarith
+  obtain ⟨⟨t₀, ht₀⟩, hlt⟩ := exists_lt_of_ciInf_lt
+    (show ⨅ t : {t : ℝ // t ≤ 0}, carvingAt t.val < carvingCoefficient + δ by
+      rw [← carvingCoefficient]
+      linarith [lt_min hξ (by norm_num : (0 : ℝ) < 1 / 2000)])
+  refine ⟨t₀, ⟨by_contra fun hneg => ?_, ht₀⟩, by linarith [min_le_left ξ (1 / 2000)]⟩
+  linarith [carvingAt_gt_of_lt_neg_three_tenths (not_le.mp hneg),
+    carvingCoefficient_le_137432, min_le_right ξ (1 / 2000)]
 
 /-- On `[-3 / 10, 0]`, `134 / 1000 ≤ carvingAt t`. -/
 theorem carvingAt_ge_134_of_mem_Icc {t : ℝ} (ht : t ∈ Icc (-3 / 10 : ℝ) 0) :
     134 / 1000 ≤ carvingAt t := by
-  have hp_lo : 140350 / 1000000 ≤ gaussianCoefficient := by linarith [gaussianCoefficient_bounds.1]
   have hexp : 191 / 200 ≤ exp (-t ^ 2 / 2) := by
     have hsq : t ^ 2 ≤ 9 / 100 := by nlinarith [ht.1, ht.2]
     linarith [add_one_le_exp (-t ^ 2 / 2)]
-  refine le_trans ?_ (le_max_left _ _)
-  calc (134 / 1000 : ℝ) ≤ (191 / 200) * (140350 / 1000000) := by norm_num
-    _ ≤ exp (-t ^ 2 / 2) * gaussianCoefficient :=
-      mul_le_mul hexp hp_lo (by norm_num) (exp_pos _).le
+  exact (by nlinarith [hexp, gaussianCoefficient_bounds.1] :
+    134 / 1000 ≤ exp (-t ^ 2 / 2) * gaussianCoefficient).trans (le_max_left _ _)
 
 /-- On `[-3 / 10, ∞)`, `1 - Φ(t) ≤ 13 / 20`. -/
 theorem one_sub_cdf_le_13_twentieths {t : ℝ} (ht : -3 / 10 ≤ t) :
     1 - cdf (gaussianReal 0 1) t ≤ 13 / 20 := by
-  have h0 : cdf (gaussianReal 0 1) 0 = 2⁻¹ := cdf_gaussianReal_zero_zero one_ne_zero
   have hanti := gaussianReal_real_Iic_add_le 0 (-3 / 10) one_ne_zero (ε := 3 / 10) (by norm_num)
-  simp only [NNReal.coe_one, mul_one] at hanti
-  have hsum : (-3 / 10 + 3 / 10 : ℝ) = 0 := by norm_num
-  rw [hsum, ← cdf_eq_real, ← cdf_eq_real, h0] at hanti
+  simp only [NNReal.coe_one, mul_one, ← cdf_eq_real] at hanti
+  rw [show (-3 / 10 + 3 / 10 : ℝ) = 0 by norm_num, cdf_gaussianReal_zero_zero one_ne_zero] at hanti
   have hsqrt : (2 : ℝ) ≤ √(2 * π) :=
     (le_sqrt (by norm_num) (by positivity)).mpr (by nlinarith [pi_gt_three])
-  have hdiv : (3 / 10 : ℝ) / √(2 * π) ≤ 3 / 20 := by
-    rw [div_le_iff₀ (by positivity)]
-    linarith
-  have hmono : cdf (gaussianReal 0 1) (-3 / 10) ≤ cdf (gaussianReal 0 1) t :=
-    (strictMono_cdf_gaussianReal 0 one_ne_zero).monotone ht
-  linarith
+  have hdiv : (3 / 10 : ℝ) / √(2 * π) ≤ 3 / 20 := (div_le_iff₀ (by positivity)).mpr (by linarith)
+  linarith [(strictMono_cdf_gaussianReal 0 one_ne_zero).monotone ht]
 
 end Cslib.Circuits.Frontier.Carving
