@@ -11,6 +11,8 @@ public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndFor
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.SeparationWitnesses
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ForneyDecoding
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicDecoding
+public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ErasureBerlekampMassey
+public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ErasureDecoding
 
 /-!
 # Berlekamp–Massey LFSR Synthesis, Cyclic Codes, Roos–HT–BCH Bounds, and Forney Decoding
@@ -47,6 +49,10 @@ dependencies.
   `sugiyamaKeySolve_eq_locator_evaluator`, and `bmForneyDecode_eq_of_weight_le`.
 * `CyclicDecoding`: `bmForneyDecode_eq_of_mem_cyclicCodeOfGen`, the correctness of
   `bmForneyDecode` on `cyclicCodeOfGen` when the generator has `2 * t` consecutive roots.
+* `ErasureBerlekampMassey`: `ErasureBMState.run_eq` identifies the recurrence started from an
+  erasure locator with ordinary synthesis on the modified syndromes.
+* `ErasureDecoding`: `erasureBM_eq_locator` and `erasureBMDecode_eq`, errors-and-erasures
+  decoding from `r` consecutive checks when twice the errors plus the erasures is at most `r`.
 
 ## Implementation notes
 

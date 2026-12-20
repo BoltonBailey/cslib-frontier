@@ -749,4 +749,12 @@ theorem zmod7_cyclic_two_error_decode_witness :
   exact bmForneyDecode_eq_of_mem_cyclicCodeOfGen (RingHom.id _) (Equiv.refl _) hord hroots
     ((mem_cyclicCodeOfGen_iff _ _).mpr dvd_rfl) (by decide : cyclicWordWeight errF7 ≤ 2)
 
+/-- The hypotheses of `erasureBMDecode_eq` are satisfiable with a clean erasure and an
+unknown error at once: positions `0` and `1` are erased (`0` is wrong, `1` is not), position `4`
+is an unknown error, and four checks are available. -/
+theorem zmod7_erasure_decode_witness :
+    erasureBMDecode locF7 1 4 {0, 1} (cwF7 + errF7) = cwF7 :=
+  erasureBMDecode_eq (by decide) (by decide)
+    (fun j hj => zmod7_two_error_decode_witness.1 ⟨j, hj⟩) (by decide)
+
 end CslibFrontierTests.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding

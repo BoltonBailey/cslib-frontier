@@ -35,6 +35,12 @@ codes over arbitrary fields (including characteristic `2`):
   `Cslib.Code.BerlekampMasseyBCHForney.bchErrorLocator`,
   `Cslib.Code.BerlekampMasseyBCHForney.bchErrorEvaluator`: syndrome, error-locator, and
   error-evaluator polynomials.
+* `Cslib.Code.BerlekampMasseyBCHForney.bchSyndromePrefix`,
+  `Cslib.Code.BerlekampMasseyBCHForney.bchLocatorOn`,
+  `Cslib.Code.BerlekampMasseyBCHForney.bchEvaluatorOn`: the same polynomials for any number of
+  checks and any prescribed set of positions.
+* `Cslib.Code.BerlekampMasseyBCHForney.LFSRConfig.connectionPoly`: the connection polynomial of a
+  register.
 * `Cslib.Code.BerlekampMasseyBCHForney.sugiyamaLoop`,
   `Cslib.Code.BerlekampMasseyBCHForney.sugiyamaKeySolve`: truncated extended Euclidean key-equation
   solver.
@@ -45,10 +51,14 @@ codes over arbitrary fields (including characteristic `2`):
 
 * `Cslib.Code.BerlekampMasseyBCHForney.bch_key_equation_and_forney_formula`: key equation,
   coprimality, root characterization, and Forney error-magnitude formula.
+* `Cslib.Code.BerlekampMasseyBCHForney.forney_formula_of_cover`: correction with a locator
+  containing the entire error support and possibly additional erasures.
 * `Cslib.Code.BerlekampMasseyBCHForney.bch_key_equation_unique_up_to_unit`: scalar uniqueness of
   coprime key-equation solutions.
 * `Cslib.Code.BerlekampMasseyBCHForney.sugiyamaKeySolve_eq_locator_evaluator`: exact recovery of
   `(Λ, Ω)` by `sugiyamaKeySolve`.
+* `Cslib.Code.BerlekampMasseyBCHForney.berlekampMassey_eq_locator_evaluator`: exact recovery of
+  the error count, locator and evaluator from the syndrome prefix.
 * `Cslib.Code.BerlekampMasseyBCHForney.bmForneyDecode_eq_of_weight_le`: unconditional all-field
   unique-decoding correctness of `bmForneyDecode` up to weight `t`.
 
@@ -58,7 +68,7 @@ codes over arbitrary fields (including characteristic `2`):
   `Array F` buffers so kernel evaluation (`decide +kernel`) runs in polynomial time over finite
   fields and `ℚ`.
 * The components of `bch_key_equation_and_forney_formula` are factored into individual mathematical
-  lemmas (`bchErrorLocator_coeff_zero`, `bchErrorLocator_natDegree`, `bchErrorEvaluator_eval_inv`,
+  lemmas (`bchErrorLocator_coeff_zero`, `bchErrorLocator_natDegree`, `bchEvaluatorOn_eval_inv`,
   `isCoprime_bchErrorLocator_bchErrorEvaluator`, `bch_key_equation_dvd`,
   `bchErrorLocator_eval_inv_eq_zero_iff`, `bch_forney_formula`), and Sugiyama's loop induction is
   split into the step preservation lemma `sugInv_step` and the termination identity
@@ -96,24 +106,44 @@ distinct error locators `loc : Fin n → F` starting at exponent `b`. -/
 @[expose] def IsAlternantBCHWord {n : ℕ} (loc : Fin n → F) (b t : ℕ) (c : Fin n → F) : Prop :=
   ∀ j : Fin (2 * t), ∑ i : Fin n, c i * loc i ^ (b + j.val) = 0
 
+/-- Syndrome polynomial with any number of consecutive checks, including odd lengths. -/
+@[expose] noncomputable def bchSyndromePrefix {n : ℕ} (loc : Fin n → F) (b r : ℕ)
+    (w : Fin n → F) : Polynomial F :=
+  ∑ j ∈ Finset.range r, Polynomial.monomial j (∑ i, w i * loc i ^ (b + j))
+
+theorem bchSyndromePrefix_coeff {n : ℕ} (loc : Fin n → F) (b r : ℕ) (w : Fin n → F)
+    {j : ℕ} (hj : j < r) :
+    (bchSyndromePrefix loc b r w).coeff j = ∑ i, w i * loc i ^ (b + j) := by
+  rw [bchSyndromePrefix, Polynomial.finsetSum_coeff]
+  simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq, Finset.mem_range,
+    ite_eq_left hj]
+
 /-- Syndrome polynomial `S(X) = ∑_{j < 2t} (∑_i r_i * loc_i ^ (b + j)) * X ^ j`. -/
 @[expose] noncomputable def bchSyndromePoly {n : ℕ} (loc : Fin n → F) (b t : ℕ)
     (r : Fin n → F) : Polynomial F :=
-  ∑ j ∈ Finset.range (2 * t),
-    Polynomial.monomial j (∑ i : Fin n, r i * loc i ^ (b + j))
+  bchSyndromePrefix loc b (2 * t) r
+
+/-- A locator on a prescribed set of positions, including known erasures whose
+received values may already be correct. -/
+@[expose] noncomputable def bchLocatorOn {ι : Type*} (loc : ι → F) (E : Finset ι) :
+    Polynomial F :=
+  ∏ i ∈ E, (1 - Polynomial.C (loc i) * Polynomial.X)
 
 /-- Error-locator polynomial `Λ(X) = ∏_{i : e i ≠ 0} (1 - loc i * X)`. -/
 @[expose] noncomputable def bchErrorLocator [DecidableEq F] {n : ℕ}
     (loc : Fin n → F) (e : Fin n → F) : Polynomial F :=
-  ∏ i ∈ Finset.univ.filter (fun i : Fin n => e i ≠ 0), (1 - Polynomial.C (loc i) * Polynomial.X)
+  bchLocatorOn loc (Finset.univ.filter fun i => e i ≠ 0)
+
+/-- Error evaluator on a prescribed support, allowing zero magnitudes at erasures. -/
+@[expose] noncomputable def bchEvaluatorOn {n : ℕ} (loc : Fin n → F) (b : ℕ)
+    (e : Fin n → F) (E : Finset (Fin n)) : Polynomial F :=
+  ∑ i ∈ E, Polynomial.C (e i * loc i ^ b) * bchLocatorOn loc (E.erase i)
 
 /-- Error-evaluator polynomial
 `Ω(X) = ∑_{i : e i ≠ 0} e i * loc i ^ b * ∏_{k ≠ i} (1 - loc k * X)`. -/
 @[expose] noncomputable def bchErrorEvaluator [DecidableEq F] {n : ℕ}
     (loc : Fin n → F) (b : ℕ) (e : Fin n → F) : Polynomial F :=
-  let E := Finset.univ.filter fun i : Fin n => e i ≠ 0
-  ∑ i ∈ E, Polynomial.C (e i * loc i ^ b) *
-    ∏ k ∈ E.erase i, (1 - Polynomial.C (loc k) * Polynomial.X)
+  bchEvaluatorOn loc b e (Finset.univ.filter fun i => e i ≠ 0)
 
 /-! ### Key equation and Forney's formal-derivative formula -/
 
@@ -168,60 +198,49 @@ private theorem bchErrorLocator_coeff_zero [DecidableEq F] {n : ℕ}
     (loc e : Fin n → F) :
     (bchErrorLocator loc e).coeff 0 = 1 := by
   rw [Polynomial.coeff_zero_eq_eval_zero]
-  unfold bchErrorLocator
+  unfold bchErrorLocator bchLocatorOn
   rw [Polynomial.eval_prod]
   refine Finset.prod_eq_one fun i _ => ?_
   rw [eval_one_sub_C_mul_X, mul_zero, sub_zero]
 
+private theorem bchLocatorOn_natDegree {ι : Type*} {loc : ι → F} (hne : ∀ i, loc i ≠ 0)
+    (E : Finset ι) : (bchLocatorOn loc E).natDegree = E.card := by
+  unfold bchLocatorOn
+  rw [Polynomial.natDegree_prod E _ fun i _ =>
+    (one_sub_C_mul_X_natDegree_and_ne_zero (hne i)).right]
+  have hsum : (∑ i ∈ E, (1 - Polynomial.C (loc i) * Polynomial.X).natDegree) = ∑ _i ∈ E, 1 :=
+    Finset.sum_congr rfl fun i _ => (one_sub_C_mul_X_natDegree_and_ne_zero (hne i)).left
+  rw [hsum, Finset.sum_const, smul_eq_mul, mul_one]
+
 private theorem bchErrorLocator_natDegree [DecidableEq F] {n : ℕ}
     {loc : Fin n → F} (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (e : Fin n → F) :
-    (bchErrorLocator loc e).natDegree = cyclicWordWeight e := by
-  set E := Finset.univ.filter fun i : Fin n => e i ≠ 0
-  unfold bchErrorLocator cyclicWordWeight
-  rw [Polynomial.natDegree_prod E _ fun i _ =>
-    (one_sub_C_mul_X_natDegree_and_ne_zero (hloc_ne i)).right]
-  have hsum : (∑ i ∈ E, (1 - Polynomial.C (loc i) * Polynomial.X).natDegree) = ∑ _i ∈ E, 1 :=
-    Finset.sum_congr rfl fun i _ => (one_sub_C_mul_X_natDegree_and_ne_zero (hloc_ne i)).left
-  rw [hsum, Finset.sum_const, smul_eq_mul, mul_one]
+    (bchErrorLocator loc e).natDegree = cyclicWordWeight e :=
+  bchLocatorOn_natDegree hloc_ne _
+
+private theorem bchEvaluatorOn_bound {n : ℕ} {loc : Fin n → F} (hne : ∀ i, loc i ≠ 0)
+    (b : ℕ) (e : Fin n → F) (E : Finset (Fin n)) :
+    bchEvaluatorOn loc b e E = 0 ∨ (bchEvaluatorOn loc b e E).natDegree < E.card := by
+  rcases E.eq_empty_or_nonempty with rfl | h
+  · left
+    simp [bchEvaluatorOn]
+  right
+  have hle : (bchEvaluatorOn loc b e E).natDegree ≤ E.card - 1 := by
+    refine Polynomial.natDegree_sum_le_of_forall_le E _ fun i hi => ?_
+    refine (Polynomial.natDegree_C_mul_le _ _).trans ?_
+    rw [bchLocatorOn_natDegree hne, Finset.card_erase_of_mem hi]
+  have := Finset.card_pos.mpr h
+  omega
 
 private theorem bchErrorEvaluator_eq_zero_or_natDegree_lt [DecidableEq F] {n : ℕ}
     {loc : Fin n → F} (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (b : ℕ) (e : Fin n → F) :
-    bchErrorEvaluator loc b e = 0 ∨ (bchErrorEvaluator loc b e).natDegree < cyclicWordWeight e := by
-  set E := Finset.univ.filter fun i : Fin n => e i ≠ 0
-  rcases E.eq_empty_or_nonempty with hE0 | hEne
-  · left
-    unfold bchErrorEvaluator
-    change (∑ i ∈ E, _) = 0
-    rw [hE0, Finset.sum_empty]
-  · right
-    have hcard_pos : 0 < E.card := Finset.card_pos.mpr hEne
-    have hterm_le : ∀ i ∈ E,
-        (Polynomial.C (e i * loc i ^ b) *
-          ∏ k ∈ E.erase i, (1 - Polynomial.C (loc k) * Polynomial.X)).natDegree ≤
-          E.card - 1 := by
-      intro i hi
-      refine le_trans (Polynomial.natDegree_C_mul_le _ _) ?_
-      rw [Polynomial.natDegree_prod (E.erase i) _ fun k _ =>
-        (one_sub_C_mul_X_natDegree_and_ne_zero (hloc_ne k)).right]
-      have hsum : (∑ k ∈ E.erase i, (1 - Polynomial.C (loc k) * Polynomial.X).natDegree) =
-          ∑ _k ∈ E.erase i, 1 :=
-        Finset.sum_congr rfl fun k _ => (one_sub_C_mul_X_natDegree_and_ne_zero (hloc_ne k)).left
-      rw [hsum, Finset.sum_const, smul_eq_mul, mul_one, Finset.card_erase_of_mem hi]
-    have hle := Polynomial.natDegree_sum_le_of_forall_le E
-      (fun i => Polynomial.C (e i * loc i ^ b) *
-        ∏ k ∈ E.erase i, (1 - Polynomial.C (loc k) * Polynomial.X)) hterm_le
-    change (bchErrorEvaluator loc b e).natDegree ≤ E.card - 1 at hle
-    change (bchErrorEvaluator loc b e).natDegree < E.card
-    omega
+    bchErrorEvaluator loc b e = 0 ∨ (bchErrorEvaluator loc b e).natDegree < cyclicWordWeight e :=
+  bchEvaluatorOn_bound hloc_ne b e _
 
-private theorem bchErrorEvaluator_eval_inv [DecidableEq F] {n : ℕ}
-    {loc : Fin n → F} (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (b : ℕ) (e : Fin n → F)
-    {i : Fin n} (hi : i ∈ Finset.univ.filter fun j : Fin n => e j ≠ 0) :
-    (bchErrorEvaluator loc b e).eval (loc i)⁻¹ =
-      e i * loc i ^ b *
-        ∏ k ∈ (Finset.univ.filter fun j : Fin n => e j ≠ 0).erase i, (1 - loc k * (loc i)⁻¹) := by
-  have h := eval_sum_erase_linear_factors hloc_ne
-    (Finset.univ.filter fun j : Fin n => e j ≠ 0) (fun j => Polynomial.C (e j * loc j ^ b)) hi
+private theorem bchEvaluatorOn_eval_inv {n : ℕ} {loc : Fin n → F} (hne : ∀ i, loc i ≠ 0)
+    (b : ℕ) (e : Fin n → F) {E : Finset (Fin n)} {i : Fin n} (hi : i ∈ E) :
+    (bchEvaluatorOn loc b e E).eval (loc i)⁻¹ =
+      e i * loc i ^ b * ∏ k ∈ E.erase i, (1 - loc k * (loc i)⁻¹) := by
+  have h := eval_sum_erase_linear_factors hne E (fun j => Polynomial.C (e j * loc j ^ b)) hi
   rwa [Polynomial.eval_C] at h
 
 private theorem isCoprime_bchErrorLocator_bchErrorEvaluator [DecidableEq F] {n : ℕ}
@@ -230,10 +249,11 @@ private theorem isCoprime_bchErrorLocator_bchErrorEvaluator [DecidableEq F] {n :
     IsCoprime (bchErrorLocator loc e) (bchErrorEvaluator loc b e) := by
   set E := Finset.univ.filter fun i : Fin n => e i ≠ 0
   set Ω := bchErrorEvaluator loc b e
-  unfold bchErrorLocator
+  unfold bchErrorLocator bchLocatorOn
   refine IsCoprime.prod_left fun i hi => ?_
   have hev_ne : Ω.eval (loc i)⁻¹ ≠ 0 := by
-    rw [bchErrorEvaluator_eval_inv hloc_ne b e hi]
+    change (bchEvaluatorOn loc b e E).eval (loc i)⁻¹ ≠ 0
+    rw [bchEvaluatorOn_eval_inv hloc_ne b e hi]
     have hei : e i ≠ 0 := (Finset.mem_filter.mp hi).right
     exact mul_ne_zero (mul_ne_zero hei (pow_ne_zero b (hloc_ne i)))
       (prod_erase_one_sub_loc_inv_ne_zero hloc_ne hloc_inj E i)
@@ -262,130 +282,130 @@ private theorem isCoprime_bchErrorLocator_bchErrorEvaluator [DecidableEq F] {n :
     _ = Polynomial.C c₀ * Polynomial.C (Ω.eval (loc i)⁻¹) := by rw [← hlin, ← h1]
     _ = 1 := by rw [← map_mul, inv_mul_cancel₀ hev_ne, map_one]
 
-private theorem bch_key_equation_dvd [DecidableEq F] {n : ℕ}
-    (loc : Fin n → F) (b t : ℕ) {c e : Fin n → F} (hc : IsAlternantBCHWord loc b t c) :
-    Polynomial.X ^ (2 * t) ∣
-      (bchErrorLocator loc e * bchSyndromePoly loc b t (c + e) - bchErrorEvaluator loc b e) := by
-  set E := Finset.univ.filter fun i : Fin n => e i ≠ 0
-  set Λ := bchErrorLocator loc e
-  set Ω := bchErrorEvaluator loc b e
+private theorem bch_key_equation_dvd_on {n : ℕ} (loc : Fin n → F) (b r : ℕ)
+    {c e : Fin n → F} (hc : ∀ j < r, ∑ i, c i * loc i ^ (b + j) = 0)
+    (E : Finset (Fin n)) (cover : ∀ i, e i ≠ 0 → i ∈ E) :
+    Polynomial.X ^ r ∣ (bchLocatorOn loc E * bchSyndromePrefix loc b r (c + e) -
+      bchEvaluatorOn loc b e E) := by
+  set Λ := bchLocatorOn loc E
+  set Ω := bchEvaluatorOn loc b e E
   -- Expand the syndrome polynomial over the error support `E` as truncated geometric series.
-  have hS_eq : bchSyndromePoly loc b t (c + e) =
+  have hS_eq : bchSyndromePrefix loc b r (c + e) =
       ∑ i ∈ E, Polynomial.C (e i * loc i ^ b) *
-        ∑ j ∈ Finset.range (2 * t), (Polynomial.C (loc i) * Polynomial.X) ^ j := by
-    unfold bchSyndromePoly
-    have hsyn : ∀ j ∈ Finset.range (2 * t),
+        ∑ j ∈ Finset.range r, (Polynomial.C (loc i) * Polynomial.X) ^ j := by
+    unfold bchSyndromePrefix
+    have hsyn : ∀ j ∈ Finset.range r,
         (∑ i : Fin n, (c + e) i * loc i ^ (b + j)) = ∑ i ∈ E, e i * loc i ^ (b + j) := by
       intro j hj
-      have hcj : (∑ i : Fin n, c i * loc i ^ (b + j)) = 0 := hc ⟨j, Finset.mem_range.mp hj⟩
+      have hcj : (∑ i : Fin n, c i * loc i ^ (b + j)) = 0 := hc j (Finset.mem_range.mp hj)
       have hsplit : (∑ i : Fin n, (c + e) i * loc i ^ (b + j)) =
           (∑ i : Fin n, c i * loc i ^ (b + j)) + ∑ i : Fin n, e i * loc i ^ (b + j) := by
         rw [← Finset.sum_add_distrib]
         exact Finset.sum_congr rfl fun i _ => by rw [Pi.add_apply, add_mul]
       rw [hsplit, hcj, zero_add]
       symm
-      refine Finset.sum_subset (Finset.filter_subset _ _) fun i _ hnot => ?_
+      refine Finset.sum_subset (Finset.subset_univ E) fun i _ hnot => ?_
       have he0 : e i = 0 := by
         by_contra hne
-        exact hnot (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hne⟩)
+        exact hnot (cover i hne)
       rw [he0, zero_mul]
-    calc (∑ j ∈ Finset.range (2 * t),
+    calc (∑ j ∈ Finset.range r,
             Polynomial.monomial j (∑ i : Fin n, (c + e) i * loc i ^ (b + j)))
-        = ∑ j ∈ Finset.range (2 * t),
+        = ∑ j ∈ Finset.range r,
             Polynomial.monomial j (∑ i ∈ E, e i * loc i ^ (b + j)) :=
           Finset.sum_congr rfl fun j hj => by rw [hsyn j hj]
-      _ = ∑ j ∈ Finset.range (2 * t),
+      _ = ∑ j ∈ Finset.range r,
             ∑ i ∈ E, Polynomial.monomial j (e i * loc i ^ (b + j)) :=
           Finset.sum_congr rfl fun j _ => map_sum (Polynomial.monomial j) _ _
-      _ = ∑ i ∈ E, ∑ j ∈ Finset.range (2 * t),
+      _ = ∑ i ∈ E, ∑ j ∈ Finset.range r,
             Polynomial.monomial j (e i * loc i ^ (b + j)) := Finset.sum_comm
       _ = ∑ i ∈ E, Polynomial.C (e i * loc i ^ b) *
-            ∑ j ∈ Finset.range (2 * t), (Polynomial.C (loc i) * Polynomial.X) ^ j := by
+            ∑ j ∈ Finset.range r, (Polynomial.C (loc i) * Polynomial.X) ^ j := by
           refine Finset.sum_congr rfl fun i _ => ?_
           rw [Finset.mul_sum]
           refine Finset.sum_congr rfl fun j _ => ?_
           rw [← Polynomial.C_mul_X_pow_eq_monomial, mul_pow, ← map_pow, ← mul_assoc, ← map_mul,
             mul_assoc, ← pow_add]
-  -- Multiply by `Λ` and collapse each factor via `(1 - z) * ∑_{j < 2t} z ^ j - 1 = -z ^ (2t)`.
+  -- Multiply by `Λ` and collapse each factor via `(1 - z) * ∑_{j < r} z ^ j - 1 = -z ^ (r)`.
   rw [hS_eq]
   have hdiff :
       Λ * (∑ i ∈ E, Polynomial.C (e i * loc i ^ b) *
-          ∑ j ∈ Finset.range (2 * t), (Polynomial.C (loc i) * Polynomial.X) ^ j) - Ω =
+          ∑ j ∈ Finset.range r, (Polynomial.C (loc i) * Polynomial.X) ^ j) - Ω =
         ∑ i ∈ E, Polynomial.C (e i * loc i ^ b) *
           (∏ k ∈ E.erase i, (1 - Polynomial.C (loc k) * Polynomial.X)) *
           ((1 - Polynomial.C (loc i) * Polynomial.X) *
-            (∑ j ∈ Finset.range (2 * t), (Polynomial.C (loc i) * Polynomial.X) ^ j) - 1) := by
-    unfold Ω bchErrorEvaluator
-    change Λ * _ - (∑ i ∈ E, _) = _
+            (∑ j ∈ Finset.range r, (Polynomial.C (loc i) * Polynomial.X) ^ j) - 1) := by
+    unfold Ω bchEvaluatorOn
     rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
     refine Finset.sum_congr rfl fun i hi => ?_
     have hΛ_split : Λ = (1 - Polynomial.C (loc i) * Polynomial.X) *
         ∏ k ∈ E.erase i, (1 - Polynomial.C (loc k) * Polynomial.X) := by
-      unfold Λ bchErrorLocator
+      unfold Λ bchLocatorOn
       exact (Finset.mul_prod_erase E (fun k => 1 - Polynomial.C (loc k) * Polynomial.X) hi).symm
-    rw [hΛ_split]
+    rw [hΛ_split, bchLocatorOn]
     ring
   rw [hdiff]
   refine Finset.dvd_sum fun i _ => ?_
   have hgeom :
       (1 - Polynomial.C (loc i) * Polynomial.X) *
-        (∑ j ∈ Finset.range (2 * t), (Polynomial.C (loc i) * Polynomial.X) ^ j) - 1 =
-      -(Polynomial.C (loc i) * Polynomial.X) ^ (2 * t) := by
-    have h1 : (1 - Polynomial.C (loc i) * Polynomial.X) *
-        (∑ j ∈ Finset.range (2 * t), (Polynomial.C (loc i) * Polynomial.X) ^ j) =
-        1 - (Polynomial.C (loc i) * Polynomial.X) ^ (2 * t) := by
-      calc (1 - Polynomial.C (loc i) * Polynomial.X) *
-            (∑ j ∈ Finset.range (2 * t), (Polynomial.C (loc i) * Polynomial.X) ^ j)
-          = -((∑ j ∈ Finset.range (2 * t), (Polynomial.C (loc i) * Polynomial.X) ^ j) *
-              (Polynomial.C (loc i) * Polynomial.X - 1)) := by ring
-        _ = -((Polynomial.C (loc i) * Polynomial.X) ^ (2 * t) - 1) := by rw [geom_sum_mul]
-        _ = 1 - (Polynomial.C (loc i) * Polynomial.X) ^ (2 * t) := by ring
-    rw [h1]
-    ring
+        (∑ j ∈ Finset.range r, (Polynomial.C (loc i) * Polynomial.X) ^ j) - 1 =
+      -(Polynomial.C (loc i) * Polynomial.X) ^ r := by
+    rw [mul_neg_geom_sum, sub_sub_cancel_left]
   rw [hgeom, mul_pow]
-  exact dvd_mul_of_dvd_right (dvd_neg.mpr (dvd_mul_left (Polynomial.X ^ (2 * t)) _)) _
+  exact dvd_mul_of_dvd_right (dvd_neg.mpr (dvd_mul_left (Polynomial.X ^ r) _)) _
+
+private theorem bch_key_equation_dvd [DecidableEq F] {n : ℕ}
+    (loc : Fin n → F) (b t : ℕ) {c e : Fin n → F} (hc : IsAlternantBCHWord loc b t c) :
+    Polynomial.X ^ (2 * t) ∣
+      (bchErrorLocator loc e * bchSyndromePoly loc b t (c + e) - bchErrorEvaluator loc b e) :=
+  bch_key_equation_dvd_on loc b (2 * t) (fun j hj => hc ⟨j, hj⟩)
+    (Finset.univ.filter fun i => e i ≠ 0)
+    (fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩)
+
+/-- Reciprocal roots detect precisely the selected positions, even at an erasure
+whose supplied value happens to be correct. -/
+theorem bchLocatorOn_eval_inv_eq_zero_iff {ι : Type*} {loc : ι → F} (hne : ∀ i, loc i ≠ 0)
+    (hinj : Function.Injective loc) (E : Finset ι) (i : ι) :
+    (bchLocatorOn loc E).eval (loc i)⁻¹ = 0 ↔ i ∈ E := by
+  rw [bchLocatorOn, Polynomial.eval_prod, Finset.prod_eq_zero_iff]
+  constructor
+  · rintro ⟨k, hk, h0⟩
+    rw [eval_one_sub_C_mul_X] at h0
+    exact hinj ((mul_inv_eq_one₀ (hne i)).mp (sub_eq_zero.mp h0).symm) ▸ hk
+  · intro hi
+    refine ⟨i, hi, ?_⟩
+    rw [eval_one_sub_C_mul_X, mul_inv_cancel₀ (hne i), sub_self]
 
 private theorem bchErrorLocator_eval_inv_eq_zero_iff [DecidableEq F] {n : ℕ}
     {loc : Fin n → F} (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (hloc_inj : Function.Injective loc)
     (e : Fin n → F) (i : Fin n) :
     (bchErrorLocator loc e).eval (loc i)⁻¹ = 0 ↔ e i ≠ 0 := by
-  unfold bchErrorLocator
-  rw [Polynomial.eval_prod, Finset.prod_eq_zero_iff]
-  constructor
-  · rintro ⟨k, hk, h0⟩
-    rw [eval_one_sub_C_mul_X] at h0
-    have hki : k = i := hloc_inj ((mul_inv_eq_one₀ (hloc_ne i)).mp (sub_eq_zero.mp h0).symm)
-    rw [hki] at hk
-    exact (Finset.mem_filter.mp hk).right
-  · intro hei
-    refine ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hei⟩, ?_⟩
-    rw [eval_one_sub_C_mul_X, mul_inv_cancel₀ (hloc_ne i), sub_self]
+  rw [bchErrorLocator, bchLocatorOn_eval_inv_eq_zero_iff hloc_ne hloc_inj,
+    Finset.mem_filter, and_iff_right (Finset.mem_univ i)]
 
-private theorem bch_forney_formula [DecidableEq F] {n : ℕ}
+private theorem bch_forney_formula {n : ℕ}
     {loc : Fin n → F} (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (hloc_inj : Function.Injective loc)
-    (b : ℕ) (e : Fin n → F) {i : Fin n} (hei : e i ≠ 0) :
-    (bchErrorLocator loc e).derivative.eval (loc i)⁻¹ ≠ 0 ∧
-      e i = -loc i * (loc i ^ b)⁻¹ * (bchErrorEvaluator loc b e).eval (loc i)⁻¹ *
-        ((bchErrorLocator loc e).derivative.eval (loc i)⁻¹)⁻¹ := by
-  set E := Finset.univ.filter fun j : Fin n => e j ≠ 0
-  have hi : i ∈ E := Finset.mem_filter.mpr ⟨Finset.mem_univ i, hei⟩
+    (b : ℕ) (e : Fin n → F) {E : Finset (Fin n)} {i : Fin n} (hi : i ∈ E) :
+    (bchLocatorOn loc E).derivative.eval (loc i)⁻¹ ≠ 0 ∧
+      e i = -loc i * (loc i ^ b)⁻¹ * (bchEvaluatorOn loc b e E).eval (loc i)⁻¹ *
+        ((bchLocatorOn loc E).derivative.eval (loc i)⁻¹)⁻¹ := by
   have hprod_ne := prod_erase_one_sub_loc_inv_ne_zero hloc_ne hloc_inj E i
   have hderiv_eval :
-      (bchErrorLocator loc e).derivative.eval (loc i)⁻¹ =
+      (bchLocatorOn loc E).derivative.eval (loc i)⁻¹ =
         -loc i * ∏ k ∈ E.erase i, (1 - loc k * (loc i)⁻¹) := by
-    have hderiv_eq : (bchErrorLocator loc e).derivative =
+    have hderiv_eq : (bchLocatorOn loc E).derivative =
         ∑ j ∈ E, (1 - Polynomial.C (loc j) * Polynomial.X).derivative *
           ∏ k ∈ E.erase j, (1 - Polynomial.C (loc k) * Polynomial.X) := by
-      unfold bchErrorLocator
+      unfold bchLocatorOn
       rw [Polynomial.derivative_prod_finset]
       exact Finset.sum_congr rfl fun j _ => mul_comm _ _
     rw [hderiv_eq, eval_sum_erase_linear_factors hloc_ne E _ hi]
     simp
-  have hd_ne : (bchErrorLocator loc e).derivative.eval (loc i)⁻¹ ≠ 0 := by
+  have hd_ne : (bchLocatorOn loc E).derivative.eval (loc i)⁻¹ ≠ 0 := by
     rw [hderiv_eval]
     exact mul_ne_zero (neg_ne_zero.mpr (hloc_ne i)) hprod_ne
   refine ⟨hd_ne, ?_⟩
-  rw [bchErrorEvaluator_eval_inv hloc_ne b e hi, hderiv_eval]
+  rw [bchEvaluatorOn_eval_inv hloc_ne b e hi, hderiv_eval]
   set P : F := ∏ k ∈ E.erase i, (1 - loc k * (loc i)⁻¹)
   have hli : loc i ≠ 0 := hloc_ne i
   have hlb : loc i ^ b ≠ 0 := pow_ne_zero b hli
@@ -395,6 +415,32 @@ private theorem bch_forney_formula [DecidableEq F] {n : ℕ}
     _ = -loc i * (loc i ^ b)⁻¹ * (e i * loc i ^ b * P) * -((loc i)⁻¹ * P⁻¹) := by ring
     _ = -loc i * (loc i ^ b)⁻¹ * (e i * loc i ^ b * P) * (-loc i * P)⁻¹ := by
           rw [mul_inv, inv_neg, ← neg_mul]
+
+open Polynomial in
+/-- Forney correction with a locator covering the error support. Every selected root
+has nonzero derivative. With at least as many checks as selected positions, the
+truncated product gives the correct magnitude even at a zero-valued erasure. -/
+theorem forney_formula_of_cover {n b r : ℕ} {loc : Fin n → F} (hne : ∀ i, loc i ≠ 0)
+    (hinj : Function.Injective loc) {w c : Fin n → F}
+    (hc : ∀ j < r, ∑ i, c i * loc i ^ (b + j) = 0)
+    (E : Finset (Fin n)) (cover : ∀ i, w i ≠ c i → i ∈ E) (size : E.card ≤ r)
+    {i : Fin n} (hi : i ∈ E) :
+    let Λ := bchLocatorOn loc E
+    let Ω := (Λ * bchSyndromePrefix loc b r w) %ₘ (X ^ r)
+    Λ.derivative.eval (loc i)⁻¹ ≠ 0 ∧
+      w i - c i = -loc i * (loc i ^ b)⁻¹ * Ω.eval (loc i)⁻¹ * (Λ.derivative.eval (loc i)⁻¹)⁻¹ := by
+  have hk := bch_key_equation_dvd_on loc b r (e := w - c) hc E
+    (fun j hj => cover j (sub_ne_zero.mp hj))
+  rw [add_sub_cancel] at hk
+  have hm := monic_X_pow (R := F) r
+  have hd : (bchEvaluatorOn loc b (w - c) E).degree < (X ^ r : F[X]).degree := by
+    rw [degree_X_pow]
+    rcases bchEvaluatorOn_bound hne b (w - c) E with h | h
+    · rw [h, degree_zero]; exact WithBot.bot_lt_coe _
+    exact degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr (h.trans_le size))
+  dsimp only
+  rw [modByMonic_eq_of_dvd_sub hm hk, (modByMonic_eq_self_iff hm).mpr hd]
+  exact bch_forney_formula hne hinj b (w - c) hi
 
 /-- **Key equation and Forney's formal-derivative formula (1965):** over any field `F` (including
 `CharP F 2`), for distinct nonzero locators `loc`, codeword `c`, and error `e` of weight `≤ t`,
@@ -425,7 +471,8 @@ theorem bch_key_equation_and_forney_formula [DecidableEq F] {n : ℕ}
       isCoprime_bchErrorLocator_bchErrorEvaluator hloc_ne hloc_inj b e,
       bch_key_equation_dvd loc b t hc,
       bchErrorLocator_eval_inv_eq_zero_iff hloc_ne hloc_inj e,
-      fun i hei => bch_forney_formula hloc_ne hloc_inj b e hei⟩
+      fun i hei => bch_forney_formula hloc_ne hloc_inj b e
+        (E := Finset.univ.filter fun j => e j ≠ 0) (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hei⟩)⟩
 
 /-! ### Key-equation scalar uniqueness -/
 
@@ -833,9 +880,9 @@ theorem sugiyamaKeySolve_eq_locator_evaluator [DecidableEq F] {n : ℕ}
         unfold cyclicWordWeight at he
         omega)
     refine Prod.ext ?_ ?_
-    · unfold bchErrorLocator
+    · unfold bchErrorLocator bchLocatorOn
       rw [hE0, Finset.prod_empty]
-    · unfold bchErrorEvaluator
+    · unfold bchErrorEvaluator bchEvaluatorOn
       dsimp only
       rw [hE0, Finset.sum_empty]
 
@@ -912,27 +959,35 @@ private theorem bchErrorLocator_generates_syndrome [DecidableEq F] {n : ℕ}
   rw [hΩ_m, sub_zero] at hkey_m
   exact hkey_m
 
+open Polynomial Finset in
+/-- Connection polynomial in ascending coefficient order. -/
+@[expose] noncomputable def LFSRConfig.connectionPoly (R : LFSRConfig F) : F[X] :=
+  ∑ j ∈ range (R.len + 1), monomial j (R.conn j)
+
+open Polynomial Finset in
+theorem LFSRConfig.coeff_connectionPoly (R : LFSRConfig F) (j : ℕ) :
+    R.connectionPoly.coeff j = R.conn j := by
+  rw [connectionPoly, finsetSum_coeff]
+  simp only [coeff_monomial_apply, sum_ite_eq, mem_range]
+  exact ite_eq_left_iff.mpr fun hj => (R.conn_eq_zero_of_gt j (by omega)).symm
+
 /-- The connection and evaluator polynomials assembled from `R = berlekampMasseyLFSR syn (2 * t)`
 satisfy the key equation `lamR * S ≡ omgR (mod X ^ (2 * t))`. -/
 private theorem bmLFSR_syndrome_solves_key_eq [DecidableEq F]
     (syn : ℕ → F) (t : ℕ) (S : Polynomial F)
     (hS_coeff : ∀ j : ℕ, S.coeff j = if j < 2 * t then syn j else 0) :
     Polynomial.X ^ (2 * t) ∣
-      ((∑ j ∈ Finset.range ((berlekampMasseyLFSR syn (2 * t)).len + 1),
-          Polynomial.monomial j ((berlekampMasseyLFSR syn (2 * t)).conn j)) * S -
+      ((berlekampMasseyLFSR syn (2 * t)).connectionPoly * S -
         ∑ k ∈ Finset.range (berlekampMasseyLFSR syn (2 * t)).len,
           Polynomial.monomial k
             (∑ j ∈ Finset.range (k + 1),
               (berlekampMasseyLFSR syn (2 * t)).conn j * syn (k - j))) := by
   set R := berlekampMasseyLFSR syn (2 * t)
-  set lamR : Polynomial F := ∑ j ∈ Finset.range (R.len + 1), Polynomial.monomial j (R.conn j)
+  set lamR := R.connectionPoly
   set omgFun : ℕ → F := fun k => ∑ j ∈ Finset.range (k + 1), R.conn j * syn (k - j)
   set omgR : Polynomial F := ∑ k ∈ Finset.range R.len, Polynomial.monomial k (omgFun k)
   obtain ⟨_, hBM_gen, _⟩ := berlekampMasseyLFSR_generates_and_minimal syn (2 * t)
-  have hlamR_coeff : ∀ j : ℕ, lamR.coeff j = R.conn j := fun j => by
-    rw [Polynomial.finsetSum_coeff]
-    simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq, Finset.mem_range]
-    exact ite_eq_left_iff.mpr fun hj => (R.conn_eq_zero_of_gt j (by omega)).symm
+  have hlamR_coeff : ∀ j, lamR.coeff j = R.conn j := R.coeff_connectionPoly
   rw [Polynomial.X_pow_dvd_iff]
   intro m hm
   rw [Polynomial.coeff_sub, poly_coeff_mul_eq_sum_range, Polynomial.finsetSum_coeff]
@@ -951,42 +1006,35 @@ private theorem bmLFSR_syndrome_solves_key_eq [DecidableEq F]
     rw [← lfsrDiscrepancy_eq_sum_of_le R syn m m hm_ge]
     exact hBM_gen m hm_ge hm
 
-/-- **Unconditional all-field Berlekamp–Massey–Chien–Forney unique-decoding theorem (1965/1969):**
-over every field `F` (including characteristic `2`) and every starting exponent `b : ℕ`,
-`bmForneyDecode` recovers every codeword `c` corrupted by any error vector `e` of Hamming weight
-`≤ t`. -/
-theorem bmForneyDecode_eq_of_weight_le [DecidableEq F] {n : ℕ}
+/-- From any sequence agreeing with the first `2 * t` syndromes, Berlekamp–Massey
+recovers the exact error count and the error locator as its connection polynomial. The low
+coefficients of the locator–syndrome product give the error evaluator, including when no errors
+occurred. -/
+theorem berlekampMassey_eq_locator_evaluator [DecidableEq F] {n : ℕ}
     (loc : Fin n → F) (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (hloc_inj : Function.Injective loc)
     (b t : ℕ) {c e : Fin n → F} (hc : IsAlternantBCHWord loc b t c)
-    (he : cyclicWordWeight e ≤ t) :
-    bmForneyDecode loc b t (c + e) = c := by
-  -- Phase 1: identify the array-backed syndrome sequence with coefficients of `bchSyndromePoly`.
-  set synArr : Array F :=
-    Array.ofFn (n := 2 * t) fun j => ∑ i : Fin n, (c + e) i * loc i ^ (b + j.val)
-  set syn : ℕ → F := fun j => if h : j < synArr.size then synArr[j] else 0
-  have hsyn_lt : ∀ j : ℕ, j < 2 * t → syn j = ∑ i : Fin n, (c + e) i * loc i ^ (b + j) := by
-    intro j hj
-    have hj_lt : j < synArr.size := by
-      rw [Array.size_ofFn]
-      exact hj
-    dsimp only [syn]
-    rw [dite_eq_left hj_lt]
-    dsimp only [synArr]
-    rw [Array.getElem_ofFn]
+    (he : cyclicWordWeight e ≤ t) {syn : ℕ → F}
+    (hsyn : ∀ j < 2 * t, syn j = ∑ i, (c + e) i * loc i ^ (b + j)) :
+    let R := berlekampMasseyLFSR syn (2 * t)
+    R.len = cyclicWordWeight e ∧
+      R.connectionPoly = bchErrorLocator loc e ∧
+      (∑ k ∈ Finset.range R.len, Polynomial.monomial k
+        (∑ j ∈ Finset.range (k + 1), R.conn j * syn (k - j))) = bchErrorEvaluator loc b e := by
+  dsimp only
   set S : Polynomial F := bchSyndromePoly loc b t (c + e)
   set Λ : Polynomial F := bchErrorLocator loc e
   set Ω : Polynomial F := bchErrorEvaluator loc b e
   set R : LFSRConfig F := berlekampMasseyLFSR syn (2 * t)
-  obtain ⟨hΛ0, hΛdeg, _, _, _, hΛroots, hForney⟩ :=
+  obtain ⟨hΛ0, hΛdeg, _, _, _, _, _⟩ :=
     bch_key_equation_and_forney_formula loc hloc_ne hloc_inj b t hc he
   have hS_coeff : ∀ j : ℕ, S.coeff j = if j < 2 * t then syn j else 0 := fun j => by
-    unfold S bchSyndromePoly
+    unfold S bchSyndromePoly bchSyndromePrefix
     rw [Polynomial.finsetSum_coeff]
     simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq, Finset.mem_range]
     by_cases hj : j < 2 * t
-    · rw [ite_eq_left hj, ite_eq_left hj, hsyn_lt j hj]
+    · rw [ite_eq_left hj, ite_eq_left hj, hsyn j hj]
     · rw [ite_eq_right hj, ite_eq_right hj]
-  -- Phase 2: prove `R` agrees identically with `(Λ, Ω)` via BM optimality + Massey uniqueness.
+  -- Prove `R` agrees identically with `(Λ, Ω)` via BM optimality + Massey uniqueness.
   let Rtrue : LFSRConfig F :=
     { len := cyclicWordWeight e
       conn := fun j => Λ.coeff j
@@ -997,13 +1045,10 @@ theorem bmForneyDecode_eq_of_weight_le [DecidableEq F] {n : ℕ}
     bchErrorLocator_generates_syndrome loc hloc_ne b t hc syn hS_coeff
   obtain ⟨_, _, hBM_min⟩ := berlekampMasseyLFSR_generates_and_minimal syn (2 * t)
   have hR_le : R.len ≤ cyclicWordWeight e := hBM_min Rtrue hRtrue_gen
-  let lamR : Polynomial F := ∑ j ∈ Finset.range (R.len + 1), Polynomial.monomial j (R.conn j)
+  let lamR := R.connectionPoly
   let omgFun : ℕ → F := fun k => ∑ j ∈ Finset.range (k + 1), R.conn j * syn (k - j)
   let omgR : Polynomial F := ∑ k ∈ Finset.range R.len, Polynomial.monomial k (omgFun k)
-  have hlamR_coeff : ∀ j : ℕ, lamR.coeff j = R.conn j := fun j => by
-    rw [Polynomial.finsetSum_coeff]
-    simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq, Finset.mem_range]
-    exact ite_eq_left_iff.mpr fun hj => (R.conn_eq_zero_of_gt j (by omega)).symm
+  have hlamR_coeff : ∀ j, lamR.coeff j = R.conn j := R.coeff_connectionPoly
   have hlamR_key : Polynomial.X ^ (2 * t) ∣ (lamR * S - omgR) :=
     bmLFSR_syndrome_solves_key_eq syn t S hS_coeff
   have hlamR_ne : lamR ≠ 0 := fun h0 => by
@@ -1033,11 +1078,42 @@ theorem bmForneyDecode_eq_of_weight_le [DecidableEq F] {n : ℕ}
   have hlamR_eq : lamR = Λ := by
     ext j
     rw [hlamR_coeff j, hconn_eq j]
-  have homgR_eq : omgR = Ω := by
-    have hcross := hcrossData.cross_mul_eq
-    rw [hlamR_eq] at hcross
-    exact mul_left_cancel₀ hcrossData.locator_ne_zero hcross
-  -- Phase 3: match the array-backed Chien/Forney evaluations against `Λ`, `Ω`, and `Λ'`.
+  refine ⟨hR_len_eq, hlamR_eq, ?_⟩
+  have hcross := hcrossData.cross_mul_eq
+  rw [hlamR_eq] at hcross
+  exact mul_left_cancel₀ hcrossData.locator_ne_zero hcross
+
+/-- **Unconditional all-field Berlekamp–Massey–Chien–Forney unique-decoding theorem (1965/1969):**
+over every field `F` (including characteristic `2`) and every starting exponent `b : ℕ`,
+`bmForneyDecode` recovers every codeword `c` corrupted by any error vector `e` of Hamming weight
+`≤ t`. -/
+theorem bmForneyDecode_eq_of_weight_le [DecidableEq F] {n : ℕ}
+    (loc : Fin n → F) (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (hloc_inj : Function.Injective loc)
+    (b t : ℕ) {c e : Fin n → F} (hc : IsAlternantBCHWord loc b t c)
+    (he : cyclicWordWeight e ≤ t) :
+    bmForneyDecode loc b t (c + e) = c := by
+  set synArr : Array F :=
+    Array.ofFn (n := 2 * t) fun j => ∑ i : Fin n, (c + e) i * loc i ^ (b + j.val)
+  set syn : ℕ → F := fun j => if h : j < synArr.size then synArr[j] else 0
+  have hsyn_lt : ∀ j : ℕ, j < 2 * t → syn j = ∑ i : Fin n, (c + e) i * loc i ^ (b + j) := by
+    intro j hj
+    have hj_lt : j < synArr.size := by
+      rw [Array.size_ofFn]
+      exact hj
+    dsimp only [syn]
+    rw [dite_eq_left hj_lt]
+    dsimp only [synArr]
+    rw [Array.getElem_ofFn]
+  let R := berlekampMasseyLFSR syn (2 * t)
+  let Λ := bchErrorLocator loc e
+  let Ω := bchErrorEvaluator loc b e
+  obtain ⟨_, hlamR_eq, homgR_eq⟩ :=
+    berlekampMassey_eq_locator_evaluator loc hloc_ne hloc_inj b t hc he (syn := syn)
+      hsyn_lt
+  obtain ⟨_, _, _, _, _, hΛroots, hForney⟩ :=
+    bch_key_equation_and_forney_formula loc hloc_ne hloc_inj b t hc he
+  change (∑ j ∈ Finset.range (R.len + 1), Polynomial.monomial j (R.conn j)) = Λ at hlamR_eq
+  -- Match the array-backed Chien/Forney evaluations against `Λ`, `Ω`, and `Λ'`.
   set omgArr : Array F := Array.ofFn (n := R.len) fun k =>
     ∑ j ∈ Finset.range (k.val + 1), R.conn j * syn (k.val - j)
   ext i
@@ -1051,14 +1127,13 @@ theorem bmForneyDecode_eq_of_weight_le [DecidableEq F] {n : ℕ}
     else (c + e) i) = c i
   have hlamVal : (∑ j ∈ Finset.range (R.len + 1), R.conn j * (loc i)⁻¹ ^ j) = Λ.eval (loc i)⁻¹ := by
     rw [← hlamR_eq]
-    dsimp only [lamR]
     rw [Polynomial.eval_finsetSum]
     exact Finset.sum_congr rfl fun j _ => Polynomial.eval_monomial.symm
   have homgVal :
       (∑ k ∈ Finset.range R.len,
         (if h : k < omgArr.size then omgArr[k] else 0) * (loc i)⁻¹ ^ k) = Ω.eval (loc i)⁻¹ := by
+    unfold Ω
     rw [← homgR_eq]
-    dsimp only [omgR]
     rw [Polynomial.eval_finsetSum]
     refine Finset.sum_congr rfl fun k hk => ?_
     have hk_lt : k < omgArr.size := by
@@ -1072,7 +1147,6 @@ theorem bmForneyDecode_eq_of_weight_le [DecidableEq F] {n : ℕ}
       (∑ k ∈ Finset.range R.len, ((k + 1 : ℕ) : F) * R.conn (k + 1) * (loc i)⁻¹ ^ k) =
         Λ.derivative.eval (loc i)⁻¹ := by
     rw [← hlamR_eq]
-    dsimp only [lamR]
     rw [Polynomial.derivative_sum, Polynomial.eval_finsetSum, Finset.sum_range_succ']
     have h0 : (Polynomial.monomial 0 (R.conn 0)).derivative.eval (loc i)⁻¹ = 0 := by
       simp

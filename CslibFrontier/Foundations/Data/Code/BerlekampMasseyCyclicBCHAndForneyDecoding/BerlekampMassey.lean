@@ -333,6 +333,16 @@ private structure BMInv (s : ℕ → F) (m : ℕ) (st : BMState F) : Prop where
   noJump : st.hadJump = false → BMNoJumpInv s m st
   hasJump : st.hadJump = true → BMHasJumpInv s m st
 
+private theorem BMInv.length_balance {s : ℕ → F} {m : ℕ} {st : BMState F} (h : BMInv s m st) :
+    st.cur.len + st.prev.len + st.shift = m + 1 := by
+  cases hj : st.hadJump
+  · have h0 := h.noJump hj
+    rw [h0.cur_len_zero, h0.prev_len_zero, h0.shift_eq, zero_add, zero_add]
+  · have h1 := h.hasJump hj
+    rw [h1.len_sum]
+    have := h1.shift_le
+    omega
+
 private theorem BMHasJumpInv.step_shift {s : ℕ → F} {m : ℕ} {st st' : BMState F}
     (h : BMHasJumpInv s m st) (hlen : st'.cur.len = st.cur.len)
     (hprev : st'.prev = st.prev) (hsh : st'.shift = st.shift + 1)
@@ -386,18 +396,9 @@ private theorem bmStep_nonzero_inv [DecidableEq F] {s : ℕ → F} {m : ℕ} {st
   rw [ite_eq_right hd]
   -- Verify that `nextCfg` accommodates the shifted previous LFSR and cancels the discrepancy.
   have hprev_le : st.prev.len + st.shift ≤ newLen := by
-    cases hbj : st.hadJump
-    · have h := ih.noJump hbj
-      have hnew : newLen = m + 1 := by simp [newLen, h.cur_len_zero]
-      have hprev0 := h.prev_len_zero
-      have hsh := h.shift_eq
-      omega
-    · have h := ih.hasJump hbj
-      have hle : m + 1 - st.cur.len ≤ newLen := le_max_right _ _
-      have hlen_le := ih.len_le
-      have hsh := h.shift_le
-      have hsum := h.len_sum
-      omega
+    have := ih.length_balance
+    have : m + 1 - st.cur.len ≤ newLen := le_max_right _ _
+    omega
   have hnext_disc : ∀ k : ℕ,
       lfsrDiscrepancy nextCfg s k =
         lfsrDiscrepancy st.cur s k - scale * lfsrDiscrepancy st.prev s (k - st.shift) := by
@@ -489,6 +490,13 @@ private theorem berlekampMasseyRun_inv [DecidableEq F] (s : ℕ → F) :
       by_cases hd : lfsrDiscrepancy (berlekampMasseyRun s m).cur s m = 0
       · exact bmStep_zero_inv ih hd
       · exact bmStep_nonzero_inv ih hd
+
+/-- The current length and the shifted reference length always sum to the prefix
+length plus one. This controls the support of the next connection update. -/
+theorem berlekampMasseyRun_length_balance [DecidableEq F] (s : ℕ → F) (m : ℕ) :
+    let st := berlekampMasseyRun s m
+    st.cur.len + st.prev.len + st.shift = m + 1 :=
+  (berlekampMasseyRun_inv s m).length_balance
 
 /-- **Berlekamp–Massey optimality theorem (1968/1969):** `berlekampMasseyLFSR s N`
 generates `(s 0, …, s (N - 1))`, has length `≤ N`, and minimizes length among all LFSRs generating
