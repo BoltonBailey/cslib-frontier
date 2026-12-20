@@ -75,4 +75,17 @@ theorem meanWidth_eq_dist_of_subset_segment {V : Finset (EuclideanSpace ℝ (Fin
     zero_add, integral_max_inner_zero, dist_eq_norm]
   field_simp
 
+/-- The Gaussian mean width of a pair of points is their distance. -/
+theorem meanWidth_pair (a b : EuclideanSpace ℝ (Fin k)) : meanWidth {a, b} = dist a b := by
+  apply meanWidth_eq_dist_of_subset_segment (mem_insert_self ..) (mem_insert_of_mem
+    (mem_singleton_self b))
+  intro x hx
+  rcases mem_insert.mp hx with rfl | h
+  · exact left_mem_segment ..
+  · exact (mem_singleton.mp h) ▸ right_mem_segment ..
+
+/-- A singleton has zero Gaussian mean width. -/
+theorem meanWidth_singleton (a : EuclideanSpace ℝ (Fin k)) : meanWidth {a} = 0 := by
+  simpa using meanWidth_pair a a
+
 end Cslib.DiagonalRate
