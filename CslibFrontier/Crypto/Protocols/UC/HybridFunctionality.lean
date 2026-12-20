@@ -24,7 +24,8 @@ Closing `F` with a closed resource machine `R κ C : Machine OracleSpec.empty G`
 
 ## Model and scope
 
-* **Library construction (no cited definition).** In the interactive Turing machine model of
+* **Original library infrastructure (no cited definition or result).** All definitions and results
+  in this module are original to this library. In the interactive Turing machine model of
   [Canetti2020], Section 3.1.2 (JACM p. 28:23), the external-write instruction lets an ITI
   write to a tape of another ITI, subject to the control function, which determines which
   external-write instructions are allowed; `HybridFunctionality` restricts outgoing calls to
@@ -83,10 +84,10 @@ namespace Cslib.Crypto.Protocols.UC
 
 open scoped NNReal
 
-/-- Library construction (no cited definition): an `n`-party ideal functionality with a private
-outgoing call port `G` in this library's call-and-return reading, where `onInput` and `onBackdoor`
-may call `G` and wait for the answer. The general mechanism in [Canetti2020], Section 3.1.2
-(JACM p. 28:23), is the external-write instruction, restricted here to call-and-return. -/
+/-- An `n`-party ideal functionality with a private outgoing call port `G` in this library's
+call-and-return reading, where `onInput` and `onBackdoor` may call `G` and wait for the answer. The
+general mechanism in [Canetti2020], Section 3.1.2 (JACM p. 28:23), is the external-write
+instruction, restricted here to call-and-return. -/
 structure HybridFunctionality (n : ℕ) (In Out BackQ BackR : Type) {ιG : Type} (G : ιG → Type) :
     Type 1 where
   /-- The private state. -/
@@ -101,9 +102,8 @@ structure HybridFunctionality (n : ℕ) (In Out BackQ BackR : Type) {ιG : Type}
 
 variable {n : ℕ} {In Out BackQ BackR AdvQ AdvR : Type} {ιG : Type} {G : ιG → Type}
 
-/-- Library construction (no cited result): the interactive machine of `F` for security parameter
-`κ` and corrupted parties `C`: party inputs go to `onInput`, the network port is the backdoor, and
-resource calls go out on `G`. -/
+/-- The interactive machine of `F` for security parameter `κ` and corrupted parties `C`: party
+inputs go to `onInput`, the network port is the backdoor, and resource calls go out on `G`. -/
 @[expose] def HybridFunctionality.toMachine (F : HybridFunctionality n In Out BackQ BackR G)
     (κ : ℕ) (C : Finset (Fin n)) : Machine G (protocolSpec n In Out BackQ BackR) where
   State := F.State
@@ -112,17 +112,16 @@ resource calls go out on `G`. -/
     | .inl (i, x) => F.onInput i x
     | .inr q => F.onBackdoor q
 
-/-- Library construction (no cited result): `F` with its resource calls answered by `R`, a private
-resource indexed by `(κ, C)` with no direct raw resource port for the environment or the
-adversary; all resource calls are mediated by `F`, either through a permitted (including
-corrupted) party activation via `onInput` or through `onBackdoor`. Because `close` uses
-`Machine.comp`, `R κ C` is initialized before `F.init κ C`. -/
+/-- `F` with its resource calls answered by `R`, a private resource indexed by `(κ, C)` with no
+direct raw resource port for the environment or the adversary; all resource calls are mediated by
+`F`, either through a permitted (including corrupted) party activation via `onInput` or through
+`onBackdoor`. Because `close` uses `Machine.comp`, `R κ C` is initialized before `F.init κ C`. -/
 @[expose] def HybridFunctionality.close (F : HybridFunctionality n In Out BackQ BackR G)
     (R : ℕ → Finset (Fin n) → Machine OracleSpec.empty G) : Protocol n In Out BackQ BackR :=
   fun κ C => (F.toMachine κ C).comp (R κ C)
 
-/-- Library construction (no cited result): an ideal functionality viewed as a hybrid functionality
-over the empty resource interface `OracleSpec.empty`. -/
+/-- An ideal functionality viewed as a hybrid functionality over the empty resource interface
+`OracleSpec.empty`. -/
 @[expose] def IdealFunctionality.toHybrid (F : IdealFunctionality n In Out BackQ BackR) :
     HybridFunctionality n In Out BackQ BackR OracleSpec.empty where
   State := F.State
@@ -130,15 +129,15 @@ over the empty resource interface `OracleSpec.empty`. -/
   onInput i x s := ProbOracleComp.sample ((F.onInput i x).run s)
   onBackdoor q s := ProbOracleComp.sample ((F.onBackdoor q).run s)
 
-/-- Library infrastructure (no cited result): converting an ideal functionality to a hybrid
-functionality and then to a machine recovers `IdealFunctionality.toProtocol`. -/
+/-- Converting an ideal functionality to a hybrid functionality and then to a machine recovers
+`IdealFunctionality.toProtocol`. -/
 @[simp] theorem IdealFunctionality.toHybrid_toMachine (F : IdealFunctionality n In Out BackQ BackR)
     (κ : ℕ) (C : Finset (Fin n)) : F.toHybrid.toMachine κ C = F.toProtocol κ C :=
   rfl
 
-/-- Library infrastructure (no cited result), in this library's call-bounded port model (budgets
-bound oracle call counts only; computational polynomial time is open in #11047): closing a bounded
-hybrid functionality with a bounded resource gives a bounded protocol. -/
+/-- Closing a bounded hybrid functionality with a bounded resource gives a bounded protocol, in this
+library's call-bounded port model (budgets bound oracle call counts only; computational polynomial
+time is open in #11047). -/
 theorem HybridFunctionality.close_polyBounded {F : HybridFunctionality n In Out BackQ BackR G}
     {R : ℕ → Finset (Fin n) → Machine OracleSpec.empty G} {p q : Polynomial ℕ}
     (hF : ∀ κ C, (F.toMachine κ C).IsBounded (p.eval κ))
@@ -147,10 +146,9 @@ theorem HybridFunctionality.close_polyBounded {F : HybridFunctionality n In Out 
   simpa only [close, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one] using
     (hF κ C).comp (hR κ C)
 
-/-- Library infrastructure (no cited result): running the UC execution of `F.close R` is, as an
-exact equation of programs, running the private resource `R κ C` against the program that links
-`absorbAdversary C A Z κ z` with the corruption-routed machine `routeCorrupt C (F.toMachine κ C)`.
--/
+/-- Running the UC execution of `F.close R` is, as an exact equation of programs, running the
+private resource `R κ C` against the program that links `absorbAdversary C A Z κ z` with the
+corruption-routed machine `routeCorrupt C (F.toMachine κ C)`. -/
 theorem HybridFunctionality.exec_close (F : HybridFunctionality n In Out BackQ BackR G)
     (R : ℕ → Finset (Fin n) → Machine OracleSpec.empty G)
     (A : ExecAdversary n In Out BackQ BackR AdvQ AdvR) (C : Finset (Fin n))
@@ -160,10 +158,10 @@ theorem HybridFunctionality.exec_close (F : HybridFunctionality n In Out BackQ B
         ((routeCorrupt C (F.toMachine κ C)).link (absorbAdversary C A Z κ z)) := by
   simp only [exec, execMachine, close, corruptRouter_comp, Machine.run_comp, absorbAdversary]
 
-/-- Library infrastructure (no cited result): swapping the private resource of a hybrid
-functionality is a state-separating reduction. The environment's advantage between `F.close R` and
-`F.close R'` (with the same adversary) equals the `SSP.advantage` between the two resources for the
-program that links `absorbAdversary C A Z κ z` with `routeCorrupt C (F.toMachine κ C)`. -/
+/-- Swapping the private resource of a hybrid functionality is a state-separating reduction. The
+environment's advantage between `F.close R` and `F.close R'` (with the same adversary) equals the
+`SSP.advantage` between the two resources for the program that links `absorbAdversary C A Z κ z`
+with `routeCorrupt C (F.toMachine κ C)`. -/
 theorem HybridFunctionality.advantage_close (F : HybridFunctionality n In Out BackQ BackR G)
     (R R' : ℕ → Finset (Fin n) → Machine OracleSpec.empty G)
     (A : ExecAdversary n In Out BackQ BackR AdvQ AdvR) (C : Finset (Fin n))
@@ -176,9 +174,9 @@ theorem HybridFunctionality.advantage_close (F : HybridFunctionality n In Out Ba
   exact (SSP.advantage_comp (Z κ z) (liftAdversary (A κ C)) _ _).trans
     (SSP.advantage_comp _ (routeCorrupt C (F.toMachine κ C)) _ _)
 
-/-- Library infrastructure (no cited result), in this library's call-bounded port model (budgets
-bound oracle call counts only; computational polynomial time is open in #11047): call budget for
-the resource-swap reduction program in `HybridFunctionality.advantage_close`. -/
+/-- Call budget for the resource-swap reduction program in `HybridFunctionality.advantage_close`, in
+this library's call-bounded port model (budgets bound oracle call counts only; computational
+polynomial time is open in #11047). -/
 theorem HybridFunctionality.isQueryBounded_closeReduction
     {F : HybridFunctionality n In Out BackQ BackR G}
     {A : ExecAdversary n In Out BackQ BackR AdvQ AdvR}

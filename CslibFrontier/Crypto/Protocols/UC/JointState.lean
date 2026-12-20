@@ -29,7 +29,9 @@ Composition with Joint State) of [CanettiRabin2003] (CRYPTO 2003, LNCS 2729: §3
 "The Composition Operation"; §3, "The Multi-session Extension of an Ideal Functionality"; Theorem 1;
 and the proof of Theorem 1, definition of `π̃`), adapted to a fixed finite session count `m`, static
 corruptions, pull-only execution, and this library's call-bounded statistical model (see
-`Cslib.Crypto.Protocols.UC.Emulates` for the call-budget model vs. PPT ITMs).
+`Cslib.Crypto.Protocols.UC.Emulates` for the call-budget model vs. PPT ITMs). The supporting
+translation helpers, demux/mux adversaries, and call-budget lemmas in this module are original
+library infrastructure.
 
 The generic lazy-vs-eager parallel-package initialization theorem (`SSP.parFinLazy`,
 `SSP.run_parFinLazy_eq_parFin`) lives separately in `CslibFrontier.Crypto.Protocols.SSP.ParFinLazy`
@@ -342,8 +344,7 @@ theorem toJoint_isBounded_at {ρ : MultiHybridProtocol m n In Out NetQ NetR SubI
     (hρ : ∀ C, (ρ κ C).IsBounded qρ) : ∀ C, (ρ.toJoint κ C).IsBounded qρ := fun C =>
   ⟨(hρ C).1, fun q s => .interpret (by rintro (_ | _) <;> exact .query _) ((hρ C).2 q s)⟩
 
-/-- Library infrastructure (no cited result): relabelling `ρ` via `toJoint` preserves its
-polynomial call budget `pρ` unchanged. -/
+/-- Relabelling `ρ` via `toJoint` preserves its polynomial call budget `pρ` unchanged. -/
 theorem toJoint_polyBounded {ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
     {pρ : Polynomial ℕ} (hρ : ρ.PolyBounded pρ) : (ρ.toJoint).PolyBounded pρ := fun κ =>
   toJoint_isBounded_at (hρ κ)
@@ -354,9 +355,9 @@ section DemuxMuxDefs
 
 variable {m n : ℕ} {In NetQ SubIn BackQ : Type}
 
-/-- Library construction (no cited definition): translate a network query of the `F̂`-hybrid
-execution (`compose ρ.toJoint F̂`) to the corresponding network query of the `m`-session execution
-(`composeMulti ρ F.toProtocol`), keeping replies identical. -/
+/-- Translate a network query of the `F̂`-hybrid execution (`compose ρ.toJoint F̂`) to the
+corresponding network query of the `m`-session execution (`composeMulti ρ F.toProtocol`), keeping
+replies identical. -/
 @[expose] def demuxNetQuery :
     RoutedNetQ n In (NetQ ⊕ RoutedNetQ n (SubSessionInput (Fin m) SubIn)
       (SubSessionBackdoor (Fin m) BackQ)) →
@@ -366,9 +367,8 @@ execution (`compose ρ.toJoint F̂`) to the corresponding network query of the `
   | .inr (.inr (.inl (i, req))) => .inr (.sub req.ssid (.inl (i, req.input)))
   | .inr (.inr (.inr req)) => .inr (.sub req.ssid (.inr req.query))
 
-/-- Library construction (no cited definition): inverse network query translation from the
-`m`-session interface (`composeMulti ρ F.toProtocol`) to the `F̂`-hybrid interface
-(`compose ρ.toJoint F̂`). -/
+/-- Inverse network query translation from the `m`-session interface (`composeMulti ρ F.toProtocol`)
+to the `F̂`-hybrid interface (`compose ρ.toJoint F̂`). -/
 @[expose] def muxNetQuery :
     RoutedNetQ n In (MultiNetQ m NetQ (RoutedNetQ n SubIn BackQ)) →
       RoutedNetQ n In (NetQ ⊕ RoutedNetQ n (SubSessionInput (Fin m) SubIn)
@@ -406,10 +406,9 @@ private theorem isBounded_mapNetMachine {NQ₁ NQ₂ R AdvQ AdvR : Type} (f : NQ
     (mapNetMachine f A).IsBounded t :=
   ⟨h.1, fun q s => .interpret (by rintro (_ | _) <;> exact .query _) (h.2 q s)⟩
 
-/-- Library construction (no cited result): explicit demultiplexing adversary for
-`compose ρ.toJoint (F.multiSession (Fin m)).toProtocol` running against
-`composeMulti ρ F.toProtocol` ([CanettiRabin2003], §3, "The Composition Operation", and the proof
-of Theorem 1). -/
+/-- Explicit demultiplexing adversary for `compose ρ.toJoint (F.multiSession (Fin m)).toProtocol`
+running against `composeMulti ρ F.toProtocol` ([CanettiRabin2003], §3, "The Composition Operation",
+and the proof of Theorem 1). -/
 def jointDemux {m n : ℕ} {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type}
     (A : ExecAdversary n In Out
       (NetQ ⊕ RoutedNetQ n (SubSessionInput (Fin m) SubIn) (SubSessionBackdoor (Fin m) BackQ))
@@ -418,9 +417,8 @@ def jointDemux {m n : ℕ} {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR 
       (NetR ⊕ RoutedNetR SubOut BackR) AdvQ AdvR :=
   fun κ C => mapNetMachine demuxNetQuery (A κ C)
 
-/-- Library construction (no cited result): explicit multiplexing adversary in the reverse
-direction, mapping `composeMulti ρ F.toProtocol` queries to
-`compose ρ.toJoint (F.multiSession (Fin m)).toProtocol`. -/
+/-- Explicit multiplexing adversary in the reverse direction, mapping `composeMulti ρ F.toProtocol`
+queries to `compose ρ.toJoint (F.multiSession (Fin m)).toProtocol`. -/
 def jointMux {m n : ℕ} {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type}
     (A : ExecAdversary n In Out (MultiNetQ m NetQ (RoutedNetQ n SubIn BackQ))
       (NetR ⊕ RoutedNetR SubOut BackR) AdvQ AdvR) :
@@ -429,8 +427,7 @@ def jointMux {m n : ℕ} {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : 
       (NetR ⊕ RoutedNetR SubOut BackR) AdvQ AdvR :=
   fun κ C => mapNetMachine muxNetQuery (A κ C)
 
-/-- Library infrastructure (no cited result): `jointDemux A` preserves `A`'s pointwise-at-`κ`
-call budget `qA`. -/
+/-- `jointDemux A` preserves `A`'s pointwise-at-`κ` call budget `qA`. -/
 theorem jointDemux_isBounded_at {m n κ qA : ℕ}
     {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type}
     {A : ExecAdversary n In Out
@@ -440,8 +437,7 @@ theorem jointDemux_isBounded_at {m n κ qA : ℕ}
     ∀ C, ((jointDemux A) κ C).IsBounded qA :=
   fun C => isBounded_mapNetMachine demuxNetQuery (hA C)
 
-/-- Library infrastructure (no cited result): `jointMux A` preserves `A`'s pointwise-at-`κ` call
-budget `qA`. -/
+/-- `jointMux A` preserves `A`'s pointwise-at-`κ` call budget `qA`. -/
 theorem jointMux_isBounded_at {m n κ qA : ℕ}
     {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type}
     {A : ExecAdversary n In Out (MultiNetQ m NetQ (RoutedNetQ n SubIn BackQ))
@@ -450,8 +446,7 @@ theorem jointMux_isBounded_at {m n κ qA : ℕ}
     ∀ C, ((jointMux A) κ C).IsBounded qA :=
   fun C => isBounded_mapNetMachine muxNetQuery (hA C)
 
-/-- Library infrastructure (no cited result): `jointDemux A` preserves `A`'s polynomial call budget
-`pA`. -/
+/-- `jointDemux A` preserves `A`'s polynomial call budget `pA`. -/
 theorem jointDemux_polyBounded {m n : ℕ}
     {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type}
     {A : ExecAdversary n In Out
@@ -460,8 +455,7 @@ theorem jointDemux_polyBounded {m n : ℕ}
     {pA : Polynomial ℕ} (hA : A.PolyBounded pA) : (jointDemux A).PolyBounded pA :=
   fun κ C => isBounded_mapNetMachine demuxNetQuery (hA κ C)
 
-/-- Library infrastructure (no cited result): `jointMux A` preserves `A`'s polynomial call budget
-`pA`. -/
+/-- `jointMux A` preserves `A`'s polynomial call budget `pA`. -/
 theorem jointMux_polyBounded {m n : ℕ}
     {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type}
     {A : ExecAdversary n In Out (MultiNetQ m NetQ (RoutedNetQ n SubIn BackQ))

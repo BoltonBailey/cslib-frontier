@@ -16,7 +16,8 @@ import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 Generic one-step routing, deterministic `corruptRouter` step equations, sequential network-call
 batching (`queryNetAll`), and closed-evaluation wiring lemmas for composed UC protocols
-(`corruptRouter C (compose ρ σ κ C)`).
+(`corruptRouter C (compose ρ σ κ C)`). All definitions and lemmas in this module are original
+library infrastructure (no cited definition or result).
 
 ## Main definitions
 
@@ -94,8 +95,8 @@ party is refused, and a backdoor query runs the backdoor step. A protocol that k
     RoutedNetQ n In BackQ → StateT G.State ProbComp (RoutedNetR Out BackR) :=
   routeNet C G.onInput G.onBackdoor
 
-/-- Library infrastructure (no cited result): the routed step of a functionality is the network
-port of its ideal protocol behind `corruptRouter`, as a private sample of the caller. -/
+/-- The routed step of a functionality is the network port of its ideal protocol behind
+`corruptRouter`, as a private sample of the caller. -/
 theorem IdealFunctionality.routedStep_eq_corruptRouter {n : ℕ} {In Out BackQ BackR : Type}
     (G : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
     (q : RoutedNetQ n In BackQ) (s : G.State) :
@@ -110,8 +111,8 @@ theorem IdealFunctionality.routedStep_eq_corruptRouter {n : ℕ} {In Out BackQ B
       rfl
   · uc_norm [corruptRouter_handle_inr_inr, IdealFunctionality.routedStep, routeNet]
 
-/-- Library infrastructure (no cited result): if the handlers of a functionality return the step
-functions `onIn` and `onBack`, its routed step returns `routedPure`. -/
+/-- If the handlers of a functionality return the step functions `onIn` and `onBack`, its routed
+step returns `routedPure`. -/
 theorem IdealFunctionality.routedStep_run_pure {n : ℕ} {In Out BackQ BackR : Type}
     (G : IdealFunctionality n In Out BackQ BackR) (C : Finset (Fin n))
     {onIn : Fin n → In → G.State → Option Out × G.State}
@@ -131,8 +132,8 @@ theorem IdealFunctionality.routedStep_run_pure {n : ℕ} {In Out BackQ BackR : T
     rw [StateT.run_map, hBack, map_pure]
     rfl
 
-/-- Library infrastructure (no cited result): a party activation of a deterministic functionality
-behind `corruptRouter` runs `onIn` only for honest parties. -/
+/-- A party activation of a deterministic functionality behind `corruptRouter` runs `onIn` only for
+honest parties. -/
 theorem IdealFunctionality.corruptRouter_handle_inl_run_pure {n : ℕ} {In Out BackQ BackR : Type}
     (G : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
     {onIn : Fin n → In → G.State → Option Out × G.State}
@@ -150,8 +151,8 @@ theorem IdealFunctionality.corruptRouter_handle_inl_run_pure {n : ℕ} {In Out B
     rw [hIn]
     rfl
 
-/-- Library infrastructure (no cited result): any network activation of a deterministic
-functionality behind `corruptRouter` evaluates to `routedPure`. -/
+/-- Any network activation of a deterministic functionality behind `corruptRouter` evaluates to
+`routedPure`. -/
 theorem IdealFunctionality.corruptRouter_handle_inr_run_pure {n : ℕ} {In Out BackQ BackR : Type}
     (G : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
     {onIn : Fin n → In → G.State → Option Out × G.State}
@@ -170,16 +171,15 @@ theorem IdealFunctionality.corruptRouter_handle_inr_run_pure {n : ℕ} {In Out B
 @[expose] def queryNetAll {Q R : Type} (qs : List Q) : ProbOracleComp (netSpec Q R) Unit :=
   qs.foldlM (fun _ q => (fun _ => ()) <$> queryNet q) ()
 
-/-- Library infrastructure (no cited result): `queryNetAll` over `qs₁ ++ qs₂` sequences
-`queryNetAll qs₁` and `queryNetAll qs₂`. -/
+/-- `queryNetAll` over `qs₁ ++ qs₂` sequences `queryNetAll qs₁` and `queryNetAll qs₂`. -/
 theorem queryNetAll_append {Q R : Type} (qs₁ qs₂ : List Q) :
     queryNetAll (R := R) (qs₁ ++ qs₂) =
       (queryNetAll (R := R) qs₁ >>= fun _ => queryNetAll (R := R) qs₂) := by
   dsimp only [queryNetAll]
   rw [List.foldlM_append]
 
-/-- Library infrastructure (no cited result): a mapped network call against a machine whose
-network activation `(R.handle (.inr q)).run s` returns `pure res` maps `g` over `res.1`. -/
+/-- A mapped network call against a machine whose network activation `(R.handle (.inr q)).run s`
+returns `pure res` maps `g` over `res.1`. -/
 theorem runFrom_liftNet_queryNet_map_pure {n : ℕ} {In Out NetQ NetR β : Type}
     (R : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     (g : NetR → β) (q : NetQ) (s : R.State) (res : NetR × R.State)
@@ -190,8 +190,8 @@ theorem runFrom_liftNet_queryNet_map_pure {n : ℕ} {In Out NetQ NetR β : Type}
     Machine.runFrom_query, hstep]
   rfl
 
-/-- Library infrastructure (no cited result): running `queryNetAll qs` against a deterministic
-protocol-port machine folds `(step q s).2` over `qs`. -/
+/-- Running `queryNetAll qs` against a deterministic protocol-port machine folds `(step q s).2` over
+`qs`. -/
 theorem runFrom_liftNet_queryNetAll {n : ℕ} {In Out NetQ NetR : Type}
     (R : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     (step : NetQ → R.State → NetR × R.State)
@@ -207,7 +207,7 @@ theorem runFrom_liftNet_queryNetAll {n : ℕ} {In Out NetQ NetR : Type}
       (runFrom_liftNet_queryNet_map_pure R (fun _ => ()) q s (step q s) (hstep q s))).trans
       (ih _)
 
-/-- Library infrastructure (no cited result): `queryNetAll qs` makes at most `qs.length` calls. -/
+/-- `queryNetAll qs` makes at most `qs.length` calls. -/
 theorem isQueryBounded_queryNetAll {Q R : Type} (qs : List Q) :
     (queryNetAll (R := R) qs).IsQueryBounded qs.length := by
   have hf : ∀ (_ : Unit) (q : Q),
@@ -233,9 +233,8 @@ theorem closeEval_toProtocol_inr (F : IdealFunctionality n In Out NetQ NetR) (κ
       ((F.onBackdoor q).run s).eval :=
   Machine.closeEval_sample ((F.onBackdoor q).run s)
 
-/-- Library infrastructure (no cited result): if a party-port program prefix `p` evaluates
-purely to `(a, s')` against a protocol-interface machine `R`, then `liftParty (p >>= k)`
-continues from `s'` with `k a`. -/
+/-- If a party-port program prefix `p` evaluates purely to `(a, s')` against a protocol-interface
+machine `R`, then `liftParty (p >>= k)` continues from `s'` with `k a`. -/
 theorem runFrom_liftParty_bind_of_pure {n : ℕ} {In Out NetQ NetR α β : Type}
     (R : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     {p : ProbOracleComp (partySpec n In Out) α}
