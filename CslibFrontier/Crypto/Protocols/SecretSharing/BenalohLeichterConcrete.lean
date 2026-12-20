@@ -13,7 +13,6 @@ public import CslibFrontier.Languages.Probabilistic.QueriesWith
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
@@ -142,105 +141,62 @@ path. -/
 theorem isQueryBounded_sampleRandomness (G : Type) [Fintype G] [Nonempty G] :
     ∀ F : PosFormula n, (sampleRandomness G F).IsQueryBounded F.numAnd
   | .var _ => OracleComp.IsCostBounded.pure PUnit.unit 0
-  | .and L R => by
-      have hg : (ProbComp.uniform G).IsQueryBounded 1 :=
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
-      have hL := isQueryBounded_sampleRandomness G L
-      have hR := isQueryBounded_sampleRandomness G R
-      refine (hg.bind fun _ => hL.bind fun _ =>
-        hR.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
-      rw [PosFormula.numAnd_and]
-      omega
-  | .or L R => by
-      have hL := isQueryBounded_sampleRandomness G L
-      have hR := isQueryBounded_sampleRandomness G R
-      refine (hL.bind fun _ => hR.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
-      rw [PosFormula.numAnd_or]
-      omega
+  | .and L R =>
+      (((OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)).bind
+        fun _ => (isQueryBounded_sampleRandomness G L).bind fun _ =>
+          (isQueryBounded_sampleRandomness G R).bind fun _ =>
+            .pure _ 0).mono (by grind [PosFormula.numAnd_and])
+  | .or L R =>
+      ((isQueryBounded_sampleRandomness G L).bind fun _ =>
+        (isQueryBounded_sampleRandomness G R).bind fun _ =>
+          .pure _ 0).mono (by grind [PosFormula.numAnd_or])
 
 /-- Every deterministic run of `sampleRandomness G F` uses exactly `F.numAnd` `unifSpec`
 draws. -/
 theorem length_queriesWith_sampleRandomness (G : Type) [Fintype G] [Nonempty G]
     (ans : (q : ℕ) → unifSpec q) :
-    ∀ F : PosFormula n, (OracleComp.queriesWith ans (sampleRandomness G F)).length = F.numAnd
-  | .var _ => rfl
-  | .and L R => by
-      have hg : (OracleComp.queriesWith ans (ProbComp.uniform G)).length = 1 := by
-        rw [ProbComp.uniform, ← PFunctor.FreeM.bind_pure_comp, PFunctor.FreeM.bind_eq_bind,
-          OracleComp.queriesWith_bind, ProbComp.unifFin, OracleComp.queriesWith_query]
-        simp
-      rw [sampleRandomness]
-      change (OracleComp.queriesWith ans
-        (ProbComp.uniform G >>= fun g => sampleRandomness G L >>= fun rL =>
-          sampleRandomness G R >>= fun rR => pure (g, rL, rR))).length = (L.and R).numAnd
-      rw [OracleComp.queriesWith_bind, List.length_append, hg]
-      rw [OracleComp.queriesWith_bind, List.length_append,
-        length_queriesWith_sampleRandomness G ans L]
-      rw [OracleComp.queriesWith_bind, List.length_append,
-        length_queriesWith_sampleRandomness G ans R, OracleComp.queriesWith_pure,
-        List.length_nil, PosFormula.numAnd_and]
+    ∀ F : PosFormula n, (OracleComp.queriesWith ans (sampleRandomness G F)).length = F.numAnd := by
+  intro F
+  induction F with
+  | var _ => rfl
+  | and L R ihL ihR =>
+      dsimp only [sampleRandomness, Randomness]
+      simp only [OracleComp.queriesWith_bind, OracleComp.queriesWith_pure,
+        OracleComp.queriesWith_map, OracleComp.queriesWith_query, PFunctor.FreeM.map_eq_map,
+        ProbComp.uniform, ProbComp.unifFin, List.length_append, List.length_nil,
+        List.length_singleton, ihL, ihR, PosFormula.numAnd_and]
       omega
-  | .or L R => by
-      rw [sampleRandomness]
-      change (OracleComp.queriesWith ans
-        (sampleRandomness G L >>= fun rL => sampleRandomness G R >>= fun rR =>
-          pure (rL, rR))).length = (L.or R).numAnd
-      rw [OracleComp.queriesWith_bind, List.length_append,
-        length_queriesWith_sampleRandomness G ans L, OracleComp.queriesWith_bind,
-        List.length_append, length_queriesWith_sampleRandomness G ans R,
-        OracleComp.queriesWith_pure, List.length_nil, PosFormula.numAnd_or]
+  | or L R ihL ihR =>
+      dsimp only [sampleRandomness, Randomness]
+      simp only [OracleComp.queriesWith_bind, OracleComp.queriesWith_pure,
+        List.length_append, List.length_nil, ihL, ihR, PosFormula.numAnd_or]
       omega
 
 /-- `sampleRandomness G F` evaluates to `PMF.uniformOfFintype (Randomness G F)`. -/
 theorem eval_sampleRandomness (G : Type) [Fintype G] [Nonempty G] :
     ∀ F : PosFormula n, ProbComp.eval (sampleRandomness G F) = PMF.uniformOfFintype (Randomness G F)
-  | .var i => by
+  | .var _ => by
       ext r
-      have h1 : (ProbComp.eval (sampleRandomness G (.var i))) r = 1 := by
-        cases r
-        exact PMF.pure_apply_self PUnit.unit
-      rw [h1, PMF.uniformOfFintype_apply, card_randomness]
-      simp
+      rw [PMF.uniformOfFintype_apply, card_randomness, PosFormula.numAnd_var, pow_zero,
+        Nat.cast_one, inv_one]
+      cases r
+      exact PMF.pure_apply_self PUnit.unit
   | .and L R => by
-      rw [sampleRandomness]
-      change ProbComp.eval
-        (ProbComp.uniform G >>= fun g => sampleRandomness G L >>= fun rL =>
-          sampleRandomness G R >>= fun rR => pure (g, rL, rR)) =
-        PMF.uniformOfFintype (Randomness G (L.and R))
+      dsimp only [sampleRandomness, Randomness]
       simp only [pmf_norm, ProbComp.eval_uniform, eval_sampleRandomness G L,
         eval_sampleRandomness G R]
-      have hid : ∀ g : G,
-          ((PMF.uniformOfFintype (Randomness G L)).bind fun rL =>
-            (PMF.uniformOfFintype (Randomness G R)).bind fun rR =>
-              PMF.pure (g, rL, rR)) =
-            (PMF.uniformOfFintype (Randomness G L × Randomness G R)).bind
-              (fun p => PMF.pure (g, p)) := fun g =>
-        Probability.PMF.uniformOfFintype_bind_bind_equiv
-          (Equiv.refl (Randomness G L × Randomness G R)) (fun p => PMF.pure (g, p))
-      simp_rw [hid]
-      have hprod :
-          ((PMF.uniformOfFintype G).bind fun g =>
-            (PMF.uniformOfFintype (Randomness G L × Randomness G R)).bind
-              (fun p => PMF.pure (g, p))) =
-            PMF.uniformOfFintype (G × Randomness G L × Randomness G R) :=
-        (Probability.PMF.uniformOfFintype_bind_bind_equiv
-          (Equiv.refl (G × Randomness G L × Randomness G R)) PMF.pure).trans (PMF.bind_pure _)
-      refine hprod.trans ?_
+      refine (show _ = PMF.uniformOfFintype (G × Randomness G L × Randomness G R) by
+        rw [← PMF.uniformOfFintype_prod, ← PMF.uniformOfFintype_prod]
+        simp only [pmf_norm]
+        rfl).trans ?_
       congr 1
       exact Subsingleton.elim _ _
   | .or L R => by
-      rw [sampleRandomness]
-      change ProbComp.eval
-        (sampleRandomness G L >>= fun rL => sampleRandomness G R >>= fun rR =>
-          pure (rL, rR)) = PMF.uniformOfFintype (Randomness G (L.or R))
+      dsimp only [sampleRandomness, Randomness]
       simp only [pmf_norm, eval_sampleRandomness G L, eval_sampleRandomness G R]
-      have hprod :
-          ((PMF.uniformOfFintype (Randomness G L)).bind fun rL =>
-            (PMF.uniformOfFintype (Randomness G R)).bind fun rR => PMF.pure (rL, rR)) =
-            PMF.uniformOfFintype (Randomness G L × Randomness G R) :=
-        (Probability.PMF.uniformOfFintype_bind_bind_equiv
-          (Equiv.refl (Randomness G L × Randomness G R)) PMF.pure).trans (PMF.bind_pure _)
-      refine hprod.trans ?_
+      refine (show _ = PMF.uniformOfFintype (Randomness G L × Randomness G R) by
+        rw [← PMF.uniformOfFintype_prod]
+        rfl).trans ?_
       congr 1
       exact Subsingleton.elim _ _
 
@@ -296,10 +252,8 @@ theorem card_coalitionView_le_of_isReadOnce (G : Type u) [Fintype G] [Nonempty G
     {F : PosFormula n} (hro : F.IsReadOnce) (S : Finset (Fin n)) :
     Fintype.card ((p : S) → Share G p.val F) ≤ Fintype.card G ^ S.card := by
   rw [card_coalitionView]
-  refine Nat.pow_le_pow_right Fintype.card_pos ?_
-  calc ∑ p ∈ S, F.partyLeafCount p
-      ≤ ∑ _ ∈ S, 1 := Finset.sum_le_sum fun p _ => hro.partyLeafCount_le_one p
-    _ = S.card := by simp
+  exact Nat.pow_le_pow_right Fintype.card_pos <|
+    (Finset.sum_le_sum fun p _ => hro.partyLeafCount_le_one p).trans_eq (by simp)
 
 end RandomnessAndShareBudgets
 
@@ -327,14 +281,8 @@ theorem reconstructError_succWithin
       (∀ _κ, ProbComp (Randomness (G _κ) (F _κ) × G _κ)) → Prop) :
     Game.SuccWithin (reconstructErrorGame F G S) Within (fun _ _ => 0) := by
   intro κ _ A _
-  have hfalse : (fun rs : Randomness (G κ) (F κ) × G κ =>
-      decide (reconstruct? (F κ) (S κ) (fun p => share rs.1 rs.2 p.val) ≠ some rs.2)) =
-      Function.const _ false := funext fun rs => by
-    simp [reconstruct?_share_of_eval_true (F κ) (S κ) (hS κ) rs.1 rs.2]
-  have hpure : reconstructErrorGame F G S A κ = PMF.pure false := by
-    rw [reconstructErrorGame, hfalse, PMF.map_const]
-  rw [hpure]
-  simp [Game.succProbability]
+  simp [reconstructErrorGame, reconstruct?_share_of_eval_true (F κ) (S κ) (hS κ),
+    Game.succProbability]
 
 /-- On any unauthorized coalition (`F.eval = false`), `reconstruct?` returns `none`, so
 `reconstructErrorGame` errs with probability `1` for every adversary `A κ`. -/
@@ -344,14 +292,8 @@ theorem succProbability_reconstructErrorGame_of_eval_false
     (hS : (F κ).eval (fun i => decide (i ∈ S κ)) = false)
     (A : ∀ _κ, ProbComp (Randomness (G _κ) (F _κ) × G _κ)) :
     Game.succProbability (reconstructErrorGame F G S A κ) = 1 := by
-  have htrue : (fun rs : Randomness (G κ) (F κ) × G κ =>
-      decide (reconstruct? (F κ) (S κ) (fun p => share rs.1 rs.2 p.val) ≠ some rs.2)) =
-      Function.const _ true := funext fun rs => by
-    simp [reconstruct?_eq_none_of_eval_false (F κ) (S κ) hS]
-  have hpure : reconstructErrorGame F G S A κ = PMF.pure true := by
-    rw [reconstructErrorGame, htrue, PMF.map_const]
-  rw [hpure]
-  simp [Game.succProbability]
+  simp [reconstructErrorGame, reconstruct?_eq_none_of_eval_false (F κ) (S κ) hS,
+    Game.succProbability]
 
 /-- Experiment testing whether a forged or sampled view `v` causes `reconstruct?` to return `some`
 rather than `none`. -/
@@ -372,13 +314,8 @@ theorem reconstructSome_succWithin
       (∀ _κ, ProbComp ((p : S _κ) → Share (G _κ) p.val (F _κ))) → Prop) :
     Game.SuccWithin (reconstructSomeGame F G S) Within (fun _ _ => 0) := by
   intro κ _ A _
-  have hfalse : (fun v : (p : S κ) → Share (G κ) p.val (F κ) =>
-      (reconstruct? (F κ) (S κ) v).isSome) = Function.const _ false := funext fun v => by
-    simp [reconstruct?_eq_none_of_eval_false (F κ) (S κ) (hS κ) v]
-  have hpure : reconstructSomeGame F G S A κ = PMF.pure false := by
-    rw [reconstructSomeGame, hfalse, PMF.map_const]
-  rw [hpure]
-  simp [Game.succProbability]
+  simp [reconstructSomeGame, reconstruct?_eq_none_of_eval_false (F κ) (S κ) (hS κ),
+    Game.succProbability]
 
 /-- Uniform-secret guessing game for Benaloh–Leichter sharing under randomness distribution `P κ`:
 draw `s ← uniformOfFintype (G κ)`, sample `r ← P κ`, and pass `S κ`'s view to `A κ`. -/
@@ -406,23 +343,13 @@ theorem predict_succWithin
     Game.SuccWithin (predictGame F P S) Within (fun κ _ => (Fintype.card (G κ) : ℝ≥0)⁻¹) := by
   intro κ _ A _
   have hnot : ¬ (F κ).accessStructure.authorized (S κ) := by
-    rw [PosFormula.authorized_accessStructure_iff, hS κ]
-    decide
-  have hview : ∀ s : G κ,
-      ((P κ).map fun r (p : S κ) => share r s p.val) =
-        (P κ).map fun r (p : S κ) => share r 0 p.val := fun s =>
-    viewDist_eq_of_not_authorized (F κ) (hP κ) hnot s 0
-  have hclose : ∀ s : G κ,
-      CloseTo ((P κ).map fun r (p : S κ) => share r s p.val)
-        ((P κ).map fun r (p : S κ) => share r 0 p.val) ((0 : ℝ≥0) : ℝ≥0∞) := fun s => by
-    rw [hview s]
-    exact CloseTo.refl _
-  have hbound := Game.succProbability_uniform_bind_le_of_closeTo
-    (fun s => (P κ).map fun r (p : S κ) => share r s p.val)
-    ((P κ).map fun r (p : S κ) => share r 0 p.val)
-    hclose
-    (fun v => ProbComp.eval (A κ v))
-  simpa only [predictGame, add_zero] using hbound
+    simp [PosFormula.authorized_accessStructure_iff, hS κ]
+  simpa only [predictGame, AccessStructure.viewDistOf, add_zero] using
+    Game.succProbability_uniform_bind_le_of_closeTo (ε := 0)
+      (AccessStructure.viewDistOf (P κ) share (S κ))
+      (AccessStructure.viewDistOf (P κ) share (S κ) 0)
+      (fun s => viewDist_eq_of_not_authorized (F κ) (hP κ) hnot s 0 ▸ CloseTo.refl _)
+      (fun v => ProbComp.eval (A κ v))
 
 /-- Computable `ProbComp` secret reconstructor running `BenalohLeichter.reconstruct`. -/
 @[expose] def reconstructGuesser (F : ∀ κ, PosFormula (n κ)) {G : ℕ → Type}
@@ -438,13 +365,9 @@ theorem succProbability_predictGame_reconstructGuesser
     (P : ∀ κ, PMF (Randomness (G κ) (F κ))) (S : ∀ κ, Finset (Fin (n κ))) (κ : ℕ)
     (hS : (F κ).eval (fun i => decide (i ∈ S κ)) = true) :
     Game.succProbability (predictGame F P S (reconstructGuesser F S) κ) = 1 := by
-  have hauth : (F κ).accessStructure.authorized (S κ) :=
-    (PosFormula.authorized_accessStructure_iff (F κ) (S κ)).mpr hS
-  have hpure : predictGame F P S (reconstructGuesser F S) κ = PMF.pure true := by
-    simp only [predictGame, reconstructGuesser, pmf_norm, reconstruct_share hauth, decide_true,
-      PMF.bind_const]
-  rw [hpure]
-  simp [Game.succProbability]
+  have hauth := (PosFormula.authorized_accessStructure_iff (F κ) (S κ)).mpr hS
+  simp [predictGame, reconstructGuesser, pmf_norm, reconstruct_share hauth, PMF.bind_const,
+    Game.succProbability]
 
 end ConcreteReconstruction
 
@@ -474,12 +397,9 @@ theorem view_indistinguishableWithin
       Within (fun _ _ => 0) := by
   intro κ _ D _
   have hnot : ¬ (F κ).accessStructure.authorized (S κ) := by
-    rw [PosFormula.authorized_accessStructure_iff, hS κ]
-    decide
-  have hview :
-      ((P κ).map fun r (p : S κ) => share r (s₀ κ) p.val) =
-        (P κ).map fun r (p : S κ) => share r (s₁ κ) p.val :=
-    viewDist_eq_of_not_authorized (F κ) (hP κ) hnot (s₀ κ) (s₁ κ)
+    simp [PosFormula.authorized_accessStructure_iff, hS κ]
+  have hview := viewDist_eq_of_not_authorized (F κ) (hP κ) hnot (s₀ κ) (s₁ κ)
+  simp only [AccessStructure.viewDistOf] at hview
   rw [viewGame, viewGame, hview, Game.advantage_self]
 
 /-- Computable `ProbComp` view distinguisher testing whether `reconstruct?` outputs `some (target
@@ -499,14 +419,8 @@ theorem advantage_viewGame_reconstructTest
     (hS : (F κ).eval (fun i => decide (i ∈ S κ)) = true) (hne : s₁ κ ≠ s₀ κ) :
     Game.advantage (viewGame F P S s₀ (reconstructTest F S s₀) κ)
       (viewGame F P S s₁ (reconstructTest F S s₀) κ) = 1 := by
-  have heval : ∀ s : G κ,
-      ((P κ).map fun r (p : S κ) => share r s p.val).bind
-        (fun v => ProbComp.eval (reconstructTest F S s₀ κ v)) =
-        PMF.pure (decide (s = s₀ κ)) := fun s => by
-    simp only [reconstructTest, pmf_norm, reconstruct?_share_of_eval_true (F κ) (S κ) hS,
-      Option.some.injEq, PMF.bind_const]
-  rw [viewGame, viewGame, heval (s₀ κ), heval (s₁ κ), decide_eq_true_eq.mpr rfl,
-    decide_eq_false_iff_not.mpr hne]
+  simp only [viewGame, reconstructTest, pmf_norm, reconstruct?_share_of_eval_true (F κ) (S κ) hS,
+    Option.some.injEq, PMF.bind_const, decide_true, decide_eq_false_iff_not.mpr hne]
   exact Game.advantage_pure_of_ne (by decide)
 
 /-- Real-vs-decoy joint secret-view game: draws a uniform secret `s ← uniformOfFintype (G κ)` and
@@ -531,17 +445,11 @@ theorem jointSecretView_indistinguishableWithin
       (jointSecretViewGame F P S false) Within (fun _ _ => 0) := by
   intro κ _ D _
   have hnot : ¬ (F κ).accessStructure.authorized (S κ) := by
-    rw [PosFormula.authorized_accessStructure_iff, hS κ]
-    decide
-  have hview : ∀ s : G κ,
-      ((P κ).map fun r (p : S κ) => share r s p.val) =
-        (P κ).map fun r (p : S κ) => share r 0 p.val := fun s =>
-    viewDist_eq_of_not_authorized (F κ) (hP κ) hnot s 0
-  have heq : jointSecretViewGame F P S true D κ = jointSecretViewGame F P S false D κ := by
-    simp only [jointSecretViewGame, ↓reduceIte, Bool.false_eq_true]
-    congr 1 with s
-    rw [hview s]
-  rw [heq, Game.advantage_self]
+    simp [PosFormula.authorized_accessStructure_iff, hS κ]
+  have hview (s : G κ) := viewDist_eq_of_not_authorized (F κ) (hP κ) hnot s 0
+  simp only [AccessStructure.viewDistOf] at hview
+  simp only [jointSecretViewGame, ↓reduceIte, Bool.false_eq_true, hview, Game.advantage_self]
+  rfl
 
 /-- Computable `ProbComp` pair distinguisher testing whether `reconstruct?` on the observed view
 recovers the challenge secret `sv.1`. -/
@@ -562,21 +470,10 @@ theorem advantage_jointSecretViewGame_reconstructPairTest
     Game.advantage (jointSecretViewGame F P S true (reconstructPairTest F S) κ)
       (jointSecretViewGame F P S false (reconstructPairTest F S) κ) =
       1 - (Fintype.card (G κ) : ℝ≥0)⁻¹ := by
-  have hreal : jointSecretViewGame F P S true (reconstructPairTest F S) κ = PMF.pure true := by
-    simp only [jointSecretViewGame, reconstructPairTest, ↓reduceIte, pmf_norm,
-      reconstruct?_share_of_eval_true (F κ) (S κ) hS, decide_true, PMF.bind_const]
-  have hdecoy : (jointSecretViewGame F P S false (reconstructPairTest F S) κ) true =
-      (Fintype.card (G κ) : ℝ≥0∞)⁻¹ := by
-    have heach : ∀ s : G κ,
-        (((P κ).map fun r (p : S κ) => share r 0 p.val).bind fun v =>
-          ProbComp.eval (reconstructPairTest F S κ (s, v))) =
-          PMF.pure (decide ((0 : G κ) = s)) := fun s => by
-      simp only [reconstructPairTest, pmf_norm, reconstruct?_share_of_eval_true (F κ) (S κ) hS,
-        Option.some.injEq, PMF.bind_const]
-    simp only [jointSecretViewGame, Bool.false_eq_true, ite_false]
-    simp_rw [heach]
-    exact Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : G κ)
-  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq, Game.succProbability, hdecoy,
+  simp only [jointSecretViewGame, reconstructPairTest, ↓reduceIte, Bool.false_eq_true, pmf_norm,
+    reconstruct?_share_of_eval_true (F κ) (S κ) hS, Option.some.injEq, decide_true, PMF.bind_const,
+    Game.advantage_pure_true_left, Game.failProbability_eq, Game.succProbability,
+    Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : G κ),
     ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
 
 end ConcretePrivacyAndSeparations

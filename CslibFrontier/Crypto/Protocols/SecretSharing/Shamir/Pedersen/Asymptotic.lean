@@ -165,10 +165,8 @@ private theorem foldl_lagrangeReconstruct_cast {q : ℕ} [Fact q.Prime]
   induction pts generalizing acc with
   | nil => simp
   | cons p tl ih =>
-    simp only [List.foldl_cons, List.map_cons, List.sum_cons, ih]
-    rw [ZMod.natCast_mod]
-    push_cast
-    rw [ZMod.natCast_mod]
+    simp only [List.foldl_cons, List.map_cons, List.sum_cons, ih, ZMod.natCast_mod, Nat.cast_add,
+      Nat.cast_mul]
     ring
 
 /-- Modulo a prime `q`, `lagrangeReconstructNat` equals the Lagrange linear combination at `0`. -/
@@ -187,70 +185,18 @@ private theorem computableInPolyTime_lagrangeReconstructNat (F : PrimeOrderGroup
     (hpts : ComputableInPolyTime pts input (encList (encProd encNat encNat))) :
     ComputableInPolyTime
       (fun a => lagrangeReconstructNat (F.order (d a)) (pts a)) input encNat := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) input encNat :=
-    F.computableInPolyTime_order.comp hd
-  have hnodes : ComputableInPolyTime (fun a => (pts a).map Prod.fst) input (encList encNat) := by
-    realize_ppt
-  unfold lagrangeReconstructNat
+  have _ := F.computableInPolyTime_order
   refine ComputableInPolyTime.foldlWith_of_bounded_growth
-    (encA := encProd encNat encNat) (encL := encList (encProd encNat encNat)) (encB := encNat)
     (encP := encProd F.encDesc (encList encNat))
     (par := fun a => (d a, (pts a).map Prod.fst)) (list := pts) (init := fun _ => 0)
     (step := fun p acc entry =>
       (acc + PrimeOrderGroupFamily.lagrangeWeightNat (F.order p.1) p.2 entry.1 0 *
         (entry.2 % F.order p.1)) % F.order p.1)
-    (hd.prod hnodes) hpts (.const 0) ?_
+    (by realize_ppt) hpts (.const 0) (by realize_ppt)
     (growth := fun a => (encNat (F.order (d a))).length)
-    hq.polyBounded_length ?_
-  · have _ := F.computableInPolyTime_order
-    realize_ppt
-  · intro a state entry _
-    have hlt := Nat.mod_lt
-      (state + PrimeOrderGroupFamily.lagrangeWeightNat (F.order (d a))
-        ((pts a).map Prod.fst) entry.1 0 * (entry.2 % F.order (d a)))
-      (F.prime_order (d a)).pos
-    simp only [encNat_apply, Nat.size_eq_bits_len] at *
-    exact (Nat.size_le_size hlt.le).trans (Nat.le_add_left _ _)
-
-private theorem list_map_finset_sum {α ι M : Type*} [Fintype ι] [AddCommMonoid M]
-    (l : List α) (f : α → ι → M) :
-    (l.map fun a => ∑ j : ι, f a j).sum = ∑ j : ι, (l.map fun a => f a j).sum := by
-  induction l with
-  | nil => simp
-  | cons a tl ih => simp [ih, Finset.sum_add_distrib]
-
-private theorem lagrangeReconstructNat_coeff_basis {q : ℕ} [Fact q.Prime] {t : ℕ}
-    {M : Type*} [AddCommGroup M] [Module (ZMod q) M]
-    (shares : List WordShare) (hlen : t + 1 ≤ shares.length)
-    (hnodup : (shares.map fun s => (s.node : ZMod q)).Nodup)
-    (j : Fin (t + 1)) (c : M) :
-    (shares.map fun s =>
-      ((PrimeOrderGroupFamily.lagrangeWeightNat q (shares.map WordShare.node) s.node 0 : ZMod q) *
-        (s.node : ZMod q) ^ (j : ℕ)) • c).sum =
-      if j = 0 then c else 0 := by
-  let nodes := shares.map WordShare.node
-  have hmap :
-      (shares.map fun s =>
-        ((PrimeOrderGroupFamily.lagrangeWeightNat q nodes s.node 0 : ZMod q) *
-          (s.node : ZMod q) ^ (j : ℕ)) • c) =
-      (nodes.map fun x =>
-        (PrimeOrderGroupFamily.lagrangeWeightNat q nodes x 0 : ZMod q) *
-          (x : ZMod q) ^ (j : ℕ)).map (· • c) := by
-    simp [nodes, List.map_map, Function.comp_def]
-  rw [hmap, ← List.sum_smul]
-  have hnodes_nodup : (nodes.map (Nat.cast : ℕ → ZMod q)).Nodup := by
-    simpa [nodes, List.map_map, Function.comp_def] using hnodup
-  have hdeg : ((_root_.Polynomial.X : _root_.Polynomial (ZMod q)) ^ (j : ℕ)).degree <
-      nodes.length := by
-    rw [_root_.Polynomial.degree_X_pow]
-    exact WithBot.coe_lt_coe.mpr (lt_of_lt_of_le j.isLt (by simpa [nodes] using hlen))
-  have heval := PrimeOrderGroupFamily.eval_eq_sum_lagrangeWeightNat_mul_eval
-    hnodes_nodup hdeg 0
-  simp only [_root_.Polynomial.eval_pow, _root_.Polynomial.eval_X, Nat.cast_zero] at heval
-  rw [← heval]
-  by_cases hj : j = 0
-  · subst hj; simp
-  · simp [hj, zero_pow (Fin.val_ne_of_ne hj)]
+    (F.computableInPolyTime_order.comp hd).polyBounded_length fun a _ _ _ => ?_
+  simp only [encNat_apply, Nat.size_eq_bits_len]
+  exact (Nat.size_le_size (Nat.mod_lt _ (F.prime_order (d a)).pos).le).trans (Nat.le_add_left _ _)
 
 private theorem lagrangeReconstructNat_pedersen_eq_commit_zero (F : PrimeOrderGroupFamily)
     (d : F.Desc) (t : ℕ) (h : F.Carrier d) (C : Fin (t + 1) → F.Carrier d)
@@ -267,32 +213,31 @@ private theorem lagrangeReconstructNat_pedersen_eq_commit_zero (F : PrimeOrderGr
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   let q := F.order d
   let nodes := shares.map WordShare.node
-  have hnodes_v : (shares.map fun s => (s.node, s.value)).map Prod.fst = nodes := by
-    simp [nodes, List.map_map, Function.comp_def]
-  have hnodes_b : (shares.map fun s => (s.node, s.blinding)).map Prod.fst = nodes := by
-    simp [nodes, List.map_map, Function.comp_def]
-  rw [lagrangeReconstructNat_cast, lagrangeReconstructNat_cast, hnodes_v, hnodes_b,
-    List.sum_smul, List.sum_smul, List.map_map, List.map_map, List.map_map, List.map_map,
+  have hcomm (l : List WordShare) (f : WordShare → Fin (t + 1) → F.Carrier d) :
+      (l.map fun s => ∑ j, f s j).sum = ∑ j, (l.map fun s => f s j).sum := by
+    induction l <;> simp [Finset.sum_add_distrib, *]
+  simp only [lagrangeReconstructNat_cast, List.map_map, Function.comp_def, List.sum_smul,
     ← List.sum_map_add]
-  have hstep :
-      (shares.map fun s =>
-        ((PrimeOrderGroupFamily.lagrangeWeightNat q nodes s.node 0 : ZMod q) *
-            (s.value : ZMod q)) • F.generator d +
-          ((PrimeOrderGroupFamily.lagrangeWeightNat q nodes s.node 0 : ZMod q) *
-            (s.blinding : ZMod q)) • h).sum =
-      (shares.map fun s =>
-        ∑ j : Fin (t + 1),
-          ((PrimeOrderGroupFamily.lagrangeWeightNat q nodes s.node 0 : ZMod q) *
-            (s.node : ZMod q) ^ (j : ℕ)) • C j).sum := by
-    congr 1
-    refine List.map_congr_left fun s hs => ?_
-    rw [mul_smul, mul_smul, ← smul_add, hver s hs, Feldman.evalCommit, Finset.smul_sum]
-    exact Finset.sum_congr rfl fun j _ => smul_smul _ _ _
-  simp only [Function.comp_apply]
-  rw [hstep, list_map_finset_sum]
-  simp only [nodes, q]
-  rw [Finset.sum_congr rfl fun j _ => lagrangeReconstructNat_coeff_basis shares hlen hnodup j (C j)]
-  simp
+  rw [show (shares.map fun s => _).sum = (shares.map fun s => ∑ j : Fin (t + 1),
+      ((PrimeOrderGroupFamily.lagrangeWeightNat q nodes s.node 0 : ZMod q) *
+        (s.node : ZMod q) ^ (j : ℕ)) • C j).sum from
+    congrArg List.sum (List.map_congr_left fun s hs => by
+      rw [mul_smul, mul_smul, ← smul_add, hver s hs, Feldman.evalCommit, Finset.smul_sum]
+      exact Finset.sum_congr rfl fun j _ => smul_smul _ _ _),
+    hcomm]
+  trans ∑ j : Fin (t + 1), if j = 0 then C 0 else 0
+  · refine Finset.sum_congr rfl fun j _ => ?_
+    have hdeg : ((_root_.Polynomial.X : _root_.Polynomial (ZMod q)) ^ (j : ℕ)).degree <
+        nodes.length := by
+      rw [_root_.Polynomial.degree_X_pow]
+      exact_mod_cast j.isLt.trans_le (by simpa [nodes] using hlen)
+    have heval := congrArg (· • C j) <| PrimeOrderGroupFamily.eval_eq_sum_lagrangeWeightNat_mul_eval
+      (by simpa [nodes, List.map_map, Function.comp_def] using hnodup) hdeg 0
+    simp only [nodes, List.sum_smul, List.map_map, Function.comp_def, _root_.Polynomial.eval_pow,
+      _root_.Polynomial.eval_X, Nat.cast_zero] at heval
+    rw [← heval]
+    rcases eq_or_ne j 0 with rfl | hj <;> simp [zero_pow, *]
+  · simp
 
 /-! ### Validity and bridge to typed `Pedersen.Equivocation` -/
 
@@ -347,31 +292,6 @@ private noncomputable def encodeOpening (F : PrimeOrderGroupFamily) (d : F.Desc)
       value := (o.value i).val
       blinding := (o.blinding i).val }
 
-private theorem lagrangeBasis_nodes_eq_finset {q : ℕ} [Fact q.Prime] [NeZero q]
-    {Party : Type*} [Fintype Party] (params : Params (ZMod q) Party)
-    (S : Finset Party) (i : S) :
-    (PrimeOrderGroupFamily.lagrangeWeightNat q
-      (S.toList.map fun j => (params.point j).val) (params.point i.val).val 0 : ZMod q) =
-      (@Lagrange.basis _ _ _ (Classical.decEq S) Finset.univ
-        (fun j : S => params.point j.val) i).eval 0 := by
-  let nodes := S.toList.map fun j => (params.point j).val
-  have hnodes_nodup : (nodes.map (Nat.cast : ℕ → ZMod q)).Nodup := by
-    have hmap : nodes.map (Nat.cast : ℕ → ZMod q) = S.toList.map params.point := by
-      simp [nodes, List.map_map, Function.comp_def]
-    rw [hmap]
-    exact (Finset.nodup_toList S).map params.point_injective
-  have hi_mem : (params.point i.val).val ∈ nodes :=
-    List.mem_map.mpr ⟨i.val, Finset.mem_toList.mpr i.property, rfl⟩
-  rw [PrimeOrderGroupFamily.lagrangeWeightNat_cast_eq_eval_basis hnodes_nodup hi_mem 0]
-  simp only [Nat.cast_zero, Lagrange.eval_basis, @Lagrange.eval_basis _ _ _ (Classical.decEq S)]
-  let f : S → ℕ := fun j => (params.point j.val).val
-  have hfinj : Function.Injective f := fun j₁ j₂ h => Subtype.ext (params.point_injective
-    (by simpa [f, ZMod.natCast_zmod_val] using congrArg (Nat.cast : ℕ → ZMod q) h))
-  have htoFinset : nodes.toFinset = (Finset.univ : Finset S).image f := by ext x; simp [nodes, f]
-  classical
-  rw [htoFinset, ← Finset.image_erase hfinj, Finset.prod_image (fun _ _ _ _ h => hfinj h)]
-  exact Finset.prod_congr (by ext; simp) fun j _ => by simp [f]
-
 private theorem lagrangeReconstructNat_encodeOpening_eq_secret (F : PrimeOrderGroupFamily)
     (d : F.Desc) {Party : Type*} [Fintype Party]
     (params : Params (ZMod (F.order d)) Party) (o : Opening (ZMod (F.order d)) Party) :
@@ -380,33 +300,34 @@ private theorem lagrangeReconstructNat_encodeOpening_eq_secret (F : PrimeOrderGr
         o.secret params := by
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  let _ : DecidableEq o.parties := Classical.decEq o.parties
   let q := F.order d
   let nodes := o.parties.toList.map fun j => (params.point j).val
-  have hfst : ((encodeOpening F d params o).map fun s => (s.node, s.value)).map Prod.fst =
-      nodes := by
-    simp [encodeOpening, nodes, List.map_map, Function.comp_def]
-  rw [lagrangeReconstructNat_cast, hfst, encodeOpening, List.map_map, List.map_map]
-  simp only [Function.comp_def, ZMod.natCast_zmod_val]
-  have hsum :
-      (o.parties.toList.map fun j =>
-        (PrimeOrderGroupFamily.lagrangeWeightNat q nodes (params.point j).val 0 : ZMod q) *
-          o.value j).sum =
-      ∑ j : o.parties,
-        (PrimeOrderGroupFamily.lagrangeWeightNat q nodes (params.point j.val).val 0 : ZMod q) *
-          o.value j.val := by
-    rw [← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]
-    exact (Finset.sum_attach o.parties _).symm
-  rw [hsum, Opening.secret, Shamir.reconstruct, Shamir.Polynomial.reconstruct,
-    _root_.Polynomial.constantCoeff_apply, _root_.Polynomial.coeff_zero_eq_eval_zero,
-    @Lagrange.interpolate_apply _ _ _ (Classical.decEq o.parties)]
-  change _ = (_root_.Polynomial.evalRingHom (0 : ZMod q)) _
-  rw [map_sum]
+  have hnodup : (nodes.map (Nat.cast : ℕ → ZMod q)).Nodup := by
+    simpa [nodes, List.map_map, Function.comp_def] using
+      (Finset.nodup_toList o.parties).map params.point_injective
+  let f : o.parties → ℕ := fun j => (params.point j.val).val
+  have hfinj : Function.Injective f := fun _ _ h => Subtype.ext (params.point_injective
+    (by simpa [f, ZMod.natCast_zmod_val] using congrArg (Nat.cast : ℕ → ZMod q) h))
+  have htoFinset : (o.parties.toList.map fun j => (params.point j).val).toFinset =
+      (Finset.univ : Finset o.parties).image f := by
+    ext x
+    simp [f]
+  simp only [lagrangeReconstructNat_cast, encodeOpening, List.map_map, Function.comp_def,
+    ZMod.natCast_zmod_val, Opening.secret, Shamir.reconstruct,
+    Shamir.Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero,
+    Shamir.Polynomial.lagrangeWeightAtZero_eq_eval_basis]
+  rw [← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]
+  change ∑ x ∈ o.parties, _ = _
+  rw [← Finset.sum_coe_sort o.parties]
   refine Finset.sum_congr rfl fun i _ => ?_
-  change _ = (_root_.Polynomial.C (o.value i.val) *
-    @Lagrange.basis _ _ _ (Classical.decEq o.parties) Finset.univ
-      (fun j : o.parties => params.point j.val) i).eval 0
-  rw [_root_.Polynomial.eval_mul, _root_.Polynomial.eval_C, mul_comm,
-    lagrangeBasis_nodes_eq_finset params o.parties i]
+  rw [mul_comm, PrimeOrderGroupFamily.lagrangeWeightNat_cast_eq_eval_basis hnodup
+    (List.mem_map.mpr ⟨i.val, Finset.mem_toList.mpr i.property, rfl⟩) 0]
+  congr 1
+  simp only [Nat.cast_zero, Lagrange.eval_basis]
+  rw [htoFinset, show (params.point i.val).val = f i from rfl, ← Finset.image_erase hfinj,
+    Finset.prod_image fun _ _ _ _ h => hfinj h]
+  simp [f]
 
 private theorem wordOpeningVerifies_encodeOpening (F : PrimeOrderGroupFamily) (d : F.Desc)
     {Party : Type*} [Fintype Party] (params : Params (ZMod (F.order d)) Party)
@@ -415,13 +336,11 @@ private theorem wordOpeningVerifies_encodeOpening (F : PrimeOrderGroupFamily) (d
     (ho : o.Verifies params (F.generator d) h C) :
     wordOpeningVerifies F d params.threshold h C (encodeOpening F d params o) := by
   have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  refine ⟨?_, ?_, ?_⟩
-  · simpa [encodeOpening, Finset.length_toList, Shamir.authorized] using ho.1
-  · simp only [encodeOpening, List.map_map, Function.comp_def, ZMod.natCast_zmod_val]
-    exact (Finset.nodup_toList o.parties).map params.point_injective
-  · intro s hs
-    rcases List.mem_map.mp hs with ⟨i, hi, rfl⟩
-    simpa [verifyShare, ZMod.natCast_zmod_val] using ho.2 i (Finset.mem_toList.mp hi)
+  refine ⟨by simpa [encodeOpening, Shamir.authorized] using ho.1, ?_, fun s hs => ?_⟩
+  · simpa [encodeOpening, List.map_map, Function.comp_def] using
+      (Finset.nodup_toList o.parties).map params.point_injective
+  · rcases List.mem_map.mp hs with ⟨i, hi, rfl⟩
+    simpa [verifyShare] using ho.2 i (Finset.mem_toList.mp hi)
 
 /-- Every valid typed `Pedersen.Equivocation` encodes to a valid `WordEquivocation`. -/
 theorem encodeEquivocation_valid (F : PrimeOrderGroupFamily) (d : F.Desc)
@@ -430,16 +349,10 @@ theorem encodeEquivocation_valid (F : PrimeOrderGroupFamily) (d : F.Desc)
     {e : Equivocation (ZMod (F.order d)) (F.Carrier d) Party params.threshold}
     (he : e.Valid params (F.generator d) h) :
     (encodeEquivocation F d params e).Valid F d params.threshold h :=
-  ⟨⟨e.commitments, rfl,
-      wordOpeningVerifies_encodeOpening F d params he.1,
-      wordOpeningVerifies_encodeOpening F d params he.2.1⟩, by
-    change (lagrangeReconstructNat (F.order d)
-        ((encodeOpening F d params e.first).map fun s => (s.node, s.value)) : ZMod (F.order d)) ≠
-      (lagrangeReconstructNat (F.order d)
-        ((encodeOpening F d params e.second).map fun s => (s.node, s.value)) : ZMod (F.order d))
-    rw [lagrangeReconstructNat_encodeOpening_eq_secret,
-      lagrangeReconstructNat_encodeOpening_eq_secret]
-    exact he.2.2⟩
+  ⟨⟨e.commitments, rfl, wordOpeningVerifies_encodeOpening F d params he.1,
+      wordOpeningVerifies_encodeOpening F d params he.2.1⟩,
+    (lagrangeReconstructNat_encodeOpening_eq_secret F d params e.first).trans_ne
+      (he.2.2.trans_eq (lagrangeReconstructNat_encodeOpening_eq_secret F d params e.second).symm)⟩
 
 /-! ### Asymptotic word-level binding game and strict-PPT reduction -/
 
@@ -497,23 +410,12 @@ theorem succProbability_bindingGame_le_discreteLogGame (F : PrimeOrderGroupFamil
   refine Game.succProbability_bind_mono_on_support _ fun e _ => ?_
   classical
   by_cases he : e.Valid F d (threshold d) (α • F.generator d)
-  · obtain ⟨⟨C, -, ⟨hlen₁, hnodup₁, hver₁⟩, ⟨hlen₂, hnodup₂, hver₂⟩⟩, hne⟩ := he
-    have hc₁ := lagrangeReconstructNat_pedersen_eq_commit_zero F d (threshold d)
-      (α • F.generator d) C e.first hlen₁ hnodup₁ hver₁
-    have hc₂ := lagrangeReconstructNat_pedersen_eq_commit_zero F d (threshold d)
-      (α • F.generator d) C e.second hlen₂ hnodup₂ hver₂
-    have hped :
-        F.pedersenCommit d (α • F.generator d)
-          (lagrangeReconstructNat (F.order d) (e.first.map fun s => (s.node, s.value)))
-          (lagrangeReconstructNat (F.order d) (e.first.map fun s => (s.node, s.blinding))) =
-        F.pedersenCommit d (α • F.generator d)
-          (lagrangeReconstructNat (F.order d) (e.second.map fun s => (s.node, s.value)))
-          (lagrangeReconstructNat (F.order d) (e.second.map fun s => (s.node, s.blinding))) := by
-      simpa only [PrimeOrderGroupFamily.pedersenCommit] using hc₁.trans hc₂.symm
+  · obtain ⟨⟨C, -, ⟨hl₁, hn₁, hv₁⟩, ⟨hl₂, hn₂, hv₂⟩⟩, hne⟩ := id he
     have hextract := F.extractNat_eq_of_pedersenCommit_eq d α
-      (fun hpair => hne (congrArg Prod.fst hpair)) hped
-    simp only [ofBits_bits, hextract, decide_true]
-    exact (Game.succProbability_le_one _).trans_eq (by simp [Game.succProbability])
+      (fun h => hne (congrArg Prod.fst h))
+      ((lagrangeReconstructNat_pedersen_eq_commit_zero F d _ _ C e.first hl₁ hn₁ hv₁).trans
+        (lagrangeReconstructNat_pedersen_eq_commit_zero F d _ _ C e.second hl₂ hn₂ hv₂).symm)
+    simp [Game.succProbability, he, hextract]
   · simp [Game.succProbability, he]
 
 /-- Original word-level asymptotic computational binding formulation for Pedersen VSS extending

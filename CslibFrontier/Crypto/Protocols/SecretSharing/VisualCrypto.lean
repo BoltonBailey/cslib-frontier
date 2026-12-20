@@ -148,8 +148,7 @@ theorem stackWeight_permuteCols {n m : ℕ} (Q : Finset (Fin n)) (M : Matrix (Fi
     stackWeight Q (permuteCols M π) = stackWeight Q M := by
   unfold stackWeight
   refine Finset.card_bijective π π.bijective fun j => ?_
-  rw [Finset.mem_filter, Finset.mem_filter]
-  simp only [Finset.mem_univ, true_and]
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
   rfl
 
 /-- Thresholding the stacked weight at `h` recovers the encrypted bit `b` deterministically for
@@ -159,12 +158,8 @@ theorem IsThresholdVisualScheme.thresholdDecode_eq {n m k l h : ℕ} {C : Visual
     (π : Equiv.Perm (Fin m)) :
     decide (h ≤ stackWeight Q (permuteCols (if b then C.S1 else C.S0) π)) = b := by
   cases b
-  · have hlt : stackWeight Q (permuteCols C.S0 π) < h := by
-      rw [stackWeight_permuteCols]
-      exact lt_of_le_of_lt (hC.white_le Q hQ) hC.contrast_lt
-    simp [not_le.mpr hlt]
-  · rw [stackWeight_permuteCols]
-    simp [hC.black_ge Q hQ]
+  · simpa [stackWeight_permuteCols] using lt_of_le_of_lt (hC.white_le Q hQ) hC.contrast_lt
+  · simpa [stackWeight_permuteCols] using hC.black_ge Q hQ
 
 /-- **Column-permutation security lemma:** if a permutation `σ : Equiv.Perm (Fin m)` aligns the
 rows of `U` in `C.S0` with those in `C.S1`, then `C` has identical marginal `PMF` share
@@ -195,52 +190,25 @@ and `1 / 2` for `(2, 2)`). -/
 theorem twoNScheme_isThreshold {n : ℕ} (hn : 2 ≤ n) :
     IsThresholdVisualScheme (twoNScheme n) 2 1 2 where
   contrast_lt := by decide
-  white_le := by
-    intro Q _
-    have hsub : Finset.univ.filter (fun j : Fin n => stackRow Q (twoNScheme n).S0 j = true) ⊆
-        {⟨0, lt_of_lt_of_le (by decide) hn⟩} := by
-      intro j hj
-      obtain ⟨_, hi_eq⟩ := Finset.mem_filter.mp hj
-      obtain ⟨_, _, hi⟩ := of_decide_eq_true hi_eq
-      rw [Finset.mem_singleton]
-      exact Fin.ext (of_decide_eq_true hi)
-    exact (Finset.card_le_card hsub).trans_eq (Finset.card_singleton _)
-  black_ge := by
-    intro Q hQ
-    obtain ⟨i₁, hi₁, i₂, hi₂, hne⟩ := Finset.one_lt_card.mp (lt_of_lt_of_le (by decide) hQ)
-    have hsub : {i₁, i₂} ⊆
-        Finset.univ.filter (fun j : Fin n => stackRow Q (twoNScheme n).S1 j = true) := by
-      intro j hj
-      rw [Finset.mem_filter]
-      refine ⟨Finset.mem_univ _, ?_⟩
-      rcases Finset.mem_insert.mp hj with rfl | hj₂
-      · exact decide_eq_true ⟨j, hi₁, by simp [twoNScheme]⟩
-      · rw [Finset.mem_singleton.mp hj₂]
-        exact decide_eq_true ⟨i₂, hi₂, by simp [twoNScheme]⟩
-    have hcard : ({i₁, i₂} : Finset (Fin n)).card = 2 := Finset.card_pair hne
-    exact hcard.symm.trans_le (Finset.card_le_card hsub)
-  secure := by
-    intro U hU
-    by_cases hne : U.Nonempty
-    · obtain ⟨i₀, hi₀⟩ := hne
-      let zeroCol : Fin n := ⟨0, lt_of_lt_of_le (by decide) hn⟩
-      refine visualSecurity_of_colPerm (Equiv.swap zeroCol i₀) fun u j => ?_
-      have hu : u.val = i₀ :=
-        Finset.card_le_one.mp (Nat.lt_succ_iff.mp hU) _ u.property _ hi₀
-      rw [hu]
-      simp only [twoNScheme, decide_eq_decide]
-      constructor
-      · intro h0
-        have hswap : Equiv.swap zeroCol i₀ j = zeroCol := Fin.ext h0
-        have hj : j = i₀ :=
-          (Equiv.swap zeroCol i₀).injective (hswap.trans (Equiv.swap_apply_right zeroCol i₀).symm)
-        exact congrArg Fin.val hj.symm
-      · intro hij
-        have hj : j = i₀ := Fin.ext hij.symm
-        rw [hj, Equiv.swap_apply_right]
-    · rw [Finset.not_nonempty_iff_eq_empty] at hne
-      refine visualSecurity_of_colPerm (Equiv.refl (Fin n)) fun u _ => ?_
-      exact False.elim (Finset.notMem_empty u.val (hne ▸ u.property))
+  white_le Q _ := (Finset.card_le_card (t := {⟨0, by omega⟩}) fun j hj => by
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, stackRow, twoNScheme,
+      decide_eq_true_eq, Finset.mem_singleton, Fin.ext_iff] at hj ⊢
+    grind).trans_eq (Finset.card_singleton _)
+  black_ge Q hQ := by
+    obtain ⟨i₁, hi₁, i₂, hi₂, hne⟩ := Finset.one_lt_card.mp (by omega : 1 < Q.card)
+    refine (Finset.card_pair hne).symm.trans_le (Finset.card_le_card fun j hj => ?_)
+    simp only [Finset.mem_insert, Finset.mem_singleton, Finset.mem_filter, Finset.mem_univ,
+      true_and, stackRow, twoNScheme, decide_eq_true_eq] at hj ⊢
+    grind
+  secure U hU := by
+    rcases U.eq_empty_or_nonempty with rfl | ⟨i₀, hi₀⟩
+    · exact visualSecurity_of_colPerm (Equiv.refl _)
+        fun u _ => absurd u.property (Finset.notMem_empty _)
+    · let z : Fin n := ⟨0, by omega⟩
+      refine visualSecurity_of_colPerm (Equiv.swap z i₀) fun u j => ?_
+      have hu : u.val = i₀ := Finset.card_le_one.mp (by omega) _ u.property _ hi₀
+      simp [twoNScheme, hu, ← Fin.ext_iff, show (0 : ℕ) = z.val from rfl,
+        ← (Equiv.swap z i₀).eq_symm_apply, eq_comm]
 
 end TwoOfN
 
@@ -260,10 +228,10 @@ def kkScheme (k' : ℕ) : VisualScheme (k' + 1) (2 ^ k') :=
 private def flipCol {k' : ℕ} (r₀ : Fin k') (j : Fin (2 ^ k')) : Fin (2 ^ k') :=
   (BitVec.ofFin j ^^^ ((1#k') <<< r₀.val)).toFin
 
-private lemma flipCol_involutive {k' : ℕ} (r₀ : Fin k') : Function.Involutive (flipCol r₀) := by
-  intro j
-  unfold flipCol
-  rw [BitVec.ofFin_toFin, BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero, BitVec.toFin_ofFin]
+private lemma flipCol_involutive {k' : ℕ} (r₀ : Fin k') : Function.Involutive (flipCol r₀) :=
+  fun _ => by
+    rw [flipCol, flipCol, BitVec.ofFin_toFin, BitVec.xor_assoc, BitVec.xor_self,
+      BitVec.xor_zero, BitVec.toFin_ofFin]
 
 private def flipColPerm {k' : ℕ} (r₀ : Fin k') : Equiv.Perm (Fin (2 ^ k')) :=
   (flipCol_involutive r₀).toPerm
@@ -271,62 +239,23 @@ private def flipColPerm {k' : ℕ} (r₀ : Fin k') : Equiv.Perm (Fin (2 ^ k')) :
 private lemma flipCol_testBit {k' : ℕ} (r₀ r : Fin k') (j : Fin (2 ^ k')) :
     (flipCol r₀ j).val.testBit r.val =
       if r = r₀ then !(j.val.testBit r.val) else j.val.testBit r.val := by
-  rw [← BitVec.getLsbD_ofFin (flipCol r₀ j) r.val, ← BitVec.getLsbD_ofFin j r.val]
-  rw [flipCol, BitVec.ofFin_toFin, BitVec.getLsbD_xor, BitVec.getLsbD_shiftLeft]
-  have hlt : r.val < k' := r.isLt
-  have hkpos : 0 < k' := Nat.lt_of_le_of_lt (Nat.zero_le _) hlt
-  by_cases hrr₀ : r = r₀
-  · subst hrr₀
-    simp [hlt, hkpos]
-  · have hne : r.val ≠ r₀.val := fun h => hrr₀ (Fin.ext h)
-    by_cases hlt' : r.val < r₀.val
-    · simp [hrr₀, hlt, hlt']
-    · have hsub : r.val - r₀.val ≠ 0 := by omega
-      simp [hrr₀, hlt, hlt', hsub]
+  rw [← BitVec.getLsbD_ofFin (flipCol r₀ j), ← BitVec.getLsbD_ofFin j, flipCol,
+    BitVec.ofFin_toFin, BitVec.getLsbD_xor, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_one]
+  grind [Fin.ext_iff, r.isLt]
 
 private lemma kkScheme_last_flipCol {k' : ℕ} (r₀ : Fin k') (j : Fin (2 ^ k')) :
     (kkScheme k').S0 (Fin.last k') (flipCol r₀ j) = (kkScheme k').S1 (Fin.last k') j := by
   simp only [kkScheme, Fin.val_last, lt_irrefl, ↓reduceDIte]
-  let S : Finset (Fin k') :=
-    Finset.univ.filter (fun r : Fin k' => j.val.testBit r.val = true)
-  let S' : Finset (Fin k') :=
-    Finset.univ.filter (fun r : Fin k' => (flipCol r₀ j).val.testBit r.val = true)
-  change decide (S'.card % 2 = 1) = !(decide (S.card % 2 = 1))
-  have hmod : (S'.card % 2 = 1) ↔ ¬ (S.card % 2 = 1) := by
-    by_cases hr₀ : r₀ ∈ S
-    · have hS' : S' = S.erase r₀ := by
-        ext r
-        rw [Finset.mem_filter, Finset.mem_erase, Finset.mem_filter]
-        by_cases hrr₀ : r = r₀
-        · subst hrr₀
-          have hb : j.val.testBit r.val = true := (Finset.mem_filter.mp hr₀).right
-          have hflip := flipCol_testBit r r j
-          simp only [↓reduceIte, hb] at hflip
-          simp [hflip]
-        · have hflip := flipCol_testBit r₀ r j
-          simp only [hrr₀, ↓reduceIte] at hflip
-          simp [hflip, hrr₀]
-      have hcard : S'.card = S.card - 1 := hS' ▸ Finset.card_erase_of_mem hr₀
-      have hpos : 1 ≤ S.card := Finset.card_pos.mpr ⟨r₀, hr₀⟩
-      omega
-    · have hS' : S' = insert r₀ S := by
-        ext r
-        rw [Finset.mem_filter, Finset.mem_insert, Finset.mem_filter]
-        by_cases hrr₀ : r = r₀
-        · subst hrr₀
-          have hb : j.val.testBit r.val = false := by
-            by_contra hnt
-            have htrue : j.val.testBit r.val = true := Bool.eq_true_of_not_eq_false hnt
-            exact hr₀ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, htrue⟩)
-          have hflip := flipCol_testBit r r j
-          simp only [↓reduceIte, hb] at hflip
-          simp [hflip]
-        · have hflip := flipCol_testBit r₀ r j
-          simp only [hrr₀, ↓reduceIte] at hflip
-          simp [hflip, hrr₀]
-      have hcard : S'.card = S.card + 1 := hS' ▸ Finset.card_insert_of_notMem hr₀
-      omega
-  rw [decide_eq_decide.mpr hmod, decide_not]
+  set S := Finset.univ.filter fun r : Fin k' => j.val.testBit r.val = true
+  set S' := Finset.univ.filter fun r : Fin k' => (flipCol r₀ j).val.testBit r.val = true
+  rw [← decide_not, decide_eq_decide]
+  by_cases hr₀ : r₀ ∈ S
+  · have hS' : S' = S.erase r₀ := Finset.ext fun r => by grind [flipCol_testBit]
+    have := hS' ▸ Finset.card_erase_add_one hr₀
+    omega
+  · have hS' : S' = insert r₀ S := Finset.ext fun r => by grind [flipCol_testBit]
+    have := hS' ▸ Finset.card_insert_of_notMem hr₀
+    omega
 
 private lemma kkScheme_secure (k' : ℕ) :
     ∀ U : Finset (Fin (k' + 1)), U.card < k' + 1 →
@@ -336,32 +265,15 @@ private lemma kkScheme_secure (k' : ℕ) :
   obtain ⟨miss, _, hmiss⟩ := Finset.exists_mem_notMem_of_card_lt_card
     (s := U) (t := Finset.univ) (by simpa using hU)
   by_cases hlt : miss.val < k'
-  · let r₀ : Fin k' := ⟨miss.val, hlt⟩
-    refine visualSecurity_of_colPerm (flipColPerm r₀) fun u j => ?_
+  · refine visualSecurity_of_colPerm (flipColPerm ⟨miss.val, hlt⟩) fun u j => ?_
     have hune : u.val ≠ miss := fun h => hmiss (h ▸ u.property)
-    have hflip : (flipColPerm r₀) j = flipCol r₀ j := rfl
-    rw [hflip]
     by_cases hu : u.val.val < k'
-    · dsimp only [kkScheme]
-      let r : Fin k' := ⟨u.val.val, hu⟩
-      have hne_r : r ≠ r₀ := fun h => hune (Fin.ext (congrArg (Fin.val (n := k')) h))
-      have hget := flipCol_testBit r₀ r j
-      simp only [hne_r, ↓reduceIte] at hget
-      simp only [hu, ↓reduceDIte]
-      exact hget
-    · have hlast : u.val = Fin.last k' :=
-        Fin.ext (Nat.le_antisymm (Nat.lt_succ_iff.mp u.val.isLt) (Nat.le_of_not_lt hu))
-      rw [hlast]
-      exact kkScheme_last_flipCol r₀ j
-  · have hmiss_last : miss = Fin.last k' := Fin.ext (by
-      simp only [Fin.val_last]
-      exact Nat.le_antisymm (Nat.lt_succ_iff.mp miss.isLt) (Nat.le_of_not_lt hlt))
-    refine visualSecurity_of_colPerm (Equiv.refl (Fin (2 ^ k'))) fun u j => ?_
-    have hune : u.val ≠ Fin.last k' := fun h => hmiss (hmiss_last ▸ h ▸ u.property)
-    have hu : u.val.val < k' := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp u.val.isLt)
-      (fun h => hune (Fin.ext h))
-    dsimp only [kkScheme]
-    simp [hu]
+    · simpa [kkScheme, hu, flipColPerm, show (⟨u.val.val, hu⟩ : Fin k') ≠ ⟨miss.val, hlt⟩ by
+        grind [Fin.ext_iff]] using flipCol_testBit ⟨miss.val, hlt⟩ ⟨u.val.val, hu⟩ j
+    · simpa [show u.val = Fin.last k' by grind [Fin.ext_iff], flipColPerm] using
+        kkScheme_last_flipCol ⟨miss.val, hlt⟩ j
+  · exact visualSecurity_of_colPerm (Equiv.refl _) fun u j => by
+      simp [kkScheme, show u.val.val < k' by grind [Fin.ext_iff]]
 
 /-- Formalizes [NaorShamir1994], §4.2, Lemma 4.2 (14-page author's copy; `m = 2 ^ k'`,
 `α = 1 / 2 ^ k'`, `k = k' + 1`): for every `k' : ℕ`, `kkScheme k'` is a `(k' + 1, k' + 1)`
@@ -370,54 +282,26 @@ every proper subset `U` (`U.card < k' + 1`). -/
 theorem kkScheme_isThreshold (k' : ℕ) :
     IsThresholdVisualScheme (kkScheme k') (k' + 1) (2 ^ k' - 1) (2 ^ k') where
   contrast_lt := Nat.sub_lt (Nat.two_pow_pos k') Nat.one_pos
-  white_le := by
-    intro Q _
-    let zeroCol : Fin (2 ^ k') := ⟨0, Nat.two_pow_pos k'⟩
-    have h0_false : ∀ i : Fin (k' + 1), (kkScheme k').S0 i zeroCol = false := by
-      intro i
-      simp [kkScheme, zeroCol]
-    have hsub : Finset.univ.filter (fun j : Fin (2 ^ k') =>
-        stackRow Q (kkScheme k').S0 j = true) ⊆ Finset.univ.erase zeroCol := by
-      intro j hj
-      rw [Finset.mem_filter] at hj
-      rw [Finset.mem_erase]
-      refine ⟨?_, Finset.mem_univ _⟩
-      intro h0
-      subst h0
-      obtain ⟨i, _, hi⟩ := of_decide_eq_true hj.right
-      rw [h0_false i] at hi
-      exact Bool.false_ne_true hi
-    have hcard : (Finset.univ.erase zeroCol).card = 2 ^ k' - 1 := by
-      rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_fin]
-    exact (Finset.card_le_card hsub).trans_eq hcard
-  black_ge := by
-    intro Q hQ
-    have hQuniv : Q = Finset.univ := Finset.eq_univ_of_card Q (by
-      have hle : Fintype.card (Fin (k' + 1)) ≤ Q.card := by simpa using hQ
-      exact le_antisymm (Finset.card_le_univ Q) hle)
-    have hall : ∀ j : Fin (2 ^ k'), stackRow Q (kkScheme k').S1 j = true := by
-      intro j
-      rw [hQuniv]
-      refine decide_eq_true ?_
-      by_cases hex : ∃ r : Fin k', j.val.testBit r.val = true
-      · obtain ⟨r, hr⟩ := hex
-        refine ⟨r.castSucc, Finset.mem_univ _, ?_⟩
-        dsimp only [kkScheme]
-        simp [r.isLt, hr]
-      · refine ⟨Fin.last k', Finset.mem_univ _, ?_⟩
-        dsimp only [kkScheme]
-        have hfilter :
-            Finset.univ.filter (fun r : Fin k' => j.val.testBit r.val = true) = ∅ := by
-          ext r
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty, iff_false]
-          exact fun h => hex ⟨r, h⟩
-        simp [hfilter]
-    have hfilt :
-        Finset.univ.filter (fun j : Fin (2 ^ k') => stackRow Q (kkScheme k').S1 j = true) =
-          Finset.univ := by
-      ext j
-      simp [hall j]
-    rw [stackWeight, hfilt, Finset.card_fin]
+  white_le Q _ := by
+    rw [stackWeight]
+    simpa [Finset.card_erase_of_mem] using
+      Finset.card_le_card (t := Finset.univ.erase (⟨0, Nat.two_pow_pos k'⟩ : Fin (2 ^ k')))
+        fun j hj => by
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, stackRow, decide_eq_true_eq,
+            Finset.mem_erase, and_true] at hj ⊢
+          rintro rfl
+          obtain ⟨i, _, hi⟩ := hj
+          simp [kkScheme] at hi
+  black_ge Q hQ := by
+    have hQuniv : Q = Finset.univ :=
+      Finset.eq_univ_of_card Q (le_antisymm (Finset.card_le_univ Q) (by simpa using hQ))
+    rw [stackWeight, hQuniv, Finset.filter_true_of_mem fun j _ => ?_, Finset.card_fin]
+    rw [stackRow, decide_eq_true_eq]
+    by_cases hex : ∃ r : Fin k', j.val.testBit r.val = true
+    · obtain ⟨r, hr⟩ := hex
+      exact ⟨r.castSucc, Finset.mem_univ _, by simp [kkScheme, r.isLt, hr]⟩
+    · exact ⟨Fin.last k', Finset.mem_univ _, by
+        simp [kkScheme, Finset.filter_eq_empty_iff.mpr fun r _ h => hex ⟨r, h⟩]⟩
   secure := kkScheme_secure k'
 
 end KOfK

@@ -15,7 +15,6 @@ import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Entropy.LinearMap
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Shearer
-import Mathlib.LinearAlgebra.Dimension.Finrank
 
 /-!
 # Ramp Secret-Sharing Schemes, Share-Size Lower Bounds, and Packed Shamir Sharpness
@@ -149,9 +148,8 @@ theorem IsRampScheme.mutualInfo_eq_zero {t r : ℕ} {S : Ω → Secret}
     {V : ∀ i : Party, Ω → Share i} {P : PMF Ω}
     (h : IsRampScheme t r S V P) {A : Finset Party} (hA : A.card ≤ t) :
     PMF.mutualInfo (P.map fun ω => (fun i : A => V i ω, S ω)) = 0 := by
-  rw [PMF.mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, h.privacy A hA, PMF.map_comp]
-  change PMF.entropy (P.map S) - PMF.entropy (P.map S) = 0
-  ring
+  simpa only [PMF.mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, h.privacy A hA,
+    PMF.map_comp, Function.comp_def] using sub_self (PMF.entropy (P.map S))
 
 /-- Share-entropy lower bound (after [Yamamoto1986]): in any `(t, r)`-ramp scheme, for disjoint
 coalitions `A` (`|A| = t`) and `B` (`|B| = r - t`), the combined entropy of `B`'s shares is at
@@ -162,40 +160,21 @@ theorem yamamoto_shareEntropy_lower_bound {t r : ℕ} {S : Ω → Secret}
     {A B : Finset Party} (hdisj : Disjoint A B) (hA : A.card = t) (hB : B.card = r - t) :
     PMF.entropy (P.map S) ≤ ∑ i ∈ B, PMF.entropy (P.map (V i)) := by
   classical
-  have htr : t < r := h.threshold_lt
-  have hAB : (A ∪ B).card = r := by
-    rw [Finset.card_union_of_disjoint hdisj, hA, hB]
-    omega
-  have hrec := h.reconstruct (A ∪ B) hAB.ge
-  have hpriv := h.privacy A hA.le
-  simp only [PMF.conditionalEntropy, PMF.map_comp, Function.comp_def] at hrec hpriv
-  let proj : ((∀ i : ↥(A ∪ B), Share i) × Secret) → ((∀ i : A, Share i) × Secret) :=
-    fun p => (fun i => p.1 ⟨i.val, Finset.mem_union_left B i.property⟩, p.2)
-  have hmono := PMF.entropy_map_le (P.map fun ω => (fun i : ↥(A ∪ B) => V i ω, S ω)) proj
-  rw [PMF.map_comp] at hmono
-  let split : (∀ i : ↥(A ∪ B), Share i) → (∀ i : A, Share i) × (∀ i : B, Share i) :=
-    fun v => (fun i => v ⟨i.val, Finset.mem_union_left B i.property⟩,
-      fun i => v ⟨i.val, Finset.mem_union_right A i.property⟩)
-  have hsplit_inj : Function.Injective split := by
-    intro u v huv
-    ext ⟨i, hi⟩
-    rcases Finset.mem_union.mp hi with hiA | hiB
-    · exact congrFun (congrArg Prod.fst huv) ⟨i, hiA⟩
-    · exact congrFun (congrArg Prod.snd huv) ⟨i, hiB⟩
-  have hsub := PMF.entropy_le_entropy_map_fst_add_entropy_map_snd
-    ((P.map fun ω => fun i : ↥(A ∪ B) => V i ω).map split)
-  rw [PMF.entropy_map_of_injective _ hsplit_inj] at hsub
-  simp only [PMF.map_comp] at hsub
-  have hBsum : PMF.entropy (P.map fun ω (i : B) => V i ω) ≤
-      ∑ i ∈ B, PMF.entropy (P.map (V i)) := by
-    have hle := PMF.entropy_le_sum_entropy_map_eval (P.map fun ω (i : B) => V i ω)
-    simp only [PMF.map_comp, Function.comp_def] at hle
-    rwa [Finset.sum_coe_sort B (fun i => PMF.entropy (P.map (V i)))] at hle
-  change PMF.entropy (P.map fun ω => (fun i : A => V i ω, S ω)) ≤
-    PMF.entropy (P.map fun ω => (fun i : ↥(A ∪ B) => V i ω, S ω)) at hmono
-  change PMF.entropy (P.map fun ω => fun i : ↥(A ∪ B) => V i ω) ≤
-    PMF.entropy (P.map fun ω => fun i : A => V i ω) +
-      PMF.entropy (P.map fun ω => fun i : B => V i ω) at hsub
+  have hAB : r ≤ (A ∪ B).card := by
+    have := h.threshold_lt
+    grind [Finset.card_union_of_disjoint]
+  have h1 := PMF.conditionalEntropy_le_add_conditionalEntropy P
+    (fun ω (i : A) => V i ω) (fun ω (i : B) => V i ω) S
+  have h2 := PMF.conditionalEntropy_le_entropy_map_snd
+    (P.map fun ω => (fun i : A => V i ω, fun i : B => V i ω))
+  have h3 := PMF.conditionalEntropy_map_fst_ge
+    (P.map fun ω => ((fun i : A => V i ω, fun i : B => V i ω), S ω))
+    (fun p (i : ↥(A ∪ B)) => (if hi : i.val ∈ A then p.1 ⟨i.val, hi⟩
+      else p.2 ⟨i.val, (Finset.mem_union.mp i.property).resolve_left hi⟩ : Share i.val))
+  have h4 := PMF.entropy_le_sum_entropy_map_eval (P.map fun ω (i : B) => V i ω)
+  simp only [PMF.map_comp, Function.comp_def, dite_eq_ite, ite_self,
+    h.privacy A hA.le, h.reconstruct (A ∪ B) hAB] at h1 h2 h3 h4
+  rw [Finset.sum_coe_sort B (fun i => PMF.entropy (P.map (V i)))] at h4
   linarith
 
 /-- Average / maximum share-entropy lower bound (after [Yamamoto1986]): in any `(t, r)`-ramp
@@ -206,26 +185,18 @@ theorem yamamoto_max_shareEntropy_ge [Fintype Party] {t r : ℕ} {S : Ω → Sec
     (hrn : r ≤ Fintype.card Party) (h : IsRampScheme t r S V P) :
     ∃ i : Party, PMF.entropy (P.map S) / ((r - t : ℕ) : ℝ) ≤ PMF.entropy (P.map (V i)) := by
   classical
-  have htr : t < r := h.threshold_lt
+  have htr := h.threshold_lt
   obtain ⟨A, -, hA⟩ := Finset.exists_subset_card_eq (s := (Finset.univ : Finset Party))
-    (by rw [Finset.card_univ]; omega : t ≤ (Finset.univ : Finset Party).card)
-  have hcompl : r - t ≤ (Finset.univ \ A).card := by
-    rw [Finset.card_sdiff, Finset.inter_univ, Finset.card_univ, hA]
-    omega
-  obtain ⟨B, hBsub, hB⟩ := Finset.exists_subset_card_eq hcompl
-  have hdisj : Disjoint A B :=
-    (Finset.disjoint_sdiff (s := A) (t := Finset.univ)).mono_right hBsub
-  have hsum := yamamoto_shareEntropy_lower_bound h hdisj hA hB
-  have hBne : B.Nonempty := Finset.card_pos.mp (by omega)
-  obtain ⟨i₀, _, hi₀⟩ := Finset.exists_max_image B (fun i => PMF.entropy (P.map (V i))) hBne
+    (by simpa only [Finset.card_univ] using htr.le.trans hrn)
+  obtain ⟨B, hBsub, hB⟩ := Finset.exists_subset_card_eq (s := Aᶜ)
+    (by simpa only [Finset.card_compl, hA] using Nat.sub_le_sub_right hrn t)
+  have hsum := yamamoto_shareEntropy_lower_bound h (disjoint_compl_right.mono_right hBsub) hA hB
+  obtain ⟨i₀, -, hi₀⟩ := Finset.exists_max_image B (fun i => PMF.entropy (P.map (V i)))
+    (Finset.card_pos.mp (by omega))
   have hle : ∑ i ∈ B, PMF.entropy (P.map (V i)) ≤
-      ((r - t : ℕ) : ℝ) * PMF.entropy (P.map (V i₀)) := by
-    calc ∑ i ∈ B, PMF.entropy (P.map (V i))
-        ≤ ∑ _i ∈ B, PMF.entropy (P.map (V i₀)) := Finset.sum_le_sum fun i hi => hi₀ i hi
-      _ = ((r - t : ℕ) : ℝ) * PMF.entropy (P.map (V i₀)) := by
-          rw [Finset.sum_const, hB, nsmul_eq_mul]
-  have hpos : (0 : ℝ) < ((r - t : ℕ) : ℝ) := by exact_mod_cast Nat.sub_pos_of_lt htr
-  exact ⟨i₀, (div_le_iff₀ hpos).mpr (by linarith)⟩
+      PMF.entropy (P.map (V i₀)) * ((r - t : ℕ) : ℝ) := by
+    simpa only [hB, nsmul_eq_mul, mul_comm] using Finset.sum_le_card_nsmul B _ _ hi₀
+  exact ⟨i₀, (div_le_iff₀ (by exact_mod_cast Nat.sub_pos_of_lt htr)).mpr (hsum.trans hle)⟩
 
 end RampDefinitions
 
@@ -239,25 +210,15 @@ theorem yamamoto_card_secret_le_pow {Ω Secret Party : Type*} {Share : Party →
     (hS : PMF.entropy (P.map S) = Real.logb 2 (Fintype.card Secret)) :
     ∃ i : Party, Fintype.card Secret ≤ Fintype.card (Share i) ^ (r - t) := by
   obtain ⟨i, hi⟩ := yamamoto_max_shareEntropy_ge hrn h
-  have hi_card := hi.trans (PMF.entropy_le_log_card _)
-  rw [hS] at hi_card
-  have hpos_rt : (0 : ℝ) < ((r - t : ℕ) : ℝ) := by
-    exact_mod_cast Nat.sub_pos_of_lt h.threshold_lt
+  have : Nonempty Secret := ⟨(P.map S).support_nonempty.choose⟩
+  have : Nonempty (Share i) := ⟨(P.map (V i)).support_nonempty.choose⟩
   have hlog : Real.logb 2 (Fintype.card Secret) ≤
       Real.logb 2 ((Fintype.card (Share i) : ℝ) ^ (r - t)) := by
-    rw [Real.logb_pow, mul_comm]
-    exact (div_le_iff₀ hpos_rt).mp hi_card
-  have hSpos : (0 : ℝ) < Fintype.card Secret := by
-    have : Nonempty Secret := ⟨(P.map S).support_nonempty.choose⟩
-    exact_mod_cast Fintype.card_pos (α := Secret)
-  have hVpos : (0 : ℝ) < Fintype.card (Share i) := by
-    have : Nonempty (Share i) := ⟨(P.map (V i)).support_nonempty.choose⟩
-    exact_mod_cast Fintype.card_pos (α := Share i)
-  have hreal : (Fintype.card Secret : ℝ) ≤ (Fintype.card (Share i) : ℝ) ^ (r - t) := by
-    rw [← Real.rpow_logb (by norm_num : (0 : ℝ) < 2) (by norm_num) hSpos,
-      ← Real.rpow_logb (by norm_num : (0 : ℝ) < 2) (by norm_num) (pow_pos hVpos _)]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) hlog
-  exact ⟨i, by exact_mod_cast hreal⟩
+    rw [Real.logb_pow, mul_comm, ← div_le_iff₀ (by exact_mod_cast Nat.sub_pos_of_lt h.threshold_lt),
+      ← hS]
+    exact hi.trans (PMF.entropy_le_log_card _)
+  exact ⟨i, by
+    exact_mod_cast (Real.logb_le_logb (by norm_num) (by positivity) (by positivity)).mp hlog⟩
 
 /-! ## Section 2: Packed Shamir Polynomial Ramp Schemes and Share-Size Sharpness -/
 
@@ -282,16 +243,11 @@ private theorem finrank_range_evalDegreeLT {ι : Type*} [Fintype ι] (d : ℕ) {
       _root_.Polynomial.mem_degreeLT, evalDegreeLT, LinearMap.coe_mk, AddHom.coe_mk, exists_prop]
   rw [hrange]
   rcases le_total (Fintype.card ι) d with hle | hle
-  · have hsub : Cslib.Code.reedSolomon pt (Fintype.card ι) ≤ Cslib.Code.reedSolomon pt d := by
-      intro w hw
-      obtain ⟨p, hp, rfl⟩ := Cslib.Code.mem_reedSolomon.mp hw
-      exact Cslib.Code.eval_mem_reedSolomon pt (hp.trans_le (by exact_mod_cast hle))
-    have hlo : Fintype.card ι ≤ Module.finrank F (Cslib.Code.reedSolomon pt d) := by
-      simpa only [Cslib.Code.finrank_reedSolomon hpt le_rfl] using Submodule.finrank_mono hsub
-    have hhi : Module.finrank F (Cslib.Code.reedSolomon pt d) ≤ Fintype.card ι := by
-      simpa only [Module.finrank_fintype_fun_eq_card] using
-        Submodule.finrank_le (Cslib.Code.reedSolomon pt d)
-    rw [le_antisymm hhi hlo, Nat.min_eq_left hle]
+  · have hlo := (Cslib.Code.finrank_reedSolomon hpt le_rfl).symm.trans_le
+      (Submodule.finrank_mono (Cslib.Code.reedSolomon_mono hle))
+    have hhi := (Submodule.finrank_le (Cslib.Code.reedSolomon pt d)).trans_eq
+      (Module.finrank_fintype_fun_eq_card F)
+    omega
   · rw [Cslib.Code.finrank_reedSolomon hpt hle, Nat.min_eq_right hle]
 
 /-- `Shamir.packPoly` as an `F`-linear map into `Polynomial.degreeLT F (params.degree + 1)`. -/
@@ -309,36 +265,24 @@ private theorem packPolyLinearMap_bijective (params : Shamir.PackedParams F Secr
     rw [injective_iff_map_eq_zero]
     rintro ⟨r, s⟩ h
     have hpoly : Shamir.packPoly params r s = 0 := congrArg Subtype.val h
-    have hs : s = 0 := funext fun j => by
-      have := congrArg (fun p : _root_.Polynomial F => p.eval (params.secretPoint j)) hpoly
-      simpa [Shamir.eval_packPoly_secretPoint] using this
-    subst hs
+    obtain rfl : s = 0 := funext fun j => by
+      simpa [Shamir.eval_packPoly_secretPoint] using
+        congrArg (_root_.Polynomial.eval (params.secretPoint j)) hpoly
     classical
     simp only [Shamir.packPoly, map_zero, zero_add, mul_eq_zero] at hpoly
-    have hnodal : _root_.Lagrange.nodal Finset.univ params.secretPoint ≠ 0 := by
-      have hne : Nonempty Party := Fintype.card_pos_iff.mp (by have := params.degree_lt_card; omega)
-      intro h0
-      have hev := congrArg (fun p : _root_.Polynomial F => p.eval (params.partyPoint hne.some)) h0
-      rw [_root_.Polynomial.eval_zero] at hev
-      exact _root_.Lagrange.eval_nodal_not_at_node
-        (fun j _ => (params.disjoint_points j hne.some).symm) hev
-    have htail : Shamir.Polynomial.tailPolynomial params.paddingDim r = 0 :=
-      hpoly.resolve_left hnodal
-    have hr : r = 0 := by
-      have h1 : (_root_.Polynomial.degreeLTEquiv F params.paddingDim).symm r = 0 :=
-        Subtype.ext htail
-      exact (_root_.Polynomial.degreeLTEquiv F params.paddingDim).symm.injective
-        (h1.trans (map_zero _).symm)
-    exact Prod.ext hr rfl
+    have htail := hpoly.resolve_left (_root_.Lagrange.nodal_eq Finset.univ params.secretPoint ▸
+      _root_.Polynomial.monic_prod_of_monic _ _
+        fun _ _ => _root_.Polynomial.monic_X_sub_C _).ne_zero
+    exact Prod.ext ((_root_.Polynomial.degreeLTEquiv F params.paddingDim).symm.injective
+      ((Subtype.ext htail).trans (map_zero _).symm)) rfl
   have : FiniteDimensional F (_root_.Polynomial.degreeLT F (params.degree + 1)) :=
     (_root_.Polynomial.degreeLTEquiv F (params.degree + 1)).symm.finiteDimensional
   have hfin : Module.finrank F (Shamir.PackedRandomness params × (SecretIdx → F)) =
       Module.finrank F (_root_.Polynomial.degreeLT F (params.degree + 1)) := by
     rw [Module.finrank_prod, Module.finrank_fin_fun, Module.finrank_fintype_fun_eq_card,
       (_root_.Polynomial.degreeLTEquiv F (params.degree + 1)).finrank_eq, Module.finrank_fin_fun]
-    have hle := params.privacyThreshold_add_card_le
-    dsimp [Shamir.PackedParams.paddingDim]
-    omega
+    have := params.privacyThreshold_add_card_le
+    grind [Shamir.PackedParams.paddingDim]
   exact ⟨hinj, (LinearMap.injective_iff_surjective_of_finrank_eq_finrank hfin).mp hinj⟩
 
 /-- `Shamir.packPoly` as an `F`-linear isomorphism from
@@ -362,46 +306,27 @@ theorem packedShamir_isRampScheme_of_prior [Fintype F]
       (fun i p => Shamir.packShare params p.1 p.2 i)
       ((PMF.uniformOfFintype (Shamir.PackedRandomness params)).bind fun r => pS.map (r, ·)) := by
   classical
-  set P : PMF (Shamir.PackedRandomness params × (SecretIdx → F)) :=
-    (PMF.uniformOfFintype (Shamir.PackedRandomness params)).bind fun r => pS.map (r, ·)
+  set P := (PMF.uniformOfFintype (Shamir.PackedRandomness params)).bind fun r => pS.map (r, ·)
   have hS : P.map Prod.snd = pS := by
     simp only [P, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
     exact PMF.map_id pS
   refine ⟨htr, fun A hA => ?_, fun T hT => ?_⟩
-  · rw [PMF.conditionalEntropy, PMF.map_comp]
-    have hdet :
-        (P.map fun p => (fun i : A => Shamir.packShare params p.1 p.2 i, p.2)) =
-          (P.map fun p (i : A) => Shamir.packShare params p.1 p.2 i).map
-            (fun v => (v, Shamir.packReconstruct params A v)) := by
-      rw [PMF.map_comp]
-      exact congrArg (P.map) (funext fun p =>
-        Prod.ext rfl (Shamir.packReconstruct_packShare_eq params p.1 p.2 hA).symm)
-    rw [hdet, PMF.entropy_map_of_injective _ fun _ _ h => congrArg Prod.fst h]
-    change PMF.entropy (P.map fun p (i : A) => Shamir.packShare params p.1 p.2 i) -
-      PMF.entropy (P.map fun p (i : A) => Shamir.packShare params p.1 p.2 i) = 0
-    ring
-  · have hjoint :
-        (P.map fun p => (fun i : T => Shamir.packShare params p.1 p.2 i, p.2)) =
-          (PMF.uniformOfFintype (T → F)).bind fun v => pS.map (v, ·) := by
-      calc (P.map fun p => (fun i : T => Shamir.packShare params p.1 p.2 i, p.2))
-          = (PMF.uniformOfFintype (Shamir.PackedRandomness params)).bind fun r =>
-              pS.bind fun s => PMF.pure (fun i : T => Shamir.packShare params r s i, s) := by
-            simp [P, PMF.map, Function.comp_def]
-        _ = pS.bind fun s =>
-              (PMF.uniformOfFintype (Shamir.PackedRandomness params)).bind fun r =>
-                PMF.pure (fun i : T => Shamir.packShare params r s i, s) := PMF.bind_comm _ _ _
-        _ = pS.bind fun s =>
-              ((PMF.uniformOfFintype (Shamir.PackedRandomness params)).map
-                fun r (i : T) => Shamir.packShare params r s i).map (·, s) := by
-            simp [PMF.map, Function.comp_def]
-        _ = pS.bind fun s => (PMF.uniformOfFintype (T → F)).map (·, s) := by
-            refine congrArg (pS.bind) (funext fun s => ?_)
-            rw [Shamir.uniformOfFintype_map_restrict_packShare params T hT s]
-        _ = (PMF.uniformOfFintype (T → F)).bind fun v => pS.map (v, ·) := by
-            simpa only [PMF.map, Function.comp_def] using
-              PMF.bind_comm pS (PMF.uniformOfFintype (T → F)) fun s v => PMF.pure (v, s)
-    rw [hjoint, hS, PMF.conditionalEntropy, PMF.entropy_prod, PMF.map_fst_bind_pair]
-    ring
+  · have hdet := PMF.entropy_map_eq_of_comp P
+      (F := fun p (i : A) => Shamir.packShare params p.1 p.2 i)
+      (G := fun p => (fun i : A => Shamir.packShare params p.1 p.2 i, p.2))
+      (e := fun v => (v, Shamir.packReconstruct params A v)) (fun _ _ => congrArg Prod.fst)
+      fun p _ => Prod.ext rfl (Shamir.packReconstruct_packShare_eq params p.1 p.2 hA).symm
+    simp only [PMF.conditionalEntropy, PMF.map_comp, Function.comp_def, hdet, sub_self]
+  · have hjoint : (P.map fun p => (fun i : T => Shamir.packShare params p.1 p.2 i, p.2)) =
+        (PMF.uniformOfFintype (T → F)).bind fun v => pS.map (v, ·) := by
+      trans (pS.bind fun s => ((PMF.uniformOfFintype (Shamir.PackedRandomness params)).map
+          fun r (i : T) => Shamir.packShare params r s i).map (·, s))
+      · simpa only [P, PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind] using
+          PMF.bind_comm _ _ _
+      · simp_rw [Shamir.uniformOfFintype_map_restrict_packShare params T hT]
+        simpa only [PMF.map, Function.comp_def] using PMF.bind_comm _ _ _
+    simp only [hjoint, hS, PMF.conditionalEntropy, PMF.entropy_prod, PMF.map_fst_bind_pair,
+      add_sub_cancel_left]
 
 /-- Under jointly uniform randomness and secrets, the secret vector entropy in packed Shamir is
 `|SecretIdx| * log₂ |F|`. -/
@@ -409,12 +334,11 @@ theorem packedShamir_entropy_secret [Fintype F] [DecidableEq SecretIdx]
     (params : Shamir.PackedParams F SecretIdx Party) :
     PMF.entropy
         ((PMF.uniformOfFintype (Shamir.PackedRandomness params × (SecretIdx → F))).map Prod.snd) =
-      (Fintype.card SecretIdx : ℝ) * Real.logb 2 (Fintype.card F) := by
-  have hL := PMF.entropy_map_linearMap_uniform
-    (LinearMap.snd F (Shamir.PackedRandomness params) (SecretIdx → F))
-  rw [LinearMap.range_eq_top.mpr Prod.snd_surjective, finrank_top,
-    Module.finrank_fintype_fun_eq_card] at hL
-  exact hL
+      (Fintype.card SecretIdx : ℝ) * Real.logb 2 (Fintype.card F) :=
+  (PMF.entropy_map_linearMap_uniform
+    (LinearMap.snd F (Shamir.PackedRandomness params) (SecretIdx → F))).trans <| by
+    rw [LinearMap.range_eq_top.mpr Prod.snd_surjective, finrank_top,
+      Module.finrank_fintype_fun_eq_card]
 
 /-- Under jointly uniform randomness and secrets, any coalition `A`'s packed Shamir shares have
 exact entropy `min |A| (params.degree + 1) * log₂ |F|`. -/
@@ -423,16 +347,14 @@ theorem packedShamir_entropy_shares [Fintype F] [DecidableEq SecretIdx]
     PMF.entropy
         ((PMF.uniformOfFintype (Shamir.PackedRandomness params × (SecretIdx → F))).map
           fun p (i : A) => Shamir.packShare params p.1 p.2 i) =
-      ((min A.card (params.degree + 1) : ℕ) : ℝ) * Real.logb 2 (Fintype.card F) := by
-  let L : (Shamir.PackedRandomness params × (SecretIdx → F)) →ₗ[F] (A → F) :=
-    (evalDegreeLT (params.degree + 1) (fun i : A => params.partyPoint i)).comp
-      (packPolyLinearEquiv params).toLinearMap
-  have hfun : (L : _ → _) = fun p (i : A) => Shamir.packShare params p.1 p.2 i := rfl
-  rw [← hfun, PMF.entropy_map_linearMap_uniform L,
-    LinearMap.range_comp_of_range_eq_top _ (packPolyLinearEquiv params).range,
-    finrank_range_evalDegreeLT (params.degree + 1)
-      (fun _ _ h => Subtype.ext (params.partyPoint_injective h)),
-    Fintype.card_coe]
+      ((min A.card (params.degree + 1) : ℕ) : ℝ) * Real.logb 2 (Fintype.card F) :=
+  (PMF.entropy_map_linearMap_uniform
+    ((evalDegreeLT (params.degree + 1) (fun i : A => params.partyPoint i)).comp
+      (packPolyLinearEquiv params).toLinearMap)).trans <| by
+    rw [LinearMap.range_comp_of_range_eq_top _ (packPolyLinearEquiv params).range,
+      finrank_range_evalDegreeLT (params.degree + 1)
+        (fun _ _ h => Subtype.ext (params.partyPoint_injective h)),
+      Fintype.card_coe]
 
 /-- Exact secret equivocation `H(S | V_A)` for packed Shamir under jointly uniform randomness and
 secrets:
@@ -444,45 +366,22 @@ theorem packedShamir_conditionalEntropy_secret [Fintype F] [DecidableEq SecretId
           fun p => (fun i : A => Shamir.packShare params p.1 p.2 i, p.2)) =
       (((min (Fintype.card SecretIdx + A.card) (params.degree + 1) : ℕ) : ℝ) -
         ((min A.card (params.degree + 1) : ℕ) : ℝ)) * Real.logb 2 (Fintype.card F) := by
-  rw [PMF.conditionalEntropy, PMF.map_comp]
-  have hfst :
-      PMF.entropy
-          ((PMF.uniformOfFintype (Shamir.PackedRandomness params × (SecretIdx → F))).map
-            (Prod.fst ∘ fun p => (fun i : A => Shamir.packShare params p.1 p.2 i, p.2))) =
-        ((min A.card (params.degree + 1) : ℕ) : ℝ) * Real.logb 2 (Fintype.card F) :=
-    packedShamir_entropy_shares params A
-  let pt : SecretIdx ⊕ A → F := Sum.elim params.secretPoint (fun i : A => params.partyPoint i)
-  have hpt : Function.Injective pt := by
-    rintro (j₁ | i₁) (j₂ | i₂) h
-    · exact congrArg Sum.inl (params.secretPoint_injective h)
-    · exact absurd h (params.disjoint_points j₁ i₂)
-    · exact absurd h.symm (params.disjoint_points j₂ i₁)
-    · exact congrArg Sum.inr (Subtype.ext (params.partyPoint_injective h))
-  let Ljoint : (Shamir.PackedRandomness params × (SecretIdx → F)) →ₗ[F] (SecretIdx ⊕ A → F) :=
-    (evalDegreeLT (params.degree + 1) pt).comp (packPolyLinearEquiv params).toLinearMap
-  let e : ((A → F) × (SecretIdx → F)) → (SecretIdx ⊕ A → F) :=
-    fun q => Sum.elim q.2 q.1
-  have he_inj : Function.Injective e := by
-    intro q₁ q₂ hq
-    refine Prod.ext (funext fun i => ?_) (funext fun j => ?_)
-    · simpa [e] using congrFun hq (Sum.inr i)
-    · simpa [e] using congrFun hq (Sum.inl j)
-  have hcomp : e ∘ (fun p => (fun i : A => Shamir.packShare params p.1 p.2 i, p.2)) = Ljoint := by
-    funext p x
-    rcases x with j | i
-    · exact (Shamir.eval_packPoly_secretPoint params p.1 p.2 j).symm
-    · rfl
-  have hjoint :
-      PMF.entropy
-          ((PMF.uniformOfFintype (Shamir.PackedRandomness params × (SecretIdx → F))).map
-            fun p => (fun i : A => Shamir.packShare params p.1 p.2 i, p.2)) =
-        ((min (Fintype.card SecretIdx + A.card) (params.degree + 1) : ℕ) : ℝ) *
-          Real.logb 2 (Fintype.card F) := by
-    rw [← PMF.entropy_map_of_injective _ he_inj, PMF.map_comp, hcomp,
-      PMF.entropy_map_linearMap_uniform Ljoint,
-      LinearMap.range_comp_of_range_eq_top _ (packPolyLinearEquiv params).range,
-      finrank_range_evalDegreeLT (params.degree + 1) hpt, Fintype.card_sum, Fintype.card_coe]
-  rw [hjoint, hfst]
+  simp only [PMF.conditionalEntropy, PMF.map_comp, Function.comp_def, packedShamir_entropy_shares]
+  let Ljoint := (evalDegreeLT (params.degree + 1)
+    (params.allPoint ∘ Sum.map id (Subtype.val : A → Party))).comp
+    (packPolyLinearEquiv params).toLinearMap
+  rw [← PMF.entropy_map_eq_of_comp _
+      (F := fun p => (fun i : A => Shamir.packShare params p.1 p.2 i, p.2)) (G := Ljoint)
+      (e := fun q : (A → F) × (SecretIdx → F) => Sum.elim q.2 q.1)
+      (fun _ _ h => Prod.ext (funext fun i => congrFun h (.inr i))
+        (funext fun j => congrFun h (.inl j)))
+      (fun p _ => funext fun x => x.casesOn
+        (Shamir.eval_packPoly_secretPoint params p.1 p.2 ·) (fun _ => rfl)),
+    PMF.entropy_map_linearMap_uniform Ljoint,
+    LinearMap.range_comp_of_range_eq_top _ (packPolyLinearEquiv params).range,
+    finrank_range_evalDegreeLT (params.degree + 1)
+      (params.allPoint_injective.comp (Function.injective_id.sumMap Subtype.val_injective)),
+    Fintype.card_sum, Fintype.card_coe]
   ring
 
 /-- Linear ramp equivocation of tight packed Shamir (after [BlakleyMeadows1985], [Yamamoto1986],
@@ -498,26 +397,17 @@ theorem packedShamir_isLinearRampScheme [Fintype F] [DecidableEq SecretIdx]
       (fun i p => Shamir.packShare params p.1 p.2 i)
       (PMF.uniformOfFintype (Shamir.PackedRandomness params × (SecretIdx → F))) := by
   refine ⟨⟨by omega, fun A hA => ?_, fun A hA => ?_⟩, fun A hlo hhi => ?_⟩
-  · rw [packedShamir_conditionalEntropy_secret]
-    have h1 : min (Fintype.card SecretIdx + A.card) (params.degree + 1) = params.degree + 1 :=
-      Nat.min_eq_right (by omega)
-    have h2 : min A.card (params.degree + 1) = params.degree + 1 := Nat.min_eq_right hA
-    simp [h1, h2]
-  · rw [packedShamir_conditionalEntropy_secret, packedShamir_entropy_secret]
-    have h1 : min (Fintype.card SecretIdx + A.card) (params.degree + 1) =
-        Fintype.card SecretIdx + A.card := Nat.min_eq_left (by omega)
-    have h2 : min A.card (params.degree + 1) = A.card := Nat.min_eq_left (by omega)
-    rw [h1, h2]
+  · rw [packedShamir_conditionalEntropy_secret,
+      Nat.min_eq_right (by omega : params.degree + 1 ≤ _), Nat.min_eq_right hA, sub_self, zero_mul]
+  · rw [packedShamir_conditionalEntropy_secret, packedShamir_entropy_secret,
+      Nat.min_eq_left (by omega), Nat.min_eq_left (by omega)]
     push_cast
     ring
-  · rw [packedShamir_conditionalEntropy_secret, packedShamir_entropy_secret]
-    have h1 : min (Fintype.card SecretIdx + A.card) (params.degree + 1) = params.degree + 1 :=
-      Nat.min_eq_right (by omega)
-    have h2 : min A.card (params.degree + 1) = A.card := Nat.min_eq_left hhi
-    have hgap : params.degree + 1 - params.privacyThreshold = Fintype.card SecretIdx := by omega
-    have hne : (Fintype.card SecretIdx : ℝ) ≠ 0 := by exact_mod_cast hpos.ne'
-    rw [h1, h2, hgap, Nat.cast_sub hhi]
-    field_simp [hne]
+  · rw [packedShamir_conditionalEntropy_secret, packedShamir_entropy_secret,
+      Nat.min_eq_right (by omega), Nat.min_eq_left hhi,
+      show params.degree + 1 - params.privacyThreshold = Fintype.card SecretIdx by omega,
+      Nat.cast_sub hhi]
+    field_simp [show (Fintype.card SecretIdx : ℝ) ≠ 0 by exact_mod_cast hpos.ne']
 
 /-- Share-entropy bound sharpness for tight packed Shamir: when `t + |SecretIdx| = d + 1` with
 `0 < |SecretIdx|`, every single party's share achieves `H(V_i) = log₂ |F| = H(S) / (d + 1 - t)`,
@@ -541,25 +431,14 @@ theorem packedShamir_yamamoto_sharp [Fintype F] [DecidableEq SecretIdx]
           ((PMF.uniformOfFintype (Shamir.PackedRandomness params × (SecretIdx → F))).map
             fun p => Shamir.packShare params p.1 p.2 i) =
         Real.logb 2 (Fintype.card F) := by
-    have hA := packedShamir_entropy_shares params ({i} : Finset Party)
-    have hmin : min ({i} : Finset Party).card (params.degree + 1) = 1 := by
-      rw [Finset.card_singleton]
-      exact Nat.min_eq_left (Nat.succ_pos _)
-    rw [hmin, Nat.cast_one, one_mul] at hA
-    let e : (({i} : Finset Party) → F) → F := fun v => v ⟨i, Finset.mem_singleton_self i⟩
-    have he_inj : Function.Injective e := by
-      intro u v huv
-      ext ⟨j, hj⟩
-      rcases Finset.mem_singleton.mp hj with rfl
-      exact huv
-    rw [← PMF.entropy_map_of_injective _ he_inj, PMF.map_comp] at hA
-    exact hA
+    have hA := packedShamir_entropy_shares params {i}
+    rw [Finset.card_singleton, Nat.min_eq_left (Nat.succ_pos _), Nat.cast_one, one_mul] at hA
+    exact (PMF.entropy_map_eq_of_comp _ (e := fun v : ({i} : Finset Party) → F => v ⟨i, by simp⟩)
+      (fun _ _ h => funext fun ⟨_, hj⟩ => Finset.mem_singleton.mp hj ▸ h) fun _ _ => rfl).trans hA
   refine ⟨hsingle, ?_⟩
-  rw [hsingle, packedShamir_entropy_secret]
-  have hgap : params.degree + 1 - params.privacyThreshold = Fintype.card SecretIdx := by omega
-  have hne : (Fintype.card SecretIdx : ℝ) ≠ 0 := by exact_mod_cast hpos.ne'
-  rw [hgap]
-  field_simp [hne]
+  rw [hsingle, packedShamir_entropy_secret,
+    show params.degree + 1 - params.privacyThreshold = Fintype.card SecretIdx by omega]
+  field_simp [show (Fintype.card SecretIdx : ℝ) ≠ 0 by exact_mod_cast hpos.ne']
 
 omit [Field F] in
 /-- Existence of tight packed Shamir ramp parameters: whenever `t < r ≤ n` and
@@ -573,21 +452,15 @@ theorem exists_tight_packedParams [Fintype F] {t r n : ℕ}
   refine ⟨{
     privacyThreshold := t
     degree := r - 1
-    privacyThreshold_add_card_le := by rw [Fintype.card_fin]; omega
-    degree_lt_card := by rw [Fintype.card_fin]; omega
+    privacyThreshold_add_card_le := by grind [Fintype.card_fin]
+    degree_lt_card := by grind [Fintype.card_fin]
     secretPoint := fun j => e.symm ⟨j.val, by omega⟩
-    secretPoint_injective := fun j₁ j₂ h => Fin.ext (by
-      have := congrArg Fin.val (e.symm.injective h)
-      simpa using this)
+    secretPoint_injective := fun _ _ h => Fin.ext (Fin.mk.inj (e.symm.injective h))
     partyPoint := fun i => e.symm ⟨(r - t) + i.val, by omega⟩
-    partyPoint_injective := fun i₁ i₂ h => Fin.ext (by
-      have := congrArg Fin.val (e.symm.injective h)
-      dsimp at this
-      omega)
-    disjoint_points := fun j i h => by
-      have := congrArg Fin.val (e.symm.injective h)
-      dsimp at this
-      omega
+    partyPoint_injective := fun _ _ h =>
+      Fin.ext (Nat.add_left_cancel (Fin.mk.inj (e.symm.injective h)))
+    disjoint_points := fun j i h =>
+      (Nat.ne_of_lt (by omega : j.val < (r - t) + i.val)) (Fin.mk.inj (e.symm.injective h))
   }, rfl, rfl⟩
 
 end PackedShamirRamp

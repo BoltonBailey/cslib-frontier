@@ -16,8 +16,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Tactic.GameHop
@@ -119,10 +117,8 @@ private theorem eval_vanishingCoeffsNat {q : ℕ} [NeZero q] (xs : List ℕ) (α
 
 private theorem eval_zero_vanishing_ne_zero {q : ℕ} [Fact q.Prime] {xs : List ℕ}
     (hxs : ∀ x ∈ xs, (x : ZMod q) ≠ 0) :
-    (xs.map fun x : ℕ => (0 : ZMod q) - (x : ZMod q)).prod ≠ 0 := by
-  refine List.prod_ne_zero ?_
-  simp only [List.mem_map, not_exists, not_and, zero_sub, neg_eq_zero]
-  exact fun x hx h => hxs x hx h
+    (xs.map fun x : ℕ => (0 : ZMod q) - (x : ZMod q)).prod ≠ 0 :=
+  List.prod_ne_zero (by simpa [List.mem_map] using hxs)
 
 /-! ### Word-level Feldman views and the view simulator -/
 
@@ -236,28 +232,10 @@ end WordViews
 
 section ViewSemantics
 
-private theorem length_normVanishingCoeffsNat (q t : ℕ) (xs : List ℕ) :
-    (normVanishingCoeffsNat q t xs).length = t + 1 := by
-  simp only [normVanishingCoeffsNat, List.length_map, List.length_take, List.length_append,
-    List.length_replicate]
-  omega
-
-private theorem getD_map_take_append_replicate (f : ℕ → ℕ) (hf : f 0 = 0) (ℓ : List ℕ)
-    {t j : ℕ} (hj : j < t + 1) :
-    (((ℓ ++ List.replicate (t + 1) 0).take (t + 1)).map f).getD j 0 = f (ℓ.getD j 0) := by
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_take, hj, ↓reduceIte]
-  by_cases hjl : j < ℓ.length
-  · simp [List.getElem?_append_left hjl, List.getElem?_eq_getElem hjl]
-  · rw [List.getElem?_append_right (by omega), List.getElem?_eq_none (l := ℓ) (by omega)]
-    simp [show j - ℓ.length < t + 1 by omega, hf]
-
 private theorem vanishingCoeffsNat_headD_cast {q : ℕ} [NeZero q] (xs : List ℕ) :
     (((vanishingCoeffsNat q xs).headD 0 : ℕ) : ZMod q) =
       (xs.map fun x : ℕ => (0 : ZMod q) - (x : ZMod q)).prod := by
-  have h := Polynomial.evalCoeffList_headD_add_tail (0 : ZMod q)
-    ((vanishingCoeffsNat q xs).map (Nat.cast : ℕ → ZMod q))
-  rw [eval_vanishingCoeffsNat, zero_mul, add_zero] at h
-  rw [h]
+  rw [← eval_vanishingCoeffsNat]
   cases vanishingCoeffsNat q xs <;> simp
 
 /-- Modulo a prime `q`, for nonzero nodes, the normalized coefficient `ℓ̂_j` scales the `j`-th
@@ -269,27 +247,19 @@ private theorem normVanishingCoeffsNat_getD_cast {q : ℕ} [Fact q.Prime] {t : �
         (((vanishingCoeffsNat q xs).getD j 0 : ℕ) : ZMod q) := by
   have : NeZero q := ⟨(Fact.out : q.Prime).ne_zero⟩
   set ℓ := vanishingCoeffsNat q xs with hℓ
-  have hhead : ((ℓ.headD 0 : ℕ) : ZMod q) =
-      (xs.map fun x : ℕ => (0 : ZMod q) - (x : ZMod q)).prod :=
-    vanishingCoeffsNat_headD_cast xs
   have hc : ((ℓ.headD 0 : ℕ) : ZMod q) ≠ ((0 : ℕ) : ZMod q) := by
-    rw [hhead, Nat.cast_zero]
-    exact eval_zero_vanishing_ne_zero hxs
-  have hf0 : PrimeOrderGroupFamily.extractNat q (ℓ.headD 0) 0 0 0 = 0 := by
-    simp [PrimeOrderGroupFamily.extractNat]
-  rw [normVanishingCoeffsNat, ← hℓ,
-    getD_map_take_append_replicate (fun a => PrimeOrderGroupFamily.extractNat q (ℓ.headD 0) a 0 0)
-      hf0 ℓ hj,
-    PrimeOrderGroupFamily.extractNat_cast hc, hhead, Nat.cast_zero, sub_zero, sub_zero]
-
-/-- Horner evaluation of an explicit coefficient vector. -/
-private theorem evalCoeffList_ofFn {R : Type*} [CommSemiring R] (z : R) :
-    ∀ {m : ℕ} (f : Fin m → R),
-      Polynomial.evalCoeffList z (List.ofFn f) = ∑ i, f i * z ^ (i : ℕ)
-  | 0, f => by simp
-  | m + 1, f => by
-    sum_ring [List.ofFn_succ, Polynomial.evalCoeffList_cons, evalCoeffList_ofFn,
-      Fin.sum_univ_succ, Fin.val_zero, Fin.val_succ, pow_succ]
+    simpa only [hℓ, vanishingCoeffsNat_headD_cast, Nat.cast_zero] using
+      eval_zero_vanishing_ne_zero hxs
+  have hget : (normVanishingCoeffsNat q t xs).getD j 0 =
+      PrimeOrderGroupFamily.extractNat q (ℓ.headD 0) (ℓ.getD j 0) 0 0 := by
+    simp only [normVanishingCoeffsNat, ← hℓ, List.getD_eq_getElem?_getD, List.getElem?_map,
+      List.getElem?_take, hj, ↓reduceIte, List.getElem?_append]
+    split_ifs with hjl
+    · simp [List.getElem?_eq_getElem hjl]
+    · simp [List.getElem?_eq_none (Nat.le_of_not_lt hjl), show j - ℓ.length < t + 1 by omega,
+        PrimeOrderGroupFamily.extractNat]
+  rw [hget, PrimeOrderGroupFamily.extractNat_cast hc, hℓ, vanishingCoeffsNat_headD_cast,
+    Nat.cast_zero, sub_zero, sub_zero]
 
 private theorem normVanishingCoeffsNat_eval_zero_of_mem {q : ℕ} [Fact q.Prime] {t : ℕ}
     {xs : List ℕ} (hlen : xs.length ≤ t) (hxs : ∀ x ∈ xs, (x : ZMod q) ≠ 0) {x : ℕ}
@@ -298,38 +268,25 @@ private theorem normVanishingCoeffsNat_eval_zero_of_mem {q : ℕ} [Fact q.Prime]
       (((normVanishingCoeffsNat q t xs).getD (j : ℕ) 0 : ℕ) : ZMod q) *
         (x : ZMod q) ^ (j : ℕ) = 0 := by
   have : NeZero q := ⟨(Fact.out : q.Prime).ne_zero⟩
-  set L := Polynomial.ofCoeffList ((vanishingCoeffsNat q xs).map (Nat.cast : ℕ → ZMod q))
-  have hℓlen : (vanishingCoeffsNat q xs).length ≤ xs.length + 1 := by
-    have h := PrimeOrderGroupFamily.length_foldl_polyMulLinear_le q
-      (xs.map fun y => q - y % q) [1 % q]
-    simp only [List.length_singleton, List.length_map] at h
-    simpa only [vanishingCoeffsNat, Nat.add_comm] using h
+  let L := Polynomial.ofCoeffList ((vanishingCoeffsNat q xs).map (Nat.cast : ℕ → ZMod q))
   have hdeg : L.natDegree < t + 1 := by
-    have h := Polynomial.natDegree_ofCoeffList_le
-      ((vanishingCoeffsNat q xs).map (Nat.cast : ℕ → ZMod q))
-    rw [List.length_map] at h
-    exact lt_of_le_of_lt h (by omega)
-  have hcoeff : ∀ j : ℕ, (((vanishingCoeffsNat q xs).getD j 0 : ℕ) : ZMod q) = L.coeff j := by
-    intro j
-    rw [Polynomial.coeff_ofCoeffList]
-    simpa [Nat.cast_zero] using
-      (List.getD_map (l := vanishingCoeffsNat q xs) (n := j) (d := 0)
-        (Nat.cast : ℕ → ZMod q)).symm
-  have heval0 : L.eval (x : ZMod q) = 0 := by
-    rw [Polynomial.eval_ofCoeffList, eval_vanishingCoeffsNat]
-    exact List.prod_eq_zero (List.mem_map.mpr ⟨x, hx, sub_self _⟩)
-  calc ∑ j : Fin (t + 1),
-        (((normVanishingCoeffsNat q t xs).getD (j : ℕ) 0 : ℕ) : ZMod q) *
-          (x : ZMod q) ^ (j : ℕ)
-      = ((xs.map fun y : ℕ => (0 : ZMod q) - (y : ZMod q)).prod)⁻¹ *
-          ∑ j : Fin (t + 1), L.coeff j * (x : ZMod q) ^ (j : ℕ) := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [normVanishingCoeffsNat_getD_cast hxs j.isLt, hcoeff, mul_assoc]
-    _ = ((xs.map fun y : ℕ => (0 : ZMod q) - (y : ZMod q)).prod)⁻¹ * L.eval (x : ZMod q) := by
-        rw [Polynomial.eval_eq_sum_range' hdeg (x : ZMod q),
-          ← Fin.sum_univ_eq_sum_range (fun j => L.coeff j * (x : ZMod q) ^ j)]
-    _ = 0 := by rw [heval0, mul_zero]
+    have h₁ : (vanishingCoeffsNat q xs).length ≤ 1 + xs.length := by
+      simpa [vanishingCoeffsNat] using PrimeOrderGroupFamily.length_foldl_polyMulLinear_le q
+        (xs.map fun y => q - y % q) [1 % q]
+    have h₂ : L.natDegree ≤ (vanishingCoeffsNat q xs).length - 1 := by
+      simpa using Polynomial.natDegree_ofCoeffList_le
+        ((vanishingCoeffsNat q xs).map (Nat.cast : ℕ → ZMod q))
+    omega
+  have h0 :
+      ((xs.map fun y : ℕ => (0 : ZMod q) - (y : ZMod q)).prod)⁻¹ * L.eval (x : ZMod q) = 0 := by
+    rw [Polynomial.eval_ofCoeffList, eval_vanishingCoeffsNat,
+      List.prod_eq_zero (l := xs.map fun y : ℕ => (x : ZMod q) - (y : ZMod q))
+        (List.mem_map.mpr ⟨x, hx, sub_self _⟩), mul_zero]
+  rw [← h0, Polynomial.eval_eq_sum_range' hdeg, ← Fin.sum_univ_eq_sum_range, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [normVanishingCoeffsNat_getD_cast hxs j.isLt, Polynomial.coeff_ofCoeffList,
+    ← List.getD_map (l := vanishingCoeffsNat q xs) (n := j) (d := 0) (Nat.cast : ℕ → ZMod q),
+    Nat.cast_zero, mul_assoc]
 
 variable (F : PrimeOrderGroupFamily)
 
@@ -345,52 +302,37 @@ private theorem realWordView_shift_eq_simWordViewOf (d : F.Desc) {t : ℕ} {xs :
   have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
   set N := normVanishingCoeffsNat (F.order d) t xs with hN
   have hℓ0 : ((N.getD 0 0 : ℕ) : ZMod (F.order d)) = 1 := by
-    have h0 : (vanishingCoeffsNat (F.order d) xs).getD 0 0 =
-        (vanishingCoeffsNat (F.order d) xs).headD 0 := by
-      cases vanishingCoeffsNat (F.order d) xs <;> rfl
-    rw [normVanishingCoeffsNat_getD_cast hxs (by omega), h0, vanishingCoeffsNat_headD_cast,
-      inv_mul_cancel₀ (eval_zero_vanishing_ne_zero hxs)]
-  have hcoef : ∀ j : Fin (t + 1),
-      (Fin.cons s (fun i => s * ((N.getD ((i : ℕ) + 1) 0 : ℕ) : ZMod (F.order d)) + k i) :
-          Fin (t + 1) → ZMod (F.order d)) j =
-        s * ((N.getD (j : ℕ) 0 : ℕ) : ZMod (F.order d)) +
-          (Fin.cons 0 k : Fin (t + 1) → ZMod (F.order d)) j := fun j =>
-    Fin.cases (by simp only [Fin.cons_zero, Fin.val_zero, hℓ0, mul_one, add_zero])
-      (fun i => by simp only [Fin.cons_succ, Fin.val_succ]) j
-  have hNlen : N.length = t + 1 := length_normVanishingCoeffsNat (F.order d) t xs
+    rw [normVanishingCoeffsNat_getD_cast hxs (Nat.zero_lt_succ t),
+      show (vanishingCoeffsNat (F.order d) xs).getD 0 0 =
+        (vanishingCoeffsNat (F.order d) xs).headD 0 from by cases vanishingCoeffsNat _ _ <;> rfl,
+      vanishingCoeffsNat_headD_cast, inv_mul_cancel₀ (eval_zero_vanishing_ne_zero hxs)]
+  have hNlen : N.length = t + 1 := by simp [N, normVanishingCoeffsNat]
   simp only [realWordView, simWordViewOf, WordView.mk.injEq]
   refine ⟨?_, ?_⟩
   · rw [List.ofFn_succ, Fin.cons_zero]
     congr 1
-    apply List.ext_getElem
-    · simp [length_normVanishingCoeffsNat]
-    · intro i h₁ _
-      have hi : i < t := by simpa using h₁
-      simp only [List.getElem_ofFn, List.getElem_map, List.getElem_zip, List.getElem_tail,
-        Fin.cons_succ, F.smul_encode, F.add_encode, ZMod.natCast_zmod_val]
-      congr 1
-      rw [List.getD_eq_getElem (l := N) (d := 0) (n := i + 1) (by omega), smul_smul,
-        ← add_smul, mul_comm]
-  · refine List.map_congr_left fun x hx => ?_
+    refine List.ext_getElem (by simp [← hN, hNlen]) fun i h₁ _ => ?_
+    simp only [List.getElem_ofFn, List.getElem_map, List.getElem_zip, List.getElem_tail,
+      Fin.cons_succ, F.smul_encode, F.add_encode, ZMod.natCast_zmod_val]
     congr 1
-    have hK : ((Polynomial.evalCoeffListMod (F.order d) x
-          (0 :: List.ofFn fun i => (k i).val) : ℕ) : ZMod (F.order d)) =
-        ∑ j : Fin (t + 1),
-          (Fin.cons 0 k : Fin (t + 1) → ZMod (F.order d)) j * (x : ZMod (F.order d)) ^ (j : ℕ) := by
-      rw [Polynomial.natCast_evalCoeffListMod, Polynomial.eval_ofCoeffList]
-      have hmap : (0 :: List.ofFn fun i => (k i).val).map (Nat.cast : ℕ → ZMod (F.order d)) =
-          List.ofFn (Fin.cons 0 k : Fin (t + 1) → ZMod (F.order d)) := by
-        rw [List.ofFn_succ]
-        simp [List.map_ofFn, Function.comp_def]
-      rw [hmap, evalCoeffList_ofFn]
-    have hreal : ∑ j : Fin (t + 1),
-        (Fin.cons s (fun i => s * ((N.getD ((i : ℕ) + 1) 0 : ℕ) : ZMod (F.order d)) + k i) :
-          Fin (t + 1) → ZMod (F.order d)) j * (x : ZMod (F.order d)) ^ (j : ℕ) =
-        ∑ j : Fin (t + 1),
-          (Fin.cons 0 k : Fin (t + 1) → ZMod (F.order d)) j * (x : ZMod (F.order d)) ^ (j : ℕ) := by
-      simp_rw [hcoef, add_mul, Finset.sum_add_distrib, mul_assoc, ← Finset.mul_sum, hN,
-        normVanishingCoeffsNat_eval_zero_of_mem hlen hxs hx, mul_zero, zero_add]
-    rw [hreal, ← hK, ZMod.val_natCast_of_lt (Polynomial.evalCoeffListMod_lt_modulus _ _)]
+    rw [List.getD_eq_getElem (l := N) (d := 0) (n := i + 1)
+        (by simpa [hNlen] using Nat.succ_lt_succ (by simpa using h₁)), smul_smul, ← add_smul,
+      mul_comm]
+  · refine List.map_congr_left fun x hx => congrArg (WordShare.mk x) ?_
+    rw [← ZMod.val_natCast_of_lt (Polynomial.evalCoeffListMod_lt_modulus _ _)]
+    congr 1
+    trans ∑ i : Fin t, k i * (x : ZMod (F.order d)) ^ (i.val + 1)
+    · have hzero := normVanishingCoeffsNat_eval_zero_of_mem hlen hxs hx
+      simp only [Fin.sum_univ_succ, Fin.val_zero, Fin.val_succ, pow_zero, mul_one, ← hN,
+        hℓ0] at hzero
+      simp only [Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, Fin.val_zero, Fin.val_succ,
+        pow_zero, mul_one, add_mul, Finset.sum_add_distrib, mul_assoc, ← Finset.mul_sum,
+        eq_neg_of_add_eq_zero_right hzero]
+      ring
+    · rw [Polynomial.natCast_evalCoeffListMod, Polynomial.eval_eq_sum_range' (n := t + 1)
+        (lt_of_le_of_lt (Polynomial.natDegree_ofCoeffList_le _) (by simp)),
+        ← Fin.sum_univ_eq_sum_range, Fin.sum_univ_succ]
+      simp [Polynomial.coeff_ofCoeffList]
 
 /-- **Exact simulation under ideal uniform residues.** For a coalition of at most `t` nonzero
 nodes, the real view distribution for secret `s` is the image of uniform `k` under the
@@ -402,9 +344,8 @@ private theorem realWordViewDist_eq_map_simWordViewOf (d : F.Desc) {t : ℕ} {xs
       (PMF.uniformOfFintype (Fin t → ZMod (F.order d))).map fun k =>
         simWordViewOf F d t xs (F.encode d (s • F.generator d))
           (List.ofFn fun i => (k i).val) := by
-  let τ : (Fin t → ZMod (F.order d)) ≃ (Fin t → ZMod (F.order d)) :=
-    Equiv.addLeft fun i => s *
-      (((normVanishingCoeffsNat (F.order d) t xs).getD ((i : ℕ) + 1) 0 : ℕ) : ZMod (F.order d))
+  let τ := Equiv.addLeft fun i : Fin t => s *
+    (((normVanishingCoeffsNat (F.order d) t xs).getD ((i : ℕ) + 1) 0 : ℕ) : ZMod (F.order d))
   rw [realWordViewDist]
   conv_lhs => rw [← PMF.uniformOfFintype_map_equiv τ]
   exact PMF.map_map_eq_map _ (realWordView_shift_eq_simWordViewOf F d hlen hxs s)
@@ -419,36 +360,12 @@ theorem realWordView_eq_commit_share (d : F.Desc) {Party : Type*} [Fintype Party
       { commitments := List.ofFn fun j => F.encode d (commit params (F.generator d) r s j)
         shares := l.map fun i =>
           { node := (params.point i).val, value := (Shamir.share params r s i).val } } := by
-  simp only [realWordView, WordView.mk.injEq]
-  refine ⟨?_, ?_⟩
-  · rw [List.ofFn_inj]
-    funext j
-    cases j using Fin.cases <;> simp [commit]
-  · rw [List.map_map]
-    refine List.map_congr_left fun i _ => ?_
-    simp only [Function.comp_apply, ZMod.natCast_zmod_val, Fin.sum_univ_succ, Fin.cons_zero,
-      Fin.cons_succ, Fin.val_zero, pow_zero, mul_one, Fin.val_succ, Shamir.share,
-      Shamir.Polynomial.sharingPolynomial, Shamir.Polynomial.tailPolynomial,
-      _root_.Polynomial.eval_add, _root_.Polynomial.eval_C, _root_.Polynomial.eval_mul,
-      _root_.Polynomial.eval_X]
-    congr 3
-    let q := (_root_.Polynomial.degreeLTEquiv (ZMod (F.order d)) params.threshold).symm r
-    by_cases h0 : q.val = 0
-    · have hr : ∀ k, r k = 0 := fun k => by
-        have hc := congrFun ((_root_.Polynomial.degreeLTEquiv (ZMod (F.order d))
-          params.threshold).apply_symm_apply r) k
-        change q.val.coeff k.val = r k at hc
-        rw [h0, _root_.Polynomial.coeff_zero] at hc
-        exact hc.symm
-      simp [q, h0, hr]
-    · have hnd : q.val.natDegree < params.threshold :=
-        (_root_.Polynomial.natDegree_lt_iff_degree_lt h0).mpr
-          (_root_.Polynomial.mem_degreeLT.mp q.property)
-      have hc (k : Fin params.threshold) : q.val.coeff k.val = r k :=
-        congrFun ((_root_.Polynomial.degreeLTEquiv (ZMod (F.order d))
-          params.threshold).apply_symm_apply r) k
-      sum_ring [show (_root_.Polynomial.degreeLTEquiv _ _).symm r = q from rfl,
-        _root_.Polynomial.eval_eq_sum_range' hnd, ← Fin.sum_univ_eq_sum_range, hc, pow_succ]
+  simp only [realWordView, WordView.mk.injEq, List.ofFn_inj, List.map_map]
+  refine ⟨funext fun j => by cases j using Fin.cases <;> simp [commit],
+    List.map_congr_left fun i _ => congrArg (WordShare.mk _) (congrArg ZMod.val ?_)⟩
+  sum_ring [Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, Fin.val_zero, Fin.val_succ,
+    ZMod.natCast_zmod_val, Shamir.share, Shamir.Polynomial.sharingPolynomial_eval,
+    Shamir.Polynomial.eval_tailPolynomial, pow_succ]
 
 end ViewSemantics
 
@@ -481,13 +398,8 @@ theorem isPPTOn_simViewWord {threshold : F.Desc → ℕ} {coalition : F.Desc →
       (fun inp => simViewWord F threshold coalition inp.1 inp.2.1 inp.2.2) := by
   have _ := F.computableInPolyTime_order
   unfold PrimeOrderGroupFamily.encDiscreteLogInput simViewWord
-  have hsample :
-      IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) (encList encNat)
-        (fun inp => OracleComp.replicate (threshold inp.2.1)
-          (ProbComp.sampleModNat (inp.1 + threshold inp.2.1 + (F.order inp.2.1).size)
-            (F.order inp.2.1))) :=
-    (isPPTOn_sampleModNat (by realize_ppt) (by realize_ppt)).replicate (by realize_ppt)
-  refine hsample.map_with ?_
+  refine ((isPPTOn_sampleModNat (by realize_ppt) (by realize_ppt)).replicate
+    (by realize_ppt)).map_with ?_
   realize_ppt [simWordViewOf]
 
 /-- The discrete-logarithm adversary `recoveryToDLWord` is uniformly strict PPT whenever the
@@ -549,18 +461,15 @@ theorem succProbability_secretRecoveryGame_le (setup : ℕ → PMF F.Desc)
       ((2 : ℝ≥0∞)⁻¹ ^ n) := by
     unfold secretRecoveryGame PrimeOrderGroupFamily.discreteLogGame recoveryToDLWord
     peel_binds
-    have key := (closeTo_realWordViewDist_simViewWord F threshold coalition n d (hvalid d d_mem).1
-      (hvalid d d_mem).2 s).bind_left fun view =>
-        (ProbComp.eval (A n (d, view))).bind fun out =>
-          PMF.pure (decide ((ofBits out : ZMod (F.order d)) = s))
     simp only [ProbComp.eval_bind]
-    convert key using 1
-    exact PMF.bind_bind _ _ _
-  have h := hclose {true}
-  simp only [PMF.toOuterMeasure_apply_singleton] at h
+    simpa only [Bind.bind, Pure.pure, PMF.bind_bind] using
+      (closeTo_realWordViewDist_simViewWord F threshold coalition n d (hvalid d d_mem).1
+        (hvalid d d_mem).2 s).bind_left fun view =>
+          (ProbComp.eval (A n (d, view))).bind fun out =>
+            PMF.pure (decide ((ofBits out : ZMod (F.order d)) = s))
   rw [← ENNReal.coe_le_coe, ENNReal.coe_add, Game.coe_succProbability_ennreal,
     Game.coe_succProbability_ennreal]
-  simpa [ENNReal.inv_pow] using h
+  simpa [PMF.toOuterMeasure_apply_singleton, ENNReal.inv_pow] using hclose {true}
 
 /-- Original word-level asymptotic computational secrecy (secret recovery / one-wayness)
 formulation for Feldman VSS extending `Shamir.Feldman` under `PrimeOrderGroupFamily.DiscreteLog`

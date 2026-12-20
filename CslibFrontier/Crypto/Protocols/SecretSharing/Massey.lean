@@ -14,9 +14,6 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.BenalohLeichter
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Symmetry
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.LinearAlgebra.Span.Basic
 
 /-!
 # Massey Linear-Code Secret Sharing Step and Span Program Composition Bridges
@@ -216,55 +213,27 @@ theorem massey_codeword_reconstruct (G : Matrix (Fin k) (Fin (n + 1)) F) {A : Fi
     (w : A → F) (hw : ∑ i : A, w i • masseyPartyCol G i.val = masseyTargetCol G)
     (u : Fin k → F) :
     ∑ i : A, w i * (u ᵥ* G) i.val.succ = (u ᵥ* G) 0 := by
-  calc
-    ∑ i : A, w i * (u ᵥ* G) i.val.succ
-      = ∑ i : A, w i * dotProduct u (masseyPartyCol G i.val) := by
-          refine Finset.sum_congr rfl fun i _ => rfl
-    _ = dotProduct u (∑ i : A, w i • masseyPartyCol G i.val) := by
-          simp only [dotProduct_sum, dotProduct_smul, smul_eq_mul]
-    _ = dotProduct u (masseyTargetCol G) := by rw [hw]
-    _ = (u ᵥ* G) 0 := rfl
+  have h := congrArg (dotProduct u) hw
+  simp only [dotProduct_sum, dotProduct_smul, smul_eq_mul] at h
+  exact h
 
 private theorem mulVec_eq_target_add_partyCols (G : Matrix (Fin k) (Fin (n + 1)) F)
     (c : Fin (n + 1) → F) :
-    G *ᵥ c = c 0 • masseyTargetCol G + ∑ i : Fin n, c i.succ • masseyPartyCol G i := by
-  ext r
-  simp only [Matrix.mulVec, dotProduct, Fin.sum_univ_succ, Pi.add_apply, Pi.smul_apply,
-    Finset.sum_apply, smul_eq_mul, masseyTargetCol, masseyPartyCol]
-  simp_rw [mul_comm (G r _) (c _)]
+    G *ᵥ c = c 0 • masseyTargetCol G + ∑ i : Fin n, c i.succ • masseyPartyCol G i :=
+  funext fun r => by
+    simp [Matrix.mulVec, dotProduct, Fin.sum_univ_succ, masseyTargetCol, masseyPartyCol, mul_comm]
 
-private theorem sum_partyCols_eq_support [DecidableEq F]
-    (G : Matrix (Fin k) (Fin (n + 1)) F) (c : Fin (n + 1) → F) :
-    ∑ i : Fin n, c i.succ • masseyPartyCol G i =
-      ∑ i ∈ masseyDualSupport c, c i.succ • masseyPartyCol G i := by
-  refine (Finset.sum_subset (Finset.subset_univ _) fun i _ hi => ?_).symm
-  have h0 : c i.succ = 0 := by
-    by_contra hne
-    exact hi (mem_masseyDualSupport.mpr hne)
-  simp [h0]
-
-private theorem masseyAuthorized_masseyDualSupport_of_mulVec_eq_zero [DecidableEq F]
-    (G : Matrix (Fin k) (Fin (n + 1)) F) {c : Fin (n + 1) → F}
-    (hc : G *ᵥ c = 0) (hc0 : c 0 ≠ 0) :
+private theorem masseyAuthorized_of_dualCodeword [DecidableEq F]
+    (G : Matrix (Fin k) (Fin (n + 1)) F) {c : Fin (n + 1) → F} (hc : IsMasseyDualCodeword G c) :
     (masseyAccessStructure G).authorized (masseyDualSupport c) := by
-  rw [masseyAccessStructure_authorized_iff_exists_weights]
-  refine ⟨fun i => -(c 0)⁻¹ * c i.val.succ, ?_⟩
-  have hmul : c 0 • masseyTargetCol G + ∑ i : Fin n, c i.succ • masseyPartyCol G i = 0 := by
-    rw [← mulVec_eq_target_add_partyCols, hc]
-  have htarget :
-      masseyTargetCol G = -(c 0)⁻¹ • ∑ i : Fin n, c i.succ • masseyPartyCol G i := by
-    have hneg : c 0 • masseyTargetCol G = -∑ i : Fin n, c i.succ • masseyPartyCol G i :=
-      eq_neg_of_add_eq_zero_left hmul
-    calc
-      masseyTargetCol G = (c 0)⁻¹ • (c 0 • masseyTargetCol G) := by
-        rw [smul_smul, inv_mul_cancel₀ hc0, one_smul]
-      _ = (c 0)⁻¹ • (-∑ i : Fin n, c i.succ • masseyPartyCol G i) := by rw [hneg]
-      _ = -(c 0)⁻¹ • ∑ i : Fin n, c i.succ • masseyPartyCol G i := by
-        simp [neg_smul, smul_neg]
-  rw [htarget, sum_partyCols_eq_support, Finset.smul_sum]
-  simp_rw [smul_smul]
-  exact Finset.sum_coe_sort (masseyDualSupport c)
-    fun i => (-(c 0)⁻¹ * c i.succ) • masseyPartyCol G i
+  refine (masseyAccessStructure_authorized_iff_exists_weights G _).mpr ⟨fun i => -c i.val.succ, ?_⟩
+  have hmul : masseyTargetCol G + ∑ i : Fin n, c i.succ • masseyPartyCol G i = 0 := by
+    simpa [hc.2] using (mulVec_eq_target_add_partyCols G c).symm.trans hc.1
+  rw [Finset.sum_coe_sort (masseyDualSupport c) (fun i => (-c i.succ) • masseyPartyCol G i)]
+  simp only [neg_smul, Finset.sum_neg_distrib]
+  rw [Finset.sum_subset (Finset.subset_univ _) fun i _ hi => by
+    simp [show c i.succ = 0 by simpa using hi]]
+  exact (eq_neg_of_add_eq_zero_left hmul).symm
 
 /-- Dual-code characterization for `masseyAccessStructure` (after Massey, 1993): coalition `A` is
 authorized iff there exists a normalized dual codeword `c ∈ ker G` (`c 0 = 1`) whose party
@@ -274,114 +243,24 @@ theorem massey_authorized_iff_exists_dualCodeword [DecidableEq F]
     (masseyAccessStructure G).authorized A ↔
       ∃ c : Fin (n + 1) → F, IsMasseyDualCodeword G c ∧ masseyDualSupport c ⊆ A := by
   classical
-  constructor
-  · intro hA
-    obtain ⟨w, hw⟩ := (masseyAccessStructure_authorized_iff_exists_weights G A).mp hA
-    let t : Fin n → F := fun i => if h : i ∈ A then -w ⟨i, h⟩ else 0
-    refine ⟨Fin.cons (α := fun _ => F) 1 t, ⟨?_, rfl⟩, ?_⟩
-    · rw [mulVec_eq_target_add_partyCols, Fin.cons_zero, one_smul]
-      have hsum :
-          ∑ i : Fin n, (Fin.cons (α := fun _ => F) 1 t) i.succ • masseyPartyCol G i =
-            -masseyTargetCol G := by
-        calc
-          ∑ i : Fin n, (Fin.cons (α := fun _ => F) 1 t) i.succ • masseyPartyCol G i
-            = ∑ i : Fin n, t i • masseyPartyCol G i := by
-                refine Finset.sum_congr rfl fun i _ => by simp
-          _ = ∑ i ∈ A, t i • masseyPartyCol G i := by
-                refine (Finset.sum_subset (Finset.subset_univ A) fun i _ hi => ?_).symm
-                simp [t, hi]
-          _ = ∑ i : A, (-w i) • masseyPartyCol G i.val := by
-                rw [← Finset.sum_coe_sort A fun i => t i • masseyPartyCol G i]
-                refine Finset.sum_congr rfl fun i _ => by simp [t, i.property]
-          _ = -∑ i : A, w i • masseyPartyCol G i.val := by
-                simp [neg_smul, Finset.sum_neg_distrib]
-          _ = -masseyTargetCol G := by rw [hw]
-      rw [hsum, add_neg_cancel]
-    · intro i hi
-      rw [mem_masseyDualSupport, Fin.cons_succ] at hi
-      by_contra hnot
-      exact hi (by simp [t, hnot])
-  · rintro ⟨c, ⟨hc, hc0⟩, hsub⟩
-    exact (masseyAccessStructure G).mono hsub
-      (masseyAuthorized_masseyDualSupport_of_mulVec_eq_zero G hc (by simp [hc0]))
-
-private theorem isMinimalAuthorized_masseyDualSupport_of_isMinimalDualCodeword [DecidableEq F]
-    (G : Matrix (Fin k) (Fin (n + 1)) F) {c : Fin (n + 1) → F}
-    (hc : IsMinimalDualCodeword G c) :
-    (masseyAccessStructure G).IsMinimalAuthorized (masseyDualSupport c) := by
-  rcases hc with ⟨⟨hc_mul, hc0⟩, hmin⟩
-  refine ⟨masseyAuthorized_masseyDualSupport_of_mulVec_eq_zero G hc_mul (by simp [hc0]),
-    fun B hBsub hBauth => ?_⟩
-  obtain ⟨c', hc', hc'sub⟩ := (massey_authorized_iff_exists_dualCodeword G B).mp hBauth
-  have hle : masseyDualSupport c' ⊆ masseyDualSupport c := hc'sub.trans hBsub.subset
-  have heq := hmin c' hc' hle
-  rw [← heq] at hBsub
-  exact not_lt_of_ge hc'sub hBsub
-
-private theorem eq_of_isMasseyDualCodeword_of_isMinimalAuthorized [DecidableEq F]
-    (G : Matrix (Fin k) (Fin (n + 1)) F) {A : Finset (Fin n)}
-    (hmin : (masseyAccessStructure G).IsMinimalAuthorized A)
-    {c₁ c₂ : Fin (n + 1) → F} (hc₁ : IsMasseyDualCodeword G c₁) (hc₂ : IsMasseyDualCodeword G c₂)
-    (hsub₁ : masseyDualSupport c₁ ⊆ A) (hsub₂ : masseyDualSupport c₂ ⊆ A) :
-    c₁ = c₂ := by
-  by_contra hne
-  have hex : ∃ j : Fin (n + 1), c₁ j ≠ c₂ j := by
-    by_contra h
-    push Not at h
-    exact hne (funext h)
-  obtain ⟨j, hj⟩ := hex
-  have hex_succ : ∃ i : Fin n, c₁ i.succ ≠ c₂ i.succ := by
-    induction j using Fin.cases with
-    | zero => exact absurd hj (by simp [hc₁.right, hc₂.right])
-    | succ i => exact ⟨i, hj⟩
-  obtain ⟨i₀, hi₀⟩ := hex_succ
-  have hi₀_sub : c₁ i₀.succ - c₂ i₀.succ ≠ 0 := sub_ne_zero.mpr hi₀
-  have hi₀A : i₀ ∈ A := by
-    by_contra hnot
-    have h1 : c₁ i₀.succ = 0 := by
-      by_contra hnz
-      exact hnot (hsub₁ (mem_masseyDualSupport.mpr hnz))
-    have h2 : c₂ i₀.succ = 0 := by
-      by_contra hnz
-      exact hnot (hsub₂ (mem_masseyDualSupport.mpr hnz))
-    exact hi₀ (h1.trans h2.symm)
-  let α : F := c₁ i₀.succ * (c₁ i₀.succ - c₂ i₀.succ)⁻¹
-  let c₃ : Fin (n + 1) → F := c₁ - α • (c₁ - c₂)
-  have hc₃ : IsMasseyDualCodeword G c₃ := by
-    refine ⟨?_, ?_⟩
-    · simp only [c₃, Matrix.mulVec_sub, Matrix.mulVec_smul, hc₁.left, hc₂.left, sub_zero, smul_zero]
-    · simp [c₃, hc₁.right, hc₂.right]
-  have hc₃_i₀ : c₃ i₀.succ = 0 := by
-    simp only [c₃, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, α]
-    rw [mul_assoc, inv_mul_cancel₀ hi₀_sub, mul_one, sub_self]
-  have hc₃_sub : masseyDualSupport c₃ ⊆ A.erase i₀ := by
-    intro i hi
-    rw [mem_masseyDualSupport] at hi
-    refine Finset.mem_erase.mpr ⟨?_, ?_⟩
-    · rintro rfl
-      exact hi hc₃_i₀
-    · by_contra hnot
-      have h1 : c₁ i.succ = 0 := by
-        by_contra hnz
-        exact hnot (hsub₁ (mem_masseyDualSupport.mpr hnz))
-      have h2 : c₂ i.succ = 0 := by
-        by_contra hnz
-        exact hnot (hsub₂ (mem_masseyDualSupport.mpr hnz))
-      exact hi (by simp [c₃, h1, h2])
-  have hauth_erase : (masseyAccessStructure G).authorized (A.erase i₀) :=
-    (masseyAccessStructure G).mono hc₃_sub
-      (masseyAuthorized_masseyDualSupport_of_mulVec_eq_zero G hc₃.left (by simp [hc₃.right]))
-  exact hmin.right (A.erase i₀) (Finset.erase_ssubset hi₀A) hauth_erase
+  refine ⟨fun hA => ?_, fun ⟨c, hc, hsub⟩ =>
+    (masseyAccessStructure G).mono hsub (masseyAuthorized_of_dualCodeword G hc)⟩
+  obtain ⟨w, hw⟩ := (masseyAccessStructure_authorized_iff_exists_weights G A).mp hA
+  let t : Fin n → F := fun i => if h : i ∈ A then -w ⟨i, h⟩ else 0
+  refine ⟨Fin.cons (α := fun _ => F) 1 t, ⟨?_, rfl⟩,
+    fun i hi => by_contra fun h => by simp [t, h] at hi⟩
+  rw [mulVec_eq_target_add_partyCols, Fin.cons_zero, one_smul, add_eq_zero_iff_neg_eq, ← hw,
+    ← Finset.sum_neg_distrib, ← Finset.sum_subset (Finset.subset_univ A)
+      (fun i _ hi => by simp [t, hi]), ← Finset.sum_coe_sort A]
+  exact Finset.sum_congr rfl fun i _ => by simp [t, i.property]
 
 private theorem masseyDualSupport_eq_of_isMinimalAuthorized [DecidableEq F]
     (G : Matrix (Fin k) (Fin (n + 1)) F) {A : Finset (Fin n)}
     (hmin : (masseyAccessStructure G).IsMinimalAuthorized A)
     {c : Fin (n + 1) → F} (hc : IsMasseyDualCodeword G c) (hsub : masseyDualSupport c ⊆ A) :
-    masseyDualSupport c = A := by
-  by_contra hne
-  have hss : masseyDualSupport c ⊂ A := ssubset_iff_subset_ne.mpr ⟨hsub, hne⟩
-  exact hmin.right _ hss
-    (masseyAuthorized_masseyDualSupport_of_mulVec_eq_zero G hc.left (by simp [hc.right]))
+    masseyDualSupport c = A :=
+  by_contra fun hne =>
+    hmin.2 _ (ssubset_iff_subset_ne.mpr ⟨hsub, hne⟩) (masseyAuthorized_of_dualCodeword G hc)
 
 /-- Minimal-authorized-set bijection for `masseyAccessStructure` (after Massey, 1993): minimal
 authorized coalitions of `masseyAccessStructure G` correspond bijectively to minimal-support
@@ -392,19 +271,30 @@ theorem isMinimalAuthorized_iff_existsUnique_minimalDualCodeword [DecidableEq F]
       ∃! c : Fin (n + 1) → F, IsMinimalDualCodeword G c ∧ masseyDualSupport c = A := by
   constructor
   · intro hmin
-    obtain ⟨c, hc, hsub⟩ := (massey_authorized_iff_exists_dualCodeword G A).mp hmin.left
-    have hsupp : masseyDualSupport c = A :=
-      masseyDualSupport_eq_of_isMinimalAuthorized G hmin hc hsub
-    have hcmin : IsMinimalDualCodeword G c := by
-      refine ⟨hc, fun c' hc' hle => ?_⟩
-      exact (masseyDualSupport_eq_of_isMinimalAuthorized G hmin hc'
-        (hle.trans hsub)).trans hsupp.symm
-    refine ⟨c, ⟨hcmin, hsupp⟩, fun c' hc' => ?_⟩
-    rcases hc' with ⟨⟨hc'_dual, _⟩, hc'_supp⟩
-    exact eq_of_isMasseyDualCodeword_of_isMinimalAuthorized G hmin hc'_dual hc
-      (hc'_supp ▸ Finset.Subset.rfl) hsub
-  · rintro ⟨c, ⟨hcmin, rfl⟩, _⟩
-    exact isMinimalAuthorized_masseyDualSupport_of_isMinimalDualCodeword G hcmin
+    obtain ⟨c, hc, hsub⟩ := (massey_authorized_iff_exists_dualCodeword G A).mp hmin.1
+    have hsupp := masseyDualSupport_eq_of_isMinimalAuthorized G hmin hc hsub
+    refine ⟨c, ⟨⟨hc, fun c' hc' hle =>
+        (masseyDualSupport_eq_of_isMinimalAuthorized G hmin hc' (hle.trans hsub)).trans hsupp.symm⟩,
+      hsupp⟩, fun c' ⟨⟨hc', _⟩, hsupp'⟩ => ?_⟩
+    funext j
+    refine j.cases (hc'.2.trans hc.2.symm) fun i₀ => by_contra fun hi₀ => ?_
+    have hi₀A : i₀ ∈ A := by_contra fun h => hi₀ (by grind [mem_masseyDualSupport])
+    let c₃ : Fin (n + 1) → F := c' - (c' i₀.succ * (c' i₀.succ - c i₀.succ)⁻¹) • (c' - c)
+    have hc₃ : IsMasseyDualCodeword G c₃ :=
+      ⟨by simp [c₃, Matrix.mulVec_sub, Matrix.mulVec_smul, hc'.1, hc.1],
+        by simp [c₃, hc'.2, hc.2]⟩
+    have hc₃_sub : masseyDualSupport c₃ ⊆ A.erase i₀ := fun i hi => by
+      rw [mem_masseyDualSupport] at hi
+      exact Finset.mem_erase.mpr
+        ⟨fun h => hi (by simp [h, c₃, mul_assoc, inv_mul_cancel₀ (sub_ne_zero.mpr hi₀)]),
+          by_contra fun h => hi (by simp [c₃, show c' i.succ = 0 by grind [mem_masseyDualSupport],
+            show c i.succ = 0 by grind [mem_masseyDualSupport]])⟩
+    exact hmin.2 (A.erase i₀) (Finset.erase_ssubset hi₀A)
+      ((masseyAccessStructure G).mono hc₃_sub (masseyAuthorized_of_dualCodeword G hc₃))
+  · rintro ⟨c, ⟨⟨hc, hmin⟩, rfl⟩, _⟩
+    refine ⟨masseyAuthorized_of_dualCodeword G hc, fun B hBsub hBauth => ?_⟩
+    obtain ⟨c', hc', hc'sub⟩ := (massey_authorized_iff_exists_dualCodeword G B).mp hBauth
+    exact not_lt_of_ge hc'sub (hmin c' hc' (hc'sub.trans hBsub.subset) ▸ hBsub)
 
 section MasseyToMSP
 
@@ -452,13 +342,10 @@ private def masseyTargetEquiv [NeZero k] (v₀ : Fin k → F) (r₀ : Fin k) (hv
 
 private theorem masseyTargetEquiv_apply_self [NeZero k] (v₀ : Fin k → F) (r₀ : Fin k)
     (hv₀ : v₀ r₀ ≠ 0) :
-    masseyTargetEquiv v₀ r₀ hv₀ v₀ = Pi.single 0 1 := by
-  ext j
-  dsimp only [masseyTargetEquiv]
-  by_cases hj : j = 0
-  · subst hj
-    simp [hv₀]
-  · simp [hj, inv_mul_cancel₀ hv₀]
+    masseyTargetEquiv v₀ r₀ hv₀ v₀ = Pi.single 0 1 :=
+  funext fun j => by
+    dsimp only [masseyTargetEquiv, LinearEquiv.coe_mk, LinearMap.coe_mk, AddHom.coe_mk]
+    split_ifs with hj <;> simp [hj, inv_mul_cancel₀ hv₀]
 
 private noncomputable def masseyPivot (v₀ : Fin k → F) (hv₀ : v₀ ≠ 0) :
     {r₀ : Fin k // v₀ r₀ ≠ 0} :=
@@ -502,33 +389,13 @@ private noncomputable def masseyCoordEquiv (G : Matrix (Fin k) (Fin (n + 1)) F)
 private theorem masseyCoordEquiv_target (G : Matrix (Fin k) (Fin (n + 1)) F)
     (htarget : masseyTargetCol G ≠ 0) :
     masseyCoordEquiv G htarget (masseyTargetCol G) = (masseyMSP G htarget).target := by
-  have hk : NeZero k := ⟨(massey_k_pos htarget).ne'⟩
-  ext j
-  simp only [masseyCoordEquiv, LinearEquiv.trans_apply]
+  have : NeZero k := ⟨(massey_k_pos htarget).ne'⟩
   let p := masseyPivot (masseyTargetCol G) htarget
-  change (masseyTargetEquiv (masseyTargetCol G) p.val p.property (masseyTargetCol G))
-      (masseyFinCongr (masseyTargetCol G) htarget j) =
-    (masseyMSP G htarget).target j
+  ext j
+  change masseyTargetEquiv (masseyTargetCol G) p.val p.property (masseyTargetCol G)
+      (masseyFinCongr (masseyTargetCol G) htarget j) = Pi.single (M := fun _ => F) 0 1 j
   rw [masseyTargetEquiv_apply_self]
-  by_cases hj : j = 0
-  · subst hj
-    dsimp only [MonotoneSpanProgram.target]
-    have h0 : masseyFinCongr (masseyTargetCol G) htarget 0 = 0 := Fin.ext rfl
-    change Pi.single (M := fun _ => F) 0 1 (masseyFinCongr (masseyTargetCol G) htarget 0) =
-      Pi.single (M := fun _ => F) 0 1 (0 : Fin (k - 1 + 1))
-    rw [h0, Pi.single_eq_same, Pi.single_eq_same]
-  · dsimp only [MonotoneSpanProgram.target]
-    have hne : masseyFinCongr (masseyTargetCol G) htarget j ≠ 0 :=
-      fun h => hj (Fin.ext (congrArg (Fin.val : Fin k → ℕ) h))
-    rw [Pi.single_eq_of_ne hne]
-    have hj' : (j : Fin (k - 1 + 1)) ≠ 0 := fun h => hj (Fin.ext (congrArg Fin.val h))
-    change 0 = Pi.single (M := fun _ => F) 0 1 (j : Fin (k - 1 + 1))
-    rw [Pi.single_eq_of_ne hj']
-
-private theorem masseyCoordEquiv_partyCol (G : Matrix (Fin k) (Fin (n + 1)) F)
-    (htarget : masseyTargetCol G ≠ 0) (i : Fin n) :
-    masseyCoordEquiv G htarget (masseyPartyCol G i) =
-      (masseyMSP G htarget).matrix i ⟨0, Nat.zero_lt_one⟩ :=
+  simp only [Pi.single_apply, Fin.ext_iff, Fin.val_zero, masseyFinCongr]
   rfl
 
 /-- Acceptance of `masseyMSP G htarget` coincides with `masseyAccessStructure G`. -/
@@ -536,42 +403,22 @@ private theorem masseyCoordEquiv_partyCol (G : Matrix (Fin k) (Fin (n + 1)) F)
 theorem masseyMSP_accepts_iff (G : Matrix (Fin k) (Fin (n + 1)) F)
     (htarget : masseyTargetCol G ≠ 0) (A : Finset (Fin n)) :
     (masseyMSP G htarget).Accepts A ↔ (masseyAccessStructure G).authorized A := by
-  let e := masseyCoordEquiv G htarget
   rw [MonotoneSpanProgram.accepts_iff_exists_vecMul,
     masseyAccessStructure_authorized_iff_exists_weights]
-  constructor
-  · rintro ⟨w, hw⟩
-    refine ⟨fun i => w i ⟨0, Nat.zero_lt_one⟩, ?_⟩
-    apply e.injective
-    rw [map_sum, masseyCoordEquiv_target, ← hw]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Matrix.vecMul_eq_sum]
-    have hsum :
-        ∑ r, w i r • (masseyMSP G htarget).matrix i.val r =
-          w i ⟨0, Nat.zero_lt_one⟩ • (masseyMSP G htarget).matrix i.val ⟨0, Nat.zero_lt_one⟩ :=
-      Fin.sum_univ_one _
-    rw [hsum, map_smul]
-    exact congrArg (fun x => w i ⟨0, Nat.zero_lt_one⟩ • x)
-      (masseyCoordEquiv_partyCol G htarget i.val).symm
-  · rintro ⟨w, hw⟩
-    refine ⟨fun i _ => w i, ?_⟩
-    rw [← masseyCoordEquiv_target G htarget, ← hw, map_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Matrix.vecMul_eq_sum]
-    have hsum :
-        ∑ r : Fin ((masseyMSP G htarget).rowDim i.val),
-            (fun _ => w i) r • (masseyMSP G htarget).matrix i.val r =
-          w i • (masseyMSP G htarget).matrix i.val ⟨0, Nat.zero_lt_one⟩ :=
-      Fin.sum_univ_one _
-    rw [hsum, map_smul]
-    exact congrArg (fun x => w i • x) (masseyCoordEquiv_partyCol G htarget i.val)
+  have hmul : ∀ (i : Fin n) (v : Fin ((masseyMSP G htarget).rowDim i) → F),
+      v ᵥ* (masseyMSP G htarget).matrix i =
+        masseyCoordEquiv G htarget (v ⟨0, Nat.zero_lt_one⟩ • masseyPartyCol G i) := fun i v => by
+    rw [Matrix.vecMul_eq_sum, map_smul]
+    exact Fin.sum_univ_one _
+  exact ⟨fun ⟨w, hw⟩ => ⟨fun i => w i ⟨0, Nat.zero_lt_one⟩, (masseyCoordEquiv G htarget).injective
+      (by simpa only [map_sum, masseyCoordEquiv_target, ← hmul] using hw)⟩,
+    fun ⟨w, hw⟩ => ⟨fun i _ => w i, by simp only [hmul, ← map_sum, hw, masseyCoordEquiv_target]⟩⟩
 
 /-- The access structure of `masseyMSP G htarget` is equal to `masseyAccessStructure G`. -/
 theorem masseyMSP_accessStructure (G : Matrix (Fin k) (Fin (n + 1)) F)
     (htarget : masseyTargetCol G ≠ 0) :
-    (masseyMSP G htarget).accessStructure = masseyAccessStructure G := by
-  ext A
-  exact masseyMSP_accepts_iff G htarget A
+    (masseyMSP G htarget).accessStructure = masseyAccessStructure G :=
+  AccessStructure.ext <| funext fun _ => propext (masseyMSP_accepts_iff G htarget _)
 
 /-- The coordinate change on encoding vectors dual to `masseyCoordEquiv`: `u ↦ u ᵥ* M'`, where
 `M'` is the matrix of the inverse of `masseyCoordEquiv`. It sends an encoding vector `u` of `G` to
@@ -591,13 +438,11 @@ private theorem masseyCoordEquiv_dotProduct_masseyAdjointEquiv
     (G : Matrix (Fin k) (Fin (n + 1)) F) (htarget : masseyTargetCol G ≠ 0) (x u : Fin k → F) :
     dotProduct (masseyCoordEquiv G htarget x) (masseyAdjointEquiv G htarget u) =
       dotProduct x u := by
-  have hx : masseyCoordEquiv G htarget x =
-      LinearMap.toMatrix' (masseyCoordEquiv G htarget).toLinearMap *ᵥ x :=
-    (LinearMap.toMatrix'_mulVec _ x).symm
-  change dotProduct _ (u ᵥ* LinearMap.toMatrix' (masseyCoordEquiv G htarget).symm.toLinearMap) = _
-  rw [hx, dotProduct_comm, Matrix.dotProduct_mulVec, Matrix.vecMul_vecMul,
-    ← LinearMap.toMatrix'_comp, LinearEquiv.symm_comp, LinearMap.toMatrix'_id, Matrix.vecMul_one,
-    dotProduct_comm]
+  change dotProduct ((masseyCoordEquiv G htarget).toLinearMap x)
+    (u ᵥ* LinearMap.toMatrix' (masseyCoordEquiv G htarget).symm.toLinearMap) = _
+  rw [← LinearMap.toMatrix'_mulVec, dotProduct_comm, Matrix.dotProduct_mulVec,
+    Matrix.vecMul_vecMul, ← LinearMap.toMatrix'_comp, LinearEquiv.symm_comp,
+    LinearMap.toMatrix'_id, Matrix.vecMul_one, dotProduct_comm]
 
 private theorem masseyAdjointEquiv_apply_zero (G : Matrix (Fin k) (Fin (n + 1)) F)
     (htarget : masseyTargetCol G ≠ 0) (u : Fin k → F) :
@@ -621,11 +466,11 @@ theorem masseyCodeword_of_linearShare (G : Matrix (Fin k) (Fin (n + 1)) F)
       (u ᵥ* G) 0 = secret ∧
         ∀ i : Fin n,
           (u ᵥ* G) i.succ =
-            linearShare (masseyMSP G htarget) ρ secret i ⟨0, Nat.zero_lt_one⟩ := by
-  refine ⟨(masseyAdjointEquiv G htarget).symm (Fin.cons secret ρ), ?_, fun i => ?_⟩
-  · rw [← masseyAdjointEquiv_apply_zero G htarget, LinearEquiv.apply_symm_apply, Fin.cons_zero]
-  · rw [← masseyAdjointEquiv_party G htarget, LinearEquiv.apply_symm_apply]
-    rfl
+            linearShare (masseyMSP G htarget) ρ secret i ⟨0, Nat.zero_lt_one⟩ :=
+  ⟨(masseyAdjointEquiv G htarget).symm (Fin.cons secret ρ),
+    by simp [← masseyAdjointEquiv_apply_zero G htarget],
+    fun i => (masseyAdjointEquiv_party G htarget _ i).symm.trans
+      (by simp [linearShare, Matrix.mulVec])⟩
 
 /-- Conversely, every codeword `u ᵥ* G` of `G` arises from a `(secret, ρ)` pair of
 `masseyMSP G htarget`. -/
@@ -635,13 +480,11 @@ theorem linearShare_of_masseyCodeword (G : Matrix (Fin k) (Fin (n + 1)) F)
       (u ᵥ* G) 0 = secret ∧
         ∀ i : Fin n,
           linearShare (masseyMSP G htarget) ρ secret i ⟨0, Nat.zero_lt_one⟩ =
-            (u ᵥ* G) i.succ := by
-  refine ⟨masseyAdjointEquiv G htarget u 0, Fin.tail (masseyAdjointEquiv G htarget u),
-    (masseyAdjointEquiv_apply_zero G htarget u).symm, fun i => ?_⟩
-  rw [← masseyAdjointEquiv_party G htarget u i]
-  change dotProduct _ (Fin.cons (α := fun _ => F) (masseyAdjointEquiv G htarget u 0)
-    (Fin.tail (masseyAdjointEquiv G htarget u))) = _
-  rw [Fin.cons_self_tail]
+            (u ᵥ* G) i.succ :=
+  ⟨masseyAdjointEquiv G htarget u 0, Fin.tail (masseyAdjointEquiv G htarget u),
+    (masseyAdjointEquiv_apply_zero G htarget u).symm, fun i => by
+      rw [← masseyAdjointEquiv_party G htarget u i, linearShare, Matrix.mulVec_apply]
+      exact congrArg (dotProduct _) (Fin.cons_self_tail _)⟩
 
 end MasseyToMSP
 
@@ -690,9 +533,7 @@ theorem card_masseySecretVectorFinset (G : Matrix (Fin k) (Fin (n + 1)) F)
     (htarget : masseyTargetCol G ≠ 0) [Fintype F] [DecidableEq F] (secret : F) :
     (masseySecretVectorFinset G secret).card = Fintype.card F ^ (k - 1) := by
   rw [← Fintype.card_coe, ← Fintype.card_congr (equivLinearKeySecretVectors G htarget secret)]
-  dsimp only [LinearKey]
-  rw [Fintype.card_fun, Fintype.card_fin]
-  rfl
+  exact (Fintype.card_fun (α := Fin (k - 1))).trans (by simp)
 
 /-- Codeword share distribution of Massey's scheme over a finite field `F`: sample an encoding
 vector `u` uniformly from `{u | (u ᵥ* G) 0 = secret}` and output the party shares
@@ -712,10 +553,9 @@ private theorem masseyCodewordDist_eq_map_linearKey (G : Matrix (Fin k) (Fin (n 
       (uniformOfFintype (LinearKey (masseyMSP G htarget))).map fun ρ i =>
         (((masseyAdjointEquiv G htarget).symm (Fin.cons secret ρ)) ᵥ* G) i.succ := by
   let _ := (masseySecretVectorFinset_nonempty G htarget secret).coe_sort
-  rw [masseyCodewordDist, ← Cslib.Probability.PMF.uniformOfFintype_finset_map_val, PMF.map_comp,
+  simp only [masseyCodewordDist, ← Cslib.Probability.PMF.uniformOfFintype_finset_map_val,
     ← Cslib.Probability.PMF.uniformOfFintype_map_equiv
-      (equivLinearKeySecretVectors G htarget secret),
-    PMF.map_comp]
+      (equivLinearKeySecretVectors G htarget secret), PMF.map_comp]
   rfl
 
 /-- Sharing `secret` with a uniform key under the span program `masseyMSP G htarget` has the
@@ -727,16 +567,10 @@ theorem shareDist_masseyMSP_eq_masseyCodewordDist (G : Matrix (Fin k) (Fin (n + 
       (fun sh i => sh i ⟨0, Nat.zero_lt_one⟩) =
       masseyCodewordDist G htarget secret := by
   rw [masseyCodewordDist_eq_map_linearKey, AccessScheme.shareDist, PMF.map_comp]
-  congr 1
-  funext ρ i
-  let u := (masseyAdjointEquiv G htarget).symm (Fin.cons secret ρ)
-  change Matrix.mulVec ((masseyMSP G htarget).matrix i) (Fin.cons secret ρ)
-      ⟨0, Nat.zero_lt_one⟩ = (u ᵥ* G) i.succ
-  rw [Matrix.mulVec_apply, ← masseyAdjointEquiv_party G htarget u i]
-  change dotProduct _ (Fin.cons secret ρ) =
-    dotProduct _ (masseyAdjointEquiv G htarget u)
-  rw [LinearEquiv.apply_symm_apply]
-  rfl
+  refine congrArg (PMF.map · _) (funext fun ρ => funext fun i => ?_)
+  exact ((masseyAdjointEquiv_party G htarget _ i).symm.trans
+    (by simp [linearUniformAccessScheme, linearAccessScheme, AccessScheme.monoSources,
+      linearShare, Matrix.mulVec])).symm
 
 /-- Affine codeword fiber `{c : Fin (n + 1) → F // (∃ u, u ᵥ* G = c) ∧ c 0 = secret}` of generator
 matrix `G` for a fixed `secret : F`. -/
@@ -747,9 +581,9 @@ abbrev MasseyCodewordFiber (G : Matrix (Fin k) (Fin (n + 1)) F) (secret : F) : T
 `masseyTargetCol G ≠ 0`. -/
 theorem nonempty_masseyCodewordFiber (G : Matrix (Fin k) (Fin (n + 1)) F)
     (htarget : masseyTargetCol G ≠ 0) (secret : F) :
-    Nonempty (MasseyCodewordFiber G secret) := by
-  obtain ⟨u, hu0, _⟩ := masseyCodeword_of_linearShare G htarget 0 secret
-  exact ⟨⟨u ᵥ* G, ⟨u, rfl⟩, hu0⟩⟩
+    Nonempty (MasseyCodewordFiber G secret) :=
+  let ⟨u, hu0, _⟩ := masseyCodeword_of_linearShare G htarget 0 secret
+  ⟨⟨u ᵥ* G, ⟨u, rfl⟩, hu0⟩⟩
 
 /-- Joint uniformity: drawing `secret` uniformly in `F` and sharing via `masseyCodewordDist`
 induces the exact distribution of `(u ᵥ* G) 0` paired with `(u ᵥ* G) i.succ` for uniform
@@ -762,22 +596,12 @@ theorem joint_masseyShareDist_eq_uniform (G : Matrix (Fin k) (Fin (n + 1)) F)
         ((u ᵥ* G) 0, fun i : Fin n => (u ᵥ* G) i.succ) := by
   let eFull : F × LinearKey (masseyMSP G htarget) ≃ (Fin k → F) :=
     (Fin.consEquiv fun _ => F).trans (masseyAdjointEquiv G htarget).symm.toEquiv
-  have hstep : ∀ secret : F,
-      (masseyCodewordDist G htarget secret).map (fun sh => (secret, sh)) =
-        (uniformOfFintype (LinearKey (masseyMSP G htarget))).map fun ρ =>
-          ((eFull (secret, ρ) ᵥ* G) 0, fun i : Fin n => (eFull (secret, ρ) ᵥ* G) i.succ) := by
-    intro secret
-    rw [masseyCodewordDist_eq_map_linearKey, PMF.map_comp]
-    congr 1
-    funext ρ
-    have h0 : (eFull (secret, ρ) ᵥ* G) 0 = secret := by
-      change (((masseyAdjointEquiv G htarget).symm (Fin.cons secret ρ)) ᵥ* G) 0 = secret
-      rw [← masseyAdjointEquiv_apply_zero G htarget, LinearEquiv.apply_symm_apply, Fin.cons_zero]
-    exact Prod.ext h0.symm rfl
-  simp_rw [hstep]
+  simp_rw [masseyCodewordDist_eq_map_linearKey, PMF.map_comp]
   rw [Cslib.Probability.PMF.uniformOfFintype_bind_map,
     ← Cslib.Probability.PMF.uniformOfFintype_map_equiv eFull, PMF.map_comp]
-  rfl
+  refine congrArg (PMF.map · _) (funext fun ⟨secret, ρ⟩ => Prod.ext ?_ rfl)
+  change secret = (((masseyAdjointEquiv G htarget).symm (Fin.cons secret ρ)) ᵥ* G) 0
+  rw [← masseyAdjointEquiv_apply_zero G htarget, LinearEquiv.apply_symm_apply, Fin.cons_zero]
 
 /-- Rank-independent codeword uniformity: for every generator matrix `G` with
 `masseyTargetCol G ≠ 0` (even when rows are linearly dependent), prepending `secret` to
@@ -789,57 +613,38 @@ theorem masseyCodewordDist_eq_uniform (G : Matrix (Fin k) (Fin (n + 1)) F)
       nonempty_masseyCodewordFiber G htarget secret
     (masseyCodewordDist G htarget secret).map (Fin.cons secret) =
       (uniformOfFintype (MasseyCodewordFiber G secret)).map Subtype.val := by
-  let _ : Nonempty (MasseyCodewordFiber G secret) :=
-    nonempty_masseyCodewordFiber G htarget secret
-  let _ : Nonempty (masseySecretVectorFinset G secret) :=
-    Finset.nonempty_coe_sort.mpr (masseySecretVectorFinset_nonempty G htarget secret)
+  let _ := nonempty_masseyCodewordFiber G htarget secret
+  let _ := Finset.nonempty_coe_sort.mpr (masseySecretVectorFinset_nonempty G htarget secret)
   let toCW : masseySecretVectorFinset G secret → MasseyCodewordFiber G secret :=
     fun u => ⟨u.val ᵥ* G, ⟨u.val, rfl⟩, (mem_masseySecretVectorFinset G u.val secret).mp u.property⟩
-  have hfactor : (masseyCodewordDist G htarget secret).map (Fin.cons secret) =
-      ((uniformOfFintype (masseySecretVectorFinset G secret)).map toCW).map Subtype.val := by
-    rw [masseyCodewordDist, ← Cslib.Probability.PMF.uniformOfFintype_finset_map_val,
-      PMF.map_comp, PMF.map_comp, PMF.map_comp]
-    congr 1
-    funext u
-    have h0 : (u.val ᵥ* G) 0 = secret :=
-      (mem_masseySecretVectorFinset G u.val secret).mp u.property
-    exact (congrArg (fun s => Fin.cons s (Fin.tail (u.val ᵥ* G))) h0.symm).trans
-      (Fin.cons_self_tail (u.val ᵥ* G))
-  rw [hfactor]
-  congr 1
-  have hsym : ∀ c₁ ∈ (Finset.univ : Finset (MasseyCodewordFiber G secret)),
-      ∀ c₂ ∈ (Finset.univ : Finset (MasseyCodewordFiber G secret)),
-        ∃ e : masseySecretVectorFinset G secret ≃ masseySecretVectorFinset G secret,
-          ∀ u, toCW (e u) = c₂ ↔ toCW u = c₁ := by
-    intro c₁ _ c₂ _
-    obtain ⟨u₁, hu₁⟩ := c₁.property.1
-    obtain ⟨u₂, hu₂⟩ := c₂.property.1
-    have h01 : (u₁ ᵥ* G) 0 = secret := hu₁.symm ▸ c₁.property.2
-    have h02 : (u₂ ᵥ* G) 0 = secret := hu₂.symm ▸ c₂.property.2
-    let e : masseySecretVectorFinset G secret ≃ masseySecretVectorFinset G secret := {
-      toFun := fun u => ⟨u.val + (u₂ - u₁), by
-        rw [mem_masseySecretVectorFinset, Matrix.add_vecMul, Matrix.sub_vecMul, Pi.add_apply,
-          Pi.sub_apply, (mem_masseySecretVectorFinset G u.val secret).mp u.property, h02, h01,
-          sub_self, add_zero]⟩
-      invFun := fun u => ⟨u.val - (u₂ - u₁), by
-        rw [mem_masseySecretVectorFinset, Matrix.sub_vecMul, Matrix.sub_vecMul, Pi.sub_apply,
-          Pi.sub_apply, (mem_masseySecretVectorFinset G u.val secret).mp u.property, h02, h01,
-          sub_self, sub_zero]⟩
-      left_inv := fun u => Subtype.ext (add_sub_cancel_right u.val (u₂ - u₁))
-      right_inv := fun u => Subtype.ext (sub_add_cancel u.val (u₂ - u₁))
-    }
-    refine ⟨e, fun u => ?_⟩
-    rw [Subtype.ext_iff, Subtype.ext_iff]
-    change (u.val + (u₂ - u₁)) ᵥ* G = c₂.val ↔ u.val ᵥ* G = c₁.val
-    rw [Matrix.add_vecMul, Matrix.sub_vecMul, hu₁, hu₂]
-    exact ⟨fun h => (add_sub_cancel_right _ _).symm.trans
-      ((congrArg (· - (c₂.val - c₁.val)) h).trans (sub_sub_cancel _ _)),
-      fun h => by rw [h, add_sub_cancel]⟩
   have huni := Cslib.Probability.PMF.uniformOfFintype_map_eq_uniformOfFinset_of_equiv
-    toCW Finset.univ Finset.univ_nonempty (fun _ => Finset.mem_univ _) hsym
-  refine huni.trans ?_
-  ext c
-  simp [Cslib.Probability.PMF.uniformOfFinset_apply, Cslib.Probability.PMF.uniformOfFintype_apply]
+    toCW Finset.univ Finset.univ_nonempty (fun _ => Finset.mem_univ _) fun c₁ _ c₂ _ => by
+      obtain ⟨u₁, hu₁⟩ := c₁.property.1
+      obtain ⟨u₂, hu₂⟩ := c₂.property.1
+      refine ⟨⟨fun u => ⟨u.val + (u₂ - u₁), by simp [Matrix.add_vecMul, Matrix.sub_vecMul, hu₁, hu₂,
+            (mem_masseySecretVectorFinset G u.val secret).mp u.property,
+            c₁.property.2, c₂.property.2]⟩,
+          fun u => ⟨u.val - (u₂ - u₁), by simp [Matrix.sub_vecMul, hu₁, hu₂,
+            (mem_masseySecretVectorFinset G u.val secret).mp u.property,
+            c₁.property.2, c₂.property.2]⟩,
+          fun u => Subtype.ext (add_sub_cancel_right _ _),
+          fun u => Subtype.ext (sub_add_cancel _ _)⟩, fun u => ?_⟩
+      simp only [toCW, Subtype.ext_iff, Equiv.coe_fn_mk, Matrix.add_vecMul, Matrix.sub_vecMul,
+        hu₁, hu₂]
+      rw [← eq_sub_iff_add_eq, sub_sub_cancel]
+  calc
+    (masseyCodewordDist G htarget secret).map (Fin.cons secret)
+      = ((uniformOfFintype (masseySecretVectorFinset G secret)).map toCW).map Subtype.val := by
+          rw [masseyCodewordDist, ← Cslib.Probability.PMF.uniformOfFintype_finset_map_val,
+            PMF.map_comp, PMF.map_comp, PMF.map_comp]
+          exact congrArg (PMF.map · _) (funext fun u =>
+            (congrArg (Fin.cons · (Fin.tail (u.val ᵥ* G)))
+              ((mem_masseySecretVectorFinset G u.val secret).mp u.property).symm).trans
+              (Fin.cons_self_tail _))
+    _ = (uniformOfFintype (MasseyCodewordFiber G secret)).map Subtype.val :=
+          congrArg (PMF.map Subtype.val) (huni.trans (PMF.ext fun c => by
+            simp [Cslib.Probability.PMF.uniformOfFinset_apply,
+              Cslib.Probability.PMF.uniformOfFintype_apply]))
 
 end MasseyDistributional
 
@@ -858,14 +663,8 @@ theorem massey_weight_sum_eq (G : Matrix (Fin k) (Fin (n + 1)) F)
     (ρ : LinearKey (masseyMSP G htarget)) (secret : F) :
     ∑ i : A, w i * linearShare (masseyMSP G htarget) ρ secret i.val ⟨0, Nat.zero_lt_one⟩ =
       secret := by
-  obtain ⟨u, hu0, hui⟩ := masseyCodeword_of_linearShare G htarget ρ secret
-  calc
-    ∑ i : A, w i * linearShare (masseyMSP G htarget) ρ secret i.val ⟨0, Nat.zero_lt_one⟩
-      = ∑ i : A, w i * (u ᵥ* G) i.val.succ := by
-          refine Finset.sum_congr rfl fun i _ => ?_
-          rw [hui i.val]
-    _ = (u ᵥ* G) 0 := massey_codeword_reconstruct G w hw u
-    _ = secret := hu0
+  obtain ⟨u, rfl, hui⟩ := masseyCodeword_of_linearShare G htarget ρ secret
+  simpa only [← hui] using massey_codeword_reconstruct G w hw u
 
 end MasseyWeightReconstruction
 
@@ -876,16 +675,14 @@ variable {F Party : Type*} [Field F]
 /-- `P₁.or P₂` recognizes the union access structure `P₁.accessStructure.union P₂.accessStructure`.
 -/
 theorem or_accessStructure (P₁ P₂ : MonotoneSpanProgram F Party) :
-    (P₁.or P₂).accessStructure = P₁.accessStructure.union P₂.accessStructure := by
-  ext s
-  exact MonotoneSpanProgram.or_accepts_iff P₁ P₂ s
+    (P₁.or P₂).accessStructure = P₁.accessStructure.union P₂.accessStructure :=
+  AccessStructure.ext <| funext fun _ => propext (MonotoneSpanProgram.or_accepts_iff P₁ P₂ _)
 
 /-- `P₁.and P₂` recognizes the intersection access structure
 `P₁.accessStructure.inter P₂.accessStructure`. -/
 theorem and_accessStructure (P₁ P₂ : MonotoneSpanProgram F Party) :
-    (P₁.and P₂).accessStructure = P₁.accessStructure.inter P₂.accessStructure := by
-  ext s
-  exact MonotoneSpanProgram.and_accepts_iff P₁ P₂ s
+    (P₁.and P₂).accessStructure = P₁.accessStructure.inter P₂.accessStructure :=
+  AccessStructure.ext <| funext fun _ => propext (MonotoneSpanProgram.and_accepts_iff P₁ P₂ _)
 
 /-- Left share block of `P₁.or P₂` equals `linearShare P₁ k₁ secret`. -/
 theorem linearShare_or_inl (P₁ P₂ : MonotoneSpanProgram F Party)
@@ -925,22 +722,6 @@ section MSPDistributional
 
 variable {F Party : Type*} [Field F]
 
-private theorem linearShare_or_eq_append (P₁ P₂ : MonotoneSpanProgram F Party)
-    (k₁ : LinearKey P₁) (k₂ : LinearKey P₂) (secret : F) (i : Party) :
-    linearShare (P₁.or P₂) (Fin.append k₁ k₂) secret i =
-      Fin.append (linearShare P₁ k₁ secret i) (linearShare P₂ k₂ secret i) :=
-  (Fin.append_castAdd_natAdd (m := P₁.rowDim i) (n := P₂.rowDim i)).symm.trans
-    (congrArg₂ Fin.append (funext (linearShare_or_inl P₁ P₂ k₁ k₂ secret i))
-      (funext (linearShare_or_inr P₁ P₂ k₁ k₂ secret i)))
-
-private theorem linearShare_and_eq_append (P₁ P₂ : MonotoneSpanProgram F Party)
-    (rSplit : F) (k₁ : LinearKey P₁) (k₂ : LinearKey P₂) (secret : F) (i : Party) :
-    linearShare (P₁.and P₂) (Fin.cons (α := fun _ => F) rSplit (Fin.append k₁ k₂)) secret i =
-      Fin.append (linearShare P₁ k₁ (secret - rSplit) i) (linearShare P₂ k₂ rSplit i) :=
-  (Fin.append_castAdd_natAdd (m := P₁.rowDim i) (n := P₂.rowDim i)).symm.trans
-    (congrArg₂ Fin.append (funext (linearShare_and_inl P₁ P₂ rSplit k₁ k₂ secret i))
-      (funext (linearShare_and_inr P₁ P₂ rSplit k₁ k₂ secret i)))
-
 /-- Share distribution of `P₁.or P₂`: sharing `secret` under a uniform key independently shares
 `secret` under `P₁` and `P₂` and concatenates each party's blocks. -/
 theorem shareDist_linearUniformAccessScheme_or (P₁ P₂ : MonotoneSpanProgram F Party)
@@ -957,11 +738,10 @@ theorem shareDist_linearUniformAccessScheme_or (P₁ P₂ : MonotoneSpanProgram 
   rw [AccessScheme.shareDist, ← Cslib.Probability.PMF.uniformOfFintype_map_equiv e, PMF.map_comp,
     ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
   simp only [AccessScheme.shareDist, PMF.bind_map, PMF.map_comp, Function.comp_def]
-  congr 1
-  funext k₁
-  congr 1
-  funext k₂
-  exact funext fun i => linearShare_or_eq_append P₁ P₂ k₁ k₂ secret i
+  exact congrArg _ (funext fun k₁ => congrArg (PMF.map · _) (funext fun k₂ => funext fun i =>
+    (Fin.append_castAdd_natAdd (m := P₁.rowDim i) (n := P₂.rowDim i)).symm.trans
+      (congrArg₂ Fin.append (funext (linearShare_or_inl P₁ P₂ k₁ k₂ secret i))
+        (funext (linearShare_or_inr P₁ P₂ k₁ k₂ secret i)))))
 
 /-- Share distribution of `P₁.and P₂`: sharing `secret` under a uniform key samples a uniform mask
 `rSplit : F`, independently shares `secret - rSplit` under `P₁` and `rSplit` under `P₂`, and
@@ -982,15 +762,13 @@ theorem shareDist_linearUniformAccessScheme_and (P₁ P₂ : MonotoneSpanProgram
       (Fin.consEquiv fun _ => F)
   rw [AccessScheme.shareDist, ← Cslib.Probability.PMF.uniformOfFintype_map_equiv e, PMF.map_comp,
     ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
-  congr 1
-  funext rSplit
+  refine congrArg _ (funext fun rSplit => ?_)
   rw [PMF.map_comp, ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
   simp only [AccessScheme.shareDist, PMF.bind_map, PMF.map_comp, Function.comp_def]
-  congr 1
-  funext k₁
-  congr 1
-  funext k₂
-  exact funext fun i => linearShare_and_eq_append P₁ P₂ rSplit k₁ k₂ secret i
+  exact congrArg _ (funext fun k₁ => congrArg (PMF.map · _) (funext fun k₂ => funext fun i =>
+    (Fin.append_castAdd_natAdd (m := P₁.rowDim i) (n := P₂.rowDim i)).symm.trans
+      (congrArg₂ Fin.append (funext (linearShare_and_inl P₁ P₂ rSplit k₁ k₂ secret i))
+        (funext (linearShare_and_inr P₁ P₂ rSplit k₁ k₂ secret i)))))
 
 end MSPDistributional
 
@@ -1012,22 +790,16 @@ variable becomes `singleton`, and `∧` and `∨` become `and` and `or`. The fie
 theorem posFormulaMSP_tailDim (F : Type*) [Field F] :
     ∀ φ : PosFormula n, (posFormulaMSP F φ).tailDim = φ.numAnd
   | .var _ => rfl
-  | .and L R => by
-      simp [posFormulaMSP, MonotoneSpanProgram.and, posFormulaMSP_tailDim F L,
-        posFormulaMSP_tailDim F R]
-  | .or L R => by
-      simp [posFormulaMSP, MonotoneSpanProgram.or, posFormulaMSP_tailDim F L,
-        posFormulaMSP_tailDim F R]
+  | .and L R | .or L R => by
+      simp [posFormulaMSP, MonotoneSpanProgram.and, MonotoneSpanProgram.or,
+        posFormulaMSP_tailDim F L, posFormulaMSP_tailDim F R]
 
 @[simp]
 theorem posFormulaMSP_rowDim (F : Type*) [Field F] :
     ∀ (φ : PosFormula n) (p : Fin n), (posFormulaMSP F φ).rowDim p = φ.partyLeafCount p
-  | .var i, p => by simp [posFormulaMSP, MonotoneSpanProgram.singleton, PosFormula.partyLeafCount,
-      eq_comm]
-  | .and L R, p => by
-      simp [posFormulaMSP, posFormulaMSP_rowDim F L p, posFormulaMSP_rowDim F R p,
-        PosFormula.partyLeafCount]
-  | .or L R, p => by
+  | .var i, p => by
+      simp [posFormulaMSP, MonotoneSpanProgram.singleton, PosFormula.partyLeafCount, eq_comm]
+  | .and L R, p | .or L R, p => by
       simp [posFormulaMSP, posFormulaMSP_rowDim F L p, posFormulaMSP_rowDim F R p,
         PosFormula.partyLeafCount]
 
@@ -1038,18 +810,15 @@ theorem posFormulaMSP_accepts_iff (F : Type*) [Field F] :
       (posFormulaMSP F φ).Accepts s ↔ φ.accessStructure.authorized s
   | .var i, s => by
       simp [posFormulaMSP, MonotoneSpanProgram.singleton_accepts_iff, PosFormula.accessStructure]
-  | .and L R, s => by
-      simp [posFormulaMSP, MonotoneSpanProgram.and_accepts_iff, posFormulaMSP_accepts_iff F L s,
-        posFormulaMSP_accepts_iff F R s, PosFormula.accessStructure]
-  | .or L R, s => by
-      simp [posFormulaMSP, MonotoneSpanProgram.or_accepts_iff, posFormulaMSP_accepts_iff F L s,
-        posFormulaMSP_accepts_iff F R s, PosFormula.accessStructure]
+  | .and L R, s | .or L R, s => by
+      simp [posFormulaMSP, MonotoneSpanProgram.and_accepts_iff, MonotoneSpanProgram.or_accepts_iff,
+        posFormulaMSP_accepts_iff F L s, posFormulaMSP_accepts_iff F R s,
+        PosFormula.accessStructure]
 
 /-- The access structure realized by `posFormulaMSP F φ` equals `φ.accessStructure`. -/
 theorem posFormulaMSP_accessStructure (F : Type*) [Field F] (φ : PosFormula n) :
-    (posFormulaMSP F φ).accessStructure = φ.accessStructure := by
-  ext s
-  exact posFormulaMSP_accepts_iff F φ s
+    (posFormulaMSP F φ).accessStructure = φ.accessStructure :=
+  AccessStructure.ext <| funext fun _ => propext (posFormulaMSP_accepts_iff F φ _)
 
 /-- Per-party bijection between Benaloh–Leichter share trees `BenalohLeichter.Share F p φ` and
 span-program share vectors `LinearShare (posFormulaMSP F φ) p`: the shares of the two subformulas
@@ -1087,112 +856,6 @@ are concatenated. -/
       ((p : Fin n) → LinearShare (posFormulaMSP F φ) p) :=
   Equiv.piCongrRight (posFormulaPartyShareEquiv F φ)
 
-private theorem shareDist_linearUniformAccessScheme_posFormula_var (F : Type*) [Field F]
-    [Fintype F] (i : Fin n) (secret : F) :
-    (linearUniformAccessScheme (posFormulaMSP F (.var i))).shareDist
-        (uniformOfFintype (LinearKey (posFormulaMSP F (.var i)))) secret =
-      ((BenalohLeichter.uniformScheme (.var i) F).shareDist
-          (uniformOfFintype (BenalohLeichter.Randomness F (.var i))) secret).map
-        (posFormulaShareEquiv F (.var i)) := by
-  let e : BenalohLeichter.Randomness F (.var i) ≃ LinearKey (posFormulaMSP F (.var i)) :=
-    { toFun := fun _ => Fin.elim0
-      invFun := fun _ => PUnit.unit
-      left_inv := fun _ => rfl
-      right_inv := fun k => funext fun j => Fin.elim0 j }
-  rw [AccessScheme.shareDist, AccessScheme.shareDist,
-    ← Cslib.Probability.PMF.uniformOfFintype_map_equiv e, PMF.map_comp, PMF.map_comp]
-  congr 1
-  funext r p s
-  by_cases hp : p = i
-  · have h1 :
-        (linearUniformAccessScheme (posFormulaMSP F (.var i))).share (e r) secret p s = secret := by
-      dsimp only [linearUniformAccessScheme, linearAccessScheme, AccessScheme.monoSources,
-        linearShare]
-      rw [Matrix.mulVec_apply, dotProduct, Finset.sum_eq_single 0
-        (fun j _ hj => by
-          have hz : (posFormulaMSP F (.var i)).tailDim = 0 := rfl
-          exact (hj (Fin.ext (by have := j.isLt; omega))).elim)
-        (fun h0 => (h0 (Finset.mem_univ 0)).elim), Matrix.row_apply, Fin.cons_zero]
-      have hmat : (posFormulaMSP F (.var i)).matrix p s 0 = 1 := rfl
-      rw [hmat, one_mul]
-    have h2 :
-        (posFormulaShareEquiv F (.var i)
-            ((BenalohLeichter.uniformScheme (.var i) F).share r secret)) p s = secret := by
-      change posFormulaPartyShareEquiv F (.var i) p
-          (BenalohLeichter.share (F := .var i) r secret p) s = secret
-      rw [posFormulaPartyShareEquiv.eq_1]
-      simp only [hp, ↓reduceDIte, BenalohLeichter.share]
-      rfl
-    exact h1.trans h2.symm
-  · exact Fin.elim0 (s.cast (by simp [posFormulaMSP, MonotoneSpanProgram.singleton, hp]))
-
-private theorem posFormulaShareEquiv_and (F : Type*) [Field F] (L R : PosFormula n)
-    (rSplit : F) (rL : BenalohLeichter.Randomness F L) (rR : BenalohLeichter.Randomness F R)
-    (secret : F) :
-    posFormulaShareEquiv F (L.and R)
-        (BenalohLeichter.share (F := L.and R) (secret - rSplit, rL, rR) secret) =
-      fun p => Fin.append
-        (posFormulaShareEquiv F L (BenalohLeichter.share (F := L) rL (secret - rSplit)) p)
-        (posFormulaShareEquiv F R (BenalohLeichter.share (F := R) rR rSplit) p) := by
-  funext p
-  change Fin.append
-      (posFormulaPartyShareEquiv F L p (BenalohLeichter.share (F := L) rL (secret - rSplit) p))
-      (posFormulaPartyShareEquiv F R p
-        (BenalohLeichter.share (F := R) rR (secret - (secret - rSplit)) p)) = _
-  rw [sub_sub_cancel]
-  rfl
-
-private theorem benalohLeichter_shareDist_or (F : Type*) [Field F] [Fintype F]
-    (L R : PosFormula n) (secret : F) :
-    ((BenalohLeichter.uniformScheme (L.or R) F).shareDist
-        (uniformOfFintype (BenalohLeichter.Randomness F (L.or R))) secret).map
-      (posFormulaShareEquiv F (L.or R)) =
-      (((BenalohLeichter.uniformScheme L F).shareDist
-          (uniformOfFintype (BenalohLeichter.Randomness F L)) secret).map
-        (posFormulaShareEquiv F L)).bind fun sh₁ =>
-        (((BenalohLeichter.uniformScheme R F).shareDist
-            (uniformOfFintype (BenalohLeichter.Randomness F R)) secret).map
-          (posFormulaShareEquiv F R)).map
-          fun sh₂ =>
-            (fun i => Fin.append (sh₁ i) (sh₂ i) :
-              (i : Fin n) → LinearShare ((posFormulaMSP F L).or (posFormulaMSP F R)) i) := by
-  let e : BenalohLeichter.Randomness F L × BenalohLeichter.Randomness F R ≃
-      BenalohLeichter.Randomness F (L.or R) := Equiv.refl _
-  rw [AccessScheme.shareDist, ← Cslib.Probability.PMF.uniformOfFintype_map_equiv e, PMF.map_comp,
-    PMF.map_comp, ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
-  simp only [AccessScheme.shareDist, PMF.bind_map, PMF.map_comp, Function.comp_def]
-  rfl
-
-private theorem benalohLeichter_shareDist_and (F : Type*) [Field F] [Fintype F]
-    (L R : PosFormula n) (secret : F) :
-    ((BenalohLeichter.uniformScheme (L.and R) F).shareDist
-        (uniformOfFintype (BenalohLeichter.Randomness F (L.and R))) secret).map
-      (posFormulaShareEquiv F (L.and R)) =
-      (uniformOfFintype F).bind fun rSplit =>
-        (((BenalohLeichter.uniformScheme L F).shareDist
-            (uniformOfFintype (BenalohLeichter.Randomness F L)) (secret - rSplit)).map
-          (posFormulaShareEquiv F L)).bind fun sh₁ =>
-          (((BenalohLeichter.uniformScheme R F).shareDist
-              (uniformOfFintype (BenalohLeichter.Randomness F R)) rSplit).map
-            (posFormulaShareEquiv F R)).map
-            fun sh₂ =>
-              (fun i => Fin.append (sh₁ i) (sh₂ i) :
-                (i : Fin n) → LinearShare ((posFormulaMSP F L).and (posFormulaMSP F R)) i) := by
-  let e : F × (BenalohLeichter.Randomness F L × BenalohLeichter.Randomness F R) ≃
-      BenalohLeichter.Randomness F (L.and R) := Equiv.refl _
-  rw [AccessScheme.shareDist, ← Cslib.Probability.PMF.uniformOfFintype_map_equiv e, PMF.map_comp,
-    PMF.map_comp, ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind,
-    ← Cslib.Probability.PMF.uniformOfFintype_bind_equiv (Equiv.subLeft secret)]
-  congr 1
-  funext rSplit
-  rw [PMF.map_comp, ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
-  simp only [AccessScheme.shareDist, PMF.bind_map, PMF.map_comp, Function.comp_def]
-  congr 1
-  funext rL
-  congr 1
-  funext rR
-  exact posFormulaShareEquiv_and F L R rSplit rL rR secret
-
 /-- Over a finite field `F`, uniform linear secret sharing on the span program `posFormulaMSP F φ`
 has the share distribution of `BenalohLeichter.uniformScheme φ F`, relabeled by
 `posFormulaShareEquiv F φ`. -/
@@ -1203,23 +866,51 @@ theorem shareDist_linearUniformAccessScheme_posFormula (F : Type*) [Field F] [Fi
         ((BenalohLeichter.uniformScheme φ F).shareDist
             (uniformOfFintype (BenalohLeichter.Randomness F φ)) secret).map
           (posFormulaShareEquiv F φ)
-  | .var i, secret => shareDist_linearUniformAccessScheme_posFormula_var F i secret
+  | .var i, secret => by
+      let e : BenalohLeichter.Randomness F (.var i) ≃ LinearKey (posFormulaMSP F (.var i)) :=
+        ⟨fun _ => Fin.elim0, fun _ => PUnit.unit, fun _ => rfl,
+          fun _ => funext fun j => Fin.elim0 j⟩
+      rw [AccessScheme.shareDist, AccessScheme.shareDist,
+        ← Cslib.Probability.PMF.uniformOfFintype_map_equiv e, PMF.map_comp, PMF.map_comp]
+      refine congrArg (PMF.map · _) (funext fun r => funext fun p => funext fun s => ?_)
+      by_cases hp : p = i
+      · change (Matrix.mulVec ((posFormulaMSP F (.var i)).matrix p) (Fin.cons secret (e r))) s =
+          posFormulaPartyShareEquiv F (.var i) p
+            (BenalohLeichter.share (F := .var i) r secret p) s
+        rw [Matrix.mulVec_apply, dotProduct, posFormulaPartyShareEquiv.eq_1]
+        simp only [hp, ↓reduceDIte, BenalohLeichter.share]
+        exact (Fin.sum_univ_one _).trans (one_mul secret)
+      · exact Fin.elim0 (s.cast (by simp [posFormulaMSP, MonotoneSpanProgram.singleton, hp]))
   | .or L R, secret => by
-      change (linearUniformAccessScheme ((posFormulaMSP F L).or (posFormulaMSP F R))).shareDist
-          (uniformOfFintype _) secret = _
-      rw [shareDist_linearUniformAccessScheme_or,
-        shareDist_linearUniformAccessScheme_posFormula F L secret,
+      refine (shareDist_linearUniformAccessScheme_or
+        (posFormulaMSP F L) (posFormulaMSP F R) secret).trans ?_
+      rw [shareDist_linearUniformAccessScheme_posFormula F L secret,
         shareDist_linearUniformAccessScheme_posFormula F R secret]
-      exact (benalohLeichter_shareDist_or F L R secret).symm
+      symm
+      let e : BenalohLeichter.Randomness F L × BenalohLeichter.Randomness F R ≃
+          BenalohLeichter.Randomness F (L.or R) := Equiv.refl _
+      rw [AccessScheme.shareDist, ← Cslib.Probability.PMF.uniformOfFintype_map_equiv e,
+        PMF.map_comp, PMF.map_comp, ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
+      simp only [AccessScheme.shareDist, PMF.bind_map, PMF.map_comp, Function.comp_def]
+      rfl
   | .and L R, secret => by
-      change (linearUniformAccessScheme ((posFormulaMSP F L).and (posFormulaMSP F R))).shareDist
-          (uniformOfFintype _) secret = _
-      rw [shareDist_linearUniformAccessScheme_and]
-      refine Eq.trans ?_ (benalohLeichter_shareDist_and F L R secret).symm
-      congr 1
-      funext rSplit
+      refine (shareDist_linearUniformAccessScheme_and
+        (posFormulaMSP F L) (posFormulaMSP F R) secret).trans ?_
+      symm
+      let e : F × (BenalohLeichter.Randomness F L × BenalohLeichter.Randomness F R) ≃
+          BenalohLeichter.Randomness F (L.and R) := Equiv.refl _
+      rw [AccessScheme.shareDist, ← Cslib.Probability.PMF.uniformOfFintype_map_equiv e,
+        PMF.map_comp, PMF.map_comp, ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind,
+        ← Cslib.Probability.PMF.uniformOfFintype_bind_equiv (Equiv.subLeft secret)]
+      refine congrArg _ (funext fun rSplit => ?_)
       rw [shareDist_linearUniformAccessScheme_posFormula F L (secret - rSplit),
-        shareDist_linearUniformAccessScheme_posFormula F R rSplit]
+        shareDist_linearUniformAccessScheme_posFormula F R rSplit,
+        PMF.map_comp, ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
+      simp only [AccessScheme.shareDist, PMF.bind_map, PMF.map_comp, Function.comp_def]
+      exact congrArg _ (funext fun rL => congrArg (PMF.map · _) (funext fun rR => funext fun p =>
+        congrArg (fun x => Fin.append _
+          (posFormulaPartyShareEquiv F R p (BenalohLeichter.share rR x p)))
+          (sub_sub_cancel secret rSplit)))
 
 end PosFormulaMSP
 

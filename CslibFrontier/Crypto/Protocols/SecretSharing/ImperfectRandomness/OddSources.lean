@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Probability.MinEntropy
 public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.Foundations.Data.BitString.Sign
-import Mathlib.Algebra.BigOperators.ModEq
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.BoolBias
@@ -97,69 +96,42 @@ variable {B I : Type*} [Fintype B] [Fintype I] [DecidableEq B] [DecidableEq I]
     k ∈ keys A T ↔ (k.branch ∈ A ↔ k.index ∈ T) := by
   simp [keys]
 
-private theorem keys_eq_map_union_product (A : Finset B) (T : Finset I) :
-    keys A T = ((A ×ˢ T) ∪ ((univ \ A) ×ˢ (univ \ T))).map
-      (productEquiv B I).toEmbedding := by
-  ext ⟨b, i⟩
-  rw [mem_keys, Finset.mem_map_equiv]
-  change (b ∈ A ↔ i ∈ T) ↔ (b, i) ∈ (A ×ˢ T) ∪ ((univ \ A) ×ˢ (univ \ T))
-  simp only [mem_union, mem_product, mem_sdiff, mem_univ, true_and]
-  tauto
+/-- Summation over an actual source, grouped by index and branch class. -/
+private theorem sum_keys {M : Type*} [AddCommMonoid M]
+    (A : Finset B) (T : Finset I) (f : Key B I → M) :
+    (∑ k ∈ keys A T, f k) =
+      ∑ i, if i ∈ T then ∑ b ∈ A, f ⟨b, i⟩ else ∑ b ∈ univ \ A, f ⟨b, i⟩ := by
+  rw [keys, sum_filter, ← (productEquiv B I).sum_comp, Fintype.sum_prod_type_right]
+  refine sum_congr rfl fun i _ => ?_
+  split_ifs with hi <;> simp [productEquiv, hi, sum_filter, sdiff_eq_filter]
 
 /-- Exact support size for an arbitrary complementary pair of branch classes. -/
 theorem card_keys (A : Finset B) (T : Finset I) :
     (keys A T).card = A.card * T.card +
       (Fintype.card B - A.card) * (Fintype.card I - T.card) := by
-  have hd : Disjoint A (univ \ A) := disjoint_sdiff
-  rw [keys_eq_map_union_product, card_map,
-    card_union_of_disjoint (disjoint_product.mpr (Or.inl hd)), card_product, card_product,
-    card_sdiff_of_subset (subset_univ A), card_sdiff_of_subset (subset_univ T), card_univ,
-    card_univ]
+  simpa [sum_ite, filter_mem_eq_inter, ← sdiff_eq_filter, card_sdiff_of_subset (subset_univ _),
+    mul_comm] using sum_keys A T fun _ => (1 : ℕ)
 
 /-- Nonempty branch choices and index space give a nonempty source for every `T`. -/
 theorem keys_nonempty [Nonempty I] (A : Finset B) (hA : A.Nonempty)
     (hAc : (univ \ A).Nonempty) (T : Finset I) : (keys A T).Nonempty := by
   obtain ⟨i⟩ := ‹Nonempty I›
-  by_cases hi : i ∈ T
-  · obtain ⟨b, hb⟩ := hA
-    exact ⟨⟨b, i⟩, by simp [hb, hi]⟩
-  · obtain ⟨b, hb⟩ := hAc
-    exact ⟨⟨b, i⟩, by simp [(mem_sdiff.mp hb).2, hi]⟩
+  obtain ⟨⟨a, ha⟩, ⟨b, hb⟩⟩ := And.intro hA hAc
+  exact ⟨⟨if i ∈ T then a else b, i⟩, by grind [mem_keys]⟩
 
 /-- The actual flat source indexed by `T`, with no additional dealer randomness. -/
 @[expose] noncomputable def source [Nonempty I] (A : Finset B) (hA : A.Nonempty)
     (hAc : (univ \ A).Nonempty) (T : Finset I) : PMF (Key B I) :=
   PMF.uniformOfFinset (keys A T) (keys_nonempty A hA hAc T)
 
-/-- Summation over an actual source, grouped by index and branch class. -/
-private theorem sum_keys {M : Type*} [AddCommMonoid M]
-    (A : Finset B) (T : Finset I) (f : Key B I → M) :
-    (∑ k ∈ keys A T, f k) =
-      ∑ i, if i ∈ T then ∑ b ∈ A, f ⟨b, i⟩ else ∑ b ∈ univ \ A, f ⟨b, i⟩ := by
-  rw [keys_eq_map_union_product, sum_map,
-    sum_union (disjoint_product.mpr (Or.inl disjoint_sdiff)), sum_product, sum_product]
-  change (∑ b ∈ A, ∑ i ∈ T, f ⟨b, i⟩) +
-    (∑ b ∈ univ \ A, ∑ i ∈ univ \ T, f ⟨b, i⟩) = _
-  rw [sum_comm, sum_comm (s := univ \ A)]
-  conv_lhs => arg 1; rw [← univ_inter T, ← filter_mem_eq_inter, sum_filter]
-  conv_lhs => arg 2; rw [sdiff_eq_filter, sum_filter]
-  rw [← sum_add_distrib]
-  apply sum_congr rfl
-  intro i _
-  split_ifs <;> simp_all
-
 /-- The real expectation is the normalized sum over the allowed keys. -/
 theorem source_expect [Nonempty I] (A : Finset B) (hA : A.Nonempty)
     (hAc : (univ \ A).Nonempty) (T : Finset I) (f : Key B I → ℝ) :
     (∑ k, (source A hA hAc T k).toReal * f k) =
       (∑ k ∈ keys A T, f k) / (keys A T).card := by
-  classical
-  simp only [source, PMF.uniformOfFinset_apply]
-  simp_rw [apply_ite ENNReal.toReal, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    ENNReal.toReal_zero, ite_mul, zero_mul]
-  rw [← sum_filter, ← mul_sum]
-  rw [filter_mem_eq_inter, univ_inter]
-  ring
+  simp only [source, PMF.uniformOfFinset_apply, apply_ite ENNReal.toReal, ENNReal.toReal_inv,
+    ENNReal.toReal_natCast, ENNReal.toReal_zero, ite_mul, zero_mul, ← sum_filter,
+    filter_mem_eq_inter, univ_inter, ← mul_sum, div_eq_inv_mul]
 
 /-- The selected side branch reveals the tagged index. Every other branch gives the
 affine value with slope `a` and message `m`. -/
@@ -176,27 +148,15 @@ theorem taggedAffine_expect [Field I] (A : Finset B) (hA : A.Nonempty)
         (keys A T).card := by
   rw [source_expect A hA ⟨tag, htag⟩ T (fun k => score (taggedAffine tag a m k)), sum_keys]
   congr 1
-  let ordinary (i : I) : ℝ := score (.inl (a * i + m))
-  have hc (i : I) : (∑ b ∈ A, score (taggedAffine tag a m ⟨b, i⟩)) =
-      A.card * ordinary i := by
-    rw [sum_congr rfl (g := fun _ => ordinary i)]
-    · simp
-    · intro b hb
-      have hne : tag ≠ b := fun h => (mem_sdiff.mp htag).2 (h.symm ▸ hb)
-      simp [taggedAffine, hne, ordinary]
-  have hs (i : I) : (∑ b ∈ univ \ A, score (taggedAffine tag a m ⟨b, i⟩)) =
-      A.card * ordinary i + score (.inr i) := by
-    rw [← sum_erase_add _ _ htag, sum_congr rfl (g := fun _ => ordinary i)]
-    · simp [taggedAffine, hcard]
-    · intro b hb
-      simp [taggedAffine, Ne.symm (mem_erase.mp hb).1, ordinary]
-  have hp : (∑ i, ordinary i) = ∑ x : I, score (.inl x) :=
-    Equiv.sum_comp ((Equiv.mulLeft₀ a ha).trans (Equiv.addRight m))
-      (fun x : I => score (.inl x))
-  rw [← hp, mul_sum, sdiff_eq_filter univ T, sum_filter, ← sum_add_distrib]
-  apply sum_congr rfl
-  intro i _
-  by_cases hi : i ∈ T <;> simp [hc, hs, hi]
+  rw [← Equiv.sum_comp ((Equiv.mulLeft₀ a ha).trans (Equiv.addRight m)) (fun x => score (.inl x)),
+    mul_sum, sdiff_eq_filter univ T, sum_filter, ← sum_add_distrib]
+  refine sum_congr rfl fun i _ => ?_
+  split_ifs with hi
+  · simpa [nsmul_eq_mul] using
+      sum_eq_card_nsmul (s := A) (b := score (.inl (a * i + m))) fun b hb => by grind [taggedAffine]
+  · rw [← sum_erase_add _ _ htag,
+      sum_eq_card_nsmul (b := score (.inl (a * i + m))) fun b hb => by grind [taggedAffine]]
+    simp [taggedAffine, hcard]
 
 /-- Every single tagged affine share has a message-independent law under the same count
 condition as `taggedAffine_expect`. -/
@@ -205,57 +165,39 @@ theorem taggedAffine_privacy [Field I] (A : Finset B) (hA : A.Nonempty)
     (T : Finset I) {a : I} (ha : a ≠ 0) (m m' : I) :
     (source A hA ⟨tag, htag⟩ T).map (taggedAffine tag a m) =
       (source A hA ⟨tag, htag⟩ T).map (taggedAffine tag a m') := by
-  classical
   ext x
   apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-  let score (y : Sum I I) : ℝ := if y = x then 1 else 0
-  have h := (taggedAffine_expect A hA htag hcard T ha m score).trans
-    (taggedAffine_expect A hA htag hcard T ha m' score).symm
-  rw [PMF.map_apply_toReal, PMF.map_apply_toReal]
-  simpa only [score, mul_ite, mul_one, mul_zero, eq_comm] using h
+  have h := (taggedAffine_expect A hA htag hcard T ha m (fun y => if y = x then 1 else 0)).trans
+    (taggedAffine_expect A hA htag hcard T ha m' (fun y => if y = x then 1 else 0)).symm
+  simpa only [PMF.map_apply_toReal, mul_ite, mul_one, mul_zero, eq_comm] using h
 
 /-- Complementary sources partition the entire key alphabet. -/
 theorem card_keys_add_compl (A : Finset B) (T : Finset I) :
     (keys A T).card + (keys A (univ \ T)).card = Fintype.card B * Fintype.card I := by
-  have hu : keys A T ∪ keys A (univ \ T) = univ := by
+  have hc : keys A (univ \ T) = (keys A T)ᶜ := by
     ext k
-    simp
-    tauto
-  have hd : Disjoint (keys A T) (keys A (univ \ T)) := by
-    apply disjoint_left.mpr
-    intro k hk hk'
-    simp only [mem_keys, mem_sdiff, mem_univ, true_and] at hk hk'
-    tauto
-  rw [← card_union_of_disjoint hd, hu, card_univ, card_key]
+    grind [mem_keys, mem_compl]
+  rw [hc, card_add_card_compl, card_key]
 
 private theorem odd_signed_sum (A : Finset B) (hodd : Odd (Fintype.card B))
     (e : B → Bool) :
     1 ≤ |(∑ b ∈ A, BitString.signVal (e b)) - ∑ b ∈ univ \ A, BitString.signVal (e b)| := by
-  let z : B → ℤ := fun b => if b ∈ A then (if e b then -1 else 1)
-    else -(if e b then -1 else 1)
-  have hz : ∀ b ∈ (univ : Finset B), z b ≡ 1 [ZMOD 2] := by
-    intro b _
-    dsimp [z]
-    split_ifs <;> decide
-  have hp := Int.ModEq.sum hz
-  simp only [sum_const, card_univ, nsmul_eq_mul, mul_one, Int.ModEq] at hp
-  have ho : (Fintype.card B : ℤ) % 2 = 1 := by exact_mod_cast Nat.odd_iff.mp hodd
-  have hn : (∑ b, z b) ≠ 0 := by omega
-  have hab : (1 : ℤ) ≤ |∑ b, z b| := Int.one_le_abs hn
-  have heq : ((∑ b, z b : ℤ) : ℝ) =
-      (∑ b ∈ A, BitString.signVal (e b)) - ∑ b ∈ univ \ A, BitString.signVal (e b) := by
-    rw [← sum_filter_add_sum_filter_not (s := univ) (p := fun b => b ∈ A)]
-    simp only [Int.cast_add, Int.cast_sum]
-    rw [filter_mem_eq_inter, univ_inter, ← sdiff_eq_filter]
-    have ha' : ∀ b ∈ A, (z b : ℝ) = BitString.signVal (e b) := by
-      intro b hb
-      simp [z, hb, BitString.signVal]
-    have hc' : ∀ b ∈ univ \ A, (z b : ℝ) = -BitString.signVal (e b) := by
-      intro b hb
-      simp [z, (mem_sdiff.mp hb).2, BitString.signVal]
-    rw [sum_congr rfl ha', sum_congr rfl hc', sum_neg_distrib, sub_eq_add_neg]
-  rw [← heq]
-  exact_mod_cast hab
+  obtain ⟨k, hk⟩ := hodd
+  let P := univ.filter fun b => (b ∈ A) ≠ (e b = true)
+  have h1 : (1 : ℝ) ≤ |((2 * P.card - Fintype.card B : ℤ) : ℝ)| := by
+    exact_mod_cast Int.one_le_abs (by omega : (2 * P.card - Fintype.card B : ℤ) ≠ 0)
+  refine h1.trans_eq (congrArg abs ?_)
+  have hsum : ((2 * P.card - Fintype.card B : ℤ) : ℝ) =
+      ∑ b : B, if (b ∈ A) ≠ (e b = true) then (1 : ℝ) else -1 := by
+    have hc : (P.card : ℝ) + (univ.filter fun b => ¬((b ∈ A) ≠ (e b = true))).card =
+        Fintype.card B := by
+      exact_mod_cast card_filter_add_card_filter_not (s := univ)
+        fun b : B => (b ∈ A) ≠ (e b = true)
+    simp only [sum_ite, sum_const, nsmul_eq_mul, mul_one, mul_neg, P]
+    push_cast
+    linarith
+  rw [hsum, ← sum_sdiff (subset_univ A), add_comm, sub_eq_add_neg, ← sum_neg_distrib]
+  congr 1 <;> refine sum_congr rfl fun b hb => ?_ <;> cases e b <;> simp_all [BitString.signVal]
 
 /-- Full odd-parity obstruction, independent of the sizes of the two branch classes.
 This is the common argument of [Aggarwal2026STOC], Lemmas 4.4 and 5.4. -/
@@ -263,42 +205,28 @@ theorem exists_signed_imbalance (A : Finset B) (hodd : Odd (Fintype.card B))
     (ext : Key B I → Bool) :
     ∃ T : Finset I, (keys A T).card / (Fintype.card B : ℝ) ≤
       |∑ k ∈ keys A T, BitString.signVal (ext k)| := by
-  let v : I → ℝ := fun i => (∑ b ∈ A, BitString.signVal (ext ⟨b, i⟩)) -
+  let v (i : I) : ℝ := (∑ b ∈ A, BitString.signVal (ext ⟨b, i⟩)) -
     ∑ b ∈ univ \ A, BitString.signVal (ext ⟨b, i⟩)
   let T := univ.filter fun i => 0 < v i
-  let H : Finset I → ℝ := fun S => ∑ k ∈ keys A S, BitString.signVal (ext k)
+  let H (S : Finset I) : ℝ := ∑ k ∈ keys A S, BitString.signVal (ext k)
   have hdiff : H T - H (univ \ T) = ∑ i, |v i| := by
-    dsimp [H]
+    dsimp only [H]
     rw [sum_keys, sum_keys, ← sum_sub_distrib]
-    apply sum_congr rfl
-    intro i _
-    by_cases hi : 0 < v i
-    · have hit : i ∈ T := by simp [T, hi]
-      simp only [hit, mem_sdiff, mem_univ, not_true_eq_false, and_false,
-        ite_true, ite_false]
-      exact (abs_of_pos hi).symm
-    · have hit : i ∉ T := by simp [T, hi]
-      simp only [hit, mem_sdiff, mem_univ, not_false_eq_true, and_self,
-        ite_true, ite_false]
-      rw [abs_of_nonpos (le_of_not_gt hi)]
-      dsimp [v]
-      ring
+    refine sum_congr rfl fun i _ => ?_
+    simp only [T, mem_sdiff, mem_filter, mem_univ, true_and]
+    split_ifs with hi
+    · exact (abs_of_pos hi).symm
+    · rw [abs_of_nonpos (le_of_not_gt hi), neg_sub]
   have hlower : (Fintype.card I : ℝ) ≤ H T - H (univ \ T) := by
     rw [hdiff]
-    simpa only [sum_const, card_univ, nsmul_eq_mul, mul_one, v] using
-      sum_le_sum (s := univ) (fun i _ => odd_signed_sum A hodd (fun b => ext ⟨b, i⟩))
+    simpa [v] using sum_le_sum fun i (_ : i ∈ univ) => odd_signed_sum A hodd fun b => ext ⟨b, i⟩
   have hcards : ((keys A T).card : ℝ) + (keys A (univ \ T)).card =
       Fintype.card B * Fintype.card I := by exact_mod_cast card_keys_add_compl A T
-  have hB : (0 : ℝ) < Fintype.card B := by
-    exact_mod_cast hodd.pos
+  have hB : (0 : ℝ) < Fintype.card B := by exact_mod_cast hodd.pos
   by_cases hT : (keys A T).card / (Fintype.card B : ℝ) ≤ |H T|
   · exact ⟨T, hT⟩
-  · refine ⟨univ \ T, ?_⟩
-    have ht := (div_le_iff₀ hB).not.mp hT
-    apply (div_le_iff₀ hB).mpr
-    have ha := le_abs_self (H T)
-    have hc := neg_abs_le (H (univ \ T))
-    nlinarith
+  · refine ⟨univ \ T, (div_le_iff₀ hB).mpr ?_⟩
+    nlinarith [(div_le_iff₀ hB).not.mp hT, le_abs_self (H T), neg_abs_le (H (univ \ T))]
 
 /-- Every bit extractor fails on an actual source, with error at least `1/(2*|B|)`.
 Only odd branch cardinality and nonempty complementary classes are required. -/
@@ -308,18 +236,12 @@ theorem no_bit_extractor [Nonempty I] (A : Finset B) (hA : A.Nonempty)
     ∃ T : Finset I, (1 : ℝ) / (2 * Fintype.card B) ≤
       dist ((source A hA hAc T).map ext) (PMF.uniformOfFintype Bool) := by
   obtain ⟨T, hT⟩ := exists_signed_imbalance A hodd ext
-  have hcard : (0 : ℝ) < (keys A T).card := by
-    exact_mod_cast (keys_nonempty A hA hAc T).card_pos
+  have hcard : (0 : ℝ) < (keys A T).card := by exact_mod_cast (keys_nonempty A hA hAc T).card_pos
   have hB : (0 : ℝ) < Fintype.card B := by exact_mod_cast hodd.pos
-  have hbias : (1 : ℝ) / Fintype.card B ≤
-      |∑ k, (source A hA hAc T k).toReal * BitString.signVal (ext k)| := by
-    rw [source_expect, abs_div, abs_of_pos hcard]
-    apply (le_div_iff₀ hcard).mpr
-    nlinarith [(div_le_iff₀ hB).mp hT, div_mul_cancel₀ (1 : ℝ) (ne_of_gt hB)]
   refine ⟨T, ?_⟩
-  have he : (1 : ℝ) / (2 * Fintype.card B) = (1 / Fintype.card B) / 2 := by ring
-  rw [dist_map_uniformOfFintype_bool, he]
-  exact div_le_div_of_nonneg_right hbias (by norm_num)
+  rw [dist_map_uniformOfFintype_bool, source_expect, abs_div, abs_of_pos hcard, div_div,
+    div_le_div_iff₀ (by positivity) (by positivity)]
+  nlinarith [(div_le_iff₀ hB).mp hT]
 
 /-- The obstruction holds for every positive literal output length, by projecting a bit. -/
 theorem no_string_extractor [Nonempty I] (A : Finset B) (hA : A.Nonempty)
@@ -327,12 +249,12 @@ theorem no_string_extractor [Nonempty I] (A : Finset B) (hA : A.Nonempty)
     (ℓ : ℕ) (hℓ : 0 < ℓ) (ext : Key B I → (Fin ℓ → Bool)) :
     ∃ T : Finset I, (1 : ℝ) / (2 * Fintype.card B) ≤
       dist ((source A hA hAc T).map ext) (PMF.uniformOfFintype (Fin ℓ → Bool)) := by
-  let j : Fin ℓ := ⟨0, hℓ⟩
-  obtain ⟨T, hT⟩ := no_bit_extractor A hA hAc hodd (fun k => ext k j)
-  have hm := PMF.dist_map_le ((source A hA hAc T).map ext)
-    (PMF.uniformOfFintype (Fin ℓ → Bool)) (fun w => w j)
-  rw [PMF.uniformOfFintype_pi_map_eval (π := fun _ => Bool) j, PMF.map_comp] at hm
-  exact ⟨T, hT.trans hm⟩
+  obtain ⟨T, hT⟩ := no_bit_extractor A hA hAc hodd fun k => ext k ⟨0, hℓ⟩
+  refine ⟨T, hT.trans ?_⟩
+  simpa [PMF.uniformOfFintype_pi_map_eval (π := fun _ => Bool) (⟨0, hℓ⟩ : Fin ℓ), PMF.map_comp,
+    Function.comp_def] using
+    PMF.dist_map_le ((source A hA hAc T).map ext) (PMF.uniformOfFintype (Fin ℓ → Bool))
+      fun w => w ⟨0, hℓ⟩
 
 /-- Number of source keys whose index lies in `S`. -/
 @[expose] def indexCount (A : Finset B) (T S : Finset I) : ℕ :=
@@ -342,43 +264,34 @@ theorem no_string_extractor [Nonempty I] (A : Finset B) (hA : A.Nonempty)
 private theorem indexCount_add_compl (A : Finset B) (T S : Finset I) :
     indexCount A T S + indexCount A T (univ \ S) = (keys A T).card := by
   rw [add_comm, indexCount, indexCount, sum_sdiff (subset_univ S)]
-  simpa using
-    (sum_keys A T (fun _ => (1 : ℕ))).symm
+  simpa using (sum_keys A T fun _ => (1 : ℕ)).symm
 
 /-- Boolean index extractors have probability equal to a normalized index count. -/
 theorem source_index_probability [Nonempty I] (A : Finset B) (hA : A.Nonempty)
     (hAc : (univ \ A).Nonempty) (T S : Finset I) :
     (((source A hA hAc T).map (fun k => decide (k.index ∈ S))) true).toReal =
       (indexCount A T S : ℝ) / (keys A T).card := by
-  rw [PMF.map_apply_toReal]
-  have he : (∑ k, if true = decide (k.index ∈ S) then
-      (source A hA hAc T k).toReal else 0) =
-      ∑ k, (source A hA hAc T k).toReal * (if k.index ∈ S then 1 else 0) := by
-    apply sum_congr rfl
-    intro k _
-    by_cases hk : k.index ∈ S <;> simp [hk]
-  rw [he, source_expect, sum_keys]
-  congr 1
-  rw [indexCount, Nat.cast_sum]
-  conv_rhs => rw [← univ_inter S, ← filter_mem_eq_inter, sum_filter]
-  apply sum_congr rfl
-  intro i _
-  by_cases hi : i ∈ S <;> by_cases ht : i ∈ T <;> simp [hi, ht]
+  calc
+    _ = ∑ k, (source A hA hAc T k).toReal * if k.index ∈ S then 1 else 0 := by
+      rw [PMF.map_apply_toReal]
+      exact sum_congr rfl fun k _ => by split_ifs <;> simp_all
+    _ = _ := by
+      rw [source_expect, sum_keys, indexCount, Nat.cast_sum, ← univ_inter S,
+        ← filter_mem_eq_inter, sum_filter]
+      congr 1
+      exact sum_congr rfl fun i _ => by split_ifs <;> simp_all
 
 omit [Fintype I] in
 /-- Bounds on the count of source keys at a set of indices. -/
 private theorem indexCount_bounds (A : Finset B) (T S : Finset I) (a : ℕ)
-    (ha : a ≤ A.card ∧ A.card ≤ a + 1)
-    (hac : a ≤ (univ \ A).card ∧ (univ \ A).card ≤ a + 1) :
-    a * S.card ≤ indexCount A T S ∧ indexCount A T S ≤ (a + 1) * S.card := by
-  unfold indexCount
-  constructor
-  · calc
-      _ = ∑ _i ∈ S, a := by simp [mul_comm]
-      _ ≤ _ := sum_le_sum fun i _ => by split_ifs <;> omega
-  · calc
-      _ ≤ ∑ _i ∈ S, (a + 1) := sum_le_sum fun i _ => by split_ifs <;> omega
-      _ = _ := by simp [mul_comm]
+    (hclasses : (A.card = a ∧ (univ \ A).card = a + 1) ∨
+      (A.card = a + 1 ∧ (univ \ A).card = a)) :
+    (a : ℝ) * S.card ≤ indexCount A T S ∧ (indexCount A T S : ℝ) ≤ (a + 1) * S.card := by
+  exact_mod_cast (⟨by simpa [indexCount, mul_comm] using sum_le_sum (s := S) fun i _ =>
+      (by split_ifs <;> omega : a ≤ if i ∈ T then A.card else (univ \ A).card),
+    by simpa [indexCount, mul_comm] using sum_le_sum (s := S) fun i _ =>
+      (by split_ifs <;> omega : (if i ∈ T then A.card else (univ \ A).card) ≤ a + 1)⟩ :
+    a * S.card ≤ indexCount A T S ∧ indexCount A T S ≤ (a + 1) * S.card)
 
 /-- A balanced index bit attains the matching upper bound when the branch class sizes
 are `a` and `a+1`, in either orientation. -/
@@ -389,40 +302,18 @@ theorem balanced_index_upper [Nonempty I] (A : Finset B) (hA : A.Nonempty)
     (S : Finset I) (hS : S.card = (univ \ S).card) (T : Finset I) :
     dist ((source A hA hAc T).map (fun k => decide (k.index ∈ S)))
       (PMF.uniformOfFintype Bool) ≤ (1 : ℝ) / (2 * Fintype.card B) := by
-  have hc : A.card + (univ \ A).card = Fintype.card B := by
-    rw [card_sdiff_of_subset (subset_univ A), card_univ]
-    exact Nat.add_sub_of_le (card_le_univ A)
-  have hb : Fintype.card B = 2 * a + 1 := by rcases hclasses with h | h <;> omega
-  have ha : a ≤ A.card ∧ A.card ≤ a + 1 := by rcases hclasses with h | h <;> omega
-  have hac : a ≤ (univ \ A).card ∧ (univ \ A).card ≤ a + 1 := by
-    rcases hclasses with h | h <;> omega
-  have hx := indexCount_bounds A T S a ha hac
-  have hy := indexCount_bounds A T (univ \ S) a ha hac
-  rw [← hS] at hy
-  have ht := indexCount_add_compl A T S
-  have hd : (0 : ℝ) < (keys A T).card := by
-    exact_mod_cast (keys_nonempty A hA hAc T).card_pos
-  have hbp : (0 : ℝ) < Fintype.card B := by rw [hb]; positivity
+  have hb : (Fintype.card B : ℝ) = 2 * a + 1 := by
+    exact_mod_cast (by
+      have := card_sdiff_add_card_eq_card (subset_univ A)
+      grind [card_univ] : Fintype.card B = 2 * a + 1)
+  have hx := indexCount_bounds A T S a hclasses
+  have hy := hS ▸ indexCount_bounds A T (univ \ S) a hclasses
   have hxy : (indexCount A T S : ℝ) + indexCount A T (univ \ S) = (keys A T).card := by
-    exact_mod_cast ht
-  have hx' : (a : ℝ) * S.card ≤ indexCount A T S ∧
-      (indexCount A T S : ℝ) ≤ (a + 1) * S.card := by exact_mod_cast hx
-  have hy' : (a : ℝ) * S.card ≤ indexCount A T (univ \ S) ∧
-      (indexCount A T (univ \ S) : ℝ) ≤ (a + 1) * S.card := by exact_mod_cast hy
-  have hb' : (Fintype.card B : ℝ) = 2 * a + 1 := by exact_mod_cast hb
-  rw [PMF.dist_uniformOfFintype_bool, source_index_probability]
-  have hr : (indexCount A T S : ℝ) / (keys A T).card - 1 / 2 =
-      (2 * indexCount A T S - (keys A T).card) / (2 * (keys A T).card) := by field_simp
-  rw [hr]
-  apply abs_le.mpr
-  constructor
-  · rw [← neg_div, div_le_div_iff₀
-      (show (0 : ℝ) < 2 * Fintype.card B by positivity)
-      (show (0 : ℝ) < 2 * (keys A T).card by positivity)]
-    nlinarith
-  · rw [div_le_div_iff₀ (show (0 : ℝ) < 2 * (keys A T).card by positivity)
-      (show (0 : ℝ) < 2 * Fintype.card B by positivity)]
-    nlinarith
+    exact_mod_cast indexCount_add_compl A T S
+  have hd : (0 : ℝ) < (keys A T).card := by exact_mod_cast (keys_nonempty A hA hAc T).card_pos
+  have hB : (0 : ℝ) < Fintype.card B := by linarith
+  rw [PMF.dist_uniformOfFintype_bool, source_index_probability, abs_le]
+  constructor <;> field_simp <;> nlinarith
 
 /-- On every even nonempty index space, an actual balanced index extractor has error
 at most `1/(2*|B|)` on every source and exactly this error on some source.
@@ -440,33 +331,22 @@ theorem exists_tight_index_extractor [Nonempty I] (A : Finset B) (hA : A.Nonempt
       (∃ T, dist ((source A hA hAc T).map (fun k => g k.index))
         (PMF.uniformOfFintype Bool) = (1 : ℝ) / (2 * Fintype.card B)) := by
   obtain ⟨h, hh⟩ := heven
-  obtain ⟨S, _, hcard⟩ := exists_subset_card_eq (s := (univ : Finset I)) (n := h) (by
-    rw [card_univ, hh]
-    omega)
+  obtain ⟨S, _, hcard⟩ := exists_subset_card_eq (s := (univ : Finset I)) (n := h)
+    (by grind [card_univ])
   have hS : S.card = (univ \ S).card := by
-    rw [card_sdiff_of_subset (subset_univ S), card_univ, hcard, hh]
-    omega
-  let g : I → Bool := fun i => decide (i ∈ S)
-  have hg : (univ.filter fun i => g i = true) = S := by
-    simp only [g, decide_eq_true_eq, filter_mem_eq_inter, univ_inter]
-  have hgc : (univ.filter fun i => g i = false) = univ \ S := by
-    simp only [g, decide_eq_false_iff_not, sdiff_eq_filter]
+    grind [card_sdiff_of_subset (subset_univ S), card_univ]
+  have hodd : Odd (Fintype.card B) :=
+    ⟨a, by grind [card_sdiff_add_card_eq_card (subset_univ A), card_univ]⟩
   have hup := balanced_index_upper A hA hAc a hclasses S hS
-  have hb : Fintype.card B = 2 * a + 1 := by
-    have hc : (univ \ A).card = Fintype.card B - A.card := by
-      rw [card_sdiff_of_subset (subset_univ A), card_univ]
-    have ha := card_le_univ A
-    rcases hclasses with h | h <;> omega
-  have hodd : Odd (Fintype.card B) := ⟨a, by omega⟩
-  obtain ⟨T, hT⟩ := no_bit_extractor A hA hAc hodd (fun k => g k.index)
-  exact ⟨g, by rw [hg, hgc]; exact hS, hup, T, le_antisymm (hup T) hT⟩
+  obtain ⟨T, hT⟩ := no_bit_extractor A hA hAc hodd fun k => decide (k.index ∈ S)
+  refine ⟨fun i => decide (i ∈ S), ?_, hup, T, le_antisymm (hup T) hT⟩
+  simpa [filter_mem_eq_inter, sdiff_eq_filter] using hS
 
 /-- Exact support of each source: these bounds concern the actual PMF. -/
 theorem support_source [Nonempty I] (A : Finset B) (hA : A.Nonempty)
     (hAc : (univ \ A).Nonempty) (T : Finset I) :
-    (source A hA hAc T).support = (keys A T : Set (Key B I)) := by
-  ext k
-  exact PMF.mem_support_uniformOfFinset_iff _ _
+    (source A hA hAc T).support = (keys A T : Set (Key B I)) :=
+  Set.ext fun _ => PMF.mem_support_uniformOfFinset_iff _ _
 
 /-- The source's exact min-entropy is the logarithm of its support size. -/
 theorem minEntropy_source [Nonempty I] (A : Finset B) (hA : A.Nonempty)
@@ -483,38 +363,21 @@ theorem log_key_sub_log_three_le_minEntropy [Nonempty I] (A : Finset B)
       (A.card = a + 1 ∧ (univ \ A).card = a)) (T : Finset I) :
     Real.logb 2 (Fintype.card (Key B I)) - Real.logb 2 3 ≤
       PMF.minEntropy (source A hA hAc T) := by
-  have ha : 1 ≤ a := by
-    have h₁ := hA.card_pos
-    have h₂ := hAc.card_pos
-    rcases hclasses with h | h <;> omega
-  have hc : (univ \ A).card = Fintype.card B - A.card := by
-    rw [card_sdiff_of_subset (subset_univ A), card_univ]
-  have hB : Fintype.card B ≤ 3 * a := by
-    have hle := card_le_univ A
-    rcases hclasses with h | h <;> omega
-  have hl : a ≤ A.card ∧ A.card ≤ a + 1 := by
-    rcases hclasses with h | h <;> omega
-  have hr : a ≤ (univ \ A).card ∧ (univ \ A).card ≤ a + 1 := by
-    rcases hclasses with h | h <;> omega
-  have he : indexCount A T univ = (keys A T).card := by
-    simpa [indexCount] using indexCount_add_compl A T univ
-  have hs : a * Fintype.card I ≤ (keys A T).card := by
-    simpa only [he, card_univ] using (indexCount_bounds A T univ a hl hr).1
-  have htotal : Fintype.card (Key B I) ≤ 3 * (keys A T).card := by
-    rw [card_key]
-    calc
-      Fintype.card B * Fintype.card I ≤ (3 * a) * Fintype.card I :=
-        Nat.mul_le_mul_right _ hB
-      _ = 3 * (a * Fintype.card I) := Nat.mul_assoc _ _ _
-      _ ≤ _ := Nat.mul_le_mul_left _ hs
-  have hpos := (keys_nonempty A hA hAc T).card_pos
-  have hk : (0 : ℝ) < Fintype.card (Key B I) := by
-    exact_mod_cast lt_of_lt_of_le hpos (card_le_univ (keys A T))
-  have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) hk
-    (by exact_mod_cast htotal : (Fintype.card (Key B I) : ℝ) ≤ 3 * (keys A T).card)
-  rw [Real.logb_mul (by norm_num : (3 : ℝ) ≠ 0)
-    (by exact_mod_cast ne_of_gt hpos)] at hlog
-  rw [minEntropy_source]
-  linarith
+  have hpos : 0 < (keys A T).card := (keys_nonempty A hA hAc T).card_pos
+  have htotal : Fintype.card (Key B I) ≤ (keys A T).card * 3 := by
+    have hAB : (univ \ A).card + A.card = Fintype.card B := by
+      simpa [card_univ] using card_sdiff_add_card_eq_card (subset_univ A)
+    have ha : 1 ≤ a := by
+      have := hA.card_pos
+      have := hAc.card_pos
+      rcases hclasses with ⟨_, _⟩ | ⟨_, _⟩ <;> omega
+    rw [card_key, card_keys]
+    zify [card_le_univ A, card_le_univ T] at hAB ha hclasses ⊢
+    rcases hclasses with ⟨_, _⟩ | ⟨_, _⟩ <;>
+      nlinarith [Nat.cast_le (α := ℤ).mpr (card_le_univ T), Nat.cast_nonneg (α := ℤ) T.card]
+  rw [minEntropy_source, sub_le_iff_le_add,
+    ← Real.logb_mul (by exact_mod_cast hpos.ne') (by norm_num)]
+  exact Real.logb_le_logb_of_le (by norm_num)
+    (by exact_mod_cast lt_of_lt_of_le hpos (card_le_univ _)) (by exact_mod_cast htotal)
 
 end Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness.OddSources
