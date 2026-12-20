@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Expander.Spectrum
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Variance
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Regular bipartite multigraphs, bipartite double covers, and mixing
@@ -194,11 +192,10 @@ theorem walkRight_const [Nonempty D] (c : ℝ) : B.walkRight (fun _ => c) = fun 
 /-- On `L ⊕ R`, `B.toRotationMap.walk` sends `(f, g)` to `(walkLeft g, walkRight f)`. -/
 @[simp]
 theorem toRotationMap_walk_sumElim (f : L → ℝ) (g : R → ℝ) :
-    B.toRotationMap.walk (Sum.elim f g) = Sum.elim (B.walkLeft g) (B.walkRight f) := by
-  funext x
-  rcases x with u | v <;>
-    simp [RotationMap.walk_apply, RotationMap.neighbor, toRotationMap, walkLeft_apply,
-      walkRight_apply, neighborRight, neighborLeft]
+    B.toRotationMap.walk (Sum.elim f g) = Sum.elim (B.walkLeft g) (B.walkRight f) :=
+  funext fun x => by
+    rcases x with u | v <;> simp [RotationMap.walk_apply, RotationMap.neighbor, toRotationMap,
+      walkLeft_apply, walkRight_apply, neighborRight, neighborLeft]
 
 /-- Left walk of `G.doubleCover` is `G.walk`. -/
 @[simp]
@@ -217,9 +214,8 @@ variable [Fintype L] [Fintype R]
 /-- Averaging `B.walkLeft g` over left vertices equals averaging `g` over right vertices. -/
 theorem expect_walkLeft [Nonempty D] (g : R → ℝ) :
     𝔼 u : L, B.walkLeft g u = 𝔼 v : R, g v := by
-  simp only [walkLeft_apply, neighborRight, ← expect_product', univ_product_univ]
-  rw [Fintype.expect_equiv B.toRight _ (fun q => g q.1) fun _ => rfl, Fintype.expect_prod_type]
-  simp only [Fintype.expect_const]
+  simpa only [walkLeft_apply, neighborRight, Fintype.expect_prod_type, Fintype.expect_const] using
+    Fintype.expect_equiv B.toRight (fun p => g (B.toRight p).1) (fun q => g q.1) fun _ => rfl
 
 /-- `B.walkLeft` and `B.walkRight` are adjoint with respect to uniform expectations on `L` and `R`.
 -/
@@ -231,10 +227,9 @@ theorem expect_mul_walkLeft (f : L → ℝ) (g : R → ℝ) :
 
 /-- `B.walkLeft` preserves mean zero. -/
 theorem expect_walkLeft_eq_zero {g : R → ℝ} (hg : 𝔼 v : R, g v = 0) :
-    𝔼 u : L, B.walkLeft g u = 0 := by
-  rcases isEmpty_or_nonempty D with hD | hD
-  · simp [walkLeft_apply]
-  · rw [B.expect_walkLeft, hg]
+    𝔼 u : L, B.walkLeft g u = 0 :=
+  (isEmpty_or_nonempty D).elim (fun _ => by simp [walkLeft_apply])
+    fun _ => (B.expect_walkLeft g).trans hg
 
 /-- `B.walkRight` preserves mean zero. -/
 theorem expect_walkRight_eq_zero {f : L → ℝ} (hf : 𝔼 u : L, f u = 0) :
@@ -245,7 +240,7 @@ omit [Fintype L] in
 /-- For a centered function `g - 𝔼 g`, `B.walkLeft` commutes with subtracting the mean. -/
 theorem walkLeft_sub_expect [Nonempty D] (g : R → ℝ) :
     B.walkLeft (fun v => g v - 𝔼 w, g w) = fun u => B.walkLeft g u - 𝔼 w, g w :=
-  (B.walkLeft.map_sub g (fun _ => 𝔼 w, g w)).trans (by rw [B.walkLeft_const]; rfl)
+  (B.walkLeft.map_sub g fun _ ↦ 𝔼 w, g w).trans (congrArg _ (B.walkLeft_const _))
 
 end Walk
 
@@ -266,9 +261,9 @@ noncomputable def nontrivialSingularValue (B : BipartiteRotationMap L R D)
 
 /-- `B.nontrivialSingularValue` is nonnegative. -/
 theorem nontrivialSingularValue_nonneg (B : BipartiteRotationMap L R D)
-    [Fintype L] [Fintype R] [Fintype D] : 0 ≤ B.nontrivialSingularValue := by
-  rw [nontrivialSingularValue]
-  positivity
+    [Fintype L] [Fintype R] [Fintype D] : 0 ≤ B.nontrivialSingularValue :=
+  norm_nonneg ((LinearMap.toContinuousLinearMap B.walkLeftEuclidean).comp
+    (orthogonalSubmodule R).subtypeL)
 
 variable [Fintype L] [Fintype R] [Fintype D] {B : BipartiteRotationMap L R D}
 
@@ -276,64 +271,45 @@ variable [Fintype L] [Fintype R] [Fintype D] {B : BipartiteRotationMap L R D}
 `σ₂(B) ^ 2`. -/
 theorem expect_walkLeft_sq_le [Nonempty D] {g : R → ℝ} (hg : 𝔼 v : R, g v = 0) :
     𝔼 u : L, B.walkLeft g u ^ 2 ≤ B.nontrivialSingularValue ^ 2 * 𝔼 v : R, g v ^ 2 := by
-  rcases (Fintype.card R).eq_zero_or_pos with hR | hR
-  · have : IsEmpty R := Fintype.card_eq_zero_iff.1 hR
-    have : IsEmpty L := Fintype.card_eq_zero_iff.1 (B.card_left_eq_card_right.trans hR)
+  rcases isEmpty_or_nonempty R with hR | hR
+  · have : IsEmpty L :=
+      Fintype.card_eq_zero_iff.1 (B.card_left_eq_card_right.trans Fintype.card_eq_zero)
     simp
-  have hL : Fintype.card L = Fintype.card R := B.card_left_eq_card_right
-  have h := ContinuousLinearMap.le_opNorm
-    ((LinearMap.toContinuousLinearMap B.walkLeftEuclidean).comp
-      (orthogonalSubmodule R).subtypeL)
-    ⟨WithLp.toLp 2 g, (mem_orthogonalSubmodule_iff g).2 hg⟩
-  change ‖(WithLp.toLp 2 (B.walkLeft g) : EuclideanSpace ℝ L)‖ ≤
-    B.nontrivialSingularValue * ‖(WithLp.toLp 2 g : EuclideanSpace ℝ R)‖ at h
-  have h2 := pow_le_pow_left₀ (norm_nonneg _) h 2
-  rw [mul_pow, ← card_mul_expect_sq, ← card_mul_expect_sq, hL, mul_left_comm] at h2
-  exact le_of_mul_le_mul_left h2 (by positivity)
+  refine le_of_mul_le_mul_left ?_ (Nat.cast_pos (α := ℝ).2 (Fintype.card_pos (α := R)))
+  rw [← mul_left_comm, card_mul_expect_sq, ← B.card_left_eq_card_right, card_mul_expect_sq,
+    ← mul_pow]
+  exact pow_le_pow_left₀ (norm_nonneg _) (ContinuousLinearMap.le_opNorm
+    ((LinearMap.toContinuousLinearMap B.walkLeftEuclidean).comp (orthogonalSubmodule R).subtypeL)
+    ⟨WithLp.toLp 2 g, (mem_orthogonalSubmodule_iff g).2 hg⟩) 2
 
 /-- `σ₂(B) ≤ c` (for `c ≥ 0`) iff `𝔼 (B.walkLeft g)^2 ≤ c^2 𝔼 g^2` for all mean-zero `g`. -/
 theorem nontrivialSingularValue_le_iff [Nonempty D] {c : ℝ} (hc : 0 ≤ c) :
     B.nontrivialSingularValue ≤ c ↔
       ∀ g : R → ℝ, 𝔼 v : R, g v = 0 →
         𝔼 u : L, B.walkLeft g u ^ 2 ≤ c ^ 2 * 𝔼 v : R, g v ^ 2 := by
-  refine ⟨fun hB g hg => (expect_walkLeft_sq_le hg).trans ?_, fun h => ?_⟩
-  · have := B.nontrivialSingularValue_nonneg
-    gcongr
-  · refine ContinuousLinearMap.opNorm_le_bound _ hc fun ⟨y, hy⟩ => ?_
-    set g := y.ofLp
-    have hg := h g
-      ((mem_orthogonalSubmodule_iff g).1 (by simpa only [g, WithLp.toLp_ofLp] using hy))
-    have hL : Fintype.card L = Fintype.card R := B.card_left_eq_card_right
-    change ‖(WithLp.toLp 2 (B.walkLeft g) : EuclideanSpace ℝ L)‖ ≤
-      c * ‖(WithLp.toLp 2 g : EuclideanSpace ℝ R)‖
-    refine (pow_le_pow_iff_left₀ (norm_nonneg _) (by positivity) two_ne_zero).1 ?_
-    rw [mul_pow, ← card_mul_expect_sq, ← card_mul_expect_sq, hL, mul_left_comm]
-    exact mul_le_mul_of_nonneg_left hg (Nat.cast_nonneg _)
+  refine ⟨fun hB g hg => (expect_walkLeft_sq_le hg).trans
+    (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ B.nontrivialSingularValue_nonneg hB 2)
+      (expect_nonneg fun _ _ => sq_nonneg _)), fun h =>
+    ContinuousLinearMap.opNorm_le_bound _ hc fun ⟨y, hy⟩ =>
+      (pow_le_pow_iff_left₀ (norm_nonneg _) (by positivity) two_ne_zero).1 ?_⟩
+  have h' := mul_le_mul_of_nonneg_left
+    (h y.ofLp ((mem_orthogonalSubmodule_iff _).1 (by rwa [WithLp.toLp_ofLp])))
+    (Nat.cast_nonneg (α := ℝ) (Fintype.card R))
+  rwa [← mul_left_comm, card_mul_expect_sq, ← B.card_left_eq_card_right, card_mul_expect_sq,
+    ← mul_pow, WithLp.toLp_ofLp] at h'
 
 /-- By adjointness, `σ₂(B.flip) ≤ σ₂(B)`. -/
 theorem nontrivialSingularValue_flip_le [Nonempty D] (B : BipartiteRotationMap L R D) :
     B.flip.nontrivialSingularValue ≤ B.nontrivialSingularValue := by
   refine (nontrivialSingularValue_le_iff B.nontrivialSingularValue_nonneg).2 fun f hf => ?_
-  change 𝔼 v : R, B.walkRight f v ^ 2 ≤ B.nontrivialSingularValue ^ 2 * 𝔼 u : L, f u ^ 2
-  set h : R → ℝ := B.walkRight f
-  have hh0 : 𝔼 v : R, h v = 0 := B.expect_walkRight_eq_zero hf
-  have hnn : 0 ≤ 𝔼 v : R, h v ^ 2 := expect_nonneg fun _ _ => sq_nonneg _
-  rcases hnn.eq_or_lt with h0 | hpos
-  · rw [← h0]
-    exact mul_nonneg (sq_nonneg _) (expect_nonneg fun _ _ => sq_nonneg _)
-  have hsq : (𝔼 v : R, h v ^ 2) ^ 2 ≤
-      (B.nontrivialSingularValue ^ 2 * 𝔼 u : L, f u ^ 2) * (𝔼 v : R, h v ^ 2) := by
-    have hadj : 𝔼 v : R, h v ^ 2 = 𝔼 u : L, f u * B.walkLeft h u := by
-      simpa only [h, sq] using (B.expect_mul_walkLeft f h).symm
-    calc (𝔼 v : R, h v ^ 2) ^ 2 = (𝔼 u : L, f u * B.walkLeft h u) ^ 2 := by rw [hadj]
-      _ ≤ (𝔼 u : L, f u ^ 2) * 𝔼 u : L, B.walkLeft h u ^ 2 :=
-          expect_mul_sq_le_sq_mul_sq univ f (B.walkLeft h)
-      _ ≤ (𝔼 u : L, f u ^ 2) * (B.nontrivialSingularValue ^ 2 * 𝔼 v : R, h v ^ 2) :=
-          mul_le_mul_of_nonneg_left (expect_walkLeft_sq_le hh0)
-            (expect_nonneg fun _ _ => sq_nonneg _)
-      _ = (B.nontrivialSingularValue ^ 2 * 𝔼 u : L, f u ^ 2) * 𝔼 v : R, h v ^ 2 := by ring
-  rw [sq] at hsq
-  exact le_of_mul_le_mul_right hsq hpos
+  set h := B.flip.walkLeft f
+  have hadj : 𝔼 v : R, h v ^ 2 = 𝔼 u : L, f u * B.walkLeft h u := by
+    simpa only [h, walkRight, sq] using (B.expect_mul_walkLeft f h).symm
+  have hcs := hadj ▸ expect_mul_sq_le_sq_mul_sq univ f (B.walkLeft h)
+  have h1 := expect_walkLeft_sq_le (B := B) (g := h) (B.expect_walkRight_eq_zero hf)
+  have hf0 : 0 ≤ 𝔼 u : L, f u ^ 2 := expect_nonneg fun _ _ => sq_nonneg _
+  nlinarith [mul_le_mul_of_nonneg_left h1 hf0,
+    mul_nonneg (sq_nonneg B.nontrivialSingularValue) hf0]
 
 /-- Symmetry of singular values: `σ₂(B.flip) = σ₂(B)`. -/
 @[simp]
@@ -353,13 +329,8 @@ theorem expect_mul_walkLeft_sq_le [Nonempty D] {f : L → ℝ} {g : R → ℝ}
     (_ : 𝔼 u : L, f u = 0) (hg : 𝔼 v : R, g v = 0) :
     (𝔼 u : L, f u * B.walkLeft g u) ^ 2 ≤
       B.nontrivialSingularValue ^ 2 * (𝔼 u : L, f u ^ 2) * (𝔼 v : R, g v ^ 2) := by
-  have hcs := expect_mul_sq_le_sq_mul_sq univ f (B.walkLeft g)
-  have hf_nn : 0 ≤ 𝔼 u : L, f u ^ 2 := expect_nonneg fun _ _ => sq_nonneg _
-  calc (𝔼 u : L, f u * B.walkLeft g u) ^ 2
-      ≤ (𝔼 u : L, f u ^ 2) * 𝔼 u : L, B.walkLeft g u ^ 2 := hcs
-    _ ≤ (𝔼 u : L, f u ^ 2) * (B.nontrivialSingularValue ^ 2 * 𝔼 v : R, g v ^ 2) :=
-        mul_le_mul_of_nonneg_left (expect_walkLeft_sq_le hg) hf_nn
-    _ = B.nontrivialSingularValue ^ 2 * (𝔼 u : L, f u ^ 2) * (𝔼 v : R, g v ^ 2) := by ring
+  have hf0 : 0 ≤ 𝔼 u : L, f u ^ 2 := expect_nonneg fun _ _ => sq_nonneg _
+  nlinarith [expect_mul_sq_le_sq_mul_sq univ f (B.walkLeft g), expect_walkLeft_sq_le (B := B) hg]
 
 /-- The bipartite double cover of a regular multigraph `G` has the same normalized nontrivial
 singular value as `G.spectralExpansion`. -/
@@ -390,28 +361,20 @@ theorem abs_eigenvalue_le_nontrivialSingularValue_of_isBipartiteBalanced
     (B : BipartiteRotationMap L R D) {f : L ⊕ R → ℝ} {μ : ℝ} (hf0 : f ≠ 0)
     (hf : IsBipartiteBalanced f) (hwalk : B.toRotationMap.walk f = μ • f) :
     |μ| ≤ B.nontrivialSingularValue := by
-  let fL : L → ℝ := fun u => f (.inl u)
-  let fR : R → ℝ := fun v => f (.inr v)
-  have hf_elim : f = Sum.elim fL fR := funext fun x => by cases x <;> rfl
-  have hwalk' : Sum.elim (B.walkLeft fR) (B.walkRight fL) = μ • Sum.elim fL fR :=
-    (toRotationMap_walk_sumElim B fL fR).symm.trans (hf_elim ▸ hwalk)
-  have hL_eq : B.walkLeft fR = μ • fL := funext fun u => congrFun hwalk' (.inl u)
-  have hR_eq : B.walkRight fL = μ • fR := funext fun v => congrFun hwalk' (.inr v)
-  have h1 := hL_eq ▸ expect_walkLeft_sq_le (B := B) hf.2
-  have h2 := hR_eq ▸ expect_walkRight_sq_le (B := B) hf.1
-  have h_sum_le :
-      μ ^ 2 * (𝔼 u : L, fL u ^ 2 + 𝔼 v : R, fR v ^ 2) ≤
-        B.nontrivialSingularValue ^ 2 * (𝔼 u : L, fL u ^ 2 + 𝔼 v : R, fR v ^ 2) := by
-    simp only [Pi.smul_apply, smul_eq_mul, mul_pow, ← mul_expect] at h1 h2
-    linarith
-  have hpos : 0 < 𝔼 u : L, fL u ^ 2 + 𝔼 v : R, fR v ^ 2 := by
-    obtain ⟨u₀ | v₀, hx₀⟩ := Function.ne_iff.1 hf0
-    · exact add_pos_of_pos_of_nonneg
-        (Fintype.expect_sq_pos (f := fL) (Function.ne_iff.2 ⟨u₀, hx₀⟩))
+  have hwalk' : Sum.elim (B.walkLeft (f ∘ .inr)) (B.walkRight (f ∘ .inl)) = μ • f := by
+    rw [← toRotationMap_walk_sumElim, Sum.elim_comp_inl_inr, hwalk]
+  have h1 := (show B.walkLeft (f ∘ .inr) = μ • (f ∘ .inl) from
+    funext fun u => congrFun hwalk' (.inl u)) ▸ expect_walkLeft_sq_le (B := B) hf.2
+  have h2 := (show B.walkRight (f ∘ .inl) = μ • (f ∘ .inr) from
+    funext fun v => congrFun hwalk' (.inr v)) ▸ expect_walkRight_sq_le (B := B) hf.1
+  simp only [Pi.smul_apply, smul_eq_mul, Function.comp_apply, mul_pow, ← mul_expect] at h1 h2
+  have hpos : 0 < 𝔼 u : L, f (.inl u) ^ 2 + 𝔼 v : R, f (.inr v) ^ 2 :=
+    match Function.ne_iff.1 hf0 with
+    | ⟨.inl u, hx⟩ => add_pos_of_pos_of_nonneg (Fintype.expect_sq_pos (Function.ne_iff.2 ⟨u, hx⟩))
         (expect_nonneg fun _ _ => sq_nonneg _)
-    · exact add_pos_of_nonneg_of_pos (expect_nonneg fun _ _ => sq_nonneg _)
-        (Fintype.expect_sq_pos (f := fR) (Function.ne_iff.2 ⟨v₀, hx₀⟩))
-  exact abs_le_of_sq_le_sq (le_of_mul_le_mul_right h_sum_le hpos) B.nontrivialSingularValue_nonneg
+    | ⟨.inr v, hx⟩ => add_pos_of_nonneg_of_pos (expect_nonneg fun _ _ => sq_nonneg _)
+        (Fintype.expect_sq_pos (Function.ne_iff.2 ⟨v, hx⟩))
+  exact abs_le_of_sq_le_sq (by nlinarith) B.nontrivialSingularValue_nonneg
 
 /-- In the Euclidean space `EuclideanSpace ℝ (L ⊕ R)`, `IsBipartiteBalanced f` holds iff
 `WithLp.toLp 2 f` is orthogonal to both `(1_L, 1_R)` and `(1_L, -1_R)`. -/
@@ -421,13 +384,11 @@ theorem isBipartiteBalanced_iff_inner_eq_zero [Fintype L] [Fintype R] [Finite D]
       ⟪WithLp.toLp 2 (fun _ => 1 : L ⊕ R → ℝ), WithLp.toLp 2 f⟫ = 0 ∧
       ⟪WithLp.toLp 2 (Sum.elim (fun _ => 1) (fun _ => -1) : L ⊕ R → ℝ),
         WithLp.toLp 2 f⟫ = 0 := by
-  have hcard : Fintype.card L = Fintype.card R := B.card_left_eq_card_right
   have hL0 : (Fintype.card L : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hL.ne'
-  have hR0 : (Fintype.card R : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (hcard ▸ hL).ne'
-  simp only [IsBipartiteBalanced, Fintype.expect_eq_sum_div_card,
-    EuclideanSpace.inner_toLp_toLp, dotProduct, Fintype.sum_sum_type, star_trivial,
-    mul_one, Sum.elim_inl, Sum.elim_inr, mul_neg, Finset.sum_neg_distrib,
-    div_eq_zero_iff, or_iff_left hL0, or_iff_left hR0]
+  have hR0 : (Fintype.card R : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (B.card_left_eq_card_right ▸ hL).ne'
+  simp only [IsBipartiteBalanced, Fintype.expect_eq_sum_div_card, EuclideanSpace.inner_toLp_toLp,
+    dotProduct, Fintype.sum_sum_type, star_trivial, mul_one, Sum.elim_inl, Sum.elim_inr, mul_neg,
+    Finset.sum_neg_distrib, div_eq_zero_iff, or_iff_left hL0, or_iff_left hR0]
   constructor <;> rintro ⟨h₁, h₂⟩ <;> exact ⟨by linarith, by linarith⟩
 
 end Spectral
@@ -474,11 +435,10 @@ private theorem expect_boole_mem_walkLeft [Fintype L] [Fintype D]
     (U : Finset L) (W : Finset R) :
     𝔼 u : L, (if u ∈ U then (1 : ℝ) else 0) * B.walkLeft (fun v => if v ∈ W then 1 else 0) u =
       #(B.interedges U W) / (Fintype.card L * Fintype.card D) := by
-  simp only [walkLeft_apply, mul_expect]
-  rw [← expect_product', univ_product_univ, Fintype.expect_eq_sum_div_card, Fintype.card_prod,
-    Nat.cast_mul]
-  simp only [ite_zero_mul_ite_zero, mul_one, sum_boole]
-  exact congrArg (fun n : ℕ => (n : ℝ) / _) (congrArg Finset.card (Finset.ext fun _ => by simp))
+  simp only [walkLeft_apply, mul_expect, ← expect_product', univ_product_univ,
+    ite_zero_mul_ite_zero, mul_one]
+  rw [Fintype.expect_eq_sum_div_card, Fintype.card_prod, Nat.cast_mul, sum_boole]
+  exact congrArg (fun n : ℕ => (n : ℝ) / _) (congrArg card (ext fun _ => by simp))
 
 /-- **Bipartite expander mixing lemma**, sharper form: for `B : BipartiteRotationMap L R D` with
 `d = |D| > 0` and `N = |L| = |R|`, the number of edges from `U ⊆ L` to `W ⊆ R` differs from
@@ -490,46 +450,23 @@ theorem abs_card_interedges_sub_le [Fintype L] [Fintype R] [Fintype D]
       B.nontrivialSingularValue * Fintype.card D * √((#U : ℝ) * #Uᶜ * #W * #Wᶜ) /
         Fintype.card L := by
   have hLR : Fintype.card L = Fintype.card R := B.card_left_eq_card_right
-  have hn : (0 : ℝ) < Fintype.card L := Nat.cast_pos.2 Fintype.card_pos
+  have hn : (0 : ℝ) < Fintype.card R := hLR ▸ Nat.cast_pos.2 Fintype.card_pos
   have hd : (0 : ℝ) < Fintype.card D := Nat.cast_pos.2 Fintype.card_pos
   let f : L → ℝ := fun u => if u ∈ U then 1 else 0
   let g : R → ℝ := fun v => if v ∈ W then 1 else 0
-  have hcorr :
-      𝔼 u : L, f u * B.walkLeft g u =
-        (𝔼 u : L, f u) * (𝔼 v : R, g v) +
-          𝔼 u : L, (f u - 𝔼 u', f u') * B.walkLeft (fun v => g v - 𝔼 v', g v') u := by
-    rw [B.walkLeft_sub_expect g]
-    simp only [sub_mul, mul_sub, expect_sub_distrib, ← expect_mul, ← mul_expect,
-      B.expect_walkLeft, Fintype.expect_const]
-    ring
   have hbd := expect_mul_walkLeft_sq_le (B := B) (f := fun u => f u - 𝔼 u', f u')
     (g := fun v => g v - 𝔼 v', g v') (Fintype.expect_balance f) (Fintype.expect_balance g)
-  rw [← add_sub_cancel_left ((𝔼 u : L, f u) * 𝔼 v : R, g v)
-    (𝔼 u : L, (f u - 𝔼 u', f u') * B.walkLeft (fun v => g v - 𝔼 v', g v') u), ← hcorr,
-    Fintype.expect_sub_expect_sq, Fintype.expect_sub_expect_sq] at hbd
+  rw [Fintype.expect_sub_expect_sq, Fintype.expect_sub_expect_sq, B.walkLeft_sub_expect,
+    ← B.expect_walkLeft g, Fintype.expect_sub_expect_mul_sub_expect, B.expect_walkLeft g] at hbd
   simp only [f, g, expect_boole_mem_walkLeft, Fintype.expect_boole_mem,
     Fintype.expect_boole_mem_sq, nnratCast_dens, hLR] at hbd
-  have hlam := B.nontrivialSingularValue_nonneg
-  rw [hLR] at hn
+  have := B.nontrivialSingularValue_nonneg
   refine abs_le_of_sq_le_sq ?_ (by positivity)
-  have hlhs :
-      ((#(B.interedges U W) : ℝ) - Fintype.card D * #U * #W / Fintype.card R) ^ 2 =
-        (Fintype.card R * Fintype.card D : ℝ) ^ 2 *
-          (#(B.interedges U W) / (Fintype.card R * Fintype.card D) -
-            #U / Fintype.card R * (#W / Fintype.card R)) ^ 2 := by
-    field_simp
-  have hrhs :
-      (Fintype.card R * Fintype.card D : ℝ) ^ 2 *
-          (B.nontrivialSingularValue ^ 2 * (#U / Fintype.card R - (#U / Fintype.card R) ^ 2) *
-            (#W / Fintype.card R - (#W / Fintype.card R) ^ 2)) =
-        (B.nontrivialSingularValue * Fintype.card D *
-            √((#U : ℝ) * #Uᶜ * #W * #Wᶜ) / Fintype.card R) ^ 2 := by
-    conv_rhs =>
-      rw [div_pow, mul_pow, mul_pow, Real.sq_sqrt (by positivity), card_compl, card_compl,
-        Nat.cast_sub (card_le_univ U), Nat.cast_sub (card_le_univ W), hLR]
-    field_simp
-  rw [hLR, hlhs, ← hrhs]
-  exact mul_le_mul_of_nonneg_left hbd (sq_nonneg _)
+  rw [hLR, div_pow, mul_pow, mul_pow, Real.sq_sqrt (by positivity), card_compl, card_compl,
+    Nat.cast_sub (card_le_univ U), Nat.cast_sub (card_le_univ W), hLR]
+  generalize (#(B.interedges U W) : ℝ) = e, (#U : ℝ) = s, (#W : ℝ) = t,
+    (Fintype.card R : ℝ) = n, (Fintype.card D : ℝ) = d at hbd hn hd ⊢
+  convert mul_le_mul_of_nonneg_left hbd (sq_nonneg (n * d)) using 1 <;> field_simp
 
 /-- **Bipartite expander mixing lemma**: `|e(U, W) - d |U| |W| / N| ≤ σ₂(B) d √(|U| |W|)`. -/
 theorem abs_card_interedges_sub_le_mul_sqrt [Fintype L] [Fintype R] [Fintype D]
@@ -538,17 +475,14 @@ theorem abs_card_interedges_sub_le_mul_sqrt [Fintype L] [Fintype R] [Fintype D]
     |(#(B.interedges U W) : ℝ) - Fintype.card D * #U * #W / Fintype.card L| ≤
       B.nontrivialSingularValue * Fintype.card D * √((#U : ℝ) * #W) := by
   classical
-  refine (B.abs_card_interedges_sub_le U W).trans ?_
-  have hlam := B.nontrivialSingularValue_nonneg
+  have := B.nontrivialSingularValue_nonneg
   have hn : (0 : ℝ) < Fintype.card L := Nat.cast_pos.2 Fintype.card_pos
-  have hU : (#Uᶜ : ℝ) ≤ Fintype.card L := Nat.cast_le.2 (card_le_univ _)
-  have hW : (#Wᶜ : ℝ) ≤ Fintype.card L := by
-    simpa only [B.card_left_eq_card_right] using (Nat.cast_le.2 (card_le_univ Wᶜ) : (#Wᶜ : ℝ) ≤ _)
-  rw [div_le_iff₀ hn, mul_assoc _ (√_), ← Real.sqrt_sq hn.le, ← Real.sqrt_mul (by positivity)]
-  gcongr _ * √?_
-  calc (#U : ℝ) * #Uᶜ * #W * #Wᶜ = #U * #W * (#Uᶜ * #Wᶜ) := by ring
-    _ ≤ #U * #W * (Fintype.card L * Fintype.card L) := by gcongr
-    _ = #U * #W * Fintype.card L ^ 2 := by ring
+  refine (B.abs_card_interedges_sub_le U W).trans ?_
+  rw [div_le_iff₀ hn, mul_assoc _ (√_), ← Real.sqrt_sq hn.le, ← Real.sqrt_mul (by positivity),
+    mul_assoc ((#U : ℝ) * #Uᶜ), mul_mul_mul_comm, sq]
+  gcongr
+  · exact Nat.cast_le.2 (card_le_univ _)
+  · exact B.card_left_eq_card_right ▸ Nat.cast_le.2 (card_le_univ Wᶜ)
 
 /-- Upper edge bound for a `d`-regular bipartite graph with singular-value bound `lam`:
 `e(U, W) ≤ d |U| |W| / N + lam d √(|U| |W|)`. -/
@@ -557,9 +491,9 @@ theorem card_interedges_le_of_nontrivialSingularValue_le [Fintype L] [Fintype R]
     [Nonempty D] {lam : ℝ} (hlam : B.nontrivialSingularValue ≤ lam) (U : Finset L) (W : Finset R) :
     (#(B.interedges U W) : ℝ) ≤
       Fintype.card D * #U * #W / Fintype.card L + lam * Fintype.card D * √((#U : ℝ) * #W) := by
-  have h2 := mul_le_mul_of_nonneg_right hlam
-    (mul_nonneg (Nat.cast_nonneg (Fintype.card D)) (Real.sqrt_nonneg ((#U : ℝ) * #W)))
-  linarith [(le_abs_self _).trans (B.abs_card_interedges_sub_le_mul_sqrt U W)]
+  have := (le_abs_self _).trans (B.abs_card_interedges_sub_le_mul_sqrt U W)
+  nlinarith [mul_nonneg (Nat.cast_nonneg (α := ℝ) (Fintype.card D))
+    (Real.sqrt_nonneg ((#U : ℝ) * #W))]
 
 end Mixing
 

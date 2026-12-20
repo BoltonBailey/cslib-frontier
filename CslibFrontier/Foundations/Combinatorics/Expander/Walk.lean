@@ -7,12 +7,11 @@ Authors: Bolton Bailey, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
+public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing -- shake: keep
 public import CslibFrontier.Foundations.Combinatorics.Expander.Power
 public import Mathlib.Data.Fin.Tuple.Take
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.FinIndex
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # Walks on rotation maps
@@ -114,10 +113,8 @@ theorem walkAt_succ_of_le (p : V × (Fin t → D)) {i : ℕ} (h : t ≤ i) :
   dite_eq_right (Nat.not_lt.2 h)
 
 /-- After its last step a walk stays at its end. -/
-theorem walkAt_of_le (p : V × (Fin t → D)) {i : ℕ} (h : t ≤ i) : G.walkAt p i = G.walkAt p t := by
-  induction i, h using Nat.le_induction with
-  | base => rfl
-  | succ i hi ih => rw [G.walkAt_succ_of_le p hi, ih]
+theorem walkAt_of_le (p : V × (Fin t → D)) {i : ℕ} (h : t ≤ i) : G.walkAt p i = G.walkAt p t :=
+  Nat.le_induction rfl (fun _ hi ih ↦ (G.walkAt_succ_of_le p hi).trans ih) i h
 
 /-- The `i`-th dart of the walk `p`: the edge taken at step `i`, seen from the vertex where it is
 taken. -/
@@ -141,15 +138,12 @@ theorem fst_rot_walkDart (p : V × (Fin t → D)) (i : Fin t) :
 
 /-- A walk whose first label is `a` takes the edge `a` and then walks along the remaining labels. -/
 theorem walkAt_cons_succ (v : V) (a : D) (k : Fin t → D) (i : ℕ) :
-    G.walkAt (v, Fin.cons a k) (i + 1) = G.walkAt (G.neighbor v a, k) i := by
-  induction i with
-  | zero => exact G.walkAt_succ_of_lt _ t.succ_pos
-  | succ i ih =>
-    by_cases h : i < t
-    · rw [G.walkAt_succ_of_lt _ (Nat.succ_lt_succ h), ih, G.walkAt_succ_of_lt _ h]
-      rfl
-    · rw [G.walkAt_succ_of_le _ (Nat.succ_le_succ (Nat.not_lt.1 h)), ih,
-        G.walkAt_succ_of_le _ (Nat.not_lt.1 h)]
+    G.walkAt (v, Fin.cons a k) (i + 1) = G.walkAt (G.neighbor v a, k) i :=
+  Nat.rec (G.walkAt_succ_of_lt _ t.succ_pos) (fun j ih ↦
+    if h : j < t then
+      (G.walkAt_succ_of_lt _ (Nat.succ_lt_succ h)).trans <| ih ▸ (G.walkAt_succ_of_lt _ h).symm
+    else (G.walkAt_succ_of_le _ (Nat.succ_le_succ (Nat.not_lt.1 h))).trans <|
+      ih ▸ (G.walkAt_succ_of_le _ (Nat.not_lt.1 h)).symm) i
 
 /-- The `(i + 1)`-th dart of a walk whose first label is `a` is the `i`-th dart of the walk along
 the remaining labels from the neighbor along `a`. -/
@@ -159,13 +153,11 @@ theorem walkDart_cons_succ (v : V) (a : D) (k : Fin t → D) (i : Fin t) :
 
 /-- The walk along the first `n` labels of a walk follows it for `n` steps. -/
 theorem walkAt_take (p : V × (Fin t → D)) {n i : ℕ} (hn : n ≤ t) (hi : i ≤ n) :
-    G.walkAt (p.1, Fin.take n hn p.2) i = G.walkAt p i := by
-  induction i with
-  | zero => rfl
-  | succ i ih =>
-    rw [G.walkAt_succ_of_lt _ (by omega : i < n), ih (by omega),
-      G.walkAt_succ_of_lt _ (by omega : i < t)]
-    rfl
+    G.walkAt (p.1, Fin.take n hn p.2) i = G.walkAt p i :=
+  match i, hi with
+  | 0, _ => rfl
+  | _ + 1, hi => (G.walkAt_succ_of_lt _ hi).trans <|
+    walkAt_take p hn (Nat.le_of_succ_le hi) ▸ (G.walkAt_succ_of_lt _ (hi.trans hn)).symm
 
 /-- The darts of the walk along the first `n` labels of a walk are its first `n` darts. -/
 theorem walkDart_take (p : V × (Fin t → D)) {n : ℕ} (hn : n ≤ t) (i : Fin n) :
@@ -198,15 +190,12 @@ theorem walkDrop_snd_apply (p : V × (Fin t → D)) (n : ℕ) (j : Fin (t - n)) 
 
 /-- The walk after the `n`-th step of `p` follows `p` from its `n`-th vertex on. -/
 theorem walkAt_walkDrop (p : V × (Fin t → D)) (n i : ℕ) :
-    G.walkAt (G.walkDrop p n) i = G.walkAt p (n + i) := by
-  induction i with
-  | zero => rfl
-  | succ i ih =>
-    by_cases h : i < t - n
-    · rw [G.walkAt_succ_of_lt _ h, ih, ← add_assoc, G.walkAt_succ_of_lt _ (by omega : n + i < t)]
-      rfl
-    · rw [G.walkAt_succ_of_le _ (Nat.not_lt.1 h), ih, ← add_assoc,
-        G.walkAt_succ_of_le _ (by omega : t ≤ n + i)]
+    G.walkAt (G.walkDrop p n) i = G.walkAt p (n + i) :=
+  Nat.rec rfl (fun j ih ↦
+    if h : j < t - n then (G.walkAt_succ_of_lt _ h).trans <|
+      ih ▸ (G.walkAt_succ_of_lt _ (Nat.lt_sub_iff_add_lt'.1 h)).symm
+    else (G.walkAt_succ_of_le _ (Nat.not_lt.1 h)).trans <|
+      ih ▸ (G.walkAt_succ_of_le _ (Nat.not_lt.1 (mt Nat.lt_sub_iff_add_lt'.2 h))).symm) i
 
 /-- The `j`-th dart of the walk after the `n`-th step of `p` is the `(n + j)`-th dart of `p`. -/
 theorem walkDart_walkDrop (p : V × (Fin t → D)) (n : ℕ) (j : Fin (t - n)) :
@@ -214,12 +203,10 @@ theorem walkDart_walkDrop (p : V × (Fin t → D)) (n : ℕ) (j : Fin (t - n)) :
   Prod.ext (G.walkAt_walkDrop p n j) rfl
 
 /-- A walk of length `t` ends at the neighbor along its labels in the power `G ^ t`. -/
-theorem walkAt_length (p : V × (Fin t → D)) : G.walkAt p t = (G.pow t).neighbor p.1 p.2 := by
-  induction t with
-  | zero => rfl
-  | succ t ih =>
-    obtain ⟨v, k⟩ := p
-    rw [← Fin.cons_self_tail k, walkAt_cons_succ, ih, ← neighbor_pow_succ, Fin.cons_self_tail]
+theorem walkAt_length (p : V × (Fin t → D)) : G.walkAt p t = (G.pow t).neighbor p.1 p.2 :=
+  Nat.rec (motive := fun t ↦ ∀ p : V × (Fin t → D), G.walkAt p t = (G.pow t).neighbor p.1 p.2)
+    (fun _ ↦ rfl) (fun n ih p ↦
+      (Fin.cons_self_tail p.2 ▸ G.walkAt_cons_succ p.1 (p.2 0) (Fin.tail p.2) n).trans (ih _)) t p
 
 /-- The `n`-th vertex of a walk is the neighbor along its first `n` labels in the power `G ^ n`. -/
 theorem walkAt_eq_neighbor_pow (p : V × (Fin t → D)) {n : ℕ} (hn : n ≤ t) :
@@ -236,48 +223,31 @@ theorem walkDart_rot_pow (p : V × (Fin t → D)) (i : Fin t) :
     G.walkDart ((G.pow t).rot p) i = G.rot (G.walkDart p i.rev) := by
   induction t with
   | zero => exact i.elim0
-  | succ t ih =>
-    obtain ⟨v, k⟩ := p
-    -- the reverse of `(v, k)` is the reverse of the walk from the first neighbor, followed by the
-    -- first edge seen from its other end
+  | succ _ ih =>
     rw [rot_pow_succ]
-    induction i using Fin.lastCases with
-    | last =>
-      rw [Fin.rev_last]
-      refine Prod.ext ?_ (by simp [walkDart])
-      rw [walkDart_fst, Fin.val_last, G.walkAt_snoc _ _ _ le_rfl, Prod.mk.eta, walkAt_length]
-      exact (G.pow t).neighbor_neighbor_rot _ _
-    | cast i =>
-      rw [walkDart_snoc_castSucc, Prod.mk.eta, ih, Fin.rev_castSucc]
-      conv_rhs => rw [← Fin.cons_self_tail k, G.walkDart_cons_succ]
-      rfl
+    refine i.lastCases
+      (by simp [walkDart, G.walkAt_snoc _ _ _ le_rfl, walkAt_length, neighbor_def]) fun i ↦ ?_
+    rw [walkDart_snoc_castSucc, Prod.mk.eta, ih, Fin.rev_castSucc, ← neighbor_def,
+      ← G.walkDart_cons_succ, Fin.cons_self_tail]
 
 /-- Reversing a walk in `G ^ t` reverses its trajectory. -/
 theorem walkAt_rot_pow (p : V × (Fin t → D)) {i : ℕ} (hi : i ≤ t) :
-    G.walkAt ((G.pow t).rot p) i = G.walkAt p (t - i) := by
-  rcases hi.lt_or_eq with hi | rfl
-  · change G.walkAt _ (⟨i, hi⟩ : Fin t) = _
-    rw [← walkDart_fst, walkDart_rot_pow, fst_rot_walkDart, Fin.val_rev, Fin.val_mk]
-    exact congrArg (G.walkAt p) (by omega)
-  · rw [walkAt_length, Nat.sub_self, walkAt_zero]
-    exact (G.pow i).neighbor_neighbor_rot _ _
+    G.walkAt ((G.pow t).rot p) i = G.walkAt p (t - i) :=
+  hi.lt_or_eq.elim (fun hi ↦ by
+    rw [← walkDart_fst _ _ ⟨i, hi⟩, walkDart_rot_pow, fst_rot_walkDart, Fin.val_rev, Fin.val_mk]
+    exact congrArg (G.walkAt p) (by omega)) fun h ↦ by simp [h, walkAt_length, neighbor_def]
 
 /-- The reverse of the walk after the `n`-th step of `p` is the walk along the first `t - n` labels
 of the reverse of `p`. -/
 theorem rot_pow_walkDrop (p : V × (Fin t → D)) (n : ℕ) :
     (G.pow (t - n)).rot (G.walkDrop p n) =
-      (((G.pow t).rot p).1, Fin.take (t - n) (Nat.sub_le t n) ((G.pow t).rot p).2) := by
-  refine Prod.ext ?_ (funext fun j ↦ ?_)
-  · refine (G.walkAt_length (G.walkDrop p n)).symm.trans (Eq.trans ?_ (G.walkAt_length p))
-    rw [walkAt_walkDrop]
-    rcases le_total n t with h | h
-    · rw [Nat.add_sub_of_le h]
-    · exact G.walkAt_of_le p (by omega)
-  · dsimp only
-    rw [Fin.take_apply, ← G.walkDart_snd ((G.pow (t - n)).rot (G.walkDrop p n)),
-      ← G.walkDart_snd ((G.pow t).rot p), walkDart_rot_pow, walkDart_rot_pow, walkDart_walkDrop]
-    congr 3
-    fin_index
+      (((G.pow t).rot p).1, Fin.take (t - n) (Nat.sub_le t n) ((G.pow t).rot p).2) :=
+  Prod.ext ((G.walkAt_length (G.walkDrop p n)).symm.trans
+    (((G.walkAt_walkDrop p n _).trans (G.walkAt_of_le p (by omega))).trans (G.walkAt_length p)))
+    (funext fun j ↦ by
+      simp only [Fin.take_apply, ← G.walkDart_snd ((G.pow (t - n)).rot (G.walkDrop p n)),
+        ← G.walkDart_snd ((G.pow t).rot p), walkDart_rot_pow, walkDart_walkDrop]
+      exact congrArg (fun k ↦ (G.rot (G.walkDart p k)).2) (by fin_index))
 
 end Reverse
 
@@ -296,8 +266,7 @@ is `𝔼 v, f v * (G.walk ^ t) g v`, the quantity estimated by the mixing lemma
 `sq_expect_mul_walk_pow_sub_le`. -/
 theorem expect_mul_walkAt_length [Fintype V] (f g : V → ℝ) :
     𝔼 p : V × (Fin t → D), f p.1 * g (G.walkAt p t) = 𝔼 v, f v * (G.walk ^ t) g v := by
-  rw [← univ_product_univ, expect_product]
-  simp only [← mul_expect, expect_walkAt_length]
+  simp only [Fintype.expect_prod_type, ← mul_expect, expect_walkAt_length]
 
 end Expect
 
@@ -306,45 +275,33 @@ section Split
 /-- Gluing `r`, `a` and `s` gives back `r` before position `i`. -/
 private theorem take_glue (i : Fin t) (r : Fin i → D) (a : D) (s : Fin (t - (i + 1)) → D) :
     Fin.take i i.isLt.le (Fin.append (Fin.snoc r a) s ∘ Fin.cast (Nat.add_sub_of_le i.isLt).symm) =
-      r := by
-  funext j
-  rw [Fin.take_apply, Function.comp_apply,
-    show (Fin.castLE i.isLt.le j).cast (Nat.add_sub_of_le i.isLt).symm =
-      Fin.castAdd _ j.castSucc from Fin.ext rfl, Fin.append_left, Fin.snoc_castSucc]
+      r :=
+  funext fun j ↦ (congrArg (Fin.append (Fin.snoc r a) s)
+    (Fin.ext rfl : (Fin.castLE i.isLt.le j).cast _ = Fin.castAdd _ j.castSucc)).trans (by simp)
 
 /-- Gluing `r`, `a` and `s` gives `a` at position `i`. -/
 private theorem glue_self (i : Fin t) (r : Fin i → D) (a : D) (s : Fin (t - (i + 1)) → D) :
-    (Fin.append (Fin.snoc r a) s ∘ Fin.cast (Nat.add_sub_of_le i.isLt).symm) i = a := by
-  rw [Function.comp_apply,
-    show i.cast (Nat.add_sub_of_le i.isLt).symm = Fin.castAdd _ (Fin.last i) from Fin.ext rfl,
-    Fin.append_left, Fin.snoc_last]
+    (Fin.append (Fin.snoc r a) s ∘ Fin.cast (Nat.add_sub_of_le i.isLt).symm) i = a :=
+  (congrArg (Fin.append (Fin.snoc r a) s)
+    (Fin.ext rfl : i.cast _ = Fin.castAdd _ (Fin.last i))).trans (by simp)
 
 /-- Gluing `r`, `a` and `s` gives back `s` after position `i`. -/
 private theorem glue_add (i : Fin t) (r : Fin i → D) (a : D) (s : Fin (t - (i + 1)) → D)
     (j : Fin (t - (i + 1))) :
     (Fin.append (Fin.snoc r a) s ∘ Fin.cast (Nat.add_sub_of_le i.isLt).symm)
-      ⟨i + 1 + j, by have := j.isLt; omega⟩ = s j := by
-  rw [Function.comp_apply,
-    show (⟨i + 1 + j, _⟩ : Fin t).cast (Nat.add_sub_of_le i.isLt).symm = Fin.natAdd _ j from
-      Fin.ext rfl, Fin.append_right]
+      ⟨i + 1 + j, by omega⟩ = s j :=
+  (congrArg (Fin.append (Fin.snoc r a) s)
+    (Fin.ext rfl : (⟨i + 1 + j, _⟩ : Fin t).cast _ = Fin.natAdd _ j)).trans (Fin.append_right _ _ _)
 
 /-- A tuple is glued from its labels before, at and after position `i`. -/
 private theorem glue_take_drop (p : V × (Fin t → D)) (i : Fin t) :
     Fin.append (Fin.snoc (Fin.take i i.isLt.le p.2) (p.2 i)) (G.walkDrop p (i + 1)).2 ∘
-      Fin.cast (Nat.add_sub_of_le i.isLt).symm = p.2 := by
-  funext j
-  rw [Function.comp_apply]
-  rcases lt_trichotomy (j : ℕ) i with h | h | h
-  · rw [show j.cast (Nat.add_sub_of_le i.isLt).symm = Fin.castAdd _ (⟨j, h⟩ : Fin i).castSucc from
-      Fin.ext rfl, Fin.append_left, Fin.snoc_castSucc, Fin.take_apply]
-    rfl
-  · rw [show j.cast (Nat.add_sub_of_le i.isLt).symm = Fin.castAdd _ (Fin.last i) from Fin.ext h,
-      Fin.append_left, Fin.snoc_last, Fin.ext h]
-  · have := j.isLt
-    rw [show j.cast (Nat.add_sub_of_le i.isLt).symm =
-        Fin.natAdd (i + 1) ⟨j - (i + 1), by omega⟩ from by fin_index,
-      Fin.append_right, walkDrop_snd_apply]
-    exact congrArg p.2 (by fin_index)
+      Fin.cast (Nat.add_sub_of_le i.isLt).symm = p.2 :=
+  funext fun j ↦
+    if h₁ : (j : ℕ) < i then congrFun (take_glue i _ _ _) ⟨j, h₁⟩
+    else if h₂ : j = i then (congrArg _ h₂).trans ((glue_self i _ _ _).trans (congrArg p.2 h₂.symm))
+    else (show j = ⟨i + 1 + (j - (i + 1)), by omega⟩ by fin_index) ▸
+      glue_add i _ _ _ ⟨j - (i + 1), by omega⟩
 
 /-- **Splitting a walk at its `i`-th step.** A walk `p` of length `t` is determined by its `i`-th
 dart `q`, the labels `r` of the reverse of its first `i` steps, which lead back from the start of
@@ -414,11 +371,10 @@ theorem card_filter_splitWalk (i : Fin t) (P : V × D → (Fin i → D) → Prop
     [∀ q, DecidablePred (Q q)] :
     #{p : V × (Fin t → D) | P (G.walkDart p i) ((G.pow i).rot (p.1, Fin.take i i.isLt.le p.2)).2 ∧
         Q (G.walkDart p i) (G.walkDrop p (i + 1)).2} =
-      ∑ q, #{r | P q r} * #{s | Q q s} := by
-  simp only [card_filter]
-  refine (Fintype.sum_equiv (G.splitWalk i) _
-    (fun x ↦ if P x.1 x.2.1 ∧ Q x.1 x.2.2 then 1 else 0) fun _ ↦ rfl).trans ?_
-  simp only [Fintype.sum_prod_type, sum_mul_sum, ite_zero_mul_ite_zero, mul_one]
+      ∑ q, #{r | P q r} * #{s | Q q s} :=
+  (card_filter _ _).trans <| (Fintype.sum_equiv (G.splitWalk i) _
+    (fun x ↦ if P x.1 x.2.1 ∧ Q x.1 x.2.2 then 1 else 0) fun _ ↦ rfl).trans <| by
+      simp only [Fintype.sum_prod_type, sum_mul_sum, ite_zero_mul_ite_zero, mul_one, card_filter]
 
 end Split
 
@@ -433,9 +389,8 @@ theorem sum_walkDart {M : Type*} [AddCommMonoid M] (i : Fin t) (f : V × D → M
     ∑ p : V × (Fin t → D), f (G.walkDart p i) = Fintype.card D ^ (t - 1) • ∑ q, f q := by
   rw [Fintype.sum_equiv (G.splitWalk i) (fun p ↦ f (G.walkDart p i)) (fun x ↦ f x.1) fun _ ↦ rfl,
     Fintype.sum_prod_type]
-  simp only [sum_const, card_univ, Fintype.card_prod, Fintype.card_pi, prod_const, card_univ,
-    Fintype.card_fin, ← pow_add]
-  rw [← smul_sum, show (i : ℕ) + (t - (i + 1)) = t - 1 by have := i.isLt; omega]
+  simp only [sum_const, card_univ, Fintype.card_prod, Fintype.card_pi, prod_const,
+    Fintype.card_fin, ← pow_add, ← smul_sum, show (i : ℕ) + (t - (i + 1)) = t - 1 by omega]
 
 /-- **Each step of a uniformly random walk is a uniformly random dart.** -/
 theorem expect_walkDart {M : Type*} [AddCommMonoid M] [Module ℚ≥0 M] (i : Fin t)
@@ -443,9 +398,7 @@ theorem expect_walkDart {M : Type*} [AddCommMonoid M] [Module ℚ≥0 M] (i : Fi
   rcases isEmpty_or_nonempty D with hD | hD
   · have : IsEmpty (Fin t → D) := ⟨fun k ↦ hD.false (k i)⟩
     simp
-  · rw [Fintype.expect_equiv (G.splitWalk i) (fun p ↦ f (G.walkDart p i)) (fun x ↦ f x.1)
-      fun _ ↦ rfl, Fintype.expect_prod_type]
-    simp only [Fintype.expect_const]
+  · exact (G.expect_splitWalk i fun x ↦ f x.1).trans (by simp only [Fintype.expect_const])
 
 /-- The walks of length `t` whose `i`-th dart lies in `S` number `|D| ^ (t - 1) * |S|`. -/
 theorem card_filter_walkDart_mem [DecidableEq V] [DecidableEq D] (i : Fin t)
@@ -472,18 +425,12 @@ theorem expect_walkDart_mk (v : V) (i : Fin t) (f : V × D → ℝ) :
     𝔼 k : Fin t → D, f (G.walkDart (v, k) i) = (G.walk ^ (i : ℕ)) (fun w ↦ 𝔼 a, f (w, a)) v := by
   rcases isEmpty_or_nonempty D with hD | hD
   · have : IsEmpty (Fin t → D) := ⟨fun k ↦ hD.false (k i)⟩
-    simp only [univ_eq_empty, expect_empty]
-    exact (congrFun (map_zero (G.walk ^ (i : ℕ))) v).symm
+    simp only [univ_eq_empty, expect_empty, ← Pi.zero_def, map_zero, Pi.zero_apply]
   induction t generalizing v with
   | zero => exact i.elim0
   | succ t ih =>
-    -- a tuple of `t + 1` labels is a first label and a tuple of `t` labels
     rw [Fin.expect_univ_cons]
-    induction i using Fin.cases with
-    | zero =>
-      simp only [walkDart, Fin.val_zero, walkAt_zero, Fin.cons_zero, Fintype.expect_const,
-        pow_zero, one_apply_eq_self]
-    | succ i =>
+    exact i.cases (by simp [walkDart]) fun i ↦ by
       simp only [walkDart_cons_succ, ih, Fin.val_succ, pow_succ', mul_apply_eq_comp, walk_apply]
 
 variable [Fintype V]
@@ -495,21 +442,20 @@ the average `𝔼 a, g (w, a)` of `g` over the darts out of a vertex `w`. -/
 theorem expect_walkDart_mul_walkDart {i j : Fin t} (hij : i < j) (f g : V × D → ℝ) :
     𝔼 p : V × (Fin t → D), f (G.walkDart p i) * g (G.walkDart p j) =
       𝔼 v, (𝔼 a, f (G.rot (v, a))) * (G.walk ^ (j - (i + 1) : ℕ)) (fun w ↦ 𝔼 a, g (w, a)) v := by
-  have hj : (j : ℕ) - (i + 1) < t - (i + 1) := by have := j.isLt; omega
   rcases isEmpty_or_nonempty D with hD | hD
   · have : IsEmpty (Fin t → D) := ⟨fun k ↦ hD.false (k i)⟩
     simp
-  -- the `j`-th dart is a dart of the walk after the `i`-th step
-  have h (p : V × (Fin t → D)) : f (G.walkDart p i) * g (G.walkDart p j) =
-      f (G.splitWalk i p).1 *
-        g (G.walkDart ((G.rot (G.splitWalk i p).1).1, (G.splitWalk i p).2.2) ⟨_, hj⟩) := by
-    rw [splitWalk_apply, fst_rot_walkDart, ← walkDrop_fst, Prod.mk.eta, walkDart_walkDrop]
-    exact congrArg (fun k ↦ f (G.walkDart p i) * g (G.walkDart p k)) (by fin_index)
-  simp only [h]
-  rw [G.expect_splitWalk i fun x ↦ f x.1 * g (G.walkDart ((G.rot x.1).1, x.2.2) ⟨_, hj⟩)]
+  let k : Fin (t - (i + 1)) := ⟨j - (i + 1), by omega⟩
+  rw [show (𝔼 p : V × (Fin t → D), f (G.walkDart p i) * g (G.walkDart p j)) =
+      𝔼 p, f (G.splitWalk i p).1 *
+        g (G.walkDart ((G.rot (G.splitWalk i p).1).1, (G.splitWalk i p).2.2) k) from
+    expect_congr rfl fun p _ ↦ by
+      rw [splitWalk_apply, fst_rot_walkDart, ← walkDrop_fst, Prod.mk.eta, walkDart_walkDrop,
+        show (⟨(i : ℕ) + 1 + k, by omega⟩ : Fin t) = j from Fin.ext (Nat.add_sub_of_le hij)],
+    G.expect_splitWalk i fun x ↦ f x.1 * g (G.walkDart ((G.rot x.1).1, x.2.2) k)]
   simp only [Fintype.expect_const, ← mul_expect, expect_walkDart_mk]
   rw [← G.expect_comp_rot, Fintype.expect_prod_type]
-  simp only [rot_rot, expect_mul]
+  simp only [rot_rot, expect_mul, k]
 
 /-- **Two darts of a random walk are almost independent.** For steps `i < j` of a uniformly random
 walk, the correlation of `f` at the `i`-th dart with `g` at the `j`-th dart differs from the product
@@ -523,37 +469,32 @@ theorem sq_expect_walkDart_mul_walkDart_sub_le {i j : Fin t} (hij : i < j) (f g 
   rcases isEmpty_or_nonempty D with hD | hD
   · have : IsEmpty (Fin t → D) := ⟨fun k ↦ hD.false (k i)⟩
     simp
-  set φ : V → ℝ := fun v ↦ 𝔼 a, f (G.rot (v, a))
-  set ψ : V → ℝ := fun w ↦ 𝔼 a, g (w, a)
-  have hφ : 𝔼 v, φ v = 𝔼 q, f q :=
-    (Fintype.expect_prod_type (f ∘ G.rot)).symm.trans (G.expect_comp_rot f)
-  have hψ : 𝔼 w, ψ w = 𝔼 q, g q := (Fintype.expect_prod_type g).symm
-  have hφ₂ : 𝔼 v, φ v ^ 2 ≤ 𝔼 q, f q ^ 2 := by
-    rw [← G.expect_comp_rot fun q ↦ f q ^ 2, Fintype.expect_prod_type]
-    exact expect_le_expect fun v _ ↦ sq_expect_le_expect_sq _ _
-  have hψ₂ : 𝔼 w, ψ w ^ 2 ≤ 𝔼 q, g q ^ 2 :=
-    (expect_le_expect fun v _ ↦ sq_expect_le_expect_sq _ _).trans_eq
-      (Fintype.expect_prod_type fun q ↦ g q ^ 2).symm
-  rw [G.expect_walkDart_mul_walkDart hij, ← hφ, ← hψ]
-  refine (G.sq_expect_mul_walk_pow_sub_le (j - (i + 1)) φ ψ).trans ?_
-  have := G.spectralExpansion_nonneg
-  have h₂ : 0 ≤ 𝔼 w, ψ w ^ 2 - (𝔼 w, ψ w) ^ 2 := sub_nonneg.2 (sq_expect_le_expect_sq _ ψ)
-  have h₃ : 0 ≤ 𝔼 q, f q ^ 2 - (𝔼 v, φ v) ^ 2 := hφ ▸ sub_nonneg.2 (sq_expect_le_expect_sq _ f)
+  have h := G.sq_expect_mul_walk_pow_sub_le (j - (i + 1))
+    (fun v ↦ 𝔼 a, f (G.rot (v, a))) (fun w ↦ 𝔼 a, g (w, a))
+  rw [← G.expect_walkDart_mul_walkDart hij,
+    (Fintype.expect_prod_type (fun q ↦ f (G.rot q))).symm.trans (G.expect_comp_rot f),
+    ← Fintype.expect_prod_type g] at h
+  refine h.trans ?_
+  have h₂ := sub_nonneg.2 ((congrArg (· ^ 2) (Fintype.expect_prod_type g)).trans_le
+    (sq_expect_le_expect_sq univ fun w ↦ 𝔼 a, g (w, a)))
+  have h₃ := sub_nonneg.2 (sq_expect_le_expect_sq univ f)
   gcongr
+  · rw [← G.expect_comp_rot (f · ^ 2), Fintype.expect_prod_type]
+    exact expect_le_expect fun _ _ ↦ sq_expect_le_expect_sq _ _
+  · rw [Fintype.expect_prod_type]
+    exact expect_le_expect fun _ _ ↦ sq_expect_le_expect_sq _ _
 
 /-- **Two darts of a random walk are almost independent**: for steps `i < j` of a uniformly random
 walk, the correlation of `f` at the `i`-th dart with `f` at the `j`-th dart differs from the square
 of its average over the darts by at most `λ(G) ^ (j - (i + 1))` times its variance. -/
 theorem abs_expect_walkDart_mul_walkDart_sub_le {i j : Fin t} (hij : i < j) (f : V × D → ℝ) :
     |𝔼 p : V × (Fin t → D), f (G.walkDart p i) * f (G.walkDart p j) - (𝔼 q, f q) ^ 2| ≤
-      G.spectralExpansion ^ (j - (i + 1) : ℕ) * (𝔼 q, f q ^ 2 - (𝔼 q, f q) ^ 2) := by
-  have := G.spectralExpansion_nonneg
-  have hf : 0 ≤ 𝔼 q, f q ^ 2 - (𝔼 q, f q) ^ 2 := sub_nonneg.2 (sq_expect_le_expect_sq _ f)
-  refine abs_le_of_sq_le_sq ?_ (by positivity)
-  calc _ = (𝔼 p : V × (Fin t → D), f (G.walkDart p i) * f (G.walkDart p j) -
-        (𝔼 q, f q) * 𝔼 q, f q) ^ 2 := by rw [sq (𝔼 q, f q)]
-    _ ≤ _ := G.sq_expect_walkDart_mul_walkDart_sub_le hij f f
-    _ = _ := by ring
+      G.spectralExpansion ^ (j - (i + 1) : ℕ) * (𝔼 q, f q ^ 2 - (𝔼 q, f q) ^ 2) :=
+  abs_le_of_sq_le_sq
+    (by simpa only [sq (𝔼 q, f q), mul_pow, ← pow_mul, mul_comm _ 2, sq (𝔼 q, f q ^ 2 - _),
+          ← mul_assoc] using G.sq_expect_walkDart_mul_walkDart_sub_le hij f f)
+    (mul_nonneg (pow_nonneg G.spectralExpansion_nonneg _)
+      (sub_nonneg.2 (sq_expect_le_expect_sq _ f)))
 
 end Correlation
 

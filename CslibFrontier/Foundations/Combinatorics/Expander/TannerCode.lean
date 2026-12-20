@@ -77,24 +77,19 @@ theorem exists_forall_weight_le {h : ℕ}
     ∃ A : Fin c → Fin d → Bool, ∀ w, w ≠ 0 → weight w ≤ h → ∃ i, A i ⬝ᵥ w = true := by
   by_contra hne
   simp only [not_exists, not_forall, exists_prop, Bool.not_eq_true] at hne
-  set W := ({w : Fin d → Bool | w ≠ 0 ∧ weight w ≤ h} : Finset _)
-  have hcover : (univ : Finset (Fin c → Fin d → Bool)) ⊆
-      W.biUnion fun w => {A : Fin c → Fin d → Bool | ∀ i, A i ⬝ᵥ w = false} := fun A _ => by
-    obtain ⟨w, hw, hwh, hA⟩ := hne A
-    exact mem_biUnion.mpr
-      ⟨w, mem_filter.mpr ⟨mem_univ _, hw, hwh⟩, mem_filter.mpr ⟨mem_univ _, hA⟩⟩
-  have h1 := (card_le_card hcover).trans
-    (card_biUnion_le_card_mul W _ _ fun w hw => (card_kernel (c := c) (mem_filter.mp hw).2.1).le)
-  rw [card_univ, Fintype.card_fun, Fintype.card_fun, Fintype.card_bool,
-    Fintype.card_fin, Fintype.card_fin] at h1
   rcases Nat.eq_zero_or_pos d with rfl | hd
-  · obtain ⟨w, hw, -⟩ := hne fun _ i => i.elim0
-    exact hw (funext fun i => i.elim0)
-  have e : (2 ^ d) ^ c = 2 ^ c * (2 ^ (d - 1)) ^ c := by
-    rw [← mul_pow, ← pow_succ', Nat.sub_add_cancel hd]
-  rw [e] at h1
-  have := Nat.le_of_mul_le_mul_right h1 (by positivity : 0 < (2 ^ (d - 1)) ^ c)
-  omega
+  · exact (hne default).choose_spec.1 (Subsingleton.elim _ _)
+  have h1 : (2 ^ d) ^ c ≤ #{w : Fin d → Bool | w ≠ 0 ∧ weight w ≤ h} * (2 ^ (d - 1)) ^ c := by
+    simpa only [card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using
+      (card_le_card (s := (univ : Finset (Fin c → Fin d → Bool))) fun A _ => by
+        obtain ⟨w, hw, hwh, hA⟩ := hne A
+        exact mem_biUnion.mpr ⟨w, mem_filter.mpr ⟨mem_univ _, hw, hwh⟩,
+          mem_filter.mpr ⟨mem_univ _, hA⟩⟩).trans
+      (card_biUnion_le_card_mul ({w : Fin d → Bool | w ≠ 0 ∧ weight w ≤ h} : Finset _) _ _
+        fun _ hw => (card_kernel (c := c) (mem_filter.mp hw).2.1).le)
+  rw [show (2 ^ d) ^ c = 2 ^ c * (2 ^ (d - 1)) ^ c by
+    rw [← mul_pow, ← pow_succ', Nat.sub_add_cancel hd]] at h1
+  exact absurd (Nat.le_of_mul_le_mul_right h1 (by positivity)) hlt.not_ge
 
 end LocalCode
 
@@ -116,21 +111,17 @@ def IsWord (s : Fin d → Fin ℓ → Bool) (A : Fin c → Fin d → Bool)
     (x : (Fin ℓ → Bool) × Fin d → Bool) : Prop :=
   (∀ u i, A i ⬝ᵥ leftWord x u = false) ∧ ∀ v i, A i ⬝ᵥ rightWord s x v = false
 
-private theorem add_add_cancel (x y : Fin ℓ → Bool) : x + y + y = x := by
-  rw [add_assoc, show y + y = 0 from funext fun i => by
-    simp only [Pi.add_apply, Pi.zero_apply]; cases y i <;> rfl, add_zero]
-
 /-- The weight of an edge word is the sum of the weights of its left words. -/
 theorem weight_eq_sum_left (x : (Fin ℓ → Bool) × Fin d → Bool) :
     weight x = ∑ u, weight (leftWord x u) := by
-  rw [weight_eq_hammingNorm, BipartiteTanner.hammingNorm_eq_sum_left]
-  exact Finset.sum_congr rfl fun u _ => (weight_eq_hammingNorm _).symm
+  simp only [weight_eq_hammingNorm, BipartiteTanner.hammingNorm_eq_sum_left]
+  rfl
 
 /-- The weight of an edge word is the sum of the weights of its right words. -/
 theorem weight_eq_sum_right (s : Fin d → Fin ℓ → Bool) (x : (Fin ℓ → Bool) × Fin d → Bool) :
     weight x = ∑ v, weight (rightWord s x v) := by
   rw [weight_eq_hammingNorm, BipartiteTanner.hammingNorm_eq_sum_right (cubeCayley s).doubleCover]
-  exact Finset.sum_congr rfl fun v _ => (weight_eq_hammingNorm _).symm
+  exact Finset.sum_congr rfl fun _ _ => (weight_eq_hammingNorm _).symm
 
 /-- **The distance of the Tanner code.** If every nonzero local word accepted by `A` has weight
 more than `h`, and the generators are `ε`-biased with `ε ≥ 0`, then every nonzero Tanner word `x`
@@ -140,29 +131,19 @@ theorem le_weight_of_isWord [NeZero d] (s : Fin d → Fin ℓ → Bool) {ε : �
     (hA : ∀ w : Fin d → Bool, w ≠ 0 → (∀ i, A i ⬝ᵥ w = false) → h < weight w)
     {x : (Fin ℓ → Bool) × Fin d → Bool} (hx : IsWord s A x) (hx0 : x ≠ 0) :
     ((h + 1 : ℕ) : ℝ) * ((h + 1 : ℕ) - ε * d) * 2 ^ ℓ ≤ d * weight x := by
-  have _ : Nonempty (Fin d) := Fin.pos_iff_nonempty.mp (NeZero.pos d)
+  have : Nonempty (Fin d) := Fin.pos_iff_nonempty.mp (NeZero.pos d)
   let C : Submodule Bool (Fin d → Bool) := Code.parityCheckCode (Matrix.of A)
   have hC : ∀ w₁ ∈ (C : Set (Fin d → Bool)), ∀ w₂ ∈ (C : Set (Fin d → Bool)), w₁ ≠ w₂ →
-      ((h + 1 : ℕ) : ℝ) ≤ hammingDist w₁ w₂ := fun w₁ hw₁ w₂ hw₂ hne => by
-    have hsum0 : w₁ + w₂ ≠ 0 := fun h0 => hne (sub_eq_zero.1 (funext fun i => by
-      simpa only [Pi.sub_apply, BooleanRing.sub_eq_add, Pi.add_apply, Pi.zero_apply] using
-        congrFun h0 i))
-    rw [hammingDist_eq_weight_add]
-    exact_mod_cast hA _ hsum0 fun i => by
-      simpa [C, Code.mem_parityCheckCode, Matrix.mulVec, Pi.zero_apply, Bool.zero_eq_false] using
-        congrFun (Code.mem_parityCheckCode.1 (C.add_mem hw₁ hw₂)) i
-  have hxC : x ∈ BipartiteTanner.code (cubeCayley s).doubleCover (C : Set _) (C : Set _) := by
-    refine ⟨fun u => ?_, fun v => ?_⟩ <;>
-      simp only [SetLike.mem_coe, C, Code.mem_parityCheckCode, funext_iff, Matrix.mulVec,
-        Matrix.of_apply, Pi.zero_apply]
-    · exact hx.1 _
-    · exact hx.2 _
-  have hlam : (cubeCayley s).doubleCover.nontrivialSingularValue ≤ ε :=
-    (BipartiteRotationMap.nontrivialSingularValue_doubleCover _).trans_le
-      (spectralExpansion_cubeCayley_le s hε hs)
-  simpa [hammingDist_zero_right, ← weight_eq_hammingNorm, Fintype.card_fin, Fintype.card_fun,
-    Fintype.card_bool] using BipartiteTanner.mul_sub_card_le_of_hammingDist
-      (cubeCayley s).doubleCover (by positivity) hC hC hlam hxC
+      ((h + 1 : ℕ) : ℝ) ≤ hammingDist w₁ w₂ := fun _ hw₁ _ hw₂ hne => by
+    rw [hammingDist_eq_hammingNorm, ← weight_eq_hammingNorm]
+    exact_mod_cast hA _ (sub_ne_zero.2 hne)
+      (Code.mem_parityCheckCode_iff_forall_dotProduct.1 (C.sub_mem hw₁ hw₂))
+  simpa [hammingDist_zero_right, ← weight_eq_hammingNorm] using
+    BipartiteTanner.mul_sub_card_le_of_hammingDist (cubeCayley s).doubleCover (by positivity) hC hC
+      ((BipartiteRotationMap.nontrivialSingularValue_doubleCover _).trans_le
+        (spectralExpansion_cubeCayley_le s hε hs))
+      ⟨fun u => Code.mem_parityCheckCode_iff_forall_dotProduct.2 (hx.1 u),
+        fun v => Code.mem_parityCheckCode_iff_forall_dotProduct.2 (hx.2 v)⟩
       (BipartiteTanner.submodule _ C C).zero_mem hx0
 
 /-! ### Shortening -/
@@ -183,60 +164,33 @@ def shortRow (s : Fin d → Fin ℓ → Bool) (A : Fin c → Fin d → Bool)
 theorem shortRow_dotProduct_left (s : Fin d → Fin ℓ → Bool) (A : Fin c → Fin d → Bool)
     (emb : Fin m ↪ (Fin ℓ → Bool) × Fin d) (z : Fin m → Bool) (u : Fin ℓ → Bool) (i : Fin c) :
     shortRow s A emb (false, u, i) ⬝ᵥ z = A i ⬝ᵥ leftWord (Code.extend emb z) u := by
-  simp only [shortRow, dotProduct, leftWord, Code.extend_eq_sum, Finset.mul_sum,
-    Bool.false_eq_true, ite_false]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun e _ => ?_
-  rw [Finset.sum_eq_single (emb e).2]
-  · by_cases h : (emb e).1 = u
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true h),
-        ite_eq_left_of_eq_true _ _ (eq_true (Prod.ext h rfl : emb e = (u, (emb e).2)))]
-    · simp only [h, ↓reduceIte,
-        show emb e ≠ (u, (emb e).2) from fun h' => h (congrArg Prod.fst h')]
-      cases A i (emb e).2 <;> cases z e <;> rfl
-  · intro j _ hj; simp [Prod.ext_iff, Ne.symm hj]
-  · simp
+  have h : shortRow s A emb (false, u, i) ⬝ᵥ z = A i ⬝ᵥ leftWord (Code.extend emb z) u :=
+    (congrFun (Code.mulVec_extend
+      (BipartiteTanner.checkMatrix (cubeCayley s).doubleCover (Matrix.of A) (Matrix.of A))
+      emb z).symm (.inl (u, i))).trans (BipartiteTanner.checkMatrix_mulVec_inl _ _ _ _ _ _)
+  simpa only [dotProduct, shortRow] using h
 
 /-- A right row of the shortened code checks the right word of the extension. -/
 theorem shortRow_dotProduct_right (s : Fin d → Fin ℓ → Bool) (A : Fin c → Fin d → Bool)
     (emb : Fin m ↪ (Fin ℓ → Bool) × Fin d) (z : Fin m → Bool) (v : Fin ℓ → Bool) (i : Fin c) :
-    shortRow s A emb (true, v, i) ⬝ᵥ z = A i ⬝ᵥ rightWord s (Code.extend emb z) v := by
-  simp only [shortRow, dotProduct, rightWord, Code.extend_eq_sum, Finset.mul_sum, ite_true]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun e _ => ?_
-  rw [Finset.sum_eq_single (emb e).2]
-  · by_cases h : (emb e).1 + s (emb e).2 = v
-    · have h1 : (emb e).1 = v + s (emb e).2 := by rw [← h, add_add_cancel]
-      rw [ite_eq_left_of_eq_true _ _ (eq_true h),
-        ite_eq_left_of_eq_true _ _
-          (eq_true (Prod.ext h1 rfl : emb e = (v + s (emb e).2, (emb e).2)))]
-    · have h1 : emb e ≠ (v + s (emb e).2, (emb e).2) := fun h' =>
-        h (by rw [congrArg Prod.fst h', add_add_cancel])
-      simp only [h, h1, ↓reduceIte]
-      cases A i (emb e).2 <;> cases z e <;> rfl
-  · intro j _ hj; simp [Prod.ext_iff, Ne.symm hj]
-  · simp
+    shortRow s A emb (true, v, i) ⬝ᵥ z = A i ⬝ᵥ rightWord s (Code.extend emb z) v :=
+  (congrFun (Code.mulVec_extend
+    (BipartiteTanner.checkMatrix (cubeCayley s).doubleCover (Matrix.of A) (Matrix.of A))
+    emb z).symm (.inr (v, i))).trans (BipartiteTanner.checkMatrix_mulVec_inr _ _ _ _ _ _)
 
 /-- Each row of the shortened code has at most `d` ones: the retained edges at a vertex have
 distinct ports. -/
 theorem weight_shortRow_le (s : Fin d → Fin ℓ → Bool) (A : Fin c → Fin d → Bool)
     (emb : Fin m ↪ (Fin ℓ → Bool) × Fin d) (r : Bool × (Fin ℓ → Bool) × Fin c) :
     weight (shortRow s A emb r) ≤ d := by
-  obtain ⟨side, u, i⟩ := r
-  refine (Finset.card_le_card_of_injOn (t := (univ : Finset (Fin d))) (fun e => (emb e).2)
-    (fun _ _ => mem_univ _) fun e he e' he' hee' => ?_).trans (by simp)
-  have hvertex {x : Fin m}
-      (hx : x ∈ (Finset.filter (fun x => shortRow s A emb (side, u, i) x = true) univ :
-        Set (Fin m))) :
-      (if side then (emb x).1 + s (emb x).2 else (emb x).1) = u := by
-    by_contra h
-    exact Bool.false_ne_true (by simpa [shortRow, h] using (Finset.mem_filter.mp hx).2)
-  have hv := hvertex he
-  have hv' := hvertex he'
-  refine emb.injective (Prod.ext ?_ hee')
-  cases side <;> simp only [Bool.false_eq_true, ↓reduceIte] at hv hv' hee'
-  · exact hv.trans hv'.symm
-  · rw [← add_add_cancel (emb e).1 (s (emb e).2), hv, hee', ← hv', add_add_cancel]
+  rw [weight_eq_hammingNorm]
+  have h r' := ((BipartiteTanner.hammingNorm_submatrix_row_le
+    (BipartiteTanner.checkMatrix (cubeCayley s).doubleCover (Matrix.of A) (Matrix.of A))
+    emb r').trans (BipartiteTanner.hammingNorm_checkMatrix_row_le _ _ _ _)).trans_eq
+    (Fintype.card_fin d)
+  rcases r with ⟨false | true, u, i⟩
+  · exact h (.inl (u, i))
+  · exact h (.inr (u, i))
 
 /-- **The shortened Tanner code.** Under the hypotheses of `le_weight_of_isWord`, including
 `ε ≥ 0`, every nonzero `z` orthogonal to all the rows `shortRow` has
@@ -247,13 +201,11 @@ theorem le_weight_of_shortRow [NeZero d] (s : Fin d → Fin ℓ → Bool) {ε : 
     (emb : Fin m ↪ (Fin ℓ → Bool) × Fin d) {z : Fin m → Bool}
     (hz : ∀ r, shortRow s A emb r ⬝ᵥ z = false) (hz0 : z ≠ 0) :
     ((h + 1 : ℕ) : ℝ) * ((h + 1 : ℕ) - ε * d) * 2 ^ ℓ ≤ d * weight z := by
-  have hx : IsWord s A (Code.extend emb z) :=
-    ⟨fun u i => by rw [← shortRow_dotProduct_left]; exact hz _,
-      fun v i => by rw [← shortRow_dotProduct_right]; exact hz _⟩
-  have hx0 : Code.extend emb z ≠ 0 := fun h0 =>
-    hz0 (funext fun e => by rw [← Code.extend_emb emb z e, h0]; rfl)
   simpa only [weight_eq_hammingNorm, Code.hammingNorm_extend] using
-    le_weight_of_isWord s hε hs A hA hx hx0
+    le_weight_of_isWord s hε hs A hA
+      ⟨fun _ _ => (shortRow_dotProduct_left ..).symm.trans (hz _),
+        fun _ _ => (shortRow_dotProduct_right ..).symm.trans (hz _)⟩
+      fun h0 => hz0 (funext fun e => (Code.extend_emb emb z e).symm.trans (congrFun h0 (emb e)))
 
 end Tanner
 

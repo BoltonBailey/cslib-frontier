@@ -12,8 +12,6 @@ public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Variance
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Balance
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -77,18 +75,13 @@ open scoped BigOperators
 
 variable {V D : Type*} [Fintype V] [Fintype D] (G : RotationMap V D)
 
-/-- Centering a function leaves an expectation of zero. -/
-private theorem expect_sub_expect (f : V → ℝ) : 𝔼 v, (f v - 𝔼 w, f w) = 0 :=
-  Fintype.expect_balance f
-
 section Mixing
 
 variable [Nonempty D]
 
 private theorem walk_pow_sub_expect (t : ℕ) (f : V → ℝ) :
     (G.walk ^ t) (fun w ↦ f w - 𝔼 u, f u) = fun v ↦ (G.walk ^ t) f v - 𝔼 u, f u := by
-  change (G.walk ^ t) (f - fun _ ↦ 𝔼 u, f u) = _
-  rw [map_sub, walk_pow_const]; rfl
+  simpa only [walk_pow_const, Pi.sub_def] using map_sub (G.walk ^ t) f fun _ ↦ 𝔼 u, f u
 
 /-- The correlation of `f` with `g` along walks of length `t` is the product of the expectations
 plus the correlation of the centered functions. -/
@@ -96,10 +89,7 @@ theorem expect_mul_walk_pow_eq (t : ℕ) (f g : V → ℝ) :
     𝔼 v, f v * (G.walk ^ t) g v =
       (𝔼 v, f v) * 𝔼 v, g v +
         𝔼 v, (f v - 𝔼 w, f w) * (G.walk ^ t) (fun w ↦ g w - 𝔼 u, g u) v := by
-  rcases isEmpty_or_nonempty V with hV | hV
-  · simp
-  simp only [walk_pow_sub_expect, sub_mul, mul_sub, expect_sub_distrib, ← expect_mul, ← mul_expect,
-    expect_walk_pow, Fintype.expect_const]
+  rw [walk_pow_sub_expect, ← G.expect_walk_pow t g, Fintype.expect_sub_expect_mul_sub_expect]
   ring
 
 /-- **Variance decay along walks**: a walk of length `t` multiplies the variance of a function,
@@ -108,8 +98,8 @@ its second moment about the mean, by at most `λ(G) ^ (2 t)`; the mean is preser
 theorem expect_walk_pow_sub_expect_sq_le (t : ℕ) (f : V → ℝ) :
     𝔼 v, ((G.walk ^ t) f v - 𝔼 w, f w) ^ 2 ≤
       G.spectralExpansion ^ (2 * t) * 𝔼 v, (f v - 𝔼 w, f w) ^ 2 := by
-  simpa only [walk_pow_sub_expect] using
-    G.expect_walk_pow_sq_le_spectralExpansion_pow_mul (expect_sub_expect f) t
+  simpa only [walk_pow_sub_expect, Fintype.balance, Pi.sub_def, Function.const_apply] using
+    G.expect_walk_pow_sq_le_spectralExpansion_pow_mul (Fintype.expect_balance f) t
 
 /-- **The mixing lemma for functions**: the correlation `𝔼 v, f v * (G.walk ^ t) g v` of `f` with
 `g` along walks of length `t` differs from the product of their expectations by at most
@@ -120,16 +110,10 @@ theorem sq_expect_mul_walk_pow_sub_le (t : ℕ) (f g : V → ℝ) :
       G.spectralExpansion ^ (2 * t) * (𝔼 v, f v ^ 2 - (𝔼 v, f v) ^ 2) *
         (𝔼 v, g v ^ 2 - (𝔼 v, g v) ^ 2) := by
   rw [G.expect_mul_walk_pow_eq, add_sub_cancel_left, ← Fintype.expect_sub_expect_sq,
-    ← Fintype.expect_sub_expect_sq]
-  calc
-    _ ≤ (𝔼 v, (f v - 𝔼 w, f w) ^ 2) *
-          𝔼 v, (G.walk ^ t) (fun w ↦ g w - 𝔼 u, g u) v ^ 2 :=
-      expect_mul_sq_le_sq_mul_sq _ _ _
-    _ ≤ (𝔼 v, (f v - 𝔼 w, f w) ^ 2) *
-          (G.spectralExpansion ^ (2 * t) * 𝔼 v, (g v - 𝔼 w, g w) ^ 2) := by
-      gcongr
-      exact G.expect_walk_pow_sq_le_spectralExpansion_pow_mul (expect_sub_expect g) t
-    _ = _ := by ring
+    ← Fintype.expect_sub_expect_sq, mul_comm (G.spectralExpansion ^ (2 * t)), mul_assoc]
+  exact (expect_mul_sq_le_sq_mul_sq _ _ _).trans <| mul_le_mul_of_nonneg_left
+    (G.expect_walk_pow_sq_le_spectralExpansion_pow_mul (Fintype.expect_balance g) t)
+    (expect_nonneg fun _ _ ↦ sq_nonneg _)
 
 end Mixing
 
@@ -146,9 +130,7 @@ private theorem expect_boole_mem_mul_walk (S T : Finset V) :
   rw [← expect_product', univ_product_univ, Fintype.expect_eq_sum_div_card, Fintype.card_prod,
     Nat.cast_mul]
   simp only [ite_zero_mul_ite_zero, mul_one, sum_boole]
-  congr 3
-  ext p
-  simp
+  exact congrArg (fun s : Finset _ ↦ (#s : ℝ) / _) (Finset.ext fun _ ↦ by simp [mem_interedges])
 
 /-- The number of vertices outside `S`. -/
 private theorem card_compl_eq (S : Finset V) : (#Sᶜ : ℝ) = Fintype.card V - #S := by
@@ -164,22 +146,14 @@ theorem abs_card_interedges_sub_le [Nonempty V] (S T : Finset V) :
         Fintype.card V := by
   rcases isEmpty_or_nonempty D with hD | hD
   · simp [interedges]
-  have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
-  have hd : (0 : ℝ) < Fintype.card D := Nat.cast_pos.2 Fintype.card_pos
   have h := G.sq_expect_mul_walk_pow_sub_le 1 (fun v ↦ if v ∈ S then 1 else 0)
     (fun v ↦ if v ∈ T then 1 else 0)
-  rw [pow_one, mul_one, expect_boole_mem_mul_walk, Fintype.expect_boole_mem,
-    Fintype.expect_boole_mem, Fintype.expect_boole_mem_sq, Fintype.expect_boole_mem_sq,
-    nnratCast_dens, nnratCast_dens] at h
+  simp only [pow_one, mul_one, expect_boole_mem_mul_walk, Fintype.expect_boole_mem,
+    Fintype.expect_boole_mem_sq, nnratCast_dens] at h
   refine abs_le_of_sq_le_sq ?_ (by positivity)
   rw [div_pow, mul_pow, mul_pow, Real.sq_sqrt (by positivity), card_compl_eq, card_compl_eq]
-  generalize (#(G.interedges S T) : ℝ) = e, (#S : ℝ) = s, (#T : ℝ) = t,
-    (Fintype.card V : ℝ) = n, (Fintype.card D : ℝ) = d at h hn hd ⊢
-  calc
-    _ = (n * d) ^ 2 * (e / (n * d) - s / n * (t / n)) ^ 2 := by field_simp
-    _ ≤ (n * d) ^ 2 *
-          (G.spectralExpansion ^ 2 * (s / n - (s / n) ^ 2) * (t / n - (t / n) ^ 2)) := by gcongr
-    _ = _ := by field_simp
+  field_simp at h ⊢
+  convert h using 1
 
 /-- **The expander mixing lemma** in its usual form [Arora and Barak, Section 21.2][AroraBarak09]
 [Hoory, Linial and Wigderson, Lemma 2.5][HooryLinialWigderson2006]: in a `d`-regular graph on `n`
@@ -189,14 +163,11 @@ theorem abs_card_interedges_sub_le_mul_sqrt [Nonempty V] (S T : Finset V) :
     |(#(G.interedges S T) : ℝ) - Fintype.card D * #S * #T / Fintype.card V| ≤
       G.spectralExpansion * Fintype.card D * √((#S : ℝ) * #T) := by
   refine (G.abs_card_interedges_sub_le S T).trans ?_
-  have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
-  rw [div_le_iff₀ hn, mul_assoc _ (√_), ← Real.sqrt_sq hn.le, ← Real.sqrt_mul (by positivity)]
+  rw [div_le_iff₀ (Nat.cast_pos.2 Fintype.card_pos), mul_assoc _ (√_),
+    ← Real.sqrt_sq (Nat.cast_nonneg (Fintype.card V)), ← Real.sqrt_mul (by positivity)]
   gcongr _ * √?_
-  have hS : (#Sᶜ : ℝ) ≤ Fintype.card V := Nat.cast_le.2 (card_le_univ _)
-  have hT : (#Tᶜ : ℝ) ≤ Fintype.card V := Nat.cast_le.2 (card_le_univ _)
-  calc (#S : ℝ) * #Sᶜ * #T * #Tᶜ = #S * #T * (#Sᶜ * #Tᶜ) := by ring
-    _ ≤ #S * #T * (Fintype.card V * Fintype.card V) := by gcongr
-    _ = #S * #T * Fintype.card V ^ 2 := by ring
+  rw [mul_right_comm _ (#Sᶜ : ℝ), mul_assoc ((#S : ℝ) * #T), sq]
+  gcongr <;> exact Nat.cast_le.2 (card_le_univ _)
 
 /-- **Edge expansion from a one-sided spectral bound**: if `𝔼 v, f v * G.walk f v ≤ μ 𝔼 f²` for
 every function `f` of expectation zero, then in a `d`-regular graph on `n` vertices at least
@@ -210,24 +181,15 @@ theorem le_card_interedges_compl_of_expect_mul_walk_le [Nonempty V] {μ : ℝ}
   rcases isEmpty_or_nonempty D with hD | hD
   · simp
   have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
-  have hd : (0 : ℝ) < Fintype.card D := Nat.cast_pos.2 Fintype.card_pos
-  have h := hμ _ (expect_sub_expect fun v ↦ if v ∈ S then 1 else 0)
-  have hc := G.expect_mul_walk_pow_eq 1 (fun v ↦ if v ∈ S then 1 else 0)
-    (fun v ↦ if v ∈ S then 1 else 0)
-  rw [pow_one] at hc
-  rw [← add_sub_cancel_left ((𝔼 v, if v ∈ S then (1 : ℝ) else 0) * 𝔼 v, if v ∈ S then 1 else 0)
-    (𝔼 v, _ * G.walk _ v), ← hc, Fintype.expect_sub_expect_sq, expect_boole_mem_mul_walk,
-    Fintype.expect_boole_mem, Fintype.expect_boole_mem_sq, nnratCast_dens] at h
-  have he : (#(G.interedges S S) : ℝ) + #(G.interedges S Sᶜ) = #S * Fintype.card D := by
-    exact_mod_cast G.card_interedges_add_card_interedges_compl S S
-  rw [card_compl_eq, div_le_iff₀ hn]
-  generalize (#(G.interedges S S) : ℝ) = e₁, (#(G.interedges S Sᶜ) : ℝ) = e₂, (#S : ℝ) = s,
-    (Fintype.card V : ℝ) = n, (Fintype.card D : ℝ) = d at h he hn hd ⊢
-  have h' := mul_le_mul_of_nonneg_left h (by positivity : 0 ≤ n ^ 2 * d)
-  field_simp at h'
-  have he' : (1 - μ) * d * s * (n - s) - e₂ * n =
-      (e₁ * n - s ^ 2 * d) - μ * d * (s * n - s ^ 2) := by linear_combination -n * he
-  linarith
+  let ind : V → ℝ := fun v ↦ if v ∈ S then 1 else 0
+  have h := hμ (fun v ↦ ind v - 𝔼 w, ind w) (Fintype.expect_balance ind)
+  rw [Fintype.expect_sub_expect_sq, ← pow_one G.walk,
+    eq_sub_of_add_eq' (G.expect_mul_walk_pow_eq 1 ind ind).symm] at h
+  simp only [ind, pow_one, expect_boole_mem_mul_walk, Fintype.expect_boole_mem,
+    Fintype.expect_boole_mem_sq, nnratCast_dens] at h
+  rw [card_compl_eq]
+  field_simp at h ⊢
+  cast_nlinarith [h, hn, G.card_interedges_add_card_interedges_compl S S]
 
 /-- **Spectral expanders are edge expanders** [Arora and Barak, Section 21.2][AroraBarak09]: in a
 `d`-regular graph on `n` vertices, at least `(1 - λ(G)) d |S| |Sᶜ| / n` edges leave `S`. -/
@@ -246,32 +208,12 @@ theorem le_card_interedges_compl_of_two_mul_card_le {S : Finset V}
   rcases isEmpty_or_nonempty V with hV | hV
   · simp [Subsingleton.elim S ∅]
   refine le_trans ?_ (G.le_card_interedges_compl S)
-  have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
-  have hA : 0 ≤ (1 - G.spectralExpansion) * Fintype.card D * #S :=
-    mul_nonneg (mul_nonneg (sub_nonneg.2 G.spectralExpansion_le_one) (Nat.cast_nonneg _))
-      (Nat.cast_nonneg _)
-  rw [div_le_div_iff₀ two_pos hn, card_compl_eq]
-  exact (mul_le_mul_of_nonneg_left (c := 2 * ((Fintype.card V : ℝ) - #S))
-    (by cast_linarith) hA).trans_eq (by ring)
+  rw [div_eq_mul_inv, mul_div_assoc, card_compl_eq]
+  have : 0 ≤ 1 - G.spectralExpansion := sub_nonneg.2 G.spectralExpansion_le_one
+  gcongr
+  exact (le_div_iff₀ (Nat.cast_pos.2 Fintype.card_pos)).2 (by cast_linarith)
 
 end Sets
-
-open Classical in
-/-- The number of darts `(v, i)` whose endpoints have different `f`-labels, sorted by the label of
-their first end, equals the sum over `a ∈ univ.image f` of the number of edges leaving
-`{v | f v = a}`. -/
-private theorem card_filter_ne_neighbor_eq_sum_card_interedges {α : Type*} [DecidableEq α]
-    (f : V → α) :
-    (#{p : V × D | f p.1 ≠ f (G.neighbor p.1 p.2)} : ℝ) =
-      ∑ a ∈ univ.image f, (#(G.interedges {v | f v = a} ({v | f v = a} : Finset V)ᶜ) : ℝ) := by
-  rw [card_eq_sum_card_fiberwise (f := fun p : V × D ↦ f p.1) (t := univ.image f)
-    fun p _ ↦ mem_image_of_mem f (mem_univ _)]
-  push_cast
-  refine sum_congr rfl fun a _ ↦ ?_
-  congr 2
-  ext p
-  simp only [mem_filter, mem_univ, true_and, mem_interedges, mem_compl]
-  exact ⟨fun ⟨h, rfl⟩ ↦ ⟨rfl, Ne.symm h⟩, fun ⟨rfl, h⟩ ↦ ⟨Ne.symm h, rfl⟩⟩
 
 /-- **Disagreement across an expander, for a most frequent label**: if no label is taken by more
 vertices than `c`, at least `(1 - λ(G)) d |{f ≠ c}|` darts join two differently labelled vertices,
@@ -285,31 +227,19 @@ theorem mul_card_filter_ne_le_card_filter_ne_neighbor {α : Type*} [DecidableEq 
   rcases isEmpty_or_nonempty V with hV | hV
   · simp
   have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
-  have hlam : 0 ≤ (1 - G.spectralExpansion) * Fintype.card D :=
-    mul_nonneg (sub_nonneg.2 G.spectralExpansion_le_one) (Nat.cast_nonneg _)
-  set T := univ.image f
-  set s : α → ℝ := fun a ↦ #{v | f v = a}
-  -- the vertices, sorted by their labels
-  have hs : ∑ a ∈ T, s a = Fintype.card V := by
-    simp only [s]
-    rw [← Nat.cast_sum, ← card_eq_sum_card_fiberwise fun v _ ↦ mem_image_of_mem f (mem_univ v),
-      card_univ]
-  have hne : (#{v | f v ≠ c} : ℝ) = Fintype.card V - s c := by
-    rw [← card_compl_eq]; congr 2; ext v; simp
-  have hterm (a : α) : (1 - G.spectralExpansion) * Fintype.card D * s a *
-      (Fintype.card V - s a) / Fintype.card V ≤
-        #(G.interedges {v | f v = a} ({v | f v = a} : Finset V)ᶜ) :=
-    card_compl_eq ({v | f v = a} : Finset V) ▸ G.le_card_interedges_compl {v | f v = a}
-  rw [hne, G.card_filter_ne_neighbor_eq_sum_card_interedges f]
-  calc (1 - G.spectralExpansion) * Fintype.card D * (Fintype.card V - s c)
-      = ∑ a ∈ T, (1 - G.spectralExpansion) * Fintype.card D * s a * (Fintype.card V - s c) /
-          Fintype.card V := by
-        rw [← sum_div, ← sum_mul, ← mul_sum, hs]
-        field_simp
-    _ ≤ ∑ a ∈ T, (1 - G.spectralExpansion) * Fintype.card D * s a * (Fintype.card V - s a) /
-          Fintype.card V := by
-        gcongr with a
-        exact Nat.cast_le.2 (hc a)
-    _ ≤ _ := sum_le_sum fun a _ ↦ hterm a
+  have hs : (Fintype.card V : ℝ) = ∑ a ∈ univ.image f, (#{v | f v = a} : ℝ) := by
+    exact_mod_cast card_univ (α := V) ▸
+      card_eq_sum_card_fiberwise fun v _ ↦ mem_image_of_mem f (mem_univ v)
+  refine le_of_mul_le_mul_right ?_ hn
+  rw [hs, mul_sum, sum_congr rfl fun a _ ↦ mul_right_comm _ _ (#{v | f v = a} : ℝ)]
+  refine (sum_le_sum fun a _ ↦ (mul_le_mul_of_nonneg_left (Nat.cast_le.2 (by
+    simpa only [← compl_filter, card_compl] using Nat.sub_le_sub_left (hc a) (Fintype.card V)))
+    (mul_nonneg (mul_nonneg (sub_nonneg.2 G.spectralExpansion_le_one) (Nat.cast_nonneg _))
+      (Nat.cast_nonneg _))).trans ((div_le_iff₀ hn).1 (G.le_card_interedges_compl _))).trans_eq ?_
+  rw [← sum_mul, ← Nat.cast_sum, card_eq_sum_card_fiberwise (f := fun p : V × D ↦ f p.1)
+    fun p _ ↦ mem_image_of_mem f (mem_univ _)]
+  congr 2
+  refine sum_congr rfl fun a _ ↦ congrArg card <| Finset.ext fun p ↦ by
+    grind [mem_interedges, mem_compl]
 
 end Cslib.RotationMap

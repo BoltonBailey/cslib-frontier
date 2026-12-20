@@ -60,95 +60,61 @@ variable {V D : Type*} [Fintype V] [Fintype D] (G : RotationMap V D)
 
 /-- The variance is at most the second moment about any constant. -/
 private theorem expect_sub_expect_sq_le (f : V → ℝ) (c : ℝ) :
-    𝔼 v, (f v - 𝔼 u, f u) ^ 2 ≤ 𝔼 v, (f v - c) ^ 2 := by
-  set α := 𝔼 u, f u
-  have hb : 𝔼 v, (f v - α) = 0 := Fintype.expect_balance f
-  have : ∀ v, (f v - c) ^ 2 = (f v - α) ^ 2 + 2 * (α - c) * (f v - α) + (α - c) ^ 2 :=
-    fun _ => by ring
-  simp only [this, expect_add_distrib, ← mul_expect, hb]
-  rcases isEmpty_or_nonempty V with hV | hV
-  · simp [univ_eq_empty]
-  · rw [Fintype.expect_const]; linarith only [sq_nonneg (α - c)]
+    𝔼 v, (f v - 𝔼 u, f u) ^ 2 ≤ 𝔼 v, (f v - c) ^ 2 :=
+  (isEmpty_or_nonempty V).elim (fun _ => by simp) fun _ => by
+    simp only [sub_sq, expect_add_distrib, expect_sub_distrib, ← expect_mul, ← mul_expect,
+      Fintype.expect_const]
+    nlinarith [sq_nonneg (𝔼 u, f u - c)]
 
 /-- A function bounded by `ε` has root mean square at most `ε`. -/
 private theorem sqrt_expect_sq_le {f : V → ℝ} {ε : ℝ} (hε : 0 ≤ ε) (hf : ∀ v, |f v| ≤ ε) :
-    √(𝔼 v, f v ^ 2) ≤ ε := by
-  rcases isEmpty_or_nonempty V with hV | hV
-  · simp [univ_eq_empty, hε]
-  rw [← Real.sqrt_sq hε]
-  refine Real.sqrt_le_sqrt (expect_le univ_nonempty fun v _ => ?_)
-  exact sq_le_sq' (abs_le.1 (hf v)).1 (abs_le.1 (hf v)).2
+    √(𝔼 v, f v ^ 2) ≤ ε :=
+  Real.sqrt_le_iff.2 ⟨hε, (isEmpty_or_nonempty V).elim (fun _ => by simp [sq_nonneg]) fun _ =>
+    expect_le univ_nonempty fun v _ => sq_le_sq.2 <| (hf v).trans_eq (abs_of_nonneg hε).symm⟩
 
 /-- The root-mean-square deviation of `P * G.walk x` from its mean, and the mean itself, are
 bounded by those of `x` through a `2 × 2` matrix, when `|P - 1| ≤ ε`. -/
 private theorem mean_rms_mul_walk_le [Nonempty D] {P : V → ℝ} {ε : ℝ} (hP₀ : ∀ v, 0 ≤ P v)
-    (hP : ∀ v, |P v - 1| ≤ ε) (x : V → ℝ) :
+    (hP : ∀ v, |P v - 1| ≤ ε) (hε : 0 ≤ ε) (x : V → ℝ) :
     |𝔼 v, P v * G.walk x v| ≤ (𝔼 v, P v) * |𝔼 v, x v| +
         ε * G.spectralExpansion * √(𝔼 v, (x v - 𝔼 u, x u) ^ 2) ∧
       √(𝔼 v, (P v * G.walk x v - 𝔼 u, P u * G.walk x u) ^ 2) ≤
         ε * |𝔼 v, x v| + (1 + ε) * G.spectralExpansion * √(𝔼 v, (x v - 𝔼 u, x u) ^ 2) := by
-  rcases isEmpty_or_nonempty V with hV | hV
-  · simp [univ_eq_empty]
+  rcases isEmpty_or_nonempty V with _ | _
+  · simp
   set ℓ := G.spectralExpansion
   set a := 𝔼 u, x u
   set Y := √(𝔼 v, (x v - a) ^ 2)
   set w : V → ℝ := G.walk fun v => x v - a
-  have hε : 0 ≤ ε := (abs_nonneg _).trans (hP (Classical.arbitrary V))
   have hℓ := G.spectralExpansion_nonneg
   have hy₀ : 𝔼 v, (x v - a) = 0 := Fintype.expect_balance x
   have hw₀ : 𝔼 v, w v = 0 := G.expect_walk_eq_zero hy₀
-  have hw : √(𝔼 v, w v ^ 2) ≤ ℓ * Y := by
-    calc √(𝔼 v, w v ^ 2) ≤ √(ℓ ^ 2 * 𝔼 v, (x v - a) ^ 2) :=
-          Real.sqrt_le_sqrt (expect_walk_sq_le_spectralExpansion_sq_mul hy₀)
-      _ = ℓ * Y := by rw [Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq hℓ]
-  have hwx (v : V) : G.walk x v = a + w v := by
-    have : x = (fun _ => a) + fun v => x v - a := funext fun _ => by simp
-    rw [this, map_add, G.walk_const]
-    simp [w]
-  have hP1 : √(𝔼 v, (P v - 1) ^ 2) ≤ ε := sqrt_expect_sq_le hε hP
+  have hw2 : 𝔼 v, w v ^ 2 ≤ (ℓ * Y) ^ 2 := (expect_walk_sq_le_spectralExpansion_sq_mul hy₀).trans_eq
+    (by rw [mul_pow, Real.sq_sqrt (expect_nonneg fun _ _ => sq_nonneg _)])
+  have hwx (v : V) : G.walk x v = a + w v := by simp [w, walk_apply, expect_sub_distrib]
+  have hP1 : 𝔼 v, (P v - 1) ^ 2 ≤ ε ^ 2 := (Real.sqrt_le_iff.1 (sqrt_expect_sq_le hε hP)).2
   constructor
-  · have hsplit : 𝔼 v, P v * G.walk x v = (𝔼 v, P v) * a + 𝔼 v, (P v - 1) * w v := by
+  · rw [show 𝔼 v, P v * G.walk x v = (𝔼 v, P v) * a + 𝔼 v, (P v - 1) * w v by
       simp only [hwx, mul_add, sub_mul, one_mul, expect_add_distrib, expect_sub_distrib, hw₀,
         ← expect_mul]
-      ring
-    rw [hsplit]
-    have hm : 0 ≤ 𝔼 v, P v := expect_nonneg fun v _ => hP₀ v
-    have hcs : |𝔼 v, (P v - 1) * w v| ≤ ε * (ℓ * Y) := by
-      have := Real.expect_mul_le_sqrt_mul_sqrt univ (fun v => |P v - 1|) fun v => |w v|
-      simp only [sq_abs, ← abs_mul] at this
-      exact (abs_expect_le _ _).trans (this.trans (mul_le_mul hP1 hw (Real.sqrt_nonneg _) hε))
-    calc |(𝔼 v, P v) * a + 𝔼 v, (P v - 1) * w v|
-        ≤ |(𝔼 v, P v) * a| + |𝔼 v, (P v - 1) * w v| := abs_add_le _ _
-      _ ≤ (𝔼 v, P v) * |a| + ε * ℓ * Y := by
-        rw [abs_mul, abs_of_nonneg hm, mul_assoc]; gcongr
-  · have hsq : 𝔼 v, (P v * G.walk x v - a) ^ 2 ≤
-        (1 * (ε * |a|) + 1 * ((1 + ε) * (ℓ * Y))) ^ 2 * 1 := by
-      have heq (v : V) : P v * G.walk x v - a = 1 * (a * (P v - 1)) + 1 * (P v * w v) := by
-        rw [hwx]; ring
-      simp only [heq]
-      refine Fintype.expect_add_sq_le zero_le_one zero_le_one (by positivity) (by positivity)
-        ?_ ?_
-      · calc 𝔼 v, (a * (P v - 1)) ^ 2 = a ^ 2 * 𝔼 v, (P v - 1) ^ 2 := by
-              simp only [mul_pow, mul_expect]
-          _ ≤ |a| ^ 2 * ε ^ 2 := by
-              rw [sq_abs]; gcongr
-              rw [← Real.sqrt_le_sqrt_iff (by positivity), Real.sqrt_sq hε]; exact hP1
-          _ = (ε * |a|) ^ 2 * 1 := by ring
-      · calc 𝔼 v, (P v * w v) ^ 2 ≤ 𝔼 v, (1 + ε) ^ 2 * w v ^ 2 := by
-              refine expect_le_expect fun v _ => ?_
-              rw [mul_pow]
-              gcongr
-              all_goals first | exact hP₀ v | linarith only [(abs_le.1 (hP v)).2]
-          _ = (1 + ε) ^ 2 * 𝔼 v, w v ^ 2 := by rw [mul_expect]
-          _ ≤ (1 + ε) ^ 2 * (ℓ * Y) ^ 2 := by
-              gcongr
-              rw [← Real.sqrt_le_sqrt_iff (by positivity), Real.sqrt_sq (by positivity)]; exact hw
-          _ = ((1 + ε) * (ℓ * Y)) ^ 2 * 1 := by ring
-    calc √(𝔼 v, (P v * G.walk x v - 𝔼 u, P u * G.walk x u) ^ 2)
-        ≤ √((1 * (ε * |a|) + 1 * ((1 + ε) * (ℓ * Y))) ^ 2 * 1) :=
-          Real.sqrt_le_sqrt ((expect_sub_expect_sq_le _ a).trans hsq)
-      _ = ε * |a| + (1 + ε) * ℓ * Y := by
-        rw [mul_one, Real.sqrt_sq (by positivity)]; ring
+      ring]
+    exact (abs_add_le _ _).trans <| add_le_add
+      (by rw [abs_mul, abs_of_nonneg (expect_nonneg fun v _ => hP₀ v)])
+      (abs_le_of_sq_le_sq (b := ε * ℓ * Y) ((expect_mul_sq_le_sq_mul_sq _ _ _).trans
+        ((mul_le_mul hP1 hw2 (expect_nonneg fun _ _ => sq_nonneg _) (sq_nonneg _)).trans_eq
+          (by ring))) (by positivity))
+  · refine Real.sqrt_le_iff.2 ⟨by positivity, (expect_sub_expect_sq_le _ a).trans ?_⟩
+    simp only [show ∀ v, P v * G.walk x v - a = 1 * (a * (P v - 1)) + 1 * (P v * w v) from
+      fun v => by linear_combination P v * hwx v]
+    refine (Fintype.expect_add_sq_le (α := ε * |a|) (β := (1 + ε) * (ℓ * Y)) (A := 1)
+      zero_le_one zero_le_one (by positivity) (by positivity) ?_ ?_).trans_eq (by ring)
+    · simp only [mul_pow, ← mul_expect, mul_one, sq_abs]
+      nlinarith [sq_nonneg a]
+    · refine (expect_le_expect (g := fun v => (1 + ε) ^ 2 * w v ^ 2) fun v _ =>
+        (mul_pow _ _ _).trans_le (mul_le_mul_of_nonneg_right
+          (pow_le_pow_left₀ (hP₀ v) (by linarith [(abs_le.1 (hP v)).2]) 2) (sq_nonneg _))).trans ?_
+      rw [← mul_expect]
+      nlinarith [sq_nonneg (1 + ε)]
 
 /-- Iterating the one-step bound with the potential `|a| + θ ‖y‖`: if the potential of one step
 grows by at most `ρ`, the weighted walk with constant weight `P` has average at most
@@ -161,31 +127,17 @@ private theorem abs_expect_weightedWalk_const_le [Nonempty D] {P : V → ℝ} {�
         θ * √(𝔼 v, (G.weightedWalk t (fun _ => P) v - 𝔼 u, G.weightedWalk t (fun _ => P) u) ^ 2)
       ≤ ρ ^ (t + 1) := by
   have hm : 0 ≤ 𝔼 v, P v := expect_nonneg fun v _ => hP₀ v
-  have hρ : 0 ≤ ρ := (add_nonneg hm (mul_nonneg hθ hε)).trans h₁
+  have hρ : 0 ≤ ρ := by nlinarith
   induction t with
   | zero =>
-    simp only [weightedWalk_zero, zero_add, pow_one]
-    refine le_trans ?_ h₁
-    rw [abs_of_nonneg hm]
-    gcongr
-    exact (Real.sqrt_le_sqrt (expect_sub_expect_sq_le P 1)).trans (sqrt_expect_sq_le hε hP)
+    simp only [weightedWalk_zero, zero_add, pow_one, abs_of_nonneg hm]
+    nlinarith [(Real.sqrt_le_sqrt (expect_sub_expect_sq_le P 1)).trans (sqrt_expect_sq_le hε hP)]
   | succ t ih =>
-    set x := G.weightedWalk t (fun _ => P)
-    have hx : G.weightedWalk (t + 1) (fun _ => P) = fun v => P v * G.walk x v := rfl
-    obtain ⟨h₃, h₄⟩ := G.mean_rms_mul_walk_le hP₀ hP x
-    rw [hx]
-    set ℓ := G.spectralExpansion
-    have hℓ := G.spectralExpansion_nonneg
-    set a := |𝔼 v, x v|
-    set Y := √(𝔼 v, (x v - 𝔼 u, x u) ^ 2)
-    have ha : 0 ≤ a := abs_nonneg _
-    have hY : 0 ≤ Y := Real.sqrt_nonneg _
-    calc _ ≤ ((𝔼 v, P v) * a + ε * ℓ * Y) + θ * (ε * a + (1 + ε) * ℓ * Y) := by gcongr
-      _ = (𝔼 v, P v + θ * ε) * a + (ε * ℓ + θ * ((1 + ε) * ℓ)) * Y := by ring
-      _ ≤ ρ * a + (ρ * θ) * Y := by gcongr
-      _ = ρ * (a + θ * Y) := by ring
-      _ ≤ ρ * ρ ^ (t + 1) := by gcongr
-      _ = ρ ^ (t + 1 + 1) := by ring
+    obtain ⟨h₃, h₄⟩ := G.mean_rms_mul_walk_le hP₀ hP hε (G.weightedWalk t fun _ => P)
+    simp only [weightedWalk_succ, Pi.mul_apply]
+    nlinarith [pow_succ' ρ (t + 1), abs_nonneg (𝔼 v, G.weightedWalk t (fun _ => P) v),
+      Real.sqrt_nonneg
+        (𝔼 v, (G.weightedWalk t (fun _ => P) v - 𝔼 u, G.weightedWalk t (fun _ => P) u) ^ 2)]
 
 /-- **The moment-generating function of an expander walk.** For `g` with mean zero and
 `|g| ≤ 1`, `λ(G) < 1`, and `0 ≤ r` with `4 r ≤ 1 - λ(G)`, a uniformly started walk of length `t`
@@ -195,108 +147,73 @@ theorem expect_exp_mul_sum_walkAt_le [Nonempty D] (hlam : G.spectralExpansion < 
     (hg₁ : ∀ v, |g v| ≤ 1) {r : ℝ} (hr : 0 ≤ r) (hrl : 4 * r ≤ 1 - G.spectralExpansion) (t : ℕ) :
     𝔼 p : V × (Fin t → D), exp (r * ∑ i ∈ range (t + 1), g (G.walkAt p i)) ≤
       exp (9 * r ^ 2 * (t + 1) / (1 - G.spectralExpansion)) := by
-  set ℓ := G.spectralExpansion
-  set s := 1 - ℓ
-  have hℓ := G.spectralExpansion_nonneg
-  have hs : 0 < s := sub_pos.2 hlam
+  rcases isEmpty_or_nonempty V with _ | _
+  · simp [exp_nonneg]
+  set s := 1 - G.spectralExpansion with hs_def
   set P : V → ℝ := fun v => exp (r * g v)
-  have hmgf : 𝔼 p : V × (Fin t → D), exp (r * ∑ i ∈ range (t + 1), g (G.walkAt p i)) =
-      𝔼 v, G.weightedWalk t (fun _ => P) v := by
-    rw [expect_weightedWalk]
-    exact expect_congr rfl fun p _ => by rw [mul_sum, Real.exp_sum]
-  rw [hmgf]
-  -- The scalar estimates for `P = exp (r g)`.
-  have hr₁ : r ≤ 1 / 4 := by linarith only [hrl, hℓ]
+  have hs : 0 < s := sub_pos.2 hlam
+  rw [show (𝔼 p : V × (Fin t → D), exp (r * ∑ i ∈ range (t + 1), g (G.walkAt p i))) =
+      𝔼 v, G.weightedWalk t (fun _ => P) v from
+    (expect_congr rfl fun p _ => by rw [mul_sum, Real.exp_sum]).trans
+      (G.expect_weightedWalk t _).symm]
   have hrg (v : V) : |r * g v| ≤ r := by
-    rw [abs_mul, abs_of_nonneg hr]; exact mul_le_of_le_one_right hr (hg₁ v)
+    simpa only [abs_mul, abs_of_nonneg hr] using mul_le_of_le_one_right hr (hg₁ v)
   have hexp (v : V) : |P v - 1 - r * g v| ≤ r ^ 2 :=
-    (Real.abs_exp_sub_one_sub_id_le ((hrg v).trans (by linarith only [hr₁]))).trans
-      ((mul_pow r (g v) 2).trans_le
-        (mul_le_of_le_one_right (sq_nonneg r) ((sq_le_one_iff_abs_le_one _).2 (hg₁ v))))
+    (Real.abs_exp_sub_one_sub_id_le (by linarith [hrg v, G.spectralExpansion_nonneg])).trans
+      (sq_le_sq.2 <| (hrg v).trans_eq (abs_of_nonneg hr).symm)
   have hP1 (v : V) : |P v - 1| ≤ 2 * r := by
-    have hr2_le : r ^ 2 ≤ r := by rw [sq]; exact mul_le_of_le_one_right hr (by linarith only [hr₁])
-    linarith only [abs_sub_abs_le_abs_sub (P v - 1) (r * g v), hexp v, hrg v, hr2_le]
-  have hm : 𝔼 v, P v ≤ 1 + r ^ 2 := by
-    calc 𝔼 v, P v ≤ 𝔼 v, (1 + r * g v + r ^ 2) :=
-          expect_le_expect fun v _ => by linarith only [(abs_le.1 (hexp v)).2]
-      _ ≤ 1 + r ^ 2 := by
-          rw [expect_add_distrib, expect_add_distrib, ← mul_expect, hg]
-          rcases isEmpty_or_nonempty V with hV | hV
-          · simp only [univ_eq_empty, expect_empty, mul_zero, add_zero]; positivity
-          · simp
-  set θ := 4 * r / s
-  have hθs : θ * s = 4 * r := div_mul_cancel₀ _ hs.ne'
-  have hθ : 0 ≤ θ := by positivity
-  have hθ₁ : θ ≤ 1 := by rw [div_le_one hs]; exact hrl
-  set ρ := 1 + 9 * r ^ 2 / s
-  have hρ : 1 ≤ ρ := le_add_of_nonneg_right (by positivity)
-  have hr2 : r ^ 2 ≤ r ^ 2 / s := le_div_self (sq_nonneg r) hs (sub_le_self _ hℓ)
-  have h₁ : 𝔼 v, P v + θ * (2 * r) ≤ ρ := by
-    have : θ * (2 * r) = 8 * r ^ 2 / s := by field_simp; linear_combination (2 * r) * hθs
-    rw [this, show ρ = 1 + r ^ 2 / s + 8 * r ^ 2 / s by simp only [ρ]; ring]
-    linarith only [hm, hr2]
-  have h₂ : 2 * r * ℓ + θ * ((1 + 2 * r) * ℓ) ≤ ρ * θ := by
-    refine le_trans ?_ (le_mul_of_one_le_left hθ hρ)
-    rw [← sub_nonneg, show θ - (2 * r * ℓ + θ * ((1 + 2 * r) * ℓ)) =
-      4 * r * s + 2 * r * ℓ * (1 - θ) by linear_combination hθs]
-    exact add_nonneg (by positivity) (mul_nonneg (by positivity) (sub_nonneg.2 hθ₁))
-  have hW := G.abs_expect_weightedWalk_const_le (fun v => (exp_pos _).le) hP1 (by positivity) hθ
-    h₁ h₂ t
-  calc 𝔼 v, G.weightedWalk t (fun _ => P) v
-      ≤ |𝔼 v, G.weightedWalk t (fun _ => P) v| := le_abs_self _
-    _ ≤ ρ ^ (t + 1) := le_trans (le_add_of_nonneg_right (by positivity)) hW
-    _ ≤ exp (9 * r ^ 2 / s) ^ (t + 1) := by
-        gcongr
-        linarith only [Real.add_one_le_exp (9 * r ^ 2 / s)]
-    _ = exp (9 * r ^ 2 * (t + 1) / s) := by
-        rw [← Real.exp_natCast_mul]; push_cast; ring_nf
+    nlinarith [abs_sub_abs_le_abs_sub (P v - 1) (r * g v), hexp v, hrg v,
+      G.spectralExpansion_nonneg]
+  have hm : 𝔼 v, P v ≤ 1 + r ^ 2 :=
+    (expect_le_expect (g := fun v => 1 + r * g v + r ^ 2)
+      fun v _ => by linarith [(abs_le.1 (hexp v)).2]).trans_eq <|
+      by simp only [expect_add_distrib, ← mul_expect, hg, mul_zero, add_zero, Fintype.expect_const]
+  refine ((le_abs_self _).trans ((le_add_of_nonneg_right (by positivity)).trans
+    (G.abs_expect_weightedWalk_const_le (P := P) (θ := 4 * r / s) (ρ := 1 + 9 * r ^ 2 / s)
+      (fun _ => (exp_pos _).le) hP1 (by positivity) (by positivity) ?_ ?_ t))).trans ?_
+  · field_simp
+    nlinarith [hm, sq_nonneg r, G.spectralExpansion_nonneg]
+  · refine le_trans ?_
+      (le_mul_of_one_le_left (by positivity) (le_add_of_nonneg_right (by positivity)))
+    field_simp
+    nlinarith [mul_nonneg hr (sq_nonneg s),
+      mul_nonneg (mul_nonneg hr G.spectralExpansion_nonneg) (sub_nonneg.2 hrl)]
+  · refine (pow_le_pow_left₀ (b := exp (9 * r ^ 2 / s)) (by positivity)
+      (by linarith [Real.add_one_le_exp (9 * r ^ 2 / s)]) _).trans_eq ?_
+    rw [← Real.exp_natCast_mul, Nat.cast_add, Nat.cast_one]
+    exact congrArg exp (by ring)
 
 /-- One tail of the expander Chernoff bound for a bounded function with mean zero. -/
 private theorem dens_filter_le_sum_walkAt_le [Nonempty D] {g : V → ℝ} (hg : 𝔼 v, g v = 0)
     (hg₁ : ∀ v, |g v| ≤ 1) {δ : ℝ} (hδ : 0 < δ) (t : ℕ) :
     (dens {p : V × (Fin t → D) | δ * (t + 1) ≤ ∑ i ∈ range (t + 1), g (G.walkAt p i)} : ℝ) ≤
       exp (-(1 - G.spectralExpansion) * δ ^ 2 * (t + 1) / 36) := by
-  set ℓ := G.spectralExpansion
-  set s := 1 - ℓ
-  have hℓ := G.spectralExpansion_nonneg
-  have hℓ₁ := G.spectralExpansion_le_one
-  have hs : 0 ≤ s := sub_nonneg.2 hℓ₁
-  have ht : (0 : ℝ) < t + 1 := by positivity
-  rcases le_or_gt δ 1 with hδ₁ | hδ₁
-  swap
-  · -- For `δ > 1` the event is empty.
-    refine le_of_eq_of_le ?_ (exp_pos _).le
-    rw [NNRat.cast_eq_zero, dens_eq_zero, filter_eq_empty_iff]
-    refine fun p _ => not_le.2 ?_
-    refine (sum_le_card_nsmul _ _ 1 fun i _ => (abs_le.1 (hg₁ _)).2).trans_lt ?_
-    simpa only [card_range, nsmul_eq_mul, Nat.cast_add, Nat.cast_one, mul_one] using
-      lt_mul_of_one_lt_left ht hδ₁
-  rcases eq_or_lt_of_le hs with hs0 | hs0
-  · rw [show -(1 - G.spectralExpansion) = -s from rfl, ← hs0]
-    simp only [neg_zero, zero_mul, zero_div, exp_zero]
+  rcases lt_or_ge 1 δ with hδ₁ | hδ₁
+  · rw [show ({p : V × (Fin t → D) |
+            δ * (t + 1) ≤ ∑ i ∈ range (t + 1), g (G.walkAt p i)} : Finset _) = ∅ from
+      filter_eq_empty_iff.2 fun _ _ => not_le.2 <|
+        (sum_le_card_nsmul _ _ 1 fun _ _ => (abs_le.1 (hg₁ _)).2).trans_lt (by
+          simp only [card_range, nsmul_eq_mul, mul_one, Nat.cast_add, Nat.cast_one]
+          nlinarith)]
+    simp [exp_nonneg]
+  rcases G.spectralExpansion_le_one.eq_or_lt with hℓ₁ | hℓ₁
+  · simp only [hℓ₁, sub_self, neg_zero, zero_mul, zero_div, exp_zero]
     exact_mod_cast dens_le_one
-  set r := δ * s / 18
-  have hr : 0 ≤ r := by positivity
-  have hrl : 4 * r ≤ s := by
-    simp only [r]; linarith only [hs, mul_le_of_le_one_left hs hδ₁]
-  have hmgf := G.expect_exp_mul_sum_walkAt_le (sub_pos.1 hs0) hg hg₁ hr hrl t
-  have hmarkov := Fintype.mul_dens_filter_le_expect (𝕜 := ℝ)
-    (f := fun p : V × (Fin t → D) => exp (r * ∑ i ∈ range (t + 1), g (G.walkAt p i)))
-    (fun _ => (exp_pos _).le) (exp (r * (δ * (t + 1))))
-  have hsub : ({p : V × (Fin t → D) | δ * (t + 1) ≤ ∑ i ∈ range (t + 1), g (G.walkAt p i)} :
-      Finset _) ⊆ ({p | exp (r * (δ * (t + 1))) ≤
-        exp (r * ∑ i ∈ range (t + 1), g (G.walkAt p i))} : Finset _) :=
-    monotone_filter_right _ fun p _ hp => exp_le_exp.2 (mul_le_mul_of_nonneg_left hp hr)
-  have hdens : (dens {p : V × (Fin t → D) |
-      δ * (t + 1) ≤ ∑ i ∈ range (t + 1), g (G.walkAt p i)} : ℝ) ≤
-      exp (9 * r ^ 2 * (t + 1) / s) / exp (r * (δ * (t + 1))) := by
-    rw [le_div_iff₀ (exp_pos _), mul_comm]
-    refine le_trans ?_ (hmarkov.trans hmgf)
-    gcongr
-  refine hdens.trans_eq ?_
+  set r := δ * (1 - G.spectralExpansion) / 18
+  have hr : 0 ≤ r :=
+    div_nonneg (mul_nonneg hδ.le (sub_nonneg.2 G.spectralExpansion_le_one)) (by norm_num)
+  refine ((le_div_iff₀' (b := exp (9 * r ^ 2 * (t + 1) / (1 - G.spectralExpansion)))
+    (exp_pos (r * (δ * (t + 1))))).2 <|
+      (mul_le_mul_of_nonneg_left (mod_cast dens_le_dens (monotone_filter_right _
+        fun _ _ hp => exp_le_exp.2 (mul_le_mul_of_nonneg_left hp hr))) (exp_pos _).le).trans <|
+        (Fintype.mul_dens_filter_le_expect (fun _ => (exp_pos _).le) _).trans
+          (G.expect_exp_mul_sum_walkAt_le hℓ₁ hg hg₁ hr
+            (show 4 * (δ * (1 - G.spectralExpansion) / 18) ≤ _ by nlinarith) t)).trans_eq ?_
   rw [← exp_sub]
   congr 1
-  simp only [r]; field_simp; ring
+  dsimp only [r]
+  field_simp [sub_ne_zero.2 hℓ₁.ne']
+  ring
 
 /-- **The expander Chernoff bound** for a function `g` with mean zero and `|g| ≤ 1`: the sum of
 `g` over the `t + 1` vertices of a uniformly started walk of length `t` has absolute value at
@@ -306,23 +223,15 @@ theorem dens_filter_le_abs_sum_walkAt_le [Nonempty D] {g : V → ℝ} (hg : 𝔼
     (dens {p : V × (Fin t → D) | δ * (t + 1) ≤ |∑ i ∈ range (t + 1), g (G.walkAt p i)|} : ℝ) ≤
       2 * exp (-(1 - G.spectralExpansion) * δ ^ 2 * (t + 1) / 36) := by
   classical
-  have hup := G.dens_filter_le_sum_walkAt_le hg hg₁ hδ t
-  have hlow := G.dens_filter_le_sum_walkAt_le (g := fun v => -g v)
-    (by rw [expect_neg_distrib, hg, neg_zero]) (fun v => by rw [abs_neg]; exact hg₁ v) hδ t
-  set S := ({p : V × (Fin t → D) | δ * (t + 1) ≤ ∑ i ∈ range (t + 1), g (G.walkAt p i)} :
-    Finset _)
-  set T := ({p : V × (Fin t → D) | δ * (t + 1) ≤ ∑ i ∈ range (t + 1), -g (G.walkAt p i)} :
-    Finset _)
-  have hsub : ({p : V × (Fin t → D) | δ * (t + 1) ≤ |∑ i ∈ range (t + 1), g (G.walkAt p i)|} :
-      Finset _) ⊆ S ∪ T := by
-    intro p hp
-    simp only [S, T, mem_filter, mem_univ, true_and, mem_union, sum_neg_distrib] at hp ⊢
-    rcases le_abs'.1 hp with h | h
-    · right; linarith only [h]
-    · left; exact h
-  calc _ ≤ (dens (S ∪ T) : ℝ) := by exact_mod_cast dens_le_dens hsub
-    _ ≤ dens S + dens T := by exact_mod_cast dens_union_le S T
-    _ ≤ _ := by linarith only [hup, hlow]
+  refine le_trans (b := (dens {p : V × (Fin t → D) |
+        δ * (t + 1) ≤ ∑ i ∈ range (t + 1), g (G.walkAt p i)} : ℝ) +
+      dens {p : V × (Fin t → D) | δ * (t + 1) ≤ ∑ i ∈ range (t + 1), -g (G.walkAt p i)}) ?_ ?_
+  · exact_mod_cast (dens_le_dens fun p hp => by
+      simpa only [mem_filter, mem_univ, true_and, mem_union, sum_neg_distrib, le_abs] using
+        hp).trans (dens_union_le _ _)
+  · linarith [G.dens_filter_le_sum_walkAt_le hg hg₁ hδ t,
+      G.dens_filter_le_sum_walkAt_le (g := fun v => -g v) (by simp [expect_neg_distrib, hg])
+        (fun v => by simpa only [abs_neg] using hg₁ v) hδ t]
 
 variable [DecidableEq V]
 
@@ -336,28 +245,22 @@ theorem dens_filter_abs_visitCount_div_sub_dens_gt_le [Nonempty D] (B : Finset V
     (hδ : 0 < δ) (t : ℕ) :
     (dens {p : V × (Fin t → D) | δ < |(G.visitCount B p : ℝ) / (t + 1) - dens B|} : ℝ) ≤
       2 * exp (-(1 - G.spectralExpansion) * δ ^ 2 * (t + 1) / 36) := by
-  set β : ℝ := ((dens B : ℚ≥0) : ℝ)
-  set g : V → ℝ := fun v => (if v ∈ B then 1 else 0) - β
-  have hβ₀ : 0 ≤ β := by positivity
-  have hβ₁ : β ≤ 1 := by simp only [β]; exact_mod_cast dens_le_one
-  rcases isEmpty_or_nonempty V with hV | hV
-  · simp [univ_eq_empty, exp_pos, le_of_lt]
-  have hg : 𝔼 v, g v = 0 := by
-    simp only [g, expect_sub_distrib, Fintype.expect_boole_mem, Fintype.expect_const, β, sub_self]
-  have hg₁ (v : V) : |g v| ≤ 1 := by
-    simp only [g]; split_ifs <;> rw [abs_le] <;> constructor <;> linarith only [hβ₀, hβ₁]
-  have ht : (0 : ℝ) < t + 1 := by positivity
-  have hsum (p : V × (Fin t → D)) :
-      ∑ i ∈ range (t + 1), g (G.walkAt p i) = G.visitCount B p - (t + 1) * β := by
-    simp only [g, sum_sub_distrib, sum_boole, sum_const, card_range, nsmul_eq_mul, visitCount]
-    push_cast; ring
-  refine le_trans ?_ (G.dens_filter_le_abs_sum_walkAt_le hg hg₁ hδ t)
+  rcases isEmpty_or_nonempty V with _ | _
+  · simp [exp_nonneg]
+  set g : V → ℝ := fun v => (if v ∈ B then 1 else 0) - dens B
+  have hβ₁ : (dens B : ℝ) ≤ 1 := by exact_mod_cast dens_le_one
+  refine le_trans ?_ (G.dens_filter_le_abs_sum_walkAt_le (g := g)
+    (by simp only [g, expect_sub_distrib, Fintype.expect_boole_mem, Fintype.expect_const, sub_self])
+    (fun v => by by_cases hv : v ∈ B <;> simp only [g, hv, ↓reduceIte, abs_le] <;>
+      constructor <;> linarith [NNRat.cast_nonneg (α := ℝ) (dens B)]) hδ t)
   gcongr with p
   intro hp
-  rw [hsum, show (G.visitCount B p : ℝ) - (t + 1) * β =
-      (t + 1) * ((G.visitCount B p : ℝ) / (t + 1) - β) by field_simp, abs_mul, abs_of_pos ht,
-    mul_comm]
-  exact mul_le_mul_of_nonneg_left hp.le ht.le
+  have ht : (0 : ℝ) < t + 1 := by positivity
+  simpa only [show ∑ i ∈ range (t + 1), g (G.walkAt p i) =
+      (t + 1) * ((G.visitCount B p : ℝ) / (t + 1) - dens B) by
+    simp only [g, sum_sub_distrib, sum_boole, sum_const, card_range, nsmul_eq_mul, visitCount,
+      Nat.cast_add, Nat.cast_one, mul_sub, mul_div_cancel₀ _ ht.ne'], abs_mul, abs_of_pos ht,
+    mul_comm] using mul_le_mul_of_nonneg_left hp.le ht.le
 
 /-- **Arora–Barak Theorem 7.41**, the expander Chernoff bound, in the draft's form with the sign
 of the exponent corrected. Let `G` have spectral expansion at most `λ`, `B` a set of density
@@ -370,24 +273,13 @@ theorem dens_filter_abs_visitCount_div_sub_gt_lt [Nonempty D] (B : Finset V) {la
     (hlam : G.spectralExpansion ≤ lam) (hδ : 0 < δ) (t : ℕ) :
     (dens {p : V × (Fin t → D) | δ < |(G.visitCount B p : ℝ) / (t + 1) - dens B|} : ℝ) <
       2 * exp (-(1 - lam) * δ ^ 2 * (t + 1) / 60) := by
-  have h := G.dens_filter_abs_visitCount_div_sub_dens_gt_le B hδ t
-  have hℓ₁ := G.spectralExpansion_le_one
-  have ht : (0 : ℝ) < t + 1 := by positivity
-  rcases eq_or_lt_of_le hℓ₁ with hℓ | hℓ
-  · -- `λ(G) = 1`, so `λ ≥ 1` and the bound is at least `2`.
-    have hd : (dens {p : V × (Fin t → D) |
-        δ < |(G.visitCount B p : ℝ) / (t + 1) - dens B|} : ℝ) ≤ 1 := by
-      exact_mod_cast dens_le_one
-    have : 1 ≤ exp (-(1 - lam) * δ ^ 2 * (t + 1) / 60) := by
-      rw [neg_sub]
-      have : 0 ≤ lam - 1 := by linarith only [hℓ, hlam]
-      exact Real.one_le_exp (by positivity)
-    linarith only [hd, this]
-  · refine h.trans_lt (mul_lt_mul_of_pos_left (exp_lt_exp.2 ?_) two_pos)
-    have hpos : 0 < (1 - G.spectralExpansion) * δ ^ 2 * (t + 1) :=
-      mul_pos (mul_pos (sub_pos.2 hℓ) (sq_pos_of_pos hδ)) ht
-    have hle : (1 - lam) * δ ^ 2 * (t + 1) ≤ (1 - G.spectralExpansion) * δ ^ 2 * (t + 1) := by
-      gcongr
-    linarith only [hpos, hle]
+  rcases G.spectralExpansion_le_one.eq_or_lt with hℓ | hℓ
+  · have hd : (dens {p : V × (Fin t → D) |
+        δ < |(G.visitCount B p : ℝ) / (t + 1) - dens B|} : ℝ) ≤ 1 := by exact_mod_cast dens_le_one
+    linarith [Real.one_le_exp (show 0 ≤ -(1 - lam) * δ ^ 2 * (t + 1) / 60 by
+      nlinarith [mul_nonneg (sq_nonneg δ) (by positivity : (0 : ℝ) ≤ t + 1)])]
+  · refine (G.dens_filter_abs_visitCount_div_sub_dens_gt_le B hδ t).trans_lt
+      (mul_lt_mul_of_pos_left (exp_lt_exp.2 ?_) two_pos)
+    nlinarith [mul_pos (sq_pos_of_pos hδ) (by positivity : (0 : ℝ) < t + 1)]
 
 end Cslib.RotationMap

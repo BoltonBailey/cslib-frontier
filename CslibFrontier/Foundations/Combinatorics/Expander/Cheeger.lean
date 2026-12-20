@@ -11,8 +11,6 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.MarkovChain.Conductance
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.QuadraticDiscriminant
 
 /-!
 # Cheeger's inequality for regular graphs
@@ -113,9 +111,8 @@ private theorem exists_expect_eq_zero_ne_zero [Nontrivial V] :
     ∃ f : V → ℝ, 𝔼 v, f v = 0 ∧ f ≠ 0 := by
   classical
   obtain ⟨a, b, hab⟩ := exists_pair_ne V
-  refine ⟨Pi.single a 1 - Pi.single b 1, ?_, fun h ↦ ?_⟩
-  · simp [expect_sub_distrib, Fintype.expect_eq_sum_div_card]
-  · simpa [hab] using congrFun h a
+  exact ⟨Pi.single a 1 - Pi.single b 1, by simp [Fintype.expect_eq_sum_div_card],
+    fun h ↦ by simpa [hab] using congrFun h a⟩
 
 /-- The Rayleigh quotient of a function of expectation zero is at most `λ(G)`. -/
 private theorem div_le_spectralExpansion {f : V → ℝ} (hf : 𝔼 v, f v = 0) :
@@ -131,37 +128,25 @@ private theorem bddAbove_range_div :
 
 /-- For `f` of expectation zero, `𝔼 v, f v * G.walk f v ≤ λ₂(G) 𝔼 f²`. -/
 theorem expect_mul_walk_le_secondEigenvalue_mul {f : V → ℝ} (hf : 𝔼 v, f v = 0) :
-    𝔼 v, f v * G.walk f v ≤ G.secondEigenvalue * 𝔼 v, f v ^ 2 := by
-  rcases eq_or_ne f 0 with rfl | hf0
-  · simp
-  rw [← div_le_iff₀ (Fintype.expect_sq_pos hf0)]
-  exact le_ciSup G.bddAbove_range_div ⟨f, hf, hf0⟩
+    𝔼 v, f v * G.walk f v ≤ G.secondEigenvalue * 𝔼 v, f v ^ 2 :=
+  (eq_or_ne f 0).elim (fun h ↦ by simp [h]) fun hf0 ↦
+    (div_le_iff₀ (Fintype.expect_sq_pos hf0)).1 (le_ciSup G.bddAbove_range_div ⟨f, hf, hf0⟩)
 
 /-- On at least two vertices, `λ₂(G) ≤ μ` exactly when `𝔼 v, f v * G.walk f v ≤ μ 𝔼 f²` for every
 function `f` of expectation zero. -/
 theorem secondEigenvalue_le_iff [Nontrivial V] {μ : ℝ} :
     G.secondEigenvalue ≤ μ ↔
-      ∀ f : V → ℝ, 𝔼 v, f v = 0 → 𝔼 v, f v * G.walk f v ≤ μ * 𝔼 v, f v ^ 2 := by
-  refine ⟨fun h f hf ↦ (G.expect_mul_walk_le_secondEigenvalue_mul hf).trans
-    (mul_le_mul_of_nonneg_right h (expect_nonneg fun _ _ ↦ sq_nonneg _)), fun h ↦ ?_⟩
-  obtain ⟨f₀, hf₀⟩ := exists_expect_eq_zero_ne_zero (V := V)
-  have : Nonempty {f : V → ℝ // 𝔼 v, f v = 0 ∧ f ≠ 0} := ⟨⟨f₀, hf₀⟩⟩
-  exact ciSup_le fun f ↦ (div_le_iff₀ (Fintype.expect_sq_pos f.property.2)).2 (h f.val f.property.1)
-
-/-- On at most one vertex, any function of expectation zero vanishes identically. -/
-private theorem eq_zero_of_expect_eq_zero [Subsingleton V] {f : V → ℝ} (hf : 𝔼 v, f v = 0) :
-    f = 0 := by
-  funext v
-  have : Nonempty V := ⟨v⟩
-  calc f v = 𝔼 _w : V, f v := (Fintype.expect_const _).symm
-    _ = 𝔼 w, f w := expect_congr rfl fun w _ ↦ congrArg f (Subsingleton.elim v w)
-    _ = 0 := hf
+      ∀ f : V → ℝ, 𝔼 v, f v = 0 → 𝔼 v, f v * G.walk f v ≤ μ * 𝔼 v, f v ^ 2 :=
+  ⟨fun h _ hf ↦ (G.expect_mul_walk_le_secondEigenvalue_mul hf).trans
+    (mul_le_mul_of_nonneg_right h (expect_nonneg fun _ _ ↦ sq_nonneg _)), fun h ↦
+    have := nonempty_subtype.2 (exists_expect_eq_zero_ne_zero (V := V))
+    ciSup_le fun f ↦ (div_le_iff₀ (Fintype.expect_sq_pos f.property.2)).2 (h f.val f.property.1)⟩
 
 /-- On at most one vertex, `λ₂(G) = 0` by convention. -/
-theorem secondEigenvalue_eq_zero_of_subsingleton [Subsingleton V] : G.secondEigenvalue = 0 := by
-  have : IsEmpty {f : V → ℝ // 𝔼 v, f v = 0 ∧ f ≠ 0} :=
-    ⟨fun ⟨_, hf, hf0⟩ ↦ hf0 (eq_zero_of_expect_eq_zero hf)⟩
-  exact Real.iSup_of_isEmpty _
+theorem secondEigenvalue_eq_zero_of_subsingleton [Subsingleton V] : G.secondEigenvalue = 0 :=
+  @Real.iSup_of_isEmpty _ ⟨fun ⟨_, hf, hf0⟩ ↦ hf0 <| funext fun v ↦
+    have : Unique V := uniqueOfSubsingleton v
+    by simpa only [Fintype.expect_unique, Pi.zero_apply, Subsingleton.elim default v] using hf⟩ _
 
 /-- The second eigenvalue is at most the spectral expansion. -/
 theorem secondEigenvalue_le_spectralExpansion : G.secondEigenvalue ≤ G.spectralExpansion :=
@@ -170,12 +155,11 @@ theorem secondEigenvalue_le_spectralExpansion : G.secondEigenvalue ≤ G.spectra
 /-- The second eigenvalue is at least minus the spectral expansion. -/
 theorem neg_spectralExpansion_le_secondEigenvalue : -G.spectralExpansion ≤ G.secondEigenvalue := by
   rcases subsingleton_or_nontrivial V with hV | hV
-  · rw [G.secondEigenvalue_eq_zero_of_subsingleton, neg_nonpos]
-    exact G.spectralExpansion_nonneg
+  · simp [G.secondEigenvalue_eq_zero_of_subsingleton, G.spectralExpansion_nonneg]
   obtain ⟨f, hf, hf0⟩ := exists_expect_eq_zero_ne_zero (V := V)
-  refine le_trans ?_ (le_ciSup G.bddAbove_range_div ⟨f, hf, hf0⟩)
-  rw [le_div_iff₀ (Fintype.expect_sq_pos hf0), neg_mul]
-  exact neg_le_of_abs_le (G.abs_expect_mul_walk_le hf)
+  exact ((le_div_iff₀ (Fintype.expect_sq_pos hf0)).2
+    ((neg_mul G.spectralExpansion _).symm ▸ neg_le_of_abs_le (G.abs_expect_mul_walk_le hf))).trans
+    (le_ciSup G.bddAbove_range_div ⟨f, hf, hf0⟩)
 
 /-- The second eigenvalue is at most the spectral expansion in absolute value. -/
 theorem abs_secondEigenvalue_le_spectralExpansion : |G.secondEigenvalue| ≤ G.spectralExpansion :=
@@ -192,36 +176,10 @@ theorem neg_one_le_secondEigenvalue : -1 ≤ G.secondEigenvalue :=
 /-- The correlation of any function with its image under the walk operator is at most its second
 moment in absolute value. -/
 theorem abs_expect_mul_walk_le_expect_sq (f : V → ℝ) :
-    |𝔼 v, f v * G.walk f v| ≤ 𝔼 v, f v ^ 2 := by
-  refine abs_le_of_sq_le_sq ?_ (expect_nonneg fun _ _ ↦ sq_nonneg _)
-  calc
-    _ ≤ (𝔼 v, f v ^ 2) * 𝔼 v, G.walk f v ^ 2 := expect_mul_sq_le_sq_mul_sq _ _ _
-    _ ≤ (𝔼 v, f v ^ 2) * 𝔼 v, f v ^ 2 :=
-      mul_le_mul_of_nonneg_left (G.expect_walk_sq_le f) (expect_nonneg fun _ _ ↦ sq_nonneg _)
-    _ = _ := by ring
-
-/-- The Cauchy–Schwarz inequality for a positive semidefinite walk operator. -/
-private theorem sq_expect_mul_walk_le (h : ∀ f : V → ℝ, 0 ≤ 𝔼 v, f v * G.walk f v)
-    (f g : V → ℝ) :
-    (𝔼 v, f v * G.walk g v) ^ 2 ≤ (𝔼 v, f v * G.walk f v) * 𝔼 v, g v * G.walk g v := by
-  have hgf : 𝔼 v, g v * G.walk f v = 𝔼 v, f v * G.walk g v := by
-    rw [G.expect_mul_walk_comm]
-    exact expect_congr rfl fun v _ ↦ mul_comm _ _
-  have hd := discrim_le_zero (a := 𝔼 v, g v * G.walk g v) (b := 2 * 𝔼 v, f v * G.walk g v)
-    (c := 𝔼 v, f v * G.walk f v) fun x ↦ by
-    have hx := h (f + x • g)
-    rw [map_add, map_smul] at hx
-    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] at hx
-    calc
-      0 ≤ _ := hx
-      _ = 𝔼 v, (f v * G.walk f v + x * (f v * G.walk g v + g v * G.walk f v) +
-            x * x * (g v * G.walk g v)) := expect_congr rfl fun v _ ↦ by ring
-      _ = _ := by
-        rw [expect_add_distrib, expect_add_distrib, ← mul_expect, ← mul_expect,
-          expect_add_distrib, hgf]
-        ring
-  rw [discrim] at hd
-  linarith
+    |𝔼 v, f v * G.walk f v| ≤ 𝔼 v, f v ^ 2 :=
+  abs_le_of_sq_le_sq ((sq (𝔼 v, f v ^ 2)).symm ▸ (expect_mul_sq_le_sq_mul_sq _ _ _).trans
+    (mul_le_mul_of_nonneg_left (G.expect_walk_sq_le f) (expect_nonneg fun _ _ ↦ sq_nonneg _)))
+    (expect_nonneg fun _ _ ↦ sq_nonneg _)
 
 /-- If the walk operator is positive semidefinite, `0 ≤ 𝔼 v, f v * G.walk f v` for every `f`, then
 the spectral expansion is the second eigenvalue: `λ(G) = λ₂(G)`. -/
@@ -229,31 +187,20 @@ theorem spectralExpansion_eq_secondEigenvalue_of_nonneg
     (h : ∀ f : V → ℝ, 0 ≤ 𝔼 v, f v * G.walk f v) :
     G.spectralExpansion = G.secondEigenvalue := by
   refine le_antisymm ?_ G.secondEigenvalue_le_spectralExpansion
-  have hlam : 0 ≤ G.secondEigenvalue := by
-    rcases subsingleton_or_nontrivial V with hV | hV
-    · rw [G.secondEigenvalue_eq_zero_of_subsingleton]
-    obtain ⟨f, hf, hf0⟩ := exists_expect_eq_zero_ne_zero (V := V)
-    exact nonneg_of_mul_nonneg_left ((h f).trans (G.expect_mul_walk_le_secondEigenvalue_mul hf))
-      (Fintype.expect_sq_pos hf0)
+  have hlam : 0 ≤ G.secondEigenvalue :=
+    Real.iSup_nonneg fun f ↦ div_nonneg (h f.val) (expect_nonneg fun _ _ ↦ sq_nonneg _)
   refine (spectralExpansion_le_iff hlam).2 fun f hf ↦ ?_
-  have hW : 𝔼 v, f v * G.walk (G.walk f) v = 𝔼 v, G.walk f v ^ 2 := by
-    rw [G.expect_mul_walk_comm]
-    exact expect_congr rfl fun v _ ↦ (sq _).symm
+  have hq (t : ℝ) : 0 ≤ (𝔼 v, G.walk f v * G.walk (G.walk f) v) - t * (𝔼 v, G.walk f v ^ 2) -
+      (t * (𝔼 v, G.walk f v ^ 2) - t * (t * 𝔼 v, f v * G.walk f v)) := by
+    simpa [sub_mul, mul_sub, mul_assoc, mul_left_comm (G.walk f _) t, mul_left_comm (f _) t,
+      expect_sub_distrib, ← mul_expect, G.expect_mul_walk_comm f (G.walk f), ← sq] using
+      h (G.walk f - t • f)
   have h1 := G.expect_mul_walk_le_secondEigenvalue_mul hf
   have h2 := G.expect_mul_walk_le_secondEigenvalue_mul (G.expect_walk_eq_zero hf)
-  have hcs := G.sq_expect_mul_walk_le h f (G.walk f)
-  rw [hW] at hcs
-  have ha : 0 ≤ 𝔼 v, G.walk f v ^ 2 := expect_nonneg fun _ _ ↦ sq_nonneg _
-  rcases ha.eq_or_lt with ha | ha
-  · rw [← ha]
-    positivity
-  refine le_of_mul_le_mul_right ?_ ha
-  calc
-    _ = (𝔼 v, G.walk f v ^ 2) ^ 2 := by ring
-    _ ≤ _ := hcs
-    _ ≤ (G.secondEigenvalue * 𝔼 v, f v ^ 2) * (G.secondEigenvalue * 𝔼 v, G.walk f v ^ 2) :=
-      mul_le_mul h1 h2 (h _) (le_trans (h f) h1)
-    _ = _ := by ring
+  rcases hlam.eq_or_lt with h0 | hpos
+  · rw [← h0] at h1 h2 ⊢
+    linarith [hq 1]
+  · nlinarith only [hq G.secondEigenvalue, h1, h2, hpos, sq_nonneg G.secondEigenvalue]
 
 end SecondEigenvalue
 
@@ -277,51 +224,38 @@ theorem edgeExpansion_nonneg : 0 ≤ G.edgeExpansion :=
 
 /-- At least `h(G) |S|` edges leave every set `S` of at most half of the vertices. -/
 theorem edgeExpansion_mul_card_le {S : Finset V} (hS : 2 * #S ≤ Fintype.card V) :
-    G.edgeExpansion * #S ≤ #(G.interedges S Sᶜ) := by
-  rcases S.eq_empty_or_nonempty with rfl | hne
-  · rw [card_empty, Nat.cast_zero, mul_zero]
-    exact Nat.cast_nonneg _
-  have hb : BddBelow (Set.range fun S : {S : Finset V // S.Nonempty ∧ 2 * #S ≤ Fintype.card V} ↦
-      (#(G.interedges S.val S.valᶜ) : ℝ) / #S.val) :=
-    ⟨0, Set.forall_mem_range.2 fun _ ↦ by positivity⟩
-  rw [← le_div_iff₀ (Nat.cast_pos.2 hne.card_pos)]
-  exact ciInf_le hb ⟨S, hne, hS⟩
+    G.edgeExpansion * #S ≤ #(G.interedges S Sᶜ) :=
+  S.eq_empty_or_nonempty.elim (fun h ↦ by simp [h]) fun hne ↦
+    (le_div_iff₀ (Nat.cast_pos.2 hne.card_pos)).1 <|
+      ciInf_le (f := fun S : {S : Finset V // S.Nonempty ∧ 2 * #S ≤ Fintype.card V} ↦
+        (#(G.interedges S.val S.valᶜ) : ℝ) / #S.val)
+        ⟨0, Set.forall_mem_range.2 fun _ ↦ by positivity⟩ ⟨S, hne, hS⟩
 
 /-- On at least two vertices, `c ≤ h(G)` exactly when at least `c |S|` edges leave every set `S` of
 at most half of the vertices. -/
 theorem le_edgeExpansion_iff [Nontrivial V] {c : ℝ} :
     c ≤ G.edgeExpansion ↔
-      ∀ S : Finset V, 2 * #S ≤ Fintype.card V → c * #S ≤ #(G.interedges S Sᶜ) := by
-  refine ⟨fun h S hS ↦ (mul_le_mul_of_nonneg_right h (Nat.cast_nonneg _)).trans
-    (G.edgeExpansion_mul_card_le hS), fun h ↦ ?_⟩
-  obtain ⟨v⟩ := (inferInstance : Nonempty V)
-  have : Nonempty {S : Finset V // S.Nonempty ∧ 2 * #S ≤ Fintype.card V} :=
-    ⟨⟨{v}, singleton_nonempty v, by rw [card_singleton, mul_one]; exact Fintype.one_lt_card⟩⟩
-  exact le_ciInf fun S ↦
-    (le_div_iff₀ (Nat.cast_pos.2 S.property.1.card_pos)).2 (h S.val S.property.2)
+      ∀ S : Finset V, 2 * #S ≤ Fintype.card V → c * #S ≤ #(G.interedges S Sᶜ) :=
+  ⟨fun h S hS ↦ (mul_le_mul_of_nonneg_right h (Nat.cast_nonneg _)).trans
+    (G.edgeExpansion_mul_card_le hS), fun h ↦
+    have : Nonempty {S : Finset V // S.Nonempty ∧ 2 * #S ≤ Fintype.card V} :=
+      ⟨⟨{Classical.arbitrary V}, singleton_nonempty _,
+        by simpa only [card_singleton, mul_one] using Nat.succ_le_of_lt Fintype.one_lt_card⟩⟩
+    le_ciInf fun S ↦ (le_div_iff₀ (Nat.cast_pos.2 S.property.1.card_pos)).2 (h S.val S.property.2)⟩
 
 /-- On at most one vertex, `h(G) = 0` by convention. -/
-theorem edgeExpansion_eq_zero_of_subsingleton [Subsingleton V] : G.edgeExpansion = 0 := by
-  have : IsEmpty {S : Finset V // S.Nonempty ∧ 2 * #S ≤ Fintype.card V} :=
-    ⟨fun ⟨S, hne, hS⟩ ↦ by
-      have := Fintype.card_le_one_iff_subsingleton.2 ‹_›
-      have := hne.card_pos
-      omega⟩
-  exact Real.iInf_of_isEmpty _
+theorem edgeExpansion_eq_zero_of_subsingleton [Subsingleton V] : G.edgeExpansion = 0 :=
+  @Real.iInf_of_isEmpty _ ⟨fun ⟨_, hne, hS⟩ ↦ by
+    linarith [Fintype.card_le_one_iff_subsingleton.2 ‹_›, hne.card_pos]⟩ _
 
 /-- The edge expansion is at most the degree `|D|`. -/
 theorem edgeExpansion_le_card : G.edgeExpansion ≤ Fintype.card D := by
   rcases subsingleton_or_nontrivial V with hV | hV
-  · rw [G.edgeExpansion_eq_zero_of_subsingleton]
-    positivity
+  · exact G.edgeExpansion_eq_zero_of_subsingleton.trans_le (Nat.cast_nonneg _)
   obtain ⟨v⟩ := (inferInstance : Nonempty V)
-  have h := G.edgeExpansion_mul_card_le (S := {v}) <| by
-    rw [card_singleton, mul_one]
-    exact Fintype.one_lt_card
-  have h' := G.card_interedges_add_card_interedges_compl {v} {v}
-  rw [card_singleton, Nat.cast_one, mul_one] at h
-  rw [card_singleton, one_mul] at h'
-  exact h.trans (Nat.cast_le.2 (by omega))
+  have h := G.edgeExpansion_mul_card_le (S := {v}) (by simp [Nat.succ_le_of_lt Fintype.one_lt_card])
+  simpa using h.trans (Nat.cast_le.2 (Nat.le_of_add_left_le
+    (G.card_interedges_add_card_interedges_compl {v} {v}).le))
 
 /-- At least `h(G) |V| / 3` edges leave every set of between a third and two thirds of the
 vertices: the set, or its complement, has at most half and at least a third of the vertices. -/
@@ -330,12 +264,9 @@ theorem edgeExpansion_mul_card_div_three_le_card_interedges {S : Finset V}
     G.edgeExpansion * Fintype.card V / 3 ≤ #(G.interedges S Sᶜ) := by
   have hc := card_add_card_compl S
   rcases le_or_gt (2 * #S) (Fintype.card V) with h | h
-  · have := G.edgeExpansion_mul_card_le h
-    cast_nlinarith [G.edgeExpansion_nonneg]
-  · have hle : 2 * #Sᶜ ≤ Fintype.card V := by omega
-    have := G.edgeExpansion_mul_card_le hle
-    rw [compl_compl, card_interedges_comm] at this
-    cast_nlinarith [G.edgeExpansion_nonneg]
+  · cast_nlinarith [G.edgeExpansion_mul_card_le h, G.edgeExpansion_nonneg]
+  · cast_nlinarith [G.card_interedges_comm Sᶜ S ▸ compl_compl S ▸
+      G.edgeExpansion_mul_card_le (S := Sᶜ) (by omega), G.edgeExpansion_nonneg]
 
 end EdgeExpansion
 
@@ -352,15 +283,10 @@ theorem card_mul_one_sub_secondEigenvalue_div_two_le_edgeExpansion [Nontrivial V
   refine G.le_edgeExpansion_iff.2 fun S hS ↦ le_trans ?_
     (G.le_card_interedges_compl_of_expect_mul_walk_le
       (fun _ hf ↦ G.expect_mul_walk_le_secondEigenvalue_mul hf) S)
-  have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
-  have hc : (Fintype.card V : ℝ) ≤ 2 * #Sᶜ := by
-    have := card_compl_add_card S
-    exact_mod_cast (show Fintype.card V ≤ 2 * #Sᶜ by omega)
-  have hA : 0 ≤ (1 - G.secondEigenvalue) * Fintype.card D * #S :=
-    mul_nonneg (mul_nonneg (sub_nonneg.2 G.secondEigenvalue_le_one) (Nat.cast_nonneg _))
-      (Nat.cast_nonneg _)
-  rw [div_mul_eq_mul_div, div_le_div_iff₀ two_pos hn]
-  nlinarith [mul_le_mul_of_nonneg_left hc hA]
+  rw [div_mul_eq_mul_div, div_le_div_iff₀ two_pos (Nat.cast_pos.2 Fintype.card_pos)]
+  cast_nlinarith [card_compl_add_card S, mul_nonneg (mul_nonneg
+    (sub_nonneg.2 G.secondEigenvalue_le_one) (Nat.cast_nonneg (Fintype.card D)))
+    (Nat.cast_nonneg #S)]
 
 variable {G} in
 /-- By the easy half of Cheeger's inequality, a regular multigraph on at least two vertices of
@@ -377,39 +303,9 @@ omit [Fintype V] in
 theorem sum_edgeCount_eq_card_interedges (A B : Finset V) :
     ∑ u ∈ A, ∑ v ∈ B, G.edgeCount u v = #(G.interedges A B) := by
   rw [interedges, card_filter, sum_product]
-  refine sum_congr rfl fun u _ ↦ ?_
-  calc ∑ v ∈ B, G.edgeCount u v
-      = ∑ v ∈ B, ∑ i : D, if G.neighbor u i = v then 1 else 0 :=
-        sum_congr rfl fun v _ ↦ by rw [edgeCount_eq_card_filter, card_filter]
-    _ = ∑ i : D, ∑ v ∈ B, if G.neighbor u i = v then 1 else 0 := sum_comm
-    _ = ∑ i : D, if G.neighbor u i ∈ B then 1 else 0 := by
-        refine sum_congr rfl fun i _ ↦ ?_
-        by_cases h : G.neighbor u i ∈ B <;> simp [h]
+  simp_rw [edgeCount_eq_card_filter, card_filter, sum_comm (s := B), sum_ite_eq]
 
-/-- Weighting `f` by the edge multiplicities out of `u` equals `|D| · G.walk f u`. -/
-private theorem sum_edgeCount_mul_eq (f : V → ℝ) (u : V) :
-    ∑ v, (G.edgeCount u v : ℝ) * f v = Fintype.card D * G.walk f u := by
-  rw [walk_apply, Fintype.card_mul_expect]
-  calc ∑ v, (G.edgeCount u v : ℝ) * f v
-      = ∑ v, ∑ i : D, if G.neighbor u i = v then f v else 0 := by
-        refine sum_congr rfl fun v _ ↦ ?_
-        rw [edgeCount_eq_card_filter, card_filter, Nat.cast_sum, sum_mul]
-        simp [ite_mul]
-    _ = ∑ i : D, ∑ v, if G.neighbor u i = v then f v else 0 := sum_comm
-    _ = ∑ i : D, f (G.neighbor u i) := by simp
-
-/-- The edge-multiplicity Dirichlet sum equals `|V| |D| (𝔼 f² - 𝔼 f · G.walk f)`. -/
-private theorem half_sum_edgeCount_sub_sq (f : V → ℝ) :
-    (1 / 2) * ∑ u, ∑ v, (G.edgeCount u v : ℝ) * (f u - f v) ^ 2 =
-      Fintype.card V * Fintype.card D * (𝔼 v, f v ^ 2 - 𝔼 v, f v * G.walk f v) := by
-  rcases isEmpty_or_nonempty D with hD | hD
-  · simp [edgeCount_eq_card_filter]
-  have edges (u : V) := G.sum_edgeCount_mul_eq (fun v ↦ (f u - f v) ^ 2) u
-  simp only [walk_apply] at edges
-  simp_rw [edges, ← mul_sum, ← Fintype.card_mul_expect]
-  rw [G.expect_expect_sub_sq_neighbor f]
-  ring
-
+open Cslib.Probability.MarkovChain in
 /-- **Edge expansion bounds the second eigenvalue**
 [Hoory, Linial and Wigderson, Theorem 2.4][HooryLinialWigderson2006]
 [Arora and Barak, Section 21.2][AroraBarak09]: if `c ≥ 0` and at least `c |S|` edges leave every set
@@ -420,70 +316,43 @@ theorem expect_mul_walk_le_of_mul_card_le_card_interedges_compl [Nonempty D] {c 
     (hc : ∀ S : Finset V, 2 * #S ≤ Fintype.card V → c * #S ≤ #(G.interedges S Sᶜ))
     {f : V → ℝ} (hf : 𝔼 v, f v = 0) :
     𝔼 v, f v * G.walk f v ≤ (1 - c ^ 2 / (2 * Fintype.card D ^ 2)) * 𝔼 v, f v ^ 2 := by
-  rcases subsingleton_or_nontrivial V with hV | hV
-  · simp [eq_zero_of_expect_eq_zero hf]
+  rcases eq_or_ne f 0 with rfl | hf0
+  · simp
+  have hf2 : 0 < 𝔼 v, f v ^ 2 := Fintype.expect_sq_pos hf0
+  have : Nonempty V := ⟨(Function.ne_iff.1 hf0).choose⟩
   have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
   have hd : (0 : ℝ) < Fintype.card D := Nat.cast_pos.2 Fintype.card_pos
-  let cw : V → V → ℝ := fun u v ↦ (G.edgeCount u v : ℝ)
-  let w : V → ℝ := fun _ ↦ (Fintype.card D : ℝ)
-  have hcw_nn : ∀ u v, 0 ≤ cw u v := fun _ _ ↦ Nat.cast_nonneg _
-  have hcw_symm : ∀ u v, cw u v = cw v u := fun u v ↦ congrArg Nat.cast (G.edgeCount_comm u v)
-  have hw_ge : ∀ u, ∑ v, cw u v ≤ w u := fun u ↦ le_of_eq (by
-    simp only [cw, w, ← Nat.cast_sum, G.sum_edgeCount])
-  have hW_eq : ∑ u : V, w u = Fintype.card V * Fintype.card D := by
-    simp only [w, sum_const, card_univ, nsmul_eq_mul]
-  have hW : 0 < ∑ u : V, w u := by rw [hW_eq]; positivity
-  let P := Cslib.Probability.MarkovChain.ofSymmetricWeights cw w hcw_nn hw_ge
-  let π := Cslib.Probability.MarkovChain.stationaryOfWeights w
-    (fun u ↦ (sum_nonneg fun v _ ↦ hcw_nn u v).trans (hw_ge u)) hW
-  have hrev : P.IsReversible π :=
-    Cslib.Probability.MarkovChain.isReversible_ofSymmetricWeights cw w hcw_nn hcw_symm hw_ge hW
-  have hπ (u : V) : (π u).toReal = (Fintype.card V : ℝ)⁻¹ := by
-    rw [Cslib.Probability.MarkovChain.stationaryOfWeights_apply_toReal, hW_eq]
-    dsimp only [w]
-    field_simp [hn.ne', hd.ne']
-  have hnt : π.support.Nontrivial := by
-    obtain ⟨a, b, hab⟩ := exists_pair_ne V
-    exact ⟨a, (Cslib.Probability.MarkovChain.stationaryOfWeights_ne_zero_iff _ _ _ _).2 hd.ne',
-      b, (Cslib.Probability.MarkovChain.stationaryOfWeights_ne_zero_iff _ _ _ _).2 hd.ne', hab⟩
-  have hcond : c / Fintype.card D ≤ P.conductance π := by
-    refine (P.le_conductance_iff hnt).2 fun A _ hA_half ↦ ?_
-    have hA_mass : ∑ u ∈ A, (π u).toReal = (#A : ℝ) / Fintype.card V := by
-      simp only [hπ, sum_const, nsmul_eq_mul, div_eq_mul_inv]
-    have hA2 : 2 * #A ≤ Fintype.card V := by
-      have hR : 2 * (#A : ℝ) ≤ Fintype.card V := by
-        rw [hA_mass, div_le_iff₀ hn] at hA_half
-        linarith
-      exact_mod_cast hR
-    have hflow : P.edgeFlow π A Aᶜ =
-        (#(G.interedges A Aᶜ) : ℝ) / (Fintype.card V * Fintype.card D) := by
-      rw [Cslib.Probability.MarkovChain.edgeFlow_ofSymmetricWeights_of_disjoint _ _ _ _ _
-        disjoint_compl_right, hW_eq]
-      exact congrArg (· / _) (by
-        dsimp only [cw]; exact_mod_cast G.sum_edgeCount_eq_card_interedges A Aᶜ)
-    rw [hA_mass, hflow, div_mul_div_comm, mul_comm (Fintype.card D : ℝ)]
-    exact div_le_div_of_nonneg_right (hc A hA2) (by positivity)
-  have hgap : c ^ 2 / (2 * Fintype.card D ^ 2) ≤ P.spectralGap π := by
-    have hsq : (c / Fintype.card D) ^ 2 / 2 ≤ P.conductance π ^ 2 / 2 :=
-      div_le_div_of_nonneg_right
-        (pow_le_pow_left₀ (div_nonneg hc₀ hd.le) hcond 2) zero_le_two
-    have hcheeger := hrev.conductance_sq_div_two_le_spectralGap
-    have hrew : (c / Fintype.card D) ^ 2 / 2 = c ^ 2 / (2 * Fintype.card D ^ 2) := by ring
-    linarith only [hsq, hcheeger, hrew]
-  have hsum_f : ∑ u, (π u).toReal * f u = 0 := by
-    simp_rw [hπ]
-    rw [← mul_sum, ← div_eq_inv_mul, ← Fintype.expect_eq_sum_div_card, hf]
-  have hsum_sq : ∑ u, (π u).toReal * f u ^ 2 = 𝔼 u, f u ^ 2 := by
-    simp_rw [hπ]
-    rw [← mul_sum, ← div_eq_inv_mul, ← Fintype.expect_eq_sum_div_card]
-  have hdir : P.dirichletForm π f = 𝔼 v, f v ^ 2 - 𝔼 v, f v * G.walk f v := by
-    rw [Cslib.Probability.MarkovChain.dirichletForm_ofSymmetricWeights, hW_eq,
-      G.half_sum_edgeCount_sub_sq f, mul_div_cancel_left₀ _ (by positivity)]
-  have hpoinc := P.spectralGap_mul_le_dirichletForm π f
-  rw [hsum_f] at hpoinc
-  simp only [sub_zero, hsum_sq, hdir] at hpoinc
-  have hlb := mul_le_mul_of_nonneg_right hgap (expect_nonneg (s := univ) fun v _ ↦ sq_nonneg (f v))
-  linarith only [hlb, hpoinc]
+  let w : V → ℝ := fun _ ↦ Fintype.card D
+  have hW : 0 < ∑ u, w u := by simpa [w] using mul_pos hn hd
+  have hπ (hnn) (u : V) : (stationaryOfWeights w hnn hW u).toReal = (Fintype.card V : ℝ)⁻¹ := by
+    simp [stationaryOfWeights_apply_toReal, w, div_mul_eq_div_div_swap, hd.ne']
+  have hsum (hnn) (g : V → ℝ) : ∑ u, (stationaryOfWeights w hnn hW u).toReal * g u = 𝔼 u, g u := by
+    simp only [hπ, ← div_eq_inv_mul, ← sum_div, ← Fintype.expect_eq_sum_div_card]
+  have hdir : (1 / 2) * ∑ u, ∑ v, (G.edgeCount u v : ℝ) * (f u - f v) ^ 2 =
+      Fintype.card V * Fintype.card D * (𝔼 v, f v ^ 2 - 𝔼 v, f v * G.walk f v) := by
+    simp only [edgeCount_eq_card_filter, ← sum_boole, sum_mul, ite_mul, one_mul, zero_mul]
+    simp_rw [sum_comm (t := (univ : Finset D)), sum_ite_eq, mem_univ, ite_true,
+      sum_comm (s := (univ : Finset D)), ← Fintype.card_mul_expect, ← mul_expect,
+      G.expect_expect_sub_sq_neighbor f]
+    ring
+  obtain ⟨A, -, hA0, hA_half, -, hcut⟩ :=
+    (isReversible_ofSymmetricWeights (fun u v ↦ (G.edgeCount u v : ℝ)) w
+      (fun _ _ ↦ Nat.cast_nonneg _) (fun u v ↦ congrArg Nat.cast (G.edgeCount_comm u v))
+      (fun u ↦ show _ ≤ (Fintype.card D : ℝ) by exact_mod_cast (G.sum_edgeCount u).le)
+      hW).exists_sweep_cut_le ((hsum _ f).trans hf) (hsum _ _ ▸ hf2)
+  simp only [hπ, w, sum_const, card_univ, nsmul_eq_mul, ← div_eq_mul_inv, ← div_eq_inv_mul,
+    ← sum_div, ← Fintype.expect_eq_sum_div_card,
+    edgeFlow_ofSymmetricWeights_of_disjoint _ _ _ _ _ (disjoint_compl_right (a := A)),
+    dirichletForm_ofSymmetricWeights, hdir, mul_div_cancel_left₀ _ (mul_pos hn hd).ne',
+    ← Nat.cast_sum, G.sum_edgeCount_eq_card_interedges] at hA0 hA_half hcut
+  have hsq := (pow_le_pow_left₀ (div_nonneg hc₀ hd.le) (le_trans (by
+    rw [le_div_iff₀ hA0, div_mul_div_comm, mul_comm (Fintype.card D : ℝ)]
+    exact div_le_div_of_nonneg_right (hc A (by exact_mod_cast (by
+      linarith [(div_le_iff₀ hn).1 hA_half] : 2 * (#A : ℝ) ≤ Fintype.card V))) (by positivity))
+    hcut) 2).trans_eq (Real.sq_sqrt (mul_nonneg zero_le_two (div_nonneg
+    (sub_nonneg.2 ((le_abs_self _).trans (G.abs_expect_mul_walk_le_expect_sq f))) hf2.le)))
+  field_simp at hsq ⊢
+  linarith
 
 /-- **The hard half of Cheeger's inequality**
 [Hoory, Linial and Wigderson, Theorem 2.4][HooryLinialWigderson2006]
@@ -492,9 +361,7 @@ theorem expect_mul_walk_le_of_mul_card_le_card_interedges_compl [Nonempty D] {c 
 theorem secondEigenvalue_le_one_sub_edgeExpansion_sq_div [Nonempty D] :
     G.secondEigenvalue ≤ 1 - G.edgeExpansion ^ 2 / (2 * Fintype.card D ^ 2) := by
   rcases subsingleton_or_nontrivial V with hV | hV
-  · rw [G.secondEigenvalue_eq_zero_of_subsingleton, G.edgeExpansion_eq_zero_of_subsingleton,
-      zero_pow two_ne_zero, zero_div, sub_zero]
-    exact zero_le_one
+  · simp [G.secondEigenvalue_eq_zero_of_subsingleton, G.edgeExpansion_eq_zero_of_subsingleton]
   exact G.secondEigenvalue_le_iff.2 fun _ ↦
     G.expect_mul_walk_le_of_mul_card_le_card_interedges_compl G.edgeExpansion_nonneg
       fun _ ↦ G.edgeExpansion_mul_card_le
@@ -504,15 +371,10 @@ theorem secondEigenvalue_le_one_sub_edgeExpansion_sq_div [Nonempty D] :
 [Arora and Barak, Section 21.2][AroraBarak09], squared: `h(G) ^ 2 ≤ 2 |D| ^ 2 (1 - λ₂(G))`. -/
 theorem edgeExpansion_sq_le :
     G.edgeExpansion ^ 2 ≤ 2 * Fintype.card D ^ 2 * (1 - G.secondEigenvalue) := by
-  rcases (Fintype.card D).eq_zero_or_pos with hD | hD
-  · have h := G.edgeExpansion_le_card
-    rw [hD, Nat.cast_zero] at h ⊢
-    rw [le_antisymm h G.edgeExpansion_nonneg]
-    simp
-  have : Nonempty D := Fintype.card_pos_iff.1 hD
-  have h := G.secondEigenvalue_le_one_sub_edgeExpansion_sq_div
-  rw [← div_le_iff₀' (by positivity)]
-  linarith
+  rcases isEmpty_or_nonempty D with hD | hD
+  · simp [le_antisymm (by simpa using G.edgeExpansion_le_card) G.edgeExpansion_nonneg]
+  exact (div_le_iff₀' (mul_pos two_pos (pow_pos (Nat.cast_pos.2 Fintype.card_pos) 2))).1
+    (by linarith [G.secondEigenvalue_le_one_sub_edgeExpansion_sq_div])
 
 /-- **The hard half of Cheeger's inequality**
 [Hoory, Linial and Wigderson, Theorem 2.4][HooryLinialWigderson2006]

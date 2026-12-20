@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Basic
+import CslibFrontier.Foundations.Data.Finset.Variance
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -81,58 +82,13 @@ theorem neighbor_complete (v u : V) : (complete V).neighbor v u = u :=
 /-- The complete graph with self-loops has spectral expansion `0`: one step of its walk replaces a
 function by its expectation. -/
 theorem spectralExpansion_complete [Fintype V] :
-    (complete V).spectralExpansion = 0 := by
-  refine le_antisymm (spectralExpansion_le le_rfl fun f hf => ?_) (spectralExpansion_nonneg _)
-  have h (v : V) : (complete V).walk f v = 0 := by
-    rw [walk_apply]
-    exact hf
-  simp [h]
+    (complete V).spectralExpansion = 0 :=
+  le_antisymm (spectralExpansion_le le_rfl fun f hf => by simp [walk_apply, hf])
+    (spectralExpansion_nonneg _)
 
 /-! ### The trace bound -/
 
 variable [Fintype V] [Fintype D] [Nonempty D]
-
-open Classical in
-/-- Applying `expect_walk_sq_le_spectralExpansion_sq_mul` to the centered indicator
-`f u v = (if v = u then 1 else 0) - 1 / |V|` bounds the column sum of centered normalized edge
-counts by `λ(G)² (1 - 1 / |V|)`. -/
-private theorem sum_edgeCount_div_sub_sq_le_spectralExpansion_sq_mul (G : RotationMap V D)
-    (hV : 2 ≤ Fintype.card V) (u : V) :
-    ∑ v, ((G.edgeCount v u : ℝ) / Fintype.card D - 1 / Fintype.card V) ^ 2 ≤
-      G.spectralExpansion ^ 2 * (1 - 1 / Fintype.card V) := by
-  set N : ℝ := (Fintype.card V : ℝ) with hN
-  set d : ℝ := (Fintype.card D : ℝ) with hd
-  have hNpos : (0 : ℝ) < N := Nat.cast_pos.2 (by omega)
-  have hdpos : (0 : ℝ) < d := Nat.cast_pos.2 Fintype.card_pos
-  -- the test function `δ_u - 1 / N`, of expectation zero
-  set f : V → ℝ := fun v => (if v = u then 1 else 0) - 1 / N with hfdef
-  have hf_exp : 𝔼 v, f v = 0 := by
-    rw [Fintype.expect_eq_sum_div_card]
-    simp only [hfdef, sum_sub_distrib, sum_ite_eq', mem_univ, ite_true, sum_const, card_univ,
-      nsmul_eq_mul]
-    rw [← hN]
-    field_simp
-    ring
-  have hf_sq : ∑ v, f v ^ 2 = 1 - 1 / N := by
-    have h (v : V) : f v ^ 2 = (if v = u then 1 - 2 / N else 0) + 1 / N ^ 2 := by
-      simp only [hfdef]
-      split_ifs <;> ring
-    simp only [h, sum_add_distrib, sum_ite_eq', mem_univ, ite_true, sum_const, card_univ,
-      nsmul_eq_mul]
-    rw [← hN]
-    field_simp
-    ring
-  have hwalk (v : V) : G.walk f v = (G.edgeCount v u : ℝ) / d - 1 / N := by
-    rw [walk_apply, Fintype.expect_eq_sum_div_card]
-    simp only [hfdef, edgeCount, sum_sub_distrib, sum_boole, sum_const, card_univ,
-      nsmul_eq_mul]
-    rw [← hd]
-    field_simp
-  have h := expect_walk_sq_le_spectralExpansion_sq_mul (G := G) hf_exp
-  rw [Fintype.expect_eq_sum_div_card, Fintype.expect_eq_sum_div_card, hf_sq] at h
-  simp only [hwalk] at h
-  rw [← hN, div_le_iff₀ hNpos] at h
-  exact h.trans_eq (by field_simp)
 
 /-- **Trace bound.** A `D`-regular multigraph on `N ≥ 2` vertices has
 `(N - D) / (D (N - 1)) ≤ λ(G) ^ 2`. -/
@@ -140,39 +96,35 @@ theorem div_le_sq_spectralExpansion (G : RotationMap V D) (hV : 2 ≤ Fintype.ca
     ((Fintype.card V : ℝ) - Fintype.card D) / ((Fintype.card D : ℝ) * ((Fintype.card V : ℝ) - 1))
       ≤ G.spectralExpansion ^ 2 := by
   classical
+  have : Nonempty V := Fintype.card_pos_iff.1 (by omega)
   set N : ℝ := (Fintype.card V : ℝ) with hN
   set d : ℝ := (Fintype.card D : ℝ) with hd
   have hNpos : (0 : ℝ) < N := Nat.cast_pos.2 (by omega)
   have hdpos : (0 : ℝ) < d := Nat.cast_pos.2 Fintype.card_pos
-  set lam := G.spectralExpansion
-  -- the number of edges from `v` to `u`
-  set a : V → V → ℝ := fun v u => (G.edgeCount v u : ℝ) with hadef
-  have ha_sum (v : V) : ∑ u, a v u = d := by
-    simp only [hadef, ← Nat.cast_sum, G.sum_edgeCount, hd]
-  have hrow (v : V) : 1 / d - 1 / N ≤ ∑ u, (a v u / d - 1 / N) ^ 2 := by
-    calc 1 / d - 1 / N = ∑ u, (a v u / d ^ 2 - 2 * a v u / (d * N) + 1 / N ^ 2) := by
-          rw [sum_add_distrib, sum_sub_distrib, ← sum_div, ← sum_div, ← mul_sum, ha_sum,
-            sum_const, card_univ, nsmul_eq_mul, ← hN]
-          field_simp
-          ring
-      _ ≤ ∑ u, (a v u / d - 1 / N) ^ 2 := by
-          refine sum_le_sum fun u _ => ?_
-          have h1 : a v u / d ^ 2 ≤ a v u ^ 2 / d ^ 2 :=
-            div_le_div_of_nonneg_right
-              (by simp only [hadef]; exact_mod_cast Nat.le_self_pow two_ne_zero _) (by positivity)
-          linarith [show (a v u / d - 1 / N) ^ 2 =
-            a v u ^ 2 / d ^ 2 - 2 * a v u / (d * N) + 1 / N ^ 2 by ring]
-  have htot : (N - d) / d ≤ lam ^ 2 * (N - 1) := by
-    calc (N - d) / d = N * (1 / d - 1 / N) := by field_simp
-      _ = ∑ _v : V, (1 / d - 1 / N) := by simp only [sum_const, card_univ, nsmul_eq_mul, hN]
-      _ ≤ ∑ v, ∑ u, (a v u / d - 1 / N) ^ 2 := sum_le_sum fun v _ => hrow v
-      _ = ∑ u, ∑ v, (a v u / d - 1 / N) ^ 2 := sum_comm
-      _ ≤ ∑ _u : V, lam ^ 2 * (1 - 1 / N) :=
-          sum_le_sum fun u _ => G.sum_edgeCount_div_sub_sq_le_spectralExpansion_sq_mul hV u
-      _ = N * (lam ^ 2 * (1 - 1 / N)) := by simp only [sum_const, card_univ, nsmul_eq_mul, hN]
-      _ = lam ^ 2 * (N - 1) := by field_simp
-  rw [div_le_iff₀ (mul_pos hdpos (by rw [hN]; cast_linarith))]
-  rw [div_le_iff₀ hdpos] at htot
+  have hcol (u : V) : ∑ v, ((G.edgeCount v u : ℝ) / d - 1 / N) ^ 2 ≤
+      G.spectralExpansion ^ 2 * (1 - 1 / N) := by
+    let f : V → ℝ := fun v => (if v = u then 1 else 0) - 1 / N
+    have h := expect_walk_sq_le_spectralExpansion_sq_mul (G := G) (f := f) (by
+      simp [f, Fintype.expect_eq_sum_div_card, hN])
+    have hf_sq : ∑ v, f v ^ 2 = 1 - 1 / N := by
+      simpa [f, hN] using Fintype.sum_sq_boole_mem_sub_card_div_card ({u} : Finset V)
+    have hwalk (v : V) : G.walk f v = (G.edgeCount v u : ℝ) / d - 1 / N := by
+      simp [f, walk_apply, edgeCount, expect_sub_distrib, Fintype.expect_eq_sum_div_card, ← hd]
+    simp only [Fintype.expect_eq_sum_div_card, hf_sq, hwalk, ← hN, mul_div_assoc'] at h
+    exact (div_le_div_iff_of_pos_right hNpos).1 h
+  have hrow (v : V) : 1 / d - 1 / N ≤ ∑ u, ((G.edgeCount v u : ℝ) / d - 1 / N) ^ 2 := by
+    have h1 : d ≤ ∑ u, (G.edgeCount v u : ℝ) ^ 2 :=
+      (by rw [hd, ← G.sum_edgeCount v, Nat.cast_sum] : d = ∑ u, (G.edgeCount v u : ℝ)).trans_le
+        (sum_le_sum fun u _ => by exact_mod_cast Nat.le_self_pow two_ne_zero _)
+    simp only [sub_sq, div_pow, sum_add_distrib, sum_sub_distrib, ← sum_div, ← mul_sum,
+      ← sum_mul, ← Nat.cast_sum, G.sum_edgeCount, sum_const, card_univ, nsmul_eq_mul, ← hN, ← hd]
+    field_simp
+    nlinarith
+  have htot : 1 / d - 1 / N ≤ G.spectralExpansion ^ 2 * (1 - 1 / N) := le_of_mul_le_mul_left (by
+    simpa only [sum_const, card_univ, nsmul_eq_mul, ← hN] using (sum_le_sum fun v _ => hrow v).trans
+      (sum_comm.trans_le (sum_le_sum fun u _ => hcol u))) hNpos
+  rw [div_le_iff₀ (mul_pos hdpos (sub_pos.2 (Nat.one_lt_cast.2 (by omega))))]
+  field_simp at htot
   linarith
 
 /-- **Trace bound**, square-root form: a `D`-regular multigraph on `N ≥ 2` vertices has
@@ -187,9 +139,9 @@ theorem sqrt_le_spectralExpansion (G : RotationMap V D) (hV : 2 ≤ Fintype.card
 expansion. -/
 theorem spectralExpansion_pos (G : RotationMap V D) (hDV : Fintype.card D < Fintype.card V) :
     0 < G.spectralExpansion := by
-  have hD : 1 ≤ Fintype.card D := Fintype.card_pos
-  refine (Real.sqrt_pos.2
-    (div_pos (by cast_linarith) (mul_pos (by cast_linarith) (by cast_linarith)))).trans_le
+  have := Fintype.card_pos (α := D)
+  exact (Real.sqrt_pos.2 (div_pos (by cast_linarith)
+    (mul_pos (by cast_linarith) (by cast_linarith)))).trans_le
     (G.sqrt_le_spectralExpansion (by omega))
 
 /-- A `D`-regular multigraph on at least `2 D` vertices has `1 / √(2 D) ≤ λ(G)`. -/
@@ -197,15 +149,11 @@ theorem one_div_sqrt_two_mul_le_spectralExpansion (G : RotationMap V D)
     (hDV : 2 * Fintype.card D ≤ Fintype.card V) :
     1 / Real.sqrt (2 * Fintype.card D) ≤ G.spectralExpansion := by
   have hD : 1 ≤ Fintype.card D := Fintype.card_pos
-  refine le_trans ?_ (G.sqrt_le_spectralExpansion (by omega))
-  rw [one_div, ← Real.sqrt_inv]
-  apply Real.sqrt_le_sqrt
-  rw [inv_eq_one_div,
-    div_le_div_iff₀ (by positivity) (mul_pos (by cast_linarith) (by cast_linarith))]
-  calc (1 : ℝ) * (Fintype.card D * (Fintype.card V - 1))
-      = Fintype.card D * (Fintype.card V - 1) := one_mul _
-    _ ≤ Fintype.card D * (2 * (Fintype.card V - Fintype.card D)) := by gcongr; cast_linarith
-    _ = (Fintype.card V - Fintype.card D) * (2 * Fintype.card D) := by ring
+  refine (le_of_eq (by rw [one_div, ← Real.sqrt_inv, inv_eq_one_div])).trans
+    ((Real.sqrt_le_sqrt ?_).trans (G.sqrt_le_spectralExpansion (by omega)))
+  rw [div_le_div_iff₀ (by positivity) (mul_pos (by cast_linarith) (by cast_linarith))]
+  nlinarith [show (2 * Fintype.card D : ℝ) ≤ Fintype.card V by exact_mod_cast hDV,
+    show (1 : ℝ) ≤ Fintype.card D by exact_mod_cast hD]
 
 end RotationMap
 

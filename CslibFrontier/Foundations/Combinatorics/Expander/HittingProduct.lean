@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Hitting
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Variance
 
@@ -49,9 +48,8 @@ theorem expect_walk_sq_le_dens_add_spectralExpansion_sq {B : Finset V}
     𝔼 v, G.walk f v ^ 2 ≤
       ((dens B : ℝ) + G.spectralExpansion ^ 2) * 𝔼 v, f v ^ 2 := by
   have h := G.expect_walk_pow_sub_expect_sq_le 1 f
-  simp only [pow_one, Nat.mul_one] at h
-  have hw := G.expect_walk f
-  rw [← hw, Fintype.expect_sub_expect_sq, hw, Fintype.expect_sub_expect_sq] at h
+  rw [pow_one, Nat.mul_one, ← G.expect_walk f, Fintype.expect_sub_expect_sq, G.expect_walk f,
+    Fintype.expect_sub_expect_sq] at h
   nlinarith [Fintype.sq_expect_le_dens_mul_expect_sq_of_eq_zero hf,
     mul_nonneg (sq_nonneg G.spectralExpansion) (sq_nonneg (𝔼 v, f v))]
 
@@ -62,27 +60,16 @@ theorem expect_mask_walk_sq_le (B : Finset V) (f : V → ℝ) :
     𝔼 v, (if v ∈ B then G.walk f v else 0) ^ 2 ≤
       ((dens B : ℝ) + G.spectralExpansion ^ 2) * 𝔼 v, f v ^ 2 := by
   let g : V → ℝ := fun v => if v ∈ B then G.walk f v else 0
-  have hg : ∀ v ∉ B, g v = 0 := by intro v hv; simp [g, hv]
-  have heq : (𝔼 v, g v ^ 2) = 𝔼 v, g v * G.walk f v := by
-    apply expect_congr rfl
-    intro v _
-    by_cases hv : v ∈ B <;> simp [g, hv, pow_two]
-  have hc := expect_mul_sq_le_sq_mul_sq univ (G.walk g) f
-  rw [← G.expect_mul_walk_comm g f, ← heq] at hc
-  have hb := G.expect_walk_sq_le_dens_add_spectralExpansion_sq hg
-  have hn : 0 ≤ 𝔼 v, f v ^ 2 := expect_nonneg fun _ _ => sq_nonneg _
-  have hgn : 0 ≤ 𝔼 v, g v ^ 2 := expect_nonneg fun _ _ => sq_nonneg _
-  have hm := mul_le_mul_of_nonneg_right hb hn
-  change (𝔼 v, g v ^ 2) ≤ _
-  by_cases hz : (𝔼 v, g v ^ 2) = 0
-  · rw [hz]
-    positivity
-  · have hp : 0 < 𝔼 v, g v ^ 2 := lt_of_le_of_ne hgn (Ne.symm hz)
-    apply (mul_le_mul_iff_right₀ hp).mp
-    calc (𝔼 v, g v ^ 2) * (𝔼 v, g v ^ 2) ≤
-        ((dens B : ℝ) + G.spectralExpansion ^ 2) * (𝔼 v, g v ^ 2) * (𝔼 v, f v ^ 2) := by
-          simpa only [pow_two] using hc.trans hm
-      _ = _ := by ring
+  have heq : 𝔼 v, g v ^ 2 = 𝔼 v, G.walk g v * f v := by
+    rw [← G.expect_mul_walk_comm]
+    exact expect_congr rfl fun v _ => by by_cases hv : v ∈ B <;> simp [g, hv, sq]
+  have hc := heq ▸ expect_mul_sq_le_sq_mul_sq univ (G.walk g) f
+  have hb := G.expect_walk_sq_le_dens_add_spectralExpansion_sq (B := B) (f := g)
+    fun v hv => by simp [g, hv]
+  have hf0 : 0 ≤ 𝔼 v, f v ^ 2 := expect_nonneg fun _ _ => sq_nonneg _
+  change 𝔼 v, g v ^ 2 ≤ _
+  nlinarith [mul_le_mul_of_nonneg_right hb hf0,
+    mul_nonneg (by positivity : (0 : ℝ) ≤ (dens B : ℝ) + G.spectralExpansion ^ 2) hf0]
 
 /-- Propagate an input through the successive set masks. -/
 private noncomputable def maskedSteps : ℕ → (ℕ → Finset V) → (V → ℝ) → V → ℝ
@@ -101,12 +88,9 @@ private theorem expect_maskedSteps_sq_le (t : ℕ) (B : ℕ → Finset V)
   induction t generalizing B c f with
   | zero => simp [maskedSteps]
   | succ t ih =>
-    calc _ ≤ (∏ i ∈ range t, c (i + 1)) *
-        (𝔼 v, (if v ∈ B 0 then G.walk f v else 0) ^ 2) :=
-          ih _ _ (fun i => hc (i + 1)) (fun i => hstep (i + 1)) _
-      _ ≤ (∏ i ∈ range t, c (i + 1)) * (c 0 * (𝔼 v, f v ^ 2)) :=
-          mul_le_mul_of_nonneg_left (hstep 0 f) (prod_nonneg fun i _ => hc (i + 1))
-      _ = _ := by rw [prod_range_succ']; ring
+    refine (ih _ _ (fun i => hc (i + 1)) (fun i => hstep (i + 1)) _).trans
+      ((mul_le_mul_of_nonneg_left (hstep 0 f) (prod_nonneg fun i _ => hc (i + 1))).trans_eq ?_)
+    rw [prod_range_succ', mul_assoc]
 
 omit [Nonempty V] [Nonempty D] in
 private theorem expect_mul_walk_weightedWalk (t : ℕ) (B : ℕ → Finset V) (f : V → ℝ) :
@@ -116,16 +100,10 @@ private theorem expect_mul_walk_weightedWalk (t : ℕ) (B : ℕ → Finset V) (f
   induction t generalizing B f with
   | zero =>
     rw [G.expect_mul_walk_comm]
-    refine expect_congr rfl fun v _ => ?_
-    simp only [weightedWalk_zero, maskedSteps]
-    split_ifs <;> simp
+    exact expect_congr rfl fun v _ => by by_cases hv : v ∈ B 0 <;> simp [maskedSteps, hv]
   | succ t ih =>
-    change _ = 𝔼 v, G.maskedSteps (t + 1) (fun i => B (i + 1))
-      (fun v => if v ∈ B 0 then G.walk f v else 0) v
-    rw [G.expect_mul_walk_comm, ← ih]
-    refine expect_congr rfl fun v _ => ?_
-    simp only [weightedWalk_succ, Pi.mul_apply]
-    split_ifs <;> simp
+    rw [G.expect_mul_walk_comm, maskedSteps, ← ih]
+    exact expect_congr rfl fun v _ => by by_cases hv : v ∈ B 0 <;> simp [weightedWalk_succ, hv]
 
 omit [Nonempty D] in
 /-- Squared hitting bound from bounds for the individual masked walk steps. -/
@@ -141,28 +119,17 @@ theorem sq_dens_filter_forall_walkAt_mem_le_of_step_bounds (B : ℕ → Finset V
   have hprob : (dens {p : V × (Fin t → D) | ∀ i ≤ t, G.walkAt p i ∈ B i} : ℝ) =
       𝔼 v, G.maskedSteps t (fun i => B (i + 1)) f v := by
     rw [← Fintype.expect_boole]
-    have hprod := G.expect_weightedWalk t (fun i v => if v ∈ B i then (1 : ℝ) else 0)
-    have heq : (𝔼 p : V × (Fin t → D),
-        if ∀ i ≤ t, G.walkAt p i ∈ B i then (1 : ℝ) else 0) =
-        𝔼 v, G.weightedWalk t (fun i v => if v ∈ B i then (1 : ℝ) else 0) v := by
-      rw [hprod]
-      apply expect_congr rfl
-      intro p _
-      simp only [prod_ite_zero, prod_const_one, mem_range, Nat.lt_succ_iff]
-    rw [heq]
+    refine (expect_congr rfl fun _ _ => by
+      simp only [prod_ite_zero, prod_const_one, mem_range, Nat.lt_succ_iff]).trans
+      ((G.expect_weightedWalk t (fun i v => if v ∈ B i then (1 : ℝ) else 0)).symm.trans ?_)
     cases t with
     | zero => rfl
-    | succ t =>
-      simp only [weightedWalk_succ, Pi.mul_apply]
-      exact G.expect_mul_walk_weightedWalk t (fun i => B (i + 1)) f
+    | succ t => exact G.expect_mul_walk_weightedWalk t (fun i => B (i + 1)) f
   rw [hprob]
-  have hcs := expect_mul_sq_le_sq_mul_sq univ
-    (G.maskedSteps t (fun i => B (i + 1)) f) (fun _ => (1 : ℝ))
-  simp only [mul_one, one_pow, Fintype.expect_const] at hcs
-  have hb := G.expect_maskedSteps_sq_le t (fun i => B (i + 1)) c hc hstep f
-  have hf : (𝔼 v, f v ^ 2) = (dens (B 0) : ℝ) := Fintype.expect_boole_mem_sq _
-  rw [hf] at hb
-  exact hcs.trans (hb.trans_eq (mul_comm _ _))
+  refine le_trans ?_ ((G.expect_maskedSteps_sq_le t (fun i => B (i + 1)) c hc hstep f).trans_eq
+    (by rw [Fintype.expect_boole_mem_sq, mul_comm]))
+  simpa only [mul_one, one_pow, Fintype.expect_const] using
+    expect_mul_sq_le_sq_mul_sq univ (G.maskedSteps t (fun i => B (i + 1)) f) (fun _ => (1 : ℝ))
 
 /-- The squared varying-density hitting bound; `t` counts edges, hence `t + 1` vertices. -/
 theorem sq_dens_filter_forall_walkAt_mem_le_product (B : ℕ → Finset V) (t : ℕ) :
@@ -177,11 +144,9 @@ theorem dens_filter_forall_walkAt_mem_le_product (B : ℕ → Finset V) (t : ℕ
     (dens {p : V × (Fin t → D) | ∀ i ≤ t, G.walkAt p i ∈ B i} : ℝ) ≤
       Real.sqrt (dens (B 0) : ℝ) *
         ∏ i ∈ range t, Real.sqrt ((dens (B (i + 1)) : ℝ) + G.spectralExpansion ^ 2) := by
-  apply (abs_le_of_sq_le_sq' ?_ (by positivity)).2
-  rw [mul_pow, Real.sq_sqrt (by positivity), ← prod_pow]
-  have hs (i : ℕ) : (Real.sqrt ((dens (B (i + 1)) : ℝ) + G.spectralExpansion ^ 2)) ^ 2 =
-      (dens (B (i + 1)) : ℝ) + G.spectralExpansion ^ 2 := Real.sq_sqrt (by positivity)
-  simp only [hs]
+  refine (abs_le_of_sq_le_sq' ?_ (by positivity)).2
+  rw [mul_pow, Real.sq_sqrt (by positivity), ← prod_pow,
+    prod_congr rfl fun _ _ => Real.sq_sqrt (by positivity)]
   exact G.sq_dens_filter_forall_walkAt_mem_le_product B t
 
 /-- Transport of equation (8.24) to an upper bound on the normalized spectral parameter. -/
@@ -201,7 +166,7 @@ theorem dens_filter_forall_walkAt_mem_le_sqrt_pow (B : Finset V) (t : ℕ)
       Real.sqrt ((dens B : ℝ) + η ^ 2) ^ (t + 1) := by
   refine (G.dens_filter_forall_walkAt_mem_le_product_of_spectralExpansion_le
     (fun _ => B) t hη).trans ?_
-  rw [prod_const, card_range, pow_succ' (Real.sqrt ((dens B : ℝ) + η ^ 2)) t]
+  rw [prod_const, card_range, pow_succ' (Real.sqrt _)]
   gcongr
   exact le_add_of_nonneg_right (sq_nonneg η)
 
@@ -212,8 +177,6 @@ theorem dens_filter_forall_walkAt_mem_le_rpow_of_spectralExpansion_le
     (dens {p : V × (Fin t → D) | ∀ i ≤ t, G.walkAt p i ∈ B} : ℝ) ≤
       ((dens B : ℝ) + (lambda / d) ^ 2) ^ (((t + 1 : ℕ) : ℝ) / 2) := by
   refine (G.dens_filter_forall_walkAt_mem_le_sqrt_pow B t h).trans_eq ?_
-  rw [Real.sqrt_eq_rpow, ← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]
-  congr 1
-  ring
+  rw [Real.sqrt_eq_rpow, ← Real.rpow_natCast, ← Real.rpow_mul (by positivity), one_div_mul_eq_div]
 
 end Cslib.RotationMap

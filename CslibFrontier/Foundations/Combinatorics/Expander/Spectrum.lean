@@ -110,24 +110,20 @@ private theorem card_mul_expect_mul (x y : EuclideanSpace ℝ V) :
 
 /-- The walk operator does not increase the Euclidean norm. -/
 theorem norm_walkEuclidean_le (x : EuclideanSpace ℝ V) : ‖G.walkEuclidean x‖ ≤ ‖x‖ := by
-  rw [← WithLp.toLp_ofLp 2 x, walkEuclidean_toLp]
-  have h := mul_le_mul_of_nonneg_left (G.expect_walk_sq_le x.ofLp)
-    (Nat.cast_nonneg (α := ℝ) (Fintype.card V))
-  rw [card_mul_expect_sq, card_mul_expect_sq] at h
-  exact (pow_le_pow_iff_left₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).1 h
+  refine (pow_le_pow_iff_left₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).1 ?_
+  rw [← WithLp.toLp_ofLp 2 x, walkEuclidean_toLp, ← card_mul_expect_sq, ← card_mul_expect_sq]
+  exact mul_le_mul_of_nonneg_left (G.expect_walk_sq_le x.ofLp) (Nat.cast_nonneg _)
 
 /-- The walk operator on `EuclideanSpace ℝ V` is symmetric. -/
 theorem isSymmetric_walkEuclidean : G.walkEuclidean.IsSymmetric := fun x y ↦ by
-  rw [← card_mul_expect_mul, ← card_mul_expect_mul, ofLp_walkEuclidean, ofLp_walkEuclidean,
-    G.expect_mul_walk_comm]
+  simp only [← card_mul_expect_mul, ofLp_walkEuclidean, G.expect_mul_walk_comm]
 
 /-- The walk operator preserves `orthogonalSubmodule V`. -/
 theorem walkEuclidean_mem_orthogonalSubmodule {x : EuclideanSpace ℝ V}
     (hx : x ∈ orthogonalSubmodule V) :
     G.walkEuclidean x ∈ orthogonalSubmodule V := by
   rw [← WithLp.toLp_ofLp 2 (G.walkEuclidean x), ofLp_walkEuclidean, mem_orthogonalSubmodule_iff]
-  exact G.expect_walk_eq_zero
-    ((mem_orthogonalSubmodule_iff x.ofLp).1 (by rwa [WithLp.toLp_ofLp]))
+  exact G.expect_walk_eq_zero ((mem_orthogonalSubmodule_iff x.ofLp).1 (by rwa [WithLp.toLp_ofLp]))
 
 /-- The restriction of `G.walkEuclidean` to the subspace `orthogonalSubmodule V` of functions of
 expectation zero. -/
@@ -150,7 +146,7 @@ theorem spectralExpansion_eq_norm_orthogonalWalk :
     G.spectralExpansion = ‖G.orthogonalWalk.toContinuousLinearMap‖ :=
   le_antisymm
     (ContinuousLinearMap.opNorm_le_bound _ (norm_nonneg G.orthogonalWalk.toContinuousLinearMap)
-      (ContinuousLinearMap.le_opNorm G.orthogonalWalk.toContinuousLinearMap))
+      (ContinuousLinearMap.le_opNorm _))
     (ContinuousLinearMap.opNorm_le_bound _ G.spectralExpansion_nonneg
       (ContinuousLinearMap.le_opNorm _))
 
@@ -172,9 +168,7 @@ private theorem norm_apply_sq_eq_sum_eigenvalues (u : E) :
       ∑ i : Fin n, hT.eigenvalues hn i ^ 2 * (hT.eigenvectorBasis hn).repr u i ^ 2 := by
   rw [norm_sq_eq_sum_eigenvectorBasis_repr hT hn (T u)]
   refine sum_congr rfl fun i _ ↦ ?_
-  have h := hT.eigenvectorBasis_apply_self_apply hn u i
-  simp only [RCLike.ofReal_real_eq_id, id_eq] at h
-  rw [h, mul_pow]
+  simp only [hT.eigenvectorBasis_apply_self_apply hn u i, RCLike.ofReal_real_eq_id, id_eq, mul_pow]
 
 /-- In the eigenvector basis of a symmetric operator, the quadratic form `⟪u, T u⟫` is the sum of
 squared coordinates weighted by the eigenvalues. -/
@@ -185,16 +179,35 @@ private theorem inner_self_eq_sum_eigenvalues (u : E) :
 
 end SpectralDecomposition
 
-/-- A nonzero eigenfunction `G.walk f = μ • f` has a positive second moment, and its Rayleigh
-quotient is `μ`: `𝔼 v, f v * G.walk f v = μ * 𝔼 v, f v ^ 2`. -/
-private theorem expect_sq_pos_and_expect_mul_walk_eq {f : V → ℝ} {μ : ℝ} (hf : f ≠ 0)
-    (hwalk : G.walk f = μ • f) :
-    0 < 𝔼 v, f v ^ 2 ∧ 𝔼 v, f v * G.walk f v = μ * 𝔼 v, f v ^ 2 := by
-  refine ⟨Fintype.expect_sq_pos hf, ?_⟩
-  rw [hwalk, mul_expect]
-  exact expect_congr rfl fun v _ ↦ by
-    simp only [Pi.smul_apply, smul_eq_mul]
-    ring
+omit [Fintype V] in
+/-- On a nonempty vertex set, the constant-one vector in `EuclideanSpace ℝ V` is nonzero. -/
+private theorem oneVec_ne_zero [Nonempty V] :
+    (WithLp.toLp 2 (fun _ : V ↦ (1 : ℝ)) : EuclideanSpace ℝ V) ≠ 0 := fun h ↦
+  let ⟨v₀⟩ := (inferInstance : Nonempty V)
+  one_ne_zero (congrFun (congrArg WithLp.ofLp h) v₀)
+
+omit [Fintype V] in
+/-- On positive degree, `G.walkEuclidean` fixes the constant-one vector. -/
+private theorem walkEuclidean_oneVec [Nonempty D] :
+    G.walkEuclidean (WithLp.toLp 2 (fun _ : V ↦ (1 : ℝ))) = WithLp.toLp 2 (fun _ ↦ 1) :=
+  WithLp.ofLp_injective 2 (G.walk_const 1)
+
+/-- On a nonempty vertex set, `orthogonalSubmodule V` has codimension `1`. -/
+private theorem finrank_orthogonalSubmodule [Nonempty V] :
+    Module.finrank ℝ (orthogonalSubmodule V) + 1 = Fintype.card V := by
+  have h := (ℝ ∙ (WithLp.toLp 2 (fun _ : V ↦ (1 : ℝ)) :
+    EuclideanSpace ℝ V)).finrank_add_finrank_orthogonal
+  rw [finrank_span_singleton (oneVec_ne_zero (V := V)), finrank_euclideanSpace, add_comm] at h
+  rwa [orthogonalSubmodule]
+
+/-- Equivalence between a Euclidean quadratic-form bound `⟪f, walk f⟫ ≤ μ ‖f‖ ^ 2` and uniform
+expectations. -/
+private theorem expect_mul_walk_le_iff [Nonempty V] {f : V → ℝ} {μ : ℝ} :
+    𝔼 v, f v * G.walk f v ≤ μ * 𝔼 v, f v ^ 2 ↔
+      ⟪WithLp.toLp 2 f, G.walkEuclidean (WithLp.toLp 2 f)⟫ ≤
+        μ * ‖(WithLp.toLp 2 f : EuclideanSpace ℝ V)‖ ^ 2 := by
+  rw [← card_mul_expect_mul, ← card_mul_expect_sq, ofLp_walkEuclidean, mul_left_comm]
+  exact (mul_le_mul_iff_right₀ (Nat.cast_pos.2 Fintype.card_pos)).symm
 
 section OrthogonalSpectrum
 
@@ -205,116 +218,74 @@ positive second moment, and Rayleigh quotient equal to its eigenvalue. -/
 private theorem exists_orthogonalWalk_eigenfunction (i : Fin n) :
     ∃ f : V → ℝ, 𝔼 v, f v = 0 ∧ 0 < 𝔼 v, f v ^ 2 ∧
       𝔼 v, f v * G.walk f v = G.isSymmetric_orthogonalWalk.eigenvalues hn i * 𝔼 v, f v ^ 2 := by
-  set u := G.isSymmetric_orthogonalWalk.eigenvectorBasis hn i
-  set f : V → ℝ := u.val.ofLp
-  have hu_ne : u ≠ 0 := (G.isSymmetric_orthogonalWalk.eigenvectorBasis hn).toBasis.ne_zero i
+  set f : V → ℝ := (G.isSymmetric_orthogonalWalk.eigenvectorBasis hn i).val.ofLp
   have hwalk : G.walk f = G.isSymmetric_orthogonalWalk.eigenvalues hn i • f :=
     congrArg (fun w : orthogonalSubmodule V ↦ w.val.ofLp)
       (G.isSymmetric_orthogonalWalk.apply_eigenvectorBasis hn i)
-  exact ⟨f, (mem_orthogonalSubmodule_iff f).1 (by simp [f]),
-    G.expect_sq_pos_and_expect_mul_walk_eq
-      (fun h ↦ hu_ne (Subtype.ext (WithLp.ofLp_injective 2 h))) hwalk⟩
+  refine ⟨f, (mem_orthogonalSubmodule_iff f).1 (by simp [f]), Fintype.expect_sq_pos fun h ↦
+    (G.isSymmetric_orthogonalWalk.eigenvectorBasis hn).toBasis.ne_zero i
+      (Subtype.ext (WithLp.ofLp_injective 2 h)), ?_⟩
+  rw [hwalk, mul_expect]
+  exact expect_congr rfl fun v _ ↦ by rw [Pi.smul_apply, smul_eq_mul, mul_left_comm, sq]
 
 /-- Every eigenvalue of `G.orthogonalWalk` has absolute value at most `λ(G)`. -/
 theorem abs_orthogonalWalk_eigenvalues_le (i : Fin n) :
     |G.isSymmetric_orthogonalWalk.eigenvalues hn i| ≤ G.spectralExpansion := by
   obtain ⟨f, hf, hpos, hmul⟩ := G.exists_orthogonalWalk_eigenfunction hn i
-  have habs := G.abs_expect_mul_walk_le hf
-  rw [hmul, abs_mul, abs_of_pos hpos] at habs
-  exact le_of_mul_le_mul_right habs hpos
+  exact le_of_mul_le_mul_right
+    (by simpa only [hmul, abs_mul, abs_of_pos hpos] using G.abs_expect_mul_walk_le hf) hpos
 
 /-- Every eigenvalue of `G.orthogonalWalk` is at most `λ₂(G)`. -/
 theorem orthogonalWalk_eigenvalues_le_secondEigenvalue (i : Fin n) :
     G.isSymmetric_orthogonalWalk.eigenvalues hn i ≤ G.secondEigenvalue := by
   obtain ⟨f, hf, hpos, hmul⟩ := G.exists_orthogonalWalk_eigenfunction hn i
-  have hle := G.expect_mul_walk_le_secondEigenvalue_mul hf
-  rw [hmul] at hle
-  exact le_of_mul_le_mul_right hle hpos
+  exact le_of_mul_le_mul_right (hmul ▸ G.expect_mul_walk_le_secondEigenvalue_mul hf) hpos
 
 /-- The spectral expansion `λ(G)` is the supremum of the absolute values of the eigenvalues of
 `G.orthogonalWalk`. -/
 theorem spectralExpansion_eq_ciSup_abs_eigenvalues :
     G.spectralExpansion = ⨆ i : Fin n, |G.isSymmetric_orthogonalWalk.eigenvalues hn i| := by
-  set c := ⨆ i : Fin n, |G.isSymmetric_orthogonalWalk.eigenvalues hn i|
-  have hc : 0 ≤ c := Real.iSup_nonneg fun _ ↦ abs_nonneg _
-  refine le_antisymm ?_
+  refine le_antisymm (G.spectralExpansion_eq_norm_orthogonalWalk ▸
+    ContinuousLinearMap.opNorm_le_bound _ (Real.iSup_nonneg fun _ ↦ abs_nonneg _) fun u ↦
+      (pow_le_pow_iff_left₀ (norm_nonneg _) (mul_nonneg (Real.iSup_nonneg fun _ ↦ abs_nonneg _)
+        (norm_nonneg _)) two_ne_zero).1 ?_)
     (Real.iSup_le (G.abs_orthogonalWalk_eigenvalues_le hn) G.spectralExpansion_nonneg)
-  refine G.spectralExpansion_le hc fun f hf ↦ ?_
-  let u : orthogonalSubmodule V := ⟨WithLp.toLp 2 f, (mem_orthogonalSubmodule_iff f).2 hf⟩
-  have hle : ‖G.orthogonalWalk u‖ ^ 2 ≤ c ^ 2 * ‖u‖ ^ 2 := by
-    rw [norm_apply_sq_eq_sum_eigenvalues G.isSymmetric_orthogonalWalk hn u,
-      norm_sq_eq_sum_eigenvectorBasis_repr G.isSymmetric_orthogonalWalk hn u, mul_sum]
-    refine sum_le_sum fun i _ ↦ ?_
-    have hi : |G.isSymmetric_orthogonalWalk.eigenvalues hn i| ≤ c :=
-      le_ciSup (f := fun j : Fin n ↦ |G.isSymmetric_orthogonalWalk.eigenvalues hn j|)
-        (Finite.bddAbove_range _) i
-    have hi2 : G.isSymmetric_orthogonalWalk.eigenvalues hn i ^ 2 ≤ c ^ 2 := by
-      rw [← sq_abs]
-      exact pow_le_pow_left₀ (abs_nonneg _) hi 2
-    exact mul_le_mul_of_nonneg_right hi2 (sq_nonneg _)
-  change ‖WithLp.toLp 2 (G.walk f)‖ ^ 2 ≤ c ^ 2 * ‖WithLp.toLp 2 f‖ ^ 2 at hle
-  rw [← card_mul_expect_sq (G.walk f), ← card_mul_expect_sq f, mul_left_comm] at hle
-  rcases (Fintype.card V).eq_zero_or_pos with hV | hV
-  · have : IsEmpty V := Fintype.card_eq_zero_iff.1 hV
-    simp
-  · exact le_of_mul_le_mul_left hle (Nat.cast_pos.2 hV)
+  rw [LinearMap.coe_toContinuousLinearMap', mul_pow,
+    norm_apply_sq_eq_sum_eigenvalues G.isSymmetric_orthogonalWalk hn u,
+    norm_sq_eq_sum_eigenvectorBasis_repr G.isSymmetric_orthogonalWalk hn u, mul_sum]
+  exact sum_le_sum fun i _ ↦ mul_le_mul_of_nonneg_right
+    (sq_abs (G.isSymmetric_orthogonalWalk.eigenvalues hn i) ▸ pow_le_pow_left₀ (abs_nonneg _)
+      (le_ciSup (f := fun j : Fin n ↦ |G.isSymmetric_orthogonalWalk.eigenvalues hn j|)
+        (Finite.bddAbove_range _) i) 2) (sq_nonneg _)
 
 /-- When `orthogonalSubmodule V` has positive dimension `n`, the second eigenvalue `λ₂(G)` is the
 largest eigenvalue of `G.orthogonalWalk`. -/
 theorem secondEigenvalue_eq_orthogonalWalk_eigenvalues_zero (h0 : 0 < n) :
     G.secondEigenvalue = G.isSymmetric_orthogonalWalk.eigenvalues hn ⟨0, h0⟩ := by
-  have : Nontrivial (orthogonalSubmodule V) :=
-    Module.nontrivial_of_finrank_pos (hn ▸ h0)
-  have : Nontrivial V := by
-    by_contra hV
-    rw [not_nontrivial_iff_subsingleton] at hV
-    have hsub : Subsingleton (orthogonalSubmodule V) := by
-      refine ⟨fun ⟨x, hx⟩ ⟨y, hy⟩ ↦ Subtype.ext (WithLp.ofLp_injective 2 (funext fun v ↦ ?_))⟩
-      have hx0 := (mem_orthogonalSubmodule_iff x.ofLp).1 (by simpa using hx)
-      have hy0 := (mem_orthogonalSubmodule_iff y.ofLp).1 (by simpa using hy)
-      have : Nonempty V := ⟨v⟩
-      have hconst (g : V → ℝ) : g v = 𝔼 w, g w := by
-        calc g v = 𝔼 _w : V, g v := (Fintype.expect_const _).symm
-          _ = 𝔼 w, g w := expect_congr rfl fun w _ ↦ congrArg g (Subsingleton.elim v w)
-      rw [hconst x.ofLp, hconst y.ofLp, hx0, hy0]
-    exact not_subsingleton (orthogonalSubmodule V) hsub
-  refine le_antisymm ?_ (G.orthogonalWalk_eigenvalues_le_secondEigenvalue hn ⟨0, h0⟩)
-  refine G.secondEigenvalue_le_iff.2 fun f hf ↦ ?_
+  have : Nonempty V := Fintype.card_pos_iff.1
+    (by linarith [Submodule.finrank_le (orthogonalSubmodule V),
+      finrank_euclideanSpace (𝕜 := ℝ) (ι := V)])
+  have : Nontrivial V := Fintype.one_lt_card_iff_nontrivial.1
+    (by linarith [finrank_orthogonalSubmodule (V := V)])
+  refine le_antisymm (G.secondEigenvalue_le_iff.2 fun f hf ↦ G.expect_mul_walk_le_iff.2 ?_)
+    (G.orthogonalWalk_eigenvalues_le_secondEigenvalue hn ⟨0, h0⟩)
   let u : orthogonalSubmodule V := ⟨WithLp.toLp 2 f, (mem_orthogonalSubmodule_iff f).2 hf⟩
-  have hle : ⟪u, G.orthogonalWalk u⟫ ≤
-      G.isSymmetric_orthogonalWalk.eigenvalues hn ⟨0, h0⟩ * ‖u‖ ^ 2 := by
-    rw [inner_self_eq_sum_eigenvalues G.isSymmetric_orthogonalWalk hn u,
-      norm_sq_eq_sum_eigenvectorBasis_repr G.isSymmetric_orthogonalWalk hn u, mul_sum]
-    refine sum_le_sum fun i _ ↦ mul_le_mul_of_nonneg_right
-      (G.isSymmetric_orthogonalWalk.eigenvalues_antitone hn
-        (show (⟨0, h0⟩ : Fin n) ≤ i from Nat.zero_le i.val))
-      (sq_nonneg _)
-  change ⟪WithLp.toLp 2 f, WithLp.toLp 2 (G.walk f)⟫ ≤ _ * ‖WithLp.toLp 2 f‖ ^ 2 at hle
-  rw [← card_mul_expect_mul (WithLp.toLp 2 f) (WithLp.toLp 2 (G.walk f)),
-    ← card_mul_expect_sq f, mul_left_comm] at hle
-  exact le_of_mul_le_mul_left hle (Nat.cast_pos.2 Fintype.card_pos)
+  change ⟪u, G.orthogonalWalk u⟫ ≤ _ * ‖u‖ ^ 2
+  rw [inner_self_eq_sum_eigenvalues G.isSymmetric_orthogonalWalk hn u,
+    norm_sq_eq_sum_eigenvectorBasis_repr G.isSymmetric_orthogonalWalk hn u, mul_sum]
+  exact sum_le_sum fun i _ ↦ mul_le_mul_of_nonneg_right
+    (G.isSymmetric_orthogonalWalk.eigenvalues_antitone hn (Nat.zero_le i.val)) (sq_nonneg _)
 
 /-- On at least two vertices, the second eigenvalue `λ₂(G)` is the supremum of the eigenvalues of
 `G.orthogonalWalk`. -/
 theorem secondEigenvalue_eq_ciSup_eigenvalues [Nontrivial V] :
     G.secondEigenvalue = ⨆ i : Fin n, G.isSymmetric_orthogonalWalk.eigenvalues hn i := by
-  have hnt : Nontrivial (orthogonalSubmodule V) := by
-    classical
-    obtain ⟨a, b, hab⟩ := exists_pair_ne V
-    let f : V → ℝ := Pi.single a 1 - Pi.single b 1
-    have hf : 𝔼 v, f v = 0 := by
-      simp [f, expect_sub_distrib, Fintype.expect_eq_sum_div_card]
-    refine ⟨⟨WithLp.toLp 2 f, (mem_orthogonalSubmodule_iff f).2 hf⟩, 0, fun h ↦ ?_⟩
-    have h0 : f a = 0 := congrFun (congrArg WithLp.ofLp (congrArg Subtype.val h)) a
-    simp [f, hab] at h0
-  have h0 : 0 < n := hn ▸ Module.finrank_pos
+  have h0 : 0 < n := by
+    linarith [finrank_orthogonalSubmodule (V := V), Fintype.one_lt_card (α := V)]
   have : Nonempty (Fin n) := ⟨⟨0, h0⟩⟩
   rw [G.secondEigenvalue_eq_orthogonalWalk_eigenvalues_zero hn h0]
-  refine le_antisymm
-    (le_ciSup (f := G.isSymmetric_orthogonalWalk.eigenvalues hn) (Finite.bddAbove_range _) ⟨0, h0⟩)
-    (ciSup_le fun i ↦ ?_)
-  exact G.isSymmetric_orthogonalWalk.eigenvalues_antitone hn
-    (show (⟨0, h0⟩ : Fin n) ≤ i from Nat.zero_le i.val)
+  exact le_antisymm (le_ciSup (Finite.bddAbove_range _) (⟨0, h0⟩ : Fin n))
+    (ciSup_le fun i ↦ G.isSymmetric_orthogonalWalk.eigenvalues_antitone hn (Nat.zero_le i.val))
 
 end OrthogonalSpectrum
 
@@ -325,167 +296,81 @@ variable {m : ℕ} (hm : Module.finrank ℝ (EuclideanSpace ℝ V) = m)
 /-- Every eigenvalue of `G.walkEuclidean` on `EuclideanSpace ℝ V` has absolute value at most `1`. -/
 theorem abs_walkEuclidean_eigenvalues_le_one (i : Fin m) :
     |G.isSymmetric_walkEuclidean.eigenvalues hm i| ≤ 1 := by
-  set u := G.isSymmetric_walkEuclidean.eigenvectorBasis hm i
-  set f : V → ℝ := u.ofLp
-  have hu_ne : u ≠ 0 := (G.isSymmetric_walkEuclidean.eigenvectorBasis hm).toBasis.ne_zero i
-  obtain ⟨hpos, hmul⟩ := G.expect_sq_pos_and_expect_mul_walk_eq (f := f)
-    (μ := G.isSymmetric_walkEuclidean.eigenvalues hm i) (fun h ↦ hu_ne (WithLp.ofLp_injective 2 h))
-    (congrArg WithLp.ofLp (G.isSymmetric_walkEuclidean.apply_eigenvectorBasis hm i))
-  have habs := G.abs_expect_mul_walk_le_expect_sq f
-  rw [hmul, abs_mul, abs_of_pos hpos] at habs
-  exact le_of_mul_le_mul_right (by linarith) hpos
+  have h := G.norm_walkEuclidean_le (G.isSymmetric_walkEuclidean.eigenvectorBasis hm i)
+  rwa [G.isSymmetric_walkEuclidean.apply_eigenvectorBasis, norm_smul, Real.norm_eq_abs,
+    (G.isSymmetric_walkEuclidean.eigenvectorBasis hm).orthonormal.1, mul_one] at h
 
 /-- On a nonempty vertex set and positive degree, the largest eigenvalue of `G.walkEuclidean` is
 `1`. -/
 theorem walkEuclidean_eigenvalues_zero [Nonempty D] (hm0 : 0 < m) :
     G.isSymmetric_walkEuclidean.eigenvalues hm ⟨0, hm0⟩ = 1 := by
   refine le_antisymm (le_of_abs_le (G.abs_walkEuclidean_eigenvalues_le_one hm ⟨0, hm0⟩)) ?_
-  have : Nontrivial (EuclideanSpace ℝ V) := Module.nontrivial_of_finrank_pos (hm ▸ hm0)
-  have : Nonempty V := by
-    by_contra hV
-    rw [not_nonempty_iff] at hV
-    exact not_subsingleton (EuclideanSpace ℝ V) inferInstance
-  let oneVec : EuclideanSpace ℝ V := WithLp.toLp 2 (fun _ ↦ 1)
-  have hone_ne : oneVec ≠ 0 := fun h ↦ by
-    obtain ⟨v₀⟩ := ‹Nonempty V›
-    simpa [oneVec] using congrFun (congrArg WithLp.ofLp h) v₀
-  have heig : Module.End.HasEigenvalue G.walkEuclidean 1 := by
-    refine Module.End.hasEigenvalue_of_hasEigenvector ⟨?_, hone_ne⟩
-    rw [Module.End.mem_eigenspace_iff, one_smul]
-    exact WithLp.ofLp_injective 2 (G.walk_const 1)
-  obtain ⟨i, hi⟩ := G.isSymmetric_walkEuclidean.exists_eigenvalues_eq hm heig
-  calc (1 : ℝ) = G.isSymmetric_walkEuclidean.eigenvalues hm i := hi.symm
-    _ ≤ G.isSymmetric_walkEuclidean.eigenvalues hm ⟨0, hm0⟩ :=
-      G.isSymmetric_walkEuclidean.eigenvalues_antitone hm
-        (show (⟨0, hm0⟩ : Fin m) ≤ i from Nat.zero_le i.val)
-
-/-- Any nonzero `u : EuclideanSpace ℝ V` with `𝔼 v, u.ofLp v = 0` and
-`μ * ‖u‖ ^ 2 ≤ ⟪u, G.walkEuclidean u⟫` satisfies `μ ≤ G.secondEigenvalue`. -/
-private theorem le_secondEigenvalue_of_mul_norm_sq_le_inner [Nonempty V]
-    {u : EuclideanSpace ℝ V} (hu_ne : u ≠ 0) (hu_exp : 𝔼 v, u.ofLp v = 0) {μ : ℝ}
-    (hu_quad : μ * ‖u‖ ^ 2 ≤ ⟪u, G.walkEuclidean u⟫) :
-    μ ≤ G.secondEigenvalue := by
-  have hpos : 0 < 𝔼 v, u.ofLp v ^ 2 :=
-    Fintype.expect_sq_pos fun h : u.ofLp = 0 ↦ hu_ne (WithLp.ofLp_injective 2 h)
-  rw [← card_mul_expect_mul u (G.walkEuclidean u), ← card_mul_expect_sq u.ofLp,
-    ofLp_walkEuclidean, mul_left_comm] at hu_quad
-  exact le_of_mul_le_mul_right
-    ((le_of_mul_le_mul_left hu_quad (Nat.cast_pos.2 Fintype.card_pos)).trans
-      (G.expect_mul_walk_le_secondEigenvalue_mul hu_exp)) hpos
-
-/-- When `eigenvalues hm ⟨1, hm1⟩ < 1`, the top eigenvector of `G.walkEuclidean` spans the constant
-functions, so every `x : EuclideanSpace ℝ V` of mean zero has `0`-th coordinate `0` in the
-eigenvector basis. -/
-private theorem walkEuclidean_eigenvectorBasis_repr_zero_eq_zero [Nonempty V] [Nonempty D]
-    (hm1 : 1 < m) (hlt : G.isSymmetric_walkEuclidean.eigenvalues hm ⟨1, hm1⟩ < 1)
-    {x : EuclideanSpace ℝ V} (hf : 𝔼 v, x.ofLp v = 0) :
-    (G.isSymmetric_walkEuclidean.eigenvectorBasis hm).repr x ⟨0, by omega⟩ = 0 := by
-  let i₀ : Fin m := ⟨0, by omega⟩
-  let i₁ : Fin m := ⟨1, hm1⟩
-  let oneVec : EuclideanSpace ℝ V := WithLp.toLp 2 (fun _ ↦ 1)
-  have hone_walk : G.walkEuclidean oneVec = oneVec :=
-    WithLp.ofLp_injective 2 (G.walk_const 1)
-  have hone_repr (i : Fin m) (hi : i ≠ i₀) :
-      (G.isSymmetric_walkEuclidean.eigenvectorBasis hm).repr oneVec i = 0 := by
-    have hhi : i₁ ≤ i := Nat.one_le_iff_ne_zero.2 (Fin.val_ne_of_ne hi)
-    have hμi : G.isSymmetric_walkEuclidean.eigenvalues hm i < 1 :=
-      (G.isSymmetric_walkEuclidean.eigenvalues_antitone hm hhi).trans_lt hlt
-    have heq := G.isSymmetric_walkEuclidean.eigenvectorBasis_apply_self_apply hm oneVec i
-    simp only [hone_walk, RCLike.ofReal_real_eq_id, id_eq] at heq
-    nlinarith
-  have hone_ne : oneVec ≠ 0 := fun h ↦ by
-    obtain ⟨v₀⟩ := (inferInstance : Nonempty V)
-    simpa [oneVec] using congrFun (congrArg WithLp.ofLp h) v₀
-  have hone_i₀ : (G.isSymmetric_walkEuclidean.eigenvectorBasis hm).repr oneVec i₀ ≠ 0 :=
-    fun h0 ↦ hone_ne <| (G.isSymmetric_walkEuclidean.eigenvectorBasis hm).repr.injective <| by
-      ext i
-      rcases eq_or_ne i i₀ with rfl | hi
-      · simp [h0]
-      · simp [hone_repr i hi]
-  have hx_orth : ⟪oneVec, x⟫ = 0 := by
-    rw [← card_mul_expect_mul]
-    simp [oneVec, hf]
-  rw [← (G.isSymmetric_walkEuclidean.eigenvectorBasis hm).repr.inner_map_map oneVec x,
-    EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct,
-    Fintype.sum_eq_single i₀] at hx_orth
-  · exact (mul_eq_zero.1 hx_orth).resolve_right hone_i₀
-  · intro i hi
-    change (G.isSymmetric_walkEuclidean.eigenvectorBasis hm).repr x i *
-      (G.isSymmetric_walkEuclidean.eigenvectorBasis hm).repr oneVec i = 0
-    rw [hone_repr i hi, mul_zero]
+  have : Nonempty V := Fintype.card_pos_iff.1 (by rwa [← finrank_euclideanSpace (𝕜 := ℝ), hm])
+  obtain ⟨i, hi⟩ := G.isSymmetric_walkEuclidean.exists_eigenvalues_eq hm
+    (Module.End.hasEigenvalue_of_hasEigenvector (μ := 1) ⟨by
+      simp [G.walkEuclidean_oneVec], oneVec_ne_zero⟩)
+  exact hi ▸ G.isSymmetric_walkEuclidean.eigenvalues_antitone hm (Nat.zero_le i.val)
 
 /-- On at least two vertices and positive degree, `G.secondEigenvalue` is at most the second
 eigenvalue of `G.walkEuclidean`. -/
 private theorem secondEigenvalue_le_walkEuclidean_eigenvalues_one [Nonempty D] (hm1 : 1 < m) :
     G.secondEigenvalue ≤ G.isSymmetric_walkEuclidean.eigenvalues hm ⟨1, hm1⟩ := by
-  have hm0 : 0 < m := by omega
-  have hcard : Fintype.card V = m := by simpa [finrank_euclideanSpace] using hm
-  have : Nontrivial V := Fintype.one_lt_card_iff_nontrivial.1 (by omega)
-  let i₀ : Fin m := ⟨0, hm0⟩
-  let i₁ : Fin m := ⟨1, hm1⟩
-  rcases (le_of_abs_le (G.abs_walkEuclidean_eigenvalues_le_one hm i₁)).eq_or_lt with h1 | hlt
-  · rw [h1]
-    exact G.secondEigenvalue_le_one
-  refine G.secondEigenvalue_le_iff.2 fun f hf ↦ ?_
-  let x : EuclideanSpace ℝ V := WithLp.toLp 2 f
-  have hx_i₀ : (G.isSymmetric_walkEuclidean.eigenvectorBasis hm).repr x i₀ = 0 :=
-    G.walkEuclidean_eigenvectorBasis_repr_zero_eq_zero hm hm1 hlt hf
-  have hle : ⟪x, G.walkEuclidean x⟫ ≤
-      G.isSymmetric_walkEuclidean.eigenvalues hm i₁ * ‖x‖ ^ 2 := by
-    rw [inner_self_eq_sum_eigenvalues G.isSymmetric_walkEuclidean hm x,
-      norm_sq_eq_sum_eigenvectorBasis_repr G.isSymmetric_walkEuclidean hm x, mul_sum]
-    refine sum_le_sum fun i _ ↦ ?_
-    rcases eq_or_ne i i₀ with rfl | hi
-    · rw [hx_i₀]
-      simp
-    · have hhi : i₁ ≤ i := Nat.one_le_iff_ne_zero.2 (Fin.val_ne_of_ne hi)
-      exact mul_le_mul_of_nonneg_right
-        (G.isSymmetric_walkEuclidean.eigenvalues_antitone hm hhi) (sq_nonneg _)
-  rw [← card_mul_expect_mul x (G.walkEuclidean x), ← card_mul_expect_sq f, mul_left_comm] at hle
-  exact le_of_mul_le_mul_left hle (Nat.cast_pos.2 Fintype.card_pos)
+  have : Nontrivial V := Fintype.one_lt_card_iff_nontrivial.1
+    (by rwa [← finrank_euclideanSpace (𝕜 := ℝ), hm])
+  set hS := G.isSymmetric_walkEuclidean
+  let b := hS.eigenvectorBasis hm
+  let i₀ : Fin m := ⟨0, by omega⟩
+  rcases (le_of_abs_le (G.abs_walkEuclidean_eigenvalues_le_one hm ⟨1, hm1⟩)).eq_or_lt with h1 | hlt
+  · exact h1 ▸ G.secondEigenvalue_le_one
+  have hμ {i : Fin m} (hi : i ≠ i₀) : hS.eigenvalues hm i ≤ hS.eigenvalues hm ⟨1, hm1⟩ :=
+    hS.eigenvalues_antitone hm (Nat.one_le_iff_ne_zero.2 (Fin.val_ne_of_ne hi))
+  let oneVec : EuclideanSpace ℝ V := WithLp.toLp 2 (fun _ ↦ 1)
+  have hone : oneVec = ⟪b i₀, oneVec⟫ • b i₀ := (b.sum_repr' oneVec).symm.trans
+    (Fintype.sum_eq_single (f := fun i ↦ ⟪b i, oneVec⟫ • b i) i₀ fun i hi ↦ by
+      have h := hS (hS.eigenvectorBasis hm i) oneVec
+      simp only [hS.apply_eigenvectorBasis, RCLike.ofReal_real_eq_id, id_eq, real_inner_smul_left,
+        show G.walkEuclidean oneVec = oneVec from G.walkEuclidean_oneVec] at h
+      rw [show ⟪b i, oneVec⟫ = 0 by nlinarith [hμ hi], zero_smul])
+  refine G.secondEigenvalue_le_iff.2 fun f hf ↦ G.expect_mul_walk_le_iff.2 ?_
+  have hxi₀ : (hS.eigenvectorBasis hm).repr (WithLp.toLp 2 f) i₀ = 0 :=
+    (mul_eq_zero.1 (by
+      rw [OrthonormalBasis.repr_apply_apply, ← real_inner_smul_left, ← hone, ← card_mul_expect_mul]
+      simp [oneVec, hf])).resolve_left fun c0 ↦ oneVec_ne_zero (hone.trans (by simp [c0]))
+  rw [inner_self_eq_sum_eigenvalues hS hm, norm_sq_eq_sum_eigenvectorBasis_repr hS hm, mul_sum]
+  exact sum_le_sum fun i _ ↦ (eq_or_ne i i₀).elim (fun h ↦ by simp [h, hxi₀])
+    fun hi ↦ mul_le_mul_of_nonneg_right (hμ hi) (sq_nonneg _)
 
 /-- On at least two vertices, the second eigenvalue of `G.walkEuclidean` is at most
 `G.secondEigenvalue`. -/
 private theorem walkEuclidean_eigenvalues_one_le_secondEigenvalue (hm1 : 1 < m) :
     G.isSymmetric_walkEuclidean.eigenvalues hm ⟨1, hm1⟩ ≤ G.secondEigenvalue := by
-  have hcard : Fintype.card V = m := by simpa [finrank_euclideanSpace] using hm
-  have : Nontrivial V := Fintype.one_lt_card_iff_nontrivial.1 (by omega)
+  have : Nontrivial V := Fintype.one_lt_card_iff_nontrivial.1
+    (by rwa [← finrank_euclideanSpace (𝕜 := ℝ), hm])
+  set hS := G.isSymmetric_walkEuclidean
+  let b := hS.eigenvectorBasis hm
   let i₀ : Fin m := ⟨0, by omega⟩
   let i₁ : Fin m := ⟨1, hm1⟩
-  have hi₀₁ : i₀ ≠ i₁ := Fin.ne_of_val_ne (by decide : (0 : ℕ) ≠ 1)
-  let b := G.isSymmetric_walkEuclidean.eigenvectorBasis hm
-  let a : ℝ := 𝔼 v, (b i₁).ofLp v
-  let c : ℝ := 𝔼 v, (b i₀).ofLp v
-  rcases eq_or_ne a 0 with ha | ha
-  · refine G.le_secondEigenvalue_of_mul_norm_sq_le_inner (u := b i₁) (b.toBasis.ne_zero i₁) ha ?_
-    rw [G.isSymmetric_walkEuclidean.apply_eigenvectorBasis hm i₁, real_inner_smul_right,
-      real_inner_self_eq_norm_sq]
-    exact le_rfl
-  · let u : EuclideanSpace ℝ V := a • b i₀ - c • b i₁
-    have hu_exp : 𝔼 v, u.ofLp v = 0 := by
-      simp only [u, WithLp.ofLp_sub, WithLp.ofLp_smul, Pi.sub_apply,
-        Pi.smul_apply, smul_eq_mul, expect_sub_distrib, ← mul_expect]
-      ring
-    have hu_repr (i : Fin m) : (b.repr u).ofLp i = a * ⟪b i, b i₀⟫ - c * ⟪b i, b i₁⟫ := by
-      rw [map_sub, map_smul, map_smul, WithLp.ofLp_sub, WithLp.ofLp_smul, WithLp.ofLp_smul,
-        Pi.sub_apply, Pi.smul_apply, Pi.smul_apply, smul_eq_mul, smul_eq_mul,
-        b.repr_apply_apply, b.repr_apply_apply]
-    have hu_i₀ : (b.repr u).ofLp i₀ = a := by
-      rw [hu_repr, real_inner_self_eq_norm_sq, b.orthonormal.1 i₀, b.orthonormal.2 hi₀₁]
-      ring
-    have hu_ne : u ≠ 0 := fun h0 ↦ ha (by simpa [h0] using hu_i₀.symm)
-    refine G.le_secondEigenvalue_of_mul_norm_sq_le_inner hu_ne hu_exp ?_
-    rw [inner_self_eq_sum_eigenvalues G.isSymmetric_walkEuclidean hm u,
-      norm_sq_eq_sum_eigenvectorBasis_repr G.isSymmetric_walkEuclidean hm u, mul_sum]
-    refine sum_le_sum fun i _ ↦ ?_
-    rcases eq_or_ne i i₀ with rfl | hi0
-    · exact mul_le_mul_of_nonneg_right
-        (G.isSymmetric_walkEuclidean.eigenvalues_antitone hm (show i₀ ≤ i₁ from Nat.zero_le _))
-        (sq_nonneg _)
-    rcases eq_or_ne i i₁ with rfl | hi1
-    · exact le_rfl
-    · rw [hu_repr i, b.orthonormal.2 hi0, b.orthonormal.2 hi1]
-      simp
+  obtain ⟨α, β, hne, hlin⟩ : ∃ α β : ℝ, (α ≠ 0 ∨ β ≠ 0) ∧
+      α * 𝔼 v, (b i₀).ofLp v + β * 𝔼 v, (b i₁).ofLp v = 0 :=
+    (em (𝔼 v, (b i₁).ofLp v = 0)).elim (fun ha ↦ ⟨0, 1, Or.inr one_ne_zero, by simp [ha]⟩)
+      fun ha ↦ ⟨𝔼 v, (b i₁).ofLp v, -(𝔼 v, (b i₀).ofLp v), Or.inl ha, by ring⟩
+  let u : EuclideanSpace ℝ V := α • b i₀ + β • b i₁
+  have hrepr (i : Fin m) : (hS.eigenvectorBasis hm).repr u i =
+      (if i = i₀ then α else 0) + (if i = i₁ then β else 0) := by
+    simp [u, b]
+  have hle : hS.eigenvalues hm i₁ * ‖u‖ ^ 2 ≤ ⟪u, G.walkEuclidean u⟫ := by
+    rw [inner_self_eq_sum_eigenvalues hS hm u,
+      norm_sq_eq_sum_eigenvectorBasis_repr hS hm u, mul_sum]
+    exact sum_le_sum fun i _ ↦ if hi : i.val ≤ 1 then
+      mul_le_mul_of_nonneg_right (hS.eigenvalues_antitone hm hi) (sq_nonneg _)
+    else by simp [hrepr i, Fin.ext_iff, i₀, i₁, show i.val ≠ 0 by omega, show i.val ≠ 1 by omega]
+  refine le_of_mul_le_mul_right (hle.trans ?_) (sq_pos_of_pos (norm_pos_iff.2 fun h ↦ hne.elim
+    (fun hα ↦ hα (by simpa [h, i₀, i₁] using (hrepr i₀).symm))
+    (fun hβ ↦ hβ (by simpa [h, i₀, i₁] using (hrepr i₁).symm))))
+  simpa only [WithLp.toLp_ofLp] using G.expect_mul_walk_le_iff.1
+    (G.expect_mul_walk_le_secondEigenvalue_mul (f := u.ofLp) (by
+      simpa only [u, WithLp.ofLp_add, WithLp.ofLp_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
+        expect_add_distrib, ← mul_expect] using hlin))
 
 /-- On at least two vertices and positive degree, the second largest eigenvalue of
 `G.walkEuclidean` counted with multiplicity is `G.secondEigenvalue`. -/

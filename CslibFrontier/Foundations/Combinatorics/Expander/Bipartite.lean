@@ -102,19 +102,7 @@ theorem mem_uniqueNeighbors {S : Finset ι} {j : κ} :
 `S`. -/
 theorem mem_uniqueNeighbors_iff {S : Finset ι} {j : κ} :
     j ∈ uniqueNeighbors G S ↔ ∃ i ∈ S, G i j ∧ ∀ i' ∈ S, G i' j → i' = i := by
-  rw [mem_uniqueNeighbors, card_eq_one]
-  constructor
-  · rintro ⟨i, hi⟩
-    have hmem : i ∈ S.bipartiteBelow G j := hi ▸ mem_singleton_self i
-    rw [mem_bipartiteBelow] at hmem
-    refine ⟨i, hmem.1, hmem.2, fun i' hi' hij => ?_⟩
-    have : i' ∈ S.bipartiteBelow G j := (mem_bipartiteBelow G).2 ⟨hi', hij⟩
-    rwa [hi, mem_singleton] at this
-  · rintro ⟨i, hi, hij, huniq⟩
-    refine ⟨i, eq_singleton_iff_unique_mem.2
-      ⟨(mem_bipartiteBelow G).2 ⟨hi, hij⟩, fun i' hi' => ?_⟩⟩
-    rw [mem_bipartiteBelow] at hi'
-    exact huniq i' hi'.1 hi'.2
+  simp [uniqueNeighbors, card_eq_one, eq_singleton_iff_unique_mem, and_assoc]
 
 /-- A unique neighbour of `S'` whose unique neighbour lies in a subset `S ⊆ S'` is a unique
 neighbour of `S`. -/
@@ -125,28 +113,21 @@ theorem mem_uniqueNeighbors_of_subset {S S' : Finset ι} {i : ι} {j : κ} (hS :
 
 /-- The unique neighbours of a union lie in the union of the unique neighbours. -/
 theorem uniqueNeighbors_union_subset [DecidableEq ι] [DecidableEq κ] (S₁ S₂ : Finset ι) :
-    uniqueNeighbors G (S₁ ∪ S₂) ⊆ uniqueNeighbors G S₁ ∪ uniqueNeighbors G S₂ := by
-  intro j hj
-  obtain ⟨i, hi, hij, huniq⟩ := mem_uniqueNeighbors_iff.1 hj
-  rcases mem_union.1 hi with hi | hi
-  · exact mem_union_left _ (mem_uniqueNeighbors_of_subset subset_union_left hi hij huniq)
-  · exact mem_union_right _ (mem_uniqueNeighbors_of_subset subset_union_right hi hij huniq)
+    uniqueNeighbors G (S₁ ∪ S₂) ⊆ uniqueNeighbors G S₁ ∪ uniqueNeighbors G S₂ := fun _ hj =>
+  let ⟨_, hi, hij, huniq⟩ := mem_uniqueNeighbors_iff.1 hj
+  (mem_union.1 hi).elim
+    (fun h => mem_union_left _ (mem_uniqueNeighbors_of_subset subset_union_left h hij huniq))
+    (fun h => mem_union_right _ (mem_uniqueNeighbors_of_subset subset_union_right h hij huniq))
 
-@[simp] theorem neighbors_empty : neighbors G (∅ : Finset ι) = ∅ := by
-  ext j
-  simp
+@[simp] theorem neighbors_empty : neighbors G (∅ : Finset ι) = ∅ :=
+  eq_empty_of_forall_notMem fun _ => by simp
 
-@[simp] theorem uniqueNeighbors_empty : uniqueNeighbors G (∅ : Finset ι) = ∅ := by
-  ext j
-  simp [mem_uniqueNeighbors_iff]
+@[simp] theorem uniqueNeighbors_empty : uniqueNeighbors G (∅ : Finset ι) = ∅ :=
+  eq_empty_of_forall_notMem fun _ => by simp [mem_uniqueNeighbors_iff]
 
 /-- Unique neighbours are neighbours. -/
-theorem uniqueNeighbors_subset_neighbors (S : Finset ι) : uniqueNeighbors G S ⊆ neighbors G S := by
-  intro j hj
-  obtain ⟨i, hi⟩ := card_eq_one.1 (mem_uniqueNeighbors.1 hj)
-  have : i ∈ S.bipartiteBelow G j := hi ▸ mem_singleton_self i
-  rw [mem_bipartiteBelow] at this
-  exact mem_neighbors.2 ⟨i, this⟩
+theorem uniqueNeighbors_subset_neighbors (S : Finset ι) : uniqueNeighbors G S ⊆ neighbors G S :=
+  fun _ hj => mem_neighbors.2 <| (mem_uniqueNeighbors_iff.1 hj).imp fun _ ⟨hi, hij, _⟩ => ⟨hi, hij⟩
 
 /-- A `(c, d)`-biregular graph has left degrees at most `c`. -/
 theorem IsBiregular.isLeftBounded [Fintype ι] {c d : ℕ} (hG : IsBiregular G c d) :
@@ -157,49 +138,37 @@ theorem IsBiregular.isLeftBounded [Fintype ι] {c d : ℕ} (hG : IsBiregular G c
 theorem card_neighbors_le {c : ℕ} (hG : IsLeftBounded G c) (S : Finset ι) :
     #(neighbors G S) ≤ c * #S := by
   classical
-  have : neighbors G S ⊆ S.biUnion fun i => univ.bipartiteAbove G i := by
-    intro j hj
-    obtain ⟨i, hi, hij⟩ := mem_neighbors.1 hj
-    exact mem_biUnion.2 ⟨i, hi, (mem_bipartiteAbove G).2 ⟨mem_univ _, hij⟩⟩
-  exact (card_le_card this).trans <| by
-    simpa only [mul_comm] using card_biUnion_le_card_mul S _ c fun i _ => hG i
+  refine (card_le_card (t := S.biUnion fun i => univ.bipartiteAbove G i) fun _ hj => by
+    simpa [mem_bipartiteAbove] using mem_neighbors.1 hj).trans ?_
+  simpa only [mul_comm] using card_biUnion_le_card_mul S _ c fun i _ => hG i
 
 /-- The edges leaving `S`, counted at their right endpoints in `N(S)`: at most `c |S|`. -/
 theorem sum_card_bipartiteBelow_neighbors_le {c : ℕ} (hG : IsLeftBounded G c) (S : Finset ι) :
     ∑ j ∈ neighbors G S, #(S.bipartiteBelow G j) ≤ c * #S := by
   rw [← sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow, mul_comm, ← smul_eq_mul]
-  refine sum_le_card_nsmul _ _ _ fun i hi => (card_le_card fun j hj => ?_).trans (hG i)
-  rw [mem_bipartiteAbove] at hj ⊢
-  exact ⟨mem_univ _, hj.2⟩
+  exact sum_le_card_nsmul _ _ _ fun i _ =>
+    (card_le_card fun _ hj =>
+      (mem_bipartiteAbove G).2 ⟨mem_univ _, ((mem_bipartiteAbove G).1 hj).2⟩).trans (hG i)
 
 /-- Double counting the edges between `S` and `N(S)`: a neighbour that is not unique receives at
 least two edges, so `2 |N(S)| ≤ |U(S)| + c |S|`. -/
 theorem two_mul_card_neighbors_le {c : ℕ} (hG : IsLeftBounded G c) (S : Finset ι) :
     2 * #(neighbors G S) ≤ #(uniqueNeighbors G S) + c * #S := by
-  have hU : #(uniqueNeighbors G S) =
-      ∑ j ∈ neighbors G S, if #(S.bipartiteBelow G j) = 1 then 1 else 0 := by
-    rw [sum_boole, Nat.cast_id]
-    congr 1
+  have hU : (neighbors G S).filter (fun j => #(S.bipartiteBelow G j) = 1) =
+      uniqueNeighbors G S := by
     ext j
-    rw [mem_filter, mem_uniqueNeighbors]
-    exact ⟨fun h => ⟨uniqueNeighbors_subset_neighbors (G := G) S (mem_uniqueNeighbors.2 h), h⟩,
-      fun h => h.2⟩
-  have hle : ∀ j ∈ neighbors G S,
-      2 ≤ #(S.bipartiteBelow G j) + if #(S.bipartiteBelow G j) = 1 then 1 else 0 := by
-    intro j hj
+    simp only [mem_filter, mem_uniqueNeighbors, and_iff_right_iff_imp]
+    exact fun h => uniqueNeighbors_subset_neighbors S (mem_uniqueNeighbors.2 h)
+  have hsum : 2 * #(neighbors G S) ≤ ∑ j ∈ neighbors G S,
+      (#(S.bipartiteBelow G j) + if #(S.bipartiteBelow G j) = 1 then 1 else 0) := by
+    rw [mul_comm, ← smul_eq_mul, ← sum_const]
+    refine sum_le_sum fun j hj => ?_
     obtain ⟨i, hi, hij⟩ := mem_neighbors.1 hj
-    have hpos : 0 < #(S.bipartiteBelow G j) :=
-      card_pos.2 ⟨i, (mem_bipartiteBelow G).2 ⟨hi, hij⟩⟩
-    split_ifs with hu <;> omega
-  calc 2 * #(neighbors G S) = ∑ j ∈ neighbors G S, 2 := by rw [sum_const, smul_eq_mul, mul_comm]
-    _ ≤ ∑ j ∈ neighbors G S,
-        (#(S.bipartiteBelow G j) + if #(S.bipartiteBelow G j) = 1 then 1 else 0) :=
-      sum_le_sum hle
-    _ = ∑ j ∈ neighbors G S, #(S.bipartiteBelow G j) + #(uniqueNeighbors G S) := by
-      rw [sum_add_distrib, hU]
-    _ ≤ #(uniqueNeighbors G S) + c * #S := by
-      have := sum_card_bipartiteBelow_neighbors_le hG S
-      omega
+    have : 0 < #(S.bipartiteBelow G j) := card_pos.2 ⟨i, (mem_bipartiteBelow G).2 ⟨hi, hij⟩⟩
+    split_ifs <;> omega
+  rw [sum_add_distrib, sum_boole, Nat.cast_id, hU] at hsum
+  exact hsum.trans <|
+    (Nat.add_le_add_right (sum_card_bipartiteBelow_neighbors_le hG S) _).trans_eq (Nat.add_comm _ _)
 
 /-- **The unique-neighbour lemma** [GuruswamiRudraSudan2025, Lemma 11.3.4]
 [GuruswamiSharma2010, Lemma 3]. If left degrees are at most `c` and sets of at most `k` left
@@ -209,8 +178,7 @@ With `α = c (1 - ε)` this is the source's `|U(S)| ≥ c (1 - 2 ε) |S|`; the s
 theorem IsVertexExpander.le_card_uniqueNeighbors {c k : ℕ} {α : ℝ} (hG : IsLeftBounded G c)
     (hE : IsVertexExpander G k α) {S : Finset ι} (hS : #S ≤ k) :
     (2 * α - c) * #S ≤ #(uniqueNeighbors G S) := by
-  have h1 := hE S hS
-  cast_nlinarith [two_mul_card_neighbors_le hG S]
+  cast_nlinarith [hE S hS, two_mul_card_neighbors_le hG S]
 
 /-- A `(c, d)`-biregular graph with `n` left and `m` right vertices has `n c = m d` edges. -/
 theorem IsBiregular.card_mul_eq [Fintype ι] {c d : ℕ} (hG : IsBiregular G c d) :
@@ -235,34 +203,15 @@ private noncomputable def mapsInto (L R deg : ℕ) (S : Finset (Fin L)) (T : Fin
 private theorem card_mapsInto {L R deg : ℕ} (S : Finset (Fin L)) (T : Finset (Fin R)) :
     #(mapsInto L R deg S T) = #T ^ (deg * #S) * R ^ (deg * (L - #S)) := by
   classical
-  let eqv : { f // f ∈ mapsInto L R deg S T } ≃
-      ((∀ _ : { u // u ∈ S }, Fin deg → { v // v ∈ T }) ×
-        (∀ _ : { u // u ∉ S }, Fin deg → Fin R)) :=
-    { toFun := fun ⟨f, hf⟩ =>
-        (fun u j => ⟨f u.val j, (mem_filter.1 hf).2 u.val u.property j⟩,
-          fun u j => f u.val j)
-      invFun := fun p =>
-        ⟨fun u j => if h : u ∈ S then (p.1 ⟨u, h⟩ j).val else p.2 ⟨u, h⟩ j,
-          mem_filter.2 ⟨mem_univ _, fun u hu j => by
-            simp only [hu, ↓reduceDIte]
-            exact (p.1 ⟨u, hu⟩ j).property⟩⟩
-      left_inv := fun ⟨f, _⟩ => by
-        ext u j
-        by_cases hu : u ∈ S <;> simp [hu]
-      right_inv := fun ⟨p₁, p₂⟩ => by
-        ext u j <;> simp [u.property] }
-  have hcard := Fintype.card_congr eqv
-  rw [Fintype.card_coe (mapsInto L R deg S T)] at hcard
-  rw [hcard, Fintype.card_prod]
-  simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype]
-  have hflt {n : ℕ} (A : Finset (Fin n)) : (univ.filter fun u : Fin n => u ∈ A) = A := by
-    ext u
-    simp only [mem_filter, mem_univ, true_and]
-  have hcompl : #(univ.filter fun u : Fin L => u ∉ S) = L - #S := by
-    have := card_filter_add_card_filter_not (s := univ) (p := fun u : Fin L => u ∈ S)
-    simp only [card_univ, Fintype.card_fin, hflt S] at this
-    omega
-  rw [hcompl, hflt S, hflt T, ← pow_mul, ← pow_mul]
+  rw [show mapsInto L R deg S T = Fintype.piFinset fun u : Fin L =>
+      Fintype.piFinset fun _ : Fin deg => if u ∈ S then T else univ by
+    ext f
+    simp only [mapsInto, mem_filter, mem_univ, true_and, Fintype.mem_piFinset]
+    exact ⟨fun h u j => by split_ifs with hu <;> [exact h u hu j; exact mem_univ _],
+      fun h u hu j => by simpa [hu] using h u j⟩, Fintype.card_piFinset]
+  simp only [Fintype.card_piFinset, prod_const, card_univ, Fintype.card_fin, apply_ite card,
+    ite_pow, prod_ite, filter_mem_eq_inter, univ_inter, ← sdiff_eq_filter, ← compl_eq_univ_sdiff,
+    card_compl, ← pow_mul]
 
 /-- The set of degree-`deg` bipartite maps `Fin L → Fin deg → Fin R` sending every neighbour of
 some `s`-element subset of `Fin L` into some `t`-element subset of `Fin R`. -/
@@ -275,29 +224,18 @@ theorem mem_badMaps {L R deg s t : ℕ} {f : Fin L → Fin deg → Fin R} :
       ∃ S : Finset (Fin L), #S = s ∧ ∃ T : Finset (Fin R), #T = t ∧
         ∀ u ∈ S, ∀ j : Fin deg, f u j ∈ T := by
   classical
-  simp only [badMaps, mapsInto, mem_biUnion, mem_product, mem_powersetCard, subset_univ,
-    true_and, mem_filter, mem_univ, Prod.exists]
-  exact ⟨fun ⟨S, T, ⟨hS, hT⟩, hf⟩ => ⟨S, hS, T, hT, hf⟩,
-    fun ⟨S, hS, T, hT, hf⟩ => ⟨S, T, ⟨hS, hT⟩, hf⟩⟩
+  simp [badMaps, mapsInto]
 
 /-- Union bound on the number of degree-`deg` bipartite maps collapsing some `s`-subset of `Fin L`
 into some `t`-subset of `Fin R`. -/
 theorem card_badMaps_le (L R deg s t : ℕ) :
     #(badMaps L R deg s t) ≤ L.choose s * R.choose t * (t ^ (deg * s) * R ^ (deg * (L - s))) := by
   classical
-  calc #(badMaps L R deg s t)
-      ≤ ∑ p ∈ univ.powersetCard s ×ˢ univ.powersetCard t, #(mapsInto L R deg p.1 p.2) :=
-        card_biUnion_le
-    _ = ∑ _p ∈ univ.powersetCard s ×ˢ univ.powersetCard t,
-          t ^ (deg * s) * R ^ (deg * (L - s)) := by
-        refine sum_congr rfl fun p hp => ?_
-        obtain ⟨hp1, hp2⟩ := mem_product.1 hp
-        rw [card_mapsInto p.1 p.2, (mem_powersetCard.1 hp1).2, (mem_powersetCard.1 hp2).2]
-    _ = #(univ.powersetCard s ×ˢ univ.powersetCard t) * (t ^ (deg * s) * R ^ (deg * (L - s))) := by
-        rw [sum_const, smul_eq_mul]
-    _ = L.choose s * R.choose t * (t ^ (deg * s) * R ^ (deg * (L - s))) := by
-        rw [card_product, card_powersetCard, card_powersetCard, card_univ, card_univ,
-          Fintype.card_fin, Fintype.card_fin]
+  refine card_biUnion_le.trans ?_
+  rw [sum_congr rfl fun p hp => by
+    rw [card_mapsInto, (mem_powersetCard.1 (mem_product.1 hp).1).2,
+      (mem_powersetCard.1 (mem_product.1 hp).2).2]]
+  simp [sum_const]
 
 /-- If the union bound on maps taking some `s`-set into a `t`-set beats the sample
 space size, some degree-`deg` map takes every set of size at least `s` to more than
@@ -309,30 +247,19 @@ theorem exists_bipartite_expander (L R deg s t : ℕ) (ht : t < R)
         t < (S.biUnion fun x => Finset.univ.image (f x)).card := by
   classical
   by_cases hs : s ≤ L
-  case neg => exact ⟨fun _ _ => ⟨t, ht⟩, fun S hS => False.elim
-      (hs (hS.trans (by simpa using card_le_univ S)))⟩
-  let Ω := Fin L → Fin deg → Fin R
-  have hRpos : 0 < R := by omega
-  have hallBad_card :
-      (badMaps L R deg s t).card < (Finset.univ : Finset Ω).card := by
-    have h1 := card_badMaps_le L R deg s t
-    have h2 : L.choose s * R.choose t * (t ^ (deg * s) * R ^ (deg * (L - s))) <
-        R ^ (deg * s) * R ^ (deg * (L - s)) := by
-      rw [← mul_assoc]
-      exact Nat.mul_lt_mul_of_pos_right hineq (pow_pos hRpos _)
-    have h3 : R ^ (deg * s) * R ^ (deg * (L - s)) = (Finset.univ : Finset Ω).card := by
-      have hcardΩ : (Finset.univ : Finset Ω).card = R ^ (deg * L) := by simp [Ω, ← pow_mul]
-      rw [hcardΩ, ← pow_add, ← mul_add, show s + (L - s) = L by omega]
-    exact h1.trans_lt (h2.trans_eq h3)
-  obtain ⟨f, _, hf_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hallBad_card
-  refine ⟨f, fun S hSc => ?_⟩
-  by_contra hlt
-  obtain ⟨S', hS'sub, hS'card⟩ := Finset.exists_subset_card_eq hSc
-  have hle_S' : (S'.biUnion fun x => Finset.univ.image (f x)).card ≤ t :=
-    (Finset.card_le_card (Finset.biUnion_subset_biUnion_of_subset_left _ hS'sub)).trans (by omega)
-  obtain ⟨T, hTsub, hTcard⟩ :=
-    Finset.exists_superset_card_eq hle_S' (by simp [Fintype.card_fin]; omega)
-  exact hf_not (mem_badMaps.2 ⟨S', hS'card, T, hTcard, fun x hx b =>
-    hTsub (Finset.mem_biUnion.2 ⟨x, hx, Finset.mem_image.2 ⟨b, Finset.mem_univ _, rfl⟩⟩)⟩)
+  swap
+  · exact ⟨fun _ _ => ⟨t, ht⟩, fun S hS => absurd (hS.trans (by simpa using card_le_univ S)) hs⟩
+  have hlt : #(badMaps L R deg s t) < #(univ : Finset (Fin L → Fin deg → Fin R)) :=
+    (card_badMaps_le L R deg s t).trans_lt <| (Nat.mul_assoc _ _ _ ▸
+      Nat.mul_lt_mul_of_pos_right hineq (pow_pos (by omega) _)).trans_eq <| by
+        simp [← pow_add, ← mul_add, ← pow_mul, Nat.add_sub_of_le hs]
+  obtain ⟨f, -, hf⟩ := exists_mem_notMem_of_card_lt_card hlt
+  refine ⟨f, fun S hS => lt_of_not_ge fun hle => ?_⟩
+  obtain ⟨S', hS'sub, hS'card⟩ := exists_subset_card_eq hS
+  obtain ⟨T, hTsub, hTcard⟩ := exists_superset_card_eq
+    ((card_le_card (biUnion_subset_biUnion_of_subset_left _ hS'sub)).trans hle)
+    (by simpa only [card_univ, Fintype.card_fin] using ht.le)
+  exact hf (mem_badMaps.2 ⟨S', hS'card, T, hTcard, fun x hx b =>
+    hTsub (mem_biUnion.2 ⟨x, hx, mem_image_of_mem _ (mem_univ b)⟩)⟩)
 
 end Cslib.Bipartite

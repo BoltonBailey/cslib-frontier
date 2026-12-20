@@ -13,9 +13,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Perm
 public import CslibFrontier.Foundations.Algebra.Shear
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Analysis.Fourier.ZModProd
-import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
-import Mathlib.Data.ZMod.ValMinAbs
 
 /-!
 # The shear-translation expander on `ZMod n × ZMod n`
@@ -147,73 +145,43 @@ section Energy
 
 variable {α : Type*} [Fintype α]
 
-/-- The squared change of `f` along `σ ^ m` is at most `m ^ 2` times that along `σ`. -/
-private theorem sum_norm_sub_sq_pow_le (f : α → ℂ) (σ : Equiv.Perm α) (m : ℕ) :
-    ∑ v, ‖f ((σ ^ m) v) - f v‖ ^ 2 ≤ m ^ 2 * ∑ v, ‖f (σ v) - f v‖ ^ 2 := by
-  have htel (v : α) : f ((σ ^ m) v) - f v =
-      ∑ j ∈ range m, (f (σ ((σ ^ j) v)) - f ((σ ^ j) v)) := by
-    simpa only [pow_succ', Equiv.Perm.mul_apply, pow_zero, Equiv.Perm.one_apply] using
-      (Finset.sum_range_sub (fun j ↦ f ((σ ^ j) v)) m).symm
-  calc ∑ v, ‖f ((σ ^ m) v) - f v‖ ^ 2
-      ≤ ∑ v, m * ∑ j ∈ range m, ‖f (σ ((σ ^ j) v)) - f ((σ ^ j) v)‖ ^ 2 := by
-        refine sum_le_sum fun v _ ↦ ?_
-        rw [htel]
-        calc ‖∑ j ∈ range m, (f (σ ((σ ^ j) v)) - f ((σ ^ j) v))‖ ^ 2
-            ≤ (∑ j ∈ range m, ‖f (σ ((σ ^ j) v)) - f ((σ ^ j) v)‖) ^ 2 :=
-              pow_le_pow_left₀ (norm_nonneg _) (norm_sum_le _ _) 2
-          _ ≤ _ := by
-              simpa using sq_sum_le_card_mul_sum_sq (s := range m)
-                (f := fun j ↦ ‖f (σ ((σ ^ j) v)) - f ((σ ^ j) v)‖)
-    _ = m * ∑ j ∈ range m, ∑ v, ‖f (σ ((σ ^ j) v)) - f ((σ ^ j) v)‖ ^ 2 := by
-        rw [← mul_sum, sum_comm]
-    _ = m * ∑ _j ∈ range m, ∑ v, ‖f (σ v) - f v‖ ^ 2 :=
-        congrArg ((m : ℝ) * ·) (sum_congr rfl fun j _ ↦
-          Equiv.sum_comp (σ ^ j) (fun v ↦ ‖f (σ v) - f v‖ ^ 2))
-    _ = _ := by rw [sum_const, card_range, nsmul_eq_mul]; ring
+/-- The squared change of `f` along `σ ^ 2` is at most `4` times that along `σ`. -/
+private theorem sum_norm_sub_sq_pow_le (f : α → ℂ) (σ : Equiv.Perm α) :
+    ∑ v, ‖f ((σ ^ 2) v) - f v‖ ^ 2 ≤ 4 * ∑ v, ‖f (σ v) - f v‖ ^ 2 := by
+  refine (sum_le_sum fun v _ ↦ (pow_le_pow_left₀ (norm_nonneg _)
+    (norm_sub_le_norm_sub_add_norm_sub _ (f (σ v)) _) 2).trans add_sq_le).trans_eq ?_
+  simp only [pow_two σ, Equiv.Perm.mul_apply, ← mul_sum, sum_add_distrib,
+    Equiv.sum_comp σ fun v ↦ ‖f (σ v) - f v‖ ^ 2]
+  ring
 
-/-- The squared change of `f` along `σ⁻¹` equals that along `σ`. -/
-private theorem sum_norm_sub_sq_symm (f : α → ℂ) (σ : Equiv.Perm α) :
-    ∑ v, ‖f (σ.symm v) - f v‖ ^ 2 = ∑ v, ‖f (σ v) - f v‖ ^ 2 := by
-  rw [← Equiv.sum_comp σ]
-  simp [norm_sub_rev]
-
-/-- The squared changes of `f` along `σ ^ 4` and its inverse are at most `16` times that along
-`σ`. -/
+/-- The squared changes of `f` along `σ ^ 4` and its inverse together are at most `32` times that
+along `σ`. -/
 private theorem sum_norm_sub_sq_pow_four_le (f : α → ℂ) (σ : Equiv.Perm α) :
-    ∑ v, ‖f ((σ ^ 4) v) - f v‖ ^ 2 ≤ 16 * ∑ v, ‖f (σ v) - f v‖ ^ 2 ∧
-      ∑ v, ‖f ((σ ^ 4).symm v) - f v‖ ^ 2 ≤ 16 * ∑ v, ‖f (σ v) - f v‖ ^ 2 := by
-  have hle := sum_norm_sub_sq_pow_le f σ 4
-  norm_num at hle
-  exact ⟨hle, (sum_norm_sub_sq_symm f _).trans_le hle⟩
+    ∑ v, ‖f ((σ ^ 4) v) - f v‖ ^ 2 + ∑ v, ‖f ((σ ^ 4).symm v) - f v‖ ^ 2 ≤
+      32 * ∑ v, ‖f (σ v) - f v‖ ^ 2 := by
+  rw [← Equiv.sum_comp (σ ^ 4) fun v ↦ ‖f ((σ ^ 4).symm v) - f v‖ ^ 2]
+  simp only [Equiv.symm_apply_apply, norm_sub_rev (f _) (f ((σ ^ 4) _))]
+  linarith [pow_mul σ 2 2 ▸ sum_norm_sub_sq_pow_le f (σ ^ 2), sum_norm_sub_sq_pow_le f σ]
 
 omit [Fintype α] in
 /-- **Covering**: a set covered by two sets carries at most their masses together. -/
 private theorem sum_norm_sq_le_add_of_subset [DecidableEq α] (F : α → ℂ) {s t u : Finset α}
-    (h : s ⊆ t ∪ u) : ∑ z ∈ s, ‖F z‖ ^ 2 ≤ ∑ z ∈ t, ‖F z‖ ^ 2 + ∑ z ∈ u, ‖F z‖ ^ 2 := by
-  rw [← sum_union_inter]
-  exact (sum_le_sum_of_subset_of_nonneg h fun _ _ _ ↦ sq_nonneg _).trans
-    (le_add_of_nonneg_right (sum_nonneg fun _ _ ↦ sq_nonneg _))
+    (h : s ⊆ t ∪ u) : ∑ z ∈ s, ‖F z‖ ^ 2 ≤ ∑ z ∈ t, ‖F z‖ ^ 2 + ∑ z ∈ u, ‖F z‖ ^ 2 :=
+  (sum_le_sum_of_subset_of_nonneg h fun _ _ _ ↦ sq_nonneg _).trans
+    ((le_add_of_nonneg_right (sum_nonneg fun _ _ ↦ sq_nonneg _)).trans_eq (sum_union_inter ..))
 
 /-- **Mass transfer**: moving a set of points by a permutation `g` changes the mass `‖F z‖ ^ 2`
 on it by at most `8` times the squared change of `F` along `g` plus `1 / 8` of the total mass. -/
 private theorem sum_norm_sq_le_sum_comp (F : α → ℂ) (g : Equiv.Perm α) (E : Finset α) :
     ∑ z ∈ E, ‖F z‖ ^ 2 ≤
       ∑ z ∈ E, ‖F (g z)‖ ^ 2 + 8 * ∑ z, ‖F (g z) - F z‖ ^ 2 + (∑ z, ‖F z‖ ^ 2) / 8 := by
-  have hpt (x y : ℂ) : ‖x‖ ^ 2 ≤ ‖y‖ ^ 2 + 8 * ‖y - x‖ ^ 2 + (‖x‖ ^ 2 + ‖y‖ ^ 2) / 16 := by
-    have h : ‖x‖ - ‖y‖ ≤ ‖y - x‖ := norm_sub_rev y x ▸ norm_sub_norm_le x y
-    nlinarith [mul_le_mul_of_nonneg_right h (add_nonneg (norm_nonneg x) (norm_nonneg y)),
-      sq_nonneg (‖x‖ + ‖y‖ - 16 * ‖y - x‖), sq_nonneg (‖x‖ - ‖y‖)]
-  have hg : ∑ z, ‖F (g z)‖ ^ 2 = ∑ z, ‖F z‖ ^ 2 := Equiv.sum_comp g fun z ↦ ‖F z‖ ^ 2
-  calc ∑ z ∈ E, ‖F z‖ ^ 2
-      ≤ ∑ z ∈ E, (‖F (g z)‖ ^ 2 + 8 * ‖F (g z) - F z‖ ^ 2 +
-          (‖F z‖ ^ 2 + ‖F (g z)‖ ^ 2) / 16) := sum_le_sum fun z _ ↦ hpt _ _
-    _ = ∑ z ∈ E, ‖F (g z)‖ ^ 2 + 8 * ∑ z ∈ E, ‖F (g z) - F z‖ ^ 2 +
-          (∑ z ∈ E, ‖F z‖ ^ 2 + ∑ z ∈ E, ‖F (g z)‖ ^ 2) / 16 := by
-        rw [sum_add_distrib, sum_add_distrib, ← mul_sum, ← sum_div, sum_add_distrib]
-    _ ≤ _ := by
-        linarith [sum_le_univ_sum_of_nonneg (s := E) fun z ↦ sq_nonneg ‖F (g z) - F z‖,
-          sum_le_univ_sum_of_nonneg (s := E) fun z ↦ sq_nonneg ‖F z‖,
-          sum_le_univ_sum_of_nonneg (s := E) fun z ↦ sq_nonneg ‖F (g z)‖]
+  have hle := sum_le_sum (s := E) fun z _ ↦ show ‖F z‖ ^ 2 ≤
+      ‖F (g z)‖ ^ 2 + 8 * ‖F (g z) - F z‖ ^ 2 + ‖F z‖ ^ 2 / 8 by
+    nlinarith only [norm_sub_rev (F (g z)) (F z) ▸ norm_sub_norm_le (F z) (F (g z)),
+      norm_nonneg (F z), sq_nonneg (‖F (g z)‖ - 7 * ‖F (g z) - F z‖), sq_nonneg ‖F (g z) - F z‖]
+  simp only [sum_add_distrib, ← mul_sum, ← sum_div] at hle
+  linarith [sum_le_univ_sum_of_nonneg (s := E) fun z ↦ sq_nonneg ‖F (g z) - F z‖,
+    sum_le_univ_sum_of_nonneg (s := E) fun z ↦ sq_nonneg ‖F z‖]
 
 omit [Fintype α] in
 /-- **Two disjoint images**: if `g₁` and `g₂` map `E` into `T` with disjoint images, the mass of
@@ -223,16 +191,11 @@ private theorem sum_comp_add_sum_comp_le (F : α → ℂ) (g₁ g₂ : Equiv.Per
     (hd : ∀ z ∈ E, ∀ w ∈ E, g₁ z ≠ g₂ w) :
     ∑ z ∈ E, ‖F (g₁ z)‖ ^ 2 + ∑ z ∈ E, ‖F (g₂ z)‖ ^ 2 ≤ ∑ z ∈ T, ‖F z‖ ^ 2 := by
   classical
-  have hmap (g : Equiv.Perm α) : ∑ z ∈ E, ‖F (g z)‖ ^ 2 = ∑ z ∈ E.map g.toEmbedding, ‖F z‖ ^ 2 :=
-    (sum_map E g.toEmbedding fun z ↦ ‖F z‖ ^ 2).symm
-  rw [hmap, hmap, ← sum_union]
-  · refine sum_le_sum_of_subset_of_nonneg (fun w hw ↦ ?_) fun _ _ _ ↦ by positivity
-    rcases mem_union.1 hw with hw | hw <;> obtain ⟨z, hz, rfl⟩ := mem_map.1 hw
-    exacts [h₁ z hz, h₂ z hz]
-  · refine disjoint_left.2 fun w hw₁ hw₂ ↦ ?_
-    obtain ⟨z, hz, rfl⟩ := mem_map.1 hw₁
-    obtain ⟨z', hz', hzz'⟩ := mem_map.1 hw₂
-    exact hd z hz z' hz' hzz'.symm
+  rw [← sum_image (f := fun z ↦ ‖F z‖ ^ 2) g₁.injective.injOn,
+    ← sum_image (f := fun z ↦ ‖F z‖ ^ 2) g₂.injective.injOn,
+    ← sum_union (by grind [disjoint_left])]
+  exact sum_le_sum_of_subset_of_nonneg (union_subset (image_subset_iff.2 h₁)
+    (image_subset_iff.2 h₂)) fun _ _ _ ↦ sq_nonneg _
 
 end Energy
 
@@ -242,60 +205,26 @@ section Frequencies
 
 variable {n : ℕ} [NeZero n]
 
-/-- On small frequencies, a shear by at most `4` acts on the centered representatives as the
-integer shear. -/
-private theorem valMinAbs_add_mul {a b : ZMod n} {k : ℤ} (hk : |k| ≤ 4)
-    (ha : 11 * |a.valMinAbs| ≤ n) (hb : 11 * |b.valMinAbs| ≤ n) :
-    (a + k * b).valMinAbs = a.valMinAbs + k * b.valMinAbs := by
-  rw [ZMod.valMinAbs_spec]
-  refine ⟨by push_cast [ZMod.coe_valMinAbs]; rfl, ?_⟩
-  have hn : (0 : ℤ) < n := by exact_mod_cast Nat.pos_of_ne_zero (NeZero.ne n)
-  have h₁ : |a.valMinAbs + k * b.valMinAbs| ≤ |a.valMinAbs| + |k| * |b.valMinAbs| :=
-    (abs_add_le _ _).trans_eq (by rw [abs_mul])
-  have h₂ : |k| * |b.valMinAbs| ≤ 4 * |b.valMinAbs| := by gcongr
-  constructor <;> linarith [neg_abs_le (a.valMinAbs + k * b.valMinAbs),
-    le_abs_self (a.valMinAbs + k * b.valMinAbs)]
-
-/-- The ping-pong inequality: a shear by `±4` moves a frequency `(p, q)` with `|p| ≤ |q|` and
-`q ≠ 0` to one whose first coordinate is larger than the second. -/
-private theorem abs_lt_abs_add_mul {p q k : ℤ} (hk : |k| = 4) (hpq : |p| ≤ |q|) (hq : q ≠ 0) :
-    |q| < |p + k * q| := by
-  have h := abs_sub (p + k * q) p
-  rw [add_sub_cancel_left, abs_mul, hk] at h
-  linarith [abs_pos.2 hq]
-
-/-- The images of a frequency `(p, q)` with `|p| ≤ |q|` under the shears by `4` and `-4` differ. -/
-private theorem add_four_mul_ne {p p' q : ℤ} (hp : |p| ≤ |q|) (hp' : |p'| ≤ |q|) (hq : q ≠ 0) :
-    p + 4 * q ≠ p' + -4 * q := fun h ↦ by
-  rcases abs_cases q with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;>
-    linarith [abs_le.mp hp, abs_le.mp hp', abs_pos.2 hq]
-
 /-- A frequency outside the small box is moved far by one of the unit translations: the
 corresponding root of unity is at distance at least `1 / sqrt 8` from `1`. -/
 private theorem one_div_eight_le_norm_stdAddChar_sub_one {a : ZMod n}
     (ha : (n : ℤ) < 11 * |a.valMinAbs|) : 1 / 8 ≤ ‖ZMod.stdAddChar a - 1‖ ^ 2 := by
-  set A := a.valMinAbs with hA
-  have hn : (0 : ℝ) < n := by exact_mod_cast Nat.pos_of_ne_zero (NeZero.ne n)
-  have hhalf : 2 * |(A : ℝ)| ≤ n := by
-    rw [← Int.cast_abs, ← Int.natCast_natAbs]
-    exact_mod_cast (Nat.mul_le_mul_left 2 (ZMod.natAbs_valMinAbs_le a)).trans (Nat.mul_div_le n 2)
-  have hbig : (n : ℝ) < 11 * |(A : ℝ)| := by rw [← Int.cast_abs]; exact_mod_cast ha
-  have hexp : ZMod.stdAddChar a = Complex.exp (Complex.I * ((2 * Real.pi * A / n : ℝ) : ℂ)) := by
-    rw [← ZMod.coe_valMinAbs a, ← hA, ZMod.stdAddChar_coe]
-    exact congrArg Complex.exp (by push_cast; ring)
-  rw [hexp, Complex.norm_exp_I_mul_ofReal_sub_one, norm_mul, Real.norm_eq_abs,
-    Real.norm_eq_abs, abs_two]
-  have hsin : 2 / 11 ≤ |Real.sin (2 * Real.pi * A / n / 2)| := by
-    have he : |2 * Real.pi * A / n / 2| = Real.pi * |(A : ℝ)| / n := by
-      rw [abs_div, abs_div, abs_mul, abs_mul, abs_two, abs_of_pos Real.pi_pos, abs_of_pos hn]; ring
-    have hle : Real.pi * |(A : ℝ)| / n ≤ Real.pi / 2 :=
-      (div_le_iff₀ hn).mpr (by nlinarith [Real.pi_pos])
-    rw [Real.abs_sin_eq_sin_abs_of_abs_le_pi (by rw [he]; linarith [Real.pi_pos]), he]
-    have hsin_le := Real.mul_le_sin (by positivity) hle
-    have hsimp : 2 / Real.pi * (Real.pi * |(A : ℝ)| / n) = 2 * |(A : ℝ)| / n := by field_simp
-    have hdiv : 2 / 11 ≤ 2 * |(A : ℝ)| / n := (le_div_iff₀ hn).mpr (by linarith)
-    linarith
-  nlinarith [abs_nonneg (Real.sin (2 * Real.pi * A / n / 2))]
+  have hn : (0 : ℝ) < n := Nat.cast_pos.2 (NeZero.pos n)
+  set x := Real.pi * a.valMinAbs / n
+  have hx : |x| = Real.pi * |(a.valMinAbs : ℝ)| / n := by simp [x, abs_div, abs_mul]
+  have hle : |x| ≤ Real.pi / 2 := hx ▸ (div_le_div_iff₀ hn two_pos).2 <| by
+    nlinarith [Real.pi_pos, show |(a.valMinAbs : ℝ)| * 2 ≤ n by
+      exact_mod_cast (show |a.valMinAbs| * 2 ≤ n by grind [abs_eq_max_neg, a.valMinAbs_mem_Ioc])]
+  have hsin := hx ▸ (Real.mul_le_sin (abs_nonneg x) hle).trans_eq
+    (Real.abs_sin_eq_sin_abs_of_abs_le_pi (hle.trans (half_le_self Real.pi_pos.le))).symm
+  field_simp at hsin
+  rw [← ZMod.coe_valMinAbs a, ZMod.stdAddChar_coe,
+    show (2 * Real.pi * Complex.I * a.valMinAbs / n : ℂ) = Complex.I * ↑(2 * x) by
+      push_cast [x]
+      ring, Complex.norm_exp_I_mul_ofReal_sub_one]
+  simp only [norm_mul, Real.norm_eq_abs, abs_two, mul_div_cancel_left₀ x (two_ne_zero (α := ℝ))]
+  nlinarith only [show 2 / 11 ≤ |Real.sin x| by
+    nlinarith only [show (n : ℝ) < 11 * |(a.valMinAbs : ℝ)| by exact_mod_cast ha, hsin, hn]]
 
 end Frequencies
 
@@ -313,37 +242,35 @@ private instance : DecidablePred (IsSmall (n := n)) := fun _ ↦ instDecidableAn
 
 /-- **One round of ping-pong**: let the shears `g k` add `k` times the coordinate `v` of a frequency
 to its coordinate `u` and fix `v`. If `E` consists of small frequencies with `|u| ≤ |v|` and
-`v ≠ 0`, the shears by `4` and `-4` move `E` into two disjoint sets of frequencies with `|v| < |u|`,
-which therefore carry at least twice the mass of `E`, up to the changes of `F` along the two shears
-and a quarter of the total mass. -/
+`v ≠ 0`, the shears by `4` and `-4` move `E` into two disjoint sets in `T₁ ∪ T₂`, which therefore
+carry at least twice the mass of `E`, up to the changes of `F` along the two shears and a quarter of
+the total mass. -/
 private theorem two_mul_sum_le_pingPong (F : ZMod n × ZMod n → ℂ)
     (u v : ZMod n × ZMod n → ZMod n) (g : ZMod n → Equiv.Perm (ZMod n × ZMod n))
     (hu : ∀ k ξ, u (g k ξ) = u ξ + k * v ξ) (hv : ∀ k ξ, v (g k ξ) = v ξ)
-    (E : Finset (ZMod n × ZMod n))
+    (E T₁ : Finset (ZMod n × ZMod n))
+    (hT : ∀ ξ, IsSmall ξ → |(v ξ).valMinAbs| < |(u ξ).valMinAbs| → ξ ∈ T₁)
     (hE : ∀ ξ ∈ E, (11 * |(u ξ).valMinAbs| ≤ n ∧ 11 * |(v ξ).valMinAbs| ≤ n) ∧
-      |(u ξ).valMinAbs| ≤ |(v ξ).valMinAbs| ∧ (v ξ).valMinAbs ≠ 0) :
+      |(u ξ).valMinAbs| ≤ |(v ξ).valMinAbs| ∧ 0 < |(v ξ).valMinAbs|) :
     2 * ∑ ξ ∈ E, ‖F ξ‖ ^ 2 ≤
-      ∑ ξ ∈ univ.filter (fun ξ ↦ |(v ξ).valMinAbs| < |(u ξ).valMinAbs|), ‖F ξ‖ ^ 2 +
+      ∑ ξ ∈ T₁, ‖F ξ‖ ^ 2 + ∑ ξ ∈ univ.filter (fun ξ ↦ ¬ IsSmall ξ), ‖F ξ‖ ^ 2 +
         8 * (∑ ξ, ‖F (g 4 ξ) - F ξ‖ ^ 2 + ∑ ξ, ‖F (g (-4) ξ) - F ξ‖ ^ 2) +
         (∑ ξ, ‖F ξ‖ ^ 2) / 4 := by
-  -- On `E`, the shears by `±4` act as integer shears, and they make `|u|` exceed `|v|`.
-  have himage (k : ℤ) (hk : |k| = 4) (ξ : ZMod n × ZMod n) (hξ : ξ ∈ E) :
-      (u (g k ξ)).valMinAbs = (u ξ).valMinAbs + k * (v ξ).valMinAbs ∧
-        |(v (g k ξ)).valMinAbs| < |(u (g k ξ)).valMinAbs| := by
-    obtain ⟨⟨hsu, hsv⟩, hle, hq⟩ := hE ξ hξ
-    rw [hu, hv, valMinAbs_add_mul hk.le hsu hsv]
-    exact ⟨rfl, abs_lt_abs_add_mul hk hle hq⟩
-  have hT := sum_comp_add_sum_comp_le F (g 4) (g (-4)) E
-    (univ.filter fun ξ ↦ |(v ξ).valMinAbs| < |(u ξ).valMinAbs|)
-    (fun ξ hξ ↦ by simpa using (himage 4 (by norm_num) ξ hξ).2)
-    (fun ξ hξ ↦ by simpa using (himage (-4) (by norm_num) ξ hξ).2) fun ξ hξ ξ' hξ' h ↦ by
-      have h₁ := (himage 4 (by norm_num) ξ hξ).1
-      have h₂ := (himage (-4) (by norm_num) ξ' hξ').1
-      simp only [Int.cast_ofNat, Int.cast_neg] at h₁ h₂
-      have hv' : v ξ = v ξ' := by rw [← hv 4 ξ, ← hv (-4) ξ', h]
-      rw [h, h₂, ← hv'] at h₁
-      exact add_four_mul_ne (hE ξ hξ).2.1 (hv' ▸ (hE ξ' hξ').2.1) (hE ξ hξ).2.2 h₁.symm
-  -- Mass transfer along the two shears.
+  have him (k : ℤ) (hk : k = 4 ∨ k = -4) {ξ} (hξ : ξ ∈ E) :
+      (u (g k ξ)).valMinAbs = (u ξ).valMinAbs + k * (v ξ).valMinAbs :=
+    (ZMod.valMinAbs_spec _ _).2 ⟨by simp [hu, ZMod.coe_valMinAbs], by
+      rcases hk with rfl | rfl <;> grind [abs_eq_max_neg, hE ξ hξ, NeZero.pos n]⟩
+  have hmem (k : ℤ) (hk : k = 4 ∨ k = -4) {ξ} (hξ : ξ ∈ E) :
+      g k ξ ∈ T₁ ∪ univ.filter (fun ξ ↦ ¬ IsSmall ξ) :=
+    mem_union.2 <| (em _).imp (fun hs ↦ hT _ hs <| (hv k ξ).symm ▸ (him k hk hξ).symm ▸ by
+      rcases hk with rfl | rfl <;> grind [abs_eq_max_neg, hE ξ hξ])
+      fun hs ↦ mem_filter.2 ⟨mem_univ _, hs⟩
+  have hT_le := (sum_comp_add_sum_comp_le F (g (4 : ℤ)) (g (-4 : ℤ)) E _
+    (fun _ ↦ hmem 4 (.inl rfl)) (fun _ ↦ hmem (-4) (.inr rfl)) fun ξ hξ ξ' hξ' h ↦ by
+      have hv' : v ξ = v ξ' := by rw [← hv _ ξ, ← hv _ ξ', h]
+      have hu' := (him 4 (.inl rfl) hξ).symm.trans (by rw [h, him (-4) (.inr rfl) hξ'])
+      grind [abs_eq_max_neg, hE ξ hξ, hE ξ' hξ']).trans (sum_norm_sq_le_add_of_subset F subset_rfl)
+  simp only [Int.cast_ofNat, Int.cast_neg] at hT_le
   linarith [sum_norm_sq_le_sum_comp F (g 4) E, sum_norm_sq_le_sum_comp F (g (-4)) E]
 
 /-- **The ping-pong inequality** for a function on the frequencies vanishing at `0`: its mass is
@@ -355,47 +282,22 @@ private theorem sum_norm_sq_le_pingPong (F : ZMod n × ZMod n → ℂ) (h0 : F 0
         ∑ ξ, ‖F (shearSnd (-4 : ZMod n) ξ) - F ξ‖ ^ 2 +
         ∑ ξ, ‖F (shearFst (4 : ZMod n) ξ) - F ξ‖ ^ 2 +
         ∑ ξ, ‖F (shearFst (-4 : ZMod n) ξ) - F ξ‖ ^ 2) := by
-  set Out := univ.filter (fun ξ : ZMod n × ZMod n ↦ ¬ IsSmall ξ) with hOut
-  set X := univ.filter (fun ξ : ZMod n × ZMod n ↦ IsSmall ξ ∧ |ξ.2.valMinAbs| < |ξ.1.valMinAbs|)
-    with hX
-  set Y := univ.filter (fun ξ : ZMod n × ZMod n ↦
-    IsSmall ξ ∧ |ξ.1.valMinAbs| ≤ |ξ.2.valMinAbs| ∧ ξ ≠ 0) with hY
-  -- The two classes and the large frequencies cover everything but `0`, where `F` vanishes.
-  have hpart : ∑ ξ, ‖F ξ‖ ^ 2 ≤
-      ∑ ξ ∈ Out, ‖F ξ‖ ^ 2 + ∑ ξ ∈ X, ‖F ξ‖ ^ 2 + ∑ ξ ∈ Y, ‖F ξ‖ ^ 2 := by
-    have hcov : univ.erase 0 ⊆ Out ∪ X ∪ Y := fun ξ hξ ↦ by
-      simp only [hOut, hX, hY, mem_union, mem_filter, mem_univ, true_and]
-      by_cases hs : IsSmall ξ
-      · rcases lt_or_ge |ξ.2.valMinAbs| |ξ.1.valMinAbs| with hlt | hle
-        exacts [Or.inl (Or.inr ⟨hs, hlt⟩), Or.inr ⟨hs, hle, ne_of_mem_erase hξ⟩]
-      · exact Or.inl (Or.inl hs)
-    rw [← sum_erase (f := fun ξ ↦ ‖F ξ‖ ^ 2) univ (a := 0) (by simp [h0])]
-    linarith [sum_norm_sq_le_add_of_subset F hcov,
-      sum_norm_sq_le_add_of_subset F (subset_refl (Out ∪ X))]
-  -- A frequency with a larger second coordinate is small and in `Y`, or large.
-  have hY' : ∑ ξ ∈ univ.filter (fun ξ : ZMod n × ZMod n ↦ |ξ.1.valMinAbs| < |ξ.2.valMinAbs|),
-      ‖F ξ‖ ^ 2 ≤ ∑ ξ ∈ Y, ‖F ξ‖ ^ 2 + ∑ ξ ∈ Out, ‖F ξ‖ ^ 2 :=
-    sum_norm_sq_le_add_of_subset F fun ξ hξ ↦ by
-      simp only [hOut, hY, mem_union, mem_filter, mem_univ, true_and] at hξ ⊢
-      exact (em (IsSmall ξ)).imp (fun hs ↦ ⟨hs, hξ.le, fun h ↦ by simp [h] at hξ⟩) id
-  have hX' : ∑ ξ ∈ univ.filter (fun ξ : ZMod n × ZMod n ↦ |ξ.2.valMinAbs| < |ξ.1.valMinAbs|),
-      ‖F ξ‖ ^ 2 ≤ ∑ ξ ∈ X, ‖F ξ‖ ^ 2 + ∑ ξ ∈ Out, ‖F ξ‖ ^ 2 :=
-    sum_norm_sq_le_add_of_subset F fun ξ hξ ↦ by
-      simp only [hOut, hX, mem_union, mem_filter, mem_univ, true_and] at hξ ⊢
-      exact (em (IsSmall ξ)).imp (fun hs ↦ ⟨hs, hξ⟩) id
-  -- The dual shears `(a, b) ↦ (a, b ± 4 a)` move `X` into two disjoint sets with `|a| < |b|`.
-  have s₁ := two_mul_sum_le_pingPong F Prod.snd Prod.fst shearSnd (fun _ _ ↦ rfl)
-    (fun _ _ ↦ rfl) X fun ξ hξ ↦ by
-      simp only [hX, mem_filter, mem_univ, true_and] at hξ
-      exact ⟨hξ.1.symm, hξ.2.le, abs_pos.1 ((abs_nonneg _).trans_lt hξ.2)⟩
-  -- The dual shears `(a, b) ↦ (a ± 4 b, b)` move `Y` into two disjoint sets with `|b| < |a|`.
-  have s₂ := two_mul_sum_le_pingPong F Prod.fst Prod.snd shearFst (fun _ _ ↦ rfl)
-    (fun _ _ ↦ rfl) Y fun ξ hξ ↦ by
-      simp only [hY, mem_filter, mem_univ, true_and] at hξ
-      refine ⟨hξ.1, hξ.2.1, fun h0 ↦ hξ.2.2 (Prod.ext ?_ ((ZMod.valMinAbs_eq_zero _).1 h0))⟩
-      rw [h0, abs_zero, abs_nonpos_iff, ZMod.valMinAbs_eq_zero] at hξ
-      exact hξ.2.1
-  linarith only [s₁, s₂, hpart, hX', hY']
+  let Out := univ.filter (fun ξ : ZMod n × ZMod n ↦ ¬ IsSmall ξ)
+  let X := univ.filter (fun ξ : ZMod n × ZMod n ↦
+    IsSmall ξ ∧ |ξ.2.valMinAbs| ≤ |ξ.1.valMinAbs| ∧ 0 < |ξ.1.valMinAbs|)
+  let Y := univ.filter (fun ξ : ZMod n × ZMod n ↦
+    IsSmall ξ ∧ |ξ.1.valMinAbs| ≤ |ξ.2.valMinAbs| ∧ 0 < |ξ.2.valMinAbs|)
+  have s₁ := two_mul_sum_le_pingPong F Prod.snd Prod.fst shearSnd (fun _ _ ↦ rfl) (fun _ _ ↦ rfl)
+    X Y (fun _ hs hξ ↦ mem_filter.2 ⟨mem_univ _, hs, hξ.le, (abs_nonneg _).trans_lt hξ⟩)
+    fun _ hξ ↦ ⟨(mem_filter.1 hξ).2.1.symm, (mem_filter.1 hξ).2.2⟩
+  have s₂ := two_mul_sum_le_pingPong F Prod.fst Prod.snd shearFst (fun _ _ ↦ rfl) (fun _ _ ↦ rfl)
+    Y X (fun _ hs hξ ↦ mem_filter.2 ⟨mem_univ _, hs, hξ.le, (abs_nonneg _).trans_lt hξ⟩)
+    fun _ hξ ↦ (mem_filter.1 hξ).2
+  have hcov : univ.erase 0 ⊆ Out ∪ X ∪ Y := fun ξ hξ ↦ by
+    simp only [Out, X, Y, mem_union, mem_filter, mem_univ, true_and, and_true, mem_erase] at hξ ⊢
+    grind [Prod.ext_iff, Prod.fst_zero, Prod.snd_zero, ZMod.valMinAbs_eq_zero, abs_pos, abs_nonneg]
+  linarith only [s₁, s₂, sum_erase (f := fun ξ ↦ ‖F ξ‖ ^ 2) univ (a := 0) (by simp [h0]),
+    sum_norm_sq_le_add_of_subset F hcov, sum_norm_sq_le_add_of_subset F (subset_refl (Out ∪ X))]
 
 end PingPong
 
@@ -410,58 +312,42 @@ function of sum zero on `ZMod n × ZMod n` has squared norm at most `512` times 
 change along the four moves. -/
 theorem sum_norm_sq_le_shearTranslation (f : ZMod n × ZMod n → ℂ) (hf : ∑ v, f v = 0) :
     ∑ v, ‖f v‖ ^ 2 ≤ 512 * ∑ k, ∑ v, ‖f (shearTranslationMove n k v) - f v‖ ^ 2 := by
-  set F := ZMod.dftProd f with hF
-  have hpp := sum_norm_sq_le_pingPong F (by simp [F, hf])
-  have hM : ∑ ξ, ‖F ξ‖ ^ 2 = n ^ 2 * ∑ v, ‖f v‖ ^ 2 := ZMod.sum_norm_sq_dftProd f
-  -- Large frequencies are paid for by the translations.
-  have hOut : ∑ ξ ∈ univ.filter (fun ξ ↦ ¬ IsSmall ξ), ‖F ξ‖ ^ 2 ≤
-      8 * (n ^ 2 * ∑ v, ‖f (v + (1, 0)) - f v‖ ^ 2 + n ^ 2 * ∑ v, ‖f (v + (0, 1)) - f v‖ ^ 2) := by
+  have hpp := sum_norm_sq_le_pingPong (ZMod.dftProd f) (by simp [hf])
+  rw [ZMod.sum_norm_sq_dftProd, ZMod.sum_norm_sq_dftProd_shearFst_sub,
+    ZMod.sum_norm_sq_dftProd_shearSnd_sub, ← neg_neg (4 : ZMod n),
+    ZMod.sum_norm_sq_dftProd_shearFst_sub, ZMod.sum_norm_sq_dftProd_shearSnd_sub, neg_neg] at hpp
+  have hOut : ∑ ξ ∈ univ.filter (fun ξ ↦ ¬ IsSmall ξ), ‖ZMod.dftProd f ξ‖ ^ 2 ≤
+      256 / 3 * (n ^ 2 * ∑ v, ‖f (v + (1, 0)) - f v‖ ^ 2 +
+        n ^ 2 * ∑ v, ‖f (v + (0, 1)) - f v‖ ^ 2) := by
     rw [← ZMod.sum_norm_sq_dftProd_translate, ← ZMod.sum_norm_sq_dftProd_translate,
-      ← sum_add_distrib, mul_sum, sum_filter]
-    refine sum_le_sum fun ξ _ ↦ ?_
+      ← sum_add_distrib, mul_sum]
+    refine (sum_le_sum fun ξ hξ ↦ ?_).trans (sum_le_univ_sum_of_nonneg fun _ ↦ by positivity)
     simp only [mul_one, mul_zero, add_zero, zero_add]
-    split_ifs with hs
-    · positivity
-    · have hw : 1 / 8 ≤ ‖ZMod.stdAddChar ξ.1 - 1‖ ^ 2 + ‖ZMod.stdAddChar ξ.2 - 1‖ ^ 2 := by
-        rcases not_and_or.1 hs with h | h <;>
-          linarith [one_div_eight_le_norm_stdAddChar_sub_one (not_le.1 h),
-            sq_nonneg ‖ZMod.stdAddChar ξ.1 - 1‖, sq_nonneg ‖ZMod.stdAddChar ξ.2 - 1‖]
-      linarith [mul_le_mul_of_nonneg_right hw (sq_nonneg ‖F ξ‖)]
-  -- The dual shears are paid for by the primal shears.
-  have hD₁ := ZMod.sum_norm_sq_dftProd_shearFst_sub f f (-4 : ZMod n)
-  have hD₂ := ZMod.sum_norm_sq_dftProd_shearFst_sub f f (4 : ZMod n)
-  have hD₃ := ZMod.sum_norm_sq_dftProd_shearSnd_sub f f (-4 : ZMod n)
-  have hD₄ := ZMod.sum_norm_sq_dftProd_shearSnd_sub f f (4 : ZMod n)
-  simp only [neg_neg, ← hF] at hD₁ hD₂ hD₃ hD₄
+    rcases not_and_or.1 (mem_filter.1 hξ).2 with h | h <;>
+      nlinarith [one_div_eight_le_norm_stdAddChar_sub_one (not_le.1 h)]
   have e₁ := sum_norm_sub_sq_pow_four_le f (shearFst (1 : ZMod n))
   have e₂ := sum_norm_sub_sq_pow_four_le f (shearSnd (1 : ZMod n))
   simp only [shearFst_pow, shearSnd_pow, shearFst_symm, shearSnd_symm, Nat.cast_ofNat,
     mul_one] at e₁ e₂
-  have hn : (0 : ℝ) < (n : ℝ) ^ 2 := pow_pos (by exact_mod_cast Nat.pos_of_ne_zero (NeZero.ne n)) 2
+  have hn : (0 : ℝ) < (n : ℝ) ^ 2 := pow_pos (Nat.cast_pos.2 (NeZero.pos n)) 2
   simp only [Fin.sum_univ_four, shearTranslationMove, Matrix.cons_val_zero, Matrix.cons_val_one,
     Matrix.cons_val_two, Matrix.cons_val_three, Matrix.head_cons, Matrix.tail_cons,
     Equiv.coe_addRight]
-  rw [← mul_le_mul_iff_right₀ hn]
-  linarith [mul_le_mul_of_nonneg_left e₁.1 hn.le, mul_le_mul_of_nonneg_left e₁.2 hn.le,
-    mul_le_mul_of_nonneg_left e₂.1 hn.le, mul_le_mul_of_nonneg_left e₂.2 hn.le,
-    mul_nonneg hn.le (sum_nonneg (s := univ) fun v _ ↦ sq_nonneg ‖f (v + (1, 0)) - f v‖),
-    mul_nonneg hn.le (sum_nonneg (s := univ) fun v _ ↦ sq_nonneg ‖f (v + (0, 1)) - f v‖)]
+  nlinarith only [hpp, hOut, e₁, e₂, hn]
 
 /-- **The spectral gap of the shear-translation graph**, uniformly in `n`: its second eigenvalue
 is at most `1 - 1 / 4096`. -/
 theorem secondEigenvalue_shearTranslation_le (n : ℕ) [NeZero n] :
     (shearTranslation n).secondEigenvalue ≤ 1 - 1 / 4096 := by
   rcases subsingleton_or_nontrivial (ZMod n × ZMod n) with hV | hV
-  · rw [secondEigenvalue_eq_zero_of_subsingleton]; norm_num
-  rw [shearTranslation]
+  · norm_num [secondEigenvalue_eq_zero_of_subsingleton]
   refine (secondEigenvalue_ofPerms_le (shearTranslationMove n) (c := 1 / 512)
     fun f hf ↦ ?_).trans_eq (by norm_num)
-  have hP := sum_norm_sq_le_shearTranslation (fun v ↦ (f v : ℂ)) <| by
-    rw [Fintype.expect_eq_sum_div_card, div_eq_zero_iff] at hf
-    exact_mod_cast hf.resolve_right (by positivity)
+  have hP := sum_norm_sq_le_shearTranslation (fun v ↦ (f v : ℂ))
+    (by exact_mod_cast (Fintype.card_mul_expect f).symm.trans (by rw [hf, mul_zero]))
   simp only [← Complex.ofReal_sub, Complex.norm_real, Real.norm_eq_abs, sq_abs] at hP
   simp only [Fintype.expect_eq_sum_div_card, ← sum_div, ← mul_div_assoc]
-  exact (div_le_div_iff_of_pos_right (by positivity)).mpr (by linarith)
+  exact (div_le_div_iff_of_pos_right (Nat.cast_pos.2 Fintype.card_pos)).2 (by linarith)
 
 /-- **The lazy shear-translation graph is an expander** uniformly in `n`: its spectral expansion is
 at most `1 - 1 / 8192`. -/

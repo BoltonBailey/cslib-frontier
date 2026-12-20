@@ -78,88 +78,23 @@ variable [Fact P.Prime]
 private noncomputable def nz (c : ZMod P) : ℝ := if c = 0 then 0 else 1
 
 private theorem nz_nonneg (c : ZMod P) : 0 ≤ nz c := by
-  unfold nz; split_ifs <;> norm_num
+  by_cases h : c = 0 <;> simp [nz, h]
 
 private theorem nz_le_one (c : ZMod P) : nz c ≤ 1 := by
-  unfold nz; split_ifs <;> norm_num
+  by_cases h : c = 0 <;> simp [nz, h]
 
 /-- At least half of the elements of `ZMod P` are nonzero. -/
 private theorem half_le_expect_nz : (1 / 2 : ℝ) ≤ 𝔼 c : ZMod P, nz c := by
-  have h (c : ZMod P) : nz c = 1 - if c = 0 then 1 else 0 := by
-    unfold nz; split_ifs <;> norm_num
   have hP : 2 ≤ P := (Fact.out : P.Prime).two_le
-  simp only [h, expect_sub_distrib, Fintype.expect_eq_sum_div_card, sum_ite_eq', mem_univ,
-    ite_true, sum_const, card_univ, ZMod.card, nsmul_eq_mul, mul_one]
-  rw [div_self (by cast_linarith)]
-  linarith [one_div_le_one_div_of_le zero_lt_two (by cast_linarith : (2 : ℝ) ≤ P)]
-
-/-- The weighted second moment about `a` is the weighted second moment about the weighted mean plus
-the squared distance of the mean from `a`. -/
-private theorem expect_mul_sq_sub_eq {α : Type*} [Fintype α] (w X : α → ℝ) (a : ℝ)
-    (hW : 𝔼 x, w x ≠ 0) :
-    𝔼 x, w x * (X x - a) ^ 2 =
-      𝔼 x, w x * (X x - (𝔼 y, w y * X y) / 𝔼 y, w y) ^ 2 +
-        (𝔼 x, w x) * ((𝔼 y, w y * X y) / 𝔼 y, w y - a) ^ 2 := by
-  set W := 𝔼 y, w y
-  set m := (𝔼 y, w y * X y) / W
-  have h0 : 𝔼 x, w x * (X x - m) = 0 := by
-    simp only [mul_sub, expect_sub_distrib, ← expect_mul, m]
-    field_simp
-    ring
-  calc 𝔼 x, w x * (X x - a) ^ 2
-      = 𝔼 x, (w x * (X x - m) ^ 2 + 2 * (m - a) * (w x * (X x - m)) + w x * (m - a) ^ 2) :=
-        expect_congr rfl fun x _ ↦ by ring
-    _ = _ := by
-        rw [expect_add_distrib, expect_add_distrib, ← mul_expect, h0, mul_zero, add_zero,
-          ← expect_mul]
-
-/-- In particular the weighted second moment about `a` is at least the total weight times the
-squared distance of the weighted mean from `a`, and at least the weighted second moment about the
-weighted mean. -/
-private theorem expect_mul_sq_sub_ge {α : Type*} [Fintype α] (w X : α → ℝ) (a : ℝ)
-    (hw : ∀ x, 0 ≤ w x) (hW : 𝔼 x, w x ≠ 0) :
-    (𝔼 x, w x) * ((𝔼 y, w y * X y) / 𝔼 y, w y - a) ^ 2 ≤ 𝔼 x, w x * (X x - a) ^ 2 ∧
-      𝔼 x, w x * (X x - (𝔼 y, w y * X y) / 𝔼 y, w y) ^ 2 ≤ 𝔼 x, w x * (X x - a) ^ 2 := by
-  rw [expect_mul_sq_sub_eq w X a hW]
-  exact ⟨le_add_of_nonneg_left (expect_nonneg fun x _ ↦ mul_nonneg (hw x) (sq_nonneg _)),
-    le_add_of_nonneg_right (mul_nonneg (expect_nonneg fun x _ ↦ hw x) (sq_nonneg _))⟩
-
-/-- One coordinate of a uniformly random vector is uniform. -/
-private theorem expect_comp_eval (k : Fin H) (φ : ZMod P → ℝ) :
-    𝔼 F : Fin H → ZMod P, φ (F k) = 𝔼 c, φ c := by
-  calc 𝔼 F : Fin H → ZMod P, φ (F k) = 𝔼 F : Fin H → ZMod P, 𝔼 c, φ (update F k c k) :=
-        (Fintype.expect_expect_update (fun F ↦ φ (F k)) k).symm
-    _ = 𝔼 c, φ c := by simp only [update_self, Fintype.expect_const]
-
-/-- Two distinct coordinates of a uniformly random vector are independent and uniform. -/
-private theorem expect_comp_eval_eval {k l : Fin H} (hkl : k ≠ l) (φ : ZMod P → ZMod P → ℝ) :
-    𝔼 F : Fin H → ZMod P, φ (F k) (F l) = 𝔼 c, 𝔼 d, φ c d := by
-  calc 𝔼 F : Fin H → ZMod P, φ (F k) (F l)
-      = 𝔼 F : Fin H → ZMod P, 𝔼 c, φ (update F k c k) (update F k c l) :=
-        (Fintype.expect_expect_update (fun F ↦ φ (F k) (F l)) k).symm
-    _ = 𝔼 c, 𝔼 F : Fin H → ZMod P, φ c (F l) := by
-        simp only [update_self, update_of_ne hkl.symm]
-        exact expect_comm _ _ _
-    _ = _ := expect_congr rfl fun c _ ↦ expect_comp_eval l (φ c)
-
-/-- Scaling by a nonzero element preserves the uniform average. -/
-private theorem expect_comp_smul {c : ZMod P} (hc : c ≠ 0) (φ : (Fin H → ZMod P) → ℝ) :
-    𝔼 w, φ (c • w) = 𝔼 w, φ w := by
-  let e : (Fin H → ZMod P) ≃ (Fin H → ZMod P) :=
-    ⟨fun w ↦ c • w, fun w ↦ c⁻¹ • w, fun w ↦ by simp [smul_smul, inv_mul_cancel₀ hc],
-      fun w ↦ by simp [smul_smul, mul_inv_cancel₀ hc]⟩
-  exact Fintype.expect_equiv e _ _ fun _ ↦ rfl
+  rw [Fintype.expect_eq_sum_div_card, ZMod.card, le_div_iff₀ (by cast_linarith)]
+  simp only [nz, sum_ite, sum_const_zero, zero_add, sum_const, nsmul_eq_mul, mul_one,
+    filter_ne', card_erase_of_mem (mem_univ _), card_univ, ZMod.card,
+    Nat.cast_sub (by omega : 1 ≤ P), Nat.cast_one]
+  cast_linarith
 
 /-- The total squared change of `g` along the elementary moves. -/
 private noncomputable abbrev dir (g : (Fin H → ZMod P) → ℝ) : ℝ :=
   ∑ a, ∑ b ∈ univ.erase a, 𝔼 F, (g (elementaryMove a b F) - g F) ^ 2
-
-private theorem le_dir (g : (Fin H → ZMod P) → ℝ) {a b : Fin H} (hab : b ≠ a) :
-    𝔼 F, (g (elementaryMove a b F) - g F) ^ 2 ≤ dir g :=
-  (single_le_sum (f := fun b ↦ 𝔼 F, (g (elementaryMove a b F) - g F) ^ 2)
-    (fun _ _ ↦ expect_nonneg fun _ _ ↦ sq_nonneg _) (mem_erase.2 ⟨hab, mem_univ b⟩)).trans
-    (single_le_sum (f := fun a ↦ ∑ b ∈ univ.erase a, 𝔼 F, (g (elementaryMove a b F) - g F) ^ 2)
-      (fun _ _ ↦ sum_nonneg fun _ _ ↦ expect_nonneg fun _ _ ↦ sq_nonneg _) (mem_univ a))
 
 /-- The average of `g` over the vectors with `F k = c`. -/
 private noncomputable abbrev fib (g : (Fin H → ZMod P) → ℝ) (k : Fin H) (c : ZMod P) : ℝ :=
@@ -172,9 +107,7 @@ private theorem update_smul_shear {i j k : Fin H} (hik : i ≠ k) (hjk : j ≠ k
     update (c • update w i (w i + w j)) k c = elementaryMove i j (update (c • w) k c) := by
   funext t
   simp only [elementaryMove, update_apply, Pi.smul_apply, smul_eq_mul]
-  by_cases htk : t = k
-  · simp [htk, hik.symm]
-  · by_cases hti : t = i <;> simp [hti, htk, hik, hjk, mul_add]
+  split_ifs <;> simp_all [mul_add]
 
 /-- In the coordinates `F = update (c • w) k c`, a unit translation of `w` off `k` is the
 elementary move adding `F k = c`. -/
@@ -183,89 +116,59 @@ private theorem update_smul_translate {i k : Fin H} (hik : i ≠ k) (c : ZMod P)
     update (c • update w i (w i + 1)) k c = elementaryMove i k (update (c • w) k c) := by
   funext t
   simp only [elementaryMove, update_apply, Pi.smul_apply, smul_eq_mul]
-  by_cases htk : t = k
-  · simp [htk, hik.symm]
-  · by_cases hti : t = i <;> simp [hti, htk, hik, mul_add]
+  split_ifs <;> simp_all [mul_add]
 
 /-- **The fibers**: on `{F k ≠ 0}`, `g` is close to its averages over the fibers `{F k = c}`. -/
 private theorem fiber_bound (hH : 3 ≤ H) (k : Fin H) (g : (Fin H → ZMod P) → ℝ) :
     𝔼 F, nz (F k) * (g F - fib g k (F k)) ^ 2 ≤ 2048 * H * dir g := by
-  -- A partner `σ i ∉ {i, k}` for every coordinate `i`.
-  have hσ (i : Fin H) : ∃ j, j ≠ i ∧ j ≠ k := by
-    obtain ⟨j, -, hj⟩ := exists_mem_notMem_of_card_lt_card (s := {i, k}) (t := univ)
-      (card_le_two.trans_lt (by simp only [card_univ, Fintype.card_fin]; omega))
-    exact ⟨j, by simpa only [mem_insert, mem_singleton, not_or] using hj⟩
-  choose σ hσ using hσ
-  -- Coordinates on the fiber `{F k = c}`: `F = update (c • w) k c`.
-  set Ψ : ZMod P → (Fin H → ZMod P) → (Fin H → ZMod P) := fun c w ↦ update (c • w) k c with hΨ
-  set G : ZMod P × (Fin H → ZMod P) → ℝ := fun q ↦ nz q.1 * g (Ψ q.1 q.2) with hG
+  set Ψ : ZMod P → (Fin H → ZMod P) → (Fin H → ZMod P) := fun c w ↦ update (c • w) k c
+  set G : ZMod P × (Fin H → ZMod P) → ℝ := fun q ↦ nz q.1 * g (Ψ q.1 q.2)
+  set P4 := pairShearTranslationMove (H := H) (L := P) (Equiv.refl (ZMod P)) (Equiv.refl (ZMod P))
   have hfib {c : ZMod P} (hc : c ≠ 0) (φ : (Fin H → ZMod P) → ℝ) :
       𝔼 w, φ (Ψ c w) = 𝔼 F, φ (update F k c) :=
-    expect_comp_smul hc fun F ↦ φ (update F k c)
-  -- The left side is the Efron–Stein left side for `G`.
-  have hL : 𝔼 q, (G q - 𝔼 w, G (q.1, w)) ^ 2 =
-      𝔼 F, nz (F k) * (g F - fib g k (F k)) ^ 2 := by
-    rw [Fintype.expect_prod_type,
-      ← Fintype.expect_expect_update (fun F ↦ nz (F k) * (g F - fib g k (F k)) ^ 2) k]
-    simp only [update_self]
+    Fintype.expect_equiv (Equiv.piCongrRight fun _ ↦ Equiv.mulLeft₀ c hc) _ _ fun _ ↦ rfl
+  have hpush (f : (Fin H → ZMod P) → ℝ) :
+      𝔼 q : ZMod P × (Fin H → ZMod P), nz q.1 * f (Ψ q.1 q.2) = 𝔼 F, nz (F k) * f F := by
+    rw [Fintype.expect_prod_type, ← Fintype.expect_expect_update (fun F ↦ nz (F k) * f F) k]
     conv_rhs => rw [expect_comm]
-    refine expect_congr rfl fun c _ ↦ ?_
-    by_cases hc : c = 0
-    · simp [hG, nz, hc]
-    · simp only [hG, nz, hc, ↓reduceIte, one_mul, hfib hc g]
-      exact hfib hc fun F ↦ (g F - 𝔼 F', g (update F' k c)) ^ 2
-  -- The coordinate `k` of `w` is not seen.
-  have hk : 𝔼 q, (G q - 𝔼 a, G (q.1, update q.2 k a)) ^ 2 = 0 := by
-    have h (q : ZMod P × (Fin H → ZMod P)) (a : ZMod P) :
-        update (q.1 • update q.2 k a) k q.1 = update (q.1 • q.2) k q.1 := by
-      funext t
-      by_cases ht : t = k <;> simp [ht]
-    simp [hG, hΨ, h]
-  -- A move of `w` that is an elementary move of `F` costs at most `dir g`.
-  have hterm {a b : Fin H} (hab : b ≠ a)
-      (M : ZMod P × (Fin H → ZMod P) → ZMod P × (Fin H → ZMod P)) (hM₁ : ∀ q, (M q).1 = q.1)
-      (hM : ∀ c w, Ψ c (M (c, w)).2 = elementaryMove a b (Ψ c w)) :
-      𝔼 q, (G (M q) - G q) ^ 2 ≤ dir g := by
-    refine le_trans ?_ (le_dir g hab)
-    rw [Fintype.expect_prod_type,
-      ← Fintype.expect_expect_update (fun F ↦ (g (elementaryMove a b F) - g F) ^ 2) k]
-    conv_rhs => rw [expect_comm]
-    refine expect_le_expect fun c _ ↦ ?_
-    by_cases hc : c = 0
-    · simp only [hG, hM₁, nz, hc, ↓reduceIte, zero_mul, sub_self, zero_pow two_ne_zero,
-        expect_const_zero]
-      exact expect_nonneg fun _ _ ↦ sq_nonneg _
-    · simp only [hG, hM₁, nz, hc, ↓reduceIte, one_mul, hM,
-        hfib hc fun F ↦ (g (elementaryMove a b F) - g F) ^ 2, le_rfl]
-  -- The four moves of the pair `(i, σ i)`, for `i ≠ k`.
-  have hi (i : Fin H) (hik : i ≠ k) :
-      𝔼 q, (G q - 𝔼 a, G (q.1, update q.2 i a)) ^ 2 ≤ 2048 * dir g := by
-    set j := σ i
-    obtain ⟨hji, hjk⟩ := hσ i
-    refine (expect_sq_sub_expect_update_le_pairShearTranslation (Equiv.refl _) (Equiv.refl _)
-      hji.symm G).trans ?_
-    rw [Fin.sum_univ_four]
-    have hmv (m : Fin 4) {a b : Fin H} (hab : b ≠ a)
-        (hM : ∀ c w, Ψ c (pairShearTranslationMove (Equiv.refl _) (Equiv.refl _) i j m (c, w)).2 =
-          elementaryMove a b (Ψ c w)) :
-        𝔼 q, (G (pairShearTranslationMove (Equiv.refl _) (Equiv.refl _) i j m q) - G q) ^ 2 ≤
-          dir g :=
-      hterm hab _ (fun q ↦ by fin_cases m <;> rfl) hM
-    linarith [hmv 0 hji (update_smul_shear hik hjk), hmv 1 hji.symm (update_smul_shear hjk hik),
-      hmv 2 hik.symm (update_smul_translate hik), hmv 3 hjk.symm (update_smul_translate hjk)]
-  -- Efron–Stein, with the coordinate `k` free and the others paired.
-  rw [← hL]
-  refine (Fintype.expect_sq_sub_expect_le_sum_expect_sq_sub_update G).trans ?_
-  calc ∑ i, 𝔼 q, (G q - 𝔼 a, G (q.1, update q.2 i a)) ^ 2 ≤ ∑ _i : Fin H, 2048 * dir g := by
-        refine sum_le_sum fun i _ ↦ ?_
-        rcases eq_or_ne i k with rfl | hik
-        · rw [hk]
-          exact mul_nonneg (by norm_num)
-            (sum_nonneg fun _ _ ↦ sum_nonneg fun _ _ ↦ expect_nonneg fun _ _ ↦ sq_nonneg _)
-        · exact hi i hik
-    _ = 2048 * H * dir g := by
-        rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-        ring
+    exact expect_congr rfl fun c _ ↦ by by_cases hc : c = 0 <;> simp [nz, hc, hfib]
+  have hL : 𝔼 q, (G q - 𝔼 w, G (q.1, w)) ^ 2 = 𝔼 F, nz (F k) * (g F - fib g k (F k)) ^ 2 := by
+    rw [← hpush fun F ↦ (g F - fib g k (F k)) ^ 2]
+    exact expect_congr rfl fun ⟨c, w⟩ _ ↦ by by_cases hc : c = 0 <;> simp [G, nz, hc, hfib, Ψ]
+  have hmv (i j : Fin H) {a b : Fin H} (m : Fin 4) (hab : b ≠ a)
+      (hM : ∀ c w, Ψ c (P4 i j m (c, w)).2 = elementaryMove a b (Ψ c w)) :
+      𝔼 q, (G (P4 i j m q) - G q) ^ 2 ≤ dir g := by
+    have h1 (q : ZMod P × (Fin H → ZMod P)) : (P4 i j m q).1 = q.1 := by fin_cases m <;> rfl
+    rw [show 𝔼 q, (G (P4 i j m q) - G q) ^ 2 = 𝔼 q : ZMod P × (Fin H → ZMod P),
+        nz q.1 * (g (elementaryMove a b (Ψ q.1 q.2)) - g (Ψ q.1 q.2)) ^ 2 from
+      expect_congr rfl fun ⟨c, w⟩ _ ↦ by by_cases hc : c = 0 <;> simp [G, nz, hc, h1, hM],
+      hpush fun F ↦ (g (elementaryMove a b F) - g F) ^ 2]
+    exact (expect_le_expect fun _ _ ↦ mul_le_of_le_one_left (sq_nonneg _) (nz_le_one _)).trans <|
+      (single_le_sum (f := fun b ↦ 𝔼 F, (g (elementaryMove a b F) - g F) ^ 2)
+        (fun _ _ ↦ expect_nonneg fun _ _ ↦ sq_nonneg _) (mem_erase.2 ⟨hab, mem_univ b⟩)).trans
+        (single_le_sum (f := fun a ↦ ∑ b ∈ univ.erase a, 𝔼 F, (g (elementaryMove a b F) - g F) ^ 2)
+          (fun _ _ ↦ sum_nonneg fun _ _ ↦ expect_nonneg fun _ _ ↦ sq_nonneg _) (mem_univ a))
+  refine hL.symm.trans_le <| (Fintype.expect_sq_sub_expect_le_sum_expect_sq_sub_update G).trans <|
+    (sum_le_sum (g := fun _ : Fin H ↦ 2048 * dir g) fun i _ ↦ ?_).trans_eq ?_
+  · rcases eq_or_ne i k with rfl | hik
+    · have hk (q : ZMod P × (Fin H → ZMod P)) (a : ZMod P) : Ψ q.1 (update q.2 i a) = Ψ q.1 q.2 :=
+        funext fun t ↦ by by_cases ht : t = i <;> simp [Ψ, ht]
+      simp only [G, hk, Fintype.expect_const, sub_self, zero_pow two_ne_zero, expect_const_zero]
+      exact mul_nonneg (by norm_num)
+        (sum_nonneg fun _ _ ↦ sum_nonneg fun _ _ ↦ expect_nonneg fun _ _ ↦ sq_nonneg _)
+    · obtain ⟨j, -, hj⟩ := exists_mem_notMem_of_card_lt_card (s := {i, k}) (t := univ)
+        (card_le_two.trans_lt (by simpa [Fintype.card_fin] using (by omega : 2 < H)))
+      obtain ⟨hji, hjk⟩ : j ≠ i ∧ j ≠ k := by
+        simpa only [mem_insert, mem_singleton, not_or] using hj
+      refine (expect_sq_sub_expect_update_le_pairShearTranslation (Equiv.refl _) (Equiv.refl _)
+        hji.symm G).trans ?_
+      rw [Fin.sum_univ_four]
+      linarith [hmv i j 0 hji (update_smul_shear hik hjk),
+        hmv i j 1 hji.symm (update_smul_shear hjk hik),
+        hmv i j 2 hik.symm (update_smul_translate hik),
+        hmv i j 3 hjk.symm (update_smul_translate hjk)]
+  · simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+    ring
 
 /-- **Gluing two fibrations**: for `k ≠ l`, the fiber averages over `{F k = c}` and `{F l = d}`
 differ little on independent nonzero values `c` and `d`. -/
@@ -273,68 +176,32 @@ private theorem expect_nz_nz_sq_le {k l : Fin H} (hkl : k ≠ l) (g : (Fin H →
     𝔼 c, 𝔼 d, nz c * nz d * (fib g k c - fib g l d) ^ 2 ≤
       2 * 𝔼 F, nz (F k) * (g F - fib g k (F k)) ^ 2 +
         2 * 𝔼 F, nz (F l) * (g F - fib g l (F l)) ^ 2 := by
-  rw [← expect_comp_eval_eval hkl fun c d ↦ nz c * nz d * (fib g k c - fib g l d) ^ 2,
+  rw [← Fintype.expect_apply_pair (fun c d ↦ nz c * nz d * (fib g k c - fib g l d) ^ 2) hkl,
     mul_expect, mul_expect, ← expect_add_distrib]
   refine expect_le_expect fun F _ ↦ ?_
-  have hsq : (fib g k (F k) - fib g l (F l)) ^ 2 ≤
-      2 * (g F - fib g k (F k)) ^ 2 + 2 * (g F - fib g l (F l)) ^ 2 := by
-    nlinarith [sq_nonneg (2 * g F - fib g k (F k) - fib g l (F l))]
-  have hkk : nz (F k) * nz (F l) ≤ nz (F k) :=
-    mul_le_of_le_one_right (nz_nonneg _) (nz_le_one _)
-  have hll : nz (F k) * nz (F l) ≤ nz (F l) :=
-    mul_le_of_le_one_left (nz_nonneg _) (nz_le_one _)
-  calc nz (F k) * nz (F l) * (fib g k (F k) - fib g l (F l)) ^ 2
-      ≤ nz (F k) * nz (F l) * (2 * (g F - fib g k (F k)) ^ 2 + 2 * (g F - fib g l (F l)) ^ 2) :=
-        mul_le_mul_of_nonneg_left hsq (mul_nonneg (nz_nonneg _) (nz_nonneg _))
-    _ ≤ 2 * (nz (F k) * (g F - fib g k (F k)) ^ 2) +
-          2 * (nz (F l) * (g F - fib g l (F l)) ^ 2) := by
-        nlinarith [mul_le_mul_of_nonneg_right hkk (sq_nonneg (g F - fib g k (F k))),
-          mul_le_mul_of_nonneg_right hll (sq_nonneg (g F - fib g l (F l)))]
+  unfold nz
+  split_ifs <;> nlinarith [sq_nonneg (2 * g F - fib g k (F k) - fib g l (F l)),
+    sq_nonneg (g F - fib g k (F k)), sq_nonneg (g F - fib g l (F l))]
 
-/-- Averaging the gluing term over `d`: the second moment of `X` about the weighted mean of `Y` on
-the nonzero values is at most twice the gluing term of `X` and `Y`. -/
-private theorem half_expect_nz_sq_sub_le (X Y : ZMod P → ℝ) :
+/-- The second moments of two functions about the weighted mean `ȳ` of the second, on the
+nonzero values, are controlled by their pairwise squared difference. -/
+private theorem expect_nz_sq_sub_le (X Y : ZMod P → ℝ) :
     (1 / 2) * 𝔼 c, nz c * (X c - (𝔼 d, nz d * Y d) / 𝔼 d : ZMod P, nz d) ^ 2 ≤
-      𝔼 c, 𝔼 d, nz c * nz d * (X c - Y d) ^ 2 := by
-  have hW := half_le_expect_nz (P := P)
-  have hW0 : 𝔼 d : ZMod P, nz d ≠ 0 := by linarith
-  set ybar := (𝔼 d, nz d * Y d) / 𝔼 d : ZMod P, nz d
-  -- For each `c`, average over `d`.
-  have hc (c : ZMod P) : (1 / 2) * (X c - ybar) ^ 2 ≤ 𝔼 d, nz d * (Y d - X c) ^ 2 := by
-    have := (expect_mul_sq_sub_ge nz Y (X c) nz_nonneg hW0).1
-    have h0 := sq_nonneg (X c - ybar)
-    calc (1 / 2) * (X c - ybar) ^ 2 ≤ (𝔼 d, nz d) * (ybar - X c) ^ 2 := by
-          rw [show (ybar - X c) ^ 2 = (X c - ybar) ^ 2 by ring]
-          exact mul_le_mul_of_nonneg_right hW h0
-      _ ≤ _ := this
-  rw [mul_expect]
-  refine expect_le_expect fun c _ ↦ ?_
-  calc 1 / 2 * (nz c * (X c - ybar) ^ 2) = nz c * ((1 / 2) * (X c - ybar) ^ 2) := by ring
-    _ ≤ nz c * 𝔼 d, nz d * (Y d - X c) ^ 2 := mul_le_mul_of_nonneg_left (hc c) (nz_nonneg c)
-    _ = _ := by
-        rw [mul_expect]
-        exact expect_congr rfl fun d _ ↦ by ring
-
-/-- The second moments of the fiber averages about the weighted mean `ȳ` of `fib g l`, on the
-nonzero values, are controlled by the gluing term. -/
-private theorem expect_nz_sq_sub_le {k l : Fin H} (g : (Fin H → ZMod P) → ℝ) :
-    (1 / 2) * 𝔼 c, nz c * (fib g k c - (𝔼 d, nz d * fib g l d) / 𝔼 d : ZMod P, nz d) ^ 2 ≤
-        𝔼 c, 𝔼 d, nz c * nz d * (fib g k c - fib g l d) ^ 2 ∧
-      (1 / 2) * 𝔼 d, nz d * (fib g l d - (𝔼 d, nz d * fib g l d) / 𝔼 d : ZMod P, nz d) ^ 2 ≤
-        𝔼 c, 𝔼 d, nz c * nz d * (fib g k c - fib g l d) ^ 2 := by
-  refine ⟨half_expect_nz_sq_sub_le _ _, ?_⟩
-  -- Average over `c` instead; then `ȳ` beats the weighted mean `x̄` of `fib g k`.
-  have hW0 : 𝔼 d : ZMod P, nz d ≠ 0 := by linarith [half_le_expect_nz (P := P)]
-  set ybar := (𝔼 d, nz d * fib g l d) / 𝔼 d : ZMod P, nz d
-  set xbar := (𝔼 c, nz c * fib g k c) / 𝔼 c : ZMod P, nz c
-  have hmin := (expect_mul_sq_sub_ge nz (fib g l) xbar nz_nonneg hW0).2
-  calc (1 / 2) * 𝔼 d, nz d * (fib g l d - ybar) ^ 2
-      ≤ (1 / 2) * 𝔼 d, nz d * (fib g l d - xbar) ^ 2 :=
-        mul_le_mul_of_nonneg_left hmin (by norm_num)
-    _ ≤ 𝔼 d, 𝔼 c, nz d * nz c * (fib g l d - fib g k c) ^ 2 := half_expect_nz_sq_sub_le _ _
-    _ = _ := by
-        rw [expect_comm]
-        exact expect_congr rfl fun c _ ↦ expect_congr rfl fun d _ ↦ by ring
+        𝔼 c, 𝔼 d, nz c * nz d * (X c - Y d) ^ 2 ∧
+      (1 / 2) * 𝔼 d, nz d * (Y d - (𝔼 d, nz d * Y d) / 𝔼 d : ZMod P, nz d) ^ 2 ≤
+        𝔼 c, 𝔼 d, nz c * nz d * (X c - Y d) ^ 2 := by
+  set W : ℝ := 𝔼 d : ZMod P, nz d with hW
+  set y : ℝ := (𝔼 d, nz d * Y d) / W
+  have hyW : y * W = _ := div_mul_cancel₀ _ (by linarith [hW, half_le_expect_nz (P := P)])
+  rw [show 𝔼 c, 𝔼 d, nz c * nz d * (X c - Y d) ^ 2 =
+      W * 𝔼 c, nz c * (X c - y) ^ 2 + W * 𝔼 d, nz d * (Y d - y) ^ 2 by
+    simp only [show ∀ c d, nz c * nz d * (X c - Y d) ^ 2 = nz d * (nz c * (X c - y) ^ 2) -
+        2 * (nz c * (X c - y)) * (nz d * Y d - y * nz d) + nz c * (nz d * (Y d - y) ^ 2) from
+      fun _ _ ↦ by ring, expect_add_distrib, expect_sub_distrib, ← expect_mul, ← mul_expect,
+      ← hW, hyW, sub_self, mul_zero, sub_zero]]
+  have hnn (f : ZMod P → ℝ) : 0 ≤ 𝔼 c, nz c * (f c - y) ^ 2 :=
+    expect_nonneg fun c _ ↦ mul_nonneg (nz_nonneg c) (sq_nonneg _)
+  constructor <;> nlinarith [half_le_expect_nz (P := P), hnn X, hnn Y]
 
 /-- **The Poincaré inequality for the elementary moves on the nonzero vectors** of `(ZMod P) ^ H`,
 for a prime `P` and `H ≥ 3`, uniformly in `P`: every real function `g` has, about some constant, a
@@ -345,41 +212,35 @@ theorem exists_expect_sq_sub_le_elementaryMove (hH : 3 ≤ H) (g : (Fin H → ZM
       36864 * H ^ 2 * ∑ a, ∑ b ∈ univ.erase a, 𝔼 F, (g (elementaryMove a b F) - g F) ^ 2 := by
   set k₀ : Fin H := ⟨0, by omega⟩
   set k₁ : Fin H := ⟨1, by omega⟩
-  have h01 : k₀ ≠ k₁ := by simp [k₀, k₁, Fin.ext_iff]
   set B := 2048 * (H : ℝ) * dir g
-  have hS (k : Fin H) : 𝔼 F, nz (F k) * (g F - fib g k (F k)) ^ 2 ≤ B := fiber_bound hH k g
   set ybar := (𝔼 d, nz d * fib g k₀ d) / 𝔼 d : ZMod P, nz d
-  refine ⟨ybar, ?_⟩
-  -- On `{F k ≠ 0}`, `g` is close to `ybar`.
-  have hT (k : Fin H) : 𝔼 F, nz (F k) * (g F - ybar) ^ 2 ≤ 18 * B := by
-    have hsplit : 𝔼 F, nz (F k) * (g F - ybar) ^ 2 ≤
-        2 * 𝔼 F, nz (F k) * (g F - fib g k (F k)) ^ 2 +
-          2 * 𝔼 c, nz c * (fib g k c - ybar) ^ 2 := by
-      rw [← expect_comp_eval k fun c ↦ nz c * (fib g k c - ybar) ^ 2, mul_expect, mul_expect,
-        ← expect_add_distrib]
-      refine expect_le_expect fun F _ ↦ ?_
-      nlinarith [mul_nonneg (nz_nonneg (F k)) (sq_nonneg (g F - 2 * fib g k (F k) + ybar))]
-    by_cases hk : k = k₀
-    · subst hk
-      linarith [expect_nz_nz_sq_le h01.symm g, (expect_nz_sq_sub_le (k := k₁) (l := k₀) g).2,
-        hS k₀, hS k₁]
-    · linarith [expect_nz_nz_sq_le hk g, (expect_nz_sq_sub_le (k := k) (l := k₀) g).1, hS k, hS k₀]
-  -- Every nonzero vector has a nonzero coordinate.
-  have hpt (F : Fin H → ZMod P) :
-      (if F = 0 then 0 else (g F - ybar) ^ 2) ≤ ∑ k, nz (F k) * (g F - ybar) ^ 2 := by
-    split_ifs with hF
-    · exact sum_nonneg fun k _ ↦ mul_nonneg (nz_nonneg _) (sq_nonneg _)
+  have hS (k : Fin H) : 𝔼 F, nz (F k) * (g F - fib g k (F k)) ^ 2 ≤ B := fiber_bound hH k g
+  refine ⟨ybar, (expect_le_expect (g := fun F ↦ ∑ k, nz (F k) * (g F - ybar) ^ 2)
+    fun F _ ↦ ?_).trans ?_⟩
+  · split_ifs with hF
+    · exact sum_nonneg fun _ _ ↦ mul_nonneg (nz_nonneg _) (sq_nonneg _)
     · obtain ⟨k, hk : F k ≠ 0⟩ := Function.ne_iff.1 hF
-      have h1 : nz (F k) = 1 := by simp [nz, hk]
-      calc (g F - ybar) ^ 2 = nz (F k) * (g F - ybar) ^ 2 := by rw [h1, one_mul]
-        _ ≤ _ := single_le_sum (f := fun k ↦ nz (F k) * (g F - ybar) ^ 2)
-            (fun k _ ↦ mul_nonneg (nz_nonneg _) (sq_nonneg _)) (mem_univ k)
-  calc 𝔼 F, (if F = 0 then 0 else (g F - ybar) ^ 2) ≤ 𝔼 F, ∑ k, nz (F k) * (g F - ybar) ^ 2 :=
-        expect_le_expect fun F _ ↦ hpt F
-    _ = ∑ k, 𝔼 F, nz (F k) * (g F - ybar) ^ 2 := expect_sum_comm _ _ _
-    _ ≤ ∑ _k : Fin H, 18 * B := sum_le_sum fun k _ ↦ hT k
-    _ = 36864 * H ^ 2 * dir g := by
-        simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, B]
-        ring
+      exact (by simp [nz, hk] : (g F - ybar) ^ 2 = nz (F k) * (g F - ybar) ^ 2).trans_le <|
+        single_le_sum (fun _ _ ↦ mul_nonneg (nz_nonneg _) (sq_nonneg _)) (mem_univ k)
+  · rw [expect_sum_comm]
+    refine (sum_le_sum (g := fun _ : Fin H ↦ 18 * B) fun k _ ↦ ?_).trans_eq ?_
+    · have hsplit : 𝔼 F, nz (F k) * (g F - ybar) ^ 2 ≤
+          2 * 𝔼 F, nz (F k) * (g F - fib g k (F k)) ^ 2 +
+          2 * 𝔼 c, nz c * (fib g k c - ybar) ^ 2 := by
+        rw [show 𝔼 c, nz c * (fib g k c - ybar) ^ 2 =
+            𝔼 F : Fin H → ZMod P, nz (F k) * (fib g k (F k) - ybar) ^ 2 from by
+              rw [← Fintype.expect_expect_update
+                (fun F : Fin H → ZMod P ↦ nz (F k) * (fib g k (F k) - ybar) ^ 2) k]
+              simp only [update_self, Fintype.expect_const],
+          mul_expect, mul_expect, ← expect_add_distrib]
+        exact expect_le_expect fun F _ ↦ by
+          nlinarith [mul_nonneg (nz_nonneg (F k)) (sq_nonneg (g F - 2 * fib g k (F k) + ybar))]
+      rcases eq_or_ne k k₀ with rfl | hk
+      · linarith [expect_nz_nz_sq_le (by simp [k₀, k₁, Fin.ext_iff] : k₁ ≠ k₀) g,
+          (expect_nz_sq_sub_le (fib g k₁) (fib g k₀)).2, hS k₀, hS k₁]
+      · linarith [expect_nz_nz_sq_le hk g,
+          (expect_nz_sq_sub_le (fib g k) (fib g k₀)).1, hS k, hS k₀]
+    · simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, B]
+      ring
 
 end Cslib.RotationMap

@@ -13,7 +13,6 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # Rotation maps and the spectral expansion of regular graphs
@@ -173,11 +172,9 @@ theorem interedges_empty_right (S : Finset V) : G.interedges S ∅ = ∅ := by
   simp [interedges]
 
 /-- Reversing the darts matches the edges from `S` to `T` with those from `T` to `S`. -/
-theorem card_interedges_comm (S T : Finset V) : #(G.interedges S T) = #(G.interedges T S) := by
-  refine card_equiv (Function.Involutive.toPerm G.rot G.rot_rot) fun p => ?_
-  change p ∈ G.interedges S T ↔ G.rot p ∈ G.interedges T S
-  rw [mem_interedges, mem_interedges]
-  simp only [neighbor, Prod.mk.eta, G.rot_rot, and_comm]
+theorem card_interedges_comm (S T : Finset V) : #(G.interedges S T) = #(G.interedges T S) :=
+  card_equiv (Function.Involutive.toPerm G.rot G.rot_rot) fun _ => by
+    simp [neighbor, Function.Involutive.toPerm, and_comm]
 
 /-- Every edge at a vertex of `S` leads into `T` or into its complement. -/
 theorem card_interedges_add_card_interedges_compl [Fintype V] (S T : Finset V) :
@@ -200,10 +197,7 @@ theorem edgeCount_le_card (v u : V) : G.edgeCount v u ≤ Fintype.card D :=
 
 /-- The edges of `G` from `v` to `u` are the darts between `{v}` and `{u}`. -/
 theorem card_interedges_singleton (v u : V) : #(G.interedges {v} {u}) = G.edgeCount v u := by
-  rw [interedges, edgeCount, singleton_product, filter_map, card_map]
-  congr 1
-  ext i
-  simp
+  simp [interedges, edgeCount, singleton_product, filter_map]
 
 /-- Reversing the darts matches the edges from `v` to `u` with those from `u` to `v`. -/
 theorem edgeCount_comm (v u : V) : G.edgeCount v u = G.edgeCount u v := by
@@ -211,10 +205,8 @@ theorem edgeCount_comm (v u : V) : G.edgeCount v u = G.edgeCount u v := by
 
 /-- The edge multiplicities out of `v` sum to the degree `|D|`. -/
 @[simp]
-theorem sum_edgeCount [Fintype V] (v : V) : ∑ u, G.edgeCount v u = Fintype.card D := by
-  rw [← card_univ, card_eq_sum_card_fiberwise (f := G.neighbor v) (t := univ)
-    (fun _ _ ↦ mem_univ _)]
-  rfl
+theorem sum_edgeCount [Fintype V] (v : V) : ∑ u, G.edgeCount v u = Fintype.card D :=
+  (card_eq_sum_card_fiberwise (f := G.neighbor v) (t := univ) fun _ _ ↦ mem_univ _).symm
 
 end Interedges
 
@@ -236,8 +228,7 @@ theorem expect_comp_rot (u : V × D → M) : 𝔼 q, u (G.rot q) = 𝔼 q, u q :
 /-- Averaging a function of the neighbor over all darts averages it over the vertices. -/
 theorem expect_expect_neighbor [Nonempty D] (f : V → M) :
     𝔼 v, 𝔼 i, f (G.neighbor v i) = 𝔼 v, f v := by
-  rw [G.expect_expect_neighbor_comm fun _ w ↦ f w]
-  simp
+  simpa using G.expect_expect_neighbor_comm fun _ w ↦ f w
 
 end Expect
 
@@ -263,36 +254,27 @@ theorem walk_const [Nonempty D] (c : ℝ) : G.walk (fun _ ↦ c) = fun _ ↦ c :
 
 /-- Walks of every length fix constants. -/
 @[simp]
-theorem walk_pow_const [Nonempty D] (t : ℕ) (c : ℝ) : (G.walk ^ t) (fun _ ↦ c) = fun _ ↦ c := by
-  induction t with
-  | zero => rfl
-  | succ t ih => rw [pow_succ, mul_apply_eq_comp, walk_const, ih]
+theorem walk_pow_const [Nonempty D] (t : ℕ) (c : ℝ) : (G.walk ^ t) (fun _ ↦ c) = fun _ ↦ c :=
+  pow_apply_eq_iterate G.walk t _ ▸ Function.IsFixedPt.iterate (G.walk_const c) t
 
 /-- The walk operator keeps a bound on the absolute values. -/
 theorem abs_walk_le {C : ℝ} {f : V → ℝ} (hf : ∀ w, |f w| ≤ C) (v : V) :
     |G.walk f v| ≤ C := by
-  rw [walk_apply]
-  refine (abs_expect_le _ _).trans ?_
-  rcases isEmpty_or_nonempty D with hD | hD
-  · simpa using (abs_nonneg _).trans (hf v)
-  · exact expect_le univ_nonempty fun i _ ↦ hf _
+  rcases isEmpty_or_nonempty D with _ | _
+  · simpa [walk_apply] using (abs_nonneg _).trans (hf v)
+  · exact (abs_expect_le _ _).trans (expect_le univ_nonempty fun i _ ↦ hf _)
 
 /-- Walks of every length keep a bound on the absolute values. -/
 theorem abs_walk_pow_le {C : ℝ} {f : V → ℝ} (hf : ∀ w, |f w| ≤ C) (t : ℕ) (v : V) :
     |(G.walk ^ t) f v| ≤ C := by
   induction t generalizing v with
-  | zero => simpa using hf v
-  | succ t ih =>
-    rw [pow_succ', mul_apply_eq_comp]
-    exact G.abs_walk_le ih v
+  | zero => exact hf v
+  | succ t ih => exact pow_succ' G.walk t ▸ G.abs_walk_le ih v
 
 /-- **Jensen's inequality for the walk**: the square of an average of neighbors is at most the
 average of the squares. -/
-theorem sq_walk_le (f : V → ℝ) (v : V) : G.walk f v ^ 2 ≤ G.walk (fun w ↦ f w ^ 2) v := by
-  rcases isEmpty_or_nonempty D with hD | hD
-  · simp [walk_apply]
-  simpa [walk_apply] using
-    expect_mul_sq_le_sq_mul_sq univ (fun i ↦ f (G.neighbor v i)) fun _ ↦ 1
+theorem sq_walk_le (f : V → ℝ) (v : V) : G.walk f v ^ 2 ≤ G.walk (fun w ↦ f w ^ 2) v :=
+  sq_expect_le_expect_sq univ _
 
 variable [Fintype V]
 
@@ -304,9 +286,7 @@ theorem expect_walk [Nonempty D] (f : V → ℝ) : 𝔼 v, G.walk f v = 𝔼 v, 
 /-- Walks of every length preserve expectations. -/
 @[simp]
 theorem expect_walk_pow [Nonempty D] (t : ℕ) (f : V → ℝ) : 𝔼 v, (G.walk ^ t) f v = 𝔼 v, f v := by
-  induction t with
-  | zero => rfl
-  | succ t ih => rw [pow_succ', mul_apply_eq_comp, expect_walk, ih]
+  induction t <;> simp [pow_succ', *]
 
 /-- The walk operator preserves expectation zero. -/
 theorem expect_walk_eq_zero {f : V → ℝ} (hf : 𝔼 v, f v = 0) : 𝔼 v, G.walk f v = 0 := by
@@ -317,9 +297,7 @@ theorem expect_walk_eq_zero {f : V → ℝ} (hf : 𝔼 v, f v = 0) : 𝔼 v, G.w
 /-- Walks of every length preserve expectation zero. -/
 theorem expect_walk_pow_eq_zero {f : V → ℝ} (hf : 𝔼 v, f v = 0) (t : ℕ) :
     𝔼 v, (G.walk ^ t) f v = 0 := by
-  induction t with
-  | zero => exact hf
-  | succ t ih => rw [pow_succ', mul_apply_eq_comp, G.expect_walk_eq_zero ih]
+  induction t <;> simp [pow_succ', mul_apply_eq_comp, G.expect_walk_eq_zero, *]
 
 /-- The walk operator is self-adjoint for the uniform inner product. -/
 theorem expect_mul_walk_comm (f g : V → ℝ) :
@@ -384,80 +362,45 @@ theorem card_mul_expect_sq (f : V → ℝ) :
 expectation zero. -/
 theorem mem_orthogonalSubmodule_iff (f : V → ℝ) :
     WithLp.toLp 2 f ∈ orthogonalSubmodule V ↔ 𝔼 v, f v = 0 := by
-  rw [orthogonalSubmodule, Submodule.mem_orthogonal_singleton_iff_inner_right,
-    EuclideanSpace.inner_toLp_toLp, Fintype.expect_eq_sum_div_card, div_eq_zero_iff,
-    or_iff_left_of_imp]
-  · simp [dotProduct]
-  · intro h
-    have : IsEmpty V := Fintype.card_eq_zero_iff.1 (Nat.cast_eq_zero.1 h)
-    simp
+  rcases isEmpty_or_nonempty V with _ | _ <;>
+    simp [orthogonalSubmodule, Submodule.mem_orthogonal_singleton_iff_inner_right,
+      EuclideanSpace.inner_toLp_toLp, dotProduct, Fintype.expect_eq_sum_div_card]
+
+/-- Comparing Euclidean norms is equivalent to comparing second moments. -/
+private theorem norm_toLp_le_iff {c : ℝ} (hc : 0 ≤ c) (g f : V → ℝ) :
+    ‖(WithLp.toLp 2 g : EuclideanSpace ℝ V)‖ ≤ c * ‖(WithLp.toLp 2 f : EuclideanSpace ℝ V)‖ ↔
+      𝔼 v, g v ^ 2 ≤ c ^ 2 * 𝔼 v, f v ^ 2 := by
+  rcases isEmpty_or_nonempty V with _ | _
+  · simp [Subsingleton.elim g 0, Subsingleton.elim f 0]
+  rw [← pow_le_pow_iff_left₀ (norm_nonneg _) (by positivity) two_ne_zero, mul_pow,
+    ← card_mul_expect_sq, ← card_mul_expect_sq, mul_left_comm,
+    mul_le_mul_iff_right₀ (Nat.cast_pos.2 Fintype.card_pos)]
 
 /-- On functions of expectation zero, the walk operator multiplies the second moment by at most
 `λ(G) ^ 2`. -/
 theorem expect_walk_sq_le_spectralExpansion_sq_mul {f : V → ℝ} (hf : 𝔼 v, f v = 0) :
-    𝔼 v, G.walk f v ^ 2 ≤ G.spectralExpansion ^ 2 * 𝔼 v, f v ^ 2 := by
-  have h := ContinuousLinearMap.le_opNorm ((LinearMap.toContinuousLinearMap
-      (G.walk.withLpMap 2 : EuclideanSpace ℝ V →ₗ[ℝ] EuclideanSpace ℝ V)).comp
-    (orthogonalSubmodule V).subtypeL)
-    ⟨WithLp.toLp 2 f, (mem_orthogonalSubmodule_iff f).2 hf⟩
-  change ‖(WithLp.toLp 2 (G.walk f) : EuclideanSpace ℝ V)‖ ≤
-    G.spectralExpansion * ‖(WithLp.toLp 2 f : EuclideanSpace ℝ V)‖ at h
-  have h2 := pow_le_pow_left₀ (norm_nonneg _) h 2
-  rw [mul_pow, ← card_mul_expect_sq, ← card_mul_expect_sq, mul_left_comm] at h2
-  rcases (Fintype.card V).eq_zero_or_pos with hV | hV
-  · have : IsEmpty V := Fintype.card_eq_zero_iff.1 hV
-    simp
-  · exact le_of_mul_le_mul_left h2 (by positivity)
+    𝔼 v, G.walk f v ^ 2 ≤ G.spectralExpansion ^ 2 * 𝔼 v, f v ^ 2 :=
+  (norm_toLp_le_iff G.spectralExpansion_nonneg (G.walk f) f).1 <|
+    ContinuousLinearMap.le_opNorm ((LinearMap.toContinuousLinearMap
+        (G.walk.withLpMap 2 : EuclideanSpace ℝ V →ₗ[ℝ] EuclideanSpace ℝ V)).comp
+      (orthogonalSubmodule V).subtypeL)
+      ⟨WithLp.toLp 2 f, (mem_orthogonalSubmodule_iff f).2 hf⟩
 
 /-- If the walk operator multiplies the second moment of every function of expectation zero by at
 most `c ^ 2`, where `c ≥ 0`, then `λ(G) ≤ c`. -/
 theorem spectralExpansion_le {c : ℝ} (hc : 0 ≤ c)
     (h : ∀ f : V → ℝ, 𝔼 v, f v = 0 → 𝔼 v, G.walk f v ^ 2 ≤ c ^ 2 * 𝔼 v, f v ^ 2) :
-    G.spectralExpansion ≤ c := by
-  refine ContinuousLinearMap.opNorm_le_bound _ hc fun x ↦ ?_
-  obtain ⟨⟨f⟩, hx⟩ := x
-  have hf := h f ((mem_orthogonalSubmodule_iff f).1 hx)
-  change ‖(WithLp.toLp 2 (G.walk f) : EuclideanSpace ℝ V)‖ ≤
-    c * ‖(WithLp.toLp 2 f : EuclideanSpace ℝ V)‖
-  refine (pow_le_pow_iff_left₀ (norm_nonneg _) (by positivity) two_ne_zero).1 ?_
-  rw [mul_pow, ← card_mul_expect_sq, ← card_mul_expect_sq, mul_left_comm]
-  exact mul_le_mul_of_nonneg_left hf (Nat.cast_nonneg _)
+    G.spectralExpansion ≤ c :=
+  ContinuousLinearMap.opNorm_le_bound _ hc fun ⟨x, hx⟩ ↦
+    (norm_toLp_le_iff hc (G.walk x.ofLp) x.ofLp).2 (h x.ofLp ((mem_orthogonalSubmodule_iff _).1 hx))
 
 /-- `λ(G) ≤ c`, for `c ≥ 0`, exactly when the walk operator multiplies the second moment of every
 function of expectation zero by at most `c ^ 2`. -/
 theorem spectralExpansion_le_iff {c : ℝ} (hc : 0 ≤ c) :
     G.spectralExpansion ≤ c ↔
-      ∀ f : V → ℝ, 𝔼 v, f v = 0 → 𝔼 v, G.walk f v ^ 2 ≤ c ^ 2 * 𝔼 v, f v ^ 2 := by
-  refine ⟨fun hG f hf ↦ (expect_walk_sq_le_spectralExpansion_sq_mul hf).trans ?_,
+      ∀ f : V → ℝ, 𝔼 v, f v = 0 → 𝔼 v, G.walk f v ^ 2 ≤ c ^ 2 * 𝔼 v, f v ^ 2 :=
+  ⟨fun hG _ hf ↦ (expect_walk_sq_le_spectralExpansion_sq_mul hf).trans (by gcongr),
     spectralExpansion_le hc⟩
-  gcongr
-
-/-- Polarization identity for the walk quadratic form on `t • f ± G.walk f`: the difference of the
-two quadratic forms is `4 * t * 𝔼 v, G.walk f v ^ 2`. -/
-private theorem expect_add_mul_walk_sub_expect_sub_mul_walk (f : V → ℝ) (t : ℝ) :
-    𝔼 v, (t • f + G.walk f) v * G.walk (t • f + G.walk f) v -
-        𝔼 v, (t • f - G.walk f) v * G.walk (t • f - G.walk f) v =
-      4 * t * 𝔼 v, G.walk f v ^ 2 := by
-  set g : V → ℝ := G.walk f
-  have hfg : 𝔼 v, f v * G.walk g v = 𝔼 v, g v ^ 2 := by
-    rw [G.expect_mul_walk_comm]
-    exact expect_congr rfl fun v _ ↦ (sq (g v)).symm
-  have hwalk_add (v : V) : G.walk (t • f + g) v = t * g v + G.walk g v := by
-    simp [map_add, map_smul, g]
-  have hwalk_sub (v : V) : G.walk (t • f - g) v = t * g v - G.walk g v := by
-    simp [map_sub, map_smul, g]
-  rw [← expect_sub_distrib]
-  calc
-    _ = 𝔼 v, 2 * t * (f v * G.walk g v + g v ^ 2) :=
-      expect_congr rfl fun v _ ↦ by
-        simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, hwalk_add,
-          hwalk_sub]
-        ring
-    _ = 2 * t * (𝔼 v, f v * G.walk g v + 𝔼 v, g v ^ 2) := by
-      rw [← mul_expect, expect_add_distrib]
-    _ = 4 * t * 𝔼 v, g v ^ 2 := by
-      rw [hfg]
-      ring
 
 /-- If `|𝔼 v, f v * G.walk f v| ≤ c * 𝔼 v, f v ^ 2` for every function `f` of expectation zero,
 where `c ≥ 0`, then `λ(G) ≤ c`. -/
@@ -465,58 +408,40 @@ theorem spectralExpansion_le_of_abs_expect_mul_walk_le {c : ℝ} (hc : 0 ≤ c)
     (h : ∀ f : V → ℝ, 𝔼 v, f v = 0 → |𝔼 v, f v * G.walk f v| ≤ c * 𝔼 v, f v ^ 2) :
     G.spectralExpansion ≤ c := by
   refine spectralExpansion_le hc fun f hf ↦ ?_
-  set g : V → ℝ := G.walk f
-  have hg : 𝔼 v, g v = 0 := G.expect_walk_eq_zero hf
+  set g : V → ℝ := G.walk f with hg_def
+  have hfg : 𝔼 v, f v * G.walk g v = 𝔼 v, g v ^ 2 := by
+    simpa only [sq] using G.expect_mul_walk_comm f g
   have hpol (t : ℝ) :
       4 * t * 𝔼 v, g v ^ 2 ≤ 2 * c * (t ^ 2 * 𝔼 v, f v ^ 2 + 𝔼 v, g v ^ 2) := by
-    have h₁ := (le_abs_self _).trans (h (t • f + g) (by
-      simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, expect_add_distrib, ← mul_expect, hf,
-        hg, mul_zero, add_zero]))
-    have h₂ := (neg_le_abs _).trans (h (t • f - g) (by
-      simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul, expect_sub_distrib, ← mul_expect, hf,
-        hg, mul_zero, sub_zero]))
-    have hdiff := G.expect_add_mul_walk_sub_expect_sub_mul_walk f t
-    have hsum :
-        c * 𝔼 v, (t • f + g) v ^ 2 + c * 𝔼 v, (t • f - g) v ^ 2 =
-          2 * c * (t ^ 2 * 𝔼 v, f v ^ 2 + 𝔼 v, g v ^ 2) := by
-      rw [← mul_add, ← expect_add_distrib]
-      calc
-        _ = c * 𝔼 v, 2 * (t ^ 2 * f v ^ 2 + g v ^ 2) := by
-          congr 1
-          refine expect_congr rfl fun v _ ↦ ?_
-          simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-          ring
-        _ = 2 * c * (t ^ 2 * 𝔼 v, f v ^ 2 + 𝔼 v, g v ^ 2) := by
-          rw [← mul_expect, expect_add_distrib, ← mul_expect]
-          ring
+    have h₁ := (le_abs_self _).trans <| h (t • f + g) <| by
+      simp [expect_add_distrib, ← mul_expect, hf, G.expect_walk_eq_zero hf, g]
+    have h₂ := (neg_le_abs _).trans <| h (t • f - g) <| by
+      simp [expect_sub_distrib, ← mul_expect, hf, G.expect_walk_eq_zero hf, g]
+    simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, map_add, map_sub,
+      map_smul, ← hg_def, add_mul, mul_add, sub_mul, mul_sub, add_sq, sub_sq, mul_pow, mul_assoc,
+      expect_add_distrib, expect_sub_distrib, ← mul_expect, hfg] at h₁ h₂
+    have hgg : 𝔼 v, g v * (t * g v) = t * 𝔼 v, g v ^ 2 := by
+      simp only [mul_left_comm, ← sq, ← mul_expect]
     linarith
   rcases hc.eq_or_lt with rfl | hc
-  · have := hpol 1
-    linarith
-  · have := hpol c
-    refine le_of_mul_le_mul_left ?_ (show 0 < 2 * c by positivity)
-    linarith
+  · linarith [hpol 1]
+  · nlinarith [hpol c]
 
 /-- For `f` of expectation zero, the correlation `𝔼 v, f v * G.walk f v` is at most `λ(G)` times
 the second moment of `f` in absolute value. -/
 theorem abs_expect_mul_walk_le {f : V → ℝ} (hf : 𝔼 v, f v = 0) :
-    |𝔼 v, f v * G.walk f v| ≤ G.spectralExpansion * 𝔼 v, f v ^ 2 := by
-  refine abs_le_of_sq_le_sq ?_ (by positivity)
-  calc
-    _ ≤ (𝔼 v, f v ^ 2) * 𝔼 v, G.walk f v ^ 2 := expect_mul_sq_le_sq_mul_sq _ _ _
-    _ ≤ (𝔼 v, f v ^ 2) * (G.spectralExpansion ^ 2 * 𝔼 v, f v ^ 2) := by
-      gcongr
-      exact expect_walk_sq_le_spectralExpansion_sq_mul hf
-    _ = _ := by ring
+    |𝔼 v, f v * G.walk f v| ≤ G.spectralExpansion * 𝔼 v, f v ^ 2 :=
+  abs_le_of_sq_le_sq ((expect_mul_sq_le_sq_mul_sq _ _ _).trans <|
+    (mul_le_mul_of_nonneg_left (expect_walk_sq_le_spectralExpansion_sq_mul hf)
+      (expect_nonneg fun _ _ ↦ sq_nonneg _)).trans_eq (by ring)) (by positivity)
 
 /-- `λ(G) ≤ c`, for `c ≥ 0`, exactly when `|𝔼 v, f v * G.walk f v| ≤ c * 𝔼 v, f v ^ 2` for every
 function `f` of expectation zero. -/
 theorem spectralExpansion_le_iff_abs_expect_mul_walk_le {c : ℝ} (hc : 0 ≤ c) :
     G.spectralExpansion ≤ c ↔
-      ∀ f : V → ℝ, 𝔼 v, f v = 0 → |𝔼 v, f v * G.walk f v| ≤ c * 𝔼 v, f v ^ 2 := by
-  refine ⟨fun hG f hf ↦ (abs_expect_mul_walk_le hf).trans ?_,
+      ∀ f : V → ℝ, 𝔼 v, f v = 0 → |𝔼 v, f v * G.walk f v| ≤ c * 𝔼 v, f v ^ 2 :=
+  ⟨fun hG _ hf ↦ (abs_expect_mul_walk_le hf).trans (by gcongr),
     spectralExpansion_le_of_abs_expect_mul_walk_le hc⟩
-  gcongr
 
 variable (G)
 
@@ -526,17 +451,16 @@ theorem spectralExpansion_eq_ciSup :
     G.spectralExpansion =
       ⨆ f : {f : V → ℝ // 𝔼 v, f v = 0 ∧ f ≠ 0},
         |𝔼 v, f.val v * G.walk f.val v| / 𝔼 v, f.val v ^ 2 := by
-  have hle (f : {f : V → ℝ // 𝔼 v, f v = 0 ∧ f ≠ 0}) :
-      |𝔼 v, f.val v * G.walk f.val v| / 𝔼 v, f.val v ^ 2 ≤ G.spectralExpansion :=
+  have hle (f : {f : V → ℝ // 𝔼 v, f v = 0 ∧ f ≠ 0}) :=
     div_le_of_le_mul₀ (expect_nonneg fun _ _ ↦ sq_nonneg _) G.spectralExpansion_nonneg
-      (abs_expect_mul_walk_le f.property.1)
-  refine le_antisymm ?_ (Real.iSup_le hle G.spectralExpansion_nonneg)
-  refine spectralExpansion_le_of_abs_expect_mul_walk_le (Real.iSup_nonneg fun _ ↦ by positivity)
-    fun f hf ↦ ?_
+      (abs_expect_mul_walk_le f.prop.1)
+  refine le_antisymm (spectralExpansion_le_of_abs_expect_mul_walk_le
+    (Real.iSup_nonneg fun _ ↦ by positivity) fun f hf ↦ ?_)
+    (Real.iSup_le hle G.spectralExpansion_nonneg)
   rcases eq_or_ne f 0 with rfl | hf0
   · simp
-  rw [← div_le_iff₀ (Fintype.expect_sq_pos hf0)]
-  exact le_ciSup ⟨G.spectralExpansion, Set.forall_mem_range.2 hle⟩ ⟨f, hf, hf0⟩
+  exact (div_le_iff₀ (Fintype.expect_sq_pos hf0)).1 <|
+    le_ciSup ⟨G.spectralExpansion, Set.forall_mem_range.2 hle⟩ ⟨f, hf, hf0⟩
 
 /-- The spectral expansion is at most one. -/
 theorem spectralExpansion_le_one : G.spectralExpansion ≤ 1 :=
@@ -550,23 +474,18 @@ theorem expect_walk_pow_sq_le_spectralExpansion_pow_mul {f : V → ℝ}
   induction t with
   | zero => simp
   | succ t ih =>
-    calc
-      _ ≤ G.spectralExpansion ^ 2 * 𝔼 v, (G.walk ^ t) f v ^ 2 := by
-        rw [pow_succ', mul_apply_eq_comp]
-        exact expect_walk_sq_le_spectralExpansion_sq_mul (G.expect_walk_pow_eq_zero hf t)
-      _ ≤ G.spectralExpansion ^ 2 * (G.spectralExpansion ^ (2 * t) * 𝔼 v, f v ^ 2) := by gcongr
-      _ = G.spectralExpansion ^ (2 * (t + 1)) * 𝔼 v, f v ^ 2 := by ring
+    rw [pow_succ', mul_apply_eq_comp]
+    exact (expect_walk_sq_le_spectralExpansion_sq_mul (G.expect_walk_pow_eq_zero hf t)).trans
+      ((mul_le_mul_of_nonneg_left ih (sq_nonneg _)).trans_eq (by ring))
 
 /-- On at most one vertex the spectral expansion is zero: the only function of expectation zero is
 zero. -/
-theorem spectralExpansion_eq_zero_of_subsingleton [Subsingleton V] : G.spectralExpansion = 0 := by
-  have h {f : V → ℝ} (hf : 𝔼 v, f v = 0) (v : V) : f v = 0 := by
-    have : Nonempty V := ⟨v⟩
-    calc f v = 𝔼 _w : V, f v := (Fintype.expect_const _).symm
-      _ = 𝔼 w, f w := expect_congr rfl fun w _ ↦ congrArg f (Subsingleton.elim v w)
-      _ = 0 := hf
-  refine le_antisymm (spectralExpansion_le le_rfl fun f hf ↦ ?_) G.spectralExpansion_nonneg
-  simp [h (G.expect_walk_eq_zero hf)]
+theorem spectralExpansion_eq_zero_of_subsingleton [Subsingleton V] : G.spectralExpansion = 0 :=
+  le_antisymm (spectralExpansion_le le_rfl fun f hf ↦ by
+    have h0 (v : V) : G.walk f v = 0 :=
+      letI := uniqueOfSubsingleton v
+      (Fintype.expect_unique _).symm.trans (G.expect_walk_eq_zero hf)
+    simp [h0]) G.spectralExpansion_nonneg
 
 variable {G} in
 /-- Two regular multigraphs on the same vertices with the same walk operator have the same

@@ -89,9 +89,7 @@ def contract (G : RotationMap V D) : RotationMap W (I × D) where
     cases hd : decode (w, i) with
     | none => simp [contractRot, hd]
     | some v =>
-      have he := (h v (w, i)).mp hd
-      have hp : (w, (i, d)) = contractDart encode (v, d) := by
-        simp [contractDart, he]
+      have hp : (w, (i, d)) = contractDart encode (v, d) := by simp [contractDart, (h ..).1 hd]
       rw [hp, contractRot_contractDart _ _ h, contractRot_contractDart _ _ h, G.rot_rot]
 
 variable (G : RotationMap V D)
@@ -119,10 +117,9 @@ theorem neighbor_contract (v : V) (d : D) :
 
 include h in
 /-- Distinct original darts remain distinct after moving the slot into the label. -/
-theorem contractDart_injective : Function.Injective (contractDart (D := D) encode) := by
-  rintro ⟨v, d⟩ ⟨v', d'⟩ he
-  exact Prod.ext (h.injective (Prod.ext (congrArg (fun p : W × (I × D) => p.1) he)
-    (congrArg (fun p : W × (I × D) => p.2.1) he))) (congrArg (fun p => p.2.2) he)
+theorem contractDart_injective : Function.Injective (contractDart (D := D) encode) :=
+  fun _ _ he => Prod.ext (h.injective (Prod.ext (congrArg (Prod.fst (β := I × D)) he)
+    (congrArg (fun p : W × (I × D) => p.2.1) he))) (congrArg (fun p : W × (I × D) => p.2.2) he)
 
 /-- Contraction preserves the sum of every edge cost that vanishes on the diagonal. Occupied
 darts carry their original cost, and unused slots contribute only zero-cost loops. -/
@@ -131,32 +128,15 @@ theorem sum_edgeCost_contract [Fintype V] [Fintype W] [Fintype I] [Fintype D]
     (∑ p : W × (I × D), cost p.1 ((contract encode decode h G).rot p).1) =
       ∑ p : V × D, cost (encode p.1).1 (encode (G.rot p).1).1 := by
   classical
-  let i : V × D ↪ W × (I × D) :=
-    ⟨contractDart encode, contractDart_injective encode decode h⟩
-  let F (p : W × (I × D)) := cost p.1 ((contract encode decode h G).rot p).1
-  calc
-    _ = ∑ p ∈ univ.map i, F p := by
-      symm
-      apply sum_subset (subset_univ _)
-      rintro ⟨w, slot, d⟩ _ hp
-      have hd : decode (w, slot) = none := by
-        cases hd : decode (w, slot) with
-        | none => rfl
-        | some v =>
-          have he : encode v = (w, slot) := (h _ _).mp hd
-          exact (hp (mem_map.mpr ⟨(v, d), mem_univ _, by
-            simp [i, contractDart, he]⟩)).elim
-      change cost w ((contract encode decode h G).rot (w, (slot, d))).1 = 0
-      rw [rot_contract, hd]
-      exact hcost w
-    _ = _ := by
-      rw [sum_map]
-      apply sum_congr rfl
-      intro p _
-      change cost (encode p.1).1
-        ((contract encode decode h G).rot (contractDart encode p)).1 = _
-      rw [rot_contract_contractDart]
-      rfl
+  rw [← sum_subset (subset_univ (univ.image (contractDart encode))),
+    sum_image (contractDart_injective encode decode h).injOn]
+  · exact sum_congr rfl fun p _ => congrArg (cost (encode p.1).1)
+      (congrArg Prod.fst (rot_contract_contractDart encode decode h G p))
+  · rintro ⟨w, slot, d⟩ _ hp
+    cases hd : decode (w, slot) with
+    | none => simpa only [contractRot, Function.uncurry, hd, Option.elim_none] using hcost w
+    | some v => exact (hp (mem_image.2 ⟨(v, d), mem_univ _,
+        by simp only [contractDart, (h v (w, slot)).1 hd]⟩)).elim
 
 variable [Fintype V] [Fintype I] [Fintype D] [DecidableEq V] [DecidableEq W]
 
@@ -164,12 +144,11 @@ variable [Fintype V] [Fintype I] [Fintype D] [DecidableEq V] [DecidableEq W]
 The inequality also permits loops arising from unused slots when the two sets overlap. -/
 theorem card_interedges_le_contract (S T : Finset W) :
     #(G.interedges {v | (encode v).1 ∈ S} {v | (encode v).1 ∈ T}) ≤
-      #((contract encode decode h G).interedges S T) := by
-  apply card_le_card_of_injOn (contractDart encode)
-  · intro p hp
+      #((contract encode decode h G).interedges S T) :=
+  card_le_card_of_injOn (contractDart encode) (fun _ hp => by
     simp only [mem_coe, mem_interedges, mem_filter, mem_univ, true_and] at hp ⊢
-    exact ⟨hp.1, by simpa only [contractDart, neighbor_contract] using hp.2⟩
-  · exact (contractDart_injective encode decode h).injOn
+    exact ⟨hp.1, by simpa only [contractDart, neighbor_contract] using hp.2⟩)
+    (contractDart_injective encode decode h).injOn
 
 variable [Fintype W]
 
@@ -182,32 +161,22 @@ theorem le_card_interedges_compl_contract
     (1 - G.spectralExpansion) * Fintype.card D * #S / 2 ≤
       #((contract encode decode h G).interedges S Sᶜ) := by
   classical
-  have hcard (T : Finset W) : #T ≤ #{v | (encode v).1 ∈ T} := by
-    apply card_le_card_of_surjOn (fun v => (encode v).1)
-    intro w hw
-    obtain ⟨v, hv⟩ := hcover w
-    exact ⟨v, by simpa only [mem_coe, mem_filter, mem_univ, true_and, hv] using hw, hv⟩
+  have hcard (T : Finset W) : #T ≤ #{v | (encode v).1 ∈ T} :=
+    card_le_card_of_surjOn (fun v => (encode v).1) fun w hw =>
+      let ⟨v, hv⟩ := hcover w
+      ⟨v, by simpa only [mem_coe, mem_filter, mem_univ, true_and, hv] using hw, hv⟩
   let A : Finset V := {v | (encode v).1 ∈ S}
-  have hAc : Aᶜ = ({v | (encode v).1 ∈ Sᶜ} : Finset V) := by ext; simp [A]
-  have hcross := card_interedges_le_contract encode decode h G S Sᶜ
-  rw [← hAc] at hcross
-  have hgap : 0 ≤ 1 - G.spectralExpansion := sub_nonneg.mpr G.spectralExpansion_le_one
-  refine le_trans (b := (#(G.interedges A Aᶜ) : ℝ)) ?_ (Nat.cast_le.mpr hcross)
-  by_cases hA : 2 * #A ≤ Fintype.card V
-  · refine le_trans ?_ (G.le_card_interedges_compl_of_two_mul_card_le hA)
-    gcongr
-    exact_mod_cast hcard S
-  · have hA' : 2 * #Aᶜ ≤ Fintype.card V := by
-      have := card_add_card_compl A
-      lia
-    have hSS : #S ≤ #Sᶜ := by
-      have := card_add_card_compl S
-      lia
-    have hc : #S ≤ #Aᶜ := by rw [hAc]; exact hSS.trans (hcard Sᶜ)
-    rw [G.card_interedges_comm A Aᶜ]
-    refine le_trans ?_
-      (compl_compl A ▸ G.le_card_interedges_compl_of_two_mul_card_le hA')
-    gcongr
+  have hAc : Aᶜ = ({v | (encode v).1 ∈ Sᶜ} : Finset V) := Finset.ext fun _ => by simp [A]
+  obtain ⟨B, hB, hSB, hE⟩ : ∃ B : Finset V, 2 * #B ≤ Fintype.card V ∧ #S ≤ #B ∧
+      #(G.interedges B Bᶜ) = #(G.interedges A Aᶜ) :=
+    (le_or_gt (2 * #A) (Fintype.card V)).elim (fun hA => ⟨A, hA, hcard S, rfl⟩) fun hA =>
+      ⟨Aᶜ, by grind [card_add_card_compl A],
+        (by grind [card_add_card_compl S] : #S ≤ #Sᶜ).trans (hAc ▸ hcard Sᶜ),
+        by rw [compl_compl, G.card_interedges_comm]⟩
+  refine (le_trans ?_ (G.le_card_interedges_compl_of_two_mul_card_le hB)).trans
+    (Nat.cast_le.mpr (hE.trans_le (hAc ▸ card_interedges_le_contract encode decode h G S Sᶜ)))
+  have : 0 ≤ 1 - G.spectralExpansion := sub_nonneg.mpr G.spectralExpansion_le_one
+  gcongr
 
 omit [DecidableEq V] [DecidableEq W] in
 /-- Contracting inhabited fibers with at most `|I|` slots loses at most a factor of `|I|`
@@ -219,71 +188,37 @@ theorem secondEigenvalue_contract_le [Nontrivial W] [Nonempty D]
   classical
   let U := contract encode decode h G
   refine U.secondEigenvalue_le_iff.2 fun f hf => ?_
-  let s := Function.surjInv hcover
-  have hs (w : W) : (encode (s w)).1 = w := Function.surjInv_eq hcover w
-  have : Nonempty V := ⟨s (Classical.choice (inferInstance : Nonempty W))⟩
-  have : Nonempty I := ⟨(encode (Classical.choice ‹Nonempty V›)).2⟩
-  let g (v : V) := f (encode v).1
-  let c := 𝔼 v, g v
-  let u (v : V) := g v - c
-  have hu : 𝔼 v, u v = 0 := by simp [u, c, expect_sub_distrib]
-  have section_le : (∑ w, (f w - c) ^ 2) ≤ ∑ v, u v ^ 2 := by
-    refine sum_le_sum_of_injOn s (Function.injective_surjInv hcover).injOn
-      (fun _ _ => mem_univ _) (fun _ _ => ?_) (fun _ _ _ => sq_nonneg _)
-    simp only [u, g, hs, le_refl]
-  have shift : (𝔼 w, (f w - c) ^ 2) = (𝔼 w, f w ^ 2) + c ^ 2 := by
-    simp only [sub_sq, expect_sub_distrib, expect_add_distrib, ← mul_expect, ← expect_mul,
-      hf, Fintype.expect_const]
-    ring
-  let n := (Fintype.card V : ℝ)
-  let m := (Fintype.card W : ℝ)
-  let q := (Fintype.card I : ℝ)
-  let d := (Fintype.card D : ℝ)
-  have hm : 0 < m := Nat.cast_pos.mpr Fintype.card_pos
-  have hq : 0 < q := Nat.cast_pos.mpr Fintype.card_pos
-  have hd : 0 < d := Nat.cast_pos.mpr Fintype.card_pos
-  rw [← Fintype.card_mul_expect, ← Fintype.card_mul_expect, shift] at section_le
-  have variance_le : m * (𝔼 w, f w ^ 2) ≤ n * (𝔼 v, u v ^ 2) := by
-    change m * ((𝔼 w, f w ^ 2) + c ^ 2) ≤ n * (𝔼 v, u v ^ 2) at section_le
-    nlinarith only [section_le, mul_nonneg hm.le (sq_nonneg c)]
-  have energy_eq :
-      m * q * ((𝔼 w, f w ^ 2) - 𝔼 w, f w * U.walk f w) =
-        n * ((𝔼 v, u v ^ 2) - 𝔼 v, u v * G.walk u v) := by
-    have he : (∑ p : W × (I × D), (f p.1 - f (U.rot p).1) ^ 2) =
-        ∑ p : V × D, (u p.1 - u (G.rot p).1) ^ 2 := by
-      calc
-        _ = ∑ p : V × D,
-            (f (encode p.1).1 - f (encode (G.rot p).1).1) ^ 2 :=
-          sum_edgeCost_contract encode decode h G (fun w w' => (f w - f w') ^ 2)
-            (by intro w; simp)
-        _ = _ := by
-          apply sum_congr rfl
-          intro p _
-          dsimp [u, g]
-          ring
-    rw [← Fintype.card_mul_expect, ← Fintype.card_mul_expect] at he
-    simp only [Fintype.card_prod, Nat.cast_mul] at he
-    rw [Fintype.expect_prod_type (fun p : W × (I × D) =>
-      (f p.1 - f (U.rot p).1) ^ 2), Fintype.expect_prod_type (fun p : V × D =>
-      (u p.1 - u (G.rot p).1) ^ 2)] at he
-    change m * (q * d) * (𝔼 w, 𝔼 a, (f w - f (U.neighbor w a)) ^ 2) =
-      n * d * (𝔼 v, 𝔼 a, (u v - u (G.neighbor v a)) ^ 2) at he
-    rw [U.expect_expect_sub_sq_neighbor f, G.expect_expect_sub_sq_neighbor u] at he
-    apply mul_right_cancel₀ (show (2 : ℝ) * d ≠ 0 by positivity)
-    nlinarith only [he]
-  have gap_nonneg : 0 ≤ 1 - G.secondEigenvalue := sub_nonneg.mpr G.secondEigenvalue_le_one
-  have hv := mul_le_mul_of_nonneg_left variance_le gap_nonneg
-  have hg := mul_le_mul_of_nonneg_left (G.expect_mul_walk_le_secondEigenvalue_mul hu)
-    (Nat.cast_nonneg (Fintype.card V) : 0 ≤ n)
-  have bound : (1 - G.secondEigenvalue) * (𝔼 w, f w ^ 2) ≤
-      q * ((𝔼 w, f w ^ 2) - 𝔼 w, f w * U.walk f w) := by
-    apply (mul_le_mul_iff_right₀ hm).mp
-    nlinarith only [hv, hg, energy_eq]
-  change _ ≤ (1 - (1 - G.secondEigenvalue) / q) * _
-  rw [sub_mul, one_mul, div_mul_eq_mul_div]
-  rw [mul_comm q] at bound
-  have := (div_le_iff₀ hq).mpr bound
-  linarith
+  have : Nonempty I := ⟨(encode (Function.surjInv hcover (Classical.arbitrary W))).2⟩
+  let c := 𝔼 v, f (encode v).1
+  let u (v : V) := f (encode v).1 - c
+  have hvar : ∑ w, (f w - c) ^ 2 ≤ ∑ v, u v ^ 2 :=
+    sum_le_sum_of_injOn (Function.surjInv hcover) (Function.injective_surjInv hcover).injOn
+      (fun _ _ => mem_univ _) (fun _ _ => by simp only [u, Function.surjInv_eq hcover, le_refl])
+      fun _ _ _ => sq_nonneg _
+  simp only [← Fintype.card_mul_expect, sub_sq, expect_sub_distrib, expect_add_distrib,
+    ← mul_expect, ← expect_mul, hf, Fintype.expect_const] at hvar
+  replace hvar : Fintype.card W * 𝔼 w, f w ^ 2 ≤ Fintype.card V * 𝔼 v, u v ^ 2 := by
+    nlinarith only [hvar, sq_nonneg c, Nat.cast_nonneg (α := ℝ) (Fintype.card W)]
+  have he := (sum_edgeCost_contract encode decode h G (fun w w' => (f w - f w') ^ 2)
+    fun _ => by simp only [sub_self, zero_pow two_ne_zero]).trans
+    (sum_congr (g := fun p : V × D => (u p.1 - u (G.rot p).1) ^ 2) rfl
+      fun _ _ => congrArg (· ^ 2) (sub_sub_sub_cancel_right _ _ c).symm)
+  have hU := U.expect_expect_sub_sq_neighbor f
+  have hG := G.expect_expect_sub_sq_neighbor u
+  simp only [← Fintype.card_mul_expect, Fintype.card_prod, Nat.cast_mul] at he
+  simp only [neighbor] at hU hG
+  rw [Fintype.expect_prod_type (β := I × D), Fintype.expect_prod_type (β := D), hU, hG] at he
+  replace he : (Fintype.card W : ℝ) * Fintype.card I * ((𝔼 w, f w ^ 2) - 𝔼 w, f w * U.walk f w) =
+      Fintype.card V * ((𝔼 v, u v ^ 2) - 𝔼 v, u v * G.walk u v) :=
+    mul_right_cancel₀ (mul_ne_zero two_ne_zero (Nat.cast_ne_zero.2 (Fintype.card_ne_zero (α := D))))
+      (by linear_combination he)
+  have hI : (0 : ℝ) < Fintype.card I := Nat.cast_pos.2 Fintype.card_pos
+  have hbound := ((mul_le_mul_of_nonneg_left hvar (sub_nonneg.2 G.secondEigenvalue_le_one)).trans_eq
+    (by ring : _ = Fintype.card V * (𝔼 v, u v ^ 2 - G.secondEigenvalue * 𝔼 v, u v ^ 2))).trans <|
+    (mul_le_mul_of_nonneg_left (sub_le_sub_left (G.expect_mul_walk_le_secondEigenvalue_mul (f := u)
+      (Fintype.expect_balance _)) _) (Nat.cast_nonneg (Fintype.card V))).trans_eq he.symm
+  refine le_of_mul_le_mul_left ?_ (mul_pos (Nat.cast_pos.2 (Fintype.card_pos (α := W))) hI)
+  exact (le_sub_comm.1 (mul_sub (α := ℝ) .. ▸ hbound)).trans_eq (by field_simp)
 
 omit [DecidableEq V] [DecidableEq W] in
 /-- Contracting inhabited fibers with at most `|I|` slots and then making the walk lazy gives
@@ -292,16 +227,11 @@ theorem spectralExpansion_contract_lazy_le [Nontrivial W] [Nonempty D]
     (hcover : Function.Surjective (fun v => (encode v).1)) :
     (contract encode decode h G).lazy.spectralExpansion ≤
       1 - (1 - G.spectralExpansion) / (2 * Fintype.card I) := by
-  obtain ⟨v, _⟩ := hcover (Classical.choice (inferInstance : Nonempty W))
-  have : Nonempty I := ⟨(encode v).2⟩
-  have hbound := secondEigenvalue_contract_le encode decode h G hcover
-  have hgap := G.secondEigenvalue_le_spectralExpansion
-  have hI : 0 < (Fintype.card I : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-  have hlazy :=
-    (contract encode decode h G).spectralExpansion_lazy_le_one_add_secondEigenvalue_div_two
-  have hcompare := div_le_div_of_nonneg_right (sub_le_sub_left hgap 1) hI.le
-  rw [show (2 : ℝ) * Fintype.card I = Fintype.card I * 2 by ring, ← div_div]
-  linarith
+  rw [div_mul_eq_div_div_swap]
+  linarith [(contract encode decode h G).spectralExpansion_lazy_le_one_add_secondEigenvalue_div_two,
+    secondEigenvalue_contract_le encode decode h G hcover,
+    div_le_div_of_nonneg_right (sub_le_sub_left G.secondEigenvalue_le_spectralExpansion 1)
+      (Nat.cast_nonneg (Fintype.card I))]
 
 section FiniteIndices
 
@@ -320,19 +250,11 @@ def finSlotDecode (p : Fin n × Fin k) : Option (Fin m) :=
 /-- Quotient/remainder indexing and a checked multiply/add are partial inverses. -/
 theorem isPartialInv_finSlots (hcap : m ≤ k * n) :
     Function.IsPartialInv (finSlotEncode hcap) (finSlotDecode (m := m)) := fun v p => by
-  refine ⟨fun hdecode => ?_, fun hencode => ?_⟩
-  · unfold finSlotDecode at hdecode
-    split_ifs at hdecode with hp
-    have he : Fin.castLE hcap v = finProdFinEquiv (p.2, p.1) :=
-      Fin.ext (congrArg Fin.val (Option.some.inj hdecode)).symm
-    change Prod.swap (finProdFinEquiv.symm (Fin.castLE hcap v)) = p
-    rw [he, Equiv.symm_apply_apply]; rfl
-  · have he : Fin.castLE hcap v = finProdFinEquiv (p.2, p.1) :=
-      finProdFinEquiv.symm.injective <| (congrArg Prod.swap hencode).trans
-        (Equiv.symm_apply_apply _ _).symm
-    have hp : (finProdFinEquiv (p.2, p.1)).val < m := he ▸ v.isLt
-    simp only [finSlotDecode, hp, dite_true]
-    exact congrArg some (Fin.ext (congrArg (fun j : Fin (k * n) => j.val) he.symm))
+  rw [← (finProdFinEquiv.symm_apply_eq.symm.trans Prod.swap_inj.symm :
+    Fin.castLE hcap v = finProdFinEquiv (p.2, p.1) ↔ finSlotEncode hcap v = p), finSlotDecode]
+  split_ifs with hp
+  · simp only [Option.some.injEq, Fin.ext_iff, Fin.val_castLE, eq_comm]
+  · exact iff_of_false id fun h => hp (h ▸ v.isLt)
 
 /-- If there are at least `n` original vertices, every new vertex has a representative. -/
 theorem finSlotEncode_fst_surjective (hcap : m ≤ k * n) (hsize : n ≤ m) :
@@ -351,7 +273,7 @@ theorem spectralExpansion_contractFin_lazy_le [Nonempty D] (G : RotationMap (Fin
     (G.contractFin hcap).lazy.spectralExpansion ≤
       1 - (1 - G.spectralExpansion) / (2 * k) := by
   have : Nontrivial (Fin n) := Fin.nontrivial_iff_two_le.mpr hn
-  simpa only [contractFin, Fintype.card_fin] using
+  simpa only [contractFin, contract, Fintype.card_fin] using
     spectralExpansion_contract_lazy_le (finSlotEncode hcap) finSlotDecode
       (isPartialInv_finSlots hcap) G (finSlotEncode_fst_surjective hcap hsize)
 

@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Walk
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.BigOperators.Balance
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # The hitting property of expander walks
@@ -97,13 +95,6 @@ theorem weightedWalk_succ (t : ℕ) (h : ℕ → V → ℝ) :
     G.weightedWalk (t + 1) h = h 0 * G.walk (G.weightedWalk t fun i => h (i + 1)) :=
   rfl
 
-/-- The weighted walk at `v` carries the weight `h 0 v` of its start. -/
-private theorem weightedWalk_eq_mul (t : ℕ) (h : ℕ → V → ℝ) (v : V) :
-    ∃ c, G.weightedWalk t h v = h 0 v * c := by
-  cases t with
-  | zero => exact ⟨1, (mul_one _).symm⟩
-  | succ t => exact ⟨_, rfl⟩
-
 /-- The expected product of the weights `h i` at the vertices of a uniformly random walk of length
 `t` from `v` is the weighted walk at `v`. -/
 theorem expect_prod_walkAt (t : ℕ) (h : ℕ → V → ℝ) (v : V) :
@@ -111,11 +102,9 @@ theorem expect_prod_walkAt (t : ℕ) (h : ℕ → V → ℝ) (v : V) :
   induction t generalizing h v with
   | zero => simp
   | succ t ih =>
-    rw [Fin.expect_univ_cons, weightedWalk_succ, Pi.mul_apply, walk_apply, mul_comm (h 0 v),
-      expect_mul]
-    exact expect_congr rfl fun a _ => by
-      simp only [prod_range_succ' _ (t + 1), walkAt_cons_succ, walkAt_zero, ← expect_mul,
-        ih (fun i => h (i + 1))]
+    simp only [Fin.expect_univ_cons, prod_range_succ' _ (t + 1), walkAt_cons_succ, walkAt_zero,
+      ← expect_mul, ih (fun i => h (i + 1)), weightedWalk_succ, Pi.mul_apply, walk_apply,
+      mul_comm (h 0 v)]
 
 /-- The average of the weighted walk is the expected product of the weights along a uniformly
 random walk. -/
@@ -138,25 +127,15 @@ theorem expect_walk_sub_one_sub_spectralExpansion_sq_le [Nonempty V] [Nonempty D
       G.spectralExpansion ^ 2 * 𝔼 v, x v ^ 2 := by
   set ℓ := G.spectralExpansion
   set α := 𝔼 v, x v
-  set w : V → ℝ := G.walk (fun v => x v - α)
   have hw₀ : 𝔼 v, (x v - α) = 0 := Fintype.expect_balance x
-  have hyw (v : V) : G.walk x v - (1 - ℓ) * α = ℓ * α + w v := by
-    have hw : w v = G.walk x v - α := by
-      simpa [w, Pi.sub_def] using congrFun (map_sub G.walk x (fun _ => α)) v
-    linarith
-  have hvar : 𝔼 v, (x v - α) ^ 2 = 𝔼 v, x v ^ 2 - α ^ 2 := by
-    simp_rw [sub_sq, expect_add_distrib, expect_sub_distrib, mul_assoc, ← mul_expect, ← expect_mul,
-      Fintype.expect_const]
+  have hyw (v : V) : G.walk x v - (1 - ℓ) * α = ℓ * α + G.walk (fun v => x v - α) v := by
+    simp only [walk_apply, expect_sub_distrib, Fintype.expect_const]
     ring
-  calc 𝔼 v, (G.walk x v - (1 - ℓ) * α) ^ 2
-      = ℓ ^ 2 * α ^ 2 + 2 * (ℓ * α) * 𝔼 v, w v + 𝔼 v, w v ^ 2 := by
-        simp_rw [hyw, add_sq, expect_add_distrib, mul_assoc, ← mul_expect, Fintype.expect_const]
-        ring
-    _ ≤ ℓ ^ 2 * α ^ 2 + 2 * (ℓ * α) * 0 + ℓ ^ 2 * (𝔼 v, x v ^ 2 - α ^ 2) := by
-        rw [G.expect_walk_eq_zero hw₀, ← hvar]
-        gcongr
-        exact expect_walk_sq_le_spectralExpansion_sq_mul hw₀
-    _ = ℓ ^ 2 * 𝔼 v, x v ^ 2 := by ring
+  have hbound := G.expect_walk_sq_le_spectralExpansion_sq_mul hw₀
+  simp only [hyw, add_sq, sub_sq, expect_add_distrib, expect_sub_distrib, mul_assoc,
+    ← mul_expect, ← expect_mul, G.expect_walk_eq_zero hw₀, Fintype.expect_const, mul_zero,
+    add_zero, mul_pow, mul_sub, mul_add] at hbound ⊢
+  nlinarith [sq α]
 
 variable [DecidableEq V]
 
@@ -167,63 +146,46 @@ theorem expect_ite_mem_walk_sq_le [Nonempty D] {B C : Finset V} {μ : ℝ} (hB :
     (hC : (dens C : ℝ) ≤ μ) {x : V → ℝ} (hx : ∀ v ∉ C, x v = 0) :
     𝔼 v, (if v ∈ B then G.walk x v else 0) ^ 2 ≤
       ((1 - G.spectralExpansion) * μ + G.spectralExpansion) ^ 2 * 𝔼 v, x v ^ 2 := by
-  rcases isEmpty_or_nonempty V with hV | hV
-  · simp [univ_eq_empty]
+  rcases isEmpty_or_nonempty V with _ | _
+  · simp
   set ℓ := G.spectralExpansion
-  set α := 𝔼 v, x v
-  have hμ : 0 ≤ μ := (by positivity : (0 : ℝ) ≤ dens B).trans hB
-  have hsplit (v : V) : (if v ∈ B then G.walk x v else 0) = (1 - ℓ) * (if v ∈ B then α else 0) +
-      1 * (if v ∈ B then G.walk x v - (1 - ℓ) * α else 0) := by split_ifs <;> simp
-  simp only [hsplit]
-  refine (Fintype.expect_add_sq_le (A := 𝔼 v, x v ^ 2) (by linarith [G.spectralExpansion_le_one])
+  have hμ : 0 ≤ μ := (NNRat.cast_nonneg _).trans hB
+  simp only [show ∀ v, (if v ∈ B then G.walk x v else 0) =
+      (1 - ℓ) * (if v ∈ B then 𝔼 u, x u else 0) +
+        1 * (if v ∈ B then G.walk x v - (1 - ℓ) * 𝔼 u, x u else 0) from
+    fun _ => by split_ifs <;> simp]
+  refine (Fintype.expect_add_sq_le (A := 𝔼 v, x v ^ 2) (sub_nonneg.2 G.spectralExpansion_le_one)
     zero_le_one hμ G.spectralExpansion_nonneg ?_ ?_).trans_eq (by ring)
-  · calc 𝔼 v, (if v ∈ B then α else 0) ^ 2 = dens B * α ^ 2 := by
-          rw [← Fintype.expect_boole_mem B, expect_mul]
-          exact expect_congr rfl fun _ _ => by split_ifs <;> simp
-      _ ≤ μ * (μ * 𝔼 v, x v ^ 2) := by
-          have := expect_nonneg (s := (univ : Finset V)) fun v _ => sq_nonneg (x v)
-          gcongr
-          exact (Fintype.sq_expect_le_dens_mul_expect_sq_of_eq_zero hx).trans (by gcongr)
-      _ = μ ^ 2 * 𝔼 v, x v ^ 2 := by ring
-  · refine (expect_le_expect fun v _ => ?_).trans
+  · simp only [show ∀ v, (if v ∈ B then 𝔼 u, x u else 0) ^ 2 =
+        (if v ∈ B then (1 : ℝ) else 0) * (𝔼 u, x u) ^ 2 from fun _ => by split_ifs <;> simp,
+      ← expect_mul, Fintype.expect_boole_mem, pow_two μ, mul_assoc]
+    exact mul_le_mul hB ((Fintype.sq_expect_le_dens_mul_expect_sq_of_eq_zero hx).trans
+      (mul_le_mul_of_nonneg_right hC (expect_nonneg fun _ _ => sq_nonneg _))) (sq_nonneg _) hμ
+  · exact (expect_le_expect fun _ _ => by split_ifs <;> simp [ℓ, sq_nonneg]).trans
       (G.expect_walk_sub_one_sub_spectralExpansion_sq_le x)
-    by_cases hv : v ∈ B <;> simp [hv, ℓ, α, sq_nonneg]
 
 omit [Fintype V] in
 /-- The indicator-weighted walk vanishes outside `B 0`. -/
 private theorem weightedWalk_ite_eq_zero_of_notMem (t : ℕ) (B : ℕ → Finset V) {v : V}
     (hv : v ∉ B 0) :
     G.weightedWalk t (fun i v => if v ∈ B i then (1 : ℝ) else 0) v = 0 := by
-  obtain ⟨c, hc⟩ := G.weightedWalk_eq_mul t (fun i v => if v ∈ B i then (1 : ℝ) else 0) v
-  simp [hc, hv]
+  cases t <;> simp [weightedWalk_succ, hv]
 
 /-- The second moment of the indicator-weighted walk decays by `((1 - λ(G)) μ + λ(G)) ^ 2` at each
 step when every set `B i` has density at most `μ`. -/
-private theorem expect_weightedWalk_ite_sq_le [Nonempty D] {μ : ℝ} (t : ℕ) :
-    ∀ B : ℕ → Finset V, (∀ i, (dens (B i) : ℝ) ≤ μ) →
-      𝔼 v, G.weightedWalk t (fun i v => if v ∈ B i then (1 : ℝ) else 0) v ^ 2 ≤
-        ((1 - G.spectralExpansion) * μ + G.spectralExpansion) ^ (2 * t) * μ := by
-  set c := (1 - G.spectralExpansion) * μ + G.spectralExpansion
-  induction t with
+private theorem expect_weightedWalk_ite_sq_le [Nonempty D] {μ : ℝ} (t : ℕ) (B : ℕ → Finset V)
+    (hB : ∀ i, (dens (B i) : ℝ) ≤ μ) :
+    𝔼 v, G.weightedWalk t (fun i v => if v ∈ B i then (1 : ℝ) else 0) v ^ 2 ≤
+      ((1 - G.spectralExpansion) * μ + G.spectralExpansion) ^ (2 * t) * μ := by
+  induction t generalizing B with
   | zero =>
-    intro B hB
     simpa only [weightedWalk_zero, Fintype.expect_boole_mem_sq, mul_zero, pow_zero, one_mul]
       using hB 0
   | succ t ih =>
-    intro B hB
-    have heq (v : V) : G.weightedWalk (t + 1) (fun i v => if v ∈ B i then (1 : ℝ) else 0) v =
-        if v ∈ B 0 then G.walk (G.weightedWalk t
-          (fun i v => if v ∈ B (i + 1) then (1 : ℝ) else 0)) v else 0 := by
-      rw [weightedWalk_succ, Pi.mul_apply]
-      split_ifs <;> simp
-    simp only [heq]
-    calc _ ≤ c ^ 2 * 𝔼 v, G.weightedWalk t
-            (fun i v => if v ∈ B (i + 1) then (1 : ℝ) else 0) v ^ 2 :=
-          G.expect_ite_mem_walk_sq_le (hB 0) (hB 1) fun _ =>
-            G.weightedWalk_ite_eq_zero_of_notMem t (fun i => B (i + 1))
-      _ ≤ c ^ 2 * (c ^ (2 * t) * μ) :=
-          mul_le_mul_of_nonneg_left (ih _ fun i => hB (i + 1)) (sq_nonneg c)
-      _ = c ^ (2 * (t + 1)) * μ := by ring
+    simp only [weightedWalk_succ, Pi.mul_apply, boole_mul]
+    refine (G.expect_ite_mem_walk_sq_le (hB 0) (hB 1) fun _ =>
+      G.weightedWalk_ite_eq_zero_of_notMem t (fun i => B (i + 1))).trans ?_
+    exact (mul_le_mul_of_nonneg_left (ih _ fun i => hB (i + 1)) (sq_nonneg _)).trans_eq (by ring)
 
 /-- **The hitting property of expander walks**, following [Vadhan, Theorem 4.17][Vadhan2012]
 (the sharp bound is due to [Kahale][Kahale1995]), with varying sets and the initial density
@@ -234,24 +196,17 @@ theorem dens_filter_forall_walkAt_mem_le [Nonempty D] {B : ℕ → Finset V} {μ
     (hB : ∀ i, (dens (B i) : ℝ) ≤ μ) (t : ℕ) :
     (dens {p : V × (Fin t → D) | ∀ i ≤ t, G.walkAt p i ∈ B i} : ℝ) ≤
       μ * (μ + G.spectralExpansion * (1 - μ)) ^ t := by
-  set ℓ := G.spectralExpansion
-  set c := (1 - ℓ) * μ + ℓ
-  have hμ : 0 ≤ μ := (by positivity : (0 : ℝ) ≤ dens (B 0)).trans (hB 0)
-  have hc : 0 ≤ c := by have := G.spectralExpansion_le_one; positivity
-  set h : ℕ → V → ℝ := fun i v => if v ∈ B i then 1 else 0
-  have hprob : (dens {p : V × (Fin t → D) | ∀ i ≤ t, G.walkAt p i ∈ B i} : ℝ) =
-      𝔼 v, G.weightedWalk t h v := by
+  have hμ : 0 ≤ μ := (NNRat.cast_nonneg _).trans (hB 0)
+  rw [show (dens {p : V × (Fin t → D) | ∀ i ≤ t, G.walkAt p i ∈ B i} : ℝ) =
+      𝔼 v, G.weightedWalk t (fun i v => if v ∈ B i then 1 else 0) v by
     rw [expect_weightedWalk, ← Fintype.expect_boole]
-    exact expect_congr rfl fun _ _ => by
-      simp only [h, prod_ite_zero, prod_const_one, mem_range, Nat.lt_succ_iff]
-  rw [hprob]
-  have hbound : (𝔼 v, G.weightedWalk t h v) ^ 2 ≤ (μ * c ^ t) ^ 2 :=
-    (Fintype.sq_expect_le_dens_mul_expect_sq_of_eq_zero fun _ =>
-      G.weightedWalk_ite_eq_zero_of_notMem t B).trans <|
-      (mul_le_mul (hB 0) (G.expect_weightedWalk_ite_sq_le t B hB)
-        (expect_nonneg fun _ _ => sq_nonneg _) hμ).trans_eq (by ring)
-  calc 𝔼 v, G.weightedWalk t h v ≤ μ * c ^ t := (abs_le_of_sq_le_sq' hbound (by positivity)).2
-    _ = μ * (μ + ℓ * (1 - μ)) ^ t := by ring
+    exact expect_congr rfl fun _ _ => by simp [prod_ite_zero]]
+  refine (abs_le_of_sq_le_sq' ?_ (mul_nonneg hμ (pow_nonneg
+    (by nlinarith [G.spectralExpansion_nonneg, G.spectralExpansion_le_one]) t))).2
+  refine (Fintype.sq_expect_le_dens_mul_expect_sq_of_eq_zero fun _ =>
+    G.weightedWalk_ite_eq_zero_of_notMem t B).trans ?_
+  exact (mul_le_mul (hB 0) (G.expect_weightedWalk_ite_sq_le t B hB)
+    (expect_nonneg fun _ _ => sq_nonneg _) hμ).trans_eq (by ring)
 
 /-- The usual power form of the hitting bound: the probability that every vertex belongs to its
 specified set is at most `(μ + λ(G) (1 - μ)) ^ (t + 1)`. -/
@@ -259,11 +214,11 @@ theorem dens_filter_forall_walkAt_mem_le_pow [Nonempty D] {B : ℕ → Finset V}
     (hB : ∀ i, (dens (B i) : ℝ) ≤ μ) (hμ : μ ≤ 1) (t : ℕ) :
     (dens {p : V × (Fin t → D) | ∀ i ≤ t, G.walkAt p i ∈ B i} : ℝ) ≤
       (μ + G.spectralExpansion * (1 - μ)) ^ (t + 1) := by
-  have hμ₀ : 0 ≤ μ := (by positivity : (0 : ℝ) ≤ dens (B 0)).trans (hB 0)
+  have hμ₀ : 0 ≤ μ := (NNRat.cast_nonneg _).trans (hB 0)
   rw [pow_succ']
-  refine (G.dens_filter_forall_walkAt_mem_le hB t).trans ?_
-  gcongr
-  exact le_add_of_nonneg_right (mul_nonneg G.spectralExpansion_nonneg (sub_nonneg.mpr hμ))
+  exact (G.dens_filter_forall_walkAt_mem_le hB t).trans <| mul_le_mul_of_nonneg_right
+    (le_add_of_nonneg_right (mul_nonneg G.spectralExpansion_nonneg (sub_nonneg.2 hμ)))
+    (pow_nonneg (by nlinarith [G.spectralExpansion_nonneg]) t)
 
 /-- A uniformly started walk misses a set of density `δ` with probability at most
 `(1 - δ) (1 - (1 - λ(G)) δ) ^ t`. -/
@@ -273,11 +228,9 @@ theorem dens_filter_forall_walkAt_notMem_le [Nonempty V] [Nonempty D] (A : Finse
   have hsum : (dens Aᶜ : ℝ) + dens A = 1 :=
     mod_cast (compl_eq_univ_sdiff (s := A) ▸
       (dens_sdiff_add_dens_eq_dens (subset_univ A)).trans dens_univ)
-  have hring : 1 - (dens A : ℝ) + G.spectralExpansion * (1 - (1 - dens A)) =
-      1 - (1 - G.spectralExpansion) * dens A := by ring
-  simpa only [mem_compl, hring] using
-    G.dens_filter_forall_walkAt_mem_le (B := fun _ => Aᶜ) (μ := 1 - dens A)
-      (fun _ => by linarith) t
+  simpa only [mem_compl, show 1 - (dens A : ℝ) + G.spectralExpansion * (1 - (1 - dens A)) =
+    1 - (1 - G.spectralExpansion) * dens A by ring] using
+    G.dens_filter_forall_walkAt_mem_le (B := fun _ => Aᶜ) (μ := 1 - dens A) (fun _ => by linarith) t
 
 end Hitting
 

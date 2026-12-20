@@ -171,10 +171,9 @@ theorem hammingDist_eq_sum_right [Fintype L] [Fintype R] [Fintype D] [DecidableE
     (B : BipartiteRotationMap L R D) (x y : L × D → α) :
     hammingDist x y = ∑ v : R, hammingDist (rightWord B x v) (rightWord B y v) := by
   simp_rw [hammingDist, Finset.card_filter]
-  rw [Fintype.sum_equiv B.toRight (fun p => if x p ≠ y p then (1 : ℕ) else 0)
+  exact (Fintype.sum_equiv B.toRight _
     (fun q => if x (B.toRight.symm q) ≠ y (B.toRight.symm q) then 1 else 0)
-    fun p => by simp only [Equiv.symm_apply_apply], Fintype.sum_prod_type]
-  rfl
+    fun _ => by simp only [Equiv.symm_apply_apply]).trans (Fintype.sum_prod_type _)
 
 /-- Hamming weight decomposes by left vertices. -/
 theorem hammingNorm_eq_sum_left [Fintype L] [Fintype D] [Zero α] [DecidableEq α]
@@ -212,10 +211,8 @@ theorem checkMatrix_mulVec_inl [Fintype L] [Fintype D] [DecidableEq L] [Decidabl
     [NonUnitalNonAssocSemiring α] (B : BipartiteRotationMap L R D)
     (HL : Matrix ιL D α) (HR : Matrix ιR D α) (x : L × D → α) (u : L) (i : ιL) :
     (checkMatrix B HL HR *ᵥ x) (.inl (u, i)) = (HL *ᵥ leftWord x u) i := by
-  simp only [Matrix.mulVec, dotProduct, checkMatrix, Matrix.of_apply, leftWord,
-    Fintype.sum_prod_type]
-  rw [Finset.sum_eq_single u (fun _ _ h => by simp [h]) (by simp)]
-  simp only [ite_true]
+  simp [Matrix.mulVec, dotProduct, checkMatrix, leftWord, Fintype.sum_prod_type,
+    ite_mul, Finset.sum_ite_irrel]
 
 /-- Right rows of `checkMatrix B HL HR` compute `HR *ᵥ rightWord B x v`. -/
 theorem checkMatrix_mulVec_inr [Fintype L] [Finite R] [Fintype D] [DecidableEq L] [DecidableEq R]
@@ -224,13 +221,9 @@ theorem checkMatrix_mulVec_inr [Fintype L] [Finite R] [Fintype D] [DecidableEq L
     (checkMatrix B HL HR *ᵥ x) (.inr (v, i)) = (HR *ᵥ rightWord B x v) i := by
   let := Fintype.ofFinite R
   simp only [Matrix.mulVec, dotProduct, checkMatrix, Matrix.of_apply, rightWord]
-  rw [Fintype.sum_equiv B.toRight
-    (fun p => (if (B.toRight p).1 = v then HR i (B.toRight p).2 else 0) * x p)
-    (fun q => (if q.1 = v then HR i q.2 else 0) * x (B.toRight.symm q))
-    fun p => by simp only [Equiv.symm_apply_apply],
-    Fintype.sum_prod_type]
-  rw [Finset.sum_eq_single v (fun _ _ h => by simp [h]) (by simp)]
-  simp only [ite_true]
+  rw [Fintype.sum_equiv B.toRight _
+    (fun q => (if q.1 = v then HR i q.2 else 0) * x (B.toRight.symm q)) fun _ => by simp]
+  simp [Fintype.sum_prod_type, ite_mul, Finset.sum_ite_irrel]
 
 /-- The parity-check code of `checkMatrix B HL HR` is `submodule B (parityCheckCode HL)
 (parityCheckCode HR)`. -/
@@ -238,10 +231,10 @@ theorem parityCheckCode_checkMatrix [Fintype L] [Finite R] [Fintype D]
     [DecidableEq L] [DecidableEq R] [CommRing α] (B : BipartiteRotationMap L R D)
     (HL : Matrix ιL D α) (HR : Matrix ιR D α) :
     Code.parityCheckCode (checkMatrix B HL HR) =
-      submodule B (Code.parityCheckCode HL) (Code.parityCheckCode HR) := by
-  ext x
-  simp only [Code.mem_parityCheckCode, mem_submodule, funext_iff, Sum.forall, Prod.forall,
-    checkMatrix_mulVec_inl, checkMatrix_mulVec_inr, Pi.zero_apply]
+      submodule B (Code.parityCheckCode HL) (Code.parityCheckCode HR) :=
+  Submodule.ext fun _ => by
+    simp [funext_iff, Sum.forall, Prod.forall, checkMatrix_mulVec_inl, checkMatrix_mulVec_inr,
+      mem_submodule]
 
 /-- Every row of `checkMatrix B HL HR` has Hamming weight at most `|D|`. -/
 theorem hammingNorm_checkMatrix_row_le [Fintype L] [Fintype D]
@@ -249,19 +242,13 @@ theorem hammingNorm_checkMatrix_row_le [Fintype L] [Fintype D]
     (HL : Matrix ιL D α) (HR : Matrix ιR D α) (r : L × ιL ⊕ R × ιR) :
     hammingNorm (checkMatrix B HL HR r) ≤ Fintype.card D := by
   rw [hammingNorm]
-  rcases r with ⟨u, i⟩ | ⟨v, i⟩
-  · refine (card_le_card_of_injOn (t := (univ : Finset D)) Prod.snd
-      (fun _ _ => mem_univ _) ?_).trans (by simp)
-    intro p hp p' hp' hpp'
-    simp only [mem_coe, mem_filter, mem_univ, true_and, checkMatrix, Matrix.of_apply, ne_eq,
-      ite_eq_right_iff, Classical.not_forall] at hp hp'
-    exact Prod.ext (hp.1.trans hp'.1.symm) hpp'
-  · refine (card_le_card_of_injOn (t := (univ : Finset D)) (fun p => (B.toRight p).2)
-      (fun _ _ => mem_univ _) ?_).trans (by simp)
-    intro p hp p' hp' hpp'
-    simp only [mem_coe, mem_filter, mem_univ, true_and, checkMatrix, Matrix.of_apply, ne_eq,
-      ite_eq_right_iff, Classical.not_forall] at hp hp'
-    exact B.toRight.injective (Prod.ext (hp.1.trans hp'.1.symm) hpp')
+  refine (card_le_card_of_injOn (t := (univ : Finset D))
+    (match r with | .inl _ => Prod.snd | .inr _ => fun p => (B.toRight p).2)
+    (fun _ _ => mem_univ _) fun p hp p' hp' h => ?_).trans_eq card_univ
+  rw [mem_coe, mem_filter] at hp hp'
+  rcases r with ⟨u, i⟩ | ⟨v, i⟩ <;> simp only [checkMatrix, Matrix.of_apply] at hp hp'
+  · exact Prod.ext (by split_ifs at hp hp' <;> simp_all) h
+  · exact B.toRight.injective (Prod.ext (by split_ifs at hp hp' <;> simp_all) h)
 
 /-- Restricting columns along an embedding `emb : ι' ↪ ι` cannot increase any row's Hamming weight.
 -/
@@ -281,61 +268,37 @@ theorem rate_submodule_ge [Fintype L] [Finite R] [Fintype D] [CommRing α] [Fint
     Code.rate (CL : Set (D → α)) + Code.rate (CR : Set (D → α)) - 1 ≤
       Code.rate (submodule B CL CR : Set (L × D → α)) := by
   let := Fintype.ofFinite R
-  have _ : Nonempty D := Fintype.card_pos_iff.1 hD
-  have hLR : Fintype.card L = Fintype.card R := B.card_left_eq_card_right
+  have : Nonempty D := Fintype.card_pos_iff.1 hD
   let φ : (L × D → α) →ₗ[α] (L → (D → α) ⧸ CL) × (R → (D → α) ⧸ CR) :=
-    LinearMap.prod
-      (LinearMap.pi fun u => CL.mkQ.comp (leftWordLinear α α u))
+    LinearMap.prod (LinearMap.pi fun u => CL.mkQ.comp (leftWordLinear α α u))
       (LinearMap.pi fun v => CR.mkQ.comp (rightWordLinear α α B v))
-  have hker : φ.ker = submodule B CL CR := by
-    ext x
-    simp [φ, LinearMap.mem_ker, funext_iff, Submodule.mkQ_apply,
-      Submodule.Quotient.mk_eq_zero, mem_submodule]
-  have hker_card : Nat.card φ.toAddMonoidHom.ker = Nat.card (submodule B CL CR) := hker ▸ rfl
-  have _ : Finite ((D → α) ⧸ CL) := Finite.of_surjective _ CL.mkQ_surjective
-  have _ : Finite ((D → α) ⧸ CR) := Finite.of_surjective _ CR.mkQ_surjective
-  have hrange_le : Nat.card φ.toAddMonoidHom.range ≤
-      Nat.card ((D → α) ⧸ CL) ^ Fintype.card L * Nat.card ((D → α) ⧸ CR) ^ Fintype.card L := by
-    refine (Nat.card_le_card_of_injective _ Subtype.val_injective).trans_eq ?_
-    rw [Nat.card_prod, Nat.card_fun, Nat.card_fun, Nat.card_eq_fintype_card (α := L),
-      Nat.card_eq_fintype_card (α := R), hLR]
-  have hdom : Nat.card (L × D → α) = Fintype.card α ^ (Fintype.card L * Fintype.card D) := by
-    rw [Nat.card_fun, Nat.card_eq_fintype_card (α := L × D),
-      Nat.card_eq_fintype_card (α := α), Fintype.card_prod]
+  have hker : Nat.card φ.toAddMonoidHom.ker = Nat.card (submodule B CL CR) :=
+    Nat.card_congr <| Equiv.subtypeEquivRight fun _ => by
+      simp [φ, funext_iff, Submodule.Quotient.mk_eq_zero, mem_submodule]
+  have : Finite ((D → α) ⧸ CL) := Finite.of_surjective _ CL.mkQ_surjective
+  have : Finite ((D → α) ⧸ CR) := Finite.of_surjective _ CR.mkQ_surjective
   have hq (C : Submodule α (D → α)) :
       Nat.card C * Nat.card ((D → α) ⧸ C) = Fintype.card α ^ Fintype.card D := by
     simpa [Submodule.ker_mkQ, Nat.card_fun, Nat.card_eq_fintype_card] using
       AddSubgroup.card_ker_mul_card_of_surjective (f := C.mkQ.toAddMonoidHom) C.mkQ_surjective
-  have hpow_le :
-      (Nat.card CL * Nat.card CR) ^ Fintype.card L ≤
-        Nat.card (submodule B CL CR) * (Fintype.card α ^ Fintype.card D) ^ Fintype.card L := by
-    have hmul : (Fintype.card α ^ Fintype.card D) ^ Fintype.card L ≤
-        Nat.card (submodule B CL CR) *
-          (Nat.card ((D → α) ⧸ CL) * Nat.card ((D → α) ⧸ CR)) ^ Fintype.card L := by
-      rw [← pow_mul, mul_comm (Fintype.card D), ← hdom,
-        ← AddSubgroup.card_ker_mul_card_range φ.toAddMonoidHom, hker_card, mul_pow]
-      exact Nat.mul_le_mul_left _ hrange_le
-    refine Nat.le_of_mul_le_mul_right (c := (Fintype.card α ^ Fintype.card D) ^ Fintype.card L)
-      ?_ (by positivity)
-    calc _ ≤ (Nat.card CL * Nat.card CR) ^ Fintype.card L * (Nat.card (submodule B CL CR) *
-          (Nat.card ((D → α) ⧸ CL) * Nat.card ((D → α) ⧸ CR)) ^ Fintype.card L) :=
-          Nat.mul_le_mul_left _ hmul
-      _ = Nat.card (submodule B CL CR) * ((Nat.card CL * Nat.card ((D → α) ⧸ CL)) *
-          (Nat.card CR * Nat.card ((D → α) ⧸ CR))) ^ Fintype.card L := by ring
-      _ = _ := by rw [hq CL, hq CR]; ring
-  have hα : (1 : ℝ) < Fintype.card α := by exact_mod_cast Fintype.one_lt_card
-  have hpow_real : ((Nat.card CL : ℝ) * Nat.card CR) ^ Fintype.card L ≤
-      Nat.card (submodule B CL CR) * ((Fintype.card α : ℝ) ^ Fintype.card D) ^ Fintype.card L :=
-    mod_cast hpow_le
-  have hlog := Real.logb_le_logb_of_le hα
-    (pow_pos (mul_pos (Nat.cast_pos.2 Nat.card_pos) (Nat.cast_pos.2 Nat.card_pos)) _) hpow_real
-  rw [Real.logb_pow,
-    Real.logb_mul (Nat.cast_ne_zero.2 Nat.card_pos.ne') (Nat.cast_ne_zero.2 Nat.card_pos.ne'),
-    Real.logb_mul (Nat.cast_ne_zero.2 Nat.card_pos.ne') (by positivity), Real.logb_pow,
-    Real.logb_self_pow (zero_lt_one.trans hα) hα.ne'] at hlog
-  simp only [Code.rate, SetLike.coe_sort_coe, Fintype.card_prod, Nat.cast_mul]
-  refine le_of_mul_le_mul_right ?_ (mul_pos (Nat.cast_pos.2 hL) (Nat.cast_pos.2 hD))
-  field_simp; linarith
+  have hpow : (Nat.card CL * Nat.card CR) ^ Fintype.card L ≤
+      Nat.card (submodule B CL CR) * Fintype.card α ^ (Fintype.card D * Fintype.card L) := by
+    have hmul := Nat.mul_le_mul_left ((Nat.card CL * Nat.card CR) ^ Fintype.card L)
+      ((AddSubgroup.card_ker_mul_card_range φ.toAddMonoidHom).symm.trans_le
+        (Nat.mul_le_mul_left _ (Nat.card_le_card_of_injective _ Subtype.val_injective)))
+    simp only [Nat.card_prod, Nat.card_fun, Nat.card_eq_fintype_card, Fintype.card_prod,
+      ← B.card_left_eq_card_right, hker, mul_comm (Fintype.card L), pow_mul] at hmul ⊢
+    refine Nat.le_of_mul_le_mul_right (hmul.trans_eq ?_) (pow_pos (pow_pos Fintype.card_pos _) _)
+    rw [mul_left_comm, mul_pow, mul_mul_mul_comm, ← mul_pow, ← mul_pow, hq CL, hq CR, ← mul_assoc]
+  have hlog := Real.logb_le_logb_add_of_le_mul_pow (mod_cast Fintype.one_lt_card)
+    (pow_pos (mul_pos (Nat.cast_pos.2 Nat.card_pos) (Nat.cast_pos.2 Nat.card_pos)) _)
+    (by exact_mod_cast hpow : ((Nat.card CL : ℝ) * Nat.card CR) ^ Fintype.card L ≤
+      Nat.card (submodule B CL CR) * (Fintype.card α : ℝ) ^ (Fintype.card D * Fintype.card L))
+  rw [Real.logb_pow, Real.logb_mul (Nat.cast_ne_zero.2 Nat.card_pos.ne')
+    (Nat.cast_ne_zero.2 Nat.card_pos.ne')] at hlog
+  simp only [Code.rate, SetLike.coe_sort_coe, Fintype.card_prod, Nat.cast_mul] at hlog ⊢
+  field_simp
+  linarith
 
 /-- Parity-check rate lower bound for bipartite Tanner codes: if `HL` has `|ιL|` checks and `HR`
 has `|ιR|` checks over a finite nontrivial commutative ring `α`, then the Tanner code has rate at
@@ -347,50 +310,17 @@ theorem one_sub_card_div_card_le_rate_parityCheck [Fintype L] [Finite R] [Fintyp
     1 - ((Fintype.card ιL : ℝ) + Fintype.card ιR) / Fintype.card D ≤
       Code.rate (code B (Code.parityCheckCode HL : Set (D → α))
         (Code.parityCheckCode HR : Set (D → α))) := by
-  classical
-  let := Fintype.ofFinite R
-  have _ : Nonempty D := Fintype.card_pos_iff.1 hD
-  have h := Code.one_sub_card_div_card_le_rate_parityCheckCode
-    (Fintype.card_prod L D ▸ Nat.mul_pos hL hD) (checkMatrix B HL HR)
-  rw [parityCheckCode_checkMatrix, coe_submodule] at h
-  refine le_trans (le_of_eq ?_) h
-  simp only [Fintype.card_sum, Fintype.card_prod, Nat.cast_add, Nat.cast_mul,
-    ← B.card_left_eq_card_right]
-  field_simp
+  linarith [Code.one_sub_card_div_card_le_rate_parityCheckCode hD HL,
+    Code.one_sub_card_div_card_le_rate_parityCheckCode hD HR,
+    coe_submodule B (Code.parityCheckCode HL) (Code.parityCheckCode HR) ▸
+      rate_submodule_ge B hL hD (Code.parityCheckCode HL) (Code.parityCheckCode HR),
+    add_div (Fintype.card ιL : ℝ) (Fintype.card ιR) (Fintype.card D)]
 
 end ParityCheck
 
 section Distance
 
 variable {L R D α : Type*}
-
-private theorem core_tanner_bound {k lam d N W u v : ℝ} (hk : 0 ≤ k) (hlam : 0 ≤ lam)
-    (hd : 0 ≤ d) (hN : 0 < N) (hW : 0 < W) (hu : 0 ≤ u) (hv : 0 ≤ v)
-    (hk2 : k ^ 2 * (u * v) ≤ W ^ 2) (hup : W ≤ d * (u * v) / N + lam * d * √(u * v)) :
-    k * (k - lam * d) * N ≤ d * W := by
-  have hkt : k * √(u * v) ≤ W := (pow_le_pow_iff_left₀ (by positivity) hW.le two_ne_zero).1
-    (by rwa [mul_pow, Real.sq_sqrt (mul_nonneg hu hv)])
-  have hkW : k ^ 2 * W ≤ (d * W / N + k * lam * d) * W :=
-    calc
-      k ^ 2 * W ≤ k ^ 2 * (d * (u * v) / N + lam * d * √(u * v)) :=
-          mul_le_mul_of_nonneg_left hup (sq_nonneg k)
-      _ = d * (k ^ 2 * (u * v)) / N + (k * lam * d) * (k * √(u * v)) := by ring
-      _ ≤ d * W ^ 2 / N + (k * lam * d) * W := by gcongr
-      _ = (d * W / N + k * lam * d) * W := by ring
-  have hkN := mul_le_mul_of_nonneg_right (le_of_mul_le_mul_right hkW hW) hN.le
-  rw [add_mul, div_mul_cancel₀ _ hN.ne'] at hkN; linarith
-
-private theorem hammingDist_le_card_interedges [Fintype L] [Fintype R] [Fintype D]
-    [DecidableEq R] [DecidableEq α] (B : BipartiteRotationMap L R D) (x y : L × D → α) :
-    hammingDist x y ≤
-      #(B.interedges {u | leftWord x u ≠ leftWord y u}
-        {v | rightWord B x v ≠ rightWord B y v}) := by
-  classical
-  refine card_le_card fun ⟨u, i⟩ hp => ?_
-  simp only [B.mem_interedges, mem_filter, mem_univ, true_and,
-    BipartiteRotationMap.neighborRight] at hp ⊢
-  exact ⟨fun h0 => hp (congrFun h0 i),
-    fun h0 => hp (by simpa only [rightWord_toRight] using congrFun h0 (B.toRight (u, i)).2)⟩
 
 /-- **Asymmetric bipartite Tanner code distance bound**: if distinct words in `CL` are separated
 by at least `kL ≥ 0` and distinct words in `CR` are separated by at least `kR ≥ 0`, and
@@ -408,42 +338,34 @@ theorem sqrt_mul_sub_card_le_of_hammingDist [Fintype L] [Fintype R] [Fintype D]
   classical
   let U : Finset L := {u | leftWord x u ≠ leftWord y u}
   let W : Finset R := {v | rightWord B x v ≠ rightWord B y v}
+  have : Nonempty L := ⟨(Function.ne_iff.1 hxy).choose.1⟩
   have hU : kL * #U ≤ hammingDist x y := by
-    calc
-      kL * #U = ∑ _u ∈ U, kL := by rw [sum_const, nsmul_eq_mul, mul_comm]
-      _ ≤ ∑ u ∈ U, (hammingDist (leftWord x u) (leftWord y u) : ℝ) :=
-          sum_le_sum fun u hu => hCL _ (hx.1 u) _ (hy.1 u) (mem_filter.mp hu).2
-      _ ≤ hammingDist x y := by
-          rw [hammingDist_eq_sum_left x y]
-          exact_mod_cast sum_le_sum_of_subset (subset_univ U)
+    rw [hammingDist_eq_sum_left, Nat.cast_sum, mul_comm, ← nsmul_eq_mul]
+    exact (card_nsmul_le_sum U _ kL fun u hu => hCL _ (hx.1 u) _ (hy.1 u) (mem_filter.1 hu).2).trans
+      (sum_le_univ_sum_of_nonneg fun _ => Nat.cast_nonneg _)
   have hW : kR * #W ≤ hammingDist x y := by
-    calc
-      kR * #W = ∑ _v ∈ W, kR := by rw [sum_const, nsmul_eq_mul, mul_comm]
-      _ ≤ ∑ v ∈ W, (hammingDist (rightWord B x v) (rightWord B y v) : ℝ) :=
-          sum_le_sum fun v hv => hCR _ (hx.2 v) _ (hy.2 v) (mem_filter.mp hv).2
-      _ ≤ hammingDist x y := by
-          rw [hammingDist_eq_sum_right B x y]
-          exact_mod_cast sum_le_sum_of_subset (subset_univ W)
-  have hWpos : (0 : ℝ) < hammingDist x y :=
-    Nat.cast_pos.2 (Nat.pos_of_ne_zero (mt hammingDist_eq_zero.1 hxy))
-  obtain ⟨u₀, -⟩ : ∃ u : L, u ∈ U := by
-    obtain ⟨⟨u, i⟩, hne⟩ := Function.ne_iff.1 hxy
-    exact ⟨u, mem_filter.2 ⟨mem_univ u, fun h => hne (congrFun h i)⟩⟩
-  have : Nonempty L := ⟨u₀⟩
-  have hup : (hammingDist x y : ℝ) ≤
-      Fintype.card D * (#U * #W) / Fintype.card L + lam * Fintype.card D * √((#U : ℝ) * #W) :=
-    (Nat.cast_le.2 (hammingDist_le_card_interedges B x y)).trans
-      ((B.card_interedges_le_of_nontrivialSingularValue_le hlam U W).trans_eq (by ring))
-  have hk2 : √(kL * kR) ^ 2 * ((#U : ℝ) * #W) ≤ (hammingDist x y : ℝ) ^ 2 := by
-    rw [Real.sq_sqrt (mul_nonneg hkL hkR)]
-    calc
-      kL * kR * ((#U : ℝ) * #W) = (kL * #U) * (kR * #W) := by ring
-      _ ≤ (hammingDist x y : ℝ) * hammingDist x y :=
-          mul_le_mul hU hW (mul_nonneg hkR (Nat.cast_nonneg _)) hWpos.le
-      _ = (hammingDist x y : ℝ) ^ 2 := by ring
-  exact core_tanner_bound (Real.sqrt_nonneg _) (B.nontrivialSingularValue_nonneg.trans hlam)
-    (Nat.cast_nonneg _) (Nat.cast_pos.2 (Fintype.card_pos_iff.2 ⟨u₀⟩)) hWpos
-    (Nat.cast_nonneg _) (Nat.cast_nonneg _) hk2 hup
+    rw [hammingDist_eq_sum_right B, Nat.cast_sum, mul_comm, ← nsmul_eq_mul]
+    exact (card_nsmul_le_sum W _ kR fun v hv => hCR _ (hx.2 v) _ (hy.2 v) (mem_filter.1 hv).2).trans
+      (sum_le_univ_sum_of_nonneg fun _ => Nat.cast_nonneg _)
+  have hdist : hammingDist x y ≤ #(B.interedges U W) := card_le_card fun ⟨u, i⟩ hp => by
+    simp only [B.mem_interedges, U, W, mem_filter, mem_univ, true_and,
+      BipartiteRotationMap.neighborRight] at hp ⊢
+    exact ⟨fun h0 => hp (congrFun h0 i),
+      fun h0 => hp (by simpa only [rightWord_toRight] using congrFun h0 (B.toRight (u, i)).2)⟩
+  have hWpos : (0 : ℝ) < hammingDist x y := Nat.cast_pos.2 (hammingDist_pos.2 hxy)
+  have hlam0 : 0 ≤ lam := B.nontrivialSingularValue_nonneg.trans hlam
+  have hup := (Nat.cast_le.2 hdist).trans
+    (B.card_interedges_le_of_nontrivialSingularValue_le hlam U W)
+  field_simp at hup
+  have hk2 : kL * kR * ((#U : ℝ) * #W) ≤ (hammingDist x y : ℝ) ^ 2 := by
+    nlinarith [mul_le_mul hU hW (by positivity) hWpos.le]
+  refine le_of_mul_le_mul_right ?_ hWpos
+  nlinarith [mul_le_mul_of_nonneg_left hup (sq_nonneg √(kL * kR)),
+    mul_le_mul_of_nonneg_left
+      (Real.sqrt_mul (mul_nonneg hkL hkR) _ ▸ (Real.sqrt_le_left hWpos.le).2 hk2)
+      (show 0 ≤ √(kL * kR) * lam * Fintype.card D * Fintype.card L by positivity),
+    mul_le_mul_of_nonneg_left (Real.sq_sqrt (mul_nonneg hkL hkR) ▸ hk2)
+      (Nat.cast_nonneg (α := ℝ) (Fintype.card D))]
 
 /-- **Bipartite Tanner code distance bound** (threshold form): if distinct local words in `CL` and
 `CR` are separated by at least `k ≥ 0` and `B.nontrivialSingularValue ≤ lam`, then any distinct
@@ -455,9 +377,8 @@ theorem mul_sub_card_le_of_hammingDist [Fintype L] [Fintype R] [Fintype D]
     (hCR : ∀ w₁ ∈ CR, ∀ w₂ ∈ CR, w₁ ≠ w₂ → k ≤ hammingDist w₁ w₂)
     (hlam : B.nontrivialSingularValue ≤ lam) {x y : L × D → α}
     (hx : x ∈ code B CL CR) (hy : y ∈ code B CL CR) (hxy : x ≠ y) :
-    k * (k - lam * Fintype.card D) * Fintype.card L ≤ Fintype.card D * hammingDist x y := by
-  simpa only [← mul_self_eq_mul_self_iff, Real.sqrt_mul_self hk] using
-    sqrt_mul_sub_card_le_of_hammingDist B hk hk hCL hCR hlam hx hy hxy
+    k * (k - lam * Fintype.card D) * Fintype.card L ≤ Fintype.card D * hammingDist x y :=
+  Real.sqrt_mul_self hk ▸ sqrt_mul_sub_card_le_of_hammingDist B hk hk hCL hCR hlam hx hy hxy
 
 /-- **Global relative distance `δ (δ - λ)` of general `d`-regular bipartite Tanner codes**: if
 `CL` and `CR` have relative distance at least `δ ≥ 0` (`δ |D| ≤ hammingDist` on distinct local
@@ -471,15 +392,9 @@ theorem relDist_mul_sub_le_hammingDist [Fintype L] [Fintype R] [Fintype D]
     (hlam : B.nontrivialSingularValue ≤ lam) {x y : L × D → α}
     (hx : x ∈ code B CL CR) (hy : y ∈ code B CL CR) (hxy : x ≠ y) :
     δ * (δ - lam) * Fintype.card (L × D) ≤ hammingDist x y := by
-  have hd : (0 : ℝ) < Fintype.card D := Nat.cast_pos.2 Fintype.card_pos
   rw [Fintype.card_prod, Nat.cast_mul]
-  refine le_of_mul_le_mul_left ?_ hd
-  calc
-    Fintype.card D * (δ * (δ - lam) * (Fintype.card L * Fintype.card D))
-      = δ * Fintype.card D * (δ * Fintype.card D - lam * Fintype.card D) * Fintype.card L := by
-        ring
-    _ ≤ Fintype.card D * hammingDist x y :=
-      mul_sub_card_le_of_hammingDist B (mul_nonneg hδ hd.le) hCL hCR hlam hx hy hxy
+  have h := mul_sub_card_le_of_hammingDist B (by positivity) hCL hCR hlam hx hy hxy
+  exact le_of_mul_le_mul_left ((by ring : _ = _).trans_le h) (by positivity)
 
 /-- Minimum distance `minDist (code B CL CR)` is at least any integer `n ≤ δ * (δ - lam) * |L × D|`.
 -/
@@ -505,14 +420,12 @@ theorem relDist_mul_sub_le_hammingNorm_of_submodule [Fintype L] [Fintype R] [Fin
     (hlam : B.nontrivialSingularValue ≤ lam) {x : L × D → α}
     (hx : x ∈ submodule B CL CR) (hx0 : x ≠ 0) :
     δ * (δ - lam) * Fintype.card (L × D) ≤ hammingNorm x := by
-  have toDist {C : Submodule S (D → α)} (hC : ∀ w ∈ C, w ≠ 0 → δ * Fintype.card D ≤ hammingNorm w)
-      (w₁ : D → α) (hw₁ : w₁ ∈ (C : Set (D → α))) (w₂ : D → α) (hw₂ : w₂ ∈ (C : Set (D → α)))
-      (hne : w₁ ≠ w₂) : δ * Fintype.card D ≤ hammingDist w₁ w₂ :=
-    hammingDist_eq_hammingNorm w₁ w₂ ▸
-      hC _ (C.add_mem (C.neg_mem hw₁) hw₂) fun h0 => hne (neg_add_eq_zero.1 h0)
-  rw [← hammingDist_zero_right x]
-  exact relDist_mul_sub_le_hammingDist B hδ (toDist hCL) (toDist hCR) hlam
-    hx (submodule B CL CR).zero_mem hx0
+  have toDist {C : Submodule S (D → α)} (hC : ∀ w ∈ C, w ≠ 0 → δ * Fintype.card D ≤ hammingNorm w) :
+      ∀ w₁ ∈ C, ∀ w₂ ∈ C, w₁ ≠ w₂ → δ * Fintype.card D ≤ hammingDist w₁ w₂ := fun u hu v hv h =>
+    hammingDist_eq_hammingNorm u v ▸
+      hC _ (C.add_mem (C.neg_mem hu) hv) fun h0 => h (neg_add_eq_zero.1 h0)
+  exact hammingDist_zero_right x ▸ relDist_mul_sub_le_hammingDist B hδ (toDist hCL) (toDist hCR)
+    hlam hx (submodule B CL CR).zero_mem hx0
 
 /-- Distance of a **shortened** bipartite Tanner parity-check code: every nonzero word `z` in the
 kernel of `(checkMatrix B HL HR).submatrix id emb` has weight at least
@@ -526,18 +439,13 @@ theorem relDist_mul_sub_le_hammingNorm_of_submatrix {ιL ιR ι' : Type*}
     (hHR : ∀ w : D → α, w ≠ 0 → HR *ᵥ w = 0 → δ * Fintype.card D ≤ hammingNorm w)
     (hlam : B.nontrivialSingularValue ≤ lam) (emb : ι' ↪ L × D)
     {z : ι' → α} (hz : (checkMatrix B HL HR).submatrix id emb *ᵥ z = 0) (hz0 : z ≠ 0) :
-    δ * (δ - lam) * Fintype.card (L × D) ≤ hammingNorm z := by
-  classical
-  have hext :
-      Code.extend emb z ∈ submodule B (Code.parityCheckCode HL) (Code.parityCheckCode HR) := by
-    rwa [← parityCheckCode_checkMatrix, Code.mem_parityCheckCode, Code.mulVec_extend]
-  have hext0 : Code.extend emb z ≠ 0 := fun h0 =>
-    hz0 (funext fun e => by simpa only [Code.extend_emb, Pi.zero_apply] using congrFun h0 (emb e))
-  rw [← Code.hammingNorm_extend emb z]
-  exact relDist_mul_sub_le_hammingNorm_of_submodule B hδ
+    δ * (δ - lam) * Fintype.card (L × D) ≤ hammingNorm z :=
+  Code.hammingNorm_extend emb z ▸ relDist_mul_sub_le_hammingNorm_of_submodule B hδ
     (fun w hw hw0 => hHL w hw0 (Code.mem_parityCheckCode.1 hw))
-    (fun w hw hw0 => hHR w hw0 (Code.mem_parityCheckCode.1 hw))
-    hlam hext hext0
+    (fun w hw hw0 => hHR w hw0 (Code.mem_parityCheckCode.1 hw)) hlam
+    ((parityCheckCode_checkMatrix B HL HR).symm ▸
+      Code.mem_parityCheckCode.2 ((Code.mulVec_extend _ emb z).trans hz))
+    fun h0 => hz0 (funext fun e => (Code.extend_emb emb z e).symm.trans (congrFun h0 (emb e)))
 
 /-- Minimum distance lower bound for the shortened parity-check code
 `Code.shortenLinear (Code.parityCheckCode (checkMatrix B HL HR)) emb`. -/
