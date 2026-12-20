@@ -258,3 +258,12 @@ from https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
 471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
 Copyright (c) 2024-2026 Alex Kontorovich, Terence Tao, and PrimeNumberTheoremAnd Contributors.
 Authors: Alex Kontorovich, Terence Tao, PrimeNumberTheoremAnd Contributors.
+
+The Hadamard growth-bound and finite-order Hadamard factorization theorems in
+CslibFrontier/Foundations/Analysis/Complex/{HadamardGrowth,HadamardFactorization}.lean adapt
+`PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/HadamardFactorization/{Growth,Order}.lean` and
+`PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/AbsMax.lean` from
+https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 Matteo Cipollina.
+Authors: Matteo Cipollina, Abdulrahman Diaa.

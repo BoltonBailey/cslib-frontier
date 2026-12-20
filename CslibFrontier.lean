@@ -8543,6 +8543,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Sampled
 public import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.Ordered
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackedLabel
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnSAT
+public import CslibFrontier.Foundations.Analysis.Complex.HadamardGrowth
 public import CslibFrontier.Foundations.Quantum.StoquasticHamiltonian
 public import CslibFrontier.Computability.Automata.Weighted.PowerSeries
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.SeedExtraction
@@ -19873,6 +19874,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.Crypto.Protocols.FAEST.BavcEquivocation
 public import CslibFrontier.Computability.Distributed.Byzantine.DolevStrong.Invariants
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.Base
+public import CslibFrontier.Foundations.Analysis.Complex.HadamardFactorization
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compile
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BoxSign
 public import CslibFrontier.MachineLearning.PACLearning.AgnosticLowerBound
