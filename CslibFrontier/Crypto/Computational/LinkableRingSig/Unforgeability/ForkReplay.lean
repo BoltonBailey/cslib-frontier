@@ -323,23 +323,13 @@ theorem lsagTypedVerifyList_interpret_eq (d : F.Desc) (m : ℕ) (hWord : List Bo
     simp only [List.foldlM_cons, List.mapM_cons, bind_pure_comp, OracleComp.interpret_bind,
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, PMF.map_bind,
       PMF.monad_bind_eq_bind]
-    have hlhs :
-        (OracleComp.interpret (fun _ => PMF.uniformOfFintype (BitString m))
-          (F.lsagTypedVerifyOne d m hWord st fg)).bind (fun r =>
-          (OracleComp.interpret (fun _ => PMF.uniformOfFintype (BitString m))
-            (rest.foldlM (F.lsagTypedVerifyOne d m hWord) r)).map
-              (fun r2 => (r2.ok, r2.table.map fun e => (e.point, e.ans)))) =
-        ((OracleComp.interpret (fun _ => PMF.uniformOfFintype (BitString m))
-          (F.lsagTypedVerifyOne d m hWord st fg)).map
-            (fun r => (r.ok, r.table.map fun e => (e.point, e.ans)))).bind fun p =>
-          (ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStep m q.2 s)
-            (rest.mapM fun fg => F.lsagVerifyWord d m hWord fg.ring fg.msg fg.sig) p.2).map
-              (fun r2 => (p.1 && r2.1.all id, r2.2)) := by
-      rw [PMF.bind_map]
-      exact congrArg (PMF.bind _) (funext fun r => ih r)
-    rw [hlhs, F.lsagTypedVerifyOne_interpret_eq d m hWord st fg, PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun b1 => ?_)
-    simp only [Function.comp_def, PMF.map_comp, Prod.map, id_eq, List.all_cons, Bool.and_assoc]
+    have h1 := congrArg (fun μ => μ.bind fun p =>
+        (ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStep m q.2 s)
+          (rest.mapM fun fg => F.lsagVerifyWord d m hWord fg.ring fg.msg fg.sig) p.2).map
+            fun r2 => (p.1 && r2.1.all id, r2.2))
+      (F.lsagTypedVerifyOne_interpret_eq d m hWord st fg)
+    simp only [PMF.bind_map, Function.comp_def, Bool.and_assoc] at h1
+    simpa only [ih, PMF.map_comp, Function.comp_def, Prod.map, id_eq, List.all_cons] using h1
 
 /-! ### Acceptance-to-target selection and saved-coin replay adapter -/
 
@@ -661,39 +651,59 @@ theorem lsag_closeTo_sampleExp_val (n : ℕ) (d : F.Desc) :
   simpa only [PMF.map_comp, Function.comp_def, hself] using
     (F.closeTo_uniform_sampleExp n d).symm.map ZMod.val
 
-private theorem lsagGenericForkFinish_of_forkProg (isLink : Bool) (M : LSAGReplayMachine)
-    (n m ringSize Q_adv Q_fork : ℕ) (hle : Q_adv + Q_adv ≤ Q_fork)
-    (s : LSAGTypedSeed F m ringSize Q_adv)
-    (hadv : (F.lsagReplayCore M (F.lsagTypedSeedCtx n Q_adv s) s.tape).IsQueryBounded Q_adv)
-    (ans : Fin Q_fork → BitString m) {j : ℕ}
-    (ho : (OracleComp.runWithAnswers (fun _ : Fin m => false)
-      (F.lsagTypedForkProg isLink M n m ringSize Q_adv Q_adv s) (List.ofFn ans)).1.1 = some j) :
-    F.lsagGenericForkFinish isLink ⟨F.lsagTypedSeedCtx n Q_adv s, s.tape,
-      ⟨List.ofFn s.simBanks, List.ofFn fun i => List.ofFn (ans i)⟩⟩
-      (F.lsagSeedDetRun M n Q_adv s ans) =
-    (OracleComp.runWithAnswers (fun _ : Fin m => false)
-      (F.lsagTypedForkProg isLink M n m ringSize Q_adv Q_adv s) (List.ofFn ans)).1.2 := by
-  have hp := (F.lsagTypedForkProg_runWithAnswers isLink M n m ringSize Q_adv Q_adv Q_fork
-    s ans hadv hle).1 j ho
+private theorem lsagGenericForkFinish_eq_of_witness (isLink : Bool)
+    (input : WordLSAGForkPassInput F) (runOut : List Bool × WordLSAGForkState)
+    {m Q_fork j : ℕ} {rwOut : WordLSAGForkOut} {rwQueries : List (List Bool)}
+    (hcb : input.ctx.chalBits = m)
+    (hlenAns : Q_fork ≤ input.banks.answers.length)
+    (hp : F.LSAGForkRunWitness input.ctx input.banks.answers
+      (F.lsagSelectTarget isLink input.ctx runOut.1 runOut.2)
+      (F.lsagVerifyListDet input.ctx.desc m input.ctx.tagBase
+        input.banks.answers runOut.2.table runOut.2.hashCount
+        (F.lsagSelectTarget isLink input.ctx runOut.1 runOut.2).verifySigs)
+      (F.lsagWalkTags
+        (F.lsagVerifyListDet input.ctx.desc m input.ctx.tagBase
+          input.banks.answers runOut.2.table runOut.2.hashCount
+          (F.lsagSelectTarget isLink input.ctx runOut.1 runOut.2).verifySigs).table
+        input.ctx.desc m input.ctx.tagBase
+        (F.lsagSelectTarget isLink input.ctx runOut.1 runOut.2).target)
+      Q_fork j rwOut rwQueries) :
+    F.lsagGenericForkFinish isLink input runOut = rwOut ∧ rwOut.forkCode = j + 1 := by
   have hmax := hp.maxTag_eq
-  have hmaxLe : j + 1 ≤ (List.ofFn fun i : Fin Q_fork => List.ofFn (ans i)).length := by
-    have hjlt := hp.j_lt
-    have hlenQ := hp.len_le
-    simp only [List.length_ofFn]
-    omega
+  have hmaxLe : j + 1 ≤ input.banks.answers.length :=
+    Nat.succ_le_of_lt (lt_of_lt_of_le (lt_of_lt_of_le hp.j_lt hp.len_le) hlenAns)
   rw [hp.out_eq]
+  refine ⟨?_, rfl⟩
   unfold lsagGenericForkFinish lsagFinWalk
-  have hcb : (F.lsagTypedSeedCtx n Q_adv s).chalBits = m := rfl
-  have hmv : (F.lsagTypedSeedCtx n Q_adv s).maxVerify = Q_adv := rfl
   dsimp only
-  simp only [hcb, hmv]
+  rw [hcb]
   split_ifs with hif
   · rw [hmax]
   · exfalso
     apply hif
     simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
     exact ⟨⟨⟨⟨⟨⟨⟨⟨hp.preOk, hp.ring_pos⟩, hp.totalVerify_le⟩, hp.ver_ok⟩, hp.kStar_eq⟩,
-      by rw [hmax]; exact Nat.succ_pos _⟩, hp.qNext_pos⟩, hp.qNext_eq⟩, by rw [hmax]; exact hmaxLe⟩
+      hmax.symm ▸ Nat.succ_pos _⟩, hp.qNext_pos⟩, hp.qNext_eq⟩, hmax.symm ▸ hmaxLe⟩
+
+private theorem lsagGenericForkFinish_of_forkProg (isLink : Bool) (M : LSAGReplayMachine)
+    (n m ringSize Q_adv Q_fork : ℕ) (hle : Q_adv + Q_adv ≤ Q_fork)
+    (s : LSAGTypedSeed F m ringSize Q_adv)
+    (hadv : (F.lsagReplayCore M (F.lsagTypedSeedCtx n Q_adv s) s.tape).IsQueryBounded Q_adv)
+    (ans : Fin Q_fork → BitString m) {j : ℕ} {f : WordLSAGForkOut} {qs : List (List Bool)}
+    (hrw : OracleComp.runWithAnswers (fun _ : Fin m => false)
+      (F.lsagTypedForkProg isLink M n m ringSize Q_adv Q_adv s) (List.ofFn ans) =
+      ((some j, f), qs)) :
+    F.lsagGenericForkFinish isLink ⟨F.lsagTypedSeedCtx n Q_adv s, s.tape,
+      ⟨List.ofFn s.simBanks, List.ofFn fun i => List.ofFn (ans i)⟩⟩
+      (F.lsagSeedDetRun M n Q_adv s ans) = f ∧ f.forkCode = j + 1 := by
+  have hp := F.lsagTypedForkProg_runWithAnswers isLink M n m ringSize Q_adv Q_adv Q_fork
+    s ans hadv hle
+  rw [hrw] at hp
+  exact F.lsagGenericForkFinish_eq_of_witness isLink
+    ⟨F.lsagTypedSeedCtx n Q_adv s, s.tape,
+      ⟨List.ofFn s.simBanks, List.ofFn fun i => List.ofFn (ans i)⟩⟩
+    (F.lsagSeedDetRun M n Q_adv s ans) rfl (by simp only [List.length_ofFn, le_refl])
+    (hp.1 j rfl)
 
 /-- On any pair of tapes that forks `lsagTypedForkProg`, `lsagTwoForkPasses` deterministically
 outputs `lsagForkOutput s.desc f1 f2`. -/
@@ -713,33 +723,14 @@ theorem lsagTwoForkPasses_eq_onTapes_of_fork (isLink : Bool) (M : LSAGReplayMach
       PMF.pure (F.lsagForkOutput s.desc f1 f2) := by
   obtain ⟨hrw1, hrw2, _, _⟩ :=
     F.lsagForkProg_onTapes_spec isLink M n m ringSize Q_adv Q_fork s ans1 ans2 hon
-  have ho1 : (OracleComp.runWithAnswers (fun _ : Fin m => false)
-      (F.lsagTypedForkProg isLink M n m ringSize Q_adv Q_adv s) (List.ofFn ans1)).1.1 =
-      some j.val := by rw [hrw1]
-  have ho2 : (OracleComp.runWithAnswers (fun _ : Fin m => false)
-      (F.lsagTypedForkProg isLink M n m ringSize Q_adv Q_adv s)
-      (List.ofFn (Probability.Forking.splice j ans1 ans2))).1.1 =
-      some j.val := by rw [hrw2]
-  have hf1 : f1 = (OracleComp.runWithAnswers (fun _ : Fin m => false)
-      (F.lsagTypedForkProg isLink M n m ringSize Q_adv Q_adv s) (List.ofFn ans1)).1.2 := by
-    rw [hrw1]
-  have hf2 : f2 = (OracleComp.runWithAnswers (fun _ : Fin m => false)
-      (F.lsagTypedForkProg isLink M n m ringSize Q_adv Q_adv s)
-      (List.ofFn (Probability.Forking.splice j ans1 ans2))).1.2 := by
-    rw [hrw2]
-  have hp1 := F.lsagGenericForkFinish_of_forkProg isLink M n m ringSize Q_adv Q_fork hle s
-    hadv ans1 ho1
-  have hp2 := F.lsagGenericForkFinish_of_forkProg isLink M n m ringSize Q_adv Q_fork hle s
-    hadv (Probability.Forking.splice j ans1 ans2) ho2
+  obtain ⟨hp1, hfcode⟩ := F.lsagGenericForkFinish_of_forkProg isLink M n m ringSize Q_adv Q_fork hle
+    s hadv ans1 hrw1
+  obtain ⟨hp2, _⟩ := F.lsagGenericForkFinish_of_forkProg isLink M n m ringSize Q_adv Q_fork hle s
+    hadv (Probability.Forking.splice j ans1 ans2) hrw2
   have hsp : (List.ofFn fun i : Fin Q_fork => List.ofFn (ans1 i)).take (f1.forkCode - 1) ++
       (List.ofFn fun i : Fin Q_fork => List.ofFn (ans2 i)).drop (f1.forkCode - 1) =
       List.ofFn fun i : Fin Q_fork =>
         List.ofFn (Probability.Forking.splice j ans1 ans2 i) := by
-    have hfcode : f1.forkCode = j.val + 1 := by
-      rw [hf1]
-      exact congrArg WordLSAGForkOut.forkCode
-        ((F.lsagTypedForkProg_runWithAnswers isLink M n m ringSize Q_adv Q_adv Q_fork
-          s ans1 hadv hle).1 j.val ho1).out_eq
     rw [hfcode, Nat.add_sub_cancel]
     simpa only [List.map_append, List.map_take, List.map_drop, List.map_ofFn,
       Function.comp_def] using
@@ -749,7 +740,7 @@ theorem lsagTwoForkPasses_eq_onTapes_of_fork (isLink : Bool) (M : LSAGReplayMach
   dsimp only [lsagTwoForkPasses, lsagGenericForkPass]
   simp only [ProbComp.eval_bind, ProbComp.eval_map, F.lsagForkRun_eq_pure_lsagDetRun M,
     ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
-  rw [hp1, ← hf1, hsp, hp2, ← hf2]
+  rw [hp1, hsp, hp2]
   rfl
 
 /-- Embedding the discrete-log challenge `α • g` at `iTarget` via `lsagBuildForkContext` yields

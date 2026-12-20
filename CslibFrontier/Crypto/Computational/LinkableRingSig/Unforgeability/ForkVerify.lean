@@ -212,8 +212,8 @@ private theorem lsagStepPt_polyBounded (F : DecodablePrimeOrderGroupFamily) :
     (Nat.mul_le_mul_left c (Nat.pow_le_pow_left hIn D))
   rw [Nat.mul_pow] at hp
   simpa only [encBits_apply] using hp.trans (by
-    calc c * (8 ^ D * _) ≤ (c + 1) * (8 ^ D * _) := Nat.mul_le_mul_right _ (by omega)
-      _ = 8 ^ D * (c + 1) * _ := by ring)
+    rw [Nat.mul_left_comm, ← Nat.mul_assoc]
+    exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.le_succ c)))
 
 /-- Single deterministic ring-verification step advancing `LSAGVerifyAcc` using `answers`. -/
 @[expose] def lsagVerifyStepDet (F : DecodablePrimeOrderGroupFamily)
@@ -393,7 +393,6 @@ private theorem polyBounded_lsagVerifySz {α : Type} (L : α → ℕ) (hL : Poly
         curMul * L x + extra := by
   growth_poly
 
-@[local fun_prop]
 private theorem computableInPolyTime_lsagVerifyOneAcc (F : DecodablePrimeOrderGroupFamily) :
     ComputableInPolyTime
       (fun ((p, st), fg) =>
@@ -411,7 +410,7 @@ private theorem computableInPolyTime_lsagVerifyOneAcc (F : DecodablePrimeOrderGr
     (list := fun (_, fg) => List.range fg.ring.length)
     (init := fun ((_, st), fg) => ⟨fg.sig.c0, st.table, st.count⟩)
     (step := fun p acc t => F.lsagVerifyStepDet p.desc p.chalBits p.tagBase p.fg p.answers acc t)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by fun_prop) (by fun_prop) (by fun_prop)
     (F.computableInPolyTime_lsagVerifyStepDet)
     (fun ((p, st), fg) pref acc => acc.curC.length ≤ p.chalBits + fg.sig.c0.length ∧
       lsagVerifyTableInv p.answers st.table st.count (B ((p, st), fg)) pref.length
@@ -525,7 +524,7 @@ private theorem computableInPolyTime_lsagVerifyListDet_struct (F : DecodablePrim
     (par := fun x : LSAGVerListIn F => x.par) (list := fun x : LSAGVerListIn F => x.sigs)
     (init := fun x : LSAGVerListIn F => ⟨true, x.tbl, x.count⟩)
     (step := fun p st fg => F.lsagVerifyOneDet p.desc p.chalBits p.tagBase p.answers st fg)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by fun_prop) (by fun_prop) (by fun_prop)
     (F.computableInPolyTime_lsagVerifyOneDet)
     (fun x pref st => lsagVerifyTableInv x.par.answers x.tbl x.count (B x)
       (pref.map fun fg => fg.ring.length).sum st.table st.count)
@@ -565,7 +564,8 @@ private theorem computableInPolyTime_lsagVerifyListDet_comp {F : DecodablePrimeO
   have harg : ComputableInPolyTime
       (fun x => (⟨⟨d x, m x, hWord x, answers x⟩, tbl x, count x, sigs x⟩ : LSAGVerListIn F))
       enc (encLSAGVerListIn F) := by fun_prop
-  exact F.computableInPolyTime_lsagVerifyListDet_struct.comp harg
+  have h := F.computableInPolyTime_lsagVerifyListDet_struct.comp harg
+  exact h
 
 /-- Single deterministic ring-walk step recording the table tag and challenge at index `t`. -/
 @[expose] def lsagWalkStep (F : DecodablePrimeOrderGroupFamily)
@@ -619,25 +619,25 @@ private theorem lsagWalkStep_fold_inv (F : DecodablePrimeOrderGroupFamily)
       (∀ tg ∈ acc'.tagsRev, tg ≤ (encList encWordLSAGForkEntry x.tbl).length) ∧
       (∀ c ∈ acc'.csRev, c.length ≤ x.chalBits + x.fg.sig.c0.length) := by
   rcases h with ⟨hcur, htl, hcl, htg, hcs⟩
+  have hmk : ∀ (c : List Bool) (tg : ℕ), tg ≤ (encList encWordLSAGForkEntry x.tbl).length →
+      (c.take x.chalBits).length ≤ x.chalBits + x.fg.sig.c0.length ∧
+        (tg :: acc.tagsRev).length ≤ (pref ++ [t]).length ∧
+        (acc.curC :: acc.csRev).length ≤ (pref ++ [t]).length ∧
+        (∀ y ∈ tg :: acc.tagsRev, y ≤ (encList encWordLSAGForkEntry x.tbl).length) ∧
+        (∀ y ∈ acc.curC :: acc.csRev, y.length ≤ x.chalBits + x.fg.sig.c0.length) := fun c tg ht =>
+    ⟨by simp only [List.length_take]; omega,
+     by simp only [List.length_cons, List.length_append]; omega,
+     by simp only [List.length_cons, List.length_append]; omega,
+     fun y hy => (List.mem_cons.mp hy).elim (fun h => h ▸ ht) (htg y),
+     fun y hy => (List.mem_cons.mp hy).elim (fun h => h ▸ hcur) (hcs y)⟩
   dsimp only [lsagWalkStep]
   cases hf : x.tbl.find? (fun e => e.point == F.lsagStepPt x.desc x.tagBase x.fg acc.curC t) with
-  | none =>
-    simp only [Option.elim_none]
-    exact ⟨by simp only [List.length_take]; omega,
-      by simp only [List.length_cons, List.length_append]; omega,
-      by simp only [List.length_cons, List.length_append]; omega,
-      fun tg ht => (List.mem_cons.mp ht).elim (fun h => h ▸ Nat.zero_le _) (htg tg),
-      fun c hc => (List.mem_cons.mp hc).elim (fun h => h ▸ hcur) (hcs c)⟩
+  | none => exact hmk [] 0 (Nat.zero_le _)
   | some e =>
     have htag : e.tag ≤ (encList encWordLSAGForkEntry x.tbl).length := by
       have := length_le_encList_of_mem encWordLSAGForkEntry (List.mem_of_find?_eq_some hf)
       enc_len [encWordLSAGForkEntry_apply] at this
-    simp only [Option.elim_some]
-    exact ⟨by simp only [List.length_take]; omega,
-      by simp only [List.length_cons, List.length_append]; omega,
-      by simp only [List.length_cons, List.length_append]; omega,
-      fun tg ht => (List.mem_cons.mp ht).elim (fun h => h ▸ htag) (htg tg),
-      fun c hc => (List.mem_cons.mp hc).elim (fun h => h ▸ hcur) (hcs c)⟩
+    exact hmk e.ans e.tag htag
 
 private theorem computableInPolyTime_lsagWalkFold_struct (F : DecodablePrimeOrderGroupFamily) :
     ComputableInPolyTime
@@ -654,7 +654,7 @@ private theorem computableInPolyTime_lsagWalkFold_struct (F : DecodablePrimeOrde
     (par := id) (list := fun x : LSAGWalkIn F => List.range x.fg.ring.length)
     (init := fun x : LSAGWalkIn F => ⟨x.fg.sig.c0, [], []⟩)
     (step := fun p acc t => F.lsagWalkStep p.tbl p.desc p.chalBits p.tagBase p.fg acc t)
-    ComputableInPolyTime.id' (by realize_ppt) (by realize_ppt)
+    ComputableInPolyTime.id' (by fun_prop) (by fun_prop)
     (F.computableInPolyTime_lsagWalkStep)
     (fun x pref acc => acc.curC.length ≤ x.chalBits + x.fg.sig.c0.length ∧
       acc.tagsRev.length ≤ pref.length ∧ acc.csRev.length ≤ pref.length ∧
@@ -690,10 +690,12 @@ private theorem computableInPolyTime_lsagWalkTags_comp {F : DecodablePrimeOrderG
   have harg : ComputableInPolyTime
       (fun x => (⟨tbl x, d x, m x, hWord x, fg x⟩ : LSAGWalkIn F)) enc (encLSAGWalkIn F) := by
     fun_prop
+  have hfold' := F.computableInPolyTime_lsagWalkFold_struct.comp harg
   have hfold : ComputableInPolyTime
-      (fun x => F.lsagWalkFold (tbl x) (d x) (m x) (hWord x) (fg x)) enc encLSAGWalkAcc :=
-    F.computableInPolyTime_lsagWalkFold_struct.comp harg
-  realize_ppt [lsagWalkTags]
+      (fun x => F.lsagWalkFold (tbl x) (d x) (m x) (hWord x) (fg x)) enc encLSAGWalkAcc := hfold'
+  unfold lsagWalkTags
+  dsimp only
+  fun_prop
 
 /-- Index attaining the maximum tag value in `tags` (earliest tie-breaker, `0` if all zero). -/
 @[expose] def lsagArgmaxTag (tags : List ℕ) : ℕ :=
@@ -720,7 +722,7 @@ private theorem computableInPolyTime_lsagArgmaxTag :
     (step := fun tags (best : ℕ × ℕ) t =>
       let v := tags.getD t 0
       if best.2 < v then (t, v) else best)
-    (by realize_ppt) (by realize_ppt) (ComputableInPolyTime.const (0, 0)) (by realize_ppt)
+    (ComputableInPolyTime.id') (by fun_prop) (ComputableInPolyTime.const (0, 0)) (by realize_ppt)
     (fun tags _ best => best.1 ≤ L tags ∧ best.2 ≤ L tags)
     (fun _ => ⟨Nat.zero_le _, Nat.zero_le _⟩)
     (fun tags pref best t hpre ⟨hb1, hb2⟩ => by
@@ -762,8 +764,8 @@ private theorem computableInPolyTime_lsagTotalVerifyLen :
     (encA := encWordLSAGForge)
     (par := fun _ : List WordLSAGForge => ()) (list := id)
     (init := fun _ : List WordLSAGForge => 0) (step := fun _ acc fg => acc + fg.ring.length)
-    (ComputableInPolyTime.const ()) (by realize_ppt) (ComputableInPolyTime.const 0)
-    (by realize_ppt)
+    (ComputableInPolyTime.const ()) ComputableInPolyTime.id' (ComputableInPolyTime.const 0)
+    (by fun_prop)
     (fun _ pref acc => acc ≤ (pref.map fun fg => fg.ring.length).sum)
     (fun _ => Nat.zero_le _)
     (fun _ pref acc fg _ hacc => by
@@ -805,7 +807,6 @@ private theorem computableInPolyTime_lsagValidCorruptPairs_comp
       !st.signedPairs.contains (fg.ring, fg.msg)
     ⟨preOk, [fg], fg⟩
 
-@[local fun_prop]
 private theorem computableInPolyTime_lsagSelectTarget_comp
     {F : DecodablePrimeOrderGroupFamily} (isLink : Bool) {α : Type} {enc : α ↪ List Bool}
     {ctx : α → WordLSAGForkContext F} {rawOut : α → List Bool} {st : α → WordLSAGForkState}
@@ -835,7 +836,18 @@ private theorem computableInPolyTime_lsagFinWalk_comp
     (hr : ComputableInPolyTime runOut enc (encProd encBits encWordLSAGForkState)) :
     ComputableInPolyTime (fun x => F.lsagFinWalk isLink (input x) (runOut x))
       enc encLSAGFinWalkOut := by
-  realize_ppt [lsagFinWalk]
+  have hsel := F.computableInPolyTime_lsagSelectTarget_comp isLink
+    (by fun_prop : ComputableInPolyTime (fun x => (input x).ctx) enc (encWordLSAGForkContext F))
+    hr.fst' hr.snd'
+  have hver : ComputableInPolyTime
+      (fun x => F.lsagVerifyListDet (input x).ctx.desc (input x).ctx.chalBits
+        (input x).ctx.tagBase (input x).banks.answers (runOut x).2.table
+        (runOut x).2.hashCount
+        (F.lsagSelectTarget isLink (input x).ctx (runOut x).1 (runOut x).2).verifySigs)
+      enc encLSAGVerifyRes := by fun_prop
+  unfold lsagFinWalk
+  dsimp only
+  fun_prop
 
 /-- Post-process one replay run into a `WordLSAGForkOut` for two-pass DL extraction. -/
 @[expose] def lsagGenericForkFinish (F : DecodablePrimeOrderGroupFamily) (isLink : Bool)
@@ -896,12 +908,23 @@ theorem computableInPolyTime_lsagForkOutput_comp {F : DecodablePrimeOrderGroupFa
     (h1 : ComputableInPolyTime f1 enc encWordLSAGForkOut)
     (h2 : ComputableInPolyTime f2 enc encWordLSAGForkOut) :
     ComputableInPolyTime (fun x => F.lsagForkOutput (d x) (f1 x) (f2 x)) enc encBits := by
-  have hextract := PrimeOrderGroupFamily.computableInPolyTime_extractNat hd
-    (by realize_ppt : ComputableInPolyTime (fun x => ofBits (f1 x).cNext) enc encNat)
-    (by realize_ppt : ComputableInPolyTime (fun x => ofBits (f2 x).sTarget) enc encNat)
-    (by realize_ppt : ComputableInPolyTime (fun x => ofBits (f2 x).cNext) enc encNat)
-    (by realize_ppt : ComputableInPolyTime (fun x => ofBits (f1 x).sTarget) enc encNat)
-  realize_ppt [lsagForkOutput]
+  have hextract : ComputableInPolyTime (fun x => PrimeOrderGroupFamily.extractNat (F.order (d x))
+      (ofBits (f1 x).cNext) (ofBits (f2 x).sTarget) (ofBits (f2 x).cNext) (ofBits (f1 x).sTarget))
+      enc encNat :=
+    PrimeOrderGroupFamily.computableInPolyTime_extractNat hd
+      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+  have hcond : ComputableInPolyTime
+      (fun x => decide (0 < (f1 x).forkCode ∧ (f2 x).forkCode = (f1 x).forkCode ∧
+        (f1 x).cNext ≠ (f2 x).cNext)) enc encBool :=
+    ComputableInPolyTime.decide_and (by fun_prop)
+      (ComputableInPolyTime.decide_and
+        ((by fun_prop : ComputableInPolyTime (fun x => (f2 x).forkCode) enc encUnary).decide_eq'
+          (by fun_prop))
+        ((by fun_prop : ComputableInPolyTime (fun x => (f1 x).cNext) enc encBits).decide_ne
+          (by fun_prop)))
+  unfold lsagForkOutput
+  exact ComputableInPolyTime.ite_decide hcond
+    (ComputableInPolyTime.natBits.comp hextract) (ComputableInPolyTime.const [])
 
 end DecodablePrimeOrderGroupFamily
 end Cslib.Crypto

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.Defs
-public import CslibFrontier.Languages.Probabilistic.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.IdealSignSim
 import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Foundations.Data.List.LookupUpdate

@@ -11,13 +11,14 @@ public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -228,13 +229,23 @@ private theorem lsagGame_succProb_le_of_controlWithin
   let Q_fork : ℕ → ℕ := fun n => Q_adv n + Q_adv n + 1
   let dlAdv := F.lsagGenericDLAdversary isLink ringSize chalBits Q_adv ringMax Q_adv Q_fork Q_adv
     machine c dm pubC pubD
+  have hpoly (a b : ℕ) {f : ℕ → ℕ} (hf : ComputableInPolyTime f encUnary encUnary) :
+      ComputableInPolyTime (fun n => a * (f n + 1) ^ b) encUnary encUnary := by fun_prop
+  have hpub : ComputableInPolyTime (fun n => pubC * (n + 1) ^ pubD) encUnary encUnary :=
+    hpoly pubC pubD (by fun_prop)
+  have hQreal : ComputableInPolyTime Q_real encUnary encUnary := hpoly qc qd hpub
+  have hrmReal : ComputableInPolyTime ringMaxReal encUnary encUnary := hpoly dc dd hQreal
+  have hQadv : ComputableInPolyTime Q_adv encUnary encUnary := hpoly c dm hpub
+  have hrm : ComputableInPolyTime ringMax encUnary encUnary := hpoly dc dd hQadv
+  have hQfork : ComputableInPolyTime Q_fork encUnary encUnary := by
+    dsimp only [Q_fork]
+    fun_prop
   have hdl : IsPPTOn F.toPrimeOrderGroupFamily.encDiscreteLogInput encBits
       (fun x => dlAdv x.1 x.2) :=
-    F.isPPTOn_lsagGenericDLAdversary isLink hring hchal (by fun_prop) (by fun_prop) (by fun_prop)
-      (by fun_prop) (by fun_prop) machine c dm pubC pubD
+    F.isPPTOn_lsagGenericDLAdversary isLink hring hchal hQadv hrm hQadv hQfork hQadv
+      machine c dm pubC pubD
   obtain ⟨B, hB, hwith⟩ := exists_withinControlProfile_of_isPPTOn hdl
-  refine ⟨B, Q_real, ringMaxReal, Q_adv, ringMax, hB, by fun_prop, by fun_prop, by fun_prop,
-    by fun_prop, fun n => ?_⟩
+  refine ⟨B, Q_real, ringMaxReal, Q_adv, ringMax, hB, hQreal, hrmReal, hQadv, hrm, fun n => ?_⟩
   have hred := hgame machine c dm pubC pubD dc dd n
     (fun a _ _ Store oracle s => (hmach a Store oracle s).1) hreqLen Q_real ringMaxReal
     (fun d _ hWord pkList hlen =>
@@ -379,37 +390,47 @@ theorem isOraclePPTOn_lsagSmallOrderForge {chalBits : ℕ → ℕ}
     IsOraclePPTOn (encProd encUnary (encWordLSAGPublicInput F)) encWordLSAGForge
       (F.lsagSmallOrderForge chalBits M) := by
   have _ := F.toPrimeOrderGroupFamily.computableInPolyTime_findExpAux M
-  have hmk : ComputableInPolyTime
-      (fun a : ℕ × WordLSAGPublicInput F =>
-        ({ ring := [a.2.ringKeys.headD []]
-           keyImage := F.lsagKeyImage a.2.desc a.2.tagBase
-             (F.toPrimeOrderGroupFamily.findExpAux a.2.desc (a.2.ringKeys.headD []) M)
-           msg := []
-           lhs := F.smul (a.2.desc, 0, F.encode a.2.desc (F.generator a.2.desc))
-           rhs := F.smul (a.2.desc, 0, F.encode a.2.desc (F.generator a.2.desc)) } :
-          WordLSAGHashQuery))
-      (encProd encUnary (encWordLSAGPublicInput F)) encWordLSAGHashQuery := by
+  have hpt : ComputableInPolyTime (fun a : ℕ × WordLSAGPublicInput F =>
+      lsagHashPointWord [a.2.ringKeys.headD []]
+        (F.lsagKeyImage a.2.desc a.2.tagBase
+          (F.toPrimeOrderGroupFamily.findExpAux a.2.desc (a.2.ringKeys.headD []) M))
+        [] (F.smul (a.2.desc, 0, F.encode a.2.desc (F.generator a.2.desc)))
+        (F.smul (a.2.desc, 0, F.encode a.2.desc (F.generator a.2.desc))))
+      (encProd encUnary (encWordLSAGPublicInput F)) encBits := by
+    unfold lsagHashPointWord
     fun_prop
+  have hord : ComputableInPolyTime
+      (fun p : (ℕ × WordLSAGPublicInput F) × List Bool => F.order p.1.2.desc)
+      (encProd (encProd encUnary (encWordLSAGPublicInput F)) encBits) encNat :=
+    F.computableInPolyTime_order.comp (by fun_prop)
   have _ : ComputableInPolyTime
-      (fun a : ℕ × WordLSAGPublicInput F =>
-        lsagHashPointWord [a.2.ringKeys.headD []]
-          (F.lsagKeyImage a.2.desc a.2.tagBase
-            (F.toPrimeOrderGroupFamily.findExpAux a.2.desc (a.2.ringKeys.headD []) M))
-          []
-          (F.smul (a.2.desc, 0, F.encode a.2.desc (F.generator a.2.desc)))
-          (F.smul (a.2.desc, 0, F.encode a.2.desc (F.generator a.2.desc))))
-      (encProd encUnary (encWordLSAGPublicInput F)) encBits :=
-    computableInPolyTime_lsagHashPointWord.comp hmk
-  realize_ppt [lsagSmallOrderForge]
+      (fun p : (ℕ × WordLSAGPublicInput F) × List Bool =>
+        ((F.order p.1.2.desc - (ofBits p.2 * ofBits (F.toPrimeOrderGroupFamily.findExpAux
+          p.1.2.desc (p.1.2.ringKeys.headD []) M)) % F.order p.1.2.desc) %
+          F.order p.1.2.desc).bits)
+      (encProd (encProd encUnary (encWordLSAGPublicInput F)) encBits) encBits :=
+    F.computableInPolyTime_mod_order_bits (by fun_prop)
+      (ComputableInPolyTime.binary_sub' hord
+        (ComputableInPolyTime.binary_mod' (by fun_prop) hord))
+  unfold lsagSmallOrderForge
+  exact (IsOraclePPTOn.query_take true hpt
+    (by fun_prop : ComputableInPolyTime (fun a : ℕ × WordLSAGPublicInput F => chalBits a.1)
+      (encProd encUnary (encWordLSAGPublicInput F)) encUnary)).map_with
+    (f := fun a c₀ => (⟨[a.2.ringKeys.headD []], [],
+      ⟨F.lsagKeyImage a.2.desc a.2.tagBase
+        (F.toPrimeOrderGroupFamily.findExpAux a.2.desc (a.2.ringKeys.headD []) M), c₀,
+        [((F.order a.2.desc - (ofBits c₀ * ofBits (F.toPrimeOrderGroupFamily.findExpAux
+          a.2.desc (a.2.ringKeys.headD []) M)) % F.order a.2.desc) %
+          F.order a.2.desc).bits]⟩⟩ : WordLSAGForge))
+    (by fun_prop)
 
 /-- `lsagSmallOrderLinkAdv` is uniform strict oracle-PPT whenever `chalBits` is polynomial-time
 computable. -/
 theorem isOraclePPTOn_lsagSmallOrderLinkAdv {chalBits : ℕ → ℕ}
     (hchal : ComputableInPolyTime chalBits encUnary encUnary) (M : ℕ) :
     IsOraclePPTOn (encProd encUnary (encWordLSAGPublicInput F)) encWordLSAGLinkOut
-      (F.lsagSmallOrderLinkAdv chalBits M) := by
-  have _ := F.isOraclePPTOn_lsagSmallOrderForge hchal M
-  realize_ppt [lsagSmallOrderLinkAdv]
+      (F.lsagSmallOrderLinkAdv chalBits M) :=
+  (F.isOraclePPTOn_lsagSmallOrderForge hchal M).map (by fun_prop)
 
 /-- `lsagSmallOrderForge` makes at most `1` oracle query on every input. -/
 theorem isQueryBounded_lsagSmallOrderForge (chalBits : ℕ → ℕ) (M : ℕ)
@@ -536,6 +557,36 @@ private theorem lsagSmallOrderForge_run_accept {M n m : ℕ} {d : F.Desc} (hd : 
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, hpt, hlu, OracleComp.iterate_zero,
     PMF.pure_map, PMF.pure_bind, Prod.map_apply, id_eq, htake, beq_self_eq_true]
 
+private theorem lsagSmallOrderForge_support_accept {M n m : ℕ} {d : F.Desc} (hd : F.order d ≤ M)
+    (h : F.Carrier d) (α : ZMod (F.order d)) (tl : List (List Bool × List Bool))
+    {fg : WordLSAGForge} {st : LSAGOracleState} {ver1 : Bool}
+    {tbl1 : List (List Bool × List Bool)}
+    (hfg : (fg, st) ∈ (ProbOracleComp.runWith
+      (F.lsagWordROHandler n d m (F.encode d h)
+        ((F.encode d (α • F.generator d), F.toPrimeOrderGroupFamily.encScalar d α) :: tl))
+      (F.lsagSmallOrderForge (fun _ => m) M
+        (n, ⟨d, F.encode d h,
+          ((F.encode d (α • F.generator d), F.toPrimeOrderGroupFamily.encScalar d α) :: tl).map
+            Prod.fst⟩)) {}).support)
+    (hver : (ver1, tbl1) ∈ (ProbOracleComp.runWith
+      (fun (q : Bool × List Bool) s => lsagHashStep m q.2 s)
+      (F.lsagVerifyWord d m (F.encode d h) fg.ring fg.msg fg.sig) st.table).support) :
+    ver1 = true ∧ fg.ring = [F.encode d (α • F.generator d)] ∧
+      st.signedPairs = [] ∧ st.signedHonestKeys = [] := by
+  have hmem : (ver1, fg, st) ∈ ((ProbOracleComp.runWith
+      (F.lsagWordROHandler n d m (F.encode d h) _) _ {}).bind fun r =>
+      (ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStep m q.2 s)
+        (F.lsagVerifyWord d m (F.encode d h) r.1.ring r.1.msg r.1.sig)
+        r.2.table).bind fun v => PMF.pure (v.1, r.1, r.2)).support :=
+    (PMF.mem_support_bind_iff _ _ _).mpr ⟨(fg, st), hfg,
+      (PMF.mem_support_bind_iff _ _ _).mpr ⟨(ver1, tbl1), hver,
+        (PMF.mem_support_pure_iff _ _).mpr rfl⟩⟩
+  rw [F.lsagSmallOrderForge_run_accept hd h rfl _ α tl rfl, PMF.mem_support_map_iff] at hmem
+  rcases hmem with ⟨_, -, hc⟩
+  rcases Prod.mk.inj hc with ⟨rfl, hrest⟩
+  rcases Prod.mk.inj hrest with ⟨rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
 /-- **Exact `q = 1` small-order EUF-CMA break**: whenever `1 ≤ ringSize n` and
 `∀ d ∈ (setup n).support, F.order d ≤ M`, `lsagSmallOrderForge chalBits M` succeeds with exact
 probability `1`. -/
@@ -550,23 +601,9 @@ theorem succProbability_lsagEufCmaGame_smallOrder_eq_one (setup : ℕ → PMF F.
   supp_cases hb with ⟨d, hd, hWord, hh, kp, hkp, res, hres, ver, hver, rfl⟩
   obtain ⟨h, rfl⟩ := F.lsagTagBaseGen_support_elem hh
   obtain ⟨α, tl, rfl⟩ := F.lsagKeysGen_support_head hring hkp
-  have hrun := F.lsagSmallOrderForge_run_accept (M := M) (n := n) (m := chalBits n) (hord d hd) h
-    rfl _ α tl rfl
-  have hforge : ∀ pub, F.lsagSmallOrderForge chalBits M (n, pub) =
-      F.lsagSmallOrderForge (fun _ => chalBits n) M (n, pub) := fun _ => rfl
-  have hmem : (ver.1, res.1, res.2) ∈ ((ProbOracleComp.runWith
-      (F.lsagWordROHandler n d (chalBits n) (F.encode d h) _) _ {}).bind fun r =>
-      (ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStep (chalBits n) q.2 s)
-        (F.lsagVerifyWord d (chalBits n) (F.encode d h) r.1.ring r.1.msg r.1.sig)
-        r.2.table).bind fun v => PMF.pure (v.1, r.1, r.2)).support :=
-    (PMF.mem_support_bind_iff _ _ _).mpr ⟨res, hres,
-      (PMF.mem_support_bind_iff _ _ _).mpr ⟨ver, hver, (PMF.mem_support_pure_iff _ _).mpr rfl⟩⟩
-  rw [hforge] at hmem
-  rw [hrun, PMF.mem_support_map_iff] at hmem
-  rcases hmem with ⟨c, -, hc⟩
-  rcases Prod.mk.inj hc with ⟨hver1, hrest⟩
-  rcases Prod.mk.inj hrest with ⟨hfg, hst⟩
-  simp [← hver1, ← hfg, ← hst, lsagEufCmaAccept]
+  obtain ⟨hver1, hring1, hsp, _⟩ :=
+    F.lsagSmallOrderForge_support_accept (hord d hd) h α tl hres hver
+  simp [lsagEufCmaAccept, hver1, hring1, hsp]
 
 /-- **Exact `q = 1` small-order `t`-linkability break**: whenever `1 ≤ ringSize n` and
 `∀ d ∈ (setup n).support, F.order d ≤ M`, `lsagSmallOrderLinkAdv chalBits M` succeeds with exact
@@ -587,34 +624,15 @@ theorem succProbability_lsagLinkabilityGame_smallOrder_eq_one (setup : ℕ → P
   rcases hres with ⟨⟨fg, st'⟩, hfg, hresEq⟩
   rcases Prod.mk.inj hresEq with ⟨hres1, hres2⟩
   dsimp only [Prod.map, id_eq] at hres1 hres2
-  have hver' : ver ∈ (ProbOracleComp.runWith (fun (q : Bool × List Bool) s =>
-      lsagHashStep (chalBits n) q.2 s)
-      (List.mapM (fun fg => F.lsagVerifyWord d (chalBits n) (F.encode d h) fg.ring fg.msg fg.sig)
-        [fg]) st'.table).support := by
-    simpa only [← hres1, ← hres2] using hver
+  rw [← hres1, ← hres2] at hver
   simp only [List.mapM_cons, List.mapM_nil, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_pure, PMF.pure_bind, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hver'
-  rcases hver' with ⟨⟨ver1, tbl1⟩, hv1, rfl⟩
-  have hrun := F.lsagSmallOrderForge_run_accept (M := M) (n := n) (m := chalBits n) (hord d hd) h
-    rfl _ α tl rfl
-  have hforge : ∀ pub, F.lsagSmallOrderForge chalBits M (n, pub) =
-      F.lsagSmallOrderForge (fun _ => chalBits n) M (n, pub) := fun _ => rfl
-  have hmem : (ver1, fg, st') ∈ ((ProbOracleComp.runWith
-      (F.lsagWordROHandler n d (chalBits n) (F.encode d h) _) _ {}).bind fun r =>
-      (ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStep (chalBits n) q.2 s)
-        (F.lsagVerifyWord d (chalBits n) (F.encode d h) r.1.ring r.1.msg r.1.sig)
-        r.2.table).bind fun v => PMF.pure (v.1, r.1, r.2)).support :=
-    (PMF.mem_support_bind_iff _ _ _).mpr ⟨(fg, st'), hfg,
-      (PMF.mem_support_bind_iff _ _ _).mpr ⟨(ver1, tbl1), hv1,
-        (PMF.mem_support_pure_iff _ _).mpr rfl⟩⟩
-  rw [hforge] at hmem
-  rw [hrun, PMF.mem_support_map_iff] at hmem
-  rcases hmem with ⟨c, -, hc⟩
-  rcases Prod.mk.inj hc with ⟨hver1, hrest⟩
-  rcases Prod.mk.inj hrest with ⟨hfgEq, hstEq⟩
-  simp [← hres1, ← hres2, ← hver1, ← hfgEq, ← hstEq, lsagLinkabilityAccept,
-    lsagValidCorruptPairs, lsagAllUnlinked]
+    PMF.mem_support_pure_iff] at hver
+  rcases hver with ⟨⟨ver1, tbl1⟩, hv1, rfl⟩
+  obtain ⟨hver1, hring1, _, hshk⟩ :=
+    F.lsagSmallOrderForge_support_accept (hord d hd) h α tl hfg hv1
+  simp [← hres1, ← hres2, lsagLinkabilityAccept, lsagValidCorruptPairs, lsagAllUnlinked,
+    hver1, hring1, hshk]
 
 /-- **Concrete EUF-CMA small-order refutation**: no `Game.SuccWithin` bound `ε n r < 1` can hold
 against any resource class admitting `lsagSmallOrderForge chalBits M` when `1 ≤ ringSize n` and
@@ -704,16 +722,21 @@ theorem isOraclePPTOn_lsagZeroQueryChallengeForge {chalBits : ℕ → ℕ}
     (hchal : ComputableInPolyTime chalBits encUnary encUnary) :
     IsOraclePPTOn (encProd encUnary (encWordLSAGPublicInput F)) encWordLSAGForge
       (F.lsagZeroQueryChallengeForge chalBits) := by
-  realize_ppt [lsagZeroQueryChallengeForge]
+  have _ := (ComputableInPolyTime.bitsReplicate false).comp
+    (hchal.comp (ComputableInPolyTime.fst encUnary (encWordLSAGPublicInput F)))
+  unfold lsagZeroQueryChallengeForge
+  exact (by fun_prop : ComputableInPolyTime
+    (fun input : ℕ × WordLSAGPublicInput F => (⟨[input.2.ringKeys.headD []], [],
+      ⟨input.2.ringKeys.headD [], List.replicate (chalBits input.1) false, [[]]⟩⟩ :
+      WordLSAGForge)) _ _).isOraclePPTOn
 
 /-- `lsagZeroQueryChallengeLinkAdv` is uniform strict oracle-PPT whenever `chalBits` is
 polynomial-time computable. -/
 theorem isOraclePPTOn_lsagZeroQueryChallengeLinkAdv {chalBits : ℕ → ℕ}
     (hchal : ComputableInPolyTime chalBits encUnary encUnary) :
     IsOraclePPTOn (encProd encUnary (encWordLSAGPublicInput F)) encWordLSAGLinkOut
-      (F.lsagZeroQueryChallengeLinkAdv chalBits) := by
-  have _ := F.isOraclePPTOn_lsagZeroQueryChallengeForge hchal
-  realize_ppt [lsagZeroQueryChallengeLinkAdv]
+      (F.lsagZeroQueryChallengeLinkAdv chalBits) :=
+  (F.isOraclePPTOn_lsagZeroQueryChallengeForge hchal).map (by fun_prop)
 
 private theorem lsagZeroQueryChallenge_verify_prob {m : ℕ} {d : F.Desc}
     {hWord pk₀ : List Bool} (hh : F.isElem (d, hWord) = true) (hpk : F.isElem (d, pk₀) = true) :
@@ -760,6 +783,30 @@ private theorem lsagZeroQueryChallenge_verify_prob {m : ℕ} {d : F.Desc}
     OracleComp.iterate_succ_bind, hdist]
   exact hsum
 
+private theorem lsagZeroQueryChallenge_bind_eq (setup : ℕ → PMF F.Desc)
+    (ringSize chalBits : ℕ → ℕ) {n : ℕ} (hring : 1 ≤ ringSize n)
+    (body : F.Desc → List Bool → List (List Bool × List Bool) → Game)
+    (hbody : ∀ (d : F.Desc) (h : F.Carrier d) (α : ZMod (F.order d))
+      (tl : List (List Bool × List Bool)),
+      let pk₀ := F.encode d (α • F.generator d)
+      body d (F.encode d h) ((pk₀, F.toPrimeOrderGroupFamily.encScalar d α) :: tl) =
+        (ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStep (chalBits n) q.2 s)
+          (F.lsagVerifyWord d (chalBits n) (F.encode d h) [pk₀] []
+            ⟨pk₀, List.replicate (chalBits n) false, [[]]⟩) []).map Prod.fst) :
+    Game.succProbability ((setup n).bind fun d =>
+      (ProbComp.eval (F.lsagTagBaseGen n d)).bind fun hWord =>
+      (ProbComp.eval (F.lsagKeysGen (ringSize n) n d)).bind fun kp =>
+        body d hWord kp) = (1 / 2 ^ chalBits n : ℝ≥0) := by
+  refine Game.succProbability_bind_eq_of_support _ fun d _ =>
+    Game.succProbability_bind_eq_of_support _ fun hWord hh =>
+      Game.succProbability_bind_eq_of_support _ fun kp hkp => ?_
+  obtain ⟨h, rfl⟩ := F.lsagTagBaseGen_support_elem hh
+  obtain ⟨α, tl, rfl⟩ := F.lsagKeysGen_support_head hring hkp
+  refine Game.succProbability_eq_iff_apply_true_eq.mpr ?_
+  rw [hbody d h α tl, F.lsagZeroQueryChallenge_verify_prob (m := chalBits n)
+    (F.isElem_encode d h) (F.isElem_encode d (α • F.generator d))]
+  simp [ENNReal.coe_inv]
+
 /-- **Exact `0`-query EUF-CMA challenge-guessing probability**: whenever `1 ≤ ringSize n`,
 `lsagZeroQueryChallengeForge chalBits` wins `lsagEufCmaGame` with probability
 `(1 / 2 ^ chalBits n : ℝ≥0)` (`= 1` when `chalBits n = 0`). -/
@@ -767,39 +814,11 @@ theorem succProbability_lsagEufCmaGame_zeroQueryChallenge_eq (setup : ℕ → PM
     (ringSize chalBits : ℕ → ℕ) {n : ℕ} (hring : 1 ≤ ringSize n) :
     Game.succProbability (F.lsagEufCmaGame setup ringSize chalBits
       (F.lsagZeroQueryChallengeForge chalBits) n) = (1 / 2 ^ chalBits n : ℝ≥0) := by
-  dsimp only [lsagEufCmaGame, lsagZeroQueryChallengeForge]
-  refine Game.succProbability_bind_eq_of_support _ fun d _ =>
-    Game.succProbability_bind_eq_of_support _ fun hWord hh =>
-      Game.succProbability_bind_eq_of_support _ fun kp hkp => ?_
-  obtain ⟨h, rfl⟩ := F.lsagTagBaseGen_support_elem hh
-  obtain ⟨α, tl, rfl⟩ := F.lsagKeysGen_support_head hring hkp
-  refine Game.succProbability_eq_iff_apply_true_eq.mpr ?_
-  simp only [List.map_cons, List.headD_cons, ProbOracleComp.runWith_pure,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
-  have hacc : ∀ ok : Bool, lsagEufCmaAccept
-      (F.encode d (α • F.generator d) :: tl.map Prod.fst)
-      ⟨[F.encode d (α • F.generator d)], [],
-        ⟨F.encode d (α • F.generator d), List.replicate (chalBits n) false, [[]]⟩⟩
-      {} ok = ok := fun ok => by simp [lsagEufCmaAccept]
-  have hbind :
-      ((ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStep (chalBits n) q.2 s)
-        (F.lsagVerifyWord d (chalBits n) (F.encode d h) [F.encode d (α • F.generator d)] []
-          ⟨F.encode d (α • F.generator d), List.replicate (chalBits n) false, [[]]⟩)
-        []).bind fun ver =>
-        PMF.pure (lsagEufCmaAccept (F.encode d (α • F.generator d) :: tl.map Prod.fst)
-          ⟨[F.encode d (α • F.generator d)], [],
-            ⟨F.encode d (α • F.generator d), List.replicate (chalBits n) false, [[]]⟩⟩
-          {} ver.1)) =
-        (ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStep (chalBits n) q.2 s)
-          (F.lsagVerifyWord d (chalBits n) (F.encode d h) [F.encode d (α • F.generator d)] []
-            ⟨F.encode d (α • F.generator d), List.replicate (chalBits n) false, [[]]⟩)
-          []).map Prod.fst := by
-    rw [← PMF.bind_pure_comp]
-    refine congrArg (PMF.bind _) (funext fun ver => ?_)
-    exact congrArg PMF.pure (hacc ver.1)
-  rw [hbind, F.lsagZeroQueryChallenge_verify_prob (m := chalBits n)
-    (F.isElem_encode d h) (F.isElem_encode d (α • F.generator d))]
-  simp [ENNReal.coe_inv]
+  refine F.lsagZeroQueryChallenge_bind_eq setup ringSize chalBits hring _ fun d h α tl => ?_
+  dsimp only [lsagZeroQueryChallengeForge]
+  simp only [List.map_cons, List.headD_cons, ProbOracleComp.runWith_pure, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure, PMF.pure_bind, ← PMF.bind_pure_comp, Function.comp_def]
+  exact congrArg (PMF.bind _) (funext fun ver => congrArg PMF.pure (by simp [lsagEufCmaAccept]))
 
 /-- **Exact `0`-query `t`-linkability challenge-guessing probability**: whenever `1 ≤ ringSize n`,
 `lsagZeroQueryChallengeLinkAdv chalBits` wins `lsagLinkabilityGame` with probability
@@ -808,42 +827,14 @@ theorem succProbability_lsagLinkabilityGame_zeroQueryChallenge_eq (setup : ℕ �
     (ringSize chalBits : ℕ → ℕ) {n : ℕ} (hring : 1 ≤ ringSize n) :
     Game.succProbability (F.lsagLinkabilityGame setup ringSize chalBits
       (F.lsagZeroQueryChallengeLinkAdv chalBits) n) = (1 / 2 ^ chalBits n : ℝ≥0) := by
-  dsimp only [lsagLinkabilityGame, lsagZeroQueryChallengeLinkAdv, lsagZeroQueryChallengeForge]
-  refine Game.succProbability_bind_eq_of_support _ fun d _ =>
-    Game.succProbability_bind_eq_of_support _ fun hWord hh =>
-      Game.succProbability_bind_eq_of_support _ fun kp hkp => ?_
-  obtain ⟨h, rfl⟩ := F.lsagTagBaseGen_support_elem hh
-  obtain ⟨α, tl, rfl⟩ := F.lsagKeysGen_support_head hring hkp
-  refine Game.succProbability_eq_iff_apply_true_eq.mpr ?_
+  refine F.lsagZeroQueryChallenge_bind_eq setup ringSize chalBits hring _ fun d h α tl => ?_
+  dsimp only [lsagZeroQueryChallengeLinkAdv, lsagZeroQueryChallengeForge]
   simp only [List.map_cons, List.headD_cons, map_pure, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.bind_bind, PMF.pure_bind, List.mapM_cons, List.mapM_nil]
-  have hacc : ∀ ok : Bool, F.lsagLinkabilityAccept d
-      (F.encode d (α • F.generator d) :: tl.map Prod.fst)
-      ⟨[], [⟨[F.encode d (α • F.generator d)], [],
-        ⟨F.encode d (α • F.generator d), List.replicate (chalBits n) false, [[]]⟩⟩]⟩
-      {} [ok] = ok := fun ok => by
-    simp [lsagLinkabilityAccept, lsagValidCorruptPairs, lsagAllUnlinked]
-  have hbind :
-      ((ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStep (chalBits n) q.2 s)
-        (F.lsagVerifyWord d (chalBits n) (F.encode d h) [F.encode d (α • F.generator d)] []
-          ⟨F.encode d (α • F.generator d), List.replicate (chalBits n) false, [[]]⟩)
-        []).bind fun ver =>
-        PMF.pure (F.lsagLinkabilityAccept d
-          (F.encode d (α • F.generator d) :: tl.map Prod.fst)
-          ⟨[], [⟨[F.encode d (α • F.generator d)], [],
-            ⟨F.encode d (α • F.generator d), List.replicate (chalBits n) false, [[]]⟩⟩]⟩
-          {} [ver.1])) =
-        (ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStep (chalBits n) q.2 s)
-          (F.lsagVerifyWord d (chalBits n) (F.encode d h) [F.encode d (α • F.generator d)] []
-            ⟨F.encode d (α • F.generator d), List.replicate (chalBits n) false, [[]]⟩)
-          []).map Prod.fst := by
-    rw [← PMF.bind_pure_comp]
-    refine congrArg (PMF.bind _) (funext fun ver => ?_)
-    exact congrArg PMF.pure (hacc ver.1)
-  rw [hbind, F.lsagZeroQueryChallenge_verify_prob (m := chalBits n)
-    (F.isElem_encode d h) (F.isElem_encode d (α • F.generator d))]
-  simp [ENNReal.coe_inv]
+    PMF.bind_bind, PMF.pure_bind, List.mapM_cons, List.mapM_nil, ← PMF.bind_pure_comp,
+    Function.comp_def]
+  exact congrArg (PMF.bind _) (funext fun ver => congrArg PMF.pure
+    (by simp [lsagLinkabilityAccept, lsagValidCorruptPairs, lsagAllUnlinked]))
 
 /-- **Concrete EUF-CMA challenge-guessing refutation**: no `Game.SuccWithin` bound
 `ε n r < 1 / 2 ^ chalBits n` can hold against any resource class admitting the `0`-query forger

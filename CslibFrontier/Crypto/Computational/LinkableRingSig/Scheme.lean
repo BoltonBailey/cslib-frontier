@@ -9,15 +9,18 @@ module
 
 public import CslibFrontier.Crypto.Protocols.LinkableRingSig
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
-public import CslibFrontier.Crypto.Computational.SchnorrSignature
+public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Iteration
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -421,7 +424,9 @@ queries. Assumes `signerIdx < ring.length`; returns the empty fallback signature
 /-- `lsagTagBaseGen` is uniform strict PPT. -/
 theorem isPPTOn_lsagTagBaseGen :
     IsPPTOn (encProd encUnary F.encDesc) encBits (fun x => F.lsagTagBaseGen x.1 x.2) := by
-  ppt [lsagTagBaseGen]
+  unfold lsagTagBaseGen
+  exact (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).bind_with
+    (ComputableInPolyTime.isPPTOn (by fun_prop))
 
 /-- `lsagKeysGen` is uniform strict PPT in `(numKeys, n, d)`. -/
 theorem isPPTOn_lsagKeysGen :
@@ -437,7 +442,7 @@ theorem computableInPolyTime_lsagKeyImage :
     ComputableInPolyTime (fun x : F.Desc × List Bool × List Bool => F.lsagKeyImage x.1 x.2.1 x.2.2)
       (encProd F.encDesc (encProd encBits encBits)) encBits := by
   unfold lsagKeyImage
-  polytime
+  fun_prop
 
 /-- `lsagLinkWord` is computable in polynomial time. -/
 @[fun_prop]
@@ -445,7 +450,7 @@ theorem computableInPolyTime_lsagLinkWord :
     ComputableInPolyTime (fun x : WordLSAGSig × WordLSAGSig => lsagLinkWord x.1 x.2)
       (encProd encWordLSAGSig encWordLSAGSig) encBool := by
   unfold lsagLinkWord
-  polytime
+  fun_prop
 
 /-- `lsagIsScalarWord` is computable in polynomial time. -/
 @[fun_prop]
@@ -453,7 +458,11 @@ theorem computableInPolyTime_lsagIsScalarWord :
     ComputableInPolyTime (fun x : F.Desc × List Bool => F.lsagIsScalarWord x.1 x.2)
       (encProd F.encDesc encBits) encBool := by
   unfold lsagIsScalarWord
-  polytime
+  have hmod : ComputableInPolyTime (fun x : F.Desc × List Bool => ofBits x.2 % F.order x.1)
+      (encProd F.encDesc encBits) encNat :=
+    ComputableInPolyTime.binary_mod' (by fun_prop)
+      (F.computableInPolyTime_order.comp (by fun_prop))
+  fun_prop
 
 /-- `lsagStepCommitWord` is computable in polynomial time. -/
 @[fun_prop]
@@ -463,7 +472,7 @@ theorem computableInPolyTime_lsagStepCommitWord :
         F.lsagStepCommitWord x.desc x.tagBase x.keyImage x.pk x.respWord x.chalWord)
       (encWordLSAGStepInput F) (encProd encBits encBits) := by
   unfold lsagStepCommitWord
-  polytime
+  fun_prop
 
 /-- `lsagHashPointWord` is computable in polynomial time. -/
 @[fun_prop]
@@ -537,19 +546,11 @@ theorem isOraclePPTOn_lsagVerifyWord :
       cases OracleComp.eq_of_mem_supportWith_pure hnext
       exact ⟨by simp [hi], Nat.le_trans (List.length_take_le _ _) (Nat.le_add_right _ _)⟩)
     (size := fun x => 2 * (x.ring.length + 1) + 2 + (x.chalBits + x.sig.c0.length))
-    (by
-      have hs : ComputableInPolyTime
-          (fun x : WordLSAGVerifyInput F =>
-            2 * (x.ring.length + 1) + 2 + (x.chalBits + x.sig.c0.length))
-          (encWordLSAGVerifyInput F) encUnary := by fun_prop
-      simpa only [encUnary_apply, List.length_replicate] using hs.polyBounded_length)
+    (PolyBounded.of_forall_le 6 1 fun x => by
+      have := length_le_length_encList encBits x.ring
+      enc_len [pow_one, encWordLSAGVerifyInput_apply, encWordLSAGSig_apply])
     (fun x i state hle ⟨hi, hcl⟩ => by enc_len)
-  let post : WordLSAGVerifyInput F → ℕ × List Bool → Bool := fun x final => final.2 == x.sig.c0
-  have hpost : ComputableInPolyTime (fun p : WordLSAGVerifyInput F × (ℕ × List Bool) =>
-      post p.1 p.2)
-      (encProd (encWordLSAGVerifyInput F) (encProd encUnary encBits)) encBool := by
-    dsimp only [post]; fun_prop
-  exact hloop.1.map_with (f := post) hpost
+  exact hloop.1.map_with (by fun_prop)
 
 /-- `lsagSignPrecheck` is computable in polynomial time. -/
 @[fun_prop]
@@ -572,28 +573,14 @@ private theorem isPPTOn_lsagSignSampleCoins :
       (fun x => F.lsagSignSampleCoins x.2.1 x.2.2 x.1) := by
   unfold lsagSignSampleCoins
   refine (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).bind_with ?_
-  have hitem : IsPPTOn
-      (encProd (encLSAGKeysGenInput F) encNat) encBits
-      (fun p => (fun x => (x % F.order p.1.2.2).bits) <$>
-        F.sampleExp p.1.2.1 p.1.2.2) :=
-    (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).map_with (by fun_prop)
-  have hcount : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × F.Desc) × ℕ => p.1.1)
-      (encProd (encLSAGKeysGenInput F) encNat) encUnary := by fun_prop
-  have hmod : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ × F.Desc) × ℕ) × List (List Bool) => p.1.2 % F.order p.1.1.2.2)
-      (encProd (encProd (encLSAGKeysGenInput F) encNat) (encList encBits)) encNat :=
-    ComputableInPolyTime.binary_mod' (by fun_prop)
-      (F.computableInPolyTime_order.comp (by fun_prop))
-  let post : (ℕ × ℕ × F.Desc) × ℕ → List (List Bool) → ℕ × List (List Bool) :=
-    fun p sWords => (p.2 % F.order p.1.2.2, sWords)
-  have hpost : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ × F.Desc) × ℕ) × List (List Bool) => post p.1 p.2)
-      (encProd (encProd (encLSAGKeysGenInput F) encNat) (encList encBits))
-      (encProd encNat (encList encBits)) := by
-    dsimp only [post]
-    fun_prop
-  exact (IsPPTOn.replicate hitem hcount).map_with (f := post) hpost
+  refine IsPPTOn.map_with (f := fun (p : (ℕ × ℕ × F.Desc) × ℕ) (sWords : List (List Bool)) =>
+      (p.2 % F.order p.1.2.2, sWords)) ?_
+    ((ComputableInPolyTime.binary_mod' (by fun_prop)
+      (F.computableInPolyTime_order.comp (by fun_prop))).prod (ComputableInPolyTime.snd _ _))
+  exact IsPPTOn.replicate
+    ((F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).map_with
+      (F.computableInPolyTime_mod_order_bits (by fun_prop) (by fun_prop)))
+    (by fun_prop)
 
 private structure SignLoopCtx (F : DecodablePrimeOrderGroupFamily) where
   input : WordLSAGSignInput F
@@ -633,24 +620,8 @@ private theorem computableInPolyTime_lsagSignStepHashQuery :
       (encProd (encSignLoopCtx F) (encProd encUnary (encProd encBits encBits)))
       (encWordLSAGStepInput F) := by fun_prop
   have hcommit := F.computableInPolyTime_lsagStepCommitWord.comp hmkStep
-  have hcommit1 : ComputableInPolyTime
-      (fun p : SignLoopCtx F × ℕ × List Bool × List Bool =>
-        (F.lsagStepCommitWord p.1.input.desc p.1.input.tagBase
-          (F.lsagKeyImage p.1.input.desc p.1.input.tagBase p.1.input.skWord)
-          (p.1.input.ring.getD ((p.1.input.signerIdx + 1 + p.2.1) % p.1.input.ring.length) [])
-          (p.1.sWords.getD ((p.1.input.signerIdx + 1 + p.2.1) % p.1.input.ring.length) [])
-          p.2.2.1).1)
-      (encProd (encSignLoopCtx F) (encProd encUnary (encProd encBits encBits))) encBits :=
-    (ComputableInPolyTime.fst encBits encBits).comp hcommit
-  have hcommit2 : ComputableInPolyTime
-      (fun p : SignLoopCtx F × ℕ × List Bool × List Bool =>
-        (F.lsagStepCommitWord p.1.input.desc p.1.input.tagBase
-          (F.lsagKeyImage p.1.input.desc p.1.input.tagBase p.1.input.skWord)
-          (p.1.input.ring.getD ((p.1.input.signerIdx + 1 + p.2.1) % p.1.input.ring.length) [])
-          (p.1.sWords.getD ((p.1.input.signerIdx + 1 + p.2.1) % p.1.input.ring.length) [])
-          p.2.2.1).2)
-      (encProd (encSignLoopCtx F) (encProd encUnary (encProd encBits encBits))) encBits :=
-    (ComputableInPolyTime.snd encBits encBits).comp hcommit
+  have _ := hcommit.fst'
+  have _ := hcommit.snd'
   fun_prop
 
 private theorem isOraclePPTOn_lsagSignStep :
@@ -664,22 +635,12 @@ private theorem isOraclePPTOn_lsagSignStep :
   dsimp only
   have hpt :=
     computableInPolyTime_lsagHashPointWord.comp F.computableInPolyTime_lsagSignStepHashQuery
-  have hc : ComputableInPolyTime
-      (fun p : SignLoopCtx F × ℕ × List Bool × List Bool => p.1.input.chalBits)
-      (encProd (encSignLoopCtx F) (encProd encUnary (encProd encBits encBits))) encUnary := by
-    fun_prop
-  let post : SignLoopCtx F × ℕ × List Bool × List Bool → List Bool → ℕ × List Bool × List Bool :=
-    fun p digest =>
-      (p.2.1 + 1, digest,
-        if (p.1.input.signerIdx + 1 + p.2.1) % p.1.input.ring.length == 0
-        then p.2.2.1 else p.2.2.2)
-  have hpost : ComputableInPolyTime
-      (fun p : (SignLoopCtx F × ℕ × List Bool × List Bool) × List Bool => post p.1 p.2)
-      (encProd (encProd (encSignLoopCtx F) (encProd encUnary (encProd encBits encBits))) encBits)
-      (encProd encUnary (encProd encBits encBits)) := by
-    dsimp only [post]
-    fun_prop
-  exact (IsOraclePPTOn.query_take true hpt hc).map_with (f := post) hpost
+  exact (IsOraclePPTOn.query_take true hpt
+    (by fun_prop : ComputableInPolyTime (fun p : SignLoopCtx F × ℕ × List Bool × List Bool =>
+      p.1.input.chalBits) _ encUnary)).map_with
+    (f := fun p digest => (p.2.1 + 1, digest,
+      if (p.1.input.signerIdx + 1 + p.2.1) % p.1.input.ring.length == 0
+      then p.2.2.1 else p.2.2.2)) (by fun_prop)
 
 private theorem isOraclePPTOn_lsagSignLoop (F : DecodablePrimeOrderGroupFamily) :
     IsOraclePPTOn (encSignLoopCtx F) (encProd encUnary (encProd encBits encBits))
@@ -711,12 +672,9 @@ private theorem isOraclePPTOn_lsagSignLoop (F : DecodablePrimeOrderGroupFamily) 
       split_ifs <;> assumption)
     (size := fun ctx => 2 * ctx.input.ring.length + 6 +
       3 * (ctx.input.chalBits + ctx.cStart.length))
-    (by
-      have hs : ComputableInPolyTime
-          (fun ctx : SignLoopCtx F =>
-            2 * ctx.input.ring.length + 6 + 3 * (ctx.input.chalBits + ctx.cStart.length))
-          (encSignLoopCtx F) encUnary := by fun_prop
-      simpa only [encUnary_apply, List.length_replicate] using hs.polyBounded_length)
+    (PolyBounded.of_forall_le 8 1 fun ctx => by
+      have := length_le_length_encList encBits ctx.input.ring
+      enc_len [pow_one, encSignLoopCtx_apply, encWordLSAGSignInput_apply])
     (fun ctx i state hle ⟨hi, hc, hc0⟩ => by enc_len)
   exact hloop.1
 
@@ -730,28 +688,12 @@ private theorem computableInPolyTime_lsagSignWordClose :
       (encProd (encProd (encProd (encWordLSAGSignInput F) (encProd encNat (encList encBits)))
         encBits) (encProd encUnary (encProd encBits encBits)))
       encBits := by
-  have hmodProd : ComputableInPolyTime
-      (fun p : ((WordLSAGSignInput F × ℕ × List (List Bool)) × List Bool) ×
-          (ℕ × List Bool × List Bool) =>
-        (ofBits p.2.2.1 * ofBits p.1.1.1.skWord) % F.order p.1.1.1.desc)
-      (encProd (encProd (encProd (encWordLSAGSignInput F) (encProd encNat (encList encBits)))
-        encBits) (encProd encUnary (encProd encBits encBits)))
-      encNat :=
-    ComputableInPolyTime.binary_mod' (by fun_prop)
-      (F.computableInPolyTime_order.comp (by fun_prop))
-  have hnum : ComputableInPolyTime
-      (fun p : ((WordLSAGSignInput F × ℕ × List (List Bool)) × List Bool) ×
-          (ℕ × List Bool × List Bool) =>
-        p.1.1.2.1 + F.order p.1.1.1.desc -
-          (ofBits p.2.2.1 * ofBits p.1.1.1.skWord) % F.order p.1.1.1.desc)
-      (encProd (encProd (encProd (encWordLSAGSignInput F) (encProd encNat (encList encBits)))
-        encBits) (encProd encUnary (encProd encBits encBits)))
-      encNat :=
-    ComputableInPolyTime.binary_sub'
+  exact F.computableInPolyTime_mod_order_bits (by fun_prop)
+    (ComputableInPolyTime.binary_sub'
       (ComputableInPolyTime.binary_add' (by fun_prop)
         (F.computableInPolyTime_order.comp (by fun_prop)))
-      hmodProd
-  exact F.computableInPolyTime_mod_order_bits (by fun_prop) hnum
+      (ComputableInPolyTime.binary_mod' (by fun_prop)
+        (F.computableInPolyTime_order.comp (by fun_prop))))
 
 private theorem computableInPolyTime_lsagSignWordPost :
     ComputableInPolyTime
@@ -767,43 +709,17 @@ private theorem computableInPolyTime_lsagSignWordPost :
       (encProd (encProd (encProd (encWordLSAGSignInput F) (encProd encNat (encList encBits)))
         encBits) (encProd encUnary (encProd encBits encBits)))
       encWordLSAGSig := by
-  have htake : ComputableInPolyTime
-      (fun p : ((WordLSAGSignInput F × ℕ × List (List Bool)) × List Bool) ×
-          ℕ × List Bool × List Bool =>
-        p.1.1.2.2.take p.1.1.1.signerIdx)
-      (encProd (encProd (encProd (encWordLSAGSignInput F) (encProd encNat (encList encBits)))
-        encBits) (encProd encUnary (encProd encBits encBits)))
-      (encList encBits) :=
-    ComputableInPolyTime.listTakeWithInput (by fun_prop) (by fun_prop)
-  have hdrop : ComputableInPolyTime
-      (fun p : ((WordLSAGSignInput F × ℕ × List (List Bool)) × List Bool) ×
-          ℕ × List Bool × List Bool =>
-        p.1.1.2.2.drop (p.1.1.1.signerIdx + 1))
-      (encProd (encProd (encProd (encWordLSAGSignInput F) (encProd encNat (encList encBits)))
-        encBits) (encProd encUnary (encProd encBits encBits)))
-      (encList encBits) :=
-    ComputableInPolyTime.listDropWithInput (by fun_prop) (by fun_prop)
-  have hsPi := F.computableInPolyTime_lsagSignWordClose
-  have hkeyImg : ComputableInPolyTime
-      (fun p : ((WordLSAGSignInput F × ℕ × List (List Bool)) × List Bool) ×
-          (ℕ × List Bool × List Bool) =>
-        F.lsagKeyImage p.1.1.1.desc p.1.1.1.tagBase p.1.1.1.skWord)
-      (encProd (encProd (encProd (encWordLSAGSignInput F) (encProd encNat (encList encBits)))
-        encBits) (encProd encUnary (encProd encBits encBits)))
-      encBits := by fun_prop
-  have hc0 : ComputableInPolyTime
-      (fun p : ((WordLSAGSignInput F × ℕ × List (List Bool)) × List Bool) ×
-          (ℕ × List Bool × List Bool) =>
-        if p.1.1.1.signerIdx == 0 then p.2.2.1 else p.2.2.2)
-      (encProd (encProd (encProd (encWordLSAGSignInput F) (encProd encNat (encList encBits)))
-        encBits) (encProd encUnary (encProd encBits encBits)))
-      encBits := by fun_prop
-  have hresp := (ComputableInPolyTime.listAppend encBits).comp
-    (htake.prod ((ComputableInPolyTime.cons encBits).comp (hsPi.prod hdrop)))
-  have hmk : ComputableInPolyTime
-      (fun x : List Bool × List Bool × List (List Bool) => (⟨x.1, x.2.1, x.2.2⟩ : WordLSAGSig))
-      (encProd encBits (encProd encBits (encList encBits))) encWordLSAGSig := by fun_prop
-  exact hmk.comp (hkeyImg.prod (hc0.prod hresp))
+  exact (by fun_prop : ComputableInPolyTime
+    (fun x : List Bool × List Bool × List (List Bool) => (⟨x.1, x.2.1, x.2.2⟩ : WordLSAGSig))
+    (encProd encBits (encProd encBits (encList encBits))) encWordLSAGSig).comp
+    (ComputableInPolyTime.prod (by fun_prop)
+      (ComputableInPolyTime.prod
+        (ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (by fun_prop))
+        ((ComputableInPolyTime.listAppend encBits).comp
+          ((ComputableInPolyTime.listTakeWithInput (by fun_prop) (by fun_prop)).prod
+            ((ComputableInPolyTime.cons encBits).comp
+              (F.computableInPolyTime_lsagSignWordClose.prod
+                (ComputableInPolyTime.listDropWithInput (by fun_prop) (by fun_prop))))))))
 
 /-- `lsagSignWord` is uniform strict oracle PPT in its full inputs. -/
 theorem isOraclePPTOn_lsagSignWord :
@@ -1050,13 +966,10 @@ private theorem ofBits_lsagSignBitWalk {d : F.Desc} {k m : ℕ} [NeZero k]
 private theorem mod_pos_eq_zero_iff {k : ℕ} [NeZero k] (π : Fin k) (t : ℕ) (ht : t < k - 1) :
     (π.val + 1 + t) % k = 0 ↔ t = (0 - (π + 1) : Fin k).val := by
   have hpi : π.val < k := π.isLt
-  have hk1 : k ≠ 1 := by omega
-  have hone : (1 : Fin k).val = 1 := by rw [Fin.val_one', Nat.mod_eq_of_lt (by omega)]
+  have hk1 : 1 < k := by omega
+  have hone : (1 : Fin k).val = 1 := by rw [Fin.val_one', Nat.mod_eq_of_lt hk1]
   have ht0 : (0 - (π + 1) : Fin k).val = (k - (π.val + 1) % k) % k := by
-    simp only [Fin.sub_def, Fin.val_zero, Fin.add_def, hone]
-    by_cases hp : π.val + 1 = k
-    · simp [hp]
-    · simp [Nat.mod_eq_of_lt (by omega : π.val + 1 < k)]
+    simp only [Fin.sub_def, Fin.val_zero, Fin.add_def, hone, Nat.add_zero]
   have hm : (π.val + 1 + t) % k = 0 ↔ π.val + 1 + t = k := by
     constructor
     · intro hmod
@@ -1065,17 +978,17 @@ private theorem mod_pos_eq_zero_iff {k : ℕ} [NeZero k] (π : Fin k) (t : ℕ) 
       rcases q with _ | _ | q
       · omega
       · omega
-      · have hle : k * 2 ≤ k * (q + 2) := Nat.mul_le_mul_left k (by omega)
-        nlinarith
-    · intro heq; simp [heq]
+      · have hle : k * 2 ≤ k * (q + 1 + 1) := Nat.mul_le_mul_left k (by omega)
+        omega
+    · intro heq
+      simp only [heq, Nat.mod_self]
   rw [hm, ht0]
   by_cases hp : π.val + 1 = k
-  · have hm0 : (π.val + 1) % k = 0 := by rw [hp, Nat.mod_self]
-    rw [hm0]
-    simp [hp]
+  · simp only [hp, Nat.mod_self, Nat.sub_zero]
+    omega
   · have hlt1 : π.val + 1 < k := by omega
     have hlt2 : k - (π.val + 1) < k := by omega
-    simp [Nat.mod_eq_of_lt hlt1, Nat.mod_eq_of_lt hlt2]
+    simp only [Nat.mod_eq_of_lt hlt1, Nat.mod_eq_of_lt hlt2]
     omega
 
 private theorem lsagSignLoop_det_match {d : F.Desc} {k m : ℕ} [NeZero k]
@@ -1259,31 +1172,6 @@ private theorem lsagSignClosing_resp {d : F.Desc} {k m : ℕ} [NeZero k]
   refine List.ext_getElem (by simp) fun i hi _ => ?_
   by_cases hip : i = π.val <;> simp [LinkableRingSig.sign, hip, Fin.ext_iff, Ne.symm]
 
-private theorem lsagSignClosing_eq {d : F.Desc} {k m : ℕ} [NeZero k]
-    (h : F.Carrier d) (ring : Fin k → F.Carrier d) (sk u : ZMod (F.order d)) (π : Fin k)
-    (msg : List Bool) (sOthers : Fin k → ZMod (F.order d))
-    (H : (Fin k → F.Carrier d) → F.Carrier d → List Bool →
-      F.Carrier d → F.Carrier d → BitString m) :
-    let Hnat : (Fin k → F.Carrier d) → F.Carrier d → List Bool → F.Carrier d → F.Carrier d →
-        ZMod (F.order d) :=
-      fun r i m' a b => (ofBits (List.ofFn (H r i m' a b)) : ZMod (F.order d))
-    let walkBit := F.lsagSignBitWalk ring h (sk • h) msg π u sOthers H
-    let cPi := List.ofFn (walkBit (k - 1))
-    let t0 := (0 - (π + 1) : Fin k).val
-    let c0 := if π.val == 0 then cPi else if t0 < k - 1 ∨ t0 = 0 then List.ofFn (walkBit t0) else []
-    let sPi := ((u.val + F.order d - (ofBits cPi * sk.val) % F.order d) % F.order d).bits
-    c0 = List.ofFn (walkBit t0) ∧
-      (ofBits (List.ofFn (walkBit t0)) : ZMod (F.order d)) =
-        (LinkableRingSig.sign (F.generator d) h Hnat ring msg π sk u sOthers).c0 ∧
-      (List.ofFn fun i => (sOthers i).val.bits).take π.val ++
-        sPi :: (List.ofFn fun i => (sOthers i).val.bits).drop (π.val + 1) =
-        List.ofFn fun i =>
-          ((LinkableRingSig.sign (F.generator d) h Hnat ring msg π sk u sOthers).resp
-            i).val.bits :=
-  ⟨F.lsagSignClosing_c0 h ring sk u π msg sOthers H,
-    ofBits_lsagSignBitWalk F ring h (sk • h) msg π u sOthers H _,
-    F.lsagSignClosing_resp h ring sk u π msg sOthers H⟩
-
 private theorem lsagSignWord_det_eq_encode {n : ℕ} {d : F.Desc} {k m : ℕ} [NeZero k]
     (h : F.Carrier d) (ring : Fin k → F.Carrier d) (sk : ZMod (F.order d))
     (π : Fin k) (msg : List Bool)
@@ -1338,10 +1226,10 @@ private theorem lsagSignWord_det_eq_encode {n : ℕ} {d : F.Desc} {k m : ℕ} [N
   dsimp only [Prod.map, id_eq] at hsigEq
   cases hfin
   cases hsigEq
-  have hclose := lsagSignClosing_eq F h ring sk uZ π msg sOthers H
   refine ⟨rfl, uZ, sOthers, ?_⟩
-  simp only [encodeWordLSAGSig, hclose.1, ← huVal, PrimeOrderGroupFamily.encScalar,
-    Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits, hclose.2.2]
+  simp only [encodeWordLSAGSig, F.lsagSignClosing_c0 h ring sk uZ π msg sOthers H, ← huVal,
+    PrimeOrderGroupFamily.encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
+    F.lsagSignClosing_resp h ring sk uZ π msg sOthers H]
 
 private theorem lsagVerifyLoop_bitWalk {d : F.Desc} {k m : ℕ}
     (h : F.Carrier d) (ring : Fin k → F.Carrier d) (sk u : ZMod (F.order d)) (π : Fin k)

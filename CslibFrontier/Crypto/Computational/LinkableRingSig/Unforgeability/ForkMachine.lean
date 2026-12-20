@@ -166,8 +166,9 @@ namespace DecodablePrimeOrderGroupFamily
 theorem computableInPolyTime_lsagIsScalarWord_comp {F : DecodablePrimeOrderGroupFamily}
     {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {w : α → List Bool}
     (hd : ComputableInPolyTime d enc F.encDesc) (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun x => F.lsagIsScalarWord (d x) (w x)) enc encBool :=
-  F.computableInPolyTime_lsagIsScalarWord.comp (hd.prod hw)
+    ComputableInPolyTime (fun x => F.lsagIsScalarWord (d x) (w x)) enc encBool := by
+  have h := F.computableInPolyTime_lsagIsScalarWord.comp (hd.prod hw)
+  exact h
 
 /-- Compositional polynomial-time bridge for `lsagStepCommitWord`. -/
 @[scoped fun_prop]
@@ -178,11 +179,12 @@ theorem computableInPolyTime_lsagStepCommitWord_comp {F : DecodablePrimeOrderGro
     (hs : ComputableInPolyTime s enc encBits) (hc : ComputableInPolyTime c enc encBits) :
     ComputableInPolyTime
       (fun x => F.lsagStepCommitWord (d x) (hWord x) (ki x) (pk x) (s x) (c x))
-      enc (encProd encBits encBits) :=
-  F.computableInPolyTime_lsagStepCommitWord.comp (by
-    exact (by realize_ppt : ComputableInPolyTime
+      enc (encProd encBits encBits) := by
+  have hmk : ComputableInPolyTime
       (fun x => (⟨d x, hWord x, ki x, pk x, s x, c x⟩ : WordLSAGStepInput F))
-      enc (encWordLSAGStepInput F)))
+      enc (encWordLSAGStepInput F) := by fun_prop
+  have h := F.computableInPolyTime_lsagStepCommitWord.comp hmk
+  exact h
 
 /-- Compositional polynomial-time bridge for `lsagHashPointWord`. -/
 @[scoped fun_prop]
@@ -193,11 +195,12 @@ theorem computableInPolyTime_lsagHashPointWord_comp
     (hki : ComputableInPolyTime ki enc encBits) (hm : ComputableInPolyTime msg enc encBits)
     (hl : ComputableInPolyTime lhs enc encBits) (hrhs : ComputableInPolyTime rhs enc encBits) :
     ComputableInPolyTime
-      (fun x => lsagHashPointWord (ring x) (ki x) (msg x) (lhs x) (rhs x)) enc encBits :=
-  computableInPolyTime_lsagHashPointWord.comp (by
-    exact (by realize_ppt : ComputableInPolyTime
+      (fun x => lsagHashPointWord (ring x) (ki x) (msg x) (lhs x) (rhs x)) enc encBits := by
+  have hmk : ComputableInPolyTime
       (fun x => (⟨ring x, ki x, msg x, lhs x, rhs x⟩ : WordLSAGHashQuery))
-      enc encWordLSAGHashQuery))
+      enc encWordLSAGHashQuery := by fun_prop
+  have h := computableInPolyTime_lsagHashPointWord.comp hmk
+  exact h
 
 /-- Compositional polynomial-time bridge for `lsagVerifyFormat`. -/
 @[scoped fun_prop]
@@ -209,11 +212,12 @@ theorem computableInPolyTime_lsagVerifyFormat_comp {F : DecodablePrimeOrderGroup
     (hr : ComputableInPolyTime ring enc (encList encBits))
     (hs : ComputableInPolyTime sig enc encWordLSAGSig) :
     ComputableInPolyTime
-      (fun x => F.lsagVerifyFormat (d x) (m x) (hWord x) (ring x) (sig x)) enc encBool :=
-  F.computableInPolyTime_lsagVerifyFormat.comp (by
-    exact (by realize_ppt : ComputableInPolyTime
+      (fun x => F.lsagVerifyFormat (d x) (m x) (hWord x) (ring x) (sig x)) enc encBool := by
+  have hmk : ComputableInPolyTime
       (fun x => (⟨d x, m x, hWord x, ring x, [], sig x⟩ : WordLSAGVerifyInput F))
-      enc (encWordLSAGVerifyInput F)))
+      enc (encWordLSAGVerifyInput F) := by fun_prop
+  have h := F.computableInPolyTime_lsagVerifyFormat.comp hmk
+  exact h
 
 @[local fun_prop]
 private theorem computableInPolyTime_lsagSignPrecheck_comp {F : DecodablePrimeOrderGroupFamily}
@@ -223,9 +227,9 @@ private theorem computableInPolyTime_lsagSignPrecheck_comp {F : DecodablePrimeOr
     (hr : ComputableInPolyTime ring enc (encList encBits))
     (hi : ComputableInPolyTime idx enc encUnary) :
     ComputableInPolyTime
-      (fun x => F.lsagSignPrecheck (d x) (hWord x) (ring x) (idx x)) enc encBool :=
-  F.computableInPolyTime_lsagSignPrecheck.comp
-    (hd.prod (hh.prod (hr.prod hi)))
+      (fun x => F.lsagSignPrecheck (d x) (hWord x) (ring x) (idx x)) enc encBool := by
+  have h := F.computableInPolyTime_lsagSignPrecheck.comp (hd.prod (hh.prod (hr.prod hi)))
+  exact h
 
 /-! ### Fork-table insertion, replay step, and invariant bounds -/
 
@@ -263,19 +267,11 @@ theorem lsagInsertForkTable_eraseTags (entries : List (List Bool × List Bool))
   induction entries generalizing tbl with
   | nil => rfl
   | cons kv rest ih =>
-    simp only [lsagInsertForkTable, List.foldl_cons, lsagInsertFreshTable, lsagInsertForkEntry]
-    have hisSome : (tbl.find? fun e => e.point == kv.1).isSome =
-        ((tbl.map fun e => (e.point, e.ans)).lookup kv.1).isSome := by
-      rw [lookup_eraseTags]; cases tbl.find? (fun e => e.point == kv.1) <;> rfl
-    cases hlu : (tbl.map fun e => (e.point, e.ans)).lookup kv.1 with
-    | some a =>
-      simp only [hlu, Option.isSome_some] at hisSome
-      simp only [hisSome, ↓reduceIte]
-      exact ih tbl
-    | none =>
-      simp only [hlu, Option.isSome_none] at hisSome
-      simp only [hisSome, Bool.false_eq_true, ↓reduceIte]
-      exact ih (⟨kv.1, kv.2, 0⟩ :: tbl)
+    simp only [lsagInsertForkTable, List.foldl_cons, lsagInsertFreshTable, lsagInsertForkEntry,
+      lookup_eraseTags]
+    cases tbl.find? (fun e => e.point == kv.1) with
+    | some _ => exact ih tbl
+    | none => exact ih (⟨kv.1, kv.2, 0⟩ :: tbl)
 
 private theorem lsagInsertForkTable_len_le (entries : List (List Bool × List Bool))
     (table : List WordLSAGForkEntry) :
@@ -311,11 +307,14 @@ private theorem computableInPolyTime_lsagInsertForkTable_pair :
       ∀ e ∈ acc, e ∈ x.2 ∨ ∃ kv ∈ x.1, e = ⟨kv.1, kv.2, 0⟩
   let size : List (List Bool × List Bool) × List WordLSAGForkEntry → ℕ := fun x =>
     ((E x).length + 1) * (2 * (4 * ((E x).length + 1)) + 1)
-  have hsize : PolyBounded (fun x => (E x).length) size := by
-    have hcomp : ComputableInPolyTime size E encUnary := by dsimp only [size]; realize_ppt
-    simpa only [encUnary_apply, List.length_replicate] using hcomp.polyBounded_length
-  refine (ComputableInPolyTime.foldl_spec (by realize_ppt) (by realize_ppt)
-    computableInPolyTime_lsagInsertForkEntry inv
+  have hsize : PolyBounded (fun x => (E x).length) size :=
+    PolyBounded.of_forall_le 9 2 fun x => by
+      dsimp only [size]
+      calc ((E x).length + 1) * (2 * (4 * ((E x).length + 1)) + 1)
+          ≤ ((E x).length + 1) * (9 * ((E x).length + 1)) := Nat.mul_le_mul_left _ (by omega)
+        _ = 9 * ((E x).length + 1) ^ 2 := by rw [sq, Nat.mul_left_comm]
+  refine (ComputableInPolyTime.foldl_spec (ComputableInPolyTime.fst _ _)
+    (ComputableInPolyTime.snd _ _) computableInPolyTime_lsagInsertForkEntry inv
     (fun x => ⟨Nat.le_add_right _ _, fun _ he => Or.inl he⟩)
     (fun x consumed acc kv hpre ⟨hlen, hmem⟩ => by
       have hkv : kv ∈ x.1 := hpre.subset (by simp)
@@ -345,8 +344,9 @@ theorem computableInPolyTime_lsagInsertForkTable_comp {α : Type} {enc : α ↪ 
     (he : ComputableInPolyTime entries enc (encList (encProd encBits encBits)))
     (ht : ComputableInPolyTime tbl enc (encList encWordLSAGForkEntry)) :
     ComputableInPolyTime (fun x => lsagInsertForkTable (entries x) (tbl x)) enc
-      (encList encWordLSAGForkEntry) :=
-  computableInPolyTime_lsagInsertForkTable_pair.comp (he.prod ht)
+      (encList encWordLSAGForkEntry) := by
+  have h := computableInPolyTime_lsagInsertForkTable_pair.comp (he.prod ht)
+  exact h
 
 /-- Compositional polynomial-time bridge for `lsagIdealEntries`. -/
 @[scoped fun_prop]
@@ -362,7 +362,13 @@ theorem computableInPolyTime_lsagIdealEntries_comp {F : DecodablePrimeOrderGroup
     ComputableInPolyTime
       (fun x => F.lsagIdealEntries (d x) (hWord x) (ki x) (ring x) (msg x) (sWords x) (cWords x))
       enc (encList (encProd encBits encBits)) := by
-  realize_ppt [lsagIdealEntries]
+  have hcommit : ComputableInPolyTime
+      (fun p : α × ℕ => F.lsagStepCommitWord (d p.1) (hWord p.1) (ki p.1)
+        ((ring p.1).getD p.2 []) ((sWords p.1).getD p.2 []) ((cWords p.1).getD p.2 []))
+      (encProd enc encUnary) (encProd encBits encBits) := by fun_prop
+  exact ComputableInPolyTime.mapWithInput (by fun_prop)
+    ((computableInPolyTime_lsagHashPointWord_comp (by fun_prop) (by fun_prop) (by fun_prop)
+      hcommit.fst' hcommit.snd').prod (by fun_prop))
 
 @[local fun_prop]
 private theorem computableInPolyTime_getElem?_bits {α : Type} {enc : α ↪ List Bool}
@@ -412,7 +418,33 @@ private theorem computableInPolyTime_lsagForkStep (F : DecodablePrimeOrderGroupF
       (encProd (encWordLSAGForkPassInput F)
         (encProd (encProd encBool encBits) encWordLSAGForkState))
       (encProd encBits encWordLSAGForkState) := by
-  realize_ppt [lsagForkStep]
+  let In := WordLSAGForkPassInput F × (Bool × List Bool) × WordLSAGForkState
+  unfold lsagForkStep
+  refine ComputableInPolyTime.ite (by fun_prop) (by realize_ppt) ?_
+  have hreq : ComputableInPolyTime (fun p : In => decoderWordLSAGSignReq.decode p.2.1.2)
+      (encProd (encWordLSAGForkPassInput F)
+        (encProd (encProd encBool encBits) encWordLSAGForkState))
+      encWordLSAGSignReq := by fun_prop
+  have hpk : ComputableInPolyTime (fun p : In =>
+      (decoderWordLSAGSignReq.decode p.2.1.2).ring.getD
+        (decoderWordLSAGSignReq.decode p.2.1.2).signerIdx [])
+      (encProd (encWordLSAGForkPassInput F)
+        (encProd (encProd encBool encBits) encWordLSAGForkState))
+      encBits := by fun_prop
+  have hbank : ComputableInPolyTime (fun p : In =>
+      p.1.banks.simBanks.getD p.2.2.used ⟨[], []⟩)
+      (encProd (encWordLSAGForkPassInput F)
+        (encProd (encProd encBool encBits) encWordLSAGForkState))
+      encWordLSAGSignBank := by fun_prop
+  have hki : ComputableInPolyTime (fun p : In =>
+      F.smul (p.1.ctx.desc, p.1.ctx.beta,
+        (decoderWordLSAGSignReq.decode p.2.1.2).ring.getD
+          (decoderWordLSAGSignReq.decode p.2.1.2).signerIdx []))
+      (encProd (encWordLSAGForkPassInput F)
+        (encProd (encProd encBool encBits) encWordLSAGForkState))
+      encBits := by fun_prop
+  dsimp only
+  realize_ppt
 
 private def lsagForkInvariant (banks : WordLSAGForkBanks) (state : WordLSAGForkState) : Prop :=
   state.hashCount ≤ banks.answers.length ∧
@@ -448,65 +480,56 @@ private theorem lsagIdealEntries_polyBounded (F : DecodablePrimeOrderGroupFamily
         (encProd (encList encBits) encBits (req.ring, req.msg)).length + pk.length ≤
         C * ((encWordLSAGForkContext F ctx).length + (encWordLSAGForkBanks banks).length +
           reqWord.length + 1) ^ D := by
+  have hreq : ComputableInPolyTime
+      (fun x : LSAGPolyBoundIn F => decoderWordLSAGSignReq.decode x.reqWord)
+      (encLSAGPolyBoundIn F) encWordLSAGSignReq := by fun_prop
+  have hpk : ComputableInPolyTime (fun x : LSAGPolyBoundIn F =>
+      (decoderWordLSAGSignReq.decode x.reqWord).ring.getD
+        (decoderWordLSAGSignReq.decode x.reqWord).signerIdx [])
+      (encLSAGPolyBoundIn F) encBits := by fun_prop
+  have hki : ComputableInPolyTime (fun x : LSAGPolyBoundIn F =>
+      F.smul (x.ctx.desc, x.ctx.beta, (decoderWordLSAGSignReq.decode x.reqWord).ring.getD
+        (decoderWordLSAGSignReq.decode x.reqWord).signerIdx []))
+      (encLSAGPolyBoundIn F) encBits := by fun_prop
   have h1 : ComputableInPolyTime (fun x : LSAGPolyBoundIn F =>
       let req := decoderWordLSAGSignReq.decode x.reqWord
-      let pk := req.ring.getD req.signerIdx []
-      (⟨F.smul (x.ctx.desc, x.ctx.beta, pk), x.bank.cWords.getD 0 [],
+      (⟨F.smul (x.ctx.desc, x.ctx.beta, req.ring.getD req.signerIdx []), x.bank.cWords.getD 0 [],
         x.bank.sWords.take req.ring.length⟩ : WordLSAGSig))
-      (encLSAGPolyBoundIn F) encWordLSAGSig := by realize_ppt
+      (encLSAGPolyBoundIn F) encWordLSAGSig := by fun_prop
   have h2 : ComputableInPolyTime (fun x : LSAGPolyBoundIn F =>
       let req := decoderWordLSAGSignReq.decode x.reqWord
-      let pk := req.ring.getD req.signerIdx []
-      (F.lsagIdealEntries x.ctx.desc x.ctx.tagBase (F.smul (x.ctx.desc, x.ctx.beta, pk))
+      (F.lsagIdealEntries x.ctx.desc x.ctx.tagBase
+        (F.smul (x.ctx.desc, x.ctx.beta, req.ring.getD req.signerIdx []))
         req.ring req.msg x.bank.sWords x.bank.cWords).map fun kv =>
           (⟨kv.1, kv.2, 0⟩ : WordLSAGForkEntry))
-      (encLSAGPolyBoundIn F) (encList encWordLSAGForkEntry) := by realize_ppt
+      (encLSAGPolyBoundIn F) (encList encWordLSAGForkEntry) := by fun_prop
   have h3 : ComputableInPolyTime (fun x : LSAGPolyBoundIn F =>
-      let req := decoderWordLSAGSignReq.decode x.reqWord
-      (req.ring, req.msg))
-      (encLSAGPolyBoundIn F) (encProd (encList encBits) encBits) := by realize_ppt
-  have h4 : ComputableInPolyTime (fun x : LSAGPolyBoundIn F =>
-      let req := decoderWordLSAGSignReq.decode x.reqWord
-      req.ring.getD req.signerIdx []) (encLSAGPolyBoundIn F) encBits := by realize_ppt
-  obtain ⟨c1, d1, h1len⟩ := h1.polyBounded_length.exists_le
-  obtain ⟨c2, d2, h2len⟩ := h2.polyBounded_length.exists_le
-  obtain ⟨c3, d3, h3len⟩ := h3.polyBounded_length.exists_le
-  obtain ⟨c4, d4, h4len⟩ := h4.polyBounded_length.exists_le
-  let D := max (max d1 d2) (max d3 d4)
-  refine ⟨12 ^ D * (c1 + c2 + c3 + c4 + 1), D, fun ctx banks reqWord used => ?_⟩
+      ((decoderWordLSAGSignReq.decode x.reqWord).ring,
+        (decoderWordLSAGSignReq.decode x.reqWord).msg))
+      (encLSAGPolyBoundIn F) (encProd (encList encBits) encBits) := by fun_prop
+  obtain ⟨c, d, hlen⟩ := (h1.prod (h2.prod (h3.prod hpk))).polyBounded_length.exists_le
+  refine ⟨c * 12 ^ d, d, fun ctx banks reqWord used => ?_⟩
   let bank := banks.simBanks.getD used ⟨[], []⟩
   have hbankLen : (encWordLSAGSignBank bank).length ≤ (encWordLSAGForkBanks banks).length + 2 := by
-    dsimp only [bank]; rw [List.getD_eq_getElem?_getD]
+    dsimp only [bank]
+    rw [List.getD_eq_getElem?_getD]
     cases hget : banks.simBanks[used]? with
     | none => simp
     | some b =>
       have := length_le_encList_of_mem encWordLSAGSignBank (List.mem_of_getElem? hget)
-      simp only [Option.getD_some]; enc_len [encWordLSAGForkBanks_apply]
-  have hIn : (encLSAGPolyBoundIn F ⟨ctx, banks, reqWord, bank⟩).length + 1 ≤
-      12 * ((encWordLSAGForkContext F ctx).length + (encWordLSAGForkBanks banks).length +
-        reqWord.length + 1) := by
-    enc_len [encLSAGPolyBoundIn_apply, encBits_apply] at hbankLen ⊢
+      simp only [Option.getD_some]
+      enc_len [encWordLSAGForkBanks_apply]
   let W := (encWordLSAGForkContext F ctx).length + (encWordLSAGForkBanks banks).length +
     reqWord.length + 1
-  have hpow (di : ℕ) (hdi : di ≤ D) :
-      ((encLSAGPolyBoundIn F ⟨ctx, banks, reqWord, bank⟩).length + 1) ^ di ≤ 12 ^ D * W ^ D :=
-    calc _ ≤ ((encLSAGPolyBoundIn F ⟨ctx, banks, reqWord, bank⟩).length + 1) ^ D :=
-          Nat.pow_le_pow_right (by omega) hdi
-      _ ≤ (12 * W) ^ D := Nat.pow_le_pow_left hIn D
-      _ = 12 ^ D * W ^ D := Nat.mul_pow 12 W D
-  have p1 := (h1len ⟨ctx, banks, reqWord, bank⟩).trans (Nat.mul_le_mul_left c1 (hpow d1 (by omega)))
-  have p2 := (h2len ⟨ctx, banks, reqWord, bank⟩).trans (Nat.mul_le_mul_left c2 (hpow d2 (by omega)))
-  have p3 := (h3len ⟨ctx, banks, reqWord, bank⟩).trans (Nat.mul_le_mul_left c3 (hpow d3 (by omega)))
-  have p4 := (h4len ⟨ctx, banks, reqWord, bank⟩).trans (Nat.mul_le_mul_left c4 (hpow d4 (by omega)))
-  rw [length_encList, List.map_map] at p2
-  dsimp only [Function.comp_def, encBits_apply] at p2 p3 p4
-  refine ⟨?_, ?_⟩
-  · calc _ ≤ c1 * (12 ^ D * W ^ D) := p1
-      _ ≤ (c1 + c2 + c3 + c4 + 1) * (12 ^ D * W ^ D) := Nat.mul_le_mul_right _ (by omega)
-      _ = 12 ^ D * (c1 + c2 + c3 + c4 + 1) * W ^ D := by ring
-  · calc _ ≤ (c2 + c3 + c4) * (12 ^ D * W ^ D) := by linarith
-      _ ≤ (c1 + c2 + c3 + c4 + 1) * (12 ^ D * W ^ D) := Nat.mul_le_mul_right _ (by omega)
-      _ = 12 ^ D * (c1 + c2 + c3 + c4 + 1) * W ^ D := by ring
+  have hIn : (encLSAGPolyBoundIn F ⟨ctx, banks, reqWord, bank⟩).length + 1 ≤ 12 * W := by
+    dsimp only [W]
+    enc_len [encLSAGPolyBoundIn_apply, encBits_apply] at hbankLen ⊢
+  have hAll := ((hlen ⟨ctx, banks, reqWord, bank⟩).trans
+    (Nat.mul_le_mul_left c (Nat.pow_le_pow_left hIn d))).trans_eq
+    (by rw [Nat.mul_pow, ← Nat.mul_assoc])
+  rw [length_encProd, length_encProd, length_encProd, length_encList, List.map_map] at hAll
+  dsimp only [Function.comp_def, encBits_apply, bank, W] at hAll
+  exact ⟨by omega, by omega⟩
 
 private theorem lsagForkStep_insert_inv (banks : WordLSAGForkBanks)
     (es : List (List Bool × List Bool)) (tb : List WordLSAGForkEntry)
@@ -608,12 +631,24 @@ private theorem forkInvariant_lsagForkStep_sign (F : DecodablePrimeOrderGroupFam
   rcases hinv with ⟨hc, htbl⟩
   let W := (encWordLSAGForkContext F ctx).length + (encWordLSAGForkBanks banks).length +
     word.length + 1
-  have hWpos : 1 ≤ W := by dsimp only [W]; omega
+  have hWpos : 1 ≤ W := Nat.succ_le_succ (Nat.zero_le _)
   have hW1 := lsagForkStep_bound_20 C D W hWpos
   have h10 : 10 * (C * W ^ D) + 20 ≤ max 20 (10 * C + 20) * W ^ max 1 D := by
     have hD := Nat.pow_le_pow_right hWpos (Nat.le_max_right 1 D)
     have hWP : 1 ≤ W ^ max 1 D := Nat.one_le_pow (max 1 D) W hWpos
-    nlinarith [le_max_right 20 (10 * C + 20)]
+    calc 10 * (C * W ^ D) + 20
+        ≤ 10 * C * W ^ max 1 D + 20 * W ^ max 1 D :=
+          Nat.add_le_add (Nat.mul_assoc 10 C (W ^ D) ▸ Nat.mul_le_mul_left (10 * C) hD)
+            (by simpa only [Nat.mul_one] using Nat.mul_le_mul_left 20 hWP)
+      _ = (10 * C + 20) * W ^ max 1 D := (Nat.add_mul _ _ _).symm
+      _ ≤ max 20 (10 * C + 20) * W ^ max 1 D := Nat.mul_le_mul_right _ (le_max_right _ _)
+  have hfail : lsagForkInvariant banks { state with used := state.used + 1 } ∧
+      ([] : List Bool).length ≤ C * W ^ D ∧
+      (encWordLSAGForkState { state with used := state.used + 1 }).length ≤
+        (encWordLSAGForkState state).length + max 20 (10 * C + 20) * W ^ max 1 D :=
+    ⟨⟨hc, htbl⟩, Nat.zero_le _,
+      (lsagForkState_used_len_le (encWordLSAGForkContext F ctx).length
+        (encWordLSAGForkBanks banks).length word.length state).trans (Nat.add_le_add_left hW1 _)⟩
   simp only [lsagForkStep, Bool.false_eq_true, ↓reduceIte]
   let req := decoderWordLSAGSignReq.decode word
   split_ifs with hpre hpk
@@ -628,16 +663,13 @@ private theorem forkInvariant_lsagForkStep_sign (F : DecodablePrimeOrderGroupFam
     have htl := lsagInsertForkTable_len_le entries state.table
     have hgr := lsagForkStep_sign_growth state (lsagInsertForkTable entries state.table)
       (req.ring, req.msg) pk (C * W ^ D)
-      (by dsimp only [W, entries, keyImage, pk, bank, req] at htl hent ⊢; omega)
-      (by dsimp only [W, pk, req] at hent ⊢; omega)
+      (htl.trans (Nat.add_le_add_left
+        ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans hent)) _))
+      ((Nat.le_add_left _ _).trans (Nat.add_assoc _ _ _ ▸ hent))
     exact ⟨⟨hc, lsagForkStep_insert_inv banks entries state.table hmem htbl⟩,
       hsig, hgr.trans (Nat.add_le_add_left h10 _)⟩
-  · have hst := lsagForkState_used_len_le (encWordLSAGForkContext F ctx).length
-      (encWordLSAGForkBanks banks).length word.length state
-    exact ⟨⟨hc, htbl⟩, by simp, hst.trans (Nat.add_le_add_left hW1 _)⟩
-  · have hst := lsagForkState_used_len_le (encWordLSAGForkContext F ctx).length
-      (encWordLSAGForkBanks banks).length word.length state
-    exact ⟨⟨hc, htbl⟩, by simp, hst.trans (Nat.add_le_add_left hW1 _)⟩
+  · exact hfail
+  · exact hfail
 
 private theorem forkInvariant_lsagForkStep_hash (F : DecodablePrimeOrderGroupFamily)
     (C D : ℕ) (ctx : WordLSAGForkContext F) (banks : WordLSAGForkBanks) (word : List Bool)
@@ -651,22 +683,21 @@ private theorem forkInvariant_lsagForkStep_hash (F : DecodablePrimeOrderGroupFam
   rcases hinv with ⟨hc, htbl⟩
   let W := (encWordLSAGForkContext F ctx).length + (encWordLSAGForkBanks banks).length +
     word.length + 1
-  have hWpos : 1 ≤ W := by dsimp only [W]; omega
+  have hWpos : 1 ≤ W := Nat.succ_le_succ (Nat.zero_le _)
   have hW1 := lsagForkStep_bound_20 C D W hWpos
+  have hbanksW : (encWordLSAGForkBanks banks).length ≤ 20 * W := by
+    dsimp only [W]
+    omega
+  have hst0 := (lsagForkState_used_len_le (encWordLSAGForkContext F ctx).length
+    (encWordLSAGForkBanks banks).length word.length state).trans (Nat.add_le_add_left hW1 _)
   simp only [lsagForkStep, ↓reduceIte]
   cases hfind : state.table.find? (fun e => e.point == word) with
   | some e =>
     have ⟨he1, _⟩ := htbl e (List.mem_of_find?_eq_some hfind)
-    have hst := lsagForkState_used_len_le (encWordLSAGForkContext F ctx).length
-      (encWordLSAGForkBanks banks).length word.length state
-    exact ⟨⟨hc, htbl⟩, he1.trans ((by dsimp only [W]; omega : _ ≤ 20 * W).trans hW1),
-      hst.trans (Nat.add_le_add_left hW1 _)⟩
+    exact ⟨⟨hc, htbl⟩, (he1.trans hbanksW).trans hW1, hst0⟩
   | none =>
     cases hget : banks.answers[state.hashCount]? with
-    | none =>
-      have hst := lsagForkState_used_len_le (encWordLSAGForkContext F ctx).length
-        (encWordLSAGForkBanks banks).length word.length state
-      exact ⟨⟨hc, htbl⟩, by simp, hst.trans (Nat.add_le_add_left hW1 _)⟩
+    | none => exact ⟨⟨hc, htbl⟩, Nat.zero_le _, hst0⟩
     | some ans =>
       have hlt : state.hashCount < banks.answers.length := (List.getElem?_eq_some_iff.mp hget).1
       have hans := length_le_encList_of_mem encBits (List.mem_of_getElem? hget)
@@ -682,7 +713,7 @@ private theorem forkInvariant_lsagForkStep_hash (F : DecodablePrimeOrderGroupFam
         enc_len [encWordLSAGForkState_apply, encWordLSAGForkEntry_apply] at hans hbl hbl2 ⊢
       refine ⟨⟨hlt, fun e he => (List.mem_cons.mp he).elim
         (fun h => h ▸ ⟨hans.trans hbl, hlt⟩) (htbl e)⟩,
-        (by dsimp only [W]; omega : ans.length ≤ 20 * W).trans hW1,
+        ((hans.trans hbl).trans hbanksW).trans hW1,
         hst.trans (Nat.add_le_add_left hW1 _)⟩
 
 private theorem forkInvariant_lsagForkStep (F : DecodablePrimeOrderGroupFamily) :

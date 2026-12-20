@@ -654,35 +654,35 @@ theorem lsagTypedForkCore_runWithAnswers (isLink : Bool) (M : LSAGReplayMachine)
   intro defaultAns ctx answers detRun sel rw
   have hspec0 : LSAGTableQuerySpec [] answers [] 0 :=
     ⟨rfl, Nat.zero_le _, fun _ he _ => by cases he⟩
-  obtain ⟨hrun1, hrunSpec, hrunCnt⟩ := F.lsagReplayCore_runWithAnswers ctx (List.ofFn s.simBanks)
+  have hrun := F.lsagReplayCore_runWithAnswers ctx (List.ofFn s.simBanks)
     ansVec (F.lsagReplayCore M ctx s.tape) Q_adv hadv
     ⟨[], [], [], 0, 0, 0⟩ [] hspec0 (by simpa using le_trans (Nat.le_add_right _ _) hq)
-  simp only [List.length_nil, List.drop_zero, List.nil_append] at hrun1 hrunSpec hrunCnt
-  set rwRun := OracleComp.runWithAnswers defaultAns
+  simp only [List.length_nil, List.drop_zero, List.nil_append] at hrun
+  dsimp only [rw, lsagTypedForkCore]
+  rw [OracleComp.runWithAnswers_bind]
+  generalize OracleComp.runWithAnswers defaultAns
     ((OracleComp.interpret
       (m := StateT WordLSAGForkState (OracleComp (fun _ : List Bool => BitString m)))
       (F.lsagTypedForkStep ctx (List.ofFn s.simBanks) m)
       (F.lsagReplayCore M ctx s.tape)).run ⟨[], [], [], 0, 0, 0⟩)
-    (List.ofFn ansVec)
-  have hrwRunEq : rwRun.1 = detRun := hrun1
-  have hrwRunSpec : LSAGTableQuerySpec rwRun.2 answers detRun.2.table detRun.2.hashCount := by
-    have hst : rwRun.1.2 = detRun.2 := congrArg Prod.snd hrwRunEq
+    (List.ofFn ansVec) = rwRun at hrun ⊢
+  rcases rwRun with ⟨⟨out, st'⟩, rwQ⟩
+  obtain ⟨hrun1, hrunSpec, hrunCnt⟩ := hrun
+  have hst : st' = detRun.2 := congrArg Prod.snd hrun1
+  have hrwRunSpec : LSAGTableQuerySpec rwQ answers detRun.2.table detRun.2.hashCount := by
     rwa [← hst]
   have hcntRun : detRun.2.hashCount ≤ Q_adv := by
-    have hst : rwRun.1.2 = detRun.2 := congrArg Prod.snd hrwRunEq
     rw [← hst]
-    simpa using hrunCnt
-  dsimp only [rw, lsagTypedForkCore]
-  rw [OracleComp.runWithAnswers_bind]
-  change (let run := rwRun.1; _) ∧ _
-  rw [hrwRunEq]
+    simpa only [Nat.zero_add] using hrunCnt
+  rw [congrArg Prod.fst hrun1, hst]
+  dsimp only
   split_ifs with hguard
   · have hmv : lsagTotalVerifyLen sel.verifySigs ≤ maxVerify := by
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hguard
       exact hguard.2
     obtain ⟨hver1, hverSpec, hverCnt⟩ := F.lsagTypedVerifyList_runWithAnswers
       ctx.desc ctx.tagBase ansVec sel.verifySigs ⟨true, detRun.2.table, detRun.2.hashCount⟩
-      rwRun.2 hrwRunSpec (by dsimp only; omega)
+      rwQ hrwRunSpec (by dsimp only; omega)
     dsimp only [lsagTypedVerifyList]
     rw [OracleComp.runWithAnswers_bind, OracleComp.runWithAnswers_pure, List.append_nil, hver1]
     rw [hver1] at hverSpec hverCnt
@@ -823,6 +823,9 @@ theorem lsagTypedForkProg_runWithAnswers (isLink : Bool) (M : LSAGReplayMachine)
     n m ringSize Q_adv maxVerify Q_fork s ansVec hadv hq
   dsimp only [lsagTypedForkProg]
   rw [OracleComp.runWithAnswers_bind]
+  generalize OracleComp.runWithAnswers (fun _ : Fin m => false)
+    (F.lsagTypedForkCore isLink M n m ringSize Q_adv maxVerify s) (List.ofFn ansVec) = coreRw
+    at hspec hlenLe hbody ⊢
   split_ifs at hbody with hguard
   · rcases hbody with ⟨hrwCore1, hverCnt⟩
     have hcntRun : detRun.2.hashCount ≤ Q_adv :=
@@ -846,10 +849,7 @@ theorem lsagTypedForkProg_runWithAnswers (isLink : Bool) (M : LSAGReplayMachine)
       have hklt : lsagArgmaxTag wc.1 < wc.1.length :=
         lsagArgmaxTag_lt (by rw [hwcLen]; exact hringPos)
       obtain ⟨eMax, heMaxF, heMaxTag, _⟩ := hwalk (lsagArgmaxTag wc.1) (hwcLen ▸ hklt)
-      have hverCnt' : ver.count =
-          (OracleComp.runWithAnswers (fun _ : Fin m => false)
-            (F.lsagTypedForkCore isLink M n m ringSize Q_adv maxVerify s)
-            (List.ofFn ansVec)).2.length := hverCnt
+      have hverCnt' : ver.count = coreRw.2.length := hverCnt
       have hmaxLe : wc.1.getD (lsagArgmaxTag wc.1) 0 ≤ ver.count := by
         rw [hverCnt', heMaxTag]
         exact (hspec.2.2 eMax (List.mem_of_find?_eq_some heMaxF) (heMaxTag ▸ hmaxPos)).2.1

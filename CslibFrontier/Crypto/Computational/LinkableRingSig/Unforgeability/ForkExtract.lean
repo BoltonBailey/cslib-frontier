@@ -316,28 +316,27 @@ private theorem lsag_fork_cNext_eq (d : F.Desc) {m Q_fork : ℕ} (hWord : List B
 private theorem lsag_fork_pt_of_run (isLink : Bool) (M : LSAGReplayMachine)
     (n m ringSize Q_adv maxVerify Q_fork : ℕ)
     (s : LSAGTypedSeed F m ringSize Q_adv) (ans : Fin Q_fork → BitString m) (j : Fin Q_fork)
+    {f : WordLSAGForkOut} {qs : List (List Bool)}
     (hadv : (F.lsagReplayCore M (F.lsagTypedSeedCtx n maxVerify s) s.tape).IsQueryBounded Q_adv)
     (hq : Q_adv + maxVerify ≤ Q_fork)
-    (hout : (OracleComp.runWithAnswers (fun _ : Fin m => false)
+    (hrw : OracleComp.runWithAnswers (fun _ : Fin m => false)
       (F.lsagTypedForkProg isLink M n m ringSize Q_adv maxVerify s)
-      (List.ofFn ans)).1.1 = some j.val) :
+      (List.ofFn ans) = ((some j.val, f), qs)) :
     let ctx := F.lsagTypedSeedCtx n maxVerify s
     let det := F.lsagSeedDetRun M n maxVerify s ans
     let sel := F.lsagSelectTarget isLink ctx det.1 det.2
-    let ver := F.lsagVerifyListDet ctx.desc m ctx.tagBase (List.ofFn fun i => List.ofFn (ans i))
-      det.2.table det.2.hashCount sel.verifySigs
-    let wc := F.lsagWalkTags ver.table ctx.desc m ctx.tagBase sel.target
     let nextIdx := (s.kStarGuess + 1) % sel.target.ring.length
     ∃ e : WordLSAGForkEntry,
       sel.preOk = true ∧ 0 < sel.target.ring.length ∧
       F.lsagVerifyFormat ctx.desc m ctx.tagBase sel.target.ring sel.target.sig = true ∧
-      wc.2.getD nextIdx [] = List.ofFn (ans j) ∧
       e.point = F.lsagStepPt ctx.desc ctx.tagBase sel.target (List.ofFn (ans j)) nextIdx ∧
-      (OracleComp.runWithAnswers (fun _ : Fin m => false)
-        (F.lsagTypedForkProg isLink M n m ringSize Q_adv maxVerify s)
-        (List.ofFn ans)).2[s.qNextGuess]? = some e.point := by
-  have hp := (F.lsagTypedForkProg_runWithAnswers isLink M n m ringSize Q_adv maxVerify Q_fork
-    s ans hadv hq).1 j.val hout
+      qs[s.qNextGuess]? = some e.point ∧ s.qNextGuess < j.val + 1 ∧
+      f = ⟨j.val + 1, sel.target.ring.getD nextIdx [], sel.target.sig.keyImage,
+        sel.target.sig.resp.getD nextIdx [], List.ofFn (ans j)⟩ := by
+  have hp := F.lsagTypedForkProg_runWithAnswers isLink M n m ringSize Q_adv maxVerify Q_fork
+    s ans hadv hq
+  rw [hrw] at hp
+  have hp := hp.1 j.val rfl
   set ctx := F.lsagTypedSeedCtx n maxVerify s
   set det := F.lsagSeedDetRun M n maxVerify s ans
   set sel := F.lsagSelectTarget isLink ctx det.1 det.2
@@ -354,8 +353,9 @@ private theorem lsag_fork_pt_of_run (isLink : Bool) (M : LSAGReplayMachine)
   have hk := hp.kStar_eq
   have hqnPos := hp.qNext_pos
   have hqnG := hp.qNext_eq
-  dsimp only [ver, sel, det, ctx, lsagTypedSeedCtx] at hc hk hqnPos hqnG
-  rw [hk] at hc hqnPos hqnG
+  have hqnLe := hp.qNext_le
+  dsimp only [ver, sel, det, ctx, lsagTypedSeedCtx] at hc hk hqnPos hqnG hqnLe
+  rw [hk] at hc hqnPos hqnG hqnLe
   obtain ⟨e, heF, heTag, _⟩ := hwalk ((s.kStarGuess + 1) % sel.target.ring.length)
     (Nat.mod_lt _ hp.ring_pos)
   have hqIdx := (hp.tableSpec.2.2 e (List.mem_of_find?_eq_some heF) (heTag ▸ hqnPos)).2.2.1
@@ -363,73 +363,13 @@ private theorem lsag_fork_pt_of_run (isLink : Bool) (M : LSAGReplayMachine)
   rw [← heTag, hqnG] at hqIdx
   have hfind := List.find?_some heF
   simp only [beq_iff_eq] at hfind
-  refine ⟨e, hp.preOk, hp.ring_pos, hfmt, hc, ?_, hqIdx⟩
+  have hout := hp.out_eq
+  dsimp only [ver, sel, det, ctx, lsagTypedSeedCtx] at hout
+  rw [hk, hc] at hout
+  refine ⟨e, hp.preOk, hp.ring_pos, hfmt, ?_, hqIdx, by omega, hout⟩
   rw [hfind]
   dsimp only [ver, sel, det, ctx, lsagTypedSeedCtx]
   rw [hc]
-
-private theorem lsag_fork_pt_eq_of_take (isLink : Bool) (M : LSAGReplayMachine)
-    (n m ringSize Q_adv maxVerify Q_fork : ℕ)
-    (s : LSAGTypedSeed F m ringSize Q_adv) (ans1 ans2 : Fin Q_fork → BitString m) (j : Fin Q_fork)
-    (hadv : (F.lsagReplayCore M (F.lsagTypedSeedCtx n maxVerify s) s.tape).IsQueryBounded Q_adv)
-    (hq : Q_adv + maxVerify ≤ Q_fork)
-    (hout1 : (OracleComp.runWithAnswers (fun _ : Fin m => false)
-      (F.lsagTypedForkProg isLink M n m ringSize Q_adv maxVerify s) (List.ofFn ans1)).1.1 =
-      some j.val)
-    (hout2 : (OracleComp.runWithAnswers (fun _ : Fin m => false)
-      (F.lsagTypedForkProg isLink M n m ringSize Q_adv maxVerify s) (List.ofFn ans2)).1.1 =
-      some j.val)
-    (htake : (OracleComp.runWithAnswers (fun _ : Fin m => false)
-      (F.lsagTypedForkProg isLink M n m ringSize Q_adv maxVerify s)
-      (List.ofFn ans1)).2.take (j.val + 1) =
-      (OracleComp.runWithAnswers (fun _ : Fin m => false)
-        (F.lsagTypedForkProg isLink M n m ringSize Q_adv maxVerify s)
-        (List.ofFn ans2)).2.take (j.val + 1)) :
-    let ctx := F.lsagTypedSeedCtx n maxVerify s
-    let det1 := F.lsagSeedDetRun M n maxVerify s ans1
-    let det2 := F.lsagSeedDetRun M n maxVerify s ans2
-    let sel1 := F.lsagSelectTarget isLink ctx det1.1 det1.2
-    let sel2 := F.lsagSelectTarget isLink ctx det2.1 det2.2
-    let ver1 := F.lsagVerifyListDet ctx.desc m ctx.tagBase (List.ofFn fun i => List.ofFn (ans1 i))
-      det1.2.table det1.2.hashCount sel1.verifySigs
-    let ver2 := F.lsagVerifyListDet ctx.desc m ctx.tagBase (List.ofFn fun i => List.ofFn (ans2 i))
-      det2.2.table det2.2.hashCount sel2.verifySigs
-    let nextIdx1 := (s.kStarGuess + 1) % sel1.target.ring.length
-    let nextIdx2 := (s.kStarGuess + 1) % sel2.target.ring.length
-    sel1.preOk = true ∧ 0 < sel1.target.ring.length ∧
-      F.lsagVerifyFormat ctx.desc m ctx.tagBase sel1.target.ring sel1.target.sig = true ∧
-      (F.lsagWalkTags ver1.table ctx.desc m ctx.tagBase sel1.target).2.getD nextIdx1 [] =
-        List.ofFn (ans1 j) ∧
-      (F.lsagWalkTags ver2.table ctx.desc m ctx.tagBase sel2.target).2.getD nextIdx2 [] =
-        List.ofFn (ans2 j) ∧
-      sel1.target.ring = sel2.target.ring ∧
-      sel1.target.sig.keyImage = sel2.target.sig.keyImage ∧
-      F.lsagStepCommitWord ctx.desc ctx.tagBase sel1.target.sig.keyImage
-        (sel1.target.ring.getD nextIdx1 []) (sel1.target.sig.resp.getD nextIdx1 [])
-        (List.ofFn (ans1 j)) =
-      F.lsagStepCommitWord ctx.desc ctx.tagBase sel2.target.sig.keyImage
-        (sel2.target.ring.getD nextIdx2 []) (sel2.target.sig.resp.getD nextIdx2 [])
-        (List.ofFn (ans2 j)) := by
-  have hp1 := (F.lsagTypedForkProg_runWithAnswers isLink M n m ringSize Q_adv maxVerify Q_fork
-    s ans1 hadv hq).1 j.val hout1
-  have hqnPos := hp1.qNext_pos
-  have hqnEq := hp1.qNext_eq
-  have hqnLe := hp1.qNext_le
-  dsimp only [lsagTypedSeedCtx] at hqnPos hqnEq hqnLe
-  obtain ⟨e1, hsel1, hring1, hfmt1, hc1, hePt1, hq1⟩ := F.lsag_fork_pt_of_run isLink M n m
-    ringSize Q_adv maxVerify Q_fork s ans1 j hadv hq hout1
-  obtain ⟨e2, _, _, _, hc2, hePt2, hq2⟩ := F.lsag_fork_pt_of_run isLink M n m
-    ringSize Q_adv maxVerify Q_fork s ans2 j hadv hq hout2
-  have hltTake : s.qNextGuess < j.val + 1 := by omega
-  have hptEq : e1.point = e2.point := by
-    rw [← List.getElem?_take_of_lt (l := _) hltTake, htake,
-      List.getElem?_take_of_lt (l := _) hltTake] at hq1
-    exact Option.some.inj (hq1.symm.trans hq2)
-  rw [hePt1, hePt2, lsagStepPt, lsagStepPt, lsagHashPointWord, lsagHashPointWord] at hptEq
-  have hinj := encWordLSAGHashQuery.injective hptEq
-  exact ⟨hsel1, hring1, hfmt1, hc1, hc2, congrArg WordLSAGHashQuery.ring hinj,
-    congrArg WordLSAGHashQuery.keyImage hinj,
-    Prod.ext (congrArg WordLSAGHashQuery.lhs hinj) (congrArg WordLSAGHashQuery.rhs hinj)⟩
 
 private theorem lsag_fork_witness_extract (isLink : Bool) {m ringSize Q_adv : ℕ}
     (s : LSAGTypedSeed F m ringSize Q_adv) {n maxVerify : ℕ}
@@ -485,6 +425,49 @@ private theorem lsag_fork_witness_extract (isLink : Bool) {m ringSize Q_adv : �
   exact ⟨i₀, F.smul_generator_injective s.desc (F.encode_injective s.desc
     (by dsimp only; rw [hskPk, hpkEnc', ← hi₀]))⟩
 
+private theorem forkProg_onTapes_spec_aux {m Q_fork : ℕ} {Seed Out : Type}
+    (progOf : Seed → OracleComp (fun _ : List Bool => BitString m) (Option ℕ × Out))
+    (s : Seed) (ans1 ans2 : Fin Q_fork → BitString m)
+    {j : Fin Q_fork} {idx1 idx2 : Option ℕ} {f1 f2 : Out} {q1 q2 : List (List Bool)}
+    (hon : Probability.Forking.onTapes
+      (OracleComp.forkingAlgorithm (fun _ : Fin m => false) Q_fork progOf)
+      s ans1 ans2 = some (j, ((idx1, f1), q1), ((idx2, f2), q2))) :
+    OracleComp.runWithAnswers (fun _ : Fin m => false) (progOf s) (List.ofFn ans1) =
+        ((some j.val, f1), q1) ∧
+      OracleComp.runWithAnswers (fun _ : Fin m => false) (progOf s)
+          (List.ofFn (Probability.Forking.splice j ans1 ans2)) =
+        ((some j.val, f2), q2) ∧
+      ans1 j ≠ ans2 j ∧ q1.take (j.val + 1) = q2.take (j.val + 1) := by
+  set rw1 := OracleComp.runWithAnswers (fun _ : Fin m => false) (progOf s) (List.ofFn ans1)
+  set rw2 := OracleComp.runWithAnswers (fun _ : Fin m => false) (progOf s)
+    (List.ofFn (Probability.Forking.splice j ans1 ans2))
+  dsimp only [Probability.Forking.onTapes, OracleComp.forkingAlgorithm] at hon
+  cases h1 : OracleComp.validIndex Q_fork rw1.2.length (OracleComp.forkNamedPosition rw1) with
+  | none =>
+    rw [show OracleComp.validIndex Q_fork _ _ = none from h1] at hon
+    cases hon
+  | some j1 =>
+    rw [show OracleComp.validIndex Q_fork _ _ = some j1 from h1] at hon
+    dsimp only at hon
+    split_ifs at hon with hcond
+    have hprod := Option.some.inj hon
+    have hj1 : j1 = j := congrArg Prod.fst hprod
+    subst hj1
+    have hout1 : rw1 = ((idx1, f1), q1) := congrArg (Prod.fst ∘ Prod.snd) hprod
+    have hout2 : rw2 = ((idx2, f2), q2) := congrArg (Prod.snd ∘ Prod.snd) hprod
+    have hidx1 : idx1 = some j1.val :=
+      (congrArg OracleComp.forkNamedPosition hout1).symm.trans (OracleComp.validIndex_eq_some h1).1
+    have hidx2 : idx2 = some j1.val :=
+      (congrArg OracleComp.forkNamedPosition hout2).symm.trans
+        (OracleComp.validIndex_eq_some hcond.1).1
+    have htake : rw1.2.take (j1.val + 1) = rw2.2.take (j1.val + 1) :=
+      OracleComp.take_runWithAnswers _ (progOf s) (by
+        rw [Probability.Forking.ofFn_splice,
+          List.take_append_of_le_length (by simp [Nat.le_of_lt j1.isLt]),
+          List.take_take, Nat.min_self])
+    rw [hout1, hout2] at htake
+    exact ⟨hidx1 ▸ hout1, hidx2 ▸ hout2, hcond.2, htake⟩
+
 /-- Unpack `Probability.Forking.onTapes` for `lsagTypedForkProg` into exact `runWithAnswers`
 outputs, differing challenge answers at `j`, and agreement of the first `j + 1` queries. -/
 theorem lsagForkProg_onTapes_spec (isLink : Bool) (M : LSAGReplayMachine)
@@ -501,44 +484,8 @@ theorem lsagForkProg_onTapes_spec (isLink : Bool) (M : LSAGReplayMachine)
       OracleComp.runWithAnswers (fun _ : Fin m => false) prog
           (List.ofFn (Probability.Forking.splice j ans1 ans2)) =
         ((some j.val, f2), q2) ∧
-      ans1 j ≠ ans2 j ∧ q1.take (j.val + 1) = q2.take (j.val + 1) := by
-  intro prog
-  set rw1 := OracleComp.runWithAnswers (fun _ : Fin m => false) prog (List.ofFn ans1)
-  set rw2 := OracleComp.runWithAnswers (fun _ : Fin m => false) prog
-    (List.ofFn (Probability.Forking.splice j ans1 ans2))
-  dsimp only [Probability.Forking.onTapes, OracleComp.forkingAlgorithm] at hon
-  cases h1 : OracleComp.validIndex Q_fork rw1.2.length (OracleComp.forkNamedPosition rw1) with
-  | none =>
-    dsimp only [rw1, prog] at h1
-    rw [h1] at hon
-    simp at hon
-  | some j1 =>
-    dsimp only [rw1, prog] at h1
-    rw [h1] at hon
-    dsimp only at hon
-    split_ifs at hon with hcond
-    rcases Option.some.inj hon with hprod
-    have hj1 : j1 = j := congrArg Prod.fst hprod
-    subst hj1
-    have hout1 : rw1 = ((idx1, f1), q1) := congrArg (Prod.fst ∘ Prod.snd) hprod
-    have hout2 : rw2 = ((idx2, f2), q2) := congrArg (Prod.snd ∘ Prod.snd) hprod
-    have hidx1 : idx1 = some j1.val := by
-      have h : OracleComp.forkNamedPosition rw1 = some j1.val :=
-        (OracleComp.validIndex_eq_some h1).1
-      rw [hout1] at h
-      exact h
-    have hidx2 : idx2 = some j1.val := by
-      have h : OracleComp.forkNamedPosition rw2 = some j1.val :=
-        (OracleComp.validIndex_eq_some hcond.1).1
-      rw [hout2] at h
-      exact h
-    have htake : rw1.2.take (j1.val + 1) = rw2.2.take (j1.val + 1) := by
-      refine OracleComp.take_runWithAnswers _ prog ?_
-      rw [Probability.Forking.ofFn_splice,
-        List.take_append_of_le_length (by simp [Nat.le_of_lt j1.isLt]),
-        List.take_take, Nat.min_self]
-    rw [hout1, hout2] at htake
-    exact ⟨hidx1 ▸ hout1, hidx2 ▸ hout2, hcond.2, htake⟩
+      ans1 j ≠ ans2 j ∧ q1.take (j.val + 1) = q2.take (j.val + 1) :=
+  forkProg_onTapes_spec_aux (F.lsagTypedForkProg isLink M n m ringSize Q_adv Q_adv) s ans1 ans2 hon
 
 /-- Pointwise `onTapes` discrete-logarithm extraction for a fixed seed `s`. -/
 theorem lsag_extractNat_of_onTapes (isLink : Bool) (M : LSAGReplayMachine)
@@ -557,18 +504,21 @@ theorem lsag_extractNat_of_onTapes (isLink : Bool) (M : LSAGReplayMachine)
   obtain ⟨hrw1, hrw2, hne, htakeQ⟩ :=
     F.lsagForkProg_onTapes_spec isLink M n m ringSize Q_adv Q_fork s ans1 ans2 hon
   have hne' : ans1 j ≠ ans2' j := by simpa [ans2', Probability.Forking.splice] using hne
-  have hp1d := (F.lsagTypedForkProg_runWithAnswers isLink M n m ringSize Q_adv Q_adv Q_fork
-    s ans1 hadv hq).1 j.val (by rw [hrw1])
-  have hp2d := (F.lsagTypedForkProg_runWithAnswers isLink M n m ringSize Q_adv Q_adv Q_fork
-    s ans2' hadv hq).1 j.val (by rw [hrw2])
-  obtain ⟨hsel1, hringPos1, hfmt, hc1, hc2, hringEq, hkiEq, hcommitEq⟩ :=
-    F.lsag_fork_pt_eq_of_take isLink M n m ringSize Q_adv Q_adv Q_fork s ans1 ans2' j
-      hadv hq (by rw [hrw1]) (by rw [hrw2]) (by simpa only [ans2', hrw1, hrw2] using htakeQ)
-  have hout1 := hp1d.out_eq
-  have hout2 := hp2d.out_eq
-  rw [hrw1] at hout1
-  rw [hrw2] at hout2
-  dsimp only at hout1 hout2
+  obtain ⟨e1, hsel1, hringPos1, hfmt, hePt1, hq1, hltTake, hout1⟩ :=
+    F.lsag_fork_pt_of_run isLink M n m ringSize Q_adv Q_adv Q_fork s ans1 j hadv hq hrw1
+  obtain ⟨e2, _, _, _, hePt2, hq2, _, hout2⟩ :=
+    F.lsag_fork_pt_of_run isLink M n m ringSize Q_adv Q_adv Q_fork s ans2' j hadv hq hrw2
+  have hptEq : e1.point = e2.point := by
+    rw [← List.getElem?_take_of_lt (l := q1) hltTake, htakeQ,
+      List.getElem?_take_of_lt (l := q2) hltTake] at hq1
+    exact Option.some.inj (hq1.symm.trans hq2)
+  rw [hePt1, hePt2, lsagStepPt, lsagStepPt, lsagHashPointWord, lsagHashPointWord] at hptEq
+  have hinj := encWordLSAGHashQuery.injective hptEq
+  have hringEq := congrArg WordLSAGHashQuery.ring hinj
+  have hkiEq := congrArg WordLSAGHashQuery.keyImage hinj
+  have hcommitEq := Prod.ext (congrArg WordLSAGHashQuery.lhs hinj)
+    (congrArg WordLSAGHashQuery.rhs hinj)
+  dsimp only at hringEq hkiEq
   set ctx := F.lsagTypedSeedCtx n Q_adv s
   set det1 := F.lsagSeedDetRun M n Q_adv s ans1
   set det2 := F.lsagSeedDetRun M n Q_adv s ans2'
@@ -591,10 +541,8 @@ theorem lsag_extractNat_of_onTapes (isLink : Bool) (M : LSAGReplayMachine)
   refine ⟨i₀, ?_⟩
   rw [hout1, hout2]
   dsimp only [lsagForkOutput]
-  rw [hp1d.kStar_eq, hp2d.kStar_eq, show ctx.kStarGuess = s.kStarGuess from rfl]
-  dsimp only [fg1, fg2] at hc1 hc2 hringEq hi₀Eq ⊢
-  rw [hc1, hc2, hringEq]
-  rw [hringEq] at hi₀Eq
+  dsimp only [fg1, fg2] at hringEq hi₀Eq ⊢
+  rw [hringEq] at hi₀Eq ⊢
   split_ifs with hif
   · rw [_root_.Turing.MultiTapeTM.ofBits_bits]
     exact hi₀Eq

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.IdealSignCache
-public import CslibFrontier.Languages.Probabilistic.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.IdealSign
 import CslibFrontier.Tactic.GameHop
 
