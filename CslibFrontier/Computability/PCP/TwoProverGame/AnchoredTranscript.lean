@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditioning
 public import CslibFrontier.Computability.PCP.TwoProverGame.PlayerSwap
 import CslibFrontier.Probability.Conditioning.Map
 import CslibFrontier.Probability.PMF.Filter
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Product.Resample
 
 /-!
@@ -84,8 +83,7 @@ omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
 theorem preimage_winsOnRest (j : Free) :
     restTranscript C j ⁻¹' winsOnRest G α C j = winsOnChecked (A := A) (B := B) G α C := by
   ext ⟨⟨t, v⟩, u⟩
-  simp only [Set.mem_preimage, restTranscript, winsOnRest, winsOnChecked,
-    Set.mem_ofPred_eq, Shared.ofRevealed.eq_1]
+  rfl
 
 /-- Given the selected question pair, draw every other trial and form the remaining
 transcript. The erased message slot can be filled with any value. -/
@@ -101,26 +99,13 @@ private theorem map_rest_complete_update (S : RepeatedStrategy) (j : Free)
     (completeTranscript C S checked (Function.update u j (m, q))).map (restTranscript C j) =
       (completeTranscript C S checked (Function.update u j (Sum.inl none, q))).map
         (restTranscript C j) := by
-  have hq : Prod.snd ∘ Function.update u j (m, q) =
-      Prod.snd ∘ Function.update u j (Sum.inl none, q) := by
-    funext i
-    by_cases h : i = j <;> simp [h, Function.update_of_ne]
   simp only [completeTranscript, PMF.map_comp, Function.comp_def, restTranscript,
-    Shared.ofRevealed.eq_1]
-  have hcombine : (Revealed.mk checked (Prod.fst ∘ Function.update u j (m, q))).combine
-      (Prod.snd ∘ Function.update u j (m, q)) =
-      (Revealed.mk checked (Prod.fst ∘ Function.update u j (Sum.inl none, q))).combine
-        (Prod.snd ∘ Function.update u j (Sum.inl none, q)) := by
-    rw [hq]
-    unfold Revealed.combine
-    rfl
-  simp only [Function.comp_def] at hcombine
-  rw [hcombine]
+    Shared.ofRevealed.eq_1, Revealed.combine]
   congr 1
-  funext v
-  congr 1
-  funext i
-  simp [Function.update_of_ne i.property]
+  · exact funext fun v => congrArg (Shared.mk checked · v)
+      (funext fun i => by simp only [Function.update_of_ne i.property])
+  · exact congrArg (checkedAnswerLaw C S) (congrArg _ (congrArg (checked, ·)
+      (funext fun i => by by_cases h : i = j <;> simp [h])))
 
 /-- The joint law of the selected trial and remaining transcript samples the latter from
 a kernel depending only on the selected question pair. -/
@@ -128,45 +113,31 @@ theorem map_trial_restTranscriptLaw (S : RepeatedStrategy) (j : Free) :
     (transcriptLaw G α C S).map (fun r => (freeTrials C r j, restTranscript C j r)) =
       (law G.questions α).bind fun trial =>
         (restKernel G α C S j trial.2).map (trial, ·) := by
-  let p : Free → PMF Trial := fun _ => law G.questions α
-  let checkedLaw := pi fun _ : C => (G.anchored α).questions
-  let read (t : C → PairQ) (u : Free → Trial) := (completeTranscript C S t u).map
-    (restTranscript C j)
   have hread (t : C → PairQ) (u : Free → Trial) :
-      (completeTranscript C S t u).map
-        (fun r => (freeTrials C r j, restTranscript C j r)) =
-        (read t u).map (u j, ·) := by
-    simp only [completeTranscript, read, PMF.map_comp, Function.comp_def, freeTrials]
-  calc
-    _ = checkedLaw.bind (fun t => (pi p).bind fun u => (read t u).map (u j, ·)) := by
-      simp only [transcriptLaw_eq_complete, checkedLaw, PMF.map_bind, p, hread]
-    _ = checkedLaw.bind (fun t => (p j).bind fun trial =>
-        (pi (Function.update p j (PMF.pure trial))).bind fun u => (read t u).map (trial, ·)) := by
-      congr 1 with t : 1
-      exact (bind_pi_update p j fun trial u => (read t u).map (trial, ·)).symm
-    _ = (p j).bind (fun trial => checkedLaw.bind fun t =>
-        (pi (Function.update p j (PMF.pure trial))).bind fun u => (read t u).map (trial, ·)) :=
-      PMF.bind_comm _ _ _
-    _ = _ := by
-      simp only [restKernel, PMF.map_bind]
-      congr 1 with trial : 1
-      congr 1 with t : 1
-      rw [pi_update_pure, PMF.bind_map]
-      congr 1 with u : 1
-      rcases trial with ⟨m, q⟩
-      simp only [Function.comp_def, read]
-      rw [map_rest_complete_update C S j t u m q]
+      (completeTranscript C S t u).map (fun r => (freeTrials C r j, restTranscript C j r)) =
+        ((completeTranscript C S t u).map (restTranscript C j)).map (u j, ·) := by
+    simp only [completeTranscript, PMF.map_comp, Function.comp_def, freeTrials]
+  simp only [transcriptLaw_eq_complete, PMF.map_bind, hread]
+  refine (congrArg _ (funext fun t =>
+    (bind_pi_update (fun _ : Free => law G.questions α) j
+      (fun trial u => ((completeTranscript C S t u).map (restTranscript C j)).map
+        (trial, ·))).symm)).trans ?_
+  rw [PMF.bind_comm]
+  simp only [restKernel, PMF.map_bind]
+  congr 1 with ⟨m, q⟩ : 1
+  congr 1 with t : 1
+  rw [pi_update_pure, PMF.bind_map]
+  congr 1 with u : 1
+  exact congrArg (PMF.map ((m, q), ·)) (map_rest_complete_update C S j t u m q)
 
 /-- The selected question pair followed by its remaining transcript kernel. -/
 theorem map_pair_restTranscriptLaw (S : RepeatedStrategy) (j : Free) :
     (transcriptLaw G α C S).map (fun r => ((freeTrials C r j).2, restTranscript C j r)) =
       ((law G.questions α).map Prod.snd).bind fun q =>
         (restKernel G α C S j q).map (q, ·) := by
-  let drop : Trial × Rest j → PairQ × Rest j := Prod.map Prod.snd id
-  have h := congrArg (PMF.map drop) (map_trial_restTranscriptLaw G α C S j)
-  simp only [PMF.map_bind, PMF.map_comp, PMF.bind_map, Function.comp_def, drop,
-    Prod.map_apply, id_eq] at h ⊢
-  exact h
+  simpa only [PMF.map_bind, PMF.map_comp, PMF.bind_map, Function.comp_def,
+    Prod.map_apply, id_eq] using
+      congrArg (PMF.map (Prod.map Prod.snd id)) (map_trial_restTranscriptLaw G α C S j)
 
 /-- The checked questions and the noisy messages other than the selected one. -/
 structure RestQuestions (X Y : Type*) {n : ℕ} (C : Finset (Fin n)) (j : {i : Fin n // i ∉ C}) where
@@ -198,8 +169,7 @@ theorem omitMessage_restoreCheckedTranscript (j : Free) (r : Rest j) (msg : Opti
     omitMessage C j (restoreCheckedTranscript C j r msg).1 = restQuestions C j r := by
   unfold omitMessage restoreCheckedTranscript restQuestions
   congr 1
-  funext i
-  exact dite_eq_right i.property
+  exact funext fun i => dite_eq_right i.property
 
 omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
 /-- Restoration records the supplied message at the selected coordinate. -/
@@ -212,10 +182,8 @@ omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
 theorem restQuestions_answers_injective (j : Free) :
     Function.Injective (fun r : Rest j => (restQuestions C j r, r.answers)) := by
   rintro ⟨qs, hs, a⟩ ⟨qs', hs', a'⟩ h
-  obtain ⟨hsave, hanswer⟩ := Prod.mk.inj h
-  change RestQuestions.mk qs hs = RestQuestions.mk qs' hs' at hsave
-  cases hanswer
-  cases hsave
+  unfold restQuestions at h
+  cases h
   rfl
 
 /-- Restore the unused message with a dummy value so that the full questions can be recombined. -/
@@ -245,17 +213,11 @@ to replacing just that coordinate in the product of conditional question laws. -
 theorem questionsGivenRest_omit (j : Free) (t : Info) (q : PairQ) :
     questionsGivenRest G α C j (omitMessage C j t) q =
       (pi (Function.update (fun i => pairGiven G α C i t) j (PMF.pure q))).map t.combine := by
-  have hk : Function.update (fun i => pairGiven G α C i (restoreMessage C j (omitMessage C j t)))
-      j (PMF.pure q) = Function.update (fun i => pairGiven G α C i t) j (PMF.pure q) := by
-    funext i
-    by_cases hi : i = j
-    · subst i
-      simp only [Function.update_self]
-    · simp only [Function.update_of_ne hi, pairGiven, restoreMessage, omitMessage, dite_eq_right hi]
-  unfold questionsGivenRest
-  dsimp only
-  rw [hk]
-  congr 1
+  refine congrArg (PMF.map t.combine) (congrArg pi (funext fun i => ?_))
+  by_cases hi : i = j
+  · subst i
+    simp only [Function.update_self]
+  · simp only [Function.update_of_ne hi, pairGiven, restoreMessage, omitMessage, dite_eq_right hi]
 
 omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
 private theorem pairGiven_swap (i : Free) (t : Info) :
@@ -283,13 +245,10 @@ theorem map_pi_combine {U : Type*} [Finite U] [Finite PairQ] (f : PairQ → U)
     (t : Info) (p : Free → PMF PairQ) :
     ((pi p).map t.combine).map (fun q => f ∘ q) =
       (pi fun i => (p i).map f).map (appendQuestions C (f ∘ t.questions)) := by
-  have h : (fun q => f ∘ q) ∘ t.combine =
-      appendQuestions C (f ∘ t.questions) ∘ (fun q : Free → PairQ => f ∘ q) :=
-    funext (project_combine C f t)
-  rw [PMF.map_comp, h, ← PMF.map_comp]
-  have hp := pi_map p (fun _ => f)
-  change _ = (pi p).map (fun q => f ∘ q) at hp
-  rw [← hp]
+  rw [PMF.map_comp, show (fun q => f ∘ q) ∘ t.combine =
+      appendQuestions C (f ∘ t.questions) ∘ (fun q : Free → PairQ => f ∘ q) from
+    funext (project_combine C f t), ← PMF.map_comp]
+  exact congrArg (PMF.map _) (pi_map p (fun _ => f)).symm
 
 omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
 /-- Projection also commutes with setting the selected coordinate to a fixed question. -/
@@ -299,11 +258,9 @@ theorem map_pi_update_combine {U : Type*} [Finite U] [Finite PairQ] (f : PairQ �
       (pi (Function.update (fun i => (p i).map f) j (PMF.pure (f z)))).map
         (appendQuestions C (f ∘ t.questions)) := by
   rw [map_pi_combine]
-  have hu : (fun i => (Function.update p j (PMF.pure z) i).map f) =
-      Function.update (fun i => (p i).map f) j (PMF.pure (f z)) := by
-    funext i
-    rw [Function.apply_update (fun _ => PMF.map f), PMF.pure_map]
-  rw [hu]
+  congr 2
+  funext i
+  rw [Function.apply_update (fun _ => PMF.map f), PMF.pure_map]
 
 omit [Fintype A] [Fintype B] in
 /-- Completing a remaining transcript commutes with exchanging the players. -/
@@ -320,7 +277,6 @@ omit [Fintype A] [Fintype B] in
 theorem mem_support_halves_of_mem_support_restQuestionsLaw (j : Free) (t : Saved j)
     (ht : t ∈ (restQuestionsLaw G α C j).support) (i : {i : Free // i ≠ j}) :
     t.halves i ∈ ((law G.questions α).map Prod.fst).support := by
-  unfold restQuestionsLaw at ht
   obtain ⟨full, hfull, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
   simp only [infoLaw, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hfull
   obtain ⟨_, -, halves, hhalves, rfl⟩ := hfull
@@ -338,40 +294,23 @@ theorem map_restKernel_eq_bind (S : RepeatedStrategy) (j : Free) (q : PairQ) :
       ((completeTranscript C S checked (Function.update u j (Sum.inl none, q))).map
         (restTranscript C j)).map (fun r => (restQuestions C j r, r.answers)) =
           finish ⟨checked, Prod.fst ∘ u⟩ (Prod.snd ∘ u) := by
-    have hq : Prod.snd ∘ Function.update u j (Sum.inl none, q) =
-        Function.update (Prod.snd ∘ u) j q := by
-      funext i
-      by_cases hi : i = j <;> simp [hi, Function.update_of_ne]
-    have hcombine :
-        (Revealed.mk checked (Prod.fst ∘ Function.update u j (Sum.inl none, q))).combine
-          (Prod.snd ∘ Function.update u j (Sum.inl none, q)) =
-        (Revealed.mk checked (Prod.fst ∘ u)).combine (Function.update (Prod.snd ∘ u) j q) := by
-      rw [hq]
-      rfl
     simp only [completeTranscript, PMF.map_comp, Function.comp_def, restTranscript,
-      Shared.ofRevealed.eq_1, restQuestions, finish, omitMessage] at hcombine ⊢
-    rw [hcombine]
-    congr 1 with v : 1
-    congr 2 with i : 1
-    simp only [Function.update_of_ne i.property]
-  calc
-    _ = (pi fun _ : C => (G.anchored α).questions).bind (fun checked =>
-        (pi fun _ : Free => law G.questions α).bind fun u =>
-          finish ⟨checked, Prod.fst ∘ u⟩ (Prod.snd ∘ u)) := by
-      simp only [restKernel, PMF.map_bind, hread]
-    _ = (infoLaw G α C).bind (fun t => (pi fun i => pairGiven G α C i t).bind (finish t)) := by
-      simp only [infoLaw, PMF.bind_bind, PMF.bind_map, Function.comp_def]
-      congr 1 with checked : 1
-      have h := congrArg (fun p : PMF ((Free → Option X ⊕ Option Y) × (Free → PairQ)) =>
-        p.bind fun (m, u) => finish ⟨checked, m⟩ u)
-        (pi_joint_eq_bind_conditionalSnd (fun _ : Free => law G.questions α))
-      simpa only [PMF.bind_map, PMF.bind_bind, Function.comp_def, pairGiven] using h
-    _ = _ := by
-      simp only [restQuestionsLaw, PMF.bind_map, Function.comp_def]
-      congr 1 with t : 1
-      rw [answersGivenRest, questionsGivenRest_omit, pi_update_pure, PMF.bind_map, PMF.bind_map,
-        PMF.map_bind]
-      rfl
+      Shared.ofRevealed.eq_1, restQuestions, finish, omitMessage, Revealed.combine]
+    congr 1
+    · exact funext fun v => congrArg (·, v) (congrArg (RestQuestions.mk checked)
+        (funext fun i => by simp only [Function.update_of_ne i.property]))
+    · exact congrArg (checkedAnswerLaw C S) (congrArg _ (congrArg (checked, ·)
+        (funext fun i => by by_cases hi : i = j <;> simp [hi])))
+  simp only [restKernel, restQuestionsLaw, infoLaw, PMF.map_bind, PMF.bind_bind, PMF.bind_map,
+    Function.comp_def, hread]
+  congr 1 with checked : 1
+  have h := congrArg (PMF.bind · fun (m, u) => finish ⟨checked, m⟩ u)
+    (pi_joint_eq_bind_conditionalSnd (fun _ : Free => law G.questions α))
+  simp only [PMF.bind_map, PMF.bind_bind, Function.comp_def] at h
+  refine h.trans (congrArg _ (funext fun m => ?_))
+  rw [answersGivenRest, questionsGivenRest_omit, pi_update_pure, PMF.bind_map, PMF.bind_map,
+    PMF.map_bind]
+  rfl
 
 private theorem conditionalSnd_filter_forget {U V R : Type*} (prior : PMF U)
     (forget : U → V) (K : V → PMF R) (E : Set R)
@@ -381,53 +320,32 @@ private theorem conditionalSnd_filter_forget {U V R : Type*} (prior : PMF U)
     let F := J.filter (Prod.snd ⁻¹' E) hE
     x ∈ (F.map Prod.fst).support →
       conditionalSnd F x = conditionalSnd (F.map (Prod.map forget id)) (forget x) := by
-  dsimp only
-  let J := prior.bind fun y => (K (forget y)).map (y, ·)
-  let drop : U × R → V × R := Prod.map forget id
+  intro J F hx
   let J' := (prior.map forget).bind fun y => (K y).map (y, ·)
-  let S₀ : Set (U × R) := Prod.snd ⁻¹' E
-  let S₁ : Set (V × R) := Prod.snd ⁻¹' E
-  have hJ : J.map drop = J' := by
-    simp only [J, J', drop, PMF.map_bind, PMF.map_comp, PMF.bind_map, Function.comp_def,
+  have hJ : J.map (Prod.map forget id) = J' := by
+    simp only [J, J', PMF.map_bind, PMF.map_comp, PMF.bind_map, Function.comp_def,
       Prod.map_apply, id_eq]
-  have hE' : ∃ z ∈ S₁, z ∈ J'.support := by
-    obtain ⟨z, hz, hs⟩ := hE
-    exact ⟨drop z, hz, hJ ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨z, hs, rfl⟩⟩
-  let F := J.filter S₀ hE
-  let F' := J'.filter S₁ hE'
-  change x ∈ (F.map Prod.fst).support → conditionalSnd F x =
-    conditionalSnd (F.map drop) (forget x)
-  have hF : F.map drop = F' := by
-    have hs : ∃ z ∈ S₁, z ∈ (J.map drop).support := hJ.symm ▸ hE'
-    calc
-      _ = (J.map drop).filter S₁ hs := (filter_map J drop S₁ hs hE).symm
-      _ = _ := by unfold F'; congr
-  intro hx
-  rw [hF]
+  have hE' : ∃ z ∈ Prod.snd ⁻¹' E, z ∈ J'.support :=
+    let ⟨z, hz, hs⟩ := hE
+    ⟨Prod.map forget id z, hz, hJ ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨z, hs, rfl⟩⟩
+  rw [show F.map (Prod.map forget id) = J'.filter (Prod.snd ⁻¹' E) hE' from
+    (filter_map J (Prod.map forget id) (Prod.snd ⁻¹' E) (hJ ▸ hE') hE).symm.trans (by congr 1)]
   have hp : (prior.map forget) (forget x) ≠ 0 := by
     obtain ⟨⟨y, r⟩, hyr, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
-    rw [PMF.support_filter] at hyr
-    have hmass := (PMF.mem_support_iff _ _).mp hyr.2
-    dsimp only [J] at hmass
+    have hmass := (PMF.mem_support_iff _ _).mp (PMF.support_filter .. ▸ hyr).2
     rw [bind_map_prodMk_apply] at hmass
     exact ne_of_gt ((pos_iff_ne_zero.mpr (left_ne_zero_of_mul hmass)).trans_le
       (le_map_apply prior forget y))
-  apply conditionalSnd_eq_of_scaled_slices F F' x (forget x)
+  apply conditionalSnd_eq_of_scaled_slices F _ x (forget x)
     ((prior.map forget) (forget x)) (prior x) hx hp (PMF.apply_ne_top _ _)
   intro r
-  have hmass : J'.toOuterMeasure S₁ = J.toOuterMeasure S₀ := by
-    rw [← hJ, PMF.toOuterMeasure_map_apply]
-    rfl
-  dsimp only [F, F']
-  rw [PMF.filter_apply, PMF.filter_apply, ← PMF.toOuterMeasure_apply,
-    ← PMF.toOuterMeasure_apply, hmass]
+  rw [show F (x, r) = _ from PMF.filter_apply .., PMF.filter_apply, ← PMF.toOuterMeasure_apply,
+    ← PMF.toOuterMeasure_apply, show J'.toOuterMeasure (Prod.snd ⁻¹' E) =
+      J.toOuterMeasure (Prod.snd ⁻¹' E) from hJ ▸ PMF.toOuterMeasure_map_apply ..]
   by_cases hr : r ∈ E
-  · rw [Set.indicator_of_mem (show (x, r) ∈ S₀ from hr),
-      Set.indicator_of_mem (show (forget x, r) ∈ S₁ from hr)]
-    dsimp only [J, J']
-    rw [bind_map_prodMk_apply, bind_map_prodMk_apply]
+  · simp only [Set.indicator_of_mem, hr, Set.mem_preimage, J, J', bind_map_prodMk_apply]
     ac_rfl
-  · simp [S₀, S₁, Set.indicator_of_notMem, hr]
+  · simp [Set.indicator_of_notMem, hr]
 
 /-- After conditioning on the checked wins, the remaining transcript given the selected pair
 and its noisy message has the same law as when given the pair alone. -/
@@ -438,32 +356,29 @@ theorem conditionalSnd_restTranscript_given_wins (S : RepeatedStrategy) (j : Fre
     trial ∈ (J.map Prod.fst).support →
       conditionalSnd J trial =
         conditionalSnd (Q.map fun r => ((freeTrials C r j).2, restTranscript C j r)) trial.2 := by
-  let P := transcriptLaw G α C S
-  let E : Set (Trial × Rest j) := Prod.snd ⁻¹' winsOnRest G α C j
   let observe : Transcript → Trial × Rest j := fun r => (freeTrials C r j, restTranscript C j r)
-  let K : PairQ → PMF (Rest j) := restKernel G α C S j
-  have hpre : observe ⁻¹' E = winsOnChecked G α C := preimage_winsOnRest G α C j
-  have hW' : ∃ r ∈ observe ⁻¹' E, r ∈ P.support := hpre.symm ▸ hW
-  have hE : ∃ z ∈ E, z ∈ (P.map observe).support := by
-    obtain ⟨r, hr, hs⟩ := hW'
-    exact ⟨observe r, hr, (PMF.mem_support_map_iff _ _ _).mpr ⟨r, hs, rfl⟩⟩
-  have hJ : P.map observe = (law G.questions α).bind (fun x => (K x.2).map (x, ·)) :=
-    map_trial_restTranscriptLaw G α C S j
-  have hE' : ∃ z ∈ E, z ∈ ((law G.questions α).bind
-      (fun x => (K x.2).map (x, ·))).support := hJ ▸ hE
-  have hF : (P.filter (winsOnChecked G α C) hW).map observe =
-      ((law G.questions α).bind (fun x => (K x.2).map (x, ·))).filter E hE' := by
-    calc
-      _ = (P.filter (observe ⁻¹' E) hW').map observe := by congr
-      _ = (P.map observe).filter E hE := (filter_map P observe E hE hW').symm
-      _ = _ := by congr
-  have hdrop : (P.filter (winsOnChecked G α C) hW).map
-      (fun r => ((freeTrials C r j).2, restTranscript C j r)) =
-        ((P.filter (winsOnChecked G α C) hW).map observe).map (Prod.map Prod.snd id) :=
-    by simp only [PMF.map_comp, observe, Function.comp_def, Prod.map_apply, id_eq]
+  have hpre : observe ⁻¹' (Prod.snd ⁻¹' winsOnRest G α C j) = winsOnChecked G α C :=
+    preimage_winsOnRest G α C j
+  have hE : ∃ z ∈ Prod.snd ⁻¹' winsOnRest G α C j,
+      z ∈ ((transcriptLaw G α C S).map observe).support :=
+    let ⟨r, hr, hs⟩ := hW
+    ⟨observe r, Set.mem_preimage.mp (hpre.symm ▸ hr),
+      (PMF.mem_support_map_iff _ _ _).mpr ⟨r, hs, rfl⟩⟩
+  have hF : ((transcriptLaw G α C S).filter (winsOnChecked G α C) hW).map observe =
+      ((law G.questions α).bind fun x => (restKernel G α C S j x.2).map (x, ·)).filter
+        (Prod.snd ⁻¹' winsOnRest G α C j) (map_trial_restTranscriptLaw G α C S j ▸ hE) := by
+    rw [show ((transcriptLaw G α C S).filter (winsOnChecked G α C) hW).map observe =
+      ((transcriptLaw G α C S).filter _ (hpre ▸ hW)).map observe by congr,
+      ← filter_map (transcriptLaw G α C S) observe _ hE (hpre ▸ hW)]
+    congr 1
+    exact map_trial_restTranscriptLaw G α C S j
   dsimp only
-  change trial ∈ (((P.filter (winsOnChecked G α C) hW).map observe).map Prod.fst).support → _
-  rw [hdrop, hF]
-  exact conditionalSnd_filter_forget (law G.questions α) Prod.snd K (winsOnRest G α C j) hE' trial
+  rw [show ((transcriptLaw G α C S).filter (winsOnChecked G α C) hW).map
+      (fun r => ((freeTrials C r j).2, restTranscript C j r)) =
+      (((transcriptLaw G α C S).filter (winsOnChecked G α C) hW).map observe).map
+        (Prod.map Prod.snd id) by
+      simp only [PMF.map_comp, observe, Function.comp_def, Prod.map_apply, id_eq], hF]
+  exact conditionalSnd_filter_forget (law G.questions α) Prod.snd (restKernel G α C S j)
+    (winsOnRest G α C j) (map_trial_restTranscriptLaw G α C S j ▸ hE) trial
 
 end Cslib.PCP.AnchoredDependency

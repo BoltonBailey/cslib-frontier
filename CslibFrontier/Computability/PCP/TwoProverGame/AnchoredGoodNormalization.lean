@@ -96,81 +96,55 @@ theorem exists_good_normalization_coordinates [NeZero m]
   classical
   intro p
   let w := (α : ℝ) ^ 2 / 2
-  let ε₁ := Real.sqrt (m * Real.log (1 / p) / 2)
-  let ε₂ := Real.sqrt (m * Real.log (Fintype.card (C → A × B) / p) / 2)
-  let budget := p * ((2 * w + 1 / 2) * ε₁ + 2 * ((1 + w) * (2 * ε₁ + ε₂)))
-  let deviation (i : Fin m) := |p - anchorWinProbability G α C S (e i)|
-  let ordinary (i : Fin m) := restNormalizationRatioLoss G α C S (e i)
-  let noisy (i : Fin m) := leftNoisyNormalizationRatioLoss G α C S (e i)
-  let f (i : Fin m) := w * (α : ℝ) * (η * deviation i + ordinary i + noisy i)
-  let threshold := w * (α : ℝ) * η * (p / 2)
-  let good := univ.filter fun i => f i ≤ threshold
+  let f (i : Fin m) := w * (α : ℝ) *
+    (η * |p - anchorWinProbability G α C S (e i)| +
+      restNormalizationRatioLoss G α C S (e i) + leftNoisyNormalizationRatioLoss G α C S (e i))
+  let good := univ.filter fun i => f i ≤ w * (α : ℝ) * η * (p / 2)
   have hcard : Fintype.card Free = m := (Fintype.card_congr e.symm).trans (Fintype.card_fin m)
   have hp : 0 < p := (toOuterMeasure_toReal_pos_iff _ _).mpr hs
-  have hw : 0 < w := by dsimp only [w]; positivity
-  have hwa := mul_pos hw hα
-  have hor (i : Fin m) : 0 ≤ ordinary i :=
-    weightedAnchorRestScore_nonneg G α C S (e i) _ (fun _ _ => sq_nonneg _)
-  have hno (i : Fin m) : 0 ≤ noisy i := by
-    unfold noisy leftNoisyNormalizationRatioLoss
-    apply weightedAnchorRestScore_nonneg
-    rintro ⟨x, y⟩ r
-    exact sq_nonneg _
-  have hdev : (α : ℝ) ^ 2 * ∑ i, deviation i ≤ p * ε₁ := by
-    have h := sum_abs_anchorWinProbability_sub_le G α C S hs
-    dsimp only at h
-    rw [hcard, ← e.sum_comp (fun j => |p - anchorWinProbability G α C S j|)] at h
-    exact h
-  have hOrd : w * ∑ i, ordinary i ≤ budget := by
-    have h := sum_restNormalizationRatioLoss_le G α C S hs
-    dsimp only at h
-    rw [hcard, ← e.sum_comp (restNormalizationRatioLoss G α C S)] at h
-    exact h
-  have hNoisy : w * ((α : ℝ) * ∑ i, noisy i) ≤ ((α : ℝ) + 1) * budget := by
-    have h := sum_leftNoisyNormalizationRatioLoss_le G α C S hs
-    dsimp only at h
-    rw [hcard, ← e.sum_comp (leftNoisyNormalizationRatioLoss G α C S)] at h
-    exact h
-  have htotal : ∑ i, f i ≤
-      (α : ℝ) * η * (p * ε₁ / 2) + (2 * (α : ℝ) + 1) * budget := by
-    unfold f
-    simp only [← mul_sum, sum_add_distrib]
-    have h₁ := mul_le_mul_of_nonneg_left hdev
-      (show 0 ≤ (α : ℝ) * η / 2 by positivity)
-    have h₂ := mul_le_mul_of_nonneg_left hOrd hα.le
-    dsimp only [w] at h₁ h₂ hNoisy ⊢
-    linarith only [h₁, h₂, hNoisy]
-  refine ⟨good, ?_, ?_⟩
-  · have ht : 0 < threshold := by dsimp only [threshold]; positivity
-    have h := uniform_compl_finset_le_of_sum good f ht
-      (fun i => mul_nonneg hwa.le
-        (add_nonneg (add_nonneg (mul_nonneg hη.le (abs_nonneg _)) (hor i)) (hno i)))
-      (fun i hi => by
-        have h : threshold < f i := by
-          simpa only [good, mem_filter, mem_univ, true_and, not_le] using hi
-        exact h.le)
-      htotal
-    simpa only [anchorNormalizationFailureBound, Fintype.card_fin] using h
-  · intro i hi
-    have h := (mem_filter.mp hi).2
-    have hh : η * deviation i + ordinary i + noisy i ≤ η * (p / 2) := by
-      apply le_of_mul_le_mul_left _ hwa
-      simpa only [f, threshold, mul_assoc] using h
-    have hdev' : deviation i ≤ p / 2 := by
-      apply le_of_mul_le_mul_left _ hη
-      linarith only [hh, hor i, hno i]
+  have hwa : 0 < w * (α : ℝ) := by positivity
+  have hor (i : Fin m) : 0 ≤ restNormalizationRatioLoss G α C S (e i) :=
+    weightedAnchorRestScore_nonneg G α C S (e i) _ fun _ _ => sq_nonneg _
+  have hno (i : Fin m) : 0 ≤ leftNoisyNormalizationRatioLoss G α C S (e i) :=
+    weightedAnchorRestScore_nonneg G α C S (e i) _ fun _ _ => sq_nonneg _
+  have hdev := sum_abs_anchorWinProbability_sub_le G α C S hs
+  have hOrd := sum_restNormalizationRatioLoss_le G α C S hs
+  have hNoisy := sum_leftNoisyNormalizationRatioLoss_le G α C S hs
+  dsimp only at hdev hOrd hNoisy
+  rw [hcard, ← e.sum_comp (fun j => |p - anchorWinProbability G α C S j|)] at hdev
+  rw [hcard, ← e.sum_comp (restNormalizationRatioLoss G α C S)] at hOrd
+  rw [hcard, ← e.sum_comp (leftNoisyNormalizationRatioLoss G α C S)] at hNoisy
+  refine ⟨good, ?_, fun i hi => ?_⟩
+  · simpa only [anchorNormalizationFailureBound, Fintype.card_fin] using
+      uniform_compl_finset_le_of_sum good f (by positivity)
+        (fun i => mul_nonneg hwa.le
+          (by nlinarith [hor i, hno i, abs_nonneg (p - anchorWinProbability G α C S (e i))]))
+        (fun i hi => le_of_lt
+          (by simpa only [good, mem_filter, mem_univ, true_and, not_le] using hi))
+        (by
+          simp only [f, ← mul_sum, sum_add_distrib]
+          dsimp only [w] at hOrd hNoisy ⊢
+          nlinarith [mul_le_mul_of_nonneg_left hdev (show 0 ≤ (α : ℝ) * η / 2 by positivity),
+            mul_le_mul_of_nonneg_left hOrd hα.le])
+  · have hh : η * |p - anchorWinProbability G α C S (e i)| +
+        restNormalizationRatioLoss G α C S (e i) + leftNoisyNormalizationRatioLoss G α C S (e i) ≤
+        η * (p / 2) :=
+      le_of_mul_le_mul_left (by simpa only [f, mul_assoc] using (mem_filter.mp hi).2) hwa
     have hlower : p / 2 ≤ anchorWinProbability G α C S (e i) := by
-      have h := (le_abs_self (p - anchorWinProbability G α C S (e i))).trans hdev'
-      linarith only [h]
-    have hpos := (half_pos hp).trans_le hlower
-    have hprod := mul_le_mul_of_nonneg_left hlower hη.le
-    refine ⟨hlower, hpos, (div_le_iff₀ hpos).mpr ?_, (div_le_iff₀ hpos).mpr ?_⟩
-    · change ordinary i ≤ η * anchorWinProbability G α C S (e i)
-      linarith only [hh, hprod, hno i, mul_nonneg hη.le (abs_nonneg
-        (p - anchorWinProbability G α C S (e i)))]
-    · change noisy i ≤ η * anchorWinProbability G α C S (e i)
-      linarith only [hh, hprod, hor i, mul_nonneg hη.le (abs_nonneg
-        (p - anchorWinProbability G α C S (e i)))]
+      nlinarith only [hh, hη, hor i, hno i, le_abs_self (p - anchorWinProbability G α C S (e i))]
+    have hpos : 0 < anchorWinProbability G α C S (e i) := by linarith only [hp, hlower]
+    refine ⟨hlower, hpos, (div_le_iff₀ hpos).mpr ?_, (div_le_iff₀ hpos).mpr ?_⟩ <;>
+      nlinarith only [hh, hlower, hη, hor i, hno i,
+        abs_nonneg (p - anchorWinProbability G α C S (e i))]
+
+private theorem uniform_compl_inter_le [NeZero m] [DecidableEq (Fin m)]
+    (a b : Finset (Fin m)) {u v : ℝ}
+    (ha : ((uniformOfFintype (Fin m)).toOuterMeasure {i | i ∉ a}).toReal ≤ u)
+    (hb : ((uniformOfFintype (Fin m)).toOuterMeasure {i | i ∉ b}).toReal ≤ v) :
+    ((uniformOfFintype (Fin m)).toOuterMeasure {i | i ∉ a ∩ b}).toReal ≤ u + v :=
+  (toOuterMeasure_toReal_le_add (uniformOfFintype (Fin m)) (E := {i | i ∉ a ∩ b})
+    (s := {i | i ∉ a}) (t := {i | i ∉ b})
+    fun _ hi => not_and_or.mp fun h => hi (mem_inter.mpr h)).trans (add_le_add ha hb)
 
 /-- All three alignments and both conditional normalization ratios hold on the
 same set of unchecked coordinates. The failure bound adds the two estimates. -/
@@ -198,13 +172,8 @@ theorem exists_good_alignment_normalization_coordinates [NeZero m]
   obtain ⟨VA, VB, VAB, a, hVA, hVB, hVAB, ha, hA⟩ :=
     exists_good_alignment_coordinates C G α S e hs hα hτ
   obtain ⟨b, hb, hB⟩ := exists_good_normalization_coordinates C G α S e hs hα hη
-  refine ⟨VA, VB, VAB, a ∩ b, hVA, hVB, hVAB, ?_, ?_⟩
-  · exact (toOuterMeasure_toReal_le_add (uniformOfFintype (Fin m)) (E := {i | i ∉ a ∩ b})
-      (s := {i | i ∉ a}) (t := {i | i ∉ b})
-      fun i hi => not_and_or.mp fun h => hi (mem_inter.mpr h)).trans (add_le_add ha hb)
-  · intro i hi
-    obtain ⟨hia, hib⟩ := mem_inter.mp hi
-    exact ⟨hA i hia, hB i hib⟩
+  exact ⟨VA, VB, VAB, a ∩ b, hVA, hVB, hVAB, uniform_compl_inter_le a b ha hb,
+    fun i hi => ⟨hA i (mem_inter.mp hi).1, hB i (mem_inter.mp hi).2⟩⟩
 
 /-- Common good coordinates for the winning two-anchor law. Each alignment error
 increases by at most `2 * ξ` from the change of law, and both normalization bounds
@@ -233,38 +202,29 @@ theorem exists_good_conditioned_alignment_coordinates [NeZero m]
             (τ + 2 * ξ) := by
   classical
   intro p answers
-  let Q := (transcriptLaw G α C S).filter (winsOnChecked G α C) hs
-  let w := (α : ℝ) ^ 2 / 2
-  let d (j : Free) := dist (Q.map (restTranscript C j)) (restGivenPair C Q j (none, none))
+  let d (j : Free) := dist (((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
+    (restTranscript C j))
+    (restGivenPair C ((transcriptLaw G α C S).filter (winsOnChecked G α C) hs) j (none, none))
   let goodRest := univ.filter fun i => d (e i) ≤ ξ
   obtain ⟨VA, VB, VAB, good, hVA, hVB, hVAB, hgood, h⟩ :=
     exists_good_alignment_normalization_coordinates C G α S e hs hα hτ hη
-  have hw : 0 < w := by dsimp only [w]; positivity
-  have hcard : Fintype.card Free = m := (Fintype.card_congr e.symm).trans (Fintype.card_fin m)
   have hsum := sum_dist_anchorRest_marginal_le G α C S hs
   dsimp only at hsum
-  rw [hcard, ← e.sum_comp d, Finset.mul_sum] at hsum
-  have hrest := uniform_compl_finset_le_of_sum goodRest (fun i => w * d (e i))
-    (mul_pos hw hξ) (fun i => mul_nonneg hw.le dist_nonneg)
-    (fun i hi => by
-      have hlt : ξ < d (e i) := by
-        simpa only [goodRest, mem_filter, mem_univ, true_and, not_le] using hi
-      exact mul_le_mul_of_nonneg_left hlt.le hw.le)
-    hsum
+  rw [(Fintype.card_congr e.symm).trans (Fintype.card_fin m),
+    ← e.sum_comp d, Finset.mul_sum] at hsum
   refine ⟨VA, VB, VAB, good ∩ goodRest, hVA, hVB, hVAB,
-    (toOuterMeasure_toReal_le_add (uniformOfFintype (Fin m)) (E := {i | i ∉ good ∩ goodRest})
-      (s := {i | i ∉ good}) (t := {i | i ∉ goodRest})
-      fun i hi => not_and_or.mp fun h => hi (mem_inter.mpr h)).trans (add_le_add hgood ?_), ?_⟩
-  · simpa only [anchorRestFailureBound, Fintype.card_fin] using hrest
-  · intro i hi
-    obtain ⟨hiGood, hiRest⟩ := mem_inter.mp hi
-    obtain ⟨hAlign, hNorm⟩ := h i hiGood
-    have hd : d (e i) ≤ ξ := (mem_filter.mp hiRest).2
-    have hwin := (toOuterMeasure_toReal_pos_iff _ _).mp hNorm.2.1
-    have hEq := restGivenPair_anchor_eq_filter G α C S (e i) hs hα hwin
-    refine ⟨hNorm, hwin, ?_⟩
-    rw [← hEq]
-    exact AnchorAlignmentOnRestAt.transfer C G α S (e i) (VA i) (VB i) (VAB i)
-      (hVA i) (hVB i) (hVAB i) hd hAlign
+    uniform_compl_inter_le good goodRest hgood (by
+      simpa only [anchorRestFailureBound, Fintype.card_fin] using
+        uniform_compl_finset_le_of_sum goodRest (fun i => ((α : ℝ) ^ 2 / 2) * d (e i))
+          (by positivity) (fun _ => mul_nonneg (by positivity) dist_nonneg)
+          (fun i hi => mul_le_mul_of_nonneg_left
+            (le_of_lt (by simpa only [goodRest, mem_filter, mem_univ, true_and, not_le] using hi))
+            (by positivity)) hsum),
+    fun i hi => ?_⟩
+  obtain ⟨hAlign, hNorm⟩ := h i (mem_inter.mp hi).1
+  have hwin := (toOuterMeasure_toReal_pos_iff _ _).mp hNorm.2.1
+  exact ⟨hNorm, hwin, restGivenPair_anchor_eq_filter G α C S (e i) hs hα hwin ▸
+    AnchorAlignmentOnRestAt.transfer C G α S (e i) (VA i) (VB i) (VAB i)
+      (hVA i) (hVB i) (hVAB i) (mem_filter.mp (mem_inter.mp hi).2).2 hAlign⟩
 
 end Cslib.PCP.AnchoredDependency

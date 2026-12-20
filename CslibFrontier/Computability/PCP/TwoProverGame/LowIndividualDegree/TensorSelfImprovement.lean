@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerifierSelfImprovement
-public import Mathlib.Data.Fintype.Option
 import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
 import CslibFrontier.Foundations.Quantum.Algebra.TensorState
 import CslibFrontier.Foundations.Quantum.POVM.Optimization
@@ -57,27 +56,16 @@ theorem exists_selfImprovement_trace_certificate
       (∀ W : Matrix ι ι ℂ,
         (∀ g : BoundedPolynomial F m d, averagePolynomialPointEffect B g ≤ W) →
           Z.trace ≤ W.trace) := by
-  let g₀ : BoundedPolynomial F m d := ⟨0, by simp⟩
-  let : Nonempty (BoundedPolynomial F m d) := ⟨g₀⟩
-  let H (g : BoundedPolynomial F m d) := averagePolynomialPointEffect B g
-  have hH (g : BoundedPolynomial F m d) : (H g).PosSemidef :=
+  let _ : Nonempty (BoundedPolynomial F m d) := ⟨⟨0, by simp⟩⟩
+  have hH (g : BoundedPolynomial F m d) : (averagePolynomialPointEffect B g).PosSemidef :=
     (averagePolynomialPointEffect_mem_Icc B g).1.posSemidef
-  obtain ⟨T, Z, hZ, hle, hcomp, htrace⟩ := POVM.exists_optimal_trace_certificate H hH
-  refine ⟨T.toMeasurement, Z, hZ.nonneg, hle, ?_, ?_, ?_, ?_⟩
-  · simpa only [POVM.toMeasurement_effect] using hcomp
-  · simpa only [POVM.toMeasurement_effect] using htrace
-  · intro G
-    have hsum := G.sum_effect
-    rw [Fintype.sum_option] at hsum
-    apply POVM.sum_trace_mul_le_trace_of_le _ H Z (fun g => (G.nonneg (some g)).posSemidef)
-      _ hZ hle
-    rw [← hsum]
-    exact le_add_of_nonneg_left (G.nonneg none)
-  · intro W hW
-    have hW₀ := ((hH g₀).nonneg.trans (hW g₀)).posSemidef
-    rw [← htrace]
-    exact POVM.sum_trace_mul_le_trace_of_le T.effect H W T.posSemidef
-      (le_of_eq T.sum_effect) hW₀ hW
+  obtain ⟨T, Z, hZ, hle, hcomp, htrace⟩ := POVM.exists_optimal_trace_certificate _ hH
+  exact ⟨T.toMeasurement, Z, hZ.nonneg, hle, hcomp, htrace,
+    fun G => POVM.sum_trace_mul_le_trace_of_le _ _ Z (fun g => (G.nonneg _).posSemidef)
+      (((le_add_of_nonneg_left (G.nonneg none)).trans_eq (Fintype.sum_option _).symm).trans_eq
+        G.sum_effect) hZ hle,
+    fun W hW => htrace ▸ POVM.sum_trace_mul_le_trace_of_le T.effect _ W T.posSemidef
+      T.sum_effect.le ((hH ⟨0, by simp⟩).nonneg.trans (hW _)).posSemidef hW⟩
 
 end SDP
 
@@ -90,12 +78,6 @@ local notation "Poly" => BoundedPolynomial F (n + 1) d
 local notation "Local" => Matrix ι ι ℂ
 local notation "Joint" => Matrix (ι × κ) (ι × κ) ℂ
 
-private theorem kroneckerOne_decodedPoint (M : Q → POVM Ans ι) (u : Point F (n + 1)) (a : F) :
-    (kroneckerOne ((decodedPoint (fun q => (M q).toMeasurement) u).effect a) : Joint) =
-      (decodedPoint (fun q => QuantumStrategy.leftMeasurement (M q)) u).effect a := by
-  simp only [decodedPoint, Measurement.map_effect, map_sum]
-  rfl
-
 /-- The averaged point effect of a polynomial embeds into the joint algebra
 by tensoring with the identity. -/
 theorem averagePolynomialPointEffect_leftMeasurement
@@ -107,28 +89,8 @@ theorem averagePolynomialPointEffect_leftMeasurement
   rw [averagePolynomialPointEffect_eq, averagePolynomialPointEffect_eq]
   change ((kroneckerOne (κ := κ)).toAlgHom.restrictScalars ℝ) _ = _
   simp only [map_smul, map_sum, AlgHom.coe_restrictScalars', StarAlgHom.coe_toAlgHom,
-    kroneckerOne_decodedPoint]
-
-private theorem exists_leftSelfImprovementCertificate (M : Q → POVM Ans ι) :
-    ∃ (T : POVM Poly ι) (Z : Local), 0 ≤ Z ∧
-      (∀ g : Poly, averagePolynomialPointEffect
-        (decodedPoint fun q => (M q).toMeasurement) g ≤ Z) ∧
-      (∀ g : Poly, averagePolynomialPointEffect (decodedPoint
-        (fun q => QuantumStrategy.leftMeasurement (κ := κ) (M q))) g ≤ Z ⊗ₖ (1 : Matrix κ κ ℂ)) ∧
-      (∀ g, (QuantumStrategy.leftMeasurement (κ := κ) T).effect g * (Z ⊗ₖ (1 : Matrix κ κ ℂ)) =
-        (QuantumStrategy.leftMeasurement (κ := κ) T).effect g *
-          averagePolynomialPointEffect (decodedPoint
-            (fun q => QuantumStrategy.leftMeasurement (κ := κ) (M q))) g) := by
-  classical
-  obtain ⟨T, Z, hZ, hle, hslack, _, _, _⟩ := exists_selfImprovement_trace_certificate (d := d)
-    (decodedPoint (fun q => (M q).toMeasurement))
-  refine ⟨T.toPOVM, Z, hZ, hle, fun g => ?_, fun g => ?_⟩ <;>
-    rw [← averagePolynomialPointEffect_leftMeasurement]
-  · exact OrderHomClass.mono (kroneckerOne (κ := κ)) (hle g)
-  · change kroneckerOne (κ := κ) (T.effect g) * kroneckerOne Z =
-      kroneckerOne (T.effect g) * kroneckerOne (averagePolynomialPointEffect
-        (decodedPoint (fun q => (M q).toMeasurement)) g)
-    rw [← map_mul, ← map_mul, hslack]
+    decodedPoint, Measurement.map_effect]
+  rfl
 
 /-- For a finite-dimensional strategy with projective point and axis effects,
 the local SDP constructs sandwiched polynomial measurements whose successful
@@ -170,102 +132,55 @@ theorem exists_tensorSelfImprovement
             (n + 1 : ℝ) * d / Fintype.card F := by
   classical
   intro C δ ε ξ
-  obtain ⟨T, Z, hZ, hlocal, hle, hslack⟩ :=
-    exists_leftSelfImprovementCertificate (κ := ι) (d := d) S.alice
-  let R := decodedPoint C.alice
-  let L := decodedPoint C.bob
-  let U := QuantumStrategy.rightMeasurement (ι := ι) T
-  let V := QuantumStrategy.leftMeasurement (κ := ι) T
+  obtain ⟨T, Z, hZ, hlocal, hslack₀, -, -, -⟩ := exists_selfImprovement_trace_certificate (d := d)
+    (decodedPoint fun q => (S.alice q).toMeasurement)
+  let V := QuantumStrategy.leftMeasurement (κ := ι) T.toPOVM
   let W := Z ⊗ₖ (1 : Local)
-  have hT (q g b) : Commute (V.effect g) ((C.bob q).effect b) :=
-    commute_kroneckerOne_oneKronecker (T.effect g) ((S.bob q).effect b)
-  have hU (q g a) : Commute (U.effect g) ((C.alice q).effect a) :=
-    (commute_kroneckerOne_oneKronecker ((S.alice q).effect a) (T.effect g)).symm
-  obtain ⟨hpoint, hgap⟩ := sandwichedPolynomial_point_bounds_of_verifier
-    C d V W hLpoint hLaxis hT hslack
-  have hstrong := successfulMass_sub_sandwichedAgreement_le_of_verifier
-    C d U V W hLpoint hRpoint hLaxis hRaxis hT hU
-    (fun h g => (commute_kroneckerOne_oneKronecker (T.effect g) (T.effect h)).symm)
-    (fun q b => (commute_kroneckerOne_oneKronecker Z ((S.bob q).effect b)).symm)
-    (fun g => (commute_kroneckerOne_oneKronecker Z (T.effect g)).symm) hle hslack
-  have hcopy : (𝔼 u : Point F (n + 1), Measurement.copyDefect C.state (R u) (L u)) ≤
-      2 * δ C :=
+  have hle (g : Poly) : averagePolynomialPointEffect (decodedPoint C.alice) g ≤ W :=
+    averagePolynomialPointEffect_leftMeasurement (κ := ι) S.alice g ▸
+      OrderHomClass.mono (kroneckerOne (κ := ι)) (hlocal g)
+  have hslack (g : Poly) : V.effect g * W =
+      V.effect g * averagePolynomialPointEffect (decodedPoint C.alice) g :=
+    averagePolynomialPointEffect_leftMeasurement (κ := ι) S.alice g ▸
+      (map_mul (kroneckerOne (κ := ι)) _ _).symm.trans
+        ((congrArg (kroneckerOne (κ := ι)) (hslack₀ g)).trans (map_mul _ _ _))
+  let hc {X Y : Local} := commute_kroneckerOne_oneKronecker (κ := ι) X Y
+  obtain ⟨hpoint, hgap⟩ := sandwichedPolynomial_point_bounds_of_verifier C d V W hLpoint hLaxis
+    (fun _ _ _ => hc) hslack
+  have hcopy : (𝔼 u : Point F (n + 1), Measurement.copyDefect C.state
+      (decodedPoint C.alice u) (decodedPoint C.bob u)) ≤ 2 * δ C :=
     (expect_congr rfl fun _ _ => Measurement.copyDefect_comm C.state _ _).trans_le
       (decodedPoint_stateDist_le C d)
-  have hmass := successfulMass_sandwichedPolynomial_lower_bound C.state L R V
-    (fun u => (hLpoint u).map _) (fun u g b =>
-      (Measurement.commute_map_right (C.bob (.point u)) decodePoint _ (hT (.point u) g) b).symm)
-    (QuantumStrategy.rightMeasurement G) W hle hslack
-    (fun g => (commute_kroneckerOne_oneKronecker Z (G.effect g)).symm)
-    (fun g u b => Measurement.commute_map_right (C.alice (.point u)) decodePoint _
-      (fun a =>
-        (commute_kroneckerOne_oneKronecker ((S.alice (.point u)).effect a) (G.effect g)).symm) b)
-  exact ⟨T, Z, hZ, hlocal, (sub_le_sub hinput (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hcopy)
-    (by norm_num))).trans hmass, hpoint, hgap, hstrong⟩
+  exact ⟨T.toPOVM, Z, hZ, hlocal,
+    le_trans (by gcongr) <| successfulMass_sandwichedPolynomial_lower_bound C.state
+      (decodedPoint C.bob) (decodedPoint C.alice) V (fun u => (hLpoint u).map _)
+      (fun u g b => (Measurement.commute_map_right _ _ _ (fun _ => hc) b).symm)
+      (QuantumStrategy.rightMeasurement G) W hle hslack (fun _ => hc.symm)
+      (fun _ _ b => Measurement.commute_map_right _ _ _ (fun _ => hc.symm) b),
+    hpoint, hgap, successfulMass_sub_sandwichedAgreement_le_of_verifier
+      C d (QuantumStrategy.rightMeasurement (ι := ι) T.toPOVM) V W hLpoint hRpoint hLaxis hRaxis
+      (fun _ _ _ => hc) (fun _ _ _ => hc.symm) (fun _ _ => hc.symm) (fun _ _ => hc.symm)
+      (fun _ => hc.symm) hle hslack⟩
 
-private theorem sandwichedPolynomial_effect_lift {J : Type*} [CStarAlgebra J]
+private theorem sandwichedPolynomial_lift {J : Type*} [CStarAlgebra J]
     [PartialOrder J] [StarOrderedRing J]
     (e : Local →⋆ₐ[ℂ] J) (M : Q → POVM Ans ι) (T : POVM Poly ι)
-    (M' : Q → Measurement Ans J) (T' : Measurement Poly J)
+    (M' : Q → Measurement Ans J) (T' : Measurement Poly J) (H : Measurement (Option Poly) J)
     (hM : ∀ q a, (M' q).effect a = e ((M q).effect a))
-    (hT : ∀ g, T'.effect g = e (T.effect g)) (a : Option Poly) :
-    (sandwichedPolynomialMeasurement (decodedPoint M') T').effect a =
-      e ((sandwichedPolynomialMeasurement (decodedPoint fun q => (M q).toMeasurement)
-        T.toMeasurement).effect a) := by
-  let B := decodedPoint fun q => (M q).toMeasurement
-  have hpoint (u : Point F (n + 1)) (b : F) :
-      (decodedPoint M' u).effect b = e ((B u).effect b) := by
-    simp only [B, decodedPoint, Measurement.map_effect, map_sum, hM, POVM.toMeasurement_effect]
-  have hsome (g : Poly) :
-      (sandwichedPolynomialMeasurement (decodedPoint M') T').effect (some g) =
-        e ((sandwichedPolynomialMeasurement B T.toMeasurement).effect (some g)) := by
-    rw [sandwichedPolynomialMeasurement_effect_some, sandwichedPolynomialMeasurement_effect_some]
+    (hT : ∀ g, T'.effect g = e (T.effect g))
+    (hH : ∀ a, H.effect a = e ((sandwichedPolynomialMeasurement
+      (decodedPoint fun q => (M q).toMeasurement) T.toMeasurement).effect a)) :
+    sandwichedPolynomialMeasurement (decodedPoint M') T' = H := by
+  have hsome (g : Poly) : (sandwichedPolynomialMeasurement (decodedPoint M') T').effect (some g) =
+      H.effect (some g) := by
+    rw [hH, sandwichedPolynomialMeasurement_effect_some,
+      sandwichedPolynomialMeasurement_effect_some]
     change _ = (e.toAlgHom.restrictScalars ℝ) _
     simp only [map_smul, map_sum, map_mul, StarAlgHom.coe_toAlgHom, AlgHom.coe_restrictScalars',
-      hpoint, hT, POVM.toMeasurement_effect]
-  cases a with
-  | some g => exact hsome g
-  | none =>
-      simp only [Measurement.effect_none_eq_one_sub_successfulEffect,
-        Measurement.successfulEffect, map_sub, map_one, map_sum, hsome, B]
-
-private theorem sandwichedPolynomial_left (M : Q → POVM Ans ι) (T : POVM Poly ι) :
-    sandwichedPolynomialMeasurement
-        (decodedPoint fun q => QuantumStrategy.leftMeasurement (κ := κ) (M q))
-        (QuantumStrategy.leftMeasurement T) =
-      QuantumStrategy.leftMeasurement (sandwichedPolynomialMeasurement
-        (decodedPoint fun q => (M q).toMeasurement) T.toMeasurement).toPOVM :=
-  Measurement.ext fun a => sandwichedPolynomial_effect_lift (kroneckerOne (κ := κ)) M T
-    (fun q => QuantumStrategy.leftMeasurement (M q)) (QuantumStrategy.leftMeasurement T)
-    (fun _ _ => rfl) (fun _ => rfl) a
-
-private theorem sandwichedPolynomial_right (M : Q → POVM Ans ι) (T : POVM Poly ι) :
-    sandwichedPolynomialMeasurement
-        (decodedPoint fun q => QuantumStrategy.rightMeasurement (ι := κ) (M q))
-        (QuantumStrategy.rightMeasurement T) =
-      QuantumStrategy.rightMeasurement (sandwichedPolynomialMeasurement
-        (decodedPoint fun q => (M q).toMeasurement) T.toMeasurement).toPOVM :=
-  Measurement.ext fun a => sandwichedPolynomial_effect_lift (oneKronecker (ι := κ)) M T
-    (fun q => QuantumStrategy.rightMeasurement (M q)) (QuantumStrategy.rightMeasurement T)
-    (fun _ _ => rfl) (fun _ => rfl) a
-
-private theorem selfImprovement_budget (m δ ε r : ℝ) (hm : 1 ≤ m)
-    (hδ : 0 ≤ δ) (hε : 0 ≤ ε) (hr : 0 ≤ r) :
-    let t := √ε + √δ + √r
-    let ξ := m * (6 * (2 * δ + 4 * ε + r))
-    √(2 * δ) ≤ 2 * √δ ∧ √ξ ≤ 6 * m * t := by
-  intro t ξ
-  refine ⟨Real.sqrt_le_iff.2 ⟨by positivity, by nlinarith only [Real.sq_sqrt hδ, hδ]⟩,
-    Real.sqrt_le_iff.2 ⟨by dsimp only [t]; positivity, ?_⟩⟩
-  have hinner : 6 * (2 * δ + 4 * ε + r) ≤ (6 * t) ^ 2 := by
-    dsimp only [t]
-    nlinarith only [Real.sq_sqrt hδ, Real.sq_sqrt hε, Real.sq_sqrt hr, hδ, hε, hr,
-      mul_nonneg (Real.sqrt_nonneg δ) (Real.sqrt_nonneg ε),
-      mul_nonneg (Real.sqrt_nonneg δ) (Real.sqrt_nonneg r),
-      mul_nonneg (Real.sqrt_nonneg ε) (Real.sqrt_nonneg r)]
-  nlinarith only
-    [mul_nonneg (mul_nonneg (sub_nonneg.mpr hm) (zero_le_one.trans hm)) (sq_nonneg (6 * t)),
-      mul_le_mul_of_nonneg_left hinner (zero_le_one.trans hm)]
+      decodedPoint, Measurement.map_effect, hM, hT, POVM.toMeasurement_effect]
+  refine Measurement.ext fun | none => ?_ | some g => hsome g
+  simp only [Measurement.effect_none_eq_one_sub_successfulEffect,
+    Measurement.successfulEffect, hsome]
 
 /-- The four nonprojective self-improvement bounds for a symmetric strategy
 [JNVWY2020LowIndividualDegree, Lemma 9.1]. Both players use the same local
@@ -303,94 +218,79 @@ theorem exists_symmetricSelfImprovement
   let r := (d : ℝ) / Fintype.card F
   let t := √ε + √δ + √r
   let ξ := m * (6 * (2 * δ + 4 * ε + r))
-  have hm : 1 ≤ m := le_add_of_nonneg_left (Nat.cast_nonneg n)
+  have hm : 1 ≤ m := by linarith [Nat.cast_nonneg (α := ℝ) n]
   have hδ : 0 ≤ δ := sub_nonneg.mpr (TwoProverGame.commutingWinProb_le_one _ _)
   have hε : 0 ≤ ε := sub_nonneg.mpr (TwoProverGame.commutingWinProb_le_one _ _)
-  have hr : 0 ≤ r := div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)
-  obtain ⟨hδsqrt, hξsqrt⟩ := selfImprovement_budget m δ ε r hm hδ hε hr
-  have ht : 0 ≤ t := by positivity
-  have hmt : t ≤ m * t := le_mul_of_one_le_left ht hm
-  have hδmt : √δ ≤ m * t := by linarith only [Real.sqrt_nonneg ε, Real.sqrt_nonneg r, hmt]
-  have hrt : √r ≤ t := by linarith only [Real.sqrt_nonneg ε, Real.sqrt_nonneg δ]
-  have hz : ζ = 100 * (m * t) := mul_assoc _ _ _
-  have hbd5 : 5 * √(2 * δ) + 2 * √ξ ≤ ζ := hz ▸ by linarith only [hδsqrt, hξsqrt, hδmt, hmt, ht]
-  have hL (q : Q) : (C.alice q).IsProjective :=
-    QuantumStrategy.leftMeasurement_isProjective (S.alice q) (hprojective q)
+  have hr : 0 ≤ r := by positivity
+  have hζ : ζ = 100 * (m * t) := mul_assoc _ _ _
+  have hδsqrt : √(2 * δ) ≤ 2 * √δ :=
+    Real.sqrt_le_iff.2 ⟨by positivity, by nlinarith [Real.sq_sqrt hδ]⟩
+  have hξsqrt : √ξ ≤ 6 * m * t := Real.sqrt_le_iff.2 ⟨by positivity, by
+    have : 6 * (2 * δ + 4 * ε + r) ≤ (6 * t) ^ 2 := by
+      nlinarith [Real.sq_sqrt hδ, Real.sq_sqrt hε, Real.sq_sqrt hr,
+        Real.sqrt_nonneg ε, Real.sqrt_nonneg δ, Real.sqrt_nonneg r]
+    nlinarith [show m ≤ m ^ 2 by nlinarith, sq_nonneg (6 * t)]⟩
+  have hmt : t ≤ m * t := le_mul_of_one_le_left (by positivity) hm
+  have hbd5 : 5 * √(2 * δ) + 2 * √ξ ≤ ζ := by
+    linarith [Real.sqrt_nonneg ε, Real.sqrt_nonneg δ, Real.sqrt_nonneg r]
   have hR (q : Q) : (C.bob q).IsProjective := by
     simpa only [C, QuantumStrategy.toCommuting, hM] using
       QuantumStrategy.rightMeasurement_isProjective (S.alice q) (hprojective q)
-  obtain ⟨T, Z, hZ, hmajor, hmass, hpoint, hgap, hstrong⟩ :=
-    exists_tensorSelfImprovement S G η (fun _ => hR _) (fun _ => hL _)
-      (fun _ => hR _) (fun _ => hL _) hinput
+  obtain ⟨T, Z, hZ, hmajor, hmass, hpoint, hgap, hstrong⟩ := exists_tensorSelfImprovement S G η
+    (fun _ => hR _) (fun _ => QuantumStrategy.leftMeasurement_isProjective _ (hprojective _))
+    (fun _ => hR _) (fun _ => QuantumStrategy.leftMeasurement_isProjective _ (hprojective _)) hinput
   let H := sandwichedPolynomialMeasurement (decodedPoint fun q => (S.alice q).toMeasurement)
     T.toMeasurement
   let L := QuantumStrategy.leftMeasurement (κ := ι) H.toPOVM
   let R := QuantumStrategy.rightMeasurement (ι := ι) H.toPOVM
-  have hleft : sandwichedPolynomialMeasurement (decodedPoint S.toCommuting.alice)
-      (QuantumStrategy.leftMeasurement T) = L := sandwichedPolynomial_left S.alice T
-  have hright : sandwichedPolynomialMeasurement (decodedPoint S.toCommuting.bob)
-      (QuantumStrategy.rightMeasurement T) = R := by
-    simpa only [QuantumStrategy.toCommuting, hM] using sandwichedPolynomial_right S.alice T
+  have hbob (q : Q) (a : Ans) : (C.bob q).effect a = oneKronecker ((S.alice q).effect a) := by
+    simp [C, QuantumStrategy.toCommuting, hM, QuantumStrategy.rightMeasurement]
+  have hleft := sandwichedPolynomial_lift (kroneckerOne (κ := ι)) S.alice T C.alice
+    (QuantumStrategy.leftMeasurement T) L (fun _ _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  have hright := sandwichedPolynomial_lift (oneKronecker (ι := ι)) S.alice T C.bob
+    (QuantumStrategy.rightMeasurement T) R hbob (fun _ => rfl) (fun _ => rfl)
   have hswap := AlgState.vector_kronecker_swap S.state S.norm_state hψ
-  have hcompare (u : Point F (n + 1)) (a b : F) :
-      C.state ((evaluatePolynomialMeasurement L u).effect (some a) *
-        (decodedPoint C.bob u).effect b) =
-      C.state ((decodedPoint C.alice u).effect b *
-        (evaluatePolynomialMeasurement R u).effect (some a)) := by
-    simp only [evaluatePolynomialMeasurement_effect_some, decodedPoint, Measurement.map_effect,
-      sum_mul, mul_sum, map_sum]
-    conv_rhs => rw [Finset.sum_comm]
-    refine sum_congr rfl fun c _ => sum_congr rfl fun g _ => ?_
-    dsimp only [C, QuantumStrategy.toCommuting, L, R, QuantumStrategy.leftMeasurement,
-      QuantumStrategy.rightMeasurement, kroneckerOne, oneKronecker]
-    rw [hM]
-    simpa only [← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul] using
-      hswap (H.toPOVM.effect (some g)) ((S.alice (.point u)).effect c)
+  let D u b := (decodedPoint (fun q => (S.alice q).toMeasurement) u).effect b
+  have hd (e : Local →⋆ₐ[ℂ] Matrix (ι × ι) (ι × ι) ℂ) (M' : Q → Measurement Ans _)
+      (hM' : ∀ q a, (M' q).effect a = e ((S.alice q).effect a)) (u b) :
+      (decodedPoint M' u).effect b = e (D u b) := by
+    simpa only [D, decodedPoint, Measurement.map_effect, hM', POVM.toMeasurement_effect] using
+      (map_sum e _ _).symm
+  have hdL := hd (kroneckerOne (κ := ι)) C.alice fun _ _ => rfl
+  have hdR := hd (oneKronecker (ι := ι)) C.bob hbob
+  have hswap_eval (u : Point F (n + 1)) (a : F) (y : Local) :
+      C.state ((evaluatePolynomialMeasurement L u).effect (some a) * oneKronecker y) =
+        C.state ((evaluatePolynomialMeasurement R u).effect (some a) * kroneckerOne y) := by
+    simp only [evaluatePolynomialMeasurement_effect_some, sum_mul, map_sum]
+    exact sum_congr rfl fun g _ => by
+      simpa only [C, QuantumStrategy.toCommuting, L, R, QuantumStrategy.leftMeasurement,
+        QuantumStrategy.rightMeasurement, kroneckerOne_apply, oneKronecker_apply,
+        ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul] using
+        hswap (H.toPOVM.effect (some g)) y
   rw [hleft] at hmass hpoint hgap
   rw [hleft, hright] at hstrong
   refine ⟨H.toPOVM, Z, hZ, hmajor,
-    le_trans (by linarith only [hbd5, Real.sqrt_nonneg (2 * δ), Real.sqrt_nonneg ξ]) hmass,
-    ?_, ?_, ?_⟩
-  · have hcomm (u : Point F (n + 1)) (a b : F) :
-        Commute ((evaluatePolynomialMeasurement R u).effect (some a))
-          ((decodedPoint C.alice u).effect b) := by
-      rw [evaluatePolynomialMeasurement_effect_some]
-      exact Commute.sum_left _ _ _ fun g _ => Measurement.commute_map_right
-        (C.alice (.point u)) decodePoint _ (fun c => (commute_kroneckerOne_oneKronecker
-          ((S.alice (.point u)).effect c) (H.toPOVM.effect (some g))).symm) b
-    refine (expect_congr rfl fun u _ => ?_).trans_le
-      (hpoint.trans (by linarith only [hbd5, Real.sqrt_nonneg (2 * δ)]))
-    have hevalMass (a : F) : C.state ((evaluatePolynomialMeasurement L u).effect (some a)) =
-        C.state ((evaluatePolynomialMeasurement R u).effect (some a)) := by
-      simp only [evaluatePolynomialMeasurement_effect_some, map_sum]
-      exact sum_congr rfl fun g _ => hswap (H.toPOVM.effect (some g)) 1
-    simp only [show QuantumStrategy.rightMeasurement (ι := ι) H.toPOVM = R from rfl,
-      show S.toCommuting = C from rfl, Measurement.successfulMismatch, mul_sub, mul_one, map_sub,
-      hevalMass, hcompare, ← (hcomm _ _ _).eq]
-  · rw [show QuantumStrategy.rightMeasurement (ι := ι) H.toPOVM = R from rfl]
-    simp_rw [← hcompare]
-    exact hgap.trans hbd5
-  · change (C.state R.successfulEffect).re -
-      ∑ g, (C.state (R.effect (some g) * L.effect (some g))).re ≤ _ at hstrong
-    have hxy (g : Poly) : Commute (L.effect (some g)) (R.effect (some g)) :=
-      commute_kroneckerOne_oneKronecker (H.toPOVM.effect (some g)) (H.toPOVM.effect (some g))
-    have htrace : C.state R.successfulEffect = C.state L.successfulEffect := by
-      simp only [Measurement.successfulEffect, map_sum]
-      exact sum_congr rfl fun g _ => hswap 1 _
-    rw [htrace] at hstrong
-    simp only [← (hxy _).eq, TwoProverGame.commutingWinProb_swap_of_symmetric _ S hM hψ] at hstrong
+    by linarith [Real.sqrt_nonneg (2 * δ), Real.sqrt_nonneg ξ], ?_, ?_, ?_⟩
+  · refine (expect_congr rfl fun u _ => sum_congr rfl fun b _ => congrArg Complex.re <| by
+      simpa only [map_sub, map_one, ← hdL, ← hdR] using (hswap_eval u b (1 - D u b)).symm).trans_le
+      (hpoint.trans (by linarith [Real.sqrt_nonneg (2 * δ)]))
+  · have hcommR u b := (evaluatePolynomialMeasurement_effect_some R u b ▸
+      Commute.sum_right _ _ _ fun _ _ => commute_kroneckerOne_oneKronecker (D u b) _).eq
+    simpa only [show QuantumStrategy.rightMeasurement (ι := ι) H.toPOVM = R from rfl,
+      show S.toCommuting = C from rfl, hdL, hdR, hcommR, ← hswap_eval] using hgap.trans hbd5
+  · have hxy (g : Poly) : Commute (L.effect (some g)) (R.effect (some g)) :=
+      commute_kroneckerOne_oneKronecker _ _
+    have htrace : S.toCommuting.state R.successfulEffect = S.toCommuting.state L.successfulEffect :=
+      (map_sum ..).trans <| (sum_congr rfl fun _ _ => hswap 1 _).trans (map_sum ..).symm
+    simp only [htrace, ← (hxy _).eq, TwoProverGame.commutingWinProb_swap_of_symmetric _ S hM hψ,
+      mul_div_assoc] at hstrong
     by_cases hsmall : r ≤ 1
-    · have hrs : r ≤ √r :=
-        (Real.le_sqrt hr hr).2 (by nlinarith only [mul_nonneg hr (sub_nonneg.mpr hsmall)])
-      refine hstrong.trans ?_
-      rw [mul_div_assoc, hz]
-      linarith only [hδsqrt, hξsqrt, hδmt,
-        mul_le_mul_of_nonneg_left (hrs.trans hrt) (zero_le_one.trans hm), hmt, ht]
-    · have hmass_le : (C.state L.successfulEffect).re ≤ 1 := C.state.re_apply_le_one
-        (sub_nonneg.mp (L.effect_none_eq_one_sub_successfulEffect ▸ L.nonneg none))
-      have hagree : 0 ≤ ∑ g, (C.state (L.effect (some g) * R.effect (some g))).re := sum_nonneg
-        fun g _ => C.state.re_apply_nonneg ((hxy g).mul_nonneg (L.nonneg _) (R.nonneg _))
-      linarith only [hz, hmass_le, hagree, Real.one_le_sqrt.mpr (le_of_not_ge hsmall),
-        hrt.trans hmt]
+    · nlinarith [(Real.le_sqrt hr hr).2 (by nlinarith), hm,
+        Real.sqrt_nonneg ε, Real.sqrt_nonneg δ, Real.sqrt_nonneg r]
+    · linarith [C.state.re_apply_le_one L.successfulEffect_mem_Icc.2,
+        sum_nonneg (s := univ) fun g _ => C.state.re_apply_nonneg
+          ((hxy g).mul_nonneg (L.nonneg _) (R.nonneg _)),
+        Real.one_le_sqrt.2 (show 1 ≤ r by linarith),
+        Real.sqrt_nonneg ε, Real.sqrt_nonneg δ, Real.sqrt_nonneg r]
 
 end Cslib.PCP.LowIndividualDegree

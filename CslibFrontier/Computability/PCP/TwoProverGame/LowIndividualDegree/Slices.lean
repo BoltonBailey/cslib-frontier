@@ -34,11 +34,7 @@ variable {F : Type*} {m : ℕ}
 /-- Append the fixed coordinate to a point. -/
 def appendPoint (x : F) : Point F m ↪ Point F (m + 1) where
   toFun u := Fin.snoc (α := fun _ : Fin (m + 1) => F) u x
-  inj' := by
-    intro u v h
-    change Fin.snoc (α := fun _ : Fin (m + 1) => F) u x =
-      Fin.snoc (α := fun _ : Fin (m + 1) => F) v x at h
-    simpa only [Fin.init_snoc] using congrArg Fin.init h
+  inj' := fun _ _ h => by simpa only [Fin.init_snoc] using congrArg Fin.init h
 
 /-- The slice embedding appends the chosen last coordinate. -/
 theorem appendPoint_apply (x : F) (u : Point F m) :
@@ -60,7 +56,7 @@ def appendLine (x : F) (L : Finset (Point F m)) : Finset (Point F (m + 1)) :=
 /-- Expanding `appendLine` maps every point of `L` via `appendPoint x`. -/
 theorem appendLine_eq (x : F) (L : Finset (Point F m)) :
     appendLine x L = L.map (appendPoint x) := by
-  rw [appendLine]
+  rfl
 
 /-- Include a question in the larger game through a fixed last coordinate. -/
 @[expose] def appendQuestion (x : F) : Question F m → Question F (m + 1)
@@ -73,39 +69,33 @@ variable [Field F] [Fintype F] [DecidableEq F]
 omit [Fintype F] [DecidableEq F] in
 theorem appendPoint_affine (x t : F) (u v : Point F m) :
     appendPoint x (u + t • v) = appendPoint x u + t • appendPoint 0 v :=
-  funext fun i => Fin.lastCases (by simp [Pi.add_apply, Pi.smul_apply])
-    (fun _ => by simp [Pi.add_apply, Pi.smul_apply]) i
+  funext <| Fin.lastCases (by simp) fun _ => by simp
 
 theorem appendLine_linePoints (x : F) (u v : Point F m) :
     appendLine x (linePoints u v) = linePoints (appendPoint x u) (appendPoint 0 v) := by
-  simp only [appendLine, linePoints, Finset.map_eq_image, Finset.image_image]
-  exact image_congr fun t _ => appendPoint_affine x t u v
+  simp [appendLine, linePoints, Finset.map_eq_image, Finset.image_image, Function.comp_def,
+    appendPoint_affine]
 
 omit [Fintype F] [DecidableEq F] in
 theorem appendPoint_single (i : Fin m) :
-    appendPoint (0 : F) (Pi.single i (1 : F)) = Pi.single i.castSucc (1 : F) := by
-  funext j
-  refine Fin.lastCases (by simp) (fun k => ?_) j
-  by_cases h : k = i <;> simp [h]
+    appendPoint (0 : F) (Pi.single i (1 : F)) = Pi.single i.castSucc (1 : F) :=
+  funext <| Fin.lastCases (by simp) fun k => by simp [Pi.single_apply]
 
 omit [Fintype F] [DecidableEq F] in
 theorem appendPoint_prefixDirection (i : Fin m) (v : Fin (i.val + 1) → F) :
     appendPoint (0 : F) (prefixDirection i v) = prefixDirection i.castSucc v :=
-  funext fun j => Fin.lastCases
-    (by simp [prefixDirection, Nat.not_lt.mpr (Nat.add_one_le_iff.mpr i.isLt)])
-    (fun _ => by simp only [appendPoint_apply_castSucc, prefixDirection, Fin.val_castSucc]) j
+  funext <| Fin.lastCases
+    (by simp [prefixDirection, show ¬ m < i.val + 1 by omega])
+    (fun _ => by simp [prefixDirection])
 
 omit [DecidableEq F] in
 /-- A uniform point is obtained by independently sampling its last coordinate and its prefix. -/
 theorem uniformPoint_succ :
     (uniformOfFintype F).bind (fun x => (uniformOfFintype (Point F m)).map (appendPoint x)) =
       uniformOfFintype (Point F (m + 1)) := by
-  let e := Fin.snocEquiv (fun _ : Fin (m + 1) => F)
-  calc
-    _ = ((uniformOfFintype F).bind fun x =>
-        (uniformOfFintype (Point F m)).map fun u => (x, u)).map e := by
-      simp only [PMF.map_bind, PMF.map_comp]; rfl
-    _ = _ := by rw [uniformOfFintype_prod, uniformOfFintype_map_equiv]
+  simp only [← uniformOfFintype_map_equiv (Fin.snocEquiv fun _ : Fin (m + 1) => F),
+    ← uniformOfFintype_prod, PMF.map_bind, PMF.map_comp]
+  rfl
 
 omit [DecidableEq F] in
 /-- The score averaged over the self-consistency branch equals the average of its scores
@@ -118,15 +108,6 @@ theorem consistencyQuestions_slices
           score (appendQuestion x q.1, appendQuestion x q.2) := by
   simp only [consistencyQuestions, sum_map_mul, ← uniformPoint_succ, sum_bind_mul, appendQuestion]
 
-private theorem sum_uniform_fin_split {n : ℕ} (f : Fin (n + 2) → ℝ) :
-    (n + 2 : ℝ) * (∑ i, (uniformOfFintype (Fin (n + 2)) i).toReal * f i) =
-      (n + 1 : ℝ) * (∑ i : Fin (n + 1), (uniformOfFintype (Fin (n + 1)) i).toReal *
-        f i.castSucc) + f (Fin.last (n + 1)) := by
-  simp only [sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin, Nat.cast_add, Nat.cast_one,
-    Nat.cast_ofNat, mul_div_cancel₀ _ (by positivity : (n : ℝ) + 2 ≠ 0),
-    mul_div_cancel₀ _ (by positivity : (n : ℝ) + 1 ≠ 0)]
-  exact Fin.sum_univ_castSucc f
-
 omit [DecidableEq F] in
 private theorem sum_point_index_slices_le {n : ℕ}
     (f : Point F (n + 2) → Fin (n + 2) → ℝ) (hf : ∀ u i, 0 ≤ f u i) :
@@ -137,15 +118,13 @@ private theorem sum_point_index_slices_le {n : ℕ}
     (n + 2 : ℝ) * (∑ u, (uniformOfFintype (Point F (n + 2)) u).toReal *
       ∑ i, (uniformOfFintype (Fin (n + 2)) i).toReal * f u i) := by
   rw [← uniformPoint_succ (m := n + 1), sum_bind_mul]
-  simp only [sum_map_mul]
-  rw [mul_sum, mul_sum]
-  refine sum_le_sum fun x _ => ?_
-  rw [mul_left_comm, mul_left_comm (n + 2 : ℝ)]
-  refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-  rw [mul_sum, mul_sum]
-  refine sum_le_sum fun u _ => ?_
-  rw [mul_left_comm, mul_left_comm (n + 2 : ℝ), sum_uniform_fin_split]
-  exact mul_le_mul_of_nonneg_left (le_add_of_nonneg_right (hf _ _)) ENNReal.toReal_nonneg
+  simp only [sum_map_mul, sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin,
+    Nat.cast_add, Nat.cast_one, Nat.cast_ofNat, ← sum_div, mul_div_assoc',
+    mul_div_cancel₀ _ (by positivity : (n : ℝ) + 1 ≠ 0),
+    mul_div_cancel₀ _ (by positivity : (n : ℝ) + 2 ≠ 0)]
+  gcongr with x _ u _
+  rw [Fin.sum_univ_castSucc (f := f (appendPoint x u))]
+  exact le_add_of_nonneg_right (hf _ _)
 
 omit [Field F] [DecidableEq F] in
 private theorem roleScore_append (x : F) (L u : Question F m)
@@ -164,13 +143,12 @@ theorem axisQuestions_slices_le {n : ℕ}
       ∑ q, ((axisQuestions (F := F) n) q).toReal *
         score (appendQuestion x q.1, appendQuestion x q.2)) ≤
     (n + 2 : ℝ) * (∑ q, ((axisQuestions (F := F) (n + 1)) q).toReal * score q) := by
-  let f (u : Point F (n + 2)) (i : Fin (n + 2)) := ∑ q,
-    (assignLineRoles (.axis (linePoints u (Pi.single i (1 : F)))) (.point u) q).toReal * score q
-  have hf (u : Point F (n + 2)) (i : Fin (n + 2)) : 0 ≤ f u i :=
-    sum_nonneg fun q _ => mul_nonneg ENNReal.toReal_nonneg (hscore q)
   simp only [axisQuestions, sum_bind_mul]
   simp_rw [roleScore_append, appendQuestion, appendLine_linePoints, appendPoint_single]
-  exact sum_point_index_slices_le f hf
+  exact sum_point_index_slices_le
+    (fun u i => ∑ q, (assignLineRoles (.axis (linePoints u (Pi.single i (1 : F))))
+      (.point u) q).toReal * score q)
+    fun _ _ => sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (hscore _)
 
 /-- The analogous score bound for diagonal prefixes that omit the last coordinate. It uses
 the same degree-independent sampling law even when the sampled direction is zero. -/
@@ -180,16 +158,14 @@ theorem diagonalQuestions_slices_le {n : ℕ}
       ∑ q, ((diagonalQuestions (F := F) n) q).toReal *
         score (appendQuestion x q.1, appendQuestion x q.2)) ≤
     (n + 2 : ℝ) * (∑ q, ((diagonalQuestions (F := F) (n + 1)) q).toReal * score q) := by
-  let f (u : Point F (n + 2)) (i : Fin (n + 2)) := ∑ v,
-    (uniformOfFintype (Fin (i.val + 1) → F) v).toReal * ∑ q,
-      (assignLineRoles (.diagonal (linePoints u (prefixDirection i v))) (.point u) q).toReal *
-        score q
-  have hf (u : Point F (n + 2)) (i : Fin (n + 2)) : 0 ≤ f u i :=
-    sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
-      (sum_nonneg fun q _ => mul_nonneg ENNReal.toReal_nonneg (hscore q))
   simp only [diagonalQuestions, sum_bind_mul]
   simp_rw [roleScore_append, appendQuestion, appendLine_linePoints, appendPoint_prefixDirection]
-  exact sum_point_index_slices_le f hf
+  exact sum_point_index_slices_le
+    (fun u i => ∑ v, (uniformOfFintype (Fin (i.val + 1) → F) v).toReal * ∑ q,
+      (assignLineRoles (.diagonal (linePoints u (prefixDirection i v))) (.point u) q).toReal *
+        score q)
+    fun _ _ => sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg <|
+      sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (hscore _)
 
 /-- The points of a line and its copy in a slice are in bijection. -/
 noncomputable def appendLineEquiv (x : F) (L : Finset (Point F m)) : L ≃ appendLine x L :=
@@ -203,40 +179,9 @@ omit [Field F] [Fintype F] [DecidableEq F] in
 omit [Field F] [Fintype F] [DecidableEq F] in
 @[simp] theorem appendLineEquiv_symm_val (x : F) (L : Finset (Point F m)) (u : appendLine x L) :
     ((appendLineEquiv x L).symm u).val = Fin.init u.val := by
-  have h : (appendLineEquiv x L ((appendLineEquiv x L).symm u)).val = u.val :=
-    congrArg Subtype.val ((appendLineEquiv x L).apply_symm_apply u)
-  rw [appendLineEquiv_val] at h
   ext i
-  exact (appendPoint_apply_castSucc x _ i).symm.trans (congrFun h i.castSucc)
-
-private theorem line_polynomial_of_eq {L : Finset (Point F m)} {f : L → F} {d : ℕ}
-    {u v : Point F m} (h : LineHasDegree f d) (hL : linePoints u v = L) :
-    ∃ p : Polynomial F, p.natDegree ≤ d ∧
-      ∀ t : F, f ⟨u + t • v, hL ▸ mem_linePoints u v t⟩ = p.eval t := by
-  subst L
-  exact h.exists_polynomial
-
-/-- Appending a constant coordinate preserves the degree of the line answer in both
-directions. In particular, the degree bound is the same before and after transport. -/
-private theorem lineHasDegree_append_iff (x : F) (u v : Point F m) (d : ℕ)
-    (f : linePoints u v → F) :
-    LineHasDegree (f ∘ (appendLineEquiv x (linePoints u v)).symm) d ↔
-      LineHasDegree f d := by
-  let e := appendLineEquiv x (linePoints u v)
-  have hL := (appendLine_linePoints x u v).symm
-  let b (t : F) : appendLine x (linePoints u v) :=
-    ⟨appendPoint x u + t • appendPoint 0 v,
-      hL ▸ mem_linePoints (appendPoint x u) (appendPoint 0 v) t⟩
-  have he (t : F) : e ⟨u + t • v, mem_linePoints u v t⟩ = b t :=
-    Subtype.ext (appendPoint_affine x t u v)
-  refine ⟨fun h => ?_, fun h => ?_⟩
-  · obtain ⟨p, hp, hpEval⟩ := line_polynomial_of_eq h hL
-    exact ⟨u, v, rfl, p, hp, fun t => by
-      simpa only [Function.comp_apply, b, ← he, e, Equiv.symm_apply_apply] using hpEval t⟩
-  · obtain ⟨p, hp, hpEval⟩ := h.exists_polynomial
-    refine ⟨appendPoint x u, appendPoint 0 v, hL, p, hp, fun t => ?_⟩
-    change f (e.symm (b t)) = p.eval t
-    simpa only [← he, e.symm_apply_apply] using hpEval t
+  simpa only [appendLineEquiv_val, appendPoint_apply_castSucc, Fin.init] using
+    congrFun (congrArg Subtype.val ((appendLineEquiv x L).apply_symm_apply u)) i.castSucc
 
 /-- A line answer is transported by pulling its point values along the slice equivalence. -/
 noncomputable def appendLineAnswer (x : F) (answer : Σ L : Finset (Point F m), L → F) :
@@ -248,25 +193,22 @@ omit [Field F] [Fintype F] [DecidableEq F] in
 theorem appendLineAnswer_eq (x : F) (answer : Σ L : Finset (Point F m), L → F) :
     appendLineAnswer x answer =
       ⟨appendLine x answer.1, answer.2 ∘ (appendLineEquiv x answer.1).symm⟩ := by
-  rw [appendLineAnswer]
+  rfl
 
 /-- Appending a constant coordinate to an arbitrary line preserves the line degree bound. -/
 theorem lineHasDegree_append (x : F) (L : Finset (Point F m)) (d : ℕ)
     (f : L → F) :
     LineHasDegree (f ∘ (appendLineEquiv x L).symm) d ↔ LineHasDegree f d := by
-  refine ⟨fun h => ?_, fun h => ?_⟩
-  · obtain ⟨u, v, hL, -⟩ := id h
-    have hinit : (fun p : Point F (m + 1) => Fin.init p) ∘ appendPoint x = id :=
-      funext fun z => funext (appendPoint_apply_castSucc x z)
-    have hgeom : linePoints (Fin.init u) (Fin.init v) = L := by
-      have himg := congrArg (Finset.image Fin.init) hL
-      simp only [appendLine, map_eq_image, linePoints, image_image, hinit, image_id] at himg
-      exact himg
-    subst hgeom
-    exact (lineHasDegree_append_iff x _ _ d f).mp h
-  · obtain ⟨u, v, hL, -⟩ := id h
-    subst hL
-    exact (lineHasDegree_append_iff x u v d f).mpr h
+  refine ⟨?_, ?_⟩
+  · rintro ⟨u, v, hL, p, hp, he⟩
+    have hinit (t : F) : Fin.init (u + t • v) = Fin.init u + t • Fin.init v := rfl
+    refine ⟨Fin.init u, Fin.init v, ?_, p, hp, fun t =>
+      (congrArg f <| Subtype.ext <| by simp [hinit]).trans (he t)⟩
+    simpa [appendLine, linePoints, map_eq_image, image_image, Function.comp_def,
+      appendPoint_apply, hinit] using congrArg (Finset.image Fin.init) hL
+  · rintro ⟨u, v, rfl, p, hp, he⟩
+    exact ⟨appendPoint x u, appendPoint 0 v, (appendLine_linePoints x u v).symm, p, hp, fun t =>
+      (congrArg f <| Subtype.ext <| funext fun _ => by simp [Fin.init]).trans (he t)⟩
 
 /-- Transporting a line answer preserves its agreement with the point at the same degree cap. -/
 theorem lineAgrees_appendLineAnswer_iff (x : F) (L : Finset (Point F m)) (w : Point F m)
@@ -274,23 +216,12 @@ theorem lineAgrees_appendLineAnswer_iff (x : F) (L : Finset (Point F m)) (w : Po
     lineAgrees d (appendLine x L) (appendPoint x w) (appendLineAnswer x answer) a ↔
       lineAgrees d L w answer a := by
   obtain ⟨K, f⟩ := answer
-  let e := appendLineEquiv x K
-  change (appendLine x K = appendLine x L ∧ LineHasDegree (f ∘ e.symm) d ∧
-    ∃ h : appendPoint x w ∈ appendLine x K, f (e.symm ⟨appendPoint x w, h⟩) = a) ↔
-    (K = L ∧ LineHasDegree f d ∧ ∃ h : w ∈ K, f ⟨w, h⟩ = a)
-  have hLK : (appendLine x K = appendLine x L) ↔ K = L :=
-    (Finset.map_injective (appendPoint x)).eq_iff
-  rw [hLK, lineHasDegree_append]
-  refine and_congr_right fun _ => and_congr_right fun _ => ⟨?_, ?_⟩
-  · rintro ⟨hw, heval⟩
-    obtain ⟨z, hz, he⟩ := mem_map.mp hw
-    obtain rfl := (appendPoint x).injective he
-    have hsub : (⟨appendPoint x z, hw⟩ : appendLine x K) = e ⟨z, hz⟩ := Subtype.ext rfl
-    exact ⟨hz, by simpa only [hsub, e.symm_apply_apply] using heval⟩
-  · rintro ⟨hw, heval⟩
-    have hsub : (⟨appendPoint x w, (e ⟨w, hw⟩).property⟩ : appendLine x K) = e ⟨w, hw⟩ :=
-      Subtype.ext rfl
-    exact ⟨(e ⟨w, hw⟩).property, by simpa only [hsub, e.symm_apply_apply] using heval⟩
+  simp only [lineAgrees, appendLineAnswer, lineHasDegree_append, Function.comp_apply]
+  simp only [appendLine, (Finset.map_injective (appendPoint x)).eq_iff, mem_map']
+  refine and_congr_right fun _ => and_congr_right fun _ => exists_congr fun hw => ?_
+  exact iff_of_eq <| congrArg (· = a) <| congrArg f <| Subtype.ext <|
+    (appendLineEquiv_symm_val x K ⟨appendPoint x w, (mem_map' _).mpr hw⟩).trans
+      (by simp [appendPoint_apply])
 
 omit [Field F] [Fintype F] [DecidableEq F] in
 /-- Transporting line answers into a fixed coordinate slice is injective. -/
@@ -298,10 +229,8 @@ theorem appendLineAnswer_injective (x : F) :
     Function.Injective (appendLineAnswer (m := m) x) := by
   rintro ⟨L, f⟩ ⟨K, g⟩ h
   obtain rfl : L = K := Finset.map_injective (appendPoint x) (congrArg Sigma.fst h)
-  have hfg : f ∘ (appendLineEquiv x L).symm = g ∘ (appendLineEquiv x L).symm :=
-    eq_of_heq (Sigma.mk.inj h).2
-  exact Sigma.ext rfl (heq_of_eq (funext fun u => by
-    simpa using congrFun hfg (appendLineEquiv x L u)))
+  exact Sigma.ext rfl (heq_of_eq <| funext fun u => by
+    simpa using congrFun (eq_of_heq (Sigma.mk.inj h).2) (appendLineEquiv x L u))
 
 private local instance [Nonempty F] : Nonempty (Σ L : Finset (Point F m), L → F) :=
   ⟨⟨∅, fun _ => Classical.choice inferInstance⟩⟩
@@ -334,15 +263,12 @@ private theorem restrictAnswer_lineAgrees (x : F) (L : Finset (Point F m)) (u : 
     (d : ℕ) (g : Σ K : Finset (Point F (m + 1)), K → F) (a : F)
     (h : lineAgrees d (appendLine x L) (appendPoint x u) g a) :
     lineAgrees d L u (Function.invFun (appendLineAnswer x) g) a := by
-  obtain ⟨K, f⟩ := g
-  obtain rfl : K = appendLine x L := h.1
-  let g' : Σ K : Finset (Point F m), K → F := ⟨L, f ∘ appendLineEquiv x L⟩
-  have hg : appendLineAnswer x g' = ⟨appendLine x L, f⟩ :=
-    Sigma.ext rfl (heq_of_eq (funext fun v =>
-      congrArg f ((appendLineEquiv x L).apply_symm_apply v)))
-  rw [← hg] at h ⊢
-  rw [Function.leftInverse_invFun (appendLineAnswer_injective x)]
-  exact (lineAgrees_appendLineAnswer_iff x L u d g' a).mp h
+  obtain ⟨_, f⟩ := g
+  obtain rfl := h.1
+  have hg : appendLineAnswer x ⟨L, f ∘ appendLineEquiv x L⟩ = ⟨appendLine x L, f⟩ := by
+    simp [appendLineAnswer, Function.comp_assoc]
+  rw [← hg, Function.leftInverse_invFun (appendLineAnswer_injective x)]
+  exact (lineAgrees_appendLineAnswer_iff x L u d _ a).mp (hg ▸ h)
 
 /-- Every accepted answer pair on two lifted questions remains accepted after restriction,
 at unchanged axis and diagonal degree bounds. -/
@@ -368,34 +294,17 @@ private noncomputable def lossAt (d D : ℕ)
     (q : Question F m × Question F m) : ℝ :=
   ((ans q.1 q.2).toOuterMeasure {a | ¬ acceptsWithDiagonalCap d D q.1 q.2 a.1 a.2}).toReal
 
-private theorem lossAt_restrict_le (x : F) (d D : ℕ)
-    (ans : Question F (m + 1) → Question F (m + 1) →
-      PMF (Answer F (m + 1) × Answer F (m + 1))) (q : Question F m × Question F m) :
-    lossAt d D (restrictAnswerLaw x ans) q ≤
-      lossAt d D ans (appendQuestion x q.1, appendQuestion x q.2) := by
-  unfold lossAt restrictAnswerLaw
-  rw [PMF.toOuterMeasure_map_apply]
-  apply ENNReal.toReal_mono (toOuterMeasure_ne_top _ _)
-  exact (PMF.toOuterMeasure _).mono fun a ha h =>
-    ha (acceptsWithDiagonalCap_restrict x d D q.1 q.2 a.1 a.2 h)
-
 private theorem branchLoss_eq_sum {n : ℕ} (d D : ℕ) (b : Branch)
     (ans : Question F (n + 1) → Question F (n + 1) →
       PMF (Answer F (n + 1) × Answer F (n + 1))) :
     1 - (branchGameWithDiagonalCap n d D b).answersWinProb ans =
       ∑ q, (branchQuestions n b q).toReal * lossAt d D ans q := by
-  rw [TwoProverGame.answersWinProb_eq]
-  let p := (branchGameWithDiagonalCap n d D b).questions.bind fun q =>
-    (ans q.1 q.2).map fun a => (q, a)
-  let e := {z | (branchGameWithDiagonalCap (F := F) n d D b).AcceptsRound z}
-  have hcompl : 1 - (p.toOuterMeasure e).toReal = (p.toOuterMeasure eᶜ).toReal := by
-    linarith [toOuterMeasure_toReal_add_compl p e]
-  refine hcompl.trans ?_
-  rw [toOuterMeasure_bind_toReal, branchGameWithDiagonalCap_questions]
-  refine sum_congr rfl fun q _ => ?_
-  simp only [PMF.toOuterMeasure_map_apply, e, lossAt,
-    TwoProverGame.acceptsRound_eq, branchGameWithDiagonalCap_accepts]
-  rfl
+  rw [TwoProverGame.answersWinProb_eq, ← eq_sub_of_add_eq' (toOuterMeasure_toReal_add_compl _ _),
+    toOuterMeasure_bind_toReal, branchGameWithDiagonalCap_questions]
+  exact sum_congr rfl fun _ _ => congrArg (_ * ·) <| congrArg ENNReal.toReal <| by
+    simp only [PMF.toOuterMeasure_map_apply, TwoProverGame.acceptsRound_eq,
+      branchGameWithDiagonalCap_accepts]
+    rfl
 
 /-- Averaged over the last coordinate, restriction at fixed degree caps does not increase
 the consistency loss. In the axis and diagonal branches it increases the loss by at most
@@ -409,21 +318,20 @@ theorem branchLoss_restrict_le (n d D : ℕ) (b : Branch)
       (if b = .consistency then 1 else (n + 2 : ℝ)) *
         (1 - (branchGameWithDiagonalCap (n + 1) d D b).answersWinProb ans) := by
   simp only [branchLoss_eq_sum]
-  have h := sum_le_sum (s := (univ : Finset F)) fun x _ =>
-    mul_le_mul_of_nonneg_left (sum_le_sum (s := univ) fun q _ =>
-      mul_le_mul_of_nonneg_left (lossAt_restrict_le x d D ans q)
-        (ENNReal.toReal_nonneg (a := branchQuestions n b q)))
-      (ENNReal.toReal_nonneg (a := uniformOfFintype F x))
-  have hn (q : Question F (n + 2) × Question F (n + 2)) : 0 ≤ lossAt d D ans q :=
-    ENNReal.toReal_nonneg
-  cases b
-  · simp only [branchQuestions_axis, reduceCtorEq, ↓reduceIte] at h ⊢
-    exact (mul_le_mul_of_nonneg_left h (by positivity)).trans
-      (axisQuestions_slices_le (lossAt d D ans) hn)
-  · simp only [branchQuestions_consistency, ↓reduceIte, one_mul] at h ⊢
-    exact h.trans_eq (consistencyQuestions_slices (lossAt d D ans)).symm
-  · simp only [branchQuestions_diagonal, reduceCtorEq, ↓reduceIte] at h ⊢
-    exact (mul_le_mul_of_nonneg_left h (by positivity)).trans
-      (diagonalQuestions_slices_le (lossAt d D ans) hn)
+  calc _ ≤ (if b = .consistency then 1 else (n + 1 : ℝ)) *
+        ∑ x, (uniformOfFintype F x).toReal * ∑ q, (branchQuestions n b q).toReal *
+          lossAt d D ans (appendQuestion x q.1, appendQuestion x q.2) := by
+        have : 0 ≤ if b = .consistency then (1 : ℝ) else n + 1 := by split_ifs <;> positivity
+        gcongr with x _ q _
+        rw [lossAt, lossAt, restrictAnswerLaw, PMF.toOuterMeasure_map_apply]
+        exact ENNReal.toReal_mono (toOuterMeasure_ne_top _ _) <|
+          (PMF.toOuterMeasure _).mono fun a ha h =>
+            ha (acceptsWithDiagonalCap_restrict x d D q.1 q.2 a.1 a.2 h)
+    _ ≤ _ := by
+        cases b <;> simp only [branchQuestions_axis, branchQuestions_consistency,
+          branchQuestions_diagonal, reduceCtorEq, ↓reduceIte, one_mul]
+        · exact axisQuestions_slices_le _ fun _ => ENNReal.toReal_nonneg
+        · exact (consistencyQuestions_slices _).ge
+        · exact diagonalQuestions_slices_le _ fun _ => ENNReal.toReal_nonneg
 
 end Cslib.PCP.LowIndividualDegree

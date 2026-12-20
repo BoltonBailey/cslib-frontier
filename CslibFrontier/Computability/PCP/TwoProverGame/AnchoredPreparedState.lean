@@ -55,34 +55,6 @@ local notation "RepeatedStrategy" => QuantumStrategy (Fin n → Option X) (Fin n
   (Fin n → A) (Fin n → B) ι κ
 local notation "act" => toEuclideanCLM (𝕜 := ℂ)
 
-private theorem anchoredPairRestScore_erase_le (j : Free) (R : PMF (Rest j))
-    (f : PairQ → Rest j → ℝ) (hf : ∀ q r, 0 ≤ f q r) (erase : PairQ → PairQ)
-    (herase : ∀ g : PairQ → ℝ, (∀ q, 0 ≤ g q) →
-      (α : ℝ) * (∑ q, ((G.anchored α).questions q).toReal * g (erase q)) ≤
-        ∑ q, ((G.anchored α).questions q).toReal * g q) :
-    (α : ℝ) * anchoredPairRestScore C G α j R (fun q r => f (erase q) r) ≤
-      anchoredPairRestScore C G α j R f :=
-  herase (fun q => ∑ r, (R r).toReal * f q r)
-    (fun q => sum_nonneg fun r _ => mul_nonneg ENNReal.toReal_nonneg (hf q r))
-
-private theorem anchoredPairRestScore_erase_left_le (j : Free) (R : PMF (Rest j))
-    (f : PairQ → Rest j → ℝ) (hf : ∀ q r, 0 ≤ f q r) :
-    (α : ℝ) * anchoredPairRestScore C G α j R (fun q r => f (none, q.2) r) ≤
-      anchoredPairRestScore C G α j R f := by
-  apply anchoredPairRestScore_erase_le G α C j R f hf (fun q => (none, q.2))
-  intro g hg
-  rw [TwoProverGame.anchored_questions]
-  exact rate_mul_sum_anchorPair_erase_left_le G.questions α α g hg
-
-private theorem anchoredPairRestScore_erase_right_le (j : Free) (R : PMF (Rest j))
-    (f : PairQ → Rest j → ℝ) (hf : ∀ q r, 0 ≤ f q r) :
-    (α : ℝ) * anchoredPairRestScore C G α j R (fun q r => f (q.1, none) r) ≤
-      anchoredPairRestScore C G α j R f := by
-  apply anchoredPairRestScore_erase_le G α C j R f hf (fun q => (q.1, none))
-  intro g hg
-  rw [TwoProverGame.anchored_questions]
-  exact rate_mul_sum_anchorPair_erase_right_le G.questions α α g hg
-
 /-- The vector prepared by the separate local actions on the shared two-anchor branch. -/
 @[expose] noncomputable def preparedCheckedVector (S : RepeatedStrategy) (j : Free) (r : Rest j)
     (U : Matrix ι ι ℂ) (V : Matrix κ κ ℂ) : EuclideanSpace ℂ (ι × κ) :=
@@ -96,8 +68,8 @@ theorem norm_preparedCheckedVector (S : RepeatedStrategy) (j : Free)
     (hr : r ∈ ((restKernel G α C S j (none, none)).filter (winsOnRest G α C j) hwin).support)
     {U : Matrix ι ι ℂ} {V : Matrix κ κ ℂ} (hU : U ∈ unitaryGroup ι ℂ)
     (hV : V ∈ unitaryGroup κ ℂ) : ‖preparedCheckedVector G α C S j r U V‖ = 1 := by
-  unfold preparedCheckedVector
-  rw [(mem_unitaryGroup_iff_forall_norm_toEuclideanCLM _).mp (kronecker_mem_unitary hU hV)]
+  rw [preparedCheckedVector,
+    (mem_unitaryGroup_iff_forall_norm_toEuclideanCLM _).mp (kronecker_mem_unitary hU hV)]
   exact NormedSpace.norm_normalize (norm_pos_iff.mp
     (anchorBranchNorm_pos_of_mem_support G α C S j hwin r hr))
 
@@ -117,10 +89,11 @@ theorem mean_preparedCheckedVector_error_le (S : RepeatedStrategy) (j : Free)
     (hVA : ∀ t x, VA t x ∈ unitaryGroup ι ℂ)
     (hVB : ∀ t y, VB t y ∈ unitaryGroup κ ℂ)
     (hVAB : ∀ t y, VAB t y ∈ unitaryGroup κ ℂ)
-    (hα : 0 < (α : ℝ)) {p τ η : ℝ}
+    (hα : 0 < (α : ℝ)) {τ η : ℝ}
     (hwin : ∃ r ∈ winsOnRest G α C j, r ∈ (restKernel G α C S j (none, none)).support) :
     let R := (restKernel G α C S j (none, none)).filter (winsOnRest G α C j) hwin
-    AnchorNormalizationAt C G α S j p η →
+    restNormalizationRatioLoss G α C S j / anchorWinProbability G α C S j ≤ η →
+    leftNoisyNormalizationRatioLoss G α C S j / anchorWinProbability G α C S j ≤ η →
     AnchorAlignmentOnRestAt C G α S j VA VB VAB R τ →
     anchoredPairRestScore C G α j R (fun q r =>
       ‖preparedCheckedVector G α C S j r
@@ -129,7 +102,7 @@ theorem mean_preparedCheckedVector_error_le (S : RepeatedStrategy) (j : Free)
         NormedSpace.normalize (checkedVectorGivenRest G α C S j (restQuestions C j r)
           q (Prod.fst ∘ r.answers) (Prod.snd ∘ r.answers))‖) ≤
       anchorPreparationErrorBound α τ η := by
-  intro R hNorm hAlign
+  intro R hNormOrd hNormNoisy hAlign
   let score := anchoredPairRestScore C G α j R
   let φ (q : PairQ) (r : Rest j) := checkedVectorGivenRest G α C S j (restQuestions C j r)
     q (Prod.fst ∘ r.answers) (Prod.snd ∘ r.answers)
@@ -140,112 +113,82 @@ theorem mean_preparedCheckedVector_error_le (S : RepeatedStrategy) (j : Free)
     checkedVectorGivenAlice G α C S j (tA r).1 x (Prod.fst ∘ r.answers) (Prod.snd ∘ r.answers)
   let d (q : PairQ) (r : Rest j) := |1 - ‖φ q r‖ / ‖φ (none, none) r‖|
   let dN (q : PairQ) (r : Rest j) := |1 - ‖φN q r‖ / ‖φ (none, none) r‖|
-  let U (q : PairQ) (r : Rest j) := VA (tA r) q.1
-  let V (q : PairQ) (r : Rest j) := VB (restoreCheckedTranscript C j r (.inl none)) q.2
-  let W (q : PairQ) (r : Rest j) := VAB (restoreCheckedTranscript C j r (.inl q.1)) q.2
-  let errA q r := localUnitaryError (U q r) (φA none r) (φA q.1 r)
-  let errB q r := localUnitaryError (V q r) (φ (none, none) r) (φ (none, q.2) r)
-  let errN q r := localUnitaryError (W q r) (φN q r) (φN (q.1, none) r)
-  let β := (noise α : ℝ)
-  let b := Real.sqrt β⁻¹ + Real.sqrt (1 - β)⁻¹
-  let ε := Real.sqrt (η / (α : ℝ))
-  have hβnonneg : 0 ≤ b := add_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
+  let errA (q : PairQ) (r : Rest j) := localUnitaryError (VA (tA r) q.1) (φA none r) (φA q.1 r)
+  let errB (q : PairQ) (r : Rest j) :=
+    localUnitaryError (VB (restoreCheckedTranscript C j r (.inl none)) q.2)
+      (φ (none, none) r) (φ (none, q.2) r)
+  let errN (q : PairQ) (r : Rest j) :=
+    localUnitaryError (VAB (restoreCheckedTranscript C j r (.inl q.1)) q.2)
+      (φN q r) (φN (q.1, none) r)
+  let b := Real.sqrt (noise α : ℝ)⁻¹ + Real.sqrt (1 - (noise α : ℝ))⁻¹
+  have hβnonneg : 0 ≤ b := by positivity
   have heA : score errA ≤ τ := hAlign.1
-  let bob (r : Rest j) (msg : Option X ⊕ Option Y) (y : Option Y) :=
-    let label := restoreCheckedTranscript C j r msg
-    checkedVectorGivenBob G α C S j (omitMessage C j label.1) (label.1.halves j) y
-      label.2.1 label.2.2
-  have hbob (r : Rest j) (msg : Option X ⊕ Option Y) (y : Option Y) :
-      bob r msg y = checkedVectorGivenBob G α C S j (restQuestions C j r) msg y
-        (Prod.fst ∘ r.answers) (Prod.snd ∘ r.answers) := by
-    dsimp only [bob]
-    rw [omitMessage_restoreCheckedTranscript, halves_restoreCheckedTranscript]
-    rfl
   have heB : score errB ≤ τ := by
     have hb := hAlign.2.1
-    change score (fun q r => localUnitaryError (V q r)
-      (bob r (.inl none) none) (bob r (.inl none) q.2)) ≤ τ at hb
-    simp only [hbob, checkedVectorGivenBob_inl_none] at hb
+    simp only [taggedPairRestScore, omitMessage_restoreCheckedTranscript,
+      halves_restoreCheckedTranscript, checkedVectorGivenBob_inl_none] at hb
     exact hb
   have heN : score errN ≤ τ := by
     have hn := hAlign.2.2
-    change score (fun q r => localUnitaryError (W q r)
-      (bob r (.inl q.1) q.2) (bob r (.inl q.1) none)) ≤ τ at hn
-    simp only [hbob] at hn
+    simp only [taggedPairRestScore, omitMessage_restoreCheckedTranscript,
+      halves_restoreCheckedTranscript, Function.comp_apply] at hn
     exact hn
   have hscore (f : PairQ → Rest j → ℝ) :
-      score f = weightedAnchorRestScore G α C S j f / anchorWinProbability G α C S j := by
-    have hp : 0 < anchorWinProbability G α C S j :=
-      (toOuterMeasure_toReal_pos_iff _ _).mpr hwin
-    have h := weightedAnchorRestScore_eq_winMass_mul G α C S j hwin f
-    dsimp only [score, anchoredPairRestScore]
-    dsimp only at h
-    rw [TwoProverGame.anchored_questions, ← map_snd_law G.questions α, eq_div_iff hp.ne',
-      mul_comm]
-    exact h.symm
+      score f = weightedAnchorRestScore G α C S j f / anchorWinProbability G α C S j :=
+    (eq_div_iff ((toOuterMeasure_toReal_pos_iff _ _).mpr hwin).ne').mpr <|
+      (mul_comm _ _).trans <| by
+        simpa only [score, anchoredPairRestScore, TwoProverGame.anchored_questions,
+          ← map_snd_law] using (weightedAnchorRestScore_eq_winMass_mul G α C S j hwin f).symm
   have hd : score (fun q r => (d q r) ^ 2) ≤ η := by
-    rw [hscore]
-    simpa only [d, φ, sq_abs, restNormalizationRatioLoss] using hNorm.2.2.1
+    simpa only [hscore, d, φ, sq_abs, restNormalizationRatioLoss] using hNormOrd
   have hdN : score (fun q r => (dN q r) ^ 2) ≤ η := by
-    rw [hscore]
-    simpa only [dN, φN, φ, sq_abs, leftNoisyNormalizationRatioLoss] using hNorm.2.2.2
-  have hmean {f : PairQ → Rest j → ℝ} {a : ℝ}
-      (h : score (fun q r => (f q r) ^ 2) ≤ a) : score f ≤ Real.sqrt a :=
+    simpa only [hscore, dN, φN, φ, sq_abs, leftNoisyNormalizationRatioLoss] using hNormNoisy
+  have hmean {f : PairQ → Rest j → ℝ} {a : ℝ} (h : score (fun q r => (f q r) ^ 2) ≤ a) :
+      score f ≤ Real.sqrt a :=
     Real.le_sqrt_of_sq_le ((anchoredPairRestScore_sq_le C G α j R f).trans h)
-  have hdA' : score (fun q r => d (q.1, none) r) ≤ ε := hmean <|
-    (le_div_iff₀ hα).2 ((mul_comm _ _).le.trans
-      ((anchoredPairRestScore_erase_right_le G α C j R _ (fun q r => sq_nonneg (d q r))).trans hd))
-  have hdB' : score (fun q r => d (none, q.2) r) ≤ ε := hmean <|
-    (le_div_iff₀ hα).2 ((mul_comm _ _).le.trans
-      ((anchoredPairRestScore_erase_left_le G α C j R _ (fun q r => sq_nonneg (d q r))).trans hd))
-  have hdN' : score (fun q r => dN (q.1, none) r) ≤ ε := hmean <|
-    (le_div_iff₀ hα).2 ((mul_comm _ _).le.trans
-      ((anchoredPairRestScore_erase_right_le G α C j R _
-        (fun q r => sq_nonneg (dN q r))).trans hdN))
-  change score (fun q r => ‖preparedCheckedVector G α C S j r (U q r) (V q r) -
-      NormedSpace.normalize (φ q r)‖) ≤ _
-  calc
-    _ ≤ score (fun q r => (errB q r + d (none, q.2) r) + (errA q r + d (q.1, none) r) +
-        b * (errN q r + dN q r + dN (q.1, none) r) + d q r) := by
-      apply anchoredPairRestScore_mono
-      intro q r hr
-      let γ := ‖φ (none, none) r‖
-      have hγ : 0 < γ := anchorBranchNorm_pos_of_mem_support G α C S j hwin r hr
-      have hBob := norm_right_sub_div_le (hVB (restoreCheckedTranscript C j r (.inl none)) q.2)
-        (φ (none, none) r) (φ (none, q.2) r) hγ.le
-      have hNoisy := norm_right_sub_div_le (hVAB (restoreCheckedTranscript C j r (.inl q.1)) q.2)
-        (φN q r) (φN (q.1, none) r) hγ.le
-      have hAlice := norm_right_sub_div_le (hVA (tA r) q.1) (φA none r) (φA q.1 r) hγ.le
-      have hswap (U' : Matrix ι ι ℂ) (x : Option X) :
-          ‖act (U' ⊗ₖ (1 : Matrix κ κ ℂ)) (φ (none, none) r) - φ (x, none) r‖ =
-            ‖act ((1 : Matrix κ κ ℂ) ⊗ₖ U') (φA none r) - φA x r‖ := by
-        have h := norm_sub_checkedAlice_inr_none G α C S j (tA r).1 x
+  have herase {f : PairQ → Rest j → ℝ} {erase : PairQ → PairQ}
+      (he : ∀ g : PairQ → ℝ, (∀ q, 0 ≤ g q) →
+        (α : ℝ) * ∑ q, (anchorPair G.questions α α q).toReal * g (erase q) ≤
+          ∑ q, (anchorPair G.questions α α q).toReal * g q)
+      (hf : score (fun q r => (f q r) ^ 2) ≤ η) :
+      score (fun q r => f (erase q) r) ≤ Real.sqrt (η / (α : ℝ)) :=
+    hmean <| (le_div_iff₀ hα).2 <| (mul_comm _ _).trans_le <| le_trans (by
+      simpa only [score, anchoredPairRestScore, TwoProverGame.anchored_questions] using
+        he (fun q => ∑ r, (R r).toReal * (f q r) ^ 2) fun _ => by positivity) hf
+  have hdA' := herase (rate_mul_sum_anchorPair_erase_right_le G.questions α α) hd
+  have hdB' := herase (rate_mul_sum_anchorPair_erase_left_le G.questions α α) hd
+  have hdN' := herase (rate_mul_sum_anchorPair_erase_right_le G.questions α α) hdN
+  have hd_m := hmean hd
+  have hdN_m := hmean hdN
+  refine (anchoredPairRestScore_mono C G α j R
+    (g := fun q r => (errB q r + d (none, q.2) r) + (errA q r + d (q.1, none) r) +
+      b * (errN q r + dN q r + dN (q.1, none) r) + d q r) fun q r hr => ?_).trans ?_
+  · have hγ : 0 < ‖φ (none, none) r‖ := anchorBranchNorm_pos_of_mem_support G α C S j hwin r hr
+    have hBob := norm_right_sub_div_le (hVB (restoreCheckedTranscript C j r (.inl none)) q.2)
+      (φ (none, none) r) (φ (none, q.2) r) hγ.le
+    have hNoisy := norm_right_sub_div_le (hVAB (restoreCheckedTranscript C j r (.inl q.1)) q.2)
+      (φN q r) (φN (q.1, none) r) hγ.le
+    have hAlice := norm_right_sub_div_le (hVA (tA r) q.1) (φA none r) (φA q.1 r) hγ.le
+    have hswap (U' : Matrix ι ι ℂ) (x : Option X) :
+        ‖act (U' ⊗ₖ (1 : Matrix κ κ ℂ)) (φ (none, none) r) - φ (x, none) r‖ =
+          ‖act ((1 : Matrix κ κ ℂ) ⊗ₖ U') (φA none r) - φA x r‖ := by
+      simpa only [tA, φA, φ, omitMessage_restoreCheckedTranscript] using
+        norm_sub_checkedAlice_inr_none G α C S j (tA r).1 x
           (Prod.fst ∘ r.answers) (Prod.snd ∘ r.answers) U'
           (halves_restoreCheckedTranscript C j r (.inr none))
-        simpa only [tA, φA, φ, omitMessage_restoreCheckedTranscript] using h
-      have hnorm (x : Option X) : ‖φ (x, none) r‖ = ‖φA x r‖ := by
-        simpa only [zero_kronecker, kronecker_zero, map_zero, zero_apply, zero_sub,
-          norm_neg] using hswap 0 x
-      simp only [← hswap, ← hnorm] at hAlice
-      have hz : |1 - ‖φ (none, none) r‖ / γ| = 0 := by
-        change |1 - γ / γ| = 0
-        rw [div_self hγ.ne', sub_self, abs_zero]
-      rw [hz, add_zero] at hBob hAlice
-      have h := norm_sub_normalized_checked_common_le G α C S j (restQuestions C j r)
-        q.1 q.2 (Prod.fst ∘ r.answers) (Prod.snd ∘ r.answers)
-        (U q r) (V q r) (W q r) (hVA _ _) (hVAB _ _) hα
-      change ‖preparedCheckedVector G α C S j r (U q r) (V q r) -
-        NormedSpace.normalize (φ q r)‖ ≤ _ at h
-      dsimp only at h
-      rw [add_div, add_div, mul_div_assoc, abs_sub_comm] at h
-      exact h.trans (add_le_add (add_le_add (add_le_add hBob hAlice)
-        (mul_le_mul_of_nonneg_left hNoisy hβnonneg)) le_rfl)
-    _ ≤ _ := by
-      simp only [score, anchoredPairRestScore_add, anchoredPairRestScore_mul]
-      exact add_le_add
-        (add_le_add (add_le_add (add_le_add heB hdB') (add_le_add heA hdA'))
-          (mul_le_mul_of_nonneg_left (add_le_add (add_le_add heN (hmean hdN)) hdN') hβnonneg))
-        (hmean hd)
+    have hnorm (x : Option X) : ‖φ (x, none) r‖ = ‖φA x r‖ := by
+      simpa only [zero_kronecker, kronecker_zero, map_zero, zero_apply, zero_sub,
+        norm_neg] using hswap 0 x
+    simp only [← hswap, ← hnorm, div_self hγ.ne', sub_self, abs_zero, add_zero] at hBob hAlice
+    have h := norm_sub_normalized_checked_common_le G α C S j (restQuestions C j r)
+      q.1 q.2 (Prod.fst ∘ r.answers) (Prod.snd ∘ r.answers)
+      (VA (tA r) q.1) (VB (restoreCheckedTranscript C j r (.inl none)) q.2)
+      (VAB (restoreCheckedTranscript C j r (.inl q.1)) q.2) (hVA _ _) (hVAB _ _) hα
+    dsimp only at h
+    rw [add_div, add_div, mul_div_assoc, abs_sub_comm] at h
+    exact h.trans (by gcongr)
+  · simp only [anchoredPairRestScore_add, anchoredPairRestScore_mul, anchorPreparationErrorBound]
+    gcongr
 
 /-- On a common set of coordinates the two local actions give the mean preparation
 bound. Bob's auxiliary unitary is used to derive the bound and is absent from the
@@ -274,15 +217,13 @@ theorem exists_good_prepared_state_coordinates [NeZero m]
               NormedSpace.normalize (checkedVectorGivenRest G α C S j (restQuestions C j r)
                 q (Prod.fst ∘ r.answers) (Prod.snd ∘ r.answers))‖) ≤
             anchorPreparationErrorBound α (τ + 2 * ξ) η := by
-  intro p answers
   obtain ⟨VA, VB, VAB, good, hVA, hVB, hVAB, hprob, hgood⟩ :=
     exists_good_conditioned_alignment_coordinates C G α S e hs hα hτ hη hξ
-  let U (i : Fin m) (r : Rest (e i)) := VA i (restoreCheckedTranscript C (e i) r (.inr none))
-  let V (i : Fin m) (r : Rest (e i)) := VB i (restoreCheckedTranscript C (e i) r (.inl none))
-  refine ⟨U, V, good, fun i r x => hVA i _ x, fun i r y => hVB i _ y, hprob, ?_⟩
-  intro i hi
-  obtain ⟨hn, hwin, ha⟩ := hgood i hi
-  exact ⟨hwin, mean_preparedCheckedVector_error_le G α C S (e i) (VA i) (VB i) (VAB i)
-    (hVA i) (hVB i) (hVAB i) hα hwin hn ha⟩
+  exact ⟨fun i r => VA i (restoreCheckedTranscript C (e i) r (.inr none)),
+    fun i r => VB i (restoreCheckedTranscript C (e i) r (.inl none)),
+    good, fun i _ => hVA i _, fun i _ => hVB i _, hprob, fun i hi =>
+      let ⟨hn, hwin, ha⟩ := hgood i hi
+      ⟨hwin, mean_preparedCheckedVector_error_le G α C S (e i) (VA i) (VB i) (VAB i)
+        (hVA i) (hVB i) (hVAB i) hα hwin hn.2.2.1 hn.2.2.2 ha⟩⟩
 
 end Cslib.PCP.AnchoredDependency

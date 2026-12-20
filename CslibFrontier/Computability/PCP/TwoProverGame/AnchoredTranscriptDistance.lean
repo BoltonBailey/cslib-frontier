@@ -13,7 +13,6 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.FilteredKernel
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Marginal
-import CslibFrontier.Probability.StatisticalDistance
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -74,30 +73,23 @@ private theorem dist_prior_completions_le (prior : PMF (M × U)) (J : PMF ((M ×
       (prior.bind fun z => (L z.1).map (z, ·)) ≤
         2 * dist (J.map Prod.fst) prior + dist J (redraw P (conditionalSnd prior)) := by
   intro P L
-  let left (z : M × U) := (K z.2).map (z, ·)
-  let right (z : M × U) := (L z.1).map (z, ·)
-  let priK := prior.bind left
-  let priL := prior.bind right
-  let mid := redraw P (conditionalSnd prior)
-  have hJ : (J.map Prod.fst).bind left = J := by
+  have hJ : (J.map Prod.fst).bind (fun z => (K z.2).map (z, ·)) = J := by
     conv_rhs => rw [← bind_conditionalSnd J]
-    apply bind_congr_on_support
-    intro z hz
-    simp only [left, hK z hz]
-  have h₁ : dist priK J ≤ dist (J.map Prod.fst) prior := by
-    have h := dist_bind_le prior (J.map Prod.fst) left
-    rwa [hJ, dist_comm prior (J.map Prod.fst)] at h
-  have hm : P.map Prod.fst = (J.map Prod.fst).map Prod.fst := by
-    simp only [P, PMF.map_comp, Function.comp_def]
-    rfl
-  have h₂ : dist mid priL ≤ dist (J.map Prod.fst) prior := by
-    dsimp only [mid, priL]
+    exact bind_congr_on_support _ _ _ fun z hz => congrArg (PMF.map (z, ·)) (hK z hz).symm
+  have h₁ := dist_bind_le prior (J.map Prod.fst) (fun z => (K z.2).map (z, ·))
+  rw [hJ, dist_comm prior] at h₁
+  have h₂ : dist (redraw P (conditionalSnd prior)) (prior.bind fun z => (L z.1).map (z, ·)) ≤
+      dist (J.map Prod.fst) prior := by
     rw [redraw_eq]
-    apply (dist_bind_le _ _ right).trans
+    refine (dist_bind_le _ _ _).trans ?_
     nth_rewrite 2 [← bind_conditionalSnd prior]
-    exact (dist_bind_le _ _ _).trans (by rw [hm]; exact dist_map_le _ _ Prod.fst)
-  change dist priK priL ≤ _
-  linarith [dist_triangle priK J priL, dist_triangle J mid priL]
+    refine (dist_bind_le _ _ _).trans ?_
+    rw [show P.map Prod.fst = (J.map Prod.fst).map Prod.fst from
+      (PMF.map_comp ..).trans (PMF.map_comp Prod.fst J Prod.fst).symm]
+    exact dist_map_le _ _ Prod.fst
+  linarith [dist_triangle (prior.bind fun z => (K z.2).map (z, ·)) J
+      (prior.bind fun z => (L z.1).map (z, ·)),
+    dist_triangle J (redraw P (conditionalSnd prior)) (prior.bind fun z => (L z.1).map (z, ·))]
 
 /-- Retain one question-pair slice of the average conditional distance. -/
 private theorem mass_mul_dist_slice_le (prior : PMF (M × U)) (K : U → PMF R) (L : M → PMF R)
@@ -112,7 +104,7 @@ private theorem mass_mul_dist_slice_le (prior : PMF (M × U)) (K : U → PMF R) 
   rw [← mul_assoc]
   exact (mul_le_mul_of_nonneg_right (h m) dist_nonneg).trans
     (Finset.single_le_sum (f := fun u => (prior (m, u)).toReal * dist (K u) (L m))
-      (fun _ _ => mul_nonneg ENNReal.toReal_nonneg dist_nonneg) (Finset.mem_univ u₀))
+      (fun _ _ => by positivity) (Finset.mem_univ u₀))
 
 end Comparison
 
@@ -151,35 +143,20 @@ private theorem dist_prior_completions_given_wins (S : RepeatedStrategy) (j : Fr
           ((Q.map Prod.fst).bind fun (t, v) => (pairGiven G α C j t).map ((t, v), ·)) := by
   intro Q P L K
   let J := Q.map fun r => (freeTrials C r j, restTranscript C j r)
-  have htrial : J.map Prod.fst = Q.map fun r => freeTrials C r j := PMF.map_comp _ _ _
-  have hmessage : J.map (Prod.map Prod.fst id) = messageAndRest C Q j := PMF.map_comp _ _ _
-  have h := dist_prior_completions_le P J K
-    (conditionalSnd_restTranscript_given_wins G α C S j hW)
-  dsimp only at h
-  rw [hmessage, htrial] at h
-  refine h.trans (add_le_add_right ?_ _)
   let read : (Revealed (Option X) (Option Y) C × (C → A × B)) × PairQ → _ :=
     fun ((t, v), q) => ((t.halves j, q), Shared.ofRevealed j t v)
-  have hobs : J = (Q.map fun r => (r.1, r.2 j)).map read := by
-    rw [PMF.map_comp]
-    rfl
-  have hredraw : redraw (messageAndRest C Q j) (conditionalSnd P) =
-      ((Q.map Prod.fst).bind fun (t, v) => (pairGiven G α C j t).map ((t, v), ·)).map read := by
-    simp only [redraw, messageAndRest, P, PMF.bind_map, PMF.map_bind, PMF.map_comp,
-      Function.comp_def]
-    congr 1
-  rw [hobs, hredraw]
-  exact dist_map_le _ _ read
-
-omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
-private theorem anchor_mass (m : Message) :
-    ((α : ℝ) ^ 2 / 2) * (((law G.questions α).map Prod.fst) m).toReal ≤
-      ((law G.questions α) (m, none, none)).toReal := by
-  have h := ENNReal.toReal_mono (PMF.apply_ne_top _ _) (law_bothAnchors_le G.questions α m)
-  rw [ENNReal.toReal_mul, ENNReal.toReal_mul,
-    ENNReal.toReal_ofReal (noise α).property.1, ENNReal.toReal_ofReal α.property.1] at h
-  rw [coe_noise] at h
-  convert h using 1; ring
+  have h := dist_prior_completions_le P J K (conditionalSnd_restTranscript_given_wins G α C S j hW)
+  dsimp only at h
+  rw [show J.map (Prod.map Prod.fst id) = messageAndRest C Q j from PMF.map_comp ..,
+    show J.map Prod.fst = Q.map fun r => freeTrials C r j from PMF.map_comp ..,
+    show redraw (messageAndRest C Q j) (conditionalSnd P) =
+      ((Q.map Prod.fst).bind fun (t, v) => (pairGiven G α C j t).map ((t, v), ·)).map read by
+      simp only [redraw, messageAndRest, P, PMF.bind_map, PMF.map_bind, PMF.map_comp,
+        Function.comp_def]
+      rfl] at h
+  exact h.trans (add_le_add_right (by
+    simpa only [J, PMF.map_comp, Function.comp_def, read, freeTrials, restTranscript] using
+      dist_map_le (Q.map fun r => (r.1, r.2 j)) _ read) _)
 
 /-- The law of the selected message and the remaining transcript, keeping the message marginal
 and generating the rest from the two-anchor conditional law. -/
@@ -210,60 +187,56 @@ private theorem both_anchor_comparisons (S : RepeatedStrategy) (j : Free)
   let M₀ := P.map Prod.fst
   let L := conditionalSnd (messageAndRest C Q j)
   let K := restGivenPair C Q j
-  let K₀ := K (none, none)
-  let paired (H : Message × PairQ → PMF (Rest j)) :=
-    P.bind fun z => (H z).map (z, ·)
-  let a := fun m : Message => K₀.map (m, ·)
-  let b := fun m : Message => (L m).map (m, ·)
-  have hw : 0 ≤ w := by dsimp only [w]; positivity
-  have he : dist (paired (K ∘ Prod.snd)) (paired (L ∘ Prod.fst)) ≤ e :=
+  have hw : 0 ≤ w := div_nonneg (sq_nonneg _) zero_le_two
+  have he : dist (P.bind fun z => (K z.2).map (z, ·)) (P.bind fun z => (L z.1).map (z, ·)) ≤ e :=
     dist_prior_completions_given_wins G α C S j hW
-  have hslice : w * dist (M₀.bind a) (M₀.bind b) ≤ e :=
-    (mass_mul_dist_slice_le P K L (none, none) w (anchor_mass G α)).trans he
+  have hslice : w * dist (M₀.bind fun m => (K (none, none)).map (m, ·))
+      (M₀.bind fun m => (L m).map (m, ·)) ≤ e := by
+    refine (mass_mul_dist_slice_le P K L (none, none) w fun m => ?_).trans he
+    have h := ENNReal.toReal_mono (PMF.apply_ne_top _ _) (law_bothAnchors_le G.questions α m)
+    rw [ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_ofReal (noise α).property.1,
+      ENNReal.toReal_ofReal α.property.1, coe_noise] at h
+    exact (by ring : (α : ℝ) ^ 2 / 2 * (M₀ m).toReal = (M₀ m).toReal * ((α : ℝ) / 2) * α).symm ▸ h
   constructor
-  · let M₁ := (messageAndRest C Q j).map Prod.fst
-    have hm : dist M₁ M₀ ≤ d := by
-      simpa only [M₁, M₀, messageAndRest, PMF.map_comp, Function.comp_def] using
+  · have hm : dist ((messageAndRest C Q j).map Prod.fst) M₀ ≤ d := by
+      simpa only [M₀, messageAndRest, PMF.map_comp, Function.comp_def] using
         dist_map_le (Q.map fun r => freeTrials C r j) P Prod.fst
-    have ha : dist (M₁.bind a) (M₀.bind a) ≤ d := (dist_bind_le _ _ _).trans hm
-    have hb : dist (M₀.bind b) (M₁.bind b) ≤ d := by
-      rw [dist_comm]
-      exact (dist_bind_le _ _ _).trans hm
-    change w * dist (M₁.bind a) (messageAndRest C Q j) ≤ _
-    rw [← show M₁.bind b = messageAndRest C Q j from bind_conditionalSnd _]
-    have htri := mul_le_mul_of_nonneg_left (dist_triangle (M₁.bind a) (M₀.bind a) (M₁.bind b)) hw
-    have htri' := mul_le_mul_of_nonneg_left (dist_triangle (M₀.bind a) (M₀.bind b) (M₁.bind b)) hw
-    nlinarith [mul_le_mul_of_nonneg_left ha hw, mul_le_mul_of_nonneg_left hb hw]
+    have ha : dist (messageAndAnchoredRest C Q j)
+        (M₀.bind fun m => (K (none, none)).map (m, ·)) ≤ d :=
+      (dist_bind_le _ _ _).trans hm
+    have hb := (dist_bind_le M₀ ((messageAndRest C Q j).map Prod.fst)
+      fun m => (L m).map (m, ·)).trans (dist_comm M₀ _ ▸ hm)
+    rw [bind_conditionalSnd (messageAndRest C Q j)] at hb
+    nlinarith [dist_triangle (messageAndAnchoredRest C Q j)
+      (M₀.bind fun m => (K (none, none)).map (m, ·)) (messageAndRest C Q j),
+      dist_triangle (M₀.bind fun m => (K (none, none)).map (m, ·))
+      (M₀.bind fun m => (L m).map (m, ·)) (messageAndRest C Q j)]
   · let k : Message × (Rest j) → PMF (PairQ × (Rest j)) :=
       fun (m, r) => (conditionalSnd P m).map (·, r)
-    let forget : (Message × PairQ) × (Rest j) → PairQ × (Rest j) := Prod.map Prod.snd id
     have hmap (H : Message → PMF (Rest j)) :
-        (M₀.bind fun m => (H m).map (m, ·)).bind k = (paired (H ∘ Prod.fst)).map forget := by
-      change _ = (P.bind fun z => (H z.1).map (z, ·)).map forget
+        (M₀.bind fun m => (H m).map (m, ·)).bind k =
+          (P.bind fun z => (H z.1).map (z, ·)).map (Prod.map Prod.snd id) := by
       conv_rhs => rw [← bind_conditionalSnd P]
-      simp only [M₀, k, forget, PMF.bind_bind, PMF.bind_map, PMF.map_bind, PMF.map_comp,
+      simp only [M₀, k, PMF.bind_bind, PMF.bind_map, PMF.map_bind, PMF.map_comp,
         Function.comp_def, Prod.map_apply, id_eq]
-      congr 1 with m : 1
-      exact PMF.bind_comm _ _ _
-    have hr (H : PairQ → PMF (Rest j)) :
-        (paired (H ∘ Prod.snd)).map forget =
-          (P.map Prod.snd).bind fun q => (H q).map (q, ·) := by
-      simp only [paired, forget, PMF.map_bind, PMF.map_comp, PMF.bind_map, Function.comp_def,
-        Prod.map_apply, id_eq]
-    have hanchor : (M₀.bind a).bind k = questionsAndAnchoredRest G α C Q j :=
-      (hmap fun _ => K₀).trans (hr fun _ => K₀)
-    have hother : (paired (K ∘ Prod.snd)).map forget = questionsAndRest G α C Q j := hr K
-    have hleft : w * dist (questionsAndAnchoredRest G α C Q j) ((M₀.bind b).bind k) ≤ e := by
-      rw [← hanchor]
+      exact congrArg _ (funext fun _ => PMF.bind_comm _ _ _)
+    have hleft : w * dist (questionsAndAnchoredRest G α C Q j)
+        ((M₀.bind fun m => (L m).map (m, ·)).bind k) ≤ e := by
+      rw [show questionsAndAnchoredRest G α C Q j =
+          (M₀.bind fun m => (K (none, none)).map (m, ·)).bind k by
+        rw [hmap]
+        simp only [questionsAndAnchoredRest, P, K, PMF.map_bind, PMF.map_comp, PMF.bind_map,
+          Function.comp_def, Prod.map_apply, id_eq]]
       exact (mul_le_mul_of_nonneg_left (dist_bind_le _ _ _) hw).trans hslice
-    have hright : dist ((M₀.bind b).bind k) (questionsAndRest G α C Q j) ≤ e := by
-      change dist ((M₀.bind fun m => (L m).map (m, ·)).bind k) _ ≤ e
-      rw [hmap, ← hother, dist_comm]
+    have hright : dist ((M₀.bind fun m => (L m).map (m, ·)).bind k)
+        (questionsAndRest G α C Q j) ≤ e := by
+      rw [hmap L, show questionsAndRest G α C Q j = (P.bind fun z => (K z.2).map (z, ·)).map
+          (Prod.map Prod.snd id) by
+        simp only [questionsAndRest, P, K, PMF.map_bind, PMF.map_comp, PMF.bind_map,
+          Function.comp_def, Prod.map_apply, id_eq], dist_comm]
       exact (dist_map_le _ _ _).trans he
-    have htri := mul_le_mul_of_nonneg_left
-      (dist_triangle (questionsAndAnchoredRest G α C Q j) ((M₀.bind b).bind k)
-        (questionsAndRest G α C Q j)) hw
-    nlinarith [mul_le_mul_of_nonneg_left hright hw]
+    nlinarith [dist_triangle (questionsAndAnchoredRest G α C Q j)
+      ((M₀.bind fun m => (L m).map (m, ·)).bind k) (questionsAndRest G α C Q j)]
 
 private theorem sum_dist_freeTrials_given_wins_le (S : RepeatedStrategy)
     (hW : ∃ r ∈ winsOnChecked G α C, r ∈ (transcriptLaw G α C S).support) :
@@ -274,13 +247,10 @@ private theorem sum_dist_freeTrials_given_wins_le (S : RepeatedStrategy)
     (∑ j : Free, dist (Q.map fun r => freeTrials C r j) (law G.questions α)) ≤
       Real.sqrt (Fintype.card Free * Real.log (1 / p) / 2) := by
   intro P W Q p
-  let d (j : Free) := dist (Q.map fun r => freeTrials C r j) (law G.questions α)
-  have hcs := sq_sum_le_card_mul_sum_sq (s := Finset.univ) (f := d)
-  refine Real.le_sqrt_of_sq_le (hcs.trans ?_)
-  rw [Finset.card_univ]
-  have h := mul_le_mul_of_nonneg_left (sum_sq_dist_freeTrials_given_wins_le G α C S hW)
-    (Nat.cast_nonneg (α := ℝ) (Fintype.card Free))
-  exact h.trans_eq (by ring)
+  refine Real.le_sqrt_of_sq_le ((sq_sum_le_card_mul_sum_sq (s := Finset.univ)).trans ?_)
+  rw [Finset.card_univ, mul_div_assoc]
+  gcongr
+  exact sum_sq_dist_freeTrials_given_wins_le G α C S hW
 
 /-- **BVY Lemma 4.6(3–4)** in summed form. Replacing the remaining transcript by its
 two-anchor conditional law has small statistical cost, both when keeping the selected
@@ -305,29 +275,22 @@ theorem sum_dist_anchoredRest_given_wins (S : RepeatedStrategy)
   let d (j : Free) := dist (Q.map fun r => freeTrials C r j) (law G.questions α)
   let e (j : Free) := dist (Q.map fun r => (r.1, r.2 j))
     ((Q.map Prod.fst).bind fun (t, v) => (pairGiven G α C j t).map ((t, v), ·))
-  have hd : (∑ j, d j) ≤ ε₁ := sum_dist_freeTrials_given_wins_le G α C S hW
-  have he : (∑ j, e j) ≤ ε₂ := sum_dist_questions_given_wins_le G α C S hW
-  have hw : 0 ≤ w := by dsimp only [w]; positivity
+  have hd : ∑ j, d j ≤ ε₁ := sum_dist_freeTrials_given_wins_le G α C S hW
+  have he : ∑ j, e j ≤ ε₂ := sum_dist_questions_given_wins_le G α C S hW
+  have hw : 0 ≤ w := div_nonneg (sq_nonneg _) zero_le_two
   constructor
-  · calc
-      _ ≤ ∑ j, ((2 + 2 * w) * d j + e j) := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_le_sum fun j _ => by
-          have h := (both_anchor_comparisons G α C S j hW).1
-          change w * dist (messageAndAnchoredRest C Q j) (messageAndRest C Q j) ≤
-            2 * w * d j + (2 * d j + e j) at h
-          linarith
-      _ ≤ _ := by
-        rw [Finset.sum_add_distrib, ← Finset.mul_sum]
-        exact add_le_add (mul_le_mul_of_nonneg_left hd (by positivity)) he
-  · calc
-      _ ≤ ∑ j, ((1 + w) * (2 * d j + e j)) := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_le_sum fun j _ => (both_anchor_comparisons G α C S j hW).2
-      _ ≤ _ := by
-        rw [← Finset.mul_sum, Finset.sum_add_distrib, ← Finset.mul_sum]
-        gcongr
-
+  · rw [Finset.mul_sum]
+    refine (Finset.sum_le_sum fun j _ =>
+      ((both_anchor_comparisons G α C S j hW).1).trans_eq (by ring :
+        2 * w * d j + (2 * d j + e j) = (2 + 2 * w) * d j + e j)).trans ?_
+    rw [Finset.sum_add_distrib, ← Finset.mul_sum]
+    nlinarith
+  · rw [Finset.mul_sum]
+    refine (Finset.sum_le_sum fun j _ => show w * dist (questionsAndAnchoredRest G α C Q j)
+        (questionsAndRest G α C Q j) ≤ (1 + w) * (2 * d j + e j) from
+      (both_anchor_comparisons G α C S j hW).2).trans ?_
+    rw [← Finset.mul_sum, Finset.sum_add_distrib, ← Finset.mul_sum]
+    gcongr
 
 private theorem pairRest_filter (S : RepeatedStrategy) (j : Free)
     (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support) :
@@ -339,22 +302,14 @@ private theorem pairRest_filter (S : RepeatedStrategy) (j : Free)
       (T.filter W hs).map obs = (T.map obs).filter (Prod.snd ⁻¹' E) hs' ∧
       ((T.map obs).toOuterMeasure (Prod.snd ⁻¹' E)).toReal = (T.toOuterMeasure W).toReal := by
   intro T W E obs
-  let F := (T.filter W hs).map obs
   have hpre : obs ⁻¹' (Prod.snd ⁻¹' E) = W := preimage_winsOnRest G α C j
-  have hs' : ∃ z ∈ Prod.snd ⁻¹' E, z ∈ (T.map obs).support := by
-    obtain ⟨z, hz, hzt⟩ := hs
-    exact ⟨obs z, show z ∈ obs ⁻¹' (Prod.snd ⁻¹' E) by rwa [hpre],
-      (PMF.mem_support_map_iff _ _ _).mpr ⟨z, hzt, rfl⟩⟩
-  have hF : F = (T.map obs).filter (Prod.snd ⁻¹' E) hs' := by
-    have hw : ∃ z ∈ obs ⁻¹' (Prod.snd ⁻¹' E), z ∈ T.support := hpre.symm ▸ hs
-    rw [filter_map T obs (Prod.snd ⁻¹' E) hs' hw]
-    have heq : T.filter (obs ⁻¹' (Prod.snd ⁻¹' E)) hw = T.filter W hs := by
-      ext z
-      simp only [PMF.filter_apply, hpre]
-    exact congrArg (PMF.map obs) heq.symm
-  have hp : ((T.map obs).toOuterMeasure (Prod.snd ⁻¹' E)).toReal = (T.toOuterMeasure W).toReal := by
-    rw [PMF.toOuterMeasure_map_apply, hpre]
-  exact ⟨hs', hF, hp⟩
+  have hs' : ∃ z ∈ Prod.snd ⁻¹' E, z ∈ (T.map obs).support :=
+    let ⟨z, hz, hzt⟩ := hs
+    ⟨obs z, Set.mem_preimage.mp (hpre.symm ▸ hz), (PMF.mem_support_map_iff _ _ _).mpr ⟨z, hzt, rfl⟩⟩
+  refine ⟨hs', by
+    rw [filter_map T obs (Prod.snd ⁻¹' E) hs' (hpre.symm ▸ hs)]
+    congr 2
+    exact hpre.symm, by rw [PMF.toOuterMeasure_map_apply, hpre]⟩
 
 omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
 private theorem priorAnchorPair_mass :
@@ -386,28 +341,19 @@ theorem sum_abs_anchorWinProbability_sub_le (S : RepeatedStrategy)
     (α : ℝ) ^ 2 * (∑ j : Free, |p - anchorWinProbability G α C S j|) ≤ p * ε := by
   classical
   intro T W p ε
-  let Q := T.filter W hs
-  let μ := (law G.questions α).map Prod.snd
-  have hp₀ : 0 ≤ p := ENNReal.toReal_nonneg
-  calc
-    _ ≤ ∑ j : Free, p * dist (Q.map fun z => freeTrials C z j) (law G.questions α) := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_le_sum fun j _ => ?_
-      let K := restKernel G α C S j
-      let E := winsOnRest G α C j
-      let obs (z : Transcript) := ((freeTrials C z j).2, restTranscript C j z)
-      have hprior : T.map obs = μ.bind fun q => (K q).map (q, ·) :=
-        map_pair_restTranscriptLaw G α C S j
-      obtain ⟨hs', hF, hp⟩ := pairRest_filter G α C S j hs
-      have h := weighted_abs_kernelEventProbability_sub_le μ K E (T.map obs) hprior
-        hs' (none, none)
-      dsimp only at h
-      rw [hp, ← hF, show (μ (none, none)).toReal = (α : ℝ) ^ 2 from priorAnchorPair_mass G α]
-        at h
-      exact h.trans (mul_le_mul_of_nonneg_left (dist_actual_pair_marginal_le G α C Q j) hp₀)
-    _ ≤ _ := by
-      rw [← Finset.mul_sum]
-      exact mul_le_mul_of_nonneg_left (sum_dist_freeTrials_given_wins_le G α C S hs) hp₀
+  rw [Finset.mul_sum]
+  refine (Finset.sum_le_sum fun j _ => ?_).trans (by
+    rw [← Finset.mul_sum]
+    exact mul_le_mul_of_nonneg_left (sum_dist_freeTrials_given_wins_le G α C S hs)
+      ENNReal.toReal_nonneg)
+  obtain ⟨hs', hF, hp⟩ := pairRest_filter G α C S j hs
+  have h := weighted_abs_kernelEventProbability_sub_le ((law G.questions α).map Prod.snd)
+    (restKernel G α C S j) (winsOnRest G α C j) _
+    (map_pair_restTranscriptLaw G α C S j) hs' (none, none)
+  dsimp only at h
+  rw [hp, ← hF, priorAnchorPair_mass G α] at h
+  exact h.trans (mul_le_mul_of_nonneg_left (dist_actual_pair_marginal_le G α C (T.filter W hs) j)
+    ENNReal.toReal_nonneg)
 
 /-- Average the absolute difference of the unnormalized winning masses in the sampled
 and two-anchor remaining transcript kernels. -/
@@ -424,13 +370,15 @@ private theorem dist_actual_pair_rest_anchored_le (Q : PMF Transcript) (j : Free
       dist (Q.map fun z => freeTrials C z j) (law G.questions α) +
         dist (questionsAndAnchoredRest G α C Q j) (questionsAndRest G α C Q j) := by
   intro F
-  have hb := dist_bind_le (F.map Prod.fst) ((law G.questions α).map Prod.snd)
-    (fun q => (conditionalSnd F q).map (q, ·))
-  rw [bind_conditionalSnd] at hb
-  change dist F (questionsAndRest G α C Q j) ≤ _ at hb
-  have hc := dist_triangle F (questionsAndRest G α C Q j) (questionsAndAnchoredRest G α C Q j)
-  rw [dist_comm (questionsAndRest G α C Q j)] at hc
-  exact hc.trans (add_le_add_left (hb.trans (dist_actual_pair_marginal_le G α C Q j)) _)
+  have hb : dist F (questionsAndRest G α C Q j) ≤
+      dist (F.map Prod.fst) ((law G.questions α).map Prod.snd) := by
+    unfold questionsAndRest restGivenPair
+    simpa only [bind_conditionalSnd] using
+      dist_bind_le (F.map Prod.fst) ((law G.questions α).map Prod.snd)
+        (fun q => (conditionalSnd F q).map (q, ·))
+  linarith [dist_triangle F (questionsAndRest G α C Q j) (questionsAndAnchoredRest G α C Q j),
+    dist_comm (questionsAndRest G α C Q j) (questionsAndAnchoredRest G α C Q j),
+    dist_actual_pair_marginal_le G α C Q j]
 
 /-- The conditional remaining transcript at two anchors is the two-anchor kernel
 filtered by the winning event on the checked coordinates. -/
@@ -443,10 +391,9 @@ theorem restGivenPair_anchor_eq_filter (S : RepeatedStrategy) (j : Free)
       (restKernel G α C S j (none, none)).filter (winsOnRest G α C j) hwin := by
   classical
   obtain ⟨hs', hF, _⟩ := pairRest_filter G α C S j hs
-  unfold restGivenPair
-  rw [hF]
+  rw [restGivenPair, hF]
   exact conditionalSnd_filteredKernel_eq_filter _ _ _ _ (map_pair_restTranscriptLaw G α C S j)
-    hs' (none, none) (by rw [priorAnchorPair_mass G α]; positivity) hwin
+    hs' (none, none) (priorAnchorPair_mass G α ▸ (sq_pos_of_pos hα).ne') hwin
 
 /-- The change from the winning remaining-transcript marginal to its two-anchor
 conditional law, summed over unchecked coordinates. This is the comparison used
@@ -464,62 +411,20 @@ theorem sum_dist_anchorRest_marginal_le (S : RepeatedStrategy)
       w * ε₁ + (1 + w) * (2 * ε₁ + ε₂) := by
   classical
   intro T W Q p w ε₁ ε₂
-  let d (j : Free) := dist (Q.map fun z => freeTrials C z j) (law G.questions α)
-  let a (j : Free) := dist (questionsAndAnchoredRest G α C Q j) (questionsAndRest G α C Q j)
-  calc
-    _ ≤ w * (∑ j, (d j + a j)) := by
-      apply mul_le_mul_of_nonneg_left _ (by dsimp only [w]; positivity)
-      refine Finset.sum_le_sum fun j _ => ?_
-      let F := Q.map fun z => ((freeTrials C z j).2, restTranscript C j z)
-      have h := dist_map_le F (questionsAndAnchoredRest G α C Q j) Prod.snd
-      rw [show (questionsAndAnchoredRest G α C Q j).map Prod.snd =
-            restGivenPair C Q j (none, none) from map_snd_bind_pair_const _ _,
-        show F.map Prod.snd = Q.map (restTranscript C j) from PMF.map_comp _ _ _] at h
-      exact h.trans (dist_actual_pair_rest_anchored_le G α C Q j)
-    _ ≤ _ := by
-      rw [Finset.sum_add_distrib, mul_add]
-      exact add_le_add
-        (mul_le_mul_of_nonneg_left (sum_dist_freeTrials_given_wins_le G α C S hs)
-          (by dsimp only [w]; positivity))
-        (sum_dist_anchoredRest_given_wins G α C S hs).2
-
-private theorem restKernelWinL1_le (S : RepeatedStrategy) (j : Free)
-    (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support) :
-    let T := transcriptLaw G α C S
-    let W := winsOnChecked G α C
-    let Q := T.filter W hs
-    let p := (T.toOuterMeasure W).toReal
-    let w := (α : ℝ) ^ 2 / 2
-    let d := dist (Q.map fun z => freeTrials C z j) (law G.questions α)
-    let a := dist (questionsAndAnchoredRest G α C Q j) (questionsAndRest G α C Q j)
-    w * restKernelWinL1 G α C S j ≤ p * ((2 * w + 1 / 2) * d + 2 * w * a) := by
-  classical
-  intro T W Q p w d a
-  let μ := (law G.questions α).map Prod.snd
-  let K := restKernel G α C S j
-  let E := winsOnRest G α C j
-  let obs (z : Transcript) := ((freeTrials C z j).2, restTranscript C j z)
-  let F := Q.map obs
-  have hprior : T.map obs = μ.bind fun q => (K q).map (q, ·) :=
-    map_pair_restTranscriptLaw G α C S j
-  obtain ⟨hs', hF, hp⟩ := pairRest_filter G α C S j hs
-  have hμ : (μ (none, none)).toReal = 2 * w := by
-    rw [show (μ (none, none)).toReal = (α : ℝ) ^ 2 from priorAnchorPair_mass G α]
-    dsimp only [w]
-    ring
-  have hd : dist (F.map Prod.fst) μ ≤ d := dist_actual_pair_marginal_le G α C Q j
-  have hA : dist F (questionsAndAnchoredRest G α C Q j) ≤ d + a :=
-    dist_actual_pair_rest_anchored_le G α C Q j
-  have hx := restrictedKernelL1_le μ K E (T.map obs) hprior hs' (none, none)
-  dsimp only at hx
-  rw [hp, ← hF, hμ] at hx
-  change (2 * w) * restKernelWinL1 G α C S j ≤
-    p * (2 * (2 * w) * dist F (questionsAndAnchoredRest G α C Q j) + dist (F.map Prod.fst) μ) at hx
-  have hw : 0 ≤ w := by dsimp only [w]; positivity
-  have hpa : 0 ≤ p := ENNReal.toReal_nonneg
-  have hle := add_le_add (mul_le_mul_of_nonneg_left hA (show 0 ≤ 2 * (2 * w) by positivity)) hd
-  have hh := hx.trans (mul_le_mul_of_nonneg_left hle hpa)
-  linarith only [hh]
+  have hd := sum_dist_freeTrials_given_wins_le G α C S hs
+  have ha := (sum_dist_anchoredRest_given_wins G α C S hs).2
+  dsimp only at hd ha
+  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum
+    (g := fun j => dist (Q.map fun z => freeTrials C z j) (law G.questions α) +
+      dist (questionsAndAnchoredRest G α C Q j) (questionsAndRest G α C Q j))
+    fun j _ => ?_) (by positivity)).trans ?_
+  · have h := dist_map_le (Q.map fun z => ((freeTrials C z j).2, restTranscript C j z))
+      (questionsAndAnchoredRest G α C Q j) Prod.snd
+    rw [show (questionsAndAnchoredRest G α C Q j).map Prod.snd =
+          restGivenPair C Q j (none, none) from map_snd_bind_pair_const _ _, PMF.map_comp] at h
+    exact h.trans (dist_actual_pair_rest_anchored_le G α C Q j)
+  · rw [Finset.sum_add_distrib, mul_add]
+    gcongr
 
 /-- Summed unnormalized comparison in BVY Claim 5.18. Both kernels use the same retained
 winning event, and the estimate remains valid at zero anchor rate. -/
@@ -538,20 +443,34 @@ theorem sum_restKernelWinL1_le (S : RepeatedStrategy)
   let Q := T.filter W hs
   let d (j : Free) := dist (Q.map fun z => freeTrials C z j) (law G.questions α)
   let a (j : Free) := dist (questionsAndAnchoredRest G α C Q j) (questionsAndRest G α C Q j)
-  have hw : 0 ≤ w := by dsimp only [w]; positivity
+  have hw : 0 ≤ w := div_nonneg (sq_nonneg _) zero_le_two
   have hp : 0 ≤ p := ENNReal.toReal_nonneg
-  have hd : (∑ j, d j) ≤ ε₁ := sum_dist_freeTrials_given_wins_le G α C S hs
-  have ha : w * (∑ j, a j) ≤ (1 + w) * (2 * ε₁ + ε₂) :=
+  have hpoint (j : Free) : w * restKernelWinL1 G α C S j ≤
+      p * ((2 * w + 1 / 2) * d j + 2 * w * a j) := by
+    let F := Q.map fun z => ((freeTrials C z j).2, restTranscript C j z)
+    obtain ⟨hs', hF, hpeq⟩ := pairRest_filter G α C S j hs
+    have hx := restrictedKernelL1_le ((law G.questions α).map Prod.snd)
+      (restKernel G α C S j) (winsOnRest G α C j) _
+      (map_pair_restTranscriptLaw G α C S j) hs' (none, none)
+    dsimp only at hx
+    rw [hpeq, ← hF, priorAnchorPair_mass G α,
+      show (α : ℝ) ^ 2 = 2 * w from (mul_div_cancel₀ _ two_ne_zero).symm] at hx
+    change (2 * w) * restKernelWinL1 G α C S j ≤
+      p * (2 * (2 * w) * dist F (questionsAndAnchoredRest G α C Q j) +
+        dist (F.map Prod.fst) ((law G.questions α).map Prod.snd)) at hx
+    have hA : dist F (questionsAndAnchoredRest G α C Q j) ≤ d j + a j :=
+      dist_actual_pair_rest_anchored_le G α C Q j
+    have hd : dist (F.map Prod.fst) ((law G.questions α).map Prod.snd) ≤ d j :=
+      dist_actual_pair_marginal_le G α C Q j
+    linarith [mul_le_mul_of_nonneg_left hA (show 0 ≤ p * (4 * w) by positivity),
+      mul_le_mul_of_nonneg_left hd hp]
+  have hd : ∑ j, d j ≤ ε₁ := sum_dist_freeTrials_given_wins_le G α C S hs
+  have ha : w * ∑ j, a j ≤ (1 + w) * (2 * ε₁ + ε₂) :=
     (sum_dist_anchoredRest_given_wins G α C S hs).2
-  calc
-    _ ≤ ∑ j, p * ((2 * w + 1 / 2) * d j + 2 * w * a j) := by
-      rw [Finset.mul_sum]
-      exact Finset.sum_le_sum fun j _ => restKernelWinL1_le G α C S j hs
-    _ = p * ((2 * w + 1 / 2) * (∑ j, d j) + 2 * (w * ∑ j, a j)) := by
-      rw [← Finset.mul_sum, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum, mul_assoc]
-    _ ≤ _ := mul_le_mul_of_nonneg_left
-      (add_le_add (mul_le_mul_of_nonneg_left hd (by positivity))
-        (mul_le_mul_of_nonneg_left ha (by norm_num))) hp
+  refine le_trans ?_ (show p * ((2 * w + 1 / 2) * ∑ j, d j + 2 * (w * ∑ j, a j)) ≤ _ by gcongr)
+  rw [Finset.mul_sum, Finset.mul_sum, Finset.mul_sum, Finset.mul_sum,
+    ← Finset.sum_add_distrib, Finset.mul_sum]
+  exact Finset.sum_le_sum fun j _ => (hpoint j).trans_eq (by ring)
 
 /-- Redraw the selected trial from the prior independently of the remaining transcript. -/
 @[expose] noncomputable def priorTrialAndRest (Q : PMF Transcript) (j : Free) :
@@ -578,60 +497,43 @@ theorem sum_dist_trial_rest_independent_given_wins (S : RepeatedStrategy)
       2 * (w * ε₁ + (1 + w) * (2 * ε₁ + ε₂)) := by
   classical
   intro P W Q p w ε₁ ε₂
-  let μ := law G.questions α
-  have hw : 0 ≤ w := by dsimp only [w]; positivity
+  have hw : 0 ≤ w := div_nonneg (sq_nonneg _) zero_le_two
   have hlocal (j : Free) :
       dist (Q.map fun r => (freeTrials C r j, restTranscript C j r))
         (priorTrialAndRest G α C Q j) ≤
-        2 * (dist (Q.map fun r => freeTrials C r j) μ +
+        2 * (dist (Q.map fun r => freeTrials C r j) (law G.questions α) +
           dist (questionsAndAnchoredRest G α C Q j) (questionsAndRest G α C Q j)) := by
     let J := Q.map fun r => (freeTrials C r j, restTranscript C j r)
     let K := restGivenPair C Q j
-    let K₀ := K (none, none)
-    let R := Q.map (restTranscript C j)
-    let T := μ.bind fun z => (K z.2).map (z, ·)
-    let T₀ := μ.bind fun z => K₀.map (z, ·)
-    let U := priorTrialAndRest G α C Q j
+    let T := (law G.questions α).bind fun z => (K z.2).map (z, ·)
+    let T₀ := (law G.questions α).bind fun z => (K (none, none)).map (z, ·)
     have hJ : (J.map Prod.fst).bind (fun z => (K z.2).map (z, ·)) = J := by
       conv_rhs => rw [← bind_conditionalSnd J]
-      apply bind_congr_on_support
-      intro z hz
-      rw [conditionalSnd_restTranscript_given_wins G α C S j hW z hz]
-      rfl
-    have hfirst : dist J T ≤ dist (Q.map fun r => freeTrials C r j) μ := by
-      have h := dist_bind_le (J.map Prod.fst) μ (fun z => (K z.2).map (z, ·))
-      rw [hJ, PMF.map_comp] at h
-      exact h
+      exact bind_congr_on_support _ _ _ fun z hz =>
+        congrArg (PMF.map (z, ·)) (conditionalSnd_restTranscript_given_wins G α C S j hW z hz).symm
+    have hfirst : dist J T ≤ dist (Q.map fun r => freeTrials C r j) (law G.questions α) := by
+      have h := dist_bind_le (J.map Prod.fst) (law G.questions α) (fun z => (K z.2).map (z, ·))
+      rw [hJ] at h
+      simpa only [J, PMF.map_comp, Function.comp_def] using h
     have hsecond : dist T T₀ =
         dist (questionsAndAnchoredRest G α C Q j) (questionsAndRest G α C Q j) := by
-      change dist (μ.bind _) (μ.bind _) = dist ((μ.map Prod.snd).bind _) ((μ.map Prod.snd).bind _)
-      rw [dist_bind_pair, dist_bind_pair, sum_map_mul]
-      simp only [dist_comm _ K₀]
-      rfl
-    have hR : J.map Prod.snd = R := PMF.map_comp _ _ _
-    have hT₀ : T₀.map Prod.snd = K₀ := map_snd_bind_pair_const _ _
-    have hlast : dist T₀ U ≤ dist J T₀ := by
-      change dist (μ.bind _) (μ.bind _) ≤ _
-      rw [dist_bind_pair, ← Finset.sum_mul, sum_toReal, one_mul]
-      change dist K₀ R ≤ _
-      rw [← hR, ← hT₀]
-      rw [dist_comm]
-      exact dist_map_le J T₀ Prod.snd
-    have htriangle := dist_triangle J T T₀
-    change dist J U ≤ _
-    linarith [dist_triangle J T₀ U]
-  calc
-    _ ≤ w * ∑ j : Free, 2 * (dist (Q.map fun r => freeTrials C r j) μ +
-          dist (questionsAndAnchoredRest G α C Q j) (questionsAndRest G α C Q j)) :=
-      mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun j _ => hlocal j) hw
-    _ = 2 * (w * (∑ j : Free, dist (Q.map fun r => freeTrials C r j) μ) +
-        w * ∑ j : Free, dist (questionsAndAnchoredRest G α C Q j)
-          (questionsAndRest G α C Q j)) := by
-      rw [← Finset.mul_sum, Finset.sum_add_distrib]
-      ring
-    _ ≤ _ := by
-      have htrial := mul_le_mul_of_nonneg_left (sum_dist_freeTrials_given_wins_le G α C S hW) hw
-      exact mul_le_mul_of_nonneg_left
-        (add_le_add htrial (sum_dist_anchoredRest_given_wins G α C S hW).2) (by norm_num)
+      simpa only [T, T₀, questionsAndAnchoredRest, questionsAndRest, dist_bind_pair, sum_map_mul]
+        using Finset.sum_congr rfl fun (z : Message × PairQ) _ =>
+          congrArg (_ * ·) (dist_comm (K z.2) (K (none, none)))
+    have hlast : dist T₀ (priorTrialAndRest G α C Q j) ≤ dist J T₀ := by
+      rw [priorTrialAndRest, dist_bind_pair, ← Finset.sum_mul, sum_toReal, one_mul, dist_comm]
+      simpa only [J, T₀, PMF.map_comp, Function.comp_def, map_snd_bind_pair_const] using
+        dist_map_le J T₀ Prod.snd
+    linarith [dist_triangle J T T₀, dist_triangle J T₀ (priorTrialAndRest G α C Q j)]
+  have hd : ∑ j, dist (Q.map fun r => freeTrials C r j) (law G.questions α) ≤ ε₁ :=
+    sum_dist_freeTrials_given_wins_le G α C S hW
+  have ha : w * ∑ j, dist (questionsAndAnchoredRest G α C Q j) (questionsAndRest G α C Q j) ≤
+      (1 + w) * (2 * ε₁ + ε₂) := (sum_dist_anchoredRest_given_wins G α C S hW).2
+  refine le_trans ?_ (show 2 *
+      (w * ∑ j, dist (Q.map fun r => freeTrials C r j) (law G.questions α) +
+        w * ∑ j, dist (questionsAndAnchoredRest G α C Q j) (questionsAndRest G α C Q j)) ≤ _ by
+    gcongr)
+  rw [Finset.mul_sum, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib, Finset.mul_sum]
+  exact Finset.sum_le_sum fun j _ => by linarith [mul_le_mul_of_nonneg_left (hlocal j) hw]
 
 end Cslib.PCP.AnchoredDependency

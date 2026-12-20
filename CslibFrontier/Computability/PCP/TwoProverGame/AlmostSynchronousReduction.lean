@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.SchmidtReduction
 public import CslibFrontier.Computability.PCP.TwoProverGame.AlmostSynchronous
-import CslibFrontier.Probability.PMF.RealExpect
-import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Convex.SpecificFunctions.Pow
 
 /-!
@@ -38,33 +35,8 @@ private theorem sum_spectrum_support (d : ι → ℝ) (f : ι → ℝ)
     (hf : ∀ i, d i = 0 → f i = 0) :
     (∑ i, f i) = ∑ i : {i : ι // d i ≠ 0}, f i.val := by
   classical
-  rw [← sum_filter_add_sum_filter_not univ (fun i => d i ≠ 0)]
-  have hzero : (∑ i ∈ univ.filter (fun i => ¬d i ≠ 0), f i) = 0 :=
-    sum_eq_zero fun i hi => hf i (not_not.mp (mem_filter.mp hi).2)
-  rw [hzero, add_zero]
-  exact Finset.sum_subtype (univ.filter _) (by simp) f
-
-omit [Fintype κ] [DecidableEq κ] in
-private theorem schmidtAgreement_support (M : Measurement A (Matrix ι ι ℂ)) (d : ι → ℝ) :
-    M.schmidtAgreement d =
-      ∑ a, ∑ i : {i : ι // d i ≠ 0}, ∑ j : {j : ι // d j ≠ 0},
-        (Real.sqrt (d i.val) * Real.sqrt (d j.val)) * ‖M.effect a i.val j.val‖ ^ 2 := by
-  unfold Measurement.schmidtAgreement
-  simp_rw [mul_sum]
-  rw [sum_spectrum_support d _ (fun i hi => by simp [hi])]
-  have hsum (i : {i : ι // d i ≠ 0}) :
-      (∑ j, ∑ a, (Real.sqrt (d i.val) * Real.sqrt (d j)) * ‖M.effect a i.val j‖ ^ 2) =
-        ∑ j : {j : ι // d j ≠ 0}, ∑ a,
-          (Real.sqrt (d i.val) * Real.sqrt (d j.val)) * ‖M.effect a i.val j.val‖ ^ 2 :=
-    sum_spectrum_support d _ (fun j hj => by simp [hj])
-  simp_rw [hsum]
-  have hswap (i : {i : ι // d i ≠ 0}) :
-      (∑ j : {j : ι // d j ≠ 0}, ∑ a,
-        (Real.sqrt (d i.val) * Real.sqrt (d j.val)) * ‖M.effect a i.val j.val‖ ^ 2) =
-        ∑ a, ∑ j : {j : ι // d j ≠ 0},
-          (Real.sqrt (d i.val) * Real.sqrt (d j.val)) * ‖M.effect a i.val j.val‖ ^ 2 := sum_comm
-  simp_rw [hswap]
-  exact sum_comm
+  rw [← Finset.sum_subtype (univ.filter fun i => d i ≠ 0) (by simp)]
+  exact (Finset.sum_subset (subset_univ _) fun i _ hi => hf i (by simpa using hi)).symm
 
 /-- Agreement for a paired Schmidt vector is at most the square root of the agreement
 of Alice's measurement with its transpose on the canonical purification. -/
@@ -79,44 +51,34 @@ private theorem sum_prob_same_le_sqrt_schmidtAgreement (S : QuantumStrategy X X 
   let M := (S.alice x).toMeasurement
   let N := (S.bob x).toMeasurement.principalSubmatrix e
   let w (i j : P) := Real.sqrt (d i.val) * Real.sqrt (d j.val)
-  have hw (i j : P) : 0 ≤ w i j := mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
-  let u (p : A × P × P) := Real.sqrt (w p.2.1 p.2.2) * ‖M.effect p.1 p.2.1.val p.2.2.val‖
-  let v (p : A × P × P) := Real.sqrt (w p.2.1 p.2.2) * ‖N.effect p.1 p.2.1 p.2.2‖
+  let u (p : (P × P) × A) := Real.sqrt (w p.1.1 p.1.2) * ‖M.effect p.2 p.1.1.val p.1.2.val‖
+  let v (p : (P × P) × A) := Real.sqrt (w p.1.1 p.1.2) * ‖N.effect p.2 p.1.1 p.1.2‖
   have hleft : (∑ p, u p ^ 2) = M.schmidtAgreement d := by
-    rw [schmidtAgreement_support]
-    simp only [u, mul_pow, Real.sq_sqrt (hw _ _), Fintype.sum_prod_type, w, P]
-  have hright : (∑ p, v p ^ 2) = N.schmidtAgreement (fun i => d i.val) := by
-    sum_ring [Measurement.schmidtAgreement, v, mul_pow, Real.sq_sqrt (hw _ _),
-      Fintype.sum_prod_type, w]
-  have hright_le : N.schmidtAgreement (fun i => d i.val) ≤ 1 := by
-    apply N.schmidtAgreement_le_one _ (fun i => hd i.val)
-    rw [← sum_spectrum_support d d (fun _ h => h), htrace]
+    rw [Measurement.schmidtAgreement, sum_spectrum_support d _ fun i hi => by simp [hi]]
+    simp only [u, mul_pow, Real.sq_sqrt (by positivity : 0 ≤ w _ _), Fintype.sum_prod_type, w,
+      ← mul_sum]
+    exact sum_congr rfl fun i _ => by rw [sum_spectrum_support d _ fun j hj => by simp [hj]]
+  have hright : (∑ p, v p ^ 2) ≤ 1 := by
+    simpa only [v, mul_pow, Real.sq_sqrt (by positivity : 0 ≤ w _ _), Fintype.sum_prod_type, w,
+      Measurement.schmidtAgreement, ← mul_sum] using
+      N.schmidtAgreement_le_one (fun i => d i.val) (fun i => hd i.val)
+        (by rw [← sum_spectrum_support d d fun _ h => h, htrace])
   calc
     _ ≤ ∑ p, u p * v p := by
-      simp only [Fintype.sum_prod_type, prob_eq_sum_paired_schmidt S d e hψ]
+      conv_rhs => rw [Fintype.sum_prod_type, sum_comm]
+      simp only [prob_eq_sum_paired_schmidt S d e hψ, Fintype.sum_prod_type]
       refine sum_le_sum fun a _ => sum_le_sum fun i _ => sum_le_sum fun j _ => ?_
-      have hr := Complex.re_le_norm ((S.alice x).effect a i.val j.val *
-        (S.bob x).effect a (e i) (e j))
-      rw [norm_mul] at hr
-      have he : u (a, i, j) * v (a, i, j) =
-          w i j * (‖(S.alice x).effect a i.val j.val‖ * ‖(S.bob x).effect a (e i) (e j)‖) := by
-        simp only [u, v, M, N, POVM.toMeasurement_effect,
-          Measurement.principalSubmatrix_effect_apply]
-        calc
-          _ = (Real.sqrt (w i j) * Real.sqrt (w i j)) *
-              (‖(S.alice x).effect a i.val j.val‖ * ‖(S.bob x).effect a (e i) (e j)‖) := by ring
-          _ = _ := by rw [Real.mul_self_sqrt (hw i j)]
-      rw [he]
-      exact mul_le_mul_of_nonneg_left hr (hw i j)
+      simp only [u, v, M, N, w, POVM.toMeasurement_effect,
+        Measurement.principalSubmatrix_effect_apply, mul_mul_mul_comm,
+        Real.mul_self_sqrt (by positivity : 0 ≤ Real.sqrt (d i.val) * Real.sqrt (d j.val)),
+        ← norm_mul]
+      gcongr
+      exact Complex.re_le_norm _
     _ ≤ Real.sqrt (∑ p, u p ^ 2) * Real.sqrt (∑ p, v p ^ 2) :=
       Real.sum_mul_le_sqrt_mul_sqrt univ u v
-    _ ≤ _ := by
-      rw [hleft, hright]
-      calc
-        _ ≤ Real.sqrt (M.schmidtAgreement d) * 1 :=
-          mul_le_mul_of_nonneg_left ((Real.sqrt_le_sqrt hright_le).trans_eq Real.sqrt_one)
-            (Real.sqrt_nonneg _)
-        _ = _ := mul_one _
+    _ ≤ Real.sqrt (M.schmidtAgreement d) := by
+      rw [hleft]
+      exact mul_le_of_le_one_right (by positivity) (Real.sqrt_le_one.mpr hright)
 
 variable [Fintype X]
 
@@ -131,29 +93,23 @@ private theorem schmidtAgreement_defect_le_two_mul (S : QuantumStrategy X X A A 
       2 * ∑ x, (ν x).toReal * (1 - ∑ a, S.prob x x a a) := by
   let q (x : X) := ∑ a, S.prob x x a a
   let p (x : X) := (S.alice x).toMeasurement.schmidtAgreement d
-  let qavg := ∑ x, (ν x).toReal * q x
-  let pavg := ∑ x, (ν x).toReal * p x
   have hp (x : X) : 0 ≤ p x := by
     unfold p Measurement.schmidtAgreement
-    exact sum_nonneg fun i _ => sum_nonneg fun j _ => mul_nonneg
-      (mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
-      (sum_nonneg fun a _ => sq_nonneg ‖(S.alice x).toMeasurement.effect a i j‖)
-  have hpavg : 0 ≤ pavg := Cslib.Probability.PMF.sum_toReal_mul_nonneg ν fun x _ => hp x
-  have hqavg : 0 ≤ qavg := Cslib.Probability.PMF.sum_toReal_mul_nonneg ν fun x _ =>
-    sum_nonneg fun a _ => S.prob_nonneg x x a a
-  have havg : qavg ≤ Real.sqrt pavg := by
-    calc
-      _ ≤ ∑ x, (ν x).toReal * Real.sqrt (p x) :=
-        sum_le_sum fun x _ => mul_le_mul_of_nonneg_left
-          (S.sum_prob_same_le_sqrt_schmidtAgreement d e hd htrace hψ x) ENNReal.toReal_nonneg
-      _ ≤ _ := by
-        simpa only [smul_eq_mul, pavg] using Real.strictConcaveOn_sqrt.concaveOn.le_map_sum
-          (t := univ) (w := fun x => (ν x).toReal) (p := p)
-          (fun _ _ => ENNReal.toReal_nonneg) (Cslib.Probability.PMF.sum_toReal ν) (fun x _ => hp x)
-  have hsq := (sq_le_sq₀ hqavg (Real.sqrt_nonneg _)).mpr havg
-  rw [Real.sq_sqrt hpavg] at hsq
-  rw [Cslib.Probability.PMF.sum_toReal_mul_one_sub, Cslib.Probability.PMF.sum_toReal_mul_one_sub]
-  nlinarith [sq_nonneg (qavg - 1)]
+    positivity
+  have havg : (∑ x, (ν x).toReal * q x) ≤ Real.sqrt (∑ x, (ν x).toReal * p x) := calc
+    _ ≤ ∑ x, (ν x).toReal * Real.sqrt (p x) := by
+      gcongr with x
+      exact S.sum_prob_same_le_sqrt_schmidtAgreement d e hd htrace hψ x
+    _ ≤ _ := by
+      simpa only [smul_eq_mul] using Real.strictConcaveOn_sqrt.concaveOn.le_map_sum
+        (t := univ) (fun _ _ => ENNReal.toReal_nonneg) (Cslib.Probability.PMF.sum_toReal ν)
+        (fun x _ => hp x)
+  have hsq : (∑ x, (ν x).toReal * q x) ^ 2 ≤ ∑ x, (ν x).toReal * p x :=
+    (Real.le_sqrt (sum_nonneg fun x _ => mul_nonneg ENNReal.toReal_nonneg
+      (sum_nonneg fun a _ => S.prob_nonneg x x a a))
+      (sum_nonneg fun x _ => mul_nonneg ENNReal.toReal_nonneg (hp x))).mp havg
+  simp only [mul_sub, mul_one, sum_sub_distrib, Cslib.Probability.PMF.sum_toReal]
+  nlinarith [sq_nonneg ((∑ x, (ν x).toReal * q x) - 1)]
 
 /-- The weighted probability of different answers when both players receive the same question. -/
 noncomputable def synchronyDefect (S : QuantumStrategy X X A A ι κ) (ν : PMF X) : ℝ :=
@@ -162,13 +118,11 @@ noncomputable def synchronyDefect (S : QuantumStrategy X X A A ι κ) (ν : PMF 
 /-- Express the diagonal synchrony defect as an average of conditional defects. -/
 theorem synchronyDefect_eq_sum (S : QuantumStrategy X X A A ι κ) (ν : PMF X) :
     S.synchronyDefect ν = ∑ x, (ν x).toReal * (1 - ∑ a, S.prob x x a a) := by
-  unfold synchronyDefect
   rfl
 
 @[simp] theorem synchronyDefect_swap (S : QuantumStrategy X X A A ι κ) (ν : PMF X) :
     S.swap.synchronyDefect ν = S.synchronyDefect ν := by
-  unfold synchronyDefect
-  simp only [prob_swap]
+  simp only [synchronyDefect, prob_swap]
 
 local notation "Cuts" => {s : Finset ι // Finset.Nonempty s}
 
@@ -198,15 +152,12 @@ theorem exists_alice_projective_spectral_mixture (S : QuantumStrategy X X A A ι
              (Matrix.trace (E * E * (U * spectralCutDensity s * Uᴴ))).re) ≤
         18 * S.synchronyDefect ν + 20 * Real.sqrt (S.synchronyDefect ν) := by
   obtain ⟨d, e, U, V, hU, hV, hd, htrace, hψ⟩ := S.exists_changeBasis_schmidt
-  refine ⟨d, U, hU, ?_⟩
-  intro ν
+  refine ⟨d, U, hU, fun ν => ?_⟩
   let Q := S.changeBasis U V hU hV
   let C := ofSchmidt d hd htrace Q.alice
   have hδ : C.synchronyDefect ν ≤ 2 * S.synchronyDefect ν := by
-    have h := Q.schmidtAgreement_defect_le_two_mul ν d e hd htrace hψ
-    unfold synchronyDefect
-    simp only [C, sum_prob_same_ofSchmidt]
-    simpa only [Q, prob_changeBasis] using h
+    simpa only [synchronyDefect, C, Q, sum_prob_same_ofSchmidt, prob_changeBasis] using
+      Q.schmidtAgreement_defect_le_two_mul ν d e hd htrace hψ
   obtain ⟨T, hTa, hTb, hsync, hprob, hcut, hw, hsum, hρ, herr⟩ :=
     exists_projective_spectral_mixture d hd htrace Q.alice ν
   let π := Unitary.conjStarAlgAut ℝ (Matrix ι ι ℂ) ⟨U, hU⟩
@@ -214,40 +165,25 @@ theorem exists_alice_projective_spectral_mixture (S : QuantumStrategy X X A A ι
     rw [Unitary.conjStarAlgAut_apply, star_eq_conjTranspose]
   have hπ_symm (P : Matrix ι ι ℂ) : π.symm P = Uᴴ * P * U := by
     rw [Unitary.conjStarAlgAut_symm_apply, star_eq_conjTranspose]
-  have ht (P : Matrix ι ι ℂ) : (π P).trace = P.trace := by
-    rw [Unitary.conjStarAlgAut_apply, trace_mul_cycle, Unitary.coe_star_mul_self, Matrix.one_mul]
   refine ⟨T, hTa, hTb, hsync, hprob, hcut, hw, hsum, ?_, ?_⟩
-  · have hρ' : partialTraceRight (pureState C.state) =
-        π.symm (partialTraceRight (pureState S.state)) := by
-      rw [hπ_symm, ← partialTraceRight_pureState_changeBasis S U V hU hV]
-      change partialTraceRight (pureState C.state) = partialTraceRight (pureState Q.state)
-      rw [partialTraceRight_pureState_of_paired_schmidt Q.state d e hd hψ]
-      simp only [C, ofSchmidt_state, partialTraceRight_pureState_schmidtVector d hd]
-    change partialTraceRight (pureState C.state) = _ at hρ
-    rw [hρ'] at hρ
-    have h := congrArg π hρ
-    simp only [π.apply_symm_apply, map_sum, map_smul] at h
-    simpa only [hπ] using h
-  · have herror (x : X) (s : Cuts) (a : A) :
-        let B := extendCutMatrix s.val (((T s).alice x).effect a)
-        let E := (S.alice x).effect a - U * B * Uᴴ
-        let F := (Q.alice x).effect a - B
-        (Matrix.trace (E * E * (U * spectralCutDensity s * Uᴴ))).re =
-          (Matrix.trace (F * F * spectralCutDensity s)).re := by
-      intro B E F
-      have hE : E = π F := by
-        dsimp only [E, F, Q]
-        rw [changeBasis_alice_effect, ← hπ_symm, map_sub, π.apply_symm_apply, hπ]
-      rw [hE, ← hπ, ← map_mul, ← map_mul, ht]
-    simp_rw [herror]
+  · have h : partialTraceRight (pureState S.state) = π (partialTraceRight (pureState C.state)) := by
+      rw [← π.apply_symm_apply (partialTraceRight (pureState S.state)), hπ_symm,
+        ← partialTraceRight_pureState_changeBasis S U V hU hV]
+      congr 1
+      rw [partialTraceRight_pureState_of_paired_schmidt Q.state d e hd hψ,
+        ofSchmidt_state, partialTraceRight_pureState_schmidtVector d hd]
+    rw [h, hρ]
+    simp_rw [map_sum, map_smul, hπ]
+  · have htr (P : Matrix ι ι ℂ) : (π P).trace = P.trace := by
+      rw [Unitary.conjStarAlgAut_apply, trace_mul_cycle, Unitary.coe_star_mul_self, Matrix.one_mul]
+    have hQ (x : X) (a : A) : (S.alice x).effect a = π ((Q.alice x).effect a) := by
+      simp only [Q, changeBasis_alice_effect, ← hπ_symm, π.apply_symm_apply]
+    simp only [← hπ, hQ, ← map_sub, ← map_mul, htr]
+    have hb : Real.sqrt (2 * C.synchronyDefect ν) ≤ 2 * Real.sqrt (S.synchronyDefect ν) :=
+      (Real.sqrt_le_sqrt (by linarith : 2 * C.synchronyDefect ν ≤ 4 * S.synchronyDefect ν)).trans_eq
+        (by rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_mul (by positivity),
+          Real.sqrt_sq zero_le_two])
     refine herr.trans ?_
-    have hb : Real.sqrt (2 * C.synchronyDefect ν) ≤
-        Real.sqrt (2 * (2 * S.synchronyDefect ν)) :=
-      Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hδ (by norm_num))
-    have h4 : Real.sqrt 4 = 2 := by
-      rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-    rw [show 2 * (2 * S.synchronyDefect ν) = 4 * S.synchronyDefect ν by ring,
-      Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 4), h4] at hb
     change 9 * C.synchronyDefect ν + 10 * Real.sqrt (2 * C.synchronyDefect ν) ≤ _
     linarith
 
