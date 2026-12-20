@@ -20,10 +20,6 @@ import Mathlib.MeasureTheory.Measure.Lebesgue.Integral
 import Mathlib.Probability.Independence.Integration
 import Mathlib.Probability.Moments.SubGaussian
 import Mathlib.Probability.Process.HittingTime
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # E-processes, optional stopping, Ville's inequality, and confidence sequences
@@ -213,9 +209,7 @@ theorem IsEProcess.setLIntegral_stoppedValue_ne_top_le_one {ℱ : Filtration ℕ
         (lintegral_indicator hmeas_set _).symm
     _ ≤ ∫⁻ ω, stoppedValueLimInf E τ ω ∂P := by
         refine lintegral_mono fun ω => ?_
-        by_cases hω : τ ω = ⊤
-        · simp [hω]
-        · simp [hω]
+        by_cases hω : τ ω = ⊤ <;> simp [hω]
     _ ≤ 1 := hE.lintegral_stoppedValueLimInf_le_one hP hτ
 
 /-- **Optional stopping for a.s. finite stopping times:** if `τ` is a `P`-a.s. finite stopping time
@@ -273,15 +267,8 @@ theorem isEProcess_of_supermartingale {ℱ : Filtration ℕ m} {H₀ : Set (Meas
       rw [hneg_eq] at h1
       simpa using h1.neg
     have hnn_τ : 0 ≤ᵐ[P] stoppedValue M τ := by
-      have hall : ∀ᵐ ω ∂P, ∀ k ≤ N, 0 ≤ M k ω :=
-        ae_all_iff.mpr fun k => (hnn P hP k).mono fun ω hω _ => hω
-      filter_upwards [hall] with ω hω
-      have hne : τ ω ≠ ⊤ := ne_top_of_le_ne_top WithTop.coe_ne_top (hN ω)
-      have hle : (τ ω).untopA ≤ N := by
-        have hle' := hN ω
-        lift τ ω to ℕ using hne with k
-        exact WithTop.coe_le_coe.mp hle'
-      exact hω (τ ω).untopA hle
+      filter_upwards [ae_all_iff.mpr (hnn P hP)] with ω hω
+      exact hω (τ ω).untopA
     have hof : (fun ω => stoppedValue (fun t ω' => ENNReal.ofReal (M t ω')) τ ω) =
         fun ω => ENNReal.ofReal (stoppedValue M τ ω) := rfl
     rw [hof, ← ofReal_integral_eq_lintegral_ofReal hint_τ hnn_τ]
@@ -307,10 +294,7 @@ theorem isEProcess_of_setLIntegral_le {ℱ : Filtration ℕ m} {H₀ : Set (Meas
     induction k with
     | zero =>
       have h0 : (fun ω' => min (τ ω') ((0 : ℕ) : WithTop ℕ)) = fun _ => ((0 : ℕ) : WithTop ℕ) :=
-        funext fun ω => min_eq_right (by
-          cases τ ω with
-          | top => exact le_top
-          | coe j => exact WithTop.coe_le_coe.mpr (Nat.zero_le j))
+        funext fun ω => min_eq_right bot_le
       rw [h0]
       exact (lintegral_congr fun ω => congrFun (stoppedValue_const E 0) ω).le
     | succ k ih =>
@@ -322,31 +306,27 @@ theorem isEProcess_of_setLIntegral_le {ℱ : Filtration ℕ m} {H₀ : Set (Meas
             ∫⁻ ω, stoppedValue E (fun ω' => min (τ ω') (k : WithTop ℕ)) ω ∂P := by
         conv_lhs => rw [← lintegral_add_compl _ hA]
         conv_rhs => rw [← lintegral_add_compl _ hA]
-        refine add_le_add ?_ ?_
-        · refine le_of_eq (setLIntegral_congr_fun hA fun ω hω => ?_)
-          have h1 : min (τ ω) ((k + 1 : ℕ) : WithTop ℕ) = τ ω :=
-            min_eq_left (hω.trans (WithTop.coe_le_coe.mpr (Nat.le_succ k)))
-          have h2 : min (τ ω) (k : WithTop ℕ) = τ ω := min_eq_left hω
-          rw [stoppedValue, stoppedValue, h1, h2]
+        refine add_le_add
+          (le_of_eq (setLIntegral_congr_fun hA fun ω (hω : τ ω ≤ (k : WithTop ℕ)) => ?_)) ?_
+        · rw [stoppedValue, stoppedValue,
+            min_eq_left (hω.trans (Nat.cast_le.mpr (Nat.le_succ k))), min_eq_left hω]
         · have hleft :
               ∫⁻ ω in Aᶜ, stoppedValue E (fun ω' => min (τ ω') ((k + 1 : ℕ) : WithTop ℕ)) ω ∂P =
-                ∫⁻ ω in Aᶜ, E (k + 1) ω ∂P := by
-            refine setLIntegral_congr_fun hA.compl fun ω hω => ?_
-            have hlt : (k : WithTop ℕ) < τ ω := not_le.mp hω
-            have hge : ((k + 1 : ℕ) : WithTop ℕ) ≤ τ ω := by
-              cases hτ_ω : τ ω with
-              | top => exact le_top
-              | coe j =>
-                exact WithTop.coe_le_coe.mpr (WithTop.coe_lt_coe.mp (hτ_ω ▸ hlt))
-            rw [stoppedValue, min_eq_right hge]
-            rfl
+                ∫⁻ ω in Aᶜ, E (k + 1) ω ∂P :=
+            setLIntegral_congr_fun hA.compl fun ω (hω : ¬τ ω ≤ (k : WithTop ℕ)) => by
+              have hge : ((k + 1 : ℕ) : WithTop ℕ) ≤ τ ω := by
+                cases hτ_ω : τ ω with
+                | top => exact le_top
+                | coe j =>
+                  exact WithTop.coe_le_coe.mpr (WithTop.coe_lt_coe.mp (hτ_ω ▸ not_le.mp hω))
+              rw [stoppedValue, min_eq_right hge]
+              rfl
           have hright :
               ∫⁻ ω in Aᶜ, stoppedValue E (fun ω' => min (τ ω') (k : WithTop ℕ)) ω ∂P =
-                ∫⁻ ω in Aᶜ, E k ω ∂P := by
-            refine setLIntegral_congr_fun hA.compl fun ω hω => ?_
-            have hle : (k : WithTop ℕ) ≤ τ ω := (not_le.mp hω).le
-            rw [stoppedValue, min_eq_right hle]
-            rfl
+                ∫⁻ ω in Aᶜ, E k ω ∂P :=
+            setLIntegral_congr_fun hA.compl fun ω (hω : ¬τ ω ≤ (k : WithTop ℕ)) => by
+              rw [stoppedValue, min_eq_right (not_le.mp hω).le]
+              rfl
           rw [hleft, hright]
           exact hsup P hP k Aᶜ hA_ℱ.compl
       exact hstep_le.trans ih
@@ -463,12 +443,7 @@ theorem IsEProcess.measure_exists_ge_inv_le {ℱ : Filtration ℕ m} {H₀ : Set
     P {ω | ∃ t : ℕ, (ENNReal.ofReal α)⁻¹ ≤ E t ω} ≤ ENNReal.ofReal α := by
   have hpos : ENNReal.ofReal α ≠ 0 := (ENNReal.ofReal_pos.mpr hα).ne'
   have hm := hE.mul_measure_exists_ge_le_one hP (ENNReal.ofReal α)⁻¹
-  calc P {ω | ∃ t : ℕ, (ENNReal.ofReal α)⁻¹ ≤ E t ω}
-      = ENNReal.ofReal α *
-          ((ENNReal.ofReal α)⁻¹ * P {ω | ∃ t : ℕ, (ENNReal.ofReal α)⁻¹ ≤ E t ω}) := by
-        rw [← mul_assoc, ENNReal.mul_inv_cancel hpos ENNReal.ofReal_ne_top, one_mul]
-    _ ≤ ENNReal.ofReal α * 1 := mul_le_mul_right hm _
-    _ = ENNReal.ofReal α := mul_one _
+  rwa [ENNReal.inv_mul_le_iff hpos ENNReal.ofReal_ne_top, mul_one] at hm
 
 /-- Real-valued Ville's inequality [Ville1939] for null measures `P ∈ H₀` and `α > 0`. -/
 theorem IsEProcess.measureReal_exists_ge_inv_le {ℱ : Filtration ℕ m} {H₀ : Set (Measure Ω)}
@@ -521,14 +496,8 @@ theorem IsSeqTestSupermartingale.ville_toReal_le {steps : Set (∀ t : ℕ, (Fin
           (ENNReal.ofReal γ)⁻¹ ≤ Z k (Fin.take k hk h)}).toReal ≤ γ := by
   have hpos : ENNReal.ofReal γ ≠ 0 := (ENNReal.ofReal_pos.mpr hγ).ne'
   have hv := hZ.ville_le hstep n (ENNReal.ofReal γ)⁻¹
-  have hle : (seqProcess step n).toOuterMeasure
-      {h : Fin n → α | ∃ (k : ℕ) (hk : k ≤ n),
-        (ENNReal.ofReal γ)⁻¹ ≤ Z k (Fin.take k hk h)} ≤ ENNReal.ofReal γ := by
-    calc _ = ((seqProcess step n).toOuterMeasure _ * (ENNReal.ofReal γ)⁻¹) * ENNReal.ofReal γ := by
-            rw [mul_assoc, ENNReal.inv_mul_cancel hpos ENNReal.ofReal_ne_top, mul_one]
-      _ ≤ 1 * ENNReal.ofReal γ := mul_le_mul_left hv _
-      _ = ENNReal.ofReal γ := one_mul _
-  exact (ENNReal.toReal_mono ENNReal.ofReal_ne_top hle).trans_eq (ENNReal.toReal_ofReal hγ.le)
+  rw [mul_comm, ENNReal.inv_mul_le_iff hpos ENNReal.ofReal_ne_top, mul_one] at hv
+  exact ENNReal.toReal_le_of_le_ofReal hγ.le hv
 
 end SeqProcessBridge
 
@@ -695,37 +664,37 @@ theorem isEProcess_subGaussianExpProcess {Ω : Type*} {m : MeasurableSpace Ω}
     IsEProcess ℱ H₀ (subGaussianExpProcess X μ σ l) := by
   let Y : ℕ → Ω → ℝ≥0∞ := fun k ω =>
     ENNReal.ofReal (Real.exp (l * (X k ω - μ) - l ^ 2 * σ ^ 2 / 2))
-  have hYm (k : ℕ) : Measurable[ℱ (k + 1)] (Y k) :=
-    ((((hXm k).sub measurable_const).const_mul l).sub measurable_const).exp.ennreal_ofReal
+  have hYm (k : ℕ) : Measurable[ℱ (k + 1)] (Y k) := by
+    let _ : MeasurableSpace Ω := ℱ (k + 1)
+    have := hXm k
+    fun_prop
   have hYcond : ∀ P ∈ H₀, ∀ k s, MeasurableSet[ℱ k] s → ∫⁻ ω in s, Y k ω ∂P ≤ P s := by
     intro P hP k s hs
-    have hfac : ∀ ω, Y k ω = ENNReal.ofReal (Real.exp (-(l ^ 2 * σ ^ 2 / 2))) *
-        ENNReal.ofReal (Real.exp (l * (X k ω - μ))) := fun ω => by
+    have hfac (ω : Ω) : Y k ω = ENNReal.ofReal (Real.exp (-(l ^ 2 * σ ^ 2 / 2))) *
+        ENNReal.ofReal (Real.exp (l * (X k ω - μ))) := by
       dsimp only [Y]
-      rw [← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add]
-      congr 2; ring
+      rw [← ENNReal.ofReal_mul (by positivity), ← Real.exp_add]
+      congr 2
+      ring
     simp_rw [hfac]
-    rw [lintegral_const_mul _ (by
-      have hm := (hXm k).mono (ℱ.le (k + 1)) le_rfl
-      fun_prop)]
+    rw [lintegral_const_mul _ (by have := (hXm k).mono (ℱ.le (k + 1)) le_rfl; fun_prop)]
     calc ENNReal.ofReal (Real.exp (-(l ^ 2 * σ ^ 2 / 2))) *
             ∫⁻ ω in s, ENNReal.ofReal (Real.exp (l * (X k ω - μ))) ∂P
         ≤ ENNReal.ofReal (Real.exp (-(l ^ 2 * σ ^ 2 / 2))) *
-            (ENNReal.ofReal (Real.exp (l ^ 2 * σ ^ 2 / 2)) * P s) :=
-          mul_le_mul_right (hsubg P hP k s hs) _
+            (ENNReal.ofReal (Real.exp (l ^ 2 * σ ^ 2 / 2)) * P s) := by
+          gcongr
+          exact hsubg P hP k s hs
       _ = P s := by
-          rw [← mul_assoc, ← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add]
+          rw [← mul_assoc, ← ENNReal.ofReal_mul (by positivity), ← Real.exp_add]
           simp
   have hprod := isEProcess_finset_prod_of_cond_le hH hYm hYcond
   have heq : (fun t ω => ∏ k ∈ Finset.range t, Y k ω) = subGaussianExpProcess X μ σ l := by
     ext t ω
     dsimp only [Y, subGaussianExpProcess]
-    induction t with
-    | zero => simp
-    | succ t ih =>
-      rw [Finset.prod_range_succ, ih, ← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add,
-        Finset.sum_range_succ, Nat.cast_add, Nat.cast_one]
-      congr 2; ring
+    rw [← ENNReal.ofReal_prod_of_nonneg (fun _ _ => by positivity), ← Real.exp_sum,
+      Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+    congr 2
+    ring
   exact heq ▸ hprod
 
 /-- **Closed-form normal-mixture sub-Gaussian e-process:** if `X` has conditionally
@@ -746,11 +715,8 @@ theorem isEProcess_normalMixture {Ω : Type*} {m : MeasurableSpace Ω}
       @Measurable (ℝ × Ω) ℝ≥0∞ (@Prod.instMeasurableSpace ℝ Ω _ (ℱ t)) _
         (Function.uncurry fun l ω => subGaussianExpProcess X μ σ l t ω) := by
     let _ : MeasurableSpace Ω := ℱ t
-    have h1 : Measurable (fun p : ℝ × Ω => p.1 * (∑ k ∈ Finset.range t, (X k p.2 - μ))) :=
-      measurable_fst.mul ((hsum_m t).comp measurable_snd)
-    have h2 : Measurable (fun p : ℝ × Ω => p.1 ^ 2 * σ ^ 2 * (t : ℝ) / 2) :=
-      (((measurable_fst.pow_const 2).mul measurable_const).mul measurable_const).div_const 2
-    exact (h1.sub h2).exp.ennreal_ofReal
+    exact ((measurable_fst.mul ((hsum_m t).comp measurable_snd)).sub
+      (by fun_prop)).exp.ennreal_ofReal
   have hSFin : ∀ P ∈ H₀, SFinite P := fun P hP => by
     have : IsFiniteMeasure P := ⟨(hH P hP).trans_lt ENNReal.one_lt_top⟩
     infer_instance
@@ -775,31 +741,19 @@ theorem mem_eProcessConfidenceSeq_normalMixture_iff {Ω : Type*} (X : ℕ → Ω
   set D : ℝ := 1 + (v₀ : ℝ) * σ ^ 2 * (t : ℝ)
   have hv_pos : (0 : ℝ) < (v₀ : ℝ) := NNReal.coe_pos.mpr hv₀
   have hD_pos : 0 < D := by positivity
-  rw [mem_eProcessConfidenceSeq, normalMixtureEProcess, ← ENNReal.ofReal_inv_of_pos hα0,
-    ENNReal.ofReal_lt_ofReal_iff (inv_pos.mpr hα0), normalMixtureRadius]
-  have hstep1 :
-      (Real.sqrt D)⁻¹ * Real.exp ((v₀ : ℝ) * S ^ 2 / (2 * D)) < α⁻¹ ↔
-        Real.exp ((v₀ : ℝ) * S ^ 2 / (2 * D)) < Real.sqrt D / α := by
-    rw [inv_mul_lt_iff₀ (Real.sqrt_pos.mpr hD_pos), ← div_eq_mul_inv]
-  have hstep2 :
-      Real.exp ((v₀ : ℝ) * S ^ 2 / (2 * D)) < Real.sqrt D / α ↔
-        (v₀ : ℝ) * S ^ 2 / (2 * D) < Real.log (Real.sqrt D / α) :=
-    (Real.lt_log_iff_exp_lt (div_pos (Real.sqrt_pos.mpr hD_pos) hα0)).symm
   have hlog_eq : Real.log (Real.sqrt D / α) = Real.log (D / α ^ 2) / 2 := by
     rw [Real.log_div (Real.sqrt_pos.mpr hD_pos).ne' hα0.ne', Real.log_sqrt hD_pos.le,
       Real.log_div hD_pos.ne' (sq_pos_of_pos hα0).ne', Real.log_pow]
-    push_cast; ring
-  have hstep3 :
-      (v₀ : ℝ) * S ^ 2 / (2 * D) < Real.log (D / α ^ 2) / 2 ↔
-        S ^ 2 < D / (v₀ : ℝ) * Real.log (D / α ^ 2) := by
-    rw [div_lt_div_iff₀ (by positivity) (by norm_num : (0 : ℝ) < 2),
-      div_mul_eq_mul_div, lt_div_iff₀ hv_pos]
-    constructor <;> intro h <;> nlinarith
-  have hstep4 :
-      S ^ 2 < D / (v₀ : ℝ) * Real.log (D / α ^ 2) ↔
-        |S| < Real.sqrt (D / (v₀ : ℝ) * Real.log (D / α ^ 2)) := by
-    rw [← Real.sqrt_sq_eq_abs S, Real.sqrt_lt_sqrt_iff (sq_nonneg S)]
-  exact hstep1.trans (hstep2.trans (by rw [hlog_eq]; exact hstep3.trans hstep4))
+    push_cast
+    ring
+  rw [mem_eProcessConfidenceSeq, normalMixtureEProcess, ← ENNReal.ofReal_inv_of_pos hα0,
+    ENNReal.ofReal_lt_ofReal_iff (by positivity), normalMixtureRadius,
+    inv_mul_lt_iff₀ (by positivity), ← div_eq_mul_inv,
+    ← Real.lt_log_iff_exp_lt (by positivity), hlog_eq,
+    div_lt_div_iff₀ (by positivity) (by norm_num : (0 : ℝ) < 2),
+    ← Real.sqrt_sq_eq_abs S, Real.sqrt_lt_sqrt_iff (sq_nonneg S),
+    div_mul_eq_mul_div, lt_div_iff₀ hv_pos]
+  constructor <;> intro h <;> nlinarith
 
 /-- Canonical coordinate prefix filtration on the infinite stream space `ℕ → α`:
 `prefixFiltration α t = ⨆ k < t, comap (· k)`. -/
@@ -850,28 +804,27 @@ theorem hoeffding_confidenceSequence_infinitePi {D : Measure ℝ} [IsProbability
         ENNReal.ofReal (Real.exp (l ^ 2 * (1 / 2 : ℝ) ^ 2 / 2)) * P s := by
     have hs0 : MeasurableSet s := (prefixFiltration ℝ).le k s hs
     have hfk : Measurable[MeasurableSpace.comap (fun ω : ℕ → ℝ => ω k) inferInstance]
-        (fun ω : ℕ → ℝ => ENNReal.ofReal (Real.exp (l * (ω k - μ)))) := by
-      have hg : Measurable (fun x : ℝ => ENNReal.ofReal (Real.exp (l * (x - μ)))) :=
-        ((measurable_id.sub measurable_const).const_mul l).exp.ennreal_ofReal
-      exact hg.comp (Measurable.of_comap_le le_rfl)
+        (fun ω : ℕ → ℝ => ENNReal.ofReal (Real.exp (l * (ω k - μ)))) :=
+      (by fun_prop : Measurable fun x : ℝ => ENNReal.ofReal (Real.exp (l * (x - μ)))).comp
+        (Measurable.of_comap_le le_rfl)
     have hind := indep_prefixFiltration_eval_infinitePi D k
     rw [← lintegral_indicator hs0]
     have heq_ind : s.indicator (fun ω : ℕ → ℝ => ENNReal.ofReal (Real.exp (l * (ω k - μ)))) =
         fun ω => s.indicator (fun _ => (1 : ℝ≥0∞)) ω *
-          ENNReal.ofReal (Real.exp (l * (ω k - μ))) := by
-      ext ω; by_cases hω : ω ∈ s <;> simp [hω]
+          ENNReal.ofReal (Real.exp (l * (ω k - μ))) :=
+      funext fun ω => by by_cases hω : ω ∈ s <;> simp [hω]
     rw [heq_ind, lintegral_mul_eq_lintegral_mul_lintegral_of_independent_measurableSpace
       ((prefixFiltration ℝ).le k) ((measurable_pi_apply k).comap_le) hind
       (measurable_const.indicator hs) hfk,
       lintegral_indicator hs0, lintegral_const, one_mul, Measure.restrict_apply_univ, mul_comm]
-    refine mul_le_mul_left ?_ (P s)
+    gcongr
     have hmp : MeasurePreserving (fun ω : ℕ → ℝ => ω k) P D :=
       measurePreserving_eval_infinitePi (fun _ : ℕ => D) k
     change ∫⁻ ω, (fun x : ℝ => ENNReal.ofReal (Real.exp (l * (x - μ)))) (ω k) ∂P ≤ _
-    rw [hmp.lintegral_comp (by fun_prop : Measurable fun x : ℝ =>
-      ENNReal.ofReal (Real.exp (l * (x - μ))))]
-    rw [← ofReal_integral_eq_lintegral_ofReal (hsubg_D.integrable_exp_mul l)
-      (ae_of_all _ fun _ => (Real.exp_pos _).le)]
+    rw [hmp.lintegral_comp (f := fun x : ℝ => ENNReal.ofReal (Real.exp (l * (x - μ))))
+        (by fun_prop),
+      ← ofReal_integral_eq_lintegral_ofReal (hsubg_D.integrable_exp_mul l)
+        (ae_of_all _ fun _ => by positivity)]
     refine ENNReal.ofReal_le_ofReal ((hsubg_D.mgf_le l).trans_eq (congrArg Real.exp ?_))
     simp only [sub_zero, nnNorm_one, NNReal.coe_pow, NNReal.coe_div, NNReal.coe_one,
       NNReal.coe_ofNat]

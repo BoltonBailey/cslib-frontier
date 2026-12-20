@@ -17,9 +17,6 @@ import CslibFrontier.Probability.KWiseIndependent.Moments
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Stirling
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Sharp central moment bounds and Goldreich's Lemma D.6
@@ -100,11 +97,9 @@ private theorem two_mul_six_pow_le_factorial_mul_succ (j : ℕ) :
   induction j with
   | zero => decide
   | succ j ih =>
-    calc 2 * 6 ^ (j + 1)
-        = (2 * 6 ^ j) * 6 := by ring
-      _ ≤ (j + 2).factorial * ((j + 1) * 6) := by
-          rw [← Nat.mul_assoc]
-          exact Nat.mul_le_mul_right 6 ih
+    calc 2 * 6 ^ (j + 1) = (2 * 6 ^ j) * 6 := by ring
+      _ ≤ ((j + 2).factorial * (j + 1)) * 6 := by gcongr
+      _ = (j + 2).factorial * ((j + 1) * 6) := by ring
       _ ≤ (j + 2).factorial * ((j + 3) * (j + 2)) :=
           Nat.mul_le_mul_left _ (by nlinarith [Nat.le_mul_self j])
       _ = (j + 3).factorial * (j + 2) := by
@@ -119,9 +114,8 @@ private theorem card_validSurj_fiber {n r : ℕ} (A : Finset (Fin n)) (hA : 2 �
     #{f ∈ validSurj n (r + 1) | (univ.filter fun j => f j = Fin.last r) = A} =
       #(validSurj (n - #A) r) := by
   classical
-  let Ac : Finset (Fin n) := Aᶜ
-  have hAc : #Ac = n - #A := by rw [card_compl, Fintype.card_fin]
-  let e : Ac ≃ Fin (n - #A) := Ac.equivFin.trans (finCongr hAc)
+  let e : ↥(Aᶜ) ≃ Fin (n - #A) :=
+    Aᶜ.equivFin.trans (finCongr (by rw [card_compl, Fintype.card_fin]))
   let fwd (f : Fin n → Fin (r + 1)) (hf : (univ.filter fun j => f j = Fin.last r) = A)
       (i : Fin (n - #A)) : Fin r :=
     (f (e.symm i).val).castPred fun heq => by
@@ -139,7 +133,7 @@ private theorem card_validSurj_fiber {n r : ℕ} (A : Finset (Fin n)) (hA : 2 �
       (fun _ _ _ _ h => e.symm.injective (Subtype.ext h))
       (fun j hj => by
         have hfj : f j = y.castSucc := (mem_filter.mp hj).2
-        have hjc : j ∈ Ac := mem_compl.mpr fun hja => by
+        have hjc : j ∈ Aᶜ := mem_compl.mpr fun hja => by
           rw [← hf] at hja
           exact Fin.castSucc_ne_last y (hfj.symm.trans (mem_filter.mp hja).2)
         exact ⟨e ⟨j, hjc⟩, mem_filter.mpr ⟨mem_univ _, Fin.ext (by simp [fwd, hfj])⟩, by simp⟩)
@@ -148,10 +142,8 @@ private theorem card_validSurj_fiber {n r : ℕ} (A : Finset (Fin n)) (hA : 2 �
       (hfib_eq f (mem_filter.mp hf).2 y).symm ▸ (mem_filter.mp (mem_filter.mp hf).1).2 y.castSucc⟩)
     (fun f₁ hf₁ f₂ hf₂ heq => funext fun j => by
       by_cases hj : j ∈ A
-      · have hj1 := hj
-        rw [← (mem_filter.mp hf₁).2] at hj1
-        have hj2 := hj
-        rw [← (mem_filter.mp hf₂).2] at hj2
+      · have hj1 : j ∈ univ.filter fun j => f₁ j = Fin.last r := (mem_filter.mp hf₁).2 ▸ hj
+        have hj2 : j ∈ univ.filter fun j => f₂ j = Fin.last r := (mem_filter.mp hf₂).2 ▸ hj
         exact (mem_filter.mp hj1).2.trans (mem_filter.mp hj2).2.symm
       · simpa [fwd, Fin.castSucc_castPred] using
           congrArg Fin.castSucc (congrFun heq (e ⟨j, mem_compl.mpr hj⟩)))
@@ -160,8 +152,8 @@ private theorem card_validSurj_fiber {n r : ℕ} (A : Finset (Fin n)) (hA : 2 �
         ext j
         simp only [mem_filter, mem_univ, true_and, bwd]
         split_ifs with hj
-        · exact ⟨fun _ => hj, fun _ => rfl⟩
-        · exact ⟨fun h => absurd h (Fin.castSucc_ne_last _), fun h => absurd h hj⟩
+        · simp [hj]
+        · simp [hj, Fin.castSucc_ne_last]
       have hfb : fwd (bwd g) hlf = g := funext fun k => Fin.ext <| by
         simp [fwd, bwd, mem_compl.mp (e.symm k).property]
       refine ⟨bwd g, mem_filter.mpr ⟨mem_filter.mpr ⟨mem_univ _, Fin.lastCases
@@ -172,20 +164,18 @@ private theorem card_validSurj_fiber {n r : ℕ} (A : Finset (Fin n)) (hA : 2 �
 private theorem card_validSurj_succ (n r : ℕ) :
     #(validSurj n (r + 1)) = ∑ k ∈ Icc 2 (n - 2 * r), n.choose k * #(validSurj (n - k) r) := by
   classical
-  let lastFib (f : Fin n → Fin (r + 1)) : Finset (Fin n) := univ.filter fun j => f j = Fin.last r
   let GoodA : Finset (Finset (Fin n)) :=
     (univ : Finset (Finset (Fin n))).filter fun A => 2 ≤ #A ∧ #A ≤ n - 2 * r
-  have hmaps : ∀ f ∈ validSurj n (r + 1), lastFib f ∈ GoodA := fun f hf => by
-    have hall := (mem_filter.mp hf).2
-    have hsum : ∑ y : Fin (r + 1), #{j : Fin n | f j = y} = n := by
-      simpa using (card_eq_sum_card_fiberwise (f := f) (s := univ) (t := univ)
-        fun _ _ => mem_univ _).symm
-    rw [Fin.sum_univ_castSucc] at hsum
-    have hinit : 2 * r ≤ ∑ i : Fin r, #{j : Fin n | f j = i.castSucc} :=
-      (by simp [mul_comm] : 2 * r = ∑ _i : Fin r, 2).trans_le (sum_le_sum fun i _ => hall _)
-    exact mem_filter.mpr ⟨mem_univ _, hall (Fin.last r), by
-      change #{j : Fin n | f j = Fin.last r} ≤ n - 2 * r
-      omega⟩
+  have hmaps : ∀ f ∈ validSurj n (r + 1), (univ.filter fun j => f j = Fin.last r) ∈ GoodA :=
+    fun f hf => by
+      have hall := (mem_filter.mp hf).2
+      have hsum : ∑ y : Fin (r + 1), #{j : Fin n | f j = y} = n := by
+        simpa using (card_eq_sum_card_fiberwise (f := f) (s := univ) (t := univ)
+          fun _ _ => mem_univ _).symm
+      rw [Fin.sum_univ_castSucc] at hsum
+      have hinit : 2 * r ≤ ∑ i : Fin r, #{j : Fin n | f j = i.castSucc} :=
+        (by simp [mul_comm] : 2 * r = ∑ _i : Fin r, 2).trans_le (sum_le_sum fun i _ => hall _)
+      exact mem_filter.mpr ⟨mem_univ _, hall (Fin.last r), by lia⟩
   rw [card_eq_sum_card_fiberwise hmaps,
     Finset.sum_congr rfl fun A hA => card_validSurj_fiber A (mem_filter.mp hA).2.1,
     ← sum_fiberwise_of_maps_to (g := Finset.card) (t := Icc 2 (n - 2 * r))
@@ -209,28 +199,30 @@ private theorem card_validSurj_le {n r : ℕ} (hr : 1 ≤ r) (hn : 2 * r ≤ n) 
       have hbase := two_mul_six_pow_le_factorial_mul_succ (n - 2)
       rw [show n - 2 + 2 = n by omega, show n - 2 + 1 = n - 1 by omega] at hbase
       rw [Nat.zero_add, mul_one, show 2 - 1 = 1 by rfl, Nat.choose_one_right, pow_one]
-      exact (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right 2 hcard)).trans (by simpa using hbase)
+      calc #(validSurj n 1) * 2 * 6 ^ (n - 2) ≤ 1 * 2 * 6 ^ (n - 2) := by gcongr
+        _ ≤ n.factorial * (n - 1) := by simpa using hbase
     · rw [card_validSurj_succ, sum_mul, sum_mul]
       refine (sum_le_sum (g := fun k => n.factorial * ((k - 1) * (n - k - 1).choose (2 * r - 1)))
         fun k hk => ?_).trans ?_
       · obtain ⟨hk2, hkn⟩ := mem_Icc.mp hk
         have hfac2 := two_mul_six_pow_le_factorial_mul_succ (k - 2)
         rw [show k - 2 + 2 = k by omega, show k - 2 + 1 = k - 1 by omega] at hfac2
-        have h6eq : 6 ^ (k - 2) * 6 ^ (n - k - 2 * r) = 6 ^ (n - 2 * (r + 1)) := by
-          rw [← pow_add, show k - 2 + (n - k - 2 * r) = n - 2 * (r + 1) by omega]
+        have hih := ih hrpos (show 2 * r ≤ n - k by omega)
         calc n.choose k * #(validSurj (n - k) r) * 2 ^ (r + 1) * 6 ^ (n - 2 * (r + 1))
             = n.choose k * ((2 * 6 ^ (k - 2)) *
                 (#(validSurj (n - k) r) * 2 ^ r * 6 ^ (n - k - 2 * r))) := by
-              rw [pow_succ, ← h6eq]
+              rw [pow_succ, ← show 6 ^ (k - 2) * 6 ^ (n - k - 2 * r) = 6 ^ (n - 2 * (r + 1)) by
+                rw [← pow_add]
+                congr 1
+                omega]
               ring
           _ ≤ n.choose k * ((k.factorial * (k - 1)) *
-                ((n - k).factorial * (n - k - 1).choose (2 * r - 1))) :=
-              Nat.mul_le_mul_left _ (Nat.mul_le_mul hfac2 (ih hrpos (by omega)))
+                ((n - k).factorial * (n - k - 1).choose (2 * r - 1))) := by gcongr
           _ = n.factorial * ((k - 1) * (n - k - 1).choose (2 * r - 1)) := by
               rw [← Nat.choose_mul_factorial_mul_factorial (by omega : k ≤ n)]
               ring
       · rw [← mul_sum]
-        refine Nat.mul_le_mul_left _ ?_
+        gcongr
         have hinj : Set.InjOn (· - 1) (Icc 2 (n - 2 * r) : Set ℕ) := by
           intro a ha b hb h
           simp only [mem_coe, mem_Icc] at ha hb
@@ -262,40 +254,31 @@ private theorem sum_choose_odd (t : ℕ) (ht : 1 ≤ t) (A B : ℝ) :
       ∑ k ∈ range (2 * t), if k % 2 = 1 then
         2 * (((2 * t - 1).choose k : ℝ) * A ^ k * B ^ (2 * t - 1 - k)) else 0 := by
     rw [sub_eq_add_neg, add_pow, add_pow, show 2 * t - 1 + 1 = 2 * t by omega, ← sum_add_distrib]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    by_cases hk : k % 2 = 1
-    · have heven : Even (2 * t - 1 - k) := by
-        rcases le_or_gt k (2 * t - 1) with hle | hgt
-        · exact Nat.even_iff.mpr (by omega)
-        · rw [Nat.sub_eq_zero_of_le hgt.le]
-          exact Even.zero
-      rw [ite_eq_left hk, heven.neg_pow]
+    refine Finset.sum_congr rfl fun k hk => ?_
+    have hklt : k < 2 * t := mem_range.mp hk
+    split_ifs with hodd
+    · rw [(Nat.even_iff.mpr (by omega : (2 * t - 1 - k) % 2 = 0)).neg_pow]
       ring
-    · rcases le_or_gt k (2 * t - 1) with hle | hgt
-      · rw [ite_eq_right hk, (Nat.odd_iff.mpr (by omega : (2 * t - 1 - k) % 2 = 1)).neg_pow]
-        ring
-      · rw [ite_eq_right hk, Nat.choose_eq_zero_of_lt hgt]
-        simp
+    · rw [(Nat.odd_iff.mpr (by omega : (2 * t - 1 - k) % 2 = 1)).neg_pow]
+      ring
   rw [hadd, ← sum_filter, ← mul_sum, mul_div_cancel_left₀ _ two_ne_zero]
   refine sum_nbij (fun r => 2 * r - 1)
-    (fun r hr => mem_filter.mpr ⟨mem_range.mpr (by have := (mem_Icc.mp hr).2; omega),
-      by have := (mem_Icc.mp hr).1; omega⟩)
+    (fun r hr => by
+      have := mem_Icc.mp hr
+      exact mem_filter.mpr ⟨mem_range.mpr (by omega), by omega⟩)
     (fun r₁ hr₁ r₂ hr₂ h => by
-      have h1 := (mem_Icc.mp hr₁).1
-      have h2 := (mem_Icc.mp hr₂).1
+      have := mem_Icc.mp hr₁
+      have := mem_Icc.mp hr₂
       dsimp only at h
       omega)
-    (fun k hk => ⟨(k + 1) / 2, mem_Icc.mpr ⟨by have := (mem_filter.mp hk).2; omega,
-      by
-        have hlt := mem_range.mp (mem_filter.mp hk).1
-        have hodd := (mem_filter.mp hk).2
-        omega⟩,
-      by
-        have hodd := (mem_filter.mp hk).2
-        dsimp only
-        omega⟩)
+    (fun k hk => by
+      have ⟨h1, h2⟩ := mem_filter.mp hk
+      have := mem_range.mp h1
+      refine ⟨(k + 1) / 2, mem_Icc.mpr ⟨by omega, by omega⟩, ?_⟩
+      dsimp only
+      omega)
     (fun r hr => by
-      have hr1 := (mem_Icc.mp hr).1
+      have := mem_Icc.mp hr
       congr 2
       omega)
 
@@ -303,56 +286,45 @@ private theorem exp_nine_sixteenths_ge : (351 : ℝ) / 200 ≤ Real.exp (9 / 16)
   have h16 : ((351 : ℝ) / 200) ^ 16 ≤ (Real.exp (9 / 16)) ^ 16 := by
     rw [← Real.exp_natCast_mul, show (16 : ℕ) * ((9 : ℝ) / 16) = (9 : ℕ) * 1 by norm_num,
       Real.exp_natCast_mul]
-    calc ((351 : ℝ) / 200) ^ 16
-        ≤ (2.7182818283 : ℝ) ^ 9 := by norm_num
+    calc ((351 : ℝ) / 200) ^ 16 ≤ (2.7182818283 : ℝ) ^ 9 := by norm_num
       _ ≤ (Real.exp 1) ^ 9 := by
           gcongr
           exact Real.exp_one_gt_d9.le
-  exact le_of_pow_le_pow_left₀ (by norm_num : 16 ≠ 0) (Real.exp_pos _).le h16
+  exact le_of_pow_le_pow_left₀ (by norm_num : 16 ≠ 0) (by positivity) h16
 
 private theorem base_le_one {a : ℝ} (ha1 : 4 / 5 ≤ a) (ha2 : a ≤ 11 / 12) :
     2 * Real.exp (a - 2) * (1 / Real.sqrt a + 1 / 6) ^ 2 ≤ 1 := by
   have ha0 : 0 < a := by linarith
   have hsq : Real.sqrt a ^ 2 = a := Real.sq_sqrt ha0.le
+  have hrt_pos : 0 < Real.sqrt a := by positivity
   have hrt : 1 / Real.sqrt a ≤ 13 / (28 * a) + 7 / 13 := by
-    have ham : 364 * Real.sqrt a ≤ 169 + 196 * a := by
-      nlinarith [sq_nonneg (14 * Real.sqrt a - 13), hsq]
-    have hrt_pos : 0 < Real.sqrt a := Real.sqrt_pos.mpr ha0
-    rw [div_le_iff₀ hrt_pos, show (13 / (28 * a) + 7 / 13) * Real.sqrt a =
-      ((169 + 196 * a) * Real.sqrt a) / (364 * a) by
-        field_simp
-        ring,
-      le_div_iff₀ (by positivity)]
-    nlinarith [mul_le_mul_of_nonneg_right ham hrt_pos.le, hsq]
+    field_simp
+    nlinarith [sq_nonneg (14 * Real.sqrt a - 13), hsq]
   have hsqrt2 : Real.sqrt 2 ≤ 99 / 70 := (Real.sqrt_le_left (by norm_num)).mpr (by norm_num)
   have hexp : (351 / 200 : ℝ) * (1 + (7 / 8 - a) / 2) ≤ Real.exp (1 - a / 2) := by
     calc (351 / 200 : ℝ) * (1 + (7 / 8 - a) / 2)
-        ≤ Real.exp (9 / 16) * Real.exp ((7 / 8 - a) / 2) :=
-          mul_le_mul exp_nine_sixteenths_ge (by linarith [Real.add_one_le_exp ((7 / 8 - a) / 2)])
-            (by linarith) (Real.exp_pos _).le
+        ≤ Real.exp (9 / 16) * Real.exp ((7 / 8 - a) / 2) := by
+          gcongr
+          · linarith
+          · exact exp_nine_sixteenths_ge
+          · linarith [Real.add_one_le_exp ((7 / 8 - a) / 2)]
       _ = Real.exp (1 - a / 2) := by
           rw [← Real.exp_add]
           congr 1
           ring
   have hquad : (99 / 70 : ℝ) * (13 / (28 * a) + 7 / 13 + 1 / 6) ≤
       (351 / 200 : ℝ) * (1 + (7 / 8 - a) / 2) := by
-    rw [show (99 / 70 : ℝ) * (13 / (28 * a) + 7 / 13 + 1 / 6) =
-      ((99 / 70 : ℝ) * (13 / 28 + (7 / 13 + 1 / 6) * a)) / a by
-        field_simp
-        ring,
-      div_le_iff₀ ha0]
+    field_simp
     nlinarith [mul_nonneg (sub_nonneg.mpr ha1) (sub_nonneg.mpr ha2)]
   have hmain : Real.sqrt 2 * (1 / Real.sqrt a + 1 / 6) ≤ Real.exp (1 - a / 2) :=
     (mul_le_mul hsqrt2 (by linarith) (by positivity) (by norm_num)).trans (hquad.trans hexp)
-  have hsq2 : 2 * (1 / Real.sqrt a + 1 / 6) ^ 2 ≤ Real.exp ((2 : ℕ) * (1 - a / 2)) := by
-    simpa [mul_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), ← Real.exp_natCast_mul] using
-      pow_le_pow_left₀ (by positivity) hmain 2
   calc 2 * Real.exp (a - 2) * (1 / Real.sqrt a + 1 / 6) ^ 2
-      = Real.exp (a - 2) * (2 * (1 / Real.sqrt a + 1 / 6) ^ 2) := by ring
-    _ ≤ Real.exp (a - 2) * Real.exp ((2 : ℕ) * (1 - a / 2)) :=
-        mul_le_mul_of_nonneg_left hsq2 (Real.exp_pos _).le
+      = Real.exp (a - 2) * (Real.sqrt 2 * (1 / Real.sqrt a + 1 / 6)) ^ 2 := by
+        rw [mul_pow, Real.sq_sqrt (by norm_num)]
+        ring
+    _ ≤ Real.exp (a - 2) * Real.exp (1 - a / 2) ^ 2 := by gcongr
     _ = 1 := by
-        rw [← Real.exp_add]
+        rw [← Real.exp_natCast_mul, ← Real.exp_add]
         convert Real.exp_zero
         push_cast
         ring
@@ -380,8 +352,7 @@ private theorem stirling_ratio_le {m u : ℕ} (hu : 1 ≤ u) (hum : u ≤ m) :
         rw [div_pow]
         field_simp
     _ ≤ (u.factorial : ℝ) * (Real.sqrt (2 * (m : ℝ)) * ((m : ℝ) / Real.exp 1) ^ m) *
-          (Real.exp 1) ^ u :=
-        mul_le_mul_of_nonneg_right hanti (pow_nonneg (Real.exp_pos 1).le u)
+          (Real.exp 1) ^ u := by gcongr
     _ = Real.sqrt ((m : ℝ) / u) * ((m : ℝ) / Real.exp 1) ^ m * (Real.exp 1) ^ u *
           u.factorial * Real.sqrt (2 * (u : ℝ)) := by
         rw [← hsq_eq]
@@ -406,18 +377,13 @@ private theorem sum_sharp_shift_le {t u : ℕ} (ht : 1 ≤ t) (hu : 1 ≤ u) :
     have hnat := Nat.factorial_mul_pow_le u r
     rw [mul_comm u.factorial, mul_comm r.factorial] at hnat
     exact_mod_cast hnat
-  have hpow_tr : (t : ℝ) ^ r / r.factorial ≤ ((t : ℝ) / u) ^ r * ((u : ℝ) ^ u / u.factorial) := by
-    rw [show (t : ℝ) ^ r / r.factorial = ((t : ℝ) / u) ^ r * ((u : ℝ) ^ r / r.factorial) by
-      rw [div_pow]
-      field_simp]
-    exact mul_le_mul_of_nonneg_left hfac (by positivity)
   have hApow : ((t : ℝ) / u) ^ r = A * A ^ (2 * r - 1) := by
     rw [← pow_succ', show 2 * r - 1 + 1 = 2 * r by omega, pow_mul, hA_sq]
   calc (((2 * t).factorial : ℝ) * ((2 * t - 1).choose (2 * r - 1) : ℝ)) /
           ((r.factorial : ℝ) * 2 ^ r * 6 ^ (2 * t - 2 * r)) * (2 * (t : ℝ)) ^ r
       = ((2 * t).factorial : ℝ) * ((2 * t - 1).choose (2 * r - 1) : ℝ) *
-          ((t : ℝ) ^ r / r.factorial) * B ^ (2 * t - 2 * r) := by
-        rw [mul_pow, show B ^ (2 * t - 2 * r) = 1 / (6 : ℝ) ^ (2 * t - 2 * r) from
+          (((t : ℝ) / u) ^ r * ((u : ℝ) ^ r / r.factorial)) * B ^ (2 * t - 2 * r) := by
+        rw [mul_pow, div_pow, show B ^ (2 * t - 2 * r) = 1 / (6 : ℝ) ^ (2 * t - 2 * r) from
           one_div_pow _ _]
         field_simp
     _ ≤ ((2 * t).factorial : ℝ) * ((2 * t - 1).choose (2 * r - 1) : ℝ) *
@@ -430,22 +396,12 @@ private theorem sum_sharp_shift_le {t u : ℕ} (ht : 1 ≤ t) (hu : 1 ≤ u) :
 private theorem odd_binom_prefactor_le {a : ℝ} (ha1 : 4 / 5 ≤ a) :
     Real.sqrt 2 * (1 / Real.sqrt a) ^ 2 * (91 / 128 : ℝ) / (1 / Real.sqrt a + 1 / 6) ≤ 1 := by
   have ha0 : 0 < a := by linarith
-  have hrt_mul : Real.sqrt a * Real.sqrt a = a := Real.mul_self_sqrt ha0.le
-  have hrt0 : Real.sqrt a ≠ 0 := (Real.sqrt_pos.mpr ha0).ne'
+  have hrt_pos : 0 < Real.sqrt a := by positivity
   have h89 : (8 : ℝ) / 9 ≤ Real.sqrt a := (Real.le_sqrt (by norm_num) ha0.le).mpr (by linarith)
   have hsqrt2 : Real.sqrt 2 ≤ 99 / 70 := (Real.sqrt_le_left (by norm_num)).mpr (by norm_num)
   rw [div_le_iff₀ (by positivity), one_mul]
-  have hdiv := div_le_div_of_nonneg_right
-    (show (91 / 128 : ℝ) * Real.sqrt 2 ≤ Real.sqrt a + a / 6 by linarith) ha0.le
-  have h1 : Real.sqrt a / a = 1 / Real.sqrt a := by
-    rw [div_eq_div_iff ha0.ne' hrt0, one_mul, hrt_mul]
-  calc Real.sqrt 2 * (1 / Real.sqrt a) ^ 2 * (91 / 128 : ℝ)
-      = (91 / 128 : ℝ) * Real.sqrt 2 / a := by
-        rw [sq, one_div_mul_one_div, hrt_mul]
-        ring
-    _ ≤ (Real.sqrt a + a / 6) / a := hdiv
-    _ = 1 / Real.sqrt a + 1 / 6 := by
-        rw [add_div, h1, div_div, mul_comm 6 a, ← div_div, div_self ha0.ne']
+  field_simp
+  nlinarith [Real.sq_sqrt ha0.le]
 
 private theorem sum_sharp_bound_at_two_mul (t : ℕ) (ht : 1 ≤ t) :
     ∑ r ∈ Icc 1 t,
@@ -462,12 +418,8 @@ private theorem sum_sharp_bound_at_two_mul (t : ℕ) (ht : 1 ≤ t) :
   have ha1 : (4 : ℝ) / 5 ≤ (u : ℝ) / t := (div_le_div_iff₀ (by norm_num) ht0).mpr <|
     by exact_mod_cast (show 4 * t ≤ u * 5 by omega)
   have ha2 : (u : ℝ) / t ≤ 11 / 12 := (div_le_div_iff₀ ht0 (by norm_num)).mpr <| by
-    have h12u : u * 12 ≤ 11 * t := by
-      by_cases ht12 : t < 12
-      · have : u ≤ t - 1 := by omega
-        omega
-      · omega
-    exact_mod_cast h12u
+    have : u ≤ t - 1 := by omega
+    exact_mod_cast (show u * 12 ≤ 11 * t by omega)
   set a : ℝ := (u : ℝ) / t
   set A : ℝ := Real.sqrt ((t : ℝ) / u)
   set B : ℝ := 1 / 6
@@ -490,7 +442,7 @@ private theorem sum_sharp_bound_at_two_mul (t : ℕ) (ht : 1 ≤ t) :
       linarith
     have hpow := (pow_le_pow_left₀ (by positivity) hrat (2 * t - 1)).trans
       (pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega : 3 ≤ 2 * t - 1))
-    rw [div_pow, div_le_iff₀ (pow_pos (by positivity) _)] at hpow
+    rw [div_pow, div_le_iff₀ (by positivity)] at hpow
     linarith
   have hstirl : ((2 * t).factorial : ℝ) * ((u : ℝ) ^ u / u.factorial) ≤
       Real.sqrt (2 * (t : ℝ) / u) * (2 * (t : ℝ) / Real.exp 1) ^ (2 * t) * (Real.exp 1) ^ u := by
@@ -551,19 +503,16 @@ private theorem card_tuples_image_eq_validSurj {X : Type*} [DecidableEq X] {R T 
   refine card_bij
     (fun f hf j => eT ⟨f j, (mem_filter.mp hf).2 ▸ mem_image_of_mem f (mem_univ j)⟩)
     (fun f hf => by
-      have hge : AllFibersGeTwo f := (mem_filter.mp (mem_filter.mp (mem_filter.mp hf).1).1).2
-      have himg := (mem_filter.mp hf).2
       refine mem_filter.mpr ⟨mem_univ _, fun y => ?_⟩
       have hfeq :
           (univ.filter fun j : Fin m =>
             eT ⟨f j, (mem_filter.mp hf).2 ▸ mem_image_of_mem f (mem_univ j)⟩ = y) =
           (univ.filter fun j : Fin m => f j = (eT.symm y).val) := by
         ext j
-        simp only [mem_filter, mem_univ, true_and]
-        exact ⟨fun h => by simpa using congrArg (fun u => (eT.symm u).val) h,
-          fun h => eT.symm.injective (Subtype.ext (by simpa using h))⟩
+        simp only [mem_filter, mem_univ, true_and, ← eT.eq_symm_apply, Subtype.ext_iff]
       rw [hfeq]
-      exact hge (eT.symm y).val (himg ▸ (eT.symm y).property))
+      exact (mem_filter.mp (mem_filter.mp (mem_filter.mp hf).1).1).2 (eT.symm y).val
+        ((mem_filter.mp hf).2 ▸ (eT.symm y).property))
     (fun f₁ _ f₂ _ heq => funext fun j => by
       simpa using congrArg (fun u => (eT.symm u).val) (congrFun heq j))
     (fun g hg => by
@@ -581,8 +530,7 @@ private theorem card_tuples_image_eq_validSurj {X : Type*} [DecidableEq X] {R T 
             (univ.filter fun j : Fin m => g j = eT ⟨z, hz⟩) := by
           ext j
           simp only [mem_filter, mem_univ, true_and, f]
-          exact ⟨fun h => eT.symm.injective (Subtype.ext (by simpa using h)),
-            fun h => by simp [h]⟩
+          exact ⟨fun h => eT.symm_apply_eq.mp (Subtype.ext h), fun h => by simp [h]⟩
         rw [hfeq]
         exact (mem_filter.mp hg).2 (eT ⟨z, hz⟩)
       exact ⟨f, mem_filter.mpr ⟨mem_filter.mpr ⟨mem_filter.mpr ⟨Fintype.mem_piFinset.mpr
@@ -603,13 +551,13 @@ theorem expect_sum_sub_expect_pow_le_mul_pow {ι X Y : Type*} [Fintype ι] [Fint
     (hg : ∀ z ∈ R, ∀ y, g z y ∈ Set.Icc 0 1) {μ : ℝ}
     (hmean : ∑ z ∈ R, (𝔼 y, g z y) ≤ μ) (htμ : 2 * (t : ℝ) ≤ μ) :
     𝔼 i, (∑ z ∈ R, (g z (h i z) - 𝔼 y, g z y)) ^ (2 * t) ≤ ((t : ℝ) * μ) ^ t := by
-  have : DecidableEq X := Classical.decEq X
+  classical
   have := hh.nonempty
   rcases Nat.eq_zero_or_pos t with rfl | ht
   · simp
+  have hμ0 : 0 ≤ μ := le_trans (by positivity) htμ
   rcases R.eq_empty_or_nonempty with rfl | ⟨z₀, _⟩
-  · have hμ0 : 0 ≤ μ := by linarith [show (0 : ℝ) ≤ 2 * (t : ℝ) by positivity]
-    simp only [Finset.sum_empty, zero_pow (show 2 * t ≠ 0 by omega), Fintype.expect_const]
+  · simp only [Finset.sum_empty, zero_pow (show 2 * t ≠ 0 by omega), Fintype.expect_const]
     positivity
   have : Nonempty Y := ⟨h (Classical.arbitrary ι) z₀⟩
   let p (z : X) : ℝ := 𝔼 y, g z y
@@ -630,13 +578,11 @@ theorem expect_sum_sub_expect_pow_le_mul_pow {ι X Y : Type*} [Fintype ι] [Fint
     rw [hh.expect_prod (card_image_le.trans (by simp))
       fun z y => (g z y - p z) ^ #{j : Fin (2 * t) | f j = z}]
     have hfR : univ.image f ⊆ R := image_subset_iff.2 fun j _ => Fintype.mem_piFinset.1 hf j
-    by_cases hval : f ∈ Valid
-    · rw [ite_eq_left hval]
-      exact ((le_abs_self _).trans_eq (abs_prod _ _)).trans
+    split_ifs with hval
+    · exact ((le_abs_self _).trans_eq (abs_prod _ _)).trans
         (prod_le_prod₀ (fun _ _ => abs_nonneg _) fun z hz =>
           abs_expect_sub_expect_pow_le (g z) (hg z (hfR hz)) ((mem_filter.mp hval).2 z hz))
-    · rw [ite_eq_right hval]
-      obtain ⟨j, hlt⟩ : ∃ j, #{j' : Fin (2 * t) | f j' = f j} ≤ 1 := by
+    · obtain ⟨j, hlt⟩ : ∃ j, #{j' : Fin (2 * t) | f j' = f j} ≤ 1 := by
         simpa [Valid, AllFibersGeTwo, P, hf] using hval
       have hpos : 0 < #{j' : Fin (2 * t) | f j' = f j} := card_pos.mpr ⟨j, by simp⟩
       refine (prod_eq_zero (mem_image_of_mem f (mem_univ j)) ?_).le
@@ -666,35 +612,30 @@ theorem expect_sum_sub_expect_pow_le_mul_pow {ι X Y : Type*} [Fintype ι] [Fint
     have hsurj : (#(validSurj (2 * t) r) : ℝ) ≤ c r * r.factorial := by
       dsimp only [c]
       rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
-      have hnat := card_validSurj_le (n := 2 * t) hr1 (by omega)
       have hreal : (#(validSurj (2 * t) r) : ℝ) * 2 ^ r * 6 ^ (2 * t - 2 * r) ≤
-          ((2 * t).factorial : ℝ) * ((2 * t - 1).choose (2 * r - 1) : ℝ) := by exact_mod_cast hnat
-      have hfac_pos : (0 : ℝ) < r.factorial := by positivity
-      calc (#(validSurj (2 * t) r) : ℝ) * ((r.factorial : ℝ) * 2 ^ r * 6 ^ (2 * t - 2 * r))
-          = ((#(validSurj (2 * t) r) : ℝ) * 2 ^ r * 6 ^ (2 * t - 2 * r)) * r.factorial := by ring
-        _ ≤ (((2 * t).factorial : ℝ) * ((2 * t - 1).choose (2 * r - 1) : ℝ)) * r.factorial :=
-            mul_le_mul_of_nonneg_right hreal hfac_pos.le
+          ((2 * t).factorial : ℝ) * ((2 * t - 1).choose (2 * r - 1) : ℝ) := by
+        exact_mod_cast card_validSurj_le (n := 2 * t) hr1 (by omega)
+      nlinarith [show (0 : ℝ) < r.factorial by positivity]
     have hsum_le : ∑ T ∈ R.powersetCard r, ∏ z ∈ T, p z ≤ μ ^ r / r.factorial :=
       (le_div_iff₀' (by positivity)).mpr ((factorial_mul_sum_powersetCard_prod_le R p hp0 r).trans
         (pow_le_pow_left₀ (sum_nonneg hp0) hmean r))
     have hμr : μ ^ r ≤ (μ / (2 * (t : ℝ))) ^ t * (2 * (t : ℝ)) ^ r := by
       rw [show μ ^ r = (μ / (2 * (t : ℝ))) ^ r * (2 * (t : ℝ)) ^ r by
-        rw [div_pow, div_mul_cancel₀ _ (pow_ne_zero r (by positivity))]]
-      exact mul_le_mul_of_nonneg_right
-        (pow_le_pow_right₀ ((one_le_div (by positivity)).mpr htμ) hrt) (by positivity)
+        rw [div_pow, div_mul_cancel₀ _ (by positivity)]]
+      gcongr
+      exact (one_le_div (by positivity)).mpr htμ
+    have hsum_nn : 0 ≤ ∑ T ∈ R.powersetCard r, ∏ z ∈ T, p z :=
+      sum_nonneg fun T hT => prod_nonneg fun z hz => hp0 z ((mem_powersetCard.mp hT).1 hz)
     calc (#(validSurj (2 * t) r) : ℝ) * ∑ T ∈ R.powersetCard r, ∏ z ∈ T, p z
-        ≤ (c r * r.factorial) * (μ ^ r / r.factorial) :=
-          mul_le_mul hsurj hsum_le (sum_nonneg fun T hT => prod_nonneg fun z hz =>
-            hp0 z ((mem_powersetCard.mp hT).1 hz)) (by positivity)
+        ≤ (c r * r.factorial) * (μ ^ r / r.factorial) := by gcongr
       _ = c r * μ ^ r := by field_simp
       _ ≤ c r * ((μ / (2 * (t : ℝ))) ^ t * (2 * (t : ℝ)) ^ r) := by gcongr
       _ = (μ / (2 * (t : ℝ))) ^ t * (c r * (2 * (t : ℝ)) ^ r) := by ring
-  have hμ_nn : 0 ≤ μ / (2 * (t : ℝ)) :=
-    div_nonneg (by linarith [show (0 : ℝ) ≤ 2 * (t : ℝ) by positivity]) (by positivity)
   calc 𝔼 i, (∑ z ∈ R, (g z (h i z) - p z)) ^ (2 * t)
-      ≤ (μ / (2 * (t : ℝ))) ^ t * (2 * (t : ℝ) ^ 2) ^ t :=
-        hexp.trans (hgroup.trans (mul_le_mul_of_nonneg_left (sum_sharp_bound_at_two_mul t ht)
-          (pow_nonneg hμ_nn t)))
+      ≤ (μ / (2 * (t : ℝ))) ^ t * ∑ r ∈ Icc 1 t, c r * (2 * (t : ℝ)) ^ r := hexp.trans hgroup
+    _ ≤ (μ / (2 * (t : ℝ))) ^ t * (2 * (t : ℝ) ^ 2) ^ t := by
+        gcongr
+        exact sum_sharp_bound_at_two_mul t ht
     _ = ((t : ℝ) * μ) ^ t := by
         rw [← mul_pow]
         congr 1
@@ -713,9 +654,9 @@ theorem dens_abs_sum_sub_expect_le_mul_pow {ι X Y : Type*} [Fintype ι] [Fintyp
   calc (dens {i | a ≤ |∑ z ∈ R, (g z (h i z) - 𝔼 y, g z y)|} : ℝ)
       ≤ (𝔼 i, (∑ z ∈ R, (g z (h i z) - 𝔼 y, g z y)) ^ (2 * t)) / a ^ (2 * t) :=
         dens_le_abs_le_expect_pow_two_mul_div _ t ha
-    _ ≤ ((t : ℝ) * μ) ^ t / a ^ (2 * t) :=
-        div_le_div_of_nonneg_right
-          (hh.expect_sum_sub_expect_pow_le_mul_pow R g hg hmean htμ) (pow_pos ha _).le
+    _ ≤ ((t : ℝ) * μ) ^ t / a ^ (2 * t) := by
+        gcongr
+        exact hh.expect_sum_sub_expect_pow_le_mul_pow R g hg hmean htμ
     _ = ((t : ℝ) * μ / a ^ 2) ^ t := by rw [div_pow, ← pow_mul]
 
 /-- Parity comparison: `((n / 2) / v) ^ (n / 2) ≤ (n / v) ^ (n / 2 : ℝ)` when
@@ -732,29 +673,23 @@ private theorem half_div_pow_le_rpow_half {n : ℕ} {v : ℝ} (hv0 : 0 < v)
     linarith
   · rw [show (2 * k + 1) / 2 = k by omega]
     have hsq : (((k : ℝ) / v) ^ k) ^ 2 ≤ (((2 * k + 1 : ℕ) : ℝ) / v) ^ (2 * k + 1) := by
-      rw [← pow_mul, div_pow, div_pow, div_le_div_iff₀ (by positivity) (by positivity)]
       have hv_le : v ≤ (2 : ℝ) ^ (2 * k) := by simpa [Nat.add_sub_cancel] using hv
-      have h1 : (k : ℝ) ^ (k * 2) * v ≤ ((2 * k + 1 : ℕ) : ℝ) ^ (2 * k + 1) :=
-        calc (k : ℝ) ^ (k * 2) * v
-            ≤ (k : ℝ) ^ (2 * k) * (2 : ℝ) ^ (2 * k) := by
-              rw [mul_comm k 2]
-              gcongr
-          _ = (2 * (k : ℝ)) ^ (2 * k) := by rw [← mul_pow, mul_comm]
-          _ ≤ (2 * (k : ℝ) + 1) ^ (2 * k) * (2 * (k : ℝ) + 1) :=
-              (pow_le_pow_left₀ (by positivity) (by linarith) _).trans
-                (le_mul_of_one_le_right (by positivity) (by linarith))
-          _ = ((2 * k + 1 : ℕ) : ℝ) ^ (2 * k + 1) := by
-              rw [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one, pow_succ]
-      calc (k : ℝ) ^ (k * 2) * v ^ (2 * k + 1)
-          = ((k : ℝ) ^ (k * 2) * v) * v ^ (k * 2) := by
-            rw [pow_succ, mul_comm k 2]
-            ring
-        _ ≤ ((2 * k + 1 : ℕ) : ℝ) ^ (2 * k + 1) * v ^ (k * 2) := by gcongr
+      rw [← pow_mul, mul_comm k 2, div_pow, div_pow,
+        div_le_div_iff₀ (by positivity) (by positivity), pow_succ' v, ← mul_assoc]
+      gcongr
+      calc (k : ℝ) ^ (2 * k) * v ≤ (k : ℝ) ^ (2 * k) * (2 : ℝ) ^ (2 * k) := by gcongr
+        _ = (2 * (k : ℝ)) ^ (2 * k) := by rw [← mul_pow, mul_comm]
+        _ ≤ (2 * (k : ℝ) + 1) ^ (2 * k) * (2 * (k : ℝ) + 1) :=
+            (pow_le_pow_left₀ (by positivity) (by linarith) _).trans
+              (le_mul_of_one_le_right (by positivity) (by linarith))
+        _ = ((2 * k + 1 : ℕ) : ℝ) ^ (2 * k + 1) := by
+            push_cast
+            rw [pow_succ]
     have hrpow_sq : ((((2 * k + 1 : ℕ) : ℝ) / v) ^ (((2 * k + 1 : ℕ) : ℝ) / 2)) ^ 2 =
         (((2 * k + 1 : ℕ) : ℝ) / v) ^ (2 * k + 1) := by
       rw [← Real.rpow_natCast _ 2, ← Real.rpow_mul (by positivity), Nat.cast_ofNat,
         div_mul_cancel₀ _ two_ne_zero, Real.rpow_natCast]
-    exact le_of_sq_le_sq (hrpow_sq ▸ hsq) (Real.rpow_nonneg (by positivity) _)
+    exact le_of_sq_le_sq (hrpow_sq ▸ hsq) (by positivity)
 
 /-- **Goldreich's Lemma D.6 (simultaneous bucket concentration under `n`-wise independence)**
 [Goldreich2007DraftR6, Lemma D.6, printed p. 587 / PDF p. 79]: for every `n m : ℕ`, every
@@ -830,22 +765,22 @@ theorem dens_exists_bucket_not_mem_Ioo_le {ι : Type*} [Fintype ι] {n m : ℕ}
       (ind y) (fun _ _ y' => by
         dsimp only [ind]
         split_ifs <;> simp)
-      hmean_y h2t_le_μ (mul_pos hε0 hμ_pos)).trans_eq ?_
+      hmean_y h2t_le_μ (by positivity)).trans_eq ?_
     congr 1
     field_simp
   have hunion : ((univ.biUnion badY).dens : ℝ) ≤ ∑ y : BitString m, (dens (badY y) : ℝ) := by
     simp_rw [nnratCast_dens, ← sum_div, ← Nat.cast_sum]
-    exact div_le_div_of_nonneg_right (by exact_mod_cast card_biUnion_le) (Nat.cast_nonneg _)
+    gcongr
+    exact_mod_cast card_biUnion_le
   calc (dens bad : ℝ)
       ≤ ((univ.biUnion badY).dens : ℝ) := by exact_mod_cast dens_le_dens hbad_sub
     _ ≤ ∑ y : BitString m, (((n / 2 : ℕ) : ℝ) / (ε ^ 2 * μ)) ^ (n / 2) :=
         hunion.trans (sum_le_sum fun y _ => hper_y y)
     _ = (2 : ℝ) ^ m * (((n / 2 : ℕ) : ℝ) / (ε ^ 2 * μ)) ^ (n / 2) := by
         rw [sum_const, card_univ, BitString.card, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
-    _ ≤ (2 : ℝ) ^ m * ((n : ℝ) / (ε ^ 2 * μ)) ^ ((n : ℝ) / 2) :=
-        mul_le_mul_of_nonneg_left
-          (half_div_pow_le_rpow_half (by positivity) (by nlinarith [show ε ^ 2 ≤ 1 by nlinarith]))
-          (by positivity)
+    _ ≤ (2 : ℝ) ^ m * ((n : ℝ) / (ε ^ 2 * μ)) ^ ((n : ℝ) / 2) := by
+        gcongr
+        exact half_div_pow_le_rpow_half (by positivity) (by nlinarith [show ε ^ 2 ≤ 1 by nlinarith])
 
 /-! ### Non-vacuity and boundary witnesses -/
 

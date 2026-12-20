@@ -12,7 +12,6 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.ZMod.Basic
@@ -95,11 +94,6 @@ open scoped BigOperators Matrix Matrix.Norms.L2Operator MatrixOrder
 
 section MatrixKhintchine
 
-private lemma isHermitian_sum_sq {ι n : Type*} [Fintype ι] [Fintype n] [DecidableEq n]
-    (A : ι → Matrix n n ℝ) (hA : ∀ i, (A i).IsHermitian) : (∑ i, A i ^ 2).IsHermitian := by
-  rw [Matrix.IsHermitian, Matrix.conjTranspose_sum]
-  exact Finset.sum_congr rfl fun i _ => ((hA i).pow 2).eq
-
 private lemma trace_exp_smul_eq {n : Type*} [Fintype n] [DecidableEq n]
     {M : Matrix n n ℝ} (hM : M.IsHermitian) (c : ℝ) :
     (NormedSpace.exp (c • M)).trace = ∑ i : n, Real.exp (c * hM.eigenvalues i) := by
@@ -122,13 +116,13 @@ private lemma exp_mul_l2OpNorm_le_trace_exp_add {n : Type*} [Fintype n] [Decidab
       Real.exp (θ * ‖M‖) ≤ ∑ i : n, Real.exp (c * hM.eigenvalues i) :=
     (Real.exp_le_exp.mpr hc).trans
       (Finset.single_le_sum (f := fun i => Real.exp (c * hM.eigenvalues i))
-        (fun _ _ => (Real.exp_pos _).le) (Finset.mem_univ i₀))
+        (fun _ _ => by positivity) (Finset.mem_univ i₀))
   rw [trace_exp_smul_eq hM θ, trace_exp_smul_eq hM (-θ)]
   rcases abs_cases (hM.eigenvalues i₀) with ⟨h, _⟩ | ⟨h, _⟩
   · exact (hsum θ (mul_le_mul_of_nonneg_left (h ▸ hnorm_le) hθ)).trans
-      (le_add_of_nonneg_right (Finset.sum_nonneg fun _ _ => (Real.exp_pos _).le))
+      (le_add_of_nonneg_right (by positivity))
   · exact (hsum (-θ) (by nlinarith [mul_le_mul_of_nonneg_left (h ▸ hnorm_le) hθ])).trans
-      (le_add_of_nonneg_left (Finset.sum_nonneg fun _ _ => (Real.exp_pos _).le))
+      (le_add_of_nonneg_left (by positivity))
 
 private lemma expect_trace_exp_rademacher_fin_le {n : Type*} [Fintype n] [DecidableEq n] :
     ∀ {m : ℕ} (H : Matrix n n ℝ), H.IsHermitian →
@@ -146,11 +140,10 @@ private lemma expect_trace_exp_rademacher_fin_le {n : Type*} [Fintype n] [Decida
     intro H hH A hA
     rw [Fin.expect_univ_cons]
     set H₁ : Matrix n n ℝ := H + (1 / 2 : ℝ) • ∑ k : Fin m, A k.succ ^ 2
-    have hH₁ : H₁.IsHermitian := by
-      rw [Matrix.IsHermitian, Matrix.conjTranspose_add, Matrix.conjTranspose_smul, star_trivial,
-        Matrix.conjTranspose_sum, hH.eq]
-      exact congrArg (fun M => H + (1 / 2 : ℝ) • M)
-        (Finset.sum_congr rfl fun k _ => ((hA k.succ).pow 2).eq)
+    have hH₁ : H₁.IsHermitian :=
+      hH.add (Matrix.IsHermitian.smul
+        (isSelfAdjoint_sum Finset.univ fun (k : Fin m) _ => ((hA k.succ).pow 2).isSelfAdjoint)
+        (IsSelfAdjoint.all _))
     refine (Finset.expect_le_expect
       (g := fun s : ℤˣ => (NormedSpace.exp (H₁ + (s : ℝ) • A 0)).trace) fun s _ => ?_).trans ?_
     · simpa only [Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, H₁, add_assoc,
@@ -204,18 +197,20 @@ lemma expect_exp_mul_l2OpNorm_rademacher_sum_le {ι n : Type*} [Fintype ι] [Dec
               exact (Fintype.sum_equiv e _ _ fun i => by
                 simp only [e.symm_apply_apply, sq, Matrix.smul_mul, Matrix.mul_smul,
                   smul_smul]).symm, smul_smul, show (1 / 2 : ℝ) * c ^ 2 = c ^ 2 / 2 by ring])))
+    have hsumH : (∑ i, (A i) ^ 2).IsHermitian :=
+      isSelfAdjoint_sum Finset.univ fun i _ => (hAH i).pow 2
     have htr : (NormedSpace.exp ((θ ^ 2 / 2 : ℝ) • ∑ i, (A i) ^ 2)).trace ≤
         (Fintype.card n : ℝ) * Real.exp (θ ^ 2 / 2 * ‖∑ i, (A i) ^ 2‖) := by
-      rw [trace_exp_smul_eq (isHermitian_sum_sq A hAH)]
-      exact (Finset.sum_le_sum fun i _ => Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left
-        ((le_abs_self _).trans (Real.norm_eq_abs _ ▸ spectrum.norm_le_norm_of_mem
-          ((isHermitian_sum_sq A hAH).eigenvalues_mem_spectrum_real i)))
-        (by positivity))).trans_eq (by simp)
+      rw [trace_exp_smul_eq hsumH]
+      refine (Finset.sum_le_sum (g := fun _ => Real.exp (θ ^ 2 / 2 * ‖∑ i, (A i) ^ 2‖))
+        fun i _ => ?_).trans_eq (by simp)
+      gcongr
+      exact (le_abs_self _).trans (Real.norm_eq_abs _ ▸
+        spectrum.norm_le_norm_of_mem (hsumH.eigenvalues_mem_spectrum_real i))
     have hsum := (Finset.expect_le_expect fun (ε : ι → ℤˣ) (_ : ε ∈ Finset.univ) =>
-      exp_mul_l2OpNorm_le_trace_exp_add (M := ∑ i, (ε i : ℝ) • A i) (by
-        rw [Matrix.IsHermitian, Matrix.conjTranspose_sum]
-        exact Finset.sum_congr rfl fun i _ =>
-          ((hAH i).smul (IsSelfAdjoint.all (ε i : ℝ))).eq) hθ).trans_eq
+      exp_mul_l2OpNorm_le_trace_exp_add (M := ∑ i, (ε i : ℝ) • A i)
+        (isSelfAdjoint_sum Finset.univ fun i _ =>
+          (hAH i).smul (IsSelfAdjoint.all (ε i : ℝ))) hθ).trans_eq
       (Finset.expect_add_distrib _ _ _)
     linarith [hmgf θ, neg_sq θ ▸ hmgf (-θ)]
   · have hle1 : (Finset.univ.expect fun ε : ι → ℤˣ => Real.exp (θ * ‖∑ i, (ε i : ℝ) • A i‖)) ≤ 1 :=
@@ -270,26 +265,14 @@ theorem matrix_khintchine_expect_l2OpNorm {ι n : Type*} [Fintype ι] [Decidable
     have hexp := hjensen.trans (expect_exp_mul_l2OpNorm_rademacher_sum_le A hA θ)
     have hlog := Real.log_le_log (Real.exp_pos _) hexp
     rw [Real.log_exp, Real.log_mul (by positivity) (Real.exp_pos _).ne', Real.log_exp] at hlog
-    have hdiv : (Finset.univ.expect fun ε : ι → ℤˣ => ‖∑ i, (ε i : ℝ) • A i‖) ≤
-        (L + θ ^ 2 / 2 * v) / θ := (le_div_iff₀' hθ_pos).2 hlog
-    refine hdiv.trans_eq ?_
+    refine ((le_div_iff₀' hθ_pos).2 hlog).trans_eq ?_
     have hθ_sq : θ ^ 2 = 2 * L / v := Real.sq_sqrt (by positivity)
     have hθ_div : θ = Real.sqrt (2 * L) / Real.sqrt v := Real.sqrt_div (by positivity) v
-    calc (L + θ ^ 2 / 2 * v) / θ
-        = θ * v := by
-          have hL_eq : L = θ ^ 2 * v / 2 := by
-            rw [hθ_sq]
-            field_simp
-          rw [hL_eq]
-          field_simp
-          ring
-      _ = Real.sqrt (2 * L) * Real.sqrt v := by
-          rw [hθ_div]
-          have hv_sqrt_ne : Real.sqrt v ≠ 0 := by positivity
-          calc Real.sqrt (2 * L) / Real.sqrt v * v
-              = Real.sqrt (2 * L) / Real.sqrt v * (Real.sqrt v * Real.sqrt v) := by
-                rw [Real.mul_self_sqrt hv_pos.le]
-            _ = Real.sqrt (2 * L) * Real.sqrt v := by field_simp
+    rw [hθ_sq, hθ_div, div_div_eq_mul_div]
+    have hsqL : Real.sqrt (2 * L) ^ 2 = 2 * L := Real.sq_sqrt (by positivity)
+    have hsqv : Real.sqrt v ^ 2 = v := Real.sq_sqrt hv_pos.le
+    field_simp
+    nlinarith
 
 /-- **Finite Matrix Khintchine Inequality (`L^p` Operator Norm Moment)**:
 for `p ≥ 1` and finite real symmetric matrices `A i`, the `L^p` norm of `‖∑ i, ε_i • A_i‖`
@@ -318,31 +301,28 @@ theorem matrix_khintchine_lp_l2OpNorm {ι n : Type*} [Fintype ι] [DecidableEq �
       dsimp only [θ, t₀, σ]
       rw [div_mul_eq_mul_div, ← sq, mul_pow, Real.sq_sqrt hv_pos.le,
         Real.sq_sqrt (by positivity), mul_div_cancel_left₀ _ hv_pos.ne']
-    have hpt : ∀ ε : ι → ℤˣ, ‖∑ i, (ε i : ℝ) • A i‖ ^ p ≤
+    have hpt (ε : ι → ℤˣ) : ‖∑ i, (ε i : ℝ) • A i‖ ^ p ≤
         t₀ ^ p + t₀ ^ p * Real.exp (-(θ * t₀)) * Real.exp (θ * ‖∑ i, (ε i : ℝ) • A i‖) := by
-      intro ε
       set X : ℝ := ‖∑ i, (ε i : ℝ) • A i‖
       by_cases hX : X ≤ t₀
       · linarith [Real.rpow_le_rpow (norm_nonneg _) hX hp_pos.le,
           show 0 ≤ t₀ ^ p * Real.exp (-(θ * t₀)) * Real.exp (θ * X) by positivity]
       · push Not at hX
-        have hy_ge : 1 ≤ X / t₀ := (one_le_div ht₀_pos).mpr hX.le
         have h1 : (X / t₀) ^ p ≤ Real.exp (p * (X / t₀ - 1)) := by
           rw [mul_comm, Real.exp_mul]
           exact Real.rpow_le_rpow (by positivity)
             (by linarith [Real.add_one_le_exp (X / t₀ - 1)]) hp_pos.le
         have h2 : p * (X / t₀ - 1) ≤ -(θ * t₀) + θ * X := by
-          have : θ * t₀ * (X / t₀ - 1) = -(θ * t₀) + θ * X := by
+          rw [← show θ * t₀ * (X / t₀ - 1) = -(θ * t₀) + θ * X by
             field_simp [ht₀_pos.ne']
-            ring
-          rw [← this]
-          exact mul_le_mul_of_nonneg_right (by linarith) (sub_nonneg.mpr hy_ge)
+            ring]
+          exact mul_le_mul_of_nonneg_right (by linarith)
+            (sub_nonneg.mpr ((one_le_div ht₀_pos).mpr hX.le))
         have hX_pow : X ^ p ≤ t₀ ^ p * Real.exp (-(θ * t₀)) * Real.exp (θ * X) := by
           rw [mul_assoc, ← Real.exp_add, show X ^ p = t₀ ^ p * (X / t₀) ^ p by
-            rw [Real.div_rpow (norm_nonneg _) ht₀_pos.le,
-              mul_div_cancel₀ _ (Real.rpow_pos_of_pos ht₀_pos p).ne']]
-          exact mul_le_mul_of_nonneg_left (h1.trans (Real.exp_le_exp.mpr h2))
-            (Real.rpow_pos_of_pos ht₀_pos p).le
+            rw [Real.div_rpow (norm_nonneg _) ht₀_pos.le, mul_div_cancel₀ _ (by positivity)]]
+          gcongr
+          exact h1.trans (by gcongr)
         linarith [Real.rpow_pos_of_pos ht₀_pos p]
     have hE_le : (Finset.univ.expect fun ε : ι → ℤˣ => ‖∑ i, (ε i : ℝ) • A i‖ ^ p) ≤
         2 * t₀ ^ p := by
@@ -359,16 +339,20 @@ theorem matrix_khintchine_lp_l2OpNorm {ι n : Type*} [Fintype ι] [DecidableEq �
           mul_left_comm, ← Real.exp_add, ← Real.exp_add,
           show L + (-(2 * (p + L)) + (p + L)) = -p by ring]
         exact Real.exp_le_one_iff.mpr (by linarith)
-      have h3 := mul_le_mul_of_nonneg_left (expect_exp_mul_l2OpNorm_rademacher_sum_le A hA θ)
-        (by positivity : 0 ≤ t₀ ^ p * Real.exp (-(θ * t₀)))
-      have h4 : t₀ ^ p * Real.exp (-(θ * t₀)) *
-          (2 * (Fintype.card n : ℝ) * Real.exp (θ ^ 2 / 2 * v)) ≤ t₀ ^ p := by
-        rw [mul_assoc (t₀ ^ p)]
-        exact (mul_le_mul_of_nonneg_left hprod (Real.rpow_pos_of_pos ht₀_pos p).le).trans_eq
-          (mul_one _)
+      have h3 : t₀ ^ p * Real.exp (-(θ * t₀)) *
+          (Finset.univ.expect fun ε : ι → ℤˣ => Real.exp (θ * ‖∑ i, (ε i : ℝ) • A i‖)) ≤
+          t₀ ^ p := by
+        calc _ ≤ t₀ ^ p * Real.exp (-(θ * t₀)) *
+              (2 * (Fintype.card n : ℝ) * Real.exp (θ ^ 2 / 2 * v)) := by
+                gcongr
+                exact expect_exp_mul_l2OpNorm_rademacher_sum_le A hA θ
+          _ = t₀ ^ p * (Real.exp (-(θ * t₀)) *
+              (2 * (Fintype.card n : ℝ) * Real.exp (θ ^ 2 / 2 * v))) := by ring
+          _ ≤ t₀ ^ p * 1 := by gcongr
+          _ = t₀ ^ p := mul_one _
       linarith
     have hE_nn : 0 ≤ Finset.univ.expect fun ε : ι → ℤˣ => ‖∑ i, (ε i : ℝ) • A i‖ ^ p :=
-      Finset.expect_nonneg fun _ _ => Real.rpow_nonneg (norm_nonneg _) p
+      Finset.expect_nonneg fun _ _ => by positivity
     have h2p : (2 : ℝ) ^ (1 / p) ≤ 2 := by
       simpa only [Real.rpow_one] using
         Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2)
@@ -377,11 +361,11 @@ theorem matrix_khintchine_lp_l2OpNorm {ι n : Type*} [Fintype ι] [DecidableEq �
       linarith [Real.log_two_lt_d9, Real.log_nonneg hcard,
         Real.log_mul (by norm_num : (2 : ℝ) ≠ 0) (by positivity : (Fintype.card n : ℝ) ≠ 0)]
     calc (Finset.univ.expect fun ε : ι → ℤˣ => ‖∑ i, (ε i : ℝ) • A i‖ ^ p) ^ (1 / p)
-        ≤ (2 * t₀ ^ p) ^ (1 / p) := Real.rpow_le_rpow hE_nn hE_le (by positivity)
+        ≤ (2 * t₀ ^ p) ^ (1 / p) := by gcongr
       _ = (2 : ℝ) ^ (1 / p) * t₀ := by
-          rw [Real.mul_rpow (by norm_num) (Real.rpow_nonneg ht₀_pos.le p),
+          rw [Real.mul_rpow (by norm_num) (by positivity),
             ← Real.rpow_mul ht₀_pos.le, mul_one_div_cancel hp_pos.ne', Real.rpow_one]
-      _ ≤ 2 * t₀ := mul_le_mul_of_nonneg_right h2p ht₀_pos.le
+      _ ≤ 2 * t₀ := by gcongr
       _ = 2 * Real.sqrt (2 * (p + L)) * σ := by
           dsimp only [t₀]
           ring
@@ -402,18 +386,14 @@ theorem matrix_khintchine_tail {ι n : Type*} [Fintype ι] [DecidableEq ι]
       2 * (Fintype.card n : ℝ) * Real.exp (-t ^ 2 / (2 * σ ^ 2)) := by
   set θ : ℝ := t / σ ^ 2
   have hθ : 0 ≤ θ := by positivity
-  have hpt : ∀ ε : ι → ℤˣ,
-      (if t ≤ ‖∑ i, (ε i : ℝ) • A i‖ then (1 : ℝ) else 0) ≤
-        Real.exp (-θ * t) * Real.exp (θ * ‖∑ i, (ε i : ℝ) • A i‖) := by
-    intro ε
-    split_ifs with h
-    · rw [← Real.exp_add]
-      exact Real.one_le_exp (by nlinarith)
-    · positivity
   calc (Finset.univ.expect fun ε : ι → ℤˣ => if t ≤ ‖∑ i, (ε i : ℝ) • A i‖ then (1 : ℝ) else 0)
       ≤ Finset.univ.expect fun ε : ι → ℤˣ =>
-          Real.exp (-θ * t) * Real.exp (θ * ‖∑ i, (ε i : ℝ) • A i‖) :=
-        Finset.expect_le_expect fun ε _ => hpt ε
+          Real.exp (-θ * t) * Real.exp (θ * ‖∑ i, (ε i : ℝ) • A i‖) := by
+        refine Finset.expect_le_expect fun ε _ => ?_
+        split_ifs with h
+        · rw [← Real.exp_add]
+          exact Real.one_le_exp (by nlinarith)
+        · positivity
     _ = Real.exp (-θ * t) *
           Finset.univ.expect fun ε : ι → ℤˣ => Real.exp (θ * ‖∑ i, (ε i : ℝ) • A i‖) :=
         (Finset.mul_expect _ _ _).symm
@@ -426,7 +406,6 @@ theorem matrix_khintchine_tail {ι n : Type*} [Fintype ι] [DecidableEq ι]
     _ = 2 * (Fintype.card n : ℝ) * Real.exp (-t ^ 2 / (2 * σ ^ 2)) := by
         rw [mul_left_comm, ← Real.exp_add]
         congr 2
-        have hσ0 : σ ≠ 0 := hσ.ne'
         dsimp only [θ]
         field_simp
         ring
@@ -438,6 +417,15 @@ end MatrixKhintchine
 section KikuchiDefs
 
 variable {m : Type*} [Fintype m] [DecidableEq m]
+
+omit [Fintype m] [DecidableEq m] in
+private lemma zmod2_add_eq_iff (u v c : m → ZMod 2) : u + v = c ↔ v = u + c :=
+  ⟨fun h => by
+    rw [← h]
+    exact (funext fun i => CharTwo.add_cancel_left (u i) (v i)).symm,
+   fun h => by
+    rw [h]
+    exact funext fun i => CharTwo.add_cancel_left (u i) (c i)⟩
 
 /-- Support of a binary vector `v : m → ZMod 2`. -/
 private def supp (v : m → ZMod 2) : Finset m :=
@@ -521,8 +509,7 @@ lemma kikuchiAdj_symm {F : Finset (m → ZMod 2)} {ℓ : ℕ} {u v : KikuchiVert
 omit [DecidableEq m] in
 lemma kikuchiAdj_irrefl {F : Finset (m → ZMod 2)} {ℓ : ℕ} (u : KikuchiVertex m ℓ) :
     ¬ kikuchiAdj F ℓ u u := by
-  have hzero : u.val + u.val = 0 := funext fun i => CharTwo.add_self_eq_zero (u.val i)
-  simp [kikuchiAdj, hzero]
+  simp [kikuchiAdj, (zmod2_add_eq_iff u.val u.val 0).mpr (add_zero u.val).symm]
 
 /-- Degree of a vertex `u` in the level-`ℓ` Kikuchi graph for `F`. -/
 @[expose] def kikuchiDegree (F : Finset (m → ZMod 2)) (ℓ : ℕ) (u : KikuchiVertex m ℓ) : ℕ :=
@@ -552,16 +539,13 @@ lemma kikuchiDegree_eq_card_neighbors (F : Finset (m → ZMod 2)) (ℓ : ℕ)
   · intro c hc
     rw [Finset.mem_filter] at hc ⊢
     refine ⟨Finset.mem_univ _, ?_⟩
-    have hcancel : u.val + (u.val + c) = c :=
-      funext fun i => CharTwo.add_cancel_left (u.val i) (c i)
-    simp only [kikuchiAdj, hcancel]
+    simp only [kikuchiAdj, (zmod2_add_eq_iff u.val (u.val + c) c).mpr rfl]
     exact ⟨hc.1, hc.2.1⟩
   · intro c₁ _ c₂ _ h
     exact add_left_cancel (congrArg Subtype.val h)
   · intro v hv
     rw [Finset.mem_filter] at hv
-    have hcancel : u.val + (u.val + v.val) = v.val :=
-      funext fun i => CharTwo.add_cancel_left (u.val i) (v.val i)
+    have hcancel := (zmod2_add_eq_iff u.val (u.val + v.val) v.val).mpr rfl
     refine ⟨u.val + v.val, ?_, Subtype.ext hcancel⟩
     rw [Finset.mem_filter, hcancel]
     exact ⟨hv.2.1, hv.2.2, v.property⟩
@@ -596,26 +580,26 @@ theorem kikuchiEdgeCount_of_even_weight (ℓ r : ℕ) (c : m → ZMod 2)
   · intro u hu
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu
     have hinter : (supp u.val ∩ supp c).card = r := by
-      have h := (hammingNorm_zmod2_add_eq_iff u.val c).mp (hu.2.trans u.property.symm)
+      have := (hammingNorm_zmod2_add_eq_iff u.val c).mp (hu.2.trans u.property.symm)
       omega
     have hsdiff : (supp u.val \ supp c).card = ℓ - r := by
-      have h := Finset.card_sdiff_add_card_inter (supp u.val) (supp c)
-      have hu' : (supp u.val).card = ℓ := u.property
+      have := Finset.card_sdiff_add_card_inter (supp u.val) (supp c)
+      have : (supp u.val).card = ℓ := u.property
       omega
     exact Finset.mem_product.mpr
       ⟨Finset.mem_powersetCard.mpr ⟨Finset.inter_subset_right, hinter⟩,
         Finset.mem_powersetCard.mpr
-          ⟨fun x hx => Finset.mem_compl.mpr (Finset.mem_sdiff.mp hx).2, hsdiff⟩⟩
+          ⟨fun _ hx => Finset.mem_compl.mpr (Finset.mem_sdiff.mp hx).2, hsdiff⟩⟩
   · intro u₁ _ u₂ _ h
     rcases Prod.mk.inj h with ⟨h₁, h₂⟩
-    have hsupp : supp u₁.val = supp u₂.val := by
-      rw [← Finset.sdiff_union_inter (supp u₁.val) (supp c), h₁, h₂, Finset.sdiff_union_inter]
-    exact Subtype.ext (suppEquiv.injective hsupp)
+    exact Subtype.ext (suppEquiv.injective (by
+      change supp u₁.val = supp u₂.val
+      rw [← Finset.sdiff_union_inter (supp u₁.val) (supp c), h₁, h₂, Finset.sdiff_union_inter]))
   · rintro ⟨A₁, A₂⟩ hA
     rw [Finset.mem_product, Finset.mem_powersetCard, Finset.mem_powersetCard] at hA
     rcases hA with ⟨⟨hA₁_sub, hA₁_card⟩, ⟨hA₂_sub, hA₂_card⟩⟩
-    have hA₂_disj : Disjoint A₂ (supp c) := Finset.disjoint_left.mpr fun x hx =>
-      Finset.mem_compl.mp (hA₂_sub hx)
+    have hA₂_disj : Disjoint A₂ (supp c) :=
+      Finset.disjoint_left.mpr fun _ hx => Finset.mem_compl.mp (hA₂_sub hx)
     have hdisj : Disjoint A₁ A₂ := hA₂_disj.symm.mono_left hA₁_sub
     let v : m → ZMod 2 := suppEquiv.symm (A₁ ∪ A₂)
     have hsupp_v : supp v = A₁ ∪ A₂ := suppEquiv.apply_symm_apply (A₁ ∪ A₂)
@@ -640,16 +624,15 @@ theorem kikuchiEdgeCount_of_even_weight (ℓ r : ℕ) (c : m → ZMod 2)
     (Fintype.card (KikuchiVertex m ℓ) : ℝ)
 
 /-- **Uniform Even-Weight Average Degree Formula**:
-if `ℓ ≤ |m|` and every `c ∈ F` has Hamming weight `2 * r` with `0 < r ≤ ℓ`, then the average
+if every `c ∈ F` has Hamming weight `2 * r` with `0 < r ≤ ℓ`, then the average
 degree of the level-`ℓ` Kikuchi graph is
 `|F| * choose (2 r) r * choose (|m| - 2 r) (ℓ - r) / choose |m| ℓ`. -/
 theorem kikuchiAvgDegree_eq_of_uniform_even_weight (F : Finset (m → ZMod 2)) (ℓ r : ℕ)
-    (hr0 : 0 < r) (hr : r ≤ ℓ) (hℓ : ℓ ≤ Fintype.card m)
+    (hr0 : 0 < r) (hr : r ≤ ℓ)
     (hF : ∀ c ∈ F, hammingNorm c = 2 * r) :
     kikuchiAvgDegree F ℓ =
       (F.card : ℝ) * (Nat.choose (2 * r) r * Nat.choose (Fintype.card m - 2 * r) (ℓ - r) : ℝ) /
         (Nat.choose (Fintype.card m) ℓ : ℝ) := by
-  have _ : 0 < Nat.choose (Fintype.card m) ℓ := Nat.choose_pos hℓ
   unfold kikuchiAvgDegree
   rw [card_kikuchiVertex, ← Nat.cast_sum, sum_kikuchiDegree_eq_sum_edgeCount]
   have hfilt : F.filter (· ≠ 0) = F := Finset.filter_true_of_mem fun c hc h0 => by
@@ -701,39 +684,33 @@ lemma kikuchiStepMatrix_sq (ℓ : ℕ) (c : m → ZMod 2) :
   by_cases hc : c = 0
   · simp [hc]
   simp only [hc, ne_eq, not_false_eq_true, and_true, true_and]
-  by_cases huw : u = w
-  · subst huw
-    simp only [↓reduceIte]
-    by_cases hw : hammingNorm (u.val + c) = ℓ
-    · simp only [hw, ↓reduceIte]
-      rw [Finset.sum_eq_single ⟨u.val + c, hw⟩]
-      · have h1 : u.val + (u.val + c) = c := funext fun i => CharTwo.add_cancel_left (u.val i) (c i)
-        have h2 : (u.val + c) + u.val = c := by rw [add_comm, h1]
-        simp [h1, h2]
-      · intro v _ hv
-        have hne : u.val + v.val ≠ c := fun h => hv (Subtype.ext (funext fun i => by
-          change v.val i = u.val i + c i
-          rw [← congrFun h i, Pi.add_apply, CharTwo.add_cancel_left]))
-        simp [hne]
-      · intro h
-        exact absurd (Finset.mem_univ _) h
-    · simp only [hw, ↓reduceIte]
-      refine Finset.sum_eq_zero fun v _ => ?_
-      have hne : u.val + v.val ≠ c := fun h => hw (by
-        have hv : u.val + c = v.val := funext fun i => by
-          rw [Pi.add_apply, ← congrFun h i, Pi.add_apply, CharTwo.add_cancel_left]
-        rw [hv, v.property])
-      simp [hne]
-  · simp only [huw, ↓reduceIte]
-    refine Finset.sum_eq_zero fun v _ => ?_
-    by_cases h1 : u.val + v.val = c
-    · have h2 : v.val + w.val ≠ c := fun h2 => huw (Subtype.ext (funext fun i => by
-        calc u.val i = u.val i + v.val i + v.val i := (CharTwo.add_cancel_right _ _).symm
-          _ = v.val i + (v.val i + w.val i) := by
-              rw [← Pi.add_apply, congrFun h1 i, add_comm (c i), ← congrFun h2 i, Pi.add_apply]
-          _ = w.val i := CharTwo.add_cancel_left _ _))
-      simp [h2]
-    · simp [h1]
+  have hcond (v : KikuchiVertex m ℓ) :
+      (u.val + v.val = c ∧ v.val + w.val = c) ↔ v.val = u.val + c ∧ u = w := by
+    constructor
+    · rintro ⟨h1, h2⟩
+      refine ⟨(zmod2_add_eq_iff u.val v.val c).mp h1, Subtype.ext ?_⟩
+      rw [add_comm] at h1
+      exact ((zmod2_add_eq_iff v.val u.val c).mp h1).trans
+        ((zmod2_add_eq_iff v.val w.val c).mp h2).symm
+    · rintro ⟨hv, rfl⟩
+      have h1 := (zmod2_add_eq_iff u.val v.val c).mpr hv
+      exact ⟨h1, add_comm u.val v.val ▸ h1⟩
+  trans ∑ v : KikuchiVertex m ℓ, if v.val = u.val + c ∧ u = w then (1 : ℝ) else 0
+  · refine Finset.sum_congr rfl fun v _ => ?_
+    simp only [← hcond v]
+    split_ifs <;> simp_all
+  · by_cases huw : u = w
+    · subst huw
+      simp only [and_true, ↓reduceIte]
+      by_cases hw : hammingNorm (u.val + c) = ℓ
+      · let v₀ : KikuchiVertex m ℓ := ⟨u.val + c, hw⟩
+        have hv (v : KikuchiVertex m ℓ) : v.val = u.val + c ↔ v = v₀ :=
+          (Subtype.ext_iff (a1 := v) (a2 := v₀)).symm
+        simp [hw, hv]
+      · simp only [hw, ↓reduceIte]
+        exact Finset.sum_eq_zero fun v _ => by
+          simp [show v.val ≠ u.val + c from fun hv => hw (hv ▸ v.property)]
+    · simp [huw]
 
 /-- The sum of squares of Kikuchi step matrices is the diagonal degree matrix. -/
 lemma sum_kikuchiStepMatrix_sq (F : Finset (m → ZMod 2)) (ℓ : ℕ) :
@@ -778,30 +755,20 @@ private lemma kikuchiStepMatrix_quadForm (ℓ : ℕ) (x : m → ℝ) (hx : ∀ i
       (kikuchiEdgeCount m ℓ c : ℝ) * ∏ i with c i ≠ 0, x i := by
   by_cases hc : c = 0
   · subst hc
-    have hstep0 : kikuchiStepMatrix m ℓ 0 = 0 := by
-      ext u v
-      simp [kikuchiStepMatrix]
-    simp [hstep0, kikuchiEdgeCount]
+    simp [dotProduct, Matrix.mulVec, kikuchiStepMatrix, kikuchiEdgeCount]
   simp only [dotProduct, Matrix.mulVec, kikuchiStepMatrix, eq_true hc, and_true, true_and,
-    kikuchiEdgeCount]
+    kikuchiEdgeCount, zmod2_add_eq_iff]
   trans ∑ u : KikuchiVertex m ℓ, if hammingNorm (u.val + c) = ℓ then ∏ i with c i ≠ 0, x i else 0
   · refine Finset.sum_congr rfl fun u _ => ?_
     by_cases h : hammingNorm (u.val + c) = ℓ
     · rw [ite_eq_left h]
       let v₀ : KikuchiVertex m ℓ := ⟨u.val + c, h⟩
-      have huc : u.val + (u.val + c) = c := funext fun i => CharTwo.add_cancel_left (u.val i) (c i)
-      have hv : ∀ v : KikuchiVertex m ℓ, u.val + v.val = c ↔ v = v₀ := fun v =>
-        ⟨fun huv => Subtype.ext (funext fun i => by
-            change v.val i = u.val i + c i
-            rw [← congrFun huv i, Pi.add_apply, CharTwo.add_cancel_left]),
-          fun hvv => hvv ▸ huc⟩
+      have hv (v : KikuchiVertex m ℓ) : v.val = u.val + c ↔ v = v₀ :=
+        (Subtype.ext_iff (a1 := v) (a2 := v₀)).symm
       simp only [hv, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-      exact kikuchiLift_mul_eq ℓ x hx u v₀ c huc
+      exact kikuchiLift_mul_eq ℓ x hx u v₀ c ((zmod2_add_eq_iff u.val v₀.val c).mpr rfl)
     · rw [ite_eq_right h]
-      have hv : ∀ v : KikuchiVertex m ℓ, u.val + v.val ≠ c := fun v huv => h (by
-        have hv1 : u.val + c = v.val := funext fun i => by
-          rw [Pi.add_apply, ← congrFun huv i, Pi.add_apply, CharTwo.add_cancel_left]
-        rw [hv1, v.property])
+      have hv (v : KikuchiVertex m ℓ) : v.val ≠ u.val + c := fun hv => h (hv ▸ v.property)
       simp [hv]
   · simp [Finset.sum_ite, Finset.sum_const, nsmul_eq_mul]
 
@@ -813,16 +780,10 @@ theorem kikuchiMatrix_quadForm (F : Finset (m → ZMod 2)) (ℓ : ℕ) (w : (m �
     (x : m → ℝ) (hx : ∀ i, x i ^ 2 = 1) :
     dotProduct (kikuchiLift ℓ x) (kikuchiMatrix F ℓ w *ᵥ kikuchiLift ℓ x) =
       ∑ c ∈ F, w c * (kikuchiEdgeCount m ℓ c : ℝ) * ∏ i with c i ≠ 0, x i := by
-  unfold kikuchiMatrix
-  have hmul : (∑ c ∈ F, w c • kikuchiStepMatrix m ℓ c) *ᵥ kikuchiLift ℓ x =
-      ∑ c ∈ F, w c • (kikuchiStepMatrix m ℓ c *ᵥ kikuchiLift ℓ x) := by
-    ext u
-    simp only [Matrix.mulVec, dotProduct, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul,
-      Finset.sum_mul, mul_assoc, Finset.sum_apply, Pi.smul_apply, Finset.mul_sum]
-    rw [Finset.sum_comm]
-  rw [hmul, dotProduct_sum]
+  rw [kikuchiMatrix, Matrix.sum_mulVec, dotProduct_sum]
   refine Finset.sum_congr rfl fun c _ => ?_
-  rw [dotProduct_smul, smul_eq_mul, kikuchiStepMatrix_quadForm ℓ x hx c, ← mul_assoc]
+  rw [Matrix.smul_mulVec, dotProduct_smul, smul_eq_mul, kikuchiStepMatrix_quadForm ℓ x hx c,
+    ← mul_assoc]
 
 /-- Squared Euclidean norm of the lifted Boolean assignment equals `choose (card m) ℓ`. -/
 lemma dotProduct_kikuchiLift_self (ℓ : ℕ) (x : m → ℝ) (hx : ∀ i, x i ^ 2 = 1) :
@@ -865,20 +826,14 @@ end KikuchiSpectral
 where the tail bound `2 * 2 * exp (-3^2 / 2) = 4 * exp (-9 / 2) < 1`. -/
 private example :
     2 * (Fintype.card (Fin 2) : ℝ) * Real.exp (-(3 : ℝ) ^ 2 / (2 * (1 : ℝ) ^ 2)) < 1 := by
-  have he : (2 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
-  have hpow : (4 : ℝ) < Real.exp (9 / 2) := by
-    have h4 : (4 : ℝ) < Real.exp 2 := by
-      rw [show (2 : ℝ) = 1 + 1 by norm_num, Real.exp_add]
-      nlinarith
-    exact h4.trans (Real.exp_lt_exp.mpr (by norm_num))
-  have hneg : Real.exp (-(3 : ℝ) ^ 2 / (2 * (1 : ℝ) ^ 2)) = (Real.exp (9 / 2))⁻¹ := by
-    rw [← Real.exp_neg]
-    congr 1
-    norm_num
-  rw [Fintype.card_fin, Nat.cast_ofNat, hneg]
-  have hpos : (0 : ℝ) < Real.exp (9 / 2) := Real.exp_pos _
-  rw [show 2 * (2 : ℝ) * (Real.exp (9 / 2))⁻¹ = 4 / Real.exp (9 / 2) by ring, div_lt_one hpos]
-  exact hpow
+  rw [Fintype.card_fin, Nat.cast_ofNat,
+    show -(3 : ℝ) ^ 2 / (2 * (1 : ℝ) ^ 2) = -(9 / 2) by norm_num, Real.exp_neg,
+    show 2 * (2 : ℝ) * (Real.exp (9 / 2))⁻¹ = 4 / Real.exp (9 / 2) by ring,
+    div_lt_one (Real.exp_pos _)]
+  have h4 : (4 : ℝ) < Real.exp 2 := by
+    rw [show (2 : ℝ) = 1 + 1 by norm_num, Real.exp_add]
+    nlinarith [Real.exp_one_gt_d9]
+  exact h4.trans (Real.exp_lt_exp.mpr (by norm_num))
 
 /-- Boundary witness: `kikuchiEdgeCount` returns `0` on `c = 0` (excluding self-loops). -/
 private example : kikuchiEdgeCount (Fin 4) 2 0 = 0 := by

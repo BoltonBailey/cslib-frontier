@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.ShiftMixture
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
-import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
 import CslibFrontier.Probability.Divergence.HellingerDensity
 
 /-!
@@ -93,33 +92,27 @@ open scoped ENNReal NNReal
 
 /-! ### Two pointwise inequalities -/
 
-/-- `(√p - √q)² (√p + √q)² = (p - q)²` and `p + q ≤ (√p + √q)² ≤ 2 (p + q)`. -/
-private theorem sqrt_facts {p q : ℝ} (hp : 0 ≤ p) (hq : 0 ≤ q) :
-    (√p - √q) ^ 2 * (√p + √q) ^ 2 = (p - q) ^ 2 ∧ p + q ≤ (√p + √q) ^ 2 ∧
-      (√p + √q) ^ 2 ≤ 2 * (p + q) := by
-  have h1 := Real.sq_sqrt hp
-  have h2 := Real.sq_sqrt hq
-  have h3 := mul_nonneg (Real.sqrt_nonneg p) (Real.sqrt_nonneg q)
-  refine ⟨by nlinarith, by nlinarith, by nlinarith [sq_nonneg (√p - √q)]⟩
-
-/-- `(√p - √q)² ≤ (p - q)² / (p + q)` for `p, q ≥ 0` (both sides vanish when `p = q = 0`). -/
-private theorem sq_sqrt_sub_le {p q : ℝ} (hp : 0 ≤ p) (hq : 0 ≤ q) :
-    (√p - √q) ^ 2 ≤ (p - q) ^ 2 / (p + q) := by
-  obtain ⟨h1, h2, -⟩ := sqrt_facts hp hq
+/-- Pointwise triangular-discrimination sandwich for `p, q ≥ 0`:
+`p + q - 2 √p √q ≤ (p - q)² / (p + q) ≤ 2 (p + q - 2 √p √q)`
+(since `p + q - 2 √p √q = (√p - √q)²`). -/
+private theorem tri_sandwich {p q : ℝ} (hp : 0 ≤ p) (hq : 0 ≤ q) :
+    p + q - 2 * (√p * √q) ≤ (p - q) ^ 2 / (p + q) ∧
+      (p - q) ^ 2 / (p + q) ≤ 2 * (p + q - 2 * (√p * √q)) := by
+  have hsub : p + q - 2 * (√p * √q) = (√p - √q) ^ 2 := by
+    linear_combination -(Real.sq_sqrt hp) - Real.sq_sqrt hq
+  rw [hsub]
   rcases (add_nonneg hp hq).eq_or_lt with h | h
   · obtain ⟨rfl, rfl⟩ : p = 0 ∧ q = 0 := ⟨by linarith, by linarith⟩
     simp
-  · rw [le_div_iff₀ h, ← h1]
-    exact mul_le_mul_of_nonneg_left h2 (sq_nonneg _)
-
-/-- `(p - q)² / (p + q) ≤ 2 (√p - √q)²` for `p, q ≥ 0`. -/
-private theorem sq_sub_div_le {p q : ℝ} (hp : 0 ≤ p) (hq : 0 ≤ q) :
-    (p - q) ^ 2 / (p + q) ≤ 2 * (√p - √q) ^ 2 := by
-  obtain ⟨h1, -, h3⟩ := sqrt_facts hp hq
-  rcases (add_nonneg hp hq).eq_or_lt with h | h
-  · simp [← h, sq_nonneg]
-  · rw [div_le_iff₀ h, ← h1]
-    nlinarith [mul_le_mul_of_nonneg_left h3 (sq_nonneg (√p - √q))]
+  · have hadd : (√p + √q) ^ 2 = p + q + 2 * (√p * √q) := by
+      linear_combination Real.sq_sqrt hp + Real.sq_sqrt hq
+    have h1 : (p - q) ^ 2 = (√p - √q) ^ 2 * (√p + √q) ^ 2 := by
+      linear_combination (p - q + (√p - √q) * (√p + √q)) * (Real.sq_sqrt hq - Real.sq_sqrt hp)
+    rw [le_div_iff₀ h, div_le_iff₀ h, h1]
+    have hmul : 0 ≤ √p * √q := by positivity
+    refine ⟨mul_le_mul_of_nonneg_left (by linarith) (sq_nonneg _), ?_⟩
+    rw [mul_comm 2, mul_assoc]
+    exact mul_le_mul_of_nonneg_left (by linarith [sq_nonneg (√p - √q)]) (sq_nonneg _)
 
 /-! ### The abstract statement -/
 
@@ -160,26 +153,27 @@ private theorem integral_xorMaskDensity (hf : ∀ b, Integrable (f b) ρ₁)
 private noncomputable def tri {Z : Type*} (h : Bool → Z → ℝ) (y : Z) : ℝ :=
   (h false y - h true y) ^ 2 / (h false y + h true y)
 
-/-- `∫ (f₀ - f₁)² / (f₀ + f₁) ≤ 4 (1 - ∫ √f₀ √f₁)`, and the integrand is integrable. -/
+/-- `∫ (f₀ - f₁)² / (f₀ + f₁) ≤ 4 (1 - ∫ √f₀ √f₁)`, and the integrand is nonnegative and
+integrable. -/
 private theorem integral_tri_le {Z : Type*} [MeasurableSpace Z] {ρ : Measure Z}
     {h : Bool → Z → ℝ} (h0 : ∀ b, 0 ≤ h b) (hi : ∀ b, Integrable (h b) ρ)
     (h1 : ∀ b, ∫ y, h b y ∂ρ = 1) :
-    Integrable (tri h) ρ ∧ ∫ y, tri h y ∂ρ ≤ 4 * (1 - ∫ y, √(h false y) * √(h true y) ∂ρ) := by
+    Integrable (tri h) ρ ∧ 0 ≤ ∫ y, tri h y ∂ρ ∧
+      ∫ y, tri h y ∂ρ ≤ 4 * (1 - ∫ y, √(h false y) * √(h true y) ∂ρ) := by
   have hB := integrable_sqrt_mul_sqrt (h0 false) (h0 true) (hi false) (hi true)
   have hS : Integrable (fun y => 2 * (h false y + h true y - 2 * (√(h false y) * √(h true y))))
       ρ := (((hi false).add (hi true)).sub (hB.const_mul 2)).const_mul 2
-  have hpt (y : Z) : tri h y ≤ 2 * (h false y + h true y - 2 * (√(h false y) * √(h true y))) := by
-    rw [tri]
-    nlinarith [sq_sub_div_le (h0 false y) (h0 true y), Real.sq_sqrt (h0 false y),
-      Real.sq_sqrt (h0 true y)]
-  have hm : AEStronglyMeasurable (tri h) ρ :=
-    ((((hi false).1.sub (hi true).1).pow 2).aemeasurable.div
-      ((hi false).1.add (hi true).1).aemeasurable).aestronglyMeasurable
-  have hT : Integrable (tri h) ρ := hS.mono' hm (ae_of_all _ fun y => by
-    rw [Real.norm_of_nonneg (show 0 ≤ tri h y from
-      div_nonneg (sq_nonneg _) (add_nonneg (h0 false y) (h0 true y)))]
-    exact hpt y)
-  refine ⟨hT, (integral_mono hT hS hpt).trans_eq ?_⟩
+  have hpt0 (y : Z) : 0 ≤ tri h y :=
+    div_nonneg (sq_nonneg _) (add_nonneg (h0 false y) (h0 true y))
+  have hm : AEMeasurable (tri h) ρ := by
+    have := (hi false).1.aemeasurable
+    have := (hi true).1.aemeasurable
+    unfold tri
+    fun_prop
+  have hT : Integrable (tri h) ρ := hS.mono' hm.aestronglyMeasurable <| ae_of_all _ fun y =>
+    (Real.norm_of_nonneg (hpt0 y)).trans_le (tri_sandwich (h0 false y) (h0 true y)).2
+  refine ⟨hT, integral_nonneg hpt0,
+    (integral_mono hT hS fun y => (tri_sandwich (h0 false y) (h0 true y)).2).trans_eq ?_⟩
   rw [integral_const_mul, integral_sub (f := fun y => h false y + h true y)
       ((hi false).add (hi true)) (hB.const_mul 2),
     integral_add (hi false) (hi true), integral_const_mul, h1, h1]
@@ -196,8 +190,8 @@ theorem one_sub_integral_sqrt_xorMaskDensity_le (hf0 : ∀ b, 0 ≤ f b) (hg0 : 
     1 - ∫ z, √(xorMaskDensity f g false z) * √(xorMaskDensity f g true z) ∂(ρ₁.prod ρ₂) ≤
       4 * (1 - ∫ y, √(f false y) * √(f true y) ∂ρ₁) *
         (1 - ∫ z, √(g false z) * √(g true z) ∂ρ₂) := by
-  obtain ⟨hTf, hIf⟩ := integral_tri_le hf0 hf hf1
-  obtain ⟨hTg, hIg⟩ := integral_tri_le hg0 hg hg1
+  obtain ⟨hTf, hTf0, hIf⟩ := integral_tri_le hf0 hf hf1
+  obtain ⟨hTg, hTg0, hIg⟩ := integral_tri_le hg0 hg hg1
   have hp0 := xorMaskDensity_nonneg hf0 hg0
   have hpi := integrable_xorMaskDensity (ρ₁ := ρ₁) (ρ₂ := ρ₂) hf hg
   have hB := integrable_sqrt_mul_sqrt (hp0 false) (hp0 true) (hpi false) (hpi true)
@@ -208,7 +202,7 @@ theorem one_sub_integral_sqrt_xorMaskDensity_le (hf0 : ∀ b, 0 ≤ f b) (hg0 : 
   -- pointwise: `√p₀ √p₁ ≥ (p₀ + p₁) / 2 - tri f · tri g / 4`
   have hpt (z : X × Y) :
       (p false z + p true z) / 2 - tri f z.1 * tri g z.2 / 4 ≤ √(p false z) * √(p true z) := by
-    have hsq := sq_sqrt_sub_le (hp0 false z) (hp0 true z)
+    have hsq := (tri_sandwich (hp0 false z) (hp0 true z)).1
     have hd : p false z - p true z =
         (f false z.1 - f true z.1) * (g false z.2 - g true z.2) / 2 := by
       simp only [hp, xorMaskDensity, Bool.not_false, Bool.not_true]
@@ -222,18 +216,18 @@ theorem one_sub_integral_sqrt_xorMaskDensity_le (hf0 : ∀ b, 0 ≤ f b) (hg0 : 
       rw [hd, hs, tri, tri, div_mul_div_comm]
       generalize (f false z.1 + f true z.1) * (g false z.2 + g true z.2) = D
       ring
-    rw [key] at hsq
-    nlinarith [Real.sq_sqrt (hp0 false z), Real.sq_sqrt (hp0 true z)]
+    linarith
   have hmain := integral_mono hR hB hpt
   rw [integral_sub (f := fun z => (p false z + p true z) / 2)
       (((hpi false).add (hpi true)).div_const 2) ((hTf.mul_prod hTg).div_const 4),
     integral_div, integral_add (hpi false) (hpi true), integral_div, integral_prod_mul,
     integral_xorMaskDensity hf hg hf1 hg1, integral_xorMaskDensity hf hg hf1 hg1] at hmain
-  have hTf0 : 0 ≤ ∫ y, tri f y ∂ρ₁ := integral_nonneg fun y =>
-    div_nonneg (sq_nonneg _) (add_nonneg (hf0 false y) (hf0 true y))
-  have hTg0 : 0 ≤ ∫ z, tri g z ∂ρ₂ := integral_nonneg fun z =>
-    div_nonneg (sq_nonneg _) (add_nonneg (hg0 false z) (hg0 true z))
-  nlinarith [mul_le_mul hIf hIg hTg0 (hTf0.trans hIf)]
+  have hmul : (∫ y, tri f y ∂ρ₁) * (∫ z, tri g z ∂ρ₂) ≤
+      (4 * (1 - ∫ y, √(f false y) * √(f true y) ∂ρ₁)) *
+        (4 * (1 - ∫ z, √(g false z) * √(g true z) ∂ρ₂)) := by
+    gcongr
+    linarith
+  linarith
 
 /-! ### Gaussian traces -/
 
@@ -261,22 +255,19 @@ private theorem gaussianMixture_xorMask_eq_map (μ : Measure Bool) (hμ : ∀ r,
       ((volume.prod volume).withDensity fun z => ENNReal.ofReal
         (xorMaskDensity (fun b => gaussProd (ℓ₁ b) w) (fun b => gaussProd (ℓ₂ b) w) x z)).map
         (fun z : (Fin d → ℝ) × (Fin d → ℝ) => z.1 + z.2) := by
-  have hm (c : Fin d → ℝ) := (measurable_gaussProd c w).ennreal_ofReal
   let q (b c : Bool) (z : (Fin d → ℝ) × (Fin d → ℝ)) : ℝ≥0∞ :=
     ENNReal.ofReal (gaussProd (ℓ₁ b) w z.1) * ENNReal.ofReal (gaussProd (ℓ₂ c) w z.2)
   have hpair (b c : Bool) : Measure.pi (fun k => gaussianReal (ℓ₁ b k + ℓ₂ c k) (w + w)) =
       ((volume.prod volume).withDensity (q b c)).map (fun z => z.1 + z.2) := by
     rw [← map_add_prod_pi_gaussianReal, pi_gaussianReal_eq_withDensity _ hw,
-      pi_gaussianReal_eq_withDensity _ hw, prod_withDensity (hm _) (hm _)]
-  have hmq (b c : Bool) : Measurable (q b c) :=
-    ((hm _).comp measurable_fst).mul ((hm _).comp measurable_snd)
+      pi_gaussianReal_eq_withDensity _ hw, prod_withDensity (by fun_prop) (by fun_prop)]
   have hadd : Measurable fun z : (Fin d → ℝ) × (Fin d → ℝ) => z.1 + z.2 := by fun_prop
   rw [gaussianMixture_eq_sum, Fintype.sum_bool]
   simp only [Pi.add_apply, (measure_singleton_of_real_eq_half hμ).1, hpair, Bool.xor_true,
     Bool.xor_false, ← Measure.map_smul _ hadd.aemeasurable,
     ← withDensity_smul' _ _ (by simp : (2⁻¹ : ℝ≥0∞) ≠ ∞)]
   rw [add_comm, ← Measure.map_add _ _ hadd,
-    ← withDensity_add_left (f := 2⁻¹ • q false x) ((hmq false x).const_mul 2⁻¹)]
+    ← withDensity_add_left (f := 2⁻¹ • q false x) (by unfold q; fun_prop)]
   congr 2 with z
   have g0 (c : Fin d → ℝ) (y : Fin d → ℝ) := gaussProd_nonneg c w y
   simp only [xorMaskDensity, q, Pi.add_apply, Pi.smul_apply, smul_eq_mul, div_eq_inv_mul]
@@ -295,11 +286,10 @@ private theorem one_sub_integral_sqrt_gaussProd_le {c₀ c₁ : Fin d → ℝ} {
   rw [show (∫ y, √(gaussProd c₀ w y) * √(gaussProd c₁ w y)) = _ from
     integral_sqrt_prod_gaussianPDFReal_mul_sqrt _ _ hw, neg_div]
   set u := (∑ k, (c₀ k - c₁ k) ^ 2) / (8 * (w : ℝ))
-  have hu : 0 ≤ u := div_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _) (by positivity)
+  have hu : 0 ≤ u := by positivity
   refine ⟨by linarith [Real.exp_le_one_iff.2 (neg_nonpos.2 hu)],
     (by linarith [Real.add_one_le_exp (-u)] : 1 - Real.exp (-u) ≤ u).trans ?_⟩
-  rw [div_le_div_iff₀ (by positivity) (by positivity)]
-  nlinarith [sq_nonneg a]
+  exact div_le_div₀ (sq_nonneg a) hc (by positivity) (by linarith)
 
 /-- The law of `N` masked Gaussian traces is the image, under adding the two shares' leakages in
 every trace, of the product of the masked pair laws with noise variance `w` per share. -/
@@ -313,10 +303,6 @@ private theorem pi_gaussianMixture_xorMask_eq_map (μ : Measure Bool)
   have : IsProbabilityMeasure μ := (measure_singleton_of_real_eq_half hμ).2
   set q : Fin N → (Fin d → ℝ) × (Fin d → ℝ) → ℝ := fun j =>
     xorMaskDensity (fun b => gaussProd (ℓ₁ j b) w) (fun b => gaussProd (ℓ₂ j b) w) x
-  have hm (c : Fin d → ℝ) := measurable_gaussProd c w
-  have hqm (j : Fin N) : Measurable (q j) :=
-    ((((hm _).comp measurable_fst).mul ((hm _).comp measurable_snd)).add
-      (((hm _).comp measurable_fst).mul ((hm _).comp measurable_snd))).div_const 2
   have : ∀ j, IsFiniteMeasure ((volume.prod volume).withDensity fun z =>
       ENNReal.ofReal (q j z)) := fun j => isFiniteMeasure_withDensity_ofReal
     (integrable_xorMaskDensity (fun _ => integrable_gaussProd _ _)
@@ -327,7 +313,7 @@ private theorem pi_gaussianMixture_xorMask_eq_map (μ : Measure Bool)
   simp only [gaussianMixture_xorMask_eq_map μ hμ _ _ hw x]
   rw [← Measure.pi_map_pi (f := fun _ (z : (Fin d → ℝ) × (Fin d → ℝ)) => z.1 + z.2)
     (fun _ => by fun_prop), Measure.pi_withDensity
-    (f := fun j z => ENNReal.ofReal (q j z)) fun j => (hqm j).ennreal_ofReal]
+    (f := fun j z => ENNReal.ofReal (q j z)) fun j => by unfold q xorMaskDensity; fun_prop]
   congr 2 with y
   exact (ENNReal.ofReal_prod_of_nonneg fun j _ => xorMaskDensity_nonneg
     (fun _ => gaussProd_nonneg _ _) (fun _ => gaussProd_nonneg _ _) x (y j)).symm
@@ -376,9 +362,11 @@ theorem abs_measureReal_pi_gaussianMixture_xorMask_sub_le (μ : Measure Bool)
     (fun _ => integral_gaussProd _ hw) (fun _ => integral_gaussProd _ hw)
   obtain ⟨u0, u1⟩ := one_sub_integral_sqrt_gaussProd_le hσ hw2 (h₁ j)
   obtain ⟨v0, v1⟩ := one_sub_integral_sqrt_gaussProd_le hσ hw2 (h₂ j)
-  have hmul : 4 * (a₁ ^ 2 / (4 * σsq)) * (a₂ ^ 2 / (4 * σsq)) =
-      a₁ ^ 2 * a₂ ^ 2 / (4 * σsq ^ 2) := by field_simp
-  nlinarith [mul_le_mul u1 v1 v0 (u0.trans u1)]
+  calc 1 - a₁ ^ 2 * a₂ ^ 2 / (4 * σsq ^ 2)
+      = 1 - 4 * (a₁ ^ 2 / (4 * σsq)) * (a₂ ^ 2 / (4 * σsq)) := by ring
+    _ ≤ 1 - 4 * (1 - ∫ y, √(gaussProd (ℓ₁ j false) w y) * √(gaussProd (ℓ₁ j true) w y)) *
+          (1 - ∫ z, √(gaussProd (ℓ₂ j false) w z) * √(gaussProd (ℓ₂ j true) w z)) := by gcongr
+    _ ≤ _ := by linarith
 
 /-- **Trace count for masked Gaussian traces.** In the setting of
 `abs_measureReal_pi_gaussianMixture_xorMask_sub_le`, a test with advantage at least `δ ≥ 0` needs

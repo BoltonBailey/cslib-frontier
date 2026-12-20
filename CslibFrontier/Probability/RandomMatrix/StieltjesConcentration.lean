@@ -7,16 +7,18 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyInterlacing
+public import CslibFrontier.Init
+public import Mathlib.Analysis.Matrix.Spectrum
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.Probability.Moments.SubGaussian
 public import Mathlib.Probability.Moments.Variance
 import CslibFrontier.Foundations.Analysis.Complex.CauchyKernel
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyInterlacing
 import CslibFrontier.Probability.BoundedDifferences
 import CslibFrontier.Probability.SubGaussian
 import Mathlib.Analysis.CStarAlgebra.Matrix
-import Mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap
 import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -113,16 +115,15 @@ theorem norm_empiricalStieltjes_le {m : ℕ} (lam : Fin m → ℝ) {z : ℂ} (hz
     ‖empiricalStieltjes lam z‖ ≤ z.im⁻¹ := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
   · simpa [empiricalStieltjes] using inv_nonneg.mpr hz.le
-  · have hm' : (0 : ℝ) < m := Nat.cast_pos.mpr hm
-    rw [empiricalStieltjes, norm_mul, norm_inv, Complex.norm_natCast]
+  · rw [empiricalStieltjes, norm_mul, norm_inv, Complex.norm_natCast]
     calc (m : ℝ)⁻¹ * ‖∑ i : Fin m, ((lam i : ℂ) - z)⁻¹‖
-        ≤ (m : ℝ)⁻¹ * ∑ i : Fin m, ‖((lam i : ℂ) - z)⁻¹‖ :=
-          mul_le_mul_of_nonneg_left (norm_sum_le _ _) (by positivity)
-      _ ≤ (m : ℝ)⁻¹ * ∑ _ : Fin m, z.im⁻¹ :=
-          mul_le_mul_of_nonneg_left
-            (Finset.sum_le_sum fun _ _ => Complex.norm_inv_ofReal_sub_le hz)
-            (by positivity)
-      _ = z.im⁻¹ := by simp [hm'.ne']
+        ≤ (m : ℝ)⁻¹ * ∑ i : Fin m, ‖((lam i : ℂ) - z)⁻¹‖ := by
+          gcongr
+          exact norm_sum_le _ _
+      _ ≤ (m : ℝ)⁻¹ * ∑ _ : Fin m, z.im⁻¹ := by
+          gcongr
+          exact Complex.norm_inv_ofReal_sub_le hz
+      _ = z.im⁻¹ := by simp [hm.ne']
 
 private theorem im_empiricalStieltjes_eq {m : ℕ} (lam : Fin m → ℝ) (z : ℂ) :
     (empiricalStieltjes lam z).im =
@@ -146,7 +147,7 @@ theorem no_eigenvalue_in_interval_of_im_empiricalStieltjes_lt {m : ℕ} {lam : F
     (him : (empiricalStieltjes lam ((E : ℂ) + (η : ℂ) * Complex.I)).im < (2 * (m : ℝ) * η)⁻¹) :
     ∀ i : Fin m, lam i ∉ Icc (E - η) (E + η) := by
   intro i hi
-  have hm : (0 : ℝ) < m := Nat.cast_pos.mpr (Nat.pos_of_ne_zero fun h => by subst h; exact i.elim0)
+  have hm : (0 : ℝ) < m := Nat.cast_pos.mpr i.pos
   rw [im_empiricalStieltjes_eq] at him
   simp only [Complex.add_re, Complex.ofReal_re, Complex.mul_re, Complex.I_re, mul_zero,
     Complex.ofReal_im, Complex.I_im, mul_one, sub_self, add_zero, Complex.add_im, Complex.mul_im,
@@ -157,10 +158,9 @@ theorem no_eigenvalue_in_interval_of_im_empiricalStieltjes_lt {m : ℕ} {lam : F
   have hsum : (2 * η)⁻¹ ≤ ∑ j : Fin m, η / ((lam j - E) ^ 2 + η ^ 2) :=
     hterm.trans (Finset.single_le_sum (f := fun j : Fin m => η / ((lam j - E) ^ 2 + η ^ 2))
       (fun _ _ => by positivity) (Finset.mem_univ i))
-  have hge : (2 * (m : ℝ) * η)⁻¹ ≤
-      (m : ℝ)⁻¹ * ∑ j : Fin m, η / ((lam j - E) ^ 2 + η ^ 2) := by
-    calc (2 * (m : ℝ) * η)⁻¹ = (m : ℝ)⁻¹ * (2 * η)⁻¹ := by field_simp
-      _ ≤ _ := mul_le_mul_of_nonneg_left hsum (by positivity)
+  have hge : (2 * (m : ℝ) * η)⁻¹ ≤ (m : ℝ)⁻¹ * ∑ j : Fin m, η / ((lam j - E) ^ 2 + η ^ 2) := by
+    rw [show (2 * (m : ℝ) * η)⁻¹ = (m : ℝ)⁻¹ * (2 * η)⁻¹ by field_simp]
+    gcongr
   linarith
 
 /-- Telescoping bound for a monotone bounded function evaluated on interlacing spectra
@@ -215,25 +215,33 @@ private theorem abs_sum_eigenvalues_sub_le_of_offRowCol_eq {𝕜 : Type*} [RCLik
     Matrix.ext fun i j => hoff (r.succAbove i) (r.succAbove j)
       (Fin.succAbove_ne r i) (Fin.succAbove_ne r j)
   have heig : descEigenvalues (hB.submatrix f) = descEigenvalues (hA.submatrix f) := by
-    have : ∀ (M₁ M₂ : Matrix (Fin n) (Fin n) 𝕜) (h₁ : M₁.IsHermitian) (h₂ : M₂.IsHermitian),
-        M₁ = M₂ → descEigenvalues h₁ = descEigenvalues h₂ := by
-      rintro M _ _ _ rfl; rfl
-    exact this (B.submatrix f f) (A.submatrix f f) (hB.submatrix f) (hA.submatrix f) hsub.symm
+    funext k
+    dsimp only [descEigenvalues]
+    congr 1
+    exact hsub.symm
   have h1 := hstep (interlace_descEigenvalues_submatrix hA r)
   have h2 := hstep (b := descEigenvalues (hA.submatrix f)) fun k => by
     simpa only [← heig] using interlace_descEigenvalues_submatrix hB r k
   exact abs_le.mpr ⟨by linarith [h1.1, h2.2], by linarith [h1.2, h2.1]⟩
 
-private theorem abs_eigCount_Iic_sub_le_one_of_offRowCol_eq {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
+private theorem abs_eigCount_sub_le_one_of_anti {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
     {A B : Matrix (Fin m) (Fin m) 𝕜} (hA : A.IsHermitian) (hB : B.IsHermitian) (r : Fin m)
-    (hoff : ∀ i j, i ≠ r → j ≠ r → A i j = B i j) (x : ℝ) :
-    |(eigCount hA.eigenvalues (Iic x) : ℝ) - (eigCount hB.eigenvalues (Iic x) : ℝ)| ≤ 1 := by
+    (hoff : ∀ i j, i ≠ r → j ≠ r → A i j = B i j) {I : Set ℝ}
+    (hI : ∀ ⦃a b : ℝ⦄, a ≤ b → b ∈ I → a ∈ I) :
+    |(eigCount hA.eigenvalues I : ℝ) - (eigCount hB.eigenvalues I : ℝ)| ≤ 1 := by
   classical
-  let φ : ℝ → ℝ := fun t => if t ≤ x then 1 else 0
-  have hanti : Antitone φ := fun _ _ _ => by dsimp only [φ]; split_ifs <;> linarith
+  let φ : ℝ → ℝ := fun t => if t ∈ I then 1 else 0
+  have hanti : Antitone φ := fun _ _ hab => by
+    dsimp only [φ]
+    split_ifs with hb ha ha
+    · exact le_rfl
+    · exact absurd (hI hab hb) ha
+    · exact zero_le_one
+    · exact le_rfl
   have hbdd : ∀ t, φ t ∈ Icc (0 : ℝ) 1 := fun _ => by
-    dsimp only [φ]; split_ifs <;> constructor <;> norm_num
-  have heq (lam : Fin m → ℝ) : (eigCount lam (Iic x) : ℝ) = ∑ i : Fin m, φ (lam i) := by
+    dsimp only [φ]
+    split_ifs <;> norm_num
+  have heq (lam : Fin m → ℝ) : (eigCount lam I : ℝ) = ∑ i : Fin m, φ (lam i) := by
     simp [eigCount, φ]
   rw [heq, heq]
   simpa using abs_sum_eigenvalues_sub_le_of_offRowCol_eq hA hB r hoff
@@ -245,10 +253,11 @@ theorem abs_empiricalCDF_sub_le_of_offRowCol_eq {𝕜 : Type*} [RCLike 𝕜] {m 
     {A B : Matrix (Fin m) (Fin m) 𝕜} (hA : A.IsHermitian) (hB : B.IsHermitian) (r : Fin m)
     (hoff : ∀ i j, i ≠ r → j ≠ r → A i j = B i j) (x : ℝ) :
     |empiricalCDF hA.eigenvalues x - empiricalCDF hB.eigenvalues x| ≤ (m : ℝ)⁻¹ := by
-  have hm : (0 : ℝ) < m := Nat.cast_pos.mpr (Nat.pos_of_ne_zero fun h => by subst h; exact r.elim0)
+  have hm : (0 : ℝ) < m := Nat.cast_pos.mpr r.pos
   rw [empiricalCDF, empiricalCDF, ← sub_div, abs_div, abs_of_pos hm, div_eq_mul_inv]
   simpa using mul_le_mul_of_nonneg_right
-    (abs_eigCount_Iic_sub_le_one_of_offRowCol_eq hA hB r hoff x) (inv_nonneg.mpr hm.le)
+    (abs_eigCount_sub_le_one_of_anti hA hB r hoff fun _ _ hab hb => hab.trans hb)
+    (inv_nonneg.mpr hm.le)
 
 /-- Modifying row `r` and column `r` shifts any closed-interval eigenvalue count by at most `2`. -/
 theorem abs_eigCount_Icc_sub_le_two_of_offRowCol_eq {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
@@ -257,34 +266,19 @@ theorem abs_eigCount_Icc_sub_le_two_of_offRowCol_eq {𝕜 : Type*} [RCLike 𝕜]
     |(eigCount hA.eigenvalues (Icc u v) : ℝ) - (eigCount hB.eigenvalues (Icc u v) : ℝ)| ≤ 2 := by
   classical
   by_cases huv : u ≤ v
-  · let φ₁ : ℝ → ℝ := fun t => if t ≤ v then 1 else 0
-    let φ₂ : ℝ → ℝ := fun t => if t < u then 1 else 0
-    have ha₁ : Antitone φ₁ := fun _ _ _ => by dsimp only [φ₁]; split_ifs <;> linarith
-    have ha₂ : Antitone φ₂ := fun _ _ _ => by dsimp only [φ₂]; split_ifs <;> linarith
-    have hb₁ : ∀ t, φ₁ t ∈ Icc (0 : ℝ) 1 := fun _ => by
-      dsimp only [φ₁]; split_ifs <;> constructor <;> norm_num
-    have hb₂ : ∀ t, φ₂ t ∈ Icc (0 : ℝ) 1 := fun _ => by
-      dsimp only [φ₂]; split_ifs <;> constructor <;> norm_num
-    have heq (lam : Fin m → ℝ) :
-        (eigCount lam (Icc u v) : ℝ) = ∑ i : Fin m, (φ₁ (lam i) - φ₂ (lam i)) := by
-      have hpt (t : ℝ) : φ₁ t - φ₂ t = if u ≤ t ∧ t ≤ v then 1 else 0 := by
-        dsimp only [φ₁, φ₂]
-        by_cases h1 : t ≤ v <;> by_cases h2 : t < u
-        · have hnu : ¬ u ≤ t := not_le.mpr h2
-          simp [h1, h2, hnu]
-        · have hu : u ≤ t := le_of_not_gt h2
-          simp [h1, h2, hu]
-        · exact absurd (h2.le.trans huv) h1
-        · simp [h1, h2]
-      simp [eigCount, Set.mem_Icc, hpt]
-    rw [heq, heq]
-    have h := abs_sum_eigenvalues_sub_le_of_offRowCol_eq hA hB r hoff
-      (φ := fun t => φ₁ t - φ₂ t) (L := -1) (U := 1) fun hint => by
-        have h1 := sum_sub_mem_Icc_of_interlace_antitone hint ha₁ hb₁
-        have h2 := sum_sub_mem_Icc_of_interlace_antitone hint ha₂ hb₂
-        simp only [Finset.sum_sub_distrib]
-        exact ⟨by linarith [h1.1, h2.2], by linarith [h1.2, h2.1]⟩
-    linarith
+  · have hsplit (lam : Fin m → ℝ) : (eigCount lam (Icc u v) : ℝ) =
+        (eigCount lam (Iic v) : ℝ) - (eigCount lam (Iio u) : ℝ) := by
+      simp only [eigCount, Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one,
+        Nat.cast_zero, ← Finset.sum_sub_distrib]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      simp only [mem_Icc, mem_Iic, mem_Iio]
+      grind
+    have h1 := abs_le.mp (abs_eigCount_sub_le_one_of_anti hA hB r hoff
+      (I := Iic v) fun _ _ hab hb => hab.trans hb)
+    have h2 := abs_le.mp (abs_eigCount_sub_le_one_of_anti hA hB r hoff
+      (I := Iio u) fun _ _ hab hb => hab.trans_lt hb)
+    rw [hsplit, hsplit, abs_le]
+    constructor <;> linarith
   · simp [Icc_eq_empty huv, eigCount]
 
 /-- Modifying row `r` and column `r` of a Hermitian matrix shifts `Im (empiricalStieltjes · z)` by
@@ -294,49 +288,37 @@ theorem abs_im_empiricalStieltjes_sub_le_of_offRowCol_eq {𝕜 : Type*} [RCLike 
     (hoff : ∀ i j, i ≠ r → j ≠ r → A i j = B i j) {z : ℂ} (hz : 0 < z.im) :
     |(empiricalStieltjes hA.eigenvalues z).im - (empiricalStieltjes hB.eigenvalues z).im| ≤
       2 / ((m : ℝ) * z.im) := by
-  have hm : (0 : ℝ) < m := Nat.cast_pos.mpr (Nat.pos_of_ne_zero fun h => by subst h; exact r.elim0)
+  have hm : (0 : ℝ) < m := Nat.cast_pos.mpr r.pos
   let ψ : ℝ → ℝ := fun t => z.im / ((t - z.re) ^ 2 + z.im ^ 2)
-  let φ₁ : ℝ → ℝ := fun t => if t ≤ z.re then ψ t else z.im⁻¹
-  let φ₂ : ℝ → ℝ := fun t => if t ≤ z.re then z.im⁻¹ else ψ t
   have hψ_bdd (t : ℝ) : ψ t ∈ Icc 0 z.im⁻¹ := by
-    refine ⟨by dsimp only [ψ]; positivity, ?_⟩
+    refine ⟨div_nonneg hz.le (by positivity), ?_⟩
     dsimp only [ψ]
     rw [inv_eq_one_div, div_le_div_iff₀ (by positivity) hz]
     nlinarith [sq_nonneg (t - z.re)]
-  have hm₁ : Monotone φ₁ := fun a b hab => by
-    dsimp only [φ₁]
-    split_ifs with ha hb hb
-    · exact div_le_div_of_nonneg_left hz.le (by positivity) (by nlinarith)
-    · exact (hψ_bdd a).2
-    · linarith
-    · exact le_rfl
-  have ha₂ : Antitone φ₂ := fun a b hab => by
-    dsimp only [φ₂]
-    split_ifs with hb ha ha
-    · exact le_rfl
-    · linarith
-    · exact (hψ_bdd b).2
-    · exact div_le_div_of_nonneg_left hz.le (by positivity) (by nlinarith)
-  have hpt (t : ℝ) : ψ t = φ₁ t + φ₂ t - z.im⁻¹ := by
-    dsimp only [φ₁, φ₂]
-    split_ifs <;> ring
+  have hm₁ : Monotone (fun t => ψ (min t z.re)) := fun a b hab => by
+    dsimp only [ψ]
+    exact div_le_div_of_nonneg_left hz.le (by positivity)
+      (by nlinarith [min_le_right a z.re, min_le_right b z.re, min_le_min_right z.re hab])
+  have ha₂ : Antitone (fun t => ψ (max t z.re)) := fun a b hab => by
+    dsimp only [ψ]
+    exact div_le_div_of_nonneg_left hz.le (by positivity)
+      (by nlinarith [le_max_right a z.re, le_max_right b z.re, max_le_max_right z.re hab])
+  have hpt (t : ℝ) : ψ t = ψ (min t z.re) + ψ (max t z.re) - z.im⁻¹ := by
+    have hpeak : ψ z.re = z.im⁻¹ := by
+      dsimp only [ψ]
+      rw [sub_self, zero_pow two_ne_zero, zero_add]
+      field_simp
+    rcases le_total t z.re with h | h <;>
+      simp only [min_eq_left, min_eq_right, max_eq_left, max_eq_right, h, hpeak] <;> ring
   have hsum := abs_sum_eigenvalues_sub_le_of_offRowCol_eq hA hB r hoff
     (φ := ψ) (L := -z.im⁻¹) (U := z.im⁻¹) fun {n a b} hint => by
-      have h1 := sum_sub_mem_Icc_of_interlace_monotone hint hm₁
-        (L := 0) (U := z.im⁻¹) fun t => by
-          dsimp only [φ₁]
-          split_ifs
-          · exact hψ_bdd t
-          · exact ⟨by positivity, le_rfl⟩
-      have h2 := sum_sub_mem_Icc_of_interlace_antitone hint ha₂
-        (L := 0) (U := z.im⁻¹) fun t => by
-          dsimp only [φ₂]
-          split_ifs
-          · exact ⟨by positivity, le_rfl⟩
-          · exact hψ_bdd t
+      have h1 := sum_sub_mem_Icc_of_interlace_monotone hint hm₁ fun t => hψ_bdd (min t z.re)
+      have h2 := sum_sub_mem_Icc_of_interlace_antitone hint ha₂ fun t => hψ_bdd (max t z.re)
       have hdec : (∑ i : Fin (n + 1), ψ (a i)) - (∑ k : Fin n, ψ (b k)) =
-          ((∑ i, φ₁ (a i)) - ∑ k, φ₁ (b k)) + ((∑ i, φ₂ (a i)) - ∑ k, φ₂ (b k)) - z.im⁻¹ := by
-        simp_rw [hpt, Finset.sum_sub_distrib, Finset.sum_add_distrib, Finset.sum_const,
+          ((∑ i, ψ (min (a i) z.re)) - ∑ k, ψ (min (b k) z.re)) +
+            ((∑ i, ψ (max (a i) z.re)) - ∑ k, ψ (max (b k) z.re)) - z.im⁻¹ := by
+        rw [Finset.sum_congr rfl fun i _ => hpt (a i), Finset.sum_congr rfl fun k _ => hpt (b k)]
+        simp only [Finset.sum_sub_distrib, Finset.sum_add_distrib, Finset.sum_const,
           Finset.card_fin, nsmul_eq_mul]
         push_cast
         ring
@@ -345,46 +327,10 @@ theorem abs_im_empiricalStieltjes_sub_le_of_offRowCol_eq {𝕜 : Type*} [RCLike 
   rw [im_empiricalStieltjes_eq, im_empiricalStieltjes_eq, ← mul_sub, abs_mul,
     abs_of_pos (inv_pos.mpr hm)]
   calc (m : ℝ)⁻¹ * |(∑ i, ψ (hA.eigenvalues i)) - ∑ i, ψ (hB.eigenvalues i)|
-      ≤ (m : ℝ)⁻¹ * (z.im⁻¹ - -z.im⁻¹) := mul_le_mul_of_nonneg_left hsum (by positivity)
+      ≤ (m : ℝ)⁻¹ * (z.im⁻¹ - -z.im⁻¹) := by gcongr
     _ = 2 / ((m : ℝ) * z.im) := by
-        field_simp [hm.ne', hz.ne']
+        field_simp
         ring
-
-/-- Monotonicity and boundedness of `u ↦ u / (u ^ 2 + 1)` on `(-∞, -1]`, `[-1, 1]`, `[1, ∞)`. -/
-private theorem real_cauchy_piecewise_props :
-    let q : ℝ → ℝ := fun u => u / (u ^ 2 + 1)
-    (∀ u, q u ∈ Icc (-(1 / 2)) (1 / 2)) ∧
-      Antitone (fun u => if u ≤ -1 then q u else -(1 / 2)) ∧
-      Monotone (fun u => if u ≤ -1 then 0 else if u ≤ 1 then q u + 1 / 2 else 1) ∧
-      Antitone (fun u => if u ≤ 1 then 0 else q u - 1 / 2) := by
-  intro q
-  have hdiff (u v : ℝ) : q v - q u = (v - u) * (1 - u * v) / ((u ^ 2 + 1) * (v ^ 2 + 1)) := by
-    dsimp only [q]; field_simp; ring
-  have hbdd (u : ℝ) : q u ∈ Icc (-(1 / 2)) (1 / 2) := by
-    have hpos : 0 < u ^ 2 + 1 := by positivity
-    exact ⟨(le_div_iff₀ hpos).mpr (by nlinarith [sq_nonneg (u + 1)]),
-      (div_le_iff₀ hpos).mpr (by nlinarith [sq_nonneg (u - 1)])⟩
-  have hneg {u v : ℝ} (huv : u ≤ v) (hv : v ≤ -1) : q v ≤ q u := by
-    linarith [show q v - q u ≤ 0 from (hdiff u v).trans_le
-      (div_nonpos_of_nonpos_of_nonneg (mul_nonpos_of_nonneg_of_nonpos (by linarith)
-        (by nlinarith)) (by positivity))]
-  have hmid {u v : ℝ} (hu : -1 ≤ u) (huv : u ≤ v) (hv : v ≤ 1) : q u ≤ q v := by
-    have h0 : 0 ≤ q v - q u := by
-      rw [hdiff u v]
-      exact div_nonneg (mul_nonneg (by linarith) (by nlinarith)) (by positivity)
-    linarith
-  have hpos {u v : ℝ} (hu : 1 ≤ u) (huv : u ≤ v) : q v ≤ q u := by
-    linarith [show q v - q u ≤ 0 from (hdiff u v).trans_le
-      (div_nonpos_of_nonpos_of_nonneg (mul_nonpos_of_nonneg_of_nonpos (by linarith)
-        (by nlinarith)) (by positivity))]
-  refine ⟨hbdd, fun u v huv => ?_, fun u v huv => ?_, fun u v huv => ?_⟩
-  · dsimp only; split_ifs <;> first | exact hneg huv (by assumption) | exact (hbdd u).1 | linarith
-  · have hbu := hbdd u; have hbv := hbdd v
-    dsimp only; split_ifs
-    all_goals first | linarith [hbu.1, hbu.2, hbv.1, hbv.2] |
-      linarith [hmid (by linarith) huv (by linarith)]
-  · have hbv := (hbdd v).2
-    dsimp only; split_ifs <;> first | linarith [hbv] | linarith [hpos (by linarith) huv]
 
 /-- Three-piece monotone/antitone decomposition of the real Cauchy kernel
 `ρ(t) = (t - E) / ((t - E) ^ 2 + η ^ 2)` (`0 < η`) with total interlacing range `[-η⁻¹, η⁻¹]`. -/
@@ -392,45 +338,55 @@ private theorem real_cauchy_interlace_mem_Icc {n : ℕ} {a : Fin (n + 1) → ℝ
     (hint : ∀ k : Fin n, a k.succ ≤ b k ∧ b k ≤ a k.castSucc) {E η : ℝ} (hη : 0 < η) :
     (∑ i : Fin (n + 1), (a i - E) / ((a i - E) ^ 2 + η ^ 2)) -
       (∑ k : Fin n, (b k - E) / ((b k - E) ^ 2 + η ^ 2)) ∈ Icc (-η⁻¹) η⁻¹ := by
-  obtain ⟨hq_bdd, ha₁, hm₂, ha₃⟩ := real_cauchy_piecewise_props
   let s : ℝ → ℝ := fun t => (t - E) / η
   let q : ℝ → ℝ := fun u => u / (u ^ 2 + 1)
-  let g₁ : ℝ → ℝ := fun u => if u ≤ -1 then q u else -(1 / 2)
-  let g₂ : ℝ → ℝ := fun u => if u ≤ -1 then 0 else if u ≤ 1 then q u + 1 / 2 else 1
-  let g₃ : ℝ → ℝ := fun u => if u ≤ 1 then 0 else q u - 1 / 2
-  have hs_mono : Monotone s := fun _ _ huv => div_le_div_of_nonneg_right (by linarith) hη.le
-  have h1 := sum_sub_mem_Icc_of_interlace_antitone hint (ha₁.comp_monotone hs_mono)
-    (L := -(1 / 2)) (U := 0) fun t => by
-      dsimp only [Function.comp_apply]; split_ifs
-      · exact ⟨(hq_bdd _).1, div_nonpos_of_nonpos_of_nonneg (by linarith) (by positivity)⟩
-      · constructor <;> norm_num
-  have h2 := sum_sub_mem_Icc_of_interlace_monotone hint (hm₂.comp hs_mono) (L := 0) (U := 1)
-    fun t => by
-      have hb := hq_bdd (s t)
-      dsimp only [Function.comp_apply]; split_ifs <;> constructor <;> linarith [hb.1, hb.2]
-  have h3 := sum_sub_mem_Icc_of_interlace_antitone hint (ha₃.comp_monotone hs_mono)
-    (L := -(1 / 2)) (U := 0) fun t => by
-      dsimp only [Function.comp_apply]; split_ifs
-      · constructor <;> norm_num
-      · have hq0 : 0 ≤ q (s t) := div_nonneg (by linarith) (by positivity)
-        exact ⟨by linarith, by linarith [(hq_bdd (s t)).2]⟩
-  have hρ (t : ℝ) : (t - E) / ((t - E) ^ 2 + η ^ 2) = η⁻¹ * (g₁ (s t) + g₂ (s t) + g₃ (s t)) := by
-    have hpt : q (s t) = g₁ (s t) + g₂ (s t) + g₃ (s t) := by
-      dsimp only [g₁, g₂, g₃]; split_ifs <;> linarith
-    rw [← hpt]; dsimp only [q, s]; field_simp [hη.ne']
-  simp_rw [hρ, ← Finset.mul_sum, ← mul_sub]
-  set D := ((∑ i, g₁ (s (a i))) - ∑ k, g₁ (s (b k))) +
-    ((∑ i, g₂ (s (a i))) - ∑ k, g₂ (s (b k))) + ((∑ i, g₃ (s (a i))) - ∑ k, g₃ (s (b k)))
-  have hD : (∑ i, (g₁ (s (a i)) + g₂ (s (a i)) + g₃ (s (a i)))) -
-      ∑ k, (g₁ (s (b k)) + g₂ (s (b k)) + g₃ (s (b k))) = D := by
-    simp only [D, Finset.sum_add_distrib]; ring
-  rw [hD]
-  have hDlo : (-1 : ℝ) ≤ D := by
-    dsimp only [Function.comp_apply] at h1 h2 h3; linarith [h1.1, h2.1, h3.1]
-  have hDhi : D ≤ 1 := by
-    dsimp only [Function.comp_apply] at h1 h2 h3; linarith [h1.2, h2.2, h3.2]
-  exact ⟨by simpa using mul_le_mul_of_nonneg_left hDlo (inv_nonneg.mpr hη.le),
-    by simpa using mul_le_mul_of_nonneg_left hDhi (inv_nonneg.mpr hη.le)⟩
+  have hbdd (u : ℝ) : q u ∈ Icc (-(1 / 2)) (1 / 2) :=
+    ⟨(le_div_iff₀ (by positivity)).mpr (by nlinarith [sq_nonneg (u + 1)]),
+      (div_le_iff₀ (by positivity)).mpr (by nlinarith [sq_nonneg (u - 1)])⟩
+  have hle {u v : ℝ} (h : 0 ≤ (v - u) * (1 - u * v)) : q u ≤ q v :=
+    (div_le_div_iff₀ (by positivity) (by positivity)).mpr (by nlinarith)
+  have hs_mono : Monotone s := fun _ _ huv =>
+    div_le_div_of_nonneg_right (sub_le_sub_right huv E) hη.le
+  let g₁ : ℝ → ℝ := fun u => q (min u (-1))
+  let g₂ : ℝ → ℝ := fun u => q (max (-1) (min u 1))
+  let g₃ : ℝ → ℝ := fun u => q (max u 1)
+  have ha₁ : Antitone g₁ := fun u v huv =>
+    hle (mul_nonneg_of_nonpos_of_nonpos (by linarith [min_le_min_right (-1) huv])
+      (by nlinarith [min_le_right u (-1), min_le_right v (-1)]))
+  have ha₃ : Antitone g₃ := fun u v huv =>
+    hle (mul_nonneg_of_nonpos_of_nonpos (by linarith [max_le_max_right 1 huv])
+      (by nlinarith [le_max_right u 1, le_max_right v 1]))
+  have hc (u : ℝ) : -1 ≤ max (-1) (min u 1) ∧ max (-1) (min u 1) ≤ 1 :=
+    ⟨le_max_left _ _, max_le (by norm_num) (min_le_right _ _)⟩
+  have hm₂ : Monotone g₂ := fun u v huv =>
+    hle (mul_nonneg (sub_nonneg.mpr (max_le_max_left (-1) (min_le_min_right 1 huv)))
+      (by nlinarith [hc u, hc v]))
+  have h13 := sum_sub_mem_Icc_of_interlace_antitone hint ((ha₁.add ha₃).comp_monotone hs_mono)
+    (L := -(1 / 2)) (U := 1 / 2) fun t => by
+      dsimp only [Function.comp_apply, Pi.add_apply, g₁, g₃]
+      have hg1 : q (min (s t) (-1)) ≤ 0 :=
+        div_nonpos_of_nonpos_of_nonneg ((min_le_right _ _).trans (by norm_num)) (by positivity)
+      have hg3 : 0 ≤ q (max (s t) 1) :=
+        div_nonneg (zero_le_one.trans (le_max_right _ _)) (by positivity)
+      exact ⟨by linarith [(hbdd (min (s t) (-1))).1], by linarith [(hbdd (max (s t) 1)).2]⟩
+  have h2 := sum_sub_mem_Icc_of_interlace_monotone hint (hm₂.comp hs_mono)
+    (L := -(1 / 2)) (U := 1 / 2) fun _ => hbdd _
+  have hpair (x y : ℝ) : q (min x y) + q (max x y) = q x + q y := (le_total x y).elim
+    (fun h => by rw [min_eq_left h, max_eq_right h])
+    (fun h => by rw [min_eq_right h, max_eq_left h, add_comm])
+  have hρ (t : ℝ) : (t - E) / ((t - E) ^ 2 + η ^ 2) = η⁻¹ * ((g₁ (s t) + g₃ (s t)) + g₂ (s t)) := by
+    have hp1 := hpair (s t) 1
+    have hp2 := hpair (min (s t) 1) (-1)
+    rw [min_assoc, min_eq_right (by norm_num : (-1 : ℝ) ≤ 1), max_comm] at hp2
+    dsimp only [g₁, g₂, g₃]
+    rw [show q (min (s t) (-1)) + q (max (s t) 1) + q (max (-1) (min (s t) 1)) = q (s t) by
+      linarith [show q (-1) + q 1 = 0 by norm_num [q]]]
+    dsimp only [q, s]
+    field_simp
+  simp_rw [hρ, ← Finset.mul_sum, ← mul_sub, Finset.sum_add_distrib]
+  simp only [Function.comp_apply, Finset.sum_add_distrib] at h13 h2
+  exact ⟨by nlinarith [inv_nonneg.mpr hη.le, h13.1, h2.1],
+    by nlinarith [inv_nonneg.mpr hη.le, h13.2, h2.2]⟩
 
 /-- Modifying row `r` and column `r` of a Hermitian matrix shifts `Re (empiricalStieltjes · z)` by
 at most `2 / (m * z.im)` [Tao, Section 2.4][Tao2012]. -/
@@ -439,15 +395,16 @@ theorem abs_re_empiricalStieltjes_sub_le_of_offRowCol_eq {𝕜 : Type*} [RCLike 
     (hoff : ∀ i j, i ≠ r → j ≠ r → A i j = B i j) {z : ℂ} (hz : 0 < z.im) :
     |(empiricalStieltjes hA.eigenvalues z).re - (empiricalStieltjes hB.eigenvalues z).re| ≤
       2 / ((m : ℝ) * z.im) := by
-  have hm : (0 : ℝ) < m := Nat.cast_pos.mpr (Nat.pos_of_ne_zero fun h => by subst h; exact r.elim0)
+  have hm : (0 : ℝ) < m := Nat.cast_pos.mpr r.pos
   have hsum := abs_sum_eigenvalues_sub_le_of_offRowCol_eq hA hB r hoff
     (φ := fun t => (t - z.re) / ((t - z.re) ^ 2 + z.im ^ 2))
     (L := -z.im⁻¹) (U := z.im⁻¹) fun hint => real_cauchy_interlace_mem_Icc hint hz
   rw [re_empiricalStieltjes_eq, re_empiricalStieltjes_eq, ← mul_sub, abs_mul,
     abs_of_pos (inv_pos.mpr hm)]
-  calc (m : ℝ)⁻¹ * _ ≤ (m : ℝ)⁻¹ * (z.im⁻¹ - -z.im⁻¹) :=
-        mul_le_mul_of_nonneg_left hsum (by positivity)
-    _ = 2 / ((m : ℝ) * z.im) := by field_simp [hm.ne', hz.ne']; ring
+  calc (m : ℝ)⁻¹ * _ ≤ (m : ℝ)⁻¹ * (z.im⁻¹ - -z.im⁻¹) := by gcongr
+    _ = 2 / ((m : ℝ) * z.im) := by
+        field_simp
+        ring
 
 /-! ### Part 2: Independent-row Hermitian matrices and distribution-free concentration -/
 
@@ -475,12 +432,8 @@ theorem isHermitian_hermitianOfRows {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
 
 theorem isHermitian_smul_hermitianOfRows {𝕜 : Type*} [RCLike 𝕜] {m : ℕ} (s : ℝ)
     (v : ∀ r : Fin m, HermitianRow 𝕜 r) :
-    ((s : 𝕜) • hermitianOfRows v).IsHermitian := by
-  ext i j
-  have h := congrFun (congrFun (isHermitian_hermitianOfRows v).eq i) j
-  simp only [Matrix.conjTranspose_apply, Matrix.smul_apply, smul_eq_mul, star_mul',
-    RCLike.star_def, RCLike.conj_ofReal] at h ⊢
-  rw [h]
+    ((s : 𝕜) • hermitianOfRows v).IsHermitian :=
+  (isHermitian_hermitianOfRows v).smul (by simp [IsSelfAdjoint])
 
 private theorem hermitianOfRows_update_offRowCol {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
     (v : ∀ r : Fin m, HermitianRow 𝕜 r) (r : Fin m) (z : HermitianRow 𝕜 r)
@@ -489,83 +442,43 @@ private theorem hermitianOfRows_update_offRowCol {𝕜 : Type*} [RCLike 𝕜] {m
   simp only [hermitianOfRows, Matrix.of_apply]
   split_ifs <;> simp [Function.update_of_ne hi, Function.update_of_ne hj]
 
+@[local fun_prop]
 private theorem continuous_hermitianOfRows {𝕜 : Type*} [RCLike 𝕜] {m : ℕ} :
     Continuous (hermitianOfRows (𝕜 := 𝕜) (m := m)) := by
   refine continuous_matrix fun i j => ?_
   simp only [hermitianOfRows, Matrix.of_apply]
-  split_ifs with h h'
-  · exact (continuous_apply (⟨j.val, h⟩ : Fin i.val)).comp
-      (continuous_fst.comp (continuous_apply i))
-  · exact continuous_star.comp ((continuous_apply (⟨i.val, h'⟩ : Fin j.val)).comp
-      (continuous_fst.comp (continuous_apply j)))
-  · exact RCLike.continuous_ofReal.comp (continuous_snd.comp (continuous_apply i))
+  split_ifs <;> fun_prop
 
+open scoped Matrix.Norms.L2Operator InnerProductSpace in
 /-- Each eigenvalue `v ↦ ((s : 𝕜) • hermitianOfRows v).eigenvalues k` is continuous, by Weyl's
-perturbation inequality `Matrix.IsHermitian.weyl_abs_sub_le_of_eigenvalues₀`. -/
+perturbation inequality `Matrix.IsHermitian.weyl_abs_sub_le`. -/
+@[local fun_prop]
 private theorem continuous_eigenvalues_smul_hermitianOfRows {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
     (s : ℝ) (k : Fin m) :
     Continuous (fun v : ∀ r : Fin m, HermitianRow 𝕜 r =>
       (isHermitian_smul_hermitianOfRows s v).eigenvalues k) := by
-  let _ : NormedAddCommGroup (Matrix (Fin m) (Fin m) 𝕜) := Matrix.linftyOpNormedAddCommGroup
-  let _ : NormedSpace 𝕜 (Matrix (Fin m) (Fin m) 𝕜) := Matrix.linftyOpNormedSpace
-  have hM : Continuous (fun v : ∀ r : Fin m, HermitianRow 𝕜 r =>
-      (s : 𝕜) • hermitianOfRows v) := Continuous.const_smul continuous_hermitianOfRows (s : 𝕜)
-  let g : (∀ r : Fin m, HermitianRow 𝕜 r) → EuclideanSpace 𝕜 (Fin m) →L[𝕜]
-      EuclideanSpace 𝕜 (Fin m) :=
-    fun v => Matrix.toEuclideanCLM (𝕜 := 𝕜) ((s : 𝕜) • hermitianOfRows v)
-  let toCLM : Matrix (Fin m) (Fin m) 𝕜 →ₗ[𝕜]
-      (EuclideanSpace 𝕜 (Fin m) →L[𝕜] EuclideanSpace 𝕜 (Fin m)) :=
-    { toFun := fun A => Matrix.toEuclideanCLM (𝕜 := 𝕜) A
-      map_add' := fun _ _ => by
-        ext x i
-        simp
-      map_smul' := fun _ _ => by
-        ext x i
-        simp }
-  have hg : Continuous g := toCLM.continuous_of_finiteDimensional.comp hM
-  rw [continuous_iff_continuousAt]
-  intro v₀
-  rw [Metric.continuousAt_iff]
-  intro ε hε
-  obtain ⟨δ, hδ, hδ_spec⟩ := Metric.continuousAt_iff.mp (hg.continuousAt (x := v₀)) ε hε
-  refine ⟨δ, hδ, fun v hv => ?_⟩
-  rw [Real.dist_eq]
-  have hsub : ((s : 𝕜) • hermitianOfRows v - (s : 𝕜) • hermitianOfRows v₀).IsHermitian :=
-    (isHermitian_smul_hermitianOfRows s v).sub (isHermitian_smul_hermitianOfRows s v₀)
-  have hop (j : Fin (Fintype.card (Fin m))) : |hsub.eigenvalues₀ j| ≤ ‖g v - g v₀‖ := by
-    set j' : Fin m := Fintype.equivOfCardEq (Fintype.card_fin _) j
-    have heig : (g v - g v₀) (hsub.eigenvectorBasis j') =
-        (hsub.eigenvalues₀ j : 𝕜) • hsub.eigenvectorBasis j' := by
-      have hj_eq : hsub.eigenvalues j' = hsub.eigenvalues₀ j := by
-        simp [j', Matrix.IsHermitian.eigenvalues]
-      have hmul := hsub.mulVec_eigenvectorBasis j'
-      have hclm : (g v - g v₀) (hsub.eigenvectorBasis j') =
-          (WithLp.equiv 2 (Fin m → 𝕜)).symm
-            (((s : 𝕜) • hermitianOfRows v - (s : 𝕜) • hermitianOfRows v₀) *ᵥ
-              (hsub.eigenvectorBasis j').ofLp) := by
-        ext i
-        simp [g, Matrix.sub_mulVec]
-      rw [hclm, hmul, hj_eq]
-      ext i
-      simp
-    have hnorm := ContinuousLinearMap.le_opNorm (g v - g v₀) (hsub.eigenvectorBasis j')
-    rwa [heig, norm_smul, hsub.eigenvectorBasis.orthonormal.1 j', mul_one, mul_one,
-      RCLike.norm_ofReal] at hnorm
-  set k₀ := (Fintype.equivOfCardEq (Fintype.card_fin _)).symm k
-  have hweyl := Matrix.IsHermitian.weyl_abs_sub_le_of_eigenvalues₀
-    (isHermitian_smul_hermitianOfRows s v₀) hsub hop k₀
-  have hadd : ((isHermitian_smul_hermitianOfRows s v₀).add hsub).eigenvalues₀ k₀ =
-      (isHermitian_smul_hermitianOfRows s v).eigenvalues₀ k₀ := by
-    have heq : (s : 𝕜) • hermitianOfRows v₀ + ((s : 𝕜) • hermitianOfRows v -
-        (s : 𝕜) • hermitianOfRows v₀) = (s : 𝕜) • hermitianOfRows v := add_sub_cancel _ _
-    have hcongr : ∀ (M₁ M₂ : Matrix (Fin m) (Fin m) 𝕜) (h₁ : M₁.IsHermitian) (h₂ : M₂.IsHermitian),
-        M₁ = M₂ → h₁.eigenvalues₀ k₀ = h₂.eigenvalues₀ k₀ := by
-      rintro M _ _ _ rfl
-      rfl
-    exact hcongr _ _ _ _ heq
-  rw [hadd] at hweyl
-  simp only [Matrix.IsHermitian.eigenvalues]
-  exact hweyl.trans_lt (by simpa [dist_eq_norm] using hδ_spec hv)
+  have hlip : LipschitzWith 1
+      (fun A : {A : Matrix (Fin m) (Fin m) 𝕜 // A.IsHermitian} => A.property.eigenvalues k) := by
+    refine LipschitzWith.of_dist_le_mul fun A B => ?_
+    rw [NNReal.coe_one, one_mul, Real.dist_eq, Subtype.dist_eq, dist_eq_norm]
+    have hweyl := Matrix.IsHermitian.weyl_abs_sub_le B.property (A.property.sub B.property)
+      (M := ‖A.val - B.val‖) (fun x => by
+        calc |RCLike.re ⟪x, Matrix.toEuclideanLin (A.val - B.val) x⟫_𝕜|
+            ≤ ‖⟪x, Matrix.toEuclideanLin (A.val - B.val) x⟫_𝕜‖ := RCLike.abs_re_le_norm _
+          _ ≤ ‖x‖ * ‖Matrix.toEuclideanLin (A.val - B.val) x‖ := norm_inner_le_norm _ _
+          _ ≤ ‖x‖ * (‖A.val - B.val‖ * ‖x‖) := by
+              gcongr
+              exact (A.val - B.val).l2_opNorm_mulVec x.ofLp
+          _ = ‖A.val - B.val‖ * ‖x‖ ^ 2 := by ring)
+      ((Fintype.equivOfCardEq (Fintype.card_fin _)).symm k)
+    have hadd : (B.property.add (A.property.sub B.property)).eigenvalues₀
+        ((Fintype.equivOfCardEq (Fintype.card_fin _)).symm k) =
+        A.property.eigenvalues₀ ((Fintype.equivOfCardEq (Fintype.card_fin _)).symm k) := by
+      congr 1
+      exact add_sub_cancel B.val A.val
+    simpa only [Matrix.IsHermitian.eigenvalues, hadd] using hweyl
+  exact hlip.continuous.comp
+    (Continuous.subtype_mk (by fun_prop) (isHermitian_smul_hermitianOfRows s))
 
 private theorem measurable_eigCount_smul_hermitianOfRows {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
     (s : ℝ) {I : Set ℝ} (hI : MeasurableSet I) :
@@ -576,10 +489,10 @@ private theorem measurable_eigCount_smul_hermitianOfRows {𝕜 : Type*} [RCLike 
       (eigCount (isHermitian_smul_hermitianOfRows s v).eigenvalues I : ℝ)) =
       fun v => ∑ k : Fin m, Set.indicator I (fun _ => (1 : ℝ))
         ((isHermitian_smul_hermitianOfRows s v).eigenvalues k) := by
-    ext v; simp [eigCount, Set.indicator_apply]
+    ext v
+    simp [eigCount, Set.indicator_apply]
   rw [heq]
-  exact Finset.measurable_sum _ fun k _ => (measurable_const.indicator hI).comp
-    (continuous_eigenvalues_smul_hermitianOfRows s k).measurable
+  exact Finset.measurable_sum _ fun k _ => (measurable_const.indicator hI).comp (by fun_prop)
 
 /-- **Distribution-free sub-Gaussian concentration of `empiricalCDF`** for any `m × m` Hermitian
 random matrix with independent lower-triangular rows under arbitrary real scaling `s` (including
@@ -654,30 +567,22 @@ theorem measure_abs_eigCount_Icc_sub_mean_ge_le {𝕜 : Type*} [RCLike 𝕜] {m 
   have _ := hm
   exact (hasSubgaussianMGF_eigCount_Icc_sub_mean (μ := μ) s a b).measure_abs_ge_le hu
 
+@[local fun_prop]
 private theorem continuous_empiricalStieltjes_smul {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
     (s : ℝ) {z : ℂ} (hz : 0 < z.im) :
     Continuous (fun v : ∀ r : Fin m, HermitianRow 𝕜 r =>
       empiricalStieltjes (isHermitian_smul_hermitianOfRows s v).eigenvalues z) := by
   unfold empiricalStieltjes
-  have hterm (k : Fin m) : Continuous (fun v : ∀ r : Fin m, HermitianRow 𝕜 r =>
-      (((isHermitian_smul_hermitianOfRows s v).eigenvalues k : ℂ) - z)⁻¹) :=
-    Continuous.inv₀ ((Complex.continuous_ofReal.comp
-      (continuous_eigenvalues_smul_hermitianOfRows s k)).sub continuous_const)
-      fun _ => Complex.ofReal_sub_ne_zero_of_im_pos hz _
-  exact continuous_const.mul (by fun_prop)
+  fun_prop (disch := exact fun _ => Complex.ofReal_sub_ne_zero_of_im_pos hz _)
 
 private theorem stieltjes_proxy_eq {m : ℕ} (hm : 0 < m) {z : ℂ} (hz : 0 < z.im) :
     (∑ _ : Fin m, (2 / ((m : ℝ≥0) * ⟨z.im, hz.le⟩) / 2) ^ 2) =
       ((m : ℝ≥0) * ⟨z.im, hz.le⟩ ^ 2)⁻¹ := by
   apply NNReal.eq
   have hm' : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hm.ne'
-  have h1 : (((∑ _ : Fin m, (2 / ((m : ℝ≥0) * ⟨z.im, hz.le⟩) / 2) ^ 2) : ℝ≥0) : ℝ) =
-      (m : ℝ) * (2 / ((m : ℝ) * z.im) / 2) ^ 2 := by
-    simp only [Finset.sum_const, Finset.card_fin, nsmul_eq_mul, NNReal.coe_mul, NNReal.coe_natCast,
-      NNReal.coe_pow, NNReal.coe_div, NNReal.coe_ofNat]; rfl
-  have h2 : ((((m : ℝ≥0) * ⟨z.im, hz.le⟩ ^ 2)⁻¹ : ℝ≥0) : ℝ) = ((m : ℝ) * z.im ^ 2)⁻¹ := by
-    simp only [NNReal.coe_inv, NNReal.coe_mul, NNReal.coe_natCast]; rfl
-  rw [h1, h2]; field_simp [hm', hz.ne']
+  simp only [Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+  change (m : ℝ) * (2 / ((m : ℝ) * z.im) / 2) ^ 2 = ((m : ℝ) * z.im ^ 2)⁻¹
+  field_simp [hm', hz.ne']
 
 private theorem hasSubgaussianMGF_proj_empiricalStieltjes_sub_mean {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
     (hm : 0 < m) {μ : ∀ r : Fin m, Measure (HermitianRow 𝕜 r)} [∀ r, IsProbabilityMeasure (μ r)]
@@ -735,14 +640,9 @@ theorem variance_empiricalStieltjes_le {𝕜 : Type*} [RCLike 𝕜] {m : ℕ} (h
   intro S
   have hre := (hasSubgaussianMGF_re_empiricalStieltjes_sub_mean (μ := μ) hm s hz).variance_le
   have him := (hasSubgaussianMGF_im_empiricalStieltjes_sub_mean (μ := μ) hm s hz).variance_le
-  have hmr : AEStronglyMeasurable (fun v => (S v).re) (Measure.pi μ) :=
-    (Complex.continuous_re.comp (continuous_empiricalStieltjes_smul s hz)).aestronglyMeasurable
-  have hmi : AEStronglyMeasurable (fun v => (S v).im) (Measure.pi μ) :=
-    (Complex.continuous_im.comp (continuous_empiricalStieltjes_smul s hz)).aestronglyMeasurable
-  have hval : ((((m : ℝ≥0) * ⟨z.im, hz.le⟩ ^ 2)⁻¹ : ℝ≥0) : ℝ) = ((m : ℝ) * z.im ^ 2)⁻¹ := by
-    simp only [NNReal.coe_inv, NNReal.coe_mul, NNReal.coe_natCast]; rfl
-  rw [variance_sub_const hmr, hval] at hre
-  rw [variance_sub_const hmi, hval] at him
+  rw [variance_sub_const (by fun_prop : Continuous fun v => (S v).re).aestronglyMeasurable] at hre
+  rw [variance_sub_const (by fun_prop : Continuous fun v => (S v).im).aestronglyMeasurable] at him
+  change _ ≤ ((m : ℝ) * z.im ^ 2)⁻¹ at hre him
   linarith [show ((m : ℝ) * z.im ^ 2)⁻¹ + ((m : ℝ) * z.im ^ 2)⁻¹ = 2 / ((m : ℝ) * z.im ^ 2) by
     ring]
 
@@ -758,50 +658,48 @@ theorem measure_norm_empiricalStieltjes_sub_mean_ge_le {𝕜 : Type*} [RCLike �
       4 * exp (-(m : ℝ) * z.im ^ 2 * t ^ 2 / 4) := by
   intro S
   have hS_int : Integrable S (Measure.pi μ) :=
-    Integrable.of_bound (continuous_empiricalStieltjes_smul s hz).aestronglyMeasurable z.im⁻¹
+    Integrable.of_bound (by fun_prop) z.im⁻¹
       (Filter.Eventually.of_forall fun _ => norm_empiricalStieltjes_le _ hz)
   have hre_int : (∫ w, S w ∂Measure.pi μ).re = ∫ w, (S w).re ∂Measure.pi μ := by
     simpa [Complex.reCLM_apply] using (Complex.reCLM.integral_comp_comm hS_int).symm
   have him_int : (∫ w, S w ∂Measure.pi μ).im = ∫ w, (S w).im ∂Measure.pi μ := by
     simpa [Complex.imCLM_apply] using (Complex.imCLM.integral_comp_comm hS_int).symm
   set u := t / √2
-  have hu : 0 ≤ u := div_nonneg ht (sqrt_nonneg 2)
+  have hu : 0 ≤ u := by positivity
   let X (v) := (S v).re - ∫ w, (S w).re ∂Measure.pi μ
   let Y (v) := (S v).im - ∫ w, (S w).im ∂Measure.pi μ
   have hcover : {v | t ≤ ‖S v - ∫ w, S w ∂Measure.pi μ‖} ⊆
-      ({v | u ≤ X v} ∪ {v | u ≤ -X v}) ∪ ({v | u ≤ Y v} ∪ {v | u ≤ -Y v}) := fun v hv => by
+      {v | u ≤ |X v|} ∪ {v | u ≤ |Y v|} := fun v hv => by
     by_contra hnot
     simp only [mem_union, Set.mem_ofPred_eq, not_or, not_le] at hnot
     have hnsq : ‖S v - ∫ w, S w ∂Measure.pi μ‖ ^ 2 = X v ^ 2 + Y v ^ 2 := by
       rw [← Complex.normSq_eq_norm_sq, Complex.normSq_apply]
-      simp only [Complex.sub_re, Complex.sub_im, hre_int, him_int, X, Y]; ring
-    have hu2 : 2 * u ^ 2 = t ^ 2 := by dsimp only [u]; rw [div_pow, sq_sqrt (by norm_num)]; ring
-    have hx2 : X v ^ 2 < u ^ 2 := sq_lt_sq.mpr
-      ((abs_lt.mpr ⟨by linarith [hnot.1.2], hnot.1.1⟩).trans_le (le_abs_self u))
-    have hy2 : Y v ^ 2 < u ^ 2 := sq_lt_sq.mpr
-      ((abs_lt.mpr ⟨by linarith [hnot.2.2], hnot.2.1⟩).trans_le (le_abs_self u))
-    nlinarith [show t ≤ ‖S v - ∫ w, S w ∂Measure.pi μ‖ from hv,
+      simp only [Complex.sub_re, Complex.sub_im, hre_int, him_int, X, Y]
+      ring
+    have hu2 : 2 * u ^ 2 = t ^ 2 := by
+      dsimp only [u]
+      rw [div_pow, sq_sqrt (by norm_num)]
+      ring
+    nlinarith [sq_lt_sq.mpr (hnot.1.trans_le (le_abs_self u)),
+      sq_lt_sq.mpr (hnot.2.trans_le (le_abs_self u)),
+      show t ≤ ‖S v - ∫ w, S w ∂Measure.pi μ‖ from hv,
       norm_nonneg (S v - ∫ w, S w ∂Measure.pi μ)]
-  have hsgX := hasSubgaussianMGF_re_empiricalStieltjes_sub_mean (μ := μ) hm s hz
-  have hsgY := hasSubgaussianMGF_im_empiricalStieltjes_sub_mean (μ := μ) hm s hz
   have hexp : -u ^ 2 / (2 * ((((m : ℝ≥0) * ⟨z.im, hz.le⟩ ^ 2)⁻¹ : ℝ≥0) : ℝ)) =
       -(m : ℝ) * z.im ^ 2 * t ^ 2 / 4 := by
     have hm' : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hm.ne'
-    have hval : ((((m : ℝ≥0) * ⟨z.im, hz.le⟩ ^ 2)⁻¹ : ℝ≥0) : ℝ) = ((m : ℝ) * z.im ^ 2)⁻¹ := by
-      simp only [NNReal.coe_inv, NNReal.coe_mul, NNReal.coe_natCast]; rfl
-    rw [hval]; dsimp only [u]
-    rw [div_pow, sq_sqrt (show (0 : ℝ) ≤ 2 by norm_num)]
-    field_simp [hm', hz.ne']; ring
+    change -u ^ 2 / (2 * ((m : ℝ) * z.im ^ 2)⁻¹) = _
+    simp only [u, div_pow, sq_sqrt (show (0 : ℝ) ≤ 2 by norm_num)]
+    field_simp [hm', hz.ne']
+    ring
   calc (Measure.pi μ).real {v | t ≤ ‖S v - ∫ w, S w ∂Measure.pi μ‖}
-      ≤ ((Measure.pi μ).real {v | u ≤ X v} + (Measure.pi μ).real {v | u ≤ -X v}) +
-          ((Measure.pi μ).real {v | u ≤ Y v} + (Measure.pi μ).real {v | u ≤ -Y v}) :=
-        (measureReal_mono hcover).trans ((measureReal_union_le _ _).trans
-          (add_le_add (measureReal_union_le _ _) (measureReal_union_le _ _)))
-    _ ≤ (exp (-(m : ℝ) * z.im ^ 2 * t ^ 2 / 4) + exp (-(m : ℝ) * z.im ^ 2 * t ^ 2 / 4)) +
-          (exp (-(m : ℝ) * z.im ^ 2 * t ^ 2 / 4) + exp (-(m : ℝ) * z.im ^ 2 * t ^ 2 / 4)) := by
+      ≤ (Measure.pi μ).real {v | u ≤ |X v|} + (Measure.pi μ).real {v | u ≤ |Y v|} :=
+        (measureReal_mono hcover).trans (measureReal_union_le _ _)
+    _ ≤ 2 * exp (-(m : ℝ) * z.im ^ 2 * t ^ 2 / 4) +
+          2 * exp (-(m : ℝ) * z.im ^ 2 * t ^ 2 / 4) := by
         rw [← hexp]
-        exact add_le_add (add_le_add (hsgX.measure_ge_le hu) (hsgX.neg.measure_ge_le hu))
-          (add_le_add (hsgY.measure_ge_le hu) (hsgY.neg.measure_ge_le hu))
+        exact add_le_add
+          ((hasSubgaussianMGF_re_empiricalStieltjes_sub_mean (μ := μ) hm s hz).measure_abs_ge_le hu)
+          ((hasSubgaussianMGF_im_empiricalStieltjes_sub_mean (μ := μ) hm s hz).measure_abs_ge_le hu)
     _ = 4 * exp (-(m : ℝ) * z.im ^ 2 * t ^ 2 / 4) := by ring
 
 end Cslib.Probability.RandomMatrix

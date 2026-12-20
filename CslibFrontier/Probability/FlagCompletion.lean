@@ -69,9 +69,7 @@ private theorem uniformContinuous₂_ins : UniformContinuous₂ (ins D) := by
   rw [UniformContinuous₂, Metric.uniformContinuous_iff]
   intro ε hε
   refine ⟨ε / 2, by positivity, fun {a b} h => ?_⟩
-  rw [Prod.dist_eq] at h
-  have h1 := (le_max_left _ _).trans_lt h
-  have h2 := (le_max_right _ _).trans_lt h
+  rw [Prod.dist_eq, max_lt_iff] at h
   calc dist (ins D a.1 a.2) (ins D b.1 b.2)
       ≤ dist (ins D a.1 a.2) (ins D b.1 a.2) + dist (ins D b.1 a.2) (ins D b.1 b.2) :=
         dist_triangle _ _ _
@@ -104,16 +102,16 @@ theorem ins_coe (x y : FlagSpace K J D) :
       FlagCompletion D) :=
   Completion.map₂_coe_coe x y _ FlagSpace.uniformContinuous₂_ins
 
+@[local fun_prop]
 private theorem continuous_ins :
     Continuous fun p : FlagCompletion D × FlagCompletion D => ins D p.1 p.2 :=
   (Completion.uniformContinuous_map₂ (FlagSpace.ins D)).continuous
 
+@[local fun_prop]
 theorem continuous_pair :
     Continuous fun p : FlagCompletion D × FlagCompletion D => pair D p.1 p.2 := by
   unfold pair
-  exact ((((continuous_ins.dist continuous_const).pow 2).sub
-    ((continuous_fst.dist continuous_const).pow 2)).sub
-      ((continuous_snd.dist continuous_const).pow 2)).div_const 2
+  fun_prop
 
 theorem dist_coe_base_sq (x : FlagSpace K J D) :
     dist (x : FlagCompletion D) (base D) ^ 2 = x.toFlag.sqDist Flag.zeroFlag D := by
@@ -129,9 +127,7 @@ theorem pair_coe (x y : FlagSpace K J D) :
 
 private theorem base_ins (x : FlagCompletion D) : ins D (base D) x = x := by
   induction x using Completion.induction_on with
-  | hp =>
-    exact isClosed_eq (continuous_ins.comp (continuous_const.prodMk continuous_id))
-      continuous_id
+  | hp => exact isClosed_eq (by fun_prop) (by fun_prop)
   | ih a =>
     rw [base, ins_coe]
     refine eq_of_dist_eq_zero ?_
@@ -144,22 +140,13 @@ private theorem extend_nonexpansive (f : FlagCompletion D → FlagCompletion D �
     (h : ∀ a b c : FlagSpace K J D, dist (f a c) (f b c) ≤ dist a b)
     (x y z : FlagCompletion D) : dist (f x z) (f y z) ≤ dist x y := by
   induction x, y, z using Completion.induction_on₃ with
-  | hp =>
-    exact isClosed_le ((hf.comp (continuous_fst.prodMk
-      (continuous_snd.comp continuous_snd))).dist (hf.comp
-        ((continuous_fst.comp continuous_snd).prodMk (continuous_snd.comp continuous_snd))))
-      (continuous_fst.dist (continuous_fst.comp continuous_snd))
+  | hp => exact isClosed_le (by fun_prop) (by fun_prop)
   | ih a b c => exact (h a b c).trans_eq (Completion.dist_eq a b).symm
 
 private theorem abs_pair_sub_le (x y z : FlagCompletion D) :
     |pair D x z - pair D y z| ≤ dist z (base D) * dist x y := by
   induction x, y, z using Completion.induction_on₃ with
-  | hp =>
-    exact isClosed_le ((continuous_pair.comp (continuous_fst.prodMk
-      (continuous_snd.comp continuous_snd))).sub (continuous_pair.comp
-        ((continuous_fst.comp continuous_snd).prodMk (continuous_snd.comp continuous_snd)))).abs
-      (((continuous_snd.comp continuous_snd).dist continuous_const).mul
-        (continuous_fst.dist (continuous_fst.comp continuous_snd)))
+  | hp => exact isClosed_le (by fun_prop) (by fun_prop)
   | ih a b c =>
     rw [pair_coe, pair_coe, Completion.dist_eq, base, Completion.dist_eq, FlagSpace.dist_def,
       FlagSpace.dist_def]
@@ -174,13 +161,11 @@ Proposition 9.3]. -/
   pair := pair D
   base_ins := by exact base_ins
   dist_ins_left := by
-    apply extend_nonexpansive _ continuous_ins
-    intro a b c
+    refine extend_nonexpansive _ continuous_ins fun a b c => ?_
     rw [ins_coe, ins_coe, Completion.dist_eq]
     exact FlagSpace.dist_ins_left_le a b c
   dist_ins_right := by
-    apply extend_nonexpansive (fun a b => ins D b a) (continuous_ins.comp continuous_swap)
-    intro a b c
+    refine extend_nonexpansive (fun a b => ins D b a) (by fun_prop) fun a b c => ?_
     rw [ins_coe, ins_coe, Completion.dist_eq]
     exact FlagSpace.dist_ins_right_le c a b
   dist_ins_base_sq x y := by

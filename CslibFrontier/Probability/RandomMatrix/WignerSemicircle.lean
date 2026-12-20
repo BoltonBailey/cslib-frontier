@@ -11,15 +11,13 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Enumerative.Catalan.Basic
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
-import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Analysis.Complex.CauchyKernel
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
-import Mathlib.MeasureTheory.Integral.Bochner.Set
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic
 import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -102,21 +100,19 @@ private theorem wignerSemicircleDensity_eq_div (x : ℝ) :
   unfold wignerSemicircleDensity
   split_ifs with h
   · rfl
-  · have hx : 2 < |x| := lt_of_not_ge h
-    have h4 : 4 - x ^ 2 ≤ 0 := by nlinarith [sq_abs x]
-    rw [sqrt_eq_zero_of_nonpos h4, zero_div]
+  · rw [sqrt_eq_zero_of_nonpos (by nlinarith [sq_abs x, lt_of_not_ge h]), zero_div]
 
 /-- `wignerSemicircleDensity` is nonnegative everywhere. -/
 theorem wignerSemicircleDensity_nonneg (x : ℝ) : 0 ≤ wignerSemicircleDensity x := by
   rw [wignerSemicircleDensity_eq_div]
-  exact div_nonneg (sqrt_nonneg _) (by positivity)
+  positivity
 
 /-- `wignerSemicircleDensity` is strictly positive on the open support `(-2, 2)`. -/
 theorem wignerSemicircleDensity_pos {x : ℝ} (hx : |x| < 2) :
     0 < wignerSemicircleDensity x := by
   rw [wignerSemicircleDensity_eq_div]
-  have hsq : x ^ 2 < 4 := by nlinarith [abs_lt.mp hx]
-  exact div_pos (sqrt_pos.mpr (by linarith)) (by positivity)
+  have : 0 < 4 - x ^ 2 := by nlinarith [abs_lt.mp hx]
+  positivity
 
 /-- `wignerSemicircleDensity` is an even function. -/
 @[simp] theorem wignerSemicircleDensity_neg (x : ℝ) :
@@ -126,11 +122,10 @@ theorem wignerSemicircleDensity_pos {x : ℝ} (hx : |x| < 2) :
 /-- `wignerSemicircleDensity` vanishes for `|x| ≥ 2` (including at the boundary `x = ±2`). -/
 theorem wignerSemicircleDensity_eq_zero {x : ℝ} (hx : 2 ≤ |x|) :
     wignerSemicircleDensity x = 0 := by
-  rw [wignerSemicircleDensity_eq_div]
-  have h4 : 4 - x ^ 2 ≤ 0 := by nlinarith [sq_abs x]
-  rw [sqrt_eq_zero_of_nonpos h4, zero_div]
+  rw [wignerSemicircleDensity_eq_div, sqrt_eq_zero_of_nonpos (by nlinarith [sq_abs x]), zero_div]
 
 /-- `wignerSemicircleDensity` is continuous on `ℝ`. -/
+@[local fun_prop]
 theorem continuous_wignerSemicircleDensity : Continuous wignerSemicircleDensity := by
   have h : wignerSemicircleDensity = fun x => √(4 - x ^ 2) / (2 * π) :=
     funext wignerSemicircleDensity_eq_div
@@ -141,31 +136,21 @@ theorem continuous_wignerSemicircleDensity : Continuous wignerSemicircleDensity 
 theorem wignerSemicircleDensity_le_inv_pi (x : ℝ) :
     wignerSemicircleDensity x ≤ π⁻¹ := by
   rw [wignerSemicircleDensity_eq_div]
-  have hsqrt : √(4 - x ^ 2) ≤ 2 := by
-    calc √(4 - x ^ 2) ≤ √4 := sqrt_le_sqrt (by nlinarith [sq_nonneg x])
-      _ = 2 := by rw [show (4 : ℝ) = 2 ^ 2 by norm_num, sqrt_sq (by norm_num)]
-  calc √(4 - x ^ 2) / (2 * π) ≤ 2 / (2 * π) :=
-        div_le_div_of_nonneg_right hsqrt (by positivity)
+  have hsqrt : √(4 - x ^ 2) ≤ 2 := sqrt_le_iff.mpr ⟨by norm_num, by nlinarith [sq_nonneg x]⟩
+  calc √(4 - x ^ 2) / (2 * π) ≤ 2 / (2 * π) := by gcongr
     _ = π⁻¹ := by field_simp
 
-private theorem two_le_abs_of_not_mem_Icc {x : ℝ} (hx : x ∉ Icc (-2 : ℝ) 2) : 2 ≤ |x| := by
-  rw [mem_Icc, not_and_or] at hx
-  rw [le_abs]
-  rcases hx with h | h
-  · exact Or.inr (by linarith)
-  · exact Or.inl (by linarith)
+private theorem two_le_abs_of_not_mem_Icc {x : ℝ} (hx : x ∉ Icc (-2 : ℝ) 2) : 2 ≤ |x| :=
+  le_of_not_gt fun h => hx (abs_le.mp h.le)
 
 /-- Every polynomial moment integrand `x ↦ x ^ r * wignerSemicircleDensity x` is integrable. -/
 theorem integrable_pow_mul_wignerSemicircleDensity (r : ℕ) :
     Integrable (fun x : ℝ => x ^ r * wignerSemicircleDensity x) := by
-  have hcont : Continuous (fun x : ℝ => x ^ r * wignerSemicircleDensity x) :=
-    (continuous_pow r).mul continuous_wignerSemicircleDensity
-  refine hcont.integrable_of_hasCompactSupport
+  refine Continuous.integrable_of_hasCompactSupport (by fun_prop)
     (HasCompactSupport.of_support_subset_isCompact (isCompact_Icc (a := (-2 : ℝ)) (b := 2))
       fun x hx => ?_)
-  rw [Function.mem_support] at hx
   by_contra hmem
-  exact hx (by rw [wignerSemicircleDensity_eq_zero (two_le_abs_of_not_mem_Icc hmem), mul_zero])
+  exact hx (by simp [wignerSemicircleDensity_eq_zero (two_le_abs_of_not_mem_Icc hmem)])
 
 /-- `wignerSemicircleDensity` is integrable on `ℝ`. -/
 theorem integrable_wignerSemicircleDensity : Integrable wignerSemicircleDensity := by
@@ -205,9 +190,8 @@ private theorem integral_pow_mul_wignerSemicircleDensity_eq_trig (r : ℕ) :
   rw [uIcc_of_le (by linarith [pi_pos])] at hθ
   have hcos : 0 ≤ cos θ := cos_nonneg_of_mem_Icc hθ
   have hsq : √(4 - (2 * sin θ) ^ 2) = 2 * cos θ := by
-    have h4 : 4 - (2 * sin θ) ^ 2 = (2 * cos θ) ^ 2 := by
-      nlinarith [sin_sq_add_cos_sq θ]
-    rw [h4, sqrt_sq (by positivity)]
+    rw [show 4 - (2 * sin θ) ^ 2 = (2 * cos θ) ^ 2 by nlinarith [sin_sq_add_cos_sq θ],
+      sqrt_sq (by positivity)]
   dsimp only [Function.comp_apply, g]
   rw [hsq, mul_pow, pow_succ]
   field_simp [pi_ne_zero]
@@ -215,18 +199,8 @@ private theorem integral_pow_mul_wignerSemicircleDensity_eq_trig (r : ℕ) :
 /-- Odd moments of the standard Wigner semicircle distribution vanish. -/
 theorem integral_pow_odd_mul_wignerSemicircleDensity (k : ℕ) :
     (∫ x : ℝ, x ^ (2 * k + 1) * wignerSemicircleDensity x) = 0 := by
-  rw [integral_pow_mul_wignerSemicircleDensity_eq_trig (2 * k + 1)]
-  suffices h : (∫ θ in (-(π / 2))..(π / 2), sin θ ^ (2 * k + 1) * cos θ ^ 2) = 0 by
-    rw [h, mul_zero]
-  have hneg := intervalIntegral.integral_comp_neg
-    (fun θ : ℝ => sin θ ^ (2 * k + 1) * cos θ ^ 2) (a := -(π / 2)) (b := π / 2)
-  rw [neg_neg] at hneg
-  have hpt : (∫ θ in (-(π / 2))..(π / 2), sin (-θ) ^ (2 * k + 1) * cos (-θ) ^ 2) =
-      -(∫ θ in (-(π / 2))..(π / 2), sin θ ^ (2 * k + 1) * cos θ ^ 2) := by
-    rw [← intervalIntegral.integral_neg]
-    refine intervalIntegral.integral_congr fun θ _ => ?_
-    rw [sin_neg, cos_neg, Odd.neg_pow ⟨k, rfl⟩, neg_mul]
-  linarith
+  rw [integral_pow_mul_wignerSemicircleDensity_eq_trig, integral_sin_pow_odd_mul_cos_pow]
+  simp
 
 private theorem centralBinom_succ_real (m : ℕ) :
     ((2 * (m + 1)).choose (m + 1) : ℝ) * ((m : ℝ) + 1) =
@@ -242,50 +216,21 @@ private theorem prod_odd_div_even_eq_choose (k : ℕ) :
   induction k with
   | zero => simp
   | succ m ih =>
-    rw [Finset.prod_range_succ, ih]
+    rw [Finset.prod_range_succ, ih, pow_succ]
     have hcb := centralBinom_succ_real m
-    have hm1 : (2 * (m : ℝ) + 2) ≠ 0 := by positivity
-    rw [pow_succ]
-    field_simp [hm1]
+    field_simp
     linarith
 
-/-- Shifting `sin θ ^ (2 * k)` from `[-π / 2, π / 2]` to `[0, π]` matches
+/-- Shifting `sin θ ^ (2 * k)` from `[-π / 2, π / 2]` to `[0, π]` by `π`-periodicity matches
 `integral_sin_pow_even`. -/
 private theorem integral_sin_pow_even_symm (k : ℕ) :
     (∫ θ in (-(π / 2))..(π / 2), sin θ ^ (2 * k)) =
       π * ((2 * k).choose k : ℝ) / 4 ^ k := by
-  have h1 : (∫ θ in (-(π / 2))..(π / 2), sin θ ^ (2 * k)) =
-      ∫ θ in (0 : ℝ)..π, cos θ ^ (2 * k) := by
-    have h2 := intervalIntegral.integral_comp_sub_right
-      (fun θ : ℝ => sin θ ^ (2 * k)) (π / 2) (a := 0) (b := π)
-    rw [show (0 : ℝ) - π / 2 = -(π / 2) by ring, show π - π / 2 = π / 2 by ring] at h2
-    rw [← h2]
-    refine intervalIntegral.integral_congr fun θ _ => ?_
-    have hsin : sin (θ - π / 2) = -cos θ := by rw [← neg_sub, sin_neg, sin_pi_div_two_sub]
-    rw [hsin, Even.neg_pow ⟨k, by ring⟩]
-  have hcs : (∫ θ in (0 : ℝ)..π, cos θ ^ (2 * k)) = ∫ θ in (0 : ℝ)..π, sin θ ^ (2 * k) := by
-    rw [← intervalIntegral.integral_add_adjacent_intervals
-        (Continuous.intervalIntegrable (by fun_prop) 0 (π / 2))
-        (Continuous.intervalIntegrable (by fun_prop) (π / 2) π),
-      ← intervalIntegral.integral_add_adjacent_intervals
-        (f := fun θ : ℝ => sin θ ^ (2 * k))
-        (Continuous.intervalIntegrable (by fun_prop) 0 (π / 2))
-        (Continuous.intervalIntegrable (by fun_prop) (π / 2) π)]
-    congr 1
-    · have h := intervalIntegral.integral_comp_sub_left (fun θ : ℝ => sin θ ^ (2 * k))
-        (π / 2) (a := 0) (b := π / 2)
-      rw [sub_zero, sub_self] at h
-      rw [h.symm]
-      exact intervalIntegral.integral_congr fun θ _ => by rw [sin_pi_div_two_sub]
-    · have h := intervalIntegral.integral_comp_sub_left
-        (fun θ : ℝ => sin θ ^ (2 * k)) (3 * π / 2) (a := π / 2) (b := π)
-      rw [show 3 * π / 2 - π / 2 = π by ring, show 3 * π / 2 - π = π / 2 by ring] at h
-      rw [h.symm]
-      refine intervalIntegral.integral_congr fun θ _ => ?_
-      rw [show sin (3 * π / 2 - θ) = -cos θ by
-        rw [show 3 * π / 2 - θ = (π / 2 - θ) + π by ring, sin_add_pi, sin_pi_div_two_sub],
-        Even.neg_pow ⟨k, by ring⟩]
-  rw [h1, hcs, integral_sin_pow_even, prod_odd_div_even_eq_choose]
+  have hper : Function.Periodic (fun θ : ℝ => sin θ ^ (2 * k)) π := fun θ => by
+    simp [sin_add_pi, (even_two_mul k).neg_pow]
+  have heq := hper.intervalIntegral_add_eq (-(π / 2)) 0
+  rw [show -(π / 2) + π = π / 2 by ring, zero_add] at heq
+  rw [heq, integral_sin_pow_even, prod_odd_div_even_eq_choose]
   ring
 
 /-- **Catalan moments of the Wigner semicircle distribution**
@@ -301,23 +246,19 @@ theorem integral_pow_even_mul_wignerSemicircleDensity (k : ℕ) :
     rw [← intervalIntegral.integral_sub (Continuous.intervalIntegrable (by fun_prop) _ _)
       (Continuous.intervalIntegrable (by fun_prop) _ _)]
     refine intervalIntegral.integral_congr fun θ _ => ?_
-    have hcos : cos θ ^ 2 = 1 - sin θ ^ 2 := by linarith [sin_sq_add_cos_sq θ]
-    rw [hcos, show 2 * (k + 1) = 2 * k + 2 by ring, pow_add]
+    rw [cos_sq', show 2 * (k + 1) = 2 * k + 2 by ring, pow_add]
     ring
   rw [hsplit, integral_sin_pow_even_symm k, integral_sin_pow_even_symm (k + 1)]
-  have hcat : (catalan k : ℝ) * ((k : ℝ) + 1) = ((2 * k).choose k : ℝ) := by
-    have hnat : catalan k * (k + 1) = (2 * k).choose k := by
-      rw [← Nat.centralBinom_eq_two_mul_choose, catalan_eq_centralBinom_div]
-      exact Nat.div_mul_cancel (Nat.succ_dvd_centralBinom k)
+  have hcat : ((k : ℝ) + 1) * (catalan k : ℝ) = ((2 * k).choose k : ℝ) := by
+    have hnat := succ_mul_catalan_eq_centralBinom k
+    rw [Nat.centralBinom_eq_two_mul_choose] at hnat
     exact_mod_cast hnat
   have hcb := centralBinom_succ_real k
   have hpow : (2 : ℝ) ^ (2 * k + 1) = 2 * 4 ^ k := by
-    rw [pow_succ, pow_mul]
+    rw [pow_succ', pow_mul]
     norm_num
-    ring
-  have hk1 : ((k : ℝ) + 1) ≠ 0 := by positivity
   rw [hpow, pow_succ (4 : ℝ) k]
-  apply mul_right_cancel₀ hk1
+  apply mul_right_cancel₀ (by positivity : ((k : ℝ) + 1) ≠ 0)
   field_simp [pi_ne_zero]
   nlinarith
 
@@ -335,13 +276,10 @@ theorem integral_pow_even_mul_wignerSemicircleDensity (k : ℕ) :
 
 private theorem integrable_semicircleStieltjes {z : ℂ} (hz : 0 < z.im) :
     Integrable (fun x : ℝ => ((x : ℂ) - z)⁻¹ * (wignerSemicircleDensity x : ℂ)) := by
-  have hcont : Continuous (fun x : ℝ => ((x : ℂ) - z)⁻¹ * (wignerSemicircleDensity x : ℂ)) :=
-    (Continuous.inv₀ (by fun_prop) (Complex.ofReal_sub_ne_zero_of_im_pos hz)).mul
-      (Complex.continuous_ofReal.comp continuous_wignerSemicircleDensity)
-  refine (integrable_wignerSemicircleDensity.const_mul z.im⁻¹).mono' hcont.aestronglyMeasurable
+  refine (integrable_wignerSemicircleDensity.const_mul z.im⁻¹).mono'
+    (by fun_prop (disch := exact fun _ => Complex.ofReal_sub_ne_zero_of_im_pos hz _))
     (Filter.Eventually.of_forall fun x => ?_)
-  rw [norm_mul, Complex.norm_real,
-    Real.norm_of_nonneg (wignerSemicircleDensity_nonneg x)]
+  rw [norm_mul, Complex.norm_real, Real.norm_of_nonneg (wignerSemicircleDensity_nonneg x)]
   exact mul_le_mul_of_nonneg_right (Complex.norm_inv_ofReal_sub_le hz)
     (wignerSemicircleDensity_nonneg x)
 
@@ -360,14 +298,10 @@ theorem semicircleStieltjes_im_pos {z : ℂ} (hz : 0 < z.im) :
       (fun x : ℝ => (z.im / ((x - z.re) ^ 2 + z.im ^ 2)) * wignerSemicircleDensity x) :=
     (Complex.imCLM.integrable_comp (integrable_semicircleStieltjes hz)).congr
       (Filter.Eventually.of_forall hpt)
-  have hf_cont : Continuous
-      (fun x : ℝ => (z.im / ((x - z.re) ^ 2 + z.im ^ 2)) * wignerSemicircleDensity x) :=
-    (continuous_const.div (by fun_prop) (fun x => by positivity)).mul
-      continuous_wignerSemicircleDensity
-  refine integral_pos_of_integrable_nonneg_ne_zero hf_cont hf_int
-    (fun x => mul_nonneg (div_nonneg hz.le (by positivity)) (wignerSemicircleDensity_nonneg x))
-    (ne_of_gt (mul_pos (div_pos hz (by positivity))
-      (wignerSemicircleDensity_pos (x := 0) (by norm_num))))
+  refine integral_pos_of_integrable_nonneg_ne_zero
+    (by fun_prop (disch := exact fun _ => by positivity)) hf_int
+    (fun x => mul_nonneg (by positivity) (wignerSemicircleDensity_nonneg x))
+    (ne_of_gt (mul_pos (by positivity) (wignerSemicircleDensity_pos (x := 0) (by norm_num))))
 
 /-- Upper-half-plane norm bound `‖semicircleStieltjes z‖ ≤ (Im z)⁻¹`. -/
 theorem norm_semicircleStieltjes_le {z : ℂ} (hz : 0 < z.im) :
@@ -389,38 +323,27 @@ private theorem exists_quadratic_root_norm_lt_one {z : ℂ} (hz : 0 < z.im) :
   obtain ⟨d, hd⟩ := IsAlgClosed.exists_pow_nat_eq (z ^ 2 - 4) (by norm_num : 0 < 2)
   let w₁ : ℂ := (-z + d) / 2
   let w₂ : ℂ := (-z - d) / 2
+  have hsum : w₁ + w₂ = -z := by
+    dsimp only [w₁, w₂]
+    ring
   have hprod : w₁ * w₂ = 1 := by
     dsimp only [w₁, w₂]
     field_simp
     linear_combination -hd
-  have hroot₁ : w₁ ^ 2 + z * w₁ + 1 = 0 := by
-    dsimp only [w₁]
-    field_simp
-    linear_combination hd
-  have hroot₂ : w₂ ^ 2 + z * w₂ + 1 = 0 := by
-    dsimp only [w₂]
-    field_simp
-    linear_combination hd
-  have hne₁ : w₁ ≠ 0 := left_ne_zero_of_mul_eq_one hprod
-  have hne₂ : w₂ ≠ 0 := right_ne_zero_of_mul_eq_one hprod
+  have hroot₁ : w₁ ^ 2 + z * w₁ + 1 = 0 := by linear_combination w₁ * hsum - hprod
+  have hroot₂ : w₂ ^ 2 + z * w₂ + 1 = 0 := by linear_combination w₂ * hsum - hprod
   have hnot_unit : ‖w₁‖ ≠ 1 := by
     intro h1
-    have hinv : w₁⁻¹ = starRingEnd ℂ w₁ := by
-      apply mul_left_cancel₀ hne₁
-      rw [mul_inv_cancel₀ hne₁, Complex.mul_conj, Complex.normSq_eq_norm_sq, h1, one_pow,
-        Complex.ofReal_one]
-    have hz_eq : z = -(w₁ + w₁⁻¹) := by
-      have hsum : w₁ + z + w₁⁻¹ = 0 := by
-        field_simp [hne₁]
-        linear_combination hroot₁
-      linear_combination hsum
-    have him := congrArg Complex.im hz_eq
+    have hinv : w₂ = starRingEnd ℂ w₁ := by
+      rw [eq_inv_of_mul_eq_one_right hprod, Complex.inv_def, Complex.normSq_eq_norm_sq, h1]
+      simp
+    have him := congrArg Complex.im (by linear_combination -hsum : z = -(w₁ + w₂))
     rw [hinv] at him
     simp at him
     linarith
   rcases lt_or_gt_of_ne hnot_unit with hlt | hgt
-  · exact ⟨w₁, hroot₁, hlt, hne₁⟩
-  · refine ⟨w₂, hroot₂, ?_, hne₂⟩
+  · exact ⟨w₁, hroot₁, hlt, left_ne_zero_of_mul_eq_one hprod⟩
+  · refine ⟨w₂, hroot₂, ?_, right_ne_zero_of_mul_eq_one hprod⟩
     have hnm : ‖w₁‖ * ‖w₂‖ = 1 := by rw [← norm_mul, hprod, norm_one]
     rw [eq_inv_of_mul_eq_one_right hnm]
     exact inv_lt_one_of_one_lt₀ hgt
@@ -428,11 +351,10 @@ private theorem exists_quadratic_root_norm_lt_one {z : ℂ} (hz : 0 < z.im) :
 private theorem one_add_mul_exp_ne_zero {w : ℂ} (hw : ‖w‖ < 1) (θ : ℝ) :
     1 + w * Complex.exp ((θ : ℂ) * Complex.I) ≠ 0 := by
   intro h
-  have hnorm : ‖w * Complex.exp ((θ : ℂ) * Complex.I)‖ = ‖w‖ := by
-    rw [norm_mul, Complex.norm_exp_ofReal_mul_I, mul_one]
   have h1 : ‖w * Complex.exp ((θ : ℂ) * Complex.I)‖ = 1 := by
     rw [show w * Complex.exp ((θ : ℂ) * Complex.I) = -1 by linear_combination h, norm_neg,
       norm_one]
+  rw [norm_mul, Complex.norm_exp_ofReal_mul_I, mul_one] at h1
   linarith
 
 private theorem one_add_mul_exp_neg_ne_zero {w : ℂ} (hw : ‖w‖ < 1) (θ : ℝ) :
@@ -445,56 +367,30 @@ private theorem exp_mul_I_mul_exp_neg (θ : ℝ) :
 
 private theorem integral_exp_mul_I_pow_succ (w : ℂ) (k : ℕ) :
     (∫ θ in (-π)..π, (w * Complex.exp ((θ : ℂ) * Complex.I)) ^ (k + 1)) = 0 := by
-  simp_rw [mul_pow, intervalIntegral.integral_const_mul, ← Complex.exp_natCast_mul]
-  have hanti : ∀ θ : ℝ, HasDerivAt
-      (fun t : ℝ => Complex.exp (((k + 1 : ℕ) : ℂ) * ((t : ℂ) * Complex.I)) /
-        (((k + 1 : ℕ) : ℂ) * Complex.I))
-      (Complex.exp (((k + 1 : ℕ) : ℂ) * ((θ : ℂ) * Complex.I))) θ := fun θ => by
-    have hc : ((k + 1 : ℕ) : ℂ) * Complex.I ≠ 0 :=
-      mul_ne_zero (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero k)) Complex.I_ne_zero
-    have h1 : HasDerivAt (fun t : ℝ => ((k + 1 : ℕ) : ℂ) * ((t : ℂ) * Complex.I))
-        (((k + 1 : ℕ) : ℂ) * Complex.I) θ := by
-      simpa [mul_assoc] using
-        ((Complex.ofRealCLM.hasDerivAt (x := θ)).mul_const Complex.I).const_mul
-          ((k + 1 : ℕ) : ℂ)
-    convert (h1.cexp).div_const (((k + 1 : ℕ) : ℂ) * Complex.I) using 1
-    field_simp [hc]
-  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (fun θ _ => hanti θ)
-    (Continuous.intervalIntegrable (by fun_prop) _ _)]
-  have hper : Complex.exp (((k + 1 : ℕ) : ℂ) * ((π : ℂ) * Complex.I)) =
-      Complex.exp (((k + 1 : ℕ) : ℂ) * (((-π : ℝ) : ℂ) * Complex.I)) := by
+  simp_rw [mul_pow, intervalIntegral.integral_const_mul, ← Complex.exp_natCast_mul,
+    show ∀ θ : ℝ, ((k + 1 : ℕ) : ℂ) * ((θ : ℂ) * Complex.I) =
+      (((k + 1 : ℕ) : ℂ) * Complex.I) * (θ : ℂ) from fun _ => by ring]
+  rw [integral_exp_mul_complex
+    (mul_ne_zero (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero k)) Complex.I_ne_zero)]
+  have hper : Complex.exp ((((k + 1 : ℕ) : ℂ) * Complex.I) * (π : ℂ)) =
+      Complex.exp ((((k + 1 : ℕ) : ℂ) * Complex.I) * ((-π : ℝ) : ℂ)) := by
     rw [Complex.exp_eq_exp_iff_exists_int]
     refine ⟨(k + 1 : ℕ), ?_⟩
     push_cast
     ring
-  rw [hper, sub_self, mul_zero]
+  rw [hper, sub_self, zero_div, mul_zero]
 
 private theorem integral_geom_sum_exp (w : ℂ) (K : ℕ) :
     (∫ θ in (-π)..π, ∑ j ∈ Finset.range (K + 1), (-w * Complex.exp ((θ : ℂ) * Complex.I)) ^ j) =
       2 * (π : ℂ) := by
-  have hsum_int : ∀ s : Finset ℕ,
-      (∫ θ in (-π)..π, ∑ j ∈ s, (-w * Complex.exp ((θ : ℂ) * Complex.I)) ^ j) =
-        ∑ j ∈ s, ∫ θ in (-π)..π, (-w * Complex.exp ((θ : ℂ) * Complex.I)) ^ j := fun s => by
-    classical
-    induction s using Finset.induction_on with
-    | empty => simp
-    | insert a s ha ih =>
-      simp_rw [Finset.sum_insert ha]
-      rw [intervalIntegral.integral_add (Continuous.intervalIntegrable (by fun_prop) _ _)
-        (Continuous.intervalIntegrable (by fun_prop) _ _), ih]
-  rw [hsum_int, Finset.sum_range_succ']
+  rw [intervalIntegral.integral_finsetSum
+      fun _ _ => Continuous.intervalIntegrable (by fun_prop) _ _,
+    Finset.sum_range_succ']
   have htail : ∑ k ∈ Finset.range K,
       (∫ θ in (-π)..π, (-w * Complex.exp ((θ : ℂ) * Complex.I)) ^ (k + 1)) = 0 :=
-    Finset.sum_eq_zero fun k _ => by
-      have heq : (fun θ : ℝ => (-w * Complex.exp ((θ : ℂ) * Complex.I)) ^ (k + 1)) =
-          fun θ : ℝ =>
-            (-1 : ℂ) ^ (k + 1) * (w * Complex.exp ((θ : ℂ) * Complex.I)) ^ (k + 1) := by
-        ext θ
-        rw [show -w * Complex.exp ((θ : ℂ) * Complex.I) =
-          (-1 : ℂ) * (w * Complex.exp ((θ : ℂ) * Complex.I)) by ring, mul_pow]
-      rw [heq, intervalIntegral.integral_const_mul, integral_exp_mul_I_pow_succ, mul_zero]
-  simp only [htail, zero_add, pow_zero, intervalIntegral.integral_const]
-  simp only [sub_neg_eq_add, Complex.real_smul, mul_one, Complex.ofReal_add]
+    Finset.sum_eq_zero fun k _ => integral_exp_mul_I_pow_succ (-w) k
+  simp only [htail, zero_add, pow_zero, intervalIntegral.integral_const, sub_neg_eq_add,
+    Complex.real_smul, mul_one, Complex.ofReal_add]
   ring
 
 /-- Mean-value integral `∫_{-π}^π (1 + w e^{iθ})⁻¹ dθ = 2π` for `‖w‖ < 1`, proved via uniform
@@ -503,18 +399,18 @@ private theorem integral_inv_one_add_mul_exp {w : ℂ} (hw : ‖w‖ < 1) :
     (∫ θ in (-π)..π, (1 + w * Complex.exp ((θ : ℂ) * Complex.I))⁻¹) = 2 * (π : ℂ) := by
   have hgap : 0 < 1 - ‖w‖ := sub_pos.mpr hw
   refine eq_of_forall_dist_le fun ε hε => ?_
-  obtain ⟨K, hK⟩ : ∃ K : ℕ, 2 * π * (‖w‖ ^ (K + 1) / (1 - ‖w‖)) ≤ ε := by
-    obtain ⟨K, hK⟩ := ((Filter.tendsto_add_atTop_nat 1).eventually
-      (Real.eventually_mul_pow_lt (2 * π / (1 - ‖w‖)) ‖w‖ (by rw [abs_norm]; exact hw) hε)).exists
-    exact ⟨K, by linarith [show 2 * π * (‖w‖ ^ (K + 1) / (1 - ‖w‖)) =
-      2 * π / (1 - ‖w‖) * ‖w‖ ^ (K + 1) by ring]⟩
-  have hiA : IntervalIntegrable (fun θ : ℝ => (1 + w * Complex.exp ((θ : ℂ) * Complex.I))⁻¹)
-      volume (-π) π :=
-    Continuous.intervalIntegrable (Continuous.inv₀ (by fun_prop) (one_add_mul_exp_ne_zero hw)) _ _
-  have hiB : IntervalIntegrable
-      (fun θ : ℝ => ∑ j ∈ Finset.range (K + 1), (-w * Complex.exp ((θ : ℂ) * Complex.I)) ^ j)
-      volume (-π) π := Continuous.intervalIntegrable (by fun_prop) _ _
-  rw [dist_eq_norm, ← integral_geom_sum_exp w K, ← intervalIntegral.integral_sub hiA hiB]
+  obtain ⟨K, hK⟩ := ((tendsto_pow_atTop_nhds_zero_of_lt_one (norm_nonneg w) hw).eventually
+    (gt_mem_nhds (show 0 < ε * (1 - ‖w‖) / (2 * π) by positivity))).exists
+  have hK' : 2 * π * (‖w‖ ^ (K + 1) / (1 - ‖w‖)) ≤ ε := by
+    have hpow : ‖w‖ ^ (K + 1) ≤ ‖w‖ ^ K :=
+      pow_le_pow_of_le_one (norm_nonneg w) hw.le (Nat.le_succ K)
+    rw [lt_div_iff₀ (by positivity), mul_comm] at hK
+    rw [mul_div_assoc', div_le_iff₀ hgap]
+    nlinarith [pi_pos]
+  rw [dist_eq_norm, ← integral_geom_sum_exp w K, ← intervalIntegral.integral_sub
+    (Continuous.intervalIntegrable
+      (by fun_prop (disch := exact fun _ => one_add_mul_exp_ne_zero hw _)) _ _)
+    (Continuous.intervalIntegrable (by fun_prop) _ _)]
   calc ‖∫ θ in (-π)..π, ((1 + w * Complex.exp ((θ : ℂ) * Complex.I))⁻¹ -
           ∑ j ∈ Finset.range (K + 1), (-w * Complex.exp ((θ : ℂ) * Complex.I)) ^ j)‖
       ≤ (‖w‖ ^ (K + 1) / (1 - ‖w‖)) * |π - (-π)| := by
@@ -534,10 +430,10 @@ private theorem integral_inv_one_add_mul_exp {w : ℂ} (hw : ‖w‖ < 1) :
           rw [norm_one, hun] at htri
           linarith
         rw [hrem, norm_div, norm_pow, hun]
-        exact div_le_div_of_nonneg_left (pow_nonneg (norm_nonneg w) _) hgap hden
+        gcongr
     _ = 2 * π * (‖w‖ ^ (K + 1) / (1 - ‖w‖)) := by
         rw [show π - (-π) = 2 * π by ring, abs_of_pos (by positivity), mul_comm]
-    _ ≤ ε := hK
+    _ ≤ ε := hK'
 
 /-- Half-period Poisson integral `∫_0^π (1 - w²) / ((1 + w e^{iθ})(1 + w e^{-iθ})) dθ = π`. -/
 private theorem integral_poisson_half {w : ℂ} (hw : ‖w‖ < 1) :
@@ -554,23 +450,19 @@ private theorem integral_poisson_half {w : ℂ} (hw : ‖w‖ < 1) :
     field_simp [h1, h2]
     linear_combination w ^ 2 * exp_mul_I_mul_exp_neg θ
   simp_rw [hpt]
-  have hint1 : IntervalIntegrable
-      (fun θ : ℝ => (1 + w * Complex.exp ((θ : ℂ) * Complex.I))⁻¹) volume 0 π :=
-    Continuous.intervalIntegrable (Continuous.inv₀ (by fun_prop) (one_add_mul_exp_ne_zero hw)) _ _
-  have hint2 : IntervalIntegrable
-      (fun θ : ℝ => (1 + w * Complex.exp (-((θ : ℂ) * Complex.I)))⁻¹) volume 0 π :=
-    Continuous.intervalIntegrable
-      (Continuous.inv₀ (by fun_prop) (one_add_mul_exp_neg_ne_zero hw)) _ _
-  have hint_neg : IntervalIntegrable
-      (fun θ : ℝ => (1 + w * Complex.exp ((θ : ℂ) * Complex.I))⁻¹) volume (-π) 0 :=
-    Continuous.intervalIntegrable (Continuous.inv₀ (by fun_prop) (one_add_mul_exp_ne_zero hw)) _ _
-  rw [intervalIntegral.integral_sub (hint1.add hint2) intervalIntegrable_const,
-    intervalIntegral.integral_add hint1 hint2]
+  have hc1 : Continuous (fun θ : ℝ => (1 + w * Complex.exp ((θ : ℂ) * Complex.I))⁻¹) := by
+    fun_prop (disch := exact fun _ => one_add_mul_exp_ne_zero hw _)
+  have hc2 : Continuous (fun θ : ℝ => (1 + w * Complex.exp (-((θ : ℂ) * Complex.I)))⁻¹) := by
+    fun_prop (disch := exact fun _ => one_add_mul_exp_neg_ne_zero hw _)
+  rw [intervalIntegral.integral_sub ((hc1.intervalIntegrable 0 π).add (hc2.intervalIntegrable 0 π))
+      intervalIntegrable_const,
+    intervalIntegral.integral_add (hc1.intervalIntegrable 0 π) (hc2.intervalIntegrable 0 π)]
   have hcomp : (∫ θ in (0 : ℝ)..π, (1 + w * Complex.exp (-((θ : ℂ) * Complex.I)))⁻¹) =
       ∫ θ in (-π)..(0 : ℝ), (1 + w * Complex.exp ((θ : ℂ) * Complex.I))⁻¹ := by
     simpa [neg_zero, neg_mul] using intervalIntegral.integral_comp_neg
       (fun θ : ℝ => (1 + w * Complex.exp ((θ : ℂ) * Complex.I))⁻¹) (a := 0) (b := π)
-  rw [hcomp, add_comm, intervalIntegral.integral_add_adjacent_intervals hint_neg hint1,
+  rw [hcomp, add_comm, intervalIntegral.integral_add_adjacent_intervals
+      (hc1.intervalIntegrable (-π) 0) (hc1.intervalIntegrable 0 π),
     integral_inv_one_add_mul_exp hw, intervalIntegral.integral_const]
   simp only [sub_zero, Complex.real_smul, mul_one]
   ring
@@ -622,48 +514,37 @@ private theorem semicircleStieltjes_eq_trig_integral {z : ℂ} (hz : 0 < z.im) :
 
 /-- Joukowsky partial-fraction decomposition of the trigonometric semicircle Stieltjes integrand
 when `z = -(w + w⁻¹)` with `‖w‖ < 1`, `w ≠ 0`. -/
-private theorem joukowsky_partial_fraction {z w : ℂ} (hz : 0 < z.im) (hw : ‖w‖ < 1) (hw0 : w ≠ 0)
+private theorem joukowsky_partial_fraction {z w : ℂ} (hw : ‖w‖ < 1) (hw0 : w ≠ 0)
     (hz_eq : z = -(w + w⁻¹)) (θ : ℝ) :
     (2 / (π : ℂ)) * ((sin θ : ℂ) ^ 2 / (2 * (cos θ : ℂ) - z)) =
       ((w - w⁻¹) / (2 * (π : ℂ))) *
         ((1 - w ^ 2) / ((1 + w * Complex.exp ((θ : ℂ) * Complex.I)) *
           (1 + w * Complex.exp (-((θ : ℂ) * Complex.I))))) -
       ((1 / (π : ℂ)) * (cos θ : ℂ) - (w + w⁻¹) / (2 * (π : ℂ))) := by
-  have hden : 2 * (cos θ : ℂ) - z ≠ 0 := by
-    simpa using Complex.ofReal_sub_ne_zero_of_im_pos hz (2 * cos θ)
-  have h1 := one_add_mul_exp_ne_zero hw θ
-  have h2 := one_add_mul_exp_neg_ne_zero hw θ
+  set e₁ := Complex.exp ((θ : ℂ) * Complex.I)
+  set e₂ := Complex.exp (-((θ : ℂ) * Complex.I))
+  have he : e₁ * e₂ = 1 := exp_mul_I_mul_exp_neg θ
+  have he2 : e₂ = e₁⁻¹ := eq_inv_of_mul_eq_one_right he
+  have he1 : e₁ ≠ 0 := Complex.exp_ne_zero _
+  have h1 : 1 + w * e₁ ≠ 0 := one_add_mul_exp_ne_zero hw θ
+  have h2 : 1 + w * e₁⁻¹ ≠ 0 := he2 ▸ one_add_mul_exp_neg_ne_zero hw θ
   have hpi : (π : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr pi_ne_zero
-  have hcos : 2 * (cos θ : ℂ) =
-      Complex.exp ((θ : ℂ) * Complex.I) + Complex.exp (-((θ : ℂ) * Complex.I)) := by
-    rw [Complex.ofReal_cos, Complex.cos, neg_mul]
-    ring
-  have hsin2 : (sin θ : ℂ) ^ 2 = 1 - (cos θ : ℂ) ^ 2 := by
+  have hcos : (cos θ : ℂ) = (e₁ + e₁⁻¹) / 2 := by
+    rw [← he2, Complex.ofReal_cos, Complex.cos, neg_mul]
+  have hsin2 : (sin θ : ℂ) ^ 2 = 1 - ((e₁ + e₁⁻¹) / 2) ^ 2 := by
     have hsc : (sin θ : ℂ) ^ 2 + (cos θ : ℂ) ^ 2 = 1 := by exact_mod_cast sin_sq_add_cos_sq θ
+    rw [← hcos]
     linear_combination hsc
-  have hfac : 2 * (cos θ : ℂ) - z =
-      w⁻¹ * ((1 + w * Complex.exp ((θ : ℂ) * Complex.I)) *
-        (1 + w * Complex.exp (-((θ : ℂ) * Complex.I)))) := by
+  have hdiv : 1 + w * e₁⁻¹ = (e₁ + w) / e₁ := by field_simp [he1]
+  have h1' : 1 + e₁ * w ≠ 0 := by simpa only [mul_comm] using h1
+  have h2' : e₁ + w ≠ 0 := fun h => h2 (by rw [hdiv, h, zero_div])
+  have hfac : 2 * (cos θ : ℂ) - z = w⁻¹ * ((1 + w * e₁) * ((e₁ + w) / e₁)) := by
     rw [hz_eq, hcos]
-    field_simp [hw0]
-    linear_combination -w ^ 2 * exp_mul_I_mul_exp_neg θ
-  have hnum : 4 * (sin θ : ℂ) ^ 2 =
-      -(w - w⁻¹) ^ 2 - (2 * (cos θ : ℂ) - z) * (2 * (cos θ : ℂ) + z) := by
-    rw [hsin2, hz_eq]
-    field_simp [hw0]
+    field_simp [hw0, he1]
     ring
-  calc (2 / (π : ℂ)) * ((sin θ : ℂ) ^ 2 / (2 * (cos θ : ℂ) - z))
-      = -(w - w⁻¹) ^ 2 / (2 * (π : ℂ) * (2 * (cos θ : ℂ) - z)) -
-          (2 * (cos θ : ℂ) + z) / (2 * (π : ℂ)) := by
-        rw [show (2 / (π : ℂ)) * ((sin θ : ℂ) ^ 2 / (2 * (cos θ : ℂ) - z)) =
-          (4 * (sin θ : ℂ) ^ 2) / (2 * (π : ℂ) * (2 * (cos θ : ℂ) - z)) by
-            field_simp [hpi, hden]
-            ring, hnum]
-        field_simp [hpi, hden]
-    _ = _ := by
-        rw [hfac, hz_eq]
-        field_simp [hw0, h1, h2, hpi]
-        ring
+  rw [hfac, hsin2, hcos, he2, hdiv]
+  field_simp [hw0, he1, h1, h1', h2', hpi]
+  ring
 
 /-- **Semicircle Stieltjes quadratic equation**
 [Anderson, Guionnet, and Zeitouni, Section 2.4][AndersonGuionnetZeitouni2010],
@@ -679,18 +560,13 @@ theorem semicircleStieltjes_quadratic {z : ℂ} (hz : 0 < z.im) :
     linear_combination hsum
   suffices semicircleStieltjes z = w from this ▸ hw_root
   rw [semicircleStieltjes_eq_trig_integral hz]
-  simp_rw [joukowsky_partial_fraction hz hw hw0 hz_eq]
-  have hint1 : IntervalIntegrable (fun θ : ℝ =>
-      ((w - w⁻¹) / (2 * (π : ℂ))) *
-        ((1 - w ^ 2) / ((1 + w * Complex.exp ((θ : ℂ) * Complex.I)) *
-          (1 + w * Complex.exp (-((θ : ℂ) * Complex.I)))))) volume 0 π :=
-    Continuous.intervalIntegrable (continuous_const.mul (continuous_const.div (by fun_prop)
-      fun θ => mul_ne_zero (one_add_mul_exp_ne_zero hw θ) (one_add_mul_exp_neg_ne_zero hw θ))) _ _
-  have hint2 : IntervalIntegrable
-      (fun θ : ℝ => (1 / (π : ℂ)) * (cos θ : ℂ) - (w + w⁻¹) / (2 * (π : ℂ))) volume 0 π :=
-    Continuous.intervalIntegrable (by fun_prop) _ _
-  rw [intervalIntegral.integral_sub hint1 hint2, intervalIntegral.integral_const_mul,
-    integral_poisson_half hw,
+  simp_rw [joukowsky_partial_fraction hw hw0 hz_eq]
+  have hne (θ : ℝ) :=
+    mul_ne_zero (one_add_mul_exp_ne_zero hw θ) (one_add_mul_exp_neg_ne_zero hw θ)
+  rw [intervalIntegral.integral_sub
+      (Continuous.intervalIntegrable (by fun_prop (disch := exact hne)) _ _)
+      (Continuous.intervalIntegrable (by fun_prop) _ _),
+    intervalIntegral.integral_const_mul, integral_poisson_half hw,
     intervalIntegral.integral_sub (Continuous.intervalIntegrable (by fun_prop) _ _)
       intervalIntegrable_const,
     intervalIntegral.integral_const_mul]
@@ -731,15 +607,11 @@ theorem semicircleCDF_mono : Monotone semicircleCDF := fun _ _ hxy =>
     (Filter.Eventually.of_forall fun _ ht => le_trans ht hxy)
 
 /-- `semicircleCDF` vanishes on `(-∞, -2]`. -/
-theorem semicircleCDF_eq_zero_of_le {x : ℝ} (hx : x ≤ -2) : semicircleCDF x = 0 := by
-  unfold semicircleCDF
-  have hae : ∀ᵐ t ∂volume.restrict (Iic x), wignerSemicircleDensity t = 0 := by
-    rw [ae_restrict_iff' measurableSet_Iic]
-    refine Filter.Eventually.of_forall fun t (ht : t ≤ x) => ?_
-    exact wignerSemicircleDensity_eq_zero (by
-      rw [abs_of_nonpos (by linarith)]
-      linarith)
-  rw [integral_congr_ae hae, integral_zero]
+theorem semicircleCDF_eq_zero_of_le {x : ℝ} (hx : x ≤ -2) : semicircleCDF x = 0 :=
+  setIntegral_eq_zero_of_forall_eq_zero fun t ht =>
+    wignerSemicircleDensity_eq_zero (by
+      rw [abs_of_nonpos (by linarith [mem_Iic.mp ht])]
+      linarith [mem_Iic.mp ht])
 
 /-- `semicircleCDF` equals `1` on `[2, ∞)`. -/
 theorem semicircleCDF_eq_one_of_ge {x : ℝ} (hx : 2 ≤ x) : semicircleCDF x = 1 := by
@@ -799,14 +671,10 @@ theorem abs_semicircleCDF_sub_le (x y : ℝ) :
     _ = π⁻¹ * (x - y) := by simp [Real.volume_real_Ioc_of_le hle, mul_comm]
 
 /-- `semicircleCDF` is continuous on `ℝ`. -/
-theorem continuous_semicircleCDF : Continuous semicircleCDF := by
-  rw [Metric.continuous_iff]
-  intro x ε hε
-  refine ⟨π * ε, mul_pos pi_pos hε, fun y hy => ?_⟩
-  rw [Real.dist_eq] at hy ⊢
-  calc |semicircleCDF y - semicircleCDF x| ≤ π⁻¹ * |y - x| := abs_semicircleCDF_sub_le y x
-    _ < π⁻¹ * (π * ε) := mul_lt_mul_of_pos_left hy (inv_pos.mpr pi_pos)
-    _ = ε := by field_simp
+theorem continuous_semicircleCDF : Continuous semicircleCDF :=
+  (LipschitzWith.of_dist_le_mul (K := ⟨π⁻¹, by positivity⟩) fun x y => by
+    rw [Real.dist_eq, Real.dist_eq]
+    exact abs_semicircleCDF_sub_le x y).continuous
 
 /-- `semicircleCDF` is strictly increasing on the support `[-2, 2]`. -/
 theorem strictMonoOn_semicircleCDF : StrictMonoOn semicircleCDF (Icc (-2) 2) := by
@@ -821,12 +689,10 @@ theorem strictMonoOn_semicircleCDF : StrictMonoOn semicircleCDF (Icc (-2) 2) := 
 `√(κ * (4 - κ)) / (2π) ≤ wignerSemicircleDensity x`. -/
 theorem wignerSemicircleDensity_bulk_lower_bound {κ x : ℝ} (hκ : 0 ≤ κ) (hx : |x| ≤ 2 - κ) :
     √(κ * (4 - κ)) / (2 * π) ≤ wignerSemicircleDensity x := by
-  have hx2 : |x| ≤ 2 := by linarith
-  simp only [wignerSemicircleDensity, hx2, ↓reduceIte]
-  refine div_le_div_of_nonneg_right (sqrt_le_sqrt ?_) (by positivity)
-  have hsq : |x| ^ 2 ≤ (2 - κ) ^ 2 :=
-    pow_le_pow_left₀ (abs_nonneg x) hx 2
-  nlinarith [sq_abs x]
+  have _ := hκ
+  rw [wignerSemicircleDensity_eq_div]
+  gcongr
+  nlinarith [pow_le_pow_left₀ (abs_nonneg x) hx 2, sq_abs x]
 
 /-- Quantitative linear growth of `semicircleCDF` across a bulk interval `[a, b] ⊆ [-2 + κ, 2 - κ]`
 (`0 ≤ κ`). -/

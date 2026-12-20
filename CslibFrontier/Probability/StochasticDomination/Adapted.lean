@@ -11,13 +11,9 @@ public import CslibFrontier.Probability.Azuma
 public import CslibFrontier.Probability.StochasticDomination.PoissonBinomial
 public import Mathlib.Probability.Kernel.IonescuTulcea.Traj
 public import Mathlib.Probability.Process.Filtration
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.RealExpect
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.MeasureTheory.Function.ConditionalExpectation.PullOut
-import Mathlib.MeasureTheory.Function.ConditionalExpectation.Real
-import Mathlib.Probability.Process.Adapted
 
 /-!
 # Stochastic domination for adapted Bernoulli event counts
@@ -85,11 +81,9 @@ theorem adaptedCount_succ {Ω : Type*} (A : ℕ → Set Ω) (n : ℕ) (ω : Ω) 
   simp [adaptedCount, Finset.sum_range_succ]
 
 theorem adaptedCount_le {Ω : Type*} (A : ℕ → Set Ω) (n : ℕ) (ω : Ω) :
-    adaptedCount A n ω ≤ n := by
-  calc adaptedCount A n ω
-      ≤ ∑ _ ∈ Finset.range n, 1 :=
-        Finset.sum_le_sum fun t _ => by by_cases h : ω ∈ A t <;> simp [h]
-    _ = n := by simp
+    adaptedCount A n ω ≤ n :=
+  (Finset.sum_le_sum (g := fun _ => 1) fun t _ => by
+    by_cases h : ω ∈ A t <;> simp [h]).trans_eq (by simp)
 
 theorem adaptedCount_mono {Ω : Type*} (A : ℕ → Set Ω) (ω : Ω) :
     Monotone fun n => adaptedCount A n ω :=
@@ -98,14 +92,9 @@ theorem adaptedCount_mono {Ω : Type*} (A : ℕ → Set Ω) (ω : Ω) :
 theorem measurable_adaptedCount {Ω : Type*} [m : MeasurableSpace Ω]
     (ℱ : Filtration ℕ m) {A : ℕ → Set Ω} (hA : ∀ t, MeasurableSet[ℱ (t + 1)] (A t))
     (n : ℕ) :
-    Measurable[ℱ n] (adaptedCount A n) := by
-  induction n with
-  | zero => simpa only [show adaptedCount A 0 = fun _ => 0 from funext (adaptedCount_zero A)]
-      using measurable_const
-  | succ n ih =>
-    rw [show adaptedCount A (n + 1) = fun ω => adaptedCount A n ω + (A n).indicator (fun _ => 1) ω
-      from funext (adaptedCount_succ A n)]
-    exact (ih.mono (ℱ.mono n.le_succ) le_rfl).add (measurable_const.indicator (hA n))
+    Measurable[ℱ n] (adaptedCount A n) :=
+  Finset.measurable_sum (Finset.range n) fun t ht =>
+    (measurable_const.indicator (hA t)).mono (ℱ.mono (Finset.mem_range.mp ht)) le_rfl
 
 theorem adapted_adaptedCount {Ω : Type*} [m : MeasurableSpace Ω]
     (ℱ : Filtration ℕ m) {A : ℕ → Set Ω} (hA : ∀ t, MeasurableSet[ℱ (t + 1)] (A t)) :
@@ -114,228 +103,67 @@ theorem adapted_adaptedCount {Ω : Type*} [m : MeasurableSpace Ω]
 
 end AdaptedCount
 
-section BackwardInduction
-
-private noncomputable def pbValue (ps : List I) (f : ℕ → ℝ) (k m : ℕ) : ℝ :=
-  ∑ j ∈ Finset.range ((ps.drop k).length + 1),
-    (PMF.poissonBinomial (ps.drop k) j).toReal * f (m + j)
-
-private theorem pbValue_mono {ps : List I} {f : ℕ → ℝ} (hf : Monotone f) (k : ℕ) :
-    Monotone (pbValue ps f k) := by
-  intro m₁ m₂ hm
-  refine Finset.sum_le_sum fun j _ => ?_
-  refine mul_le_mul_of_nonneg_left (hf (Nat.add_le_add_right hm j)) ENNReal.toReal_nonneg
-
-private theorem pbValue_length (ps : List I) (f : ℕ → ℝ) (m : ℕ) :
-    pbValue ps f ps.length m = f m := by
-  simp [pbValue]
-
-private theorem pbValue_zero (ps : List I) (f : ℕ → ℝ) :
-    pbValue ps f 0 0 =
-      ∑ j ∈ Finset.range (ps.length + 1), (PMF.poissonBinomial ps j).toReal * f j := by
-  simp [pbValue]
-
-private theorem pbValue_step (ps : List I) (f : ℕ → ℝ) {k : ℕ} (hk : k < ps.length)
-    (m : ℕ) :
-    pbValue ps f k m =
-      pbValue ps f (k + 1) m +
-        (ps[k] : ℝ) * (pbValue ps f (k + 1) (m + 1) - pbValue ps f (k + 1) m) := by
-  let qs := ps.drop (k + 1)
-  have hdrop : ps.drop k = ps[k] :: qs := List.drop_eq_getElem_cons hk
-  have hlen : (ps.drop k).length = qs.length + 1 := by rw [hdrop, List.length_cons]
-  have hpb0 : pbValue ps f (k + 1) m =
-      (PMF.poissonBinomial qs 0).toReal * f (m + 0) +
-        ∑ x ∈ Finset.range (qs.length + 1),
-          (PMF.poissonBinomial qs (x + 1)).toReal * f (m + (x + 1)) := by
-    have hpb2 : pbValue ps f (k + 1) m =
-        ∑ j ∈ Finset.range (qs.length + 2), (PMF.poissonBinomial qs j).toReal * f (m + j) := by
-      rw [Finset.sum_range_succ,
-        PMF.poissonBinomial_eq_zero_of_lt (ps := qs) (Nat.lt_succ_self _)]
-      simp [pbValue, qs]
-    rw [hpb2, Finset.sum_range_succ' (fun j => (PMF.poissonBinomial qs j).toReal * f (m + j)),
-      add_comm]
-  have hpb1 : pbValue ps f (k + 1) (m + 1) =
-      ∑ x ∈ Finset.range (qs.length + 1),
-        (PMF.poissonBinomial qs x).toReal * f (m + (x + 1)) := by
-    change (∑ x ∈ Finset.range (qs.length + 1),
-      (PMF.poissonBinomial qs x).toReal * f (m + 1 + x)) = _
-    exact Finset.sum_congr rfl fun x _ => by rw [Nat.add_assoc, Nat.add_comm 1 x]
-  rw [pbValue, hlen, Finset.sum_range_succ']
-  simp_rw [hdrop, PMF.poissonBinomial_cons_zero_toReal, PMF.poissonBinomial_cons_succ_toReal,
-    add_mul, mul_assoc, Finset.sum_add_distrib, ← Finset.mul_sum]
-  rw [hpb0, hpb1]
-  ring
-
-private theorem pbValue_abs_le {ps : List I} {f : ℕ → ℝ} {C : ℝ} (hC : ∀ j, |f j| ≤ C)
-    (k m : ℕ) :
-    |pbValue ps f k m| ≤ C := by
-  have hsum : ∑ j ∈ Finset.range ((ps.drop k).length + 1),
-      (PMF.poissonBinomial (ps.drop k) j).toReal = 1 := by
-    rw [← PMF.tsum_toReal (PMF.poissonBinomial (ps.drop k))]
-    exact (tsum_eq_sum fun j hj => by
-      simp [PMF.poissonBinomial_eq_zero_of_lt (by simpa using hj : (ps.drop k).length < j)]).symm
-  calc |pbValue ps f k m|
-      ≤ ∑ j ∈ Finset.range ((ps.drop k).length + 1),
-          (PMF.poissonBinomial (ps.drop k) j).toReal * C :=
-        (Finset.abs_sum_le_sum_abs _ _).trans <| Finset.sum_le_sum fun j _ => by
-          rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-          exact mul_le_mul_of_nonneg_left (hC (m + j)) ENNReal.toReal_nonneg
-    _ = C := by rw [← Finset.sum_mul, hsum, one_mul]
-
-end BackwardInduction
-
 section FiltrationComparison
 
-private theorem integrable_pbValue {Ω : Type*} [m : MeasurableSpace Ω] {P : Measure Ω}
-    [IsProbabilityMeasure P] (ℱ : Filtration ℕ m) {A : ℕ → Set Ω}
-    (hA : ∀ t, MeasurableSet[ℱ (t + 1)] (A t))
-    (ps : List I) {f : ℕ → ℝ} {C : ℝ} (hC : ∀ j, |f j| ≤ C) (k n : ℕ) :
-    Integrable (fun ω => pbValue ps f k (adaptedCount A n ω)) P := by
-  have hm : Measurable (fun ω => pbValue ps f k (adaptedCount A n ω)) :=
-    (measurable_from_top : Measurable (pbValue ps f k)).comp
-      ((measurable_adaptedCount ℱ hA n).mono (ℱ.le n) le_rfl)
-  exact Integrable.of_bound hm.aestronglyMeasurable C (ae_of_all _ fun ω => pbValue_abs_le hC k _)
-
-private theorem integral_pbValue_step_diff {Ω : Type*} [m : MeasurableSpace Ω] (P : Measure Ω)
-    [IsProbabilityMeasure P] (ℱ : Filtration ℕ m) {A : ℕ → Set Ω}
-    (hA : ∀ t, MeasurableSet[ℱ (t + 1)] (A t))
-    (ps : List I) {f : ℕ → ℝ} (hf : Monotone f) {C : ℝ} (hC : ∀ j, |f j| ≤ C)
-    {k : ℕ} (hk : k < ps.length) :
-    ∃ D : Ω → ℝ, (∀ ω, 0 ≤ D ω) ∧
-      Integrable (fun ω => D ω * (ps[k] : ℝ)) P ∧
-      Integrable (fun ω => D ω * P[(A k).indicator (fun _ => (1 : ℝ)) | ℱ k] ω) P ∧
-      ∃ base : ℝ,
-        ∫ ω, pbValue ps f k (adaptedCount A k ω) ∂P = base + ∫ ω, D ω * (ps[k] : ℝ) ∂P ∧
-        ∫ ω, pbValue ps f (k + 1) (adaptedCount A (k + 1) ω) ∂P =
-          base + ∫ ω, D ω * P[(A k).indicator (fun _ => (1 : ℝ)) | ℱ k] ω ∂P := by
-  have hC0 : 0 ≤ C := (abs_nonneg (f 0)).trans (hC 0)
-  let D : Ω → ℝ := fun ω =>
-    pbValue ps f (k + 1) (adaptedCount A k ω + 1) - pbValue ps f (k + 1) (adaptedCount A k ω)
-  let Iₖ : Ω → ℝ := (A k).indicator (fun _ => 1)
-  have hD_sm : StronglyMeasurable[ℱ k] D :=
-    ((measurable_from_top :
-        Measurable fun m => pbValue ps f (k + 1) (m + 1) - pbValue ps f (k + 1) m).comp
-      (measurable_adaptedCount ℱ hA k)).stronglyMeasurable
-  have hI_int : Integrable Iₖ P := (integrable_const (1 : ℝ)).indicator (ℱ.le (k + 1) _ (hA k))
-  have hD_bd (ω : Ω) : |D ω| ≤ 2 * C := (abs_sub _ _).trans <| by
-    linarith [pbValue_abs_le (ps := ps) hC (k + 1) (adaptedCount A k ω + 1),
-      pbValue_abs_le (ps := ps) hC (k + 1) (adaptedCount A k ω)]
-  have hDI_int : Integrable (fun ω => D ω * Iₖ ω) P :=
-    Integrable.of_bound ((hD_sm.mono (ℱ.le k)).aestronglyMeasurable.mul hI_int.aestronglyMeasurable)
-      (2 * C) (ae_of_all _ fun ω => by
-        have hI_bd : |Iₖ ω| ≤ 1 := by by_cases hω : ω ∈ A k <;> simp [Iₖ, hω]
-        simpa [abs_mul] using mul_le_mul (hD_bd ω) hI_bd (abs_nonneg _) (by positivity))
-  have hbase_int := integrable_pbValue (P := P) ℱ hA ps hC (k + 1) k
-  have hDp_int : Integrable (fun ω => D ω * (ps[k] : ℝ)) P :=
-    (Integrable.of_bound (hD_sm.mono (ℱ.le k)).aestronglyMeasurable (2 * C)
-      (ae_of_all _ hD_bd)).mul_const _
-  have hDce_int : Integrable (fun ω => D ω * P[Iₖ | ℱ k] ω) P := by
-    have h0 : (fun _ : Ω => (0 : ℝ)) ≤ᵐ[P] P[Iₖ | ℱ k] :=
-      condExp_nonneg (ae_of_all _ fun ω => Set.indicator_nonneg (fun _ _ => zero_le_one) ω)
-    have h1 : P[Iₖ | ℱ k] ≤ᵐ[P] fun _ => (1 : ℝ) := by
-      calc P[Iₖ | ℱ k] ≤ᵐ[P] P[fun _ : Ω => (1 : ℝ) | ℱ k] :=
-            condExp_mono hI_int (integrable_const 1) <| ae_of_all _ fun ω => by
-              by_cases hω : ω ∈ A k <;> simp [Iₖ, hω]
-        _ =ᵐ[P] fun _ => (1 : ℝ) := by rw [condExp_const (ℱ.le k) (1 : ℝ)]
-    refine Integrable.of_bound
-      ((hD_sm.mono (ℱ.le k)).aestronglyMeasurable.mul
-        (stronglyMeasurable_condExp.mono (ℱ.le k)).aestronglyMeasurable)
-      (2 * C) ?_
-    filter_upwards [h0, h1] with ω hω0 hω1
-    simpa [Real.norm_eq_abs, abs_mul] using mul_le_mul (hD_bd ω) (abs_le.mpr ⟨by linarith, hω1⟩)
-      (abs_nonneg _) (by positivity)
-  have hsplit_lhs : (fun ω => pbValue ps f k (adaptedCount A k ω)) =
-      fun ω => pbValue ps f (k + 1) (adaptedCount A k ω) + D ω * (ps[k] : ℝ) := funext fun ω => by
-    rw [pbValue_step ps f hk (adaptedCount A k ω), mul_comm (ps[k] : ℝ)]
-  have hsplit_rhs : (fun ω => pbValue ps f (k + 1) (adaptedCount A (k + 1) ω)) =
-      fun ω => pbValue ps f (k + 1) (adaptedCount A k ω) + D ω * Iₖ ω := funext fun ω => by
-    rw [adaptedCount_succ]
-    by_cases hω : ω ∈ A k <;> simp [Iₖ, D, hω]
-  refine ⟨D, fun ω => sub_nonneg.mpr (pbValue_mono hf (k + 1) (Nat.le_succ _)), hDp_int, hDce_int,
-    ∫ ω, pbValue ps f (k + 1) (adaptedCount A k ω) ∂P, ?_, ?_⟩
-  · rw [hsplit_lhs, integral_add hbase_int hDp_int]
-  · rw [hsplit_rhs, integral_add hbase_int hDI_int]
-    congr 1
-    exact (integral_condExp (ℱ.le k)).symm.trans
-      (integral_congr_ae (condExp_mul_of_stronglyMeasurable_left hD_sm hDI_int hI_int))
-
-private lemma add_integral_mul_le {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
-    {D f g : Ω → ℝ} {base lhs rhs : ℝ}
-    (hl : lhs = base + ∫ ω, D ω * f ω ∂P) (hr : rhs = base + ∫ ω, D ω * g ω ∂P)
-    (hD : ∀ ω, 0 ≤ D ω) (hf : Integrable (fun ω => D ω * f ω) P)
-    (hg : Integrable (fun ω => D ω * g ω) P) (hfg : f ≤ᵐ[P] g) :
-    lhs ≤ rhs := by
-  rw [hl, hr]
-  refine add_le_add_right (integral_mono_ae hf hg ?_) base
-  filter_upwards [hfg] with ω hω
-  exact mul_le_mul_of_nonneg_left hω (hD ω)
-
-private theorem integral_pbValue_le_succ {Ω : Type*} [m : MeasurableSpace Ω] {P : Measure Ω}
-    [IsProbabilityMeasure P] (ℱ : Filtration ℕ m) {A : ℕ → Set Ω}
-    (hA : ∀ t, MeasurableSet[ℱ (t + 1)] (A t))
-    (ps : List I) {f : ℕ → ℝ} (hf : Monotone f) {C : ℝ} (hC : ∀ j, |f j| ≤ C)
-    {k : ℕ} (hk : k < ps.length)
-    (hp : (fun _ => (ps[k] : ℝ)) ≤ᵐ[P] P[(A k).indicator (fun _ => (1 : ℝ)) | ℱ k]) :
-    ∫ ω, pbValue ps f k (adaptedCount A k ω) ∂P ≤
-      ∫ ω, pbValue ps f (k + 1) (adaptedCount A (k + 1) ω) ∂P := by
-  rcases integral_pbValue_step_diff P ℱ hA ps hf hC hk with
-    ⟨D, hD_nn, hDp_int, hDce_int, base, h1, h2⟩
-  exact add_integral_mul_le h1 h2 hD_nn hDp_int hDce_int hp
-
-private theorem integral_pbValue_succ_le {Ω : Type*} [m : MeasurableSpace Ω] {P : Measure Ω}
-    [IsProbabilityMeasure P] (ℱ : Filtration ℕ m) {A : ℕ → Set Ω}
-    (hA : ∀ t, MeasurableSet[ℱ (t + 1)] (A t))
-    (ps : List I) {f : ℕ → ℝ} (hf : Monotone f) {C : ℝ} (hC : ∀ j, |f j| ≤ C)
-    {k : ℕ} (hk : k < ps.length)
-    (hp : P[(A k).indicator (fun _ => (1 : ℝ)) | ℱ k] ≤ᵐ[P] fun _ => (ps[k] : ℝ)) :
-    ∫ ω, pbValue ps f (k + 1) (adaptedCount A (k + 1) ω) ∂P ≤
-      ∫ ω, pbValue ps f k (adaptedCount A k ω) ∂P := by
-  rcases integral_pbValue_step_diff P ℱ hA ps hf hC hk with
-    ⟨D, hD_nn, hDp_int, hDce_int, base, h1, h2⟩
-  exact add_integral_mul_le h2 h1 hD_nn hDce_int hDp_int hp
-
-private theorem pbValue_zero_Ici_eq_real (ps : List I) (r : ℕ) :
-    pbValue ps ((Set.Ici r).indicator (fun _ => (1 : ℝ))) 0 0 =
-      (PMF.poissonBinomial ps).toMeasure.real (Set.Ici r) := by
-  rw [pbValue_zero, measureReal_def, PMF.toMeasure_apply _ measurableSet_Ici]
-  have hfin : (∑' j : ℕ, (Set.Ici r).indicator (⇑(PMF.poissonBinomial ps)) j) =
-      ∑ j ∈ Finset.range (ps.length + 1),
-        (Set.Ici r).indicator (⇑(PMF.poissonBinomial ps)) j :=
-    tsum_eq_sum fun j hj => by
-      simp [PMF.poissonBinomial_eq_zero_of_lt (by simpa using hj : ps.length < j)]
-  rw [hfin]
+private theorem poissonBinomial_append_singleton_real_Ici_succ (qs : List I) (p : I) (r : ℕ) :
+    (PMF.poissonBinomial (qs ++ [p])).toMeasure.real (Set.Ici (r + 1)) =
+      (1 - (p : ℝ)) * (PMF.poissonBinomial qs).toMeasure.real (Set.Ici (r + 1)) +
+        (p : ℝ) * (PMF.poissonBinomial qs).toMeasure.real (Set.Ici r) := by
+  rw [PMF.poissonBinomial_perm (List.perm_append_singleton p qs),
+    measureReal_def, PMF.toMeasure_apply_eq_toOuterMeasure_apply _ measurableSet_Ici,
+    PMF.poissonBinomial_cons, PMF.toOuterMeasure_bind_apply, tsum_bool]
+  simp only [PMF.coin_apply, ↓reduceIte, Bool.false_eq_true, PMF.toOuterMeasure_map_apply]
+  have hpre : (fun k => k + 1) ⁻¹' Set.Ici (r + 1) = Set.Ici r := Set.ext fun _ => by simp
+  rw [hpre, Set.preimage_id', ← PMF.toMeasure_apply_eq_toOuterMeasure_apply _ measurableSet_Ici,
+    ← PMF.toMeasure_apply_eq_toOuterMeasure_apply _ measurableSet_Ici]
   ennreal_to_real
-  refine Finset.sum_congr rfl fun j _ => ?_
-  by_cases hj : r ≤ j <;> simp [hj]
+  rw [ENNReal.toReal_ofReal p.property.1, ENNReal.toReal_ofReal (sub_nonneg.mpr p.property.2),
+    ← measureReal_def, ← measureReal_def, add_comm]
 
-private theorem monotone_indicator_Ici (r : ℕ) :
-    Monotone ((Set.Ici r).indicator (fun _ => (1 : ℝ))) := by
-  intro a b hab
-  by_cases ha : r ≤ a
-  · have hb : r ≤ b := ha.trans hab
-    simp [ha, hb]
-  · by_cases hb : r ≤ b <;> simp [ha, hb]
+private theorem adaptedCount_succ_real_Ici_sub {Ω : Type*} [m : MeasurableSpace Ω]
+    {P : Measure Ω} [IsProbabilityMeasure P] (ℱ : Filtration ℕ m) {A : ℕ → Set Ω}
+    (hA : ∀ t, MeasurableSet[ℱ (t + 1)] (A t)) (k r : ℕ) (p : I) :
+    (P.map (adaptedCount A (k + 1))).real (Set.Ici (r + 1)) -
+        ((1 - (p : ℝ)) * (P.map (adaptedCount A k)).real (Set.Ici (r + 1)) +
+          (p : ℝ) * (P.map (adaptedCount A k)).real (Set.Ici r)) =
+      (∫ ω in {ω | adaptedCount A k ω = r}, P[(A k).indicator (fun _ => (1 : ℝ)) | ℱ k] ω ∂P) -
+        (p : ℝ) * P.real {ω | adaptedCount A k ω = r} := by
+  have hmap (n s : ℕ) :
+      (P.map (adaptedCount A n)).real (Set.Ici s) = P.real {ω | s ≤ adaptedCount A n ω} := by
+    rw [measureReal_def,
+      Measure.map_apply ((measurable_adaptedCount ℱ hA n).mono (ℱ.le _) le_rfl) measurableSet_Ici,
+      ← measureReal_def]
+    rfl
+  have hS_ℱ : MeasurableSet[ℱ k] {ω | adaptedCount A k ω = r} :=
+    (measurable_adaptedCount ℱ hA k) (measurableSet_singleton r)
+  have hS : MeasurableSet {ω | adaptedCount A k ω = r} := ℱ.le k _ hS_ℱ
+  have hAk : MeasurableSet (A k) := ℱ.le (k + 1) _ (hA k)
+  have hsplit : P.real {ω | r ≤ adaptedCount A k ω} =
+      P.real {ω | r + 1 ≤ adaptedCount A k ω} + P.real {ω | adaptedCount A k ω = r} := by
+    rw [← measureReal_union (Set.disjoint_left.2 fun _ h1 h2 => by grind) hS]
+    exact congrArg P.real (Set.ext fun _ => by simp only [Set.mem_ofPred_eq, Set.mem_union]; omega)
+  have hunion : {ω | r + 1 ≤ adaptedCount A (k + 1) ω} =
+      {ω | r + 1 ≤ adaptedCount A k ω} ∪ ({ω | adaptedCount A k ω = r} ∩ A k) := Set.ext fun ω => by
+    simp only [Set.mem_ofPred_eq, Set.mem_union, Set.mem_inter_iff, adaptedCount_succ]
+    by_cases hω : ω ∈ A k
+    · simp only [hω, Set.indicator_of_mem, and_true]
+      omega
+    · simp [hω]
+  have hstep : P.real {ω | r + 1 ≤ adaptedCount A (k + 1) ω} =
+      P.real {ω | r + 1 ≤ adaptedCount A k ω} +
+        ∫ ω in {ω | adaptedCount A k ω = r}, P[(A k).indicator (fun _ => (1 : ℝ)) | ℱ k] ω ∂P := by
+    rw [hunion, measureReal_union (Set.disjoint_left.2 fun _ h1 h2 => by grind) (hS.inter hAk),
+      setIntegral_condExp (ℱ.le k) ((integrable_const (1 : ℝ)).indicator hAk) hS_ℱ,
+      show (fun _ : Ω => (1 : ℝ)) = 1 from rfl, integral_indicator_one hAk]
+    simp only [measureReal_def, Measure.restrict_apply hAk, Set.inter_comm]
+  rw [hmap, hmap, hmap, hstep, hsplit]
+  ring
 
-private theorem abs_indicator_Ici_le_one (r j : ℕ) :
-    |(Set.Ici r).indicator (fun _ => (1 : ℝ)) j| ≤ 1 := by
-  by_cases hj : r ≤ j <;> simp [hj]
-
-private theorem integral_indicator_Ici_adaptedCount {Ω : Type*} [m : MeasurableSpace Ω]
-    {P : Measure Ω} (ℱ : Filtration ℕ m) {A : ℕ → Set Ω}
-    (hA : ∀ t, MeasurableSet[ℱ (t + 1)] (A t)) (n r : ℕ) :
-    ∫ ω, (Set.Ici r).indicator (fun _ => (1 : ℝ)) (adaptedCount A n ω) ∂P =
-      (P.map (adaptedCount A n)).real (Set.Ici r) := by
-  have hm : Measurable (adaptedCount A n) :=
-    (measurable_adaptedCount ℱ hA n).mono (ℱ.le _) le_rfl
-  rw [measureReal_def, Measure.map_apply hm measurableSet_Ici, ← measureReal_def,
-    ← integral_indicator_one (hm measurableSet_Ici)]
-  rfl
-
-private theorem Ici_le_of_measureReal_le {μ ν : Measure ℕ} [IsFiniteMeasure μ] [IsFiniteMeasure ν]
-    {r : ℕ} (h : μ.real (Set.Ici r) ≤ ν.real (Set.Ici r)) :
-    μ (Set.Ici r) ≤ ν (Set.Ici r) := by
-  rw [measureReal_def, measureReal_def] at h
-  ennreal_to_real using h
+private theorem map_adaptedCount_zero {Ω : Type*} [m : MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] (A : ℕ → Set Ω) :
+    P.map (adaptedCount A 0) = (PMF.poissonBinomial []).toMeasure := by
+  rw [show adaptedCount A 0 = fun _ => 0 from funext (adaptedCount_zero A),
+    Measure.map_const, measure_univ, one_smul, PMF.poissonBinomial_nil, PMF.toMeasure_pure]
 
 /-- **Adapted Poisson-binomial domination (lower envelope)**: if `A t` is `ℱ (t + 1)`-measurable
 and `P[A t | ℱ t] ≥ ps[t]` a.e. for all `t < ps.length`, then the law of `adaptedCount A ps.length`
@@ -347,21 +175,28 @@ theorem adaptedCount_stochasticallyDominates_poissonBinomial {Ω : Type*} [m : M
       (fun _ => (ps[t] : ℝ)) ≤ᵐ[P] P[(A t).indicator (fun _ => (1 : ℝ)) | ℱ t]) :
     StochasticallyDominates (P.map (adaptedCount A ps.length))
       (PMF.poissonBinomial ps).toMeasure := by
-  rw [stochasticallyDominates_nat_iff_Ici]
-  intro r
-  let f : ℕ → ℝ := (Set.Ici r).indicator (fun _ => 1)
-  have hchain (k : ℕ) (hk : k ≤ ps.length) :
-      pbValue ps f 0 0 ≤ ∫ ω, pbValue ps f k (adaptedCount A k ω) ∂P := by
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      exact (ih (Nat.le_of_succ_le hk)).trans
-        (integral_pbValue_le_succ ℱ hA ps (monotone_indicator_Ici r)
-          (abs_indicator_Ici_le_one r) hk (hp k hk))
-  have hmain : pbValue ps f 0 0 ≤ ∫ ω, f (adaptedCount A ps.length ω) ∂P := by
-    simpa [pbValue_length] using hchain ps.length le_rfl
-  rw [pbValue_zero_Ici_eq_real, integral_indicator_Ici_adaptedCount ℱ hA] at hmain
-  exact Ici_le_of_measureReal_le hmain
+  induction ps using List.reverseRecOn with
+  | nil => rw [List.length_nil, map_adaptedCount_zero]
+  | append_singleton qs p ih =>
+    have hdom := ih fun t ht => by
+      have h := hp t (by simp [Nat.lt_succ_of_lt ht])
+      simp only [List.getElem_append_left ht] at h
+      exact h
+    rw [List.length_append, List.length_singleton, stochasticallyDominates_nat_iff_Ici]
+    rintro (_ | r)
+    · simp
+    · have hce : (p : ℝ) * P.real {ω | adaptedCount A qs.length ω = r} ≤
+          ∫ ω in {ω | adaptedCount A qs.length ω = r},
+            P[(A qs.length).indicator (fun _ => (1 : ℝ)) | ℱ qs.length] ω ∂P := by
+        simpa [setIntegral_const, smul_eq_mul, mul_comm] using
+          setIntegral_mono_ae (integrable_const (p : ℝ)).integrableOn
+            (integrable_condExp (μ := P)).integrableOn (by simpa using hp qs.length (by simp))
+      have hreal : (PMF.poissonBinomial (qs ++ [p])).toMeasure.real (Set.Ici (r + 1)) ≤
+          (P.map (adaptedCount A (qs.length + 1))).real (Set.Ici (r + 1)) := by
+        rw [poissonBinomial_append_singleton_real_Ici_succ]
+        nlinarith [adaptedCount_succ_real_Ici_sub (P := P) ℱ hA qs.length r p,
+          hdom.real_Ici_le (r + 1), hdom.real_Ici_le r, p.property.1, p.property.2]
+      ennreal_to_real using hreal
 
 /-- **Adapted Poisson-binomial domination (upper envelope)**: if `A t` is `ℱ (t + 1)`-measurable
 and `P[A t | ℱ t] ≤ ps[t]` a.e. for all `t < ps.length`, then `PMF.poissonBinomial ps`
@@ -373,20 +208,28 @@ theorem poissonBinomial_stochasticallyDominates_adaptedCount {Ω : Type*} [m : M
       P[(A t).indicator (fun _ => (1 : ℝ)) | ℱ t] ≤ᵐ[P] fun _ => (ps[t] : ℝ)) :
     StochasticallyDominates (PMF.poissonBinomial ps).toMeasure
       (P.map (adaptedCount A ps.length)) := by
-  rw [stochasticallyDominates_nat_iff_Ici]
-  intro r
-  let f : ℕ → ℝ := (Set.Ici r).indicator (fun _ => 1)
-  have hchain (k : ℕ) (hk : k ≤ ps.length) :
-      ∫ ω, pbValue ps f k (adaptedCount A k ω) ∂P ≤ pbValue ps f 0 0 := by
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      exact (integral_pbValue_succ_le ℱ hA ps (monotone_indicator_Ici r)
-        (abs_indicator_Ici_le_one r) hk (hp k hk)).trans (ih (Nat.le_of_succ_le hk))
-  have hmain : ∫ ω, f (adaptedCount A ps.length ω) ∂P ≤ pbValue ps f 0 0 := by
-    simpa [pbValue_length] using hchain ps.length le_rfl
-  rw [pbValue_zero_Ici_eq_real, integral_indicator_Ici_adaptedCount ℱ hA] at hmain
-  exact Ici_le_of_measureReal_le hmain
+  induction ps using List.reverseRecOn with
+  | nil => rw [List.length_nil, map_adaptedCount_zero]
+  | append_singleton qs p ih =>
+    have hdom := ih fun t ht => by
+      have h := hp t (by simp [Nat.lt_succ_of_lt ht])
+      simp only [List.getElem_append_left ht] at h
+      exact h
+    rw [List.length_append, List.length_singleton, stochasticallyDominates_nat_iff_Ici]
+    rintro (_ | r)
+    · simp
+    · have hce : (∫ ω in {ω | adaptedCount A qs.length ω = r},
+            P[(A qs.length).indicator (fun _ => (1 : ℝ)) | ℱ qs.length] ω ∂P) ≤
+          (p : ℝ) * P.real {ω | adaptedCount A qs.length ω = r} := by
+        simpa [setIntegral_const, smul_eq_mul, mul_comm] using
+          setIntegral_mono_ae (integrable_condExp (μ := P)).integrableOn
+            (integrable_const (p : ℝ)).integrableOn (by simpa using hp qs.length (by simp))
+      have hreal : (P.map (adaptedCount A (qs.length + 1))).real (Set.Ici (r + 1)) ≤
+          (PMF.poissonBinomial (qs ++ [p])).toMeasure.real (Set.Ici (r + 1)) := by
+        rw [poissonBinomial_append_singleton_real_Ici_succ]
+        nlinarith [adaptedCount_succ_real_Ici_sub (P := P) ℱ hA qs.length r p,
+          hdom.real_Ici_le (r + 1), hdom.real_Ici_le r, p.property.1, p.property.2]
+      ennreal_to_real using hreal
 
 /-- If `adaptedCount A n ω < r` and `B t` agrees with `A t` at `ω` for every `t < n` where
 `adaptedCount A t ω < r`, then `adaptedCount B n ω = adaptedCount A n ω`. -/
@@ -399,46 +242,17 @@ theorem adaptedCount_congr_of_lt {Ω : Type*} {A B : ℕ → Set Ω} {r n : ℕ}
   have ht_lt : adaptedCount A t ω < r := (adaptedCount_mono A ω ht.le).trans_lt hlt
   by_cases hmem : ω ∈ A t <;> simp [hiff t ht ht_lt, hmem]
 
-private theorem adaptedCount_min_eq_of_union {Ω : Type*} (A : ℕ → Set Ω) (r n : ℕ) (ω : Ω) :
-    min (adaptedCount A n ω) r =
-      min (adaptedCount (fun t => A t ∪ {ω' | r ≤ adaptedCount A t ω'}) n ω) r := by
-  let A' := fun t => A t ∪ {ω' | r ≤ adaptedCount A t ω'}
-  have hle : adaptedCount A n ω ≤ adaptedCount A' n ω := by
-    refine Finset.sum_le_sum fun t _ => ?_
-    by_cases ht : ω ∈ A t <;> simp [A', ht]
-  by_cases hreach : r ≤ adaptedCount A n ω
-  · have hreach' : r ≤ adaptedCount A' n ω := hreach.trans hle
-    rw [min_eq_right hreach, min_eq_right hreach']
-  · have hlt : adaptedCount A n ω < r := not_le.mp hreach
-    have heq : adaptedCount A' n ω = adaptedCount A n ω :=
-      adaptedCount_congr_of_lt hlt fun t _ ht => by simp [A', not_le.mpr ht]
-    rw [heq]
-
-private theorem adaptedCount_min_eq_of_inter {Ω : Type*} (A : ℕ → Set Ω) (r n : ℕ) (ω : Ω) :
-    min (adaptedCount A n ω) r =
-      min (adaptedCount (fun t => A t ∩ {ω' | adaptedCount A t ω' < r}) n ω) r := by
-  let A'' := fun t => A t ∩ {ω' | adaptedCount A t ω' < r}
-  have heq_lt (k : ℕ) (hk : adaptedCount A k ω < r) : adaptedCount A'' k ω = adaptedCount A k ω :=
-    adaptedCount_congr_of_lt hk fun _ _ ht => by simp [A'', ht]
-  by_cases hreach : r ≤ adaptedCount A n ω
-  · have hr_le : ∀ k, r ≤ adaptedCount A k ω → r ≤ adaptedCount A'' k ω := by
-      intro k hk
-      induction k with
-      | zero => simpa using hk
-      | succ k ih =>
-        by_cases hk' : r ≤ adaptedCount A k ω
-        · exact (ih hk').trans (adaptedCount_mono A'' ω k.le_succ)
-        · have hklt := not_le.mp hk'
-          rw [adaptedCount_succ] at hk
-          have hmem : ω ∈ A k := by
-            by_contra hnot
-            simp only [Set.indicator_of_notMem hnot, add_zero] at hk
-            exact hk' hk
-          rw [adaptedCount_succ, heq_lt k hklt,
-            Set.indicator_of_mem (show ω ∈ A'' k from ⟨hmem, hklt⟩)]
-          simpa [Set.indicator_of_mem hmem] using hk
-    rw [min_eq_right hreach, min_eq_right (hr_le n hreach)]
-  · rw [heq_lt n (not_le.mp hreach)]
+private theorem adaptedCount_min_eq {Ω : Type*} {A B : ℕ → Set Ω} {r : ℕ} {ω : Ω}
+    (hiff : ∀ t, adaptedCount A t ω < r → (ω ∈ B t ↔ ω ∈ A t)) (n : ℕ) :
+    min (adaptedCount A n ω) r = min (adaptedCount B n ω) r := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [adaptedCount_succ, adaptedCount_succ]
+    by_cases hlt : adaptedCount A n ω < r
+    · have hmem : ω ∈ B n ↔ ω ∈ A n := hiff n hlt
+      by_cases ha : ω ∈ A n <;> simp [hmem, ha] <;> omega
+    · omega
 
 /-- Extending an `ℱ (t + 1)`-measurable event `E` by `Sᶜ` (`S` `ℱ t`-measurable) lifts an
 a.e. conditional lower bound `p ≤ P[E | ℱ t]` on `P.restrict S` to all of `P`. -/
@@ -451,9 +265,7 @@ theorem ae_le_condExp_union_compl {Ω : Type*} [m : MeasurableSpace Ω]
   have hind_eq : (E ∪ Sᶜ).indicator (fun _ => (1 : ℝ)) =
       S.indicator (E.indicator (fun _ => 1)) + Sᶜ.indicator (fun _ => 1) := by
     ext ω
-    by_cases hωS : ω ∈ S
-    · by_cases hωE : ω ∈ E <;> simp [hωS, hωE]
-    · simp [hωS]
+    by_cases hωS : ω ∈ S <;> by_cases hωE : ω ∈ E <;> simp [hωS, hωE]
   have hI_int : Integrable (E.indicator (fun _ => (1 : ℝ))) P :=
     (integrable_const 1).indicator (ℱ.le (t + 1) _ hE)
   have hce : P[(E ∪ Sᶜ).indicator (fun _ => (1 : ℝ)) | ℱ t] =ᵐ[P]
@@ -461,9 +273,8 @@ theorem ae_le_condExp_union_compl {Ω : Type*} [m : MeasurableSpace Ω]
     rw [hind_eq]
     refine (condExp_add (hI_int.indicator hS)
       ((integrable_const 1).indicator hS.compl) (ℱ t)).trans ?_
-    refine ((condExp_indicator hI_int hS_ℱ).add
-      (condExp_indicator (integrable_const (1 : ℝ)) hS_ℱ.compl)).trans ?_
-    rw [condExp_const (ℱ.le t) (1 : ℝ)]
+    simpa only [condExp_const (ℱ.le t) (1 : ℝ)] using
+      (condExp_indicator hI_int hS_ℱ).add (condExp_indicator (integrable_const (1 : ℝ)) hS_ℱ.compl)
   filter_upwards [hce, (ae_restrict_iff' hS).mp hp] with ω hω hSω
   rw [hω]
   by_cases hmem : ω ∈ S
@@ -475,11 +286,8 @@ private theorem map_min_adaptedCount_eq {Ω : Type*} [m : MeasurableSpace Ω] {P
     (n r : ℕ) (heq : ∀ ω, min (adaptedCount A n ω) r = min (adaptedCount B n ω) r) :
     (P.map (adaptedCount B n)).map (fun k => min k r) =
       P.map (fun ω => min (adaptedCount A n ω) r) := by
-  have hm : Measurable (adaptedCount B n) := (measurable_adaptedCount ℱ hB n).mono (ℱ.le _) le_rfl
-  rw [Measure.map_map measurable_from_top hm]
-  congr 1
-  ext ω
-  exact (heq ω).symm
+  rw [Measure.map_map measurable_from_top ((measurable_adaptedCount ℱ hB n).mono (ℱ.le _) le_rfl)]
+  exact congrArg (P.map ·) (funext fun ω => (heq ω).symm)
 
 /-- **Active-before-target adapted domination (lower envelope)**: if `P[A t | ℱ t] ≥ ps[t]`
 holds a.e. on the active event `{ω | adaptedCount A t ω < r}`, then the capped count
@@ -493,23 +301,15 @@ theorem adaptedCount_min_stochasticallyDominates_poissonBinomial {Ω : Type*} [m
     StochasticallyDominates (P.map fun ω => min (adaptedCount A ps.length ω) r)
       ((PMF.poissonBinomial ps).map fun k => min k r).toMeasure := by
   let A' : ℕ → Set Ω := fun t => A t ∪ ({ω | adaptedCount A t ω < r})ᶜ
-  have hA'eq (t : ℕ) : A' t = A t ∪ {ω | r ≤ adaptedCount A t ω} := by
-    ext ω
-    simp [A', not_lt]
   have hA' : ∀ t, MeasurableSet[ℱ (t + 1)] (A' t) := fun t =>
     (hA t).union ((measurable_adaptedCount ℱ hA t).mono (ℱ.mono t.le_succ) le_rfl
       measurableSet_Iio).compl
-  have hp' : ∀ t (ht : t < ps.length),
-      (fun _ => (ps[t] : ℝ)) ≤ᵐ[P] P[(A' t).indicator (fun _ => (1 : ℝ)) | ℱ t] := fun t ht =>
+  have hmap := (adaptedCount_stochasticallyDominates_poissonBinomial ℱ hA' ps fun t ht =>
     ae_le_condExp_union_compl ℱ (hA t) ((measurable_adaptedCount ℱ hA t) measurableSet_Iio)
-      (hp t ht)
-  have hdom' := adaptedCount_stochasticallyDominates_poissonBinomial ℱ hA' ps hp'
-  have hmap := hdom'.map measurable_from_top (fun _ _ h => min_le_min_right r h)
-  rw [map_min_adaptedCount_eq (A := A) ℱ hA' ps.length r (fun ω => by
-      have heq := adaptedCount_min_eq_of_union A r ps.length ω
-      simpa only [← hA'eq] using heq),
+      (hp t ht)).map measurable_from_top fun _ _ h => min_le_min_right r h
+  rwa [map_min_adaptedCount_eq (A := A) ℱ hA' ps.length r
+      (fun _ => adaptedCount_min_eq (fun _ ht => by simp [A', ht]) ps.length),
     PMF.toMeasure_map _ _ measurable_from_top] at hmap
-  exact hmap
 
 /-- **Active-before-target binomial tail bound**: if `P[A t | ℱ t] ≥ p` a.e. on
 `{adaptedCount A t < r}` for every `t < n`, then
@@ -521,25 +321,21 @@ theorem adaptedCount_real_Iio_le_binomial {Ω : Type*} [m : MeasurableSpace Ω]
       (fun _ => (p : ℝ)) ≤ᵐ[P.restrict {ω | adaptedCount A t ω < r}]
         P[(A t).indicator (fun _ => (1 : ℝ)) | ℱ t]) :
     P.real {ω | adaptedCount A n ω < r} ≤ (ProbabilityTheory.binomial n p).real (Set.Iio r) := by
-  let ps := List.replicate n p
-  have hdom := adaptedCount_min_stochasticallyDominates_poissonBinomial ℱ hA ps r fun t ht => by
-    simpa [ps] using hp t (by simpa [ps] using ht)
+  have hdom := adaptedCount_min_stochasticallyDominates_poissonBinomial ℱ hA (List.replicate n p) r
+    fun t ht => by simpa using hp t (by simpa using ht)
   rw [List.length_replicate] at hdom
   have hm_min : Measurable (fun ω => min (adaptedCount A n ω) r) :=
     (measurable_from_top : Measurable fun k => min k r).comp
       ((measurable_adaptedCount ℱ hA n).mono (ℱ.le _) le_rfl)
+  have hpre : (fun k => min k r) ⁻¹' Set.Iio r = Set.Iio r := Set.ext fun _ => by simp [min_lt_iff]
+  have hpre' : (fun ω => min (adaptedCount A n ω) r) ⁻¹' Set.Iio r =
+      {ω | adaptedCount A n ω < r} := Set.ext fun _ => by simp [min_lt_iff]
   have hle := hdom.le_real_Iio r
-  have hL : (P.map fun ω => min (adaptedCount A n ω) r).real (Set.Iio r) =
-      P.real {ω | adaptedCount A n ω < r} := by
-    rw [measureReal_def, Measure.map_apply hm_min measurableSet_Iio, ← measureReal_def]
-    congr 1; ext ω; simp [min_lt_iff]
-  have hR : ((PMF.poissonBinomial ps).map fun k => min k r).toMeasure.real (Set.Iio r) =
-      (ProbabilityTheory.binomial n p).real (Set.Iio r) := by
-    rw [measureReal_def, ← PMF.toMeasure_map (fun k => min k r) _ measurable_from_top,
-      Measure.map_apply measurable_from_top measurableSet_Iio,
-      show (fun k => min k r) ⁻¹' Set.Iio r = Set.Iio r from by ext k; simp [min_lt_iff],
-      PMF.toMeasure_poissonBinomial_replicate, ← measureReal_def]
-  rwa [hL, hR] at hle
+  rw [measureReal_def, Measure.map_apply hm_min measurableSet_Iio, hpre',
+    ← PMF.toMeasure_map (fun k => min k r) _ measurable_from_top, measureReal_def,
+    Measure.map_apply measurable_from_top measurableSet_Iio, hpre,
+    PMF.toMeasure_poissonBinomial_replicate, ← measureReal_def, ← measureReal_def] at hle
+  exact hle
 
 /-- **Active-before-target adapted domination (upper envelope)**: if `P[A t | ℱ t] ≤ ps[t]` a.e.
 on `{ω | adaptedCount A t ω < r}`, then `min · r` of `PMF.poissonBinomial ps` stochastically
@@ -560,21 +356,23 @@ theorem poissonBinomial_stochasticallyDominates_adaptedCount_min {Ω : Type*} [m
     intro t ht
     let S : Set Ω := {ω | adaptedCount A t ω < r}
     have hSm_ℱ : MeasurableSet[ℱ t] S := (measurable_adaptedCount ℱ hA t) measurableSet_Iio
-    have hind_eq : (A'' t).indicator (fun _ => (1 : ℝ)) =
-        S.indicator ((A t).indicator (fun _ => 1)) := by
-      ext ω; by_cases hS : ω ∈ S <;> by_cases hAt : ω ∈ A t <;> simp [A'', S, hS, hAt]
     have hce : P[(A'' t).indicator (fun _ => (1 : ℝ)) | ℱ t] =ᵐ[P]
         S.indicator (P[(A t).indicator (fun _ => (1 : ℝ)) | ℱ t]) := by
-      rw [hind_eq]
-      exact condExp_indicator ((integrable_const (1 : ℝ)).indicator (ℱ.le (t + 1) _ (hA t))) hSm_ℱ
+      rw [show (A'' t).indicator (fun _ => (1 : ℝ)) =
+            S.indicator ((A t).indicator (fun _ => 1)) from
+          funext fun ω => by
+            by_cases hS : ω ∈ S <;> by_cases hAt : ω ∈ A t <;> simp [A'', S, hS, hAt]]
+      exact condExp_indicator ((integrable_const (1 : ℝ)).indicator (ℱ.le (t + 1) _ (hA t)))
+        hSm_ℱ
     filter_upwards [hce, (ae_restrict_iff' (ℱ.le t _ hSm_ℱ)).mp (hp t ht)] with ω hω hSω
     rw [hω]
     by_cases hmem : ω ∈ S
     · simpa [hmem] using hSω hmem
     · simp [hmem, (ps[t]).property.1]
   have hmap := (poissonBinomial_stochasticallyDominates_adaptedCount ℱ hA'' ps hp'').map
-    measurable_from_top (fun _ _ h => min_le_min_right r h)
-  rwa [map_min_adaptedCount_eq ℱ hA'' ps.length r (adaptedCount_min_eq_of_inter A r ps.length),
+    measurable_from_top fun _ _ h => min_le_min_right r h
+  rwa [map_min_adaptedCount_eq (A := A) ℱ hA'' ps.length r
+      (fun _ => adaptedCount_min_eq (fun _ ht => by simp [A'', ht]) ps.length),
     PMF.toMeasure_map _ _ measurable_from_top] at hmap
 
 end FiltrationComparison
@@ -604,13 +402,11 @@ theorem traj_condExp_indicator_eq
     {E : Set (Π n, X n)} (hE : MeasurableSet E) :
     (Kernel.traj κ a x₀)[E.indicator (fun _ => (1 : ℝ)) | Filtration.piLE b] =ᵐ[
         Kernel.traj κ a x₀]
-      fun x => (Kernel.traj κ b (Preorder.frestrictLe b x)).real E := by
-  have hint : Integrable (E.indicator (1 : (Π n, X n) → ℝ)) (Kernel.traj κ a x₀) :=
-    (integrable_const 1).indicator hE
-  have htraj := Kernel.condExp_traj (κ := κ) (a := a) (b := b) hab (x₀ := x₀) hint
-  filter_upwards [htraj] with x hx
-  rw [integral_indicator_one hE] at hx
-  exact hx
+      fun x => (Kernel.traj κ b (Preorder.frestrictLe b x)).real E :=
+  (Kernel.condExp_traj hab (f := E.indicator (1 : (Π n, X n) → ℝ))
+      ((integrable_const (1 : ℝ)).indicator hE)).mono fun _ hx => by
+    dsimp only at hx ⊢
+    rwa [integral_indicator_one hE] at hx
 
 private theorem hA_shiftFiltration {X : ℕ → Type*} [∀ n, MeasurableSpace (X n)]
     {a : ℕ} {A : ℕ → Set (Π n, X n)}
@@ -733,20 +529,17 @@ theorem trajMeasure_adaptedCount_stochasticallyDominates_poissonBinomial
     (fun t _ => (measurableSet_le measurable_const (measurable_traj_real κ hA t)).compl) hp
   intro U hUm hU
   rw [trajMeasure_map_apply μ₀ κ hm hUm]
-  calc
-    (PMF.poissonBinomial ps).toMeasure U
-      = ∫⁻ _ : Π i : Finset.Iic 0, X i,
-          (PMF.poissonBinomial ps).toMeasure U ∂trajInitMeasure μ₀ := by
-        rw [lintegral_const, measure_univ, mul_one]
-    _ ≤ ∫⁻ x₀, ((Kernel.traj κ 0 x₀).map (adaptedCount A ps.length)) U ∂trajInitMeasure μ₀ := by
-        refine lintegral_mono_ae ?_
-        filter_upwards [hae_x₀] with x₀ hx₀
-        refine (adaptedCount_stochasticallyDominates_poissonBinomial Filtration.piLE hA ps
-          fun t ht => ?_) U hUm hU
-        have hce := traj_condExp_indicator_eq κ (Nat.zero_le t) x₀
-          (Filtration.piLE.le (t + 1) _ (hA t))
-        filter_upwards [hce, hx₀ t ht] with x hx hpx
-        exact hpx.trans_eq hx.symm
+  refine (by rw [lintegral_const, measure_univ, mul_one] : (PMF.poissonBinomial ps).toMeasure U =
+      ∫⁻ _ : Π i : Finset.Iic 0, X i,
+        (PMF.poissonBinomial ps).toMeasure U ∂trajInitMeasure μ₀).trans_le ?_
+  refine lintegral_mono_ae <| hae_x₀.mono fun x₀ hx₀ =>
+    traj_adaptedCount_stochasticallyDominates_poissonBinomial κ x₀
+      (fun t => by
+        rw [Nat.zero_add]
+        exact hA t) ps
+      (fun t ht => by
+        rw [Nat.zero_add]
+        exact hx₀ t ht) U hUm hU
 
 /-- Upper-envelope specialization of `poissonBinomial_stochasticallyDominates_adaptedCount` to
 `ProbabilityTheory.Kernel.trajMeasure μ₀ κ` for events measurable at step `t + 1`. -/
@@ -767,20 +560,15 @@ theorem poissonBinomial_stochasticallyDominates_trajMeasure_adaptedCount
     (fun t _ => (measurableSet_le (measurable_traj_real κ hA t) measurable_const).compl) hp
   intro U hUm hU
   rw [trajMeasure_map_apply μ₀ κ hm hUm]
-  calc
-    ∫⁻ x₀, ((Kernel.traj κ 0 x₀).map (adaptedCount A ps.length)) U ∂trajInitMeasure μ₀
-      ≤ ∫⁻ _ : Π i : Finset.Iic 0, X i,
-          (PMF.poissonBinomial ps).toMeasure U ∂trajInitMeasure μ₀ := by
-        refine lintegral_mono_ae ?_
-        filter_upwards [hae_x₀] with x₀ hx₀
-        refine (poissonBinomial_stochasticallyDominates_adaptedCount Filtration.piLE hA ps
-          fun t ht => ?_) U hUm hU
-        have hce := traj_condExp_indicator_eq κ (Nat.zero_le t) x₀
-          (Filtration.piLE.le (t + 1) _ (hA t))
-        filter_upwards [hce, hx₀ t ht] with x hx hpx
-        exact hx.trans_le hpx
-    _ = (PMF.poissonBinomial ps).toMeasure U := by
-        rw [lintegral_const, measure_univ, mul_one]
+  refine (lintegral_mono_ae <| hae_x₀.mono fun x₀ hx₀ =>
+    poissonBinomial_stochasticallyDominates_traj_adaptedCount κ x₀
+      (fun t => by
+        rw [Nat.zero_add]
+        exact hA t) ps
+      (fun t ht => by
+        rw [Nat.zero_add]
+        exact hx₀ t ht) U hUm hU).trans_eq ?_
+  rw [lintegral_const, measure_univ, mul_one]
 
 end KernelTraj
 
@@ -824,20 +612,6 @@ theorem seqCount_snoc {α : Type*} (E : ∀ t : ℕ, (Fin t → α) → Set α) 
   · exact congrArg (fun p => if a ∈ E n p then 1 else 0)
       (funext fun j => snoc_castLT h a j.val j.isLt _)
 
-private theorem abs_tsum_pmf_mul_le_one {α : Type*} (p : PMF α) (F : α → ℝ)
-    (hF : ∀ a, |F a| ≤ 1) :
-    |∑' a, (p a).toReal * F a| ≤ 1 := by
-  have hs : Summable fun a => (p a).toReal * F a :=
-    summable_toReal_mul_of_abs_le p F fun a _ => hF a
-  calc |∑' a, (p a).toReal * F a| ≤ ∑' a, |(p a).toReal * F a| := by
-        simpa only [Real.norm_eq_abs] using norm_tsum_le_tsum_norm hs.norm
-    _ ≤ ∑' a, (p a).toReal := hs.abs.tsum_le_tsum (fun a => by
-        calc |(p a).toReal * F a|
-            = (p a).toReal * |F a| := by rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-          _ ≤ (p a).toReal := mul_le_of_le_one_right ENNReal.toReal_nonneg (hF a))
-        (PMF.summable_toReal p)
-    _ = 1 := PMF.tsum_toReal p
-
 private theorem tsum_indicator_pmf_toReal {α : Type*} (p : _root_.PMF α) (s : Set α) :
     (∑' a : α, (p a).toReal * s.indicator (fun _ => (1 : ℝ)) a) = (p.toOuterMeasure s).toReal := by
   simp_rw [← Set.indicator_mul_right s (fun a => (p a).toReal), mul_one, PMF.toOuterMeasure_apply]
@@ -850,68 +624,39 @@ private theorem seqCount_stochasticallyDominates_poissonBinomial_of_length {α :
       (ps[t] : ℝ) ≤ ((step t h).toOuterMeasure (E t h)).toReal) :
     StochasticallyDominates ((seqProcess step n).map (seqCount E n))
       (poissonBinomial ps) := by
-  subst hlen
-  rw [stochasticallyDominates_nat_iff_Ici]
-  intro r
-  ennreal_to_real
-  let f : ℕ → ℝ := (Set.Ici r).indicator (fun _ => 1)
-  have hf_mono : Monotone f := Cslib.Probability.monotone_indicator_Ici r
-  have hC : ∀ j, |f j| ≤ 1 := Cslib.Probability.abs_indicator_Ici_le_one r
-  have hchain (k : ℕ) (hk : k ≤ ps.length) :
-      Cslib.Probability.pbValue ps f 0 0 ≤
-        ∑' h : Fin k → α,
-          ((seqProcess step k) h).toReal * Cslib.Probability.pbValue ps f k (seqCount E k h) := by
-    induction k with
-    | zero =>
-      rw [tsum_eq_single (Fin.elim0 : Fin 0 → α) fun g hg =>
-        absurd (Subsingleton.elim g _) hg]
-      simp [seqProcess, Cslib.Probability.pbValue]
-    | succ k ih =>
-      refine (ih (Nat.le_of_succ_le hk)).trans ?_
-      rw [tsum_toReal_seqProcess_step step k _ fun h =>
-        Cslib.Probability.pbValue_abs_le hC (k + 1) _]
-      refine Summable.tsum_le_tsum (fun h => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg)
-        (summable_toReal_mul_of_abs_le _ _ fun h _ =>
-          Cslib.Probability.pbValue_abs_le (ps := ps) hC k _)
-        (summable_toReal_mul_of_abs_le (C := 1) _ _ fun _ _ =>
-          abs_tsum_pmf_mul_le_one (step k _) _ fun _ =>
-            Cslib.Probability.pbValue_abs_le (ps := ps) hC (k + 1) _)
-      let D : ℝ :=
-        Cslib.Probability.pbValue ps f (k + 1) (seqCount E k h + 1) -
-          Cslib.Probability.pbValue ps f (k + 1) (seqCount E k h)
-      have hD_nn : 0 ≤ D :=
-        sub_nonneg.mpr (Cslib.Probability.pbValue_mono hf_mono (k + 1) (Nat.le_succ _))
-      have hinner : ∑' a : α, ((step k h) a).toReal *
-            Cslib.Probability.pbValue ps f (k + 1) (seqCount E (k + 1) (Fin.snoc h a)) =
-          Cslib.Probability.pbValue ps f (k + 1) (seqCount E k h) +
-            ((step k h).toOuterMeasure (E k h)).toReal * D := by
-        classical
-        have heq (a : α) : Cslib.Probability.pbValue ps f (k + 1)
-              (seqCount E (k + 1) (Fin.snoc h a)) =
-            Cslib.Probability.pbValue ps f (k + 1) (seqCount E k h) +
-              D * (E k h).indicator (fun _ => (1 : ℝ)) a := by
-          rw [seqCount_snoc]
-          by_cases ha : a ∈ E k h <;> simp [D, ha]
-        simp_rw [heq]
-        rw [tsum_toReal_mul_affine (step k h) _ D (summable_toReal_mul_of_abs_le (C := 1) _ _
-            fun a _ => by by_cases ha : a ∈ E k h <;> simp [ha]),
-          tsum_indicator_pmf_toReal, mul_comm D]
-      rw [Cslib.Probability.pbValue_step ps f hk (seqCount E k h), hinner]
-      exact add_le_add_right (mul_le_mul_of_nonneg_right (hp k hk h) hD_nn) _
-  have hmain := hchain ps.length le_rfl
-  have hlhs : Cslib.Probability.pbValue ps f 0 0 =
-      ((poissonBinomial ps).toOuterMeasure (Set.Ici r)).toReal := by
-    rw [Cslib.Probability.pbValue_zero_Ici_eq_real ps r, measureReal_def,
-      PMF.toMeasure_apply_eq_toOuterMeasure_apply _ measurableSet_Ici]
-  have hrhs : (∑' h : Fin ps.length → α,
-        ((seqProcess step ps.length) h).toReal *
-          Cslib.Probability.pbValue ps f ps.length (seqCount E ps.length h)) =
-      (((seqProcess step ps.length).map (seqCount E ps.length)).toOuterMeasure
-        (Set.Ici r)).toReal := by
-    simp_rw [Cslib.Probability.pbValue_length]
-    rw [PMF.toOuterMeasure_map_apply, ← tsum_indicator_pmf_toReal]
-    rfl
-  rwa [← hlhs, ← hrhs]
+  induction n generalizing ps with
+  | zero =>
+    obtain rfl := List.eq_nil_of_length_eq_zero hlen
+    rw [seqProcess, PMF.pure_map, seqCount_zero, poissonBinomial_nil]
+  | succ n ih =>
+    rcases List.eq_nil_or_concat ps with rfl | ⟨qs, p, rfl⟩
+    · simp at hlen
+    rw [List.concat_eq_append] at hlen hp ⊢
+    have hqlen : qs.length = n := by simpa using hlen
+    have hih := ih qs hqlen fun t ht h => by
+      have := hp t (by simp [Nat.lt_succ_of_lt ht]) h
+      simpa only [List.getElem_append_left ht] using this
+    have hb_p : poissonBinomial [p] = (coin p).map fun b => if b then 1 else 0 := by
+      rw [poissonBinomial_cons, poissonBinomial_nil]
+      simp_rw [PMF.pure_map]
+      rfl
+    rw [poissonBinomial_append]
+    refine StochasticallyDominates.trans ?_ (hih.bind_add (StochasticallyDominates.refl _))
+    classical
+    intro U hU
+    rw [seqProcess, PMF.map_bind, PMF.bind_map, PMF.toOuterMeasure_bind_apply,
+      PMF.toOuterMeasure_bind_apply]
+    refine tsum_le_tsum fun h => mul_le_mul_right ?_ _
+    have hdom_b :
+        StochasticallyDominates ((step n h).map fun a => decide (a ∈ E n h)) (coin p) := by
+      rw [stochasticallyDominates_bool_iff, coin_apply, ite_eq_left rfl, map_decide_apply_true]
+      exact ENNReal.ofReal_le_of_le_toReal (by simpa [hqlen] using hp n (by omega) h)
+    have hstep := hdom_b.map (f := fun b : Bool => seqCount E n h + if b then 1 else 0)
+      fun b₁ b₂ hb => by
+        cases b₁ <;> cases b₂
+        exacts [le_rfl, Nat.le_succ _, absurd hb (by decide), le_rfl]
+    simpa only [hb_p, PMF.map_comp, Function.comp_def, seqCount_snoc, decide_eq_true_eq] using
+      hstep U hU
 
 /-- **Sequential finite-horizon Poisson-binomial domination**: if at every step `t < ps.length` and
 every prefix `h`, the conditional event probability `((step t h).toOuterMeasure (E t h)).toReal` is
@@ -938,48 +683,36 @@ theorem seqCount_active_toReal_Iio_le {α : Type*}
       (ProbabilityTheory.binomial n p).real (Set.Iio r) := by
   let E' : ∀ t : ℕ, (Fin t → α) → Set α :=
     fun t h => if r ≤ seqCount E t h then Set.univ else E t h
-  let ps := List.replicate n p
-  have hp' : ∀ t (ht : t < ps.length) (h : Fin t → α),
-      (ps[t] : ℝ) ≤ ((step t h).toOuterMeasure (E' t h)).toReal := by
+  have hp' : ∀ t (ht : t < (List.replicate n p).length) (h : Fin t → α),
+      ((List.replicate n p)[t] : ℝ) ≤ ((step t h).toOuterMeasure (E' t h)).toReal := by
     intro t ht h
     by_cases hreach : r ≤ seqCount E t h
-    · have huniv : (step t h).toOuterMeasure Set.univ = 1 := by
-        let _ : MeasurableSpace α := ⊤
-        rw [← PMF.toMeasure_apply_eq_toOuterMeasure_apply (step t h) MeasurableSet.univ,
-          measure_univ]
-      simpa [ps, E', hreach, huniv] using p.property.2
-    · simpa [ps, E', hreach] using hp t (by simpa [ps] using ht) h (not_le.mp hreach)
-  have hIio := ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top (poissonBinomial ps) (Set.Iio r))
-    ((seqCount_stochasticallyDominates_poissonBinomial_of_length step E' n ps
-      List.length_replicate hp').le_Iio r)
-  have hle_count (k : ℕ) (h₀ : Fin k → α) : seqCount E k h₀ ≤ seqCount E' k h₀ := by
-    classical
-    refine Finset.sum_le_sum fun t _ => ?_
-    dsimp only [E']; split_ifs <;> simp_all
-  have hlt_eq (k : ℕ) (h₀ : Fin k → α) (hlt : seqCount E k h₀ < r) :
-      seqCount E' k h₀ = seqCount E k h₀ := by
+    · simpa [E', hreach, ← Set.compl_empty, toOuterMeasure_compl] using p.property.2
+    · simpa [E', hreach] using hp t (by simpa using ht) h (not_le.mp hreach)
+  have hIio := (seqCount_stochasticallyDominates_poissonBinomial_of_length step E' n
+    (List.replicate n p) List.length_replicate hp').le_Iio r
+  have hmin (k : ℕ) (h₀ : Fin k → α) : min (seqCount E k h₀) r = min (seqCount E' k h₀) r := by
     induction k with
     | zero => simp
     | succ k ih =>
-      obtain ⟨hprev, a, rfl⟩ : ∃ hprev a, h₀ = Fin.snoc hprev a :=
-        ⟨Fin.init h₀, h₀ (Fin.last k), (Fin.snoc_init_self h₀).symm⟩
       classical
-      rw [seqCount_snoc] at hlt
-      have hk_lt : seqCount E k hprev < r := lt_of_le_of_lt (Nat.le_add_right _ _) hlt
-      rw [seqCount_snoc, seqCount_snoc, ih hprev hk_lt]
-      simp [E', not_le.mpr hk_lt]
+      rw [← Fin.snoc_init_self h₀, seqCount_snoc, seqCount_snoc]
+      have ihk := ih (Fin.init h₀)
+      by_cases hreach : r ≤ seqCount E k (Fin.init h₀)
+      · omega
+      · have hE' : E' k (Fin.init h₀) = E k (Fin.init h₀) := by simp [E', hreach]
+        rw [hE']
+        omega
   have hL : ((seqProcess step n).map (seqCount E n)).toOuterMeasure (Set.Iio r) =
       ((seqProcess step n).map (seqCount E' n)).toOuterMeasure (Set.Iio r) := by
     simp only [PMF.toOuterMeasure_map_apply]
-    congr 1; ext h
-    simp only [Set.mem_preimage, Set.mem_Iio]
-    refine ⟨fun hlt => (hlt_eq n h hlt).symm ▸ hlt, fun hlt => ?_⟩
-    exact (hle_count n h).trans_lt hlt
-  have hR : ((poissonBinomial ps).toOuterMeasure (Set.Iio r)).toReal =
-      (ProbabilityTheory.binomial n p).real (Set.Iio r) := by
-    rw [← PMF.toMeasure_poissonBinomial_replicate n p, measureReal_def,
-      PMF.toMeasure_apply_eq_toOuterMeasure_apply _ measurableSet_Iio]
-  rwa [← hL, hR] at hIio
+    exact congrArg _ (Set.ext fun h => by
+      have := hmin n h
+      simp only [Set.mem_preimage, Set.mem_Iio]
+      omega)
+  rw [← hL, ← PMF.toMeasure_apply_eq_toOuterMeasure_apply (poissonBinomial (List.replicate n p))
+      measurableSet_Iio, PMF.toMeasure_poissonBinomial_replicate] at hIio
+  ennreal_to_real using hIio
 
 private theorem tsum_seqCount_sub_step {α : Type*} (step : ∀ t : ℕ, (Fin t → α) → PMF α)
     (E : ∀ t : ℕ, (Fin t → α) → Set α) (p : ℕ → ℝ) (k : ℕ) (h : Fin k → α) :
@@ -1000,12 +733,12 @@ private theorem tsum_seqCount_sub_step {α : Type*} (step : ∀ t : ℕ, (Fin t 
     one_mul, tsum_indicator_pmf_toReal]
 
 private theorem seqCount_sub_step_range {α : Type*}
-    (E : ∀ t : ℕ, (Fin t → α) → Set α) (p : ℕ → ℝ) (k : ℕ) (h : Fin k → α) :
-    ∃ a b : ℝ, b - a ≤ 1 ∧ ∀ x : α,
+    (E : ∀ t : ℕ, (Fin t → α) → Set α) (p : ℕ → ℝ) (k : ℕ) (h : Fin k → α) (s : Set α) :
+    ∃ a b : ℝ, b - a ≤ 1 ∧ ∀ x ∈ s,
       (seqCount E (k + 1) (Fin.snoc h x) : ℝ) - ∑ t ∈ Finset.range (k + 1), p t ∈ Set.Icc a b := by
   classical
   refine ⟨(seqCount E k h : ℝ) - ∑ t ∈ Finset.range (k + 1), p t,
-    (seqCount E k h : ℝ) + 1 - ∑ t ∈ Finset.range (k + 1), p t, by linarith, fun x => ?_⟩
+    (seqCount E k h : ℝ) + 1 - ∑ t ∈ Finset.range (k + 1), p t, by linarith, fun x _ => ?_⟩
   rw [seqCount_snoc]
   split_ifs <;> push_cast <;> exact ⟨by linarith, by linarith⟩
 
@@ -1024,19 +757,15 @@ theorem seqCount_ge_le {α : Type*} (step : ∀ t : ℕ, (Fin t → α) → PMF 
   let X : ∀ k : ℕ, (Fin k → α) → ℝ :=
     fun k h => (seqCount E k h : ℝ) - ∑ t ∈ Finset.range k, p t
   have hset : {h : Fin n → α | (∑ t ∈ Finset.range n, p t) + ε ≤ (seqCount E n h : ℝ)} =
-      {h : Fin n → α | X 0 Fin.elim0 + ε ≤ X n h} := by
-    ext h
+      {h : Fin n → α | X 0 Fin.elim0 + ε ≤ X n h} := Set.ext fun _ => by
     simp only [Set.mem_ofPred_eq, X, seqCount_zero, Nat.cast_zero, Finset.sum_range_zero, sub_zero,
-      zero_add]
-    exact ⟨fun hh => by linarith, fun hh => by linarith⟩
+      zero_add, le_sub_iff_add_le']
   rw [hset]
   refine (seqProcess_ge_le step X (fun _ => 1) n (fun k hk h hh => ?_)
-    (fun k _ h _ => ?_) (by simpa using hn) hε).trans_eq ?_
-  · rw [tsum_seqCount_sub_step]
-    linarith [hp k hk h hh]
-  · obtain ⟨a, b, hab, hg⟩ := seqCount_sub_step_range E p k h
-    exact ⟨a, b, hab, fun x _ => hg x⟩
-  · simp
+    (fun k _ h _ => seqCount_sub_step_range E p k h _)
+    (by simpa using hn) hε).trans_eq (by simp)
+  rw [tsum_seqCount_sub_step]
+  linarith [hp k hk h hh]
 
 /-- **Azuma–Hoeffding lower tail for sequential event counts**: if `0 < n` and at every step
 `t < n` and supported prefix `h`, the conditional probability of `E t h` is at least `p t`, then
@@ -1053,18 +782,14 @@ theorem seqCount_le_le {α : Type*} (step : ∀ t : ℕ, (Fin t → α) → PMF 
   let X : ∀ k : ℕ, (Fin k → α) → ℝ :=
     fun k h => (seqCount E k h : ℝ) - ∑ t ∈ Finset.range k, p t
   have hset : {h : Fin n → α | (seqCount E n h : ℝ) ≤ (∑ t ∈ Finset.range n, p t) - ε} =
-      {h : Fin n → α | X n h ≤ X 0 Fin.elim0 - ε} := by
-    ext h
+      {h : Fin n → α | X n h ≤ X 0 Fin.elim0 - ε} := Set.ext fun _ => by
     simp only [Set.mem_ofPred_eq, X, seqCount_zero, Nat.cast_zero, Finset.sum_range_zero, sub_zero,
-      zero_sub]
-    exact ⟨fun hh => by linarith, fun hh => by linarith⟩
+      zero_sub, sub_le_iff_le_add, neg_add_eq_sub]
   rw [hset]
   refine (seqProcess_le_le step X (fun _ => 1) n (fun k hk h hh => ?_)
-    (fun k _ h _ => ?_) (by simpa using hn) hε).trans_eq ?_
-  · rw [tsum_seqCount_sub_step]
-    linarith [hp k hk h hh]
-  · obtain ⟨a, b, hab, hg⟩ := seqCount_sub_step_range E p k h
-    exact ⟨a, b, hab, fun x _ => hg x⟩
-  · simp
+    (fun k _ h _ => seqCount_sub_step_range E p k h _)
+    (by simpa using hn) hε).trans_eq (by simp)
+  rw [tsum_seqCount_sub_step]
+  linarith [hp k hk h hh]
 
 end Cslib.Probability.PMF

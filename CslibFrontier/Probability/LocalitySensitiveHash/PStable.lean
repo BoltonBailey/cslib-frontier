@@ -13,9 +13,7 @@ public import CslibFrontier.Probability.LocalitySensitiveHash.Measure
 public import Mathlib.MeasureTheory.Measure.Prod
 public import Mathlib.Probability.ConditionalProbability
 import CslibFrontier.Foundations.Probability.Gaussian.Real
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.ArctanDeriv
 import Mathlib.MeasureTheory.Function.Floor
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic
 
 /-!
@@ -113,8 +111,9 @@ integer floor of the quotient by `r`. -/
 theorem measurableSet_intervalFloorHash_eq {α X : Type*} [MeasurableSpace α] (r : ℝ)
     {proj : α → X → ℝ} (hproj : ∀ x, Measurable (fun a => proj a x)) (u v : X) :
     MeasurableSet {p : α × ℝ | intervalFloorHash r proj p u = intervalFloorHash r proj p v} := by
-  have hm : ∀ x, Measurable (fun p : α × ℝ => intervalFloorHash r proj p x) := fun x =>
-    Int.measurable_floor.comp ((((hproj x).comp measurable_fst).add measurable_snd).div_const r)
+  have hm (x : X) : Measurable (fun p : α × ℝ => intervalFloorHash r proj p x) := by
+    have := hproj x
+    exact Int.measurable_floor.comp (by fun_prop)
   exact measurableSet_eq_fun (hm u) (hm v)
 
 /-- Helper: `volume.real (Ico 0 r ∩ S)` equals the interval integral of `S.indicator 1` on `0..r`
@@ -130,18 +129,14 @@ private theorem volume_real_Ico_inter_eq_intervalIntegral {r : ℝ} (hr : 0 ≤ 
 private theorem intervalIntegrable_indicator_one {S : Set ℝ} (hS : MeasurableSet S) :
     IntervalIntegrable (fun t : ℝ => S.indicator (fun _ => (1 : ℝ)) t) volume 0 1 := by
   rw [intervalIntegrable_iff_integrableOn_Ioc_of_le zero_le_one]
-  refine IntegrableOn.of_bound (by simp [Real.volume_Ioc])
-    ((measurable_one.indicator hS).aestronglyMeasurable) 1 (ae_of_all _ fun t => ?_)
-  rw [Real.norm_of_nonneg (Set.indicator_nonneg (fun _ _ => zero_le_one) t)]
-  exact Set.indicator_le' (fun _ _ => le_rfl) (fun _ _ => zero_le_one) t
+  exact (integrableOn_const (hs := measure_Ioc_lt_top.ne)).indicator hS
 
 /-- `Int.fract` is interval integrable on `[0, 1]`. -/
 private theorem intervalIntegrable_fract_add (u : ℝ) :
     IntervalIntegrable (fun b : ℝ => Int.fract (u + b)) volume 0 1 := by
   rw [intervalIntegrable_iff_integrableOn_Ioc_of_le zero_le_one]
   refine IntegrableOn.of_bound (by simp [Real.volume_Ioc])
-    ((measurable_fract.comp (measurable_const.add measurable_id)).aestronglyMeasurable) 1
-    (ae_of_all _ fun b => ?_)
+    (measurable_fract.comp (by fun_prop)).aestronglyMeasurable 1 (ae_of_all _ fun b => ?_)
   rw [Real.norm_of_nonneg (Int.fract_nonneg _)]
   exact (Int.fract_lt_one _).le
 
@@ -161,10 +156,9 @@ private theorem volume_Ico_floor_ne_of_le {x y : ℝ} (hxy : x ≤ y) (hgap : y 
   have hdiff (b : ℝ) : (⌊y + b⌋ : ℝ) - ⌊x + b⌋ =
       (y - x) + Int.fract (x + b) - Int.fract (y + b) := by
     simp only [Int.fract]; ring
-  have hper : Function.Periodic (Int.fract : ℝ → ℝ) 1 := Int.fract_add_one
   have hf_eq (u : ℝ) : ∫ b in (0 : ℝ)..1, Int.fract (u + b) = ∫ b in (0 : ℝ)..1, Int.fract b := by
     rw [intervalIntegral.integral_comp_add_left (Int.fract : ℝ → ℝ) u, add_zero,
-      hper.intervalIntegral_add_eq u 0, zero_add]
+      Function.Periodic.intervalIntegral_add_eq Int.fract_add_one u 0, zero_add]
   have hix := intervalIntegrable_fract_add x
   simp only [volume_real_Ico_inter_eq_intervalIntegral zero_le_one hmeas, hind, hdiff]
   rw [intervalIntegral.integral_sub (intervalIntegrable_const.add hix)
@@ -239,11 +233,8 @@ theorem measureCollisionProb_intervalFloorHash {α X : Type*} [MeasurableSpace �
     rw [← ENNReal.ofReal_toReal (measure_ne_top (uniformInterval r) _), ← measureReal_def]
     exact congrArg ENNReal.ofReal (measureReal_uniformInterval_floor_eq hr (proj a u) (proj a v))
   have hf_int : Integrable (fun a => max (0 : ℝ) (1 - |proj a u - proj a v| / r)) μ :=
-    Integrable.of_mem_Icc 0 1
-      (((by fun_prop : Continuous fun t : ℝ => max (0 : ℝ) (1 - |t| / r)).measurable.comp
-        ((hproj u).sub (hproj v))).aemeasurable)
-      (ae_of_all _ fun _ => ⟨le_max_left _ _,
-        max_le zero_le_one (sub_le_self 1 (div_nonneg (abs_nonneg _) hr.le))⟩)
+    Integrable.of_mem_Icc 0 1 (by have := hproj u; have := hproj v; fun_prop)
+      (ae_of_all _ fun _ => ⟨le_max_left _ _, max_le zero_le_one (sub_le_self 1 (by positivity))⟩)
   rw [measureCollisionProb, measureReal_def, hprod,
     ← ofReal_integral_eq_lintegral_ofReal hf_int (ae_of_all _ fun a => le_max_left _ _),
     ENNReal.toReal_ofReal (integral_nonneg fun a => le_max_left (0 : ℝ) _)]
@@ -270,28 +261,21 @@ theorem measureCollisionProb_intervalFloorHash_of_map {α X : Type*} [Measurable
     integral_map (by fun_prop) hcont.aestronglyMeasurable]
   simp only [abs_mul, abs_of_nonneg hc, stableCollisionProb]
 
-private theorem continuous_stableKernel (r c : ℝ) :
-    Continuous (fun z : ℝ => max (0 : ℝ) (1 - c * |z| / r)) :=
-  continuous_const.max (continuous_const.sub ((continuous_const.mul continuous_abs).div_const r))
-
 private theorem stableKernel_mem_Icc {r c : ℝ} (hr : 0 < r) (hc : 0 ≤ c) (z : ℝ) :
     max (0 : ℝ) (1 - c * |z| / r) ∈ Set.Icc 0 1 :=
-  ⟨le_max_left _ _,
-    max_le zero_le_one (sub_le_self 1 (div_nonneg (mul_nonneg hc (abs_nonneg z)) hr.le))⟩
+  ⟨le_max_left _ _, max_le zero_le_one (sub_le_self 1 (by positivity))⟩
 
 private theorem stableKernel_antitone {r : ℝ} (hr : 0 < r) (z : ℝ) :
-    Antitone fun c : ℝ => max (0 : ℝ) (1 - c * |z| / r) := by
-  intro c₁ c₂ hle
-  exact max_le_max le_rfl (sub_le_sub_left
-    (div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right hle (abs_nonneg z)) hr.le) 1)
+    Antitone fun c : ℝ => max (0 : ℝ) (1 - c * |z| / r) := fun _ _ hle => by
+  dsimp only
+  gcongr
 
 /-- Integrability of `z ↦ f z * max 0 (1 - c * |z| / r)` when `f ≥ 0` is integrable,
 continuous, `r > 0`, and `c ≥ 0`. -/
 private theorem integrable_mul_stableKernel' {f : ℝ → ℝ} (hf_cont : Continuous f)
     (hf_nonneg : ∀ z, 0 ≤ f z) (hf_int : Integrable f) {r c : ℝ} (hr : 0 < r) (hc : 0 ≤ c) :
     Integrable (fun z : ℝ => f z * max (0 : ℝ) (1 - c * |z| / r)) := by
-  refine Integrable.mono' hf_int (hf_cont.mul (continuous_stableKernel r c)).aestronglyMeasurable
-    (ae_of_all _ fun z => ?_)
+  refine Integrable.mono' hf_int (by fun_prop) (ae_of_all _ fun z => ?_)
   obtain ⟨hlo, hhi⟩ := stableKernel_mem_Icc hr hc z
   rw [Real.norm_of_nonneg (mul_nonneg (hf_nonneg z) hlo)]
   exact mul_le_of_le_one_right (hf_nonneg z) hhi
@@ -306,20 +290,27 @@ theorem stableCollisionProb_nonneg (μ : Measure ℝ) (r c : ℝ) :
 
 private theorem integrable_stableKernel (μ : Measure ℝ) [IsFiniteMeasure μ]
     {r c : ℝ} (hr : 0 < r) (hc : 0 ≤ c) :
-    Integrable (fun z : ℝ => max (0 : ℝ) (1 - c * |z| / r)) μ := by
-  exact Integrable.of_mem_Icc 0 1 (continuous_stableKernel r c).aemeasurable
-    (ae_of_all _ (stableKernel_mem_Icc hr hc))
+    Integrable (fun z : ℝ => max (0 : ℝ) (1 - c * |z| / r)) μ :=
+  Integrable.of_mem_Icc 0 1 (by fun_prop) (ae_of_all _ (stableKernel_mem_Icc hr hc))
 
 theorem stableCollisionProb_le_one (μ : Measure ℝ) [IsProbabilityMeasure μ] {r c : ℝ}
     (hr : 0 < r) (hc : 0 ≤ c) : stableCollisionProb μ r c ≤ 1 := by
   simpa [stableCollisionProb] using integral_mono (integrable_stableKernel μ hr hc)
     (integrable_const (1 : ℝ)) fun z => (stableKernel_mem_Icc hr hc z).2
 
-theorem stableCollisionProb_anti (μ : Measure ℝ) [IsProbabilityMeasure μ] {r : ℝ} (hr : 0 < r)
+theorem stableCollisionProb_anti (μ : Measure ℝ) [IsFiniteMeasure μ] {r : ℝ} (hr : 0 < r)
     {c₁ c₂ : ℝ} (hc₁ : 0 ≤ c₁) (hle : c₁ ≤ c₂) :
-    stableCollisionProb μ r c₂ ≤ stableCollisionProb μ r c₁ := by
-  exact integral_mono (integrable_stableKernel μ hr (hc₁.trans hle))
+    stableCollisionProb μ r c₂ ≤ stableCollisionProb μ r c₁ :=
+  integral_mono (integrable_stableKernel μ hr (hc₁.trans hle))
     (integrable_stableKernel μ hr hc₁) fun z => stableKernel_antitone hr z hle
+
+private theorem stableCollisionProb_withDensity_eq {f : ℝ → ℝ} (hf_cont : Continuous f)
+    (hf_nonneg : ∀ z, 0 ≤ f z) (r c : ℝ) :
+    stableCollisionProb (volume.withDensity fun z => ENNReal.ofReal (f z)) r c =
+      ∫ z : ℝ, f z * max (0 : ℝ) (1 - c * |z| / r) := by
+  rw [stableCollisionProb, integral_withDensity_eq_integral_toReal_smul (by fun_prop)
+    (ae_of_all _ fun _ => ENNReal.ofReal_lt_top)]
+  simp_rw [ENNReal.toReal_ofReal (hf_nonneg _), smul_eq_mul]
 
 /-- `stableCollisionProb` against a strictly positive continuous integrable density `f` is
 strictly positive. -/
@@ -327,12 +318,8 @@ private theorem stableCollisionProb_withDensity_pos {f : ℝ → ℝ}
     (hf_cont : Continuous f) (hf_pos : ∀ z, 0 < f z) (hf_int : Integrable f)
     {r c : ℝ} (hr : 0 < r) (hc : 0 ≤ c) :
     0 < stableCollisionProb (volume.withDensity fun z => ENNReal.ofReal (f z)) r c := by
-  have hm : Measurable (fun z => ENNReal.ofReal (f z)) := by fun_prop
-  rw [stableCollisionProb, integral_withDensity_eq_integral_toReal_smul hm
-    (ae_of_all _ fun _ => ENNReal.ofReal_lt_top)]
-  simp_rw [ENNReal.toReal_ofReal (hf_pos _).le, smul_eq_mul]
-  refine integral_pos_of_integrable_nonneg_ne_zero (x := 0)
-    (hf_cont.mul (continuous_stableKernel r c))
+  rw [stableCollisionProb_withDensity_eq hf_cont (fun z => (hf_pos z).le)]
+  refine integral_pos_of_integrable_nonneg_ne_zero (x := 0) (by fun_prop)
     (integrable_mul_stableKernel' hf_cont (fun z => (hf_pos z).le) hf_int hr hc)
     (fun z => mul_nonneg (hf_pos z).le (le_max_left _ _)) ?_
   simpa using (hf_pos 0).ne'
@@ -345,11 +332,8 @@ private theorem stableCollisionProb_withDensity_strictAnti {f : ℝ → ℝ}
     stableCollisionProb (volume.withDensity fun z => ENNReal.ofReal (f z)) r c₂ <
       stableCollisionProb (volume.withDensity fun z => ENNReal.ofReal (f z)) r c₁ := by
   have hc₂ : 0 ≤ c₂ := hc₁.trans hlt.le
-  have hm : Measurable (fun z => ENNReal.ofReal (f z)) := by fun_prop
-  rw [stableCollisionProb, stableCollisionProb,
-    integral_withDensity_eq_integral_toReal_smul hm (ae_of_all _ fun _ => ENNReal.ofReal_lt_top),
-    integral_withDensity_eq_integral_toReal_smul hm (ae_of_all _ fun _ => ENNReal.ofReal_lt_top)]
-  simp_rw [ENNReal.toReal_ofReal (hf_pos _).le, smul_eq_mul]
+  rw [stableCollisionProb_withDensity_eq hf_cont (fun z => (hf_pos z).le),
+    stableCollisionProb_withDensity_eq hf_cont (fun z => (hf_pos z).le)]
   have hi1 := integrable_mul_stableKernel' hf_cont (fun z => (hf_pos z).le) hf_int hr hc₁
   have hi2 := integrable_mul_stableKernel' hf_cont (fun z => (hf_pos z).le) hf_int hr hc₂
   rw [← sub_pos, ← integral_sub hi1 hi2]
@@ -358,16 +342,14 @@ private theorem stableCollisionProb_withDensity_strictAnti {f : ℝ → ℝ}
   have hratio : c₂ * |z| / r < 1 := by
     rw [abs_of_pos hz, div_lt_one hr, ← mul_div_assoc, div_lt_iff₀ (by positivity)]
     linarith
-  have hcompare : c₁ * |z| / r < c₂ * |z| / r :=
-    div_lt_div_of_pos_right (mul_lt_mul_of_pos_right hlt (abs_pos.mpr hz.ne')) hr
-  refine integral_pos_of_integrable_nonneg_ne_zero (x := z)
-    ((hf_cont.mul (continuous_stableKernel r c₁)).sub (hf_cont.mul (continuous_stableKernel r c₂)))
-    (hi1.sub hi2) (fun x => ?_) ?_
+  have hcompare : c₁ * |z| / r < c₂ * |z| / r := by gcongr
+  refine integral_pos_of_integrable_nonneg_ne_zero (x := z) (by fun_prop) (hi1.sub hi2)
+    (fun x => ?_) ?_
   · rw [Pi.zero_apply, ← mul_sub]
     exact mul_nonneg (hf_pos x).le (sub_nonneg.mpr (stableKernel_antitone hr x hlt.le))
   · rw [← mul_sub, max_eq_right (sub_nonneg.mpr (hcompare.trans hratio).le),
       max_eq_right (sub_nonneg.mpr hratio.le)]
-    exact (mul_pos (hf_pos z) (sub_pos.mpr (sub_lt_sub_left hcompare 1))).ne'
+    exact (mul_pos (hf_pos z) (by linarith)).ne'
 
 /-- For an even, continuous, integrable density `f`, `stableCollisionProb` reduces to
 `2 * ∫ z in 0..(r / c), (1 - c * z / r) * f z`. -/
@@ -377,10 +359,7 @@ private theorem stableCollisionProb_withDensity_eq_two_mul {f : ℝ → ℝ}
     stableCollisionProb (volume.withDensity fun z => ENNReal.ofReal (f z)) r c =
       2 * ∫ z in (0 : ℝ)..(r / c), (1 - c * z / r) * f z := by
   have hrc : 0 < r / c := div_pos hr hc
-  have hm : Measurable (fun z => ENNReal.ofReal (f z)) := by fun_prop
-  rw [stableCollisionProb, integral_withDensity_eq_integral_toReal_smul hm
-    (ae_of_all _ fun _ => ENNReal.ofReal_lt_top)]
-  simp_rw [ENNReal.toReal_ofReal (hf_nonneg _), smul_eq_mul]
+  rw [stableCollisionProb_withDensity_eq hf_cont hf_nonneg]
   have hsupp : ∀ z ∉ Set.Icc (-(r / c)) (r / c),
       f z * max (0 : ℝ) (1 - c * |z| / r) = 0 := fun z hz => by
     have habs : r / c < |z| := lt_of_not_ge fun hle => hz (abs_le.1 hle)
@@ -566,7 +545,7 @@ theorem measurableSet_p1StableHash_eq {ι : Type*} [Fintype ι] (r : ℝ) (u v :
 
 private theorem continuous_cauchyPDFReal : Continuous (cauchyPDFReal 0 1) := by
   unfold cauchyPDFReal
-  exact continuous_const.mul (Continuous.inv₀ (by fun_prop) fun x => by positivity)
+  exact continuous_const.mul (Continuous.inv₀ (by fun_prop) fun _ => by positivity)
 
 theorem p1StableProb_zero (r : ℝ) : p1StableProb r 0 = 1 :=
   stableCollisionProb_zero (cauchyMeasure 0 1) r
@@ -608,10 +587,10 @@ theorem p1StableProb_eq {r c : ℝ} (hr : 0 < r) (hc : 0 < c) :
     fun z _ => ((((hasDerivAt_pow 2 z).const_add 1).log (by positivity)).const_mul
       (2 : ℝ)⁻¹).congr_deriv (by field_simp; ring)
   have hie1 : IntervalIntegrable (fun z : ℝ => (1 + z ^ 2)⁻¹) volume 0 (r / c) :=
-    Continuous.intervalIntegrable (Continuous.inv₀ (by fun_prop) fun z => by positivity) _ _
+    Continuous.intervalIntegrable (Continuous.inv₀ (by fun_prop) fun _ => by positivity) _ _
   have hie2 : IntervalIntegrable (fun z : ℝ => z * (1 + z ^ 2)⁻¹) volume 0 (r / c) :=
-    Continuous.intervalIntegrable (continuous_id.mul
-      (Continuous.inv₀ (by fun_prop) fun z => by positivity)) _ _
+    Continuous.intervalIntegrable
+      (continuous_id.mul (Continuous.inv₀ (by fun_prop) fun _ => by positivity)) _ _
   rw [hcongr, intervalIntegral.integral_sub (hie1.const_mul _) (hie2.const_mul _),
     intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul,
     intervalIntegral.integral_eq_sub_of_hasDerivAt (fun z _ => Real.hasDerivAt_arctan' z) hie1,

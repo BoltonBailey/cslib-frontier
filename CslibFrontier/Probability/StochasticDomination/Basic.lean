@@ -12,14 +12,9 @@ public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.MeasureTheory.Measure.Prod
 public import Mathlib.Probability.CDF
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToMeasure
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.MeasureTheory.Constructions.BorelSpace.Order
-import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
-import Mathlib.MeasureTheory.Measure.GiryMonad
-import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
-import Mathlib.Order.UpperLower.Basic
+import Mathlib.MeasureTheory.Integral.Layercake
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
 
 /-!
@@ -70,42 +65,6 @@ measurable upper set has at least as much `μ`-measure as `ν`-measure. -/
 def StochasticallyDominates {α : Type*} [MeasurableSpace α] [Preorder α]
     (μ ν : Measure α) : Prop :=
   ∀ U : Set α, MeasurableSet U → IsUpperSet U → ν U ≤ μ U
-
-private theorem lintegral_eq_lintegral_ennreal_lt {α : Type*} [MeasurableSpace α]
-    (μ : Measure α) [SFinite μ] {f : α → ℝ≥0∞} (hf : Measurable f) :
-    ∫⁻ x, f x ∂μ = ∫⁻ t in Set.Ioi (0 : ℝ), μ {x | ENNReal.ofReal t < f x} := by
-  let S : Set (α × ℝ) := {p | 0 < p.2 ∧ ENNReal.ofReal p.2 < f p.1}
-  have hS : MeasurableSet S :=
-    (measurableSet_lt measurable_const measurable_snd).inter
-      (measurableSet_lt (ENNReal.measurable_ofReal.comp measurable_snd) (hf.comp measurable_fst))
-  have hpoint (x : α) :
-      f x = ∫⁻ t : ℝ, S.indicator (fun _ => (1 : ℝ≥0∞)) (x, t) ∂volume := by
-    by_cases htop : f x = ⊤
-    · have hslice : (fun t : ℝ => S.indicator (fun _ => (1 : ℝ≥0∞)) (x, t)) =
-          (Set.Ioi 0).indicator 1 := funext fun t => by simp [S, htop, Set.indicator_apply]
-      rw [hslice, lintegral_indicator_one measurableSet_Ioi, Real.volume_Ioi, htop]
-    · have hslice : (fun t : ℝ => S.indicator (fun _ => (1 : ℝ≥0∞)) (x, t)) =
-          (Set.Ioo 0 (f x).toReal).indicator 1 := funext fun t => by
-        simp [S, Set.indicator_apply, and_congr_right fun ht0 : 0 < t =>
-          ENNReal.ofReal_lt_iff_lt_toReal ht0.le htop]
-      rw [hslice, lintegral_indicator_one measurableSet_Ioo, Real.volume_Ioo, sub_zero,
-        ENNReal.ofReal_toReal htop]
-  calc
-    ∫⁻ x, f x ∂μ
-      = ∫⁻ x, ∫⁻ t : ℝ, S.indicator (fun _ => (1 : ℝ≥0∞)) (x, t) ∂volume ∂μ :=
-          lintegral_congr hpoint
-    _ = ∫⁻ t : ℝ, ∫⁻ x, S.indicator (fun _ => (1 : ℝ≥0∞)) (x, t) ∂μ ∂volume :=
-          lintegral_lintegral_swap (measurable_const.indicator hS).aemeasurable
-    _ = ∫⁻ t in Set.Ioi (0 : ℝ), μ {x | ENNReal.ofReal t < f x} := by
-          rw [← lintegral_indicator measurableSet_Ioi]
-          congr 1 with t
-          by_cases ht : 0 < t
-          · have hslice : (fun x => S.indicator (fun _ => (1 : ℝ≥0∞)) (x, t)) =
-                {x | ENNReal.ofReal t < f x}.indicator 1 :=
-              funext fun x => by simp [S, ht, Set.indicator_apply]
-            rw [Set.indicator_of_mem ht, hslice,
-              lintegral_indicator_one (measurableSet_lt measurable_const hf)]
-          · simp [S, ht]
 
 namespace StochasticallyDominates
 
@@ -165,17 +124,17 @@ theorem real_Ioi_le {α : Type*} [MeasurableSpace α] [LinearOrder α] [Topologi
   h.real_le measurableSet_Ioi (IsUpperSet.Ioi a)
 
 private theorem measure_compl_le_of_le {α : Type*} [MeasurableSpace α] {μ ν : Measure α}
-    [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] {s : Set α} (hs : MeasurableSet s)
-    (h : ν s ≤ μ s) : μ sᶜ ≤ ν sᶜ := by
-  rw [prob_compl_eq_one_sub hs, prob_compl_eq_one_sub hs]
-  exact tsub_le_tsub_left h 1
+    [IsFiniteMeasure μ] [IsFiniteMeasure ν] (huniv : μ Set.univ = ν Set.univ)
+    {s : Set α} (hs : MeasurableSet s) (h : ν s ≤ μ s) : μ sᶜ ≤ ν sᶜ := by
+  rw [measure_compl hs (measure_ne_top _ _), measure_compl hs (measure_ne_top _ _), huniv]
+  exact tsub_le_tsub_left h _
 
 private theorem forall_Ioi_le_iff_Iic_le {α : Type*} [MeasurableSpace α] [LinearOrder α]
     [TopologicalSpace α] [OrderClosedTopology α] [OpensMeasurableSpace α]
     {μ ν : Measure α} [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] :
-    (∀ x : α, ν (Set.Ioi x) ≤ μ (Set.Ioi x)) ↔ ∀ x : α, μ (Set.Iic x) ≤ ν (Set.Iic x) := by
-  exact ⟨fun h x => Set.compl_Ioi (a := x) ▸ measure_compl_le_of_le measurableSet_Ioi (h x),
-    fun h x => Set.compl_Iic (a := x) ▸ measure_compl_le_of_le measurableSet_Iic (h x)⟩
+    (∀ x : α, ν (Set.Ioi x) ≤ μ (Set.Ioi x)) ↔ ∀ x : α, μ (Set.Iic x) ≤ ν (Set.Iic x) :=
+  ⟨fun h x => Set.compl_Ioi (a := x) ▸ measure_compl_le_of_le (by simp) measurableSet_Ioi (h x),
+    fun h x => Set.compl_Iic (a := x) ▸ measure_compl_le_of_le (by simp) measurableSet_Iic (h x)⟩
 
 /-- A dominating probability measure assigns no more mass to `Set.Iic a` than the dominated
 probability measure. -/
@@ -183,8 +142,8 @@ theorem le_Iic {α : Type*} [MeasurableSpace α] [LinearOrder α] [TopologicalSp
     [OrderClosedTopology α] [OpensMeasurableSpace α] {μ ν : Measure α}
     [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] (h : StochasticallyDominates μ ν)
     (a : α) :
-    μ (Set.Iic a) ≤ ν (Set.Iic a) := by
-  exact Set.compl_Ioi (a := a) ▸ measure_compl_le_of_le measurableSet_Ioi (h.Ioi_le a)
+    μ (Set.Iic a) ≤ ν (Set.Iic a) :=
+  Set.compl_Ioi (a := a) ▸ measure_compl_le_of_le (by simp) measurableSet_Ioi (h.Ioi_le a)
 
 /-- Real-valued version of `StochasticallyDominates.le_Iic`. -/
 theorem le_real_Iic {α : Type*} [MeasurableSpace α] [LinearOrder α] [TopologicalSpace α]
@@ -200,8 +159,8 @@ theorem le_Iio {α : Type*} [MeasurableSpace α] [LinearOrder α] [TopologicalSp
     [OrderClosedTopology α] [OpensMeasurableSpace α] {μ ν : Measure α}
     [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] (h : StochasticallyDominates μ ν)
     (a : α) :
-    μ (Set.Iio a) ≤ ν (Set.Iio a) := by
-  exact Set.compl_Ici (a := a) ▸ measure_compl_le_of_le measurableSet_Ici (h.Ici_le a)
+    μ (Set.Iio a) ≤ ν (Set.Iio a) :=
+  Set.compl_Ici (a := a) ▸ measure_compl_le_of_le (by simp) measurableSet_Ici (h.Ici_le a)
 
 /-- Real-valued version of `StochasticallyDominates.le_Iio`. -/
 theorem le_real_Iio {α : Type*} [MeasurableSpace α] [LinearOrder α] [TopologicalSpace α]
@@ -213,12 +172,13 @@ theorem le_real_Iio {α : Type*} [MeasurableSpace α] [LinearOrder α] [Topologi
 
 /-- First-order stochastic domination implies `∫⁻ x, f x ∂ν ≤ ∫⁻ x, f x ∂μ` for every
 measurable monotone function `f : α → ℝ≥0∞`. -/
-theorem lintegral_le [SFinite μ] [SFinite ν] (h : StochasticallyDominates μ ν)
+theorem lintegral_le (h : StochasticallyDominates μ ν)
     {f : α → ℝ≥0∞} (hf : Measurable f) (hf_mono : Monotone f) :
     ∫⁻ x, f x ∂ν ≤ ∫⁻ x, f x ∂μ := by
-  rw [lintegral_eq_lintegral_ennreal_lt ν hf, lintegral_eq_lintegral_ennreal_lt μ hf]
-  exact lintegral_mono fun t => h _ (measurableSet_lt measurable_const hf) fun x y hxy hx =>
-    lt_of_lt_of_le hx (hf_mono hxy)
+  rw [lintegral_eq_lintegral_measure_ofReal_le ν hf.aemeasurable,
+    lintegral_eq_lintegral_measure_ofReal_le μ hf.aemeasurable]
+  exact lintegral_mono fun t => h _ (measurableSet_le measurable_const hf) fun _ _ hxy hx =>
+    hx.trans (hf_mono hxy)
 
 /-- Reverse inequality for measurable antitone functions `g : α → ℝ≥0∞` when `μ` and `ν` have
 equal finite total mass (for instance, probability measures). -/
@@ -226,22 +186,12 @@ theorem lintegral_le_of_antitone [IsFiniteMeasure μ] [IsFiniteMeasure ν]
     (h : StochasticallyDominates μ ν) (huniv : μ Set.univ = ν Set.univ)
     {g : α → ℝ≥0∞} (hg : Measurable g) (hg_anti : Antitone g) :
     ∫⁻ x, g x ∂μ ≤ ∫⁻ x, g x ∂ν := by
-  rw [lintegral_eq_lintegral_ennreal_lt μ hg, lintegral_eq_lintegral_ennreal_lt ν hg]
+  rw [lintegral_eq_lintegral_measure_ofReal_le μ hg.aemeasurable,
+    lintegral_eq_lintegral_measure_ofReal_le ν hg.aemeasurable]
   refine lintegral_mono fun t => ?_
-  let L : Set α := {x | ENNReal.ofReal t < g x}
-  have hLm : MeasurableSet L := measurableSet_lt measurable_const hg
-  have hcompl : ν Lᶜ ≤ μ Lᶜ :=
-    h Lᶜ hLm.compl fun x y hxy hx hy => hx (lt_of_lt_of_le hy (hg_anti hxy))
-  refine (ENNReal.add_le_add_iff_right (measure_ne_top ν Lᶜ)).mp ?_
-  calc
-    μ L + ν Lᶜ ≤ μ L + μ Lᶜ := by gcongr
-    _ = ν L + ν Lᶜ := by
-      rw [measure_add_measure_compl hLm, measure_add_measure_compl hLm, huniv]
-
-private theorem lintegral_ofReal_ne_top {α : Type*} [MeasurableSpace α] {μ : Measure α}
-    {f : α → ℝ} (hf : Integrable f μ) :
-    ∫⁻ x, ENNReal.ofReal (f x) ∂μ ≠ ⊤ :=
-  ((lintegral_ofReal_le_lintegral_eNorm f).trans_lt hf.2).ne
+  have hLm : MeasurableSet {x | ENNReal.ofReal t ≤ g x} := measurableSet_le measurable_const hg
+  simpa only [compl_compl] using measure_compl_le_of_le huniv hLm.compl
+    (h _ hLm.compl fun _ _ hxy hx hy => hx (hy.trans (hg_anti hxy)))
 
 /-- First-order stochastic domination on probability measures implies `∫ x, f x ∂ν ≤ ∫ x, f x ∂μ`
 for every integrable measurable monotone function `f : α → ℝ`. -/
@@ -251,27 +201,23 @@ theorem integral_le [IsProbabilityMeasure μ] [IsProbabilityMeasure ν]
     ∫ x, f x ∂ν ≤ ∫ x, f x ∂μ := by
   rw [integral_eq_lintegral_pos_part_sub_lintegral_neg_part hfiν,
     integral_eq_lintegral_pos_part_sub_lintegral_neg_part hfiμ]
-  have hpos := h.lintegral_le (ENNReal.measurable_ofReal.comp hf) fun _ _ hxy =>
-    ENNReal.ofReal_le_ofReal (hf_mono hxy)
-  have hneg := h.lintegral_le_of_antitone (by simp) (ENNReal.measurable_ofReal.comp hf.neg)
-    fun _ _ hxy => ENNReal.ofReal_le_ofReal (neg_le_neg (hf_mono hxy))
-  have := lintegral_ofReal_ne_top hfiμ
-  have := lintegral_ofReal_ne_top hfiν.neg
-  exact sub_le_sub (by ennreal_to_real using hpos) (by ennreal_to_real using hneg)
+  exact sub_le_sub
+    (ENNReal.toReal_mono hfiμ.lintegral_lt_top.ne <|
+      h.lintegral_le (by fun_prop) fun _ _ hxy => ENNReal.ofReal_le_ofReal (hf_mono hxy))
+    (ENNReal.toReal_mono hfiν.neg.lintegral_lt_top.ne <|
+      h.lintegral_le_of_antitone (by simp) (by fun_prop) fun _ _ hxy =>
+        ENNReal.ofReal_le_ofReal (neg_le_neg (hf_mono hxy)))
 
-/-- Nonnegative measurable monotone functions satisfy `∫ x, f x ∂ν ≤ ∫ x, f x ∂μ` under
-`SFinite` measures without requiring `μ univ = ν univ`. -/
-theorem integral_le_of_nonneg [SFinite μ] [SFinite ν] (h : StochasticallyDominates μ ν)
+/-- Nonnegative measurable monotone functions satisfy `∫ x, f x ∂ν ≤ ∫ x, f x ∂μ` without requiring
+`μ univ = ν univ` or `Integrable f ν`. -/
+theorem integral_le_of_nonneg (h : StochasticallyDominates μ ν)
     {f : α → ℝ} (hf : Measurable f) (hf_mono : Monotone f) (hf0 : ∀ x, 0 ≤ f x)
-    (hfiμ : Integrable f μ) (hfiν : Integrable f ν) :
+    (hfiμ : Integrable f μ) :
     ∫ x, f x ∂ν ≤ ∫ x, f x ∂μ := by
-  rw [integral_eq_lintegral_pos_part_sub_lintegral_neg_part hfiν,
-    integral_eq_lintegral_pos_part_sub_lintegral_neg_part hfiμ]
-  simp only [fun x => ENNReal.ofReal_of_nonpos (neg_nonpos.mpr (hf0 x)), lintegral_zero,
-    ENNReal.toReal_zero, sub_zero]
-  have := lintegral_ofReal_ne_top hfiμ
-  ennreal_to_real using h.lintegral_le (ENNReal.measurable_ofReal.comp hf)
-    (fun _ _ hxy => ENNReal.ofReal_le_ofReal (hf_mono hxy))
+  rw [integral_eq_lintegral_of_nonneg_ae (.of_forall hf0) hf.aestronglyMeasurable,
+    integral_eq_lintegral_of_nonneg_ae (.of_forall hf0) hf.aestronglyMeasurable]
+  exact ENNReal.toReal_mono hfiμ.lintegral_lt_top.ne <|
+    h.lintegral_le (by fun_prop) fun _ _ hxy => ENNReal.ofReal_le_ofReal (hf_mono hxy)
 
 /-- Pointwise a.e. ordering `Y ≤ᵐ[π] X` induces stochastic domination of pushforward laws. -/
 theorem of_ae_le {γ : Type*} [MeasurableSpace γ] {π : Measure γ} {X Y : γ → α}
@@ -302,7 +248,7 @@ theorem map_natCast {μ ν : Measure ℕ} (h : StochasticallyDominates μ ν) :
 
 /-- Monadic bind preserves stochastic domination when the dominating kernel is pointwise larger and
 monotone in the conditioning state. -/
-theorem bind {β : Type*} [MeasurableSpace β] [Preorder β] [SFinite μ] [SFinite ν]
+theorem bind {β : Type*} [MeasurableSpace β] [Preorder β]
     (hμν : StochasticallyDominates μ ν) {κ η : α → Measure β}
     (hκ : Measurable κ) (hη : Measurable η)
     (hpt : ∀ a, StochasticallyDominates (κ a) (η a))
@@ -310,16 +256,12 @@ theorem bind {β : Type*} [MeasurableSpace β] [Preorder β] [SFinite μ] [SFini
     StochasticallyDominates (μ.bind κ) (ν.bind η) := by
   intro U hUm hU
   rw [Measure.bind_apply hUm hη.aemeasurable, Measure.bind_apply hUm hκ.aemeasurable]
-  calc
-    ∫⁻ a, η a U ∂ν ≤ ∫⁻ a, κ a U ∂ν :=
-      lintegral_mono fun a => hpt a U hUm hU
-    _ ≤ ∫⁻ a, κ a U ∂μ :=
-      hμν.lintegral_le ((Measure.measurable_coe hUm).comp hκ)
-        fun _ _ hle => hmono hle U hUm hU
+  exact (lintegral_mono fun a => hpt a U hUm hU).trans <|
+    hμν.lintegral_le ((Measure.measurable_coe hUm).comp hκ) fun _ _ hle => hmono hle U hUm hU
 
 /-- Variant of `StochasticallyDominates.bind` where the dominated kernel `η` is monotone in the
 conditioning state. -/
-theorem bind_of_snd_monotone {β : Type*} [MeasurableSpace β] [Preorder β] [SFinite μ] [SFinite ν]
+theorem bind_of_snd_monotone {β : Type*} [MeasurableSpace β] [Preorder β]
     (hμν : StochasticallyDominates μ ν) {κ η : α → Measure β}
     (hκ : Measurable κ) (hη : Measurable η)
     (hpt : ∀ a, StochasticallyDominates (κ a) (η a))
@@ -327,17 +269,14 @@ theorem bind_of_snd_monotone {β : Type*} [MeasurableSpace β] [Preorder β] [SF
     StochasticallyDominates (μ.bind κ) (ν.bind η) := by
   intro U hUm hU
   rw [Measure.bind_apply hUm hη.aemeasurable, Measure.bind_apply hUm hκ.aemeasurable]
-  calc
-    ∫⁻ a, η a U ∂ν ≤ ∫⁻ a, η a U ∂μ :=
-      hμν.lintegral_le ((Measure.measurable_coe hUm).comp hη)
-        fun _ _ hle => hmono hle U hUm hU
-    _ ≤ ∫⁻ a, κ a U ∂μ :=
-      lintegral_mono fun a => hpt a U hUm hU
+  exact (hμν.lintegral_le ((Measure.measurable_coe hUm).comp hη)
+      fun _ _ hle => hmono hle U hUm hU).trans <|
+    lintegral_mono fun a => hpt a U hUm hU
 
 /-- Independent addition preserves stochastic domination on ordered additive monoids. -/
 theorem add_prod {α : Type*} [MeasurableSpace α] [Preorder α] [AddCommMonoid α]
     [AddLeftMono α] [AddRightMono α] [MeasurableAdd₂ α]
-    {μ₁ μ₂ ν₁ ν₂ : Measure α} [SFinite μ₁] [SFinite μ₂] [SFinite ν₁] [SFinite ν₂]
+    {μ₁ μ₂ ν₁ ν₂ : Measure α} [SFinite μ₂] [SFinite ν₂]
     (h₁ : StochasticallyDominates μ₁ ν₁) (h₂ : StochasticallyDominates μ₂ ν₂) :
     StochasticallyDominates ((μ₁.prod μ₂).map fun p => p.1 + p.2)
       ((ν₁.prod ν₂).map fun p => p.1 + p.2) := by
@@ -345,14 +284,10 @@ theorem add_prod {α : Type*} [MeasurableSpace α] [Preorder α] [AddCommMonoid 
   have hpre : MeasurableSet ((fun p : α × α => p.1 + p.2) ⁻¹' U) := measurable_add hUm
   rw [Measure.map_apply measurable_add hUm, Measure.map_apply measurable_add hUm,
     Measure.prod_apply hpre, Measure.prod_apply hpre]
-  calc
-    ∫⁻ x, ν₂ (Prod.mk x ⁻¹' {p : α × α | p.1 + p.2 ∈ U}) ∂ν₁
-      ≤ ∫⁻ x, μ₂ (Prod.mk x ⁻¹' {p : α × α | p.1 + p.2 ∈ U}) ∂ν₁ := by
-        exact lintegral_mono fun x => h₂ _ (measurable_prodMk_left hpre) fun y₁ y₂ hy hmem =>
-          hU (by gcongr : x + y₁ ≤ x + y₂) hmem
-    _ ≤ ∫⁻ x, μ₂ (Prod.mk x ⁻¹' {p : α × α | p.1 + p.2 ∈ U}) ∂μ₁ := by
-        exact h₁.lintegral_le (measurable_measure_prodMk_left hpre) fun x₁ x₂ hx =>
-          measure_mono fun y hmem => hU (by gcongr : x₁ + y ≤ x₂ + y) hmem
+  exact (lintegral_mono fun _ => h₂ _ (measurable_prodMk_left hpre) fun _ _ hy =>
+      hU (add_le_add_right hy _)).trans <|
+    h₁.lintegral_le (measurable_measure_prodMk_left hpre) fun _ _ hx =>
+      measure_mono fun _ => hU (add_le_add_left hx _)
 
 end Preorder
 
@@ -360,10 +295,10 @@ end StochasticallyDominates
 
 section Characterizations
 
-/-- Stochastic domination of `SFinite` measures is equivalent to domination of all measurable
+/-- Stochastic domination of measures is equivalent to domination of all measurable
 monotone Lebesgue integrals. -/
 theorem stochasticallyDominates_iff_lintegral {α : Type*} [MeasurableSpace α] [Preorder α]
-    {μ ν : Measure α} [SFinite μ] [SFinite ν] :
+    {μ ν : Measure α} :
     StochasticallyDominates μ ν ↔
       ∀ f : α → ℝ≥0∞, Measurable f → Monotone f → ∫⁻ x, f x ∂ν ≤ ∫⁻ x, f x ∂μ := by
   refine ⟨fun h _ hf hf_mono => h.lintegral_le hf hf_mono, fun h U hUm hU => ?_⟩
@@ -382,8 +317,7 @@ theorem stochasticallyDominates_iff_integral {α : Type*} [MeasurableSpace α] [
   have hind_mono : Monotone (U.indicator (1 : α → ℝ)) := fun x y hxy => by
     by_cases hx : x ∈ U
     · simp [hx, hU hxy hx]
-    · exact (Set.indicator_of_notMem hx (1 : α → ℝ)).symm ▸
-        Set.indicator_nonneg (fun _ _ => zero_le_one) y
+    · by_cases hy : y ∈ U <;> simp [hx, hy]
   have hreal : ν.real U ≤ μ.real U := by
     simpa [integral_indicator_one hUm] using h (U.indicator 1) (measurable_one.indicator hUm)
       hind_mono ((integrable_const 1).indicator hUm) ((integrable_const 1).indicator hUm)
@@ -421,9 +355,9 @@ theorem stochasticallyDominates_nat_iff_Iio {μ ν : Measure ℕ}
     StochasticallyDominates μ ν ↔ ∀ n : ℕ, μ (Set.Iio n) ≤ ν (Set.Iio n) := by
   rw [stochasticallyDominates_nat_iff_Ici]
   exact ⟨fun h n => Set.compl_Ici (a := n) ▸
-      StochasticallyDominates.measure_compl_le_of_le measurableSet_Ici (h n),
+      StochasticallyDominates.measure_compl_le_of_le (by simp) measurableSet_Ici (h n),
     fun h n => Set.compl_Iio (a := n) ▸
-      StochasticallyDominates.measure_compl_le_of_le measurableSet_Iio (h n)⟩
+      StochasticallyDominates.measure_compl_le_of_le (by simp) measurableSet_Iio (h n)⟩
 
 /-- Mutual stochastic domination of finite measures on `ℕ` implies equality. -/
 theorem StochasticallyDominates.antisymm_nat {μ ν : Measure ℕ}
@@ -431,11 +365,8 @@ theorem StochasticallyDominates.antisymm_nat {μ ν : Measure ℕ}
     (h₁ : StochasticallyDominates μ ν) (h₂ : StochasticallyDominates ν μ) :
     μ = ν := by
   refine Measure.ext_of_singleton fun n => ?_
-  have hIci (m : ℕ) : μ (Set.Ici m) = ν (Set.Ici m) :=
-    le_antisymm (h₂.Ici_le m) (h₁.Ici_le m)
-  have hset : ({n} : Set ℕ) = Set.Ici n \ Set.Ici (n + 1) := Set.ext fun k => by
-    simp only [Set.mem_singleton_iff, Set.mem_sdiff, Set.mem_Ici, not_le]
-    omega
+  have hIci (m : ℕ) : μ (Set.Ici m) = ν (Set.Ici m) := le_antisymm (h₂.Ici_le m) (h₁.Ici_le m)
+  have hset : ({n} : Set ℕ) = Set.Ici n \ Set.Ici (n + 1) := Set.ext fun _ => by simp; omega
   have hsub : Set.Ici (n + 1) ⊆ Set.Ici n := Set.Ici_subset_Ici.mpr (Nat.le_succ n)
   rw [hset, measure_sdiff hsub measurableSet_Ici.nullMeasurableSet (measure_ne_top μ _),
     measure_sdiff hsub measurableSet_Ici.nullMeasurableSet (measure_ne_top ν _),
@@ -447,15 +378,15 @@ private theorem isUpperSet_real_eq {U : Set ℝ} (hU : IsUpperSet U) :
   · exact Or.inl rfl
   rcases eq_or_ne U Set.univ with rfl | huniv
   · exact Or.inr (Or.inl rfl)
-  obtain ⟨b, hb⟩ := Set.ne_univ_iff_exists_notMem U |>.mp huniv
-  have hbb : BddBelow U := ⟨b, fun x hx => not_lt.1 fun hlt => hb (hU hlt.le hx)⟩
-  have hIoi : Set.Ioi (sInf U) ⊆ U := fun x hx =>
-    ((csInf_lt_iff hbb hne).mp hx).elim fun u ⟨hu, hux⟩ => hU hux.le hu
+  obtain ⟨b, hb⟩ := (Set.ne_univ_iff_exists_notMem U).mp huniv
+  have hbb : BddBelow U := ⟨b, fun _ hx => not_lt.1 fun hlt => hb (hU hlt.le hx)⟩
+  have hIoi : Set.Ioi (sInf U) ⊆ U := fun _ hx =>
+    ((csInf_lt_iff hbb hne).mp hx).elim fun _ ⟨hu, hux⟩ => hU hux.le hu
   have hIci : U ⊆ Set.Ici (sInf U) := fun _ hx => csInf_le hbb hx
   by_cases ha : sInf U ∈ U
-  · exact Or.inr (Or.inr ⟨sInf U, Or.inl (le_antisymm hIci fun x hx =>
+  · exact Or.inr (Or.inr ⟨sInf U, Or.inl (le_antisymm hIci fun _ hx =>
       (eq_or_lt_of_le hx).elim (· ▸ ha) (hIoi ·))⟩)
-  · exact Or.inr (Or.inr ⟨sInf U, Or.inr (le_antisymm (fun x hx =>
+  · exact Or.inr (Or.inr ⟨sInf U, Or.inr (le_antisymm (fun _ hx =>
       lt_of_le_of_ne (hIci hx) fun hEq => ha (hEq ▸ hx)) hIoi)⟩)
 
 /-- Stochastic domination of probability measures on `ℝ` is equivalent to upper-tail comparison on
@@ -464,35 +395,31 @@ theorem stochasticallyDominates_real_iff_Ici {μ ν : Measure ℝ}
     [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] :
     StochasticallyDominates μ ν ↔ ∀ x : ℝ, ν (Set.Ici x) ≤ μ (Set.Ici x) := by
   refine ⟨fun h x => h.Ici_le x, fun h U _ hU => ?_⟩
-  have hIoi (a : ℝ) : ν (Set.Ioi a) ≤ μ (Set.Ioi a) := by
-    obtain ⟨u, hanti, hlt, hlim⟩ := exists_seq_strictAnti_tendsto a
+  rcases isUpperSet_real_eq hU with rfl | rfl | ⟨a, rfl | rfl⟩
+  · simp
+  · simp
+  · exact h a
+  · obtain ⟨u, hanti, hlt, hlim⟩ := exists_seq_strictAnti_tendsto a
     have hmono : Monotone fun n => Set.Ici (u n) :=
       fun _ _ hij => Set.Ici_subset_Ici.mpr (hanti.antitone hij)
-    have hEq (m : Measure ℝ) : m (Set.Ioi a) = ⨆ n, m (Set.Ici (u n)) := by
-      rw [← iUnion_Ici_eq_Ioi_of_lt_of_tendsto hlt hlim, hmono.measure_iUnion]
-    rw [hEq ν, hEq μ]
+    rw [← iUnion_Ici_eq_Ioi_of_lt_of_tendsto hlt hlim, hmono.measure_iUnion, hmono.measure_iUnion]
     exact iSup_mono fun n => h _
-  rcases isUpperSet_real_eq hU with rfl | rfl | ⟨a, rfl | rfl⟩
-  exacts [by simp, by simp, h a, hIoi a]
 
 /-- Stochastic domination of probability measures on `ℝ` is equivalent to strict upper-tail
 comparison on `Set.Ioi x`. -/
 theorem stochasticallyDominates_real_iff_Ioi {μ ν : Measure ℝ}
     [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] :
     StochasticallyDominates μ ν ↔ ∀ x : ℝ, ν (Set.Ioi x) ≤ μ (Set.Ioi x) := by
-  refine ⟨fun h x => h.Ioi_le x, fun h => ?_⟩
-  rw [stochasticallyDominates_real_iff_Ici]
-  intro a
+  refine ⟨fun h x => h.Ioi_le x, fun h => stochasticallyDominates_real_iff_Ici.mpr fun a => ?_⟩
   obtain ⟨u, hmono, hlt, hlim⟩ := exists_seq_strictMono_tendsto a
-  have hIeq : Set.Ici a = ⋂ n, Set.Ioi (u n) := Set.ext fun y => by
+  have hIeq : Set.Ici a = ⋂ n, Set.Ioi (u n) := Set.ext fun _ => by
     simp only [Set.mem_Ici, Set.mem_iInter, Set.mem_Ioi]
     exact ⟨fun hy n => (hlt n).trans_le hy, fun hy => le_of_tendsto' hlim fun n => (hy n).le⟩
   have hanti : Antitone fun n => Set.Ioi (u n) :=
     fun _ _ hij => Set.Ioi_subset_Ioi (hmono.monotone hij)
-  have hEq (m : Measure ℝ) [IsFiniteMeasure m] : m (Set.Ici a) = ⨅ n, m (Set.Ioi (u n)) := by
-    rw [hIeq, hanti.measure_iInter (fun _ => measurableSet_Ioi.nullMeasurableSet)
-      ⟨0, measure_ne_top m _⟩]
-  rw [hEq ν, hEq μ]
+  rw [hIeq,
+    hanti.measure_iInter (fun _ => measurableSet_Ioi.nullMeasurableSet) ⟨0, measure_ne_top _ _⟩,
+    hanti.measure_iInter (fun _ => measurableSet_Ioi.nullMeasurableSet) ⟨0, measure_ne_top _ _⟩]
   exact iInf_mono fun n => h _
 
 /-- Stochastic domination of probability measures on `ℝ` is equivalent to lower-tail comparison on
@@ -544,14 +471,13 @@ private theorem integrable_toMeasure_of_summable {α : Type*} [MeasurableSpace �
     (hf : Summable fun x => (p x).toReal * |f x|) :
     Integrable f p.toMeasure := by
   refine ⟨hf_meas.aestronglyMeasurable, ?_⟩
-  rw [hasFiniteIntegral_iff_norm, PMF.lintegral_toMeasure p
-    (f := fun a => ENNReal.ofReal ‖f a‖) (ENNReal.measurable_ofReal.comp hf_meas.norm)]
+  rw [hasFiniteIntegral_iff_norm, PMF.lintegral_toMeasure p (by fun_prop)]
   have heq (x : α) : p x * ENNReal.ofReal ‖f x‖ =
       (Real.toNNReal ((p x).toReal * |f x|) : ℝ≥0∞) := by
     conv_lhs => rw [Real.norm_eq_abs, ← ENNReal.ofReal_toReal (PMF.apply_ne_top p x),
       ← ENNReal.ofReal_mul ENNReal.toReal_nonneg]
     rfl
-  simpa only [heq, ← ENNReal.coe_tsum (Summable.toNNReal hf)] using ENNReal.coe_lt_top
+  simpa only [heq, ← ENNReal.coe_tsum hf.toNNReal] using ENNReal.coe_lt_top
 
 namespace StochasticallyDominates
 
@@ -598,15 +524,15 @@ private theorem compl_le_of_le {α : Type*} {p q : PMF α} {U : Set α}
 linear order. -/
 theorem le_Iic {α : Type*} [LinearOrder α] {p q : PMF α} (h : StochasticallyDominates p q)
     (a : α) :
-    p.toOuterMeasure (Set.Iic a) ≤ q.toOuterMeasure (Set.Iic a) := by
-  exact Set.compl_Ioi (a := a) ▸ compl_le_of_le (h.Ioi_le a)
+    p.toOuterMeasure (Set.Iic a) ≤ q.toOuterMeasure (Set.Iic a) :=
+  Set.compl_Ioi (a := a) ▸ compl_le_of_le (h.Ioi_le a)
 
 /-- Strict lower-ray inequality `p.toOuterMeasure (Set.Iio a) ≤ q.toOuterMeasure (Set.Iio a)` on
 a linear order. -/
 theorem le_Iio {α : Type*} [LinearOrder α] {p q : PMF α} (h : StochasticallyDominates p q)
     (a : α) :
-    p.toOuterMeasure (Set.Iio a) ≤ q.toOuterMeasure (Set.Iio a) := by
-  exact Set.compl_Ici (a := a) ▸ compl_le_of_le (h.Ici_le a)
+    p.toOuterMeasure (Set.Iio a) ≤ q.toOuterMeasure (Set.Iio a) :=
+  Set.compl_Ici (a := a) ▸ compl_le_of_le (h.Ici_le a)
 
 /-- Bridge from `PMF.StochasticallyDominates` to `Measure`-level stochastic domination. -/
 theorem toMeasure [MeasurableSpace α] (h : StochasticallyDominates p q) :
@@ -641,7 +567,7 @@ theorem tsum_toReal_mul_le_of_bdd (h : StochasticallyDominates p q) {f : α → 
     {C : ℝ} (hC : ∀ x, |f x| ≤ C) :
     ∑' x, (q x).toReal * f x ≤ ∑' x, (p x).toReal * f x := by
   have hsum (r : PMF α) : Summable fun x => (r x).toReal * |f x| :=
-    Summable.of_nonneg_of_le (fun _ => mul_nonneg ENNReal.toReal_nonneg (abs_nonneg _))
+    Summable.of_nonneg_of_le (fun _ => by positivity)
       (fun x => mul_le_mul_of_nonneg_left (hC x) ENNReal.toReal_nonneg)
       ((PMF.summable_toReal r).mul_right C)
   exact h.tsum_toReal_mul_le hf (hsum p) (hsum q)
@@ -669,11 +595,8 @@ theorem bind {β : Type*} [Preorder β] (hpq : StochasticallyDominates p q) {κ 
     StochasticallyDominates (p.bind κ) (q.bind η) := by
   intro U hU
   rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply]
-  calc
-    ∑' a, q a * (η a).toOuterMeasure U ≤ ∑' a, q a * (κ a).toOuterMeasure U :=
-      tsum_le_tsum fun a => mul_le_mul_of_nonneg_left (hpt a U hU) (zero_le : 0 ≤ q a)
-    _ ≤ ∑' a, p a * (κ a).toOuterMeasure U :=
-      hpq.tsum_mul_le fun _ _ hle => hmono hle U hU
+  exact (tsum_le_tsum fun a => mul_le_mul_of_nonneg_left (hpt a U hU) zero_le).trans <|
+    hpq.tsum_mul_le fun _ _ hle => hmono hle U hU
 
 /-- Variant of `PMF.StochasticallyDominates.bind` where the dominated kernel `η` is monotone. -/
 theorem bind_of_snd_monotone {β : Type*} [Preorder β] (hpq : StochasticallyDominates p q)
@@ -682,11 +605,8 @@ theorem bind_of_snd_monotone {β : Type*} [Preorder β] (hpq : StochasticallyDom
     StochasticallyDominates (p.bind κ) (q.bind η) := by
   intro U hU
   rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply]
-  calc
-    ∑' a, q a * (η a).toOuterMeasure U ≤ ∑' a, p a * (η a).toOuterMeasure U :=
-      hpq.tsum_mul_le fun _ _ hle => hmono hle U hU
-    _ ≤ ∑' a, p a * (κ a).toOuterMeasure U :=
-      tsum_le_tsum fun a => mul_le_mul_of_nonneg_left (hpt a U hU) (zero_le : 0 ≤ p a)
+  exact (hpq.tsum_mul_le fun _ _ hle => hmono hle U hU).trans <|
+    tsum_le_tsum fun a => mul_le_mul_of_nonneg_left (hpt a U hU) zero_le
 
 /-- Addition convolution of `PMF`s preserves stochastic domination. -/
 theorem bind_add {α : Type*} [Preorder α] [AddCommMonoid α] [AddLeftMono α] [AddRightMono α]
@@ -746,21 +666,21 @@ theorem stochasticallyDominates_nat_iff_Iio {p q : PMF ℕ} :
 /-- Mutual stochastic domination of `PMF ℕ`s implies equality. -/
 theorem StochasticallyDominates.antisymm_nat {p q : PMF ℕ}
     (h₁ : StochasticallyDominates p q) (h₂ : StochasticallyDominates q p) :
-    p = q := by
-  exact PMF.toMeasure_injective <| (stochasticallyDominates_iff_toMeasure_nat.mp h₁).antisymm_nat
+    p = q :=
+  PMF.toMeasure_injective <| (stochasticallyDominates_iff_toMeasure_nat.mp h₁).antisymm_nat
     (stochasticallyDominates_iff_toMeasure_nat.mp h₂)
 
 /-- Stochastic domination on `Bool` (with `false < true`) is equivalent to `q true ≤ p true`. -/
 theorem stochasticallyDominates_bool_iff {p q : PMF Bool} :
     StochasticallyDominates p q ↔ q true ≤ p true := by
   refine ⟨fun h => ?_, fun h U hU => ?_⟩
-  · have hIci : Set.Ici true = ({true} : Set Bool) := by ext b; cases b <;> simp
+  · have hIci : Set.Ici true = ({true} : Set Bool) := Set.ext fun b => by cases b <;> simp
     simpa [hIci, PMF.toOuterMeasure_apply_singleton] using h (Set.Ici true) (IsUpperSet.Ici true)
   · by_cases ht : true ∈ U
     · by_cases hf : false ∈ U
       · have huniv : U = Set.univ := Set.ext fun b => by cases b <;> simp [ht, hf]
-        simpa only [huniv, Set.compl_empty] using
-          StochasticallyDominates.compl_le_of_le (p := q) (q := p) (U := ∅) (by simp)
+        rw [huniv, ← Set.compl_empty, toOuterMeasure_compl, toOuterMeasure_compl]
+        simp
       · have hUs : U = {true} := Set.ext fun b => by cases b <;> simp [ht, hf]
         simpa [hUs, PMF.toOuterMeasure_apply_singleton] using h
     · simp [Set.eq_empty_iff_forall_notMem.mpr fun b => mt (hU (Bool.le_true b)) ht]

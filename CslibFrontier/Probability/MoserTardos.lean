@@ -13,9 +13,6 @@ public import Mathlib.MeasureTheory.Integral.Lebesgue.Basic
 public import Mathlib.MeasureTheory.Measure.Real
 public import Mathlib.Probability.ProductMeasure
 import CslibFrontier.Foundations.Probability.InfinitePi
-import Mathlib.MeasureTheory.Constructions.BorelSpace.Order
-import Mathlib.MeasureTheory.Integral.Lebesgue.Add
-import Mathlib.MeasureTheory.Integral.Lebesgue.Markov
 
 /-!
 # The Moser–Tardos algorithmic local lemma
@@ -122,8 +119,8 @@ theorem table_map_read [Fintype V] (c : V → ℕ) :
 
 omit [∀ v, MeasurableSpace (α v)] in
 theorem measurable_read [∀ v, MeasurableSpace (α v)] (c : V → ℕ) :
-    Measurable fun (T : ∀ p : V × ℕ, α p.1) v => T (v, c v) :=
-  measurable_pi_iff.2 fun v => measurable_pi_apply (v, c v)
+    Measurable fun (T : ∀ p : V × ℕ, α p.1) v => T (v, c v) := by
+  fun_prop
 
 end Table
 
@@ -161,13 +158,12 @@ private theorem table_checkAt (A : ι → Set (∀ v, α v)) (hAm : ∀ i, Measu
 
 omit [Fintype V] in
 private theorem disjoint_coords {S : Finset (ι × ℕ)} (hS : Proper vbl S) {p q : ι × ℕ}
-    (hp : p ∈ S) (hq : q ∈ S) (hpq : p ≠ q) : Disjoint (coords vbl S p) (coords vbl S q) := by
-  rw [Finset.disjoint_left]
-  rintro _ hp' hq'
-  obtain ⟨v, hv, rfl⟩ := mem_image.1 hp'
-  obtain ⟨v', hv', he⟩ := mem_image.1 hq'
-  obtain ⟨rfl, he⟩ := Prod.mk.inj he
-  exact depthUses_ne vbl hS hp hq hpq hv hv' he.symm
+    (hp : p ∈ S) (hq : q ∈ S) (hpq : p ≠ q) : Disjoint (coords vbl S p) (coords vbl S q) :=
+  Finset.disjoint_left.2 fun _ hp' hq' => by
+    obtain ⟨v, hv, rfl⟩ := mem_image.1 hp'
+    obtain ⟨v', hv', he⟩ := mem_image.1 hq'
+    obtain ⟨rfl, he⟩ := Prod.mk.inj he
+    exact depthUses_ne vbl hS hp hq hpq hv hv' he.symm
 
 private theorem table_iInter_checkAt (A : ι → Set (∀ v, α v)) (hAm : ∀ i, MeasurableSet (A i))
     (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V)) {S : Finset (ι × ℕ)} (hS : Proper vbl S) :
@@ -245,8 +241,7 @@ private theorem passCountRel_mono [DecidableEq ι] [Fintype ι] (R : ι → ι �
     [DecidableRel R] (Pass : Finset (ι × ℕ) → (∀ p : V × ℕ, α p.1) → Prop) (i : ι)
     (T : ∀ p : V × ℕ, α p.1) :
     Monotone fun H => passCountRel R Pass i H T :=
-  monotone_nat_of_le_succ fun H =>
-    sum_le_sum_of_subset_of_nonneg (shapesRel_mono R i H) fun _ _ _ => zero_le
+  monotone_nat_of_le_succ fun H => sum_le_sum_of_subset (shapesRel_mono R i H)
 
 omit [∀ v, IsProbabilityMeasure (μ v)] in
 private theorem measurable_passCountRel [DecidableEq ι] [Fintype ι] (R : ι → ι → Prop)
@@ -265,17 +260,19 @@ private theorem lintegral_passCountRel_le [Fintype V] [DecidableEq ι] [Fintype 
     (hP : ∀ i, (Measure.pi μ).real (A i) ≤ x i * ∏ j ∈ Γ i, (1 - x j)) (i : ι) (H : ℕ) :
     ∫⁻ T, passCountRel R Pass i H T ∂table μ ≤ ENNReal.ofReal (x i / (1 - x i)) := by
   classical
-  have hy0 : ∀ B, 0 ≤ (Measure.pi μ).real (A B) := fun _ => measureReal_nonneg
   simp only [passCountRel]
   rw [lintegral_finsetSum
     (f := fun S T => ({T' | Pass S T'} : Set (∀ p : V × ℕ, α p.1)).indicator 1 T)
     _ fun S _ => measurable_const.indicator (hPass_meas S)]
   refine (sum_le_sum (g := fun S => ENNReal.ofReal (∏ p ∈ S, (Measure.pi μ).real (A p.1)))
     fun S _ => ?_).trans ?_
-  · rw [lintegral_indicator_one (hPass_meas S), ENNReal.ofReal_prod_of_nonneg fun _ _ => hy0 _]
-    exact (hPass_prob S).trans (prod_congr rfl fun _ _ => (ofReal_measureReal).symm).le
-  · rw [← ENNReal.ofReal_sum_of_nonneg fun _ _ => prod_nonneg fun _ _ => hy0 _]
-    exact ENNReal.ofReal_le_ofReal (sum_prod_shapesRel_le R hRr Γ hΓ hx hy0 hP i H)
+  · rw [lintegral_indicator_one (hPass_meas S)]
+    exact (hPass_prob S).trans_eq <| by
+      rw [ENNReal.ofReal_prod_of_nonneg fun _ _ => measureReal_nonneg]
+      exact prod_congr rfl fun _ _ => (ofReal_measureReal).symm
+  · rw [← ENNReal.ofReal_sum_of_nonneg fun _ _ => prod_nonneg fun _ _ => measureReal_nonneg]
+    exact ENNReal.ofReal_le_ofReal
+      (sum_prod_shapesRel_le R hRr Γ hΓ hx (fun _ => measureReal_nonneg) hP i H)
 
 /-- Generalized Moser–Tardos expectation bound for all valid logs at once, over any reflexive
 dependency relation `R` and any measurable witness-structure check `Pass` bounded in probability
@@ -295,20 +292,17 @@ theorem lintegral_iSup_count_le_of_pass [Fintype V] [DecidableEq V] [DecidableEq
     ∫⁻ T, ⨆ (w : List ι) (_ : IsLog vbl A T w), (w.count i : ℝ≥0∞) ∂table μ ≤
       ENNReal.ofReal (x i / (1 - x i)) := by
   classical
-  have hcount : ∀ T (w : List ι), IsLog vbl A T w →
+  have hcount (T) (w : List ι) (hw : IsLog vbl A T w) :
       (w.count i : ℝ≥0∞) ≤ ⨆ H, passCountRel R Pass i H T := by
-    intro T w hw
-    refine le_trans ?_ (le_iSup (fun H => passCountRel R Pass i H T) w.length)
     obtain ⟨W, hcard, hW⟩ := hPass_witness T i w.length w hw le_rfl
+    refine le_trans ?_ (le_iSup (fun H => passCountRel R Pass i H T) w.length)
     rw [← hcard, passCountRel, card_eq_sum_ones, Nat.cast_sum, Nat.cast_one]
-    calc ∑ S ∈ W, (1 : ℝ≥0∞)
-        = ∑ S ∈ W, ({T' | Pass S T'} : Set (∀ p : V × ℕ, α p.1)).indicator 1 T :=
-          sum_congr rfl fun S hS => (Set.indicator_of_mem (s := {T' | Pass S T'})
-            (hW S hS).2 (1 : (∀ p : V × ℕ, α p.1) → ℝ≥0∞)).symm
-      _ ≤ _ := sum_le_sum_of_subset_of_nonneg (fun S hS => (hW S hS).1) fun _ _ _ => zero_le
+    refine (sum_congr rfl fun S hS => (Set.indicator_of_mem (s := {T' | Pass S T'})
+      (hW S hS).2 (1 : (∀ p : V × ℕ, α p.1) → ℝ≥0∞)).symm).le.trans ?_
+    exact sum_le_sum_of_subset fun S hS => (hW S hS).1
   calc ∫⁻ T, ⨆ (w : List ι) (_ : IsLog vbl A T w), (w.count i : ℝ≥0∞) ∂table μ
       ≤ ∫⁻ T, ⨆ H, passCountRel R Pass i H T ∂table μ :=
-        lintegral_mono fun _ => iSup₂_le fun _ hw => hcount _ _ hw
+        lintegral_mono fun _ => iSup₂_le fun _ => hcount _ _
     _ = ⨆ H, ∫⁻ T, passCountRel R Pass i H T ∂table μ :=
         lintegral_iSup (measurable_passCountRel R Pass hPass_meas i)
           (fun _ _ h T => passCountRel_mono R Pass i T h)
@@ -434,11 +428,11 @@ omit [Fintype V] in
 theorem measurableSet_isLog (A : ι → Set (∀ v, α v)) (hAm : ∀ i, MeasurableSet (A i)) :
     ∀ w : List ι, MeasurableSet {T : ∀ p : V × ℕ, α p.1 | IsLog vbl A T w}
   | [] => by simp [isLog_nil]
-  | j :: w => by
-    have heq : {T : ∀ p : V × ℕ, α p.1 | IsLog vbl A T (j :: w)} =
-        (fun T v => T (v, uses vbl w v)) ⁻¹' A j ∩ {T | IsLog vbl A T w} :=
-      Set.ext fun T => by rw [Set.mem_ofPred_eq, isLog_cons, funext (current_apply vbl T w)]; rfl
-    exact heq ▸ (measurable_read _ (hAm j)).inter (measurableSet_isLog A hAm w)
+  | j :: w =>
+    (show {T : ∀ p : V × ℕ, α p.1 | IsLog vbl A T (j :: w)} =
+        (fun T v => T (v, uses vbl w v)) ⁻¹' A j ∩ {T | IsLog vbl A T w} from
+      Set.ext fun T => by simp [isLog_cons, funext (current_apply vbl T w)]) ▸
+    (measurable_read _ (hAm j)).inter (measurableSet_isLog A hAm w)
 
 omit [Fintype V] in
 /-- The largest number of steps labelled `i` in a valid log is a measurable function of the
@@ -448,9 +442,9 @@ theorem measurable_iSup_count [DecidableEq ι] [Countable ι] (A : ι → Set (�
     Measurable fun T : ∀ p : V × ℕ, α p.1 =>
       ⨆ (w : List ι) (_ : IsLog vbl A T w), (w.count i : ℝ≥0∞) := by
   classical
-  refine Measurable.iSup fun w => ?_
-  simpa only [iSup_eq_if] using
-    Measurable.ite (measurableSet_isLog vbl A hAm w) measurable_const measurable_const
+  exact Measurable.iSup fun w => by
+    simpa only [iSup_eq_if] using
+      Measurable.ite (measurableSet_isLog vbl A hAm w) measurable_const measurable_const
 
 omit [Fintype V] [∀ v, MeasurableSpace (α v)] [∀ v, IsProbabilityMeasure (μ v)] in
 /-- The length of a valid log is at most the sum over the events of the largest number of steps
@@ -548,10 +542,9 @@ theorem ae_exists_run_eq_none_of_bound [Finite ι] (A : ι → Set (∀ v, α v)
     (hsel : ∀ T w i, sel T w = some i → current vbl T w ∈ A i) :
     ∀ᵐ T ∂table μ, ∃ n, sel T (run sel T n) = none := by
   filter_upwards [ae_exists_forall_isLog_length_le_of_bound μ vbl A hAm hc] with T ⟨N, hN⟩
-  by_contra hne
-  have hlen := hN _ (isLog_run vbl A hsel T (N + 1))
-  rw [length_run_of_forall (not_exists.1 hne) (N + 1)] at hlen
-  omega
+  by_contra! hne
+  exact Nat.not_succ_le_self N <|
+    (length_run_of_forall hne (N + 1)).symm.le.trans (hN _ (isLog_run vbl A hsel T (N + 1)))
 
 omit [Fintype V] [∀ v, IsProbabilityMeasure (μ v)] in
 /-- Generic deduction from finite per-event expected supremum bounds to almost sure success for

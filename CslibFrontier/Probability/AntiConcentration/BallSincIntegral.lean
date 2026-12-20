@@ -24,7 +24,6 @@ import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.MeasureTheory.Integral.IntegralEqImproper
-import Mathlib.Order.Interval.Set.Defs
 
 /-!
 # Keith Ball's Sharp $L^p$ Sinc Integral Inequality
@@ -84,191 +83,109 @@ private theorem integrableOn_abs_sinc_rpow_Ioi {p : ℝ} (hp : 1 < p) :
   have h1 : IntegrableOn (fun t : ℝ => |Real.sinc t| ^ p) (Set.Ioc (0 : ℝ) 1) volume :=
     (continuous_abs_sinc_rpow hp0).continuousOn.integrableOn_Icc.mono_set Set.Ioc_subset_Icc_self
   have h2 : IntegrableOn (fun t : ℝ => |Real.sinc t| ^ p) (Set.Ioi (1 : ℝ)) volume := by
-    have hdom : IntegrableOn (fun t : ℝ => t ^ (-p)) (Set.Ioi (1 : ℝ)) volume :=
-      integrableOn_Ioi_rpow_of_lt (by linarith) zero_lt_one
-    refine hdom.mono' (continuous_abs_sinc_rpow hp0).aestronglyMeasurable ?_
+    refine (integrableOn_Ioi_rpow_of_lt (by linarith : -p < -1) zero_lt_one).mono'
+      (continuous_abs_sinc_rpow hp0).aestronglyMeasurable ?_
     filter_upwards [ae_restrict_mem measurableSet_Ioi] with t ht
-    have ht0 : 0 < t := lt_trans zero_lt_one ht
-    rw [Real.norm_of_nonneg (Real.rpow_nonneg (abs_nonneg _) _)]
+    have ht0 : 0 < t := zero_lt_one.trans ht
+    rw [Real.norm_of_nonneg (by positivity), Real.rpow_neg ht0.le, ← Real.inv_rpow ht0.le]
     have hle : |Real.sinc t| ≤ t⁻¹ := by
       simpa [abs_of_pos ht0] using abs_sinc_le_inv_abs ht0.ne'
-    calc |Real.sinc t| ^ p ≤ (t⁻¹) ^ p :=
-          Real.rpow_le_rpow (abs_nonneg _) hle hp0.le
-      _ = t ^ (-p) := by
-          rw [Real.inv_rpow ht0.le, Real.rpow_neg ht0.le]
-  have hunion : Set.Ioi (0 : ℝ) = Set.Ioc (0 : ℝ) 1 ∪ Set.Ioi (1 : ℝ) :=
-    (Set.Ioc_union_Ioi_eq_Ioi zero_le_one).symm
-  rw [hunion]
+    gcongr
+  rw [← Set.Ioc_union_Ioi_eq_Ioi zero_le_one]
   exact h1.union h2
 
 /-- Integrability of `|Real.sinc t| ^ p` on `ℝ` for every `p > 1`. -/
 public theorem integrable_abs_sinc_rpow {p : ℝ} (hp : 1 < p) :
     Integrable (fun t : ℝ => |Real.sinc t| ^ p) volume := by
-  have hpos : IntegrableOn (fun t : ℝ => |Real.sinc t| ^ p) (Set.Ioi (0 : ℝ)) volume :=
-    integrableOn_abs_sinc_rpow_Ioi hp
+  have hpos := integrableOn_abs_sinc_rpow_Ioi hp
   have hneg : IntegrableOn (fun t : ℝ => |Real.sinc t| ^ p) (Set.Iio (0 : ℝ)) volume := by
-    have hmp : MeasurePreserving Neg.neg (volume : Measure ℝ) volume :=
-      Measure.measurePreserving_neg volume
-    have hemb : MeasurableEmbedding (Neg.neg : ℝ → ℝ) :=
-      (MeasurableEquiv.neg ℝ).measurableEmbedding
-    have heq : (fun t : ℝ => |Real.sinc t| ^ p) =
-        (fun t : ℝ => |Real.sinc t| ^ p) ∘ Neg.neg := by
-      ext t
-      simp [Real.sinc_neg]
-    have hpre : Neg.neg ⁻¹' Set.Ioi (0 : ℝ) = Set.Iio (0 : ℝ) := by
-      ext t
-      simp
-    rw [heq, ← hpre]
-    exact (hmp.integrableOn_comp_preimage hemb).mpr hpos
-  have hzero : IntegrableOn (fun t : ℝ => |Real.sinc t| ^ p) ({0} : Set ℝ) volume :=
-    integrableOn_singleton (hx := by simp)
-  have huniv : (Set.univ : Set ℝ) = (Set.Iio (0 : ℝ) ∪ {0}) ∪ Set.Ioi (0 : ℝ) := by
-    ext t
-    simp only [Set.mem_univ, Set.mem_union, Set.mem_Iio, Set.mem_singleton_iff, Set.mem_Ioi,
-      true_iff]
-    rcases lt_trichotomy t 0 with h | h | h
-    · exact Or.inl (Or.inl h)
-    · exact Or.inl (Or.inr h)
-    · exact Or.inr h
-  rw [← integrableOn_univ, huniv]
-  exact (hneg.union hzero).union hpos
+    have h := ((Measure.measurePreserving_neg (volume : Measure ℝ)).integrableOn_comp_preimage
+      (MeasurableEquiv.neg ℝ).measurableEmbedding).mpr hpos
+    rw [show Neg.neg ⁻¹' Set.Ioi (0 : ℝ) = Set.Iio 0 from Set.ext fun _ => by simp] at h
+    simpa [Function.comp_def, Real.sinc_neg] using h
+  rw [← integrableOn_univ, ← Set.Iic_union_Ioi (a := (0 : ℝ))]
+  exact (hneg.congr_set_ae Iio_ae_eq_Iic.symm).union hpos
 
 /-- Evenness folding: `∫ t : ℝ, |Real.sinc t| ^ p = 2 * ∫ t in Set.Ioi 0, |Real.sinc t| ^ p`. -/
 private theorem integral_abs_sinc_rpow_eq_two_mul_Ioi {p : ℝ} (hp : 1 < p) :
     ∫ t : ℝ, |Real.sinc t| ^ p = 2 * ∫ t in Set.Ioi (0 : ℝ), |Real.sinc t| ^ p := by
-  have hint : Integrable (fun t : ℝ => |Real.sinc t| ^ p) volume :=
-    integrable_abs_sinc_rpow hp
-  have hsplit : (∫ t in Set.Ioi (0 : ℝ), |Real.sinc t| ^ p) +
-      (∫ t in (Set.Ioi (0 : ℝ))ᶜ, |Real.sinc t| ^ p) = ∫ t : ℝ, |Real.sinc t| ^ p :=
-    integral_add_compl measurableSet_Ioi hint
-  have hcompl : (Set.Ioi (0 : ℝ))ᶜ = Set.Iic (0 : ℝ) := Set.compl_Ioi
   have hneg : ∫ t in Set.Iio (0 : ℝ), |Real.sinc t| ^ p =
       ∫ t in Set.Ioi (0 : ℝ), |Real.sinc t| ^ p := by
-    have hmp : MeasurePreserving Neg.neg (volume : Measure ℝ) volume :=
-      Measure.measurePreserving_neg volume
-    have hemb : MeasurableEmbedding (Neg.neg : ℝ → ℝ) :=
-      (MeasurableEquiv.neg ℝ).measurableEmbedding
-    have hpre : Neg.neg ⁻¹' Set.Ioi (0 : ℝ) = Set.Iio (0 : ℝ) := by
-      ext t
-      simp
-    have h1 := hmp.setIntegral_preimage_emb hemb (fun t : ℝ => |Real.sinc t| ^ p) (Set.Ioi (0 : ℝ))
-    rw [hpre] at h1
-    simpa [Real.sinc_neg] using h1
-  rw [← hsplit, hcompl, integral_Iic_eq_integral_Iio, hneg]
-  ring
+    have h := (Measure.measurePreserving_neg (volume : Measure ℝ)).setIntegral_preimage_emb
+      (MeasurableEquiv.neg ℝ).measurableEmbedding (fun t : ℝ => |Real.sinc t| ^ p) (Set.Ioi 0)
+    rw [show Neg.neg ⁻¹' Set.Ioi (0 : ℝ) = Set.Iio 0 from Set.ext fun _ => by simp] at h
+    simpa [Real.sinc_neg] using h
+  rw [← integral_add_compl measurableSet_Ioi (integrable_abs_sinc_rpow hp), Set.compl_Ioi,
+    integral_Iic_eq_integral_Iio, hneg, two_mul]
 
 /-- Integrability of `(Real.sinc t) ^ 2` on `ℝ`. -/
-private theorem integrable_sinc_sq : Integrable (fun t : ℝ => (Real.sinc t) ^ 2) volume := by
-  have h := integrable_abs_sinc_rpow (p := 2) (by norm_num)
-  refine h.congr (Filter.Eventually.of_forall fun t => ?_)
-  simp
+private theorem integrable_sinc_sq : Integrable (fun t : ℝ => (Real.sinc t) ^ 2) volume :=
+  (integrable_abs_sinc_rpow (p := 2) (by norm_num)).congr (Filter.Eventually.of_forall fun _ => by
+    simp)
 
-private theorem continuous_tentComplex : Continuous tentComplex :=
-  Complex.continuous_ofReal.comp ((continuous_const.sub continuous_abs).max continuous_const)
+@[local fun_prop]
+private theorem continuous_tentComplex : Continuous tentComplex := by
+  unfold tentComplex
+  fun_prop
 
-private theorem integrable_tentComplex : Integrable tentComplex volume := by
-  refine continuous_tentComplex.integrable_of_hasCompactSupport ?_
-  refine HasCompactSupport.of_support_subset_isCompact (isCompact_Icc (a := (-1 : ℝ)) (b := 1)) ?_
-  intro x hx
-  simp only [Function.mem_support, tentComplex, ne_eq, Complex.ofReal_eq_zero] at hx
-  have hpos : 0 < 1 - |x| := by
-    by_contra hle
-    push Not at hle
-    exact hx (max_eq_right hle)
-  have habs : |x| ≤ 1 := by linarith
-  exact abs_le.mp habs
+private theorem integrable_tentComplex : Integrable tentComplex volume :=
+  continuous_tentComplex.integrable_of_hasCompactSupport
+    (HasCompactSupport.of_support_subset_isCompact (isCompact_Icc (a := (-1 : ℝ)) (b := 1))
+      fun x hx => abs_le.mp <| by
+        by_contra h
+        exact hx (by simp [tentComplex, max_eq_right (by linarith : 1 - |x| ≤ 0)]))
 
 private theorem fourier_tentComplex (t : ℝ) :
     FourierTransform.fourier tentComplex t = ((Real.sinc (Real.pi * t) ^ 2 : ℝ) : ℂ) := by
   rw [Real.fourier_eq]
   have hsupp : ∀ x : ℝ, x ∉ Set.Ioc (-1 : ℝ) 1 →
-      Real.fourierChar (-inner ℝ x t) • tentComplex x = 0 := by
-    intro x hx
-    have htent : tentComplex x = 0 := by
-      simp only [tentComplex, Complex.ofReal_eq_zero, max_eq_right_iff]
-      simp only [Set.mem_Ioc, not_and_or, not_lt, not_le] at hx
-      rcases hx with hle | hgt
-      · have : |x| = -x := abs_of_nonpos (by linarith)
-        linarith
-      · have : |x| = x := abs_of_nonneg (by linarith)
-        linarith
-    simp [htent]
+      Real.fourierChar (-inner ℝ x t) • tentComplex x = 0 := fun x hx => by
+    have habs : 1 ≤ |x| := by
+      rcases le_or_gt x 0 with h | h
+      · rw [abs_of_nonpos h]
+        by_contra hlt
+        exact hx ⟨by linarith, by linarith⟩
+      · rw [abs_of_pos h]
+        by_contra hlt
+        exact hx ⟨by linarith, by linarith⟩
+    simp [tentComplex, max_eq_right (by linarith : 1 - |x| ≤ 0)]
   rw [← setIntegral_eq_integral_of_forall_compl_eq_zero hsupp,
     ← intervalIntegral.integral_of_le (by norm_num : (-1 : ℝ) ≤ 1)]
   have hcont : Continuous (fun x : ℝ => Real.fourierChar (-inner ℝ x t) • tentComplex x) := by
-    have h1 : Continuous (fun x : ℝ => (Real.fourierChar (-inner ℝ x t) : ℂ)) := by
-      have heq : (fun x : ℝ => (Real.fourierChar (-inner ℝ x t) : ℂ)) =
-          fun x => Complex.exp (((2 * Real.pi * (-inner ℝ x t) : ℝ) : ℂ) * Complex.I) := by
-        ext x
-        exact Real.fourierChar_apply (-inner ℝ x t)
-      rw [heq]
-      fun_prop
-    exact h1.mul continuous_tentComplex
+    simp_rw [Circle.smul_def, Real.fourierChar_apply, smul_eq_mul]
+    fun_prop
+  have hcont_neg :
+      Continuous (fun x : ℝ => Real.fourierChar (-inner ℝ (-x) t) • tentComplex (-x)) :=
+    hcont.comp continuous_neg
   rw [← intervalIntegral.integral_add_adjacent_intervals
-    (hcont.intervalIntegrable (-1) 0) (hcont.intervalIntegrable 0 1)]
-  have hleft : ∫ x in (-1 : ℝ)..0, Real.fourierChar (-inner ℝ x t) • tentComplex x =
-      ∫ x in (0 : ℝ)..1, Real.fourierChar (x * t) • ((1 - x : ℝ) : ℂ) := by
-    have h1 := intervalIntegral.integral_comp_neg
-      (fun x : ℝ => Real.fourierChar (-inner ℝ x t) • tentComplex x) (a := (0 : ℝ)) (b := 1)
-    simp only [neg_zero] at h1
-    rw [← h1]
+      (hcont.intervalIntegrable (-1) 0) (hcont.intervalIntegrable 0 1),
+    show ∫ x in (-1 : ℝ)..0, Real.fourierChar (-inner ℝ x t) • tentComplex x =
+      ∫ x in (0 : ℝ)..1, Real.fourierChar (-inner ℝ (-x) t) • tentComplex (-x) from by
+        simpa using (intervalIntegral.integral_comp_neg
+          (fun x : ℝ => Real.fourierChar (-inner ℝ x t) • tentComplex x)
+          (a := (0 : ℝ)) (b := 1)).symm,
+    ← intervalIntegral.integral_add (hcont_neg.intervalIntegrable 0 1)
+      (hcont.intervalIntegrable 0 1)]
+  have hsum : ∫ x in (0 : ℝ)..1,
+      (Real.fourierChar (-inner ℝ (-x) t) • tentComplex (-x) +
+        Real.fourierChar (-inner ℝ x t) • tentComplex x) =
+      ∫ x in (0 : ℝ)..1, (((2 * ((1 - x) * Real.cos (2 * Real.pi * t * x)) : ℝ) : ℂ)) := by
     refine intervalIntegral.integral_congr fun x hx => ?_
     rw [Set.uIcc_of_le zero_le_one] at hx
-    rcases hx with ⟨hx0, hx1⟩
-    have habs : |-x| = x := by rw [abs_neg, abs_of_nonneg hx0]
-    have hmax : max (1 - |-x|) 0 = 1 - x := by
-      rw [habs]
-      exact max_eq_left (by linarith)
-    have hinner : -inner ℝ (-x) t = x * t := by
-      simp only [RCLike.inner_apply, conj_trivial, mul_neg, neg_neg, mul_comm t x]
-    rw [tentComplex, hmax, hinner]
-  have hright : ∫ x in (0 : ℝ)..1, Real.fourierChar (-inner ℝ x t) • tentComplex x =
-      ∫ x in (0 : ℝ)..1, Real.fourierChar (-(x * t)) • ((1 - x : ℝ) : ℂ) := by
-    refine intervalIntegral.integral_congr fun x hx => ?_
-    rw [Set.uIcc_of_le zero_le_one] at hx
-    rcases hx with ⟨hx0, hx1⟩
     have hmax : max (1 - |x|) 0 = 1 - x := by
-      rw [abs_of_nonneg hx0]
-      exact max_eq_left (by linarith)
-    have hinner : -inner ℝ x t = -(x * t) := by
-      simp only [RCLike.inner_apply, conj_trivial, mul_comm t x]
-    rw [tentComplex, hmax, hinner]
-  rw [hleft, hright]
-  have hci1 : IntervalIntegrable
-      (fun x : ℝ => Real.fourierChar (x * t) • ((1 - x : ℝ) : ℂ)) volume 0 1 := by
-    have hfun : (fun x : ℝ => Real.fourierChar (x * t) • ((1 - x : ℝ) : ℂ)) =
-        fun x => Complex.exp (((2 * Real.pi * (x * t) : ℝ) : ℂ) * Complex.I) *
-          ((1 - x : ℝ) : ℂ) := by
-      ext x
-      simp only [Circle.smul_def, Real.fourierChar_apply, smul_eq_mul]
-    rw [hfun]
-    exact (by fun_prop : Continuous _).intervalIntegrable 0 1
-  have hci2 : IntervalIntegrable
-      (fun x : ℝ => Real.fourierChar (-(x * t)) • ((1 - x : ℝ) : ℂ)) volume 0 1 := by
-    have hfun : (fun x : ℝ => Real.fourierChar (-(x * t)) • ((1 - x : ℝ) : ℂ)) =
-        fun x => Complex.exp (((2 * Real.pi * (-(x * t)) : ℝ) : ℂ) * Complex.I) *
-          ((1 - x : ℝ) : ℂ) := by
-      ext x
-      simp only [Circle.smul_def, Real.fourierChar_apply, smul_eq_mul]
-    rw [hfun]
-    exact (by fun_prop : Continuous _).intervalIntegrable 0 1
-  rw [← intervalIntegral.integral_add hci1 hci2]
-  have hsum : (fun x : ℝ => Real.fourierChar (x * t) • ((1 - x : ℝ) : ℂ) +
-      Real.fourierChar (-(x * t)) • ((1 - x : ℝ) : ℂ)) =
-      (fun x : ℝ => (((2 * ((1 - x) * Real.cos (2 * Real.pi * t * x)) : ℝ) : ℂ))) := by
-    ext x
-    simp only [Circle.smul_def, Real.fourierChar_apply, smul_eq_mul]
-    have h1 : (((2 * Real.pi * (x * t) : ℝ) : ℂ) * Complex.I) =
-        (((2 * Real.pi * t * x : ℝ) : ℂ) * Complex.I) := by
-      congr 1
-      push_cast
-      ring
-    have h2 : (((2 * Real.pi * (-(x * t)) : ℝ) : ℂ) * Complex.I) =
-        (-((2 * Real.pi * t * x : ℝ) : ℂ)) * Complex.I := by
-      congr 1
-      push_cast
-      ring
-    rw [h1, h2, Complex.exp_mul_I, Complex.exp_mul_I, Complex.cos_neg, Complex.sin_neg]
+      rw [abs_of_nonneg hx.1]
+      exact max_eq_left (by linarith [hx.2])
+    simp only [tentComplex, abs_neg, hmax, Circle.smul_def, Real.fourierChar_apply, smul_eq_mul,
+      RCLike.inner_apply, conj_trivial, mul_neg, neg_neg]
+    rw [show (((2 * Real.pi * (t * x) : ℝ) : ℂ) * Complex.I) =
+        (((2 * Real.pi * t * x : ℝ) : ℂ) * Complex.I) by
+          push_cast
+          ring,
+      show (((-(2 * Real.pi * (t * x)) : ℝ) : ℂ) * Complex.I) =
+        (-((2 * Real.pi * t * x : ℝ) : ℂ)) * Complex.I by
+          push_cast
+          ring,
+      Complex.exp_mul_I, Complex.exp_mul_I, Complex.cos_neg, Complex.sin_neg]
     push_cast
     ring
   rw [hsum, intervalIntegral.integral_ofReal, intervalIntegral.integral_const_mul]
@@ -276,67 +193,49 @@ private theorem fourier_tentComplex (t : ℝ) :
   by_cases ht : t = 0
   · subst ht
     have hder : ∀ x ∈ Set.uIcc (0 : ℝ) 1,
-        HasDerivAt (fun y : ℝ => y - y ^ 2 / 2) ((1 - x) * Real.cos (2 * Real.pi * 0 * x)) x := by
-      intro x _
-      have hd : HasDerivAt (fun y : ℝ => y - y ^ 2 / 2) (1 - 2 * x ^ 1 / 2) x :=
-        (hasDerivAt_id x).sub (((hasDerivAt_pow 2 x)).div_const 2)
-      convert hd using 1
-      simp only [mul_zero, zero_mul, Real.cos_zero, mul_one, pow_one]
-      ring
+        HasDerivAt (fun y : ℝ => y - y ^ 2 / 2) ((1 - x) * Real.cos (2 * Real.pi * 0 * x)) x :=
+      fun x _ => ((hasDerivAt_id x).sub ((hasDerivAt_pow 2 x).div_const 2)).congr_deriv (by
+        simp only [mul_zero, zero_mul, Real.cos_zero, mul_one]
+        ring)
     rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hder
       ((by fun_prop : Continuous _).intervalIntegrable 0 1)]
-    simp only [mul_zero, Real.sinc_zero]
-    norm_num
+    norm_num [Real.sinc_zero]
   · set ω : ℝ := 2 * Real.pi * t
-    have hω : ω ≠ 0 := mul_ne_zero (mul_ne_zero two_ne_zero Real.pi_ne_zero) ht
+    have hω : ω ≠ 0 := by positivity
     have hder : ∀ x ∈ Set.uIcc (0 : ℝ) 1,
         HasDerivAt (fun y : ℝ => (1 - y) * Real.sin (ω * y) / ω - Real.cos (ω * y) / ω ^ 2)
-          ((1 - x) * Real.cos (ω * x)) x := by
-      intro x _
-      have h1 : HasDerivAt (fun y : ℝ => 1 - y) (-1) x :=
-        ((hasDerivAt_const x (1 : ℝ)).sub (hasDerivAt_id x)).congr_deriv (by ring)
+          ((1 - x) * Real.cos (ω * x)) x := fun x _ => by
       have h2 : HasDerivAt (fun y : ℝ => ω * y) ω x := by
         simpa using (hasDerivAt_id x).const_mul ω
-      have h3 : HasDerivAt (fun y : ℝ => Real.sin (ω * y)) (Real.cos (ω * x) * ω) x :=
-        (Real.hasDerivAt_sin (ω * x)).comp x h2
-      have h4 : HasDerivAt (fun y : ℝ => Real.cos (ω * y)) (-Real.sin (ω * x) * ω) x :=
-        (Real.hasDerivAt_cos (ω * x)).comp x h2
-      have h5 := ((h1.mul h3).div_const ω).sub (h4.div_const (ω ^ 2))
-      convert h5 using 1
+      refine (((((hasDerivAt_const x (1 : ℝ)).sub (hasDerivAt_id x)).mul
+        ((Real.hasDerivAt_sin (ω * x)).comp x h2)).div_const ω).sub
+        (((Real.hasDerivAt_cos (ω * x)).comp x h2).div_const (ω ^ 2))).congr_deriv ?_
+      simp only [Function.comp_apply, Pi.sub_apply, id_eq]
       field_simp [hω]
       ring
-    have heqω : (fun x : ℝ => (1 - x) * Real.cos (2 * Real.pi * t * x)) =
-        (fun x : ℝ => (1 - x) * Real.cos (ω * x)) := rfl
-    rw [heqω, intervalIntegral.integral_eq_sub_of_hasDerivAt hder
-      ((by fun_prop : Continuous _).intervalIntegrable 0 1)]
-    have hpit : Real.pi * t ≠ 0 := mul_ne_zero Real.pi_ne_zero ht
-    rw [Real.sinc_of_ne_zero hpit]
+    rw [show (fun x : ℝ => (1 - x) * Real.cos (2 * Real.pi * t * x)) =
+        fun x => (1 - x) * Real.cos (ω * x) from rfl,
+      intervalIntegral.integral_eq_sub_of_hasDerivAt hder
+        ((by fun_prop : Continuous _).intervalIntegrable 0 1),
+      Real.sinc_of_ne_zero (mul_ne_zero Real.pi_ne_zero ht)]
     have hcos : Real.cos ω = 1 - 2 * Real.sin (Real.pi * t) ^ 2 := by
-      have hω2 : ω = 2 * (Real.pi * t) := by ring
-      rw [hω2, Real.cos_two_mul']
-      have hcs := Real.sin_sq_add_cos_sq (Real.pi * t)
-      linarith
+      rw [show ω = 2 * (Real.pi * t) by ring, Real.cos_two_mul']
+      linarith [Real.sin_sq_add_cos_sq (Real.pi * t)]
     simp only [sub_self, zero_mul, zero_div, zero_sub, sub_zero, mul_one, mul_zero,
-      Real.sin_zero, Real.cos_zero]
-    rw [hcos]
-    have hωdef : ω = 2 * (Real.pi * t) := by ring
-    rw [hωdef]
-    field_simp [hpit]
+      Real.sin_zero, Real.cos_zero, hcos]
+    rw [show ω = 2 * (Real.pi * t) by ring]
+    field_simp [Real.pi_ne_zero, ht]
     ring
 
 /-- Exact `p = 2` Plancherel identity for `Real.sinc`:
 `(1 / Real.pi) * ∫ t : ℝ, (Real.sinc t) ^ 2 = 1`. -/
 public theorem integral_sinc_sq : (1 / Real.pi) * ∫ t : ℝ, (Real.sinc t) ^ 2 = 1 := by
-  have hpi : Real.pi ≠ 0 := Real.pi_ne_zero
   have hf_eq : FourierTransform.fourier tentComplex =
-      fun t : ℝ => ((Real.sinc (Real.pi * t) ^ 2 : ℝ) : ℂ) :=
-    funext fourier_tentComplex
+      fun t : ℝ => ((Real.sinc (Real.pi * t) ^ 2 : ℝ) : ℂ) := funext fourier_tentComplex
   have hf_int_real : Integrable (fun t : ℝ => Real.sinc (Real.pi * t) ^ 2) volume :=
-    integrable_sinc_sq.comp_mul_left' hpi
-  have hf_int : Integrable (FourierTransform.fourier tentComplex) volume := by
-    rw [hf_eq]
-    exact Complex.ofRealCLM.integrable_comp hf_int_real
-  have hinv := Continuous.fourierInv_fourier_eq continuous_tentComplex integrable_tentComplex hf_int
+    integrable_sinc_sq.comp_mul_left' Real.pi_ne_zero
+  have hinv := Continuous.fourierInv_fourier_eq continuous_tentComplex integrable_tentComplex
+    (hf_eq ▸ Complex.ofRealCLM.integrable_comp hf_int_real)
   have h0 := congrFun hinv (0 : ℝ)
   rw [Real.fourierInv_eq, hf_eq] at h0
   simp only [inner_zero_right, Circle.smul_def, Real.fourierChar_apply, mul_zero,
@@ -348,7 +247,7 @@ public theorem integral_sinc_sq : (1 / Real.pi) * ∫ t : ℝ, (Real.sinc t) ^ 2
   rw [hcomm] at h0
   have hreal : ∫ t : ℝ, Real.sinc (Real.pi * t) ^ 2 = 1 := Complex.ofReal_injective h0
   have hscale := Measure.integral_comp_mul_left (fun t : ℝ => Real.sinc t ^ 2) Real.pi
-  rw [hreal, smul_eq_mul, abs_of_pos (inv_pos.mpr Real.pi_pos)] at hscale
+  rw [hreal, smul_eq_mul, abs_of_pos (by positivity)] at hscale
   simpa [one_div] using hscale.symm
 
 /-! ### Part 2: Elementary Sharp Bound for `p ≥ 3` -/
@@ -356,57 +255,55 @@ public theorem integral_sinc_sq : (1 / Real.pi) * ∫ t : ℝ, (Real.sinc t) ^ 2
 private theorem nonpos_of_deriv_nonpos_Icc {b : ℝ} {f f' : ℝ → ℝ}
     (hf : ∀ x ∈ Set.Ioo (0 : ℝ) b, HasDerivAt f (f' x) x)
     (hcont : ContinuousOn f (Set.Icc 0 b)) (h0 : f 0 ≤ 0)
-    (h' : ∀ x ∈ Set.Ioo (0 : ℝ) b, f' x ≤ 0) {x : ℝ} (hx : x ∈ Set.Icc 0 b) : f x ≤ 0 := by
-  have hanti : AntitoneOn f (Set.Icc 0 b) :=
-    antitoneOn_of_deriv_nonpos (convex_Icc 0 b) hcont
-      (fun t ht => by
-        rw [interior_Icc] at ht
-        exact (hf t ht).differentiableAt.differentiableWithinAt)
-      fun t ht => by
-        rw [interior_Icc] at ht
-        rw [(hf t ht).deriv]
-        exact h' t ht
-  exact (hanti ⟨le_rfl, hx.1.trans hx.2⟩ hx hx.1).trans h0
+    (h' : ∀ x ∈ Set.Ioo (0 : ℝ) b, f' x ≤ 0) {x : ℝ} (hx : x ∈ Set.Icc 0 b) : f x ≤ 0 :=
+  (antitoneOn_of_deriv_nonpos (convex_Icc 0 b) hcont
+    (fun t ht => by
+      rw [interior_Icc] at ht
+      exact (hf t ht).differentiableAt.differentiableWithinAt)
+    (fun t ht => by
+      rw [interior_Icc] at ht
+      rw [(hf t ht).deriv]
+      exact h' t ht)
+    ⟨le_rfl, hx.1.trans hx.2⟩ hx hx.1).trans h0
 
 private theorem auxR_nonpos {t : ℝ} (ht0 : 0 ≤ t) (htpi : t ≤ Real.pi) :
     7 * t * Real.cos t - (7 + t ^ 2) * Real.sin t ≤ 0 := by
   by_cases hhalf : t ≤ Real.pi / 2
-  · have hderiv : ∀ x : ℝ, HasDerivAt (fun y : ℝ => 7 * y * Real.cos y - (7 + y ^ 2) * Real.sin y)
-        (-x * (x * Real.cos x + 9 * Real.sin x)) x := fun x => by
-      have h1 : HasDerivAt (fun y : ℝ => 7 * y) 7 x :=
-        ((hasDerivAt_id x).const_mul (7 : ℝ)).congr_deriv (by ring)
-      have h2 : HasDerivAt (fun y : ℝ => 7 + y ^ 2) (2 * x) x :=
-        ((hasDerivAt_const x (7 : ℝ)).add (hasDerivAt_pow 2 x)).congr_deriv (by ring)
-      exact ((h1.mul (Real.hasDerivAt_cos x)).sub (h2.mul (Real.hasDerivAt_sin x))).congr_deriv
-        (by ring)
+  · have hderiv (x : ℝ) :
+        HasDerivAt (fun y : ℝ => 7 * y * Real.cos y - (7 + y ^ 2) * Real.sin y)
+          (-x * (x * Real.cos x + 9 * Real.sin x)) x :=
+      ((((hasDerivAt_id x).const_mul (7 : ℝ)).mul (Real.hasDerivAt_cos x)).sub
+        (((hasDerivAt_const x (7 : ℝ)).add (hasDerivAt_pow 2 x)).mul
+          (Real.hasDerivAt_sin x))).congr_deriv (by
+            simp only [Pi.add_apply, id_eq]
+            ring)
     exact nonpos_of_deriv_nonpos_Icc (fun x _ => hderiv x)
       (fun x _ => (hderiv x).continuousAt.continuousWithinAt) (by simp)
       (fun x ⟨hx0, hxpi2⟩ => by
-        have hcos : 0 ≤ Real.cos x := Real.cos_nonneg_of_mem_Icc ⟨by linarith, hxpi2.le⟩
-        have hsin : 0 ≤ Real.sin x := Real.sin_nonneg_of_nonneg_of_le_pi hx0.le (by linarith)
+        have hcos := Real.cos_nonneg_of_mem_Icc ⟨by linarith, hxpi2.le⟩
+        have hsin := Real.sin_nonneg_of_nonneg_of_le_pi hx0.le (by linarith)
         nlinarith [mul_nonneg hx0.le hcos])
       ⟨ht0, hhalf⟩
   · push Not at hhalf
     have hcos : Real.cos t ≤ 0 := by
-      have hsin : 0 ≤ Real.sin (t - Real.pi / 2) :=
-        Real.sin_nonneg_of_nonneg_of_le_pi (by linarith) (by linarith)
-      have heq : Real.cos t = -Real.sin (t - Real.pi / 2) := by
-        conv_lhs => rw [show t = (t - Real.pi / 2) + Real.pi / 2 by ring, Real.cos_add_pi_div_two]
+      have hsin := Real.sin_nonneg_of_nonneg_of_le_pi
+        (by linarith : 0 ≤ t - Real.pi / 2) (by linarith)
+      rw [show t = (t - Real.pi / 2) + Real.pi / 2 by ring, Real.cos_add_pi_div_two]
       linarith
-    have hsin : 0 ≤ Real.sin t := Real.sin_nonneg_of_nonneg_of_le_pi ht0 htpi
+    have hsin := Real.sin_nonneg_of_nonneg_of_le_pi ht0 htpi
     nlinarith [sq_nonneg t]
 
 private theorem auxQ_nonpos {t : ℝ} (ht0 : 0 ≤ t) (htpi : t ≤ Real.pi) :
     (15 * t + t ^ 3) * Real.cos t + (-15 + 4 * t ^ 2) * Real.sin t ≤ 0 := by
-  have hderiv : ∀ x : ℝ,
+  have hderiv (x : ℝ) :
       HasDerivAt (fun y : ℝ => (15 * y + y ^ 3) * Real.cos y + (-15 + 4 * y ^ 2) * Real.sin y)
-        (x * (7 * x * Real.cos x - (7 + x ^ 2) * Real.sin x)) x := fun x => by
-    have h1 : HasDerivAt (fun y : ℝ => 15 * y + y ^ 3) (15 + 3 * x ^ 2) x :=
-      (((hasDerivAt_id x).const_mul (15 : ℝ)).add (hasDerivAt_pow 3 x)).congr_deriv (by ring)
-    have h2 : HasDerivAt (fun y : ℝ => -15 + 4 * y ^ 2) (8 * x) x :=
-      ((hasDerivAt_const x (-15 : ℝ)).add ((hasDerivAt_pow 2 x).const_mul 4)).congr_deriv (by ring)
-    exact ((h1.mul (Real.hasDerivAt_cos x)).add (h2.mul (Real.hasDerivAt_sin x))).congr_deriv
-      (by ring)
+        (x * (7 * x * Real.cos x - (7 + x ^ 2) * Real.sin x)) x :=
+    (((((hasDerivAt_id x).const_mul (15 : ℝ)).add (hasDerivAt_pow 3 x)).mul
+      (Real.hasDerivAt_cos x)).add
+      (((hasDerivAt_const x (-15 : ℝ)).add ((hasDerivAt_pow 2 x).const_mul 4)).mul
+        (Real.hasDerivAt_sin x))).congr_deriv (by
+          simp only [Pi.add_apply, id_eq]
+          ring)
   exact nonpos_of_deriv_nonpos_Icc (fun x _ => hderiv x)
     (fun x _ => (hderiv x).continuousAt.continuousWithinAt) (by simp)
     (fun x ⟨hx0, hxpi⟩ => mul_nonpos_of_nonneg_of_nonpos hx0.le (auxR_nonpos hx0.le hxpi.le))
@@ -414,20 +311,19 @@ private theorem auxQ_nonpos {t : ℝ} (ht0 : 0 ≤ t) (htpi : t ≤ Real.pi) :
 
 private theorem auxP_nonpos {t : ℝ} (ht0 : 0 ≤ t) (htpi : t ≤ Real.pi) :
     t * Real.cos t + (-1 + t ^ 2 / 3 + t ^ 4 / 45) * Real.sin t ≤ 0 := by
-  have hderiv : ∀ x : ℝ,
+  have hderiv (x : ℝ) :
       HasDerivAt (fun y : ℝ => y * Real.cos y + (-1 + y ^ 2 / 3 + y ^ 4 / 45) * Real.sin y)
         ((x / 45) * ((15 * x + x ^ 3) * Real.cos x + (-15 + 4 * x ^ 2) * Real.sin x)) x :=
-    fun x => by
-      have h1 : HasDerivAt (fun y : ℝ => -1 + y ^ 2 / 3 + y ^ 4 / 45)
-          (2 * x / 3 + 4 * x ^ 3 / 45) x :=
-        (((hasDerivAt_const x (-1 : ℝ)).add ((hasDerivAt_pow 2 x).div_const 3)).add
-          ((hasDerivAt_pow 4 x).div_const 45)).congr_deriv (by ring)
-      exact (((hasDerivAt_id x).mul (Real.hasDerivAt_cos x)).add
-        (h1.mul (Real.hasDerivAt_sin x))).congr_deriv (by simp only [id_eq]; ring)
+    (((hasDerivAt_id x).mul (Real.hasDerivAt_cos x)).add
+      (((((hasDerivAt_const x (-1 : ℝ)).add ((hasDerivAt_pow 2 x).div_const 3)).add
+        ((hasDerivAt_pow 4 x).div_const 45))).mul (Real.hasDerivAt_sin x))).congr_deriv
+      (by
+        simp only [Pi.add_apply, id_eq]
+        ring)
   exact nonpos_of_deriv_nonpos_Icc (fun x _ => hderiv x)
     (fun x _ => (hderiv x).continuousAt.continuousWithinAt) (by simp)
     (fun x ⟨hx0, hxpi⟩ =>
-      mul_nonpos_of_nonneg_of_nonpos (div_nonneg hx0.le (by norm_num)) (auxQ_nonpos hx0.le hxpi.le))
+      mul_nonpos_of_nonneg_of_nonpos (by positivity) (auxQ_nonpos hx0.le hxpi.le))
     ⟨ht0, htpi⟩
 
 /-- Elementary sharp bound on `[0, π]`:
@@ -436,37 +332,31 @@ private theorem sinc_le_exp_neg_sq_div_six_sub_pow_four (t : ℝ)
     (ht : t ∈ Set.Icc (0 : ℝ) Real.pi) :
     Real.sinc t ≤ Real.exp (-(t ^ 2) / 6 - (t ^ 4) / 180) := by
   set H : ℝ → ℝ := fun x => Real.sinc x * Real.exp (x ^ 2 / 6 + x ^ 4 / 180) - 1
-  have hcont : Continuous H :=
-    (Real.continuous_sinc.mul (Real.continuous_exp.comp (by fun_prop))).sub continuous_const
   have hderiv : ∀ x ∈ Set.Ioo (0 : ℝ) Real.pi,
       HasDerivAt H (Real.exp (x ^ 2 / 6 + x ^ 4 / 180) / x ^ 2 *
         (x * Real.cos x + (-1 + x ^ 2 / 3 + x ^ 4 / 45) * Real.sin x)) x := by
     intro x ⟨hx0_lt, _⟩
     have hx0 : x ≠ 0 := hx0_lt.ne'
-    have hsinc : HasDerivAt Real.sinc ((x * Real.cos x - Real.sin x) / x ^ 2) x := by
-      have hev : Real.sinc =ᶠ[𝓝 x] fun y : ℝ => Real.sin y / y := by
-        filter_upwards [eventually_ne_nhds hx0] with y hy
-        exact Real.sinc_of_ne_zero hy
-      exact (((Real.hasDerivAt_sin x).div (hasDerivAt_id x) hx0).congr_of_eventuallyEq
-        hev).congr_deriv (by simp only [id_eq]; ring)
-    have hexp_inner : HasDerivAt (fun y : ℝ => y ^ 2 / 6 + y ^ 4 / 180)
-        (x / 3 + x ^ 3 / 45) x :=
-      (((hasDerivAt_pow 2 x).div_const 6).add ((hasDerivAt_pow 4 x).div_const 180)).congr_deriv
-        (by ring)
-    have hmul := (hsinc.mul ((Real.hasDerivAt_exp _).comp x hexp_inner)).sub_const 1
-    refine hmul.congr_deriv ?_
+    have hsinc : HasDerivAt Real.sinc ((x * Real.cos x - Real.sin x) / x ^ 2) x :=
+      (((Real.hasDerivAt_sin x).div (hasDerivAt_id x) hx0).congr_of_eventuallyEq
+        ((eventually_ne_nhds hx0).mono fun _ => Real.sinc_of_ne_zero)).congr_deriv
+        (by
+          simp only [id_eq]
+          ring)
+    have hexp := ((Real.hasDerivAt_exp _).comp x
+      (((hasDerivAt_pow 2 x).div_const 6).add ((hasDerivAt_pow 4 x).div_const 180)))
+    refine ((hsinc.mul hexp).sub_const 1).congr_deriv ?_
     rw [Real.sinc_of_ne_zero hx0]
-    simp only [Function.comp_apply]
+    simp only [Function.comp_apply, Pi.add_apply]
     field_simp [hx0]
     ring
-  have hH : H t ≤ 0 := nonpos_of_deriv_nonpos_Icc hderiv hcont.continuousOn
+  have hH : H t ≤ 0 := nonpos_of_deriv_nonpos_Icc hderiv (by fun_prop : Continuous H).continuousOn
     (by simp [H, Real.sinc_zero])
     (fun x ⟨hx0, hxpi⟩ =>
       mul_nonpos_of_nonneg_of_nonpos (by positivity) (auxP_nonpos hx0.le hxpi.le))
     ht
-  have hneg : Real.exp (-(t ^ 2) / 6 - (t ^ 4) / 180) =
-      (Real.exp (t ^ 2 / 6 + t ^ 4 / 180))⁻¹ := by real_log
-  rw [hneg, ← one_div, le_div_iff₀ (Real.exp_pos _)]
+  rw [show Real.exp (-(t ^ 2) / 6 - (t ^ 4) / 180) =
+      (Real.exp (t ^ 2 / 6 + t ^ 4 / 180))⁻¹ by real_log, ← one_div, le_div_iff₀ (by positivity)]
   linarith [hH]
 
 /-- Elementary tail bound on `(a, ∞)` for `a > 0` and `p > 1`. -/
@@ -476,11 +366,11 @@ private theorem integral_Ioi_abs_sinc_rpow_le {a p : ℝ} (ha : 0 < a) (hp : 1 <
     refine setIntegral_mono_on
       ((integrableOn_abs_sinc_rpow_Ioi hp).mono_set (Set.Ioi_subset_Ioi ha.le))
       (integrableOn_Ioi_rpow_of_lt (by linarith) ha) measurableSet_Ioi fun t ht => ?_
-    have ht0 : 0 < t := lt_trans ha ht
+    have ht0 : 0 < t := ha.trans ht
+    rw [Real.rpow_neg ht0.le, ← Real.inv_rpow ht0.le]
     have hle : |Real.sinc t| ≤ t⁻¹ := by
       simpa [abs_of_pos ht0] using abs_sinc_le_inv_abs ht0.ne'
-    calc |Real.sinc t| ^ p ≤ (t⁻¹) ^ p := Real.rpow_le_rpow (abs_nonneg _) hle (by linarith)
-      _ = t ^ (-p) := by rw [Real.inv_rpow ht0.le, Real.rpow_neg ht0.le]
+    gcongr
   refine hmono.trans_eq ?_
   rw [integral_Ioi_rpow_of_lt (by linarith) ha, show -p + 1 = 1 - p by ring]
   have hp1 : p - 1 ≠ 0 := by linarith
@@ -494,19 +384,21 @@ private theorem sinc_tail_integral_le {p : ℝ} (hp : 1 < p) :
     (2 / Real.pi) * ∫ t in Set.Ioi Real.pi, |Real.sinc t| ^ p ≤
       2 / ((p - 1) * Real.pi ^ p) := by
   have hpi : 0 < Real.pi := Real.pi_pos
-  refine (mul_le_mul_of_nonneg_left (integral_Ioi_abs_sinc_rpow_le hpi hp)
-    (by positivity)).trans_eq ?_
-  rw [Real.rpow_sub hpi, Real.rpow_one]
-  have hpip : Real.pi ^ p ≠ 0 := (Real.rpow_pos_of_pos hpi p).ne'
-  have hp1 : p - 1 ≠ 0 := by linarith
-  field_simp [hpi.ne', hpip, hp1]
+  calc (2 / Real.pi) * ∫ t in Set.Ioi Real.pi, |Real.sinc t| ^ p
+      ≤ (2 / Real.pi) * (Real.pi ^ (1 - p) / (p - 1)) := by
+        gcongr
+        exact integral_Ioi_abs_sinc_rpow_le hpi hp
+    _ = 2 / ((p - 1) * Real.pi ^ p) := by
+        rw [Real.rpow_sub hpi, Real.rpow_one]
+        have hpip : Real.pi ^ p ≠ 0 := by positivity
+        have hp1 : p - 1 ≠ 0 := by linarith
+        field_simp [hpi.ne', hpip, hp1]
 
 private theorem integrableOn_pow_mul_exp_neg_mul_sq_Ioi {b : ℝ} (hb : 0 < b) (n : ℕ) :
-    IntegrableOn (fun x : ℝ => x ^ n * Real.exp (-b * x ^ 2)) (Set.Ioi (0 : ℝ)) volume := by
-  have h := integrableOn_rpow_mul_exp_neg_mul_sq hb (s := (n : ℝ))
-    (by linarith [Nat.cast_nonneg (α := ℝ) n])
-  refine h.congr_fun (fun x hx => ?_) measurableSet_Ioi
-  simp [Real.rpow_natCast]
+    IntegrableOn (fun x : ℝ => x ^ n * Real.exp (-b * x ^ 2)) (Set.Ioi (0 : ℝ)) volume :=
+  (integrableOn_rpow_mul_exp_neg_mul_sq hb (s := (n : ℝ))
+    (by linarith [Nat.cast_nonneg (α := ℝ) n])).congr_fun
+    (fun _ _ => by simp [Real.rpow_natCast]) measurableSet_Ioi
 
 private theorem integral_Ioi_pow_add_two_mul_exp_neg_mul_sq {b : ℝ} (hb : 0 < b) (n : ℕ) :
     ∫ x in Set.Ioi (0 : ℝ), x ^ (n + 2) * Real.exp (-b * x ^ 2) =
@@ -514,49 +406,34 @@ private theorem integral_Ioi_pow_add_two_mul_exp_neg_mul_sq {b : ℝ} (hb : 0 < 
   set F : ℝ → ℝ := fun x => -(1 / (2 * b)) * x ^ (n + 1) * Real.exp (-b * x ^ 2)
   have hderiv : ∀ x ∈ Set.Ioi (0 : ℝ), HasDerivAt F
       (x ^ (n + 2) * Real.exp (-b * x ^ 2) -
-        ((n + 1 : ℝ) / (2 * b)) * (x ^ n * Real.exp (-b * x ^ 2))) x := by
-    intro x _
-    have h1 : HasDerivAt (fun y : ℝ => -(1 / (2 * b)) * y ^ (n + 1))
-        (-(1 / (2 * b)) * ((n + 1 : ℝ) * x ^ n)) x := by
-      simpa [Nat.cast_add, Nat.cast_one] using (hasDerivAt_pow (n + 1) x).const_mul (-(1 / (2 * b)))
-    have h2 : HasDerivAt (fun y : ℝ => Real.exp (-b * y ^ 2))
-        (Real.exp (-b * x ^ 2) * (-2 * b * x)) x := by
-      have ha : HasDerivAt (fun y : ℝ => -b * y ^ 2) (-2 * b * x) x := by
-        convert (hasDerivAt_pow 2 x).const_mul (-b) using 1
-        ring
-      exact (Real.hasDerivAt_exp _).comp x ha
-    convert h1.mul h2 using 1
+        ((n + 1 : ℝ) / (2 * b)) * (x ^ n * Real.exp (-b * x ^ 2))) x := fun x _ => by
+    have h1 := (hasDerivAt_pow (n + 1) x).const_mul (-(1 / (2 * b)))
+    have h2 := (Real.hasDerivAt_exp (-b * x ^ 2)).comp x ((hasDerivAt_pow 2 x).const_mul (-b))
+    refine (h1.mul h2).congr_deriv ?_
+    simp only [Function.comp_apply, Nat.cast_add, Nat.cast_one, Nat.add_sub_cancel]
     field_simp [hb.ne']
     ring
-  have hcont : ContinuousWithinAt F (Set.Ici 0) 0 :=
-    (by fun_prop : Continuous F).continuousWithinAt
-  have hint : IntegrableOn (fun x : ℝ => x ^ (n + 2) * Real.exp (-b * x ^ 2) -
-      ((n + 1 : ℝ) / (2 * b)) * (x ^ n * Real.exp (-b * x ^ 2))) (Set.Ioi (0 : ℝ)) volume :=
-    (integrableOn_pow_mul_exp_neg_mul_sq_Ioi hb (n + 2)).sub
-      ((integrableOn_pow_mul_exp_neg_mul_sq_Ioi hb n).const_mul _)
+  have hint := (integrableOn_pow_mul_exp_neg_mul_sq_Ioi hb (n + 2)).sub
+    ((integrableOn_pow_mul_exp_neg_mul_sq_Ioi hb n).const_mul ((n + 1 : ℝ) / (2 * b)))
   have htend : Tendsto F atTop (𝓝 0) := by
-    have ho := rpow_mul_exp_neg_mul_sq_isLittleO_exp_neg hb ((n + 1 : ℝ))
-    have hexp : Tendsto (fun x : ℝ => Real.exp (-(1 / 2 : ℝ) * x)) atTop (𝓝 0) := by
-      have hmul : Tendsto (fun x : ℝ => (1 / 2 : ℝ) * x) atTop atTop :=
-        Filter.tendsto_id.const_mul_atTop (by norm_num : (0 : ℝ) < 1 / 2)
-      exact (Real.tendsto_exp_neg_atTop_nhds_zero.comp hmul).congr fun x => by
-        simp only [Function.comp_apply, neg_mul]
-    have h0 : Tendsto (fun x : ℝ => x ^ (n + 1 : ℝ) * Real.exp (-b * x ^ 2)) atTop (𝓝 0) :=
-      ho.trans_tendsto hexp
-    have hev : (fun x : ℝ => -(1 / (2 * b)) * (x ^ (n + 1 : ℝ) * Real.exp (-b * x ^ 2))) =ᶠ[atTop]
-        F := by
-      filter_upwards [eventually_gt_atTop (0 : ℝ)] with x _
-      have hpow : x ^ (n + 1 : ℝ) = x ^ (n + 1) := by
-        rw [show (n + 1 : ℝ) = ((n + 1 : ℕ) : ℝ) by push_cast; ring, Real.rpow_natCast]
-      simp [F, hpow, mul_assoc]
-    have hlim : Tendsto (fun x : ℝ => -(1 / (2 * b)) * (x ^ (n + 1 : ℝ) * Real.exp (-b * x ^ 2)))
-        atTop (𝓝 (-(1 / (2 * b)) * 0)) := h0.const_mul _
+    have hexp : Tendsto (fun x : ℝ => Real.exp (-(1 / 2 : ℝ) * x)) atTop (𝓝 0) :=
+      (Real.tendsto_exp_neg_atTop_nhds_zero.comp
+        (Filter.tendsto_id.const_mul_atTop (by norm_num : (0 : ℝ) < 1 / 2))).congr
+        fun x => by simp only [Function.comp_apply, id_eq, neg_mul]
+    have hlim := ((rpow_mul_exp_neg_mul_sq_isLittleO_exp_neg hb (n + 1 : ℝ)).trans_tendsto
+      hexp).const_mul (-(1 / (2 * b)))
     rw [mul_zero] at hlim
-    exact hlim.congr' hev
-  have hftc := integral_Ioi_of_hasDerivAt_of_tendsto hcont hderiv hint htend
-  have hF0 : F 0 = 0 := by simp [F]
-  rw [hF0, sub_zero, integral_sub (integrableOn_pow_mul_exp_neg_mul_sq_Ioi hb (n + 2))
-    ((integrableOn_pow_mul_exp_neg_mul_sq_Ioi hb n).const_mul _), integral_const_mul] at hftc
+    refine hlim.congr' ((eventually_gt_atTop (0 : ℝ)).mono fun x _ => ?_)
+    rw [show (n + 1 : ℝ) = ((n + 1 : ℕ) : ℝ) by
+        push_cast
+        ring, Real.rpow_natCast]
+    simp [F, mul_assoc]
+  have hftc := integral_Ioi_of_hasDerivAt_of_tendsto
+    (by fun_prop : Continuous F).continuousWithinAt hderiv hint htend
+  rw [show F 0 = 0 by simp [F], sub_zero,
+    integral_sub (integrableOn_pow_mul_exp_neg_mul_sq_Ioi hb (n + 2))
+      ((integrableOn_pow_mul_exp_neg_mul_sq_Ioi hb n).const_mul _),
+    integral_const_mul] at hftc
   linarith
 
 private theorem ball_p_ge_three_algebra {p : ℝ} (hp : 3 ≤ p) :
@@ -568,22 +445,20 @@ private theorem ball_p_ge_three_algebra {p : ℝ} (hp : 3 ≤ p) :
   have hpi_sq : (9.869 : ℝ) ≤ Real.pi ^ 2 := by nlinarith
   have hsq3pi : Real.sqrt (3 / Real.pi) ≤ 978 / 1000 := by
     rw [Real.sqrt_le_iff]
-    refine ⟨by norm_num, ?_⟩
-    rw [div_le_iff₀ hpi]
-    nlinarith
+    exact ⟨by norm_num, (div_le_iff₀ hpi).mpr (by nlinarith)⟩
   have hpoly_nn : 0 ≤ 1 - 3 / (20 * p) + 21 / (160 * p ^ 2) := by
-    have h1 : 1 - 3 / (20 * p) + 21 / (160 * p ^ 2) =
-        (160 * p ^ 2 - 24 * p + 21) / (160 * p ^ 2) := by
+    rw [show 1 - 3 / (20 * p) + 21 / (160 * p ^ 2) =
+        (160 * p ^ 2 - 24 * p + 21) / (160 * p ^ 2) by
       field_simp [hp0.ne']
-      ring
-    rw [h1]
+      ring]
     exact div_nonneg (by nlinarith) (by positivity)
   have htail_bound {k : ℕ} {c r u : ℝ} (hk : (k : ℝ) ≤ p) (hc : 0 < c) (hpk : c ≤ Real.pi ^ k)
       (hr : Real.sqrt (2 * p) / (p - 1) ≤ r) (hu : r ≤ u * c) :
       Real.sqrt (2 * p) / ((p - 1) * Real.pi ^ p) ≤ u := by
     have hpip : c ≤ Real.pi ^ p := by real_log [hpk]
-    rw [div_mul_eq_div_div, div_le_iff₀ (by positivity : 0 < Real.pi ^ p)]
-    nlinarith [div_nonneg (Real.sqrt_nonneg (2 * p)) (by linarith : 0 ≤ p - 1)]
+    have hp1 : 0 < p - 1 := by linarith
+    rw [div_mul_eq_div_div, div_le_iff₀ (by positivity)]
+    nlinarith [show 0 ≤ Real.sqrt (2 * p) / (p - 1) by positivity]
   by_cases hp4 : p ≤ 4
   · have hpoly : 1 - 3 / (20 * p) + 21 / (160 * p ^ 2) ≤ 497 / 512 := by
       have hdiff : 1 - 3 / (20 * p) + 21 / (160 * p ^ 2) - 497 / 512 =
@@ -596,28 +471,23 @@ private theorem ball_p_ge_three_algebra {p : ℝ} (hp : 3 ≤ p) :
     have hrat : Real.sqrt (2 * p) / (p - 1) ≤ 245 / 200 := by
       rw [div_le_iff₀ (by linarith), Real.sqrt_le_iff]
       exact ⟨by nlinarith, by nlinarith⟩
-    have htail : Real.sqrt (2 * p) / ((p - 1) * Real.pi ^ p) ≤ 4 / 100 :=
-      htail_bound (k := 3) (c := 31) (by exact_mod_cast hp) (by norm_num)
-        (by nlinarith) hrat (by norm_num)
-    have hterm1 := mul_le_mul hsq3pi hpoly hpoly_nn (by norm_num)
-    linarith
+    have htail := htail_bound (k := 3) (c := 31) (u := 4 / 100) (by exact_mod_cast hp)
+      (by norm_num) (by nlinarith) hrat (by norm_num)
+    nlinarith [mul_le_mul hsq3pi hpoly hpoly_nn (by norm_num)]
   · push Not at hp4
     have hpoly : 1 - 3 / (20 * p) + 21 / (160 * p ^ 2) ≤ 1 := by
       have h1 : 1 - (1 - 3 / (20 * p) + 21 / (160 * p ^ 2)) =
           (24 * p - 21) / (160 * p ^ 2) := by
         field_simp [hp0.ne']
         ring
-      have h2 : 0 ≤ (24 * p - 21) / (160 * p ^ 2) :=
-        div_nonneg (by linarith) (by positivity)
+      have h2 : 0 ≤ (24 * p - 21) / (160 * p ^ 2) := div_nonneg (by linarith) (by positivity)
       linarith
     have hrat : Real.sqrt (2 * p) / (p - 1) ≤ 1 := by
       rw [div_le_one (by linarith), Real.sqrt_le_iff]
       exact ⟨by linarith, by nlinarith⟩
-    have htail : Real.sqrt (2 * p) / ((p - 1) * Real.pi ^ p) ≤ 2 / 100 :=
-      htail_bound (k := 4) (c := 97) (by exact_mod_cast hp4.le) (by norm_num)
-        (by nlinarith [show Real.pi ^ 4 = (Real.pi ^ 2) ^ 2 by ring]) hrat (by norm_num)
-    have hterm1 := mul_le_mul hsq3pi hpoly hpoly_nn (by norm_num)
-    linarith
+    have htail := htail_bound (k := 4) (c := 97) (u := 2 / 100) (by exact_mod_cast hp4.le)
+      (by norm_num) (by nlinarith [show Real.pi ^ 4 = (Real.pi ^ 2) ^ 2 by ring]) hrat (by norm_num)
+    nlinarith [mul_le_mul hsq3pi hpoly hpoly_nn (by norm_num)]
 
 /-- Elementary proof of Keith Ball's inequality for all `p ≥ 3`:
 `(1 / Real.pi) * ∫ t : ℝ, |Real.sinc t| ^ p ≤ Real.sqrt (2 / p)`. -/
@@ -626,170 +496,116 @@ private theorem ball_sinc_integral_le_of_three_le {p : ℝ} (hp : 3 ≤ p) :
   have hp1 : 1 < p := by linarith
   have hp0 : 0 < p := by linarith
   have hpi : 0 < Real.pi := Real.pi_pos
-  rw [integral_abs_sinc_rpow_eq_two_mul_Ioi hp1]
-  have hfold : (1 / Real.pi) * (2 * ∫ t in Set.Ioi (0 : ℝ), |Real.sinc t| ^ p) =
-      (2 / Real.pi) * ∫ t in Set.Ioi (0 : ℝ), |Real.sinc t| ^ p := by ring
-  rw [hfold]
-  have hsplit : ∫ t in Set.Ioi (0 : ℝ), |Real.sinc t| ^ p =
-      (∫ t in Set.Ioc (0 : ℝ) Real.pi, |Real.sinc t| ^ p) +
-      (∫ t in Set.Ioi Real.pi, |Real.sinc t| ^ p) := by
-    rw [← setIntegral_union Set.Ioc_disjoint_Ioi_same measurableSet_Ioi
+  rw [integral_abs_sinc_rpow_eq_two_mul_Ioi hp1,
+    show (1 / Real.pi) * (2 * ∫ t in Set.Ioi (0 : ℝ), |Real.sinc t| ^ p) =
+      (2 / Real.pi) * ∫ t in Set.Ioi (0 : ℝ), |Real.sinc t| ^ p by ring,
+    ← Set.Ioc_union_Ioi_eq_Ioi hpi.le,
+    setIntegral_union Set.Ioc_disjoint_Ioi_same measurableSet_Ioi
       ((integrableOn_abs_sinc_rpow_Ioi hp1).mono_set Set.Ioc_subset_Ioi_self)
       ((integrableOn_abs_sinc_rpow_Ioi hp1).mono_set (Set.Ioi_subset_Ioi hpi.le)),
-      Set.Ioc_union_Ioi_eq_Ioi hpi.le]
-  rw [hsplit, mul_add]
+    mul_add]
   -- Bound the main integral on `(0, π]` by Gaussian moments on `(0, ∞)`.
   set b : ℝ := p / 6
   have hb : 0 < b := by positivity
   set g : ℝ → ℝ := fun t =>
     Real.exp (-b * t ^ 2) - (p / 180) * (t ^ 4 * Real.exp (-b * t ^ 2)) +
       (p ^ 2 / 64800) * (t ^ 8 * Real.exp (-b * t ^ 2))
-  have hg_int : IntegrableOn g (Set.Ioi (0 : ℝ)) volume := by
-    have h0 : IntegrableOn (fun t : ℝ => Real.exp (-b * t ^ 2)) (Set.Ioi (0 : ℝ)) volume :=
-      (integrable_exp_neg_mul_sq hb).integrableOn
-    exact (h0.sub ((integrableOn_pow_mul_exp_neg_mul_sq_Ioi hb 4).const_mul _)).add
-      ((integrableOn_pow_mul_exp_neg_mul_sq_Ioi hb 8).const_mul _)
-  have hg_nonneg : ∀ t : ℝ, 0 ≤ g t := by
-    intro t
-    have h1 : g t = Real.exp (-b * t ^ 2) *
-        (1 - (p * t ^ 4 / 180) + (p * t ^ 4 / 180) ^ 2 / 2) := by
-      simp only [g]
-      ring
-    rw [h1]
-    have hq : 0 ≤ 1 - (p * t ^ 4 / 180) + (p * t ^ 4 / 180) ^ 2 / 2 := by
-      nlinarith [sq_nonneg (p * t ^ 4 / 180 - 1)]
-    exact mul_nonneg (Real.exp_pos _).le hq
+  have h0int : IntegrableOn (fun t : ℝ => Real.exp (-b * t ^ 2)) (Set.Ioi (0 : ℝ)) volume :=
+    (integrable_exp_neg_mul_sq hb).integrableOn
+  have h4int := (integrableOn_pow_mul_exp_neg_mul_sq_Ioi hb 4).const_mul (p / 180)
+  have h8int := (integrableOn_pow_mul_exp_neg_mul_sq_Ioi hb 8).const_mul (p ^ 2 / 64800)
+  have hg_int : IntegrableOn g (Set.Ioi (0 : ℝ)) volume := (h0int.sub h4int).add h8int
+  have hg_nonneg (t : ℝ) : 0 ≤ g t := by
+    rw [show g t = Real.exp (-b * t ^ 2) *
+      (1 - (p * t ^ 4 / 180) + (p * t ^ 4 / 180) ^ 2 / 2) by
+        simp only [g]
+        ring]
+    exact mul_nonneg (by positivity) (by nlinarith [sq_nonneg (p * t ^ 4 / 180 - 1)])
   have hmain_le : ∫ t in Set.Ioc (0 : ℝ) Real.pi, |Real.sinc t| ^ p ≤
       ∫ t in Set.Ioi (0 : ℝ), g t := by
-    have hstep1 : ∫ t in Set.Ioc (0 : ℝ) Real.pi, |Real.sinc t| ^ p ≤
-        ∫ t in Set.Ioc (0 : ℝ) Real.pi, g t := by
-      refine setIntegral_mono_on
-        ((integrableOn_abs_sinc_rpow_Ioi hp1).mono_set Set.Ioc_subset_Ioi_self)
-        (hg_int.mono_set Set.Ioc_subset_Ioi_self) measurableSet_Ioc fun t ht => ?_
-      rcases ht with ⟨ht0, htpi⟩
-      have hsn : 0 ≤ Real.sinc t := by
-        rw [Real.sinc_of_ne_zero ht0.ne']
-        exact div_nonneg (Real.sin_nonneg_of_nonneg_of_le_pi ht0.le htpi) ht0.le
-      have hsinc_le := sinc_le_exp_neg_sq_div_six_sub_pow_four t ⟨ht0.le, htpi⟩
-      rw [abs_of_nonneg hsn]
-      calc (Real.sinc t) ^ p ≤ (Real.exp (-(t ^ 2) / 6 - (t ^ 4) / 180)) ^ p :=
-            Real.rpow_le_rpow hsn hsinc_le hp0.le
-        _ = Real.exp (-b * t ^ 2) * Real.exp (-(p * t ^ 4 / 180)) := by
-            rw [← Real.exp_mul, ← Real.exp_add]
-            congr 1
-            simp only [b]
-            ring
-        _ ≤ Real.exp (-b * t ^ 2) * (1 - (p * t ^ 4 / 180) + (p * t ^ 4 / 180) ^ 2 / 2) :=
-            mul_le_mul_of_nonneg_left
-              (Real.exp_neg_le_one_sub_add_sq_div_two (by positivity)) (Real.exp_pos _).le
-        _ = g t := by
-            simp only [g]
-            ring
-    have hstep2 : ∫ t in Set.Ioc (0 : ℝ) Real.pi, g t ≤ ∫ t in Set.Ioi (0 : ℝ), g t :=
-      setIntegral_mono_set hg_int (Eventually.of_forall hg_nonneg)
-        (Eventually.of_forall Set.Ioc_subset_Ioi_self)
-    exact hstep1.trans hstep2
+    refine (setIntegral_mono_on
+      ((integrableOn_abs_sinc_rpow_Ioi hp1).mono_set Set.Ioc_subset_Ioi_self)
+      (hg_int.mono_set Set.Ioc_subset_Ioi_self) measurableSet_Ioc fun t ⟨ht0, htpi⟩ => ?_).trans
+      (setIntegral_mono_set hg_int (Eventually.of_forall hg_nonneg)
+        (Eventually.of_forall Set.Ioc_subset_Ioi_self))
+    have hsn : 0 ≤ Real.sinc t := by
+      rw [Real.sinc_of_ne_zero ht0.ne']
+      exact div_nonneg (Real.sin_nonneg_of_nonneg_of_le_pi ht0.le htpi) ht0.le
+    rw [abs_of_nonneg hsn]
+    calc (Real.sinc t) ^ p ≤ (Real.exp (-(t ^ 2) / 6 - (t ^ 4) / 180)) ^ p :=
+          Real.rpow_le_rpow hsn (sinc_le_exp_neg_sq_div_six_sub_pow_four t ⟨ht0.le, htpi⟩) hp0.le
+      _ = Real.exp (-b * t ^ 2) * Real.exp (-(p * t ^ 4 / 180)) := by
+          rw [← Real.exp_mul, ← Real.exp_add]
+          congr 1
+          simp only [b]
+          ring
+      _ ≤ Real.exp (-b * t ^ 2) * (1 - (p * t ^ 4 / 180) + (p * t ^ 4 / 180) ^ 2 / 2) := by
+          gcongr
+          exact Real.exp_neg_le_one_sub_add_sq_div_two (by positivity)
+      _ = g t := by
+          simp only [g]
+          ring
   -- Evaluate `∫ t in Set.Ioi 0, g t` via Gaussian moment recursion.
-  have hI0 : ∫ t in Set.Ioi (0 : ℝ), Real.exp (-b * t ^ 2) = Real.sqrt (Real.pi / b) / 2 :=
-    integral_gaussian_Ioi b
-  have hI0' : ∫ t in Set.Ioi (0 : ℝ), t ^ 0 * Real.exp (-b * t ^ 2) =
-      Real.sqrt (Real.pi / b) / 2 := by
-    simpa using hI0
-  have hI2 := integral_Ioi_pow_add_two_mul_exp_neg_mul_sq hb 0
-  have hI4 := integral_Ioi_pow_add_two_mul_exp_neg_mul_sq hb 2
-  have hI6 := integral_Ioi_pow_add_two_mul_exp_neg_mul_sq hb 4
-  have hI8 := integral_Ioi_pow_add_two_mul_exp_neg_mul_sq hb 6
+  have hI0 := integral_gaussian_Ioi b
   have hI4_val : ∫ t in Set.Ioi (0 : ℝ), t ^ 4 * Real.exp (-b * t ^ 2) =
       (27 / p ^ 2) * (Real.sqrt (Real.pi / b) / 2) := by
-    rw [hI4, hI2, hI0']
+    rw [integral_Ioi_pow_add_two_mul_exp_neg_mul_sq hb 2,
+      integral_Ioi_pow_add_two_mul_exp_neg_mul_sq hb 0, show (fun t : ℝ => t ^ 0 *
+        Real.exp (-b * t ^ 2)) = fun t => Real.exp (-b * t ^ 2) from
+        funext fun _ => by simp, hI0]
     simp only [b]
     field_simp [hp0.ne']
     ring
   have hI8_val : ∫ t in Set.Ioi (0 : ℝ), t ^ 8 * Real.exp (-b * t ^ 2) =
       (8505 / p ^ 4) * (Real.sqrt (Real.pi / b) / 2) := by
-    rw [hI8, hI6, hI4_val]
+    rw [integral_Ioi_pow_add_two_mul_exp_neg_mul_sq hb 6,
+      integral_Ioi_pow_add_two_mul_exp_neg_mul_sq hb 4, hI4_val]
     simp only [b]
     field_simp [hp0.ne']
     ring
+  have h04int : IntegrableOn
+      (fun t : ℝ => Real.exp (-b * t ^ 2) - p / 180 * (t ^ 4 * Real.exp (-b * t ^ 2)))
+      (Set.Ioi (0 : ℝ)) volume := h0int.sub h4int
   have hg_eval : (2 / Real.pi) * ∫ t in Set.Ioi (0 : ℝ), g t =
       Real.sqrt (2 / p) * (Real.sqrt (3 / Real.pi) * (1 - 3 / (20 * p) + 21 / (160 * p ^ 2))) := by
-    have h0int : IntegrableOn (fun t : ℝ => Real.exp (-b * t ^ 2)) (Set.Ioi (0 : ℝ)) volume :=
-      (integrable_exp_neg_mul_sq hb).integrableOn
-    have h4int : IntegrableOn (fun t : ℝ => (p / 180) * (t ^ 4 * Real.exp (-b * t ^ 2)))
-        (Set.Ioi (0 : ℝ)) volume :=
-      (integrableOn_pow_mul_exp_neg_mul_sq_Ioi hb 4).const_mul _
-    have h8int : IntegrableOn (fun t : ℝ => (p ^ 2 / 64800) * (t ^ 8 * Real.exp (-b * t ^ 2)))
-        (Set.Ioi (0 : ℝ)) volume :=
-      (integrableOn_pow_mul_exp_neg_mul_sq_Ioi hb 8).const_mul _
-    have h04int : IntegrableOn
-        (fun t : ℝ => Real.exp (-b * t ^ 2) - p / 180 * (t ^ 4 * Real.exp (-b * t ^ 2)))
-        (Set.Ioi (0 : ℝ)) volume := h0int.sub h4int
-    have hg_split : ∫ t in Set.Ioi (0 : ℝ), g t =
-        (∫ t in Set.Ioi (0 : ℝ), Real.exp (-b * t ^ 2)) -
+    rw [show ∫ t in Set.Ioi (0 : ℝ), g t = (∫ t in Set.Ioi (0 : ℝ), Real.exp (-b * t ^ 2)) -
         (p / 180) * (∫ t in Set.Ioi (0 : ℝ), t ^ 4 * Real.exp (-b * t ^ 2)) +
-        (p ^ 2 / 64800) * (∫ t in Set.Ioi (0 : ℝ), t ^ 8 * Real.exp (-b * t ^ 2)) := by
+        (p ^ 2 / 64800) * (∫ t in Set.Ioi (0 : ℝ), t ^ 8 * Real.exp (-b * t ^ 2)) by
       simp only [g]
       rw [integral_add h04int h8int, integral_sub h0int h4int,
-        integral_const_mul, integral_const_mul]
-    rw [hg_split, hI0, hI4_val, hI8_val]
+        integral_const_mul, integral_const_mul], hI0, hI4_val, hI8_val]
     have hsqrt : (2 / Real.pi) * (Real.sqrt (Real.pi / b) / 2) =
         Real.sqrt (2 / p) * Real.sqrt (3 / Real.pi) := by real_log [b]
-    have hfactor : (2 / Real.pi) * (Real.sqrt (Real.pi / b) / 2 -
+    rw [show (2 / Real.pi) * (Real.sqrt (Real.pi / b) / 2 -
         p / 180 * (27 / p ^ 2 * (Real.sqrt (Real.pi / b) / 2)) +
         p ^ 2 / 64800 * (8505 / p ^ 4 * (Real.sqrt (Real.pi / b) / 2))) =
         ((2 / Real.pi) * (Real.sqrt (Real.pi / b) / 2)) *
-          (1 - 3 / (20 * p) + 21 / (160 * p ^ 2)) := by
+          (1 - 3 / (20 * p) + 21 / (160 * p ^ 2)) by
       field_simp [hp0.ne']
-      ring
-    rw [hfactor, hsqrt, mul_assoc]
-  -- Combine main bound and tail bound.
-  have hcomb : ((2 / Real.pi) * ∫ t in Set.Ioc (0 : ℝ) Real.pi, |Real.sinc t| ^ p) +
-      ((2 / Real.pi) * ∫ t in Set.Ioi Real.pi, |Real.sinc t| ^ p) ≤
-      Real.sqrt (2 / p) * (Real.sqrt (3 / Real.pi) * (1 - 3 / (20 * p) + 21 / (160 * p ^ 2))) +
-      2 / ((p - 1) * Real.pi ^ p) := by
-    refine add_le_add ?_ (sinc_tail_integral_le hp1)
-    rw [← hg_eval]
-    exact mul_le_mul_of_nonneg_left hmain_le (by positivity)
-  refine hcomb.trans ?_
-  -- Reduce to checking the dimensionless factor ≤ 1.
-  have hsq2p : 0 < Real.sqrt (2 / p) := Real.sqrt_pos.mpr (by positivity)
-  have htail_rew : 2 / ((p - 1) * Real.pi ^ p) =
-      Real.sqrt (2 / p) * (Real.sqrt (2 * p) / ((p - 1) * Real.pi ^ p)) := by real_log
-  rw [htail_rew, ← mul_add]
-  exact mul_le_of_le_one_right hsq2p.le (ball_p_ge_three_algebra hp)
+      ring, hsqrt, mul_assoc]
+  calc ((2 / Real.pi) * ∫ t in Set.Ioc (0 : ℝ) Real.pi, |Real.sinc t| ^ p) +
+        ((2 / Real.pi) * ∫ t in Set.Ioi Real.pi, |Real.sinc t| ^ p)
+      ≤ ((2 / Real.pi) * ∫ t in Set.Ioi (0 : ℝ), g t) + 2 / ((p - 1) * Real.pi ^ p) :=
+        add_le_add (by gcongr) (sinc_tail_integral_le hp1)
+    _ = Real.sqrt (2 / p) * (Real.sqrt (3 / Real.pi) * (1 - 3 / (20 * p) + 21 / (160 * p ^ 2)) +
+          Real.sqrt (2 * p) / ((p - 1) * Real.pi ^ p)) := by
+        rw [hg_eval, show 2 / ((p - 1) * Real.pi ^ p) =
+          Real.sqrt (2 / p) * (Real.sqrt (2 * p) / ((p - 1) * Real.pi ^ p)) by real_log, ← mul_add]
+    _ ≤ Real.sqrt (2 / p) := mul_le_of_le_one_right (by positivity) (ball_p_ge_three_algebra hp)
 
 /-! ### Part 3: Full Sharp Keith Ball (1986) Inequality for All `p ≥ 2` -/
 
 private theorem nonneg_of_deriv_nonneg {f f' : ℝ → ℝ}
     (hf : ∀ x : ℝ, HasDerivAt f (f' x) x) (h0 : 0 ≤ f 0)
-    (h' : ∀ x : ℝ, 0 ≤ x → 0 ≤ f' x) {x : ℝ} (hx : 0 ≤ x) : 0 ≤ f x := by
-  have hmono : MonotoneOn f (Set.Ici 0) := by
-    refine monotoneOn_of_deriv_nonneg (convex_Ici 0)
-      (fun t _ => (hf t).continuousAt.continuousWithinAt)
-      (fun t _ => (hf t).differentiableAt.differentiableWithinAt) ?_
-    intro t ht
-    rw [(hf t).deriv]
-    exact h' t (le_of_lt (by simpa [interior_Ici] using ht))
-  exact h0.trans (hmono (Set.mem_Ici.mpr le_rfl) hx hx)
-
-private theorem exp_neg_ge_one_sub_add_sub {u : ℝ} (hu : 0 ≤ u) :
-    1 - u + u ^ 2 / 2 - u ^ 3 / 6 ≤ Real.exp (-u) := by
-  have h := nonneg_of_deriv_nonneg
-    (f := fun x => Real.exp (-x) - (1 - x + x ^ 2 / 2 - x ^ 3 / 6))
-    (f' := fun x => 1 - x + x ^ 2 / 2 - Real.exp (-x))
-    (fun x => by
-      have he : HasDerivAt (fun y : ℝ => Real.exp (-y)) (-Real.exp (-x)) x :=
-        ((Real.hasDerivAt_exp (-x)).comp x (hasDerivAt_id x).neg).congr_deriv (by ring)
-      have hp : HasDerivAt (fun y : ℝ => 1 - y + y ^ 2 / 2 - y ^ 3 / 6)
-          (-1 + x - x ^ 2 / 2) x :=
-        ((((hasDerivAt_const x (1 : ℝ)).sub (hasDerivAt_id x)).add
-          ((hasDerivAt_pow 2 x).div_const 2)).sub ((hasDerivAt_pow 3 x).div_const 6)).congr_deriv
-          (by ring)
-      exact (he.sub hp).congr_deriv (by ring))
-    (by norm_num)
-    (fun x hx => sub_nonneg.mpr (Real.exp_neg_le_one_sub_add_sq_div_two hx))
-    hu
-  linarith
+    (h' : ∀ x : ℝ, 0 ≤ x → 0 ≤ f' x) {x : ℝ} (hx : 0 ≤ x) : 0 ≤ f x :=
+  h0.trans (monotoneOn_of_deriv_nonneg (convex_Ici 0)
+    (fun t _ => (hf t).continuousAt.continuousWithinAt)
+    (fun t _ => (hf t).differentiableAt.differentiableWithinAt)
+    (fun t ht => by
+      rw [interior_Ici] at ht
+      rw [(hf t).deriv]
+      exact h' t ht.le)
+    (Set.mem_Ici.mpr le_rfl) hx hx)
 
 private theorem sin_le_taylor9 {x : ℝ} (hx : 0 ≤ x) :
     Real.sin x ≤
@@ -865,18 +681,15 @@ private theorem integral_Ioc_zero_pi_abs_sinc_cube_le :
     (2 / Real.pi) * ∫ t in Set.Ioc (0 : ℝ) Real.pi, |Real.sinc t| ^ (3 : ℝ) ≤
       7574 / 10000 := by
   have hpi : 0 < Real.pi := Real.pi_pos
-  have hint_sinc : IntegrableOn (fun t : ℝ => |Real.sinc t| ^ (3 : ℝ))
-      (Set.Ioc (0 : ℝ) Real.pi) volume :=
-    (integrableOn_abs_sinc_rpow_Ioi (p := 3) (by norm_num)).mono_set Set.Ioc_subset_Ioi_self
   have hcont_poly : Continuous (fun t : ℝ => (sincPoly9 t) ^ 3) := by
     unfold sincPoly9
     fun_prop
   have hmono : ∫ t in Set.Ioc (0 : ℝ) Real.pi, |Real.sinc t| ^ (3 : ℝ) ≤
       ∫ t in Set.Ioc (0 : ℝ) Real.pi, (sincPoly9 t) ^ 3 := by
-    refine setIntegral_mono_on hint_sinc
+    refine setIntegral_mono_on
+      ((integrableOn_abs_sinc_rpow_Ioi (p := 3) (by norm_num)).mono_set Set.Ioc_subset_Ioi_self)
       (hcont_poly.continuousOn.integrableOn_Icc.mono_set Set.Ioc_subset_Icc_self)
-      measurableSet_Ioc fun t ht => ?_
-    rcases ht with ⟨ht0, htpi⟩
+      measurableSet_Ioc fun t ⟨ht0, htpi⟩ => ?_
     have hsn : 0 ≤ Real.sinc t := by
       rw [Real.sinc_of_ne_zero ht0.ne']
       exact div_nonneg (Real.sin_nonneg_of_nonneg_of_le_pi ht0.le htpi) ht0.le
@@ -885,41 +698,36 @@ private theorem integral_Ioc_zero_pi_abs_sinc_cube_le :
       have h9 := sin_le_taylor9 ht0.le
       have hrew : sincPoly9 t * t =
           t - t ^ 3 / 6 + t ^ 5 / 120 - t ^ 7 / 5040 + t ^ 9 / 362880 := by
-        simp only [sincPoly9]; ring
+        simp only [sincPoly9]
+        ring
       linarith
     rw [abs_of_nonneg hsn, show (3 : ℝ) = ((3 : ℕ) : ℝ) by norm_num, Real.rpow_natCast]
-    exact pow_le_pow_left₀ hsn hle 3
+    gcongr
   have heval : ∫ t in Set.Ioc (0 : ℝ) Real.pi, (sincPoly9 t) ^ 3 =
       sincPoly9CubeAntideriv Real.pi := by
     rw [← intervalIntegral.integral_of_le hpi.le,
       intervalIntegral.integral_eq_sub_of_hasDerivAt
         (fun x _ => hasDerivAt_sincPoly9CubeAntideriv x) (hcont_poly.intervalIntegrable 0 Real.pi)]
     simp [sincPoly9CubeAntideriv]
-  have hrew : (2 / Real.pi) * sincPoly9CubeAntideriv Real.pi =
-      let u : ℝ := Real.pi ^ 2
-      2 - (1 / 3) * u + (13 / 300) * u ^ 2 - (41 / 10584) * u ^ 3 +
-        (671 / 2721600) * u ^ 4 - (29 / 2494800) * u ^ 5 + (2071 / 4953312000) * u ^ 6 -
-        (19 / 1632960000) * u ^ 7 + (467 / 1865493504000) * u ^ 8 -
-        (359 / 87568459776000) * u ^ 9 + (19 / 387144769536000) * u ^ 10 -
-        (1 / 2544094199808000) * u ^ 11 + (1 / 597309072998400000) * u ^ 12 := by
-    dsimp only
-    simp only [sincPoly9CubeAntideriv]
-    field_simp [hpi.ne']
-    ring
-  have hpi_lo : (3.141592 : ℝ) < Real.pi := Real.pi_gt_d6
-  have hpi_hi : Real.pi < (3.141593 : ℝ) := Real.pi_lt_d6
   set u : ℝ := Real.pi ^ 2
-  have hu_lo : (98696 / 10000 : ℝ) ≤ u := by simp only [u]; nlinarith
-  have hu_hi : u ≤ (986961 / 100000 : ℝ) := by simp only [u]; nlinarith
+  have hu_lo : (98696 / 10000 : ℝ) ≤ u := by
+    have := Real.pi_gt_d6
+    nlinarith
+  have hu_hi : u ≤ (986961 / 100000 : ℝ) := by
+    have := Real.pi_lt_d6
+    nlinarith
   calc (2 / Real.pi) * ∫ t in Set.Ioc (0 : ℝ) Real.pi, |Real.sinc t| ^ (3 : ℝ)
       ≤ (2 / Real.pi) * sincPoly9CubeAntideriv Real.pi := by
         rw [← heval]
-        exact mul_le_mul_of_nonneg_left hmono (by positivity)
+        gcongr
     _ = 2 - (1 / 3) * u + (13 / 300) * u ^ 2 - (41 / 10584) * u ^ 3 +
         (671 / 2721600) * u ^ 4 - (29 / 2494800) * u ^ 5 + (2071 / 4953312000) * u ^ 6 -
         (19 / 1632960000) * u ^ 7 + (467 / 1865493504000) * u ^ 8 -
         (359 / 87568459776000) * u ^ 9 + (19 / 387144769536000) * u ^ 10 -
-        (1 / 2544094199808000) * u ^ 11 + (1 / 597309072998400000) * u ^ 12 := hrew
+        (1 / 2544094199808000) * u ^ 11 + (1 / 597309072998400000) * u ^ 12 := by
+        simp only [u, sincPoly9CubeAntideriv]
+        field_simp [hpi.ne']
+        ring
     _ ≤ 2 - (1 / 3) * (98696 / 10000) + (13 / 300) * (986961 / 100000) ^ 2 -
         (41 / 10584) * (98696 / 10000) ^ 3 + (671 / 2721600) * (986961 / 100000) ^ 4 -
         (29 / 2494800) * (98696 / 10000) ^ 5 + (2071 / 4953312000) * (986961 / 100000) ^ 6 -
@@ -927,85 +735,59 @@ private theorem integral_Ioc_zero_pi_abs_sinc_cube_le :
         (359 / 87568459776000) * (98696 / 10000) ^ 9 +
         (19 / 387144769536000) * (986961 / 100000) ^ 10 -
         (1 / 2544094199808000) * (98696 / 10000) ^ 11 +
-        (1 / 597309072998400000) * (986961 / 100000) ^ 12 := by
-        gcongr
+        (1 / 597309072998400000) * (986961 / 100000) ^ 12 := by gcongr
     _ ≤ 7574 / 10000 := by norm_num
 
 private theorem integral_Ioc_abs_sinc_cube_le {a b : ℝ} (ha : Real.pi ≤ a) (hab : a ≤ b)
     (hb : b ≤ 2 * Real.pi) :
     ∫ t in Set.Ioc a b, |Real.sinc t| ^ (3 : ℝ) ≤
       ((Real.cos b - Real.cos b ^ 3 / 3) - (Real.cos a - Real.cos a ^ 3 / 3)) / a ^ 3 := by
-  have ha0 : 0 < a := lt_of_lt_of_le Real.pi_pos ha
-  have hint_sinc : IntegrableOn (fun t : ℝ => |Real.sinc t| ^ (3 : ℝ)) (Set.Ioc a b) volume :=
-    (integrableOn_abs_sinc_rpow_Ioi (p := 3) (by norm_num)).mono_set
-      (fun _ ht => lt_trans ha0 ht.left)
+  have ha0 : 0 < a := Real.pi_pos.trans_le ha
   have hcont_dom : Continuous (fun t : ℝ => (-Real.sin t) ^ 3 / a ^ 3) := by fun_prop
   have hmono : ∫ t in Set.Ioc a b, |Real.sinc t| ^ (3 : ℝ) ≤
       ∫ t in Set.Ioc a b, (-Real.sin t) ^ 3 / a ^ 3 := by
-    refine setIntegral_mono_on hint_sinc
+    refine setIntegral_mono_on
+      ((integrableOn_abs_sinc_rpow_Ioi (p := 3) (by norm_num)).mono_set
+        fun _ ht => ha0.trans ht.left)
       (hcont_dom.continuousOn.integrableOn_Icc.mono_set Set.Ioc_subset_Icc_self)
-      measurableSet_Ioc fun t ht => ?_
-    rcases ht with ⟨hat, htb⟩
-    have ht0 : 0 < t := lt_trans ha0 hat
+      measurableSet_Ioc fun t ⟨hat, htb⟩ => ?_
+    have ht0 : 0 < t := ha0.trans hat
     have hsin_np : Real.sin t ≤ 0 := by
-      have h1 : Real.sin t = -Real.sin (t - Real.pi) := by
-        have ht_eq : t = (t - Real.pi) + Real.pi := by ring
-        conv_lhs => rw [ht_eq, Real.sin_add_pi]
-      have h2 : 0 ≤ Real.sin (t - Real.pi) :=
-        Real.sin_nonneg_of_nonneg_of_le_pi (by linarith) (by linarith)
+      have h2 := Real.sin_nonneg_of_nonneg_of_le_pi (by linarith : 0 ≤ t - Real.pi) (by linarith)
+      rw [show t = (t - Real.pi) + Real.pi by ring, Real.sin_add_pi]
       linarith
-    have habs : |Real.sinc t| = (-Real.sin t) / t := by
-      rw [Real.sinc_of_ne_zero ht0.ne', abs_div, abs_of_nonpos hsin_np, abs_of_pos ht0]
-    have hdiv : (-Real.sin t) / t ≤ (-Real.sin t) / a :=
-      div_le_div_of_nonneg_left (by linarith) ha0 hat.le
-    rw [habs, show (3 : ℝ) = ((3 : ℕ) : ℝ) by norm_num, Real.rpow_natCast,
+    rw [Real.sinc_of_ne_zero ht0.ne', abs_div, abs_of_nonpos hsin_np, abs_of_pos ht0,
+      show (3 : ℝ) = ((3 : ℕ) : ℝ) by norm_num, Real.rpow_natCast,
       show ((-Real.sin t) ^ 3 / a ^ 3) = ((-Real.sin t) / a) ^ 3 by ring]
-    exact pow_le_pow_left₀ (div_nonneg (by linarith) ht0.le) hdiv 3
+    have hnsin : 0 ≤ -Real.sin t := by linarith
+    gcongr
   have hder : ∀ x ∈ Set.uIcc a b,
       HasDerivAt (fun t : ℝ => (Real.cos t - Real.cos t ^ 3 / 3) / a ^ 3)
-        ((-Real.sin x) ^ 3 / a ^ 3) x := by
-    intro x _
-    have hc3 : HasDerivAt (fun t : ℝ => Real.cos t ^ 3 / 3)
-        (-(Real.cos x ^ 2 * Real.sin x)) x := by
-      have h1 := ((hasDerivAt_pow 3 (Real.cos x)).comp x (Real.hasDerivAt_cos x)).div_const 3
-      exact h1.congr_deriv (by ring)
-    have hsub := ((Real.hasDerivAt_cos x).sub hc3).div_const (a ^ 3)
-    refine hsub.congr_deriv ?_
+        ((-Real.sin x) ^ 3 / a ^ 3) x := fun x _ => by
+    have hc3 := ((hasDerivAt_pow 3 (Real.cos x)).comp x (Real.hasDerivAt_cos x)).div_const 3
+    refine (((Real.hasDerivAt_cos x).sub hc3).div_const (a ^ 3)).congr_deriv ?_
     have hcs := Real.sin_sq_add_cos_sq x
-    have hnum : -Real.sin x - -(Real.cos x ^ 2 * Real.sin x) = (-Real.sin x) ^ 3 := by
-      calc -Real.sin x - -(Real.cos x ^ 2 * Real.sin x)
-          = -(Real.sin x * (1 - Real.cos x ^ 2)) := by ring
-        _ = -(Real.sin x * Real.sin x ^ 2) := by
-            rw [show 1 - Real.cos x ^ 2 = Real.sin x ^ 2 by linarith]
-        _ = (-Real.sin x) ^ 3 := by ring
-    rw [hnum]
-  have heval : ∫ t in Set.Ioc a b, (-Real.sin t) ^ 3 / a ^ 3 =
-      ((Real.cos b - Real.cos b ^ 3 / 3) - (Real.cos a - Real.cos a ^ 3 / 3)) / a ^ 3 := by
-    rw [← intervalIntegral.integral_of_le hab,
-      intervalIntegral.integral_eq_sub_of_hasDerivAt hder (hcont_dom.intervalIntegrable a b)]
-    ring
-  linarith
+    congr 1
+    norm_num
+    linear_combination Real.sin x * hcs
+  refine hmono.trans_eq ?_
+  rw [← intervalIntegral.integral_of_le hab,
+    intervalIntegral.integral_eq_sub_of_hasDerivAt hder (hcont_dom.intervalIntegrable a b)]
+  ring
 
 private theorem integral_Ioc_pi_two_pi_abs_sinc_cube_le :
     (2 / Real.pi) * ∫ t in Set.Ioc Real.pi (2 * Real.pi), |Real.sinc t| ^ (3 : ℝ) ≤
       1315 / 100000 := by
   have hpi : 0 < Real.pi := Real.pi_pos
-  have hint : IntegrableOn (fun t : ℝ => |Real.sinc t| ^ (3 : ℝ)) (Set.Ioi (0 : ℝ)) volume :=
-    integrableOn_abs_sinc_rpow_Ioi (p := 3) (by norm_num)
-  have hsplit1 : ∫ t in Set.Ioc Real.pi (2 * Real.pi), |Real.sinc t| ^ (3 : ℝ) =
-      (∫ t in Set.Ioc Real.pi (4 * Real.pi / 3), |Real.sinc t| ^ (3 : ℝ)) +
-      (∫ t in Set.Ioc (4 * Real.pi / 3) (2 * Real.pi), |Real.sinc t| ^ (3 : ℝ)) := by
+  have hint := integrableOn_abs_sinc_rpow_Ioi (p := 3) (by norm_num)
+  have hsplit (a b c : ℝ) (ha : 0 < a) (hab : a ≤ b) (hbc : b ≤ c) :
+      ∫ t in Set.Ioc a c, |Real.sinc t| ^ (3 : ℝ) =
+        (∫ t in Set.Ioc a b, |Real.sinc t| ^ (3 : ℝ)) +
+        (∫ t in Set.Ioc b c, |Real.sinc t| ^ (3 : ℝ)) := by
     rw [← setIntegral_union (Set.Ioc_disjoint_Ioc_of_le le_rfl) measurableSet_Ioc
-      (hint.mono_set fun _ ht => lt_trans hpi ht.left)
-      (hint.mono_set fun _ ht => lt_trans (by positivity) ht.left),
-      Set.Ioc_union_Ioc_eq_Ioc (by linarith) (by linarith)]
-  have hsplit2 : ∫ t in Set.Ioc (4 * Real.pi / 3) (2 * Real.pi), |Real.sinc t| ^ (3 : ℝ) =
-      (∫ t in Set.Ioc (4 * Real.pi / 3) (5 * Real.pi / 3), |Real.sinc t| ^ (3 : ℝ)) +
-      (∫ t in Set.Ioc (5 * Real.pi / 3) (2 * Real.pi), |Real.sinc t| ^ (3 : ℝ)) := by
-    rw [← setIntegral_union (Set.Ioc_disjoint_Ioc_of_le le_rfl) measurableSet_Ioc
-      (hint.mono_set fun _ ht => lt_trans (by positivity) ht.left)
-      (hint.mono_set fun _ ht => lt_trans (by positivity) ht.left),
-      Set.Ioc_union_Ioc_eq_Ioc (by linarith) (by linarith)]
+      (hint.mono_set fun _ ht => ha.trans ht.left)
+      (hint.mono_set fun _ ht => (ha.trans_le hab).trans ht.left),
+      Set.Ioc_union_Ioc_eq_Ioc hab hbc]
   have hc43 : Real.cos (4 * Real.pi / 3) = -1 / 2 := by
     rw [show 4 * Real.pi / 3 = Real.pi / 3 + Real.pi by ring, Real.cos_add_pi,
       Real.cos_pi_div_three]
@@ -1024,24 +806,23 @@ private theorem integral_Ioc_pi_two_pi_abs_sinc_cube_le :
   rw [hc53, Real.cos_two_pi] at hb3
   have hsum : ∫ t in Set.Ioc Real.pi (2 * Real.pi), |Real.sinc t| ^ (3 : ℝ) ≤
       (12289 / 19200) / Real.pi ^ 3 := by
-    rw [hsplit1, hsplit2]
+    rw [hsplit Real.pi (4 * Real.pi / 3) (2 * Real.pi) hpi (by linarith) (by linarith),
+      hsplit (4 * Real.pi / 3) (5 * Real.pi / 3) (2 * Real.pi) (by positivity)
+        (by linarith) (by linarith)]
     have hcomb : ((5 / 24 : ℝ) / Real.pi ^ 3) + ((11 / 12 : ℝ) / (4 * Real.pi / 3) ^ 3) +
         ((5 / 24 : ℝ) / (5 * Real.pi / 3) ^ 3) = (12289 / 19200) / Real.pi ^ 3 := by
       field_simp [hpi.ne']
       ring
     linarith
-  have hpi_lo : (3.141592 : ℝ) < Real.pi := Real.pi_gt_d6
   have hpi4 : (98696 / 10000 : ℝ) ^ 2 ≤ Real.pi ^ 4 := by
+    have := Real.pi_gt_d6
     have hsq : (98696 / 10000 : ℝ) ≤ Real.pi ^ 2 := by nlinarith
-    have h4 : Real.pi ^ 4 = (Real.pi ^ 2) ^ 2 := by ring
-    rw [h4]
+    rw [show Real.pi ^ 4 = (Real.pi ^ 2) ^ 2 by ring]
     nlinarith
   calc (2 / Real.pi) * ∫ t in Set.Ioc Real.pi (2 * Real.pi), |Real.sinc t| ^ (3 : ℝ)
-      ≤ (2 / Real.pi) * ((12289 / 19200) / Real.pi ^ 3) :=
-        mul_le_mul_of_nonneg_left hsum (by positivity)
+      ≤ (2 / Real.pi) * ((12289 / 19200) / Real.pi ^ 3) := by gcongr
     _ = (12289 / 9600) / Real.pi ^ 4 := by field_simp [hpi.ne']; ring
-    _ ≤ (12289 / 9600) / (98696 / 10000 : ℝ) ^ 2 :=
-        div_le_div_of_nonneg_left (by norm_num) (by positivity) hpi4
+    _ ≤ (12289 / 9600) / (98696 / 10000 : ℝ) ^ 2 := by gcongr
     _ ≤ 1315 / 100000 := by norm_num
 
 private theorem integral_Ioi_two_pi_abs_sinc_cube_le :
@@ -1049,20 +830,21 @@ private theorem integral_Ioi_two_pi_abs_sinc_cube_le :
       807 / 100000 := by
   have hpi : 0 < Real.pi := Real.pi_pos
   have h2pi : 0 < 2 * Real.pi := by positivity
-  have hpi_lo : (3.141592 : ℝ) < Real.pi := Real.pi_gt_d6
-  have hpi3 : (31415 / 10000 : ℝ) ^ 3 ≤ Real.pi ^ 3 :=
-    pow_le_pow_left₀ (by norm_num) (by linarith) 3
-  have hpow : (2 * Real.pi) ^ (1 - 3 : ℝ) = ((2 * Real.pi) ^ 2)⁻¹ := by
-    rw [show (1 - 3 : ℝ) = -((2 : ℕ) : ℝ) by norm_num, Real.rpow_neg h2pi.le, Real.rpow_natCast]
+  have hpi3 : (31415 / 10000 : ℝ) ^ 3 ≤ Real.pi ^ 3 := by
+    have := Real.pi_gt_d6
+    gcongr
+    linarith
   calc (2 / Real.pi) * ∫ t in Set.Ioi (2 * Real.pi), |Real.sinc t| ^ (3 : ℝ)
-      ≤ (2 / Real.pi) * ((2 * Real.pi) ^ (1 - 3 : ℝ) / (3 - 1)) :=
-        mul_le_mul_of_nonneg_left (integral_Ioi_abs_sinc_rpow_le h2pi (by norm_num)) (by positivity)
+      ≤ (2 / Real.pi) * ((2 * Real.pi) ^ (1 - 3 : ℝ) / (3 - 1)) := by
+        gcongr
+        exact integral_Ioi_abs_sinc_rpow_le h2pi (by norm_num)
     _ = 1 / (4 * Real.pi ^ 3) := by
-        rw [hpow]
+        rw [show (2 * Real.pi) ^ (1 - 3 : ℝ) = ((2 * Real.pi) ^ 2)⁻¹ by
+          rw [show (1 - 3 : ℝ) = -((2 : ℕ) : ℝ) by norm_num, Real.rpow_neg h2pi.le,
+            Real.rpow_natCast]]
         field_simp [hpi.ne']
         ring
-    _ ≤ 1 / (4 * (31415 / 10000 : ℝ) ^ 3) :=
-        div_le_div_of_nonneg_left (by norm_num) (by positivity) (by linarith)
+    _ ≤ 1 / (4 * (31415 / 10000 : ℝ) ^ 3) := by gcongr
     _ ≤ 807 / 100000 := by norm_num
 
 /-- Sharp `p = 3` exponential bound
@@ -1072,34 +854,28 @@ for Hölder interpolation in `ball_sinc_integral_le` on `2 < p < 3`. -/
 public theorem ball_sinc_integral_three_le_exp :
     (1 / Real.pi) * ∫ t : ℝ, |Real.sinc t| ^ (3 : ℝ) ≤ Real.exp (-(1 / 4 : ℝ)) := by
   have hpi : 0 < Real.pi := Real.pi_pos
-  have hint : IntegrableOn (fun t : ℝ => |Real.sinc t| ^ (3 : ℝ)) (Set.Ioi (0 : ℝ)) volume :=
-    integrableOn_abs_sinc_rpow_Ioi (p := 3) (by norm_num)
-  rw [integral_abs_sinc_rpow_eq_two_mul_Ioi (p := 3) (by norm_num)]
-  have hfold : (1 / Real.pi) * (2 * ∫ t in Set.Ioi (0 : ℝ), |Real.sinc t| ^ (3 : ℝ)) =
-      (2 / Real.pi) * ∫ t in Set.Ioi (0 : ℝ), |Real.sinc t| ^ (3 : ℝ) := by ring
-  rw [hfold]
-  have hsplit1 : ∫ t in Set.Ioi (0 : ℝ), |Real.sinc t| ^ (3 : ℝ) =
-      (∫ t in Set.Ioc (0 : ℝ) Real.pi, |Real.sinc t| ^ (3 : ℝ)) +
-      (∫ t in Set.Ioi Real.pi, |Real.sinc t| ^ (3 : ℝ)) := by
+  have hint := integrableOn_abs_sinc_rpow_Ioi (p := 3) (by norm_num)
+  have hsplit (a b : ℝ) (ha : 0 ≤ a) (hab : a ≤ b) :
+      ∫ t in Set.Ioi a, |Real.sinc t| ^ (3 : ℝ) =
+        (∫ t in Set.Ioc a b, |Real.sinc t| ^ (3 : ℝ)) +
+        (∫ t in Set.Ioi b, |Real.sinc t| ^ (3 : ℝ)) := by
     rw [← setIntegral_union Set.Ioc_disjoint_Ioi_same measurableSet_Ioi
-      (hint.mono_set Set.Ioc_subset_Ioi_self)
-      (hint.mono_set (Set.Ioi_subset_Ioi hpi.le)),
-      Set.Ioc_union_Ioi_eq_Ioi hpi.le]
-  have hsplit2 : ∫ t in Set.Ioi Real.pi, |Real.sinc t| ^ (3 : ℝ) =
-      (∫ t in Set.Ioc Real.pi (2 * Real.pi), |Real.sinc t| ^ (3 : ℝ)) +
-      (∫ t in Set.Ioi (2 * Real.pi), |Real.sinc t| ^ (3 : ℝ)) := by
-    rw [← setIntegral_union Set.Ioc_disjoint_Ioi_same measurableSet_Ioi
-      (hint.mono_set fun _ ht => lt_trans hpi ht.left)
-      (hint.mono_set (Set.Ioi_subset_Ioi (by linarith))),
-      Set.Ioc_union_Ioi_eq_Ioi (by linarith)]
-  rw [hsplit1, hsplit2, mul_add, mul_add]
-  have h1 := integral_Ioc_zero_pi_abs_sinc_cube_le
-  have h2 := integral_Ioc_pi_two_pi_abs_sinc_cube_le
-  have h3 := integral_Ioi_two_pi_abs_sinc_cube_le
+      (hint.mono_set fun _ ht => ha.trans_lt ht.left)
+      (hint.mono_set (Set.Ioi_subset_Ioi (ha.trans hab))),
+      Set.Ioc_union_Ioi_eq_Ioi hab]
+  rw [integral_abs_sinc_rpow_eq_two_mul_Ioi (p := 3) (by norm_num),
+    show (1 / Real.pi) * (2 * ∫ t in Set.Ioi (0 : ℝ), |Real.sinc t| ^ (3 : ℝ)) =
+      (2 / Real.pi) * ∫ t in Set.Ioi (0 : ℝ), |Real.sinc t| ^ (3 : ℝ) by ring,
+    hsplit 0 Real.pi le_rfl hpi.le, hsplit Real.pi (2 * Real.pi) hpi.le (by linarith),
+    mul_add, mul_add]
   have hexp : (299 / 384 : ℝ) ≤ Real.exp (-(1 / 4 : ℝ)) := by
-    have h := exp_neg_ge_one_sub_add_sub (u := (1 / 4 : ℝ)) (by norm_num)
-    linarith
-  linarith
+    have hb := Real.exp_bound (x := (1 / 4 : ℝ)) (by norm_num) (n := 4) (by norm_num)
+    simp only [Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty] at hb
+    norm_num [Nat.factorial] at hb
+    rw [Real.exp_neg, le_inv_comm₀ (by norm_num) (by positivity)]
+    linarith [(abs_le.mp hb).2]
+  linarith [integral_Ioc_zero_pi_abs_sinc_cube_le, integral_Ioc_pi_two_pi_abs_sinc_cube_le,
+    integral_Ioi_two_pi_abs_sinc_cube_le]
 
 private theorem ball_sinc_integral_le_of_between_two_three {p : ℝ} (hp2 : 2 < p) (hp3 : p < 3) :
     (1 / Real.pi) * ∫ t : ℝ, |Real.sinc t| ^ p ≤ Real.sqrt (2 / p) := by
@@ -1113,16 +889,9 @@ private theorem ball_sinc_integral_le_of_between_two_three {p : ℝ} (hp2 : 2 < 
     refine ⟨one_lt_inv_iff₀.mpr ⟨by linarith, by linarith⟩, ?_⟩
     simp only [r, q, inv_inv]
     ring
-  have hr_pos : 0 < r := inv_pos.mpr (by linarith)
-  have hq_pos : 0 < q := inv_pos.mpr hθ0
   set f : ℝ → ℝ := fun t => |Real.sinc t| ^ (2 * (1 - θ))
   set g : ℝ → ℝ := fun t => |Real.sinc t| ^ (3 * θ)
-  have hf_nn : 0 ≤ᵐ[volume] f :=
-    Filter.Eventually.of_forall fun t => Real.rpow_nonneg (abs_nonneg _) _
-  have hg_nn : 0 ≤ᵐ[volume] g :=
-    Filter.Eventually.of_forall fun t => Real.rpow_nonneg (abs_nonneg _) _
-  have hprod : ∀ t : ℝ, |Real.sinc t| ^ p = f t * g t := by
-    intro t
+  have hprod (t : ℝ) : |Real.sinc t| ^ p = f t * g t := by
     by_cases h0 : |Real.sinc t| = 0
     · simp [f, g, h0, Real.zero_rpow (by linarith : p ≠ 0),
         Real.zero_rpow (by nlinarith : 2 * (1 - θ) ≠ 0),
@@ -1132,67 +901,59 @@ private theorem ball_sinc_integral_le_of_between_two_three {p : ℝ} (hp2 : 2 < 
       congr 1
       simp only [θ]
       ring
-  have hfp : ∀ t : ℝ, f t ^ r = |Real.sinc t| ^ (2 : ℝ) := by
-    intro t
+  have hfp (t : ℝ) : f t ^ r = |Real.sinc t| ^ (2 : ℝ) := by
     simp only [f, ← Real.rpow_mul (abs_nonneg _)]
     congr 1
     simp only [r]
-    field_simp [show (1 - θ) ≠ 0 by linarith]
-  have hgq : ∀ t : ℝ, g t ^ q = |Real.sinc t| ^ (3 : ℝ) := by
-    intro t
+    field_simp [show 1 - θ ≠ 0 by linarith]
+  have hgq (t : ℝ) : g t ^ q = |Real.sinc t| ^ (3 : ℝ) := by
     simp only [g, ← Real.rpow_mul (abs_nonneg _)]
     congr 1
     simp only [q]
     field_simp [hθ0.ne']
-  have hmem : ∀ {s α β : ℝ}, 0 < s → 1 < α → 0 < β →
-      (∀ t : ℝ, (|Real.sinc t| ^ β) ^ s = |Real.sinc t| ^ α) →
+  have hmem {s α β : ℝ} (hs : 0 < s) (hα : 1 < α) (hβ : 0 < β)
+      (hpow : ∀ t : ℝ, (|Real.sinc t| ^ β) ^ s = |Real.sinc t| ^ α) :
       MemLp (fun t : ℝ => |Real.sinc t| ^ β) (ENNReal.ofReal s) volume := by
-    intro s α β hs hα hβ hpow
     rw [memLp_iff_eLpNorm_of_ne_zero (ENNReal.ofReal_pos.mpr hs).ne',
       eLpNorm_lt_top_iff_lintegral_rpow_eNorm_lt_top (ENNReal.ofReal_pos.mpr hs).ne'
-      ENNReal.ofReal_ne_top (continuous_abs_sinc_rpow hβ).aestronglyMeasurable,
+        ENNReal.ofReal_ne_top (continuous_abs_sinc_rpow hβ).aestronglyMeasurable,
       ENNReal.toReal_ofReal hs.le]
-    have heq : (fun t : ℝ => ‖|Real.sinc t| ^ β‖ₑ ^ s) = fun t : ℝ => ‖|Real.sinc t| ^ α‖ₑ := by
-      ext t
-      rw [Real.eNorm_eq_ofReal (Real.rpow_nonneg (abs_nonneg _) _),
-        Real.eNorm_eq_ofReal (Real.rpow_nonneg (abs_nonneg _) _),
-        ENNReal.ofReal_rpow_of_nonneg (Real.rpow_nonneg (abs_nonneg _) _) hs.le, hpow t]
+    have heq : (fun t : ℝ => ‖|Real.sinc t| ^ β‖ₑ ^ s) = fun t : ℝ => ‖|Real.sinc t| ^ α‖ₑ :=
+      funext fun t => by
+        rw [Real.eNorm_eq_ofReal (by positivity), Real.eNorm_eq_ofReal (by positivity),
+          ENNReal.ofReal_rpow_of_nonneg (by positivity) hs.le, hpow t]
     rw [heq]
     exact (integrable_abs_sinc_rpow hα).hasFiniteIntegral
-  have hf_mem : MemLp f (ENNReal.ofReal r) volume := hmem hr_pos (by norm_num) (by nlinarith) hfp
-  have hg_mem : MemLp g (ENNReal.ofReal q) volume := hmem hq_pos (by norm_num) (by nlinarith) hgq
-  have hholder := MeasureTheory.integral_mul_le_Lp_mul_Lq_of_nonneg hrq hf_nn hg_nn hf_mem hg_mem
+  have hholder := MeasureTheory.integral_mul_le_Lp_mul_Lq_of_nonneg (f := f) (g := g) hrq
+    (Filter.Eventually.of_forall fun _ => by positivity)
+    (Filter.Eventually.of_forall fun _ => by positivity)
+    (hmem (inv_pos.mpr (by linarith)) (by norm_num) (by nlinarith) hfp)
+    (hmem (inv_pos.mpr hθ0) (by norm_num) (by nlinarith) hgq)
   simp_rw [← hprod, hfp, hgq] at hholder
   rw [show (1 : ℝ) / r = 1 - θ by simp [r], show (1 : ℝ) / q = θ by simp [q]] at hholder
   have hpi : 0 < Real.pi := Real.pi_pos
   have hI2 : ∫ t : ℝ, |Real.sinc t| ^ (2 : ℝ) = Real.pi := by
-    have hsq : (fun t : ℝ => |Real.sinc t| ^ (2 : ℝ)) = fun t : ℝ => (Real.sinc t) ^ 2 := by
-      ext t
-      simp
-    rw [hsq]
     have hfull := integral_sinc_sq
+    rw [show (fun t : ℝ => |Real.sinc t| ^ (2 : ℝ)) = fun t => (Real.sinc t) ^ 2 from
+      funext fun _ => by simp]
     field_simp [hpi.ne'] at hfull
     linarith
   have hI3 : ∫ t : ℝ, |Real.sinc t| ^ (3 : ℝ) ≤ Real.pi * Real.exp (-(1 / 4 : ℝ)) := by
-    have h := ball_sinc_integral_three_le_exp
-    rw [one_div, inv_mul_le_iff₀ hpi] at h
-    exact h
+    simpa [one_div, inv_mul_le_iff₀ hpi] using ball_sinc_integral_three_le_exp
   have hstep : (1 / Real.pi) * ∫ t : ℝ, |Real.sinc t| ^ p ≤ Real.exp (-(θ / 4)) := by
     calc (1 / Real.pi) * ∫ t : ℝ, |Real.sinc t| ^ p
         ≤ (1 / Real.pi) * ((∫ t : ℝ, |Real.sinc t| ^ (2 : ℝ)) ^ (1 - θ) *
-            (∫ t : ℝ, |Real.sinc t| ^ (3 : ℝ)) ^ θ) :=
-          mul_le_mul_of_nonneg_left hholder (by positivity)
+            (∫ t : ℝ, |Real.sinc t| ^ (3 : ℝ)) ^ θ) := by gcongr
       _ ≤ (1 / Real.pi) * (Real.pi ^ (1 - θ) * (Real.pi * Real.exp (-(1 / 4 : ℝ))) ^ θ) := by
           rw [hI2]
-          refine mul_le_mul_of_nonneg_left
-            (mul_le_mul_of_nonneg_left ?_ (by positivity)) (by positivity)
-          exact Real.rpow_le_rpow
-            (integral_nonneg fun _ => Real.rpow_nonneg (abs_nonneg _) _) hI3 hθ0.le
+          gcongr
       _ = Real.exp (-(θ / 4)) := by real_log
   refine hstep.trans ?_
   have hlin : p / 2 ≤ Real.exp (θ / 2) := by
     have h := Real.add_one_le_exp (θ / 2)
-    have hrew : θ / 2 + 1 = p / 2 := by simp only [θ]; ring
+    have hrew : θ / 2 + 1 = p / 2 := by
+      simp only [θ]
+      ring
     linarith
   real_log [hlin]
 
@@ -1203,10 +964,9 @@ Equality holds at `p = 2` (`integral_sinc_sq`). -/
 public theorem ball_sinc_integral_le {p : ℝ} (hp : 2 ≤ p) :
     (1 / Real.pi) * ∫ t : ℝ, |Real.sinc t| ^ p ≤ Real.sqrt (2 / p) := by
   rcases eq_or_lt_of_le hp with rfl | hp2
-  · have hsq : (fun t : ℝ => |Real.sinc t| ^ (2 : ℝ)) = fun t : ℝ => (Real.sinc t) ^ 2 := by
-      ext t
-      simp
-    rw [hsq, integral_sinc_sq]
+  · rw [show (fun t : ℝ => |Real.sinc t| ^ (2 : ℝ)) = fun t => (Real.sinc t) ^ 2 from
+        funext fun _ => by simp,
+      integral_sinc_sq]
     norm_num
   · by_cases hp3 : p < 3
     · exact ball_sinc_integral_le_of_between_two_three hp2 hp3
@@ -1217,16 +977,11 @@ for `c ≠ 0` and `p ≥ 2`,
 `∫ t : ℝ, |Real.sinc (c * t)| ^ p ≤ Real.pi * Real.sqrt (2 / p) / |c|`. -/
 public theorem integral_abs_sinc_mul_rpow_le {c p : ℝ} (hc : c ≠ 0) (hp : 2 ≤ p) :
     ∫ t : ℝ, |Real.sinc (c * t)| ^ p ≤ Real.pi * Real.sqrt (2 / p) / |c| := by
-  have hpi : 0 < Real.pi := Real.pi_pos
-  have hc_pos : 0 < |c| := abs_pos.mpr hc
   rw [Measure.integral_comp_mul_left (fun u : ℝ => |Real.sinc u| ^ p) c, smul_eq_mul, abs_inv]
-  have hball := ball_sinc_integral_le hp
   have hint : ∫ u : ℝ, |Real.sinc u| ^ p ≤ Real.pi * Real.sqrt (2 / p) := by
-    rw [one_div, inv_mul_le_iff₀ hpi] at hball
-    exact hball
+    simpa [one_div, inv_mul_le_iff₀ Real.pi_pos] using ball_sinc_integral_le hp
   calc |c|⁻¹ * ∫ u : ℝ, |Real.sinc u| ^ p
-      ≤ |c|⁻¹ * (Real.pi * Real.sqrt (2 / p)) :=
-        mul_le_mul_of_nonneg_left hint (inv_nonneg.mpr hc_pos.le)
+      ≤ |c|⁻¹ * (Real.pi * Real.sqrt (2 / p)) := by gcongr
     _ = Real.pi * Real.sqrt (2 / p) / |c| := by ring
 
 end Cslib.Probability.AntiConcentration.BallSincIntegral
