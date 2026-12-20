@@ -20,10 +20,17 @@ and direct pairwise `fHCom2` subroutine activations (`.inr (.inr (.sub e subQ))`
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.closeTo_step_of_det`: deterministic single-step kernel coupling
+  combinator.
+* `Cslib.Crypto.Protocols.UC.realMaskBit_congr_f_meta`,
+  `Cslib.Crypto.Protocols.UC.realBits_congr_f_meta`: ideal-bank invariance lemmas for
+  `realMaskBit` and `realBits`.
 * `Cslib.Crypto.Protocols.UC.closeTo_step_multiHCom_party`: party-port `.inl (i, x)` step
   discharge preserving `MultiHComInv` and `multiHComTotalBudget`.
 * `Cslib.Crypto.Protocols.UC.closeTo_step_multiHCom_routedParty`: adversary-routed party
   `.inr (.inl (i, x))` step discharge.
+* `Cslib.Crypto.Protocols.UC.stepSender_preserves_bank`: pairwise `HComState.stepSender`
+  capacity, bit-monotonicity, and delivery preservation.
 * `Cslib.Crypto.Protocols.UC.closeTo_step_multiHCom_subNet`: direct pairwise `fHCom2`
   subroutine `.inr (.inr (.sub e subQ))` step discharge preserving `MultiHComInv` and
   monotonically bounding `multiHComTotalBudget`.
@@ -38,7 +45,8 @@ open scoped ENNReal
 
 /-! ### Deterministic step combinator and shared bit-table helpers -/
 
-private theorem closeTo_step_of_det {n : ℕ} {κ c : ℕ} {C : Finset (Fin n)} {R β : Type}
+/-- Deterministic single-step kernel coupling combinator for `multiHComKernel`. -/
+theorem closeTo_step_of_det {n : ℕ} {κ c : ℕ} {C : Finset (Fin n)} {R β : Type}
     {s : MultiHComSimState n} {sF : MultiHComState n}
     {realStep : MultiHComRealState n → PMF (R × MultiHComRealState n)}
     {idealStep : PMF (R × MultiHComIdealState n)}
@@ -76,14 +84,16 @@ private theorem honest_dataCommitted_false_of_none {n : ℕ} {κ c : ℕ} {C : F
     cases hsome
   · exact Bool.eq_false_iff.mpr h
 
-private theorem realMaskBit_congr_f_meta {n : ℕ} (κ c : ℕ) (s : MultiHComSimState n)
+/-- Ideal-bank invariance of `realMaskBit` under equal `bits` tables. -/
+theorem realMaskBit_congr_f_meta {n : ℕ} (κ c : ℕ) (s : MultiHComSimState n)
     {sF₁ sF₂ : MultiHComState n} (hbits : ∀ j, (sF₁.bank j).bits = (sF₂.bank j).bits)
     (ω : MaskCoins n κ c) (ck : CheckKey n) :
     realMaskBit κ c s sF₁ ω ck = realMaskBit κ c s sF₂ ω ck := by
   dsimp only [realMaskBit]
   split_ifs <;> simp [hbits]
 
-private theorem realBits_congr_f_meta {n : ℕ} (κ c : ℕ) (s : MultiHComSimState n)
+/-- Ideal-bank invariance of `realBits` under equal `bits` tables. -/
+theorem realBits_congr_f_meta {n : ℕ} (κ c : ℕ) (s : MultiHComSimState n)
     {sF₁ sF₂ : MultiHComState n} (hbits : ∀ j, (sF₁.bank j).bits = (sF₂.bank j).bits)
     (ω : MaskCoins n κ c) (sender : Fin n) (slot : ℕ) :
     realBits κ c s sF₁ ω sender slot = realBits κ c s sF₂ ω sender slot := by
@@ -557,7 +567,9 @@ theorem closeTo_step_multiHCom_routedParty {n : ℕ} {β : Type} (cap : ℕ → 
 
 /-! ### Direct pairwise `fHCom2` subroutine step -/
 
-private theorem stepSender_preserves_bank (bk : HComState) (x : HComInput) :
+/-- Committer-side `HComState.stepSender` preserves capacity, bit monotonicity, opening
+invariants, and delivery flags. -/
+theorem stepSender_preserves_bank (bk : HComState) (x : HComInput) :
     let bk' := (bk.stepSender x).2
     bk'.cap = bk.cap ∧
     (∀ sl b, bk.bits sl = some b → bk'.bits sl = some b) ∧
