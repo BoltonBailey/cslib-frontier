@@ -5172,6 +5172,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.ModThreeBias
 public import CslibFrontier.Computability.BranchingProgram.ReadK
 public import CslibFrontier.Computability.Communication.Discrepancy.GreaterThan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.TopClean
+public import CslibFrontier.Computability.WordRAM.Trace.JobEmission
 public import CslibFrontier.Computability.Complexity.AffineDisperser.Program
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Matrix
 public import CslibFrontier.Computability.Complexity.Problems.SharpFormula
