@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Encoding
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.MaskTable
-public import CslibFrontier.Algorithms.WordRAM.NatSqrt
+public import CslibFrontier.Computability.WordRAM.NatSqrt
 public import CslibFrontier.Computability.WordRAM.Power
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
 import CslibFrontier.Computability.WordRAM.Power.Rename

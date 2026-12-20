@@ -11,7 +11,6 @@ import CslibFrontier.Algorithms.WordRAM.AKS
 import CslibFrontier.Algorithms.WordRAM.AKS.Congruence
 import CslibFrontier.Algorithms.WordRAM.AKS.PolyArray
 import CslibFrontier.Algorithms.WordRAM.AKS.PolyMul
-import CslibFrontier.Algorithms.WordRAM.NatGcd
 
 set_option linter.privateModule false
 /-! ## WordRAMAKS -/

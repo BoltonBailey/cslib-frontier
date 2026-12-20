@@ -7,8 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-import CslibFrontier.Algorithms.WordRAM.NatLog
-import CslibFrontier.Computability.WordRAM.Call
+import CslibFrontier.Computability.WordRAM.NatLog
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 public import CslibFrontier.Computability.WordRAM.Notation
 public import Mathlib.Data.Nat.Log
@@ -27,7 +26,7 @@ public import Mathlib.Data.Nat.Log
 
 @[expose] public section
 
-namespace Cslib.Algorithms.WordRAM.NatClog
+namespace Cslib.WordRAM.NatClog
 
 open Cslib.WordRAM
 
@@ -78,4 +77,4 @@ theorem exec_rename {r w : ℕ} (f : Fin 4 → Fin r) (hf : f.Injective) (x : Da
   obtain ⟨y, hy, hpost, -⟩ := ExecWithin.rename_post hf (exec (x.comap f) h2 hn hout)
   exact ⟨y, hy, hpost⟩
 
-end Cslib.Algorithms.WordRAM.NatClog
+end Cslib.WordRAM.NatClog

@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Exec
-public import CslibFrontier.Algorithms.WordRAM.NatClog
 public import CslibFrontier.Computability.WordRAM.ArrayNormalize
 public import CslibFrontier.Computability.WordRAM.MemoryWindow
+public import CslibFrontier.Computability.WordRAM.NatClog
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.ThinWidth
 import CslibFrontier.Computability.WordRAM.MemoryWindow.Dynamic
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call

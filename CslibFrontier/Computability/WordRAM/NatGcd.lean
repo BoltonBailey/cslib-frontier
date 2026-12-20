@@ -7,10 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 public import CslibFrontier.Computability.WordRAM.Notation
-public import Mathlib.Data.Nat.GCD.Basic
 
 /-!
 # A charged native greatest common divisor
@@ -31,7 +29,7 @@ second argument is itself polynomially bounded.
 
 @[expose] public section
 
-namespace Cslib.Algorithms.WordRAM.NatGcd
+namespace Cslib.WordRAM.NatGcd
 
 open Cslib.WordRAM
 
@@ -76,4 +74,4 @@ theorem exec_rename {r w : ℕ} (f : Fin 4 → Fin r) (hf : f.Injective) (x : Da
   obtain ⟨y, hy, hpost, -⟩ := ExecWithin.rename_post hf (exec (x.comap f) ha hb)
   exact ⟨y, hy, hpost⟩
 
-end Cslib.Algorithms.WordRAM.NatGcd
+end Cslib.WordRAM.NatGcd

@@ -7,10 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.NatGcd
+public import CslibFrontier.Computability.WordRAM.NatGcd
 public import Mathlib.Data.Nat.Totient
 
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
@@ -18,7 +17,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 Step 3 of the AKS algorithm [Agrawal, Kayal, Saxena, Section 4][AKS2004] outputs COMPOSITE if
 `1 < gcd(a, n) < n` for some `a ≤ r`, and step 5 needs `φ(r)`. One loop over `0 ≤ a ≤ r` does
-both, with two runs of Euclid's algorithm (`Cslib.Algorithms.WordRAM.NatGcd.program`) per `a`: it
+both, with two runs of Euclid's algorithm (`Cslib.WordRAM.NatGcd.program`) per `a`: it
 clears a flag when `gcd(n, a)` is neither `1` nor `n`, and counts the `a` with `gcd(r, a) = 1`.
 The index `a = 0` is harmless (`gcd(n, 0) = n`), and for `r ≥ 2` neither `0` nor `r` is coprime
 to `r`, so the count is `φ(r)`.

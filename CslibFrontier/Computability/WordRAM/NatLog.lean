@@ -7,7 +7,6 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import Mathlib.Tactic.Linarith
 public import CslibFrontier.Computability.WordRAM.Notation
@@ -29,7 +28,7 @@ public import Mathlib.Data.Nat.Log
 
 @[expose] public section
 
-namespace Cslib.Algorithms.WordRAM.NatLog
+namespace Cslib.WordRAM.NatLog
 
 open Cslib.WordRAM
 
@@ -140,4 +139,4 @@ theorem shiftLoop_exec {r w n : ℕ} {one rem idx : Fin r} (hor : one ≠ rem) (
   rw [hyr_eq1, Nat.log_one_right, add_zero] at hy_sum
   exact ⟨y, he.mono (by rw [hrem]; omega), hym, hy_sum, hyf⟩
 
-end Cslib.Algorithms.WordRAM.NatLog
+end Cslib.WordRAM.NatLog

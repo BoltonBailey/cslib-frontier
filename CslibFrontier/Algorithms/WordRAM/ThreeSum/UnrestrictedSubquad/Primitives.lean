@@ -11,9 +11,9 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.Prel
 public import CslibFrontier.Computability.WordRAM.ListArray
 public import CslibFrontier.Computability.WordRAM.Structured
 
-import CslibFrontier.Algorithms.WordRAM.NatLog
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.GhostLoop
+import CslibFrontier.Computability.WordRAM.NatLog
 import CslibFrontier.Computability.WordRAM.Subroutine
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.Width

@@ -9,8 +9,8 @@ module
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
-public import CslibFrontier.Algorithms.WordRAM.NatLog
-public import CslibFrontier.Algorithms.WordRAM.NatNthRoot
+public import CslibFrontier.Computability.WordRAM.NatLog
+public import CslibFrontier.Computability.WordRAM.NatNthRoot
 public import CslibFrontier.Foundations.NumberTheory.AKS.Criterion
 
 /-!
@@ -20,7 +20,7 @@ Step 1 of the AKS algorithm [Agrawal, Kayal, Saxena, Section 4][AKS2004] asks wh
 for some `b > 1`. For `n ≥ 2` such an `a` is at least `2`, so `b ≤ log₂ n`, and `n` is a `b`-th
 power exactly when `Nat.nthRoot b n ^ b = n` (`Cslib.AKS.isPerfectPower_iff_nthRoot`). The program
 computes `⌊log₂ n⌋`, and for each `b` from `2` to `⌊log₂ n⌋` takes the `b`-th root by binary search
-(`Cslib.Algorithms.WordRAM.NatNthRoot.program`) and compares its capped `b`-th power with `n`.
+(`Cslib.WordRAM.NatNthRoot.program`) and compares its capped `b`-th power with `n`.
 Every intermediate value is at most `n² + 2n + 1`.
 
 ## Main definitions

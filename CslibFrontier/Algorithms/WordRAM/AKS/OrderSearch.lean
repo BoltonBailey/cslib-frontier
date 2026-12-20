@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.NatGcd
+public import CslibFrontier.Computability.WordRAM.NatGcd
 import Mathlib.Tactic.Linarith
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
@@ -20,7 +20,7 @@ that the multiplicative order of `n` modulo `r` exceeds a bound `L`. As in the p
 Theorem 5.1, the program tries `r = 2, 3, …` in turn. It accepts `r` when `gcd(n, r) = 1` and
 `n^k mod r ≠ 1` for every `1 ≤ k ≤ L`; for `r ≥ 2` this is the order condition
 (`Cslib.AKS.lt_orderOf_iff`). The powers are computed by one multiplication modulo `r` each, and
-the gcd by Euclid's algorithm (`Cslib.Algorithms.WordRAM.NatGcd.program`). Given any `r₀ ≥ 2`
+the gcd by Euclid's algorithm (`Cslib.WordRAM.NatGcd.program`). Given any `r₀ ≥ 2`
 satisfying the condition, the search stops at some `2 ≤ r ≤ r₀` satisfying it, within a number of
 instructions polynomial in `r₀` and `L`.
 

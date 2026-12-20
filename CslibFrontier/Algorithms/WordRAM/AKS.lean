@@ -11,9 +11,9 @@ public import CslibFrontier.Algorithms.WordRAM.AKS.CongruenceLoop
 public import CslibFrontier.Algorithms.WordRAM.AKS.GcdTotient
 public import CslibFrontier.Algorithms.WordRAM.AKS.OrderSearch
 public import CslibFrontier.Algorithms.WordRAM.AKS.PerfectPower
-public import CslibFrontier.Algorithms.WordRAM.NatClog
-public import CslibFrontier.Algorithms.WordRAM.NatSqrt
 public import CslibFrontier.Computability.WordRAM.Compile
+public import CslibFrontier.Computability.WordRAM.NatClog
+public import CslibFrontier.Computability.WordRAM.NatSqrt
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 public import CslibFrontier.Foundations.NumberTheory.AKS.IntegerVariant
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call

@@ -18,9 +18,9 @@ public import CslibFrontier.Computability.WordRAM.Signed.Encoding
 public import CslibFrontier.Computability.WordRAM.Time
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
-import CslibFrontier.Algorithms.WordRAM.NatSqrt
 import CslibFrontier.Computability.WordRAM.Compile
 import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Computability.WordRAM.NatSqrt
 import CslibFrontier.Computability.WordRAM.Subroutine
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.Width

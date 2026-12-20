@@ -7,10 +7,10 @@ Authors: Renfei Zhou, Samuel Schlesinger
 module
 -- upstream: candidate
 
+import CslibFrontier.Computability.WordRAM.NatLog
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
-import CslibFrontier.Algorithms.WordRAM.NatLog
 import CslibFrontier.Tactic.StrideOmega
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Karger.Graph

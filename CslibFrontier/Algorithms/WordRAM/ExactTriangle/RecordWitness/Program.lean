@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Program
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WitnessScan.Exec
-public import CslibFrontier.Algorithms.WordRAM.NatSqrt
 public import Mathlib.Data.Nat.Count
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.RegisterFrame

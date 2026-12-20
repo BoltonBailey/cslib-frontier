@@ -38,7 +38,7 @@ at most `⌈log₂ (n + 1)⌉` probes.
 
 @[expose] public section
 
-namespace Cslib.Algorithms.WordRAM.NatNthRoot
+namespace Cslib.WordRAM.NatNthRoot
 
 open Cslib.WordRAM
 
@@ -227,4 +227,4 @@ theorem exec_rename {r w : ℕ} (f : Fin 10 → Fin r) (hf : f.Injective) (x : D
   obtain ⟨y, hy, hpost, -⟩ := ExecWithin.rename_post hf (exec (x.comap f) hk hkfit hfit)
   exact ⟨y, hy, hpost⟩
 
-end Cslib.Algorithms.WordRAM.NatNthRoot
+end Cslib.WordRAM.NatNthRoot

@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.RecordData
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Width
-public import CslibFrontier.Algorithms.WordRAM.NatLog
 public import CslibFrontier.Computability.WordRAM.Copy
+public import CslibFrontier.Computability.WordRAM.NatLog
 import CslibFrontier.Computability.WordRAM.PreservesMask
 
 /-!

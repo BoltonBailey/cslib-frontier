@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
-public import CslibFrontier.Algorithms.WordRAM.NatSqrt
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Residues
+public import CslibFrontier.Computability.WordRAM.NatSqrt
 public import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc

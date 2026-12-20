@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Program
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Residues
-public import CslibFrontier.Algorithms.WordRAM.NatClog
+public import CslibFrontier.Computability.WordRAM.NatClog
 
 /-!
 # Concrete native modular triangle-counting code
