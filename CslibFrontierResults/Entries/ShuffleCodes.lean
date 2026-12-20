@@ -74,7 +74,8 @@ register_result "shuffle-codes-of-index-n" where
     `iₙ ∪ oₙ ⊆ pₙ ∩ sₙ`, \
     `iₙ₊₁ ∪ oₙ₊₁ ⊆ iₙ ∩ oₙ`, `pₙ₊₁ ∪ sₙ₊₁ ⊆ iₙ ∩ oₙ`), and, as consequences, that shuffle codes \
     of index `n ≥ 2` (`n ≥ 1` for `oₙ`) are outfix codes and those of index `n ≥ 3` are \
-    `o₂`-codes. Properness of the inclusions (the separating languages of the source) is not \
-    formalized. Extensions: the source assumes an alphabet with more than one letter (p. 522) \
-    and indices starting at `1` (p. 516); the Lean statements admit empty and unary alphabets \
-    and index `0`, and no alphabet size bound is needed."
+    `o₂`-codes. Properness of the inclusions (the separating languages of the source) is in the \
+    entry `shuffle-codes-of-index-n-properness`. Extensions: the source assumes an alphabet \
+    with more than one letter (p. 522) and indices starting at `1` (p. 516); the Lean \
+    statements admit empty and unary alphabets and index `0`, and no alphabet size bound is \
+    needed."
