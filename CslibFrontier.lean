@@ -5,6 +5,7 @@ public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.Recurrence
 public import CslibFrontier.Crypto.Computational.DiscreteLog.GroupHash
 public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH.ControlConcrete
 public import CslibFrontier.Crypto.Protocols.MPC.RabinOT.Concrete
+public import CslibFrontier.Computability.BranchingProgram.BorodinCookSorting.MultiOutput
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingWidth
 public import CslibFrontier.Foundations.Data.ZMod.Neighbors
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Repetition
@@ -11770,6 +11771,7 @@ public import CslibFrontier.Foundations.Computability.SpectorExactPair
 public import CslibFrontier.Computability.Communication.Nondeterministic.LocalCover
 public import CslibFrontier.Algorithms.Reachability.ShortestWalk
 public import CslibFrontier.Computability.BranchingProgram.MatrixMultiplicationTimeSpace.Ordered
+public import CslibFrontier.Computability.BranchingProgram.BorodinCookSorting.Counting
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.RewriteOccurrence
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRD
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick.Clean
@@ -12262,6 +12264,7 @@ public import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck.Algebra
 public import CslibFrontier.Algorithms.Lean.TSP.Christofides
 public import CslibFrontier.Crypto.Protocols.ObliviousRoutingPSI
 public import CslibFrontier.Foundations.Combinatorics.Additive.FiniteFieldSumProduct.Petridis
+public import CslibFrontier.Computability.BranchingProgram.BorodinCookSorting.LowerBound
 public import CslibFrontier.GameTheory.SocialChoice.RandomSocialChoice
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.FiatShamir
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.PartialProduct
