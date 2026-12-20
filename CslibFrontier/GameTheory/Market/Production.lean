@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.GameTheory.Market.Core
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Arrow–Debreu production economies and the First Welfare Theorem
@@ -185,24 +183,13 @@ theorem income_smul (c : ℝ) (p : G → ℝ) (y : J → G → ℝ) (i : I) :
 /-- Aggregate consumer wealth equals the market value of total resources `E.totalSupply y`. -/
 theorem sum_income (p : G → ℝ) (y : J → G → ℝ) :
     ∑ i : I, E.income p y i = expenditure p (E.totalSupply y) := by
-  have hend : ∑ i : I, expenditure p (E.endowment i) = expenditure p E.totalEndowment :=
-    (expenditure_sum p Finset.univ E.endowment).symm
-  have hprod : ∑ i : I, ∑ j : J, E.share i j * expenditure p (y j) =
-      expenditure p (totalProduction y) := by
-    calc
-      ∑ i : I, ∑ j : J, E.share i j * expenditure p (y j)
-        = ∑ j : J, (∑ i : I, E.share i j) * expenditure p (y j) := by sum_ring
-      _ = ∑ j : J, expenditure p (y j) := by simp only [E.share_sum, one_mul]
-      _ = expenditure p (totalProduction y) := (expenditure_sum p Finset.univ y).symm
-  calc
-    ∑ i : I, E.income p y i
+  calc ∑ i : I, E.income p y i
       = (∑ i : I, expenditure p (E.endowment i)) +
-          ∑ i : I, ∑ j : J, E.share i j * expenditure p (y j) := by
-            simp only [income, Finset.sum_add_distrib]
-    _ = expenditure p E.totalEndowment + expenditure p (totalProduction y) := by rw [hend, hprod]
+          ∑ j : J, (∑ i : I, E.share i j) * expenditure p (y j) := by sum_ring [income_eq]
     _ = expenditure p (E.totalSupply y) := by
-          rw [← expenditure_add]
-          rfl
+        simp only [E.share_sum, one_mul]
+        sum_ring [expenditure_eq_sum, totalSupply_eq, totalEndowment_eq_sum,
+          totalProduction_eq_sum]
 
 /-- Bundle `b` is budget-feasible for consumer `i` at prices `p` and production profile `y`. -/
 @[expose] def IsBudgetFeasible (p : G → ℝ) (y : J → G → ℝ) (i : I) (b : G → ℝ) : Prop :=
@@ -287,19 +274,17 @@ theorem expenditure_excessDemand (p : G → ℝ) (x : I → G → ℝ) (y : J �
 /-- **Weak Walras inequality** for production economies. -/
 theorem expenditure_excessDemand_le_zero {p : G → ℝ} {x : I → G → ℝ} {y : J → G → ℝ}
     (hfeas : ∀ i, E.IsBudgetFeasible p y i (x i)) :
-    expenditure p (E.excessDemand x y) ≤ 0 := by
-  rw [E.expenditure_excessDemand]
-  exact Finset.sum_nonpos fun i _ => sub_nonpos.2 (hfeas i).2
+    expenditure p (E.excessDemand x y) ≤ 0 :=
+  E.expenditure_excessDemand p x y ▸ Finset.sum_nonpos fun i _ => sub_nonpos.2 (hfeas i).2
 
 /-- **Walras's law** for production economies: under local nonsatiation on `E.consumptionSet i`,
 optimal consumer demand implies zero aggregate excess-demand value. -/
 theorem walras_law {p : G → ℝ} {x : I → G → ℝ} {y : J → G → ℝ}
     (hlns : ∀ i, IsLocallyNonsatiatedOn (E.consumptionSet i) (E.utility i))
     (hdem : ∀ i, x i ∈ E.demandSet p y i) :
-    expenditure p (E.excessDemand x y) = 0 := by
-  rw [E.expenditure_excessDemand]
-  refine Finset.sum_eq_zero fun i _ => ?_
-  rw [(hlns i).expenditure_eq_of_mem_demandSetOn ((E.mem_demandSet).1 (hdem i)), sub_self]
+    expenditure p (E.excessDemand x y) = 0 :=
+  E.expenditure_excessDemand p x y ▸ Finset.sum_eq_zero fun i _ =>
+    sub_eq_zero.2 ((hlns i).expenditure_eq_of_mem_demandSetOn (hdem i))
 
 /-- A **competitive (Walrasian) equilibrium** `(x, y, p)` of `ProductionEconomy`
 ([ArrowDebreu1954], §1): nonnegative prices `p`, profit maximization by each firm `j`, utility
@@ -328,13 +313,11 @@ theorem IsCompetitiveEquilibrium.of_locallyNonsatiated {E : ProductionEconomy I 
     (hlns : ∀ i, IsLocallyNonsatiatedOn (E.consumptionSet i) (E.utility i))
     (hp : ∀ g, 0 ≤ p g) (hsup : ∀ j, y j ∈ E.supplySet p j) (hdem : ∀ i, x i ∈ E.demandSet p y i)
     (hclear : ∀ g, E.excessDemand x y g ≤ 0) :
-    E.IsCompetitiveEquilibrium x y p := by
-  refine ⟨hp, hsup, hdem, hclear, fun g => ?_⟩
-  have hwal : ∑ k : G, p k * E.excessDemand x y k = 0 := by
-    rw [← expenditure_eq_sum]
-    exact E.walras_law hlns hdem
-  exact (Finset.sum_eq_zero_iff_of_nonpos fun k _ =>
-    mul_nonpos_of_nonneg_of_nonpos (hp k) (hclear k)).1 hwal g (Finset.mem_univ g)
+    E.IsCompetitiveEquilibrium x y p :=
+  ⟨hp, hsup, hdem, hclear, fun g =>
+    (Finset.sum_eq_zero_iff_of_nonpos fun k _ =>
+      mul_nonpos_of_nonneg_of_nonpos (hp k) (hclear k)).1
+        (expenditure_eq_sum p (E.excessDemand x y) ▸ E.walras_law hlns hdem) g (mem_univ g)⟩
 
 theorem IsCompetitiveEquilibrium.sum_eq_totalSupply_of_price_pos {E : ProductionEconomy I J G}
     {x : I → G → ℝ} {y : J → G → ℝ} {p : G → ℝ} (heq : E.IsCompetitiveEquilibrium x y p)
@@ -367,21 +350,16 @@ private theorem sum_expenditure_le_sum_income_of_supplySet {E : ProductionEconom
     (hclear : ∀ g : G,
       ∑ i ∈ S, x' i g ≤ (∑ i ∈ S, E.endowment i g) + ∑ j : J, (∑ i ∈ S, E.share i j) * y' j g) :
     ∑ i ∈ S, expenditure p (x' i) ≤ ∑ i ∈ S, E.income p yj i := by
-  calc
-    ∑ i ∈ S, expenditure p (x' i)
-      ≤ expenditure p fun g =>
-          (∑ i ∈ S, E.endowment i g) + ∑ j : J, (∑ i ∈ S, E.share i j) * y' j g :=
-        sum_expenditure_le hp hclear
-    _ = (∑ i ∈ S, expenditure p (E.endowment i)) +
-          ∑ j : J, (∑ i ∈ S, E.share i j) * expenditure p (y' j) := by
-        simp only [← expenditure_smul_right, ← expenditure_sum, ← expenditure_add]
-        rfl
-    _ ≤ (∑ i ∈ S, expenditure p (E.endowment i)) +
-          ∑ j : J, (∑ i ∈ S, E.share i j) * expenditure p (yj j) := by
-        gcongr with j _
-        · exact Finset.sum_nonneg fun i _ => E.share_nonneg i j
-        · exact (hsup j).2 (y' j) (hy'_mem j)
-    _ = ∑ i ∈ S, E.income p yj i := by sum_ring [income_eq]
+  refine (sum_expenditure_le hp hclear).trans ?_
+  have hle : (∑ i ∈ S, expenditure p (E.endowment i)) +
+        ∑ j : J, (∑ i ∈ S, E.share i j) * expenditure p (y' j) ≤
+      (∑ i ∈ S, expenditure p (E.endowment i)) +
+        ∑ j : J, (∑ i ∈ S, E.share i j) * expenditure p (yj j) :=
+    add_le_add le_rfl (Finset.sum_le_sum fun j _ =>
+      mul_le_mul_of_nonneg_left ((hsup j).2 _ (hy'_mem j))
+        (Finset.sum_nonneg fun i _ => E.share_nonneg i j))
+  exact (by sum_ring [expenditure_eq_sum] : _ = _).trans_le <|
+    hle.trans_eq (by sum_ring [income_eq])
 
 private theorem sum_expenditure_le_sum_income_univ {E : ProductionEconomy I J G}
     {p : G → ℝ} {x' : I → G → ℝ} {y y' : J → G → ℝ}
@@ -399,13 +377,11 @@ theorem IsCompetitiveEquilibrium.isParetoOptimal {E : ProductionEconomy I J G}
     {x : I → G → ℝ} {y : J → G → ℝ} {p : G → ℝ}
     (heq : E.IsCompetitiveEquilibrium x y p)
     (hlns : ∀ i, IsLocallyNonsatiatedOn (E.consumptionSet i) (E.utility i)) :
-    E.IsParetoOptimal x y := by
-  refine ⟨heq.isFeasibleAllocation, ?_⟩
-  rintro ⟨x', y', hfeas, hweak, i₀, hstrict⟩
-  exact not_exists_paretoImprovementOn
-    (fun i _ => (E.mem_demandSet).1 (heq.2.2.1 i)) (fun i _ => hlns i) (fun i _ => hfeas.1 i)
-    (sum_expenditure_le_sum_income_univ heq.1 heq.2.1 hfeas)
-    ⟨fun i _ => hweak i, i₀, Finset.mem_univ i₀, hstrict⟩
+    E.IsParetoOptimal x y :=
+  ⟨heq.isFeasibleAllocation, fun ⟨_, _, hfeas, hweak, i₀, hstrict⟩ =>
+    not_exists_paretoImprovementOn (fun i _ => heq.2.2.1 i) (fun i _ => hlns i)
+      (fun i _ => hfeas.1 i) (sum_expenditure_le_sum_income_univ heq.1 heq.2.1 hfeas)
+      ⟨fun i _ => hweak i, i₀, mem_univ i₀, hstrict⟩⟩
 
 /-- **Weak First Welfare Theorem without local nonsatiation**: for any nonempty finite consumer set
 `I`, every competitive equilibrium `(x, y, p)` is weakly Pareto optimal without any local
@@ -413,13 +389,11 @@ nonsatiation or monotonicity assumption. -/
 theorem IsCompetitiveEquilibrium.isWeaklyParetoOptimal [Nonempty I] {E : ProductionEconomy I J G}
     {x : I → G → ℝ} {y : J → G → ℝ} {p : G → ℝ}
     (heq : E.IsCompetitiveEquilibrium x y p) :
-    E.IsWeaklyParetoOptimal x y := by
-  refine ⟨heq.isFeasibleAllocation, ?_⟩
-  rintro ⟨x', y', hfeas, hstrict⟩
-  exact not_exists_strictParetoImprovementOn Finset.univ_nonempty
-    (fun i _ => (E.mem_demandSet).1 (heq.2.2.1 i)) (fun i _ => hfeas.1 i)
-    (sum_expenditure_le_sum_income_univ heq.1 heq.2.1 hfeas)
-    fun i _ => hstrict i
+    E.IsWeaklyParetoOptimal x y :=
+  ⟨heq.isFeasibleAllocation, fun ⟨_, _, hfeas, hstrict⟩ =>
+    not_exists_strictParetoImprovementOn Finset.univ_nonempty
+      (fun i _ => heq.2.2.1 i) (fun i _ => hfeas.1 i)
+      (sum_expenditure_le_sum_income_univ heq.1 heq.2.1 hfeas) fun i _ => hstrict i⟩
 
 /-- A nonempty coalition `S : Finset I` **blocks** `(x, y)` in a private-ownership production
 economy via `(x', y')` if `x' i ∈ E.consumptionSet i` (`i ∈ S`), `y' j ∈ E.productionSet j`,
@@ -457,13 +431,11 @@ theorem IsCompetitiveEquilibrium.isInCore {E : ProductionEconomy I J G}
     {x : I → G → ℝ} {y : J → G → ℝ} {p : G → ℝ}
     (heq : E.IsCompetitiveEquilibrium x y p)
     (hlns : ∀ i, IsLocallyNonsatiatedOn (E.consumptionSet i) (E.utility i)) :
-    E.IsInCore x y := by
-  refine ⟨heq.isFeasibleAllocation, fun S x' y' hblock => ?_⟩
-  obtain ⟨_, hx'_mem, hy'_mem, hclear, hweak, i₀, hi₀S, hstrict⟩ := hblock
-  exact not_exists_paretoImprovementOn
-    (fun i _ => (E.mem_demandSet).1 (heq.2.2.1 i)) (fun i _ => hlns i) hx'_mem
-    (sum_expenditure_le_sum_income_of_supplySet heq.1 heq.2.1 hy'_mem hclear)
-    ⟨hweak, i₀, hi₀S, hstrict⟩
+    E.IsInCore x y :=
+  ⟨heq.isFeasibleAllocation, fun _ _ _ ⟨_, hx'_mem, hy'_mem, hclear, hweak, i₀, hi₀S, hstrict⟩ =>
+    not_exists_paretoImprovementOn (fun i _ => heq.2.2.1 i) (fun i _ => hlns i) hx'_mem
+      (sum_expenditure_le_sum_income_of_supplySet heq.1 heq.2.1 hy'_mem hclear)
+      ⟨hweak, i₀, hi₀S, hstrict⟩⟩
 
 end WelfareAndCore
 
@@ -498,22 +470,20 @@ def toProductionEconomy (E : ExchangeMarket I G) : ProductionEconomy I Empty G w
     E.toProductionEconomy.endowment = E.endowment := by rfl
 
 @[simp] theorem toProductionEconomy_totalEndowment (E : ExchangeMarket I G) (g : G) :
-    E.toProductionEconomy.totalEndowment g = E.totalSupply g := by
-  rw [ProductionEconomy.totalEndowment_eq_sum, ExchangeMarket.totalSupply_eq_sum]
-  rfl
+    E.toProductionEconomy.totalEndowment g = E.totalSupply g :=
+  (E.totalSupply_eq_sum g).symm
 
 @[simp] theorem toProductionEconomy_totalSupply (E : ExchangeMarket I G)
     (y : Empty → G → ℝ) (g : G) :
     E.toProductionEconomy.totalSupply y g = E.totalSupply g := by
-  rw [ProductionEconomy.totalSupply_eq, ProductionEconomy.totalProduction_eq_sum]
-  simp
+  simp [ProductionEconomy.totalSupply, ProductionEconomy.totalProduction]
 
 @[simp] theorem toProductionEconomy_excessDemand (E : ExchangeMarket I G)
     (x : I → G → ℝ) (y : Empty → G → ℝ) :
-    E.toProductionEconomy.excessDemand x y = E.excessDemand x := by
-  ext g
-  rw [ProductionEconomy.excessDemand_eq, ExchangeMarket.excessDemand_eq,
-    toProductionEconomy_totalSupply]
+    E.toProductionEconomy.excessDemand x y = E.excessDemand x :=
+  funext fun g => by
+    rw [ProductionEconomy.excessDemand_eq, ExchangeMarket.excessDemand_eq,
+      toProductionEconomy_totalSupply]
 
 theorem toProductionEconomy_isFeasibleAllocation_iff (E : ExchangeMarket I G)
     (x : I → G → ℝ) (y : Empty → G → ℝ) :
@@ -525,24 +495,17 @@ theorem toProductionEconomy_isParetoOptimal_iff (E : ExchangeMarket I G)
     E.toProductionEconomy.IsParetoOptimal x y ↔ E.IsParetoOptimal x := by
   simp only [ProductionEconomy.IsParetoOptimal, ExchangeMarket.IsParetoOptimal,
     toProductionEconomy_isFeasibleAllocation_iff, toProductionEconomy_utility]
-  constructor <;> rintro ⟨hf, h⟩ <;> refine ⟨hf, ?_⟩
-  · rintro ⟨x', hx', hw, i, hs⟩
-    exact h ⟨x', Empty.elim, hx', hw, i, hs⟩
-  · rintro ⟨x', _, hx', hw, i, hs⟩
-    exact h ⟨x', hx', hw, i, hs⟩
+  exact and_congr_right fun _ => not_congr
+    ⟨fun ⟨x', _, h⟩ => ⟨x', h⟩, fun ⟨x', h⟩ => ⟨x', Empty.elim, h⟩⟩
 
 theorem toProductionEconomy_isInCore_iff (E : ExchangeMarket I G)
     (x : I → G → ℝ) (y : Empty → G → ℝ) :
     E.toProductionEconomy.IsInCore x y ↔ E.IsInCore x := by
-  simp only [ProductionEconomy.IsInCore, ExchangeMarket.IsInCore,
-    ProductionEconomy.IsBlockedBy, ExchangeMarket.IsBlockedBy,
-    toProductionEconomy_isFeasibleAllocation_iff, toProductionEconomy_consumptionSet,
-    toProductionEconomy_utility, toProductionEconomy_endowment]
-  constructor <;> rintro ⟨hf, h⟩ <;> refine ⟨hf, ?_⟩
-  · intro S z ⟨hS, hz_nn, hz_end, hw, hs⟩
-    exact h S z Empty.elim ⟨hS, hz_nn, fun j => j.elim, by simpa using hz_end, hw, hs⟩
-  · intro S z _ ⟨hS, hz_nn, _, hz_end, hw, hs⟩
-    exact h S z ⟨hS, hz_nn, by simpa using hz_end, hw, hs⟩
+  simp only [ProductionEconomy.IsInCore, ExchangeMarket.IsInCore, ProductionEconomy.IsBlockedBy,
+    ExchangeMarket.IsBlockedBy, toProductionEconomy_isFeasibleAllocation_iff,
+    toProductionEconomy_consumptionSet, toProductionEconomy_utility, toProductionEconomy_endowment,
+    Set.mem_ofPred_eq, IsEmpty.forall_iff, Finset.univ_eq_empty, Finset.sum_empty, add_zero,
+    true_and, forall_const]
 
 section WithGoodsFintype
 
@@ -550,17 +513,16 @@ variable [Fintype G]
 
 @[simp] theorem toProductionEconomy_income (E : ExchangeMarket I G) (p : G → ℝ)
     (y : Empty → G → ℝ) (i : I) : E.toProductionEconomy.income p y i = E.income p i := by
-  rw [ProductionEconomy.income_eq, ExchangeMarket.income_eq]
-  simp
+  simp [ProductionEconomy.income, ExchangeMarket.income_eq]
 
 @[simp] theorem toProductionEconomy_demandSet (E : ExchangeMarket I G) (p : G → ℝ)
     (y : Empty → G → ℝ) (i : I) :
-    E.toProductionEconomy.demandSet p y i = E.demandSet p i := by
-  ext b
-  rw [ProductionEconomy.mem_demandSet, ExchangeMarket.mem_demandSet,
-    Market.mem_demandSetOn, Market.mem_demandSet,
-    toProductionEconomy_income, toProductionEconomy_consumptionSet, toProductionEconomy_utility]
-  rfl
+    E.toProductionEconomy.demandSet p y i = E.demandSet p i :=
+  Set.ext fun _ => by
+    simp only [ProductionEconomy.mem_demandSet, ExchangeMarket.mem_demandSet,
+      Market.mem_demandSetOn, Market.mem_demandSet, toProductionEconomy_income,
+      toProductionEconomy_consumptionSet, toProductionEconomy_utility]
+    rfl
 
 theorem toProductionEconomy_isCompetitiveEquilibrium_iff (E : ExchangeMarket I G)
     (x : I → G → ℝ) (y : Empty → G → ℝ) (p : G → ℝ) :
