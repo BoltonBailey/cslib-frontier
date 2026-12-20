@@ -4314,6 +4314,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Braverman.Fooling
 public import CslibFrontier.MachineLearning.PACLearning.HausslerPacking
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.LiftWord
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Binarize
+public import CslibFrontier.Foundations.NumberTheory.CompletedXi
 public import CslibFrontier.Computability.Circuit.Complexity
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment
 public import CslibFrontier.Computability.WordRAM.AddressSpace.ExactAdditive
@@ -9916,6 +9917,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Games
 public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani.Collapse
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxExtract
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestGames
+public import CslibFrontier.Foundations.NumberTheory.RiemannZetaHadamard
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CompositionCCA
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Selection
 public import CslibFrontier.Computability.Circuit.Inputization

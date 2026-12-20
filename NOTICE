@@ -286,3 +286,15 @@ PrimeNumberTheoremAnd/{Rectangle,ResidueCalcOnRectangles,PerronFormula}.lean fro
 https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
 471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
 Project organizers: Alex Kontorovich, Terence Tao; authors: PrimeNumberTheoremAnd Contributors.
+
+The entire Riemann xi function and Hadamard canonical-product factorizations for
+`completedRiemannZeta₀` and `riemannXi` in
+CslibFrontier/Foundations/NumberTheory/{CompletedXi,RiemannZetaHadamard}.lean adapt
+`PrimeNumberTheoremAnd/Mathlib/Analysis/SpecialFunctions/CompletedXi.lean`,
+`PrimeNumberTheoremAnd/Mathlib/NumberTheory/LSeries/RiemannZetaValues.lean`,
+`PrimeNumberTheoremAnd/Mathlib/Analysis/Calculus/Deriv/Polynomial.lean`, and
+`PrimeNumberTheoremAnd/Mathlib/NumberTheory/LSeries/RiemannZetaHadamard.lean` from
+https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 Matteo Cipollina.
+Authors: Matteo Cipollina, Abdulrahman Diaa.
