@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Program
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.DataStructure.WordRAM.SubroutineHelpers
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
 
@@ -366,11 +368,6 @@ private theorem matchesState_link_le_eq {b n : ℕ} {s : UnionFind.State n} {mem
     · update_simp
     · update_simp [s.size_eq, rx.isLt] using hm.rank_eq i hi
 
-private theorem modifies_update_of_mem {F : Finset ℕ} {m : ℕ → ℕ} {a v : ℕ} (ha : a ∈ F) :
-    Modifies F m (Function.update m a v) := fun x hc => by
-  have : x ≠ a := fun h => hc (h ▸ ha)
-  update_simp
-
 /-- `linkCode` links distinct roots `rx, ry` by rank matching `Batteries.UnionFind.link` and
 decrements `mem[b]` within `18` instructions. -/
 theorem linkCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
@@ -389,14 +386,6 @@ theorem linkCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
       Modifies (Block.mk b (2 * n + 1)).footprint x.mem y.mem := by
   have hrx_lt : rx.val < n := by have := s.size_eq; have := rx.isLt; omega
   have hry_lt : ry.val < n := by have := s.size_eq; have := ry.isLt; omega
-  have hfp_b : b ∈ (Block.mk b (2 * n + 1)).footprint := by
-    simp only [Block.mem_footprint, Block.Owns]; omega
-  have hfp_px : b + 1 + rx.val ∈ (Block.mk b (2 * n + 1)).footprint := by
-    simp only [Block.mem_footprint, Block.Owns]; omega
-  have hfp_py : b + 1 + ry.val ∈ (Block.mk b (2 * n + 1)).footprint := by
-    simp only [Block.mem_footprint, Block.Owns]; omega
-  have hfp_ry : b + 1 + n + ry.val ∈ (Block.mk b (2 * n + 1)).footprint := by
-    simp only [Block.mem_footprint, Block.Owns]; omega
   by_cases hxy : rx.val = ry.val
   · wram_exec * [linkCode, hxy]
     refine ⟨by wram_simp [hxy], ?_, Modifies.refl _ _⟩
@@ -413,8 +402,8 @@ theorem linkCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
       refine ⟨by wram_simp [hxy], ?_, ?_⟩
       · simpa only [Data.set_mem, Data.write_mem, hbne, hgt, ↓reduceIte] using
           matchesState_link_no_promote hm hyroot hxy (by omega)
-      · simpa only [Data.set_mem, Data.write_mem, Finset.union_self] using
-          (modifies_update_of_mem hfp_py).trans (modifies_update_of_mem hfp_b)
+      · exact (Modifies.write_of_owns (by omega) _).trans_self
+          (Modifies.write_of_owns (by omega) _)
     · by_cases heq : s.uf.rank rx.val = s.uf.rank ry.val
       · have hrk_succ : s.uf.rank ry.val + 1 < n := by
           have := s.size_eq
@@ -424,15 +413,15 @@ theorem linkCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
         refine ⟨by wram_simp [hxy], ?_, ?_⟩
         · simpa only [Data.set_mem, Data.write_mem, hbne, ↓reduceIte] using
             matchesState_link_le_eq hm hyroot hxy heq
-        · simpa only [Data.set_mem, Data.write_mem, Finset.union_self] using
-            ((modifies_update_of_mem hfp_px).trans (modifies_update_of_mem hfp_ry)).trans
-              (modifies_update_of_mem hfp_b)
+        · exact ((Modifies.write_of_owns (by omega) _).trans_self
+            (Modifies.write_of_owns (by omega) _)).trans_self
+            (Modifies.write_of_owns (by omega) _)
       · wram_exec * [linkCode, hxy, hgt, heq]
         refine ⟨by wram_simp [hxy], ?_, ?_⟩
         · simpa only [Data.set_mem, Data.write_mem, hbne, hgt, ↓reduceIte] using
             matchesState_link_no_promote hm hyroot hxy heq
-        · simpa only [Data.set_mem, Data.write_mem, Finset.union_self] using
-            (modifies_update_of_mem hfp_px).trans (modifies_update_of_mem hfp_b)
+        · exact (Modifies.write_of_owns (by omega) _).trans_self
+            (Modifies.write_of_owns (by omega) _)
 
 /-! ## Master per-operation simulation (`opCode_exec`) and parametric `StateTransitionImpl` -/
 
@@ -443,13 +432,6 @@ theorem linkCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
   | .same x y => 15 * (UnionFind.step s (.same x y)).trace + 20
   | .union x y => 15 * (UnionFind.step s (.union x y)).trace + 21
   | .numComponents => 4
-
-private theorem modifies_parent_to_block {b n : ℕ} {m₁ m₂ : ℕ → ℕ}
-    (h : Modifies (Block.mk (b + 1) n).footprint m₁ m₂) :
-    Modifies (Block.mk b (2 * n + 1)).footprint m₁ m₂ :=
-  fun a ha => h a fun hm => ha <| by
-    simp only [Block.mem_footprint, Block.Owns] at hm ⊢
-    omega
 
 private theorem twoFindsCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     {s : UnionFind.State n} (xElem yElem : Fin n) {d : Data 17}
@@ -487,8 +469,7 @@ private theorem twoFindsCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
   · have hr2 : c₂.root.val = c₁.forest.rootD yElem.val :=
       UnionFind.compressWithSteps_root c₁.forest y'
     exact hz₂_root.trans hr2.symm
-  · simpa only [Finset.union_self] using
-      (modifies_parent_to_block hz₁_mod).trans (modifies_parent_to_block hz₂_mod)
+  · exact (hz₁_mod.trans_self hz₂_mod).of_block_subset (by omega) (by omega)
 
 private theorem opCode_same_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     {s : UnionFind.State n} {x : Data 17} (xElem yElem : Fin n)
@@ -566,7 +547,7 @@ private theorem opCode_union_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
       (hrep.numComp_eq ▸ p.numComponents_le) hnc_pos hzb hzn hzpb hz1 hz_r1 hz_r2 hz_m
   have hmod_w : Modifies (Block.mk b (2 * n + 1)).footprint x.mem w'.mem := by
     wram_simp at hz_mod
-    simpa only [Finset.union_self] using hz_mod.trans hw'_mod
+    exact hz_mod.trans_self hw'_mod
   refine WP.of_execWithin hw'
     ⟨by simp only [opCost, UnionFind.step]; omega, ?_,
     (hw'.regs_eq (by decide)).trans hzb, (hw'.regs_eq (by decide)).trans hzn, hw'_m, hmod_w⟩
@@ -664,17 +645,12 @@ state-only potential `pot : UnionFind.State n → ℕ` and abstract step inequal
     (arguments_fit := by
       intro _ o _ i _
       cases o with
-      | same x y =>
-        have := x.isLt
-        have := y.isLt
-        simp only [encodeOp]
-        split_ifs <;> fits
-      | union x y =>
-        have := x.isLt
-        have := y.isLt
-        simp only [encodeOp]
-        split_ifs <;> fits
       | numComponents =>
+        simp only [encodeOp]
+        split_ifs <;> fits
+      | same x y | union x y =>
+        have := x.isLt
+        have := y.isLt
         simp only [encodeOp]
         split_ifs <;> fits)
     (encode_matches := by
@@ -686,14 +662,11 @@ state-only potential `pot : UnionFind.State n → ℕ` and abstract step inequal
       congrArg (15 * pot ·) (stateOfMem_congr hmem))
     (clear_nodup := by decide)
     (params_not_clear := fun j => by fin_cases j; decide)
-    (incCur_eval := fun {x} h1 hfit_c => by
-      change x.regs rOne = 1 at h1
-      change Data.put w x rAns (x.regs rAns + x.regs rOne) = some (x.set rAns (x.regs rAns + 1))
-      rw [h1]
-      exact Data.put_of_fits hfit_c)
-    (span_exec := fun {x} _ hfr hpar => by
+    (incCur_eval := fun h1 hfit_c => by
+      exact Cslib.DataStructure.WordRAM.incCurAdd_eval h1 hfit_c)
+    (span_exec := fun _ hfr hpar => by
       obtain ⟨x₁, he, hmem, hb, hfr₁, hn₁⟩ := allocSpanCode_exec hfit hfr (hpar 0)
-      exact ⟨x₁, he, hmem, hb, hfr₁, fun j => by fin_cases j; exact hn₁⟩)
+      exact ⟨x₁, he, hmem, hb, hfr₁, fun j => Fin.eq_zero j ▸ hn₁⟩)
     (setup_exec := fun {x₁} hbdd₁ hb₁ hfr₁ hpar₁ hzero => by
       obtain ⟨y, he, hfr_y, hrep_y, hm_y, hmod_y⟩ :=
         initSetupCode_exec hfit hbdd₁ hb₁ hfr₁ (hpar₁ 0) hzero
@@ -708,11 +681,7 @@ state-only potential `pot : UnionFind.State n → ℕ` and abstract step inequal
         simp only [opCost] at ht
         simp only [scaledCharge, UnionFind.step]
         omega
-      | same xElem yElem =>
-        simp only [opCost] at ht
-        simp only [scaledCharge]
-        omega
-      | union xElem yElem =>
+      | same _ _ | union _ _ =>
         simp only [opCost] at ht
         simp only [scaledCharge]
         omega)

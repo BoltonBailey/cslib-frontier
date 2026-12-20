@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Program
+import CslibFrontier.DataStructure.WordRAM.SubroutineHelpers
 
 /-!
 # Word-RAM `StateTransitionImpl` and `DynamicCertificate` for Count-Min sketches
@@ -59,35 +60,21 @@ private theorem fits_of_lt_two_pow_w0 {w₀ w x : ℕ} (hw₀ : 0 < w₀) (hw : 
   change x < 2 ^ w
   exact hx.trans (Nat.pow_lt_pow_right (by omega) (by omega))
 
-private theorem impl_arguments_fit {w base d w₀ M : ℕ} [NeZero d] (hw₀ : 0 < w₀) (hM : M ≤ w₀)
-    (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M))
+private theorem impl_arguments_fit {w d w₀ M : ℕ} [NeZero d] (hw₀ : 0 < w₀) (hM : M ≤ w₀)
+    (hw : 2 * w₀ ≤ w)
     {s : SketchState d w₀ M} (o : CountMinOp) (hv : (spec w d w₀ M hM).valid s o)
     (i : Fin rCM) : Fits w (encodeOp o i) := by
-  have h1 : Fits w 1 := hfit.of_le (by unfold sketchSpace; omega)
+  have : Fits w 1 := fits_one (by omega)
   cases o with
   | update x c =>
-    obtain ⟨hx, hmass⟩ := hv
+    have := fits_of_lt_two_pow_w0 hw₀ hw hv.1
+    have := hv.2
     simp only [encodeOp]
-    split_ifs
-    · exact fits_zero w
-    · exact fits_of_lt_two_pow_w0 hw₀ hw hx
-    · exact hmass.of_le (Nat.le_add_left c _)
-    · exact fits_zero w
+    split_ifs <;> fits
   | query x =>
+    have := fits_of_lt_two_pow_w0 hw₀ hw hv
     simp only [encodeOp]
-    split_ifs
-    · exact h1
-    · exact fits_of_lt_two_pow_w0 hw₀ hw hv
-    · exact fits_zero w
-
-private theorem impl_incCur_eval {w : ℕ} {x : Data rCM} (h1 : x.regs subroutineCode.oneReg = 1)
-    (hfit_inc : Fits w (x.regs subroutineCode.curReg + 1)) :
-    subroutineCode.incCur.eval w x =
-      some (x.set subroutineCode.curReg (x.regs subroutineCode.curReg + 1)) := by
-  change x.regs rOne = 1 at h1
-  change Data.put w x rCur (x.regs rCur + x.regs rOne) = some (x.set rCur (x.regs rCur + 1))
-  rw [h1]
-  exact Data.put_of_fits hfit_inc
+    split_ifs <;> fits
 
 private theorem impl_span_exec {w base d w₀ M : ℕ} [NeZero d]
     (hfit : Fits w (base + sketchSpace d M)) {x : Data rCM}
@@ -100,11 +87,7 @@ private theorem impl_span_exec {w base d w₀ M : ℕ} [NeZero d]
       ∀ j : Fin 3, x₁.regs (subroutineCode.initParams j) = (![d, w₀, M] : Fin 3 → ℕ) j := by
   obtain ⟨x₁, he, hmem, hb, hfr₁, hk, hv, ha⟩ :=
     allocSpanCode_exec (NeZero.pos d) hfit hfr (hpar 0) (hpar 1) (hpar 2)
-  refine ⟨x₁, he.within, hmem, hb, hfr₁, fun j => ?_⟩
-  fin_cases j
-  · exact hk
-  · exact hv
-  · exact ha
+  exact ⟨x₁, he.within, hmem, hb, hfr₁, fun j => by fin_cases j <;> assumption⟩
 
 private theorem impl_setup_exec {w base d w₀ M : ℕ} (hM : M ≤ w₀) {x₁ : Data rCM}
     (hbdd₁ : x₁.Bounded w) (hb₁ : x₁.regs subroutineCode.baseReg = base)
@@ -141,13 +124,14 @@ def impl {w base d w₀ M : ℕ} [NeZero d]
     (argMatch := argMatch)
     (decode := decodeOp)
     (bounded := Rep.bounded)
-    (arguments_fit := fun o hv i _ => by exact impl_arguments_fit hw₀ hM hw hfit o hv i)
+    (arguments_fit := fun o hv i _ => by exact impl_arguments_fit hw₀ hM hw o hv i)
     (encode_matches := fun o regs => by cases o <;> simp +decide [argMatch, encodeOp])
     (rep_supported := fun hreg hmem hbdd hr => hr.congr (hreg rBase rfl) hmem hbdd)
     (potential_supported := fun _ _ _ => rfl)
     (clear_nodup := by decide)
     (params_not_clear := fun j => by fin_cases j <;> decide)
-    (incCur_eval := fun h1 hfit_inc => by exact impl_incCur_eval h1 hfit_inc)
+    (incCur_eval := fun h1 hfit_inc => by
+      exact Cslib.DataStructure.WordRAM.incCurAdd_eval h1 hfit_inc)
     (span_exec := fun _ hfr hpar => by exact impl_span_exec hfit hfr hpar)
     (setup_exec := fun hbdd₁ hb₁ hfr₁ hpar₁ hzero => by
       exact impl_setup_exec hM hbdd₁ hb₁ hfr₁ hpar₁ hzero)

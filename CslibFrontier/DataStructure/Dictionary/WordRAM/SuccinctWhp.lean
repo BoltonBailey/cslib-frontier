@@ -12,6 +12,8 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSeedChec
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg
 public import CslibFrontier.DataStructure.WordRAM.Randomized.HighProbability
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhp.Exec
+import CslibFrontier.DataStructure.WordRAM.SubroutineHelpers
+import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
@@ -187,10 +189,7 @@ noncomputable def opCode (c U V w n_max : ℕ) : Code .exact rWhp :=
 on `rWhp` registers. -/
 noncomputable def subroutineCode (c U V w n_max : ℕ) :
     SubroutineCode .exact rWhp 0 where
-  allocSpan :=
-    .seq (.op (.copy baseReg frontierReg))
-    (.seq (.op (.const curReg (whpSpace c U V w n_max)))
-          (.op (.exactBin .add frontierReg frontierReg curReg)))
+  allocSpan := allocSpanConst baseReg frontierReg curReg (whpSpace c U V w n_max)
   initSetup := initSetupCode c U V w n_max
   code := opCode c U V w n_max
   frontierReg := frontierReg
@@ -226,7 +225,7 @@ theorem not_readsWidth_subroutineCode (c U V w n_max : ℕ) :
       exact not_readsWidth_initLargeCode c U V w n_max
   have hop : ¬(opCode c U V w n_max).ReadsWidth := not_readsWidth_opCodeBody c U V w n_max
   simp [SubroutineCode.initFresh, SubroutineCode.initClear, SubroutineCode.zeroFillCode,
-    subroutineCode, Code.ReadsWidth, Op.ReadsWidth, Op.exactBin, hinit, hop]
+    subroutineCode, allocSpanConst, Code.ReadsWidth, Op.ReadsWidth, Op.exactBin, hinit, hop]
 
 /-- `c`-only deterministic worst-case instruction budget for a single dictionary operation
 (`100` parameter-load instructions plus the `Realizes` instruction budget for
@@ -362,18 +361,6 @@ private theorem impl_rep_supported {c U V w n_max base : ℕ} (hw : 0 < w)
   have hfr' : x'.regs frontierReg = base + whpSpace c U V w n_max :=
     (hregs frontierReg (input_sReg_eq_false (by decide) (by decide) (by decide))).trans hfr
   exact ⟨hx'_bdd, hbase', hfr', WhpMemRep.congr_footprint hw hmem hrep_mem, hv_st, hs_eq, hvh⟩
-
-private theorem impl_incCur_eval {c U V w n_max : ℕ} {x : Data rWhp}
-    (h1 : x.regs (subroutineCode c U V w n_max).oneReg = 1)
-    (hfit_inc : Fits w (x.regs (subroutineCode c U V w n_max).curReg + 1)) :
-    (subroutineCode c U V w n_max).incCur.eval w x =
-      some (x.set (subroutineCode c U V w n_max).curReg
-        (x.regs (subroutineCode c U V w n_max).curReg + 1)) := by
-  dsimp only [rWhp] at x h1 hfit_inc ⊢
-  change x.regs oneReg = 1 at h1
-  change (Op.exactBin .add curReg curReg oneReg).eval w x = _
-  rw [Op.eval_exactBin, h1]
-  exact Data.put_of_fits hfit_inc
 
 private theorem impl_step_exec_failure_le {c U V n_max : ℕ} (hnU : n_max ≤ U)
     {ops : List (Dynamic.Op U)} {o : Dynamic.Op U}
@@ -524,8 +511,11 @@ succinct dynamic dictionary (`Dynamic.spec U V n_max`). -/
       change (List.map sReg [18, 19, 20, 16, 17]).Nodup
       exact (List.nodup_map_iff sReg_injective).mpr (by decide))
     (params_not_clear := fun j => Fin.elim0 j)
-    (incCur_eval := by exact fun h1 hfit_inc => impl_incCur_eval h1 hfit_inc)
-    (span_exec := by exact fun _ hfr _ => span_exec_whp hfit hfr)
+    (incCur_eval := fun h1 hfit_inc => by exact incCurAdd_eval h1 hfit_inc)
+    (span_exec := fun _ hfr hpar => by
+      exact execWithin_allocSpanConst hfit hfr hpar
+        (hbf := sReg_injective.ne (by decide)) (hbt := sReg_injective.ne (by decide))
+        (hft := sReg_injective.ne (by decide)) (hpar := fun j => Fin.elim0 j))
     (setup_exec := by
       exact fun hx₁ hbase hfr _ hz => setup_exec_whp hc hw hnU hU hV hfit hx₁ hbase hfr hz)
     (step_exec := by
@@ -601,8 +591,7 @@ private theorem execWhpSteps_modifies {B : Basis} {r_ds n_par : ℕ}
     supp_cases htr' with ⟨tr, htr, p, hp, rfl⟩
     have ht_cur : tr.current ∈ (τ.map WhpSeqOutcome.current).support :=
       (PMF.mem_support_map_iff _ _ _).mpr ⟨tr, htr, rfl⟩
-    exact fun a ha => (((hstep tr.current ht_cur).2.2.2.2 p hp).2.2.2.2 a ha).trans
-      (hinit tr htr a ha)
+    exact (hinit tr htr).trans_self ((hstep tr.current ht_cur).2.2.2.2 p hp).2.2.2.2
 
 /-- **Headline whole-sequence with-high-probability theorem (`seq_whp`)**:
 Starting from zeroed memory on `[base, base + whpSpace c U V w n_max)`, fresh initialization halts
@@ -803,7 +792,7 @@ theorem reachable_step_whp {c U V w n_max base : ℕ}
   · obtain ⟨p, q, hp, rfl, hdec, hgrep, hbdd, hmod_pq⟩ := hcfg
     obtain ⟨tr, htr, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hp
     exact ⟨(tr.current.seed, tr.current.data), q, hp, rfl, hdec, ⟨_, hgrep⟩, hbdd, hmod_pq,
-      fun a ha => (hmod_pq a ha).trans (hmod_pref tr htr a ha)⟩
+      (hmod_pref tr htr).trans_self hmod_pq⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

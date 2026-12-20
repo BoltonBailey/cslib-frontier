@@ -11,9 +11,9 @@ public import CslibFrontier.DataStructure.Dictionary.Spec
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.MultiplyShift
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
+public import CslibFrontier.DataStructure.WordRAM.SubroutineHelpers
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
-import Mathlib.Data.Nat.Log
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
@@ -286,11 +286,9 @@ def nextBase (base n_max : ℕ) : ℕ :=
   base + 4 + numBuckets n_max + 2 * n_max
 
 /-- Bump-allocate `space n_max` words at `frontierReg`, recording `baseReg := frontierReg` and
-advancing `frontierReg := baseReg + space n_max`. -/
-def allocSpan (n_max : ℕ) : Code .exact rHash := ram_exact[
-  baseReg ← frontierReg;
-  addr ← #(space n_max);
-  frontierReg ← baseReg + addr ]
+advancing `frontierReg := frontierReg + space n_max`. -/
+def allocSpan (n_max : ℕ) : Code .exact rHash :=
+  allocSpanConst baseReg frontierReg addr (space n_max)
 
 /-- Store the sampled multiply-shift seed `regB`, `bucketBits n_max`, `hashBits U n_max`, and
 initial allocation count `0` into the 4-word header `[base, base + 4)`. -/
@@ -663,13 +661,6 @@ theorem Rep.supported {U V n_max w base : ℕ} {b : Fin (2 ^ (hashBits U n_max -
     fun bk hbk => let ⟨L, hb⟩ := hr.buckets bk hbk; ⟨L, hb.congr_mem hbk hr.card_le hmem⟩⟩
 
 /-! ## 4. Initialization execution (`allocSpan`, `storeHeader`, `initSetup`) -/
-
-private theorem allocSpan_spec {n_max w base : ℕ} (hS : Fits w (base + space n_max))
-    {x : Data rHash} (hfr : x.regs frontierReg = base) :
-    ∃ x₁, ExecWithin w (allocSpan n_max) x x₁ 3 ∧ x₁.mem = x.mem ∧
-      x₁.regs baseReg = base ∧ x₁.regs frontierReg = base + space n_max := by
-  wram_exec * [allocSpan]
-  exact ⟨rfl, by wram_simp, by wram_simp⟩
 
 private theorem storeHeader_spec {U V n_max w base : ℕ}
     (hw : 2 * hashBits U n_max ≤ w) (hS : Fits w (base + space n_max))
@@ -1159,18 +1150,6 @@ def charge (U V n_max : ℕ) :
     (Dictionary.spec U V n_max).State → (Dictionary.spec U V n_max).Op → ℕ :=
   fun _ _ => chargeVal
 
-private theorem impl_incCur_eval {U n_max w : ℕ} {x : Data rHash}
-    (hone : x.regs (subroutineCode U n_max).oneReg = 1)
-    (hfit : Fits w (x.regs (subroutineCode U n_max).curReg + 1)) :
-    (subroutineCode U n_max).incCur.eval w x =
-      some (x.set (subroutineCode U n_max).curReg
-        (x.regs (subroutineCode U n_max).curReg + 1)) := by
-  change Data.put w x regT1 (x.regs regT1 + x.regs one) =
-    some (x.set (subroutineCode U n_max).curReg (x.regs (subroutineCode U n_max).curReg + 1))
-  change x.regs one = 1 at hone
-  rw [hone]
-  exact Data.put_of_fits hfit
-
 private theorem impl_step_exec {U V n_max w base : ℕ}
     (hw : 2 * hashBits U n_max ≤ w) (hS : Fits w (base + space n_max)) (hV : Fits w V)
     {s : Dictionary.State U} {o : Dictionary.Op U}
@@ -1274,10 +1253,9 @@ noncomputable def impl (U V n_max w base : ℕ)
       dsimp only [subroutineCode]
       decide)
     (params_not_clear := fun j => Fin.elim0 j)
-    (incCur_eval := by exact fun hone hfit => impl_incCur_eval hone hfit)
-    (span_exec := fun _ hfr _ => by
-      obtain ⟨x₁, he, hm, hb, hf⟩ := allocSpan_spec hS hfr
-      exact ⟨x₁, he, hm, hb, hf, fun j => Fin.elim0 j⟩)
+    (incCur_eval := fun hone hfit => by exact incCurAdd_eval hone hfit)
+    (span_exec := fun _ hfr hpar => by
+      exact execWithin_allocSpanConst hS hfr hpar (hpar := fun j => Fin.elim0 j))
     (setup_exec := fun hx₁ hbase hfr _ hz => by
       obtain ⟨ν₀, he, hseed, hsupp⟩ := initSetup_spec (V := V) hw hS hx₁ hbase hfr hz
       exact ⟨ν₀, he, hseed, fun p hp =>

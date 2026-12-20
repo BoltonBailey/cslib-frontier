@@ -17,7 +17,7 @@ import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.WramOmega
 
 /-!
-# Native Execution Proofs for `SuccinctWhp` (`allocSpan`, `initSetupCode`, and `opCode`)
+# Native Execution Proofs for `SuccinctWhp` (`initSetupCode` and `opCode`)
 
 Internal execution proofs bridging the emitted native Word-RAM sub-programs of
 `SuccinctWhp.Internal` to the `Memory.Prog` specifications in `SuccinctWhpSeedCheckProg.InitFast`
@@ -43,7 +43,7 @@ open Cslib.Probability
 attribute [local wram_arith] smallSpaceWhp offSmallPres offSmallKeys offSmallVals
   offQuotWhp offHashFp offHashBkt bktHashWords fpHashWords
 
-/-! ## Section 1: Parameter Vector Loading and `allocSpan` Execution -/
+/-! ## Section 1: Parameter Vector Loading -/
 
 private theorem regs_comp_append {α β : Type} [WordEncoding α] [WordEncoding β]
     {x : Data (132 + scratchWhp)} {a : α} {b : β}
@@ -125,22 +125,6 @@ private theorem exec_loadVecUpTo {w m : ℕ} {reg : Fin m → Fin (132 + scratch
         exact hparam₀ j (by omega)
     · rw [Data.set_regs, Function.update_of_ne (hne r _ hk (by omega))]
       exact hlow₀ r hr
-
-/-- Execution specification for `allocSpan` of `SuccinctWhp`. -/
-theorem span_exec_whp {c U V w n_max base : ℕ}
-    (hfit : Fits w (base + whpSpace c U V w n_max))
-    {x : Data (132 + scratchWhp)} (hfr : x.regs (sReg 17) = base) :
-    ∃ x₁ : Data (132 + scratchWhp),
-      ExecWithin w
-        (.seq (.op (.copy baseReg (sReg 17)))
-          (.seq (.op (.const curReg (whpSpace c U V w n_max)))
-            (.op (.exactBin .add (sReg 17) (sReg 17) curReg)))) x x₁ 3 ∧
-      x₁.mem = x.mem ∧
-      x₁.regs baseReg = base ∧
-      x₁.regs (sReg 17) = base + whpSpace c U V w n_max ∧
-      (∀ j : Fin 0, x₁.regs (Fin.elim0 j) = Fin.elim0 j) := by
-  wram_exec * [update_sReg]
-  exact ⟨rfl, by wram_simp [update_sReg], by wram_simp [update_sReg], fun j => Fin.elim0 j⟩
 
 /-! ## Section 2: Double-Tabulation Seed Resampling and `initSetupCode` Execution -/
 

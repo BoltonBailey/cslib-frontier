@@ -11051,6 +11051,7 @@ public import CslibFrontier.Computability.Complexity.Classes.MIP.HonestProof
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Pol
 public import CslibFrontier.Algorithms.WordRAM.BellmanFord
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.VertexSplitGenus
+public import CslibFrontier.DataStructure.WordRAM.SubroutineHelpers
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Polymorphism
 public import CslibFrontier.Foundations.GroupTheory.HallSubgroupsAndPSL2Dichotomy
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Dart

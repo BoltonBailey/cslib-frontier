@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.DataStructure.FenwickTree.Basic
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
-public import CslibFrontier.Computability.WordRAM.CountingLoop
+public import CslibFrontier.DataStructure.WordRAM.SubroutineHelpers
 public import CslibFrontier.Computability.WordRAM.ExactNotation
+import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
@@ -186,7 +187,7 @@ theorem treeOfMem_congr {base n : ℕ} {mem mem' : ℕ → ℕ}
   refine Array.ext (by simp) fun i hi₁ hi₂ => ?_
   simp only [Array.size_ofFn] at hi₁
   simp only [Array.getElem_ofFn]
-  exact h (base + i) (by simp only [Block.mem_footprint, Block.Owns]; omega)
+  exact h (base + i) (Cslib.DataStructure.WordRAM.mem_block_footprint_add hi₁)
 
 theorem treeOfMem_zeros {base n : ℕ} {mem : ℕ → ℕ}
     (hzero : ∀ a ∈ (Block.mk base n).footprint, mem a = 0) :
@@ -195,7 +196,7 @@ theorem treeOfMem_zeros {base n : ℕ} {mem : ℕ → ℕ}
   refine Array.ext (by simp) fun i hi₁ hi₂ => ?_
   simp only [Array.size_ofFn] at hi₁
   simp only [Array.getElem_ofFn, Array.getElem_replicate]
-  exact hzero (base + i) (by simp only [Block.mem_footprint, Block.Owns]; omega)
+  exact hzero (base + i) (Cslib.DataStructure.WordRAM.mem_block_footprint_add hi₁)
 
 theorem tree_treeOfMem_update_add {base n idx v : ℕ} {mem : ℕ → ℕ} :
     (treeOfMem base n (Function.update mem (base + idx) (mem (base + idx) + v))).tree =
@@ -317,20 +318,13 @@ theorem queryLoop_spec {w b n m a : ℕ} {s : List ℕ} {x : Data 12}
           List.take_take, Nat.min_eq_left (Nat.le_of_lt hlt), List.sum_append]
     have hbody := queryBody_exec ho hb hm_reg ha_reg hm_pos hm_le hfit_addr (by fits)
     let x₁ := queryNext x b m a
-    have hvt₁ : Valid (treeOfMem b n x₁.mem) s := hvt
-    have hz₁ : x₁.regs rZero = 0 := by simp +decide [x₁, queryNext, hz]
-    have ho₁ : x₁.regs rOne = 1 := by simp +decide [x₁, queryNext, ho]
-    have hb₁ : x₁.regs rBase = b := by simp +decide [x₁, queryNext, hb]
-    have hsz₁ : x₁.regs rLen = x.regs rLen := by simp +decide [x₁, queryNext]
-    have hfr₁ : x₁.regs rFrontier = x.regs rFrontier := by simp +decide [x₁, queryNext]
     have hm₁ : x₁.regs rIdx = m - lowbit m := and_pred_eq_sub_lowbit m
-    have ha₁ : x₁.regs rAns = a + x.mem (b + (m - 1)) := by simp +decide [x₁, queryNext]
     obtain ⟨y, hy, hy_ans, hy_b, hy_sz, hy_fr, hy_mem⟩ :=
-      ih hvt₁ hz₁ ho₁ hb₁ hm₁ ha₁ (by omega) (by fits)
+      ih (x := x₁) (a := a + x.mem (b + (m - 1))) hvt hz ho hb hm₁ rfl (by omega) (by fits)
     have hcond : (Cond.lt rZero rIdx).Holds x := by
       simp only [Cond.holds_lt, hz, hm_reg, hm_pos]
     refine ⟨y, (hbody.loop_iter hcond hy).mono (by simp only [List.length_cons]; omega), ?_, hy_b,
-      hy_sz.trans hsz₁, hy_fr.trans hfr₁, hy_mem⟩
+      hy_sz, hy_fr, hy_mem⟩
     rw [hy_ans, hcell, hsplit]
     omega
   | case2 m hm_not_pos =>
@@ -413,10 +407,8 @@ theorem updateLoop_spec {w b n m δ S : ℕ} {x : Data 12}
     let x₁ := updateNext x b n m δ
     have hx₁_mem : x₁.mem = Function.update x.mem (b + (m - 1)) (x.mem (b + (m - 1)) + δ) :=
       funext (updateNext_mem x b n m δ)
-    have hmod₁ : Modifies (Block.mk b n).footprint x.mem x₁.mem := fun a ha => by
-      have : a ≠ b + (m - 1) :=
-        fun heq => ha (by simp only [Block.mem_footprint, Block.Owns]; omega)
-      update_simp [hx₁_mem]
+    have hmod₁ : Modifies (Block.mk b n).footprint x.mem x₁.mem :=
+      hx₁_mem ▸ Modifies.write_of_owns (by omega) _
     have htree₁ : (treeOfMem b n x₁.mem).tree =
         (treeOfMem b n x.mem).tree.modify (m - 1) (· + δ) := by
       rw [hx₁_mem]
@@ -477,7 +469,7 @@ theorem updateLoop_spec {w b n m δ S : ℕ} {x : Data 12}
         conv_lhs => rw [addLoop]
         simp only [hm_pos, hm_le, and_self, ↓reduceDIte]
       refine ⟨y, (hbody.loop_iter hcond hy).mono (by rw [hchain]; omega), ?_,
-        fun a ha => (hy_mod a ha).trans (hmod₁ a ha), hy_b, hy_sz, hy_fr.trans hfr₁⟩
+        hmod₁.trans_self hy_mod, hy_b, hy_sz, hy_fr.trans hfr₁⟩
       rw [hy_tree, htree₁, hloop_eq]
 
 /-! ### Operation dispatcher and `StateTransitionImpl` -/
@@ -510,9 +502,8 @@ def opCode : Code .exact 12 := ram_exact[
 
 /-- Allocate `[rFrontier, rFrontier + rLen)` by copying `rFrontier` to `rBase` and advancing
 `rFrontier` by `rLen`. -/
-def allocSpanCode : Code .exact 12 := ram_exact[
-  rBase ← rFrontier;
-  rFrontier ← rFrontier + rLen ]
+def allocSpanCode : Code .exact 12 :=
+  Cslib.DataStructure.WordRAM.allocSpanBump rBase rFrontier rLen
 
 /-- Trivial post-zeroed scalar setup. -/
 def initSetupCode : Code .exact 12 := ram_exact[
@@ -604,47 +595,32 @@ theorem opCode_spec {w b n : ℕ} (hw : 0 < w) (hfit_addr : Fits w (b + n))
         simp +decide [Cond.Holds, x₀, hpos_reg, hr.size_eq, hlt]
       let x₁ := x₀.set rIdx (pos + 1)
       have hset_idx : ExecWithin w (ram_exact[rIdx ← rPos + rOne] : Code .exact 12) x₀ x₁ 1 := by
-        have hpos₀ : x₀.regs rPos = pos := hpos_reg
-        have hone₀ : x₀.regs rOne = 1 := rfl
-        ram_exact_eval [x₁, hpos₀, hone₀, (by fits : Fits w (pos + 1))]
+        ram_exact_eval [x₁, x₀, hpos_reg, (by fits : Fits w (pos + 1))]
       have hpos_s : pos < s.length := hlen_s ▸ hlt
       have hfit_tot : Fits w (s.sum + δ) := hf_sum_add hpos_s
-      have hcells : ∀ k, pos + 1 ≤ k → k ≤ n → x₁.mem (b + (k - 1)) ≤ s.sum := by
-        intro k hk1 hk2
-        have hlt_sz : k - 1 < (treeOfMem b n x.mem).tree.size := by
-          rw [size_tree_treeOfMem]
-          omega
-        have hle := hr.valid_tree.getElem_le_sum hlt_sz
+      have hcells : ∀ k, pos + 1 ≤ k → k ≤ n → x₁.mem (b + (k - 1)) ≤ s.sum := fun k hk1 hk2 => by
+        have hle := hr.valid_tree.getElem_le_sum (i := k - 1) (by rw [size_tree_treeOfMem]; omega)
         dsimp only [x₁, x₀, Data.set]
         simpa only [getElem_treeOfMem] using hle
       obtain ⟨y, hy_loop, hy_tree, hy_mod, hy_b, hy_sz, hy_fr⟩ :=
         updateLoop_spec (w := w) (b := b) (n := n) (m := pos + 1) (δ := δ) (S := s.sum)
           (x := x₁) rfl rfl hr.base_eq hr.size_eq rfl hdelta_reg
           (by omega) (by omega) hfit_addr hfit_tot hcells
-      have hup_le : (upChain n (pos + 1)).length ≤ Nat.clog 2 (s.length + 1) := by
-        rw [hlen_s]
-        exact length_upChain_le_clog n (pos + 1)
-      have hfull_w : ExecWithin w opCode x y (charge s (.add pos δ)) :=
+      have hup_le : (upChain n (pos + 1)).length ≤ Nat.clog 2 (s.length + 1) :=
+        hlen_s ▸ length_upChain_le_clog n (pos + 1)
+      obtain ⟨t, ht, hfull⟩ :=
         (hpre.seq (((hset_idx.seq hy_loop).branch_pos hcond_pos).branch_pos hcond_tag)).mono
-          (by simp only [charge]; omega)
-      obtain ⟨t, ht, hfull⟩ := hfull_w
+          (T₂ := charge s (.add pos δ)) (by simp only [charge]; omega)
       have htree_eq : treeOfMem b n y.mem = FenwickTree.add (treeOfMem b n x.mem) pos δ := by
         unfold FenwickTree.add
-        have hlt' : pos < (treeOfMem b n x.mem).tree.size := by
-          simpa only [size_tree_treeOfMem] using hlt
-        simp only [hlt', ↓reduceIte]
+        simp only [size_tree_treeOfMem, hlt, ↓reduceIte]
         cases h : treeOfMem b n y.mem with
         | mk arr =>
           simp only [h] at hy_tree
-          rw [size_tree_treeOfMem]
           exact congrArg FenwickTree.mk hy_tree
-      have hvalid_y : Valid (treeOfMem b n y.mem) (PrefixSums.addAt s pos δ) := by
-        rw [htree_eq]
-        exact valid_add hr.valid_tree pos δ
-      have hsum_y : Fits w (PrefixSums.addAt s pos δ).sum := by
-        rwa [sum_addAt_of_lt δ hpos_s]
       exact ⟨y, t, hfull, rfl,
-        ⟨hfull.within.bounded hr.bounded, hy_b, hy_sz, hsum_y, hvalid_y⟩,
+        ⟨hfull.within.bounded hr.bounded, hy_b, hy_sz, (sum_addAt_of_lt δ hpos_s).symm ▸ hfit_tot,
+          htree_eq ▸ valid_add hr.valid_tree pos δ⟩,
         hy_mod, hy_fr, ht⟩
     · have hcond_pos : ¬ (Cond.lt rPos rLen).Holds x₀ := by
         simp +decide [Cond.Holds, x₀, hpos_reg, hr.size_eq]
@@ -652,15 +628,12 @@ theorem opCode_spec {w b n : ℕ} (hw : 0 < w) (hfit_addr : Fits w (b + n))
       let y := x₀.set rIdx 0
       have helse : ExecWithin w (ram_exact[rIdx ← #0] : Code .exact 12) x₀ y 1 := by
         ram_exact_eval [y]
-      have hfull_w : ExecWithin w opCode x y (charge s (.add pos δ)) :=
+      obtain ⟨t, ht, hfull⟩ :=
         (hpre.seq ((helse.branch_neg hcond_pos).branch_pos hcond_tag)).mono
-          (by simp only [charge]; omega)
-      obtain ⟨t, ht, hfull⟩ := hfull_w
-      have hadd_noop : PrefixSums.addAt s pos δ = s :=
-        PrefixSums.addAt_of_length_le δ (by omega)
+          (T₂ := charge s (.add pos δ)) (by simp only [charge]; omega)
       refine ⟨y, t, hfull, rfl, ?_, Modifies.refl _ _, rfl, ht⟩
       change Rep b n w (PrefixSums.addAt s pos δ) y
-      rw [hadd_noop]
+      rw [PrefixSums.addAt_of_length_le δ (by omega)]
       exact ⟨hfull.within.bounded hr.bounded, hr.base_eq, hr.size_eq, hr.sum_fits, hr.valid_tree⟩
   | sum len =>
     obtain ⟨htag, hlen_reg⟩ := harg
@@ -671,24 +644,21 @@ theorem opCode_spec {w b n : ℕ} (hw : 0 < w) (hfit_addr : Fits w (b + n))
     have hclamp : ExecWithin w
         (ram_exact[if rLen < rPos then [rIdx ← rLen] else [rIdx ← rPos]] : Code .exact 12)
         x₀ x₁ 3 := by
-      have hsz₀ : x₀.regs rLen = n := hr.size_eq
-      have harg₀ : x₀.regs rPos = len := hlen_reg
       by_cases hgt : n < len
       · have hm_eq : m = n := Nat.min_eq_right (Nat.le_of_lt hgt)
-        ram_exact_eval [x₁, hm_eq, hsz₀, harg₀, hgt]
+        ram_exact_eval [x₁, x₀, hm_eq, hr.size_eq, hlen_reg, hgt]
       · have hm_eq : m = len := Nat.min_eq_left (Nat.le_of_not_gt hgt)
-        ram_exact_eval [x₁, hm_eq, hsz₀, harg₀, hgt]
+        ram_exact_eval [x₁, x₀, hm_eq, hr.size_eq, hlen_reg, hgt]
     have hsum_take : (s.take m).sum + (s.drop m).sum = s.sum := by
       rw [← List.sum_append, List.take_append_drop]
     obtain ⟨y, hy_q, hy_ans, hy_b, hy_sz, hy_fr, hy_mem⟩ :=
       queryLoop_spec (w := w) (b := b) (n := n) (m := m) (a := 0) (x := x₁) hr.valid_tree
         rfl rfl hr.base_eq rfl rfl (Nat.min_le_right len n) hfit_addr (by fits [hr.sum_fits])
-    have hdown_le : (downChain m).length ≤ Nat.clog 2 (s.length + 1) := by
-      rw [hlen_s]
-      exact length_downChain_le_clog (Nat.min_le_right len n)
-    have hfull_w : ExecWithin w opCode x y (charge s (.sum len)) :=
-      (hpre.seq ((hclamp.seq hy_q).branch_neg hcond_tag)).mono (by simp only [charge]; omega)
-    obtain ⟨t, ht, hfull⟩ := hfull_w
+    have hdown_le : (downChain m).length ≤ Nat.clog 2 (s.length + 1) :=
+      hlen_s ▸ length_downChain_le_clog (Nat.min_le_right len n)
+    obtain ⟨t, ht, hfull⟩ :=
+      (hpre.seq ((hclamp.seq hy_q).branch_neg hcond_tag)).mono
+        (T₂ := charge s (.sum len)) (by simp only [charge]; omega)
     have htake_eq : (s.take m).sum = (s.take len).sum := by
       dsimp only [m]
       rcases le_or_gt len n with hle | hgt
@@ -705,57 +675,23 @@ theorem opCode_spec {w b n : ℕ} (hw : 0 < w) (hfit_addr : Fits w (b + n))
 private theorem impl_arguments_fit {w : ℕ} (hw : 0 < w) {s : List ℕ} (o : PrefixSums.Op ℕ)
     (hv : (spec w).valid s o) (i : Fin 12) :
     Fits w (encodeOp o i) := by
+  have := fits_one (Nat.ne_of_gt hw)
   cases o with
   | add pos δ =>
     obtain ⟨hpos, hδ, _⟩ := hv
     simp only [encodeOp]
-    split_ifs
-    · exact fits_zero w
-    · exact hpos
-    · exact hδ
-    · exact fits_zero w
+    split_ifs <;> fits
   | sum len =>
+    have : Fits w len := hv
     simp only [encodeOp]
-    split_ifs
-    · exact fits_one (Nat.ne_of_gt hw)
-    · exact hv
-    · exact fits_zero w
+    split_ifs <;> fits
 
 private theorem impl_rep_supported {w b n : ℕ} {s : List ℕ} {x x' : Data 12}
     (hreg : ∀ i, subroutineCode.input i = false → x'.regs i = x.regs i)
     (hmem : ∀ a ∈ (Block.mk b n).footprint, x'.mem a = x.mem a)
-    (hbdd : x'.Bounded w) (hr : Rep b n w s x) : Rep b n w s x' := by
-  refine ⟨hbdd, ?_, ?_, hr.sum_fits, ?_⟩
-  · exact (hreg rBase rfl).trans hr.base_eq
-  · exact (hreg rLen rfl).trans hr.size_eq
-  · rw [treeOfMem_congr hmem]
-    exact hr.valid_tree
-
-private theorem impl_incCur_eval {w : ℕ} {x : Data 12} (h1 : x.regs subroutineCode.oneReg = 1)
-    (hfit : Fits w (x.regs subroutineCode.curReg + 1)) :
-    subroutineCode.incCur.eval w x =
-      some (x.set subroutineCode.curReg (x.regs subroutineCode.curReg + 1)) := by
-  change x.regs rOne = 1 at h1
-  change Data.put w x rAns (x.regs rAns + x.regs rOne) = some (x.set rAns (x.regs rAns + 1))
-  rw [h1]
-  exact Data.put_of_fits hfit
-
-private theorem impl_span_exec {w b n : ℕ} (hfit_addr : Fits w (b + n)) {x : Data 12}
-    (hfr : x.regs subroutineCode.frontierReg = b)
-    (hpar : ∀ j : Fin 1, x.regs (subroutineCode.initParams j) = (![n] : Fin 1 → ℕ) j) :
-    ∃ x₁, ExecWithin w subroutineCode.allocSpan x x₁ 2 ∧
-      x₁.mem = x.mem ∧
-      x₁.regs subroutineCode.baseReg = b ∧
-      x₁.regs subroutineCode.frontierReg = b + n ∧
-      ∀ j : Fin 1, x₁.regs (subroutineCode.initParams j) = (![n] : Fin 1 → ℕ) j := by
-  change x.regs rFrontier = b at hfr
-  have hn_reg : x.regs rLen = n := hpar 0
-  refine ⟨(x.set rBase b).set rFrontier (b + n), ?_, rfl,
-    by simp +decide [subroutineCode], by simp +decide [subroutineCode], ?_⟩
-  · ram_exact_eval [subroutineCode, allocSpanCode, hfr, hn_reg, hfit_addr]
-  · intro j
-    fin_cases j
-    simpa +decide [subroutineCode] using hn_reg
+    (hbdd : x'.Bounded w) (hr : Rep b n w s x) : Rep b n w s x' :=
+  ⟨hbdd, (hreg rBase rfl).trans hr.base_eq, (hreg rLen rfl).trans hr.size_eq, hr.sum_fits,
+    treeOfMem_congr hmem ▸ hr.valid_tree⟩
 
 private theorem impl_setup_exec {w b n : ℕ} {x₁ : Data 12} (hbdd₁ : x₁.Bounded w)
     (hb₁ : x₁.regs subroutineCode.baseReg = b)
@@ -766,18 +702,15 @@ private theorem impl_setup_exec {w b n : ℕ} {x₁ : Data 12} (hbdd₁ : x₁.B
       y.regs subroutineCode.frontierReg = b + n ∧
       Rep b n w (List.replicate n 0) y ∧
       0 ≤ 0 ∧ Modifies (Block.mk b n).footprint x₁.mem y.mem := by
-  have hn₁ : x₁.regs rLen = n := hpar₁ 0
-  refine ⟨x₁.set rZero 0, ?_, by simpa +decide [subroutineCode] using hfr₁, ?_,
-    Nat.le_refl 0, Modifies.refl _ _⟩
-  · ram_exact_eval [subroutineCode, initSetupCode]
-  · refine ⟨hbdd₁.set (fits_zero w),
-      by simpa +decide [subroutineCode] using hb₁,
-      by simpa +decide [subroutineCode] using hn₁,
-      by simp only [List.sum_replicate, smul_zero, fits_zero],
-      ?_⟩
-    change Valid (treeOfMem b n x₁.mem) (List.replicate n 0)
-    rw [treeOfMem_zeros hzero]
-    exact valid_zeros n
+  refine ⟨x₁.set rZero 0, ExecWithin.const (fits_zero w),
+    by simpa +decide [subroutineCode] using hfr₁,
+    ⟨hbdd₁.set (fits_zero w), by simpa +decide [subroutineCode] using hb₁,
+      by simpa +decide [subroutineCode] using hpar₁ 0,
+      by simp only [List.sum_replicate, smul_zero, fits_zero], ?_⟩,
+    le_rfl, Modifies.refl _ _⟩
+  change Valid (treeOfMem b n x₁.mem) (List.replicate n 0)
+  rw [treeOfMem_zeros hzero]
+  exact valid_zeros n
 
 /-- Unified `WordRAM.StateTransitionImpl` certificate over `Basis.exact` for Fenwick-tree dynamic
 prefix sums of length `n` starting from `List.replicate n 0`. -/
@@ -799,8 +732,9 @@ def impl {w b n : ℕ} (hw : 0 < w) (hfit_addr : Fits w (b + n)) :
     (potential_supported := fun _ _ _ => rfl)
     (clear_nodup := by decide)
     (params_not_clear := fun j => by fin_cases j; decide)
-    (incCur_eval := fun h1 hfit => by exact impl_incCur_eval h1 hfit)
-    (span_exec := fun _ hfr hpar => by exact impl_span_exec hfit_addr hfr hpar)
+    (incCur_eval := fun h1 hfit => by exact Cslib.DataStructure.WordRAM.incCurAdd_eval h1 hfit)
+    (span_exec := fun _ hfr hpar => by
+      exact Cslib.DataStructure.WordRAM.execWithin_allocSpanBump hfit_addr hfr (hpar 0) hpar)
     (setup_exec := fun hbdd₁ hb₁ hfr₁ hpar₁ hzero => by
       exact impl_setup_exec hbdd₁ hb₁ hfr₁ hpar₁ hzero)
     (step_exec := fun o hr hv harg => by
@@ -1011,16 +945,14 @@ theorem buildCode_spec {w b : ℕ} {s : List ℕ} {x : Data 12}
         rw [ite_eq_right_iff.mpr fun h => (hlt h).elim]
         dsimp only [Data.set, Data.write, p]
         rw [hlb_eq]
-      have hmod_step : Modifies (Block.mk b n).footprint z.mem z'.mem := fun a ha => by
-        have : a ≠ b + (p - 1) :=
-          fun heq => ha (by simp only [Block.mem_footprint, Block.Owns]; omega)
-        update_simp [hmem_eq]
+      have hmod_step : Modifies (Block.mk b n).footprint z.mem z'.mem :=
+        hmem_eq ▸ Modifies.write_of_owns (by omega) _
       have htree_eq : (treeOfMem b n z'.mem).tree =
           (treeOfMem b n z.mem).tree.modify (p - 1)
             (· + (treeOfMem b n z.mem).tree[j]'(by rw [size_tree_treeOfMem]; omega)) := by
         rw [hmem_eq]
         simpa only [getElem_treeOfMem] using tree_treeOfMem_update_add (idx := p - 1)
-      exact ⟨fun a ha => (hmod_step a ha).trans (hzm ▸ hmod_z a ha),
+      exact ⟨(hzm ▸ hmod_z).trans_self hmod_step,
         by simpa only [Nat.add_sub_cancel, ← htree_eq] using hstep_inv⟩
   · intro v m _ ⟨hmod_y, hinv_n⟩ hbdd_y
     have hvalid_y : Valid (treeOfMem b n m) s := hinv_n.to_valid
