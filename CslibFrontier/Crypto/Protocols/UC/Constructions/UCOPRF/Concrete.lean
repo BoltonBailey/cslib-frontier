@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.RealUnified
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -287,19 +286,16 @@ theorem oprf_compSim_indistinguishableWithin_of_badDummy (F : DecodablePrimeOrde
         (ucGame (foprf gen outBits).toProtocol (compSim (oprfSim F outBits) A))
         Within (fun κ r => ε κ (mapRes κ r)) := by
   refine ⟨fun κ C => (hA κ C).comp (by
-      simpa only [Polynomial.eval_C] using oprfSim_polyBounded F outBits κ C), ?_⟩
-  refine compSim_indistinguishableWithin_of_transfer
-    (WithinSub := fun κ r' test => (0 : Fin 2) ∈ test.corrupted ∨ WithinD κ r' test)
-    (mapRes := mapRes) A
-    (fun κ r test hw => by
-      by_cases h0 : (0 : Fin 2) ∈ test.corrupted
-      · exact Or.inl h0
-      · exact Or.inr (hmap κ r test h0 hw))
-    (fun κ r' test hsub => by
-      rcases hsub with h0 | hD
-      · exact (oprf_serverCorrupt_dummy_indistinguishableWithin F gen outBits
-          (fun _ _ _ => True) κ r' test ⟨h0, trivial⟩).trans zero_le
-      · exact oprf_dummy_indistinguishableWithin_of_badDummy F gen outBits hbad κ r' test hD)
+      simpa only [Polynomial.eval_C] using oprfSim_polyBounded F outBits κ C),
+    compSim_indistinguishableWithin_of_transfer
+      (WithinSub := fun κ r' test => (0 : Fin 2) ∈ test.corrupted ∨ WithinD κ r' test)
+      (mapRes := mapRes) A
+      (fun κ r test hw => if h0 : (0 : Fin 2) ∈ test.corrupted then Or.inl h0
+        else Or.inr (hmap κ r test h0 hw))
+      (fun κ r' test hsub => hsub.elim
+        (fun h0 => (oprf_serverCorrupt_dummy_indistinguishableWithin F gen outBits
+          (fun _ _ _ => True) κ r' test ⟨h0, trivial⟩).trans zero_le)
+        (oprf_dummy_indistinguishableWithin_of_badDummy F gen outBits hbad κ r' test))⟩
 
 /-- Single-session `UC.compose` substitution for `oprfReal` inside any hybrid protocol `ρ` over
 caller-supplied resource predicates `Within` and `WithinD`, yielding `hybridSim (oprfSim F outBits)`
@@ -331,19 +327,16 @@ theorem compose_oprf_dummy_indistinguishableWithin_of_badDummy
         (ucGame (UC.compose ρ (foprf gen outBits).toProtocol) (hybridSim (oprfSim F outBits)))
         Within (fun κ r => ε κ (mapRes κ r)) := by
   refine ⟨fun κ C => hybridSim_isBounded_at
-      (by simpa only [Polynomial.eval_C] using oprfSim_polyBounded F outBits κ C), ?_⟩
-  refine compose_dummy_indistinguishableWithin_of_transfer
-    (WithinSub := fun κ r' test => (0 : Fin 2) ∈ test.corrupted ∨ WithinD κ r' test)
-    (mapRes := mapRes)
-    (fun κ r test hw => by
-      by_cases h0 : (0 : Fin 2) ∈ test.corrupted
-      · exact Or.inl h0
-      · exact Or.inr (hmap κ r test h0 hw))
-    (fun κ r' test hsub => by
-      rcases hsub with h0 | hD
-      · exact (oprf_serverCorrupt_dummy_indistinguishableWithin F gen outBits
-          (fun _ _ _ => True) κ r' test ⟨h0, trivial⟩).trans zero_le
-      · exact oprf_dummy_indistinguishableWithin_of_badDummy F gen outBits hbad κ r' test hD)
+      (by simpa only [Polynomial.eval_C] using oprfSim_polyBounded F outBits κ C),
+    compose_dummy_indistinguishableWithin_of_transfer
+      (WithinSub := fun κ r' test => (0 : Fin 2) ∈ test.corrupted ∨ WithinD κ r' test)
+      (mapRes := mapRes)
+      (fun κ r test hw => if h0 : (0 : Fin 2) ∈ test.corrupted then Or.inl h0
+        else Or.inr (hmap κ r test h0 hw))
+      (fun κ r' test hsub => hsub.elim
+        (fun h0 => (oprf_serverCorrupt_dummy_indistinguishableWithin F gen outBits
+          (fun _ _ _ => True) κ r' test ⟨h0, trivial⟩).trans zero_le)
+        (oprf_dummy_indistinguishableWithin_of_badDummy F gen outBits hbad κ r' test))⟩
 
 /-! ### Exact `0` bad probability under corrupted server and pre-delivery `C = ∅` bound -/
 
@@ -354,42 +347,16 @@ private theorem unifiedROStep_bad_false_of_serverCorrupt (F : DecodablePrimeOrde
     (hroMem : (v, (s₁, b₁)) ∈ (unifiedROStep F outBits κ C d k false roQ s).support) :
     b₁ = false := by
   cases roQ with
-  | hashGroup d' x =>
-    simp only [unifiedROStep] at hroMem
-    supp_cases hroMem <;> rfl
+  | hashGroup d' x => supp_cases hroMem [unifiedROStep] <;> rfl
   | hashOut x u =>
     simp only [unifiedROStep] at hroMem
     cases h2 : s.h2 (x, u) with
-    | some y =>
-      rw [h2] at hroMem
-      supp_cases hroMem
+    | some _ =>
+      supp_cases hroMem [h2]
       rfl
     | none =>
-      rw [h2] at hroMem
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h0, h1, and_false, not_true_eq_false, ↓reduceIte] at hroMem
-        supp_cases hroMem
-        rfl
-      · simp only [h0, h1, not_false_eq_true, and_self, ↓reduceIte] at hroMem
-        supp_cases hroMem <;> rfl
-
-private theorem unifiedPartyStep_bad_false_of_serverCorrupt (F : DecodablePrimeOrderGroupFamily)
-    (outBits : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (d : F.Desc)
-    (k : ZMod (F.order d)) (i : Fin 2) (x : OPRFInput) (s : UnifiedState F d)
-    {r : OPRFExecSpec F (.inl (i, x))} {s' : UnifiedState F d} {b : Bool}
-    (hmem : (r, (s', b)) ∈ (unifiedStep F outBits κ C d k false (.inl (i, x)) s).support) :
-    b = false := by
-  dsimp only [unifiedStep] at hmem
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte] at hmem
-    supp_cases hmem
-    rfl
-  · have hi0 : i ≠ 0 := fun heq => hi (heq ▸ h0)
-    simp only [hi, hi0, ↓reduceIte] at hmem
-    cases x <;> try (
-      supp_cases hmem
-      rfl)
-    cases hp : s.pending <;> rw [hp] at hmem <;> supp_cases hmem <;> rfl
+      simp only [h2, h0, not_true_eq_false, ↓reduceIte] at hroMem
+      split_ifs at hroMem <;> supp_cases hroMem <;> rfl
 
 private theorem unifiedStep_bad_false_of_serverCorrupt (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (d : F.Desc)
@@ -397,35 +364,30 @@ private theorem unifiedStep_bad_false_of_serverCorrupt (F : DecodablePrimeOrderG
     (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F))
     (s : UnifiedState F d) {r : OPRFExecSpec F q} {s' : UnifiedState F d} {b : Bool}
     (hmem : (r, (s', b)) ∈ (unifiedStep F outBits κ C d k false q s).support) : b = false := by
-  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (netQ | (⟨i, roQ⟩ | roQ)))
-  · exact unifiedPartyStep_bad_false_of_serverCorrupt F outBits κ h0 d k i x s hmem
+  rcases q with ⟨i, x⟩ | (⟨_, _⟩ | (netQ | (⟨i, roQ⟩ | roQ)))
+  · dsimp only [unifiedStep] at hmem
+    by_cases hi : i ∈ C
+    · supp_cases hmem [hi]
+      rfl
+    · simp only [hi, show i ≠ 0 from fun heq => hi (heq ▸ h0), ↓reduceIte] at hmem
+      cases x with
+      | eval _ => cases hp : s.pending <;> supp_cases hmem [hp] <;> rfl
+      | _ =>
+        supp_cases hmem
+        rfl
   · supp_cases hmem [unifiedStep]
     rfl
   · cases netQ with
-    | readParams | readBlinded | readResponse =>
-      supp_cases hmem [unifiedStep]
-      rfl
-    | deliverToServer _ =>
-      simp only [unifiedStep] at hmem
-      supp_cases hmem <;> rfl
     | deliverToClient _ =>
       simp only [unifiedStep] at hmem
-      cases hp : s.pending <;> rw [hp] at hmem
-      · supp_cases hmem
-        rfl
-      · dsimp only at hmem
-        supp_cases hmem <;> rfl
-  · simp only [unifiedStep] at hmem
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte] at hmem
-      supp_cases hmem with ⟨⟨_, _, _⟩, hv, -, hEq⟩
-      cases hEq
+      cases hp : s.pending <;> supp_cases hmem [hp] <;> rfl
+    | _ => supp_cases hmem [unifiedStep] <;> rfl
+  · by_cases hi : i ∈ C
+    · supp_cases hmem [unifiedStep, hi] with ⟨⟨_, _, _⟩, hv, -, rfl, rfl⟩
       exact unifiedROStep_bad_false_of_serverCorrupt F outBits κ h0 d k roQ s hv
-    · simp only [hi, ↓reduceIte] at hmem
-      supp_cases hmem
+    · supp_cases hmem [unifiedStep, hi]
       rfl
-  · supp_cases hmem [unifiedStep] with ⟨⟨_, _, _⟩, hv, -, hEq⟩
-    cases hEq
+  · supp_cases hmem [unifiedStep] with ⟨⟨_, _, _⟩, hv, -, rfl, rfl⟩
     exact unifiedROStep_bad_false_of_serverCorrupt F outBits κ h0 d k roQ s hv
 
 /-- Whenever the server is corrupted (`0 ∈ C`), `oprfBadGame` outputs `false` identically (`0`
@@ -437,26 +399,21 @@ theorem oprfBadGame_eq_pure_false_of_serverCorrupt (F : DecodablePrimeOrderGroup
     {test : UCTest 2 OPRFInput (OPRFOutput F.Desc) AdvQ AdvR}
     (h0 : (0 : Fin 2) ∈ test.corrupted) (κ : ℕ) :
     oprfBadGame F gen outBits A test κ = PMF.pure false := by
-  have hinner : ∀ d (k : ZMod (F.order d)),
+  have hinner (d : F.Desc) (k : ZMod (F.order d)) :
       ((ProbOracleComp.runWith
           (OracleComp.withBadFlag (unifiedStep F outBits κ test.corrupted d k false))
           (absorbAdversary test.corrupted A test.env κ test.aux) ({}, false)).map
-        fun (_, (_, bad)) => bad) = PMF.pure false := fun d k => by
-    set μ := ProbOracleComp.runWith
-      (OracleComp.withBadFlag (unifiedStep F outBits κ test.corrupted d k false))
-      (absorbAdversary test.corrupted A test.env κ test.aux) ({}, false)
-    have hzero : μ.toOuterMeasure {x | OracleComp.FlagBad x.2} = 0 := by
-      refine ProbOracleComp.toOuterMeasure_runWith_eq_zero_of_invariant _
-        (fun st => st.2 = false) ?_ _ rfl ?_
-      · rintro q ⟨s, b⟩ rfl a ⟨s', b'⟩ hmem
-        simp only [OracleComp.withBadFlag_false] at hmem
-        exact unifiedStep_bad_false_of_serverCorrupt F outBits κ h0 d k q s hmem
-      · rintro ⟨_, _, _⟩ hb hinv
-        exact Bool.false_ne_true (hinv.symm.trans hb)
-    have htrue : (μ.map fun (_, (_, bad)) => bad) true = 0 := by
-      rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-      exact hzero
-    exact Probability.PMF.ext_bool (by simpa using htrue)
+        fun (_, (_, bad)) => bad) = PMF.pure false :=
+    Probability.PMF.ext_bool (by
+      rw [PMF.pure_apply_of_ne _ _ Bool.false_ne_true.symm, ← PMF.toOuterMeasure_apply_singleton,
+        PMF.toOuterMeasure_map_apply]
+      exact ProbOracleComp.toOuterMeasure_runWith_eq_zero_of_invariant _ (fun st => st.2 = false)
+        (fun q ⟨s, b⟩ hb _ ⟨_, _⟩ hm => by
+          subst hb
+          exact unifiedStep_bad_false_of_serverCorrupt F outBits κ h0 d k q s
+            (by simpa only [OracleComp.withBadFlag_false] using hm))
+        _ rfl fun ⟨_, _, _⟩ hb hinv =>
+          Bool.false_ne_true (hinv.symm.trans (Set.mem_singleton_iff.mp hb)))
   simp only [oprfBadGame, hinner, PMF.bind_const]
 
 /-- Query predicate excluding `.deliverToServer _` on `OPRFExecSpec F` (`C = ∅` pre-response). -/
@@ -516,25 +473,16 @@ private theorem runWith_withBadFlag_true_eq_one {Query State α : Type} {spec : 
     (P : ProbOracleComp spec α) (s : State) :
     ((ProbOracleComp.runWith (OracleComp.withBadFlag step) P (s, true)).map
       fun (_, (_, bad)) => bad) true = 1 := by
-  have hzero : (ProbOracleComp.runWith (OracleComp.withBadFlag step) P (s, true)).toOuterMeasure
-      {x | x.2.2 = false} = 0 := by
-    refine ProbOracleComp.toOuterMeasure_runWith_eq_zero_of_invariant
-      (OracleComp.withBadFlag step) (fun st => OracleComp.FlagBad st) ?_ P rfl ?_
-    · rintro q st hst a st' hmem
-      exact (OracleComp.isFlagMonotone_withBadFlag step).absorb q st hst (a, st') hmem
-    · rintro ⟨_, _, b⟩ hb hbad
-      simp only [Set.mem_ofPred_eq, OracleComp.FlagBad] at hb hbad
-      exact Bool.false_ne_true (hb.symm.trans hbad)
   have hfalse : ((ProbOracleComp.runWith (OracleComp.withBadFlag step) P (s, true)).map
       fun (_, (_, bad)) => bad) false = 0 := by
     rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    refine le_antisymm ?_ zero_le
-    exact (PMF.toOuterMeasure_mono _ fun ⟨_, _, b⟩ hb => by
-      simpa using hb.1).trans_eq hzero
+    refine ProbOracleComp.toOuterMeasure_runWith_eq_zero_of_invariant
+      (OracleComp.withBadFlag step) (fun st => OracleComp.FlagBad st)
+      (fun q st hst a st' hm => (OracleComp.isFlagMonotone_withBadFlag step).absorb q st hst _ hm)
+      P rfl fun ⟨_, _, b⟩ hb hbad => Bool.false_ne_true (hb.symm.trans hbad)
   have hsum := PMF.tsum_coe ((ProbOracleComp.runWith (OracleComp.withBadFlag step) P
     (s, true)).map fun (_, (_, bad)) => bad)
-  simp only [tsum_bool, hfalse, zero_add] at hsum
-  exact hsum
+  rwa [tsum_bool, hfalse, zero_add] at hsum
 
 private theorem unifiedStep_empty_preDeliver_ne_freshH2_indep
     (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) (κ : ℕ) (d : F.Desc)
@@ -543,31 +491,28 @@ private theorem unifiedStep_empty_preDeliver_ne_freshH2_indep
     (hne : ¬ ∃ x u, q = .inr (.inr (.inr (.inr (.hashOut x u)))) ∧ s.h2 (x, u) = none) :
     unifiedStep F outBits κ ∅ d k false q s =
       (unifiedStep F outBits κ ∅ d 0 false q s).map fun (r, (s', _)) => (r, (s', false)) := by
-  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (netQ | (⟨i, roQ⟩ | roQ)))
+  rcases q with ⟨i, x⟩ | (⟨_, _⟩ | (netQ | (⟨_, _⟩ | roQ))) <;>
+      simp only [unifiedStep, Finset.notMem_empty, ↓reduceIte, PMF.pure_map]
   · by_cases hi : i = 0
-    · subst hi; cases x <;> simp [unifiedStep, PMF.pure_map, PMF.map_bind, PMF.map_comp,
-        Function.comp_def]
-    · simp only [unifiedStep, Finset.notMem_empty, ↓reduceIte, hi]
-      cases x <;> simp [PMF.pure_map]
-      cases s.pending <;> simp [PMF.pure_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  · simp [unifiedStep, PMF.pure_map]
-  · cases netQ with
-    | deliverToServer _ => cases hq
-    | readParams | readBlinded | readResponse => simp [unifiedStep, PMF.pure_map]
-    | deliverToClient b =>
-      simp only [unifiedStep]
-      cases s.pending with
-      | none => simp [PMF.pure_map]
-      | some p => dsimp only; split_ifs <;> simp [PMF.pure_map, PMF.map_comp, Function.comp_def]
-  · simp [unifiedStep, PMF.pure_map]
+    · subst hi
+      cases x <;>
+        simp only [↓reduceIte, PMF.pure_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
+    · simp only [hi, ↓reduceIte]
+      cases x <;> simp only [PMF.pure_map]
+      cases s.pending <;>
+        simp only [PMF.pure_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
+  · cases netQ <;> simp only [PMF.pure_map]
+    · cases hq
+    · cases s.pending with
+      | none => simp only [PMF.pure_map]
+      | some _ => split_ifs <;> simp only [PMF.pure_map, PMF.map_comp, Function.comp_def]
   · cases roQ with
-    | hashGroup d' x =>
-      simp only [unifiedStep, unifiedROStep]
-      split_ifs <;> simp [PMF.map_comp, Function.comp_def]
+    | hashGroup _ _ =>
+      simp only [unifiedROStep]
+      split_ifs <;> simp only [PMF.map_comp, Function.comp_def]
     | hashOut x u =>
-      have hs : s.h2 (x, u) ≠ none := fun h => hne ⟨x, u, rfl, h⟩
-      obtain ⟨y, hy⟩ := Option.ne_none_iff_exists'.mp hs
-      simp [unifiedStep, unifiedROStep, hy, PMF.pure_map]
+      obtain ⟨y, hy⟩ := Option.ne_none_iff_exists'.mp fun h => hne ⟨x, u, rfl, h⟩
+      simp only [unifiedROStep, hy, PMF.pure_map]
 
 private theorem unifiedStep_empty_freshH2 (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) (k : ZMod (F.order d)) {x u : List Bool} {s : UnifiedState F d}
@@ -578,16 +523,13 @@ private theorem unifiedStep_empty_freshH2 (F : DecodablePrimeOrderGroupFamily) (
           (.inr (.inr (.inr (.digest y))),
             ({ s with h1 := h1', h2 := Function.update s.h2 (x, u) (some y) },
               decide (u = F.encode d ((k * (t : ZMod (F.order d))) • F.generator d)))) := by
-  have h0 : (0 : Fin 2) ∉ (∅ : Finset (Fin 2)) := Finset.notMem_empty _
-  have h1 : (1 : Fin 2) ∉ (∅ : Finset (Fin 2)) := Finset.notMem_empty _
-  simp only [unifiedStep, unifiedROStep, hs, h0, h1, false_and, not_false_eq_true, ↓reduceIte,
-    Bool.false_eq_true, PMF.map_bind]
+  simp only [unifiedStep, unifiedROStep, hs, Finset.notMem_empty, false_and, not_false_eq_true,
+    ↓reduceIte, Bool.false_eq_true, PMF.map_bind]
   refine congrArg (PMF.bind _) (funext fun p => ?_)
   by_cases heq : u = F.encode d ((k * (p.1 : ZMod (F.order d))) • F.generator d)
-  · simp [heq, PMF.map_comp, Function.comp_def]
-  · have hbeq : (u == F.encode d ((k * (p.1 : ZMod (F.order d))) • F.generator d)) = false :=
-      beq_false_of_ne heq
-    simp [heq, hbeq, PMF.map_comp, Function.comp_def]
+  · simp only [heq, beq_self_eq_true, decide_true, ↓reduceIte, PMF.map_comp, Function.comp_def]
+  · simp only [heq, beq_false_of_ne heq, decide_false, Bool.false_eq_true, ↓reduceIte,
+      PMF.map_comp, Function.comp_def]
 
 private theorem oprfBad_freshH2_step_eq (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) {α : Type} {x u : List Bool}
@@ -611,9 +553,9 @@ private theorem oprfBad_freshH2_step_eq (F : DecodablePrimeOrderGroupFamily) (ou
   rw [PMF.bind_map, PMF.bind_apply]
   refine tsum_congr fun y => congrArg ((dyadicSample outBits κ).eval y * ·) ?_
   split_ifs with heq
-  · simp only [heq]
+  · simp only [heq, decide_true]
     exact runWith_withBadFlag_true_eq_one _ _ _
-  · simp [heq]
+  · simp only [heq, decide_false, Function.comp_def]
 
 private theorem pmf_tsum_mul_comm_le {α β : Type} (u : PMF α) (μ : PMF β)
     (f : α → β → ℝ≥0∞) {B : ℝ≥0∞} (hf : ∀ b, (∑' a, u a * f a b) ≤ B) :
@@ -642,22 +584,16 @@ private theorem avg_oprfBad_freshH2_step (F : DecodablePrimeOrderGroupFamily) (o
   simp only [PMF.bind_apply, oprfBad_freshH2_step_eq F outBits κ d cont s hs]
   refine pmf_tsum_mul_comm_le _ (stepH1Fn F d x s.h1) _ fun p =>
     pmf_tsum_mul_comm_le _ (dyadicSample outBits κ).eval _ fun y => ?_
-  have h1 := tsum_uniform_oprfHit_le F d u p.1
   have h2 := ih (.inr (.inr (.inr (.digest y))))
     { s with h1 := p.2, h2 := Function.update s.h2 (x, u) (some y) }
   simp only [PMF.bind_apply] at h2
-  refine (tsum_le_tsum fun k => mul_le_mul_of_nonneg_left (?_ :
-      (if u = F.encode d ((k * (p.1 : ZMod (F.order d))) • F.generator d) then (1 : ℝ≥0∞) else _) ≤
-      (if u = F.encode d ((k * (p.1 : ZMod (F.order d))) • F.generator d)
-        then (1 : ℝ≥0∞) else 0) +
-      ((ProbOracleComp.runWith (OracleComp.withBadFlag (unifiedStep F outBits κ ∅ d k false))
-        (cont (.inr (.inr (.inr (.digest y)))))
-        ({ s with h1 := p.2, h2 := Function.update s.h2 (x, u) (some y) }, false)).map
-          fun (_, (_, bad)) => bad) true) zero_le).trans ?_
-  · split_ifs <;> simp
-  · simp only [mul_add, tsum_add]
-    refine (add_le_add h1 h2).trans_eq ?_
-    rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
+  have hite (P : Prop) [Decidable P] (b : ℝ≥0∞) :
+      (if P then (1 : ℝ≥0∞) else b) ≤ (if P then (1 : ℝ≥0∞) else 0) + b := by
+    split_ifs <;> simp
+  refine (tsum_le_tsum fun k => mul_le_mul_of_nonneg_left (hite _ _) zero_le).trans ?_
+  simp only [mul_add, tsum_add]
+  refine (add_le_add (tsum_uniform_oprfHit_le F d u p.1) h2).trans_eq ?_
+  rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
 
 private theorem avg_oprfBad_inl_step (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) {α : Type} (len : ℕ)
@@ -834,15 +770,9 @@ theorem oprfGuessOnceTest_ucWithinCalls (F : DecodablePrimeOrderGroupFamily) (x 
     (κ : ℕ) : ucWithinCalls κ 2 (oprfGuessOnceTest F x) := by
   dsimp only [ucWithinCalls, oprfGuessOnceTest]
   exact ((OracleComp.IsCostBounded.query _).bind fun r => by
-    cases r with
-    | inl _ => exact OracleComp.IsCostBounded.pure false 1
-    | inr r => cases r with
-      | inr _ => exact OracleComp.IsCostBounded.pure false 1
-      | inl r => cases r with
-        | msg _ | ack => exact OracleComp.IsCostBounded.pure false 1
-        | params d =>
-          exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-            OracleComp.IsCostBounded.pure false 0).mono (by omega)).mono (by omega)
+    rcases r with _ | ((d | _ | _) | _) <;> try exact OracleComp.IsCostBounded.pure false 1
+    exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
+      OracleComp.IsCostBounded.pure false 0).mono (by omega)).mono (by omega)
 
 /-- `oprfGuessOnceTest` satisfies `WithinPreServerDeliver` and makes at most `1` `H₂` query. -/
 theorem oprfGuessOnceTest_withinPreServerDeliver (F : DecodablePrimeOrderGroupFamily)
@@ -852,50 +782,33 @@ theorem oprfGuessOnceTest_withinPreServerDeliver (F : DecodablePrimeOrderGroupFa
         (test.env κ test.aux) q) κ 1 (oprfGuessOnceTest F x) := by
   dsimp only [WithinPreServerDeliver, oprfGuessOnceTest]
   rw [absorbAdversary_dummy]
-  refine ⟨rfl, ?_, ?_⟩
-  · refine OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨trivial, fun r => ?_⟩
-    cases r with
-    | inl _ => exact OracleComp.QueriesSatisfy.pure false
-    | inr r => cases r with
-      | inr _ => exact OracleComp.QueriesSatisfy.pure false
-      | inl r => cases r with
-        | msg _ | ack => exact OracleComp.QueriesSatisfy.pure false
-        | params d =>
-          exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
-            ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure false⟩
-  · exact ((OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) oprfHashOutCost)
-      _).bind fun r => by
-      cases r with
-      | inl _ => exact OracleComp.IsCostBounded.pure false 1
-      | inr r => cases r with
-        | inr _ => exact OracleComp.IsCostBounded.pure false 1
-        | inl r => cases r with
-          | msg _ | ack => exact OracleComp.IsCostBounded.pure false 1
-          | params d =>
-            exact ((OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) oprfHashOutCost)
-              _).bind fun _ => OracleComp.IsCostBounded.pure false 0).mono (by
-                simp [oprfHashOutCost])).mono (by simp [oprfHashOutCost])
+  refine ⟨rfl, OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨trivial, fun r => ?_⟩,
+    ((OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) oprfHashOutCost) _).bind
+      fun r => by
+        rcases r with _ | ((d | _ | _) | _) <;> try exact OracleComp.IsCostBounded.pure false 1
+        exact ((OracleComp.IsCostBounded.query
+            (cost := Sum.elim (fun _ => 0) oprfHashOutCost) _).bind fun _ =>
+          OracleComp.IsCostBounded.pure false 0).mono (by simp [oprfHashOutCost])).mono
+      (by simp [oprfHashOutCost])⟩
+  rcases r with _ | ((d | _ | _) | _) <;> try exact OracleComp.QueriesSatisfy.pure false
+  exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
+    ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure false⟩
 
 private theorem oprfBad_guessOnce_run_eq (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) (d : F.Desc) (x : List Bool) (k : ZMod (F.order d)) :
     ((ProbOracleComp.runWith (OracleComp.withBadFlag (unifiedStep F outBits κ ∅ d k false))
         ((oprfGuessOnceTest F x).env κ []) ({}, false)).map fun (_, (_, bad)) => bad) true =
       ∑' p, stepH1Fn F d x ({} : UnifiedState F d).h1 p *
-        ∑' y, (dyadicSample outBits κ).eval y *
-          if F.encode d (F.generator d) =
-              F.encode d ((k * (p.1 : ZMod (F.order d))) • F.generator d)
-          then (1 : ℝ≥0∞) else 0 := by
+        if F.encode d (F.generator d) =
+            F.encode d ((k * (p.1 : ZMod (F.order d))) • F.generator d)
+        then (1 : ℝ≥0∞) else 0 := by
   dsimp only [oprfGuessOnceTest]
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, OracleComp.withBadFlag_false]
   simp only [unifiedStep, PMF.pure_bind]
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, OracleComp.withBadFlag_false,
-    unifiedStep_empty_freshH2 F outBits κ d k rfl, PMF.map_bind, PMF.bind_bind, PMF.bind_apply]
-  refine tsum_congr fun p => congrArg (stepH1Fn F d x ({} : UnifiedState F d).h1 p * ·) ?_
-  rw [PMF.bind_map, PMF.bind_apply]
-  refine tsum_congr fun y => congrArg ((dyadicSample outBits κ).eval y * ·) ?_
-  split_ifs with heq
-  · simp [ProbOracleComp.runWith_pure, heq]
-  · simp [ProbOracleComp.runWith_pure, heq]
+  rw [oprfBad_freshH2_step_eq F outBits κ d _ {} rfl k]
+  refine tsum_congr fun p => congrArg (_ * ·) ?_
+  simp only [ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_apply, Bool.true_eq_false,
+    ↓reduceIte, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
 private theorem oprfBadDummyGame_guessOnce_inner_eq (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) (d : F.Desc) (x : List Bool) :
@@ -904,50 +817,24 @@ private theorem oprfBadDummyGame_guessOnce_inner_eq (F : DecodablePrimeOrderGrou
         ((oprfGuessOnceTest F x).env κ []) ({}, false)).map
         fun (_, (_, bad)) => bad) true = (F.order d : ℝ≥0∞)⁻¹ := by
   set unif := PMF.uniformOfFintype (ZMod (F.order d))
-  set μ₁ := stepH1Fn F d x ({} : UnifiedState F d).h1
-  set μ₂ := (dyadicSample outBits κ).eval
-  let hfn (k : ZMod (F.order d))
-      (p : (ZMod (F.order d))ˣ × (List Bool → Option (ZMod (F.order d))ˣ)) : ℝ≥0∞ :=
-    if F.encode d (F.generator d) =
-        F.encode d ((k * (p.1 : ZMod (F.order d))) • F.generator d)
-    then 1 else 0
   simp only [PMF.bind_apply, oprfBad_guessOnce_run_eq F outBits κ d x]
-  have hcomm : (∑' k, unif k * ∑' p, μ₁ p * ∑' y, μ₂ y * hfn k p) =
-      ∑' p, μ₁ p * ∑' y, μ₂ y * ∑' k, unif k * hfn k p := by
-    trans ∑' p, μ₁ p * ∑' k, unif k * ∑' y, μ₂ y * hfn k p
-    · simp_rw [← ENNReal.tsum_mul_left, mul_left_comm (unif _)]
-      exact tsum_comm
-    · refine tsum_congr fun p => congrArg _ ?_
-      simp_rw [← ENNReal.tsum_mul_left, mul_left_comm (unif _)]
-      exact tsum_comm
-  have hinner : ∀ p : (ZMod (F.order d))ˣ × (List Bool → Option (ZMod (F.order d))ˣ),
-      (∑' k : ZMod (F.order d), unif k * hfn k p) = (F.order d : ℝ≥0∞)⁻¹ := fun p => by
-    have huniq : ∀ k : ZMod (F.order d),
-        (F.encode d (F.generator d) =
-            F.encode d ((k * (p.1 : ZMod (F.order d))) • F.generator d)) ↔
-          k = ((p.1⁻¹ : (ZMod (F.order d))ˣ) : ZMod (F.order d)) := fun k => by
-      constructor
-      · intro heq
-        have h1 : (1 : ZMod (F.order d)) • F.generator d =
-            (k * (p.1 : ZMod (F.order d))) • F.generator d := by
-          simpa only [one_smul] using F.encode_injective d heq
-        have hk := F.smul_generator_injective d h1
-        exact p.1.isUnit.mul_left_inj.mp
-          (by rw [← hk, ← Units.val_mul, inv_mul_cancel, Units.val_one])
-      · rintro rfl
-        rw [← Units.val_mul, inv_mul_cancel, Units.val_one, one_smul]
-    rw [tsum_eq_single ((p.1⁻¹ : (ZMod (F.order d))ˣ) : ZMod (F.order d))]
-    · dsimp only [hfn]
-      split_ifs with hmatch
-      · simp only [mul_one, unif, PMF.uniformOfFintype_apply, ZMod.card]
-      · exact absurd ((huniq _).mpr rfl) hmatch
-    · intro k hk
-      dsimp only [hfn]
-      split_ifs with hmatch
-      · exact absurd ((huniq k).mp hmatch) hk
-      · simp
-  rw [hcomm]
-  simp only [hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  simp_rw [← ENNReal.tsum_mul_left, mul_left_comm (unif _)]
+  rw [tsum_comm]
+  simp_rw [ENNReal.tsum_mul_left]
+  refine (tsum_congr fun p => congrArg (_ * ·) (show _ = (F.order d : ℝ≥0∞)⁻¹ from ?_)).trans
+    (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
+  have huniq (k : ZMod (F.order d)) :
+      (F.encode d (F.generator d) = F.encode d ((k * (p.1 : ZMod (F.order d))) • F.generator d)) ↔
+        k = ((p.1⁻¹ : (ZMod (F.order d))ˣ) : ZMod (F.order d)) :=
+    ⟨fun heq => p.1.isUnit.mul_left_inj.mp (by
+        have hk := F.smul_generator_injective d
+          ((one_smul (ZMod (F.order d)) _).trans (F.encode_injective d heq))
+        rw [← hk, ← Units.val_mul, inv_mul_cancel, Units.val_one]),
+     fun hk => by rw [hk, ← Units.val_mul, inv_mul_cancel, Units.val_one, one_smul]⟩
+  simp_rw [huniq]
+  rw [tsum_eq_single ((p.1⁻¹ : (ZMod (F.order d))ˣ) : ZMod (F.order d))
+    (fun _ hk => by simp only [hk, ↓reduceIte, mul_zero])]
+  simp only [↓reduceIte, mul_one, unif, PMF.uniformOfFintype_apply, ZMod.card]
 
 /-- **Lower bound at `qH2 = 1`:** whenever every group on `(gen κ).eval.support` has order at most
 `M`, `oprfGuessOnceTest` achieves `oprfBadDummyGame` success probability at least `(M : ℝ≥0)⁻¹`. -/
@@ -956,18 +843,13 @@ theorem succProbability_oprfBadDummyGame_guessOnce_ge (F : DecodablePrimeOrderGr
     (hgen : ∀ d ∈ (gen κ).eval.support, F.order d ≤ M) :
     (M : ℝ≥0)⁻¹ ≤
       Game.succProbability (oprfBadDummyGame F gen outBits (oprfGuessOnceTest F x) κ) := by
-  have hle : (M : ℝ≥0∞)⁻¹ ≤ oprfBadDummyGame F gen outBits (oprfGuessOnceTest F x) κ true := by
-    rw [oprfBadDummyGame_eq]
-    refine Probability.PMF.le_bind_apply_on_support (gen κ).eval fun d hd => ?_
-    rw [show (oprfGuessOnceTest F x).corrupted = ∅ from rfl,
-      show (oprfGuessOnceTest F x).aux = [] from rfl]
-    rw [oprfBadDummyGame_guessOnce_inner_eq F outBits κ d x]
-    exact ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hgen d hd))
   by_cases hM0 : M = 0
-  · subst hM0
-    simp
+  · simp [hM0]
   · refine ENNReal.le_toNNReal_of_coe_le ?_ (PMF.apply_ne_top _ _)
-    rwa [ENNReal.coe_inv (Nat.cast_ne_zero.mpr hM0), ENNReal.coe_natCast]
+    rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr hM0), ENNReal.coe_natCast, oprfBadDummyGame_eq]
+    exact Probability.PMF.le_bind_apply_on_support (gen κ).eval fun d hd =>
+      (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hgen d hd))).trans_eq
+        (oprfBadDummyGame_guessOnce_inner_eq F outBits κ d x).symm
 
 /-- **Exact `1 / M` equality at `qH2 = 1`:** whenever every group on `(gen κ).eval.support` has
 exact order `M`, `oprfGuessOnceTest` achieves `oprfBadDummyGame` success probability `(M : ℝ≥0)⁻¹`,
@@ -978,16 +860,14 @@ theorem succProbability_oprfBadDummyGame_guessOnce_eq (F : DecodablePrimeOrderGr
     Game.succProbability (oprfBadDummyGame F gen outBits (oprfGuessOnceTest F x) κ) =
       (M : ℝ≥0)⁻¹ := by
   have heq : oprfBadDummyGame F gen outBits (oprfGuessOnceTest F x) κ true = (M : ℝ≥0∞)⁻¹ := by
-    rw [oprfBadDummyGame_eq]
-    refine le_antisymm ?_ ?_
-    · refine Probability.PMF.bind_apply_le_on_support (gen κ).eval fun d hd => ?_
-      rw [show (oprfGuessOnceTest F x).corrupted = ∅ from rfl,
-        show (oprfGuessOnceTest F x).aux = [] from rfl,
-        oprfBadDummyGame_guessOnce_inner_eq F outBits κ d x, hgen d hd]
-    · refine Probability.PMF.le_bind_apply_on_support (gen κ).eval fun d hd => ?_
-      rw [show (oprfGuessOnceTest F x).corrupted = ∅ from rfl,
-        show (oprfGuessOnceTest F x).aux = [] from rfl,
-        oprfBadDummyGame_guessOnce_inner_eq F outBits κ d x, hgen d hd]
+    rw [oprfBadDummyGame_eq, show (oprfGuessOnceTest F x).corrupted = ∅ from rfl,
+      show (oprfGuessOnceTest F x).aux = [] from rfl]
+    exact le_antisymm
+      (Probability.PMF.bind_apply_le_on_support (gen κ).eval fun d hd =>
+        (oprfBadDummyGame_guessOnce_inner_eq F outBits κ d x).trans_le (by rw [hgen d hd]))
+      (Probability.PMF.le_bind_apply_on_support (gen κ).eval fun d hd =>
+        (by rw [hgen d hd] : (M : ℝ≥0∞)⁻¹ ≤ (F.order d : ℝ≥0∞)⁻¹).trans_eq
+          (oprfBadDummyGame_guessOnce_inner_eq F outBits κ d x).symm)
   rw [Game.succProbability, heq, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
 
 end Cslib.Crypto.Protocols.UC.OPRF

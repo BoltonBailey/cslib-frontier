@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman.OneMoreGapDH
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.HonestServerCommon
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -194,13 +197,6 @@ structure OMRedState : Type where
 
 /-! ### Explicit query-budget bounds on `oprfOMGapDHRed` -/
 
-private theorem isCostBounded_sample_bind {cost : OneMoreGapDHOp × List Bool → ℕ}
-    {α β : Type} {P : ProbComp α} {k : α → FunctionOracleComp OneMoreGapDHOp β} {n : ℕ}
-    (hk : ∀ a, OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) (k a) n) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) (ProbOracleComp.sample P >>= k) n := by
-  rw [← Nat.zero_add n]
-  exact (ProbOracleComp.isCostBounded_sample cost P).bind hk
-
 private theorem isCostBounded_ensureOMH1 {cost : OneMoreGapDHOp × List Bool → ℕ} {cCh : ℕ}
     (hCh : ∀ w, cost (.challenge, w) ≤ cCh) (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (x : List Bool) (nextIdx : ℕ) (h1 : List (List Bool × (ℕ × List Bool))) :
@@ -222,11 +218,13 @@ private theorem isCostBounded_oprfOMROStep {cost : OneMoreGapDHOp × List Bool �
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
       (oprfOMROStep F outBits inp roQ st) (cCh + cDDH) := by
   cases roQ with
-  | hashGroup d' x =>
-    dsimp only [oprfOMROStep]; split_ifs
+  | hashGroup _ x =>
+    dsimp only [oprfOMROStep]
+    split_ifs
     · exact ((isCostBounded_ensureOMH1 hCh F inp.groupParameters x st.nextIdx st.h1).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    · exact isCostBounded_sample_bind fun _ => OracleComp.IsCostBounded.pure _ (cCh + cDDH)
+    · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+        OracleComp.IsCostBounded.pure _ (cCh + cDDH)
   | hashOut x u =>
     dsimp only [oprfOMROStep]
     cases st.h2.lookup (x, u) with
@@ -237,7 +235,7 @@ private theorem isCostBounded_oprfOMROStep {cost : OneMoreGapDHOp × List Bool �
           ((OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) cost)
             (Sum.inr (OneMoreGapDHOp.ddh, encDDHOracleQuery ⟨p.1.2, u⟩))).mono (hDDH _))).bind
           fun _ => by
-            split_ifs <;> exact isCostBounded_sample_bind fun _ =>
+            split_ifs <;> exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
               OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
 private theorem isCostBounded_oprfOMStep {cost : OneMoreGapDHOp × List Bool → ℕ}
@@ -248,34 +246,52 @@ private theorem isCostBounded_oprfOMStep {cost : OneMoreGapDHOp × List Bool →
     (inp : OneMoreGapDHInput F.toPrimeOrderGroupFamily)
     (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F)) (st : OMRedState) :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) (oprfOMStep F outBits inp q st) B := by
-  unfold oprfOMStep; dsimp only
+  dsimp only [oprfOMStep]
   split_ifs
   · exact OracleComp.IsCostBounded.pure _ B
-  · rcases q with ⟨i, x⟩ | (_ | (nq | (⟨i, roQ⟩ | roQ)))
-    · dsimp only; split_ifs
-      · exact OracleComp.IsCostBounded.pure _ B
-      · cases x with
-        | serverEval msg =>
-          exact ((isCostBounded_ensureOMH1 hCh F inp.groupParameters msg st.nextIdx st.h1).bind
-            fun _ => isCostBounded_sample_bind fun _ =>
-              OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-        | _ => exact OracleComp.IsCostBounded.pure _ B
-    · exact OracleComp.IsCostBounded.pure _ B
-    · cases nq with
-      | deliverToServer a =>
-        dsimp only; split_ifs
-        · exact (((OracleComp.isCostBounded_map_iff _ _ _).mpr
-            ((OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) cost)
-              (Sum.inr (OneMoreGapDHOp.dhEval, a))).mono (hDH a))).bind fun _ =>
-            OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-        · exact OracleComp.IsCostBounded.pure _ B
-      | _ => exact OracleComp.IsCostBounded.pure _ B
-    · dsimp only; split_ifs
-      · exact ((isCostBounded_oprfOMROStep hCh hDDH F outBits inp roQ st).bind fun _ =>
+  · rcases q with ⟨_, x⟩ | (_ | (nq | (⟨_, roQ⟩ | roQ))) <;>
+      try exact OracleComp.IsCostBounded.pure _ B
+    · dsimp only
+      split_ifs <;> try exact OracleComp.IsCostBounded.pure _ B
+      cases x <;> try exact OracleComp.IsCostBounded.pure _ B
+      exact ((isCostBounded_ensureOMH1 hCh F inp.groupParameters _ st.nextIdx st.h1).bind
+        fun _ => ProbOracleComp.isCostBounded_sample_bind fun _ =>
           OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-      · exact OracleComp.IsCostBounded.pure _ B
-    · exact ((isCostBounded_oprfOMROStep hCh hDDH F outBits inp roQ st).bind fun _ =>
+    · cases nq <;> try exact OracleComp.IsCostBounded.pure _ B
+      dsimp only
+      split_ifs <;> try exact OracleComp.IsCostBounded.pure _ B
+      exact (((OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) cost)
+          (Sum.inr (OneMoreGapDHOp.dhEval, _))).mono (hDH _))).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+    all_goals
+      dsimp only
+      try split_ifs <;> try exact OracleComp.IsCostBounded.pure _ B
+      exact ((isCostBounded_oprfOMROStep hCh hDDH F outBits inp roQ st).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+
+private theorem isCostBounded_oprfOMGapDHRed {cost : OneMoreGapDHOp × List Bool → ℕ}
+    {cCh cDH cDDH B : ℕ} (hCh : ∀ w, cost (.challenge, w) ≤ cCh)
+    (hDH : ∀ w, cost (.dhEval, w) ≤ cDH) (hDDH : ∀ w, cost (.ddh, w) ≤ cDDH)
+    (hB1 : cCh + cDDH ≤ B) (hB2 : cDH ≤ B)
+    (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) {AdvQ AdvR : Type}
+    (A : ExecAdversary 2 OPRFInput (OPRFOutput F.Desc) (OPRFRealNetQ F) (OPRFRealNetR F) AdvQ AdvR)
+    (Z : Environment 2 OPRFInput (OPRFOutput F.Desc) AdvQ AdvR)
+    (draw : Computational.Sampler) (inp : OneMoreGapDHInput F.toPrimeOrderGroupFamily) {q : ℕ}
+    (hQ : ∀ z, OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) (fun _ : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F)
+        => B))
+      (absorbAdversary {1} A Z inp.secParam z) (B * q)) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
+      (oprfOMGapDHRed F outBits A Z draw inp) (B * q) := by
+  unfold oprfOMGapDHRed
+  refine ProbOracleComp.isCostBounded_sample_bind fun z => ?_
+  have hrun := ProbOracleComp.IsCostBounded.run_interpret
+    (cost := fun _ : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F) => B)
+    (cost' := cost) (fun req st => isCostBounded_oprfOMStep hCh hDH hDDH hB1 hB2 F outBits inp
+      req st) (hQ z) ({} : OMRedState)
+  rw [← Nat.add_zero (B * q)]
+  exact hrun.bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
 /-- Each UC query handled by `oprfOMGapDHRed` issues at most `2` `OneMoreGapDHOp` oracle calls
 (at most `1` `.challenge` + `1` `.ddh` on `H₂`, or `1` `.dhEval` on `deliverToServer`), so a
@@ -286,21 +302,11 @@ theorem isQueryBounded_oprfOMGapDHRed (F : DecodablePrimeOrderGroupFamily) (outB
     (Z : Environment 2 OPRFInput (OPRFOutput F.Desc) AdvQ AdvR)
     (draw : Computational.Sampler) (inp : OneMoreGapDHInput F.toPrimeOrderGroupFamily) (q : ℕ)
     (hQ : ∀ z, (absorbAdversary {1} A Z inp.secParam z).IsQueryBounded q) :
-    (oprfOMGapDHRed F outBits A Z draw inp).IsQueryBounded (2 * q) := by
-  unfold oprfOMGapDHRed
-  refine isCostBounded_sample_bind fun z => ?_
-  have h2q : OracleComp.IsCostBounded (Sum.elim (fun _ => 0)
-      (fun _ : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F) => 2))
-      (absorbAdversary {1} A Z inp.secParam z) (2 * q) :=
-    (((hQ z).add (hQ z)).of_le (fun req => by cases req <;> simp)).mono (by omega)
-  have hrun := ProbOracleComp.IsCostBounded.run_interpret
-    (cost := fun _ : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F) => 2)
-    (cost' := fun _ : OneMoreGapDHOp × List Bool => 1)
-    (fun req st => isCostBounded_oprfOMStep (cCh := 1) (cDH := 1) (cDDH := 1) (B := 2)
-      (fun _ => le_rfl) (fun _ => le_rfl) (fun _ => le_rfl) (by decide) (by decide)
-      F outBits inp req st) h2q ({} : OMRedState)
-  rw [← Nat.add_zero (2 * q)]
-  exact hrun.bind fun _ => OracleComp.IsCostBounded.pure _ 0
+    (oprfOMGapDHRed F outBits A Z draw inp).IsQueryBounded (2 * q) :=
+  isCostBounded_oprfOMGapDHRed (cCh := 1) (cDH := 1) (cDDH := 1) (B := 2)
+    (fun _ => le_rfl) (fun _ => le_rfl) (fun _ => le_rfl) (by decide) (by decide)
+    F outBits A Z draw inp fun z =>
+      (((hQ z).add (hQ z)).of_le (fun req => by cases req <;> simp)).mono (by omega)
 
 /-- Each UC query handled by `oprfOMGapDHRed` issues at most `1` `.dhEval` query, so a
 `q`-query-bounded absorbed execution makes at most `q` `.dhEval` calls in total. -/
@@ -312,17 +318,11 @@ theorem isCostBounded_omDHEval_oprfOMGapDHRed (F : DecodablePrimeOrderGroupFamil
     (hQ : ∀ z, (absorbAdversary {1} A Z inp.secParam z).IsQueryBounded q) :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) omDHEvalCost)
       (oprfOMGapDHRed F outBits A Z draw inp) q := by
-  unfold oprfOMGapDHRed
-  refine isCostBounded_sample_bind fun z => ?_
-  have hrun := ProbOracleComp.IsCostBounded.run_interpret
-    (cost := fun _ : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F) => 1)
-    (cost' := omDHEvalCost)
-    (fun req st => isCostBounded_oprfOMStep (cCh := 0) (cDH := 1) (cDDH := 0) (B := 1)
+  simpa only [one_mul] using
+    isCostBounded_oprfOMGapDHRed (cost := omDHEvalCost) (cCh := 0) (cDH := 1) (cDDH := 0) (B := 1)
       (fun _ => by simp [omDHEvalCost]) (fun _ => by simp [omDHEvalCost])
       (fun _ => by simp [omDHEvalCost]) (by decide) (by decide)
-      F outBits inp req st) (hQ z) ({} : OMRedState)
-  rw [← Nat.add_zero q]
-  exact hrun.bind fun _ => OracleComp.IsCostBounded.pure _ 0
+      F outBits A Z draw inp fun z => by simpa only [one_mul] using hQ z
 
 /-! ### Reply-fit invariant for `oprfOMStep` (arbitrary external oracle) -/
 
@@ -344,8 +344,8 @@ structure OMReplyInv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ
 /-- The empty `OMRedState` satisfies `OMReplyInv`. -/
 theorem omReplyInv_empty (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) (κ B : ℕ) :
     OMReplyInv F outBits κ B {} :=
-  ⟨fun _ h => by simp at h, fun _ _ _ h => by simp at h, fun _ _ _ h => by simp at h,
-   fun _ _ h => by simp at h, fun _ _ h => by simp at h⟩
+  ⟨nofun, (fun _ _ _ h => nomatch h), (fun _ _ _ h => nomatch h),
+    (fun _ _ h => nomatch h), (fun _ _ h => nomatch h)⟩
 
 private theorem mem_support_ensureOMH1_fits {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
     {B : ℕ} (hB : F.elemLenBound d ≤ B) {x : List Bool} {nextIdx : ℕ}
@@ -359,19 +359,16 @@ private theorem mem_support_ensureOMH1_fits {F : DecodablePrimeOrderGroupFamily}
     p.2.length ≤ B ∧ (∀ x' idx' w', (x', (idx', w')) ∈ h1' → w'.length ≤ B) := by
   simp only [ensureOMH1] at hm
   cases hlu : h1.lookup x with
-  | some p₀ =>
-    simp only [hlu, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-    rcases hm with ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+  | some _ =>
+    supp_cases hm [hlu, runWith_norm, Prod.mk.injEq] with ⟨⟨rfl, rfl, rfl⟩, rfl⟩
     exact ⟨hh1 x p.1 p.2 (mem_of_lookup_eq_some hlu), hh1⟩
   | none =>
-    simp only [hlu, queryOMChallenge, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.bind_map, Function.comp_def,
-      Prod.map, id_eq, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-    rcases hm with ⟨⟨w, ext1⟩, -, ⟨rfl, rfl, rfl⟩, rfl⟩
-    have hw : (List.take (F.elemLenBound d) w).length ≤ B :=
-      (List.length_take_le _ _).trans hB
+    supp_cases hm [hlu, queryOMChallenge, runWith_norm, pmf_norm, Prod.mk.injEq] with
+      ⟨⟨w, _⟩, -, ⟨rfl, rfl, rfl⟩, rfl⟩
+    have hw : (List.take (F.elemLenBound d) w).length ≤ B := (List.length_take_le _ _).trans hB
     exact ⟨hw, fun x' idx' w' hmem =>
-      (List.mem_cons.mp hmem).elim (by rintro ⟨⟩; exact hw) (hh1 x' idx' w')⟩
+      (List.mem_cons.mp hmem).elim (fun h => (Prod.mk.inj (Prod.mk.inj h).2).2 ▸ hw)
+        (hh1 x' idx' w')⟩
 
 private theorem omROStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits : ℕ → ℕ}
     {inp : OneMoreGapDHInput F.toPrimeOrderGroupFamily} {B : ℕ}
@@ -386,15 +383,16 @@ private theorem omROStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} 
         | .groupElem w => w.length ≤ B
         | .digest y => (encNat y).length ≤ outBits inp.secParam) := by
   cases roQ with
-  | hashGroup d' m =>
-    simp only [oprfOMROStep] at hx; split_ifs at hx
+  | hashGroup _ _ =>
+    simp only [oprfOMROStep] at hx
+    split_ifs at hx
     · supp_cases hx [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure] with
-        ⟨⟨⟨p, nextIdx', h1'⟩, ext1⟩, hm, rfl⟩
+        ⟨⟨⟨_, _, _⟩, _⟩, hm, rfl⟩
       obtain ⟨hw, hh1'⟩ := mem_support_ensureOMH1_fits hB hst.h1 oracle ext hm
-      exact ⟨⟨hst.resp, hh1', hst.h1Other, hst.h2, hst.table⟩, hw⟩
-    · supp_cases hx [runWith_norm, pmf_norm] with ⟨⟨w, ho'⟩, hm, rfl⟩
+      exact ⟨{ hst with h1 := hh1' }, hw⟩
+    · supp_cases hx [runWith_norm, pmf_norm] with ⟨⟨_, _⟩, hm, rfl⟩
       obtain ⟨hw, hho'⟩ := mem_support_stepH1OtherList_fits hst.h1Other hm
-      exact ⟨⟨hst.resp, hst.h1, hho', hst.h2, hst.table⟩, hw.trans hq⟩
+      exact ⟨{ hst with h1Other := hho' }, hw.trans hq⟩
   | hashOut m u =>
     simp only [oprfOMROStep] at hx
     cases hlu : st.h2.lookup (m, u) with
@@ -403,20 +401,19 @@ private theorem omROStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} 
       exact ⟨hst, hst.h2 (m, u) y (mem_of_lookup_eq_some hlu)⟩
     | none =>
       simp only [hlu, ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hx
-      rcases hx with ⟨⟨⟨p, nextIdx', h1'⟩, ext1⟩, hm, ⟨isDH, ext2⟩, -, hrest⟩
+      rcases hx with ⟨⟨⟨_, _, _⟩, _⟩, hm, ⟨_, _⟩, -, hrest⟩
       obtain ⟨_, hh1'⟩ := mem_support_ensureOMH1_fits hB hst.h1 oracle ext hm
+      have hcons {y : ℕ} (hy : (encNat y).length ≤ outBits inp.secParam) :
+          ∀ p' y', (p', y') ∈ (((m, u), y) :: st.h2) → (encNat y').length ≤ outBits inp.secParam :=
+        fun p' y' hm => (List.mem_cons.mp hm).elim (fun h => (Prod.mk.inj h).2 ▸ hy) (hst.h2 p' y')
       split_ifs at hrest
-      · supp_cases hrest [runWith_norm, pmf_norm] with ⟨⟨y, tab'⟩, htab, rfl⟩
+      · supp_cases hrest [runWith_norm, pmf_norm] with ⟨⟨_, _⟩, htab, rfl⟩
         obtain ⟨hy, htab'⟩ := mem_support_stepTableList_fits hst.table htab
-        exact ⟨⟨hst.resp, hh1', hst.h1Other,
-          fun p' y' hmem => (List.mem_cons.mp hmem).elim (by rintro ⟨⟩; exact hy) (hst.h2 p' y'),
-          htab'⟩, hy⟩
+        exact ⟨{ hst with h1 := hh1', h2 := hcons hy, table := htab' }, hy⟩
       all_goals
-        supp_cases hrest [runWith_norm, pmf_norm] with ⟨y, hy0, rfl⟩
+        supp_cases hrest [runWith_norm, pmf_norm] with ⟨_, hy0, rfl⟩
         have hy := mem_support_dyadicSample_length outBits inp.secParam hy0
-        exact ⟨⟨hst.resp, hh1', hst.h1Other,
-          fun p' y' hmem => (List.mem_cons.mp hmem).elim (by rintro ⟨⟩; exact hy) (hst.h2 p' y'),
-          hst.table⟩, hy⟩
+        exact ⟨{ hst with h1 := hh1', h2 := hcons hy }, hy⟩
 
 /-- Every step of `oprfOMStep` against an arbitrary external oracle preserves `OMReplyInv` and
 produces a reply satisfying `OPRFReplyFits`. -/
@@ -432,63 +429,57 @@ theorem omStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits :
       (oprfOMStep F outBits inp q st) ext).support) :
     OMReplyInv F outBits inp.secParam B st' ∧
       OPRFReplyFits F inp.groupParameters B (outBits inp.secParam) q rep := by
-  suffices ∀ {x : (OPRFExecSpec F q × OMRedState) × ExtState},
-      x ∈ (ProbOracleComp.runWith oracle (oprfOMStep F outBits inp q st) ext).support →
-      OMReplyInv F outBits inp.secParam B x.1.2 ∧
-        OPRFReplyFits F inp.groupParameters B (outBits inp.secParam) q x.1.1 from this hx
-  intro x hx
+  have htriv {r : OPRFExecSpec F q}
+      (h : ((rep, st'), ext') ∈ (ProbOracleComp.runWith oracle (pure (r, st)) ext).support)
+      (hr' : OPRFReplyFits F inp.groupParameters B (outBits inp.secParam) q r) :
+      OMReplyInv F outBits inp.secParam B st' ∧
+        OPRFReplyFits F inp.groupParameters B (outBits inp.secParam) q rep := by
+    supp_cases h [runWith_norm]
+    exact ⟨hst, hr'⟩
   simp only [oprfOMStep] at hx
   split_ifs at hx
-  · supp_cases hx [runWith_norm]
-    exact ⟨hst, oprfReplyFits_dummy F inp.groupParameters B (outBits inp.secParam) q⟩
-  · rcases q with ⟨i, qi⟩ | (_ | (nq | (⟨i, roQ⟩ | roQ)))
+  · exact htriv hx (oprfReplyFits_dummy F inp.groupParameters B (outBits inp.secParam) q)
+  · rcases q with ⟨_, qi⟩ | (_ | (nq | (⟨_, roQ⟩ | roQ)))
     · dsimp only at hx
       split_ifs at hx
-      · supp_cases hx [runWith_norm]
-        exact ⟨hst, trivial⟩
+      · exact htriv hx trivial
       · cases qi with
-        | serverEval msg =>
+        | serverEval _ =>
           supp_cases hx [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
             ProbOracleComp.runWith_pure, pmf_norm] with
-            ⟨⟨⟨p, nextIdx', h1'⟩, ext1⟩, hm, ⟨y, tab'⟩, htab, rfl⟩
+            ⟨⟨⟨_, _, _⟩, _⟩, hm, ⟨_, _⟩, htab, ⟨rfl, rfl⟩, rfl⟩
           obtain ⟨_, hh1'⟩ := mem_support_ensureOMH1_fits hB hst.h1 oracle ext hm
           obtain ⟨hy, htab'⟩ := mem_support_stepTableList_fits hst.table htab
-          exact ⟨⟨hst.resp, hh1', hst.h1Other, hst.h2, htab'⟩, hy⟩
+          exact ⟨{ hst with h1 := hh1', table := htab' }, hy⟩
         | _ =>
           supp_cases hx [runWith_norm]
           first | exact ⟨hst, rfl⟩ | exact ⟨{ hst with }, trivial⟩
-    · supp_cases hx [runWith_norm]
-      exact ⟨hst, trivial⟩
+    · exact htriv hx trivial
     · cases nq with
       | readResponse =>
-        supp_cases hx [runWith_norm]
-        exact ⟨hst, by cases hr : st.resp with | none => trivial | some w => exact hst.resp w hr⟩
-      | deliverToServer a =>
+        exact htriv hx
+          (by cases hr : st.resp with | none => trivial | some w => exact hst.resp w hr)
+      | deliverToServer _ =>
         dsimp only at hx
         split_ifs at hx
-        · supp_cases hx [queryOMDHEval, runWith_norm, pmf_norm] with ⟨⟨w, ext1⟩, -, rfl⟩
-          have hw : (List.take (F.elemLenBound inp.groupParameters) w).length ≤ B :=
-            (List.length_take_le _ _).trans hB
-          refine ⟨⟨fun _ heq => ?_, hst.h1, hst.h1Other, hst.h2, hst.table⟩, trivial⟩
-          cases heq
-          exact hw
-        · supp_cases hx [runWith_norm]
-          exact ⟨hst, trivial⟩
+        · supp_cases hx [queryOMDHEval, runWith_norm, pmf_norm] with ⟨⟨w, _⟩, -, ⟨rfl, rfl⟩, rfl⟩
+          have hw := (List.length_take_le (F.elemLenBound inp.groupParameters) w).trans hB
+          exact ⟨{ hst with resp := fun _ heq => Option.some.inj heq ▸ hw }, trivial⟩
+        · exact htriv hx trivial
       | _ =>
         supp_cases hx [runWith_norm]
         first | exact ⟨hst, rfl⟩ | exact ⟨hst, trivial⟩
     · dsimp only at hx
       split_ifs at hx
       · supp_cases hx [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure] with
-          ⟨⟨⟨v, st'⟩, ext1⟩, hro, rfl⟩
-        obtain ⟨hst', hv⟩ := omROStep_support_replyFits hB roQ st hst
+          ⟨⟨⟨v, _⟩, _⟩, hro, ⟨rfl, rfl⟩, rfl⟩
+        have ⟨hst', hv⟩ := omROStep_support_replyFits hB roQ st hst
           (by cases roQ <;> exact hq) oracle ext hro
         exact ⟨hst', by cases v <;> exact hv⟩
-      · supp_cases hx [runWith_norm]
-        exact ⟨hst, trivial⟩
+      · exact htriv hx trivial
     · supp_cases hx [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure] with
-        ⟨⟨⟨v, st'⟩, ext1⟩, hro, rfl⟩
-      obtain ⟨hst', hv⟩ := omROStep_support_replyFits hB roQ st hst
+        ⟨⟨⟨v, _⟩, _⟩, hro, ⟨rfl, rfl⟩, rfl⟩
+      have ⟨hst', hv⟩ := omROStep_support_replyFits hB roQ st hst
         (by cases roQ <;> exact hq) oracle ext hro
       exact ⟨hst', by cases v <;> exact hv⟩
 
@@ -501,16 +492,9 @@ private noncomputable def elemUnit (F : DecodablePrimeOrderGroupFamily) (d : F.D
 
 private theorem elemUnit_smul_gen (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (u : (ZMod (F.order d))ˣ) : elemUnit F d (u • F.generator d) = u := by
-  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   have hex : ∃ u' : (ZMod (F.order d))ˣ, u • F.generator d = u' • F.generator d := ⟨u, rfl⟩
   simp only [elemUnit, dite_eq_left hex]
-  have hspec := hex.choose_spec
-  simp only [Units.smul_def] at hspec
-  have hsub : ((u : ZMod (F.order d)) - (hex.choose : ZMod (F.order d))) • F.generator d = 0 := by
-    rw [sub_smul, hspec, sub_self]
-  have heq : (u : ZMod (F.order d)) = (hex.choose : ZMod (F.order d)) :=
-    sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right (F.generator_ne_zero d))
-  exact Units.ext heq.symm
+  exact Units.ext (F.smul_generator_injective d hex.choose_spec).symm
 
 private noncomputable def omStateProj (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (state : OMRedState × F.OneMoreGapDHState d) : UnifiedState F d × Bool :=
@@ -547,54 +531,23 @@ private structure OMInv (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (k : Z
 
 private theorem omInv_empty (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (k : ZMod (F.order d)) : OMInv F d k ({}, {}) :=
-  { nextIdx_eq := rfl
-    evalCount_eq := rfl
-    serverUsed_le := Nat.zero_le 0
-    challenges_unit := fun _ h => by simp at h
-    h1_valid := fun _ _ _ h => by simp at h
-    h1_keys_nodup := List.nodup_nil
-    h1_idxs_nodup := List.nodup_nil
-    used_eq := fun _ => ⟨rfl, Nat.zero_le 0⟩
-    solved_nodup := List.nodup_nil
-    solved_valid := fun _ h => by simp at h
-    won_accept := fun h => by simp at h }
+  ⟨rfl, rfl, Nat.zero_le 0, nofun, (fun _ _ _ h => nomatch h), List.nodup_nil, List.nodup_nil,
+    fun _ => ⟨rfl, Nat.zero_le 0⟩, List.nodup_nil, nofun, nofun⟩
 
 private theorem lookup_unique_of_idxs_nodup {h1 : List (List Bool × (ℕ × List Bool))}
     (hnodup : (h1.map fun e => e.2.1).Nodup) {x₁ x₂ : List Bool} {idx : ℕ} {w₁ w₂ : List Bool}
-    (h₁ : h1.lookup x₁ = some (idx, w₁)) (h₂ : h1.lookup x₂ = some (idx, w₂)) : x₁ = x₂ := by
-  have hmem : ∀ {l : List (List Bool × (ℕ × List Bool))}, (l.map fun e => e.2.1).Nodup →
-      ∀ {e₁ e₂}, e₁ ∈ l → e₂ ∈ l → e₁.2.1 = e₂.2.1 → e₁ = e₂ := by
-    intro l hl
-    induction l with
-    | nil => intro _ _ h; cases h
-    | cons hd tl ih =>
-      simp only [List.map_cons, List.nodup_cons, List.mem_map, List.mem_cons] at hl ⊢
-      rintro e₁ e₂ (rfl | h1) (rfl | h2) heq
-      · rfl
-      · exact absurd ⟨e₂, h2, heq.symm⟩ hl.1
-      · exact absurd ⟨e₁, h1, heq⟩ hl.1
-      · exact ih hl.2 h1 h2 heq
-  exact congrArg Prod.fst (hmem hnodup (mem_of_lookup_eq_some h₁) (mem_of_lookup_eq_some h₂) rfl)
+    (h₁ : h1.lookup x₁ = some (idx, w₁)) (h₂ : h1.lookup x₂ = some (idx, w₂)) : x₁ = x₂ :=
+  congrArg Prod.fst ((List.nodup_map_iff_inj_on (List.Nodup.of_map _ hnodup)).mp hnodup
+    _ (mem_of_lookup_eq_some h₁) _ (mem_of_lookup_eq_some h₂) rfl)
 
 private theorem lookup_isSome_cons_of_isSome {K V : Type} [BEq K] [LawfulBEq K]
     {l : List (K × V)} {k k' : K} {v : V} (h : (l.lookup k').isSome = true) :
     (((k, v) :: l).lookup k').isSome = true := by
   classical
   by_cases heq : k' = k
-  · subst heq; simp [List.lookup]
-  · simp [List.lookup, beq_false_of_ne heq, h]
-
-private theorem omInv_with_h1Other {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
-    {k : ZMod (F.order d)} {st : OMRedState} {om : F.OneMoreGapDHState d}
-    (hinv : OMInv F d k (st, om)) (ho : List ((List Bool × List Bool) × List Bool)) :
-    OMInv F d k ({ st with h1Other := ho }, om) :=
-  { hinv with }
-
-private theorem omInv_with_table {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
-    {k : ZMod (F.order d)} {st : OMRedState} {om : F.OneMoreGapDHState d}
-    (hinv : OMInv F d k (st, om)) (tab : List (List Bool × ℕ)) :
-    OMInv F d k ({ st with table := tab }, om) :=
-  { hinv with }
+  · subst heq
+    simp only [List.lookup, beq_self_eq_true, Option.isSome_some]
+  · simp only [List.lookup, beq_false_of_ne heq, h]
 
 private theorem omInv_after_ensureOMH1 {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
     {k : ZMod (F.order d)} {st : OMRedState} {om : F.OneMoreGapDHState d}
@@ -610,9 +563,8 @@ private theorem omInv_after_ensureOMH1 {F : DecodablePrimeOrderGroupFamily} {d :
         ∃ u : (ZMod (F.order d))ˣ, h = u • F.generator d := by
   simp only [ensureOMH1] at hm
   cases hlu : st.h1.lookup x with
-  | some p₀ =>
-    simp only [hlu, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-    rcases hm with ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+  | some _ =>
+    supp_cases hm [hlu, runWith_norm, Prod.mk.injEq] with ⟨⟨rfl, rfl, rfl⟩, rfl⟩
     obtain ⟨hlt, hget⟩ := hinv.h1_valid x p.1 p.2 (mem_of_lookup_eq_some hlu)
     have hch : om'.challenges[p.1]? = some om'.challenges[p.1] := List.getElem?_eq_getElem hlt
     rw [hch, Option.map_some, Option.some.injEq] at hget
@@ -623,65 +575,46 @@ private theorem omInv_after_ensureOMH1 {F : DecodablePrimeOrderGroupFamily} {d :
       ProbOracleComp.runWith_pure, PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff,
       PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
     rcases hm with ⟨u, -, ⟨rfl, rfl, rfl⟩, rfl⟩
-    have hnext := hinv.nextIdx_eq
-    dsimp only at hnext
-    have hlen : (om.challenges ++ [u • F.generator d]).length = st.nextIdx + 1 := by
-      simp [hnext]
+    have hnext : st.nextIdx = om.challenges.length := hinv.nextIdx_eq
     have hget_last : (om.challenges ++ [u • F.generator d])[st.nextIdx]? =
         some (u • F.generator d) := by
-      rw [hnext, List.getElem?_append_right le_rfl, Nat.sub_self]; rfl
-    have hget_old : ∀ {i : ℕ}, i < om.challenges.length →
-        (om.challenges ++ [u • F.generator d])[i]? = om.challenges[i]? :=
-      fun hi => List.getElem?_append_left hi
-    have hnotmem_key : x ∉ st.h1.map Prod.fst := by
-      intro hmem
-      rcases List.mem_map.mp hmem with ⟨⟨x', v'⟩, hm', rfl⟩
-      have hne := List.lookup_eq_none_iff.mp hlu (x', v') hm'
-      simp at hne
-    have hnotmem_idx : st.nextIdx ∉ st.h1.map (fun e => e.2.1) := by
-      intro hmem
+      simp only [hnext, List.getElem?_append_right le_rfl, Nat.sub_self, List.getElem?_cons_zero]
+    have hnotmem_key : x ∉ st.h1.map Prod.fst := fun hmem => by
+      rcases List.mem_map.mp hmem with ⟨e, hm', rfl⟩
+      simpa using List.lookup_eq_none_iff.mp hlu e hm'
+    have hnotmem_idx : st.nextIdx ∉ st.h1.map (fun e => e.2.1) := fun hmem => by
       rcases List.mem_map.mp hmem with ⟨⟨x', idx', w'⟩, hm', hidx⟩
-      have hlt := (hinv.h1_valid x' idx' w' hm').1
-      dsimp only at hlt hidx; omega
-    have hinv' : OMInv F d k
-        ({ st with
-            nextIdx := st.nextIdx + 1,
-            h1 := (x, (st.nextIdx, F.encode d (u • F.generator d))) :: st.h1 },
-         { om with challenges := om.challenges ++ [u • F.generator d] }) :=
-      { nextIdx_eq := hlen.symm
-        evalCount_eq := hinv.evalCount_eq
-        serverUsed_le := hinv.serverUsed_le
-        challenges_unit := fun h hm' => by
-          rcases List.mem_append.mp hm' with hm' | hm'
-          · exact hinv.challenges_unit h hm'
-          · simp only [List.mem_singleton] at hm'; exact ⟨u, hm'⟩
+      have := (hinv.h1_valid x' idx' w' hm').1
+      dsimp only at this hidx
+      omega
+    refine ⟨{ hinv with
+        nextIdx_eq := by simp [hnext]
+        challenges_unit := fun h hm' => (List.mem_append.mp hm').elim
+          (hinv.challenges_unit h) (fun h1 => ⟨u, List.mem_singleton.mp h1⟩)
         h1_valid := fun x' idx' w' hm' => by
           rcases List.mem_cons.mp hm' with hEq | hm'
-          · rcases Prod.mk.inj hEq with ⟨rfl, hEq2⟩
-            rcases Prod.mk.inj hEq2 with ⟨rfl, rfl⟩
+          · cases hEq
             exact ⟨by simp [hnext], by simp [hget_last]⟩
           · obtain ⟨hlt, hget⟩ := hinv.h1_valid x' idx' w' hm'
-            dsimp only at hlt
-            exact ⟨by simp; omega, by rw [hget_old hlt]; exact hget⟩
+            exact ⟨by simpa only [List.length_append, List.length_singleton] using
+                Nat.lt_succ_of_lt hlt,
+              by rwa [List.getElem?_append_left hlt]⟩
         h1_keys_nodup := List.nodup_cons.mpr ⟨hnotmem_key, hinv.h1_keys_nodup⟩
         h1_idxs_nodup := List.nodup_cons.mpr ⟨hnotmem_idx, hinv.h1_idxs_nodup⟩
-        used_eq := hinv.used_eq
-        solved_nodup := hinv.solved_nodup
         solved_valid := fun c hc => by
           obtain ⟨xc, wc, hc', hlu_c, hget_c, hdh_c, hh2_c⟩ := hinv.solved_valid c hc
           have hlt_c := (hinv.h1_valid xc c.challengeIndex wc (mem_of_lookup_eq_some hlu_c)).1
-          have hne_x : xc ≠ x := fun hEq => by subst hEq; simp [hlu] at hlu_c
-          refine ⟨xc, wc, hc', ?_, by rw [hget_old hlt_c]; exact hget_c, hdh_c, hh2_c⟩
-          simp [List.lookup, beq_false_of_ne hne_x, hlu_c]
+          have hne_x : xc ≠ x := fun hEq => by simp [hEq, hlu] at hlu_c
+          exact ⟨xc, wc, hc', by simp [List.lookup, beq_false_of_ne hne_x, hlu_c],
+            by rwa [List.getElem?_append_left hlt_c], hdh_c, hh2_c⟩
         won_accept := fun hwon => by
           have hacc := (F.oneMoreGapDHAccept_eq_true_iff d k om st.solved).mp (hinv.won_accept hwon)
           refine (F.oneMoreGapDHAccept_eq_true_iff d k _ st.solved).mpr
             ⟨hacc.1, hacc.2.1, fun c hc => ?_⟩
           obtain ⟨h, hget, hdh⟩ := hacc.2.2 c hc
-          have hlt : c.challengeIndex < om.challenges.length :=
-            (List.getElem?_eq_some_iff.mp hget).1
-          exact ⟨h, by rw [hget_old hlt]; exact hget, hdh⟩ }
-    refine ⟨hinv', by simp [List.lookup], u • F.generator d, hget_last, rfl, u, rfl⟩
+          exact ⟨h, by rwa [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hget).1],
+            hdh⟩ },
+      by simp [List.lookup], u • F.generator d, hget_last, rfl, u, rfl⟩
 
 private theorem runWith_ensureOMH1_eq (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (k : ZMod (F.order d)) (x : List Bool) (st : OMRedState) (om : F.OneMoreGapDHState d)
@@ -697,35 +630,31 @@ private theorem runWith_ensureOMH1_eq (F : DecodablePrimeOrderGroupFamily) (d : 
   | some p =>
     obtain ⟨hlt, _⟩ := hinv.h1_valid x p.1 p.2 (mem_of_lookup_eq_some hlu)
     have hget : om.challenges[p.1]? = some om.challenges[p.1] := List.getElem?_eq_getElem hlt
-    have hlu' : (st.h1.lookup x).bind (fun p => (om.challenges[p.1]?).map (elemUnit F d)) =
-        some (elemUnit F d om.challenges[p.1]) := by
-      simp [hlu, hget]
-    rw [RandomOracle.answer_of_some _ _ x _ hlu']
-    simp [ProbOracleComp.runWith_pure, hget]
+    rw [RandomOracle.answer_of_some _ _ x (elemUnit F d om.challenges[p.1])
+      (by simp only [hlu, Option.bind_some, hget, Option.map_some])]
+    simp only [ProbOracleComp.runWith_pure, PMF.pure_map, hget, Option.getD_some]
   | none =>
-    have hlu' :
-        (st.h1.lookup x).bind (fun p => (om.challenges[p.1]?).map (elemUnit F d)) = none := by
-      simp [hlu]
-    rw [RandomOracle.answer_of_none _ _ x hlu']
+    rw [RandomOracle.answer_of_none _ _ x (by simp only [hlu, Option.bind_none])]
     simp only [ProbOracleComp.runWith_bind, F.runWith_queryOMChallenge d k le_rfl,
-      ProbOracleComp.runWith_pure, PMF.map_bind, PMF.bind_map, PMF.pure_map, Function.comp_def]
-    congr 1
-    funext u
+      ProbOracleComp.runWith_pure, pmf_norm, Function.comp_def]
+    refine congrArg (PMF.bind _) (funext fun u => congrArg PMF.pure ?_)
+    have hnext : st.nextIdx = om.challenges.length := hinv.nextIdx_eq
     have hget_last : (om.challenges ++ [u • F.generator d])[st.nextIdx]? =
         some (u • F.generator d) := by
-      rw [hinv.nextIdx_eq, List.getElem?_append_right le_rfl, Nat.sub_self]; rfl
-    refine congrArg PMF.pure (Prod.ext ?_ ?_)
-    · dsimp only
-      rw [hget_last, Option.getD_some, elemUnit_smul_gen]
-    · funext x'
-      by_cases hx : x' = x
-      · subst hx; simp [List.lookup, hget_last, elemUnit_smul_gen]
-      · simp only [List.lookup, beq_false_of_ne hx, Function.update_of_ne hx]
-        cases hlu' : st.h1.lookup x' with
-        | none => rfl
-        | some q =>
-          have hlt := (hinv.h1_valid x' q.1 q.2 (mem_of_lookup_eq_some hlu')).1
-          simp [List.getElem?_append_left hlt]
+      simp only [hnext, List.getElem?_append_right le_rfl, Nat.sub_self, List.getElem?_cons_zero]
+    refine Prod.ext (by
+        dsimp only
+        rw [hget_last, Option.getD_some, elemUnit_smul_gen])
+      (funext fun x' => ?_)
+    rcases eq_or_ne x' x with rfl | hx
+    · simp only [List.lookup, beq_self_eq_true, Option.bind_some, hget_last, Option.map_some,
+        elemUnit_smul_gen, Function.update_self]
+    · simp only [List.lookup, beq_false_of_ne hx, Function.update_of_ne hx]
+      cases hlu' : st.h1.lookup x' with
+      | none => rfl
+      | some q =>
+        simp only [Option.bind_some,
+          List.getElem?_append_left (hinv.h1_valid x' q.1 q.2 (mem_of_lookup_eq_some hlu')).1]
 
 private theorem closeTo_stepH1Fn_ensureOMH1_bind (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (k : ZMod (F.order d)) (x : List Bool) (st : OMRedState) (om : F.OneMoreGapDHState d)
@@ -777,87 +706,71 @@ private theorem omROStep_inv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ
       (oprfOMROStep F outBits (F.oneMoreGapDHPublicInput κ d k) roQ st) om).support) :
     OMInv F d k (x.1.2, x.2) := by
   cases roQ with
-  | hashGroup d' m =>
+  | hashGroup _ m =>
     simp only [oprfOMROStep] at hx
     split_ifs at hx
     · supp_cases hx [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure] with
-        ⟨⟨⟨p, nextIdx', h1'⟩, om1⟩, hm, rfl⟩
+        ⟨⟨⟨_, _, _⟩, _⟩, hm, rfl⟩
       exact (omInv_after_ensureOMH1 hinv m hm).1
-    · supp_cases hx [runWith_norm, pmf_norm] with ⟨⟨w, ho'⟩, -, rfl⟩
-      exact omInv_with_h1Other hinv ho'
+    · supp_cases hx [runWith_norm, pmf_norm] with ⟨⟨_, _⟩, -, rfl⟩
+      exact { hinv with }
   | hashOut m u =>
     simp only [oprfOMROStep] at hx
     cases hlu : st.h2.lookup (m, u) with
-    | some y =>
+    | some _ =>
       supp_cases hx [hlu, runWith_norm]
       exact hinv
     | none =>
       simp only [hlu, ProbOracleComp.runWith_bind, F.runWith_queryOMDDH, PMF.pure_bind,
         PMF.mem_support_bind_iff] at hx
-      rcases hx with ⟨⟨⟨p, nextIdx', h1'⟩, om1⟩, hm, hrest⟩
-      obtain ⟨hinv1, hlu_m, h, hget_h, hp2, u0, hu0⟩ := omInv_after_ensureOMH1 hinv m hm
+      rcases hx with ⟨⟨⟨p, _, h1'⟩, om1⟩, hm, hrest⟩
+      obtain ⟨hinv1, hlu_m, h, hget_h, hp2, _, _⟩ := omInv_after_ensureOMH1 hinv m hm
+      have hvalid_old (y : ℕ) (c : OneMoreGapDHClaim) (hc : c ∈ st.solved) :
+          ∃ x w h, h1'.lookup x = some (c.challengeIndex, w) ∧
+            om1.challenges[c.challengeIndex]? = some h ∧ c.dhWord = F.encode d (k • h) ∧
+            ((((m, u), y) :: st.h2).lookup (x, c.dhWord)).isSome = true := by
+        obtain ⟨xc, wc, hc', hlu_c, hget_c, hdh_c, hh2_c⟩ := hinv1.solved_valid c hc
+        exact ⟨xc, wc, hc', hlu_c, hget_c, hdh_c, lookup_isSome_cons_of_isSome hh2_c⟩
       by_cases hcond : (F.ddhOraclePred d k p.2 u && F.isElem (d, u)) = true
       · have hu_eq : u = F.encode d (k • h) := by
           obtain ⟨U, hU1, hU2⟩ :=
             (F.ddhOraclePred_eq_true_iff d k p.2 u).mp ((Bool.and_eq_true _ _).mp hcond).1
-          rw [hp2] at hU1
-          rw [hU2, F.encode_injective d hU1.symm]
-        have hnot_solved : p.1 ∉ st.solved.map OneMoreGapDHClaim.challengeIndex := by
-          intro hmem
+          rw [hU2, ← F.encode_injective d (hp2.symm.trans hU1)]
+        have hnot_solved : p.1 ∉ st.solved.map OneMoreGapDHClaim.challengeIndex := fun hmem => by
           rcases List.mem_map.mp hmem with ⟨c, hc, hidx⟩
-          obtain ⟨xc, wc, hc', hlu_c, hget_c, hdh_c, hh2_c⟩ := hinv1.solved_valid c hc
+          obtain ⟨xc, _, hc', hlu_c, hget_c, hdh_c, hh2_c⟩ := hinv1.solved_valid c hc
           rw [hidx] at hlu_c hget_c
-          have hxe : xc = m := lookup_unique_of_idxs_nodup hinv1.h1_idxs_nodup hlu_c hlu_m
-          have hhe : hc' = h := Option.some.inj (hget_c.symm.trans hget_h)
-          subst hxe
-          subst hhe
-          rw [hdh_c, ← hu_eq, hlu] at hh2_c
-          simp at hh2_c
-        have hnodup' : ((⟨p.1, u⟩ :: st.solved).map OneMoreGapDHClaim.challengeIndex).Nodup :=
-          List.nodup_cons.mpr ⟨hnot_solved, hinv1.solved_nodup⟩
-        have hvalid' : ∀ y : ℕ, ∀ c ∈ (⟨p.1, u⟩ :: st.solved), ∃ x' w' h',
-            h1'.lookup x' = some (c.challengeIndex, w') ∧
-            om1.challenges[c.challengeIndex]? = some h' ∧
-            c.dhWord = F.encode d (k • h') ∧
-            ((((m, u), y) :: st.h2).lookup (x', c.dhWord)).isSome = true := by
-          intro y c hc
-          rcases List.mem_cons.mp hc with rfl | hc
-          · exact ⟨m, p.2, h, hlu_m, hget_h, hu_eq, by simp [List.lookup]⟩
-          · obtain ⟨xc, wc, hc', hlu_c, hget_c, hdh_c, hh2_c⟩ := hinv1.solved_valid c hc
-            exact ⟨xc, wc, hc', hlu_c, hget_c, hdh_c, lookup_isSome_cons_of_isSome hh2_c⟩
+          simp [lookup_unique_of_idxs_nodup hinv1.h1_idxs_nodup hlu_c hlu_m, hdh_c,
+            Option.some.inj (hget_c.symm.trans hget_h), ← hu_eq, hlu] at hh2_c
+        have hnodup' := List.nodup_cons.mpr ⟨hnot_solved, hinv1.solved_nodup⟩
+        have hvalid' (y : ℕ) (c : OneMoreGapDHClaim) (hc : c ∈ (⟨p.1, u⟩ :: st.solved)) :=
+          (List.mem_cons.mp hc).elim
+            (fun heq => heq ▸ ⟨m, p.2, h, hlu_m, hget_h, hu_eq, by simp [List.lookup]⟩)
+            (hvalid_old y c)
         simp only [hcond, ↓reduceIte] at hrest
         by_cases hlt : st.used < st.allowed
-        · supp_cases hrest [hlt, runWith_norm, pmf_norm] with ⟨⟨y, tab'⟩, -, rfl⟩
+        · supp_cases hrest [hlt, runWith_norm, pmf_norm] with ⟨⟨y, _⟩, -, rfl⟩
           exact { hinv1 with
-            used_eq := fun _ => ⟨by
-              have hused := (hinv1.used_eq hwon).1
-              dsimp only at hused ⊢
-              rw [List.length_cons, hused], hlt⟩
-            solved_nodup := hnodup'
-            solved_valid := hvalid' y
-            won_accept := fun h => by simp [hwon] at h }
+            used_eq := fun _ =>
+              ⟨by simpa only [List.length_cons] using congrArg Nat.succ (hinv1.used_eq hwon).1,
+                hlt⟩
+            solved_nodup := hnodup', solved_valid := hvalid' y
+            won_accept := fun h => absurd (hwon ▸ h) Bool.false_ne_true }
         · supp_cases hrest [hlt, runWith_norm, pmf_norm] with ⟨y, -, rfl⟩
-          have hacc : F.oneMoreGapDHAccept d k om1 (⟨p.1, u⟩ :: st.solved) = true := by
-            refine (F.oneMoreGapDHAccept_eq_true_iff d k om1 _).mpr ⟨hnodup', ?_, fun c hc => ?_⟩
-            · have hused := (hinv1.used_eq hwon).1
-              have hsu := hinv1.serverUsed_le
-              have hev := hinv1.evalCount_eq
-              dsimp only at hused hsu hev
-              simp only [List.length_cons]
-              omega
-            · obtain ⟨_, _, h', _, hget', hdh', _⟩ := hvalid' y c hc
-              exact ⟨h', hget', hdh'⟩
           exact { hinv1 with
-            used_eq := fun h => by simp at h
-            solved_nodup := hnodup'
-            solved_valid := hvalid' y
-            won_accept := fun _ => hacc }
+            used_eq := fun h => absurd h Bool.false_ne_true.symm
+            solved_nodup := hnodup', solved_valid := hvalid' y
+            won_accept := fun _ => (F.oneMoreGapDHAccept_eq_true_iff d k om1 _).mpr ⟨hnodup', by
+              have h1 := (hinv1.used_eq hwon).1
+              have h2 := hinv1.serverUsed_le
+              have h3 := hinv1.evalCount_eq
+              simp only [List.length_cons] at h1 h2 h3 ⊢
+              omega, fun c hc =>
+                let ⟨_, _, h', _, hget', hdh', _⟩ := hvalid' y c hc
+                ⟨h', hget', hdh'⟩⟩ }
       · simp only [hcond, Bool.false_eq_true, ↓reduceIte] at hrest
         supp_cases hrest [runWith_norm, pmf_norm] with ⟨y, -, rfl⟩
-        exact { hinv1 with
-          solved_valid := fun c hc => by
-            obtain ⟨xc, wc, hc', hlu_c, hget_c, hdh_c, hh2_c⟩ := hinv1.solved_valid c hc
-            exact ⟨xc, wc, hc', hlu_c, hget_c, hdh_c, lookup_isSome_cons_of_isSome hh2_c⟩ }
+        exact { hinv1 with solved_valid := hvalid_old y }
 
 private theorem omStepEval_inv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) (k : ZMod (F.order d))
@@ -867,68 +780,57 @@ private theorem omStepEval_inv (F : DecodablePrimeOrderGroupFamily) (outBits : �
     (hx : x ∈ (omStepEval F outBits κ d k q state).support) :
     OMInv F d k x.2 := by
   rcases state with ⟨st, om⟩
-  simp only [omStepEval, PMF.mem_support_map_iff] at hx
-  rcases hx with ⟨⟨⟨r, st'⟩, om'⟩, hrun, rfl⟩
-  dsimp only
-  simp only [oprfOMStep] at hrun
+  supp_cases hx [omStepEval] with ⟨⟨⟨r, st'⟩, om'⟩, hrun, rfl⟩
+  have hpure {r₀ : OPRFExecSpec F q} {st₀ : OMRedState}
+      (h : ((r, st'), om') ∈ (ProbOracleComp.runWith (F.oneMoreGapDHOracle d k)
+        (pure (r₀, st₀)) om).support) (h' : OMInv F d k (st₀, om)) : OMInv F d k (st', om') := by
+    supp_cases h [runWith_norm]
+    exact h'
+  dsimp only [oprfOMStep] at hrun
   by_cases hwon : st.won = true
-  · supp_cases hrun [hwon, runWith_norm]
-    exact hinv
+  · exact hpure (by simpa only [hwon, ↓reduceIte] using hrun) hinv
   · have hwf : st.won = false := Bool.eq_false_iff.mpr hwon
     simp only [hwf, Bool.false_eq_true, ↓reduceIte] at hrun
-    rcases q with ⟨i, qi⟩ | (_ | (nq | (⟨i, roQ⟩ | roQ)))
+    rcases q with ⟨_, qi⟩ | (_ | (nq | (⟨_, roQ⟩ | roQ)))
     · dsimp only at hrun
       split_ifs at hrun
-      · supp_cases hrun [runWith_norm]
-        exact hinv
+      · exact hpure hrun hinv
       · cases qi with
         | allow =>
-          supp_cases hrun [runWith_norm]
-          exact { hinv with
+          exact hpure hrun { hinv with
             serverUsed_le := Nat.le_succ_of_le hinv.serverUsed_le
             used_eq := fun _ => ⟨(hinv.used_eq hwf).1, Nat.le_succ_of_le (hinv.used_eq hwf).2⟩
-            won_accept := fun hw => by simp at hw }
+            won_accept := fun hw => absurd (hwf ▸ hw) Bool.false_ne_true }
         | serverEval msg =>
           supp_cases hrun [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
             ProbOracleComp.runWith_pure, pmf_norm, Prod.mk.injEq] with
-            ⟨⟨⟨p, nextIdx', h1'⟩, om1⟩, hm, ⟨y, tab'⟩, -, ⟨rfl, rfl⟩, rfl⟩
-          exact { omInv_with_table (omInv_after_ensureOMH1 hinv msg hm).1 tab' with
+            ⟨⟨⟨_, _, _⟩, _⟩, hm, ⟨_, _⟩, -, ⟨rfl, rfl⟩, rfl⟩
+          exact { (omInv_after_ensureOMH1 hinv msg hm).1 with
             used_eq := fun _ => (omInv_after_ensureOMH1 hinv msg hm).1.used_eq hwf
-            won_accept := fun hw => by simp at hw }
-        | _ =>
-          supp_cases hrun [runWith_norm]
-          exact hinv
-    · supp_cases hrun [runWith_norm]
-      exact hinv
+            won_accept := fun hw => absurd (hwf ▸ hw) Bool.false_ne_true }
+        | _ => exact hpure hrun hinv
+    · exact hpure hrun hinv
     · cases nq with
       | deliverToServer a =>
         by_cases hall : (decide (st.serverUsed < st.allowed) && F.isElem (d, a)) = true
-        · have hlt : st.serverUsed < st.allowed :=
-            of_decide_eq_true ((Bool.and_eq_true _ _).mp hall).1
-          have ha : F.isElem (d, a) = true := ((Bool.and_eq_true _ _).mp hall).2
+        · have ⟨hlt, ha⟩ := (Bool.and_eq_true _ _).mp hall
           supp_cases hrun [hall, ProbOracleComp.runWith_bind,
             F.runWith_queryOMDHEval_of_isElem d k le_rfl ha, ProbOracleComp.runWith_pure, pmf_norm]
-          have hev := hinv.evalCount_eq
-          dsimp only at hev
           exact { hinv with
-            evalCount_eq := by simp [hev]
-            serverUsed_le := hlt
+            evalCount_eq := by simpa only [Nat.add_right_cancel_iff] using hinv.evalCount_eq
+            serverUsed_le := of_decide_eq_true hlt
             used_eq := fun _ => hinv.used_eq hwf
-            won_accept := fun hw => by simp at hw }
-        · supp_cases hrun [hall, Bool.false_eq_true, ↓reduceIte, runWith_norm]
-          exact hinv
-      | _ =>
-        supp_cases hrun [runWith_norm]
-        exact hinv
+            won_accept := fun hw => absurd (hwf ▸ hw) Bool.false_ne_true }
+        · exact hpure (by simpa only [hall, Bool.false_eq_true, ↓reduceIte] using hrun) hinv
+      | _ => exact hpure hrun hinv
     · dsimp only at hrun
       split_ifs at hrun
       · supp_cases hrun [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, Prod.mk.injEq]
-          with ⟨⟨⟨v, st1⟩, om1⟩, hro, ⟨rfl, rfl⟩, rfl⟩
+          with ⟨⟨⟨_, _⟩, _⟩, hro, ⟨rfl, rfl⟩, rfl⟩
         exact omROStep_inv F outBits κ d k roQ st om hinv hwf hro
-      · supp_cases hrun [runWith_norm]
-        exact hinv
+      · exact hpure hrun hinv
     · supp_cases hrun [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, Prod.mk.injEq]
-        with ⟨⟨⟨v, st1⟩, om1⟩, hro, ⟨rfl, rfl⟩, rfl⟩
+        with ⟨⟨⟨_, _⟩, _⟩, hro, ⟨rfl, rfl⟩, rfl⟩
       exact omROStep_inv F outBits κ d k roQ st om hinv hwf hro
 
 private theorem omStepEval_close_ro (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
@@ -952,17 +854,12 @@ private theorem omStepEval_close_ro (F : DecodablePrimeOrderGroupFamily) (outBit
       exact (CloseTo.refl _).mono zero_le
     · simp only [hdd, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
         ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, pmf_norm]
-      let post : List Bool × (OPRFROQuery F → Option (List Bool)) →
-          OPRFROValue × (UnifiedState F d × Bool) := fun (w, ho') =>
-        (.groupElem w, ({ (omStateProj F d (st, om)).1 with h1Other := ho' }, false))
-      have hR : ((stepH1OtherList F κ d' x st.h1Other).eval.bind fun p =>
-            PMF.pure (OPRFROValue.groupElem p.1,
-              omStateProj F d ({ st with h1Other := p.2 }, om))) =
-          ((stepH1OtherList F κ d' x st.h1Other).eval.map (Prod.map id (lookupH1Other F))).map
-            post := by
-        rw [PMF.map_comp, ← PMF.bind_pure_comp]
-        simp only [Function.comp_def, Prod.map, id_eq, post, omStateProj, hwon]
-      rw [hR]; exact (closeTo_stepH1OtherList F κ d' x st.h1Other).map post
+      have hcl := (closeTo_stepH1OtherList F κ d' x st.h1Other).map
+        (fun (w, ho') =>
+          (OPRFROValue.groupElem w, ({ (omStateProj F d (st, om)).1 with h1Other := ho' }, false)))
+      rw [PMF.map_comp] at hcl
+      simpa only [← PMF.bind_pure_comp, Function.comp_def, Prod.map, id_eq,
+        omStateProj, hwon] using hcl
   | hashOut x u =>
     have h0 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
     have h1 : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by decide
@@ -986,24 +883,21 @@ private theorem omStepEval_close_ro (F : DecodablePrimeOrderGroupFamily) (outBit
            hu ▸ F.isElem_encode d _⟩⟩
         rw [hU2, F.encode_injective d hU1.symm, Units.smul_def, smul_smul]
       rw [hddh]
-      by_cases hddh' : (u == F.encode d ((k * (u0 : ZMod (F.order d))) • F.generator d)) = true
-      · simp only [hddh', ↓reduceIte]
+      by_cases hmatch : (u == F.encode d ((k * (u0 : ZMod (F.order d))) • F.generator d)) = true
+      · simp only [hmatch, ↓reduceIte]
         by_cases hlt : st.used < st.allowed
         · simp only [hlt, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
             ProbOracleComp.runWith_pure, pmf_norm]
-          rw [← eval_stepTableList_map outBits κ x st.table, PMF.map_comp, ← PMF.bind_pure_comp]
-          simp only [Function.comp_def, Prod.map, id_eq, hwon, lookup_cons_eq_update]
-          exact (CloseTo.refl _).mono zero_le
-        · simp only [hlt, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-            ProbOracleComp.runWith_pure, pmf_norm]
-          rw [← PMF.bind_pure_comp]
-          simp only [Function.comp_def, lookup_cons_eq_update]
-          exact (CloseTo.refl _).mono zero_le
-      · simp only [hddh', Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, pmf_norm]
-        rw [← PMF.bind_pure_comp]
-        simp only [Function.comp_def, hwon, lookup_cons_eq_update]
-        exact (CloseTo.refl _).mono zero_le
+          rw [← eval_stepTableList_map outBits κ x st.table, PMF.map_comp]
+          simpa only [← PMF.bind_pure_comp, Function.comp_def, Prod.map, id_eq, hwon,
+            lookup_cons_eq_update] using (CloseTo.refl _).mono zero_le
+        · simpa only [hlt, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+            ProbOracleComp.runWith_pure, pmf_norm, ← PMF.bind_pure_comp, Function.comp_def,
+            lookup_cons_eq_update] using (CloseTo.refl _).mono zero_le
+      · simpa only [hmatch, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
+          ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, pmf_norm,
+          ← PMF.bind_pure_comp, Function.comp_def, hwon, lookup_cons_eq_update] using
+          (CloseTo.refl _).mono zero_le
 
 private theorem omStepEval_close_ro_wrap (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) (k : ZMod (F.order d)) (roQ : OPRFROQuery F)
@@ -1015,15 +909,7 @@ private theorem omStepEval_close_ro_wrap (F : DecodablePrimeOrderGroupFamily) (o
           (oprfOMROStep F outBits (F.oneMoreGapDHPublicInput κ d k) roQ st) om).bind
         fun a => PMF.pure (wrap a.1.1, omStateProj F d (a.1.2, a.2)))
       ((1 / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
-  have hR : ((ProbOracleComp.runWith (F.oneMoreGapDHOracle d k)
-        (oprfOMROStep F outBits (F.oneMoreGapDHPublicInput κ d k) roQ st) om).bind
-      fun a => PMF.pure (wrap a.1.1, omStateProj F d (a.1.2, a.2))) =
-    (ProbOracleComp.runWith (F.oneMoreGapDHOracle d k)
-      (oprfOMROStep F outBits (F.oneMoreGapDHPublicInput κ d k) roQ st) om).map
-      fun a => (wrap a.1.1, omStateProj F d (a.1.2, a.2)) :=
-    PMF.bind_pure_comp _ _
-  rw [hR]
-  simpa only [PMF.map_comp, Function.comp_def] using
+  simpa only [← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using
     (omStepEval_close_ro F outBits κ d k roQ st om hinv hwon).map fun x => (wrap x.1, x.2)
 
 private theorem omStepEval_close (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
@@ -1039,59 +925,56 @@ private theorem omStepEval_close (F : DecodablePrimeOrderGroupFamily) (outBits :
   have hwon : st.won = false := hbad
   have h0 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
   have h1 : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by decide
-  have hwith : OracleComp.withBadFlag (unifiedStep F outBits κ {1} d k false) q
-      (omStateProj F d (st, om)) =
-      unifiedStep F outBits κ {1} d k false q (omStateProj F d (st, om)).1 := by
-    simp only [OracleComp.withBadFlag, hbad, Bool.false_or]
-    have hid : Prod.map (id : OPRFExecSpec F q → OPRFExecSpec F q)
-        (Prod.map (id : UnifiedState F d → UnifiedState F d) fun x : Bool => x) = id := by
-      funext ⟨_, _, _⟩; rfl
-    rw [hid, PMF.map_id]
-  rw [hwith]
-  simp only [omStepEval, oprfOMStep, hwon, Bool.false_eq_true, ↓reduceIte, PMF.map_comp]
+  have hpure {r : OPRFExecSpec F q} {st' : OMRedState} {om' : F.OneMoreGapDHState d}
+      {s₁ : UnifiedState F d × Bool} (h : s₁ = omStateProj F d (st', om')) :
+      CloseTo (PMF.pure (r, s₁))
+        (((ProbOracleComp.runWith (F.oneMoreGapDHOracle d k) (pure (r, st')) om').map
+          fun ((r', st''), om'') => (r', (st'', om''))).map (Prod.map id (omStateProj F d)))
+        ((1 / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
+    simpa only [h, ProbOracleComp.runWith_pure, pmf_norm, Prod.map, id_eq] using
+      (CloseTo.refl _).mono zero_le
+  have hst0 : ((omStateProj F d (st, om)).1, false) = omStateProj F d (st, om) :=
+    Prod.ext rfl hbad.symm
+  rw [← hst0, OracleComp.withBadFlag_false]
+  simp only [omStepEval, oprfOMStep, hwon, Bool.false_eq_true, ↓reduceIte]
   rcases q with ⟨i, qi⟩ | (_ | (nq | (⟨i, roQ⟩ | roQ)))
   · simp only [unifiedStep]
     by_cases hi : i = 1
     · subst hi
-      simp only [h1, ↓reduceIte, ProbOracleComp.runWith_pure, pmf_norm, Prod.map, id_eq,
-        omStateProj, hwon]
-      exact (CloseTo.refl _).mono zero_le
+      simp only [h1, ↓reduceIte]
+      exact hpure hst0
     · have hi0 : i = 0 := by omega
       subst hi0
-      simp only [h0, ↓reduceIte, show ((0 : Fin 2) = 1) ↔ False from by decide]
+      simp only [h0, hi, ↓reduceIte]
       cases qi with
-      | serverEval msg =>
+      | params | eval _ | poll => exact hpure hst0
+      | allow => exact hpure (by simp only [omStateProj, hwon])
+      | serverEval _ =>
         simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
           ProbOracleComp.runWith_pure, pmf_norm]
-        refine closeTo_stepH1Fn_ensureOMH1_bind F d k msg st om hinv
+        refine closeTo_stepH1Fn_ensureOMH1_bind F d k _ st om hinv
           fun _ _ _ _ _ _ _ _ _ _ => ?_
         dsimp only [omStateProj]
-        rw [← eval_stepTableList_map outBits κ msg st.table, PMF.map_comp, ← PMF.bind_pure_comp]
-        simp only [Function.comp_def, Prod.map, id_eq]
-        exact (CloseTo.refl _).mono zero_le
-      | _ =>
-        simp only [ProbOracleComp.runWith_pure, pmf_norm, Prod.map, id_eq, omStateProj, hwon]
-        exact (CloseTo.refl _).mono zero_le
-  · simp only [unifiedStep, ProbOracleComp.runWith_pure, pmf_norm, Prod.map, id_eq, omStateProj,
-      hwon]
-    exact (CloseTo.refl _).mono zero_le
+        rw [← eval_stepTableList_map outBits κ _ st.table, PMF.map_comp]
+        simpa only [← PMF.bind_pure_comp, pmf_norm, Function.comp_def, Prod.map,
+          id_eq, omStateProj, hwon] using (CloseTo.refl _).mono zero_le
+  · exact hpure hst0
   · cases nq with
-    | readParams | readBlinded | readResponse | deliverToClient _ =>
-      simp only [unifiedStep, omStateProj, Option.map_none, ProbOracleComp.runWith_pure, pmf_norm,
-        Prod.map, id_eq, hwon]
-      exact (CloseTo.refl _).mono zero_le
+    | readParams | readResponse => exact hpure hst0
+    | readBlinded | deliverToClient _ =>
+      simp only [unifiedStep, omStateProj, Option.map_none]
+      exact hpure (by simp only [omStateProj, hwon])
     | deliverToServer a =>
       simp only [unifiedStep, omStateProj, allowDeliverToServer, h0, h1, not_false_eq_true,
         decide_true, Bool.true_and, Bool.and_true, ↓reduceIte]
       by_cases hall : (decide (st.serverUsed < st.allowed) && F.isElem (d, a)) = true
-      · have ha : F.isElem (d, a) = true := ((Bool.and_eq_true _ _).mp hall).2
+      · have ha := ((Bool.and_eq_true _ _).mp hall).2
         simp only [hall, ↓reduceIte, ProbOracleComp.runWith_bind,
           F.runWith_queryOMDHEval_of_isElem d k le_rfl ha, ProbOracleComp.runWith_pure, pmf_norm,
           Prod.map, id_eq, omStateProj]
         exact (CloseTo.refl _).mono zero_le
-      · simp only [hall, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, pmf_norm,
-          Prod.map, id_eq, omStateProj, hwon]
-        exact (CloseTo.refl _).mono zero_le
+      · simp only [hall, Bool.false_eq_true, ↓reduceIte]
+        exact hpure (by simp only [omStateProj, hwon])
   · by_cases hi : i = 1
     · subst hi
       simp only [unifiedStep, h1, ↓reduceIte, ProbOracleComp.runWith_bind,
@@ -1100,21 +983,20 @@ private theorem omStepEval_close (F : DecodablePrimeOrderGroupFamily) (outBits :
         (fun v => .inr (.inr (.inl (some v))))
     · have hi0 : i = 0 := by omega
       subst hi0
-      simp only [unifiedStep, h0, show ((0 : Fin 2) = 1) ↔ False from by decide, ↓reduceIte,
-        ProbOracleComp.runWith_pure, pmf_norm, Prod.map, id_eq, omStateProj, hwon]
-      exact (CloseTo.refl _).mono zero_le
-  · simp only [unifiedStep, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, pmf_norm,
-      Prod.map, id_eq]
+      simp only [unifiedStep, h0, hi, ↓reduceIte]
+      exact hpure hst0
+  · simp only [unifiedStep, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
+      pmf_norm, Prod.map, id_eq]
     exact omStepEval_close_ro_wrap F outBits κ d k roQ st om hinv hwon
       (fun v => .inr (.inr (.inr v)))
 
 private theorem omStateProj_empty (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
     omStateProj F d ({}, {}) = ({}, false) := by
-  refine Prod.ext (UnifiedState.ext rfl rfl rfl rfl rfl rfl ?_ ?_ ?_ ?_) rfl
-  · rfl
-  · funext q'; cases q' <;> rfl
-  · rfl
-  · funext ⟨o, x⟩; cases o <;> simp [omStateProj, lookupTab]
+  refine Prod.ext (UnifiedState.ext rfl rfl rfl rfl rfl rfl rfl ?_ rfl ?_) rfl
+  · funext q'
+    cases q' <;> rfl
+  · funext ⟨o, _⟩
+    cases o <;> rfl
 
 private theorem bad_corruptClient_le_om_from_step_bound (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) {AdvQ AdvR : Type}
@@ -1134,37 +1016,15 @@ private theorem bad_corruptClient_le_om_from_step_bound (F : DecodablePrimeOrder
             ⟨κ, d, F.encode d (k • F.generator d)⟩) {}).map fun (claims, omSt) =>
           F.oneMoreGapDHAccept d k omSt claims) true +
         (q : ℝ≥0∞) * ((1 / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
-  have hred_eq :
-      ((ProbOracleComp.runWith (F.oneMoreGapDHOracle d k)
-        (oprfOMGapDHRed F outBits A Z (fun _ => pure z)
-          ⟨κ, d, F.encode d (k • F.generator d)⟩) {}).map fun (claims, omSt) =>
-        F.oneMoreGapDHAccept d k omSt claims) true =
-      ((ProbOracleComp.runWith (omStepEval F outBits κ d k)
-        (absorbAdversary {1} A Z κ z) ({}, {})).map fun x =>
-          F.oneMoreGapDHAccept d k x.2.2 x.2.1.solved) true := by
-    simp only [oprfOMGapDHRed, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      ProbOracleComp.runWith_pure, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
-      ProbOracleComp.runWith_run_interpret, PMF.map_bind, PMF.bind_map, Function.comp_def]
-    rfl
-  have hwin_le :
-      ((ProbOracleComp.runWith (omStepEval F outBits κ d k)
-        (absorbAdversary {1} A Z κ z) ({}, {})).map fun x => x.2.1.won) true ≤
-      ((ProbOracleComp.runWith (omStepEval F outBits κ d k)
-        (absorbAdversary {1} A Z κ z) ({}, {})).map fun x =>
-          F.oneMoreGapDHAccept d k x.2.2 x.2.1.solved) true := by
-    have hinvAll := ProbOracleComp.runWith_invariant (omStepEval F outBits κ d k)
-      (OMInv F d k)
-      (fun r state hinv res state' hy => omStepEval_inv F outBits κ d k r state hinv hy)
-      (absorbAdversary {1} A Z κ z) ({}, {}) (omInv_empty F d k)
-    simp only [PMF.map_apply]
-    refine tsum_le_tsum fun x => ?_
-    by_cases hx : x ∈ (ProbOracleComp.runWith (omStepEval F outBits κ d k)
-        (absorbAdversary {1} A Z κ z) ({}, {})).support
-    · cases hwon : x.2.1.won with
-      | false => simp
-      | true => have hacc := (hinvAll x.1 x.2 hx).won_accept hwon; simp [hacc]
-    · rw [PMF.mem_support_iff, not_not] at hx; simp [hx]
-  rw [hred_eq]
+  simp only [oprfOMGapDHRed, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+    ProbOracleComp.runWith_pure, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
+    ProbOracleComp.runWith_run_interpret, PMF.map_bind, PMF.bind_map, Function.comp_def]
+  have hwin_le := Probability.PMF.map_true_mono
+    (ProbOracleComp.runWith (omStepEval F outBits κ d k) (absorbAdversary {1} A Z κ z) ({}, {}))
+    (E := fun x => x.2.1.won) (F := fun x => F.oneMoreGapDHAccept d k x.2.2 x.2.1.solved)
+    fun x hx hw => (ProbOracleComp.runWith_invariant (omStepEval F outBits κ d k) (OMInv F d k)
+      (fun r st h _ _ hy => omStepEval_inv F outBits κ d k r st h hy)
+      _ ({}, {}) (omInv_empty F d k) x.1 x.2 hx).won_accept hw
   exact hstep.trans (add_le_add hwin_le le_rfl)
 
 private theorem succProbability_oprfBadGame_corruptClient_le_om_of_pointwise
@@ -1185,28 +1045,19 @@ private theorem succProbability_oprfBadGame_corruptClient_le_om_of_pointwise
       F.oneMoreGapDHAdvantage (fun n => (gen n).eval)
         (oprfOMGapDHRed F outBits A Z (fun _ => pure z)) κ +
         (q : ℝ≥0) / 2 ^ κ := by
-  let δ : ℝ≥0∞ := (((q : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞)
-  have hslack : (q : ℝ≥0∞) * ((1 / 2 ^ κ : ℝ≥0) : ℝ≥0∞) = δ := by
-    rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul]; congr 1; ring
-  have henn : oprfBadGame F gen outBits A ⟨{1}, Z, z⟩ κ true ≤
-      F.oneMoreGapDHGame (fun n => (gen n).eval)
-        (oprfOMGapDHRed F outBits A Z (fun _ => pure z)) κ true + δ := by
-    simp only [oprfBadGame, DecodablePrimeOrderGroupFamily.oneMoreGapDHGame,
-      DecodablePrimeOrderGroupFamily.oneMoreGapDHExperiment]
-    rw [PMF.bind_apply, PMF.bind_apply, tsum_pmf_mul_add]
-    refine tsum_le_tsum fun d => ?_
-    by_cases hd : d ∈ (gen κ).eval.support
-    · refine mul_le_mul_of_nonneg_left ?_ zero_le
-      rw [PMF.bind_apply, PMF.bind_apply, tsum_pmf_mul_add]
-      refine tsum_le_tsum fun k => mul_le_mul_of_nonneg_left (hslack ▸ hpt d hd k) zero_le
-    · rw [PMF.mem_support_iff, not_not] at hd; simp [hd]
-  have hne : F.oneMoreGapDHGame (fun n => (gen n).eval)
-      (oprfOMGapDHRed F outBits A Z (fun _ => pure z)) κ true + δ ≠ ⊤ :=
-    ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, ENNReal.coe_ne_top⟩
-  simpa only [DecodablePrimeOrderGroupFamily.oneMoreGapDHAdvantage, Game.succProbability, δ,
-    ENNReal.toNNReal_coe] using
-    (ENNReal.toNNReal_mono hne henn).trans_eq
-      (ENNReal.toNNReal_add (PMF.apply_ne_top _ _) ENNReal.coe_ne_top)
+  have hslack : (q : ℝ≥0∞) * ((1 / 2 ^ κ : ℝ≥0) : ℝ≥0∞) =
+      (((q : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
+    rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul]
+    exact congrArg ENNReal.ofNNReal (by ring)
+  rw [DecodablePrimeOrderGroupFamily.oneMoreGapDHAdvantage]
+  refine ENNReal.coe_le_coe.mp ?_
+  simp only [Game.succProbability, ENNReal.coe_add,
+    ENNReal.coe_toNNReal (PMF.apply_ne_top _ true), oprfBadGame,
+    DecodablePrimeOrderGroupFamily.oneMoreGapDHGame,
+    DecodablePrimeOrderGroupFamily.oneMoreGapDHExperiment]
+  refine Probability.PMF.bind_apply_le_add_const_on_support (gen κ).eval true fun d hd =>
+    Probability.PMF.bind_apply_le_add_const_on_support
+      (PMF.uniformOfFintype (ZMod (F.order d))) true fun k _ => hslack ▸ hpt d hd k
 
 /-- Tight concrete `C = {1}` One-More Gap-DH bound on `oprfBadGame`. -/
 theorem succProbability_oprfBadGame_corruptClient_le_oneMoreGapDH
