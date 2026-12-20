@@ -132,17 +132,16 @@ private theorem rank_two_sublattice_pure_step
   set Q₂ := quotientLattice K₂ L₂
   have : DiscreteTopology K₂ := DiscreteTopology.of_subset inferInstance inf_le_left
   have : DiscreteTopology Q₂ := discreteTopology_quotientLattice inf_le_left
-  have hspanK₂ : Submodule.span ℝ (K₂ : Set E₂) = ℝ ∙ u₀ := le_antisymm
-    (Submodule.span_le.mpr fun _ hx => hx.2) (Submodule.span_le.mpr (Set.singleton_subset_iff.mpr
-      (Submodule.subset_span ⟨hu₀_mem, Submodule.mem_span_singleton_self u₀⟩)))
+  have hspanK₂ : Submodule.span ℝ (K₂ : Set E₂) = ℝ ∙ u₀ :=
+    span_inf_span_singleton_eq ⟨1, one_ne_zero, by simpa using hu₀_mem⟩
   have hR₂_mem : R₂ ∈ tensorLattice L₁ Q₂ := by
     have hmap := map_tensorLattice_eq (LinearMap.id : E₁ →ₗ[ℝ] E₁) P₂perp L₁ L₂
     have hP₂ : L₂.map (P₂perp.restrictScalars ℤ) = Q₂ := by
       change L₂.map (P₂perp.restrictScalars ℤ) = L₂.map
         (((Submodule.span ℝ (K₂ : Set E₂))ᗮ.starProjection : E₂ →ₗ[ℝ] E₂).restrictScalars ℤ)
       rw [hspanK₂]
-    rw [show (LinearMap.id.restrictScalars ℤ : E₁ →ₗ[ℤ] E₁) = LinearMap.id from rfl,
-      Submodule.map_id, hP₂] at hmap
+    rw [show L₁.map ((LinearMap.id : E₁ →ₗ[ℝ] E₁).restrictScalars ℤ) = L₁ from L₁.map_id,
+      hP₂] at hmap
     exact hmap ▸ Submodule.mem_map_of_mem hw₂
   set D₁ := LinearMap.BilinForm.dualSubmodule (innerₗ E₁) L₁
   set I_R := D₁.map ((tensorEval R₂).restrictScalars ℤ)
@@ -164,12 +163,16 @@ private theorem rank_two_sublattice_pure_step
   have hc1 : 0 ≤ c₁ := minNormalizedDet_nonneg L₁
   have hc2 : 0 ≤ c₂ := minNormalizedDet_nonneg L₂
   have hstep_R : c₁ ^ s * latticeDet I_R ≤ ‖R₂‖ ^ s :=
-    (minNormalizedDet_pow_mul_latticeDet_eval_le L₁ Q₂ hR₂_mem hR₂0).trans (pow_le_pow_left₀
-      (div_nonneg (norm_nonneg _) (Real.sqrt_nonneg _))
-      (div_le_self (norm_nonneg _) (Real.one_le_sqrt.mpr (by exact_mod_cast hs_pos))) s)
-  have hM₂_pow : c₂ ^ (1 + s) ≤ ‖u₀‖ * latticeDet I_R :=
-    (hM₂_rk ▸ pow_finrank_le_latticeDet hM₂_ne hc2 (minNormalizedDet_le_normalizedDet hM₂_le hM₂_ne)
-      |>.trans_eq hdetM₂).trans (mul_le_mul_of_nonneg_right hdetK₂ (latticeDet_nonneg _))
+    (minNormalizedDet_pow_mul_latticeDet_eval_le L₁ Q₂ hR₂_mem hR₂0).trans <| by
+      have : ‖R₂‖ / √(s : ℝ) ≤ ‖R₂‖ :=
+        div_le_self (norm_nonneg _) (Real.one_le_sqrt.mpr (by exact_mod_cast hs_pos))
+      gcongr
+  have hM₂_pow : c₂ ^ (1 + s) ≤ ‖u₀‖ * latticeDet I_R := by
+    have h1 : c₂ ^ (1 + s) ≤ latticeDet K₂ * latticeDet I_R :=
+      (hM₂_rk ▸ pow_finrank_le_latticeDet hM₂_ne hc2
+        (minNormalizedDet_le_normalizedDet hM₂_le hM₂_ne)).trans_eq hdetM₂
+    have := latticeDet_nonneg I_R
+    exact h1.trans (by gcongr)
   have hv_ge : c₁ ≤ ‖v₀‖ := (minNormalizedDet_le_minimum fun h => hv₀0
     ((Submodule.mem_bot ℤ).mp (h ▸ hv₀_mem))).trans (minimum_le_norm hv₀_mem hv₀0)
   have hu_ge : c₂ ≤ ‖u₀‖ := (minNormalizedDet_le_minimum fun h => hu₀0
@@ -229,16 +232,14 @@ private theorem pure_tensor_projection_ne_zero_or_comm {v₀ : E₁} {u₀ : E�
       simp only [LinearMap.lTensor_tmul, ContinuousLinearMap.coe_coe, ← hr, smul_tmul]⟩
   obtain ⟨z₂, hz₂⟩ := htmul
   have hw₂_eq : w₂ = z₂ ⊗ₜ[ℝ] u₀ := by
-    have hsum : (((ℝ ∙ u₀).starProjection : E₂ →ₗ[ℝ] E₂) +
-        ((ℝ ∙ u₀)ᗮ.starProjection : E₂ →ₗ[ℝ] E₂)) = LinearMap.id :=
+    have hsum : ((ℝ ∙ u₀).starProjection : E₂ →ₗ[ℝ] E₂) +
+        ((ℝ ∙ u₀)ᗮ.starProjection : E₂ →ₗ[ℝ] E₂) = LinearMap.id :=
       LinearMap.ext fun y => Submodule.starProjection_add_starProjection_orthogonal y
     have hadd : LinearMap.lTensor E₁ ((ℝ ∙ u₀).starProjection : E₂ →ₗ[ℝ] E₂) w₂ +
         LinearMap.lTensor E₁ ((ℝ ∙ u₀)ᗮ.starProjection : E₂ →ₗ[ℝ] E₂) w₂ = w₂ := by
       rw [← LinearMap.add_apply, ← LinearMap.lTensor_add, hsum, LinearMap.lTensor_id,
         LinearMap.id_apply]
-    rw [show LinearMap.lTensor E₁ ((ℝ ∙ u₀)ᗮ.starProjection : E₂ →ₗ[ℝ] E₂) w₂ = 0 from hR₂0,
-      add_zero] at hadd
-    exact hadd.symm.trans hz₂
+    rwa [hR₂0, add_zero, hz₂, eq_comm] at hadd
   let P₁perp : E₁ →ₗ[ℝ] E₁ := (ℝ ∙ v₀)ᗮ.starProjection
   have hR₁_eq : LinearMap.lTensor E₂ P₁perp
       ((TensorProduct.commIsometry ℝ E₁ E₂).toLinearIsometry w₂) = u₀ ⊗ₜ[ℝ] (P₁perp z₂) := by
@@ -315,18 +316,20 @@ private theorem normalizedDet_ge_of_finrank_eq_two_isZLattice
           (mul_nonneg (norm_nonneg u₀) (norm_nonneg v₀)))
       rw [hgram, mul_comm ‖u₀‖, ← norm_tmul (𝕜 := ℝ), ← hw₁_eq, ← hdetU] at h1; linarith
   · have hbd := norm_ge_sqrt_mul_minNormalizedDet_of_mem_tensorLattice L₁ L₂ hw₁_mem hw₁0
+    have := minNormalizedDet_nonneg L₁
+    have := minNormalizedDet_nonneg L₂
     have hsq1 : (evalRank w₁ : ℝ) * (minNormalizedDet L₁ ^ 2 * minNormalizedDet L₂ ^ 2) ≤
         minimum U ^ 2 := by
-      have hs := (sq_le_sq₀ (mul_nonneg (mul_nonneg (Real.sqrt_nonneg _)
-        (minNormalizedDet_nonneg L₁)) (minNormalizedDet_nonneg L₂)) (norm_nonneg w₁)).mpr hbd
-      rw [hb0, mul_pow, mul_pow, Real.sq_sqrt (Nat.cast_nonneg _), mul_assoc] at hs; exact hs
+      have hs : (√(evalRank w₁ : ℝ) * minNormalizedDet L₁ * minNormalizedDet L₂) ^ 2 ≤ ‖w₁‖ ^ 2 :=
+        by gcongr
+      rwa [hb0, mul_pow, mul_pow, Real.sq_sqrt (Nat.cast_nonneg _), mul_assoc] at hs
     have hmin_le := minimum_le_sqrt_mul_normalizedDet (U := U)
       (fun h => by rw [h, finrank_bot] at hU_rk; omega)
+    have := minimum_nonneg U
     have hsq2 : minimum U ^ 2 ≤ 2 * latticeDet U := by
-      have hsq := (sq_le_sq₀ (minimum_nonneg U) (mul_nonneg (Real.sqrt_nonneg _)
-        (normalizedDet_nonneg U))).mpr hmin_le
+      have hsq : minimum U ^ 2 ≤ (√(finrank ℤ U : ℝ) * normalizedDet U) ^ 2 := by gcongr
       rwa [mul_pow, Real.sq_sqrt (Nat.cast_nonneg _), hU_rk, ← hndU_sq] at hsq
-    have h2 : (2 : ℝ) ≤ evalRank w₁ := by simpa using (Nat.cast_le (α := ℝ)).mpr hr2
+    have h2 : (2 : ℝ) ≤ evalRank w₁ := Nat.ofNat_le_cast.mpr hr2
     nlinarith [sq_nonneg (minNormalizedDet L₁ * minNormalizedDet L₂)]
 
 /-- General rank-2 tensor sublattice bound (intermediate step after [deShalitParzanchevski2012],
@@ -367,58 +370,6 @@ variable {E₁ E₂ : Type*}
   [NormedAddCommGroup E₁] [InnerProductSpace ℝ E₁] [FiniteDimensional ℝ E₁]
   [NormedAddCommGroup E₂] [InnerProductSpace ℝ E₂] [FiniteDimensional ℝ E₂]
 
-private theorem tensorLattice_rTensor_proj_eq
-    (K₁ R₁ : Submodule ℤ E₁) (R₂ : Submodule ℤ E₂)
-    {v₁ : E₁} (hK₁ : K₁ = Submodule.span ℤ {v₁}) :
-    let W := Submodule.span ℝ (tensorLattice K₁ R₂ : Set (E₁ ⊗[ℝ] E₂))
-    let P₁perp : E₁ →ₗ[ℝ] E₁ := (ℝ ∙ v₁)ᗮ.starProjection
-    ∀ w ∈ tensorLattice R₁ R₂, Wᗮ.starProjection w = LinearMap.rTensor E₂ P₁perp w := by
-  intro W P₁perp w hw
-  let P₁ : E₁ →ₗ[ℝ] E₁ := (ℝ ∙ v₁).starProjection
-  let π := LinearMap.rTensor E₂ P₁
-  let πperp := LinearMap.rTensor E₂ P₁perp
-  have hπ_mem : π w ∈ W := by
-    induction hw using Submodule.span_induction with
-    | mem _ hxy =>
-        obtain ⟨x, _, y, hy, rfl⟩ := hxy
-        obtain ⟨r, hr⟩ :=
-          Submodule.mem_span_singleton.mp (Submodule.starProjection_apply_mem (ℝ ∙ v₁) x)
-        rw [LinearMap.rTensor_tmul, show P₁ x = r • v₁ from hr.symm, ← smul_tmul']
-        exact W.smul_mem r (Submodule.subset_span
-          (tmul_mem_tensorLattice (hK₁ ▸ Submodule.mem_span_singleton_self v₁) hy))
-    | zero => simp
-    | add _ _ _ _ ha hb => simpa only [map_add] using W.add_mem ha hb
-    | smul c _ _ ha =>
-        rw [map_zsmul, ← Int.cast_smul_eq_zsmul ℝ]
-        exact W.smul_mem (c : ℝ) ha
-  have hπ_orth : πperp w ∈ Wᗮ := by
-    let kerMap := LinearMap.ker ((innerₗ (E₁ ⊗[ℝ] E₂)).flip (πperp w))
-    have hlat : tensorLattice K₁ R₂ ≤ kerMap.restrictScalars ℤ := by
-      refine Submodule.span_le.mpr ?_
-      rintro _ ⟨a, ha, b, _, rfl⟩
-      change ⟪a ⊗ₜ[ℝ] b, πperp w⟫_ℝ = 0
-      refine TensorProduct.inductionOn w (fun x y => ?_) (fun p q hp hq => by
-        rw [map_add, inner_add_right, hp, hq, add_zero])
-      obtain ⟨c, rfl⟩ := Submodule.mem_span_singleton.mp (hK₁ ▸ ha)
-      have hc_mem : (c : ℝ) • v₁ ∈ ℝ ∙ v₁ :=
-        Submodule.smul_mem _ _ (Submodule.mem_span_singleton_self v₁)
-      have h0 : ⟪c • v₁, P₁perp x⟫_ℝ = 0 := by
-        rw [← Int.cast_smul_eq_zsmul ℝ]
-        exact (Submodule.starProjection_apply_mem (ℝ ∙ v₁)ᗮ x) _ hc_mem
-      rw [LinearMap.rTensor_tmul, TensorProduct.inner_tmul, h0, zero_mul]
-    exact (Submodule.mem_orthogonal W (πperp w)).mpr fun u hu => Submodule.span_induction
-      (fun z hz => hlat hz) (by simp) (fun _ _ _ _ ha hb => kerMap.add_mem ha hb)
-      (fun r _ _ ha => kerMap.smul_mem r ha) hu
-  have hsum : P₁ + P₁perp = LinearMap.id :=
-    LinearMap.ext fun x => Submodule.starProjection_add_starProjection_orthogonal x
-  have hsplit : π w + πperp w = w := by
-    rw [← LinearMap.add_apply, ← LinearMap.rTensor_add, hsum, LinearMap.rTensor_id,
-      LinearMap.id_apply]
-  have hkill : Wᗮ.starProjection (π w) = 0 :=
-    Submodule.starProjection_orthogonal_apply_eq_zero hπ_mem
-  nth_rw 1 [← hsplit]
-  rw [map_add, hkill, zero_add, Submodule.starProjection_eq_self_iff.mpr hπ_orth]
-
 omit [FiniteDimensional ℝ E₁] [FiniteDimensional ℝ E₂] in
 /-- Any element of `tensorLattice R₁ R₂` expands as `v₁ ⊗ₜ y₁ + v₂ ⊗ₜ y₂` when `R₁` is
 generated by `{v₁, v₂}`. -/
@@ -440,78 +391,6 @@ theorem mem_tensorLattice_pair_span {R₁ : Submodule ℤ E₁} {R₂ : Submodul
       R₂.smul_mem k ha₂, by rw [hA]; simp_rw [smul_add, ← Int.cast_smul_eq_zsmul ℝ, tmul_smul]⟩)
     hw
 
-private theorem tensorLattice_rTensor_isSaturated
-    (R₁ : Submodule ℤ E₁) (R₂ : Submodule ℤ E₂)
-    (b : Basis (Fin 2) ℤ R₁)
-    (hK₁_eq : R₁ ⊓ (ℝ ∙ (b 0 : E₁)).restrictScalars ℤ = Submodule.span ℤ {(b 0 : E₁)}) :
-    let K₁ := R₁ ⊓ (ℝ ∙ (b 0 : E₁)).restrictScalars ℤ
-    let Q₁ := quotientLattice K₁ R₁
-    IsSaturated (tensorLattice K₁ R₂) (tensorLattice R₁ R₂) ∧
-      quotientLattice (tensorLattice K₁ R₂) (tensorLattice R₁ R₂) = tensorLattice Q₁ R₂ := by
-  intro K₁ Q₁
-  let v₁ : E₁ := b 0
-  let v₂ : E₁ := b 1
-  let P₁perp : E₁ →ₗ[ℝ] E₁ := (ℝ ∙ v₁)ᗮ.starProjection
-  let πperp := LinearMap.rTensor E₂ P₁perp
-  let W := Submodule.span ℝ (tensorLattice K₁ R₂ : Set (E₁ ⊗[ℝ] E₂))
-  have hproj_eq := tensorLattice_rTensor_proj_eq K₁ R₁ R₂ hK₁_eq
-  have hspanK₁ : Submodule.span ℝ (K₁ : Set E₁) = ℝ ∙ v₁ :=
-    (congrArg (fun x : Submodule ℤ E₁ => Submodule.span ℝ (x : Set E₁)) hK₁_eq).trans
-      (Submodule.span_span_of_tower ℤ ℝ _)
-  have hQ₁_eq : Q₁ = R₁.map (P₁perp.restrictScalars ℤ) := by
-    change R₁.map (((Submodule.span ℝ (K₁ : Set E₁))ᗮ.starProjection :
-      E₁ →ₗ[ℝ] E₁).restrictScalars ℤ) = _
-    rw [hspanK₁]
-  have hPv₁ : P₁perp v₁ = 0 :=
-    Submodule.starProjection_orthogonal_apply_eq_zero (Submodule.mem_span_singleton_self v₁)
-  have hPv₂0 : P₁perp v₂ ≠ 0 := by
-    intro h0
-    have hv₂_span : v₂ ∈ ℝ ∙ v₁ := by
-      rw [← Submodule.orthogonal_orthogonal (ℝ ∙ v₁),
-        ← Submodule.starProjection_apply_eq_zero_iff]
-      exact h0
-    have hv₂_mem : v₂ ∈ K₁ := ⟨(b 1).property, hv₂_span⟩
-    obtain ⟨c, hc⟩ := Submodule.mem_span_singleton.mp (hK₁_eq.le hv₂_mem)
-    have hcz : (-1 : ℤ) = 0 := Fintype.linearIndependent_iff.mp b.linearIndependent ![c, -1]
-      (by
-        rw [Fin.sum_univ_two]
-        change c • b 0 + (-1 : ℤ) • b 1 = 0
-        rw [neg_one_zsmul, ← sub_eq_add_neg, sub_eq_zero]
-        exact Subtype.ext hc) 1
-    norm_num at hcz
-  have hR₁_split : ∀ x ∈ R₁, ∃ c₁ c₂ : ℤ, x = c₁ • v₁ + c₂ • v₂ := fun x hx =>
-    ⟨b.repr ⟨x, hx⟩ 0, b.repr ⟨x, hx⟩ 1, by
-      have hsum := congrArg R₁.subtype (b.sum_repr ⟨x, hx⟩).symm
-      rw [Fin.sum_univ_two, map_add, map_zsmul, map_zsmul] at hsum
-      exact hsum⟩
-  refine ⟨⟨Submodule.span_le.mpr
-    (by rintro _ ⟨_, hx, _, hy, rfl⟩; exact tmul_mem_tensorLattice hx.1 hy),
-    fun w hw hwW => ?_⟩, ?_⟩
-  · obtain ⟨y₁, hy₁, y₂, hy₂, hw_eq⟩ := mem_tensorLattice_pair_span hR₁_split hw
-    have hP0 : πperp w = 0 :=
-      hproj_eq w hw ▸ Submodule.starProjection_orthogonal_apply_eq_zero hwW
-    have hP_eq : πperp w = (P₁perp v₂) ⊗ₜ[ℝ] y₂ := by
-      rw [hw_eq, map_add, LinearMap.rTensor_tmul, LinearMap.rTensor_tmul, hPv₁, zero_tmul,
-        zero_add]
-    have hy₂0 : y₂ = 0 := norm_eq_zero.mp ((mul_eq_zero.mp (by
-      rw [← TensorProduct.norm_tmul (𝕜 := ℝ), ← hP_eq, hP0, norm_zero])).resolve_left
-      (norm_ne_zero_iff.mpr hPv₂0))
-    rw [hw_eq, hy₂0, tmul_zero, add_zero]
-    exact tmul_mem_tensorLattice
-      ((hK₁_eq.symm.le (Submodule.mem_span_singleton_self v₁)) : v₁ ∈ K₁) hy₁
-  · have hrT : (tensorLattice R₁ R₂).map
-        ((TensorProduct.map P₁perp LinearMap.id).restrictScalars ℤ) = tensorLattice Q₁ R₂ := by
-      rw [map_tensorLattice_eq, ← hQ₁_eq]
-      congr 1; ext y; simp
-    have hmap_proj :
-        (tensorLattice R₁ R₂).map (Wᗮ.starProjection.toLinearMap.restrictScalars ℤ) =
-        (tensorLattice R₁ R₂).map ((TensorProduct.map P₁perp LinearMap.id).restrictScalars ℤ) := by
-      ext z
-      simp only [Submodule.mem_map, LinearMap.coe_restrictScalars, ContinuousLinearMap.coe_coe]
-      exact ⟨fun ⟨w, hw, hwz⟩ => ⟨w, hw, hwz ▸ (hproj_eq w hw).symm⟩,
-        fun ⟨w, hw, hwz⟩ => ⟨w, hw, hwz ▸ hproj_eq w hw⟩⟩
-    exact hmap_proj.trans hrT
-
 private theorem minNormalizedDet_tensorLattice_rank_two_step
     (L₁ : Submodule ℤ E₁) (L₂ : Submodule ℤ E₂)
     [DiscreteTopology L₁] [DiscreteTopology L₂]
@@ -521,10 +400,7 @@ private theorem minNormalizedDet_tensorLattice_rank_two_step
     c ≤ minNormalizedDet (tensorLattice L₁ L₂) := by
   have hL₁0 : L₁ ≠ ⊥ := fun h => by rw [h, finrank_bot] at hL₁; omega
   have : DiscreteTopology (tensorLattice L₁ L₂) := discreteTopology_tensorLattice L₁ L₂
-  obtain ⟨b, hb0, _, _⟩ := exists_reduced_basis_of_finrank_eq_two hL₁
-  let v₁ : E₁ := b 0
-  have hv₁_mem : v₁ ∈ L₁ := (b 0).property
-  have hv₁0 : v₁ ≠ 0 := fun h => b.ne_zero 0 (Subtype.ext h)
+  obtain ⟨v₁, hv₁_mem, hv₁0, hb0⟩ := exists_norm_eq_minimum hL₁0
   set K₁ := L₁ ⊓ (ℝ ∙ v₁).restrictScalars ℤ
   set Q₁ := quotientLattice K₁ L₁
   have hK₁_sat : IsSaturated K₁ L₁ := isSaturated_inf L₁ (ℝ ∙ v₁)
@@ -546,107 +422,99 @@ private theorem minNormalizedDet_tensorLattice_rank_two_step
       minNormalizedDet_eq_latticeDet_of_finrank_eq_one hK₁_rk,
       ← latticeDet_eq_mul_of_isSaturated hK₁_sat, ← hL₁,
       normalizedDet_pow_finrank (by omega : 0 < finrank ℤ L₁)]
-  obtain ⟨hΛ_sat, hQ_eq⟩ := tensorLattice_rTensor_isSaturated L₁ L₂ b hK₁_eq
-  refine le_minNormalizedDet_of_isSaturated_quotient (tensorLattice_ne_bot hL₁0 hL₂) hΛ_sat ?_ ?_
-  · intro _; rwa [minNormalizedDet_tensorLattice_rank_one_left K₁ L₂ hK₁_rk, hmndK₁, hb0]
-  · intro _; rwa [hQ_eq, minNormalizedDet_tensorLattice_rank_one_left Q₁ L₂ hQ₁_rk, hmndQ₁]
+  let cIso := (TensorProduct.commIsometry ℝ E₁ E₂).toLinearIsometry
+  rw [← minNormalizedDet_map_isometry cIso (tensorLattice L₁ L₂), map_tensorLattice_commIsometry]
+  refine le_minNormalizedDet_tensorLattice_of_isSaturated_right L₂ hL₂ hL₁0 hK₁_sat
+    (fun _ => ?_) (fun _ => ?_)
+  · rwa [minNormalizedDet_tensorLattice_rank_one_right L₂ K₁ hK₁_rk, hmndK₁, hb0, mul_comm]
+  · rwa [minNormalizedDet_tensorLattice_rank_one_right L₂ Q₁ hQ₁_rk, hmndQ₁, mul_comm]
 
 /-- Intermediate step (after [GaudronRemond2013], supporting [Bost2001], [Andre2011], tracked
 under `#16720`; not the full unconditional tensor-product semistability theorem): exact rank-2
-factor tensor-product equality `nd_min(L₁ ⊗ L₂) = nd_min L₁ * nd_min L₂` when `rk L₁ = 2`,
-`L₂ ≠ ⊥`, and `λ₁(L₁) ≤ nd L₁`. -/
+factor tensor-product equality `nd_min(L₁ ⊗ L₂) = nd_min L₁ * nd_min L₂` when `rk L₁ = 2` and
+`λ₁(L₁) ≤ nd L₁`. -/
 theorem minNormalizedDet_tensorLattice_rank_two_of_minimum_le
     (L₁ : Submodule ℤ E₁) (L₂ : Submodule ℤ E₂)
     [DiscreteTopology L₁] [DiscreteTopology L₂]
-    (hL₁ : finrank ℤ L₁ = 2) (hL₂ : L₂ ≠ ⊥) (hle : minimum L₁ ≤ normalizedDet L₁) :
+    (hL₁ : finrank ℤ L₁ = 2) (hle : minimum L₁ ≤ normalizedDet L₁) :
     minNormalizedDet (tensorLattice L₁ L₂) = minNormalizedDet L₁ * minNormalizedDet L₂ := by
-  have hL₁0 : L₁ ≠ ⊥ := fun h => by rw [h, finrank_bot] at hL₁; omega
-  have hmnd_eq_min : minNormalizedDet L₁ = minimum L₁ := by
-    rcases lt_or_eq_of_le (minNormalizedDet_le_minimum hL₁0) with hlt | heq
-    · exact minNormalizedDet_eq_minimum_of_finrank_eq_two_lt hL₁ (hlt.trans_le hle)
-    · exact heq
+  by_cases hL₂ : L₂ = ⊥
+  · subst hL₂
+    simp [tensorLattice_bot_right]
+  have hL₁0 : L₁ ≠ ⊥ := fun h => absurd (h ▸ hL₁) (by simp [finrank_bot])
+  have hmnd_eq_min : minNormalizedDet L₁ = minimum L₁ :=
+    (lt_or_eq_of_le (minNormalizedDet_le_minimum hL₁0)).elim
+      (fun hlt => minNormalizedDet_eq_minimum_of_finrank_eq_two_lt hL₁ (hlt.trans_le hle)) id
   refine le_antisymm (minNormalizedDet_tensorLattice_le hL₁0 hL₂) ?_
-  have hmin_pos : 0 < minimum L₁ := ZLattice.minimum_pos hL₁0
-  have hleft : minNormalizedDet L₁ * minNormalizedDet L₂ ≤ minimum L₁ * minNormalizedDet L₂ := by
-    rw [hmnd_eq_min]
-  have hright : minNormalizedDet L₁ * minNormalizedDet L₂ ≤
-      (normalizedDet L₁ ^ 2 / minimum L₁) * minNormalizedDet L₂ := by
-    have hdiv : minimum L₁ ≤ normalizedDet L₁ ^ 2 / minimum L₁ := by
-      rw [le_div_iff₀ hmin_pos, ← sq]
-      exact (sq_le_sq₀ (minimum_nonneg L₁) (normalizedDet_nonneg L₁)).mpr hle
-    rw [hmnd_eq_min]
-    exact mul_le_mul_of_nonneg_right hdiv (minNormalizedDet_nonneg L₂)
-  exact minNormalizedDet_tensorLattice_rank_two_step L₁ L₂ hL₁ hL₂ hleft hright
+  have hdiv : minimum L₁ ≤ normalizedDet L₁ ^ 2 / minimum L₁ := by
+    rw [le_div_iff₀ (ZLattice.minimum_pos hL₁0), ← sq]
+    have := minimum_nonneg L₁
+    gcongr
+  have := minNormalizedDet_nonneg L₂
+  exact minNormalizedDet_tensorLattice_rank_two_step L₁ L₂ hL₁ hL₂ (by rw [hmnd_eq_min])
+    (by rw [hmnd_eq_min]; gcongr)
 
 /-- Intermediate step (after [GaudronRemond2013], supporting [Bost2001], [Andre2011], tracked
 under `#16720`; not the full unconditional tensor-product semistability theorem): exact rank-2
-factor tensor-product equality `nd_min(L₁ ⊗ L₂) = nd_min L₁ * nd_min L₂` when `rk L₁ = 2`,
-`L₂ ≠ ⊥`, and `nd_min L₁ < nd L₁`. -/
+factor tensor-product equality `nd_min(L₁ ⊗ L₂) = nd_min L₁ * nd_min L₂` when `rk L₁ = 2` and
+`nd_min L₁ < nd L₁`. -/
 theorem minNormalizedDet_tensorLattice_rank_two_of_lt
     (L₁ : Submodule ℤ E₁) (L₂ : Submodule ℤ E₂)
     [DiscreteTopology L₁] [DiscreteTopology L₂]
-    (hL₁ : finrank ℤ L₁ = 2) (hL₂ : L₂ ≠ ⊥) (hlt : minNormalizedDet L₁ < normalizedDet L₁) :
-    minNormalizedDet (tensorLattice L₁ L₂) = minNormalizedDet L₁ * minNormalizedDet L₂ := by
-  have hle : minimum L₁ ≤ normalizedDet L₁ := by
-    rw [← minNormalizedDet_eq_minimum_of_finrank_eq_two_lt hL₁ hlt]
-    exact hlt.le
-  exact minNormalizedDet_tensorLattice_rank_two_of_minimum_le L₁ L₂ hL₁ hL₂ hle
+    (hL₁ : finrank ℤ L₁ = 2) (hlt : minNormalizedDet L₁ < normalizedDet L₁) :
+    minNormalizedDet (tensorLattice L₁ L₂) = minNormalizedDet L₁ * minNormalizedDet L₂ :=
+  minNormalizedDet_tensorLattice_rank_two_of_minimum_le L₁ L₂ hL₁
+    ((minNormalizedDet_eq_minimum_of_finrank_eq_two_lt hL₁ hlt).symm ▸ hlt.le)
 
 /-- Intermediate step (after [GaudronRemond2013], supporting [Bost2001], [Andre2011], tracked
 under `#16720`; weaker than exact semistability by the Hermite–Gauss factor `(3 / 4) ^ (1 / 4)`):
 unconditional `(2, m)` tensor-product lower bound
 `(3 / 4) ^ (1 / 4) * nd_min L₁ * nd_min L₂ ≤ nd_min(L₁ ⊗ L₂)` for any discrete rank-2 lattice `L₁`
-and any nonzero discrete lattice `L₂`. -/
+and any discrete lattice `L₂`. -/
 theorem minNormalizedDet_tensorLattice_rank_two_bound
     (L₁ : Submodule ℤ E₁) (L₂ : Submodule ℤ E₂)
     [DiscreteTopology L₁] [DiscreteTopology L₂]
-    (hL₁ : finrank ℤ L₁ = 2) (hL₂ : L₂ ≠ ⊥) :
+    (hL₁ : finrank ℤ L₁ = 2) :
     (3 / 4 : ℝ) ^ (1 / 4 : ℝ) * minNormalizedDet L₁ * minNormalizedDet L₂ ≤
       minNormalizedDet (tensorLattice L₁ L₂) := by
-  have hL₁0 : L₁ ≠ ⊥ := fun h => by rw [h, finrank_bot] at hL₁; omega
+  by_cases hL₂ : L₂ = ⊥
+  · subst hL₂
+    simp [tensorLattice_bot_right]
+  have hL₁0 : L₁ ≠ ⊥ := fun h => absurd (h ▸ hL₁) (by simp [finrank_bot])
   have hrpow_le_one : (3 / 4 : ℝ) ^ (1 / 4 : ℝ) ≤ 1 :=
     Real.rpow_le_one (by norm_num) (by norm_num) (by norm_num)
+  have hmnd1_nn := minNormalizedDet_nonneg L₁
+  have hmnd2_nn := minNormalizedDet_nonneg L₂
   have hleft : (3 / 4 : ℝ) ^ (1 / 4 : ℝ) * minNormalizedDet L₁ * minNormalizedDet L₂ ≤
       minimum L₁ * minNormalizedDet L₂ := by
+    have := minNormalizedDet_le_minimum hL₁0
     calc (3 / 4 : ℝ) ^ (1 / 4 : ℝ) * minNormalizedDet L₁ * minNormalizedDet L₂
-        ≤ 1 * minNormalizedDet L₁ * minNormalizedDet L₂ :=
-          mul_le_mul_of_nonneg_right
-            (mul_le_mul_of_nonneg_right hrpow_le_one (minNormalizedDet_nonneg L₁))
-            (minNormalizedDet_nonneg L₂)
+        ≤ 1 * minNormalizedDet L₁ * minNormalizedDet L₂ := by gcongr
       _ = minNormalizedDet L₁ * minNormalizedDet L₂ := by rw [one_mul]
-      _ ≤ minimum L₁ * minNormalizedDet L₂ :=
-          mul_le_mul_of_nonneg_right (minNormalizedDet_le_minimum hL₁0) (minNormalizedDet_nonneg L₂)
+      _ ≤ minimum L₁ * minNormalizedDet L₂ := by gcongr
   have hright : (3 / 4 : ℝ) ^ (1 / 4 : ℝ) * minNormalizedDet L₁ * minNormalizedDet L₂ ≤
       (normalizedDet L₁ ^ 2 / minimum L₁) * minNormalizedDet L₂ := by
     have hgauss := (gauss_two_dim_minimum_sq_le hL₁).1
     have hdet_sq : latticeDet L₁ ^ 2 = normalizedDet L₁ ^ 4 := by
       have h1 := normalizedDet_pow_finrank (by omega : 0 < finrank ℤ L₁)
       rw [hL₁] at h1
-      calc latticeDet L₁ ^ 2 = (normalizedDet L₁ ^ 2) ^ 2 := by rw [h1]
-        _ = normalizedDet L₁ ^ 4 := by ring
-    rw [hdet_sq] at hgauss
+      rw [← h1]
+      ring
     have hpow4 : ((3 / 4 : ℝ) ^ (1 / 4 : ℝ) * minimum L₁) ^ 4 ≤ normalizedDet L₁ ^ 4 := by
       rw [mul_pow, ← Real.rpow_natCast ((3 / 4 : ℝ) ^ (1 / 4 : ℝ)), ← Real.rpow_mul (by norm_num)]
       norm_num
-      exact hgauss
+      rwa [← hdet_sq]
+    have hmin_nn := minimum_nonneg L₁
     have hle_nd : (3 / 4 : ℝ) ^ (1 / 4 : ℝ) * minimum L₁ ≤ normalizedDet L₁ :=
-      (pow_le_pow_iff_left₀ (mul_nonneg (Real.rpow_nonneg (by norm_num) _) (minimum_nonneg L₁))
-        (normalizedDet_nonneg L₁) (by norm_num)).mp hpow4
+      (pow_le_pow_iff_left₀ (by positivity) (normalizedDet_nonneg L₁) (by norm_num)).mp hpow4
     have hfactor : (3 / 4 : ℝ) ^ (1 / 4 : ℝ) * normalizedDet L₁ ≤
         normalizedDet L₁ ^ 2 / minimum L₁ := by
       rw [le_div_iff₀ (ZLattice.minimum_pos hL₁0)]
-      have h1 : (3 / 4 : ℝ) ^ (1 / 4 : ℝ) * minimum L₁ * normalizedDet L₁ ≤
-          normalizedDet L₁ * normalizedDet L₁ :=
-        mul_le_mul_of_nonneg_right hle_nd (normalizedDet_nonneg L₁)
-      linarith
+      nlinarith [normalizedDet_nonneg L₁]
+    have := minNormalizedDet_le_normalizedDet le_rfl hL₁0
     calc (3 / 4 : ℝ) ^ (1 / 4 : ℝ) * minNormalizedDet L₁ * minNormalizedDet L₂
-        ≤ (3 / 4 : ℝ) ^ (1 / 4 : ℝ) * normalizedDet L₁ * minNormalizedDet L₂ :=
-          mul_le_mul_of_nonneg_right
-            (mul_le_mul_of_nonneg_left (minNormalizedDet_le_normalizedDet le_rfl hL₁0)
-              (Real.rpow_nonneg (by norm_num) _))
-            (minNormalizedDet_nonneg L₂)
-      _ ≤ (normalizedDet L₁ ^ 2 / minimum L₁) * minNormalizedDet L₂ :=
-          mul_le_mul_of_nonneg_right hfactor (minNormalizedDet_nonneg L₂)
+        ≤ (3 / 4 : ℝ) ^ (1 / 4 : ℝ) * normalizedDet L₁ * minNormalizedDet L₂ := by gcongr
+      _ ≤ (normalizedDet L₁ ^ 2 / minimum L₁) * minNormalizedDet L₂ := by gcongr
   exact minNormalizedDet_tensorLattice_rank_two_step L₁ L₂ hL₁ hL₂ hleft hright
 
 end RankTwoFactor

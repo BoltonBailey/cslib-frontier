@@ -81,70 +81,37 @@ variable {E E₁ E₂ : Type*}
   [NormedAddCommGroup E₁] [InnerProductSpace ℝ E₁]
   [NormedAddCommGroup E₂] [InnerProductSpace ℝ E₂]
 
+private theorem smul_eq_map_smul {F : Type*} [AddCommGroup F] [Module ℝ F]
+    (M : Submodule ℤ F) (c : ℝ) :
+    c • M = M.map ((c • LinearMap.id : F →ₗ[ℝ] F).restrictScalars ℤ) := by
+  ext z
+  simp [Submodule.mem_smul_pointwise_iff_exists]
+
 omit [FiniteDimensional ℝ E] in
 /-- Left scalar multiplication commutes with `tensorLattice`. -/
 theorem tensorLattice_smul_left (L₁ : Submodule ℤ E₁) (L₂ : Submodule ℤ E₂) (c : ℝ) :
     tensorLattice (c • L₁) L₂ = c • tensorLattice L₁ L₂ := by
-  refine le_antisymm (Submodule.span_le.mpr ?_) fun _ h => ?_
-  · rintro _ ⟨_, ⟨x, hx, rfl⟩, y, hy, rfl⟩
-    change (c • x) ⊗ₜ[ℝ] y ∈ (c • tensorLattice L₁ L₂ : Submodule ℤ (E₁ ⊗[ℝ] E₂))
-    rw [← TensorProduct.smul_tmul']
-    exact (Submodule.mem_smul_pointwise_iff_exists _ _ _).mpr
-      ⟨x ⊗ₜ[ℝ] y, tmul_mem_tensorLattice hx hy, rfl⟩
-  · obtain ⟨u, hu, rfl⟩ := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mp h
-    refine Submodule.span_induction (p := fun w _ => c • w ∈ tensorLattice (c • L₁) L₂)
-      (fun _ hxy => by
-        obtain ⟨x, hx, y, hy, rfl⟩ := hxy
-        rw [TensorProduct.smul_tmul']
-        exact tmul_mem_tensorLattice ((Submodule.mem_smul_pointwise_iff_exists _ _ _).mpr
-          ⟨x, hx, rfl⟩) hy)
-      (by rw [smul_zero]; exact Submodule.zero_mem _)
-      (fun _ _ _ _ ha hb => by rw [smul_add]; exact Submodule.add_mem _ ha hb)
-      (fun (k : ℤ) _ _ ha => by rw [smul_comm]; exact Submodule.smul_mem _ k ha) hu
+  have hmap : TensorProduct.map (c • LinearMap.id) (LinearMap.id : E₂ →ₗ[ℝ] E₂) =
+      c • (LinearMap.id : (E₁ ⊗[ℝ] E₂) →ₗ[ℝ] E₁ ⊗[ℝ] E₂) :=
+    TensorProduct.ext' fun x y => by simp [TensorProduct.smul_tmul']
+  rw [smul_eq_map_smul L₁, smul_eq_map_smul (tensorLattice L₁ L₂), ← hmap, map_tensorLattice_eq,
+    show L₂.map ((LinearMap.id : E₂ →ₗ[ℝ] E₂).restrictScalars ℤ) = L₂ from L₂.map_id]
 
 omit [FiniteDimensional ℝ E] in
 /-- Right scalar multiplication commutes with `tensorLattice`. -/
 theorem tensorLattice_smul_right (L₁ : Submodule ℤ E₁) (L₂ : Submodule ℤ E₂) (c : ℝ) :
     tensorLattice L₁ (c • L₂) = c • tensorLattice L₁ L₂ := by
-  refine le_antisymm (Submodule.span_le.mpr ?_) fun _ h => ?_
-  · rintro _ ⟨x, hx, _, ⟨y, hy, rfl⟩, rfl⟩
-    change x ⊗ₜ[ℝ] (c • y) ∈ (c • tensorLattice L₁ L₂ : Submodule ℤ (E₁ ⊗[ℝ] E₂))
-    rw [TensorProduct.tmul_smul]
-    exact (Submodule.mem_smul_pointwise_iff_exists _ _ _).mpr
-      ⟨x ⊗ₜ[ℝ] y, tmul_mem_tensorLattice hx hy, rfl⟩
-  · obtain ⟨u, hu, rfl⟩ := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mp h
-    refine Submodule.span_induction (p := fun w _ => c • w ∈ tensorLattice L₁ (c • L₂))
-      (fun _ hxy => by
-        obtain ⟨x, hx, y, hy, rfl⟩ := hxy
-        rw [← TensorProduct.tmul_smul]
-        exact tmul_mem_tensorLattice hx
-          ((Submodule.mem_smul_pointwise_iff_exists _ _ _).mpr ⟨y, hy, rfl⟩))
-      (by rw [smul_zero]; exact Submodule.zero_mem _)
-      (fun _ _ _ _ ha hb => by rw [smul_add]; exact Submodule.add_mem _ ha hb)
-      (fun (k : ℤ) _ _ ha => by rw [smul_comm]; exact Submodule.smul_mem _ k ha) hu
+  have hmap : TensorProduct.map (LinearMap.id : E₁ →ₗ[ℝ] E₁) (c • LinearMap.id) =
+      c • (LinearMap.id : (E₁ ⊗[ℝ] E₂) →ₗ[ℝ] E₁ ⊗[ℝ] E₂) :=
+    TensorProduct.ext' fun x y => by simp [TensorProduct.tmul_smul]
+  rw [smul_eq_map_smul L₂, smul_eq_map_smul (tensorLattice L₁ L₂), ← hmap, map_tensorLattice_eq,
+    show L₁.map ((LinearMap.id : E₁ →ₗ[ℝ] E₁).restrictScalars ℤ) = L₁ from L₁.map_id]
 
 end Scaling
 
 section HNAttainment
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
-
-/-- Determinant of a rank-1 discrete submodule equals the norm of its generator. -/
-private theorem latticeDet_finrank_eq_one_generator {M : Submodule ℤ E} [DiscreteTopology M]
-    (hM : finrank ℤ M = 1) :
-    latticeDet M = ‖((Module.finBasis ℤ M).reindex (finCongr hM) 0 : E)‖ := by
-  let bM := (Module.finBasis ℤ M).reindex (finCongr hM)
-  have hMeq : M = Submodule.span ℤ {(bM 0 : E)} := by
-    refine le_antisymm ?_ (Submodule.span_le.mpr (Set.singleton_subset_iff.mpr (bM 0).property))
-    intro x hx
-    have hs := congrArg (fun z : M => (z : E)) (bM.sum_repr ⟨x, hx⟩).symm
-    simp only [Fin.sum_univ_one, Submodule.coe_smul] at hs
-    exact Submodule.mem_span_singleton.mpr ⟨bM.repr ⟨x, hx⟩ 0, hs.symm⟩
-  have hb0 : (bM 0 : E) ≠ 0 := fun h => bM.ne_zero 0 (Subtype.ext h)
-  have hnd : normalizedDet M = ‖(bM 0 : E)‖ := by
-    conv_lhs => rw [hMeq]
-    exact normalizedDet_span_singleton hb0
-  rwa [normalizedDet_eq_of_finrank_eq_one hM] at hnd
 
 /-- In a rank-1 discrete submodule `K_L`, every rank-1 sublattice `K_U ≤ K_L` has determinant
 equal to `n * latticeDet K_L` for some positive natural `n`. -/
@@ -162,7 +129,7 @@ private theorem latticeDet_eq_nat_mul_of_finrank_eq_one {K_U K_L : Submodule ℤ
     simpa only [Fin.sum_univ_one, Submodule.coe_smul] using hs
   have hc0 : c ≠ 0 := fun hc => bU.ne_zero 0 (Subtype.ext (by simpa [hc] using hsum))
   refine ⟨c.natAbs, Int.natAbs_pos.mpr hc0, ?_⟩
-  rw [latticeDet_finrank_eq_one_generator hU, latticeDet_finrank_eq_one_generator hL,
+  rw [latticeDet_eq_norm_of_basis_one bU, latticeDet_eq_norm_of_basis_one bL,
     hsum, ← Int.cast_smul_eq_zsmul ℝ, norm_smul, Real.norm_eq_abs, ← Int.cast_abs,
     Int.abs_eq_natAbs, Int.cast_natCast]
 
@@ -171,29 +138,14 @@ private theorem quotientLattice_inf_singleton_le {U L : Submodule ℤ E}
     (hUL : U ≤ L) {v₀ : E} (hv₀U : v₀ ∈ U) :
     quotientLattice (U ⊓ (ℝ ∙ v₀).restrictScalars ℤ) U ≤
       quotientLattice (L ⊓ (ℝ ∙ v₀).restrictScalars ℤ) L := by
-  have h1 : Submodule.span ℝ ((U ⊓ (ℝ ∙ v₀).restrictScalars ℤ : Submodule ℤ E) : Set E) =
-      ℝ ∙ v₀ := le_antisymm (Submodule.span_le.mpr fun _ hx => hx.2)
-    (Submodule.span_le.mpr (Set.singleton_subset_iff.mpr
-      (Submodule.subset_span (SetLike.mem_coe.mpr
-        (Submodule.mem_inf.mpr ⟨hv₀U, Submodule.mem_span_singleton_self v₀⟩)))))
-  have h2 : Submodule.span ℝ ((L ⊓ (ℝ ∙ v₀).restrictScalars ℤ : Submodule ℤ E) : Set E) =
-      ℝ ∙ v₀ := le_antisymm (Submodule.span_le.mpr fun _ hx => hx.2)
-    (Submodule.span_le.mpr (Set.singleton_subset_iff.mpr
-      (Submodule.subset_span (SetLike.mem_coe.mpr
-        (Submodule.mem_inf.mpr ⟨hUL hv₀U, Submodule.mem_span_singleton_self v₀⟩)))))
+  have h1 := span_inf_span_singleton_eq (U := U) ⟨1, one_ne_zero, by simpa using hv₀U⟩
+  have h2 := span_inf_span_singleton_eq (U := L) ⟨1, one_ne_zero, by simpa using hUL hv₀U⟩
   change U.map (((Submodule.span ℝ ((U ⊓ (ℝ ∙ v₀).restrictScalars ℤ : Submodule ℤ E) :
     Set E))ᗮ.starProjection : E →ₗ[ℝ] E).restrictScalars ℤ) ≤
       L.map (((Submodule.span ℝ ((L ⊓ (ℝ ∙ v₀).restrictScalars ℤ : Submodule ℤ E) :
         Set E))ᗮ.starProjection : E →ₗ[ℝ] E).restrictScalars ℤ)
   rw [h1, h2]
   exact Submodule.map_mono hUL
-
-private theorem finite_mem_closedBall_ne_zero (L : Submodule ℤ E) [DiscreteTopology L] (r : ℝ) :
-    {v : E | v ∈ L ∧ v ≠ 0 ∧ ‖v‖ ≤ r}.Finite :=
-  ((Metric.finite_isBounded_inter_isClosed DiscreteTopology.isDiscrete
-    (Metric.isBounded_closedBall (x := (0 : E)) (r := r))
-    L.toAddSubgroup.isClosed_of_discreteTopology).subset fun _ hv =>
-    ⟨by simpa only [Metric.mem_closedBall, dist_zero_right] using hv.2.2, hv.1⟩)
 
 private theorem latticeDet_bot_eq_one_gen (L : Submodule ℤ E) [DiscreteTopology L]
     (hL : finrank ℤ L = 0) : latticeDet L = 1 := by
@@ -246,23 +198,18 @@ private theorem latticeDet_mem_step_factor {k : ℕ} (L : Submodule ℤ E) [Disc
     have hQL0 : Q_L ≠ ⊥ := fun h => hQU0 (le_bot_iff.mp (h ▸ hQU_le))
     simp only [hk, ↓reduceIte]
     have hQ_pos : 0 < minNormalizedDet Q_L := minNormalizedDet_pos hQL0
-    have hQU_low : minNormalizedDet Q_L ^ k ≤ latticeDet Q_U := by
-      calc minNormalizedDet Q_L ^ k ≤ normalizedDet Q_U ^ finrank ℤ Q_U := by
-            rw [hrkQU]
-            exact pow_le_pow_left₀ hQ_pos.le (minNormalizedDet_le_normalizedDet hQU_le hQU0) _
-        _ = latticeDet Q_U := normalizedDet_pow_finrank (by omega)
-    have hn1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn_pos
+    have hQU_low : minNormalizedDet Q_L ^ k ≤ latticeDet Q_U := hrkQU ▸
+      pow_finrank_le_latticeDet hQU0 hQ_pos.le (minNormalizedDet_le_normalizedDet hQU_le hQU0)
     have hQU_high : latticeDet Q_U ≤ B / latticeDet K_L := (le_div_iff₀ hK_pos).mpr <| by
-      calc latticeDet Q_U * latticeDet K_L = latticeDet K_L * latticeDet Q_U := mul_comm _ _
-        _ ≤ (n : ℝ) * latticeDet K_L * latticeDet Q_U :=
-              mul_le_mul_of_nonneg_right (le_mul_of_one_le_left hK_pos.le hn1) (latticeDet_nonneg _)
-        _ = latticeDet U := by rw [hdetU, hn_eq]
-        _ ≤ B := hdB
+      have : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn_pos
+      nlinarith [mul_nonneg hK_pos.le (latticeDet_nonneg Q_U),
+        show latticeDet U = (n : ℝ) * latticeDet K_L * latticeDet Q_U by rw [hdetU, hn_eq]]
     have hn_high : n ≤ Nat.floor (B / (latticeDet K_L * minNormalizedDet Q_L ^ k)) :=
-      Nat.le_floor <| (le_div_iff₀ (mul_pos hK_pos (pow_pos hQ_pos k))).mpr <| by
-        have hmul := mul_le_mul_of_nonneg hQU_low (le_of_eq hn_eq.symm)
-          (pow_nonneg hQ_pos.le _) (latticeDet_nonneg _)
-        nlinarith [hdB]
+      Nat.le_floor <| (le_div_iff₀ (by positivity)).mpr <| by
+        have hmul : (n : ℝ) * (latticeDet K_L * minNormalizedDet Q_L ^ k) ≤
+            (n : ℝ) * (latticeDet K_L * latticeDet Q_U) := by gcongr
+        nlinarith [show latticeDet U = (n : ℝ) * latticeDet K_L * latticeDet Q_U by
+          rw [hdetU, hn_eq]]
     exact ⟨hQL0, n, Finset.mem_Icc.mpr ⟨hn_pos, hn_high⟩, Q_U, hQU_le, hrkQU, hQU_high,
       by rw [hdetU, hn_eq]⟩
 
@@ -280,41 +227,44 @@ theorem finite_latticeDet_le_of_finrank :
   | k + 1, E', _, _, _, L, _, B => by
     let R : ℝ := √(k + 1 : ℝ) * (max B 1) ^ ((k + 1 : ℝ)⁻¹)
     let T : E' → Set ℝ := fun v₀ =>
+      let K_L := L ⊓ (ℝ ∙ v₀).restrictScalars ℤ
+      let Q_L := quotientLattice K_L L
       if k = 0 then
-        (fun n : ℕ => (n : ℝ) * latticeDet (L ⊓ (ℝ ∙ v₀).restrictScalars ℤ)) ''
-          Finset.Icc 1 (Nat.floor (B / latticeDet (L ⊓ (ℝ ∙ v₀).restrictScalars ℤ)))
-      else
-        if quotientLattice (L ⊓ (ℝ ∙ v₀).restrictScalars ℤ) L = ⊥ then ∅
-        else (fun p : ℕ × ℝ =>
-            (p.1 : ℝ) * latticeDet (L ⊓ (ℝ ∙ v₀).restrictScalars ℤ) * p.2) ''
-          ((Finset.Icc 1 (Nat.floor (B / (latticeDet (L ⊓ (ℝ ∙ v₀).restrictScalars ℤ) *
-            minNormalizedDet (quotientLattice (L ⊓ (ℝ ∙ v₀).restrictScalars ℤ) L) ^ k))) :
-              Set ℕ) ×ˢ
-            {d : ℝ | ∃ V ≤ quotientLattice (L ⊓ (ℝ ∙ v₀).restrictScalars ℤ) L,
-              finrank ℤ V = k ∧ latticeDet V = d ∧
-              d ≤ B / latticeDet (L ⊓ (ℝ ∙ v₀).restrictScalars ℤ)})
-    refine ((finite_mem_closedBall_ne_zero L R).biUnion (t := T) fun v₀ _ => ?_).subset ?_
+        (fun n : ℕ => (n : ℝ) * latticeDet K_L) '' Finset.Icc 1 (Nat.floor (B / latticeDet K_L))
+      else if Q_L = ⊥ then ∅
+      else (fun p : ℕ × ℝ => (p.1 : ℝ) * latticeDet K_L * p.2) ''
+        ((Finset.Icc 1 (Nat.floor (B / (latticeDet K_L * minNormalizedDet Q_L ^ k))) : Set ℕ) ×ˢ
+          {d : ℝ | ∃ V ≤ Q_L, finrank ℤ V = k ∧ latticeDet V = d ∧ d ≤ B / latticeDet K_L})
+    have hfin : {v : E' | v ∈ L ∧ v ≠ 0 ∧ ‖v‖ ≤ R}.Finite :=
+      (Cslib.ForMathlib.ZLattice.finite_mem_and_norm_le L R).subset fun _ hv => ⟨hv.1, hv.2.2⟩
+    refine (hfin.biUnion (t := T) fun v₀ _ => ?_).subset ?_
     · dsimp only [T]
       by_cases hk : k = 0
-      · simp only [hk, ↓reduceIte]; exact (Finset.finite_toSet _).image _
+      · simp only [hk, ↓reduceIte]
+        exact (Finset.finite_toSet _).image _
       · simp only [hk, ↓reduceIte]
         let K_L := L ⊓ (ℝ ∙ v₀).restrictScalars ℤ
         let Q_L := quotientLattice K_L L
         have : DiscreteTopology K_L := DiscreteTopology.of_subset inferInstance inf_le_left
         have : DiscreteTopology Q_L := discreteTopology_quotientLattice (inf_le_left : K_L ≤ L)
-        by_cases hQL0 : quotientLattice (L ⊓ (ℝ ∙ v₀).restrictScalars ℤ) L = ⊥
-        · simp only [hQL0, ↓reduceIte]; exact Set.finite_empty
+        change Set.Finite (if Q_L = ⊥ then ∅ else _)
+        by_cases hQL0 : Q_L = ⊥
+        · simp only [hQL0, ↓reduceIte]
+          exact Set.finite_empty
         · simp only [hQL0, ↓reduceIte]
           exact ((Finset.finite_toSet _).prod
             (finite_latticeDet_le_of_finrank k Q_L (B / latticeDet K_L))).image _
     · rintro d ⟨U, hUL, hUrk, rfl, hdB⟩
       have : DiscreteTopology U := DiscreteTopology.of_subset inferInstance hUL
-      have hU0 : U ≠ ⊥ := fun h => by rw [h, finrank_bot] at hUrk; omega
+      have hU0 : U ≠ ⊥ := fun h => absurd (h ▸ hUrk) (by simp [finrank_bot])
       have hmin_le : minimum U ≤ R :=
         (minimum_le_sqrt_mul_normalizedDet hU0).trans <| by
-          rw [hUrk, normalizedDet_eq, hUrk]; push_cast
-          exact mul_le_mul_of_nonneg_left (Real.rpow_le_rpow (latticeDet_nonneg U)
-            (hdB.trans (le_max_left _ _)) (by positivity)) (Real.sqrt_nonneg _)
+          rw [hUrk, normalizedDet_eq, hUrk]
+          push_cast
+          dsimp only [R]
+          have := latticeDet_nonneg U
+          have : latticeDet U ≤ max B 1 := hdB.trans (le_max_left _ _)
+          gcongr
       obtain ⟨v₀, hv₀U, hv₀0, hv₀R⟩ := (minimum_le_iff hU0).mp hmin_le
       refine Set.mem_iUnion₂.mpr ⟨v₀, ⟨hUL hv₀U, hv₀0, hv₀R⟩, ?_⟩
       have hstep := latticeDet_mem_step_factor L hUL hUrk hdB hv₀U hv₀0
@@ -344,9 +294,7 @@ theorem exists_isSaturated_normalizedDet_eq_minNormalizedDet (L : Submodule ℤ 
     rintro x ⟨U, hUL, hU0, rfl, hxL⟩
     have : DiscreteTopology U := DiscreteTopology.of_subset inferInstance hUL
     have hU_pos : 0 < finrank ℤ U := finrank_pos_of_ne_bot hU0
-    have hU_le : finrank ℤ U ≤ finrank ℤ L := by
-      rw [finrank_eq_finrank_span U, finrank_eq_finrank_span L]
-      exact Submodule.finrank_mono (Submodule.span_mono hUL)
+    have hU_le : finrank ℤ U ≤ finrank ℤ L := Submodule.finrank_mono hUL
     refine Set.mem_iUnion₂.mpr ⟨finrank ℤ U, Finset.mem_Icc.mpr ⟨hU_pos, hU_le⟩,
       latticeDet U, ⟨U, hUL, rfl, rfl, ?_⟩, by simpa [one_div] using (normalizedDet_eq U).symm⟩
     rw [← normalizedDet_pow_finrank hU_pos]
@@ -384,196 +332,6 @@ variable {E E₁ E₂ : Type*}
   [NormedAddCommGroup E₁] [InnerProductSpace ℝ E₁] [FiniteDimensional ℝ E₁]
   [NormedAddCommGroup E₂] [InnerProductSpace ℝ E₂] [FiniteDimensional ℝ E₂]
 
-omit [FiniteDimensional ℝ E₁] [FiniteDimensional ℝ E₂] in
-private theorem mem_span_tensorLattice_of_mem_span {L₁ : Submodule ℤ E₁} {K₂ : Submodule ℤ E₂}
-    {x : E₁} (hx : x ∈ Submodule.span ℝ (L₁ : Set E₁))
-    {y : E₂} (hy : y ∈ Submodule.span ℝ (K₂ : Set E₂)) :
-    x ⊗ₜ[ℝ] y ∈ Submodule.span ℝ (tensorLattice L₁ K₂ : Set (E₁ ⊗[ℝ] E₂)) := by
-  let W := Submodule.span ℝ (tensorLattice L₁ K₂ : Set (E₁ ⊗[ℝ] E₂))
-  refine Submodule.span_induction (p := fun a _ => a ⊗ₜ[ℝ] y ∈ W)
-    (fun a ha => Submodule.span_induction (p := fun b _ => a ⊗ₜ[ℝ] b ∈ W)
-      (fun b hb => Submodule.subset_span (tmul_mem_tensorLattice ha hb))
-      (by rw [TensorProduct.tmul_zero]; exact Submodule.zero_mem W)
-      (fun _ _ _ _ hp hq => by rw [TensorProduct.tmul_add]; exact Submodule.add_mem W hp hq)
-      (fun r _ _ hp => by rw [TensorProduct.tmul_smul]; exact Submodule.smul_mem W r hp) hy)
-    (by rw [TensorProduct.zero_tmul]; exact Submodule.zero_mem W)
-    (fun _ _ _ _ hp hq => by rw [TensorProduct.add_tmul]; exact Submodule.add_mem W hp hq)
-    (fun r _ _ hp => by rw [← TensorProduct.smul_tmul']; exact Submodule.smul_mem W r hp) hx
-
-/-- Orthogonal projection along `span ℝ (tensorLattice L₁ K₂)` equals `id ⊗ P_{K₂ᗮ}` whenever `L₁`
-spans `E₁`. -/
-theorem tensorLattice_lTensor_proj_eq (L₁ : Submodule ℤ E₁) [DiscreteTopology L₁] [IsZLattice ℝ L₁]
-    (K₂ : Submodule ℤ E₂) :
-    let W := Submodule.span ℝ (tensorLattice L₁ K₂ : Set (E₁ ⊗[ℝ] E₂))
-    let P₂perp : E₂ →ₗ[ℝ] E₂ := (Submodule.span ℝ (K₂ : Set E₂))ᗮ.starProjection
-    ∀ w : E₁ ⊗[ℝ] E₂, Wᗮ.starProjection w = LinearMap.lTensor E₁ P₂perp w := by
-  intro W P₂perp w
-  let S₂ := Submodule.span ℝ (K₂ : Set E₂)
-  let P₂ : E₂ →ₗ[ℝ] E₂ := S₂.starProjection
-  let π := LinearMap.lTensor E₁ P₂
-  let πperp := LinearMap.lTensor E₁ P₂perp
-  have hπ_mem : π w ∈ W := by
-    refine TensorProduct.inductionOn w (fun x y => ?_)
-      (fun a b ha hb => by rw [map_add]; exact Submodule.add_mem W ha hb)
-    exact mem_span_tensorLattice_of_mem_span
-      (IsZLattice.span_top (K := ℝ) (L := L₁) ▸ Submodule.mem_top)
-      (Submodule.starProjection_apply_mem S₂ y)
-  have hπ_orth_lat : ∀ u ∈ tensorLattice L₁ K₂, ⟪u, πperp w⟫_ℝ = 0 := fun u hu => by
-    refine Submodule.span_induction (p := fun u _ => ⟪u, πperp w⟫_ℝ = 0)
-      (fun _ hxy => by
-        obtain ⟨a, _, b, hb, rfl⟩ := hxy
-        refine TensorProduct.inductionOn w (fun x y => ?_)
-          (fun p q hp hq => by rw [map_add, inner_add_right, hp, hq, add_zero])
-        rw [LinearMap.lTensor_tmul, TensorProduct.inner_tmul]
-        have h0 : ⟪b, P₂perp y⟫_ℝ = 0 :=
-          (Submodule.starProjection_apply_mem S₂ᗮ y) b (Submodule.subset_span hb)
-        rw [h0, mul_zero])
-      (inner_zero_left _)
-      (fun _ _ _ _ ha hb => by rw [inner_add_left, ha, hb, add_zero])
-      (fun (c : ℤ) _ _ ha => by rw [← Int.cast_smul_eq_zsmul ℝ, real_inner_smul_left, ha, mul_zero])
-      hu
-  have hπ_orth : ∀ u ∈ W, ⟪u, πperp w⟫_ℝ = 0 := fun u hu =>
-    Submodule.span_induction (p := fun u _ => ⟪u, πperp w⟫_ℝ = 0)
-      (fun x hx => hπ_orth_lat x hx) (inner_zero_left _)
-      (fun _ _ _ _ ha hb => by rw [inner_add_left, ha, hb, add_zero])
-      (fun c _ _ ha => by rw [real_inner_smul_left, ha, mul_zero]) hu
-  have hsplit : π w + πperp w = w := by
-    refine TensorProduct.inductionOn w (fun x y => ?_)
-      (fun a b ha hb => by rw [map_add, map_add, add_add_add_comm, ha, hb])
-    rw [LinearMap.lTensor_tmul, LinearMap.lTensor_tmul, ← TensorProduct.tmul_add]
-    change x ⊗ₜ[ℝ] (S₂.starProjection y + S₂ᗮ.starProjection y) = x ⊗ₜ[ℝ] y
-    rw [Submodule.starProjection_add_starProjection_orthogonal (K := S₂) y]
-  have hkill : Wᗮ.starProjection (π w) = 0 :=
-    (Submodule.starProjection_apply_eq_zero_iff Wᗮ).mpr
-      ((Submodule.orthogonal_orthogonal W).symm ▸ hπ_mem)
-  have hkeep : Wᗮ.starProjection (πperp w) = πperp w :=
-    Submodule.starProjection_eq_self_iff.mpr ((Submodule.mem_orthogonal W _).mpr hπ_orth)
-  conv_lhs => rw [← hsplit, map_add, hkill, zero_add, hkeep]
-
-/-- Real vector-space basis of `E` lifted from `Module.finBasis ℤ L` for a full-rank discrete
-lattice `L`. -/
-private noncomputable def basisOfZLattice {L : Submodule ℤ E} [DiscreteTopology L]
-    [IsZLattice ℝ L] : Basis (Fin (finrank ℤ L)) ℝ E :=
-  let b := Module.finBasis ℤ L
-  Basis.mk (v := fun i => (b i : E)) (linearIndependent_coe_of_discrete b) (by
-    have hsp : Submodule.span ℝ (Set.range fun i => (b i : E)) =
-        Submodule.span ℝ (L : Set E) := by
-      refine le_antisymm (Submodule.span_mono (Set.range_subset_iff.mpr fun i => (b i).property))
-        (Submodule.span_le.mpr fun x hx => ?_)
-      have hsum : x = ∑ i, (b.repr ⟨x, hx⟩ i : ℝ) • (b i : E) := by
-        have hc := congrArg (fun z : L => (z : E)) (b.sum_repr ⟨x, hx⟩).symm
-        simpa only [Submodule.coe_sum, Submodule.coe_smul, ← Int.cast_smul_eq_zsmul ℝ] using hc
-      rw [hsum]
-      exact Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)
-    rw [hsp, IsZLattice.span_top])
-
-omit [FiniteDimensional ℝ E₁] [FiniteDimensional ℝ E₂] in
-private theorem basisOfZLattice_apply {L : Submodule ℤ E} [DiscreteTopology L]
-    [IsZLattice ℝ L] (i : Fin (finrank ℤ L)) :
-    basisOfZLattice (L := L) i = (Module.finBasis ℤ L i : E) := by
-  simp [basisOfZLattice]
-
-omit [FiniteDimensional ℝ E₂] in
-/-- Canonical coordinate map along `basisOfZLattice (L := L₁)` on `E₁ ⊗[ℝ] E₂`. -/
-private noncomputable def lTensorCoord {L₁ : Submodule ℤ E₁} [DiscreteTopology L₁] [IsZLattice ℝ L₁]
-    (i : Fin (finrank ℤ L₁)) : (E₁ ⊗[ℝ] E₂) →ₗ[ℝ] E₂ :=
-  (TensorProduct.lid ℝ E₂).toLinearMap.comp
-    (LinearMap.rTensor E₂ ((basisOfZLattice (L := L₁)).coord i))
-
-omit [FiniteDimensional ℝ E₂] in
-private theorem lTensorCoord_tmul {L₁ : Submodule ℤ E₁} [DiscreteTopology L₁] [IsZLattice ℝ L₁]
-    (i : Fin (finrank ℤ L₁)) (x : E₁) (y : E₂) :
-    lTensorCoord (L₁ := L₁) i (x ⊗ₜ[ℝ] y) = (basisOfZLattice (L := L₁)).coord i x • y := by
-  simp [lTensorCoord, LinearMap.rTensor_tmul]
-
-omit [FiniteDimensional ℝ E₂] in
-/-- Expansion of any tensor along `Module.finBasis ℤ L₁` via `lTensorCoord`. -/
-private theorem tensorLattice_lTensor_decomp (L₁ : Submodule ℤ E₁)
-    [DiscreteTopology L₁] [IsZLattice ℝ L₁] (w : E₁ ⊗[ℝ] E₂) :
-    w = ∑ i, (Module.finBasis ℤ L₁ i : E₁) ⊗ₜ[ℝ] lTensorCoord (L₁ := L₁) i w := by
-  let B₁ := basisOfZLattice (L := L₁)
-  refine TensorProduct.inductionOn w (fun x y => ?_) (fun a b ha hb => by
-    simp only [map_add, TensorProduct.tmul_add, Finset.sum_add_distrib, ← ha, ← hb])
-  conv_lhs => rw [← B₁.sum_repr x]
-  rw [TensorProduct.sum_tmul]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [TensorProduct.smul_tmul, basisOfZLattice_apply, lTensorCoord_tmul, ← B₁.coord_apply]
-
-omit [FiniteDimensional ℝ E₂] in
-private theorem lTensorCoord_mem_tensorLattice (L₁ : Submodule ℤ E₁) [DiscreteTopology L₁]
-    [IsZLattice ℝ L₁] {L₂ : Submodule ℤ E₂} {w : E₁ ⊗[ℝ] E₂} (hw : w ∈ tensorLattice L₁ L₂)
-    (i : Fin (finrank ℤ L₁)) : lTensorCoord (L₁ := L₁) i w ∈ L₂ := by
-  let b₁ := Module.finBasis ℤ L₁
-  let B₁ := basisOfZLattice (L := L₁)
-  refine Submodule.span_induction (p := fun u _ => lTensorCoord (L₁ := L₁) i u ∈ L₂)
-    (fun _ hxy => by
-      obtain ⟨x, hx, y, hy, rfl⟩ := hxy
-      have hsum : x = ∑ j, (b₁.repr ⟨x, hx⟩ j : ℝ) • (b₁ j : E₁) := by
-        have hc := congrArg (fun z : L₁ => (z : E₁)) (b₁.sum_repr ⟨x, hx⟩).symm
-        simpa only [Submodule.coe_sum, Submodule.coe_smul, ← Int.cast_smul_eq_zsmul ℝ] using hc
-      have hxi : B₁.coord i x = (b₁.repr ⟨x, hx⟩ i : ℝ) := by
-        conv_lhs => rw [hsum]
-        simp only [map_sum, map_smul, B₁.coord_apply]
-        have heq : ∀ j, B₁.repr (b₁ j : E₁) i = if j = i then 1 else 0 := fun j => by
-          rw [← basisOfZLattice_apply j, B₁.repr_self, Finsupp.single_apply]
-          by_cases h : i = j <;> simp [h, Ne.symm]
-        simp [heq]
-      rw [lTensorCoord_tmul, hxi, Int.cast_smul_eq_zsmul]; exact L₂.smul_mem _ hy)
-    (by rw [map_zero]; exact L₂.zero_mem)
-    (fun _ _ _ _ ha hb => by rw [map_add]; exact L₂.add_mem ha hb)
-    (fun (k : ℤ) _ _ ha => by rw [map_zsmul]; exact L₂.smul_mem k ha) hw
-
-omit [FiniteDimensional ℝ E₂] in
-private theorem lTensorCoord_mem_span (L₁ : Submodule ℤ E₁) [DiscreteTopology L₁]
-    [IsZLattice ℝ L₁] (K₂ : Submodule ℤ E₂) {w : E₁ ⊗[ℝ] E₂}
-    (hw : w ∈ Submodule.span ℝ (tensorLattice L₁ K₂ : Set (E₁ ⊗[ℝ] E₂)))
-    (i : Fin (finrank ℤ L₁)) :
-    lTensorCoord (L₁ := L₁) i w ∈ Submodule.span ℝ (K₂ : Set E₂) := by
-  refine Submodule.span_induction
-    (p := fun u _ => lTensorCoord (L₁ := L₁) i u ∈ Submodule.span ℝ (K₂ : Set E₂))
-    (fun _ hu => Submodule.span_induction
-      (p := fun v _ => lTensorCoord (L₁ := L₁) i v ∈ Submodule.span ℝ (K₂ : Set E₂))
-      (fun _ hxy => by
-        obtain ⟨_, _, y, hy, rfl⟩ := hxy
-        rw [lTensorCoord_tmul]
-        exact Submodule.smul_mem (Submodule.span ℝ (K₂ : Set E₂)) _ (Submodule.subset_span hy))
-      (by rw [map_zero]; exact Submodule.zero_mem _)
-      (fun _ _ _ _ ha hb => by rw [map_add]; exact Submodule.add_mem _ ha hb)
-      (fun (k : ℤ) _ _ ha => by
-        rw [map_zsmul, ← Int.cast_smul_eq_zsmul ℝ]
-        exact Submodule.smul_mem (Submodule.span ℝ (K₂ : Set E₂)) (k : ℝ) ha) hu)
-    (by rw [map_zero]; exact Submodule.zero_mem _)
-    (fun _ _ _ _ ha hb => by rw [map_add]; exact Submodule.add_mem _ ha hb)
-    (fun r _ _ ha => by rw [map_smul]; exact Submodule.smul_mem _ r ha) hw
-
-/-- Saturation and quotient identification for a saturated right factor `K₂ ≤ L₂` with any
-full-rank discrete left factor `L₁`. -/
-theorem tensorLattice_lTensor_isSaturated (L₁ : Submodule ℤ E₁) [DiscreteTopology L₁]
-    [IsZLattice ℝ L₁] {K₂ L₂ : Submodule ℤ E₂} (hK₂ : IsSaturated K₂ L₂) :
-    IsSaturated (tensorLattice L₁ K₂) (tensorLattice L₁ L₂) ∧
-      quotientLattice (tensorLattice L₁ K₂) (tensorLattice L₁ L₂) =
-        tensorLattice L₁ (quotientLattice K₂ L₂) := by
-  let b₁ := Module.finBasis ℤ L₁
-  refine ⟨⟨Submodule.span_le.mpr (by
-      rintro _ ⟨x, hx, y, hy, rfl⟩; exact tmul_mem_tensorLattice hx (hK₂.1 hy)),
-    fun w hw hwW => ?_⟩, ?_⟩
-  · rw [tensorLattice_lTensor_decomp L₁ w]
-    exact Submodule.sum_mem _ fun i _ => tmul_mem_tensorLattice (b₁ i).property
-      (hK₂.2 _ (lTensorCoord_mem_tensorLattice L₁ hw i) (lTensorCoord_mem_span L₁ K₂ hwW i))
-  · let P₂perp : E₂ →ₗ[ℝ] E₂ := (Submodule.span ℝ (K₂ : Set E₂))ᗮ.starProjection
-    have hmap :
-        quotientLattice (tensorLattice L₁ K₂) (tensorLattice L₁ L₂) =
-          (tensorLattice L₁ L₂).map ((LinearMap.lTensor E₁ P₂perp).restrictScalars ℤ) := by
-      ext z
-      simp only [quotientLattice, Submodule.mem_map, LinearMap.coe_restrictScalars,
-        ContinuousLinearMap.coe_coe, tensorLattice_lTensor_proj_eq L₁ K₂, P₂perp]
-    rw [hmap]
-    change (tensorLattice L₁ L₂).map ((TensorProduct.map LinearMap.id P₂perp).restrictScalars ℤ) =
-      tensorLattice L₁ (quotientLattice K₂ L₂)
-    rw [map_tensorLattice_eq, show L₁.map ((LinearMap.id : E₁ →ₗ[ℝ] E₁).restrictScalars ℤ) = L₁ from
-      L₁.map_id]
-    rfl
-
 /-- Bost filtration step on the right factor (cf. [Bost2001] §4.1.1 Lemma 4.2(i), p. 196, and
 §4.1.4 Proposition 4.6, pp. 200–201): if `K₂ ≤ L₂` is saturated and every nonzero sublattice of
 `L₁ ⊗ K₂` and `L₁ ⊗ (L₂ / K₂)` satisfies the slope bound for `(L₁, L₂)`, then so does `L₁ ⊗ L₂`. -/
@@ -586,45 +344,10 @@ theorem bost_tensor_of_destabilizing_right (L₁ : Submodule ℤ E₁) [Discrete
       minNormalizedDet (tensorLattice L₁ (quotientLattice K₂ L₂))) :
     minNormalizedDet L₁ * minNormalizedDet L₂ ≤ minNormalizedDet (tensorLattice L₁ L₂) := by
   by_cases hL₁0 : L₁ = ⊥
-  · rw [hL₁0, tensorLattice_bot_left]
-    simp only [minNormalizedDet_bot, zero_mul, le_refl]
+  · rw [hL₁0, tensorLattice_bot_left]; simp only [minNormalizedDet_bot, zero_mul, le_refl]
   by_cases hL₂0 : L₂ = ⊥
-  · rw [hL₂0, tensorLattice_bot_right]
-    simp only [minNormalizedDet_bot, mul_zero, le_refl]
-  let R₁ := restrictToSpan L₁
-  have : DiscreteTopology R₁ := discreteTopology_restrictToSpan L₁
-  have : IsZLattice ℝ R₁ := isZLattice_restrictToSpan L₁
-  have hres (M : Submodule ℤ E₂) [DiscreteTopology M] :
-      minNormalizedDet (tensorLattice R₁ M) = minNormalizedDet (tensorLattice L₁ M) := by
-    have : DiscreteTopology (tensorLattice R₁ M) := discreteTopology_tensorLattice R₁ M
-    let ι := (Submodule.span ℝ (L₁ : Set E₁)).subtypeₗᵢ.rTensor E₂
-    have hmap : (tensorLattice R₁ M).map (ι.toLinearMap.restrictScalars ℤ) =
-        tensorLattice L₁ M := by
-      change (tensorLattice R₁ M).map
-        ((TensorProduct.map (Submodule.span ℝ (L₁ : Set E₁)).subtype
-          LinearMap.id).restrictScalars ℤ) = _
-      rw [map_tensorLattice_eq, restrictToSpan_map,
-        show M.map ((LinearMap.id : E₂ →ₗ[ℝ] E₂).restrictScalars ℤ) = M from M.map_id]
-    rw [← minNormalizedDet_map_isometry ι (tensorLattice R₁ M), hmap]
-  have : DiscreteTopology K₂ := DiscreteTopology.of_subset inferInstance hK₂.1
-  have : DiscreteTopology (quotientLattice K₂ L₂) := discreteTopology_quotientLattice hK₂.1
-  have : DiscreteTopology (tensorLattice R₁ L₂) := discreteTopology_tensorLattice R₁ L₂
-  have : DiscreteTopology (tensorLattice R₁ K₂) := discreteTopology_tensorLattice R₁ K₂
-  have : DiscreteTopology (tensorLattice R₁ (quotientLattice K₂ L₂)) :=
-    discreteTopology_tensorLattice R₁ _
-  have hR₁0 : R₁ ≠ ⊥ := fun h => hL₁0
-    (by rw [← restrictToSpan_map L₁, show restrictToSpan L₁ = ⊥ from h, Submodule.map_bot])
-  have hTL := tensorLattice_ne_bot hR₁0 hL₂0
-  obtain ⟨hsat, hquot⟩ := tensorLattice_lTensor_isSaturated R₁ hK₂
-  rw [← hres L₂, ← minNormalizedDet_restrictToSpan L₁]
-  refine le_minNormalizedDet_of_isSaturated_quotient hTL hsat (fun h1 => ?_) (fun hQ => ?_)
-  · have hK₂0 : K₂ ≠ ⊥ := fun h => h1 (by rw [h, tensorLattice_bot_right])
-    rw [hres K₂, minNormalizedDet_restrictToSpan L₁]
-    exact hK₂_nd hK₂0
-  · have hQ₂0 : quotientLattice K₂ L₂ ≠ ⊥ := fun h =>
-      hQ (by rw [hquot, h, tensorLattice_bot_right])
-    rw [hquot, hres (quotientLattice K₂ L₂), minNormalizedDet_restrictToSpan L₁]
-    exact hQ₂_nd hQ₂0
+  · rw [hL₂0, tensorLattice_bot_right]; simp only [minNormalizedDet_bot, mul_zero, le_refl]
+  exact le_minNormalizedDet_tensorLattice_of_isSaturated_right L₁ hL₁0 hL₂0 hK₂ hK₂_nd hQ₂_nd
 
 /-- For a rank-1 discrete lattice `U`, `normalizedDet U = minimum U` and
 `minNormalizedDet U = normalizedDet U`. -/
@@ -724,13 +447,13 @@ theorem bost_tensor_two_two (L₁ : Submodule ℤ E₁) (L₂ : Submodule ℤ E�
   have hL₂0 : L₂ ≠ ⊥ := fun h => by rw [h, finrank_bot] at hL₂; omega
   refine le_antisymm (minNormalizedDet_tensorLattice_le hL₁0 hL₂0) ?_
   by_cases hss₁ : minNormalizedDet L₁ < normalizedDet L₁
-  · exact (minNormalizedDet_tensorLattice_rank_two_of_lt L₁ L₂ hL₁ hL₂0 hss₁).ge
+  · exact (minNormalizedDet_tensorLattice_rank_two_of_lt L₁ L₂ hL₁ hss₁).ge
   · by_cases hss₂ : minNormalizedDet L₂ < normalizedDet L₂
     · let c := (TensorProduct.commIsometry ℝ E₁ E₂).toLinearIsometry
       have : DiscreteTopology (tensorLattice L₁ L₂) := discreteTopology_tensorLattice L₁ L₂
       rw [← minNormalizedDet_map_isometry c (tensorLattice L₁ L₂),
         map_tensorLattice_commIsometry, mul_comm]
-      exact (minNormalizedDet_tensorLattice_rank_two_of_lt L₂ L₁ hL₂ hL₁0 hss₂).ge
+      exact (minNormalizedDet_tensorLattice_rank_two_of_lt L₂ L₁ hL₂ hss₂).ge
     · have hss₁_eq : minNormalizedDet L₁ = normalizedDet L₁ :=
         le_antisymm (minNormalizedDet_le_normalizedDet le_rfl hL₁0) (le_of_not_gt hss₁)
       have hss₂_eq : minNormalizedDet L₂ = normalizedDet L₂ :=
@@ -755,8 +478,8 @@ theorem bost_tensor_two_two_of_semistable (L₁ : Submodule ℤ E₁) (L₂ : Su
     (hss₁ : minNormalizedDet L₁ = normalizedDet L₁)
     (hss₂ : minNormalizedDet L₂ = normalizedDet L₂) :
     minNormalizedDet (tensorLattice L₁ L₂) = normalizedDet (tensorLattice L₁ L₂) := by
-  have hL₁0 : L₁ ≠ ⊥ := fun h => by rw [h, finrank_bot] at hL₁; omega
-  have hL₂0 : L₂ ≠ ⊥ := fun h => by rw [h, finrank_bot] at hL₂; omega
+  have hL₁0 : L₁ ≠ ⊥ := fun h => absurd (h ▸ hL₁) (by simp [finrank_bot])
+  have hL₂0 : L₂ ≠ ⊥ := fun h => absurd (h ▸ hL₂) (by simp [finrank_bot])
   rw [bost_tensor_two_two L₁ L₂ hL₁ hL₂, hss₁, hss₂, normalizedDet_tensorLattice hL₁0 hL₂0]
 
 end SaturationAndTwoTwo
@@ -867,26 +590,21 @@ theorem exists_int_root_of_discCubic_eq_zero {a b c d : ℤ}
 private theorem cubic_tail_lt_lead {a b c d t : ℝ} (ha : a ≠ 0)
     (ht : (|b| + |c| + |d|) / |a| + 2 ≤ |t|) :
     |b * t ^ 2 + c * t + d| < |a * t ^ 3| := by
-  have hM2 : (2 : ℝ) ≤ (|b| + |c| + |d|) / |a| + 2 := by
-    have hnn : 0 ≤ (|b| + |c| + |d|) / |a| := by positivity
-    linarith
-  have ht2 : 2 ≤ |t| := hM2.trans ht
-  have ht_pos : 0 < |t| := by linarith
+  have ht2 : 2 ≤ |t| := by linarith [show 0 ≤ (|b| + |c| + |d|) / |a| by positivity]
   have hM_mul : |b| + |c| + |d| < |a| * (|t| - 1) := by
     rw [mul_comm, ← div_lt_iff₀ (abs_pos.mpr ha)]
     linarith
   have h1 : |b * t ^ 2 + c * t + d| ≤ (|b| + |c| + |d|) * |t| ^ 2 := by
+    have ht_le : |t| ≤ |t| ^ 2 := by nlinarith
     have hbt : |b * t ^ 2| = |b| * |t| ^ 2 := by rw [abs_mul, abs_pow]
     have hct : |c * t| ≤ |c| * |t| ^ 2 := by
       rw [abs_mul]
-      nlinarith [abs_nonneg c, (by nlinarith : |t| ≤ |t| ^ 2)]
-    have hd' : |d| ≤ |d| * |t| ^ 2 := by
-      nlinarith [abs_nonneg d, (by nlinarith : (1 : ℝ) ≤ |t| ^ 2)]
+      gcongr
+    have hd_le : |d| ≤ |d| * |t| ^ 2 := by nlinarith [abs_nonneg d]
     linarith [abs_add_le (b * t ^ 2) (c * t), abs_add_le (b * t ^ 2 + c * t) d]
   have h2 : (|b| + |c| + |d|) * |t| ^ 2 < |a| * |t| ^ 3 := by
-    have hm := mul_lt_mul_of_pos_right hM_mul (sq_pos_of_pos ht_pos)
-    have hsub_le : (|t| - 1) * |t| ^ 2 ≤ |t| ^ 3 := by nlinarith [sq_nonneg |t|]
-    nlinarith [mul_le_mul_of_nonneg_left hsub_le (abs_nonneg a)]
+    nlinarith [mul_lt_mul_of_pos_right hM_mul (sq_pos_of_pos (by linarith : 0 < |t|)),
+      abs_nonneg a, sq_nonneg |t|]
   simpa only [abs_mul, abs_pow] using h1.trans_lt h2
 
 private theorem exists_root_cubic_pos {a b c d : ℝ} (ha : 0 < a) :
@@ -943,19 +661,18 @@ private theorem hadamard_det_fin_three (M : Matrix (Fin 3) (Fin 3) ℝ) :
       M 2 0 * M 0 1 - M 0 0 * M 2 1,
       M 0 0 * M 1 1 - M 1 0 * M 0 1]
   have hdet : M.det = ∑ i, c i * M i 2 := by
-    simp only [Matrix.det_fin_three, Fin.sum_univ_three, c, Fin.isValue]
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+    simp only [Matrix.det_fin_three, Fin.sum_univ_three, c, Fin.isValue,
+      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
     ring
   have hlag : (∑ i, c i ^ 2) + (∑ i, M i 0 * M i 1) ^ 2 =
       (∑ i, M i 0 ^ 2) * (∑ i, M i 1 ^ 2) := by
-    simp only [Fin.sum_univ_three, c, Fin.isValue]
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+    simp only [Fin.sum_univ_three, c, Fin.isValue,
+      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
     ring
-  have hcs := Finset.sum_mul_sq_le_sq_mul_sq Finset.univ c (fun i => M i 2)
-  rw [← hdet] at hcs
+  have hcs := hdet ▸ Finset.sum_mul_sq_le_sq_mul_sq Finset.univ c (fun i => M i 2)
   have hc_le : ∑ i, c i ^ 2 ≤ (∑ i, M i 0 ^ 2) * (∑ i, M i 1 ^ 2) := by
     nlinarith [sq_nonneg (∑ i, M i 0 * M i 1)]
-  exact hcs.trans (mul_le_mul_of_nonneg_right hc_le (Finset.sum_nonneg fun _ _ => sq_nonneg _))
+  exact hcs.trans (by gcongr)
 
 private theorem sos_cubic_poly_bound {p q : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (hq0 : 0 ≤ q) (hq1 : q ≤ 1) :
@@ -969,19 +686,13 @@ private theorem col2_zero_of_AA {A : Matrix (Fin 3) (Fin 3) ℝ} {σ : Fin 3 →
   have hA2 : ∑ k, A k 2 ^ 2 = 0 := by
     simpa only [Matrix.mul_apply, Matrix.transpose_apply, sq, Matrix.diagonal_apply_eq, hσ2] using
       congrFun (congrFun hAA 2) 2
-  exact sq_eq_zero_iff.mp <| le_antisymm
-    ((Finset.single_le_sum (fun k _ => sq_nonneg (A k 2)) (Finset.mem_univ i)).trans_eq hA2)
-    (sq_nonneg _)
+  exact sq_eq_zero_iff.mp ((Finset.sum_eq_zero_iff_of_nonneg fun k _ => sq_nonneg (A k 2)).mp hA2
+    i (Finset.mem_univ i))
 
 private theorem det_eq_zero_of_col_sum_sq_zero {M : Matrix (Fin 3) (Fin 3) ℝ} {k : Fin 3}
     (hk : ∑ i, M i k ^ 2 = 0) : M.det = 0 := by
-  have hh := hadamard_det_fin_three M
-  have hzero : M.det ^ 2 ≤ 0 := by
-    rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2) with rfl | rfl | rfl
-    · simpa [hk] using hh
-    · simpa [hk] using hh
-    · simpa [hk] using hh
-  exact sq_eq_zero_iff.mp (le_antisymm hzero (sq_nonneg _))
+  have hzero := hadamard_det_fin_three M
+  fin_cases k <;> simp_all
 
 private theorem pencilB_sq_of_col2_zero {A B : Matrix (Fin 3) (Fin 3) ℝ} {σ : Fin 3 → ℝ}
     (hAA : Aᵀ * A = Matrix.diagonal σ) (hBB : Bᵀ * B = Matrix.diagonal (1 - σ))
@@ -1050,9 +761,8 @@ private theorem abs_discCubic_diag_col2_edge_side {A B : Matrix (Fin 3) (Fin 3) 
       pencilB A B ^ 2 * pencilC A B ^ 2 := by
     simp only [discCubic, ha0, hd0]
     ring
-  rw [hdisc, abs_of_nonneg (mul_nonneg (sq_nonneg _) (sq_nonneg _))]
-  have hmul : pencilB A B ^ 2 * pencilC A B ^ 2 ≤ σ j * (1 - σ j) :=
-    mul_le_mul hb_sq' hc_sq (sq_nonneg _) hσj0
+  rw [hdisc, abs_of_nonneg (by positivity)]
+  have hmul : pencilB A B ^ 2 * pencilC A B ^ 2 ≤ σ j * (1 - σ j) := by gcongr
   nlinarith [sq_nonneg (σ j - 1 / 2)]
 
 private theorem two_by_two_disc_bound {x₀ y₀ x₁ y₁ S₀ S₁ σ₀ σ₁ : ℝ}
@@ -1067,50 +777,38 @@ private theorem two_by_two_disc_bound {x₀ y₀ x₁ y₁ S₀ S₁ σ₀ σ₁
   let q := x₁ ^ 2 + y₁ ^ 2
   let r₀ := √p
   let r₁ := √q
-  have hp0 : 0 ≤ p := add_nonneg (sq_nonneg _) (sq_nonneg _)
-  have hq0 : 0 ≤ q := add_nonneg (sq_nonneg _) (sq_nonneg _)
+  have hp0 : 0 ≤ p := by positivity
+  have hq0 : 0 ≤ q := by positivity
   have hp1 : p ≤ 1 := by linarith [sq_nonneg S₀]
   have hq1 : q ≤ 1 := by linarith [sq_nonneg S₁]
   have hr₀_sq : r₀ ^ 2 = p := Real.sq_sqrt hp0
   have hr₁_sq : r₁ ^ 2 = q := Real.sq_sqrt hq0
-  have hr₀_nn : 0 ≤ r₀ := Real.sqrt_nonneg _
-  have hr₁_nn : 0 ≤ r₁ := Real.sqrt_nonneg _
   have hb_sq : b ^ 2 ≤ p * q := by
     have hid : b ^ 2 + (x₀ * x₁ + y₀ * y₁) ^ 2 = p * q := by dsimp [b, p, q]; ring
     nlinarith [sq_nonneg (x₀ * x₁ + y₀ * y₁)]
   have hb_abs : |b| ≤ r₀ * r₁ := by
-    rw [← abs_of_nonneg (mul_nonneg hr₀_nn hr₁_nn)]
+    rw [← abs_of_nonneg (by positivity : 0 ≤ r₀ * r₁)]
     exact sq_le_sq.mp (by rw [mul_pow, hr₀_sq, hr₁_sq]; exact hb_sq)
   have hsub_nn : 0 ≤ r₀ * r₁ + b := by linarith [(abs_le.mp hb_abs).1]
   have hadd_nn : 0 ≤ r₀ * r₁ - b := by linarith [(abs_le.mp hb_abs).2]
   have hup : c ^ 2 - 4 * b * d ≤ (r₀ * S₁ + r₁ * S₀) ^ 2 := by
     have hid : (r₀ * S₁ + r₁ * S₀) ^ 2 - (c ^ 2 - 4 * b * d) =
         (y₀ * S₁ - x₁ * S₀) ^ 2 + 2 * (r₀ * r₁ + b) * (S₀ * S₁) := by
-      have hp' : r₀ ^ 2 = x₀ ^ 2 + y₀ ^ 2 := hr₀_sq
-      have hq' : r₁ ^ 2 = x₁ ^ 2 + y₁ ^ 2 := hr₁_sq
       dsimp only [b, c, d]
-      nlinarith [hp', hq']
-    nlinarith [sq_nonneg (y₀ * S₁ - x₁ * S₀),
-      mul_nonneg hsub_nn (mul_nonneg hS₀_nn hS₁_nn)]
+      nlinarith [hr₀_sq, hr₁_sq]
+    nlinarith [sq_nonneg (y₀ * S₁ - x₁ * S₀), show 0 ≤ (r₀ * r₁ + b) * (S₀ * S₁) by positivity]
   have hlo : -(r₀ * S₁ + r₁ * S₀) ^ 2 ≤ c ^ 2 - 4 * b * d := by
     have hid : (c ^ 2 - 4 * b * d) + (r₀ * S₁ + r₁ * S₀) ^ 2 =
-        c ^ 2 + (r₀ * S₁ - r₁ * S₀) ^ 2 + 4 * (r₀ * r₁ - b) * (S₀ * S₁) := by
-      ring
+        c ^ 2 + (r₀ * S₁ - r₁ * S₀) ^ 2 + 4 * (r₀ * r₁ - b) * (S₀ * S₁) := by ring
     nlinarith [sq_nonneg c, sq_nonneg (r₀ * S₁ - r₁ * S₀),
-      mul_nonneg hadd_nn (mul_nonneg hS₀_nn hS₁_nn)]
-  have hmid : abs (c ^ 2 - 4 * b * d) ≤ (r₀ * S₁ + r₁ * S₀) ^ 2 := abs_le.mpr ⟨hlo, hup⟩
-  have hrs : (r₀ * S₁ + r₁ * S₀) ^ 2 ≤ 2 * (p * (1 - q) + q * (1 - p)) := by
-    have h2 : (r₀ * S₁ + r₁ * S₀) ^ 2 ≤ 2 * (r₀ ^ 2 * S₁ ^ 2 + r₁ ^ 2 * S₀ ^ 2) := by
-      nlinarith [sq_nonneg (r₀ * S₁ - r₁ * S₀)]
-    have hS₀_le : S₀ ^ 2 ≤ 1 - p := by linarith
-    have hS₁_le : S₁ ^ 2 ≤ 1 - q := by linarith
-    nlinarith [mul_le_mul_of_nonneg_left hS₁_le hp0, mul_le_mul_of_nonneg_left hS₀_le hq0]
+      show 0 ≤ (r₀ * r₁ - b) * (S₀ * S₁) by positivity]
+  have hmid : abs (c ^ 2 - 4 * b * d) ≤ 2 * (p * (1 - q) + q * (1 - p)) :=
+    (abs_le.mpr ⟨hlo, hup⟩).trans <| by
+      nlinarith [sq_nonneg (r₀ * S₁ - r₁ * S₀), hr₀_sq, hr₁_sq, hS₀, hS₁, hp0, hq0]
   rw [abs_mul, abs_of_nonneg (sq_nonneg b)]
-  calc b ^ 2 * abs (c ^ 2 - 4 * b * d)
-      ≤ (p * q) * (2 * (p * (1 - q) + q * (1 - p))) :=
-        mul_le_mul hb_sq (hmid.trans hrs) (abs_nonneg _) (mul_nonneg hp0 hq0)
-    _ = 2 * p * q * (p * (1 - q) + q * (1 - p)) := by ring
-    _ ≤ 1 / 2 := sos_cubic_poly_bound hp0 hp1 hq0 hq1
+  exact ((by gcongr : b ^ 2 * abs (c ^ 2 - 4 * b * d) ≤
+    (p * q) * (2 * (p * (1 - q) + q * (1 - p)))).trans_eq (by ring)).trans
+      (sos_cubic_poly_bound hp0 hp1 hq0 hq1)
 
 private theorem ortho_U_of_BB {B : Matrix (Fin 3) (Fin 3) ℝ} {σ : Fin 3 → ℝ}
     (hBB : Bᵀ * B = Matrix.diagonal (1 - σ)) (hσ2 : σ 2 = 0)
@@ -1140,13 +838,7 @@ private theorem ortho_U_of_BB {B : Matrix (Fin 3) (Fin 3) ℝ} {σ : Fin 3 → �
       field_simp [hS₀_pos.ne']
     · rw [← hS₁_sq]
       field_simp [hS₁_pos.ne']
-  have hU_unit : IsUnit U.det := isUnit_iff_ne_zero.mpr fun hdet0 => by
-    have hd := congrArg Matrix.det hUU
-    rw [Matrix.det_mul, hdet0, zero_mul, Matrix.det_one] at hd
-    exact one_ne_zero hd.symm
-  have hUU' : Uᵀ * U = 1 := by
-    rw [← Matrix.inv_eq_right_inv hUU]
-    exact Matrix.nonsing_inv_mul U hU_unit
+  have hUU' : Uᵀ * U = 1 := mul_eq_one_comm.mp hUU
   have hUB : U * B = Matrix.of ![![S₀, 0, 0], ![0, S₁, 0], ![0, 0, 1]] := by
     ext r s
     have hdot : (U * B) r s = c r * ∑ i, B i r * B i s := by
@@ -1168,35 +860,28 @@ private theorem abs_discCubic_diag_col2_interior {A B : Matrix (Fin 3) (Fin 3) �
   obtain ⟨U, hUU, hUU', hUB⟩ := ortho_U_of_BB hBB hσ2 hσ0_lt hσ1_lt
   have hU_det_sq : U.det ^ 2 = 1 := by
     have hd := congrArg Matrix.det hUU
-    rw [Matrix.det_mul, Matrix.det_transpose, Matrix.det_one] at hd
-    nlinarith [hd]
+    simpa only [Matrix.det_mul, Matrix.det_transpose, Matrix.det_one, ← sq] using hd
   let A₂ := U * A
   let B₂ := U * B
   have hA₂_AA : A₂ᵀ * A₂ = Matrix.diagonal σ := by
-    calc (U * A)ᵀ * (U * A) = Aᵀ * (Uᵀ * U) * A := by
-          simp only [Matrix.transpose_mul, Matrix.mul_assoc]
-      _ = Aᵀ * A := by rw [hUU', Matrix.mul_one]
-      _ = Matrix.diagonal σ := hAA
+    simp only [A₂, Matrix.transpose_mul, Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc Uᵀ, hUU', Matrix.one_mul, hAA]
   have hA₂_col (j : Fin 3) : A₂ 0 j ^ 2 + A₂ 1 j ^ 2 ≤ σ j := by
     have hjj : ∑ i, A₂ i j ^ 2 = σ j := by
       simpa [Matrix.mul_apply, Matrix.transpose_apply, sq] using congrFun (congrFun hA₂_AA j) j
-    have hle : A₂ 0 j ^ 2 + A₂ 1 j ^ 2 ≤ ∑ i, A₂ i j ^ 2 := by
-      rw [Fin.sum_univ_three]
-      nlinarith [sq_nonneg (A₂ 2 j)]
-    exact hle.trans_eq hjj
+    rw [Fin.sum_univ_three] at hjj
+    nlinarith [sq_nonneg (A₂ 2 j)]
   have hA₂_col2 : ∀ i, A₂ i 2 = 0 := col2_zero_of_AA hA₂_AA hσ2
   have hdisc_rel : discCubic (pencilA A₂ B₂) (pencilB A₂ B₂) (pencilC A₂ B₂) (pencilD A₂ B₂) =
       discCubic (pencilA A B) (pencilB A B) (pencilC A B) (pencilD A B) := by
     have hdet2 : ∀ x y : ℝ, (x • A₂ + y • B₂).det =
         U.det * ((1 * x + 0 * y) • A + (0 * x + 1 * y) • B).det := fun x y => by
-      have hm : x • A₂ + y • B₂ = U * (x • A + y • B) := by
-        simp only [A₂, B₂, Matrix.mul_add, Matrix.mul_smul]
-      rw [hm, Matrix.det_mul]
+      rw [show x • A₂ + y • B₂ = U * (x • A + y • B) by
+        simp only [A₂, B₂, Matrix.mul_add, Matrix.mul_smul], Matrix.det_mul]
       simp only [one_mul, zero_mul, add_zero, zero_add]
     have h := discCubic_of_pencil_subst (A' := A₂) (B' := B₂) (A := A) (B := B) hdet2
     have hU4 : U.det ^ 4 = 1 := by nlinarith [hU_det_sq]
-    rw [hU4] at h
-    simpa only [one_mul, mul_zero, sub_zero, one_pow] using h
+    simpa only [hU4, one_mul, mul_zero, sub_zero, one_pow] using h
   have hpen : pencilA A₂ B₂ = 0 ∧
       pencilB A₂ B₂ = A₂ 0 0 * A₂ 1 1 - A₂ 0 1 * A₂ 1 0 ∧
       pencilC A₂ B₂ = A₂ 0 0 * S₁ + A₂ 1 1 * S₀ ∧
@@ -1208,35 +893,26 @@ private theorem abs_discCubic_diag_col2_interior {A B : Matrix (Fin 3) (Fin 3) �
       ring
     · simp [pencilD, Matrix.det_fin_three, B₂, hUB, S₀, S₁]
   rw [← hdisc_rel, hpen.1, hpen.2.1, hpen.2.2.1, hpen.2.2.2]
-  have hdisc0 : discCubic 0 (A₂ 0 0 * A₂ 1 1 - A₂ 0 1 * A₂ 1 0) (A₂ 0 0 * S₁ + A₂ 1 1 * S₀)
-      (S₀ * S₁) = (A₂ 0 0 * A₂ 1 1 - A₂ 0 1 * A₂ 1 0) ^ 2 *
-        ((A₂ 0 0 * S₁ + A₂ 1 1 * S₀) ^ 2 -
-          4 * (A₂ 0 0 * A₂ 1 1 - A₂ 0 1 * A₂ 1 0) * (S₀ * S₁)) := by
-    simp only [discCubic]
-    ring
-  rw [hdisc0]
-  exact two_by_two_disc_bound (hA₂_col 0) (hA₂_col 1) hS₀_sq hS₁_sq
-    (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
+  convert two_by_two_disc_bound (hA₂_col 0) (hA₂_col 1) hS₀_sq hS₁_sq
+    (Real.sqrt_nonneg _) (Real.sqrt_nonneg _) using 2
+  simp only [discCubic]
+  ring
 
 private theorem abs_discCubic_diag_zero_col2 {A B : Matrix (Fin 3) (Fin 3) ℝ} {σ : Fin 3 → ℝ}
     (hAA : Aᵀ * A = Matrix.diagonal σ) (hBB : Bᵀ * B = Matrix.diagonal (1 - σ))
     (hσ2 : σ 2 = 0) :
     abs (discCubic (pencilA A B) (pencilB A B) (pencilC A B) (pencilD A B)) ≤ 1 / 2 := by
-  have hBcol (m : Fin 3) : ∑ i, B i m ^ 2 = 1 - σ m := by
-    simpa only [Matrix.mul_apply, Matrix.transpose_apply, sq, Matrix.diagonal_apply_eq,
-      Pi.sub_apply, Pi.one_apply] using congrFun (congrFun hBB m) m
-  have hσ01 : σ 0 ≤ 1 := by
-    have hnn : 0 ≤ ∑ i : Fin 3, B i 0 ^ 2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
-    linarith [hBcol 0]
-  have hσ11 : σ 1 ≤ 1 := by
-    have hnn : 0 ≤ ∑ i : Fin 3, B i 1 ^ 2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
-    linarith [hBcol 1]
+  have hσ_le (m : Fin 3) : σ m ≤ 1 := by
+    have hB : ∑ i, B i m ^ 2 = 1 - σ m := by
+      simpa only [Matrix.mul_apply, Matrix.transpose_apply, sq, Matrix.diagonal_apply_eq,
+        Pi.sub_apply, Pi.one_apply] using congrFun (congrFun hBB m) m
+    linarith [show 0 ≤ ∑ i : Fin 3, B i m ^ 2 by positivity]
   by_cases h0 : σ 0 = 1
   · exact abs_discCubic_diag_col2_edge_side hAA hBB hσ2 (Or.inl rfl) h0 (j := 1) (by decide)
   · by_cases h1 : σ 1 = 1
     · exact abs_discCubic_diag_col2_edge_side hAA hBB hσ2 (Or.inr rfl) h1 (j := 0) (by decide)
     · exact abs_discCubic_diag_col2_interior hAA hBB hσ2
-        (lt_of_le_of_ne hσ01 h0) (lt_of_le_of_ne hσ11 h1)
+        (lt_of_le_of_ne (hσ_le 0) h0) (lt_of_le_of_ne (hσ_le 1) h1)
 
 private theorem abs_discCubic_mul_right_submatrix {A B Q : Matrix (Fin 3) (Fin 3) ℝ}
     (π : Equiv.Perm (Fin 3)) (hQ : Q.det ^ 2 = 1) :
@@ -1249,88 +925,64 @@ private theorem abs_discCubic_mul_right_submatrix {A B Q : Matrix (Fin 3) (Fin 3
       (x • ((A * Q).submatrix id π) + y • ((B * Q).submatrix id π)).det =
         ((Equiv.Perm.sign π : ℝ) * Q.det) *
           ((1 * x + 0 * y) • A + (0 * x + 1 * y) • B).det := fun x y => by
-    have hm : x • ((A * Q).submatrix id π) + y • ((B * Q).submatrix id π) =
-        (x • (A * Q) + y • (B * Q)).submatrix id π := rfl
     have hmul : x • (A * Q) + y • (B * Q) = (x • A + y • B) * Q := by
       simp only [← Matrix.smul_mul, ← Matrix.add_mul]
-    rw [hm, Matrix.det_permute' π, hmul, Matrix.det_mul, mul_assoc, mul_comm _ Q.det]
+    change ((x • (A * Q) + y • (B * Q)).submatrix id π).det = _
+    rw [Matrix.det_permute' π, hmul, Matrix.det_mul, mul_assoc, mul_comm _ Q.det]
     simp only [one_mul, zero_mul, add_zero, zero_add]
   have h := discCubic_of_pencil_subst hc
   have hsign_sq : (Equiv.Perm.sign π : ℝ) ^ 2 = 1 := by
-    rcases Int.units_eq_one_or (Equiv.Perm.sign π) with hs1 | hsm1
-    · simp [hs1]
-    · simp [hsm1]
+    rcases Int.units_eq_one_or (Equiv.Perm.sign π) with h | h <;> simp [h]
   have hc4 : ((Equiv.Perm.sign π : ℝ) * Q.det) ^ 4 = 1 := by
-    calc ((Equiv.Perm.sign π : ℝ) * Q.det) ^ 4 =
-          ((Equiv.Perm.sign π : ℝ) ^ 2) ^ 2 * (Q.det ^ 2) ^ 2 := by ring
-      _ = 1 := by
-        rw [hsign_sq, hQ]
-        ring
-  rw [hc4] at h
-  simpa only [one_mul, mul_zero, sub_zero, one_pow] using h
+    rw [mul_pow, show (4 : ℕ) = 2 * 2 from rfl, pow_mul, pow_mul, hsign_sq, hQ]
+    norm_num
+  simpa only [hc4, one_mul, mul_zero, sub_zero, one_pow] using h
 
 private theorem abs_discCubic_pencil_of_det_zero {A B : Matrix (Fin 3) (Fin 3) ℝ}
     (hAB : Aᵀ * A + Bᵀ * B = 1) (hdetA : A.det = 0) :
     abs (discCubic (pencilA A B) (pencilB A B) (pencilC A B) (pencilD A B)) ≤ 1 / 2 := by
   have hH : (Aᵀ * A).IsHermitian := by
-    ext i j
-    simp [Matrix.mul_apply, mul_comm]
+    simpa [Matrix.conjTranspose_eq_transpose_of_trivial] using
+      Matrix.isHermitian_conjTranspose_mul_self A
   let Q : Matrix (Fin 3) (Fin 3) ℝ := (hH.eigenvectorUnitary : Matrix (Fin 3) (Fin 3) ℝ)
   have hQQ : Qᵀ * Q = 1 := by
     simpa [Q, Matrix.star_eq_conjTranspose] using Unitary.coe_star_mul_self hH.eigenvectorUnitary
   have hQ_sq : Q.det ^ 2 = 1 := by
     have hdet := congrArg Matrix.det hQQ
-    rw [Matrix.det_mul, Matrix.det_transpose, Matrix.det_one] at hdet
-    nlinarith [hdet]
+    simpa only [Matrix.det_mul, Matrix.det_transpose, Matrix.det_one, ← sq] using hdet
   have hQ_diag : Qᵀ * (Aᵀ * A) * Q = Matrix.diagonal hH.eigenvalues := by
     simpa [Q, Matrix.star_eq_conjTranspose, Unitary.conjStarAlgAut_star_apply] using
       hH.conjStarAlgAut_star_eigenvectorUnitary
   let A₁ := A * Q
   let B₁ := B * Q
   have hA₁_diag : A₁ᵀ * A₁ = Matrix.diagonal hH.eigenvalues := by
-    calc (A * Q)ᵀ * (A * Q) = Qᵀ * (Aᵀ * A) * Q := by
-          simp only [Matrix.transpose_mul, Matrix.mul_assoc]
-      _ = Matrix.diagonal hH.eigenvalues := hQ_diag
+    simpa only [A₁, Matrix.transpose_mul, Matrix.mul_assoc] using hQ_diag
   have hB₁_diag : B₁ᵀ * B₁ = Matrix.diagonal (1 - hH.eigenvalues) := by
     have hsum : A₁ᵀ * A₁ + B₁ᵀ * B₁ = 1 := by
       calc (A * Q)ᵀ * (A * Q) + (B * Q)ᵀ * (B * Q) = Qᵀ * (Aᵀ * A + Bᵀ * B) * Q := by
             simp only [Matrix.transpose_mul, Matrix.mul_add, Matrix.add_mul, Matrix.mul_assoc]
-        _ = Qᵀ * Q := by rw [hAB, Matrix.mul_one]
-        _ = 1 := hQQ
-    ext i j
-    have hij := congrFun (congrFun hsum i) j
-    have ha := congrFun (congrFun hA₁_diag i) j
-    simp only [Matrix.add_apply, Matrix.one_apply, Matrix.diagonal_apply, Pi.sub_apply,
-      Pi.one_apply] at hij ha ⊢
-    split_ifs at hij ha ⊢ <;> linarith
-  have hprod0 : hH.eigenvalues 0 * hH.eigenvalues 1 * hH.eigenvalues 2 = 0 := by
-    have hdet1 : A₁.det = 0 := by simp [A₁, Matrix.det_mul, hdetA]
-    have hdet_sq : (A₁ᵀ * A₁).det = 0 := by
-      rw [Matrix.det_mul, Matrix.det_transpose, hdet1, mul_zero]
-    rw [hA₁_diag, Matrix.det_diagonal, Fin.prod_univ_three] at hdet_sq
-    linarith
+        _ = 1 := by rw [hAB, Matrix.mul_one, hQQ]
+    rw [eq_sub_of_add_eq' hsum, hA₁_diag, ← Matrix.diagonal_one, Matrix.diagonal_sub]
+    rfl
   have hk : ∃ k : Fin 3, hH.eigenvalues k = 0 := by
-    rcases mul_eq_zero.mp hprod0 with h01 | h2
-    · rcases mul_eq_zero.mp h01 with h0 | h1
-      · exact ⟨0, h0⟩
-      · exact ⟨1, h1⟩
-    · exact ⟨2, h2⟩
+    have hdet_sq : ∏ i : Fin 3, hH.eigenvalues i = 0 := by
+      rw [← Matrix.det_diagonal, ← hA₁_diag, Matrix.det_mul, Matrix.det_transpose,
+        show A₁.det = 0 by simp [A₁, Matrix.det_mul, hdetA], mul_zero]
+    simpa only [Finset.mem_univ, true_and] using Finset.prod_eq_zero_iff.mp hdet_sq
   obtain ⟨k, hk0⟩ := hk
   let π := Equiv.swap k (2 : Fin 3)
   let A₂ := A₁.submatrix id π
   let B₂ := B₁.submatrix id π
   have hA₂_diag : A₂ᵀ * A₂ = Matrix.diagonal (hH.eigenvalues ∘ π) := by
     ext i j
-    have := congrFun (congrFun hA₁_diag (π i)) (π j)
-    simpa [A₂, Matrix.mul_apply, Matrix.transpose_apply, Matrix.diagonal_apply] using this
+    simpa [A₂, Matrix.mul_apply, Matrix.transpose_apply, Matrix.diagonal_apply] using
+      congrFun (congrFun hA₁_diag (π i)) (π j)
   have hB₂_diag : B₂ᵀ * B₂ = Matrix.diagonal (1 - hH.eigenvalues ∘ π) := by
     ext i j
-    have := congrFun (congrFun hB₁_diag (π i)) (π j)
     simpa [B₂, Matrix.mul_apply, Matrix.transpose_apply, Matrix.diagonal_apply, Pi.sub_apply,
-      Pi.one_apply] using this
-  have hπ2 : (hH.eigenvalues ∘ π) 2 = 0 := by simpa [π] using hk0
+      Pi.one_apply] using congrFun (congrFun hB₁_diag (π i)) (π j)
   rw [← abs_discCubic_mul_right_submatrix (A := A) (B := B) π hQ_sq]
-  exact abs_discCubic_diag_zero_col2 hA₂_diag hB₂_diag hπ2
+  exact abs_discCubic_diag_zero_col2 hA₂_diag hB₂_diag (by simpa [π] using hk0)
 
 /-- **Binary-cubic matrix-pencil discriminant bound** used for Bost's `(2, 3)` rank-3 kernel
 bound (self-contained explicit realization of Bost's `SL(N)_ℤ`-invariant-polynomial technique,

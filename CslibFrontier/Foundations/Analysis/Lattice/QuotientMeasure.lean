@@ -87,9 +87,8 @@ theorem normalized_quotient_eq {F G : Set E}
     (ENNReal.ofReal (covolume L μ))⁻¹ •
       Measure.map (QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) (μ.restrict F) =
     (ENNReal.ofReal (covolume L μ))⁻¹ •
-      Measure.map (QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) (μ.restrict G) := by
-  congr 1
-  exact hF.addQuotientMeasure_eq μ hG
+      Measure.map (QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) (μ.restrict G) :=
+  congrArg _ (hF.addQuotientMeasure_eq μ hG)
 
 /-- The probability reference measure on the quotient is translation invariant. -/
 theorem isAddLeftInvariant_normalized_quotient {F : Set E}
@@ -109,16 +108,10 @@ private theorem preimage_quotient_image {E : Type*} [AddCommGroup E] (L : Submod
     (QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) ⁻¹'
       ((QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) '' S) = ⋃ v : L, v +ᵥ S := by
   ext x
-  simp only [Set.mem_preimage, Set.mem_image, Set.mem_iUnion, Set.mem_vadd_set]
-  constructor
-  · rintro ⟨a, ha, hqa⟩
-    refine ⟨⟨-a + x, QuotientAddGroup.eq.mp hqa⟩, a, ha, ?_⟩
-    change (-a + x) + a = x
-    abel
-  · rintro ⟨v, a, ha, rfl⟩
-    refine ⟨a, ha, QuotientAddGroup.eq.mpr ?_⟩
-    change -a + ((v : E) + a) ∈ L
-    simp
+  simp only [Set.mem_preimage, Set.mem_image, Set.mem_iUnion, Set.mem_vadd_set,
+    QuotientAddGroup.eq, Submodule.vadd_def, vadd_eq_add]
+  exact ⟨fun ⟨a, ha, hqa⟩ ↦ ⟨⟨-a + x, hqa⟩, a, ha, neg_add_cancel_comm a x⟩,
+    fun ⟨v, a, ha, hv⟩ ↦ ⟨a, ha, by rw [← hv]; simp⟩⟩
 
 /-- The projection of a measurable set `S ⊆ E` to `E ⧸ L` is measurable. -/
 theorem measurableSet_quotient_image {E : Type*} [AddCommGroup E] [MeasurableSpace E]

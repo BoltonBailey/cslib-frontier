@@ -60,22 +60,19 @@ theorem card_int_ball_le {d : ℕ} {R : ℝ} (S : Finset (Fin d → ℤ))
   let Q : (Fin d → ℤ) → Set (EuclideanSpace ℝ (Fin d)) := fun x ↦
     WithLp.ofLp ⁻¹' Set.univ.pi fun i ↦ Set.Ioo ((x i : ℝ) - 1 / 2) ((x i : ℝ) + 1 / 2)
   have hQmeas (x : Fin d → ℤ) : MeasurableSet (Q x) :=
-    (MeasurableSet.univ_pi fun _ ↦ measurableSet_Ioo).preimage
-      (PiLp.continuous_ofLp 2 (fun _ : Fin d ↦ ℝ)).measurable
+    (MeasurableSet.univ_pi fun _ ↦ measurableSet_Ioo).preimage (by fun_prop)
   have hQvol (x : Fin d → ℤ) : volume (Q x) = 1 := by
     rw [(PiLp.volume_preserving_ofLp (Fin d)).measure_preimage
       (MeasurableSet.univ_pi fun _ ↦ measurableSet_Ioo).nullMeasurableSet, Real.volume_pi_Ioo]
     simp only [add_sub_sub_cancel]
     norm_num
   have hQdisj : Set.PairwiseDisjoint (S : Set (Fin d → ℤ)) Q := fun x _ y _ hxy ↦
-    Set.disjoint_left.mpr fun z hzx hzy ↦ hxy <| funext fun i ↦ by
-      have hx := hzx i (Set.mem_univ i)
-      have hy := hzy i (Set.mem_univ i)
-      have h1z : x i - y i < 1 := by
-        exact_mod_cast (show (x i : ℝ) - y i < 1 by linarith [hx.1, hy.2])
-      have h2z : -1 < x i - y i := by
-        exact_mod_cast (show -1 < (x i : ℝ) - y i by linarith [hx.2, hy.1])
-      omega
+    Set.disjoint_left.mpr fun z hzx hzy ↦ hxy <| funext fun i ↦ sub_eq_zero.mp <|
+      Int.abs_lt_one_iff.mp <| by
+        have hx := hzx i (Set.mem_univ i)
+        have hy := hzy i (Set.mem_univ i)
+        exact_mod_cast (abs_lt.mpr ⟨by linarith [hx.2, hy.1], by linarith [hx.1, hy.2]⟩ :
+          |(x i : ℝ) - y i| < 1)
   have hQsub : (⋃ x ∈ S, Q x) ⊆ Metric.ball (0 : EuclideanSpace ℝ (Fin d)) (R + √d / 2) := by
     rintro z hz
     simp only [Set.mem_iUnion, exists_prop] at hz
@@ -85,18 +82,17 @@ theorem card_int_ball_le {d : ℕ} {R : ℝ} (S : Finset (Fin d → ℤ))
       refine le_of_sq_le_sq ?_ (by positivity)
       rw [EuclideanSpace.norm_sq_eq, div_pow, Real.sq_sqrt (Nat.cast_nonneg d)]
       calc ∑ i : Fin d, ‖(z - WithLp.toLp 2 (fun j ↦ (x j : ℝ))) i‖ ^ 2
-          ≤ ∑ _i : Fin d, (1 / 2 : ℝ) ^ 2 := Finset.sum_le_sum fun i _ ↦ by
+          ≤ ∑ _i : Fin d, (1 / 2 : ℝ) ^ 2 := by
+            gcongr with i
             have hi := hzQ i (Set.mem_univ i)
-            have habs : |z i - (x i : ℝ)| ≤ 1 / 2 :=
-              abs_le.mpr ⟨by linarith [hi.1], by linarith [hi.2]⟩
-            simpa [Real.norm_eq_abs] using pow_le_pow_left₀ (abs_nonneg _) habs 2
+            rw [PiLp.sub_apply, Real.norm_eq_abs, WithLp.ofLp_toLp]
+            exact abs_le.mpr ⟨by linarith [hi.1], by linarith [hi.2]⟩
         _ = (d : ℝ) / 2 ^ 2 := by
             simp only [Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
             ring
-    have htri : ‖z‖ ≤ ‖WithLp.toLp 2 (fun i ↦ (x i : ℝ))‖ +
-        ‖z - WithLp.toLp 2 (fun i ↦ (x i : ℝ))‖ := by
-      simpa [add_comm] using norm_add_le (z - WithLp.toLp 2 (fun i ↦ (x i : ℝ)))
-        (WithLp.toLp 2 (fun i ↦ (x i : ℝ)))
+    have htri := norm_add_le (z - WithLp.toLp 2 (fun i ↦ (x i : ℝ)))
+      (WithLp.toLp 2 (fun i ↦ (x i : ℝ)))
+    rw [sub_add_cancel] at htri
     linarith [hS x hxS]
   have hle : (S.card : ℝ≥0∞) ≤
       volume (Metric.ball (0 : EuclideanSpace ℝ (Fin d)) (R + √d / 2)) := by
@@ -141,9 +137,11 @@ private theorem exists_zmod_hyperplane_avoiding {k p : ℕ} [Fact p.Prime]
             (x 0 : ZMod p) = ∑ i : Fin (k + 1), a i * (x i.succ : ZMod p)).card := by
           simp only [Finset.card_filter]
           exact Finset.sum_comm
-      _ ≤ ∑ _x ∈ S, p ^ k := Finset.sum_le_sum fun x hx ↦ card_zmod_hyperplane_le _ (hndvd x hx)
+      _ ≤ ∑ _x ∈ S, p ^ k := by
+          gcongr with x hx
+          exact card_zmod_hyperplane_le _ (hndvd x hx)
       _ = S.card * p ^ k := by simp
-      _ < (2 * p) * p ^ k := Nat.mul_lt_mul_of_pos_right hcard (pow_pos hp k)
+      _ < (2 * p) * p ^ k := by gcongr
       _ = ∑ _a : Fin (k + 1) → ZMod p, 2 := by
           simp only [Finset.sum_const, Finset.card_univ, Fintype.card_pi, Fintype.card_fin,
             ZMod.card, Finset.prod_const, smul_eq_mul, pow_succ']
@@ -151,10 +149,10 @@ private theorem exists_zmod_hyperplane_avoiding {k p : ℕ} [Fact p.Prime]
   obtain ⟨a, _, ha⟩ := Finset.exists_lt_of_sum_lt hsum
   refine ⟨a, fun x hxS hcong ↦ ?_⟩
   have hx0 : x ≠ 0 := fun h0 ↦ hndvd x hxS (funext fun _ ↦ by simp [h0])
-  have hne : x ≠ -x := fun h ↦ hx0 (funext fun j ↦ by
-    have hj := congrFun h j
-    simp only [Pi.neg_apply, Pi.zero_apply] at hj ⊢
-    omega)
+  have hne : x ≠ -x := fun h ↦ hx0 <| funext fun j ↦ by
+    have hj : x j = -x j := congrFun h j
+    change x j = 0
+    omega
   have hmem : x ∈ S.filter fun z ↦
       (z 0 : ZMod p) = ∑ i : Fin (k + 1), a i * (z i.succ : ZMod p) :=
     Finset.mem_filter.mpr ⟨hxS, hcong⟩
@@ -167,6 +165,17 @@ private theorem exists_zmod_hyperplane_avoiding {k p : ℕ} [Fact p.Prime]
     simpa [Finset.card_pair hne] using Finset.card_le_card
       (Finset.insert_subset_iff.mpr ⟨hmem, Finset.singleton_subset_iff.mpr hneg⟩)
   omega
+
+private theorem covolume_span_basis_eq_abs_det {n : ℕ}
+    (b : Basis (Fin n) ℝ (EuclideanSpace ℝ (Fin n))) :
+    covolume (Submodule.span ℤ (Set.range b)) volume =
+      |(EuclideanSpace.basisFun (Fin n) ℝ).toBasis.det b| := by
+  let e := EuclideanSpace.basisFun (Fin n) ℝ
+  have hv : volume.real (ZSpan.fundamentalDomain e.toBasis) = 1 := by
+    rw [Measure.real_def, measure_congr (ZSpan.fundamentalDomain_ae_parallelepiped e.toBasis _),
+      OrthonormalBasis.coe_toBasis, e.volume_parallelepiped, ENNReal.toReal_one]
+  rw [covolume_eq_det_mul_measureReal _ volume (b.restrictScalars ℤ) e.toBasis, hv, mul_one]
+  exact congrArg (fun f ↦ |e.toBasis.det f|) (funext fun i ↦ by simp [Basis.restrictScalars_apply])
 
 /-- Construction of the rescaled unimodular prime-index lattice in `ℝ^(k + 2)` from
 `a : Fin (k + 1) → ZMod p`: its covolume is `1` and every vector has the form `c • x` with
@@ -186,15 +195,14 @@ private theorem exists_prime_unimodular_lattice {k p : ℕ} [Fact p.Prime]
     if r = 0 then (if h : j = 0 then c * p else c * ((a (j.pred h)).val : ℝ))
     else if r = j then c else 0
   have hdet : M.det = 1 := by
-    have htri : M.IsUpperTriangular := fun r j (hlt : j < r) ↦ by
-      simp [M, ne_of_gt (lt_of_le_of_lt (Fin.zero_le j) hlt), ne_of_gt hlt]
-    rw [Matrix.det_of_isUpperTriangular htri, Fin.prod_univ_succ]
+    rw [Matrix.det_of_isUpperTriangular fun r j (hlt : j < r) ↦ by
+        simp [M, ne_of_gt (lt_of_le_of_lt (Fin.zero_le j) hlt), ne_of_gt hlt],
+      Fin.prod_univ_succ]
     simp only [M, ↓reduceIte, ↓reduceDIte, Fin.succ_ne_zero, Matrix.of_apply, Finset.prod_const,
       Finset.card_fin]
     have hcp : c ^ (k + 2) * (p : ℝ) = 1 := by
-      simp only [c, inv_pow, Real.rpow_inv_natCast_pow hp.le (Nat.succ_ne_zero _)]
-      exact inv_mul_cancel₀ hp.ne'
-    nlinarith [show c * (p : ℝ) * c ^ (k + 1) = c ^ (k + 2) * (p : ℝ) by ring]
+      rw [inv_pow, Real.rpow_inv_natCast_pow hp.le (Nat.succ_ne_zero _), inv_mul_cancel₀ hp.ne']
+    linarith [show c * (p : ℝ) * c ^ (k + 1) = c ^ (k + 2) * (p : ℝ) by ring]
   let f : EuclideanSpace ℝ (Fin (k + 2)) ≃ₗ[ℝ] EuclideanSpace ℝ (Fin (k + 2)) :=
     LinearEquiv.ofLinearMap (Matrix.toLin e.toBasis e.toBasis M)
       (Matrix.toLin e.toBasis e.toBasis M⁻¹)
@@ -207,14 +215,7 @@ private theorem exists_prime_unimodular_lattice {k p : ℕ} [Fact p.Prime]
     change (e.toBasis.repr (Matrix.toLin e.toBasis e.toBasis M (e.toBasis j))) r = M r j
     rw [← LinearMap.toMatrix_apply, LinearMap.toMatrix_toLin]
   refine ⟨Submodule.span ℤ (Set.range b), inferInstance, inferInstance, ?_, ?_⟩
-  · have hv : volume.real (ZSpan.fundamentalDomain e.toBasis) = 1 := by
-      rw [Measure.real_def, measure_congr (ZSpan.fundamentalDomain_ae_parallelepiped e.toBasis _),
-        OrthonormalBasis.coe_toBasis, e.volume_parallelepiped, ENNReal.toReal_one]
-    have hcoe : (Subtype.val ∘ ⇑(b.restrictScalars ℤ) :
-        Fin (k + 2) → EuclideanSpace ℝ (Fin (k + 2))) = b :=
-      funext fun i ↦ by simp [Basis.restrictScalars_apply]
-    rw [covolume_eq_det_mul_measureReal _ volume (b.restrictScalars ℤ) e.toBasis, hv, mul_one,
-      hcoe, Basis.det_apply, hmat, hdet, abs_one]
+  · rw [covolume_span_basis_eq_abs_det b, Basis.det_apply, hmat, hdet, abs_one]
   · intro v hv
     obtain ⟨w, hw⟩ := (b.restrictScalars ℤ).equivFun.symm.surjective ⟨v, hv⟩
     let x : Fin (k + 2) → ℤ := Fin.cases
@@ -232,9 +233,7 @@ private theorem exists_prime_unimodular_lattice {k p : ℕ} [Fact p.Prime]
     · simp only [x, M, Fin.cases_zero, ↓reduceIte, ↓reduceDIte, Fin.succ_ne_zero, Fin.pred_succ,
         Int.cast_add, Int.cast_mul, Int.cast_natCast, Int.cast_sum, Matrix.of_apply]
       rw [mul_add, Finset.mul_sum]
-      congr 1
-      · ring
-      · exact Finset.sum_congr rfl fun j _ ↦ by ring
+      exact congrArg₂ (· + ·) (by ring) (Finset.sum_congr rfl fun j _ ↦ by ring)
     · simp only [x, M, Fin.cases_succ, Fin.succ_ne_zero, ↓reduceIte,
         Fin.succ_inj, mul_zero, zero_add, Matrix.of_apply]
       rw [Finset.sum_eq_single i (fun j _ hj ↦ by simp [hj.symm]) (by simp)]
@@ -249,7 +248,7 @@ private theorem exists_prime_ball_volume_lt {k : ℕ} {R : ℝ} (hR : 0 < R)
       volume.real (Metric.ball (0 : EuclideanSpace ℝ (Fin (k + 2))) r) =
         r ^ (k + 2) * (√Real.pi ^ (k + 2) / Real.Gamma ((k + 2 : ℕ) / 2 + 1)) := by
     rw [Measure.real_def, EuclideanSpace.volume_ball, Fintype.card_fin, ← ENNReal.ofReal_pow hr,
-      ← ENNReal.ofReal_mul (pow_nonneg hr _), ENNReal.toReal_ofReal (by positivity)]
+      ← ENNReal.ofReal_mul (by positivity), ENNReal.toReal_ofReal (by positivity)]
   have hcont : Continuous fun r : ℝ ↦
       r ^ (k + 2) * (√Real.pi ^ (k + 2) / Real.Gamma ((k + 2 : ℕ) / 2 + 1)) := by fun_prop
   obtain ⟨δ, hδ, hballδ⟩ := Metric.continuousAt_iff.mp hcont.continuousAt
@@ -273,51 +272,36 @@ private theorem exists_prime_ball_volume_lt {k : ℕ} {R : ℝ} (hR : 0 < R)
     have hsq : √(k + 2 : ℕ) / δ ≤ (p : ℝ) ^ ((k + 2 : ℕ) : ℝ)⁻¹ :=
       le_of_pow_le_pow_left₀ (Nat.succ_ne_zero _) (by positivity)
         (by rwa [Real.rpow_inv_natCast_pow hp.le (Nat.succ_ne_zero _)])
-    have hhalf := mul_le_mul_of_nonneg_right hsq (by positivity : (0 : ℝ) ≤ δ / 2)
-    have : √(k + 2 : ℕ) / δ * (δ / 2) = √(k + 2 : ℕ) / 2 := by field_simp
-    linarith
+    have hhalf : √(k + 2 : ℕ) / δ * (δ / 2) ≤ (p : ℝ) ^ ((k + 2 : ℕ) : ℝ)⁻¹ * (δ / 2) := by
+      gcongr
+    linarith [show √(k + 2 : ℕ) / δ * (δ / 2) = √(k + 2 : ℕ) / 2 by field_simp]
   have h1 := measureReal_mono (μ := (volume : Measure (EuclideanSpace ℝ (Fin (k + 2)))))
     (Metric.ball_subset_ball (x := (0 : EuclideanSpace ℝ (Fin (k + 2)))) hrad)
     measure_ball_lt_top.ne
   rw [hball_eq ((p : ℝ) ^ ((k + 2 : ℕ) : ℝ)⁻¹ * (R + δ / 2)) (by positivity), mul_pow,
     Real.rpow_inv_natCast_pow hp.le (Nat.succ_ne_zero _), mul_assoc,
     ← hball_eq (R + δ / 2) (by positivity)] at h1
-  linarith [mul_lt_mul_of_pos_left hRδ hp]
+  exact h1.trans_lt (mul_comm 2 (p : ℝ) ▸ by gcongr)
 
 private theorem exists_stdLattice_norm_ge (n : ℕ) {R : ℝ} (hR : n = 0 ∨ R ≤ 1) :
     ∃ (Λ : Submodule ℤ (EuclideanSpace ℝ (Fin n))) (_ : DiscreteTopology Λ),
       IsZLattice ℝ Λ ∧ covolume Λ volume = 1 ∧ ∀ x ∈ Λ, x ≠ 0 → R ≤ ‖x‖ := by
-  let e := EuclideanSpace.basisFun (Fin n) ℝ
-  let b : Basis (Fin n) ℝ (EuclideanSpace ℝ (Fin n)) := e.toBasis
+  let b : Basis (Fin n) ℝ (EuclideanSpace ℝ (Fin n)) := (EuclideanSpace.basisFun (Fin n) ℝ).toBasis
   refine ⟨Submodule.span ℤ (Set.range b), inferInstance, inferInstance, ?_, fun x hx hx0 ↦ ?_⟩
-  · have hcoe : (Subtype.val ∘ ⇑(b.restrictScalars ℤ) :
-        Fin n → EuclideanSpace ℝ (Fin n)) = b :=
-      funext fun i ↦ by simp [Basis.restrictScalars_apply]
-    rw [covolume_eq_det_mul_measureReal _ volume (b.restrictScalars ℤ) b, Measure.real_def,
-      measure_congr (ZSpan.fundamentalDomain_ae_parallelepiped b _),
-      show volume (parallelepiped ℝ b) = 1 from by simpa [b] using e.volume_parallelepiped,
-      ENNReal.toReal_one, mul_one, hcoe, Basis.det_self, abs_one]
+  · rw [covolume_span_basis_eq_abs_det b, Basis.det_self, abs_one]
   · rcases hR with rfl | hR1
     · exact absurd (Subsingleton.elim x 0) hx0
     · obtain ⟨w, hw⟩ := (b.restrictScalars ℤ).equivFun.symm.surjective ⟨x, hx⟩
-      have hx_sum : x = ∑ j : Fin n, (w j : ℝ) • b j := by
-        simpa [Basis.equivFun_symm_apply, Int.cast_smul_eq_zsmul] using
-          (congrArg Subtype.val hw).symm
       have hx_eq (i : Fin n) : x.ofLp i = (w i : ℝ) := by
-        simp [hx_sum, b, e, WithLp.ofLp_sum, EuclideanSpace.basisFun_apply, Pi.single_apply]
+        have hx_sum : x = ∑ j : Fin n, (w j : ℝ) • b j := by
+          simpa [Basis.equivFun_symm_apply, Int.cast_smul_eq_zsmul] using
+            (congrArg Subtype.val hw).symm
+        simp [hx_sum, b, WithLp.ofLp_sum, EuclideanSpace.basisFun_apply, Pi.single_apply]
       obtain ⟨i, hi⟩ : ∃ i : Fin n, w i ≠ 0 := by
-        by_contra h
-        push Not at h
-        exact hx0 <| by
-          ext i
-          rw [hx_eq i, h i, Int.cast_zero]
-          rfl
-      have h1 : (1 : ℝ) ≤ |(w i : ℝ)| := by
-        rw [← Int.cast_abs, ← Int.cast_one]
-        exact Int.cast_le.mpr (Int.one_le_abs hi)
-      have hcoord : |(w i : ℝ)| ≤ ‖x‖ := by
-        simpa [hx_eq i, Real.norm_eq_abs] using PiLp.norm_apply_le x i
-      exact hR1.trans (h1.trans hcoord)
+        by_contra! h
+        exact hx0 (WithLp.ofLp_injective 2 (funext fun i ↦ by simp [hx_eq i, h i]))
+      exact hR1.trans ((by exact_mod_cast Int.one_le_abs hi : (1 : ℝ) ≤ |(w i : ℝ)|).trans
+        (by simpa [hx_eq i, Real.norm_eq_abs] using PiLp.norm_apply_le x i))
 
 /-- The Minkowski–Hlawka theorem: for every `n : ℕ` and every `R : ℝ` such that the centered open
 Euclidean ball `B(0, R) ⊂ ℝⁿ` has volume strictly less than `2`, there exists a full-rank
@@ -370,8 +354,8 @@ theorem exists_covolume_one_norm_ge {n : ℕ} {R : ℝ}
       obtain ⟨j₀, hj₀⟩ := Function.ne_iff.mp hx0
       have hdvd := (ZMod.intCast_zmod_eq_zero_iff_dvd (x j₀) p).mp (congrFun h0 j₀)
       have hcast : (p : ℝ) ≤ |(x j₀ : ℝ)| := by
-        rw [← Int.cast_abs, ← Int.natCast_natAbs, Int.cast_natCast]
-        exact Nat.cast_le.mpr (Nat.le_of_dvd (Int.natAbs_pos.mpr hj₀) (Int.natCast_dvd.mp hdvd))
+        rw [← Int.cast_abs, ← Int.natCast_natAbs]
+        exact_mod_cast Nat.le_of_dvd (Int.natAbs_pos.mpr hj₀) (Int.natCast_dvd.mp hdvd)
       linarith [hcoord x j₀]
     obtain ⟨a, ha⟩ := exists_zmod_hyperplane_avoiding S hScard hsym hndvd
     obtain ⟨Λ, hD, hZ, hcov, hmem⟩ := exists_prime_unimodular_lattice a
@@ -381,8 +365,7 @@ theorem exists_covolume_one_norm_ge {n : ℕ} {R : ℝ}
     have hx0 : x ≠ 0 := fun h0 ↦ hv0 (WithLp.ofLp_injective 2 (funext fun j ↦ by simp [h0]))
     have hxR' : ‖WithLp.toLp 2 (fun j ↦ (x j : ℝ))‖ < R' := by
       rw [norm_smul, Real.norm_eq_abs, abs_of_pos (by positivity)] at hlt
-      have := mul_lt_mul_of_pos_left hlt (by positivity : (0 : ℝ) < (p : ℝ) ^ ((k + 2 : ℕ) : ℝ)⁻¹)
-      rwa [mul_inv_cancel_left₀ (by positivity)] at this
+      exact (inv_mul_lt_iff₀ (by positivity)).mp hlt
     refine ha x (Finset.mem_filter.mpr ⟨Fintype.mem_piFinset.mpr fun j ↦ ?_, hx0, hxR'⟩) hcong
     have hj : |(x j : ℝ)| ≤ B := ((hcoord x j).trans_lt hxR').le.trans (Int.le_ceil R')
     exact Finset.mem_Icc.mpr

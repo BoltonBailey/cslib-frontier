@@ -108,8 +108,8 @@ abbrev restrictToSpan {E : Type*} [AddCommGroup E] [Module ℝ E]
   invFun z := ⟨⟨(z : E), Submodule.subset_span z.property⟩, z.property⟩
   left_inv _ := rfl
   right_inv _ := rfl
-  continuous_toFun := (continuous_subtypeVal.comp continuous_subtypeVal).subtype_mk _
-  continuous_invFun := (continuous_subtypeVal.subtype_mk _).subtype_mk _
+  continuous_toFun := by fun_prop
+  continuous_invFun := by fun_prop
 
 /-- Restricting a discrete `ℤ`-submodule to its real span preserves discreteness. -/
 theorem discreteTopology_restrictToSpan {E : Type*} [AddCommGroup E] [Module ℝ E]
@@ -180,9 +180,8 @@ theorem dualSubmodule_smul {E : Type*} [NormedAddCommGroup E] [InnerProductSpace
   constructor
   · intro hw
     refine ⟨c • w, fun y hy ↦ ?_, by rw [smul_smul, inv_mul_cancel₀ hc, one_smul]⟩
-    have hcy : c • y ∈ c • L := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mpr ⟨y, hy, rfl⟩
     simpa only [innerₗ_apply_apply, inner_smul_left, inner_smul_right,
-      RCLike.conj_to_real] using hw (c • y) hcy
+      RCLike.conj_to_real] using hw (c • y) (Submodule.smul_mem_pointwise_smul y c L hy)
   · rintro ⟨u, hu, rfl⟩ x hx
     obtain ⟨y, hy, rfl⟩ := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mp hx
     simpa only [innerₗ_apply_apply, inner_smul_left, inner_smul_right,
@@ -267,38 +266,28 @@ theorem covolume_dualSubmodule {E : Type*} [NormedAddCommGroup E] [InnerProductS
     (stdOrthonormalBasis ℝ E).reindex idx
   have hv : volume.real (ZSpan.fundamentalDomain e.toBasis) = 1 := by
     rw [measureReal_congr (ZSpan.fundamentalDomain_ae_parallelepiped e.toBasis volume),
-      measureReal_def]
-    change (volume (parallelepiped ℝ e)).toReal = 1
-    rw [e.volume_parallelepiped, ENNReal.toReal_one]
+      measureReal_def, OrthonormalBasis.coe_toBasis, e.volume_parallelepiped, ENNReal.toReal_one]
   have hL : covolume L volume = |e.toBasis.det bR| := by
     rw [covolume_eq_det_mul_measureReal L volume b e.toBasis, hv, mul_one]
-    congr 2
-    ext i
-    exact (b.ofZLatticeBasis_apply ℝ L i).symm
+    exact congrArg (fun f ↦ |e.toBasis.det f|) (funext fun i ↦ (b.ofZLatticeBasis_apply ℝ L i).symm)
   have hD_cov : covolume D volume = |e.toBasis.det bD| := by
     rw [covolume_eq_det_mul_measureReal D volume bDZ e.toBasis, hv, mul_one]
-    congr 2
-    ext i
-    simp [bDZ]
+    exact congrArg (fun f ↦ |e.toBasis.det f|) (funext fun i ↦ by simp [bDZ])
   have hprod : (e.toBasis.toMatrix bD)ᵀ * e.toBasis.toMatrix bR = 1 := by
     ext i j
     rw [Matrix.mul_apply, Matrix.one_apply]
     have hinner : ∑ k, (e.toBasis.toMatrix bD)ᵀ i k * e.toBasis.toMatrix bR k j = ⟪bD i, bR j⟫ := by
       rw [← e.repr.inner_map_map, PiLp.inner_apply]
-      refine Finset.sum_congr rfl fun k _ ↦ ?_
-      rw [Matrix.transpose_apply, Basis.toMatrix_apply, Basis.toMatrix_apply,
-        OrthonormalBasis.coe_toBasis_repr_apply, OrthonormalBasis.coe_toBasis_repr_apply,
-        RCLike.inner_apply, conj_trivial, mul_comm]
-    rw [hinner]
-    have hpair := LinearMap.BilinForm.apply_dualBasis_left innerₗ_nondegenerate bR i j
-    rw [innerₗ_apply_apply] at hpair
-    rw [hpair]
-    exact ite_congr (propext eq_comm) (fun _ ↦ rfl) (fun _ ↦ rfl)
-  have hdet : e.toBasis.det bD * e.toBasis.det bR = 1 := by
-    rw [Basis.det_apply, Basis.det_apply, ← Matrix.det_transpose, ← Matrix.det_mul, hprod,
-      Matrix.det_one]
+      exact Finset.sum_congr rfl fun k _ ↦ by
+        simp only [Matrix.transpose_apply, Basis.toMatrix_apply,
+          OrthonormalBasis.coe_toBasis_repr_apply, RCLike.inner_apply, conj_trivial, mul_comm]
+    rw [hinner, ← innerₗ_apply_apply,
+      LinearMap.BilinForm.apply_dualBasis_left innerₗ_nondegenerate bR i j]
+    simp only [eq_comm]
   rw [hD_cov, hL]
-  exact eq_inv_of_mul_eq_one_left (by rw [← abs_mul, hdet, abs_one])
+  exact eq_inv_of_mul_eq_one_left <| by
+    rw [← abs_mul, Basis.det_apply, Basis.det_apply, ← Matrix.det_transpose, ← Matrix.det_mul,
+      hprod, Matrix.det_one, abs_one]
 
 end Scaling
 
@@ -322,31 +311,25 @@ theorem dualSubmodule_span_matrix_orthonormalBasis
       (Submodule.span ℤ (Set.range fun j : ι ↦ ∑ i : ι, B i j • e i)) =
     Submodule.span ℤ (Set.range fun j : ι ↦ ∑ i : ι, (B⁻¹)ᵀ i j • e i) := by
   have hu : IsUnit B.det := isUnit_iff_ne_zero.mpr hB
-  let fB : E →ₗ[ℝ] E := Matrix.toLin e.toBasis e.toBasis B
-  let fBinv : E →ₗ[ℝ] E := Matrix.toLin e.toBasis e.toBasis B⁻¹
-  let eB : E ≃ₗ[ℝ] E := LinearEquiv.ofLinearMap fB fBinv
-    (by
-      rw [← Matrix.toLin_mul e.toBasis e.toBasis e.toBasis, Matrix.mul_nonsing_inv B hu,
-        Matrix.toLin_one])
-    (by
-      rw [← Matrix.toLin_mul e.toBasis e.toBasis e.toBasis, Matrix.nonsing_inv_mul B hu,
-        Matrix.toLin_one])
+  let eB : E ≃ₗ[ℝ] E := LinearEquiv.ofLinearMap (Matrix.toLin e.toBasis e.toBasis B)
+    (Matrix.toLin e.toBasis e.toBasis B⁻¹)
+    (by rw [← Matrix.toLin_mul, Matrix.mul_nonsing_inv B hu, Matrix.toLin_one])
+    (by rw [← Matrix.toLin_mul, Matrix.nonsing_inv_mul B hu, Matrix.toLin_one])
   let b : Basis ι ℝ E := e.toBasis.map eB
   have hb_apply (j : ι) : b j = ∑ i : ι, B i j • e i := by
-    simp [b, eB, fB, Matrix.toLin_apply, Matrix.mulVec, dotProduct]
-  let v : ι → E := fun j ↦ ∑ i : ι, (B⁻¹)ᵀ i j • e i
-  have hdual : (LinearMap.BilinForm.dualBasis (innerₗ E) innerₗ_nondegenerate b : ι → E) = v := by
+    simp [b, eB, Matrix.toLin_apply, Matrix.mulVec, dotProduct]
+  have hdual : (LinearMap.BilinForm.dualBasis (innerₗ E) innerₗ_nondegenerate b : ι → E) =
+      fun j ↦ ∑ i : ι, (B⁻¹)ᵀ i j • e i := by
     rw [LinearMap.BilinForm.dualBasis_eq_iff]
     intro i j
     rw [innerₗ_apply_apply, hb_apply, inner_sum_smul_orthonormalBasis]
-    have hmul : ∑ k : ι, (B⁻¹)ᵀ k i * B k j = (B⁻¹ * B) i j := rfl
-    rw [hmul, Matrix.nonsing_inv_mul B hu, Matrix.one_apply]
-    exact ite_congr (propext eq_comm) (fun _ ↦ rfl) (fun _ ↦ rfl)
-  have hrange_b : (Set.range fun j : ι ↦ ∑ i : ι, B i j • e i) = Set.range b := by
-    ext x
-    simp only [Set.mem_range, hb_apply]
-  rw [hrange_b, LinearMap.BilinForm.dualSubmodule_span_of_basis (innerₗ E) innerₗ_nondegenerate b,
-    hdual]
+    change (B⁻¹ * B) i j = _
+    rw [Matrix.nonsing_inv_mul B hu, Matrix.one_apply]
+    simp only [eq_comm]
+  rw [show (Set.range fun j : ι ↦ ∑ i : ι, B i j • e i) = Set.range b by
+      ext x
+      simp only [Set.mem_range, hb_apply],
+    LinearMap.BilinForm.dualSubmodule_span_of_basis (innerₗ E) innerₗ_nondegenerate b, hdual]
 
 /-- In `EuclideanSpace ℝ ι`, the inner-product dual of the lattice spanned by the columns of
 an invertible real matrix `B` is spanned by the columns of `(B⁻¹)ᵀ`. -/

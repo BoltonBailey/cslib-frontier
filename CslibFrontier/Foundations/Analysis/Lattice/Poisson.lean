@@ -14,7 +14,7 @@ public import Mathlib.Analysis.Distribution.SchwartzSpace.Fourier
 
 import CslibFrontier.Foundations.Analysis.Lattice.Covolume
 import CslibFrontier.Foundations.Analysis.Lattice.Fourier
-import CslibFrontier.Foundations.Analysis.Lattice.Schwartz
+import CslibFrontier.Foundations.Analysis.Lattice.Periodization
 
 /-!
 # Poisson summation on full-rank lattices
@@ -60,22 +60,16 @@ private theorem dual_eq_span : LinearMap.BilinForm.dualSubmodule (innerₗ E) L 
   conv_lhs => rw [← b.ofZLatticeBasis_span ℝ]
   exact LinearMap.BilinForm.dualSubmodule_span_of_basis (innerₗ E) innerₗ_nondegenerate _
 
-private def dualBasisInt : Basis ι ℤ (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) :=
-  ((dualBasisReal L b).restrictScalars ℤ).map
-    (LinearEquiv.ofEq _ _ (dual_eq_span L b).symm)
-
-private theorem dualBasisInt_coe (i : ι) :
-    (dualBasisInt L b i : E) = dualBasisReal L b i := by
-  simp [dualBasisInt]
-
 private def dualIndex : (ι → ℤ) ≃ₗ[ℤ] (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) :=
-  (dualBasisInt L b).equivFun.symm
+  (((dualBasisReal L b).restrictScalars ℤ).map
+    (LinearEquiv.ofEq _ _ (dual_eq_span L b).symm)).equivFun.symm
 
 private theorem inner_basis_dualIndex (n : ι → ℤ) (i : ι) :
     ⟪(b i : E), (dualIndex L b n : E)⟫ = n i := by
   rw [dualIndex, Basis.equivFun_symm_apply]
   simp only [Submodule.coe_sum, Submodule.coe_smul_of_tower, inner_sum,
-    ← Int.cast_smul_eq_zsmul ℝ, inner_smul_right, dualBasisInt_coe]
+    ← Int.cast_smul_eq_zsmul ℝ, inner_smul_right, Basis.map_apply, LinearEquiv.coe_ofEq_apply,
+    Basis.restrictScalars_apply]
   have h (j : ι) : ⟪(b i : E), dualBasisReal L b j⟫ = if i = j then 1 else 0 := by
     simpa only [dualBasisReal, Basis.ofZLatticeBasis_apply, innerₗ_apply_apply] using
       (LinearMap.BilinForm.apply_dualBasis_right innerₗ_nondegenerate
@@ -107,11 +101,11 @@ private theorem torusToQuotient_coe (x : ι → ℝ) :
 
 omit [FiniteDimensional ℝ E] [DecidableEq ι] [DiscreteTopology L] [IsZLattice ℝ L] in
 private theorem continuous_torusToQuotient : Continuous (torusToQuotient L b) :=
-  continuous_finsetSum _ fun i _ ↦ by
-    have hl : Continuous (quotient_basis_periodic L b i).lift :=
+  continuous_finsetSum _ fun i _ ↦
+    (show Continuous (quotient_basis_periodic L b i).lift from
       isQuotientMap_quotient_mk'.continuous_iff.mpr
-        (continuous_quotient_mk'.comp (continuous_id.smul continuous_const))
-    exact hl.comp (continuous_apply i)
+        (continuous_quotient_mk'.comp (continuous_id.smul continuous_const))).comp
+      (continuous_apply i)
 
 private theorem mFourier_dualIndex (n : ι → ℤ) (x : E) :
     UnitAddTorus.mFourier n (fun i ↦ ((b.ofZLatticeBasis ℝ).equivFun x i : UnitAddCircle)) =
@@ -129,28 +123,9 @@ omit [DecidableEq ι] in
 private theorem torusPeriodization_coe (f : E → ℂ) (x : ι → ℝ) :
     torusPeriodization L b f (fun i ↦ (x i : UnitAddCircle)) =
       ∑' z : L, f ((b.ofZLatticeBasis ℝ).equivFun.symm x + z) := by
-  unfold torusPeriodization
-  rw [torusToQuotient_coe]
+  rw [torusPeriodization, torusToQuotient_coe]
   exact (L.toAddSubgroup.equivOp.tsum_eq
     (fun z ↦ f (z +ᵥ (b.ofZLatticeBasis ℝ).equivFun.symm x))).symm
-
-omit [DecidableEq ι] [IsZLattice ℝ L] in
-private theorem continuous_torusPeriodization (f : C(E, ℂ)) {r : ℝ}
-    (hr : (finrank ℤ L : ℝ) < r)
-    (hf : f =O[cocompact E] (fun x ↦ ‖x‖ ^ (-r))) :
-    Continuous (torusPeriodization L b f) :=
-  (continuous_automorphize L f hr hf).comp (continuous_torusToQuotient L b)
-
-omit [Fintype ι] [DecidableEq ι] in
-private theorem basis_image_fundamentalDomain [Finite ι] :
-    (b.ofZLatticeBasis ℝ).equivFun '' ZSpan.fundamentalDomain (b.ofZLatticeBasis ℝ) =
-      Set.pi Set.univ (fun _ : ι ↦ Set.Ico (0 : ℝ) 1) := by
-  rw [LinearEquiv.image_eq_preimage_symm]
-  ext x
-  change (∀ i, (b.ofZLatticeBasis ℝ).repr ((b.ofZLatticeBasis ℝ).equivFun.symm x) i ∈
-    Set.Ico 0 1) ↔ _
-  simp only [← Basis.equivFun_apply, LinearEquiv.apply_symm_apply, Set.mem_pi,
-    Set.mem_univ, forall_const]
 
 variable [MeasurableSpace E] [BorelSpace E]
 
@@ -169,18 +144,21 @@ private theorem mFourierCoeff_torusPeriodization (f : E → ℂ) (hf : Integrabl
   simp only [Pi.zero_apply, zero_add, hm, torusPeriodization_coe, smul_eq_mul]
   change (∫ u in {u : ι → ℝ | ∀ i, u i ∈ Set.Ioc 0 1}, g (B u)) = _
   have hsets : {u : ι → ℝ | ∀ i, u i ∈ Set.Ioc 0 1} =ᵐ[volume]
-      Set.pi Set.univ (fun _ : ι ↦ Set.Ico (0 : ℝ) 1) := by
-    have heq : {u : ι → ℝ | ∀ i, u i ∈ Set.Ioc 0 1} =
-        Set.pi Set.univ (fun _ : ι ↦ Set.Ioc (0 : ℝ) 1) := by
-      ext
-      simp
-    rw [heq]
-    exact
-      (Measure.univ_pi_Ioc_ae_eq_Icc (μ := fun _ : ι ↦ (volume : Measure ℝ))
-        (f := fun _ ↦ 0) (g := fun _ ↦ 1)).trans
-        (Measure.univ_pi_Ico_ae_eq_Icc (μ := fun _ : ι ↦ (volume : Measure ℝ))).symm
-  rw [setIntegral_congr_set hsets, ← basis_image_fundamentalDomain L b,
-    setIntegral_comp_basis b g]
+      (b.ofZLatticeBasis ℝ).equivFun '' ZSpan.fundamentalDomain (b.ofZLatticeBasis ℝ) := by
+    have himg : (b.ofZLatticeBasis ℝ).equivFun '' ZSpan.fundamentalDomain (b.ofZLatticeBasis ℝ) =
+        Set.pi Set.univ (fun _ : ι ↦ Set.Ico (0 : ℝ) 1) := by
+      rw [LinearEquiv.image_eq_preimage_symm]
+      ext x
+      change (∀ i, (b.ofZLatticeBasis ℝ).equivFun ((b.ofZLatticeBasis ℝ).equivFun.symm x) i ∈
+        Set.Ico 0 1) ↔ _
+      simp only [LinearEquiv.apply_symm_apply, Set.mem_pi, Set.mem_univ, forall_const]
+    rw [himg, show {u : ι → ℝ | ∀ i, u i ∈ Set.Ioc 0 1} =
+      Set.pi Set.univ (fun _ : ι ↦ Set.Ioc (0 : ℝ) 1) by
+        ext
+        simp]
+    exact (Measure.univ_pi_Ioc_ae_eq_Icc (μ := fun _ : ι ↦ (volume : Measure ℝ))).trans
+      (Measure.univ_pi_Ico_ae_eq_Icc (μ := fun _ : ι ↦ (volume : Measure ℝ))).symm
+  rw [setIntegral_congr_set hsets, setIntegral_comp_basis b g]
   congr 1
   exact integral_fourierChar_tsum_translate (isAddFundamentalDomain b volume) hf
     (dualIndex L b n).property
@@ -198,7 +176,8 @@ private theorem poisson_basis [Finite ι] (f : C(E, ℂ)) {r : ℝ}
   classical
   let := Fintype.ofFinite ι
   let P : C(UnitAddTorus ι, ℂ) :=
-    ⟨torusPeriodization L b f, continuous_torusPeriodization L b f hr hf⟩
+    ⟨torusPeriodization L b f,
+      (continuous_automorphize L f hr hf).comp (continuous_torusToQuotient L b)⟩
   have hcoeff (n : ι → ℤ) : UnitAddTorus.mFourierCoeff P n =
       (covolume L)⁻¹ • 𝓕 (f : E → ℂ) (dualIndex L b n) :=
     mFourierCoeff_torusPeriodization L b f hi n
@@ -207,7 +186,8 @@ private theorem poisson_basis [Finite ι] (f : C(E, ℂ)) {r : ℝ}
     exact funext hcoeff
   have hval : ∑' z : L, f (x + z) =
       P (fun i ↦ ((b.ofZLatticeBasis ℝ).equivFun x i : UnitAddCircle)) := by
-    simpa only [P, ContinuousMap.coe_mk, LinearEquiv.symm_apply_apply] using
+    change ∑' z : L, f (x + z) = torusPeriodization L b f _
+    simpa only [LinearEquiv.symm_apply_apply] using
       (torusPeriodization_coe L b f ((b.ofZLatticeBasis ℝ).equivFun x)).symm
   rw [hval, ← (UnitAddTorus.hasSum_mFourier_series_apply_of_summable hsum _).tsum_eq]
   simp only [hcoeff, smul_eq_mul, mFourier_dualIndex, Complex.real_smul,

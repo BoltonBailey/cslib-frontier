@@ -89,8 +89,10 @@ private theorem golayCodewords_card : golayCodewords.card = 4096 := by
   rw [hdim, ZMod.card] at hcard
   have hconv : golayCodewords.card =
       (Finset.univ.filter fun c : Fin 24 → ZMod 2 => c ∈ extBinaryGolay24).card := by
-    unfold golayCodewords; congr 1
-  rw [hconv, hcard]; norm_num
+    unfold golayCodewords
+    congr 1
+  rw [hconv, hcard]
+  norm_num
 
 private noncomputable def golayOctads : Finset (Finset (Fin 24)) :=
   open Classical in binaryGolayOctads
@@ -115,50 +117,46 @@ private theorem card_golayOctads_superset (T : Finset (Fin 24)) (hT : T.card ≤
       (24 - T.card).choose (5 - T.card) := by
   let Srem := (Finset.univ \ T).powersetCard (5 - T.card)
   let U := (golayOctads.filter fun B => T ⊆ B).biUnion fun B => (B \ T).powersetCard (5 - T.card)
-  have hdisj : ∀ B₁ ∈ golayOctads.filter fun B => T ⊆ B,
-      ∀ B₂ ∈ golayOctads.filter fun B => T ⊆ B,
-        B₁ ≠ B₂ → Disjoint ((B₁ \ T).powersetCard (5 - T.card))
-          ((B₂ \ T).powersetCard (5 - T.card)) := by
+  have hTX5 {X : Finset (Fin 24)} (hdisj : Disjoint T X) (hXc : X.card = 5 - T.card) :
+      (T ∪ X).card = 5 := by
+    rw [Finset.card_union_of_disjoint hdisj, hXc]
+    omega
+  have hdisj : (golayOctads.filter fun B => T ⊆ B : Set (Finset (Fin 24))).PairwiseDisjoint
+      fun B => (B \ T).powersetCard (5 - T.card) := by
     intro B₁ h1 B₂ h2 hne
+    change Disjoint _ _
     rw [Finset.disjoint_left]
     intro X hX1 hX2
     rcases Finset.mem_filter.mp h1 with ⟨hB1, hTB1⟩
     rcases Finset.mem_filter.mp h2 with ⟨hB2, hTB2⟩
     rcases Finset.mem_powersetCard.mp hX1 with ⟨hXB1, hXcard⟩
-    have hXB2 : X ⊆ B₂ \ T := (Finset.mem_powersetCard.mp hX2).left
-    have hdisjTX : Disjoint T X := Finset.disjoint_left.mpr fun a haT haX =>
-      (Finset.mem_sdiff.mp (hXB1 haX)).right haT
-    have hTX5 : (T ∪ X).card = 5 := by
-      rw [Finset.card_union_of_disjoint hdisjTX, hXcard]; omega
-    obtain ⟨B, _, huniq⟩ := golayOctads_isSteinerSystem.right.right (T ∪ X) hTX5
-    have heq1 := huniq B₁ ⟨hB1, Finset.union_subset hTB1 (hXB1.trans Finset.sdiff_subset)⟩
-    have heq2 := huniq B₂ ⟨hB2, Finset.union_subset hTB2 (hXB2.trans Finset.sdiff_subset)⟩
-    exact hne (heq1.trans heq2.symm)
+    have hXB2 := (Finset.mem_powersetCard.mp hX2).1
+    have hdisjTX : Disjoint T X :=
+      Finset.disjoint_left.mpr fun _ haT haX => (Finset.mem_sdiff.mp (hXB1 haX)).2 haT
+    obtain ⟨_, _, huniq⟩ := golayOctads_isSteinerSystem.2.2 (T ∪ X) (hTX5 hdisjTX hXcard)
+    exact hne <|
+      (huniq B₁ ⟨hB1, Finset.union_subset hTB1 (hXB1.trans Finset.sdiff_subset)⟩).trans
+        (huniq B₂ ⟨hB2, Finset.union_subset hTB2 (hXB2.trans Finset.sdiff_subset)⟩).symm
   have heq : U = Srem := by
     ext X
     simp only [U, Srem, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_powersetCard]
     constructor
-    · rintro ⟨B, ⟨_, _⟩, hXBT, hXc⟩
-      exact ⟨fun a ha => Finset.mem_sdiff.mpr ⟨Finset.mem_univ _,
-        (Finset.mem_sdiff.mp (hXBT ha)).right⟩, hXc⟩
+    · rintro ⟨_, -, hXBT, hXc⟩
+      exact ⟨fun _ ha => Finset.mem_sdiff.mpr ⟨Finset.mem_univ _,
+        (Finset.mem_sdiff.mp (hXBT ha)).2⟩, hXc⟩
     · rintro ⟨hXuniv, hXc⟩
-      have hdisjTX : Disjoint T X := Finset.disjoint_left.mpr fun a haT haX =>
-        (Finset.mem_sdiff.mp (hXuniv haX)).right haT
-      have hTX5 : (T ∪ X).card = 5 := by
-        rw [Finset.card_union_of_disjoint hdisjTX, hXc]; omega
-      obtain ⟨B, ⟨hB, hTB⟩, _⟩ := golayOctads_isSteinerSystem.right.right (T ∪ X) hTX5
-      refine ⟨B, ⟨hB, Finset.subset_union_left.trans hTB⟩, fun a ha => ?_, hXc⟩
-      exact Finset.mem_sdiff.mpr ⟨hTB (Finset.mem_union_right _ ha),
-        (Finset.mem_sdiff.mp (hXuniv ha)).right⟩
+      have hdisjTX : Disjoint T X :=
+        Finset.disjoint_left.mpr fun _ haT haX => (Finset.mem_sdiff.mp (hXuniv haX)).2 haT
+      obtain ⟨B, ⟨hB, hTB⟩, _⟩ := golayOctads_isSteinerSystem.2.2 (T ∪ X) (hTX5 hdisjTX hXc)
+      exact ⟨B, ⟨hB, Finset.subset_union_left.trans hTB⟩, fun _ ha =>
+        Finset.mem_sdiff.mpr ⟨hTB (Finset.mem_union_right _ ha),
+          (Finset.mem_sdiff.mp (hXuniv ha)).2⟩, hXc⟩
   have hU_card : U.card = (golayOctads.filter fun B => T ⊆ B).card *
       (8 - T.card).choose (5 - T.card) := by
-    rw [Finset.card_biUnion hdisj]
-    have hterm : ∀ B ∈ golayOctads.filter fun B => T ⊆ B,
-        ((B \ T).powersetCard (5 - T.card)).card = (8 - T.card).choose (5 - T.card) :=
-      fun B hB => by
+    rw [Finset.card_biUnion hdisj, Finset.sum_congr rfl fun B hB => by
         rcases Finset.mem_filter.mp hB with ⟨hBg, hTB⟩
-        rw [Finset.card_powersetCard, Finset.card_sdiff_of_subset hTB, card_mem_golayOctads hBg]
-    rw [Finset.sum_congr rfl hterm, Finset.sum_const, smul_eq_mul]
+        rw [Finset.card_powersetCard, Finset.card_sdiff_of_subset hTB, card_mem_golayOctads hBg],
+      Finset.sum_const, smul_eq_mul]
   rw [← hU_card, heq]
   simp only [Srem, Finset.card_powersetCard, Finset.card_sdiff_of_subset (Finset.subset_univ T),
     Finset.card_univ, Fintype.card_fin]
@@ -168,14 +166,7 @@ private theorem card_golayOctads_superset_eval (T : Finset (Fin 24)) (hT : T.car
       if T.card = 0 then 759 else if T.card = 1 then 253 else if T.card = 2 then 77
       else if T.card = 3 then 21 else if T.card = 4 then 5 else 1 := by
   have h := card_golayOctads_superset T hT
-  have hch : Nat.choose 8 5 = 56 ∧ Nat.choose 24 5 = 42504 ∧
-      Nat.choose 7 4 = 35 ∧ Nat.choose 23 4 = 8855 ∧
-      Nat.choose 6 3 = 20 ∧ Nat.choose 22 3 = 1540 ∧
-      Nat.choose 5 2 = 10 ∧ Nat.choose 21 2 = 210 := by decide
-  rcases hch with ⟨h85, h245, h74, h234, h63, h223, h52, h212⟩
-  interval_cases hTc : T.card <;> norm_num at h ⊢ <;>
-    first | omega | (rw [h85, h245] at h; omega) | (rw [h74, h234] at h; omega) |
-      (rw [h63, h223] at h; omega) | (rw [h52, h212] at h; omega)
+  interval_cases hTc : T.card <;> norm_num [Nat.choose] at h ⊢ <;> omega
 
 private theorem signVal_bitEquiv_zmod2 (x : ZMod 2) :
     signVal (bitEquiv x) = if x = 0 then (1 : ℝ) else (-1 : ℝ) := by
@@ -199,24 +190,21 @@ private theorem golay_indicator_not_mem {S : Finset (Fin 24)} (hS : S.card ≤ 1
   rcases extBinaryGolay24_properties with ⟨_, _, hwt4, hmin8, _⟩
   have hw_ne : w ≠ 0 := fun h => by
     obtain ⟨a, haS⟩ := hSne
-    have := congr_fun h a
-    simp only [w, haS, ↓reduceIte, Pi.zero_apply] at this
-    exact absurd this (by decide)
+    simpa [w, haS] using congr_fun h a
   have hsupp : (Finset.univ.filter fun i => w i ≠ 0) = S := by
-    ext i; simp only [Finset.mem_filter, Finset.mem_univ, true_and, w]
-    by_cases hi : i ∈ S <;> simp [hi]
-  have hwt_w : codeWordWeight w = S.card := by rw [codeWordWeight, hsupp]
+    ext i
+    by_cases hi : i ∈ S <;> simp [w, hi]
   have h4 := hwt4 w hwG
   have h8 := hmin8 w hwG hw_ne
-  have hS8 : S.card = 8 := by omega
-  exact hNot (mem_golayOctads_iff.mpr ⟨w, hwG, hwt_w ▸ hS8, hsupp⟩)
+  have hwt_w : codeWordWeight w = S.card := by rw [codeWordWeight, hsupp]
+  exact hNot (mem_golayOctads_iff.mpr ⟨w, hwG, by omega, hsupp⟩)
 
 private theorem sum_golay_prod_signVal {S : Finset (Fin 24)} (hS : S.card ≤ 11) :
     (∑ c ∈ golayCodewords, ∏ j ∈ S, signVal (bitEquiv (c j))) =
       if S = ∅ ∨ S ∈ golayOctads then (4096 : ℝ) else 0 := by
   classical
   let w : Fin 24 → ZMod 2 := fun i => if i ∈ S then 1 else 0
-  have hdot : ∀ c : Fin 24 → ZMod 2, dotProduct c w = ∑ j ∈ S, c j := fun c => by
+  have hdot (c : Fin 24 → ZMod 2) : dotProduct c w = ∑ j ∈ S, c j := by
     simp only [dotProduct, w, mul_ite, mul_one, mul_zero, Finset.sum_ite_mem, Finset.univ_inter]
   by_cases hSO : S = ∅ ∨ S ∈ golayOctads
   · rw [ite_eq_left hSO]
@@ -228,33 +216,29 @@ private theorem sum_golay_prod_signVal {S : Finset (Fin 24)} (hS : S.card ≤ 11
         · rcases mem_golayOctads_iff.mp hOct with ⟨w₀, hw₀G, _, hw₀S⟩
           have hw₀_eq : w₀ = w := funext fun i => by
             have hi : i ∈ S ↔ w₀ i ≠ 0 := by
-              rw [← hw₀S]; simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-            rcases ZMod.eq_zero_or_one (w₀ i) with h | h <;> by_cases his : i ∈ S
-            · exact absurd (hi.mp his) (by rw [h]; decide)
-            · simp [w, his, h]
-            · simp [w, his, h]
-            · exact absurd (hi.mpr (by rw [h]; decide)) his
+              rw [← hw₀S]
+              simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+            rcases ZMod.eq_zero_or_one (w₀ i) with h | h <;> by_cases his : i ∈ S <;>
+              simp_all [w]
           rcases extBinaryGolay24_properties with ⟨_, hdual, _⟩
-          have hd0 := (hdual w).mpr (hw₀_eq ▸ hw₀G) c (mem_golayCodewords.mp hc)
-          rw [← hdot c, hd0, ite_eq_left rfl]
+          rw [← hdot c, (hdual w).mpr (hw₀_eq ▸ hw₀G) c (mem_golayCodewords.mp hc), ite_eq_left rfl]
     rw [Finset.sum_congr rfl hconst, Finset.sum_const, nsmul_eq_mul, mul_one, golayCodewords_card]
     norm_num
   · rw [ite_eq_right hSO]
-    have hSne : S.Nonempty := Finset.ne_empty_iff_nonempty.mp fun h => hSO (Or.inl h)
-    have hw_not := golay_indicator_not_mem hS hSne fun h => hSO (Or.inr h)
+    have hw_not := golay_indicator_not_mem hS
+      (Finset.ne_empty_iff_nonempty.mp fun h => hSO (Or.inl h)) (fun h => hSO (Or.inr h))
     rcases extBinaryGolay24_properties with ⟨_, hdual, _⟩
-    obtain ⟨c₀, hc₀⟩ := not_forall.mp fun h => hw_not ((hdual w).mp h)
-    rcases not_imp.mp hc₀ with ⟨hc₀G, hc₀_ne⟩
+    obtain ⟨c₀, hc₀G, hc₀_ne⟩ : ∃ c₀ ∈ extBinaryGolay24, dotProduct c₀ w ≠ 0 := by
+      by_contra! h
+      exact hw_not ((hdual w).mp h)
     have hc₀_val : (∏ j ∈ S, signVal (bitEquiv (c₀ j))) = (-1 : ℝ) := by
       rw [prod_signVal_bitEquiv_eq, ← hdot c₀, ite_eq_right hc₀_ne]
     have hshift : (∑ c ∈ golayCodewords, ∏ j ∈ S, signVal (bitEquiv (c j))) =
         -(∑ c ∈ golayCodewords, ∏ j ∈ S, signVal (bitEquiv (c j))) := by
       have hadd := Cslib.Code.sum_filter_mem_add extBinaryGolay24.toAddSubgroup
         (fun c => ∏ j ∈ S, signVal (bitEquiv (c j))) hc₀G
-      have hgolay : golayCodewords = Finset.univ.filter (· ∈ extBinaryGolay24.toAddSubgroup) := by
-        ext c
-        simp [golayCodewords]
-      rw [hgolay]
+      rw [show golayCodewords = Finset.univ.filter (· ∈ extBinaryGolay24.toAddSubgroup) by
+        ext c; simp [golayCodewords]]
       conv_lhs => rw [← hadd]
       simp_rw [Pi.add_apply, signVal_bitEquiv_add, Finset.prod_mul_distrib, hc₀_val, mul_neg_one,
         Finset.sum_neg_distrib]
@@ -367,15 +351,16 @@ private theorem disjoint_leechType2_leechType3 : Disjoint leechType2 leechType3 
   have hdiag := abs_leechType3Vec_diag c i₀
   rcases mem_blockSignShell_apply hv₂ i₀ with h | h | h <;> rw [h] at hdiag <;> norm_num at hdiag
 
+private theorem disjoint_dTypeRoots_leechType23 :
+    Disjoint (dTypeRoots 24 4) (leechType2 ∪ leechType3) :=
+  Finset.disjoint_union_right.mpr
+    ⟨disjoint_dTypeRoots_blockSignShell golayOctads (by norm_num) (by norm_num),
+      disjoint_dTypeRoots_leechType3⟩
+
 /-- Cardinality of `leechMinShell` is `196560`. -/
 theorem leechMinShell_card : leechMinShell.card = 196560 := by
   classical
-  unfold leechMinShell
-  have h1 : Disjoint (dTypeRoots 24 4) (leechType2 ∪ leechType3) :=
-    Finset.disjoint_union_right.mpr
-      ⟨disjoint_dTypeRoots_blockSignShell golayOctads (by norm_num) (by norm_num),
-       disjoint_dTypeRoots_leechType3⟩
-  rw [Finset.card_union_of_disjoint h1,
+  rw [leechMinShell, Finset.card_union_of_disjoint disjoint_dTypeRoots_leechType23,
     Finset.card_union_of_disjoint disjoint_leechType2_leechType3,
     dTypeRoots_card (d := 24) (by norm_num), leechType2_card, leechType3_card]
   decide
@@ -392,25 +377,24 @@ theorem mem_leechMinShell_norm {v : EuclideanSpace ℝ (Fin 24)} (hv : v ∈ lee
   rw [Finset.mem_union, Finset.mem_union, mem_dTypeRoots_iff] at hv
   rcases hv with ⟨i, j, hij, b₁, b₂, rfl⟩ | hv₂ | hv₃
   · rw [norm_dTypeVec hij.ne b₁ b₂, abs_of_nonneg (by norm_num),
-      ← sq_eq_sq₀ (mul_nonneg (Real.sqrt_nonneg _) (by norm_num)) (Real.sqrt_nonneg _),
-      mul_pow, Real.sq_sqrt (by norm_num), Real.sq_sqrt (by norm_num)]
+      ← sq_eq_sq₀ (by positivity) (by positivity), mul_pow, Real.sq_sqrt (by norm_num),
+      Real.sq_sqrt (by norm_num)]
     norm_num
   · unfold leechType2 at hv₂
     rw [mem_blockSignShell_norm 8 (fun _ hB => card_mem_golayOctads hB) hv₂,
-      abs_of_nonneg (by norm_num),
-      ← sq_eq_sq₀ (mul_nonneg (Real.sqrt_nonneg _) (by norm_num)) (Real.sqrt_nonneg _), mul_pow,
+      abs_of_nonneg (by norm_num), ← sq_eq_sq₀ (by positivity) (by positivity), mul_pow,
       Real.sq_sqrt (by norm_num), Real.sq_sqrt (by norm_num)]
     norm_num
   · unfold leechType3 at hv₃
     rcases Finset.mem_image.mp hv₃ with ⟨⟨c, i₀⟩, _, rfl⟩
     rw [← sq_eq_sq₀ (norm_nonneg _) (Real.sqrt_nonneg _), EuclideanSpace.real_norm_sq_eq,
       Real.sq_sqrt (by norm_num)]
-    have hterm : ∀ j : Fin 24, (leechType3Vec c i₀) j ^ 2 = if j = i₀ then 9 else 1 := fun j => by
+    have hterm (j : Fin 24) : (leechType3Vec c i₀) j ^ 2 = if j = i₀ then 9 else 1 := by
       simp only [leechType3Vec, mul_pow, ← sq_abs (signVal _), abs_signVal, one_pow, one_mul]
       split_ifs <;> norm_num
     rw [Finset.sum_congr rfl fun j _ => hterm j,
       ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ i₀), ite_eq_left rfl,
-      Finset.sum_congr rfl fun j hj => ite_eq_right (Finset.mem_erase.mp hj).1,
+      Finset.sum_congr rfl fun _ hj => ite_eq_right (Finset.mem_erase.mp hj).1,
       Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _),
       Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
     norm_num
@@ -441,12 +425,8 @@ private theorem sum_leechMinShell_eq (g : EuclideanSpace ℝ (Fin 24) → ℝ) :
     (∑ v ∈ leechMinShell, g v) = (∑ v ∈ dTypeRoots 24 4, g v) +
       (∑ v ∈ blockSignShell golayOctads 2, g v) + (∑ v ∈ leechType3, g v) := by
   classical
-  unfold leechMinShell
-  have h1 : Disjoint (dTypeRoots 24 4) (leechType2 ∪ leechType3) :=
-    Finset.disjoint_union_right.mpr
-      ⟨disjoint_dTypeRoots_blockSignShell golayOctads (by norm_num) (by norm_num),
-       disjoint_dTypeRoots_leechType3⟩
-  rw [Finset.sum_union h1, Finset.sum_union disjoint_leechType2_leechType3, add_assoc]
+  rw [leechMinShell, Finset.sum_union disjoint_dTypeRoots_leechType23,
+    Finset.sum_union disjoint_leechType2_leechType3, add_assoc]
   rfl
 
 private theorem sum_leechType3_tuple {m : ℕ} (f : Fin m → Fin 24)
@@ -491,14 +471,14 @@ private theorem sum_neg_three_pow_odd_octad {k : ℕ} (hk5 : k ≤ 5) {f : Fin (
   let cnt : Fin 24 → ℕ := fun i => (Finset.univ.filter fun t => f t = i).card
   let b : Fin 24 → ℕ := fun i => cnt i / 2
   have hO8 : O.card = 8 := card_mem_golayOctads hO
-  have hcnt_rel : ∀ i : Fin 24, cnt i = 2 * b i + (if i ∈ O then 1 else 0) := fun i => by
+  have hcnt_rel (i : Fin 24) : cnt i = 2 * b i + (if i ∈ O then 1 else 0) := by
     by_cases hiO : i ∈ O
-    · have : cnt i % 2 = 1 := Nat.odd_iff.mp (Finset.mem_filter.mp hiO).2
-      simp only [ite_eq_left hiO, b]
+    · have hmod : cnt i % 2 = 1 := Nat.odd_iff.mp (Finset.mem_filter.mp hiO).2
+      simp only [b, hiO, ↓reduceIte]
       omega
-    · have : cnt i % 2 ≠ 1 := fun h =>
+    · have hmod : cnt i % 2 ≠ 1 := fun h =>
         hiO (Finset.mem_filter.mpr ⟨Finset.mem_univ _, Nat.odd_iff.mpr h⟩)
-      simp only [ite_eq_right hiO, b]
+      simp only [b, hiO, ↓reduceIte]
       omega
   have hsum_b : ∑ i : Fin 24, b i = k - 4 ∧ 4 ≤ k := by
     have hsum_all : ∑ i : Fin 24, cnt i = 2 * k := by
@@ -560,18 +540,15 @@ private theorem sum_neg_three_pow_even {k : ℕ} {f : Fin (2 * k) → Fin 24}
       Nat.mul_div_cancel_left _ (by norm_num), pow_mul]
     norm_num
   rw [Finset.sum_congr rfl fun i _ => hterm i, ← Finset.sum_sdiff (Finset.subset_univ S)]
-  have hout : ∑ i ∈ Finset.univ \ S,
-      (9 : ℝ) ^ ((Finset.univ.filter fun t => f t = i).card / 2) = 24 - (S.card : ℝ) := by
-    have h0 : ∀ i ∈ Finset.univ \ S,
-        (9 : ℝ) ^ ((Finset.univ.filter fun t => f t = i).card / 2) = 1 := fun i hi => by
-      have hni := (Finset.mem_sdiff.mp hi).right
-      simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, not_lt, Nat.le_zero] at hni
-      rw [hni, Nat.zero_div, pow_zero]
-    rw [Finset.sum_congr rfl h0, Finset.sum_const,
-      Finset.card_sdiff_of_subset (Finset.subset_univ _), nsmul_eq_mul, mul_one,
-      Nat.cast_sub (Finset.card_le_card (Finset.subset_univ S)), Finset.card_univ, Fintype.card_fin]
-    norm_num
-  rw [hout]
+  have h9_eq : ∀ i ∈ Finset.univ \ S,
+      (9 : ℝ) ^ ((Finset.univ.filter fun t => f t = i).card / 2) = 1 := fun i hi => by
+    have hni := (Finset.mem_sdiff.mp hi).2
+    simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, not_lt, Nat.le_zero] at hni
+    rw [hni, Nat.zero_div, pow_zero]
+  rw [Finset.sum_congr rfl h9_eq, Finset.sum_const,
+    Finset.card_sdiff_of_subset (Finset.subset_univ _), nsmul_eq_mul, mul_one,
+    Nat.cast_sub (Finset.card_le_card (Finset.subset_univ S)), Finset.card_univ, Fintype.card_fin]
+  norm_num
 
 private theorem sum_nine_pow_of_sum_eq_card_add_one {S : Finset (Fin 24)} (a : Fin 24 → ℕ)
     (hpos : ∀ i ∈ S, 1 ≤ a i) (hsum : ∑ i ∈ S, a i = S.card + 1) :
@@ -666,11 +643,14 @@ private theorem sum_leechMinShell_even_tuple {k : ℕ} (hk1 : 1 ≤ k) (hk5 : k 
           simp only [hk] <;> norm_num
       · rcases (by omega : S.card = 2 ∨ S.card = 3) with hSc2 | hSc3
         · have hk45 : k = 4 ∨ k = 5 := by omega
-          rw [hSc2]; have hle := leech_even_card_two hk45 hSc2 hpos hsum
+          rw [hSc2]
+          have hle := leech_even_card_two hk45 hSc2 hpos hsum
           rcases hk45 with rfl | rfl <;> (norm_num at hle ⊢; linarith)
-        · have hk5' : k = 5 := by omega
-          subst hk5'; rw [hSc3]; have hle := leech_even_card_three_k5 hSc3 hpos hsum
-          norm_num at hle ⊢; linarith
+        · obtain rfl : k = 5 := by omega
+          rw [hSc3]
+          have hle := leech_even_card_three_k5 hSc3 hpos hsum
+          norm_num at hle ⊢
+          linarith
 
 private theorem sum_leechMinShell_tuple {k : ℕ} (hk1 : 1 ≤ k) (hk5 : k ≤ 5)
     (f : Fin (2 * k) → Fin 24) :
@@ -696,10 +676,7 @@ private theorem sum_leechMinShell_tuple {k : ℕ} (hk1 : 1 ≤ k) (hk5 : k ≤ 5
     · rw [ite_eq_left (Or.inr hO), if_congr (and_iff_right hO) rfl rfl,
         show (2 : ℝ) ^ (8 - 1) = 128 by norm_num]
       exact sum_neg_three_pow_odd_octad hk5 hO
-    · have hnot1 : ¬ (O ∈ golayOctads ∧ ∀ t, f t ∈ O) := fun h => hO h.left
-      have hnot2 : ¬ ((∀ i : Fin 24, Even (Finset.univ.filter fun t => f t = i).card) ∨
-          O ∈ golayOctads) := not_or.mpr ⟨hev, hO⟩
-      rw [ite_eq_right hnot1, ite_eq_right hnot2, add_zero]
+    · rw [ite_eq_right (fun h => hO h.1), ite_eq_right (not_or.mpr ⟨hev, hO⟩), add_zero]
 
 /-- Intermediate finite-configuration step (a step toward the spherical `11`-design property of
 `Λ_{24}`, after [Venkov2001] and [DelsarteGoethalsSeidel1977]; `IsZLattice`, `ZLattice.minimum`,

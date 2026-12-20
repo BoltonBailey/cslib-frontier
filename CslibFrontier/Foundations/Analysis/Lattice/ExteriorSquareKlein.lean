@@ -131,18 +131,8 @@ private theorem sum_upperPairs_four {M : Type*} [AddCommMonoid M] (f : UpperPair
     ∑ p : UpperPairs 4, f p =
       f p401 + f p402 + f p403 + f p412 + f p413 + f p423 := by
   rw [univ_upperPairs_four]
-  have hp401 : p401 ∉ ({p402, p403, p412, p413, p423} : Finset (UpperPairs 4)) := by
-    simp [UpperPairs.ext_iff]
-  have hp402 : p402 ∉ ({p403, p412, p413, p423} : Finset (UpperPairs 4)) := by
-    simp [UpperPairs.ext_iff]
-  have hp403 : p403 ∉ ({p412, p413, p423} : Finset (UpperPairs 4)) := by
-    simp [UpperPairs.ext_iff]
-  have hp412 : p412 ∉ ({p413, p423} : Finset (UpperPairs 4)) := by
-    simp [UpperPairs.ext_iff]
-  have hp413 : p413 ∉ ({p423} : Finset (UpperPairs 4)) := by
-    simp [UpperPairs.ext_iff]
-  rw [Finset.sum_insert hp401, Finset.sum_insert hp402, Finset.sum_insert hp403,
-    Finset.sum_insert hp412, Finset.sum_insert hp413, Finset.sum_singleton]
+  repeat rw [Finset.sum_insert (by simp [UpperPairs.ext_iff, p401, p402, p403, p412, p413, p423])]
+  rw [Finset.sum_singleton]
   simp only [add_assoc]
 
 private theorem kleinJ_norm (w : Wedge2Space 4) : ‖kleinJ w‖ = ‖w‖ := by
@@ -191,11 +181,6 @@ theorem abs_kleinQ_le (w : Wedge2Space 4) : |kleinQ w| ≤ (1 / 2) * ‖w‖ ^ 2
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
-private theorem vec4_zero {α : Type*} (x₀ x₁ x₂ x₃ : α) : ![x₀, x₁, x₂, x₃] 0 = x₀ := rfl
-private theorem vec4_one {α : Type*} (x₀ x₁ x₂ x₃ : α) : ![x₀, x₁, x₂, x₃] 1 = x₁ := rfl
-private theorem vec4_two {α : Type*} (x₀ x₁ x₂ x₃ : α) : ![x₀, x₁, x₂, x₃] 2 = x₂ := rfl
-private theorem vec4_three {α : Type*} (x₀ x₁ x₂ x₃ : α) : ![x₀, x₁, x₂, x₃] 3 = x₃ := rfl
-
 private theorem toMatrix4_col (e : OrthonormalBasis (Fin 4) ℝ E) (f : Fin 4 → E) (r c : Fin 4) :
     e.toBasis.toMatrix f r c = e.repr (f c) r := by
   rw [Basis.toMatrix_apply, OrthonormalBasis.coe_toBasis_repr_apply]
@@ -207,30 +192,18 @@ private theorem det_fin_four {R : Type*} [CommRing R] (A : Matrix (Fin 4) (Fin 4
         + A 0 2 * (A.submatrix Fin.succ (Fin.succAbove 2)).det
         - A 0 3 * (A.submatrix Fin.succ (Fin.succAbove 3)).det := by
   rw [Matrix.det_succ_row_zero, Fin.sum_univ_four]
-  simp only [Fin.val_zero, Fin.val_one, Fin.val_two, pow_zero, pow_one, neg_one_sq]
-  have hpow3 : (-1 : R) ^ (3 : Fin 4).val = -1 := by
-    change (-1 : R) ^ (3 : ℕ) = -1
-    norm_num
-  rw [hpow3]
+  simp only [Fin.val_zero, Fin.val_one, Fin.val_two, show (3 : Fin 4).val = 3 from rfl, pow_zero,
+    pow_succ]
   ring
 
 private theorem kleinB_wedgeVec_eq_det (e : OrthonormalBasis (Fin 4) ℝ E) (u₁ v₁ u₂ v₂ : E) :
     kleinB (wedgeVec e u₁ v₁) (wedgeVec e u₂ v₂) =
       (e.toBasis.toMatrix ![u₁, v₁, u₂, v₂]).det := by
-  rw [kleinB_eq_inner_kleinJ, PiLp.inner_apply, sum_upperPairs_four]
-  simp only [RCLike.inner_apply, conj_trivial, kleinJ_apply_p401, kleinJ_apply_p402,
-    kleinJ_apply_p403, kleinJ_apply_p412, kleinJ_apply_p413, kleinJ_apply_p423]
-  change (wedgeVec e u₂ v₂ p401 * wedgeVec e u₁ v₁ p423 +
-      wedgeVec e u₂ v₂ p402 * -wedgeVec e u₁ v₁ p413 +
-      wedgeVec e u₂ v₂ p403 * wedgeVec e u₁ v₁ p412 +
-      wedgeVec e u₂ v₂ p412 * wedgeVec e u₁ v₁ p403 +
-      wedgeVec e u₂ v₂ p413 * -wedgeVec e u₁ v₁ p402 +
-      wedgeVec e u₂ v₂ p423 * wedgeVec e u₁ v₁ p401) = _
-  simp only [wedgeVec_apply]
+  simp only [kleinB, wedgeVec_apply]
   rw [det_fin_four, Matrix.det_fin_three, Matrix.det_fin_three,
     Matrix.det_fin_three, Matrix.det_fin_three]
   simp only [Matrix.submatrix_apply, Fin.succ_zero_eq_one, Fin.succ_one_eq_two, toMatrix4_col,
-    vec4_zero, vec4_one, vec4_two, vec4_three]
+    Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
   norm_num [Fin.succAbove]
   ring
 
@@ -369,23 +342,18 @@ private theorem wedge2Lattice_eq_span_of_span (e : OrthonormalBasis (Fin 4) ℝ 
 private theorem linearIndependent_pair_of_wedgeVec_ne_zero {a : ℕ}
     (e : OrthonormalBasis (Fin a) ℝ E) {u v : E} (huv : wedgeVec e u v ≠ 0) :
     LinearIndependent ℝ ![u, v] := by
-  rw [Fintype.linearIndependent_iff]
-  intro c hc i
-  have h0 : wedgeVec e (c 0 • u + c 1 • v) v = 0 := by
-    have hs := Fin.sum_univ_two (fun j => c j • ![u, v] j)
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one] at hs
-    rw [← hs, hc, wedgeVec_zero_left]
-  have h1 : wedgeVec e u (c 0 • u + c 1 • v) = 0 := by
-    have hs := Fin.sum_univ_two (fun j => c j • ![u, v] j)
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one] at hs
-    rw [← hs, hc, wedgeVec_zero_right]
-  rw [wedgeVec_add_left, wedgeVec_smul_left, wedgeVec_smul_left, wedgeVec_self, smul_zero,
-    add_zero, smul_eq_zero] at h0
-  rw [wedgeVec_add_right, wedgeVec_smul_right, wedgeVec_smul_right, wedgeVec_self, smul_zero,
-    zero_add, smul_eq_zero] at h1
+  refine Fintype.linearIndependent_iff.mpr fun c hc i => ?_
+  rw [Fin.sum_univ_two] at hc
+  simp only [Matrix.cons_val_zero, Matrix.cons_val_one] at hc
   fin_cases i
-  · exact h0.resolve_right huv
-  · exact h1.resolve_right huv
+  · have h0 := congrArg (wedgeVec e · v) hc
+    simp only [wedgeVec_add_left, wedgeVec_smul_left, wedgeVec_self, wedgeVec_zero_left, smul_zero,
+      add_zero, smul_eq_zero] at h0
+    exact h0.resolve_right huv
+  · have h1 := congrArg (wedgeVec e u ·) hc
+    simp only [wedgeVec_add_right, wedgeVec_smul_right, wedgeVec_self, wedgeVec_zero_right,
+      smul_zero, zero_add, smul_eq_zero] at h1
+    exact h1.resolve_right huv
 
 /-- For `ℝ`-linearly independent `u, v`, the determinant of `span ℤ {u, v}` equals `‖u ∧ v‖`. -/
 theorem latticeDet_pair_eq_norm_wedgeVec {a : ℕ} (e : OrthonormalBasis (Fin a) ℝ E)
@@ -412,29 +380,21 @@ private theorem rat_matrix_clear_den (M : Matrix (Fin 2) (Fin 4) ℚ) :
     ∃ (d₀ d₁ : ℤ) (A : Fin 2 → Fin 4 → ℤ), 0 < d₀ ∧ 0 < d₁ ∧
       (∀ j : Fin 4, (A 0 j : ℚ) = (d₀ : ℚ) * M 0 j) ∧
       (∀ j : Fin 4, (A 1 j : ℚ) = (d₁ : ℚ) * M 1 j) := by
-  let d₀ : ℤ := ∏ j : Fin 4, ((M 0 j).den : ℤ)
-  let d₁ : ℤ := ∏ j : Fin 4, ((M 1 j).den : ℤ)
+  let d : Fin 2 → ℤ := fun r => ∏ j : Fin 4, ((M r j).den : ℤ)
   let A : Fin 2 → Fin 4 → ℤ := fun r j =>
     (M r j).num * ∏ k ∈ Finset.univ.erase j, ((M r k).den : ℤ)
-  refine ⟨d₀, d₁, A, Finset.prod_pos fun _ _ => Int.natCast_pos.mpr (Rat.pos _),
-    Finset.prod_pos fun _ _ => Int.natCast_pos.mpr (Rat.pos _), fun j => ?_, fun j => ?_⟩
-  · simp only [A, d₀, Int.cast_mul, Int.cast_prod, Int.cast_natCast]
+  have hrow (r : Fin 2) (j : Fin 4) : (A r j : ℚ) = (d r : ℚ) * M r j := by
+    simp only [A, d, Int.cast_mul, Int.cast_prod, Int.cast_natCast]
     rw [← Rat.mul_den_eq_num, mul_assoc, Finset.mul_prod_erase Finset.univ
-      (fun k => ((M 0 k).den : ℚ)) (Finset.mem_univ j), mul_comm]
-  · simp only [A, d₁, Int.cast_mul, Int.cast_prod, Int.cast_natCast]
-    rw [← Rat.mul_den_eq_num, mul_assoc, Finset.mul_prod_erase Finset.univ
-      (fun k => ((M 1 k).den : ℚ)) (Finset.mem_univ j), mul_comm]
+      (fun k => ((M r k).den : ℚ)) (Finset.mem_univ j), mul_comm]
+  exact ⟨d 0, d 1, A, Finset.prod_pos fun _ _ => Int.natCast_pos.mpr (Rat.pos _),
+    Finset.prod_pos fun _ _ => Int.natCast_pos.mpr (Rat.pos _), hrow 0, hrow 1⟩
 
 private theorem wedgeVec_linearComb4 (e : OrthonormalBasis (Fin 4) ℝ E)
     (b : Fin 4 → E) (a₀ a₁ : Fin 4 → ℤ) :
     wedgeVec e (∑ j, a₀ j • b j) (∑ j, a₁ j • b j) =
       ∑ p : UpperPairs 4, (a₀ p.fst * a₁ p.snd - a₀ p.snd * a₁ p.fst) • wedgeBasis e b p := by
-  rw [Fin.sum_univ_four, Fin.sum_univ_four, univ_upperPairs_four]
-  rw [Finset.sum_insert (by simp [UpperPairs.ext_iff]),
-    Finset.sum_insert (by simp [UpperPairs.ext_iff]),
-    Finset.sum_insert (by simp [UpperPairs.ext_iff]),
-    Finset.sum_insert (by simp [UpperPairs.ext_iff]),
-    Finset.sum_insert (by simp [UpperPairs.ext_iff]), Finset.sum_singleton]
+  rw [Fin.sum_univ_four, Fin.sum_univ_four, sum_upperPairs_four]
   ext q
   simp_rw [← Int.cast_smul_eq_zsmul ℝ]
   simp only [wedgeVec_apply, wedgeBasis_apply, map_add, map_smul, PiLp.add_apply,
@@ -533,8 +493,9 @@ private theorem decomposable_of_pair [FiniteDimensional ℝ E] (e : OrthonormalB
       rcases hz with rfl | rfl <;>
         exact Submodule.subset_span ⟨‹_›, Submodule.subset_span (by simp)⟩)
   have hS_rk : finrank ℤ S = 2 := by
-    have hset : ({x, y} : Set E) = Set.range ![x, y] := by ext z; simp [or_comm]
-    rw [finrank_eq_finrank_span S, hS_span, hset, finrank_span_eq_card hli_xy, Fintype.card_fin]
+    rw [finrank_eq_finrank_span S, hS_span,
+      show ({x, y} : Set E) = Set.range ![x, y] by ext z; simp [or_comm],
+      finrank_span_eq_card hli_xy, Fintype.card_fin]
   let bS := (Module.finBasis ℤ S).reindex (finCongr hS_rk)
   let sS : Fin 2 → E := fun i => (bS i : E)
   have hsS_sp : Submodule.span ℤ (Set.range sS) = S := span_int_eq_of_basis bS
@@ -543,17 +504,20 @@ private theorem decomposable_of_pair [FiniteDimensional ℝ E] (e : OrthonormalB
   obtain rfl : k₂ = 2 := by have := finrank_lattice_four e N; omega
   let s : Fin 4 → E := Fin.append sS sQ
   have hs_range : Set.range ![s 0, s 1] = Set.range sS := by
-    ext z; simp only [Set.mem_range, Fin.exists_fin_two, s, Fin.append]; rfl
+    ext z
+    simp only [Set.mem_range, Fin.exists_fin_two, s, Fin.append]
+    rfl
+  have hmem_sp {z : E} (hz : z ∈ N) (hz2 : z ∈ ({x, y} : Set E)) :
+      z ∈ Submodule.span ℝ (Set.range ![s 0, s 1]) := by
+    rw [← Submodule.span_span_of_tower ℤ ℝ, hs_range, hsS_sp]
+    exact Submodule.subset_span ⟨hz, Submodule.subset_span hz2⟩
   have hw_sp : w ∈ Submodule.span ℝ ({wedgeVec e (s 0) (s 1)} : Set (Wedge2Space 4)) := by
-    have h1 : (β : ℝ) • w = (α : ℝ) • wedgeVec e x y := by
-      simpa only [← Int.cast_smul_eq_zsmul ℝ] using hxy_eq.symm
     have hw_eq : w = ((β : ℝ)⁻¹ * (α : ℝ)) • wedgeVec e x y := by
-      rw [← one_smul ℝ w, ← inv_mul_cancel₀ (Int.cast_ne_zero.mpr hβ0), mul_smul, h1, smul_smul]
+      rw [← one_smul ℝ w, ← inv_mul_cancel₀ (Int.cast_ne_zero.mpr hβ0), mul_smul,
+        show (β : ℝ) • w = (α : ℝ) • wedgeVec e x y by
+          simpa only [← Int.cast_smul_eq_zsmul ℝ] using hxy_eq.symm, smul_smul]
     exact hw_eq ▸ Submodule.smul_mem _ _ (wedge_mem_span_of_mem_span_two e (s 0) (s 1) x y
-      (by rw [← Submodule.span_span_of_tower ℤ ℝ, hs_range, hsS_sp]
-          exact Submodule.subset_span ⟨hxN, Submodule.subset_span (by simp)⟩)
-      (by rw [← Submodule.span_span_of_tower ℤ ℝ, hs_range, hsS_sp]
-          exact Submodule.subset_span ⟨hyN, Submodule.subset_span (by simp)⟩))
+      (hmem_sp hxN (by simp)) (hmem_sp hyN (by simp)))
   obtain ⟨m, hw_fin⟩ := wedge2Lattice_mem_span_basis01 e hs_li hs_sp hwN hw_sp
   exact ⟨S, s, m, hSN, hs_li, hs_sp, hs_range ▸ hsS_sp, hS_rk,
     fun h => hw0 (by rw [hw_fin, h, zero_smul]), hw_fin⟩
@@ -617,16 +581,9 @@ private theorem abs_det_kleinB_orthonormal_le {k : ℕ} (w : Fin k → Wedge2Spa
   let p : Fin k → Wedge2Space 4 := fun j => ∑ i, A i j • w i
   have hw : Orthonormal ℝ w := orthonormal_iff_ite.mpr horth
   have hgram : Matrix.gram ℝ p = Aᵀ * A := by
-    ext j l
-    simp only [Matrix.gram_apply, p, sum_inner, inner_sum, real_inner_smul_left,
-      real_inner_smul_right, horth, Matrix.mul_apply, Matrix.transpose_apply]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Finset.sum_eq_single i]
-    · simp [mul_comm]
-    · intro m _ hmi
-      rw [ite_eq_right_iff.mpr fun h => absurd h hmi, mul_zero, mul_zero]
-    · intro hi
-      exact absurd (Finset.mem_univ i) hi
+    simpa only [p, Matrix.gram_eq_one_iff_orthonormal.mpr hw, Matrix.mul_one,
+      Matrix.conjTranspose_eq_transpose_of_trivial] using
+      Cslib.ForMathlib.Matrix.gram_linearCombination w A
   have hsq : A.det ^ 2 ≤ 1 := by
     have hdet : A.det ^ 2 = ∏ j, ‖gramSchmidt ℝ p j‖ ^ 2 := by
       rw [sq]
@@ -635,8 +592,9 @@ private theorem abs_det_kleinB_orthonormal_le {k : ℕ} (w : Fin k → Wedge2Spa
       simp only [RCLike.ofReal_real_eq_id, id_eq]
     rw [hdet]
     refine Finset.prod_le_one₀ (fun _ _ => sq_nonneg _) fun j _ => ?_
-    have hp_gs : ‖gramSchmidt ℝ p j‖ ^ 2 ≤ ‖p j‖ ^ 2 :=
-      pow_le_pow_left₀ (norm_nonneg _) (norm_gramSchmidt_le ℝ p j) 2
+    have hp_gs : ‖gramSchmidt ℝ p j‖ ^ 2 ≤ ‖p j‖ ^ 2 := by
+      have := norm_gramSchmidt_le ℝ p j
+      gcongr
     have hbes := hw.sum_inner_products_le (s := Finset.univ) (kleinJ (w j))
     have hp_sq : ‖p j‖ ^ 2 = ∑ i, ‖⟪w i, kleinJ (w j)⟫_ℝ‖ ^ 2 := by
       rw [← real_inner_self_eq_norm_sq]
@@ -672,15 +630,10 @@ theorem hadamard_kleinB_gram {k : ℕ} (u : Fin k → Wedge2Space 4) :
   let gs := gramSchmidt ℝ u
   have hgs_ne (i : Fin k) : gs i ≠ 0 := gramSchmidt_ne_zero i hli
   let w : Fin k → Wedge2Space 4 := fun i => (‖gs i‖)⁻¹ • gs i
-  have horth (i j : Fin k) : ⟪w i, w j⟫_ℝ = if i = j then 1 else 0 := by
-    by_cases hij : i = j
-    · subst hij
-      simp only [w, real_inner_self_eq_norm_sq, ↓reduceIte, norm_smul,
-        Real.norm_of_nonneg (inv_nonneg.mpr (norm_nonneg _)),
-        inv_mul_cancel₀ (norm_ne_zero_iff.mpr (hgs_ne i)), one_pow]
-    · dsimp only [w]
-      rw [real_inner_smul_left, real_inner_smul_right, gramSchmidt_orthogonal ℝ u hij,
-        mul_zero, mul_zero, ite_eq_right_iff.mpr fun h => absurd h hij]
+  have horth : ∀ i j : Fin k, ⟪w i, w j⟫_ℝ = if i = j then 1 else 0 := orthonormal_iff_ite.mp
+    ⟨fun i => by simp [w, norm_smul, norm_ne_zero_iff.mpr (hgs_ne i)],
+      fun i j hij => by simp [w, gs, real_inner_smul_left, real_inner_smul_right,
+        gramSchmidt_orthogonal ℝ u hij]⟩
   let R : Matrix (Fin k) (Fin k) ℝ := Matrix.of fun i j =>
     (if i < j then gramSchmidtCoeff ℝ u j i else if i = j then 1 else 0) * ‖gs i‖
   have hu (j : Fin k) : u j = ∑ i, R i j • w i := by
@@ -696,21 +649,18 @@ theorem hadamard_kleinB_gram {k : ℕ} (u : Fin k → Wedge2Space 4) :
     simp only [Finset.mem_univ, ↓reduceIte, ← Finset.sum_filter, Finset.filter_mem_eq_inter,
       Finset.univ_inter]
     simpa [add_comm] using gramSchmidt_add_sum_coeff u j
-  have hR_tri : R.IsUpperTriangular := by
-    intro i j hji
-    dsimp only [id_eq] at hji
-    simp [R, not_lt_of_gt hji, hji.ne']
-  have hR_det : R.det = ∏ i, ‖gs i‖ := by
-    rw [Matrix.det_of_isUpperTriangular hR_tri]
-    exact Finset.prod_congr rfl fun i _ => by simp [R]
+  have hR_det : R.det = ∏ i, ‖gs i‖ :=
+    (Matrix.det_of_isUpperTriangular fun i j hji => by
+      have hlt : j < i := hji
+      simp only [R, Matrix.of_apply, not_lt_of_gt hlt, hlt.ne', ↓reduceIte, zero_mul]).trans
+      (Finset.prod_congr rfl fun _ _ => by simp [R])
   let A : Matrix (Fin k) (Fin k) ℝ := Matrix.of fun i j => kleinB (w i) (w j)
   have hG : (Matrix.of fun j l => kleinB (u j) (u l)) = Rᵀ * A * R := by
     ext j l
     simp only [Matrix.of_apply, hu, kleinB_eq_inner_kleinJ, map_sum, sum_inner, inner_sum, map_smul,
-      real_inner_smul_left, real_inner_smul_right, Matrix.mul_apply, Matrix.transpose_apply, A]
-    refine Finset.sum_congr rfl fun m _ => ?_
-    rw [Finset.sum_mul]
-    exact Finset.sum_congr rfl fun i _ => by ring
+      real_inner_smul_left, real_inner_smul_right, Matrix.mul_apply, Matrix.transpose_apply, A,
+      Finset.sum_mul]
+    exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
   rw [hG, Matrix.det_mul, Matrix.det_mul, Matrix.det_transpose, hR_det, abs_mul, abs_mul,
     mul_right_comm, ← sq, abs_of_nonneg (Finset.prod_nonneg fun _ _ => norm_nonneg _)]
   exact mul_le_of_le_one_right (sq_nonneg _) (abs_det_kleinB_orthonormal_le w horth)
@@ -766,21 +716,16 @@ theorem det_kleinB_basis_ge_of_ne_zero [FiniteDimensional ℝ E]
     latticeDet N ^ k ≤ latticeDet U ^ 2 := by
   let bN := (Module.finBasis ℤ N).reindex (finCongr (finrank_lattice_four e N))
   let M := e.toBasis.toMatrix (fun i => (bN i : E))
-  let G : Matrix (Fin k) (Fin k) ℝ := Matrix.of fun i j =>
-    kleinB (bU i : Wedge2Space 4) (bU j : Wedge2Space 4)
   obtain ⟨c, _, hdet_eq⟩ := exists_kleinB_gram_int e hU bU
-  let Gint : Matrix (Fin k) (Fin k) ℤ := Matrix.of fun i j => kleinBInt (c i) (c j)
-  have hGint_ne : Gint.det ≠ 0 := by
-    intro h0
-    apply hdet
-    change G.det = 0
-    rw [hdet_eq, show (Matrix.of fun i j => kleinBInt (c i) (c j)) = Gint from rfl, h0,
-      Int.cast_zero, mul_zero]
-  have hone : (1 : ℝ) ≤ |(Gint.det : ℝ)| := by exact_mod_cast Int.one_le_abs hGint_ne
-  calc latticeDet N ^ k = |M.det| ^ k := by rw [lattice_toMatrix_det_eq_latticeDet e bN]
-    _ = |M.det| ^ k * 1 := (mul_one _).symm
-    _ ≤ |M.det| ^ k * |(Gint.det : ℝ)| := mul_le_mul_of_nonneg_left hone (by positivity)
-    _ = |G.det| := by rw [hdet_eq, abs_mul, abs_pow]
+  have hGint_ne : (Matrix.of fun i j => kleinBInt (c i) (c j)).det ≠ 0 :=
+    fun h0 => hdet (by rw [hdet_eq, h0, Int.cast_zero, mul_zero])
+  have hone : (1 : ℝ) ≤ |((Matrix.of fun i j => kleinBInt (c i) (c j)).det : ℝ)| := by
+    exact_mod_cast Int.one_le_abs hGint_ne
+  calc latticeDet N ^ k = |M.det| ^ k * 1 := by
+        rw [lattice_toMatrix_det_eq_latticeDet e bN, mul_one]
+    _ ≤ |M.det| ^ k * |((Matrix.of fun i j => kleinBInt (c i) (c j)).det : ℝ)| := by gcongr
+    _ = |(Matrix.of fun i j => kleinB (bU i : Wedge2Space 4) (bU j : Wedge2Space 4)).det| := by
+        rw [hdet_eq, abs_mul, abs_pow]
     _ ≤ latticeDet U ^ 2 := abs_det_kleinB_basis_le_latticeDet_sq bU
 
 private theorem kleinB_null_combo (e : OrthonormalBasis (Fin 4) ℝ E)
@@ -822,28 +767,20 @@ theorem exists_null_int_of_kleinB_det_eq_zero [FiniteDimensional ℝ E]
     exact Int.cast_eq_zero.mp ((mul_eq_zero.mp hdet_eq.symm).resolve_left hM0)
   obtain ⟨z, hz_ne, hz_mul⟩ := Matrix.exists_mulVec_eq_zero_iff.mpr hGint_det
   have hstep := kleinB_null_combo e bN bU c hcol hz_mul
-  refine ⟨∑ i, z i • (bU i : Wedge2Space 4),
-    U.sum_mem fun i _ => U.smul_mem (z i) (bU i).property, ?_, ?_, ?_⟩
-  · intro h0
-    apply hz_ne
-    ext i
-    have hsum : ∑ j, z j • bU j = 0 := Subtype.ext (by simpa [Submodule.coe_sum] using h0)
-    exact (Fintype.linearIndependent_iff.mp bU.linearIndependent) z hsum i
-  · let w₀ := ∑ i, z i • (bU i : Wedge2Space 4)
-    rw [kleinQ, kleinB_eq_inner_kleinJ, inner_sum]
-    refine mul_eq_zero_of_right _ (Finset.sum_eq_zero fun j _ => ?_)
-    rw [← Int.cast_smul_eq_zsmul ℝ, real_inner_smul_right, ← kleinB_eq_inner_kleinJ, hstep j,
-      mul_zero]
-  · intro u hu
-    let w₀ := ∑ i, z i • (bU i : Wedge2Space 4)
+  let w₀ := ∑ i, z i • (bU i : Wedge2Space 4)
+  have hw₀_mem : w₀ ∈ U := U.sum_mem fun i _ => U.smul_mem (z i) (bU i).property
+  have hB : ∀ u ∈ U, kleinB w₀ u = 0 := fun u hu => by
     have hu_eq : u = ∑ j, bU.repr ⟨u, hu⟩ j • (bU j : Wedge2Space 4) := by
-      have hs := congrArg U.subtype (bU.sum_repr ⟨u, hu⟩).symm
-      simp only [map_sum, map_zsmul, Submodule.coe_subtype] at hs
-      exact hs
+      simpa only [map_sum, map_zsmul, Submodule.coe_subtype] using
+        congrArg U.subtype (bU.sum_repr ⟨u, hu⟩).symm
     rw [kleinB_eq_inner_kleinJ, hu_eq, inner_sum]
     refine Finset.sum_eq_zero fun j _ => ?_
     rw [← Int.cast_smul_eq_zsmul ℝ, real_inner_smul_right, ← kleinB_eq_inner_kleinJ, hstep j,
       mul_zero]
+  refine ⟨w₀, hw₀_mem, fun h0 => hz_ne <| funext fun i => ?_,
+    by rw [kleinQ, hB w₀ hw₀_mem, mul_zero], hB⟩
+  have hsum : ∑ j, z j • bU j = 0 := Subtype.ext (by simpa [Submodule.coe_sum] using h0)
+  exact (Fintype.linearIndependent_iff.mp bU.linearIndependent) z hsum i
 
 private theorem inner_tensorWedgeLift {a : ℕ} (e : OrthonormalBasis (Fin a) ℝ E)
     {S Q : Submodule ℝ E} (hQS : Q ≤ Sᗮ)
@@ -894,7 +831,7 @@ private theorem orthProj_wedge_pair [FiniteDimensional ℝ E] (e : OrthonormalBa
     neg_sub (wedgeVec e x (S_subᗮ.starProjection y)) (wedgeVec e x y) ▸
       Submodule.neg_mem _ (wedgeVec_starProjection_sub_mem e hS_sub hx y)
   have hproj0 : W₁ᗮ.starProjection (wedgeVec e x y - wedgeVec e x (S_subᗮ.starProjection y)) = 0 :=
-    (Submodule.starProjection_apply_eq_zero_iff W₁ᗮ).mpr (W₁.le_orthogonal_orthogonal hdiff_mem)
+    Submodule.starProjection_orthogonal_apply_eq_zero hdiff_mem
   have horth : wedgeVec e x (S_subᗮ.starProjection y) ∈ W₁ᗮ := by
     intro w hw
     obtain ⟨r, rfl⟩ := Submodule.mem_span_singleton.mp hw
@@ -951,14 +888,13 @@ private theorem rank_one_sublattice_wedge [FiniteDimensional ℝ E] (e : Orthono
       exact (Submodule.mem_bot ℤ).mp (hbot ▸ ⟨hmU, Submodule.smul_mem _ m
         (Submodule.subset_span (Set.mem_singleton _))⟩)
     exact hw0 ((smul_eq_zero.mp hm1).resolve_left (Int.cast_ne_zero.mpr hm0))
-  have hU₁_rk : finrank ℤ U₁ = 1 := by
-    have hle1 : finrank ℤ U₁ ≤ 1 := by
-      rw [finrank_eq_finrank_span U₁]
-      exact (Submodule.finrank_mono (R := ℝ) (show Submodule.span ℝ (U₁ : Set (Wedge2Space 4)) ≤
-          Submodule.span ℝ ({wedgeVec e (s 0) (s 1)} : Set (Wedge2Space 4)) from
-        Submodule.span_le.mpr fun _ hx => hx.2)).trans (finrank_span_singleton hw0).le
-    have hpos : 0 < finrank ℤ U₁ := finrank_pos_of_ne_bot hU₁_ne
-    omega
+  have hU₁_rk : finrank ℤ U₁ = 1 := le_antisymm
+    ((finrank_eq_finrank_span U₁).trans_le <|
+      (Submodule.finrank_mono (R := ℝ)
+        (Submodule.span_le (s := (U₁ : Set (Wedge2Space 4)))
+          (p := Submodule.span ℝ {wedgeVec e (s 0) (s 1)}).mpr fun _ hx => hx.2)).trans
+        (finrank_span_singleton hw0).le)
+    (finrank_pos_of_ne_bot hU₁_ne)
   refine ⟨hU₁_sat, hU₁_rk, ?_⟩
   let bU₁ : Basis (Fin 1) ℤ U₁ := (Module.finBasis ℤ U₁).reindex (finCongr hU₁_rk)
   have hb0_ne : (bU₁ 0 : Wedge2Space 4) ≠ 0 := fun h => bU₁.ne_zero 0 (Subtype.ext h)
@@ -1120,11 +1056,12 @@ private theorem kleinQ_add_smul_p401 (e : OrthonormalBasis (Fin 4) ℝ E) (s : F
     rw [hs01, kleinB_wedgeBasis_sum]
     simp [kleinBInt, c0, hc423, UpperPairs.ext_iff]
   have hQ_smul : kleinQ (r • wedgeVec e (s 0) (s 1)) = 0 := by
-    have hdiag : kleinB (wedgeVec e (s 0) (s 1)) (wedgeVec e (s 0) (s 1)) = 0 := by
-      linarith [show kleinQ (wedgeVec e (s 0) (s 1)) =
-        (1 / 2) * kleinB (wedgeVec e (s 0) (s 1)) (wedgeVec e (s 0) (s 1)) from rfl]
-    rw [kleinQ, kleinB_eq_inner_kleinJ, map_smul, real_inner_smul_left, real_inner_smul_right,
-      ← kleinB_eq_inner_kleinJ, hdiag, mul_zero, mul_zero, mul_zero]
+    rw [kleinQ, kleinB_smul_left, kleinB_eq_inner_kleinJ, real_inner_smul_right,
+      ← kleinB_eq_inner_kleinJ]
+    have hB0 : kleinB (wedgeVec e (s 0) (s 1)) (wedgeVec e (s 0) (s 1)) = 0 := by
+      rw [kleinQ] at hQ01
+      linarith
+    simp [hB0]
   rw [hq_pair, show kleinB w (r • wedgeVec e (s 0) (s 1)) =
       r * kleinB w (wedgeVec e (s 0) (s 1)) by simp [kleinB_eq_inner_kleinJ, inner_smul_right],
     hB01, mul_zero, add_zero, hQ_smul, add_zero, kleinQ_wedgeBasis_sum,
@@ -1185,10 +1122,12 @@ theorem kleinQ_tensorWedge_det [FiniteDimensional ℝ E] (e : OrthonormalBasis (
     rw [sum_upperPairs_four]
     simp [wRaw, c, ← Int.cast_smul_eq_zsmul ℝ, wedgeBasis_apply, UpperPairs.ext_iff]
   have hφ_eq : φ X = (∑ p : UpperPairs 4, c p • wedgeBasis e s p) + r • wedgeVec e (s 0) (s 1) := by
-    rw [← hwRaw_eq, hr]; abel
+    rw [← hwRaw_eq, hr]
+    abel
   rw [hφ_eq, kleinQ_add_smul_p401 e s c (by simp [c, UpperPairs.ext_iff])
     (by simp [c, UpperPairs.ext_iff]) r]
-  simp [c, UpperPairs.ext_iff]; ring
+  simp only [c, UpperPairs.ext_iff, p402, p403, p412, p413, ↓reduceIte, Fin.reduceEq,
+    and_self, and_false, false_and, mul_neg, neg_mul]
 
 end HadamardAndTensorCross
 

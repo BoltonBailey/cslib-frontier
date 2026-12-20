@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Module.ZLattice.Covolume
 public import Mathlib.MeasureTheory.Integral.Bochner.Set
 
+import CslibFrontier.Tactic.ENNRealToReal
+
 /-!
 # Integration in lattice basis coordinates
 
@@ -44,26 +46,13 @@ variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 private theorem map_basis_symm :
     Measure.map (b.ofZLatticeBasis ℝ).equivFun.symm volume =
       (ENNReal.ofReal (covolume L))⁻¹ • volume := by
-  let e := (b.ofZLatticeBasis ℝ).equivFun.symm.toContinuousLinearEquiv
-  have he : Measurable (b.ofZLatticeBasis ℝ).equivFun.symm := e.continuous.measurable
+  have he : Measurable (b.ofZLatticeBasis ℝ).equivFun.symm :=
+    (b.ofZLatticeBasis ℝ).equivFun.symm.toContinuousLinearEquiv.continuous.measurable
   ext s hs
-  rw [Measure.map_apply he hs, smul_apply, smul_eq_mul]
-  rw [← LinearEquiv.image_eq_preimage_symm]
-  rw [volume_image_eq_volume_div_covolume' L b hs.nullMeasurableSet, div_eq_mul_inv,
-    mul_comm]
+  rw [Measure.map_apply he hs, smul_apply, smul_eq_mul, ← LinearEquiv.image_eq_preimage_symm,
+    volume_image_eq_volume_div_covolume' L b hs.nullMeasurableSet, div_eq_mul_inv, mul_comm]
 
 variable {F : Type*} [NormedAddCommGroup F] [NormedSpace ℝ F]
-
-/-- Integrating in lattice coordinates divides the ambient integral by the covolume. -/
-theorem integral_comp_basis (g : E → F) :
-    (∫ u : ι → ℝ, g ((b.ofZLatticeBasis ℝ).equivFun.symm u)) =
-      (covolume L)⁻¹ • ∫ x, g x := by
-  let e := (b.ofZLatticeBasis ℝ).equivFun.symm.toContinuousLinearEquiv
-  change (∫ u, g (e.toHomeomorph.toMeasurableEquiv u)) = _
-  rw [← integral_map_equiv e.toHomeomorph.toMeasurableEquiv g]
-  change (∫ x, g x ∂Measure.map (b.ofZLatticeBasis ℝ).equivFun.symm volume) = _
-  rw [map_basis_symm b, integral_smul_measure]
-  simp only [ENNReal.toReal_inv, ENNReal.toReal_ofReal (covolume_pos L).le]
 
 /-- The same change of coordinates on any set. No measurability assumption on the set is needed. -/
 theorem setIntegral_comp_basis (g : E → F) (s : Set E) :
@@ -77,6 +66,16 @@ theorem setIntegral_comp_basis (g : E → F) (s : Set E) :
   rw [← setIntegral_map_equiv e.toHomeomorph.toMeasurableEquiv g s]
   change (∫ x in s, g x ∂Measure.map (b.ofZLatticeBasis ℝ).equivFun.symm volume) = _
   rw [map_basis_symm b, Measure.restrict_smul, integral_smul_measure]
-  simp only [ENNReal.toReal_inv, ENNReal.toReal_ofReal (covolume_pos L).le]
+  have := (covolume_pos L).le
+  congr 1
+  ennreal_to_real
+
+/-- Integrating in lattice coordinates divides the ambient integral by the covolume. -/
+theorem integral_comp_basis (g : E → F) :
+    (∫ u : ι → ℝ, g ((b.ofZLatticeBasis ℝ).equivFun.symm u)) =
+      (covolume L)⁻¹ • ∫ x, g x := by
+  have h := setIntegral_comp_basis b g Set.univ
+  rwa [Set.image_univ, (b.ofZLatticeBasis ℝ).equivFun.surjective.range_eq,
+    setIntegral_univ, setIntegral_univ] at h
 
 end ZLattice

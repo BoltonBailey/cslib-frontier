@@ -100,18 +100,14 @@ private theorem norm_pow_four_eq_sum_sq {d : ℕ} (u : EuclideanSpace ℝ (Fin d
   rw [show ‖u‖ ^ 4 = (‖u‖ ^ 2) ^ 2 by ring, EuclideanSpace.real_norm_sq_eq u, hsq]
   linarith [hlt, h4i]
 
-private theorem norm_e0 {d : ℕ} [NeZero d] :
-    ‖(PiLp.single 2 (0 : Fin d) (1 : ℝ) : EuclideanSpace ℝ (Fin d))‖ = 1 := by
-  simp [PiLp.norm_single]
-
 private theorem int_mem_Icc_ceil_of_norm_eq {d : ℕ} {v : EuclideanSpace ℝ (Fin d)}
     {r c : ℝ} (hc : 0 < c) (hr : ‖v‖ = r) (z : ℤ) {i : Fin d}
     (hz : v i = (z : ℝ) / c) : z ∈ Finset.Icc (-⌈c * r⌉) ⌈c * r⌉ := by
   have hle : |v i| ≤ ‖v‖ := by simpa only [Real.norm_eq_abs] using PiLp.norm_apply_le v i
   rw [hr, hz, abs_div, abs_of_pos hc, div_le_iff₀ hc, abs_le] at hle
   rw [Finset.mem_Icc]
-  exact ⟨(@Int.cast_le ℝ _ _ _ _).1 (by rw [Int.cast_neg]; linarith [Int.le_ceil (c * r)]),
-    (@Int.cast_le ℝ _ _ _ _).1 (by linarith [Int.le_ceil (c * r)])⟩
+  exact ⟨Int.cast_le (R := ℝ).mp (by rw [Int.cast_neg]; linarith [Int.le_ceil (c * r)]),
+    Int.cast_le (R := ℝ).mp (by linarith [Int.le_ceil (c * r)])⟩
 
 private theorem shell_zonalMoment_odd {d : ℕ} {S : Finset (EuclideanSpace ℝ (Fin d))} {r : ℝ}
     (hanti : ∀ v ∈ S, -v ∈ S) (k : ℕ) (u : EuclideanSpace ℝ (Fin d)) :
@@ -149,18 +145,17 @@ private theorem shell_zonalMoment_four {d : ℕ} {S : Finset (EuclideanSpace ℝ
   let i₁ : Fin d := ⟨1, by omega⟩
   have hi₀₁ : i₀ ≠ i₁ := by simp [i₀, i₁, Fin.ext_iff]
   have htot : (∑ v ∈ S, (∑ i : Fin d, v i ^ 2) ^ 2) = r ^ 4 * S.card := by
-    have hv : ∀ v ∈ S, (∑ i : Fin d, v i ^ 2) ^ 2 = r ^ 4 := fun v hv => by
-      rw [← EuclideanSpace.real_norm_sq_eq, hsph v hv]
-      ring
-    rw [Finset.sum_congr rfl hv, Finset.sum_const, nsmul_eq_mul, mul_comm]
+    rw [Finset.sum_congr rfl fun v hv => by rw [← EuclideanSpace.real_norm_sq_eq, hsph v hv],
+      Finset.sum_const, nsmul_eq_mul]
+    ring
   have htot_eq : (∑ v ∈ S, (∑ i : Fin d, v i ^ 2) ^ 2) =
       (d : ℝ) * (∑ v ∈ S, v i₀ ^ 4) +
         (d : ℝ) * ((d : ℝ) - 1) * ∑ v ∈ S, v i₀ ^ 2 * v i₁ ^ 2 := by
-    have hexp : ∀ v : EuclideanSpace ℝ (Fin d),
-        (∑ i : Fin d, v i ^ 2) ^ 2 = ∑ i : Fin d, ∑ j : Fin d, v i ^ 2 * v j ^ 2 := fun v => by
+    have hsq (v : EuclideanSpace ℝ (Fin d)) :
+        (∑ i : Fin d, v i ^ 2) ^ 2 = ∑ i : Fin d, ∑ j : Fin d, v i ^ 2 * v j ^ 2 := by
       rw [sq, Finset.sum_mul]
-      exact Finset.sum_congr rfl fun i _ => Finset.mul_sum _ _ _
-    simp_rw [hexp]
+      simp_rw [Finset.mul_sum]
+    simp_rw [hsq]
     rw [Finset.sum_comm]
     simp_rw [Finset.sum_comm (s := S)]
     have hinner (i j : Fin d) : (∑ v ∈ S, v i ^ 2 * v j ^ 2) =
@@ -178,15 +173,13 @@ private theorem shell_zonalMoment_four {d : ℕ} {S : Finset (EuclideanSpace ℝ
       nsmul_eq_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
     ring
   rw [htot_eq] at htot
-  have hsum : (d : ℝ) * (d + 2) * (∑ v ∈ S, v i₀ ^ 4) = 3 * r ^ 4 * S.card := by
-    linarith [show (d : ℝ) * (d + 2) * (∑ v ∈ S, v i₀ ^ 4) =
-      3 * ((d : ℝ) * (∑ v ∈ S, v i₀ ^ 4) +
-        (d : ℝ) * ((d : ℝ) - 1) * (∑ v ∈ S, v i₀ ^ 2 * v i₁ ^ 2)) by rw [hrel]; ring]
   have hd0 : (d : ℝ) ≠ 0 := by positivity
   have hd2 : (d : ℝ) + 2 ≠ 0 := by positivity
   have hS4 : (∑ v ∈ S, v i₀ ^ 4) = 3 * r ^ 4 * S.card / ((d : ℝ) * (d + 2)) := by
     field_simp
-    linarith
+    linarith [show (d : ℝ) * (d + 2) * (∑ v ∈ S, v i₀ ^ 4) =
+      3 * ((d : ℝ) * (∑ v ∈ S, v i₀ ^ 4) +
+        (d : ℝ) * ((d : ℝ) - 1) * (∑ v ∈ S, v i₀ ^ 2 * v i₁ ^ 2)) by rw [hrel]; ring]
   have hsc4 : sphericalZonalCoeff d 4 r = 3 * r ^ 4 / ((d : ℝ) * (d + 2)) := by
     simp only [sphericalZonalCoeff, show Even 4 by decide, ↓reduceIte,
       Finset.prod_range_succ, Finset.prod_range_zero]
@@ -231,10 +224,7 @@ private theorem shell_deg4_relation_of_inv {d : ℕ} (hd : 2 ≤ d)
   have he22 : (∑ i : Fin d, ∑ j : Fin d, if i < j then e₀ i ^ 2 * e₀ j ^ 2 else 0) = 0 := by
     refine Finset.sum_eq_zero fun i _ => Finset.sum_eq_zero fun j _ => ?_
     split_ifs with hij
-    · have hj0 : j ≠ 0 := Fin.ne_of_gt (lt_of_le_of_lt (Fin.zero_le i) hij)
-      have hej0 : e₀ j = 0 := by simp [e₀, hj0]
-      rw [hej0]
-      norm_num
+    · simp [e₀, Fin.ne_of_gt (lt_of_le_of_lt (Fin.zero_le i) hij)]
     · rfl
   rw [hwT, h4 e₀, h4 w, he4, he22, hw1, hw2] at hinv
   linarith
@@ -250,29 +240,28 @@ private theorem sum_dTypeRoots_e0_pow_even {d : ℕ} [NeZero d] {p : ℕ} (hp : 
       inner ℝ e₀ (dTypeVec i j (-1) (-1)) ^ p + inner ℝ e₀ (dTypeVec i j (-1) 1) ^ p +
       inner ℝ e₀ (dTypeVec i j 1 (-1)) ^ p + inner ℝ e₀ (dTypeVec i j 1 1) ^ p =
       if i = 0 then 4 else 0 := fun i j hij => by
+    have hj0 : j ≠ 0 := Fin.ne_of_gt (lt_of_le_of_lt (Fin.zero_le i) hij)
     rw [inner_dTypeVec e₀, inner_dTypeVec e₀, inner_dTypeVec e₀, inner_dTypeVec e₀]
     by_cases hi0 : i = 0
-    · subst hi0
-      have hj0 : j ≠ 0 := hij.ne'
-      simp only [e₀, PiLp.single_apply, ↓reduceIte, hj0, mul_one, mul_zero,
+    · simp only [e₀, hi0, PiLp.single_apply, ↓reduceIte, hj0, mul_one, mul_zero,
         add_zero, hp.neg_pow, one_pow]
       norm_num
-    · have hj0 : j ≠ 0 := fun hj => by subst hj; exact absurd hij (Fin.not_lt_zero i)
-      simp only [e₀, PiLp.single_apply, hi0, hj0, ↓reduceIte, mul_zero,
+    · simp only [e₀, PiLp.single_apply, hi0, hj0, ↓reduceIte, mul_zero,
         add_zero, zero_pow hp_pos.ne']
-  have hsum : (∑ i : Fin d, ∑ j : Fin d, if i < j then
-      inner ℝ e₀ (dTypeVec i j (-1) (-1)) ^ p + inner ℝ e₀ (dTypeVec i j (-1) 1) ^ p +
-      inner ℝ e₀ (dTypeVec i j 1 (-1)) ^ p + inner ℝ e₀ (dTypeVec i j 1 1) ^ p else 0) =
-      ∑ i : Fin d, ∑ j : Fin d, if i < j then (if i = (0 : Fin d) then (4 : ℝ) else 0) else 0 :=
-    Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by
-      by_cases hij : i < j
-      · simp only [hij, ↓reduceIte, ht i j hij]
-      · simp only [hij, ↓reduceIte]
-  rw [hsum, Finset.sum_eq_single (0 : Fin d)]
+  have hstep (i j : Fin d) :
+      (if i < j then
+        inner ℝ e₀ (dTypeVec i j (-1) (-1)) ^ p + inner ℝ e₀ (dTypeVec i j (-1) 1) ^ p +
+          inner ℝ e₀ (dTypeVec i j 1 (-1)) ^ p + inner ℝ e₀ (dTypeVec i j 1 1) ^ p
+      else (0 : ℝ)) = if i < j then (if i = 0 then 4 else 0) else 0 := by
+    by_cases hij : i < j
+    · simp only [hij, ↓reduceIte, ht i j hij]
+    · simp only [hij, ↓reduceIte]
+  rw [Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => hstep i j,
+    Finset.sum_eq_single (0 : Fin d)]
   · have hlt : ∀ j : Fin d, (if (0 : Fin d) < j then (4 : ℝ) else 0) =
         4 - if j = 0 then (4 : ℝ) else 0 := fun j => by
       by_cases hj0 : j = 0
-      · subst hj0; simp
+      · simp [hj0]
       · simp [Fin.pos_iff_ne_zero.2 hj0, hj0]
     simp only [↓reduceIte, hlt, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
       Fintype.card_fin, Finset.sum_ite_eq', Finset.mem_univ, nsmul_eq_mul]
@@ -330,38 +319,27 @@ theorem mem_d4Lattice_iff {v : EuclideanSpace ℝ (Fin 4)} :
 /-- Every nonzero vector in `d4Lattice` has norm at least `√2`. -/
 theorem sqrt_two_le_norm_of_mem_d4Lattice {v : EuclideanSpace ℝ (Fin 4)}
     (hv : v ∈ d4Lattice) (hv0 : v ≠ 0) : Real.sqrt 2 ≤ ‖v‖ := by
-  rw [mem_d4Lattice_iff] at hv
-  choose z hz using hv.1
-  obtain ⟨s, hs⟩ := hv.2
-  have hsum_z : ∑ i : Fin 4, z i = 2 * s := by
-    have hcast : ((∑ i : Fin 4, z i : ℤ) : ℝ) = ((2 * s : ℤ) : ℝ) := by
-      push_cast
-      simpa [hz] using hs
-    exact Int.cast_injective hcast
-  have h2_diff : 2 ∣ ∑ i : Fin 4, (z i ^ 2 - z i) := by
-    refine Finset.dvd_sum fun i _ => ?_
-    rcases Int.even_or_odd (z i) with ⟨t, ht⟩ | ⟨t, ht⟩
-    · exact ⟨2 * t ^ 2 - t, by rw [ht]; ring⟩
-    · exact ⟨2 * t ^ 2 + t, by rw [ht]; ring⟩
-  have h2_sq : 2 ∣ ∑ i : Fin 4, z i ^ 2 := by
-    rw [Finset.sum_sub_distrib, hsum_z] at h2_diff
-    rcases h2_diff with ⟨k, hk⟩
-    exact ⟨k + s, by linarith⟩
-  have hne_z : ∃ i : Fin 4, z i ≠ 0 := by
-    by_contra h
-    push Not at h
+  choose z hz using (mem_d4Lattice_iff.1 hv).1
+  obtain ⟨s, hs⟩ := (mem_d4Lattice_iff.1 hv).2
+  have hsum_z : ∑ i : Fin 4, z i = 2 * s :=
+    Int.cast_injective (α := ℝ) (by push_cast; simpa [hz] using hs)
+  have h2_diff : 2 ∣ ∑ i : Fin 4, (z i ^ 2 - z i) :=
+    Finset.dvd_sum fun i _ => by
+      rcases Int.even_or_odd (z i) with ⟨t, ht⟩ | ⟨t, ht⟩
+      · exact ⟨2 * t ^ 2 - t, by rw [ht]; ring⟩
+      · exact ⟨2 * t ^ 2 + t, by rw [ht]; ring⟩
+  rw [Finset.sum_sub_distrib, hsum_z] at h2_diff
+  obtain ⟨k, hk⟩ := h2_diff
+  obtain ⟨i₀, hi₀⟩ : ∃ i : Fin 4, z i ≠ 0 := by
+    by_contra! h
     exact hv0 (PiLp.ext fun i => by simp [hz i, h i])
-  obtain ⟨i₀, hi₀⟩ := hne_z
   have hpos : 0 < ∑ i : Fin 4, z i ^ 2 :=
     lt_of_lt_of_le (sq_pos_iff.2 hi₀)
       (Finset.single_le_sum (fun i _ => sq_nonneg (z i)) (Finset.mem_univ i₀))
-  obtain ⟨m, hm⟩ := h2_sq
   have h2_int : (2 : ℤ) ≤ ∑ i : Fin 4, z i ^ 2 := by omega
-  have h2_real : (2 : ℝ) ≤ ‖v‖ ^ 2 := by
-    rw [EuclideanSpace.real_norm_sq_eq]
-    have hcast : (2 : ℝ) ≤ ∑ i : Fin 4, (z i : ℝ) ^ 2 := by exact_mod_cast h2_int
-    simpa [hz] using hcast
-  exact Real.sqrt_le_iff.2 ⟨norm_nonneg v, h2_real⟩
+  refine Real.sqrt_le_iff.2 ⟨norm_nonneg v, ?_⟩
+  rw [EuclideanSpace.real_norm_sq_eq]
+  simpa [hz] using (show (2 : ℝ) ≤ ∑ i : Fin 4, (z i : ℝ) ^ 2 by exact_mod_cast h2_int)
 
 /-- `d4Lattice` is discrete in `EuclideanSpace ℝ (Fin 4)`. -/
 instance discreteTopology_d4Lattice : DiscreteTopology d4Lattice := by
@@ -370,12 +348,9 @@ instance discreteTopology_d4Lattice : DiscreteTopology d4Lattice := by
       Subtype.val ⁻¹' Metric.ball (0 : EuclideanSpace ℝ (Fin 4)) (Real.sqrt 2) := by
     ext ⟨v, hv⟩
     simp only [Set.mem_singleton_iff, Set.mem_preimage, Metric.mem_ball, dist_zero_right]
-    refine ⟨?_, ?_⟩
-    · rintro h; cases h; simp
-    · intro hlt
-      by_contra h0
-      have hv0 : v ≠ 0 := fun hvz => h0 (Subtype.ext hvz)
-      linarith [sqrt_two_le_norm_of_mem_d4Lattice hv hv0]
+    refine ⟨by rintro h; cases h; simp, fun hlt => ?_⟩
+    by_contra h0
+    linarith [sqrt_two_le_norm_of_mem_d4Lattice hv (fun hvz => h0 (Subtype.ext hvz))]
   rw [hpre]
   exact Metric.isOpen_ball.preimage continuous_subtypeVal
 
@@ -386,15 +361,11 @@ instance isZLattice_d4Lattice : IsZLattice ℝ d4Lattice where
     intro x _
     rw [← (EuclideanSpace.basisFun (Fin 4) ℝ).sum_repr x]
     refine Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _ ?_
-    have h2 : (2 : ℝ) • (EuclideanSpace.basisFun (Fin 4) ℝ) i ∈ d4Lattice := by
-      rw [mem_d4Lattice_iff]
-      refine ⟨fun k => ⟨if k = i then 2 else 0, by
-          simp [EuclideanSpace.basisFun_apply]⟩,
+    have h2 : (2 : ℝ) • (EuclideanSpace.basisFun (Fin 4) ℝ) i ∈ d4Lattice :=
+      ⟨fun k => ⟨if k = i then 2 else 0, by simp [EuclideanSpace.basisFun_apply]⟩,
         ⟨1, by simp [EuclideanSpace.basisFun_apply]⟩⟩
-    have hsmul : (EuclideanSpace.basisFun (Fin 4) ℝ) i =
-        (1 / 2 : ℝ) • ((2 : ℝ) • (EuclideanSpace.basisFun (Fin 4) ℝ) i) := by
-      rw [smul_smul]; norm_num
-    rw [hsmul]
+    rw [show (EuclideanSpace.basisFun (Fin 4) ℝ) i =
+        (1 / 2 : ℝ) • ((2 : ℝ) • (EuclideanSpace.basisFun (Fin 4) ℝ) i) by rw [smul_smul]; norm_num]
     exact Submodule.smul_mem _ _ (Submodule.subset_span h2)
 
 /-- Finite sphere shell `{v ∈ d4Lattice | ‖v‖ = r}` for any radius `r : ℝ`. -/
@@ -471,17 +442,16 @@ private theorem d4Shell_flipSign {r : ℝ} (σ : Fin 4 → Bool) {v : EuclideanS
     · exact ⟨-z i, by simp only [flipSignVec_apply, hσ, signVal_true, neg_one_mul, hz,
         Int.cast_neg]⟩
   · refine ⟨s - ∑ i : Fin 4, if σ i then z i else 0, ?_⟩
-    have hdiff : ∀ i : Fin 4,
-        signVal (σ i) * v i = v i - (if σ i then 2 * (z i : ℝ) else 0) := fun i => by
-      cases hσ : σ i
-      · simp only [signVal_false, one_mul, Bool.false_eq_true, ↓reduceIte, sub_zero]
-      · simp only [signVal_true, neg_one_mul, ↓reduceIte, hz i]; ring
-    simp_rw [flipSignVec_apply, hdiff, Finset.sum_sub_distrib, hs]
-    have h2 : (∑ i : Fin 4, if σ i then 2 * (z i : ℝ) else 0) =
-        2 * ((∑ i : Fin 4, if σ i then z i else 0 : ℤ) : ℝ) := by
-      rw [Int.cast_sum, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun i _ => by split_ifs <;> simp
-    rw [h2]; push_cast; ring
+    have hdiff (i : Fin 4) :
+        signVal (σ i) * v i = v i - 2 * ((if σ i then z i else 0 : ℤ) : ℝ) := by
+      cases σ i
+      · simp
+      · simp only [signVal_true, neg_one_mul, ↓reduceIte, hz i]
+        ring
+    simp_rw [flipSignVec_apply, hdiff, Finset.sum_sub_distrib, hs, ← Finset.mul_sum,
+      ← Int.cast_sum]
+    push_cast
+    ring
 
 private theorem d4Shell_h4_relation {r : ℝ} :
     (∑ v ∈ d4Shell r, v 0 ^ 4) = 3 * ∑ v ∈ d4Shell r, v 0 ^ 2 * v 1 ^ 2 := by
@@ -584,9 +554,10 @@ theorem not_isSphericalDesign_d4Roots_six : ¬ IsSphericalDesign d4Roots 6 := by
     rw [d4Roots]
     exact (sum_dTypeRoots_e0_pow_even (d := 4) (by decide : Even 6) (by omega)).trans (by norm_num)
   have hrhs : sphericalZonalCoeff 4 6 (Real.sqrt 2) * d4Roots.card * ‖u‖ ^ 6 = 15 := by
-    rw [d4Roots_card, norm_e0, one_pow, mul_one]
-    simp only [sphericalZonalCoeff, show Even 6 by decide, ↓reduceIte, Finset.prod_range_succ,
-      Finset.prod_range_zero, show Real.sqrt 2 ^ 6 = (Real.sqrt 2 ^ 2) ^ 3 by ring,
+    rw [d4Roots_card]
+    simp only [u, PiLp.norm_single, norm_one, one_pow, mul_one, sphericalZonalCoeff,
+      show Even 6 by decide, ↓reduceIte, Finset.prod_range_succ, Finset.prod_range_zero,
+      show Real.sqrt 2 ^ 6 = (Real.sqrt 2 ^ 2) ^ 3 by ring,
       Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
     norm_num
   linarith
@@ -719,30 +690,35 @@ private theorem e8Shell_evenFlip {r : ℝ} (σ : Fin 8 → Bool)
         cases hi : σ i
         · simp only [y', hi, Bool.false_eq_true, ↓reduceIte]; exact h i
         · simp only [y', hi, ↓reduceIte]; exact (h i).neg
-  · have hy' : ∀ i : Fin 8, y' i = y i - 2 * if σ i then y i else 0 := fun i => by
-      cases hi : σ i
-      · simp only [y', hi, Bool.false_eq_true, ↓reduceIte, mul_zero, sub_zero]
-      · simp only [y', hi, ↓reduceIte]; ring
-    have hsum_y' : (∑ i : Fin 8, y' i) = 4 * q - 2 * ∑ i : Fin 8, if σ i then y i else 0 := by
+  · have hsum_y' : (∑ i : Fin 8, y' i) = 4 * q - 2 * ∑ i : Fin 8, if σ i then y i else 0 := by
+      have hy' (i : Fin 8) : y' i = y i - 2 * if σ i then y i else 0 := by
+        cases hi : σ i
+        · simp [y', hi]
+        · simp only [y', hi, ↓reduceIte]
+          ring
       simp_rw [hy', Finset.sum_sub_distrib, hq, ← Finset.mul_sum]
     suffices h2 : 2 ∣ ∑ i : Fin 8, if σ i then y i else 0 by
-      rcases h2 with ⟨k, hk⟩; exact ⟨q - k, by linarith⟩
+      rcases h2 with ⟨k, hk⟩
+      exact ⟨q - k, by linarith⟩
     rcases hpar with h | h
-    · refine ⟨∑ i : Fin 8, if σ i then Classical.choose (h i) else 0, ?_⟩
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      split_ifs <;> [linarith [Classical.choose_spec (h i)]; ring]
-    · obtain ⟨c, hc⟩ : ∃ c : ℤ, ((Finset.univ.filter fun i => σ i).card : ℤ) = 2 * c :=
-        ⟨((Finset.univ.filter fun i => σ i).card / 2 : ℕ), by omega⟩
-      refine ⟨c + ∑ i : Fin 8, if σ i then Classical.choose (h i) else 0, ?_⟩
-      have hterm : ∀ i : Fin 8, (if σ i then y i else 0) =
-          (if σ i then (1 : ℤ) else 0) + 2 * (if σ i then Classical.choose (h i) else 0) :=
-        fun i => by split_ifs <;> [linarith [Classical.choose_spec (h i)]; ring]
-      simp_rw [hterm, Finset.sum_add_distrib, ← Finset.mul_sum]
-      have hcard : (∑ i : Fin 8, if σ i then (1 : ℤ) else 0) = 2 * c := by
-        rw [Finset.card_filter, Nat.cast_sum] at hc
-        simpa only [Nat.cast_ite, Nat.cast_one, Nat.cast_zero] using hc
-      linarith
+    · exact Finset.dvd_sum fun i _ => by
+        split_ifs
+        · exact even_iff_two_dvd.mp (h i)
+        · exact dvd_zero 2
+    · have h2sub : (2 : ℤ) ∣ ∑ i : Fin 8, if σ i then y i - 1 else 0 :=
+        Finset.dvd_sum fun i _ => by
+          split_ifs
+          · obtain ⟨k, hk⟩ := h i
+            exact ⟨k, by omega⟩
+          · exact dvd_zero 2
+      have h2card : (2 : ℤ) ∣ ∑ i : Fin 8, if σ i then (1 : ℤ) else 0 := by
+        rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one]
+        exact ⟨((Finset.univ.filter fun i => σ i).card / 2 : ℕ), by omega⟩
+      have hsplit : (∑ i : Fin 8, if σ i then y i else 0) =
+          (∑ i : Fin 8, if σ i then y i - 1 else 0) + ∑ i : Fin 8, if σ i then (1 : ℤ) else 0 := by
+        rw [← Finset.sum_add_distrib]
+        exact Finset.sum_congr rfl fun i _ => by split_ifs <;> ring
+      exact hsplit ▸ dvd_add h2sub h2card
 
 private theorem e8Shell_h8Action {r : ℝ} {v : EuclideanSpace ℝ (Fin 8)} (hv : v ∈ e8Shell r) :
     h8Action v ∈ e8Shell r := by
@@ -850,20 +826,15 @@ theorem isSphericalDesign_e8Shell {r : ℝ} (hr : 0 < r) (hne : (e8Shell r).None
   · have hsc : sphericalZonalCoeff 8 6 r = r ^ 6 / 64 := by
       simp only [sphericalZonalCoeff, show Even 6 by decide, ↓reduceIte,
         Finset.prod_range_succ, Finset.prod_range_zero]
-      norm_num; ring
+      norm_num
+      ring
     obtain ⟨hE, hD⟩ := e8Shell_h8_deg6_relations (r := r)
-    have h6 := sum_inner_six_of_evenSign_perm (S := e8Shell r) (by omega : 6 < 8)
-      e8Shell_perm e8Shell_evenFlip u
-    rw [h6]
+    rw [sum_inner_six_of_evenSign_perm (S := e8Shell r) (by omega : 6 < 8)
+      e8Shell_perm e8Shell_evenFlip u]
     dsimp only
-    rw [show (∑ v ∈ e8Shell r, v ⟨0, by omega⟩ ^ 4 * v ⟨1, by omega⟩ ^ 2) =
-        3 * ∑ v ∈ e8Shell r, v ⟨0, by omega⟩ ^ 2 * v ⟨1, by omega⟩ ^ 2 *
-          v ⟨2, by omega⟩ ^ 2 from hE,
-      show (∑ v ∈ e8Shell r, v ⟨0, by omega⟩ ^ 6) =
-        15 * ∑ v ∈ e8Shell r, v ⟨0, by omega⟩ ^ 2 * v ⟨1, by omega⟩ ^ 2 *
-          v ⟨2, by omega⟩ ^ 2 from hD,
-      show (∑ v ∈ e8Shell r, v ⟨0, by omega⟩ ^ 2 * v ⟨1, by omega⟩ ^ 2 *
-        v ⟨2, by omega⟩ ^ 2) = r ^ 6 / 960 * (e8Shell r).card from e8Shell_norm6_sum hsph,
+    change _ = _
+    rw [show (⟨0, by omega⟩ : Fin 8) = 0 from rfl, show (⟨1, by omega⟩ : Fin 8) = 1 from rfl,
+      show (⟨2, by omega⟩ : Fin 8) = 2 from rfl, hE, hD, e8Shell_norm6_sum hsph,
       ← EuclideanSpace.real_norm_sq_eq u, hsc]
     ring
   · exact shell_zonalMoment_odd hanti 3 u
@@ -929,15 +900,15 @@ theorem not_isSphericalDesign_e8Roots_eight : ¬ IsSphericalDesign e8Roots 8 := 
     (fun v hv => (mem_e8Shell_iff.1 (e8Roots_eq_e8Shell ▸ hv)).2)).1 h8 8 (le_refl 8) u
   have hlhs : (∑ v ∈ e8Roots, inner ℝ u v ^ 8) = 57 / 2 := by
     rw [e8Roots_eq_union, Finset.sum_union disjoint_e8IntRoots_e8HalfRoots,
-      e8IntRoots_eq_dTypeRoots]
-    have h1 := (sum_dTypeRoots_e0_pow_even (d := 8) (by decide : Even 8) (by omega)).trans
-      (by norm_num : 4 * ((8 : ℝ) - 1) = 28)
-    have h2 := sum_e8HalfRoots_e0_pow_eight
-    linarith
+      e8IntRoots_eq_dTypeRoots,
+      sum_dTypeRoots_e0_pow_even (d := 8) (by decide : Even 8) (by omega),
+      sum_e8HalfRoots_e0_pow_eight]
+    norm_num
   have hrhs : sphericalZonalCoeff 8 8 (Real.sqrt 2) * e8Roots.card * ‖u‖ ^ 8 = 30 := by
-    rw [card_e8Roots, norm_e0, one_pow, mul_one]
-    simp only [sphericalZonalCoeff, show Even 8 by decide, ↓reduceIte, Finset.prod_range_succ,
-      Finset.prod_range_zero, show Real.sqrt 2 ^ 8 = (Real.sqrt 2 ^ 2) ^ 4 by ring,
+    rw [card_e8Roots]
+    simp only [u, PiLp.norm_single, norm_one, one_pow, mul_one, sphericalZonalCoeff,
+      show Even 8 by decide, ↓reduceIte, Finset.prod_range_succ, Finset.prod_range_zero,
+      show Real.sqrt 2 ^ 8 = (Real.sqrt 2 ^ 2) ^ 4 by ring,
       Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
     norm_num
   linarith
