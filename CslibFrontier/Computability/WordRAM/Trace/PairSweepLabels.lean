@@ -73,6 +73,14 @@ def labels {L : Layout} (order : Fin L.count ≃ CircuitConsumer c) (x : BitStri
     (p : ℕ) : Bool :=
   portValue c order x (p / 3) (p % 3)
 
+/-- A raw address beyond the allocated vertices has the default label `false`. -/
+theorem labels_outside {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
+    (x : BitString n) (p : ℕ) (hp : n + c.size + o + L.count ≤ p / 3) :
+    labels c order x p = false := by
+  unfold labels portValue
+  rw [dite_eq_right (by omega), dite_eq_right (by omega), dite_eq_right (by omega),
+    dite_eq_right (by omega)]
+
 private theorem labels_port {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
     (x : BitString n) (v j : ℕ) (hj : j < 3) :
     labels c order x (3 * v + j) = portValue c order x v j := by
