@@ -53,7 +53,7 @@ public section
 
 namespace Cslib.QueryComplexity
 
-open Finset BitString Function
+open Finset BitString Function Cslib.ForMathlib.Finset
 
 variable {n : ℕ} {f : BooleanFunction n} {s : Finset (Fin n)} {k : ℕ}
 

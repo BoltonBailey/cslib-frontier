@@ -29,10 +29,10 @@ set problem.
 ## Model
 
 Graphs are Mathlib simple graphs on a finite nonempty vertex type with decidable equality and
-adjacency; dominating sets are `SimpleGraph.IsDominatingSet`. Distances take values in a linearly
-ordered strict semiring `α` such as `ℕ` or `ℝ`. A `ρ`-approximate set of centers is stated as
-"radius at most `ρ * r` for every bound `r` on the optimum", which avoids multiplication in
-`WithTop α` and agrees with `radius ≤ ρ * optimum` whenever the optimum is finite.
+adjacency; dominating sets are `Cslib.ForMathlib.SimpleGraph.IsDominatingSet`. Distances take values
+in a linearly ordered strict semiring `α` such as `ℕ` or `ℝ`. A `ρ`-approximate set of centers is
+stated as "radius at most `ρ * r` for every bound `r` on the optimum", which avoids multiplication
+in `WithTop α` and agrees with `radius ≤ ρ * optimum` whenever the optimum is finite.
 
 ## Limitations
 
@@ -70,6 +70,8 @@ encoded graphs to distance matrices, is `Cslib.Complexity.P_eq_NP_of_kCenter_app
 public section
 
 namespace Cslib.Algorithms.Lean.KCenter
+
+open Cslib.ForMathlib.SimpleGraph (IsDominatingSet isDominatingSet_iff)
 
 variable {V α : Type*} (G : SimpleGraph V) [DecidableEq V] [DecidableRel G.Adj]
 
@@ -113,8 +115,8 @@ variable [Fintype V] [Nonempty V] {S : Finset V}
 /-- A set of centers has radius at most `1` in the `{1, 2}` distance exactly when it dominates
 the graph. -/
 theorem radius_domDist_le_one_iff :
-    radius (domDist (α := α) G) S ≤ (1 : α) ↔ G.IsDominatingSet S := by
-  simp only [radius_le_coe_iff, SimpleGraph.isDominatingSet_iff, domDist_le_one_iff, Finset.mem_coe]
+    radius (domDist (α := α) G) S ≤ (1 : α) ↔ IsDominatingSet G S := by
+  simp only [radius_le_coe_iff, isDominatingSet_iff, domDist_le_one_iff, Finset.mem_coe]
   exact forall_congr' fun v =>
     ⟨fun ⟨c, hc, h⟩ => h.elim (fun e => .inl (e ▸ hc)) fun ha => .inr ⟨c, hc, ha⟩,
      fun h => h.elim (fun hv => ⟨v, hv, .inl rfl⟩) fun ⟨c, hc, ha⟩ => ⟨c, hc, .inr ha⟩⟩
@@ -122,7 +124,7 @@ theorem radius_domDist_le_one_iff :
 /-- Distances in the `{1, 2}` distance are integers, so radius less than `2` means radius at most
 `1`: domination again. -/
 theorem radius_domDist_lt_two_iff :
-    radius (domDist (α := α) G) S < (2 : α) ↔ G.IsDominatingSet S := by
+    radius (domDist (α := α) G) S < (2 : α) ↔ IsDominatingSet G S := by
   rw [← radius_domDist_le_one_iff (α := α), radius_le_iff, radius_lt_iff]
   refine forall_congr' fun v => ?_
   simp only [centerDist_lt_coe_iff, centerDist_le_coe_iff, domDist_lt_two_iff,
@@ -138,13 +140,13 @@ a graph has a dominating set of at most `k` vertices exactly when the optimal k-
 its `{1, 2}` distance is at most `1`. -/
 theorem optRadius_domDist_le_one_iff {k : ℕ} :
     optRadius (domDist (α := α) G) k ≤ (1 : α) ↔
-      ∃ S : Finset V, S.card ≤ k ∧ G.IsDominatingSet S := by
+      ∃ S : Finset V, S.card ≤ k ∧ IsDominatingSet G S := by
   simp only [optRadius_le_iff, radius_domDist_le_one_iff]
 
 /-- Without a dominating set of at most `k ≥ 1` vertices, the optimal k-center radius of the
 `{1, 2}` distance is exactly `2`. -/
 theorem optRadius_domDist_eq_two {k : ℕ} (hk : 0 < k)
-    (h : ¬ ∃ S : Finset V, S.card ≤ k ∧ G.IsDominatingSet S) :
+    (h : ¬ ∃ S : Finset V, S.card ≤ k ∧ IsDominatingSet G S) :
     optRadius (domDist (α := α) G) k = (2 : α) := by
   refine le_antisymm ?_ (le_optRadius_iff.2 fun S hS => not_lt.1 fun hlt =>
     h ⟨S, hS, radius_domDist_lt_two_iff.1 hlt⟩)
@@ -162,7 +164,7 @@ This is the combinatorial core of Theorem 2.4; the NP-hardness statement is
 theorem isDominatingSet_of_radius_le_mul {k : ℕ} {ρ : α} (hρ : ρ < 2)
     (happrox : ∀ r : α, optRadius (domDist G) k ≤ (r : WithTop α) →
       radius (domDist G) S ≤ ((ρ * r : α) : WithTop α))
-    (hdom : ∃ S : Finset V, S.card ≤ k ∧ G.IsDominatingSet S) : G.IsDominatingSet S := by
+    (hdom : ∃ S : Finset V, S.card ≤ k ∧ IsDominatingSet G S) : IsDominatingSet G S := by
   have h1 := happrox 1 (optRadius_domDist_le_one_iff.2 hdom)
   rw [mul_one] at h1
   exact radius_domDist_lt_two_iff.1 (h1.trans_lt (WithTop.coe_lt_coe.2 hρ))
@@ -175,7 +177,7 @@ theorem exists_isDominatingSet_iff_of_radius_le_mul {k : ℕ} {ρ : α} (hρ : �
     (hS : S.card ≤ k)
     (happrox : ∀ r : α, optRadius (domDist G) k ≤ (r : WithTop α) →
       radius (domDist G) S ≤ ((ρ * r : α) : WithTop α)) :
-    (∃ T : Finset V, T.card ≤ k ∧ G.IsDominatingSet T) ↔ G.IsDominatingSet S :=
+    (∃ T : Finset V, T.card ≤ k ∧ IsDominatingSet G T) ↔ IsDominatingSet G S :=
   ⟨isDominatingSet_of_radius_le_mul hρ happrox, fun h => ⟨S, hS, h⟩⟩
 
 end Cslib.Algorithms.Lean.KCenter

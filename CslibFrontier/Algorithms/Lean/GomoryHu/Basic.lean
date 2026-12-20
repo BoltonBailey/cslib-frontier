@@ -61,8 +61,7 @@ public section
 namespace Cslib.Algorithms.Lean.GomoryHu
 
 open Cslib.Algorithms.Lean.Submodular
-open SimpleGraph (mem_edgeSide_of_mem_darts)
-open Cslib.ForMathlib.SimpleGraph (edgeSide)
+open Cslib.ForMathlib.SimpleGraph (edgeSide mem_edgeSide_of_mem_darts)
 
 variable {V : Type*} {β : Type*}
 

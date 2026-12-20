@@ -94,7 +94,7 @@ example :
 example (r : {v // v ∈ k4.vertices}) :
     ((k4.induced.lapMatrix ℚ).submatrix (Subtype.val : {v // v ≠ r} → _) Subtype.val).det =
       16 := by
-  rw [SimpleGraph.det_lapMatrix_submatrix_eq_natCard_isTree' ℚ, natCard_isTree_k4]
+  rw [Cslib.ForMathlib.SimpleGraph.det_lapMatrix_submatrix_eq_natCard_isTree' ℚ, natCard_isTree_k4]
   norm_num
 
 end CslibFrontierTests.SpanningTrees

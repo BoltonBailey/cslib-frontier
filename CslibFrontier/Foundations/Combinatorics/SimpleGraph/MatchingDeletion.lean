@@ -25,17 +25,19 @@ let us apply Tutte–Berge to the crossing graph of a subcube partition.
 
 ## Main results
 
-* `SimpleGraph.ncard_isolated_univ` preserves isolated vertex count under full-set induction.
-* `SimpleGraph.isolated_supp_eq` characterizes the component of an isolated vertex.
-* `SimpleGraph.Subgraph.IsMatching.exists_subset_compl` retains a large matching.
-* `SimpleGraph.exists_small_components_subset` retains a large subset with small components.
+* `Cslib.ForMathlib.SimpleGraph.ncard_isolated_univ` preserves isolated vertex count under full-set
+  induction.
+* `Cslib.ForMathlib.SimpleGraph.isolated_supp_eq` characterizes the component of an isolated vertex.
+* `Cslib.ForMathlib.SimpleGraph.Subgraph.IsMatching.exists_subset_compl` retains a large matching.
+* `Cslib.ForMathlib.SimpleGraph.exists_small_components_subset` retains a large subset with small
+  components.
 -/
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph Finset
 
-open Finset
+namespace Cslib.ForMathlib.SimpleGraph
 
 /-- Restricting to the full vertex set leaves the number of isolated vertices unchanged. -/
 theorem ncard_isolated_univ {V : Type*} (G : SimpleGraph V) :
@@ -200,4 +202,4 @@ theorem exists_small_components_subset (G : SimpleGraph V) (S : Set V) [Finite S
     simp_rw [hs]
     exact oddComponents_add_components_le_sum H E
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

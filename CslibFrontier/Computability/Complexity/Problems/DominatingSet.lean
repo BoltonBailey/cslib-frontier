@@ -23,9 +23,9 @@ import CslibFrontier.Tactic.PolyTime
 graph, given by a list of vertices and a list of edges, with a number `k`. An instance is in the
 problem when some `k` declared vertices dominate the graph: every declared vertex is chosen or is
 adjacent to a chosen one. Graphs are read on their declared vertices through
-`Cslib.Complexity.Graph.induced`, and domination through `SimpleGraph.IsDominatingSet`, as for
-`VertexCover`. Edges with an undeclared endpoint and self-loops are therefore ignored, and
-repeated vertex entries count once.
+`Cslib.Complexity.Graph.induced`, and domination through
+`Cslib.ForMathlib.SimpleGraph.IsDominatingSet`, as for `VertexCover`. Edges with an undeclared
+endpoint and self-loops are therefore ignored, and repeated vertex entries count once.
 
 The dominating set has exactly `k` distinct vertices, matching `VertexCover` and
 `IndependentSet`. A set of declared vertices containing a dominating set is dominating, so this
@@ -95,6 +95,7 @@ public section
 namespace Cslib.Complexity
 
 open Turing.MultiTapeTM ComputableInPolyTime
+open Cslib.ForMathlib.SimpleGraph (IsDominatingSet isDominatingSet_iff)
 
 /-- An instance `(graph, bound)` of **Dominating Set**. -/
 @[ext]
@@ -119,7 +120,7 @@ to a chosen one. -/
 @[expose]
 def DominatingSet : Set DominatingSetInstance :=
   {x | ∃ S : Finset {v // v ∈ x.graph.vertices},
-    x.graph.induced.IsDominatingSet S ∧ S.card = x.bound}
+    IsDominatingSet x.graph.induced S ∧ S.card = x.bound}
 
 /-- Membership in `DominatingSet` as a finite set of `k` declared vertices such that every declared
 vertex is chosen or adjacent to a chosen one. -/
@@ -132,11 +133,11 @@ theorem mem_DominatingSet_iff {G : Graph} {k : ℕ} :
   · rintro ⟨S, hS, hcard⟩
     refine ⟨S.map (.subtype _),
       fun v hv => by obtain ⟨u, _, rfl⟩ := Finset.mem_map.1 hv; exact u.property,
-      fun v hv => (SimpleGraph.isDominatingSet_iff.1 hS ⟨v, hv⟩).imp (Finset.mem_map_of_mem _)
+      fun v hv => (isDominatingSet_iff.1 hS ⟨v, hv⟩).imp (Finset.mem_map_of_mem _)
         fun ⟨s, hs, hadj⟩ => ⟨s.val, Finset.mem_map_of_mem (.subtype _) hs, hadj⟩,
       (Finset.card_map _).trans hcard⟩
   · rintro ⟨S, hSV, hS, rfl⟩
-    refine ⟨S.subtype (· ∈ G.vertices), SimpleGraph.isDominatingSet_iff.2 fun v =>
+    refine ⟨S.subtype (· ∈ G.vertices), isDominatingSet_iff.2 fun v =>
         (hS v.val v.property).imp (fun h => Finset.mem_coe.2 (Finset.mem_subtype.2 h))
           fun ⟨s, hs, hadj⟩ => ⟨⟨s, hSV s hs⟩, Finset.mem_coe.2 (Finset.mem_subtype.2 hs), hadj⟩,
       by rw [← Finset.card_map (.subtype _), Finset.subtype_map, Finset.filter_eq_self.mpr hSV]⟩

@@ -36,8 +36,8 @@ The smaller binomial coefficients in that inequality pay for the discarded pairs
 
 ## Main result
 
-* `Finset.card_le_choose_of_singleton_inter` allows nonuniform sizes and arbitrary finite
-  subfamilies.
+* `Cslib.ForMathlib.Finset.card_le_choose_of_singleton_inter` allows nonuniform sizes and
+  arbitrary finite subfamilies.
 
 ## References
 
@@ -46,7 +46,9 @@ The smaller binomial coefficients in that inequality pay for the discarded pairs
 
 public section
 
-namespace Finset
+open Finset
+
+namespace Cslib.ForMathlib.Finset
 
 variable {α : Type*} [DecidableEq α]
 
@@ -290,4 +292,4 @@ theorem card_le_choose_of_singleton_inter {s : Finset α} {A B : α → Finset �
     cast_linarith [hs, hcount, hpay]
   exact_mod_cast hfinal
 
-end Finset
+end Cslib.ForMathlib.Finset

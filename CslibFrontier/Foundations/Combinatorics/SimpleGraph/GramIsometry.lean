@@ -22,29 +22,34 @@ import Mathlib.Tactic.Ring
 
 For a finite simple graph `G : SimpleGraph V` of maximum degree at most `d` and an integer diagonal
 shift `c : ℤ`, consider the symmetric integer Gram matrix
-`SimpleGraph.latticeGram G c = c • 1 + G.adjMatrix ℤ`.
+`Cslib.ForMathlib.SimpleGraph.latticeGram G c = c • 1 + G.adjMatrix ℤ`.
 
 ## Main definitions
 
-* `SimpleGraph.latticeGram`: the symmetric integer Gram matrix `c • 1 + G.adjMatrix ℤ`.
-* `SimpleGraph.cfiGram`: the `7 I + A` specialization `latticeGram G 7` for `3`-regular graphs.
+* `Cslib.ForMathlib.SimpleGraph.latticeGram`: the symmetric integer Gram matrix
+  `c • 1 + G.adjMatrix ℤ`.
+* `Cslib.ForMathlib.SimpleGraph.cfiGram`: the `7 I + A` specialization `latticeGram G 7` for
+  `3`-regular graphs.
 
 ## Main results
 
-* `SimpleGraph.two_mul_dotProduct_gram_eq`: edgewise sum-of-squares identity over `[CommRing R]`.
-* `SimpleGraph.mul_dotProduct_self_le_latticeGram_int`,
-  `SimpleGraph.mul_dotProduct_self_le_latticeGram_real`: integer and real Rayleigh lower bounds
+* `Cslib.ForMathlib.SimpleGraph.two_mul_dotProduct_gram_eq`: edgewise sum-of-squares identity over
+  `[CommRing R]`.
+* `Cslib.ForMathlib.SimpleGraph.mul_dotProduct_self_le_latticeGram_int`,
+  `Cslib.ForMathlib.SimpleGraph.mul_dotProduct_self_le_latticeGram_real`: integer and real Rayleigh
+  lower bounds
   `((c - d : ℤ) : ℝ) * dotProduct x x ≤ dotProduct x ((latticeGram G c).map Int.cast *ᵥ x)`.
-* `SimpleGraph.posDef_latticeGram`: positive definiteness of `(latticeGram G c).map Int.cast`
-  whenever `d < c`.
-* `SimpleGraph.dotProduct_latticeGram_eq_iff`: for `(2 * d + 1 : ℤ) ≤ c`, every integer vector
-  `y : V → ℤ` with `dotProduct y (latticeGram G c *ᵥ y) = c` is a signed coordinate basis vector
-  `± Pi.single v 1`.
-* `SimpleGraph.nonempty_iso_iff_exists_gramIsometry`,
-  `SimpleGraph.nonempty_iso_iff_exists_gramCongruence`,
-  `SimpleGraph.nonempty_iso_iff_exists_cfiGramIsometry`: when `G₀` has maximum degree at most `d`
-  (or is `3`-regular), `G₀` and `G₁` are isomorphic if and only if their `latticeGram · c`
-  quadratic forms are equivalent over `ℤ` (equivalently, congruent by a unimodular matrix).
+* `Cslib.ForMathlib.SimpleGraph.posDef_latticeGram`: positive definiteness of
+  `(latticeGram G c).map Int.cast` whenever `d < c`.
+* `Cslib.ForMathlib.SimpleGraph.dotProduct_latticeGram_eq_iff`: for `(2 * d + 1 : ℤ) ≤ c`, every
+  integer vector `y : V → ℤ` with `dotProduct y (latticeGram G c *ᵥ y) = c` is a signed coordinate
+  basis vector `± Pi.single v 1`.
+* `Cslib.ForMathlib.SimpleGraph.nonempty_iso_iff_exists_gramIsometry`,
+  `Cslib.ForMathlib.SimpleGraph.nonempty_iso_iff_exists_gramCongruence`,
+  `Cslib.ForMathlib.SimpleGraph.nonempty_iso_iff_exists_cfiGramIsometry`: when `G₀` has maximum
+  degree at most `d` (or is `3`-regular), `G₀` and `G₁` are isomorphic if and only if their
+  `latticeGram · c` quadratic forms are equivalent over `ℤ` (equivalently, congruent by a
+  unimodular matrix).
 
 ## References
 
@@ -56,9 +61,9 @@ shift `c : ℤ`, consider the symmetric integer Gram matrix
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph Matrix
 
-open Matrix
+namespace Cslib.ForMathlib.SimpleGraph
 
 section Algebraic
 
@@ -621,4 +626,4 @@ private example :
 
 end BoundaryWitnesses
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

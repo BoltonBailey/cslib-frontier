@@ -20,16 +20,16 @@ import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 
 For a finite simple graph `G` and a vertex `r`, the determinant of the reduced Laplacian, the
 submatrix of `G.lapMatrix ℤ` on the rows and columns of the vertices other than `r`, is the number
-of spanning trees of `G` (`SimpleGraph.det_lapMatrix_submatrix_eq_natCard_isTree`); this is
-Kirchhoff's theorem [Kirchhoff1847] in its modern determinant form. A spanning tree is a subgraph
-`T ≤ G` on all of `V` with `T.IsTree`. The same holds over any commutative ring
-(`SimpleGraph.det_lapMatrix_submatrix_eq_natCard_isTree'`).
+of spanning trees of `G` (`Cslib.ForMathlib.SimpleGraph.det_lapMatrix_submatrix_eq_natCard_isTree`);
+this is Kirchhoff's theorem [Kirchhoff1847] in its modern determinant form. A spanning tree is a
+subgraph `T ≤ G` on all of `V` with `T.IsTree`. The same holds over any commutative ring
+(`Cslib.ForMathlib.SimpleGraph.det_lapMatrix_submatrix_eq_natCard_isTree'`).
 
 Both are the case of all weights `1` of the **weighted matrix-tree theorem**
-(`SimpleGraph.det_laplacian_weightedAdjMatrix_submatrix_eq_finsum_isTree`). For edge weights
-`w : Sym2 V → R` in a commutative ring, the reduced Laplacian of the weighted adjacency matrix
-`SimpleGraph.weightedAdjMatrix G w` has determinant `∑ T, ∏ e ∈ T.edgeSet, w e`, the sum over the
-spanning trees `T ≤ G`.
+(`Cslib.ForMathlib.SimpleGraph.det_laplacian_weightedAdjMatrix_submatrix_eq_finsum_isTree`). For
+edge weights `w : Sym2 V → R` in a commutative ring, the reduced Laplacian of the weighted
+adjacency matrix `SimpleGraph.weightedAdjMatrix G w` has determinant `∑ T, ∏ e ∈ T.edgeSet, w e`,
+the sum over the spanning trees `T ≤ G`.
 
 The proof is the standard one by the Cauchy–Binet formula. Write `N'` for the oriented incidence
 matrix `Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G` with the row of `r` deleted. Then the
@@ -41,35 +41,39 @@ other than `r` (an edge `g v` need not be incident to `v`):
 
 * if the edges chosen by `g` do not connect a vertex `w` to `r`, the indicator vector of the
   vertices reachable from `w` is a nonzero left kernel vector of `N'_g`, so `det N'_g = 0`
-  (`SimpleGraph.det_orientedIncMatrix_submatrix_eq_zero`);
+  (`Cslib.ForMathlib.SimpleGraph.det_orientedIncMatrix_submatrix_eq_zero`);
 * if they form a connected spanning subgraph, give each vertex `v ≠ r` the chosen edge joining it
   to a neighbour closer to `r`. This bijection makes `N'_g`, up to a permutation of columns,
   triangular for the distance to `r` with diagonal entries `±1`, so `det N'_g ^ 2 = 1`
-  (`SimpleGraph.det_orientedIncMatrix_submatrix_sq_eq_one`).
+  (`Cslib.ForMathlib.SimpleGraph.det_orientedIncMatrix_submatrix_sq_eq_one`).
 
 A connected spanning subgraph with `|V| - 1` edges is a spanning tree, and conversely.
 
 As a corollary, the complete graph on `n ≥ 1` vertices has `n ^ (n - 2)` spanning trees
-(**Cayley's formula** [Cayley1889], `SimpleGraph.natCard_isTree_eq_card_pow`): its reduced
-Laplacian is `n • 1` minus the all-ones matrix of size `n - 1`, whose determinant is
-`n ^ (n - 1) * (1 - (n - 1) / n)` by the matrix determinant lemma.
+(**Cayley's formula** [Cayley1889],
+`Cslib.ForMathlib.SimpleGraph.natCard_isTree_eq_card_pow`): its reduced Laplacian is `n • 1` minus
+the all-ones matrix of size `n - 1`, whose determinant is `n ^ (n - 1) * (1 - (n - 1) / n)` by the
+matrix determinant lemma.
 
 The directed analogue, Tutte's matrix-tree theorem for arborescences, is in
 `CslibFrontier.Foundations.Combinatorics.Digraph.MatrixTree`.
 
 ## Main results
 
-* `SimpleGraph.lapMatrix_submatrix_eq_mul_transpose`: the reduced Laplacian is `N' * N'ᵀ`.
-* `SimpleGraph.det_orientedIncMatrix_submatrix_eq_zero`,
-  `SimpleGraph.det_orientedIncMatrix_submatrix_sq_eq_one`,
-  `SimpleGraph.det_orientedIncMatrix_submatrix_sq`: the squared minors of `N'` on `|V| - 1`
-  columns are `1` on connected spanning subgraphs and `0` otherwise.
-* `SimpleGraph.det_laplacian_weightedAdjMatrix_submatrix_eq_finsum_isTree`: **the weighted
+* `Cslib.ForMathlib.SimpleGraph.lapMatrix_submatrix_eq_mul_transpose`: the reduced Laplacian is
+  `N' * N'ᵀ`.
+* `Cslib.ForMathlib.SimpleGraph.det_orientedIncMatrix_submatrix_eq_zero`,
+  `Cslib.ForMathlib.SimpleGraph.det_orientedIncMatrix_submatrix_sq_eq_one`,
+  `Cslib.ForMathlib.SimpleGraph.det_orientedIncMatrix_submatrix_sq`: the squared minors of `N'` on
+  `|V| - 1` columns are `1` on connected spanning subgraphs and `0` otherwise.
+* `Cslib.ForMathlib.SimpleGraph.det_laplacian_weightedAdjMatrix_submatrix_eq_finsum_isTree`:
+  **the weighted matrix-tree theorem**.
+* `Cslib.ForMathlib.SimpleGraph.det_lapMatrix_submatrix_eq_natCard_isTree`: **Kirchhoff's
   matrix-tree theorem**.
-* `SimpleGraph.det_lapMatrix_submatrix_eq_natCard_isTree`: **Kirchhoff's matrix-tree theorem**.
-* `SimpleGraph.det_lapMatrix_submatrix_eq_natCard_isTree'`: the same over a commutative ring.
-* `SimpleGraph.natCard_isTree_eq_card_pow`: **Cayley's formula**, there are `n ^ (n - 2)` trees
-  on a type with `n ≥ 1` elements.
+* `Cslib.ForMathlib.SimpleGraph.det_lapMatrix_submatrix_eq_natCard_isTree'`: the same over a
+  commutative ring.
+* `Cslib.ForMathlib.SimpleGraph.natCard_isTree_eq_card_pow`: **Cayley's formula**, there are
+  `n ^ (n - 2)` trees on a type with `n ≥ 1` elements.
 
 ## References
 
@@ -82,9 +86,9 @@ The directed analogue, Tutte's matrix-tree theorem for arborescences, is in
 
 public section
 
-open Matrix Set.powersetCard Cslib.ForMathlib.SimpleGraph
+open Matrix Set.powersetCard SimpleGraph
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*} {G : SimpleGraph V}
 
@@ -329,7 +333,7 @@ theorem det_laplacian_weightedAdjMatrix_submatrix_eq_finsum_isTree {R : Type*} [
 /-- **Kirchhoff's matrix-tree theorem over a commutative ring**: the determinant of the reduced
 Laplacian `G.lapMatrix R` on the vertices other than `r` is the number of spanning trees of `G`,
 cast to `R`. This is the case of all weights `1` of
-`SimpleGraph.det_laplacian_weightedAdjMatrix_submatrix_eq_finsum_isTree`. -/
+`Cslib.ForMathlib.SimpleGraph.det_laplacian_weightedAdjMatrix_submatrix_eq_finsum_isTree`. -/
 theorem det_lapMatrix_submatrix_eq_natCard_isTree' (R : Type*) [CommRing R] (r : V) :
     ((G.lapMatrix R).submatrix (Subtype.val : {v // v ≠ r} → V) Subtype.val).det =
       Nat.card {T : SimpleGraph V // T ≤ G ∧ T.IsTree} := by
@@ -363,8 +367,8 @@ theorem lapMatrix_eq_map_intCast (R : Type*) [CommRing R] :
 omit [DecidableEq V] in
 /-- **Cayley's formula**: there are `n ^ (n - 2)` trees on a type with `n ≥ 1` elements, that is,
 the complete graph on `n` labelled vertices has `n ^ (n - 2)` spanning trees [Cayley1889]. The
-proof applies the matrix-tree theorem `SimpleGraph.det_lapMatrix_submatrix_eq_natCard_isTree'` to
-`⊤` over `ℚ`. -/
+proof applies the matrix-tree theorem
+`Cslib.ForMathlib.SimpleGraph.det_lapMatrix_submatrix_eq_natCard_isTree'` to `⊤` over `ℚ`. -/
 theorem natCard_isTree_eq_card_pow [Nonempty V] :
     Nat.card {T : SimpleGraph V // T.IsTree} = Fintype.card V ^ (Fintype.card V - 2) := by
   classical
@@ -401,4 +405,4 @@ theorem natCard_isTree_eq_card_pow [Nonempty V] :
     field_simp
     ring
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

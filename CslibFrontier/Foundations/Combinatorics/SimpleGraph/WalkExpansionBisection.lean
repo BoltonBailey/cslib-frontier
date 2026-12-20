@@ -70,18 +70,19 @@ hypothesis is required:
 * `Cslib.Ramanujan.IsRamanujanBipartite.rayleigh_le`,
   `Cslib.RotationMap.IsSimple.secondEigenvalue_le_of_isRamanujanBipartite`: bridge from
   `IsRamanujanBipartite` to one-sided mean-zero Rayleigh and `secondEigenvalue` bounds.
-* `SimpleGraph.walk_two_le_mul_card_interedges`,
-  `SimpleGraph.walk_three_sub_mul_le_card_interedges`: combinatorial 2-step and shifted 3-step
-  cut-walk upper bounds on `d`-regular simple graphs.
-* `SimpleGraph.walk2_oneSided_le_card_interedges`,
-  `SimpleGraph.walk3_oneSided_le_card_interedges`,
-  `SimpleGraph.ramanujan_walk3_le_card_interedges`: one-sided 2-step, general-`lam` 3-step SOS, and
-  Ramanujan 3-step SOS spectral edge-expansion bounds.
-* `SimpleGraph.cubic_ramanujan_bisection_le_card_interedges`,
-  `SimpleGraph.quartic_ramanujan_bisection_le_card_interedges`,
-  `SimpleGraph.quintic_ramanujan_bisection_le_card_interedges`,
-  `SimpleGraph.exists_connected_bipartite_cubic_bisection`: sharp balanced bisection bounds
-  (`2 * #S = |V|`) for `d ∈ {3, 4, 5}` and unconditional connected simple bipartite cubic family.
+* `Cslib.ForMathlib.SimpleGraph.walk_two_le_mul_card_interedges`,
+  `Cslib.ForMathlib.SimpleGraph.walk_three_sub_mul_le_card_interedges`: combinatorial 2-step and
+  shifted 3-step cut-walk upper bounds on `d`-regular simple graphs.
+* `Cslib.ForMathlib.SimpleGraph.walk2_oneSided_le_card_interedges`,
+  `Cslib.ForMathlib.SimpleGraph.walk3_oneSided_le_card_interedges`,
+  `Cslib.ForMathlib.SimpleGraph.ramanujan_walk3_le_card_interedges`: one-sided 2-step,
+  general-`lam` 3-step SOS, and Ramanujan 3-step SOS spectral edge-expansion bounds.
+* `Cslib.ForMathlib.SimpleGraph.cubic_ramanujan_bisection_le_card_interedges`,
+  `Cslib.ForMathlib.SimpleGraph.quartic_ramanujan_bisection_le_card_interedges`,
+  `Cslib.ForMathlib.SimpleGraph.quintic_ramanujan_bisection_le_card_interedges`,
+  `Cslib.ForMathlib.SimpleGraph.exists_connected_bipartite_cubic_bisection`: sharp balanced
+  bisection bounds (`2 * #S = |V|`) for `d ∈ {3, 4, 5}` and unconditional connected simple
+  bipartite cubic family.
 
 ## References
 
@@ -231,7 +232,9 @@ theorem Cslib.RotationMap.IsSimple.secondEigenvalue_le_of_isRamanujanBipartite
 
 /-! ### 2. Combinatorial and one-sided spectral bounds on `SimpleGraph` -/
 
-namespace SimpleGraph
+open SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
 
 section RegularWalkBounds
 
@@ -708,7 +711,7 @@ theorem exists_connected_bipartite_ramanujan_walk3_family {d : ℕ} (hd : 3 ≤ 
 
 end RegularWalkBounds
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph
 
 end
 

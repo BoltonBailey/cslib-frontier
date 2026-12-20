@@ -22,9 +22,9 @@ computable in polynomial time (`Cslib.Complexity.Graph.computableInPolyTime_span
 The program `Cslib.Complexity.Graph.spanningTreeCount` tabulates the reduced Laplacian of
 `G.induced` on the distinct declared vertices other than the first one, and returns its
 determinant by Bird's division-free algorithm `Cslib.Circuits.Rational.detRows`. By Kirchhoff's
-matrix-tree theorem `SimpleGraph.det_lapMatrix_submatrix_eq_natCard_isTree`, this is the number of
-spanning trees (`Cslib.Complexity.Graph.spanningTreeCount_eq_natCard`). A graph without declared
-vertices has no spanning tree, since a tree is nonempty.
+matrix-tree theorem `Cslib.ForMathlib.SimpleGraph.det_lapMatrix_submatrix_eq_natCard_isTree`, this
+is the number of spanning trees (`Cslib.Complexity.Graph.spanningTreeCount_eq_natCard`). A graph
+without declared vertices has no spanning tree, since a tree is nonempty.
 
 ## Main definitions
 
@@ -53,6 +53,7 @@ public section
 namespace Cslib.Complexity.Graph
 
 open Turing.MultiTapeTM ComputableInPolyTime Cslib.Circuits.Rational
+open Cslib.ForMathlib.SimpleGraph (det_lapMatrix_submatrix_eq_natCard_isTree)
 
 /-- The entry at `(u, v)` of the Laplacian of `G.induced` on the distinct declared vertices: the
 number of neighbours of `u` on the diagonal, and `-1` or `0` off the diagonal according to
@@ -129,7 +130,7 @@ theorem spanningTreeCount_eq_natCard (G : Graph) :
           (List.mem_cons.1 (hvs ▸ mem_distinctVertices.2 hw)).resolve_left fun h =>
             hwr (Subtype.ext h)
         ⟨⟨k, hlen ▸ hk⟩, by simp [f, hkw]⟩⟩
-    rw [detRows_eq_det_ofRows, ← SimpleGraph.det_lapMatrix_submatrix_eq_natCard_isTree r,
+    rw [detRows_eq_det_ofRows, ← det_lapMatrix_submatrix_eq_natCard_isTree r,
       ← Matrix.det_submatrix_equiv_self (Equiv.ofBijective f hf)]
     congr 1
     ext i j

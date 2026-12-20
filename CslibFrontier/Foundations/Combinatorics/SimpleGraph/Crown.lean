@@ -21,41 +21,46 @@ import Mathlib.Data.Set.Card
 A *crown* of a graph `G` [ChorFellowsJuedes2004] [AbuKhzamFellowsLangstonSuters2007]
 [CyganEtAl2015, Section 2.3] is a pair `(C, H)` of finite vertex sets such that `C` is
 independent, `H` is the neighbourhood of `C`, and `H` matches into `C`
-(`SimpleGraph.IsCrown`); the remaining vertices `R = (C ∪ H)ᶜ` have no neighbour in `C`. The
-cited definitions require `C` to be nonempty; `SimpleGraph.IsCrown` allows `C = ∅` (then `H = ∅`)
-so that crowns compose (`SimpleGraph.IsCrown.union_map`), and results that need a nonempty crown
-say so. A matching of `A` into `B` is recorded by the partner map `m`
-(`SimpleGraph.IsMatchingInto`); `SimpleGraph.IsMatchingInto.exists_isMatching` converts it to a
-Mathlib `SimpleGraph.Subgraph.IsMatching`.
+(`Cslib.ForMathlib.SimpleGraph.IsCrown`); the remaining vertices `R = (C ∪ H)ᶜ` have no neighbour
+in `C`. The cited definitions require `C` to be nonempty; `Cslib.ForMathlib.SimpleGraph.IsCrown`
+allows `C = ∅` (then `H = ∅`) so that crowns compose
+(`Cslib.ForMathlib.SimpleGraph.IsCrown.union_map`), and results that need a nonempty crown say so.
+A matching of `A` into `B` is recorded by the partner map `m`
+(`Cslib.ForMathlib.SimpleGraph.IsMatchingInto`);
+`Cslib.ForMathlib.SimpleGraph.IsMatchingInto.exists_isMatching` converts it to a Mathlib
+`SimpleGraph.Subgraph.IsMatching`.
 
 *Reduction rule.* Some minimum vertex cover contains `H` and avoids `C`, so
-`τ(G) = τ(G[R]) + |H|` (`SimpleGraph.IsCrown.vertexCoverNum_eq`): `G` has a vertex cover of at
-most `k` vertices exactly when `|H| ≤ k` and `G[R]` has one of at most `k - |H|` vertices
-(`SimpleGraph.IsCrown.vertexCoverNum_le_iff`).
+`τ(G) = τ(G[R]) + |H|` (`Cslib.ForMathlib.SimpleGraph.IsCrown.vertexCoverNum_eq`): `G` has a vertex
+cover of at most `k` vertices exactly when `|H| ≤ k` and `G[R]` has one of at most `k - |H|`
+vertices (`Cslib.ForMathlib.SimpleGraph.IsCrown.vertexCoverNum_le_iff`).
 
 *Crown lemma.* If `G` has more than `3k` vertices, then `G` has a matching of more than `k`
-edges, or a crown with `C` nonempty (`SimpleGraph.exists_isMatchingInto_or_exists_isCrown`); if
-`G` has no isolated vertices, then also `H` is nonempty
-(`SimpleGraph.exists_isMatchingInto_or_exists_isCrown_of_forall_exists_adj`). The proof takes a
-maximum matching `M`, of at most `k` edges. The unmatched vertices form an independent set `I`
-of more than `k` vertices. By Hall's theorem, either `I` matches into its neighbourhood, a
-matching of more than `k` edges, or some `S ⊆ I` has fewer neighbours than vertices; a subset
-of `I` of maximum surplus `|Y| - |N(Y)|` is then a crown (`SimpleGraph.exists_isCrown_of_card_lt`).
-Hall's theorem takes the place of Kőnig's theorem in the usual textbook argument.
+edges, or a crown with `C` nonempty
+(`Cslib.ForMathlib.SimpleGraph.exists_isMatchingInto_or_exists_isCrown`); if `G` has no isolated
+vertices, then also `H` is nonempty
+(`Cslib.ForMathlib.SimpleGraph.exists_isMatchingInto_or_exists_isCrown_of_forall_exists_adj`). The
+proof takes a maximum matching `M`, of at most `k` edges. The unmatched vertices form an independent
+set `I` of more than `k` vertices. By Hall's theorem, either `I` matches into its neighbourhood, a
+matching of more than `k` edges, or some `S ⊆ I` has fewer neighbours than vertices; a subset of
+`I` of maximum surplus `|Y| - |N(Y)|` is then a crown
+(`Cslib.ForMathlib.SimpleGraph.exists_isCrown_of_card_lt`). Hall's theorem takes the place of
+Kőnig's theorem in the usual textbook argument.
 
 *Kernel.* A crown with the largest `C ∪ H` leaves a residual graph without nonempty crowns
-(`SimpleGraph.exists_isCrown_forall_isCrown_eq_empty`). Applying the crown lemma to that residual
-gives the `3k` kernel (`SimpleGraph.exists_isMatchingInto_or_exists_isCrown_card_compl_le`): a
-matching of more than `k` edges, or a crown with `|H| ≤ k` whose residual has at most
-`3 (k - |H|)` vertices. By the reduction rule, `(G - (C ∪ H), k - |H|)` is then an equivalent
-instance with at most `3 (k - |H|)` vertices.
+(`Cslib.ForMathlib.SimpleGraph.exists_isCrown_forall_isCrown_eq_empty`). Applying the crown lemma
+to that residual gives the `3k` kernel
+(`Cslib.ForMathlib.SimpleGraph.exists_isMatchingInto_or_exists_isCrown_card_compl_le`): a matching
+of more than `k` edges, or a crown with `|H| ≤ k` whose residual has at most `3 (k - |H|)`
+vertices. By the reduction rule, `(G - (C ∪ H), k - |H|)` is then an equivalent instance with at
+most `3 (k - |H|)` vertices.
 
 A graph without nonempty crowns has at most `2 |S|` vertices for every vertex cover `S`
-(`SimpleGraph.card_le_two_mul_card_of_forall_isCrown_eq_empty`), since the complement of `S` is an
-independent set at least as large as its neighbourhood. Hence a single crown leaves a residual
-of at most `2 (k - |H|)` vertices for every `k ≥ τ(G)`
-(`SimpleGraph.exists_isCrown_forall_card_compl_le`). This matches the `2k` size of the LP-based
-(Nemhauser–Trotter) kernel, whose relation to crowns is studied in
+(`Cslib.ForMathlib.SimpleGraph.card_le_two_mul_card_of_forall_isCrown_eq_empty`), since the
+complement of `S` is an independent set at least as large as its neighbourhood. Hence a single crown
+leaves a residual of at most `2 (k - |H|)` vertices for every `k ≥ τ(G)`
+(`Cslib.ForMathlib.SimpleGraph.exists_isCrown_forall_card_compl_le`). This matches the `2k` size of
+the LP-based (Nemhauser–Trotter) kernel, whose relation to crowns is studied in
 [AbuKhzamFellowsLangstonSuters2007].
 
 These are combinatorial existence statements about `SimpleGraph`s. They do not construct crowns
@@ -65,20 +70,24 @@ needs a polynomial-time maximum matching or Kőnig cover in the machine model.
 
 ## Main definitions
 
-* `SimpleGraph.IsMatchingInto`: `m` matches `A` into `B`.
-* `SimpleGraph.IsCrown`: `(C, H)` is a crown.
+* `Cslib.ForMathlib.SimpleGraph.IsMatchingInto`: `m` matches `A` into `B`.
+* `Cslib.ForMathlib.SimpleGraph.IsCrown`: `(C, H)` is a crown.
 
 ## Main results
 
-* `SimpleGraph.IsMatchingInto.card_le_vertexCoverNum`: a matching bounds the vertex cover number.
-* `SimpleGraph.isCrown_iff_forall_card_le`: Hall's criterion for crowns.
-* `SimpleGraph.IsCrown.vertexCoverNum_eq`, `SimpleGraph.IsCrown.vertexCoverNum_le_iff`: the crown
-  reduction rule.
-* `SimpleGraph.exists_isMatchingInto_or_exists_isCrown`,
-  `SimpleGraph.exists_isMatchingInto_or_exists_isCrown_of_forall_exists_adj`: the crown lemma.
-* `SimpleGraph.exists_isMatchingInto_or_exists_isCrown_card_compl_le`: the `3k` kernel.
-* `SimpleGraph.card_le_two_mul_card_of_forall_isCrown_eq_empty`,
-  `SimpleGraph.exists_isCrown_forall_card_compl_le`: the `2k` bound for crown-free residuals.
+* `Cslib.ForMathlib.SimpleGraph.IsMatchingInto.card_le_vertexCoverNum`: a matching bounds the
+  vertex cover number.
+* `Cslib.ForMathlib.SimpleGraph.isCrown_iff_forall_card_le`: Hall's criterion for crowns.
+* `Cslib.ForMathlib.SimpleGraph.IsCrown.vertexCoverNum_eq`,
+  `Cslib.ForMathlib.SimpleGraph.IsCrown.vertexCoverNum_le_iff`: the crown reduction rule.
+* `Cslib.ForMathlib.SimpleGraph.exists_isMatchingInto_or_exists_isCrown`,
+  `Cslib.ForMathlib.SimpleGraph.exists_isMatchingInto_or_exists_isCrown_of_forall_exists_adj`: the
+  crown lemma.
+* `Cslib.ForMathlib.SimpleGraph.exists_isMatchingInto_or_exists_isCrown_card_compl_le`: the `3k`
+  kernel.
+* `Cslib.ForMathlib.SimpleGraph.card_le_two_mul_card_of_forall_isCrown_eq_empty`,
+  `Cslib.ForMathlib.SimpleGraph.exists_isCrown_forall_card_compl_le`: the `2k` bound for crown-free
+  residuals.
 
 ## References
 
@@ -92,14 +101,17 @@ needs a polynomial-time maximum matching or Kőnig cover in the machine model.
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*} {G : SimpleGraph V}
 
 /-- `m` matches `A` into `B` in `G`: it sends the vertices of `A` to distinct neighbours in `B`.
 When `A` and `B` are disjoint, as in every result below that counts edges, the edges `{a, m a}` for
-`a ∈ A` form a matching of `|A|` edges (`SimpleGraph.IsMatchingInto.exists_isMatching`); without
-disjointness two of them may coincide. -/
+`a ∈ A` form a matching of `|A|` edges
+(`Cslib.ForMathlib.SimpleGraph.IsMatchingInto.exists_isMatching`); without disjointness two of them
+may coincide. -/
 structure IsMatchingInto (G : SimpleGraph V) (A B : Finset V) (m : V → V) : Prop where
   /-- Every vertex of `A` is matched into `B`. -/
   mapsTo : ∀ a ∈ A, m a ∈ B
@@ -116,7 +128,7 @@ structure IsCrown (G : SimpleGraph V) (C H : Finset V) : Prop where
   /-- The head `H` is the neighbourhood of `C`. -/
   mem_head_iff : ∀ v, v ∈ H ↔ ∃ c ∈ C, G.Adj c v
   /-- The head `H` matches into `C`. -/
-  exists_isMatchingInto : ∃ m, G.IsMatchingInto H C m
+  exists_isMatchingInto : ∃ m, IsMatchingInto G H C m
 
 namespace IsMatchingInto
 
@@ -124,7 +136,7 @@ variable {A B : Finset V} {m : V → V}
 
 /-- A vertex cover `S` contains at least `|A|` vertices of `A ∪ B`: one endpoint of each matching
 edge. -/
-theorem card_le_encard_inter (hm : G.IsMatchingInto A B m) (hAB : Disjoint A B) {S : Set V}
+theorem card_le_encard_inter (hm : IsMatchingInto G A B m) (hAB : Disjoint A B) {S : Set V}
     (hS : G.IsVertexCover S) : (A.card : ℕ∞) ≤ (S ∩ (↑A ∪ ↑B)).encard := by
   classical
   let g : V → V := fun a => if a ∈ S then a else m a
@@ -150,14 +162,14 @@ theorem card_le_encard_inter (hm : G.IsMatchingInto A B m) (hAB : Disjoint A B) 
 
 /-- **Matchings bound vertex covers**: a matching of `A` into a disjoint `B` has `|A|` edges, so
 every vertex cover has at least `|A|` vertices. -/
-theorem card_le_vertexCoverNum (hm : G.IsMatchingInto A B m) (hAB : Disjoint A B) :
+theorem card_le_vertexCoverNum (hm : IsMatchingInto G A B m) (hAB : Disjoint A B) :
     (A.card : ℕ∞) ≤ G.vertexCoverNum := by
   obtain ⟨S, hcard, hS⟩ := G.vertexCoverNum_exists
   rw [← hcard]
   exact (hm.card_le_encard_inter hAB hS).trans (Set.encard_le_encard Set.inter_subset_left)
 
 /-- A matching of `A` into a disjoint `B` is a Mathlib matching on `A ∪ m '' A`. -/
-theorem exists_isMatching (hm : G.IsMatchingInto A B m) (hAB : Disjoint A B) :
+theorem exists_isMatching (hm : IsMatchingInto G A B m) (hAB : Disjoint A B) :
     ∃ M : G.Subgraph, M.verts = ↑A ∪ m '' ↑A ∧ M.IsMatching := by
   have hdisj : Disjoint (A : Set V) (m '' ↑A) := by
     refine Set.disjoint_left.2 fun a ha ⟨b, hb, hba⟩ => ?_
@@ -175,14 +187,14 @@ namespace IsCrown
 variable {C H : Finset V}
 
 /-- The head and the crown are disjoint. -/
-theorem disjoint (h : G.IsCrown C H) : Disjoint H C := by
+theorem disjoint (h : IsCrown G C H) : Disjoint H C := by
   refine Finset.disjoint_left.2 fun v hvH hvC => ?_
   obtain ⟨c, hc, hcv⟩ := (h.mem_head_iff v).1 hvH
   exact h.isIndepSet hc hvC hcv.ne hcv
 
 /-- **Crown reduction**: removing a crown `(C, H)` decreases the vertex cover number by `|H|`.
 Some minimum vertex cover contains `H` and avoids `C`. -/
-theorem vertexCoverNum_eq (h : G.IsCrown C H) :
+theorem vertexCoverNum_eq (h : IsCrown G C H) :
     G.vertexCoverNum = (G.induce (↑C ∪ ↑H : Set V)ᶜ).vertexCoverNum + H.card := by
   classical
   set R : Set V := (↑C ∪ ↑H : Set V)ᶜ
@@ -225,7 +237,7 @@ theorem vertexCoverNum_eq (h : G.IsCrown C H) :
 /-- **The crown reduction rule** [CyganEtAl2015, Section 2.3]: `G` has a vertex cover of at most
 `k` vertices exactly when `|H| ≤ k` and the residual graph `G - (C ∪ H)` has one of at most
 `k - |H|` vertices. -/
-theorem vertexCoverNum_le_iff (h : G.IsCrown C H) {k : ℕ} :
+theorem vertexCoverNum_le_iff (h : IsCrown G C H) {k : ℕ} :
     G.vertexCoverNum ≤ k ↔
       H.card ≤ k ∧ (G.induce (↑C ∪ ↑H : Set V)ᶜ).vertexCoverNum ≤ (k - H.card : ℕ) := by
   rw [h.vertexCoverNum_eq]
@@ -235,7 +247,7 @@ theorem vertexCoverNum_le_iff (h : G.IsCrown C H) {k : ℕ} :
   | coe x => norm_cast; omega
 
 /-- A nonempty crown whose vertices are not isolated has a nonempty head. -/
-theorem head_nonempty (h : G.IsCrown C H) (hC : C.Nonempty) (hadj : ∀ c ∈ C, ∃ v, G.Adj c v) :
+theorem head_nonempty (h : IsCrown G C H) (hC : C.Nonempty) (hadj : ∀ c ∈ C, ∃ v, G.Adj c v) :
     H.Nonempty := by
   obtain ⟨c, hc⟩ := hC
   obtain ⟨v, hcv⟩ := hadj c hc
@@ -244,13 +256,13 @@ theorem head_nonempty (h : G.IsCrown C H) (hC : C.Nonempty) (hadj : ∀ c ∈ C,
 end IsCrown
 
 /-- The empty crown. -/
-theorem isCrown_empty : G.IsCrown ∅ ∅ :=
+theorem isCrown_empty : IsCrown G ∅ ∅ :=
   ⟨by simp, by simp, ⟨id, by simp, by simp, by simp⟩⟩
 
 /-- Matchings into disjoint sets combine. -/
 theorem IsMatchingInto.union [DecidableEq V] {A B A' B' : Finset V} {m m' : V → V}
-    (hm : G.IsMatchingInto A B m) (hm' : G.IsMatchingInto A' B' m') (hBB' : Disjoint B B') :
-    ∃ m'', G.IsMatchingInto (A ∪ A') (B ∪ B') m'' := by
+    (hm : IsMatchingInto G A B m) (hm' : IsMatchingInto G A' B' m') (hBB' : Disjoint B B') :
+    ∃ m'', IsMatchingInto G (A ∪ A') (B ∪ B') m'' := by
   classical
   refine ⟨fun v => if v ∈ A then m v else m' v, fun a ha => ?_, fun a ha => ?_,
     fun a ha b hb hab => ?_⟩
@@ -278,8 +290,8 @@ theorem IsMatchingInto.union [DecidableEq V] {A B A' B' : Finset V} {m m' : V �
 
 /-- A matching in an induced subgraph is a matching in the graph. -/
 theorem IsMatchingInto.map_subtype {R : Set V} {A B : Finset R} {m : R → R}
-    (hm : (G.induce R).IsMatchingInto A B m) :
-    ∃ m', G.IsMatchingInto (A.map (Function.Embedding.subtype _))
+    (hm : IsMatchingInto (G.induce R) A B m) :
+    ∃ m', IsMatchingInto G (A.map (Function.Embedding.subtype _))
       (B.map (Function.Embedding.subtype _)) m' := by
   classical
   refine ⟨fun v => if h : v ∈ R then (m ⟨v, h⟩ : V) else v, ?_, ?_, ?_⟩
@@ -307,7 +319,7 @@ variable [Fintype V] [DecidableEq V] [DecidableRel G.Adj]
 /-- **Hall's dichotomy**: either `A` matches into `B`, or some `S ⊆ A` has fewer neighbours in
 `B` than vertices. -/
 theorem exists_isMatchingInto_or_exists_card_lt (A B : Finset V) :
-    (∃ m, G.IsMatchingInto A B m) ∨
+    (∃ m, IsMatchingInto G A B m) ∨
       ∃ S ⊆ A, ((S.biUnion (fun v => G.neighborFinset v)) ∩ B).card < S.card := by
   by_cases hHall : ∀ S ⊆ A, S.card ≤ ((S.biUnion (fun v => G.neighborFinset v)) ∩ B).card
   · left
@@ -340,7 +352,7 @@ variable {I : Finset V}
 maximum surplus `|Y| - |N(Y)|`. -/
 theorem exists_isCrown_of_card_lt (hI : G.IsIndepSet I)
     (hlt : (I.biUnion (fun v => G.neighborFinset v)).card < I.card) :
-    ∃ C H, C ⊆ I ∧ C.Nonempty ∧ G.IsCrown C H := by
+    ∃ C H, C ⊆ I ∧ C.Nonempty ∧ IsCrown G C H := by
   obtain ⟨Y, hYI, hYmax⟩ := I.powerset.exists_max_image
     (fun Y => (Y.card : ℤ) - (Y.biUnion (fun v => G.neighborFinset v)).card)
     ⟨∅, Finset.empty_mem_powerset _⟩
@@ -358,7 +370,7 @@ theorem exists_isCrown_of_card_lt (hI : G.IsIndepSet I)
   have hmemN : ∀ v, v ∈ N ↔ ∃ c ∈ Y, G.Adj c v := fun v => by
     simp only [hN, Finset.mem_biUnion, mem_neighborFinset]
   refine ⟨Y, N, hYI, hYne, ⟨hI.mono hYI, hmemN, ?_⟩⟩
-  rcases G.exists_isMatchingInto_or_exists_card_lt N Y with h | ⟨T, hTN, hT⟩
+  rcases exists_isMatchingInto_or_exists_card_lt (G := G) N Y with h | ⟨T, hTN, hT⟩
   · exact h
   exfalso
   set Z := (T.biUnion (fun v => G.neighborFinset v)) ∩ Y
@@ -378,7 +390,7 @@ theorem exists_isCrown_of_card_lt (hI : G.IsIndepSet I)
 /-- **Hall's criterion for crowns**: `(C, H)` is a crown exactly when `C` is independent, `H` is
 its neighbourhood, and every `S ⊆ H` has at least `|S|` neighbours in `C`. -/
 theorem isCrown_iff_forall_card_le {C H : Finset V} :
-    G.IsCrown C H ↔ G.IsIndepSet C ∧ (∀ v, v ∈ H ↔ ∃ c ∈ C, G.Adj c v) ∧
+    IsCrown G C H ↔ G.IsIndepSet C ∧ (∀ v, v ∈ H ↔ ∃ c ∈ C, G.Adj c v) ∧
       ∀ S ⊆ H, S.card ≤ ((S.biUnion fun v => G.neighborFinset v) ∩ C).card := by
   refine ⟨fun h => ⟨h.isIndepSet, h.mem_head_iff, fun S hS => ?_⟩, fun ⟨hC, hH, hS⟩ =>
     ⟨hC, hH, ?_⟩⟩
@@ -388,20 +400,20 @@ theorem isCrown_iff_forall_card_le {C H : Finset V} :
     obtain ⟨a, ha, rfl⟩ := Finset.mem_image.1 hv
     exact Finset.mem_inter.2 ⟨Finset.mem_biUnion.2 ⟨a, ha, (G.mem_neighborFinset _ _).2
       (hm.adj a (hS ha))⟩, hm.mapsTo a (hS ha)⟩
-  · rcases G.exists_isMatchingInto_or_exists_card_lt H C with h | ⟨S, hSH, hlt⟩
+  · rcases exists_isMatchingInto_or_exists_card_lt (G := G) H C with h | ⟨S, hSH, hlt⟩
     · exact h
     · exact absurd (hS S hSH) (not_le.2 hlt)
 
-instance {C H : Finset V} : Decidable (G.IsCrown C H) :=
+instance {C H : Finset V} : Decidable (IsCrown G C H) :=
   decidable_of_iff' _ isCrown_iff_forall_card_le
 
 end Hall
 
 /-- Crowns compose. -/
-theorem IsCrown.union_map [DecidableEq V] {C H : Finset V} (h : G.IsCrown C H)
+theorem IsCrown.union_map [DecidableEq V] {C H : Finset V} (h : IsCrown G C H)
     {C' H' : Finset ↥((↑C ∪ ↑H : Set V)ᶜ)}
-    (h' : (G.induce (↑C ∪ ↑H : Set V)ᶜ).IsCrown C' H') :
-    G.IsCrown (C ∪ C'.map (Function.Embedding.subtype _))
+    (h' : IsCrown (G.induce (↑C ∪ ↑H : Set V)ᶜ) C' H') :
+    IsCrown G (C ∪ C'.map (Function.Embedding.subtype _))
       (H ∪ H'.map (Function.Embedding.subtype _)) := by
   set R : Set V := (↑C ∪ ↑H : Set V)ᶜ
   have hR : ∀ {X : Finset R} {v : V}, v ∈ X.map (Function.Embedding.subtype _) →
@@ -458,14 +470,14 @@ omit [Fintype V] in
 /-- A crown with the largest `C ∪ H` leaves a residual graph `G - (C ∪ H)` whose crowns are all
 empty. -/
 theorem exists_isCrown_forall_isCrown_eq_empty [Finite V] :
-    ∃ C H, G.IsCrown C H ∧ ∀ C' H', (G.induce (↑C ∪ ↑H : Set V)ᶜ).IsCrown C' H' →
+    ∃ C H, IsCrown G C H ∧ ∀ C' H', IsCrown (G.induce (↑C ∪ ↑H : Set V)ᶜ) C' H' →
       C' = ∅ := by
   classical
   cases nonempty_fintype V
   obtain ⟨⟨C, H⟩, hCH, hmax⟩ :=
-    (Finset.univ.filter fun p : Finset V × Finset V => G.IsCrown p.1 p.2).exists_max_image
+    (Finset.univ.filter fun p : Finset V × Finset V => IsCrown G p.1 p.2).exists_max_image
       (fun p => (p.1 ∪ p.2).card) ⟨(∅, ∅), Finset.mem_filter.2 ⟨Finset.mem_univ _, isCrown_empty⟩⟩
-  have hCH : G.IsCrown C H := (Finset.mem_filter.1 hCH).2
+  have hCH : IsCrown G C H := (Finset.mem_filter.1 hCH).2
   refine ⟨C, H, hCH, fun C' H' h' => ?_⟩
   by_contra hne
   obtain ⟨c, hc⟩ := Finset.ne_empty_iff_nonempty.1 hne
@@ -481,7 +493,7 @@ theorem exists_isCrown_forall_isCrown_eq_empty [Finite V] :
 
 /-- A graph whose crowns are all empty has at most `2 |S|` vertices for every vertex cover `S`:
 otherwise the independent set `Sᶜ` has fewer neighbours than vertices. -/
-theorem card_le_two_mul_card_of_forall_isCrown_eq_empty (hfree : ∀ C H, G.IsCrown C H → C = ∅)
+theorem card_le_two_mul_card_of_forall_isCrown_eq_empty (hfree : ∀ C H, IsCrown G C H → C = ∅)
     {S : Finset V} (hS : G.IsVertexCover S) : Fintype.card V ≤ 2 * S.card := by
   classical
   have hind : G.IsIndepSet (Sᶜ : Finset V) := by
@@ -493,7 +505,7 @@ theorem card_le_two_mul_card_of_forall_isCrown_eq_empty (hfree : ∀ C H, G.IsCr
     obtain ⟨u, hu, huv⟩ := hv
     exact (hS huv).resolve_left hu
   by_contra hlt
-  obtain ⟨C, H, -, hC, hCH⟩ := G.exists_isCrown_of_card_lt hind (by finset_card)
+  obtain ⟨C, H, -, hC, hCH⟩ := exists_isCrown_of_card_lt (G := G) hind (by finset_card)
   exact hC.ne_empty (hfree C H hCH)
 
 private theorem card_compl_union_eq [DecidableEq V] (C H : Finset V)
@@ -506,14 +518,14 @@ private theorem card_compl_union_eq [DecidableEq V] (C H : Finset V)
 more than `3k` vertices has a matching of more than `k` edges or a crown with `C` nonempty.
 Isolated vertices are allowed, and `H` may be empty. -/
 theorem exists_isMatchingInto_or_exists_isCrown {k : ℕ} (hk : 3 * k < Fintype.card V) :
-    (∃ A B m, Disjoint A B ∧ G.IsMatchingInto A B m ∧ k < A.card) ∨
-      ∃ C H, C.Nonempty ∧ G.IsCrown C H := by
+    (∃ A B m, Disjoint A B ∧ IsMatchingInto G A B m ∧ k < A.card) ∨
+      ∃ C H, C.Nonempty ∧ IsCrown G C H := by
   classical
   obtain ⟨A, hA, hmax⟩ := (Finset.univ.filter fun A : Finset V =>
-      ∃ B m, Disjoint A B ∧ G.IsMatchingInto A B m).exists_max_image Finset.card
+      ∃ B m, Disjoint A B ∧ IsMatchingInto G A B m).exists_max_image Finset.card
     ⟨∅, Finset.mem_filter.2 ⟨Finset.mem_univ _, ∅, id, by simp, by simp, by simp, by simp⟩⟩
   obtain ⟨B, m, hAB, hm⟩ := (Finset.mem_filter.1 hA).2
-  have hmax : ∀ A' B' m', Disjoint A' B' → G.IsMatchingInto A' B' m' → A'.card ≤ A.card :=
+  have hmax : ∀ A' B' m', Disjoint A' B' → IsMatchingInto G A' B' m' → A'.card ≤ A.card :=
     fun A' B' m' hd hm' => hmax A' (Finset.mem_filter.2 ⟨Finset.mem_univ _, B', m', hd, hm'⟩)
   by_cases hkA : k < A.card
   · exact Or.inl ⟨A, B, m, hAB, hm, hkA⟩
@@ -542,7 +554,7 @@ theorem exists_isMatchingInto_or_exists_isCrown {k : ℕ} (hk : 3 * k < Fintype.
       · exact hv.1 (hxv ▸ hx)
       · obtain ⟨a, ha, rfl⟩ := Finset.mem_image.1 hx'
         exact Finset.disjoint_left.1 hAB hx (hm.mapsTo a ha)
-  rcases G.exists_isMatchingInto_or_exists_card_lt I (I.biUnion fun v => G.neighborFinset v) with
+  rcases exists_isMatchingInto_or_exists_card_lt (G := G) I (I.biUnion (G.neighborFinset ·)) with
     ⟨m', hm'⟩ | ⟨S, hSI, hS⟩
   · refine Or.inl ⟨I, _, m', Finset.disjoint_left.2 fun v hvI hvN => ?_, hm', hIcard⟩
     simp only [Finset.mem_biUnion, mem_neighborFinset] at hvN
@@ -552,7 +564,7 @@ theorem exists_isMatchingInto_or_exists_isCrown {k : ℕ} (hk : 3 * k < Fintype.
     have hsub : (S.biUnion fun v => G.neighborFinset v) ⊆ I.biUnion fun v => G.neighborFinset v :=
       Finset.biUnion_subset_biUnion_of_subset_left _ hSI
     rw [Finset.inter_eq_left.2 hsub] at hS
-    obtain ⟨C, H, -, hC, hCH⟩ := G.exists_isCrown_of_card_lt (hIind.mono hSI) hS
+    obtain ⟨C, H, -, hC, hCH⟩ := exists_isCrown_of_card_lt (G := G) (hIind.mono hSI) hS
     exact ⟨C, H, hC, hCH⟩
 
 /-- **Crown lemma** [CyganEtAl2015, Section 2.3], existence form: a graph without isolated
@@ -560,22 +572,22 @@ vertices and with more than `3k` vertices has a matching of more than `k` edges 
 and `H` nonempty. The cited lemma also finds one of them in polynomial time; this one does not. -/
 theorem exists_isMatchingInto_or_exists_isCrown_of_forall_exists_adj
     (hadj : ∀ v, ∃ w, G.Adj v w) {k : ℕ} (hk : 3 * k < Fintype.card V) :
-    (∃ A B m, Disjoint A B ∧ G.IsMatchingInto A B m ∧ k < A.card) ∨
-      ∃ C H, C.Nonempty ∧ H.Nonempty ∧ G.IsCrown C H := by
-  rcases G.exists_isMatchingInto_or_exists_isCrown hk with h | ⟨C, H, hC, hCH⟩
+    (∃ A B m, Disjoint A B ∧ IsMatchingInto G A B m ∧ k < A.card) ∨
+      ∃ C H, C.Nonempty ∧ H.Nonempty ∧ IsCrown G C H := by
+  rcases exists_isMatchingInto_or_exists_isCrown (G := G) hk with h | ⟨C, H, hC, hCH⟩
   · exact Or.inl h
   · exact Or.inr ⟨C, H, hC, hCH.head_nonempty hC fun c _ => hadj c, hCH⟩
 
 /-- **The `3k` kernel for vertex cover** [CyganEtAl2015, Section 2.3], existence form: `G` has a
 matching of more than `k` edges, so no vertex cover of at most `k` vertices, or a crown `(C, H)`
 with `|H| ≤ k` whose residual graph `G - (C ∪ H)` has at most `3 (k - |H|)` vertices. By
-`SimpleGraph.IsCrown.vertexCoverNum_le_iff`, `(G - (C ∪ H), k - |H|)` is then an equivalent
-instance. The crown is not constructed in polynomial time. -/
+`Cslib.ForMathlib.SimpleGraph.IsCrown.vertexCoverNum_le_iff`, `(G - (C ∪ H), k - |H|)` is then an
+equivalent instance. The crown is not constructed in polynomial time. -/
 theorem exists_isMatchingInto_or_exists_isCrown_card_compl_le [DecidableEq V] (k : ℕ) :
-    (∃ A B m, Disjoint A B ∧ G.IsMatchingInto A B m ∧ k < A.card) ∨
-      ∃ C H, G.IsCrown C H ∧ H.card ≤ k ∧ (C ∪ H)ᶜ.card ≤ 3 * (k - H.card) := by
+    (∃ A B m, Disjoint A B ∧ IsMatchingInto G A B m ∧ k < A.card) ∨
+      ∃ C H, IsCrown G C H ∧ H.card ≤ k ∧ (C ∪ H)ᶜ.card ≤ 3 * (k - H.card) := by
   classical
-  obtain ⟨C, H, hCH, hfree⟩ := G.exists_isCrown_forall_isCrown_eq_empty
+  obtain ⟨C, H, hCH, hfree⟩ := exists_isCrown_forall_isCrown_eq_empty (G := G)
   obtain ⟨m, hm⟩ := hCH.exists_isMatchingInto
   by_cases hkH : k < H.card
   · exact Or.inl ⟨H, C, m, hCH.disjoint, hm, hkH⟩
@@ -588,7 +600,7 @@ theorem exists_isMatchingInto_or_exists_isCrown_card_compl_le [DecidableEq V] (k
     obtain ⟨x, -, rfl⟩ := Finset.mem_map.1 hv
     have := x.property
     simpa [not_or] using this
-  rcases (G.induce (↑C ∪ ↑H : Set V)ᶜ).exists_isMatchingInto_or_exists_isCrown
+  rcases exists_isMatchingInto_or_exists_isCrown (G := G.induce (↑C ∪ ↑H : Set V)ᶜ)
       (k := k - H.card) (by rw [card_compl_union_eq]; exact hR) with
     ⟨A', B', m', hAB', hm', hk'⟩ | ⟨C', H', hC', hCH'⟩
   · obtain ⟨m'', hm''⟩ := hm'.map_subtype
@@ -606,15 +618,15 @@ theorem exists_isMatchingInto_or_exists_isCrown_card_compl_le [DecidableEq V] (k
 `2 (k - |H|)` vertices for every `k` with `τ(G) ≤ k`, the size of the Nemhauser–Trotter
 kernel. -/
 theorem exists_isCrown_forall_card_compl_le [DecidableEq V] :
-    ∃ C H, G.IsCrown C H ∧ ∀ k : ℕ, G.vertexCoverNum ≤ k →
+    ∃ C H, IsCrown G C H ∧ ∀ k : ℕ, G.vertexCoverNum ≤ k →
       H.card ≤ k ∧ (C ∪ H)ᶜ.card ≤ 2 * (k - H.card) := by
   classical
-  obtain ⟨C, H, hCH, hfree⟩ := G.exists_isCrown_forall_isCrown_eq_empty
+  obtain ⟨C, H, hCH, hfree⟩ := exists_isCrown_forall_isCrown_eq_empty (G := G)
   refine ⟨C, H, hCH, fun k hk => ?_⟩
   obtain ⟨hHk, hk'⟩ := hCH.vertexCoverNum_le_iff.1 hk
   refine ⟨hHk, ?_⟩
   obtain ⟨S, hS, hScov⟩ := (G.induce (↑C ∪ ↑H : Set V)ᶜ).vertexCoverNum_exists
-  have h₂ := (G.induce (↑C ∪ ↑H : Set V)ᶜ).card_le_two_mul_card_of_forall_isCrown_eq_empty hfree
+  have h₂ := card_le_two_mul_card_of_forall_isCrown_eq_empty hfree
     (S := S.toFinset) (by rwa [Set.coe_toFinset])
   rw [card_compl_union_eq] at h₂
   have hSk : S.toFinset.card ≤ k - H.card := by
@@ -626,4 +638,4 @@ theorem exists_isCrown_forall_card_compl_le [DecidableEq V] :
 
 end Kernel
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

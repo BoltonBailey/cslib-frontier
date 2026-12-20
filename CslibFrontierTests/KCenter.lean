@@ -31,6 +31,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.KCenter
 
 open Cslib.Algorithms.Lean.KCenter
+open Cslib.ForMathlib.SimpleGraph (IsDominatingSet)
 
 /-! ### 1. Line metric sharpness (Gonzalez and Hochbaum–Shmoys) -/
 
@@ -81,13 +82,13 @@ private instance : DecidableRel path3.Adj := fun i j =>
   inferInstanceAs (Decidable (i.val + 1 = j.val ∨ j.val + 1 = i.val))
 
 example :
-    path3.IsDominatingSet ({1} : Finset (Fin 3)) ∧
-    ¬ path3.IsDominatingSet ({0} : Finset (Fin 3)) ∧
+    IsDominatingSet path3 ({1} : Finset (Fin 3)) ∧
+    ¬ IsDominatingSet path3 ({0} : Finset (Fin 3)) ∧
     radius (domDist (α := ℕ) path3)
       (gonzalez (domDist (α := ℕ) path3) (List.finRange 3) 1).toFinset = (2 : ℕ) ∧
     gonzalez (domDist (α := ℕ) path3) (List.finRange 3) 5 = [0, 2, 1, 0, 0] ∧
-    ¬ ((∃ T : Finset (Fin 3), T.card ≤ 1 ∧ path3.IsDominatingSet T) ↔
-        path3.IsDominatingSet ((gonzalez (domDist (α := ℕ) path3) (List.finRange 3) 1).toFinset :
+    ¬ ((∃ T : Finset (Fin 3), T.card ≤ 1 ∧ IsDominatingSet path3 T) ↔
+        IsDominatingSet path3 ((gonzalez (domDist (α := ℕ) path3) (List.finRange 3) 1).toFinset :
           Finset (Fin 3))) := by
   decide
 
@@ -96,7 +97,7 @@ example : (∀ r : ℕ, optRadius (domDist (α := ℕ) path3) 1 ≤ (r : WithTop
       radius (domDist (α := ℕ) path3)
         (gonzalez (domDist (α := ℕ) path3) (List.finRange 3) 1).toFinset ≤
           ((2 * r : ℕ) : WithTop ℕ)) ∧
-    ¬ path3.IsDominatingSet
+    ¬ IsDominatingSet path3
       ((gonzalez (domDist (α := ℕ) path3) (List.finRange 3) 1).toFinset : Set (Fin 3)) :=
   ⟨fun _ hr => radius_gonzalez_le_two_mul domDist_symm domDist_triangle List.mem_finRange hr,
     by decide⟩

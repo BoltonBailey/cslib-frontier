@@ -217,7 +217,7 @@ theorem eigenvectorPowerColumn_approximation (x : RecoveryInput)
   let T := (Matrix.toEuclideanCLM (𝕜 := ℝ) (M.map (Int.castRingHom ℝ))).toLinearMap
   obtain ⟨hcenter, hsep⟩ := hspectrum
   obtain ⟨hα, hβ, hother, hratio⟩ := filter_spectrum_bounds μ j (by omega) hk hkn
-    x.graph.abs_adjMatrix_eigenvalues_le hcenter hsep
+    (Cslib.ForMathlib.SimpleGraph.abs_adjMatrix_eigenvalues_le x.graph) hcenter hsep
   change 0 < f j at hα
   change 0 ≤ β at hβ
   change ∀ i, i ≠ j → |f i| ≤ β at hother

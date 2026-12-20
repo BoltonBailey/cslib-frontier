@@ -24,20 +24,22 @@ arises from choosing private edges in an irredundant rectangle cover.
 Erasing each pair's own index gives disjoint diagonals. For a directed crossing from
 `i` to `j` to disappear, either `j ∈ A i` or `i ∈ B j`. Greedy selection therefore extracts
 an ordered family keeping all forward crossings. Apply the skew Bollobás bound
-`Fintype.card_le_choose_of_lt_not_disjoint` to this family.
+`Cslib.ForMathlib.Fintype.card_le_choose_of_lt_not_disjoint` to this family.
 
 ## Main results
 
-* `Finset.card_le_mul_choose_of_private_inter`: with size bounds `a` and `b`, there are
-  at most `(a + b - 1) * (a + b - 2).choose (a - 1)` private intersections.
-* `Finset.card_le_four_of_private_inter`: when both bounds are two, four suffices.
+* `Cslib.ForMathlib.Finset.card_le_mul_choose_of_private_inter`: with size bounds `a` and `b`,
+  there are at most `(a + b - 1) * (a + b - 2).choose (a - 1)` private intersections.
+* `Cslib.ForMathlib.Finset.card_le_four_of_private_inter`: when both bounds are two, four suffices.
 
 These are original bounds.
 -/
 
 public section
 
-namespace Finset
+open Finset
+
+namespace Cslib.ForMathlib.Finset
 
 variable {κ : Type*} [DecidableEq κ] {s : Finset κ} {A B : κ → Finset κ} {a b : ℕ}
 
@@ -114,7 +116,7 @@ theorem card_le_mul_choose_of_private_inter
   obtain ⟨f, hf, hsk⟩ := exists_skew_of_private_inter hA hB hd hc h
   have hp (i) : f i ∈ A (f i) ∧ f i ∈ B (f i) :=
     mem_of_private_inter (hd _ (hf i))
-  have h1 := Fintype.card_le_choose_of_lt_not_disjoint
+  have h1 := Cslib.ForMathlib.Fintype.card_le_choose_of_lt_not_disjoint
     (fun i => (A (f i)).erase (f i)) (fun i => (B (f i)).erase (f i))
     (r := a - 1) (s := b - 1)
     (fun i => by
@@ -181,4 +183,4 @@ theorem card_le_four_of_private_inter
   have hij : i = j := mem_singleton.mp (hd j hj ▸ mem_inter.mpr ⟨hx, hy⟩)
   exact hji (mem_union_left _ (hij ▸ (mem_of_private_inter (hd i hi)).1))
 
-end Finset
+end Cslib.ForMathlib.Finset

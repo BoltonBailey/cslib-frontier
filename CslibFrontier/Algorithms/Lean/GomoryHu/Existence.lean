@@ -51,7 +51,7 @@ public section
 namespace Cslib.Algorithms.Lean.GomoryHu
 
 open Cslib.Algorithms.Lean.Submodular
-open Cslib.ForMathlib.SimpleGraph (edgeSide mem_edgeSide edgeSide_eq_of_forall_adj)
+open Cslib.ForMathlib.SimpleGraph (edgeSide mem_edgeSide edgeSide_swap edgeSide_eq_of_forall_adj)
 
 variable {V : Type*} {β : Type*}
 
@@ -366,7 +366,7 @@ theorem exists_isGomoryHuTree [Nonempty V] {f : Finset V → β} (hsym : ∀ X, 
       (I.mem_iff_of_adj he)
   rcases hends with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
   · exact hside ▸ hS
-  · exact (SimpleGraph.edgeSide_swap htree hadj).symm ▸ hside ▸ hS.compl hsym
+  · exact (edgeSide_swap htree hadj).symm ▸ hside ▸ hS.compl hsym
 
 end Construction
 

@@ -23,14 +23,16 @@ domination for simple graphs.
 
 ## Main definitions
 
-* `SimpleGraph.IsDominatingSet`: `S` dominates `G`.
+* `Cslib.ForMathlib.SimpleGraph.IsDominatingSet`: `S` dominates `G`.
 
 ## Main results
 
-* `SimpleGraph.isDominatingSet_iff`: the defining property.
-* `SimpleGraph.isDominatingSet_univ`, `SimpleGraph.IsDominatingSet.mono`: the vertex set is
-  dominating, and supersets of dominating sets are dominating.
-* `SimpleGraph.IsDominatingSet.nonempty`: a dominating set of a nonempty graph is nonempty.
+* `Cslib.ForMathlib.SimpleGraph.isDominatingSet_iff`: the defining property.
+* `Cslib.ForMathlib.SimpleGraph.isDominatingSet_univ`,
+  `Cslib.ForMathlib.SimpleGraph.IsDominatingSet.mono`: the vertex set is dominating, and supersets
+  of dominating sets are dominating.
+* `Cslib.ForMathlib.SimpleGraph.IsDominatingSet.nonempty`: a dominating set of a nonempty graph is
+  nonempty.
 
 ## References
 
@@ -40,7 +42,9 @@ domination for simple graphs.
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*} {G : SimpleGraph V} {S T : Set V}
 
@@ -50,28 +54,28 @@ vertex of `S`. -/
 def IsDominatingSet (S : Set V) : Prop :=
   ∀ v, v ∈ S ∨ ∃ s ∈ S, G.Adj v s
 
-theorem isDominatingSet_iff : G.IsDominatingSet S ↔ ∀ v, v ∈ S ∨ ∃ s ∈ S, G.Adj v s :=
+theorem isDominatingSet_iff : IsDominatingSet G S ↔ ∀ v, v ∈ S ∨ ∃ s ∈ S, G.Adj v s :=
   Iff.rfl
 
 instance [Fintype V] [DecidableEq V] [DecidableRel G.Adj] (S : Finset V) :
-    Decidable (G.IsDominatingSet (S : Set V)) :=
+    Decidable (IsDominatingSet G (S : Set V)) :=
   decidable_of_iff (∀ v, v ∈ S ∨ ∃ s ∈ S, G.Adj v s) (by simp only [isDominatingSet_iff,
     Finset.mem_coe])
 
 variable (G) in
 /-- The set of all vertices dominates every graph. -/
-theorem isDominatingSet_univ : G.IsDominatingSet Set.univ :=
+theorem isDominatingSet_univ : IsDominatingSet G Set.univ :=
   fun v => Or.inl (Set.mem_univ v)
 
 /-- A superset of a dominating set is dominating. -/
-theorem IsDominatingSet.mono (h : G.IsDominatingSet S) (hST : S ⊆ T) : G.IsDominatingSet T :=
+theorem IsDominatingSet.mono (h : IsDominatingSet G S) (hST : S ⊆ T) : IsDominatingSet G T :=
   fun v => (h v).imp (fun hv => hST hv) fun ⟨s, hs, hvs⟩ => ⟨s, hST hs, hvs⟩
 
 /-- A dominating set of a graph with a vertex is nonempty. -/
-theorem IsDominatingSet.nonempty [Nonempty V] (h : G.IsDominatingSet S) : S.Nonempty := by
+theorem IsDominatingSet.nonempty [Nonempty V] (h : IsDominatingSet G S) : S.Nonempty := by
   obtain ⟨v⟩ := ‹Nonempty V›
   rcases h v with hv | ⟨s, hs, -⟩
   · exact ⟨v, hv⟩
   · exact ⟨s, hs⟩
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

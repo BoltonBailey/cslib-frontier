@@ -37,6 +37,7 @@ smaller union of supports.
 namespace Cslib.BitString.SubcubePartition
 
 open Finset
+open Cslib.ForMathlib.SimpleGraph (isolated_supp_eq)
 
 variable {ι : Type*} {P : Finset (PartialAssignment ι)} {U : Set ι}
 
@@ -152,7 +153,7 @@ private theorem not_subset_side_of_mem {i : U} (hi : i ∈ c.supp) (hc : c.supp.
     exact h ⟨b, fun ρ hρ hρj =>
       (mem_filter.mp (componentRows_subset_iff.mp hs j hj ρ hρ hρj)).2⟩
   apply hc
-  rw [← (c.mem_supp_iff i).mp hi, SimpleGraph.isolated_supp_eq hiso, Set.ncard_singleton]
+  rw [← (c.mem_supp_iff i).mp hi, isolated_supp_eq hiso, Set.ncard_singleton]
 
 /-- A set of rows that contains all the column supports of some connected component
 also contains all the column supports of an end component. -/

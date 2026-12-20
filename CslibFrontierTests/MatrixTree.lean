@@ -44,7 +44,7 @@ theorem det_laplacian_submatrix_zero {R : Type*} [CommRing R] (A : Matrix (Fin 3
 
 section Weighted
 
-open SimpleGraph
+open SimpleGraph Cslib.ForMathlib.SimpleGraph
 
 /-- The weighted spanning-tree polynomial of the triangle: its spanning trees are its three pairs
 of edges. -/

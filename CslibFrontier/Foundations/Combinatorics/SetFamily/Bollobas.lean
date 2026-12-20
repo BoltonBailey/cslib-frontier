@@ -51,9 +51,12 @@ equally to the number of distinct pairs. Exact theorem numbers and page locators
 
 ## Main results
 
-* `Finset.sum_inv_choose_le_one_of_disjoint`: Bollobás's LYM-type two-families inequality.
-* `Finset.card_le_choose_of_disjoint`: bounded-size corollary `#s ≤ (r + t).choose r`.
-* `Fintype.card_le_choose_of_lt_not_disjoint`: Frankl's skew two-families inequality.
+* `Cslib.ForMathlib.Finset.sum_inv_choose_le_one_of_disjoint`: Bollobás's LYM-type two-families
+  inequality.
+* `Cslib.ForMathlib.Finset.card_le_choose_of_disjoint`: bounded-size corollary
+  `#s ≤ (r + t).choose r`.
+* `Cslib.ForMathlib.Fintype.card_le_choose_of_lt_not_disjoint`: Frankl's skew two-families
+  inequality.
 
 ## References
 
@@ -178,10 +181,12 @@ private theorem sum_inv_choose_le_one_aux {ι α K : Type*}
           simp_rw [Finset.sum_filter]
       _ ≤ (#U : K) := hsum
 
+namespace Cslib.ForMathlib.Finset
+
 /-- **Bollobás's two-families inequality** [Bollobas1965] (LYM unequal-size form):
 if `(A i, B i)` for `i ∈ s` are disjoint pairs of finite sets satisfying `¬ Disjoint (A i) (B j)`
 for all `i ≠ j` in `s`, then `∑ i ∈ s, ((#(A i) + #(B i)).choose #(A i) : K)⁻¹ ≤ 1`. -/
-theorem Finset.sum_inv_choose_le_one_of_disjoint {ι α K : Type*}
+theorem sum_inv_choose_le_one_of_disjoint {ι α K : Type*}
     [Field K] [LinearOrder K] [IsStrictOrderedRing K]
     {s : Finset ι} {A B : ι → Finset α}
     (hdiag : ∀ i ∈ s, Disjoint (A i) (B i))
@@ -197,7 +202,7 @@ theorem Finset.sum_inv_choose_le_one_of_disjoint {ι α K : Type*}
 /-- **Bollobás's two-families inequality** [Bollobas1965] (bounded-size form):
 if `(A i, B i)` for `i ∈ s` satisfy `#(A i) ≤ r`, `#(B i) ≤ t`, `Disjoint (A i) (B i)`, and
 `¬ Disjoint (A i) (B j)` for all `i ≠ j` in `s`, then `#s ≤ (r + t).choose r`. -/
-theorem Finset.card_le_choose_of_disjoint {ι α : Type*}
+theorem card_le_choose_of_disjoint {ι α : Type*}
     {s : Finset ι} {A B : ι → Finset α} {r t : ℕ}
     (hA : ∀ i ∈ s, #(A i) ≤ r) (hB : ∀ i ∈ s, #(B i) ≤ t)
     (hdiag : ∀ i ∈ s, Disjoint (A i) (B i))
@@ -216,9 +221,11 @@ theorem Finset.card_le_choose_of_disjoint {ι α : Type*}
       (#s : ℚ) * (((r + t).choose r : ℕ) : ℚ)⁻¹
         = ∑ _i ∈ s, (((r + t).choose r : ℕ) : ℚ)⁻¹ := by simp
       _ ≤ ∑ i ∈ s, ((#(A i) + #(B i)).choose #(A i) : ℚ)⁻¹ := Finset.sum_le_sum hterm
-      _ ≤ 1 := Finset.sum_inv_choose_le_one_of_disjoint hdiag hoff
+      _ ≤ 1 := sum_inv_choose_le_one_of_disjoint hdiag hoff
   exact_mod_cast (div_le_one (Nat.cast_pos.mpr (Nat.choose_pos (Nat.le_add_right r t)))).mp
     (div_eq_mul_inv (#s : ℚ) _ ▸ hsum)
+
+end Cslib.ForMathlib.Finset
 
 end Symmetric
 
@@ -285,11 +292,13 @@ private theorem fin_append_injective {α : Type*} {r s : ℕ}
   · exact False.elim (hdisj ⟨⟨p', rfl⟩, ⟨q, by simpa using hp⟩⟩)
   · exact congrArg (Fin.natAdd r) (hg (by simpa using hq))
 
+namespace Cslib.ForMathlib.Fintype
+
 /-- **Frankl's skew Bollobás theorem** [Frankl1982] (see also [Jukna2011, Section 8.4]):
 if `ι` is a linearly ordered finite type and `(A i, B i)` satisfy `#(A i) ≤ r`, `#(B i) ≤ s`,
 `Disjoint (A i) (B i)` for all `i`, and the one-sided condition `i < j → ¬ Disjoint (A i) (B j)`,
 then `Fintype.card ι ≤ (r + s).choose r`. -/
-theorem Fintype.card_le_choose_of_lt_not_disjoint {ι α : Type*}
+theorem card_le_choose_of_lt_not_disjoint {ι α : Type*}
     [Fintype ι] [LinearOrder ι] (A B : ι → Finset α) {r s : ℕ}
     (hA : ∀ i, #(A i) ≤ r) (hB : ∀ i, #(B i) ≤ s)
     (hdiag : ∀ i, Disjoint (A i) (B i))
@@ -358,6 +367,8 @@ theorem Fintype.card_le_choose_of_lt_not_disjoint {ι α : Type*}
     _ = (Module.finrank ℚ M).choose s := exteriorPower.finrank_eq ℚ M (n := s)
     _ = (r + s).choose s := by simp [M]
     _ = (r + s).choose r := Nat.choose_symm_add.symm
+
+end Cslib.ForMathlib.Fintype
 
 end Skew
 

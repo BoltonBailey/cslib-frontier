@@ -76,8 +76,8 @@ public section
 namespace Cslib.Algorithms.Lean.GomoryHu
 
 open Cslib.Algorithms.Lean.Submodular
-open SimpleGraph (parentGraph parentGraph_adj edgeSide_swap)
-open Cslib.ForMathlib.SimpleGraph (edgeSide edgeSide_eq_of_forall_adj)
+open SimpleGraph (parentGraph parentGraph_adj)
+open Cslib.ForMathlib.SimpleGraph (edgeSide edgeSide_swap edgeSide_eq_of_forall_adj)
 
 variable {V : Type*} {β : Type*}
 

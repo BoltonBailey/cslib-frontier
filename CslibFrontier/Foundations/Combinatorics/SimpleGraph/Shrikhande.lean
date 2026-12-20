@@ -20,35 +20,37 @@ import Mathlib.Tactic.FinCases
 /-!
 # The Shrikhande graph, `2-WL` equivalence of `SRG(16, 6, 2, 2)`, and `3-WL` separation
 
-This file defines the `4 × 4` rook graph `SimpleGraph.rookGraph` (`L₂(4)`) and the Shrikhande
-graph `SimpleGraph.shrikhandeGraph` ([Shrikhande1959]), proves that both are strongly regular
-graphs with parameters `SRG(16, 6, 2, 2)`, and formalizes their Weisfeiler–Leman (`k-WL`)
-equivalence/separation profile ([CaiFurerImmerman1992]) together with the induced lattice
-non-isometry of their `13 I + A` Gram matrices.
+This file defines the `4 × 4` rook graph `Cslib.ForMathlib.SimpleGraph.rookGraph` (`L₂(4)`) and the
+Shrikhande graph `Cslib.ForMathlib.SimpleGraph.shrikhandeGraph` ([Shrikhande1959]), proves that
+both are strongly regular graphs with parameters `SRG(16, 6, 2, 2)`, and formalizes their
+Weisfeiler–Leman (`k-WL`) equivalence/separation profile ([CaiFurerImmerman1992]) together with the
+induced lattice non-isometry of their `13 I + A` Gram matrices.
 
 ## Main definitions
 
-* `SimpleGraph.rookGraph`: the `4 × 4` rook graph on `Fin 4 × Fin 4`.
-* `SimpleGraph.shrikhandeDiffs`, `SimpleGraph.shrikhandeGraph`: the difference set
-  `{±(1, 0), ±(0, 1), ±(1, 1)}` and resulting Cayley graph on `ZMod 4 × ZMod 4`.
+* `Cslib.ForMathlib.SimpleGraph.rookGraph`: the `4 × 4` rook graph on `Fin 4 × Fin 4`.
+* `Cslib.ForMathlib.SimpleGraph.shrikhandeDiffs`, `Cslib.ForMathlib.SimpleGraph.shrikhandeGraph`:
+  the difference set `{±(1, 0), ±(0, 1), ±(1, 1)}` and resulting Cayley graph on `ZMod 4 × ZMod 4`.
 
 ## Main results
 
-* `SimpleGraph.isStronglyRegular_rookGraph`, `SimpleGraph.isStronglyRegular_shrikhandeGraph`:
-  both graphs are strongly regular with parameters `SRG(16, 6, 2, 2)`.
-* `SimpleGraph.isStronglyRegular_wlColoring_two_eq`,
-  `SimpleGraph.isStronglyRegular_wlHistogram_two_eq`,
-  `SimpleGraph.rookGraph_wlHistogram_two_eq_shrikhandeGraph`: any two strongly regular graphs
-  sharing `(v, k, λ, μ)` agree on `2-WL` tuple colors and histograms in every round `n`, so
-  `rookGraph.wlHistogram 2 n = shrikhandeGraph.wlHistogram 2 n`.
-* `SimpleGraph.card_cliqueFinset_rookGraph_four`, `SimpleGraph.shrikhandeGraph_cliqueFree_four`:
-  `rookGraph` has `8` copies of `K_4`, whereas `shrikhandeGraph` is `K_4`-free.
-* `SimpleGraph.rookGraph_wlHistogram_three_one_ne_shrikhandeGraph`,
-  `SimpleGraph.isEmpty_iso_rookGraph_shrikhandeGraph`: round-`1` `3-WL` separation and
-  non-isomorphism of `rookGraph` and `shrikhandeGraph`.
-* `SimpleGraph.posDef_latticeGram_thirteen_rook_and_shrikhande`,
-  `SimpleGraph.not_exists_gramIsometry_thirteen_rookGraph_shrikhandeGraph`: positive definiteness
-  and non-isometry of their `13 I + A` integer Gram lattices.
+* `Cslib.ForMathlib.SimpleGraph.isStronglyRegular_rookGraph`,
+  `Cslib.ForMathlib.SimpleGraph.isStronglyRegular_shrikhandeGraph`: both graphs are strongly
+  regular with parameters `SRG(16, 6, 2, 2)`.
+* `Cslib.ForMathlib.SimpleGraph.isStronglyRegular_wlColoring_two_eq`,
+  `Cslib.ForMathlib.SimpleGraph.isStronglyRegular_wlHistogram_two_eq`,
+  `Cslib.ForMathlib.SimpleGraph.rookGraph_wlHistogram_two_eq_shrikhandeGraph`: any two strongly
+  regular graphs sharing `(v, k, λ, μ)` agree on `2-WL` tuple colors and histograms in every round
+  `n`, so `rookGraph.wlHistogram 2 n = shrikhandeGraph.wlHistogram 2 n`.
+* `Cslib.ForMathlib.SimpleGraph.card_cliqueFinset_rookGraph_four`,
+  `Cslib.ForMathlib.SimpleGraph.shrikhandeGraph_cliqueFree_four`: `rookGraph` has `8` copies of
+  `K_4`, whereas `shrikhandeGraph` is `K_4`-free.
+* `Cslib.ForMathlib.SimpleGraph.rookGraph_wlHistogram_three_one_ne_shrikhandeGraph`,
+  `Cslib.ForMathlib.SimpleGraph.isEmpty_iso_rookGraph_shrikhandeGraph`: round-`1` `3-WL` separation
+  and non-isomorphism of `rookGraph` and `shrikhandeGraph`.
+* `Cslib.ForMathlib.SimpleGraph.posDef_latticeGram_thirteen_rook_and_shrikhande`,
+  `Cslib.ForMathlib.SimpleGraph.not_exists_gramIsometry_thirteen_rookGraph_shrikhandeGraph`:
+  positive definiteness and non-isometry of their `13 I + A` integer Gram lattices.
 
 ## References
 
@@ -60,9 +62,9 @@ non-isometry of their `13 I + A` Gram matrices.
 
 public section
 
-open Cslib.Combinatorics.MooreAndFriendship Matrix
+open SimpleGraph Cslib.Combinatorics.MooreAndFriendship Matrix
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 section Definitions
 
@@ -744,4 +746,4 @@ theorem not_exists_gramIsometry_thirteen_rookGraph_shrikhandeGraph :
 
 end SeparationAndLattice
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

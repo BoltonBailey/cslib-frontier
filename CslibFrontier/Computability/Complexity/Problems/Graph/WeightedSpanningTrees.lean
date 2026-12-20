@@ -194,7 +194,7 @@ theorem weightedSpanningTreeCount_eq_finsum (WG : WeightedGraph) :
         ⟨v.val, Graph.mem_distinctVertices.1 v.property⟩
     simp only [← hd] at hdet ⊢
     rw [hdet]
-    exact SimpleGraph.det_laplacian_weightedAdjMatrix_submatrix_eq_finsum_isTree
+    exact Cslib.ForMathlib.SimpleGraph.det_laplacian_weightedAdjMatrix_submatrix_eq_finsum_isTree
       (G := WG.toGraph.induced) (fun e => WG.symWeight (e.map Subtype.val))
       ⟨r, Graph.mem_distinctVertices.1 hr⟩
 

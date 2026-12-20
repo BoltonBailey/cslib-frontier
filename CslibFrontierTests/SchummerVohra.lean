@@ -32,6 +32,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.SchummerVohra
 
 open SimpleGraph SimpleGraph.MetricGraph Cslib.GameTheory Cslib.GameTheory.FacilityLocation
+open Cslib.ForMathlib.SimpleGraph.MetricGraph (equalLength)
 
 noncomputable local instance {V : Type*} (W : WeightedGraph V) [Finite V] :
     MeasurableSpace (MetricGraph W) := borel _

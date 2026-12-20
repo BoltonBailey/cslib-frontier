@@ -28,10 +28,11 @@ These are the fundamental cuts of a tree, used by Gomory–Hu trees
 
 ## Main results
 
-* `SimpleGraph.mem_edgeSide_swap`, `SimpleGraph.edgeSide_swap`: in a tree, the two sides of an
-  edge are complementary.
-* `SimpleGraph.mem_edgeSide_of_mem_darts`: along a path in a forest, the start and the end of the
-  path lie on opposite sides of each edge of the path.
+* `Cslib.ForMathlib.SimpleGraph.mem_edgeSide_swap`,
+  `Cslib.ForMathlib.SimpleGraph.edgeSide_swap`: in a tree, the two sides of an edge are
+  complementary.
+* `Cslib.ForMathlib.SimpleGraph.mem_edgeSide_of_mem_darts`: along a path in a forest, the start and
+  the end of the path lie on opposite sides of each edge of the path.
 * `Cslib.ForMathlib.SimpleGraph.edgeSide_eq_of_forall_adj`: a set containing `u`, missing `v` and
   crossed by no other tree edge is the side of `uv` containing `u`.
 -/
@@ -56,14 +57,6 @@ variable {T : SimpleGraph V}
 theorem mem_edgeSide {u v x : V} :
     x ∈ edgeSide T u v ↔ (T.deleteEdges {s(u, v)}).Reachable u x := by
   simp [edgeSide]
-
-end Cslib.ForMathlib.SimpleGraph
-
-namespace SimpleGraph
-
-open Cslib.ForMathlib.SimpleGraph
-
-variable {V : Type*} [Fintype V] {T : SimpleGraph V}
 
 theorem mem_edgeSide_self (u v : V) : u ∈ edgeSide T u v :=
   mem_edgeSide.mpr (Reachable.refl u)
@@ -118,12 +111,6 @@ theorem mem_edgeSide_of_mem_darts (hT : T.IsAcyclic) {s t : V} {p : T.Walk s t}
         exact ⟨h1.trans hadj.reachable, h2⟩
   obtain ⟨h1, h2⟩ := key s t p hp d hd
   exact ⟨mem_edgeSide.mpr h1, fun h => hbr ((mem_edgeSide.mp h).trans h2.symm)⟩
-
-end SimpleGraph
-
-namespace Cslib.ForMathlib.SimpleGraph
-
-variable {V : Type*} [Fintype V] {T : SimpleGraph V}
 
 /-- A criterion for the side of a tree edge: if `S` contains `u`, misses `v`, and no other edge of
 the tree `T` crosses `S`, then `S` is the side of `uv` containing `u`. -/

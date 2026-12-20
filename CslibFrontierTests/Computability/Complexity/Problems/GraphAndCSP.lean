@@ -90,6 +90,7 @@ end CslibFrontierTests.Computability.Complexity.Problems.CSP.Unique
 namespace Cslib.Complexity.CircleOneTwoDominationTests
 
 open Cslib.Logic.PL Cslib.Complexity Cslib.Complexity.CircleOneTwoDomination
+open Cslib.ForMathlib.SimpleGraph (IsDominatingSet isDominatingSet_iff)
 
 /-! ### `[1, 2]`-domination upper- and lower-bound witnesses on the claw `K_{1,3}` -/
 
@@ -102,9 +103,9 @@ example : IsOneTwoDominatingSet claw {0} := by decide
 
 -- Choosing all three leaves `{1, 2, 3}` dominates every vertex in `claw`, yet fails
 -- `IsOneTwoDominatingSet` because the unselected center `0` has 3 selected neighbors (> 2).
-example : claw.induced.IsDominatingSet ({⟨1, by decide⟩, ⟨2, by decide⟩, ⟨3, by decide⟩} :
+example : IsDominatingSet claw.induced ({⟨1, by decide⟩, ⟨2, by decide⟩, ⟨3, by decide⟩} :
     Finset {v // v ∈ claw.vertices}) := by
-  rw [SimpleGraph.isDominatingSet_iff]
+  rw [isDominatingSet_iff]
   intro ⟨v, hv⟩
   have hv' : v = 0 ∨ v = 1 ∨ v = 2 ∨ v = 3 := by simpa [claw] using hv
   rcases hv' with rfl | rfl | rfl | rfl

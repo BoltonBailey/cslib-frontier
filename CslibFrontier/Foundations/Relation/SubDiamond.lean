@@ -14,28 +14,32 @@ public import Cslib.Foundations.Relation.Confluence
 /-!
 # Strong One-Step Sub-Diamond Reduction Relations
 
-This module defines the strong one-step sub-diamond property (`SubDiamond`) for abstract binary
-reduction relations `r : α → α → Prop`, asserting that any two distinct one-step successors of a
-common state are joinable in a single reduction step on each side (`b = c ∨ ∃ d, r b d ∧ r c d`).
+This module defines the strong one-step sub-diamond property
+(`Cslib.ForMathlib.Relation.SubDiamond`) for abstract binary reduction relations `r : α → α → Prop`,
+asserting that any two distinct one-step successors of a common state are joinable in a single
+reduction step on each side (`b = c ∨ ∃ d, r b d ∧ r c d`).
 
 Under `SubDiamond r`, we establish:
 
-* `SubDiamond.step_normalizing`: stepping from a state with an `m`-step normalizing derivation
-  leaves a state with an `(m - 1)`-step derivation to the same normal form.
-* `SubDiamond.normalizing_eq_and_length_eq`: any two normalizing derivations from a common start
-  state reach the exact same normal form in the exact same number of steps.
-* `SubDiamond.le_and_suffix_of_normalizing`: every `k`-step derivation from a state admitting an
-  `m`-step normalizing derivation satisfies `k ≤ m` and extends to the normal form in `m - k` steps.
-* `SubDiamond.sn_of_normalizing`: every state admitting at least one normalizing derivation is
-  strongly normalizing (`SN r`).
-* `SubDiamond.confluent`: every `SubDiamond` relation is confluent (`Confluent r`).
+* `Cslib.ForMathlib.Relation.SubDiamond.step_normalizing`: stepping from a state with an `m`-step
+  normalizing derivation leaves a state with an `(m - 1)`-step derivation to the same normal form.
+* `Cslib.ForMathlib.Relation.SubDiamond.normalizing_eq_and_length_eq`: any two normalizing
+  derivations from a common start state reach the exact same normal form in the exact same number
+  of steps.
+* `Cslib.ForMathlib.Relation.SubDiamond.le_and_suffix_of_normalizing`: every `k`-step derivation
+  from a state admitting an `m`-step normalizing derivation satisfies `k ≤ m` and extends to the
+  normal form in `m - k` steps.
+* `Cslib.ForMathlib.Relation.SubDiamond.sn_of_normalizing`: every state admitting at least one
+  normalizing derivation is strongly normalizing (`SN r`).
+* `Cslib.ForMathlib.Relation.SubDiamond.confluent`: every `SubDiamond` relation is confluent
+  (`Confluent r`).
 -/
 
 public section
 
-namespace Relation
+open Relation
 
-open _root_.Relation
+namespace Cslib.ForMathlib.Relation
 
 variable {α : Type*} {r : α → α → Prop}
 
@@ -123,4 +127,4 @@ theorem SubDiamond.stronglyConfluent (hd : SubDiamond r) : StronglyConfluent r :
 theorem SubDiamond.confluent (hd : SubDiamond r) : Confluent r :=
   StronglyConfluent.to_confluent hd.stronglyConfluent
 
-end Relation
+end Cslib.ForMathlib.Relation

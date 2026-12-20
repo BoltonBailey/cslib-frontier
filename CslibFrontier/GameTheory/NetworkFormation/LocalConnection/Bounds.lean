@@ -66,7 +66,8 @@ public section
 namespace Cslib.GameTheory.LocalConnection
 
 open Finset SimpleGraph
-open Cslib.ForMathlib.SimpleGraph (edgeSide mem_edgeSide)
+open Cslib.ForMathlib.SimpleGraph (edgeSide mem_edgeSide mem_edgeSide_self mem_edgeSide_swap
+  edgeSide_swap mem_edgeSide_of_mem_darts)
 open scoped BigOperators ENNReal
 
 section OptimalNetworks

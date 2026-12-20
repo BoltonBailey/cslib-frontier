@@ -25,28 +25,28 @@ strongly normalizing relations, and quantitative upper bounds from `ℕ`-valued 
 
 ## Main definitions
 
-* `Relation.derivationHeight`: supremum in `ℕ∞` of `n : ℕ` such that
+* `Cslib.ForMathlib.Relation.derivationHeight`: supremum in `ℕ∞` of `n : ℕ` such that
   `∃ b, Relation.RelatesInSteps r a b n`.
-* `Relation.complexity`: supremum in `ℕ∞` of `derivationHeight r s` over
+* `Cslib.ForMathlib.Relation.complexity`: supremum in `ℕ∞` of `derivationHeight r s` over
   `s ∈ T` with `size s ≤ n`.
 
 ## Main results
 
-* `Relation.exists_relatesInSteps_of_derivationHeight_eq_coe`: every finite
+* `Cslib.ForMathlib.Relation.exists_relatesInSteps_of_derivationHeight_eq_coe`: every finite
   derivation height `(m : ℕ∞)` is attained by an explicit `m`-step walk.
-* `Relation.derivationHeight_eq_zero_iff`: `derivationHeight r a = 0 ↔
+* `Cslib.ForMathlib.Relation.derivationHeight_eq_zero_iff`: `derivationHeight r a = 0 ↔
   Relation.Normal r a`.
-* `Relation.derivationHeight_eq_iSup_succ`: Bellman equation
+* `Cslib.ForMathlib.Relation.derivationHeight_eq_iSup_succ`: Bellman equation
   `derivationHeight r a = ⨆ b ∈ Relation.successors r a, (derivationHeight r b + 1)`.
-* `Relation.derivationHeight_lt_top_iff_sn`: König's lemma for finitely
+* `Cslib.ForMathlib.Relation.derivationHeight_lt_top_iff_sn`: König's lemma for finitely
   branching reduction relations (`derivationHeight r a < ⊤ ↔ Relation.SN r a`).
-* `Relation.derivationHeight_le_of_step_measure` and
-  `Relation.complexity_le_of_step_measure`: quantitative step-measure bounds.
+* `Cslib.ForMathlib.Relation.derivationHeight_le_of_step_measure` and
+  `Cslib.ForMathlib.Relation.complexity_le_of_step_measure`: quantitative step-measure bounds.
 -/
 
 public section
 
-namespace Relation
+namespace Cslib.ForMathlib.Relation
 
 universe u v
 
@@ -255,4 +255,4 @@ theorem complexity_le_of_step_measure {size : α → ℕ} {r : α → α → Pro
   exact (derivationHeight_le_of_step_measure Φ (hstep s hs)).trans
     (Nat.cast_le.mpr (hbound s hs hsz))
 
-end Relation
+end Cslib.ForMathlib.Relation

@@ -47,6 +47,7 @@ namespace CslibFrontierTests.GameTheory.SinglePeaked
 
 open Cslib.GameTheory Cslib.GameTheory.SocialChoice Cslib.GameTheory.SocialChoice.SinglePeaked
 open Cslib.GameTheory.FacilityLocation SimpleGraph SimpleGraph.MetricGraph
+open Cslib.ForMathlib.SimpleGraph.MetricGraph (equalLength)
 
 noncomputable local instance {V : Type*} (W : WeightedGraph V) [Finite V] :
     MeasurableSpace (MetricGraph W) := borel _
@@ -734,6 +735,7 @@ namespace CslibFrontierTests.GameTheory.SinglePeakedTree
 
 open Cslib.GameTheory.SocialChoice.SinglePeaked.Tree
 open Cslib.GameTheory.FacilityLocation SimpleGraph SimpleGraph.MetricGraph
+open Cslib.ForMathlib.SimpleGraph.MetricGraph (equalLength)
 
 private def tripodAdj (u v : Fin 4) : Prop :=
   (u = 0 ∧ v ≠ 0) ∨ (v = 0 ∧ u ≠ 0)

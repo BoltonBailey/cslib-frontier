@@ -21,15 +21,15 @@ sums, then applies the bound to a unit vector of Mathlib's ordered orthonormal e
 
 ## Main results
 
-* `SimpleGraph.abs_adjMatrix_eigenvalues_le`: a uniform radius bound for the decreasingly
-  ordered real adjacency eigenvalues.
+* `Cslib.ForMathlib.SimpleGraph.abs_adjMatrix_eigenvalues_le`: a uniform radius bound for the
+  decreasingly ordered real adjacency eigenvalues.
 -/
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph Finset Matrix
 
-open Finset Matrix
+namespace Cslib.ForMathlib.SimpleGraph
 
 /-- Every ordered eigenvalue of a simple graph's adjacency matrix has magnitude at most
 its number of vertices. This radius bound also covers dimensions zero and one. -/
@@ -59,4 +59,4 @@ theorem abs_adjMatrix_eigenvalues_le {n : ℕ} (G : SimpleGraph (Fin n)) [Decida
   rw [heig, norm_smul, hv, Real.norm_eq_abs, mul_one, mul_one] at hbound
   exact hbound.trans hnorm
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

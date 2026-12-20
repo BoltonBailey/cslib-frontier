@@ -24,7 +24,7 @@ Ordinary-import `module` usability and boundary tests for `CoverFree` and `Krusk
 -/
 
 
-open Finset Cslib Cslib.Combinatorics.SetFamily
+open Finset Cslib.ForMathlib.Finset Cslib.ForMathlib.Fintype Cslib Cslib.Combinatorics.SetFamily
 
 /-! ### `CoverFree` witnesses -/
 
@@ -105,7 +105,7 @@ boundary, and binomial-basis witnesses.
 
 namespace CslibFrontierTests.FranklWilsonInclusion
 
-open Finset
+open Finset Cslib.ForMathlib.Finset Cslib.ForMathlib.Fintype
 
 private local instance : Fact (Nat.Prime 3) := ⟨by decide⟩
 private local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
@@ -115,8 +115,8 @@ private def fixedPairFamily : Finset (Finset (Fin 6)) :=
 
 /-- Non-vacuous concrete `4`-uniform family on `Fin 6` with all pairwise intersections in `{2, 3}`,
 i.e. residues `{0, 2} : Finset (ZMod 3)` (`|L| = 2 ≤ 4`, `2 > 4 % 3 = 1`), exercising both
-`Fintype.card_le_choose_of_card_inter_mem_zmod` and
-`Fintype.card_le_choose_of_card_inter_ne_zmod` beyond `|L| ≤ d % p`. -/
+`Cslib.ForMathlib.Fintype.card_le_choose_of_card_inter_mem_zmod` and
+`Cslib.ForMathlib.Fintype.card_le_choose_of_card_inter_ne_zmod` beyond `|L| ≤ d % p`. -/
 example :
     #fixedPairFamily = 6 ∧
       (∀ A ∈ fixedPairFamily, #A = 4) ∧
@@ -130,40 +130,40 @@ example :
   have hne : ∀ A B : fixedPairFamily, A ≠ B → (#(A.val ∩ B.val) : ZMod 3) ≠ (4 : ZMod 3) := by
     decide
   have hbound : Fintype.card fixedPairFamily ≤ (Fintype.card (Fin 6)).choose 2 :=
-    (Fintype.card_le_choose_of_card_inter_mem_zmod (p := 3) (fun A : fixedPairFamily => A.val)
+    (card_le_choose_of_card_inter_mem_zmod (p := 3) (fun A : fixedPairFamily => A.val)
       ({0, 2} : Finset (ZMod 3)) (fun A => hcard A.val A.property)
       (fun A B hAB => hinter A.val A.property B.val B.property (mt Subtype.ext hAB))
       (by decide) (by decide)).trans (by decide)
   have _hbound_ne : Fintype.card fixedPairFamily ≤ (Fintype.card (Fin 6)).choose 2 :=
-    Fintype.card_le_choose_of_card_inter_ne_zmod (p := 3) (fun A : fixedPairFamily => A.val)
+    card_le_choose_of_card_inter_ne_zmod (p := 3) (fun A : fixedPairFamily => A.val)
       (fun A => hcard A.val A.property) hne (by decide)
   rw [Fintype.card_coe] at hbound
   exact ⟨h6, hcard, hinter, hbound.trans (by decide)⟩
 
 /-- Gottlieb's full-row-rank theorem over `ZMod 3` for singletons vs. pairs on `Fin 5`. -/
 example :
-    (Finset.inclusionMatrix (ZMod 3) (univ : Finset (Fin 5)) 1 2).rank = 5 := by
+    (inclusionMatrix (ZMod 3) (univ : Finset (Fin 5)) 1 2).rank = 5 := by
   simpa using
-    Finset.rank_inclusionMatrix_zmod_eq_choose (p := 3) (univ : Finset (Fin 5))
+    rank_inclusionMatrix_zmod_eq_choose (p := 3) (univ : Finset (Fin 5))
       (t := 1) (k := 2) (by decide) (by decide) (by decide)
 
 /-- Inclusion-matrix composition identity `W_{1, 2} * W_{2, 4} = C(3, 1) • W_{1, 4}` on `Fin 5`,
 checking the non-transposed multiplication convention. -/
 example :
-    Finset.inclusionMatrix ℚ (univ : Finset (Fin 5)) 1 2 *
-        Finset.inclusionMatrix ℚ (univ : Finset (Fin 5)) 2 4 =
-      (3 : ℚ) • Finset.inclusionMatrix ℚ (univ : Finset (Fin 5)) 1 4 := by
+    inclusionMatrix ℚ (univ : Finset (Fin 5)) 1 2 *
+        inclusionMatrix ℚ (univ : Finset (Fin 5)) 2 4 =
+      (3 : ℚ) • inclusionMatrix ℚ (univ : Finset (Fin 5)) 1 4 := by
   simpa using
-    Finset.inclusionMatrix_mul_inclusionMatrix ℚ (univ : Finset (Fin 5))
+    inclusionMatrix_mul_inclusionMatrix ℚ (univ : Finset (Fin 5))
       (t := 1) (s := 2) (k := 4) (by decide)
 
-/-- Boundary case `k < s` of `Finset.inclusionMatrix_mul_inclusionMatrix`: `W_{1, 3} * W_{3, 2} = 0`
-without an `s ≤ k` hypothesis. -/
+/-- Boundary case `k < s` of `Cslib.ForMathlib.Finset.inclusionMatrix_mul_inclusionMatrix`:
+`W_{1, 3} * W_{3, 2} = 0` without an `s ≤ k` hypothesis. -/
 example :
-    Finset.inclusionMatrix ℚ (univ : Finset (Fin 5)) 1 3 *
-        Finset.inclusionMatrix ℚ (univ : Finset (Fin 5)) 3 2 = 0 := by
+    inclusionMatrix ℚ (univ : Finset (Fin 5)) 1 3 *
+        inclusionMatrix ℚ (univ : Finset (Fin 5)) 3 2 = 0 := by
   simpa using
-    Finset.inclusionMatrix_mul_inclusionMatrix ℚ (univ : Finset (Fin 5))
+    inclusionMatrix_mul_inclusionMatrix ℚ (univ : Finset (Fin 5))
       (t := 1) (s := 3) (k := 2) (by decide)
 
 /-- Falling-factorial binomial polynomial evaluation over `ZMod 5`: `C(4, 2) = 6 ≡ 1 (mod 5)`. -/

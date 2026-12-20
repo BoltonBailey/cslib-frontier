@@ -22,14 +22,15 @@ Newman's lemma (`Relation.LocallyConfluent.terminating_toConfluent`) cannot be d
 
 ## Main definitions
 
-* `HindleyFour`: carrier of the four-element rewriting system.
-* `HindleyStep`: single-step relation `leftNF ← leftLoop ⇄ rightLoop → rightNF`.
+* `Cslib.ForMathlib.Relation.HindleyFour`: carrier of the four-element rewriting system.
+* `Cslib.ForMathlib.Relation.HindleyStep`: single-step relation
+  `leftNF ← leftLoop ⇄ rightLoop → rightNF`.
 
 ## Main results
 
-* `hindleyStep_locallyConfluent`: `HindleyStep` is locally confluent.
-* `hindleyStep_not_confluent`: `HindleyStep` is not confluent.
-* `hindleyStep_not_terminating`: `HindleyStep` is not terminating.
+* `Cslib.ForMathlib.Relation.hindleyStep_locallyConfluent`: `HindleyStep` is locally confluent.
+* `Cslib.ForMathlib.Relation.hindleyStep_not_confluent`: `HindleyStep` is not confluent.
+* `Cslib.ForMathlib.Relation.hindleyStep_not_terminating`: `HindleyStep` is not terminating.
 
 ## References
 
@@ -40,7 +41,9 @@ public section
 
 assert_not_exists Real
 
-namespace Relation
+open Relation
+
+namespace Cslib.ForMathlib.Relation
 
 /-- Carrier of the four-element rewriting system `leftNF ← leftLoop ⇄ rightLoop → rightNF`. -/
 inductive HindleyFour : Type where
@@ -105,4 +108,4 @@ theorem hindleyStep_not_confluent : ¬ Confluent HindleyStep := by
 theorem hindleyStep_not_terminating : ¬ Terminating HindleyStep := fun ht =>
   hindleyStep_not_confluent (hindleyStep_locallyConfluent.terminating_toConfluent ht)
 
-end Relation
+end Cslib.ForMathlib.Relation

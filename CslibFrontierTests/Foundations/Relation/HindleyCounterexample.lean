@@ -11,7 +11,7 @@ import CslibFrontier.Foundations.Relation.HindleyCounterexample
 
 assert_not_exists Real
 
-open Relation
+open Relation Cslib.ForMathlib.Relation
 
 -- `leftLoop` reaches both distinct normal forms `leftNF` and `rightNF`.
 example : ReflTransGen HindleyStep .leftLoop .leftNF := .single .leftExit

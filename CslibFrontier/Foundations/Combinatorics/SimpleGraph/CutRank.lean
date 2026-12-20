@@ -28,15 +28,16 @@ The result is a finite graph consequence of the sparse-matrix argument in
 
 ## Main results
 
-* `SimpleGraph.ncard_externalNeighbors_le_cutRank_mul`: exterior neighbors bound cut rank
-  from below when degrees on the row side are bounded.
-* `SimpleGraph.card_union_neighbors_le_card_add_blockRank_mul`: combining an arbitrary excluded
-  set `X` with the neighborhood of `S` charges at most `|X|` plus the `S × Xᶜ` block rank times
-  the degree bound.
-* `SimpleGraph.card_neighbors_le_card_add_cutRank_mul`: the full neighborhood is bounded by
-  the size of the set plus its cut rank times the degree bound.
-* `SimpleGraph.blockRank_add_pivots_le`: `k` upper-triangular pivots in `X × Y` whose columns
-  vanish on `S ⊆ X` add `k` to the residual block rank `blockRank S Y` inside `blockRank X Y`.
+* `Cslib.ForMathlib.SimpleGraph.ncard_externalNeighbors_le_cutRank_mul`: exterior neighbors bound
+  cut rank from below when degrees on the row side are bounded.
+* `Cslib.ForMathlib.SimpleGraph.card_union_neighbors_le_card_add_blockRank_mul`: combining an
+  arbitrary excluded set `X` with the neighborhood of `S` charges at most `|X|` plus the
+  `S × Xᶜ` block rank times the degree bound.
+* `Cslib.ForMathlib.SimpleGraph.card_neighbors_le_card_add_cutRank_mul`: the full neighborhood is
+  bounded by the size of the set plus its cut rank times the degree bound.
+* `Cslib.ForMathlib.SimpleGraph.blockRank_add_pivots_le`: `k` upper-triangular pivots in `X × Y`
+  whose columns vanish on `S ⊆ X` add `k` to the residual block rank `blockRank S Y` inside
+  `blockRank X Y`.
 
 ## References
 
@@ -45,9 +46,9 @@ The result is a finite graph consequence of the sparse-matrix argument in
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph Finset Matrix
 
-open Finset Matrix
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V K : Type*} [Field K] (G : SimpleGraph V) [DecidableRel G.Adj]
 
@@ -124,7 +125,7 @@ theorem ncard_externalNeighbors_le_cutRank_mul (S : Set V) (d : ℕ)
     (hdegree : ∀ v ∈ S, G.degree v ≤ d) :
     ({v | v ∉ S ∧ ∃ u ∈ S, G.Adj u v} : Set V).ncard ≤
       (G.adjMatrix K).cutRank S * d :=
-  G.ncard_neighbors_mem_le_blockRank_mul (K := K) S Sᶜ d hdegree
+  ncard_neighbors_mem_le_blockRank_mul (K := K) G S Sᶜ d hdegree
 
 /-- Charging all vertices of `X` and a row basis for the block `S × Xᶜ` bounds the union of `X`
 with the neighborhood of `S`. -/
@@ -139,7 +140,7 @@ theorem card_union_neighbors_le_card_add_blockRank_mul [DecidableEq V] (S X : Fi
     simp only [Set.mem_toFinset, Set.mem_ofPred_eq, Set.mem_compl_iff, mem_coe, mem_sdiff,
       mem_biUnion, mem_neighborFinset]
     tauto
-  have h := G.ncard_neighbors_mem_le_blockRank_mul (K := K)
+  have h := ncard_neighbors_mem_le_blockRank_mul (K := K) G
     (↑S : Set V) (↑X : Set V)ᶜ d hdegree
   rw [Set.ncard_eq_toFinset_card', hext] at h
   have hc : #(X ∪ S.biUnion (fun v ↦ G.neighborFinset v)) ≤
@@ -154,6 +155,6 @@ theorem card_neighbors_le_card_add_cutRank_mul [DecidableEq V] (S : Finset V) (d
     (hdegree : ∀ v ∈ S, G.degree v ≤ d) :
     #(S.biUnion (fun v ↦ G.neighborFinset v)) ≤ #S + (G.adjMatrix K).cutRank (↑S : Set V) * d :=
   (card_le_card subset_union_right).trans
-    (G.card_union_neighbors_le_card_add_blockRank_mul (K := K) S S d hdegree)
+    (card_union_neighbors_le_card_add_blockRank_mul (K := K) G S S d hdegree)
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

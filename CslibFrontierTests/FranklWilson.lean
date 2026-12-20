@@ -23,7 +23,8 @@ import Mathlib.Tactic.NormNum.Prime
   strict-sortedness test `List.isSortedLT`.
 -/
 
-open Finset SimpleGraph Cslib.ForMathlib.SimpleGraph Cslib.ExplicitRamsey Turing.MultiTapeTM
+open Finset SimpleGraph Cslib.ForMathlib.SimpleGraph Cslib.ForMathlib.Fintype
+  Cslib.ExplicitRamsey Turing.MultiTapeTM
 
 /-! ### The intersection bounds -/
 
@@ -32,13 +33,13 @@ def pairs : Fin 6 → Finset (Fin 4) := ![{0, 1}, {0, 2}, {0, 3}, {1, 2}, {1, 3}
 
 /-- Ray-Chaudhuri–Wilson is tight: six `2`-sets pairwise meeting in `0` or `1` points. -/
 example : Fintype.card (Fin 6) ≤ (Fintype.card (Fin 4)).choose #({0, 1} : Finset ℕ) :=
-  Fintype.card_le_choose_of_card_inter_mem_of_lt pairs (d := 2) {0, 1} (by decide) (by decide)
+  card_le_choose_of_card_inter_mem_of_lt pairs (d := 2) {0, 1} (by decide) (by decide)
     (by decide)
 
 /-- Modular Frankl–Wilson is tight at `p = 3`, `d = 2`, `L = {0, 1}`. -/
 example : Fintype.card (Fin 6) ≤ (Fintype.card (Fin 4)).choose #({0, 1} : Finset (ZMod 3)) := by
   have : Fact (Nat.Prime 3) := ⟨by norm_num⟩
-  exact Fintype.card_le_choose_of_card_inter_mem_zmod pairs (d := 2) {0, 1} (by decide)
+  exact card_le_choose_of_card_inter_mem_zmod pairs (d := 2) {0, 1} (by decide)
     (by decide) (by decide) (by decide)
 
 /-- Without `|L| ≤ d` the bound fails: at `p = 5`, `L = {0, 1, 3, 4}` contains every
@@ -57,7 +58,7 @@ def nearPencil : Fin 4 → Finset (Fin 4) := ![{1, 2, 3}, {0, 1}, {0, 2}, {0, 3}
 /-- The nonuniform bound over `ZMod 5` with `L = {1}`: at most `1 + 4 = 5` sets. -/
 example : Fintype.card (Fin 4) ≤
     ∑ i ∈ range (#({1} : Finset (ZMod 5)) + 1), (Fintype.card (Fin 4)).choose i :=
-  Fintype.card_le_sum_choose_of_card_inter_mem nearPencil {1} (by decide) (by decide)
+  card_le_sum_choose_of_card_inter_mem nearPencil {1} (by decide) (by decide)
 
 /-! ### The Frankl–Wilson graph -/
 

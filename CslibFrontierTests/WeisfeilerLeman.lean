@@ -45,7 +45,7 @@ public section
 
 namespace Cslib.Tests.WeisfeilerLeman
 
-open FirstOrder Language Structure SimpleGraph
+open FirstOrder Language Structure SimpleGraph Cslib.ForMathlib.SimpleGraph
 open Cslib.Logic.FO
 open Cslib.Tests.ColorRefinement
 open Cslib.Tests.FOPebbleGames

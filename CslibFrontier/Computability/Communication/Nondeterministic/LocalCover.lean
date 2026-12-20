@@ -43,7 +43,7 @@ public section
 
 namespace Cslib.Communication.Nondeterministic
 
-open Finset
+open Finset Cslib.ForMathlib.Finset
 
 private theorem IsCover.exists_private_subcover {X Y κ : Type*} [Finite κ]
     {C : κ → Set X × Set Y} {z : Bool} {S : Set X} {T : Set Y} {R : X → Y → Bool → Prop}

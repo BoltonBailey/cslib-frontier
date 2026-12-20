@@ -95,6 +95,7 @@ public section
 namespace Cslib.Complexity
 
 open Turing.MultiTapeTM ComputableInPolyTime Cslib.Algorithms.Lean.KCenter
+open Cslib.ForMathlib.SimpleGraph (IsDominatingSet isDominatingSet_iff)
 
 @[expose] section
 
@@ -299,8 +300,8 @@ theorem decideDominatingSet_iff {A : KCenterInstance → List ℕ} {ρ : ℝ} (h
       refine le_trans ?_ hSk
       exact Finset.card_le_card_of_injOn f (fun i hi => by simpa [T] using hi)
         (hfinj.injOn)
-    have hTdom : (indexGraph G).IsDominatingSet T := by
-      refine SimpleGraph.isDominatingSet_iff.2 fun i => ?_
+    have hTdom : IsDominatingSet (indexGraph G) T := by
+      refine isDominatingSet_iff.2 fun i => ?_
       have hfiV : f i ∈ G.vertices := hfe i ▸ (e i).property
       rcases hS (f i) hfiV with h | ⟨s, hs, hadj⟩
       · exact Or.inl (by simpa [T] using h)
@@ -310,7 +311,7 @@ theorem decideDominatingSet_iff {A : KCenterInstance → List ℕ} {ρ : ℝ} (h
     rw [cast_finDist_domMatrix G] at happrox
     have hC := isDominatingSet_of_radius_le_mul hρ happrox ⟨T, hT, hTdom⟩
     obtain ⟨i, rfl⟩ := hsurj v hvL
-    rcases SimpleGraph.isDominatingSet_iff.1 hC i with h | ⟨j, hj, hadj⟩
+    rcases isDominatingSet_iff.1 hC i with h | ⟨j, hj, hadj⟩
     · exact Or.inl (mem_centerLabels.2 ⟨i, h, rfl⟩)
     · exact Or.inr ⟨f j, mem_centerLabels.2 ⟨j, hj, rfl⟩, hadj⟩
 

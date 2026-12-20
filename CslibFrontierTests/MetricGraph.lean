@@ -26,7 +26,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.MetricGraph
 
 open SimpleGraph (MetricGraph)
-open SimpleGraph.MetricGraph
+open SimpleGraph.MetricGraph Cslib.ForMathlib.SimpleGraph.MetricGraph
 open scoped unitInterval
 
 private noncomputable def halfPt : unitInterval := ⟨1 / 2, by norm_num, by norm_num⟩

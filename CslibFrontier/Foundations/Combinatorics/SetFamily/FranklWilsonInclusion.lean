@@ -27,23 +27,26 @@ This module formalizes subset inclusion matrices `W_{t, k}`, their rank bounds o
 fields and `ZMod p` [Gottlieb1966] [Wilson1990] [Frankl1990], and the inclusion-matrix uniform
 Frankl–Wilson intersection theorem [FranklWilson1981]:
 
-* `Finset.inclusionMatrix`: the inclusion matrix `W_{t, k}(U)` indexed by `t`-subsets and
-  `k`-subsets of `U`, satisfying `W_{t, s} * W_{s, k} = C(k - t, s - t) • W_{t, k}` for
-  `t ≤ s` (`Finset.inclusionMatrix_mul_inclusionMatrix`).
-* `Finset.rank_inclusionMatrix_eq_choose`, `Finset.rank_inclusionMatrix_zmod_eq_choose`:
+* `Cslib.ForMathlib.Finset.inclusionMatrix`: the inclusion matrix `W_{t, k}(U)` indexed by
+  `t`-subsets and `k`-subsets of `U`, satisfying
+  `W_{t, s} * W_{s, k} = C(k - t, s - t) • W_{t, k}` for `t ≤ s`
+  (`Cslib.ForMathlib.Finset.inclusionMatrix_mul_inclusionMatrix`).
+* `Cslib.ForMathlib.Finset.rank_inclusionMatrix_eq_choose`,
+  `Cslib.ForMathlib.Finset.rank_inclusionMatrix_zmod_eq_choose`:
   Gottlieb's full-row-rank theorem over any field where `1, …, k` are nonzero (and over `ZMod p`
   when `k < p`), derived directly from `Finset.eq_zero_of_sum_powersetCard_eq_zero`.
-* `Finset.rank_cumulInclusionMatrix_le`: for any field `K`, any `d`-uniform family
+* `Cslib.ForMathlib.Finset.rank_cumulInclusionMatrix_le`: for any field `K`, any `d`-uniform family
   `A : ι → Finset κ`, and `s ≤ d`, the cumulative inclusion matrix `Z*(A, s)` (with columns indexed
   by `{T : Finset κ // #T ≤ s}`) has `K`-rank at most `C(|κ|, s)` [Frankl1990], deduced from the
   `ℚ`-rank bound via `Matrix.rank_map_le_rank_map_of_injective`.
-* `Fintype.card_le_choose_of_card_inter_mem`: **Uniform Frankl–Wilson theorem** over any field `K`
-  [FranklWilson1981] [Frankl1990]: any `d`-uniform family `A : ι → Finset κ` with `(d : K) ∉ L`,
-  all distinct pairwise intersection sizes casting into `L : Finset K`, and `#L ≤ d` satisfies
-  `|ι| ≤ C(|κ|, |L|)` (with no characteristic hypothesis on `K`).
-* `Fintype.card_le_choose_of_card_inter_mem_zmod` and
-  `Fintype.card_le_choose_of_card_inter_ne_zmod`: the modular specializations to `ZMod p` for a
-  prime `p` under `#L ≤ d` and `p - 1 ≤ d` (for example, `p = 3`, `d = 4`, `L = {0, 2}`).
+* `Cslib.ForMathlib.Fintype.card_le_choose_of_card_inter_mem`: **Uniform Frankl–Wilson theorem**
+  over any field `K` [FranklWilson1981] [Frankl1990]: any `d`-uniform family `A : ι → Finset κ` with
+  `(d : K) ∉ L`, all distinct pairwise intersection sizes casting into `L : Finset K`, and
+  `#L ≤ d` satisfies `|ι| ≤ C(|κ|, |L|)` (with no characteristic hypothesis on `K`).
+* `Cslib.ForMathlib.Fintype.card_le_choose_of_card_inter_mem_zmod` and
+  `Cslib.ForMathlib.Fintype.card_le_choose_of_card_inter_ne_zmod`: the modular specializations to
+  `ZMod p` for a prime `p` under `#L ≤ d` and `p - 1 ≤ d` (for example, `p = 3`, `d = 4`,
+  `L = {0, 2}`).
 
 The side condition `#L ≤ d` cannot be dropped: with `n = 4`, `d = 2`, `p = 5` and
 `L = {0, 1, 3, 4}`, the six `2`-subsets of a `4`-set satisfy the other hypotheses, yet
@@ -51,13 +54,13 @@ The side condition `#L ≤ d` cannot be dropped: with `n = 4`, `d = 2`, `p = 5` 
 
 ## Main results
 
-* `Finset.inclusionMatrix_mul_inclusionMatrix`
-* `Finset.rank_inclusionMatrix_eq_choose`
-* `Finset.rank_inclusionMatrix_zmod_eq_choose`
-* `Finset.rank_cumulInclusionMatrix_le`
-* `Fintype.card_le_choose_of_card_inter_mem`
-* `Fintype.card_le_choose_of_card_inter_mem_zmod`
-* `Fintype.card_le_choose_of_card_inter_ne_zmod`
+* `Cslib.ForMathlib.Finset.inclusionMatrix_mul_inclusionMatrix`
+* `Cslib.ForMathlib.Finset.rank_inclusionMatrix_eq_choose`
+* `Cslib.ForMathlib.Finset.rank_inclusionMatrix_zmod_eq_choose`
+* `Cslib.ForMathlib.Finset.rank_cumulInclusionMatrix_le`
+* `Cslib.ForMathlib.Fintype.card_le_choose_of_card_inter_mem`
+* `Cslib.ForMathlib.Fintype.card_le_choose_of_card_inter_mem_zmod`
+* `Cslib.ForMathlib.Fintype.card_le_choose_of_card_inter_ne_zmod`
 
 ## References
 
@@ -75,7 +78,7 @@ open Finset Submodule Module Matrix
 
 /-! ### Subset inclusion matrices and Gottlieb's modular full-rank theorem -/
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
 
 section InclusionMatrices
 
@@ -266,11 +269,11 @@ theorem rank_inclusionMatrix_le_choose {K : Type*} [Field K] (U : Finset α) {t 
 
 end InclusionMatrices
 
-end Finset
+end Cslib.ForMathlib.Finset
 
 /-! ### Cumulative inclusion rank -/
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
 
 private theorem map_cumulInclusionMatrix {R S ι κ : Type*} [Zero R] [One R] [Zero S] [One S]
     [DecidableEq κ] (f : R → S) (h0 : f 0 = 0) (h1 : f 1 = 1) (A : ι → Finset κ) (s : ℕ) :
@@ -323,13 +326,13 @@ theorem rank_cumulInclusionMatrix_le {K ι κ : Type*} [Field K] [Finite ι]
     map_cumulInclusionMatrix _ (map_zero _) (map_one _)] at hmap
   exact hmap.trans hq
 
-end Finset
+end Cslib.ForMathlib.Finset
 
 /-! ### Uniform Frankl–Wilson intersection theorem (`|L| ≤ d`) -/
 
 section UniformFranklWilson
 
-open Finset
+open Finset Cslib.ForMathlib.Finset
 
 private theorem sum_powersetCard_inter {κ R : Type*} [Fintype κ] [DecidableEq κ] [CommSemiring R]
     (A B : Finset κ) (t : ℕ) :
@@ -442,11 +445,13 @@ private theorem card_le_choose_of_card_inter_mem_of_natCast_ne_zero {K ι κ : T
     _ ≤ Z.rank := Matrix.rank_mul_le_left _ _
     _ ≤ (Fintype.card κ).choose s := rank_cumulInclusionMatrix_le A hcard hL
 
+namespace Cslib.ForMathlib.Fintype
+
 /-- **Uniform Frankl–Wilson intersection theorem** [FranklWilson1981] [Frankl1990]: for any field
 `K` and finite set `L : Finset K`, any `d`-uniform family `A : ι → Finset κ` with `(d : K) ∉ L`
 whose distinct members have pairwise intersection cardinalities lying in `L` (under `Nat.cast`) has
 at most `(|κ|).choose #L` members, provided `#L ≤ d`. -/
-theorem Fintype.card_le_choose_of_card_inter_mem {K ι κ : Type*} [Field K]
+theorem card_le_choose_of_card_inter_mem {K ι κ : Type*} [Field K]
     [Fintype ι] [Fintype κ] [DecidableEq κ]
     (A : ι → Finset κ) {d : ℕ} (L : Finset K)
     (hcard : ∀ i, #(A i) = d)
@@ -506,18 +511,18 @@ theorem Fintype.card_le_choose_of_card_inter_mem {K ι κ : Type*} [Field K]
 `p` and a set `L : Finset (ZMod p)` of residues modulo `p`, any `d`-uniform family
 `A : ι → Finset κ` with `(d : ZMod p) ∉ L` whose distinct members have pairwise intersection
 cardinalities in `L` mod `p` has at most `(|κ|).choose #L` members, provided `#L ≤ d`. -/
-theorem Fintype.card_le_choose_of_card_inter_mem_zmod {p : ℕ} [Fact p.Prime]
+theorem card_le_choose_of_card_inter_mem_zmod {p : ℕ} [Fact p.Prime]
     {ι κ : Type*} [Fintype ι] [Fintype κ] [DecidableEq κ] (A : ι → Finset κ) {d : ℕ}
     (L : Finset (ZMod p)) (hcard : ∀ i, #(A i) = d)
     (hinter : ∀ i j, i ≠ j → (#(A i ∩ A j) : ZMod p) ∈ L) (hd : (d : ZMod p) ∉ L)
     (hL : #L ≤ d) :
     Fintype.card ι ≤ (Fintype.card κ).choose #L :=
-  Fintype.card_le_choose_of_card_inter_mem A L hcard hinter hd hL
+  card_le_choose_of_card_inter_mem A L hcard hinter hd hL
 
 /-- Avoiding-residue specialization of the modular Frankl–Wilson bound: any `d`-uniform family with
 `p - 1 ≤ d` whose distinct members never intersect in `d` mod `p` elements has at most
 `(|κ|).choose (p - 1)` members [FranklWilson1981]. -/
-theorem Fintype.card_le_choose_of_card_inter_ne_zmod {p : ℕ} [Fact p.Prime]
+theorem card_le_choose_of_card_inter_ne_zmod {p : ℕ} [Fact p.Prime]
     {ι κ : Type*} [Fintype ι] [Fintype κ] [DecidableEq κ] (A : ι → Finset κ) {d : ℕ}
     (hcard : ∀ i, #(A i) = d) (hinter : ∀ i j, i ≠ j → (#(A i ∩ A j) : ZMod p) ≠ (d : ZMod p))
     (hd : p - 1 ≤ d) :
@@ -526,8 +531,10 @@ theorem Fintype.card_le_choose_of_card_inter_ne_zmod {p : ℕ} [Fact p.Prime]
   have hLc : #L = p - 1 := by
     simp only [L, card_erase_of_mem (mem_univ _), card_univ, ZMod.card]
   simpa only [hLc] using
-    Fintype.card_le_choose_of_card_inter_mem_zmod A L hcard
+    card_le_choose_of_card_inter_mem_zmod A L hcard
       (fun i j hij => mem_erase.mpr ⟨hinter i j hij, mem_univ _⟩) (notMem_erase _ _)
       (hLc.le.trans hd)
+
+end Cslib.ForMathlib.Fintype
 
 end UniformFranklWilson

@@ -69,7 +69,7 @@ Polynomial-time names and adjacency are in
 
 public section
 
-open Finset _root_.SimpleGraph
+open Finset _root_.SimpleGraph Cslib.ForMathlib.Fintype
 
 namespace Cslib.ForMathlib.SimpleGraph
 
@@ -93,7 +93,7 @@ variable [Fintype α]
 theorem cliqueFree_franklWilsonGraph {p d : ℕ} [Fact p.Prime] (hd : p - 1 ≤ d) :
     (franklWilsonGraph α p d).CliqueFree ((Fintype.card α).choose (p - 1) + 1) := by
   intro t ht
-  have h := Fintype.card_le_choose_of_card_inter_ne_zmod (ι := t) (fun s => s.val.val)
+  have h := card_le_choose_of_card_inter_ne_zmod (ι := t) (fun s => s.val.val)
     (fun s => s.val.property)
     (fun i j hij h => ht.isClique i.property j.property
       (mt Subtype.ext hij) ((ZMod.natCast_eq_natCast_iff' _ _ _).1 h)) hd
@@ -109,7 +109,7 @@ theorem indepSetFree_franklWilsonGraph {p d : ℕ} (hp : 0 < p) :
   have hLc : #L = d / p := by
     rw [hL, card_image_of_injective _ (fun a b h =>
       Nat.eq_of_mul_eq_mul_right hp (Nat.add_right_cancel h)), card_range]
-  have h := Fintype.card_le_choose_of_card_inter_mem_of_lt (ι := t) (fun s => s.val.val) L
+  have h := card_le_choose_of_card_inter_mem_of_lt (ι := t) (fun s => s.val.val) L
     (fun s => s.val.property) (fun i j hij => ?_) ?_
   · rw [Fintype.card_coe, ht.card_eq, hLc] at h
     omega

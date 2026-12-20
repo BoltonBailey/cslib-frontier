@@ -31,7 +31,7 @@ family theorems.
 set_option linter.privateModule false
 namespace CslibFrontierTests.Merged.Bollobas
 
-open Finset
+open Finset Cslib.ForMathlib.Finset Cslib.ForMathlib.Fintype
 
 -- 1. Tight symmetric Bollobás witness (`r = 2`, `s = 2` on `Fin 4`): all `2`-subsets and their
 -- complements achieve equality `∑ = 1` over `ℚ` and `ℝ`, and `#s = 6 = (2 + 2).choose 2`.
@@ -57,17 +57,17 @@ private theorem twoSubsets_card : #twoSubsets = 6 := by
 
 example :
     ∑ S ∈ twoSubsets, ((#S + #(Finset.univ \ S)).choose #S : ℚ)⁻¹ ≤ 1 :=
-  Finset.sum_inv_choose_le_one_of_disjoint (fun S _ => twoSubsets_disjoint S) twoSubsets_cross
+  sum_inv_choose_le_one_of_disjoint (fun S _ => twoSubsets_disjoint S) twoSubsets_cross
 
 example :
     ∑ S ∈ twoSubsets, ((#S + #(Finset.univ \ S)).choose #S : ℝ)⁻¹ ≤ 1 :=
-  Finset.sum_inv_choose_le_one_of_disjoint (fun S _ => twoSubsets_disjoint S) twoSubsets_cross
+  sum_inv_choose_le_one_of_disjoint (fun S _ => twoSubsets_disjoint S) twoSubsets_cross
 
 example :
     ∑ S ∈ twoSubsets, ((#S + #(Finset.univ \ S)).choose #S : ℚ)⁻¹ = 1 ∧
     #twoSubsets ≤ (2 + 2).choose 2 ∧
     #twoSubsets = (2 + 2).choose 2 := by
-  refine ⟨?_, Finset.card_le_choose_of_disjoint ?_ ?_ (fun S _ => twoSubsets_disjoint S)
+  refine ⟨?_, card_le_choose_of_disjoint ?_ ?_ (fun S _ => twoSubsets_disjoint S)
       twoSubsets_cross, by rw [twoSubsets_card]; decide⟩
   · have hsum :
         ∑ S ∈ twoSubsets, ((#S + #(Finset.univ \ S)).choose #S : ℚ)⁻¹ =
@@ -103,7 +103,7 @@ example :
         ((#(unequalA i) + #(unequalB i)).choose #(unequalA i) : ℚ)⁻¹ ≤ 1 ∧
     ∑ i ∈ (Finset.univ : Finset (Fin 2)),
         ((#(unequalA i) + #(unequalB i)).choose #(unequalA i) : ℚ)⁻¹ = 5 / 6 := by
-  refine ⟨Finset.sum_inv_choose_le_one_of_disjoint ?_ ?_, ?_⟩
+  refine ⟨sum_inv_choose_le_one_of_disjoint ?_ ?_, ?_⟩
   · intro i _
     fin_cases i <;> decide
   · intro i _ j _ hij
@@ -129,7 +129,7 @@ private def skewB : Fin 2 → Finset (Fin 3)
 example :
     Fintype.card (Fin 2) ≤ (1 + 1).choose 1 ∧
     Disjoint (skewA 1) (skewB 0) := by
-  refine ⟨Fintype.card_le_choose_of_lt_not_disjoint skewA skewB ?_ ?_ ?_ ?_, by decide⟩
+  refine ⟨card_le_choose_of_lt_not_disjoint skewA skewB ?_ ?_ ?_ ?_, by decide⟩
   · intro i; fin_cases i <;> decide
   · intro i; fin_cases i <;> decide
   · intro i; fin_cases i <;> decide
@@ -151,7 +151,7 @@ example :
     Fintype.card (Fin 2) ≤ (1 + 1).choose 1 ∧
     (1 : ℚ) < ∑ i ∈ (Finset.univ : Finset (Fin 2)),
         ((#(skewLymA i) + #(skewLymB i)).choose #(skewLymA i) : ℚ)⁻¹ := by
-  refine ⟨Fintype.card_le_choose_of_lt_not_disjoint skewLymA skewLymB ?_ ?_ ?_ ?_, ?_⟩
+  refine ⟨card_le_choose_of_lt_not_disjoint skewLymA skewLymB ?_ ?_ ?_ ?_, ?_⟩
   · intro i; fin_cases i <;> decide
   · intro i; fin_cases i <;> decide
   · intro i; fin_cases i <;> decide
@@ -167,7 +167,7 @@ example :
 -- 5. Boundary case `r = 0, s = 0` and infinite ground type `ℕ`.
 example :
     Fintype.card (Fin 1) ≤ (0 + 0).choose 0 :=
-  Fintype.card_le_choose_of_lt_not_disjoint
+  card_le_choose_of_lt_not_disjoint
     (fun _ : Fin 1 => (∅ : Finset ℕ)) (fun _ : Fin 1 => (∅ : Finset ℕ))
     (fun _ => le_rfl) (fun _ => le_rfl) (fun _ => disjoint_empty_left _)
     (fun i j hij => absurd hij (by omega))

@@ -25,24 +25,27 @@ length `ℓ / 2`.
 
 ## Main definitions
 
-* `SimpleGraph.MetricGraph.equalLength`: a finite/connected simple graph equipped with constant
-  positive edge length `ℓ`.
-* `SimpleGraph.MetricGraph.midpointPoints`: vertices together with edge midpoints `1 / 2`.
-* `SimpleGraph.MetricGraph.midpointSubdivision`: the midpoint subdivision of a weighted graph.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.equalLength`: a finite/connected simple graph equipped
+  with constant positive edge length `ℓ`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.midpointPoints`: vertices together with edge midpoints
+  `1 / 2`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.midpointSubdivision`: the midpoint subdivision of a
+  weighted graph.
 
 ## Main results
 
-* `SimpleGraph.MetricGraph.dist_vertex_eq_of_const_weight`: vertex distance equals `ℓ * G.dist`
-  when all edges have weight `ℓ`.
-* `SimpleGraph.MetricGraph.bipartite_dist_vertex_adj_diff`: in a bipartite equal-length graph,
-  `|dist (vertex t) (vertex u) - dist (vertex t) (vertex v)| = ℓ` for every edge `u ~ v`.
-* `SimpleGraph.MetricGraph.bipartite_const_weight_dist_edgePoint_affine`: in a bipartite
-  equal-length graph, `s ↦ dist (vertex t) (edgePoint d s)` is affine on every edge without
-  subdivision.
-* `SimpleGraph.MetricGraph.midpointSubdivision_isBipartite`: the midpoint subdivision is
-  bipartite.
-* `SimpleGraph.MetricGraph.midpointSubdivision_weight_eq`: when `W` has constant edge length `ℓ`,
-  every edge of `midpointSubdivision W` has length `ℓ / 2`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.dist_vertex_eq_of_const_weight`: vertex distance equals
+  `ℓ * G.dist` when all edges have weight `ℓ`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.bipartite_dist_vertex_adj_diff`: in a bipartite
+  equal-length graph, `|dist (vertex t) (vertex u) - dist (vertex t) (vertex v)| = ℓ` for every
+  edge `u ~ v`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.bipartite_const_weight_dist_edgePoint_affine`: in a
+  bipartite equal-length graph, `s ↦ dist (vertex t) (edgePoint d s)` is affine on every edge
+  without subdivision.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.midpointSubdivision_isBipartite`: the midpoint
+  subdivision is bipartite.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.midpointSubdivision_weight_eq`: when `W` has constant
+  edge length `ℓ`, every edge of `midpointSubdivision W` has length `ℓ / 2`.
 
 ## References
 
@@ -53,10 +56,9 @@ length `ℓ / 2`.
 public section
 
 open scoped unitInterval
+open SimpleGraph SimpleGraph.MetricGraph
 
-namespace SimpleGraph
-
-namespace MetricGraph
+namespace Cslib.ForMathlib.SimpleGraph.MetricGraph
 
 universe u
 
@@ -405,6 +407,4 @@ theorem midpointSubdivision_dist_edgePoint_affine [Finite V] {W : WeightedGraph 
     (midpointSubdivision_isBipartite W)
     (fun _ he => midpointSubdivision_weight_eq hconst he) t₀ d' s
 
-end MetricGraph
-
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph.MetricGraph

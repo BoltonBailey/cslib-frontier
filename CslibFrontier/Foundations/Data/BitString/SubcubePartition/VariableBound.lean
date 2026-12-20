@@ -39,6 +39,7 @@ public section
 namespace Cslib.BitString.SubcubePartition
 
 open SimpleGraph Cslib.ForMathlib.SimpleGraph.Subgraph
+open Cslib.ForMathlib.SimpleGraph (exists_small_components_subset ncard_isolated_univ)
 
 variable {ι : Type*} [Fintype ι] {P : Finset (PartialAssignment ι)}
 
@@ -67,7 +68,7 @@ private theorem exists_blocks (P : Finset (PartialAssignment ι)) (S : Set ι) [
       2 * ((crossingGraph P).induce S).oddComponents.ncard + (endComponents P S).ncard ≤
         U.card + 2 * {v | ((crossingGraph P).induce S).IsIsolated v}.ncard := by
   obtain ⟨U, hU, hblocks, hcount⟩ :=
-    (crossingGraph P).exists_small_components_subset S (endComponents P S)
+    exists_small_components_subset (crossingGraph P) S (endComponents P S)
   refine ⟨U, hU, ?_, hcount⟩
   intro i hi
   obtain ⟨T, hT, hiT, hsize, hclosed, htriple⟩ := hblocks i hi
@@ -109,7 +110,7 @@ private theorem exists_deletion [Finite ι] (h : IsPartition P) (hs : Nonsingula
     rw [hm.isMatching.ncard_verts_eq_two_mul] at hv
     have := Nat.card_pos (α := ι)
     exact (Set.ncard_pos (Set.toFinite _)).mp (by omega)
-  obtain ⟨N, hn, hnS, hl⟩ := hm.isMatching.exists_subset_compl S
+  obtain ⟨N, hn, hnS, hl⟩ := IsMatching.exists_subset_compl hm.isMatching S
   have hr := h.rank_le hs.tight Sᶜ N hn hnS
   have hi := hs.isolates_le_end Sᶜ hu
   obtain ⟨U, hU, hsmall, hw⟩ := exists_blocks P Sᶜ
@@ -120,7 +121,7 @@ private theorem exists_deletion [Finite ι] (h : IsPartition P) (hs : Nonsingula
   have hfull := full_rank h hs.tight hm.isMatching
   -- Equality also forces the isolate bound for all components to be tight.
   have hi' := hs.isolates_le Sᶜ hu
-  obtain ⟨W, hW, _, hall⟩ := (crossingGraph P).exists_small_components_subset Sᶜ Set.univ
+  obtain ⟨W, hW, _, hall⟩ := exists_small_components_subset (crossingGraph P) Sᶜ Set.univ
   have hcW := Set.ncard_le_ncard hW
   rw [Set.ncard_coe_finset] at hcW
   rw [Set.ncard_univ] at hall

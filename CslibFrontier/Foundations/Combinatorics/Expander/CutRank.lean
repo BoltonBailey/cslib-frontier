@@ -54,6 +54,8 @@ public section
 namespace Cslib.RotationMap
 
 open Finset Matrix
+open Cslib.ForMathlib.SimpleGraph (blockRank_add_pivots_le
+  card_union_neighbors_le_card_add_blockRank_mul)
 open scoped BigOperators
 
 private theorem tanner_of_mixing {s t n d μ : ℝ} (hs : 0 < s) (ht : 0 ≤ t)
@@ -115,7 +117,7 @@ theorem card_mul_card_le_cutRank_sub_pivots_mul [Field K] (G : RotationMap V D)
           (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) := by
   have hrk : (G.toSimpleGraph.adjMatrix K).blockRank (↑S : Set V) (↑X : Set V)ᶜ + k ≤
       (G.toSimpleGraph.adjMatrix K).cutRank (↑X : Set V) :=
-    G.toSimpleGraph.blockRank_add_pivots_le (K := K) (↑S : Set V) (↑X : Set V) (↑X : Set V)ᶜ
+    blockRank_add_pivots_le (K := K) G.toSimpleGraph (↑S : Set V) (↑X : Set V) (↑X : Set V)ᶜ
       (coe_subset.mpr hSX) r c hr hc hp ht hz
   have hk : k ≤ (G.toSimpleGraph.adjMatrix K).cutRank (↑X : Set V) :=
     (Nat.le_add_left _ _).trans hrk
@@ -139,7 +141,7 @@ theorem card_mul_card_le_cutRank_sub_pivots_mul [Field K] (G : RotationMap V D)
       _ ≤ #(univ.image (G.neighbor v)) := card_le_card hsub
       _ ≤ #univ := card_image_le
       _ = Fintype.card D := card_univ
-  have hcover := G.toSimpleGraph.card_union_neighbors_le_card_add_blockRank_mul (K := K) S X
+  have hcover := card_union_neighbors_le_card_add_blockRank_mul (K := K) G.toSimpleGraph S X
     (Fintype.card D) hdeg
   refine ⟨hk, (card_mul_card_le_card_mul_of_interedges G S T hinter).trans ?_⟩
   apply mul_le_mul_of_nonneg_right _ (add_nonneg (Nat.cast_nonneg _)

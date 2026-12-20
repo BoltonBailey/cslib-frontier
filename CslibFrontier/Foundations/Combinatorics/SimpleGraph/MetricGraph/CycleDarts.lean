@@ -24,24 +24,26 @@ distance, and leaving the cycle along a non-cycle edge moves away from every nea
 
 ## Main results
 
-* `SimpleGraph.Walk.IsCycle.edge_eq_or_eq_of_fst_eq`: a vertex of a cycle meets at most two of
-  its edges.
-* `SimpleGraph.MetricGraph.circleMap_eq_edgePoint_of_eventually`: if `circleMap` runs along a dart
-  near one interior parameter, it runs along the whole dart.
-* `SimpleGraph.MetricGraph.circleMap_eq_edgePoint_of_local`,
-  `SimpleGraph.MetricGraph.circleMap_eq_edgePoint_of_vertex`: the two cases of
+* `Cslib.ForMathlib.SimpleGraph.Walk.IsCycle.edge_eq_or_eq_of_fst_eq`: a vertex of a cycle meets
+  at most two of its edges.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.circleMap_eq_edgePoint_of_eventually`: if `circleMap`
+  runs along a dart near one interior parameter, it runs along the whole dart.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.circleMap_eq_edgePoint_of_local`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.circleMap_eq_edgePoint_of_vertex`: the two cases of
   `circleMap_local_dichotomy` extended to whole darts.
-* `SimpleGraph.MetricGraph.IsShortestCycle.exists_walk_dist_eq`: two vertices of a shortest cycle
-  are joined by a walk along the cycle whose length is their distance.
-* `SimpleGraph.MetricGraph.IsShortestCycle.dist_circleMap_lt_dist_edgePoint`: a point a short way
-  along a non-cycle dart at a cycle vertex `v` is farther than `v` from every cycle point near `v`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.IsShortestCycle.exists_walk_dist_eq`: two vertices of a
+  shortest cycle are joined by a walk along the cycle whose length is their distance.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.IsShortestCycle.dist_circleMap_lt_dist_edgePoint`: a
+  point a short way along a non-cycle dart at a cycle vertex `v` is farther than `v` from every
+  cycle point near `v`.
 -/
 
 public section
 
 open scoped unitInterval Topology
+open SimpleGraph
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 universe u
 
@@ -68,7 +70,13 @@ theorem Walk.IsCycle.edge_eq_or_eq_of_fst_eq {V : Type u} {G : SimpleGraph V} {u
   rw [hc.ncard_neighborSet_toSubgraph_eq_two hv] at h3
   exact lt_irrefl _ h3
 
-namespace MetricGraph
+end Cslib.ForMathlib.SimpleGraph
+
+open SimpleGraph.MetricGraph
+
+namespace Cslib.ForMathlib.SimpleGraph.MetricGraph
+
+universe u
 
 variable {V : Type u} {W : WeightedGraph V}
 
@@ -367,7 +375,7 @@ theorem IsShortestCycle.dist_circleMap_lt_dist_edgePoint [Finite V] {v₀ : V}
           (vertexDist_le p_b)
       have hwr : r_y < w := ht1
       linarith
-    · obtain ⟨p_c, hpc_sub, hpc_len⟩ := hs.exists_walk_dist_eq hv hx
+    · obtain ⟨p_c, hpc_sub, hpc_len⟩ := IsShortestCycle.exists_walk_dist_eq hs hv hx
       have hcyc_le := walkLength_le_of_detour hs hd_fst hd_not ⟨p_d, hp_d_path⟩ hv_mem
         p_c.reverse (fun e he => by
           rw [Walk.edges_reverse, List.mem_reverse] at he
@@ -419,6 +427,4 @@ theorem IsShortestCycle.dist_circleMap_lt_dist_edgePoint [Finite V] {v₀ : V}
 
 end ShortestCycle
 
-end MetricGraph
-
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph.MetricGraph

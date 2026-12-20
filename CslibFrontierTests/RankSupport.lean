@@ -64,7 +64,8 @@ private instance : DecidablePred (· ∈ leftSide) := fun u ↦
 
 -- Each of the two exterior vertices has a different incident edge, so the cut has rank two.
 example : 2 ≤ (matching.adjMatrix (ZMod 2)).cutRank leftSide := by
-  have h := matching.ncard_externalNeighbors_le_cutRank_mul (K := ZMod 2) leftSide 1 (by decide)
+  have h := Cslib.ForMathlib.SimpleGraph.ncard_externalNeighbors_le_cutRank_mul (K := ZMod 2)
+    matching leftSide 1 (by decide)
   have hc : ({v | v ∉ leftSide ∧ ∃ u ∈ leftSide, matching.Adj u v} :
       Set (Fin 2 × Bool)).ncard = 2 := by
     rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]

@@ -42,7 +42,7 @@ public section
 
 namespace Cslib.DecisionTree
 
-open Finset Function
+open Finset Function Cslib.ForMathlib.Finset
 
 variable {ι : Type*} [DecidableEq ι]
 

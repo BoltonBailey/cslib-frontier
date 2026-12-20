@@ -69,7 +69,7 @@ end Approximation
 
 section Crown
 
-open SimpleGraph
+open SimpleGraph Cslib.ForMathlib.SimpleGraph
 
 private def star : SimpleGraph (Fin 4) where
   Adj u v := u ≠ v ∧ (u = 0 ∨ v = 0)
@@ -87,22 +87,22 @@ private def twoEdges : SimpleGraph (Fin 4) where
 private instance : DecidableRel twoEdges.Adj := fun u v =>
   inferInstanceAs (Decidable (u ≠ v ∧ u / 2 = v / 2))
 
-example : star.IsCrown {1, 2, 3} {0} ∧ ¬ star.IsCrown {0} {1, 2, 3} ∧
-    ¬ star.IsCrown {1} ∅ ∧ ¬ star.IsCrown {0, 1} {0, 1, 2, 3} ∧
-    twoEdges.IsCrown {0} {1} ∧ twoEdges.IsCrown {0, 2} {1, 3} ∧
-    ¬ twoEdges.IsCrown {0, 1} {0, 1} := by decide
+example : IsCrown star {1, 2, 3} {0} ∧ ¬ IsCrown star {0} {1, 2, 3} ∧
+    ¬ IsCrown star {1} ∅ ∧ ¬ IsCrown star {0, 1} {0, 1, 2, 3} ∧
+    IsCrown twoEdges {0} {1} ∧ IsCrown twoEdges {0, 2} {1, 3} ∧
+    ¬ IsCrown twoEdges {0, 1} {0, 1} := by decide
 
 private theorem star_vertexCoverNum : star.vertexCoverNum = 1 := by
-  have h : star.IsCrown {1, 2, 3} {0} := by decide
+  have h : IsCrown star {1, 2, 3} {0} := by decide
   have hall : ∀ v : Fin 4, v ∈ ({1, 2, 3} : Finset (Fin 4)) ∪ {0} := by decide
   have : IsEmpty ↥((↑({1, 2, 3} : Finset (Fin 4)) ∪ ↑({0} : Finset (Fin 4)) : Set (Fin 4))ᶜ) :=
     ⟨fun ⟨v, hv⟩ => hv (by rw [← Finset.coe_union, Finset.mem_coe]; exact hall v)⟩
   rw [h.vertexCoverNum_eq, vertexCoverNum_of_subsingleton, Finset.card_singleton, zero_add,
     Nat.cast_one]
 
-example : ∃ C H : Finset (Fin 4), C.Nonempty ∧ H.Nonempty ∧ star.IsCrown C H := by
+example : ∃ C H : Finset (Fin 4), C.Nonempty ∧ H.Nonempty ∧ IsCrown star C H := by
   have hadj : ∀ v : Fin 4, star.Adj v (if v = 0 then 1 else 0) := by decide
-  rcases star.exists_isMatchingInto_or_exists_isCrown_of_forall_exists_adj (k := 1)
+  rcases exists_isMatchingInto_or_exists_isCrown_of_forall_exists_adj (G := star) (k := 1)
       (fun v => ⟨_, hadj v⟩) (by decide) with ⟨A, B, m, hAB, hm, hA⟩ | h
   · have := hm.card_le_vertexCoverNum hAB
     rw [star_vertexCoverNum] at this
@@ -111,7 +111,7 @@ example : ∃ C H : Finset (Fin 4), C.Nonempty ∧ H.Nonempty ∧ star.IsCrown C
   · exact h
 
 example {S : Finset (Fin 3)} (hS : (⊤ : SimpleGraph (Fin 3)).IsVertexCover S) : 2 ≤ S.card := by
-  have htri : ∀ C H : Finset (Fin 3), (⊤ : SimpleGraph (Fin 3)).IsCrown C H → C = ∅ := by decide
+  have htri : ∀ C H : Finset (Fin 3), IsCrown (⊤ : SimpleGraph (Fin 3)) C H → C = ∅ := by decide
   have := card_le_two_mul_card_of_forall_isCrown_eq_empty htri hS
   rw [Fintype.card_fin] at this
   omega

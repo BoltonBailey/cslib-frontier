@@ -79,7 +79,7 @@ public section
 
 namespace Cslib.Machines
 
-open Relation
+open Relation Cslib.ForMathlib.Relation
 
 universe u v w
 

@@ -29,22 +29,25 @@ field `K`. It has degree at most `s` in the sense of `Cslib.BitString.lowDegree`
 bound `Cslib.BitString.finrank_lowDegree_le` counts the sets of at most `s` coordinates. Evaluated
 at the indicator vectors of the members, these functions form a diagonal matrix with nonzero
 diagonal, so they are linearly independent and number at most `∑_{i ≤ s} C(n, i)`
-(`Fintype.card_le_sum_choose_of_card_inter_mem`). Over `ZMod p` this nonuniform form is due to
-Deza, Frankl and Singhi [DezaFranklSinghi1983].
+(`Cslib.ForMathlib.Fintype.card_le_sum_choose_of_card_inter_mem`). Over `ZMod p` this nonuniform
+form is due to Deza, Frankl and Singhi [DezaFranklSinghi1983].
 
 For a `d`-uniform family, the general bound `C(n, s)` over an arbitrary field under `s ≤ d`
-(`Fintype.card_le_choose_of_card_inter_mem`) and its modular Frankl–Wilson specialization over
-`ZMod p` (`Fintype.card_le_choose_of_card_inter_mem_zmod`) [FranklWilson1981] live in
-`CslibFrontier.Foundations.Combinatorics.SetFamily.FranklWilsonInclusion`. Specializing to `K = ℚ`
-yields the **Ray-Chaudhuri–Wilson theorem** (`Fintype.card_le_choose_of_card_inter_mem_of_lt`): a
-`d`-uniform family whose pairwise intersection sizes lie in a set `L` of `s` naturals below `d` has
-at most `C(n, s)` members [RayChaudhuriWilson1975] [Jukna2011, Chapter 13].
+(`Cslib.ForMathlib.Fintype.card_le_choose_of_card_inter_mem`) and its modular Frankl–Wilson
+specialization over `ZMod p` (`Cslib.ForMathlib.Fintype.card_le_choose_of_card_inter_mem_zmod`)
+[FranklWilson1981] live in
+`CslibFrontier.Foundations.Combinatorics.SetFamily.FranklWilsonInclusion`.
+Specializing to `K = ℚ` yields the **Ray-Chaudhuri–Wilson theorem**
+(`Cslib.ForMathlib.Fintype.card_le_choose_of_card_inter_mem_of_lt`): a `d`-uniform family whose
+pairwise intersection sizes lie in a set `L` of `s` naturals below `d` has at most `C(n, s)`
+members [RayChaudhuriWilson1975] [Jukna2011, Chapter 13].
 
 ## Main results
 
-* `Fintype.card_le_sum_choose_of_card_inter_mem`: the nonuniform bound `∑_{i ≤ s} C(n, i)` over any
-  field.
-* `Fintype.card_le_choose_of_card_inter_mem_of_lt`: the Ray-Chaudhuri–Wilson theorem.
+* `Cslib.ForMathlib.Fintype.card_le_sum_choose_of_card_inter_mem`: the nonuniform bound
+  `∑_{i ≤ s} C(n, i)` over any field.
+* `Cslib.ForMathlib.Fintype.card_le_choose_of_card_inter_mem_of_lt`: the Ray-Chaudhuri–Wilson
+  theorem.
 
 ## References
 
@@ -119,13 +122,15 @@ private theorem card_le_of_linearIndependent {ι : Type*} [Fintype ι] [Fintype 
 
 end Polynomials
 
+namespace Cslib.ForMathlib.Fintype
+
 variable {K ι κ : Type*} [Field K] [Fintype ι] [Fintype κ] [DecidableEq κ]
 
 /-- **The nonuniform bound**: if no member size lies in `L ⊆ K` and every pairwise intersection
 size of distinct members does, the family has at most `∑_{i ≤ |L|} C(|κ|, i)` members. Over
 `ZMod p` this is the bound of Deza, Frankl and Singhi [DezaFranklSinghi1983]; the proof is the
 multilinear polynomial method [AlonBabaiSuzuki1991]. -/
-theorem Fintype.card_le_sum_choose_of_card_inter_mem (A : ι → Finset κ) (L : Finset K)
+theorem card_le_sum_choose_of_card_inter_mem (A : ι → Finset κ) (L : Finset K)
     (hself : ∀ i, (#(A i) : K) ∉ L) (hinter : ∀ i j, i ≠ j → (#(A i ∩ A j) : K) ∈ L) :
     Fintype.card ι ≤ ∑ i ∈ range (#L + 1), (Fintype.card κ).choose i := by
   classical
@@ -144,12 +149,12 @@ theorem Fintype.card_le_sum_choose_of_card_inter_mem (A : ι → Finset κ) (L :
 /-- **Ray-Chaudhuri–Wilson**: a `d`-uniform family whose distinct members meet in a number of
 points lying in a set `L` of naturals below `d` has at most `C(|κ|, |L|)` members
 [RayChaudhuriWilson1975] [AlonBabaiSuzuki1991] [Jukna2011, Chapter 13]. -/
-theorem Fintype.card_le_choose_of_card_inter_mem_of_lt (A : ι → Finset κ) {d : ℕ} (L : Finset ℕ)
+theorem card_le_choose_of_card_inter_mem_of_lt (A : ι → Finset κ) {d : ℕ} (L : Finset ℕ)
     (hcard : ∀ i, #(A i) = d) (hinter : ∀ i j, i ≠ j → #(A i ∩ A j) ∈ L)
     (hL : ∀ l ∈ L, l < d) :
     Fintype.card ι ≤ (Fintype.card κ).choose #L := by
   simpa only [Finset.card_map] using
-    Fintype.card_le_choose_of_card_inter_mem (K := ℚ) A (L.map Nat.castEmbedding) hcard
+    card_le_choose_of_card_inter_mem (K := ℚ) A (L.map Nat.castEmbedding) hcard
       (fun i j hij => mem_map_of_mem _ (hinter i j hij))
       (fun hd => by
         obtain ⟨l, hl, hld⟩ := mem_map.1 hd
@@ -158,5 +163,7 @@ theorem Fintype.card_le_choose_of_card_inter_mem_of_lt (A : ι → Finset κ) {d
       (by
         rw [Finset.card_map, ← Finset.card_range d]
         exact card_le_card fun l hl => mem_range.2 (hL l hl))
+
+end Cslib.ForMathlib.Fintype
 
 end

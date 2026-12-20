@@ -52,6 +52,8 @@ assert_not_exists Complex
 
 namespace Cslib.Combinatorics.GallaiMilgramRobbins
 
+open Cslib.ForMathlib.SimpleGraph (IsMatchingInto IsCrown exists_isCrown_forall_isCrown_eq_empty
+  exists_isMatchingInto_or_exists_card_lt exists_isCrown_of_card_lt)
 open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMaximumMatching)
 
 universe u
@@ -104,7 +106,7 @@ theorem minEdgeCoverCard_spec {V : Type u} [Fintype V] [DecidableEq V]
 
 private theorem exists_subgraph_matching_of_isMatchingInto {V : Type u} [Finite V]
     {G : SimpleGraph V} {A B : Finset V} {m : V → V}
-    (hm : G.IsMatchingInto A B m) (hAB : Disjoint A B) :
+    (hm : IsMatchingInto G A B m) (hAB : Disjoint A B) :
     ∃ H : G.Subgraph, H.IsMatching ∧ H.edgeSet.ncard = A.card := by
   obtain ⟨H, hHverts, hHmat⟩ := hm.exists_isMatching hAB
   have hdisj : Disjoint (A : Set V) (m '' (A : Set V)) := Set.disjoint_left.mpr
@@ -202,7 +204,7 @@ private theorem starForest_exists_isMatchingInto {V : Type u} [Fintype V]
     {G : SimpleGraph V} [DecidableRel G.Adj] :
     ∀ n : ℕ, ∀ H : Finset (Sym2 V), H.card = n →
       H ⊆ G.edgeFinset → (∀ e ∈ H, ∃ v ∈ e, ∀ e' ∈ H, v ∈ e' → e' = e) →
-      ∃ (A B : Finset V) (m : V → V), G.IsMatchingInto A B m ∧ Disjoint A B ∧
+      ∃ (A B : Finset V) (m : V → V), IsMatchingInto G A B m ∧ Disjoint A B ∧
         A ⊆ edgeCoveredVerts H ∧ B ⊆ edgeCoveredVerts H ∧
         (edgeCoveredVerts H).card ≤ H.card + A.card := by
   classical
@@ -234,7 +236,7 @@ private theorem starForest_exists_isMatchingInto {V : Type u} [Fintype V]
       obtain ⟨m, hm⟩ := (⟨fun _ _ => Finset.mem_singleton_self v,
           fun a ha => Finset.mem_singleton.mp ha ▸ huv,
           fun a ha b hb _ => (Finset.mem_singleton.mp ha).trans
-            (Finset.mem_singleton.mp hb).symm⟩ : G.IsMatchingInto {u} {v} (fun _ => v)).union hm'
+            (Finset.mem_singleton.mp hb).symm⟩ : IsMatchingInto G {u} {v} (fun _ => v)).union hm'
         (Finset.disjoint_singleton_left.mpr fun h => hv_not_cov (hcovB' h))
       have hdisjAB : Disjoint ({u} ∪ A') ({v} ∪ B') := by
         simp only [Finset.disjoint_union_right, Finset.disjoint_union_left,
@@ -342,7 +344,7 @@ private theorem bipartite_vertexCoverNum_le_matching {V : Type u} [Finite V]
     G.vertexCoverNum ≤ (M.edgeSet.ncard : ℕ∞) := by
   have : Fintype V := Fintype.ofFinite V
   classical
-  obtain ⟨C, H, hCH, hfree⟩ := G.exists_isCrown_forall_isCrown_eq_empty
+  obtain ⟨C, H, hCH, hfree⟩ := exists_isCrown_forall_isCrown_eq_empty (G := G)
   set R : Set V := (↑C ∪ ↑H : Set V)ᶜ
   set G' := G.induce R
   let L' : Finset R := Finset.univ.filter fun v => col v.val = 0
@@ -355,14 +357,14 @@ private theorem bipartite_vertexCoverNum_le_matching {V : Type u} [Finite V]
     simp only [L', Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and, Fin.ext_iff,
       Fin.val_zero]
     omega
-  obtain ⟨m', hm'⟩ : ∃ m', G'.IsMatchingInto L' L'ᶜ m' :=
-    (G'.exists_isMatchingInto_or_exists_card_lt L' L'ᶜ).resolve_right fun ⟨S, hSL', hSlt⟩ => by
+  obtain ⟨m', hm'⟩ : ∃ m', IsMatchingInto G' L' L'ᶜ m' :=
+    (exists_isMatchingInto_or_exists_card_lt L' L'ᶜ).resolve_right fun ⟨S, hSL', hSlt⟩ => by
       have hN : (S.biUnion fun v => G'.neighborFinset v) ⊆ L'ᶜ := fun w hw => by
         rcases Finset.mem_biUnion.mp hw with ⟨u, huS, huw⟩
         have hadj : G'.Adj u w := (G'.mem_neighborFinset u w).mp huw
         exact Finset.mem_compl.mpr fun hwL => hL'_ind (hSL' huS) hwL hadj.ne hadj
       rw [Finset.inter_eq_left.mpr hN] at hSlt
-      obtain ⟨C', H', -, hC'ne, hC'H'⟩ := G'.exists_isCrown_of_card_lt (hL'_ind.mono hSL') hSlt
+      obtain ⟨C', H', -, hC'ne, hC'H'⟩ := exists_isCrown_of_card_lt (hL'_ind.mono hSL') hSlt
       exact hC'ne.ne_empty (hfree C' H' hC'H')
   obtain ⟨mH, hmH⟩ := hCH.exists_isMatchingInto
   obtain ⟨m₁, hm₁⟩ := hm'.map_subtype
@@ -391,8 +393,9 @@ private theorem bipartite_vertexCoverNum_le_matching {V : Type u} [Finite V]
 
 /-- **Kőnig–Egerváry bipartite duality (1931):** on every finite bipartite simple graph `G`,
 every maximum matching `M` satisfies `ν(G) = τ(G)` (derived via crown reduction
-`SimpleGraph.IsCrown.vertexCoverNum_eq` and Hall's dichotomy
-`SimpleGraph.exists_isMatchingInto_or_exists_card_lt`), and when isolate-free `α(G) = ρ(G)`. -/
+`Cslib.ForMathlib.SimpleGraph.IsCrown.vertexCoverNum_eq` and Hall's dichotomy
+`Cslib.ForMathlib.SimpleGraph.exists_isMatchingInto_or_exists_card_lt`), and when isolate-free
+`α(G) = ρ(G)`. -/
 theorem konig_egervary_bipartite_duality {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (hbip : G.IsBipartite)
     {M : G.Subgraph} (hM : IsMaximumMatching M) :
