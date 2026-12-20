@@ -58,6 +58,9 @@ common string itself reproduces the transcript with zero failure probability
   perfect simulation is statistical simulation.
 * `Cslib.Complexity.PromiseBPP_subset_PromiseNIPZK`, `Cslib.Complexity.BPP_subset_NIPZK`:
   `BPP ⊆ NIPZK`, with the common string as the verifier's coins.
+* `Cslib.Complexity.PromiseNISZK_subset_PromiseAM`, `Cslib.Complexity.NISZK_subset_AM`:
+  `NISZK ⊆ AM`, viewing the common random string as Arthur's coins and the proof as Merlin's
+  reply.
 -/
 
 public section
@@ -244,5 +247,60 @@ theorem PromiseBPP_subset_PromiseNIPZK (enc : α ↪ List Bool) :
 noninteractive proof with an empty proof and a perfect simulator. -/
 theorem BPP_subset_NIPZK (enc : α ↪ List Bool) : BPP enc ⊆ NIPZK enc :=
   fun _ hA => PromiseBPP_subset_PromiseNIPZK enc hA
+
+/-- **`PromiseNISZK ⊆ PromiseAM`**: viewing the common random string as Arthur's public coin
+string and the prover's proof as Merlin's reply yields an Arthur–Merlin protocol for every
+promise problem in `PromiseNISZK`. -/
+theorem PromiseNISZK_subset_PromiseAM (enc : α ↪ List Bool) :
+    PromiseNISZK enc ⊆ PromiseAM enc := by
+  rintro A ⟨P, -, -, hSolves, -, -⟩
+  refine ⟨P.commonLength, P.proofLength, P.verify, P.computableInPolyTime_verify, fun a =>
+    ⟨fun ha => ?_, fun ha => hSolves.2 a ha⟩⟩
+  have hacc := hSolves.1 a ha
+  set m := P.commonLength.eval (enc a).length
+  have htrans : ((P.transcript a).map CRSTranscript.accepted) true =
+      ∑ r : Fin m → Bool, (2 ^ m : ℝ≥0∞)⁻¹ *
+        ((P.respond a r).map fun proof => P.verify (a, List.ofFn r ++ List.ofFn proof)) true := by
+    rw [CRSProtocol.transcript, PMF.map_bind, PMF.bind_apply, tsum_fintype]
+    refine Finset.sum_congr rfl fun r _ => ?_
+    rw [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+      Nat.cast_pow, Nat.cast_ofNat, PMF.map_comp]
+    rfl
+  have hle : ((P.transcript a).map CRSTranscript.accepted) true ≤
+      ((Finset.univ.filter fun r : Fin m → Bool =>
+        arthurMerlinSlice enc P.proofLength P.verify (a, List.ofFn r) = true).card : ℝ≥0∞) /
+        (2 ^ m : ℝ≥0∞) := by
+    rw [htrans, div_eq_mul_inv, ← nsmul_eq_mul, ← Finset.sum_const, Finset.sum_filter]
+    refine Finset.sum_le_sum fun r _ => ?_
+    by_cases hr : arthurMerlinSlice enc P.proofLength P.verify (a, List.ofFn r) = true
+    · rw [ite_eq_left hr]
+      simpa only [mul_one] using mul_le_mul_right ((P.respond a r).map _ |>.coe_le_one true)
+        (2 ^ m : ℝ≥0∞)⁻¹
+    · rw [ite_eq_right hr]
+      have hzero : ((P.respond a r).map fun proof =>
+          P.verify (a, List.ofFn r ++ List.ofFn proof)) true = 0 := by
+        rw [PMF.map_apply]
+        refine tsum_eq_zero_iff.2 fun proof => ?_
+        have hfalse : P.verify (a, List.ofFn r ++ List.ofFn proof) ≠ true := fun htrue => by
+          apply hr
+          simp only [arthurMerlinSlice, decide_eq_true_eq]
+          exact ⟨proof, htrue⟩
+        rw [ite_eq_right (Ne.symm hfalse)]
+      rw [hzero, mul_zero]
+  have hdiv : (2 / 3 : ℝ≥0∞) ≤
+      ((Finset.univ.filter fun r : Fin m → Bool =>
+        arthurMerlinSlice enc P.proofLength P.verify (a, List.ofFn r) = true).card : ℝ≥0∞) /
+        (2 ^ m : ℝ≥0∞) :=
+    hacc.trans hle
+  rw [ENNReal.le_div_iff_mul_le (by simp) (by simp), mul_comm, ← mul_div_assoc,
+    ENNReal.div_le_iff (by norm_num) (by norm_num), mul_comm _ (2 : ℝ≥0∞),
+    mul_comm _ (3 : ℝ≥0∞)] at hdiv
+  exact_mod_cast hdiv
+
+/-- **`NISZK ⊆ AM`**: every noninteractive statistical zero-knowledge language admits a
+two-message Arthur–Merlin protocol, with the common random string as Arthur's public coins and
+the proof as Merlin's message. -/
+theorem NISZK_subset_AM (enc : α ↪ List Bool) : NISZK enc ⊆ AM enc := fun _ hA =>
+  ofSet_mem_PromiseAM.mp (PromiseNISZK_subset_PromiseAM enc hA)
 
 end Cslib.Complexity

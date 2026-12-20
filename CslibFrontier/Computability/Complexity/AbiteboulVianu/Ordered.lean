@@ -9,9 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.PSPACE.FirstOrder
+public import CslibFrontier.Logics.FirstOrder.Ordered.TransitiveClosure
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicSpace
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.Closure
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure
 import CslibFrontier.Computability.Complexity.ImmermanVardi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
+import CslibFrontier.Logics.FirstOrder.Encoding.LogSpace
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 import CslibFrontier.Logics.FirstOrder.Encoding.PowerBound
 public import CslibFrontier.Logics.FirstOrder.Operator.Relabel
@@ -53,6 +59,9 @@ removes the built-in linear order via canonical `k`-pebble quotienting).
   equivalence **`FO(LFP) = FO(PFP) ↔ P = PSPACE`** on canonically ordered relational structures
   (corollary of Immerman–Vardi and ordered `FO(PFP) = PSPACE`, prerequisite to the unordered
   Abiteboul–Vianu theorem [AbiteboulVianu1995]).
+* `Cslib.Logic.FO.Ordered.exists_pfpDefinable_not_tcDefinable`: unconditional separation
+  **`FO(PFP) ⊄ FO(TC)`** on canonically ordered finite structures over a finite relational
+  vocabulary, transferring `NL ⊂ PSPACE` (`Cslib.Complexity.NL_ssubset_PSPACE`).
 
 ## References
 
@@ -1012,6 +1021,68 @@ theorem forall_lfpDefinable_iff_pfpDefinable_iff_P_eq_PSPACE :
     generalize hs : (orderedLHom (subLangHom syms)).reduct (M := M) = s at hred ⊢
     subst hred
     exact hM₀
+
+private theorem mem_NL_of_encodedLanguage_bitQuery_mem_NL {A : Set (List Bool)}
+    (hK : (bitQuery A).encodedLanguage bitVocab ∈ NL encStructure) :
+    A ∈ NL encBits := by
+  classical
+  have hlong_red : LogSpaceReducible encBits encStructure
+      (A ∩ {w : List Bool | 2 ≤ w.length}) ((bitQuery A).encodedLanguage bitVocab) := by
+    refine ⟨fun w => ⟨w.length, [w]⟩, by fun_prop, fun w => ?_⟩
+    rw [mem_encodedLanguage_bitQuery, bitVocab_wellFormed_iff]
+    simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, List.length_singleton, List.getD_cons_zero,
+      true_and]
+    tauto
+  have hlong_NL : A ∩ {w : List Bool | 2 ≤ w.length} ∈ NL encBits :=
+    hlong_red.mem_NL hK
+  let c0 : Bool := decide ([] ∈ A)
+  let c1 : Bool := decide ([false] ∈ A)
+  let c2 : Bool := decide ([true] ∈ A)
+  have hEmpty : ComputableInLogSpace (fun w : List Bool => w.isEmpty) encBits encBool :=
+    ComputableInLogSpace.of_isEmpty fun _ => rfl
+  have hTailEmpty : ComputableInLogSpace (fun w : List Bool => w.tail.isEmpty) encBits encBool :=
+    hEmpty.comp (ComputableInLogSpace.of_tail fun _ => rfl)
+  have hHead : ComputableInLogSpace (fun w : List Bool => w.headD false) encBits encBool :=
+    ComputableInLogSpace.bitsHeadD false
+  let shortDec (w : List Bool) : Bool :=
+    if w.isEmpty then c0
+    else if w.tail.isEmpty then (if w.headD false then c2 else c1)
+    else false
+  have hshort_L : A ∩ {w : List Bool | w.length < 2} ∈ Complexity.L encBits := by
+    refine ⟨shortDec, ComputableInLogSpace.ite hEmpty (.const c0)
+      (ComputableInLogSpace.ite hTailEmpty
+        (ComputableInLogSpace.ite hHead (.const c2) (.const c1))
+        (.const false)), fun w => ?_⟩
+    match w with
+    | [] => simp [shortDec, c0]
+    | [false] => simp [shortDec, c1]
+    | [true] => simp [shortDec, c2]
+    | a :: b :: t => simp [shortDec]
+  have hunion :
+      A = (A ∩ {w : List Bool | 2 ≤ w.length}) ∪ (A ∩ {w : List Bool | w.length < 2}) := by
+    ext w
+    simp only [Set.mem_union, Set.mem_inter_iff, Set.mem_ofPred_eq]
+    by_cases h : 2 ≤ w.length
+    · have hlt : ¬ w.length < 2 := by omega
+      tauto
+    · have hlt : w.length < 2 := by omega
+      tauto
+  rw [hunion]
+  exact union_mem_NL hlong_NL (L_subset_NL hshort_L)
+
+/-- **Unconditional ordered `FO(PFP) ⊄ FO(TC)` separation**: there exist a finite relational
+language `L` (equipped with an explicit vocabulary `Vocabulary L`) and an ordered query `K` that
+is definable in `FO(PFP)` yet not definable in `FO(TC)`. This transfers `NL ⊂ PSPACE`
+(`Cslib.Complexity.NL_ssubset_PSPACE`) via `FO(PFP) = PSPACE` and `FO(TC) = NL`
+[Vardi1982], [Immerman1999]. -/
+theorem exists_pfpDefinable_not_tcDefinable :
+    ∃ (L : Language.{0, 0}) (_ : L.IsRelational) (_ : Vocabulary L) (K : Query L),
+      PFPDefinable K ∧ ¬ TCDefinable K := by
+  obtain ⟨A, hA_PSPACE, hA_notNL⟩ := Set.exists_of_ssubset NL_ssubset_PSPACE
+  refine ⟨bitLang, inferInstance, bitVocab, bitQuery A,
+    PFPDefinable.of_encodedLanguage_mem_PSPACE bitVocab
+      (encodedLanguage_bitQuery_mem_PSPACE hA_PSPACE), fun hTC => ?_⟩
+  exact hA_notNL (mem_NL_of_encodedLanguage_bitQuery_mem_NL (hTC.encodedLanguage_mem_NL bitVocab))
 
 end AbiteboulVianuEquiv
 

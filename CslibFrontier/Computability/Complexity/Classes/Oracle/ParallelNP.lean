@@ -8,13 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Complexity.Classes.BPPpath
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedQuery
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ThresholdSearch
 public import CslibFrontier.Computability.Complexity.Classes.PH.OracleNP
+public import CslibFrontier.Computability.Complexity.Classes.PP
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.FewQueries
+import CslibFrontier.Computability.Complexity.Classes.PP.TruthTable
+import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.SharpP.Power
+import CslibFrontier.Computability.Complexity.Classes.SharpP.Products
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
@@ -30,6 +36,7 @@ import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -84,11 +91,19 @@ clause-count parity `OddMaxSAT` (`Cslib.Complexity.OddMaxSAT_PNPLogComplete`)
 * `Cslib.Complexity.OddMaxSAT_mem_PNPLog`: `OddMaxSAT ∈ PNPLog encCNF`.
 * `Cslib.Complexity.OddMaxSAT_PNPLogComplete`: **Wagner** completeness of `OddMaxSAT` for
   `PNPLog` under polynomial-time many-one reductions [Wagner1987] [Wagner1990].
+* `Cslib.Complexity.PNPLog_subset_PP`: `P^{NP[O(log n)]} ⊆ PP` via `PNPLog = PNPParallel` and
+  Fortnow–Reingold truth-table closure of `PP` [FortnowReingold1996].
+* `Cslib.Complexity.OddMaxSAT_mem_BPPpath`, `Cslib.Complexity.PNPLog_subset_BPPpath`:
+  `OddMaxSAT ∈ BPPpath` and `P^{NP[O(log n)]} ⊆ BPPpath` via exponential parity-weighted `#P`
+  threshold counts [HanHemaspaandraThierauf1997].
 
 ## References
 
 * [S. R. Buss, L. Hay, *On Truth-Table Reducibility to SAT*][BussHay1991]
 * [J.-Y. Cai et al., *The Boolean Hierarchy I: Structural Properties*][CaiEtAl1988]
+* [L. Fortnow, N. Reingold, *PP is closed under truth-table reductions*][FortnowReingold1996]
+* [Y. Han, L. A. Hemaspaandra, T. Thierauf, *Threshold computation and cryptographic
+  security*][HanHemaspaandraThierauf1997]
 * [L. A. Hemaspaandra, M. Ogihara, *The Complexity Theory Companion*, Section
   1.2][HemaspaandraOgihara2002]
 * [J. Kadin, *P^{NP[O(log n)]} and sparse Turing-complete sets for NP*][Kadin1989]
@@ -1521,6 +1536,108 @@ theorem OddMaxSAT_PNPLogComplete : PolyTimeComplete @PNPLog encCNF OddMaxSAT := 
     · simp only [ha, false_iff, ↓reduceIte]; omega
 
 end WagnerHardness
+
+/-! ### Part 4: Counting-class containments (`PNPLog ⊆ PP` and `PNPLog ⊆ BPPpath`) -/
+
+/-- **`P^{NP[O(log n)]} ⊆ PP`**: every problem in `PNPLog = PNPParallel` truth-table reduces in
+polynomial time to an `NP` (hence `PP`) oracle, and `PP` is closed under polynomial-time
+truth-table reductions (`Cslib.Complexity.PolyTimeTruthTableReducible.mem_PP`)
+[FortnowReingold1996]. -/
+theorem PNPLog_subset_PP {α : Type} (enc : α ↪ List Bool) :
+    PNPLog enc ⊆ PP enc := by
+  classical
+  intro L hL
+  rw [PNPLog_eq_PNPParallel] at hL
+  obtain ⟨A, hA, gen, dec, hgen, hdec, hLspec⟩ := mem_PNPParallel.mp hL
+  have hr : ComputableInPolyTime (fun a => (gen a).length) enc encUnary := by
+    realize_ppt
+  have hq : ComputableInPolyTime (fun x : α × ℕ => (gen x.1).getD x.2 [])
+      (encProd enc encUnary) encBits := by
+    realize_ppt
+  refine PolyTimeTruthTableReducible.mem_PP
+    ⟨fun a => (gen a).length, fun x => (gen x.1).getD x.2 [], dec, ⟨hr, hq, hdec⟩, fun a => ?_⟩
+    (NP_subset_PP hA)
+  rw [hLspec a]
+  have hans : truthTableAnswers ((fun x : α × ℕ => (gen x.1).getD x.2 []) ⁻¹' A)
+      (fun a => (gen a).length) a = (gen a).map (fun q => decide (q ∈ A)) := by
+    refine List.ext_getElem (by simp [truthTableAnswers]) fun i hi₁ hi₂ => ?_
+    simp only [truthTableAnswers, List.getElem_ofFn, Set.mem_preimage, List.getElem_map]
+    rw [List.getD_eq_getElem _ _ (by simpa only [List.length_map] using hi₂)]
+  rw [hans]
+
+/-- **`OddMaxSAT ∈ BPPpath`** [HanHemaspaandraThierauf1997]: weighting the `#P` witness counts
+of `MaxSATThreshold` at score `k` by `2 ^ ((W₀ + 2) * k)` makes the unique highest satisfiable
+threshold `MaxSAT.maxClauseScore φ` dominate all lower scores by more than a factor of three,
+separating odd and even optimal clause counts. -/
+theorem OddMaxSAT_mem_BPPpath : OddMaxSAT ∈ BPPpath encCNF := by
+  obtain ⟨w, hw, hw_iff⟩ := mem_NP_iff_exists_SharpP.mp MaxSAT.mem_NP_threshold
+  obtain ⟨p, hp⟩ := SharpP.exists_le_two_pow hw
+  let W₀ : CNF ℕ → ℕ := fun φ => p.eval (2 * (encCNF φ).length + 1 + φ.length)
+  let S (c : ℕ → Bool) (φ : CNF ℕ) : ℕ :=
+    ∑ k ∈ Finset.range (φ.length + 1), if c k then 2 ^ ((W₀ φ + 2) * k) * w ⟨φ, k⟩ else 0
+  have hterm : (fun x : CNF ℕ × ℕ => 2 ^ ((W₀ x.1 + 2) * x.2) * w ⟨x.1, x.2⟩) ∈
+      SharpP (encProd encCNF encUnary) :=
+    SharpP.mul_mem (SharpP.pow_mem_polyTime (SharpP.natCast_mem 2) (by realize_ppt [W₀]))
+      (SharpP.comp_mem hw (by realize_ppt))
+  have hS_mem (c : ℕ → Bool) (hc : ComputableInPolyTime (fun x : CNF ℕ × ℕ => c x.2)
+      (encProd encCNF encUnary) encBool) : S c ∈ SharpP encCNF :=
+    SharpP.sum_range_mem (SharpP.ite_mem hc hterm SharpP.zero_mem) (by realize_ppt)
+  refine ⟨S (·.testBit 0), hS_mem _ (by realize_ppt), S (!·.testBit 0), hS_mem _ (by realize_ppt),
+    fun φ => ?_⟩
+  obtain ⟨hkstar_le, ⟨σ₀, hσ₀⟩, hupper⟩ := MaxSAT.maxClauseScore_spec φ
+  set kstar := MaxSAT.maxClauseScore φ
+  set B := 2 ^ (W₀ φ + 2)
+  have hB_eq : B = 4 * 2 ^ W₀ φ := (pow_add 2 (W₀ φ) 2).trans (mul_comm _ 4)
+  have h2pow_pos : 0 < 2 ^ W₀ φ := Nat.two_pow_pos _
+  have hw_le (k : ℕ) (hk : k ≤ φ.length) : w ⟨φ, k⟩ ≤ 2 ^ W₀ φ := by
+    refine (hp ⟨φ, k⟩).trans (Nat.pow_le_pow_right (by omega) (Polynomial.eval_mono p ?_))
+    have hnat : (encNat k).length ≤ k := congrArg List.length (encNat_apply k) ▸
+      Nat.size_eq_bits_len k ▸ Nat.size_le.2 Nat.lt_two_pow_self
+    enc_len [encMaxSATQuery_apply, encMaxSATQueryFields]
+  have hw_pos : 1 ≤ w ⟨φ, kstar⟩ := (hw_iff _).1 (mem_MaxSATThreshold_iff.2 ⟨σ₀, hσ₀.symm.le⟩)
+  have hw_zero (k : ℕ) (hk : kstar < k) : w ⟨φ, k⟩ = 0 :=
+    Nat.eq_zero_of_not_pos fun h => let ⟨σ, hσ⟩ := mem_MaxSATThreshold_iff.1 ((hw_iff _).2 h)
+      Nat.not_lt.2 (hupper σ) (lt_of_lt_of_le hk hσ)
+  have hS_pow (c : ℕ → Bool) :
+      S c φ = ∑ k ∈ Finset.range (φ.length + 1), if c k then B ^ k * w ⟨φ, k⟩ else 0 :=
+    Finset.sum_congr rfl fun _ _ => by simp only [B, pow_mul]
+  have hupper_sum (c : ℕ → Bool) (hc : c kstar = false) : 3 * S c φ ≤ B ^ kstar := by
+    have hsub : S c φ ≤ (∑ k ∈ Finset.range kstar, B ^ k) * 2 ^ W₀ φ := by
+      rw [hS_pow, ← Finset.sum_subset (Finset.range_mono (Nat.le_succ_of_le hkstar_le))
+        (fun k _ hnk => (eq_or_lt_of_le (Nat.le_of_not_lt (Finset.mem_range.not.1 hnk))).elim
+          (fun h => by simp only [← h, hc, Bool.false_eq_true, ↓reduceIte])
+          (fun h => by simp only [hw_zero k h, mul_zero, ite_self])), Finset.sum_mul]
+      refine Finset.sum_le_sum fun k hk => ?_
+      split_ifs
+      · exact Nat.mul_le_mul_left _ (hw_le k ((Finset.mem_range.1 hk).le.trans hkstar_le))
+      · exact Nat.zero_le _
+    have hgeom : (∑ k ∈ Finset.range kstar, B ^ k) * (B - 1) + 1 = B ^ kstar := by
+      simpa only [Nat.sub_add_cancel (by omega : 1 ≤ B)] using geom_sum_mul_add (B - 1) kstar
+    refine Nat.le_of_mul_le_mul_right ?_ h2pow_pos
+    linarith [Nat.mul_le_mul (by omega : 3 * 2 ^ W₀ φ ≤ B - 1) hsub,
+      Nat.mul_le_mul_right (2 ^ W₀ φ) (Nat.le_of_succ_le hgeom.le)]
+  have hlower (c : ℕ → Bool) (hc : c kstar = true) : B ^ kstar ≤ S c φ := by
+    have hle : _ ≤ S c φ := hS_pow c ▸ Finset.single_le_sum (fun _ _ => Nat.zero_le _)
+      (Finset.mem_range.2 (Nat.lt_succ_of_le hkstar_le))
+    exact (Nat.le_mul_of_pos_right _ hw_pos).trans (by simpa only [hc, ↓reduceIte] using hle)
+  have hodd : Odd kstar ↔ kstar.testBit 0 = true :=
+    Nat.odd_iff.trans (by rw [Nat.testBit_zero, decide_eq_true_eq])
+  have hpos : 0 < B ^ kstar := Nat.pow_pos (Nat.two_pow_pos _)
+  cases htb : kstar.testBit 0
+  · exact ⟨lt_of_lt_of_le hpos ((hlower _ (congrArg (!·) htb)).trans (Nat.le_add_left _ _)),
+      fun h => (Bool.false_ne_true (htb.symm.trans (hodd.1 h))).elim,
+      fun _ => (hupper_sum _ htb).trans (hlower _ (congrArg (!·) htb))⟩
+  · exact ⟨lt_of_lt_of_le hpos ((hlower _ htb).trans (Nat.le_add_right _ _)),
+      fun _ => (hupper_sum _ (congrArg (!·) htb)).trans (hlower _ htb),
+      fun h => (h (hodd.2 htb)).elim⟩
+
+/-- **`P^{NP[O(log n)]} ⊆ BPPpath`** [HanHemaspaandraThierauf1997]: `OddMaxSAT` lies in
+`BPPpath` (`Cslib.Complexity.OddMaxSAT_mem_BPPpath`), and `BPPpath` is closed under
+polynomial-time many-one reductions (`Cslib.Complexity.PolyTimeReducible.mem_BPPpath`,
+`Cslib.Complexity.OddMaxSAT_PNPLogComplete`). -/
+theorem PNPLog_subset_BPPpath {α : Type} (enc : α ↪ List Bool) :
+    PNPLog enc ⊆ BPPpath enc := fun _ hL =>
+  (OddMaxSAT_PNPLogComplete.2 enc _ hL).mem_BPPpath OddMaxSAT_mem_BPPpath
 
 end Cslib.Complexity
 

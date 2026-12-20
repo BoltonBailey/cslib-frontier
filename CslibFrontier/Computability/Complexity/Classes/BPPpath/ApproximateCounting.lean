@@ -11,9 +11,14 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.BPPpath
 public import CslibFrontier.Computability.Complexity.Classes.Operators
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
+public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting
+import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Loop
+import CslibFrontier.Computability.Complexity.Classes.PH.OracleNP
+import CslibFrontier.Computability.Complexity.Classes.PH.SipserLautemann
 import CslibFrontier.Computability.Complexity.Classes.SharpP.ApproximateCounting
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Machine
 import CslibFrontier.Foundations.Data.Finset.Density
@@ -47,6 +52,9 @@ including when the smaller count is zero.
 
 * `Cslib.Complexity.BPPpath_subset_BPOp_PWithOracle_SAT`: `BPPpath ⊆ BP·P^{SAT}`.
 * `Cslib.Complexity.BPPpath_subset_BPPWithOracle_SAT`: `BPPpath ⊆ BPP^{SAT}`.
+* `Cslib.Complexity.BPPpath_subset_SigmaP_three`: `BPPpath ⊆ Σ₃ᵖ` by relativized
+  Sipser–Lautemann applied to `BPP^{SAT}`.
+* `Cslib.Complexity.BPPpath_subset_PH`: `BPPpath ⊆ PH`.
 * `Cslib.Complexity.mem_BPPpath_of_machine`: languages decided by variable-path-length
   `MultiTapeCTM`s with a three-quarters halting-branch gap lie in `BPPpath`.
 
@@ -175,6 +183,73 @@ decided in bounded-error polynomial time relative to the encoded NP-complete `SA
 theorem BPPpath_subset_BPPWithOracle_SAT :
     BPPpath enc ⊆ BPPWithOracle (encCNF '' SAT) enc :=
   BPPpath_subset_BPOp_PWithOracle_SAT.trans BPOp_PWithOracle.subset
+
+private theorem sipserLautemann_verifier_oracle {O : Set (List Bool)} {p : Polynomial ℕ}
+    {V : α × List Bool → Bool}
+    (hV : ComputableInPolyTimeWithOracle O V (encProd enc encBits) encBool) :
+    ComputableInPolyTimeWithOracle O (SipserLautemann.verifier enc p V)
+      (encProd enc encBits) encBool := by
+  let encPair := encProd enc encBits
+  have htrial : ComputableInPolyTimeWithOracle O
+      (fun (((a, w), i), j) =>
+        V (a, SipserLautemann.trialSeed (p.eval (enc a).length) w i j))
+      (encProd (encProd encPair encUnary) encUnary) encBool :=
+    hV.preprocess (by
+      unfold SipserLautemann.trialSeed SipserLautemann.shifts SipserLautemann.runs
+        SipserLautemann.halfRuns
+      polytime [encPair])
+  have hrow := htrial.map_range (n := fun ((a, _), _) =>
+      SipserLautemann.runs (p.eval (enc a).length)) (by
+        unfold SipserLautemann.runs SipserLautemann.halfRuns
+        polytime [encPair])
+  have hshift : ComputableInPolyTimeWithOracle O
+      (fun ((a, w), i) => SipserLautemann.shiftAccepts enc p V a w i)
+      (encProd encPair encUnary) encBool := by
+    convert hrow.map_with
+      (g := fun ((a, _), _) (bs : List Bool) =>
+        decide (SipserLautemann.halfRuns (p.eval (enc a).length) < bs.count true)) (by
+          unfold SipserLautemann.halfRuns
+          polytime [encPair]) using 1
+    funext ⟨⟨a, w⟩, i⟩
+    simp only [SipserLautemann.shiftAccepts, List.count_eq_countP, List.countP_map,
+      Function.comp_def, beq_true]
+  have hall := (hshift.map_range (n := fun (a, _) =>
+      SipserLautemann.shifts (p.eval (enc a).length))
+    (by unfold SipserLautemann.shifts SipserLautemann.runs SipserLautemann.halfRuns
+        polytime [encPair])).map (g := fun bs : List Bool => bs.any id) (by polytime)
+  convert hall using 1
+  funext ⟨a, w⟩
+  simp only [SipserLautemann.verifier, List.any_map, Function.comp_def, id_eq]
+
+private theorem BPPWithOracle_subset_SigmaP_three {O : Set (List Bool)} (hO : O ∈ NP encBits) :
+    BPPWithOracle O enc ⊆ SigmaP 3 enc := by
+  rintro A ⟨p, V, hV, hA⟩
+  have hVerPi2 : {x : α × List Bool | SipserLautemann.verifier enc p V x = true} ∈
+      PiP 2 (encProd enc encBits) :=
+    PWithOracle_subset_PiP_two hO
+      ⟨SipserLautemann.verifier enc p V, sipserLautemann_verifier_oracle hV, fun _ => Iff.rfl⟩
+  have hForallPi2 : {x : α × List Bool |
+      ∀ r : List Bool, r.length = (SipserLautemann.seedPoly p).eval (enc x.1).length →
+        SipserLautemann.verifier enc p V (x.1, x.2 ++ r) = true} ∈
+      PiP 2 (encProd enc encBits) :=
+    mem_PiP_of_forall_append (by decide) (by polytime) hVerPi2
+  refine mem_SigmaP_succ_iff.mpr ⟨SipserLautemann.witnessPoly p, _, hForallPi2, ?_⟩
+  ext a
+  have hAlt := SipserLautemann.isAlternatingVerifier_verifier hA a
+  simp only [List.map_cons, List.map_nil, alternation_true_cons, alternation_false_cons,
+    alternation_nil, List.append_nil] at hAlt
+  exact hAlt
+
+/-- **`BPPpath ⊆ Σ₃ᵖ`** ([Han, Hemaspaandra and Thierauf][HanHemaspaandraThierauf1997] with
+relativized Sipser–Lautemann): combining `BPPpath ⊆ BPP^{SAT}`
+(`Cslib.Complexity.BPPpath_subset_BPPWithOracle_SAT`) with `BPP^{SAT} ⊆ Σ₂^{SAT} ⊆ Σ₃ᵖ` places
+`BPPpath` in the third existential level of the polynomial hierarchy. -/
+theorem BPPpath_subset_SigmaP_three : BPPpath enc ⊆ SigmaP 3 enc :=
+  BPPpath_subset_BPPWithOracle_SAT.trans (BPPWithOracle_subset_SigmaP_three image_SAT_mem_NP)
+
+/-- **`BPPpath ⊆ PH`**: immediate corollary of `Cslib.Complexity.BPPpath_subset_SigmaP_three`. -/
+theorem BPPpath_subset_PH : BPPpath enc ⊆ PH enc :=
+  BPPpath_subset_SigmaP_three.trans (SigmaP_subset_PH 3)
 
 /-- Every language decided with a three-quarters halting-branch gap by a fixed finite-control
 counting machine under a polynomial clock belongs to `BPPpath` (and hence to `BPP^{SAT}` via
