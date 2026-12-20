@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.CellProbe.OfWordRAM
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -182,27 +180,24 @@ private theorem execProgramDist_halt0_eq_pure {B : Basis} {r w : ℕ} {p : Progr
       change (evalRand w p (1 + d) ⟨0, x⟩).bind _ = _
       rw [ih (Nat.le_add_right 1 d), PMF.pure_bind]
       simp [runRand_succ, runRand_zero, stepRand_halted]
+  have hval (v : ℕ) (y : Data r) (t : ℕ) :
+      (evalRand w p t ⟨0, x⟩) (.halted v y) =
+        if 1 ≤ t then PMF.pure (x.regs retReg, x) (v, y) else 0 := by
+    split_ifs with ht
+    · rw [h2 t ht]
+      by_cases hvy : v = x.regs retReg ∧ y = x
+      · obtain ⟨rfl, rfl⟩ := hvy
+        simp
+      · simp [hvy]
+    · simp [Nat.eq_zero_of_not_pos ht, evalRand, runRand_zero]
   ext ⟨v, y⟩
   rw [← h.haltedLim_eq (v, y)]
   dsimp only [haltedLim]
-  by_cases hvy : (v, y) = (x.regs retReg, x)
-  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hvy.symm
-    rw [PMF.pure_apply_self]
-    refine le_antisymm (iSup_le fun t => ?_) ?_
-    · by_cases ht : 1 ≤ t
-      · rw [h2 t ht, PMF.pure_apply_self]
-      · simp [Nat.eq_zero_of_not_pos ht, evalRand, runRand_zero]
-    · calc (1 : ℝ≥0∞)
-        _ = (evalRand w p 1 ⟨0, x⟩) (.halted (x.regs retReg) x) := by
-            rw [h1, PMF.pure_apply_self]
-        _ ≤ ⨆ t, (evalRand w p t ⟨0, x⟩) (.halted (x.regs retReg) x) :=
-            le_iSup (fun t => (evalRand w p t ⟨0, x⟩) (.halted (x.regs retReg) x)) 1
-  · rw [PMF.pure_apply_of_ne _ _ hvy]
-    refine le_antisymm (iSup_le fun t => ?_) zero_le
-    by_cases ht : 1 ≤ t
-    · rw [h2 t ht]
-      exact (PMF.pure_apply_of_ne _ _ (mt (Prod.ext_iff.mpr ∘ RandCfg.halted.inj) hvy)).le
-    · simp [Nat.eq_zero_of_not_pos ht, evalRand, runRand_zero]
+  refine le_antisymm (iSup_le fun t => ?_) ?_
+  · rw [hval v y t]
+    split_ifs <;> simp
+  · simpa only [hval v y 1, le_refl, ↓reduceIte] using
+      le_iSup (fun t => (evalRand w p t ⟨0, x⟩) (.halted v y)) 1
 
 private theorem execFlatProgramOps_cons_inv
     {B : Basis} {r w base space : ℕ} {D : StateTransitionSpec.{0, 0, 0}}
@@ -335,14 +330,13 @@ private theorem one_le_of_execProgramDist_no_halt0
         all_goals first | exact hno _ hp0 | simp [WordRAM.step, hp0] at hs_step
   have h1 : (evalRand w p 1 ⟨0, x⟩).toOuterMeasure {cfg | ∃ u, cfg = .running u} = 1 := by
     simpa only [hhalt1, add_zero] using hp.2.1.running_add_halted_eq_one 1
-  have h2 : (1 : ℝ≥0∞) + 1 ≤ T + 1 := by
-    calc (1 : ℝ≥0∞) + 1
-      _ = ∑ t ∈ Finset.range 2,
-            (evalRand w p t ⟨0, x⟩).toOuterMeasure {cfg | ∃ u, cfg = .running u} := by
-          rw [Finset.sum_range_succ, Finset.sum_range_one, h0, h1]
-      _ ≤ expectedTime w p ⟨0, x⟩ := sum_le_tsum (Finset.range 2)
-      _ ≤ T + 1 := hp.1
-  exact (ENNReal.add_le_add_iff_right ENNReal.one_ne_top).mp h2
+  refine (ENNReal.add_le_add_iff_right ENNReal.one_ne_top).mp ?_
+  calc (1 : ℝ≥0∞) + 1
+    _ = ∑ t ∈ Finset.range 2,
+          (evalRand w p t ⟨0, x⟩).toOuterMeasure {cfg | ∃ u, cfg = .running u} := by
+        rw [Finset.sum_range_succ, Finset.sum_range_one, h0, h1]
+    _ ≤ expectedTime w p ⟨0, x⟩ := sum_le_tsum (Finset.range 2)
+    _ ≤ T + 1 := hp.1
 
 private theorem length_le_execFlatProgramOps
     {B : Basis} {r w base space : ℕ} {D : StateTransitionSpec.{0, 0, 0}}
@@ -467,8 +461,10 @@ private theorem ofReal_div_pers_le_of_le_add_mul {B : ℝ} {p L : ℕ} {T : ℝ�
   rw [ENNReal.ofReal_div_of_pos (by positivity), hden]
   refine ENNReal.div_le_of_le_mul (hB.trans ?_)
   calc T + ((2 * p : ℕ) : ℝ≥0∞) * (L : ℝ≥0∞)
-    _ ≤ T + ((2 * p : ℕ) : ℝ≥0∞) * T := add_le_add le_rfl (mul_le_mul' le_rfl hL)
-    _ = T * ((2 * p + 1 : ℕ) : ℝ≥0∞) := by push_cast; ring
+    _ ≤ T + ((2 * p : ℕ) : ℝ≥0∞) * T := by gcongr
+    _ = T * ((2 * p + 1 : ℕ) : ℝ≥0∞) := by
+        push_cast
+        ring
 
 /-! ### 2. Generic Dictionary Cell-Probe-to-Word-RAM Lower-Bound Transfer Bridges -/
 
@@ -773,15 +769,12 @@ private theorem scale_div_pers_le {c_cp X : ℝ} {p r_max : ℕ}
     (hc : 0 < c_cp) (hX : 0 ≤ X) (hp : p ≤ r_max) :
     (c_cp / (2 * (r_max : ℝ) + 1)) * X ≤ (c_cp * X) / (2 * (p : ℝ) + 1) := by
   rw [div_mul_eq_mul_div]
-  exact div_le_div_of_nonneg_left (mul_nonneg hc.le hX) (by positivity)
-    (by linarith [(Nat.cast_le.mpr hp : (p : ℝ) ≤ r_max)])
+  gcongr
 
 private theorem logb_div_max_nonneg {n : ℕ} {R : ℝ} (hn : 2 ≤ n) (hR : R ≤ (n : ℝ)) :
-    0 ≤ Real.logb 2 ((n : ℝ) / max R 1) := by
-  have hdiv : 1 ≤ (n : ℝ) / max R 1 :=
-    (one_le_div (lt_of_lt_of_le zero_lt_one (_root_.le_max_right R 1))).mpr
-      (max_le hR (by exact_mod_cast (show 1 ≤ n by omega)))
-  exact Real.logb_nonneg (by norm_num) hdiv
+    0 ≤ Real.logb 2 ((n : ℝ) / max R 1) :=
+  Real.logb_nonneg (by norm_num)
+    ((one_le_div (by positivity)).mpr (max_le hR (by exact_mod_cast (show 1 ≤ n by omega))))
 
 private theorem expectedFlatTime_scaled_of_mode (withQueries : Bool)
     {B : Basis} {U V n r w base space r_max : ℕ} {input : Fin r → Bool} {Latent : Type z}

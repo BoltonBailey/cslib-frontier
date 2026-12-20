@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpHashProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.SliceBuf
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.HeaderBkt
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.SlotArrays
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg.LocState
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -503,23 +503,23 @@ private theorem realizes_checkCoordInLiveRt :
     have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
     obtain ⟨hst_st, _, _, _⟩ := readHdrProg_large_spec c U V w n_max
       (base := base) (hdrOff := hdrRebStage) (s := s) (by decide)
-    obtain ⟨hro_st, hro_res, _, _⟩ := readOldEpProg_spec (w := w)
+    obtain ⟨_, hro_res, _, _⟩ := readOldEpProg_spec (w := w)
       (F := base + largeSpaceWhp c U V w n_max)
-      (by dsimp [hdrCurEp]; omega) hce_or hrep.header.curEp (s := s)
-    obtain ⟨hlc_st, _, _, _⟩ := readLocStateGenProg_spec henv hb hloc (s := s)
+      (by
+        dsimp only [hdrCurEp]
+        omega) hce_or hrep.header.curEp (s := s)
     have hold_le1 : fs.oldEp ≤ 1 := by rcases hce_or with h0 | h1 <;> simp [FastState.oldEp, *]
     clear hrep hwords hmem
-    try dsimp only [mkBktMetaRt, ReadLocStatePre]
-    try repeat rw [hst_st]
-    try repeat rw [hro_res]
+    dsimp only [ReadLocStatePre] at *
+    simp only [mkBktMetaRt, hst_st, hro_res] at *
     first
     | exact henv.fits_const (by decide)
     | exact henv.fits_hdr_addr (by decide)
     | exact hw2
     | exact henv.fits_of_le_n_max (by omega)
-    | exact henv.bktMeta_safe (by omega)
-    | exact ⟨numBucketsWhp n_max, rfl, by omega, henv.fits_of_le_n_max (by omega),
-        hb, hloc, henv.fits_largeSpace.of_le (by omega)⟩
+    | simpa using henv.bktMeta_safe (by omega)
+    | exact ⟨numBucketsWhp n_max, trivial, by omega, henv.fits_of_le_n_max (by omega),
+        hb, hloc, by fits [henv.fits_largeSpace]⟩
     | exact hold_le1
   )
 
@@ -632,31 +632,20 @@ private theorem realizes_overmarsScanPrepareRt :
     dsimp only [Nat.add_zero] at hcnt_r
     have hor_r := hbm.overmarsRole
     have hcur_r := hbm.overmarsCursor
-    clear hbm hwords hmem
-    try dsimp only [mkBktMetaRt]
-    try repeat rw [clientState_readPackedGen]
-    try repeat rw [clientResult_readPackedGen]
-    try rw [hor_r]
-    try rw [hcur_r]
+    clear hwords hmem
+    simp only [mkBktMetaRt, clientState_readPackedGen, clientResult_readPackedGen,
+      hor_r, hcur_r, hcnt_r] at *
     first
     | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
-    | exact henv.bktMeta_safe (by omega)
-    | (have hcur_tot : fs.overmarsCursor b < totalLocalCoordsWhp n_max := by
-         dsimp only [mkBktMetaRt] at hc
-         rw [clientState_readPackedGen, clientResult_readPackedGen, clientResult_readPackedGen,
-           hcur_r, hcnt_r] at hc
-         exact hc.trans_le hcnt_le
-       exact ⟨c, U, V, w, n_max, base, fs, henv, rfl, rfl, rfl, hrep, hce_or, hb, hcur_tot⟩)
-    | (have hcur_tot : fs.overmarsCursor b < totalLocalCoordsWhp n_max := by
-         rename_i hcur_raw
-         dsimp only [mkBktMetaRt] at hcur_raw
-         rw [clientState_readPackedGen, clientResult_readPackedGen, clientResult_readPackedGen,
-           hcur_r, hcnt_r] at hcur_raw
-         exact hcur_raw.trans_le hcnt_le
-       have hcl_st := (checkCoordInLiveRtProg_spec henv hrep hce_or hb hcur_tot (s := s)).1
+    | simpa using henv.bktMeta_safe (by omega)
+    | exact ⟨c, U, V, w, n_max, base, fs, henv, rfl, rfl, rfl, hrep, hce_or, hb,
+        hc.trans_le hcnt_le⟩
+    | (rename_i hcur_raw
+       have hcl_st := (checkCoordInLiveRtProg_spec henv hrep hce_or hb
+         (hcur_raw.trans_le hcnt_le) (s := s)).1
        dsimp only [mkBktMetaRt] at hcl_st
-       rw [hcl_st, hor_r]
+       rw [hcl_st, hbm.overmarsRole]
        exact henv.fits_of_le_n_max (by omega))
   )
 
@@ -884,9 +873,7 @@ private theorem overmarsScanOne_realize_goals {w : ℕ} {d : OvermarsScanEnv × 
   have hcur_val : fs.overmarsCursor b < 2 ^ valLaneBitsWhp n_max := by
     have htl3 := totalLocalCoordsWhp_le_three_mul (n_max := n_max)
     rw [two_pow_valLaneBitsWhp]; omega
-  have h8L12_n : 8 * (slabScale n_max) ^ 12 ≤ n_max :=
-    (Nat.mul_le_mul_right _ (by linarith [(large_bounds_lt_n_max hth).1])).trans
-      (numBucketsWhp_mul_scale_pow12_le hth)
+  have h8L12_n : 8 * (slabScale n_max) ^ 12 ≤ n_max := (large_bounds_lt_n_max hth).2.2.2.1.le
   have homIdx : fs.overmarsSliceIdx b < 3 * numBucketsWhp n_max := by
     unfold FastState.overmarsSliceIdx; omega
   obtain ⟨hfp_st, hfp_res, _, _⟩ :=
@@ -908,13 +895,16 @@ private theorem realizes_overmarsScanOne :
   unfold overmarsScanOneProg
   realize [realizes_overmarsScanPrepareRt, realizes_fpAtGen, realizes_btreeInsertGen,
     realizes_overmarsIncCurInsRt]
-  · exact (overmarsScanOne_realize_goals h).1
-  · exact (overmarsScanOne_realize_goals h).2.1
-  · exact ((overmarsScanOne_realize_goals h).2.2 hc).1
-  · exact ((overmarsScanOne_realize_goals h).2.2 hc).2.1
-  · exact ((overmarsScanOne_realize_goals h).2.2 hc).2.2.1
-  · exact ((overmarsScanOne_realize_goals h).2.2 hc).2.2.2.1
-  · exact ((overmarsScanOne_realize_goals h).2.2 hc).2.2.2.2
+  all_goals
+    obtain ⟨h1, h2, h3⟩ := overmarsScanOne_realize_goals h
+    first
+    | exact h1
+    | exact h2
+    | exact (h3 hc).1
+    | exact (h3 hc).2.1
+    | exact (h3 hc).2.2.1
+    | exact (h3 hc).2.2.2.1
+    | exact (h3 hc).2.2.2.2
 
 private theorem overmarsScanOneProg_fastStep {c U V w n_max base b : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {omMap : ℕ → Option ℕ} {s : Memory.State}
@@ -948,9 +938,7 @@ private theorem overmarsScanOneProg_fastStep {c U V w n_max base b : ℕ}
   have hth := henv.2.2.2.1
   have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
     simp [mkWhpParams, Nat.not_lt.mpr hth]
-  have h8L12_n : 8 * (slabScale n_max) ^ 12 ≤ n_max :=
-    (Nat.mul_le_mul_right _ (by linarith [(large_bounds_lt_n_max hth).1])).trans
-      (numBucketsWhp_mul_scale_pow12_le hth)
+  have h8L12_n : 8 * (slabScale n_max) ^ 12 ≤ n_max := (large_bounds_lt_n_max hth).2.2.2.1.le
   set cur := fs.overmarsCursor b
   obtain ⟨hpr_res, hpr_st, hpr_mc, hpr_vp, hpr_step⟩ :=
     overmarsScanPrepareRtProg_spec henv hb hce_or hcnt_le hcur_n hseed hrep (s := s)
@@ -1058,13 +1046,10 @@ private theorem overmarsScanLoopGenProg_spec {c U V w n_max base b : ℕ}
     dsimp only [iterate] at hmc_r hvp_r hstep_r ⊢
     rw [clientState_bind]
     refine ⟨⟨hpre1, ?_⟩, ?_, validProg_bind hvp1 hvp_r, hstep1.trans hstep_r⟩
-    · rw [clientState_width, clientResult_width]; exact hsafe_r
+    · rw [clientState_width, clientResult_width]
+      exact hsafe_r
     · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-      calc memoryCost (overmarsScanOneProg (d0, ())) s +
-            memoryCost (iterate overmarsScanOneProg d0 rem ()) s1
-          ≤ (2 * hashEvalCostWhp c + 2454) + rem * (2 * hashEvalCostWhp c + 2454) :=
-            Nat.add_le_add hmc1 hmc_r
-        _ = (rem + 1) * (2 * hashEvalCostWhp c + 2454) := by ring
+      exact (Nat.add_le_add hmc1 hmc_r).trans_eq (by ring)
 
 /-! ## Section 3: Compact Role-Swap Completion and Full `overmarsStepGenProg` -/
 
@@ -1286,9 +1271,8 @@ theorem OvermarsBucketStepBounds.of_core_and_pre {c U V n_max b : ℕ} {θ : See
     (hom : PreOvermarsBucketInv c U n_max θ fs b) :
     OvermarsBucketStepBounds U n_max b fs := by
   have h2tl := (large_index_bounds hc.hth).2.2.1
-  have hL12 : 4096 ≤ (slabScale n_max) ^ 12 := by
-    calc 4096 = 2 ^ 12 := by decide
-      _ ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left (two_le_slabScale n_max) 12
+  have hL12 : 4096 ≤ (slabScale n_max) ^ 12 :=
+    (by decide : 4096 = 2 ^ 12).trans_le (Nat.pow_le_pow_left (two_le_slabScale n_max) 12)
   have hcnt_tl := hc.bktCount_le b hb
   have hcnt_3L : fs.bktCount b ≤ 3 * (slabScale n_max) ^ 12 :=
     hcnt_tl.trans totalLocalCoordsWhp_le_three_mul
@@ -1422,9 +1406,7 @@ theorem overmarsStepGenProg_fastStep {c U V w n_max base b : ℕ}
   have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
     simp [mkWhpParams, Nat.not_lt.mpr hth]
   have hn4 := four_le_of_whpThreshold_le hth
-  have h8L12_n : 8 * (slabScale n_max) ^ 12 ≤ n_max :=
-    (Nat.mul_le_mul_right _ (by linarith [(large_bounds_lt_n_max hth).1])).trans
-      (numBucketsWhp_mul_scale_pow12_le hth)
+  have h8L12_n : 8 * (slabScale n_max) ^ 12 ≤ n_max := (large_bounds_lt_n_max hth).2.2.2.1.le
   rcases hbnds with ⟨hb, hce_or, hlr, hor, hcnt_le, hq_all, hbp_v, hscan16⟩
   obtain ⟨hst_res, hst_mc, hst_vp, hst_step⟩ :=
     overmarsActivateStageProg_fastStep henv hb hor hseed hrep (s := s)
@@ -1456,8 +1438,7 @@ theorem overmarsStepGenProg_fastStep {c U V w n_max base b : ℕ}
         (StepSpec.of_le ⟨hsl_mc, hsl_vp, hsl_step⟩).bind (.of_le hfs))) (by
         have hfs1 := hfs.1
         dsimp only [mkOvermarsRt] at hsl_mc hfs1 ⊢
-        have := Nat.mul_le_mul_right (2 * hashEvalCostWhp c + 2454) hk16
-        omega)
+        nlinarith)
   · rw [ite_eq_right ha1]
     exact StepSpec.toAnd_le (hst.bind (by
       rw [hst_res]

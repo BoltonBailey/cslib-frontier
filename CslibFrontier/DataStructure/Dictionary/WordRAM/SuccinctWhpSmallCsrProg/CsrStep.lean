@@ -240,9 +240,8 @@ private theorem csrSplitAndBoundsProg_spec (henv : WhpLargeEnv c U V w n_max w b
   have ⟨_, _, _, hth, _, _, _, _⟩ := henv
   obtain ⟨hmh_st, hmh_res, _, hmh_vp⟩ := mkHashRtGenProg_spec (c := c) (U := U) (V := V)
     (w := w) (n_max := n_max) (base := base) hth s
-  have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-    unfold mkWhpParams
-    rw [ite_eq_right (Nat.not_lt.mpr hth)]
+  have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max :=
+    mkWhpParams_fst c U V w n_max
   have hmc := mkCsrRtGenProg_spec (c := c) (U := U) (V := V)
     (w := w) (n_max := n_max) (base := base) hth s
   obtain ⟨hfs_st, hfs_res, _, hfs_vp⟩ := feistelSplitRtProg_spec (V := V) (u_val := u_val) henv
@@ -504,16 +503,7 @@ private theorem realizes_csrStepBody :
     | exact forRangeFoldSafe_of_inv (fun _ _ _ => True) trivial fun k hk _ _ _ =>
         ⟨⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, by
           dsimp only [mkCsrRt]
-          simp only [↓reduceIte]
-          omega⟩, trivial⟩
-    | exact forRangeFoldSafe_of_inv (fun _ _ _ => True) trivial fun k hk _ _ _ =>
-        ⟨⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, by
-          dsimp only [mkCsrRt]
-          simp only [Nat.zero_ne_one, ↓reduceIte]
-          omega⟩, trivial⟩
-    | exact forRangeFoldSafe_of_inv (fun _ _ _ => True) trivial fun k hk _ _ _ =>
-        ⟨⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, by
-          change b + 1 + k ≤ numBucketsWhp n_max
+          try simp only [Nat.zero_ne_one, ↓reduceIte]
           omega⟩, trivial⟩
 
 /-- Precondition for `csrStepOpGenProg` (`d = (((wp, base), opTag), (u_val, v_val))`). -/
@@ -605,16 +595,13 @@ private theorem CsrMemRep.writeVal {c U V w n_max base idx x : ℕ} {csr : CsrSt
       (writePacked (base + offValWhp c U w n_max) (valBits V) w mem idx x) := by
   obtain ⟨_, _, _, _, hhdr, hqv, hvf⟩ := csrSegBounds c U V w n_max
   obtain ⟨hmode, hfb, hqv_rep⟩ := hrep
-  have hhdr_lt : base + hdrMode < base + offValWhp c U w n_max := by
-    dsimp only [hdrMode]
-    omega
-  refine ⟨(writePacked_outside hw _ hidx _ (by omega)).trans hmode, fun b hb => ?_,
-    fun i hi => ?_⟩
-  · exact (readPacked_writePacked_disjoint hw (Nat.lt_succ_of_le hb) hidx (by omega)).trans
-      (hfb b hb)
-  · obtain ⟨hqi, hvi⟩ := hqv_rep i hi
-    exact ⟨(readPacked_writePacked_disjoint hw hi hidx (by omega)).trans hqi,
-      readPacked_writePacked_update hw hx hvi⟩
+  refine ⟨(writePacked_outside hw _ hidx _ (by
+      dsimp only [hdrMode]
+      omega)).trans hmode,
+    fun b hb => (readPacked_writePacked_disjoint hw (Nat.lt_succ_of_le hb) hidx (by omega)).trans
+      (hfb b hb),
+    fun i hi => ⟨(readPacked_writePacked_disjoint hw hi hidx (by omega)).trans (hqv_rep i hi).1,
+      readPacked_writePacked_update hw hx (hqv_rep i hi).2⟩⟩
 
 /-- Postcondition of `csrAdjustBodyProg` after updating the `(quot, val)` arrays. -/
 private structure CsrAdjustAfterQvSpec (c U V w n_max base b : ℕ) (θ : SeedWhp c U n_max)

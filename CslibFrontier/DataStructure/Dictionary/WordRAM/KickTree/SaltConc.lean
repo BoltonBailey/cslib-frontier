@@ -55,34 +55,29 @@ open scoped BigOperators ENNReal
 @[expose] def sMaxKick (c n_max : ℕ) : ℕ :=
   4 * (SuccinctWhp.cEff c + 8) * Nat.log 2 n_max
 
+private theorem sMaxKick_le_slabScale_sq {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+    sMaxKick c n_max ≤ (slabScale n_max) ^ 2 :=
+  calc sMaxKick c n_max = 4 * (SuccinctWhp.cEff c + 8) * Nat.log 2 n_max := rfl
+    _ ≤ slabScale n_max * slabScale n_max :=
+        Nat.mul_le_mul (cEff_add_le_slabScale hth) (SuccinctWhp.log_le_scaleWhp n_max)
+    _ = (slabScale n_max) ^ 2 := (sq _).symm
+
 /-- Above `kickThreshold c`, `sMaxKick c n_max < 2 ^ SuccinctWhp.bCharWhp n_max`. -/
 theorem sMaxKick_lt_two_pow_bCharWhp {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     sMaxKick c n_max < 2 ^ SuccinctWhp.bCharWhp n_max := by
-  have h1 := cEff_add_le_slabScale hth
-  have hm_le := SuccinctWhp.log_le_scaleWhp n_max
   have h640 := bCharWhp_ge_mul_ell hth
   have hell := sixtyFive_le_logLogFactor hth
-  let ell := Dynamic.logLogFactor n_max
-  have hprod : sMaxKick c n_max ≤ 2 ^ (2 * ell) := by
-    calc sMaxKick c n_max
-        = (4 * (SuccinctWhp.cEff c + 8)) * Nat.log 2 n_max := rfl
-      _ ≤ slabScale n_max * slabScale n_max := Nat.mul_le_mul h1 hm_le
-      _ = 2 ^ ell * 2 ^ ell := rfl
-      _ = 2 ^ (2 * ell) := by rw [← Nat.pow_add, Nat.two_mul]
-  exact hprod.trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two (by
-    dsimp only [ell]
-    omega))
+  have hpow : (slabScale n_max) ^ 2 = 2 ^ (2 * Dynamic.logLogFactor n_max) := by
+    rw [slabScale, ← Nat.pow_mul, mul_comm]
+  exact (sMaxKick_le_slabScale_sq hth).trans_lt
+    (hpow ▸ Nat.pow_lt_pow_right Nat.one_lt_two (by omega))
 
-private theorem four_mul_le_two_pow_pred : ∀ n : ℕ, 7 ≤ n → 4 * n ≤ 2 ^ (n - 1)
-  | 7, _ => by decide
-  | n + 1, hn => by
-    rcases eq_or_ne n 6 with rfl | _
-    · decide
-    · have ih := four_mul_le_two_pow_pred n (by omega)
-      have hpow : 2 ^ n = 2 * 2 ^ (n - 1) := by
-        conv_lhs => rw [show n = (n - 1) + 1 by omega, Nat.pow_succ, Nat.mul_comm]
-      rw [Nat.add_sub_cancel, hpow]
-      omega
+private theorem four_mul_le_two_pow_pred {n : ℕ} (hn : 7 ≤ n) : 4 * n ≤ 2 ^ (n - 1) := by
+  induction n, hn using Nat.le_induction with
+  | base => decide
+  | succ k hk ih =>
+    rw [Nat.add_sub_cancel, show k = (k - 1) + 1 by omega, Nat.pow_succ]
+    omega
 
 private theorem bktTableExp_le_bCharWhp {c n_max m : ℕ} (hth : kickThreshold c ≤ n_max)
     (hm : m ≤ z2CapKick c n_max) :
@@ -90,14 +85,11 @@ private theorem bktTableExp_le_bCharWhp {c n_max m : ℕ} (hth : kickThreshold c
   have hell := sixtyFive_le_logLogFactor hth
   have h640 := bCharWhp_ge_mul_ell hth
   have hsq := z2CapKick_le_slabScale_sq hth
-  have hL2 : 2 ≤ slabScale n_max := by
-    unfold slabScale
-    exact (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos (by omega))
+  have hL2 : 2 ≤ slabScale n_max :=
+    (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos (by omega))
   have hmax : max m 2 ≤ 2 ^ (2 * Dynamic.logLogFactor n_max) := by
-    have hpow : (slabScale n_max) ^ 2 = 2 ^ (2 * Dynamic.logLogFactor n_max) := by
-      unfold slabScale
-      rw [← Nat.pow_mul, Nat.mul_comm _ 2]
-    rw [← hpow]
+    rw [show 2 ^ (2 * Dynamic.logLogFactor n_max) = (slabScale n_max) ^ 2 by
+      rw [slabScale, ← Nat.pow_mul, mul_comm]]
     exact max_le (hm.trans hsq) (by nlinarith)
   have hcl : Nat.clog 2 (max m 2) ≤ 2 * Dynamic.logLogFactor n_max :=
     (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hmax
@@ -112,45 +104,30 @@ theorem bktTableExp_cap_cond {c n_max m : ℕ} (hth : kickThreshold c ≤ n_max)
   refine ⟨bktTableExp_le_bCharWhp hth hm, ?_⟩
   rcases Nat.eq_zero_or_pos m with rfl | hm_pos
   · simp
-  · have hmul : m ^ 2 ≤ m ^ 3 := by
-      rw [pow_succ]
-      exact Nat.le_mul_of_pos_right _ hm_pos
-    exact (Nat.mul_le_mul_left 4 hmul).trans (bktTableCells_bounds hm_pos).1
-
-private theorem sMaxKick_le_slabScale_sq {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    sMaxKick c n_max ≤ (slabScale n_max) ^ 2 := by
-  calc sMaxKick c n_max = 4 * (SuccinctWhp.cEff c + 8) * Nat.log 2 n_max := rfl
-    _ ≤ slabScale n_max * slabScale n_max :=
-        Nat.mul_le_mul (cEff_add_le_slabScale hth) (SuccinctWhp.log_le_scaleWhp n_max)
-    _ = (slabScale n_max) ^ 2 := (sq _).symm
+  · exact (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_right hm_pos (by decide : 2 ≤ 3))).trans
+      (bktTableCells_bounds hm_pos).1
 
 /-- Above `kickThreshold c`, `2 * sMaxKick c n_max ≤ kIndepKick n_max`. -/
 theorem two_mul_sMaxKick_le_kIndepKick {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     2 * sMaxKick c n_max ≤ kIndepKick n_max := by
   have hmc := one_le_mConc c n_max
-  have hk20 := mConc_mul_le_kIndepKick hth
   have hsmax := sMaxKick_le_slabScale_sq hth
   have hL2_6 : (slabScale n_max) ^ 2 ≤ (slabScale n_max) ^ 6 :=
     Nat.pow_le_pow_right (slabScale_pos n_max) (by decide)
   calc 2 * sMaxKick c n_max ≤ 20 * mConc c n_max * (slabScale n_max) ^ 6 := by nlinarith
-    _ ≤ kIndepKick n_max := hk20
+    _ ≤ kIndepKick n_max := mConc_mul_le_kIndepKick hth
 
 private theorem mConc_mul_sMax_z2Cap_le_kIndepKick {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     2 * mConc c n_max * (sMaxKick c n_max * z2CapKick c n_max) ≤ kIndepKick n_max := by
-  have hk20 := mConc_mul_le_kIndepKick hth
   have hsmax := sMaxKick_le_slabScale_sq hth
   have hcap := z2CapKick_le_slabScale_sq hth
-  have hprod : sMaxKick c n_max * z2CapKick c n_max ≤ (slabScale n_max) ^ 6 := by
-    calc sMaxKick c n_max * z2CapKick c n_max
-        ≤ (slabScale n_max) ^ 2 * (slabScale n_max) ^ 2 := Nat.mul_le_mul hsmax hcap
-      _ = (slabScale n_max) ^ 4 := by ring
-      _ ≤ (slabScale n_max) ^ 6 := Nat.pow_le_pow_right (slabScale_pos n_max) (by decide)
-  exact (Nat.mul_le_mul_left _ hprod).trans (by
-    calc 2 * mConc c n_max * (slabScale n_max) ^ 6
-        ≤ 20 * mConc c n_max * (slabScale n_max) ^ 6 := by
-          gcongr
-          decide
-      _ ≤ kIndepKick n_max := hk20)
+  calc 2 * mConc c n_max * (sMaxKick c n_max * z2CapKick c n_max)
+      ≤ 2 * mConc c n_max * ((slabScale n_max) ^ 2 * (slabScale n_max) ^ 2) := by gcongr
+    _ = 2 * mConc c n_max * (slabScale n_max) ^ 4 := by ring
+    _ ≤ 20 * mConc c n_max * (slabScale n_max) ^ 6 := by
+        have hL_pos := slabScale_pos n_max
+        gcongr <;> decide
+    _ ≤ kIndepKick n_max := mConc_mul_le_kIndepKick hth
 
 private theorem sMaxKick_bounds {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     1 ≤ sMaxKick c n_max ∧
@@ -159,28 +136,19 @@ private theorem sMaxKick_bounds {c n_max : ℕ} (hth : kickThreshold c ≤ n_max
   have hm_24 : 24 ≤ Nat.log 2 n_max := by
     have := log_ge_of_kickThreshold hth
     omega
-  have hcEff := cEff_add_le_slabScale hth
-  have hm_le := SuccinctWhp.log_le_scaleWhp n_max
   have hell := sixtyFive_le_logLogFactor hth
   have hs1 : 1 ≤ sMaxKick c n_max := by
     unfold sMaxKick
     nlinarith
   have hs2 : sMaxKick c n_max + 1 ≤ 2 ^ (4 * Dynamic.logLogFactor n_max) := by
-    have hs_sq : sMaxKick c n_max ≤ 2 ^ (2 * Dynamic.logLogFactor n_max) := by
-      calc sMaxKick c n_max = 4 * (SuccinctWhp.cEff c + 8) * Nat.log 2 n_max := rfl
-        _ ≤ slabScale n_max * slabScale n_max := Nat.mul_le_mul hcEff hm_le
-        _ = 2 ^ (2 * Dynamic.logLogFactor n_max) := by
-          unfold slabScale
-          rw [← Nat.pow_add, Nat.two_mul]
-    have h4 : 2 ^ (2 * Dynamic.logLogFactor n_max) + 1 ≤ 2 ^ (4 * Dynamic.logLogFactor n_max) := by
-      have hsub : 2 * 2 ^ (2 * Dynamic.logLogFactor n_max) ≤
-          2 ^ (4 * Dynamic.logLogFactor n_max) := by
-        calc 2 * 2 ^ (2 * Dynamic.logLogFactor n_max)
-            = 2 ^ (2 * Dynamic.logLogFactor n_max + 1) := by rw [Nat.pow_succ, Nat.mul_comm]
-          _ ≤ 2 ^ (4 * Dynamic.logLogFactor n_max) := Nat.pow_le_pow_right two_pos (by omega)
-      have hp1 : 1 ≤ 2 ^ (2 * Dynamic.logLogFactor n_max) := Nat.two_pow_pos _
-      omega
-    exact (Nat.add_le_add_right hs_sq 1).trans h4
+    have hs_sq : sMaxKick c n_max ≤ 2 ^ (2 * Dynamic.logLogFactor n_max) :=
+      (sMaxKick_le_slabScale_sq hth).trans_eq (by rw [slabScale, ← Nat.pow_mul, mul_comm])
+    have hp1 : 1 ≤ 2 ^ (2 * Dynamic.logLogFactor n_max) := Nat.two_pow_pos _
+    have hsub : 2 * 2 ^ (2 * Dynamic.logLogFactor n_max) ≤
+        2 ^ (4 * Dynamic.logLogFactor n_max) := by
+      rw [mul_comm, ← Nat.pow_succ]
+      exact Nat.pow_le_pow_right two_pos (by omega)
+    omega
   refine ⟨hs1, hs2, ?_⟩
   have hn_lt : n_max ≤ 2 ^ (Nat.log 2 n_max + 1) :=
     (Nat.lt_pow_succ_log_self Nat.one_lt_two n_max).le
@@ -188,13 +156,14 @@ private theorem sMaxKick_bounds {c n_max : ℕ} (hth : kickThreshold c ≤ n_max
     unfold sMaxKick
     nlinarith
   calc 512 * n_max ^ (SuccinctWhp.cEff c + 5)
-      ≤ 2 ^ 9 * (2 ^ (Nat.log 2 n_max + 1)) ^ (SuccinctWhp.cEff c + 5) :=
-        Nat.mul_le_mul_left 512 (Nat.pow_le_pow_left hn_lt _)
+      ≤ 2 ^ 9 * (2 ^ (Nat.log 2 n_max + 1)) ^ (SuccinctWhp.cEff c + 5) := by
+        gcongr
+        decide
     _ = 2 ^ ((SuccinctWhp.cEff c + 5) * (Nat.log 2 n_max + 1) + 9) := by
         rw [← Nat.pow_mul, mul_comm (Nat.log 2 n_max + 1), ← Nat.pow_add, add_comm 9]
-    _ ≤ 2 ^ (2 * sMaxKick c n_max) := Nat.pow_le_pow_right two_pos hexp
+    _ ≤ 2 ^ (2 * sMaxKick c n_max) := by gcongr
     _ = 4 ^ sMaxKick c n_max := by
-        rw [show (4 : ℕ) = 2 ^ 2 by norm_num, ← Nat.pow_mul, mul_comm]
+        rw [show (4 : ℕ) = 2 ^ 2 by decide, ← Nat.pow_mul]
 
 /-! ## Section 2: Salted intra-bucket search primitives -/
 
@@ -417,12 +386,12 @@ private theorem saltSearchFail_bot_dens_le {BotJ : Type*} [Fintype BotJ] {c U n_
         Finset.sum_le_sum fun B hB =>
           saltSearchFail_per_dens_le hth W_set H hh_ind B (hB_sub B hB) (hB_cap B hB)
     _ = (#Buckets : ℝ) * invD := by rw [Finset.sum_const, nsmul_eq_mul]
-    _ ≤ (2 * (n_max : ℝ)) * invD :=
-        mul_le_mul_of_nonneg_right (by exact_mod_cast hB_card) (by positivity)
+    _ ≤ (2 * (n_max : ℝ)) * invD := by
+        gcongr
+        exact_mod_cast hB_card
     _ = 1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4)) := by
-        have hn_ne : (n_max : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hn_pos.ne'
         dsimp only [invD]
-        field_simp [hn_ne]
+        field_simp
 
 private theorem kickMinValidSalt_eq_mask {c U n_max : ℕ} (j : Fin 32)
     (θ : KickSeedPrefix c U n_max 32) (B : Finset (Fin U)) :
@@ -481,26 +450,19 @@ private theorem six_mul_mConc_mul_ell_le_nMax {c n_max : ℕ} (hth : kickThresho
     6 * mConc c n_max * (4 * Dynamic.logLogFactor n_max) ≤ 4 * n_max := by
   have hell := sixtyFive_le_logLogFactor hth
   have hmc_sq : mConc c n_max ≤ (slabScale n_max) ^ 2 :=
-    mConc_scaled_le_slabScale_sq hth (k := 1) (by decide) |>.trans' (by omega)
+    (mConc_scaled_le_slabScale_sq hth (k := 1) (by decide)).trans' (by omega)
   have hD_le : 4 * Dynamic.logLogFactor n_max ≤ slabScale n_max :=
-    (four_mul_le_two_pow_pred (Dynamic.logLogFactor n_max) (by omega)).trans
-      (Nat.pow_le_pow_right two_pos (by omega))
-  have hn_L12 : (slabScale n_max) ^ 12 ≤ n_max := slabScale_pow12_le_nMax hth
-  have hpow_le : 6 * (slabScale n_max) ^ 3 ≤ 4 * (slabScale n_max) ^ 12 := by
-    have hL_ge : 2 ≤ slabScale n_max := by
-      unfold slabScale
-      exact (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos (by omega))
-    have h9 : 6 ≤ (slabScale n_max) ^ 9 :=
-      (by decide : 6 ≤ 2 ^ 9).trans (Nat.pow_le_pow_left hL_ge 9)
-    calc 6 * (slabScale n_max) ^ 3 ≤ (slabScale n_max) ^ 9 * (slabScale n_max) ^ 3 :=
-          Nat.mul_le_mul_right _ h9
-      _ = (slabScale n_max) ^ 12 := by ring
-      _ ≤ 4 * (slabScale n_max) ^ 12 := by omega
+    (four_mul_le_two_pow_pred (by omega)).trans (Nat.pow_le_pow_right two_pos (by omega))
+  have hL_ge : 2 ≤ slabScale n_max :=
+    (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos (by omega))
+  have h9 : 6 ≤ (slabScale n_max) ^ 9 := (by decide : 6 ≤ 2 ^ 9).trans (Nat.pow_le_pow_left hL_ge 9)
   calc 6 * mConc c n_max * (4 * Dynamic.logLogFactor n_max)
       ≤ 6 * (slabScale n_max) ^ 2 * slabScale n_max := by gcongr
     _ = 6 * (slabScale n_max) ^ 3 := by ring
-    _ ≤ 4 * (slabScale n_max) ^ 12 := hpow_le
-    _ ≤ 4 * n_max := Nat.mul_le_mul_left 4 hn_L12
+    _ ≤ (slabScale n_max) ^ 9 * (slabScale n_max) ^ 3 := by gcongr
+    _ = (slabScale n_max) ^ 12 := by ring
+    _ ≤ 4 * (slabScale n_max) ^ 12 := by omega
+    _ ≤ 4 * n_max := Nat.mul_le_mul_left 4 (slabScale_pow12_le_nMax hth)
 
 private theorem saltConc_moment_budget {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     let D := 4 * Dynamic.logLogFactor n_max
@@ -511,26 +473,24 @@ private theorem saltConc_moment_budget {c n_max : ℕ} (hth : kickThreshold c �
         1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4)) := by
   intro D μ
   have hell := sixtyFive_le_logLogFactor hth
-  have hD_pos : 0 < D := by
-    dsimp only [D]
-    omega
-  have hD_r : (0 : ℝ) < D := Nat.cast_pos.mpr hD_pos
-  have hμ_pos : 0 < μ := by
-    have hn_pos : 0 < n_max := (Nat.two_pow_pos _).trans_le hth
-    positivity
+  have hD_pos : 0 < D := by omega
+  have hn_pos : 0 < n_max := (Nat.two_pow_pos _).trans_le hth
+  have hμ_pos : 0 < μ := by positivity
   have h6m_le : 6 * (mConc c n_max : ℝ) ≤ μ := by
-    rw [le_div_iff₀ hD_r]
+    rw [le_div_iff₀ (by positivity)]
     dsimp only [D]
     cast_linarith [six_mul_mConc_mul_ell_le_nMax hth]
   refine ⟨hD_pos, by linarith, hμ_pos, by
     dsimp only [μ]
-    field_simp [hD_r.ne']
+    field_simp
     ring, ?_⟩
   have hrat : 3 * (mConc c n_max : ℝ) * μ / μ ^ 2 ≤ 1 / 2 := by
     rw [sq, mul_div_mul_right _ _ hμ_pos.ne', div_le_div_iff₀ hμ_pos (by norm_num)]
     linarith
-  exact (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hrat _) (by norm_num)).trans
-    ((two_mul_half_pow_mConc_le hth).trans (inv_256_pow_five_le_four hth))
+  calc 2 * (3 * (mConc c n_max : ℝ) * μ / μ ^ 2) ^ mConc c n_max
+      ≤ 2 * ((1 : ℝ) / 2) ^ mConc c n_max := by gcongr
+    _ ≤ 1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4)) :=
+        (two_mul_half_pow_mConc_le hth).trans (inv_256_pow_five_le_four hth)
 
 private theorem saltBitLenSum_restrict_eq {c U n_max : ℕ}
     (W_set : Finset (Fin U)) (B : Finset (Fin U)) (hB : B ⊆ W_set)
@@ -551,16 +511,28 @@ private theorem saltBitLenSum_restrict_eq {c U n_max : ℕ}
         u.property, v.property, ↓reduceDIte] using hcf u.val (Finset.mem_filter.mp hu).2 v.val
           (Finset.mem_filter.mp hv).2 (fun h => huv (Subtype.ext h))⟩
 
-private theorem one_le_z2CapKick (c n_max : ℕ) : 1 ≤ z2CapKick c n_max := by
-  unfold z2CapKick
-  exact (by decide : 1 ≤ 4 * 1 * 4).trans
-    (Nat.mul_le_mul (Nat.mul_le_mul_left 4 (by omega)) (Nat.le_add_left 4 _))
+private theorem one_le_z2CapKick (c n_max : ℕ) : 1 ≤ z2CapKick c n_max :=
+  Nat.succ_le_of_lt (by
+    unfold z2CapKick
+    positivity)
 
 private theorem salt_mu_mul_D_eq (n_max : ℕ) (hD_pos : 0 < 4 * Dynamic.logLogFactor n_max) :
     (4 * (n_max : ℝ) / ((4 * Dynamic.logLogFactor n_max : ℕ) : ℝ)) *
       ((4 * Dynamic.logLogFactor n_max : ℕ) : ℝ) = 4 * (n_max : ℝ) := by
-  have hD_r : (0 : ℝ) < (4 * Dynamic.logLogFactor n_max : ℕ) := Nat.cast_pos.mpr hD_pos
-  field_simp [hD_r.ne']
+  field_simp
+
+private theorem card_attach_filter_mem {α : Type*} [DecidableEq α] {W B : Finset α}
+    (hB : B ⊆ W) : #(W.attach.filter fun u => u.val ∈ B) = #B := by
+  rw [Finset.filter_attach (· ∈ B) W, Finset.card_map, Finset.card_attach,
+    Finset.filter_mem_eq_inter, Finset.inter_eq_right.mpr hB]
+
+private theorem pairwiseDisjoint_attach_filter_mem {α : Type*} [DecidableEq α] {W : Finset α}
+    {Buckets : Finset (Finset α)}
+    (hdisj : (Buckets : Set (Finset α)).PairwiseDisjoint id) :
+    (Buckets : Set (Finset α)).PairwiseDisjoint fun B => W.attach.filter fun u => u.val ∈ B :=
+  fun _ h1 _ h2 hne => Finset.disjoint_left.mpr fun _ hu1 hu2 =>
+    Finset.disjoint_left.mp (hdisj h1 h2 hne)
+      (Finset.mem_filter.mp hu1).2 (Finset.mem_filter.mp hu2).2
 
 private theorem saltBitLenSum_bot_dens_le {BotJ : Type*} [Fintype BotJ] {c U n_max : ℕ}
     (hth : kickThreshold c ≤ n_max) (W_set : Finset (Fin U))
@@ -580,15 +552,8 @@ private theorem saltBitLenSum_bot_dens_le {BotJ : Type*} [Fintype BotJ] {c U n_m
   classical
   have : Nonempty BotJ := hh_ind.nonempty
   obtain ⟨hD_pos, hmμ, hμ_pos, h8n, hpow⟩ := saltConc_moment_budget hth
-  have hB'_card : ∀ B ∈ Buckets, #(W_set.attach.filter fun u => u.val ∈ B) = #B := fun B hB => by
-    rw [show (W_set.attach.filter fun u => u.val ∈ B) = _ from Finset.filter_attach (· ∈ B) W_set,
-      Finset.card_map, Finset.card_attach, Finset.filter_mem_eq_inter,
-      Finset.inter_eq_right.mpr (hB_sub B hB)]
-  have hB'_disj : (Buckets : Set (Finset (Fin U))).PairwiseDisjoint
-      fun B => W_set.attach.filter fun u => u.val ∈ B :=
-    fun B₁ h1 B₂ h2 hne => Finset.disjoint_left.mpr fun u hu1 hu2 =>
-      Finset.disjoint_left.mp (hB_disj h1 h2 hne)
-        (Finset.mem_filter.mp hu1).2 (Finset.mem_filter.mp hu2).2
+  have hB'_card : ∀ B ∈ Buckets, #(W_set.attach.filter fun u => u.val ∈ B) = #B :=
+    fun B hB => card_attach_filter_mem (hB_sub B hB)
   have hI_le : (#Buckets : ℝ) ≤
       (4 * (n_max : ℝ) / ((4 * Dynamic.logLogFactor n_max : ℕ) : ℝ)) *
         ((4 * Dynamic.logLogFactor n_max : ℕ) : ℝ) :=
@@ -598,23 +563,15 @@ private theorem saltBitLenSum_bot_dens_le {BotJ : Type*} [Fintype BotJ] {c U n_m
     (sMaxKick_bounds hth).2.1 hh_ind le_rfl (one_le_z2CapKick c n_max) Buckets
     (fun B => W_set.attach.filter fun u => u.val ∈ B)
     (fun B hB => (hB'_card B hB).le.trans (hB_cap B hB))
-    hB'_disj (fun B hB => by
+    (pairwiseDisjoint_attach_filter_mem hB_disj) (fun B hB => by
       rw [hB'_card B hB]
       exact bktTableExp_cap_cond hth (hB_cap B hB)) hI_le hmμ hμ_pos (maskExp := bktTableExp)
   refine ((NNRat.cast_le (K := ℝ)).mpr (Finset.dens_le_dens fun t ht => ?_)).trans
     (hd.trans hpow)
   rw [Finset.mem_filter] at ht ⊢
   refine ⟨Finset.mem_univ _, ?_⟩
-  rw [h8n]
-  have hsum : ∑ B ∈ Buckets, (Nat.log 2 (minValidSalt (maskSaltHash (bktTableExp
-      (#(W_set.attach.filter fun u => u.val ∈ B))) (H t))
-      (W_set.attach.filter fun u => u.val ∈ B) (sMaxKick c n_max) + 1) : ℝ) =
-      ∑ B ∈ Buckets, (Nat.log 2 (minValidSalt (maskSaltHash (bktTableExp (#B)) (fun p =>
-        if hu : p.2 ∈ W_set then H t (p.1, ⟨p.2, hu⟩) else ⟨0, Nat.two_pow_pos _⟩))
-        B (sMaxKick c n_max) + 1) : ℝ) :=
-    Finset.sum_congr rfl fun B hB => by
-      rw [hB'_card B hB, saltBitLenSum_restrict_eq W_set B (hB_sub B hB) (H t)]
-  rw [hsum]
+  rw [h8n, Finset.sum_congr rfl fun B hB => by
+    rw [hB'_card B hB, saltBitLenSum_restrict_eq W_set B (hB_sub B hB) (H t)]]
   exact_mod_cast ht.2
 
 /-- **Invariant salted bit-length sum bound (`Seeds 25, 26`)**: for any `j`-invariant pairwise
@@ -739,15 +696,7 @@ private theorem supSaltLogSum_bot_dens_le {BotJ : Type*} [Fintype BotJ] {c U n_m
   have : Nonempty BotJ := hh_ind.nonempty
   obtain ⟨hD_pos, hmμ, hμ_pos, h8n, hpow⟩ := saltConc_moment_budget hth
   let B' (B : Finset (Fin U)) : Finset W_set := W_set.attach.filter fun u => u.val ∈ B
-  have hB'_card : ∀ B ∈ Buckets, #(B' B) = #B := fun B hB => by
-    dsimp only [B']
-    rw [show (W_set.attach.filter fun u => u.val ∈ B) = _ from Finset.filter_attach (· ∈ B) W_set,
-      Finset.card_map, Finset.card_attach, Finset.filter_mem_eq_inter,
-      Finset.inter_eq_right.mpr (hB_sub B hB)]
-  have hB'_disj : (Buckets : Set (Finset (Fin U))).PairwiseDisjoint B' :=
-    fun B₁ h1 B₂ h2 hne => Finset.disjoint_left.mpr fun u hu1 hu2 =>
-      Finset.disjoint_left.mp (hB_disj h1 h2 hne)
-        (Finset.mem_filter.mp hu1).2 (Finset.mem_filter.mp hu2).2
+  have hB'_card : ∀ B ∈ Buckets, #(B' B) = #B := fun B hB => card_attach_filter_mem (hB_sub B hB)
   have hI_le : ∑ B ∈ Buckets, ((#(B' B) : ℝ) + 1) ≤
       (4 * (n_max : ℝ) / ((4 * Dynamic.logLogFactor n_max : ℕ) : ℝ)) *
         ((4 * Dynamic.logLogFactor n_max : ℕ) : ℝ) :=
@@ -756,21 +705,14 @@ private theorem supSaltLogSum_bot_dens_le {BotJ : Type*} [Fintype BotJ] {c U n_m
   have hd := dens_sum_log_supMinValidSalt_gt_le (one_le_mConc c n_max) hD_pos
     (sMaxKick_bounds hth).2.1 hh_ind le_rfl (one_le_z2CapKick c n_max) Buckets B'
     (fun B hB => (hB'_card B hB).le.trans (hB_cap B hB))
-    hB'_disj (fun _ _ hm' => bktTableExp_cap_cond hth hm')
+    (pairwiseDisjoint_attach_filter_mem hB_disj) (fun _ _ hm' => bktTableExp_cap_cond hth hm')
     hI_le hmμ hμ_pos (maskExp := bktTableExp)
   refine ((NNRat.cast_le (K := ℝ)).mpr (Finset.dens_le_dens fun t ht => ?_)).trans
     (hd.trans hpow)
   rw [Finset.mem_filter] at ht ⊢
   refine ⟨Finset.mem_univ _, ?_⟩
-  rw [h8n]
-  have hsum : ∑ B ∈ Buckets, (Nat.log 2 (supMinValidSaltMasked bktTableExp (H t) (B' B)
-      (sMaxKick c n_max) + 1) : ℝ) =
-      ∑ B ∈ Buckets, (Nat.log 2 (supMinValidSaltMasked bktTableExp (fun p =>
-        if hu : p.2 ∈ W_set then H t (p.1, ⟨p.2, hu⟩) else ⟨0, Nat.two_pow_pos _⟩)
-        B (sMaxKick c n_max) + 1) : ℝ) :=
-    Finset.sum_congr rfl fun B hB => by
-      rw [supMinValidSaltMasked_eq_restrict W_set B (hB_sub B hB) (H t)]
-  rw [hsum]
+  rw [h8n, Finset.sum_congr rfl fun B hB => by
+    rw [supMinValidSaltMasked_eq_restrict W_set B (hB_sub B hB) (H t)]]
   exact_mod_cast ht.2
 
 /-- **High-probability subset-supremum salt bit-length sum bound (`Seed 25`)**: for any

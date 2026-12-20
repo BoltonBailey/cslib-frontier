@@ -10,17 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.BallsToSlots.KickTree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.ConcHelpers
-import CslibFrontier.DataStructure.Dictionary.KickTree.SmallUniversePerm
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Probability.KWiseIndependent.Restriction
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Event
-import CslibFrontier.Probability.UniformEmbedding
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -135,26 +127,26 @@ private theorem nrBlock_dist_le {Bot T : Type*} [Fintype Bot] [Fintype T] {ell :
   refine (dist_permTupleKernel_nrBlock_le hh₀ hh₁ hh₂ hT y).trans ?_
   rw [nrHalfLow_six_mul ell]
   have hc6 : Fintype.card T * (Fintype.card T - 1) ≤ 6 := by
-    rcases (by omega : Fintype.card T = 0 ∨ Fintype.card T = 1 ∨
-      Fintype.card T = 2 ∨ Fintype.card T = 3) with h | h | h | h <;> simp [h]
-  have hr6 : ((Fintype.card T * (Fintype.card T - 1) : ℕ) : ℝ) ≤ 6 := by exact_mod_cast hc6
-  have hden_pos : (0 : ℝ) < 2 ^ (3 * ell) := by positivity
-  rw [div_le_div_iff₀ (by positivity) hden_pos]
-  nlinarith
+    have : Fintype.card T ≤ 3 := hT
+    interval_cases Fintype.card T <;> decide
+  calc 3 * ((Fintype.card T * (Fintype.card T - 1) : ℕ) : ℝ) / (2 * (2 ^ (3 * ell) : ℝ))
+      ≤ 3 * (6 : ℝ) / (2 * (2 ^ (3 * ell) : ℝ)) := by
+        gcongr
+        exact_mod_cast hc6
+    _ = 9 / (2 ^ (3 * ell) : ℝ) := by ring
 
 private theorem nrIntra_tail_calc {ell : ℕ} (hell : 10 ≤ ell) :
     (1 / 2 : ℝ) * (2 * (9 / (2 ^ (3 * ell) : ℝ))) ^ 7 ≤ 1 / ((2 ^ (6 * ell) : ℝ) ^ 3) := by
-  rw [show (2 : ℝ) * (9 / (2 ^ (3 * ell) : ℝ)) = 18 / (2 ^ (3 * ell) : ℝ) by ring, div_pow]
   have hpow21 : ((2 ^ (3 * ell) : ℝ) ^ 7) = (2 ^ (3 * ell) : ℝ) * ((2 ^ (6 * ell) : ℝ) ^ 3) := by
     norm_cast
     rw [← Nat.pow_mul, ← Nat.pow_mul, ← Nat.pow_add]
     congr 1
     omega
   have h18 : (18 : ℝ) ^ 7 ≤ 2 * (2 ^ (3 * ell) : ℝ) := by
-    have h10 : (18 : ℕ) ^ 7 ≤ 2 * 2 ^ (3 * 10) := by decide
-    have hm : 2 ^ (3 * 10) ≤ 2 ^ (3 * ell) := Nat.pow_le_pow_right two_pos (by omega)
-    exact_mod_cast h10.trans (Nat.mul_le_mul_left 2 hm)
-  rw [hpow21, ← mul_div_assoc, div_le_div_iff₀ (by positivity) (by positivity)]
+    exact_mod_cast (by decide : (18 : ℕ) ^ 7 ≤ 2 * 2 ^ (3 * 10)).trans
+      (Nat.mul_le_mul_left 2 (Nat.pow_le_pow_right two_pos (by omega)))
+  rw [show (2 : ℝ) * (9 / (2 ^ (3 * ell) : ℝ)) = 18 / (2 ^ (3 * ell) : ℝ) by ring, div_pow,
+    hpow21, ← mul_div_assoc, div_le_div_iff₀ (by positivity) (by positivity)]
   nlinarith [show (0 : ℝ) < (2 ^ (6 * ell) : ℝ) ^ 3 by positivity]
 
 /-- `7`-block Naor–Reingold tuple-event approximation on `Fin (2 ^ (6 * ell))` (`10 ≤ ell`): for
@@ -435,30 +427,31 @@ theorem cubbyKickHash_eq_composed {c U k n_max : ℕ}
 
 private theorem indicator_sum_expect_le {Ω α : Type*} [Fintype Ω]
     (S : Finset α) (Z : α → Ω → ℝ) {B K Q : ℝ} (hB64 : 64 ≤ B) (hK64 : 64 ≤ K)
-    (hQ_pos : 0 < Q) (hQ_ge1 : 1 ≤ Q) (hBQ_ge16 : 16 ≤ B / Q) (hS_K : (#S : ℝ) ≤ K)
+    (hQ_ge1 : 1 ≤ Q) (hBQ_ge16 : 16 ≤ B / Q) (hS_K : (#S : ℝ) ≤ K)
     (p_y : α → ℝ) (hexp_Z : ∀ y ∈ S, (𝔼 ω : Ω, Z y ω) = (1 - 1 / Q) * p_y y)
     (hp_y_ub : ∀ y ∈ S, p_y y ≤ (B + 1) / K + 1 / K ^ 3) :
     (𝔼 ω : Ω, ∑ y ∈ S, Z y ω) ≤ B - (7 / 8 : ℝ) * (B / Q) := by
   have hK_pos : 0 < K := by linarith
+  have hQ_pos : 0 < Q := by linarith
   let q_prob : ℝ := 1 - 1 / Q
   have hq_nn : 0 ≤ q_prob := sub_nonneg.mpr ((div_le_one hQ_pos).mpr hQ_ge1)
-  have h1K2 : 1 / K ^ 2 ≤ 1 := (div_le_one (pow_pos hK_pos 2)).mpr (one_le_pow₀ (by linarith))
-  have hstep1 : (𝔼 ω : Ω, ∑ y ∈ S, Z y ω) ≤ (#S : ℝ) * (q_prob * ((B + 1) / K + 1 / K ^ 3)) := by
-    rw [Finset.expect_sum_comm Finset.univ S (fun ω y => Z y ω)]
-    refine (Finset.sum_le_sum fun y hy => ?_).trans_eq (by rw [Finset.sum_const, nsmul_eq_mul])
-    rw [hexp_Z y hy]
-    exact mul_le_mul_of_nonneg_left (hp_y_ub y hy) hq_nn
-  have hstep2 : (#S : ℝ) * (q_prob * ((B + 1) / K + 1 / K ^ 3)) ≤ B - B / Q + 2 := by
-    calc (#S : ℝ) * (q_prob * ((B + 1) / K + 1 / K ^ 3))
-        ≤ K * (q_prob * ((B + 1) / K + 1 / K ^ 3)) :=
-          mul_le_mul_of_nonneg_right hS_K (by positivity)
-      _ = q_prob * (B + 1 + 1 / K ^ 2) := by field_simp [hK_pos.ne']
+  have h1K2 : 1 / K ^ 2 ≤ 1 := (div_le_one (by positivity)).mpr (one_le_pow₀ (by linarith))
+  have hstep : (𝔼 ω : Ω, ∑ y ∈ S, Z y ω) ≤ B - B / Q + 2 :=
+    calc (𝔼 ω : Ω, ∑ y ∈ S, Z y ω)
+        = ∑ y ∈ S, 𝔼 ω : Ω, Z y ω := Finset.expect_sum_comm _ _ _
+      _ ≤ ∑ _y ∈ S, q_prob * ((B + 1) / K + 1 / K ^ 3) := Finset.sum_le_sum fun y hy => by
+            rw [hexp_Z y hy]
+            gcongr
+            exact hp_y_ub y hy
+      _ = (#S : ℝ) * (q_prob * ((B + 1) / K + 1 / K ^ 3)) := by rw [Finset.sum_const, nsmul_eq_mul]
+      _ ≤ K * (q_prob * ((B + 1) / K + 1 / K ^ 3)) := by gcongr
+      _ = q_prob * (B + 1 + 1 / K ^ 2) := by field_simp
       _ ≤ q_prob * (B + 2) := mul_le_mul_of_nonneg_left (by linarith) hq_nn
       _ = B - B / Q + 2 - 2 / Q := by
-        dsimp only [q_prob]
-        ring
-      _ ≤ B - B / Q + 2 := by linarith [div_nonneg (by norm_num : (0 : ℝ) ≤ 2) hQ_pos.le]
-  linarith [hstep1.trans hstep2]
+            dsimp only [q_prob]
+            ring
+      _ ≤ B - B / Q + 2 := by linarith [show (0 : ℝ) ≤ 2 / Q by positivity]
+  linarith
 
 private theorem cov_term_off_diag_le {B K q_prob p1 p2 p12 : ℝ} (hB64 : 64 ≤ B) (hK64 : 64 ≤ K)
     (hq_nn : 0 ≤ q_prob) (hq_le1 : q_prob ≤ 1)
@@ -467,40 +460,33 @@ private theorem cov_term_off_diag_le {B K q_prob p1 p2 p12 : ℝ} (hB64 : 64 ≤
     q_prob ^ 2 * p12 - (q_prob * p1) * (q_prob * p2) ≤ 7 * B / K ^ 2 := by
   have hK_pos : 0 < K := by linarith
   have hlo_pos : 0 ≤ B / K - 1 / K - 1 / K ^ 3 := by
-    rw [show B / K - 1 / K - 1 / K ^ 3 = ((B - 1) * K ^ 2 - 1) / K ^ 3 by
-      field_simp [hK_pos.ne']]
-    refine div_nonneg ?_ (pow_pos hK_pos 3).le
-    have h1 : (1 : ℝ) ≤ (B - 1) * K ^ 2 :=
-      one_le_mul_of_one_le_of_one_le (by linarith) (one_le_pow₀ (by linarith))
-    linarith
+    rw [show B / K - 1 / K - 1 / K ^ 3 = ((B - 1) * K ^ 2 - 1) / K ^ 3 by field_simp]
+    exact div_nonneg (by nlinarith) (by positivity)
   have hprod_lo : B ^ 2 / K ^ 2 - 3 * B / K ^ 2 ≤ p1 * p2 := by
     have hsq_le : (B / K - 1 / K - 1 / K ^ 3) ^ 2 ≤ p1 * p2 := by
       rw [sq]
       exact mul_le_mul hp1_lo hp2_lo hlo_pos (hlo_pos.trans hp1_lo)
-    refine (?_ : _ ≤ (B / K - 1 / K - 1 / K ^ 3) ^ 2).trans hsq_le
-    have hhalf : 1 / K ^ 2 ≤ 1 / 2 := by
-      rw [div_le_div_iff₀ (pow_pos hK_pos 2) (by norm_num)]
-      have h2_le : (2 : ℝ) ≤ K ^ 2 :=
-        (by linarith : (2 : ℝ) ≤ K).trans (le_self_pow₀ (by linarith) (by decide))
-      linarith
+    refine le_trans ?_ hsq_le
+    have hhalf : 2 / K ^ 2 ≤ 1 := by
+      rw [div_le_one (by positivity)]
+      nlinarith
     have hexp_sq :
         (B / K - 1 / K - 1 / K ^ 3) ^ 2 =
           B ^ 2 / K ^ 2 - (2 + 2 / K ^ 2) * (B / K ^ 2) + (1 / K + 1 / K ^ 3) ^ 2 := by
-      field_simp [hK_pos.ne']
+      field_simp
       ring
-    rw [hexp_sq]
     have h3_le : (2 + 2 / K ^ 2) * (B / K ^ 2) ≤ 3 * B / K ^ 2 := by
-      rw [show 3 * B / K ^ 2 = 3 * (B / K ^ 2) by ring]
-      exact mul_le_mul_of_nonneg_right
-        (by linarith [hhalf, show 2 / K ^ 2 = 2 * (1 / K ^ 2) by ring]) (by positivity)
-    linarith [sq_nonneg (1 / K + 1 / K ^ 3)]
+      rw [mul_div_assoc]
+      gcongr
+      linarith
+    nlinarith [sq_nonneg (1 / K + 1 / K ^ 3)]
   rw [div_pow B K 2] at hpp_ub
-  have hdiff : p12 - p1 * p2 ≤ 7 * B / K ^ 2 :=
-    (sub_le_sub hpp_ub hprod_lo).trans_eq (by ring)
+  have hdiff : p12 - p1 * p2 ≤ 7 * B / K ^ 2 := by
+    linarith [show 4 * B / K ^ 2 + 3 * B / K ^ 2 = 7 * B / K ^ 2 by ring]
   rw [show q_prob ^ 2 * p12 - (q_prob * p1) * (q_prob * p2) = q_prob ^ 2 * (p12 - p1 * p2) by ring]
   by_cases hpos_d : 0 ≤ p12 - p1 * p2
   · exact (mul_le_mul_of_nonneg_right (pow_le_one₀ hq_nn hq_le1) hpos_d).trans (by linarith)
-  · have hle0 : q_prob ^ 2 * (p12 - p1 * p2) ≤ 0 :=
+  · have : q_prob ^ 2 * (p12 - p1 * p2) ≤ 0 :=
       mul_nonpos_of_nonneg_of_nonpos (sq_nonneg _) (le_of_not_ge hpos_d)
     linarith [show (0 : ℝ) ≤ 7 * B / K ^ 2 by positivity]
 
@@ -521,8 +507,8 @@ private theorem indicator_sum_var_le {Ω α : Type*} [Fintype Ω] [Nonempty Ω]
   have hq_nn : 0 ≤ q_prob := sub_nonneg.mpr ((div_le_one hQ_pos).mpr hQ_ge1)
   have hq_le1 : q_prob ≤ 1 := by
     dsimp only [q_prob]
-    linarith [div_pos (by norm_num : (0 : ℝ) < 1) hQ_pos]
-  have h1K2 : 1 / K ^ 2 ≤ 1 := (div_le_one (pow_pos hK_pos 2)).mpr (one_le_pow₀ (by linarith))
+    linarith [show (0 : ℝ) < 1 / Q by positivity]
+  have h1K2 : 1 / K ^ 2 ≤ 1 := (div_le_one (by positivity)).mpr (one_le_pow₀ (by linarith))
   have hexpand (ω : Ω) : (∑ y ∈ S, Z y ω - 𝔼 q, ∑ y ∈ S, Z y q) ^ 2 =
       ∑ y₁ ∈ S, ∑ y₂ ∈ S, (Z y₁ ω - 𝔼 q, Z y₁ q) * (Z y₂ ω - 𝔼 q, Z y₂ q) := by
     rw [Finset.expect_sum_comm Finset.univ S (fun q y => Z y q), ← Finset.sum_sub_distrib, sq,
@@ -534,11 +520,8 @@ private theorem indicator_sum_var_le {Ω α : Type*} [Fintype Ω] [Nonempty Ω]
         if y₁ = y₂ then ((B + 1) / K + 1 / K ^ 3) else 7 * B / K ^ 2 := by
     have hcov : (𝔼 ω : Ω, (Z y₁ ω - 𝔼 q, Z y₁ q) * (Z y₂ ω - 𝔼 q, Z y₂ q)) =
         (𝔼 ω, Z y₁ ω * Z y₂ ω) - (𝔼 q, Z y₁ q) * (𝔼 q, Z y₂ q) := by
-      have halg (ω : Ω) : (Z y₁ ω - 𝔼 q, Z y₁ q) * (Z y₂ ω - 𝔼 q, Z y₂ q) =
-          Z y₁ ω * Z y₂ ω - (𝔼 q, Z y₂ q) * Z y₁ ω -
-          (𝔼 q, Z y₁ q) * Z y₂ ω + (𝔼 q, Z y₁ q) * (𝔼 q, Z y₂ q) := by ring
-      simp_rw [halg, Finset.expect_add_distrib, Finset.expect_sub_distrib, Fintype.expect_const,
-        ← Finset.mul_expect]
+      simp_rw [sub_mul, mul_sub, Finset.expect_sub_distrib, Fintype.expect_const,
+        ← Finset.mul_expect, ← Finset.expect_mul]
       ring
     rw [hcov]
     split_ifs with heq12
@@ -554,24 +537,21 @@ private theorem indicator_sum_var_le {Ω α : Type*} [Fintype Ω] [Nonempty Ω]
         (hp_y_bounds y₂ hy₂).1 (hp_pair_le y₁ hy₁ y₂ hy₂ heq12)
   have hrow (y₁ : α) (hy₁ : y₁ ∈ S) :
       (∑ y₂ ∈ S, 𝔼 ω : Ω, (Z y₁ ω - 𝔼 q, Z y₁ q) * (Z y₂ ω - 𝔼 q, Z y₂ q)) ≤
-        ((B + 1) / K + 1 / K ^ 3) + K * (7 * B / K ^ 2) := by
+        (B + 1) / K + 1 / K ^ 3 + K * (7 * B / K ^ 2) := by
     refine (Finset.sum_le_sum fun y₂ hy₂ => hterm_cov y₁ hy₁ y₂ hy₂).trans ?_
     rw [← Finset.add_sum_erase S _ hy₁]
     simp only [↓reduceIte]
     rw [Finset.sum_congr rfl fun y₂ hy₂ =>
         ite_eq_right_iff.mpr fun h => absurd h (Finset.mem_erase.mp hy₂).1.symm,
       Finset.sum_const, nsmul_eq_mul]
-    have hcard_er : (#(S.erase y₁) : ℝ) ≤ K := (Nat.cast_le.mpr Finset.card_erase_le).trans hS_K
-    exact add_le_add_right
-      (mul_le_mul_of_nonneg_right hcard_er (by positivity)) _
+    have hc : (#(S.erase y₁) : ℝ) ≤ K := (Nat.cast_le.mpr Finset.card_erase_le).trans hS_K
+    gcongr
   refine (Finset.sum_le_sum hrow).trans ?_
   rw [Finset.sum_const, nsmul_eq_mul]
   have hmul_K : (#S : ℝ) * (((B + 1) / K + 1 / K ^ 3) + K * (7 * B / K ^ 2)) ≤
-      B + 1 + 1 / K ^ 2 + 7 * B := by
-    calc (#S : ℝ) * _
-        ≤ K * (((B + 1) / K + 1 / K ^ 3) + K * (7 * B / K ^ 2)) :=
-          mul_le_mul_of_nonneg_right hS_K (by positivity)
-      _ = B + 1 + 1 / K ^ 2 + 7 * B := by field_simp [hK_pos.ne']
+      K * (((B + 1) / K + 1 / K ^ 3) + K * (7 * B / K ^ 2)) := by gcongr
+  have heq : K * (((B + 1) / K + 1 / K ^ 3) + K * (7 * B / K ^ 2)) =
+      B + 1 + 1 / K ^ 2 + 7 * B := by field_simp
   linarith
 
 private theorem indicator_sum_dens_ge_le {Ω α : Type*} [Fintype Ω] [Nonempty Ω]
@@ -586,43 +566,38 @@ private theorem indicator_sum_dens_ge_le {Ω α : Type*} [Fintype Ω] [Nonempty 
     (hp_pair_le : ∀ y₁ ∈ S, ∀ y₂ ∈ S, y₁ ≠ y₂ → p_pair y₁ y₂ ≤ (B / K) ^ 2 + 4 * B / K ^ 2)
     [inst : DecidablePred (fun ω : Ω => B ≤ ∑ y ∈ S, Z y ω)] :
     (dens ({ω : Ω | B ≤ ∑ y ∈ S, Z y ω} : Finset Ω) : ℝ) ≤ 12 * Q ^ 2 / B := by
-  rw [Finset.dens_eq_card_div_card, Finset.filter_congr_decidable, ← Finset.dens_eq_card_div_card]
   classical
   have hB_pos : 0 < B := by linarith
-  have hK_pos : 0 < K := by linarith
   have hQ_pos : 0 < Q := by linarith
   let X_sum (ω : Ω) : ℝ := ∑ y ∈ S, Z y ω
   let μ_X : ℝ := 𝔼 ω : Ω, X_sum ω
-  have hμ_le := indicator_sum_expect_le S Z hB64 hK64 hQ_pos hQ_ge1 hBQ_ge16 hS_K p_y hexp_Z
+  have hμ_le := indicator_sum_expect_le S Z hB64 hK64 hQ_ge1 hBQ_ge16 hS_K p_y hexp_Z
     (fun y hy => (hp_y_bounds y hy).2)
   have hvar_le := indicator_sum_var_le S Z hB64 hK64 hQ_ge1 hS_K p_y p_pair hZ_sq hp_nn hexp_Z
     hexp_Z_pair hp_y_bounds hp_pair_le
   let Δ_gap : ℝ := (7 / 8 : ℝ) * (B / Q)
   have hΔ_pos : 0 < Δ_gap := by positivity
-  have hΔ2_pos : 0 < Δ_gap ^ 2 := pow_pos hΔ_pos 2
   have hmarkov := Fintype.mul_dens_filter_le_expect
     (f := fun ω : Ω => (X_sum ω - μ_X) ^ 2) (fun _ => sq_nonneg _) (Δ_gap ^ 2)
-  have hsub_ev : ({ω : Ω | B ≤ ∑ y ∈ S, Z y ω} : Finset Ω) ⊆
+  have hsub_ev : (@Finset.filter Ω _ inst Finset.univ) ⊆
       ({ω : Ω | Δ_gap ^ 2 ≤ (X_sum ω - μ_X) ^ 2} : Finset Ω) := by
     intro ω hω
     rw [Finset.mem_filter] at hω ⊢
     refine ⟨Finset.mem_univ _, pow_le_pow_left₀ hΔ_pos.le ?_ 2⟩
     dsimp only [Δ_gap, X_sum]
     linarith [hω.2, hμ_le]
-  have hdens_sub : (dens ({ω : Ω | B ≤ ∑ y ∈ S, Z y ω} : Finset Ω) : ℝ) ≤
+  have hdens_sub : (dens (@Finset.filter Ω _ inst Finset.univ) : ℝ) ≤
       (dens ({ω : Ω | Δ_gap ^ 2 ≤ (X_sum ω - μ_X) ^ 2} : Finset Ω) : ℝ) := by
     exact_mod_cast Finset.dens_le_dens hsub_ev
-  have hcheb : (dens ({ω : Ω | B ≤ ∑ y ∈ S, Z y ω} : Finset Ω) : ℝ) ≤ 9 * B / Δ_gap ^ 2 := by
-    rw [le_div_iff₀ hΔ2_pos, mul_comm]
-    exact (mul_le_mul_of_nonneg_left hdens_sub hΔ2_pos.le).trans (hmarkov.trans hvar_le)
-  rw [Finset.dens_eq_card_div_card, Finset.filter_congr_decidable, ← Finset.dens_eq_card_div_card]
+  have hcheb : (dens (@Finset.filter Ω _ inst Finset.univ) : ℝ) ≤ 9 * B / Δ_gap ^ 2 := by
+    rw [le_div_iff₀ (by positivity), mul_comm]
+    exact (mul_le_mul_of_nonneg_left hdens_sub (by positivity)).trans (hmarkov.trans hvar_le)
   refine hcheb.trans ?_
   dsimp only [Δ_gap]
-  rw [div_le_div_iff₀ hΔ2_pos hB_pos]
-  have halg : 12 * Q ^ 2 * ((7 / 8 : ℝ) * (B / Q)) ^ 2 = (588 / 64 : ℝ) * B ^ 2 := by
-    field_simp [hQ_pos.ne']
-    ring
-  rw [halg]
+  rw [div_le_div_iff₀ (by positivity) hB_pos,
+    show 12 * Q ^ 2 * ((7 / 8 : ℝ) * (B / Q)) ^ 2 = (588 / 64 : ℝ) * B ^ 2 by
+      field_simp
+      ring]
   nlinarith [sq_nonneg B]
 
 /-! ### Section 4: Single-cubby expected `snapshotProbeBound` bound -/
@@ -645,13 +620,10 @@ private theorem botS1Fn_eq_of_inPreOf_eq {Bot α X₂ : Type*} {m₀ : ℕ}
     {inPreOf : α → X₂} {uSlotOf : α → Fin (2 ^ m₀)} {h2 : Bot → X₂ → Fin (2 ^ m₀)} {b2 : Bot}
     {a b : α} (heq : botS1Fn inPreOf uSlotOf h2 b2 a = botS1Fn inPreOf uSlotOf h2 b2 b)
     (hinp : inPreOf a = inPreOf b) : uSlotOf a = uSlotOf b := by
-  have hv := congrArg Fin.val heq
+  have hv := congrArg (fun x : Fin (2 ^ m₀) => x.val ^^^ (h2 b2 (inPreOf b)).val) heq
   dsimp only [botS1Fn] at hv
-  rw [hinp] at hv
-  have hc := congrArg (· ^^^ (h2 b2 (inPreOf b)).val) hv
-  rw [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero,
-    Nat.xor_assoc, Nat.xor_self, Nat.xor_zero] at hc
-  exact Fin.ext hc
+  rw [hinp, Nat.xor_assoc, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero, Nat.xor_zero] at hv
+  exact Fin.ext hv
 
 private theorem botS1Fn_eq_iff {Bot α X₂ : Type*} {m₀ : ℕ}
     {inPreOf : α → X₂} {uSlotOf : α → Fin (2 ^ m₀)} {h2 : Bot → X₂ → Fin (2 ^ m₀)} {b2 : Bot}
@@ -660,16 +632,10 @@ private theorem botS1Fn_eq_iff {Bot α X₂ : Type*} {m₀ : ℕ}
       h2 b2 (inPreOf y) = ⟨(uSlotOf y).val ^^^ ((uSlotOf x).val ^^^ v₀.val),
         Nat.xor_lt_two_pow (uSlotOf y).isLt (Nat.xor_lt_two_pow (uSlotOf x).isLt v₀.isLt)⟩ := by
   have hva : (h2 b2 (inPreOf x)).val = v₀.val := congrArg Fin.val hx
-  dsimp only [botS1Fn]
-  rw [Fin.ext_iff, Fin.ext_iff]
-  dsimp only
-  rw [hva]
-  exact ⟨fun heq => by
-      have hc := congrArg (fun t => (uSlotOf y).val ^^^ t) heq
-      rwa [← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor] at hc,
-    fun heq => by
-      have hc := congrArg (fun t => (uSlotOf y).val ^^^ t) heq
-      rwa [← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor] at hc⟩
+  simp only [botS1Fn, Fin.ext_iff, hva]
+  constructor <;> intro heq <;>
+    simpa only [← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor] using
+      congrArg ((uSlotOf y).val ^^^ ·) heq
 
 private theorem bot_s1_coll_le {Bot α X₂ : Type*} [Fintype Bot] [DecidableEq α] {m₀ : ℕ}
     {S : Finset α} {x : α} {inPreOf : α → X₂} {uSlotOf : α → Fin (2 ^ m₀)}
@@ -749,18 +715,15 @@ private theorem bot_s1_allEq_le {Bot α X₂ : Type*} [Fintype Bot] [DecidableEq
   · have hemp : ({b2 : Bot | botS1Fn inPreOf uSlotOf h2 b2 y₁ =
           botS1Fn inPreOf uSlotOf h2 b2 x ∧
         botS1Fn inPreOf uSlotOf h2 b2 y₂ = botS1Fn inPreOf uSlotOf h2 b2 x} :
-        Finset Bot) = ∅ := by
-      rw [Finset.eq_empty_iff_forall_notMem]
-      intro b2 hmem
+        Finset Bot) = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun b2 hmem => by
       obtain ⟨_, heq1, heq2⟩ := Finset.mem_filter.mp hmem
       exact hdist_inp
-        ⟨fun hxy1 => (fun h : y₁ = x => hx (h ▸ hy₁)) (hinj_pair y₁ (Finset.mem_insert_of_mem hy₁) x
-          (Finset.mem_insert_self x S) hxy1.symm (botS1Fn_eq_of_inPreOf_eq heq1 hxy1.symm)),
-         fun hxy2 => (fun h : y₂ = x => hx (h ▸ hy₂)) (hinj_pair y₂ (Finset.mem_insert_of_mem hy₂) x
-          (Finset.mem_insert_self x S) hxy2.symm (botS1Fn_eq_of_inPreOf_eq heq2 hxy2.symm)),
-         fun hy12 => hne12 (hinj_pair y₁ (Finset.mem_insert_of_mem hy₁) y₂
-          (Finset.mem_insert_of_mem hy₂) hy12
-          (botS1Fn_eq_of_inPreOf_eq (heq1.trans heq2.symm) hy12))⟩
+        ⟨fun h => hx (hinj_pair y₁ (Finset.mem_insert_of_mem hy₁) x
+          (Finset.mem_insert_self x S) h.symm (botS1Fn_eq_of_inPreOf_eq heq1 h.symm) ▸ hy₁),
+         fun h => hx (hinj_pair y₂ (Finset.mem_insert_of_mem hy₂) x
+          (Finset.mem_insert_self x S) h.symm (botS1Fn_eq_of_inPreOf_eq heq2 h.symm) ▸ hy₂),
+         fun h => hne12 (hinj_pair y₁ (Finset.mem_insert_of_mem hy₁) y₂
+          (Finset.mem_insert_of_mem hy₂) h (botS1Fn_eq_of_inPreOf_eq (heq1.trans heq2.symm) h))⟩
     rw [hemp, Finset.dens_empty, NNRat.cast_zero]
     positivity
 
@@ -820,17 +783,10 @@ private theorem bot_nr_pair_bounds (hell : 10 ≤ ell) {bExp : ℕ} (hbExp_le : 
   intro K B
   let emb2 : Fin 2 ↪ Fin (2 ^ (6 * ell)) :=
     { toFun := fun j => if j = 0 then u else v
-      inj' := fun j₁ j₂ hj => by
-        fin_cases j₁ <;> fin_cases j₂
-        · rfl
-        · exact absurd hj hne
-        · exact absurd hj.symm hne
-        · rfl }
+      inj' := fun j₁ j₂ hj => by fin_cases j₁ <;> fin_cases j₂ <;> grind }
   let Ev2 : Set (Fin 2 ↪ Fin (2 ^ (6 * ell))) := {e | (e 0).val / B = (e 1).val / B}
   have habs := abs_dens_nrIntra_sub_uniform_embedding_le hell h₀ h₁ h₂ hh₀ hh₁ hh₂
-    (by
-      rw [Fintype.card_fin]
-      decide) emb2 Ev2
+    (by simp) emb2 Ev2
   have : Nonempty (Fin 2 ↪ Fin (2 ^ (6 * ell))) := ⟨emb2⟩
   have hub := uniform_embedding_two_sameBin_bounds (m := 6 * ell) (e := bExp) (by omega) hbExp_le
   have heq_d : (dens ({blks : Fin 7 → NRBlockSeed Bot Bot Bot |
@@ -864,20 +820,21 @@ private theorem bot_nr_triple_le (hell : 10 ≤ ell) {bExp : ℕ} (hbExp_le : bE
   let emb3 : Fin 3 ↪ Fin (2 ^ (6 * ell)) :=
     { toFun := fun j => match j.val with | 0 => u | 1 => v | _ => w
       inj' := fun j₁ j₂ hj => by
-        fin_cases j₁ <;> fin_cases j₂ <;> dsimp only at hj
-        · rfl
-        · exact absurd hj huv
-        · exact absurd hj huw
-        · exact absurd hj.symm huv
-        · rfl
-        · exact absurd hj hvw
-        · exact absurd hj.symm huw
-        · exact absurd hj.symm hvw
-        · rfl }
+        fin_cases j₁ <;> fin_cases j₂
+        all_goals
+          dsimp only at hj
+          first
+          | rfl
+          | exact absurd hj huv
+          | exact absurd hj huw
+          | exact absurd hj hvw
+          | exact absurd hj.symm huv
+          | exact absurd hj.symm huw
+          | exact absurd hj.symm hvw }
   let Ev3 : Set (Fin 3 ↪ Fin (2 ^ (6 * ell))) :=
     {e | ∀ j : Fin 3, (e j).val / B = (e ⟨0, by decide⟩).val / B}
   have habs := abs_dens_nrIntra_sub_uniform_embedding_le hell h₀ h₁ h₂ hh₀ hh₁ hh₂
-    (by rw [Fintype.card_fin]) emb3 Ev3
+    (by simp) emb3 Ev3
   have h3m : 3 ≤ 2 ^ (6 * ell) :=
     (by decide : 3 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos (by omega))
   have : Nonempty (Fin 3 ↪ Fin (2 ^ (6 * ell))) := ⟨emb3⟩
@@ -896,16 +853,14 @@ private theorem bot_nr_triple_le (hell : 10 ≤ ell) {bExp : ℕ} (hbExp_le : bE
           (nrComposedEquiv (6 * ell) 7
             (fun r => ⟨h₀ r (s r).s₀, h₁ r (s r).s₁, h₂ r (s r).s₂⟩)) emb3 ∈ Ev3} :
         Finset _) : ℝ) := by
-    congr 2
-    ext blks
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    refine congrArg (fun s : Finset _ => (dens s : ℝ)) (Finset.filter_congr fun blks _ => ?_)
     change _ ↔ ∀ j : Fin 3, ((botPiFn (6 * ell) h₀ h₁ h₂ blks) (emb3 j)).val / B =
       ((botPiFn (6 * ell) h₀ h₁ h₂ blks) (emb3 ⟨0, by decide⟩)).val / B
-    refine ⟨fun h j => by fin_cases j; exacts [rfl, h.1, h.2], fun h => ?_⟩
+    refine ⟨fun ⟨h1, h2⟩ j => by fin_cases j <;> first | rfl | exact h1 | exact h2, fun h => ?_⟩
     have h1 := h ⟨1, by decide⟩
-    have h2' := h ⟨2, by decide⟩
-    dsimp only [emb3] at h1 h2'
-    exact ⟨h1, h2'⟩
+    have h2 := h ⟨2, by decide⟩
+    dsimp only [emb3] at h1 h2
+    exact ⟨h1, h2⟩
   rw [heq_d]
   dsimp only [K, B]
   simp only [Nat.cast_pow, Nat.cast_ofNat]
@@ -1028,8 +983,7 @@ private theorem bot_p_pair_pt_b2 (hell : 10 ≤ ell) {bExp : ℕ} (hbExp_le : bE
         dsimp only [cSlot]
         split_ifs with hne1
         · exact hne1
-        · push Not at hne1
-          exact fun heq2 => hall ⟨hne1, heq2⟩
+        · exact fun heq2 => hall ⟨not_ne_iff.mp hne1, heq2⟩
       have hle_c : (𝔼 blks : Fin 7 → NRBlockSeed Bot Bot Bot,
           if (πFn blks (s1Fn b2 y₁)).val / B = (πFn blks (s1Fn b2 x)).val / B ∧
              (πFn blks (s1Fn b2 y₂)).val / B = (πFn blks (s1Fn b2 x)).val / B then (1 : ℝ) else 0) ≤
@@ -1076,23 +1030,21 @@ private theorem bot_p_pair_le [DecidableEq α] (hell : 10 ≤ ell) {bExp : ℕ}
     ← Finset.mul_expect, Finset.expect_add_distrib, Finset.expect_add_distrib,
     Fintype.expect_boole, Fintype.expect_boole, Fintype.expect_boole, Fintype.expect_boole]
   simp only [Nat.cast_pow, Nat.cast_ofNat]
+  set B : ℝ := (2 : ℝ) ^ bExp
+  set K : ℝ := (2 : ℝ) ^ (6 * ell)
   have hcoll {a b : α} (ha : a ∈ insert x S) (hb : b ∈ insert x S) (hne : a ≠ b) :
       (dens {i : Bot | botS1Fn inPreOf uSlotOf h2 i a =
-        botS1Fn inPreOf uSlotOf h2 i b} : ℝ) ≤ 1 / (2 : ℝ) ^ (6 * ell) := by
-    simpa only [Nat.cast_pow, Nat.cast_ofNat] using bot_s1_coll_le hinj_pair hh2 ha hb hne
+        botS1Fn inPreOf uSlotOf h2 i b} : ℝ) ≤ 1 / K := by
+    simpa only [K, Nat.cast_pow, Nat.cast_ofNat] using bot_s1_coll_le hinj_pair hh2 ha hb hne
   have h1 := hcoll (Finset.mem_insert_of_mem hy₁) (Finset.mem_insert_self x S)
     (fun h => hx (h ▸ hy₁))
   have h2' := hcoll (Finset.mem_insert_of_mem hy₂) (Finset.mem_insert_self x S)
     (fun h => hx (h ▸ hy₂))
   have h3 := hcoll (Finset.mem_insert_of_mem hy₁) (Finset.mem_insert_of_mem hy₂) hne12
   have h4 : (dens {i : Bot | botS1Fn inPreOf uSlotOf h2 i y₁ = botS1Fn inPreOf uSlotOf h2 i x ∧
-      botS1Fn inPreOf uSlotOf h2 i y₂ = botS1Fn inPreOf uSlotOf h2 i x} : ℝ) ≤
-      1 / ((2 : ℝ) ^ (6 * ell)) ^ 2 := by
-    simpa only [Nat.cast_pow, Nat.cast_ofNat] using
+      botS1Fn inPreOf uSlotOf h2 i y₂ = botS1Fn inPreOf uSlotOf h2 i x} : ℝ) ≤ 1 / K ^ 2 := by
+    simpa only [K, Nat.cast_pow, Nat.cast_ofNat] using
       bot_s1_allEq_le hx hinj_pair hh2 hy₁ hy₂ hne12
-  let B : ℝ := (2 : ℝ) ^ bExp
-  let K : ℝ := (2 : ℝ) ^ (6 * ell)
-  have hk0 : K ≠ 0 := by positivity
   have hK64 : (64 : ℝ) ≤ K := by
     dsimp only [K]
     exact_mod_cast hB64.trans (Nat.pow_le_pow_right two_pos hbExp_le)
@@ -1100,16 +1052,19 @@ private theorem bot_p_pair_le [DecidableEq α] (hell : 10 ≤ ell) {bExp : ℕ}
     dsimp only [B]
     exact_mod_cast hB64
   have hsmall : 1 / K ^ 2 + 1 / K ^ 3 + 3 / K ^ 4 ≤ B / K ^ 2 := by
-    rw [show 1 / K ^ 2 + 1 / K ^ 3 + 3 / K ^ 4 = (K ^ 2 + K + 3) / K ^ 4 by field_simp [hk0],
-      show B / K ^ 2 = (B * K ^ 2) / K ^ 4 by field_simp [hk0]]
+    rw [show 1 / K ^ 2 + 1 / K ^ 3 + 3 / K ^ 4 = (K ^ 2 + K + 3) / K ^ 4 by field_simp,
+      show B / K ^ 2 = (B * K ^ 2) / K ^ 4 by field_simp]
     exact div_le_div_of_nonneg_right (by nlinarith) (by positivity)
-  have hmul := (mul_le_mul_of_nonneg_left
-      ((add_le_add (add_le_add h1 h2') h3).trans_eq (by ring))
-      (show (0 : ℝ) ≤ B / K + 1 / K ^ 3 by positivity)).trans_eq
-    (by field_simp [hk0] : (B / K + 1 / K ^ 3) * (3 / K) = 3 * B / K ^ 2 + 3 / K ^ 4)
-  have h4B : 3 * B / K ^ 2 + B / K ^ 2 = 4 * B / K ^ 2 := by ring
-  dsimp only [B, K] at hsmall hmul h4B
-  linarith
+  have hmul : (B / K + 1 / K ^ 3) * ((dens {i : Bot | botS1Fn inPreOf uSlotOf h2 i y₁ =
+        botS1Fn inPreOf uSlotOf h2 i x} : ℝ) +
+      (dens {i : Bot | botS1Fn inPreOf uSlotOf h2 i y₂ = botS1Fn inPreOf uSlotOf h2 i x} : ℝ) +
+      (dens {i : Bot | botS1Fn inPreOf uSlotOf h2 i y₁ = botS1Fn inPreOf uSlotOf h2 i y₂} : ℝ)) ≤
+      3 * B / K ^ 2 + 3 / K ^ 4 :=
+    calc _ ≤ (B / K + 1 / K ^ 3) * (3 / K) := by
+            gcongr
+            linarith [show 1 / K + 1 / K + 1 / K = 3 / K by ring]
+      _ = 3 * B / K ^ 2 + 3 / K ^ 4 := by field_simp
+  linarith [show 3 * B / K ^ 2 + B / K ^ 2 = 4 * B / K ^ 2 by ring]
 
 private theorem bot_cap_one_eq {capBits capExp : ℕ} (hce_le : capExp ≤ capBits)
     (hCap : Bot → X₂₄ → Fin (2 ^ capBits)) (hhCap : IsKWiseIndependentHash 2 hCap) (y : α) :
@@ -1318,9 +1273,13 @@ private theorem bot_sat_dens_le [DecidableEq α] {e_i : ℕ} (hell : 10 ≤ ell)
     exact_mod_cast (by
       rw [hbExp_raw, hce]
       calc 16 * 2 ^ (2 * e_i) = 2 ^ 4 * 2 ^ (2 * e_i) := rfl
-        _ ≤ 2 ^ (4 * e_i) * 2 ^ (2 * e_i) :=
-            Nat.mul_le_mul_right _ (Nat.pow_le_pow_right two_pos (by omega))
-        _ = 2 ^ (6 * e_i) := by rw [← Nat.pow_add, show 4 * e_i + 2 * e_i = 6 * e_i by omega])
+        _ ≤ 2 ^ (4 * e_i) * 2 ^ (2 * e_i) := by
+            gcongr
+            omega
+        _ = 2 ^ (6 * e_i) := by
+            rw [← Nat.pow_add]
+            congr 1
+            omega)
   rw [bot_sat_dens_eq S x i]
   refine (indicator_sum_dens_ge_le S
     (botZInd (P.capExp i) (P.binExp i.succ) inPreOf uSlotOf capArgOf x h2 h₀ h₁ h₂ hCap)

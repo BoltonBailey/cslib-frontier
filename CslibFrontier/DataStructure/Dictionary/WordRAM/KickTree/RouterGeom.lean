@@ -72,9 +72,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.FourRussians
   max 8 (Nat.log 2 n_max / 64)
 
 /-- Positivity `0 < bfr n_max`. -/
-theorem bfr_pos (n_max : ℕ) : 0 < bfr n_max := by
-  unfold bfr
-  omega
+theorem bfr_pos (n_max : ℕ) : 0 < bfr n_max :=
+  Nat.lt_of_lt_of_le (by decide) (le_max_left 8 _)
 
 /-- Word budget `n_max / w + 4` of a single `n_max`-bit word-aligned auxiliary metadata region. -/
 @[expose] def auxRegionWords (w n_max : ℕ) : ℕ :=
@@ -177,53 +176,48 @@ theorem zone2Slots_mul_slabScale_sq_le {c n_max : ℕ} (hth : kickThreshold c �
   set F := SuccinctWhp.numBucketsWhp n_max
   set L := slabScale n_max
   set K := cubbySize n_max
-  have hK_eq : K = L ^ 6 := cubbySize_eq_slabScale_pow n_max
   have hF_pos : 0 < F := Nat.two_pow_pos _
   have hK_pos : 0 < K := Nat.two_pow_pos _
   have hdiv_F := Nat.div_add_mod n_max F
   have hmod_F : n_max % F < F := Nat.mod_lt n_max hF_pos
   set qF := n_max / F
   set δ := deltaFac n_max
-  have hhalf1 : 2 * (F * (4 * δ) * L ^ 2) ≤ n_max := by
-    unfold δ deltaFac
-    calc 2 * (F * (4 * (n_max / (F * (8 * L ^ 2)))) * L ^ 2)
-        = (F * (8 * L ^ 2)) * (n_max / (F * (8 * L ^ 2))) := by ring
-      _ ≤ n_max := by
-          rw [Nat.mul_comm]
-          exact Nat.div_mul_le_self _ _
+  have hhalf1 : 2 * (F * (4 * δ) * L ^ 2) ≤ n_max :=
+    calc 2 * (F * (4 * δ) * L ^ 2)
+        = (n_max / (F * (8 * L ^ 2))) * (F * (8 * L ^ 2)) := by
+          unfold δ deltaFac
+          ring
+      _ ≤ n_max := Nat.div_mul_le_self _ _
   have hcf_rem : (qF - 4 * δ) - cubbiesPerFac n_max * K < K := by
     have hd : K * cubbiesPerFac n_max + (qF - 4 * δ) % K = qF - 4 * δ :=
       Nat.div_add_mod (qF - 4 * δ) K
-    have hm : (qF - 4 * δ) % K < K := Nat.mod_lt (qF - 4 * δ) hK_pos
+    have hm := Nat.mod_lt (qF - 4 * δ) hK_pos
     rw [Nat.mul_comm] at hd
     omega
   have hz2_ub : zone2Slots n_max ≤ F + F * (4 * δ) + F * K := by
-    have hz_def : zone2Slots n_max = n_max - F * cubbiesPerFac n_max * K := rfl
-    rw [hz_def]
+    change n_max - F * cubbiesPerFac n_max * K ≤ _
     have h3 : F * qF ≤ F * (cubbiesPerFac n_max * K + K + 4 * δ) :=
       Nat.mul_le_mul_left F (by omega)
     have h4 : F * (cubbiesPerFac n_max * K + K + 4 * δ) =
         F * cubbiesPerFac n_max * K + F * K + F * (4 * δ) := by ring
     omega
-  have hhalf2 : 2 * (F * L ^ 2 + F * L ^ 8) ≤ n_max := by
-    have hL2 : L ^ 2 ≤ L ^ 11 := Nat.pow_le_pow_right (by omega) (by decide)
-    have hL8 : L ^ 8 ≤ L ^ 11 := Nat.pow_le_pow_right (by omega) (by decide)
+  have hhalf2 : 2 * (F * L ^ 2 + F * L ^ 8) ≤ n_max :=
     calc 2 * (F * L ^ 2 + F * L ^ 8)
-        ≤ 2 * (F * L ^ 11 + F * L ^ 11) :=
-          Nat.mul_le_mul_left 2
-            (Nat.add_le_add (Nat.mul_le_mul_left F hL2) (Nat.mul_le_mul_left F hL8))
+        ≤ 2 * (F * L ^ 11 + F * L ^ 11) := by
+          gcongr <;> omega
       _ = F * (4 * L ^ 11) := by ring
-      _ ≤ F * (L * L ^ 11) := Nat.mul_le_mul_left F (Nat.mul_le_mul_right _ (by omega))
+      _ ≤ F * (L * L ^ 11) := by
+          gcongr
+          omega
       _ = F * L ^ 12 := by ring
       _ ≤ n_max := hFL12
   have hmul2 : 2 * (zone2Slots n_max * L ^ 2) ≤ 2 * n_max :=
     calc 2 * (zone2Slots n_max * L ^ 2)
-        ≤ 2 * ((F + F * (4 * δ) + F * K) * L ^ 2) :=
-          Nat.mul_le_mul_left 2 (Nat.mul_le_mul_right _ hz2_ub)
+        ≤ 2 * ((F + F * (4 * δ) + F * K) * L ^ 2) := by gcongr
       _ = 2 * (F * (4 * δ) * L ^ 2) + 2 * (F * L ^ 2 + F * L ^ 8) := by
-          rw [hK_eq]
+          rw [show K = L ^ 6 from cubbySize_eq_slabScale_pow n_max]
           ring
-      _ ≤ n_max + n_max := Nat.add_le_add hhalf1 hhalf2
+      _ ≤ n_max + n_max := by gcongr
       _ = 2 * n_max := (Nat.two_mul n_max).symm
   omega
 
@@ -231,27 +225,17 @@ theorem zone2Slots_mul_slabScale_sq_le {c n_max : ℕ} (hth : kickThreshold c �
 ptrBits n_max` fit in `n_max` bits. -/
 theorem z2Buckets_mul_ptrBits_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     (4 * numZ2Buckets n_max) * ptrBits n_max ≤ n_max := by
-  have hell := sixtyFive_le_logLogFactor hth
   have hL_ge := sixtyFour_le_slabScale hth
   have hpB_L := ptrBits_le_two_mul_slabScale n_max
-  set ell := Dynamic.logLogFactor n_max
   set L := slabScale n_max
   have h640 := bCharWhp_ge_mul_ell hth
   have h4b : 4 * SuccinctWhp.bCharWhp n_max ≤ Nat.log 2 n_max := Nat.mul_div_le _ 4
-  have h2ell_le : 2 * ell ≤ Nat.log 2 n_max := by omega
   have hz2B_L2 : numZ2Buckets n_max * L ^ 2 ≤ 4 * n_max :=
-    numZ2Buckets_mul_slabScale_sq_le h2ell_le
-  have h32_L : 32 * ptrBits n_max ≤ L ^ 2 :=
-    calc 32 * ptrBits n_max ≤ 32 * (2 * L) := Nat.mul_le_mul_left 32 hpB_L
-      _ = 64 * L := by ring
-      _ ≤ L * L := Nat.mul_le_mul_right L (by omega)
-      _ = L ^ 2 := (sq L).symm
+    numZ2Buckets_mul_slabScale_sq_le (by omega)
+  have h32_L : 32 * ptrBits n_max ≤ L ^ 2 := by nlinarith
   have hmul8 : 8 * ((4 * numZ2Buckets n_max) * ptrBits n_max) ≤ 8 * n_max :=
-    calc 8 * ((4 * numZ2Buckets n_max) * ptrBits n_max)
-        = numZ2Buckets n_max * (32 * ptrBits n_max) := by ring
-      _ ≤ numZ2Buckets n_max * L ^ 2 := Nat.mul_le_mul_left _ h32_L
-      _ ≤ 4 * n_max := hz2B_L2
-      _ ≤ 8 * n_max := by omega
+    ((by ring : _ = numZ2Buckets n_max * (32 * ptrBits n_max)).le.trans
+      ((Nat.mul_le_mul_left _ h32_L).trans hz2B_L2)).trans (by omega)
   omega
 
 /-- The Zone-2 directory cell pool `(maxZ2Pages n_max * z2PageCells n_max) * ptrBits n_max` fits
@@ -259,12 +243,11 @@ in `n_max / 2` bits. -/
 theorem maxZ2Pages_mul_cells_le (n_max : ℕ) :
     (maxZ2Pages n_max * z2PageCells n_max) * ptrBits n_max ≤ n_max / 2 := by
   unfold maxZ2Pages
-  have h1 := Nat.div_mul_le_self n_max (2 * z2PageCells n_max * ptrBits n_max)
   refine (Nat.le_div_iff_mul_le two_pos).mpr ?_
   calc (n_max / (2 * z2PageCells n_max * ptrBits n_max) * z2PageCells n_max * ptrBits n_max) * 2
       = (n_max / (2 * z2PageCells n_max * ptrBits n_max)) *
           (2 * z2PageCells n_max * ptrBits n_max) := by ring
-    _ ≤ n_max := h1
+    _ ≤ n_max := Nat.div_mul_le_self _ _
 
 private theorem eight_mul_logLogFactor_lt_slabScale {n_max : ℕ}
     (hell : 6 ≤ Dynamic.logLogFactor n_max) :
@@ -287,44 +270,32 @@ theorem z2MetaClasses_mul_ptrBits_le {c n_max : ℕ} (hth : kickThreshold c ≤ 
   have hpB_L := ptrBits_le_two_mul_slabScale n_max
   set ell := Dynamic.logLogFactor n_max
   set L := slabScale n_max
-  have hP_eq : z2PageCells n_max = 4 * L ^ 6 := z2PageCells_eq n_max
   have hmp_pB : maxZ2Pages n_max * ptrBits n_max ≤ n_max / (8 * L ^ 6) := by
     unfold maxZ2Pages
-    rw [hP_eq]
+    rw [z2PageCells_eq]
     refine (Nat.le_div_iff_mul_le (by positivity)).mpr ?_
-    have h1 := Nat.div_mul_le_self n_max (2 * (4 * L ^ 6) * ptrBits n_max)
-    calc (n_max / (2 * (4 * L ^ 6) * ptrBits n_max) * ptrBits n_max) * (8 * L ^ 6)
-        = (n_max / (2 * (4 * L ^ 6) * ptrBits n_max)) * (2 * (4 * L ^ 6) * ptrBits n_max) := by
-            ring
-      _ ≤ n_max := h1
-  have h8e_L : 8 * ell < L := eight_mul_logLogFactor_lt_slabScale (by omega)
-  have h2e_L : 2 * ell + 1 ≤ L := by omega
-  have hterm1 : (2 * ell + 1) * (maxZ2Pages n_max * ptrBits n_max) ≤ n_max / 2 := by
-    refine (Nat.le_div_iff_mul_le two_pos).mpr ?_
-    have h8 := Nat.div_mul_le_self n_max (8 * L ^ 6)
-    have hL_L6 : 2 * L ≤ 8 * L ^ 6 := by
-      have h16 : L ≤ L ^ 6 := Nat.le_self_pow (by decide) L
-      omega
-    calc (2 * ell + 1) * (maxZ2Pages n_max * ptrBits n_max) * 2
-        ≤ L * (n_max / (8 * L ^ 6)) * 2 :=
-          Nat.mul_le_mul_right 2 (Nat.mul_le_mul h2e_L hmp_pB)
-      _ = (n_max / (8 * L ^ 6)) * (2 * L) := by ring
-      _ ≤ (n_max / (8 * L ^ 6)) * (8 * L ^ 6) := Nat.mul_le_mul_left _ hL_L6
-      _ ≤ n_max := h8
-  have hterm2 : (2 * ell + 1) * ptrBits n_max ≤ n_max / 2 := by
-    have hL12 := slabScale_pow12_le_nMax hth
-    refine (Nat.le_div_iff_mul_le two_pos).mpr ?_
-    calc (2 * ell + 1) * ptrBits n_max * 2 ≤ L * (2 * L) * 2 :=
-          Nat.mul_le_mul_right 2 (Nat.mul_le_mul h2e_L hpB_L)
-      _ = 4 * L ^ 2 := by ring
-      _ ≤ L * L ^ 2 := Nat.mul_le_mul_right _ (by omega)
-      _ = L ^ 3 := by ring
-      _ ≤ L ^ 12 := Nat.pow_le_pow_right (by omega) (by decide)
-      _ ≤ n_max := hL12
-  have hexp : ((2 * ell + 1) * (maxZ2Pages n_max + 1)) * ptrBits n_max =
-      (2 * ell + 1) * (maxZ2Pages n_max * ptrBits n_max) + (2 * ell + 1) * ptrBits n_max := by
-    ring
-  rw [hexp]
+    exact (by ring : _ = (n_max / (2 * (4 * L ^ 6) * ptrBits n_max)) *
+      (2 * (4 * L ^ 6) * ptrBits n_max)).le.trans (Nat.div_mul_le_self _ _)
+  have h2e_L : 2 * ell + 1 ≤ L := by
+    have := eight_mul_logLogFactor_lt_slabScale (n_max := n_max) (by omega)
+    omega
+  have hL6 : L ≤ L ^ 6 := Nat.le_self_pow (by decide : 6 ≠ 0) L
+  have hterm1 : (2 * ell + 1) * (maxZ2Pages n_max * ptrBits n_max) ≤ n_max / 2 :=
+    (Nat.le_div_iff_mul_le two_pos).mpr <|
+      (((Nat.mul_le_mul_right 2 (Nat.mul_le_mul h2e_L hmp_pB)).trans_eq
+          (by ring : L * (n_max / (8 * L ^ 6)) * 2 = n_max / (8 * L ^ 6) * (2 * L))).trans
+        (Nat.mul_le_mul_left _ (by omega : 2 * L ≤ 8 * L ^ 6))).trans
+        (Nat.div_mul_le_self _ _)
+  have hterm2 : (2 * ell + 1) * ptrBits n_max ≤ n_max / 2 :=
+    (Nat.le_div_iff_mul_le two_pos).mpr <|
+      ((Nat.mul_le_mul_right 2 (Nat.mul_le_mul h2e_L hpB_L)).trans_eq
+          (by ring : L * (2 * L) * 2 = L ^ 2 * 4)).trans
+        (((Nat.mul_le_mul_left (L ^ 2) (by omega : 4 ≤ L)).trans_eq
+            (by ring : L ^ 2 * L = L ^ 3)).trans
+          ((Nat.pow_le_pow_right (by omega) (by decide : 3 ≤ 12)).trans
+            (slabScale_pow12_le_nMax hth)))
+  rw [show ((2 * ell + 1) * (maxZ2Pages n_max + 1)) * ptrBits n_max =
+    (2 * ell + 1) * (maxZ2Pages n_max * ptrBits n_max) + (2 * ell + 1) * ptrBits n_max by ring]
   omega
 
 /-- Above `kickThreshold c`, per-cubby, Zone-2 slot, facility, and scratch bit-packed arrays
@@ -347,40 +318,28 @@ theorem routerAuxBits_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) 
   have hcub_K : totalCubbies n_max * L ^ 6 ≤ n_max := by
     rw [← cubbySize_eq_slabScale_pow]
     exact numFac_mul_cubbies_mul_cubbySize_le n_max
-  have hcub_8e : totalCubbies n_max * (8 * ell) ≤ n_max :=
-    (Nat.mul_le_mul_left _ ((by omega : 8 * ell ≤ L).trans
-      (Nat.le_self_pow (by decide : 6 ≠ 0) L))).trans hcub_K
-  have h2L_L2 : 2 * L ≤ L ^ 2 :=
-    (Nat.mul_le_mul_right L (by omega : 2 ≤ L)).trans_eq (sq L).symm
-  have hcub_pB : totalCubbies n_max * pB ≤ n_max :=
-    (Nat.mul_le_mul_left _ (hpB_L.trans
-      (h2L_L2.trans (Nat.pow_le_pow_right (by omega) (by decide))))).trans hcub_K
+  have h2L_L2 : 2 * L ≤ L ^ 2 := by
+    nlinarith
+  have hpB_L2 : pB ≤ L ^ 2 := hpB_L.trans h2L_L2
+  have hL2_L6 : L ^ 2 ≤ L ^ 6 := Nat.pow_le_pow_right (by omega) (by decide)
   have hz2_L2 : zone2Slots n_max * L ^ 2 ≤ n_max := zone2Slots_mul_slabScale_sq_le hth
-  have hz2_pB : zone2Slots n_max * pB ≤ n_max :=
-    (Nat.mul_le_mul_left _ (hpB_L.trans h2L_L2)).trans hz2_L2
-  have hz2_6e : zone2Slots n_max * (6 * ell) ≤ n_max :=
-    (Nat.mul_le_mul_left _ ((by omega : 6 * ell ≤ 2 * L).trans h2L_L2)).trans hz2_L2
-  have hfac_pB : SuccinctWhp.numBucketsWhp n_max * pB ≤ n_max :=
-    (Nat.mul_le_mul_left _ (hpB_L.trans (h2L_L2.trans (Nat.pow_le_pow_right (by omega)
-      (by decide))))).trans (numFac_mul_scale_pow12_le hth)
-  have hP_eq : z2PageCells n_max = 4 * L ^ 6 := z2PageCells_eq n_max
-  have hscr : (z2PageCells n_max + z2CapKick c n_max + 2) * pB ≤ n_max := by
-    have hz2Cap : z2CapKick c n_max ≤ L ^ 6 :=
-      (z2CapKick_le_slabScale_sq hth).trans (Nat.pow_le_pow_right (by omega) (by decide))
-    have h1_6 : 2 ≤ L ^ 6 :=
-      (by decide : 2 ≤ 2 ^ 6).trans (Nat.pow_le_pow_left (by omega : 2 ≤ L) 6)
-    have hsum_L7 : z2PageCells n_max + z2CapKick c n_max + 2 ≤ L ^ 7 := by
-      rw [hP_eq]
-      calc 4 * L ^ 6 + z2CapKick c n_max + 2
-          ≤ 6 * L ^ 6 := by omega
-        _ ≤ L * L ^ 6 := Nat.mul_le_mul_right _ (by omega)
-        _ = L ^ 7 := by ring
-    calc (z2PageCells n_max + z2CapKick c n_max + 2) * pB
-        ≤ L ^ 7 * L ^ 2 := Nat.mul_le_mul hsum_L7 (hpB_L.trans h2L_L2)
-      _ = L ^ 9 := by ring
-      _ ≤ L ^ 12 := Nat.pow_le_pow_right (by omega) (by decide)
-      _ ≤ n_max := slabScale_pow12_le_nMax hth
-  exact ⟨hcub_8e, hcub_pB, hz2_pB, hz2_6e, hfac_pB, hscr⟩
+  refine ⟨
+    (Nat.mul_le_mul_left _ ((by omega : 8 * ell ≤ L).trans
+      (Nat.le_self_pow (by decide : 6 ≠ 0) L))).trans hcub_K,
+    (Nat.mul_le_mul_left _ (hpB_L2.trans hL2_L6)).trans hcub_K,
+    (Nat.mul_le_mul_left _ hpB_L2).trans hz2_L2,
+    (Nat.mul_le_mul_left _ ((by omega : 6 * ell ≤ 2 * L).trans h2L_L2)).trans hz2_L2,
+    (Nat.mul_le_mul_left _ (hpB_L2.trans (Nat.pow_le_pow_right (by omega) (by decide)))).trans
+      (numFac_mul_scale_pow12_le hth),
+    ?_⟩
+  have hsum_L7 : z2PageCells n_max + z2CapKick c n_max + 2 ≤ L ^ 7 := by
+    rw [z2PageCells_eq]
+    have hz2Cap : z2CapKick c n_max ≤ L ^ 6 := (z2CapKick_le_slabScale_sq hth).trans hL2_L6
+    have h1_6 : 2 ≤ L ^ 6 := (by decide : 2 ≤ 2 ^ 6).trans (Nat.pow_le_pow_left (by omega) 6)
+    exact ((by omega : 4 * L ^ 6 + z2CapKick c n_max + 2 ≤ 6 * L ^ 6).trans
+      (Nat.mul_le_mul_right _ (by omega : 6 ≤ L))).trans_eq (by ring)
+  exact ((Nat.mul_le_mul hsum_L7 hpB_L2).trans_eq (by ring)).trans
+    ((Nat.pow_le_pow_right (by omega) (by decide : 9 ≤ 12)).trans (slabScale_pow12_le_nMax hth))
 
 /-- Slicing `SlotMeta` across `instIdx ∈ {0, 1, 2}` fits within `metaWords p`, and in `largeParams`
 each slice provides at least `8192 * ((n_max * metaBits p) / vbaPageBits ell)` pages. -/
@@ -398,30 +357,25 @@ theorem vbaSlicePages_bounds {c U V w k n_max : ℕ} :
     intro instIdx hi
     unfold vbaSlicePages
     calc ((instIdx + 1) * ((metaLen p * metaBits p) / (8 * vbaPageBits ell))) * vbaPageBits ell
-        ≤ (8 * ((metaLen p * metaBits p) / (8 * vbaPageBits ell))) * vbaPageBits ell :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega))
+        ≤ (8 * ((metaLen p * metaBits p) / (8 * vbaPageBits ell))) * vbaPageBits ell := by
+          gcongr
+          omega
       _ = ((metaLen p * metaBits p) / (8 * vbaPageBits ell)) * (8 * vbaPageBits ell) := by ring
       _ ≤ metaLen p * metaBits p := Nat.div_mul_le_self _ _
   refine ⟨hbits, fun hw instIdx hi => ?_, ?_⟩
   · have hbi := hbits instIdx hi
     unfold metaWords BitPackedArray.packedWords
-    have hp_w : p.w = w := rfl
-    rw [hp_w]
-    have hbi' : ((instIdx + 1) * vbaSlicePages p ell) * vbaPageBits ell ≤
-        metaLen p * metaBits p + w - 1 := hbi.trans (by omega)
-    exact Nat.add_le_add_right (Nat.div_le_div_right hbi') 2
+    change _ / w + 2 ≤ (metaLen p * metaBits p + w - 1) / w + 2
+    gcongr
+    omega
   · unfold vbaSlicePages
-    have hml : metaLen p = 65536 * n_max := rfl
-    rw [hml]
+    change _ ≤ (65536 * n_max * metaBits p) / (8 * vbaPageBits ell)
     set sP := vbaPageBits ell
-    have hsP_pos : 0 < sP := by
-      unfold sP vbaPageBits
-      positivity
-    refine (Nat.le_div_iff_mul_le (Nat.mul_pos (by decide) hsP_pos)).mpr ?_
-    have h1 := Nat.div_mul_le_self (n_max * metaBits p) sP
+    have hsP_pos : 0 < sP := Nat.two_pow_pos _
+    refine (Nat.le_div_iff_mul_le (by positivity)).mpr ?_
     calc 8192 * ((n_max * metaBits p) / sP) * (8 * sP)
         = 65536 * (((n_max * metaBits p) / sP) * sP) := by ring
-      _ ≤ 65536 * (n_max * metaBits p) := Nat.mul_le_mul_left 65536 h1
+      _ ≤ 65536 * (n_max * metaBits p) := Nat.mul_le_mul_left 65536 (Nat.div_mul_le_self _ _)
       _ = 65536 * n_max * metaBits p := by ring
 
 /-- Word-span bound `vbaSlice012Words p ell ≤ 3 * ((metaLen p * metaBits p) / (8 * p.w)) + 4`. -/
@@ -433,23 +387,17 @@ theorem vbaSlice012Words_le {p : KickTreeParams} {ell : ℕ} (hw : 0 < p.w) :
   change ((3 * (S / (8 * vbaPageBits ell))) * vbaPageBits ell) / p.w + 2 ≤ 3 * Qw + 4
   have hbits' : (3 * (S / (8 * vbaPageBits ell))) * vbaPageBits ell ≤ (3 * S) / 8 := by
     refine (Nat.le_div_iff_mul_le (by decide : 0 < 8)).mpr ?_
-    have h1 := Nat.div_mul_le_self S (8 * vbaPageBits ell)
     calc (3 * (S / (8 * vbaPageBits ell))) * vbaPageBits ell * 8
         = 3 * ((S / (8 * vbaPageBits ell)) * (8 * vbaPageBits ell)) := by ring
-      _ ≤ 3 * S := Nat.mul_le_mul_left 3 h1
+      _ ≤ 3 * S := Nat.mul_le_mul_left 3 (Nat.div_mul_le_self _ _)
   have hdiv3 : ((3 * S) / 8) / p.w ≤ 3 * Qw + 2 := by
     rw [Nat.div_div_eq_div_mul]
-    dsimp only [Qw]
     have hrem := Nat.mod_lt S (Nat.mul_pos (by decide : 0 < 8) hw)
     have hdm := Nat.div_add_mod S (8 * p.w)
-    have h3S : 3 * S < (8 * p.w) * (3 * (S / (8 * p.w)) + 3) := by
-      calc 3 * S
-          = 3 * (8 * p.w * (S / (8 * p.w)) + S % (8 * p.w)) := by rw [hdm]
-        _ = (8 * p.w) * (3 * (S / (8 * p.w))) + 3 * (S % (8 * p.w)) := by ring
-        _ < (8 * p.w) * (3 * (S / (8 * p.w))) + (8 * p.w) * 3 := by omega
-        _ = (8 * p.w) * (3 * (S / (8 * p.w)) + 3) := by ring
-    exact Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul h3S)
-  have hle2 := Nat.add_le_add_right ((Nat.div_le_div_right hbits').trans hdiv3) 2
+    refine Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul ?_)
+    dsimp only [Qw]
+    nlinarith
+  have hle2 := (Nat.div_le_div_right hbits').trans hdiv3
   omega
 
 /-- On ultra-wide machines where `metaWords p < vbaSlice012Words p ell + rehashSnapWords`,
@@ -465,27 +413,24 @@ private theorem rehashSnap_in_seeds_of_overflow {c U V w k n_max : ℕ} (hw : 0 
   set S := metaLen p * metaBits p
   have hS_ge : 65536 * n_max ≤ S := Nat.le_mul_of_pos_right _ (le_max_right _ 1 : 1 ≤ metaBits p)
   set Qw := S / (8 * w)
-  have hmw_ge : 8 * Qw + 2 ≤ metaWords p := by
-    have hS_div : 8 * Qw ≤ S / w := by
-      dsimp only [Qw]
-      rw [Nat.mul_comm 8 w, ← Nat.div_div_eq_div_mul]
-      exact Nat.mul_div_le (S / w) 8
-    exact Nat.add_le_add_right (hS_div.trans (Nat.div_le_div_right (by omega : S ≤ S + w - 1))) 2
+  have hmw_ge : 8 * Qw + 2 ≤ metaWords p :=
+    Nat.add_le_add_right
+      (((Nat.mul_div_le (S / w) 8).trans_eq' (by
+        dsimp only [Qw]
+        rw [Nat.mul_comm 8 w, ← Nat.div_div_eq_div_mul])).trans
+        (Nat.div_le_div_right (by omega : S ≤ S + w - 1))) 2
   have hvba_le4 : vbaSlice012Words p ell ≤ 3 * Qw + 4 := vbaSlice012Words_le hw
-  have hnw_le : n_max / w ≤ Qw / 8192 := by
-    refine (Nat.le_div_iff_mul_le (by decide : 0 < 8192)).mpr
-      ((Nat.le_div_iff_mul_le (Nat.mul_pos (by decide : 0 < 8) hw)).mpr ?_)
-    calc (n_max / w * 8192) * (8 * w)
-        = 65536 * (n_max / w * w) := by ring
-      _ ≤ 65536 * n_max := Nat.mul_le_mul_left 65536 (Nat.div_mul_le_self n_max w)
-      _ ≤ S := hS_ge
+  have hnw_le : n_max / w ≤ Qw / 8192 :=
+    (Nat.le_div_iff_mul_le (by decide : 0 < 8192)).mpr
+      ((Nat.le_div_iff_mul_le (by positivity)).mpr <|
+        ((by ring : _ = 65536 * (n_max / w * w)).le.trans
+          (Nat.mul_le_mul_left 65536 (Nat.div_mul_le_self n_max w))).trans hS_ge)
   have hocc_le : occWords p ≤ 4 * (Qw / 8192) + 7 := by
     have hdm := Nat.div_add_mod n_max w
     have hrem := Nat.mod_lt n_max hw
-    have hlt : 4 * n_max * 1 + w - 1 < w * (4 * (n_max / w) + 5) := by
-      rw [show w * (4 * (n_max / w) + 5) = 4 * (w * (n_max / w)) + 5 * w by ring]
-      omega
-    have h4n := (Nat.div_lt_of_lt_mul hlt).le
+    have h4m : 4 * n_max + w ≤ w * (4 * (n_max / w) + 5) := by nlinarith
+    have h4n : (4 * n_max * 1 + w - 1) / w ≤ 4 * (n_max / w) + 5 :=
+      (Nat.div_lt_of_lt_mul (by omega)).le
     have h4q := Nat.mul_le_mul_left 4 hnw_le
     change (4 * n_max * 1 + w - 1) / w + 2 ≤ _
     omega
@@ -493,8 +438,8 @@ private theorem rehashSnap_in_seeds_of_overflow {c U V w k n_max : ℕ} (hw : 0 
     have := Nat.mul_le_mul_left 32 hnw_le
     change 64 + 32 * (n_max / w + 4) + occWords p + vbaSlice012Words p ell ≤ _
     omega
-  have hsum_gt : metaWords p < vbaSlice012Words p ell + sWords := Nat.lt_of_not_ge hroom
   have hQw_lt : Qw < 8192 := by
+    have hsum_gt : metaWords p < vbaSlice012Words p ell + sWords := Nat.lt_of_not_ge hroom
     have := Nat.div_mul_le_self Qw 8192
     omega
   rw [Nat.div_eq_of_lt hQw_lt] at hsW_le
@@ -532,24 +477,13 @@ theorem rehashSnap_bounds {c U V w k n_max : ℕ} (hw : 0 < w) :
   intro p ell sOff sWords
   have hp_h : p.hSpace = headerWords + hashTotalWords c w n_max + auxTotalWords w n_max := rfl
   have htot := totalSpace_eq p
-  by_cases hroom : vbaSlice012Words p ell + sWords ≤ metaWords p
-  · have hsOff : sOff = offMeta p + vbaSlice012Words p ell := by
-      dsimp only [sOff]
-      unfold rehashSnapOff
-      rw [ite_eq_left_iff.mpr fun h => absurd hroom h]
-    have hmeta_end := meta_end_le_totalSpace p
+  dsimp only [p, ell, sOff, sWords, rehashSnapOff] at hp_h htot ⊢
+  split_ifs with hroom
+  · have := meta_end_le_totalSpace (largeParams c U V w k n_max)
     exact ⟨by omega, Or.inl ⟨by omega, by omega⟩⟩
-  · have hsOff : sOff = headerWords + 64 * seedSpace c w n_max := by
-      dsimp only [sOff]
-      unfold rehashSnapOff
-      rw [ite_eq_right_iff.mpr fun h => absurd h hroom]
-    have hhash_end : sOff + sWords ≤ headerWords + hashTotalWords c w n_max := by
-      rw [hsOff]
-      exact rehashSnap_in_seeds_of_overflow hw hroom
-    have htot_ge : headerWords + hashTotalWords c w n_max ≤ totalSpace p := by
-      rw [htot, hp_h]
-      omega
-    exact ⟨hhash_end.trans htot_ge, Or.inr ⟨by omega, hhash_end⟩⟩
+  · have hhash_end := rehashSnap_in_seeds_of_overflow (c := c) (U := U) (V := V) (k := k)
+      (n_max := n_max) hw hroom
+    exact ⟨by omega, Or.inr ⟨le_rfl, hhash_end⟩⟩
 
 /-- Above `kickThreshold c`, `vbaSlicePages (largeParams c U V w k n_max) ell + 1` fits strictly
 inside `64 * bfr n_max` pointer bits. -/
@@ -567,37 +501,23 @@ theorem vbaSlicePages_lt_two_pow_bfr {c U V w k n_max : ℕ} (hth : kickThreshol
     have h1 : Nat.iterLog (k + 1) n_max ≤ m := by
       rw [Nat.iterLog_succ_apply]
       exact Nat.iterLog_le_self k m
-    have h2 : m ≤ 2 ^ ell := SuccinctWhp.log_le_scaleWhp n_max
-    have hmb : metaBits p = max (Nat.iterLog (k + 1) n_max) 1 := rfl
-    rw [hmb]
-    exact max_le (h1.trans h2) Nat.one_le_two_pow
+    exact max_le (h1.trans (SuccinctWhp.log_le_scaleWhp n_max)) Nat.one_le_two_pow
   have h65536 : 65536 ≤ 2 ^ (ell - 45) :=
     (by decide : 65536 ≤ 2 ^ 16).trans (Nat.pow_le_pow_right two_pos (by omega))
-  have hn_lt : n_max < 2 ^ (m + 1) := nMax_lt_two_pow_ptrBits n_max
   have hprod_lt : metaLen p * metaBits p < 2 ^ (m - 65) * (8 * vbaPageBits ell) := by
-    have hml : metaLen p = 65536 * n_max := rfl
-    rw [hml]
-    have h1 : 65536 * n_max < 2 ^ (ell - 45) * 2 ^ (m + 1) :=
-      Nat.mul_lt_mul_of_le_of_lt h65536 hn_lt (Nat.two_pow_pos _)
-    have h2 : 65536 * n_max * metaBits p < 2 ^ (ell - 45) * 2 ^ (m + 1) * 2 ^ ell :=
-      Nat.mul_lt_mul_of_lt_of_le h1 hmb_le (Nat.two_pow_pos _)
-    have hexp : (ell - 45) + (m + 1) + ell ≤ (m - 65) + 3 * ell := by omega
-    calc 65536 * n_max * metaBits p
-        < 2 ^ ((ell - 45) + (m + 1) + ell) := by
-          rwa [← Nat.pow_add, ← Nat.pow_add] at h2
-      _ ≤ 2 ^ ((m - 65) + 3 * ell) := Nat.pow_le_pow_right two_pos hexp
-      _ = 2 ^ (m - 65) * vbaPageBits ell := by
-          unfold vbaPageBits
-          rw [Nat.pow_add]
-      _ ≤ 2 ^ (m - 65) * (8 * vbaPageBits ell) :=
-          Nat.mul_le_mul_left _ (Nat.le_mul_of_pos_left _ (by decide))
-  have hdiv_lt : vbaSlicePages p ell < 2 ^ (m - 65) := by
-    rw [Nat.mul_comm (2 ^ (m - 65))] at hprod_lt
-    exact Nat.div_lt_of_lt_mul hprod_lt
+    change 65536 * n_max * metaBits p < _
+    have h2 : 65536 * n_max * metaBits p < 2 ^ ((ell - 45) + (m + 1) + ell) := by
+      rw [Nat.pow_add, Nat.pow_add]
+      exact Nat.mul_lt_mul_of_lt_of_le
+        (Nat.mul_lt_mul_of_le_of_lt h65536 (nMax_lt_two_pow_ptrBits n_max) (Nat.two_pow_pos _))
+        hmb_le (Nat.two_pow_pos _)
+    exact (h2.trans_le (Nat.pow_le_pow_right two_pos (by omega : (ell - 45) + (m + 1) + ell ≤
+      (m - 65) + 3 * ell))).trans_le ((Nat.pow_add 2 (m - 65) (3 * ell)).le.trans
+      (Nat.mul_le_mul_left _ (Nat.le_mul_of_pos_left _ (by decide))))
+  have hdiv_lt : vbaSlicePages p ell < 2 ^ (m - 65) :=
+    Nat.div_lt_of_lt_mul (Nat.mul_comm (2 ^ (m - 65)) _ ▸ hprod_lt)
   have hm_bfr : m - 65 < 64 * bfr n_max := by
     unfold bfr
-    have hd := Nat.div_add_mod m 64
-    have hmod := Nat.mod_lt m (by decide : 0 < 64)
     omega
   exact (Nat.succ_le_of_lt hdiv_lt).trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two hm_bfr)
 
@@ -619,13 +539,9 @@ theorem binExp_cubbyKickParams_ge_six {k n_max : ℕ}
           d.val < BallsToSlots.KickTree.effectiveDepth (6 * ell) (cubbyKickDepth k) + 1 :=
         d.isLt
       unfold BallsToSlots.KickTree.effectiveDepth at hd_lt
-      split_ifs at hd_lt with hlt32
-      · omega
-      · omega
-    have hgt1 : 1 < Nat.iterLog d.val (2 ^ (6 * ell)) := Nat.lt_floorLogStar_iff.mp hlt_star
-    have hlg1 : 1 ≤ Nat.log 2 (Nat.iterLog d.val (2 ^ (6 * ell))) :=
-      Nat.le_log_of_pow_le Nat.one_lt_two hgt1
-    exact Nat.le_mul_of_pos_right 6 hlg1
+      split_ifs at hd_lt <;> omega
+    exact Nat.le_mul_of_pos_right 6
+      (Nat.le_log_of_pow_le Nat.one_lt_two (Nat.lt_floorLogStar_iff.mp hlt_star))
 
 /-- Nibble-overhead bound for `coDepthVBA` and `slotOffsetVBA`: whenever `6 ≤ E` and `v < 2 ^ E`,
 `2 * (5 * nibbleSize v) ≤ 3 * (1 + E)`. -/
@@ -634,8 +550,8 @@ theorem two_mul_five_nibbleSize_le {v E : ℕ} (hE : 6 ≤ E) (hv : v < 2 ^ E) :
   unfold nibbleSize
   split_ifs with hv0
   · omega
-  · have hlg : Nat.log 2 v < E := Nat.log_lt_of_lt_pow hv0 hv
-    have hle : Nat.log 2 v / 4 ≤ (E - 1) / 4 := Nat.div_le_div_right (by omega)
+  · have hle : Nat.log 2 v / 4 ≤ (E - 1) / 4 :=
+      Nat.div_le_div_right (Nat.le_sub_one_of_lt (Nat.log_lt_of_lt_pow hv0 hv))
     omega
 
 /-- Nibble-overhead bound for singleton `sPrefRouterVBA` entries `1 + 2 * v`: whenever `6 ≤ E`,
@@ -644,19 +560,15 @@ theorem thirteen_mul_five_nibbleSize_singleton_le {v E : ℕ}
     (hE : 6 ≤ E) (hdvd : 6 ∣ E) (hv : v < 2 ^ E) :
     13 * (5 * nibbleSize (1 + 2 * v)) ≤ 20 * (1 + E) := by
   obtain ⟨r, rfl⟩ := hdvd
-  have hr1 : 1 ≤ r := by omega
   have h12v : 1 + 2 * v < 2 ^ (6 * r + 1) := by
     rw [Nat.pow_succ]
     omega
   unfold nibbleSize
   have hne : 1 + 2 * v ≠ 0 := by omega
   rw [ite_eq_right hne]
-  have hlg : Nat.log 2 (1 + 2 * v) ≤ 6 * r :=
-    Nat.le_of_lt_succ (Nat.log_lt_of_lt_pow hne h12v)
-  have hdiv : Nat.log 2 (1 + 2 * v) / 4 ≤ (6 * r) / 4 := Nat.div_le_div_right hlg
-  have h4e : 4 * ((6 * r) / 4) ≤ 6 * r := Nat.mul_div_le (6 * r) 4
-  rcases eq_or_lt_of_le hr1 with rfl | hr2
-  · omega
-  · omega
+  have hdiv : Nat.log 2 (1 + 2 * v) / 4 ≤ (6 * r) / 4 :=
+    Nat.div_le_div_right (Nat.le_of_lt_succ (Nat.log_lt_of_lt_pow hne h12v))
+  have hr1 : 1 ≤ r := by omega
+  rcases eq_or_lt_of_le hr1 with rfl | hr2 <;> omega
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree

@@ -146,22 +146,19 @@ private theorem smallSegBounds (U V w n_max : ℕ) : SmallSegBounds U V w n_max 
 private theorem SmallSegBounds.base_pres_le {U V w n_max : ℕ} (h : SmallSegBounds U V w n_max)
     (base : ℕ) :
     base + offSmallPres + packedWords n_max 1 w ≤ base + smallSpaceWhp U V w n_max := by
-  have := h.pres_le
-  omega
+  linarith [h.pres_le]
 
 private theorem SmallSegBounds.base_keys_le {U V w n_max : ℕ} (h : SmallSegBounds U V w n_max)
     (base : ℕ) :
     base + offSmallKeys U w n_max + packedWords n_max (keyBits U) w ≤
       base + smallSpaceWhp U V w n_max := by
-  have := h.keys_le
-  omega
+  linarith [h.keys_le]
 
 private theorem SmallSegBounds.base_vals_le {U V w n_max : ℕ} (h : SmallSegBounds U V w n_max)
     (base : ℕ) :
     base + offSmallVals U w n_max + packedWords n_max (valBits V) w ≤
       base + smallSpaceWhp U V w n_max := by
-  have := h.vals_le
-  omega
+  linarith [h.vals_le]
 
 private theorem small_packed_safe {c U V w n_max base off k idx : ℕ}
     (henv : WhpSmallEnv c U V w n_max w base) (hk : k ≤ w) (hidx : idx < n_max)
@@ -278,31 +275,12 @@ private theorem smallScanBodyProg_step (i : ℕ) (st : SmallScanState) (s : Memo
         (readPacked (base + offSmallPres) 1 w s.mem i)
         (readPacked (base + offSmallKeys U w n_max) (keyBits U) w s.mem i)
         u_val i st := by
-  unfold smallScanBodyProg
-  dsimp only [mkSmallRt]
-  simp only [pure_bind]
-  set p := readPacked (base + offSmallPres) 1 w s.mem i
-  set ki := readPacked (base + offSmallKeys U w n_max) (keyBits U) w s.mem i
-  have h1 : (Memory.spec 0).clientState s
-      (readPackedGenProg (((base, offSmallPres), (1, w)), i)) = s := rfl
-  have h1r : (Memory.spec 0).clientResult s
-      (readPackedGenProg (((base, offSmallPres), (1, w)), i)) = p :=
-    clientResult_readPackedProg _ _ _ _ _ _
-  have h2 : (Memory.spec 0).clientState s
-      (readPackedGenProg (((base, offSmallKeys U w n_max), (keyBits U, w)), i)) = s := rfl
-  have h2r : (Memory.spec 0).clientResult s
-      (readPackedGenProg (((base, offSmallKeys U w n_max), (keyBits U, w)), i)) = ki :=
-    clientResult_readPackedProg _ _ _ _ _ _
-  refine ⟨?_, ?_⟩
-  · rw [clientState_bind, h1, clientState_bind, h2]
-    split_ifs <;> rfl
-  · rw [clientResult_bind, h1, h1r, clientResult_bind, h2, h2r]
-    dsimp only [smallScanStateStep]
-    by_cases hp0 : p = 0
-    · by_cases hfr0 : st.free = 0 <;> simp [hp0, hfr0]
-    · by_cases hk : ki = u_val
-      · by_cases hf0 : st.found = 0 <;> simp [hp0, hk, hf0]
-      · simp [hp0, hk]
+  unfold smallScanBodyProg smallScanStateStep
+  simp only [mkSmallRt, pure_bind, clientState_bind, clientResult_bind,
+    clientState_readPackedGen, clientResult_readPackedGen]
+  constructor
+  · split_ifs <;> rfl
+  · split_ifs <;> simp_all
 
 /-- Bundled safety, result-bound, cost, and validity properties of the small-regime scan loop. -/
 private structure SmallScanLoopSpec (U V w n_max base u_val : ℕ) (s : Memory.State) : Prop where
@@ -341,11 +319,7 @@ private theorem smallScanLoop_invariant (henv : WhpSmallEnv c U V w n_max w base
     refine ⟨⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, hk, hf, hfr⟩, hst1, ?_⟩
     rw [hres1]
     dsimp only [smallScanStateStep]
-    split_ifs
-    · exact ⟨hk, hfr⟩
-    · exact ⟨hf, hfr⟩
-    · exact ⟨hf, hk⟩
-    · exact ⟨hf, hfr⟩
+    split_ifs <;> dsimp only <;> exact ⟨by omega, by omega⟩
   obtain ⟨hst, hr1, hr2⟩ := forRangeFoldProg_inv (body := smallScanBodyProg) (env := env)
     (n := n_max) (init := ⟨0, 0⟩) (s := s) inv h0 fun k hk a t hi => (hstep k hk a t hi).2
   refine ⟨forRangeFoldSafe_of_inv inv h0 hstep, hst, hr1, hr2,
@@ -479,12 +453,10 @@ private theorem SmallMemRep.writePres (hw : 0 < w)
     SmallMemRep base U V w n_max { sm with present := Function.update sm.present idx x }
       (writePacked (base + offSmallPres) 1 w mem idx x) := by
   obtain ⟨_, _, _, hhdr, hpk, hkv⟩ := smallSegBounds U V w n_max
-  obtain ⟨hmode, hslots⟩ := hrep
-  refine ⟨(writePacked_outside hw _ hidx _ (by omega)).trans hmode, fun i hi => ?_⟩
-  obtain ⟨hp, hk, hv⟩ := hslots i hi
-  exact ⟨readPacked_writePacked_update hw hx hp,
-    (readPacked_writePacked_disjoint hw hi hidx (by omega)).trans hk,
-    (readPacked_writePacked_disjoint hw hi hidx (by omega)).trans hv⟩
+  exact ⟨(writePacked_outside hw _ hidx _ (by omega)).trans hrep.1, fun i hi =>
+    ⟨readPacked_writePacked_update hw hx (hrep.2 i hi).1,
+      (readPacked_writePacked_disjoint hw hi hidx (by omega)).trans (hrep.2 i hi).2.1,
+      (readPacked_writePacked_disjoint hw hi hidx (by omega)).trans (hrep.2 i hi).2.2⟩⟩
 
 /-- Writing key `x < 2 ^ keyBits U` at slot `idx` updates `keys` in the small representation. -/
 private theorem SmallMemRep.writeKeys (hw : 0 < w)
@@ -492,12 +464,10 @@ private theorem SmallMemRep.writeKeys (hw : 0 < w)
     SmallMemRep base U V w n_max { sm with keys := Function.update sm.keys idx x }
       (writePacked (base + offSmallKeys U w n_max) (keyBits U) w mem idx x) := by
   obtain ⟨_, _, _, hhdr, hpk, hkv⟩ := smallSegBounds U V w n_max
-  obtain ⟨hmode, hslots⟩ := hrep
-  refine ⟨(writePacked_outside hw _ hidx _ (by omega)).trans hmode, fun i hi => ?_⟩
-  obtain ⟨hp, hk, hv⟩ := hslots i hi
-  exact ⟨(readPacked_writePacked_disjoint hw hi hidx (by omega)).trans hp,
-    readPacked_writePacked_update hw hx hk,
-    (readPacked_writePacked_disjoint hw hi hidx (by omega)).trans hv⟩
+  exact ⟨(writePacked_outside hw _ hidx _ (by omega)).trans hrep.1, fun i hi =>
+    ⟨(readPacked_writePacked_disjoint hw hi hidx (by omega)).trans (hrep.2 i hi).1,
+      readPacked_writePacked_update hw hx (hrep.2 i hi).2.1,
+      (readPacked_writePacked_disjoint hw hi hidx (by omega)).trans (hrep.2 i hi).2.2⟩⟩
 
 /-- Writing value `x < 2 ^ valBits V` at slot `idx` updates `vals` in the small representation. -/
 private theorem SmallMemRep.writeVals (hw : 0 < w)
@@ -505,12 +475,10 @@ private theorem SmallMemRep.writeVals (hw : 0 < w)
     SmallMemRep base U V w n_max { sm with vals := Function.update sm.vals idx x }
       (writePacked (base + offSmallVals U w n_max) (valBits V) w mem idx x) := by
   obtain ⟨_, _, _, hhdr, hpk, hkv⟩ := smallSegBounds U V w n_max
-  obtain ⟨hmode, hslots⟩ := hrep
-  refine ⟨(writePacked_outside hw _ hidx _ (by omega)).trans hmode, fun i hi => ?_⟩
-  obtain ⟨hp, hk, hv⟩ := hslots i hi
-  exact ⟨(readPacked_writePacked_disjoint hw hi hidx (by omega)).trans hp,
-    (readPacked_writePacked_disjoint hw hi hidx (by omega)).trans hk,
-    readPacked_writePacked_update hw hx hv⟩
+  exact ⟨(writePacked_outside hw _ hidx _ (by omega)).trans hrep.1, fun i hi =>
+    ⟨(readPacked_writePacked_disjoint hw hi hidx (by omega)).trans (hrep.2 i hi).1,
+      (readPacked_writePacked_disjoint hw hi hidx (by omega)).trans (hrep.2 i hi).2.1,
+      readPacked_writePacked_update hw hx (hrep.2 i hi).2.2⟩⟩
 
 end SmallMemUpdates
 

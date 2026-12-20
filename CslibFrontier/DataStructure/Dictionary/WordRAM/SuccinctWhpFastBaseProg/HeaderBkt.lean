@@ -186,9 +186,8 @@ theorem writeHdrProg_fastStep {c U V w n_max base hdrOff val : ℕ} {θ : SeedWh
     by_cases hk : k = hdrOff <;> simp [m', hk]
   obtain ⟨⟨hdc_le0, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11⟩,
     hbmeta0, ⟨hqv0, hloc0, hbptr0, hpool0, _, _, _, hdirty0⟩⟩ := id hrep
+  obtain ⟨hhdr_lo, hhdr_hi⟩ := hhdr
   set fs' := updateFastHdr fs hdrOff val
-  have hcases : hdrOff = 1 ∨ hdrOff = 2 ∨ hdrOff = 3 ∨ hdrOff = 4 ∨ hdrOff = 5 ∨
-      hdrOff = 6 ∨ hdrOff = 7 ∨ hdrOff = 8 ∨ hdrOff = 9 ∨ hdrOff = 10 ∨ hdrOff = 11 := by omega
   let fs₁ : FastState :=
     { fs with
       poolFreeTop := fs'.poolFreeTop, curEp := fs'.curEp, epochClock := fs'.epochClock,
@@ -196,10 +195,11 @@ theorem writeHdrProg_fastStep {c U V w n_max base hdrOff val : ℕ} {θ : SeedWh
       dirtyIdx := fs'.dirtyIdx, rebCandSalt := fs'.rebCandSalt, rebScanCursor := fs'.rebScanCursor,
       rebInsCount := fs'.rebInsCount, rebCollision := fs'.rebCollision }
   have hfs' : fs' = fs₁ := by
-    rcases hcases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+    dsimp only [fs', fs₁, updateFastHdr]
+    interval_cases hdrOff <;> rfl
   have hdc_sub : fs'.dirtyCount ≤ fs.dirtyCount := by
-    rcases hcases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      first | exact le_rfl | exact hdc rfl
+    dsimp only [fs', updateFastHdr]
+    interval_cases hdrOff <;> first | exact le_rfl | exact hdc rfl
   have hhdrs :
       m' (base + hdrMode) = 1 ∧ m' (base + hdrPoolFreeTop) = fs'.poolFreeTop ∧
       m' (base + hdrCurEp) = fs'.curEp ∧ m' (base + hdrEpochClock) = fs'.epochClock ∧
@@ -212,7 +212,8 @@ theorem writeHdrProg_fastStep {c U V w n_max base hdrOff val : ℕ} {θ : SeedWh
     simp only [hdrMode, hdrPoolFreeTop, hdrCurEp, hdrEpochClock, hdrRebStage, hdrStageCursor,
       hdrDirtyCount, hdrDirtyIdx, hdrRebCandSalt, hdrRebScanCursor, hdrRebInsCount,
       hdrRebCollision, hupd_at]
-    rcases hcases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    dsimp only [fs', updateFastHdr]
+    interval_cases hdrOff <;>
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> first | rfl | assumption
   refine ⟨rfl, validProg_write (by omega) hfit_val, hfs' ▸
     fastStep_nonSliceNonBuf hw rfl hseed hrep rfl rfl
@@ -322,10 +323,7 @@ theorem readBktFieldGenProg_spec {c U V w n_max base b field : ℕ} {fs : FastSt
   simp only [wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth, pure_bind]
   refine ⟨rfl, ?_, rfl, validProg_readPacked hw hidx hbm_le⟩
   rw [clientResult_readPackedGen]
-  obtain rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl : field = 0 ∨ field = 1 ∨
-    field = 2 ∨ field = 3 ∨ field = 4 ∨ field = 5 ∨ field = 6 ∨ field = 7 ∨ field = 8 ∨
-    field = 9 := by omega
-  all_goals assumption
+  interval_cases field <;> assumption
 
 /-- `readBktFieldGenProg_spec` packaged as a `CostBoundedStep`. -/
 theorem CostBoundedStep.readBkt {c U V w n_max base b field : ℕ} {fs : FastState}
@@ -404,8 +402,6 @@ theorem writeBktFieldGenProg_fastStep {c U V w n_max base b field val : ℕ}
   obtain ⟨⟨hdc_le0, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11⟩,
     hbmeta0, ⟨hqv0, hloc0, hbptr0, hpool0, _, _, _, hdirty0⟩⟩ := id hrep
   set fs' := setBktField fs b field val
-  have hcases : field = 0 ∨ field = 1 ∨ field = 2 ∨ field = 3 ∨ field = 4 ∨
-      field = 5 ∨ field = 6 ∨ field = 7 ∨ field = 8 ∨ field = 9 := by omega
   let fs₁ : FastState :=
     { fs with
       bktCount := fs'.bktCount, bktSalt := fs'.bktSalt, liveRole := fs'.liveRole,
@@ -414,7 +410,8 @@ theorem writeBktFieldGenProg_fastStep {c U V w n_max base b field val : ℕ}
       overmarsInsCount := fs'.overmarsInsCount, rebDoneFlag := fs'.rebDoneFlag,
       rebQueued := fs'.rebQueued }
   have hfs' : fs' = fs₁ := by
-    rcases hcases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+    dsimp only [fs', fs₁, setBktField]
+    interval_cases field <;> rfl
   have hhdr_eq : ∀ h < 16, m' (base + h) = s.mem (base + h) :=
     fun h _ => hout_bm (base + h) (Or.inl (by omega))
   have hlo : ∀ {off N k idx}, idx < N → off + packedWords N k w ≤ offBktMeta c U V w n_max →
@@ -429,12 +426,8 @@ theorem writeBktFieldGenProg_fastStep {c U V w n_max base b field val : ℕ}
       (fun _ _ _ => readPacked_writePacked_of_ne hw s.mem (by dsimp [idxW]; omega) val)
       (fun id hid => hhi (show id < 6 * qEpochWhp n_max + 6 by omega) (by omega))
       hdc_le0
-      ⟨(hhdr_eq _ (by decide)).trans hm0, (hhdr_eq _ (by decide)).trans hm1,
-        (hhdr_eq _ (by decide)).trans hm2, (hhdr_eq _ (by decide)).trans hm3,
-        (hhdr_eq _ (by decide)).trans hm4, (hhdr_eq _ (by decide)).trans hm5,
-        (hhdr_eq _ (by decide)).trans hm6, (hhdr_eq _ (by decide)).trans hm7,
-        (hhdr_eq _ (by decide)).trans hm8, (hhdr_eq _ (by decide)).trans hm9,
-        (hhdr_eq _ (by decide)).trans hm10, (hhdr_eq _ (by decide)).trans hm11⟩
+      (by refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+        exact (hhdr_eq _ (by decide)).trans (by assumption))
       (fun i hi => ⟨(hlo hi (by omega)).trans (hqv0 i hi).1,
         (hlo hi (by omega)).trans (hqv0 i hi).2⟩)
       (fun b' hb' loc hl =>
@@ -447,15 +440,13 @@ theorem writeBktFieldGenProg_fastStep {c U V w n_max base b field val : ℕ}
       (fun j (hj : j < fs.dirtyCount) =>
         (hhi (show 3 * qEpochWhp n_max + j < 6 * qEpochWhp n_max + 6 by omega)
           (by omega)).trans (hdirty0 j hj))⟩
-  dsimp only [fs₁]
+  dsimp only [fs₁, fs', FastBucketRep]
   obtain ⟨r0, r1, r2, r3, r4, r5, r6, r7, r8, r9⟩ := hbmeta0 b' hb'
   rw [hrp_at b' hb' 0 (by decide), hrp_at b' hb' 1 (by decide), hrp_at b' hb' 2 (by decide),
     hrp_at b' hb' 3 (by decide), hrp_at b' hb' 4 (by decide), hrp_at b' hb' 5 (by decide),
     hrp_at b' hb' 6 (by decide), hrp_at b' hb' 7 (by decide), hrp_at b' hb' 8 (by decide),
     hrp_at b' hb' 9 (by decide), r0, r1, r2, r3, r4, r5, r6, r7, r8, r9]
-  by_cases hbb : b' = b <;>
-    (rcases hcases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      simp [fs', setBktField, hbb])
+  interval_cases field <;> by_cases hbb : b' = b <;> simp [setBktField, hbb]
 
 /-! ## Section 3: Dirty-Bucket Queue Subroutines -/
 
@@ -482,7 +473,7 @@ theorem realizes_readDirtyBucketGen :
   all_goals (
     rcases d with ⟨⟨cp, base⟩, j⟩
     obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hj⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
+    obtain rfl := henv.2.2.1
     have hth := henv.2.2.2.1
     have h6q := (large_index_bounds hth).2.2.2.2.2
     have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
@@ -536,7 +527,7 @@ theorem realizes_pushDirtyBucketGen :
   all_goals (
     rcases d with ⟨⟨cp, base⟩, b⟩
     obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hdc_lt⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
+    obtain rfl := henv.2.2.1
     have hth := henv.2.2.2.1
     have h6q := (large_index_bounds hth).2.2.2.2.2
     have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
@@ -619,12 +610,8 @@ theorem pushDirtyBucketGenProg_fastStep {c U V w n_max base b : ℕ}
       (fun id hid => (hupd_rp id (by omega)).trans
         (readPacked_writePacked_of_ne hw s.mem (by dsimp [idxW]; omega) b))
       (by dsimp only; omega)
-      ⟨(hhdr _ (by decide) (by decide)).trans hm0, (hhdr _ (by decide) (by decide)).trans hm1,
-        (hhdr _ (by decide) (by decide)).trans hm2, (hhdr _ (by decide) (by decide)).trans hm3,
-        (hhdr _ (by decide) (by decide)).trans hm4, (hhdr _ (by decide) (by decide)).trans hm5,
-        Function.update_self _ _ _, (hhdr _ (by decide) (by decide)).trans hm7,
-        (hhdr _ (by decide) (by decide)).trans hm8, (hhdr _ (by decide) (by decide)).trans hm9,
-        (hhdr _ (by decide) (by decide)).trans hm10, (hhdr _ (by decide) (by decide)).trans hm11⟩
+      (by refine ⟨?_, ?_, ?_, ?_, ?_, ?_, Function.update_self _ _ _, ?_, ?_, ?_, ?_, ?_⟩ <;>
+        exact (hhdr _ (by decide) (by decide)).trans (by assumption))
       (fun i hi => ⟨(hrp_pre hi (by omega) (by omega)).trans (hqv0 i hi).1,
         (hrp_pre hi (by omega) (by omega)).trans (hqv0 i hi).2⟩)
       (fun b' hb' loc hl =>
@@ -816,9 +803,7 @@ theorem realizes_readOldEp :
     obtain ⟨hw2, hfit⟩ := h
     first
     | exact Nat.one_lt_two_pow (by omega)
-    | (change 2 < 2 ^ w
-       calc 2 < 2 ^ 2 := by decide
-         _ ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) hw2)
+    | exact (by decide : 2 < 2 ^ 2).trans_le (Nat.pow_le_pow_right two_pos hw2)
     | exact hfit
   )
 
@@ -865,7 +850,7 @@ theorem realizes_readLiveSaltIdxGen :
     rcases d with ⟨⟨cp, base⟩, b⟩
     dsimp only at *
     obtain ⟨c, U, V, w₀, n_max, fs, henv, rfl, hrep, hb, hlr⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
+    obtain rfl := henv.2.2.1
     have hth := henv.2.2.2.1
     have h3M := (large_index_bounds hth).2.2.2.2.1
     obtain ⟨hr1_st, hr1_res, _, _⟩ :=

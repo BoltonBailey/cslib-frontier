@@ -100,10 +100,7 @@ private theorem realizes_matchesKeyGen :
       MatchesKeyPre
       (fun _ _ => 0) := by
   unfold matchesKeyGenProg
-  have hrb := realizes_readBktFieldGen
-  have hps := realizes_physSlotGen
-  have hrq := realizes_readQuotGen
-  realize
+  realize [realizes_readBktFieldGen, realizes_physSlotGen, realizes_readQuotGen]
   all_goals (
     rcases d with ⟨⟨⟨cp, base⟩, ⟨b, q_val⟩⟩, ⟨b_cand, loc⟩⟩
     dsimp only at *
@@ -203,9 +200,7 @@ private theorem realizes_probeBufCandGen :
       ProbeBufCandPre
       (fun _ _ => 0) := by
   unfold probeBufCandGenProg
-  have hbl := realizes_bufLookupGen
-  have hmk := realizes_matchesKeyGen
-  realize
+  realize [realizes_bufLookupGen, realizes_matchesKeyGen]
   all_goals (
     rcases d with ⟨⟨⟨⟨cp, base⟩, ep⟩, ⟨b, q_val⟩⟩, rKey⟩
     try dsimp only at *
@@ -269,11 +264,8 @@ private theorem realizes_probeLiveLookupGen :
           ValidWhpSlice n_max (fs.liveInsCount b) (fs.slices (fs.liveSliceIdx b)) mapFn)
       (fun _ _ => 0) := by
   unfold probeLiveLookupGenProg
-  have hrs := realizes_readLiveSaltIdxGen
-  have hmh := realizes_mkHashRtGen
-  have hfp := realizes_fpOfSaltOptRt
-  have hbt := realizes_btreeLookupGen
-  realize
+  realize [realizes_readLiveSaltIdxGen, realizes_mkHashRtGen, realizes_fpOfSaltOptRt,
+    realizes_btreeLookupGen]
   all_goals (
     rcases d with ⟨⟨wp, base⟩, ⟨b, u_val⟩⟩
     dsimp only at *
@@ -367,9 +359,7 @@ private theorem realizes_probeLiveCandGen :
       ProbeLiveCandPre
       (fun _ _ => 0) := by
   unfold probeLiveCandGenProg
-  have hpl := realizes_probeLiveLookupGen
-  have hmk := realizes_matchesKeyGen
-  realize
+  realize [realizes_probeLiveLookupGen, realizes_matchesKeyGen]
   all_goals (
     rcases d with ⟨⟨⟨wp, base⟩, ⟨b, q_val⟩⟩, u_val⟩
     dsimp only at *
@@ -463,10 +453,7 @@ private theorem realizes_probeOldBufCandGen :
       ProbeOldBufCandPre
       (fun _ _ => 0) := by
   unfold probeOldBufCandGenProg
-  have hrh := realizes_readHdr
-  have hro := realizes_readOldEp
-  have hpb := realizes_probeBufCandGen
-  realize
+  realize [realizes_readHdr, realizes_readOldEp, realizes_probeBufCandGen]
   all_goals (
     rcases d with ⟨⟨⟨cp, base⟩, ⟨b, q_val⟩⟩, rKey⟩
     dsimp only at *
@@ -549,13 +536,8 @@ theorem realizes_fastFindLocBqGen :
         ValidFastMemPre w wp base s ∧ b < wpM wp.1)
       (fun _ _ => 0) := by
   unfold fastFindLocBqGenProg
-  have hmh := realizes_mkHashRtGen
-  have hrk := realizes_fpReducedKeyOptRt
-  have hrh := realizes_readHdr
-  have hpb := realizes_probeBufCandGen
-  have hpo := realizes_probeOldBufCandGen
-  have hpl := realizes_probeLiveCandGen
-  realize
+  realize [realizes_mkHashRtGen, realizes_fpReducedKeyOptRt, realizes_readHdr,
+    realizes_probeBufCandGen, realizes_probeOldBufCandGen, realizes_probeLiveCandGen]
   all_goals (
     rcases d with ⟨⟨⟨wp, base⟩, ⟨b, q_val⟩⟩, u_val⟩
     dsimp only at *
@@ -672,12 +654,8 @@ theorem realizes_fastQueryGen :
       (fun w ((wp, base), u_val) s => ValidFastMemPre w wp base s ∧ u_val < wpU wp.1)
       (fun _ _ => 0) := by
   unfold fastQueryGenProg
-  have hmh := realizes_mkHashRtGen
-  have hfs := realizes_feistelSplitRt
-  have hfl := realizes_fastFindLocBqGen
-  have hps := realizes_physSlotGen
-  have hrv := realizes_readValGen
-  realize
+  realize [realizes_mkHashRtGen, realizes_feistelSplitRt, realizes_fastFindLocBqGen,
+    realizes_physSlotGen, realizes_readValGen]
   all_goals (
     rcases d with ⟨⟨wp, base⟩, u_val⟩
     dsimp only at *

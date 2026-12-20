@@ -16,6 +16,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.DataStructure.Dictionary.WordRAM.CuckooHashing.Analysis
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Marginal
+import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.WramOmega
 
 /-!

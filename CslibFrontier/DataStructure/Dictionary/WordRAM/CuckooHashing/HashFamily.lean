@@ -13,8 +13,6 @@ public import CslibFrontier.DataStructure.HashFamily.WordRAM.Tabulation
 public import CslibFrontier.Computability.WordRAM.RegisterFrame
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.DoubleTabulation
 public import CslibFrontier.Probability.PMF.Map
-public import CslibFrontier.Probability.PMF.UniformSubset
-public import CslibFrontier.Probability.Uniform
 public import Mathlib.Order.ConditionallyCompleteLattice.Basic
 import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
@@ -209,12 +207,10 @@ theorem le_singleHashSpace (c_exp n_max : ℕ) :
   · dsimp only [DoubleTabulation.space]
     have hc : 2 ≤ DoubleTabulation.provableC c_exp := by wram_omega
     have hd : 16 ≤ DoubleTabulation.provableD c_exp := by wram_omega
-    have hb : 2 ≤ 2 ^ DoubleTabulation.provableB n_max := by
-      have h1 := DoubleTabulation.one_le_provableB n_max
-      exact Nat.le_self_pow (by omega) 2
-    have hcd : 48 ≤ (DoubleTabulation.provableC c_exp + 1) * DoubleTabulation.provableD c_exp := by
-      nlinarith
-    nlinarith
+    have hb : 2 ≤ 2 ^ DoubleTabulation.provableB n_max :=
+      Nat.le_self_pow (Nat.one_le_iff_ne_zero.mp (DoubleTabulation.one_le_provableB n_max)) 2
+    exact (by decide : 47 ≤ (2 + 1) * 16 * 2).trans
+      (Nat.mul_le_mul (Nat.mul_le_mul (by omega) hd) hb)
 
 /-- Below `doubleTabThreshold c_exp`, a single hash instance occupies a `cuckooK`-wise polynomial
 table. -/
@@ -254,11 +250,11 @@ theorem cuckooK_le_cuckooKBound_of_lt {c_exp n_max : ℕ}
     cuckooK n_max ≤ cuckooKBound c_exp := by
   have hb_pos : 1 ≤ doubleTabMinB c_exp := by
     rw [doubleTabMinB_eq]
-    have hbase : 1 ≤ 24 * (2 * max c_exp 1) + 8 := by omega
-    have hsq : 1 ≤ (24 * (2 * max c_exp 1) + 8) ^ 2 := Nat.one_le_pow 2 _ hbase
+    have hsq : 1 ≤ (24 * (2 * max c_exp 1) + 8) ^ 2 := Nat.one_le_pow 2 _ (by omega)
     omega
   have : Nat.clog 2 (max n_max 2) ≤ 2 * doubleTabMinB c_exp := by
-    rw [doubleTabThreshold_eq] at hlt; nat_log
+    rw [doubleTabThreshold_eq] at hlt
+    nat_log
   wram_omega
 
 theorem singleHashSpace_le_provableSpace_cuckooKBound (c_exp n_max : ℕ) :
@@ -587,12 +583,14 @@ theorem copyWordsLoop_exec {w : ℕ} (len src dst : ℕ) {x : Data 19}
       fun r ⟨hr3, hr4, hr7⟩ => (hy_regs r ⟨hr3, hr4, hr7⟩).trans (by wram_simp),
       fun j hj => ?_,
       fun a ha => (hy_frame a (ha.imp (by omega) (by omega))).trans (by wram_simp)⟩
-    rcases eq_or_ne j 0 with rfl | hj0
-    · rw [Nat.add_zero, Nat.add_zero, hy_frame dst (Or.inl (by omega))]
+    cases j with
+    | zero =>
+      rw [Nat.add_zero, Nat.add_zero, hy_frame dst (Or.inl (by omega))]
       wram_simp
-    · have h1 := hy_copy (j - 1) (by omega)
-      rw [show dst + 1 + (j - 1) = dst + j by omega,
-        show src + 1 + (j - 1) = src + j by omega] at h1
+    | succ j =>
+      have h1 := hy_copy j (by omega)
+      rw [show dst + 1 + j = dst + (j + 1) by omega,
+        show src + 1 + j = src + (j + 1) by omega] at h1
       exact h1.trans (by wram_simp)
 
 /-- Setup block preparing `copyWordsLoop` to duplicate
@@ -655,7 +653,8 @@ theorem initTableHashPairCode_execWithin {w hashBase c_exp n_max U M : ℕ} {x :
     have hframe_b1 := block1_in_of_block2_out hy_frame
     have htab1_y : SingleTableRep hashBase c_exp n_max U M y.mem := by
       have htab1 : SingleTableRep hashBase c_exp n_max U M y_kw.mem := by
-        unfold SingleTableRep; rwa [decide_eq_true hlt]
+        unfold SingleTableRep
+        rwa [decide_eq_true hlt]
       exact htab1.congr_of_footprint fun a ha1 ha2 => (hframe_b1 a ha1 ha2).trans (by wram_simp)
     have htab2_y : SingleTableRep (hash2Base hashBase c_exp n_max) c_exp n_max U M y.mem :=
       htab1_y.of_copy_from_hashBase fun j hj =>
@@ -835,8 +834,7 @@ theorem mem_support_resampleSingleComp {base c_exp n_max U M : ℕ} {x : Data 19
     refine ⟨by simpa [resampleSingleSteps, hlt] using hsteps, by wram_simp [hz0], ?_, ?_,
       fun a ha => hout a (by omega)⟩
     · unfold SingleTableRep
-      rw [decide_eq_true hlt]
-      exact htab'
+      rwa [decide_eq_true hlt]
     · unfold SingleSeedRep extractSingleSeed
       revert hseed'
       rw [decide_eq_true hlt]
@@ -964,27 +962,13 @@ private theorem map_pair_extractSingleSeed_eval_resampleSecondBlockComp
   have hd0_0 : d0.regs 0 = hash2Base hashBase c_exp n_max := by
     simp +decide [d0, shiftToHash2BaseData]
   dsimp only [resampleSecondBlockComp]
-  rw [ProbComp.eval_map, PMF.map_comp]
-  have hcongr :
-      ((resampleSingleComp (hash2Base hashBase c_exp n_max) c_exp n_max U M d0).eval).map
-        ((fun z : Data 19 × ℕ =>
-            (extractSingleSeed hashBase c_exp n_max U M z.1.mem,
-             extractSingleSeed (hash2Base hashBase c_exp n_max) c_exp n_max U M z.1.mem)) ∘
-          fun z : Data 19 × ℕ =>
-            (unshiftFromHash2BaseData hashBase c_exp n_max z.1, 2 + (z.2 + 2))) =
-      ((resampleSingleComp (hash2Base hashBase c_exp n_max) c_exp n_max U M d0).eval).map
-        ((fun θ₂ => (extractSingleSeed hashBase c_exp n_max U M d.mem, θ₂)) ∘
-          fun z : Data 19 × ℕ =>
-            extractSingleSeed (hash2Base hashBase c_exp n_max) c_exp n_max U M z.1.mem) := by
-    refine PMF.map_congr_on_support _ _ _ fun z hz => ?_
-    rw [ProbComp.support_eval] at hz
-    obtain ⟨-, -, -, -, hframe⟩ := mem_support_resampleSingleComp (x := d0) htab2 hd0_0 hz
-    dsimp only [Function.comp_apply, unshiftFromHash2BaseData, Data.set]
-    exact congrArg (·, _)
-      (extractSingleSeed_congr_of_footprint (block1_in_of_block2_out hframe))
-  rw [hcongr, ← PMF.map_comp,
-    map_extractSingleSeed_eval_resampleSingleComp
-      (hash2Base hashBase c_exp n_max) c_exp n_max U M d0]
+  rw [ProbComp.eval_map, PMF.map_comp,
+    ← map_extractSingleSeed_eval_resampleSingleComp
+      (hash2Base hashBase c_exp n_max) c_exp n_max U M d0, PMF.map_comp]
+  refine PMF.map_congr_on_support _ _ _ fun z hz => ?_
+  rw [ProbComp.support_eval] at hz
+  obtain ⟨-, -, -, -, hframe⟩ := mem_support_resampleSingleComp (x := d0) htab2 hd0_0 hz
+  exact congrArg (·, _) (extractSingleSeed_congr_of_footprint (block1_in_of_block2_out hframe))
 
 private theorem map_pair_extractSingleSeed_eval_resampleHashPairComp
     {hashBase c_exp n_max U M : ℕ} {x : Data 19}

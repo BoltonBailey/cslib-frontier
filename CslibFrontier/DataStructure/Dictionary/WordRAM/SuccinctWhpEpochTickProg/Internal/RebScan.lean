@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Common
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.Bounds
+import CslibFrontier.Tactic.Realize
 
 /-!
 # Stage-2 Candidate-Salt Scan Loop (`rebScanLoopGenProg`)
@@ -79,45 +80,31 @@ private theorem realizes_rebScanCommitNone :
           fs.rebInsCount < 8 * (slabScale n_max) ^ 12 ∧
           ValidWhpSlice n_max fs.rebInsCount (fs.slices rIdx) rm)
       (fun _ _ => 0) := by
-  let D := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ
-  let wD1 : Wire (Prod.fst : D × Unit → D) := Wire.fst
-  let wD2 := wD1.liftFst (β := ℕ)
-  let wD4 := (wD2.liftFst (β := ℕ)).liftFst (β := ℕ)
-  let wD5 := wD4.liftFst (β := Unit)
-  let hAll := realizes_btreeInsertGen.bind₀
-    ((realizes_readHdr_const wD1.projFst.projFst.projFst.projSnd hdrRebInsCount).bind₀
-    ((wD2.projSnd.addConst 1).bind₀
-    (((Wire.snd (α := D × Unit) (β := ℕ)).liftFst.addConst 1).bind₀
-    ((realizes_writeHdr_val wD4.projFst.projFst.projFst.projSnd hdrRebScanCursor
-      Wire.snd.liftFst).bind₀
-    (realizes_writeHdr_val wD5.projFst.projFst.projFst.projSnd hdrRebInsCount Wire.snd.liftFst)))))
-  refine (hAll.congr fun ⟨⟨⟨⟨_, _⟩, _⟩, _⟩, _⟩ => by
-    rw [rebScanCommitNoneProg.eq_1]
-    rfl).consequence (fun w ⟨⟨⟨⟨cp, base⟩, rIdx⟩, fp⟩, cur⟩ s _ _ h => ?_) (fun _ _ => le_rfl)
-  dsimp only at *
-  obtain ⟨c, U, V, w₀, n_max, θ, fs, rm, henv, rfl, hseed, hrep, hrIdx, hfp_lt,
-    hcur_tl, hins_lt, hv_r⟩ := h
-  obtain rfl := henv.2.2.1
-  have hth := henv.2.2.2.1
-  have htl_lt := (large_bounds_lt_n_max hth).2.2.1
-  have h8L_lt := (large_bounds_lt_n_max hth).2.2.2.1
-  have hcur_val := loc_lt_two_pow_valLaneBits hcur_tl
-  obtain ⟨_, _, hbi_step⟩ :=
-    btreeInsertGenProg_fastStep henv hrIdx hins_lt.le hseed hrep hv_r hfp_lt hcur_val (s := s)
-  obtain ⟨_, hi_res, _, _⟩ := readHdrProg_large_spec c U V w n_max (base := base)
-    (hdrOff := hdrRebInsCount) (by decide)
-    (s := (Memory.spec 0).clientState s
-      (btreeInsertGenProg ((((mkWhpCoreParams c U V w n_max, base), rIdx), fp), cur)))
-  rw [(fastMemHdrs hbi_step.2.2.1).rebInsCount] at hi_res
-  exact ⟨⟨c, U, V, w, n_max, fs.rebInsCount, fs.slices rIdx, rm, henv, rfl,
-      hrIdx, hins_lt.le, hrep.slice_rep hrIdx, hv_r, hfp_lt, hcur_val⟩,
-    ⟨henv.fits_const (by decide), henv.fits_hdr_addr (by decide)⟩,
-    henv.fits_of_le_n_max (by omega),
-    by
-      simp only [hi_res]
-      exact henv.fits_of_le_n_max (by omega),
-    ⟨henv.fits_const (by decide), henv.fits_hdr_addr (by decide)⟩,
-    ⟨henv.fits_const (by decide), henv.fits_hdr_addr (by decide)⟩⟩
+  unfold rebScanCommitNoneProg
+  realize [realizes_btreeInsertGen, realizes_readHdr, realizes_writeHdr]
+  all_goals
+    rcases d with ⟨⟨⟨⟨cp, base⟩, rIdx⟩, fp⟩, cur⟩
+    obtain ⟨c, U, V, w₀, n_max, θ, fs, rm, henv, rfl, hseed, hrep, hrIdx, hfp_lt,
+      hcur_tl, hins_lt, hv_r⟩ := h
+    obtain rfl := henv.2.2.1
+    have hth := henv.2.2.2.1
+    have htl_lt := (large_bounds_lt_n_max hth).2.2.1
+    have h8L_lt := (large_bounds_lt_n_max hth).2.2.2.1
+    have hcur_val := loc_lt_two_pow_valLaneBits hcur_tl
+    obtain ⟨_, _, hbi_step⟩ :=
+      btreeInsertGenProg_fastStep henv hrIdx hins_lt.le hseed hrep hv_r hfp_lt hcur_val (s := s)
+    obtain ⟨_, hi_res, _, _⟩ := readHdrProg_large_spec c U V w n_max (base := base)
+      (hdrOff := hdrRebInsCount) (by decide)
+      (s := (Memory.spec 0).clientState s
+        (btreeInsertGenProg ((((mkWhpCoreParams c U V w n_max, base), rIdx), fp), cur)))
+    rw [(fastMemHdrs hbi_step.2.2.1).rebInsCount] at hi_res
+    simp only [hi_res] at *
+    first
+    | exact ⟨c, U, V, w, n_max, fs.rebInsCount, fs.slices rIdx, rm, henv, rfl,
+        hrIdx, hins_lt.le, hrep.slice_rep hrIdx, hv_r, hfp_lt, hcur_val⟩
+    | exact henv.fits_const (by decide)
+    | exact henv.fits_hdr_addr (by decide)
+    | exact henv.fits_of_le_n_max (by omega)
 
 private theorem rebScanCommitNoneProg_fastStep {c U V w n_max base rIdx fp cur : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {rm : ℕ → Option ℕ} {s : Memory.State}
@@ -166,7 +153,8 @@ private theorem rebScanCommitNoneProg_fastStep {c U V w n_max base rIdx fp cur :
         (writeHdrProg ((base, hdrRebScanCursor), cur + 1) >>= fun _ =>
           writeHdrProg ((base, hdrRebInsCount), fs.rebInsCount + 1))) ()
       (2426 + (1 + (1 + 1))) := by
-    unfold rebScanCommitNoneProg; simp only [pure_bind]
+    unfold rebScanCommitNoneProg
+    simp only [pure_bind]
     exact (CostBoundedStep.mk (C := 2426) rfl rfl hbi_mc hbi_vp).bind <|
       hi.bind <| CostBoundedStep.mk rfl rfl hw2.1 hw2.2.1
   exact hstep.elim (by omega) (hbi_step.trans hw2.2.2)
@@ -195,65 +183,48 @@ private theorem realizes_rebScanInsertCoord :
         cur < readPacked (base + wpOffBktMeta wp.1) (wpGlobalPtrBits wp.1) (wpW wp.1)
           s.mem (16 * b))
       (fun _ _ => 0) := by
-  let D := ((WhpParams × ℕ) × ℕ) × ℕ
-  let wD1 : Wire (Prod.fst : D × ℕ → D) := Wire.fst
-  let wD2 := wD1.liftFst (β := ℕ)
-  let wD3 := wD2.liftFst (β := ℕ)
-  let wD4 := wD3.liftFst (β := ℕ)
-  let wD5 := wD4.liftFst (β := ℕ × ℕ)
-  let wZ1 := ((((Wire.snd (α := D) (β := ℕ)).liftFst (β := ℕ)).liftFst (β := ℕ)).liftFst
-    (β := ℕ)).liftFst (β := ℕ × ℕ)
-  let hAll := Wire.bindConst 1
-    ((realizes_readHdr_const wD1.projFst.projFst.projSnd hdrRebCandSalt).bind₀
-    (((((wD2.projFst.projFst.prod Wire.snd).prod wD2.projFst.projSnd).prod wD2.projSnd).realizes
-      realizes_fpAtGen).bind₀
-    ((((wD3.projFst.projFst.projFst.projFst.prod wD3.projFst.projFst.projSnd).prod
-      wD3.projFst.projSnd).realizes realizes_readRebSliceIdxGen).bind₀
-    (((((wD4.projFst.projFst.projFst.projFst.prod wD4.projFst.projFst.projSnd).prod
-      Wire.snd).prod Wire.snd.liftFst).realizes realizes_btreeLookupGen).bind₀
-    (Wire.branchEq Wire.snd.projFst wZ1
-      (realizes_writeHdr_val wD5.projFst.projFst.projSnd hdrRebCollision wZ1)
-      (((((wD5.projFst.projFst.projFst.projFst.prod wD5.projFst.projFst.projSnd).prod
-        Wire.snd.liftFst).prod Wire.snd.liftFst.liftFst).prod wD5.projSnd).realizes
-        realizes_rebScanCommitNone))))))
-  refine (hAll.congr fun ⟨⟨⟨_, _⟩, _⟩, _⟩ => by
-    rw [rebScanInsertCoordProg.eq_1]
-    rfl).consequence (fun w ⟨⟨⟨wp, base⟩, b⟩, cur⟩ s _ _ h => ?_) (fun _ _ => le_rfl)
-  dsimp only at *
-  obtain ⟨⟨c, U, V, w₀, n_max, θ, fs, henv, heq_wp, hseed, hrep, hb, hce_or, hrIdx,
-    hcnt_le, hq_all, hbp_v, hcoll_fn⟩, hmc0, hcur_lt0⟩ := h
-  obtain rfl := henv.2.2.1
-  subst heq_wp
-  have hth := henv.2.2.2.1
-  have hcp_eq := mkWhpParams_fst c U V w n_max
-  have hh := fastMemHdrs hrep
-  rw [hcp_eq, wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth,
-    hh.bktCount_read b hb] at hcur_lt0
-  obtain ⟨_, hins_lt, rm, hv_r⟩ := hcoll_fn (hh.rebCollision.symm.trans hmc0)
-  have hcur_tot : cur < totalLocalCoordsWhp n_max := hcur_lt0.trans_le hcnt_le
-  have hbp_cur : capFrontWhp n_max ≤ cur → fs.backPtr b (cur - capFrontWhp n_max) <
-      poolSizeWhp n_max := fun hcf => hbp_v _ (by omega)
-  obtain ⟨hcs_st, hcs_res, _, _⟩ := readHdrProg_large_spec c U V w n_max (base := base)
-    (hdrOff := hdrRebCandSalt) (by decide) (s := s)
-  rw [hh.rebCandSalt] at hcs_res
-  obtain ⟨hfp_st, hfp_res, _, _⟩ :=
-    fpAtGenProg_spec henv hseed hrep hb hcur_tot hbp_cur (salt := fs.rebCandSalt) (s := s)
-  obtain ⟨hrs_st, hrs_res, _, _⟩ := readRebSliceIdxGenProg_spec henv hb hrep (s := s)
-  have hfp_lt := fpAt_lt θ fs fs.rebCandSalt b cur
-  obtain ⟨hbl_st, _, _, _⟩ := btreeLookupGenProg_spec henv hrIdx hins_lt.le
-    (hrep.slice_rep hrIdx) hv_r hfp_lt (s := s)
-  simp only [hcp_eq, hcs_st, hcs_res, hfp_st, hfp_res, hrs_st, hrs_res, hbl_st,
-    wp_large_M hth] at *
-  refine ⟨henv.fits_const (by decide),
-    ⟨henv.fits_const (by decide), henv.fits_hdr_addr (by decide)⟩,
-    ⟨c, U, V, w, n_max, θ, fs, henv, rfl, hseed, hrep, fun p _ => hq_all p, hb, hcur_tot, hbp_cur⟩,
-    ⟨⟨c, U, V, w, n_max, henv, rfl⟩, hb⟩,
-    ⟨c, U, V, w, n_max, fs.rebInsCount, fs.slices (fs.rebSliceIdx b), rm,
-      henv, rfl, hrIdx, hins_lt.le, hrep.slice_rep hrIdx, hv_r, hfp_lt⟩, ?_⟩
-  split_ifs
-  · exact ⟨henv.fits_const (by decide), henv.fits_hdr_addr (by decide)⟩
-  · exact ⟨c, U, V, w, n_max, θ, fs, rm, henv, rfl, hseed, hrep, hrIdx, hfp_lt,
-      hcur_tot, hins_lt, hv_r⟩
+  unfold rebScanInsertCoordProg
+  realize [realizes_readHdr, realizes_fpAtGen, realizes_readRebSliceIdxGen,
+    realizes_btreeLookupGen, realizes_writeHdr, realizes_rebScanCommitNone]
+  all_goals
+    rcases d with ⟨⟨⟨wp, base⟩, b⟩, cur⟩
+    dsimp only [RebScanOnePre] at h ⊢
+    simp only [Prod.mk.eta] at *
+    obtain ⟨⟨c, U, V, w₀, n_max, θ, fs, henv, heq_wp, hseed, hrep, hb, hce_or, hrIdx,
+      hcnt_le, hq_all, hbp_v, hcoll_fn⟩, hmc0, hcur_lt0⟩ := h
+    obtain rfl := henv.2.2.1
+    subst heq_wp
+    have hth := henv.2.2.2.1
+    have hcp_eq := mkWhpParams_fst c U V w n_max
+    have hh := fastMemHdrs hrep
+    rw [hcp_eq, wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth,
+      hh.bktCount_read b hb] at hcur_lt0
+    obtain ⟨_, hins_lt, rm, hv_r⟩ := hcoll_fn (hh.rebCollision.symm.trans hmc0)
+    have hcur_tot : cur < totalLocalCoordsWhp n_max := hcur_lt0.trans_le hcnt_le
+    have hbp_cur : capFrontWhp n_max ≤ cur → fs.backPtr b (cur - capFrontWhp n_max) <
+        poolSizeWhp n_max := fun hcf => hbp_v _ (by omega)
+    obtain ⟨hcs_st, hcs_res, _, _⟩ := readHdrProg_large_spec c U V w n_max (base := base)
+      (hdrOff := hdrRebCandSalt) (by decide) (s := s)
+    rw [hh.rebCandSalt] at hcs_res
+    obtain ⟨hfp_st, hfp_res, _, _⟩ :=
+      fpAtGenProg_spec henv hseed hrep hb hcur_tot hbp_cur (salt := fs.rebCandSalt) (s := s)
+    obtain ⟨hrs_st, hrs_res, _, _⟩ := readRebSliceIdxGenProg_spec henv hb hrep (s := s)
+    have hfp_lt := fpAt_lt θ fs fs.rebCandSalt b cur
+    obtain ⟨hbl_st, _, _, _⟩ := btreeLookupGenProg_spec henv hrIdx hins_lt.le
+      (hrep.slice_rep hrIdx) hv_r hfp_lt (s := s)
+    simp only [hcp_eq, hcs_st, hcs_res, hfp_st, hfp_res, hrs_st, hrs_res, hbl_st,
+      wp_large_M hth] at *
+    first
+    | exact henv.fits_const (by decide)
+    | exact henv.fits_hdr_addr (by decide)
+    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
+    | exact hb
+    | exact ⟨c, U, V, w, n_max, θ, fs, henv, rfl, hseed, hrep, fun p _ => hq_all p, hb, hcur_tot,
+        hbp_cur⟩
+    | exact ⟨c, U, V, w, n_max, fs.rebInsCount, fs.slices (fs.rebSliceIdx b), rm,
+        henv, rfl, hrIdx, hins_lt.le, hrep.slice_rep hrIdx, hv_r, hfp_lt⟩
+    | exact ⟨c, U, V, w, n_max, θ, fs, rm, henv, rfl, hseed, hrep, hrIdx, hfp_lt,
+        hcur_tot, hins_lt, hv_r⟩
 
 /-- In-bounds branch (`cur < bktCount b`) of `rebScanOneProg` (`d = (((wp, base), b), cur)`). -/
 @[irreducible] private def rebScanInBoundsProg :
@@ -281,65 +252,48 @@ private theorem realizes_rebScanInBounds :
         cur < readPacked (base + wpOffBktMeta wp.1) (wpGlobalPtrBits wp.1) (wpW wp.1)
           s.mem (16 * b))
       (fun _ _ => 0) := by
-  let D := ((WhpParams × ℕ) × ℕ) × ℕ
-  let wD2 : Wire (fun x : (D × ℕ) × ℕ => x.1.1) := (Wire.fst (α := D) (β := ℕ)).liftFst
-  let wD3 := wD2.liftFst (β := ℕ)
-  let wD5 := (wD3.liftFst (β := ℕ)).liftFst (β := ℕ)
-  let wD6 := wD5.liftFst (β := ℕ)
-  let hIns := wD5.realizes realizes_rebScanInsertCoord
-  let hSkip := (wD5.projSnd.addConst 1).bind₀
-    (realizes_writeHdr_val wD6.projFst.projFst.projSnd hdrRebScanCursor Wire.snd)
-  let hAll := Wire.bindConst 1 (Wire.bindConst 2
-    (((((wD2.projFst.projFst.projFst.projFst.prod wD2.projFst.projFst.projSnd).prod
-      wD2.projFst.projSnd).prod wD2.projSnd).realizes realizes_readFastLocGen).bind₀
-    ((wD3.projFst.projFst.projSnd.realizes realizes_readOldEp).bind₀
-    ((Wire.pureAdd ((Wire.snd (α := D × ℕ) (β := ℕ)).liftFst.liftFst) Wire.snd).bind₀
-    ((Wire.branchEq Wire.snd.liftFst.liftFst
-      (((Wire.snd (α := D) (β := ℕ)).liftFst.liftFst.liftFst).liftFst) hIns
-      (Wire.branchEq Wire.snd.liftFst.liftFst Wire.snd hIns hSkip)).congr
-      (p' := fun x => if x.1.1.2 = x.1.1.1.1.2 ∨ x.1.1.2 = x.2 then
-        rebScanInsertCoordProg x.1.1.1.1.1
-      else (pure (x.1.1.1.1.1.2 + 1) : Memory.Prog ℕ).bind fun cur1 =>
-        writeHdrProg ((x.1.1.1.1.1.1.1.2, hdrRebScanCursor), cur1)) fun x => by
-      by_cases h1 : x.1.1.2 = x.1.1.1.1.2 <;> simp only [h1, true_or, false_or, ↓reduceIte])))))
-  refine (hAll.congr fun ⟨⟨⟨_, _⟩, _⟩, _⟩ => by
-    rw [rebScanInBoundsProg.eq_1]
-    rfl).consequence (fun w ⟨⟨⟨wp, base⟩, b⟩, cur⟩ s _ _ h => ?_) (fun _ _ => le_rfl)
-  dsimp only at *
-  have hInsPre := And.intro h.1 (And.intro h.2.1 h.2.2.2)
-  obtain ⟨⟨c, U, V, w₀, n_max, θ, fs, henv, heq_wp, hseed, hrep, hb, hce_or, hrIdx,
-    hcnt_le, hq_all, hbp_v, hcoll_fn⟩, hmc0, hcur_eq0, hcur_lt0⟩ := h
-  obtain rfl := henv.2.2.1
-  subst heq_wp
-  have hth := henv.2.2.2.1
-  have h2w := henv.two_le_w
-  have hh := fastMemHdrs hrep
-  have hcp_eq := mkWhpParams_fst c U V w n_max
-  rw [hcp_eq, wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth,
-    hh.bktCount_read b hb] at hcur_lt0
-  obtain ⟨hcur_n, _, _, _⟩ := hcoll_fn (hh.rebCollision.symm.trans hmc0)
-  rw [hh.rebScanCursor] at hcur_eq0
-  have hcur_tot : cur < totalLocalCoordsWhp n_max := hcur_lt0.trans_le hcnt_le
-  obtain ⟨hrl_st, _, _, _⟩ := readFastLocGenProg_spec henv hb hcur_tot hrep (s := s)
-  obtain ⟨hro_st, hro_res, _, _⟩ := readOldEpProg_spec (w := w)
-    (F := base + largeSpaceWhp c U V w n_max)
-    (Nat.add_lt_add_left ((by decide : hdrCurEp < 32).trans_le
-      (headerWords_le_largeSpaceWhp c U V w n_max)) base) hce_or hh.curEp (s := s)
-  have hfit_old : Fits w (2 + fs.oldEp) := Nat.lt_of_le_of_lt (Nat.add_le_add_left
-      (by rcases hce_or with hc | hc <;> simp [FastState.oldEp, hc] : fs.oldEp ≤ 1) 2)
-    (Nat.lt_of_lt_of_le (by decide : 3 < 4)
-      ((by decide : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos h2w)))
-  have hst_p (t : Memory.State) (x : ℕ) : (Memory.spec 0).clientState t (pure x) = t := rfl
-  simp only [hst_p, clientResult_pure_whp, hcp_eq, hrl_st, hro_st, hro_res,
-    wp_large_M hth, wp_large_totalLoc hth] at *
-  refine ⟨henv.fits_const (by decide), henv.fits_const (by decide),
-    ⟨⟨c, U, V, w, n_max, henv, rfl⟩, hb, hcur_tot⟩,
-    ⟨h2w, henv.fits_hdr_addr (by decide)⟩, hfit_old, ?_⟩
-  split_ifs
-  · exact hInsPre
-  · exact hInsPre
-  · exact ⟨henv.fits_of_le_n_max (by omega), henv.fits_const (by decide),
-      henv.fits_hdr_addr (by decide)⟩
+  unfold rebScanInBoundsProg
+  realize [realizes_readFastLocGen, realizes_readOldEp, realizes_rebScanInsertCoord,
+    realizes_writeHdr]
+  all_goals
+    rcases d with ⟨⟨⟨wp, base⟩, b⟩, cur⟩
+    simp only [Prod.mk.eta] at *
+    have hInsPre := And.intro h.1 (And.intro h.2.1 h.2.2.2)
+    obtain ⟨⟨c, U, V, w₀, n_max, θ, fs, henv, heq_wp, hseed, hrep, hb, hce_or, hrIdx,
+      hcnt_le, hq_all, hbp_v, hcoll_fn⟩, hmc0, hcur_eq0, hcur_lt0⟩ := h
+    obtain rfl := henv.2.2.1
+    subst heq_wp
+    have hth := henv.2.2.2.1
+    have h2w := henv.two_le_w
+    have hh := fastMemHdrs hrep
+    have hcp_eq := mkWhpParams_fst c U V w n_max
+    rw [hcp_eq, wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth,
+      hh.bktCount_read b hb] at hcur_lt0
+    obtain ⟨hcur_n, _, _, _⟩ := hcoll_fn (hh.rebCollision.symm.trans hmc0)
+    rw [hh.rebScanCursor] at hcur_eq0
+    have hcur_tot : cur < totalLocalCoordsWhp n_max := hcur_lt0.trans_le hcnt_le
+    obtain ⟨hrl_st, _, _, _⟩ := readFastLocGenProg_spec henv hb hcur_tot hrep (s := s)
+    obtain ⟨hro_st, hro_res, _, _⟩ := readOldEpProg_spec (w := w)
+      (F := base + largeSpaceWhp c U V w n_max)
+      (Nat.add_lt_add_left ((by decide : hdrCurEp < 32).trans_le
+        (headerWords_le_largeSpaceWhp c U V w n_max)) base) hce_or hh.curEp (s := s)
+    have hfit_old : Fits w (2 + fs.oldEp) :=
+      (Nat.add_le_add_left (by rcases hce_or with hc | hc <;> simp [FastState.oldEp, hc] :
+        fs.oldEp ≤ 1) 2).trans_lt
+        ((by decide : 3 < 2 ^ 2).trans_le (Nat.pow_le_pow_right two_pos h2w))
+    rw [← hcp_eq] at hrl_st
+    simp only [hrl_st, hro_st, hro_res] at *
+    first
+    | exact hInsPre.1
+    | exact hInsPre.2.1
+    | exact hInsPre.2.2
+    | exact henv.fits_const (by decide)
+    | exact h2w
+    | exact hfit_old
+    | exact henv.fits_of_le_n_max (by omega)
+    | exact henv.fits_hdr_addr (by decide)
+    | (simp only [hcp_eq, wp_large_M hth, wp_large_totalLoc hth]
+       first | exact ⟨c, U, V, w, n_max, henv, rfl⟩ | exact hb | exact hcur_tot)
 
 /-- Single coordinate step of Stage-2 candidate-salt scan (`p = (((wp, base), b), ())`). -/
 def rebScanOneProg : ((WhpParams × ℕ) × ℕ) × Unit → Memory.Prog Unit
@@ -373,64 +327,43 @@ private theorem realizes_rebScanOne :
       (WordEncoding.encode (α := Unit))
       RebScanOnePre
       (fun _ _ => 0) := by
-  let D := ((WhpParams × ℕ) × ℕ) × Unit
-  let wD1 : Wire (Prod.fst : D × ℕ → D) := Wire.fst
-  let wD3 := (wD1.liftFst (β := ℕ)).liftFst (β := ℕ)
-  let wD4 := wD3.liftFst (β := ℕ)
-  let wD5 := wD4.liftFst (β := ℕ)
-  let wD6 := wD5.liftFst (β := ℕ)
-  let wAddrC : Wire (Prod.snd : (D × ℕ) × ℕ → ℕ) := Wire.snd
-  let hAll := Wire.bindConst 0
-    ((wD1.projFst.projFst.projSnd.addConst hdrRebCollision).bind₀
-    (((Realizes.read (B := .exact) (WordEncoding.encode (α := (D × ℕ) × ℕ)) (wAddrC.ix 0)).congr
-      (p' := fun x : (D × ℕ) × ℕ => Memory.read x.2) fun x =>
-        congrArg Memory.read (wAddrC.encode_eq x 0).symm).bind₀
-    (Wire.branchEq Wire.snd ((Wire.snd (α := D) (β := ℕ)).liftFst.liftFst)
-      ((realizes_readHdr_const wD3.projFst.projFst.projSnd hdrRebScanCursor).bind₀
-        (((((wD4.projFst.projFst.projFst.projFst.prod wD4.projFst.projFst.projSnd).prod
-          wD4.projFst.projSnd).prod
-          ((Wire.snd (α := D) (β := ℕ)).liftFst.liftFst.liftFst)).realizes
-          realizes_readBktFieldGen).bind₀
-        (Wire.branchLt Wire.snd.liftFst Wire.snd
-          ((wD5.projFst.prod Wire.snd.liftFst).realizes realizes_rebScanInBounds)
-          ((Wire.snd.liftFst.addConst 1).bind₀
-            (realizes_writeHdr_val wD6.projFst.projFst.projSnd hdrRebScanCursor Wire.snd)))))
-      (Wire.pureUnit (ε := ((D × ℕ) × ℕ) × ℕ)))))
-  refine (hAll.congr fun ⟨⟨⟨_, _⟩, _⟩, ⟨⟩⟩ => rfl).consequence
-    (fun w ⟨⟨⟨wp, base⟩, b⟩, ⟨⟩⟩ s _ _ h => ?_) (fun _ _ => le_rfl)
-  dsimp only at *
-  have hPre := h
-  obtain ⟨c, U, V, w₀, n_max, θ, fs, henv, heq_wp, hseed, hrep, hb, hce_or, hrIdx,
-    hcnt_le, hq_all, hbp_v, hcoll_fn⟩ := h
-  obtain rfl := henv.2.2.1
-  subst heq_wp
-  have hth := henv.2.2.2.1
-  have hh := fastMemHdrs hrep
-  have hcp_eq := mkWhpParams_fst c U V w n_max
-  obtain ⟨hcur_st, hcur_res, _, _⟩ := readHdrProg_large_spec c U V w n_max (base := base)
-    (hdrOff := hdrRebScanCursor) (by decide) (s := s)
-  obtain ⟨h0_st, h0_res, _, _⟩ :=
-    readBktFieldGenProg_spec henv hb (by decide : 0 < 10) hrep (s := s)
-  have hst_p (t : Memory.State) (x : ℕ) : (Memory.spec 0).clientState t (pure x) = t := rfl
-  have hcs_m a (t : Memory.State) : (Memory.spec 0).clientState t (Memory.read a) = t := rfl
-  have hcr_m a (t : Memory.State) : (Memory.spec 0).clientResult t (Memory.read a) = t.mem a := rfl
-  simp only [hst_p, clientResult_pure_whp, hcs_m, hcr_m]
-  refine ⟨henv.fits_const (by decide), henv.fits_hdr_addr (by decide), trivial, ?_⟩
-  split
-  next hif1 =>
-    have hcur_n := (hcoll_fn (hh.rebCollision.symm.trans hif1)).1
-    refine ⟨⟨henv.fits_const (by decide), henv.fits_hdr_addr (by decide)⟩, ?_, ?_⟩
-    · simp only [hcp_eq, wp_large_M hth]
-      exact ⟨⟨c, U, V, w, n_max, henv, rfl⟩, hb, by decide⟩
-    · simp only [hcur_st, hcur_res, hh.rebScanCursor, hcp_eq, h0_st, h0_res, getBktField]
-      split
-      next hif2 =>
-        refine ⟨hPre, hif1, trivial, ?_⟩
-        rwa [wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth,
-          hh.bktCount_read b hb]
-      next _ => exact ⟨henv.fits_of_le_n_max (by omega), henv.fits_const (by decide),
-        henv.fits_hdr_addr (by decide)⟩
-  next _ => trivial
+  unfold rebScanOneProg
+  realize [realizes_readHdr, realizes_readBktFieldGen, realizes_rebScanInBounds, realizes_writeHdr]
+  all_goals
+    rcases d with ⟨⟨⟨wp, base⟩, b⟩, ⟨⟩⟩
+    simp only [Prod.mk.eta] at *
+    have hPre := h
+    dsimp only [RebScanOnePre] at h
+    obtain ⟨c, U, V, w₀, n_max, θ, fs, henv, heq_wp, hseed, hrep, hb, hce_or, hrIdx,
+      hcnt_le, hq_all, hbp_v, hcoll_fn⟩ := h
+    obtain rfl := henv.2.2.1
+    subst heq_wp
+    have hth := henv.2.2.2.1
+    have hh := fastMemHdrs hrep
+    have hcp_eq := mkWhpParams_fst c U V w n_max
+    obtain ⟨hcur_st, hcur_res, _, _⟩ := readHdrProg_large_spec c U V w n_max (base := base)
+      (hdrOff := hdrRebScanCursor) (by decide) (s := s)
+    obtain ⟨h0_st, h0_res, _, _⟩ :=
+      readBktFieldGenProg_spec henv hb (by decide : 0 < 10) hrep (s := s)
+    have hcs_m a (t : Memory.State) : (Memory.spec 0).clientState t (Memory.read a) = t := rfl
+    have hcr_m a (t : Memory.State) :
+        (Memory.spec 0).clientResult t (Memory.read a) = t.mem a := rfl
+    rw [← hcp_eq] at h0_st h0_res
+    simp only [hcs_m, hcr_m, hcur_st, hcur_res, h0_st, h0_res, getBktField] at *
+    first
+    | done
+    | exact hPre
+    | exact henv.fits_const (by decide)
+    | exact henv.fits_hdr_addr (by decide)
+    | assumption
+    | decide
+    | (simp only [hcp_eq, wp_large_M hth]
+       first | exact ⟨c, U, V, w, n_max, henv, rfl⟩ | exact hb)
+    | rwa [hcp_eq, wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth,
+        hh.bktCount_read b hb]
+    | (have hcur_n := (hcoll_fn (hh.rebCollision.symm.trans (by assumption))).1
+       rw [hh.rebScanCursor]
+       exact henv.fits_of_le_n_max (by omega))
 
 /-- Bucket and epoch invariants preserved across each Stage-2 scan step. -/
 private structure RebScanInv (U n_max b : ℕ) (fs : FastState) : Prop where

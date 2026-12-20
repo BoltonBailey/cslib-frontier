@@ -199,7 +199,6 @@ theorem expect_bucketCentered_sq_le {Y : Type*} [Fintype Y] [DecidableEq Y] [Non
     (W : Finset Y) :
     𝔼 y : Y, (bucketCentered W y) ^ 2 ≤ (#W : ℝ) / (Fintype.card Y : ℝ) := by
   set p : ℝ := (#W : ℝ) / (Fintype.card Y : ℝ)
-  have hpos : (0 : ℝ) < Fintype.card Y := Nat.cast_pos.mpr Fintype.card_pos
   have hp0 : 0 ≤ p := by positivity
   have hp1 : p ≤ 1 := div_le_one_of_le₀ (mod_cast W.card_le_univ) (by positivity)
   have hle_pt (y : Y) : (bucketCentered W y) ^ 2 ≤
@@ -213,11 +212,9 @@ theorem expect_bucketCentered_sq_le {Y : Type*} [Fintype Y] [DecidableEq Y] [Non
       ≤ 𝔼 y : Y, ((if y ∈ W then (1 : ℝ) else 0) * (1 - p) +
           (1 - (if y ∈ W then (1 : ℝ) else 0)) * p ^ 2) :=
         expect_le_expect fun y _ => hle_pt y
-    _ = (𝔼 y : Y, if y ∈ W then (1 : ℝ) else 0) * (1 - p) +
-          (1 - (𝔼 y : Y, if y ∈ W then (1 : ℝ) else 0)) * p ^ 2 := by
+    _ = p * (1 - p) + (1 - p) * p ^ 2 := by
         rw [expect_add_distrib, ← expect_mul, ← expect_mul, expect_sub_distrib,
-          Fintype.expect_const]
-    _ = p * (1 - p) + (1 - p) * p ^ 2 := by rw [hmean]
+          Fintype.expect_const, hmean]
     _ = p - p ^ 3 := by ring
     _ ≤ p := sub_le_self _ (by positivity)
 
@@ -248,9 +245,8 @@ theorem expect_indicator_mul_sum_pow_four_le {ι X Y : Type*} [Fintype ι] [Fint
   classical
   intro p
   have := hh.nonempty
-  have hp0 : 0 ≤ p := by positivity
   have hb0 : 0 ≤ (𝔼 y : Y, if y = b then (1 : ℝ) else 0) :=
-    expect_nonneg fun y _ => by split_ifs <;> positivity
+    expect_nonneg fun _ _ => by split_ifs <;> positivity
   simp only [sum_pow', mul_sum]
   rw [expect_sum_comm]
   have hterm : ∀ t ∈ piFinset fun _ : Fin 4 => S,
@@ -274,12 +270,12 @@ theorem expect_indicator_mul_sum_pow_four_le {ι X Y : Type*} [Fintype ι] [Fint
           ∏ z ∈ insert u I, f z (h i z) := by
       rw [prod_insert huI, prod_comp (fun x => bucketCentered W (h i x)) t]
       simp only [f, ↓reduceIte]
-      exact congrArg _ (prod_congr rfl fun x hx => by simp only [hne x hx, ↓reduceIte])
-    simp only [hprod_i]
-    have hfI : (∏ x ∈ I, 𝔼 y : Y, f x y) =
+      exact congrArg _ (Finset.prod_congr rfl fun x hx => by simp [hne x hx])
+    have hprod_f : ∏ x ∈ I, 𝔼 y : Y, f x y =
         ∏ x ∈ I, 𝔼 y : Y, (bucketCentered W y) ^ #{r : Fin 4 | t r = x} :=
-      prod_congr rfl fun x hx => by simp only [f, hne x hx, ↓reduceIte]
-    rw [hh.expect_prod hcard_ins f, prod_insert huI, hfI]
+      Finset.prod_congr rfl fun x hx => Finset.expect_congr rfl fun y _ => by simp [f, hne x hx]
+    simp only [hprod_i]
+    rw [hh.expect_prod hcard_ins f, prod_insert huI, hprod_f]
     simp only [f, ↓reduceIte]
     refine mul_le_mul_of_nonneg_left ?_ hb0
     by_cases hall2 : ∀ x ∈ I, 2 ≤ #{r : Fin 4 | t r = x}
@@ -292,12 +288,9 @@ theorem expect_indicator_mul_sum_pow_four_le {ι X Y : Type*} [Fintype ι] [Fint
       have hprod_le : (∏ x ∈ I, 𝔼 y : Y, (bucketCentered W y) ^ #{r : Fin 4 | t r = x}) ≤
           p ^ #I := by
         refine (le_abs_self _).trans ?_
-        rw [abs_prod]
-        calc ∏ x ∈ I, |𝔼 y : Y, (bucketCentered W y) ^ #{r : Fin 4 | t r = x}|
-            ≤ ∏ _x ∈ I, p := by
-              gcongr with x hx
-              exact abs_expect_bucketCentered_pow_le W (hall2 x hx)
-          _ = p ^ #I := prod_const _
+        rw [abs_prod, ← prod_const]
+        gcongr with x hx
+        exact abs_expect_bucketCentered_pow_le W (hall2 x hx)
       rcases (by omega : #I = 1 ∨ #I = 2) with hI_eq | hI_eq <;>
         simp only [hI_eq, Nat.reduceLeDiff, ↓reduceIte, pow_one, zero_add] at hprod_le ⊢
       · linarith [sq_nonneg p]
@@ -309,31 +302,16 @@ theorem expect_indicator_mul_sum_pow_four_le {ι X Y : Type*} [Fintype ι] [Fint
         le_antisymm (Nat.le_of_lt_succ hlt2) (card_pos.2 ⟨r, by simp⟩)
       rw [prod_eq_zero hx (by simp only [hc1, pow_one, expect_bucketCentered])]
       positivity
-  calc ∑ t ∈ piFinset (fun _ : Fin 4 => S),
-        𝔼 i, (if h i u = b then (1 : ℝ) else 0) * ∏ r : Fin 4, bucketCentered W (h i (t r))
-      ≤ ∑ t ∈ piFinset (fun _ : Fin 4 => S),
-          (𝔼 y : Y, if y = b then (1 : ℝ) else 0) *
-            ((if #(univ.image t) ≤ 1 then p else 0) +
-              (if #(univ.image t) ≤ 2 then p ^ 2 else 0)) :=
-        sum_le_sum hterm
-    _ = (𝔼 y : Y, if y = b then (1 : ℝ) else 0) *
-          ((∑ t ∈ piFinset (fun _ : Fin 4 => S), if #(univ.image t) ≤ 1 then p else 0) +
-            (∑ t ∈ piFinset (fun _ : Fin 4 => S), if #(univ.image t) ≤ 2 then p ^ 2 else 0)) := by
-        rw [← mul_sum, sum_add_distrib]
-    _ = (𝔼 y : Y, if y = b then (1 : ℝ) else 0) *
-          ((#{t ∈ piFinset (fun _ : Fin 4 => S) | #(univ.image t) ≤ 1} : ℝ) * p +
-            (#{t ∈ piFinset (fun _ : Fin 4 => S) | #(univ.image t) ≤ 2} : ℝ) * p ^ 2) := by
-        simp only [sum_ite, sum_const_zero, add_zero, sum_const, nsmul_eq_mul]
-    _ ≤ (𝔼 y : Y, if y = b then (1 : ℝ) else 0) *
-          ((#S : ℝ) * p + 16 * ((#S : ℝ) * p) ^ 2) := by
-        have hc1 : (#{t ∈ piFinset (fun _ : Fin 4 => S) | #(univ.image t) ≤ 1} : ℝ) ≤ #S := by
-          simpa using (Nat.cast_le (α := ℝ)).mpr
-            (card_filter_card_image_le S (m := 1) (n := 4) (by decide))
-        have hc2 : (#{t ∈ piFinset (fun _ : Fin 4 => S) | #(univ.image t) ≤ 2} : ℝ) ≤
-            16 * (#S : ℝ) ^ 2 := by
-          exact_mod_cast card_filter_card_image_le S (m := 2) (n := 4) (by decide)
-        rw [mul_pow, ← mul_assoc]
-        gcongr
+  refine (sum_le_sum hterm).trans ?_
+  rw [← mul_sum, sum_add_distrib]
+  simp only [sum_ite, sum_const_zero, add_zero, sum_const, nsmul_eq_mul, mul_pow, ← mul_assoc]
+  have hc1 : (#{t ∈ piFinset (fun _ : Fin 4 => S) | #(univ.image t) ≤ 1} : ℝ) ≤ #S := by
+    simpa using (Nat.cast_le (α := ℝ)).mpr
+      (card_filter_card_image_le S (m := 1) (n := 4) (by decide))
+  have hc2 : (#{t ∈ piFinset (fun _ : Fin 4 => S) | #(univ.image t) ≤ 2} : ℝ) ≤
+      16 * (#S : ℝ) ^ 2 := by
+    exact_mod_cast card_filter_card_image_le S (m := 2) (n := 4) (by decide)
+  gcongr
 
 /-! ## Section 3: Cyclic intervals, scale windows, and expected probe bound -/
 
@@ -388,7 +366,9 @@ theorem probeSlot_backSlot_sub {M : ℕ} (b : Fin (2 ^ M)) {a idx : ℕ} (hidx :
   have ha_le := le_two_pow_mul_succ M a
   have hsub_le := le_two_pow_mul_succ M (a - idx)
   have hmul : 2 ^ M * (a + 1) = 2 ^ M * (a - idx + 1) + 2 ^ M * idx := by
-    rw [← Nat.mul_add]; congr 1; omega
+    rw [← Nat.mul_add]
+    congr 1
+    omega
   have hadd : b.val + 2 ^ M * (a + 1) - a + idx =
       (b.val + 2 ^ M * (a - idx + 1) - (a - idx)) + 2 ^ M * idx := by omega
   apply Fin.ext
@@ -487,19 +467,21 @@ theorem expect_scaleOverload_le {ι X : Type*} [Fintype ι]
     rw [← Nat.sub_add_cancel hj, pow_succ]
     dsimp only [δ]
     ring
-  have h2M_pos : (0 : ℝ) < 2 ^ M := by positivity
   have hmean_le (b : Fin (2 ^ M)) :
       (#S : ℝ) * ((#(scaleWindow M b j) : ℝ) / (Fintype.card (Fin (2 ^ M)) : ℝ)) ≤ δ := by
-    rw [Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, ← mul_div_assoc, div_le_iff₀ h2M_pos]
-    calc (#S : ℝ) * (#(scaleWindow M b j) : ℝ)
-        ≤ (n_max : ℝ) * (2 ^ (j + 1) : ℝ) :=
-          mul_le_mul (mod_cast hS) (mod_cast card_scaleWindow_le M b j) (by positivity)
-            (by positivity)
-      _ = (8 * (n_max : ℝ)) * δ := by
-          rw [pow_succ, h2j_eq]
-          ring
-      _ ≤ (2 ^ M : ℝ) * δ := mul_le_mul_of_nonneg_right (mod_cast hM) hδ_pos.le
-      _ = δ * (2 ^ M : ℝ) := mul_comm _ _
+    rw [Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, ← mul_div_assoc,
+      div_le_iff₀ (by positivity)]
+    have h1 : (#S : ℝ) * (#(scaleWindow M b j) : ℝ) ≤ (n_max : ℝ) * (2 ^ (j + 1) : ℝ) := by
+      gcongr
+      exact_mod_cast card_scaleWindow_le M b j
+    have h2 : (8 * (n_max : ℝ)) * δ ≤ δ * (2 ^ M : ℝ) := by
+      rw [mul_comm δ]
+      gcongr
+      exact_mod_cast hM
+    have h3 : (n_max : ℝ) * (2 ^ (j + 1) : ℝ) = (8 * (n_max : ℝ)) * δ := by
+      rw [pow_succ, h2j_eq]
+      ring
+    linarith
   have hpt_le (i : ι) :
       δ ^ 4 * (if scaleOverload M h S u j i then (1 : ℝ) else 0) ≤
         ∑ b : Fin (2 ^ M),
@@ -510,40 +492,35 @@ theorem expect_scaleOverload_le {ι X : Type*} [Fintype ι]
     · simp only [hov, ↓reduceIte, mul_one]
       have hdiff : δ ≤ ∑ x ∈ S, bucketCentered (scaleWindow M (h i u) j) (h i x) := by
         rw [sum_bucketCentered_eq, le_sub_iff_add_le]
-        refine le_trans ?_ (mod_cast hov : (2 ^ (j - 1) : ℝ) ≤ _)
         have hmean := hmean_le (h i u)
+        have hov' : (2 ^ (j - 1) : ℝ) ≤
+            #(S.filter fun x => h i x ∈ scaleWindow M (h i u) j) := by
+          dsimp only [scaleOverload] at hov
+          exact_mod_cast hov
         dsimp only [δ] at hmean ⊢
         linarith
-      exact pow_le_pow_left₀ hδ_pos.le hdiff 4
+      gcongr
     · simp only [hov, ↓reduceIte, mul_zero]
       positivity
   have hexp_b (b : Fin (2 ^ M)) :
       𝔼 i, (if h i u = b then (1 : ℝ) else 0) *
           (∑ x ∈ S, bucketCentered (scaleWindow M b j) (h i x)) ^ 4 ≤
         (𝔼 y : Fin (2 ^ M), if y = b then (1 : ℝ) else 0) * (18 * δ ^ 2) := by
-    refine (expect_indicator_mul_sum_pow_four_le hh S hu b (scaleWindow M b j)).trans
-      (mul_le_mul_of_nonneg_left ?_ (expect_nonneg fun y _ => by split_ifs <;> positivity))
-    set μ := (#S : ℝ) * ((#(scaleWindow M b j) : ℝ) / (Fintype.card (Fin (2 ^ M)) : ℝ))
-    have hμ0 : 0 ≤ μ := by positivity
+    refine (expect_indicator_mul_sum_pow_four_le hh S hu b (scaleWindow M b j)).trans ?_
+    have hb_nn : 0 ≤ (𝔼 y : Fin (2 ^ M), if y = b then (1 : ℝ) else 0) :=
+      expect_nonneg fun _ _ => by split_ifs <;> positivity
+    gcongr
+    have hμ0 : 0 ≤ (#S : ℝ) * ((#(scaleWindow M b j) : ℝ) / (Fintype.card (Fin (2 ^ M)) : ℝ)) := by
+      positivity
     nlinarith [hmean_le b, hδ_ge_half]
   have hmarkov :
       δ ^ 4 * (𝔼 i, if scaleOverload M h S u j i then (1 : ℝ) else 0) ≤ 18 * δ ^ 2 := by
-    calc δ ^ 4 * (𝔼 i, if scaleOverload M h S u j i then (1 : ℝ) else 0)
-        = 𝔼 i, δ ^ 4 * (if scaleOverload M h S u j i then (1 : ℝ) else 0) := mul_expect ..
-      _ ≤ 𝔼 i, ∑ b : Fin (2 ^ M),
-            (if h i u = b then (1 : ℝ) else 0) *
-              (∑ x ∈ S, bucketCentered (scaleWindow M b j) (h i x)) ^ 4 :=
-          expect_le_expect fun i _ => hpt_le i
-      _ = ∑ b : Fin (2 ^ M),
-            𝔼 i, (if h i u = b then (1 : ℝ) else 0) *
-              (∑ x ∈ S, bucketCentered (scaleWindow M b j) (h i x)) ^ 4 :=
-          expect_sum_comm _ _ _
-      _ ≤ ∑ b : Fin (2 ^ M),
-            (𝔼 y : Fin (2 ^ M), if y = b then (1 : ℝ) else 0) * (18 * δ ^ 2) :=
-          sum_le_sum fun b _ => hexp_b b
-      _ = 18 * δ ^ 2 := by
-          rw [← sum_mul, ← expect_sum_comm]
-          simp only [Fintype.sum_ite_eq, Fintype.expect_const, one_mul]
+    rw [mul_expect]
+    refine (expect_le_expect fun i _ => hpt_le i).trans ?_
+    rw [expect_sum_comm]
+    refine (sum_le_sum fun b _ => hexp_b b).trans_eq ?_
+    rw [← sum_mul, ← expect_sum_comm]
+    simp only [Fintype.sum_ite_eq, Fintype.expect_const, one_mul]
   refine ((le_div_iff₀' (pow_pos hδ_pos 4)).mpr hmarkov).trans_eq ?_
   rw [h2j_eq]
   field_simp [hδ_pos.ne']
@@ -639,7 +616,8 @@ theorem expect_probe_le_of_cluster_witness {ι X : Type*} [Fintype ι]
     _ ≤ ∑ j ∈ Finset.Icc 1 M, (2 ^ j : ℝ) * (288 / (2 ^ j : ℝ) ^ 2) := by
         refine sum_le_sum fun j _ => ?_
         rw [← mul_expect]
-        exact mul_le_mul_of_nonneg_left (expect_scaleOverload_le hh S hu hS hM) (by positivity)
+        gcongr
+        exact expect_scaleOverload_le hh S hu hS hM
     _ = 288 - 288 / (2 ^ M : ℝ) := sum_Icc_two_pow_mul_div_sq_eq M
     _ ≤ 288 := sub_le_self _ (by positivity)
 

@@ -10,12 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
-import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 
 /-!
 # In-Place `bufCheckSlotRtProg` and `bufCheckSlotGenProg` Subroutines
@@ -75,10 +71,8 @@ private theorem realizesBounded_bufCheckSlotLeafRt :
       (fun w d _ => d.1.1.Valid w ∧ d.1.2 < d.1.1.qEp ∧ d.2 < d.1.1.maxNodes)
       (fun _ _ => 0) := by
   unfold bufCheckSlotLeafRtProg
-  have hrp := realizesBounded_readPackedGen
-  have hrip := realizesBounded_bufReadItemPairRt
   have hcs : ∀ x s', (Memory.spec 0).clientState s' (readPackedGenProg x) = s' := fun _ _ => rfl
-  realize
+  realize [realizesBounded_readPackedGen, realizesBounded_bufReadItemPairRt]
   all_goals
     rcases d with ⟨⟨rt, id⟩, leaf⟩
     obtain ⟨hv, hid, hleaf⟩ := h
@@ -93,20 +87,19 @@ private theorem realizesBounded_bufCheckSlotLeafRt :
 private theorem rwConfined_bufCheckSlotLeafRt {w id leaf : ℕ} {rt : BufRt} {s : Memory.State}
     (hv : rt.Valid w) (hid : id < rt.qEp) (hleaf : leaf < rt.maxNodes) :
     Memory.RWConfined (rt.metaSet ∪ rt.itemsSet) ∅ s (bufCheckSlotLeafRtProg ((rt, id), leaf)) := by
-  have hw := hv.hw_pos
-  have hmR : rt.metaSet ⊆ rt.metaSet ∪ rt.itemsSet := Set.subset_union_left
-  have hiR : rt.itemsSet ⊆ rt.metaSet ∪ rt.itemsSet := Set.subset_union_right
   unfold bufCheckSlotLeafRtProg
   simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind]
   refine Memory.RWConfined.bind_same
-    (rwConfined_readPackedGen hw (show 4 * leaf + 2 < 6 * rt.maxNodes by omega) hmR) ?_
+    (rwConfined_readPackedGen hv.hw_pos (show 4 * leaf + 2 < 6 * rt.maxNodes by omega)
+      Set.subset_union_left) ?_
   rw [clientState_readPackedGen]
   refine Memory.RWConfined.ite (fun _ => ?_) (fun _ => Memory.RWConfined.pure _)
   refine Memory.RWConfined.bind_same
-    (rwConfined_readPackedGen hw (show 4 * leaf + 3 < 6 * rt.maxNodes by omega) hmR) ?_
+    (rwConfined_readPackedGen hv.hw_pos (show 4 * leaf + 3 < 6 * rt.maxNodes by omega)
+      Set.subset_union_left) ?_
   rw [clientState_readPackedGen]
   refine Memory.RWConfined.ite (fun _ => Memory.RWConfined.pure _) (fun _ => ?_)
-  exact (rwConfined_bufReadItemPairRt hv hid).mono hiR Set.Subset.rfl
+  exact (rwConfined_bufReadItemPairRt hv hid).mono Set.subset_union_right Set.Subset.rfl
 
 /-- In-bounds helper for `bufCheckSlot` (`d = (rt, id)` with `id < qEp`). -/
 @[irreducible] private def bufCheckSlotInBoundsRtProg
@@ -128,12 +121,10 @@ private theorem realizesBounded_bufCheckSlotInBoundsRt :
       (fun w d s => d.1.Valid w ∧ d.2 < d.1.qEp ∧ s.mem (d.1.base + d.1.hdrNA) ≤ d.1.maxNodes)
       (fun _ _ => 0) := by
   unfold bufCheckSlotInBoundsRtProg
-  have hrp := realizesBounded_readPackedGen
-  have hsl := realizesBounded_bufCheckSlotLeafRt
   have hcs_p : ∀ x s', (Memory.spec 0).clientState s' (readPackedGenProg x) = s' := fun _ _ => rfl
   have hcs_r : ∀ a s', (Memory.spec 0).clientState s' (Memory.read a) = s' := fun _ _ => rfl
   have hcr_r : ∀ a s', (Memory.spec 0).clientResult s' (Memory.read a) = s'.mem a := fun _ _ => rfl
-  realize
+  realize [realizesBounded_readPackedGen, realizesBounded_bufCheckSlotLeafRt]
   all_goals
     rcases d with ⟨rt, id⟩
     obtain ⟨hv, hid, hna_le⟩ := h
@@ -143,26 +134,23 @@ private theorem realizesBounded_bufCheckSlotInBoundsRt :
     | exact (rt_items_slot_safe hv (by omega)).2
     | exact hv
     | exact hid
-    | exact by omega
+    | omega
 
 private theorem rwConfined_bufCheckSlotInBoundsRt {w id : ℕ} {rt : BufRt} {s : Memory.State}
     (hv : rt.Valid w) (hid : id < rt.qEp) (hna_le : s.mem (rt.base + rt.hdrNA) ≤ rt.maxNodes) :
     Memory.RWConfined (rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet) ∅ s
       (bufCheckSlotInBoundsRtProg (rt, id)) := by
-  have hw := hv.hw_pos
-  have haNA : rt.base + rt.hdrNA ∈ rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet :=
-    Or.inl (Or.inl (Or.inl rfl))
-  have hiR : rt.itemsSet ⊆ rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet := Set.subset_union_right
-  have hmiR : rt.metaSet ∪ rt.itemsSet ⊆ rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet := fun _ ha =>
-    ha.elim (fun h => Or.inl (Or.inr h)) Or.inr
   unfold bufCheckSlotInBoundsRtProg
   simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind]
   refine Memory.RWConfined.bind_same
-    (rwConfined_readPackedGen hw (show id < 6 * rt.qEp + 6 by omega) hiR) ?_
+    (rwConfined_readPackedGen hv.hw_pos (show id < 6 * rt.qEp + 6 by omega) Set.subset_union_right)
+    ?_
   rw [clientState_readPackedGen]
-  refine Memory.RWConfined.read_bind haNA (Memory.RWConfined.ite (fun hlt => ?_)
-    (fun _ => Memory.RWConfined.pure _))
-  exact (rwConfined_bufCheckSlotLeafRt hv hid (hlt.trans_le hna_le)).mono hmiR Set.Subset.rfl
+  refine Memory.RWConfined.read_bind (Or.inl (Or.inl (Or.inl rfl)))
+    (Memory.RWConfined.ite (fun hlt => ?_) (fun _ => Memory.RWConfined.pure _))
+  exact (rwConfined_bufCheckSlotLeafRt hv hid (hlt.trans_le hna_le)).mono
+    (fun _ (ha : _ ∈ rt.metaSet ∪ rt.itemsSet) => ha.elim (fun h => Or.inl (Or.inr h)) Or.inr)
+    Set.Subset.rfl
 
 /-- In-place `bufCheckSlot` (`d = (rt, id)`), returning `(0, (0, 0))` on `none` and `(1, (b, loc))`
 on `some (b, loc)`. -/
@@ -182,10 +170,9 @@ theorem realizesBounded_bufCheckSlotRt :
       BufRtCheckSlotPre
       (fun _ _ => 0) := by
   unfold bufCheckSlotRtProg
-  have hsib := realizesBounded_bufCheckSlotInBoundsRt
   have hcs_r : ∀ a s', (Memory.spec 0).clientState s' (Memory.read a) = s' := fun _ _ => rfl
   have hcr_r : ∀ a s', (Memory.spec 0).clientResult s' (Memory.read a) = s'.mem a := fun _ _ => rfl
-  realize
+  realize [realizesBounded_bufCheckSlotInBoundsRt]
   all_goals
     rcases d with ⟨rt, id⟩
     obtain ⟨hv, hna_le, hia_le⟩ := h
@@ -194,7 +181,7 @@ theorem realizesBounded_bufCheckSlotRt :
     | exact hv.fits_hdrIA
     | exact hv
     | exact hna_le
-    | exact by omega
+    | omega
 
 theorem bufCheckSlotRtProg_spec {w id : ℕ} {rt : BufRt} {tr : BufTrie} {s : Memory.State}
     (hv : rt.Valid w) (hrep : rt.MemRep tr s.mem)
@@ -267,8 +254,8 @@ theorem bufCheckSlotRtProg_framedTriple {w id : ℕ} {rt : BufRt}
       t = s ∧ r = (match bufCheckSlot tr id with
         | none => (0, (0, 0)) | some (b, loc) => (1, (b, loc))) := by
   obtain ⟨hst, hres, hmc, _, hrw⟩ := bufCheckSlotRtProg_spec hv hrep hzero (id := id)
-  exact framedTriple_iff_realization.mpr
-    ⟨rwConfined_readOnly_validHistory hrw fun a ha => lt_of_lt_of_le (hv.owned_lt_end a
+  rw [framedTriple_iff_realization]
+  exact ⟨rwConfined_readOnly_validHistory hrw fun a ha => lt_of_lt_of_le (hv.owned_lt_end a
       (ha.elim (fun h => Or.inl (h.elim (fun h => Or.inl (Or.inl h)) Or.inr)) Or.inr)) hfr,
      hmc, hrw.modifies, hst, hres⟩
 
@@ -288,7 +275,7 @@ private theorem realizesBounded_bufCheckSlotGen :
   unfold bufCheckSlotGenProg
   exact realizesBounded_bufBindMkRt_of realizesBounded_bufCheckSlotRt
     fun _ _ _ _ _ _ ⟨c, U, V, _, n_max, tr, _, henv, hcp, hep, hrep, _⟩ => by
-      have hw_eq := henv.2.2.1; subst hw_eq
+      obtain rfl := henv.2.2.1
       have hrep' := mkBufRt_memRep_iff.mp hrep
       exact ⟨c, U, V, n_max, henv, hcp, mkBufRt_valid henv hep,
         hrep'.2.2.1.symm ▸ hrep'.1, hrep'.2.2.2.1.symm ▸ hrep'.2.1⟩

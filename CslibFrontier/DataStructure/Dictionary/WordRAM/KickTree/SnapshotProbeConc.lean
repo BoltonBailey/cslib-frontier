@@ -10,13 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCode
 import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.NRProbeBound
-import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SeedConc
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Probability.KWiseIndependent.Concentration
-import CslibFrontier.Probability.KWiseIndependent.FallingMoment
-import CslibFrontier.Probability.KWiseIndependent.Restriction
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -135,12 +133,9 @@ private theorem map_uniform_projProbeJ {c U n_max : ℕ} (j : Fin 23) :
     (PMF.uniformOfFintype (ProbeTops c U n_max × ProbeBots c n_max)).map
         (fun p => (⟨(p.1 j).1, (p.1 j).2, p.2 j⟩ : SingleKickSeed c U n_max)) =
       PMF.uniformOfFintype (SingleKickSeed c U n_max) := by
-  have hcomp :
-      (fun p : ProbeTops c U n_max × ProbeBots c n_max =>
-        (⟨(p.1 j).1, (p.1 j).2, p.2 j⟩ : SingleKickSeed c U n_max)) =
-      (fun τ : Fin 23 → SingleKickSeed c U n_max => τ j) ∘ (probeEquiv23 c U n_max).symm := rfl
-  rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv (probeEquiv23 c U n_max).symm]
-  exact Cslib.Probability.PMF.uniformOfFintype_pi_map_eval j
+  rw [← Cslib.Probability.PMF.uniformOfFintype_pi_map_eval
+    (π := fun _ : Fin 23 => SingleKickSeed c U n_max) j]
+  relabel_uniform (probeEquiv23 c U n_max).symm
 
 private theorem toOuterMeasure_not_goodGlob_le {c U n_max : ℕ}
     (hth : kickThreshold c ≤ n_max) (W_glob : Fin 23 → Finset (Fin (2 ^ SuccinctWhp.w0Whp U)))
@@ -164,29 +159,21 @@ private theorem toOuterMeasure_not_goodGlob_le {c U n_max : ℕ}
           ¬ BitPackedDoubleTabulation.GoodTop (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
             (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
             (kIndepKick n_max) (W_glob j) (p.1 j).1 (p.1 j).2} := fun p hp => by
-    change ¬ ∀ j : Fin 23, _ at hp
-    push Not at hp
-    obtain ⟨j, hj⟩ := hp
+    obtain ⟨j, hj⟩ := not_forall.mp hp
     exact Set.mem_iUnion₂.mpr ⟨j, Finset.mem_univ j, hj⟩
   refine (MeasureTheory.OuterMeasure.mono _ hsub).trans
     ((MeasureTheory.measure_biUnion_finset_le
       (μ := (PMF.uniformOfFintype (ProbeTops c U n_max × ProbeBots c n_max)).toOuterMeasure)
       Finset.univ _).trans ?_)
-  have hj_meas (j : Fin 23) :
-      (PMF.uniformOfFintype (ProbeTops c U n_max × ProbeBots c n_max)).toOuterMeasure
-        {p | ¬ BitPackedDoubleTabulation.GoodTop (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
-            (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-            (kIndepKick n_max) (W_glob j) (p.1 j).1 (p.1 j).2} ≤
-      1 / (256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4)) := by
-    have hm := toOuterMeasure_not_goodTop_single_le hth (W_glob j) (hWglob_card j)
+  refine (Finset.sum_le_sum
+    (g := fun _ => (1 : ℝ≥0∞) / (256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4)))
+    fun j _ => ?_).trans_eq ?_
+  · have hm := toOuterMeasure_not_goodTop_single_le hth (W_glob j) (hWglob_card j)
     rw [← map_uniform_projProbeJ (c := c) (U := U) (n_max := n_max) j,
       PMF.toOuterMeasure_map_apply] at hm
-    exact hm.trans_eq <| by
-      push_cast
-      rfl
-  refine (Finset.sum_le_sum fun j _ => hj_meas j).trans_eq ?_
-  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one_div]
-  norm_num
+    simpa [Nat.cast_mul, Nat.cast_pow] using hm
+  · rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one_div]
+    norm_num
 
 /-! ### Section 2: Shared salted bottom-table evaluation on `ProbeWGlob` -/
 
@@ -487,10 +474,8 @@ private theorem botInPre_of_mem {c U n_max : ℕ}
     (x0 : wg.W_glob 0) {u : Fin U} (hu : u ∈ U_fc fc) :
     botInPre wg fc x0 u =
       ⟨⟨inPre01Seed wg.hs5 s0 s1 u, inPre01Seed_lt wg.hth wg.hkey01 s0 s1 u⟩,
-        wg.hmem_w0 fc u hu⟩ := by
-  dsimp only [botInPre]
-  split_ifs
-  rfl
+        wg.hmem_w0 fc u hu⟩ :=
+  dite_eq_left hu
 
 private theorem botCapArg_of_mem {c U n_max : ℕ}
     {s0 s1 : SingleKickSeed c U n_max}
@@ -498,10 +483,8 @@ private theorem botCapArg_of_mem {c U n_max : ℕ}
     (wg : ProbeWGlob c U n_max s0 s1 U_fc)
     (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
     (x22 : wg.W_glob j22Fin) {u : Fin U} (hu : u ∈ U_fc fc) :
-    botCapArg wg fc x22 u = ⟨toW0 u, wg.hmem_w22 fc u hu⟩ := by
-  dsimp only [botCapArg]
-  split_ifs
-  rfl
+    botCapArg wg fc x22 u = ⟨toW0 u, wg.hmem_w22 fc u hu⟩ :=
+  dite_eq_left hu
 
 private theorem cubbyHashFromEval_congr {c U k n_max : ℕ}
     {s0 s1 : SingleKickSeed c U n_max}
@@ -583,16 +566,11 @@ private theorem cubbyKickHash_overSeeds01_eq_botCubbyHash {c U k n_max : ℕ}
   · refine congr_arg₂ (fun b x => nrComposedEquiv (6 * ell) 7 b x) (funext fun r => ?_) ?_
     · dsimp only [nrBlocksSalted, saltedBotEval, maskLowBits, bot23Equiv, θ_cur]
       rw [NRBlockFuncs.mk.injEq]
-      refine ⟨funext fun lo => Fin.ext ?_, funext fun hi => Fin.ext ?_,
-        funext fun lo => Fin.ext ?_⟩
-      · dsimp only
-        rw [overSeeds01_nrIdx s0 s1 τ r 0]
-        rfl
-      · dsimp only
-        rw [overSeeds01_nrIdx s0 s1 τ r 1]
-        rfl
-      · dsimp only
-        rw [overSeeds01_nrIdx s0 s1 τ r 2]
+      refine ⟨funext fun _ => Fin.ext ?_, funext fun _ => Fin.ext ?_,
+        funext fun _ => Fin.ext ?_⟩
+      all_goals
+        dsimp only
+        rw [overSeeds01_nrIdx s0 s1 τ r]
         rfl
     · apply Fin.ext
       dsimp only [maskLowBits, saltedBotEval, uSlotOf, θ_cur, bot23Equiv]
@@ -762,16 +740,11 @@ private theorem mConc_le_slabScale_sq_real {c n_max : ℕ} (hth : kickThreshold 
 private theorem nat_mul_slabScale_pow9_le_nMax_mul {c n_max M_n k : ℕ}
     (hth : kickThreshold c ≤ n_max) (hM_n_pos : 0 < M_n) (hk : k ≤ slabScale n_max) :
     (k : ℝ) * (slabScale n_max : ℝ) ^ 9 ≤ (n_max : ℝ) * (M_n : ℝ) := by
-  have hL12_le_n : (slabScale n_max) ^ 12 ≤ n_max := slabScale_pow12_le_nMax hth
-  have h3 : k ≤ (slabScale n_max) ^ 3 := by
-    calc k ≤ slabScale n_max := hk
-      _ ≤ slabScale n_max * (slabScale n_max) ^ 2 :=
-          Nat.le_mul_of_pos_right _ (Nat.pow_pos (slabScale_pos n_max))
-      _ = (slabScale n_max) ^ 3 := by ring
+  have h3 : k ≤ (slabScale n_max) ^ 3 := hk.trans (Nat.le_self_pow (by decide) _)
   have hr : (k : ℝ) * (slabScale n_max : ℝ) ^ 9 ≤ (n_max : ℝ) := by
-    exact_mod_cast ((Nat.mul_le_mul_right _ h3).trans_eq (by ring)).trans hL12_le_n
-  have hMn_1 : (1 : ℝ) ≤ (M_n : ℝ) := by exact_mod_cast hM_n_pos
-  exact hr.trans (le_mul_of_one_le_right (Nat.cast_nonneg _) hMn_1)
+    exact_mod_cast ((Nat.mul_le_mul_right _ h3).trans_eq (by ring)).trans
+      (slabScale_pow12_le_nMax hth)
+  exact hr.trans (le_mul_of_one_le_right (Nat.cast_nonneg _) (by exact_mod_cast hM_n_pos))
 
 private theorem conc_algebra_mean {c n_max M_n : ℕ} (hth : kickThreshold c ≤ n_max)
     (hM_n_pos : 0 < M_n) :
@@ -784,14 +757,12 @@ private theorem conc_algebra_mean {c n_max M_n : ℕ} (hth : kickThreshold c ≤
   have h2 := nat_mul_slabScale_pow9_le_nMax_mul hth hM_n_pos (k := 14) (by omega)
   change 2 * (mConc c n_max : ℝ) ≤ 3 * (1148 * (n_max : ℝ) * (M_n : ℝ) / M_cap)
   rw [← mul_div_assoc, le_div_iff₀ hM_cap_pos]
-  calc 2 * (mConc c n_max : ℝ) * M_cap
-      ≤ 2 * (slabScale n_max : ℝ) ^ 2 * (7 * (slabScale n_max : ℝ) ^ 7) :=
-        mul_le_mul (mul_le_mul_of_nonneg_left (mConc_le_slabScale_sq_real hth) (by norm_num))
-          (cubbyCap_le_seven_pow7 n_max) hM_cap_pos.le (by positivity)
-    _ = (14 : ℕ) * (slabScale n_max : ℝ) ^ 9 := by norm_num; ring
-    _ ≤ (n_max : ℝ) * (M_n : ℝ) := h2
-    _ ≤ 3 * (1148 * (n_max : ℝ) * (M_n : ℝ)) := by
-        linarith [show (0 : ℝ) ≤ (n_max : ℝ) * (M_n : ℝ) by positivity]
+  have hmul : 2 * (mConc c n_max : ℝ) * M_cap ≤ (14 : ℕ) * (slabScale n_max : ℝ) ^ 9 :=
+    (mul_le_mul (mul_le_mul_of_nonneg_left (mConc_le_slabScale_sq_real hth) zero_le_two)
+      (cubbyCap_le_seven_pow7 n_max) (by positivity) (by positivity)).trans_eq <| by
+        push_cast
+        ring
+  linarith [show (0 : ℝ) ≤ (n_max : ℝ) * (M_n : ℝ) by positivity]
 
 private theorem conc_algebra_ratio {c n_max M_n : ℕ} (hth : kickThreshold c ≤ n_max)
     (hM_n_pos : 0 < M_n) :
@@ -800,38 +771,31 @@ private theorem conc_algebra_ratio {c n_max M_n : ℕ} (hth : kickThreshold c �
       (152 * (n_max : ℝ) * (M_n : ℝ) /
         ((cubbySize n_max : ℝ) * ((1 + cubbyExp n_max : ℕ) : ℝ))) ^ 2 ≤ (1 : ℝ) / 2 := by
   let M_cap : ℝ := (cubbySize n_max : ℝ) * ((1 + cubbyExp n_max : ℕ) : ℝ)
-  have hn64 : 64 ≤ n_max := sixtyFour_le_nMax_of_th hth
   have hM_cap_pos : 0 < M_cap := mCap_pos n_max
-  have ha_pos : 0 < 152 * (n_max : ℝ) * (M_n : ℝ) / M_cap :=
-    div_pos (by positivity) hM_cap_pos
+  have hn_pos : 0 < n_max := (Nat.two_pow_pos _).trans_le hth
   have hL_ge := le_slabScale_of_kickThreshold hth
-  have hprod1 : (mConc c n_max : ℝ) * M_cap ≤ 7 * (slabScale n_max : ℝ) ^ 9 := by
-    calc (mConc c n_max : ℝ) * M_cap
-        ≤ (slabScale n_max : ℝ) ^ 2 * (7 * (slabScale n_max : ℝ) ^ 7) :=
-          mul_le_mul (mConc_le_slabScale_sq_real hth) (cubbyCap_le_seven_pow7 n_max)
-            hM_cap_pos.le (by positivity)
-      _ = 7 * (slabScale n_max : ℝ) ^ 9 := by ring
+  have hprod1 : (mConc c n_max : ℝ) * M_cap ≤ 7 * (slabScale n_max : ℝ) ^ 9 :=
+    (mul_le_mul (mConc_le_slabScale_sq_real hth) (cubbyCap_le_seven_pow7 n_max)
+      (by positivity) (by positivity)).trans_eq (by ring)
   have h2 : 24108 * (slabScale n_max : ℝ) ^ 9 ≤ 11552 * ((n_max : ℝ) * (M_n : ℝ)) := by
     have hr := nat_mul_slabScale_pow9_le_nMax_mul hth hM_n_pos (k := 24108) (by omega)
     norm_num at hr
     linarith [show (0 : ℝ) ≤ (n_max : ℝ) * (M_n : ℝ) by positivity]
   change 3 * (mConc c n_max : ℝ) * (1148 * (n_max : ℝ) * (M_n : ℝ) / M_cap) /
       (152 * (n_max : ℝ) * (M_n : ℝ) / M_cap) ^ 2 ≤ (1 : ℝ) / 2
-  rw [div_le_iff₀ (pow_pos ha_pos 2),
+  rw [div_le_iff₀ (by positivity),
     show 3 * (mConc c n_max : ℝ) * (1148 * (n_max : ℝ) * (M_n : ℝ) / M_cap) =
-      (3 * (mConc c n_max : ℝ) * M_cap * (1148 * (n_max : ℝ) * (M_n : ℝ))) / M_cap ^ 2 by
-      field_simp [hM_cap_pos.ne'],
+      (3444 * ((mConc c n_max : ℝ) * M_cap) * ((n_max : ℝ) * (M_n : ℝ))) / M_cap ^ 2 by
+      field_simp [hM_cap_pos.ne']
+      ring,
     show (1 : ℝ) / 2 * (152 * (n_max : ℝ) * (M_n : ℝ) / M_cap) ^ 2 =
-      (11552 * ((n_max : ℝ) * (M_n : ℝ)) ^ 2) / M_cap ^ 2 by rw [div_pow]; ring]
-  refine div_le_div_of_nonneg_right ?_ (pow_pos hM_cap_pos 2).le
-  calc 3 * (mConc c n_max : ℝ) * M_cap * (1148 * (n_max : ℝ) * (M_n : ℝ))
-      = 3444 * ((mConc c n_max : ℝ) * M_cap) * ((n_max : ℝ) * (M_n : ℝ)) := by ring
-    _ ≤ 3444 * (7 * (slabScale n_max : ℝ) ^ 9) * ((n_max : ℝ) * (M_n : ℝ)) :=
-        mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hprod1 (by norm_num)) (by positivity)
-    _ = (24108 * (slabScale n_max : ℝ) ^ 9) * ((n_max : ℝ) * (M_n : ℝ)) := by ring
-    _ ≤ (11552 * ((n_max : ℝ) * (M_n : ℝ))) * ((n_max : ℝ) * (M_n : ℝ)) :=
-        mul_le_mul_of_nonneg_right h2 (by positivity)
-    _ = 11552 * ((n_max : ℝ) * (M_n : ℝ)) ^ 2 := by ring
+      (11552 * ((n_max : ℝ) * (M_n : ℝ)) * ((n_max : ℝ) * (M_n : ℝ))) / M_cap ^ 2 by
+      rw [div_pow]
+      ring]
+  refine div_le_div_of_nonneg_right ?_ (by positivity)
+  have hstep : 3444 * ((mConc c n_max : ℝ) * M_cap) ≤ 11552 * ((n_max : ℝ) * (M_n : ℝ)) := by
+    linarith
+  gcongr
 
 private noncomputable def wgW0Sigma {c U n_max : ℕ} {s0 s1 : SingleKickSeed c U n_max}
     {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
@@ -886,27 +850,25 @@ private theorem card_probeDomainFc_le {c U n_max : ℕ} (hth : kickThreshold c �
     #(probeDomainFc wg fc) ≤ 3 * (slabScale n_max) ^ 12 := by
   classical
   set L := slabScale n_max
-  have hK_eq : cubbySize n_max = L ^ 6 := cubbySize_eq_slabScale_pow n_max
   have hL3 : 2 ^ (3 * Dynamic.logLogFactor n_max) = L ^ 3 := by
     dsimp only [L, slabScale]
     rw [← Nat.pow_mul, Nat.mul_comm _ 3]
   have hL_ge := le_slabScale_of_kickThreshold hth
   have hU_L12 : #(U_fc fc) ≤ L ^ 12 :=
-    (hU_card fc).trans_eq (by rw [hK_eq]; ring)
-  have hc1 : #((U_fc fc).attach.image (wgW0Sigma wg fc)) ≤ L ^ 12 :=
-    Finset.card_image_le.trans (by rw [Finset.card_attach]; exact hU_L12)
-  have hc3 : #((U_fc fc).attach.image (wgW22Sigma wg fc)) ≤ L ^ 12 :=
-    Finset.card_image_le.trans (by rw [Finset.card_attach]; exact hU_L12)
+    (hU_card fc).trans_eq <| by
+      rw [cubbySize_eq_slabScale_pow]
+      ring
+  have hcU {f : U_fc fc → Σ j : Fin 23, wg.W_glob j} : #((U_fc fc).attach.image f) ≤ L ^ 12 :=
+    Finset.card_image_le.trans ((Finset.card_attach (s := U_fc fc)).le.trans hU_L12)
   have hc2 : #(((Finset.univ : Finset (Fin 21 × Fin (2 ^ (3 * Dynamic.logLogFactor n_max))))).image
-      (wgNrSigma wg fc)) ≤ L ^ 12 := by
-    refine Finset.card_image_le.trans ?_
-    rw [Finset.card_univ, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin, hL3]
-    have h9 : L ^ 3 ≤ L ^ 11 := Nat.pow_le_pow_right (by omega) (by decide)
-    calc 21 * L ^ 3 ≤ L * L ^ 11 := Nat.mul_le_mul (by omega) h9
-      _ = L ^ 12 := by ring
+      (wgNrSigma wg fc)) ≤ L ^ 12 :=
+    Finset.card_image_le.trans <| by
+      rw [Finset.card_univ, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin, hL3]
+      exact (Nat.mul_le_mul (by omega : 21 ≤ L)
+        (Nat.pow_le_pow_right (by omega) (by decide : 3 ≤ 11))).trans_eq (by ring)
   unfold probeDomainFc
   exact ((Finset.card_union_le _ _).trans
-    (Nat.add_le_add ((Finset.card_union_le _ _).trans (Nat.add_le_add hc1 hc2)) hc3)).trans_eq
+    (Nat.add_le_add ((Finset.card_union_le _ _).trans (Nat.add_le_add hcU hc2)) hcU)).trans_eq
     (by ring)
 
 private theorem mem_probeDomainFc_w0 {c U n_max : ℕ} {s0 s1 : SingleKickSeed c U n_max}
@@ -916,20 +878,12 @@ private theorem mem_probeDomainFc_w0 {c U n_max : ℕ} {s0 s1 : SingleKickSeed c
     {p : Σ j : Fin 23, wg.W_glob j} (hp : p ∈ probeDomainFc wg fc) (hp0 : p.1.val = 0) :
     ∃ u : U_fc fc, wgW0Sigma wg fc u = p := by
   classical
-  unfold probeDomainFc at hp
-  simp only [Finset.mem_union, Finset.mem_image] at hp
-  rcases hp with (h1 | h2) | h3
-  · obtain ⟨u, _, hu⟩ := h1
-    exact ⟨u, hu⟩
-  · obtain ⟨q, _, hq⟩ := h2
-    have hneq : (wgNrSigma wg fc q).1.val ≠ 0 := by
-      change 1 + q.1.val ≠ 0
-      omega
-    exact absurd ((congrArg (fun x : Σ j : Fin 23, wg.W_glob j => x.1.val) hq).trans hp0) hneq
-  · obtain ⟨_, _, h22⟩ := h3
-    have hv := (congrArg (fun x : Σ j : Fin 23, wg.W_glob j => x.1.val) h22).trans hp0
-    dsimp only [wgW22Sigma, j22Fin] at hv
-    exact absurd hv (by omega)
+  simp only [probeDomainFc, Finset.mem_union, Finset.mem_image] at hp
+  rcases hp with (⟨u, _, rfl⟩ | ⟨q, _, rfl⟩) | ⟨_, _, rfl⟩
+  · exact ⟨u, rfl⟩
+  all_goals
+    dsimp only [wgNrSigma, wgW22Sigma] at hp0
+    omega
 
 private theorem mem_probeDomainFc_nr {c U n_max : ℕ} {s0 s1 : SingleKickSeed c U n_max}
     {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
@@ -939,19 +893,12 @@ private theorem mem_probeDomainFc_nr {c U n_max : ℕ} {s0 s1 : SingleKickSeed c
     (hp0 : p.1.val ≠ 0) (hp22 : p.1.val < 22) :
     ∃ q : Fin 21 × Fin (2 ^ (3 * Dynamic.logLogFactor n_max)), wgNrSigma wg fc q = p := by
   classical
-  unfold probeDomainFc at hp
-  simp only [Finset.mem_union, Finset.mem_image] at hp
-  rcases hp with (h1 | h2) | h3
-  · obtain ⟨_, _, h0⟩ := h1
-    have hv := congrArg (fun x : Σ j : Fin 23, wg.W_glob j => x.1.val) h0
-    simp only [wgW0Sigma, Fin.val_zero] at hv
-    exact absurd hv.symm hp0
-  · obtain ⟨q, _, hq⟩ := h2
-    exact ⟨q, hq⟩
-  · obtain ⟨_, _, h22⟩ := h3
-    have hv := congrArg (fun x : Σ j : Fin 23, wg.W_glob j => x.1.val) h22
-    dsimp only [wgW22Sigma, j22Fin] at hv
-    exact absurd (hv ▸ hp22) (by omega)
+  simp only [probeDomainFc, Finset.mem_union, Finset.mem_image] at hp
+  rcases hp with (⟨_, _, rfl⟩ | ⟨q, _, rfl⟩) | ⟨_, _, rfl⟩
+  · exact absurd rfl hp0
+  · exact ⟨q, rfl⟩
+  · dsimp only [wgW22Sigma] at hp22
+    omega
 
 private theorem mem_probeDomainFc_w22 {c U n_max : ℕ} {s0 s1 : SingleKickSeed c U n_max}
     {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
@@ -961,22 +908,13 @@ private theorem mem_probeDomainFc_w22 {c U n_max : ℕ} {s0 s1 : SingleKickSeed 
     (hp0 : p.1.val ≠ 0) (hp22 : ¬ p.1.val < 22) :
     ∃ u : U_fc fc, wgW22Sigma wg fc u = p := by
   classical
-  unfold probeDomainFc at hp
-  simp only [Finset.mem_union, Finset.mem_image] at hp
-  rcases hp with (h1 | h2) | h3
-  · obtain ⟨_, _, h0⟩ := h1
-    have hv := congrArg (fun x : Σ j : Fin 23, wg.W_glob j => x.1.val) h0
-    simp only [wgW0Sigma, Fin.val_zero] at hv
-    exact absurd hv.symm hp0
-  · obtain ⟨q, _, hq⟩ := h2
-    have hv := congrArg (fun x : Σ j : Fin 23, wg.W_glob j => x.1.val) hq
-    have hlt22 : (wgNrSigma wg fc q).1.val < 22 := by
-      have := q.1.isLt
-      change 1 + q.1.val < 22
-      omega
-    exact absurd hlt22 (hv ▸ hp22)
-  · obtain ⟨u, _, h22⟩ := h3
-    exact ⟨u, h22⟩
+  simp only [probeDomainFc, Finset.mem_union, Finset.mem_image] at hp
+  rcases hp with (⟨_, _, rfl⟩ | ⟨q, _, rfl⟩) | ⟨u, _, rfl⟩
+  · exact absurd rfl hp0
+  · have := q.1.isLt
+    dsimp only [wgNrSigma] at hp22
+    omega
+  · exact ⟨u, rfl⟩
 
 private theorem pairwise_disjoint_probeDomainFc {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     {s0 s1 : SingleKickSeed c U n_max}
@@ -1079,36 +1017,23 @@ private theorem hashFromRestr_restrict_eq {c U k n_max : ℕ}
   have hagree {j : Fin 23} {z : wg.W_glob j}
       (hp : (⟨j, z⟩ : Σ j : Fin 23, wg.W_glob j) ∈ probeDomainFc wg fc) :
       restrEval wg fc ((probeDomainFc wg fc).restrict (H_pi bots)) j z =
-        saltedBotEval wg.W_glob tops j (bots j) z := by
-    dsimp only [restrEval]
-    split_ifs
-    rfl
-  have hp0 : wgW0Sigma wg fc ⟨u, hu⟩ ∈ probeDomainFc wg fc := by
-    unfold probeDomainFc
-    exact Finset.mem_union_left _ (Finset.mem_union_left _
-      (Finset.mem_image.mpr ⟨⟨u, hu⟩, Finset.mem_attach _ _, rfl⟩))
-  have hpnr (r : Fin 7) (d : Fin 3) (v : ℕ) (hv : v < 2 ^ (3 * Dynamic.logLogFactor n_max)) :
-      (⟨⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩,
-        wgNrArg wg fc ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩
-          (Nat.ne_of_gt (by linarith)) (by linarith [r.isLt, d.isLt]) ⟨v, hv⟩⟩ :
-        Σ j : Fin 23, wg.W_glob j) ∈ probeDomainFc wg fc := by
-    unfold probeDomainFc
-    refine Finset.mem_union_left _ (Finset.mem_union_right _
-      (Finset.mem_image.mpr ⟨(⟨3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩, ⟨v, hv⟩),
-        Finset.mem_univ _, ?_⟩))
-    exact sigma_wg_ext (Fin.ext (Nat.add_assoc 1 (3 * r.val) d.val).symm) rfl
-  have hp22 : wgW22Sigma wg fc ⟨u, hu⟩ ∈ probeDomainFc wg fc := by
-    unfold probeDomainFc
-    exact Finset.mem_union_right _ (Finset.mem_image.mpr ⟨⟨u, hu⟩, Finset.mem_attach _ _, rfl⟩)
+        saltedBotEval wg.W_glob tops j (bots j) z :=
+    dite_eq_left hp
   dsimp only [hashFromRestr]
   simp only [hu, ↓reduceDIte]
   refine (cubbyHashFromEval_congr
     (ev₁ := restrEval wg fc ((probeDomainFc wg fc).restrict (H_pi bots)))
     (ev₂ := fun j z => saltedBotEval wg.W_glob tops j (bots j) z)
-    wg fc _ x0 _ x22 hu (hagree hp0) (fun r d v hv => hagree (hpnr r d v hv))
-    (hagree hp22)).trans ?_
-  exact (cubbyKickHash_overSeeds01_eq_botCubbyHash hth hkey wg fc hcubby_fc tops bots x0 x22
-    hu).symm
+    wg fc _ x0 _ x22 hu
+    (hagree (Finset.mem_union_left _ (Finset.mem_union_left _
+      (Finset.mem_image.mpr ⟨⟨u, hu⟩, Finset.mem_attach _ _, rfl⟩))))
+    (fun r d v hv => hagree (Finset.mem_union_left _ (Finset.mem_union_right _
+      (Finset.mem_image.mpr ⟨(⟨3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩, ⟨v, hv⟩),
+        Finset.mem_univ _,
+        sigma_wg_ext (Fin.ext (Nat.add_assoc 1 (3 * r.val) d.val).symm) rfl⟩))))
+    (hagree (Finset.mem_union_right _
+      (Finset.mem_image.mpr ⟨⟨u, hu⟩, Finset.mem_attach _ _, rfl⟩)))).trans
+    (cubbyKickHash_overSeeds01_eq_botCubbyHash hth hkey wg fc hcubby_fc tops bots x0 x22 hu).symm
 
 private theorem sum_card_le_nMax_of_le_cubbySize {U n_max : ℕ}
     (A : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U))
@@ -1205,7 +1130,7 @@ private theorem snapCubby_score_mean_le {c U k n_max : ℕ}
       1148 * (∑ fc, (#(ctx.A fc) : ℝ)) *
         ((max (Nat.iterLog (k + 1) n_max) 1 : ℕ) : ℝ) by
     simp_rw [mul_assoc, ← Finset.mul_sum, ← Finset.sum_mul]]
-  exact mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hact_r (by norm_num)) (by positivity)
+  gcongr
 
 private theorem snapCubby_dens_abs_le {c U k n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     {s0 s1 : SingleKickSeed c U n_max} (ctx : SnapOpsCtx c U n_max s0 s1)
@@ -1255,14 +1180,13 @@ private theorem snapCubby_dens_abs_le {c U k n_max : ℕ} (hth : kickThreshold c
     (pairwise_disjoint_probeDomainFc hth ctx.wg ctx.hcubby_fc ctx.hU_disj)
     (fun fc ρ => (snapCubbyScore (k := k) ctx fc (hashFromRestr ctx.wg fc ρ) : ℝ) / M_cap)
     hscore_Icc hmean (conc_algebra_mean hth hM_n_pos) (a := 152 * (n_max : ℝ) * (M_n : ℝ) / M_cap)
-    (div_pos (mul_pos (mul_pos (by norm_num) (Nat.cast_pos.mpr (by omega)))
-      (Nat.cast_pos.mpr hM_n_pos)) hM_cap_pos)
+    (by positivity)
   have hpow_m : 2 * ((1 : ℝ) / 2) ^ mConc c n_max ≤
       1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4)) :=
     (two_mul_half_pow_mConc_le hth).trans (inv_256_pow_five_le_four hth)
-  exact hconc.trans ((mul_le_mul_of_nonneg_left
-    (pow_le_pow_left₀ (by positivity) (conc_algebra_ratio hth hM_n_pos) _)
-    (by norm_num)).trans hpow_m)
+  refine hconc.trans (le_trans ?_ hpow_m)
+  refine mul_le_mul_of_nonneg_left
+    (pow_le_pow_left₀ (by positivity) (conc_algebra_ratio hth hM_n_pos) _) (by positivity)
 
 private theorem toOuterMeasure_evSnap_fiber_ofReal {c U k n_max : ℕ}
     (hth : kickThreshold c ≤ n_max)
@@ -1331,9 +1255,7 @@ private theorem toOuterMeasure_evSnap_fiber_le {c U k n_max : ℕ}
       1 / (256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4)) := by
   refine (toOuterMeasure_evSnap_fiber_ofReal hth hkey ctx tops hg).trans_eq ?_
   have hn64 : 64 ≤ n_max := sixtyFour_le_nMax_of_th hth
-  have hden_pos : 0 < 256 * n_max ^ (SuccinctWhp.cEff c + 4) :=
-    Nat.mul_pos (by decide) (pow_pos (by omega) _)
-  simpa using ENNReal.ofReal_div_natCast 1 (256 * n_max ^ (SuccinctWhp.cEff c + 4)) hden_pos
+  simpa using ENNReal.ofReal_div_natCast 1 (256 * n_max ^ (SuccinctWhp.cEff c + 4)) (by positivity)
 
 /-! ### Section 5: Witness construction, `keyBits` dispatch, and cross-cubby bounds -/
 
@@ -1347,18 +1269,16 @@ private theorem wglob_card_nr_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_ma
   have hL3 : 2 ^ (3 * Dynamic.logLogFactor n_max) = L ^ 3 := by
     dsimp only [L, slabScale]
     rw [← Nat.pow_mul, Nat.mul_comm _ 3]
-  have hcf_ub : cubbiesPerFac n_max ≤ 2 * L ^ 6 := by
-    refine (cubbiesPerFac_lt n_max).le.trans ?_
-    rw [Nat.pow_succ, Nat.mul_comm, ← cubbySize, cubbySize_eq_slabScale_pow]
+  have hcf_ub : cubbiesPerFac n_max ≤ 2 * L ^ 6 :=
+    (cubbiesPerFac_lt n_max).le.trans_eq (by
+      rw [Nat.pow_succ, Nat.mul_comm, ← cubbySize, cubbySize_eq_slabScale_pow])
   rw [hL3]
-  have h9_12 : L ^ 9 ≤ L ^ 12 := Nat.pow_le_pow_right (slabScale_pos n_max) (by decide)
+  have hL_pos : 0 < L := slabScale_pos n_max
+  have h9 : SuccinctWhp.numBucketsWhp n_max * L ^ 9 ≤ n_max :=
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hL_pos (by decide : 9 ≤ 12))).trans hFL12
   calc SuccinctWhp.numBucketsWhp n_max * cubbiesPerFac n_max * L ^ 3
-      ≤ SuccinctWhp.numBucketsWhp n_max * (2 * L ^ 6) * L ^ 3 :=
-        Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hcf_ub)
+      ≤ SuccinctWhp.numBucketsWhp n_max * (2 * L ^ 6) * L ^ 3 := by gcongr
     _ = 2 * (SuccinctWhp.numBucketsWhp n_max * L ^ 9) := by ring
-    _ ≤ 2 * (SuccinctWhp.numBucketsWhp n_max * L ^ 12) :=
-        Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left _ h9_12)
-    _ ≤ 2 * n_max := Nat.mul_le_mul_left 2 hFL12
     _ ≤ 8 * n_max := by omega
 
 private noncomputable def mkProbeWGlob {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
@@ -1505,28 +1425,21 @@ private theorem ennreal_24_div_256_le {c n_max : ℕ} (hth : kickThreshold c ≤
       1 / (256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4)) ≤
       1 / (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   have hn64 : 64 ≤ n_max := sixtyFour_le_nMax_of_th hth
-  have hn_pos : 0 < n_max := by omega
-  have hden1 : (256 : ℝ≥0∞) * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4) =
-      ((256 * n_max ^ (SuccinctWhp.cEff c + 4) : ℕ) : ℝ≥0∞) := by
+  rw [← ENNReal.add_div]
+  have hlhs : ((23 : ℝ≥0∞) + 1) / (256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4)) =
+      ((24 : ℕ) : ℝ≥0∞) / ((256 * n_max ^ (SuccinctWhp.cEff c + 4) : ℕ) : ℝ≥0∞) := by
+    push_cast
+    norm_num
+  have hrhs : (1 : ℝ≥0∞) / (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) =
+      ((1 : ℕ) : ℝ≥0∞) / ((16 * n_max ^ (SuccinctWhp.cEff c + 3) : ℕ) : ℝ≥0∞) := by
     push_cast
     rfl
-  have hden2 : (16 : ℝ≥0∞) * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3) =
-      ((16 * n_max ^ (SuccinctWhp.cEff c + 3) : ℕ) : ℝ≥0∞) := by
-    push_cast
-    rfl
-  rw [← ENNReal.add_div, show (23 : ℝ≥0∞) + 1 = ((24 : ℕ) : ℝ≥0∞) by norm_num, hden1, hden2,
-    show (1 : ℝ≥0∞) = ((1 : ℕ) : ℝ≥0∞) by norm_num,
-    ENNReal.natCast_div_le_natCast_div_iff
-      (Nat.mul_ne_zero (by decide) (pow_ne_zero _ hn_pos.ne'))
-      (Nat.mul_ne_zero (by decide) (pow_ne_zero _ hn_pos.ne'))]
-  calc 24 * (16 * n_max ^ (SuccinctWhp.cEff c + 3))
-      = 384 * n_max ^ (SuccinctWhp.cEff c + 3) := by ring
-    _ ≤ (256 * 2) * n_max ^ (SuccinctWhp.cEff c + 3) := Nat.mul_le_mul_right _ (by decide)
-    _ ≤ (256 * n_max) * n_max ^ (SuccinctWhp.cEff c + 3) :=
-        Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 256 (by omega))
-    _ = 1 * (256 * n_max ^ (SuccinctWhp.cEff c + 4)) := by
-        rw [pow_succ']
-        ring
+  rw [hlhs, hrhs, ENNReal.natCast_div_le_natCast_div_iff (by positivity) (by positivity), one_mul]
+  have hpow : n_max ^ (SuccinctWhp.cEff c + 4) = n_max * n_max ^ (SuccinctWhp.cEff c + 3) := by
+    rw [show SuccinctWhp.cEff c + 4 = (SuccinctWhp.cEff c + 3) + 1 from rfl, pow_succ']
+  rw [hpow]
+  have : 24 * 16 ≤ 256 * n_max := by omega
+  nlinarith [Nat.zero_le (n_max ^ (SuccinctWhp.cEff c + 3))]
 
 private theorem cubbyKickHash_overSeeds01_proj {c U k n_max : ℕ}
     (θ : KickSeedPrefix c U n_max 32) :
@@ -1535,12 +1448,12 @@ private theorem cubbyKickHash_overSeeds01_proj {c U k n_max : ℕ}
   cubbyKickHash_congr_seeds25 θ _ fun idx h25 => by
     have hidx := idx.isLt
     dsimp only [overSeeds01]
-    by_cases h0 : idx.val = 0
-    · simp only [h0, ↓reduceIte]; exact congrArg θ (Fin.ext h0)
-    · by_cases h1 : idx.val = 1
-      · simp only [h1, ↓reduceIte]; exact congrArg θ (Fin.ext h1)
-      · simp only [h0, h1, h25, ↓reduceIte, ↓reduceDIte]
-        exact congrArg θ (Fin.ext (by dsimp only [probeIdxOf]; omega))
+    split_ifs with h0 h1
+    · exact congrArg θ (Fin.ext h0)
+    · exact congrArg θ (Fin.ext h1)
+    · exact congrArg θ (Fin.ext <| by
+        dsimp only [probeIdxOf]
+        omega)
 
 private theorem toOuterMeasure_snapshotProbeSum_gt_le_of_keyBits {c U k n_max : ℕ}
     (hth : kickThreshold c ≤ n_max)
@@ -1614,20 +1527,18 @@ private theorem universe_mul_slot_le_nMax_of_lt_keyBits {c U n_max : ℕ}
   have hell := sixtyFive_le_logLogFactor hth
   set ell := Dynamic.logLogFactor n_max
   have hkey_le : FeistelQuotient.keyBits U + 3 * ell ≤ Nat.log 2 n_max := by
-    unfold SuccinctWhp.bWhp cubbyExp at hlt; omega
-  have hU_mul : U * 2 ^ (3 * ell) ≤ n_max := by
-    calc U * 2 ^ (3 * ell)
-        ≤ 2 ^ FeistelQuotient.keyBits U * 2 ^ (3 * ell) :=
-          Nat.mul_le_mul_right _ (Nat.le_pow_clog Nat.one_lt_two U)
-      _ = 2 ^ (FeistelQuotient.keyBits U + 3 * ell) := (Nat.pow_add _ _ _).symm
-      _ ≤ 2 ^ Nat.log 2 n_max := Nat.pow_le_pow_right two_pos hkey_le
-      _ ≤ n_max := Nat.pow_log_le_self 2 hn_pos.ne'
+    unfold cubbyExp at hlt
+    wram_omega [hlt]
+  have hU_mul : U * 2 ^ (3 * ell) ≤ n_max :=
+    ((Nat.mul_le_mul_right _ (Nat.le_pow_clog Nat.one_lt_two U)).trans_eq
+      (Nat.pow_add _ _ _).symm).trans
+      ((Nat.pow_le_pow_right two_pos hkey_le).trans (Nat.pow_log_le_self 2 hn_pos.ne'))
   have hslot_lt : 1 + cubbyExp n_max ≤ 2 ^ (3 * ell) := by
     unfold cubbyExp
-    have h1 : 1 + 6 * ell ≤ 2 ^ 3 * ell := by omega
-    have h2 : 2 ^ 3 * ell ≤ 2 ^ (3 + ell) := by
-      rw [Nat.pow_add]; exact Nat.mul_le_mul_left _ (@Nat.lt_two_pow_self ell).le
-    exact (h1.trans h2).trans (Nat.pow_le_pow_right two_pos (by omega))
+    have h2 : 2 ^ 3 * ell ≤ 2 ^ (3 + ell) :=
+      (Nat.mul_le_mul_left _ (@Nat.lt_two_pow_self ell).le).trans_eq (Nat.pow_add 2 3 ell).symm
+    exact ((by omega : 1 + 6 * ell ≤ 2 ^ 3 * ell).trans h2).trans
+      (Nat.pow_le_pow_right two_pos (by omega))
   exact (Nat.mul_le_mul_left U hslot_lt).trans hU_mul
 
 private theorem snapshotProbeSum_le_of_lt_keyBits {c U k n_max : ℕ}

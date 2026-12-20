@@ -317,13 +317,10 @@ theorem Valid.twentyfour_le_w (hv : r.Valid B wM) : 24 ≤ r.w := by
   nlinarith [hv.htMin, hv.h4key, hv.hwEq]
 
 theorem Valid.one_le_fpBits (hv : r.Valid B wM) : 1 ≤ r.fpBits := by
-  have h6 : 6 < 2 ^ (r.fpBits + 2) := by
-    have := hv.htMin
-    have := hv.hkeyCap
-    omega
   by_contra h0
-  have hfp : r.fpBits = 0 := by omega
-  rw [hfp] at h6
+  have h := hv.hkeyCap
+  rw [Nat.eq_zero_of_not_pos h0] at h
+  have := hv.htMin
   omega
 
 theorem Valid.fits_hMaxBTree (hv : r.Valid B wM) : Fits r.w hMaxBTree := by
@@ -376,20 +373,21 @@ private theorem swarRank_lt_two_pow (fpBits capLanes cnt q keysWord : ℕ) :
 /-- Bit offset `swarRank * (r.fpBits + 2)` fits in an `r.w`-bit word. -/
 theorem Valid.fits_rank_mul_key (hv : r.Valid B wM) {cap cnt q kw : ℕ} :
     Fits r.w (swarRank r.fpBits cap cnt q kw * (r.fpBits + 2)) := by
-  have hmul := mul_lt_mul'' (swarRank_lt_two_pow r.fpBits cap cnt q kw)
-    (Nat.lt_two_pow_self (n := r.fpBits + 2)) (Nat.zero_le _) (Nat.zero_le _)
-  rw [← Nat.pow_add] at hmul
-  exact hmul.trans_le (Nat.pow_le_pow_right (by decide) (by
-    nlinarith [hv.htMin, hv.h4key, hv.hwEq]))
+  calc swarRank r.fpBits cap cnt q kw * (r.fpBits + 2)
+      < 2 ^ (r.fpBits + 2) * 2 ^ (r.fpBits + 2) :=
+        Nat.mul_lt_mul'' (swarRank_lt_two_pow ..) Nat.lt_two_pow_self
+    _ = 2 ^ (r.fpBits + 2 + (r.fpBits + 2)) := (Nat.pow_add ..).symm
+    _ ≤ 2 ^ r.w := Nat.pow_le_pow_right two_pos (by nlinarith [hv.htMin, hv.h4key, hv.hwEq])
 
 /-- Bit offset `swarRank * r.wValLane` fits in an `r.w`-bit word. -/
 theorem Valid.fits_rank_mul_val (hv : r.Valid B wM) {cap cnt q kw : ℕ} :
     Fits r.w (swarRank r.fpBits cap cnt q kw * r.wValLane) := by
-  have hmul := mul_lt_mul'' (swarRank_lt_two_pow r.fpBits cap cnt q kw)
-    (Nat.lt_two_pow_self (n := r.wValLane)) (Nat.zero_le _) (Nat.zero_le _)
-  rw [← Nat.pow_add] at hmul
-  exact hmul.trans_le (Nat.pow_le_pow_right (by decide) (by
-    nlinarith [hv.htMin, hv.h4key, hv.h2val, hv.hwEq]))
+  calc swarRank r.fpBits cap cnt q kw * r.wValLane
+      < 2 ^ (r.fpBits + 2) * 2 ^ r.wValLane :=
+        Nat.mul_lt_mul'' (swarRank_lt_two_pow ..) Nat.lt_two_pow_self
+    _ = 2 ^ (r.fpBits + 2 + r.wValLane) := (Nat.pow_add ..).symm
+    _ ≤ 2 ^ r.w := Nat.pow_le_pow_right two_pos
+        (by nlinarith [hv.htMin, hv.h4key, hv.h2val, hv.hwEq])
 
 theorem Valid.fits_two_tMin (hv : r.Valid B wM) : Fits r.w (2 * r.tMin) :=
   hv.fits_of_lt_four_tMin (Nat.mul_lt_mul_of_pos_right (by decide)
@@ -416,31 +414,25 @@ private theorem Valid.wVals_le_w (hv : r.Valid B wM) : r.wVals ≤ r.w :=
 
 theorem Valid.wValLane_pos_of_nSlice_pos (hv : r.Valid B wM) (hns : 1 ≤ B.nSlice) :
     0 < r.wValLane := by
-  have h1 : 1 < 2 ^ r.wValLane := hns.trans_lt hv.hnSliceVal
   by_contra h0
-  have : r.wValLane = 0 := by omega
-  simp [this] at h1
+  have h1 := hns.trans_lt hv.hnSliceVal
+  rw [Nat.eq_zero_of_not_pos h0] at h1
+  omega
 
 theorem Valid.hdr_end_le (hv : r.Valid B wM) :
     r.base + r.offHdr + packedWords B.hdrCap r.hdrBits r.w ≤ r.endAddr B := by
-  have := hv.hdisj0
-  have := hv.hdisj1
-  have := hv.hdisj2
   rw [endAddr_eq]
-  omega
+  linarith [hv.hdisj0, hv.hdisj1, hv.hdisj2]
 
 theorem Valid.meta_end_le (hv : r.Valid B wM) :
     r.base + r.offMeta + packedWords B.totalNodes r.wMeta r.w ≤ r.endAddr B := by
-  have := hv.hdisj1
-  have := hv.hdisj2
   rw [endAddr_eq]
-  omega
+  linarith [hv.hdisj1, hv.hdisj2]
 
 private theorem Valid.keys_end_le (hv : r.Valid B wM) :
     r.base + r.offKeys + packedWords B.totalNodes r.wKeys r.w ≤ r.endAddr B := by
-  have := hv.hdisj2
   rw [endAddr_eq]
-  omega
+  linarith [hv.hdisj2]
 
 private theorem vals_end_le (B : BTreePoolBounds) :
     r.base + r.offVals + packedWords B.totalNodes r.wVals r.w ≤ r.endAddr B :=
@@ -578,14 +570,8 @@ theorem Valid.rdNode_congr_of_hdrOut {r : BTreeSliceRef} {B : BTreePoolBounds}
     (hv : r.Valid B wM) (hi : i < B.totalNodes)
     (hout : ∀ a, a ∉ r.hdrOwnedSet B → m₂ a = m₁ a) :
     r.rdNode m₂ i = r.rdNode m₁ i := by
-  have hM : r.rdMeta m₂ i = r.rdMeta m₁ i :=
-    readPacked_congr hv.w_pos (hidx := hi) fun a ha => hout a (by grind)
-  have hK : r.rdKeys m₂ i = r.rdKeys m₁ i :=
-    readPacked_congr hv.w_pos (hidx := hi) fun a ha => hout a (by grind)
-  have hV : r.rdVals m₂ i = r.rdVals m₁ i :=
-    readPacked_congr hv.w_pos (hidx := hi) fun a ha => hout a (by grind)
   dsimp only [rdNode]
-  rw [hM, hK, hV]
+  congr 1 <;> exact readPacked_congr hv.w_pos (hidx := hi) fun a ha => hout a (by grind)
 
 theorem Valid.rdHdr_congr_of_nodeOut {r : BTreeSliceRef} {B : BTreePoolBounds}
     {wM i : ℕ} {m₁ m₂ : ℕ → ℕ}
@@ -618,16 +604,14 @@ theorem BTreeSliceRef.MemRep.extract_eq {r : BTreeSliceRef} {B : BTreePoolBounds
       sl'.nodes u = if u < B.nSlice then r.rdNode m₁ (r.nodeBase + u) else ⟨0, 0, 0⟩) :
     extractBTreeSlice r B.nSlice m₂ = sl' := by
   rcases sl' with ⟨al, rt, nds⟩
-  dsimp only [BTreeSliceRef.MemRep] at hrep
-  dsimp only [extractBTreeSlice]
+  dsimp only [BTreeSliceRef.MemRep, extractBTreeSlice] at hrep ⊢
   rw [hrep.2.1, hrep.2.2.1]
   congr 1
   funext u
   by_cases hu_lt : u < al
   · simp [hu_lt.trans_le hrep.1, hrep.2.2.2 u hu_lt]
-  · have hle : al ≤ u := Nat.le_of_not_lt hu_lt
-    dsimp only at hge hframe
-    rw [hge u hle]
+  · dsimp only at hge hframe
+    rw [hge u (Nat.le_of_not_lt hu_lt)]
     split_ifs with hu_ns
     · exact hframe (r.nodeBase + u) (by omega) (Or.inr (by omega))
     · rfl
@@ -667,8 +651,7 @@ theorem rwConfined_readSliceHeaderLayout {r : BTreeSliceRef} {B : BTreePoolBound
   unfold readSliceHeaderLayoutProg
   refine Memory.RWConfined.bind_same
     (rwConfined_readPackedGen (N := B.hdrCap) hw (by omega) Set.Subset.rfl) ?_
-  rw [Memory.RWConfined.clientState_eq_of_empty
-    (rwConfined_readPackedGen (N := B.hdrCap) hw (by omega) Set.Subset.rfl)]
+  rw [clientState_readPackedGen]
   exact Memory.RWConfined.bind_same
     (rwConfined_readPackedGen (N := B.hdrCap) hw hhdr Set.Subset.rfl) (Memory.RWConfined.pure _)
 
@@ -912,12 +895,9 @@ theorem realizesBounded_resetBTreeSliceLayout :
       (encode (α := BTreeSliceRef)) (encode (α := Unit))
       (fun w r _ => ∃ B, r.Valid B w) (fun _ _ => 0) := by
   realize [realizesBounded_writePackedGen]
-  · obtain ⟨B, hv⟩ := h
-    exact hv.hdr_safe hv.hdrIdx_lt
-  · obtain ⟨B, hv⟩ := h
-    exact hv.hhdrCap.of_le hv.hhdrIdx.le
-  · obtain ⟨B, hv⟩ := h
-    exact hv.hdr_safe hv.hhdrIdx
+  · exact h.choose_spec.hdr_safe h.choose_spec.hdrIdx_lt
+  · exact h.choose_spec.hhdrCap.of_le h.choose_spec.hhdrIdx.le
+  · exact h.choose_spec.hdr_safe h.choose_spec.hhdrIdx
 
 theorem framedTriple_resetBTreeSliceLayout {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
     {s : Memory.State} (hv : r.Valid B w) (hwf : Memory.WellFormed w s)
@@ -969,13 +949,11 @@ theorem rwConfined_readBTreeNodeLayout {r : BTreeSliceRef} {B : BTreePoolBounds}
   refine Memory.RWConfined.bind_same
     (rwConfined_readPackedGen (N := B.totalNodes) hw hidx
       (Set.Subset.trans Set.subset_union_left Set.subset_union_left)) ?_
-  rw [Memory.RWConfined.clientState_eq_of_empty (rwConfined_readPackedGen (N := B.totalNodes)
-    hw hidx Set.Subset.rfl)]
+  rw [clientState_readPackedGen]
   refine Memory.RWConfined.bind_same
     (rwConfined_readPackedGen (N := B.totalNodes) hw hidx
       (Set.Subset.trans Set.subset_union_right Set.subset_union_left)) ?_
-  rw [Memory.RWConfined.clientState_eq_of_empty (rwConfined_readPackedGen (N := B.totalNodes)
-    hw hidx Set.Subset.rfl)]
+  rw [clientState_readPackedGen]
   exact Memory.RWConfined.bind_same
     (rwConfined_readPackedGen (N := B.totalNodes) hw hidx Set.subset_union_right)
     (Memory.RWConfined.pure _)
@@ -1377,7 +1355,7 @@ theorem valid_whpBTreeSliceRef {c U V w n_max base sIdx : ℕ}
   have hnm : nodeMetaBitsWhp n_max ≤ w := by
     rw [nodeMetaBitsWhp]
     omega
-  have hdiv3 : sIdx / 3 < numBucketsWhp n_max := Nat.div_lt_of_lt_mul (by omega)
+  have hdiv3 : sIdx / 3 < numBucketsWhp n_max := by stride_omega
   have hmod3 : sIdx % 3 < 3 := Nat.mod_lt _ (by decide)
   simp only [whpBTreeSliceRef, whpBTreePoolBounds, wp_large_offBktMeta hth, wp_large_offBtMeta hth,
     wp_large_offBtKeys hth, wp_large_offBtVals hth, wp_large_globalPtrBits hth, wp_large_w hth,
@@ -1403,10 +1381,11 @@ theorem realizesBounded_whpBTreeSliceRef :
     rw [wp_large_M hth] at hsIdx
     have h16M := sixteen_mul_numBuckets_le_n_max hth
     have htot_le := totalBTreeNodesWhp_le_n_max hth
-    have hdiv3 : sIdx / 3 < numBucketsWhp n_max := Nat.div_lt_of_lt_mul (by omega)
+    have hdiv3 : sIdx / 3 < numBucketsWhp n_max := by stride_omega
     have hmod3 : sIdx % 3 < 3 := Nat.mod_lt _ (by decide)
-    have hnb_le : sIdx * nSliceWhp n_max ≤ totalBTreeNodesWhp n_max :=
-      Nat.mul_le_mul_right _ hsIdx.le
+    have hnb_le : sIdx * nSliceWhp n_max ≤ totalBTreeNodesWhp n_max := by
+      unfold totalBTreeNodesWhp
+      stride_omega
     try simp only [wp_large_nSlice hth]
     first
     | exact henv.fits_const (by decide)
