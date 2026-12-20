@@ -82,23 +82,21 @@ theorem sum_coeffWeight_mul_eval {R : F[X]} (hR : R.natDegree < Fintype.card F) 
   have hdeg : R.degree < #(univ : Finset F) :=
     degree_le_natDegree.trans_lt (by simpa only [card_univ] using Nat.cast_lt.2 hR)
   conv_rhs => rw [Lagrange.eq_interpolate (s := univ) (v := id) (Set.injOn_id _) hdeg]
-  rw [Lagrange.interpolate_apply, finsetSum_coeff]
-  exact sum_congr rfl fun s _ => by rw [coeff_C_mul, coeffWeight, mul_comm]; rfl
+  simp [Lagrange.interpolate_apply, coeffWeight, mul_comm]
 
 /-! ### Newton iteration -/
 
 /-- The polynomial `Q(X + τ, A(X))`. -/
-private noncomputable def shiftEval (Q : F[X][Y]) (τ : F) (A : F[X]) : F[X] :=
+private noncomputable abbrev shiftEval (Q : F[X][Y]) (τ : F) (A : F[X]) : F[X] :=
   (Q.map (taylorAlgHom τ : F[X] →+* F[X])).eval A
 
 omit [Fintype F] [DecidableEq F] in
 /-- The value of `Q(X + τ, A(X))` at `s` is `Q(s + τ, A(s))`. -/
 private theorem eval_shiftEval (Q : F[X][Y]) (τ : F) (A : F[X]) (s : F) :
     (shiftEval Q τ A).eval s = Q.evalEval (s + τ) (A.eval s) := by
-  have hcomp : (evalRingHom s).comp (taylorAlgHom τ : F[X] →+* F[X]) = evalRingHom (s + τ) :=
-    RingHom.ext fun p => by simp [taylor_eval]
-  rw [shiftEval, eval_map, ← coe_evalRingHom, hom_eval₂, coe_evalRingHom, hcomp,
-    ← eval₂_evalRingHom]
+  rw [shiftEval, eval_map, ← coe_evalRingHom, hom_eval₂, coe_evalRingHom,
+    show (evalRingHom s).comp (taylorAlgHom τ : F[X] →+* F[X]) = evalRingHom (s + τ) from
+      RingHom.ext fun p => by simp [taylor_eval], ← eval₂_evalRingHom]
 
 /-- The coefficient chosen by one Newton step: `-[X ^ k] Q(X + τ, A(X)) / λ`, computed from the
 values of `Q(X + τ, A(X))` on `F`. -/
@@ -122,9 +120,7 @@ theorem henselTrunc_eq_sum (Q : F[X][Y]) (τ a lam : F) (k : ℕ) :
     henselTrunc Q τ a lam k = ∑ i ∈ range (k + 1), C (henselSeq Q τ a lam i) * X ^ i := by
   induction k with
   | zero => simp [henselTrunc, henselSeq]
-  | succ k ih =>
-    rw [henselTrunc, sum_range_succ, ← ih]
-    rfl
+  | succ k ih => exact (congrArg (· + _) ih).trans (sum_range_succ _ _).symm
 
 /-- The value at `s` of the iterate to degree `k`. -/
 theorem eval_henselTrunc (Q : F[X][Y]) (τ a lam : F) (k : ℕ) (s : F) :
@@ -140,38 +136,12 @@ omit [Fintype F] [DecidableEq F] in
 when `Q` has `(1, d)`-weighted degree at most `D`. -/
 private theorem natDegree_shiftEval_le {d D : ℕ} {Q : F[X][Y]}
     (hQ : Sudan.WeightedDegreeLE d D Q) (τ : F) {A : F[X]}
-    (hA : A.natDegree ≤ d) : (shiftEval Q τ A).natDegree ≤ D := by
-  refine Sudan.WeightedDegreeLE.natDegree_eval_le (fun a b hab => ?_) hA
-  rw [coeff_map] at hab
-  have ha : a ≤ (Q.coeff b).natDegree := by
-    simpa only [show ((taylorAlgHom τ : F[X] →+* F[X]) (Q.coeff b)) = taylor τ (Q.coeff b) from rfl,
-      natDegree_taylor] using le_natDegree_of_ne_zero hab
-  have := hQ _ b (leadingCoeff_ne_zero.2 fun h => hab (by simp [h]))
-  omega
-
-omit [Fintype F] [DecidableEq F] in
-/-- The degree-`(k + 1)` coefficient of
-`(Q.map (taylorAlgHom τ)).derivative.eval A * (X ^ (k + 1) * R)` is `∂Q/∂Y (τ, P(τ))` times the
-degree-`(k + 1)` coefficient of `P(X + τ)`. -/
-private theorem coeff_derivative_eval_mul_X_pow_mul (Q : F[X][Y]) {P A R : F[X]} {τ : F} {k : ℕ}
-    (hA : A.natDegree ≤ k) (hAP0 : A.coeff 0 = (taylor τ P).coeff 0)
-    (hPA : taylor τ P = A + X ^ (k + 1) * R) :
-    (((Q.map (taylorAlgHom τ : F[X] →+* F[X])).derivative.eval A) *
-        (X ^ (k + 1) * R)).coeff (k + 1) =
-      (derivative Q).evalEval τ (P.eval τ) * (taylor τ P).coeff (k + 1) := by
-  set φ := (taylorAlgHom τ : F[X] →+* F[X])
-  set G := Q.map φ
-  rw [show G.derivative.eval A * (X ^ (k + 1) * R) = X ^ (k + 1) * (G.derivative.eval A * R) by
-    ring, coeff_X_pow_mul', ite_eq_left le_rfl, Nat.sub_self, mul_coeff_zero,
-    coeff_zero_eq_eval_zero]
-  have h1 : (G.derivative.eval A).eval 0 = (derivative Q).evalEval τ (P.eval τ) := by
-    rw [derivative_map, show (Q.derivative.map φ).eval A = shiftEval Q.derivative τ A from rfl,
-      eval_shiftEval, zero_add, ← coeff_zero_eq_eval_zero, hAP0, taylor_coeff_zero]
-  have h2 : R.coeff 0 = (taylor τ P).coeff (k + 1) := by
-    have := congrArg (·.coeff (k + 1)) hPA
-    simp only [coeff_add, coeff_X_pow_mul', ite_eq_left le_rfl, Nat.sub_self] at this
-    rw [this, coeff_eq_zero_of_natDegree_lt (p := A) (by omega), zero_add]
-  rw [h1, h2]
+    (hA : A.natDegree ≤ d) : (shiftEval Q τ A).natDegree ≤ D :=
+  Sudan.WeightedDegreeLE.natDegree_eval_le (fun a b hab => by
+    have := hQ _ b (leadingCoeff_ne_zero.2 fun h => hab (by simp [coeff_map, h]))
+    have := (le_natDegree_of_ne_zero (coeff_map (taylorAlgHom τ : F[X] →+* F[X]) b ▸ hab)).trans_eq
+      (natDegree_taylor (r := τ) (p := Q.coeff b))
+    omega) hA
 
 /-- **One Newton step.** Let `Q(X, P(X)) = 0` with `P` of degree at most `d`, let `Q` have
 `(1, d)`-weighted degree at most `D < |F|`, and let `λ = ∂Q/∂Y (τ, P(τ)) ≠ 0`. If `A` has
@@ -184,38 +154,27 @@ theorem henselCoeff_eq {d D : ℕ} {Q : F[X][Y]}
     (hA : A.natDegree ≤ k) (hAP : ∀ i ≤ k, A.coeff i = (taylor τ P).coeff i) :
     henselCoeff Q τ ((derivative Q).evalEval τ (P.eval τ)) A (k + 1) =
       (taylor τ P).coeff (k + 1) := by
-  set lam := (derivative Q).evalEval τ (P.eval τ)
-  set φ := (taylorAlgHom τ : F[X] →+* F[X])
-  set G := Q.map φ
-  -- `P(X + τ) = A + X ^ (k + 1) * R`
-  obtain ⟨R, hR⟩ : X ^ (k + 1) ∣ taylor τ P - A := X_pow_dvd_iff.2 fun i hi => by
-    rw [coeff_sub, hAP i (Nat.lt_succ_iff.1 hi), sub_self]
-  have hPA : taylor τ P = A + X ^ (k + 1) * R := by rw [← hR]; ring
-  have hG : G.eval (taylor τ P) = 0 := by
-    change (Q.map φ).eval (φ P) = 0
-    rw [eval_map, eval₂_hom, hQP, map_zero]
+  set G := Q.map (taylorAlgHom τ : F[X] →+* F[X])
+  obtain ⟨R, hR⟩ : X ^ (k + 1) ∣ taylor τ P - A :=
+    X_pow_dvd_iff.2 fun i hi => by rw [coeff_sub, hAP i (by omega), sub_self]
+  have hPA : taylor τ P = A + X ^ (k + 1) * R := eq_add_of_sub_eq' hR
   obtain ⟨c, hc⟩ := exists_mul_sq_add_linear_part_eq_eval_add G A (X ^ (k + 1) * R)
-  rw [← hPA, hG] at hc
-  have hcoeff := congrArg (·.coeff (k + 1)) hc
-  simp only [coeff_add, coeff_zero] at hcoeff
-  -- the quadratic term vanishes at degree `k + 1`
-  have hsq : (c * (X ^ (k + 1) * R) ^ 2).coeff (k + 1) = 0 := by
-    rw [show c * (X ^ (k + 1) * R) ^ 2 = X ^ (k + 1 + (k + 1)) * (c * R ^ 2) by ring,
-      coeff_X_pow_mul', ite_eq_right]
-    omega
-  -- the linear term
-  have hlin := coeff_derivative_eval_mul_X_pow_mul Q hA (hAP 0 (Nat.zero_le _)) hPA
-  -- the constant term, from values
-  have hconst : (G.eval A).coeff (k + 1) =
-      ∑ s, coeffWeight (k + 1) s * Q.evalEval (s + τ) (A.eval s) := by
-    change (shiftEval Q τ A).coeff (k + 1) = _
-    rw [← sum_coeffWeight_mul_eval
-      ((natDegree_shiftEval_le hQ τ (hA.trans hk.le)).trans_lt hD)]
-    exact sum_congr rfl fun s _ => by rw [eval_shiftEval]
-  rw [hsq, hlin, hconst, zero_add] at hcoeff
-  have hS : ∑ s, coeffWeight (k + 1) s * Q.evalEval (s + τ) (A.eval s) =
-      -(lam * (taylor τ P).coeff (k + 1)) := by linear_combination hcoeff
-  rw [henselCoeff, hS, neg_neg, mul_div_cancel_left₀ _ hlam]
+  have hcoeff := congrArg (·.coeff (k + 1)) (hc.trans (hPA ▸ (eval_map _ _).trans
+    ((eval₂_hom (taylorAlgHom τ : F[X] →+* F[X]) P).trans (by rw [hQP, map_zero]))))
+  have hR0 : R.coeff 0 = (taylor τ P).coeff (k + 1) := by
+    simpa [coeff_X_pow_mul', coeff_eq_zero_of_natDegree_lt (by omega : A.natDegree < k + 1)] using
+      (congrArg (·.coeff (k + 1)) hPA).symm
+  rw [coeff_add, coeff_add, coeff_zero,
+    show c * (X ^ (k + 1) * R) ^ 2 = X ^ (2 * (k + 1)) * (c * R ^ 2) by ring,
+    mul_left_comm (G.derivative.eval A), coeff_X_pow_mul', coeff_X_pow_mul',
+    ite_eq_right (by omega), ite_eq_left le_rfl, Nat.sub_self, zero_add, mul_coeff_zero,
+    coeff_zero_eq_eval_zero, derivative_map, eval_shiftEval, zero_add,
+    ← coeff_zero_eq_eval_zero, hAP 0 (Nat.zero_le _), taylor_coeff_zero, hR0,
+    ← sum_coeffWeight_mul_eval ((natDegree_shiftEval_le hQ τ (hA.trans hk.le)).trans_lt hD)]
+    at hcoeff
+  simp only [eval_shiftEval] at hcoeff
+  rw [henselCoeff, div_eq_iff hlam]
+  linear_combination -hcoeff
 
 /-- **Newton iteration recovers a simple root.** Let `Q(X, P(X)) = 0` with `P` of degree at most
 `d`, let `Q` have `(1, d)`-weighted degree at most `D < |F|`, and let
@@ -225,41 +184,26 @@ theorem henselValue_eq {d D : ℕ} {Q : F[X][Y]}
     {P : F[X]} (hP : P.natDegree ≤ d) (hQP : Q.eval P = 0) {τ : F}
     (hlam : (derivative Q).evalEval τ (P.eval τ) ≠ 0) :
     henselValue Q τ (P.eval τ) d = P.eval 0 := by
-  set lam := (derivative Q).evalEval τ (P.eval τ)
-  have key : ∀ k ≤ d, (henselTrunc Q τ (P.eval τ) lam k).natDegree ≤ k ∧
-      ∀ i ≤ k, (henselTrunc Q τ (P.eval τ) lam k).coeff i = (taylor τ P).coeff i := by
-    intro k hk
-    induction k with
-    | zero =>
-      refine ⟨by simp [henselTrunc], fun i hi => ?_⟩
-      rw [Nat.le_zero.1 hi, henselTrunc, coeff_C_zero, taylor_coeff_zero]
-    | succ k ih =>
-      obtain ⟨hdeg, hcoeff⟩ := ih (Nat.le_of_succ_le hk)
-      refine ⟨natDegree_add_le_of_degree_le (hdeg.trans (Nat.le_succ k))
-        (natDegree_C_mul_X_pow_le _ _), fun i hi => ?_⟩
-      rw [henselTrunc, coeff_add, coeff_C_mul_X_pow,
-        henselCoeff_eq hQ hD hQP hlam (Nat.lt_of_succ_le hk) hdeg hcoeff]
-      rcases eq_or_lt_of_le hi with rfl | hlt
-      · rw [ite_eq_left rfl, coeff_eq_zero_of_natDegree_lt (by omega), zero_add]
-      · rw [ite_eq_right (by omega), add_zero, hcoeff i (Nat.lt_succ_iff.1 hlt)]
-  obtain ⟨hdeg, hcoeff⟩ := key d le_rfl
-  have heq : henselTrunc Q τ (P.eval τ) lam d = taylor τ P := by
-    ext i
-    by_cases hi : i ≤ d
-    · exact hcoeff i hi
-    · rw [coeff_eq_zero_of_natDegree_lt (by omega),
-        coeff_eq_zero_of_natDegree_lt (by rw [natDegree_taylor]; omega)]
-  rw [henselValue, heq, taylor_eval, neg_add_cancel]
+  have key : ∀ k ≤ d, henselTrunc Q τ (P.eval τ) ((derivative Q).evalEval τ (P.eval τ)) k =
+      ∑ i ∈ range (k + 1), C ((taylor τ P).coeff i) * X ^ i :=
+    Nat.rec (fun _ => by simp [henselTrunc, taylor_coeff_zero]) fun k ih hk => by
+      rw [henselTrunc, sum_range_succ, ih (by omega), henselCoeff_eq hQ hD hQP hlam (by omega)
+        (natDegree_sum_le_of_forall_le _ _ fun i hi =>
+          (natDegree_C_mul_X_pow_le _ _).trans (by grind))
+        (fun i hi => by simp [mem_range.2 (by omega : i < k + 1)])]
+  rw [henselValue, key d le_rfl,
+    ← as_sum_range_C_mul_X_pow' (p := taylor τ P) (n := d + 1)
+      (natDegree_taylor (r := τ) (p := P) ▸ Nat.lt_succ_of_le hP),
+    taylor_eval, neg_add_cancel]
 
 omit [Fintype F] [DecidableEq F] in
 /-- The derivative in `Y` of `bivariateOf M c` at `(x, y)`. -/
 theorem evalEval_derivative_bivariateOf (M : Finset (ℕ × ℕ)) (c : ℕ × ℕ → F) (x y : F) :
     (derivative (Sudan.bivariateOf M c)).evalEval x y =
       ∑ m ∈ M, c m * (m.2 * x ^ m.1 * y ^ (m.2 - 1)) := by
-  simp only [Sudan.bivariateOf, derivative_sum, derivative_monomial, evalEval_finsetSum]
-  refine sum_congr rfl fun m _ => ?_
-  simp only [evalEval, eval_monomial, eval_mul, eval_natCast, eval_pow, eval_C]
-  ring
+  simp only [Sudan.bivariateOf, derivative_sum, derivative_monomial, evalEval_finsetSum,
+    evalEval, eval_monomial, eval_mul, eval_natCast, eval_pow, eval_C]
+  exact sum_congr rfl fun _ _ => by ring
 
 /-! ### Decoding with a hint -/
 
@@ -281,14 +225,12 @@ theorem card_hintDecode_ne_le {α w : ι → F} {d D : ℕ} (hα : Function.Inje
     #{τ | hintDecode α w d D τ (P.eval τ) ≠ P.eval 0} ≤ D - d := by
   have hQ := Sudan.isInterpolant_interpolant α w hd hn
   obtain ⟨S, hQS, hS0, hSdeg⟩ := Sudan.exists_eq_mul_eval_ne_zero hα hQ
-    (fun Q' hQ' => Sudan.natDegree_interpolant_le α w hd hn hQ') hP hagree
-  have hQP : (Sudan.interpolant α w d D).eval P = 0 := by
-    rw [hQS, eval_mul, eval_sub, eval_X, eval_C, sub_self, zero_mul]
+    (fun _ => Sudan.natDegree_interpolant_le α w hd hn) hP hagree
   refine (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hS0 fun τ hτ => ?_).trans hSdeg
-  by_contra hne
-  refine (mem_filter.1 hτ).2 (henselValue_eq hQ.weightedDegree_le hD hP hQP ?_)
-  simpa only [hQS, derivative_mul, derivative_sub, derivative_X, derivative_C, sub_zero, one_mul,
-    evalEval_add, evalEval_mul, evalEval_sub, evalEval_X, evalEval_C, sub_self, zero_mul, add_zero,
-    ← eval_eval_eq_evalEval] using hne
+  exact by_contra fun hne => (mem_filter.1 hτ).2
+    (henselValue_eq hQ.weightedDegree_le hD hP (by simp [hQS]) (by
+      simpa only [hQS, derivative_mul, derivative_sub, derivative_X, derivative_C, sub_zero,
+        one_mul, evalEval_add, evalEval_mul, evalEval_sub, evalEval_X, evalEval_C, sub_self,
+        zero_mul, add_zero, ← eval_eval_eq_evalEval] using hne))
 
 end Cslib.Code

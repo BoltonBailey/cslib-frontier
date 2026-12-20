@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Data.Code.ListDecoding
 import CslibFrontier.Foundations.Combinatorics.SetFamily.PairwiseIntersection
 import CslibFrontier.Foundations.Data.Code.Plotkin
 import CslibFrontier.Foundations.Data.Hamming
-import Mathlib.Algebra.Order.Chebyshev
 
 /-!
 # The Johnson bound
@@ -72,26 +71,6 @@ open Finset
 
 variable {ι α : Type*} [Fintype ι] [DecidableEq α]
 
-/-- **Double counting for the Johnson bound.** If `L` sets `B c ⊆ ι` of size `a` meet pairwise in
-at most `t` elements, then `L * a ^ 2 ≤ n * (a + (L - 1) * t)`, where `n = |ι|`. -/
-private theorem card_mul_sq_le {κ : Type*} [DecidableEq ι] (L : Finset κ)
-    (B : κ → Finset ι) {a t : ℕ} (hB : ∀ c ∈ L, #(B c) = a)
-    (hinter : ∀ c ∈ L, ∀ c' ∈ L, c ≠ c' → #(B c ∩ B c') ≤ t) :
-    #L * a ^ 2 ≤ Fintype.card ι * (a + (#L - 1) * t) := by
-  classical
-  have hrow : ∀ c ∈ L, ∑ c' ∈ L, #(B c ∩ B c') ≤ a + (#L - 1) * t := fun c hc => by
-    rw [← add_sum_erase L _ hc, inter_self, hB c hc, ← card_erase_of_mem hc, ← smul_eq_mul]
-    gcongr
-    exact sum_le_card_nsmul _ _ _ fun c' hc' =>
-      hinter c hc c' (mem_of_mem_erase hc') (ne_of_mem_erase hc').symm
-  have hcs := sq_sum_card_le_card_mul_sum_sum_card_inter L B (U := univ) fun _ _ => subset_univ _
-  rw [sum_congr rfl hB, sum_const, smul_eq_mul, card_univ] at hcs
-  rcases Nat.eq_zero_or_pos #L with hL0 | hL0
-  · simp [hL0]
-  refine Nat.le_of_mul_le_mul_left ?_ hL0
-  linarith [hcs.trans (Nat.mul_le_mul_left (Fintype.card ι)
-    ((sum_le_sum hrow).trans_eq (by rw [sum_const, smul_eq_mul])))]
-
 /-- **Double counting for agreement sets.** If each `c ∈ L` has a set `S c ⊆ ι` of size at least
 `a`, and distinct members of `L` meet in at most `t` elements, then
 `#L * (a ^ 2 - |ι| * t) ≤ |ι| * (a - t)`. -/
@@ -100,21 +79,21 @@ theorem card_mul_sub_le_of_le_card_of_card_inter_le {κ : Type*} [DecidableEq ι
     (ht : ∀ c ∈ L, ∀ c' ∈ L, c ≠ c' → #(S c ∩ S c') ≤ t) :
     #L * (a ^ 2 - Fintype.card ι * t) ≤ Fintype.card ι * (a - t) := by
   classical
-  set n := Fintype.card ι
-  choose! B hBsub hBcard using fun c hc => exists_subset_card_eq (ha c hc)
-  have hinter : ∀ c ∈ L, ∀ c' ∈ L, c ≠ c' → #(B c ∩ B c') ≤ t := fun c hc c' hc' hne =>
-    (card_le_card (inter_subset_inter (hBsub c hc) (hBsub c' hc'))).trans (ht c hc c' hc' hne)
-  have key := card_mul_sq_le L B hBcard hinter
-  rcases le_or_gt (a ^ 2) (n * t) with h | h
+  rcases le_or_gt (a ^ 2) (Fintype.card ι * t) with h | h
   · simp [Nat.sub_eq_zero_of_le h]
-  rcases Nat.eq_zero_or_pos #L with hL | hL
-  · simp [hL]
-  obtain ⟨c₀, hc₀⟩ := card_pos.1 hL
-  have han : a ≤ n := (ha c₀ hc₀).trans (card_le_univ (S c₀))
-  have hat : t ≤ a := by_contra fun hta => by
-    nlinarith [Nat.mul_le_mul_left n (not_le.1 hta).le, Nat.mul_le_mul_right a han]
-  zify [h.le, hat, Nat.one_le_iff_ne_zero.2 hL.ne'] at key ⊢
-  nlinarith
+  rcases L.eq_empty_or_nonempty with rfl | ⟨c₀, hc₀⟩
+  · simp
+  have hX : #L * a ≤ ∑ c ∈ L, #(S c) := smul_eq_mul #L a ▸ card_nsmul_le_sum L _ a ha
+  have hcs := (sq_sum_card_le_card_mul_sum_sum_card_inter L S fun _ _ => subset_univ _).trans <|
+    Nat.mul_le_mul_left _ <| sum_le_sum fun c hc => (add_sum_erase L _ hc).symm.trans_le <|
+      Nat.add_le_add (congrArg card (inter_self (S c))).le <| card_erase_of_mem hc ▸
+        sum_le_card_nsmul _ _ t fun _ h => ht c hc _ (mem_of_mem_erase h) (ne_of_mem_erase h).symm
+  simp only [card_univ, sum_add_distrib, sum_const, smul_eq_mul] at hcs
+  zify [h.le, card_pos.2 ⟨c₀, hc₀⟩,
+    show t ≤ a by nlinarith [(ha c₀ hc₀).trans (card_le_univ (S c₀))]] at h hX hcs ⊢
+  have hL : (1 : ℤ) ≤ #L := Nat.one_le_cast.2 (card_pos.2 ⟨c₀, hc₀⟩)
+  rcases le_or_gt ((#L : ℤ) * a) (Fintype.card ι) with hMa | hMa <;>
+    nlinarith [mul_nonneg (sub_nonneg.2 hL) (by positivity : (0 : ℤ) ≤ Fintype.card ι * t)]
 
 /-- **Double counting for agreement sets, `2 * |ι| / a` form.** If each `c ∈ L` has a set
 `S c ⊆ ι` of size at least `a`, distinct members of `L` meet in at most `t` elements, and
@@ -127,9 +106,8 @@ theorem card_mul_le_two_mul_of_le_card_of_card_inter_le {κ : Type*} [DecidableE
   rcases Nat.eq_zero_or_pos a with rfl | ha0
   · simp
   have hsub := card_mul_sub_le_of_le_card_of_card_inter_le L S ha ht
-  have h2' : a ^ 2 ≤ 2 * (a ^ 2 - Fintype.card ι * t) := by rw [Nat.mul_assoc] at h2; omega
-  refine Nat.le_of_mul_le_mul_right ?_ ha0
-  nlinarith [Nat.mul_le_mul_left #L h2', Nat.mul_le_mul_left (Fintype.card ι) (Nat.sub_le a t)]
+  zify [show Fintype.card ι * t ≤ a ^ 2 by nlinarith] at hsub h2 ha0 ⊢
+  nlinarith [Nat.cast_le (α := ℤ).2 (Nat.sub_le a t)]
 
 private theorem le_card_filter_eq_of_hammingDist_le {w : ι → α} {e : ℕ} {c : ι → α}
     (hc : hammingDist c w ≤ e) :
@@ -141,11 +119,10 @@ private theorem card_inter_filter_eq_le_of_le_minDist [DecidableEq ι] {C : Fins
     (hd : (d : ℕ∞) ≤ minDist (C : Set (ι → α))) (w : ι → α) {c c' : ι → α}
     (hc : c ∈ C) (hc' : c' ∈ C) (hne : c ≠ c') :
     #(({i | c i = w i} : Finset ι) ∩ ({i | c' i = w i} : Finset ι)) ≤ Fintype.card ι - d := by
-  have hsub : #(({i | c i = w i} : Finset ι) ∩ ({i | c' i = w i} : Finset ι)) ≤
-      #({i | c i = c' i} : Finset ι) :=
-    card_le_card fun i => by simp +contextual
-  have h1 := card_filter_eq_add_hammingDist c c'
-  have h2 := Nat.cast_le.1 (le_minDist_iff.1 hd c hc c' hc' hne)
+  have := card_le_card (show ({i | c i = w i} : Finset ι) ∩ ({i | c' i = w i} : Finset ι) ⊆
+    ({i | c i = c' i} : Finset ι) from fun _ => by simp +contextual)
+  have := card_filter_eq_add_hammingDist c c'
+  have := Nat.cast_le.1 (le_minDist_iff.1 hd c hc c' hc' hne)
   omega
 
 /-- **The Johnson bound**, in agreement form: for a code of length `n` and minimum distance at
@@ -156,9 +133,9 @@ theorem card_filter_hammingDist_le_mul_le {C : Finset (ι → α)} {d : ℕ}
     (hd : (d : ℕ∞) ≤ minDist (C : Set (ι → α))) (w : ι → α) (e : ℕ) :
     #{c ∈ C | hammingDist c w ≤ e} *
         ((Fintype.card ι - e) ^ 2 - Fintype.card ι * (Fintype.card ι - d)) ≤
-      Fintype.card ι * (d - e) := by
-  classical
-  exact (card_mul_sub_le_of_le_card_of_card_inter_le {c ∈ C | hammingDist c w ≤ e}
+      Fintype.card ι * (d - e) :=
+  open scoped Classical in
+  (card_mul_sub_le_of_le_card_of_card_inter_le {c ∈ C | hammingDist c w ≤ e}
     (fun c => {i | c i = w i}) (fun _ hc => le_card_filter_eq_of_hammingDist_le (mem_filter.1 hc).2)
     (fun _ hc _ hc' => card_inter_filter_eq_le_of_le_minDist hd w
       (mem_filter.1 hc).1 (mem_filter.1 hc').1)).trans (Nat.mul_le_mul_left _ (by omega))
@@ -178,9 +155,9 @@ theorem card_filter_hammingDist_le_le {C : Finset (ι → α)} {d e : ℕ}
 theorem card_filter_hammingDist_le_mul_le_two_mul {C : Finset (ι → α)} {d e : ℕ}
     (hd : (d : ℕ∞) ≤ minDist (C : Set (ι → α)))
     (h : 2 * Fintype.card ι * (Fintype.card ι - d) ≤ (Fintype.card ι - e) ^ 2) (w : ι → α) :
-    #{c ∈ C | hammingDist c w ≤ e} * (Fintype.card ι - e) ≤ 2 * Fintype.card ι := by
-  classical
-  exact card_mul_le_two_mul_of_le_card_of_card_inter_le {c ∈ C | hammingDist c w ≤ e}
+    #{c ∈ C | hammingDist c w ≤ e} * (Fintype.card ι - e) ≤ 2 * Fintype.card ι :=
+  open scoped Classical in
+  card_mul_le_two_mul_of_le_card_of_card_inter_le {c ∈ C | hammingDist c w ≤ e}
     (fun c => {i | c i = w i}) (fun _ hc => le_card_filter_eq_of_hammingDist_le (mem_filter.1 hc).2)
     (fun _ hc _ hc' => card_inter_filter_eq_le_of_le_minDist hd w
       (mem_filter.1 hc).1 (mem_filter.1 hc').1) h
@@ -198,15 +175,11 @@ theorem exists_listCode_listDecodes {M : Type*} [Finite M] [Nonempty M]
       C.encode = enc ∧ C.ListDecodes (e / Fintype.card ι) := by
   classical
   have := Fintype.ofFinite M
-  have hrange : Set.range enc = ((univ.image enc : Finset (ι → α)) : Set (ι → α)) := by simp
   have hn : (Fintype.card ι : ℝ) ≠ 0 := Nat.cast_ne_zero.2 fun h0 => by simp [h0] at h
-  rw [← isListDecodable_range_iff_exists_listCode henc, hrange, isListDecodable_finset_iff]
+  rw [← isListDecodable_range_iff_exists_listCode henc, ← Set.image_univ, ← coe_univ, ← coe_image,
+    isListDecodable_finset_iff]
   intro w
-  calc #{c ∈ univ.image enc |
-          (hammingDist c w : ℝ) ≤ (e : ℝ) / Fintype.card ι * Fintype.card ι}
-      = #{c ∈ univ.image enc | hammingDist c w ≤ e} :=
-        congrArg Finset.card (filter_congr fun _ _ => by rw [div_mul_cancel₀ _ hn, Nat.cast_le])
-    _ ≤ Fintype.card ι * (d - e) := card_filter_hammingDist_le_le (hrange ▸ hd) h w
+  simpa [div_mul_cancel₀ _ hn] using card_filter_hammingDist_le_le (by simpa using hd) h w
 
 /-! ### The q-ary Johnson bound -/
 
@@ -223,18 +196,15 @@ private theorem sub_one_mul_sq_add_sq_le_sub_one_mul_sum_sum_ite (L : Finset (ι
     ((Fintype.card α : ℤ) - 1) * (#{x ∈ L | x i = w i} : ℤ) ^ 2 +
         ((#L : ℤ) - #{x ∈ L | x i = w i}) ^ 2 ≤
       ((Fintype.card α : ℤ) - 1) * ∑ x ∈ L, ∑ y ∈ L, (if x i = y i then 1 else 0) := by
-  have hsq : (∑ x ∈ L, ∑ y ∈ L, (if x i = y i then 1 else 0) : ℤ) =
-      ∑ b : α, (#{x ∈ L | x i = b} : ℤ) ^ 2 := by
-    exact_mod_cast sum_sum_ite_eq_sum_sq L i
-  have hC : #L = ∑ b : α, #{x ∈ L | x i = b} :=
-    card_eq_sum_card_fiberwise fun x _ => mem_coe.2 (mem_univ (x i))
-  -- Cauchy–Schwarz over the other `q - 1` letters
   have hcs := sq_sum_le_card_mul_sum_sq (s := univ.erase (w i))
     (f := fun b => (#{x ∈ L | x i = b} : ℤ))
-  rw [card_erase_of_mem (mem_univ _), card_univ,
-    Nat.cast_sub (Fintype.card_pos_iff.2 ⟨w i⟩), Nat.cast_one] at hcs
-  rw [hsq, hC, Nat.cast_sum, ← add_sum_erase _ _ (mem_univ (w i)),
-    ← add_sum_erase _ _ (mem_univ (w i))]
+  rw [card_erase_of_mem (mem_univ _), card_univ, Nat.cast_sub (Fintype.card_pos_iff.2 ⟨w i⟩),
+    Nat.cast_one] at hcs
+  rw [show (#L : ℤ) = ∑ b : α, (#{x ∈ L | x i = b} : ℤ) from mod_cast
+      card_eq_sum_card_fiberwise (f := fun x : ι → α => x i) fun _ _ => mem_coe.2 (mem_univ _),
+    show (∑ x ∈ L, ∑ y ∈ L, (if x i = y i then 1 else 0) : ℤ) =
+      ∑ b : α, (#{x ∈ L | x i = b} : ℤ) ^ 2 by exact_mod_cast sum_sum_ite_eq_sum_sq L i,
+    ← add_sum_erase _ _ (mem_univ (w i)), ← add_sum_erase _ _ (mem_univ (w i))]
   linarith
 
 /-- The q-ary Johnson bound over the integers. -/
@@ -249,59 +219,32 @@ private theorem card_filter_hammingDist_le_mul_le_of_mul_le_int [Nonempty α]
   set n := Fintype.card ι
   set q := Fintype.card α
   set L : Finset (ι → α) := {c ∈ C | hammingDist c w ≤ e}
-  have hq : 1 ≤ q := Fintype.card_pos
-  have hq1 : (0 : ℤ) ≤ (q : ℤ) - 1 := sub_nonneg.2 (Nat.one_le_cast.2 hq)
-  have hn : (0 : ℤ) ≤ n := n.cast_nonneg
-  zify [hq] at he
-  -- `a i` words of `L` agree with `w` at `i`
-  set a : ι → ℕ := fun i => #{x ∈ L | x i = w i}
-  set A : ℤ := ∑ i, (a i : ℤ)
-  have hA : (#L : ℤ) * ((n : ℤ) - e) ≤ A := by
-    have hswap : A = ∑ x ∈ L, (#({i | x i = w i} : Finset ι) : ℤ) := by
-      simpa only [A, a, ← Finset.sum_boole] using (sum_comm : ∑ i : ι, ∑ x ∈ L, _ = _)
-    rw [hswap, ← nsmul_eq_mul]
-    exact card_nsmul_le_sum _ _ _ fun x hx => by
-      have := le_card_filter_eq_of_hammingDist_le (mem_filter.1 hx).2
-      omega
-  -- pairwise distances and agreements
-  set P : ℕ := ∑ i, ∑ x ∈ L, ∑ y ∈ L, (if x i = y i then 1 else 0)
-  have hDP : ∑ x ∈ L, ∑ y ∈ L, hammingDist x y + P = n * #L ^ 2 := by
-    have h := sum_sum_hammingDist_add_sum_sum_sum_ite (C := L) (T := univ)
-      (fun _ _ _ _ i hi => absurd (mem_univ i) hi)
-    rwa [card_univ, sum_congr rfl fun x _ => sum_comm, sum_comm (s := L) (t := (univ : Finset ι))]
-      at h
-  have hD := card_mul_card_sub_one_mul_le_sum_sum_hammingDist
-    (hd.trans (minDist_anti fun x (hx : x ∈ L) => (mem_filter.1 hx).1))
+  have hq1 : (0 : ℤ) ≤ (q : ℤ) - 1 := sub_nonneg.2 (Nat.one_le_cast.2 Fintype.card_pos)
   rcases Nat.eq_zero_or_pos #L with hM | hM
-  · simpa [hM] using mul_nonneg (mul_nonneg hq1 hn) d.cast_nonneg
-  set M := #L
-  have hPZ : (P : ℤ) ≤ n * (M : ℤ) ^ 2 - M * ((M : ℤ) - 1) * d := by
-    zify [hM] at hDP hD
-    linarith
-  -- sum the column bounds
-  have hcol : ((q : ℤ) - 1) * ∑ i, (a i : ℤ) ^ 2 + ∑ i, ((M : ℤ) - a i) ^ 2 ≤
-      ((q : ℤ) - 1) * P := by
-    push_cast [P]
-    rw [mul_sum, mul_sum, ← sum_add_distrib]
-    exact sum_le_sum fun i _ => sub_one_mul_sq_add_sq_le_sub_one_mul_sum_sum_ite L w i
-  -- Cauchy–Schwarz on both sums
-  have hcs1 : A ^ 2 ≤ n * ∑ i, (a i : ℤ) ^ 2 := by
-    simpa only [card_univ] using sq_sum_le_card_mul_sum_sq (s := (univ : Finset ι))
-      (f := fun i => (a i : ℤ))
-  have hcs2 : ((n : ℤ) * M - A) ^ 2 ≤ n * ∑ i, ((M : ℤ) - a i) ^ 2 := by
-    simpa only [card_univ, sum_sub_distrib, sum_const, nsmul_eq_mul] using
-      sq_sum_le_card_mul_sum_sq (s := (univ : Finset ι)) (f := fun i => (M : ℤ) - a i)
-  -- the left side increases in `A` beyond `n M / q`, and `A ≥ M (n - e) ≥ n M / q`
-  have hM0 : (0 : ℤ) < M := by exact_mod_cast hM
-  have hA0 : (n : ℤ) * M ≤ q * (M * ((n : ℤ) - e)) := by
-    linarith [mul_le_mul_of_nonneg_left he hM0.le]
-  have hqA := mul_le_mul_of_nonneg_left hA (q.cast_nonneg : (0 : ℤ) ≤ q)
-  have hmono : 0 ≤ (A - M * ((n : ℤ) - e)) * (q * (A + M * ((n : ℤ) - e)) - 2 * n * M) :=
-    mul_nonneg (sub_nonneg.2 hA) (by linarith)
-  -- combine with `P = n M² - D ≤ n M² - M (M - 1) d`, then divide by `M`
-  refine le_of_mul_le_mul_left ?_ hM0
-  linarith [mul_le_mul_of_nonneg_left hcs1 hq1, mul_le_mul_of_nonneg_left hcol hn,
-    mul_le_mul_of_nonneg_left hPZ (mul_nonneg hq1 hn)]
+  · simpa [hM] using mul_nonneg (mul_nonneg hq1 n.cast_nonneg) d.cast_nonneg
+  let a : ι → ℤ := fun i => #{x ∈ L | x i = w i}
+  have hA : (#L : ℤ) * ((n : ℤ) - e) ≤ ∑ i, a i := by
+    simpa only [a, ← sum_boole, sum_comm (s := univ) (t := L), nsmul_eq_mul] using
+      card_nsmul_le_sum L (fun x => (#({i | x i = w i} : Finset ι) : ℤ)) _ fun _ hx =>
+        sub_le_iff_le_add.2 (mod_cast (card_filter_eq_add_hammingDist _ w).ge.trans
+          (Nat.add_le_add_left (mem_filter.1 hx).2 _))
+  have h1 := sum_sum_hammingDist_add_sum_sum_sum_ite (C := L) (T := univ) (by simp)
+  have h2 := card_mul_card_sub_one_mul_le_sum_sum_hammingDist
+    (hd.trans (minDist_anti fun _ (hx : _ ∈ L) => (mem_filter.1 hx).1))
+  rw [card_univ, sum_congr rfl fun _ _ => sum_comm, sum_comm (s := L) (t := univ)] at h1
+  have hcol := sum_le_sum fun i (_ : i ∈ univ) =>
+    sub_one_mul_sq_add_sq_le_sub_one_mul_sum_sum_ite L w i
+  rw [sum_add_distrib, ← mul_sum, ← mul_sum] at hcol
+  have hcs1 := sq_sum_le_card_mul_sum_sq (s := univ) (f := a)
+  have hcs2 := sq_sum_le_card_mul_sum_sq (s := univ) (f := ((#L : ℤ) - a ·))
+  simp only [card_univ, sum_sub_distrib, sum_const, nsmul_eq_mul] at hcs1 hcs2
+  zify [show 1 ≤ #L from hM, show 1 ≤ q from Fintype.card_pos] at he h1 h2
+  exact le_of_mul_le_mul_left (by
+    nlinarith [mul_nonneg (sub_nonneg.2 hA)
+      (by nlinarith : 0 ≤ q * (∑ i, a i + #L * ((n : ℤ) - e)) - 2 * n * #L),
+      mul_le_mul_of_nonneg_left (by linarith :
+        (∑ i, ∑ x ∈ L, ∑ y ∈ L, if x i = y i then (1 : ℤ) else 0) ≤
+          n * (#L : ℤ) ^ 2 - #L * ((#L : ℤ) - 1) * d) hq1]) (Nat.cast_pos.2 hM)
 
 /-- **The q-ary Johnson bound**, in agreement form [GuruswamiRudraSudan2019, Theorem 7.3.1, at the
 radius of Exercise 7.7 for general `q`]: for a code of length `n` and minimum distance at least `d`
@@ -317,19 +260,16 @@ theorem card_filter_hammingDist_le_mul_le_of_mul_le [Nonempty α] {C : Finset (�
         ((Fintype.card α - 1) * (Fintype.card ι - e) ^ 2 + e ^ 2 -
           (Fintype.card α - 1) * Fintype.card ι * (Fintype.card ι - d)) ≤
       (Fintype.card α - 1) * Fintype.card ι * d := by
-  have h := card_filter_hammingDist_le_mul_le_of_mul_le_int hd w he
-  set n := Fintype.card ι
-  set q := Fintype.card α
-  set M := #{c ∈ C | hammingDist c w ≤ e}
-  have hq : 1 ≤ q := Fintype.card_pos
-  have hen : e ≤ n := Nat.le_of_mul_le_mul_left (he.trans (Nat.mul_le_mul_right n (q.sub_le 1))) hq
-  rcases le_or_gt ((q - 1) * (n - e) ^ 2 + e ^ 2) ((q - 1) * n * (n - d)) with hBX | hBX
+  rcases le_or_gt ((Fintype.card α - 1) * (Fintype.card ι - e) ^ 2 + e ^ 2)
+      ((Fintype.card α - 1) * Fintype.card ι * (Fintype.card ι - d)) with hBX | hBX
   · simp [Nat.sub_eq_zero_of_le hBX]
-  -- `(q - 1) n (n - d)` over `ℕ` is at least its value over `ℤ`, with equality when `d ≤ n`
-  have hdn : (n : ℤ) - d ≤ ((n - d : ℕ) : ℤ) := by omega
-  have hq1 : (0 : ℤ) ≤ (q : ℤ) - 1 := sub_nonneg.2 (Nat.one_le_cast.2 hq)
-  zify [hq, hen, hBX.le]
-  linarith [mul_nonneg M.cast_nonneg (mul_nonneg (mul_nonneg hq1 n.cast_nonneg) (sub_nonneg.2 hdn))]
+  have h := card_filter_hammingDist_le_mul_le_of_mul_le_int hd w he
+  set M := #{c ∈ C | hammingDist c w ≤ e}
+  zify [show 1 ≤ Fintype.card α from Fintype.card_pos, hBX.le, Nat.le_of_mul_le_mul_left
+    (he.trans (Nat.mul_le_mul_right _ (Nat.sub_le _ 1))) Fintype.card_pos]
+  nlinarith [mul_nonneg (mul_nonneg (sub_nonneg.2 (Nat.one_le_cast.2 (Fintype.card_pos (α := α))))
+      (Nat.cast_nonneg (Fintype.card ι)))
+    (show (0 : ℤ) ≤ ((Fintype.card ι - d : ℕ) : ℤ) - (Fintype.card ι - d) by omega)]
 
 /-- **The q-ary Johnson bound** on list sizes [GuruswamiRudraSudan2019, Theorem 7.3.1, at the
 radius of Exercise 7.7 for general `q`]: if `q e ≤ (q - 1) n` and

@@ -15,6 +15,7 @@ import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Polynomial.OfFn
 import Mathlib.Algebra.Polynomial.Reverse
 import Mathlib.RingTheory.Ideal.MonicSpan
+import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
 /-!
@@ -135,14 +136,13 @@ theorem poly_coeff_mul_eq_sum_range (p q : Polynomial F) (m : ℕ) :
 /-- Coefficient formula for `wordToPolyF c`. -/
 theorem wordToPolyF_coeff {n : ℕ} (c : Fin n → F) (k : ℕ) :
     (wordToPolyF c).coeff k = if h : k < n then c ⟨k, h⟩ else 0 := by
-  have heq : wordToPolyF c =
-      ∑ j ∈ Finset.range n, Polynomial.monomial j (if h : j < n then c ⟨j, h⟩ else 0) := by
-    unfold wordToPolyF
-    rw [← Fin.sum_univ_eq_sum_range]
-    exact Finset.sum_congr rfl fun i _ => by rw [dite_eq_left i.isLt]
-  rw [heq, Polynomial.finsetSum_coeff]
-  simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq, Finset.mem_range]
-  split_ifs <;> rfl
+  rw [wordToPolyF, Polynomial.finsetSum_coeff]
+  simp only [Polynomial.coeff_monomial_apply]
+  split_ifs with h
+  · rw [Finset.sum_eq_single_of_mem ⟨k, h⟩ (Finset.mem_univ _)]
+    · simp
+    · exact fun b _ hb => ite_eq_right (Ne.symm (Fin.val_ne_of_ne hb))
+  · exact Finset.sum_eq_zero fun i _ => ite_eq_right (by omega)
 
 private theorem wordToPolyF_add {n : ℕ} (a b : Fin n → F) :
     wordToPolyF (a + b) = wordToPolyF a + wordToPolyF b := by
@@ -154,34 +154,26 @@ private theorem wordToPolyF_smul {n : ℕ} (r : F) (a : Fin n → F) :
 
 /-- A word of length `n` gives a polynomial of degree less than `n`. -/
 theorem wordToPolyF_degree_lt {n : ℕ} (c : Fin n → F) :
-    (wordToPolyF c).degree < n := by
-  rw [Polynomial.degree_lt_iff_coeff_zero]
-  intro k hk
-  rw [wordToPolyF_coeff, dite_eq_right (Nat.not_lt_of_ge hk)]
+    (wordToPolyF c).degree < n :=
+  (Polynomial.degree_lt_iff_coeff_zero _ _).mpr fun _ hk => by
+    simp [wordToPolyF_coeff, Nat.not_lt_of_ge hk]
 
 private theorem wordToPolyF_natDegree_lt {n : ℕ} (hn : 1 ≤ n) (c : Fin n → F) :
     (wordToPolyF c).natDegree < n := by
-  rcases eq_or_ne (wordToPolyF c) 0 with h0 | hne
-  · rw [h0, Polynomial.natDegree_zero]
+  rcases eq_or_ne (wordToPolyF c) 0 with h | h
+  · rw [h, Polynomial.natDegree_zero]
     omega
-  · exact (Polynomial.natDegree_lt_iff_degree_lt hne).mpr (wordToPolyF_degree_lt c)
+  · exact (Polynomial.natDegree_lt_iff_degree_lt h).mpr (wordToPolyF_degree_lt c)
 
 /-- A word is determined by its coefficient polynomial. -/
 theorem wordToPolyF_injective {n : ℕ} :
-    Function.Injective (@wordToPolyF F _ n) := by
-  intro a b hab
-  ext i
-  have hc := congrArg (fun p => p.coeff i.val) hab
-  rw [wordToPolyF_coeff, wordToPolyF_coeff, dite_eq_left i.isLt, dite_eq_left i.isLt] at hc
-  exact hc
+    Function.Injective (@wordToPolyF F _ n) := fun _ _ hab =>
+  funext fun i => by simpa [wordToPolyF_coeff] using congrArg (·.coeff i.val) hab
 
 private theorem poly_degree_lt_of_eq_zero_or_natDegree_lt {p : Polynomial F} {n : ℕ}
-    (hp : p = 0 ∨ p.natDegree < n) : p.degree < n := by
-  rcases eq_or_ne p 0 with rfl | hne
-  · rw [Polynomial.degree_zero]
-    exact WithBot.bot_lt_coe n
-  · rw [Polynomial.degree_eq_natDegree hne]
-    exact WithBot.coe_lt_coe.mpr (hp.resolve_left hne)
+    (hp : p = 0 ∨ p.natDegree < n) : p.degree < n :=
+  hp.elim (by simp [·]) fun h =>
+    Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr h)
 
 end Semiring
 
@@ -192,24 +184,18 @@ theorem wordToPolyF_polyToWordF_eq_self {F : Type u} [Ring F] {n : ℕ} {p : Pol
   rcases subsingleton_or_nontrivial F with _ | _
   · exact Subsingleton.elim _ _
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · rcases hp with rfl | hlt
-    · simp [wordToPolyF]
-    · exact absurd hlt (Nat.not_lt_zero _)
+  · exact hp.elim (by simp [·, wordToPolyF]) fun h => absurd h (Nat.not_lt_zero _)
   have hmon : ((Polynomial.X : Polynomial F) ^ n - 1).Monic := by
-    simpa using Polynomial.monic_X_pow_sub_C (1 : F) (Nat.ne_of_gt hn)
+    simpa using Polynomial.monic_X_pow_sub_C (1 : F) hn.ne'
   have hdeg : ((Polynomial.X : Polynomial F) ^ n - 1).degree = n := by
-    rw [Polynomial.degree_eq_natDegree hmon.ne_zero]
-    simpa using Polynomial.natDegree_X_pow_sub_C (n := n) (1 : F)
-  have hmod : p %ₘ (Polynomial.X ^ n - 1) = p :=
-    (Polynomial.modByMonic_eq_self_iff hmon).mpr
-      (hdeg ▸ poly_degree_lt_of_eq_zero_or_natDegree_lt hp)
+    simpa [Polynomial.degree_eq_natDegree hmon.ne_zero] using
+      Polynomial.natDegree_X_pow_sub_C (n := n) (1 : F)
+  have hlt := poly_degree_lt_of_eq_zero_or_natDegree_lt hp
   ext k
   rw [wordToPolyF_coeff]
-  by_cases hk : k < n
-  · simp [hk, polyToWordF, hmod]
-  · rw [dite_eq_right hk]
-    exact ((Polynomial.degree_lt_iff_coeff_zero _ _).mp
-      (poly_degree_lt_of_eq_zero_or_natDegree_lt hp) k (Nat.le_of_not_lt hk)).symm
+  split_ifs with hk
+  · simp [polyToWordF, (Polynomial.modByMonic_eq_self_iff hmon).mpr (hdeg ▸ hlt)]
+  · exact ((Polynomial.degree_lt_iff_coeff_zero _ _).mp hlt k (Nat.le_of_not_lt hk)).symm
 
 section CommSemiring
 
@@ -285,6 +271,7 @@ private theorem monic_X_pow_sub_one {n : ℕ} (hn : 1 ≤ n) :
     ((Polynomial.X : Polynomial F) ^ n - 1).Monic := by
   simpa using Polynomial.monic_X_pow_sub_C (1 : F) (Nat.ne_of_gt hn)
 
+@[local simp]
 private theorem natDegree_X_pow_sub_one {n : ℕ} :
     ((Polynomial.X : Polynomial F) ^ n - 1).natDegree = n := by
   simpa using Polynomial.natDegree_X_pow_sub_C (n := n) (1 : F)
@@ -298,11 +285,8 @@ private theorem degree_X_pow_sub_one {n : ℕ} (hn : 1 ≤ n) :
 theorem polyToWordF_wordToPolyF {n : ℕ} (hn : 1 ≤ n) (c : Fin n → F) :
     polyToWordF n (wordToPolyF c) = c := by
   ext i
-  unfold polyToWordF
-  have hlt : (wordToPolyF c).degree < ((Polynomial.X : Polynomial F) ^ n - 1).degree := by
-    rw [degree_X_pow_sub_one hn]
-    exact wordToPolyF_degree_lt c
-  rw [(Polynomial.modByMonic_eq_self_iff (monic_X_pow_sub_one hn)).mpr hlt,
+  rw [polyToWordF, (Polynomial.modByMonic_eq_self_iff (monic_X_pow_sub_one hn)).mpr
+    ((degree_X_pow_sub_one (F := F) hn).symm ▸ wordToPolyF_degree_lt c),
     wordToPolyF_coeff, dite_eq_left i.isLt]
 
 /-- Converting `polyToWordF n p` back to a polynomial yields `p %ₘ (X ^ n - 1)` whenever
@@ -311,14 +295,12 @@ theorem wordToPolyF_polyToWordF {n : ℕ} (hn : 1 ≤ n) (p : Polynomial F) :
     wordToPolyF (polyToWordF n p) = p %ₘ (Polynomial.X ^ n - 1) := by
   ext k
   rw [wordToPolyF_coeff]
-  by_cases hk : k < n
-  · rw [dite_eq_left hk]
-    rfl
-  · rw [dite_eq_right hk]
-    have hlt : (p %ₘ (Polynomial.X ^ n - 1)).degree < n := by
-      rw [← degree_X_pow_sub_one (F := F) hn]
-      exact Polynomial.degree_modByMonic_lt p (monic_X_pow_sub_one hn)
-    exact ((Polynomial.degree_lt_iff_coeff_zero _ _).mp hlt k (Nat.le_of_not_lt hk)).symm
+  split_ifs with hk
+  · rfl
+  · exact ((Polynomial.degree_lt_iff_coeff_zero _ _).mp
+      (degree_X_pow_sub_one (F := F) hn ▸
+        Polynomial.degree_modByMonic_lt p (monic_X_pow_sub_one hn))
+      k (Nat.le_of_not_lt hk)).symm
 
 private theorem polyToWordF_zero {n : ℕ} :
     polyToWordF n (0 : Polynomial F) = 0 := by
@@ -333,9 +315,7 @@ private theorem polyToWordF_add {n : ℕ} (p q : Polynomial F) :
 private theorem polyToWordF_C_mul {n : ℕ} (r : F) (p : Polynomial F) :
     polyToWordF n (Polynomial.C r * p) = r • polyToWordF n p := by
   ext i
-  simp only [polyToWordF, Pi.smul_apply, smul_eq_mul]
-  rw [← Polynomial.smul_eq_C_mul, Polynomial.smul_modByMonic,
-    AddMonoidAlgebra.coeff_smul_apply, smul_eq_mul]
+  simp [polyToWordF, ← Polynomial.smul_eq_C_mul, Polynomial.smul_modByMonic]
 
 /-- A right rotation of the coefficient vector multiplies the word by `X` modulo
 `X ^ n - 1` ([Roth2006], §8.1, p. 243). At length zero both sides vanish. -/
@@ -345,62 +325,33 @@ theorem wordToPolyF_cyclicShiftWord {n : ℕ} (c : Fin n → F) :
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp [wordToPolyF]
   have hM := monic_X_pow_sub_one (F := F) hn
-  -- Compare coefficients of `X * wordToPolyF c - wordToPolyF (cyclicShiftWord c)`.
   have hdiff : Polynomial.X * wordToPolyF c - wordToPolyF (cyclicShiftWord c) =
       Polynomial.C (c ⟨n - 1, by omega⟩) * (Polynomial.X ^ n - 1) := by
     ext k
-    rw [Polynomial.coeff_sub, Polynomial.coeff_C_mul, Polynomial.coeff_sub,
-      Polynomial.coeff_X_pow, Polynomial.coeff_one]
-    by_cases hk0 : k = 0
-    · subst hk0
-      have h0n : (0 : ℕ) ≠ n := by omega
-      have h0lt : 0 < n := by omega
-      have hidx : (0 + n - 1) % n = n - 1 := by
-        rw [zero_add]
-        exact Nat.mod_eq_of_lt (by omega)
-      rw [Polynomial.mul_coeff_zero, Polynomial.coeff_X_zero, zero_mul,
-        wordToPolyF_coeff, dite_eq_left h0lt, ite_eq_right h0n, ite_eq_left rfl,
-        zero_sub, zero_sub, mul_neg, mul_one]
-      dsimp only [cyclicShiftWord]
-      congr 1
-      exact congrArg c (Fin.ext hidx)
-    · have hX : (Polynomial.X * wordToPolyF c).coeff k = (wordToPolyF c).coeff (k - 1) := by
-        cases k with
-        | zero => exact absurd rfl hk0
-        | succ m => exact Polynomial.coeff_X_mul (wordToPolyF c) m
-      rw [hX]
-      by_cases hkn : k < n
-      · have hk1 : k - 1 < n := by omega
-        have hkne : k ≠ n := by omega
-        have hidx : (k + n - 1) % n = k - 1 := by
-          have h1 : k + n - 1 = (k - 1) + n := by omega
-          rw [h1, Nat.add_mod_right, Nat.mod_eq_of_lt hk1]
-        rw [wordToPolyF_coeff, dite_eq_left hk1, wordToPolyF_coeff, dite_eq_left hkn,
-          ite_eq_right hkne, ite_eq_right hk0, sub_self, mul_zero]
-        dsimp only [cyclicShiftWord]
-        have heq : (⟨(k + n - 1) % n, Nat.mod_lt _ (Nat.zero_lt_of_lt hkn)⟩ : Fin n) =
-            ⟨k - 1, hk1⟩ := Fin.ext hidx
-        rw [heq, sub_self]
-      · by_cases hkeq : k = n
-        · subst hkeq
-          have hk1 : k - 1 < k := by omega
-          rw [wordToPolyF_coeff, dite_eq_left hk1, wordToPolyF_coeff, dite_eq_right (lt_irrefl k),
-            ite_eq_left rfl, ite_eq_right hk0, sub_zero, sub_zero, mul_one]
-        · have hk1 : ¬ k - 1 < n := by omega
-          rw [wordToPolyF_coeff, dite_eq_right hk1, wordToPolyF_coeff, dite_eq_right hkn,
-            ite_eq_right hkeq, ite_eq_right hk0, sub_self, mul_zero]
-  have hd : Polynomial.X ^ n - 1 ∣ Polynomial.X * wordToPolyF c -
-      wordToPolyF (cyclicShiftWord c) := by rw [hdiff]; exact dvd_mul_left _ _
-  rw [Polynomial.modByMonic_eq_of_dvd_sub hM hd, eq_comm,
+    cases k with
+    | zero =>
+      simp [wordToPolyF_coeff, cyclicShiftWord, hn, hn.ne,
+        Nat.mod_eq_of_lt (show n - 1 < n by omega)]
+    | succ m =>
+      simp only [Polynomial.coeff_sub, Polynomial.coeff_X_mul, wordToPolyF_coeff,
+        Polynomial.coeff_C_mul, Polynomial.coeff_X_pow, Polynomial.coeff_one,
+        Nat.add_eq_zero_iff, one_ne_zero, and_false, ite_false, sub_zero]
+      by_cases hm : m + 1 < n
+      · simp [hm, show m < n by omega, show m + 1 ≠ n by omega, cyclicShiftWord,
+          Nat.mod_eq_of_lt (show m < n by omega)]
+      · by_cases hmeq : m + 1 = n
+        · subst hmeq
+          simp
+        · simp [hm, hmeq, show ¬ m < n by omega]
+  rw [Polynomial.modByMonic_eq_of_dvd_sub hM (hdiff ▸ dvd_mul_left _ _), eq_comm,
     Polynomial.modByMonic_eq_self_iff hM, degree_X_pow_sub_one hn]
   exact wordToPolyF_degree_lt _
 
 private theorem cyclicShiftWord_polyToWordF {n : ℕ} (hn : 1 ≤ n) (p : Polynomial F) :
     cyclicShiftWord (polyToWordF n p) = polyToWordF n (Polynomial.X * p) := by
   apply wordToPolyF_injective
-  have hM := monic_X_pow_sub_one (F := F) hn
   rw [wordToPolyF_cyclicShiftWord, wordToPolyF_polyToWordF hn, wordToPolyF_polyToWordF hn]
-  apply Polynomial.modByMonic_eq_of_dvd_sub hM
+  apply Polynomial.modByMonic_eq_of_dvd_sub (monic_X_pow_sub_one hn)
   rw [← mul_sub]
   exact dvd_mul_of_dvd_right (Polynomial.dvd_modByMonic_sub _ _) _
 
@@ -444,18 +395,15 @@ theorem IsCyclicSubmodule.polyToWordF_mul_mem {n : ℕ} {C : Submodule F (Fin n 
     polyToWordF n (p * wordToPolyF c) ∈ C := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · rwa [Subsingleton.elim (polyToWordF 0 _) c]
-  have hm : wordToPolyF c ∈ cyclicSubmoduleIdeal hn hc := by
+  exact (cyclicSubmoduleIdeal hn hc).mul_mem_left p (by
     change polyToWordF n (wordToPolyF c) ∈ C
-    rwa [polyToWordF_wordToPolyF hn]
-  exact (cyclicSubmoduleIdeal hn hc).mul_mem_left p hm
+    rwa [polyToWordF_wordToPolyF hn])
 
 /-- Every divisor of `X ^ n - 1` generates a cyclic code ([Roth2006], Problem 8.1).
 No monicity or separability assumption is necessary. -/
 theorem isCyclicSubmodule_cyclicCodeOfGen {n : ℕ} {g : Polynomial F}
-    (hdvd : g ∣ Polynomial.X ^ n - 1) : IsCyclicSubmodule (cyclicCodeOfGen n g) := by
-  intro c hc
-  rw [mem_cyclicCodeOfGen_iff] at hc ⊢
-  rw [wordToPolyF_cyclicShiftWord, dvd_modByMonic_iff hdvd]
+    (hdvd : g ∣ Polynomial.X ^ n - 1) : IsCyclicSubmodule (cyclicCodeOfGen n g) := fun _ hc => by
+  rw [mem_cyclicCodeOfGen_iff, wordToPolyF_cyclicShiftWord, dvd_modByMonic_iff hdvd]
   exact dvd_mul_of_dvd_right hc Polynomial.X
 
 /-- **Canonical generator theorem for cyclic codes (Prange 1957):** for `1 ≤ n`, a linear code
@@ -467,38 +415,31 @@ theorem isCyclicSubmodule_iff_existsUnique_monic_gen {n : ℕ} (hn : 1 ≤ n)
       ∃! g : Polynomial F, g.Monic ∧ g ∣ (Polynomial.X ^ n - 1) ∧ C = cyclicCodeOfGen n g := by
   have hM := monic_X_pow_sub_one (F := F) hn
   constructor
-  · intro hcyc
-    let I := cyclicSubmoduleIdeal hn hcyc
-    have hM_mem : (Polynomial.X ^ n - 1 : Polynomial F) ∈ I := by
-      change polyToWordF n (Polynomial.X ^ n - 1) ∈ C
-      have h0 : polyToWordF n (Polynomial.X ^ n - 1 : Polynomial F) = 0 := by
-        ext i
-        unfold polyToWordF
-        rw [(Polynomial.modByMonic_eq_zero_iff_dvd hM).mpr (dvd_refl _), Polynomial.coeff_zero]
-        rfl
-      rw [h0]
-      exact C.zero_mem
-    have hI : I ≠ ⊥ := fun h => hM.ne_zero ((Ideal.mem_bot).mp (h ▸ hM_mem))
-    obtain ⟨g, hg_mon, hg_span⟩ := Polynomial.exists_monic_span I hI
-    have hI_iff (p : Polynomial F) : p ∈ I ↔ g ∣ p := by
-      rw [hg_span, Ideal.mem_span_singleton]
-    have hg_dvd : g ∣ Polynomial.X ^ n - 1 := (hI_iff _).mp hM_mem
-    have hC_eq : C = cyclicCodeOfGen n g := by
-      ext c
-      rw [mem_cyclicCodeOfGen_iff, ← hI_iff]
-      change c ∈ C ↔ polyToWordF n (wordToPolyF c) ∈ C
-      rw [polyToWordF_wordToPolyF hn]
-    refine ⟨g, ⟨hg_mon, hg_dvd, hC_eq⟩, ?_⟩
-    rintro g' ⟨hg'_mon, hg'_dvd, hC_eq'⟩
-    have hdvd_iff : ∀ p : Polynomial F, g' ∣ p ↔ g ∣ p := fun p => by
-      rw [← dvd_modByMonic_iff hg'_dvd, ← dvd_modByMonic_iff hg_dvd,
-        ← wordToPolyF_polyToWordF hn, ← mem_cyclicCodeOfGen_iff, ← mem_cyclicCodeOfGen_iff,
-        ← hC_eq', ← hC_eq]
-    have h1 : g' ∣ g := (hdvd_iff g).mpr (dvd_refl g)
-    have h2 : g ∣ g' := (hdvd_iff g').mp (dvd_refl g')
-    exact Polynomial.eq_of_monic_of_associated hg'_mon hg_mon (associated_of_dvd_dvd h1 h2)
-  · rintro ⟨g, ⟨_, hg_dvd, rfl⟩, _⟩
-    exact isCyclicSubmodule_cyclicCodeOfGen hg_dvd
+  swap
+  · rintro ⟨_, ⟨_, hdvd, rfl⟩, _⟩
+    exact isCyclicSubmodule_cyclicCodeOfGen hdvd
+  intro hcyc
+  let I := cyclicSubmoduleIdeal hn hcyc
+  have hM_mem : (Polynomial.X ^ n - 1 : Polynomial F) ∈ I := by
+    change polyToWordF n (Polynomial.X ^ n - 1) ∈ C
+    convert C.zero_mem
+    ext i
+    simp [polyToWordF, (Polynomial.modByMonic_eq_zero_iff_dvd hM).mpr dvd_rfl]
+  obtain ⟨g, hg_mon, hg_span⟩ :=
+    Polynomial.exists_monic_span I fun h => hM.ne_zero (Ideal.mem_bot.mp (h ▸ hM_mem))
+  have hg_dvd : g ∣ Polynomial.X ^ n - 1 := by
+    rwa [hg_span, Ideal.mem_span_singleton] at hM_mem
+  have hC_eq : C = cyclicCodeOfGen n g := by
+    ext c
+    rw [mem_cyclicCodeOfGen_iff, ← Ideal.mem_span_singleton, ← hg_span]
+    change c ∈ C ↔ polyToWordF n (wordToPolyF c) ∈ C
+    rw [polyToWordF_wordToPolyF hn]
+  refine ⟨g, ⟨hg_mon, hg_dvd, hC_eq⟩, fun g' ⟨hg'_mon, hg'_dvd, hC_eq'⟩ => ?_⟩
+  have hdvd_iff (p : Polynomial F) : g' ∣ p ↔ g ∣ p := by
+    rw [← dvd_modByMonic_iff hg'_dvd, ← dvd_modByMonic_iff hg_dvd, ← wordToPolyF_polyToWordF hn,
+      ← mem_cyclicCodeOfGen_iff, ← mem_cyclicCodeOfGen_iff, ← hC_eq', ← hC_eq]
+  exact Polynomial.eq_of_monic_of_associated hg'_mon hg_mon
+    (associated_of_dvd_dvd ((hdvd_iff g).mpr dvd_rfl) ((hdvd_iff g').mp dvd_rfl))
 
 /-! ### Generator matrix and dimension -/
 
@@ -520,13 +461,12 @@ theorem wordToPolyF_vecMul_cyclicGeneratorMatrix {R : Type*} [Semiring R] (n : �
     wordToPolyF (a ᵥ* cyclicGeneratorMatrix n g) = wordToPolyF a * g := by
   ext j
   rw [wordToPolyF_coeff]
-  by_cases hj : j < n
-  · rw [dite_eq_left hj, Matrix.vecMul, dotProduct, wordToPolyF, Finset.sum_mul, finsetSum_coeff]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [← C_mul_X_pow_eq_monomial, mul_assoc, coeff_C_mul, coeff_X_pow_mul']
-    rfl
-  · rw [dite_eq_right hj]
-    by_cases ha : wordToPolyF a = 0
+  split_ifs with hj
+  · rw [Matrix.vecMul, dotProduct, wordToPolyF, Finset.sum_mul, finsetSum_coeff]
+    exact Finset.sum_congr rfl fun i _ => by
+      rw [← C_mul_X_pow_eq_monomial, mul_assoc, coeff_C_mul, coeff_X_pow_mul']
+      rfl
+  · rcases eq_or_ne (wordToPolyF a) 0 with ha | ha
     · simp [ha]
     have hlt := (natDegree_lt_iff_degree_lt ha).mpr (wordToPolyF_degree_lt a)
     exact (coeff_eq_zero_of_natDegree_lt (natDegree_mul_le.trans_lt (by omega))).symm
@@ -538,23 +478,18 @@ theorem range_vecMulLinear_cyclicGeneratorMatrix {R : Type*} [CommSemiring R]
     LinearMap.range (cyclicGeneratorMatrix n g).vecMulLinear = cyclicCodeOfGen n g := by
   ext c
   rw [LinearMap.mem_range, mem_cyclicCodeOfGen_iff]
-  constructor
-  · rintro ⟨a, rfl⟩
-    rw [Matrix.vecMulLinear_apply, wordToPolyF_vecMul_cyclicGeneratorMatrix]
+  refine ⟨fun ⟨a, ha⟩ => ?_, fun ⟨q, hq⟩ => ?_⟩
+  · rw [← ha, Matrix.vecMulLinear_apply, wordToPolyF_vecMul_cyclicGeneratorMatrix]
     exact dvd_mul_left g _
-  · rintro ⟨q, hq⟩
-    by_cases hz : wordToPolyF c = 0
-    · refine ⟨0, wordToPolyF_injective ?_⟩
-      rw [hz, map_zero]
-      simp [wordToPolyF]
+  · rcases eq_or_ne (wordToPolyF c) 0 with hz | hz
+    · exact ⟨0, wordToPolyF_injective (by rw [map_zero, hz]; simp [wordToPolyF])⟩
     have hlt := (natDegree_lt_iff_degree_lt hz).mpr (wordToPolyF_degree_lt c)
     rw [hq] at hz hlt
     rw [natDegree_mul (left_ne_zero_of_mul hz) (right_ne_zero_of_mul hz)] at hlt
     classical
     refine ⟨toFn (n - g.natDegree) q, wordToPolyF_injective ?_⟩
-    rw [Matrix.vecMulLinear_apply, wordToPolyF_vecMul_cyclicGeneratorMatrix, hq,
-      wordToPolyF, ← ofFn_eq_sum_monomial, ofFn_comp_toFn_eq_id_of_natDegree_lt (by omega),
-      mul_comm]
+    rw [Matrix.vecMulLinear_apply, wordToPolyF_vecMul_cyclicGeneratorMatrix, hq, wordToPolyF,
+      ← ofFn_eq_sum_monomial, ofFn_comp_toFn_eq_id_of_natDegree_lt (by omega), mul_comm]
 
 /-- The last `n - deg g` columns form a lower triangular matrix with the leading
 coefficient of `g` on the diagonal. Hence the generator matrix has full row rank. -/
@@ -563,35 +498,26 @@ theorem rank_cyclicGeneratorMatrix {R : Type*} [CommRing R] [IsDomain R] (n : �
     (cyclicGeneratorMatrix n g).rank = n - g.natDegree := by
   let col : Fin (n - g.natDegree) → Fin n := fun j => ⟨g.natDegree + j.val, by omega⟩
   let A := (cyclicGeneratorMatrix n g).submatrix id col
-  have lower : A.IsLowerTriangular := by
-    intro i j hij
-    change i.val < j.val at hij
-    change (if i.val ≤ g.natDegree + j.val then g.coeff (g.natDegree + j.val - i.val)
-      else 0) = 0
-    rw [ite_eq_left (by omega)]
-    exact coeff_eq_zero_of_natDegree_lt (by omega)
-  have hdet : A.det ≠ 0 := by
-    apply lower.det_ne_zero_iff.mpr
-    intro i
-    simp only [A, Matrix.diag_apply, Matrix.submatrix_apply, id_eq, col,
-      cyclicGeneratorMatrix, Matrix.of_apply, Nat.le_add_left, ite_true, Nat.add_sub_cancel]
-    exact leadingCoeff_ne_zero.mpr hg
-  apply le_antisymm
-  · exact Matrix.rank_le_height _
-  · have hle : A.rank ≤ _ := Matrix.rank_submatrix_le (cyclicGeneratorMatrix n g) id col
-    rwa [Matrix.rank_of_det_ne_zero hdet, Fintype.card_fin] at hle
+  have lower : A.IsLowerTriangular := fun i j hij => by
+    have hij' : i.val < j.val := hij
+    simp [A, col, cyclicGeneratorMatrix, show i.val ≤ g.natDegree + j.val by omega,
+      coeff_eq_zero_of_natDegree_lt (show g.natDegree < g.natDegree + j.val - i.val by omega)]
+  have hdet : A.det ≠ 0 := lower.det_ne_zero_iff.mpr fun i => by
+    simpa [A, col, cyclicGeneratorMatrix] using leadingCoeff_ne_zero.mpr hg
+  refine le_antisymm (Matrix.rank_le_height _) ?_
+  have hle := Matrix.rank_submatrix_le (cyclicGeneratorMatrix n g) id col
+  rwa [Matrix.rank_of_det_ne_zero hdet, Fintype.card_fin] at hle
 
 /-- Exact dimension of the length-`n` polynomial code of multiples of `g ≠ 0`. -/
 theorem finrank_cyclicCodeOfGen {R : Type*} [CommRing R] [IsDomain R] (n : ℕ)
     (g : R[X]) (hg : g ≠ 0) :
     Module.finrank R (cyclicCodeOfGen n g) = n - g.natDegree := by
-  rw [← range_vecMulLinear_cyclicGeneratorMatrix]
-  have hinj : Function.Injective (cyclicGeneratorMatrix n g).vecMulLinear := by
-    intro a b hab
-    have h := congrArg wordToPolyF hab
-    simp only [Matrix.vecMulLinear_apply, wordToPolyF_vecMul_cyclicGeneratorMatrix] at h
-    exact wordToPolyF_injective (mul_right_cancel₀ hg h)
-  rw [LinearMap.finrank_range_of_inj hinj, Module.finrank_fin_fun]
+  rw [← range_vecMulLinear_cyclicGeneratorMatrix, LinearMap.finrank_range_of_inj,
+    Module.finrank_fin_fun]
+  intro a b hab
+  have h := congrArg wordToPolyF hab
+  simp only [Matrix.vecMulLinear_apply, wordToPolyF_vecMul_cyclicGeneratorMatrix] at h
+  exact wordToPolyF_injective (mul_right_cancel₀ hg h)
 
 end GeneratorMatrix
 
@@ -620,12 +546,9 @@ monic polynomial of degree at least `n`. -/
 theorem IsCyclicSubmodule.existsUnique_monic_of_ne_bot {n : ℕ} {C : Submodule F (Fin n → F)}
     (hc : IsCyclicSubmodule C) (hne : C ≠ ⊥) :
     ∃! g : Polynomial F, g.Monic ∧ C = cyclicCodeOfGen n g := by
-  have hn : 1 ≤ n := Nat.pos_of_ne_zero fun h => by
-    subst n
-    exact hne (Subsingleton.elim _ _)
+  have hn : 1 ≤ n := Nat.pos_of_ne_zero fun h => hne (by subst h; exact Subsingleton.elim _ _)
   obtain ⟨g, ⟨hm, _, hg⟩, hu⟩ := (isCyclicSubmodule_iff_existsUnique_monic_gen hn C).mp hc
-  exact ⟨g, ⟨hm, hg⟩, fun h ⟨hm', hh⟩ =>
-    hu h ⟨hm', hc.dvd_X_pow_sub_one hne hh, hh⟩⟩
+  exact ⟨g, ⟨hm, hg⟩, fun h ⟨hm', hh⟩ => hu h ⟨hm', hc.dvd_X_pow_sub_one hne hh, hh⟩⟩
 
 /-! ### Reciprocal check-polynomial dual theorem -/
 
@@ -634,241 +557,101 @@ private theorem monicReciprocalPoly_eq_C_mul_reverse (h : Polynomial F) :
   unfold monicReciprocalPoly
   congr 1
   ext j
-  rw [Polynomial.finsetSum_coeff, Polynomial.coeff_reverse]
-  simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq, Finset.mem_range]
-  by_cases hj : j ≤ h.natDegree
-  · rw [ite_eq_left (Nat.lt_succ_of_le hj), Polynomial.revAt_le hj]
-  · have hgt : h.natDegree < j := Nat.lt_of_not_ge hj
-    rw [ite_eq_right (Nat.not_lt.mpr hgt), Polynomial.revAt_eq_self_of_lt hgt,
-      Polynomial.coeff_eq_zero_of_natDegree_lt hgt]
+  simp only [Polynomial.finsetSum_coeff, Polynomial.coeff_reverse,
+    Polynomial.coeff_monomial_apply, Finset.sum_ite_eq, Finset.mem_range]
+  split_ifs with hj
+  · rw [Polynomial.revAt_le (Nat.lt_succ_iff.mp hj)]
+  · rw [Polynomial.revAt_eq_self_of_lt (by omega),
+      Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)]
 
 private theorem reverse_X_pow_sub_one {n : ℕ} :
     ((Polynomial.X : Polynomial F) ^ n - 1).reverse = -(Polynomial.X ^ n - 1) := by
-  rw [Polynomial.reverse, natDegree_X_pow_sub_one, Polynomial.reflect_sub,
-    Polynomial.reflect_monomial, Polynomial.revAt_le (le_refl n), Nat.sub_self, pow_zero]
-  have h1 : Polynomial.reflect n (1 : Polynomial F) = Polynomial.X ^ n := by
-    simpa only [map_one, one_mul] using Polynomial.reflect_C (1 : F) n
-  rw [h1, neg_sub]
+  simp [Polynomial.reverse, neg_sub]
 
 private theorem finrank_cyclicDualSubmodule {n : ℕ} (C : Submodule F (Fin n → F)) :
     Module.finrank F C + Module.finrank F (cyclicDualSubmodule C) = n := by
-  let b := Module.finBasis F C
-  let d := Module.finrank F C
-  let Ψ : (Fin n → F) →ₗ[F] (Fin d → F) :=
-    { toFun := fun y j => ∑ i : Fin n, (b j).val i * y i
-      map_add' := fun y₁ y₂ => by
-        ext j
-        simp [mul_add, Finset.sum_add_distrib]
-      map_smul' := fun r y => by
-        ext j
-        simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-        exact Finset.sum_congr rfl fun i _ => by ring }
-  -- Identify `ker Ψ` with `cyclicDualSubmodule C` and prove `Ψ` is surjective.
-  have hker : LinearMap.ker Ψ = cyclicDualSubmodule C := by
+  let b := Pi.basisFun F (Fin n)
+  have hdual (y x : Fin n → F) : b.toDual y x = ∑ i : Fin n, x i * y i := by
+    conv_lhs => rw [← b.sum_repr x]
+    simp only [map_sum, map_smul, smul_eq_mul, b.toDual_apply_left]
+    rfl
+  have hmap : cyclicDualSubmodule C = C.dualAnnihilator.map b.toDualEquiv.symm.toLinearMap := by
+    rw [← Submodule.comap_equiv_eq_map_symm]
     ext y
-    rw [LinearMap.mem_ker, mem_cyclicDualSubmodule_iff]
-    constructor
-    · intro hy x hx
-      have hrepr := b.sum_repr ⟨x, hx⟩
-      have hx_eq : x = ∑ j : Fin d, b.repr ⟨x, hx⟩ j • (b j).val := by
-        have := congrArg Subtype.val hrepr
-        simpa only [Submodule.coe_sum, SetLike.val_smul] using this.symm
-      calc (∑ i : Fin n, x i * y i)
-          = ∑ i : Fin n, (∑ j : Fin d, b.repr ⟨x, hx⟩ j * (b j).val i) * y i := by
-              refine Finset.sum_congr rfl fun i _ => ?_
-              conv_lhs => rw [hx_eq]
-              simp
-        _ = ∑ j : Fin d, b.repr ⟨x, hx⟩ j * ∑ i : Fin n, (b j).val i * y i := by
-              simp_rw [Finset.sum_mul, Finset.mul_sum]
-              rw [Finset.sum_comm]
-              refine Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun i _ => by ring
-        _ = 0 := by
-              refine Finset.sum_eq_zero fun j _ => ?_
-              have hj := congrFun hy j
-              change (∑ i : Fin n, (b j).val i * y i) = 0 at hj
-              rw [hj, mul_zero]
-    · intro hy
-      ext j
-      exact hy (b j).val (b j).property
-  have hsurj : Function.Surjective Ψ := by
-    intro w
-    obtain ⟨U, hU⟩ := Submodule.exists_isCompl C
-    let fext : (Fin n → F) →ₗ[F] F := (b.constr F w).comp (C.projectionOnto U hU)
-    refine ⟨fun i => fext (Pi.single i 1), ?_⟩
-    ext j
-    change (∑ i : Fin n, (b j).val i * fext (Pi.single i 1)) = w j
-    have hbj_sum : (b j).val = ∑ i : Fin n, (b j).val i • Pi.single i (1 : F) := by
-      ext k
-      simp [Pi.single_apply]
-    have hmap : fext (b j).val = ∑ i : Fin n, (b j).val i * fext (Pi.single i 1) := by
-      conv_lhs => rw [hbj_sum]
-      simp [map_sum]
-    rw [← hmap]
-    have hproj : C.projectionOnto U hU (b j).val = b j :=
-      Submodule.projectionOnto_apply_left hU (b j)
-    change (b.constr F w) (C.projectionOnto U hU (b j).val) = w j
-    rw [hproj, b.constr_basis]
-  have hrange : LinearMap.range Ψ = ⊤ := LinearMap.range_eq_top.mpr hsurj
-  have hrk := LinearMap.finrank_range_add_finrank_ker Ψ
-  rw [hrange, hker, finrank_top, Module.finrank_fin_fun, Module.finrank_fin_fun] at hrk
-  exact hrk
+    simp [Submodule.mem_dualAnnihilator, hdual]
+  rw [hmap, LinearEquiv.finrank_map_eq, ← (Subspace.quotEquivAnnihilator C).finrank_eq, add_comm,
+    Submodule.finrank_quotient_add_finrank, Module.finrank_fin_fun]
 
 /-- Basic structural properties of the monic reciprocal of the check polynomial
 `h = (X ^ n - 1) /ₘ g`. -/
 private theorem monicReciprocalPoly_checkPoly_props {n : ℕ} (hn : 1 ≤ n)
     {g h : Polynomial F} (hmon : g.Monic) (hgh : g * h = Polynomial.X ^ n - 1) :
-    h.coeff 0 ≠ 0 ∧ h.natDegree = n - g.natDegree ∧ h.reverse.natDegree = h.natDegree ∧
+    g.natDegree + h.natDegree = n ∧ h.reverse.natDegree = h.natDegree ∧
       (monicReciprocalPoly h).Monic ∧ monicReciprocalPoly h ∣ (Polynomial.X ^ n - 1) ∧
       (monicReciprocalPoly h).natDegree = n - g.natDegree := by
-  have hM := monic_X_pow_sub_one (F := F) hn
-  have hh_ne : h ≠ 0 := fun h0 => by
-    rw [h0, mul_zero] at hgh
-    exact hM.ne_zero hgh.symm
-  have hh_deg : h.natDegree = n - g.natDegree := by
-    have hsum : g.natDegree + h.natDegree = n := by
-      rw [← Polynomial.natDegree_mul hmon.ne_zero hh_ne, hgh, natDegree_X_pow_sub_one]
-    omega
-  have hh0_ne : h.coeff 0 ≠ 0 := by
-    have hc0 : (g * h).coeff 0 = -1 := by
-      rw [hgh, Polynomial.coeff_sub, Polynomial.coeff_X_pow,
-        ite_eq_right (Nat.ne_of_lt hn), AddMonoidAlgebra.coeff_one_zero, zero_sub]
-    rw [Polynomial.mul_coeff_zero] at hc0
-    intro hh0
-    rw [hh0, mul_zero] at hc0
-    exact neg_ne_zero.mpr one_ne_zero hc0.symm
-  have hrev_deg : h.reverse.natDegree = h.natDegree := by
-    apply le_antisymm h.reverse_natDegree_le
-    refine Polynomial.le_natDegree_of_ne_zero ?_
-    rw [Polynomial.coeff_reverse, Polynomial.revAt_le (le_refl _), Nat.sub_self]
-    exact hh0_ne
-  have hrev_lc : h.reverse.leadingCoeff = h.coeff 0 := by
-    rw [Polynomial.leadingCoeff, hrev_deg, Polynomial.coeff_reverse,
-      Polynomial.revAt_le (le_refl _), Nat.sub_self]
-  have hmon_rec : (monicReciprocalPoly h).Monic := by
-    rw [monicReciprocalPoly_eq_C_mul_reverse, Polynomial.Monic, Polynomial.leadingCoeff_mul,
-      Polynomial.leadingCoeff_C, hrev_lc]
-    exact inv_mul_cancel₀ hh0_ne
-  have hdeg_rec : (monicReciprocalPoly h).natDegree = n - g.natDegree := by
-    rw [monicReciprocalPoly_eq_C_mul_reverse, Polynomial.natDegree_C_mul (inv_ne_zero hh0_ne),
-      hrev_deg, hh_deg]
-  have hdvd_rec : monicReciprocalPoly h ∣ Polynomial.X ^ n - 1 := by
-    refine ⟨-Polynomial.C (h.coeff 0) * g.reverse, ?_⟩
+  have hh_ne : h ≠ 0 := fun h0 => (monic_X_pow_sub_one (F := F) hn).ne_zero (by simp [← hgh, h0])
+  have hsum : g.natDegree + h.natDegree = n := by
+    simpa [hgh] using (Polynomial.natDegree_mul hmon.ne_zero hh_ne).symm
+  have hh0_ne : h.coeff 0 ≠ 0 := fun hh0 =>
+    (one_ne_zero (α := F))
+      (by simpa [show (0 : ℕ) ≠ n by omega, hh0] using (congrArg (·.coeff 0) hgh).symm)
+  have hht : h.natTrailingDegree = 0 := Polynomial.natTrailingDegree_eq_zero.mpr (Or.inr hh0_ne)
+  have hrev_deg : h.reverse.natDegree = h.natDegree := by simp [Polynomial.reverse_natDegree, hht]
+  refine ⟨hsum, hrev_deg, ?_, ?_, ?_⟩
+  · rw [monicReciprocalPoly_eq_C_mul_reverse, Polynomial.Monic, Polynomial.leadingCoeff_mul,
+      Polynomial.leadingCoeff_C, Polynomial.reverse_leadingCoeff, Polynomial.trailingCoeff, hht,
+      inv_mul_cancel₀ hh0_ne]
+  · refine ⟨-Polynomial.C (h.coeff 0) * g.reverse, ?_⟩
+    have hprod : g.reverse * h.reverse = -(Polynomial.X ^ n - 1) := by
+      rw [← Polynomial.reverse_mul_of_domain, hgh, reverse_X_pow_sub_one]
+    have hinv : Polynomial.C (h.coeff 0)⁻¹ * Polynomial.C (h.coeff 0) = 1 := by
+      rw [← map_mul, inv_mul_cancel₀ hh0_ne, map_one]
     rw [monicReciprocalPoly_eq_C_mul_reverse]
-    have hprod : h.reverse * g.reverse = -(Polynomial.X ^ n - 1) := by
-      rw [mul_comm, ← Polynomial.reverse_mul_of_domain, hgh, reverse_X_pow_sub_one]
-    calc Polynomial.X ^ n - 1
-        = -(Polynomial.C (h.coeff 0)⁻¹ * Polynomial.C (h.coeff 0)) * (-(Polynomial.X ^ n - 1)) := by
-            rw [← map_mul, inv_mul_cancel₀ hh0_ne, map_one]
-            ring
-      _ = (Polynomial.C (h.coeff 0)⁻¹ * h.reverse) * (-Polynomial.C (h.coeff 0) * g.reverse) := by
-            rw [← hprod]
-            ring
-  exact ⟨hh0_ne, hh_deg, hrev_deg, hmon_rec, hdvd_rec, hdeg_rec⟩
+    linear_combination -(Polynomial.X ^ n - 1) * hinv +
+      Polynomial.C (h.coeff 0)⁻¹ * Polynomial.C (h.coeff 0) * hprod
+  · rw [monicReciprocalPoly_eq_C_mul_reverse, Polynomial.natDegree_C_mul (inv_ne_zero hh0_ne),
+      hrev_deg]
+    omega
 
 /-- Every codeword generated by `monicReciprocalPoly h` is orthogonal to `cyclicCodeOfGen n g`. -/
 private theorem cyclicCodeOfGen_monicReciprocalPoly_le_dual {n : ℕ} (hn : 1 ≤ n)
     {g h : Polynomial F} (hmon : g.Monic) (hgh : g * h = Polynomial.X ^ n - 1)
-    (hh0_ne : h.coeff 0 ≠ 0) (hh_deg : h.natDegree = n - g.natDegree)
+    (hsum : g.natDegree + h.natDegree = n)
     (hrev_deg : h.reverse.natDegree = h.natDegree) :
     cyclicCodeOfGen n (monicReciprocalPoly h) ≤ cyclicDualSubmodule (cyclicCodeOfGen n g) := by
-  have hg_le : g.natDegree ≤ n := by
-    have h1 :=
-      Polynomial.natDegree_le_of_dvd ⟨h, hgh.symm⟩ (monic_X_pow_sub_one (F := F) hn).ne_zero
-    rwa [natDegree_X_pow_sub_one] at h1
-  intro y hy
-  rw [mem_cyclicDualSubmodule_iff]
-  intro x hx
-  rw [mem_cyclicCodeOfGen_iff] at hx hy
-  rcases hx with ⟨a, ha⟩
-  rcases hy with ⟨b, hb⟩
-  have ha_eq : wordToPolyF x = a * g := by rw [ha, mul_comm]
-  have hb_eq : wordToPolyF y = (b * Polynomial.C (h.coeff 0)⁻¹) * h.reverse := by
-    rw [monicReciprocalPoly_eq_C_mul_reverse] at hb
-    rw [hb]
-    ring
-  set b' := b * Polynomial.C (h.coeff 0)⁻¹
-  rcases eq_or_ne a 0 with rfl | ha_ne
-  · rw [zero_mul] at ha_eq
-    have hx0 : x = 0 := wordToPolyF_injective (by
-      rw [ha_eq]
-      simp [wordToPolyF])
-    simp [hx0]
-  rcases eq_or_ne b' 0 with hb'0 | hb'_ne
-  · rw [hb'0, zero_mul] at hb_eq
-    have hy0 : y = 0 := wordToPolyF_injective (by
-      rw [hb_eq]
-      simp [wordToPolyF])
-    simp [hy0]
-  have hrev_ne : h.reverse ≠ 0 :=
-    mt Polynomial.reverse_eq_zero.mp fun h0 => hh0_ne (by rw [h0, Polynomial.coeff_zero])
-  have ha_deg : a.natDegree < h.natDegree := by
-    have hlt := wordToPolyF_natDegree_lt hn x
-    rw [ha_eq, Polynomial.natDegree_mul ha_ne hmon.ne_zero] at hlt
-    omega
-  have hpy_deg : (wordToPolyF y).natDegree = b'.natDegree + h.natDegree := by
-    rw [hb_eq, Polynomial.natDegree_mul hb'_ne hrev_ne, hrev_deg]
-  have hb'_deg : b'.natDegree < g.natDegree := by
-    have hlt := wordToPolyF_natDegree_lt hn y
-    rw [hpy_deg] at hlt
-    omega
-  -- Express `∑ i, x i * y i` as the `(n - 1)`-st coefficient of a multiple of `X ^ n - 1`.
-  have hrev_rev : h.reverse.reverse = h := by
-    ext m
-    rw [Polynomial.coeff_reverse, hrev_deg, Polynomial.coeff_reverse, Polynomial.revAt_invol]
-  set py := wordToPolyF y
-  set d := g.natDegree - 1 - b'.natDegree
-  have hd_sum : d + py.natDegree = n - 1 := by omega
-  have hrev_coeff : ∀ k < n, (Polynomial.X ^ d * py.reverse).coeff k = py.coeff (n - 1 - k) := by
-    intro k hk
-    rw [Polynomial.coeff_X_pow_mul']
-    by_cases hdk : d ≤ k
-    · have hkd : k - d ≤ py.natDegree :=
-        Nat.sub_le_of_le_add (by
-          rw [Nat.add_comm, hd_sum]
-          exact Nat.le_sub_one_of_lt hk)
-      rw [ite_eq_left hdk, Polynomial.coeff_reverse, Polynomial.revAt_le hkd]
-      congr 1
-      have hpy_eq : py.natDegree = n - 1 - d := Nat.eq_sub_of_add_eq' hd_sum
-      rw [hpy_eq, Nat.sub_sub, Nat.add_sub_of_le hdk]
-    · rw [ite_eq_right hdk]
-      have hlt : py.natDegree < n - 1 - k := by
-        rw [← hd_sum]
-        refine Nat.lt_sub_of_add_lt ?_
-        rw [Nat.add_comm]
-        exact Nat.add_lt_add_right (Nat.lt_of_not_ge hdk) _
-      exact (Polynomial.coeff_eq_zero_of_natDegree_lt hlt).symm
+  rintro y ⟨b, hb⟩ x ⟨a, ha⟩
   have hdot : (∑ i : Fin n, x i * y i) =
-      (wordToPolyF x * (Polynomial.X ^ d * py.reverse)).coeff (n - 1) := by
+      (wordToPolyF x * (wordToPolyF y).reflect (n - 1)).coeff (n - 1) := by
     rw [poly_coeff_mul_eq_sum_range, Nat.sub_add_cancel hn, ← Fin.sum_univ_eq_sum_range]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [hrev_coeff (n - 1 - i.val) (by omega),
-      Nat.sub_sub_self (Nat.le_sub_one_of_lt i.isLt),
-      wordToPolyF_coeff, wordToPolyF_coeff, dite_eq_left i.isLt, dite_eq_left i.isLt]
-  have hpy_rev : py.reverse = b'.reverse * h := by
-    rw [hb_eq, Polynomial.reverse_mul_of_domain, hrev_rev]
-  set R : Polynomial F := Polynomial.X ^ d * a * b'.reverse
-  have hprod_eq : wordToPolyF x * (Polynomial.X ^ d * py.reverse) =
-      (Polynomial.X ^ n - 1) * R := by
-    rw [ha_eq, hpy_rev, ← hgh]
-    dsimp only [R]
+    exact Finset.sum_congr rfl fun i _ => by
+      simp [wordToPolyF_coeff, i.isLt, Nat.sub_sub_self (Nat.le_sub_one_of_lt i.isLt)]
+  rw [hdot]
+  rcases eq_or_ne (wordToPolyF x) 0 with hx0 | hx0
+  · simp [hx0]
+  rcases eq_or_ne (wordToPolyF y) 0 with hy0 | hy0
+  · simp [hy0]
+  set b' := Polynomial.C (h.coeff 0)⁻¹ * b
+  have hb_eq : wordToPolyF y = b' * h.reverse := by
+    rw [hb, monicReciprocalPoly_eq_C_mul_reverse]
     ring
-  have hR_deg : R = 0 ∨ R.natDegree < n - 1 := by
-    rcases eq_or_ne R 0 with h0 | hne
-    · exact Or.inl h0
-    · right
-      have h1 : R.natDegree ≤ (Polynomial.X ^ d * a).natDegree + b'.reverse.natDegree :=
-        Polynomial.natDegree_mul_le
-      have h2 : (Polynomial.X ^ d * a).natDegree ≤
-          (Polynomial.X ^ d : Polynomial F).natDegree + a.natDegree :=
-        Polynomial.natDegree_mul_le
-      have h3 : b'.reverse.natDegree ≤ b'.natDegree := b'.reverse_natDegree_le
-      rw [Polynomial.natDegree_X_pow] at h2
-      omega
-  rw [hdot, hprod_eq, sub_mul, one_mul, Polynomial.coeff_sub,
-    Polynomial.coeff_X_pow_mul', ite_eq_right (by omega : ¬ n ≤ n - 1)]
-  rcases hR_deg with h0 | hlt
-  · rw [h0, Polynomial.coeff_zero, sub_self]
-  · rw [Polynomial.coeff_eq_zero_of_natDegree_lt hlt, sub_self]
+  have hax := wordToPolyF_natDegree_lt hn x
+  rw [ha, Polynomial.natDegree_mul hmon.ne_zero (right_ne_zero_of_mul (ha ▸ hx0))] at hax
+  have hby := wordToPolyF_natDegree_lt hn y
+  rw [hb_eq, Polynomial.natDegree_mul (left_ne_zero_of_mul (hb_eq ▸ hy0))
+    (right_ne_zero_of_mul (hb_eq ▸ hy0)), hrev_deg] at hby
+  have href : (wordToPolyF y).reflect (n - 1) = b'.reflect (g.natDegree - 1) * h := by
+    rw [hb_eq, show n - 1 = (g.natDegree - 1) + h.natDegree by omega,
+      Polynomial.reflect_mul _ _ (by omega) h.reverse_natDegree_le, Polynomial.reverse,
+      Polynomial.reflect_reflect]
+  have hR_lt : (a * b'.reflect (g.natDegree - 1)).natDegree < n - 1 := by
+    have h1 := Polynomial.natDegree_mul_le (p := a) (q := b'.reflect (g.natDegree - 1))
+    have h2 := Polynomial.natDegree_reflect_le (N := g.natDegree - 1) (p := b')
+    omega
+  rw [ha, href, show g * a * (b'.reflect (g.natDegree - 1) * h) =
+      (Polynomial.X ^ n - 1) * (a * b'.reflect (g.natDegree - 1)) by
+        linear_combination (a * b'.reflect (g.natDegree - 1)) * hgh,
+    sub_mul, one_mul, Polynomial.coeff_sub, Polynomial.coeff_X_pow_mul', ite_eq_right (by omega),
+    Polynomial.coeff_eq_zero_of_natDegree_lt hR_lt, sub_self]
 
 /-- **Reciprocal check-polynomial dual theorem:** for `1 ≤ n` and any monic divisor `g` of
 `X ^ n - 1` with check polynomial `h = (X ^ n - 1) /ₘ g`, `monicReciprocalPoly h` is a monic
@@ -883,23 +666,16 @@ theorem cyclicDualSubmodule_eq_reciprocal {n : ℕ} (hn : 1 ≤ n)
         cyclicCodeOfGen n (monicReciprocalPoly ((Polynomial.X ^ n - 1) /ₘ g)) := by
   set h := (Polynomial.X ^ n - 1) /ₘ g
   have hgh : g * h = Polynomial.X ^ n - 1 := by
-    have hrem : (Polynomial.X ^ n - 1) %ₘ g = 0 :=
-      (Polynomial.modByMonic_eq_zero_iff_dvd hmon).mpr hdvd
     have hdm := Polynomial.modByMonic_add_div (Polynomial.X ^ n - 1) g
-    rw [hrem, zero_add] at hdm
-    exact hdm
-  obtain ⟨hh0_ne, hh_deg, hrev_deg, hmon_rec, hdvd_rec, hdeg_rec⟩ :=
+    rwa [(Polynomial.modByMonic_eq_zero_iff_dvd hmon).mpr hdvd, zero_add] at hdm
+  obtain ⟨hsum, hrev_deg, hmon_rec, hdvd_rec, hdeg_rec⟩ :=
     monicReciprocalPoly_checkPoly_props hn hmon hgh
-  have hle := cyclicCodeOfGen_monicReciprocalPoly_le_dual hn hmon hgh hh0_ne hh_deg hrev_deg
-  have hfin_eq :
-      Module.finrank F (cyclicCodeOfGen n (monicReciprocalPoly h)) =
-        Module.finrank F (cyclicDualSubmodule (cyclicCodeOfGen n g)) := by
-    have h1 := finrank_cyclicCodeOfGen n (monicReciprocalPoly h) hmon_rec.ne_zero
-    have h2 := finrank_cyclicCodeOfGen n g hmon.ne_zero
-    have h3 := finrank_cyclicDualSubmodule (cyclicCodeOfGen n g)
-    rw [hdeg_rec] at h1
-    omega
-  exact ⟨hmon_rec, hdvd_rec, hdeg_rec, (Submodule.eq_of_le_of_finrank_eq hle hfin_eq).symm⟩
+  have hle := cyclicCodeOfGen_monicReciprocalPoly_le_dual hn hmon hgh hsum hrev_deg
+  refine ⟨hmon_rec, hdvd_rec, hdeg_rec, (Submodule.eq_of_le_of_finrank_eq hle ?_).symm⟩
+  have h1 := finrank_cyclicCodeOfGen n (monicReciprocalPoly h) hmon_rec.ne_zero
+  have h2 := finrank_cyclicCodeOfGen n g hmon.ne_zero
+  have h3 := finrank_cyclicDualSubmodule (cyclicCodeOfGen n g)
+  omega
 
 /-! ### Separable generating idempotents -/
 
@@ -918,75 +694,41 @@ structure IsCyclicGenIdempotent (n : ℕ) (g e : Polynomial F) : Prop where
 private theorem isCoprime_of_mul_eq_X_pow_sub_one {n : ℕ} (hn : 1 ≤ n) (hcop : (n : F) ≠ 0)
     {g h : Polynomial F} (hgh : g * h = Polynomial.X ^ n - 1) :
     IsCoprime g h := by
-  set M : Polynomial F := Polynomial.X ^ n - 1
-  have hM_deriv : Polynomial.C (n : F)⁻¹ * Polynomial.X * M.derivative - M = 1 := by
-    have hd : M.derivative = Polynomial.C (n : F) * (Polynomial.X : Polynomial F) ^ (n - 1) := by
-      dsimp only [M]
-      rw [Polynomial.derivative_sub, Polynomial.derivative_X_pow, Polynomial.derivative_one,
-        sub_zero]
-    rw [hd]
-    have hpow : Polynomial.X * (Polynomial.C (n : F) * (Polynomial.X : Polynomial F) ^ (n - 1)) =
-        Polynomial.C (n : F) * Polynomial.X ^ n := by
-      have h1 : (Polynomial.X : Polynomial F) * Polynomial.X ^ (n - 1) = Polynomial.X ^ n := by
-        rw [← pow_succ', Nat.sub_add_cancel hn]
-      calc Polynomial.X * (Polynomial.C (n : F) * Polynomial.X ^ (n - 1))
-          = Polynomial.C (n : F) * (Polynomial.X * Polynomial.X ^ (n - 1)) := by ring
-        _ = Polynomial.C (n : F) * Polynomial.X ^ n := by rw [h1]
-    calc Polynomial.C (n : F)⁻¹ * Polynomial.X *
-            (Polynomial.C (n : F) * Polynomial.X ^ (n - 1)) - M
-        = Polynomial.C (n : F)⁻¹ *
-            (Polynomial.X * (Polynomial.C (n : F) * Polynomial.X ^ (n - 1))) - M := by ring
-      _ = (Polynomial.C (n : F)⁻¹ * Polynomial.C (n : F)) * Polynomial.X ^ n -
-            (Polynomial.X ^ n - 1) := by
-          rw [hpow]
-          ring
-      _ = 1 := by
-          rw [← map_mul, inv_mul_cancel₀ hcop, map_one]
-          ring
-  set b := Polynomial.C (n : F)⁻¹ * Polynomial.X
-  refine ⟨b * h.derivative - h, b * g.derivative, ?_⟩
-  have hmd : M.derivative = g.derivative * h + g * h.derivative := by
-    rw [← hgh, Polynomial.derivative_mul]
-  calc (b * h.derivative - h) * g + (b * g.derivative) * h
-      = b * (g.derivative * h + g * h.derivative) - g * h := by ring
-    _ = b * M.derivative - M := by rw [← hmd, hgh]
-    _ = 1 := hM_deriv
+  set b : Polynomial F := Polynomial.C (n : F)⁻¹ * Polynomial.X
+  have hpow : (Polynomial.X : Polynomial F) * Polynomial.X ^ (n - 1) = Polynomial.X ^ n := by
+    rw [← pow_succ', Nat.sub_add_cancel hn]
+  have hinv : Polynomial.C (n : F)⁻¹ * Polynomial.C (n : F) = 1 := by
+    rw [← map_mul, inv_mul_cancel₀ hcop, map_one]
+  have hmd : Polynomial.C (n : F) * Polynomial.X ^ (n - 1) =
+      g.derivative * h + g * h.derivative := by
+    simpa [Polynomial.derivative_mul, Polynomial.derivative_X_pow] using
+      (congrArg Polynomial.derivative hgh).symm
+  exact ⟨b * h.derivative - h, b * g.derivative, by
+    linear_combination (Polynomial.C (n : F)⁻¹ * Polynomial.C (n : F)) * hpow +
+      Polynomial.X ^ n * hinv - b * hmd - hgh⟩
 
 /-- Any two degree-`< n` generating idempotents of the same cyclic code are equal. -/
 private theorem isCyclicGenIdempotent_unique {n : ℕ} (hn : 1 ≤ n) {g e₁ e₂ : Polynomial F}
     (h₁ : IsCyclicGenIdempotent n g e₁) (h₂ : IsCyclicGenIdempotent n g e₂) :
     e₁ = e₂ := by
-  have hM := monic_X_pow_sub_one (F := F) hn
-  set M : Polynomial F := Polynomial.X ^ n - 1
-  have hcross : ∀ a b : Polynomial F,
-      IsCyclicGenIdempotent n g a → IsCyclicGenIdempotent n g b → M ∣ (a - a * b) := by
-    intro a b ha hb
-    have hword := wordToPolyF_polyToWordF_eq_self ha.eq_zero_or_natDegree_lt
-    have hmem : polyToWordF n a ∈ cyclicCodeOfGen n g := by
-      rw [ha.mem_code_iff]
-      refine ⟨1, ?_⟩
-      rw [hword, one_mul, sub_self]
-      exact dvd_zero M
-    obtain ⟨q, hq⟩ := (hb.mem_code_iff (polyToWordF n a)).mp hmem
-    rw [hword] at hq
-    have hmul : M ∣ (a - q * b) * b := dvd_mul_of_dvd_left hq b
-    have hid : M ∣ q * (b * b - b) := dvd_mul_of_dvd_right hb.idempotent_mod q
-    have hcomb : a - a * b = (a - q * b) - (a - q * b) * b - q * (b * b - b) := by ring
-    rw [hcomb]
-    exact dvd_sub (dvd_sub hq hmul) hid
-  have hdiff : M ∣ e₁ - e₂ := by
-    have hcomb : e₁ - e₂ = (e₁ - e₁ * e₂) - (e₂ - e₂ * e₁) := by ring
-    rw [hcomb]
-    exact dvd_sub (hcross e₁ e₂ h₁ h₂) (hcross e₂ e₁ h₂ h₁)
-  have hsub_lt : (e₁ - e₂).degree < M.degree := by
-    rw [degree_X_pow_sub_one hn]
-    exact lt_of_le_of_lt (Polynomial.degree_sub_le e₁ e₂)
-      (max_lt (poly_degree_lt_of_eq_zero_or_natDegree_lt h₁.eq_zero_or_natDegree_lt)
-        (poly_degree_lt_of_eq_zero_or_natDegree_lt h₂.eq_zero_or_natDegree_lt))
-  have hzero : e₁ - e₂ = 0 := by
-    have hrem := (Polynomial.modByMonic_eq_zero_iff_dvd hM).mpr hdiff
-    rwa [(Polynomial.modByMonic_eq_self_iff hM).mpr hsub_lt] at hrem
-  exact sub_eq_zero.mp hzero
+  have hcross {a b : Polynomial F} (ha : IsCyclicGenIdempotent n g a)
+      (hb : IsCyclicGenIdempotent n g b) : (Polynomial.X ^ n - 1) ∣ (a - a * b) := by
+    have hw := wordToPolyF_polyToWordF_eq_self ha.eq_zero_or_natDegree_lt
+    obtain ⟨q, hq⟩ :=
+      (hb.mem_code_iff (polyToWordF n a)).mp ((ha.mem_code_iff _).mpr ⟨1, by simp [hw]⟩)
+    rw [hw] at hq
+    simpa only [show a - a * b = (a - q * b) * (1 - b) - q * (b * b - b) by ring] using
+      dvd_sub (dvd_mul_of_dvd_left hq _) (dvd_mul_of_dvd_right hb.idempotent_mod q)
+  have hdiff : (Polynomial.X ^ n - 1) ∣ (e₁ - e₂) := by
+    simpa only [show e₁ - e₂ = (e₁ - e₁ * e₂) - (e₂ - e₂ * e₁) by ring] using
+      dvd_sub (hcross h₁ h₂) (hcross h₂ h₁)
+  refine sub_eq_zero.mp ?_
+  by_contra hne
+  have hle := Polynomial.degree_le_of_dvd hdiff hne
+  rw [degree_X_pow_sub_one hn] at hle
+  exact not_lt_of_ge hle ((Polynomial.degree_sub_le _ _).trans_lt (max_lt
+    (poly_degree_lt_of_eq_zero_or_natDegree_lt h₁.eq_zero_or_natDegree_lt)
+    (poly_degree_lt_of_eq_zero_or_natDegree_lt h₂.eq_zero_or_natDegree_lt)))
 
 /-- **Separable cyclic idempotent theorem:** for `1 ≤ n` with `(n : F) ≠ 0`, every cyclic code
 `cyclicCodeOfGen n g` (`g.Monic`, `g ∣ X ^ n - 1`) possesses a unique degree-`< n` generating
@@ -999,67 +741,28 @@ theorem existsUnique_cyclicGenIdempotent_of_ne_zero {n : ℕ} (hn : 1 ≤ n)
   set M : Polynomial F := Polynomial.X ^ n - 1
   set h := M /ₘ g
   have hgh : g * h = M := by
-    have hrem : M %ₘ g = 0 := (Polynomial.modByMonic_eq_zero_iff_dvd hmon).mpr hdvd
-    have hdm := Polynomial.modByMonic_add_div M g
-    rw [hrem, zero_add] at hdm
-    exact hdm
-  -- Use Bézout coefficients `u * g + v * h = 1` to construct `e = (u * g) %ₘ M`.
+    simpa [h, (Polynomial.modByMonic_eq_zero_iff_dvd hmon).mpr hdvd] using
+      Polynomial.modByMonic_add_div M g
   obtain ⟨u, v, huv⟩ := isCoprime_of_mul_eq_X_pow_sub_one hn hcop hgh
   set e := (u * g) %ₘ M
-  have he_lt : e = 0 ∨ e.natDegree < n := by
-    rcases eq_or_ne e 0 with h0 | hne
-    · exact Or.inl h0
-    · right
-      have hlt := Polynomial.degree_modByMonic_lt (u * g) hM
-      rw [degree_X_pow_sub_one hn] at hlt
-      exact (Polynomial.natDegree_lt_iff_degree_lt hne).mpr hlt
   have he_mod : M ∣ (e - u * g) := Polynomial.dvd_modByMonic_sub (u * g) M
-  have he_idem : M ∣ (e * e - e) := by
-    rcases he_mod with ⟨q, hq⟩
-    have he_eq : e = u * g + M * q := by rw [eq_add_of_sub_eq hq, add_comm]
-    have huv1 : u * g - 1 = -(v * h) := by
-      calc u * g - 1 = u * g - (u * g + v * h) := by rw [huv]
-        _ = -(v * h) := by ring
-    refine ⟨q * (2 * (u * g) + M * q - 1) - u * v, ?_⟩
-    calc e * e - e
-        = (u * g) * (u * g - 1) + M * (q * (2 * (u * g) + M * q - 1)) := by
-            rw [he_eq]
-            ring
-      _ = -(u * v) * (g * h) + M * (q * (2 * (u * g) + M * q - 1)) := by
-            rw [huv1]
-            ring
-      _ = M * (q * (2 * (u * g) + M * q - 1) - u * v) := by
-            rw [hgh]
-            ring
-  have hg_dvd_e : g ∣ e := by
-    rw [dvd_modByMonic_iff hdvd]
-    exact dvd_mul_left g u
-  have he_gen : IsCyclicGenIdempotent n g e := by
-    refine ⟨he_lt, he_idem, fun c => ?_⟩
-    rw [mem_cyclicCodeOfGen_iff]
-    constructor
-    · rintro ⟨w, hw⟩
-      refine ⟨wordToPolyF c, ?_⟩
-      rcases he_mod with ⟨q, hq⟩
-      have he_eq : e = u * g + M * q := by rw [eq_add_of_sub_eq hq, add_comm]
-      have h1e : 1 - e = v * h - M * q := by
-        calc 1 - e = (u * g + v * h) - (u * g + M * q) := by rw [huv, he_eq]
-          _ = v * h - M * q := by ring
-      refine ⟨w * v - wordToPolyF c * q, ?_⟩
-      calc wordToPolyF c - wordToPolyF c * e
-          = wordToPolyF c * (1 - e) := by ring
-        _ = (g * w) * (v * h) - wordToPolyF c * (M * q) := by
-            conv_lhs => rw [h1e, mul_sub]
-            rw [hw]
-        _ = (g * h) * (w * v) - M * (wordToPolyF c * q) := by ring
-        _ = M * (w * v - wordToPolyF c * q) := by
-            rw [hgh]
-            ring
-    · rintro ⟨q, hq⟩
-      have h1 : g ∣ wordToPolyF c - q * e := dvd_trans hdvd hq
-      have h2 : g ∣ q * e := dvd_mul_of_dvd_right hg_dvd_e q
-      simpa [sub_add_cancel] using dvd_add h1 h2
-  exact ⟨e, he_gen, fun e' he' => isCyclicGenIdempotent_unique hn he' he_gen⟩
+  have he_gen : IsCyclicGenIdempotent n g e :=
+    { eq_zero_or_natDegree_lt := (eq_or_ne e 0).imp_right fun hne =>
+        (Polynomial.natDegree_lt_iff_degree_lt hne).mpr
+          (degree_X_pow_sub_one (F := F) hn ▸ Polynomial.degree_modByMonic_lt (u * g) hM)
+      idempotent_mod := by
+        rw [show e * e - e = (e - u * g) * (e + u * g - 1) - u * v * M by
+          linear_combination u * g * huv - u * v * hgh]
+        exact dvd_sub (dvd_mul_of_dvd_left he_mod _) (dvd_mul_left M _)
+      mem_code_iff := fun c => by
+        rw [mem_cyclicCodeOfGen_iff]
+        refine ⟨fun ⟨w, hw⟩ => ⟨wordToPolyF c, ?_⟩, fun ⟨q, hq⟩ => ?_⟩
+        · rw [show wordToPolyF c - wordToPolyF c * e = w * v * M - (e - u * g) * (g * w) by
+            linear_combination (1 - e) * hw - g * w * huv + w * v * hgh]
+          exact dvd_sub (dvd_mul_left M _) (dvd_mul_of_dvd_left he_mod _)
+        · simpa [e, sub_add_cancel] using dvd_add (dvd_trans hdvd hq)
+            (dvd_mul_of_dvd_right ((dvd_modByMonic_iff hdvd).mpr (dvd_mul_left g u)) q) }
+  exact ⟨e, he_gen, fun _ he' => isCyclicGenIdempotent_unique hn he' he_gen⟩
 
 /-- **Complete all-field cyclic idempotent biconditional:** for `1 ≤ n`, every cyclic code of
 length `n` over `F` admits a degree-`< n` generating idempotent if and only if `(n : F) ≠ 0`. -/
@@ -1067,84 +770,40 @@ theorem forall_exists_cyclicGenIdempotent_iff {n : ℕ} (hn : 1 ≤ n) :
     (∀ g : Polynomial F, g.Monic → g ∣ (Polynomial.X ^ n - 1) →
       ∃ e : Polynomial F, IsCyclicGenIdempotent n g e) ↔
       (n : F) ≠ 0 := by
-  constructor
-  · intro hall h0
-    -- Factor `n = p * m` where `p = ringChar F` is prime, so `(X ^ m - 1) ^ p = X ^ n - 1`.
-    set p := ringChar F
-    have hp_dvd : p ∣ n := (ringChar.spec F n).mp h0
-    have hp_ne : p ≠ 0 := fun hp0 => by
-      rw [hp0, zero_dvd_iff] at hp_dvd
-      omega
-    have hp_prime : p.Prime := by
-      rcases CharP.char_is_prime_or_zero F p with hp | hp0
-      · exact hp
-      · exact absurd hp0 hp_ne
-    rcases hp_dvd with ⟨m, hm⟩
-    have hm_pos : 1 ≤ m := Nat.pos_of_ne_zero fun h => by
-      rw [h, mul_zero] at hm
-      omega
-    have hm_lt : m < n := by
-      have h1 : 2 * m ≤ p * m := Nat.mul_le_mul_right m hp_prime.two_le
-      omega
-    have hfact : Fact p.Prime := ⟨hp_prime⟩
-    have hcharP : CharP (Polynomial F) p :=
-      ⟨fun k => by rw [← Polynomial.C_eq_natCast, Polynomial.C_eq_zero, CharP.cast_eq_zero_iff F p]⟩
-    set g : Polynomial F := Polynomial.X ^ m - 1
-    have hg_mon : g.Monic := monic_X_pow_sub_one hm_pos
-    have hg_pow : g ^ p = Polynomial.X ^ n - 1 := by
-      have hadd : (g + 1) ^ p = g ^ p + 1 ^ p := add_pow_char g 1 p
-      have hg1 : g + 1 = Polynomial.X ^ m := by
-        dsimp only [g]
-        ring
-      rw [hg1, one_pow, ← pow_mul, mul_comm m p, ← hm] at hadd
-      exact eq_sub_of_add_eq hadd.symm
-    have hg_dvd : g ∣ Polynomial.X ^ n - 1 := by
-      rw [← hg_pow]
-      exact dvd_pow_self g hp_ne
-    -- Any generating idempotent `e` for `g` must be divisible by `g ^ p = X ^ n - 1`, so `e = 0`.
-    obtain ⟨e, he_lt, he_idem, he_iff⟩ := hall g hg_mon hg_dvd
-    have hM := monic_X_pow_sub_one (F := F) hn
-    have hword_e : wordToPolyF (polyToWordF n e) = e :=
-      wordToPolyF_polyToWordF_eq_self he_lt
-    have hg_dvd_e : g ∣ e := by
-      have hmem : polyToWordF n e ∈ cyclicCodeOfGen n g := by
-        rw [he_iff]
-        refine ⟨1, ?_⟩
-        rw [hword_e, one_mul, sub_self]
-        exact dvd_zero _
-      rw [mem_cyclicCodeOfGen_iff, hword_e] at hmem
-      exact hmem
-    have hcop_ge : IsCoprime g (e - 1) := by
-      rcases hg_dvd_e with ⟨k, hk⟩
-      refine ⟨k, -1, ?_⟩
-      calc k * g + (-1) * (e - 1) = g * k - e + 1 := by ring
-        _ = 1 := by
-            rw [← hk]
-            ring
-    have hcop_gp : IsCoprime (g ^ p) (e - 1) := hcop_ge.pow_left
-    have hM_dvd_e : (Polynomial.X ^ n - 1) ∣ e := by
-      rw [← hg_pow] at he_idem ⊢
-      have he_fac : e * e - e = e * (e - 1) := by ring
-      rw [he_fac] at he_idem
-      exact hcop_gp.dvd_of_dvd_mul_right he_idem
-    have he0 : e = 0 := by
-      have hrem := (Polynomial.modByMonic_eq_zero_iff_dvd hM).mpr hM_dvd_e
-      have hself : e %ₘ (Polynomial.X ^ n - 1) = e := by
-        rw [← wordToPolyF_polyToWordF hn, hword_e]
-      exact hself.symm.trans hrem
-    have hword_g : wordToPolyF (polyToWordF n g) = g :=
-      wordToPolyF_polyToWordF_eq_self (Or.inr (by
-        rw [natDegree_X_pow_sub_one]
-        exact hm_lt))
-    have hmem_g : polyToWordF n g ∈ cyclicCodeOfGen n g := by
-      rw [mem_cyclicCodeOfGen_iff, hword_g]
-    obtain ⟨q, hq⟩ := (he_iff (polyToWordF n g)).mp hmem_g
-    rw [hword_g, he0, mul_zero, sub_zero] at hq
-    have hle := Polynomial.natDegree_le_of_dvd hq hg_mon.ne_zero
-    rw [natDegree_X_pow_sub_one, natDegree_X_pow_sub_one] at hle
-    omega
-  · intro hne g hmon hdvd
-    exact (existsUnique_cyclicGenIdempotent_of_ne_zero hn hne g hmon hdvd).exists
+  refine ⟨fun hall h0 => ?_, fun hne g hmon hdvd =>
+    (existsUnique_cyclicGenIdempotent_of_ne_zero hn hne g hmon hdvd).exists⟩
+  set p := ringChar F
+  have hp_dvd : p ∣ n := (ringChar.spec F n).mp h0
+  have hp_ne : p ≠ 0 := fun h => Nat.ne_of_gt hn (zero_dvd_iff.mp (h ▸ hp_dvd))
+  have hp_prime : p.Prime := (CharP.char_is_prime_or_zero F p).resolve_right hp_ne
+  obtain ⟨m, hm⟩ := hp_dvd
+  have hm_pos : 1 ≤ m := Nat.pos_of_ne_zero fun h => Nat.ne_of_gt hn (by simpa [h] using hm)
+  have hm_lt : m < n := hm.symm ▸ lt_mul_of_one_lt_left hm_pos hp_prime.one_lt
+  have : Fact p.Prime := ⟨hp_prime⟩
+  have : CharP (Polynomial F) p :=
+    ⟨fun k => by rw [← Polynomial.C_eq_natCast, Polynomial.C_eq_zero, CharP.cast_eq_zero_iff F p]⟩
+  set g : Polynomial F := Polynomial.X ^ m - 1
+  have hg_mon : g.Monic := monic_X_pow_sub_one hm_pos
+  have hg_pow : g ^ p = Polynomial.X ^ n - 1 := by
+    rw [sub_pow_char, one_pow, ← pow_mul, mul_comm m p, ← hm]
+  obtain ⟨e, he_lt, he_idem, he_iff⟩ := hall g hg_mon (hg_pow ▸ dvd_pow_self g hp_ne)
+  have hword_e := wordToPolyF_polyToWordF_eq_self he_lt
+  obtain ⟨k, hk⟩ : g ∣ e := by
+    simpa [hword_e] using (he_iff (polyToWordF n e)).mpr ⟨1, by simp [hword_e]⟩
+  have hM_dvd_e : (Polynomial.X ^ n - 1) ∣ e := by
+    rw [← hg_pow] at he_idem ⊢
+    exact (IsCoprime.pow_left (x := g) (y := e - 1)
+      ⟨k, -1, by linear_combination -hk⟩).dvd_of_dvd_mul_right
+      (by simpa [mul_sub] using he_idem)
+  have he0 : e = 0 := by
+    rw [← hword_e, wordToPolyF_polyToWordF hn,
+      (Polynomial.modByMonic_eq_zero_iff_dvd (monic_X_pow_sub_one hn)).mpr hM_dvd_e]
+  have hword_g : wordToPolyF (polyToWordF n g) = g :=
+    wordToPolyF_polyToWordF_eq_self (Or.inr (by simpa [g] using hm_lt))
+  obtain ⟨q, hq⟩ := (he_iff (polyToWordF n g)).mp (by simp [hword_g])
+  have hle := Polynomial.natDegree_le_of_dvd (by simpa [hword_g, he0] using hq) hg_mon.ne_zero
+  simp only [g, natDegree_X_pow_sub_one] at hle
+  omega
 
 end Field
 

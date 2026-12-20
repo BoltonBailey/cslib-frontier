@@ -14,10 +14,7 @@ public import Mathlib.Algebra.Polynomial.Roots
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.LinearAlgebra.Matrix.ToLin
 
 /-!
 # Sudan interpolants, weighted degree, and elimination
@@ -144,32 +141,18 @@ of `(1, w)`-weighted degree at most `D`: for each `j ≤ D` there are `j / w + 1
 weighted degree exactly `j`. -/
 theorem add_one_mul_add_two_le_two_mul_mul_card_monomials {w : ℕ} (hw : 1 ≤ w) (D : ℕ) :
     (D + 1) * (D + 2) ≤ 2 * w * #(monomials w D) := by
-  -- the monomials of weighted degree `j`
-  let fiber : ℕ → Finset (ℕ × ℕ) := fun j => {ab ∈ monomials w D | ab.1 + w * ab.2 = j}
-  have hcard : #(monomials w D) = ∑ j ∈ range (D + 1), #(fiber j) :=
-    card_eq_sum_card_fiberwise fun ab hab =>
-      mem_range.2 (Nat.lt_succ_of_le (mem_monomials.1 hab).2.2)
-  have hfiber (j : ℕ) (hj : j ∈ range (D + 1)) : j / w + 1 ≤ #(fiber j) := by
-    have hjD := Nat.lt_succ_iff.1 (mem_range.1 hj)
-    calc j / w + 1 = #((range (j / w + 1)).image fun b => (j - w * b, b)) := by
-          rw [card_image_of_injective _ fun b b' h => (Prod.ext_iff.1 h).2, card_range]
-      _ ≤ #(fiber j) := by
-          refine card_le_card fun ab hab => ?_
-          obtain ⟨b, hb, rfl⟩ := mem_image.1 hab
-          have hb : w * b ≤ j :=
-            (Nat.mul_le_mul_left w (Nat.lt_succ_iff.1 (mem_range.1 hb))).trans (Nat.mul_div_le j w)
-          have hbj : b ≤ j := (Nat.le_mul_of_pos_left b hw).trans hb
-          refine mem_filter.2 ⟨mem_monomials.2 ⟨?_, ?_, ?_⟩, ?_⟩ <;> dsimp only <;> omega
-  calc
-    (D + 1) * (D + 2) = ∑ j ∈ range (D + 1), 2 * (j + 1) := by
-      rw [← mul_sum]
-      exact (Finset.two_mul_sum_range_natCast_succ (R := ℕ) _).symm
-    _ ≤ ∑ j ∈ range (D + 1), 2 * w * #(fiber j) := by
-        refine sum_le_sum fun j hj => ?_
-        rw [mul_assoc]
-        exact Nat.mul_le_mul_left 2 ((Nat.lt_mul_div_succ j hw).trans_le
-          (Nat.mul_le_mul_left w (hfiber j hj)))
-    _ = 2 * w * #(monomials w D) := by rw [← mul_sum, hcard]
+  refine (Finset.two_mul_sum_range_natCast_succ (R := ℕ) (D + 1)).symm.trans_le
+    (((Nat.mul_le_mul_left 2 ((sum_le_sum fun j _ => Nat.lt_mul_div_succ j hw).trans_eq
+      (mul_sum ..).symm)).trans_eq (mul_assoc ..).symm).trans (Nat.mul_le_mul_left _ ?_))
+  simpa only [card_sigma, card_range] using
+    card_le_card_of_surjOn (fun ab : ℕ × ℕ => (⟨ab.1 + w * ab.2, ab.2⟩ : Σ _ : ℕ, ℕ))
+      (s := monomials w D) (t := (range (D + 1)).sigma fun j => range (j / w + 1))
+      fun ⟨j, b⟩ h => by
+        simp only [mem_coe, mem_sigma, mem_range] at h
+        have hwb : w * b ≤ j := (Nat.mul_le_mul_left w (by omega)).trans (Nat.mul_div_le j w)
+        exact ⟨(j - w * b, b), mem_monomials.2
+          ⟨by omega, (Nat.le_mul_of_pos_left b hw).trans (by omega), by dsimp only; omega⟩,
+          Sigma.ext (by dsimp only; omega) HEq.rfl⟩
 
 /-- `Q` has `(1, d)`-weighted degree at most `D`: every nonzero coefficient `Q_{a,b} X ^ a Y ^ b`
 has `a + d * b ≤ D`. -/
@@ -178,9 +161,8 @@ def WeightedDegreeLE (d D : ℕ) (Q : F[X][Y]) : Prop :=
 
 /-- The zero polynomial has `(1, d)`-weighted degree at most `D`. -/
 @[simp]
-theorem weightedDegreeLE_zero (d D : ℕ) : WeightedDegreeLE d D (0 : F[X][Y]) := by
-  intro a b hab
-  simp at hab
+theorem weightedDegreeLE_zero (d D : ℕ) : WeightedDegreeLE d D (0 : F[X][Y]) :=
+  fun _ _ h => absurd (by simp) h
 
 /-- Monotonicity of `(1, d)`-weighted degree in the bound `D`. -/
 theorem WeightedDegreeLE.mono {d D D' : ℕ} {Q : F[X][Y]} (hQ : WeightedDegreeLE d D Q)
@@ -201,28 +183,25 @@ theorem WeightedDegreeLE.natDegree_mul_le {d D : ℕ} {Q : F[X][Y]}
     (hQ : WeightedDegreeLE d D Q) : Q.natDegree * d ≤ D := by
   rcases eq_or_ne Q 0 with rfl | hQ0
   · simp
-  · have hlead : Q.coeff Q.natDegree ≠ 0 := leadingCoeff_ne_zero.2 hQ0
-    have := hQ _ _ (leadingCoeff_ne_zero.2 hlead)
-    rw [mul_comm]
-    omega
+  · simpa [mul_comm] using
+      Nat.le_of_add_left_le (hQ _ _ (leadingCoeff_ne_zero.2 (leadingCoeff_ne_zero.2 hQ0)))
 
 /-- Evaluating `Q(X, P(X))` at `x` evaluates `Q` at `(x, P(x))`. -/
 theorem _root_.Polynomial.eval_eval_eq_evalEval {R : Type*} [CommSemiring R] (Q : R[X][Y])
     (P : R[X]) (x : R) : (Q.eval P).eval x = Q.evalEval x (P.eval x) := by
   rw [← map_evalRingHom_eval, eval_map]
-  exact (hom_eval₂ Q (RingHom.id _) (evalRingHom x) P).trans (by rw [RingHom.comp_id]; rfl)
+  simpa using hom_eval₂ Q (RingHom.id _) (evalRingHom x) P
 
 /-- Substituting `Y = P(X)`, with `P` of degree at most `d`, into a bivariate polynomial of
 `(1, d)`-weighted degree at most `E` gives a polynomial of degree at most `E`. -/
 theorem WeightedDegreeLE.natDegree_eval_le {d E : ℕ} {S : F[X][Y]} {P : F[X]}
     (hS : WeightedDegreeLE d E S) (hP : P.natDegree ≤ d) : (S.eval P).natDegree ≤ E := by
-  rw [eval_eq_sum_range]
-  refine natDegree_sum_le_of_forall_le _ _ fun b _ => ?_
+  refine (eval_eq_sum_range P).symm ▸ natDegree_sum_le_of_forall_le _ _ fun b _ => ?_
   rcases eq_or_ne (S.coeff b) 0 with h0 | h0
   · simp [h0]
-  have := hS _ b (leadingCoeff_ne_zero.2 h0)
-  nat_degree
-  nlinarith
+  · exact (Polynomial.natDegree_mul_le.trans (Nat.add_le_add_left
+      (natDegree_pow_le.trans (Nat.mul_le_mul_left _ hP)) _)).trans
+      (by simpa [mul_comm] using hS _ b (leadingCoeff_ne_zero.2 h0))
 
 /-! ### Bivariate polynomials from coefficients -/
 
@@ -236,23 +215,16 @@ zero otherwise. -/
 theorem coeff_coeff_bivariateOf (M : Finset (ℕ × ℕ)) (c : ℕ × ℕ → F) (a b : ℕ) :
     ((bivariateOf M c).coeff b).coeff a = if (a, b) ∈ M then c (a, b) else 0 := by
   classical
-  simp only [bivariateOf, finsetSum_coeff]
-  rw [Finset.sum_congr rfl fun m _ => (?_ :
-    ((monomial m.2 (monomial m.1 (c m))).coeff b).coeff a = if (a, b) = m then c m else 0)]
-  · exact Finset.sum_ite_eq M (a, b) c
-  · obtain ⟨a', b'⟩ := m
-    rcases eq_or_ne b' b with rfl | hb
-    · rcases eq_or_ne a' a with rfl | ha
-      · simp [coeff_monomial]
-      · simp [coeff_monomial, ha.symm]
-    · simp [coeff_monomial, hb.symm]
+  rw [bivariateOf, finsetSum_coeff, finsetSum_coeff, ← Finset.sum_ite_eq M (a, b) c]
+  refine sum_congr rfl fun ⟨a', b'⟩ _ => ?_
+  rcases eq_or_ne b' b with rfl | hb
+  · simp [coeff_monomial, Finsupp.single_apply]
+  · simp [coeff_monomial, hb.symm]
 
 /-- The value of `bivariateOf M c` at `(x, y)` is `∑ m ∈ M, c m * x ^ m.1 * y ^ m.2`. -/
 theorem evalEval_bivariateOf (M : Finset (ℕ × ℕ)) (c : ℕ × ℕ → F) (x y : F) :
     (bivariateOf M c).evalEval x y = ∑ m ∈ M, c m * x ^ m.1 * y ^ m.2 := by
-  simp only [bivariateOf, evalEval_finsetSum]
-  refine sum_congr rfl fun m _ => ?_
-  simp [evalEval, eval_monomial, mul_assoc]
+  simp [bivariateOf, evalEval_finsetSum, evalEval, eval_monomial, mul_assoc]
 
 /-- `bivariateOf M c` depends only on the values of `c` on `M`. -/
 theorem bivariateOf_congr {M : Finset (ℕ × ℕ)} {c c' : ℕ × ℕ → F} (h : ∀ m ∈ M, c m = c' m) :
@@ -264,20 +236,12 @@ theorem eq_bivariateOf {Q : F[X][Y]} {M : Finset (ℕ × ℕ)}
     (h : ∀ a b, (Q.coeff b).coeff a ≠ 0 → (a, b) ∈ M) :
     Q = bivariateOf M fun m => (Q.coeff m.2).coeff m.1 := by
   ext b a
-  rw [coeff_coeff_bivariateOf]
-  split_ifs with hab
-  · rfl
-  · by_contra hne
-    exact hab (h a b hne)
+  grind [coeff_coeff_bivariateOf]
 
 /-- `bivariateOf M c` has `(1, d)`-weighted degree at most `D` when `M ⊆ monomials d D`. -/
 theorem weightedDegreeLE_bivariateOf {M : Finset (ℕ × ℕ)} {d D : ℕ} (hM : M ⊆ monomials d D)
-    (c : ℕ × ℕ → F) : WeightedDegreeLE d D (bivariateOf M c) := by
-  intro a b hab
-  rw [coeff_coeff_bivariateOf] at hab
-  split_ifs at hab with h
-  · exact (mem_monomials.1 (hM h)).2.2
-  · exact absurd rfl hab
+    (c : ℕ × ℕ → F) : WeightedDegreeLE d D (bivariateOf M c) :=
+  fun a b hab => by grind [coeff_coeff_bivariateOf, mem_monomials]
 
 /-- The monomials of `(1, d)`-weighted degree at most `D` and `Y`-degree at most `j`. -/
 def monomialsUpTo (d D j : ℕ) : Finset (ℕ × ℕ) := (monomials d D).filter fun m => m.2 ≤ j
@@ -306,33 +270,21 @@ theorem monomialMatrix_dotProduct (entry : κ → ℕ × ℕ → F) (M : Finset 
     (u : Fin #M → F) (k : κ) :
     monomialMatrix entry M (Fintype.equivFin κ k) ⬝ᵥ u =
       ∑ m ∈ M, coeffsOf M u m * entry k m := by
-  rw [dotProduct]
-  have h := Equiv.sum_comp M.equivFin.symm
-    (fun m : M => entry k (m : ℕ × ℕ) * u (M.equivFin m))
-  simp only [Equiv.apply_symm_apply] at h
-  rw [← Finset.sum_coe_sort M (fun m => coeffsOf M u m * entry k m)]
-  simp only [monomialMatrix, Equiv.symm_apply_apply]
-  rw [h]
-  refine Fintype.sum_congr _ _ fun m => ?_
-  simp only [coeffsOf, Finset.coe_mem, dite_true, Subtype.coe_eta]
-  ring
+  rw [dotProduct, ← Finset.sum_coe_sort M, ← Equiv.sum_comp M.equivFin]
+  exact Fintype.sum_congr _ _ fun m => by simp [monomialMatrix, coeffsOf, mul_comm]
 
 private theorem exists_bivariateOf_eq_zero (M : Finset (ℕ × ℕ))
     (entry : κ → ℕ × ℕ → F) (hn : Fintype.card κ < #M) :
     ∃ c : ℕ × ℕ → F, bivariateOf M c ≠ 0 ∧ ∀ k, ∑ m ∈ M, c m * entry k m = 0 := by
   classical
-  let A : Matrix κ M F := Matrix.of fun k col => entry k (col : ℕ × ℕ)
-  obtain ⟨c, hc0, hc⟩ := LinearMap.exists_ne_zero_map_eq_zero_of_card_lt A.mulVecLin
-    (by rwa [Fintype.card_coe])
-  obtain ⟨col₀, hcol₀⟩ := Function.ne_iff.1 hc0
-  let c' : ℕ × ℕ → F := fun m' => if h : m' ∈ M then c ⟨m', h⟩ else 0
-  refine ⟨c', fun h => hcol₀ ?_, fun k => ?_⟩
-  · have := coeff_coeff_bivariateOf M c' (col₀ : ℕ × ℕ).1 (col₀ : ℕ × ℕ).2
-    rw [h] at this
-    simpa [c', col₀.property] using this.symm
-  · rw [← sum_attach]
-    have hrow := congrFun hc k
-    simpa [A, c', Matrix.mulVec, dotProduct, mul_comm] using hrow
+  obtain ⟨c, hc0, hc⟩ := LinearMap.exists_ne_zero_map_eq_zero_of_card_lt
+    (Matrix.of fun k (col : M) => entry k col).mulVecLin (by rwa [Fintype.card_coe])
+  refine ⟨fun m => if h : m ∈ M then c ⟨m, h⟩ else 0,
+    fun h => hc0 (funext fun ⟨⟨a, b⟩, hm⟩ => by
+      simpa [hm] using congrArg (fun Q => (Q.coeff b).coeff a) h),
+    fun k => (sum_coe_sort M _).symm.trans (by
+      simpa only [Matrix.mulVec, dotProduct, Matrix.of_apply, coe_mem, dite_true,
+        Pi.zero_apply] using (sum_congr rfl fun _ _ => mul_comm _ _).trans (congrFun hc k))⟩
 
 /-- **Existence of a nonzero bounded-weighted-degree solution.** Whenever `|κ| < #(monomials d D)`
 and the homogeneous linear functionals `L : κ → F[X][Y] → F` act on `bivariateOf` via
@@ -355,22 +307,13 @@ theorem _root_.Polynomial.Bivariate.exists_ne_zero_evalEval_eq_zero_of_card_lt
   classical
   let M := range a ×ˢ range b
   obtain ⟨c, hc, hzero⟩ := exists_bivariateOf_eq_zero M
-    (fun z : points => fun m => z.val.1 ^ m.1 * z.val.2 ^ m.2)
-    (by simpa only [Fintype.card_coe, M, card_product, card_range] using hcard)
-  refine ⟨bivariateOf M c, hc, ?_, ?_, ?_⟩
-  · intro j
-    apply (degree_lt_iff_coeff_zero _ a).2
-    intro i hi
-    rw [coeff_coeff_bivariateOf, ite_eq_right]
-    exact fun hm => (mem_range.1 (mem_product.1 hm).1).not_ge hi
-  · apply (degree_lt_iff_coeff_zero _ b).2
-    intro j hj
-    ext i
-    rw [coeff_zero, coeff_coeff_bivariateOf, ite_eq_right]
-    exact fun hm => (mem_range.1 (mem_product.1 hm).2).not_ge hj
-  · intro z hz
-    rw [evalEval_bivariateOf]
-    simpa only [mul_assoc] using hzero ⟨z, hz⟩
+    (fun (z : points) m => z.val.1 ^ m.1 * z.val.2 ^ m.2) (by simpa [M] using hcard)
+  refine ⟨bivariateOf M c, hc,
+    fun j => (degree_lt_iff_coeff_zero _ a).2 fun i hi => by grind [coeff_coeff_bivariateOf],
+    (degree_lt_iff_coeff_zero _ b).2 fun j hj => by
+      ext i
+      grind [coeff_coeff_bivariateOf, coeff_zero],
+    fun z hz => by simpa [evalEval_bivariateOf, mul_assoc] using hzero ⟨z, hz⟩⟩
 
 variable [DecidableEq F]
 
@@ -404,23 +347,19 @@ theorem weightedDegreeLE_minDegPoly (entry : κ → ℕ × ℕ → F) (d D : ℕ
 
 /-- `minDegPoly` always has `Y`-degree at most `D` (for all `d`, including `d = 0`). -/
 theorem natDegree_minDegPoly_le_bound (entry : κ → ℕ × ℕ → F) (d D : ℕ) :
-    (minDegPoly entry d D).natDegree ≤ D := by
-  refine natDegree_le_iff_coeff_eq_zero.2 fun b hb => ?_
-  ext a
-  rw [minDegPoly, coeff_coeff_bivariateOf, coeff_zero]
-  split_ifs with h
-  · exact absurd (mem_monomials.1 h).2.1 (not_le.2 hb)
-  · rfl
+    (minDegPoly entry d D).natDegree ≤ D :=
+  natDegree_le_iff_coeff_eq_zero.2 fun b hb => by
+    ext a
+    grind [minDegPoly, coeff_coeff_bivariateOf, coeff_zero, mem_monomials]
 
 /-- If every bounded-`Y`-degree kernel vector vanishes, `minDegPoly` is the zero polynomial. -/
 theorem minDegPoly_eq_zero_of_forall_eq_zero (entry : κ → ℕ × ℕ → F) (d D : ℕ)
     (h0 : ∀ j : Fin (D / d + 1), minDegKernelVecUpTo entry d D j = 0) :
     minDegPoly entry d D = 0 := by
-  have hb : (fun j : Fin (D / d + 1) =>
-      if minDegKernelVecUpTo entry d D j = 0 then (0 : F) else 1) = 0 :=
-    funext fun j => by simp [h0 j]
   ext b a
-  simp [minDegPoly, minDegCoeffs, firstFlags_of_eq_zero hb]
+  simp [minDegPoly, minDegCoeffs, firstFlags_of_eq_zero
+    (b := fun j : Fin (D / d + 1) => if minDegKernelVecUpTo entry d D j = 0 then (0 : F) else 1)
+    (funext fun j => by simp [h0 j])]
 
 /-- `minDegPoly` always satisfies every linear constraint `L k _ = 0` (for all `d, D`, including
 when `minDegPoly = 0` or `d = 0`). -/
@@ -431,29 +370,13 @@ theorem apply_minDegPoly_eq_zero (entry : κ → ℕ × ℕ → F) (L : κ → F
   obtain ⟨-, hsum⟩ | ⟨j, -, -, hsum⟩ := sum_firstFlags_smul_eq
       (fun j : Fin (D / d + 1) => if minDegKernelVecUpTo entry d D j = 0 then (0 : F) else 1)
       (fun j => coeffsOf (monomialsUpTo d D j) (minDegKernelVecUpTo entry d D j))
-  · rw [show minDegCoeffs entry d D = 0 from hsum]
-    simp
-  · set M := monomialsUpTo d D (j : ℕ)
-    have hsub : M ⊆ monomials d D := filter_subset _ _
-    have hzero : monomialMatrix entry M (Fintype.equivFin κ k) ⬝ᵥ
-        minDegKernelVecUpTo entry d D j = 0 :=
-      congrFun (mulVec_kernelVec _) _
-    rw [monomialMatrix_dotProduct] at hzero
-    rw [show minDegCoeffs entry d D = coeffsOf M (minDegKernelVecUpTo entry d D j) from hsum,
-      ← hzero]
-    refine (Finset.sum_subset hsub fun m _ hm => ?_).symm
-    simp only [coeffsOf]
-    rw [dite_eq_right fun h => absurd h hm, zero_mul]
-
-omit [Fintype κ] [DecidableEq F] in
-/-- For `d ≥ 1`, every nonzero monomial of a polynomial with `WeightedDegreeLE d D` lies in
-`monomials d D`. -/
-private theorem mem_monomials_of_weightedDegreeLE {d D : ℕ} (hd : 1 ≤ d) {Q : F[X][Y]}
-    (hQ : WeightedDegreeLE d D Q) {a b : ℕ} (hab : (Q.coeff b).coeff a ≠ 0) :
-    (a, b) ∈ monomials d D := by
-  have h := hQ a b hab
-  refine mem_monomials.2 ⟨by omega, ?_, h⟩
-  nlinarith
+  · exact (congrArg (fun c => ∑ m ∈ monomials d D, c m * entry k m) hsum).trans
+      (sum_eq_zero fun _ _ => zero_mul _)
+  · exact (congrArg (fun c => ∑ m ∈ monomials d D, c m * entry k m) hsum).trans
+      ((sum_subset (filter_subset _ _) fun m _ hm => by
+        simp only [coeffsOf, monomialsUpTo, hm, ↓reduceDIte, zero_mul]).symm.trans
+        ((monomialMatrix_dotProduct entry (monomialsUpTo d D j) _ k).symm.trans
+          (congrFun (mulVec_kernelVec _) (Fintype.equivFin κ k))))
 
 /-- Any nonzero bounded-weighted-degree solution `Q` of `Y`-degree at most `j` gives a nonzero
 kernel vector on `monomialsUpTo d D j`. -/
@@ -464,28 +387,20 @@ private theorem minDegKernelVecUpTo_ne_zero (entry : κ → ℕ × ℕ → F) (L
     minDegKernelVecUpTo entry d D j ≠ 0 := by
   set M := monomialsUpTo d D j
   have hsupp : ∀ a b, (Q.coeff b).coeff a ≠ 0 → (a, b) ∈ M := fun a b hab =>
-    mem_filter.2 ⟨mem_monomials_of_weightedDegreeLE hd hQwd hab,
-      (le_natDegree_of_ne_zero fun h => hab (by rw [h, coeff_zero])).trans hj⟩
+    mem_filter.2 ⟨mem_monomials.2
+      ⟨by nlinarith [hQwd a b hab], by nlinarith [hQwd a b hab], hQwd a b hab⟩,
+      (le_natDegree_of_ne_zero fun h => hab (by simp [h])).trans hj⟩
   refine kernelVec_ne_zero _ ⟨fun col =>
     (Q.coeff (M.equivFin.symm col : ℕ × ℕ).2).coeff (M.equivFin.symm col : ℕ × ℕ).1,
-    ?_, funext fun t => ?_⟩
-  · obtain ⟨b, hb⟩ : ∃ b, Q.coeff b ≠ 0 :=
-      not_forall.1 fun h => hQ0 <| by
-        ext b : 2
-        rw [h b, coeff_zero]
-    obtain ⟨a, ha⟩ : ∃ a, (Q.coeff b).coeff a ≠ 0 :=
-      not_forall.1 fun h => hb <| by
-        ext a
-        rw [h a, coeff_zero]
-    intro h0
-    have h := congrFun h0 (M.equivFin ⟨(a, b), hsupp a b ha⟩)
-    exact ha (by simpa only [Equiv.symm_apply_apply, Pi.zero_apply] using h)
-  · change monomialMatrix entry M t ⬝ᵥ _ = 0
-    obtain ⟨k, rfl⟩ := (Fintype.equivFin κ).surjective t
-    rw [monomialMatrix_dotProduct, ← hL, ← hQL k]
-    congr 1
-    refine (bivariateOf_congr fun m hm => ?_).trans (eq_bivariateOf hsupp).symm
-    simp only [coeffsOf, dite_eq_left hm, Equiv.symm_apply_apply]
+    fun h0 => hQ0 (by
+      ext b a
+      exact by_contra fun ha => (by simpa using ha : (Q.coeff b).coeff a ≠ 0)
+        (by simpa using congrFun h0 (M.equivFin ⟨(a, b), hsupp a b (by simpa using ha)⟩))),
+    funext fun t => by
+      obtain ⟨k, rfl⟩ := (Fintype.equivFin κ).surjective t
+      exact (monomialMatrix_dotProduct entry M _ k).trans
+        ((hL M _ k).symm.trans ((congrArg (L k) ((bivariateOf_congr fun m hm => by
+          simp [coeffsOf, hm]).trans (eq_bivariateOf hsupp).symm)).trans (hQL k)))⟩
 
 /-- Given any nonzero bounded-weighted-degree solution `Q₀` (for `d ≥ 1`), `minDegCoeffs` selects
 the first nonzero kernel vector among `j = 0, …, D / d`. -/
@@ -497,18 +412,14 @@ private theorem exists_minDegPoly_eq (entry : κ → ℕ × ℕ → F) (L : κ �
       (∀ i < j, minDegKernelVecUpTo entry d D i = 0) ∧
       minDegCoeffs entry d D =
         coeffsOf (monomialsUpTo d D j) (minDegKernelVecUpTo entry d D j) := by
-  have hdeg : Q₀.natDegree ≤ D / d := (Nat.le_div_iff_mul_le hd).2 hQ₀wd.natDegree_mul_le
-  obtain h | h := sum_firstFlags_smul_eq
+  obtain ⟨h0, -⟩ | ⟨j, hj, hlt, hsum⟩ := sum_firstFlags_smul_eq
       (fun j : Fin (D / d + 1) => if minDegKernelVecUpTo entry d D j = 0 then (0 : F) else 1)
       (fun j => coeffsOf (monomialsUpTo d D j) (minDegKernelVecUpTo entry d D j))
-  · exfalso
-    have := congrFun h.1 ⟨Q₀.natDegree, Nat.lt_succ_of_le hdeg⟩
-    simp only [Pi.zero_apply, ite_eq_left_iff, one_ne_zero, imp_false, not_not] at this
-    exact minDegKernelVecUpTo_ne_zero entry L hL hd hQ₀0 hQ₀wd hQ₀L le_rfl this
-  · obtain ⟨j, hj, hlt, hsum⟩ := h
-    refine ⟨j, fun h => hj (by simp [h]), fun i hi => ?_, hsum⟩
-    have := hlt i hi
-    simpa using this
+  · have h := congrFun h0 ⟨Q₀.natDegree,
+      Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le hd).2 hQ₀wd.natDegree_mul_le)⟩
+    exact absurd (by simpa using h)
+      (minDegKernelVecUpTo_ne_zero entry L hL hd hQ₀0 hQ₀wd hQ₀L le_rfl)
+  · exact ⟨j, by simpa using hj, fun i hi => by simpa using hlt i hi, hsum⟩
 
 /-- **Nonzero correctness of `minDegPoly`.** When `d ≥ 1` and there exists a nonzero solution of
 `(1, d)`-weighted degree at most `D`, `minDegPoly entry d D` is nonzero, has `(1, d)`-weighted
@@ -521,21 +432,11 @@ theorem minDegPoly_spec (entry : κ → ℕ × ℕ → F) (L : κ → F[X][Y] �
       ∀ k, L k (minDegPoly entry d D) = 0 := by
   obtain ⟨Q₀, hQ₀0, hQ₀wd, hQ₀L⟩ := hex
   obtain ⟨j, hj, -, hcoeffs⟩ := exists_minDegPoly_eq entry L hL hd hQ₀0 hQ₀wd hQ₀L
-  set M := monomialsUpTo d D (j : ℕ)
-  have hsub : M ⊆ monomials d D := filter_subset _ _
-  refine ⟨fun h0 => hj ?_, weightedDegreeLE_minDegPoly entry d D,
+  refine ⟨fun h0 => hj (funext fun col => ?_), weightedDegreeLE_minDegPoly entry d D,
     apply_minDegPoly_eq_zero entry L hL d D⟩
-  funext col
-  have h := coeff_coeff_bivariateOf (monomials d D) (minDegCoeffs entry d D)
-    (M.equivFin.symm col : ℕ × ℕ).1 (M.equivFin.symm col : ℕ × ℕ).2
-  rw [show bivariateOf (monomials d D) (minDegCoeffs entry d D) = minDegPoly entry d D from rfl,
-    h0, hcoeffs] at h
-  simp only [coeff_zero, Prod.mk.eta, hsub (coe_mem _), ↓reduceIte, coeffsOf, coe_mem, dite_true,
-    Subtype.coe_eta] at h
-  change minDegKernelVecUpTo entry d D j col = 0
-  rw [show ((monomialsUpTo d D (j : ℕ)).equivFin (M.equivFin.symm col)) = col from
-    Equiv.apply_symm_apply _ _] at h
-  exact h.symm
+  let m := (monomialsUpTo d D j).equivFin.symm col
+  simpa [minDegPoly, hcoeffs, filter_subset _ _ m.property, coeffsOf, m.property, m] using
+    congrArg (fun Q => (Q.coeff m.val.2).coeff m.val.1) h0
 
 /-- **Least `Y`-degree minimality of `minDegPoly`.** When `d ≥ 1`, `minDegPoly entry d D` has
 `Y`-degree at most that of every nonzero solution `Q` of `(1, d)`-weighted degree at most `D`. -/
@@ -545,21 +446,13 @@ theorem natDegree_minDegPoly_le (entry : κ → ℕ × ℕ → F) (L : κ → F[
     (hQL : ∀ k, L k Q = 0) :
     (minDegPoly entry d D).natDegree ≤ Q.natDegree := by
   obtain ⟨j, -, hlt, hcoeffs⟩ := exists_minDegPoly_eq entry L hL hd hQ0 hQwd hQL
-  have hdeg : Q.natDegree ≤ D / d := (Nat.le_div_iff_mul_le hd).2 hQwd.natDegree_mul_le
-  have hj : (j : ℕ) ≤ Q.natDegree := by
-    by_contra h
-    push Not at h
-    exact minDegKernelVecUpTo_ne_zero entry L hL hd hQ0 hQwd hQL le_rfl
-      (hlt ⟨Q.natDegree, Nat.lt_succ_of_le hdeg⟩ (Fin.lt_def.2 h))
-  refine (natDegree_le_iff_coeff_eq_zero.2 fun b hb => ?_).trans hj
-  ext a
-  rw [minDegPoly, coeff_coeff_bivariateOf, hcoeffs, coeff_zero]
-  split_ifs
-  · simp only [coeffsOf]
-    split_ifs with h
-    · exact absurd (mem_filter.1 h).2 (not_le.2 hb)
-    · rfl
-  · rfl
+  refine (natDegree_le_iff_coeff_eq_zero.2 fun b hb => by
+    ext a
+    simp only [minDegPoly, coeff_coeff_bivariateOf, hcoeffs, coeff_zero, coeffsOf, monomialsUpTo]
+    split_ifs <;> grind).trans (by_contra fun h => minDegKernelVecUpTo_ne_zero entry L hL hd hQ0
+      hQwd hQL le_rfl (hlt ⟨Q.natDegree,
+        Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le hd).2 hQwd.natDegree_mul_le)⟩
+        (Fin.lt_def.2 (not_le.1 h))))
 
 end GenericInterpolation
 
@@ -588,8 +481,7 @@ theorem IsInterpolant.natDegree_mul_le (hQ : IsInterpolant α w d D Q) :
 private theorem evalEval_bivariateOf_eq_sum (α w : ι → F) (M : Finset (ℕ × ℕ))
     (c : ℕ × ℕ → F) (i : ι) :
     (bivariateOf M c).evalEval (α i) (w i) = ∑ m ∈ M, c m * (α i ^ m.1 * w i ^ m.2) := by
-  rw [evalEval_bivariateOf]
-  exact sum_congr rfl fun m _ => mul_assoc _ _ _
+  simp only [evalEval_bivariateOf, mul_assoc]
 
 variable [Fintype ι]
 
@@ -597,11 +489,10 @@ variable [Fintype ι]
 `D`, every received word has a Sudan interpolant: the `n` conditions `Q (α i, w i) = 0` are linear
 in the coefficients of `Q`. -/
 theorem exists_isInterpolant (α w : ι → F)
-    (hn : Fintype.card ι < #(monomials d D)) : ∃ Q, IsInterpolant α w d D Q := by
-  obtain ⟨Q, h0, hwd, hev⟩ := exists_weightedDegreeLE_eq_zero
-    (fun i ab => α i ^ ab.1 * w i ^ ab.2) (fun i Q => Q.evalEval (α i) (w i))
-    (evalEval_bivariateOf_eq_sum α w) hn
-  exact ⟨Q, h0, hwd, hev⟩
+    (hn : Fintype.card ι < #(monomials d D)) : ∃ Q, IsInterpolant α w d D Q :=
+  let ⟨Q, h0, hwd, hev⟩ := exists_weightedDegreeLE_eq_zero (fun i ab => α i ^ ab.1 * w i ^ ab.2)
+    (fun i Q => Q.evalEval (α i) (w i)) (evalEval_bivariateOf_eq_sum α w) hn
+  ⟨Q, h0, hwd, hev⟩
 
 variable [DecidableEq F]
 
@@ -609,8 +500,8 @@ variable [DecidableEq F]
 received word at more than `D` points, then `Q(X, P(X)) = 0` for every Sudan interpolant `Q`. -/
 theorem IsInterpolant.eval_eq_zero (hα : Function.Injective α) (hQ : IsInterpolant α w d D Q)
     {P : F[X]} (hP : P.natDegree ≤ d) (hagree : D < #{i | P.eval (α i) = w i}) : Q.eval P = 0 := by
-  let agree : Finset ι := {i | P.eval (α i) = w i}
-  refine eq_zero_of_degree_lt_of_eval_finset_eq_zero (agree.image α) ?_ fun x hx => ?_
+  refine eq_zero_of_degree_lt_of_eval_finset_eq_zero
+    (({i | P.eval (α i) = w i} : Finset ι).image α) ?_ fun x hx => ?_
   · rw [card_image_of_injective _ hα]
     have _ := hQ.weightedDegree_le.natDegree_eval_le hP
     nat_degree
@@ -673,12 +564,12 @@ monomials of `(1, d)`-weighted degree at most `D` than points, `interpolant α w
 interpolant of weight `d` and weighted degree `D`. -/
 theorem isInterpolant_interpolant (α w : ι → F) {d D : ℕ} (hd : 1 ≤ d)
     (hn : Fintype.card ι < #(monomials d D)) :
-    IsInterpolant α w d D (interpolant α w d D) := by
-  obtain ⟨Q₀, hQ₀⟩ := exists_isInterpolant (d := d) (D := D) α w hn
-  obtain ⟨h0, hwd, hev⟩ := minDegPoly_spec (fun i ab => α i ^ ab.1 * w i ^ ab.2)
+    IsInterpolant α w d D (interpolant α w d D) :=
+  let ⟨Q₀, hQ₀⟩ := exists_isInterpolant (d := d) (D := D) α w hn
+  let ⟨h0, hwd, hev⟩ := minDegPoly_spec (fun i ab => α i ^ ab.1 * w i ^ ab.2)
     (fun i Q => Q.evalEval (α i) (w i)) (evalEval_bivariateOf_eq_sum α w) hd
     ⟨Q₀, hQ₀.ne_zero, hQ₀.weightedDegree_le, hQ₀.evalEval_eq_zero⟩
-  exact ⟨h0, hwd, hev⟩
+  ⟨h0, hwd, hev⟩
 
 /-- **The `noncomputable` interpolant specification has least `Y`-degree** among all Sudan
 interpolants. -/
@@ -698,23 +589,11 @@ and `(Y - P) * S` has `(1, d)`-weighted degree at most `D`, then every monomial 
 `S` has `a + d * (b + 1) ≤ D`. -/
 theorem add_mul_add_one_le_of_mul {d D : ℕ} {P : F[X]} (hP : P.natDegree ≤ d) {S : F[X][Y]}
     (h : WeightedDegreeLE d D ((Y - C P) * S)) :
-    ∀ a b, (S.coeff b).coeff a ≠ 0 → a + d * (b + 1) ≤ D := by
-  intro a b hab
-  have hS0 : S ≠ 0 := fun h0 => hab (by rw [h0, coeff_zero, coeff_zero])
-  have hmul : Polynomial.Bivariate.weightedDegree d ((Y - C P) * S) ≤ D :=
-    Polynomial.Bivariate.weightedDegree_le_iff.2 h
-  rw [Polynomial.Bivariate.weightedDegree_mul (X_sub_C_ne_zero P) hS0,
-    Polynomial.Bivariate.weightedDegree_X_sub_C hP] at hmul
-  have hab' : a + d * b ≤ Polynomial.Bivariate.weightedDegree d S :=
-    Polynomial.Bivariate.le_weightedDegree hab
-  rw [mul_add, mul_one]
-  omega
-
-omit [Fintype ι] [DecidableEq F] in
-/-- The value at `(x, y)` of `(Y - P) * S`. -/
-private theorem evalEval_X_sub_C_mul (P : F[X]) (S : F[X][Y]) (x y : F) :
-    ((Y - C P) * S).evalEval x y = (y - P.eval x) * S.evalEval x y := by
-  rw [evalEval_mul, evalEval_sub, evalEval_X, evalEval_C]
+    ∀ a b, (S.coeff b).coeff a ≠ 0 → a + d * (b + 1) ≤ D := fun a b hab => by
+  have hmul := (Polynomial.Bivariate.weightedDegree_mul (X_sub_C_ne_zero P)
+    fun h0 => hab (by simp [h0])).symm.trans_le (Polynomial.Bivariate.weightedDegree_le_iff.2 h)
+  rw [Polynomial.Bivariate.weightedDegree_X_sub_C hP] at hmul
+  linarith [Polynomial.Bivariate.le_weightedDegree (d := d) hab]
 
 /-- **Large agreement gives simple roots.** Let `Q` be a Sudan interpolant of least `Y`-degree for
 weight `d` and weighted degree `D`, with distinct points. If `P` has degree at most `d` and agrees
@@ -726,28 +605,15 @@ theorem exists_eq_mul_eval_ne_zero {α w : ι → F} {d D : ℕ} (hα : Function
     (hP : P.natDegree ≤ d) (hagree : D < #{i | P.eval (α i) = w i}) :
     ∃ S : F[X][Y], Q = (Y - C P) * S ∧ S.eval P ≠ 0 ∧ (S.eval P).natDegree ≤ D - d := by
   obtain ⟨S, rfl⟩ := hQ.X_sub_C_dvd hα hP hagree
-  have hwd := add_mul_add_one_le_of_mul hP hQ.weightedDegree_le
-  have hSwd : WeightedDegreeLE d (D - d) S := fun a b hab => by
-    have := hwd a b hab
-    rw [mul_add, mul_one] at this
-    omega
-  have hS0 : S ≠ 0 := fun h => hQ.ne_zero (by rw [h, mul_zero])
-  refine ⟨S, rfl, fun hSP => ?_, hSwd.natDegree_eval_le hP⟩
-  -- otherwise `S` is an interpolant of smaller `Y`-degree
+  have hS0 : S ≠ 0 := right_ne_zero_of_mul hQ.ne_zero
+  refine ⟨S, rfl, fun hSP => ?_, WeightedDegreeLE.natDegree_eval_le
+    (fun a b hab => Nat.le_sub_of_add_le
+      (by linarith [add_mul_add_one_le_of_mul hP hQ.weightedDegree_le a b hab])) hP⟩
   obtain ⟨S₂, rfl⟩ := dvd_iff_isRoot.2 hSP
-  have hS : IsInterpolant α w d D ((Y - C P) * S₂) := by
-    refine ⟨hS0, fun a b hab => ?_, fun i => ?_⟩
-    · have := hwd a b hab
-      nlinarith
-    · have h := hQ.evalEval_eq_zero i
-      rw [evalEval_X_sub_C_mul, evalEval_X_sub_C_mul] at h
-      rw [evalEval_X_sub_C_mul]
-      rcases mul_eq_zero.1 h with h' | h'
-      · rw [h', zero_mul]
-      · exact h'
-  have hmon : (Y - C P).Monic := monic_X_sub_C P
-  have := hmin _ hS
-  rw [hmon.natDegree_mul' (by simpa using hS0), natDegree_X_sub_C] at this
+  have hle := hmin _ ⟨hS0, hQ.weightedDegree_le.of_dvd hQ.ne_zero (dvd_mul_left _ _), fun i => by
+    rcases mul_eq_zero.1 ((evalEval_mul (α i) (w i) (Y - C P) ((Y - C P) * S₂)).symm.trans
+      (hQ.evalEval_eq_zero i)) with h | h <;> simp [evalEval_mul, h]⟩
+  rw [(monic_X_sub_C P).natDegree_mul' hS0, natDegree_X_sub_C] at hle
   omega
 
 end Cslib.Code.Sudan

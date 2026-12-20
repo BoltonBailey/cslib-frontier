@@ -15,8 +15,6 @@ import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -140,10 +138,8 @@ theorem coeff_coeff_shift_bivariateOf (M : Finset (ℕ × ℕ)) (c : ℕ × ℕ 
     ((shift x y (Sudan.bivariateOf M c)).coeff s).coeff r =
       ∑ m ∈ M, c m * ((m.1.choose r : F) * (m.2.choose s : F) *
         x ^ (m.1 - r) * y ^ (m.2 - s)) := by
-  rw [Sudan.bivariateOf, map_sum, finsetSum_coeff, finsetSum_coeff]
-  refine sum_congr rfl fun m _ => ?_
-  rw [coeff_coeff_shift_monomial]
-  ring
+  simp only [Sudan.bivariateOf, map_sum, finsetSum_coeff, coeff_coeff_shift_monomial]
+  exact sum_congr rfl fun _ _ => by ring
 
 /-- The pairs `(r, s)` with `r + s < m`, indexing the multiplicity-`m` vanishing conditions at
 each point. -/
@@ -152,29 +148,21 @@ def multPairs (m : ℕ) : Finset (ℕ × ℕ) :=
 
 /-- `(r, s) ∈ multPairs m` iff `r + s < m`. -/
 theorem mem_multPairs {m : ℕ} {rs : ℕ × ℕ} : rs ∈ multPairs m ↔ rs.1 + rs.2 < m := by
-  simp only [multPairs, mem_filter, mem_product, mem_range]
-  omega
+  grind [multPairs]
 
 /-- Twice the number of multiplicity-`m` pairs is `m * (m + 1)`. -/
 theorem two_mul_card_multPairs (m : ℕ) : 2 * #(multPairs m) = m * (m + 1) := by
-  induction m with
-  | zero =>
-    simp [multPairs]
-  | succ m ih =>
-    have hunion : multPairs (m + 1) = multPairs m ∪ antidiagonal m := by
-      ext rs
-      simp only [mem_multPairs, mem_union, mem_antidiagonal]
-      omega
-    have hdisj : Disjoint (multPairs m) (antidiagonal m) :=
-      Finset.disjoint_left.2 fun rs h1 h2 => by
-        rw [mem_multPairs] at h1; rw [mem_antidiagonal] at h2; omega
-    rw [hunion, card_union_of_disjoint hdisj, Finset.Nat.card_antidiagonal, mul_add, ih]
-    ring
+  rw [card_eq_sum_card_fiberwise (f := fun rs : ℕ × ℕ => rs.1 + rs.2) (t := range m)
+    fun _ h => mem_range.2 (mem_multPairs.1 h),
+    sum_congr rfl fun j hj => congrArg card (Finset.ext fun _ => by
+      grind [mem_multPairs, mem_antidiagonal] :
+        {rs ∈ multPairs m | rs.1 + rs.2 = j} = antidiagonal j)]
+  simpa [Finset.Nat.card_antidiagonal, mul_comm, sum_range_succ'] using
+    Finset.sum_range_id_mul_two (m + 1)
 
 /-- The number of multiplicity-`m` pairs at each point is `m * (m + 1) / 2`. -/
-theorem card_multPairs (m : ℕ) : #(multPairs m) = m * (m + 1) / 2 := by
-  have := two_mul_card_multPairs m
-  omega
+theorem card_multPairs (m : ℕ) : #(multPairs m) = m * (m + 1) / 2 :=
+  Nat.eq_div_of_mul_eq_right two_ne_zero (two_mul_card_multPairs m)
 
 /-- `Q` is a *weighted-multiplicity Guruswami–Sudan interpolant* for the received word `w` at
 evaluation points `α`, with per-point multiplicities `mult : ι → ℕ`, weight `d`, and weighted
@@ -205,10 +193,8 @@ theorem IsWeightedInterpolant.natDegree_mul_le (hQ : IsWeightedInterpolant α w 
 /-- Multiplicity-`1` Guruswami–Sudan interpolants are Sudan interpolants. -/
 theorem isInterpolant_one_iff_sudan :
     IsInterpolant α w 1 d D Q ↔ Sudan.IsInterpolant α w d D Q :=
-  ⟨fun h => ⟨h.ne_zero, h.weightedDegree_le,
-      fun i => (vanishesToOrder_one_iff (α i) (w i) Q).1 (h.vanishes i)⟩,
-    fun h => ⟨h.ne_zero, h.weightedDegree_le,
-      fun i => (vanishesToOrder_one_iff (α i) (w i) Q).2 (h.evalEval_eq_zero i)⟩⟩
+  ⟨fun ⟨h0, hwd, hv⟩ => ⟨h0, hwd, fun i => (vanishesToOrder_one_iff _ _ _).1 (hv i)⟩,
+   fun ⟨h0, hwd, he⟩ => ⟨h0, hwd, fun i => (vanishesToOrder_one_iff _ _ _).2 (he i)⟩⟩
 
 /-- **Least-`Y`-degree multiplicity bound.** If `Q` is a weighted-multiplicity interpolant of
 minimum `Y`-degree and every point multiplicity satisfies `mult i ≤ m`, then no polynomial
@@ -218,34 +204,20 @@ theorem IsWeightedInterpolant.rootMultiplicity_le_of_min (hQ : IsWeightedInterpo
     (hmult : ∀ i, mult i ≤ m) (P : F[X]) :
     Q.rootMultiplicity P ≤ m := by
   by_contra! hlt
-  set r := Q.rootMultiplicity P
   obtain ⟨S, hQS⟩ := pow_rootMultiplicity_dvd Q P
-  change Q = (Y - C P) ^ r * S at hQS
-  have hS0 : S ≠ 0 := fun h => hQ.ne_zero (by rw [hQS, h, mul_zero])
-  let Q' : F[X][Y] := (Y - C P) ^ m * S
-  have hQ'0 : Q' ≠ 0 := mul_ne_zero (pow_ne_zero m (X_sub_C_ne_zero P)) hS0
-  have hQ'dvd : Q' ∣ Q := by
-    rw [hQS]; exact mul_dvd_mul_right (pow_dvd_pow _ hlt.le) S
-  have hQ'interp : IsWeightedInterpolant α w mult d D Q' := by
-    refine ⟨hQ'0, hQ.weightedDegree_le.of_dvd hQ.ne_zero hQ'dvd, fun i => ?_⟩
-    by_cases hi : P.eval (α i) = w i
-    · have hm : VanishesToOrder (mult i) (α i) (w i) ((Y - C P) ^ m) :=
-        ((vanishesToOrder_one_X_sub_C hi).pow m).mono (by simpa using hmult i)
-      simpa only [add_zero] using hm.mul (vanishesToOrder_zero (α i) (w i) S)
-    · have hne : ((Y - C P) ^ r).evalEval (α i) (w i) ≠ 0 := by
-        rw [evalEval_pow, evalEval_sub, evalEval_X, evalEval_C]
-        exact pow_ne_zero r (sub_ne_zero.2 (Ne.symm hi))
-      have hSvan : VanishesToOrder (mult i) (α i) (w i) S :=
-        VanishesToOrder.of_mul_left_of_evalEval_ne_zero hne (hQS ▸ hQ.vanishes i)
-      simpa only [zero_add] using
-        (vanishesToOrder_zero (α i) (w i) ((Y - C P) ^ m)).mul hSvan
-  have hle := hmin Q' hQ'interp
-  have hmon_m : ((Y - C P) ^ m).Monic := (monic_X_sub_C P).pow m
-  have hmon_r : ((Y - C P) ^ r).Monic := (monic_X_sub_C P).pow r
-  have hdegQ : Q.natDegree = r + S.natDegree := by
-    rw [hQS, hmon_r.natDegree_mul' hS0, (monic_X_sub_C P).natDegree_pow, natDegree_X_sub_C, mul_one]
-  have hdegQ' : Q'.natDegree = m + S.natDegree := by
-    rw [hmon_m.natDegree_mul' hS0, (monic_X_sub_C P).natDegree_pow, natDegree_X_sub_C, mul_one]
+  have hS0 : S ≠ 0 := right_ne_zero_of_mul (hQS ▸ hQ.ne_zero)
+  have hle := hmin ((Y - C P) ^ m * S) ⟨mul_ne_zero (pow_ne_zero m (X_sub_C_ne_zero P)) hS0,
+    hQ.weightedDegree_le.of_dvd hQ.ne_zero (hQS.symm ▸ mul_dvd_mul_right (pow_dvd_pow _ hlt.le) S),
+    fun i => (em (P.eval (α i) = w i)).elim
+      (fun hi => add_zero (mult i) ▸ (((vanishesToOrder_one_X_sub_C hi).pow m).mono
+        (by simpa using hmult i)).mul (vanishesToOrder_zero _ _ S))
+      (fun hi => zero_add (mult i) ▸ (vanishesToOrder_zero _ _ _).mul
+        (VanishesToOrder.of_mul_left_of_evalEval_ne_zero
+          (by simpa only [evalEval_pow, evalEval_sub, evalEval_X, evalEval_C] using
+            pow_ne_zero _ (sub_ne_zero.2 (Ne.symm hi))) (hQS ▸ hQ.vanishes i)))⟩
+  rw [hQS, ((monic_X_sub_C P).pow _).natDegree_mul' hS0,
+    ((monic_X_sub_C P).pow _).natDegree_mul' hS0] at hle
+  simp only [(monic_X_sub_C P).natDegree_pow, natDegree_X_sub_C, mul_one] at hle
   omega
 
 /-- **Least-`Y`-degree multiplicity bound** for uniform multiplicity-`m` interpolants: no
@@ -281,11 +253,9 @@ has a nonzero weighted-multiplicity interpolant. -/
 theorem exists_isWeightedInterpolant (α w : ι → F)
     (hn : ∑ i : ι, mult i * (mult i + 1) / 2 < #(Sudan.monomials d D)) :
     ∃ Q, IsWeightedInterpolant α w mult d D Q := by
-  have hcard : Fintype.card (Σ i : ι, multPairs (mult i)) < #(Sudan.monomials d D) := by
-    rw [Fintype.card_sigma]
-    simpa [Fintype.card_coe, card_multPairs] using hn
   obtain ⟨Q, h0, hwd, hvan⟩ := Sudan.exists_weightedDegreeLE_eq_zero
-    (shiftEntry α w mult) (shiftCoeff α w mult) (shiftCoeff_bivariateOf α w mult) hcard
+    (shiftEntry α w mult) (shiftCoeff α w mult) (shiftCoeff_bivariateOf α w mult)
+    (by simpa [Fintype.card_sigma, card_multPairs] using hn)
   exact ⟨Q, h0, hwd, fun i r s hrs => hvan ⟨i, ⟨(r, s), mem_multPairs.2 hrs⟩⟩⟩
 
 /-- Existence of a weighted-multiplicity interpolant of least `Y`-degree (valid for all `d`,
@@ -295,11 +265,10 @@ theorem exists_isWeightedInterpolant_min_natDegree (α w : ι → F)
     ∃ Q, IsWeightedInterpolant α w mult d D Q ∧
       ∀ Q', IsWeightedInterpolant α w mult d D Q' → Q.natDegree ≤ Q'.natDegree := by
   classical
-  have hex : ∃ n : ℕ, ∃ Q, IsWeightedInterpolant α w mult d D Q ∧ Q.natDegree = n :=
-    let ⟨Q, hQ⟩ := exists_isWeightedInterpolant (mult := mult) (d := d) (D := D) α w hn
-    ⟨_, Q, hQ, rfl⟩
-  obtain ⟨Q, hQ, hdeg⟩ := Nat.find_spec hex
-  exact ⟨Q, hQ, fun Q' hQ' => hdeg ▸ Nat.find_min' hex ⟨Q', hQ', rfl⟩⟩
+  obtain ⟨Q₀, hQ₀⟩ := exists_isWeightedInterpolant (mult := mult) (d := d) (D := D) α w hn
+  obtain ⟨Q, hQ, hdeg⟩ := Nat.find_spec
+    (⟨_, Q₀, hQ₀, rfl⟩ : ∃ n, ∃ Q, IsWeightedInterpolant α w mult d D Q ∧ Q.natDegree = n)
+  exact ⟨Q, hQ, fun Q' hQ' => hdeg ▸ Nat.find_min' _ ⟨Q', hQ', rfl⟩⟩
 
 /-- **Existence of a multiplicity-`m` interpolant.** Whenever the number of monomials of
 `(1, d)`-weighted degree at most `D` exceeds `|ι| * (m * (m + 1) / 2)`, every received word has a
@@ -316,16 +285,10 @@ degree at most `D` than multiplicity-`m` constraints, so an interpolant exists. 
 theorem card_mul_lt_card_monomials_of_lt {n m d D : ℕ} (hd : 1 ≤ d)
     (h : n * d * m * (m + 1) < (D + 1) * (D + 2)) :
     n * (m * (m + 1) / 2) < #(Sudan.monomials d D) := by
-  have hmon := Sudan.add_one_mul_add_two_le_two_mul_mul_card_monomials hd D
-  have heven : 2 * (m * (m + 1) / 2) = m * (m + 1) := by
-    rw [← card_multPairs m, two_mul_card_multPairs m]
-  have hmul : 2 * d * (n * (m * (m + 1) / 2)) < 2 * d * #(Sudan.monomials d D) := by
-    calc 2 * d * (n * (m * (m + 1) / 2))
-        = n * d * (2 * (m * (m + 1) / 2)) := by ring
-      _ = n * d * m * (m + 1) := by rw [heven]; ring
-      _ < (D + 1) * (D + 2) := h
-      _ ≤ 2 * d * #(Sudan.monomials d D) := hmon
-  exact Nat.lt_of_mul_lt_mul_left hmul
+  refine Nat.lt_of_mul_lt_mul_left (a := 2 * d) ?_
+  rw [show 2 * d * (n * (m * (m + 1) / 2)) = n * d * (2 * (m * (m + 1) / 2)) by ring,
+    ← card_multPairs m, two_mul_card_multPairs m, ← mul_assoc]
+  exact h.trans_le (Sudan.add_one_mul_add_two_le_two_mul_mul_card_monomials hd D)
 
 /-- Existence of a multiplicity-`m` interpolant from `|ι| * d * m * (m + 1) < (D + 1) * (D + 2)`. -/
 theorem exists_isInterpolant_of_lt (α w : ι → F) (hd : 1 ≤ d)
@@ -342,14 +305,12 @@ theorem IsWeightedInterpolant.eval_eq_zero (hα : Function.Injective α)
     (hQ : IsWeightedInterpolant α w mult d D Q) {P : F[X]} (hP : P.natDegree ≤ d)
     (hagree : D < ∑ i ∈ {i | P.eval (α i) = w i}, mult i) : Q.eval P = 0 := by
   classical
-  by_contra hne
-  have hcard : ∑ i ∈ {i | P.eval (α i) = w i}, mult i ≤ D :=
-    ((Finset.sum_le_sum fun i hi => (le_rootMultiplicity_iff hne).2
-        ((hQ.vanishes i).X_sub_C_pow_dvd_eval (mem_filter.1 hi).2)).trans
-      ((Finset.sum_image fun _ _ _ _ h => hα h).symm.trans_le
-        (Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree (Q.eval P) _))).trans
-      (hQ.weightedDegree_le.natDegree_eval_le hP)
-  omega
+  exact by_contra fun hne => hagree.not_ge (((Finset.sum_le_sum fun i hi =>
+    (le_rootMultiplicity_iff hne).2
+      ((hQ.vanishes i).X_sub_C_pow_dvd_eval (mem_filter.1 hi).2)).trans
+    ((Finset.sum_image fun _ _ _ _ h => hα h).symm.trans_le
+      (Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree (Q.eval P) _))).trans
+    (hQ.weightedDegree_le.natDegree_eval_le hP))
 
 /-- Under the hypotheses of `IsWeightedInterpolant.eval_eq_zero`, `Y - C P` divides `Q`. -/
 theorem IsWeightedInterpolant.X_sub_C_dvd (hα : Function.Injective α)
@@ -418,18 +379,24 @@ theorem vanishesToOrder_weightedInterpolant (α w : ι → F) (mult : ι → ℕ
   fun r s hrs => Sudan.apply_minDegPoly_eq_zero (shiftEntry α w mult) (shiftCoeff α w mult)
     (shiftCoeff_bivariateOf α w mult) d D ⟨i, ⟨(r, s), mem_multPairs.2 hrs⟩⟩
 
+/-- Given any weighted-multiplicity interpolant, `weightedInterpolant` is one as well. -/
+private theorem isWeightedInterpolant_weightedInterpolant_of_exists (α w : ι → F)
+    {mult : ι → ℕ} {d D : ℕ} (hd : 1 ≤ d)
+    (hex : ∃ Q₀, IsWeightedInterpolant α w mult d D Q₀) :
+    IsWeightedInterpolant α w mult d D (weightedInterpolant α w mult d D) :=
+  let ⟨Q₀, hQ₀⟩ := hex
+  let ⟨h0, hwd, hvan⟩ := Sudan.minDegPoly_spec (shiftEntry α w mult) (shiftCoeff α w mult)
+    (shiftCoeff_bivariateOf α w mult) hd ⟨Q₀, hQ₀.ne_zero, hQ₀.weightedDegree_le,
+      fun row => hQ₀.vanishes row.1 _ _ (mem_multPairs.1 row.2.property)⟩
+  ⟨h0, hwd, fun i r s hrs => hvan ⟨i, ⟨(r, s), mem_multPairs.2 hrs⟩⟩⟩
+
 /-- **The `noncomputable` interpolant specification is a weighted-multiplicity interpolant.** For
 `d ≥ 1` and strictly more monomials of `(1, d)`-weighted degree at most `D` than multiplicity
 constraints, `weightedInterpolant α w mult d D` satisfies `IsWeightedInterpolant α w mult d D`. -/
 theorem isWeightedInterpolant_weightedInterpolant (α w : ι → F) {mult : ι → ℕ} {d D : ℕ}
     (hd : 1 ≤ d) (hn : ∑ i : ι, mult i * (mult i + 1) / 2 < #(Sudan.monomials d D)) :
-    IsWeightedInterpolant α w mult d D (weightedInterpolant α w mult d D) := by
-  obtain ⟨Q₀, hQ₀⟩ := exists_isWeightedInterpolant (mult := mult) (d := d) (D := D) α w hn
-  obtain ⟨h0, hwd, hvan⟩ := Sudan.minDegPoly_spec (shiftEntry α w mult) (shiftCoeff α w mult)
-    (shiftCoeff_bivariateOf α w mult) hd
-    ⟨Q₀, hQ₀.ne_zero, hQ₀.weightedDegree_le,
-      fun row => hQ₀.vanishes row.1 _ _ (mem_multPairs.1 row.2.property)⟩
-  exact ⟨h0, hwd, fun i r s hrs => hvan ⟨i, ⟨(r, s), mem_multPairs.2 hrs⟩⟩⟩
+    IsWeightedInterpolant α w mult d D (weightedInterpolant α w mult d D) :=
+  isWeightedInterpolant_weightedInterpolant_of_exists α w hd (exists_isWeightedInterpolant α w hn)
 
 /-- **The `noncomputable` interpolant specification has least `Y`-degree** among all
 weighted-multiplicity interpolants (and in particular, for `mult = fun _ => m`, among all uniform
@@ -505,21 +472,12 @@ distinct points `α`, `k ≥ 2`, and any multiplicity-`m` interpolant `Q₀`, th
 exactly the polynomials of degree less than `k` with `D < m * #{i | P.eval (α i) = w i}`. -/
 theorem mem_guruswamiSudan_iff_of_exists (hα : Function.Injective α) (hk : 2 ≤ k)
     (hex : ∃ Q₀, GuruswamiSudan.IsInterpolant α w m (k - 1) D Q₀) :
-    P ∈ guruswamiSudan α w m k D ↔ P.degree < k ∧ D < m * #{i | P.eval (α i) = w i} := by
-  refine ⟨degree_lt_and_lt_mul_card_of_mem_guruswamiSudan, fun hP => ?_⟩
-  obtain ⟨Q₀, hQ₀⟩ := hex
-  obtain ⟨h0, hwd, hvan⟩ := Sudan.minDegPoly_spec (GuruswamiSudan.shiftEntry α w fun _ => m)
-    (GuruswamiSudan.shiftCoeff α w fun _ => m)
-    (GuruswamiSudan.shiftCoeff_bivariateOf α w fun _ => m) (by omega)
-    ⟨Q₀, hQ₀.ne_zero, hQ₀.weightedDegree_le, fun row =>
-      hQ₀.vanishes row.1 _ _ (GuruswamiSudan.mem_multPairs.1 row.2.property)⟩
-  have hQ : GuruswamiSudan.IsInterpolant α w m (k - 1) D
-      (GuruswamiSudan.interpolant α w m (k - 1) D) :=
-    ⟨h0, hwd, fun i r s hrs => hvan ⟨i, ⟨(r, s), GuruswamiSudan.mem_multPairs.2 hrs⟩⟩⟩
-  have hPdeg : P.natDegree ≤ k - 1 := by
-    have := hP.1
-    nat_degree
-  exact mem_filter.2 ⟨Multiset.mem_toFinset.2 (hQ.mem_roots hα hPdeg hP.2), hP⟩
+    P ∈ guruswamiSudan α w m k D ↔ P.degree < k ∧ D < m * #{i | P.eval (α i) = w i} :=
+  ⟨degree_lt_and_lt_mul_card_of_mem_guruswamiSudan, fun ⟨hP1, hP2⟩ =>
+    mem_filter.2 ⟨Multiset.mem_toFinset.2
+      (GuruswamiSudan.IsInterpolant.mem_roots hα
+        (GuruswamiSudan.isWeightedInterpolant_weightedInterpolant_of_exists α w (by omega) hex)
+        (by nat_degree) hP2), hP1, hP2⟩⟩
 
 /-- **Completeness and soundness of Guruswami–Sudan list decoding.** With distinct points `α`,
 `k ≥ 2`, and `|ι| * (m * (m + 1) / 2) < #(Sudan.monomials (k - 1) D)`, the decoder lists exactly
@@ -559,23 +517,15 @@ theorem guruswamiSudan_johnson_ineq {n d t : ℕ} (ht : n * d < t ^ 2) :
     let D := m * t - 1
     1 ≤ m ∧ D + 1 = m * t ∧ n * d * m * (m + 1) < (D + 1) * (D + 2) := by
   intro m D
-  have hpos_Δ : 0 < t ^ 2 - n * d := Nat.sub_pos_of_lt ht
-  have ht_pos : 0 < t := Nat.pos_of_ne_zero fun h0 => by subst h0; simp at ht
-  have hm_pos : 1 ≤ m := Nat.succ_le_succ (Nat.zero_le _)
-  have hmt_pos : 1 ≤ m * t := Nat.mul_pos hm_pos ht_pos
-  have hD1 : D + 1 = m * t := Nat.sub_add_cancel hmt_pos
-  have hD2 : D + 2 = m * t + 1 := by omega
-  have hdiv : n * d < m * (t ^ 2 - n * d) := by
-    have hlt := Nat.lt_mul_div_succ (n * d) hpos_Δ
-    simpa [m, Nat.mul_comm] using hlt
-  have hstep : n * d * (m + 1) < t * (m * t + 1) := by
-    have hsq : m * (t ^ 2 - n * d) + m * (n * d) = m * t ^ 2 := by
-      rw [← Nat.mul_add, Nat.sub_add_cancel ht.le]
-    nlinarith
-  refine ⟨hm_pos, hD1, ?_⟩
-  rw [hD1, hD2]
-  have hmul := Nat.mul_lt_mul_of_pos_left hstep hm_pos
-  linarith
+  have hD1 : D + 1 = m * t := Nat.sub_add_cancel
+    (Nat.mul_pos (Nat.succ_pos _) (Nat.pos_of_ne_zero fun h => by simp [h] at ht))
+  have hdiv : n * d < m * (t ^ 2 - n * d) :=
+    (Nat.mul_comm m _).symm ▸ Nat.lt_mul_div_succ (n * d) (Nat.sub_pos_of_lt ht)
+  have hsq : m * (t ^ 2 - n * d) + m * (n * d) = m * t ^ 2 :=
+    (mul_add m _ _).symm.trans (congrArg (m * ·) (Nat.sub_add_cancel ht.le))
+  exact ⟨Nat.succ_pos _, hD1, by
+    nlinarith [Nat.mul_lt_mul_of_pos_left (by nlinarith : n * d * (m + 1) < t * (m * t + 1))
+      (Nat.succ_pos (n * d / (t ^ 2 - n * d)))]⟩
 
 /-- **Algebraic list decoding up to the exact integer Johnson radius** (algebraic step of
 [GuruswamiSudan1999], [GuruswamiRudraSudan2019, Theorem 12.2.12 (pp. 257–259)]; executable root
@@ -593,22 +543,12 @@ theorem mem_guruswamiSudan_johnson_iff (hα : Function.Injective α) (hk : 2 ≤
       P.degree < k ∧ hammingDist (fun i => P.eval (α i)) w ≤ e := by
   intro n m D
   obtain ⟨hm, hD1, hineq⟩ := guruswamiSudan_johnson_ineq he
-  change 1 ≤ m at hm
-  change D + 1 = m * (n - e) at hD1
-  rw [mem_guruswamiSudan_iff_of_lt hα hk hineq]
-  have hne : e ≤ n := by
-    by_contra hgt
-    rw [Nat.sub_eq_zero_of_le (le_of_not_ge hgt)] at he
-    simp at he
-  have hcard_sum : #{i | P.eval (α i) = w i} + hammingDist (fun i => P.eval (α i)) w = n :=
-    card_filter_eq_add_hammingDist (fun i => P.eval (α i)) w
-  refine and_congr_right fun _ => ⟨fun hagree => ?_, fun hdist => ?_⟩
-  · change D < m * #{i | P.eval (α i) = w i} at hagree
-    have hle : n - e ≤ #{i | P.eval (α i) = w i} := Nat.le_of_mul_le_mul_left (by omega) hm
-    omega
-  · change D < m * #{i | P.eval (α i) = w i}
-    have hmt := Nat.mul_le_mul_left m (show n - e ≤ #{i | P.eval (α i) = w i} by omega)
-    omega
+  have hne : e ≤ n := by_contra fun h => by
+    simp [Nat.sub_eq_zero_of_le (le_of_not_ge h : Fintype.card ι ≤ e)] at he
+  have hsum := card_filter_eq_add_hammingDist (fun i => P.eval (α i)) w
+  rw [mem_guruswamiSudan_iff_of_lt hα hk hineq, ← Nat.succ_le_iff, Nat.succ_eq_add_one, hD1,
+    mul_le_mul_iff_right₀ hm]
+  exact and_congr_right fun _ => by omega
 
 /-- **Asymptotic / real Johnson-bound algebraic corollary** (algebraic step of
 [GuruswamiSudan1999], [GuruswamiRudraSudan2019, Theorem 12.2.12 (pp. 257–259)]; executable root
@@ -629,62 +569,46 @@ theorem exists_guruswamiSudan_of_eps [Nonempty ι] (hα : Function.Injective α)
             (1 - Real.sqrt ((k : ℝ) / Fintype.card ι) - ε) * Fintype.card ι →
           P ∈ guruswamiSudan α w m k D := by
   set n := Fintype.card ι
-  have hn0 : 0 < n := Fintype.card_pos
-  have hnR : (0 : ℝ) < n := Nat.cast_pos.2 hn0
-  set ρ : ℝ := (k : ℝ) / n
-  set ρ' : ℝ := ((k - 1 : ℕ) : ℝ) / n
-  by_cases hgap : 1 < Real.sqrt ρ + ε
-  · refine ⟨1, 0, le_rfl, Nat.le_add_left 1 _, by simpa using hn0, fun w => ?_⟩
-    refine ⟨by simpa using card_guruswamiSudan_mul_le (α := α) (w := w) (m := 1) (k := k) (D := 0),
-      fun P _ hdist => ?_⟩
-    have hneg : (1 - Real.sqrt ρ - ε) * n < 0 := mul_neg_of_neg_of_pos (by linarith) hnR
-    cast_linarith
-  · push Not at hgap
-    have hρ'pos : 0 < ρ' := div_pos (Nat.cast_pos.2 (by omega)) hnR
-    have hρ'leρ : ρ' ≤ ρ := by dsimp only [ρ', ρ]; gcongr; exact_mod_cast Nat.sub_le k 1
-    set m : ℕ := ⌊Real.sqrt ρ' / (2 * ε)⌋₊ + 1
-    set t : ℕ := ⌈(Real.sqrt ρ + ε) * n⌉₊
+  have hnR : (0 : ℝ) < n := Nat.cast_pos.2 Fintype.card_pos
+  by_cases hgap : 1 < Real.sqrt ((k : ℝ) / n) + ε
+  · exact ⟨1, 0, le_rfl, Nat.le_add_left 1 _, by simpa using Fintype.card_pos (α := ι),
+      fun w => ⟨by
+          simpa using card_guruswamiSudan_mul_le (α := α) (w := w) (m := 1) (k := k) (D := 0),
+        fun P _ hdist => by
+          linarith [mul_neg_of_neg_of_pos (by linarith : 1 - Real.sqrt ((k : ℝ) / n) - ε < 0) hnR,
+            Nat.cast_nonneg (α := ℝ) (hammingDist (fun i => P.eval (α i)) w)]⟩⟩
+  · set s := Real.sqrt (((k - 1 : ℕ) : ℝ) / n)
+    set m : ℕ := ⌊s / (2 * ε)⌋₊ + 1
+    set t : ℕ := ⌈(Real.sqrt ((k : ℝ) / n) + ε) * n⌉₊
     set D : ℕ := m * t - 1
-    have hm_pos : 1 ≤ m := Nat.le_add_left 1 _
-    have hm_bound : m ≤ ⌊1 / (2 * ε)⌋₊ + 1 := by
-      dsimp only [m]; gcongr
-      exact Real.sqrt_le_one.2 ((div_le_one hnR).2 (by exact_mod_cast (by omega : k - 1 ≤ n)))
-    have ht_ge : (Real.sqrt ρ + ε) * n ≤ (t : ℝ) := Nat.le_ceil _
-    have ht_pos : 0 < t := Nat.cast_pos.1 ((mul_pos (by positivity) hnR).trans_le ht_ge)
-    have ht_le_n : t ≤ n := Nat.ceil_le.2 (by nlinarith)
-    have hD1 : D + 1 = m * t := Nat.sub_add_cancel (Nat.mul_pos hm_pos ht_pos)
-    have hD_lt : D < m * n := by have := Nat.mul_le_mul_left m ht_le_n; omega
-    have hm_gt : Real.sqrt ρ' / (2 * ε) < (m : ℝ) := by
-      simpa [m] using Nat.lt_floor_add_one (Real.sqrt ρ' / (2 * ε))
-    have ht_ge' : (Real.sqrt ρ' + ε) * n ≤ (t : ℝ) :=
-      (mul_le_mul_of_nonneg_right (by linarith [Real.sqrt_le_sqrt hρ'leρ]) hnR.le).trans ht_ge
-    have htsq : (ρ' + 2 * ε * Real.sqrt ρ' + ε ^ 2) * (n : ℝ) ^ 2 ≤ (t : ℝ) ^ 2 := by
-      linear_combination pow_le_pow_left₀ (by positivity) ht_ge' 2 -
-        (n : ℝ) ^ 2 * Real.sq_sqrt hρ'pos.le
-    have hmul_gt : ρ' < (m : ℝ) * (2 * ε * Real.sqrt ρ') := by
-      have h2 := mul_lt_mul_of_pos_right ((div_lt_iff₀ (by positivity)).1 hm_gt)
-        (Real.sqrt_pos.2 hρ'pos)
-      linarith [Real.mul_self_sqrt hρ'pos.le]
-    have hnd_eq : (n : ℝ) * ((k - 1 : ℕ) : ℝ) = ρ' * (n : ℝ) ^ 2 := by dsimp only [ρ']; field_simp
-    have hstepR :
-        (n : ℝ) * ((k - 1 : ℕ) : ℝ) * ((m : ℝ) + 1) < (t : ℝ) * ((m : ℝ) * (t : ℝ) + 1) := by
-      have h1 : (n : ℝ) * ((k - 1 : ℕ) : ℝ) <
-          (m : ℝ) * ((t : ℝ) ^ 2 - (n : ℝ) * ((k - 1 : ℕ) : ℝ)) := by
-        rw [hnd_eq]
-        calc ρ' * (n : ℝ) ^ 2 < (m : ℝ) * (2 * ε * Real.sqrt ρ' + ε ^ 2) * (n : ℝ) ^ 2 := by
-              gcongr; linarith [(by positivity : (0 : ℝ) < m * ε ^ 2)]
-          _ ≤ (m : ℝ) * ((t : ℝ) ^ 2 - ρ' * (n : ℝ) ^ 2) := by rw [mul_assoc]; gcongr; linarith
-      cast_nlinarith [ht_pos]
-    have hstepN : n * (k - 1) * (m + 1) < t * (m * t + 1) := by exact_mod_cast hstepR
-    have hineq : n * (k - 1) * m * (m + 1) < (D + 1) * (D + 2) := by
-      rw [show D + 2 = m * t + 1 by omega, hD1]
-      linarith [Nat.mul_lt_mul_of_pos_left hstepN hm_pos]
-    refine ⟨m, D, hm_pos, hm_bound, hD_lt,
-      fun w => ⟨card_guruswamiSudan_mul_le, fun P hP hdist => ?_⟩⟩
-    refine (mem_guruswamiSudan_iff_of_lt hα hk hineq).2 ⟨hP, ?_⟩
-    have hmt : m * t ≤ m * #{i | P.eval (α i) = w i} :=
-      Nat.mul_le_mul_left m (Nat.ceil_le.2 (by
-        cast_linarith [card_filter_eq_add_hammingDist (fun i => P.eval (α i)) w]))
-    omega
+    have hD1 : D + 1 = m * t := Nat.sub_add_cancel
+      (Nat.mul_pos (Nat.succ_pos _)
+        (Nat.cast_pos.1 ((mul_pos (by positivity) hnR).trans_le (Nat.le_ceil _))))
+    have ht_ge' : (s + ε) * n ≤ t :=
+      (mul_le_mul_of_nonneg_right (add_le_add_left (Real.sqrt_le_sqrt
+        (div_le_div_of_nonneg_right (Nat.cast_le.2 (Nat.sub_le k 1)) hnR.le)) ε) hnR.le).trans
+        (Nat.le_ceil _)
+    have hlt : n * (k - 1) * (m + 1) < m * t ^ 2 := by
+      exact_mod_cast (by
+        rw [show ((k - 1 : ℕ) : ℝ) = s ^ 2 * n by
+          rw [Real.sq_sqrt (by positivity), div_mul_cancel₀ _ hnR.ne']]
+        linarith [mul_nonneg (by positivity : (0 : ℝ) ≤ m)
+            (sub_nonneg.2 (pow_le_pow_left₀ (by positivity) ht_ge' 2)),
+          mul_pos (sub_pos.2 (mul_comm (m : ℝ) (2 * ε) ▸ (div_lt_iff₀ (by positivity)).1
+            (by simpa [m] using Nat.lt_floor_add_one (s / (2 * ε)))))
+            (mul_pos (Real.sqrt_pos.2 (div_pos (Nat.cast_pos.2 (by omega : 0 < k - 1)) hnR))
+              (sq_pos_of_pos hnR)),
+          mul_nonneg (by positivity : (0 : ℝ) ≤ m) (sq_nonneg (ε * n))] :
+          (n : ℝ) * ((k - 1 : ℕ) : ℝ) * (m + 1) < m * (t : ℝ) ^ 2)
+    exact ⟨m, D, Nat.le_add_left 1 _, Nat.add_le_add_right (Nat.floor_mono
+        (div_le_div_of_nonneg_right (Real.sqrt_le_one.2 ((div_le_one hnR).2
+          (by exact_mod_cast (by omega : k - 1 ≤ n)))) (by positivity))) 1,
+      Nat.lt_of_succ_le (hD1.trans_le (Nat.mul_le_mul_left m (Nat.ceil_le.2 (by nlinarith)))),
+      fun w => ⟨card_guruswamiSudan_mul_le, fun P hP hdist =>
+        (mem_guruswamiSudan_iff_of_lt hα hk (by
+          nlinarith [Nat.mul_lt_mul_of_pos_left hlt (Nat.succ_pos ⌊s / (2 * ε)⌋₊),
+            show D + 2 = m * t + 1 by omega])).2 ⟨hP, Nat.lt_of_succ_le (hD1.trans_le
+          (Nat.mul_le_mul_left m (Nat.ceil_le.2 (by
+            cast_linarith [card_filter_eq_add_hammingDist (fun i => P.eval (α i)) w]))))⟩⟩⟩
 
 end Cslib.Code
