@@ -423,47 +423,46 @@ private theorem mul_wellFormed (A B : GeneralNoncommABPData p) :
     (GeneralNoncommABPData.mul p A B).WellFormed :=
   wellFormed_of_upperTri (mulMat_upperTri _ _ _ _) fun _ => mulMat_upperTri _ _ _ _
 
+private theorem mat2_entry_eq (a : ZMod p) (i j : Fin 2) :
+    (if i.val < j.val then ([[(0 : ZMod p), a], [0, 0]].getD i.val []).getD j.val 0 else 0) =
+      if i = 0 ∧ j = 1 then a else 0 := by
+  by_cases hij : i.val < j.val
+  · obtain rfl : i = 0 := Fin.ext (by omega)
+    obtain rfl : j = 1 := Fin.ext (by omega)
+    rfl
+  · have hne : ¬ (i = 0 ∧ j = 1) := fun ⟨h1, h2⟩ => hij (by simp [h1, h2])
+    simp only [hij, hne, ↓reduceIte]
+
 private theorem toGeneralNoncommABP_ofConst_eq (n : ℕ) (c : ZMod p) :
     (GeneralNoncommABPData.ofConst p n c).toGeneralNoncommABP =
-      GeneralNoncommABP.ofConst c := by
-  refine GeneralNoncommABP.ext_fields rfl ?_ ?_
-  · intro i j
-    fin_cases i <;> fin_cases j <;>
-      simp [GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.ofConst,
-        GeneralNoncommABP.ofConst]
-  · intro x i j
-    have hx : x.val < n := x.isLt
-    fin_cases i <;> fin_cases j <;>
-      simp [GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.ofConst,
-        GeneralNoncommABP.ofConst, hx]
+      GeneralNoncommABP.ofConst (X := Fin n) c := by
+  refine GeneralNoncommABP.ext_fields rfl (fun i j => mat2_entry_eq c i j) fun x i j => ?_
+  change Fin n at x
+  change Fin 2 at i j
+  dsimp only [GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.ofConst,
+    GeneralNoncommABP.ofConst, Matrix.of_apply, Matrix.zero_apply]
+  have hrep : (List.replicate n [[(0 : ZMod p), 0], [0, 0]]).getD x.val [] =
+      [[(0 : ZMod p), 0], [0, 0]] := by
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_replicate, x.isLt, ↓reduceIte,
+      Option.getD_some]
+  rw [hrep, mat2_entry_eq, ite_self]
 
 private theorem toGeneralNoncommABP_ofVar_eq (n : ℕ) (x : Fin n) :
     (GeneralNoncommABPData.ofVar p n x.val).toGeneralNoncommABP =
       GeneralNoncommABP.ofVar x := by
-  refine GeneralNoncommABP.ext_fields rfl ?_ ?_
-  · intro i j
-    fin_cases i <;> fin_cases j <;>
-      simp [GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.ofVar,
-        GeneralNoncommABP.ofVar]
-  · intro y i j
-    change Fin n at y
-    have hy : y.val < n := y.isLt
-    fin_cases i <;> fin_cases j
-    · simp [GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.ofVar,
-        GeneralNoncommABP.ofVar]
-    · dsimp only [GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.ofVar,
-        GeneralNoncommABP.ofVar]
-      erw [Matrix.of_apply, Matrix.of_apply]
-      rw [getD_range_map_lt _ _ hy]
-      by_cases hyx : y.val = x.val
-      · simp [Fin.ext hyx]
-      · have hbx : (y.val == x.val) = false := beq_false_of_ne hyx
-        have hyx' : y ≠ x := fun h => hyx (congrArg Fin.val h)
-        simp [hbx, hyx']
-    · simp [GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.ofVar,
-        GeneralNoncommABP.ofVar]
-    · simp [GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.ofVar,
-        GeneralNoncommABP.ofVar]
+  refine GeneralNoncommABP.ext_fields rfl
+    (fun i j => (mat2_entry_eq (p := p) 0 i j).trans (ite_self 0)) fun y i j => ?_
+  change Fin n at y
+  change Fin 2 at i j
+  dsimp only [GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.ofVar,
+    GeneralNoncommABP.ofVar, Matrix.of_apply]
+  rw [getD_range_map_lt _ _ y.isLt]
+  by_cases hyx : y = x
+  · subst hyx
+    simpa only [beq_self_eq_true, ↓reduceIte, true_and, Fin.eta] using mat2_entry_eq (p := p) 1 i j
+  · have hne : (y.val == x.val) = false := beq_false_of_ne (Fin.val_ne_of_ne hyx)
+    simpa only [hne, Bool.false_eq_true, ↓reduceIte, hyx, false_and, ite_self] using
+      mat2_entry_eq (p := p) 0 i j
 
 private theorem mulMat_entry_eq {n1 n2 : ℕ}
     {M₁ M₂ : List (List (ZMod p))} {W₁ : Matrix (Fin (n1 + 2)) (Fin (n1 + 2)) (ZMod p)}
@@ -514,8 +513,8 @@ private theorem toRPN_foldl_rpnDataStep {n : ℕ}
     refine ⟨(GeneralNoncommABPData.ofVar p n x.val).inner,
       (GeneralNoncommABPData.ofVar p n x.val).constRows,
       (GeneralNoncommABPData.ofVar p n x.val).varMats, rfl, ofVar_wellFormed n x.val, ?_⟩
-    erw [toGeneralNoncommABP_ofVar_eq n x, GeneralNoncommABP.polynomial_ofVar,
-      Cslib.Circuits.Formula.noncommPolynomial_input]
+    rw [GeneralNoncommABPData.polynomial_mk_eq n rfl (toGeneralNoncommABP_ofVar_eq n x),
+      GeneralNoncommABP.polynomial_ofVar, Cslib.Circuits.Formula.noncommPolynomial_input]
   | gate op args ih =>
     cases op with
     | const c =>
@@ -524,30 +523,32 @@ private theorem toRPN_foldl_rpnDataStep {n : ℕ}
       refine ⟨(GeneralNoncommABPData.ofConst p n c).inner,
         (GeneralNoncommABPData.ofConst p n c).constRows,
         (GeneralNoncommABPData.ofConst p n c).varMats, rfl, ofConst_wellFormed n c, ?_⟩
-      erw [toGeneralNoncommABP_ofConst_eq n c, GeneralNoncommABP.polynomial_ofConst,
-        Cslib.Circuits.Formula.noncommPolynomial_const]
+      rw [GeneralNoncommABPData.polynomial_mk_eq n rfl (toGeneralNoncommABP_ofConst_eq n c),
+        GeneralNoncommABP.polynomial_ofConst, Cslib.Circuits.Formula.noncommPolynomial_const]
     | add =>
       obtain ⟨i1, c1, v1, h1, hok1, hp1⟩ := ih 0 stk
       obtain ⟨i2, c2, v2, h2, hok2, hp2⟩ := ih 1 (GeneralNoncommABPData.mk n i1 c1 v1 :: stk)
-      refine ⟨_, _, _, ?_,
-        GeneralNoncommABPData.add_wellFormed
-          (GeneralNoncommABPData.mk n i1 c1 v1) (GeneralNoncommABPData.mk n i2 c2 v2), ?_⟩
+      let A := GeneralNoncommABPData.mk n i1 c1 v1
+      let B := GeneralNoncommABPData.mk n i2 c2 v2
+      let G := A.add p B
+      refine ⟨G.inner, G.constRows, G.varMats, ?_, GeneralNoncommABPData.add_wellFormed A B, ?_⟩
       · simp only [Cslib.Circuits.Formula.toRPN, List.foldl_append, h1, h2]
         rfl
-      · erw [toGeneralNoncommABP_add_eq n i1 i2 c1 c2 v1 v2 hok1 hok2,
-          GeneralNoncommABP.polynomial_add, hp1, hp2,
-          ← Cslib.Circuits.Formula.noncommPolynomial_add]
+      · rw [GeneralNoncommABPData.polynomial_mk_eq n rfl
+            (toGeneralNoncommABP_add_eq n i1 i2 c1 c2 v1 v2 hok1 hok2),
+          GeneralNoncommABP.polynomial_add, hp1, hp2, Cslib.Circuits.Formula.noncommPolynomial_add]
     | mul =>
       obtain ⟨i1, c1, v1, h1, hok1, hp1⟩ := ih 0 stk
       obtain ⟨i2, c2, v2, h2, hok2, hp2⟩ := ih 1 (GeneralNoncommABPData.mk n i1 c1 v1 :: stk)
-      refine ⟨_, _, _, ?_,
-        mul_wellFormed (GeneralNoncommABPData.mk n i1 c1 v1) (GeneralNoncommABPData.mk n i2 c2 v2),
-        ?_⟩
+      let A := GeneralNoncommABPData.mk n i1 c1 v1
+      let B := GeneralNoncommABPData.mk n i2 c2 v2
+      let G := A.mul p B
+      refine ⟨G.inner, G.constRows, G.varMats, ?_, mul_wellFormed A B, ?_⟩
       · simp only [Cslib.Circuits.Formula.toRPN, List.foldl_append, h1, h2]
         rfl
-      · erw [toGeneralNoncommABP_mul_eq n i1 i2 c1 c2 v1 v2 hok1 hok2,
-          GeneralNoncommABP.polynomial_mul, hp1, hp2,
-          ← Cslib.Circuits.Formula.noncommPolynomial_mul]
+      · rw [GeneralNoncommABPData.polynomial_mk_eq n rfl
+            (toGeneralNoncommABP_mul_eq n i1 i2 c1 c2 v1 v2 hok1 hok2),
+          GeneralNoncommABP.polynomial_mul, hp1, hp2, Cslib.Circuits.Formula.noncommPolynomial_mul]
 
 /-- Correctness of the RPN formula PIT decider `razShpilkaFormulaDataIsZero`. -/
 theorem razShpilkaFormulaDataIsZero_eq_true_iff (n : ℕ)
@@ -667,58 +668,48 @@ private theorem rpnDataStep_invariant_step {m n : ℕ}
     {stk : List (GeneralNoncommABPData p)} {tok : NoncommFormulaToken p}
     (hstk : RPNStackInv p n m stk) :
     RPNStackInv p n (m + 1) (rpnDataStep p n stk tok) := by
+  have hsum := hstk.vertexSum_le
+  -- Shared invariant update for leaf pushes (`ofVar` and `ofConst`)
+  have hleaf : ∀ (G : GeneralNoncommABPData p),
+      G.WellFormed → G.numVars = n → G.inner = 0 → RPNStackInv p n (m + 1) (G :: stk) :=
+    fun G hwf hnv hin =>
+      ⟨fun H hH => (List.mem_cons.mp hH).elim (fun h => h ▸ hwf) (hstk.wellFormed H),
+        fun H hH => (List.mem_cons.mp hH).elim (fun h => h ▸ hnv) (hstk.numVars_eq H),
+        by simp only [List.map_cons, List.sum_cons, hin]; omega⟩
   -- Shared invariant update for binary stack operations (`add` and `mul`)
   have hbin : ∀ (op : GeneralNoncommABPData p → GeneralNoncommABPData p → GeneralNoncommABPData p),
       (∀ A B, (op A B).WellFormed) → (∀ A B, (op A B).numVars = A.numVars) →
       (∀ A B, (op A B).inner ≤ A.inner + B.inner + 1) →
-      ∀ b a rest', stk = b :: a :: rest' →
-        RPNStackInv p n (m + 1) (op a b :: rest') := by
-    intro op hop_wf hop_nv hop_in b a rest' hstk_eq
-    subst hstk_eq
-    refine ⟨fun G hG => (List.mem_cons.mp hG).elim
-      (fun h => h ▸ hop_wf a b) (fun h => hstk.wellFormed G (by simp [h])),
-      fun G hG => (List.mem_cons.mp hG).elim
-        (fun h => h ▸ (hop_nv a b).trans (hstk.numVars_eq a (by simp)))
-        (fun h => hstk.numVars_eq G (by simp [h])), ?_⟩
-    have hsum := hstk.vertexSum_le
-    simp only [List.map_cons, List.sum_cons] at hsum ⊢
-    have := hop_in a b
-    omega
-  have hsum := hstk.vertexSum_le
+      !stk.isEmpty = true → !stk.tail.isEmpty = true →
+      RPNStackInv p n (m + 1)
+        (op (stk.tail.headD (GeneralNoncommABPData.ofConst p n 0))
+            (stk.headD (GeneralNoncommABPData.ofConst p n 0)) :: stk.tail.tail) := by
+    intro op hop_wf hop_nv hop_in hne1 hne2
+    match stk with
+    | [] => simp at hne1
+    | [_] => simp at hne2
+    | b :: a :: rest' =>
+      dsimp only [List.tail_cons, List.headD_cons]
+      refine ⟨fun G hG => (List.mem_cons.mp hG).elim
+          (fun h => h ▸ hop_wf a b) (fun h => hstk.wellFormed G (by simp [h])),
+        fun G hG => (List.mem_cons.mp hG).elim
+          (fun h => h ▸ (hop_nv a b).trans (hstk.numVars_eq a (by simp)))
+          (fun h => hstk.numVars_eq G (by simp [h])), ?_⟩
+      simp only [List.map_cons, List.sum_cons] at hsum ⊢
+      have := hop_in a b
+      omega
   dsimp only [rpnDataStep]
   split_ifs
-  · refine ⟨fun G hG => (List.mem_cons.mp hG).elim
-      (fun h => h ▸ ofVar_wellFormed n tok.varIdx) (hstk.wellFormed G),
-      fun G hG => (List.mem_cons.mp hG).elim (fun h => h ▸ rfl) (hstk.numVars_eq G), ?_⟩
-    simp only [List.map_cons, List.sum_cons, GeneralNoncommABPData.ofVar]
-    omega
-  · refine ⟨fun G hG => (List.mem_cons.mp hG).elim
-      (fun h => h ▸ ofConst_wellFormed n tok.coeff) (hstk.wellFormed G),
-      fun G hG => (List.mem_cons.mp hG).elim (fun h => h ▸ rfl) (hstk.numVars_eq G), ?_⟩
-    simp only [List.map_cons, List.sum_cons, GeneralNoncommABPData.ofConst]
-    omega
-  · cases stk with
-    | nil => contradiction
-    | cons b rest =>
-      cases rest with
-      | nil => simp at *
-      | cons a rest' =>
-        refine hbin (GeneralNoncommABPData.add p) GeneralNoncommABPData.add_wellFormed
-          (fun _ _ => rfl) (fun A B => ?_) b a rest' rfl
-        dsimp only [GeneralNoncommABPData.add]
-        omega
+  · exact hleaf _ (ofVar_wellFormed n tok.varIdx) rfl rfl
+  · exact hleaf _ (ofConst_wellFormed n tok.coeff) rfl rfl
+  · exact hbin (GeneralNoncommABPData.add p) GeneralNoncommABPData.add_wellFormed
+      (fun _ _ => rfl) (fun A B => by dsimp only [GeneralNoncommABPData.add]; omega)
+      (by assumption) (by assumption)
   · exact ⟨hstk.wellFormed, hstk.numVars_eq, by omega⟩
   · exact ⟨hstk.wellFormed, hstk.numVars_eq, by omega⟩
-  · cases stk with
-    | nil => contradiction
-    | cons b rest =>
-      cases rest with
-      | nil => simp at *
-      | cons a rest' =>
-        refine hbin (GeneralNoncommABPData.mul p) mul_wellFormed
-          (fun _ _ => rfl) (fun A B => ?_) b a rest' rfl
-        dsimp only [GeneralNoncommABPData.mul]
-        omega
+  · exact hbin (GeneralNoncommABPData.mul p) mul_wellFormed
+      (fun _ _ => rfl) (fun A B => by dsimp only [GeneralNoncommABPData.mul]; omega)
+      (by assumption) (by assumption)
   · exact ⟨hstk.wellFormed, hstk.numVars_eq, by omega⟩
   · exact ⟨hstk.wellFormed, hstk.numVars_eq, by omega⟩
 

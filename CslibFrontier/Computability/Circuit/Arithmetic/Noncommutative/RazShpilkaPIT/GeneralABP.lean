@@ -134,11 +134,6 @@ theorem ext_fields {A B : GeneralNoncommABP R X} (hi : A.inner = B.inner)
 theorem midIdx_val (A : GeneralNoncommABP R X) (i : Fin A.inner) :
     (A.midIdx i).val = i.val + 1 := rfl
 
-private theorem sum_fin_of_eq_one {M : Type*} [AddCommMonoid M] {m : ℕ} (hm : m = 1)
-    (f : Fin m → M) : ∑ i : Fin m, f i = f ⟨0, by omega⟩ := by
-  subst hm
-  exact Fin.sum_univ_one f
-
 private theorem strictUpperTri_pow_eq_zero_of_lt {S : Type*} [Semiring S] {N : ℕ}
     {E : Matrix (Fin N) (Fin N) S} (hE : ∀ i j : Fin N, j ≤ i → E i j = 0) :
     ∀ (r : ℕ) (i j : Fin N), j.val < i.val + r → (E ^ r) i j = 0 := by
@@ -422,6 +417,18 @@ private theorem embedMat_edgeMatrix [Fintype X] {N : ℕ} (A : GeneralNoncommABP
     · simp
   · simp
 
+private theorem edgeMatrix_combine [Fintype X]
+    (A B C : GeneralNoncommABP R X)
+    (ι₁ : Fin (A.inner + 2) → Fin (C.inner + 2)) (ι₂ : Fin (B.inner + 2) → Fin (C.inner + 2))
+    (hc : C.constWeight = embedMat ι₁ A.constWeight + embedMat ι₂ B.constWeight)
+    (hv : ∀ x, C.varWeight x = embedMat ι₁ (A.varWeight x) + embedMat ι₂ (B.varWeight x)) :
+    C.edgeMatrix = embedMat ι₁ A.edgeMatrix + embedMat ι₂ B.edgeMatrix := by
+  ext i j
+  rw [edgeMatrix, Matrix.of_apply, edge, hc, Matrix.add_apply, embedMat_edgeMatrix A ι₁,
+    embedMat_edgeMatrix B ι₂, Matrix.add_apply, Matrix.of_apply, Matrix.of_apply, map_add]
+  simp_rw [hv, Matrix.add_apply, add_smul, Finset.sum_add_distrib]
+  ac_rfl
+
 private theorem constClosure_eq_zero_of_lt (A : GeneralNoncommABP R X)
     {i j : Fin (A.inner + 2)} (hji : j < i) :
     A.constClosure i j = 0 :=
@@ -677,27 +684,36 @@ private theorem embedMat_add_apply {S : Type*} [Semiring S] {n1 n2 : ℕ}
     rw [embedMat_strictUpperTri h1m h1tri i j hji,
       embedMat_strictUpperTri h2m h2tri i j hji, add_zero]
 
-/-- Direct-sum addition `A + B` of two `GeneralNoncommABP`s sharing the same source and sink. -/
-def add (A B : GeneralNoncommABP R X) : GeneralNoncommABP R X where
-  inner := A.inner + B.inner
-  constWeight :=
-    embedMat (addLeftIdx A.inner B.inner) A.constWeight +
-      embedMat (addRightIdx A.inner B.inner) B.constWeight
-  varWeight x :=
-    embedMat (addLeftIdx A.inner B.inner) (A.varWeight x) +
-      embedMat (addRightIdx A.inner B.inner) (B.varWeight x)
+private def combine (A B : GeneralNoncommABP R X) (nOut : ℕ)
+    (ι₁ : Fin (A.inner + 2) → Fin (nOut + 2)) (ι₂ : Fin (B.inner + 2) → Fin (nOut + 2))
+    (h1m : StrictMono ι₁) (h2m : StrictMono ι₂) : GeneralNoncommABP R X where
+  inner := nOut
+  constWeight := embedMat ι₁ A.constWeight + embedMat ι₂ B.constWeight
+  varWeight x := embedMat ι₁ (A.varWeight x) + embedMat ι₂ (B.varWeight x)
   constWeight_eq_zero i j hji := by
-    rw [Matrix.add_apply,
-      embedMat_strictUpperTri (addLeftIdx_strictMono A.inner B.inner)
-        A.constWeight_eq_zero i j hji,
-      embedMat_strictUpperTri (addRightIdx_strictMono A.inner B.inner)
-        B.constWeight_eq_zero i j hji, add_zero]
+    rw [Matrix.add_apply, embedMat_strictUpperTri h1m A.constWeight_eq_zero i j hji,
+      embedMat_strictUpperTri h2m B.constWeight_eq_zero i j hji, add_zero]
   varWeight_eq_zero x i j hji := by
-    rw [Matrix.add_apply,
-      embedMat_strictUpperTri (addLeftIdx_strictMono A.inner B.inner)
-        (A.varWeight_eq_zero x) i j hji,
-      embedMat_strictUpperTri (addRightIdx_strictMono A.inner B.inner)
-        (B.varWeight_eq_zero x) i j hji, add_zero]
+    rw [Matrix.add_apply, embedMat_strictUpperTri h1m (A.varWeight_eq_zero x) i j hji,
+      embedMat_strictUpperTri h2m (B.varWeight_eq_zero x) i j hji, add_zero]
+
+private theorem pathSum_combine [Fintype X] (A B : GeneralNoncommABP R X) (nOut : ℕ)
+    (ι₁ : Fin (A.inner + 2) → Fin (nOut + 2)) (ι₂ : Fin (B.inner + 2) → Fin (nOut + 2))
+    (h1m : StrictMono ι₁) (h2m : StrictMono ι₂)
+    (h21 : embedMat ι₂ B.edgeMatrix * embedMat ι₁ A.edgeMatrix = 0) :
+    (combine A B nOut ι₁ ι₂ h1m h2m).pathSum =
+      (∑ r ∈ Finset.range (nOut + 2), (embedMat ι₁ A.edgeMatrix) ^ r) *
+        (∑ r ∈ Finset.range (nOut + 2), (embedMat ι₂ B.edgeMatrix) ^ r) := by
+  change ∑ r ∈ Finset.range (nOut + 2), (combine A B nOut ι₁ ι₂ h1m h2m).edgeMatrix ^ r = _
+  rw [edgeMatrix_combine A B (combine A B nOut ι₁ ι₂ h1m h2m) ι₁ ι₂ rfl (fun _ => rfl)]
+  exact strictUpperTri_geomSum_add_of_mul_eq_zero (by omega)
+    (embedMat_strictUpperTri h1m (edgeMatrix_eq_zero_of_le A))
+    (embedMat_strictUpperTri h2m (edgeMatrix_eq_zero_of_le B)) h21
+
+/-- Direct-sum addition `A + B` of two `GeneralNoncommABP`s sharing the same source and sink. -/
+def add (A B : GeneralNoncommABP R X) : GeneralNoncommABP R X :=
+  combine A B (A.inner + B.inner) (addLeftIdx A.inner B.inner) (addRightIdx A.inner B.inner)
+    (addLeftIdx_strictMono A.inner B.inner) (addRightIdx_strictMono A.inner B.inner)
 
 /-- The direct sum `A.add B` has `A.inner + B.inner` internal vertices. -/
 theorem add_inner (A B : GeneralNoncommABP R X) : (A.add B).inner = A.inner + B.inner := by
@@ -718,18 +734,6 @@ theorem add_varWeight_apply (A B : GeneralNoncommABP R X) (x : X)
         ⟨j.val, (A.add_inner B).symm ▸ j.isLt⟩ =
       addEntry (A.varWeight x) (B.varWeight x) i j :=
   embedMat_add_apply (A.varWeight_eq_zero x) (B.varWeight_eq_zero x) i j
-
-private theorem edgeMatrix_combine [Fintype X]
-    (A B C : GeneralNoncommABP R X)
-    (ι₁ : Fin (A.inner + 2) → Fin (C.inner + 2)) (ι₂ : Fin (B.inner + 2) → Fin (C.inner + 2))
-    (hc : C.constWeight = embedMat ι₁ A.constWeight + embedMat ι₂ B.constWeight)
-    (hv : ∀ x, C.varWeight x = embedMat ι₁ (A.varWeight x) + embedMat ι₂ (B.varWeight x)) :
-    C.edgeMatrix = embedMat ι₁ A.edgeMatrix + embedMat ι₂ B.edgeMatrix := by
-  ext i j
-  rw [edgeMatrix, Matrix.of_apply, edge, hc, Matrix.add_apply, embedMat_edgeMatrix A ι₁,
-    embedMat_edgeMatrix B ι₂, Matrix.add_apply, Matrix.of_apply, Matrix.of_apply, map_add]
-  simp_rw [hv, Matrix.add_apply, add_smul, Finset.sum_add_distrib]
-  ac_rfl
 
 /-- Direct-sum addition computes the sum of polynomials:
 `(A.add B).polynomial = A.polynomial + B.polynomial`. -/
@@ -758,12 +762,6 @@ theorem polynomial_add [Fintype X] (A B : GeneralNoncommABP R X) :
         · obtain rfl : k = Fin.last (A.inner + B.inner + 1) :=
             Fin.ext (Nat.le_antisymm (Nat.lt_succ_iff.mp k.isLt) (Nat.not_le.mp hk2))
           rw [hE₁ _ j (Fin.le_last j), mul_zero]
-  have hpath : (A.add B).pathSum =
-      (∑ r ∈ Finset.range (A.inner + B.inner + 2), (embedMat ι₁ A.edgeMatrix) ^ r) *
-        (∑ r ∈ Finset.range (A.inner + B.inner + 2), (embedMat ι₂ B.edgeMatrix) ^ r) := by
-    change ∑ r ∈ Finset.range (A.inner + B.inner + 2), (A.add B).edgeMatrix ^ r = _
-    rw [edgeMatrix_combine A B (A.add B) ι₁ ι₂ rfl (fun _ => rfl)]
-    exact strictUpperTri_geomSum_add_of_mul_eq_zero (by omega) hE₁ hE₂ h21
   -- Only the endpoints `k = 0` and `k = last` contribute to `(P₁ * P₂) 0 last`
   have hA := geomSum_embedMat_apply_eq h1m.injective (by omega) (edgeMatrix_eq_zero_of_le A) 0
     (Fin.last (A.inner + 1))
@@ -771,9 +769,9 @@ theorem polynomial_add [Fintype X] (A B : GeneralNoncommABP R X) :
     (Fin.last (B.inner + 1))
   rw [addLeftIdx_zero, addLeftIdx_last] at hA
   rw [addRightIdx_zero, addRightIdx_last] at hB
-  change (A.add B).pathSum (0 : Fin (A.inner + B.inner + 2))
-      (Fin.last (A.inner + B.inner + 1)) = _
-  rw [hpath, Matrix.mul_apply,
+  change (combine A B (A.inner + B.inner) ι₁ ι₂ h1m h2m).pathSum
+      (0 : Fin (A.inner + B.inner + 2)) (Fin.last (A.inner + B.inner + 1)) = _
+  rw [pathSum_combine A B _ ι₁ ι₂ h1m h2m h21, Matrix.mul_apply,
     Finset.sum_eq_add (0 : Fin (A.inner + B.inner + 2)) (Fin.last (A.inner + B.inner + 1))]
   · rw [strictUpperTri_geomSum_diag hE₁ 0, one_mul, strictUpperTri_geomSum_diag hE₂ _, mul_one,
       hA, hB, add_comm]
@@ -875,26 +873,9 @@ private theorem embedMat_mul_apply {S : Type*} [Semiring S] {n1 n2 : ℕ}
 
 /-- Series composition `A * B` of two `GeneralNoncommABP`s, identifying `A`'s sink with `B`'s
 source at internal vertex `A.inner + 1`. -/
-def mul (A B : GeneralNoncommABP R X) : GeneralNoncommABP R X where
-  inner := A.inner + B.inner + 1
-  constWeight :=
-    embedMat (mulLeftIdx A.inner B.inner) A.constWeight +
-      embedMat (mulRightIdx A.inner B.inner) B.constWeight
-  varWeight x :=
-    embedMat (mulLeftIdx A.inner B.inner) (A.varWeight x) +
-      embedMat (mulRightIdx A.inner B.inner) (B.varWeight x)
-  constWeight_eq_zero i j hji := by
-    rw [Matrix.add_apply,
-      embedMat_strictUpperTri (mulLeftIdx_strictMono A.inner B.inner)
-        A.constWeight_eq_zero i j hji,
-      embedMat_strictUpperTri (mulRightIdx_strictMono A.inner B.inner)
-        B.constWeight_eq_zero i j hji, add_zero]
-  varWeight_eq_zero x i j hji := by
-    rw [Matrix.add_apply,
-      embedMat_strictUpperTri (mulLeftIdx_strictMono A.inner B.inner)
-        (A.varWeight_eq_zero x) i j hji,
-      embedMat_strictUpperTri (mulRightIdx_strictMono A.inner B.inner)
-        (B.varWeight_eq_zero x) i j hji, add_zero]
+def mul (A B : GeneralNoncommABP R X) : GeneralNoncommABP R X :=
+  combine A B (A.inner + B.inner + 1) (mulLeftIdx A.inner B.inner) (mulRightIdx A.inner B.inner)
+    (mulLeftIdx_strictMono A.inner B.inner) (mulRightIdx_strictMono A.inner B.inner)
 
 /-- The series composition `A.mul B` has `A.inner + B.inner + 1` internal vertices. -/
 theorem mul_inner (A B : GeneralNoncommABP R X) : (A.mul B).inner = A.inner + B.inner + 1 := by
@@ -925,7 +906,6 @@ theorem polynomial_mul [Fintype X] (A B : GeneralNoncommABP R X) :
   have h1m := mulLeftIdx_strictMono A.inner B.inner
   have h2m := mulRightIdx_strictMono A.inner B.inner
   have hE₁ := embedMat_strictUpperTri h1m (edgeMatrix_eq_zero_of_le A)
-  have hE₂ := embedMat_strictUpperTri h2m (edgeMatrix_eq_zero_of_le B)
   let p : Fin (A.inner + B.inner + 1 + 2) := ⟨A.inner + 1, by omega⟩
   have hpL : ι₁ (Fin.last (A.inner + 1)) = p := Fin.ext rfl
   have hpR : ι₂ 0 = p := Fin.ext (by simp [ι₂, mulRightIdx, p])
@@ -943,16 +923,10 @@ theorem polynomial_mul [Fintype X] (A B : GeneralNoncommABP R X) :
         · rw [embedMat_apply_of_not_mem_right A.edgeMatrix p (mulLeftIdx_not_mem _ _ hj), mul_zero]
       · rw [embedMat_apply_of_not_mem_left A.edgeMatrix (mulLeftIdx_not_mem _ _ (by omega)) j,
           mul_zero]
-  have hpath : (A.mul B).pathSum =
-      (∑ r ∈ Finset.range (A.inner + B.inner + 1 + 2), (embedMat ι₁ A.edgeMatrix) ^ r) *
-        (∑ r ∈ Finset.range (A.inner + B.inner + 1 + 2), (embedMat ι₂ B.edgeMatrix) ^ r) := by
-    change ∑ r ∈ Finset.range (A.inner + B.inner + 1 + 2), (A.mul B).edgeMatrix ^ r = _
-    rw [edgeMatrix_combine A B (A.mul B) ι₁ ι₂ rfl (fun _ => rfl)]
-    exact strictUpperTri_geomSum_add_of_mul_eq_zero (by omega) hE₁ hE₂ h21
   -- Every source-to-sink path passes through the unique glue vertex `p`
-  change (A.mul B).pathSum (0 : Fin (A.inner + B.inner + 1 + 2))
-      (Fin.last (A.inner + B.inner + 1 + 1)) = _
-  rw [hpath, Matrix.mul_apply, Finset.sum_eq_single p]
+  change (combine A B (A.inner + B.inner + 1) ι₁ ι₂ h1m h2m).pathSum
+      (0 : Fin (A.inner + B.inner + 1 + 2)) (Fin.last (A.inner + B.inner + 1 + 1)) = _
+  rw [pathSum_combine A B _ ι₁ ι₂ h1m h2m h21, Matrix.mul_apply, Finset.sum_eq_single p]
   · have hL0 : ι₁ 0 = 0 := Fin.ext rfl
     have hRlast : ι₂ (Fin.last (B.inner + 1)) = Fin.last (A.inner + B.inner + 1 + 1) := by
       refine Fin.ext ?_
@@ -1021,6 +995,10 @@ private theorem stepProd_append (A : GeneralNoncommABP R X) (xs ys : List X) :
   | nil => simp [stepProd]
   | cons x xs ih => simp [stepProd, ih, Matrix.mul_assoc]
 
+private theorem freeMonoid_ne_of_length_ne {u v : FreeMonoid X}
+    (h : u.toList.length ≠ v.toList.length) : u ≠ v :=
+  fun heq => h (congrArg (fun w : FreeMonoid X => w.toList.length) heq)
+
 private theorem coeff_one_edge_mul [Fintype X] (A : GeneralNoncommABP R X)
     (i k : Fin (A.inner + 2)) (q : FreeAlgebra R X) :
     coeff (1 : FreeMonoid X) (A.edge i k * q) =
@@ -1031,10 +1009,7 @@ private theorem coeff_one_edge_mul [Fintype X] (A : GeneralNoncommABP R X)
     rw [smul_mul_assoc, map_smul, coeff_mul, FreeMonoid.toList_one, List.length_nil]
     simp only [zero_add, Finset.range_one, Finset.sum_singleton, List.take_nil, List.drop_nil]
     have hι : coeff (1 : FreeMonoid X) (ι R x) = 0 := by
-      rw [coeff_ι, Finsupp.single_eq_of_ne]
-      intro h
-      have := congrArg (fun w : FreeMonoid X => w.toList.length) h
-      simp at this
+      rw [coeff_ι, Finsupp.single_eq_of_ne (freeMonoid_ne_of_length_ne (by simp))]
     change A.varWeight x i k • (coeff (1 : FreeMonoid X) (ι R x) * coeff (1 : FreeMonoid X) q) = 0
     rw [hι, zero_mul, smul_zero]
   rw [h0, add_zero]
@@ -1089,10 +1064,8 @@ private theorem coeff_pathSum_eq_stepProd [Fintype X] (A : GeneralNoncommABP R X
           ((1 : Matrix (Fin (A.inner + 2)) (Fin (A.inner + 2)) (FreeAlgebra R X)) i j) = 0 := by
         by_cases hij : i = j
         · subst hij
-          rw [Matrix.one_apply_eq, coeff_one, Finsupp.single_eq_of_ne]
-          intro h
-          have := congrArg (fun w : FreeMonoid X => w.toList.length) h
-          simp at this
+          rw [Matrix.one_apply_eq, coeff_one,
+            Finsupp.single_eq_of_ne (freeMonoid_ne_of_length_ne (by simp))]
         · rw [Matrix.one_apply_ne hij, map_zero]
       rw [h10, zero_add] at hc
       rw [Matrix.add_apply, Matrix.mul_apply, Matrix.mul_apply, add_comm, ← Finset.sum_add_distrib]
@@ -1147,6 +1120,24 @@ private theorem toNoncommABP_width_mid (A : GeneralNoncommABP R X) {m k : ℕ}
   have hkd : k ≠ m + 2 := by omega
   simp [hk0, hkd]
 
+private theorem stepProd_snoc_mul_apply (A : GeneralNoncommABP R X) {k : ℕ}
+    (v : Fin (k + 2) → X) (M : Matrix (Fin (A.inner + 2)) (Fin (A.inner + 2)) R)
+    (hlast : ∀ j, (A.constClosure * A.varWeight (v (Fin.last (k + 1))) * M)
+      (Fin.last (A.inner + 1)) j = 0)
+    (j : Fin (A.inner + 2)) :
+    (stepProd A (List.ofFn (Fin.snoc (Fin.init v) (v (Fin.last (k + 1))))) * M) 0 j =
+      ∑ i : Fin A.inner,
+        stepProd A (List.ofFn (Fin.init v)) 0 (A.midIdx i) *
+          (A.constClosure * A.varWeight (v (Fin.last (k + 1))) * M) (A.midIdx i) j := by
+  have hlist : List.ofFn (Fin.snoc (Fin.init v) (v (Fin.last (k + 1)))) =
+      List.ofFn (Fin.init v) ++ [v (Fin.last (k + 1))] := by
+    rw [List.ofFn_succ', List.concat_eq_append]
+    simp [Fin.init]
+  rw [hlist, stepProd_append, stepProd, stepProd, Matrix.mul_one, Matrix.mul_assoc,
+    Matrix.mul_apply, sum_fin_inner_split A.inner, stepProd_col_zero A (by simp) 0,
+    zero_mul, zero_add, hlast j, mul_zero, add_zero]
+  rfl
+
 private theorem coeff_pre_toNoncommABP [Fintype X] (A : GeneralNoncommABP R X) {m : ℕ}
     (hd : 1 ≤ m + 2) :
     ∀ (k : ℕ) (hk1 : 1 ≤ k) (hkm : k ≤ m + 1) (v : Fin k → X)
@@ -1174,17 +1165,15 @@ private theorem coeff_pre_toNoncommABP [Fintype X] (A : GeneralNoncommABP R X) {
       rfl
     | succ k' =>
       have hk'lt : k' + 1 < m + 1 := by omega
-      have hlist : List.ofFn (Fin.snoc (Fin.init v) (v (Fin.last (k' + 1)))) =
-          List.ofFn (Fin.init v) ++ [v (Fin.last (k' + 1))] := by
-        rw [List.ofFn_succ', List.concat_eq_append]
-        simp [Fin.init]
-      rw [hlist, stepProd_append, stepProd, stepProd, Matrix.mul_one, Matrix.mul_apply,
-        sum_fin_inner_split A.inner, stepProd_col_zero A (by simp) 0, zero_mul, zero_add,
-        constClosure_mul_varWeight_last A, mul_zero, add_zero]
+      have hstep := stepProd_snoc_mul_apply A v 1
+        (by simpa [Matrix.mul_one] using constClosure_mul_varWeight_last A (v (Fin.last (k' + 1))))
+        (A.midIdx (Fin.cast (toNoncommABP_width_mid A hd hk1 hkm) j))
+      rw [Matrix.mul_one] at hstep
+      rw [hstep]
       let e : Fin (L.width (k' + 1)) ≃ Fin A.inner :=
         (Fin.castOrderIso (toNoncommABP_width_mid A hd (Nat.succ_pos k') (by omega))).toEquiv
       refine Fintype.sum_equiv e _ _ fun i => ?_
-      rw [ih (Nat.succ_pos k') (by omega) (Fin.init v) i]
+      rw [ih (Nat.succ_pos k') (by omega) (Fin.init v) i, Matrix.mul_one]
       congr 1
       dsimp only [L, toNoncommABP]
       have hne0 : k' + 1 ≠ 0 := Nat.succ_ne_zero k'
@@ -1230,14 +1219,9 @@ theorem coeff_polynomial_toNoncommABP [Fintype X] (A : GeneralNoncommABP R X) {d
       -- Degree `m + 2`: combine prefix coefficients from `coeff_pre_toNoncommABP` with final layer
       let L := A.toNoncommABP (m + 2) hd
       have hu : u = Fin.snoc (Fin.init u) (u (Fin.last (m + 1))) := (Fin.snoc_init_self u).symm
-      rw [hu, NoncommABP.polynomial, map_sum]
-      have hlist : List.ofFn (Fin.snoc (Fin.init u) (u (Fin.last (m + 1)))) =
-          List.ofFn (Fin.init u) ++ [u (Fin.last (m + 1))] := by
-        rw [List.ofFn_succ', List.concat_eq_append]
-        simp [Fin.init]
-      rw [hlist, stepProd_append, stepProd, stepProd, Matrix.mul_one, Matrix.mul_assoc,
-        Matrix.mul_apply, sum_fin_inner_split A.inner, stepProd_col_zero A (by simp) 0,
-        zero_mul, zero_add, constClosure_mul_varWeight_mul_constClosure_last A, mul_zero, add_zero,
+      rw [hu, NoncommABP.polynomial, map_sum,
+        stepProd_snoc_mul_apply A u A.constClosure
+          (constClosure_mul_varWeight_mul_constClosure_last A (u (Fin.last (m + 1)))),
         sum_fin_of_eq_one L.width_deg, FreeMonoid.ofFn_snoc, NoncommABP.coeff_pre_succ]
       let e : Fin (L.width (m + 1)) ≃ Fin A.inner :=
         (Fin.castOrderIso (toNoncommABP_width_mid A hd (Nat.succ_pos m) le_rfl)).toEquiv
@@ -1295,12 +1279,7 @@ private theorem coeff_pow_edgeMatrix_eq_zero_of_gt {S : Type*} [CommRing S] [Fin
       Finsupp.single_eq_of_ne hv1.symm
     have hlin0 : ∑ x : X, A.varWeight x k j * (Finsupp.single (FreeMonoid.of x) (1 : S)) v = 0 := by
       refine Finset.sum_eq_zero fun x _ => ?_
-      have hvx : FreeMonoid.of x ≠ v := by
-        intro h
-        have hlen := congrArg (fun u : FreeMonoid X => u.toList.length) h
-        simp only [FreeMonoid.toList_of, List.length_singleton] at hlen
-        omega
-      rw [Finsupp.single_eq_of_ne hvx.symm, mul_zero]
+      rw [Finsupp.single_eq_of_ne (freeMonoid_ne_of_length_ne (by simp; omega)).symm, mul_zero]
     rw [hconst0, hlin0, add_zero]
 
 private theorem coeff_polynomial_eq_zero_of_gt {S : Type*} [CommRing S] [Fintype X]

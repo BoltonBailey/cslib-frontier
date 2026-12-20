@@ -240,6 +240,31 @@ theorem length_encZMod_le (z : ZMod p) :
   dsimp only [zmodMaxLen]
   exact Finset.le_sup (f := fun w : ZMod p => (encZMod p w).length) (Finset.mem_univ z)
 
+/-- Folding addition of a polynomial-time `ZMod p`-valued term over `List.range (m x)` is
+computable in polynomial time. -/
+theorem zmod_foldl_add_range_polyTime {α : Type} {encIn : α ↪ List Bool}
+    {m : α → ℕ} {f : α → ℕ → ZMod p}
+    (hm : ComputableInPolyTime m encIn encUnary)
+    (hf : ComputableInPolyTime (fun q : α × ℕ => f q.1 q.2)
+      (encProd encIn encUnary) (encZMod p)) :
+    ComputableInPolyTime (fun x => (List.range (m x)).foldl (fun acc k => acc + f x k) 0)
+      encIn (encZMod p) := by
+  have harg : ComputableInPolyTime (fun q : (α × ZMod p) × ℕ => (q.1.1, q.2))
+      (encProd (encProd encIn (encZMod p)) encUnary) (encProd encIn encUnary) := by
+    polytime
+  have hstep : ComputableInPolyTime
+      (fun q : (α × ZMod p) × ℕ => q.1.2 + f q.1.1 q.2)
+      (encProd (encProd encIn (encZMod p)) encUnary) (encZMod p) :=
+    zmod_add_polyTime (by polytime) (hf.comp harg)
+  exact (ComputableInPolyTime.foldlWith_spec
+    (encIn := encIn) (encP := encIn) (encA := encUnary) (encB := encZMod p)
+    (encL := encList encUnary)
+    (par := id) (list := fun x => List.range (m x)) (init := fun _ => (0 : ZMod p))
+    (step := fun x acc k => acc + f x k)
+    (by polytime) (by polytime) (by polytime) hstep
+    (fun _ _ _ => True) (fun _ => trivial) (fun _ _ _ _ _ _ => trivial)
+    (PolyBounded.const (zmodMaxLen p)) (fun _ _ acc _ _ => length_encZMod_le acc)).1
+
 /-- A list `l : List (ZMod p)` encodes within `l.length * zmodListUnitBound p` bits. -/
 private theorem length_encList_zmod_le (l : List (ZMod p)) :
     ((encList (encZMod p)) l).length ≤ l.length * zmodListUnitBound p :=
@@ -404,42 +429,38 @@ private theorem basisReduceStep_preserves_sizeInv (q : ℕ × List (List (ZMod p
     have hvp2 : vp.2 = idx := by simpa using congrArg Prod.snd hget.symm
     omega
   have hres_len := reduceOneRow_lengths q.1 st.basis vp.1
+  have hb_old : ∀ b ∈ st.basis, b.pivCol ≤ q.1 ∧ b.rowIdx ≤ q.2.length ∧
+      b.normRow.length = q.1 ∧ b.invCoord.length ≤ (consumed ++ [vp]).length := fun b hbm => by
+    obtain ⟨h1, h2, h3, h4⟩ := hinv.basis_bounds b hbm
+    exact ⟨h1, h2, h3, h4.trans (by simp)⟩
+  have hrc_old : ∀ c ∈ st.rowCoords, c.length ≤ (consumed ++ [vp]).length := fun c hcm =>
+    (hinv.rowCoord_length_le c hcm).trans (by simp)
+  have hlen := hinv.basis_length_le
   dsimp only [basisReduceStep]
   cases hf : (List.range q.1).find?
       (fun col => decide ((reduceOneRow q.1 st.basis vp.1).1.getD col 0 ≠ 0)) with
   | none =>
     dsimp only [Option.elim]
-    refine ⟨hinv.basis_length_le.trans (by simp), fun b hbm => ?_, ?_, fun c hcm => ?_⟩
-    · obtain ⟨h1, h2, h3, h4⟩ := hinv.basis_bounds b hbm
-      exact ⟨h1, h2, h3, h4.trans (by simp)⟩
-    · simp [hinv.rowCoords_length]
-    · simp only [List.mem_append, List.mem_singleton] at hcm
-      rcases hcm with hcm | rfl
-      · exact (hinv.rowCoord_length_le c hcm).trans (by simp)
-      · rw [hres_len.2]
-        have hlen := hinv.basis_length_le
-        simp only [List.length_append, List.length_singleton]
-        omega
+    refine ⟨hlen.trans (by simp), hb_old, by simp [hinv.rowCoords_length], fun c hcm => ?_⟩
+    rcases List.mem_append.mp hcm with hcm | hcm
+    · exact hrc_old c hcm
+    · rw [List.mem_singleton.mp hcm, hres_len.2]
+      simp only [List.length_append, List.length_singleton]
+      omega
   | some pcol =>
     have hpcol_lt : pcol < q.1 := List.mem_range.mp (List.mem_of_find?_eq_some hf)
     dsimp only [Option.elim]
-    refine ⟨?_, fun b hbm => ?_, ?_, fun c hcm => ?_⟩
-    · have hlen := hinv.basis_length_le
-      simp only [List.length_append, List.length_singleton]
-      omega
-    · simp only [List.mem_append, List.mem_singleton] at hbm
-      rcases hbm with hbm | rfl
-      · obtain ⟨h1, h2, h3, h4⟩ := hinv.basis_bounds b hbm
-        exact ⟨h1, h2, h3, h4.trans (by simp)⟩
-      · refine ⟨Nat.le_of_lt hpcol_lt, Nat.le_of_lt hj_lt, by simpa using hres_len.1, ?_⟩
-        have hlen := hinv.basis_length_le
+    refine ⟨by simp only [List.length_append, List.length_singleton]; omega, fun b hbm => ?_,
+      by simp [hinv.rowCoords_length], fun c hcm => ?_⟩
+    · rcases List.mem_append.mp hbm with hbm | hbm
+      · exact hb_old b hbm
+      · rw [List.mem_singleton.mp hbm]
+        refine ⟨Nat.le_of_lt hpcol_lt, Nat.le_of_lt hj_lt, by simpa using hres_len.1, ?_⟩
         simp only [List.length_append, List.length_map, List.length_singleton, hres_len.2]
         omega
-    · simp [hinv.rowCoords_length]
-    · simp only [List.mem_append, List.mem_singleton] at hcm
-      rcases hcm with hcm | rfl
-      · exact (hinv.rowCoord_length_le c hcm).trans (by simp)
-      · have hlen := hinv.basis_length_le
+    · rcases List.mem_append.mp hcm with hcm | hcm
+      · exact hrc_old c hcm
+      · rw [List.mem_singleton.mp hcm]
         simp only [List.length_append, List.length_replicate, List.length_singleton]
         omega
 
@@ -466,19 +487,16 @@ private theorem length_encBasisState_of_sizeInv (q : ℕ × List (List (ZMod p))
   have hrc' : ∀ r ∈ st.rowCoords, r.length ≤ L := fun r hrm =>
     (hinv.rowCoord_length_le r hrm).trans (hcons_le.trans hrows_le)
   -- Combine elementwise length bounds into a quadratic bound in `L + 1`
+  set U := zmodListUnitBound p
   have hlen_st := length_encBasisState_le st hb' hrc'
-  have hmul_b : st.basis.length * (2 * (2 * L + 1 + (2 * L + 1 +
-      (2 * (L * zmodListUnitBound p) + 1 + L * zmodListUnitBound p))) + 1) ≤
-      L * (2 * (2 * L + 1 + (2 * L + 1 +
-        (2 * (L * zmodListUnitBound p) + 1 + L * zmodListUnitBound p))) + 1) :=
-    Nat.mul_le_mul_right _ hst_basis
-  have hmul_r : st.rowCoords.length * (2 * (L * zmodListUnitBound p) + 1) ≤
-      L * (2 * (L * zmodListUnitBound p) + 1) :=
-    Nat.mul_le_mul_right _ hst_rc
-  have hcalc : 2 * (L * (2 * (2 * L + 1 + (2 * L + 1 +
-      (2 * (L * zmodListUnitBound p) + 1 + L * zmodListUnitBound p))) + 1)) +
-      1 + L * (2 * (L * zmodListUnitBound p) + 1) ≤
-      (16 * zmodListUnitBound p + 32) * (L + 1) ^ 2 := by
+  change (encBasisState p st).length ≤
+    2 * (st.basis.length * (2 * (2 * L + 1 + (2 * L + 1 +
+      (2 * (L * U) + 1 + L * U))) + 1)) + 1 + st.rowCoords.length * (2 * (L * U) + 1) at hlen_st
+  have hmul_b := Nat.mul_le_mul_right
+    (2 * (2 * L + 1 + (2 * L + 1 + (2 * (L * U) + 1 + L * U))) + 1) hst_basis
+  have hmul_r := Nat.mul_le_mul_right (2 * (L * U) + 1) hst_rc
+  have hcalc : 2 * (L * (2 * (2 * L + 1 + (2 * L + 1 + (2 * (L * U) + 1 + L * U))) + 1)) +
+      1 + L * (2 * (L * U) + 1) ≤ (16 * U + 32) * (L + 1) ^ 2 := by
     nlinarith
   exact hlen_st.trans (le_trans (by omega) hcalc)
 
@@ -809,24 +827,11 @@ private theorem abpTransEntry_polyTime {α : Type} {encIn : α ↪ List Bool}
     ComputableInPolyTime (fun q => (D q).transEntry (k q) (C q) (j q) (a q) (x q))
       encIn (encZMod p) := by
   let encL := encProd (encProd (encNoncommABPData p) encUnary) (encZModMat p)
-  let encR := encProd (encProd encUnary encUnary) encUnary
-  let encPair := encProd encL encR
-  let encP := encProd (encProd (encZModMat p) encUnary) (encProd (encZModMat p) encUnary)
+  let encPair := encProd encL (encProd (encProd encUnary encUnary) encUnary)
   have hbase : ComputableInPolyTime
       (fun ⟨⟨⟨D', k'⟩, C'⟩, ⟨⟨j', a'⟩, x'⟩⟩ => D'.transEntry k' C' j' a' x')
       encPair (encZMod p) :=
-    (ComputableInPolyTime.foldlWith_spec
-      (encIn := encPair) (encP := encP) (encA := encUnary) (encB := encZMod p)
-      (encL := encList encUnary)
-      (par := fun ⟨⟨⟨D', k'⟩, C'⟩, ⟨⟨j', a'⟩, x'⟩⟩ =>
-        ((C', a'), ((D'.weights.getD k' []).getD x' [], j')))
-      (list := fun ⟨⟨⟨D', k'⟩, _⟩, _⟩ => List.range (D'.widths.getD k' 0))
-      (init := fun _ => (0 : ZMod p))
-      (step := fun ⟨⟨C', a'⟩, ⟨W, j'⟩⟩ acc l =>
-        acc + (C'.getD l []).getD a' 0 * (W.getD l []).getD j' 0)
-      (by polytime) (by polytime) (by polytime) (by polytime)
-      (fun _ _ _ => True) (fun _ => trivial) (fun _ _ _ _ _ _ => trivial)
-      (PolyBounded.const (zmodMaxLen p)) (fun _ _ acc _ _ => length_encZMod_le acc)).1
+    zmod_foldl_add_range_polyTime (encIn := encPair) (by polytime) (by polytime)
   exact hbase.comp (((hD.prod hk).prod hC).prod ((hj.prod ha).prod hx))
 
 private theorem razShpilkaDataStep_polyTime :
@@ -910,11 +915,11 @@ theorem razShpilkaDataIsZero_comp_polyTime {α : Type} {encIn : α ↪ List Bool
   razShpilkaDataIsZero_polyTime.comp' hD
 
 /-- Extract the left `NoncommABPData p` from a `NoncommABPPairData p`. -/
-@[expose] def NoncommABPPairData.lhs {p : ℕ} (P : NoncommABPPairData p) : NoncommABPData p :=
+abbrev NoncommABPPairData.lhs {p : ℕ} (P : NoncommABPPairData p) : NoncommABPData p :=
   ⟨P.numVars, P.degree, P.lhsWidths, P.lhsWeights⟩
 
 /-- Extract the right `NoncommABPData p` from a `NoncommABPPairData p`. -/
-@[expose] def NoncommABPPairData.rhs {p : ℕ} (P : NoncommABPPairData p) : NoncommABPData p :=
+abbrev NoncommABPPairData.rhs {p : ℕ} (P : NoncommABPPairData p) : NoncommABPData p :=
   ⟨P.numVars, P.degree, P.rhsWidths, P.rhsWeights⟩
 
 /-- Language of well-formed layered non-commutative ABP pairs over `ZMod p` computing identical
@@ -954,16 +959,22 @@ private def NoncommABPPairData.subEntry {p : ℕ} [Fact p.Prime] (P : NoncommABP
     (k x i j : ℕ) : ZMod p :=
   if k == 0 then P.subEntryZero x i j else P.subEntryPos k x i j
 
-/-- Serialized difference ABP `P.lhs - P.rhs` for `1 ≤ P.degree`. -/
-private def NoncommABPPairData.subData {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p) :
-    NoncommABPData p where
-  numVars := P.numVars
-  degree := P.degree
-  widths := (List.range (P.degree + 1)).map P.subWidthAt
-  weights := (List.range P.degree).map fun k =>
+/-- Serialized layer widths for `P.lhs - P.rhs`. -/
+private def NoncommABPPairData.subDataWidths {p : ℕ} (P : NoncommABPPairData p) : List ℕ :=
+  (List.range (P.degree + 1)).map P.subWidthAt
+
+/-- Serialized transition weights for `P.lhs - P.rhs` (`1 ≤ P.degree`). -/
+private def NoncommABPPairData.subDataWeights {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p) :
+    List (List (List (List (ZMod p)))) :=
+  (List.range P.degree).map fun k =>
     (List.range P.numVars).map fun x =>
       (List.range (P.subWidthAt k)).map fun i =>
         (List.range (P.subWidthAt (k + 1))).map fun j => P.subEntry k x i j
+
+/-- Serialized difference ABP `P.lhs - P.rhs` for `1 ≤ P.degree`. -/
+private abbrev NoncommABPPairData.subData {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p) :
+    NoncommABPData p :=
+  ⟨P.numVars, P.degree, P.subDataWidths, P.subDataWeights⟩
 
 /-- Deterministic polynomial-time equivalence checker on `NoncommABPPairData p`. -/
 def razShpilkaDataEquiv {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p) : Bool :=
@@ -972,28 +983,28 @@ def razShpilkaDataEquiv {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p) : Bo
 
 private theorem subData_wellFormed {p : ℕ} [Fact p.Prime] {P : NoncommABPPairData p} :
     P.subData.WellFormed := by
-  refine ⟨by simp [NoncommABPPairData.subData], ?_, ?_, by simp [NoncommABPPairData.subData],
-    fun k hk => ?_⟩
-  · dsimp only [NoncommABPPairData.subData]
+  refine ⟨by simp [NoncommABPPairData.subDataWidths], ?_, ?_,
+    by simp [NoncommABPPairData.subDataWeights], fun k hk => ?_⟩
+  · dsimp only [NoncommABPPairData.subDataWidths]
     rw [getD_range_map_lt _ _ (Nat.zero_lt_succ P.degree)]
     simp [NoncommABPPairData.subWidthAt]
-  · dsimp only [NoncommABPPairData.subData]
+  · dsimp only [NoncommABPPairData.subDataWidths]
     rw [getD_range_map_lt _ _ (Nat.lt_succ_self P.degree)]
     simp [NoncommABPPairData.subWidthAt]
   · have hk' : k < P.degree := hk
     have hlayer : P.subData.weights.getD k [] = (List.range P.numVars).map fun x =>
         (List.range (P.subWidthAt k)).map fun i =>
           (List.range (P.subWidthAt (k + 1))).map fun j => P.subEntry k x i j := by
-      dsimp only [NoncommABPPairData.subData]
+      dsimp only [NoncommABPPairData.subDataWeights]
       exact getD_range_map_lt _ _ hk'
     have hwk : P.subData.widths.getD k 0 = P.subWidthAt k := by
-      dsimp only [NoncommABPPairData.subData]
+      dsimp only [NoncommABPPairData.subDataWidths]
       exact getD_range_map_lt _ _ (Nat.lt_succ_of_le (Nat.le_of_lt hk'))
     have hwk1 : P.subData.widths.getD (k + 1) 0 = P.subWidthAt (k + 1) := by
-      dsimp only [NoncommABPPairData.subData]
+      dsimp only [NoncommABPPairData.subDataWidths]
       exact getD_range_map_lt _ _ (Nat.succ_lt_succ hk')
     rw [hlayer, hwk, hwk1]
-    refine ⟨by simp [NoncommABPPairData.subData], fun x hx => ?_⟩
+    refine ⟨by simp, fun x hx => ?_⟩
     obtain ⟨v, _, rfl⟩ := List.mem_map.mp hx
     refine ⟨by simp, fun r hr => ?_⟩
     obtain ⟨i, _, rfl⟩ := List.mem_map.mp hr
@@ -1011,18 +1022,17 @@ private theorem polynomial_subData {p : ℕ} [Fact p.Prime] {P : NoncommABPPairD
     (P.lhs.toNoncommABP.sub P.rhs.toNoncommABP hd) (fun m hm => ?_)
     (fun k hk x l hlD hlS j hjD hjS => ?_)
   -- Widths match layer by layer
-  · rw [hw_dat m hm]
-    erw [NoncommABP.sub_width]
-    rw [P.lhs.width_toNoncommABP_eq hL m, P.rhs.width_toNoncommABP_eq hR m]
+  · rw [hw_dat m hm, NoncommABP.sub_width, P.lhs.width_toNoncommABP_eq hL m,
+      P.rhs.width_toNoncommABP_eq hR m]
     dsimp only [NoncommABPPairData.subWidthAt]
     by_cases hm0 : m = 0 <;> by_cases hmd : m = P.degree <;>
-      simp [hm0, hmd, NoncommABPPairData.subData, NoncommABPPairData.lhs, NoncommABPPairData.rhs]
+      simp [hm0, hmd]
   -- Weights match across the layer-`0`, final-layer, and interior cases
   · have hk' : k < P.degree := hk
     have hx' : x.val < P.numVars := x.isLt
     have hk_w : P.subData.toNoncommABP.weight k x ⟨l, hlD⟩ ⟨j, hjD⟩ = P.subEntry k x.val l j := by
-      change (((P.subData.weights.getD k []).getD x.val []).getD l []).getD j 0 = _
-      dsimp only [NoncommABPPairData.subData]
+      change (((P.subDataWeights.getD k []).getD x.val []).getD l []).getD j 0 = _
+      dsimp only [NoncommABPPairData.subDataWeights]
       rw [getD_range_map_lt _ _ hk', getD_range_map_lt _ _ hx',
         getD_range_map_lt _ _ (hw_dat k (Nat.le_of_lt hk') ▸ hlD),
         getD_range_map_lt _ _ (hw_dat (k + 1) hk' ▸ hjD)]
@@ -1036,31 +1046,29 @@ private theorem polynomial_subData {p : ℕ} [Fact p.Prime] {P : NoncommABPPairD
       · have hj0 : j = 0 := Nat.lt_one_iff.mp
           (by simpa [NoncommABPPairData.subWidthAt, hd1, hw_dat 1 hk'] using hjD)
         subst hj0
-        erw [NoncommABP.sub_weight_zero_of_deg_eq_one _ _ hd hd1]
+        rw [NoncommABP.sub_weight_zero_of_deg_eq_one _ _ hd hd1]
         dsimp only [NoncommABPPairData.subEntry, NoncommABPPairData.subEntryZero,
           NoncommABPData.toNoncommABP, Matrix.of_apply, Fin.cast]
-        simp [hd1, NoncommABPPairData.lhs, NoncommABPPairData.rhs]
-      · erw [NoncommABP.sub_weight_zero_of_deg_ne_one _ _ hd hd1]
+        simp [hd1]
+      · rw [NoncommABP.sub_weight_zero_of_deg_ne_one _ _ hd hd1]
         dsimp only [NoncommABPPairData.subEntry, NoncommABPPairData.subEntryZero,
           NoncommABPData.toNoncommABP, Matrix.of_apply]
-        simp [beq_false_of_ne hd1, Ne.symm hd1, NoncommABPData.widthAt,
-          NoncommABPPairData.lhs, NoncommABPPairData.rhs]
+        simp [beq_false_of_ne hd1, Ne.symm hd1, NoncommABPData.widthAt]
     · by_cases hkd : k + 1 = P.degree
       · have hj0 : j = 0 := Nat.lt_one_iff.mp (by
           rw [hw_dat (k + 1) hk'] at hjD
           simpa [NoncommABPPairData.subWidthAt, hkd] using hjD)
         subst hj0
-        erw [NoncommABP.sub_weight_last _ _ hd hk0 hkd]
+        rw [NoncommABP.sub_weight_last _ _ hd hk0 hkd]
         dsimp only [NoncommABPPairData.subEntry, NoncommABPPairData.subEntryPos,
           NoncommABPData.toNoncommABP, Matrix.of_apply, Fin.cast]
-        simp [beq_false_of_ne hk0, hk0, hkd, Nat.ne_of_lt hk',
-          NoncommABPData.widthAt, NoncommABPPairData.lhs, NoncommABPPairData.rhs]
+        simp [beq_false_of_ne hk0, hk0, hkd, Nat.ne_of_lt hk', NoncommABPData.widthAt]
       · have hklt : k + 1 < P.degree := Nat.lt_of_le_of_ne hk' hkd
-        erw [NoncommABP.sub_weight_mid _ _ hd hk0 hklt]
+        rw [NoncommABP.sub_weight_mid _ _ hd hk0 hklt]
         dsimp only [NoncommABPPairData.subEntry, NoncommABPPairData.subEntryPos,
           NoncommABPData.toNoncommABP, Matrix.of_apply]
         simp [beq_false_of_ne hk0, beq_false_of_ne hkd, hk0, hkd, Nat.ne_of_lt hk',
-          NoncommABPData.widthAt, NoncommABPPairData.lhs, NoncommABPPairData.rhs]
+          NoncommABPData.widthAt]
 
 /-- Correctness of the serialized layered-ABP equivalence decider `razShpilkaDataEquiv`. -/
 theorem razShpilkaDataEquiv_eq_true_iff {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p) :
@@ -1080,24 +1088,19 @@ theorem razShpilkaDataEquiv_eq_true_iff {p : ℕ} [Fact p.Prime] (P : NoncommABP
   · have hd1 : 1 ≤ P.degree := Nat.pos_of_ne_zero hd0
     simp only [beq_false_of_ne hd0, Bool.false_eq_true, ↓reduceIte,
       razShpilkaDataIsZero_eq_true_iff]
-    constructor
-    · rintro ⟨⟨hL, hR⟩, _, hzero⟩
-      rw [polynomial_subData hd1 hL hR] at hzero
-      erw [polynomial_sub, sub_eq_zero] at hzero
-      exact ⟨hL, hR, hzero⟩
-    · rintro ⟨hL, hR, heq⟩
-      refine ⟨⟨hL, hR⟩, subData_wellFormed, ?_⟩
-      rw [polynomial_subData hd1 hL hR]
-      erw [polynomial_sub, sub_eq_zero]
-      exact heq
+    refine ⟨fun ⟨⟨hL, hR⟩, _, hzero⟩ =>
+      ⟨hL, hR, by rwa [polynomial_subData hd1 hL hR, polynomial_sub, sub_eq_zero] at hzero⟩,
+      fun ⟨hL, hR, heq⟩ => ⟨⟨hL, hR⟩, subData_wellFormed,
+        by rwa [polynomial_subData hd1 hL hR, polynomial_sub, sub_eq_zero]⟩⟩
 
 /-- Polynomial-time computability of `razShpilkaDataEquiv`. -/
 theorem razShpilkaDataEquiv_polyTime :
     ComputableInPolyTime (razShpilkaDataEquiv (p := p))
       (encNoncommABPPairData p) encBool := by
-  polytime [razShpilkaDataEquiv, NoncommABPPairData.lhs, NoncommABPPairData.rhs,
-    NoncommABPPairData.subData, NoncommABPPairData.subEntry, NoncommABPPairData.subEntryZero,
-    NoncommABPPairData.subEntryPos, NoncommABPPairData.subWidthAt]
+  polytime [razShpilkaDataEquiv, NoncommABPPairData.subData, NoncommABPPairData.subDataWidths,
+    NoncommABPPairData.subDataWeights, NoncommABPPairData.subEntry,
+    NoncommABPPairData.subEntryZero, NoncommABPPairData.subEntryPos,
+    NoncommABPPairData.subWidthAt]
 
 end NoncommABPPolyTime
 

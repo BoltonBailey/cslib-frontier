@@ -394,13 +394,12 @@ private theorem basisInv_append_pivot (m : ℕ) (rows : List (List K)) (j : ℕ)
         List.getD_eq_default _ _ ((hst.invLen ⟨t.val, ht⟩).symm ▸ Nat.succ_le_of_lt ht),
         zero_mul, add_zero]
       exact Finset.sum_congr rfl fun a _ => by rw [hlt_eq a.isLt]
-    · have hnew_last : newB.invCoord.getD r 0 = inv := by simp [newB, hlen2, r]
-      have hnew_lt (a : Fin r) : newB.invCoord.getD a.val 0 = -(inv * coord.getD a.val 0) := by
-        dsimp only [newB]
+    · have hnew_lt (a : Fin r) : newB.invCoord.getD a.val 0 = -(inv * coord.getD a.val 0) := by
         rw [List.getD_append_singleton, ite_eq_left (by simp [hlen2, r, a.isLt]),
           List.getD_map_of_lt _ coord 0 0 (hlen2.symm ▸ a.isLt)]
       rw [hlast_eq ht t.isLt, List.getD_map_of_lt _ cur 0 0 (hlen1.symm ▸ col.isLt),
-        hlast_eq rfl (by simp [basis', r]), hnew_last,
+        hlast_eq rfl (by simp [basis', r]),
+        (by simp [newB, hlen2, r] : newB.invCoord.getD r 0 = inv),
         Finset.sum_congr rfl fun a _ => by rw [hlt_eq a.isLt, hnew_lt a, neg_mul, mul_assoc],
         Finset.sum_neg_distrib, ← Finset.mul_sum]
       dsimp only [newB]
@@ -414,13 +413,10 @@ private theorem basisInv_append_pivot (m : ℕ) (rows : List (List K)) (j : ℕ)
       rw [ite_eq_left hl_len, hst.coordSpan l hl' col,
         List.getD_eq_default _ _ (hst.rcLe _ (List.getD_mem [] hl_len)), zero_mul, add_zero]
       exact Finset.sum_congr rfl fun a _ => by rw [hlt_eq a.isLt]
-    · rw [hst.rcLen, ite_eq_right (lt_irrefl _), ite_eq_left rfl]
-      dsimp only [unitCoord]
-      have hzero_sum : ∑ a : Fin r, (List.replicate r (0 : K) ++ [(1 : K)]).getD a.val 0 *
-          rowVec m rows (basis'[a.val]).rowIdx col = 0 :=
+    · rw [hst.rcLen, ite_eq_right (lt_irrefl _), ite_eq_left rfl,
         Finset.sum_eq_zero fun a _ => by
-          rw [unitCoord_getD r a.val a.isLt.le, ite_eq_right (Nat.ne_of_lt a.isLt), zero_mul]
-      rw [hzero_sum, zero_add, unitCoord_getD r r le_rfl, ite_eq_left rfl, one_mul,
+          rw [unitCoord_getD r a.val a.isLt.le, ite_eq_right (Nat.ne_of_lt a.isLt), zero_mul],
+        zero_add, unitCoord_getD r r le_rfl, ite_eq_left rfl, one_mul,
         hlast_eq (rfl : st.basis.length = r)]
   -- Unit pivot coordinates on selected pivot rows
   · intro a b
@@ -433,9 +429,8 @@ private theorem basisInv_append_pivot (m : ℕ) (rows : List (List K)) (j : ℕ)
       · rw [ite_eq_right (Nat.ne_of_gt (ha ▸ hb))]
         exact List.getD_eq_default _ _ ((hst.rcLe _ (List.getD_mem [] hbidx)).trans ha.symm.le)
     · rw [hlast_eq hb b.isLt, List.getD_append_singleton, hst.rcLen, ite_eq_right (lt_irrefl _),
-        ite_eq_left rfl]
-      dsimp only [unitCoord]
-      rw [unitCoord_getD r a.val (Nat.le_of_lt_succ (by simpa [basis', r] using a.isLt)), hb]
+        ite_eq_left rfl,
+        unitCoord_getD r a.val (Nat.le_of_lt_succ (by simpa [basis', r] using a.isLt)), hb]
 
 private theorem basisReduceStep_preserves [DecidableEq K] (m : ℕ) (rows : List (List K))
     (j : ℕ) (hj : j < rows.length) (st : BasisState K) (hst : BasisInv m rows j st) :
@@ -605,10 +600,43 @@ private abbrev sinkIdx {R X : Type*} [CommSemiring R] {d : ℕ} (A : NoncommABP 
     Fin (A.width d) :=
   ⟨0, A.width_deg.symm ▸ Nat.zero_lt_one⟩
 
-private theorem sum_fin_of_eq_one {M : Type*} [AddCommMonoid M] {m : ℕ} (hm : m = 1)
+/-- Evaluate a sum over `Fin m` when `m = 1` at its unique index `⟨0, _⟩`. -/
+theorem sum_fin_of_eq_one {M : Type*} [AddCommMonoid M] {m : ℕ} (hm : m = 1)
     (f : Fin m → M) : ∑ i : Fin m, f i = f ⟨0, by omega⟩ := by
   subst hm
   exact Fin.sum_univ_one f
+
+/-- A homogeneous degree-`k` non-commutative polynomial vanishes once every length-`k` word
+coefficient vanishes. -/
+theorem eq_zero_of_coeff_ofFn {R X : Type*} [CommSemiring R] {k : ℕ}
+    {f : FreeAlgebra R X} (hf : f.IsHomogeneous k)
+    (hcoeff : ∀ u : Fin k → X, coeff (FreeMonoid.ofFn u) f = 0) : f = 0 :=
+  FreeAlgebra.ext_coeff fun w => by
+    rw [map_zero]
+    by_cases hw : w.toList.length = k
+    · obtain ⟨u, rfl⟩ := FreeMonoid.exists_ofFn_eq w hw
+      exact hcoeff u
+    · exact hf.coeff_eq_zero hw
+
+/-- Any singleton family `(1 : FreeAlgebra K X)` indexed by `Fin m` with `m = 1` is linearly
+independent over a field `K`. -/
+theorem linearIndependent_const_one {K X : Type*} [Field K] {m : ℕ} (hm : m = 1) :
+    LinearIndependent K (fun _ : Fin m => (1 : FreeAlgebra K X)) := by
+  subst hm
+  rw [Fintype.linearIndependent_iff]
+  intro g hs i
+  rw [Fin.sum_univ_one, Algebra.smul_def, mul_one] at hs
+  have h0 : g 0 = 0 := by
+    simpa only [FreeAlgebra.coeff_algebraMap, Finsupp.single_eq_same, map_zero] using
+      congrArg (FreeAlgebra.coeff (1 : FreeMonoid X)) hs
+  exact Fin.eq_zero i ▸ h0
+
+/-- At layer `1`, the prefix polynomial at vertex `j` equals the edge label from the unique
+source vertex `0`. -/
+theorem NoncommABP.pre_one {R X : Type*} [CommSemiring R] [Fintype X] {d : ℕ}
+    (A : NoncommABP R X d) (j : Fin (A.width 1)) :
+    A.pre 1 j = A.edge 0 ⟨0, A.width_zero.symm ▸ Nat.zero_lt_one⟩ j := by
+  rw [A.pre_succ, sum_fin_of_eq_one A.width_zero, A.pre_zero, one_mul]
 
 /-- The polynomial of a `NoncommABP` equals the prefix polynomial at the unique sink vertex. -/
 theorem NoncommABP.polynomial_eq_pre_deg {R X : Type*} [CommRing R] [Fintype X] {d : ℕ}
@@ -709,28 +737,24 @@ private theorem linearIndependent_shift_right {n k r : ℕ}
   rw [Fintype.linearIndependent_iff]
   intro α hsum ⟨a₀, y₀⟩
   have hlin0 : ∑ a : Fin r, α (a, y₀) • b a = 0 := by
-    refine FreeAlgebra.ext_coeff fun w => ?_
-    rw [map_zero, map_sum]
-    by_cases hw : w.toList.length = k
-    · obtain ⟨u, rfl⟩ := FreeMonoid.exists_ofFn_eq w hw
-      have hcoeff0 := congrArg (FreeAlgebra.coeff (FreeMonoid.ofFn (Fin.snoc u y₀))) hsum
-      rw [map_zero, Fintype.sum_prod_type_right, map_sum, Finset.sum_eq_single y₀] at hcoeff0
-      · rw [map_sum] at hcoeff0
-        refine (Finset.sum_congr rfl fun a _ => ?_).trans hcoeff0
-        rw [map_smul, map_smul, FreeMonoid.ofFn_snoc,
-          FreeAlgebra.coeff_mul_mul_of_isHomogeneous (ι K y₀) _ _
-            (by simpa [FreeMonoid.length_ofFn] using hhom a),
-          FreeAlgebra.coeff_ι, Finsupp.single_eq_same, mul_one]
-      · intro y _ hy
-        rw [map_sum]
-        refine Finset.sum_eq_zero fun a _ => ?_
-        rw [map_smul, FreeMonoid.ofFn_snoc,
-          FreeAlgebra.coeff_mul_mul_of_isHomogeneous (ι K y) _ _
-            (by simpa [FreeMonoid.length_ofFn] using hhom a),
-          FreeAlgebra.coeff_ι, Finsupp.single_eq_of_ne (FreeMonoid.of_injective.ne hy.symm),
-          mul_zero, smul_zero]
-      · exact fun h => absurd (Finset.mem_univ _) h
-    · exact Finset.sum_eq_zero fun a _ => by rw [map_smul, (hhom a).coeff_eq_zero hw, smul_zero]
+    refine eq_zero_of_coeff_ofFn (IsHomogeneous.sum _ _ fun a _ => (hhom a).smul _) fun u => ?_
+    have hcoeff0 := congrArg (FreeAlgebra.coeff (FreeMonoid.ofFn (Fin.snoc u y₀))) hsum
+    rw [map_zero, Fintype.sum_prod_type_right, map_sum, Finset.sum_eq_single y₀] at hcoeff0
+    · rw [map_sum] at hcoeff0 ⊢
+      refine (Finset.sum_congr rfl fun a _ => ?_).trans hcoeff0
+      rw [map_smul, map_smul, FreeMonoid.ofFn_snoc,
+        FreeAlgebra.coeff_mul_mul_of_isHomogeneous (ι K y₀) _ _
+          (by simpa [FreeMonoid.length_ofFn] using hhom a),
+        FreeAlgebra.coeff_ι, Finsupp.single_eq_same, mul_one]
+    · intro y _ hy
+      rw [map_sum]
+      refine Finset.sum_eq_zero fun a _ => ?_
+      rw [map_smul, FreeMonoid.ofFn_snoc,
+        FreeAlgebra.coeff_mul_mul_of_isHomogeneous (ι K y) _ _
+          (by simpa [FreeMonoid.length_ofFn] using hhom a),
+        FreeAlgebra.coeff_ι, Finsupp.single_eq_of_ne (FreeMonoid.of_injective.ne hy.symm),
+        mul_zero, smul_zero]
+    · exact fun h => absurd (Finset.mem_univ _) h
   exact Fintype.linearIndependent_iff.mp hb (fun a => α (a, y₀)) hlin0 a₀
 
 private theorem flatMap_getD_add {r n : ℕ} (f : ℕ → ℕ → K) {a x : ℕ}
@@ -913,14 +937,8 @@ theorem razShpilka_inv [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) 
     refine ⟨by simp [hw0], fun i hi => by simp [List.mem_singleton.mp hi, hw0], by simp [hw0],
       fun c hc => by simp [List.mem_singleton.mp hc], ?_, ?_, ?_⟩
     · intro hbound
-      rw [Fintype.linearIndependent_iff]
-      intro g hs i
-      rw [sum_fin_of_eq_one (by simp : ([0] : List ℕ).length = 1), NoncommABP.pre_zero,
-        Algebra.smul_def, mul_one] at hs
-      have h0 : g ⟨0, by simp⟩ = 0 := by
-        simpa only [FreeAlgebra.coeff_algebraMap, Finsupp.single_eq_same, map_zero] using
-          congrArg (FreeAlgebra.coeff (1 : FreeMonoid (Fin n))) hs
-      exact (Fin.ext (Nat.lt_one_iff.mp i.isLt) : i = ⟨0, by simp⟩) ▸ h0
+      simpa only [NoncommABP.pre_zero] using
+        linearIndependent_const_one (K := K) (X := Fin n) (by simp : ([0] : List ℕ).length = 1)
     · intro hbound j
       have hj0 : j.val = 0 := by omega
       rw [sum_fin_of_eq_one (by simp : ([0] : List ℕ).length = 1), hj0]
@@ -1107,113 +1125,108 @@ private theorem sum_fin_eq_add {M : Type*} [AddCommMonoid M] {m a b : ℕ}
   rw [Fin.sum_univ_add]
   rfl
 
-private theorem sub_pre_one {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d : ℕ}
-    (A B : NoncommABP R X d) (hd : 1 ≤ d) (hd_ne1 : d ≠ 1) (j : Fin ((A.sub B hd).width 1)) :
-    if hj : j.val < A.width 1 then (A.sub B hd).pre 1 j = A.pre 1 ⟨j.val, hj⟩
-    else ∀ hjB : j.val - A.width 1 < B.width 1,
-      (A.sub B hd).pre 1 j = -B.pre 1 ⟨j.val - A.width 1, hjB⟩ := by
-  by_cases hj : j.val < A.width 1
-  · simp only [hj, ↓reduceDIte]
-    rw [NoncommABP.pre_succ, A.pre_succ, sum_fin_of_eq_one (A.sub B hd).width_zero,
-      sum_fin_of_eq_one A.width_zero, NoncommABP.pre_zero, A.pre_zero, one_mul, one_mul]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    have hw : (A.sub B hd).weight 0 x (srcIdx (A.sub B hd)) j =
-        A.weight 0 x (srcIdx A) ⟨j.val, hj⟩ := by
-      rw [A.sub_weight_zero_of_deg_ne_one B hd hd_ne1]
-      simp [hj, srcIdx]
-    rw [hw]
-  · simp only [hj, ↓reduceDIte]
-    intro hjB
-    rw [NoncommABP.pre_succ, B.pre_succ, sum_fin_of_eq_one (A.sub B hd).width_zero,
-      sum_fin_of_eq_one B.width_zero, NoncommABP.pre_zero, B.pre_zero, one_mul, one_mul,
-      NoncommABP.edge, NoncommABP.edge, ← Finset.sum_neg_distrib]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    have hw : (A.sub B hd).weight 0 x (srcIdx (A.sub B hd)) j =
-        -B.weight 0 x (srcIdx B) ⟨j.val - A.width 1, hjB⟩ := by
-      rw [A.sub_weight_zero_of_deg_ne_one B hd hd_ne1]
-      simp [hj, srcIdx]
-    rw [hw, neg_smul]
+private theorem sub_width_mid {R : Type*} [CommRing R] {X : Type*} {d k : ℕ}
+    (A B : NoncommABP R X d) (hd : 1 ≤ d) (hk0 : k ≠ 0) (hkd : k ≠ d) :
+    (A.sub B hd).width k = A.width k + B.width k := by
+  simp [NoncommABP.sub_width, hk0, hkd]
 
-private theorem sub_edge_mid_eq {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d : ℕ}
-    (A B : NoncommABP R X d) (hd : 1 ≤ d) {k : ℕ} (hk0 : k ≠ 0) (hkd : k + 1 < d)
-    (i : Fin ((A.sub B hd).width k)) (j : Fin ((A.sub B hd).width (k + 1))) :
-    (A.sub B hd).edge k i j =
-      if hj : j.val < A.width (k + 1) then
-        if hi : i.val < A.width k then A.edge k ⟨i.val, hi⟩ ⟨j.val, hj⟩ else 0
-      else if hi : i.val < A.width k then 0
-      else B.edge k ⟨i.val - A.width k, subWidth_mid_lt hk0 (by omega) i.isLt hi⟩
-        ⟨j.val - A.width (k + 1), subWidth_mid_lt (Nat.succ_ne_zero k) (by omega) j.isLt hj⟩ := by
-  split_ifs with hj hi hi
+private theorem sub_edge_mid_left {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d k : ℕ}
+    (A B : NoncommABP R X d) (hd : 1 ≤ d) (hk0 : k ≠ 0) (hkd : k + 1 < d)
+    (i : Fin ((A.sub B hd).width k)) (j : Fin (A.width (k + 1))) :
+    (A.sub B hd).edge k i
+        ⟨j.val, by rw [sub_width_mid A B hd (by omega) (by omega)]; omega⟩ =
+      if hi : i.val < A.width k then A.edge k ⟨i.val, hi⟩ j else 0 := by
+  split_ifs with hi
   · refine Finset.sum_congr rfl fun x _ => ?_
     rw [A.sub_weight_mid B hd hk0 hkd]
-    simp only [hi, hj, ↓reduceDIte]
+    simp only [hi, j.isLt, ↓reduceDIte]
   · refine Finset.sum_eq_zero fun x _ => ?_
     rw [A.sub_weight_mid B hd hk0 hkd]
-    simp [hi, hj]
+    simp [hi, j.isLt]
+
+private theorem sub_edge_mid_right {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d k : ℕ}
+    (A B : NoncommABP R X d) (hd : 1 ≤ d) (hk0 : k ≠ 0) (hkd : k + 1 < d)
+    (i : Fin ((A.sub B hd).width k)) (j : Fin (B.width (k + 1))) :
+    (A.sub B hd).edge k i
+        ⟨A.width (k + 1) + j.val,
+          by rw [sub_width_mid A B hd (by omega) (by omega)]; omega⟩ =
+      if hi : i.val < A.width k then 0
+      else B.edge k ⟨i.val - A.width k, subWidth_mid_lt hk0 (by omega) i.isLt hi⟩ j := by
+  have hj : ¬ A.width (k + 1) + j.val < A.width (k + 1) := Nat.not_lt.mpr (Nat.le_add_right _ _)
+  split_ifs with hi
   · refine Finset.sum_eq_zero fun x _ => ?_
     rw [A.sub_weight_mid B hd hk0 hkd]
     simp [hi, hj]
   · refine Finset.sum_congr rfl fun x _ => ?_
     rw [A.sub_weight_mid B hd hk0 hkd]
     simp only [hi, hj, ↓reduceDIte]
+    exact congrArg (fun u => B.weight k x _ u • ι R x) (Fin.ext (Nat.add_sub_cancel_left _ _))
 
-private theorem sub_pre_eq {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d : ℕ}
+private theorem sub_pre_blocks {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d : ℕ}
     (A B : NoncommABP R X d) (hd : 1 ≤ d) :
-    ∀ k : ℕ, k < d → k ≠ 0 →
-      ∀ j : Fin ((A.sub B hd).width k),
-        if hj : j.val < A.width k then (A.sub B hd).pre k j = A.pre k ⟨j.val, hj⟩
-        else ∀ hjB : j.val - A.width k < B.width k,
-          (A.sub B hd).pre k j = -B.pre k ⟨j.val - A.width k, hjB⟩ := by
+    ∀ (k : ℕ) (hkd : k < d) (hk0 : k ≠ 0),
+      (∀ j : Fin (A.width k),
+        (A.sub B hd).pre k ⟨j.val, by rw [sub_width_mid A B hd hk0 (by omega)]; omega⟩ =
+          A.pre k j) ∧
+      (∀ j : Fin (B.width k),
+        (A.sub B hd).pre k
+            ⟨A.width k + j.val, by rw [sub_width_mid A B hd hk0 (by omega)]; omega⟩ =
+          -B.pre k j) := by
   intro k hkd hk0
   induction k with
   | zero => exact absurd rfl hk0
   | succ k ih =>
-    intro j
     by_cases hk0' : k = 0
     · subst hk0'
-      exact sub_pre_one A B hd (by omega) j
-    · have ihk := ih (Nat.lt_of_succ_lt hkd) hk0'
-      have hk_ne_d : k ≠ d := by omega
-      have hws : (A.sub B hd).width k = A.width k + B.width k := by
-        simp [NoncommABP.sub_width, hk0', hk_ne_d]
-      by_cases hj : j.val < A.width (k + 1)
+      have hd1 : d ≠ 1 := by omega
+      constructor
+      · intro j
+        rw [(A.sub B hd).pre_one, A.pre_one]
+        refine Finset.sum_congr rfl fun x _ => ?_
+        rw [A.sub_weight_zero_of_deg_ne_one B hd hd1]
+        simp only [j.isLt, ↓reduceDIte]
+      · intro j
+        rw [(A.sub B hd).pre_one, B.pre_one, NoncommABP.edge, NoncommABP.edge,
+          ← Finset.sum_neg_distrib]
+        refine Finset.sum_congr rfl fun x _ => ?_
+        rw [A.sub_weight_zero_of_deg_ne_one B hd hd1]
+        have hj : ¬ A.width 1 + j.val < A.width 1 := Nat.not_lt.mpr (Nat.le_add_right _ _)
+        simp only [hj, ↓reduceDIte, neg_smul]
+        exact congrArg (fun u => -(B.weight 0 x (srcIdx B) u • ι R x))
+          (Fin.ext (Nat.add_sub_cancel_left _ _))
+    · obtain ⟨ihL, ihR⟩ := ih (Nat.lt_of_succ_lt hkd) hk0'
+      have hws := sub_width_mid A B hd hk0' (by omega)
+      constructor
       -- Left block: `j` belongs to `A`'s copy; cross-edges from `B` vanish
-      · simp only [hj, ↓reduceDIte]
+      · intro j
         have hR : ∑ i : Fin (B.width k),
             (A.sub B hd).pre k ⟨A.width k + i.val, by omega⟩ *
-              (A.sub B hd).edge k ⟨A.width k + i.val, by omega⟩ j = 0 :=
+              (A.sub B hd).edge k ⟨A.width k + i.val, by omega⟩
+                ⟨j.val, by rw [sub_width_mid A B hd hk0 (by omega)]; omega⟩ = 0 :=
           Finset.sum_eq_zero fun i _ => by
-            rw [sub_edge_mid_eq A B hd hk0' hkd]
-            simp [hj]
+            rw [sub_edge_mid_left A B hd hk0' hkd]
+            simp
         rw [NoncommABP.pre_succ, sum_fin_eq_add hws, A.pre_succ, hR, add_zero]
         refine Finset.sum_congr rfl fun i _ => ?_
-        have hi := ihk ⟨i.val, by omega⟩
-        simp only [i.isLt, ↓reduceDIte] at hi
-        rw [hi, sub_edge_mid_eq A B hd hk0' hkd]
-        simp only [hj, i.isLt, ↓reduceDIte]
+        rw [ihL i, sub_edge_mid_left A B hd hk0' hkd]
+        simp only [i.isLt, ↓reduceDIte]
       -- Right block: `j` belongs to `B`'s copy; cross-edges from `A` vanish
-      · simp only [hj, ↓reduceDIte]
-        intro hjB
+      · intro j
         have hL : ∑ i : Fin (A.width k),
             (A.sub B hd).pre k ⟨i.val, by omega⟩ *
-              (A.sub B hd).edge k ⟨i.val, by omega⟩ j = 0 :=
+              (A.sub B hd).edge k ⟨i.val, by omega⟩
+                ⟨A.width (k + 1) + j.val, by rw [sub_width_mid A B hd hk0 (by omega)]; omega⟩ = 0 :=
           Finset.sum_eq_zero fun i _ => by
-            rw [sub_edge_mid_eq A B hd hk0' hkd]
-            simp [hj, i.isLt]
+            rw [sub_edge_mid_right A B hd hk0' hkd]
+            simp [i.isLt]
         rw [NoncommABP.pre_succ, sum_fin_eq_add hws, B.pre_succ, ← Finset.sum_neg_distrib,
           hL, zero_add]
         refine Finset.sum_congr rfl fun i _ => ?_
-        have hnot_lt : ¬ A.width k + i.val < A.width k := Nat.not_lt.mpr (Nat.le_add_right _ _)
-        have hi := ihk ⟨A.width k + i.val, by omega⟩
-        simp only [hnot_lt, ↓reduceDIte] at hi
-        rw [hi (by simp [i.isLt]), neg_mul, sub_edge_mid_eq A B hd hk0' hkd]
-        simp only [hj, hnot_lt, ↓reduceDIte]
-        have hidx : (⟨A.width k + i.val - A.width k,
-            subWidth_mid_lt hk0' hk_ne_d
-              (by omega : A.width k + i.val < (A.sub B hd).width k)
-              hnot_lt⟩ : Fin (B.width k)) = i :=
-          Fin.ext (Nat.add_sub_cancel_left _ _)
-        simp only [hidx]
+        have hnot : ¬ A.width k + i.val < A.width k := Nat.not_lt.mpr (Nat.le_add_right _ _)
+        rw [ihR i, neg_mul, sub_edge_mid_right A B hd hk0' hkd]
+        simp only [hnot, ↓reduceDIte]
+        exact congrArg (fun u => -(B.pre k i * B.edge k u j))
+          (Fin.ext (Nat.add_sub_cancel_left _ _))
 
 /-- Correctness of the layered difference ABP:
 `(A.sub B hd).polynomial = A.polynomial - B.polynomial`. -/
@@ -1222,49 +1235,36 @@ theorem polynomial_sub {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d : ℕ
     (A.sub B hd).polynomial = A.polynomial - B.polynomial := by
   obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : d ≠ 0)
   rw [(A.sub B hd).polynomial_eq_pre_deg, A.polynomial_eq_pre_deg, B.polynomial_eq_pre_deg]
-  change (A.sub B hd).pre (m + 1) (sinkIdx (A.sub B hd)) =
-    A.pre (m + 1) (sinkIdx A) - B.pre (m + 1) (sinkIdx B)
-  rw [NoncommABP.pre_succ, A.pre_succ, B.pre_succ]
   by_cases hm0 : m = 0
   -- Degree 1: source connects directly to sink with subtracted edge weights
   · subst hm0
-    rw [sum_fin_of_eq_one (A.sub B hd).width_zero, sum_fin_of_eq_one A.width_zero,
-      sum_fin_of_eq_one B.width_zero, NoncommABP.pre_zero, A.pre_zero, B.pre_zero,
-      one_mul, one_mul, one_mul, NoncommABP.edge, NoncommABP.edge, NoncommABP.edge,
-      ← Finset.sum_sub_distrib]
+    rw [(A.sub B hd).pre_one, A.pre_one, B.pre_one,
+      NoncommABP.edge, NoncommABP.edge, NoncommABP.edge, ← Finset.sum_sub_distrib]
     refine Finset.sum_congr rfl fun x _ => ?_
-    have hw : (A.sub B hd).weight 0 x (srcIdx (A.sub B hd)) (sinkIdx (A.sub B hd)) =
-        A.weight 0 x (srcIdx A) (sinkIdx A) - B.weight 0 x (srcIdx B) (sinkIdx B) := by
-      rw [A.sub_weight_zero_of_deg_eq_one B hd rfl]
-      rfl
-    rw [hw, sub_smul]
+    rw [A.sub_weight_zero_of_deg_eq_one B hd rfl, sub_smul]
+    rfl
   -- Degree ≥ 2: split the penultimate layer into `A`'s and `B`'s blocks
-  · have ihm := sub_pre_eq A B hd m (Nat.lt_succ_self m) hm0
-    have hws : (A.sub B hd).width m = A.width m + B.width m := by
-      simp [NoncommABP.sub_width, hm0]
-    rw [sum_fin_eq_add hws, sub_eq_add_neg, ← Finset.sum_neg_distrib]
+  · obtain ⟨ihL, ihR⟩ := sub_pre_blocks A B hd m (Nat.lt_succ_self m) hm0
+    rw [NoncommABP.pre_succ, A.pre_succ, B.pre_succ,
+      sum_fin_eq_add (sub_width_mid A B hd hm0 (Nat.ne_of_lt (Nat.lt_succ_self m))),
+      sub_eq_add_neg, ← Finset.sum_neg_distrib]
     congr 1
     · refine Finset.sum_congr rfl fun i _ => ?_
-      have hp := ihm ⟨i.val, by omega⟩
-      simp only [i.isLt, ↓reduceDIte] at hp
-      rw [hp]
+      rw [ihL i]
       congr 1
       refine Finset.sum_congr rfl fun x _ => ?_
       rw [A.sub_weight_last B hd hm0 rfl]
       simp only [i.isLt, ↓reduceDIte]
       rfl
     · refine Finset.sum_congr rfl fun i _ => ?_
-      have hnot_lt : ¬ A.width m + i.val < A.width m := Nat.not_lt.mpr (Nat.le_add_right _ _)
-      have hp := ihm ⟨A.width m + i.val, by omega⟩
-      simp only [hnot_lt, ↓reduceDIte] at hp
-      rw [hp (by simp [i.isLt]), neg_mul]
+      have hnot : ¬ A.width m + i.val < A.width m := Nat.not_lt.mpr (Nat.le_add_right _ _)
+      rw [ihR i, neg_mul]
       congr 2
-      · exact congrArg _ (Fin.ext (Nat.add_sub_cancel_left _ _))
-      · refine Finset.sum_congr rfl fun x _ => ?_
-        rw [A.sub_weight_last B hd hm0 rfl]
-        simp only [hnot_lt, ↓reduceDIte]
-        exact congrArg (fun j => B.weight m x j (sinkIdx B) • ι R x)
-          (Fin.ext (Nat.add_sub_cancel_left _ _))
+      refine Finset.sum_congr rfl fun x _ => ?_
+      rw [A.sub_weight_last B hd hm0 rfl]
+      simp only [hnot, ↓reduceDIte]
+      exact congrArg (fun u => B.weight m x u (sinkIdx B) • ι R x)
+        (Fin.ext (Nat.add_sub_cancel_left _ _))
 
 /-- **Raz–Shpilka deterministic equivalence test** ([RazShpilka2005]) for layered homogeneous
 non-commutative ABPs of the same degree `d`. -/

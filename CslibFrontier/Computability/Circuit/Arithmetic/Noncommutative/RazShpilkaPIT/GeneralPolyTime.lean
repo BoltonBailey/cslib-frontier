@@ -354,15 +354,8 @@ private theorem matZeroData_shape (m : ℕ) :
 private theorem matZeroData_entry {m i j : ℕ} :
     ((matZeroData p m).getD i []).getD j 0 = 0 := by
   dsimp only [matZeroData]
-  by_cases hi : i < m
-  · have hrow : (List.replicate m (List.replicate m (0 : ZMod p))).getD i [] =
-        List.replicate m 0 := by
-      simp [List.getD_eq_getElem?_getD, hi]
-    rw [hrow]
-    by_cases hj : j < m
-    · simp [List.getD_eq_getElem?_getD, hj]
-    · simp [List.getD_eq_getElem?_getD, not_lt.mp hj]
-  · simp [List.getD_eq_getElem?_getD, not_lt.mp hi]
+  by_cases hi : i < m <;> by_cases hj : j < m <;>
+    simp [List.getD_eq_getElem?_getD, hi, hj]
 
 private theorem matAddData_shape (m : ℕ) (A B : List (List (ZMod p))) :
     (matAddData p m A B).length = m ∧ ∀ r ∈ matAddData p m A B, r.length = m := by
@@ -393,13 +386,14 @@ private theorem matMulData_entry {m : ℕ} (A B : List (List (ZMod p)))
   exact Fin.sum_univ_eq_sum_range
     (fun k => (A.getD i []).getD k 0 * (B.getD k []).getD j 0) m |>.symm
 
-private theorem constClosureData_eq {G : GeneralNoncommABPData p} (hG : G.WellFormed) :
-    ∀ (t : ℕ), t ≤ G.inner + 2 →
-      ∀ i j : Fin (G.inner + 2),
-        (((List.range t).foldl (constClosureStep p (G.inner + 2) G.constRows)
-            (matZeroData p (G.inner + 2))).getD i.val []).getD j.val 0 =
-          (∑ r ∈ Finset.range t, G.toGeneralNoncommABP.constWeight ^ r) i j := by
-  intro t ht
+private theorem constClosureData_eq {m : ℕ} {M : List (List (ZMod p))}
+    {C : Matrix (Fin m) (Fin m) (ZMod p)}
+    (hC : ∀ i j : Fin m, C i j = (M.getD i.val []).getD j.val 0) :
+    ∀ (t : ℕ) (i j : Fin m),
+      (((List.range t).foldl (constClosureStep p m M) (matZeroData p m)).getD i.val []).getD
+          j.val 0 =
+        (∑ r ∈ Finset.range t, C ^ r) i j := by
+  intro t
   induction t with
   | zero =>
     intro i j
@@ -408,38 +402,43 @@ private theorem constClosureData_eq {G : GeneralNoncommABPData p} (hG : G.WellFo
   | succ t ih =>
     intro i j
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      Finset.sum_range_succ', pow_zero]
-    erw [Matrix.add_apply, Matrix.one_apply]
-    rw [add_comm ((∑ k ∈ Finset.range t, G.toGeneralNoncommABP.constWeight ^ (k + 1)) i j)]
+      Finset.sum_range_succ', pow_zero, Matrix.add_apply, Matrix.one_apply,
+      add_comm ((∑ k ∈ Finset.range t, C ^ (k + 1)) i j)]
     dsimp only [constClosureStep]
     rw [matAddData_entry _ _ i.isLt j.isLt, matIdData_entry i.isLt j.isLt,
-        matMulData_entry _ _ i.isLt j.isLt]
+      matMulData_entry _ _ i.isLt j.isLt]
     congr 1
-    · -- Diagonal/off-diagonal check for the `I` term in `I + C * T`
-      by_cases hij : i = j
+    · by_cases hij : i = j
       · subst hij
         simp
-      · have hval : i.val ≠ j.val := fun h => hij (Fin.ext h)
-        simp [hij, hval]
-    · -- Match the concrete matrix product `C * T` with `C * ∑ r < t, C ^ r`
-      have hmul : (∑ k : Fin (G.inner + 2),
-          (G.constRows.getD i.val []).getD k.val 0 *
-            (((List.range t).foldl (constClosureStep p (G.inner + 2) G.constRows)
-                (matZeroData p (G.inner + 2))).getD k.val []).getD j.val 0) =
-          (G.toGeneralNoncommABP.constWeight *
-            ∑ r ∈ Finset.range t, G.toGeneralNoncommABP.constWeight ^ r) i j := by
-        erw [Matrix.mul_apply]
+      · simp [hij, Fin.val_ne_of_ne hij]
+    · have hmul : (∑ k : Fin m,
+          (M.getD i.val []).getD k.val 0 *
+            (((List.range t).foldl (constClosureStep p m M)
+                (matZeroData p m)).getD k.val []).getD j.val 0) =
+          (C * ∑ r ∈ Finset.range t, C ^ r) i j := by
+        rw [Matrix.mul_apply]
         refine Finset.sum_congr rfl fun k _ => ?_
-        rw [G.constWeight_eq hG i k, ih (Nat.le_of_lt ht) k j]
-      erw [hmul, Matrix.mul_sum, Matrix.sum_apply, Matrix.sum_apply]
+        rw [hC i k, ih k j]
+      rw [hmul, Matrix.mul_sum, Matrix.sum_apply, Matrix.sum_apply]
       refine Finset.sum_congr rfl fun r _ => ?_
       rw [← pow_succ']
 
 private theorem constClosureData_apply {G : GeneralNoncommABPData p} (hG : G.WellFormed)
-    (i j : Fin (G.inner + 2)) :
+    (i j : Fin (G.toGeneralNoncommABP.inner + 2)) :
     ((constClosureData p (G.inner + 2) G.constRows).getD i.val []).getD j.val 0 =
       G.toGeneralNoncommABP.constClosure i j :=
-  constClosureData_eq hG (G.inner + 2) le_rfl i j
+  constClosureData_eq (G.constWeight_eq hG) (G.inner + 2) i j
+
+private theorem generalStepMats_def (G : GeneralNoncommABPData p) :
+    ((List.range G.numVars).map fun x =>
+      matMulData p (G.inner + 2) (constClosureData p (G.inner + 2) G.constRows)
+        (G.varMats.getD x [])) = generalStepMats p G := rfl
+
+private theorem generalLastMats_def (G : GeneralNoncommABPData p) :
+    ((List.range G.numVars).map fun x =>
+      matMulData p (G.inner + 2) ((generalStepMats p G).getD x [])
+        (constClosureData p (G.inner + 2) G.constRows)) = generalLastMats p G := rfl
 
 private theorem stepMats_apply {G : GeneralNoncommABPData p} (hG : G.WellFormed)
     (x : Fin G.numVars) (i j : Fin (G.inner + 2)) :
@@ -611,7 +610,7 @@ theorem razShpilkaGeneralDataIsZero_eq_true_iff (G : GeneralNoncommABPData p) :
     razShpilkaGeneralDataIsZero G = true ↔ G ∈ GeneralNoncommABPPIT p := by
   dsimp only [razShpilkaGeneralDataIsZero, GeneralNoncommABPPIT, Set.mem_ofPred_eq]
   rw [Bool.and_eq_true, Bool.and_eq_true, G.checkWellFormed_eq_true_iff, beq_iff_eq,
-    List.all_eq_true]
+    List.all_eq_true, generalStepMats_def, generalLastMats_def]
   simp only [List.mem_range]
   -- Compare the concrete `T(0, last)` constant entry and each positive degree `1 .. inner + 1`
   constructor
@@ -619,20 +618,18 @@ theorem razShpilkaGeneralDataIsZero_eq_true_iff (G : GeneralNoncommABPData p) :
     refine ⟨hG, ?_⟩
     rw [GeneralNoncommABP.polynomial_eq_zero_iff]
     refine ⟨?_, fun m hm => ?_⟩
-    · erw [← constClosureData_apply hG 0 (Fin.last (G.inner + 1))]
+    · rw [← constClosureData_apply hG 0 (Fin.last (G.toGeneralNoncommABP.inner + 1))]
       exact hc0
     · have hm' := (razShpilkaDataIsZero_eq_true_iff _).mp (hall m hm)
-      erw [← polynomial_generalToLayeredData hG (d := m + 1) (by omega)]
+      rw [← polynomial_generalToLayeredData hG (d := m + 1) (by omega)]
       exact hm'.2
   · rintro ⟨hG, hzero⟩
     rw [GeneralNoncommABP.polynomial_eq_zero_iff] at hzero
     refine ⟨⟨hG, ?_⟩, fun m hm => ?_⟩
-    · have hc := constClosureData_apply hG 0 (Fin.last (G.inner + 1))
-      have hz1 : G.toGeneralNoncommABP.constClosure 0 (Fin.last (G.inner + 1)) = 0 := hzero.1
-      simpa using hc.trans hz1
+    · exact (constClosureData_apply hG 0 (Fin.last (G.toGeneralNoncommABP.inner + 1))).trans hzero.1
     · rw [razShpilkaDataIsZero_eq_true_iff]
       refine ⟨generalToLayeredData_wellFormed _ _ (by omega) _ _, ?_⟩
-      erw [polynomial_generalToLayeredData hG (d := m + 1) (by omega)]
+      rw [polynomial_generalToLayeredData hG (d := m + 1) (by omega)]
       exact hzero.2 m hm
 
 @[local fun_prop]
@@ -651,20 +648,12 @@ private theorem matMulEntryData_polyTime {α : Type} {encIn : α ↪ List Bool}
     (hj : ComputableInPolyTime j encIn encUnary) :
     ComputableInPolyTime (fun q => matMulEntryData p (m q) (A q) (B q) (i q) (j q))
       encIn (encZMod p) := by
-  let encL := encProd encUnary (encProd (encZModMat p) (encZModMat p))
-  let encPair := encProd encL (encProd encUnary encUnary)
+  let encPair := encProd (encProd encUnary (encProd (encZModMat p) (encZModMat p)))
+    (encProd encUnary encUnary)
   have hbase : ComputableInPolyTime
       (fun ⟨⟨m', ⟨A', B'⟩⟩, ⟨i', j'⟩⟩ => matMulEntryData p m' A' B' i' j')
       encPair (encZMod p) :=
-    (ComputableInPolyTime.foldlWith_spec
-      (encIn := encPair) (encP := encPair) (encA := encUnary) (encB := encZMod p)
-      (encL := encList encUnary)
-      (par := id) (list := fun ⟨⟨m', _⟩, _⟩ => List.range m') (init := fun _ => (0 : ZMod p))
-      (step := fun ⟨⟨_, ⟨A', B'⟩⟩, ⟨i', j'⟩⟩ acc k =>
-        acc + (A'.getD i' []).getD k 0 * (B'.getD k []).getD j' 0)
-      (by polytime) (by polytime) (by polytime) (by polytime)
-      (fun _ _ _ => True) (fun _ => trivial) (fun _ _ _ _ _ _ => trivial)
-      (.const (zmodMaxLen p)) (fun _ _ z _ _ => length_encZMod_le z)).1
+    zmod_foldl_add_range_polyTime (encIn := encPair) (by polytime) (by polytime)
   exact hbase.comp ((hm.prod (hA.prod hB)).prod (hi.prod hj))
 
 @[local fun_prop]
@@ -755,45 +744,45 @@ private def negMat (p : ℕ) [Fact p.Prime] (m : ℕ)
     else 0
 
 /-- Negate a `GeneralNoncommABPData p` by scaling row `0` by `-1`. -/
-private def GeneralNoncommABPData.neg (p : ℕ) [Fact p.Prime]
-    (G : GeneralNoncommABPData p) : GeneralNoncommABPData p where
-  numVars := G.numVars
-  inner := G.inner
-  constRows := negMat p (G.inner + 2) G.constRows
-  varMats := (List.range G.numVars).map fun x => negMat p (G.inner + 2) (G.varMats.getD x [])
+private abbrev GeneralNoncommABPData.neg (p : ℕ) [Fact p.Prime]
+    (G : GeneralNoncommABPData p) : GeneralNoncommABPData p :=
+  ⟨G.numVars, G.inner, negMat p (G.inner + 2) G.constRows,
+    (List.range G.numVars).map fun x => negMat p (G.inner + 2) (G.varMats.getD x [])⟩
+
+/-- Entry `(i, j)` of the direct-sum matrix for `GeneralNoncommABPData.add`. -/
+@[expose] def GeneralNoncommABPData.addMatEntry (p : ℕ) [Fact p.Prime] (n1 n2 : ℕ)
+    (M₁ M₂ : List (List (ZMod p))) (i j : ℕ) : ZMod p :=
+  if i < j then
+    if i == 0 then
+      if j < n1 + 1 then (M₁.getD 0 []).getD j 0
+      else if j < n1 + n2 + 1 then (M₂.getD 0 []).getD (j - n1) 0
+      else (M₁.getD 0 []).getD (n1 + 1) 0 + (M₂.getD 0 []).getD (n2 + 1) 0
+    else if i < n1 + 1 then
+      if j < n1 + 1 then (M₁.getD i []).getD j 0
+      else if j < n1 + n2 + 1 then 0
+      else (M₁.getD i []).getD (n1 + 1) 0
+    else if i < n1 + n2 + 1 then
+      if j < n1 + 1 then 0
+      else if j < n1 + n2 + 1 then (M₂.getD (i - n1) []).getD (j - n1) 0
+      else (M₂.getD (i - n1) []).getD (n2 + 1) 0
+    else 0
+  else 0
+
+/-- Direct-sum matrix of size `n1 + n2 + 2` combining `M₁` and `M₂`. -/
+@[expose] def GeneralNoncommABPData.addMat (p : ℕ) [Fact p.Prime] (n1 n2 : ℕ)
+    (M₁ M₂ : List (List (ZMod p))) : List (List (ZMod p)) :=
+  (List.range (n1 + n2 + 2)).map fun i =>
+    (List.range (n1 + n2 + 2)).map fun j =>
+      GeneralNoncommABPData.addMatEntry p n1 n2 M₁ M₂ i j
 
 /-- Concrete direct-sum addition `A + B` of two `GeneralNoncommABPData p` values. -/
 @[expose] def GeneralNoncommABPData.add (p : ℕ) [Fact p.Prime]
-    (A B : GeneralNoncommABPData p) : GeneralNoncommABPData p :=
-  let entry (M₁ M₂ : List (List (ZMod p))) (i j : ℕ) : ZMod p :=
-    if i < j then
-      if i == 0 then
-        if j < A.inner + 1 then (M₁.getD 0 []).getD j 0
-        else if j < A.inner + B.inner + 1 then (M₂.getD 0 []).getD (j - A.inner) 0
-        else (M₁.getD 0 []).getD (A.inner + 1) 0 + (M₂.getD 0 []).getD (B.inner + 1) 0
-      else if i < A.inner + 1 then
-        if j < A.inner + 1 then (M₁.getD i []).getD j 0
-        else if j < A.inner + B.inner + 1 then 0
-        else (M₁.getD i []).getD (A.inner + 1) 0
-      else if i < A.inner + B.inner + 1 then
-        if j < A.inner + 1 then 0
-        else if j < A.inner + B.inner + 1 then (M₂.getD (i - A.inner) []).getD (j - A.inner) 0
-        else (M₂.getD (i - A.inner) []).getD (B.inner + 1) 0
-      else 0
-    else 0
-  let mat (M₁ M₂ : List (List (ZMod p))) : List (List (ZMod p)) :=
-    (List.range (A.inner + B.inner + 2)).map fun i =>
-      (List.range (A.inner + B.inner + 2)).map fun j => entry M₁ M₂ i j
-  { numVars := A.numVars
-    inner := A.inner + B.inner
-    constRows := mat A.constRows B.constRows
-    varMats := (List.range A.numVars).map fun x =>
-      mat (A.varMats.getD x []) (B.varMats.getD x []) }
-
-/-- Matrix-level helper extracted from `GeneralNoncommABPData.add`. -/
-private def addMat (p : ℕ) [Fact p.Prime] (n1 n2 : ℕ)
-    (M₁ M₂ : List (List (ZMod p))) : List (List (ZMod p)) :=
-  (GeneralNoncommABPData.add p ⟨0, n1, M₁, []⟩ ⟨0, n2, M₂, []⟩).constRows
+    (A B : GeneralNoncommABPData p) : GeneralNoncommABPData p where
+  numVars := A.numVars
+  inner := A.inner + B.inner
+  constRows := GeneralNoncommABPData.addMat p A.inner B.inner A.constRows B.constRows
+  varMats := (List.range A.numVars).map fun x =>
+    GeneralNoncommABPData.addMat p A.inner B.inner (A.varMats.getD x []) (B.varMats.getD x [])
 
 /-- Concrete difference ABP `P.lhs + (-P.rhs)` for equivalence checking. -/
 private def GeneralNoncommABPPairData.subData (p : ℕ) [Fact p.Prime]
@@ -837,8 +826,9 @@ private theorem neg_wellFormed (G : GeneralNoncommABPData p) :
   wellFormed_of_upperTri (negMat_upperTri _ _) fun _ => negMat_upperTri _ _
 
 private theorem addMat_upperTri (n1 n2 : ℕ) (M₁ M₂ : List (List (ZMod p))) :
-    ZModUpperTriMat p (n1 + n2 + 2) (addMat p n1 n2 M₁ M₂) :=
-  upperTriMat_of_ite_lt (n1 + n2 + 2) _ fun _ _ _ hji => by simp [not_lt.mpr hji]
+    ZModUpperTriMat p (n1 + n2 + 2) (GeneralNoncommABPData.addMat p n1 n2 M₁ M₂) :=
+  upperTriMat_of_ite_lt (n1 + n2 + 2) _ fun _ _ _ hji => by
+    simp [GeneralNoncommABPData.addMatEntry, not_lt.mpr hji]
 
 /-- Direct-sum addition of two `GeneralNoncommABPData` values is always well-formed. -/
 theorem GeneralNoncommABPData.add_wellFormed (A B : GeneralNoncommABPData p) :
@@ -885,12 +875,9 @@ private theorem toGeneralNoncommABP_neg {G : GeneralNoncommABPData p} :
       G.toGeneralNoncommABP.smul (-1 : ZMod p) := by
   refine GeneralNoncommABP.ext_fields rfl (fun i j => negMat_entry_eq G.constRows i j)
     (fun x i j => ?_)
-  have hx' : x.val < G.numVars := x.isLt
-  dsimp only [GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.neg,
-    GeneralNoncommABP.smul]
-  erw [Matrix.of_apply, Matrix.of_apply, Matrix.of_apply]
-  rw [getD_range_map_lt _ _ hx']
-  exact negMat_entry_eq (m := G.inner) (G.varMats.getD x.val []) ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩
+  dsimp only [GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABP.smul, Matrix.of_apply]
+  rw [getD_range_map_lt _ _ x.isLt]
+  exact negMat_entry_eq (m := G.inner) (G.varMats.getD x.val []) i j
 
 private theorem addMat_entry_eq {n1 n2 : ℕ}
     {M₁ M₂ : List (List (ZMod p))} {W₁ : Matrix (Fin (n1 + 2)) (Fin (n1 + 2)) (ZMod p)}
@@ -898,14 +885,15 @@ private theorem addMat_entry_eq {n1 n2 : ℕ}
     (h1 : ∀ i j : Fin (n1 + 2), W₁ i j = (M₁.getD i.val []).getD j.val 0)
     (h2 : ∀ i j : Fin (n2 + 2), W₂ i j = (M₂.getD i.val []).getD j.val 0)
     (i j : Fin (n1 + n2 + 2)) :
-    (if i.val < j.val then ((addMat p n1 n2 M₁ M₂).getD i.val []).getD j.val 0 else 0) =
-      GeneralNoncommABP.addEntry W₁ W₂ i j := by
+    (if i.val < j.val then
+        ((GeneralNoncommABPData.addMat p n1 n2 M₁ M₂).getD i.val []).getD j.val 0
+      else 0) = GeneralNoncommABP.addEntry W₁ W₂ i j := by
   dsimp only [GeneralNoncommABP.addEntry]
   by_cases hij : i.val < j.val
   · simp only [hij, ↓reduceIte]
-    dsimp only [addMat, GeneralNoncommABPData.add]
+    dsimp only [GeneralNoncommABPData.addMat]
     rw [getD_range_map_lt _ _ i.isLt, getD_range_map_lt _ _ j.isLt]
-    simp only [hij, ↓reduceIte, beq_iff_eq, Nat.lt_succ_iff]
+    simp only [GeneralNoncommABPData.addMatEntry, hij, ↓reduceIte, beq_iff_eq, Nat.lt_succ_iff]
     split_ifs <;> simp [h1, h2]
   · simp only [hij, ↓reduceIte]
 
@@ -920,7 +908,6 @@ theorem toGeneralNoncommABP_add_eq (n iA iB : ℕ)
         (GeneralNoncommABPData.mk n iB cB vB).toGeneralNoncommABP := by
   let A := GeneralNoncommABPData.mk n iA cA vA
   let B := GeneralNoncommABPData.mk n iB cB vB
-  dsimp only [GeneralNoncommABPData.add]
   exact toGeneralNoncommABP_binOp_eq (cA := cA) (cB := cB) (vA := vA) (vB := vB)
     (A.toGeneralNoncommABP.add_inner B.toGeneralNoncommABP).symm
     (fun i j =>
@@ -929,6 +916,16 @@ theorem toGeneralNoncommABP_add_eq (n iA iB : ℕ)
     (fun x i j =>
       (addMat_entry_eq (A.varWeight_eq hA x) (B.varWeight_eq hB x) i j).trans
         (A.toGeneralNoncommABP.add_varWeight_apply B.toGeneralNoncommABP x i j).symm)
+
+/-- Transfer `toGeneralNoncommABP.polynomial` through eta-expansion when `G.numVars = n`. -/
+theorem GeneralNoncommABPData.polynomial_mk_eq {p : ℕ} (n : ℕ) {G : GeneralNoncommABPData p}
+    {H : GeneralNoncommABP (ZMod p) (Fin n)} (hn : G.numVars = n)
+    (h : G.toGeneralNoncommABP = hn.symm ▸ H) :
+    (GeneralNoncommABPData.mk n G.inner G.constRows G.varMats).toGeneralNoncommABP.polynomial =
+      H.polynomial := by
+  cases G
+  cases hn
+  exact congrArg GeneralNoncommABP.polynomial h
 
 /-- Correctness of the native general-ABP equivalence decider `razShpilkaGeneralDataEquiv`. -/
 theorem razShpilkaGeneralDataEquiv_eq_true_iff (P : GeneralNoncommABPPairData p) :
@@ -949,21 +946,24 @@ theorem razShpilkaGeneralDataEquiv_eq_true_iff (P : GeneralNoncommABPPairData p)
       (GeneralNoncommABPData.neg p P.rhs).inner P.lhsConstRows
       (GeneralNoncommABPData.neg p P.rhs).constRows P.lhsVarMats
       (GeneralNoncommABPData.neg p P.rhs).varMats hL (neg_wellFormed P.rhs)
-    change (GeneralNoncommABPData.add p P.lhs
-        (GeneralNoncommABPData.neg p P.rhs)).toGeneralNoncommABP =
-      P.lhs.toGeneralNoncommABP.add (GeneralNoncommABPData.neg p P.rhs).toGeneralNoncommABP at hadd
-    rw [hadd]
-    erw [GeneralNoncommABP.polynomial_add, toGeneralNoncommABP_neg,
-      GeneralNoncommABP.polynomial_smul, neg_one_smul, sub_eq_add_neg]
-    rfl
-  constructor
-  · rintro ⟨⟨hL, hR⟩, _, hzero⟩
-    refine ⟨hL, hR, sub_eq_zero.mp ((hpoly hL hR).symm.trans hzero)⟩
-  · rintro ⟨hL, hR, heq⟩
-    refine ⟨⟨hL, hR⟩, hwf, ?_⟩
-    rw [hpoly hL hR]
-    erw [sub_eq_zero]
-    exact heq
+    refine (congrArg (GeneralNoncommABP.polynomial (X := Fin P.numVars)) hadd).trans ?_
+    rw [GeneralNoncommABP.polynomial_add,
+      GeneralNoncommABPData.polynomial_mk_eq P.numVars rfl (toGeneralNoncommABP_neg (G := P.rhs)),
+      GeneralNoncommABP.polynomial_smul, neg_one_smul, ← sub_eq_add_neg]
+  refine ⟨fun ⟨⟨hL, hR⟩, _, hzero⟩ => ⟨hL, hR, sub_eq_zero.mp ((hpoly hL hR).symm.trans hzero)⟩,
+    fun ⟨hL, hR, heq⟩ => ⟨⟨hL, hR⟩, hwf, (hpoly hL hR).trans (sub_eq_zero.mpr heq)⟩⟩
+
+@[local fun_prop]
+private theorem addMat_polyTime {α : Type} {encIn : α ↪ List Bool}
+    {n1 n2 : α → ℕ} {M₁ M₂ : α → List (List (ZMod p))}
+    (hn1 : ComputableInPolyTime n1 encIn encUnary)
+    (hn2 : ComputableInPolyTime n2 encIn encUnary)
+    (hM1 : ComputableInPolyTime M₁ encIn (encZModMat p))
+    (hM2 : ComputableInPolyTime M₂ encIn (encZModMat p)) :
+    ComputableInPolyTime
+      (fun q => GeneralNoncommABPData.addMat p (n1 q) (n2 q) (M₁ q) (M₂ q))
+      encIn (encZModMat p) := by
+  polytime [GeneralNoncommABPData.addMat, GeneralNoncommABPData.addMatEntry]
 
 /-- Polynomial-time computability of `GeneralNoncommABPData.add`. -/
 @[local fun_prop]
