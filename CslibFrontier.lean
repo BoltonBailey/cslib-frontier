@@ -9923,6 +9923,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.SubdivisionE
 public import CslibFrontier.Foundations.Data.MvPolynomial.HessianChainRule
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Protocols.VOLE.PRGLeafSeparation
+public import CslibFrontier.Computability.Automata.DA.Transducer
 public import CslibFrontier.Computability.Machines.Memory.DA
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.OwnerOf
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Monotone
@@ -16668,6 +16669,7 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Path
 public import CslibFrontier.Computability.Languages.GraphGrammars.Examples
 public import CslibFrontier.Foundations.Geometry.CAT0.Completion
 public import CslibFrontier.DataStructure.Dictionary.DoubleHashing.BFSWitness
+public import CslibFrontier.Computability.Languages.Code.SolidDecoder
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkExteriorPlacement
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Packed.Concrete
 public import CslibFrontier.Computability.WordRAM.Multiword.Sub
