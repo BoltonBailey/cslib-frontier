@@ -96,6 +96,12 @@ theorem IsPInfix.isPrefixFree (hL : IsPInfix L) : IsPrefixFree L := by
   have := hL v hv [] t (by simpa using hw)
   simp [this]
 
+/-- Every s-infix code is a suffix code. -/
+theorem IsSInfix.isSuffixFree (hL : IsSInfix L) : IsSuffixFree L := by
+  rintro v hv w hw ⟨t, rfl⟩
+  have := hL v hv t [] (by simpa using hw)
+  simp [this]
+
 /-- Every word ending with a word of `S` has a prefix in `X* S \ X* S X⁺`. -/
 theorem exists_prefix_mem_rightSemaphoreOf {w : List α} (hw : ∃ u v, v ∈ S ∧ w = u ++ v) :
     ∃ p ∈ rightSemaphoreOf S, ∃ x, w = p ++ x := by
