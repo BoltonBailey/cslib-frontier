@@ -1280,8 +1280,8 @@ class RepoMetadataAndTrust(unittest.TestCase):
             self.assertEqual(
                 names,
                 {"index.html", "modules.html", "results.html", "textbooks.html",
-                 "standards.html", "areas.html", "atlas.html", "quality.html",
-                 "search-index.json"},
+                 "standards.html", "areas.html", "architecture.html", "atlas.html",
+                 "quality.html", "search-index.json"},
             )
             load_payload = lambda fn: json.loads(
                 re.search(r'<script id="data" type="application/json">(.*?)</script>',

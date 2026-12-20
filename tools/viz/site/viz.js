@@ -196,6 +196,7 @@ const V = (() => {
       ["standards.html", "Standards"],
       ["modules.html", "Modules"],
       ["areas.html", "Areas"],
+      ["architecture.html", "Architecture"],
       ["atlas.html", "Atlas"],
     ];
     const observatory = [

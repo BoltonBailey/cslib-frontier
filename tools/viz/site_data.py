@@ -116,12 +116,14 @@ def rolling(H: h.History) -> dict:
     return out
 
 
-def daily(H: h.History) -> dict:
+def daily(H: h.History, on_snapshot=None) -> dict:
     """Headline measures at the end of every UTC day, from the replayed history."""
     dates, rows = [], []
-    for d, _, tree in H.daily():
+    for d, commit, tree in H.daily():
         rows.append(measures(H, tree))
         dates.append(d.isoformat())
+        if on_snapshot is not None:
+            on_snapshot(d, commit, tree)
     commits = Counter(c.date.isoformat() for c in H.commits)
     for d, r in zip(dates, rows):
         r["commits"] = commits[d]
@@ -1083,7 +1085,8 @@ def standards(H: h.History, results_payload: dict | None = None,
 def search_index(meta: dict, modules_payload: dict, results_payload: dict,
                  audit_books: list[dict], citation_indexes: list[dict],
                  standards_payload: dict | None = None,
-                 quality_payload: dict | None = None) -> list[dict]:
+                 quality_payload: dict | None = None,
+                 architecture_payload: dict | None = None) -> list[dict]:
     """Build compact root-relative entries (`viz/...`) for site-wide search."""
     n_mods = modules_payload.get("total", 0)
     n_res = len(results_payload.get("results") or [])
@@ -1140,6 +1143,20 @@ def search_index(meta: dict, modules_payload: dict, results_payload: dict,
             "subtitle": "Sub-area breakdowns, growth trends, hubs and headline results across all areas",
             "url": "viz/areas.html",
             "keywords": "areas subareas domains growth lines theorems " + " ".join(h.AREAS),
+        },
+        {
+            "title": "Library Architecture & Dependency Map",
+            "kind": "Map",
+            "subtitle": (
+                f"{architecture_payload['summary']['area_edge_pairs']} cross-area bridges · "
+                f"{architecture_payload['summary']['upward_leak_count']} Foundations upward leaks · "
+                f"{architecture_payload['summary']['critical_hubs']} critical hubs · "
+                f"{architecture_payload['summary']['monoliths_gt_2000']} over-cap monoliths"
+                if architecture_payload
+                else "Top-level area dependency graph, upward-leak highlighting, hub explorer and monolith burn-down"
+            ),
+            "url": "viz/architecture.html",
+            "keywords": "architecture dependency graph upward leaks foundations layering bridges hubs fan-in fan-out monoliths burndown 18835 18890",
         },
         {
             "title": "Interactive Codebase Atlas",
