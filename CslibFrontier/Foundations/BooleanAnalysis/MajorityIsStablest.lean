@@ -46,7 +46,7 @@ Given `f : (ι → Bool) → [0, 1]`:
 2. Let `G` be the Fourier multilinear expansion `multilinearEval (fourierCoeff g)` evaluated on
    standard Gaussians `z ~ γⁿ`. Then `E[G] = 𝔼 f` and `gaussianNoiseStability ρ G = Stab_ρ[g]`.
 3. Clip `G` to `[0, 1]` via `H(z) = max 0 (min 1 (G z))`. Unconditional Gaussian Borell
-   (`ProbabilityTheory.gaussianNoiseStability_le_gaussianQuadrant`) gives
+   (`Cslib.ForMathlib.ProbabilityTheory.gaussianNoiseStability_le_gaussianQuadrant`) gives
    `gaussianNoiseStability ρ H ≤ Λ_ρ(E[H], E[H])`.
 4. By Cauchy–Schwarz on `correlatedGaussianPi ι ρ` and Lipschitzness of `α ↦ Λ_ρ(α, α)`, moving
    between `G` and `H` costs at most `4 √E[dist(G, [0, 1])²]`.
@@ -90,6 +90,7 @@ universe u
 namespace Cslib.BitString
 
 open Finset MeasureTheory ProbabilityTheory Real Set
+open Cslib.ForMathlib.ProbabilityTheory (gaussianNoiseStability_le_gaussianQuadrant)
 open scoped BigOperators NNReal
 
 /-! ### Explicit parameters -/

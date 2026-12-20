@@ -21,13 +21,14 @@ import Mathlib.Probability.Distributions.Gaussian.Fernique
 # Prékopa–Leindler inequality and Gaussian Lipschitz concentration
 
 This file proves the Prékopa–Leindler inequality on finite-dimensional real inner product spaces
-(`MeasureTheory.prekopa_leindler`), its Gaussian specialization
-(`ProbabilityTheory.prekopa_leindler_stdGaussian`), the product factorization of `stdGaussian` on
-`WithLp 2 (F₁ × F₂)` (`ProbabilityTheory.measurePreserving_ofLp_stdGaussian`), sharp sub-Gaussian
+(`Cslib.ForMathlib.MeasureTheory.prekopa_leindler`), its Gaussian specialization
+(`Cslib.ForMathlib.ProbabilityTheory.prekopa_leindler_stdGaussian`), the product factorization of
+`stdGaussian` on `WithLp 2 (F₁ × F₂)`
+(`Cslib.ForMathlib.ProbabilityTheory.measurePreserving_ofLp_stdGaussian`), sharp sub-Gaussian
 concentration of Lipschitz functions under `stdGaussian E`
-(`ProbabilityTheory.hasSubgaussianMGF_stdGaussian`), strict sub-Gaussian Chernoff tails
-(`ProbabilityTheory.HasSubgaussianMGF.measure_ge_lt`), and directional Stein integration by parts
-(`ProbabilityTheory.integral_mul_inner_stdGaussian`).
+(`Cslib.ForMathlib.ProbabilityTheory.hasSubgaussianMGF_stdGaussian`), strict sub-Gaussian Chernoff
+tails (`Cslib.ForMathlib.ProbabilityTheory.HasSubgaussianMGF.measure_ge_lt`), and directional
+Stein integration by parts (`Cslib.ForMathlib.ProbabilityTheory.integral_mul_inner_stdGaussian`).
 
 Adapted natively to Mathlib's `ProbabilityTheory.stdGaussian`, `HasSubgaussianMGF`, and
 `HasLineDerivAt` from `anthropics/formal-math` (commit `6bb031d7`, used for Paper 4, §2.3,
@@ -35,21 +36,22 @@ Lemma 2.8(c)).
 
 ## Main results
 
-* `MeasureTheory.prekopa_leindler`: the Prékopa–Leindler inequality on finite-dimensional real inner
-  product spaces.
-* `ProbabilityTheory.stdGaussian_eq_withDensity`: canonical Lebesgue density of `stdGaussian E`.
-* `ProbabilityTheory.measurePreserving_ofLp_stdGaussian`: product factorization of `stdGaussian`
-  on `WithLp 2 (F₁ × F₂)`.
-* `ProbabilityTheory.prekopa_leindler_stdGaussian`: Prékopa–Leindler with quadratic transport for
+* `Cslib.ForMathlib.MeasureTheory.prekopa_leindler`: the Prékopa–Leindler inequality on
+  finite-dimensional real inner product spaces.
+* `Cslib.ForMathlib.ProbabilityTheory.stdGaussian_eq_withDensity`: canonical Lebesgue density of
   `stdGaussian E`.
-* `ProbabilityTheory.integrable_of_lipschitz_stdGaussian`: every Lipschitz function is integrable
-  under `stdGaussian E`.
-* `ProbabilityTheory.hasSubgaussianMGF_stdGaussian`: sharp Gaussian Lipschitz concentration
-  (variance proxy `K ^ 2`).
-* `ProbabilityTheory.HasSubgaussianMGF.measure_ge_lt`: strict Chernoff upper tail bound
-  `< exp (-t ^ 2 / (2 * c))` for any sub-Gaussian random variable with `0 < c`, `0 < t`.
-* `ProbabilityTheory.integral_mul_inner_stdGaussian`: directional Stein integration by parts under
-  `stdGaussian E`.
+* `Cslib.ForMathlib.ProbabilityTheory.measurePreserving_ofLp_stdGaussian`: product factorization of
+  `stdGaussian` on `WithLp 2 (F₁ × F₂)`.
+* `Cslib.ForMathlib.ProbabilityTheory.prekopa_leindler_stdGaussian`: Prékopa–Leindler with
+  quadratic transport for `stdGaussian E`.
+* `Cslib.ForMathlib.ProbabilityTheory.integrable_of_lipschitz_stdGaussian`: every Lipschitz
+  function is integrable under `stdGaussian E`.
+* `Cslib.ForMathlib.ProbabilityTheory.hasSubgaussianMGF_stdGaussian`: sharp Gaussian Lipschitz
+  concentration (variance proxy `K ^ 2`).
+* `Cslib.ForMathlib.ProbabilityTheory.HasSubgaussianMGF.measure_ge_lt`: strict Chernoff upper tail
+  bound `< exp (-t ^ 2 / (2 * c))` for any sub-Gaussian random variable with `0 < c`, `0 < t`.
+* `Cslib.ForMathlib.ProbabilityTheory.integral_mul_inner_stdGaussian`: directional Stein
+  integration by parts under `stdGaussian E`.
 -/
 
 public section
@@ -57,7 +59,7 @@ public section
 open MeasureTheory Real Set Filter Topology
 open scoped ENNReal NNReal RealInnerProductSpace
 
-namespace MeasureTheory
+namespace Cslib.ForMathlib.MeasureTheory
 
 section PrekopaLeindler
 
@@ -240,9 +242,12 @@ theorem prekopa_leindler {E : Type*} [NormedAddCommGroup E] [InnerProductSpace �
 
 end PrekopaLeindler
 
-end MeasureTheory
+end Cslib.ForMathlib.MeasureTheory
 
-namespace ProbabilityTheory
+open ProbabilityTheory
+open Cslib.ForMathlib.MeasureTheory (prekopa_leindler)
+
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 section GaussianConcentration
 
@@ -478,6 +483,6 @@ private example :
       (stdGaussian ℝ).real {x : ℝ | 1 ≤ x - ∫ y : ℝ, y ∂stdGaussian ℝ} < exp (-1 / 2) := by
   have h : HasSubgaussianMGF (fun x : ℝ => x - ∫ y : ℝ, y ∂stdGaussian ℝ) 1 (stdGaussian ℝ) := by
     simpa using hasSubgaussianMGF_stdGaussian (E := ℝ) LipschitzWith.id
-  exact ⟨h, by simpa using h.measure_ge_lt one_pos zero_lt_one⟩
+  exact ⟨h, by simpa using HasSubgaussianMGF.measure_ge_lt h one_pos zero_lt_one⟩
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

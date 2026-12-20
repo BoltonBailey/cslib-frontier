@@ -26,9 +26,10 @@ bound of Proposition 11.15.
 
 ## Main results
 
-* `ProbabilityTheory.gaussianNoiseOp_gaussianNoiseOp`: the semigroup law (Exercise 11.4).
-* `ProbabilityTheory.tendsto_eLpNorm_gaussianNoiseOp_sub`: `U_ρ f → f` in `L¹(γⁿ)` as `ρ → 1⁻`
-  (Proposition 11.17).
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianNoiseOp_gaussianNoiseOp`: the semigroup law
+  (Exercise 11.4).
+* `Cslib.ForMathlib.ProbabilityTheory.tendsto_eLpNorm_gaussianNoiseOp_sub`: `U_ρ f → f` in
+  `L¹(γⁿ)` as `ρ → 1⁻` (Proposition 11.17).
 
 ## References
 
@@ -37,10 +38,10 @@ bound of Proposition 11.15.
 
 public section
 
-open MeasureTheory Real Filter Topology
+open MeasureTheory ProbabilityTheory Real Filter Topology
 open scoped ENNReal BoundedContinuousFunction
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 variable {ι : Type*} [Fintype ι]
 
@@ -156,4 +157,4 @@ theorem tendsto_eLpNorm_gaussianNoiseOp_sub {f : (ι → ℝ) → ℝ}
         · exact eLpNorm_sub_comm (g : (ι → ℝ) → ℝ) f 1 γ ▸ hfg
     _ = ε := ENNReal.add_thirds ε
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

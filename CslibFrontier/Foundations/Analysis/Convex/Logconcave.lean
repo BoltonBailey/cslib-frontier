@@ -42,8 +42,8 @@ before any `CslibFrontierResults/` registration), rather than registered results
   convex sets, precomposition with affine maps, and automatic null-measurability with respect to
   additive Haar measures in finite dimensions.
 * Closure under marginals, convolutions, and cumulative distribution functions
-  `z ↦ ∫ x in Set.Iic z, f x ∂μ` (via `MeasureTheory.prekopa_leindler`, imported privately;
-  after [LovaszVempala2007], Theorem 5.1, p. 14 within §5.1, pp. 13–14).
+  `z ↦ ∫ x in Set.Iic z, f x ∂μ` (via `Cslib.ForMathlib.MeasureTheory.prekopa_leindler`, imported
+  privately; after [LovaszVempala2007], Theorem 5.1, p. 14 within §5.1, pp. 13–14).
 * Existence of an integrable log-concave density for the pushforward of a measure with an
   integrable log-concave density along any surjective affine map.
 * Boundedness, exponential tail decay, and arbitrary-order polynomial moment integrability for
@@ -291,7 +291,7 @@ private theorem prekopa_leindler_addHaar (μ : Measure F) [μ.IsAddHaarMeasure]
   have hhm : AEMeasurable (h ∘ e) volume := by
     obtain ⟨h', hh'm, hh'ae⟩ := hh.mono_ac hac
     exact ⟨h' ∘ e, hh'm.comp e.continuous.measurable, he.quasiMeasurePreserving.ae_eq_comp hh'ae⟩
-  have hpl := MeasureTheory.prekopa_leindler hhm ha hb hab fun x y => by
+  have hpl := Cslib.ForMathlib.MeasureTheory.prekopa_leindler hhm ha hb hab fun x y => by
     simpa [Function.comp_apply, map_add, map_smul] using combo (e x) (e y)
   have hlin (u : F → ℝ≥0∞) : ∫⁻ x, u x ∂μ = (c : ℝ≥0∞) * ∫⁻ x, u (e x) := by
     rw [hμ, lintegral_smul_measure, smul_eq_mul]

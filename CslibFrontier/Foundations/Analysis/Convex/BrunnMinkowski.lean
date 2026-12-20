@@ -22,7 +22,7 @@ measure `μ` ([Gardner2002], Section 4, Theorem 4.1, eqs. (10)–(12), p. 362; S
 pp. 367–368).
 
 Rather than repeating a standalone box-splitting argument, the proof reuses
-`MeasureTheory.prekopa_leindler` from
+`Cslib.ForMathlib.MeasureTheory.prekopa_leindler` from
 `CslibFrontier.Foundations.Probability.Gaussian.LipschitzConcentration` (imported privately so the
 public module interface stays free of probability dependencies):
 
@@ -90,7 +90,7 @@ private lemma brunn_minkowski_mul_volume {F : Type*} [NormedAddCommGroup F]
     volume S ^ a * volume T ^ b ≤ volume (a • S + b • T) := by
   classical
   set C := toMeasurable (volume : Measure F) (a • S + b • T)
-  have hpl := MeasureTheory.prekopa_leindler (f := S.indicator 1) (g := T.indicator 1)
+  have hpl := prekopa_leindler (f := S.indicator 1) (g := T.indicator 1)
     (h := C.indicator 1)
     (measurable_const.indicator (measurableSet_toMeasurable volume _)).aemeasurable ha hb hab
     fun x y => by

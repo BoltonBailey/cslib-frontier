@@ -20,19 +20,20 @@ import Mathlib.Probability.Distributions.Gaussian.Fernique
 
 This file proves the Davidson–Szarek extreme singular value tail bounds for standard Gaussian
 matrices (Davidson–Szarek 2001, Theorem II.13,
-`ProbabilityTheory.gaussianMatrix_extremeSingular_tail`) and the resulting Loewner-order tail
-bounds for Wishart distributions (Anthropic 2026, Paper 4, §2.3, Lemma 2.8(c),
-`ProbabilityTheory.wishartLaw_loewner_tail`).
+`Cslib.ForMathlib.ProbabilityTheory.gaussianMatrix_extremeSingular_tail`) and the resulting
+Loewner-order tail bounds for Wishart distributions (Anthropic 2026, Paper 4, §2.3, Lemma 2.8(c),
+`Cslib.ForMathlib.ProbabilityTheory.wishartLaw_loewner_tail`).
 
 The proof combines:
 1. Monotonicity of `√n - E ‖g_n‖` for a standard `n`-dimensional Gaussian vector
-   (`ProbabilityTheory.sqrt_sub_integral_norm_stdGaussian_anti`);
+   (`Cslib.ForMathlib.ProbabilityTheory.sqrt_sub_integral_norm_stdGaussian_anti`);
 2. Gordon's and Sudakov–Fernique's Gaussian comparison theorems
-   (`ProbabilityTheory.gordon_comparison`) bounding the expected largest and negative-smallest
-   singular values by `√R + √r` and `√r - √R`;
-3. Sharp `1`-Lipschitz Gaussian concentration (`ProbabilityTheory.hasSubgaussianMGF_stdGaussian`
-   and `ProbabilityTheory.HasSubgaussianMGF.measure_ge_lt`) yielding the exact `exp (-t² / 2)`
-   tails.
+   (`Cslib.ForMathlib.ProbabilityTheory.gordon_comparison`) bounding the expected largest and
+   negative-smallest singular values by `√R + √r` and `√r - √R`;
+3. Sharp `1`-Lipschitz Gaussian concentration
+   (`Cslib.ForMathlib.ProbabilityTheory.hasSubgaussianMGF_stdGaussian` and
+   `Cslib.ForMathlib.ProbabilityTheory.HasSubgaussianMGF.measure_ge_lt`) yielding the exact
+   `exp (-t² / 2)` tails.
 
 In Mathlib's standard covariance convention (`wishartLaw R S` for `Z ∼ gaussianRows (Fin R) S`),
 both Loewner bounds hold verbatim for `Ω` against `(√R ± √(card ι) ± t)² • S`; substituting
@@ -43,22 +44,22 @@ Adapted natively to Mathlib's `ProbabilityTheory.stdGaussian`, `Matrix.PosSemide
 
 ## Main results
 
-* `ProbabilityTheory.integral_norm_sq_stdGaussian`,
-  `ProbabilityTheory.integral_norm_stdGaussian_le`,
-  `ProbabilityTheory.sqrt_sub_integral_norm_stdGaussian_anti`: second moment, Cauchy–Schwarz
-  upper bound, and dimension monotonicity of `√n - E ‖g‖` under `stdGaussian E`.
-* `ProbabilityTheory.gaussianMatrix_extremeSingular_tail`: Davidson–Szarek extreme singular value
-  tail bounds (`< exp (-t² / 2)` for all `R, r : ℕ` and `0 < t`).
-* `ProbabilityTheory.wishartLaw_loewner_tail`: upper and lower Loewner-order tail bounds for
-  `wishartLaw R S` (`S.PosSemidef`, Paper 4, §2.3, Lemma 2.8(c)).
+* `Cslib.ForMathlib.ProbabilityTheory.integral_norm_sq_stdGaussian`,
+  `Cslib.ForMathlib.ProbabilityTheory.integral_norm_stdGaussian_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.sqrt_sub_integral_norm_stdGaussian_anti`: second moment,
+  Cauchy–Schwarz upper bound, and dimension monotonicity of `√n - E ‖g‖` under `stdGaussian E`.
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianMatrix_extremeSingular_tail`: Davidson–Szarek extreme
+  singular value tail bounds (`< exp (-t² / 2)` for all `R, r : ℕ` and `0 < t`).
+* `Cslib.ForMathlib.ProbabilityTheory.wishartLaw_loewner_tail`: upper and lower Loewner-order tail
+  bounds for `wishartLaw R S` (`S.PosSemidef`, Paper 4, §2.3, Lemma 2.8(c)).
 -/
 
 public section
 
-namespace ProbabilityTheory
-
-open MeasureTheory Matrix Real Set Module
+open MeasureTheory Matrix ProbabilityTheory Real Set Module
 open scoped MatrixOrder RealInnerProductSpace
+
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 section GaussianNormExpectation
 
@@ -370,7 +371,7 @@ private theorem extremeSing_tail [NeZero r] [NeZero R] {ε c t : ℝ} (hε : ε 
   have hlip := lipschitz_extremeSing (R := R) (r := r) hε
   refine lt_of_le_of_lt ?_ (by
     simpa [le_sub_iff_add_le', neg_div] using
-      (hasSubgaussianMGF_stdGaussian hlip).measure_ge_lt (by norm_num) ht)
+      HasSubgaussianMGF.measure_ge_lt (hasSubgaussianMGF_stdGaussian hlip) (by norm_num) ht)
   nth_rw 1 [← map_pi_eq_stdGaussian]
   rw [map_measureReal_apply (by fun_prop)
     (isClosed_le continuous_const hlip.continuous).measurableSet]
@@ -537,4 +538,4 @@ private example :
 
 end WishartLoewnerTail
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

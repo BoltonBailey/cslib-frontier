@@ -38,37 +38,42 @@ scaling) and express the dual of `N` inside its real span `W = span ℝ N` as
 
 ## Main definitions
 
-* `ZLattice.cosetGaussian`: the discrete Gaussian `D_{N + c, s}` on a coset `N + c` as a `PMF E`.
-* `ZLattice.IsCosetGaussianMixture`: a measure on `E` whose density with respect to an
-  `N`-translation-invariant measure is `gaussianWeight s` ([AnthropicLattices2026P02],
+* `Cslib.ForMathlib.ZLattice.cosetGaussian`: the discrete Gaussian `D_{N + c, s}` on a coset
+  `N + c` as a `PMF E`.
+* `Cslib.ForMathlib.ZLattice.IsCosetGaussianMixture`: a measure on `E` whose density with respect
+  to an `N`-translation-invariant measure is `gaussianWeight s` ([AnthropicLattices2026P02],
   Definition 5.1, p. 29).
 
 ## Main results
 
-* `ZLattice.IsCosetGaussianMixture.mono`, `ZLattice.IsCosetGaussianMixture.withDensity`,
-  `ZLattice.isCosetGaussianMixture_of_addHaar`, `ZLattice.isCosetGaussianMixture_cosetGaussian`:
-  closure of coset-Gaussian mixtures under sublattices, `N`-invariant densities, Haar-measure
-  Gaussians on subgroups containing `N`, and single cosets ([AnthropicLattices2026P02], §5, p. 29).
-* `ZLattice.IsCosetGaussianMixture.lintegral_mul_eq`,
-  `ZLattice.IsCosetGaussianMixture.measureReal_le`,
-  `ZLattice.IsCosetGaussianMixture.integral_eq`: conditioning a coset-Gaussian mixture on the
-  coset `x + N` ([AnthropicLattices2026P02], Lemma 5.2, p. 29).
-* `ZLattice.abs_integral_inner_cosetGaussian_le`, `ZLattice.norm_integral_cosetGaussian_le`,
-  `ZLattice.sum_abs_integral_inner_sq_cosetGaussian_sub_le`,
-  `ZLattice.abs_integral_inner_mul_inner_cosetGaussian_sub_le`: sharp `ρ_{√2 / s}(N* \ {0}) ≤ ε`
-  mean (`≤ 0.7 ε s`), orthonormal-sum / trace-norm (`≤ 0.5 ε s²`), and bilinear second-moment
-  (`≤ 0.5 ε s² ‖p‖ ‖q‖`) bounds on `D_{N + c, s}` ([AnthropicLattices2026P02], Lemma 5.3(a)–(b),
-  pp. 29–30).
-* `ZLattice.cosetGaussian_mem_affineSubspace_le`,
-  `ZLattice.cosetGaussian_mem_affineSubspace_le_of_le`: affine-subspace anti-concentration
-  `≤ (1 + ε) / (√2 (1 - ε))` (and `≤ 0.72` for `ε ≤ 0.009`) on proper affine subspaces of
-  `span ℝ N` ([AnthropicLattices2026P02], Lemma 5.3(c), p. 30).
-* `ZLattice.IsCosetGaussianMixture.abs_integral_inner_mul_inner_sub_le`: approximate multivariate
-  Stein identity on coset-Gaussian mixtures ([AnthropicLattices2026P02], Lemma 5.5, pp. 30–31).
-* `ZLattice.IsCosetGaussianMixture.measureReal_preimage_le`,
-  `ZLattice.IsCosetGaussianMixture.measureReal_preimage_le_of_le`,
-  `ZLattice.IsCosetGaussianMixture.measureReal_linearMap_apply_mem_le`: subspace avoidance for
-  linear maps and linear-map spaces ([AnthropicLattices2026P02], Lemma 5.6, p. 31).
+* `Cslib.ForMathlib.ZLattice.IsCosetGaussianMixture.mono`,
+  `Cslib.ForMathlib.ZLattice.IsCosetGaussianMixture.withDensity`,
+  `Cslib.ForMathlib.ZLattice.isCosetGaussianMixture_of_addHaar`,
+  `Cslib.ForMathlib.ZLattice.isCosetGaussianMixture_cosetGaussian`: closure of coset-Gaussian
+  mixtures under sublattices, `N`-invariant densities, Haar-measure Gaussians on subgroups
+  containing `N`, and single cosets ([AnthropicLattices2026P02], §5, p. 29).
+* `Cslib.ForMathlib.ZLattice.IsCosetGaussianMixture.lintegral_mul_eq`,
+  `Cslib.ForMathlib.ZLattice.IsCosetGaussianMixture.measureReal_le`,
+  `Cslib.ForMathlib.ZLattice.IsCosetGaussianMixture.integral_eq`: conditioning a coset-Gaussian
+  mixture on the coset `x + N` ([AnthropicLattices2026P02], Lemma 5.2, p. 29).
+* `Cslib.ForMathlib.ZLattice.abs_integral_inner_cosetGaussian_le`,
+  `Cslib.ForMathlib.ZLattice.norm_integral_cosetGaussian_le`,
+  `Cslib.ForMathlib.ZLattice.sum_abs_integral_inner_sq_cosetGaussian_sub_le`,
+  `Cslib.ForMathlib.ZLattice.abs_integral_inner_mul_inner_cosetGaussian_sub_le`: sharp
+  `ρ_{√2 / s}(N* \ {0}) ≤ ε` mean (`≤ 0.7 ε s`), orthonormal-sum / trace-norm (`≤ 0.5 ε s²`), and
+  bilinear second-moment (`≤ 0.5 ε s² ‖p‖ ‖q‖`) bounds on `D_{N + c, s}`
+  ([AnthropicLattices2026P02], Lemma 5.3(a)–(b), pp. 29–30).
+* `Cslib.ForMathlib.ZLattice.cosetGaussian_mem_affineSubspace_le`,
+  `Cslib.ForMathlib.ZLattice.cosetGaussian_mem_affineSubspace_le_of_le`: affine-subspace
+  anti-concentration `≤ (1 + ε) / (√2 (1 - ε))` (and `≤ 0.72` for `ε ≤ 0.009`) on proper affine
+  subspaces of `span ℝ N` ([AnthropicLattices2026P02], Lemma 5.3(c), p. 30).
+* `Cslib.ForMathlib.ZLattice.IsCosetGaussianMixture.abs_integral_inner_mul_inner_sub_le`:
+  approximate multivariate Stein identity on coset-Gaussian mixtures ([AnthropicLattices2026P02],
+  Lemma 5.5, pp. 30–31).
+* `Cslib.ForMathlib.ZLattice.IsCosetGaussianMixture.measureReal_preimage_le`,
+  `Cslib.ForMathlib.ZLattice.IsCosetGaussianMixture.measureReal_preimage_le_of_le`,
+  `Cslib.ForMathlib.ZLattice.IsCosetGaussianMixture.measureReal_linearMap_apply_mem_le`: subspace
+  avoidance for linear maps and linear-map spaces ([AnthropicLattices2026P02], Lemma 5.6, p. 31).
 
 ## References
 
@@ -82,10 +87,10 @@ public section
 
 noncomputable section
 
-open MeasureTheory Module ProbabilityTheory Submodule
+open MeasureTheory Module ProbabilityTheory Submodule ZLattice
 open scoped ENNReal Pointwise RealInnerProductSpace
 
-namespace ZLattice
+namespace Cslib.ForMathlib.ZLattice
 
 /-! ### 1. Coset discrete Gaussians and coset-Gaussian mixtures (Definition 5.1 & Lemma 5.2) -/
 
@@ -1253,4 +1258,4 @@ private example :
 
 end Examples
 
-end ZLattice
+end Cslib.ForMathlib.ZLattice

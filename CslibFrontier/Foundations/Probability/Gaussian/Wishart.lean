@@ -31,35 +31,45 @@ Lemma 2.8(a)–(b), and §3.4).
 
 ## Main definitions
 
-* `ProbabilityTheory.gaussianVec`: centered Gaussian measure on `ι → ℝ` with covariance `S`.
-* `ProbabilityTheory.gaussianRows`: law on `Matrix ρ ι ℝ` with independent `gaussianVec S` rows.
-* `ProbabilityTheory.wishartLaw`: Wishart distribution of `Zᵀ * Z` for `Z ∼ gaussianRows (Fin R) S`.
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianVec`: centered Gaussian measure on `ι → ℝ` with
+  covariance `S`.
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianRows`: law on `Matrix ρ ι ℝ` with independent
+  `gaussianVec S` rows.
+* `Cslib.ForMathlib.ProbabilityTheory.wishartLaw`: Wishart distribution of `Zᵀ * Z` for
+  `Z ∼ gaussianRows (Fin R) S`.
 
 ## Main results
 
-* `ProbabilityTheory.gaussianVec_map`, `ProbabilityTheory.gaussianVec_fromBlocks`,
-  `ProbabilityTheory.gaussianVec_add`, `ProbabilityTheory.gaussianVec_blockRegress`: linear
-  transformations, block independence, convolution, and conditional block regression for
-  `gaussianVec`.
-* `ProbabilityTheory.gaussianRows_map_mul_transpose`, `ProbabilityTheory.gaussianRows_left_mul`,
-  `ProbabilityTheory.gaussianRows_fromRows`, `ProbabilityTheory.gaussianRows_blockRegress`,
-  `ProbabilityTheory.gaussianRows_ortho_split`: right linear action, left orthogonal invariance,
-  row concatenation, block regression, and Cochran-type orthogonal projection splitting.
-* `ProbabilityTheory.ae_posDef_wishart`: almost-sure positive definiteness when `card ι ≤ R` and
-  `S.PosDef`.
-* `ProbabilityTheory.wishartLaw_map_conj`, `ProbabilityTheory.wishartLaw_map_conj_of_surjective`,
-  `ProbabilityTheory.wishartLaw_submatrix`: congruence invariance of Wishart laws (Lemma 2.8(a)).
-* `ProbabilityTheory.wishartLaw_blockLDL`: joint independence and marginals of the block `LDLᵀ`
-  components `(Ω₁₁, Ω₁₁^(1/2) (X - β), Ω♭)` (Lemma 2.8(b)).
-* `ProbabilityTheory.wishartLaw_blockSchur`: marginal Wishart law of any block Schur complement.
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianVec_map`,
+  `Cslib.ForMathlib.ProbabilityTheory.gaussianVec_fromBlocks`,
+  `Cslib.ForMathlib.ProbabilityTheory.gaussianVec_add`,
+  `Cslib.ForMathlib.ProbabilityTheory.gaussianVec_blockRegress`: linear transformations, block
+  independence, convolution, and conditional block regression for `gaussianVec`.
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianRows_map_mul_transpose`,
+  `Cslib.ForMathlib.ProbabilityTheory.gaussianRows_left_mul`,
+  `Cslib.ForMathlib.ProbabilityTheory.gaussianRows_fromRows`,
+  `Cslib.ForMathlib.ProbabilityTheory.gaussianRows_blockRegress`,
+  `Cslib.ForMathlib.ProbabilityTheory.gaussianRows_ortho_split`: right linear action, left
+  orthogonal invariance, row concatenation, block regression, and Cochran-type orthogonal
+  projection splitting.
+* `Cslib.ForMathlib.ProbabilityTheory.ae_posDef_wishart`: almost-sure positive definiteness when
+  `card ι ≤ R` and `S.PosDef`.
+* `Cslib.ForMathlib.ProbabilityTheory.wishartLaw_map_conj`,
+  `Cslib.ForMathlib.ProbabilityTheory.wishartLaw_map_conj_of_surjective`,
+  `Cslib.ForMathlib.ProbabilityTheory.wishartLaw_submatrix`: congruence invariance of Wishart laws
+  (Lemma 2.8(a)).
+* `Cslib.ForMathlib.ProbabilityTheory.wishartLaw_blockLDL`: joint independence and marginals of the
+  block `LDLᵀ` components `(Ω₁₁, Ω₁₁^(1/2) (X - β), Ω♭)` (Lemma 2.8(b)).
+* `Cslib.ForMathlib.ProbabilityTheory.wishartLaw_blockSchur`: marginal Wishart law of any block
+  Schur complement.
 -/
 
 public section
 
-namespace ProbabilityTheory
-
-open MeasureTheory Matrix Real
+open MeasureTheory Matrix ProbabilityTheory Real
 open scoped MatrixOrder Kronecker RealInnerProductSpace
+
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 private def vecMat {ι ρ : Type*} (M : Matrix ρ ι ℝ) : ρ × ι → ℝ := fun p => M p.1 p.2
 
@@ -694,4 +704,4 @@ private example :
 
 end Wishart
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

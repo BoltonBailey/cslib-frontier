@@ -27,36 +27,37 @@ paper of `anthropics/formal-math` (*Public-key encryption from GapSVP, classical
 `ProbabilityTheory.stdGaussian` and `ProbabilityTheory.multivariateGaussian`:
 
 1. **Full-rank periodic flattening**
-   (`ZLattice.abs_integral_add_sub_le_of_smoothingParameter_le`): for a full-rank discrete lattice
-   `L` with `η_ε(L) ≤ s` (`ε > 0`) and an `L`-periodic `[a, b]`-valued measurable function `f`,
-   shifting the width-`s` continuous Gaussian expectation by any `c : E` changes it by at most
-   `(b - a) * ε`.
+   (`Cslib.ForMathlib.ZLattice.abs_integral_add_sub_le_of_smoothingParameter_le`): for a full-rank
+   discrete lattice `L` with `η_ε(L) ≤ s` (`ε > 0`) and an `L`-periodic `[a, b]`-valued measurable
+   function `f`, shifting the width-`s` continuous Gaussian expectation by any `c : E` changes it
+   by at most `(b - a) * ε`.
 2. **Covariance-splitting monotonicity**
-   (`ProbabilityTheory.abs_integral_add_sub_multivariateGaussian_le_of_le`): shift invariance for
-   `multivariateGaussian 0 S'` transfers to every dominating covariance `S ≥ S'`.
+   (`Cslib.ForMathlib.ProbabilityTheory.abs_integral_add_sub_multivariateGaussian_le_of_le`): shift
+   invariance for `multivariateGaussian 0 S'` transfers to every dominating covariance `S ≥ S'`.
 3. **Sublattice / subspace Gaussian flattening**
-   (`ProbabilityTheory.abs_integral_add_sub_multivariateGaussian_le_of_sublattice`): for any
-   discrete sublattice `Γ ≤ EuclideanSpace ℝ ι` (not necessarily full-rank) with `η_ε(Γ_V) ≤ s`
-   in its real span `V` and covariance `S ≥ (s² / (2π)) • 1`, the `multivariateGaussian 0 S`
-   convolution of any `Γ`-periodic `[a, b]`-valued function changes by at most `(b - a) * ε`
-   along every `v ∈ V`.
+   (`Cslib.ForMathlib.ProbabilityTheory.abs_integral_add_sub_multivariateGaussian_le_of_sublattice`)
+   for any discrete sublattice `Γ ≤ EuclideanSpace ℝ ι` (not necessarily full-rank) with
+   `η_ε(Γ_V) ≤ s` in its real span `V` and covariance `S ≥ (s² / (2π)) • 1`: the
+   `multivariateGaussian 0 S` convolution of any `Γ`-periodic `[a, b]`-valued function changes by
+   at most `(b - a) * ε` along every `v ∈ V`.
 
 ## Main definitions
 
-* `ProbabilityTheory.orthogonalProjectionMatrix`: the matrix in the standard basis of the
-  orthogonal projection onto a subspace `V ≤ EuclideanSpace ℝ ι`.
+* `Cslib.ForMathlib.ProbabilityTheory.orthogonalProjectionMatrix`: the matrix in the standard basis
+  of the orthogonal projection onto a subspace `V ≤ EuclideanSpace ℝ ι`.
 
 ## Main results
 
-* `ZLattice.abs_integral_add_sub_le_of_smoothingParameter_le`: full-rank periodic flattening.
-* `ProbabilityTheory.abs_integral_add_sub_multivariateGaussian_le_of_le`: monotonicity under
-  Loewner covariance dominance.
-* `ProbabilityTheory.posSemidef_orthogonalProjectionMatrix`,
-  `ProbabilityTheory.orthogonalProjectionMatrix_le_one`,
-  `ProbabilityTheory.map_stdGaussian_subtype_eq_multivariateGaussian`: PSD, unit bound, and
-  Gaussian pushforward law for the orthogonal projection onto `V`.
-* `ProbabilityTheory.abs_integral_add_sub_multivariateGaussian_le_of_sublattice`: sublattice
-  flattening along `Submodule.span ℝ (Γ : Set _)`.
+* `Cslib.ForMathlib.ZLattice.abs_integral_add_sub_le_of_smoothingParameter_le`: full-rank periodic
+  flattening.
+* `Cslib.ForMathlib.ProbabilityTheory.abs_integral_add_sub_multivariateGaussian_le_of_le`:
+  monotonicity under Loewner covariance dominance.
+* `Cslib.ForMathlib.ProbabilityTheory.posSemidef_orthogonalProjectionMatrix`,
+  `Cslib.ForMathlib.ProbabilityTheory.orthogonalProjectionMatrix_le_one`,
+  `Cslib.ForMathlib.ProbabilityTheory.map_stdGaussian_subtype_eq_multivariateGaussian`: PSD, unit
+  bound, and Gaussian pushforward law for the orthogonal projection onto `V`.
+* `Cslib.ForMathlib.ProbabilityTheory.abs_integral_add_sub_multivariateGaussian_le_of_sublattice`:
+  sublattice flattening along `Submodule.span ℝ (Γ : Set _)`.
 -/
 
 public section
@@ -66,7 +67,11 @@ noncomputable section
 open MeasureTheory Module ProbabilityTheory Real Matrix
 open scoped ENNReal NNReal RealInnerProductSpace MatrixOrder
 
-namespace ZLattice
+section ZLatticeFlattening
+
+open ZLattice
+
+namespace Cslib.ForMathlib.ZLattice
 
 /-- Full-rank periodic Gaussian flattening (Paper 4, Fact 2.1 / Lemma 4.6 base step): if `L` is a
 full-rank discrete lattice with `η_ε(L) ≤ s` (`ε > 0`) and `f : E → ℝ` is measurable,
@@ -124,9 +129,13 @@ theorem abs_integral_add_sub_le_of_smoothingParameter_le {E : Type*} [NormedAddC
     show |∫ g, f g ∂μ - ∫ z, fbar z ∂U| ≤ (b - a) * (ε / 2) by simpa only [zero_add] using hnear 0,
     abs_sub_comm (∫ z, fbar z ∂U) (∫ g, f g ∂μ)]
 
-end ZLattice
+end Cslib.ForMathlib.ZLattice
 
-namespace ProbabilityTheory
+end ZLatticeFlattening
+
+open Cslib.ForMathlib.ZLattice (abs_integral_add_sub_le_of_smoothingParameter_le)
+
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 section SublatticeFlattening
 
@@ -292,7 +301,7 @@ theorem abs_integral_add_sub_multivariateGaussian_le_of_sublattice
     have hg_per : ∀ w ∈ ΓV, ∀ z : V, g (z + w) = g z := fun w hw z => by
       simpa only [g, Submodule.coe_add, add_assoc] using
         hper (w : EuclideanSpace ℝ ι) hw (x + (u + (z : EuclideanSpace ℝ ι)))
-    have hflat := ZLattice.abs_integral_add_sub_le_of_smoothingParameter_le ΓV hε hη
+    have hflat := abs_integral_add_sub_le_of_smoothingParameter_le ΓV hε hη
       (f := g) (by fun_prop) (fun z => hmem _) hg_per ⟨v, hv⟩
     rw [← hpush,
       integral_map (f := fun y => f (x + (u + v + y))) (by fun_prop)
@@ -332,7 +341,7 @@ private example :
     have hmr := ZLattice.smoothingParameter_le_sqrt_div_minimum_dual L
     simp only [Module.finrank_self, pow_one, Nat.cast_one, Real.sqrt_one] at hmr
     exact hmr.trans (div_le_one_of_le₀ hmin_ge (by linarith))
-  have h1 := ZLattice.abs_integral_add_sub_le_of_smoothingParameter_le L one_half_pos hη
+  have h1 := abs_integral_add_sub_le_of_smoothingParameter_le L one_half_pos hη
     (a := 0) (b := 1) (f := f) (by fun_prop)
     (fun y => ⟨by
       dsimp only [f]
@@ -350,4 +359,4 @@ private example :
     (1 / 2)
   simpa only [sub_zero, one_mul] using h1
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

@@ -30,18 +30,18 @@ Lemma 2.8(c)).
 
 ## Main results
 
-* `ProbabilityTheory.gordon_comparison_finite`: finite-index Gordon (`ε = -1`) and
+* `Cslib.ForMathlib.ProbabilityTheory.gordon_comparison_finite`: finite-index Gordon (`ε = -1`) and
   Sudakov–Fernique (`ε = 1`) comparison for `stdGaussian E₁` and `stdGaussian E₂`.
-* `ProbabilityTheory.gordon_comparison`: compact-metric-space Gordon (`ε = -1`) and
-  Sudakov–Fernique (`ε = 1`) comparison (Davidson–Szarek 2001, Lemma II.9).
+* `Cslib.ForMathlib.ProbabilityTheory.gordon_comparison`: compact-metric-space Gordon (`ε = -1`)
+  and Sudakov–Fernique (`ε = 1`) comparison (Davidson–Szarek 2001, Lemma II.9).
 -/
 
 public section
 
-namespace ProbabilityTheory
-
-open MeasureTheory Real Set Filter
+open MeasureTheory ProbabilityTheory Real Set Filter
 open scoped NNReal RealInnerProductSpace
+
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 section SmoothMax
 
@@ -668,4 +668,4 @@ private example :
 
 end GordonCompact
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

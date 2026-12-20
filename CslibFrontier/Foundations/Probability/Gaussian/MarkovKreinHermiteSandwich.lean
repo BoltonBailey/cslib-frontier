@@ -43,32 +43,39 @@ Gaussian `gaussianReal μ v` fools the half-line `[μ, ∞)` (and `(μ, ∞)`) w
 
 ## Main definitions
 
-* `ProbabilityTheory.hermiteOddQuot`: the monic degree-`2k` polynomial `Q_k = He_{2k+1} / X`.
-* `ProbabilityTheory.markovKreinUpper`: the unique polynomial `U_k` of degree `≤ 4k`
-  interpolating `1_{z ≥ 0}` with zero derivative at every nonzero root of `He_{2k+1}`
+* `Cslib.ForMathlib.ProbabilityTheory.hermiteOddQuot`: the monic degree-`2k` polynomial
+  `Q_k = He_{2k+1} / X`.
+* `Cslib.ForMathlib.ProbabilityTheory.markovKreinUpper`: the unique polynomial `U_k` of degree
+  `≤ 4k` interpolating `1_{z ≥ 0}` with zero derivative at every nonzero root of `He_{2k+1}`
   and value `1` at `0`.
-* `ProbabilityTheory.markovKreinLower`: the reflected lower sandwich `1 - U_k(-X)`.
-* `ProbabilityTheory.wallisGap`: the exact Gaussian `L¹` gap `4 ^ k * (k !) ^ 2 / (2 * k + 1) !`.
+* `Cslib.ForMathlib.ProbabilityTheory.markovKreinLower`: the reflected lower sandwich
+  `1 - U_k(-X)`.
+* `Cslib.ForMathlib.ProbabilityTheory.wallisGap`: the exact Gaussian `L¹` gap
+  `4 ^ k * (k !) ^ 2 / (2 * k + 1) !`.
 
 ## Main results
 
-* `ProbabilityTheory.exists_strictMono_roots_hermite`,
-  `ProbabilityTheory.exists_strictMono_posRoots_hermite_odd`: real simple splitting and
-  symmetric odd-degree factorization of the probabilists' Hermite polynomials [Szego1975].
-* `ProbabilityTheory.exists_unique_markovKreinUpper`,
-  `ProbabilityTheory.markovKreinUpper_sub_lower`: Bézout construction, uniqueness, and
-  the exact square identity `U_k - L_k = (Q_k / Q_k(0)) ^ 2` [Freud1971].
-* `ProbabilityTheory.indicator_Ici_le_markovKreinUpper`,
-  `ProbabilityTheory.markovKreinLower_le_indicator_Ioi`: global pointwise sandwiching on `ℝ`
-  proved via Rolle root counting and derivative sign alternation.
-* `ProbabilityTheory.integral_markovKreinUpper_sub_lower`,
-  `ProbabilityTheory.integral_markovKreinUpper`, `ProbabilityTheory.integral_markovKreinLower`:
-  exact standard Gaussian expectations and Wallis gap.
-* `ProbabilityTheory.wallisGap_le_inv_sqrt`, `ProbabilityTheory.inv_sqrt_le_wallisGap`,
-  `ProbabilityTheory.exists_wallisGap_lt`: sharp `Θ(1 / √(k + 1))` bounds and vanishing limit.
-* `ProbabilityTheory.abs_measureReal_sub_half_le_of_approx_markovKrein`,
-  `ProbabilityTheory.exists_affine_markovKrein_sandwich`,
-  `ProbabilityTheory.abs_measureReal_sub_half_le_of_gaussian_moment_eq`:
+* `Cslib.ForMathlib.ProbabilityTheory.exists_strictMono_roots_hermite`,
+  `Cslib.ForMathlib.ProbabilityTheory.exists_strictMono_posRoots_hermite_odd`: real simple
+  splitting and symmetric odd-degree factorization of the probabilists' Hermite polynomials
+  [Szego1975].
+* `Cslib.ForMathlib.ProbabilityTheory.exists_unique_markovKreinUpper`,
+  `Cslib.ForMathlib.ProbabilityTheory.markovKreinUpper_sub_lower`: Bézout construction, uniqueness,
+  and the exact square identity `U_k - L_k = (Q_k / Q_k(0)) ^ 2` [Freud1971].
+* `Cslib.ForMathlib.ProbabilityTheory.indicator_Ici_le_markovKreinUpper`,
+  `Cslib.ForMathlib.ProbabilityTheory.markovKreinLower_le_indicator_Ioi`: global pointwise
+  sandwiching on `ℝ` proved via Rolle root counting and derivative sign alternation.
+* `Cslib.ForMathlib.ProbabilityTheory.integral_markovKreinUpper_sub_lower`,
+  `Cslib.ForMathlib.ProbabilityTheory.integral_markovKreinUpper`,
+  `Cslib.ForMathlib.ProbabilityTheory.integral_markovKreinLower`: exact standard Gaussian
+  expectations and Wallis gap.
+* `Cslib.ForMathlib.ProbabilityTheory.wallisGap_le_inv_sqrt`,
+  `Cslib.ForMathlib.ProbabilityTheory.inv_sqrt_le_wallisGap`,
+  `Cslib.ForMathlib.ProbabilityTheory.exists_wallisGap_lt`: sharp `Θ(1 / √(k + 1))` bounds and
+  vanishing limit.
+* `Cslib.ForMathlib.ProbabilityTheory.abs_measureReal_sub_half_le_of_approx_markovKrein`,
+  `Cslib.ForMathlib.ProbabilityTheory.exists_affine_markovKrein_sandwich`,
+  `Cslib.ForMathlib.ProbabilityTheory.abs_measureReal_sub_half_le_of_gaussian_moment_eq`:
   approximate and exact `4k`-moment-matching fooling for half-lines on `ℝ`
   [KreinNudelman1977] [DiakonikolasGopalanJaiswalServedioViola2010].
 
@@ -85,9 +92,9 @@ Gaussian `gaussianReal μ v` fools the half-line `[μ, ∞)` (and `(μ, ∞)`) w
 public section
 
 open scoped Polynomial
-open Polynomial MeasureTheory
+open Polynomial MeasureTheory ProbabilityTheory
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 /-! ### Section 1: Real splitting and odd symmetry of probabilists' Hermite polynomials -/
 
@@ -1500,4 +1507,4 @@ theorem abs_measureReal_sub_half_le_of_gaussian_moment_eq (k : ℕ) (μ : ℝ)
     (by rw [hL_eq, hL_int_g, sub_self, abs_zero])
   rwa [add_zero] at hbound
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

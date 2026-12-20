@@ -38,16 +38,16 @@ The hypothesis `0 ≤ ρ` is needed: for `ρ = -1/2` and two opposite half-lines
 
 ## Main results
 
-* `ProbabilityTheory.twoFunctionBorellInequality_fin_one`: the Two-Function Borell inequality in
-  dimension one, for `0 ≤ ρ ≤ 1`.
-* `ProbabilityTheory.twoFunctionBorellInequality_of_nonneg`,
-  `ProbabilityTheory.twoSetBorellInequality_of_nonneg`: the two-function and two-set inequalities
-  in every finite dimension.
-* `ProbabilityTheory.gaussianNoiseStability_le_gaussianQuadrant`,
-  `ProbabilityTheory.gaussianNoiseStability_le_gaussianQuadrant_of_ae`: Borell's Isoperimetric
-  Theorem `Stab_ρ[f] ≤ Λ_ρ(E f, E f)` for `[0, 1]`-valued `f` on `ℝ^n`.
-* `ProbabilityTheory.gaussianNoiseStability_le_of_integral_eq_half`: the case `E f = 1/2`,
-  `Stab_ρ[f] ≤ 1/2 - arccos ρ / (2π)`.
+* `Cslib.ForMathlib.ProbabilityTheory.twoFunctionBorellInequality_fin_one`: the Two-Function Borell
+  inequality in dimension one, for `0 ≤ ρ ≤ 1`.
+* `Cslib.ForMathlib.ProbabilityTheory.twoFunctionBorellInequality_of_nonneg`,
+  `Cslib.ForMathlib.ProbabilityTheory.twoSetBorellInequality_of_nonneg`: the two-function and
+  two-set inequalities in every finite dimension.
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianNoiseStability_le_gaussianQuadrant`,
+  `Cslib.ForMathlib.ProbabilityTheory.gaussianNoiseStability_le_gaussianQuadrant_of_ae`: Borell's
+  Isoperimetric Theorem `Stab_ρ[f] ≤ Λ_ρ(E f, E f)` for `[0, 1]`-valued `f` on `ℝ^n`.
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianNoiseStability_le_of_integral_eq_half`: the case
+  `E f = 1/2`, `Stab_ρ[f] ≤ 1/2 - arccos ρ / (2π)`.
 
 ## Proof outline
 
@@ -77,10 +77,10 @@ let `(x, y)` be a `ρ`-correlated Gaussian pair with `0 < ρ < 1`.
 
 public section
 
-open MeasureTheory Real Set Filter
+open MeasureTheory ProbabilityTheory Real Set Filter
 open scoped Topology
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 local notation "Φ" => cdf (gaussianReal 0 1)
 local notation "φ" => gaussianPDFReal 0 1
@@ -938,4 +938,4 @@ theorem gaussianNoiseStability_le_of_integral_eq_half {ρ : ℝ} (hρ0 : 0 ≤ �
   (twoFunctionBorellInequality_of_nonneg hρ0 hρ1 ι).gaussianNoiseStability_le_of_integral_eq_half
     hρ0 hρ1 hf hf01 hmean
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

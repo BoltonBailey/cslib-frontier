@@ -41,7 +41,7 @@ used by the stacked `CslibFrontier.Crypto.Computational.LWE.ExtendedLWE` reducti
 
 Adapted from `anthropics/formal-math` (`QL.Cited.BLPRS13.Extended`, commit
 `6bb031d7ecd6f25331359cd20e5d4333f389da9b`) to `cslib-frontier`'s `ZLattice.discreteGaussian`,
-`ProbabilityTheory.gaussianVec`, and Mathlib's full-`L¹` `MeasureTheory.tvDist`.
+`Cslib.ForMathlib.ProbabilityTheory.gaussianVec`, and Mathlib's full-`L¹` `MeasureTheory.tvDist`.
 
 ## References
 
@@ -137,7 +137,7 @@ private theorem pi_gaussianReal_eq_gaussianVec (k : ℕ) (α : ℝ) :
   have hscale : Measure.map (fun x : Fin k → ℝ => (σ • (1 : Matrix (Fin k) (Fin k) ℝ)) *ᵥ x)
       (gaussianVec (1 : Matrix (Fin k) (Fin k) ℝ)) =
       gaussianVec ((α ^ 2 / (2 * Real.pi)) • (1 : Matrix (Fin k) (Fin k) ℝ)) := by
-    rw [ProbabilityTheory.gaussianVec_map Matrix.PosSemidef.one]
+    rw [gaussianVec_map Matrix.PosSemidef.one]
     congr 1
     rw [Matrix.smul_mul, Matrix.transpose_smul, Matrix.transpose_one, Matrix.mul_smul,
       Matrix.mul_one, Matrix.one_mul, smul_smul]
@@ -147,7 +147,7 @@ private theorem pi_gaussianReal_eq_gaussianVec (k : ℕ) (α : ℝ) :
   have hpi : Measure.map (fun x : Fin k → ℝ => (σ • (1 : Matrix (Fin k) (Fin k) ℝ)) *ᵥ x)
       (gaussianVec (1 : Matrix (Fin k) (Fin k) ℝ)) =
       Measure.pi fun _ : Fin k => gaussianReal 0 (α ^ 2 / (2 * Real.pi)).toNNReal := by
-    rw [ProbabilityTheory.gaussianVec_one, show (fun x : Fin k → ℝ =>
+    rw [gaussianVec_one, show (fun x : Fin k → ℝ =>
         (σ • (1 : Matrix (Fin k) (Fin k) ℝ)) *ᵥ x) = fun x i => σ * x i from funext fun x => by
         ext i; simp [Matrix.smul_mulVec, Matrix.one_mulVec, smul_eq_mul],
       Measure.pi_map_pi fun _ => (measurable_const_mul σ).aemeasurable]
@@ -198,8 +198,8 @@ theorem gaussianVec_ellipsoid_add_eq_gaussianWeight {m d : ℕ}
       ← Measure.map_prod_map (μa := gaussianVec _) (μc := gaussianVec _)
         (f := fun x : Fin d → ℝ => U' *ᵥ x) (g := id) (hf := by fun_prop)
         (hg := measurable_id),
-      ProbabilityTheory.gaussianVec_map hS1 U', Measure.map_id,
-      ProbabilityTheory.gaussianVec_add hpsd_u hS2]
+      gaussianVec_map hS1 U', Measure.map_id,
+      gaussianVec_add hpsd_u hS2]
     congr 1
     rw [Matrix.mul_smul, Matrix.mul_one, Matrix.smul_mul, ← smul_add, add_sub_cancel, smul_smul]
     congr 1
