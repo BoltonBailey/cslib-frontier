@@ -6684,6 +6684,7 @@ public import CslibFrontier.Crypto.Computational.BulletproofRange.Scheme.Basic
 public import CslibFrontier.Crypto.Computational.ProxyReEncryption.Concrete
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Space.Time
+public import CslibFrontier.Probability.AnytimeValid.EProcess
 public import CslibFrontier.Foundations.Algebra.HolographicSizeOneBasis
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.ApproxReduction
 public import CslibFrontier.Probability.StatisticalDistance.Event
@@ -17541,6 +17542,7 @@ public import CslibFrontier.Foundations.Combinatorics.WeightedCut
 public import CslibFrontier.Crypto.Protocols.VOLE.World
 public import CslibFrontier.Computability.WordRAM.UniformRecord
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanConstants
+public import CslibFrontier.Probability.AnytimeValid.EValue
 public import CslibFrontier.Computability.Complexity.Classes.EXPSPACE
 public import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.GarblerSetup
