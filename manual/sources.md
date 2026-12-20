@@ -10089,6 +10089,16 @@ John E. Olson.
 *Journal of Combinatorial Theory* 5(1), 45–52, 1968 (bibliography key `Olson1968`). https://doi.org/10.1016/S0021-9800(68)80027-4 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [DiasDaSilvaHamidouneAndRestrictedSumsets.lean](../CslibFrontier/Foundations/Combinatorics/Additive/DiasDaSilvaHamidouneAndRestrictedSumsets.lean).
 
+<a id="ongaroousterhout2014"></a>
+## ongaroousterhout2014
+
+Diego Ongaro and John Ousterhout.
+*In Search of an Understandable Consensus Algorithm*.
+In *2014 USENIX Annual Technical Conference (USENIX ATC 14)*, 305–319, USENIX Association, 2014 (bibliography key `OngaroOusterhout2014`).
+[USENIX ATC 14 presentation page](https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro).
+The full text was not inspected locally in this pass, so internal section and figure locators (Figures 2, 3, and 8; §§5.2–5.4.3; §§6–7) are unverified (locator not verified).
+Formalized in [Defs.lean](../CslibFrontier/Computability/Distributed/Raft/Defs.lean), [Safety.lean](../CslibFrontier/Computability/Distributed/Raft/Safety.lean), [Figure8Counterexample.lean](../CslibFrontier/Computability/Distributed/Raft/Figure8Counterexample.lean), and [Liveness.lean](../CslibFrontier/Computability/Distributed/Raft/Liveness.lean), covering the fixed-cluster, non-recovery ghost-free operational Raft LTS, all five safety properties, the paired counterexample without the current-term commit guard, and a constructive sole-candidate election-and-commit finite reachability witness; universal fair-execution / timed post-GST liveness, dynamic cluster membership changes, log compaction, and volatile-memory crash-recovery restarts remain open.
+
 <a id="openai-cuts26"></a>
 ## openai-cuts26
 
