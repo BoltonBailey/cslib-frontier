@@ -1642,6 +1642,7 @@ public import CslibFrontier.Logics.Propositional.Resolution
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanTail
 public import CslibFrontier.Foundations.Analysis.ODE.StateSpace
 public import CslibFrontier.Crypto.Computational.MLDSA.MaskSeedQuery
+public import CslibFrontier.Computability.Languages.Code.ShuffleCodeFiniteness
 public import CslibFrontier.Computability.Languages.GraphGrammars.Closure
 public import CslibFrontier.Foundations.Data.Nat.Div
 public import CslibFrontier.Computability.QueryComplexity.ZeroErrorSeparation

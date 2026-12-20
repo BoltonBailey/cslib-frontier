@@ -34,6 +34,6 @@ register_result "finite-regular-outfix-codes-and-hypercodes" where
     number of states of an accepting DFA; and every set with IsHypercode is finite (part (e)), \
     proved from the finite minimal basis theorem Cslib.Language.finite_sublist_minimal \
     (Higman's lemma). The finite alphabet is the chapter's standing assumption. Parts (b)–(d), \
-    on shuffle codes of index n and on context-free languages, are not formalized; the \
-    shuffle-code classes are defined in the entry `shuffle-codes-of-index-n`. The language may \
-    contain the empty word, which the theorem excludes by assuming K ⊆ X⁺."
+    on shuffle codes of index n and on context-free languages, are formalized in the entry \
+    `finite-shuffle-codes-of-index-n`. The language may contain the empty word, which the \
+    theorem excludes by assuming K ⊆ X⁺."
