@@ -5434,6 +5434,7 @@ public import CslibFrontier.Foundations.Data.Fintype.OrderStatistic
 public import CslibFrontier.Computability.Communication.Grothendieck.RankOneGate
 public import CslibFrontier.Probability.PairwiseIndependentHash.Shift
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd.Protocol
+public import CslibFrontier.Foundations.Analysis.Lattice.CoveringRadius
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.LogCFL.Contraction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Families
 public import CslibFrontier.Foundations.Analysis.CoppersmithRivlin
@@ -13456,6 +13457,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
 public import CslibFrontier.Crypto.Protocols.SSH.StrictKEX
 public import CslibFrontier.Computability.Complexity.Classes.Time.Subexp
 public import CslibFrontier.Computability.Circuit.DagProtocol
+public import CslibFrontier.Foundations.Probability.Gaussian.CoveringTransference
 public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSession
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile
