@@ -25,7 +25,7 @@ import Mathlib.Tactic.Ring
 
 For a `d`-regular finite simple graph of girth `g`, expanding a breadth-first tree of depth
 `⌊(g - 1) / 2⌋` around a vertex (for odd `g = 2r + 1`) or an edge (for even `g = 2r`) gives the
-classical Moore lower bound `SimpleGraph.mooreBound d g` on the number of vertices:
+classical Moore lower bound `Cslib.ForMathlib.SimpleGraph.mooreBound d g` on the number of vertices:
 * `mooreBound d (2 * r + 1) = 1 + d * ∑ i ∈ range r, (d - 1) ^ i`,
 * `mooreBound d (2 * r) = 2 * ∑ i ∈ range r, (d - 1) ^ i`.
 
@@ -40,18 +40,20 @@ cycle of length less than `g` exists.
 
 ## Main definitions
 
-* `SimpleGraph.mooreBound`: the odd- and even-girth Moore function `n₀(d, g)` for `d : ℝ` and
-  `g : ℕ` [AlonHooryLinial2002, p. 1].
+* `Cslib.ForMathlib.SimpleGraph.mooreBound`: the odd- and even-girth Moore function `n₀(d, g)` for
+  `d : ℝ` and `g : ℕ` [AlonHooryLinial2002, p. 1].
 
 ## Main results
 
-* `SimpleGraph.mooreBound_two_mul_add_one`, `SimpleGraph.mooreBound_two_mul`: odd- and even-girth
-  formulas for `SimpleGraph.mooreBound`.
-* `SimpleGraph.mooreBound_le_card_of_le_egirth`: **Alon–Hoory–Linial irregular Moore bound**
-  [AlonHooryLinial2002, Theorem 1] — if `2 ≤ d`, `d ≤ (∑ v, G.degree v) / |V|`, and
+* `Cslib.ForMathlib.SimpleGraph.mooreBound_two_mul_add_one`,
+  `Cslib.ForMathlib.SimpleGraph.mooreBound_two_mul`: odd- and even-girth formulas for
+  `Cslib.ForMathlib.SimpleGraph.mooreBound`.
+* `Cslib.ForMathlib.SimpleGraph.mooreBound_le_card_of_le_egirth`: **Alon–Hoory–Linial irregular
+  Moore bound** [AlonHooryLinial2002, Theorem 1] — if `2 ≤ d`, `d ≤ (∑ v, G.degree v) / |V|`, and
   `(g : ℕ∞) ≤ G.egirth`, then `mooreBound d g ≤ |V|`.
-* `SimpleGraph.mooreBound_girth_le_card`: direct `G.girth` form `mooreBound d G.girth ≤ |V|` for any
-  finite simple graph of average degree at least `d ≥ 2` (which necessarily contains a cycle).
+* `Cslib.ForMathlib.SimpleGraph.mooreBound_girth_le_card`: direct `G.girth` form
+  `mooreBound d G.girth ≤ |V|` for any finite simple graph of average degree at least `d ≥ 2`
+  (which necessarily contains a cycle).
 
 ## References
 
@@ -60,7 +62,9 @@ cycle of length less than `g` exists.
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
 
 open Finset
 
@@ -652,4 +656,4 @@ theorem mooreBound_girth_le_card {V : Type*} [Fintype V] (G : SimpleGraph V)
     mooreBound d G.girth ≤ Fintype.card V :=
   mooreBound_le_card_of_le_egirth G hd havg G.natCast_girth_le_egirth
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

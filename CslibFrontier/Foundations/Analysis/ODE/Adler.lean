@@ -22,32 +22,34 @@ is **Adler's equation**
 Here `Δω` is the frequency offset and `K` is the loop gain. [Adler1946], Eq. (9b), p. 354,
 gives `dα/dt = -B sin α + Δω₀` for a weakly injected oscillator when the circuit time constants
 are short relative to the beat period. The Lean results concern the resulting scalar field
-`Adler.field K Δω` and its global integral curves
-`IsIntegralCurve φ (fun _ => Adler.field K Δω)`.
+`Cslib.ForMathlib.Adler.field K Δω` and its global integral curves
+`IsIntegralCurve φ (fun _ => Cslib.ForMathlib.Adler.field K Δω)`.
 
 ## Results
 
 General (any `K`, `Δω`):
-* `Adler.lipschitzWith_field`: the field is globally Lipschitz, so the scalar results of
-  `Scalar.lean` apply (for instance `Cslib.ForMathlib.IsIntegralCurve.monotone_or_antitone`: each
-  solution is monotone).
-* `Adler.exists_solution`, `Adler.eq_of_apply_eq`: solutions exist for all time from every
-  initial phase and are unique.
+* `Cslib.ForMathlib.Adler.lipschitzWith_field`: the field is globally Lipschitz, so the scalar
+  results of `Scalar.lean` apply (for instance
+  `Cslib.ForMathlib.IsIntegralCurve.monotone_or_antitone`: each solution is monotone).
+* `Cslib.ForMathlib.Adler.exists_solution`, `Cslib.ForMathlib.Adler.eq_of_apply_eq`: solutions
+  exist for all time from every initial phase and are unique.
 
 Write `a = arcsin (Δω / K)`.
-* `Adler.field_eq_zero_iff` (`|Δω| ≤ K`): the equilibria are `a + 2πk` and `π - a + 2πk`.
-* `Adler.tendsto_equilibrium` (`|Δω| ≤ K`): every solution converges to an equilibrium, and
-  `Adler.tendsto_deriv_zero`: `φ̇ → 0`.
-* `Adler.tendsto_of_mem_Ioo` (`|Δω| ≤ K`): the basin of `a + 2πk` contains
+* `Cslib.ForMathlib.Adler.field_eq_zero_iff` (`|Δω| ≤ K`): the equilibria are `a + 2πk` and
+  `π - a + 2πk`.
+* `Cslib.ForMathlib.Adler.tendsto_equilibrium` (`|Δω| ≤ K`): every solution converges to an
+  equilibrium, and `Cslib.ForMathlib.Adler.tendsto_deriv_zero`: `φ̇ → 0`.
+* `Cslib.ForMathlib.Adler.tendsto_of_mem_Ioo` (`|Δω| ≤ K`): the basin of `a + 2πk` contains
   `(-π - a + 2πk, π - a + 2πk)`.
-* `Adler.not_isLyapunovStableAt` (`|Δω| ≤ K`): each `π - a + 2πk` is not Lyapunov stable.
+* `Cslib.ForMathlib.Adler.not_isLyapunovStableAt` (`|Δω| ≤ K`): each `π - a + 2πk` is not
+  Lyapunov stable.
 
 Locking, `|Δω| < K` (the locking condition of [Adler1946], Eq. (13a), p. 355, equivalently
 `|K_A| < 1`, Eq. (15c), p. 355, with his `K_A = Δω₀ / B`):
-* `Adler.isExponentiallyStableAt`: each `a + 2πk` is locally exponentially stable at the rate
-  `√(K² - Δω²)` (`Adler.isLyapunovStableAt`: hence Lyapunov stable).
-* `Adler.ratio_eq` (stated for `|Δω| ≤ K`; the boundary case, where the ratio is constant, is
-  an extension): along a solution that does not start at an unstable equilibrium,
+* `Cslib.ForMathlib.Adler.isExponentiallyStableAt`: each `a + 2πk` is locally exponentially stable
+  at the rate `√(K² - Δω²)` (`Cslib.ForMathlib.Adler.isLyapunovStableAt`: hence Lyapunov stable).
+* `Cslib.ForMathlib.Adler.ratio_eq` (stated for `|Δω| ≤ K`; the boundary case, where the ratio is
+  constant, is an extension): along a solution that does not start at an unstable equilibrium,
   `sin ((φ - a) / 2) / sin ((φ - (π - a)) / 2)` decays exactly like `exp (-√(K² - Δω²) t)`.
   For `0 < Δω < K` this reformulates Adler's closed form (Eq. (20a), p. 356, a half-angle
   tangent through `tanh`, or `coth` by its footnote 13) without poles, for both transient
@@ -56,31 +58,34 @@ Locking, `|Δω| < K` (the locking condition of [Adler1946], Eq. (13a), p. 355, 
   `K_A` and excludes `Δω = 0`; there the ratio is `-tan (φ / 2)` and the identity is the exact
   solution `tan (φ t / 2) = tan (φ 0 / 2) exp (-K t)` of Eq. (14a), p. 355, whose
   linearization has the solution (14c).
-* `Adler.exists_tendsto_exp`: every solution not starting at an unstable equilibrium converges
-  to a stable one, with `|φ t - (a + 2πk)| ≤ C exp (-√(K² - Δω²) t)` for `t ≥ 0`.
-* `Adler.locks_iff`: a solution locks (`Adler.Locks`) iff it does not start at an unstable
-  equilibrium.
+* `Cslib.ForMathlib.Adler.exists_tendsto_exp`: every solution not starting at an unstable
+  equilibrium converges to a stable one, with `|φ t - (a + 2πk)| ≤ C exp (-√(K² - Δω²) t)` for
+  `t ≥ 0`.
+* `Cslib.ForMathlib.Adler.locks_iff`: a solution locks (`Cslib.ForMathlib.Adler.Locks`) iff it
+  does not start at an unstable equilibrium.
 
 Adler describes the approach to steady state in §IV, p. 355, and gives the transient
-in Eq. (20a), p. 356. `Adler.isExponentiallyStableAt` and `Adler.exists_tendsto_exp`
-derive quantitative Lyapunov and trajectory bounds from the exact transient.
+in Eq. (20a), p. 356. `Cslib.ForMathlib.Adler.isExponentiallyStableAt` and
+`Cslib.ForMathlib.Adler.exists_tendsto_exp` derive quantitative Lyapunov and trajectory bounds
+from the exact transient.
 
 The boundary `|Δω| = K`:
-* `Adler.not_isLyapunovStableAt_of_abs_eq`: no equilibrium is Lyapunov stable, so
-  `Adler.not_locks_of_abs_eq`: no solution locks, although every solution converges to an
-  equilibrium (`Adler.tendsto_equilibrium`). The equilibria `π/2 + 2πk` (for `Δω = K`) attract
-  from below. An upward perturbation by `ε ∈ (0, 2π)` leads to the next lifted equilibrium,
-  a phase advance of `2π - ε` from the perturbed start.
+* `Cslib.ForMathlib.Adler.not_isLyapunovStableAt_of_abs_eq`: no equilibrium is Lyapunov stable, so
+  `Cslib.ForMathlib.Adler.not_locks_of_abs_eq`: no solution locks, although every solution
+  converges to an equilibrium (`Cslib.ForMathlib.Adler.tendsto_equilibrium`). The equilibria
+  `π/2 + 2πk` (for `Δω = K`) attract from below. An upward perturbation by `ε ∈ (0, 2π)` leads to
+  the next lifted equilibrium, a phase advance of `2π - ε` from the perturbed start.
 
 Cycle slipping, `|Δω| > K`:
-* `Adler.abs_deriv_ge`: `|φ̇| ≥ |Δω| - K > 0`;
-* `Adler.add_mul_le` and `Adler.tendsto_atTop` (`Δω > K`), `Adler.tendsto_atBot` (`Δω < -K`):
-  the phase grows at least linearly and tends to `±∞`; `Adler.not_locks_of_lt_abs`.
+* `Cslib.ForMathlib.Adler.abs_deriv_ge`: `|φ̇| ≥ |Δω| - K > 0`;
+* `Cslib.ForMathlib.Adler.add_mul_le` and `Cslib.ForMathlib.Adler.tendsto_atTop` (`Δω > K`),
+  `Cslib.ForMathlib.Adler.tendsto_atBot` (`Δω < -K`): the phase grows at least linearly and tends
+  to `±∞`; `Cslib.ForMathlib.Adler.not_locks_of_lt_abs`.
 
 ## Lock
 
-`Adler.Locks K Δω φ` says that the solution `φ` converges to a Lyapunov-stable equilibrium.
-Convergence alone (`φ → e`, equivalently `φ̇ → 0` here) is weaker: at `|Δω| = K` every
+`Cslib.ForMathlib.Adler.Locks K Δω φ` says that the solution `φ` converges to a Lyapunov-stable
+equilibrium. Convergence alone (`φ → e`, equivalently `φ̇ → 0` here) is weaker: at `|Δω| = K` every
 solution converges, but to an equilibrium that a small disturbance leaves by a cycle slip.
 
 Adler's mean beat frequency `√(Δω² - K²)` for `|Δω| > K` (Eq. (18a), p. 356) is not proved here.
@@ -94,7 +99,7 @@ public section
 
 open Set Filter Topology Real Cslib.ForMathlib.IsIntegralCurve
 
-namespace Adler
+namespace Cslib.ForMathlib.Adler
 
 /-- The right-hand side of Adler's equation `φ̇ = Δω - K sin φ`. -/
 @[expose] noncomputable def field (K Δω φ : ℝ) : ℝ := Δω - K * sin φ
@@ -641,7 +646,7 @@ theorem tendsto_atBot (hK : 0 ≤ K) (hΔ : Δω < -K)
   exact h2
 
 /-- For `|Δω| > K` no solution locks. The stronger fact, that the phase tends to `±∞`, is
-`Adler.tendsto_atTop` and `Adler.tendsto_atBot`. -/
+`Cslib.ForMathlib.Adler.tendsto_atTop` and `Cslib.ForMathlib.Adler.tendsto_atBot`. -/
 theorem not_locks_of_lt_abs (hK : 0 ≤ K) (h : K < |Δω|)
     (hφ : IsIntegralCurve φ (fun _ => field K Δω)) : ¬ Locks K Δω φ := by
   rintro ⟨e, -, hl⟩
@@ -649,4 +654,4 @@ theorem not_locks_of_lt_abs (hK : 0 ≤ K) (h : K < |Δω|)
   · exact not_tendsto_nhds_of_tendsto_atTop (tendsto_atTop hK hΔ hφ) e hl
   · exact not_tendsto_nhds_of_tendsto_atBot (tendsto_atBot hK (by linarith) hφ) e hl
 
-end Adler
+end Cslib.ForMathlib.Adler

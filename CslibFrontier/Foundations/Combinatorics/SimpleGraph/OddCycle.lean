@@ -41,18 +41,24 @@ bound `Θ(Cₙ) ≤ ϑ(Cₙ)`, for instance `Θ(C₇) ≤ ϑ(C₇) ≈ 3.32`. Th
 
 ## Main definitions
 
-* `SimpleGraph.oddCycleComplUmbrella`: the umbrella representation of `Cₙᶜ` in `ℝ³`.
-* `SimpleGraph.oddCycleWeight`, `SimpleGraph.oddCycleFourier`: the Fourier representation of `Cₙ`.
+* `Cslib.ForMathlib.SimpleGraph.oddCycleComplUmbrella`: the umbrella representation of `Cₙᶜ` in
+  `ℝ³`.
+* `Cslib.ForMathlib.SimpleGraph.oddCycleWeight`, `Cslib.ForMathlib.SimpleGraph.oddCycleFourier`:
+  the Fourier representation of `Cₙ`.
 
 ## Main results
 
-* `SimpleGraph.isOrthonormalRepresentation_oddCycleComplUmbrella`: `oddCycleComplUmbrella n`
-  represents `Cₙᶜ`.
-* `SimpleGraph.isOrthonormalRepresentation_oddCycleFourier`: `oddCycleFourier n` represents `Cₙ`.
-* `SimpleGraph.lovaszTheta_cycleGraph_of_odd`: `ϑ(Cₙ) = n cos (π/n) / (1 + cos (π/n))`.
-* `SimpleGraph.lovaszTheta_compl_cycleGraph_of_odd`: `ϑ(Cₙᶜ) = (1 + cos (π/n)) / cos (π/n)`.
-* `SimpleGraph.lovaszTheta_cycleGraph_mul_compl_of_odd`: `ϑ(Cₙ) ϑ(Cₙᶜ) = n`.
-* `SimpleGraph.shannonCapacity_cycleGraph_le_of_odd`: `Θ(Cₙ) ≤ n cos (π/n) / (1 + cos (π/n))`.
+* `Cslib.ForMathlib.SimpleGraph.isOrthonormalRepresentation_oddCycleComplUmbrella`:
+  `oddCycleComplUmbrella n` represents `Cₙᶜ`.
+* `Cslib.ForMathlib.SimpleGraph.isOrthonormalRepresentation_oddCycleFourier`: `oddCycleFourier n`
+  represents `Cₙ`.
+* `Cslib.ForMathlib.SimpleGraph.lovaszTheta_cycleGraph_of_odd`:
+  `ϑ(Cₙ) = n cos (π/n) / (1 + cos (π/n))`.
+* `Cslib.ForMathlib.SimpleGraph.lovaszTheta_compl_cycleGraph_of_odd`:
+  `ϑ(Cₙᶜ) = (1 + cos (π/n)) / cos (π/n)`.
+* `Cslib.ForMathlib.SimpleGraph.lovaszTheta_cycleGraph_mul_compl_of_odd`: `ϑ(Cₙ) ϑ(Cₙᶜ) = n`.
+* `Cslib.ForMathlib.SimpleGraph.shannonCapacity_cycleGraph_le_of_odd`:
+  `Θ(Cₙ) ≤ n cos (π/n) / (1 + cos (π/n))`.
 
 ## References
 
@@ -62,10 +68,10 @@ bound `Θ(Cₙ) ≤ ϑ(Cₙ)`, for instance `Θ(C₇) ≤ ϑ(C₇) ≈ 3.32`. Th
 
 public section
 
-open Finset Real Cslib.ForMathlib.SimpleGraph
+open Finset Real SimpleGraph
 open scoped RealInnerProductSpace
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 private theorem not_dvd_of_abs_lt {n : ℕ} {x : ℤ} (h0 : x ≠ 0) (h1 : -(n : ℤ) < x)
     (h2 : x < n) : ¬(n : ℤ) ∣ x :=
@@ -197,7 +203,7 @@ private theorem sum_range_cos_two_pi_mul_div {n : ℕ} (hn : 0 < n) (j : ℤ) :
       zero_mul, zero_div]
 
 /-- The squared Fourier weights `β k = (1 + cos (2πk/n) / cos (π/n)) / n` of the representation
-`SimpleGraph.oddCycleFourier`; they are nonnegative for odd `n ≥ 3`. -/
+`Cslib.ForMathlib.SimpleGraph.oddCycleFourier`; they are nonnegative for odd `n ≥ 3`. -/
 noncomputable def oddCycleWeight (n k : ℕ) : ℝ :=
   (1 + cos (2 * π * k / n) / cos (π / n)) / n
 
@@ -373,4 +379,4 @@ theorem shannonCapacity_cycleGraph_le_of_odd {n : ℕ} (hodd : Odd n) (hn : 3 �
     (cycleGraph n).shannonCapacity ≤ n * cos (π / n) / (1 + cos (π / n)) :=
   lovaszTheta_cycleGraph_of_odd hodd hn ▸ shannonCapacity_le_lovaszTheta
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

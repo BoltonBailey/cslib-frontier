@@ -91,6 +91,7 @@ public section
 namespace Cslib.GameTheory.DattaThree
 
 open MvPolynomial Finset Function
+open Cslib.ForMathlib.Finsupp (card_Iic_eq_prod)
 
 /-- The three players. -/
 inductive Who
@@ -226,7 +227,7 @@ theorem card_sparseTable_add_le (F : Fin m → MvPolynomial (Fin n) ℝ) :
     _ = 1 + ∑ j, ∏ i, (1 + degreeOf i (F j)) := by
         rw [add_assoc, ← sum_add_distrib]
         exact congrArg (1 + ·) (sum_congr rfl fun j _ => by
-          rw [card_erase_add_one (mem_Iic.2 zero_le), Finsupp.card_Iic_eq_prod]
+          rw [card_erase_add_one (mem_Iic.2 zero_le), card_Iic_eq_prod]
           simp)
 
 /-- **The sparse table against the full box.** If every `F j` has degree at most `d` in every
@@ -236,7 +237,7 @@ theorem card_sparseTable_le_pow {F : Fin m → MvPolynomial (Fin n) ℝ} {d : �
   have hsub : sparseTable F ⊆ Iic (Finsupp.equivFunOnFinite.symm fun _ => d) := fun e he => by
     obtain ⟨j, s, hs, hes⟩ := mem_sparseTable.1 he
     exact mem_Iic.2 fun i => (hes i).trans (by simpa using (degreeOf_le_iff.1 (hF j i)) s hs)
-  exact (card_le_card hsub).trans_eq (by rw [Finsupp.card_Iic_eq_prod]; simp [add_comm])
+  exact (card_le_card hsub).trans_eq (by rw [card_Iic_eq_prod]; simp [add_comm])
 
 /-! ### The monomial chain -/
 

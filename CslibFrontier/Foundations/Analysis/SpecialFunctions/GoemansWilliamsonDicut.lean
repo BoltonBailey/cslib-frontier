@@ -23,26 +23,27 @@ The Goemans–Williamson approximation constant for MAX-DICUT is
 `S = {(a, b, c) ∈ [0, π]³ | a ≤ b + c ∧ b ≤ a + c ∧ c ≤ a + b ∧ a + b + c ≤ 2π}`,
 `1 - (a + b + c) / (2π) ≥ (β / 4) · (1 + cos a + cos b + cos c)`.
 
-Here `β` is `Real.goemansWilliamsonDicutConstant`. The bounds `0.79607 < β < 0.79608` use the
-degree-ten Taylor bounds `Real.cos_bound_ten` and `Real.sin_bound_ten` at `θ₀ = π / 2 - 0.6439956`
-(and at `0.8`, `1.0` for the boundary case of Lemma 7.3.2), together with Mathlib's twenty-digit
-bounds on `π`. For the interior case of Lemma 7.3.2, `cos x ≥ 0` follows directly from the
-midpoint identity `g(x + δ) + g(x - δ) - 2 g(x) = (β / 2) (1 - cos δ) cos x ≥ 0`, without a
-Hessian calculation.
+Here `β` is `Cslib.ForMathlib.Real.goemansWilliamsonDicutConstant`. The bounds
+`0.79607 < β < 0.79608` use the degree-ten Taylor bounds `Real.cos_bound_ten` and
+`Real.sin_bound_ten` at `θ₀ = π / 2 - 0.6439956` (and at `0.8`, `1.0` for the boundary case of
+Lemma 7.3.2), together with Mathlib's twenty-digit bounds on `π`. For the interior case of
+Lemma 7.3.2, `cos x ≥ 0` follows directly from the midpoint identity
+`g(x + δ) + g(x - δ) - 2 g(x) = (β / 2) (1 - cos δ) cos x ≥ 0`, without a Hessian calculation.
 
 ## Main definitions
 
-* `Real.goemansWilliamsonDicutConstant`: the constant `β`.
-* `Real.DicutAngleSet`: the spherical-triangle angle polytope `S ⊆ ℝ × ℝ × ℝ`.
+* `Cslib.ForMathlib.Real.goemansWilliamsonDicutConstant`: the constant `β`.
+* `Cslib.ForMathlib.Real.DicutAngleSet`: the spherical-triangle angle polytope `S ⊆ ℝ × ℝ × ℝ`.
 
 ## Main results
 
-* `Real.goemansWilliamsonDicutConstant_nonneg`: `0 ≤ β`.
-* `Real.goemansWilliamsonDicutConstant_mul_one_add_three_cos_le`:
+* `Cslib.ForMathlib.Real.goemansWilliamsonDicutConstant_nonneg`: `0 ≤ β`.
+* `Cslib.ForMathlib.Real.goemansWilliamsonDicutConstant_mul_one_add_three_cos_le`:
   `β · (1 + 3 cos θ) ≤ (2 / π) · (2π - 3θ)` for `0 ≤ θ < arccos (-1 / 3)`.
-* `Real.lt_goemansWilliamsonDicutConstant`: `0.79607 < β` [GoemansWilliamson1995, Section 7.3].
-* `Real.goemansWilliamsonDicutConstant_lt`: `β < 0.79608`.
-* `Real.goemansWilliamsonDicutConstant_mul_add_cos_le`:
+* `Cslib.ForMathlib.Real.lt_goemansWilliamsonDicutConstant`: `0.79607 < β`
+  [GoemansWilliamson1995, Section 7.3].
+* `Cslib.ForMathlib.Real.goemansWilliamsonDicutConstant_lt`: `β < 0.79608`.
+* `Cslib.ForMathlib.Real.goemansWilliamsonDicutConstant_mul_add_cos_le`:
   `(β / 4) · (1 + cos a + cos b + cos c) ≤ 1 - (a + b + c) / (2π)` on `DicutAngleSet`
   [GoemansWilliamson1995, Lemma 7.3.2].
 
@@ -53,9 +54,9 @@ Hessian calculation.
 
 public section
 
-open Set
+open Set Real
 
-namespace Real
+namespace Cslib.ForMathlib.Real
 
 private theorem pi_div_two_lt_arccos_neg_third : π / 2 < arccos (-1 / 3) :=
   pi_div_two_lt_arccos.2 (by norm_num)
@@ -198,7 +199,7 @@ def DicutAngleSet : Set (ℝ × ℝ × ℝ) :=
       0 ≤ a ∧ a ≤ π ∧ 0 ≤ b ∧ b ≤ π ∧ 0 ≤ c ∧ c ≤ π ∧
         a ≤ b + c ∧ b ≤ a + c ∧ c ≤ a + b ∧ a + b + c ≤ 2 * π}
 
-/-- Membership characterization for `Real.DicutAngleSet`. -/
+/-- Membership characterization for `Cslib.ForMathlib.Real.DicutAngleSet`. -/
 theorem mem_dicutAngleSet_iff {a b c : ℝ} :
     (a, b, c) ∈ DicutAngleSet ↔
       0 ≤ a ∧ a ≤ π ∧ 0 ≤ b ∧ b ≤ π ∧ 0 ≤ c ∧ c ≤ π ∧
@@ -457,4 +458,4 @@ theorem goemansWilliamsonDicutConstant_mul_add_cos_le {a b c : ℝ}
     ring
   linarith only [hdef, hrew]
 
-end Real
+end Cslib.ForMathlib.Real

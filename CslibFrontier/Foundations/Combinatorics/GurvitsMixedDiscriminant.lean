@@ -50,12 +50,12 @@ discriminants, hyperbolic determinantal polynomials, sharp permanent bounds, and
 Alexandrov–Fenchel inequalities:
 
 1. **Mixed discriminants, Panov–Bapat positivity, and Borcea–Brändén determinantal `H`-stability:**
-   Defines `Matrix.detLinearForm` and `Matrix.mixedDiscriminant` over any commutative ring, proves
-   the column-permutation expansion, `S_n`-symmetry, congruence covariance, diagonal permanent
-   specialization, homogeneity, and the rank degree bound `degreeOf i ≤ (Q i).rank` over any
-   integral domain, and for positive semidefinite real tuples establishes `IsNonnegPoly`,
-   Borcea–Brändén `H`-stability when `(∑ j, Q j).PosDef`, and the Panov–Bapat linear-independence
-   positivity characterization.
+   Defines `Cslib.ForMathlib.Matrix.detLinearForm` and `Cslib.ForMathlib.Matrix.mixedDiscriminant`
+   over any commutative ring, proves the column-permutation expansion, `S_n`-symmetry, congruence
+   covariance, diagonal permanent specialization, homogeneity, and the rank degree bound
+   `degreeOf i ≤ (Q i).rank` over any integral domain, and for positive semidefinite real tuples
+   establishes `IsNonnegPoly`, Borcea–Brändén `H`-stability when `(∑ j, Q j).PosDef`, and the
+   Panov–Bapat linear-independence positivity characterization.
 2. **POVM capacity inequality, Bapat's conjecture ([Gurvits2006]), and Friedland's `e^{-n}`
    bound ([Friedland1979]):**
    Proves the Parseval and weighted AM-GM determinant inequality
@@ -81,48 +81,58 @@ Alexandrov–Fenchel inequalities:
 
 ## Main definitions
 
-* `Matrix.detLinearForm`: the determinantal polynomial `det(∑ j, X j • Q j)` in `m` variables.
-* `Matrix.mixedDiscriminant`: the mixed discriminant `[X₀ ⋯ X_{n-1}] det(∑ j, X j • Q j)`.
-* `Matrix.IsDoublyStochasticPSD`: doubly stochastic positive semidefinite matrix tuples
-  (`PosSemidef`, unit trace, and `∑ j, Q j = 1`).
+* `Cslib.ForMathlib.Matrix.detLinearForm`: the determinantal polynomial `det(∑ j, X j • Q j)` in
+  `m` variables.
+* `Cslib.ForMathlib.Matrix.mixedDiscriminant`: the mixed discriminant
+  `[X₀ ⋯ X_{n-1}] det(∑ j, X j • Q j)`.
+* `Cslib.ForMathlib.Matrix.IsDoublyStochasticPSD`: doubly stochastic positive semidefinite matrix
+  tuples (`PosSemidef`, unit trace, and `∑ j, Q j = 1`).
 
 ## Main results
 
-* `Matrix.mixedDiscriminant_eq_sum_perm`, `Matrix.mixedDiscriminant_perm`,
-  `Matrix.mixedDiscriminant_const`, `Matrix.mixedDiscriminant_transpose_mul_mul`,
-  `Matrix.mixedDiscriminant_diagonal`: algebraic identities and permanent specialization of the
-  mixed discriminant over commutative rings.
-* `Matrix.detLinearForm_isHomogeneous`, `Matrix.detLinearForm_degreeOf_le_rank`,
-  `Matrix.detLinearForm_isNonnegPoly`, `Matrix.detLinearForm_isHStable`: homogeneity,
-  rank degree bound over integral domains, Cauchy–Binet coefficient nonnegativity, and
-  Borcea–Brändén `H`-stability.
-* `Matrix.mixedDiscriminant_nonneg`, `Matrix.mixedDiscriminant_pos_iff_exists_linearIndependent`:
-  nonnegativity and the Panov–Bapat linear-independence positivity criterion.
-* `Matrix.prod_rpow_trace_le_det_sum_smul`, `Matrix.one_le_capacity_detLinearForm`:
-  Parseval–AM-GM determinant inequality for positive semidefinite resolutions of the identity and
-  unit capacity lower bound.
-* `Matrix.gurvits_rank_mixedDiscriminant_lower_bound`,
-  `Matrix.factorial_div_pow_le_mixedDiscriminant`, `Matrix.mixedDiscriminant_uniformPSD`:
-  Gurvits's rank-refined bound and Bapat's conjecture `n! / n^n ≤ mixedDiscriminant Q`, with exact
-  tightness at `n⁻¹ • 1`.
-* `Matrix.exp_neg_lt_mixedDiscriminant`, `Matrix.exp_neg_lt_permanent`: Friedland's strict
-  `exp (-n)` lower bounds (`1 ≤ n`).
-* `Matrix.operator_schrijver_mixedDiscriminant_lower_bound`,
-  `Matrix.sharp_operator_schrijver_mixedDiscriminant_lower_bound`: operator Schrijver theorem and
-  sharp `K_{k, k}`-exact tail bound.
-* `Matrix.schrijver_permanent_lower_bound_real_of_card_support_le`,
-  `Matrix.sharp_schrijver_permanent_lower_bound_real`: real-weighted sparse Schrijver bounds.
-* `Matrix.voorhoeve_gurvits_permanent_lower_bound_nat`: division-free Voorhoeve–Gurvits cubic
-  permanent lower bound `9 * 4 ^ (n - 2) ≤ 2 * 3 ^ (n - 2) * A.permanent`.
-* `Matrix.schrijver_bregman_permanent_pincer`, `Matrix.cubic_bipartite_permanent_pincer`,
-  `Matrix.schrijver_bregman_base_sandwich`, `Matrix.tendsto_bregman_div_schrijver_base_one`:
-  two-sided Schrijver–Brégman permanent pincers, explicit `k / e` base sandwich, and asymptotic
-  base convergence.
-* `Matrix.mixedDiscriminant_alexandrov_fenchel`, `Matrix.permanent_alexandrov_fenchel`,
-  `Matrix.mixedDiscriminant_pair_logConcave`: Alexandrov's mixed discriminant inequality,
-  Egorychev's signed permanent inequality, and log-concavity of the two-matrix mixed discriminant
-  sequence `(D_s)` (equivalently, ultra-log-concavity of `[t^s] det(B + t A) = (C(n, s) / n!) *
-  D_s`).
+* `Cslib.ForMathlib.Matrix.mixedDiscriminant_eq_sum_perm`,
+  `Cslib.ForMathlib.Matrix.mixedDiscriminant_perm`,
+  `Cslib.ForMathlib.Matrix.mixedDiscriminant_const`,
+  `Cslib.ForMathlib.Matrix.mixedDiscriminant_transpose_mul_mul`,
+  `Cslib.ForMathlib.Matrix.mixedDiscriminant_diagonal`: algebraic identities and permanent
+  specialization of the mixed discriminant over commutative rings.
+* `Cslib.ForMathlib.Matrix.detLinearForm_isHomogeneous`,
+  `Cslib.ForMathlib.Matrix.detLinearForm_degreeOf_le_rank`,
+  `Cslib.ForMathlib.Matrix.detLinearForm_isNonnegPoly`,
+  `Cslib.ForMathlib.Matrix.detLinearForm_isHStable`: homogeneity, rank degree bound over integral
+  domains, Cauchy–Binet coefficient nonnegativity, and Borcea–Brändén `H`-stability.
+* `Cslib.ForMathlib.Matrix.mixedDiscriminant_nonneg`,
+  `Cslib.ForMathlib.Matrix.mixedDiscriminant_pos_iff_exists_linearIndependent`: nonnegativity and
+  the Panov–Bapat linear-independence positivity criterion.
+* `Cslib.ForMathlib.Matrix.prod_rpow_trace_le_det_sum_smul`,
+  `Cslib.ForMathlib.Matrix.one_le_capacity_detLinearForm`: Parseval–AM-GM determinant inequality
+  for positive semidefinite resolutions of the identity and unit capacity lower bound.
+* `Cslib.ForMathlib.Matrix.gurvits_rank_mixedDiscriminant_lower_bound`,
+  `Cslib.ForMathlib.Matrix.factorial_div_pow_le_mixedDiscriminant`,
+  `Cslib.ForMathlib.Matrix.mixedDiscriminant_uniformPSD`: Gurvits's rank-refined bound and Bapat's
+  conjecture `n! / n^n ≤ mixedDiscriminant Q`, with exact tightness at `n⁻¹ • 1`.
+* `Cslib.ForMathlib.Matrix.exp_neg_lt_mixedDiscriminant`,
+  `Cslib.ForMathlib.Matrix.exp_neg_lt_permanent`: Friedland's strict `exp (-n)` lower bounds
+  (`1 ≤ n`).
+* `Cslib.ForMathlib.Matrix.operator_schrijver_mixedDiscriminant_lower_bound`,
+  `Cslib.ForMathlib.Matrix.sharp_operator_schrijver_mixedDiscriminant_lower_bound`: operator
+  Schrijver theorem and sharp `K_{k, k}`-exact tail bound.
+* `Cslib.ForMathlib.Matrix.schrijver_permanent_lower_bound_real_of_card_support_le`,
+  `Cslib.ForMathlib.Matrix.sharp_schrijver_permanent_lower_bound_real`: real-weighted sparse
+  Schrijver bounds.
+* `Cslib.ForMathlib.Matrix.voorhoeve_gurvits_permanent_lower_bound_nat`: division-free
+  Voorhoeve–Gurvits cubic permanent lower bound `9 * 4 ^ (n - 2) ≤ 2 * 3 ^ (n - 2) * A.permanent`.
+* `Cslib.ForMathlib.Matrix.schrijver_bregman_permanent_pincer`,
+  `Cslib.ForMathlib.Matrix.cubic_bipartite_permanent_pincer`,
+  `Cslib.ForMathlib.Matrix.schrijver_bregman_base_sandwich`,
+  `Cslib.ForMathlib.Matrix.tendsto_bregman_div_schrijver_base_one`: two-sided Schrijver–Brégman
+  permanent pincers, explicit `k / e` base sandwich, and asymptotic base convergence.
+* `Cslib.ForMathlib.Matrix.mixedDiscriminant_alexandrov_fenchel`,
+  `Cslib.ForMathlib.Matrix.permanent_alexandrov_fenchel`,
+  `Cslib.ForMathlib.Matrix.mixedDiscriminant_pair_logConcave`: Alexandrov's mixed discriminant
+  inequality, Egorychev's signed permanent inequality, and log-concavity of the two-matrix mixed
+  discriminant sequence `(D_s)` (equivalently, ultra-log-concavity of
+  `[t^s] det(B + t A) = (C(n, s) / n!) * D_s`).
 
 ## References
 
@@ -148,9 +158,9 @@ Alexandrov–Fenchel inequalities:
 
 public section
 
-namespace Matrix
+open Matrix Finset MvPolynomial Cslib.VanDerWaerden
 
-open Finset MvPolynomial Cslib.VanDerWaerden
+namespace Cslib.ForMathlib.Matrix
 
 /-! ### Part 1: Mixed Discriminant over Commutative Rings -/
 
@@ -1500,4 +1510,4 @@ theorem mixedDiscriminant_pair_logConcave {n r : ℕ} (hr1 : 1 ≤ r) (hrn : r +
   rw [hBB, hAB, hAA, mixedDiscriminant_perm, mixedDiscriminant_perm] at haf
   linarith only [haf]
 
-end Matrix
+end Cslib.ForMathlib.Matrix

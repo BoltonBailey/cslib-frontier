@@ -48,15 +48,20 @@ nodes `E₁` via `|A'| + |B'| = |B| + |R| + |E₁|`, using local-extremum parity
 
 ## Main definitions
 
-* `Polynomial.Birkhoff.PolyaCondition`: the Pólya column-prefix count condition on `E`.
-* `Polynomial.Birkhoff.IsMaximalSequence`: a maximal contiguous horizontal run of true entries.
-* `Polynomial.Birkhoff.IsSupported`: presence of strictly above-left and below-left true entries.
-* `Polynomial.Birkhoff.NoSupportedOddSequences`: every supported maximal sequence has even length.
+* `Cslib.ForMathlib.Polynomial.Birkhoff.PolyaCondition`: the Pólya column-prefix count condition
+  on `E`.
+* `Cslib.ForMathlib.Polynomial.Birkhoff.IsMaximalSequence`: a maximal contiguous horizontal run of
+  true entries.
+* `Cslib.ForMathlib.Polynomial.Birkhoff.IsSupported`: presence of strictly above-left and
+  below-left true entries.
+* `Cslib.ForMathlib.Polynomial.Birkhoff.NoSupportedOddSequences`: every supported maximal sequence
+  has even length.
 
 ## Main results
 
-* `Polynomial.Birkhoff.eq_zero_of_polya_no_supported_odd`: homogeneous uniqueness for real Birkhoff
-  interpolation under `PolyaCondition` and `NoSupportedOddSequences` (step toward #10772).
+* `Cslib.ForMathlib.Polynomial.Birkhoff.eq_zero_of_polya_no_supported_odd`: homogeneous uniqueness
+  for real Birkhoff interpolation under `PolyaCondition` and `NoSupportedOddSequences` (step toward
+  #10772).
 
 ## References
 
@@ -71,9 +76,9 @@ verified directly; not registered as a cited headline):
 
 public section
 
-namespace Polynomial.Birkhoff
-
 open Polynomial Finset Filter Topology
+
+namespace Cslib.ForMathlib.Polynomial.Birkhoff
 
 /-! ### Incidence matrix predicates -/
 
@@ -565,4 +570,4 @@ private example :
   · simp [f, x]
     norm_num
 
-end Polynomial.Birkhoff
+end Cslib.ForMathlib.Polynomial.Birkhoff

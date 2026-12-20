@@ -361,7 +361,7 @@ A. D. Alexandrov.
 "To the Theory of Mixed Volumes of Convex Bodies IV: Mixed Discriminants and Mixed Volumes" (in Russian).
 *Matematicheskii Sbornik* 3(2) [old series 45(2)], 227–251, 1938 (bibliography key `Alexandrov1938`).
 The 1938 Russian original was not inspected directly; the mixed discriminant Alexandrov–Fenchel inequality `D(Q, A, A) · D(Q, B, B) ≤ D(Q, A, B)²` and its hyperbolic/H-stable bivariate reduction are verified in [gurvits2006](#gurvits2006) (Section 4, p. 10) and [gurvits2008](#gurvits2008) (Section 6, Comment 2, p. 22).
-Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.mixedDiscriminant_alexandrov_fenchel`.
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Cslib.ForMathlib.Matrix.mixedDiscriminant_alexandrov_fenchel`.
 
 <a id="allenderbuhrmankouckyvanmelkebeekronneburger2006"></a>
 ## allenderbuhrmankouckyvanmelkebeekronneburger2006
@@ -2284,7 +2284,7 @@ Cited as background for the recursive inner-product argument in [BulletproofRang
 Julius Borcea and Petter Brändén.
 "Applications of Stable Polynomials to Mixed Determinants: Johnson's Conjectures, Unimodality, and Symmetrized Fischer Products."
 *Duke Mathematical Journal* 143(2), 205–223, 2008 (bibliography key `BorceaBranden2008`); arXiv:math/0607755, https://arxiv.org/abs/math/0607755 . Checked firsthand on 2026-12-07 UTC against `arXiv:math/0607755v5` (13 pp., SHA-256 `f88062770f32f79f4d2c41b6a7d7b9c1d2eee1d4b9f301fbc963a8fd46c6971f`): Section 2, Proposition 2.4 (p. 4, display (2.1): for positive semidefinite matrices `A₁, …, A_n` and Hermitian `B`, `det(∑ z_j A_j + B)` is real stable or identically zero).
-Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.detLinearForm_isHStable`.
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Cslib.ForMathlib.Matrix.detLinearForm_isHStable`.
 
 <a id="borceabranden2009"></a>
 ## borceabranden2009
@@ -4458,7 +4458,7 @@ Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUni
 Georgy P. Egorychev.
 "The Solution of van der Waerden's Problem for Permanents."
 *Advances in Mathematics* 42(3), 299–305, 1981 (bibliography key `Egorychev1981`). https://doi.org/10.1016/0001-8708(81)90044-X . The paywalled journal article was not inspected directly; the permanent Alexandrov–Fenchel inequality and its role in the van der Waerden conjecture are verified via [gurvits2006](#gurvits2006) (Section 1, p. 1, and Section 4, p. 10) and [gurvits2008](#gurvits2008) (Section 1, p. 3, and Section 6, Comment 2, p. 22).
-Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.permanent_alexandrov_fenchel`.
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Cslib.ForMathlib.Matrix.permanent_alexandrov_fenchel`.
 
 <a id="ehsanihajiaghayikesselheimsingla2018"></a>
 ## ehsanihajiaghayikesselheimsingla2018
@@ -5137,7 +5137,7 @@ The manual attributes only the random-vector matrix-product check to this paper.
 Shmuel Friedland.
 "A Lower Bound for the Permanent of a Doubly Stochastic Matrix."
 *Annals of Mathematics* 110(1), 167–176, 1979 (bibliography key `Friedland1979`). https://doi.org/10.2307/1971250 . The paywalled journal article was not inspected directly; Friedland's lower bound `min_{A ∈ Ω_n} per(A) ≥ e^(-n)` is stated in [gurvits2006](#gurvits2006) (Section 1, p. 1), and the strict forms `exp (-n) < mixedDiscriminant Q` and `exp (-n) < A.permanent` (`1 ≤ n`) follow directly in Lean from `n! / n^n > e^(-n)`.
-Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.exp_neg_lt_mixedDiscriminant` and `Matrix.exp_neg_lt_permanent`.
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Cslib.ForMathlib.Matrix.exp_neg_lt_mixedDiscriminant` and `Cslib.ForMathlib.Matrix.exp_neg_lt_permanent`.
 
 <a id="friedmanresnick01"></a>
 ## friedmanresnick01
@@ -10691,7 +10691,7 @@ A. A. Panov.
 "On Mixed Discriminants Connected with Positive Semidefinite Quadratic Forms."
 *Doklady Akademii Nauk SSSR* 282(2), 273–276, 1985 (English translation in *Soviet Mathematics Doklady* 31, 465–467, 1985; bibliography key `Panov1985`).
 The 1985 original was not inspected directly; the mixed discriminant positivity criterion for positive semidefinite tuples is verified in [gurvits2006](#gurvits2006) (Section 2, Fact 5, pp. 3–4, citing Panov and [bapat1989](#bapat1989)).
-Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.mixedDiscriminant_pos_iff_exists_linearIndependent`.
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Cslib.ForMathlib.Matrix.mixedDiscriminant_pos_iff_exists_linearIndependent`.
 
 <a id="papadimitriou07"></a>
 ## papadimitriou07
@@ -13474,7 +13474,7 @@ Checked firsthand on 2026-11-29 against the 2007 Cambridge University Press book
 Marc Voorhoeve.
 "A Lower Bound for the Permanents of Certain (0,1)-Matrices."
 *Indagationes Mathematicae* 41(1), 83–86, 1979 (bibliography key `Voorhoeve1979`). https://doi.org/10.1016/1385-7258(79)90012-X . The publisher journal copy was not inspected directly; Voorhoeve's cubic permanent bound `min_{A ∈ Λ(3, n)} per(A) ≥ 6 · (4/3)^(n-3)` and its recovery from Gurvits's theorem are verified in [gurvits2008](#gurvits2008) (Section 1, Remark 1.1 display (5), p. 3, and Section 2.1, Corollary 2.7(b) display (18), p. 8) and [schrijver1998](#schrijver1998) (Section 1, p. 1).
-Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.voorhoeve_gurvits_permanent_lower_bound_nat`.
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Cslib.ForMathlib.Matrix.voorhoeve_gurvits_permanent_lower_bound_nat`.
 
 <a id="vrana-zuiddam26"></a>
 ## vrana-zuiddam26

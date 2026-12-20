@@ -34,6 +34,7 @@ namespace Cslib.Algorithms.Lean.Palindrome.Tests
 open Cslib.Algorithms.Lean.Palindrome
 open Cslib.WordRAM
 open Cslib.Algorithms.WordRAM.Manacher
+open Cslib.ForMathlib.List (palindromicFactors)
 
 set_option linter.hashCommand false
 
@@ -117,14 +118,14 @@ example : ¬ (['a', 'b', 'a', 'c', 'a', 'b', 'a'].take 2).Palindrome := by
 
 /-! ## Distinct palindromic factors -/
 
-example : ([] : List Char).palindromicFactors = {[]} := by decide
+example : palindromicFactors ([] : List Char) = {[]} := by decide
 
 -- Repeated occurrences of the same word count once; this word reaches the bound.
-example : ['a', 'a', 'a'].palindromicFactors = {[], ['a'], ['a', 'a'], ['a', 'a', 'a']} := by
+example : palindromicFactors ['a', 'a', 'a'] = {[], ['a'], ['a', 'a'], ['a', 'a', 'a']} := by
   decide
 
 -- The final `a` has occurred before and introduces no new palindrome.
-example : ['a', 'b', 'c', 'a'].palindromicFactors.card = 4 := by decide
+example : (palindromicFactors ['a', 'b', 'c', 'a']).card = 4 := by decide
 
 /-! ## Palindromic tree transitions -/
 

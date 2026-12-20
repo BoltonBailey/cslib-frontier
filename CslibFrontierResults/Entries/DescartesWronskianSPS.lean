@@ -22,12 +22,12 @@ register_result "kpt-wronskian-real-root-bound" where
       locator := "arXiv:1205.1015v3, Section 2, pp. 5–6" }
   ]
   theorems := [
-    Polynomial.SPS.posRootsCard_linearComb_le_of_wronskian,
-    Polynomial.SPS.posRootsCard_linearComb_le_of_linearIndependent
+    Cslib.ForMathlib.Polynomial.SPS.posRootsCard_linearComb_le_of_wronskian,
+    Cslib.ForMathlib.Polynomial.SPS.posRootsCard_linearComb_le_of_linearIndependent
   ]
   corollaries := [
-    Polynomial.SPS.polyWronskian_ne_zero,
-    Polynomial.SPS.prefixWronskian_ne_zero
+    Cslib.ForMathlib.Polynomial.SPS.polyWronskian_ne_zero,
+    Cslib.ForMathlib.Polynomial.SPS.prefixWronskian_ne_zero
   ]
   review := .agentReviewed
   reviewNote := "Checked 2026-12-11 at commit 0d67ba64b3 by reviewer-t1-1c-shard4 (agent review, \

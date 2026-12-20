@@ -87,14 +87,14 @@ register_result "lovasz-theta-odd-cycles" where
     { paper := Lovasz1979Shannon, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    SimpleGraph.lovaszTheta_cycleGraph_of_odd,
-    SimpleGraph.lovaszTheta_compl_cycleGraph_of_odd,
-    SimpleGraph.lovaszTheta_cycleGraph_mul_compl_of_odd
+    Cslib.ForMathlib.SimpleGraph.lovaszTheta_cycleGraph_of_odd,
+    Cslib.ForMathlib.SimpleGraph.lovaszTheta_compl_cycleGraph_of_odd,
+    Cslib.ForMathlib.SimpleGraph.lovaszTheta_cycleGraph_mul_compl_of_odd
   ]
   scope := "All odd n ≥ 3 for SimpleGraph.cycleGraph n on Fin n: \
     ϑ(Cₙ) = n cos(π/n)/(1 + cos(π/n)), ϑ(Cₙᶜ) = (1 + cos(π/n))/cos(π/n), and \
     ϑ(Cₙ) ϑ(Cₙᶜ) = n. Proved elementarily without SDP duality via the 3D umbrella \
     oddCycleComplUmbrella for Cₙᶜ, the 2n-coordinate Fourier representation oddCycleFourier for \
     Cₙ (reindexing Knuth's (22.6)–(22.9) frequencies from π(n - 1)/n to 2πk/n), and \
-    |V| ≤ ϑ(G) ϑ(Gᶜ). SimpleGraph.shannonCapacity_cycleGraph_le_of_odd follows immediately as a \
-    corollary."
+    |V| ≤ ϑ(G) ϑ(Gᶜ). Cslib.ForMathlib.SimpleGraph.shannonCapacity_cycleGraph_le_of_odd follows \
+    immediately as a corollary."

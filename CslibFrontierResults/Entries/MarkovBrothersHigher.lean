@@ -21,7 +21,7 @@ register_result "markov-duffin-schaeffer-higher-derivative" where
       locator := "Section 5.3, preprint pp. 49–53" },
     { paper := DuffinSchaeffer1941, theorem := unverified, locator := unverified }
   ]
-  theorems := [Polynomial.abs_eval_iterate_derivative_le_of_forall_node]
+  theorems := [Cslib.ForMathlib.Polynomial.abs_eval_iterate_derivative_le_of_forall_node]
   review := .agentReviewed
   reviewNote := "Independent non-authoring agent reviewer-neon-6a8b-pr9346 (not human review) \
     checked Shadrin2004 preprint markov.pdf (Section 5.1 Theorem 5.3 p. 46; Section 5.3 \
@@ -46,7 +46,7 @@ register_result "markov-brothers-higher-derivative" where
     { paper := Shadrin2004, theorem := "(1.1)", locator := "Section 1.1, preprint p. 1" },
     { paper := BorweinErdelyi1995, theorem := unverified, locator := unverified }
   ]
-  theorems := [Polynomial.abs_eval_iterate_derivative_le]
+  theorems := [Cslib.ForMathlib.Polynomial.abs_eval_iterate_derivative_le]
   review := .agentReviewed
   reviewNote := "Independent non-authoring agent reviewer-neon-6a8b-pr9346 (not human review) \
     checked Shadrin2004 preprint markov.pdf Section 1.1 (1.1) (p. 1) against \

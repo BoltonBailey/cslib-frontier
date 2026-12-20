@@ -18,9 +18,9 @@ import Mathlib.Data.Fin.Tuple.Sort
 
 This module is a real-field intermediate step toward Tassa's finite-field Birkhoff hierarchical
 threshold secret-sharing scheme (TCC 2004 / *Journal of Cryptology*, 2007; #10772). It bridges the
-real Birkhoff homogeneous-uniqueness step (`Polynomial.Birkhoff.eq_zero_of_polya_no_supported_odd`)
-to the algebraic and `MonotoneSpanProgram` core in
-`CslibFrontier/Crypto/Protocols/SecretSharing/Hierarchical.lean`.
+real Birkhoff homogeneous-uniqueness step
+(`Cslib.ForMathlib.Polynomial.Birkhoff.eq_zero_of_polya_no_supported_odd`) to the algebraic and
+`MonotoneSpanProgram` core in `CslibFrontier/Crypto/Protocols/SecretSharing/Hierarchical.lean`.
 
 ## Scope
 
@@ -44,8 +44,8 @@ and sharing/reconstruction efficiency certificates in
 ## Main results
 
 * `Cslib.Crypto.Protocols.SecretSharing.Hierarchical.polyaCondition_singleRowIncidence_iff`:
-  equivalence between `Polynomial.Birkhoff.PolyaCondition` on `singleRowIncidence` and
-  `PolyaSatisfied`.
+  equivalence between `Cslib.ForMathlib.Polynomial.Birkhoff.PolyaCondition` on `singleRowIncidence`
+  and `PolyaSatisfied`.
 * `Cslib.Crypto.Protocols.SecretSharing.Hierarchical.noSupportedOdd_singleRowIncidence`:
   monotone levels produce no supported odd sequences.
 * `Cslib.Crypto.Protocols.SecretSharing.Hierarchical.polyaSatisfied_comp_equiv`: transfer of
@@ -90,7 +90,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.SecretSharing.Hierarchical
 
-open Cslib.Circuits Polynomial Polynomial.Birkhoff
+open Cslib.Circuits Polynomial Cslib.ForMathlib.Polynomial.Birkhoff
 open scoped Matrix
 
 /-! ### Pólya access structure and single-row incidence matrices -/
@@ -150,8 +150,8 @@ theorem polyaSatisfied_comp_equiv {Party α : Type*} [Fintype α] {k : ℕ} {lev
 /-! ### Real Birkhoff matrix nonsingularity -/
 
 /-- Single-row (`singleRowIncidence`) real Birkhoff matrix nonsingularity (a step toward #10772
-via `Polynomial.Birkhoff.eq_zero_of_polya_no_supported_odd`, not the general multi-condition
-Atkinson–Sharma theorem): if `pt : Fin k → ℝ` is strictly increasing,
+via `Cslib.ForMathlib.Polynomial.Birkhoff.eq_zero_of_polya_no_supported_odd`, not the general
+multi-condition Atkinson–Sharma theorem): if `pt : Fin k → ℝ` is strictly increasing,
 `PolyaSatisfied k level Finset.univ` holds, and `singleRowIncidence k level` has no supported odd
 sequences, then `(birkhoffMatrix k pt level).det` is nonzero. -/
 theorem det_birkhoffMatrix_ne_zero_real {k : ℕ}

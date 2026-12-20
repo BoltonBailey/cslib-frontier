@@ -62,6 +62,9 @@ public section
 
 namespace Cslib.GameTheory.FacilityLocation
 
+open Cslib.ForMathlib.Fintype (orderStatistic lowerMedian lowerMedian_def lt_orderStatistic_iff
+  orderStatistic_comp_equiv)
+
 /-- A deterministic rule `f : (ι → G) → G` is **anonymous** if permuting the agents leaves the
 outcome unchanged ([SchummerVohra2007], §10.2.1, p. 247). -/
 @[expose] def IsAnonymous {ι G : Type*} (f : (ι → G) → G) : Prop :=
@@ -92,7 +95,7 @@ variable {ι : Type*} [Fintype ι] [Nonempty ι] {a b : ℝ}
 of the `n` agent reports `x` and the `n - 1` phantoms `y`. -/
 noncomputable def phantomMedian (y : Fin (Fintype.card ι - 1) → Set.Icc a b)
     (x : ι → Set.Icc a b) : Set.Icc a b :=
-  Fintype.lowerMedian (Sum.elim x y)
+  lowerMedian (Sum.elim x y)
 
 private lemma card_sum_phantoms :
     Fintype.card (ι ⊕ Fin (Fintype.card ι - 1)) = 2 * Fintype.card ι - 1 := by
@@ -102,8 +105,8 @@ private lemma card_sum_phantoms :
 
 private lemma phantomMedian_eq_orderStatistic (y : Fin (Fintype.card ι - 1) → Set.Icc a b)
     (x : ι → Set.Icc a b) :
-    phantomMedian y x = Fintype.orderStatistic (Sum.elim x y) (Fintype.card ι - 1) := by
-  rw [phantomMedian, Fintype.lowerMedian_def, card_sum_phantoms]
+    phantomMedian y x = orderStatistic (Sum.elim x y) (Fintype.card ι - 1) := by
+  rw [phantomMedian, lowerMedian_def, card_sum_phantoms]
   have hpos := Fintype.card_pos (α := ι)
   have hdiv : (2 * Fintype.card ι - 1 - 1) / 2 = Fintype.card ι - 1 := by omega
   rw [hdiv]
@@ -116,7 +119,7 @@ theorem phantomMedian_isAnonymous (y : Fin (Fintype.card ι - 1) → Set.Icc a b
     funext u
     cases u <;> rfl
   rw [hcomp]
-  exact Fintype.orderStatistic_comp_equiv (Equiv.sumCongr σ (Equiv.refl _)) (Sum.elim x y) _
+  exact orderStatistic_comp_equiv (Equiv.sumCongr σ (Equiv.refl _)) (Sum.elim x y) _
 
 theorem phantomMedian_comp_perm (y : Fin (Fintype.card ι - 1) → Set.Icc a b)
     (τ : Equiv.Perm (Fin (Fintype.card ι - 1))) (x : ι → Set.Icc a b) :
@@ -126,7 +129,7 @@ theorem phantomMedian_comp_perm (y : Fin (Fintype.card ι - 1) → Set.Icc a b)
     funext u
     cases u <;> rfl
   rw [hcomp]
-  exact Fintype.orderStatistic_comp_equiv (Equiv.sumCongr (Equiv.refl _) τ) (Sum.elim x y) _
+  exact orderStatistic_comp_equiv (Equiv.sumCongr (Equiv.refl _) τ) (Sum.elim x y) _
 
 omit [Nonempty ι] in
 /-- At the extreme profile where agents in `S` report `b` and agents outside `S` report `a`,
@@ -218,9 +221,9 @@ theorem MoulinScheme.ofPhantoms_eval_eq_phantomMedian (hab : a ≤ b)
   have hcut (z : Set.Icc a b) :
       (z : ℝ) < (MoulinScheme.ofPhantoms hab y hy).eval x ↔ (z : ℝ) < phantomMedian y x := by
     rw [MoulinScheme.lt_eval_iff, phantomMedian_eq_orderStatistic,
-      show ((z : ℝ) < Fintype.orderStatistic (Sum.elim x y) (Fintype.card ι - 1) ↔
-        z < Fintype.orderStatistic (Sum.elim x y) (Fintype.card ι - 1)) from Iff.rfl,
-      Fintype.lt_orderStatistic_iff _ hk_lt]
+      show ((z : ℝ) < orderStatistic (Sum.elim x y) (Fintype.card ι - 1) ↔
+        z < orderStatistic (Sum.elim x y) (Fintype.card ι - 1)) from Iff.rfl,
+      lt_orderStatistic_iff _ hk_lt]
     set Sx := Finset.univ.filter fun i : ι => (x i : ℝ) ≤ z
     set Sy := Finset.univ.filter fun j : Fin (Fintype.card ι - 1) => (y j : ℝ) ≤ z
     have hsum_card : (Finset.univ.filter fun u => Sum.elim x y u ≤ z).card = Sx.card + Sy.card := by

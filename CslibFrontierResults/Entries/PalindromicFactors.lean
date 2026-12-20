@@ -20,6 +20,6 @@ register_result "distinct-palindromic-factors" where
     { paper := GlenJustinWidmerZamboni2009, theorem := "Proposition 2.1 (Droubay–Justin–Pirillo)",
       locator := "arXiv:0801.1656v3, §2, p. 4. Factor and palindrome conventions in §1.1, p. 3." }
   ]
-  theorems := [List.card_palindromicFactors_le]
+  theorems := [Cslib.ForMathlib.List.card_palindromicFactors_le]
   scope := "For every finite list over an alphabet with decidable equality, count each distinct \
     contiguous palindromic word once, including the empty word. The alphabet may be infinite."

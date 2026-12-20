@@ -16,13 +16,15 @@ public import Mathlib.Order.Interval.Finset.Nat
 
 `Finsupp.card_Iic` counts `Iic f` as a product over the support of `f`. Over a finite index type
 the product can run over every index: an exponent vector `f : ι →₀ ℕ` has `∏ i, (1 + f i)`
-exponent vectors below it (`Finsupp.card_Iic_eq_prod`), the number of monomials in the degree box
-`∏ᵢ {0, …, f i}`.
+exponent vectors below it (`Cslib.ForMathlib.Finsupp.card_Iic_eq_prod`), the number of monomials in
+the degree box `∏ᵢ {0, …, f i}`.
 -/
 
 public section
 
-namespace Finsupp
+open Finsupp
+
+namespace Cslib.ForMathlib.Finsupp
 
 open Finset
 
@@ -35,4 +37,4 @@ theorem card_Iic_eq_prod {ι : Type*} [Fintype ι] [DecidableEq ι] (f : ι →�
   · simp [notMem_support_iff.1 hi]
   · simp [add_comm]
 
-end Finsupp
+end Cslib.ForMathlib.Finsupp

@@ -21,32 +21,42 @@ import Mathlib.Tactic.Ring
 /-!
 # Order statistics and medians of finite families
 
-Defines rank-`k` order statistics (`Fintype.IsOrderStatistic`, `Fintype.orderStatistic`), lower
-median `x_((n - 1) / 2)` (`Fintype.lowerMedian`), and upper median `x_(n / 2)`
-(`Fintype.upperMedian`) for finite families `x : ι → α`, bridging to `List.IsOrderStatistic` and
-proving that any median minimizes `∑ i, |x i - y|` over `ℝ`.
+Defines rank-`k` order statistics (`Cslib.ForMathlib.Fintype.IsOrderStatistic`,
+`Cslib.ForMathlib.Fintype.orderStatistic`), lower median `x_((n - 1) / 2)`
+(`Cslib.ForMathlib.Fintype.lowerMedian`), and upper median `x_(n / 2)`
+(`Cslib.ForMathlib.Fintype.upperMedian`) for finite families `x : ι → α`, bridging to
+`List.IsOrderStatistic` and proving that any median minimizes `∑ i, |x i - y|` over `ℝ`.
 
 ## Main definitions
 
-* `Fintype.IsOrderStatistic`: `y` is the `k`-th order statistic (0-indexed) of `x : ι → α`.
-* `Fintype.orderStatistic`: the `k`-th order statistic of `x : ι → α` (clamped at `|ι| - 1`).
-* `Fintype.lowerMedian`, `Fintype.upperMedian`: the lower and upper medians of `x : ι → α`.
+* `Cslib.ForMathlib.Fintype.IsOrderStatistic`: `y` is the `k`-th order statistic (0-indexed) of
+  `x : ι → α`.
+* `Cslib.ForMathlib.Fintype.orderStatistic`: the `k`-th order statistic of `x : ι → α` (clamped at
+  `|ι| - 1`).
+* `Cslib.ForMathlib.Fintype.lowerMedian`, `Cslib.ForMathlib.Fintype.upperMedian`: the lower and
+  upper medians of `x : ι → α`.
 
 ## Main results
 
-* `Fintype.IsOrderStatistic.unique`, `Fintype.orderStatistic_isOrderStatistic`,
-  `Fintype.orderStatistic_eq_of_isOrderStatistic`, `Fintype.orderStatistic_fin_eq_mergeSort`,
-  `Fintype.lt_orderStatistic_iff`, `Fintype.orderStatistic_comp_equiv`:
-  uniqueness, rank and threshold characterizations, merge-sort correspondence, and permutation
-  invariance.
-* `Fintype.sum_abs_sub_le_of_median_counts`, `Fintype.sum_abs_sub_lowerMedian_le`,
-  `Fintype.sum_abs_sub_upperMedian_le`: on `ℝ`, any point with at most `|ι| / 2` elements strictly
-  on each side (and in particular `lowerMedian x` and `upperMedian x`) minimizes `∑ i, |x i - y|`.
+* `Cslib.ForMathlib.Fintype.IsOrderStatistic.unique`,
+  `Cslib.ForMathlib.Fintype.orderStatistic_isOrderStatistic`,
+  `Cslib.ForMathlib.Fintype.orderStatistic_eq_of_isOrderStatistic`,
+  `Cslib.ForMathlib.Fintype.orderStatistic_fin_eq_mergeSort`,
+  `Cslib.ForMathlib.Fintype.lt_orderStatistic_iff`,
+  `Cslib.ForMathlib.Fintype.orderStatistic_comp_equiv`: uniqueness, rank and threshold
+  characterizations, merge-sort correspondence, and permutation invariance.
+* `Cslib.ForMathlib.Fintype.sum_abs_sub_le_of_median_counts`,
+  `Cslib.ForMathlib.Fintype.sum_abs_sub_lowerMedian_le`,
+  `Cslib.ForMathlib.Fintype.sum_abs_sub_upperMedian_le`: on `ℝ`, any point with at most `|ι| / 2`
+  elements strictly on each side (and in particular `lowerMedian x` and `upperMedian x`) minimizes
+  `∑ i, |x i - y|`.
 -/
 
 public section
 
-namespace Fintype
+open Fintype
+
+namespace Cslib.ForMathlib.Fintype
 
 open Finset
 open scoped BigOperators
@@ -281,4 +291,4 @@ theorem sum_abs_sub_upperMedian_le {ι : Type*} [Fintype ι] [Nonempty ι] (x : 
 
 end RealMedian
 
-end Fintype
+end Cslib.ForMathlib.Fintype

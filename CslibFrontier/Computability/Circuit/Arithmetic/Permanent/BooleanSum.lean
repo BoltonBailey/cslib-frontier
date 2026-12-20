@@ -52,6 +52,8 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open MvPolynomial
+open Cslib.ForMathlib.Matrix (twoEntrySelector twoEntrySelector.links twoEntrySelector.block
+  permanent_twoEntrySelector)
 
 universe u
 
@@ -145,23 +147,23 @@ theorem isProjection_booleanSum_twoEntries_permanent (e f : Fin d × Fin d) (hef
     · exact (hef (he.symm.trans hf)).elim
     all_goals simp [A, Matrix.add_apply, weight, he, hf, hef, Ne.symm hef]
   have ports (u v : Fin d) :
-      IsSubstMatrix (Matrix.twoEntrySelector.links u v :
+      IsSubstMatrix (twoEntrySelector.links u v :
         Matrix (Fin d) (Fin 3) (MvPolynomial (Fin (d * d)) S)) := by
     intro i k
-    fin_cases k <;> simp [Matrix.twoEntrySelector.links] <;> split <;> simp
-  have entries : IsSubstMatrix (Matrix.twoEntrySelector (A 0) e f (C half)) := by
+    fin_cases k <;> simp [twoEntrySelector.links] <;> split <;> simp
+  have entries : IsSubstMatrix (twoEntrySelector (A 0) e f (C half)) := by
     refine IsSubstMatrix.fromBlocks ?_ (ports _ _) (fun i j => ports _ _ j i) ?_
     · intro i j
       dsimp [A]
       split <;> simp
     · intro i j
-      refine ⟨.inr (Matrix.twoEntrySelector.block half i j), ?_⟩
-      fin_cases i <;> fin_cases j <;> simp [Matrix.twoEntrySelector.block]
+      refine ⟨.inr (twoEntrySelector.block half i j), ?_⟩
+      fin_cases i <;> fin_cases j <;> simp [twoEntrySelector.block]
   change IsProjection
     (booleanSum 1 (projection (selectorAssignment (K := S) p) (genericMatrix S d).permanent)) _
   rw [booleanSum_selector, specialize, specialize]
   have h := entries.isProjection_permanent
-  rw [Matrix.permanent_twoEntrySelector, units, ← map_ofNat C 2, ← map_mul, hhalf, map_one,
+  rw [permanent_twoEntrySelector, units, ← map_ofNat C 2, ← map_mul, hhalf, map_one,
     one_mul, Fintype.card_sum, Fintype.card_fin, Fintype.card_fin, add_comm (A 1).permanent] at h
   exact h
 

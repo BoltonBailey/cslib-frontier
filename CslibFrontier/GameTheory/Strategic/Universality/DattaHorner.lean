@@ -125,6 +125,7 @@ namespace Cslib.GameTheory.DattaHorner
 
 open MvPolynomial Finset Function
 open DattaThree (Who expoPow)
+open Cslib.ForMathlib.Finsupp (card_Iic_eq_prod)
 
 variable {n m : ℕ}
 
@@ -265,7 +266,7 @@ theorem mem_nodes_of_level {d : Fin n →₀ ℕ} {k : ℕ} {e : Fin n →₀ �
 /-- The chain of the degree vector `d` has `∏ᵢ (1 + d i) − 1` nodes: `(k, e) ↦ e + 1_k` is a
 bijection onto the nonzero exponents of the box. -/
 theorem card_nodes (d : Fin n →₀ ℕ) : #(nodes d) + 1 = ∏ i, (1 + d i) := by
-  rw [← Finsupp.card_Iic_eq_prod, ← card_erase_add_one (mem_Iic.2 zero_le)]
+  rw [← card_Iic_eq_prod, ← card_erase_add_one (mem_Iic.2 zero_le)]
   congr 1
   refine card_bij (fun p _ => p.expo + Finsupp.single p.var 1) (fun p hp => ?_)
     (fun ⟨k, e⟩ hp ⟨k', e'⟩ hp' h => ?_) fun g hg => ?_

@@ -36,7 +36,7 @@ and Exercise 13.10, p. 361):
 * the optimal single-price profit benchmarks `ℱ` (Definition 13.39, p. 347) and `ℱ⁽²⁾`
   (Definition 13.34, p. 345), defined without sorting as optima over candidate prices `b j` and
   proved equivalent (`singlePriceProfitOn_eq_sup_orderStatistic`) to the order-statistic formulas
-  `max_{k ≥ m} k · v_(k)` via `Fintype.orderStatistic`;
+  `max_{k ≥ m} k · v_(k)` via `Cslib.ForMathlib.Fintype.orderStatistic`;
 * the competitive-ratio predicate `IsCompetitive` (multiplying through in Definition 13.33,
   §13.4.1, p. 345, to avoid `0 / 0`);
 * the profit extractor `ProfitExtract_R` (`profitExtractOn`, Definition 13.40, p. 347), which is
@@ -95,6 +95,7 @@ are noted and repaired:
 -/
 
 open Finset
+open Cslib.ForMathlib.Fintype (orderStatistic orderStatistic_isOrderStatistic)
 open scoped BigOperators
 
 public section
@@ -232,19 +233,19 @@ theorem exists_mem_eq_singlePriceProfitOn {m : ℕ} {s : Finset ι} {b : ι → 
 /-- The sorting-free benchmark `singlePriceProfitOn m Finset.univ b` agrees with the textbook
 order-statistic formula `max_{m ≤ k ≤ |ι|} k · v_(k)` ([HartlineKarlin2007], Definition 13.34,
 p. 345 for `m = 2`, and Definition 13.39, p. 347 for `m = 1`), where the `k`-th largest valuation
-`v_(k)` is `Fintype.orderStatistic b (|ι| - k)`. -/
+`v_(k)` is `Cslib.ForMathlib.Fintype.orderStatistic b (|ι| - k)`. -/
 theorem singlePriceProfitOn_eq_sup_orderStatistic [Fintype ι] [Nonempty ι] {m : ℕ}
     (hm : 1 ≤ m) (hcard : m ≤ Fintype.card ι) {b : ι → ℝ} (hb : 0 ≤ b) :
     singlePriceProfitOn m Finset.univ b =
       (Icc m (Fintype.card ι)).sup' (nonempty_Icc.2 hcard) fun k =>
-        (k : ℝ) * Fintype.orderStatistic b (Fintype.card ι - k) := by
+        (k : ℝ) * orderStatistic b (Fintype.card ι - k) := by
   classical
   set n := Fintype.card ι
   have hne : (Icc m n).Nonempty := nonempty_Icc.2 hcard
   apply le_antisymm
   · refine singlePriceProfitOn_le ?_ fun j _ hj => ?_
     · refine le_sup'_of_le _ (left_mem_Icc.2 hcard) ?_
-      have hos := Fintype.orderStatistic_isOrderStatistic b (k := n - m) (by omega)
+      have hos := orderStatistic_isOrderStatistic b (k := n - m) (by omega)
       obtain ⟨i, hi⟩ := hos.1
       exact mul_nonneg (Nat.cast_nonneg _) (hi ▸ hb i)
     · set c := (univ.filter fun i => b j ≤ b i).card
@@ -252,8 +253,8 @@ theorem singlePriceProfitOn_eq_sup_orderStatistic [Fintype ι] [Nonempty ι] {m 
         simpa only [card_univ] using card_filter_le (univ : Finset ι) (fun i => b j ≤ b i)
       have hlt_card : (univ.filter fun i => b i < b j).card = n - c := by
         simpa only [not_le, card_univ] using card_filter_not (univ : Finset ι) (fun i => b j ≤ b i)
-      set y := Fintype.orderStatistic b (n - c)
-      have hos := Fintype.orderStatistic_isOrderStatistic b (k := n - c) (by omega)
+      set y := orderStatistic b (n - c)
+      have hos := orderStatistic_isOrderStatistic b (k := n - c) (by omega)
       have hbj_le_y : b j ≤ y := by
         by_contra hlt
         have hle1 : (univ.filter fun i => b i ≤ y).card ≤ (univ.filter fun i => b i < b j).card :=
@@ -264,12 +265,12 @@ theorem singlePriceProfitOn_eq_sup_orderStatistic [Fintype ι] [Nonempty ι] {m 
         omega
       rw [mul_comm]
       exact (mul_le_mul_of_nonneg_left hbj_le_y (Nat.cast_nonneg _)).trans
-        (le_sup' (fun k : ℕ => (k : ℝ) * Fintype.orderStatistic b (n - k))
+        (le_sup' (fun k : ℕ => (k : ℝ) * orderStatistic b (n - k))
           (mem_Icc.2 ⟨hj, hc_le_n⟩))
   · refine sup'_le hne _ fun k hk => ?_
     have hk_bounds := mem_Icc.1 hk
-    set y : ℝ := Fintype.orderStatistic b (n - k)
-    have hos := Fintype.orderStatistic_isOrderStatistic b (k := n - k) (by omega)
+    set y : ℝ := orderStatistic b (n - k)
+    have hos := orderStatistic_isOrderStatistic b (k := n - k) (by omega)
     have hge_card : k ≤ (univ.filter fun i => y ≤ b i).card := by
       have hcomp := card_filter_add_card_filter_not (s := univ) (p := fun i => b i < y)
       rw [filter_congr fun _ _ => not_lt, card_univ] at hcomp

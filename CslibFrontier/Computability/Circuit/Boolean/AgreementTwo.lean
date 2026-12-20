@@ -34,8 +34,8 @@ The proof follows the source, which adapts [BeimelBenDanielKushilevitzWeinreb201
 If `H` reads only one of its two input blocks, fixing the other block computes `f`. Otherwise
 consider the matrix of `H` on `f⁻¹(0) × f⁻¹(1)`. If `H` has `a` leaves in the first block, it has
 at most `2 ^ a` distinct rows (`Formula.card_image_eval_piecewise_le`), and similarly for columns.
-The halving cover (`Finset.exists_cover_zero_or_one`), applied to one representative of each
-distinct row and column, gives one of two things:
+The halving cover (`Cslib.ForMathlib.Finset.exists_cover_zero_or_one`), applied to one
+representative of each distinct row and column, gives one of two things:
 * `t ≤ min {n, ℓ}` inputs `v_j ∈ f⁻¹(1)` such that every `x ∈ f⁻¹(0)` has `H(x, v_j) = 0` for
   some `j`; then `⋀_j (H(x, v_j) ∨ EQ_{v_j}(x))` computes `f`;
 * or the dual, with `u_j ∈ f⁻¹(0)` and `⋁_j (H(u_j, x) ∧ ¬EQ_{u_j}(x))`.
@@ -80,6 +80,7 @@ namespace Cslib.Circuits
 namespace Boolean
 
 open Cslib.BitString Formula
+open Cslib.ForMathlib.Finset (exists_cover_zero_or_one)
 
 variable {n : ℕ} {f : BitString n → Option Bool}
 
@@ -350,7 +351,7 @@ theorem exists_computesPartial_of_agreement_two
       (hlen.trans (Nat.clog_le_of_le_pow hr.2)) (hlen.trans ((Nat.clog_le_of_le_pow hr').trans he))
     exact ⟨coverFormula H i b ws, computesPartial_coverFormula hH i hws hcov,
       (depthWith_coverFormula_le H i b ws).trans hd, (leafSize_coverFormula_le H i b ws).trans hl⟩
-  rcases Finset.exists_cover_zero_or_one (fun x y => H.eval interpretation (place 0 x y))
+  rcases exists_cover_zero_or_one (fun x y => H.eval interpretation (place 0 x y))
       (reps F0 (key H 0)) (reps F1 (key H 1)) with
     ⟨cs, hcs, hlen, hcov⟩ | ⟨rs, hrs, hlen, hcov⟩
   · refine hfinish 0 true cs hR (by omega) hlen

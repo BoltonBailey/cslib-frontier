@@ -251,9 +251,9 @@ example : IsProjection (booleanSum 1 (projection
   fin_cases k <;> rfl
 
 -- Independent zero/one choices would double this answer for two entries in the same row.
-example : (Matrix.twoEntrySelector (!![0, 0; 3, 5] : Matrix (Fin 2) (Fin 2) ℚ)
+example : (Cslib.ForMathlib.Matrix.twoEntrySelector (!![0, 0; 3, 5] : Matrix (Fin 2) (Fin 2) ℚ)
     (0, 0) (0, 1) (1 / 2)).permanent = 8 := by
-  rw [Matrix.permanent_twoEntrySelector]
+  rw [Cslib.ForMathlib.Matrix.permanent_twoEntrySelector]
   have per (M : Matrix (Fin 2) (Fin 2) ℚ) : M.permanent = M 0 0 * M 1 1 + M 0 1 * M 1 0 := by
     rw [Matrix.permanent_succ_row_zero, Fin.sum_univ_two, Matrix.permanent_unique,
       Matrix.permanent_unique]

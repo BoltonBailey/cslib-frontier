@@ -49,24 +49,28 @@ This module formalizes the Wronskian–Rolle real-root method of Koiran, Portier
 
 ## Main definitions
 
-* `Polynomial.SPS.posRoots`, `Polynomial.SPS.posRootsCard`, `Polynomial.SPS.realRootsCard`:
-  distinct strictly positive and distinct real roots of a polynomial in `ℝ[X]`.
-* `Polynomial.SPS.polyWronskian`, `Polynomial.SPS.prefixWronskian`: polynomial Wronskian and
-  leading prefix Wronskians of a family `F : Fin k → ℝ[X]`.
-* `Polynomial.SPS.boundedFactorPosBound`, `Polynomial.SPS.boundedFactorRealBound`: explicit
-  exponent-independent positive and real root bounds for `(k, u, r)`.
+* `Cslib.ForMathlib.Polynomial.SPS.posRoots`, `Cslib.ForMathlib.Polynomial.SPS.posRootsCard`,
+  `Cslib.ForMathlib.Polynomial.SPS.realRootsCard`: distinct strictly positive and distinct real
+  roots of a polynomial in `ℝ[X]`.
+* `Cslib.ForMathlib.Polynomial.SPS.polyWronskian`,
+  `Cslib.ForMathlib.Polynomial.SPS.prefixWronskian`: polynomial Wronskian and leading prefix
+  Wronskians of a family `F : Fin k → ℝ[X]`.
+* `Cslib.ForMathlib.Polynomial.SPS.boundedFactorPosBound`,
+  `Cslib.ForMathlib.Polynomial.SPS.boundedFactorRealBound`: explicit exponent-independent positive
+  and real root bounds for `(k, u, r)`.
 
 ## Main results
 
-* `Polynomial.SPS.polyWronskian_ne_zero`, `Polynomial.SPS.prefixWronskian_ne_zero`: nonvanishing
-  Wronskians for `ℝ`-linearly independent polynomial families.
-* `Polynomial.SPS.posRootsCard_linearComb_le_of_wronskian`,
-  `Polynomial.SPS.posRootsCard_linearComb_le_of_linearIndependent`: Koiran–Portier–Tavenas
-  Wronskian–Rolle positive-root bound.
-* `Polynomial.SPS.posRootsCard_le_of_boundedDistinctSparseFactors`,
-  `Polynomial.SPS.realRoots_le_of_boundedDistinctSparseFactors`: unconditional exponent-free
-  positive- and real-root bounds for sums of `k` power products of `u` distinct `r`-sparse base
-  polynomials.
+* `Cslib.ForMathlib.Polynomial.SPS.polyWronskian_ne_zero`,
+  `Cslib.ForMathlib.Polynomial.SPS.prefixWronskian_ne_zero`: nonvanishing Wronskians for
+  `ℝ`-linearly independent polynomial families.
+* `Cslib.ForMathlib.Polynomial.SPS.posRootsCard_linearComb_le_of_wronskian`,
+  `Cslib.ForMathlib.Polynomial.SPS.posRootsCard_linearComb_le_of_linearIndependent`:
+  Koiran–Portier–Tavenas Wronskian–Rolle positive-root bound.
+* `Cslib.ForMathlib.Polynomial.SPS.posRootsCard_le_of_boundedDistinctSparseFactors`,
+  `Cslib.ForMathlib.Polynomial.SPS.realRoots_le_of_boundedDistinctSparseFactors`: unconditional
+  exponent-free positive- and real-root bounds for sums of `k` power products of `u` distinct
+  `r`-sparse base polynomials.
 
 ## References
 
@@ -77,9 +81,9 @@ This module formalizes the Wronskian–Rolle real-root method of Koiran, Portier
 
 public section
 
-namespace Polynomial.SPS
-
 open Polynomial Finset Filter Topology
+
+namespace Cslib.ForMathlib.Polynomial.SPS
 
 /-! ### Support cardinality arithmetic for univariate polynomials -/
 
@@ -921,4 +925,4 @@ theorem realRoots_le_of_boundedDistinctSparseFactors {k u r : ℕ}
 
 end WronskianRolle
 
-end Polynomial.SPS
+end Cslib.ForMathlib.Polynomial.SPS

@@ -28,12 +28,14 @@ the paper's half to an arbitrary element of a commutative ring.
 
 ## Main results
 
-* `Matrix.permanent_twoEntrySelector`: the permanent after attaching the two ports.
+* `Cslib.ForMathlib.Matrix.permanent_twoEntrySelector`: the permanent after attaching the two ports.
 -/
 
 public section
 
-namespace Matrix
+open Matrix
+
+namespace Cslib.ForMathlib.Matrix
 
 open Finset Function
 
@@ -184,4 +186,4 @@ theorem permanent_twoEntrySelector (A : Matrix (Fin d) (Fin d) R) (e f : Fin d Ã
       (A + single f.1 f.2 1 + single e.1 e.2 1).permanent + 2 * t * A.permanent := by
   rw [twoEntrySelector, split_permanent, permanent_ports]
 
-end Matrix
+end Cslib.ForMathlib.Matrix

@@ -20,8 +20,8 @@ import Mathlib.Geometry.Euclidean.Angle.Unoriented.TriangleInequality
 This module formalizes the MAX-DICUT extension of Goemans–Williamson random-hyperplane rounding
 [GoemansWilliamson1995, Section 7.3], reusing `hyperplaneSide`, `signVector`, and the Gaussian
 expectation framework from `CslibFrontier.Algorithms.Lean.MaxCut.GoemansWilliamson`, together with
-`Real.goemansWilliamsonDicutConstant` (`β > 0.79607`) and
-`Real.goemansWilliamsonDicutConstant_mul_add_cos_le` from
+`Cslib.ForMathlib.Real.goemansWilliamsonDicutConstant` (`β > 0.79607`) and
+`Cslib.ForMathlib.Real.goemansWilliamsonDicutConstant_mul_add_cos_le` from
 `CslibFrontier.Foundations.Analysis.SpecialFunctions.GoemansWilliamsonDicut`.
 
 Note on source typo: in display `(Q'')` of [GoemansWilliamson1995, Section 7.3, p. 1138], the
@@ -74,6 +74,8 @@ finite-precision sampling are not formalized (#3230).
 public section
 
 open MeasureTheory ProbabilityTheory Real Set InnerProductGeometry
+open Cslib.ForMathlib.Real (DicutAngleSet mem_dicutAngleSet_iff goemansWilliamsonDicutConstant
+  goemansWilliamsonDicutConstant_nonneg goemansWilliamsonDicutConstant_mul_add_cos_le)
 open scoped RealInnerProductSpace
 
 namespace Cslib.Algorithms.Lean.MaxDicut
@@ -88,15 +90,15 @@ section TripleGaussian
 
 omit [Fintype ι] in
 /-- Triangle inequalities for three unit vectors place
-`(arccos ⟪u, w⟫, arccos ⟪u, z⟫, arccos ⟪w, z⟫)` in `Real.DicutAngleSet`. -/
+`(arccos ⟪u, w⟫, arccos ⟪u, z⟫, arccos ⟪w, z⟫)` in `Cslib.ForMathlib.Real.DicutAngleSet`. -/
 theorem dicutAngleSet_mem_of_unit {u w z : F} (hu : ‖u‖ = 1) (hw : ‖w‖ = 1) (hz : ‖z‖ = 1) :
-    (arccos ⟪u, w⟫, arccos ⟪u, z⟫, arccos ⟪w, z⟫) ∈ Real.DicutAngleSet := by
+    (arccos ⟪u, w⟫, arccos ⟪u, z⟫, arccos ⟪w, z⟫) ∈ DicutAngleSet := by
   rw [← Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hu hw,
     ← Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hu hz,
     ← Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hw hz]
   have h4 := angle_le_angle_add_angle u (-z) w
   rw [angle_neg_right, angle_neg_left, angle_comm z w] at h4
-  refine Real.mem_dicutAngleSet_iff.2 ⟨angle_nonneg _ _, angle_le_pi _ _,
+  refine mem_dicutAngleSet_iff.2 ⟨angle_nonneg _ _, angle_le_pi _ _,
     angle_nonneg _ _, angle_le_pi _ _, angle_nonneg _ _, angle_le_pi _ _,
     by linarith [angle_le_angle_add_angle u z w, angle_comm z w],
     by linarith [angle_le_angle_add_angle u w z, angle_comm w u, angle_comm w z],

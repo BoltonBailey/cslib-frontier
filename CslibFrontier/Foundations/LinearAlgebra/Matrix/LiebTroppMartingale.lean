@@ -24,10 +24,10 @@ import Mathlib.Tactic.Ring
 Formalizes Tropp's trace-exponential supermartingale potential `Φ_t(p)` for adaptive finite
 families of real symmetric matrices `A s p` with predictable quadratic variation bounds
 `A s p ^ 2 ≤ V s` and `∑ s, V s ≤ σ ^ 2 • 1` [Tropp2012], [Lieb1973], [Freedman1975]. Combining
-midpoint Lieb concavity (`Matrix.trace_exp_add_log_midpoint_le`) and the matrix log-cosh inequality
-(`Matrix.log_midpoint_exp_neg_le_sq_div_two`) yields one-step supermartingale decay, Tropp's
-uniform-Rademacher Matrix Azuma tail bound, and deterministic greedy sign selection via the method
-of conditional expectations.
+midpoint Lieb concavity (`Cslib.ForMathlib.Matrix.trace_exp_add_log_midpoint_le`) and the matrix
+log-cosh inequality (`Cslib.ForMathlib.Matrix.log_midpoint_exp_neg_le_sq_div_two`) yields one-step
+supermartingale decay, Tropp's uniform-Rademacher Matrix Azuma tail bound, and deterministic greedy
+sign selection via the method of conditional expectations.
 
 ## Main definitions
 

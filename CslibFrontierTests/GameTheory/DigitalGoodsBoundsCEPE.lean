@@ -299,8 +299,9 @@ example :
     have hge : 2 ≤ min 2 (Fintype.card (Fin 3)) := by decide
     rw [dite_eq_left hge]
     have hmin : min 2 (Fintype.card (Fin 3)) = 2 := by decide
-    have hos : Fintype.orderStatistic ![(2 : ℝ), 2, 2] (Fintype.card (Fin 3) - 2) = 2 := by
-      refine Fintype.orderStatistic_eq_of_isOrderStatistic (by decide) ?_
+    have hos : Cslib.ForMathlib.Fintype.orderStatistic ![(2 : ℝ), 2, 2] (Fintype.card (Fin 3) - 2) =
+        2 := by
+      refine Cslib.ForMathlib.Fintype.orderStatistic_eq_of_isOrderStatistic (by decide) ?_
       refine ⟨⟨0, rfl⟩, ?_, ?_⟩
       · have h0 : (univ.filter fun i : Fin 3 => ![(2 : ℝ), 2, 2] i < 2) = ∅ :=
           filter_eq_empty_iff.2 fun i _ => by fin_cases i <;> norm_num

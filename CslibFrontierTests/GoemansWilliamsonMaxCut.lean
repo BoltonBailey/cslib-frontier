@@ -292,6 +292,9 @@ open MeasureTheory ProbabilityTheory Real Cslib.Logic.PL
 open Cslib.Algorithms.Lean.MaxCut
 open Cslib.Algorithms.Lean.MaxTwoSAT
 open Cslib.Algorithms.Lean.MaxDicut
+open Cslib.ForMathlib.Real (DicutAngleSet mem_dicutAngleSet_iff goemansWilliamsonDicutConstant
+  goemansWilliamsonDicutConstant_lt lt_goemansWilliamsonDicutConstant
+  goemansWilliamsonDicutConstant_mul_add_cos_le)
 open scoped RealInnerProductSpace
 
 private abbrev Vec2 := EuclideanSpace ℝ (Fin 2)

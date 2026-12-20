@@ -19,8 +19,8 @@ import Mathlib.Tactic.Push
 
 Let `M` be a Boolean matrix with rows `R` and columns `C`. Either few columns together have a
 zero in every row, or few rows together have a one in every column
-(`Finset.exists_cover_zero_or_one`). Concretely, either at most `⌈log₂ (|R| + 1)⌉` columns
-suffice, or at most `⌈log₂ (|C| + 1)⌉` rows.
+(`Cslib.ForMathlib.Finset.exists_cover_zero_or_one`). Concretely, either at most `⌈log₂ (|R| + 1)⌉`
+columns suffice, or at most `⌈log₂ (|C| + 1)⌉` rows.
 
 The proof is greedy and follows [ChukhinKulikovMihajlinSmal2026], proof of Theorem 1.5 (printed
 pp. 8–9; PDF pp. 9–10), which adapts [BeimelBenDanielKushilevitzWeinreb2010], Theorem 4. If at
@@ -31,7 +31,7 @@ picks, and the picks on that side form the cover.
 
 ## Main results
 
-* `Finset.exists_cover_zero_or_one`: the halving cover.
+* `Cslib.ForMathlib.Finset.exists_cover_zero_or_one`: the halving cover.
 
 ## References
 
@@ -43,7 +43,9 @@ picks, and the picks on that side form the cover.
 
 public section
 
-namespace Finset
+open Finset
+
+namespace Cslib.ForMathlib.Finset
 
 variable {α β : Type*}
 
@@ -109,4 +111,4 @@ theorem exists_cover_zero_or_one (M : α → β → Bool) (R : Finset α) (C : F
           exact ⟨a', by simp [ha'], h'⟩
         · exact ⟨a, by simp, hac⟩
 
-end Finset
+end Cslib.ForMathlib.Finset

@@ -117,6 +117,8 @@ public section
 namespace Cslib.GameTheory.FacilityLocation
 
 open MeasureTheory Finset
+open Cslib.ForMathlib.Fintype (orderStatistic orderStatistic_eq_min orderStatistic_isOrderStatistic
+  orderStatistic_eq_of_isOrderStatistic lowerMedian_def)
 open scoped BigOperators ENNReal NNReal
 
 /-! ### Maximum cost on pseudometric spaces -/
@@ -556,21 +558,23 @@ theorem leftmost_rightmost_of_bounds {x : ι → ℝ} {l r : ℝ}
   ⟨le_antisymm (hi₀ ▸ leftmost_le x i₀) (le_leftmost_iff.mpr fun j => (hb j).1),
    le_antisymm (rightmost_le_iff.mpr fun j => (hb j).2) (hi₁ ▸ le_rightmost x i₁)⟩
 
-/-- Every order statistic `Fintype.orderStatistic x k` lies in `[leftmost x, rightmost x]`. -/
+/-- Every order statistic `Cslib.ForMathlib.Fintype.orderStatistic x k` lies in
+`[leftmost x, rightmost x]`. -/
 theorem orderStatistic_mem_Icc_leftmost_rightmost (x : ι → ℝ) (k : ℕ) :
-    Fintype.orderStatistic x k ∈ Set.Icc (leftmost x) (rightmost x) := by
-  rw [Fintype.orderStatistic_eq_min]
+    orderStatistic x k ∈ Set.Icc (leftmost x) (rightmost x) := by
+  rw [orderStatistic_eq_min]
   have hk : min k (Fintype.card ι - 1) < Fintype.card ι :=
     Nat.lt_of_le_of_lt (min_le_right _ _) (Nat.sub_lt Fintype.card_pos zero_lt_one)
-  obtain ⟨i, hi⟩ := (Fintype.orderStatistic_isOrderStatistic x hk).1
+  obtain ⟨i, hi⟩ := (orderStatistic_isOrderStatistic x hk).1
   exact ⟨hi ▸ leftmost_le x i, hi ▸ le_rightmost x i⟩
 
-/-- `leftmost x` coincides with the `0`-th order statistic `Fintype.orderStatistic x 0`. -/
+/-- `leftmost x` coincides with the `0`-th order statistic
+`Cslib.ForMathlib.Fintype.orderStatistic x 0`. -/
 theorem leftmost_eq_orderStatistic_zero (x : ι → ℝ) :
-    leftmost x = Fintype.orderStatistic x 0 := by
+    leftmost x = orderStatistic x 0 := by
   symm
   obtain ⟨i, hi⟩ := exists_eq_leftmost x
-  refine Fintype.orderStatistic_eq_of_isOrderStatistic Fintype.card_pos
+  refine orderStatistic_eq_of_isOrderStatistic Fintype.card_pos
     ⟨⟨i, hi⟩, ?_, Finset.card_pos.mpr ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi.le⟩⟩⟩
   rw [Finset.filter_eq_empty_iff.mpr fun j _ => not_lt.mpr (leftmost_le x j)]
   simp
@@ -704,7 +708,7 @@ theorem leftmostMechanism_hasMaxCostApproxRatio_two :
 group strategyproof (`Median.lean`)—is simultaneously `2`-approximate for maximum cost. -/
 theorem medianMechanism_hasMaxCostApproxRatio_two :
     (medianMechanism (ι := ι)).HasMaxCostApproxRatio 2 := by
-  simpa only [medianMechanism, funext Fintype.lowerMedian_def, orderStatisticMechanism] using
+  simpa only [medianMechanism, funext lowerMedian_def, orderStatisticMechanism] using
     orderStatisticMechanism_hasMaxCostApproxRatio_two (ι := ι) ((Fintype.card ι - 1) / 2)
 
 /-- Deterministic dictatorship of any agent `i₀` on `ℝ` is also `2`-approximate for maximum cost. -/

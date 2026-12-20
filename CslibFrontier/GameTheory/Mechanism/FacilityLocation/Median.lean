@@ -24,12 +24,13 @@ note that any `k`-th order statistic is weakly group strategyproof (attributing 
 `orderStatisticMechanism_isGroupStrategyProof` implies both weak group strategyproofness and
 strategyproofness.
 
-Moreover, both the lower median `x_((n - 1) / 2)` (`Fintype.lowerMedian`) and the upper median
-`x_(n / 2)` (`Fintype.upperMedian`) minimize the social cost `∑ i, |x i - y|` over all `y : ℝ`
-(`lowerMedian_isOptimal`, `upperMedian_isOptimal`). Following [ProcacciaTennenholtz2013] (§3.1,
-p. 18:7), `medianMechanism` picks the lower median `x_((n - 1) / 2)` (the leftmost optimal point
-for even `n`), and is simultaneously group strategyproof (`medianMechanism_isGroupStrategyProof`)
-and `1`-approximate, i.e., socially optimal (`medianMechanism_hasApproxRatio_one`).
+Moreover, both the lower median `x_((n - 1) / 2)` (`Cslib.ForMathlib.Fintype.lowerMedian`) and the
+upper median `x_(n / 2)` (`Cslib.ForMathlib.Fintype.upperMedian`) minimize the social cost
+`∑ i, |x i - y|` over all `y : ℝ` (`lowerMedian_isOptimal`, `upperMedian_isOptimal`). Following
+[ProcacciaTennenholtz2013] (§3.1, p. 18:7), `medianMechanism` picks the lower median
+`x_((n - 1) / 2)` (the leftmost optimal point for even `n`), and is simultaneously group
+strategyproof (`medianMechanism_isGroupStrategyProof`) and `1`-approximate, i.e., socially optimal
+(`medianMechanism_hasApproxRatio_one`).
 
 By contrast, `meanMechanism` fails strategyproofness whenever there are at least two agents
 (`not_isStrategyProof_meanMechanism`), and for even `n` the average of the two middle order
@@ -39,7 +40,7 @@ statistics also fails strategyproofness (see `CslibFrontierTests.FacilityLocatio
 
 * `Cslib.GameTheory.FacilityLocation.orderStatisticMechanism`,
   `Cslib.GameTheory.FacilityLocation.medianMechanism`: deterministic mechanisms on `ℝ` built from
-  `Fintype.orderStatistic` and `Fintype.lowerMedian`.
+  `Cslib.ForMathlib.Fintype.orderStatistic` and `Cslib.ForMathlib.Fintype.lowerMedian`.
 * `Cslib.GameTheory.FacilityLocation.mean`,
   `Cslib.GameTheory.FacilityLocation.meanMechanism`: the arithmetic-mean mechanism on `ℝ`.
 
@@ -72,6 +73,9 @@ public section
 namespace Cslib.GameTheory.FacilityLocation
 
 open MeasureTheory Finset
+open Cslib.ForMathlib.Fintype (IsOrderStatistic orderStatistic lowerMedian upperMedian
+  lowerMedian_def orderStatistic_eq_min orderStatistic_isOrderStatistic
+  sum_abs_sub_lowerMedian_le sum_abs_sub_upperMedian_le)
 open scoped BigOperators
 
 /-! ### Strategyproofness and optimality on ℝ -/
@@ -82,12 +86,12 @@ variable {ι : Type*} [Fintype ι] [Nonempty ι]
 
 /-- The deterministic `k`-th order-statistic mechanism on `ℝ` (clamped at `Fintype.card ι - 1`). -/
 @[expose] noncomputable def orderStatisticMechanism (k : ℕ) : Mechanism ι ℝ :=
-  Mechanism.deterministic fun x => Fintype.orderStatistic x k
+  Mechanism.deterministic fun x => orderStatistic x k
 
 /-- The deterministic **median mechanism** on `ℝ`, using the lower median `x_((n - 1) / 2)`
 ([ProcacciaTennenholtz2013] §3.1, p. 18:7). -/
 @[expose] noncomputable def medianMechanism : Mechanism ι ℝ :=
-  Mechanism.deterministic Fintype.lowerMedian
+  Mechanism.deterministic lowerMedian
 
 /-- Every fixed `k`-th order-statistic mechanism on `ℝ` (clamped at `n - 1` when `k ≥ n`) is
 strongly group strategyproof (strengthening the weak group strategyproofness noted in
@@ -103,15 +107,15 @@ theorem orderStatisticMechanism_isGroupStrategyProof [DecidableEq ι] (k : ℕ) 
   set m := min k (Fintype.card ι - 1)
   have hm : m < Fintype.card ι :=
     Nat.lt_of_le_of_lt (min_le_right _ _) (Nat.sub_lt Fintype.card_pos zero_lt_one)
-  set y := Fintype.orderStatistic x k
+  set y := orderStatistic x k
   set x' := A.piecewise z x
-  set y' := Fintype.orderStatistic x' k
-  have hy : Fintype.IsOrderStatistic x m y := by
-    rw [show y = Fintype.orderStatistic x m from Fintype.orderStatistic_eq_min x k]
-    exact Fintype.orderStatistic_isOrderStatistic x hm
-  have hy' : Fintype.IsOrderStatistic x' m y' := by
-    rw [show y' = Fintype.orderStatistic x' m from Fintype.orderStatistic_eq_min x' k]
-    exact Fintype.orderStatistic_isOrderStatistic x' hm
+  set y' := orderStatistic x' k
+  have hy : IsOrderStatistic x m y := by
+    rw [show y = orderStatistic x m from orderStatistic_eq_min x k]
+    exact orderStatistic_isOrderStatistic x hm
+  have hy' : IsOrderStatistic x' m y' := by
+    rw [show y' = orderStatistic x' m from orderStatistic_eq_min x' k]
+    exact orderStatistic_isOrderStatistic x' hm
   have hne : y' ≠ y := fun heq => by rw [heq] at hlt; exact (lt_irrefl _ hlt)
   rcases hne.lt_or_gt with hlt_y | hgt_y
   · -- If `y' < y`, every agent `i` with `y ≤ x i` strictly loses under `y'`, so `i ∉ A`.
@@ -157,7 +161,7 @@ theorem orderStatisticMechanism_isStrategyProof [DecidableEq ι] (k : ℕ) :
 /-- The median mechanism on `ℝ` is strongly group strategyproof. -/
 theorem medianMechanism_isGroupStrategyProof [DecidableEq ι] :
     (medianMechanism (ι := ι)).IsGroupStrategyProof := by
-  simpa only [medianMechanism, funext Fintype.lowerMedian_def, orderStatisticMechanism] using
+  simpa only [medianMechanism, funext lowerMedian_def, orderStatisticMechanism] using
     orderStatisticMechanism_isGroupStrategyProof (ι := ι) ((Fintype.card ι - 1) / 2)
 
 /-- The median mechanism on `ℝ` is strategyproof ([ProcacciaTennenholtz2013] §3.1, p. 18:7). -/
@@ -166,12 +170,12 @@ theorem medianMechanism_isStrategyProof [DecidableEq ι] :
   medianMechanism_isGroupStrategyProof.isStrategyProof
 
 /-- The lower median minimizes social cost on `ℝ` ([ProcacciaTennenholtz2013] §3.1, pp. 18:7–8). -/
-theorem lowerMedian_isOptimal (x : ι → ℝ) : IsOptimal x (Fintype.lowerMedian x) := fun z =>
-  Fintype.sum_abs_sub_lowerMedian_le x z
+theorem lowerMedian_isOptimal (x : ι → ℝ) : IsOptimal x (lowerMedian x) := fun z =>
+  sum_abs_sub_lowerMedian_le x z
 
 /-- The upper median minimizes social cost on `ℝ`. -/
-theorem upperMedian_isOptimal (x : ι → ℝ) : IsOptimal x (Fintype.upperMedian x) := fun z =>
-  Fintype.sum_abs_sub_upperMedian_le x z
+theorem upperMedian_isOptimal (x : ι → ℝ) : IsOptimal x (upperMedian x) := fun z =>
+  sum_abs_sub_upperMedian_le x z
 
 /-- The median mechanism on `ℝ` is `1`-approximate (socially optimal)
 ([ProcacciaTennenholtz2013] §3.1, pp. 18:7–18:8). -/

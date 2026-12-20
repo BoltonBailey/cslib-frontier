@@ -70,6 +70,9 @@ public section
 
 namespace Cslib.Algorithms.Lean.Palindrome
 
+open Cslib.ForMathlib.List (Palindrome.iff_getElem? palindrome_extract_iff
+  Palindrome.extract_of_le palindrome_extract_sub_one_add_one_iff Palindrome.extract_reflect)
+
 variable {α : Type*}
 
 /-! ## Palindromic radii -/
@@ -90,11 +93,11 @@ instance [DecidableEq α] (w : List α) (c k : ℕ) : Decidable (IsPalRadius w c
 theorem IsPalRadius.mono {w : List α} {c k k' : ℕ} (h : IsPalRadius w c k) (hk : k' ≤ k) :
     IsPalRadius w c k' := by
   obtain ⟨h1, h2, h3⟩ := h
-  exact ⟨by omega, by omega, h3.extract_of_le h2 (by omega) (by omega) (by omega)⟩
+  exact ⟨by omega, by omega, Palindrome.extract_of_le h3 h2 (by omega) (by omega) (by omega)⟩
 
 theorem isPalRadius_zero {w : List α} {c : ℕ} (hc : c ≤ 2 * w.length) : IsPalRadius w c 0 := by
   refine ⟨Nat.zero_le _, by omega, ?_⟩
-  rw [List.palindrome_extract_iff (by omega)]
+  rw [palindrome_extract_iff (by omega)]
   intro i hi hi'
   congr 1
   omega
@@ -105,7 +108,7 @@ theorem isPalRadius_succ_iff {w : List α} {c k : ℕ} (hk : IsPalRadius w c k) 
     (hr : (c + 1) / 2 + k < w.length) :
     IsPalRadius w c (k + 1) ↔ w[c / 2 - k - 1]? = w[(c + 1) / 2 + k]? := by
   obtain ⟨_, _, hpal⟩ := hk
-  have hiff := List.palindrome_extract_sub_one_add_one_iff (l := w) (a := c / 2 - k)
+  have hiff := palindrome_extract_sub_one_add_one_iff (l := w) (a := c / 2 - k)
     (b := (c + 1) / 2 + k) (by omega) (by omega) hr
   rw [show c / 2 - k - 1 = c / 2 - (k + 1) by omega,
     show (c + 1) / 2 + k + 1 = (c + 1) / 2 + (k + 1) by omega] at hiff
@@ -186,7 +189,7 @@ theorem min_radius_mirror {w : List α} {C c R : ℕ} (hCc : C ≤ c)
     set k := min (radius w x) b
     have hk : k ≤ b := Nat.min_le_right _ _
     have hpal := ((isPalRadius_iff_le_radius hx).mpr (Nat.min_le_left (radius w x) b)).2.2
-    have hrefl := hbig.extract_reflect hpal hRn (by omega) (by omega)
+    have hrefl := Palindrome.extract_reflect hbig hpal hRn (by omega) (by omega)
     rw [show L + R - ((x + 1) / 2 + k) = y / 2 - k by omega,
       show L + R - (x / 2 - k) = (y + 1) / 2 + k by omega] at hrefl
     exact (isPalRadius_iff_le_radius hy).mp ⟨by omega, by omega, hrefl⟩
@@ -211,7 +214,7 @@ theorem maxPalindrome_isInfix (w : List α) (c : ℕ) : maxPalindrome w c <:+: w
 theorem palindrome_maxPalindrome (w : List α) (c : ℕ) : (maxPalindrome w c).Palindrome := by
   by_cases hc : c ≤ 2 * w.length
   · exact ((isPalRadius_iff_le_radius hc).mpr le_rfl).2.2
-  · rw [maxPalindrome, radius_eq_zero_of_length_lt (by omega), List.Palindrome.iff_getElem?]
+  · rw [maxPalindrome, radius_eq_zero_of_length_lt (by omega), Palindrome.iff_getElem?]
     intro i hi
     simp only [List.extract_eq_take_drop, List.length_take, List.length_drop] at hi
     omega

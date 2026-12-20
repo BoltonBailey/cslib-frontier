@@ -57,10 +57,11 @@ We follow Shadrin's real-algebraic proof ([Shadrin2004], Section 5.3, preprint p
 
 ## Main results
 
-* `Polynomial.abs_eval_iterate_derivative_le_of_forall_node`: **the Markov–Duffin–Schaeffer
-  inequality** (`1 ≤ k`, assuming `|p(Chebyshev.node d i)| ≤ M` for `i ≤ d`).
-* `Polynomial.abs_eval_iterate_derivative_le`: **V. A. Markov's inequality for higher
-  derivatives** (all `k : ℕ`, assuming `|p| ≤ M` on `[-1, 1]`).
+* `Cslib.ForMathlib.Polynomial.abs_eval_iterate_derivative_le_of_forall_node`: **the
+  Markov–Duffin–Schaeffer inequality** (`1 ≤ k`, assuming `|p(Chebyshev.node d i)| ≤ M` for
+  `i ≤ d`).
+* `Cslib.ForMathlib.Polynomial.abs_eval_iterate_derivative_le`: **V. A. Markov's inequality for
+  higher derivatives** (all `k : ℕ`, assuming `|p| ≤ M` on `[-1, 1]`).
 
 ## References
 
@@ -75,7 +76,9 @@ We follow Shadrin's real-algebraic proof ([Shadrin2004], Section 5.3, preprint p
 
 public section
 
-namespace Polynomial
+open Polynomial
+
+namespace Cslib.ForMathlib.Polynomial
 
 open Finset Real
 
@@ -875,4 +878,4 @@ theorem abs_eval_iterate_derivative_le {d k : ℕ} {p : ℝ[X]} (hp : p.natDegre
   · exact abs_eval_iterate_derivative_le_of_forall_node hk hp
       (fun i _ ↦ hM _ Chebyshev.node_mem_Icc) hx
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

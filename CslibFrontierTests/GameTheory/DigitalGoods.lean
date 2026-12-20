@@ -20,7 +20,8 @@ Non-vacuous client checks and boundary witnesses for
 `CslibFrontier.GameTheory.Mechanism.DigitalGoods.ProfitExtraction`:
 
 * single-price profit benchmarks `ℱ` and `ℱ⁽²⁾` on concrete profiles (distinct bids, ties,
-  all-zero bids, single bidder, empty bidder set) and agreement with `Fintype.orderStatistic`;
+  all-zero bids, single bidder, empty bidder set) and agreement with
+  `Cslib.ForMathlib.Fintype.orderStatistic`;
 * `ProfitExtract_R`: successful extraction with ties, growth to a larger group size (`k = 3` over
   `k = 2`), failure (`ℱ(b) < R`), and the boundaries `R = 0` (nonempty and empty subset) and
   `R < 0`;
@@ -188,7 +189,7 @@ sorting-free formula on `![(1 : ℝ), 2, 2]` with `m = 2`. -/
 example :
     optimalProfitTwo ![(1 : ℝ), 2, 2] =
       (Icc 2 3).sup' (nonempty_Icc.2 (by decide)) fun k : ℕ =>
-        (k : ℝ) * Fintype.orderStatistic ![(1 : ℝ), 2, 2] (3 - k) :=
+        (k : ℝ) * Cslib.ForMathlib.Fintype.orderStatistic ![(1 : ℝ), 2, 2] (3 - k) :=
   singlePriceProfitOn_eq_sup_orderStatistic (ι := Fin 3) (m := 2) (by decide) (by decide)
     fun i => by fin_cases i <;> norm_num
 

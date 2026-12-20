@@ -28,14 +28,17 @@ martingales.
 
 ## Main results
 
-* `Matrix.posDef_exp_of_isHermitian`: `NormedSpace.exp A ≻ 0` for real symmetric `A`.
-* `Matrix.trace_mul_sub_log_add_one_le_trace_exp`: Klein's inequality over `ℝ`,
+* `Cslib.ForMathlib.Matrix.posDef_exp_of_isHermitian`: `NormedSpace.exp A ≻ 0` for real symmetric
+  `A`.
+* `Cslib.ForMathlib.Matrix.trace_mul_sub_log_add_one_le_trace_exp`: Klein's inequality over `ℝ`,
   `Tr(A (M - log A + 1)) ≤ Tr(exp M)` [Lieb1973], [Ruskai2007].
-* `Matrix.trace_exp_mono_of_le`: Loewner monotonicity `P ≤ Q → Tr(exp P) ≤ Tr(exp Q)` [Tropp2012].
-* `Matrix.trace_exp_add_log_sum_le`: Lieb's concavity theorem over `ℝ`,
+* `Cslib.ForMathlib.Matrix.trace_exp_mono_of_le`: Loewner monotonicity
+  `P ≤ Q → Tr(exp P) ≤ Tr(exp Q)` [Tropp2012].
+* `Cslib.ForMathlib.Matrix.trace_exp_add_log_sum_le`: Lieb's concavity theorem over `ℝ`,
   `∑ k, w k * Tr(exp(H + log (B k))) ≤ Tr(exp(H + log(∑ k, w k • B k)))` [Lieb1973], [Tropp2012].
-* `Matrix.trace_exp_add_log_midpoint_le`: midpoint specialization of Lieb's concavity theorem.
-* `Matrix.log_midpoint_exp_neg_le_sq_div_two`: matrix log-cosh bound
+* `Cslib.ForMathlib.Matrix.trace_exp_add_log_midpoint_le`: midpoint specialization of Lieb's
+  concavity theorem.
+* `Cslib.ForMathlib.Matrix.log_midpoint_exp_neg_le_sq_div_two`: matrix log-cosh bound
   `log((exp A + exp (-A)) / 2) ≤ (1 / 2) • A ^ 2` [Tropp2012].
 
 ## References
@@ -48,7 +51,9 @@ martingales.
 
 public section
 
-namespace Matrix
+open Matrix
+
+namespace Cslib.ForMathlib.Matrix
 
 open Finset Cslib.Probability
 open scoped BigOperators ComplexOrder MatrixOrder Matrix.Norms.L2Operator
@@ -196,4 +201,4 @@ theorem log_midpoint_exp_neg_le_sq_div_two {A : Matrix ι ι ℝ} (hA : A.IsHerm
 
 end TraceExpResults
 
-end Matrix
+end Cslib.ForMathlib.Matrix

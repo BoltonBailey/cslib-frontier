@@ -48,6 +48,8 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.GameTheory.FacilityLocationMaxCost
 
 open Cslib.GameTheory.FacilityLocation
+open Cslib.ForMathlib.Fintype (lowerMedian lowerMedian_def orderStatistic_eq_of_isOrderStatistic
+  orderStatistic_isOrderStatistic)
 
 private def prof3 : Fin 3 → ℝ := ![0, 1, 10]
 
@@ -64,9 +66,9 @@ private theorem prof3_optMaxCost : optMaxCost prof3 = 5 := by
   rw [optMaxCost_real_eq, prof3_leftmost_rightmost.1, prof3_leftmost_rightmost.2]
   norm_num
 
-private theorem prof3_lowerMedian : Fintype.lowerMedian prof3 = 1 := by
-  rw [Fintype.lowerMedian_def]
-  refine Fintype.orderStatistic_eq_of_isOrderStatistic (by decide) ⟨⟨1, rfl⟩, ?_, ?_⟩
+private theorem prof3_lowerMedian : lowerMedian prof3 = 1 := by
+  rw [lowerMedian_def]
+  refine orderStatistic_eq_of_isOrderStatistic (by decide) ⟨⟨1, rfl⟩, ?_, ?_⟩
   · have heq : (Finset.univ.filter fun j : Fin 3 => prof3 j < 1) = {0} := by
       ext j
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
@@ -155,11 +157,11 @@ example :
   refine ⟨medianMechanism_isGroupStrategyProof, ?_⟩
   rw [medianMechanism, Mechanism.hasMaxCostApproxRatio_deterministic_iff _ zero_le_one]
   intro x
-  have hmed : Fintype.lowerMedian x = x 0 := by
-    obtain ⟨i, hi⟩ := (Fintype.orderStatistic_isOrderStatistic x (k := 0) (by decide)).1
-    rw [Fintype.lowerMedian_def, show (Fintype.card (Fin 1) - 1) / 2 = 0 by decide, ← hi,
+  have hmed : lowerMedian x = x 0 := by
+    obtain ⟨i, hi⟩ := (orderStatistic_isOrderStatistic x (k := 0) (by decide)).1
+    rw [lowerMedian_def, show (Fintype.card (Fin 1) - 1) / 2 = 0 by decide, ← hi,
       Subsingleton.elim i 0]
-  have hmc0 : maxCost x (Fintype.lowerMedian x) = 0 := by
+  have hmc0 : maxCost x (lowerMedian x) = 0 := by
     refine le_antisymm ?_ (maxCost_nonneg x _)
     rw [maxCost_le_iff, hmed]
     intro i

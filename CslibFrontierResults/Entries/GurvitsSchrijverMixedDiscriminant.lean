@@ -83,24 +83,24 @@ register_result "gurvits-bapat-mixed-discriminant-and-alexandrov-fenchel" where
         Duke Math. J. 143(2):205–223, 2008)" }
   ]
   theorems := [
-    Matrix.factorial_div_pow_le_mixedDiscriminant,
-    Matrix.mixedDiscriminant_pos_iff_exists_linearIndependent,
-    Matrix.operator_schrijver_mixedDiscriminant_lower_bound,
-    Matrix.voorhoeve_gurvits_permanent_lower_bound_nat,
-    Matrix.mixedDiscriminant_alexandrov_fenchel,
-    Matrix.permanent_alexandrov_fenchel
+    Cslib.ForMathlib.Matrix.factorial_div_pow_le_mixedDiscriminant,
+    Cslib.ForMathlib.Matrix.mixedDiscriminant_pos_iff_exists_linearIndependent,
+    Cslib.ForMathlib.Matrix.operator_schrijver_mixedDiscriminant_lower_bound,
+    Cslib.ForMathlib.Matrix.voorhoeve_gurvits_permanent_lower_bound_nat,
+    Cslib.ForMathlib.Matrix.mixedDiscriminant_alexandrov_fenchel,
+    Cslib.ForMathlib.Matrix.permanent_alexandrov_fenchel
   ]
   corollaries := [
-    Matrix.detLinearForm_isHStable,
-    Matrix.gurvits_rank_mixedDiscriminant_lower_bound,
-    Matrix.exp_neg_lt_mixedDiscriminant,
-    Matrix.exp_neg_lt_permanent,
-    Matrix.sharp_operator_schrijver_mixedDiscriminant_lower_bound,
-    Matrix.schrijver_permanent_lower_bound_real_of_card_support_le,
-    Matrix.sharp_schrijver_permanent_lower_bound_real,
-    Matrix.schrijver_bregman_permanent_pincer,
-    Matrix.cubic_bipartite_permanent_pincer,
-    Matrix.mixedDiscriminant_pair_logConcave
+    Cslib.ForMathlib.Matrix.detLinearForm_isHStable,
+    Cslib.ForMathlib.Matrix.gurvits_rank_mixedDiscriminant_lower_bound,
+    Cslib.ForMathlib.Matrix.exp_neg_lt_mixedDiscriminant,
+    Cslib.ForMathlib.Matrix.exp_neg_lt_permanent,
+    Cslib.ForMathlib.Matrix.sharp_operator_schrijver_mixedDiscriminant_lower_bound,
+    Cslib.ForMathlib.Matrix.schrijver_permanent_lower_bound_real_of_card_support_le,
+    Cslib.ForMathlib.Matrix.sharp_schrijver_permanent_lower_bound_real,
+    Cslib.ForMathlib.Matrix.schrijver_bregman_permanent_pincer,
+    Cslib.ForMathlib.Matrix.cubic_bipartite_permanent_pincer,
+    Cslib.ForMathlib.Matrix.mixedDiscriminant_pair_logConcave
   ]
   review := .agentReviewed
   reviewNote := "Agent source check (0 human reviews) by reviewer-t1-1c-shard8 on 2026-12-11 \

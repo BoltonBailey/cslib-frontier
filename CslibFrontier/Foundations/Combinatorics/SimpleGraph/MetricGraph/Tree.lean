@@ -23,43 +23,43 @@ and branches at any base point `p` partition `{ q | q ≠ p }`.
 
 ## Main definitions
 
-* `SimpleGraph.MetricGraph.edgeProj`: the `1`-Lipschitz projection of `MetricGraph W` onto the
-  segment `[0, W.weight d.edge]` along a bridge dart `d`.
-* `SimpleGraph.MetricGraph.treeMedian`: the unique point in
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.edgeProj`: the `1`-Lipschitz projection of
+  `MetricGraph W` onto the segment `[0, W.weight d.edge]` along a bridge dart `d`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.treeMedian`: the unique point in
   `interval x y ∩ interval y z ∩ interval z x` for a tree metric graph.
-* `SimpleGraph.MetricGraph.branch`: the branch `{ w | p ∉ interval q w }` of `MetricGraph W`
-  pointing from `p` toward `q`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.branch`: the branch `{ w | p ∉ interval q w }` of
+  `MetricGraph W` pointing from `p` toward `q`.
 
 ## Main results
 
-* `SimpleGraph.MetricGraph.vertexDist_adj`: adjacent vertices in a tree have `vertexDist` equal
-  to their edge weight.
-* `SimpleGraph.MetricGraph.eq_of_mem_interval_dist_eq`,
-  `SimpleGraph.MetricGraph.IsGeodesic.eq_on`: uniqueness of shortest paths and geodesics in tree
-  metric graphs.
-* `SimpleGraph.MetricGraph.exists_treeMedian`, `SimpleGraph.MetricGraph.eq_treeMedian_of_mem`,
-  `SimpleGraph.MetricGraph.dist_add_dist_eq_treeMedian`: existence, uniqueness, and shortest-path
-  projection property of `treeMedian`.
-* `SimpleGraph.MetricGraph.exists_isometry_interval`,
-  `SimpleGraph.MetricGraph.interval_subset_union`: intervals are isometric to real segments, and
-  `interval x z ⊆ interval x y ∪ interval y z`.
-* `SimpleGraph.MetricGraph.mem_branch_iff_of_mem_interval`,
-  `SimpleGraph.MetricGraph.mem_branch_vertex_iff_edgeProj_pos`: branch membership through a point
-  between `z` and the base points, and branches at a vertex through bridge projections.
-* `SimpleGraph.MetricGraph.branch_eq_of_mem`,
-  `SimpleGraph.MetricGraph.branch_disjoint_of_mem_interval`,
-  `SimpleGraph.MetricGraph.exists_stem_segment`: branch equivalence and unbranched stem geometry
-  needed for strategyproof facility location on trees.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.vertexDist_adj`: adjacent vertices in a tree have
+  `vertexDist` equal to their edge weight.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.eq_of_mem_interval_dist_eq`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic.eq_on`: uniqueness of shortest paths and
+  geodesics in tree metric graphs.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.exists_treeMedian`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.eq_treeMedian_of_mem`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.dist_add_dist_eq_treeMedian`: existence, uniqueness,
+  and shortest-path projection property of `treeMedian`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.exists_isometry_interval`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.interval_subset_union`: intervals are isometric to
+  real segments, and `interval x z ⊆ interval x y ∪ interval y z`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.mem_branch_iff_of_mem_interval`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.mem_branch_vertex_iff_edgeProj_pos`: branch membership
+  through a point between `z` and the base points, and branches at a vertex through bridge
+  projections.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.branch_eq_of_mem`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.branch_disjoint_of_mem_interval`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.exists_stem_segment`: branch equivalence and
+  unbranched stem geometry needed for strategyproof facility location on trees.
 -/
 
 public section
 
 open scoped unitInterval
-open Cslib.ForMathlib.SimpleGraph.MetricGraph (eq_vertex_or_edgePoint_of_dist_vertex_lt)
+open SimpleGraph SimpleGraph.MetricGraph
 
-namespace SimpleGraph
-
-namespace MetricGraph
+namespace Cslib.ForMathlib.SimpleGraph.MetricGraph
 
 universe u
 
@@ -748,8 +748,7 @@ theorem IsGeodesic.eq_on [Finite V] (hT : W.graph.IsTree) {x y : MetricGraph W}
     {γ₁ γ₂ : ℝ → MetricGraph W} (h₁ : IsGeodesic x y γ₁) (h₂ : IsGeodesic x y γ₂)
     {t : ℝ} (ht : t ∈ Set.Icc 0 (Dist.dist x y)) : γ₁ t = γ₂ t :=
   eq_of_mem_interval_dist_eq hT (h₁.mem_interval ht) (h₂.mem_interval ht)
-    ((Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic.dist_left h₁ ht).trans
-      (Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic.dist_left h₂ ht).symm)
+    ((IsGeodesic.dist_left h₁ ht).trans (IsGeodesic.dist_left h₂ ht).symm)
 
 theorem interval_dist_eq_abs [Finite V] (hT : W.graph.IsTree) {x y z₁ z₂ : MetricGraph W}
     (hz₁ : z₁ ∈ interval x y) (hz₂ : z₂ ∈ interval x y) :
@@ -764,7 +763,8 @@ theorem interval_dist_eq_abs [Finite V] (hT : W.graph.IsTree) {x y z₁ z₂ : M
     ⟨_root_.dist_nonneg,
       by linarith [mem_interval_iff.mp hz₂, _root_.dist_nonneg (x := z₂) (y := y)]⟩
   conv_lhs =>
-    rw [← h1, ← h2, hγ₁.eq_on hT hγ hmem1, hγ₂.eq_on hT hγ hmem2, hγ.dist_eq hmem1 hmem2]
+    rw [← h1, ← h2, IsGeodesic.eq_on hT hγ₁ hγ hmem1, IsGeodesic.eq_on hT hγ₂ hγ hmem2,
+      hγ.dist_eq hmem1 hmem2]
 
 theorem mem_interval_of_mem_interval_dist_le [Finite V] (hT : W.graph.IsTree)
     {x y z w : MetricGraph W} (hz : z ∈ interval x y) (hw : w ∈ interval x y)
@@ -810,7 +810,7 @@ theorem exists_isometry_interval [Finite V] (hT : W.graph.IsTree) (a b : MetricG
     have hmem : Dist.dist a z ∈ Set.Icc 0 (Dist.dist a b) :=
       ⟨_root_.dist_nonneg,
         by linarith [mem_interval_iff.mp hz, _root_.dist_nonneg (x := z) (y := b)]⟩
-    exact ⟨⟨Dist.dist a z, hmem⟩, (hγ'.eq_on hT hγ hmem).symm.trans hgz⟩
+    exact ⟨⟨Dist.dist a z, hmem⟩, (IsGeodesic.eq_on hT hγ' hγ hmem).symm.trans hgz⟩
 
 end TreeGeodesic
 
@@ -1361,6 +1361,4 @@ theorem exists_stem_segment [Finite V] (hT : W.graph.IsTree) {y q : MetricGraph 
 
 end TreeMedian
 
-end MetricGraph
-
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph.MetricGraph

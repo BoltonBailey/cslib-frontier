@@ -84,7 +84,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.SecretSharing.Hierarchical
 
-open Cslib.Probability Cslib.Probability.PMF Polynomial Polynomial.Birkhoff
+open Cslib.Probability Cslib.Probability.PMF Polynomial Cslib.ForMathlib.Polynomial.Birkhoff
 open scoped Matrix
 
 /-! ### Hadamard integer determinant bound and prime-field transfer -/

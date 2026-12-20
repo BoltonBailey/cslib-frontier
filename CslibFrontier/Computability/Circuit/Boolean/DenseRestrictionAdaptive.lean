@@ -92,6 +92,7 @@ public section
 namespace Cslib.Circuits.Boolean
 
 open Cslib.Circuits Cslib.Communication Cslib.BitString Formula
+open Cslib.ForMathlib.Finset (exists_cover_zero_or_one)
 
 variable {m n : ℕ}
 
@@ -345,7 +346,7 @@ theorem formulaDepth_le_ecomplexity_incomparable_slice {g : BitString n → Bool
     obtain ⟨b, ws, hws, hlen, hcov⟩ : ∃ (b : Bool) (ws : List (BitString n)),
         (∀ w ∈ ws, w ∈ F₀) ∧ ws.length ≤ Nat.clog 2 (F₀.card + 1) ∧
           ∀ y ∈ F₀, ∃ w ∈ ws, (if b then !(M y w) else M w y) = true :=
-      (Finset.exists_cover_zero_or_one M F₀ F₀).elim
+      (exists_cover_zero_or_one M F₀ F₀).elim
         (fun ⟨ws, hws, hlen, hcov⟩ => ⟨true, ws, hws, hlen, fun y hy =>
           let ⟨w, hw, hMw⟩ := hcov y hy; ⟨w, hw, by simp [hMw]⟩⟩)
         (fun ⟨ws, hws, hlen, hcov⟩ => ⟨false, ws, hws, hlen, fun y hy =>

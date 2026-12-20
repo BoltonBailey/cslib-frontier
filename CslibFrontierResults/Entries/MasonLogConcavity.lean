@@ -26,17 +26,17 @@ register_result "mason-second-conjecture-matroid-ultra-log-concavity" where
       locator := "arXiv:2203.01533, Section 4.1, eq. (4.1)" }
   ]
   theorems := [
-    Matroid.mason_ultra_log_concave,
-    SimpleGraph.spanningForestCount_ultra_log_concave
+    Cslib.ForMathlib.Matroid.mason_ultra_log_concave,
+    Cslib.ForMathlib.SimpleGraph.spanningForestCount_ultra_log_concave
   ]
   scope := "For every finite matroid M : Matroid α ([M.Finite]) and every integer k ≥ 1, \
-    (k + 1) * M.indepCount (k + 1) * M.indepCount (k - 1) ≤ k * (M.indepCount k) ^ 2, proved \
+    (k + 1) * indepCount M (k + 1) * indepCount M (k - 1) ≤ k * (indepCount M k) ^ 2, proved \
     via the rational combinatorial contraction atlas over ℚ. Specializing to the cycle matroid \
     Cslib.ForMathlib.SimpleGraph.cycleMatroid G of any finite simple graph G ([Finite V]) yields \
-    the same \
-    ultra-log-concavity bound for SimpleGraph.spanningForestCount G k (all k-edge acyclic \
-    spanning subgraphs H ≤ G). Establishes Mason's second conjecture, not Mason's third \
-    conjecture with the additional (n - k + 1) / (n - k) factor."
+    the same ultra-log-concavity bound for \
+    Cslib.ForMathlib.SimpleGraph.spanningForestCount G k (all k-edge acyclic spanning subgraphs \
+    H ≤ G). Establishes Mason's second conjecture, not Mason's third conjecture with the \
+    additional (n - k + 1) / (n - k) factor."
 
 register_result "matroid-independent-set-log-concavity" where
   title := "Log-concavity of matroid independent-set and spanning-forest counts"
@@ -47,11 +47,12 @@ register_result "matroid-independent-set-log-concavity" where
       locator := "arXiv:1511.02888, Section 9" }
   ]
   theorems := [
-    Matroid.indepCount_log_concave,
-    SimpleGraph.spanningForestCount_log_concave
+    Cslib.ForMathlib.Matroid.indepCount_log_concave,
+    Cslib.ForMathlib.SimpleGraph.spanningForestCount_log_concave
   ]
   scope := "For every finite matroid M : Matroid α ([M.Finite]) and every integer k ≥ 1, \
-    M.indepCount (k + 1) * M.indepCount (k - 1) ≤ (M.indepCount k) ^ 2, and for every finite \
+    indepCount M (k + 1) * indepCount M (k - 1) ≤ (indepCount M k) ^ 2, and for every finite \
     simple graph G ([Finite V]) and k ≥ 1, \
-    G.spanningForestCount (k + 1) * G.spanningForestCount (k - 1) ≤ (G.spanningForestCount k) ^ 2, \
-    where SimpleGraph.spanningForestCount G k counts all k-edge acyclic spanning subgraphs H ≤ G."
+    spanningForestCount G (k + 1) * spanningForestCount G (k - 1) ≤ \
+    (spanningForestCount G k) ^ 2, where Cslib.ForMathlib.SimpleGraph.spanningForestCount G k \
+    counts all k-edge acyclic spanning subgraphs H ≤ G."

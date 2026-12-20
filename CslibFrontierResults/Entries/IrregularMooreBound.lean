@@ -19,8 +19,8 @@ register_result "alon-hoory-linial-irregular-moore-bound" where
       locator := "pp. 53–54 (author manuscript ahl1.pdf, pp. 1–2; proof on pp. 2–4)" }
   ]
   theorems := [
-    SimpleGraph.mooreBound_le_card_of_le_egirth,
-    SimpleGraph.mooreBound_girth_le_card
+    Cslib.ForMathlib.SimpleGraph.mooreBound_le_card_of_le_egirth,
+    Cslib.ForMathlib.SimpleGraph.mooreBound_girth_le_card
   ]
   scope := "Applies to every finite simple graph G : SimpleGraph V over [Fintype V] with \
     [DecidableRel G.Adj], every real threshold d ≥ 2 with average degree \

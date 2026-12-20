@@ -89,6 +89,8 @@ public section
 namespace Cslib.Probability.MatrixConcentration
 
 open scoped BigOperators Matrix Matrix.Norms.L2Operator MatrixOrder
+open Cslib.ForMathlib.Matrix (log_midpoint_exp_neg_le_sq_div_two posDef_exp_of_isHermitian
+  trace_exp_add_log_midpoint_le trace_exp_mono_of_le)
 
 /-! ## Section 1: Finite Real Symmetric Matrix Khintchine Inequalities -/
 
@@ -159,16 +161,16 @@ private lemma expect_trace_exp_rademacher_fin_le {n : Type*} [Fintype n] [Decida
         simp only [Units.val_one, Units.val_neg, Int.cast_one, Int.cast_neg, one_smul, neg_smul,
           Nat.cast_ofNat]
         ring
-      refine hpair.le.trans ((Matrix.trace_exp_add_log_midpoint_le hH₁
-        (Matrix.posDef_exp_of_isHermitian (hA 0))
-        (Matrix.posDef_exp_of_isHermitian (hA 0).neg)).trans (Matrix.trace_exp_mono_of_le
+      refine hpair.le.trans ((trace_exp_add_log_midpoint_le hH₁
+        (posDef_exp_of_isHermitian (hA 0))
+        (posDef_exp_of_isHermitian (hA 0).neg)).trans (trace_exp_mono_of_le
           (hH₁.add (IsSelfAdjoint.log : (CFC.log ((1 / 2 : ℝ) •
             (NormedSpace.exp (A 0) + NormedSpace.exp (-A 0)))).IsHermitian)) ?_))
       rw [show H + (1 / 2 : ℝ) • ∑ k : Fin (m + 1), A k ^ 2 = H₁ + (1 / 2 : ℝ) • A 0 ^ 2 by
         simp only [H₁, Fin.sum_univ_succ, smul_add]
         abel, Matrix.le_iff]
       simpa only [add_sub_add_left_eq_sub] using
-        Matrix.le_iff.mp (Matrix.log_midpoint_exp_neg_le_sq_div_two (hA 0)).2
+        Matrix.le_iff.mp (log_midpoint_exp_neg_le_sq_div_two (hA 0)).2
 
 /-- Exponential moment bound for the operator norm of a finite Rademacher matrix sum. -/
 lemma expect_exp_mul_l2OpNorm_rademacher_sum_le {ι n : Type*} [Fintype ι] [DecidableEq ι]

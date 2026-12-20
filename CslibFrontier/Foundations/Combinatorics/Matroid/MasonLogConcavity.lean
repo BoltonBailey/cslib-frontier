@@ -25,30 +25,34 @@ Theorem 9.9(3)), and applies the graphic (cycle) matroid `Cslib.ForMathlib.Simpl
 from `CslibFrontier.Foundations.Combinatorics.Matroid.Graphic` to deduce ultra-log-concavity and
 log-concavity for spanning-forest counts of all finite simple graphs.
 
-The matroid headline `Matroid.mason_ultra_log_concave` establishes **Mason's second conjecture**
-`(k + 1) * I_{k+1}(M) * I_{k-1}(M) ≤ k * I_k(M)^2` ([HuhSchroterWang2022], Corollary 9;
-[ChanPak2022], Theorem 4.1), not Mason's third/strongest conjecture with the additional
-`(n - k + 1) / (n - k)` factor. For a simple graph `G`, `SimpleGraph.spanningForestCount G k`
-counts all acyclic `k`-edge spanning subgraphs `H ≤ G` (distinguishing it from maximal spanning
-forests in `CslibFrontier.Algorithms.Lean.Kruskal.Basic`).
+The matroid headline `Cslib.ForMathlib.Matroid.mason_ultra_log_concave` establishes **Mason's
+second conjecture** `(k + 1) * I_{k+1}(M) * I_{k-1}(M) ≤ k * I_k(M)^2` ([HuhSchroterWang2022],
+Corollary 9; [ChanPak2022], Theorem 4.1), not Mason's third/strongest conjecture with the
+additional `(n - k + 1) / (n - k)` factor. For a simple graph `G`,
+`Cslib.ForMathlib.SimpleGraph.spanningForestCount G k` counts all acyclic `k`-edge spanning
+subgraphs `H ≤ G` (distinguishing it from maximal spanning forests in
+`CslibFrontier.Algorithms.Lean.Kruskal.Basic`).
 
 ## Main definitions
 
-* `Matroid.indepCount`: number `I_k(M)` of `k`-element independent subsets of a finite matroid `M`.
-* `SimpleGraph.spanningForestCount`: number `τ_k(G)` of `k`-edge acyclic spanning subgraphs of a
-  finite simple graph `G`.
+* `Cslib.ForMathlib.Matroid.indepCount`: number `I_k(M)` of `k`-element independent subsets of a
+  finite matroid `M`.
+* `Cslib.ForMathlib.SimpleGraph.spanningForestCount`: number `τ_k(G)` of `k`-edge acyclic spanning
+  subgraphs of a finite simple graph `G`.
 
 ## Main results
 
-* `Matroid.mason_ultra_log_concave`: for every finite matroid `M` and `1 ≤ k`,
-  `(k + 1) * M.indepCount (k + 1) * M.indepCount (k - 1) ≤ k * (M.indepCount k) ^ 2`.
-* `Matroid.indepCount_log_concave`: for every finite matroid `M` and `1 ≤ k`,
-  `M.indepCount (k + 1) * M.indepCount (k - 1) ≤ (M.indepCount k) ^ 2`.
-* `SimpleGraph.spanningForestCount_ultra_log_concave`: for every finite simple graph `G` and
-  `1 ≤ k`, `(k + 1) * G.spanningForestCount (k + 1) * G.spanningForestCount (k - 1) ≤
-  k * (G.spanningForestCount k) ^ 2`.
-* `SimpleGraph.spanningForestCount_log_concave`: for every finite simple graph `G` and `1 ≤ k`,
-  `G.spanningForestCount (k + 1) * G.spanningForestCount (k - 1) ≤ (G.spanningForestCount k) ^ 2`.
+* `Cslib.ForMathlib.Matroid.mason_ultra_log_concave`: for every finite matroid `M` and `1 ≤ k`,
+  `(k + 1) * indepCount M (k + 1) * indepCount M (k - 1) ≤ k * (indepCount M k) ^ 2`.
+* `Cslib.ForMathlib.Matroid.indepCount_log_concave`: for every finite matroid `M` and `1 ≤ k`,
+  `indepCount M (k + 1) * indepCount M (k - 1) ≤ (indepCount M k) ^ 2`.
+* `Cslib.ForMathlib.SimpleGraph.spanningForestCount_ultra_log_concave`: for every finite simple
+  graph `G` and `1 ≤ k`,
+  `(k + 1) * spanningForestCount G (k + 1) * spanningForestCount G (k - 1) ≤
+  k * (spanningForestCount G k) ^ 2`.
+* `Cslib.ForMathlib.SimpleGraph.spanningForestCount_log_concave`: for every finite simple graph `G`
+  and `1 ≤ k`, `spanningForestCount G (k + 1) * spanningForestCount G (k - 1) ≤
+  (spanningForestCount G k) ^ 2`.
 
 ## References
 
@@ -68,7 +72,9 @@ public section
 
 /-! ### 1. Independent-Set Counts and Mason's Second Conjecture on `Matroid` -/
 
-namespace Matroid
+open Matroid
+
+namespace Cslib.ForMathlib.Matroid
 
 /-- The number `I_k(M)` of `k`-element independent subsets of a finite matroid `M`. The `[M.Finite]`
 guard ensures that `Set.ncard` counts a finite family rather than returning `0` on an infinite
@@ -79,18 +85,18 @@ noncomputable def indepCount {α : Type*} (M : Matroid α) [M.Finite] (k : ℕ) 
   {I : Set α | M.Indep I ∧ I.encard = k}.ncard
 
 /-- Every finite matroid has exactly one `0`-element independent set (the empty set). -/
-@[simp] theorem indepCount_zero {α : Type*} (M : Matroid α) [M.Finite] : M.indepCount 0 = 1 := by
+@[simp] theorem indepCount_zero {α : Type*} (M : Matroid α) [M.Finite] : indepCount M 0 = 1 := by
   have hset : {I : Set α | M.Indep I ∧ I.encard = (0 : ℕ)} = {∅} := by
     ext I
     simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff, Nat.cast_zero, Set.encard_eq_zero]
     exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨h ▸ M.empty_indep, h⟩⟩
   rw [indepCount, hset, Set.ncard_singleton]
 
-/-- On a finite ground type, `M.indepCount k` equals the number of `k`-element `Finset`s
+/-- On a finite ground type, `indepCount M k` equals the number of `k`-element `Finset`s
 independent in `M`. -/
 theorem indepCount_eq_card_finset {α : Type*} [Fintype α] (M : Matroid α)
     (k : ℕ) [DecidablePred fun S : Finset α => M.Indep (S : Set α) ∧ S.card = k] :
-    M.indepCount k =
+    indepCount M k =
       (Finset.univ.filter fun S : Finset α => M.Indep (S : Set α) ∧ S.card = k).card := by
   classical
   rw [indepCount, ← Set.ncard_coe_finset]
@@ -113,13 +119,13 @@ theorem indepCount_eq_card_finset {α : Type*} [Fintype α] (M : Matroid α)
 /-- **Mason's second conjecture** (ultra-log-concavity of independent-set counts;
 [HuhSchroterWang2022], Corollary 9; [ChanPak2022], Theorem 4.1; conjectured by [Mason1972]):
 for every finite matroid `M` and `1 ≤ k`,
-`(k + 1) * M.indepCount (k + 1) * M.indepCount (k - 1) ≤ k * (M.indepCount k) ^ 2`.
+`(k + 1) * indepCount M (k + 1) * indepCount M (k - 1) ≤ k * (indepCount M k) ^ 2`.
 
 This establishes Mason's second conjecture (`I_k^2 ≥ ((k + 1) / k) I_{k-1} I_{k+1}`), not Mason's
 third/strongest conjecture with the additional `(n - k + 1) / (n - k)` factor. -/
 theorem mason_ultra_log_concave {α : Type*} (M : Matroid α) [M.Finite]
     {k : ℕ} (hk : 1 ≤ k) :
-    (k + 1) * M.indepCount (k + 1) * M.indepCount (k - 1) ≤ k * (M.indepCount k) ^ 2 := by
+    (k + 1) * indepCount M (k + 1) * indepCount M (k - 1) ≤ k * (indepCount M k) ^ 2 := by
   classical
   let : Fintype M.E := M.ground_finite.fintype
   let M' : Cslib.Combinatorics.Matroid.FinMatroid M.E :=
@@ -139,7 +145,7 @@ theorem mason_ultra_log_concave {α : Type*} (M : Matroid α) [M.Finite]
         change M.Indep (Subtype.val '' ((insert x I : Finset M.E) : Set M.E))
         rw [Finset.coe_insert, Set.image_insert_eq]
         exact hIe }
-  have hcount : ∀ r : ℕ, M.indepCount r = M'.indepCount r := fun r => by
+  have hcount : ∀ r : ℕ, indepCount M r = M'.indepCount r := fun r => by
     symm
     refine Set.ncard_congr (fun (S : Finset M.E) _ => Subtype.val '' (S : Set M.E))
       (fun S hS => by
@@ -165,26 +171,29 @@ theorem mason_ultra_log_concave {α : Type*} (M : Matroid α) [M.Finite]
 
 /-- **Log-concavity of matroid independent-set counts** ([AdiprasitoHuhKatz2018], Theorem 9.9(3);
 conjectured by [Mason1972]): for every finite matroid `M` and `1 ≤ k`,
-`M.indepCount (k + 1) * M.indepCount (k - 1) ≤ (M.indepCount k) ^ 2`. -/
+`indepCount M (k + 1) * indepCount M (k - 1) ≤ (indepCount M k) ^ 2`. -/
 theorem indepCount_log_concave {α : Type*} (M : Matroid α) [M.Finite]
     {k : ℕ} (hk : 1 ≤ k) :
-    M.indepCount (k + 1) * M.indepCount (k - 1) ≤ (M.indepCount k) ^ 2 := by
-  have h := M.mason_ultra_log_concave hk
-  have hle : k * (M.indepCount (k + 1) * M.indepCount (k - 1)) ≤ k * (M.indepCount k) ^ 2 :=
-    calc k * (M.indepCount (k + 1) * M.indepCount (k - 1))
-        ≤ (k + 1) * (M.indepCount (k + 1) * M.indepCount (k - 1)) :=
+    indepCount M (k + 1) * indepCount M (k - 1) ≤ (indepCount M k) ^ 2 := by
+  have h := mason_ultra_log_concave M hk
+  have hle : k * (indepCount M (k + 1) * indepCount M (k - 1)) ≤ k * (indepCount M k) ^ 2 :=
+    calc k * (indepCount M (k + 1) * indepCount M (k - 1))
+        ≤ (k + 1) * (indepCount M (k + 1) * indepCount M (k - 1)) :=
           Nat.mul_le_mul_right _ (Nat.le_succ k)
-      _ = (k + 1) * M.indepCount (k + 1) * M.indepCount (k - 1) := by ring
-      _ ≤ k * (M.indepCount k) ^ 2 := h
+      _ = (k + 1) * indepCount M (k + 1) * indepCount M (k - 1) := by ring
+      _ ≤ k * (indepCount M k) ^ 2 := h
   exact Nat.le_of_mul_le_mul_left hle (by omega)
 
-end Matroid
+end Cslib.ForMathlib.Matroid
 
 /-! ### 2. Spanning-Forest Log-Concavity -/
 
-namespace SimpleGraph
+open SimpleGraph
 
-open Cslib.ForMathlib.SimpleGraph (cycleMatroid cycleMatroid_indep_iff)
+namespace Cslib.ForMathlib.SimpleGraph
+
+open Cslib.ForMathlib.Matroid (indepCount indepCount_eq_card_finset mason_ultra_log_concave
+  indepCount_log_concave)
 
 /-- The number `τ_k(G)` of `k`-edge acyclic spanning subgraphs (spanning forests with `k` edges)
 of a finite simple graph `G`. Unlike maximal spanning forests
@@ -200,8 +209,8 @@ noncomputable def spanningForestCount {V : Type*} [Finite V] (G : SimpleGraph V)
 independent sets of `cycleMatroid G`. -/
 theorem spanningForestCount_eq_indepCount_cycleMatroid {V : Type*} [Finite V]
     (G : SimpleGraph V) (k : ℕ) :
-    G.spanningForestCount k = (cycleMatroid G).indepCount k := by
-  rw [spanningForestCount, Matroid.indepCount]
+    spanningForestCount G k = indepCount (cycleMatroid G) k := by
+  rw [spanningForestCount, indepCount]
   refine Set.ncard_congr (fun (H : SimpleGraph V) _ => H.edgeSet)
     (fun H ⟨hHG, hHacyc, hHcard⟩ =>
       ⟨(cycleMatroid_indep_iff G).mpr
@@ -217,19 +226,19 @@ theorem spanningForestCount_eq_indepCount_cycleMatroid {V : Type*} [Finite V]
       rw [← G.fromEdgeSet_edgeSet]
       exact SimpleGraph.fromEdgeSet_mono hIsub)
 
-/-- On a finite vertex type, `G.spanningForestCount k` equals the number of `k`-element acyclic
+/-- On a finite vertex type, `spanningForestCount G k` equals the number of `k`-element acyclic
 subsets of `G.edgeSet`. -/
 theorem spanningForestCount_eq_card_finset {V : Type*} [Fintype V]
     (G : SimpleGraph V) (k : ℕ)
     [DecidablePred fun I : Finset (Sym2 V) =>
       (I : Set (Sym2 V)) ⊆ G.edgeSet ∧
         (SimpleGraph.fromEdgeSet (I : Set (Sym2 V))).IsAcyclic ∧ I.card = k] :
-    G.spanningForestCount k =
+    spanningForestCount G k =
       (Finset.univ.filter fun I : Finset (Sym2 V) =>
         (I : Set (Sym2 V)) ⊆ G.edgeSet ∧
           (SimpleGraph.fromEdgeSet (I : Set (Sym2 V))).IsAcyclic ∧ I.card = k).card := by
   classical
-  rw [G.spanningForestCount_eq_indepCount_cycleMatroid, (cycleMatroid G).indepCount_eq_card_finset]
+  rw [spanningForestCount_eq_indepCount_cycleMatroid G, indepCount_eq_card_finset (cycleMatroid G)]
   congr 1; ext I
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, cycleMatroid_indep_iff]
   tauto
@@ -237,24 +246,24 @@ theorem spanningForestCount_eq_card_finset {V : Type*} [Fintype V]
 /-- **Ultra-log-concavity of spanning-forest counts** (Mason's second conjecture for graphic
 matroids; [HuhSchroterWang2022], Corollary 9; [ChanPak2022], Theorem 4.1): for every finite simple
 graph `G` and `1 ≤ k`,
-`(k + 1) * G.spanningForestCount (k + 1) * G.spanningForestCount (k - 1) ≤
-  k * (G.spanningForestCount k) ^ 2`. -/
+`(k + 1) * spanningForestCount G (k + 1) * spanningForestCount G (k - 1) ≤
+  k * (spanningForestCount G k) ^ 2`. -/
 theorem spanningForestCount_ultra_log_concave {V : Type*} [Finite V]
     (G : SimpleGraph V) {k : ℕ} (hk : 1 ≤ k) :
-    (k + 1) * G.spanningForestCount (k + 1) * G.spanningForestCount (k - 1) ≤
-      k * (G.spanningForestCount k) ^ 2 := by
-  simp_rw [G.spanningForestCount_eq_indepCount_cycleMatroid]
-  exact (cycleMatroid G).mason_ultra_log_concave hk
+    (k + 1) * spanningForestCount G (k + 1) * spanningForestCount G (k - 1) ≤
+      k * (spanningForestCount G k) ^ 2 := by
+  simp_rw [spanningForestCount_eq_indepCount_cycleMatroid G]
+  exact mason_ultra_log_concave (cycleMatroid G) hk
 
 /-- **Log-concavity of spanning-forest counts** ([AdiprasitoHuhKatz2018], Theorem 9.9(3)):
 for every finite simple graph `G` and `1 ≤ k`,
-`G.spanningForestCount (k + 1) * G.spanningForestCount (k - 1) ≤
-  (G.spanningForestCount k) ^ 2`. -/
+`spanningForestCount G (k + 1) * spanningForestCount G (k - 1) ≤
+  (spanningForestCount G k) ^ 2`. -/
 theorem spanningForestCount_log_concave {V : Type*} [Finite V]
     (G : SimpleGraph V) {k : ℕ} (hk : 1 ≤ k) :
-    G.spanningForestCount (k + 1) * G.spanningForestCount (k - 1) ≤
-      (G.spanningForestCount k) ^ 2 := by
-  simp_rw [G.spanningForestCount_eq_indepCount_cycleMatroid]
-  exact (cycleMatroid G).indepCount_log_concave hk
+    spanningForestCount G (k + 1) * spanningForestCount G (k - 1) ≤
+      (spanningForestCount G k) ^ 2 := by
+  simp_rw [spanningForestCount_eq_indepCount_cycleMatroid G]
+  exact indepCount_log_concave (cycleMatroid G) hk
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

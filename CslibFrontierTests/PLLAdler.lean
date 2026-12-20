@@ -20,13 +20,13 @@ the three regimes of the frequency offset `Δω`:
   solution from `0` converges to `π/2`, which is not Lyapunov stable.
 * `Δω = 2` (`|Δω| > K`): `|φ̇| ≥ 1/2`, `φ t ≥ φ 0 + t/2` and `φ → ∞`.
 
-Each block also checks that its solution exists (`Adler.exists_solution`), so the statements are
-not vacuous.
+Each block also checks that its solution exists (`Cslib.ForMathlib.Adler.exists_solution`), so the
+statements are not vacuous.
 -/
 
 namespace CslibFrontierTests.PLLAdler
 
-open Real Filter Topology Adler
+open Real Filter Topology Cslib.ForMathlib.Adler
 
 /-- `arcsin (1/2) = π/6`. -/
 private theorem arcsin_half : arcsin ((3 / 4 : ℝ) / (3 / 2)) = π / 6 := by

@@ -75,7 +75,7 @@ determined by a `ThreeLeafScheme T` assigning to each leg `r` two threshold dist
 
 public section
 
-open SimpleGraph SimpleGraph.MetricGraph
+open SimpleGraph SimpleGraph.MetricGraph Cslib.ForMathlib.SimpleGraph.MetricGraph
 
 namespace Cslib.GameTheory.FacilityLocation
 

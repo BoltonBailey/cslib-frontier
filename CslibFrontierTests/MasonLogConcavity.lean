@@ -33,7 +33,12 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.MasonLogConcavity
 
 open Finset Set
-open Cslib.ForMathlib.SimpleGraph (cycleMatroid cycleMatroid_ground cycleMatroid_indep_iff)
+open Cslib.ForMathlib.Matroid (indepCount indepCount_zero indepCount_eq_card_finset
+  mason_ultra_log_concave indepCount_log_concave)
+open Cslib.ForMathlib.SimpleGraph (cycleMatroid cycleMatroid_ground cycleMatroid_indep_iff
+  spanningForestCount spanningForestCount_eq_indepCount_cycleMatroid
+  spanningForestCount_eq_card_finset spanningForestCount_ultra_log_concave
+  spanningForestCount_log_concave)
 
 /-! ### 1. Uniform Matroid `U_{2, 4}` -/
 
@@ -53,29 +58,29 @@ private theorem u24_indep_finset_iff (I : Finset (Fin 4)) :
       _ _ _ _ (I := I))
 
 private theorem u24_indepCount_eq (k : ℕ) :
-    u24.indepCount k =
+    indepCount u24 k =
       (Finset.univ.filter fun S : Finset (Fin 4) => S.card ≤ 2 ∧ S.card = k).card := by
   classical
-  rw [u24.indepCount_eq_card_finset k]
+  rw [indepCount_eq_card_finset u24 k]
   congr 1; ext S
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, u24_indep_finset_iff]
 
-example : u24.indepCount 0 = 1 := u24.indepCount_zero
+example : indepCount u24 0 = 1 := indepCount_zero u24
 
-example : u24.indepCount 1 = 4 := by
+example : indepCount u24 1 = 4 := by
   rw [u24_indepCount_eq]; decide
 
-example : u24.indepCount 2 = 6 := by
+example : indepCount u24 2 = 6 := by
   rw [u24_indepCount_eq]; decide
 
-example : u24.indepCount 3 = 0 := by
+example : indepCount u24 3 = 0 := by
   rw [u24_indepCount_eq]; decide
 
-example : (1 + 1) * u24.indepCount 2 * u24.indepCount 0 ≤ 1 * (u24.indepCount 1) ^ 2 :=
-  u24.mason_ultra_log_concave (k := 1) le_rfl
+example : (1 + 1) * indepCount u24 2 * indepCount u24 0 ≤ 1 * (indepCount u24 1) ^ 2 :=
+  mason_ultra_log_concave u24 (k := 1) le_rfl
 
-example : u24.indepCount 3 * u24.indepCount 1 ≤ (u24.indepCount 2) ^ 2 :=
-  u24.indepCount_log_concave (k := 2) (by decide)
+example : indepCount u24 3 * indepCount u24 1 ≤ (indepCount u24 2) ^ 2 :=
+  indepCount_log_concave u24 (k := 2) (by decide)
 
 /-! ### 2. Matroid with Both a Loop (`0`) and Parallel Elements (`1, 2`) -/
 
@@ -188,10 +193,10 @@ private theorem loopParMatroid_indep_finset_iff (I : Finset (Fin 4)) :
     (IndepMatroid.ofFinset_indep (α := Fin 4) Set.univ loopParPred _ _ _ _ (I := I))
 
 private theorem loopParMatroid_indepCount_eq (k : ℕ) :
-    loopParMatroid.indepCount k =
+    indepCount loopParMatroid k =
       (Finset.univ.filter fun S : Finset (Fin 4) => loopParPred S ∧ S.card = k).card := by
   classical
-  rw [loopParMatroid.indepCount_eq_card_finset k]
+  rw [indepCount_eq_card_finset loopParMatroid k]
   congr 1; ext S
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, loopParMatroid_indep_finset_iff]
 
@@ -211,29 +216,29 @@ example : loopParMatroid.Indep ({1, 3} : Set (Fin 4)) := by
   rw [hcoe, loopParMatroid_indep_finset_iff]
   decide
 
-example : loopParMatroid.indepCount 0 = 1 := loopParMatroid.indepCount_zero
+example : indepCount loopParMatroid 0 = 1 := indepCount_zero loopParMatroid
 
-example : loopParMatroid.indepCount 1 = 3 := by
+example : indepCount loopParMatroid 1 = 3 := by
   rw [loopParMatroid_indepCount_eq]; decide
 
-example : loopParMatroid.indepCount 2 = 2 := by
+example : indepCount loopParMatroid 2 = 2 := by
   rw [loopParMatroid_indepCount_eq]; decide
 
-example : loopParMatroid.indepCount 3 = 0 := by
+example : indepCount loopParMatroid 3 = 0 := by
   rw [loopParMatroid_indepCount_eq]; decide
 
-example : (1 + 1) * loopParMatroid.indepCount 2 * loopParMatroid.indepCount 0 ≤
-    1 * (loopParMatroid.indepCount 1) ^ 2 :=
-  loopParMatroid.mason_ultra_log_concave (k := 1) le_rfl
+example : (1 + 1) * indepCount loopParMatroid 2 * indepCount loopParMatroid 0 ≤
+    1 * (indepCount loopParMatroid 1) ^ 2 :=
+  mason_ultra_log_concave loopParMatroid (k := 1) le_rfl
 
 /-! ### 3. Boundary Loopy Matroid -/
 
-example : (Matroid.loopyOn (Set.univ : Set (Fin 3))).indepCount 0 = 1 :=
-  Matroid.indepCount_zero _
+example : indepCount (Matroid.loopyOn (Set.univ : Set (Fin 3))) 0 = 1 :=
+  indepCount_zero _
 
-example : (Matroid.loopyOn (Set.univ : Set (Fin 3))).indepCount 1 = 0 := by
+example : indepCount (Matroid.loopyOn (Set.univ : Set (Fin 3))) 1 = 0 := by
   classical
-  rw [Matroid.indepCount_eq_card_finset]
+  rw [indepCount_eq_card_finset]
   have hemp : (Finset.univ.filter fun S : Finset (Fin 3) =>
       (Matroid.loopyOn (Set.univ : Set (Fin 3))).Indep (S : Set (Fin 3)) ∧ S.card = 1) = ∅ := by
     rw [Finset.filter_eq_empty_iff]
@@ -265,9 +270,9 @@ private theorem isAcyclic_of_card_le_two {V : Type*} {I : Finset (Sym2 V)} (hcar
 /-- On `n` vertices, no acyclic simple graph has `n` or more edges. -/
 private theorem spanningForestCount_eq_zero_of_card_le {V : Type*} [Fintype V] [Nonempty V]
     (G : SimpleGraph V) {k : ℕ} (hk : Fintype.card V ≤ k) :
-    G.spanningForestCount k = 0 := by
+    spanningForestCount G k = 0 := by
   classical
-  rw [G.spanningForestCount_eq_card_finset k, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+  rw [spanningForestCount_eq_card_finset G k, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
   intro I _ ⟨hIsub, hIacyc, hIcard⟩
   have hEdge : (SimpleGraph.fromEdgeSet (I : Set (Sym2 V))).edgeSet = (I : Set (Sym2 V)) := by
     rw [SimpleGraph.edgeSet_fromEdgeSet, sdiff_eq_left, Set.disjoint_left]
@@ -279,9 +284,9 @@ private theorem spanningForestCount_eq_zero_of_card_le {V : Type*} [Fintype V] [
 
 private theorem spanningForestCount_le_two_eq_choose {V : Type*} [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] {k : ℕ} (hk : k ≤ 2) :
-    G.spanningForestCount k = G.edgeFinset.card.choose k := by
+    spanningForestCount G k = G.edgeFinset.card.choose k := by
   classical
-  rw [G.spanningForestCount_eq_card_finset k, ← Finset.card_powersetCard]
+  rw [spanningForestCount_eq_card_finset G k, ← Finset.card_powersetCard]
   congr 1; ext I
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_powersetCard]
   constructor
@@ -317,39 +322,39 @@ example : ¬ (cycleMatroid (⊤ : SimpleGraph (Fin 3))).Indep (⊤ : SimpleGraph
   omega
 
 -- Exact `K₃` spanning-forest counts: `τ_0 = 1, τ_1 = 3, τ_2 = 3, τ_3 = 0`.
-example : (⊤ : SimpleGraph (Fin 3)).spanningForestCount 0 = 1 := by
-  rw [SimpleGraph.spanningForestCount_eq_indepCount_cycleMatroid, Matroid.indepCount_zero]
+example : spanningForestCount (⊤ : SimpleGraph (Fin 3)) 0 = 1 := by
+  rw [spanningForestCount_eq_indepCount_cycleMatroid, indepCount_zero]
 
-example : (⊤ : SimpleGraph (Fin 3)).spanningForestCount 1 = 3 := by
+example : spanningForestCount (⊤ : SimpleGraph (Fin 3)) 1 = 3 := by
   rw [spanningForestCount_le_two_eq_choose (⊤ : SimpleGraph (Fin 3)) (by decide)]
   decide
 
-example : (⊤ : SimpleGraph (Fin 3)).spanningForestCount 2 = 3 := by
+example : spanningForestCount (⊤ : SimpleGraph (Fin 3)) 2 = 3 := by
   rw [spanningForestCount_le_two_eq_choose (⊤ : SimpleGraph (Fin 3)) (by decide)]
   decide
 
-example : (⊤ : SimpleGraph (Fin 3)).spanningForestCount 3 = 0 :=
+example : spanningForestCount (⊤ : SimpleGraph (Fin 3)) 3 = 0 :=
   spanningForestCount_eq_zero_of_card_le (⊤ : SimpleGraph (Fin 3)) (by decide)
 
-example : (1 + 1) * (⊤ : SimpleGraph (Fin 3)).spanningForestCount 2 *
-      (⊤ : SimpleGraph (Fin 3)).spanningForestCount 0 ≤
-    1 * ((⊤ : SimpleGraph (Fin 3)).spanningForestCount 1) ^ 2 :=
-  (⊤ : SimpleGraph (Fin 3)).spanningForestCount_ultra_log_concave (k := 1) le_rfl
+example : (1 + 1) * spanningForestCount (⊤ : SimpleGraph (Fin 3)) 2 *
+      spanningForestCount (⊤ : SimpleGraph (Fin 3)) 0 ≤
+    1 * (spanningForestCount (⊤ : SimpleGraph (Fin 3)) 1) ^ 2 :=
+  spanningForestCount_ultra_log_concave (⊤ : SimpleGraph (Fin 3)) (k := 1) le_rfl
 
-example : (⊤ : SimpleGraph (Fin 3)).spanningForestCount 2 *
-      (⊤ : SimpleGraph (Fin 3)).spanningForestCount 0 ≤
-    ((⊤ : SimpleGraph (Fin 3)).spanningForestCount 1) ^ 2 :=
-  (⊤ : SimpleGraph (Fin 3)).spanningForestCount_log_concave (k := 1) le_rfl
+example : spanningForestCount (⊤ : SimpleGraph (Fin 3)) 2 *
+      spanningForestCount (⊤ : SimpleGraph (Fin 3)) 0 ≤
+    (spanningForestCount (⊤ : SimpleGraph (Fin 3)) 1) ^ 2 :=
+  spanningForestCount_log_concave (⊤ : SimpleGraph (Fin 3)) (k := 1) le_rfl
 
 -- Exact `K₄` spanning-forest counts: `τ_0 = 1, τ_1 = 6, τ_2 = 15, τ_3 = 16, τ_4 = 0`.
-example : (⊤ : SimpleGraph (Fin 4)).spanningForestCount 0 = 1 := by
-  rw [SimpleGraph.spanningForestCount_eq_indepCount_cycleMatroid, Matroid.indepCount_zero]
+example : spanningForestCount (⊤ : SimpleGraph (Fin 4)) 0 = 1 := by
+  rw [spanningForestCount_eq_indepCount_cycleMatroid, indepCount_zero]
 
-example : (⊤ : SimpleGraph (Fin 4)).spanningForestCount 1 = 6 := by
+example : spanningForestCount (⊤ : SimpleGraph (Fin 4)) 1 = 6 := by
   rw [spanningForestCount_le_two_eq_choose (⊤ : SimpleGraph (Fin 4)) (by decide)]
   decide
 
-example : (⊤ : SimpleGraph (Fin 4)).spanningForestCount 2 = 15 := by
+example : spanningForestCount (⊤ : SimpleGraph (Fin 4)) 2 = 15 := by
   rw [spanningForestCount_le_two_eq_choose (⊤ : SimpleGraph (Fin 4)) (by decide)]
   decide
 
@@ -434,9 +439,9 @@ private theorem k4_card_three_isAcyclic_iff {I : Finset (Sym2 (Fin 4))}
       · exact SimpleGraph.Walk.end_mem_support p
       · exact hmem
 
-example : (⊤ : SimpleGraph (Fin 4)).spanningForestCount 3 = 16 := by
+example : spanningForestCount (⊤ : SimpleGraph (Fin 4)) 3 = 16 := by
   classical
-  rw [(⊤ : SimpleGraph (Fin 4)).spanningForestCount_eq_card_finset 3]
+  rw [spanningForestCount_eq_card_finset (⊤ : SimpleGraph (Fin 4)) 3]
   have hfilt : (Finset.univ.filter fun I : Finset (Sym2 (Fin 4)) =>
         (I : Set (Sym2 (Fin 4))) ⊆ (⊤ : SimpleGraph (Fin 4)).edgeSet ∧
           (SimpleGraph.fromEdgeSet (I : Set (Sym2 (Fin 4)))).IsAcyclic ∧ I.card = 3) =
@@ -455,12 +460,12 @@ example : (⊤ : SimpleGraph (Fin 4)).spanningForestCount 3 = 16 := by
   rw [hfilt]
   decide
 
-example : (⊤ : SimpleGraph (Fin 4)).spanningForestCount 4 = 0 :=
+example : spanningForestCount (⊤ : SimpleGraph (Fin 4)) 4 = 0 :=
   spanningForestCount_eq_zero_of_card_le (⊤ : SimpleGraph (Fin 4)) (by decide)
 
-example : (2 + 1) * (⊤ : SimpleGraph (Fin 4)).spanningForestCount 3 *
-      (⊤ : SimpleGraph (Fin 4)).spanningForestCount 1 ≤
-    2 * ((⊤ : SimpleGraph (Fin 4)).spanningForestCount 2) ^ 2 :=
-  (⊤ : SimpleGraph (Fin 4)).spanningForestCount_ultra_log_concave (k := 2) (by decide)
+example : (2 + 1) * spanningForestCount (⊤ : SimpleGraph (Fin 4)) 3 *
+      spanningForestCount (⊤ : SimpleGraph (Fin 4)) 1 ≤
+    2 * (spanningForestCount (⊤ : SimpleGraph (Fin 4)) 2) ^ 2 :=
+  spanningForestCount_ultra_log_concave (⊤ : SimpleGraph (Fin 4)) (k := 2) (by decide)
 
 end CslibFrontierTests.MasonLogConcavity

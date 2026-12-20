@@ -55,6 +55,9 @@ structure Eertree (α : Type*) where
 
 namespace Eertree
 
+open Cslib.ForMathlib.List (palindromicFactors mem_palindromicFactors
+  card_sdiff_palindromicFactors_cons_le_one card_palindromicFactors_le)
+
 variable {α : Type*} [DecidableEq α]
 
 private def longestSuffix (w : List α) : List α :=
@@ -77,35 +80,35 @@ private theorem longestSuffix_spec (w : List α) :
       exact (List.suffix_cons_iff.mp hs).resolve_left fun e => h (e ▸ hp)
 
 private theorem factors_append (w : List α) (a : α) :
-    (w ++ [a]).palindromicFactors = insert (longestSuffix (w ++ [a])) w.palindromicFactors := by
-  have rev (s : List α) : s.reverse.palindromicFactors = s.palindromicFactors := by
+    palindromicFactors (w ++ [a]) = insert (longestSuffix (w ++ [a])) (palindromicFactors w) := by
+  have rev (s : List α) : palindromicFactors s.reverse = palindromicFactors s := by
     ext p
-    simp only [List.mem_palindromicFactors]
+    simp only [mem_palindromicFactors]
     exact and_congr_left fun hp => by
       simpa only [hp.reverse_eq] using (List.reverse_infix (l₁ := p) (l₂ := s))
-  have one := List.card_sdiff_palindromicFactors_cons_le_one a w.reverse
+  have one := card_sdiff_palindromicFactors_cons_le_one a w.reverse
   rw [← rev (a :: w.reverse), List.reverse_cons, List.reverse_reverse, rev w] at one
   let q := longestSuffix (w ++ [a])
   obtain ⟨hs, hq, hmax⟩ := longestSuffix_spec (w ++ [a])
-  have hmem : q ∈ (w ++ [a]).palindromicFactors := List.mem_palindromicFactors.mpr ⟨hs.isInfix, hq⟩
+  have hmem : q ∈ palindromicFactors (w ++ [a]) := mem_palindromicFactors.mpr ⟨hs.isInfix, hq⟩
   ext p
   rw [Finset.mem_insert]
   constructor
   · intro hp
-    by_cases old : p ∈ w.palindromicFactors
+    by_cases old : p ∈ palindromicFactors w
     · exact Or.inr old
-    · obtain ⟨hi, hpal⟩ := List.mem_palindromicFactors.mp hp
-      have hn : ¬ p <:+: w := fun h => old (List.mem_palindromicFactors.mpr ⟨h, hpal⟩)
+    · obtain ⟨hi, hpal⟩ := mem_palindromicFactors.mp hp
+      have hn : ¬ p <:+: w := fun h => old (mem_palindromicFactors.mpr ⟨h, hpal⟩)
       have ps := (List.infix_concat_iff.mp hi).resolve_right hn
       have sub : p <:+ q := List.suffix_of_suffix_length_le ps hs (hmax p ps hpal)
       apply Or.inl
       apply Finset.card_le_one.mp one p (Finset.mem_sdiff.mpr ⟨hp, old⟩) q
       exact Finset.mem_sdiff.mpr ⟨hmem, fun h => hn (sub.isInfix.trans
-        (List.mem_palindromicFactors.mp h).1)⟩
+        (mem_palindromicFactors.mp h).1)⟩
   · rintro (rfl | h)
     · exact hmem
-    · obtain ⟨hi, hp⟩ := List.mem_palindromicFactors.mp h
-      exact List.mem_palindromicFactors.mpr ⟨List.infix_concat_iff.mpr (.inr hi), hp⟩
+    · obtain ⟨hi, hp⟩ := mem_palindromicFactors.mp h
+      exact mem_palindromicFactors.mpr ⟨List.infix_concat_iff.mpr (.inr hi), hp⟩
 
 private def linkTarget : List α → PalVertex α
   | [] => .imaginary
@@ -140,14 +143,14 @@ theorem ofList_append_singleton (w : List α) (a : α) :
 
 private theorem ofList_spec (w : List α) :
     (ofList w).text = w ∧ ∀ p, (ofList w).links.lookup p =
-      if p ∈ w.palindromicFactors then some (linkTarget p) else none := by
+      if p ∈ palindromicFactors w then some (linkTarget p) else none := by
   induction w using List.reverseRecOn with
   | nil =>
     refine ⟨rfl, fun p => ?_⟩
     cases p with
     | nil => rfl
     | cons a t =>
-      simp only [List.mem_palindromicFactors, List.infix_nil, List.cons_ne_nil, false_and,
+      simp only [mem_palindromicFactors, List.infix_nil, List.cons_ne_nil, false_and,
         ↓reduceIte]
       exact AList.lookup_insert_ne (by simp)
   | append_singleton w a ih =>
@@ -160,7 +163,7 @@ private theorem ofList_spec (w : List α) :
     by_cases hq : q ∈ (ofList w).links
     · have hm := AList.lookup_isSome.mpr hq
       rw [ih.2] at hm
-      by_cases h : q ∈ w.palindromicFactors
+      by_cases h : q ∈ palindromicFactors w
       · simp only [hq, ↓reduceIte, ih.2]
         by_cases e : p = q <;> simp_all
       · simp [h] at hm
@@ -170,23 +173,23 @@ private theorem ofList_spec (w : List α) :
 
 /-- The word vertices are exactly the distinct palindromic factors, including the empty root. -/
 theorem wordKeys_ofList (w : List α) :
-    (ofList w).links.keys.toFinset = w.palindromicFactors := by
+    (ofList w).links.keys.toFinset = palindromicFactors w := by
   ext p
   rw [List.mem_toFinset, ← AList.mem_keys, ← AList.lookup_isSome, (ofList_spec w).2]
-  by_cases h : p ∈ w.palindromicFactors <;> simp [h]
+  by_cases h : p ∈ palindromicFactors w <;> simp [h]
 
 /-- Counting the imaginary root as well, the eertree has at most `length + 2` vertices. -/
 theorem vertexCount_le (w : List α) : (ofList w).links.keys.length + 1 ≤ w.length + 2 := by
   have hc := congrArg Finset.card (wordKeys_ofList w)
   rw [List.toFinset_card_of_nodup (ofList w).links.keys_nodup] at hc
-  have := List.card_palindromicFactors_le w
+  have := card_palindromicFactors_le w
   omega
 
 /-- From either root or a word vertex, a letter-labelled edge exists precisely when the
 extended word occurs as a palindromic factor. The extended word determines the target. -/
 theorem edge?_ofList (w : List α) (v : PalVertex α) (a : α) :
     (ofList w).edge? v a =
-      if v.extend a ∈ w.palindromicFactors then some (.word (v.extend a)) else none := by
+      if v.extend a ∈ palindromicFactors w then some (.word (v.extend a)) else none := by
   simp only [edge?, ← wordKeys_ofList w, List.mem_toFinset, ← AList.mem_keys]
 
 /-- The empty word has a suffix link to the imaginary root at every prefix. -/
@@ -196,7 +199,7 @@ theorem edge?_ofList (w : List α) (v : PalVertex α) (a : α) :
 
 /-- A nonempty vertex links to the longest palindromic suffix strictly shorter than itself. -/
 theorem suffixLink?_longest {w : List α} {a : α} {t : List α}
-    (h : a :: t ∈ w.palindromicFactors) :
+    (h : a :: t ∈ palindromicFactors w) :
     ∃ q, (ofList w).suffixLink? (.word (a :: t)) = some (.word q) ∧
       q <:+ a :: t ∧ q.Palindrome ∧ q.length < (a :: t).length ∧
       ∀ p : List α, p <:+ a :: t → p.Palindrome → p.length < (a :: t).length →

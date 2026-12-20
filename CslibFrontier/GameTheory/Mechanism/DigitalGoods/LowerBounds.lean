@@ -108,6 +108,8 @@ remains open under issue `#7789`. No running-time claim is made.
 -/
 
 open Finset
+open Cslib.ForMathlib.Fintype (IsOrderStatistic orderStatistic
+  orderStatistic_eq_of_isOrderStatistic)
 open scoped BigOperators
 
 public section
@@ -1447,12 +1449,13 @@ variable {ι : Type*} [Fintype ι]
 
 /-- **Limited-supply single-price benchmark `ℱ⁽²˒ᵏ⁾`** ([HartlineKarlin2007], Exercise 13.9,
 p. 361): `max_{2 ≤ m ≤ min k |ι|} m · v_(m)`, where `v_(m)` is the `m`-th largest valuation
-(`Fintype.orderStatistic b (|ι| - m)`), or `0` when fewer than `2` items or bidders exist. -/
+(`Cslib.ForMathlib.Fintype.orderStatistic b (|ι| - m)`), or `0` when fewer than `2` items or
+bidders exist. -/
 @[expose] noncomputable def optimalProfitTwoLimited (k : ℕ) (b : ι → ℝ) : ℝ :=
   if h : 2 ≤ min k (Fintype.card ι) then
     haveI : Nonempty ι := Fintype.card_pos_iff.1 (by omega)
     (Finset.Icc 2 (min k (Fintype.card ι))).sup' (nonempty_Icc.2 h) fun m =>
-      (m : ℝ) * Fintype.orderStatistic b (Fintype.card ι - m)
+      (m : ℝ) * orderStatistic b (Fintype.card ι - m)
   else 0
 
 variable [LinearOrder ι]
@@ -1596,7 +1599,7 @@ private theorem optimalProfitTwo_topKBids (k : ℕ) {b : ι → ℝ} (hb : 0 ≤
           · rw [(topKOrderIso k b).apply_symm_apply]; dsimp only; omega
           · rw [(topKOrderIso k b).apply_symm_apply]; exact hj
       rw [himg, Nat.card_Ico]
-    have hos_full : Fintype.IsOrderStatistic b (n - t) (b istar) := by
+    have hos_full : IsOrderStatistic b (n - t) (b istar) := by
       refine ⟨⟨istar, rfl⟩, ?_, ?_⟩
       · have hsub : (univ.filter fun j : ι => b j < b istar) ⊆
             univ.filter fun j : ι => t ≤ PriorityOrder.rank b j := fun j hj =>
@@ -1613,7 +1616,7 @@ private theorem optimalProfitTwo_topKBids (k : ℕ) {b : ι → ℝ} (hb : 0 ≤
             omega⟩
         have hlt_card : n - t < n - (t - 1) := by omega
         exact hlt_card.trans_le (hcard_full (t - 1) (by omega) ▸ card_le_card hsup)
-    have hos_top : Fintype.IsOrderStatistic (topKBids k b) (m - t) (b istar) := by
+    have hos_top : IsOrderStatistic (topKBids k b) (m - t) (b istar) := by
       refine ⟨⟨rstar, hrstar_bid⟩, ?_, ?_⟩
       · have hsub : (univ.filter fun r : Fin m => topKBids k b r < b istar) ⊆
             univ.filter fun r : Fin m => t ≤ PriorityOrder.rank b (topKOrderIso k b r).val :=
@@ -1634,8 +1637,8 @@ private theorem optimalProfitTwo_topKBids (k : ℕ) {b : ι → ℝ} (hb : 0 ≤
         exact hlt_card.trans_le (hcard_top (t - 1) (by omega) ▸ card_le_card hsup)
     have hmt : m - t < Fintype.card (Fin m) := by
       simpa only [Fintype.card_fin] using (by omega : m - t < m)
-    rw [Fintype.orderStatistic_eq_of_isOrderStatistic hmt hos_top,
-      Fintype.orderStatistic_eq_of_isOrderStatistic (by omega : n - t < n) hos_full]
+    rw [orderStatistic_eq_of_isOrderStatistic hmt hos_top,
+      orderStatistic_eq_of_isOrderStatistic (by omega : n - t < n) hos_full]
   · rw [dite_eq_right hm2]
     dsimp only [optimalProfitTwo]
     exact singlePriceProfitOn_eq_zero_of_card_lt _ (by rw [card_univ, Fintype.card_fin]; omega)
