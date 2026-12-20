@@ -26,9 +26,9 @@ register_result "markov-inversion-complexity" where
       locator := unverified }
   ]
   theorems := [
-    Cslib.Circuits.Boolean.exists_computes_negationCost_le_iff,
-    Cslib.Circuits.Boolean.ecomplexityFrom_negationCost_eq_clog,
-    Cslib.Circuits.Boolean.exists_computes_negationCost_eq_clog
+    Cslib.Circuits.Boolean.exists_computes_notCost_le_iff,
+    Cslib.Circuits.Boolean.ecomplexityFrom_notCost_eq_clog,
+    Cslib.Circuits.Boolean.exists_computes_notCost_eq_clog
   ]
   review := .agentReviewed
   reviewNote := "source-reviewer-425b-lupanov checked Jukna2012 §10.2 (Theorem 10.5 and Remark \
@@ -38,7 +38,7 @@ register_result "markov-inversion-complexity" where
   scope := "For every finite n and m and every target : BitString n → BitString m, the native \
     acyclic AND/OR/NOT/constant circuit model with shared gates has a circuit of NOT cost at \
     most k iff decrease target < 2^k. Its existing ecomplexityFrom with identity sources and \
-    negationCost equals Nat.clog 2 (decrease target + 1), and the bound is attained. AND, OR \
+    notCost equals Nat.clog 2 (decrease target + 1), and the bound is attained. AND, OR \
     and constants have cost zero. The lower argument counts shared NOT gates once; the upper \
     argument constructs circuits by halving the canonical chain-decrease rank. Relative to \
     Jukna2012 §10.2 (shared circuits over {∧, ∨, ¬} counting NOT gates I(F), with the p. 290 \

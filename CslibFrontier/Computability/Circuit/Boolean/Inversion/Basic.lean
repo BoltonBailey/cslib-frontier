@@ -11,10 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Boolean.Basic
 
 /-!
-# Negation cost and descent ranks
-
-Negation cost counts NOT gates and gives AND, OR and constants cost zero. It is an operation
-weight for the native circuit syntax, so sharing and multiple outputs have their usual meaning.
+# Descent ranks
 
 A descent rank increases weakly when the supplied inputs increase, and increases strictly
 whenever the target fails to increase. The rank is the invariant used in both directions of
@@ -24,7 +21,6 @@ originally [Markov1963] for multi-output systems).
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.negationCost`: the operation weight charging exactly NOT gates.
 * `Cslib.Circuits.Boolean.IsDescentRank`: a rank separating every target decrease along
   comparable source values.
 
@@ -40,23 +36,6 @@ originally [Markov1963] for multi-output systems).
 public section
 
 namespace Cslib.Circuits.Boolean
-
-/-- The operation weight charging one for NOT and zero for AND, OR and constants. -/
-@[expose] def negationCost : Op → ℕ
-  | .not => 1
-  | _ => 0
-
-/-- Negation has cost one. -/
-@[simp] theorem negationCost_not : negationCost .not = 1 := rfl
-
-/-- Conjunction is free when counting negations. -/
-@[simp] theorem negationCost_and : negationCost .and = 0 := rfl
-
-/-- Disjunction is free when counting negations. -/
-@[simp] theorem negationCost_or : negationCost .or = 0 := rfl
-
-/-- Constants are free when counting negations. -/
-@[simp] theorem negationCost_const (b : Bool) : negationCost (.const b) = 0 := rfl
 
 /-- A natural-valued rank that increases with the supplied values, and makes the target
 monotone between comparable points of equal rank. Thus every target decrease forces a strict

@@ -9,6 +9,7 @@ module
 
 public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.Circuit.Boolean.Inversion.Basic
+public import CslibFrontier.Computability.Circuit.Boolean.NotCost
 public import CslibFrontier.Computability.Circuit.SourceComplexity
 import CslibFrontier.Computability.Circuit.Monotone.Formula
 
@@ -17,7 +18,7 @@ import CslibFrontier.Computability.Circuit.Monotone.Formula
 
 A target with a descent rank below `2 ^ k` can be computed with at most `k` NOT gates.
 The circuit uses exactly the supplied sources and may share all its computed values between
-outputs. AND, OR and constants are free under `negationCost`.
+outputs. AND, OR and constants are free under `notCost`.
 
 The construction halves the rank range. Its upper-half predicate is monotone on the supplied
 values, so a monotone circuit computes it. One negation of this bit is adjoined to the inputs.
@@ -55,7 +56,7 @@ private theorem exists_zero_negations_of_monotone
     (sources : X → BitString n) (target : X → BitString m)
     (h : ∀ ⦃x y⦄, sources x ≤ sources y → target x ≤ target y) :
     ∃ C : Circuit signature n m,
-      C.ComputesFrom interpretation target sources ∧ C.program.cost negationCost = 0 := by
+      C.ComputesFrom interpretation target sources ∧ C.program.cost notCost = 0 := by
   classical
   let extension (z : BitString n) (j : Fin m) : Bool :=
     decide (∃ x, sources x ≤ z ∧ target x j = true)
@@ -73,10 +74,10 @@ private theorem exists_zero_negations_of_monotone
   choose formulas hformulas using fun j => Monotone.exists_computes_of_monotone (hmono j)
   let circuits (j : Fin m) : Circuit signature n 1 :=
     (formulas j).toCircuit.mapOp Monotone.toDeMorgan
-  have hcost (j : Fin m) : (circuits j).program.cost negationCost = 0 := by
-    change ((formulas j).toCircuit.program.mapOp Monotone.toDeMorgan).cost negationCost = 0
+  have hcost (j : Fin m) : (circuits j).program.cost notCost = 0 := by
+    change ((formulas j).toCircuit.program.mapOp Monotone.toDeMorgan).cost notCost = 0
     rw [Program.cost_mapOp]
-    have hz : negationCost ∘ Monotone.toDeMorgan = fun _ => 0 := by
+    have hz : notCost ∘ Monotone.toDeMorgan = fun _ => 0 := by
       funext op
       cases op <;> rfl
     rw [hz, Program.cost_const, zero_mul]
@@ -98,7 +99,7 @@ theorem exists_computesFrom_of_descentRank (sources : X → BitString n)
     (target : X → BitString m) (rank : X → ℕ) {k : ℕ}
     (hrank : IsDescentRank sources target rank) (hbound : ∀ x, rank x < 2 ^ k) :
     ∃ C : Circuit signature n m,
-      C.ComputesFrom interpretation target sources ∧ C.program.cost negationCost ≤ k := by
+      C.ComputesFrom interpretation target sources ∧ C.program.cost notCost ≤ k := by
   classical
   induction k generalizing n rank with
   | zero =>
@@ -162,7 +163,7 @@ theorem exists_computesFrom_of_descentRank (sources : X → BitString n)
       simp only [step, Circuit.eval_append, Circuit.eval_wiring, Circuit.eval_comp, hH x]
       rw [Fin.append_right_eq_snoc]
       rfl
-    have hstepcost : step.program.cost negationCost = 1 := by
+    have hstepcost : step.program.cost notCost = 1 := by
       rw [Circuit.cost_program_append, Circuit.cost_program_wiring,
         Circuit.cost_program_comp, hHcost, Circuit.cost_program_oneGate]
       rfl

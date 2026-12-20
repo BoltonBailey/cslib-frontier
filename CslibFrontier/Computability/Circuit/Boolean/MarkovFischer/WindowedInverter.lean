@@ -80,7 +80,7 @@ classical special cases:
   bounds `windowedInverterBinaryBound` and `windowedInverterDepthBound` are `@[expose] abbrev`s so
   callers receive definitionally transparent formulas without `let` bindings inside theorem
   statements.
-* `clog_le_notCost_of_chain_drop` bridges directly to `decrease_lt_two_pow_negationCost` in
+* `clog_le_notCost_of_chain_drop` bridges directly to `decrease_lt_two_pow_notCost` in
   `CslibFrontier.Computability.Circuit.Boolean.Inversion.Markov` by converting any `Fin w`-indexed
   chain into a `List` via `List.ofFn`, avoiding duplicate pigeonhole arguments.
 
@@ -767,12 +767,10 @@ theorem clog_le_notCost_of_chain_drop {w : ℕ} (c : Circuit signature n m)
       ∃ j : Fin m, c.eval interpretation (chain a) j = true ∧
         c.eval interpretation (chain b) j = false) :
     Nat.clog 2 w ≤ c.program.cost notCost := by
-  have hcost : c.program.cost negationCost = c.program.cost notCost :=
-    congrArg c.program.cost (funext fun op => by cases op <;> rfl)
   have hlt : w - 1 < 2 ^ c.program.cost notCost := by
-    rw [← hcost, ← chainDecrease_ofFn_eq (c.eval interpretation) chain hdrop]
+    rw [← chainDecrease_ofFn_eq (c.eval interpretation) chain hdrop]
     exact (chainDecrease_le_decrease (c.eval interpretation) (isChain_ofFn_le chain hmono)).trans_lt
-      (decrease_lt_two_pow_negationCost c)
+      (decrease_lt_two_pow_notCost c)
   exact (Nat.clog_le_iff_le_pow (by decide)).2 (by omega)
 
 end ChainLowerBound

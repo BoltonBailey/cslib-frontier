@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Inversion.Basic
+public import CslibFrontier.Computability.Circuit.Boolean.NotCost
 public import Cslib.Computability.Circuit.Simulation
 public import Cslib.Foundations.Data.BitString
-import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Circuit.Monotone.Basic
 
 /-!
@@ -30,7 +30,10 @@ thus the new NOT output also agrees. Distinct old ranks remain ordered after the
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.exists_descentRank_lt_two_pow_negationCost`: every native circuit
+* `Cslib.Circuits.Boolean.transcriptRank_spec`: the rank formed by reading NOT inputs
+  in program order is a descent rank for the whole trace, bounded by the transcript count.
+
+* `Cslib.Circuits.Boolean.exists_descentRank_lt_two_pow_notCost`: every native circuit
   over the De Morgan basis has a descent rank bounded by the exponential of its NOT-gate count.
 
 ## References
@@ -71,18 +74,29 @@ private theorem interpretation_monotone_of_ne_not {op : Op} (hop : op ≠ .not) 
   | and => exact fun _ _ h => Cslib.Circuits.Monotone.interpretation_mono .and h
   | or => exact fun _ _ h => Cslib.Circuits.Monotone.interpretation_mono .or h
 
-private theorem program_exists_descentRank (p : Program signature n g) :
-    ∃ rank : BitString n → ℕ, IsDescentRank id (p.trace interpretation) rank ∧
-      ∀ x, rank x < 2 ^ p.cost negationCost := by
+/-- The input bits of the NOT gates, read as a binary integer with the
+earliest bit most significant. The empty transcript has rank zero. -/
+@[expose] def transcriptRank : {g : ℕ} → Program signature n g → BitString n → ℕ
+  | _, .empty, _ => 0
+  | _, .gate p l, x => if h : l.op = .not then
+      2 * transcriptRank p x + (p.trace interpretation x (l.wires ⟨0, by rw [h]; decide⟩)).toNat
+    else transcriptRank p x
+
+/-- The explicit rank used in Markov's lower bound, including internal wires. -/
+theorem transcriptRank_spec (p : Program signature n g) :
+    IsDescentRank id (p.trace interpretation) (transcriptRank p) ∧
+      ∀ x, transcriptRank p x < 2 ^ p.cost notCost := by
   induction p with
   | empty =>
-    refine ⟨fun _ => 0, ⟨fun {_ _} _ => le_rfl, ?_⟩, fun _ => by simp⟩
+    refine ⟨⟨fun {_ _} _ => le_rfl, ?_⟩, fun _ => by simp [transcriptRank]⟩
     intro x y hxy _ w
     cases w with
     | input i => exact hxy i
     | gate i => exact i.elim0
   | @gate g p line ih =>
-    obtain ⟨rank, hrank, hbound⟩ := ih
+    let rank := transcriptRank p
+    change IsDescentRank id _ rank ∧ ∀ x, rank x < _ at ih
+    obtain ⟨hrank, hbound⟩ := ih
     by_cases hop : line.op = .not
     · obtain ⟨op, wires⟩ := line
       dsimp only at hop
@@ -90,45 +104,38 @@ private theorem program_exists_descentRank (p : Program signature n g) :
       let bit (x : BitString n) := p.trace interpretation x (wires 0)
       let rank' (x : BitString n) := 2 * rank x + (bit x).toNat
       have hle (x : BitString n) : (bit x).toNat ≤ 1 := Bool.toNat_le _
-      have heq {x y : BitString n} (h : rank' x = rank' y) : rank x = rank y := by
-        have := hle x
-        have := hle y
+      have heq {x y : BitString n} (h : rank' x = rank' y) :
+          rank x = rank y ∧ bit x = bit y := by
         dsimp only [rank'] at h
-        omega
+        cases hx : bit x <;> cases hy : bit y <;> simp [hx, hy] at h ⊢ <;> omega
       have hold : IsDescentRank id (p.trace interpretation) rank' := by
         constructor
         · intro x y hxy
-          have h := hrank.monotone hxy
-          rcases eq_or_lt_of_le h with h | h
-          · have hb := hrank.preserves_eq hxy h (wires 0)
-            change bit x ≤ bit y at hb
-            have := Bool.toNat_le_toNat hb
-            dsimp only [rank']
-            omega
+          rcases (hrank.monotone hxy).eq_or_lt with h | h
+          · exact Nat.add_le_add (by rw [h])
+              (Bool.toNat_le_toNat (hrank.preserves_eq hxy h (wires 0)))
           · have := hle x
-            have := hle y
             dsimp only [rank']
             omega
-        · exact fun {_ _} hxy h => hrank.preserves_eq hxy (heq h)
-      refine ⟨rank', isDescentRank_gate hold ?_, ?_⟩
+        · exact fun {_ _} hxy h => hrank.preserves_eq hxy (heq h).1
+      change IsDescentRank _ _ rank' ∧ ∀ x, rank' x < _
+      refine ⟨isDescentRank_gate hold ?_, ?_⟩
       · intro x y _ h
-        have hsame := heq h
-        have hb : (bit x).toNat = (bit y).toNat := by
-          dsimp only [rank'] at h
-          omega
-        have hb' : bit x = bit y := by
-          simpa only [Bool.ofNat_toNat] using congrArg Bool.ofNat hb
         change Bool.not (bit x) ≤ Bool.not (bit y)
-        simp only [hb', le_refl]
+        rw [(heq h).2]
       · intro x
         have hb := hbound x
         have := hle x
-        simp only [Program.cost_gate, negationCost_not, pow_succ]
+        simp only [Program.cost_gate, notCost_not, pow_succ]
         dsimp only [rank']
         omega
-    · have hcost : negationCost line.op = 0 := by
-        cases h : line.op <;> simp_all [negationCost]
-      refine ⟨rank, isDescentRank_gate hrank ?_, ?_⟩
+    · have hcost : notCost line.op = 0 := by
+        cases h : line.op <;> simp_all [notCost]
+      have same : transcriptRank (p.gate line) = rank := by
+        funext x
+        rw [transcriptRank, dite_eq_right hop]
+      rw [same]
+      refine ⟨isDescentRank_gate hrank ?_, ?_⟩
       · intro x y hxy heq
         apply interpretation_monotone_of_ne_not hop
         exact fun i => hrank.preserves_eq hxy heq (line.wires i)
@@ -136,11 +143,12 @@ private theorem program_exists_descentRank (p : Program signature n g) :
 
 /-- A circuit with `k` NOT gates has a descent rank below `2 ^ k`. This is the rank invariant
 in Markov's lower bound, including shared gates and any number of designated outputs. -/
-theorem exists_descentRank_lt_two_pow_negationCost (c : Circuit signature n m) :
+theorem exists_descentRank_lt_two_pow_notCost (c : Circuit signature n m) :
     ∃ rank : BitString n → ℕ, IsDescentRank id (c.eval interpretation) rank ∧
-      ∀ x, rank x < 2 ^ c.program.cost negationCost := by
-  obtain ⟨rank, hrank, hbound⟩ := program_exists_descentRank c.program
-  exact ⟨rank, ⟨hrank.monotone, fun {_ _} hxy heq o => hrank.preserves_eq hxy heq (c.outputs o)⟩,
+      ∀ x, rank x < 2 ^ c.program.cost notCost := by
+  obtain ⟨hrank, hbound⟩ := transcriptRank_spec c.program
+  exact ⟨transcriptRank c.program,
+    ⟨hrank.monotone, fun {_ _} hxy heq o => hrank.preserves_eq hxy heq (c.outputs o)⟩,
     hbound⟩
 
 end Cslib.Circuits.Boolean

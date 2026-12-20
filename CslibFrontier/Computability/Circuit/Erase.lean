@@ -48,7 +48,7 @@ program of bounded fan-in, once the values of those gates are given.
 
 namespace Cslib.Circuits
 
-universe v w
+universe v w u
 
 variable {σ : Signature.{v}} {n s : ℕ} {U : Type*} {P : Type w}
 
@@ -98,25 +98,79 @@ def Line.liftConstants (line : Line σ n s) : Line (σ.withConstants P) n s :=
 
 /-! ### Replacing gates by constants -/
 
-/-- **Replacing gates by constants.** The gate `g` becomes the constant `k` when `r g = some k`,
-and keeps its line when `r g = none`. -/
-def Program.replaceGates : {s : ℕ} → Program σ n s → (Fin s → Option P) →
-    Program (σ.withConstants P) n s
+/-- Rebuild a program in a target signature, replacing the selected gates by constant
+lines. Each replacement keeps its gate index and every unchanged input wire. -/
+def Program.replaceGatesWith {τ : Signature.{u}}
+    (keep : ∀ {g : ℕ}, Line σ n g → Line τ n g) (constant : ∀ {g : ℕ}, P → Line τ n g) :
+    {g : ℕ} → Program σ n g → (Fin g → Option P) → Program τ n g
   | _, .empty, _ => .empty
-  | _, .gate p line, r => (p.replaceGates fun g => r g.castSucc).gate
-      ((r (Fin.last _)).elim line.liftConstants Line.const)
+  | _, .gate p line, r => (p.replaceGatesWith keep constant fun g => r g.castSucc).gate
+      ((r (Fin.last _)).elim (keep line) constant)
 
-/-- The lines of a program with gates replaced by constants. -/
-theorem Program.lines_replaceGates (p : Program σ n s) (r : Fin s → Option P) (g : Fin s) :
-    (p.replaceGates r).lines g = (r g).elim (p.lines g).liftConstants Line.const := by
+/-- Reading a rewritten line commutes with gate replacement when the line translations
+commute with wire reindexing. -/
+theorem Program.lines_replaceGatesWith {τ : Signature.{u}}
+    (keep : ∀ {g : ℕ}, Line σ n g → Line τ n g) (constant : ∀ {g : ℕ}, P → Line τ n g)
+    (hk : ∀ {g g' : ℕ} (line : Line σ n g) (f : Wire n g → Wire n g'),
+      (keep line).mapWires f = keep (line.mapWires f))
+    (hc : ∀ {g g' : ℕ} (b : P) (f : Wire n g → Wire n g'),
+      (constant b).mapWires f = constant b)
+    (p : Program σ n s) (r : Fin s → Option P) (g : Fin s) :
+    (p.replaceGatesWith keep constant r).lines g = (r g).elim (keep (p.lines g)) constant := by
   induction p with
   | empty => exact g.elim0
   | @gate s p line ih =>
     refine Fin.lastCases ?_ (fun g => ?_) g
-    · rw [replaceGates, lines_gate_last, lines_gate_last]
-      cases r (Fin.last s) <;> simp
-    · rw [replaceGates, lines_gate_castSucc, lines_gate_castSucc, ih]
-      cases r g.castSucc <;> simp
+    · rw [replaceGatesWith, lines_gate_last, lines_gate_last]
+      cases r (Fin.last s) <;> simp only [Option.elim, hk, hc]
+    · rw [replaceGatesWith, lines_gate_castSucc, lines_gate_castSucc, ih]
+      cases r g.castSucc <;> simp only [Option.elim, hk, hc]
+
+/-- Replacing a gate by its value preserves the trace on a dependency-closed
+set of wires, provided the translation of the kept gates preserves evaluation. -/
+theorem Program.trace_replaceGatesWith {τ : Signature.{u}}
+    (keep : ∀ {g : ℕ}, Line σ n g → Line τ n g) (constant : ∀ {g : ℕ}, P → Line τ n g)
+    (hk : ∀ {g g' : ℕ} (line : Line σ n g) (f : Wire n g → Wire n g'),
+      (keep line).mapWires f = keep (line.mapWires f))
+    (hc : ∀ {g g' : ℕ} (b : P) (f : Wire n g → Wire n g'),
+      (constant b).mapWires f = constant b)
+    (p : Program σ n s) (r : Fin s → Option P) (I : Interpretation σ U)
+    (J : Interpretation τ U) (x : Fin n → U) (γ : P → U) (active : Wire n s → Prop)
+    (closed : ∀ g, active (.gate g) → ∀ a, active ((p.lines g).wires a))
+    (hkeep : ∀ g, r g = none → ∀ v : Wire n s → U,
+      J (keep (p.lines g)).op (v ∘ (keep (p.lines g)).wires) =
+        I (p.lines g).op (v ∘ (p.lines g).wires))
+    (hconst : ∀ (b : P) (v : Wire n s → U),
+      J (constant b).op (v ∘ (constant b).wires) = γ b)
+    (hvalue : ∀ g b, active (.gate g) → r g = some b → γ b = p.trace I x (.gate g)) :
+    ∀ w, active w → (p.replaceGatesWith keep constant r).trace J x w = p.trace I x w := by
+  let q := p.replaceGatesWith keep constant r
+  intro w
+  change active w → q.trace J x w = p.trace I x w
+  refine p.wire_induction (P := fun w => active w → q.trace J x w = p.trace I x w)
+    (fun _ _ => rfl) (fun g ih hg => ?_) w
+  have hl := p.lines_replaceGatesWith keep constant hk hc r g
+  change q.lines g = _ at hl
+  rw [q.trace_gate, hl]
+  cases he : r g with
+  | none =>
+    have h := hkeep g he (q.trace J x)
+    refine h.trans ?_
+    rw [p.trace_gate]
+    exact congrArg (I (p.lines g).op) (funext fun a => ih a (closed g hg a))
+  | some b =>
+    exact (hconst b (q.trace J x)).trans (hvalue g b hg he)
+
+/-- **Replacing gates by constants.** The gate `g` becomes the constant `k` when `r g = some k`,
+and keeps its line when `r g = none`. -/
+def Program.replaceGates (p : Program σ n s) (r : Fin s → Option P) :
+    Program (σ.withConstants P) n s :=
+  p.replaceGatesWith (fun line => line.liftConstants) Line.const r
+
+/-- The lines of a program with gates replaced by constants. -/
+theorem Program.lines_replaceGates (p : Program σ n s) (r : Fin s → Option P) (g : Fin s) :
+    (p.replaceGates r).lines g = (r g).elim (p.lines g).liftConstants Line.const := by
+  exact p.lines_replaceGatesWith _ _ Line.liftConstants_mapWires Line.const_mapWires r g
 
 /-! ### Erasing the special gates -/
 
@@ -189,12 +243,17 @@ the run of the original program. -/
 theorem Program.trace_eraseGates {p : Program σ n s} {x : Fin n → U}
     (hγ : ∀ g (h : special g), γ ⟨g, h⟩ = p.trace I x (.gate g)) :
     (p.eraseGates special).trace (I.withConstants γ) x = p.trace I x := by
-  refine (eq_trace_of_forall_gate (p := p.eraseGates special) (v := p.trace I x)
-    (fun _ => rfl) fun g => ?_).symm
+  funext w
+  unfold eraseGates replaceGates
+  refine p.trace_replaceGatesWith (fun line => line.liftConstants) Line.const
+    Line.liftConstants_mapWires Line.const_mapWires _ I (I.withConstants γ) x γ
+    (fun _ => True) (fun _ _ _ => trivial) (fun _ _ _ => rfl) (fun _ _ => rfl)
+    ?_ w trivial
+  intro g b _ hb
   by_cases hg : special g
-  · rw [lines_eraseGates_of_special p hg]
-    exact (hγ g hg).symm
-  · rw [lines_eraseGates_of_not_special p hg]
-    exact p.trace_gate I x g
+  · simp only [hg, ↓reduceDIte, Option.some.injEq] at hb
+    subst b
+    exact hγ g hg
+  · simp [hg] at hb
 
 end Cslib.Circuits

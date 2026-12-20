@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.KarchmerWigderson
 public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Sqrt
 
+import CslibFrontier.Computability.Circuit.Erase
 import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.Asymptotic
 import CslibFrontier.Computability.Circuit.Unfolding
 import CslibFrontier.Computability.Communication.Operations
@@ -144,28 +145,53 @@ private theorem depth_fixNotLine_le {n g : ℕ} (b : Bool) (line : Line Boolean.
     rw [← Line.depthWith_one, ← Line.depthWith_one]
     exact Line.depthWith_mono (fun _ => le_rfl) hd ⟨_, wires⟩
 
-private def fixShallowNot {n : ℕ} (D : ℕ) :
-    {g : ℕ} → (p : Program Boolean.signature n g) → BitString (shallowNotCount D p) →
-      Program Monotone.signature n g
-  | _, .empty, _ => .empty
+private def shallowNotPrefix {n g D : ℕ} (p : Program Boolean.signature n g)
+    (line : Line Boolean.signature n g) (α : BitString (shallowNotCount D (p.gate line))) :
+    BitString (shallowNotCount D p) :=
+  fun j => α ⟨j.val, by
+    simp only [shallowNotCount]
+    omega⟩
+
+private def shallowNotValue {n g D : ℕ} (p : Program Boolean.signature n g)
+    (line : Line Boolean.signature n g) (α : BitString (shallowNotCount D (p.gate line))) : Bool :=
+  if h : isShallowNot D p line then
+    α ⟨shallowNotCount D p, by
+      simp only [shallowNotCount, h, ↓reduceIte]
+      omega⟩
+  else false
+
+private def shallowNotReplacements {n : ℕ} (D : ℕ) :
+    {g : ℕ} → (p : Program Boolean.signature n g) →
+      BitString (shallowNotCount D p) → Fin g → Option Bool
+  | _, .empty, _ => Fin.elim0
   | _, .gate p line, α =>
-    let p' := fixShallowNot D p (fun j => α ⟨j.val, by
-      simp only [shallowNotCount]
-      omega⟩)
-    let b :=
-      if h : isShallowNot D p line then
-        α ⟨shallowNotCount D p, by
-          simp only [shallowNotCount, h, ↓reduceIte]
-          omega⟩
-      else false
-    p'.gate (fixNotLine b line)
+    Fin.lastCases (if line.op = .not then some (shallowNotValue p line α) else none)
+      (shallowNotReplacements D p (shallowNotPrefix p line α))
+
+private def frozenConstant {n g : ℕ} (b : Bool) : Line Monotone.signature n g :=
+  ⟨.const b, Fin.elim0⟩
+
+private def fixShallowNot {n g : ℕ} (D : ℕ) (p : Program Boolean.signature n g)
+    (α : BitString (shallowNotCount D p)) : Program Monotone.signature n g :=
+  p.replaceGatesWith (fixNotLine false) frozenConstant (shallowNotReplacements D p α)
+
+private theorem fixShallowNot_gate {n g D : ℕ} (p : Program Boolean.signature n g)
+    (line : Line Boolean.signature n g) (α : BitString (shallowNotCount D (p.gate line))) :
+    fixShallowNot D (p.gate line) α =
+      (fixShallowNot D p (shallowNotPrefix p line α)).gate
+        (fixNotLine (shallowNotValue p line α) line) := by
+  unfold fixShallowNot
+  rw [Program.replaceGatesWith]
+  simp only [shallowNotReplacements, Fin.lastCases_castSucc, Fin.lastCases_last]
+  rcases line with ⟨op, wires⟩
+  cases op <;> rfl
 
 private theorem cost_fixShallowNot {n : ℕ} (D : ℕ) :
     ∀ {g : ℕ} (p : Program Boolean.signature n g) (α : BitString (shallowNotCount D p)),
       (fixShallowNot D p α).cost Monotone.binaryCost = p.cost Boolean.binaryCost
   | _, .empty, _ => rfl
   | _, .gate p line, α => by
-    simp only [fixShallowNot, Program.cost_gate, cost_fixShallowNot D p, binaryCost_fixNotLine]
+    simp only [fixShallowNot_gate, Program.cost_gate, cost_fixShallowNot D p, binaryCost_fixNotLine]
 
 private theorem depths_fixShallowNot_le {n : ℕ} (D : ℕ) :
     ∀ {g : ℕ} (p : Program Boolean.signature n g) (α : BitString (shallowNotCount D p))
@@ -173,12 +199,12 @@ private theorem depths_fixShallowNot_le {n : ℕ} (D : ℕ) :
   | _, .empty, _, k => k.elim0
   | _, .gate p line, α, k => by
     refine Fin.lastCases ?_ (fun j => ?_) k
-    · simp only [fixShallowNot, Program.depths_gate_last]
+    · simp only [fixShallowNot_gate, Program.depths_gate_last]
       refine depth_fixNotLine_le _ line fun w => ?_
       cases w with
       | input _ => exact le_rfl
       | gate j => exact depths_fixShallowNot_le D p _ j
-    · simp only [fixShallowNot, Program.depths_gate_castSucc]
+    · simp only [fixShallowNot_gate, Program.depths_gate_castSucc]
       exact depths_fixShallowNot_le D p _ j
 
 private theorem wireDepths_fixShallowNot_le {n g : ℕ} (D : ℕ)
@@ -205,87 +231,81 @@ private def shallowNotTrace {n : ℕ} (D : ℕ) (z : BitString n) :
     else
       line.eval Boolean.interpretation z (p.eval Boolean.interpretation z)
 
+private theorem shallowNotReplacements_eq_none {n g D : ℕ}
+    (p : Program Boolean.signature n g) (α : BitString (shallowNotCount D p)) (k : Fin g) :
+    shallowNotReplacements D p α k = none ↔ (p.lines k).op ≠ .not := by
+  induction p with
+  | empty => exact k.elim0
+  | @gate g p line ih =>
+    refine Fin.lastCases ?_ (fun k => ?_) k
+    · simp [shallowNotReplacements, Program.lines_gate_last, Line.mapWires_op]
+    · simp only [shallowNotReplacements, Fin.lastCases_castSucc, Program.lines_gate_castSucc,
+        Line.mapWires_op]
+      exact ih _ k
+
+private theorem shallowNot_replacement_eq {n : ℕ} (D : ℕ) (z : BitString n) :
+    ∀ {g : ℕ} (p : Program Boolean.signature n g) (k : Fin g) (b : Bool),
+      p.wireDepths (.gate k) ≤ D →
+      shallowNotReplacements D p (shallowNotTrace D z p) k = some b →
+      b = p.trace Boolean.interpretation z (.gate k) := by
+  intro g p
+  induction p with
+  | empty => intro k; exact k.elim0
+  | @gate g p line ih =>
+    intro k b
+    have hprefix : shallowNotPrefix p line (shallowNotTrace D z (p.gate line)) =
+        shallowNotTrace D z p := by
+      funext j
+      simp only [shallowNotPrefix, shallowNotTrace, j.isLt, ↓reduceDIte]
+    refine Fin.lastCases ?_ (fun k => ?_) k
+    · intro depth value
+      have hd : line.depth p.wireDepths ≤ D := by
+        simpa only [Program.wireDepths, Wire.elim_gate, Program.depths_gate_last] using depth
+      by_cases hn : line.op = .not
+      · have hs : isShallowNot D p line := ⟨hn, hd⟩
+        simp only [shallowNotReplacements, Fin.lastCases_last, hn, ↓reduceIte,
+          shallowNotValue, hs, ↓reduceDIte, shallowNotTrace, lt_irrefl, Option.some.injEq] at value
+        rw [Program.trace_gate_last]
+        exact value.symm
+      · simp [shallowNotReplacements, hn] at value
+    · intro depth value
+      have hd : p.wireDepths (.gate k) ≤ D := by
+        simpa only [Program.wireDepths, Wire.elim_gate, Program.depths_gate_castSucc] using depth
+      simp only [shallowNotReplacements, Fin.lastCases_castSucc, hprefix] at value
+      exact (ih k b hd value).trans (p.trace_gate_castSucc line Boolean.interpretation z _).symm
+
 private theorem trace_fixShallowNot_eq {n : ℕ} (D : ℕ) (z : BitString n) :
     ∀ {g : ℕ} (p : Program Boolean.signature n g) (α : BitString (shallowNotCount D p)),
       α = shallowNotTrace D z p →
       ∀ w : Wire n g, p.wireDepths w ≤ D →
         (fixShallowNot D p α).trace Monotone.interpretation z w =
-          p.trace Boolean.interpretation z w
-  | _, .empty, _, _, w, _ => by
-    cases w with
-    | input _ => rfl
-    | gate k => exact k.elim0
-  | _, @Program.gate _ _ g p line, α, hα, w, hw => by
-    have hlt_sub (j : Fin (shallowNotCount D p)) :
-        j.val < shallowNotCount D (p.gate line) := by
-      simp only [shallowNotCount]
-      omega
-    let α' : BitString (shallowNotCount D p) := fun j => α ⟨j.val, hlt_sub j⟩
-    have hpref : α' = shallowNotTrace D z p := by
-      funext j
-      simp only [α', hα, shallowNotTrace, j.isLt, ↓reduceDIte]
-    cases w with
-    | input _ => rfl
-    | gate k =>
-      revert hw
-      refine Fin.lastCases (fun hw => ?_) (fun j hw => ?_) k
-      · have hd : line.depth p.wireDepths ≤ D := by
-          rw [Program.wireDepths, Wire.elim_gate, Program.depths_gate_last] at hw
-          exact hw
-        have harg (a : Fin (Boolean.signature.Arity line.op)) :
-            (fixShallowNot D p α').trace Monotone.interpretation z (line.wires a) =
-              p.trace Boolean.interpretation z (line.wires a) :=
-          trace_fixShallowNot_eq D z p α' hpref (line.wires a)
-            (Nat.le_of_lt ((line.wireDepth_lt_depth p.wireDepths a).trans_le hd))
-        let b :=
-          if h : isShallowNot D p line then
-            α ⟨shallowNotCount D p, by
-              simp only [shallowNotCount, h, ↓reduceIte]
-              omega⟩
-          else false
-        have hlhs : (fixShallowNot D (p.gate line) α).trace Monotone.interpretation z
-            (.gate (Fin.last g)) = (fixNotLine b line).eval Monotone.interpretation z
-              ((fixShallowNot D p α').eval Monotone.interpretation z) :=
-          (fixShallowNot D p α').trace_gate_last (fixNotLine b line) Monotone.interpretation z
-        have hrhs : (p.gate line).trace Boolean.interpretation z (.gate (Fin.last g)) =
-            line.eval Boolean.interpretation z (p.eval Boolean.interpretation z) :=
-          p.trace_gate_last line Boolean.interpretation z
-        rw [hlhs, hrhs]
-        cases hop : line.op with
-        | const c =>
-          rcases line with ⟨_, wires⟩
-          cases hop
-          rfl
-        | and =>
-          have h0 := harg (hop ▸ (0 : Fin 2))
-          have h1 := harg (hop ▸ (1 : Fin 2))
-          rcases line with ⟨_, wires⟩
-          cases hop
-          exact congrArg₂ Bool.and h0 h1
-        | or =>
-          have h0 := harg (hop ▸ (0 : Fin 2))
-          have h1 := harg (hop ▸ (1 : Fin 2))
-          rcases line with ⟨_, wires⟩
-          cases hop
-          exact congrArg₂ Bool.or h0 h1
-        | not =>
-          have hs : isShallowNot D p line := ⟨hop, hd⟩
-          have hb : b = line.eval Boolean.interpretation z (p.eval Boolean.interpretation z) := by
-            simp only [b, hs, ↓reduceDIte, hα, shallowNotTrace, lt_irrefl]
-          have hfl : (fixNotLine b line).eval Monotone.interpretation z
-              ((fixShallowNot D p α').eval Monotone.interpretation z) = b := by
-            rcases line with ⟨_, wires⟩
-            cases hop
-            rfl
-          rw [hfl, hb]
-      · have hj : p.wireDepths (.gate j) ≤ D := by
-          rw [Program.wireDepths, Wire.elim_gate, Program.depths_gate_castSucc] at hw
-          exact hw
-        change ((fixShallowNot D p α').gate _).trace Monotone.interpretation z
-            ((Wire.gate j).castSucc) = (p.gate line).trace Boolean.interpretation z
-            ((Wire.gate j).castSucc)
-        rw [Program.trace_gate_castSucc, Program.trace_gate_castSucc]
-        exact trace_fixShallowNot_eq D z p α' hpref (.gate j) hj
+          p.trace Boolean.interpretation z w := by
+  intro g p α hα
+  subst α
+  unfold fixShallowNot
+  refine p.trace_replaceGatesWith (fixNotLine false) frozenConstant ?_ ?_ _
+    Boolean.interpretation Monotone.interpretation z id (fun w => p.wireDepths w ≤ D)
+    ?_ ?_ (fun _ _ => rfl) (shallowNot_replacement_eq D z p)
+  · intro j k line f
+    rcases line with ⟨op, wires⟩
+    cases op with
+    | const _ | not =>
+      simp only [fixNotLine, Line.mapWires]
+      congr 1 with a : 1
+      exact a.elim0
+    | and | or => rfl
+  · intro j k b f
+    simp only [frozenConstant, Line.mapWires]
+    congr 1 with a : 1
+    exact a.elim0
+  · intro k hk i
+    exact (p.wireDepths_lines_lt k i).le.trans hk
+  · intro k hk v
+    have hn := (shallowNotReplacements_eq_none p _ k).mp hk
+    rcases e : p.lines k with ⟨op, wires⟩
+    cases op with
+    | not => exact (hn (congrArg Line.op e)).elim
+    | const _ | and | or => rfl
 
 private theorem isShallowNot_of_not_lt {n g D : ℕ} {p : Program Boolean.signature n g}
     {line : Line Boolean.signature n g} {r : Fin (shallowNotCount D (p.gate line))}
@@ -330,24 +350,22 @@ private theorem trace_shallowNotInput_eq_not {n : ℕ} (D : ℕ) (z : BitString 
   | _, .empty, r, _, _ => r.elim0
   | _, .gate p line, r, α, hpref => by
     by_cases hr : r.val < shallowNotCount D p
-    · simp only [shallowNotInput, shallowNotTrace, hr, ↓reduceDIte, fixShallowNot]
+    · simp only [shallowNotInput, shallowNotTrace, hr, ↓reduceDIte, fixShallowNot_gate]
       rw [Program.trace_gate_castSucc]
       exact trace_shallowNotInput_eq_not D z p ⟨r.val, hr⟩ _ fun j => by
         have hj := hpref j
         have hjlt : j.val < shallowNotCount D p := j.isLt.trans hr
-        simpa only [shallowNotTrace, hjlt, ↓reduceDIte] using hj
+        simpa only [shallowNotPrefix, shallowNotTrace, hjlt, ↓reduceDIte] using hj
     · have hs : isShallowNot D p line := isShallowNot_of_not_lt hr
       have hreq : r.val = shallowNotCount D p := by
         have hlt := r.isLt
         simp only [shallowNotCount, hs, ↓reduceIte] at hlt
         omega
-      have hall : (fun j : Fin (shallowNotCount D p) => α ⟨j.val, by
-          simp only [shallowNotCount]
-          omega⟩) = shallowNotTrace D z p := by
+      have hall : shallowNotPrefix p line α = shallowNotTrace D z p := by
         funext j
         have hj := hpref ⟨j.val, by omega⟩
-        simpa only [shallowNotTrace, j.isLt, ↓reduceDIte] using hj
-      simp only [shallowNotInput, shallowNotTrace, hr, ↓reduceDIte, fixShallowNot]
+        simpa only [shallowNotPrefix, shallowNotTrace, j.isLt, ↓reduceDIte] using hj
+      simp only [shallowNotInput, shallowNotTrace, hr, ↓reduceDIte, fixShallowNot_gate]
       rw [Program.trace_gate_castSucc]
       have hd_in : p.wireDepths (line.wires ⟨0, by
           rw [hs.1]

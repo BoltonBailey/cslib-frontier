@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer
+import CslibFrontier.Computability.Circuit.Boolean.MonotoneTest
 import CslibFrontier.Foundations.Combinatorics.FiniteCover.Basic
 import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.WindowColoring
 import CslibFrontier.Foundations.Data.Nat.Log
@@ -46,20 +47,12 @@ open Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean
 
 variable {n m k s t : ℕ}
 
-def Small (s : ℕ) (f : BitString n → Bool) : Prop :=
-  ∃ c : Circuit signature n 1, c.size ≤ s ∧ c.program.cost notCost = 0 ∧
-    ∀ x, c.eval interpretation x 0 = f x
-
 def Vec (s : ℕ) (f : BitString n → BitString m) : Prop :=
   ∃ c : Circuit signature n m, c.size ≤ s ∧ c.program.cost notCost = 0 ∧
     ∀ x, c.eval interpretation x = f x
 
-theorem Small.mono {f : BitString n → Bool} (h : Small s f) (hst : s ≤ t) : Small t f := by
-  obtain ⟨c, hs, hc, he⟩ := h
-  exact ⟨c, hs.trans hst, hc, he⟩
-
 theorem combine (f : BitString n → BitString m)
-    (h : ∀ i, Small s (fun x => f x i)) : Vec (m * s) f := by
+    (h : ∀ i, IsTest s (fun x => f x i)) : Vec (m * s) f := by
   induction m with
   | zero =>
     exact ⟨Circuit.wiring signature Fin.elim0, by simp, by simp,
@@ -80,17 +73,12 @@ theorem combine (f : BitString n → BitString m)
       | cast i =>
         rw [show i.castSucc = i.castAdd 1 from Fin.ext rfl, Fin.append_left]; rfl
 
-theorem literal (i : Fin n) : Small 1 (fun x : BitString n => x i) :=
+theorem literal (i : Fin n) : IsTest 1 (fun x : BitString n => x i) :=
   ⟨Circuit.wiring signature (fun _ : Fin 1 => i), by simp, by simp,
     fun x => by rw [Circuit.eval_wiring]; rfl⟩
 
-theorem const (b : Bool) : Small 1 (fun _ : BitString n => b) := by
-  refine ⟨Circuit.oneGate (σ := signature) (.const b) Fin.elim0, by simp, ?_, ?_⟩
-  · rw [Circuit.cost_program_oneGate]; rfl
-  · intro x; rw [Circuit.eval_oneGate]; rfl
-
-theorem join {f g : BitString n → Bool} (h : Small s f) (k : Small t g)
-    (b : Bool) : Small (s + t + 1) (fun x => if b then f x || g x else f x && g x) := by
+theorem join {f g : BitString n → Bool} (h : IsTest s f) (k : IsTest t g)
+    (b : Bool) : IsTest (s + t + 1) (fun x => if b then f x || g x else f x && g x) := by
   obtain ⟨c, cs, cn, ce⟩ := h
   obtain ⟨d, ds, dn, de⟩ := k
   let gate : Circuit signature 2 1 := if b then Circuit.oneGate (σ := signature) .or id
@@ -113,12 +101,12 @@ theorem eraseVec (S : Finset (Fin n)) : Vec n (erase S) := by
   have h : Vec (n * 1) (erase S) := by
     exact combine (erase S) fun i => by
       by_cases h : i ∈ S
-      · simpa only [erase, h, ite_true] using (const (n := n) false)
+      · simpa only [erase, h, ite_true] using (IsTest.const (n := n) false)
       · simpa only [erase, h, ite_false] using (literal i)
   simpa using h
 
 theorem pre {f : BitString n → BitString m} {g : BitString m → Bool}
-    (h : Vec s f) (k : Small t g) : Small (s + t) (fun x => g (f x)) := by
+    (h : Vec s f) (k : IsTest t g) : IsTest (s + t) (fun x => g (f x)) := by
   obtain ⟨c, cs, cn, ce⟩ := h
   obtain ⟨d, ds, dn, de⟩ := k
   refine ⟨d.comp c, ?_, ?_, ?_⟩
@@ -127,8 +115,8 @@ theorem pre {f : BitString n → BitString m} {g : BitString m → Bool}
   · intro x; rw [Circuit.eval_comp, ce, de]
 
 theorem share {h : BitString n → BitString m} {g : BitString (n + m) → Bool}
-    (ch : Vec s h) (cg : Small t g) :
-    Small (s + t) (fun x => g (Fin.append x (h x))) := by
+    (ch : Vec s h) (cg : IsTest t g) :
+    IsTest (s + t) (fun x => g (Fin.append x (h x))) := by
   apply pre _ cg
   obtain ⟨c, cs, cn, ce⟩ := ch
   refine ⟨(Circuit.wiring signature id).append c, ?_, ?_, ?_⟩
@@ -137,16 +125,16 @@ theorem share {h : BitString n → BitString m} {g : BitString (n + m) → Bool}
   · intro x; rw [Circuit.eval_append, Circuit.eval_wiring, ce]; rfl
 
 private theorem gather (p : Fin m → Prop) [DecidablePred p] :
-    Small (2 * m + 1) (fun x : BitString (n + m) =>
+    IsTest (2 * m + 1) (fun x : BitString (n + m) =>
       decide (∃ i, p i ∧ x (Fin.natAdd n i) = true)) := by
   let u := Finset.univ.filter p
-  suffices ∀ v : Finset (Fin m), Small (2 * v.card + 1) (fun x : BitString (n + m) =>
+  suffices ∀ v : Finset (Fin m), IsTest (2 * v.card + 1) (fun x : BitString (n + m) =>
       decide (∃ i ∈ v, x (Fin.natAdd n i) = true)) by
     have le : u.card ≤ m := (Finset.card_le_univ u).trans (by simp)
     simpa [u] using (this u).mono (show 2 * u.card + 1 ≤ 2 * m + 1 by omega)
   intro v
   induction v using Finset.induction_on with
-  | empty => simpa using (const (n := n + m) false)
+  | empty => simpa using (IsTest.const (n := n + m) false)
   | @insert i v hi ih =>
     have e := join (literal (Fin.natAdd n i)) ih true
     rw [Finset.card_insert_of_notMem hi,
@@ -211,7 +199,7 @@ def core (D : Fin m → Finset (Fin n)) (c : Circuit signature n 1)
   run c (fun i => z (i.castAdd m)) (neg D (fun j => z (Fin.natAdd n j)))
 
 theorem core_size (D : Fin m → Finset (Fin n)) (c : Circuit signature n 1) :
-    Small ((2 * n + 1) * (2 * m + 1) + 2 * c.size) (core D c) := by
+    IsTest ((2 * n + 1) * (2 * m + 1) + 2 * c.size) (core D c) := by
   let R (z : BitString (n + m)) := rails (fun i : Fin n => z (i.castAdd m))
     (neg D (fun j => z (Fin.natAdd n j)))
   have h : Vec ((2 * n + 1) * (2 * m + 1)) R := by
@@ -221,7 +209,7 @@ theorem core_size (D : Fin m → Finset (Fin n)) (c : Circuit signature n 1) :
     induction j using Fin.addCases with
     | right =>
       simp only [Fin.append_right]
-      exact (const true).mono (by omega)
+      exact (IsTest.const true).mono (by omega)
     | left j =>
       simp only [Fin.append_left]
       induction j using Fin.addCases with
@@ -245,14 +233,14 @@ def cut (a b : ℕ) (f : BitString n → Bool) := bandEval false true a (b + 1) 
 def singleCost (n s : ℕ) := 2 * s + windowedInverterBinaryBound n 1 + 6
 
 private theorem single (c : Circuit signature n 1) {a : ℕ} (ha : a ≤ n) :
-    Small (singleCost n c.size) (cut a a (fn c)) := by
+    IsTest (singleCost n c.size) (cut a a (fn c)) := by
   have h := compileBand_spec false true (t₁ := a) (t₂ := a + 1) (by omega) (by omega) c
   refine ⟨_, ?_, ?_, h.eval_eq⟩
   · simpa [singleCost, bandLowerExt, bandUpperExt, Nat.clog_one_right] using h.size_le
   · simpa [bandLowerExt, bandUpperExt, Nat.clog_one_right] using h.notCost_eq
 
 theorem thr (a : ℕ) :
-    Small (singleCost n 1) (fun x : BitString n => decide (a ≤ weight x)) := by
+    IsTest (singleCost n 1) (fun x : BitString n => decide (a ≤ weight x)) := by
   by_cases ha : a ≤ n
   · let c : Circuit signature n 1 := Circuit.oneGate (σ := signature) (.const true) Fin.elim0
     have e : cut a a (fn c) = fun x => decide (a ≤ weight x) := by
@@ -267,11 +255,11 @@ theorem thr (a : ℕ) :
       funext x
       exact decide_eq_false (by have := weight_le_length x; omega)
     rw [e]
-    exact (const false).mono (by unfold singleCost; omega)
+    exact (IsTest.const false).mono (by unfold singleCost; omega)
 
-theorem guard {f g : BitString n → Bool} (a b : ℕ) (h : Small s g)
+theorem guard {f g : BitString n → Bool} (a b : ℕ) (h : IsTest s g)
     (ok : ∀ x, a ≤ weight x → weight x ≤ b → g x = f x) (le : a ≤ b) :
-    Small (singleCost n 1 + (singleCost n 1 + s + 1) + 1) (cut a b f) := by
+    IsTest (singleCost n 1 + (singleCost n 1 + s + 1) + 1) (cut a b f) := by
   have e : cut a b f = fun x =>
       decide (b + 1 ≤ weight x) || (decide (a ≤ weight x) && g x) := by
     funext x
@@ -329,7 +317,7 @@ def cost (n m s : ℕ) : ℕ → ℕ
 theorem maskedWindow (c : Circuit signature n 1) (hc : Monotone (fn c))
     (D : Fin m → Finset (Fin n)) (a d : ℕ) (hb : a + d ≤ n)
     (sep : Separates (a + d) D) :
-    Small (cost n m c.size d) (cut a (a + d) (fn c)) := by
+    IsTest (cost n m c.size d) (cut a (a + d) (fn c)) := by
   induction d with
   | zero => exact single c (by omega)
   | succ d ih =>
@@ -572,7 +560,7 @@ private theorem mask_power {d : ℕ} (hd : d ≤ b) (edge : (b + 1) ^ d ≤ n) :
 /-- Polynomial bound on the lower side of the cube. -/
 theorem polynomial_low (c : Circuit signature n 1) (hc : Monotone (fn c))
     (a d : ℕ) (hb : a + d ≤ n) (edge : (a + d + 1) ^ d ≤ n) :
-    Small (n ^ 4 * overhead n (3 * (n + 1) ^ 3) c.size) (cut a (a + d) (fn c)) := by
+    IsTest (n ^ 4 * overhead n (3 * (n + 1) ^ 3) c.size) (cut a (a + d) (fn c)) := by
   obtain ⟨D, hD⟩ := isolated n (a + d)
   have sep : Separates (a + d) D := by
     intro x h i hi
@@ -631,8 +619,8 @@ private theorem flipEval (c : Circuit signature n 1) (x : BitString n) :
     unfold flipI
     rw [e]
 
-theorem Small.dual {f : BitString n → Bool} (h : Small s f) :
-    Small s (fun x => !(f (flip x))) := by
+private theorem dual_test {f : BitString n → Bool} (h : IsTest s f) :
+    IsTest s (fun x => !(f (flip x))) := by
   obtain ⟨c, cs, cn, ce⟩ := h
   refine ⟨c.mapOp flipGate, cs, ?_, ?_⟩
   · have eq : notCost ∘ flipGate = notCost := by funext op; cases op <;> rfl
@@ -645,7 +633,7 @@ theorem Small.dual {f : BitString n → Bool} (h : Small s f) :
 difference between the upper and lower weights (window length minus one). -/
 theorem polynomial_edges (c : Circuit signature n 1) (hc : Monotone (fn c))
     (a d : ℕ) (hb : a + d ≤ n) (edge : (min (a + d) (n - a) + 1) ^ d ≤ n) :
-    Small (n ^ 4 * overhead n (3 * (n + 1) ^ 3) c.size) (cut a (a + d) (fn c)) := by
+    IsTest (n ^ 4 * overhead n (3 * (n + 1) ^ 3) c.size) (cut a (a + d) (fn c)) := by
   by_cases e : a + d ≤ n - a
   · rw [min_eq_left e] at edge
     exact polynomial_low c hc a d hb edge
@@ -675,7 +663,7 @@ theorem polynomial_edges (c : Circuit signature n 1) (hc : Monotone (fn c))
     rw [flipEval, hxx, hx]
     dsimp [l]
     split_ifs <;> first | rfl | exact Bool.not_not _ | omega
-  exact eq ▸ lo.dual
+  exact eq ▸ dual_test lo
 
 private theorem overhead_bound (n s : ℕ) :
     overhead n (3 * (n + 1) ^ 3) s ≤ 128 * (n + 1) ^ 4 + 4 * s := by
@@ -693,7 +681,7 @@ public theorem exists_sparseBand (c : Circuit signature n 1)
       C.program.cost notCost = 0 ∧
       ∀ x, C.eval interpretation x 0 =
         bandEval false true a (a + d + 1) (fun y => c.eval interpretation y 0) x := by
-  change Small _ (cut a (a + d) (fn c))
+  change IsTest _ (cut a (a + d) (fn c))
   have hn : 0 < n :=
     (Nat.pow_pos (by omega : 0 < min (a + d) (n - a) + 1)).trans_le edge
   by_cases ha : a ≤ n
@@ -721,7 +709,7 @@ public theorem exists_sparseBand (c : Circuit signature n 1)
     funext x
     exact bandEval_of_weight_lt false true _ ((weight_le_length x).trans_lt (by omega))
   rw [hcut]
-  exact (const false).mono (Nat.mul_pos (Nat.pow_pos hn) (by positivity))
+  exact (IsTest.const false).mono (Nat.mul_pos (Nat.pow_pos hn) (by positivity))
 
 -- Four layers on a genuine input, including a width excluded by the old logarithmic guard.
 private example :
@@ -860,9 +848,9 @@ private def node (a b : ℕ) (D : Finset (Fin n)) (idx : Fin n → Fin r)
     run c x (fun i => alt h x i || children idx z i))
 
 private theorem input_size (D : Finset (Fin n)) {i : Fin n} :
-    Small 1 (fun z : BitString (n + r) => input D z i) := by
+    IsTest 1 (fun z : BitString (n + r) => input D z i) := by
   by_cases e : i ∈ D
-  · simpa only [input, erase, e, ite_true] using (const (n := n + r) false)
+  · simpa only [input, erase, e, ite_true] using (IsTest.const (n := n + r) false)
   · simpa only [input, erase, e, ite_false] using (literal (i.castAdd r))
 
 private def stepCost (n s : ℕ) :=
@@ -870,7 +858,7 @@ private def stepCost (n s : ℕ) :=
     ((n + (n + n)) * 1 + ((2 * n + 1) * (2 * (n + n) + 1) + 2 * s)) + 1) + 1
 
 private theorem node_size (a b : ℕ) (D : Finset (Fin n)) (idx : Fin n → Fin r) :
-    Small (stepCost n c.size) (node h c a b D idx) := by
+    IsTest (stepCost n c.size) (node h c a b D idx) := by
   let pack (z : BitString (n + r)) :=
     Fin.append (input D z) (Fin.append (children idx z) (input D z))
   have bank : Vec ((n + (n + n)) * 1) pack := by
@@ -967,7 +955,7 @@ private theorem layers (a d : ℕ) (ha : a ≤ n) (T : Fin r → Finset (Fin m))
     rw [eval x _ (by rw [hidx j i good]; omega), hidx j i good]
 
 private theorem approx_size (a d : ℕ) (ha : a ≤ n) :
-    Small ((d + 1) * (#{U : Finset (Fin m) | #U ≤ d} * nodeBudget n c.size) + 1)
+    IsTest ((d + 1) * (#{U : Finset (Fin m) | #U ≤ d} * nodeBudget n c.size) + 1)
       (approx h c a d) := by
   let S := univ.filter fun U : Finset (Fin m) => #U ≤ d
   let e := (Fintype.equivFinOfCardEq (show Fintype.card ↥S = #S by simp)).symm
@@ -986,10 +974,10 @@ private theorem approx_size (a d : ℕ) (ha : a ≤ n) :
   exact out
 
 private theorem allColorings (P : Finset (Fin n → Fin m)) (a d : ℕ) (ha : a ≤ n) :
-    Small (#P * ((d + 1) * (#{U : Finset (Fin m) | #U ≤ d} * nodeBudget n c.size) + 2) + 1)
+    IsTest (#P * ((d + 1) * (#{U : Finset (Fin m) | #U ≤ d} * nodeBudget n c.size) + 2) + 1)
       (fun x => decide (∀ h ∈ P, approx h c a d x = true)) := by
   induction P using Finset.induction_on with
-  | empty => simpa using (const (n := n) true)
+  | empty => simpa using (IsTest.const (n := n) true)
   | @insert i P hi ih =>
     have step := join (approx_size i c a d ha) ih false
     rw [card_insert_of_notMem hi, Nat.succ_mul]
@@ -1046,19 +1034,19 @@ public theorem exists_coloredBand (hc : Monotone fun x => c.eval interpretation 
       C.program.cost notCost = 0 ∧
       ∀ x, C.eval interpretation x 0 =
         bandEval false true a (a + d + 1) (fun y => c.eval interpretation y 0) x := by
-  change Small _ (cut a (a + d) (fn c))
+  change IsTest _ (cut a (a + d) (fn c))
   by_cases ha : n < a
   · have eq : cut a (a + d) (fn c) = fun _ => false := by
       funext x
       exact bandEval_of_weight_lt false true _ ((weight_le_length x).trans_lt ha)
     rw [eq]
-    exact (const false).mono (by omega)
+    exact (IsTest.const false).mono (by omega)
   by_cases hn : n = 0
   · subst n
     have ha0 : a = 0 := by omega
     subst a
     rw [zero_add, cut_on_empty]
-    exact (const (fn c Fin.elim0)).mono (by omega)
+    exact (IsTest.const (fn c Fin.elim0)).mono (by omega)
   obtain ⟨m, P, perf, tests, states⟩ := exists_windowColorings n (min (a + d) n) d hd
   have built := allColorings c P a d (Nat.le_of_not_gt ha)
   rw [all_correct c a d perf hc] at built
@@ -1102,12 +1090,12 @@ public theorem exists_logBand (hc : Monotone fun x => c.eval interpretation x 0)
     have ha : a = 0 := by omega
     have hd : d = 0 := by omega
     subst a d
-    change Small _ (cut 0 0 (fn c))
+    change IsTest _ (cut 0 0 (fn c))
     rw [cut_on_empty]
-    exact (const (fn c Fin.elim0)).mono (by omega)
+    exact (IsTest.const (fn c Fin.elim0)).mono (by omega)
   by_cases hd : d = 0
   · subst d
-    change Small _ (cut a a (fn c))
+    change IsTest _ (cut a a (fn c))
     have hs : singleCost n c.size ≤ nodeBudget n c.size := by
       unfold nodeBudget
       omega
