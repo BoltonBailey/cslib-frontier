@@ -16112,6 +16112,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHP
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Glue
 public import CslibFrontier.Foundations.NumberTheory.ContinuedFractions.BestApproximation
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
+public import CslibFrontier.Computability.Languages.Code.ShuffleCodes
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Transvection
 public import CslibFrontier.Computability.Complexity.Classes.BPP.PolyDesignNW
 public import CslibFrontier.Computability.Complexity.FineGrained.SparseParitySchedule

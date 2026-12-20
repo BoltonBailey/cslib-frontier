@@ -35,5 +35,5 @@ register_result "finite-regular-outfix-codes-and-hypercodes" where
     proved from the finite minimal basis theorem Cslib.Language.finite_sublist_minimal \
     (Higman's lemma). The finite alphabet is the chapter's standing assumption. Parts (b)–(d), \
     on shuffle codes of index n and on context-free languages, are not formalized; the \
-    repository does not define the shuffle-code classes. The language may contain the empty \
-    word, which the theorem excludes by assuming K ⊆ X⁺."
+    shuffle-code classes are defined in the entry `shuffle-codes-of-index-n`. The language may \
+    contain the empty word, which the theorem excludes by assuming K ⊆ X⁺."
