@@ -50,95 +50,84 @@ variable {n : ℕ}
 @[expose] def sizeGe (φ : DMFormula n) (s : ℕ) : Finset (PartialAssignment (Fin n)) :=
   Finset.univ.filter fun ρ => s ≤ (simplifyRestrict ρ φ).leafSize
 
-/-- Restrictions making `φ|_ρ` equal a single literal `(i, neg)`. -/
-private def isLitSet (φ : DMFormula n) (i : Fin n) (neg : Bool) :
-    Finset (PartialAssignment (Fin n)) :=
-  Finset.univ.filter fun ρ => simplifyRestrict ρ φ = .lit i neg
+/-- Restrictions in `Δ` making `φ|_ρ` equal a single literal `(i, neg)`. -/
+private def isLitSet (φ : DMFormula n) (Δ : Finset (PartialAssignment (Fin n)))
+    (i : Fin n) (neg : Bool) : Finset (PartialAssignment (Fin n)) :=
+  Δ.filter fun ρ => simplifyRestrict ρ φ = .lit i neg
 
 /-- Lemma 6.1 tail upper bound `q² L √(log₂ L)`. -/
 private noncomputable abbrev sizeGe2Rhs (p : ℝ) (L : ℕ) : ℝ :=
   (qParam p) ^ 2 * (L : ℝ) * Real.sqrt (Real.logb 2 (L : ℝ))
 
-private theorem sizeGe_dual (φ : DMFormula n) (s : ℕ) : sizeGe φ.dual s = sizeGe φ s :=
-  Finset.ext fun _ => by simp [sizeGe, simplifyRestrict_dual, DMFormula.leafSize_dual]
+@[local simp] private theorem mem_sizeGe {φ : DMFormula n} {s : ℕ}
+    {ρ : PartialAssignment (Fin n)} :
+    ρ ∈ sizeGe φ s ↔ s ≤ (simplifyRestrict ρ φ).leafSize := by
+  simp only [sizeGe, mem_filter, mem_univ, true_and]
 
-private theorem sizeGe_and_comm (φ₁ φ₂ : DMFormula n) (s : ℕ) :
-    sizeGe (φ₁.and φ₂) s = sizeGe (φ₂.and φ₁) s :=
-  Finset.ext fun ρ => by
-    simp only [sizeGe, Finset.mem_filter, Finset.mem_univ, true_and]
-    rw [simplifyRestrict_and_comm_leafSize ρ φ₁ φ₂]
+private theorem mem_isLitSet {φ : DMFormula n} {Δ : Finset (PartialAssignment (Fin n))}
+    {i : Fin n} {neg : Bool} {ρ : PartialAssignment (Fin n)} :
+    ρ ∈ isLitSet φ Δ i neg ↔ ρ ∈ Δ ∧ simplifyRestrict ρ φ = .lit i neg := by
+  simp only [isLitSet, mem_filter]
+
+private theorem sizeGe_eq_empty {φ : DMFormula n} {s : ℕ} (h : φ.leafSize < s) :
+    sizeGe φ s = ∅ :=
+  eq_empty_iff_forall_notMem.mpr fun ρ hρ =>
+    not_le.mpr ((leafSize_simplifyRestrict_le ρ φ).trans_lt h) (mem_sizeGe.mp hρ)
 
 private theorem rpCondProb_sizeGe_one_le_mul {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
     {φ : DMFormula n} {Δ : Finset (PartialAssignment (Fin n))} (hΔ : IsFilter Δ)
     (hs2 : rpCondProb p (sizeGe φ 2) Δ ≤ sizeGe2Rhs p φ.leafSize)
     (hq : hastadThresh p φ.leafSize ≤ 1) :
     rpCondProb p (sizeGe φ 1) Δ ≤ qParam p * Real.sqrt (φ.leafSize : ℝ) := by
-  have hsub : sizeGe φ 1 ⊆ Cset φ Finset.univ ∪ sizeGe φ 2 := fun ρ hρ => by
-    simp only [sizeGe, Cset, Finset.mem_union, Finset.mem_filter, Finset.mem_univ,
-      true_and] at hρ ⊢
-    omega
-  have hC : rpCondProb p (Cset φ Finset.univ) Δ ≤ qParam p * Real.sqrt (φ.leafSize : ℝ) / 2 := by
-    rw [rpCondProb_Cset_univ]
-    exact rpCondProb_leafSize_eq_one_le_half hp0 hp1 hΔ
-  have hq0 := qParam_nonneg hp0 hp1
-  have hmul := mul_le_mul_of_nonneg_left hq (by positivity : 0 ≤ qParam p * Real.sqrt φ.leafSize)
-  rw [hastadThresh, Real.sqrt_mul (Nat.cast_nonneg _)] at hmul
-  have hsq : qParam p * Real.sqrt (φ.leafSize : ℝ) *
-      (2 * qParam p * (Real.sqrt (φ.leafSize : ℝ) * Real.sqrt (Real.logb 2 (φ.leafSize : ℝ)))) =
-      2 * sizeGe2Rhs p φ.leafSize := by
-    rw [sizeGe2Rhs]
-    linear_combination (2 * (qParam p) ^ 2 * Real.sqrt (Real.logb 2 (φ.leafSize : ℝ))) *
-      Real.mul_self_sqrt (Nat.cast_nonneg φ.leafSize)
-  linarith [rpCondProb_mono hp0 hp1.le hsub Δ,
-    rpCondProb_union_le hp0 hp1.le (Cset φ Finset.univ) (sizeGe φ 2) Δ]
+  refine ((rpCondProb_mono hp0 hp1.le ?_ Δ).trans
+    (rpCondProb_union_le hp0 hp1.le (Cset φ univ) (sizeGe φ 2) Δ)).trans
+    ((add_le_add ((rpCondProb_Cset_univ p φ Δ).trans_le
+      (rpCondProb_leafSize_eq_one_le_half hp0 hp1 hΔ)) (hs2.trans ?_)).trans_eq (add_halves _))
+  · exact fun _ hρ => mem_union.mpr ((eq_or_lt_of_le (mem_sizeGe.mp hρ)).imp
+      (fun h => mem_filter.mpr ⟨mem_univ _, h.symm⟩) mem_sizeGe.mpr)
+  · refine (le_of_eq ?_).trans (mul_le_of_le_one_right
+      (div_nonneg (mul_nonneg (qParam_nonneg hp0 hp1) (Real.sqrt_nonneg _)) zero_le_two) hq)
+    rw [sizeGe2Rhs, hastadThresh, Real.sqrt_mul (Nat.cast_nonneg _)]
+    exact (congrArg (fun x => (qParam p) ^ 2 * x * Real.sqrt (Real.logb 2 (φ.leafSize : ℝ)))
+      (Real.mul_self_sqrt (Nat.cast_nonneg φ.leafSize)).symm).trans (by ring)
 
 private theorem sqrt_log_step_bound {L₁ L₂ : ℕ} (h1 : 1 ≤ L₁) (h2 : 2 ≤ L₂) (h12 : L₁ ≤ L₂) :
     Real.sqrt (Real.logb 2 (L₁ : ℝ)) + 1 / (4 * Real.sqrt (Real.logb 2 (L₂ : ℝ))) ≤
       Real.sqrt (Real.logb 2 ((L₁ + L₂ : ℕ) : ℝ)) := by
   rw [Nat.cast_add]
-  have hlog2 := one_le_logb_two (Nat.ofNat_le_cast.mpr h2)
-  have hlog1 := Real.logb_nonneg one_lt_two (Nat.one_le_cast.mpr h1)
   have h12r : (L₁ : ℝ) ≤ L₂ := Nat.cast_le.mpr h12
-  have hlog_lo : Real.logb 2 (L₁ : ℝ) + 1 ≤ Real.logb 2 ((L₁ : ℝ) + L₂) := by
-    have := logb_two_mul (Nat.cast_pos.mpr h1).ne'
-    linarith [Real.logb_le_logb_of_le one_lt_two (by positivity)
-      (show 2 * (L₁ : ℝ) ≤ L₁ + L₂ by linarith)]
-  have hlog_hi : Real.logb 2 ((L₁ : ℝ) + L₂) ≤ 4 * Real.logb 2 (L₂ : ℝ) := by
-    have := logb_two_mul (Nat.cast_pos.mpr (by omega : 0 < L₂)).ne'
-    linarith [Real.logb_le_logb_of_le one_lt_two (by positivity)
-      (show (L₁ : ℝ) + L₂ ≤ 2 * L₂ by linarith)]
-  set u := Real.sqrt (Real.logb 2 (L₁ : ℝ))
-  set v := Real.sqrt (Real.logb 2 ((L₁ : ℝ) + L₂))
-  set w := Real.sqrt (Real.logb 2 (L₂ : ℝ))
-  have hv1 : 1 ≤ v := by simpa [v] using Real.sqrt_le_sqrt (show 1 ≤ Real.logb 2 _ by linarith)
-  have huv : u ^ 2 + 1 ≤ v ^ 2 := by
-    rw [Real.sq_sqrt hlog1, Real.sq_sqrt (by linarith)]
-    exact hlog_lo
-  have hv_le_2w : v ≤ 2 * w := sqrt_le_mul_sqrt zero_le_two (by linarith)
-  have h1_step : 1 / (2 * v) ≤ v - u := by
-    rw [div_le_iff₀ (by linarith)]
-    nlinarith [Real.sqrt_nonneg (Real.logb 2 (L₁ : ℝ)), hv1, huv]
-  have h2_step : 1 / (4 * w) ≤ 1 / (2 * v) := one_div_le_one_div_of_le (by linarith) (by linarith)
-  linarith
+  have hL₁ : (0 : ℝ) < L₁ := Nat.cast_pos.mpr h1
+  have hL₂ : (0 : ℝ) < L₂ := hL₁.trans_le h12r
+  have hlog1 := Real.logb_nonneg one_lt_two (Nat.one_le_cast.mpr h1)
+  have hlog2 := one_le_logb_two (Nat.ofNat_le_cast.mpr h2)
+  have hlo := (logb_two_mul hL₁.ne').symm.trans_le <| Real.logb_le_logb_of_le one_lt_two
+    (mul_pos zero_lt_two hL₁) ((two_mul _).trans_le (add_le_add le_rfl h12r))
+  have hhi := (Real.logb_le_logb_of_le one_lt_two (add_pos hL₁ hL₂)
+    ((add_le_add h12r le_rfl).trans_eq (two_mul _).symm)).trans_eq (logb_two_mul hL₂.ne')
+  have hlog_le := (le_add_of_nonneg_left zero_le_one).trans hlo
+  have huv := Real.sqrt_le_sqrt hlog_le
+  have hv2w := sqrt_le_mul_sqrt zero_le_two (hhi.trans <| (add_le_add hlog2 le_rfl).trans <|
+    (two_mul _).symm.trans_le <|
+      mul_le_mul_of_nonneg_right (le_self_pow₀ one_le_two two_ne_zero) (zero_le_one.trans hlog2))
+  refine le_sub_iff_add_le'.mp <| (div_le_iff₀'
+    (mul_pos four_pos (Real.sqrt_pos.mpr (zero_lt_one.trans_le hlog2)))).mpr <|
+    ((le_sub_iff_add_le.mpr hlo).trans_eq ?_).trans <| mul_le_mul_of_nonneg_right
+      ((add_le_add hv2w (huv.trans hv2w)).trans_eq
+        ((add_mul (2 : ℝ) 2 _).symm.trans (congrArg (· * _) (Nat.cast_add (R := ℝ) 2 2).symm)))
+      (sub_nonneg.mpr huv)
+  rw [← sq_sub_sq, Real.sq_sqrt (hlog1.trans hlog_le), Real.sq_sqrt hlog1]
 
-private theorem qParam_sqrt_quad_le {q L₁ L₂ log₂ t : ℝ}
-    (hL₁ : 0 ≤ L₁) (hL₂ : 0 ≤ L₂) (hlog : 0 < log₂) (ht : 0 ≤ t) :
-    (1 - t) * (q ^ 2 * L₂ * Real.sqrt log₂) + q ^ 2 * Real.sqrt (L₁ * L₂) * Real.sqrt t ≤
+private theorem qParam_sqrt_quad_le {q L₁ L₂ log₂ b : ℝ}
+    (hL₁ : 0 ≤ L₁) (hL₂ : 0 ≤ L₂) (hlog : 0 < log₂) (hb : b ≤ 1) :
+    b * (q ^ 2 * L₂ * Real.sqrt log₂) + q * Real.sqrt (L₁ * (1 - b)) * (q * Real.sqrt L₂) ≤
       q ^ 2 * L₂ * Real.sqrt log₂ + q ^ 2 * L₁ / (4 * Real.sqrt log₂) := by
-  set s := Real.sqrt log₂
-  set r := Real.sqrt L₂ * Real.sqrt t
-  have hs : 0 < s := Real.sqrt_pos.mpr hlog
-  have h : Real.sqrt L₁ * r - t * (L₂ * s) ≤ L₁ / (4 * s) := by
-    rw [le_div_iff₀ (by positivity)]
-    have hquad : 0 ≤ (2 * s * r - Real.sqrt L₁) ^ 2 := sq_nonneg _
-    have hr : r ^ 2 = L₂ * t := by
-      dsimp only [r]
-      rw [mul_pow, Real.sq_sqrt hL₂, Real.sq_sqrt ht]
-    rw [sub_sq, mul_pow, mul_pow, hr, Real.sq_sqrt hL₁] at hquad
-    linarith
-  have hq := mul_le_mul_of_nonneg_left h (sq_nonneg q)
-  rw [Real.sqrt_mul hL₁]
-  linarith [show q ^ 2 * (L₁ / (4 * s)) = q ^ 2 * L₁ / (4 * s) by ring]
+  have hs : 0 < 4 * Real.sqrt log₂ := mul_pos four_pos (Real.sqrt_pos.mpr hlog)
+  rw [← sub_nonneg, ← mul_nonneg_iff_of_pos_right hs, Real.sqrt_mul hL₁]
+  refine (mul_nonneg (sq_nonneg q)
+    (sq_nonneg (2 * Real.sqrt log₂ * Real.sqrt L₂ * Real.sqrt (1 - b) - Real.sqrt L₁))).trans_eq ?_
+  rw [sub_sq, mul_pow, mul_pow, mul_pow, Real.sq_sqrt hL₁, Real.sq_sqrt hL₂,
+    Real.sq_sqrt (sub_nonneg.mpr hb), sub_mul, add_mul, div_mul_cancel₀ _ hs.ne']
+  ring
 
 private theorem rpCondProb_lit_inter_sizeGe_le {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
     {ψ₁ ψ₂ : DMFormula n} {Δ₀ : Finset (PartialAssignment (Fin n))} (hΔ₀ : IsFilter Δ₀)
@@ -146,61 +135,40 @@ private theorem rpCondProb_lit_inter_sizeGe_le {p : ℝ} (hp0 : 0 < p) (hp1 : p 
     (ih : ∀ {χ : DMFormula n}, χ.NoConst → χ.leafSize ≤ ψ₂.leafSize →
       ∀ {Δ''}, IsFilter Δ'' → hastadThresh p χ.leafSize ≤ 1 →
       rpCondProb p (sizeGe χ 2) Δ'' ≤ sizeGe2Rhs p χ.leafSize) :
-    rpProb p ((Δ₀ ∩ isLitSet ψ₁ i neg) ∩ sizeGe (ψ₁.and ψ₂) 2) ≤
-      rpProb p (Δ₀ ∩ isLitSet ψ₁ i neg) * (qParam p * Real.sqrt (ψ₂.leafSize : ℝ)) := by
+    rpProb p (isLitSet ψ₁ Δ₀ i neg ∩ sizeGe (ψ₁.and ψ₂) 2) ≤
+      rpProb p (isLitSet ψ₁ Δ₀ i neg) * (qParam p * Real.sqrt (ψ₂.leafSize : ℝ)) := by
   let χ := simplifyRestrict (single i (!neg)) ψ₂
-  have hsub_ev : (Δ₀ ∩ isLitSet ψ₁ i neg) ∩ sizeGe (ψ₁.and ψ₂) 2 ⊆
-      sizeGe χ 1 ∩ (Δ₀ ∩ isLitSet ψ₁ i neg) := fun ρ hρ => by
-    simp only [Finset.mem_inter, sizeGe, isLitSet, Finset.mem_filter, Finset.mem_univ,
-      true_and] at hρ ⊢
-    refine ⟨?_, hρ.1⟩
-    have hcomp : Compatible ρ (single i (!neg)) :=
-      (compatible_single_of_eq_none (eq_none_of_simplifyRestrict_eq_lit hρ.1.2)).symm
-    rw [show simplifyRestrict ρ χ = simplifyRestrict (single i (!neg)) (simplifyRestrict ρ ψ₂) by
-      rw [simplifyRestrict_simplifyRestrict ψ₂, simplifyRestrict_simplifyRestrict ψ₂,
-        hcomp.union_comm]]
-    by_contra hlt
-    obtain ⟨c, hc_res⟩ := (isConstOrNoConst_simplifyRestrict (single i (!neg))
-      (simplifyRestrict ρ ψ₂)).leafSize_eq_zero_iff.mp (by omega)
-    rcases isConstOrNoConst_simplifyRestrict ρ ψ₂ with ⟨b, hb⟩ | hnc₂
-    · rw [simplifyRestrict_and, hρ.1.2, hb] at hρ
-      cases b <;> simp at hρ
-    · have hne : ∀ b, simplifyRestrict ρ ψ₂ ≠ .const b := fun b hb => by
-        rw [hb] at hnc₂
-        exact hnc₂
-      rw [simplifyRestrict_and_lit_nonconst hρ.1.2 hne, hc_res] at hρ
-      cases c <;> simp at hρ
-  have hEindep : ∀ ρ x, update ρ i x ∈ sizeGe χ 1 ↔ ρ ∈ sizeGe χ 1 := fun ρ x => by
-    have hnotin : i ∉ χ.vars :=
-      not_mem_vars_simplifyRestrict_of_eq_some (b := !neg) (by simp [single]) ψ₂
-    simp only [sizeGe, Finset.mem_filter, Finset.mem_univ, true_and,
-      simplifyRestrict_update_of_not_mem_vars ρ hnotin x]
-  have hcond_le : rpCondProb p (sizeGe χ 1) (Δ₀ ∩ isLitSet ψ₁ i neg) ≤
-      qParam p * Real.sqrt (ψ₂.leafSize : ℝ) := by
-    rw [rpCondProb_eq_liftFilter hp0 (S := Δ₀ ∩ isLitSet ψ₁ i neg)
-      (fun ρ hρ => eq_none_of_simplifyRestrict_eq_lit (mem_filter.mp (mem_inter.mp hρ).2).2)
-      hEindep]
-    rcases isConstOrNoConst_simplifyRestrict (single i (!neg)) ψ₂ with ⟨b, hb⟩ | hχnc
-    · have h0 : sizeGe χ 1 = ∅ := Finset.ext fun _ => by simp [sizeGe, χ, hb]
-      rw [h0, rpCondProb_empty]
+  refine (rpProb_mono hp0.le hp1.le ?_).trans <|
+    (rpCondProb_mul_rpProb p (sizeGe χ 1) (isLitSet ψ₁ Δ₀ i neg)
+      (rpProb_inter_eq_zero_of_rpProb_eq_zero hp0.le hp1.le _ _)).symm.trans_le <|
+    (mul_comm _ _).trans_le <| mul_le_mul_of_nonneg_left ?_ (rpProb_nonneg hp0.le hp1.le _)
+  · intro ρ hρ
+    rcases mem_inter.mp hρ with ⟨hlit, h2⟩
+    refine mem_inter.mpr ⟨mem_sizeGe.mpr ?_, hlit⟩
+    have hlit' := (mem_isLitSet.mp hlit).2
+    rw [simplifyRestrict_simplifyRestrict ψ₂,
+      (compatible_single_of_eq_none (eq_none_of_simplifyRestrict_eq_lit hlit')).union_comm,
+      ← simplifyRestrict_simplifyRestrict ψ₂]
+    simp only [mem_sizeGe, simplifyRestrict_and, hlit'] at h2
+    repeat
+      split at h2 <;> try first
+        | exact absurd h2 (Nat.not_succ_le_zero 1)
+        | exact absurd h2 (Nat.not_succ_le_self 1)
+    exact Nat.le_of_add_le_add_left (a := 1) h2
+  · rw [rpCondProb_eq_liftFilter hp0
+      (fun _ hρ => eq_none_of_simplifyRestrict_eq_lit (mem_isLitSet.mp hρ).2)
+      fun ρ x => by
+        rw [mem_sizeGe, mem_sizeGe, simplifyRestrict_update_of_not_mem_vars ρ
+          (not_mem_vars_simplifyRestrict_of_eq_some (single_self i (!neg)) ψ₂) x]]
+    rcases isConstOrNoConst_simplifyRestrict (single i (!neg)) ψ₂ with ⟨_, hb⟩ | hχnc
+    · rw [sizeGe_eq_empty ((congrArg DMFormula.leafSize hb).trans_lt zero_lt_one), rpCondProb_empty]
       exact mul_nonneg (qParam_nonneg hp0.le hp1) (Real.sqrt_nonneg _)
     · have hχ_le := leafSize_simplifyRestrict_le (single i (!neg)) ψ₂
       have hχq := hastadThresh_mono hp0.le hp1 hχnc.one_le_leafSize hχ_le hq2
-      have hlift : IsFilter (liftFilter (Δ₀ ∩ isLitSet ψ₁ i neg) i) := by
-        convert isFilter_liftFilter_eq_lit hΔ₀ ψ₁ i neg using 2
-        ext ρ
-        simp [isLitSet]
+      have hlift := isFilter_liftFilter_eq_lit hΔ₀ ψ₁ i neg
       exact (rpCondProb_sizeGe_one_le_mul hp0.le hp1 hlift (ih hχnc hχ_le hlift hχq) hχq).trans
         (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (Nat.cast_le.mpr hχ_le))
           (qParam_nonneg hp0.le hp1))
-  calc rpProb p ((Δ₀ ∩ isLitSet ψ₁ i neg) ∩ sizeGe (ψ₁.and ψ₂) 2)
-      ≤ rpProb p (sizeGe χ 1 ∩ (Δ₀ ∩ isLitSet ψ₁ i neg)) := rpProb_mono hp0.le hp1.le hsub_ev
-    _ = rpCondProb p (sizeGe χ 1) (Δ₀ ∩ isLitSet ψ₁ i neg) * rpProb p (Δ₀ ∩ isLitSet ψ₁ i neg) :=
-        (rpCondProb_mul_rpProb p _ _
-          (rpProb_inter_eq_zero_of_rpProb_eq_zero hp0.le hp1.le _ _)).symm
-    _ ≤ rpProb p (Δ₀ ∩ isLitSet ψ₁ i neg) * (qParam p * Real.sqrt (ψ₂.leafSize : ℝ)) := by
-        rw [mul_comm]
-        exact mul_le_mul_of_nonneg_left hcond_le (rpProb_nonneg hp0.le hp1.le _)
 
 private theorem rpCondProb_cset_inter_sizeGe_le {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
     {ψ₁ ψ₂ : DMFormula n} {Δ₀ : Finset (PartialAssignment (Fin n))} (hΔ₀ : IsFilter Δ₀)
@@ -211,43 +179,35 @@ private theorem rpCondProb_cset_inter_sizeGe_le {p : ℝ} (hp0 : 0 < p) (hp1 : p
     rpCondProb p (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) Δ₀ ≤
       rpCondProb p (Cset ψ₁ Finset.univ) Δ₀ * (qParam p * Real.sqrt (ψ₂.leafSize : ℝ)) := by
   by_cases hΔ0 : rpProb p Δ₀ = 0
-  · simp [rpCondProb, hΔ0]
-  have hpart_ev : (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) ∩ Δ₀ ⊆
-      (Finset.univ : Finset (Fin n × Bool)).biUnion
-        fun q => (Δ₀ ∩ isLitSet ψ₁ q.1 q.2) ∩ sizeGe (ψ₁.and ψ₂) 2 := fun ρ hρ => by
-    simp only [mem_inter, Cset, mem_filter, mem_univ, true_and] at hρ
-    obtain ⟨i, neg, hlit⟩ := (isConstOrNoConst_simplifyRestrict ρ ψ₁).eq_lit_of_leafSize_eq_one
-      hρ.1.1
-    exact mem_biUnion.mpr ⟨⟨i, neg⟩, mem_univ _,
-      mem_inter.mpr ⟨mem_inter.mpr ⟨hρ.2, by simp [isLitSet, hlit]⟩, hρ.1.2⟩⟩
-  have hdisj : ((Finset.univ : Finset (Fin n × Bool)) : Set (Fin n × Bool)).PairwiseDisjoint
-      fun q => Δ₀ ∩ isLitSet ψ₁ q.1 q.2 := fun q₁ _ q₂ _ hne =>
-    Finset.disjoint_left.mpr fun ρ h1 h2 => by
-      simp only [mem_inter, isLitSet, mem_filter, mem_univ, true_and] at h1 h2
-      have heq := h1.2.symm.trans h2.2
-      exact hne (Prod.ext (by injection heq) (by injection heq))
-  have hsum_cset : ∑ q : Fin n × Bool, rpProb p (Δ₀ ∩ isLitSet ψ₁ q.1 q.2) ≤
-      rpProb p (Cset ψ₁ Finset.univ ∩ Δ₀) := by
-    unfold rpProb
-    rw [← Finset.sum_biUnion hdisj]
-    refine Finset.sum_le_sum_of_subset_of_nonneg (fun ρ hρ => ?_)
-      fun ρ _ _ => rpWeight_nonneg hp0.le hp1.le ρ
-    rcases mem_biUnion.mp hρ with ⟨⟨i, neg⟩, _, hmem⟩
-    simp only [mem_inter, isLitSet, Cset, mem_filter, mem_univ, true_and] at hmem ⊢
-    exact ⟨by simp [hmem.2], hmem.1⟩
-  have hprob_total : rpProb p ((Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) ∩ Δ₀) ≤
-      rpProb p (Cset ψ₁ Finset.univ ∩ Δ₀) * (qParam p * Real.sqrt (ψ₂.leafSize : ℝ)) :=
-    calc _ ≤ ∑ q : Fin n × Bool, rpProb p ((Δ₀ ∩ isLitSet ψ₁ q.1 q.2) ∩ sizeGe (ψ₁.and ψ₂) 2) :=
-          (rpProb_mono hp0.le hp1.le hpart_ev).trans (rpProb_biUnion_le hp0.le hp1.le _ _)
-      _ ≤ (∑ q : Fin n × Bool, rpProb p (Δ₀ ∩ isLitSet ψ₁ q.1 q.2)) *
-            (qParam p * Real.sqrt (ψ₂.leafSize : ℝ)) := by
-          rw [Finset.sum_mul]
-          exact Finset.sum_le_sum fun q _ =>
-            rpCondProb_lit_inter_sizeGe_le hp0 hp1 hΔ₀ q.1 q.2 hq2 ih
-      _ ≤ _ := mul_le_mul_of_nonneg_right hsum_cset
-          (mul_nonneg (qParam_nonneg hp0.le hp1) (Real.sqrt_nonneg _))
-  simp only [rpCondProb, hΔ0, ↓reduceIte, div_mul_eq_mul_div]
-  exact div_le_div_of_nonneg_right hprob_total (rpProb_nonneg hp0.le hp1.le _)
+  · simp only [rpCondProb, hΔ0, ↓reduceIte, zero_mul, le_refl]
+  have hbiUnion : Cset ψ₁ univ ∩ Δ₀ =
+      univ.biUnion fun q : Fin n × Bool => isLitSet ψ₁ Δ₀ q.1 q.2 := ext fun ρ => by
+    simp only [mem_inter, Cset, mem_filter, mem_univ, true_and, mem_biUnion, mem_isLitSet]
+    exact ⟨fun ⟨h1, hΔ⟩ =>
+      let ⟨i, neg, hlit⟩ := (isConstOrNoConst_simplifyRestrict ρ ψ₁).eq_lit_of_leafSize_eq_one h1
+      ⟨(i, neg), hΔ, hlit⟩, fun ⟨_, hΔ, hlit⟩ => ⟨by rw [hlit]; rfl, hΔ⟩⟩
+  simp only [rpCondProb, hΔ0, ↓reduceIte, div_mul_eq_mul_div, inter_right_comm _ _ Δ₀, hbiUnion,
+    biUnion_inter]
+  refine div_le_div_of_nonneg_right ((rpProb_biUnion_le hp0.le hp1.le _ _).trans <|
+    (sum_le_sum fun q _ => rpCondProb_lit_inter_sizeGe_le hp0 hp1 hΔ₀ q.1 q.2 hq2 ih).trans_eq ?_)
+    (rpProb_nonneg hp0.le hp1.le _)
+  refine (sum_mul ..).symm.trans <| congrArg (· * _) (sum_biUnion ?_).symm
+  exact fun ⟨_, _⟩ _ ⟨_, _⟩ _ hne => disjoint_left.mpr fun _ h1 h2 =>
+    let ⟨h1', h2'⟩ :=
+      DMFormula.lit.inj ((mem_isLitSet.mp h1).2.symm.trans (mem_isLitSet.mp h2).2)
+    hne (Prod.ext h1' h2')
+
+private theorem sizeGe_and_two_subset (ψ₁ ψ₂ : DMFormula n) :
+    sizeGe (ψ₁.and ψ₂) 2 ⊆ sizeGe ψ₁ 2 ∪ (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2) ∪
+      (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) := fun ρ hρ => by
+  simp only [mem_union, mem_inter, mem_sizeGe, Bset, Cset, mem_filter, mem_univ, true_and] at hρ ⊢
+  match h : (simplifyRestrict ρ ψ₁).leafSize with
+  | 0 =>
+    obtain ⟨_ | _, hc⟩ := (isConstOrNoConst_simplifyRestrict ρ ψ₁).leafSize_eq_zero_iff.mp h
+    · exact absurd (by rwa [simplifyRestrict_and, hc] at hρ) (Nat.not_succ_le_zero 1)
+    · exact Or.inl (Or.inr ⟨hc, by rwa [simplifyRestrict_and, hc] at hρ⟩)
+  | 1 => exact Or.inr ⟨rfl, hρ⟩
+  | _ + 2 => exact Or.inl (Or.inl (Nat.le_add_left 2 _))
 
 private theorem rpCondProb_sizeGe_two_le_one_one {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
     {ψ₁ ψ₂ : DMFormula n} (hL1_1 : ψ₁.leafSize = 1) (hL2_1 : ψ₂.leafSize = 1)
@@ -255,37 +215,17 @@ private theorem rpCondProb_sizeGe_two_le_one_one {p : ℝ} (hp0 : 0 ≤ p) (hp1 
     (hsplit_lit : rpCondProb p (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) Δ' ≤
       rpCondProb p (Cset ψ₁ Finset.univ) Δ' * (qParam p * Real.sqrt (ψ₂.leafSize : ℝ))) :
     rpCondProb p (sizeGe (ψ₁.and ψ₂) 2) Δ' ≤ sizeGe2Rhs p (ψ₁.and ψ₂).leafSize := by
-  have hsub2 : sizeGe (ψ₁.and ψ₂) 2 ⊆ Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2 := fun ρ hρ => by
-    simp only [Finset.mem_inter, sizeGe, Cset, Finset.mem_filter, Finset.mem_univ,
-      true_and] at hρ ⊢
-    have := leafSize_simplifyRestrict_and_le ρ ψ₁ ψ₂
-    have := hL1_1 ▸ leafSize_simplifyRestrict_le ρ ψ₁
-    have := hL2_1 ▸ leafSize_simplifyRestrict_le ρ ψ₂
-    exact ⟨by omega, hρ⟩
-  have hC : rpCondProb p (Cset ψ₁ Finset.univ) Δ' ≤ qParam p / 2 := by
-    rw [rpCondProb_Cset_univ]
-    simpa [hL1_1] using rpCondProb_leafSize_eq_one_le_half hp0 hp1 (φ := ψ₁) hΔ'
-  have hsum_2 : (ψ₁.and ψ₂).leafSize = 2 := by simp [DMFormula.leafSize, hL1_1, hL2_1]
-  calc rpCondProb p (sizeGe (ψ₁.and ψ₂) 2) Δ'
-      ≤ rpCondProb p (Cset ψ₁ Finset.univ) Δ' * qParam p := by
-        simpa [hL2_1] using (rpCondProb_mono hp0 hp1.le hsub2 Δ').trans hsplit_lit
-    _ ≤ (qParam p / 2) * qParam p := mul_le_mul_of_nonneg_right hC (qParam_nonneg hp0 hp1)
-    _ ≤ sizeGe2Rhs p (ψ₁.and ψ₂).leafSize := by
-        simp only [sizeGe2Rhs, hsum_2, Nat.cast_ofNat, Real.logb_self_eq_one one_lt_two,
-          Real.sqrt_one, mul_one]
-        nlinarith [sq_nonneg (qParam p)]
-
-private theorem sizeGe_and_two_subset (ψ₁ ψ₂ : DMFormula n) :
-    sizeGe (ψ₁.and ψ₂) 2 ⊆ sizeGe ψ₁ 2 ∪ (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2) ∪
-      (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) := fun ρ hρ => by
-  simp only [mem_union, mem_inter, sizeGe, Bset, Cset, mem_filter, mem_univ, true_and] at hρ ⊢
-  rcases lt_trichotomy (simplifyRestrict ρ ψ₁).leafSize 1 with h0 | h1 | hgt1
-  · obtain ⟨c, hc⟩ := (isConstOrNoConst_simplifyRestrict ρ ψ₁).leafSize_eq_zero_iff.mp (by omega)
-    cases c <;> rw [simplifyRestrict_and, hc] at hρ
-    · cases hρ
-    · exact Or.inl (Or.inr ⟨hc, hρ⟩)
-  · exact Or.inr ⟨h1, hρ⟩
-  · exact Or.inl (Or.inl hgt1)
+  have hsub2 := sizeGe_and_two_subset ψ₁ ψ₂
+  rw [sizeGe_eq_empty (hL1_1.trans_lt one_lt_two), sizeGe_eq_empty (hL2_1.trans_lt one_lt_two),
+    inter_empty, empty_union, empty_union] at hsub2
+  have hq := qParam_nonneg hp0 hp1
+  have hC := (rpCondProb_Cset_univ p ψ₁ Δ').trans_le
+    (rpCondProb_leafSize_eq_one_le_half hp0 hp1 hΔ')
+  simp only [sizeGe2Rhs, DMFormula.leafSize_and, hL1_1, hL2_1, Nat.reduceAdd, Nat.cast_one,
+    Nat.cast_ofNat, Real.logb_self_eq_one one_lt_two, Real.sqrt_one, mul_one] at hC hsplit_lit ⊢
+  exact (rpCondProb_mono hp0 hp1.le hsub2 Δ').trans <| hsplit_lit.trans <|
+    (mul_le_mul_of_nonneg_right (hC.trans (half_le_self hq)) hq).trans <|
+    (sq (qParam p)).symm.trans_le (le_mul_of_one_le_right (sq_nonneg _) one_le_two)
 
 private theorem rpCondProb_sizeGe_two_le_and_ge_two {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
     {ψ₁ ψ₂ : DMFormula n} (hψ₁ : ψ₁.NoConst) (hψ₂ : ψ₂.NoConst)
@@ -296,56 +236,35 @@ private theorem rpCondProb_sizeGe_two_le_and_ge_two {p : ℝ} (hp0 : 0 ≤ p) (h
     (hsplit_lit : rpCondProb p (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) Δ' ≤
       rpCondProb p (Cset ψ₁ Finset.univ) Δ' * (qParam p * Real.sqrt (ψ₂.leafSize : ℝ))) :
     rpCondProb p (sizeGe (ψ₁.and ψ₂) 2) Δ' ≤ sizeGe2Rhs p (ψ₁.and ψ₂).leafSize := by
-  set L₁ : ℝ := (ψ₁.leafSize : ℝ)
-  set L₂ : ℝ := (ψ₂.leafSize : ℝ)
-  set u := Real.sqrt (Real.logb 2 L₁)
-  set v := Real.sqrt (Real.logb 2 L₂)
-  set w := Real.sqrt (Real.logb 2 (L₁ + L₂))
-  set q := qParam p
-  set b := rpCondProb p (Bset ψ₁ Finset.univ) Δ'
-  have hq0 : 0 ≤ q := qParam_nonneg hp0 hp1
-  have hsum_ev : rpCondProb p (sizeGe (ψ₁.and ψ₂) 2) Δ' ≤
-      rpCondProb p (sizeGe ψ₁ 2) Δ' + rpCondProb p (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2) Δ' +
-        rpCondProb p (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) Δ' := by
-    linarith [rpCondProb_mono hp0 hp1.le (sizeGe_and_two_subset ψ₁ ψ₂) Δ',
-      rpCondProb_union_le hp0 hp1.le (sizeGe ψ₁ 2 ∪ (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2))
-        (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) Δ',
-      rpCondProb_union_le hp0 hp1.le (sizeGe ψ₁ 2) (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2) Δ']
-  have hB : rpCondProb p (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2) Δ' ≤ b * (q ^ 2 * L₂ * v) := by
-    rw [Finset.inter_comm, rpCondProb_inter_eq_mul hp0 hp1.le]
-    exact mul_le_mul_of_nonneg_left h2_ih (rpCondProb_nonneg hp0 hp1.le _ _)
-  have hC : rpCondProb p (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) Δ' ≤
-      q ^ 2 * Real.sqrt (L₁ * L₂) * Real.sqrt (1 - b) := by
-    have hkw := rpCondProb_leafSize_eq_one_le hp0 hp1 (φ := ψ₁) hΔ'
-    rw [← rpCondProb_Cset_univ, ← rpCondProb_Aset_univ, ← rpCondProb_Bset_univ] at hkw
-    have hsum := rpCondProb_disjoint_add_le_one hp0 hp1.le (Aset_disjoint_Bset ψ₁ Finset.univ) Δ'
-    have hC_kw : rpCondProb p (Cset ψ₁ Finset.univ) Δ' ≤ q * Real.sqrt (L₁ * (1 - b)) :=
-      hkw.trans (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (by
-        rw [mul_assoc]
-        exact mul_le_mul_of_nonneg_left
-          (by nlinarith [rpCondProb_nonneg hp0 hp1.le (Aset ψ₁ Finset.univ) Δ',
-            rpCondProb_nonneg hp0 hp1.le (Bset ψ₁ Finset.univ) Δ',
-            rpCondProb_le_one hp0 hp1.le (Bset ψ₁ Finset.univ) Δ'])
-          (Nat.cast_nonneg _))) hq0)
-    calc _ ≤ (q * Real.sqrt (L₁ * (1 - b))) * (q * Real.sqrt L₂) :=
-          hsplit_lit.trans (mul_le_mul_of_nonneg_right hC_kw (by positivity))
-      _ = q ^ 2 * Real.sqrt (L₁ * L₂) * Real.sqrt (1 - b) := by
-          rw [Real.sqrt_mul (Nat.cast_nonneg _), Real.sqrt_mul (Nat.cast_nonneg _)]
-          ring
-  have hquad := qParam_sqrt_quad_le (q := q) (Nat.cast_nonneg ψ₁.leafSize)
-    (Nat.cast_nonneg ψ₂.leafSize)
-    (lt_of_lt_of_le zero_lt_one (one_le_logb_two (Nat.ofNat_le_cast.mpr hL2_ge2)))
-    (sub_nonneg.mpr (rpCondProb_le_one hp0 hp1.le (Bset ψ₁ Finset.univ) Δ'))
-  rw [show 1 - (1 - b) = b from by ring] at hquad
-  have hL₁ := mul_le_mul_of_nonneg_left (show u + 1 / (4 * v) ≤ w by
-    simpa only [u, v, w, L₁, L₂, Nat.cast_add] using
-      sqrt_log_step_bound hψ₁.one_le_leafSize hL2_ge2 h12) (by positivity : 0 ≤ q ^ 2 * L₁)
-  have hL₂ := mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (Real.logb_le_logb_of_le one_lt_two
-    (Nat.cast_pos.mpr hψ₂.one_le_leafSize) (by linarith [show 0 ≤ L₁ by positivity])) : v ≤ w)
-    (by positivity : 0 ≤ q ^ 2 * L₂)
-  rw [sizeGe2Rhs, DMFormula.leafSize_and, Nat.cast_add]
-  simp only [div_eq_mul_inv, one_mul, mul_add] at hquad hL₁
-  linarith only [hsum_ev, h1_ih, hB, hC, hquad, hL₁, hL₂]
+  have hq0 := qParam_nonneg hp0 hp1
+  have hB := (congrArg (rpCondProb p · Δ') (inter_comm ..)).trans_le <|
+    (rpCondProb_inter_eq_mul hp0 hp1.le ..).trans_le
+      (mul_le_mul_of_nonneg_left h2_ih (rpCondProb_nonneg hp0 hp1.le _ _))
+  have hkw := rpCondProb_leafSize_eq_one_le hp0 hp1 (φ := ψ₁) hΔ'
+  rw [← rpCondProb_Cset_univ, ← rpCondProb_Aset_univ, ← rpCondProb_Bset_univ] at hkw
+  have hab := (mul_le_of_le_one_right (rpCondProb_nonneg hp0 hp1.le _ _)
+    (rpCondProb_le_one hp0 hp1.le (Bset ψ₁ univ) Δ')).trans <| le_sub_iff_add_le.mpr
+      (rpCondProb_disjoint_add_le_one hp0 hp1.le (Aset_disjoint_Bset ψ₁ univ) Δ')
+  have hC := hsplit_lit.trans <| mul_le_mul_of_nonneg_right
+    (hkw.trans <| mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt <|
+      (mul_assoc (ψ₁.leafSize : ℝ) _ _).trans_le
+        (mul_le_mul_of_nonneg_left hab (Nat.cast_nonneg _))) hq0)
+    (mul_nonneg hq0 (Real.sqrt_nonneg _))
+  refine ((rpCondProb_mono hp0 hp1.le (sizeGe_and_two_subset ψ₁ ψ₂) Δ').trans <|
+    (rpCondProb_union_le hp0 hp1.le _ _ Δ').trans <|
+    (add_le_add (rpCondProb_union_le hp0 hp1.le _ _ Δ') le_rfl).trans <|
+    add_le_add (add_le_add h1_ih hB) hC).trans ?_
+  rw [sizeGe2Rhs, sizeGe2Rhs, sizeGe2Rhs, DMFormula.leafSize_and, add_assoc]
+  refine (add_le_add le_rfl (qParam_sqrt_quad_le (Nat.cast_nonneg _) (Nat.cast_nonneg _)
+    (zero_lt_one.trans_le (one_le_logb_two (Nat.ofNat_le_cast.mpr hL2_ge2)))
+    (rpCondProb_le_one hp0 hp1.le _ _))).trans <| (le_of_eq ?_).trans <| (add_le_add
+    (mul_le_mul_of_nonneg_left (sqrt_log_step_bound hψ₁.one_le_leafSize hL2_ge2 h12)
+      (mul_nonneg (sq_nonneg (qParam p)) (Nat.cast_nonneg ψ₁.leafSize)))
+    (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt <| Real.logb_le_logb_of_le one_lt_two
+      (Nat.cast_pos.mpr hψ₂.one_le_leafSize) (Nat.cast_le.mpr (Nat.le_add_left _ ψ₁.leafSize)))
+      (mul_nonneg (sq_nonneg (qParam p)) (Nat.cast_nonneg ψ₂.leafSize)))).trans_eq ?_
+  · rw [mul_add, mul_one_div, add_assoc, add_comm (_ / _)]
+  · rw [← add_mul, ← mul_add, Nat.cast_add]
 
 /-- **Håstad (1998) Lemma 6.1:** Probability bound `Pr[L(φ|_ρ) ≥ 2 | Δ] ≤ q² L √(log₂ L)`
 under any filter `Δ`, provided `2 q √(L log₂ L) ≤ 1`. -/
@@ -355,41 +274,33 @@ theorem rpCondProb_sizeGe_two_le {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
     (hq : 2 * qParam p * Real.sqrt ((φ.leafSize : ℝ) * Real.logb 2 (φ.leafSize : ℝ)) ≤ 1) :
     rpCondProb p (sizeGe φ 2) Δ ≤
       (qParam p) ^ 2 * (φ.leafSize : ℝ) * Real.sqrt (Real.logb 2 (φ.leafSize : ℝ)) := by
-  revert Δ hΔ hq
   refine dmFormula_noConst_ind_ordered
     (P := fun ψ => ∀ {Δ}, IsFilter Δ → hastadThresh p ψ.leafSize ≤ 1 →
-      rpCondProb p (sizeGe ψ 2) Δ ≤ sizeGe2Rhs p ψ.leafSize)
-    ?_ ?_ ?_ ?_ hφ
-  · intro ψ h Δ hΔ hq
-    simpa [sizeGe_dual, DMFormula.leafSize_dual] using
-      h hΔ (by simpa [DMFormula.leafSize_dual] using hq)
-  · intro ψ₁ ψ₂ h Δ hΔ hq
-    have hcomm : (ψ₂.and ψ₁).leafSize = (ψ₁.and ψ₂).leafSize := Nat.add_comm _ _
-    rw [sizeGe_and_comm, ← hcomm]
-    exact h hΔ (by rwa [hcomm])
-  · intro i neg Δ _ _
-    have h0 : sizeGe (.lit i neg) 2 = ∅ := Finset.ext fun ρ => by
-      have hle : (simplifyRestrict ρ (.lit i neg)).leafSize ≤ 1 := by
-        rw [simplifyRestrict_lit]
-        cases ρ i <;> simp
-      simp only [sizeGe, Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty,
-        iff_false, not_le]
-      omega
-    rw [h0, rpCondProb_empty]
+      rpCondProb p (sizeGe ψ 2) Δ ≤ sizeGe2Rhs p ψ.leafSize) ?_ ?_ ?_ ?_ hφ hΔ hq
+  · rintro ψ h Δ hΔ hq
+    rw [show sizeGe ψ 2 = sizeGe ψ.dual 2 from ext fun _ => by simp [DMFormula.leafSize_dual],
+      ← DMFormula.leafSize_dual ψ]
+    exact h hΔ (by rwa [DMFormula.leafSize_dual])
+  · rintro ψ₁ ψ₂ h Δ hΔ hq
+    have hsz : (ψ₁.and ψ₂).leafSize = (ψ₂.and ψ₁).leafSize := Nat.add_comm _ _
+    rw [show sizeGe (ψ₁.and ψ₂) 2 = sizeGe (ψ₂.and ψ₁) 2 from
+      ext fun _ => by simp [simplifyRestrict_and_comm_leafSize], hsz]
+    exact h hΔ (hsz ▸ hq)
+  · rintro i neg Δ _ _
+    rw [sizeGe_eq_empty (Nat.lt_succ_self 1), rpCondProb_empty]
     simp [sizeGe2Rhs]
-  · intro ψ₁ ψ₂ hψ₁ hψ₂ h12 ih Δ' hΔ' hq'
-    have h1p := hψ₁.one_le_leafSize
-    have h2p := hψ₂.one_le_leafSize
-    have hq1 := hastadThresh_mono hp0.le hp1 h1p (by simp [DMFormula.leafSize]) hq'
-    have hq2 := hastadThresh_mono hp0.le hp1 h2p (by simp [DMFormula.leafSize]) hq'
-    have hlt1 : ψ₁.leafSize < (ψ₁.and ψ₂).leafSize := Nat.lt_add_of_pos_right h2p
-    have hlt2 : ψ₂.leafSize < (ψ₁.and ψ₂).leafSize := Nat.lt_add_of_pos_left h1p
+  · rintro ψ₁ ψ₂ hψ₁ hψ₂ h12 ih Δ' hΔ' hq'
+    have hlt2 : ψ₂.leafSize < (ψ₁.and ψ₂).leafSize := Nat.lt_add_of_pos_left hψ₁.one_le_leafSize
+    have hq2 := hastadThresh_mono hp0.le hp1 hψ₂.one_le_leafSize (Nat.le_add_left _ _) hq'
     have hsplit := rpCondProb_cset_inter_sizeGe_le (ψ₁ := ψ₁) hp0 hp1 hΔ' hq2
-      (fun {χ} hχnc hle {Δ''} hΔ'' hχq => ih χ hχnc (lt_of_le_of_lt hle hlt2) hΔ'' hχq)
-    by_cases hL2_1 : ψ₂.leafSize = 1
-    · exact rpCondProb_sizeGe_two_le_one_one hp0.le hp1 (by omega) hL2_1 hΔ' hsplit
-    · have hBfilt := isFilter_inter (isFilter_filter_simplifyRestrict_eq_const ψ₁ true) hΔ'
-      exact rpCondProb_sizeGe_two_le_and_ge_two hp0.le hp1 hψ₁ hψ₂ h12 (by omega) hΔ'
-        (ih ψ₁ hψ₁ hlt1 hΔ' hq1) (ih ψ₂ hψ₂ hlt2 hBfilt hq2) hsplit
+      fun {χ} hχnc hle {Δ''} hΔ'' hχq => ih χ hχnc (lt_of_le_of_lt hle hlt2) hΔ'' hχq
+    rcases eq_or_lt_of_le hψ₂.one_le_leafSize with hL2_1 | hL2_ge2
+    · exact rpCondProb_sizeGe_two_le_one_one hp0.le hp1
+        (le_antisymm (h12.trans hL2_1.symm.le) hψ₁.one_le_leafSize) hL2_1.symm hΔ' hsplit
+    · exact rpCondProb_sizeGe_two_le_and_ge_two hp0.le hp1 hψ₁ hψ₂ h12 hL2_ge2 hΔ'
+        (ih ψ₁ hψ₁ (Nat.lt_add_of_pos_right hψ₂.one_le_leafSize) hΔ'
+          (hastadThresh_mono hp0.le hp1 hψ₁.one_le_leafSize (Nat.le_add_right _ _) hq'))
+        (ih ψ₂ hψ₂ hlt2 (isFilter_inter (isFilter_filter_simplifyRestrict_eq_const ψ₁ true) hΔ')
+          hq2) hsplit
 
 end Cslib.Circuits.Formula.Hastad

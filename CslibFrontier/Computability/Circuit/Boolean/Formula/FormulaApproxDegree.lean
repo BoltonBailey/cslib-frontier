@@ -18,9 +18,7 @@ import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Reichardt's `O(√L · log(1 / ε))` approximate degree for De Morgan formulas
@@ -82,26 +80,8 @@ variable {n : ℕ}
 
 private theorem sum_apply_mem_lowDegree {α : Type*} (s : Finset α) {d : ℕ}
     (f : α → BitString n → ℝ) (hf : ∀ i ∈ s, f i ∈ lowDegree ℝ (Fin n) d) :
-    (fun x => ∑ i ∈ s, f i x) ∈ lowDegree ℝ (Fin n) d := by
-  convert sum_mem_lowDegree s hf using 1
-  funext x
-  exact (Finset.sum_apply x s f).symm
-
-private theorem litIndicator_mem_lowDegree (i : Fin n) (pos : Bool) :
-    (fun x : BitString n => if (x i == pos) then (1 : ℝ) else 0) ∈ lowDegree ℝ (Fin n) 1 := by
-  cases pos
-  · have h : (fun x : BitString n => if (x i == false) then (1 : ℝ) else 0) =
-        1 - fun x : BitString n => bitVal ℝ (x i) := by
-      funext x
-      cases hx : x i <;> simp [hx]
-    rw [h]
-    exact one_sub_mem_lowDegree (bitVal_mem_lowDegree i)
-  · have h : (fun x : BitString n => if (x i == true) then (1 : ℝ) else 0) =
-        fun x : BitString n => bitVal ℝ (x i) := by
-      funext x
-      cases x i <;> simp
-    rw [h]
-    exact bitVal_mem_lowDegree i
+    (fun x => ∑ i ∈ s, f i x) ∈ lowDegree ℝ (Fin n) d :=
+  (_root_.funext fun x => (Finset.sum_apply x s f).symm) ▸ sum_mem_lowDegree s hf
 
 private theorem matrix_pow_mem_lowDegree {m : ℕ} (M : BitString n → Matrix (Fin m) (Fin m) ℝ)
     (hM : ∀ a b, (fun x => M x a b) ∈ lowDegree ℝ (Fin n) 1) (k : ℕ) :
@@ -109,46 +89,30 @@ private theorem matrix_pow_mem_lowDegree {m : ℕ} (M : BitString n → Matrix (
   induction k with
   | zero =>
     intro a b
-    have heq : (fun x : BitString n => (M x ^ 0) a b) = fun _ => if a = b then 1 else 0 := by
-      funext x
-      simp [Matrix.one_apply]
-    rw [heq]
-    exact const_mem_lowDegree 0 _
+    convert const_mem_lowDegree 0 (if a = b then (1 : ℝ) else 0) using 1
+    funext x
+    simp [Matrix.one_apply]
   | succ k ih =>
     intro a b
-    have heq : (fun x : BitString n => (M x ^ (k + 1)) a b) =
-        fun x => ∑ c : Fin m, (M x ^ k) a c * M x c b := by
-      funext x
-      rw [pow_succ, Matrix.mul_apply]
-    rw [heq]
-    exact sum_apply_mem_lowDegree univ _ fun c _ => mul_mem_lowDegree (ih a c) (hM c b)
+    convert sum_apply_mem_lowDegree univ (fun c x => (M x ^ k) a c * M x c b)
+      (fun c _ => mul_mem_lowDegree (ih a c) (hM c b)) using 1
+    funext x
+    rw [pow_succ, Matrix.mul_apply]
 
 private theorem matrix_aeval_mem_lowDegree {m : ℕ} (M : BitString n → Matrix (Fin m) (Fin m) ℝ)
     (hM : ∀ a b, (fun x => M x a b) ∈ lowDegree ℝ (Fin n) 1) (P : ℝ[X]) (a b : Fin m) :
     (fun x => (Polynomial.aeval (M x) P) a b) ∈ lowDegree ℝ (Fin n) P.natDegree := by
-  have heq : (fun x : BitString n => (Polynomial.aeval (M x) P) a b) =
-      fun x => ∑ k ∈ range (P.natDegree + 1), P.coeff k * (M x ^ k) a b := by
-    funext x
-    rw [Polynomial.aeval_eq_sum_range, Matrix.sum_apply]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    simp [Matrix.smul_apply]
-  rw [heq]
-  refine sum_apply_mem_lowDegree _ _ fun k hk => ?_
-  have hle : k ≤ P.natDegree := Nat.lt_succ_iff.1 (mem_range.1 hk)
-  exact lowDegree_mono hle (Submodule.smul_mem _ (P.coeff k) (matrix_pow_mem_lowDegree M hM k a b))
+  convert sum_apply_mem_lowDegree (range (P.natDegree + 1)) (fun k x => P.coeff k * (M x ^ k) a b)
+    fun k hk => lowDegree_mono (Nat.lt_succ_iff.1 (mem_range.1 hk))
+      (Submodule.smul_mem _ _ (matrix_pow_mem_lowDegree M hM k a b)) using 1
+  funext x
+  simp [Polynomial.aeval_eq_sum_range, Matrix.sum_apply]
 
 end LowDegreeClosure
 
 /-! ### Part 2: Weighted series–parallel resistor networks -/
 
 section SeriesParallelGraph
-
-private theorem fin_natAdd_ne_castAdd {a b : ℕ} (v : Fin b) (u : Fin a) :
-    Fin.natAdd a v ≠ Fin.castAdd b u := by
-  intro h
-  have hv := congrArg Fin.val h
-  simp only [Fin.val_natAdd, Fin.val_castAdd] at hv
-  omega
 
 /-- A finite directed weighted switch network between two distinct terminals `s, t ∈ Fin numV`,
 with `numE` edges labeled by literals `(var e, pos e)` and positive weights `weight e > 0`. -/
@@ -176,7 +140,7 @@ private def SPGraph.IsUnitFlow {n : ℕ} (G : SPGraph n) (x : BitString n)
     (f : Fin G.numE → ℝ) : Prop :=
   (∀ e, (x (G.var e) == G.pos e) = false → f e = 0) ∧
   ∀ v : Fin G.numV,
-    G.netOutflow f v = if v = G.s then (1 : ℝ) else if v = G.t then (-1 : ℝ) else 0
+    G.netOutflow f v = (if v = G.s then (1 : ℝ) else 0) - if v = G.t then (1 : ℝ) else 0
 
 /-- Energy of a flow `f` in `G`: `∑ e, f e ^ 2 / G.weight e`. -/
 private noncomputable def SPGraph.flowEnergy {n : ℕ} (G : SPGraph n) (f : Fin G.numE → ℝ) : ℝ :=
@@ -193,31 +157,33 @@ private def SPGraph.IsUnitPotential {n : ℕ} (G : SPGraph n) (x : BitString n)
 private noncomputable def SPGraph.potEnergy {n : ℕ} (G : SPGraph n) (φ : Fin G.numV → ℝ) : ℝ :=
   ∑ e : Fin G.numE, G.weight e * (φ (G.src e) - φ (G.dst e)) ^ 2
 
-private theorem netOutflow_image {k m₁ m₂ : ℕ} (src dst : Fin k → Fin m₁) (f : Fin k → ℝ)
-    (ι : Fin m₁ → Fin m₂) (hι : Function.Injective ι) (u : Fin m₁) :
-    ((∑ e : Fin k, if ι (src e) = ι u then f e else 0) -
-      ∑ e : Fin k, if ι (dst e) = ι u then f e else 0) =
-    (∑ e : Fin k, if src e = u then f e else 0) -
-      ∑ e : Fin k, if dst e = u then f e else 0 := by
-  simp only [hι.eq_iff]
+private theorem SPGraph.flowEnergy_zero {n : ℕ} (G : SPGraph n) : G.flowEnergy 0 = 0 := by
+  simp [SPGraph.flowEnergy]
 
-private theorem netOutflow_not_mem_range {k m₁ m₂ : ℕ} (src dst : Fin k → Fin m₁) (f : Fin k → ℝ)
-    (ι : Fin m₁ → Fin m₂) {v : Fin m₂} (hv : ∀ u, ι u ≠ v) :
-    ((∑ e : Fin k, if ι (src e) = v then f e else 0) -
-      ∑ e : Fin k, if ι (dst e) = v then f e else 0) = 0 := by
-  have h1 : ∀ e, (if ι (src e) = v then f e else 0) = 0 :=
-    fun e => ite_eq_right fun h => absurd h (hv (src e))
-  have h2 : ∀ e, (if ι (dst e) = v then f e else 0) = 0 :=
-    fun e => ite_eq_right fun h => absurd h (hv (dst e))
-  simp [h1, h2]
+private theorem SPGraph.potEnergy_const {n : ℕ} (G : SPGraph n) (c : ℝ) :
+    G.potEnergy (fun _ => c) = 0 := by
+  simp [SPGraph.potEnergy]
 
-private theorem sum_flowEnergy_scale {n : ℕ} (G : SPGraph n) (f : Fin G.numE → ℝ) (c : ℝ) :
-    ∑ e : Fin G.numE, f e ^ 2 / (c * G.weight e) = G.flowEnergy f / c := by
-  sum_ring [SPGraph.flowEnergy]
+private def pushOutflow {n m : ℕ} (G : SPGraph n) (ι : Fin G.numV → Fin m)
+    (f : Fin G.numE → ℝ) (v : Fin m) : ℝ :=
+  (∑ e : Fin G.numE, if ι (G.src e) = v then f e else 0) -
+    ∑ e : Fin G.numE, if ι (G.dst e) = v then f e else 0
 
-private theorem sum_potEnergy_scale {n : ℕ} (G : SPGraph n) (φ : Fin G.numV → ℝ) (c : ℝ) :
-    ∑ e : Fin G.numE, c * G.weight e * (φ (G.src e) - φ (G.dst e)) ^ 2 = c * G.potEnergy φ := by
-  sum_ring [SPGraph.potEnergy]
+private theorem pushOutflow_zero {n m : ℕ} (G : SPGraph n) (ι : Fin G.numV → Fin m) (v : Fin m) :
+    pushOutflow G ι 0 v = 0 := by
+  simp only [pushOutflow, Pi.zero_apply, ite_self, Finset.sum_const_zero, sub_self]
+
+private theorem pushOutflow_unitFlow {n m : ℕ} {G : SPGraph n} {ι : Fin G.numV → Fin m}
+    (hι : Injective ι) {x : BitString n} {f : Fin G.numE → ℝ} (hf : G.IsUnitFlow x f)
+    (v : Fin m) :
+    pushOutflow G ι f v =
+      (if v = ι G.s then (1 : ℝ) else 0) - if v = ι G.t then (1 : ℝ) else 0 := by
+  by_cases h : ∃ u, ι u = v
+  · obtain ⟨u, rfl⟩ := h
+    simpa only [pushOutflow, SPGraph.netOutflow, hι.eq_iff] using hf.2 u
+  · push Not at h
+    simp only [pushOutflow, h, (h G.s).symm, (h G.t).symm, ↓reduceIte, Finset.sum_const_zero,
+      sub_self]
 
 /-- Single-edge literal switch network. -/
 private abbrev SPGraph.lit {n : ℕ} (i : Fin n) (pos : Bool) : SPGraph n where
@@ -233,55 +199,19 @@ private abbrev SPGraph.lit {n : ℕ} (i : Fin n) (pos : Bool) : SPGraph n where
   weight := fun _ => 1
   weight_pos := fun _ => zero_lt_one
 
-private theorem SPGraph.lit_spec {n : ℕ} (i : Fin n) (pos : Bool) :
-    (∀ x : BitString n, (x i == pos) = true →
-      ∃ f, (SPGraph.lit i pos).IsUnitFlow x f ∧ (SPGraph.lit i pos).flowEnergy f ≤ 1) ∧
-    (∀ x : BitString n, (x i == pos) = false →
-      ∃ φ, (SPGraph.lit i pos).IsUnitPotential x φ ∧ (SPGraph.lit i pos).potEnergy φ ≤ 1) := by
-  refine ⟨fun x hx => ?_, fun x hx => ?_⟩
-  · refine ⟨fun _ => 1, ⟨fun _ hfalse => ?_, fun v => ?_⟩, by simp [SPGraph.flowEnergy]⟩
-    · rw [hx] at hfalse
-      cases hfalse
-    · fin_cases v <;> simp [SPGraph.netOutflow]
-  · refine ⟨fun v => if v = 0 then 1 else 0, ⟨by simp, by simp, fun _ htrue => ?_⟩,
-      by simp [SPGraph.potEnergy]⟩
-    rw [hx] at htrue
-    cases htrue
-
-/-! #### Series composition (for conjunction) -/
-
-private def seriesInB {n : ℕ} (GA GB : SPGraph n) (v : Fin GB.numV) : Fin (GA.numV + GB.numV) :=
-  if v = GB.s then Fin.castAdd GB.numV GA.t else Fin.natAdd GA.numV v
-
-private theorem seriesInB_ne_castAdd {n : ℕ} (GA GB : SPGraph n) {v : Fin GB.numV}
-    (hv : v ≠ GB.s) (u : Fin GA.numV) :
-    seriesInB GA GB v ≠ Fin.castAdd GB.numV u := by
-  simp only [seriesInB, hv, ↓reduceIte]
-  exact fin_natAdd_ne_castAdd v u
-
-private theorem seriesInB_injective {n : ℕ} (GA GB : SPGraph n) :
-    Function.Injective (seriesInB GA GB) := by
-  intro v₁ v₂ heq
-  dsimp only [seriesInB] at heq
-  split_ifs at heq with h1 h2 h2'
-  · rw [h1, h2]
-  · exact absurd heq.symm (fin_natAdd_ne_castAdd v₂ GA.t)
-  · exact absurd heq (fin_natAdd_ne_castAdd v₁ GA.t)
-  · exact Fin.natAdd_injective _ _ heq
-
-/-- Series composition of `GA` and `GB` with edge weight scalings `cA, cB > 0`, identifying
-`GB.s` with `GA.t`. -/
-private abbrev SPGraph.series {n : ℕ} (GA GB : SPGraph n) {cA cB : ℝ}
-    (hcA : 0 < cA) (hcB : 0 < cB) : SPGraph n where
+/-- Disjoint-edge gluing of `GA` (via `Fin.castAdd`) and `GB` (via `ιB`) with weight scalings
+`cA, cB > 0` and terminals `s ≠ t`. -/
+private abbrev SPGraph.combine {n : ℕ} (GA GB : SPGraph n)
+    (ιB : Fin GB.numV → Fin (GA.numV + GB.numV))
+    (s t : Fin (GA.numV + GB.numV)) (hst : s ≠ t)
+    {cA cB : ℝ} (hcA : 0 < cA) (hcB : 0 < cB) : SPGraph n where
   numV := GA.numV + GB.numV
   numE := GA.numE + GB.numE
-  s := Fin.castAdd GB.numV GA.s
-  t := seriesInB GA GB GB.t
-  hst := fun h => seriesInB_ne_castAdd GA GB GB.hst.symm GA.s h.symm
-  src := Fin.addCases (fun e => Fin.castAdd GB.numV (GA.src e))
-    (fun e => seriesInB GA GB (GB.src e))
-  dst := Fin.addCases (fun e => Fin.castAdd GB.numV (GA.dst e))
-    (fun e => seriesInB GA GB (GB.dst e))
+  s := s
+  t := t
+  hst := hst
+  src := Fin.addCases (fun e => Fin.castAdd GB.numV (GA.src e)) (fun e => ιB (GB.src e))
+  dst := Fin.addCases (fun e => Fin.castAdd GB.numV (GA.dst e)) (fun e => ιB (GB.dst e))
   var := Fin.addCases GA.var GB.var
   pos := Fin.addCases GA.pos GB.pos
   weight := Fin.addCases (fun e => cA * GA.weight e) (fun e => cB * GB.weight e)
@@ -290,158 +220,73 @@ private abbrev SPGraph.series {n : ℕ} (GA GB : SPGraph n) {cA cB : ℝ}
     | left e => simpa using mul_pos hcA (GA.weight_pos e)
     | right e => simpa using mul_pos hcB (GB.weight_pos e)
 
-private theorem series_netOutflow_eq {n : ℕ} (GA GB : SPGraph n) {cA cB : ℝ}
-    (hcA : 0 < cA) (hcB : 0 < cB) (fA : Fin GA.numE → ℝ) (fB : Fin GB.numE → ℝ)
-    (v : Fin (GA.numV + GB.numV)) :
-    (SPGraph.series GA GB hcA hcB).netOutflow (Fin.addCases fA fB) v =
-      ((∑ e : Fin GA.numE, if Fin.castAdd GB.numV (GA.src e) = v then fA e else 0) -
-        ∑ e : Fin GA.numE, if Fin.castAdd GB.numV (GA.dst e) = v then fA e else 0) +
-      ((∑ e : Fin GB.numE, if seriesInB GA GB (GB.src e) = v then fB e else 0) -
-        ∑ e : Fin GB.numE, if seriesInB GA GB (GB.dst e) = v then fB e else 0) := by
-  unfold SPGraph.netOutflow
-  dsimp only [SPGraph.series]
-  rw [Fin.sum_univ_add, Fin.sum_univ_add]
-  simp only [Fin.addCases_left, Fin.addCases_right]
-  ring
-
-private theorem series_flow_conservation {n : ℕ} (GA GB : SPGraph n) {cA cB : ℝ}
-    (hcA : 0 < cA) (hcB : 0 < cB) {x : BitString n} {fA : Fin GA.numE → ℝ} {fB : Fin GB.numE → ℝ}
-    (hfA : GA.IsUnitFlow x fA) (hfB : GB.IsUnitFlow x fB) (v : Fin (GA.numV + GB.numV)) :
-    (SPGraph.series GA GB hcA hcB).netOutflow (Fin.addCases fA fB) v =
-      if v = (SPGraph.series GA GB hcA hcB).s then 1
-      else if v = (SPGraph.series GA GB hcA hcB).t then -1 else 0 := by
-  rw [series_netOutflow_eq]
-  have hA_inj : Function.Injective (Fin.castAdd GB.numV : Fin GA.numV → _) :=
-    Fin.castAdd_injective _ _
-  have hB_inj := seriesInB_injective GA GB
-  cases v using Fin.addCases with
-  | left u =>
-    rw [netOutflow_image GA.src GA.dst fA _ hA_inj u, ← SPGraph.netOutflow, hfA.2 u]
-    by_cases hut : u = GA.t
-    · subst hut
-      have hvb : Fin.castAdd GB.numV GA.t = seriesInB GA GB GB.s := by simp [seriesInB]
-      rw [hvb, netOutflow_image GB.src GB.dst fB _ hB_inj GB.s, ← SPGraph.netOutflow, hfB.2 GB.s,
-        ← hvb]
-      have hne_s : GA.t ≠ GA.s := GA.hst.symm
-      have hne_t : Fin.castAdd GB.numV GA.t ≠ seriesInB GA GB GB.t :=
-        fun h => seriesInB_ne_castAdd GA GB GB.hst.symm GA.t h.symm
-      simp only [hne_s, ↓reduceIte, hA_inj.eq_iff, hne_t]
-      norm_num
-    · have hB0 : ∀ w : Fin GB.numV, seriesInB GA GB w ≠ Fin.castAdd GB.numV u := by
-        intro w hw
-        by_cases hws : w = GB.s
-        · simp only [seriesInB, hws, ↓reduceIte] at hw
-          exact hut (hA_inj hw).symm
-        · exact seriesInB_ne_castAdd GA GB hws u hw
-      rw [netOutflow_not_mem_range GB.src GB.dst fB _ hB0, add_zero]
-      have hne_t : Fin.castAdd GB.numV u ≠ seriesInB GA GB GB.t :=
-        fun h => seriesInB_ne_castAdd GA GB GB.hst.symm u h.symm
-      simp only [hut, ↓reduceIte, hA_inj.eq_iff, hne_t]
-  | right w =>
-    have hA0 : ∀ u : Fin GA.numV, Fin.castAdd GB.numV u ≠ Fin.natAdd GA.numV w :=
-      fun u => (fin_natAdd_ne_castAdd w u).symm
-    rw [netOutflow_not_mem_range GA.src GA.dst fA _ hA0, zero_add]
-    by_cases hws : w = GB.s
-    · subst hws
-      have hB0 : ∀ w' : Fin GB.numV, seriesInB GA GB w' ≠ Fin.natAdd GA.numV GB.s := by
-        intro w' hw'
-        dsimp only [seriesInB] at hw'
-        split_ifs at hw' with h
-        · exact fin_natAdd_ne_castAdd GB.s GA.t hw'.symm
-        · exact h (Fin.natAdd_injective _ _ hw')
-      rw [netOutflow_not_mem_range GB.src GB.dst fB _ hB0]
-      have hne_s : Fin.natAdd GA.numV GB.s ≠ Fin.castAdd GB.numV GA.s := fin_natAdd_ne_castAdd _ _
-      have hne_t : Fin.natAdd GA.numV GB.s ≠ seriesInB GA GB GB.t := (hB0 GB.t).symm
-      simp only [hne_s, hne_t, ↓reduceIte]
-    · have hvw : Fin.natAdd GA.numV w = seriesInB GA GB w := by simp [seriesInB, hws]
-      rw [hvw, netOutflow_image GB.src GB.dst fB _ hB_inj w, ← SPGraph.netOutflow, hfB.2 w]
-      have hne_s : seriesInB GA GB w ≠ Fin.castAdd GB.numV GA.s :=
-        seriesInB_ne_castAdd GA GB hws GA.s
-      simp only [hws, hne_s, ↓reduceIte, hB_inj.eq_iff]
-
-private theorem series_flow {n : ℕ} (GA GB : SPGraph n) {cA cB : ℝ}
-    (hcA : 0 < cA) (hcB : 0 < cB) {x : BitString n} {fA : Fin GA.numE → ℝ} {fB : Fin GB.numE → ℝ}
-    (hfA : GA.IsUnitFlow x fA) (hfB : GB.IsUnitFlow x fB) :
-    (SPGraph.series GA GB hcA hcB).IsUnitFlow x (Fin.addCases fA fB) ∧
-    (SPGraph.series GA GB hcA hcB).flowEnergy (Fin.addCases fA fB) =
+private theorem combine_flow {n : ℕ} (GA GB : SPGraph n)
+    (ιB : Fin GB.numV → Fin (GA.numV + GB.numV))
+    (s t : Fin (GA.numV + GB.numV)) (hst : s ≠ t)
+    {cA cB : ℝ} (hcA : 0 < cA) (hcB : 0 < cB) {x : BitString n}
+    {fA : Fin GA.numE → ℝ} {fB : Fin GB.numE → ℝ}
+    (hactA : ∀ e, (x (GA.var e) == GA.pos e) = false → fA e = 0)
+    (hactB : ∀ e, (x (GB.var e) == GB.pos e) = false → fB e = 0)
+    (hcons : ∀ v, pushOutflow GA (Fin.castAdd GB.numV) fA v + pushOutflow GB ιB fB v =
+      (if v = s then (1 : ℝ) else 0) - if v = t then (1 : ℝ) else 0) :
+    (SPGraph.combine GA GB ιB s t hst hcA hcB).IsUnitFlow x (Fin.addCases fA fB) ∧
+    (SPGraph.combine GA GB ιB s t hst hcA hcB).flowEnergy (Fin.addCases fA fB) =
       GA.flowEnergy fA / cA + GB.flowEnergy fB / cB := by
-  refine ⟨⟨fun e => ?_, series_flow_conservation GA GB hcA hcB hfA hfB⟩, ?_⟩
+  refine ⟨⟨fun e => ?_, fun v => ?_⟩, ?_⟩
   · cases e using Fin.addCases with
-    | left e =>
-      intro h
-      simpa using hfA.1 e (by simpa using h)
-    | right e =>
-      intro h
-      simpa using hfB.1 e (by simpa using h)
-  · conv_lhs => unfold SPGraph.flowEnergy
-    rw [Fin.sum_univ_add]
+    | left e => simpa only [Fin.addCases_left] using hactA e
+    | right e => simpa only [Fin.addCases_right] using hactB e
+  · rw [← hcons v]
+    unfold SPGraph.netOutflow pushOutflow
+    dsimp only [SPGraph.combine]
+    rw [Fin.sum_univ_add, Fin.sum_univ_add]
     simp only [Fin.addCases_left, Fin.addCases_right]
-    rw [sum_flowEnergy_scale, sum_flowEnergy_scale]
+    ring
+  · unfold SPGraph.flowEnergy
+    dsimp only [SPGraph.combine]
+    rw [Fin.sum_univ_add]
+    simp only [Fin.addCases_left, Fin.addCases_right, Finset.sum_div, div_div, mul_comm cA,
+      mul_comm cB]
 
-private theorem series_pot_left {n : ℕ} (GA GB : SPGraph n) {cA cB : ℝ}
-    (hcA : 0 < cA) (hcB : 0 < cB) {x : BitString n} {φA : Fin GA.numV → ℝ}
-    (hφA : GA.IsUnitPotential x φA) :
-    (SPGraph.series GA GB hcA hcB).IsUnitPotential x (Fin.addCases φA fun _ => 0) ∧
-    (SPGraph.series GA GB hcA hcB).potEnergy (Fin.addCases φA fun _ => 0) =
-      cA * GA.potEnergy φA := by
-  set φ : Fin (GA.numV + GB.numV) → ℝ := Fin.addCases φA fun _ => 0
-  have hvalB (w : Fin GB.numV) : φ (seriesInB GA GB w) = 0 := by
-    dsimp only [φ, seriesInB]
-    split_ifs <;> simp [hφA.2.1]
-  refine ⟨⟨by simp [φ, hφA.1], hvalB GB.t, fun e => ?_⟩, ?_⟩
+private theorem combine_pot {n : ℕ} (GA GB : SPGraph n)
+    (ιB : Fin GB.numV → Fin (GA.numV + GB.numV))
+    (s t : Fin (GA.numV + GB.numV)) (hst : s ≠ t)
+    {cA cB : ℝ} (hcA : 0 < cA) (hcB : 0 < cB) {x : BitString n}
+    (φA : Fin GA.numV → ℝ) (φB : Fin GB.numV → ℝ)
+    (hB : ∀ w, Fin.addCases (motive := fun _ => ℝ) φA φB (ιB w) = φB w)
+    (hs : Fin.addCases (motive := fun _ => ℝ) φA φB s = 1)
+    (ht : Fin.addCases (motive := fun _ => ℝ) φA φB t = 0)
+    (hactA : ∀ e, (x (GA.var e) == GA.pos e) = true → φA (GA.src e) = φA (GA.dst e))
+    (hactB : ∀ e, (x (GB.var e) == GB.pos e) = true → φB (GB.src e) = φB (GB.dst e)) :
+    (SPGraph.combine GA GB ιB s t hst hcA hcB).IsUnitPotential x (Fin.addCases φA φB) ∧
+    (SPGraph.combine GA GB ιB s t hst hcA hcB).potEnergy (Fin.addCases φA φB) =
+      cA * GA.potEnergy φA + cB * GB.potEnergy φB := by
+  refine ⟨⟨hs, ht, fun e => ?_⟩, ?_⟩
   · cases e using Fin.addCases with
-    | left e =>
-      intro he
-      simp only [Fin.addCases_left, φ] at he ⊢
-      exact hφA.2.2 e he
-    | right e =>
-      intro _
-      simp only [Fin.addCases_right]
-      rw [hvalB, hvalB]
-  · conv_lhs => unfold SPGraph.potEnergy
+    | left e => simpa only [Fin.addCases_left] using hactA e
+    | right e => simpa only [Fin.addCases_right, hB] using hactB e
+  · unfold SPGraph.potEnergy
+    dsimp only [SPGraph.combine]
     rw [Fin.sum_univ_add]
-    simp only [Fin.addCases_left, Fin.addCases_right]
-    have hB0 : ∑ e : Fin GB.numE,
-        cB * GB.weight e * (φ (seriesInB GA GB (GB.src e)) - φ (seriesInB GA GB (GB.dst e))) ^ 2 =
-        0 := Finset.sum_eq_zero fun e _ => by
-          rw [hvalB, hvalB, sub_self, zero_pow two_ne_zero, mul_zero]
-    rw [hB0, add_zero]
-    simpa [φ] using sum_potEnergy_scale GA φA cA
+    simp only [Fin.addCases_left, Fin.addCases_right, hB, Finset.mul_sum, mul_assoc]
 
-private theorem series_pot_right {n : ℕ} (GA GB : SPGraph n) {cA cB : ℝ}
-    (hcA : 0 < cA) (hcB : 0 < cB) {x : BitString n} {φB : Fin GB.numV → ℝ}
-    (hφB : GB.IsUnitPotential x φB) :
-    (SPGraph.series GA GB hcA hcB).IsUnitPotential x (Fin.addCases (fun _ => 1) φB) ∧
-    (SPGraph.series GA GB hcA hcB).potEnergy (Fin.addCases (fun _ => 1) φB) =
-      cB * GB.potEnergy φB := by
-  set φ : Fin (GA.numV + GB.numV) → ℝ := Fin.addCases (fun _ => 1) φB
-  have hvalB (w : Fin GB.numV) : φ (seriesInB GA GB w) = φB w := by
-    dsimp only [φ, seriesInB]
-    split_ifs with hs
-    · subst hs
-      simp [hφB.1]
-    · simp
-  refine ⟨⟨by simp [φ], by rw [hvalB, hφB.2.1], fun e => ?_⟩, ?_⟩
-  · cases e using Fin.addCases with
-    | left e =>
-      intro _
-      simp [φ]
-    | right e =>
-      intro he
-      simp only [Fin.addCases_right] at he ⊢
-      rw [hvalB, hvalB]
-      exact hφB.2.2 e he
-  · conv_lhs => unfold SPGraph.potEnergy
-    rw [Fin.sum_univ_add]
-    simp only [Fin.addCases_left, Fin.addCases_right]
-    have hA0 : ∑ e : Fin GA.numE,
-        cA * GA.weight e * (φ (Fin.castAdd GB.numV (GA.src e)) -
-          φ (Fin.castAdd GB.numV (GA.dst e))) ^ 2 = 0 :=
-      Finset.sum_eq_zero fun e _ => by simp [φ]
-    rw [hA0, zero_add]
-    simpa only [hvalB] using sum_potEnergy_scale GB φB cB
+private def seriesInB {n : ℕ} (GA GB : SPGraph n) (v : Fin GB.numV) : Fin (GA.numV + GB.numV) :=
+  if v = GB.s then Fin.castAdd GB.numV GA.t else Fin.natAdd GA.numV v
 
-/-! #### Parallel composition (for disjunction) -/
+private theorem seriesInB_injective {n : ℕ} (GA GB : SPGraph n) :
+    Injective (seriesInB GA GB) := by
+  intro v₁ v₂ h
+  dsimp only [seriesInB] at h
+  apply Fin.ext
+  split_ifs at h <;> simp only [Fin.ext_iff, Fin.val_castAdd, Fin.val_natAdd] at * <;> omega
+
+private theorem addCases_seriesInB {n : ℕ} {GA GB : SPGraph n}
+    {φA : Fin GA.numV → ℝ} {φB : Fin GB.numV → ℝ} (hglue : φA GA.t = φB GB.s)
+    (w : Fin GB.numV) : Fin.addCases (motive := fun _ => ℝ) φA φB (seriesInB GA GB w) = φB w := by
+  dsimp only [seriesInB]
+  split_ifs with h
+  · rw [Fin.addCases_left, h, hglue]
+  · rw [Fin.addCases_right]
 
 private def parallelInB {n : ℕ} (GA GB : SPGraph n) (v : Fin GB.numV) : Fin (GA.numV + GB.numV) :=
   if v = GB.s then Fin.castAdd GB.numV GA.s
@@ -449,198 +294,20 @@ private def parallelInB {n : ℕ} (GA GB : SPGraph n) (v : Fin GB.numV) : Fin (G
   else Fin.natAdd GA.numV v
 
 private theorem parallelInB_injective {n : ℕ} (GA GB : SPGraph n) :
-    Function.Injective (parallelInB GA GB) := by
-  intro v₁ v₂ heq
-  dsimp only [parallelInB] at heq
-  have hA := Fin.castAdd_injective GA.numV GB.numV
-  split_ifs at heq with h1s h2s h2t h1t h2s' h2t' h2s'' h2t''
-  · rw [h1s, h2s]
-  · exact absurd (hA heq) GA.hst
-  · exact absurd heq.symm (fin_natAdd_ne_castAdd _ _)
-  · exact absurd (hA heq) GA.hst.symm
-  · rw [h1t, h2t']
-  · exact absurd heq.symm (fin_natAdd_ne_castAdd _ _)
-  · exact absurd heq (fin_natAdd_ne_castAdd _ _)
-  · exact absurd heq (fin_natAdd_ne_castAdd _ _)
-  · exact Fin.natAdd_injective _ _ heq
-
-/-- Parallel composition of `GA` and `GB` with edge weight scalings `cA, cB > 0`, identifying
-`(GB.s, GB.t)` with `(GA.s, GA.t)`. -/
-private abbrev SPGraph.parallel {n : ℕ} (GA GB : SPGraph n) {cA cB : ℝ}
-    (hcA : 0 < cA) (hcB : 0 < cB) : SPGraph n where
-  numV := GA.numV + GB.numV
-  numE := GA.numE + GB.numE
-  s := Fin.castAdd GB.numV GA.s
-  t := Fin.castAdd GB.numV GA.t
-  hst := fun h => GA.hst (Fin.castAdd_injective _ _ h)
-  src := Fin.addCases (fun e => Fin.castAdd GB.numV (GA.src e))
-    (fun e => parallelInB GA GB (GB.src e))
-  dst := Fin.addCases (fun e => Fin.castAdd GB.numV (GA.dst e))
-    (fun e => parallelInB GA GB (GB.dst e))
-  var := Fin.addCases GA.var GB.var
-  pos := Fin.addCases GA.pos GB.pos
-  weight := Fin.addCases (fun e => cA * GA.weight e) (fun e => cB * GB.weight e)
-  weight_pos := fun e => by
-    cases e using Fin.addCases with
-    | left e => simpa using mul_pos hcA (GA.weight_pos e)
-    | right e => simpa using mul_pos hcB (GB.weight_pos e)
-
-private theorem parallel_flow_left {n : ℕ} (GA GB : SPGraph n) {cA cB : ℝ}
-    (hcA : 0 < cA) (hcB : 0 < cB) {x : BitString n} {fA : Fin GA.numE → ℝ}
-    (hfA : GA.IsUnitFlow x fA) :
-    (SPGraph.parallel GA GB hcA hcB).IsUnitFlow x (Fin.addCases fA fun _ => 0) ∧
-    (SPGraph.parallel GA GB hcA hcB).flowEnergy (Fin.addCases fA fun _ => 0) =
-      GA.flowEnergy fA / cA := by
-  have hA_inj : Function.Injective (Fin.castAdd GB.numV : Fin GA.numV → _) :=
-    Fin.castAdd_injective _ _
-  refine ⟨⟨fun e => ?_, fun v => ?_⟩, ?_⟩
-  · cases e using Fin.addCases with
-    | left e =>
-      intro h
-      simpa using hfA.1 e (by simpa using h)
-    | right e =>
-      intro _
-      simp
-  · unfold SPGraph.netOutflow
-    dsimp only [SPGraph.parallel]
-    rw [Fin.sum_univ_add, Fin.sum_univ_add]
-    simp only [Fin.addCases_left, Fin.addCases_right, ite_self, Finset.sum_const_zero, add_zero]
-    cases v using Fin.addCases with
-    | left u =>
-      rw [netOutflow_image GA.src GA.dst fA _ hA_inj u, ← SPGraph.netOutflow, hfA.2 u]
-      simp only [hA_inj.eq_iff]
-    | right w =>
-      have hA0 : ∀ u : Fin GA.numV, Fin.castAdd GB.numV u ≠ Fin.natAdd GA.numV w :=
-        fun u => (fin_natAdd_ne_castAdd w u).symm
-      rw [netOutflow_not_mem_range GA.src GA.dst fA _ hA0]
-      simp [fin_natAdd_ne_castAdd]
-  · conv_lhs => unfold SPGraph.flowEnergy
-    rw [Fin.sum_univ_add]
-    simp only [Fin.addCases_left, Fin.addCases_right, zero_pow two_ne_zero, zero_div,
-      Finset.sum_const_zero, add_zero]
-    exact sum_flowEnergy_scale GA fA cA
-
-private theorem parallel_flow_right {n : ℕ} (GA GB : SPGraph n) {cA cB : ℝ}
-    (hcA : 0 < cA) (hcB : 0 < cB) {x : BitString n} {fB : Fin GB.numE → ℝ}
-    (hfB : GB.IsUnitFlow x fB) :
-    (SPGraph.parallel GA GB hcA hcB).IsUnitFlow x (Fin.addCases (fun _ => 0) fB) ∧
-    (SPGraph.parallel GA GB hcA hcB).flowEnergy (Fin.addCases (fun _ => 0) fB) =
-      GB.flowEnergy fB / cB := by
-  have hB_inj := parallelInB_injective GA GB
-  refine ⟨⟨fun e => ?_, fun v => ?_⟩, ?_⟩
-  · cases e using Fin.addCases with
-    | left e =>
-      intro _
-      simp
-    | right e =>
-      intro h
-      simpa using hfB.1 e (by simpa using h)
-  · unfold SPGraph.netOutflow
-    dsimp only [SPGraph.parallel]
-    rw [Fin.sum_univ_add, Fin.sum_univ_add]
-    simp only [Fin.addCases_left, Fin.addCases_right, ite_self, Finset.sum_const_zero, zero_add]
-    by_cases hex : ∃ w : Fin GB.numV, v = parallelInB GA GB w
-    · obtain ⟨w, rfl⟩ := hex
-      rw [netOutflow_image GB.src GB.dst fB _ hB_inj w, ← SPGraph.netOutflow, hfB.2 w]
-      have hs : Fin.castAdd GB.numV GA.s = parallelInB GA GB GB.s := by simp [parallelInB]
-      have ht : Fin.castAdd GB.numV GA.t = parallelInB GA GB GB.t := by
-        simp [parallelInB, GB.hst.symm]
-      simp only [hs, ht, hB_inj.eq_iff]
-    · push Not at hex
-      rw [netOutflow_not_mem_range GB.src GB.dst fB _ (fun w => (hex w).symm)]
-      have hne_s : v ≠ Fin.castAdd GB.numV GA.s := by
-        simpa [parallelInB] using hex GB.s
-      have hne_t : v ≠ Fin.castAdd GB.numV GA.t := by
-        simpa [parallelInB, GB.hst.symm] using hex GB.t
-      simp [hne_s, hne_t]
-  · conv_lhs => unfold SPGraph.flowEnergy
-    rw [Fin.sum_univ_add]
-    simp only [Fin.addCases_left, Fin.addCases_right, zero_pow two_ne_zero, zero_div,
-      Finset.sum_const_zero, zero_add]
-    exact sum_flowEnergy_scale GB fB cB
-
-private theorem parallel_pot {n : ℕ} (GA GB : SPGraph n) {cA cB : ℝ}
-    (hcA : 0 < cA) (hcB : 0 < cB) {x : BitString n}
-    {φA : Fin GA.numV → ℝ} {φB : Fin GB.numV → ℝ}
-    (hφA : GA.IsUnitPotential x φA) (hφB : GB.IsUnitPotential x φB) :
-    (SPGraph.parallel GA GB hcA hcB).IsUnitPotential x (Fin.addCases φA φB) ∧
-    (SPGraph.parallel GA GB hcA hcB).potEnergy (Fin.addCases φA φB) =
-      cA * GA.potEnergy φA + cB * GB.potEnergy φB := by
-  set φ : Fin (GA.numV + GB.numV) → ℝ := Fin.addCases φA φB
-  have hvalB (w : Fin GB.numV) : φ (parallelInB GA GB w) = φB w := by
-    dsimp only [φ, parallelInB]
-    split_ifs with hs ht
-    · subst hs
-      simp [hφA.1, hφB.1]
-    · subst ht
-      simp [hφA.2.1, hφB.2.1]
-    · simp
-  refine ⟨⟨by simp [φ, hφA.1], by simp [φ, hφA.2.1], fun e => ?_⟩, ?_⟩
-  · cases e using Fin.addCases with
-    | left e =>
-      intro he
-      simp only [Fin.addCases_left, φ] at he ⊢
-      exact hφA.2.2 e he
-    | right e =>
-      intro he
-      simp only [Fin.addCases_right] at he ⊢
-      rw [hvalB, hvalB]
-      exact hφB.2.2 e he
-  · conv_lhs => unfold SPGraph.potEnergy
-    rw [Fin.sum_univ_add]
-    simp only [Fin.addCases_left, Fin.addCases_right]
-    rw [show ∑ e : Fin GA.numE, cA * GA.weight e * (φ (Fin.castAdd GB.numV (GA.src e)) -
-        φ (Fin.castAdd GB.numV (GA.dst e))) ^ 2 = cA * GA.potEnergy φA from
-      by simpa [φ] using sum_potEnergy_scale GA φA cA]
-    rw [show ∑ e : Fin GB.numE, cB * GB.weight e * (φ (parallelInB GA GB (GB.src e)) -
-        φ (parallelInB GA GB (GB.dst e))) ^ 2 = cB * GB.potEnergy φB from
-      by simpa only [hvalB] using sum_potEnergy_scale GB φB cB]
+    Injective (parallelInB GA GB) := by
+  intro v₁ v₂ h
+  have hst : GA.s.val ≠ GA.t.val := Fin.val_ne_of_ne GA.hst
+  dsimp only [parallelInB] at h
+  apply Fin.ext
+  split_ifs at h <;> simp only [Fin.ext_iff, Fin.val_castAdd, Fin.val_natAdd] at * <;> omega
 
 private theorem isConstFree_one_le_leafSize {n : ℕ} {F : Formula Boolean.signature n}
     (hNNF : F.IsNNF) (hCF : F.IsConstantFree) : 1 ≤ F.leafSize := by
   induction hNNF with
-  | input _ => simp
-  | not_input _ => simp
+  | input _ | not_input _ => simp
   | const _ => exact hCF.elim
-  | and _ _ ihA _ =>
-    rw [Formula.leafSize_and]
-    have := ihA hCF.1
-    omega
-  | or _ _ ihA _ =>
-    rw [Formula.leafSize_or]
-    have := ihA hCF.1
-    omega
-
-private theorem sqrt_mul_div_cancel {a L : ℝ} (ha : 0 < a) (hL : 0 < L) :
-    Real.sqrt (L / a) * Real.sqrt a = Real.sqrt L := by
-  rw [← Real.sqrt_mul (div_nonneg hL.le ha.le), div_mul_cancel₀ _ ha.ne']
-
-private theorem sqrt_div_sqrt_div {a L : ℝ} (ha : 0 < a) (hL : 0 < L) :
-    Real.sqrt a / Real.sqrt (a / L) = Real.sqrt L := by
-  rw [Real.sqrt_div ha.le]
-  have hsq : Real.sqrt a ≠ 0 := (Real.sqrt_pos.2 ha).ne'
-  field_simp
-
-private theorem sqrt_div_sum_identity {a b : ℝ} (ha : 0 < a) (hb : 0 < b) :
-    Real.sqrt a / Real.sqrt ((a + b) / a) + Real.sqrt b / Real.sqrt ((a + b) / b) =
-      Real.sqrt (a + b) := by
-  have hL : 0 < a + b := add_pos ha hb
-  rw [Real.sqrt_div hL.le, Real.sqrt_div hL.le]
-  have hsqL : Real.sqrt (a + b) ≠ 0 := (Real.sqrt_pos.2 hL).ne'
-  field_simp
-  rw [Real.sq_sqrt ha.le, Real.sq_sqrt hb.le, Real.sq_sqrt hL.le]
-
-private theorem sqrt_mul_sum_identity {a b : ℝ} (ha : 0 < a) (hb : 0 < b) :
-    Real.sqrt (a / (a + b)) * Real.sqrt a + Real.sqrt (b / (a + b)) * Real.sqrt b =
-      Real.sqrt (a + b) := by
-  have h1 : Real.sqrt (a / (a + b)) * Real.sqrt a = Real.sqrt a / Real.sqrt ((a + b) / a) := by
-    rw [Real.sqrt_div ha.le, Real.sqrt_div (add_pos ha hb).le, div_div_eq_mul_div]
-    ring
-  have h2 : Real.sqrt (b / (a + b)) * Real.sqrt b = Real.sqrt b / Real.sqrt ((a + b) / b) := by
-    rw [Real.sqrt_div hb.le, Real.sqrt_div (add_pos ha hb).le, div_div_eq_mul_div]
-    ring
-  rw [h1, h2]
-  exact sqrt_div_sum_identity ha hb
+  | and _ _ ihA _ => exact (ihA hCF.1).trans (by simp)
+  | or _ _ ihA _ => exact (ihA hCF.1).trans (by simp)
 
 /-- Specification satisfied by the series–parallel switch network compiled from `F`. -/
 private def SPGraphSpec {n : ℕ} (F : Formula Boolean.signature n) (G : SPGraph n) : Prop :=
@@ -649,38 +316,69 @@ private def SPGraphSpec {n : ℕ} (F : Formula Boolean.signature n) (G : SPGraph
   (∀ x, F.eval interpretation x = false →
     ∃ φ, G.IsUnitPotential x φ ∧ G.potEnergy φ ≤ Real.sqrt (F.leafSize : ℝ))
 
+private theorem sqrt_energy_sum_le {a b eA eB : ℝ} (ha : 0 < a) (hb : 0 < b)
+    (heA : eA ≤ Real.sqrt a) (heB : eB ≤ Real.sqrt b) :
+    eA * Real.sqrt a / Real.sqrt (a + b) + eB * Real.sqrt b / Real.sqrt (a + b) ≤
+      Real.sqrt (a + b) := by
+  rw [← add_div, div_le_iff₀ (Real.sqrt_pos.2 (add_pos ha hb)),
+    Real.mul_self_sqrt (add_pos ha hb).le]
+  exact add_le_add
+    ((mul_le_mul_of_nonneg_right heA (Real.sqrt_nonneg a)).trans_eq (Real.mul_self_sqrt ha.le))
+    ((mul_le_mul_of_nonneg_right heB (Real.sqrt_nonneg b)).trans_eq (Real.mul_self_sqrt hb.le))
+
+private theorem sqrt_energy_single_le {a L e : ℝ} (ha : 0 < a) (he : e ≤ Real.sqrt a) :
+    Real.sqrt L / Real.sqrt a * e ≤ Real.sqrt L ∧
+      e / (Real.sqrt a / Real.sqrt L) ≤ Real.sqrt L := by
+  have h1 : Real.sqrt L / Real.sqrt a * e ≤ Real.sqrt L :=
+    (mul_le_mul_of_nonneg_left he (div_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))).trans_eq
+      (div_mul_cancel₀ _ (Real.sqrt_pos.2 ha).ne')
+  refine ⟨h1, ?_⟩
+  rwa [div_div_eq_mul_div, mul_comm, ← div_mul_eq_mul_div]
+
 private theorem spGraph_and_step {n : ℕ} {A B : Formula Boolean.signature n}
     (ha1 : 1 ≤ A.leafSize) (hb1 : 1 ≤ B.leafSize)
     {GA GB : SPGraph n} (hGA : SPGraphSpec A GA) (hGB : SPGraphSpec B GB) :
     ∃ G : SPGraph n, SPGraphSpec (A.and B) G := by
   have ha : (0 : ℝ) < A.leafSize := Nat.cast_pos.2 ha1
   have hb : (0 : ℝ) < B.leafSize := Nat.cast_pos.2 hb1
-  have hL : (0 : ℝ) < (A.leafSize : ℝ) + (B.leafSize : ℝ) := add_pos ha hb
-  set cA := Real.sqrt (((A.leafSize : ℝ) + B.leafSize) / A.leafSize)
-  set cB := Real.sqrt (((A.leafSize : ℝ) + B.leafSize) / B.leafSize)
-  have hcA : 0 < cA := Real.sqrt_pos.2 (div_pos hL ha)
-  have hcB : 0 < cB := Real.sqrt_pos.2 (div_pos hL hb)
-  refine ⟨SPGraph.series GA GB hcA hcB, fun x hx => ?_, fun x hx => ?_⟩
+  have hL : (0 : ℝ) < (A.leafSize : ℝ) + B.leafSize := add_pos ha hb
+  set cA := Real.sqrt ((A.leafSize : ℝ) + B.leafSize) / Real.sqrt A.leafSize
+  set cB := Real.sqrt ((A.leafSize : ℝ) + B.leafSize) / Real.sqrt B.leafSize
+  have hcA : 0 < cA := div_pos (Real.sqrt_pos.2 hL) (Real.sqrt_pos.2 ha)
+  have hcB : 0 < cB := div_pos (Real.sqrt_pos.2 hL) (Real.sqrt_pos.2 hb)
+  have hst : Fin.castAdd GB.numV GA.s ≠ seriesInB GA GB GB.t := by
+    simp only [seriesInB, GB.hst.symm, ↓reduceIte, ne_eq, Fin.ext_iff, Fin.val_castAdd,
+      Fin.val_natAdd]
+    omega
+  refine ⟨SPGraph.combine GA GB (seriesInB GA GB) _ _ hst hcA hcB, fun x hx => ?_, fun x hx => ?_⟩
   · simp only [Formula.eval_and, Bool.and_eq_true] at hx
     obtain ⟨fA, hfA, henA⟩ := hGA.1 x hx.1
     obtain ⟨fB, hfB, henB⟩ := hGB.1 x hx.2
-    obtain ⟨hflow, hen⟩ := series_flow GA GB hcA hcB hfA hfB
-    refine ⟨Fin.addCases fA fB, hflow, ?_⟩
-    rw [hen, Formula.leafSize_and, Nat.cast_add, ← sqrt_div_sum_identity ha hb]
-    exact add_le_add (div_le_div_of_nonneg_right henA hcA.le)
-      (div_le_div_of_nonneg_right henB hcB.le)
+    obtain ⟨hflow, hen⟩ := combine_flow GA GB (seriesInB GA GB) _ _ hst hcA hcB hfA.1 hfB.1
+      fun v => by
+      rw [pushOutflow_unitFlow (Fin.castAdd_injective _ _) hfA,
+        pushOutflow_unitFlow (seriesInB_injective GA GB) hfB]
+      simp only [seriesInB, ↓reduceIte]
+      ring
+    refine ⟨_, hflow, ?_⟩
+    rw [hen, Formula.leafSize_and, Nat.cast_add]
+    simpa only [cA, cB, div_div_eq_mul_div] using sqrt_energy_sum_le ha hb henA henB
   · simp only [Formula.eval_and, Bool.and_eq_false_iff] at hx
     rcases hx with hAx | hBx
     · obtain ⟨φA, hφA, henA⟩ := hGA.2 x hAx
-      obtain ⟨hpot, hen⟩ := series_pot_left GA GB hcA hcB hφA
+      have hB := addCases_seriesInB (GA := GA) (GB := GB) (φB := fun _ => (0 : ℝ)) hφA.2.1
+      obtain ⟨hpot, hen⟩ := combine_pot GA GB (seriesInB GA GB) _ _ hst hcA hcB φA (fun _ => 0)
+        hB ((Fin.addCases_left GA.s).trans hφA.1) (hB GB.t) hφA.2.2 (fun _ _ => rfl)
       refine ⟨_, hpot, ?_⟩
-      rw [hen, Formula.leafSize_and, Nat.cast_add, ← sqrt_mul_div_cancel ha hL]
-      exact mul_le_mul_of_nonneg_left henA hcA.le
+      rw [hen, SPGraph.potEnergy_const, mul_zero, add_zero, Formula.leafSize_and, Nat.cast_add]
+      exact (sqrt_energy_single_le ha henA).1
     · obtain ⟨φB, hφB, henB⟩ := hGB.2 x hBx
-      obtain ⟨hpot, hen⟩ := series_pot_right GA GB hcA hcB hφB
+      have hB := addCases_seriesInB (GA := GA) (GB := GB) (φA := fun _ => (1 : ℝ)) hφB.1.symm
+      obtain ⟨hpot, hen⟩ := combine_pot GA GB (seriesInB GA GB) _ _ hst hcA hcB (fun _ => 1) φB
+        hB (Fin.addCases_left GA.s) ((hB GB.t).trans hφB.2.1) (fun _ _ => rfl) hφB.2.2
       refine ⟨_, hpot, ?_⟩
-      rw [hen, Formula.leafSize_and, Nat.cast_add, ← sqrt_mul_div_cancel hb hL]
-      exact mul_le_mul_of_nonneg_left henB hcB.le
+      rw [hen, SPGraph.potEnergy_const, mul_zero, zero_add, Formula.leafSize_and, Nat.cast_add]
+      exact (sqrt_energy_single_le hb henB).1
 
 private theorem spGraph_or_step {n : ℕ} {A B : Formula Boolean.signature n}
     (ha1 : 1 ≤ A.leafSize) (hb1 : 1 ≤ B.leafSize)
@@ -688,32 +386,59 @@ private theorem spGraph_or_step {n : ℕ} {A B : Formula Boolean.signature n}
     ∃ G : SPGraph n, SPGraphSpec (A.or B) G := by
   have ha : (0 : ℝ) < A.leafSize := Nat.cast_pos.2 ha1
   have hb : (0 : ℝ) < B.leafSize := Nat.cast_pos.2 hb1
-  have hL : (0 : ℝ) < (A.leafSize : ℝ) + (B.leafSize : ℝ) := add_pos ha hb
-  set cA := Real.sqrt (A.leafSize / ((A.leafSize : ℝ) + B.leafSize))
-  set cB := Real.sqrt (B.leafSize / ((A.leafSize : ℝ) + B.leafSize))
-  have hcA : 0 < cA := Real.sqrt_pos.2 (div_pos ha hL)
-  have hcB : 0 < cB := Real.sqrt_pos.2 (div_pos hb hL)
-  refine ⟨SPGraph.parallel GA GB hcA hcB, fun x hx => ?_, fun x hx => ?_⟩
+  have hL : (0 : ℝ) < (A.leafSize : ℝ) + B.leafSize := add_pos ha hb
+  set cA := Real.sqrt A.leafSize / Real.sqrt ((A.leafSize : ℝ) + B.leafSize)
+  set cB := Real.sqrt B.leafSize / Real.sqrt ((A.leafSize : ℝ) + B.leafSize)
+  have hcA : 0 < cA := div_pos (Real.sqrt_pos.2 ha) (Real.sqrt_pos.2 hL)
+  have hcB : 0 < cB := div_pos (Real.sqrt_pos.2 hb) (Real.sqrt_pos.2 hL)
+  have hst : Fin.castAdd GB.numV GA.s ≠ Fin.castAdd GB.numV GA.t :=
+    fun h => GA.hst (Fin.castAdd_injective _ _ h)
+  refine ⟨SPGraph.combine GA GB (parallelInB GA GB) _ _ hst hcA hcB, fun x hx => ?_, fun x hx => ?_⟩
   · simp only [Formula.eval_or, Bool.or_eq_true] at hx
     rcases hx with hAx | hBx
     · obtain ⟨fA, hfA, henA⟩ := hGA.1 x hAx
-      obtain ⟨hflow, hen⟩ := parallel_flow_left GA GB hcA hcB hfA
+      obtain ⟨hflow, hen⟩ := combine_flow GA GB (parallelInB GA GB) _ _ hst hcA hcB (fB := 0)
+        hfA.1 (fun _ _ => rfl) fun v => by
+          rw [pushOutflow_unitFlow (Fin.castAdd_injective _ _) hfA, pushOutflow_zero, add_zero]
       refine ⟨_, hflow, ?_⟩
-      rw [hen, Formula.leafSize_or, Nat.cast_add, ← sqrt_div_sqrt_div ha hL]
-      exact div_le_div_of_nonneg_right henA hcA.le
+      rw [hen, SPGraph.flowEnergy_zero, zero_div, add_zero, Formula.leafSize_or, Nat.cast_add]
+      exact (sqrt_energy_single_le ha henA).2
     · obtain ⟨fB, hfB, henB⟩ := hGB.1 x hBx
-      obtain ⟨hflow, hen⟩ := parallel_flow_right GA GB hcA hcB hfB
+      obtain ⟨hflow, hen⟩ := combine_flow GA GB (parallelInB GA GB) _ _ hst hcA hcB (fA := 0)
+        (fun _ _ => rfl) hfB.1 fun v => by
+          rw [pushOutflow_zero, zero_add, pushOutflow_unitFlow (parallelInB_injective GA GB) hfB]
+          simp only [parallelInB, ↓reduceIte, GB.hst.symm]
       refine ⟨_, hflow, ?_⟩
-      rw [hen, Formula.leafSize_or, Nat.cast_add, ← sqrt_div_sqrt_div hb hL]
-      exact div_le_div_of_nonneg_right henB hcB.le
+      rw [hen, SPGraph.flowEnergy_zero, zero_div, zero_add, Formula.leafSize_or, Nat.cast_add]
+      exact (sqrt_energy_single_le hb henB).2
   · simp only [Formula.eval_or, Bool.or_eq_false_iff] at hx
     obtain ⟨φA, hφA, henA⟩ := hGA.2 x hx.1
     obtain ⟨φB, hφB, henB⟩ := hGB.2 x hx.2
-    obtain ⟨hpot, hen⟩ := parallel_pot GA GB hcA hcB hφA hφB
+    have hB (w : Fin GB.numV) :
+        Fin.addCases (motive := fun _ => ℝ) φA φB (parallelInB GA GB w) = φB w := by
+      dsimp only [parallelInB]
+      split_ifs with hs ht
+      · rw [Fin.addCases_left, hs, hφA.1, hφB.1]
+      · rw [Fin.addCases_left, ht, hφA.2.1, hφB.2.1]
+      · rw [Fin.addCases_right]
+    obtain ⟨hpot, hen⟩ := combine_pot GA GB (parallelInB GA GB) _ _ hst hcA hcB φA φB
+      hB ((Fin.addCases_left GA.s).trans hφA.1) ((Fin.addCases_left GA.t).trans hφA.2.1)
+      hφA.2.2 hφB.2.2
     refine ⟨_, hpot, ?_⟩
-    rw [hen, Formula.leafSize_or, Nat.cast_add, ← sqrt_mul_sum_identity ha hb]
-    exact add_le_add (mul_le_mul_of_nonneg_left henA hcA.le)
-      (mul_le_mul_of_nonneg_left henB hcB.le)
+    rw [hen, Formula.leafSize_or, Nat.cast_add]
+    simpa only [cA, cB, div_mul_eq_mul_div, mul_comm (Real.sqrt _)] using
+      sqrt_energy_sum_le ha hb henA henB
+
+private theorem SPGraph.lit_spec {n : ℕ} (i : Fin n) (pos : Bool) :
+    (∀ x : BitString n, (x i == pos) = true →
+      ∃ f, (SPGraph.lit i pos).IsUnitFlow x f ∧ (SPGraph.lit i pos).flowEnergy f ≤ 1) ∧
+    (∀ x : BitString n, (x i == pos) = false →
+      ∃ φ, (SPGraph.lit i pos).IsUnitPotential x φ ∧ (SPGraph.lit i pos).potEnergy φ ≤ 1) := by
+  refine ⟨fun x hx => ⟨fun _ => 1, ⟨fun _ hf => by simp_all, fun v => ?_⟩,
+      by simp [SPGraph.flowEnergy]⟩,
+    fun x hx => ⟨fun v => if v = 0 then 1 else 0, ⟨by simp, by simp, fun _ ht => by simp_all⟩,
+      by simp [SPGraph.potEnergy]⟩⟩
+  fin_cases v <;> simp [SPGraph.netOutflow]
 
 /-- Every constant-free `F : Formula Boolean.signature n` in negation normal form compiles to an
 `SPGraph n` with `√F.leafSize` flow and potential energies (Reichardt's recursive series–parallel
@@ -723,13 +448,13 @@ private theorem exists_spGraph_of_isNNF_isConstFree {n : ℕ} {F : Formula Boole
     ∃ G : SPGraph n, SPGraphSpec F G := by
   induction hNNF with
   | input i =>
-    refine ⟨SPGraph.lit i true, fun x hx => ?_, fun x hx => ?_⟩
-    · simpa using (SPGraph.lit_spec i true).1 x (by simpa using hx)
-    · simpa using (SPGraph.lit_spec i true).2 x (by simpa using hx)
+    exact ⟨SPGraph.lit i true,
+      fun x hx => by simpa using (SPGraph.lit_spec i true).1 x (by simpa using hx),
+      fun x hx => by simpa using (SPGraph.lit_spec i true).2 x (by simpa using hx)⟩
   | not_input i =>
-    refine ⟨SPGraph.lit i false, fun x hx => ?_, fun x hx => ?_⟩
-    · simpa using (SPGraph.lit_spec i false).1 x (by simpa using hx)
-    · simpa using (SPGraph.lit_spec i false).2 x (by simpa using hx)
+    exact ⟨SPGraph.lit i false,
+      fun x hx => by simpa using (SPGraph.lit_spec i false).1 x (by simpa using hx),
+      fun x hx => by simpa using (SPGraph.lit_spec i false).2 x (by simpa using hx)⟩
   | const _ => exact hCF.elim
   | and hA hB ihA ihB =>
     obtain ⟨GA, hGA⟩ := ihA hCF.1
@@ -748,6 +473,12 @@ end SeriesParallelGraph
 
 section PolynomialGadgets
 
+private theorem one_le_eval_T (D : ℕ) {x : ℝ} (hx : 1 ≤ x) :
+    1 ≤ (Chebyshev.T ℝ D).eval x := by
+  have h := Chebyshev.one_add_sq_mul_le_eval_T D (μ := x - 1) (sub_nonneg.2 hx)
+  rw [add_sub_cancel] at h
+  exact (le_add_of_nonneg_right (mul_nonneg (sq_nonneg _) (sub_nonneg.2 hx))).trans h
+
 /-- Chebyshev polynomials are monotone on `[1, ∞)`. -/
 private theorem chebyshev_T_mono_one_le (D : ℕ) {x y : ℝ} (hx : 1 ≤ x) (hxy : x ≤ y) :
     (Chebyshev.T ℝ D).eval x ≤ (Chebyshev.T ℝ D).eval y ∧
@@ -761,86 +492,40 @@ private theorem chebyshev_T_mono_one_le (D : ℕ) {x y : ℝ} (hx : 1 ≤ x) (hx
   | succ D ih =>
     have hrec (z : ℝ) : (Chebyshev.T ℝ (D + 2 : ℕ)).eval z =
         2 * z * (Chebyshev.T ℝ (D + 1 : ℕ)).eval z - (Chebyshev.T ℝ D).eval z := by
-      simp only [Nat.cast_add, Nat.cast_ofNat, Nat.cast_one, Chebyshev.T_add_two, eval_sub,
-        eval_mul, eval_ofNat, eval_X]
+      simp [Chebyshev.T_add_two]
     have hD1_le : (Chebyshev.T ℝ (D + 1 : ℕ)).eval x ≤ (Chebyshev.T ℝ (D + 1 : ℕ)).eval y := by
       linarith [ih.1, ih.2]
-    have hD1_nn : 0 ≤ (Chebyshev.T ℝ (D + 1 : ℕ)).eval x := by
-      have h := Chebyshev.one_add_sq_mul_le_eval_T (D + 1) (μ := x - 1) (by linarith)
-      rw [add_sub_cancel] at h
-      have hsq : 0 ≤ ((D + 1 : ℕ) : ℝ) ^ 2 * (x - 1) := by positivity
-      linarith
+    have hmul := mul_le_mul (show x - 1 ≤ y - 1 by linarith) hD1_le
+      (zero_le_one.trans (one_le_eval_T (D + 1) hx)) (by linarith)
     refine ⟨hD1_le, ?_⟩
     rw [hrec x, hrec y]
-    have hmul : (x - 1) * (Chebyshev.T ℝ (D + 1 : ℕ)).eval x ≤
-        (y - 1) * (Chebyshev.T ℝ (D + 1 : ℕ)).eval y :=
-      mul_le_mul (by linarith) hD1_le hD1_nn (by linarith)
     linarith [ih.2, hmul]
 
-private theorem one_sub_inv_forty_pos {L : ℕ} (hL : 1 ≤ L) :
-    0 < 1 - 1 / (40 * (L : ℝ)) := by
-  have hL1 : (1 : ℝ) ≤ L := Nat.one_le_cast.2 hL
-  have hle : (1 : ℝ) / (40 * (L : ℝ)) ≤ 1 / 40 :=
-    div_le_div_of_nonneg_left zero_le_one (by norm_num) (by linarith)
-  linarith
-
-private theorem chebyshev_sep_denom_ge {L : ℕ} (hL : 1 ≤ L) :
+private theorem chebyshev_sep_denom_ge {L : ℕ} (hL : 1 ≤ L)
+    (h1mδ : 0 < 1 - 1 / (40 * (L : ℝ))) :
     6 ≤ (Chebyshev.T ℝ ((10 * (Nat.sqrt L + 1) : ℕ) : ℤ)).eval
       ((1 + 1 / (40 * (L : ℝ))) / (1 - 1 / (40 * (L : ℝ)))) := by
   have hL_pos : (0 : ℝ) < L := Nat.cast_pos.2 hL
   set D : ℕ := 10 * (Nat.sqrt L + 1)
   set δ : ℝ := 1 / (40 * (L : ℝ))
-  have h1mδ : 0 < 1 - δ := one_sub_inv_forty_pos hL
+  have hδ : 0 < δ := one_div_pos.2 (by linarith)
   set y : ℝ := 2 * δ / (1 - δ)
   have hy_eq : (1 + δ) / (1 - δ) = 1 + y := by
-    dsimp only [y]
-    field_simp
+    rw [one_add_div h1mδ.ne']
     ring
-  have hy_ge : 2 * δ ≤ y := by
-    dsimp only [y]
-    rw [le_div_iff₀ h1mδ]
-    nlinarith [show 0 < δ by positivity]
+  have hy_ge : 2 * δ ≤ y :=
+    (le_div_iff₀ h1mδ).2 (mul_le_of_le_one_right (by linarith) (by linarith))
   have hD2 : 100 * (L : ℝ) ≤ (D : ℝ) ^ 2 := by
-    have hlt : (L : ℝ) ≤ ((Nat.sqrt L + 1 : ℕ) : ℝ) ^ 2 := by
-      rw [sq]
-      exact_mod_cast (Nat.lt_succ_sqrt L).le
-    have hD_r : (D : ℝ) = 10 * ((Nat.sqrt L + 1 : ℕ) : ℝ) := by
-      dsimp only [D]
-      push_cast
-      ring
-    rw [hD_r]
-    nlinarith
-  have h1 := Chebyshev.one_add_sq_mul_le_eval_T D (μ := y) (by positivity)
-  have hstep : 100 * (L : ℝ) * (2 * δ) ≤ (D : ℝ) ^ 2 * y :=
-    mul_le_mul hD2 hy_ge (by positivity) (by positivity)
+    have hnat : 100 * L ≤ D ^ 2 :=
+      (Nat.mul_le_mul_left 100 (by simpa [sq] using (Nat.lt_succ_sqrt L).le)).trans_eq
+        (by dsimp only [D]; ring)
+    exact_mod_cast hnat
   have h5 : 100 * (L : ℝ) * (2 * δ) = 5 := by
-    dsimp only [δ]
-    field_simp
-    ring
+    rw [show 100 * (L : ℝ) * (2 * δ) = 5 * ((L : ℝ) / L) by dsimp only [δ]; ring,
+      div_self hL_pos.ne', mul_one]
   rw [hy_eq]
-  linarith
-
-private theorem chebyshev_sep_abs_le_denom (D : ℕ) {δ t : ℝ} (hδ : 0 < δ) (h1mδ : 0 < 1 - δ)
-    (ht0 : 0 ≤ t) (ht1 : t ≤ 1)
-    (hdenom : 1 ≤ (Chebyshev.T ℝ D).eval ((1 + δ) / (1 - δ))) :
-    |(Chebyshev.T ℝ D).eval ((1 + δ - 2 * t) / (1 - δ))| ≤
-      (Chebyshev.T ℝ D).eval ((1 + δ) / (1 - δ)) := by
-  by_cases htd : t ≤ δ
-  · have hge1 : 1 ≤ (1 + δ - 2 * t) / (1 - δ) := (le_div_iff₀ h1mδ).2 (by linarith)
-    have htop : (1 + δ - 2 * t) / (1 - δ) ≤ (1 + δ) / (1 - δ) :=
-      (div_le_div_iff_of_pos_right h1mδ).2 (by linarith)
-    have hnn : 0 ≤ (Chebyshev.T ℝ D).eval ((1 + δ - 2 * t) / (1 - δ)) := by
-      have h := Chebyshev.one_add_sq_mul_le_eval_T D
-        (μ := (1 + δ - 2 * t) / (1 - δ) - 1) (by linarith)
-      rw [add_sub_cancel] at h
-      have hsq : 0 ≤ (D : ℝ) ^ 2 * ((1 + δ - 2 * t) / (1 - δ) - 1) := by positivity
-      linarith
-    rw [abs_of_nonneg hnn]
-    exact (chebyshev_T_mono_one_le D hge1 htop).1
-  · have hu : |(1 + δ - 2 * t) / (1 - δ)| ≤ 1 := by
-      rw [abs_le, le_div_iff₀ h1mδ, div_le_iff₀ h1mδ]
-      constructor <;> linarith
-    exact (Chebyshev.abs_eval_T_real_le_one D hu).trans hdenom
+  linarith [Chebyshev.one_add_sq_mul_le_eval_T D (μ := y) (div_nonneg (by linarith) h1mδ.le),
+    mul_le_mul hD2 hy_ge (by linarith) (sq_nonneg _)]
 
 /-- For `L ≥ 1`, construct the squared shifted Chebyshev polynomial `Q : ℝ[X]` of degree
 `≤ 20 * (Nat.sqrt L + 1)` satisfying `Q.eval 0 = 1`, `0 ≤ Q.eval λ ≤ 1` for `λ ∈ [0, 1]`, and
@@ -850,56 +535,53 @@ private theorem exists_chebyshev_sep_poly {L : ℕ} (hL : 1 ≤ L) :
       Q.eval 0 = 1 ∧
       (∀ t : ℝ, 0 ≤ t → t ≤ 1 → 0 ≤ Q.eval t ∧ Q.eval t ≤ 1) ∧
       (∀ t : ℝ, 1 / (40 * (L : ℝ)) ≤ t → t ≤ 1 → Q.eval t ≤ 1 / 36) := by
+  have hL_pos : (0 : ℝ) < L := Nat.cast_pos.2 hL
   set D : ℕ := 10 * (Nat.sqrt L + 1)
   set δ : ℝ := 1 / (40 * (L : ℝ))
-  have hδ : 0 < δ := one_div_pos.2 (mul_pos (by norm_num) (Nat.cast_pos.2 hL))
-  have h1mδ : 0 < 1 - δ := one_sub_inv_forty_pos hL
+  have h1mδ : 0 < 1 - δ := by
+    rw [sub_pos, div_lt_one (by linarith)]
+    linarith [show (1 : ℝ) ≤ L from Nat.one_le_cast.2 hL]
   let aff : ℝ[X] := C ((1 + δ) / (1 - δ)) - C (2 / (1 - δ)) * X
   set denom : ℝ := (Chebyshev.T ℝ D).eval ((1 + δ) / (1 - δ))
-  have hdenom_ge : 6 ≤ denom := chebyshev_sep_denom_ge hL
+  have hdenom_ge : 6 ≤ denom := chebyshev_sep_denom_ge hL h1mδ
   have hdenom_pos : 0 < denom := by linarith
   let P : ℝ[X] := C denom⁻¹ * (Chebyshev.T ℝ D).comp aff
   let Q : ℝ[X] := P ^ 2
   have hQ_deg : Q.natDegree ≤ 20 * (Nat.sqrt L + 1) := by
-    have haff_deg : aff.natDegree ≤ 1 :=
+    have haff : aff.natDegree ≤ 1 :=
       natDegree_sub_le_of_le ((natDegree_C _).le.trans zero_le_one)
         ((natDegree_C_mul_le _ _).trans natDegree_X_le)
-    have hP_deg : P.natDegree ≤ D := by
-      refine (natDegree_C_mul_le _ _).trans (natDegree_comp_le.trans ?_)
+    have hP : P.natDegree ≤ D := (natDegree_C_mul_le _ _).trans (natDegree_comp_le.trans (by
       rw [Chebyshev.natDegree_T, Int.natAbs_natCast]
-      nlinarith
-    exact natDegree_pow_le.trans (by
-      dsimp only [D] at hP_deg
-      omega)
+      exact (Nat.mul_le_mul_left D haff).trans (Nat.mul_one D).le))
+    exact natDegree_pow_le.trans (by omega)
   have hP_eval (t : ℝ) : P.eval t = (Chebyshev.T ℝ D).eval ((1 + δ - 2 * t) / (1 - δ)) / denom := by
-    have haff : aff.eval t = (1 + δ - 2 * t) / (1 - δ) := by
-      simp only [aff, eval_sub, eval_C, eval_mul, eval_X]
-      field_simp
-    simp only [P, eval_mul, eval_C, eval_comp, haff, inv_mul_eq_div]
+    simp only [P, aff, eval_mul, eval_C, eval_comp, eval_sub, eval_X, div_mul_eq_mul_div, ← sub_div,
+      inv_mul_eq_div]
+  have hunit {t : ℝ} (htδ : δ ≤ t) (ht1 : t ≤ 1) : |(1 + δ - 2 * t) / (1 - δ)| ≤ 1 := by
+    rw [abs_le, le_div_iff₀ h1mδ, div_le_iff₀ h1mδ]
+    constructor <;> linarith
   refine ⟨Q, hQ_deg, ?_, ?_, ?_⟩
   · simp only [Q, eval_pow, hP_eval, mul_zero, sub_zero]
-    rw [show (Chebyshev.T ℝ D).eval ((1 + δ) / (1 - δ)) = denom from rfl,
-      div_self hdenom_pos.ne', one_pow]
+    exact (congrArg (· ^ 2) (div_self hdenom_pos.ne')).trans (one_pow 2)
   · intro t ht0 ht1
     simp only [Q, eval_pow, hP_eval]
     refine ⟨sq_nonneg _, ?_⟩
-    have habs := chebyshev_sep_abs_le_denom D hδ h1mδ ht0 ht1 (by linarith)
-    have hdiv : |(Chebyshev.T ℝ D).eval ((1 + δ - 2 * t) / (1 - δ)) / denom| ≤ 1 := by
-      rw [abs_div, abs_of_pos hdenom_pos, div_le_one hdenom_pos]
-      exact habs
-    simpa [sq_abs] using pow_le_pow_left₀ (abs_nonneg _) hdiv 2
+    have habs : |(Chebyshev.T ℝ D).eval ((1 + δ - 2 * t) / (1 - δ))| ≤ denom := by
+      by_cases htd : t ≤ δ
+      · have hge1 : 1 ≤ (1 + δ - 2 * t) / (1 - δ) := (le_div_iff₀ h1mδ).2 (by linarith)
+        rw [abs_of_nonneg (zero_le_one.trans (one_le_eval_T D hge1))]
+        exact (chebyshev_T_mono_one_le D hge1
+          ((div_le_div_iff_of_pos_right h1mδ).2 (by linarith))).1
+      · exact (Chebyshev.abs_eval_T_real_le_one D
+          (hunit (le_of_not_ge htd) ht1)).trans (by linarith)
+    rw [div_pow, div_le_one (sq_pos_of_pos hdenom_pos)]
+    exact sq_le_sq.2 (by rwa [abs_of_pos hdenom_pos])
   · intro t htδ ht1
-    simp only [Q, eval_pow, hP_eval]
-    have hu : |(1 + δ - 2 * t) / (1 - δ)| ≤ 1 := by
-      rw [abs_le, le_div_iff₀ h1mδ, div_le_iff₀ h1mδ]
-      constructor <;> linarith
-    have hdiv : |(Chebyshev.T ℝ D).eval ((1 + δ - 2 * t) / (1 - δ)) / denom| ≤ 1 / 6 := by
-      rw [abs_div, abs_of_pos hdenom_pos]
-      exact (div_le_div_of_nonneg_right (Chebyshev.abs_eval_T_real_le_one D hu) hdenom_pos.le).trans
-        (div_le_div_of_nonneg_left zero_le_one (by norm_num) hdenom_ge)
-    have hsq := pow_le_pow_left₀ (abs_nonneg _) hdiv 2
-    rw [sq_abs] at hsq
-    linarith
+    simp only [Q, eval_pow, hP_eval, div_pow]
+    have hnum := (sq_le_one_iff_abs_le_one _).2 (Chebyshev.abs_eval_T_real_le_one D (hunit htδ ht1))
+    exact (div_le_div₀ zero_le_one hnum (by norm_num)
+      (pow_le_pow_left₀ (by norm_num) hdenom_ge 2)).trans_eq (by norm_num)
 
 end PolynomialGadgets
 
@@ -925,54 +607,37 @@ private theorem eigenvectorBasis_dotProduct_eq {m : ℕ} {M : Matrix (Fin m) (Fi
     (hM : M.IsHermitian) (j k : Fin m) :
     dotProduct (⇑(hM.eigenvectorBasis j)) (⇑(hM.eigenvectorBasis k)) =
       if j = k then 1 else 0 := by
-  have h := hM.eigenvectorBasis.orthonormal
-  by_cases hjk : j = k
-  · subst hjk
-    simp only [↓reduceIte]
-    have h1 := h.1 j
-    rw [EuclideanSpace.norm_eq] at h1
-    have hsq : Real.sqrt (∑ i, ‖⇑(hM.eigenvectorBasis j) i‖ ^ 2) ^ 2 = 1 ^ 2 := by rw [h1]
-    rw [Real.sq_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _), one_pow] at hsq
-    rw [dotProduct]
-    simpa [Real.norm_eq_abs, sq_abs, sq] using hsq
-  · simp only [hjk, ↓reduceIte]
-    have h0 : inner ℝ (hM.eigenvectorBasis j) (hM.eigenvectorBasis k) = 0 := h.2 hjk
-    rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct_comm] at h0
-    exact h0
+  simpa [EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm] using
+    orthonormal_iff_ite.1 hM.eigenvectorBasis.orthonormal j k
 
 private theorem eigenvectorBasis_dotProduct_self {m : ℕ} {M : Matrix (Fin m) (Fin m) ℝ}
     (hM : M.IsHermitian) (j : Fin m) :
     dotProduct (⇑(hM.eigenvectorBasis j)) (⇑(hM.eigenvectorBasis j)) = 1 := by
   simpa using eigenvectorBasis_dotProduct_eq hM j j
 
-private theorem real_isHermitian_pow {m : ℕ} {M : Matrix (Fin m) (Fin m) ℝ}
-    (hM : M.IsHermitian) (k : ℕ) :
-    M ^ k = (hM.eigenvectorUnitary : Matrix (Fin m) (Fin m) ℝ) *
-      diagonal (fun j => hM.eigenvalues j ^ k) *
+private theorem conj_diag_mul {m : ℕ} {U : Matrix (Fin m) (Fin m) ℝ} (hU : Uᵀ * U = 1)
+    (d₁ d₂ : Fin m → ℝ) :
+    (U * diagonal d₁ * Uᵀ) * (U * diagonal d₂ * Uᵀ) = U * diagonal (d₁ * d₂) * Uᵀ := by
+  simp only [Matrix.mul_assoc]
+  rw [← Matrix.mul_assoc Uᵀ, hU, Matrix.one_mul, ← Matrix.mul_assoc (diagonal d₁),
+    diagonal_mul_diagonal]
+  rfl
+
+private theorem dotProduct_conj_diag_quad {m : ℕ} (A : Matrix (Fin m) (Fin m) ℝ)
+    (d u : Fin m → ℝ) :
+    dotProduct u ((A * diagonal d * Aᵀ) *ᵥ u) = ∑ j, d j * ((Aᵀ *ᵥ u) j) ^ 2 := by
+  rw [Matrix.mul_assoc, ← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec,
+    ← Matrix.mulVec_transpose, dotProduct]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [mulVec_diagonal]
+  ring
+
+private theorem real_isHermitian_spectral {m : ℕ} {M : Matrix (Fin m) (Fin m) ℝ}
+    (hM : M.IsHermitian) :
+    M = (hM.eigenvectorUnitary : Matrix (Fin m) (Fin m) ℝ) * diagonal hM.eigenvalues *
       (hM.eigenvectorUnitary : Matrix (Fin m) (Fin m) ℝ)ᵀ := by
-  let U : Matrix (Fin m) (Fin m) ℝ := hM.eigenvectorUnitary
-  have hspec : M = U * diagonal hM.eigenvalues * Uᵀ := by
-    simpa [U, Unitary.conjStarAlgAut_apply, Matrix.star_eq_conjTranspose,
-      conjTranspose_eq_transpose_of_trivial] using hM.spectral_theorem
-  induction k with
-  | zero =>
-    simp only [pow_zero, diagonal_one, mul_one]
-    exact (eigenvectorUnitary_mul_transpose hM).symm
-  | succ k ih =>
-    rw [pow_succ, ih]
-    conv_lhs =>
-      arg 2
-      rw [hspec]
-    calc U * diagonal (fun j => hM.eigenvalues j ^ k) * Uᵀ *
-            (U * diagonal hM.eigenvalues * Uᵀ)
-        = U * diagonal (fun j => hM.eigenvalues j ^ k) * (Uᵀ * U) *
-            diagonal hM.eigenvalues * Uᵀ := by simp only [Matrix.mul_assoc]
-      _ = U * (diagonal (fun j => hM.eigenvalues j ^ k) * diagonal hM.eigenvalues) * Uᵀ := by
-          rw [eigenvectorUnitary_transpose_mul hM, Matrix.mul_one]
-          simp only [Matrix.mul_assoc]
-      _ = U * diagonal (fun j => hM.eigenvalues j ^ (k + 1)) * Uᵀ := by
-          rw [diagonal_mul_diagonal]
-          rfl
+  simpa [Unitary.conjStarAlgAut_apply, Matrix.star_eq_conjTranspose,
+    conjTranspose_eq_transpose_of_trivial] using hM.spectral_theorem
 
 /-- Spectral quadratic form of `aeval M Q` for a real symmetric matrix `M`. -/
 private theorem real_isHermitian_aeval_quad {m : ℕ} {M : Matrix (Fin m) (Fin m) ℝ}
@@ -982,29 +647,30 @@ private theorem real_isHermitian_aeval_quad {m : ℕ} {M : Matrix (Fin m) (Fin m
         (dotProduct (⇑(hM.eigenvectorBasis j)) u) ^ 2 := by
   let U : Matrix (Fin m) (Fin m) ℝ := hM.eigenvectorUnitary
   have haeval : Polynomial.aeval M Q = U * diagonal (fun j => Q.eval (hM.eigenvalues j)) * Uᵀ := by
-    rw [Polynomial.aeval_eq_sum_range]
-    have hterm : ∀ k ∈ range (Q.natDegree + 1),
-        Q.coeff k • M ^ k =
-          U * (Q.coeff k • diagonal (fun j => hM.eigenvalues j ^ k)) * Uᵀ := by
-      intro k _
-      rw [real_isHermitian_pow hM k, ← Matrix.smul_mul, ← Matrix.mul_smul]
-    rw [Finset.sum_congr rfl hterm, ← Finset.sum_mul, ← Finset.mul_sum]
-    congr 2
-    ext a b
-    simp only [Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul, diagonal_apply,
-      Polynomial.eval_eq_sum_range]
-    by_cases hab : a = b
-    · subst hab
+    induction Q using Polynomial.induction_on with
+    | C r =>
+      have hd : diagonal (fun _ : Fin m => r) = r • (1 : Matrix (Fin m) (Fin m) ℝ) := by
+        ext i j
+        simp [diagonal_apply, Matrix.one_apply]
+      simp only [eval_C]
+      rw [aeval_C, Algebra.algebraMap_eq_smul_one, hd, Matrix.mul_smul, Matrix.smul_mul,
+        Matrix.mul_one, eigenvectorUnitary_mul_transpose hM]
+    | add p q hp hq =>
+      simp only [eval_add]
+      rw [map_add, hp, hq, ← Matrix.add_mul, ← Matrix.mul_add, ← diagonal_add]
+    | monomial n a ih =>
+      rw [pow_succ, ← mul_assoc, map_mul, aeval_X, ih]
+      conv_lhs =>
+        arg 2
+        rw [real_isHermitian_spectral hM]
+      rw [conj_diag_mul (eigenvectorUnitary_transpose_mul hM)]
+      congr 3
+      ext j
       simp
-    · simp [hab]
-  rw [haeval, Matrix.mul_assoc, ← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec,
-    ← Matrix.mulVec_transpose, dotProduct]
+  rw [haeval, dotProduct_conj_diag_quad]
   refine Finset.sum_congr rfl fun j _ => ?_
-  rw [mulVec_diagonal]
-  have hvj : (Uᵀ *ᵥ u) j = dotProduct (⇑(hM.eigenvectorBasis j)) u :=
-    congrArg (dotProduct · u) (hM.eigenvectorUnitary_transpose_apply j)
-  rw [hvj]
-  ring
+  rw [show (Uᵀ *ᵥ u) j = dotProduct (⇑(hM.eigenvectorBasis j)) u from
+    congrArg (dotProduct · u) (hM.eigenvectorUnitary_transpose_apply j)]
 
 private theorem real_isHermitian_parseval_dotProduct {m : ℕ} {M : Matrix (Fin m) (Fin m) ℝ}
     (hM : M.IsHermitian) (u v : Fin m → ℝ) :
@@ -1017,8 +683,20 @@ private theorem real_isHermitian_parseval_dotProduct {m : ℕ} {M : Matrix (Fin 
       one_mulVec]
   rw [hdot, dotProduct]
   refine Finset.sum_congr rfl fun j _ => ?_
-  have hrow : Uᵀ j = ⇑(hM.eigenvectorBasis j) := hM.eigenvectorUnitary_transpose_apply j
+  have hrow := hM.eigenvectorUnitary_transpose_apply j
   exact congrArg₂ (· * ·) (congrArg (dotProduct · u) hrow) (congrArg (dotProduct · v) hrow)
+
+private theorem real_isHermitian_parseval_sq {m : ℕ} {M : Matrix (Fin m) (Fin m) ℝ}
+    (hM : M.IsHermitian) (u : Fin m → ℝ) :
+    ∑ j : Fin m, (dotProduct (⇑(hM.eigenvectorBasis j)) u) ^ 2 = dotProduct u u := by
+  simpa using (real_isHermitian_aeval_quad hM 1 u).symm
+
+private theorem real_isHermitian_eigenvalue_eq_quad {m : ℕ} {M : Matrix (Fin m) (Fin m) ℝ}
+    (hM : M.IsHermitian) (j : Fin m) :
+    hM.eigenvalues j =
+      dotProduct (⇑(hM.eigenvectorBasis j)) (M *ᵥ ⇑(hM.eigenvectorBasis j)) := by
+  rw [hM.mulVec_eigenvectorBasis j, dotProduct_smul, smul_eq_mul,
+    eigenvectorBasis_dotProduct_self hM j, mul_one]
 
 private theorem isHermitian_proj_diag_proj {m : ℕ} {P : Matrix (Fin m) (Fin m) ℝ}
     (hP : Pᵀ = P) (d : Fin m → ℝ) : (P * diagonal d * P).IsHermitian := by
@@ -1028,11 +706,7 @@ private theorem isHermitian_proj_diag_proj {m : ℕ} {P : Matrix (Fin m) (Fin m)
 private theorem dotProduct_proj_diag_proj {m : ℕ} {P : Matrix (Fin m) (Fin m) ℝ}
     (hP : Pᵀ = P) (d : Fin m → ℝ) (v : Fin m → ℝ) :
     dotProduct v ((P * diagonal d * P) *ᵥ v) = ∑ e : Fin m, d e * ((P *ᵥ v) e) ^ 2 := by
-  rw [Matrix.mul_assoc, ← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec,
-    ← Matrix.mulVec_transpose, hP, dotProduct]
-  refine Finset.sum_congr rfl fun e _ => ?_
-  rw [mulVec_diagonal]
-  ring
+  simpa only [hP] using dotProduct_conj_diag_quad P d v
 
 private theorem dotProduct_proj_le {m : ℕ} {P : Matrix (Fin m) (Fin m) ℝ}
     (hPsymm : Pᵀ = P) (hPidem : P * P = P) (v : Fin m → ℝ) :
@@ -1040,16 +714,9 @@ private theorem dotProduct_proj_le {m : ℕ} {P : Matrix (Fin m) (Fin m) ℝ}
   have hdiff : 0 ≤ dotProduct (v - P *ᵥ v) (v - P *ᵥ v) :=
     Finset.sum_nonneg fun _ _ => mul_self_nonneg _
   have hcross : dotProduct v (P *ᵥ v) = dotProduct (P *ᵥ v) (P *ᵥ v) := by
-    calc dotProduct v (P *ᵥ v)
-        = dotProduct v ((P * P) *ᵥ v) := by rw [hPidem]
-      _ = dotProduct v (P *ᵥ (P *ᵥ v)) := by rw [← mulVec_mulVec]
-      _ = dotProduct (v ᵥ* P) (P *ᵥ v) := by rw [dotProduct_mulVec]
-      _ = dotProduct (P *ᵥ v) (P *ᵥ v) := by rw [← Matrix.mulVec_transpose, hPsymm]
-  have hexp : dotProduct (v - P *ᵥ v) (v - P *ᵥ v) =
-      dotProduct v v - dotProduct (P *ᵥ v) (P *ᵥ v) := by
-    simp only [sub_dotProduct, dotProduct_sub]
-    rw [dotProduct_comm (P *ᵥ v) v, hcross]
-    ring
+    conv_lhs => rw [← hPidem]
+    rw [← mulVec_mulVec, dotProduct_mulVec, ← Matrix.mulVec_transpose, hPsymm]
+  simp only [sub_dotProduct, dotProduct_sub, dotProduct_comm (P *ᵥ v) v, hcross] at hdiff
   linarith
 
 private theorem isHermitian_transpose_mul_self {k m : ℕ} (B : Matrix (Fin k) (Fin m) ℝ) :
@@ -1071,36 +738,20 @@ private noncomputable def kerProj {k m : ℕ} (B : Matrix (Fin k) (Fin m) ℝ) :
 
 private theorem kerProj_symm {k m : ℕ} (B : Matrix (Fin k) (Fin m) ℝ) :
     (kerProj B)ᵀ = kerProj B := by
-  dsimp only [kerProj, kerProjDiag]
-  rw [Matrix.transpose_mul, Matrix.transpose_mul, Matrix.transpose_transpose,
+  simp only [kerProj, kerProjDiag, Matrix.transpose_mul, Matrix.transpose_transpose,
     diagonal_transpose, Matrix.mul_assoc]
 
 private theorem kerProj_idem {k m : ℕ} (B : Matrix (Fin k) (Fin m) ℝ) :
     kerProj B * kerProj B = kerProj B := by
-  let U : Matrix (Fin m) (Fin m) ℝ := (isHermitian_transpose_mul_self B).eigenvectorUnitary
-  have hU : Uᵀ * U = 1 := eigenvectorUnitary_transpose_mul (isHermitian_transpose_mul_self B)
-  have hD : kerProjDiag B * kerProjDiag B = kerProjDiag B := by
-    dsimp only [kerProjDiag]
-    rw [diagonal_mul_diagonal]
-    congr 1
-    ext j
-    split_ifs <;> norm_num
-  change U * kerProjDiag B * Uᵀ * (U * kerProjDiag B * Uᵀ) = U * kerProjDiag B * Uᵀ
-  calc U * kerProjDiag B * Uᵀ * (U * kerProjDiag B * Uᵀ)
-      = U * kerProjDiag B * (Uᵀ * U) * kerProjDiag B * Uᵀ := by simp only [Matrix.mul_assoc]
-    _ = U * (kerProjDiag B * kerProjDiag B) * Uᵀ := by
-        rw [hU, Matrix.mul_one]
-        simp only [Matrix.mul_assoc]
-    _ = U * kerProjDiag B * Uᵀ := by rw [hD]
+  rw [kerProj, kerProjDiag, conj_diag_mul (eigenvectorUnitary_transpose_mul _)]
+  congr 3
+  ext j
+  simp only [Pi.mul_apply]
+  split_ifs <;> norm_num
 
 private theorem transpose_mul_self_eigenvalues_nonneg {k m : ℕ} (B : Matrix (Fin k) (Fin m) ℝ)
     (j : Fin m) : 0 ≤ (isHermitian_transpose_mul_self B).eigenvalues j := by
-  set hA := isHermitian_transpose_mul_self B
-  have h1 : dotProduct (⇑(hA.eigenvectorBasis j)) ((Bᵀ * B) *ᵥ ⇑(hA.eigenvectorBasis j)) =
-      hA.eigenvalues j := by
-    rw [hA.mulVec_eigenvectorBasis j, dotProduct_smul, smul_eq_mul,
-      eigenvectorBasis_dotProduct_self hA j, mul_one]
-  rw [← h1, ← mulVec_mulVec, dotProduct_mulVec, vecMul_transpose]
+  rw [real_isHermitian_eigenvalue_eq_quad, ← mulVec_mulVec, dotProduct_mulVec, vecMul_transpose]
   exact Finset.sum_nonneg fun _ _ => mul_self_nonneg _
 
 private theorem kerProj_fix_iff {k m : ℕ} (B : Matrix (Fin k) (Fin m) ℝ) (v : Fin m → ℝ) :
@@ -1113,42 +764,25 @@ private theorem kerProj_fix_iff {k m : ℕ} (B : Matrix (Fin k) (Fin m) ℝ) (v 
     exact mul_self_eq_zero.1
       ((Finset.sum_eq_zero_iff_of_nonneg fun _ _ => mul_self_nonneg _).1 h i (mem_univ i))
   have hquad : dotProduct v ((Bᵀ * B) *ᵥ v) =
-      ∑ j : Fin m, hA.eigenvalues j * (dotProduct (⇑(hA.eigenvectorBasis j)) v) ^ 2 := by
-    simpa using real_isHermitian_aeval_quad hA X v
-  have hcoeff (j : Fin m) : (Uᵀ *ᵥ v) j = dotProduct (⇑(hA.eigenvectorBasis j)) v :=
-    congrArg (dotProduct · v) (hA.eigenvectorUnitary_transpose_apply j)
-  rw [hkerA, hquad]
-  constructor
-  · intro hfix
-    have hdiag : kerProjDiag B *ᵥ (Uᵀ *ᵥ v) = Uᵀ *ᵥ v := by
-      calc kerProjDiag B *ᵥ (Uᵀ *ᵥ v)
-          = (Uᵀ * U) *ᵥ (kerProjDiag B *ᵥ (Uᵀ *ᵥ v)) := by
-            rw [eigenvectorUnitary_transpose_mul hA, one_mulVec]
-        _ = Uᵀ *ᵥ (kerProj B *ᵥ v) := by
-            simp only [kerProj, U, Matrix.mul_assoc, ← mulVec_mulVec]
-        _ = Uᵀ *ᵥ v := by rw [hfix]
-    refine Finset.sum_eq_zero fun j _ => ?_
-    by_cases hj : hA.eigenvalues j = 0
-    · rw [hj, zero_mul]
-    · have h0 := congrFun hdiag j
-      simp only [kerProjDiag, mulVec_diagonal, hj, ↓reduceIte, zero_mul] at h0
-      rw [← hcoeff j, ← h0, zero_pow two_ne_zero, mul_zero]
-  · intro hsum0
-    have hall := (Finset.sum_eq_zero_iff_of_nonneg fun j _ =>
-      mul_nonneg (transpose_mul_self_eigenvalues_nonneg B j) (sq_nonneg _)).1 hsum0
-    have hdiag : kerProjDiag B *ᵥ (Uᵀ *ᵥ v) = Uᵀ *ᵥ v := by
-      funext j
-      simp only [kerProjDiag, mulVec_diagonal]
-      by_cases hj : hA.eigenvalues j = 0
-      · simp [hj]
-      · simp only [hj, ↓reduceIte, zero_mul]
-        rcases mul_eq_zero.1 (hall j (mem_univ j)) with h1 | h2
-        · exact absurd h1 hj
-        · rw [hcoeff j]
-          exact (sq_eq_zero_iff.1 h2).symm
-    change (U * kerProjDiag B * Uᵀ) *ᵥ v = v
-    rw [Matrix.mul_assoc, ← mulVec_mulVec, ← mulVec_mulVec, hdiag, mulVec_mulVec,
-      eigenvectorUnitary_mul_transpose hA, one_mulVec]
+      ∑ j : Fin m, hA.eigenvalues j * ((Uᵀ *ᵥ v) j) ^ 2 := by
+    conv_lhs => rw [real_isHermitian_spectral hA]
+    exact dotProduct_conj_diag_quad U hA.eigenvalues v
+  have hfix_iff : kerProj B *ᵥ v = v ↔ kerProjDiag B *ᵥ (Uᵀ *ᵥ v) = Uᵀ *ᵥ v :=
+    ⟨fun h => by
+      simpa only [kerProj, U, mulVec_mulVec, ← Matrix.mul_assoc,
+        eigenvectorUnitary_transpose_mul hA, Matrix.one_mul] using congrArg (Uᵀ *ᵥ ·) h,
+     fun h => by
+      simpa only [kerProj, U, mulVec_mulVec, Matrix.mul_assoc,
+        eigenvectorUnitary_mul_transpose hA, one_mulVec] using congrArg (U *ᵥ ·) h⟩
+  rw [hkerA, hquad, hfix_iff,
+    Finset.sum_eq_zero_iff_of_nonneg fun j _ =>
+      mul_nonneg (transpose_mul_self_eigenvalues_nonneg B j) (sq_nonneg _),
+    funext_iff]
+  refine forall_congr' fun j => ?_
+  simp only [mem_univ, forall_true_left, kerProjDiag, mulVec_diagonal, mul_eq_zero, sq_eq_zero_iff]
+  split_ifs with hj
+  · simp [hj]
+  · simp [hj, eq_comm]
 
 private theorem mulVec_kerProj {k m : ℕ} (B : Matrix (Fin k) (Fin m) ℝ) (v : Fin m → ℝ) :
     B *ᵥ (kerProj B *ᵥ v) = 0 :=
@@ -1186,21 +820,19 @@ private theorem closedInd_zero_or_one {n : ℕ} (G : SPGraph n) (x : BitString n
     (e : Fin (G.numE + 1)) : closedInd G x e = 0 ∨ closedInd G x e = 1 := by
   refine Fin.lastCases (Or.inl (by simp [closedInd])) (fun e' => ?_) e
   simp only [closedInd, Fin.lastCases_castSucc]
-  split_ifs
-  · exact Or.inl rfl
-  · exact Or.inr rfl
+  split_ifs <;> simp
 
 private theorem closedInd_mem_lowDegree {n : ℕ} (G : SPGraph n) (e : Fin (G.numE + 1)) :
     (fun x => closedInd G x e) ∈ lowDegree ℝ (Fin n) 1 := by
-  refine Fin.lastCases ?_ (fun e' => ?_) e
-  · simpa [closedInd] using const_mem_lowDegree (R := ℝ) (ι := Fin n) 1 0
-  · have heq : (fun x : BitString n => closedInd G x e'.castSucc) =
-        1 - fun x => if (x (G.var e') == G.pos e') then (1 : ℝ) else 0 := by
-      funext x
-      simp only [closedInd, Fin.lastCases_castSucc, Pi.sub_apply, Pi.one_apply]
-      split_ifs <;> norm_num
-    rw [heq]
-    exact one_sub_mem_lowDegree (litIndicator_mem_lowDegree (G.var e') (G.pos e'))
+  refine Fin.lastCases (by simpa [closedInd] using const_mem_lowDegree (R := ℝ) (ι := Fin n) 1 0)
+    (fun e' => ?_) e
+  cases hp : G.pos e'
+  · convert bitVal_mem_lowDegree (R := ℝ) (G.var e') using 1
+    funext x
+    cases hx : x (G.var e') <;> simp [closedInd, hp, hx]
+  · convert one_sub_mem_lowDegree (bitVal_mem_lowDegree (R := ℝ) (G.var e')) using 1
+    funext x
+    cases hx : x (G.var e') <;> simp [closedInd, hp, hx]
 
 /-- The real symmetric PSD operator `M(x) = Π_{ker B} diag(closedInd G x) Π_{ker B}`. -/
 private noncomputable def specMat {n : ℕ} (G : SPGraph n) (w₀ : ℝ) (x : BitString n) :
@@ -1215,17 +847,14 @@ private theorem specMat_mem_lowDegree {n : ℕ} (G : SPGraph n) (w₀ : ℝ)
     (a b : Fin (G.numE + 1)) :
     (fun x => specMat G w₀ x a b) ∈ lowDegree ℝ (Fin n) 1 := by
   let P := kerProj (incMat G w₀)
-  have heq : (fun x : BitString n => specMat G w₀ x a b) =
-      fun x => ∑ e : Fin (G.numE + 1), (P a e * P e b) * closedInd G x e := by
-    funext x
-    dsimp only [specMat, P]
-    rw [Matrix.mul_apply]
-    refine Finset.sum_congr rfl fun e _ => ?_
-    rw [Matrix.mul_diagonal]
-    ring
-  rw [heq]
-  exact sum_apply_mem_lowDegree univ _ fun e _ =>
-    Submodule.smul_mem _ (P a e * P e b) (closedInd_mem_lowDegree G e)
+  convert sum_apply_mem_lowDegree univ (fun e x => (P a e * P e b) * closedInd G x e)
+    (fun e _ => Submodule.smul_mem _ _ (closedInd_mem_lowDegree G e)) using 1
+  funext x
+  dsimp only [specMat, P]
+  rw [Matrix.mul_apply]
+  refine Finset.sum_congr rfl fun e _ => ?_
+  rw [Matrix.mul_diagonal]
+  ring
 
 private theorem specMat_eig_bounds {n : ℕ} (G : SPGraph n) (w₀ : ℝ) (x : BitString n)
     (j : Fin (G.numE + 1)) :
@@ -1234,40 +863,28 @@ private theorem specMat_eig_bounds {n : ℕ} (G : SPGraph n) (w₀ : ℝ) (x : B
   set hM := specMat_isHermitian G w₀ x
   set P := kerProj (incMat G w₀)
   set v : Fin (G.numE + 1) → ℝ := ⇑(hM.eigenvectorBasis j)
-  have hv_norm : dotProduct v v = 1 := eigenvectorBasis_dotProduct_self hM j
-  have heig : hM.eigenvalues j = ∑ e, closedInd G x e * ((P *ᵥ v) e) ^ 2 := by
-    calc hM.eigenvalues j
-        = dotProduct v (specMat G w₀ x *ᵥ v) := by
-          rw [hM.mulVec_eigenvectorBasis j, dotProduct_smul, smul_eq_mul, hv_norm, mul_one]
-      _ = ∑ e, closedInd G x e * ((P *ᵥ v) e) ^ 2 :=
-          dotProduct_proj_diag_proj (kerProj_symm (incMat G w₀)) (closedInd G x) v
+  rw [real_isHermitian_eigenvalue_eq_quad hM j]
+  change 0 ≤ dotProduct v (specMat G w₀ x *ᵥ v) ∧ dotProduct v (specMat G w₀ x *ᵥ v) ≤ 1
+  rw [specMat, dotProduct_proj_diag_proj (kerProj_symm (incMat G w₀)) (closedInd G x) v]
   have hProjv_le : ∑ e, ((P *ᵥ v) e) ^ 2 ≤ 1 := by
     have hsq : dotProduct (P *ᵥ v) (P *ᵥ v) = ∑ e, ((P *ᵥ v) e) ^ 2 := by
-      rw [dotProduct]
-      refine Finset.sum_congr rfl fun e _ => by ring
-    linarith [dotProduct_proj_le (kerProj_symm (incMat G w₀)) (kerProj_idem (incMat G w₀)) v]
-  rw [heig]
+      simp_rw [dotProduct, sq]
+    rw [← hsq, ← eigenvectorBasis_dotProduct_self hM j]
+    exact dotProduct_proj_le (kerProj_symm (incMat G w₀)) (kerProj_idem (incMat G w₀)) v
   refine ⟨Finset.sum_nonneg fun e _ => ?_, ?_⟩
   · rcases closedInd_zero_or_one G x e with h | h <;> simp [h, sq_nonneg]
-  · calc ∑ e, closedInd G x e * ((P *ᵥ v) e) ^ 2
-        ≤ ∑ e, 1 * ((P *ᵥ v) e) ^ 2 := Finset.sum_le_sum fun e _ => by
-          rcases closedInd_zero_or_one G x e with h | h <;> nlinarith [sq_nonneg ((P *ᵥ v) e)]
-      _ = ∑ e, ((P *ᵥ v) e) ^ 2 := by simp
-      _ ≤ 1 := hProjv_le
+  · refine (Finset.sum_le_sum fun e _ => ?_).trans hProjv_le
+    rcases closedInd_zero_or_one G x e with h | h <;> simp [P, h, sq_nonneg]
 
 private theorem incMat_transpose_mulVec {n : ℕ} (G : SPGraph n) (w₀ : ℝ)
     (φ : Fin G.numV → ℝ) (e : Fin (G.numE + 1)) :
     ((incMat G w₀)ᵀ *ᵥ φ) e =
       Real.sqrt (extWeight G w₀ e) * (φ (extSrc G e) - φ (extDst G e)) := by
-  rw [mulVec, dotProduct]
-  have hterm (v : Fin G.numV) : (incMat G w₀)ᵀ e v * φ v =
+  rw [mulVec, dotProduct, Finset.sum_congr rfl fun v _ => (show (incMat G w₀)ᵀ e v * φ v =
       Real.sqrt (extWeight G w₀ e) *
-        ((if extSrc G e = v then φ v else 0) - if extDst G e = v then φ v else 0) := by
-    rw [Matrix.transpose_apply]
-    simp only [incMat]
-    split_ifs <;> ring
-  simp_rw [hterm]
-  rw [← Finset.mul_sum, Finset.sum_sub_distrib]
+        ((if extSrc G e = v then φ v else 0) - if extDst G e = v then φ v else 0) by
+    simp only [Matrix.transpose_apply, incMat]
+    split_ifs <;> ring), ← Finset.mul_sum, Finset.sum_sub_distrib]
   simp only [Finset.sum_ite_eq, mem_univ, ↓reduceIte]
 
 /-- Circulation vector `ψ` induced by a unit `s → t` flow `f` on `G`: lies in `ker(incMat)` and
@@ -1281,41 +898,31 @@ private theorem circulation_ker {n : ℕ} (G : SPGraph n) {w₀ : ℝ} (hw₀ : 
   have hBψ : incMat G w₀ *ᵥ ψ = 0 := by
     funext v
     rw [mulVec, dotProduct, Fin.sum_univ_castSucc]
-    simp only [incMat, extWeight, extSrc, extDst, ψ, Fin.snoc_castSucc, Fin.snoc_last]
-    have hlast : Real.sqrt w₀ * ((if G.t = v then (1 : ℝ) else 0) -
-        (if G.s = v then (1 : ℝ) else 0)) * (1 / Real.sqrt w₀) =
-        (if G.t = v then (1 : ℝ) else 0) - (if G.s = v then (1 : ℝ) else 0) := by
-      have hsw : Real.sqrt w₀ ≠ 0 := (Real.sqrt_pos.2 hw₀).ne'
-      field_simp
-    have hrest :
-        ∑ e' : Fin G.numE,
-            Real.sqrt (G.weight e') *
-              ((if G.src e' = v then (1 : ℝ) else 0) - (if G.dst e' = v then (1 : ℝ) else 0)) *
-              (f e' / Real.sqrt (G.weight e')) = G.netOutflow f v := by
-      unfold SPGraph.netOutflow
-      rw [← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun e' _ => ?_
-      have hsw : Real.sqrt (G.weight e') ≠ 0 := (Real.sqrt_pos.2 (G.weight_pos e')).ne'
-      split_ifs <;> field_simp <;> ring
-    rw [hrest, hlast, hf.2 v]
-    by_cases hvs : v = G.s
-    · subst hvs
-      simp [G.hst.symm]
-    · by_cases hvt : v = G.t
-      · subst hvt
-        simp [G.hst, hvs]
-      · simp [hvs, hvt, Ne.symm hvs, Ne.symm hvt]
+    simp only [incMat, extWeight, extSrc, extDst, ψ, Fin.snoc_castSucc, Fin.snoc_last,
+      Pi.zero_apply]
+    rw [mul_comm (Real.sqrt w₀), mul_assoc, mul_one_div_cancel (Real.sqrt_pos.2 hw₀).ne', mul_one,
+      show ∑ e' : Fin G.numE, Real.sqrt (G.weight e') *
+          ((if G.src e' = v then (1 : ℝ) else 0) - if G.dst e' = v then (1 : ℝ) else 0) *
+          (f e' / Real.sqrt (G.weight e')) = G.netOutflow f v from by
+        rw [SPGraph.netOutflow, ← Finset.sum_sub_distrib]
+        refine Finset.sum_congr rfl fun e' _ => ?_
+        rw [mul_comm (Real.sqrt _), mul_assoc,
+          mul_div_cancel₀ _ (Real.sqrt_pos.2 (G.weight_pos e')).ne']
+        simp only [sub_mul, ite_mul, one_mul, zero_mul],
+      hf.2 v]
+    simp only [eq_comm (a := v)]
+    ring
   refine ⟨hBψ, ?_⟩
-  have hProjψ : kerProj (incMat G w₀) *ᵥ ψ = ψ := (kerProj_fix_iff _ _).2 hBψ
   have hDψ : diagonal (closedInd G x) *ᵥ ψ = 0 := by
     funext e
     rw [mulVec_diagonal]
     refine Fin.lastCases (by simp [closedInd]) (fun e' => ?_) e
-    simp only [closedInd, Fin.lastCases_castSucc, ψ, Fin.snoc_castSucc]
+    simp only [closedInd, Fin.lastCases_castSucc, ψ, Fin.snoc_castSucc, Pi.zero_apply]
     cases hact : (x (G.var e') == G.pos e')
     · simp [hf.1 e' hact]
     · simp
-  simp only [specMat, Matrix.mul_assoc, ← mulVec_mulVec, hProjψ, hDψ, mulVec_zero]
+  simp only [specMat, Matrix.mul_assoc, ← mulVec_mulVec, (kerProj_fix_iff _ _).2 hBψ, hDψ,
+    mulVec_zero]
 
 private theorem circulation_norm_and_dot {n : ℕ} (G : SPGraph n) {W : ℝ} (hW : 0 < W)
     {x : BitString n} {f : Fin G.numE → ℝ} (hf : G.IsUnitFlow x f) (hf_en : G.flowEnergy f ≤ W) :
@@ -1325,35 +932,18 @@ private theorem circulation_norm_and_dot {n : ℕ} (G : SPGraph n) {W : ℝ} (hW
       Fin.snoc (fun e' => f e' / Real.sqrt (G.weight e')) (1 / Real.sqrt w₀)
     dotProduct ψ ψ ≤ 5 * W ∧ (dotProduct u₀ ψ) ^ 2 = 4 * W := by
   intro w₀ u₀ ψ
-  have hw₀ : 0 < w₀ := by positivity
-  obtain ⟨hBψ, -⟩ := circulation_ker G hw₀ hf
-  have hProjψ : kerProj (incMat G w₀) *ᵥ ψ = ψ := (kerProj_fix_iff _ _).2 hBψ
-  have hψ_norm : dotProduct ψ ψ ≤ 5 * W := by
-    rw [dotProduct, Fin.sum_univ_castSucc]
-    simp only [ψ, Fin.snoc_castSucc, Fin.snoc_last]
-    have hlast : (1 / Real.sqrt w₀) * (1 / Real.sqrt w₀) = 4 * W := by
-      rw [one_div, ← mul_inv, Real.mul_self_sqrt hw₀.le]
-      dsimp only [w₀]
-      field_simp
-    have hrest : ∑ e' : Fin G.numE,
-        (f e' / Real.sqrt (G.weight e')) * (f e' / Real.sqrt (G.weight e')) = G.flowEnergy f := by
-      refine Finset.sum_congr rfl fun e' _ => ?_
-      rw [div_mul_div_comm, Real.mul_self_sqrt (G.weight_pos e').le, sq]
-    rw [hrest, hlast]
+  have hw₀ : 0 < w₀ := one_div_pos.2 (by linarith)
+  have hsq_inv : (1 / Real.sqrt w₀) ^ 2 = 4 * W := by
+    rw [div_pow, one_pow, Real.sq_sqrt hw₀.le, one_div_one_div]
+  refine ⟨?_, ?_⟩
+  · rw [dotProduct, Fin.sum_univ_castSucc]
+    simp only [ψ, Fin.snoc_castSucc, Fin.snoc_last, ← sq, hsq_inv]
+    have hrest : ∑ e' : Fin G.numE, (f e' / Real.sqrt (G.weight e')) ^ 2 = G.flowEnergy f :=
+      Finset.sum_congr rfl fun e' _ => by rw [div_pow, Real.sq_sqrt (G.weight_pos e').le]
     linarith
-  have hdot_u₀ψ : dotProduct u₀ ψ = 1 / Real.sqrt w₀ := by
-    calc dotProduct (kerProj (incMat G w₀) *ᵥ Pi.single (Fin.last G.numE) 1) ψ
-        = dotProduct (Pi.single (Fin.last G.numE) 1) (kerProj (incMat G w₀) *ᵥ ψ) := by
-          rw [dotProduct_comm, dotProduct_mulVec, ← Matrix.mulVec_transpose,
-            kerProj_symm (incMat G w₀), dotProduct_comm]
-      _ = ψ (Fin.last G.numE) := by
-          rw [hProjψ]
-          simp
-      _ = 1 / Real.sqrt w₀ := by simp [ψ]
-  refine ⟨hψ_norm, ?_⟩
-  rw [hdot_u₀ψ, div_pow, one_pow, Real.sq_sqrt hw₀.le]
-  dsimp only [w₀]
-  field_simp
+  · rw [dotProduct_comm, dotProduct_mulVec, ← Matrix.mulVec_transpose, kerProj_symm,
+      (kerProj_fix_iff _ _).2 (circulation_ker G hw₀ hf).1]
+    simpa [ψ] using hsq_inv
 
 /-- True-input lower bound: a unit flow of energy `≤ W` implies `⟨u₀, Q(M x) u₀⟩ ≥ 4 / 5`. -/
 private theorem specQuad_true_ge {n : ℕ} (G : SPGraph n) {W : ℝ} (hW : 0 < W)
@@ -1363,7 +953,7 @@ private theorem specQuad_true_ge {n : ℕ} (G : SPGraph n) {W : ℝ} (hW : 0 < W
     let u₀ := kerProj (incMat G w₀) *ᵥ Pi.single (Fin.last G.numE) (1 : ℝ)
     4 / 5 ≤ dotProduct u₀ (Polynomial.aeval (specMat G w₀ x) Q *ᵥ u₀) := by
   intro w₀ u₀
-  have hw₀ : 0 < w₀ := by positivity
+  have hw₀ : 0 < w₀ := one_div_pos.2 (by linarith)
   set hM := specMat_isHermitian G w₀ x
   let ψ : Fin (G.numE + 1) → ℝ :=
     Fin.snoc (fun e' => f e' / Real.sqrt (G.weight e')) (1 / Real.sqrt w₀)
@@ -1373,51 +963,38 @@ private theorem specQuad_true_ge {n : ℕ} (G : SPGraph n) {W : ℝ} (hW : 0 < W
       dotProduct (⇑(hM.eigenvectorBasis j)) ψ = 0 := by
     have hMsymm : (specMat G w₀ x)ᵀ = specMat G w₀ x := by
       simpa [Matrix.IsHermitian, conjTranspose_eq_transpose_of_trivial] using hM
-    have hsym : dotProduct (⇑(hM.eigenvectorBasis j)) (specMat G w₀ x *ᵥ ψ) =
-        hM.eigenvalues j * dotProduct (⇑(hM.eigenvectorBasis j)) ψ := by
-      rw [dotProduct_mulVec, ← Matrix.mulVec_transpose, hMsymm, hM.mulVec_eigenvectorBasis j,
-        smul_dotProduct, smul_eq_mul]
     have h0 : hM.eigenvalues j * dotProduct (⇑(hM.eigenvectorBasis j)) ψ = 0 := by
-      rw [← hsym, hMψ, dotProduct_zero]
+      rw [← smul_eq_mul, ← smul_dotProduct, ← hM.mulVec_eigenvectorBasis j, dotProduct_comm,
+        dotProduct_mulVec, ← Matrix.mulVec_transpose, hMsymm, hMψ, zero_dotProduct]
     exact (mul_eq_zero.1 h0).resolve_left hj
   set Z : Finset (Fin (G.numE + 1)) := univ.filter fun j => hM.eigenvalues j = 0
   have hparseval_u₀ψ : dotProduct u₀ ψ =
       ∑ j ∈ Z, dotProduct (⇑(hM.eigenvectorBasis j)) u₀ *
-        dotProduct (⇑(hM.eigenvectorBasis j)) ψ := by
-    rw [real_isHermitian_parseval_dotProduct hM u₀ ψ]
-    symm
-    exact Finset.sum_filter_of_ne fun j _ hne => by
-      by_contra h0
-      exact hne (by rw [horth j h0, mul_zero])
-  have hparseval_ψ : ∑ j ∈ Z, (dotProduct (⇑(hM.eigenvectorBasis j)) ψ) ^ 2 ≤ dotProduct ψ ψ := by
-    have hall : ∑ j, (dotProduct (⇑(hM.eigenvectorBasis j)) ψ) ^ 2 = dotProduct ψ ψ := by
-      simpa using (real_isHermitian_aeval_quad hM 1 ψ).symm
-    rw [← hall]
-    exact Finset.sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => sq_nonneg _
+        dotProduct (⇑(hM.eigenvectorBasis j)) ψ :=
+    (real_isHermitian_parseval_dotProduct hM u₀ ψ).trans
+      (Finset.sum_filter_of_ne fun j _ hne => by
+        by_contra h0
+        exact hne (by rw [horth j h0, mul_zero])).symm
+  have hparseval_ψ : ∑ j ∈ Z, (dotProduct (⇑(hM.eigenvectorBasis j)) ψ) ^ 2 ≤ dotProduct ψ ψ :=
+    (Finset.sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => sq_nonneg _).trans_eq
+      (real_isHermitian_parseval_sq hM ψ)
   have hzero_le_p : ∑ j ∈ Z, (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2 ≤
       dotProduct u₀ (Polynomial.aeval (specMat G w₀ x) Q *ᵥ u₀) := by
     rw [real_isHermitian_aeval_quad hM Q u₀]
-    calc ∑ j ∈ Z, (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2
-        = ∑ j ∈ Z, Q.eval (hM.eigenvalues j) * (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2 :=
-          Finset.sum_congr rfl fun j hj => by rw [(mem_filter.1 hj).2, hQ_zero, one_mul]
-      _ ≤ ∑ j, Q.eval (hM.eigenvalues j) * (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2 :=
-          Finset.sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun j _ _ =>
-            mul_nonneg (hQ_nn _ (specMat_eig_bounds G w₀ x j).1 (specMat_eig_bounds G w₀ x j).2)
-              (sq_nonneg _)
+    refine Eq.trans_le ?_ (Finset.sum_le_sum_of_subset_of_nonneg
+      (filter_subset (fun j => hM.eigenvalues j = 0) univ) fun j _ _ =>
+        mul_nonneg (hQ_nn _ (specMat_eig_bounds G w₀ x j).1 (specMat_eig_bounds G w₀ x j).2)
+          (sq_nonneg _))
+    exact Finset.sum_congr rfl fun j hj => by rw [(mem_filter.1 hj).2, hQ_zero, one_mul]
   have hcs := hparseval_u₀ψ ▸ Finset.sum_mul_sq_le_sq_mul_sq Z
     (fun j => dotProduct (⇑(hM.eigenvectorBasis j)) u₀)
     (fun j => dotProduct (⇑(hM.eigenvectorBasis j)) ψ)
   have hp_nn : 0 ≤ dotProduct u₀ (Polynomial.aeval (specMat G w₀ x) Q *ᵥ u₀) :=
     (Finset.sum_nonneg fun _ _ => sq_nonneg _).trans hzero_le_p
-  have hmul_le : 4 * W ≤ dotProduct u₀ (Polynomial.aeval (specMat G w₀ x) Q *ᵥ u₀) * (5 * W) := by
-    calc 4 * W = (dotProduct u₀ ψ) ^ 2 := hdot_sq.symm
-      _ ≤ (∑ j ∈ Z, (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2) *
-            (∑ j ∈ Z, (dotProduct (⇑(hM.eigenvectorBasis j)) ψ) ^ 2) := hcs
-      _ ≤ dotProduct u₀ (Polynomial.aeval (specMat G w₀ x) Q *ᵥ u₀) * dotProduct ψ ψ :=
-          mul_le_mul hzero_le_p hparseval_ψ (Finset.sum_nonneg fun _ _ => sq_nonneg _) hp_nn
-      _ ≤ dotProduct u₀ (Polynomial.aeval (specMat G w₀ x) Q *ᵥ u₀) * (5 * W) :=
-          mul_le_mul_of_nonneg_left hψ_norm hp_nn
-  nlinarith
+  refine le_of_mul_le_mul_right ?_ (show (0 : ℝ) < 5 * W by linarith)
+  exact (show (4 / 5 : ℝ) * (5 * W) = (dotProduct u₀ ψ) ^ 2 by linarith).trans_le
+    (hcs.trans ((mul_le_mul hzero_le_p hparseval_ψ (Finset.sum_nonneg fun _ _ => sq_nonneg _)
+      hp_nn).trans (mul_le_mul_of_nonneg_left hψ_norm hp_nn)))
 
 /-- Properties of the small-eigenvalue spectral projection `u` of `u₀` and `u' = kerProj B *ᵥ u`. -/
 private theorem smallEigVec_props {n : ℕ} (G : SPGraph n) (w₀ δ : ℝ) (x : BitString n) :
@@ -1431,47 +1008,31 @@ private theorem smallEigVec_props {n : ℕ} (G : SPGraph n) (w₀ δ : ℝ) (x :
     dotProduct (Pi.single (Fin.last G.numE) 1) u' = dotProduct u u ∧
     ∑ e, (closedInd G x e * u' e) ^ 2 ≤ δ * dotProduct u u := by
   intro u₀ hM Ssmall u u'
+  have hsum_sub (g : Fin (G.numE + 1) → ℝ) :
+      ∑ j, (if j ∈ Ssmall then g j else 0) = ∑ j ∈ Ssmall, g j := by simp
   have hcoeff_u (j : Fin (G.numE + 1)) :
       dotProduct (⇑(hM.eigenvectorBasis j)) u =
         if j ∈ Ssmall then dotProduct (⇑(hM.eigenvectorBasis j)) u₀ else 0 := by
-    have hrew : dotProduct (⇑(hM.eigenvectorBasis j)) u =
+    rw [show dotProduct (⇑(hM.eigenvectorBasis j)) u =
         ∑ k ∈ Ssmall, dotProduct (⇑(hM.eigenvectorBasis k)) u₀ *
-          dotProduct (⇑(hM.eigenvectorBasis j)) (⇑(hM.eigenvectorBasis k)) := by
-      sum_ring [dotProduct, u]
-    rw [hrew]
+          dotProduct (⇑(hM.eigenvectorBasis j)) (⇑(hM.eigenvectorBasis k)) by
+      sum_ring [dotProduct, u]]
     simp only [eigenvectorBasis_dotProduct_eq hM j, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq]
   have hu_norm : dotProduct u u = ∑ j ∈ Ssmall, (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2 := by
-    have h1 := real_isHermitian_aeval_quad hM 1 u
-    simp only [map_one, one_mulVec, eval_one, one_mul] at h1
-    rw [h1]
-    have hfilt : univ.filter (· ∈ Ssmall) = Ssmall := by
-      ext j
-      simp
-    simp_rw [hcoeff_u, ite_pow, zero_pow two_ne_zero, ← Finset.sum_filter]
-    rw [hfilt]
+    rw [← real_isHermitian_parseval_sq hM u]
+    simp_rw [hcoeff_u, ite_pow, zero_pow two_ne_zero, hsum_sub]
   refine ⟨hu_norm, ?_, ?_⟩
-  · have hu₀u : dotProduct u₀ u = dotProduct u u := by
-      rw [real_isHermitian_parseval_dotProduct hM u₀ u, hu_norm]
-      simp_rw [hcoeff_u, mul_ite, mul_zero, ← sq, ← Finset.sum_filter]
-      rw [show univ.filter (· ∈ Ssmall) = Ssmall from by
-        ext j
-        simp]
-    calc dotProduct (Pi.single (Fin.last G.numE) 1) (kerProj (incMat G w₀) *ᵥ u)
-        = dotProduct u₀ u := by
-          rw [dotProduct_mulVec, ← Matrix.mulVec_transpose, kerProj_symm (incMat G w₀)]
-      _ = dotProduct u u := hu₀u
+  · rw [dotProduct_mulVec, ← Matrix.mulVec_transpose, kerProj_symm,
+      real_isHermitian_parseval_dotProduct hM u₀ u, hu_norm]
+    simp_rw [hcoeff_u, mul_ite, mul_zero, ← sq, hsum_sub]
   · have h1 : ∑ e, (closedInd G x e * u' e) ^ 2 = dotProduct u (specMat G w₀ x *ᵥ u) := by
-      dsimp only [specMat]
-      rw [dotProduct_proj_diag_proj (kerProj_symm (incMat G w₀)) (closedInd G x) u]
+      rw [specMat, dotProduct_proj_diag_proj (kerProj_symm (incMat G w₀)) (closedInd G x) u]
       refine Finset.sum_congr rfl fun e _ => ?_
       rcases closedInd_zero_or_one G x e with h | h <;> simp [u', h]
-    have hq := real_isHermitian_aeval_quad hM X u
-    simp only [aeval_X, eval_X] at hq
-    rw [h1, hq, hu_norm, Finset.mul_sum]
-    simp_rw [hcoeff_u, ite_pow, zero_pow two_ne_zero, mul_ite, mul_zero, ← Finset.sum_filter]
-    rw [show univ.filter (· ∈ Ssmall) = Ssmall from by
-      ext j
-      simp]
+    rw [h1, show dotProduct u (specMat G w₀ x *ᵥ u) =
+        ∑ j, hM.eigenvalues j * (dotProduct (⇑(hM.eigenvectorBasis j)) u) ^ 2 by
+      simpa using real_isHermitian_aeval_quad hM X u, hu_norm, Finset.mul_sum]
+    simp_rw [hcoeff_u, ite_pow, zero_pow two_ne_zero, mul_ite, mul_zero, hsum_sub]
     exact Finset.sum_le_sum fun j hj =>
       mul_le_mul_of_nonneg_right (mem_filter.1 hj).2.le (sq_nonneg _)
 
@@ -1484,39 +1045,28 @@ private theorem eta_potential_props {n : ℕ} (G : SPGraph n) (w₀ : ℝ) {x : 
       ∑ e, (closedInd G x e * η e) * (closedInd G x e * u' e) ∧
     ∑ e, (closedInd G x e * η e) ^ 2 ≤ G.potEnergy φ := by
   intro η
+  have hη_eq (e' : Fin G.numE) :
+      closedInd G x e'.castSucc * η e'.castSucc = η e'.castSucc := by
+    simp only [closedInd, Fin.lastCases_castSucc]
+    cases hact : (x (G.var e') == G.pos e')
+    · simp
+    · simp [η, incMat_transpose_mulVec, extSrc, extDst, hφ.2.2 e' hact]
+  have hlast_η : η (Fin.last G.numE) = -Real.sqrt w₀ := by
+    simp [η, incMat_transpose_mulVec, extWeight, extSrc, extDst, hφ.1, hφ.2.1]
+  have hlast_c : closedInd G x (Fin.last G.numE) = 0 := by simp [closedInd]
   constructor
-  · rw [dotProduct, Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
-    have hlast_η : η (Fin.last G.numE) = -Real.sqrt w₀ := by
-      dsimp only [η]
-      rw [incMat_transpose_mulVec]
-      simp [extWeight, extSrc, extDst, hφ.1, hφ.2.1]
-    have hlast_c : closedInd G x (Fin.last G.numE) = 0 := by simp [closedInd]
-    have he₀ : dotProduct (Pi.single (Fin.last G.numE) (1 : ℝ)) u' = u' (Fin.last G.numE) := by
-      simp
-    have hrest : ∑ e' : Fin G.numE, η e'.castSucc * u' e'.castSucc =
-        ∑ e' : Fin G.numE, (closedInd G x e'.castSucc * η e'.castSucc) *
-          (closedInd G x e'.castSucc * u' e'.castSucc) := by
-      refine Finset.sum_congr rfl fun e' _ => ?_
-      simp only [closedInd, Fin.lastCases_castSucc]
-      cases hact : (x (G.var e') == G.pos e')
-      · simp
-      · have hη0 : η e'.castSucc = 0 := by
-          dsimp only [η]
-          rw [incMat_transpose_mulVec]
-          simp [extSrc, extDst, hφ.2.2 e' hact]
-        simp [hη0]
-    rw [hlast_c, zero_mul, zero_mul, add_zero, he₀, hlast_η, hrest]
+  · rw [dotProduct, Fin.sum_univ_castSucc, Fin.sum_univ_castSucc, hlast_c, zero_mul, zero_mul,
+      add_zero, single_dotProduct, one_mul, hlast_η,
+      ← Finset.sum_congr rfl fun e' _ =>
+        (by rw [hη_eq e', ← mul_assoc, mul_comm (η _), hη_eq e'] :
+          (closedInd G x e'.castSucc * η e'.castSucc) *
+            (closedInd G x e'.castSucc * u' e'.castSucc) = η e'.castSucc * u' e'.castSucc)]
     ring
-  · rw [Fin.sum_univ_castSucc]
-    simp only [closedInd, Fin.lastCases_last, zero_mul, zero_pow two_ne_zero, add_zero]
-    calc ∑ e' : Fin G.numE, (closedInd G x e'.castSucc * η e'.castSucc) ^ 2
-        ≤ ∑ e' : Fin G.numE, (η e'.castSucc) ^ 2 := Finset.sum_le_sum fun e' _ => by
-          rcases closedInd_zero_or_one G x e'.castSucc with h | h <;> simp [h, sq_nonneg]
-      _ = G.potEnergy φ := Finset.sum_congr rfl fun e' _ => by
-          dsimp only [η]
-          rw [incMat_transpose_mulVec]
-          simp only [extWeight, extSrc, extDst, Fin.snoc_castSucc, mul_pow,
-            Real.sq_sqrt (G.weight_pos e').le]
+  · rw [Fin.sum_univ_castSucc, hlast_c, zero_mul, zero_pow two_ne_zero, add_zero]
+    refine le_of_eq (Finset.sum_congr rfl fun e' _ => ?_)
+    rw [hη_eq e']
+    simp only [η, incMat_transpose_mulVec, extWeight, extSrc, extDst, Fin.snoc_castSucc, mul_pow,
+      Real.sq_sqrt (G.weight_pos e').le]
 
 /-- Small-eigenvalue projection of `u₀` has squared norm `≤ 4 * W ^ 2 * δ` when a unit potential of
 energy `≤ W` exists. -/
@@ -1529,7 +1079,7 @@ private theorem smallEig_norm_le {n : ℕ} (G : SPGraph n) {W δ : ℝ} (hW : 0 
     ∑ j ∈ univ.filter (fun j => hM.eigenvalues j < δ),
         (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2 ≤ 4 * W ^ 2 * δ := by
   intro w₀ u₀ hM
-  have hw₀ : 0 < w₀ := by positivity
+  have hw₀ : 0 < w₀ := one_div_pos.2 (by linarith)
   set Ssmall := univ.filter fun j : Fin (G.numE + 1) => hM.eigenvalues j < δ
   let u : Fin (G.numE + 1) → ℝ := fun a =>
     ∑ j ∈ Ssmall, dotProduct (⇑(hM.eigenvectorBasis j)) u₀ * ⇑(hM.eigenvectorBasis j) a
@@ -1539,7 +1089,6 @@ private theorem smallEig_norm_le {n : ℕ} (G : SPGraph n) {W δ : ℝ} (hW : 0 
   have hη_orth : dotProduct η u' = 0 := by
     rw [dotProduct_comm, dotProduct_mulVec, vecMul_transpose, mulVec_kerProj, zero_dotProduct]
   obtain ⟨hη_split, hη_en0⟩ := eta_potential_props G w₀ hφ u'
-  have hη_en : ∑ e, (closedInd G x e * η e) ^ 2 ≤ W := hη_en0.trans hφ_en
   have heq_dot : Real.sqrt w₀ * dotProduct u u =
       ∑ e, (closedInd G x e * η e) * (closedInd G x e * u' e) := by
     rw [← hu₀u']
@@ -1548,26 +1097,26 @@ private theorem smallEig_norm_le {n : ℕ} (G : SPGraph n) {W δ : ℝ} (hW : 0 
     (fun e => closedInd G x e * η e) (fun e => closedInd G x e * u' e)
   rw [← heq_dot, mul_pow, Real.sq_sqrt hw₀.le] at hcs
   have hbound : w₀ * (dotProduct u u) ^ 2 ≤ W * (δ * dotProduct u u) :=
-    hcs.trans (mul_le_mul hη_en hu'_en (Finset.sum_nonneg fun _ _ => sq_nonneg _) hW.le)
+    hcs.trans (mul_le_mul (hη_en0.trans hφ_en) hu'_en
+      (Finset.sum_nonneg fun _ _ => sq_nonneg _) hW.le)
   have hu_nn : 0 ≤ dotProduct u u := Finset.sum_nonneg fun _ _ => mul_self_nonneg _
   have hkey : w₀ * dotProduct u u ≤ W * δ := by
     rcases eq_or_lt_of_le hu_nn with h0 | hpos
     · rw [← h0, mul_zero]
-      positivity
-    · nlinarith
-  have hratio : W * δ / w₀ = 4 * W ^ 2 * δ := by
-    dsimp only [w₀]
-    field_simp
+      exact mul_nonneg hW.le hδ
+    · rw [sq, ← mul_assoc, ← mul_assoc] at hbound
+      exact le_of_mul_le_mul_right hbound hpos
+  have h4W_pos : 0 < 4 * W := by linarith
   rw [← hu_norm]
-  exact ((le_div_iff₀ hw₀).2 (by linarith)).trans_eq hratio
+  have hmul := mul_le_mul_of_nonneg_left hkey h4W_pos.le
+  rw [← mul_assoc, mul_one_div_cancel h4W_pos.ne', one_mul] at hmul
+  linarith [show 4 * W * (W * δ) = 4 * W ^ 2 * δ by ring]
 
 private theorem kerProj_e0_norm_le {n : ℕ} (G : SPGraph n) (w₀ : ℝ) :
     let u₀ := kerProj (incMat G w₀) *ᵥ Pi.single (Fin.last G.numE) (1 : ℝ)
     dotProduct u₀ u₀ ≤ 1 := by
-  have he₀ : dotProduct (Pi.single (Fin.last G.numE) (1 : ℝ))
-      (Pi.single (Fin.last G.numE) (1 : ℝ)) = 1 := by simp
   exact (dotProduct_proj_le (kerProj_symm (incMat G w₀))
-    (kerProj_idem (incMat G w₀)) _).trans_eq he₀
+    (kerProj_idem (incMat G w₀)) _).trans_eq (by simp)
 
 /-- False-input upper bound: a unit potential of energy `≤ √L` implies `⟨u₀, Q(M x) u₀⟩ ≤ 1 / 5`. -/
 private theorem specQuad_false_le {n L : ℕ} (hL : 1 ≤ L) (G : SPGraph n)
@@ -1583,44 +1132,27 @@ private theorem specQuad_false_le {n L : ℕ} (hL : 1 ≤ L) (G : SPGraph n)
   have hW : 0 < Real.sqrt (L : ℝ) := Real.sqrt_pos.2 hL_pos
   set δ : ℝ := 1 / (40 * (L : ℝ))
   set hM := specMat_isHermitian G w₀ x
-  have hu₀_norm : dotProduct u₀ u₀ ≤ 1 := kerProj_e0_norm_le G w₀
-  have hsmall := smallEig_norm_le G hW (by positivity : 0 ≤ δ) hφ hφ_en
+  have hsmall := smallEig_norm_le G hW (show 0 ≤ δ from one_div_nonneg.2 (by linarith)) hφ hφ_en
   have h4W : 4 * Real.sqrt (L : ℝ) ^ 2 * δ = 1 / 10 := by
-    rw [Real.sq_sqrt hL_pos.le]
-    dsimp only [δ]
-    field_simp
-    norm_num
+    rw [Real.sq_sqrt hL_pos.le,
+      show 4 * (L : ℝ) * δ = (1 / 10 : ℝ) * ((L : ℝ) / L) by dsimp only [δ]; ring,
+      div_self hL_pos.ne', mul_one]
   rw [real_isHermitian_aeval_quad hM Q u₀,
     ← Finset.sum_filter_add_sum_filter_not univ (fun j => hM.eigenvalues j < δ)]
-  have hpart1 :
-      ∑ j ∈ univ.filter (fun j => hM.eigenvalues j < δ),
-          Q.eval (hM.eigenvalues j) * (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2 ≤ 1 / 10 := by
-    calc ∑ j ∈ univ.filter (fun j => hM.eigenvalues j < δ),
-            Q.eval (hM.eigenvalues j) * (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2
-        ≤ ∑ j ∈ univ.filter (fun j => hM.eigenvalues j < δ),
-            1 * (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2 :=
-          Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_right
-            (hQ_le1 _ (specMat_eig_bounds G w₀ x j).1 (specMat_eig_bounds G w₀ x j).2) (sq_nonneg _)
-      _ ≤ 4 * Real.sqrt (L : ℝ) ^ 2 * δ := by
-          simp only [one_mul]
-          exact hsmall
-      _ = 1 / 10 := h4W
-  have hpart2 :
-      ∑ j ∈ univ.filter (fun j => ¬ hM.eigenvalues j < δ),
-          Q.eval (hM.eigenvalues j) * (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2 ≤ 1 / 36 := by
-    have hparseval : ∑ j, (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2 = dotProduct u₀ u₀ := by
-      simpa using (real_isHermitian_aeval_quad hM 1 u₀).symm
-    calc ∑ j ∈ univ.filter (fun j => ¬ hM.eigenvalues j < δ),
-            Q.eval (hM.eigenvalues j) * (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2
-        ≤ ∑ j ∈ univ.filter (fun j => ¬ hM.eigenvalues j < δ),
-            (1 / 36 : ℝ) * (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2 :=
-          Finset.sum_le_sum fun j hj => mul_le_mul_of_nonneg_right
-            (hQ_small _ (not_lt.1 (mem_filter.1 hj).2) (specMat_eig_bounds G w₀ x j).2)
-            (sq_nonneg _)
-      _ ≤ ∑ j, (1 / 36 : ℝ) * (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2 :=
-          Finset.sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity
-      _ = (1 / 36 : ℝ) * dotProduct u₀ u₀ := by rw [← Finset.mul_sum, hparseval]
-      _ ≤ 1 / 36 := by linarith
+  have hpart1 : ∑ j ∈ univ.filter (fun j => hM.eigenvalues j < δ),
+      Q.eval (hM.eigenvalues j) * (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2 ≤ 1 / 10 := by
+    refine (Finset.sum_le_sum fun j _ => ?_).trans (hsmall.trans_eq h4W)
+    simpa only [one_mul] using mul_le_mul_of_nonneg_right
+      (hQ_le1 _ (specMat_eig_bounds G w₀ x j).1 (specMat_eig_bounds G w₀ x j).2) (sq_nonneg _)
+  have hpart2 : ∑ j ∈ univ.filter (fun j => ¬ hM.eigenvalues j < δ),
+      Q.eval (hM.eigenvalues j) * (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2 ≤ 1 / 36 := by
+    have hc : (0 : ℝ) ≤ 1 / 36 := by norm_num
+    refine ((Finset.sum_le_sum fun j hj => mul_le_mul_of_nonneg_right
+      (hQ_small _ (not_lt.1 (mem_filter.1 hj).2) (specMat_eig_bounds G w₀ x j).2)
+      (sq_nonneg _)).trans (Finset.sum_le_sum_of_subset_of_nonneg
+        (filter_subset _ univ) fun _ _ _ => mul_nonneg hc (sq_nonneg _))).trans ?_
+    rw [← Finset.mul_sum, real_isHermitian_parseval_sq hM u₀]
+    linarith [kerProj_e0_norm_le G w₀]
   linarith
 
 /-- Core spectral separation lemma: every constant-free NNF De Morgan formula `F` admits a real
@@ -1641,32 +1173,22 @@ private theorem exists_lowDegree_sep_of_isNNF_isConstFree {n : ℕ}
   let u₀ : Fin (G.numE + 1) → ℝ := kerProj (incMat G w₀) *ᵥ Pi.single (Fin.last G.numE) 1
   let p : BitString n → ℝ := fun x => dotProduct u₀ (Polynomial.aeval (specMat G w₀ x) Q *ᵥ u₀)
   refine ⟨p, ?_, ?_, ?_, ?_⟩
-  · have hp_eq : p = fun x =>
-        ∑ a, ∑ b, (u₀ a * u₀ b) * (Polynomial.aeval (specMat G w₀ x) Q) a b := by
-      funext x
-      sum_ring [p, dotProduct, mulVec]
-    rw [hp_eq]
-    exact lowDegree_mono hQ_deg (sum_apply_mem_lowDegree univ _ fun a _ =>
-      sum_apply_mem_lowDegree univ _ fun b _ =>
-        Submodule.smul_mem _ (u₀ a * u₀ b)
-          (matrix_aeval_mem_lowDegree (specMat G w₀) (specMat_mem_lowDegree G w₀) Q a b))
+  · convert lowDegree_mono hQ_deg (sum_apply_mem_lowDegree univ
+      (fun a x => ∑ b, (u₀ a * u₀ b) * (Polynomial.aeval (specMat G w₀ x) Q) a b)
+      fun a _ => sum_apply_mem_lowDegree univ _ fun b _ =>
+        Submodule.smul_mem _ _
+          (matrix_aeval_mem_lowDegree (specMat G w₀) (specMat_mem_lowDegree G w₀) Q a b)) using 1
+    funext x
+    sum_ring [p, dotProduct, mulVec]
   · intro x
     set hM := specMat_isHermitian G w₀ x
-    have hu₀_norm : dotProduct u₀ u₀ ≤ 1 := kerProj_e0_norm_le G w₀
-    have hparseval : ∑ j, (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2 = dotProduct u₀ u₀ := by
-      simpa using (real_isHermitian_aeval_quad hM 1 u₀).symm
+    have hbounds (j) := hQ_01 _ (specMat_eig_bounds G w₀ x j).1 (specMat_eig_bounds G w₀ x j).2
     dsimp only [p]
     rw [real_isHermitian_aeval_quad hM Q u₀]
-    refine ⟨Finset.sum_nonneg fun j _ =>
-      mul_nonneg (hQ_01 _ (specMat_eig_bounds G w₀ x j).1 (specMat_eig_bounds G w₀ x j).2).1
-        (sq_nonneg _), ?_⟩
-    calc ∑ j, Q.eval (hM.eigenvalues j) * (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2
-        ≤ ∑ j, 1 * (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2 :=
-          Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_right
-            (hQ_01 _ (specMat_eig_bounds G w₀ x j).1 (specMat_eig_bounds G w₀ x j).2).2
-            (sq_nonneg _)
-      _ = dotProduct u₀ u₀ := by simp [hparseval]
-      _ ≤ 1 := hu₀_norm
+    refine ⟨Finset.sum_nonneg fun j _ => mul_nonneg (hbounds j).1 (sq_nonneg _),
+      (Finset.sum_le_sum fun j _ => by
+        simpa only [one_mul] using mul_le_mul_of_nonneg_right (hbounds j).2 (sq_nonneg _)).trans
+        ((real_isHermitian_parseval_sq hM u₀).trans_le (kerProj_e0_norm_le G w₀))⟩
   · intro x hx
     obtain ⟨f, hf, hen⟩ := hG_flow x hx
     exact specQuad_true_ge G hW hQ_zero (fun t ht0 ht1 => (hQ_01 t ht0 ht1).1) hf hen
@@ -1684,58 +1206,47 @@ private theorem exists_mem_lowDegree_approx_formula {n : ℕ} (F : Formula Boole
   rcases Formula.restrict_eq_const_or_isSimplified PartialAssignment.empty F with ⟨b, hb⟩ | hH
   · refine ⟨fun _ => bitVal ℝ b, const_mem_lowDegree _ _, fun x => ?_⟩
     have hFx : F.eval interpretation x = b := by
-      have h : (F.restrict PartialAssignment.empty).eval interpretation x =
-          F.eval interpretation x := by simp
-      rw [hb] at h
-      simpa using h.symm
+      simpa using congrArg (·.eval interpretation x) hb
     rw [hFx, sub_self, abs_zero]
-    positivity
+    exact mul_nonneg (by norm_num) (pow_nonneg (by norm_num) _)
   · set G : Formula Boolean.signature n := (F.restrict PartialAssignment.empty).nnf false
     have hG_eval (x : BitString n) : G.eval interpretation x = F.eval interpretation x := by
       simp [G]
     have hG_size : G.leafSize ≤ F.leafSize := by
-      have hnnf : G.leafSize = (F.restrict PartialAssignment.empty).leafSize :=
-        Formula.leafSize_nnf ..
-      rw [hnnf]
-      simpa only [PartialAssignment.free_empty, Formula.leafSizeIn_univ] using
-        Formula.leafSize_restrict_le PartialAssignment.empty F
+      simpa only [G, Formula.leafSize_nnf, PartialAssignment.free_empty, Formula.leafSizeIn_univ]
+        using Formula.leafSize_restrict_le PartialAssignment.empty F
     obtain ⟨p, hp_deg, hp_01, hp_true, hp_false⟩ :=
       exists_lowDegree_sep_of_isNNF_isConstFree
         (Formula.isNNF_nnf (F.restrict PartialAssignment.empty) false)
         (hH.isConstantFree.nnf false)
     let q : BitString n → ℝ := fun x => (majPoly r).eval (p x)
     have hq_deg : q ∈ lowDegree ℝ (Fin n) (20 * (2 * r + 1) * (Nat.sqrt F.leafSize + 1)) := by
-      have hle : (majPoly r).natDegree * (20 * (Nat.sqrt G.leafSize + 1)) ≤
-          20 * (2 * r + 1) * (Nat.sqrt F.leafSize + 1) := by
-        calc (majPoly r).natDegree * (20 * (Nat.sqrt G.leafSize + 1))
-            ≤ (2 * r + 1) * (20 * (Nat.sqrt F.leafSize + 1)) :=
-              Nat.mul_le_mul (natDegree_majPoly_le r)
-                (Nat.mul_le_mul_left 20 (Nat.add_le_add_right (Nat.sqrt_le_sqrt hG_size) 1))
-          _ = 20 * (2 * r + 1) * (Nat.sqrt F.leafSize + 1) := by ring
-      exact lowDegree_mono hle (polynomial_eval_mem_lowDegree hp_deg le_rfl)
-    have htail (t : ℝ) (ht0 : 0 ≤ t) (ht5 : t ≤ 1 / 5) :
+      refine lowDegree_mono ?_ (polynomial_eval_mem_lowDegree hp_deg le_rfl)
+      calc (majPoly r).natDegree * (20 * (Nat.sqrt G.leafSize + 1))
+          ≤ (2 * r + 1) * (20 * (Nat.sqrt F.leafSize + 1)) :=
+            Nat.mul_le_mul (natDegree_majPoly_le r)
+              (Nat.mul_le_mul_left 20 (Nat.add_le_add_right (Nat.sqrt_le_sqrt hG_size) 1))
+        _ = 20 * (2 * r + 1) * (Nat.sqrt F.leafSize + 1) := by ring
+    have htail {t : ℝ} (ht0 : 0 ≤ t) (ht5 : t ≤ 1 / 5) :
         (majPoly r).eval t ≤ (1 / 5 : ℝ) * (16 / 25 : ℝ) ^ r := by
-      have h1 := eval_majPoly_le_of_le_half r ht0 (by linarith)
-      have h4t : 4 * t * (1 - t) ≤ 16 / 25 := by nlinarith
-      have hpow : (4 * t * (1 - t)) ^ r ≤ (16 / 25 : ℝ) ^ r :=
-        pow_le_pow_left₀ (by nlinarith) h4t r
-      exact h1.trans (mul_le_mul ht5 hpow (pow_nonneg (by nlinarith) _) (by norm_num))
+      have h4nn : 0 ≤ 4 * t * (1 - t) := mul_nonneg (by linarith) (by linarith)
+      have h4t : 4 * t * (1 - t) ≤ 16 / 25 := by nlinarith only [ht5]
+      exact (eval_majPoly_le_of_le_half r ht0 (by linarith)).trans
+        (mul_le_mul ht5 (pow_le_pow_left₀ h4nn h4t r) (pow_nonneg h4nn _) (by norm_num))
     refine ⟨q, hq_deg, fun x => ?_⟩
     rw [← hG_eval x]
     cases hGx : G.eval interpretation x with
     | false =>
       rw [bitVal_false, sub_zero,
         abs_of_nonneg (eval_majPoly_nonneg r (hp_01 x).1 (hp_01 x).2)]
-      exact htail (p x) (hp_01 x).1 (hp_false x hGx)
+      exact htail (hp_01 x).1 (hp_false x hGx)
     | true =>
-      rw [bitVal_true, abs_sub_comm]
-      have hsym := eval_majPoly_add_one_sub r (p x)
-      have hsub : 1 - q x = (majPoly r).eval (1 - p x) := by
-        dsimp only [q]
-        linarith
-      rw [hsub, abs_of_nonneg (eval_majPoly_nonneg r (by linarith [(hp_01 x).2])
-        (by linarith [(hp_01 x).1]))]
-      exact htail (1 - p x) (by linarith [(hp_01 x).2]) (by linarith [hp_true x hGx])
+      have hsub : 1 - q x = (majPoly r).eval (1 - p x) :=
+        (eq_sub_of_add_eq' (eval_majPoly_add_one_sub r (p x))).symm
+      rw [bitVal_true, abs_sub_comm, hsub,
+        abs_of_nonneg (eval_majPoly_nonneg r (by linarith [(hp_01 x).2])
+          (by linarith [(hp_01 x).1]))]
+      exact htail (by linarith [(hp_01 x).2]) (by linarith [hp_true x hGx])
 
 /-- **Reichardt's amplified approximate-degree bound for De Morgan formulas**:
 for every Boolean function `f` and every amplification parameter `r : ℕ`,
@@ -1747,22 +1258,18 @@ theorem approxDegree_le_formulaSize {n : ℕ} (f : BooleanFunction n) (r : ℕ) 
   obtain ⟨p, hp_deg, hp_approx⟩ := exists_mem_lowDegree_approx_formula F r
   rw [← hL]
   refine QueryComplexity.approxDegree_le_of_mem_lowDegree hp_deg fun x => ?_
-  have hcoe : (((1 / 5 : ℝ≥0) * (16 / 25 : ℝ≥0) ^ r : ℝ≥0) : ℝ) =
-      (1 / 5 : ℝ) * (16 / 25 : ℝ) ^ r := by
-    push_cast
-    rfl
-  rw [hcoe, ← hF x]
-  exact hp_approx x
+  simpa only [NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat,
+    ← hF x] using hp_approx x
 
 /-- **Reichardt's `O(√L)` approximate-degree bound for De Morgan formulas**:
 every Boolean function `f` satisfies `adeg_{1/3}(f) ≤ 20 * (⌊√(L(f))⌋ + 1)` [Reichardt2011]. -/
 theorem approxDegree_one_third_le_formulaSize {n : ℕ} (f : BooleanFunction n) :
     QueryComplexity.approxDegree (1 / 3) f ≤ 20 * (Nat.sqrt (formulaSize f) + 1) := by
-  have h0 := approxDegree_le_formulaSize f 0
   have hε : (1 / 5 : ℝ≥0) * (16 / 25 : ℝ≥0) ^ 0 ≤ (1 / 3 : ℝ≥0) := by
     rw [pow_zero, mul_one]
     exact_mod_cast (show (1 / 5 : ℝ) ≤ 1 / 3 by norm_num)
-  exact (QueryComplexity.approxDegree_antitone hε).trans (by simpa using h0)
+  exact (QueryComplexity.approxDegree_antitone hε).trans
+    (by simpa using approxDegree_le_formulaSize f 0)
 
 end SpectralSeparation
 

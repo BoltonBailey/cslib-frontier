@@ -12,9 +12,6 @@ public import CslibFrontier.Probability.KWiseIndependent
 public import Mathlib.Algebra.BigOperators.Expect
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Block decomposition for limited-independence formula shrinkage
@@ -53,88 +50,60 @@ namespace Formula
 
 variable {n : ℕ}
 
-@[simp] private theorem leafSizeIn_last_lift (G : Formula signature n) :
+private theorem leafSizeIn_last_lift (G : Formula signature n) :
     G.lift.leafSizeIn {Fin.last n} = 0 := by
   induction G with
   | input i => simp [lift, rename, Fin.castSucc_ne_last]
-  | gate op args ih =>
-    simp only [lift, rename, gate_bind, leafSizeIn_gate] at ih ⊢
-    exact Finset.sum_eq_zero fun j _ => ih j
+  | gate _ _ ih => exact Finset.sum_eq_zero fun j _ => ih j
 
-@[simp] private theorem leafSizeIn_compl_lift (G : Formula signature n) :
+private theorem leafSizeIn_compl_lift (G : Formula signature n) :
     G.lift.leafSizeIn ({Fin.last n}ᶜ) = G.leafSize := by
-  have h := G.lift.leafSizeIn_add_leafSizeIn_compl {Fin.last n}
-  rw [leafSizeIn_last_lift, leafSize_lift, zero_add] at h
-  exact h
+  simpa only [leafSizeIn_last_lift, leafSize_lift, zero_add] using
+    G.lift.leafSizeIn_add_leafSizeIn_compl {Fin.last n}
+
+private theorem leafSizeIn_compl_last_input :
+    (input (Fin.last n) : Formula signature (n + 1)).leafSizeIn ({Fin.last n}ᶜ) = 0 :=
+  ite_eq_right_iff.2 fun h => absurd (Finset.mem_singleton_self _) (Finset.mem_compl.1 h)
 
 /-- Substituting a constant for the last input leaves only the remaining input leaves. -/
 @[simp] theorem leafSize_substLast_const (F : Formula signature (n + 1)) (b : Bool) :
     (F.substLast (const b)).leafSize = F.leafSizeIn ({Fin.last n}ᶜ) := by
   induction F with
-  | input i =>
-    refine Fin.lastCases ?_ ?_ i <;> simp [Fin.castSucc_ne_last]
-  | gate op args ih =>
-    simp only [gate_substLast, leafSize_gate, leafSizeIn_gate, ih]
+  | input i => cases i using Fin.lastCases <;> simp [Fin.castSucc_ne_last]
+  | gate _ _ ih => simp only [gate_substLast, leafSize_gate, leafSizeIn_gate, ih]
 
-private def LastUnate (f : BooleanFunction (n + 1)) : Prop :=
-  (∀ x, f (Fin.snoc x false) ≤ f (Fin.snoc x true)) ∨
-    (∀ x, f (Fin.snoc x true) ≤ f (Fin.snoc x false))
-
-private theorem eval_last_eq_of_leafSizeIn_eq_zero (F : Formula signature (n + 1))
-    (hF : F.leafSizeIn {Fin.last n} = 0) (x : BitString n) :
-    F.eval interpretation (Fin.snoc x false) = F.eval interpretation (Fin.snoc x true) := by
-  refine dependsOn_eval_of_leafSizeIn_eq_zero hF interpretation fun j hj => ?_
-  refine Fin.lastCases ?_ ?_ j hj
-  · simp
-  · intro i _
-    simp
-
-private theorem lastUnate_bin (op : Bool → Bool → Bool)
-    (hop : ∀ a b c d, a ≤ b → c ≤ d → op a c ≤ op b d)
-    (F G : Formula signature (n + 1))
-    (hF : LastUnate (F.eval interpretation)) (hG : LastUnate (G.eval interpretation))
-    (h : F.leafSizeIn {Fin.last n} = 0 ∨ G.leafSizeIn {Fin.last n} = 0) :
-    LastUnate (fun x => op (F.eval interpretation x) (G.eval interpretation x)) := by
-  rcases h with h | h
-  · have he := eval_last_eq_of_leafSizeIn_eq_zero F h
-    rcases hG with hG | hG
-    · exact Or.inl fun x => hop _ _ _ _ (he x).le (hG x)
-    · exact Or.inr fun x => hop _ _ _ _ (he x).symm.le (hG x)
-  · have he := eval_last_eq_of_leafSizeIn_eq_zero G h
-    rcases hF with hF | hF
-    · exact Or.inl fun x => hop _ _ _ _ (hF x) (he x).le
-    · exact Or.inr fun x => hop _ _ _ _ (hF x) (he x).symm.le
+private theorem eval_snoc_eq_of_leafSizeIn_eq_zero {F : Formula signature (n + 1)}
+    (hF : F.leafSizeIn {Fin.last n} = 0) (x : BitString n) (a b : Bool) :
+    F.eval interpretation (Fin.snoc x a) = F.eval interpretation (Fin.snoc x b) :=
+  dependsOn_eval_of_leafSizeIn_eq_zero hF interpretation fun j hj => by
+    cases j using Fin.lastCases <;>
+      [exact absurd (Finset.mem_singleton_self _) hj; simp only [Fin.snoc_castSucc]]
 
 private theorem lastUnate_eval (F : Formula signature (n + 1))
-    (hF : F.leafSizeIn {Fin.last n} ≤ 1) : LastUnate (F.eval interpretation) := by
+    (hF : F.leafSizeIn {Fin.last n} ≤ 1) :
+    ∃ p : Bool, ∀ x,
+      F.eval interpretation (Fin.snoc x p) ≤ F.eval interpretation (Fin.snoc x (!p)) := by
   induction F with
-  | input i =>
-    refine Fin.lastCases ?_ ?_ i
-    · exact Or.inl fun x => by simp
-    · intro j
-      exact Or.inl fun x => by simp
+  | input i => exact ⟨false, fun x => by cases i using Fin.lastCases <;> simp⟩
   | gate op args ih =>
-    cases op with
-    | const b => exact Or.inl fun _ => le_rfl
-    | not =>
-      rw [gate_not_eq] at hF ⊢
-      have h := ih 0 (by simpa using hF)
-      have hn : ∀ a b : Bool, a ≤ b → (!b) ≤ (!a) := by decide
-      rcases h with h | h
-      · exact Or.inr fun x => hn _ _ (h x)
-      · exact Or.inl fun x => hn _ _ (h x)
-    | and =>
-      rw [gate_and_eq] at hF ⊢
-      simp only [leafSizeIn_and] at hF
-      simpa only [LastUnate, eval_and] using
-        lastUnate_bin (· && ·) (by decide) (args 0) (args 1)
-          (ih 0 (by omega)) (ih 1 (by omega)) (by omega)
-    | or =>
-      rw [gate_or_eq] at hF ⊢
-      simp only [leafSizeIn_or] at hF
-      simpa only [LastUnate, eval_or] using
-        lastUnate_bin (· || ·) (by decide) (args 0) (args 1)
-          (ih 0 (by omega)) (ih 1 (by omega)) (by omega)
+    rcases Nat.eq_zero_or_pos ((gate op args).leafSizeIn {Fin.last n}) with hz | hpos
+    · exact ⟨false, fun x => (eval_snoc_eq_of_leafSizeIn_eq_zero hz x false true).le⟩
+    · rw [leafSizeIn_gate] at hF hpos
+      obtain ⟨j₀, -, hj₀⟩ := Finset.exists_ne_zero_of_sum_ne_zero hpos.ne'
+      have hsplit := Finset.add_sum_erase Finset.univ
+        (fun k => (args k).leafSizeIn {Fin.last n}) (Finset.mem_univ j₀)
+      obtain ⟨p, hp⟩ := ih j₀ (by omega)
+      have hrest : ∑ k ∈ Finset.univ.erase j₀, (args k).leafSizeIn {Fin.last n} = 0 := by omega
+      have harg (j) (x) : (args j).eval interpretation (Fin.snoc x p) ≤
+          (args j).eval interpretation (Fin.snoc x (!p)) :=
+        (eq_or_ne j j₀).elim (· ▸ hp x) fun hne => (eval_snoc_eq_of_leafSizeIn_eq_zero
+          (Finset.sum_eq_zero_iff.1 hrest j (Finset.mem_erase.2 ⟨hne, Finset.mem_univ _⟩))
+          x p (!p)).le
+      cases op with
+      | const _ => exact j₀.elim0
+      | not => exact ⟨!p, fun x => compl_le_compl (by simpa only [Bool.not_not] using harg 0 x)⟩
+      | and => exact ⟨p, fun x => inf_le_inf (harg 0 x) (harg 1 x)⟩
+      | or => exact ⟨p, fun x => sup_le_sup (harg 0 x) (harg 1 x)⟩
 
 end Formula
 
@@ -179,158 +148,124 @@ variable {N : ℕ}
   | unary C t => C.leafSizeIn {Fin.last N} ≤ 1 ∧ C.leafSizeIn ({Fin.last N}ᶜ) ≤ B ∧ t.IsValid B
   | binary _ t₁ t₂ => t₁.IsValid B ∧ t₂.IsValid B
 
-private def uHead : BlockTree N → ℕ
-  | unary _ _ => 1
-  | _ => 0
+private def potential (B : ℕ) : BlockTree N → ℕ
+  | unary C t => B * t.numBlocks + 2 * C.leafSizeIn ({Fin.last N}ᶜ) + 2 * B
+  | T => B * T.numBlocks + 2 * B
 
-private theorem mul_numBlocks_le (T : BlockTree N) (B : ℕ) :
-    B * T.numBlocks ≤ B * (T.numBlocks - T.uHead) + B := by
-  cases T <;> simp [uHead, numBlocks, mul_add, add_comm]
+private def IsDecomp (B : ℕ) (F : Formula signature N) (T : BlockTree N) : Prop :=
+  T.IsValid B ∧ (∀ x, T.eval x = F.eval interpretation x) ∧
+    T.origLeaves = F.leafSize ∧ potential B T ≤ 4 * F.leafSize
 
-private def hSize : BlockTree N → ℕ
-  | unary C _ => C.leafSizeIn ({Fin.last N}ᶜ)
-  | _ => 0
+private theorem mul_numBlocks_add_le_potential (B : ℕ) (T : BlockTree N) :
+    B * T.numBlocks + B ≤ potential B T := by
+  cases T with
+  | unary _ t => simp only [numBlocks, potential, Nat.mul_add, mul_one]; omega
+  | leaf _ | binary _ _ _ => simp only [potential]; omega
 
 private def mkOp {M : ℕ} (isOr : Bool) (A B : Formula signature M) : Formula signature M :=
   if isOr then A.or B else A.and B
 
-@[simp] private theorem eval_mkOp {M : ℕ} (isOr : Bool) (A B : Formula signature M)
+private theorem eval_mkOp {M : ℕ} (isOr : Bool) (A B : Formula signature M)
     (x : BitString M) :
     (mkOp isOr A B).eval interpretation x =
       (if isOr then A.eval interpretation x || B.eval interpretation x
        else A.eval interpretation x && B.eval interpretation x) := by
-  cases isOr <;> simp [mkOp]
+  cases isOr <;> rfl
 
-@[simp] private theorem leafSize_mkOp {M : ℕ} (isOr : Bool) (A B : Formula signature M) :
+private theorem leafSize_mkOp {M : ℕ} (isOr : Bool) (A B : Formula signature M) :
     (mkOp isOr A B).leafSize = A.leafSize + B.leafSize := by
-  cases isOr <;> simp [mkOp]
+  cases isOr <;> simp only [mkOp, ↓reduceIte, Bool.false_eq_true, leafSize_or, leafSize_and]
 
-@[simp] private theorem leafSizeIn_mkOp {M : ℕ} (isOr : Bool) (A B : Formula signature M)
+private theorem leafSizeIn_mkOp {M : ℕ} (isOr : Bool) (A B : Formula signature M)
     (Y : Finset (Fin M)) :
     (mkOp isOr A B).leafSizeIn Y = A.leafSizeIn Y + B.leafSizeIn Y := by
-  cases isOr <;> simp [mkOp]
+  cases isOr <;> simp only [mkOp, ↓reduceIte, Bool.false_eq_true, leafSizeIn_or, leafSizeIn_and]
 
-private theorem decomp_small_big {B : ℕ} (isOr : Bool) (G : Formula signature N)
-    (hGLe : G.leafSize ≤ B) (TH : BlockTree N) (LH : ℕ)
-    (hTHv : TH.IsValid B) (hTHo : TH.origLeaves = LH)
-    (hTHb : B * (TH.numBlocks - TH.uHead) + 2 * TH.hSize + 2 * B ≤ 4 * LH) :
-    ∃ T : BlockTree N, T.IsValid B ∧
-      (∀ x, T.eval x =
-        (if isOr then G.eval interpretation x || TH.eval x
-         else G.eval interpretation x && TH.eval x)) ∧
-      T.origLeaves = G.leafSize + LH ∧
-      B * (T.numBlocks - T.uHead) + 2 * T.hSize + 2 * B ≤ 4 * (G.leafSize + LH) := by
-  by_cases hu : TH.uHead = 0
-  · have hs : TH.hSize = 0 := by cases TH <;> simp_all [uHead, hSize]
-    refine ⟨unary (mkOp isOr G.lift (input (Fin.last N))) TH,
-      ⟨by simp, by simpa using hGLe, hTHv⟩, fun x => ?_, ?_, ?_⟩
-    · cases isOr <;> simp [mkOp, eval]
-    · simp [origLeaves, hTHo]
-    · simp only [numBlocks, uHead, hSize, leafSizeIn_mkOp, leafSizeIn_compl_lift,
-        leafSizeIn_input, Finset.mem_compl, Finset.mem_singleton, not_true_eq_false, ↓reduceIte,
-        Nat.add_zero, Nat.add_sub_cancel_left] at ⊢
-      simp only [hu, hs, Nat.sub_zero, Nat.mul_zero, Nat.add_zero] at hTHb
-      omega
-  · cases TH with
-    | unary C t =>
-      by_cases hMerge : G.leafSize + C.leafSizeIn ({Fin.last N}ᶜ) ≤ B
-      · refine ⟨unary (mkOp isOr G.lift C) t,
-          ⟨by simp [hTHv.1], by simpa using hMerge, hTHv.2.2⟩, fun x => ?_, ?_, ?_⟩
-        · cases isOr <;> simp [mkOp, eval]
-        · simp only [origLeaves, leafSizeIn_mkOp, leafSizeIn_compl_lift] at hTHo ⊢
-          omega
-        · simp only [numBlocks, uHead, hSize, leafSizeIn_mkOp, leafSizeIn_compl_lift] at hTHb ⊢
-          omega
-      · refine ⟨unary (mkOp isOr G.lift (input (Fin.last N))) (unary C t),
-          ⟨by simp, by simpa using hGLe, hTHv⟩, fun x => ?_, ?_, ?_⟩
-        · cases isOr <;> simp [mkOp, eval]
-        · simp only [origLeaves, leafSizeIn_mkOp, leafSizeIn_compl_lift,
-            leafSizeIn_input, Finset.mem_compl, Finset.mem_singleton, not_true_eq_false,
-            ↓reduceIte, Nat.add_zero] at hTHo ⊢
-          omega
-        · have hGt : B < G.leafSize + C.leafSizeIn ({Fin.last N}ᶜ) := Nat.lt_of_not_ge hMerge
-          simp only [numBlocks, uHead, hSize, leafSizeIn_mkOp, leafSizeIn_compl_lift,
-            leafSizeIn_input, Finset.mem_compl, Finset.mem_singleton, not_true_eq_false,
-            ↓reduceIte, Nat.add_zero, Nat.add_sub_cancel_left] at hTHb ⊢
-          have hMul : B * (1 + t.numBlocks) = B * t.numBlocks + B := by ring
-          omega
-    | leaf _ | binary _ _ _ => exact (hu rfl).elim
+private theorem wrap_props {B : ℕ} {F : Formula signature N} {T : BlockTree N}
+    (hV : T.IsValid B) (hE : ∀ x, T.eval x = F.eval interpretation x)
+    (hO : T.origLeaves = F.leafSize) :
+    (unary (input (Fin.last N)) T).IsValid B ∧
+      (∀ x, (unary (input (Fin.last N)) T).eval x = F.eval interpretation x) ∧
+      (unary (input (Fin.last N)) T).origLeaves = F.leafSize :=
+  ⟨⟨(ite_eq_left_iff.2 fun h => absurd (Finset.mem_singleton_self _) h).le,
+    leafSizeIn_compl_last_input ▸ Nat.zero_le B, hV⟩,
+   fun x => by rw [eval, eval_input, Fin.snoc_last, hE],
+   by simpa only [origLeaves, leafSizeIn_compl_last_input, zero_add] using hO⟩
+
+private theorem exists_unary_decomp {B : ℕ} {F : Formula signature N} {T : BlockTree N}
+    (hT : IsDecomp B F T) : ∃ C t, IsDecomp B F (unary C t) := by
+  cases T with
+  | unary C t => exact ⟨C, t, hT⟩
+  | leaf _ | binary _ _ _ =>
+    have ⟨hV, hE, hO⟩ := wrap_props hT.1 hT.2.1 hT.2.2.1
+    exact ⟨input (Fin.last N), _, hV, hE, hO,
+      by simpa only [potential, leafSizeIn_compl_last_input, mul_zero, add_zero] using hT.2.2.2⟩
+
+private theorem isDecomp_mkOp_lift {B : ℕ} (isOr : Bool) {G H : Formula signature N}
+    {C : Formula signature (N + 1)} {t : BlockTree N}
+    (hV : (unary C t).IsValid B) (hE : ∀ x, (unary C t).eval x = H.eval interpretation x)
+    (hO : C.leafSizeIn ({Fin.last N}ᶜ) + t.origLeaves = H.leafSize)
+    (hM : G.leafSize + C.leafSizeIn ({Fin.last N}ᶜ) ≤ B)
+    (hP : potential B (unary C t) + 2 * G.leafSize ≤ 4 * (G.leafSize + H.leafSize)) :
+    IsDecomp B (mkOp isOr G H) (unary (mkOp isOr G.lift C) t) :=
+  ⟨⟨by simp only [leafSizeIn_mkOp, leafSizeIn_last_lift, zero_add, hV.1],
+    by simpa only [leafSizeIn_mkOp, leafSizeIn_compl_lift] using hM, hV.2.2⟩,
+   fun x => by simp only [eval, eval_mkOp, eval_lift, Fin.snoc_castSucc, ← hE x],
+   by simp only [origLeaves, leafSizeIn_mkOp, leafSizeIn_compl_lift, leafSize_mkOp, add_assoc, hO],
+   by simp only [potential, leafSizeIn_mkOp, leafSizeIn_compl_lift, leafSize_mkOp] at hP ⊢; omega⟩
+
+private theorem decomp_small_big {B : ℕ} (isOr : Bool) {G H : Formula signature N}
+    (hG : G.leafSize ≤ B) {TH : BlockTree N} (hTH : IsDecomp B H TH) :
+    ∃ T, IsDecomp B (mkOp isOr G H) T := by
+  obtain ⟨C, t, hV, hE, hO, hP⟩ := exists_unary_decomp hTH
+  by_cases hM : G.leafSize + C.leafSizeIn ({Fin.last N}ᶜ) ≤ B
+  · exact ⟨_, isDecomp_mkOp_lift isOr hV hE hO hM (by omega)⟩
+  · have ⟨hV', hE', hO'⟩ := wrap_props hV hE hO
+    exact ⟨_, isDecomp_mkOp_lift isOr hV' hE' hO'
+      (by simpa only [leafSizeIn_compl_last_input, add_zero] using hG)
+      (by simp only [potential, numBlocks, leafSizeIn_compl_last_input, Nat.mul_add,
+        mul_one] at hP ⊢; omega)⟩
 
 private theorem decomp_binary {B : ℕ} (isOr : Bool) {G H : Formula signature N}
-    (ihG : G.leafSize ≤ B ∨ ∃ TG : BlockTree N, TG.IsValid B ∧
-      (∀ x, TG.eval x = G.eval interpretation x) ∧ TG.origLeaves = G.leafSize ∧
-      B * (TG.numBlocks - TG.uHead) + 2 * TG.hSize + 2 * B ≤ 4 * G.leafSize)
-    (ihH : H.leafSize ≤ B ∨ ∃ TH : BlockTree N, TH.IsValid B ∧
-      (∀ x, TH.eval x = H.eval interpretation x) ∧ TH.origLeaves = H.leafSize ∧
-      B * (TH.numBlocks - TH.uHead) + 2 * TH.hSize + 2 * B ≤ 4 * H.leafSize) :
-    (mkOp isOr G H).leafSize ≤ B ∨
-      ∃ T : BlockTree N, T.IsValid B ∧
-        (∀ x, T.eval x = (mkOp isOr G H).eval interpretation x) ∧
-        T.origLeaves = (mkOp isOr G H).leafSize ∧
-        B * (T.numBlocks - T.uHead) + 2 * T.hSize + 2 * B ≤ 4 * (mkOp isOr G H).leafSize := by
-  by_cases hAll : G.leafSize + H.leafSize ≤ B
-  · exact Or.inl (by simpa using hAll)
-  · refine Or.inr ?_
-    have hGtB : B < G.leafSize + H.leafSize := Nat.lt_of_not_ge hAll
-    rcases ihG with hGLe | ⟨TG, hTGv, hTGe, hTGo, hTGb⟩ <;>
-      rcases ihH with hHLe | ⟨TH, hTHv, hTHe, hTHo, hTHb⟩
-    · exact ⟨binary isOr (leaf G) (leaf H), ⟨hGLe, hHLe⟩,
-        fun x => by cases isOr <;> simp [eval, mkOp],
-        by simp [origLeaves], by simp [numBlocks, uHead, hSize]; omega⟩
-    · obtain ⟨T, hV, hE, hO, hBound⟩ :=
-        decomp_small_big isOr G hGLe TH H.leafSize hTHv hTHo hTHb
-      refine ⟨T, hV, fun x => ?_, by simpa using hO, by simpa using hBound⟩
-      rw [hE x]
-      cases isOr <;> simp [mkOp, hTHe x]
-    · obtain ⟨T, hV, hE, hO, hBound⟩ :=
-        decomp_small_big isOr H hHLe TG G.leafSize hTGv hTGo hTGb
-      refine ⟨T, hV, fun x => ?_, by simpa [Nat.add_comm] using hO,
-        by simpa [Nat.add_comm] using hBound⟩
-      rw [hE x]
-      cases isOr <;> simp [mkOp, hTGe x, Bool.or_comm, Bool.and_comm]
-    · refine ⟨binary isOr TG TH, ⟨hTGv, hTHv⟩,
-        fun x => by cases isOr <;> simp [eval, mkOp, hTGe x, hTHe x],
-        by simp [origLeaves, hTGo, hTHo], ?_⟩
-      have hG' := TG.mul_numBlocks_le B
-      have hH' := TH.mul_numBlocks_le B
-      simp only [numBlocks, uHead, hSize, leafSize_mkOp, Nat.sub_zero, Nat.mul_zero, Nat.add_zero]
-      rw [Nat.mul_add]
-      omega
+    (ihG : G.leafSize ≤ B ∨ ∃ TG, IsDecomp B G TG)
+    (ihH : H.leafSize ≤ B ∨ ∃ TH, IsDecomp B H TH) :
+    (mkOp isOr G H).leafSize ≤ B ∨ ∃ T, IsDecomp B (mkOp isOr G H) T := by
+  refine if hAll : G.leafSize + H.leafSize ≤ B then Or.inl (by rwa [leafSize_mkOp]) else Or.inr ?_
+  rcases ihG with hG | ⟨TG, hTGv, hTGe, hTGo, hTGp⟩ <;>
+    rcases ihH with hH | ⟨TH, hTHv, hTHe, hTHo, hTHp⟩
+  · exact ⟨binary isOr (leaf G) (leaf H), ⟨hG, hH⟩,
+      fun x => (eval_mkOp isOr G H x).symm, (leafSize_mkOp isOr G H).symm,
+      by simp only [potential, numBlocks, leafSize_mkOp]; omega⟩
+  · exact decomp_small_big isOr hG ⟨hTHv, hTHe, hTHo, hTHp⟩
+  · obtain ⟨T, hV, hE, hO, hP⟩ := decomp_small_big isOr hH ⟨hTGv, hTGe, hTGo, hTGp⟩
+    exact ⟨T, hV,
+      fun x => (hE x).trans (by rw [eval_mkOp, eval_mkOp, Bool.or_comm, Bool.and_comm]),
+      by simpa only [leafSize_mkOp, add_comm] using hO,
+      by simpa only [leafSize_mkOp, add_comm] using hP⟩
+  · refine ⟨binary isOr TG TH, ⟨hTGv, hTHv⟩,
+      fun x => by simp only [eval, eval_mkOp, hTGe x, hTHe x],
+      by simp only [origLeaves, hTGo, hTHo, leafSize_mkOp], ?_⟩
+    have := mul_numBlocks_add_le_potential B TG
+    have := mul_numBlocks_add_le_potential B TH
+    simp only [potential, numBlocks, leafSize_mkOp, Nat.mul_add]; omega
 
 private theorem decomp_aux (B : ℕ) (hB : 1 ≤ B) (F : Formula signature N) :
-    (F.leafSize ≤ B) ∨
-      ∃ T : BlockTree N, T.IsValid B ∧ (∀ x, T.eval x = F.eval interpretation x) ∧
-        T.origLeaves = F.leafSize ∧
-        B * (T.numBlocks - T.uHead) + 2 * T.hSize + 2 * B ≤ 4 * F.leafSize := by
+    F.leafSize ≤ B ∨ ∃ T, IsDecomp B F T := by
   induction F with
-  | input i => exact Or.inl (by simpa using hB)
+  | input _ => exact Or.inl hB
   | gate op args ih =>
     cases op with
-    | const c => exact Or.inl (by simp)
+    | const _ => exact Or.inl (Nat.zero_le B)
     | not =>
-      rw [gate_not_eq]
-      rcases ih 0 with hLe | ⟨TG, hTGv, hTGe, hTGo, hTGb⟩
-      · exact Or.inl (by simpa [leafSize_not] using hLe)
-      · refine Or.inr ?_
-        by_cases hu : TG.uHead = 0
-        · have hs : TG.hSize = 0 := by cases TG <;> simp_all [uHead, hSize]
-          simp only [hu, hs, Nat.sub_zero, Nat.mul_zero, Nat.add_zero] at hTGb
-          exact ⟨unary (input (Fin.last N)).not TG, ⟨by simp, by simp, hTGv⟩,
-            fun x => by simp [eval, ← hTGe x], by simpa [origLeaves] using hTGo,
-            by simpa [numBlocks, uHead, hSize, leafSize_not] using hTGb⟩
-        · cases TG with
-          | unary C t =>
-            exact ⟨unary C.not t, by simpa [IsValid] using hTGv,
-              fun x => by simpa [eval] using hTGe x,
-              by simpa [origLeaves] using hTGo,
-              by simpa [numBlocks, uHead, hSize, leafSize_not] using hTGb⟩
-          | leaf _ | binary _ _ _ => exact (hu rfl).elim
-    | and =>
-      rw [gate_and_eq]
-      simpa [mkOp] using decomp_binary false (ih 0) (ih 1)
-    | or =>
-      rw [gate_or_eq]
-      simpa [mkOp] using decomp_binary true (ih 0) (ih 1)
+      refine (gate_not_eq args).symm ▸ (ih 0).imp (leafSize_not _ ▸ ·) fun ⟨TG, hTG⟩ => ?_
+      obtain ⟨C, t, hV, hE, hO, hP⟩ := exists_unary_decomp hTG
+      exact ⟨unary C.not t,
+        ⟨(leafSizeIn_not _ _).trans_le hV.1, (leafSizeIn_not _ _).trans_le hV.2.1, hV.2.2⟩,
+        fun x => congrArg (!·) (hE x),
+        by simpa only [origLeaves, leafSizeIn_not, leafSize_not] using hO,
+        by simpa only [potential, leafSizeIn_not, leafSize_not] using hP⟩
+    | and => exact (gate_and_eq args).symm ▸ decomp_binary false (ih 0) (ih 1)
+    | or => exact (gate_or_eq args).symm ▸ decomp_binary true (ih 0) (ih 1)
 
 /-- **Block-tree decomposition**: for any `B ≥ 1`, every De Morgan formula `F` decomposes into
 a valid `BlockTree` `T` computing the same function with `T.origLeaves = F.leafSize` and
@@ -338,11 +273,10 @@ a valid `BlockTree` `T` computing the same function with `T.origLeaves = F.leafS
 theorem exists_blockTree_decomp {B : ℕ} (hB : 1 ≤ B) (F : Formula signature N) :
     ∃ T : BlockTree N, T.IsValid B ∧ (∀ x, T.eval x = F.eval interpretation x) ∧
       T.origLeaves = F.leafSize ∧ B * T.numBlocks ≤ 4 * F.leafSize + B := by
-  rcases decomp_aux B hB F with hLe | ⟨T, hV, hE, hO, hBound⟩
-  · exact ⟨leaf F, hLe, fun _ => rfl, rfl, by simp [numBlocks]⟩
-  · refine ⟨T, hV, hE, hO, ?_⟩
-    have hMul := T.mul_numBlocks_le B
-    omega
+  rcases decomp_aux B hB F with hLe | ⟨T, hV, hE, hO, hP⟩
+  · exact ⟨leaf F, hLe, fun _ => rfl, rfl, by simp only [numBlocks, mul_one]; omega⟩
+  · have := mul_numBlocks_add_le_potential B T
+    exact ⟨T, hV, hE, hO, by omega⟩
 
 /-- Sum of restricted formula sizes of ordinary blocks and of both cofactors of unary
 blocks. Each connected subtree is charged once. -/
@@ -360,48 +294,29 @@ theorem formulaSize_restrict_le_sum {B : ℕ} (T : BlockTree N) (hT : T.IsValid 
     (ρ : PartialAssignment (Fin N)) :
     formulaSize (T.eval ∘ ρ.fill) ≤ T.restrictedCost ρ := by
   induction T with
-  | leaf C => exact le_rfl
+  | leaf _ => exact le_rfl
   | unary C t ih =>
-    obtain ⟨hStar, _, htv⟩ := hT
     let g (b : Bool) := (C.substLast (const b)).eval interpretation ∘ ρ.fill
     choose F hF hL using fun b => exists_computes_leafSize_eq (g b)
     obtain ⟨H, hH, hHL⟩ := exists_computes_leafSize_eq (t.eval ∘ ρ.fill)
-    have htarget (x : BitString N) :
-        (unary C t).eval (ρ.fill x) = if t.eval (ρ.fill x) then g true x else g false x := by
-      cases hb : t.eval (ρ.fill x) <;> simp [eval, g, hb]
-    have hselect : ∀ a b c : Bool, a ≤ b → (a || (c && b)) = (if c then b else a) := by decide
-    have hresult : formulaSize ((unary C t).eval ∘ ρ.fill) ≤
-        formulaSize (g false) + formulaSize (g true) + H.leafSize := by
-      rcases lastUnate_eval C hStar with hu | hu
-      · have hc : ((F false).or (H.and (F true))).Computes interpretation
-            ((unary C t).eval ∘ ρ.fill) := fun x => by
-          simp only [eval_or, eval_and, hF _ x, hH x, Function.comp_apply, htarget]
-          exact hselect _ _ _ (by simpa [g] using hu (ρ.fill x))
-        simpa [hL, Nat.add_left_comm, Nat.add_comm, Nat.add_assoc] using formulaSize_le hc
-      · have hc : ((F true).or (H.not.and (F false))).Computes interpretation
-            ((unary C t).eval ∘ ρ.fill) := fun x => by
-          simp only [eval_or, eval_and, eval_not, hF _ x, hH x, Function.comp_apply, htarget]
-          have hselect' : ∀ a b c : Bool, b ≤ a →
-              (b || (!c && a)) = (if c then b else a) := by decide
-          exact hselect' _ _ _ (by simpa [g] using hu (ρ.fill x))
-        simpa [hL, Nat.add_left_comm, Nat.add_comm, Nat.add_assoc] using formulaSize_le hc
-    change _ ≤ formulaSize (g false) + formulaSize (g true) + t.restrictedCost ρ
-    rw [hHL] at hresult
-    exact hresult.trans (Nat.add_le_add_left (ih htv) _)
+    obtain ⟨p, hp⟩ := lastUnate_eval C hT.1
+    refine (formulaSize_le (F := (F p).or ((if p then H.not else H).and (F (!p)))) fun x =>
+      ?_).trans ?_
+    · have hux := hp (ρ.fill x)
+      simp only [eval_or, eval_and, hF _ x, g, comp_apply, eval_substLast, eval_const, eval]
+      cases p <;> cases hb : t.eval (ρ.fill x) <;>
+        simp only [↓reduceIte, Bool.false_eq_true, eval_not, hH x, comp_apply, hb,
+          Bool.not_false, Bool.not_true, Bool.false_and, Bool.true_and, Bool.or_false] at hux ⊢
+      all_goals exact sup_of_le_right hux
+    · have := ih hT.2.2
+      cases p <;> simp only [↓reduceIte, Bool.false_eq_true, Bool.not_false, Bool.not_true,
+        leafSize_or, leafSize_and, leafSize_not, hL, hHL, restrictedCost, g] <;> omega
   | binary isOr t₁ t₂ ih₁ ih₂ =>
-    obtain ⟨h1, h2⟩ := hT
-    obtain ⟨F₁, hF₁c, hF₁L⟩ := exists_computes_leafSize_eq (t₁.eval ∘ ρ.fill)
-    obtain ⟨F₂, hF₂c, hF₂L⟩ := exists_computes_leafSize_eq (t₂.eval ∘ ρ.fill)
-    have hComp : (if isOr then F₁.or F₂ else F₁.and F₂).Computes interpretation
-        ((binary isOr t₁ t₂).eval ∘ ρ.fill) := fun x => by
-      cases isOr <;> simp [eval, hF₁c x, hF₂c x]
-    have hLe := formulaSize_le hComp
-    have hLeaf : (if isOr then F₁.or F₂ else F₁.and F₂).leafSize = F₁.leafSize + F₂.leafSize := by
-      cases isOr <;> simp
-    have ih₁' := ih₁ h1
-    have ih₂' := ih₂ h2
-    simp only [restrictedCost]
-    omega
+    obtain ⟨F₁, hF₁, hL₁⟩ := exists_computes_leafSize_eq (t₁.eval ∘ ρ.fill)
+    obtain ⟨F₂, hF₂, hL₂⟩ := exists_computes_leafSize_eq (t₂.eval ∘ ρ.fill)
+    refine (formulaSize_le (F := mkOp isOr F₁ F₂) fun x => by
+      simp only [eval_mkOp, comp_apply, eval, hF₁ x, hF₂ x]).trans ?_
+    simpa only [leafSize_mkOp, hL₁, hL₂, restrictedCost] using Nat.add_le_add (ih₁ hT.1) (ih₂ hT.2)
 
 end BlockTree
 
@@ -409,24 +324,6 @@ section LimitedIndependence
 
 variable {n : ℕ} {ι Y : Type*} [Fintype ι] [Fintype Y] [DecidableEq Y] [Nonempty Y]
   {d : ℕ} {h : ι → Fin n → Y}
-
-private theorem expect_hash_eq_of_dependsOn
-    (hh : Probability.IsKWiseIndependentHash d h) {S : Finset (Fin n)} (hS : #S ≤ d)
-    {cost : (Fin n → Y) → ℚ≥0} (hcost : DependsOn cost S) :
-    (𝔼 i, cost (h i)) = 𝔼 y : Fin n → Y, cost y := by
-  classical
-  let extend (q : S → Y) (j : Fin n) : Y :=
-    if hj : j ∈ S then q ⟨j, hj⟩ else Classical.choice (inferInstance : Nonempty Y)
-  let localized (q : S → Y) := cost (extend q)
-  have heq (y : Fin n → Y) : localized (S.restrict y) = cost y :=
-    hcost fun j hj => by
-      have hj' : j ∈ S := hj
-      simp [extend, Finset.restrict, hj']
-  calc (𝔼 i, cost (h i)) = 𝔼 i, localized (S.restrict (h i)) := by simp only [heq]
-    _ = 𝔼 q, localized q := hh.expect_restrict hS localized
-    _ = 𝔼 y : Fin n → Y, cost y := by
-      simpa only [id_eq, heq] using
-        ((Probability.isKWiseIndependentHash_id d).expect_restrict hS localized).symm
 
 /-- After decoding each hash word to a restriction value, the average size of a restricted
 block is the same under a limited-independence hash family and a fully independent family,
@@ -438,35 +335,26 @@ private theorem expect_formulaSize_comp_hashFill_eq
       PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0)) =
     𝔼 y : Fin n → Y, (formulaSize (F.eval interpretation ∘
       PartialAssignment.fill (fun j => decode (y j))) : ℚ≥0) := by
-  let S := (Finset.univ : Finset (Fin n)).filter fun j => 0 < F.leafSizeIn {j}
-  have hcard : #S ≤ d := by
-    calc #S = ∑ _j ∈ S, (1 : ℕ) := by simp
-      _ ≤ ∑ j ∈ S, F.leafSizeIn {j} :=
-        Finset.sum_le_sum fun j hj => (Finset.mem_filter.mp hj).2
-      _ ≤ F.leafSize := (sum_leafSizeIn_singleton S F).le.trans (leafSizeIn_le_leafSize _ _)
-      _ ≤ d := hF
-  have hzero : F.leafSizeIn Sᶜ = 0 := by
-    rw [← sum_leafSizeIn_singleton]
-    apply Finset.sum_eq_zero
-    intro j hj
-    have := Finset.mem_compl.mp hj
-    simpa [S] using this
-  have hdep : DependsOn (F.eval interpretation) S := by
-    simpa using dependsOn_eval_of_leafSizeIn_eq_zero hzero interpretation
-  let restrict (y : Fin n → Y) : BooleanFunction n :=
-    F.eval interpretation ∘ PartialAssignment.fill (fun j => decode (y j))
-  change (𝔼 i, (formulaSize (restrict (h i)) : ℚ≥0)) =
-    𝔼 y, (formulaSize (restrict y) : ℚ≥0)
-  refine expect_hash_eq_of_dependsOn hh hcard
-    (cost := fun y => (formulaSize (restrict y) : ℚ≥0)) ?_
-  intro x y hxy
-  have heq : restrict x = restrict y := by
-    funext z
-    apply hdep
-    intro j hj
-    change (decode (x j)).getD (z j) = (decode (y j)).getD (z j)
-    rw [hxy j hj]
-  exact congrArg (fun f => (formulaSize f : ℚ≥0)) heq
+  let S := Finset.univ.filter fun j : Fin n => 0 < F.leafSizeIn {j}
+  have hcard : #S ≤ d :=
+    ((Finset.card_eq_sum_ones S).trans_le (Finset.sum_le_sum fun _ hj =>
+      (Finset.mem_filter.1 hj).2)).trans ((sum_leafSizeIn_singleton S F).le.trans
+        ((leafSizeIn_le_leafSize S F).trans hF))
+  have hzero : F.leafSizeIn Sᶜ = 0 :=
+    (sum_leafSizeIn_singleton Sᶜ F).symm.trans <| Finset.sum_eq_zero fun j hj =>
+      Nat.eq_zero_of_not_pos fun h => Finset.mem_compl.1 hj (Finset.mem_filter.2 ⟨mem_univ j, h⟩)
+  let cost (y : Fin n → Y) : ℚ≥0 :=
+    formulaSize (F.eval interpretation ∘ PartialAssignment.fill fun j => decode (y j))
+  let f (q : S → Y) := cost fun j => if hj : j ∈ S then q ⟨j, hj⟩ else Classical.arbitrary Y
+  have heq (y : Fin n → Y) : f (S.restrict y) = cost y :=
+    congrArg (fun g => (formulaSize g : ℚ≥0)) <| funext fun z =>
+      dependsOn_eval_of_leafSizeIn_eq_zero hzero interpretation fun j hj => by
+        simp only [PartialAssignment.fill, not_not.1 (Finset.mem_compl.not.1 hj), ↓reduceDIte,
+          Finset.restrict]
+  change (𝔼 i, cost (h i)) = 𝔼 y, cost y
+  simp_rw [← heq]
+  exact (hh.expect_restrict hcard f).trans
+    ((Probability.isKWiseIndependentHash_id d).expect_restrict hcard f).symm
 
 /-- Each block in the sum uses at most `d` sampled inputs, so its expected cost can be evaluated
 under fully independent sampling. This equality combines those block averages. -/
@@ -476,28 +364,21 @@ theorem BlockTree.expect_restrictedCost_comp_hash_eq
     (𝔼 i, (T.restrictedCost (fun j => decode (h i j)) : ℚ≥0)) =
     𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℚ≥0) := by
   induction T with
-  | leaf F =>
-    exact expect_formulaSize_comp_hashFill_eq hh decode F hT
+  | leaf F => exact expect_formulaSize_comp_hashFill_eq hh decode F hT
   | unary F t ih =>
-    obtain ⟨_, hF, ht⟩ := hT
-    simp only [BlockTree.restrictedCost, Nat.cast_add, Finset.expect_add_distrib]
     have he (b) := expect_formulaSize_comp_hashFill_eq hh decode (F.substLast (const b))
-      (by simpa using hF)
-    rw [he false, he true, ih ht]
+      ((leafSize_substLast_const F b).trans_le hT.2.1)
+    simp only [restrictedCost, Nat.cast_add, Finset.expect_add_distrib, he, ih hT.2.2]
   | binary _ t₁ t₂ ih₁ ih₂ =>
-    simp only [BlockTree.restrictedCost, Nat.cast_add, Finset.expect_add_distrib]
-    rw [ih₁ hT.1, ih₂ hT.2]
+    simp only [restrictedCost, Nat.cast_add, Finset.expect_add_distrib, ih₁ hT.1, ih₂ hT.2]
 
 /-- Express the expectation of `cost (draw y)` as a fiber sum over all values in `α`. -/
 theorem expect_comp_eq_sum_fiber {α Y R : Type*} [Fintype α] [DecidableEq α] [Fintype Y]
     [Semifield R] [CharZero R] (draw : Y → α) (cost : α → R) :
     (𝔼 y, cost (draw y)) = ∑ ρ, (𝔼 y, if draw y = ρ then (1 : R) else 0) * cost ρ := by
-  classical
-  have h (y : Y) : cost (draw y) = ∑ ρ, (if draw y = ρ then (1 : R) else 0) * cost ρ := by
-    simp [ite_mul]
-  simp_rw [h]
-  rw [Finset.expect_sum_comm]
   simp_rw [Finset.expect_mul]
+  rw [← Finset.expect_sum_comm]
+  exact Finset.expect_congr rfl fun _ _ => by simp only [boole_mul, Fintype.sum_ite_eq]
 
 /-- Factor the fiber probability of a product-independent decoding map into a coordinate product. -/
 theorem expect_decode_fiber_eq_prod {n : ℕ} {Y R : Type*} [Fintype Y]
@@ -505,27 +386,18 @@ theorem expect_decode_fiber_eq_prod {n : ℕ} {Y R : Type*} [Fintype Y]
     (𝔼 y : Fin n → Y, if (fun j => decode (y j)) = ρ then (1 : R) else 0) =
       ∏ j, (𝔼 y, if decode y = ρ j then (1 : R) else 0) := by
   classical
-  by_cases hY : Nonempty Y
-  · have hpoint (y : Fin n → Y) :
-        (if (fun j => decode (y j)) = ρ then (1 : R) else 0) =
-          ∏ j, if decode (y j) = ρ j then (1 : R) else 0 := by
-      by_cases h : (fun j => decode (y j)) = ρ
-      · simp [congrFun h]
-      · simp only [h, ite_false]
-        obtain ⟨j, hj⟩ := not_forall.mp fun hall => h (funext hall)
-        exact (Finset.prod_eq_zero (Finset.mem_univ j) (by simp [hj])).symm
-    simp_rw [hpoint]
-    exact (Probability.isKWiseIndependentHash_id (X := Fin n) (Y := Y) n).expect_prod
-      (T := Finset.univ) (by simp) (fun j y => if decode y = ρ j then (1 : R) else 0)
-  · have : IsEmpty Y := not_nonempty_iff.mp hY
-    cases n with
-    | zero =>
-      have hfun : ∀ y : Fin 0 → Y, (fun j => decode (y j)) = ρ :=
-        fun _ => funext fun j => Fin.elim0 j
-      simp [hfun]
+  rcases isEmpty_or_nonempty Y with hY | hY
+  · cases n with
+    | zero => simp only [Finset.univ_eq_empty, Finset.prod_empty,
+        eq_iff_true_of_subsingleton, ↓reduceIte, Fintype.expect_const]
     | succ k =>
-      have : IsEmpty (Fin (k + 1) → Y) := ⟨fun f => IsEmpty.false (f 0)⟩
-      simp
+      have : IsEmpty (Fin (k + 1) → Y) := ⟨fun f => hY.false (f 0)⟩
+      simp only [Finset.univ_eq_empty, Finset.expect_empty, Fin.prod_univ_succ, zero_mul]
+  · refine (Finset.expect_congr rfl fun _ _ => ?_).trans
+      ((Probability.isKWiseIndependentHash_id n).expect_prod
+        (Finset.card_univ.trans (Fintype.card_fin n)).le
+        (fun j y => if decode y = ρ j then (1 : R) else 0))
+    simp only [funext_iff, Finset.prod_boole, Finset.mem_univ, forall_const, id_eq]
 
 private theorem BlockTree.expect_restrictedCost_le_of_independent {n : ℕ} {Y : Type*}
     [Fintype Y] (decode : Y → Option Bool) {c : ℝ} (hc : 0 ≤ c)
@@ -538,20 +410,19 @@ private theorem BlockTree.expect_restrictedCost_le_of_independent {n : ℕ} {Y :
       2 * c * (T.origLeaves : ℝ) + 2 * (T.numBlocks : ℝ) := by
   induction T with
   | leaf F =>
-    simp only [BlockTree.restrictedCost, BlockTree.origLeaves, BlockTree.numBlocks,
-      Nat.cast_one, mul_one]
-    refine (hind F).trans ?_
-    nlinarith [Nat.cast_nonneg (α := ℝ) F.leafSize]
+    simp only [restrictedCost, origLeaves, numBlocks, Nat.cast_one, mul_one, two_mul, add_mul]
+    exact (hind F).trans (add_le_add (le_add_of_nonneg_left (mul_nonneg hc (Nat.cast_nonneg _)))
+      one_le_two)
   | unary F t ih =>
-    simp only [BlockTree.restrictedCost, BlockTree.origLeaves, BlockTree.numBlocks,
-      Nat.cast_add, Nat.cast_one, Finset.expect_add_distrib]
-    have hF (b : Bool) := hind (F.substLast (Formula.const b))
-    simp only [Formula.leafSize_substLast_const] at hF
-    linarith [hF false, hF true, ih]
+    have hF (b) := leafSize_substLast_const F b ▸ hind (F.substLast (const b))
+    simp only [restrictedCost, origLeaves, numBlocks, Nat.cast_add, Nat.cast_one,
+      Finset.expect_add_distrib]
+    exact (add_le_add (add_le_add (hF false) (hF true)) ih).trans_eq <| by
+      rw [add_add_add_comm (c * _) 1, ← two_mul, ← mul_assoc, one_add_one_eq_two,
+        add_add_add_comm, ← mul_add, mul_add (2 : ℝ) 1, mul_one]
   | binary _ t₁ t₂ ih₁ ih₂ =>
-    simp only [BlockTree.restrictedCost, BlockTree.origLeaves, BlockTree.numBlocks,
-      Nat.cast_add, Finset.expect_add_distrib]
-    linarith [ih₁, ih₂]
+    simp only [restrictedCost, origLeaves, numBlocks, Nat.cast_add, Finset.expect_add_distrib]
+    exact (add_le_add ih₁ ih₂).trans_eq <| by rw [add_add_add_comm, ← mul_add, ← mul_add]
 
 /-- Transfer any independent-sampling block shrinkage bound `c * G.leafSize + 1` through
 `BlockTree.exists_blockTree_decomp` to a `d`-wise independent restriction (`1 ≤ d`). -/
@@ -567,77 +438,39 @@ theorem expect_formulaSize_comp_hashFill_le_of_independent {n : ℕ} {ι Y : Typ
     ((𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0) : ℚ≥0) :
         ℝ) ≤
       (2 * c + 8 / (d : ℝ)) * (formulaSize f : ℝ) + 2 := by
-  by_cases hn : n = 0
-  · subst hn
-    have hconst : f = fun _ => f (fun i => Fin.elim0 i) :=
-      funext fun _ => congrArg f (funext fun j => Fin.elim0 j)
-    have hf0 : formulaSize f = 0 := by rw [hconst, formulaSize_const]
-    have hcomp0 : ∀ i : ι,
-        formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) = 0 := by
-      intro i
-      have hfi : (f ∘ PartialAssignment.fill (fun j => decode (h i j))) =
-          fun _ => f (fun j => Fin.elim0 j) :=
-        funext fun _ => congrArg f (funext fun j => Fin.elim0 j)
-      rw [hfi, formulaSize_const]
-    simp [hf0, hcomp0]
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · have hz (g : BooleanFunction 0) : formulaSize g = 0 :=
+      formulaSize_eq_zero_of_dependsOn_empty fun _ _ _ => congrArg g (Subsingleton.elim _ _)
+    simp only [hz, Nat.cast_zero, Finset.expect_const_zero, NNRat.cast_zero, mul_zero, zero_add,
+      zero_le_two]
   have hc : 0 ≤ c := by
-    obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn
-    let witness : ℕ → Formula signature (m + 1) :=
-      Nat.rec (Formula.input 0) fun _ acc => acc.and (Formula.input 0)
-    have hleaf : ∀ k : ℕ, (witness k).leafSize = k + 1 := by
-      intro k
-      induction k with
-      | zero => simp [witness, Formula.leafSize_input]
-      | succ k ih =>
-        change ((witness k).and (Formula.input 0)).leafSize = k + 1 + 1
-        simp [Formula.leafSize_and, ih, Formula.leafSize_input]
     by_contra! hc_neg
-    obtain ⟨k, hk⟩ := exists_nat_gt (-1 / c)
-    have h0 : (0 : ℝ) ≤ 𝔼 y : Fin (m + 1) → Y,
-        (formulaSize ((witness k).eval interpretation ∘
-          PartialAssignment.fill (fun j => decode (y j))) : ℝ) :=
-      Finset.expect_nonneg fun _ _ => Nat.cast_nonneg _
-    have hle := h0.trans (hind (witness k))
-    rw [hleaf k] at hle
-    push_cast at hle
-    have hk1 : -1 / c < (k : ℝ) + 1 := by linarith
-    have hc_mul : ((k : ℝ) + 1) * c < (-1 / c) * c :=
-      mul_lt_mul_of_neg_right hk1 hc_neg
-    have h1 : (-1 / c) * c = -1 := by rw [neg_div, one_div, neg_mul, inv_mul_cancel₀ hc_neg.ne]
-    linarith
+    obtain ⟨k, hk⟩ := exists_nat_gt (1 / (-c))
+    have h1 : 1 < -(c * k) :=
+      mul_comm (k : ℝ) c ▸ mul_neg (k : ℝ) c ▸ (div_lt_iff₀ (neg_pos.2 hc_neg)).1 hk
+    have hle := (Finset.expect_nonneg fun _ _ => Nat.cast_nonneg _).trans
+      (hind (Formula.orList (List.replicate k (Formula.input ⟨0, hn⟩))))
+    simp only [Formula.leafSize_orList, List.map_replicate, Formula.leafSize_input,
+      List.sum_replicate, smul_eq_mul, mul_one] at hle
+    exact not_lt_of_ge hle ((add_lt_add_right h1 (c * k)).trans_eq (add_neg_cancel _))
   obtain ⟨F, hF, hsize⟩ := exists_computes_leafSize_eq f
   obtain ⟨T, ht, he, hl, hblocks⟩ := BlockTree.exists_blockTree_decomp hd F
-  have heval : T.eval = f := funext fun x => (he x).trans (hF x)
-  have htreeQ :
-      (𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0)) ≤
-        (𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℚ≥0)) := by
-    rw [← heval, ← T.expect_restrictedCost_comp_hash_eq hh decode ht]
-    refine Finset.expect_le_expect fun i _ => ?_
-    exact_mod_cast T.formulaSize_restrict_le_sum ht _
-  have hcast :
-      ((𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℚ≥0) : ℚ≥0) : ℝ) =
-        𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℝ) := by
-    simp only [Fintype.expect_eq_sum_div_card, ← Nat.cast_sum, NNRat.cast_div, NNRat.cast_natCast]
-  have htreeR :
-      ((𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0) : ℚ≥0) :
-          ℝ) ≤
-        2 * c * (formulaSize f : ℝ) + 2 * (T.numBlocks : ℝ) := by
-    have h1 :
-        ((𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0) : ℚ≥0) :
-            ℝ) ≤
-          (𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℝ)) := by
-      rw [← hcast]
-      exact_mod_cast htreeQ
-    simpa [hl, hsize] using h1.trans (T.expect_restrictedCost_le_of_independent decode hc hind)
-  have hcount : (d : ℝ) * (T.numBlocks : ℝ) ≤ 4 * (formulaSize f : ℝ) + (d : ℝ) := by
-    rw [hsize] at hblocks
-    exact_mod_cast hblocks
-  have hdR : (0 : ℝ) < (d : ℝ) := by exact_mod_cast hd
-  have hB : (T.numBlocks : ℝ) ≤ 4 * (formulaSize f : ℝ) / (d : ℝ) + 1 := by
-    rw [← div_self hdR.ne', ← add_div]
-    exact (le_div_iff₀ hdR).mpr (by linarith)
-  linarith [htreeR, hB, show (2 * c + 8 / (d : ℝ)) * (formulaSize f : ℝ) + 2 =
-    2 * c * (formulaSize f : ℝ) + 2 * (4 * (formulaSize f : ℝ) / (d : ℝ) + 1) by ring]
+  refine le_trans (b := 2 * c * (formulaSize f : ℝ) + 2 * (T.numBlocks : ℝ)) ?_ ?_
+  · have heval : T.eval = f := funext fun x => (he x).trans (hF x)
+    refine (NNRat.cast_le.2 ((Finset.expect_le_expect fun i _ =>
+      Nat.cast_le.2 (heval ▸ T.formulaSize_restrict_le_sum ht fun j => decode (h i j))).trans_eq
+        (T.expect_restrictedCost_comp_hash_eq hh decode ht))).trans ?_
+    simpa only [Fintype.expect_eq_sum_div_card, ← Nat.cast_sum, NNRat.cast_div,
+      NNRat.cast_natCast, hl, hsize] using
+      T.expect_restrictedCost_le_of_independent decode hc hind
+  · have hdR : (0 : ℝ) < d := Nat.cast_pos.2 hd
+    rw [add_mul, add_assoc]
+    refine add_le_add le_rfl ((mul_le_mul_iff_right₀ hdR).1 ?_)
+    rw [mul_add, ← mul_assoc (d : ℝ) (8 / d), mul_div_cancel₀ _ hdR.ne']
+    have h2 : d * (2 * T.numBlocks) ≤ 8 * formulaSize f + d * 2 := by
+      have := Nat.mul_le_mul_left 2 (hsize ▸ hblocks)
+      rwa [mul_left_comm, mul_add, ← mul_assoc 2 4, mul_comm 2 d] at this
+    exact_mod_cast h2
 
 end LimitedIndependence
 
