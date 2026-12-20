@@ -448,48 +448,44 @@ private theorem shamirForkInvariant_step (pk : RSAPublicKey) (banks : ShamirFork
     cases st.h1Table.find? _ with
     | some _ => rfl
     | none => split_ifs <;> rfl
-  unfold shamirForkStep
-  split_ifs
+  rcases request with ⟨op, word⟩
+  cases op <;> simp only [shamirForkStep, reduceCtorEq, ↓reduceIte]
   · simp only [shamirStepHashId, hens_tab]; exact hinv
   · simp only [shamirStepHashMsg]
-    cases hfind : (shamirEnsureId pk banks st (idOfHashPoint request.2)).2.2.h2Table.find? _ with
+    cases (shamirEnsureId pk banks st (idOfHashPoint word)).2.2.h2Table.find? _ with
     | some _ => simp only [Option.elim_some, hens_tab]; exact hinv
     | none =>
       simp only [Option.elim_none]
       split_ifs
-      · intro e he
-        simp only [List.mem_cons] at he
-        rcases he with rfl | he
+      · rintro e he
+        rcases List.mem_cons.mp he with rfl | he
         · exact length_getD_le_of_encList hbank_ans _
-        · rw [hens_tab] at he; exact hinv e he
+        · exact hinv e (hens_tab _ ▸ he)
       · rw [hens_tab]; exact hinv
   · simp only [shamirStepExtract]
-    split_ifs <;> exact fun e he => by simp only [hens_tab] at he; exact hinv e he
+    split_ifs <;> exact fun e he => hinv e (hens_tab _ ▸ he)
   · simp only [shamirStepSign]
-    intro e he
-    simp only [List.mem_cons] at he
-    rcases he with rfl | he
+    rintro e he
+    rcases List.mem_cons.mp he with rfl | he
     · exact length_getD_le_of_encList hbank_ch _
-    · rw [hens_tab] at he; exact hinv e he
+    · exact hinv e (hens_tab _ ▸ he)
 
 private theorem polyBounded_stepAux :
     ∃ c₀ d₀ : ℕ, ∀ w : List Bool,
       (idOfHashPoint w).length ≤ c₀ * (w.length + 1) ^ d₀ ∧
       (encProd encBits encBits ((Decoder.bits.pair Decoder.bits).decode w)).length ≤
         c₀ * (w.length + 1) ^ d₀ := by
-  have h1 := computableInPolyTime_idOfHashPoint.polyBounded_length
-  have h2 := (Decoder.bits.pair Decoder.bits).computableInPolyTime.polyBounded_length
-  obtain ⟨c₁, d₁, hc₁⟩ := h1.exists_le
-  obtain ⟨c₂, d₂, hc₂⟩ := h2.exists_le
+  obtain ⟨c₁, d₁, hc₁⟩ := computableInPolyTime_idOfHashPoint.polyBounded_length.exists_le
+  obtain ⟨c₂, d₂, hc₂⟩ :=
+    (Decoder.bits.pair Decoder.bits).computableInPolyTime.polyBounded_length.exists_le
   refine ⟨c₁ + c₂, max d₁ d₂, fun w => ?_⟩
-  have hpow₁ := Nat.pow_le_pow_right (Nat.succ_pos w.length) (le_max_left d₁ d₂)
-  have hpow₂ := Nat.pow_le_pow_right (Nat.succ_pos w.length) (le_max_right d₁ d₂)
-  have hb₁ := (hc₁ w).trans (Nat.mul_le_mul_left c₁ hpow₁)
-  have hb₂ := (hc₂ w).trans (Nat.mul_le_mul_left c₂ hpow₂)
+  have hb₁ := (hc₁ w).trans (Nat.mul_le_mul_left c₁
+    (Nat.pow_le_pow_right (Nat.succ_pos w.length) (le_max_left d₁ d₂)))
+  have hb₂ := (hc₂ w).trans (Nat.mul_le_mul_left c₂
+    (Nat.pow_le_pow_right (Nat.succ_pos w.length) (le_max_right d₁ d₂)))
   simp only [encBits_apply] at hb₁ hb₂ ⊢
-  refine ⟨hb₁.trans ?_, hb₂.trans ?_⟩
-  · nlinarith
-  · nlinarith
+  exact ⟨hb₁.trans (Nat.mul_le_mul_right _ (Nat.le_add_right c₁ c₂)),
+    hb₂.trans (Nat.mul_le_mul_right _ (Nat.le_add_left c₂ c₁))⟩
 
 private theorem encShamirForkState_length_add (st st' : ShamirForkState)
     {d1 d2 d3 d4 dc du : ℕ}
@@ -663,25 +659,19 @@ private theorem shamirStepSign_bounds (pk : RSAPublicKey) (banks : ShamirForkBan
     simSignCoreWord pk.N pk.e (shamirEnsureId pk banks st im.1).2.1
       (if pk.N = 0 then 0 else banks.signNonces.getD st₁.used 1 % pk.N)
       (challengeVal (banks.signChals.getD st₁.used []))
-  have ht_len : (decodeSig sig).1 ≤ pk.N := by
+  have ⟨ht_len, hs_len, hsig_eq⟩ : (decodeSig sig).1 ≤ pk.N ∧ (decodeSig sig).2 ≤ pk.N ∧
+      sig = encodeSig ((decodeSig sig).1, (decodeSig sig).2) := by
     by_cases h0 : pk.N = 0
     · simp [sig, h0, decodeSig_encodeSig]
-    · simp only [sig, h0, ↓reduceIte, simSignCoreWord, decodeSig_encodeSig]
-      exact (simCommitWord_lt (Nat.pos_of_ne_zero h0) _ _ _ _).le
-  have hs_len : (decodeSig sig).2 ≤ pk.N := by
-    by_cases h0 : pk.N = 0
-    · simp [sig, h0, decodeSig_encodeSig]
-    · simp only [sig, h0, ↓reduceIte, simSignCoreWord, decodeSig_encodeSig]
-      exact (simRespondWord_lt (Nat.pos_of_ne_zero h0) _ _ _ _).le
+    · have hpos := Nat.pos_of_ne_zero h0
+      simp only [sig, h0, ↓reduceIte, simSignCoreWord, decodeSig_encodeSig]
+      exact ⟨(simCommitWord_lt hpos _ _ _ _).le, (simRespondWord_lt hpos _ _ _ _).le, trivial⟩
+  have hb1 := (length_encNat_mono ht_len).trans hNcap
+  have hb2 := (length_encNat_mono hs_len).trans hNcap
   have hsig_len : sig.length ≤ 4 * stepCap + 8 := by
-    have hsig_eq : sig = encodeSig ((decodeSig sig).1, (decodeSig sig).2) := by
-      by_cases h0 : pk.N = 0 <;> simp [sig, h0, simSignCoreWord]
-    have hb1 := (length_encNat_mono ht_len).trans hNcap
-    have hb2 := (length_encNat_mono hs_len).trans hNcap
     rw [hsig_eq]
     enc_len [encodeSig] at hb1 hb2 ⊢
   have hpt_len : (hashPoint im.1 (decodeSig sig).1 im.2).length ≤ 6 * stepCap + 8 := by
-    have hb1 := (length_encNat_mono ht_len).trans hNcap
     enc_len [hashPoint] at him1_len him2_len hb1 ⊢
   have hch_len := length_getD_le_of_encList hbch_cap st₁.used
   have h2add : (encList encShamirForkEntry
@@ -723,13 +713,7 @@ private theorem shamirForkStep_bounds (pk : RSAPublicKey) (banks : ShamirForkBan
     enc_len [stepCap, encShamirForkBanks_apply]
   have huSlots_cap : banks.uSlots.length ≤ stepCap :=
     (length_le_length_encList encNat banks.uSlots).trans huSlots
-  cases h1 : request.1 <;> simp only [shamirForkStep, h1, ite_true, ite_false,
-    show (ShamirOracleOp.hashMsg = .hashId) = False by decide,
-    show (ShamirOracleOp.extract = .hashId) = False by decide,
-    show (ShamirOracleOp.extract = .hashMsg) = False by decide,
-    show (ShamirOracleOp.sign = .hashId) = False by decide,
-    show (ShamirOracleOp.sign = .hashMsg) = False by decide,
-    show (ShamirOracleOp.sign = .extract) = False by decide]
+  cases h1 : request.1 <;> simp only [shamirForkStep, h1, reduceCtorEq, ↓reduceIte]
   · simp only [shamirStepHashId]
     have hlen := (idVal_encLength_le pk banks st request.2).trans hNcap
     refine ⟨hlen.trans (by omega), ?_⟩
@@ -882,18 +866,18 @@ private theorem shamirForkStep_eq_typed {w : ℕ} (pk : RSAPublicKey) (banks : S
           else []) := by
   have hcount : st.count < answers.length := by omega
   cases h1 : req.1
-  · simp [shamirTypedStep, shamirForkStep, h1, runWithAnswers_pure]
+  · simp only [shamirTypedStep, shamirForkStep, h1, reduceCtorEq, ↓reduceIte, false_and,
+      runWithAnswers_pure]
   · rw [shamirTypedStep, shamirForkStep]
-    simp only [h1, ite_true, show (ShamirOracleOp.hashMsg = .hashId) = False by decide, ite_false,
-      shamirStepHashMsg, true_and]
+    simp only [h1, reduceCtorEq, ↓reduceIte, shamirStepHashMsg, true_and]
     set ens := shamirEnsureId pk banks st (idOfHashPoint req.2)
     have hlen_ans : banks.answers.length = answers.length := by simp [hb_ans]
     cases hfind : ens.2.2.h2Table.find? (fun entry => entry.point == req.2) with
     | some entry =>
-      simp only [Option.elim_some, Option.isNone_some, Bool.false_eq_true, ite_false,
+      simp only [Option.elim_some, Option.isNone_some, Bool.false_eq_true, ↓reduceIte,
         runWithAnswers_pure]
     | none =>
-      simp only [Option.elim_none, Option.isNone_none, ite_true, runWithAnswers_map_query]
+      simp only [Option.elim_none, Option.isNone_none, ↓reduceIte, runWithAnswers_map_query]
       have hcnt1 : ens.2.2.count = st.count := shamirEnsureId_count pk banks st _
       have hdrop : (answers.drop st.count).headD default = answers[st.count] := by
         rw [List.headD_eq_head?_getD, List.head?_drop, List.getElem?_eq_getElem hcount,
@@ -901,9 +885,11 @@ private theorem shamirForkStep_eq_typed {w : ℕ} (pk : RSAPublicKey) (banks : S
       have hget : banks.answers.getD st.count [] = List.ofFn answers[st.count] := by
         rw [hb_ans, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hcount]
         rfl
-      simp only [hcnt1, hcount, hlen_ans, ite_true, hdrop, hget]
-  · simp [shamirTypedStep, shamirForkStep, h1, runWithAnswers_pure]
-  · simp [shamirTypedStep, shamirForkStep, h1, runWithAnswers_pure]
+      simp only [hcnt1, hcount, hlen_ans, ↓reduceIte, hdrop, hget]
+  · simp only [shamirTypedStep, shamirForkStep, h1, reduceCtorEq, ↓reduceIte, false_and,
+      runWithAnswers_pure]
+  · simp only [shamirTypedStep, shamirForkStep, h1, reduceCtorEq, ↓reduceIte, false_and,
+      runWithAnswers_pure]
 
 private theorem shamirForkStep_count_eq {w : ℕ} (pk : RSAPublicKey) (banks : ShamirForkBanks)
     (answers : List (BitString w)) (hb_ans : banks.answers = answers.map List.ofFn)
@@ -917,13 +903,7 @@ private theorem shamirForkStep_count_eq {w : ℕ} (pk : RSAPublicKey) (banks : S
   have hcnt0 : ∀ id, (shamirEnsureId pk banks st id).2.2.count = st.count :=
     shamirEnsureId_count pk banks st
   cases h1 : req.1 <;> simp only [shamirForkStep, h1, shamirStepHashId, shamirStepHashMsg,
-    shamirStepExtract, shamirStepSign, ite_true, ite_false, false_and,
-    show (ShamirOracleOp.hashMsg = .hashId) = False by decide,
-    show (ShamirOracleOp.extract = .hashId) = False by decide,
-    show (ShamirOracleOp.extract = .hashMsg) = False by decide,
-    show (ShamirOracleOp.sign = .hashId) = False by decide,
-    show (ShamirOracleOp.sign = .hashMsg) = False by decide,
-    show (ShamirOracleOp.sign = .extract) = False by decide]
+    shamirStepExtract, shamirStepSign, reduceCtorEq, ↓reduceIte, false_and]
   · simp [hcnt0]
   · cases hfind : (shamirEnsureId pk banks st (idOfHashPoint req.2)).2.2.h2Table.find? _
     · have hlt : st.count < banks.answers.length := by rw [hb_ans, List.length_map]; omega
@@ -1060,7 +1040,7 @@ theorem eval_shamirForkPass {k w : ℕ} {Control : Type}
     simp only [shamirForkRun, interpret_sumHandler_savedShamirReplay]
     exact eval_interpret_pure_step pk banks _ _ hbd _
   rw [shamirForkPass, ProbComp.eval_map, hrun_eq, PMF.pure_map]
-  congr 1
+  apply congrArg PMF.pure
   obtain ⟨r, hr, hr1, hr2, hrcnt, hle⟩ := run_shamirFork_eq_typed pk banks (List.ofFn answers)
     hb_ans default _ (savedCoinBudget c d keyC keyD n) hbd ⟨[], [], [], [], false, 0, 0⟩
     (by simp)

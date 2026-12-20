@@ -7,16 +7,15 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
-public import CslibFrontier.Crypto.Computational.RSACommonRoot
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Crypto.Protocols.ShamirIBS
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Crypto.Computational.RSACommonRoot
 
 /-!
 # Word-level RSA Shamir Identity-Based Signatures
@@ -322,6 +321,16 @@ theorem verifyWord_signCoreWord (desc : RSADesc) (u r : (ZMod desc.modulus)ˣ) (
   simp only [unitOfCoprime_zmodUnitToNat]
   exact Protocols.ShamirIBS.verify_sign (fun _ _ _ => c) desc.e () (rfl) () r
 
+private theorem zmodUnitToNat_unitOfCoprime {N x : ℕ} (hx : Nat.Coprime x N) :
+    zmodUnitToNat (ZMod.unitOfCoprime x hx) = x % N := by
+  simp only [zmodUnitToNat, ZMod.coe_unitOfCoprime, ZMod.val_natCast]
+
+private theorem coprime_of_zmod_eq_unit {N x : ℕ} (hN : 0 < N) (hlt : x < N)
+    {u : (ZMod N)ˣ} (hz : (x : ZMod N) = (u : ZMod N)) : Nat.Coprime x N := by
+  have : NeZero N := ⟨hN.ne'⟩
+  have hval : (u : ZMod N).val = x := by rw [← hz, ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
+  exact hval ▸ ZMod.val_coe_unit_coprime u
+
 /-- Completeness of word-level signing using `extractKeyWord desc idVal` and arbitrary unit
 randomness `r`. -/
 theorem verifyWord_signCoreWord_extractKey (desc : RSADesc)
@@ -331,45 +340,35 @@ theorem verifyWord_signCoreWord_extractKey (desc : RSADesc)
       (signCoreWord desc.modulus desc.e (extractKeyWord desc idVal) r c) = true := by
   have hN := desc.modulus_pos
   have : NeZero desc.modulus := ⟨hN.ne'⟩
-  have hidMod : zmodUnitToNat ((ZMod.unitOfCoprime idVal hid ^ desc.d) ^ desc.e) =
-      idVal % desc.modulus := by
+  have hpow : (ZMod.unitOfCoprime idVal hid ^ desc.d) ^ desc.e = ZMod.unitOfCoprime idVal hid := by
     rw [← pow_mul, mul_comm desc.d desc.e]
-    have hpow : (ZMod.unitOfCoprime idVal hid) ^ (desc.e * desc.d) =
-        ZMod.unitOfCoprime idVal hid := by
-      ext
-      have hmod := rsa_pow_mul_modEq desc idVal
-      simpa [Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime, ← Nat.cast_pow,
-        ZMod.natCast_eq_natCast_iff] using hmod
-    simp [hpow, zmodUnitToNat, ZMod.coe_unitOfCoprime, ZMod.val_natCast]
+    exact Units.ext (by
+      simpa only [Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime, ← Nat.cast_pow,
+        ZMod.natCast_eq_natCast_iff] using rsa_pow_mul_modEq desc idVal)
   have hsk : extractKeyWord desc idVal = zmodUnitToNat (ZMod.unitOfCoprime idVal hid ^ desc.d) := by
-    unfold extractKeyWord rsaInvert zmodUnitToNat
-    simp [Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime, ← Nat.cast_pow, ZMod.val_natCast]
-  have hr' : zmodUnitToNat (ZMod.unitOfCoprime r hr) = r % desc.modulus := by
-    simp [zmodUnitToNat, ZMod.coe_unitOfCoprime, ZMod.val_natCast]
+    simp only [extractKeyWord, rsaInvert, zmodUnitToNat, Units.val_pow_eq_pow_val,
+      ZMod.coe_unitOfCoprime, ← Nat.cast_pow, ZMod.val_natCast]
   have hsign : signCoreWord desc.modulus desc.e (extractKeyWord desc idVal) r c =
       signCoreWord desc.modulus desc.e (zmodUnitToNat (ZMod.unitOfCoprime idVal hid ^ desc.d))
         (zmodUnitToNat (ZMod.unitOfCoprime r hr)) c := by
     have hrpow (k : ℕ) : (r % desc.modulus) ^ k % desc.modulus = r ^ k % desc.modulus :=
       (Nat.mod_modEq r desc.modulus).pow k
-    unfold signCoreWord commitWord respondWord
-    rw [hsk, hr', powMod_of_ne_zero hN.ne', powMod_of_ne_zero hN.ne', powMod_of_ne_zero hN.ne',
-      powMod_of_ne_zero hN.ne', hrpow desc.e, hrpow c]
+    simp only [signCoreWord, commitWord, respondWord, hsk, zmodUnitToNat_unitOfCoprime,
+      powMod_of_ne_zero hN.ne', hrpow]
   have hv := verifyWord_signCoreWord desc (ZMod.unitOfCoprime idVal hid ^ desc.d)
     (ZMod.unitOfCoprime r hr) c
-  rw [hidMod] at hv
+  rw [hpow, zmodUnitToNat_unitOfCoprime] at hv
   rw [hsign]
-  unfold verifyWord at hv ⊢
-  simpa [Nat.mod_mod] using hv
+  simpa only [verifyWord, Nat.mod_mod] using hv
 
 /-! ### Zero-knowledge simulation identity and PMF equality -/
 
 private theorem modInv_zmod_eq_inv {N : ℕ} (hN : 0 < N) {x : ℕ} (hx : Nat.Coprime x N) :
     (BinaryGcd.modInv x N : ZMod N) = ((ZMod.unitOfCoprime x hx)⁻¹ : (ZMod N)ˣ) := by
   have : NeZero N := ⟨hN.ne'⟩
-  symm
   exact Units.inv_eq_of_mul_eq_one_right (by
     rw [ZMod.coe_unitOfCoprime, ← Nat.cast_mul, ← Nat.cast_one, ZMod.natCast_eq_natCast_iff]
-    exact BinaryGcd.mul_modInv_modEq_one hN hx)
+    exact BinaryGcd.mul_modInv_modEq_one hN hx) |>.symm
 
 /-- Exact identity coupling real signing at shifted randomness `r * u ^ (-(k : ℤ))` with the
 keyless simulator `simSignCoreWord` at `r`. -/
@@ -384,10 +383,10 @@ theorem signCoreWord_eq_simSignCoreWord (desc : RSADesc) (he : 2 ≤ desc.e)
   set m := (c * k - 1) / desc.e
   have hbez : c * k = desc.e * m + 1 := mul_modInv_eq_mul_div_add_one he hc
   set idVal := zmodUnitToNat (u ^ desc.e)
-  have hidCop : Nat.Coprime idVal desc.modulus := coprime_zmodUnitToNat _
   have hInv : (BinaryGcd.modInv idVal desc.modulus : ZMod desc.modulus) =
       ((u ^ desc.e)⁻¹ : (ZMod desc.modulus)ˣ) := by
-    simpa [idVal, unitOfCoprime_zmodUnitToNat] using modInv_zmod_eq_inv hN hidCop
+    simpa only [idVal, unitOfCoprime_zmodUnitToNat] using
+      modInv_zmod_eq_inv hN (coprime_zmodUnitToNat (u ^ desc.e))
   set r' := r * u ^ (-(k : ℤ))
   have ht_units : r' ^ desc.e = r ^ desc.e * ((u ^ desc.e)⁻¹ : (ZMod desc.modulus)ˣ) ^ k := by
     rw [mul_pow, ← zpow_natCast (u ^ (-(k : ℤ))) desc.e, ← zpow_mul,
@@ -395,44 +394,34 @@ theorem signCoreWord_eq_simSignCoreWord (desc : RSADesc) (he : 2 ≤ desc.e)
   have hs_units : u * r' ^ c =
       r ^ c * ((u ^ desc.e)⁻¹ : (ZMod desc.modulus)ˣ) ^ m := by
     have hpow : u * (u ^ (-(k : ℤ))) ^ c = ((u ^ desc.e)⁻¹ : (ZMod desc.modulus)ˣ) ^ m := by
-      calc u * (u ^ (-(k : ℤ))) ^ c
-          = u ^ (1 : ℤ) * u ^ (-(k : ℤ) * c) := by rw [zpow_one, ← zpow_natCast, ← zpow_mul]
-        _ = u ^ ((1 : ℤ) + -(k : ℤ) * c) := (zpow_add u _ _).symm
-        _ = u ^ (-(m : ℤ) * desc.e) := by
-            congr 1
-            have hz : (c : ℤ) * k = desc.e * m + 1 := by exact_mod_cast hbez
-            linarith
-        _ = (u ^ (desc.e : ℤ)) ^ (-(m : ℤ)) := by rw [← zpow_mul, mul_comm]
-        _ = ((u ^ desc.e)⁻¹ : (ZMod desc.modulus)ˣ) ^ m := by
-            rw [zpow_natCast, zpow_neg, zpow_natCast, ← inv_pow]
-    calc u * (r * u ^ (-(k : ℤ))) ^ c
-        = u * (r ^ c * (u ^ (-(k : ℤ))) ^ c) := by rw [mul_pow]
-      _ = r ^ c * (u * (u ^ (-(k : ℤ))) ^ c) := by rw [mul_left_comm]
-      _ = r ^ c * ((u ^ desc.e)⁻¹ : (ZMod desc.modulus)ˣ) ^ m := by rw [hpow]
+      have hexp : (1 : ℤ) + -(k : ℤ) * c = -(m : ℤ) * desc.e := by
+        have hz : (c : ℤ) * k = desc.e * m + 1 := by exact_mod_cast hbez
+        rw [neg_mul, neg_mul, mul_comm (k : ℤ) c, mul_comm (m : ℤ) desc.e]
+        omega
+      rw [← zpow_natCast (u ^ (-(k : ℤ))) c, ← zpow_mul, ← zpow_one_add, hexp, mul_comm,
+        zpow_mul, zpow_natCast, zpow_neg, zpow_natCast, ← inv_pow]
+    rw [mul_pow, mul_left_comm, hpow]
+  have hcast_eq : ∀ {a b : ℕ} {x y : (ZMod desc.modulus)ˣ},
+      (a : ZMod desc.modulus) = x → (b : ZMod desc.modulus) = y → x = y →
+      a % desc.modulus = b % desc.modulus := fun ha hb hxy => by
+    rw [← ZMod.val_natCast, ← ZMod.val_natCast, ha, hb, hxy]
   have ht_nat : commitWord desc.modulus desc.e (zmodUnitToNat r') =
       simCommitWord desc.modulus desc.e idVal (zmodUnitToNat r) c := by
-    unfold commitWord simCommitWord
-    rw [powMod_of_ne_zero hN.ne', powMod_of_ne_zero hN.ne', powMod_of_ne_zero hN.ne',
-      Nat.mod_mul_mod, Nat.mul_mod_mod]
-    rw [← ZMod.val_natCast (n := desc.modulus) (zmodUnitToNat r' ^ desc.e),
-      ← ZMod.val_natCast (n := desc.modulus)
-        (zmodUnitToNat r ^ desc.e * BinaryGcd.modInv idVal desc.modulus ^ k)]
-    congr 1
-    simp only [Nat.cast_mul, Nat.cast_pow, hInv, zmodUnitToNat, ZMod.natCast_zmod_val,
-      ← Units.val_pow_eq_pow_val, ← Units.val_mul]
-    exact congrArg Units.val ht_units
+    simp only [commitWord, simCommitWord, powMod_of_ne_zero hN.ne', Nat.mod_mul_mod,
+      Nat.mul_mod_mod]
+    exact hcast_eq
+      (by simp only [Nat.cast_pow, zmodUnitToNat, ZMod.natCast_zmod_val, Units.val_pow_eq_pow_val])
+      (by simp only [Nat.cast_mul, Nat.cast_pow, hInv, zmodUnitToNat, ZMod.natCast_zmod_val,
+        Units.val_mul, Units.val_pow_eq_pow_val, k]) ht_units
   have hs_nat : respondWord desc.modulus (zmodUnitToNat u) (zmodUnitToNat r') c =
       simRespondWord desc.modulus desc.e idVal (zmodUnitToNat r) c := by
-    unfold respondWord simRespondWord
-    rw [powMod_of_ne_zero hN.ne', powMod_of_ne_zero hN.ne', powMod_of_ne_zero hN.ne',
-      Nat.mul_mod_mod, Nat.mod_mul_mod, Nat.mul_mod_mod]
-    rw [← ZMod.val_natCast (n := desc.modulus) (zmodUnitToNat u * zmodUnitToNat r' ^ c),
-      ← ZMod.val_natCast (n := desc.modulus)
-        (zmodUnitToNat r ^ c * BinaryGcd.modInv idVal desc.modulus ^ m)]
-    congr 1
-    simp only [Nat.cast_mul, Nat.cast_pow, hInv, zmodUnitToNat, ZMod.natCast_zmod_val,
-      ← Units.val_pow_eq_pow_val, ← Units.val_mul]
-    exact congrArg Units.val hs_units
+    simp only [respondWord, simRespondWord, powMod_of_ne_zero hN.ne', Nat.mul_mod_mod,
+      Nat.mod_mul_mod]
+    exact hcast_eq
+      (by simp only [Nat.cast_mul, Nat.cast_pow, zmodUnitToNat, ZMod.natCast_zmod_val,
+        Units.val_mul, Units.val_pow_eq_pow_val])
+      (by simp only [Nat.cast_mul, Nat.cast_pow, hInv, zmodUnitToNat, ZMod.natCast_zmod_val,
+        Units.val_mul, Units.val_pow_eq_pow_val, m, k]) hs_units
   rw [signCoreWord, simSignCoreWord, ht_nat, hs_nat]
 
 /-- Under uniform `r ← (ZMod N)ˣ`, keyless `simSignCoreWord` has the exact same output law as real
@@ -444,8 +433,11 @@ theorem pmf_simSignCoreWord_eq_signCoreWord (desc : RSADesc) (he : 2 ≤ desc.e)
           (zmodUnitToNat r) c) =
       (PMF.uniformOfFintype (ZMod desc.modulus)ˣ).map
         (fun r => signCoreWord desc.modulus desc.e (zmodUnitToNat u) (zmodUnitToNat r) c) := by
-  relabel_uniform Equiv.mulRight (u ^ (-(BinaryGcd.modInv c desc.e : ℤ))) with r
-  exact (signCoreWord_eq_simSignCoreWord desc he hc u r).symm
+  conv_rhs =>
+    rw [← Probability.PMF.uniformOfFintype_map_equiv
+      (Equiv.mulRight (u ^ (-(BinaryGcd.modInv c desc.e : ℤ)))), PMF.map_comp]
+  exact congrArg (PMF.map · _)
+    (funext fun r => (signCoreWord_eq_simSignCoreWord desc he hc u r).symm)
 
 /-- Keyless simulated signatures always pass `verifyWord` whenever `c` is coprime to `pk.e` and
 `idVal`, `r` are units modulo `pk.N`. -/
@@ -471,26 +463,19 @@ private theorem forkExtractStep_pow_modEq {N e c₁ c₂ t s₁ s₂ idVal : ℕ
   set T := ZMod.unitOfCoprime t ht
   set I := ZMod.unitOfCoprime idVal hid
   set w := s₁ * BinaryGcd.modInv s₂ N % N
-  have hS₂inv : (BinaryGcd.modInv s₂ N : ZMod N) = (S₂⁻¹ : (ZMod N)ˣ) :=
-    modInv_zmod_eq_inv hN hs₂
   have hw_zmod : (w : ZMod N) = ((S₁ * S₂⁻¹ : (ZMod N)ˣ) : ZMod N) := by
-    simp [w, hS₂inv, S₁, ZMod.coe_unitOfCoprime]
-  have hw_cop : Nat.Coprime w N := by
-    have hltW : w < N := Nat.mod_lt _ hN
-    have hval : ((S₁ * S₂⁻¹ : (ZMod N)ˣ) : ZMod N).val = w := by
-      rw [← hw_zmod, ZMod.val_natCast, Nat.mod_eq_of_lt hltW]
-    rw [← hval]
-    exact ZMod.val_coe_unit_coprime _
+    simp only [w, ZMod.natCast_mod, Nat.cast_mul, modInv_zmod_eq_inv hN hs₂, S₁, S₂,
+      Units.val_mul, ZMod.coe_unitOfCoprime]
+  have hw_cop : Nat.Coprime w N := coprime_of_zmod_eq_unit hN (Nat.mod_lt _ hN) hw_zmod
   have hEq₁ : S₁ ^ e = I * T ^ c₁ := Units.ext (by
-    simpa [S₁, I, T, Units.val_pow_eq_pow_val, Units.val_mul, ZMod.coe_unitOfCoprime,
+    simpa only [S₁, I, T, Units.val_pow_eq_pow_val, Units.val_mul, ZMod.coe_unitOfCoprime,
       ← Nat.cast_pow, ← Nat.cast_mul, ZMod.natCast_eq_natCast_iff] using h₁)
   have hEq₂ : S₂ ^ e = I * T ^ c₂ := Units.ext (by
-    simpa [S₂, I, T, Units.val_pow_eq_pow_val, Units.val_mul, ZMod.coe_unitOfCoprime,
+    simpa only [S₂, I, T, Units.val_pow_eq_pow_val, Units.val_mul, ZMod.coe_unitOfCoprime,
       ← Nat.cast_pow, ← Nat.cast_mul, ZMod.natCast_eq_natCast_iff] using h₂)
   have hw_units : (S₁ * S₂⁻¹) ^ e = T ^ (c₁ - c₂) := by
     rw [mul_pow, inv_pow, hEq₁, hEq₂, mul_inv, mul_mul_mul_comm, mul_inv_cancel, one_mul]
-    conv_lhs => rw [show c₁ = (c₁ - c₂) + c₂ from (Nat.sub_add_cancel hlt.le).symm]
-    rw [pow_add, mul_inv_cancel_right]
+    exact (eq_mul_inv_iff_mul_eq.mpr (by rw [← pow_add, Nat.sub_add_cancel hlt.le])).symm
   have hw_mod : w ^ e ≡ t ^ (c₁ - c₂) [MOD N] := by
     rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, Nat.cast_pow, hw_zmod,
       ← Units.val_pow_eq_pow_val, hw_units, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime]
@@ -499,27 +484,23 @@ private theorem forkExtractStep_pow_modEq {N e c₁ c₂ t s₁ s₂ idVal : ℕ
   have hr_mod : r ^ e ≡ t [MOD N] := commonRoot_pow_modEq_right hN hcop hw_cop hw_mod
   set R := ZMod.unitOfCoprime r hr_cop
   have hRe : R ^ e = T := Units.ext (by
-    simpa [R, T, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime, ← Nat.cast_pow,
+    simpa only [R, T, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime, ← Nat.cast_pow,
       ZMod.natCast_eq_natCast_iff] using hr_mod)
   have hrc₁_cop : Nat.Coprime (powMod N r c₁) N := by
     rw [powMod_of_ne_zero hN.ne']
     exact (Nat.mod_modEq (r ^ c₁) N).gcd_eq.trans (hr_cop.pow_left c₁)
   have hrc₁_eq : ZMod.unitOfCoprime (powMod N r c₁) hrc₁_cop = R ^ c₁ := Units.ext (by
-    simp [powMod_of_ne_zero hN.ne', R, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime])
+    simp only [powMod_of_ne_zero hN.ne', R, ZMod.coe_unitOfCoprime, ZMod.natCast_mod, Nat.cast_pow,
+      Units.val_pow_eq_pow_val])
   have hsk_zmod : (forkExtractStep N e c₁ c₂ t s₁ s₂ : ZMod N) =
       ((S₁ * (R ^ c₁)⁻¹ : (ZMod N)ˣ) : ZMod N) := by
     have hinv := modInv_zmod_eq_inv hN hrc₁_cop
     rw [hrc₁_eq] at hinv
-    simp [forkExtractStep, w, r, hinv, S₁, ZMod.coe_unitOfCoprime]
-  have hsk_cop : Nat.Coprime (forkExtractStep N e c₁ c₂ t s₁ s₂) N := by
-    have hltSk := forkExtractStep_lt hN e c₁ c₂ t s₁ s₂
-    have hval := congrArg ZMod.val hsk_zmod
-    rw [ZMod.val_natCast, Nat.mod_eq_of_lt hltSk] at hval
-    rw [hval]
-    exact ZMod.val_coe_unit_coprime _
-  refine ⟨hsk_cop, ?_⟩
-  rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, hsk_zmod, ← Units.val_pow_eq_pow_val]
-  rw [mul_pow, inv_pow, hEq₁, pow_right_comm, hRe, mul_inv_cancel_right, ZMod.coe_unitOfCoprime]
+    simp only [forkExtractStep, w, r, ZMod.natCast_mod, Nat.cast_mul, hinv, S₁, Units.val_mul,
+      ZMod.coe_unitOfCoprime]
+  refine ⟨coprime_of_zmod_eq_unit hN (forkExtractStep_lt hN e c₁ c₂ t s₁ s₂) hsk_zmod, ?_⟩
+  rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, hsk_zmod, ← Units.val_pow_eq_pow_val,
+    mul_pow, inv_pow, hEq₁, pow_right_comm, hRe, mul_inv_cancel_right, ZMod.coe_unitOfCoprime]
 
 /-- Two-fork key extraction recovers a unit `e`-th root of `idVal` modulo `N`. -/
 theorem forkExtractKeyWord_pow_modEq {N e c₁ c₂ t s₁ s₂ idVal : ℕ} (hN : 0 < N)
@@ -560,38 +541,25 @@ theorem unblind_eq_of_pow_modEq (desc : RSADesc) {sk u x y : ℕ}
   set U := ZMod.unitOfCoprime u hu
   set X := ZMod.unitOfCoprime x hx_cop
   set SK := ZMod.unitOfCoprime sk hsk
-  set R := SK * U⁻¹
-  have hRe : R ^ desc.e = X ^ desc.e := Units.ext (by
-    have hpow : (sk : ZMod desc.modulus) ^ desc.e =
+  have hRe : (SK * U⁻¹) ^ desc.e = X ^ desc.e := Units.ext (by
+    have hheq : (sk : ZMod desc.modulus) ^ desc.e =
         (x : ZMod desc.modulus) ^ desc.e * (u : ZMod desc.modulus) ^ desc.e := by
-      have hheq : (sk ^ desc.e : ZMod desc.modulus) = (y : ZMod desc.modulus) * u ^ desc.e := by
-        simpa [← Nat.cast_pow, ← Nat.cast_mul, ZMod.natCast_eq_natCast_iff] using heq
-      simpa [Nat.cast_pow, hy, mul_assoc] using hheq
+      simpa only [Nat.cast_pow, Nat.cast_mul, hy] using (ZMod.natCast_eq_natCast_iff _ _ _).mpr heq
     have hU : (u : ZMod desc.modulus) ^ desc.e *
         ((U⁻¹ : (ZMod desc.modulus)ˣ) : ZMod desc.modulus) ^ desc.e = 1 := by
-      rw [← mul_pow, ← show (U : ZMod desc.modulus) = u from ZMod.coe_unitOfCoprime u hu,
-        ← Units.val_mul, mul_inv_cancel, Units.val_one, one_pow]
-    calc ((R ^ desc.e : (ZMod desc.modulus)ˣ) : ZMod desc.modulus)
-        = (sk : ZMod desc.modulus) ^ desc.e *
-            ((U⁻¹ : (ZMod desc.modulus)ˣ) : ZMod desc.modulus) ^ desc.e := by
-            simp [R, SK, mul_pow, Units.val_pow_eq_pow_val, Units.val_mul, ZMod.coe_unitOfCoprime]
-      _ = (x : ZMod desc.modulus) ^ desc.e *
-            ((u : ZMod desc.modulus) ^ desc.e *
-              ((U⁻¹ : (ZMod desc.modulus)ˣ) : ZMod desc.modulus) ^ desc.e) := by
-            rw [hpow, mul_assoc]
-      _ = ((X ^ desc.e : (ZMod desc.modulus)ˣ) : ZMod desc.modulus) := by
-            simp [hU, X, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime])
-  have hRX : R = X := rsaEval_bijective_units desc |>.injective hRe
-  have hmodInv := modInv_zmod_eq_inv hN hu
+      rw [← mul_pow, ← ZMod.coe_unitOfCoprime u hu, ← Units.val_mul, mul_inv_cancel,
+        Units.val_one, one_pow]
+    simp only [SK, X, mul_pow, Units.val_pow_eq_pow_val, Units.val_mul, ZMod.coe_unitOfCoprime,
+      hheq, mul_assoc, hU, mul_one])
+  have hRX : SK * U⁻¹ = X := (rsaEval_bijective_units desc).injective hRe
   have hz : ((sk * BinaryGcd.modInv u desc.modulus % desc.modulus : ℕ) : ZMod desc.modulus) =
       (x : ZMod desc.modulus) := by
     have hval := congrArg Units.val hRX
-    simp only [R, SK, U, X, Units.val_mul, ZMod.coe_unitOfCoprime] at hval
-    simpa [ZMod.natCast_mod, Nat.cast_mul, hmodInv] using hval
-  have hlt : sk * BinaryGcd.modInv u desc.modulus % desc.modulus < desc.modulus :=
-    Nat.mod_lt _ hN
+    simp only [SK, U, X, Units.val_mul, ZMod.coe_unitOfCoprime] at hval
+    simpa only [ZMod.natCast_mod, Nat.cast_mul, modInv_zmod_eq_inv hN hu] using hval
   have hval := congrArg ZMod.val hz
-  rwa [ZMod.val_natCast, ZMod.val_natCast, Nat.mod_eq_of_lt hlt, Nat.mod_eq_of_lt hx] at hval
+  rwa [ZMod.val_natCast, ZMod.val_natCast, Nat.mod_eq_of_lt (Nat.mod_lt _ hN),
+    Nat.mod_eq_of_lt hx] at hval
 
 /-! ### Polynomial-time and strict-PPT certificates -/
 
@@ -660,9 +628,26 @@ theorem computableInPolyTime_verifyWord {α : Type} {enc : α ↪ List Bool}
     (hc : ComputableInPolyTime c enc encNat)
     (hsig : ComputableInPolyTime sig enc encBits) :
     ComputableInPolyTime (fun a => verifyWord (pk a) (idVal a) (c a) (sig a)) enc encBool := by
-  have _ := @ComputableInPolyTime.binary_gcd'
-  have _ := @computableInPolyTime_powMod
-  realize_ppt [verifyWord]
+  have hpkP : ComputableInPolyTime (fun a => ((pk a).N, (pk a).e)) enc (encProd encNat encNat) :=
+    (ComputableInPolyTime.of_eq (f := fun p : RSAPublicKey => (p.N, p.e))
+      (encIn := encRSAPublicKey) (encOut := encProd encNat encNat) encRSAPublicKey_apply).comp hpk
+  have hN := hpkP.fst'
+  have he := hpkP.snd'
+  have hts := computableInPolyTime_decodeSig.comp hsig
+  have h1 := hts.fst'
+  have h2 := hts.snd'
+  have hc1 := ComputableInPolyTime.binary_lt' (ComputableInPolyTime.const 0) hN
+  have hc2 := ComputableInPolyTime.binary_lt' h1 hN
+  have hc3 := ComputableInPolyTime.binary_lt' h2 hN
+  have hc4 := ComputableInPolyTime.decide_eq' (ComputableInPolyTime.binary_gcd' h1 hN)
+    (ComputableInPolyTime.const 1)
+  have hc5 := ComputableInPolyTime.decide_eq' (ComputableInPolyTime.binary_gcd' h2 hN)
+    (ComputableInPolyTime.const 1)
+  have hc6 := ComputableInPolyTime.beq (computableInPolyTime_powMod hN h2 he)
+    (ComputableInPolyTime.binary_mod'
+      (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.binary_mod' hid hN)
+        (computableInPolyTime_powMod hN h1 hc)) hN)
+  exact ((((hc1.bool_and' hc2).bool_and' hc3).bool_and' hc4).bool_and' hc5).bool_and' hc6
 
 @[fun_prop]
 theorem computableInPolyTime_simCommitWord {α : Type} {enc : α ↪ List Bool}
@@ -670,10 +655,11 @@ theorem computableInPolyTime_simCommitWord {α : Type} {enc : α ↪ List Bool}
     (he : ComputableInPolyTime e enc encNat) (hid : ComputableInPolyTime idVal enc encNat)
     (hr : ComputableInPolyTime r enc encNat) (hc : ComputableInPolyTime c enc encNat) :
     ComputableInPolyTime
-      (fun a => simCommitWord (N a) (e a) (idVal a) (r a) (c a)) enc encNat := by
-  have _ := @ComputableInPolyTime.binary_modInv'
-  have _ := @computableInPolyTime_powMod
-  realize_ppt [simCommitWord]
+      (fun a => simCommitWord (N a) (e a) (idVal a) (r a) (c a)) enc encNat :=
+  ComputableInPolyTime.binary_mod'
+    (ComputableInPolyTime.binary_mul' (computableInPolyTime_powMod hN hr he)
+      (computableInPolyTime_powMod hN (ComputableInPolyTime.binary_modInv' hid hN)
+        (ComputableInPolyTime.binary_modInv' hc he))) hN
 
 @[fun_prop]
 theorem computableInPolyTime_simRespondWord {α : Type} {enc : α ↪ List Bool}
@@ -681,13 +667,14 @@ theorem computableInPolyTime_simRespondWord {α : Type} {enc : α ↪ List Bool}
     (he : ComputableInPolyTime e enc encNat) (hid : ComputableInPolyTime idVal enc encNat)
     (hr : ComputableInPolyTime r enc encNat) (hc : ComputableInPolyTime c enc encNat) :
     ComputableInPolyTime
-      (fun a => simRespondWord (N a) (e a) (idVal a) (r a) (c a)) enc encNat := by
-  have _ := ComputableInPolyTime.binary_modInv' hc he
-  have hm : ComputableInPolyTime (fun a => (c a * BinaryGcd.modInv (c a) (e a) - 1) / e a)
-      enc encNat := by polytime
-  have _ := computableInPolyTime_powMod hN hr hc
-  have _ := computableInPolyTime_powMod hN (ComputableInPolyTime.binary_modInv' hid hN) hm
-  polytime [simRespondWord]
+      (fun a => simRespondWord (N a) (e a) (idVal a) (r a) (c a)) enc encNat :=
+  ComputableInPolyTime.binary_mod'
+    (ComputableInPolyTime.binary_mul' (computableInPolyTime_powMod hN hr hc)
+      (computableInPolyTime_powMod hN (ComputableInPolyTime.binary_modInv' hid hN)
+        (ComputableInPolyTime.binary_div'
+          (ComputableInPolyTime.binary_sub'
+            (ComputableInPolyTime.binary_mul' hc (ComputableInPolyTime.binary_modInv' hc he))
+            (ComputableInPolyTime.const 1)) he))) hN
 
 @[fun_prop]
 theorem computableInPolyTime_simSignCoreWord {α : Type} {enc : α ↪ List Bool}
@@ -700,22 +687,19 @@ theorem computableInPolyTime_simSignCoreWord {α : Type} {enc : α ↪ List Bool
     ((computableInPolyTime_simCommitWord hN he hid hr hc).prod
       (computableInPolyTime_simRespondWord hN he hid hr hc))
 
-@[fun_prop]
 private theorem computableInPolyTime_forkExtractStep {α : Type} {enc : α ↪ List Bool}
     {N e c₁ c₂ t s₁ s₂ : α → ℕ} (hN : ComputableInPolyTime N enc encNat)
     (he : ComputableInPolyTime e enc encNat) (hc₁ : ComputableInPolyTime c₁ enc encNat)
     (hc₂ : ComputableInPolyTime c₂ enc encNat) (ht : ComputableInPolyTime t enc encNat)
     (hs₁ : ComputableInPolyTime s₁ enc encNat) (hs₂ : ComputableInPolyTime s₂ enc encNat) :
     ComputableInPolyTime
-      (fun a => forkExtractStep (N a) (e a) (c₁ a) (c₂ a) (t a) (s₁ a) (s₂ a)) enc encNat := by
-  have hw : ComputableInPolyTime (fun a => s₁ a * BinaryGcd.modInv (s₂ a) (N a) % N a)
-      enc encNat := by
-    have _ := ComputableInPolyTime.binary_modInv' hs₂ hN
-    realize_ppt
-  have hr := computableInPolyTime_commonRoot hN he
-    (by polytime : ComputableInPolyTime (fun a => c₁ a - c₂ a) enc encNat) hw ht
-  have _ := ComputableInPolyTime.binary_modInv' (computableInPolyTime_powMod hN hr hc₁) hN
-  realize_ppt [forkExtractStep]
+      (fun a => forkExtractStep (N a) (e a) (c₁ a) (c₂ a) (t a) (s₁ a) (s₂ a)) enc encNat :=
+  let hr := computableInPolyTime_commonRoot hN he (ComputableInPolyTime.binary_sub' hc₁ hc₂)
+    (ComputableInPolyTime.binary_mod'
+      (ComputableInPolyTime.binary_mul' hs₁ (ComputableInPolyTime.binary_modInv' hs₂ hN)) hN) ht
+  ComputableInPolyTime.binary_mod'
+    (ComputableInPolyTime.binary_mul' hs₁
+      (ComputableInPolyTime.binary_modInv' (computableInPolyTime_powMod hN hr hc₁) hN)) hN
 
 @[fun_prop]
 theorem computableInPolyTime_forkExtractKeyWord {α : Type} {enc : α ↪ List Bool}
@@ -725,17 +709,20 @@ theorem computableInPolyTime_forkExtractKeyWord {α : Type} {enc : α ↪ List B
     (hs₁ : ComputableInPolyTime s₁ enc encNat) (hs₂ : ComputableInPolyTime s₂ enc encNat) :
     ComputableInPolyTime
       (fun a => forkExtractKeyWord (N a) (e a) (c₁ a) (c₂ a) (t a) (s₁ a) (s₂ a))
-      enc encNat := by
-  realize_ppt [forkExtractKeyWord]
+      enc encNat :=
+  ComputableInPolyTime.ite_decide (ComputableInPolyTime.binary_lt' hc₂ hc₁)
+    (computableInPolyTime_forkExtractStep hN he hc₁ hc₂ ht hs₁ hs₂)
+    (computableInPolyTime_forkExtractStep hN he hc₂ hc₁ ht hs₂ hs₁)
 
 @[fun_prop]
 theorem isPPTOn_sampleNonceWord {α : Type} {enc : α ↪ List Bool}
     {n N : α → ℕ} (hn : ComputableInPolyTime n enc encUnary)
     (hN : ComputableInPolyTime N enc encNat) :
-    IsPPTOn enc encNat (fun a => sampleNonceWord (n a) (N a)) := by
-  have _ := @computableInPolyTime_unitOrOne
-  have _ := @isPPTOn_sampleModNat
-  realize_ppt [sampleNonceWord]
+    IsPPTOn enc encNat (fun a => sampleNonceWord (n a) (N a)) :=
+  (isPPTOn_sampleModNat (ComputableInPolyTime.unary_add' hn
+      (ComputableInPolyTime.length_bits_comp hN.encoding_comp)) hN).map_with
+    (computableInPolyTime_unitOrOne (hN.comp ComputableInPolyTime.id'.fst')
+      ComputableInPolyTime.id'.snd')
 
 /-! ### Statistical closeness for unit-nonce sampling -/
 

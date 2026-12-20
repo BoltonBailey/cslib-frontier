@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Computational.ShamirIBS.Security.Presample
 import CslibFrontier.Crypto.Computational.ShamirIBS.Security.TargetGuess
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Probability.PMF.DensityBounds
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 
@@ -75,54 +74,71 @@ private noncomputable def idealTargetDesc {k : ℕ} {Control : Type}
   ((interpret OracleComp.countingUniform (shamirTypedProgram (w := w) machine c d keyC keyD n
     desc.publicKey (banksOfVals desc (zmodUnitToNat (x ^ desc.e)) targetIdx uVec rVec cVec
       (List.replicate (B + 1) [])) tape)).run 0).map
-    fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = targetIdx)
+    fun r => decide (0 < r.1.2.forkTag ∧ r.1.2.slot = targetIdx)
+
+private theorem bind_swap_noTarget {α β γ δ : Type} (μ : PMF α) (ν : PMF β) (ρ : PMF γ)
+    (f : α → α → β → PMF δ) :
+    (μ.bind fun u => μ.bind fun r => ν.bind fun c => f u r c) =
+      (ρ.bind fun _ => μ.bind fun r => ν.bind fun c => μ.bind fun u => f u r c) := by
+  pmf_swap
+
+private theorem bind_swap_target {α β γ δ ε : Type} (ρ : PMF γ) (σ : PMF δ) (μ : PMF α)
+    (ν : PMF β) (f : γ → δ → α → α → β → PMF ε) :
+    (ρ.bind fun x => μ.bind fun r => ν.bind fun c => σ.bind fun t => μ.bind fun u =>
+        f x t u r c) =
+      (ρ.bind fun x => σ.bind fun t => μ.bind fun u => μ.bind fun r => ν.bind fun c =>
+        f x t u r c) := by
+  pmf_swap
+
+private theorem decide_forkTag_slot_eq (t : ℕ) :
+    (fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = t)) =
+      (fun r : (Option ℕ × ShamirForkResult) × ℕ =>
+        decide (0 < r.1.2.forkTag ∧ r.1.2.slot = t)) :=
+  funext fun ⟨⟨_, _⟩, _⟩ => rfl
 
 private theorem hop5to6_le_ideal_desc {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp)
     (c d keyC keyD n w : ℕ) (desc : RSADesc) (tape : List Bool) :
-    let B := savedCoinBudget c d keyC keyD n
-    let prog := savedShamirReplay machine
+    (((interpret (simOverwriteOracle w desc) (savedShamirReplay machine
       (fun op word => OracleComp.query (spec := RawShamirSpec) (op, word))
-      c d keyC keyD (n, encRSAPublicKey desc.publicKey, tape)
-    (((interpret (simOverwriteOracle w desc) prog).run ⟨[], [], [], []⟩).bind
+      c d keyC keyD (n, encRSAPublicKey desc.publicKey, tape))).run ⟨[], [], [], []⟩).bind
         fun p => shamirSimFinishCheck w desc p.1 p.2) true ≤
-      (Probability.dyadicSize (B + 1) : ℝ≥0∞) *
+      (Probability.dyadicSize (savedCoinBudget c d keyC keyD n + 1) : ℝ≥0∞) *
         idealTargetDesc machine c d keyC keyD n w desc tape true := by
-  intro B prog
+  have hm1 : (fun ((_, res), _) => decide (0 < res.forkTag)) =
+      (fun r : (Option ℕ × ShamirForkResult) × ℕ => decide (0 < r.1.2.forkTag)) :=
+    funext fun ⟨⟨_, _⟩, _⟩ => rfl
   have hbd := isQueryBounded_rawSavedShamirReplay machine c d keyC keyD n
     (encRSAPublicKey desc.publicKey) tape
-  rw [hop5_simOverwrite_eq_noTargetTyped desc (List.replicate (B + 1) []) prog hbd]
-  let uIID := Probability.PMF.iid (PMF.uniformOfFintype (ZMod desc.modulus)ˣ) (B + 1)
-  have hsw1 : (uIID.bind fun uVec => uIID.bind fun rVec =>
-        (PMF.uniformOfFintype (Fin (B + 1) → BitString w)).bind fun cVec =>
-          (typedEval w B desc.publicKey (banksOfVals desc 0 (B + 1) uVec rVec cVec
-            (List.replicate (B + 1) [])) prog initForkState 0).map
-            fun ((_, res), _) => decide (0 < res.forkTag)) =
-      ((PMF.uniformOfFintype (ZMod desc.modulus)ˣ).bind fun _ =>
-        uIID.bind fun rVec => (PMF.uniformOfFintype (Fin (B + 1) → BitString w)).bind fun cVec =>
-          uIID.bind fun uVec => (typedEval w B desc.publicKey (banksOfVals desc 0 (B + 1) uVec rVec
-            cVec (List.replicate (B + 1) [])) prog initForkState 0).map
-            fun ((_, res), _) => decide (0 < res.forkTag)) := by pmf_swap
-  rw [hsw1]
-  have hmid : _ ≤ (Probability.dyadicSize (B + 1) : ℝ≥0∞) *
-      ((PMF.uniformOfFintype (ZMod desc.modulus)ˣ).bind fun x =>
-        uIID.bind fun rVec => (PMF.uniformOfFintype (Fin (B + 1) → BitString w)).bind fun cVec =>
-          (ProbComp.eval (ProbComp.sampleDyadicIndex (B + 1))).bind fun targetIdx =>
-            uIID.bind fun uVec => ((interpret OracleComp.countingUniform
-              (shamirTypedProgram (w := w) machine c d keyC keyD n desc.publicKey
-                (banksOfVals desc (zmodUnitToNat (x ^ desc.e)) targetIdx uVec rVec cVec
-                  (List.replicate (B + 1) [])) tape)).run 0).map
-              fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = targetIdx)) true :=
-    Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun x _ =>
-      Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun rVec _ =>
-        Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun cVec _ => by
-          simpa only [typedEval, typedRun, initForkState, shamirTypedProgram, banksOfVals_answers,
-            List.length_replicate, B, prog, PFunctor.FreeM.bind_eq_bind] using
-            hop6_noTarget_le_dyadic_target desc (List.replicate (B + 1) []) prog hbd rVec cVec x
-  exact hmid.trans_eq (congrArg ((Probability.dyadicSize (B + 1) : ℝ≥0∞) * ·)
-    (congrArg (fun m : PMF Bool => m true) (by
-      dsimp only [idealTargetDesc]
-      pmf_swap)))
+  have h5 := hop5_simOverwrite_eq_noTargetTyped (w := w) desc
+    (List.replicate (savedCoinBudget c d keyC keyD n + 1) []) _ hbd
+  rw [hm1] at h5
+  rw [h5, bind_swap_noTarget (ρ := PMF.uniformOfFintype (ZMod desc.modulus)ˣ)]
+  have hte : ∀ (x : (ZMod desc.modulus)ˣ) (targetIdx : ℕ)
+      (uVec rVec : Fin (savedCoinBudget c d keyC keyD n + 1) → (ZMod desc.modulus)ˣ)
+      (cVec : Fin (savedCoinBudget c d keyC keyD n + 1) → BitString w),
+      (interpret OracleComp.countingUniform (shamirTypedProgram (w := w) machine c d keyC keyD n
+        desc.publicKey (banksOfVals desc (zmodUnitToNat (x ^ desc.e)) targetIdx uVec rVec cVec
+          (List.replicate (savedCoinBudget c d keyC keyD n + 1) [])) tape)).run 0 =
+      typedEval w (savedCoinBudget c d keyC keyD n) desc.publicKey
+        (banksOfVals desc (zmodUnitToNat (x ^ desc.e)) targetIdx uVec rVec cVec
+          (List.replicate (savedCoinBudget c d keyC keyD n + 1) []))
+        (savedShamirReplay machine
+          (fun op word => OracleComp.query (spec := RawShamirSpec) (op, word))
+          c d keyC keyD (n, encRSAPublicKey desc.publicKey, tape)) initForkState 0 :=
+    fun _ _ _ _ _ => by
+      simp only [typedEval, typedRun, initForkState, shamirTypedProgram, banksOfVals_answers,
+        List.length_replicate, PFunctor.FreeM.bind_eq_bind]
+  dsimp only [idealTargetDesc]
+  simp_rw [hte]
+  rw [← bind_swap_target]
+  refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun x _ =>
+    Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun rVec _ =>
+      Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun cVec _ => ?_
+  have h6 := hop6_noTarget_le_dyadic_target (w := w) desc
+    (List.replicate (savedCoinBudget c d keyC keyD n + 1) []) _ hbd rVec cVec x
+  simp_rw [hm1, decide_forkTag_slot_eq] at h6
+  exact h6
 
 private theorem hop1to6_le_idealTarget {k : ℕ} {Control : Type}
     (gen : RSAGen) (challengeWidth : ℕ → ℕ)
@@ -142,18 +158,20 @@ private theorem hop1to6_le_idealTarget {k : ℕ} {Control : Type}
               (encProd encUnary encBits (n, pk))) s)
     (hsize : ∀ desc ∈ (gen n).support, n ≤ desc.p.size ∧ n ≤ desc.q.size)
     (hw : ∀ desc ∈ (gen n).support, 2 ^ challengeWidth n < desc.e.minFac) :
-    let B := savedCoinBudget c d keyC keyD n
-    let w := challengeWidth n
-    let err : ℝ≥0∞ := (B : ℝ≥0∞) * (5 / 2 ^ n : ℝ≥0∞) +
-      (((2 * B) * B + (2 * B).choose 2 : ℕ) : ℝ≥0∞) * (4 / 2 ^ n : ℝ≥0∞)
     shamirIBSEufIdCmaGame gen challengeWidth program n true ≤
-      (Probability.dyadicSize (B + 1) : ℝ≥0∞) *
+      (Probability.dyadicSize (savedCoinBudget c d keyC keyD n + 1) : ℝ≥0∞) *
         ((shamirFirstDist gen c d keyC keyD n challengeWidth).bind fun s =>
           ((interpret OracleComp.countingUniform
-            (shamirTypedProgram (w := w) machine c d keyC keyD n s.desc.publicKey
+            (shamirTypedProgram (w := challengeWidth n) machine c d keyC keyD n s.desc.publicKey
               s.zeroBanks s.tape)).run 0).map
-            fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = s.targetIdx)) true + err := by
-  intro B w err
+            fun r => decide (0 < r.1.2.forkTag ∧ r.1.2.slot = s.targetIdx)) true +
+        ((savedCoinBudget c d keyC keyD n : ℝ≥0∞) * (5 / 2 ^ n : ℝ≥0∞) +
+          (((2 * savedCoinBudget c d keyC keyD n) * savedCoinBudget c d keyC keyD n +
+            (2 * savedCoinBudget c d keyC keyD n).choose 2 : ℕ) : ℝ≥0∞) * (4 / 2 ^ n : ℝ≥0∞)) := by
+  let B := savedCoinBudget c d keyC keyD n
+  let w := challengeWidth n
+  let err : ℝ≥0∞ := (B : ℝ≥0∞) * (5 / 2 ^ n : ℝ≥0∞) +
+    (((2 * B) * B + (2 * B).choose 2 : ℕ) : ℝ≥0∞) * (4 / 2 ^ n : ℝ≥0∞)
   let simGame : Game := (gen n).bind fun desc =>
     (BitString.uniformList B).bind fun tape =>
       ((interpret (simOverwriteOracle w desc) (savedShamirReplay machine
@@ -173,18 +191,22 @@ private theorem hop1to6_le_idealTarget {k : ℕ} {Control : Type}
         (encRSAPublicKey desc.publicKey) tape)
   have h1 := hclose {true}
   simp only [PMF.toOuterMeasure_apply_singleton] at h1
+  have hsw : ((gen n).bind fun desc => (BitString.uniformList B).bind fun tape =>
+        idealTargetDesc machine c d keyC keyD n w desc tape) =
+      ((shamirFirstDist gen c d keyC keyD n challengeWidth).bind fun s =>
+        ((interpret OracleComp.countingUniform
+          (shamirTypedProgram (w := challengeWidth n) machine c d keyC keyD n s.desc.publicKey
+            s.zeroBanks s.tape)).run 0).map
+          fun r => decide (0 < r.1.2.forkTag ∧ r.1.2.slot = s.targetIdx)) := by
+    simp only [shamirFirstDist, idealTargetDesc, ShamirFirstState.zeroBanks, ShamirFirstState.banks,
+      pmf_norm]
+    pmf_swap
   refine h1.trans (add_le_add ?_ le_rfl)
-  have h2 : simGame true ≤ (Probability.dyadicSize (B + 1) : ℝ≥0∞) *
-      ((gen n).bind fun desc => (BitString.uniformList B).bind fun tape =>
-        idealTargetDesc machine c d keyC keyD n w desc tape) true :=
-    Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun desc _ =>
-      Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun tape _ =>
-        hop5to6_le_ideal_desc machine c d keyC keyD n w desc tape
-  refine h2.trans_eq (congrArg ((Probability.dyadicSize (B + 1) : ℝ≥0∞) * ·)
-    (congrArg (fun m : PMF Bool => m true) ?_))
-  simp only [shamirFirstDist, idealTargetDesc, ShamirFirstState.zeroBanks, ShamirFirstState.banks,
-    pmf_norm]
-  pmf_swap
+  rw [← hsw]
+  dsimp only [simGame]
+  exact Probability.PMF.bind_apply_le_mul_bind_apply_on_support (gen n) fun desc _ =>
+    Probability.PMF.bind_apply_le_mul_bind_apply_on_support (BitString.uniformList B) fun tape _ =>
+      hop5to6_le_ideal_desc machine c d keyC keyD n w desc tape
 
 /-- Concrete per-parameter adaptive `EUF-ID-CMA` security bound for RSA Shamir IBS: on any
 security parameter `n` where keys in `(gen n).support` fit within `keyC * (n + 1) ^ keyD`,
@@ -221,30 +243,26 @@ theorem succProbability_shamirIBSEufIdCma_le {k : ℕ} {Control : Type}
             √(((B + 1 : ℕ) : ℝ) *
               ((succ : ℝ) + 2 * ((B + 1 : ℕ) : ℝ) * ((5 : ℝ) / 2 ^ n : ℝ)))) := by
   intro B w succ
-  set rhsMid : ℝ≥0∞ := (Probability.dyadicSize (B + 1) : ℝ≥0∞) *
-    ((shamirFirstDist gen c d keyC keyD n challengeWidth).bind fun s =>
-      ((interpret OracleComp.countingUniform
-        (shamirTypedProgram (w := w) machine c d keyC keyD n s.desc.publicKey
-          s.zeroBanks s.tape)).run 0).map
-        fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = s.targetIdx)) true
-  set err : ℝ≥0∞ := (B : ℝ≥0∞) * (5 / 2 ^ n : ℝ≥0∞) +
-    (((2 * B) * B + (2 * B).choose 2 : ℕ) : ℝ≥0∞) * (4 / 2 ^ n : ℝ≥0∞)
-  have hrhsNe : rhsMid ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)
-  have h1 : (Game.succProbability (shamirIBSEufIdCmaGame gen challengeWidth program n) : ℝ≥0∞) ≤
-      rhsMid + err := by
-    rw [Game.coe_succProbability_ennreal]
-    exact hop1to6_le_idealTarget gen challengeWidth program machine c d keyC keyD n
-      hkey hcoins hsize hw
-  ennreal_to_real at h1
-  dsimp only [err] at h1
-  ennreal_to_real at h1
-  have h7 : rhsMid.toReal ≤ (Probability.dyadicSize (B + 1) : ℝ) *
-      (((B + 1 : ℕ) : ℝ) / (2 ^ w : ℝ) +
-        √(((B + 1 : ℕ) : ℝ) *
-          ((succ : ℝ) + 2 * ((B + 1 : ℕ) : ℝ) * ((5 : ℝ) / (2 ^ n : ℝ))))) :=
-    hop7_ideal_toReal_le machine c d keyC keyD n gen challengeWidth hsize hw (p := rhsMid) le_rfl
-  linarith [h1, h7]
+  have h1 := hop1to6_le_idealTarget gen challengeWidth program machine c d keyC keyD n
+    hkey hcoins hsize hw
+  rw [← Game.coe_succProbability_ennreal] at h1
+  have hdiv_ne : ∀ a : ℝ≥0∞, a ≠ ⊤ → a / 2 ^ n ≠ ⊤ := fun _ ha =>
+    ENNReal.div_ne_top ha (pow_ne_zero _ two_ne_zero)
+  have h5_ne := ENNReal.mul_ne_top (ENNReal.natCast_ne_top B) (hdiv_ne 5 ENNReal.ofNat_ne_top)
+  have h4_ne := ENNReal.mul_ne_top (ENNReal.natCast_ne_top ((2 * B) * B + (2 * B).choose 2))
+    (hdiv_ne 4 ENNReal.ofNat_ne_top)
+  have herr_ne := ENNReal.add_ne_top.mpr ⟨h5_ne, h4_ne⟩
+  have h1r := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr
+    ⟨ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _), herr_ne⟩) h1
+  rw [ENNReal.coe_toReal, ENNReal.toReal_add (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
+    (PMF.apply_ne_top _ _)) herr_ne, add_comm] at h1r
+  refine h1r.trans (add_le_add (le_of_eq ?_) (hop7_ideal_toReal_le machine c d keyC keyD n gen
+    challengeWidth hsize hw (by
+      simp_rw [decide_forkTag_slot_eq]
+      exact le_rfl)))
+  rw [ENNReal.toReal_add h5_ne h4_ne, ENNReal.toReal_mul, ENNReal.toReal_mul,
+    ENNReal.toReal_div, ENNReal.toReal_div, ENNReal.toReal_pow, ENNReal.toReal_natCast,
+    ENNReal.toReal_natCast, ENNReal.toReal_ofNat, ENNReal.toReal_ofNat, ENNReal.toReal_ofNat]
 
 end Cslib.Crypto.ShamirIBS
 
@@ -293,14 +311,13 @@ theorem RSAUnitOneWay.shamirIBSEufIdCma {gen : RSAGen} (h : RSAUnitOneWay gen)
     refine (hpk'.and (hsize.and hw)).mono fun n ⟨hn_pk, hn_size, hn_w⟩ => ?_
     have hle := succProbability_shamirIBSEufIdCma_le gen challengeWidth program machine
       c d 1 keyD n hn_pk (hcoins n) hn_size hn_w
-    have hch : (2 * B n).choose 2 ≤ (2 * B n) * (2 * B n) := by
-      rw [Nat.choose_two_right]
-      exact (Nat.div_le_self _ 2).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ 1))
     have hchR : (((2 * B n) * B n + (2 * B n).choose 2 : ℕ) : ℝ) ≤
         (((2 * B n) * B n + (2 * B n) * (2 * B n) : ℕ) : ℝ) := by
-      exact_mod_cast Nat.add_le_add_left hch _
+      exact_mod_cast Nat.add_le_add_left (by
+        rw [Nat.choose_two_right]
+        exact (Nat.div_le_self _ 2).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ 1))) _
     have hdyR : (Probability.dyadicSize (B n + 1) : ℝ) ≤ ((2 * (B n + 2) : ℕ) : ℝ) := by
-      exact_mod_cast (Probability.dyadicSize_le (B n + 1)).trans_eq (by ring)
+      exact_mod_cast (Probability.dyadicSize_le (B n + 1)).trans_eq (by omega)
     refine hle.trans (add_le_add
       (add_le_add le_rfl (mul_le_mul_of_nonneg_right hchR (by positivity))) ?_)
     rw [show ((B n + 1 : ℕ) : ℝ) / (2 ^ challengeWidth n : ℝ) =

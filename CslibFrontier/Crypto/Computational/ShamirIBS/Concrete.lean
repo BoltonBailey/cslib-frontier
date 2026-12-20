@@ -11,11 +11,11 @@ public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion.Concrete
 public import CslibFrontier.Crypto.Computational.ShamirIBS.Security
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete Security Bounds, Finite-Control Transfers, and Separations for RSA Shamir IBS
@@ -141,54 +141,59 @@ theorem shamirConcreteError_lt_one {B w n : ℕ} {εRSA : ℝ≥0}
   rw [← NNReal.coe_lt_coe, coe_shamirConcreteError, NNReal.coe_one]
   have hpowN : (0 : ℝ) < 2 ^ n := by positivity
   have hpowW : (0 : ℝ) < 2 ^ w := by positivity
-  have hch : (2 * B).choose 2 ≤ 2 * B ^ 2 := by
+  have hch : (2 * B).choose 2 ≤ 2 * (B * B) := by
     rw [Nat.choose_two_right]
-    exact Nat.div_le_of_le_mul (by nlinarith [Nat.sub_le (2 * B) 1])
-  have hnat : B * 5 + ((2 * B) * B + (2 * B).choose 2) * 4 ≤ 16 * (B + 1) ^ 2 := by nlinarith
-  have hhnR : (640 : ℝ) * (B + 2) ^ 2 * (B + 1) ^ 2 ≤ 2 ^ n := by exact_mod_cast hn
-  have hhwR : (8 : ℝ) * (B + 2) * (B + 1) ≤ 2 ^ w := by exact_mod_cast hw
-  have hdy : (Probability.dyadicSize (B + 1) : ℝ) ≤ 2 * (B + 2) := by
-    exact_mod_cast (Probability.dyadicSize_le (B + 1)).trans_eq (by ring)
+    exact Nat.div_le_of_le_mul ((Nat.mul_le_mul_left _ (Nat.sub_le _ 1)).trans_eq
+      (by rw [Nat.mul_left_comm, Nat.mul_assoc]))
+  have hnat : B * 5 + ((2 * B) * B + (2 * B).choose 2) * 4 ≤ 16 * (B + 1) ^ 2 := by
+    simp only [sq, Nat.add_mul, Nat.mul_add, one_mul, mul_one]
+    rw [Nat.mul_assoc 2 B B]
+    omega
+  have hdyN : Probability.dyadicSize (B + 1) ≤ 2 * (B + 2) :=
+    (Probability.dyadicSize_le (B + 1)).trans_eq (by omega)
   have hterm12 : (B : ℝ) * ((5 : ℝ) / 2 ^ n) +
       (((2 * B) * B + (2 * B).choose 2 : ℕ) : ℝ) * ((4 : ℝ) / 2 ^ n) ≤ 1 / 4 := by
-    rw [show (B : ℝ) * ((5 : ℝ) / 2 ^ n) +
-        (((2 * B) * B + (2 * B).choose 2 : ℕ) : ℝ) * ((4 : ℝ) / 2 ^ n) =
-        ((B * 5 + ((2 * B) * B + (2 * B).choose 2) * 4 : ℕ) : ℝ) / 2 ^ n by push_cast; ring,
-      div_le_iff₀ hpowN]
-    have h4 : (4 : ℝ) ≤ (B + 2) ^ 2 := by nlinarith
-    have hnumR : ((B * 5 + ((2 * B) * B + (2 * B).choose 2) * 4 : ℕ) : ℝ) ≤
-        16 * (B + 1) ^ 2 := by exact_mod_cast hnat
-    have h16 : (16 : ℝ) * (B + 1) ^ 2 ≤ 1 / 4 * (640 * (B + 2) ^ 2 * (B + 1) ^ 2) := by
-      nlinarith [sq_nonneg ((B : ℝ) + 1)]
+    have hnumR : (4 : ℝ) * ((B * 5 + ((2 * B) * B + (2 * B).choose 2) * 4 : ℕ) : ℝ) ≤ 2 ^ n := by
+      exact_mod_cast ((Nat.mul_le_mul_left 4 hnat).trans_eq (Nat.mul_assoc 4 16 _).symm).trans <|
+        (Nat.mul_le_mul_right _ (by decide : 64 ≤ 640 * 4)).trans <|
+          (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 640
+            (Nat.pow_le_pow_left (Nat.le_add_left 2 B) 2))).trans hn
+    rw [← mul_div_assoc, ← mul_div_assoc, ← add_div, div_le_iff₀ hpowN]
+    push_cast at hnumR ⊢
     linarith
   have htermW : (Probability.dyadicSize (B + 1) : ℝ) * (((B + 1 : ℕ) : ℝ) / (2 ^ w : ℝ)) ≤
       1 / 4 := by
-    rw [show (((B + 1 : ℕ) : ℝ) / (2 ^ w : ℝ)) = ((B : ℝ) + 1) / 2 ^ w by push_cast; rfl]
-    calc (Probability.dyadicSize (B + 1) : ℝ) * (((B : ℝ) + 1) / 2 ^ w)
-        ≤ (2 * (B + 2) * (B + 1)) / 2 ^ w := by
-          rw [← mul_div_assoc]; exact div_le_div_of_nonneg_right
-            (mul_le_mul_of_nonneg_right hdy (by positivity)) hpowW.le
-      _ ≤ 1 / 4 := by rw [div_le_iff₀ hpowW]; linarith
-  have hεR : (64 : ℝ) * (B + 2) ^ 2 * (B + 1) * εRSA < 1 := by exact_mod_cast hε
-  have hrad_n : 4 * (B + 2 : ℝ) ^ 2 * ((B + 1 : ℝ) * (2 * (B + 1 : ℝ) * ((5 : ℝ) / 2 ^ n))) ≤
-      1 / 16 := by
-    rw [show 4 * (B + 2 : ℝ) ^ 2 * ((B + 1 : ℝ) * (2 * (B + 1 : ℝ) * ((5 : ℝ) / 2 ^ n))) =
-      (40 * (B + 2 : ℝ) ^ 2 * (B + 1 : ℝ) ^ 2) / 2 ^ n by ring, div_le_iff₀ hpowN]
+    have hnumWR : (4 : ℝ) * ((Probability.dyadicSize (B + 1) : ℝ) * ((B + 1 : ℕ) : ℝ)) ≤
+        2 ^ w := by
+      exact_mod_cast (Nat.mul_le_mul_left 4 (Nat.mul_le_mul_right (B + 1) hdyN)).trans (by
+        rw [← Nat.mul_assoc, ← Nat.mul_assoc]
+        exact hw)
+    rw [← mul_div_assoc, div_le_iff₀ hpowW]
     linarith
   have hsqrt : (Probability.dyadicSize (B + 1) : ℝ) *
       √(((B + 1 : ℕ) : ℝ) * ((εRSA : ℝ) + 2 * ((B + 1 : ℕ) : ℝ) * ((5 : ℝ) / 2 ^ n))) <
       1 / 2 := by
     rw [← Real.sqrt_sq (Nat.cast_nonneg _), ← Real.sqrt_mul (sq_nonneg _)]
     refine (Real.sqrt_lt_sqrt (by positivity) ?_).trans_eq (Real.sqrt_sq (by norm_num))
-    calc (Probability.dyadicSize (B + 1) : ℝ) ^ 2 *
-          (((B + 1 : ℕ) : ℝ) * ((εRSA : ℝ) + 2 * ((B + 1 : ℕ) : ℝ) * ((5 : ℝ) / 2 ^ n)))
-        ≤ (2 * (B + 2 : ℝ)) ^ 2 *
-            (((B + 1 : ℕ) : ℝ) * ((εRSA : ℝ) + 2 * ((B + 1 : ℕ) : ℝ) * ((5 : ℝ) / 2 ^ n))) := by
-          gcongr
-      _ = 4 * (B + 2 : ℝ) ^ 2 * (B + 1 : ℝ) * εRSA +
-            4 * (B + 2 : ℝ) ^ 2 * ((B + 1 : ℝ) * (2 * (B + 1 : ℝ) * ((5 : ℝ) / 2 ^ n))) := by
-          push_cast; ring
-      _ < (1 / 2 : ℝ) ^ 2 := by linarith
+    have hεR : (64 : ℝ) * ((B + 2 : ℕ) : ℝ) ^ 2 * ((B + 1 : ℕ) : ℝ) * εRSA < 1 := by
+      exact_mod_cast hε
+    have hrad_n : 4 * ((B + 2 : ℕ) : ℝ) ^ 2 *
+        (((B + 1 : ℕ) : ℝ) * (2 * ((B + 1 : ℕ) : ℝ) * ((5 : ℝ) / 2 ^ n))) ≤ 1 / 16 := by
+      have h640 : (16 : ℝ) * (4 * ((B + 2 : ℕ) : ℝ) ^ 2 *
+          (((B + 1 : ℕ) : ℝ) * (2 * ((B + 1 : ℕ) : ℝ) * (5 : ℝ)))) ≤ 2 ^ n := by
+        exact_mod_cast (show 16 * (4 * (B + 2) ^ 2 * ((B + 1) * (2 * (B + 1) * 5))) ≤ 2 ^ n by
+          convert hn using 1
+          ring)
+      simp only [← mul_div_assoc, div_le_iff₀ hpowN]
+      linarith
+    have hdyR : (Probability.dyadicSize (B + 1) : ℝ) ≤ 2 * ((B + 2 : ℕ) : ℝ) := by
+      exact_mod_cast hdyN
+    refine (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (Nat.cast_nonneg _) hdyR 2)
+      (by positivity)).trans_lt ?_
+    rw [mul_pow, mul_add, mul_add]
+    norm_num
+    simp only [mul_assoc, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one] at hεR hrad_n ⊢
+    linarith
   linarith
 
 /-! ### Concrete unit-RSA and standard-RSA EUF-ID-CMA bounds -/
@@ -414,35 +419,24 @@ def zeroQueryOneForger :
   fun _ _ => pure ([], [], encodeSig (1, 1))
 
 /-- `zeroQueryOneForger` is uniform strict oracle PPT. -/
-theorem isOraclePPT_zeroQueryOneForger : IsOraclePPT encShamirForgery zeroQueryOneForger := by
-  have _ : ComputableInPolyTime
-      (fun _ : ℕ × List Bool => (([] : List Bool), ([] : List Bool), encodeSig (1, 1)))
-      (encProd encUnary encBits) encShamirForgery := by
-    fun_prop
-  realize_ppt [zeroQueryOneForger]
+theorem isOraclePPT_zeroQueryOneForger : IsOraclePPT encShamirForgery zeroQueryOneForger :=
+  (ComputableInPolyTime.const (([] : List Bool), ([] : List Bool), encodeSig (1, 1))).isOraclePPTOn
 
 private theorem verifyWord_encodeSig_one_one (desc : RSADesc) (u : (ZMod desc.modulus)ˣ)
     (c : ℕ) :
     verifyWord desc.publicKey (zmodUnitToNat u) c (encodeSig (1, 1)) = decide (u = 1) := by
   have h1 : 1 < desc.modulus := desc.modulus_gt_one
-  have hN0 : desc.modulus ≠ 0 := desc.modulus_pos.ne'
-  have : NeZero desc.modulus := ⟨hN0⟩
-  have hu_lt : zmodUnitToNat u < desc.modulus := zmodUnitToNat_lt u
+  have : NeZero desc.modulus := ⟨desc.modulus_pos.ne'⟩
   have : Fact (1 < desc.modulus) := ⟨h1⟩
-  simp only [verifyWord, decodeSig_encodeSig, desc.modulus_pos, decide_true, h1,
-    Bool.true_and, powMod_of_ne_zero hN0, one_pow, Nat.mod_eq_of_lt h1,
-    Nat.mod_eq_of_lt hu_lt, mul_one]
+  simp only [verifyWord, decodeSig_encodeSig, desc.modulus_pos, decide_true, h1, Bool.true_and,
+    powMod_of_ne_zero desc.modulus_pos.ne', one_pow, Nat.mod_eq_of_lt h1,
+    Nat.mod_eq_of_lt (zmodUnitToNat_lt u), mul_one]
   apply Bool.eq_iff_iff.mpr
   simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
-  constructor
-  · intro h
-    apply Units.ext
-    apply ZMod.val_injective
-    rw [Units.val_one, ZMod.val_one]
-    exact h.2.symm
-  · intro h
-    subst h
-    simp [zmodUnitToNat, ZMod.val_one]
+  refine ⟨fun h => Units.ext (ZMod.val_injective _ ?_),
+    fun h => h ▸ by simp [zmodUnitToNat, ZMod.val_one]⟩
+  rw [Units.val_one, ZMod.val_one]
+  exact h.2.symm
 
 private theorem shamirIBSEufIdCmaGame_zeroQueryOneForger_apply_true
     (gen : RSAGen) (challengeWidth : ℕ → ℕ) (n : ℕ) :
@@ -511,8 +505,13 @@ theorem isOraclePPT_signReplayForger : IsOraclePPT encShamirForgery signReplayFo
     IsOraclePPTOn.query_take_with (opEncoding := encShamirOracleOp)
       (ComputableInPolyTime.const ShamirOracleOp.sign)
       (ComputableInPolyTime.const (encProd encBits encBits ([], [])))
-      (by realize_ppt)
-  realize_ppt [signReplayForger]
+      (ComputableInPolyTime.unary_add'
+        (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2)
+          (ComputableInPolyTime.length_bits_comp ComputableInPolyTime.id'.snd'))
+        (ComputableInPolyTime.const 4))
+  simpa only [IsOraclePPT, signReplayForger, bind_pure_comp] using
+    hq.map_with ((ComputableInPolyTime.const ([] : List Bool)).prod
+      ((ComputableInPolyTime.const ([true] : List Bool)).prod ComputableInPolyTime.id'.snd'))
 
 private theorem length_encodeSig_lt_of_lt {N e t s : ℕ} (ht : t < N) (hs : s < N) :
     (encodeSig (t, s)).length ≤ 2 * (encRSAPublicKey ⟨N, e⟩).length + 4 := by
@@ -536,41 +535,31 @@ private theorem shamirIBSEufIdCmaGame_signReplayForger_desc_ge (n : ℕ) (w : �
     (Decoder.bits.pair Decoder.bits).decode_enc ([], []), realH1Query, realH2Query, memoize,
     List.lookup_nil, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
     PMF.pure_bind, shamirFinishCheck, Function.comp_def, Prod.map, id_eq]
-  refine Probability.PMF.le_bind_apply_on_support _ fun u _ => ?_
-  refine Probability.PMF.le_bind_apply_on_support _ fun r hr => ?_
-  refine Probability.PMF.le_bind_apply_on_support _ fun ch0 hch0 => ?_
-  set t := commitWord desc.modulus desc.e r
-  set s := respondWord desc.modulus (extractKeyWord desc (zmodUnitToNat u)) r (challengeVal ch0)
-  have ht_lt : t < desc.modulus := commitWord_lt desc.modulus_pos desc.e r
-  have hs_lt : s < desc.modulus := respondWord_lt desc.modulus_pos _ r _
-  have hlenSig : (signCoreWord desc.modulus desc.e (extractKeyWord desc (zmodUnitToNat u)) r
-      (challengeVal ch0)).length ≤ 2 * (encRSAPublicKey desc.publicKey).length + 4 :=
-    length_encodeSig_lt_of_lt ht_lt hs_lt
-  rw [List.take_of_length_le hlenSig]
-  have hdec1 : (decodeSig (signCoreWord desc.modulus desc.e
-      (extractKeyWord desc (zmodUnitToNat u)) r (challengeVal ch0))).1 = t := by
-    simp [signCoreWord, decodeSig_encodeSig, t]
-  have hpt_ne : hashPoint [] t [true] ≠ hashPoint [] t [] := by
-    intro heq
-    have hinj := hashPoint_injective (a₁ := ([], t, [true])) (a₂ := ([], t, [])) heq
+  refine Probability.PMF.le_bind_apply_on_support _ fun u _ =>
+    Probability.PMF.le_bind_apply_on_support _ fun r hr =>
+      Probability.PMF.le_bind_apply_on_support _ fun ch0 hch0 => ?_
+  rw [List.take_of_length_le (show (signCoreWord desc.modulus desc.e
+    (extractKeyWord desc (zmodUnitToNat u)) r (challengeVal ch0)).length ≤ _ from
+    length_encodeSig_lt_of_lt (commitWord_lt desc.modulus_pos desc.e r)
+      (respondWord_lt desc.modulus_pos _ r _))]
+  have hpt_ne : hashPoint [] (commitWord desc.modulus desc.e r) [true] ≠
+      hashPoint [] (commitWord desc.modulus desc.e r) [] := fun heq => by
+    have hinj := hashPoint_injective (a₁ := ([], commitWord desc.modulus desc.e r, [true]))
+      (a₂ := ([], commitWord desc.modulus desc.e r, [])) heq
     simp at hinj
   have hr_cop : Nat.Coprime r desc.modulus := by
     simp only [sampleNonceWord, ProbComp.eval_map, PMF.mem_support_map_iff] at hr
     rcases hr with ⟨m, _, rfl⟩
     exact coprime_unitOrOne desc.modulus m
-  have hver : verifyWord desc.publicKey (zmodUnitToNat u) (challengeVal ch0)
-      (signCoreWord desc.modulus desc.e (extractKeyWord desc (zmodUnitToNat u)) r
-        (challengeVal ch0)) = true :=
-    verifyWord_signCoreWord_extractKey desc (coprime_zmodUnitToNat u) hr_cop (challengeVal ch0)
-  simp only [hdec1, List.lookup_cons, beq_self_eq_true, beq_false_of_ne hpt_ne,
-    List.lookup_nil, List.contains_nil, List.contains_cons, Bool.not_false,
-    Bool.and_true, PMF.bind_bind, PMF.pure_bind, PMF.bind_apply, PMF.pure_apply]
-  have hch0_len : ch0.length = w := BitString.length_of_mem_support_uniformList hch0
-  have hch0_prob : (BitString.uniformList w) ch0 = (2 ^ w : ℝ≥0∞)⁻¹ := by
-    simp [BitString.uniformList_apply, hch0_len]
+  have hver := verifyWord_signCoreWord_extractKey desc (coprime_zmodUnitToNat u) hr_cop
+    (challengeVal ch0)
+  simp only [signCoreWord] at hver
+  simp only [signCoreWord, decodeSig_encodeSig, List.lookup_cons, beq_self_eq_true,
+    beq_false_of_ne hpt_ne, List.lookup_nil, List.contains_nil, List.contains_cons,
+    Bool.not_false, Bool.and_true, PMF.bind_bind, PMF.pure_bind, PMF.bind_apply, PMF.pure_apply]
   have hneq : (([], [true]) == (([] : List Bool), ([] : List Bool))) = false := by decide
   refine le_trans ?_ (le_tsum _ ch0)
-  simp [hver, hch0_prob, hneq]
+  simp [hver, hneq, BitString.uniformList_apply, BitString.length_of_mem_support_uniformList hch0]
 
 /-- Unconditional `1`-`sign`-query lower bound: for every `RSAGen`, `challengeWidth`, and `n`,
 `signReplayForger` succeeds in `shamirIBSEufIdCmaGame` with probability at least
@@ -614,10 +603,12 @@ theorem isOraclePPT_eOneForger : IsOraclePPT encShamirForgery eOneForger := by
     IsOraclePPTOn.query_take_with (opEncoding := encShamirOracleOp)
       (ComputableInPolyTime.const ShamirOracleOp.hashId)
       (ComputableInPolyTime.const ([] : List Bool))
-      (by realize_ppt)
-  have _ := Decoder.nat.computableInPolyTime
-  have _ := computableInPolyTime_encodeSig
-  realize_ppt [eOneForger]
+      (ComputableInPolyTime.length_bits_comp ComputableInPolyTime.id'.snd')
+  simpa only [IsOraclePPT, eOneForger, bind_pure_comp] using
+    hq.map_with ((ComputableInPolyTime.const ([] : List Bool)).prod
+      ((ComputableInPolyTime.const ([] : List Bool)).prod
+        (computableInPolyTime_encodeSig.comp ((ComputableInPolyTime.const 1).prod
+          (Decoder.nat.computableInPolyTime.comp ComputableInPolyTime.id'.snd')))))
 
 private theorem length_encNat_lt_encRSAPublicKey {N e u : ℕ} (hu : u < N) :
     (encNat u).length ≤ (encRSAPublicKey ⟨N, e⟩).length := by
@@ -636,8 +627,6 @@ theorem shamirIBSEufIdCmaGame_eOneForger_eq_pure_true
   refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun desc hdesc => ?_).trans
     (PMF.bind_const _ (PMF.pure true))
   have : NeZero desc.modulus := ⟨desc.modulus_pos.ne'⟩
-  have h1 : 1 < desc.modulus := desc.modulus_gt_one
-  have he : desc.e = 1 := he1 desc hdesc
   dsimp only [eOneForger]
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
     PMF.bind_map]
@@ -646,23 +635,17 @@ theorem shamirIBSEufIdCmaGame_eOneForger_eq_pure_true
     PMF.pure_bind, shamirFinishCheck, Function.comp_def, Prod.map, id_eq]
   refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun u _ => ?_).trans
     (PMF.bind_const _ (PMF.pure true))
-  have hlen : (encNat (zmodUnitToNat u)).length ≤ (encRSAPublicKey desc.publicKey).length :=
-    length_encNat_lt_encRSAPublicKey (zmodUnitToNat_lt u)
-  rw [List.take_of_length_le hlen, Decoder.nat.decode_enc]
+  rw [List.take_of_length_le (length_encNat_lt_encRSAPublicKey (zmodUnitToNat_lt u)),
+    Decoder.nat.decode_enc]
   simp only [List.lookup_cons, beq_self_eq_true, List.contains_nil,
     Bool.not_false, Bool.and_true, PMF.pure_bind]
   refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun ch _ => ?_).trans
     (PMF.bind_const _ (PMF.pure true))
-  have hver : verifyWord desc.publicKey (zmodUnitToNat u) (challengeVal ch)
-      (encodeSig (1, zmodUnitToNat u)) = true := by
-    have hN0 : desc.modulus ≠ 0 := desc.modulus_pos.ne'
-    have hu_lt : zmodUnitToNat u < desc.modulus := zmodUnitToNat_lt u
-    simp only [verifyWord, decodeSig_encodeSig, desc.modulus_pos, h1, hu_lt,
-      powMod_of_ne_zero hN0, he, pow_one, one_pow, Nat.mod_eq_of_lt h1, Nat.mod_eq_of_lt hu_lt,
-      mul_one, beq_self_eq_true, decide_true, Bool.and_eq_true, decide_eq_true_eq, true_and,
-      and_true]
-    exact ⟨Nat.coprime_one_left _, coprime_zmodUnitToNat u⟩
-  simp [hver]
+  simp only [verifyWord, decodeSig_encodeSig, desc.modulus_pos, desc.modulus_gt_one,
+    zmodUnitToNat_lt u, powMod_of_ne_zero desc.modulus_pos.ne', he1 desc hdesc, pow_one, one_pow,
+    Nat.mod_eq_of_lt desc.modulus_gt_one, Nat.mod_eq_of_lt (zmodUnitToNat_lt u), mul_one,
+    beq_self_eq_true, decide_true, Bool.and_true,
+    decide_eq_true (Nat.coprime_one_left _), decide_eq_true (coprime_zmodUnitToNat u)]
 
 /-- Any RSA generator whose supported exponents frequently equal `1` violates
 `EUFIDCMA gen challengeWidth`, witnessed by `1`-`hashId`-query `eOneForger`. -/
