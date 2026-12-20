@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
 public import Mathlib.Logic.Equiv.Fin.Rotate
-public import Mathlib.GroupTheory.Perm.Cycle.Basic
 
 /-!
 # Hamiltonian cycles of exactly-one formulas
@@ -586,6 +585,93 @@ private theorem path_inj {x : Fin S.n} {a b : PV (S.items x)} (h : Vtx.path x a 
   cases h
   rfl
 
+private theorem next_inner (z : Fin S.n → Bool) (x : Fin S.n) (t : Fin (S.items x + 1)) :
+    next z (.path x (.inner t)) = .path x (if z x then PV.rnb t else PV.lnb t) := by
+  cases hx : z x
+  · simp only [next, hx, Bool.false_eq_true, ite_false]
+    induction t using Fin.cases <;> simp
+  · simp only [next, hx, ite_true]
+    induction t using Fin.lastCases <;> simp
+
+private theorem adj_inner_iff {x : Fin S.n} {t : Fin (S.items x + 1)} {b : S.Vtx} :
+    Adj (.path x (.inner t)) b ↔ b = .path x (PV.lnb t) ∨ b = .path x (PV.rnb t) := by
+  simp only [Adj]
+  constructor
+  · rintro (⟨s, rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨s, rfl, rfl⟩ | ⟨rfl, rfl⟩) <;> simp
+  · rintro (rfl | rfl)
+    · induction t using Fin.cases <;> simp
+    · induction t using Fin.lastCases <;> simp
+
+/-- Destination-indexed predecessor specification for `Adj`. -/
+private def AdjIn (a : S.Vtx) : S.Vtx → Prop
+  | .path x (.inner t) => a = .path x (PV.lnb t) ∨ a = .path x (PV.rnb t)
+  | .path x (.left t) =>
+      a = .path x (.inner t.castSucc) ∨ a = .path x (.right t) ∨
+        ∃ c, S.item x t = .gap c false ∧ a = .clause c
+  | .path x (.right t) =>
+      a = .path x (.inner t.succ) ∨ a = .path x (.left t) ∨
+        ∃ c, S.item x t = .gap c true ∧ a = .clause c
+  | .clause c =>
+      ∃ x t p, S.item x t = .gap c p ∧ a = .path x (if p then .left t else .right t)
+  | _ => True
+
+/-- Every arc satisfies the destination-indexed predecessor specification `AdjIn`. -/
+private theorem adj_adjIn {a b : S.Vtx} (h : Adj a b) : AdjIn a b := by
+  rcases a with ⟨x, _ | t | t | t | _⟩ | c | x
+  · rcases h with rfl | rfl
+    · exact .inl rfl
+    · trivial
+  · rcases h with ⟨s, rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨s, rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact .inl rfl
+    · trivial
+    · exact .inl rfl
+    · trivial
+  · rcases h with rfl | h
+    · exact .inr (congrArg _ (PV.rnb_castSucc t).symm)
+    · rcases hi : S.item x t with ⟨c, _ | _⟩ | j <;>
+        simp only [hi, Bool.false_eq_true, ite_false, ite_true] at h <;> subst h
+      · exact .inr (.inl rfl)
+      · exact ⟨x, t, true, hi, rfl⟩
+      · exact .inr (.inl rfl)
+  · rcases h with rfl | h
+    · exact .inl (congrArg _ (PV.lnb_succ t).symm)
+    · rcases hi : S.item x t with ⟨c, _ | _⟩ | j <;>
+        simp only [hi, Bool.false_eq_true, ite_false, ite_true] at h <;> subst h
+      · exact ⟨x, t, false, hi, rfl⟩
+      · exact .inr (.inl rfl)
+      · exact .inr (.inl rfl)
+  · rcases h with rfl | rfl
+    · exact .inr (congrArg _ PV.rnb_last.symm)
+    · trivial
+  · obtain ⟨⟨x, t⟩, _ | _, hi, rfl⟩ := h
+    · exact .inr (.inr ⟨c, hi, rfl⟩)
+    · exact .inr (.inr ⟨c, hi, rfl⟩)
+  · rcases h with rfl | rfl <;> trivial
+
+/-- The arcs into an inner vertex come from its neighbours. -/
+private theorem adj_to_inner {x : Fin S.n} {t : Fin (S.items x + 1)} {a : S.Vtx}
+    (h : Adj a (.path x (.inner t))) : a = .path x (PV.lnb t) ∨ a = .path x (PV.rnb t) :=
+  adj_adjIn h
+
+/-- The arcs into the left end of an item. -/
+private theorem adj_to_left {x : Fin S.n} {t : Fin (S.items x)} {a : S.Vtx}
+    (h : Adj a (.path x (.left t))) :
+    a = .path x (.inner t.castSucc) ∨ a = .path x (.right t) ∨
+      ∃ c, S.item x t = .gap c false ∧ a = .clause c :=
+  adj_adjIn h
+
+/-- The arcs into the right end of an item. -/
+private theorem adj_to_right {x : Fin S.n} {t : Fin (S.items x)} {a : S.Vtx}
+    (h : Adj a (.path x (.right t))) :
+    a = .path x (.inner t.succ) ∨ a = .path x (.left t) ∨
+      ∃ c, S.item x t = .gap c true ∧ a = .clause c :=
+  adj_adjIn h
+
+/-- The arcs into a clause come from the `u` ends of its occurrences. -/
+private theorem adj_to_clause {c : Fin S.k} {a : S.Vtx} (h : Adj a (.clause c)) :
+    ∃ x t p, S.item x t = .gap c p ∧ a = .path x (if p then .left t else .right t) :=
+  adj_adjIn h
+
 section Converse
 
 variable {σ : Perm S.Vtx} (hσ : σ.IsCycleOn Set.univ) (hadj : ∀ w, Adj w (σ w))
@@ -603,149 +689,6 @@ private theorem no_two (x : Fin S.n) (a : S.Vtx) : σ (σ a) ≠ a := by
   rw [card_univ, card_vtx] at this
   omega
 
-omit hσ in
-private theorem adj_inner_iff {x : Fin S.n} {t : Fin (S.items x + 1)} {b : S.Vtx} :
-    Adj (.path x (.inner t)) b ↔ b = .path x (PV.lnb t) ∨ b = .path x (PV.rnb t) := by
-  simp only [Adj]
-  constructor
-  · rintro (⟨s, rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨s, rfl, rfl⟩ | ⟨rfl, rfl⟩) <;> simp
-  · rintro (rfl | rfl)
-    · induction t using Fin.cases <;> simp
-    · induction t using Fin.lastCases <;> simp
-
-omit hσ in
-/-- The arcs into an inner vertex come from its neighbours. -/
-private theorem adj_to_inner {x : Fin S.n} {t : Fin (S.items x + 1)} {a : S.Vtx}
-    (h : Adj a (.path x (.inner t))) : a = .path x (PV.lnb t) ∨ a = .path x (PV.rnb t) := by
-  rcases a with ⟨y, v⟩ | c | y
-  · rcases v with _ | s | s | s | _
-    · simp only [Adj] at h
-      rcases h with h | h <;> cases h
-      exact .inl rfl
-    · rw [adj_inner_iff] at h
-      rcases h with h | h
-      · rcases PV.lnb_cases s with h' | ⟨s', h'⟩ <;> rw [h'] at h <;> cases h
-      · rcases PV.rnb_cases s with h' | ⟨s', h'⟩ <;> rw [h'] at h <;> cases h
-    · simp only [Adj] at h
-      rcases h with h | h
-      · cases h; exact .inr (by simp)
-      · rcases hi : S.item y s with ⟨c, _ | _⟩ | j <;> simp only [hi] at h <;> cases h
-    · simp only [Adj] at h
-      rcases h with h | h
-      · cases h; exact .inl (by simp)
-      · rcases hi : S.item y s with ⟨c, _ | _⟩ | j <;> simp only [hi] at h <;> cases h
-    · simp only [Adj] at h
-      rcases h with h | h <;> cases h
-      exact .inr (by simp)
-  · obtain ⟨o, p, -, h⟩ := h
-    cases p <;> cases h
-  · simp only [Adj] at h
-    rcases h with h | h <;> cases h
-
-omit hσ in
-/-- The arcs into the left end of an item. -/
-private theorem adj_to_left {x : Fin S.n} {t : Fin (S.items x)} {a : S.Vtx}
-    (h : Adj a (.path x (.left t))) :
-    a = .path x (.inner t.castSucc) ∨ a = .path x (.right t) ∨
-      ∃ c, S.item x t = .gap c false ∧ a = .clause c := by
-  rcases a with ⟨y, v⟩ | c | y
-  · rcases v with _ | s | s | s | _
-    · simp only [Adj] at h
-      rcases h with h | h <;> cases h
-    · rw [adj_inner_iff] at h
-      rcases h with h | h
-      · rcases PV.lnb_cases s with h' | ⟨s', h'⟩ <;> rw [h'] at h <;> cases h
-      · induction s using Fin.lastCases with
-        | last => simp only [PV.rnb, Fin.lastCases_last] at h; cases h
-        | cast s =>
-          simp only [PV.rnb, Fin.lastCases_castSucc] at h
-          cases h
-          exact .inl rfl
-    · simp only [Adj] at h
-      rcases h with h | h
-      · cases h
-      · rcases hi : S.item y s with ⟨c, _ | _⟩ | j <;> simp only [hi] at h <;> cases h
-    · simp only [Adj] at h
-      rcases h with h | h
-      · cases h
-      · rcases hi : S.item y s with ⟨c, _ | _⟩ | j <;> simp only [hi] at h <;> cases h
-        all_goals exact .inr (.inl rfl)
-    · simp only [Adj] at h
-      rcases h with h | h <;> cases h
-  · obtain ⟨⟨y, s⟩, p, hi, h⟩ := h
-    cases p
-    · cases h
-      exact .inr (.inr ⟨c, hi, rfl⟩)
-    · cases h
-  · simp only [Adj] at h
-    rcases h with h | h <;> cases h
-
-omit hσ in
-/-- The arcs into the right end of an item. -/
-private theorem adj_to_right {x : Fin S.n} {t : Fin (S.items x)} {a : S.Vtx}
-    (h : Adj a (.path x (.right t))) :
-    a = .path x (.inner t.succ) ∨ a = .path x (.left t) ∨
-      ∃ c, S.item x t = .gap c true ∧ a = .clause c := by
-  rcases a with ⟨y, v⟩ | c | y
-  · rcases v with _ | s | s | s | _
-    · simp only [Adj] at h
-      rcases h with h | h <;> cases h
-    · rw [adj_inner_iff] at h
-      rcases h with h | h
-      · induction s using Fin.cases with
-        | zero => simp only [PV.lnb, Fin.cases_zero] at h; cases h
-        | succ s =>
-          simp only [PV.lnb, Fin.cases_succ] at h
-          cases h
-          exact .inl rfl
-      · rcases PV.rnb_cases s with h' | ⟨s', h'⟩ <;> rw [h'] at h <;> cases h
-    · simp only [Adj] at h
-      rcases h with h | h
-      · cases h
-      · rcases hi : S.item y s with ⟨c, _ | _⟩ | j <;> simp only [hi] at h <;> cases h
-        all_goals exact .inr (.inl rfl)
-    · simp only [Adj] at h
-      rcases h with h | h
-      · cases h
-      · rcases hi : S.item y s with ⟨c, _ | _⟩ | j <;> simp only [hi] at h <;> cases h
-    · simp only [Adj] at h
-      rcases h with h | h <;> cases h
-  · obtain ⟨⟨y, s⟩, p, hi, h⟩ := h
-    cases p
-    · cases h
-    · cases h
-      exact .inr (.inr ⟨c, hi, rfl⟩)
-  · simp only [Adj] at h
-    rcases h with h | h <;> cases h
-
-omit hσ in
-/-- The arcs into a clause come from the `u` ends of its occurrences. -/
-private theorem adj_to_clause {c : Fin S.k} {a : S.Vtx} (h : Adj a (.clause c)) :
-    ∃ x t, (S.item x t = .gap c true ∧ a = .path x (.left t)) ∨
-      (S.item x t = .gap c false ∧ a = .path x (.right t)) := by
-  rcases a with ⟨y, v⟩ | c' | y
-  · rcases v with _ | s | s | s | _
-    · simp only [Adj] at h
-      rcases h with h | h <;> cases h
-    · rw [adj_inner_iff] at h
-      rcases h with h | h <;> cases h
-    · simp only [Adj] at h
-      rcases h with h | h
-      · cases h
-      · rcases hi : S.item y s with ⟨c'', _ | _⟩ | j <;> simp only [hi] at h <;> cases h
-        exact ⟨y, s, .inl ⟨hi, rfl⟩⟩
-    · simp only [Adj] at h
-      rcases h with h | h
-      · cases h
-      · rcases hi : S.item y s with ⟨c'', _ | _⟩ | j <;> simp only [hi] at h <;> cases h
-        exact ⟨y, s, .inr ⟨hi, rfl⟩⟩
-    · simp only [Adj] at h
-      rcases h with h | h <;> cases h
-  · obtain ⟨o, p, -, h⟩ := h
-    cases p <;> cases h
-  · simp only [Adj] at h
-    rcases h with h | h <;> cases h
-
 include hadj
 
 omit hσ in
@@ -761,93 +704,63 @@ private theorem inner_state (x : Fin S.n) (t : Fin (S.items x + 1)) :
         σ (.path x (PV.rnb t)) = .path x (.inner t)) := by
   have hout := (adj_inner_iff (S := S)).1 (hadj (.path x (.inner t)))
   have hin := adj_to_inner (adj_symm_apply hadj (.path x (.inner t)))
-  have hne := PV.lnb_ne_rnb t
   rcases hout with ho | ho <;> rcases hin with hi | hi
-  · exact absurd (by rw [ho, ← hi, Equiv.apply_symm_apply]) (no_two hσ x (.path x (.inner t)))
-  · refine .inr ⟨ho, ?_⟩
-    rw [← hi, Equiv.apply_symm_apply]
-  · refine .inl ⟨ho, ?_⟩
-    rw [← hi, Equiv.apply_symm_apply]
-  · exact absurd (by rw [ho, ← hi, Equiv.apply_symm_apply]) (no_two hσ x (.path x (.inner t)))
-
-omit hσ in
-private theorem out_left (x : Fin S.n) (t : Fin (S.items x)) :
-    σ (.path x (.left t)) = .path x (.inner t.castSucc) ∨
-      (σ (.path x (.left t)) = .path x (.right t) ∧ ∀ c, S.item x t ≠ .gap c true) ∨
-      ∃ c, S.item x t = .gap c true ∧ σ (.path x (.left t)) = .clause c := by
-  have h := hadj (.path x (.left t))
-  simp only [Adj] at h
-  rcases h with h | h
-  · exact .inl h
-  · rcases hi : S.item x t with ⟨c, _ | _⟩ | j <;> simp only [hi] at h
-    · exact .inr (.inl ⟨by simpa using h, fun c' => by simp⟩)
-    · exact .inr (.inr ⟨c, rfl, by simpa using h⟩)
-    · exact .inr (.inl ⟨h, fun c' => by simp⟩)
-
-omit hσ in
-private theorem out_right (x : Fin S.n) (t : Fin (S.items x)) :
-    σ (.path x (.right t)) = .path x (.inner t.succ) ∨
-      (σ (.path x (.right t)) = .path x (.left t) ∧ ∀ c, S.item x t ≠ .gap c false) ∨
-      ∃ c, S.item x t = .gap c false ∧ σ (.path x (.right t)) = .clause c := by
-  have h := hadj (.path x (.right t))
-  simp only [Adj] at h
-  rcases h with h | h
-  · exact .inl h
-  · rcases hi : S.item x t with ⟨c, _ | _⟩ | j <;> simp only [hi] at h
-    · exact .inr (.inr ⟨c, rfl, by simpa using h⟩)
-    · exact .inr (.inl ⟨by simpa using h, fun c' => by simp⟩)
-    · exact .inr (.inl ⟨h, fun c' => by simp⟩)
+  · exact absurd (by rw [ho, (σ.symm_apply_eq.1 hi).symm]) (no_two hσ x (.path x (.inner t)))
+  · exact .inr ⟨ho, (σ.symm_apply_eq.1 hi).symm⟩
+  · exact .inl ⟨ho, (σ.symm_apply_eq.1 hi).symm⟩
+  · exact absurd (by rw [ho, (σ.symm_apply_eq.1 hi).symm]) (no_two hσ x (.path x (.inner t)))
 
 /-- The direction of an inner vertex: forward when it is left to its right neighbour. -/
 private abbrev Fwd (σ : Perm S.Vtx) (x : Fin S.n) (t : Fin (S.items x + 1)) : Prop :=
   σ (.path x (.inner t)) = .path x (PV.rnb t)
+
+private theorem fwd_lnb {x : Fin S.n} {t : Fin (S.items x + 1)} (h : Fwd σ x t) :
+    σ (.path x (PV.lnb t)) = .path x (.inner t) := by
+  rcases inner_state hσ hadj x t with h' | h'
+  · exact h'.2
+  · exact absurd (path_inj (h.symm.trans h'.1)) (PV.lnb_ne_rnb t).symm
+
+private theorem bwd_state {x : Fin S.n} {t : Fin (S.items x + 1)} (h : ¬Fwd σ x t) :
+    σ (.path x (.inner t)) = .path x (PV.lnb t) ∧ σ (.path x (PV.rnb t)) = .path x (.inner t) := by
+  rcases inner_state hσ hadj x t with h' | h'
+  · exact absurd h'.1 h
+  · exact h'
 
 /-- **Directions agree across an item.** -/
 private theorem fwd_castSucc_iff (x : Fin S.n) (t : Fin (S.items x)) :
     Fwd σ x t.castSucc ↔ Fwd σ x t.succ := by
   have hA := inner_state hσ hadj x t.castSucc
   have hB := inner_state hσ hadj x t.succ
-  simp only [PV.rnb_castSucc, PV.lnb_succ] at hA hB
   have hneA := PV.lnb_ne_rnb t.castSucc
   have hneB := PV.lnb_ne_rnb t.succ
-  simp only [PV.rnb_castSucc, PV.lnb_succ] at hneA hneB
+  simp only [PV.rnb_castSucc, PV.lnb_succ] at hA hB hneA hneB
   simp only [Fwd, PV.rnb_castSucc]
   constructor
   · intro hFA
     rcases hB with hB | ⟨hB, -⟩
     · exact hB.1
     exfalso
-    rcases out_left hadj x t with hL | ⟨hL, -⟩ | ⟨c, hc, -⟩
+    rcases hadj (.path x (.left t)) with hL | hL
     · exact no_two hσ x (.path x (.inner t.castSucc)) (by rw [hFA, hL])
-    · exact absurd (σ.injective (hL.trans hB.symm)) (by simp)
-    · rcases out_right hadj x t with hR | ⟨hR, -⟩ | ⟨c', hc', -⟩
-      · exact no_two hσ x (.path x (.inner t.succ)) (by rw [hB, hR])
-      · exact absurd (σ.injective (hR.trans hFA.symm)) (by simp)
-      · rw [hc] at hc'; cases hc'
+    rcases hadj (.path x (.right t)) with hR | hR
+    · exact no_two hσ x (.path x (.inner t.succ)) (by rw [hB, hR])
+    rcases hi : S.item x t with ⟨c, _ | _⟩ | j <;>
+      simp only [hi, Bool.false_eq_true, ite_false, ite_true] at hL hR
+    · cases σ.injective (hL.trans hB.symm)
+    · cases σ.injective (hR.trans hFA.symm)
+    · cases σ.injective (hL.trans hB.symm)
   · intro hFB
     rcases hA with hA | ⟨hA, hLA⟩
     · exact hA.1
     exfalso
-    have hRB : σ (.path x (.right t)) = .path x (.inner t.succ) := by
-      rcases hB with hB | hB
-      · exact hB.2
-      · exact absurd (path_inj (hFB.symm.trans hB.1)) (Ne.symm hneB)
-    rcases adj_to_left (adj_symm_apply hadj (.path x (.left t))) with h | h | ⟨c, hc, h⟩
-    · have := congrArg σ h
-      rw [Equiv.apply_symm_apply] at this
-      rw [hA] at this
-      exact hneA (path_inj this).symm
-    · have := congrArg σ h
-      rw [Equiv.apply_symm_apply, hRB] at this
-      cases this
-    · rcases adj_to_right (adj_symm_apply hadj (.path x (.right t))) with h' | h' | ⟨c', hc', h'⟩
-      · have := congrArg σ h'
-        rw [Equiv.apply_symm_apply] at this
-        rw [hFB] at this
-        exact hneB (path_inj this)
-      · have := congrArg σ h'
-        rw [Equiv.apply_symm_apply, hLA] at this
-        cases this
+    have hRB : σ (.path x (.right t)) = .path x (.inner t.succ) :=
+      PV.lnb_succ t ▸ fwd_lnb hσ hadj hFB
+    rcases adj_to_left (adj_symm_apply hadj (.path x (.left t))) with h | h | ⟨c, hc, -⟩
+    · exact hneA (path_inj ((σ.symm_apply_eq.1 h).trans hA)).symm
+    · cases (σ.symm_apply_eq.1 h).trans hRB
+    · rcases adj_to_right (adj_symm_apply hadj (.path x (.right t))) with h' | h' | ⟨c', hc', -⟩
+      · exact hneB (path_inj ((σ.symm_apply_eq.1 h').trans hFB))
+      · cases (σ.symm_apply_eq.1 h').trans hLA
       · rw [hc] at hc'; cases hc'
 
 /-- All inner vertices of a path have the direction of the first. -/
@@ -867,18 +780,6 @@ private theorem dirOf_iff (x : Fin S.n) (t : Fin (S.items x + 1)) :
   rw [fwd_iff_zero hσ hadj x t]
   simp [dirOf, Fwd]
 
-private theorem fwd_lnb {x : Fin S.n} {t : Fin (S.items x + 1)} (h : Fwd σ x t) :
-    σ (.path x (PV.lnb t)) = .path x (.inner t) := by
-  rcases inner_state hσ hadj x t with h' | h'
-  · exact h'.2
-  · exact absurd (path_inj (h.symm.trans h'.1)) (PV.lnb_ne_rnb t).symm
-
-private theorem bwd_state {x : Fin S.n} {t : Fin (S.items x + 1)} (h : ¬Fwd σ x t) :
-    σ (.path x (.inner t)) = .path x (PV.lnb t) ∧ σ (.path x (PV.rnb t)) = .path x (.inner t) := by
-  rcases inner_state hσ hadj x t with h' | h'
-  · exact absurd h'.1 h
-  · exact h'
-
 /-- **The cycle agrees with the cycle of its directions on every path.** -/
 private theorem apply_path (x : Fin S.n) (v : PV (S.items x)) :
     σ (.path x v) = next (dirOf σ) (.path x v) := by
@@ -886,60 +787,37 @@ private theorem apply_path (x : Fin S.n) (v : PV (S.items x)) :
   · have hb (t : Fin (S.items x + 1)) : ¬Fwd σ x t := by
       rw [← dirOf_iff hσ hadj x t, hx]; simp
     rcases v with _ | t | t | t | _
-    · have h0 := (bwd_state hσ hadj (hb 0)).1
-      simp only [PV.lnb_zero] at h0
-      have h := hadj (.path x .start)
-      simp only [Adj] at h
-      rcases h with h | h
+    · have h0 : σ (.path x (.inner 0)) = .path x .start := (bwd_state hσ hadj (hb 0)).1
+      rcases hadj (.path x .start) with h | h
       · exact absurd (by rw [h, h0]) (no_two hσ x (.path x .start))
-      · simp [next, hx, h]
-    · rw [(bwd_state hσ hadj (hb t)).1]
-      simp only [next, hx, Bool.false_eq_true, ite_false]
-      induction t using Fin.cases <;> simp
-    · have h := (bwd_state hσ hadj (hb t.castSucc)).2
-      simp only [PV.rnb_castSucc] at h
-      simp [next, hx, h]
-    · have hB := (bwd_state hσ hadj (hb t.succ)).1
-      simp only [PV.lnb_succ] at hB
-      rcases out_right hadj x t with hR | ⟨hR, hc⟩ | ⟨c, hc, hR⟩
+      · simp only [next, hx, Bool.false_eq_true, ite_false, h]
+    · simp only [next_inner, hx, Bool.false_eq_true, ite_false, (bwd_state hσ hadj (hb t)).1]
+    · simpa only [next, hx, Bool.false_eq_true, ite_false, PV.rnb_castSucc] using
+        (bwd_state hσ hadj (hb t.castSucc)).2
+    · have hB : σ (.path x (.inner t.succ)) = .path x (.right t) :=
+        PV.lnb_succ t ▸ (bwd_state hσ hadj (hb t.succ)).1
+      rcases hadj (.path x (.right t)) with hR | hR
       · exact absurd (by rw [hB, hR]) (no_two hσ x (.path x (.inner t.succ)))
-      · rw [hR]
-        rcases hi : S.item x t with ⟨c, _ | _⟩ | j
-        · exact absurd hi (hc c)
-        · simp [next, hx, hi]
-        · simp [next, hx, hi]
-      · simp [next, hx, hc, hR]
-    · have h := (bwd_state hσ hadj (hb (Fin.last _))).2
-      simp only [PV.rnb_last] at h
-      simp [next, hx, h]
+      · simp only [next, hx, Bool.false_eq_true, ite_false]
+        rcases hi : S.item x t with ⟨c, p⟩ | j <;> simp only [hi] at hR ⊢ <;> exact hR
+    · simpa only [next, hx, Bool.false_eq_true, ite_false, PV.rnb_last] using
+        (bwd_state hσ hadj (hb (Fin.last _))).2
   · have hf (t : Fin (S.items x + 1)) : Fwd σ x t := (dirOf_iff hσ hadj x t).1 hx
     rcases v with _ | t | t | t | _
-    · have h := fwd_lnb hσ hadj (hf 0)
-      simp only [PV.lnb_zero] at h
-      simp [next, hx, h]
-    · rw [hf t]
-      simp only [next, hx, ite_true]
-      induction t using Fin.lastCases <;> simp
-    · have hA := hf t.castSucc
-      simp only [Fwd, PV.rnb_castSucc] at hA
-      rcases out_left hadj x t with hL | ⟨hL, hc⟩ | ⟨c, hc, hL⟩
+    · simpa only [next, hx, ite_true, PV.lnb_zero] using fwd_lnb hσ hadj (hf 0)
+    · simp only [next_inner, hx, ite_true, hf t]
+    · have hA : σ (.path x (.inner t.castSucc)) = .path x (.left t) :=
+        PV.rnb_castSucc t ▸ hf t.castSucc
+      rcases hadj (.path x (.left t)) with hL | hL
       · exact absurd (by rw [hA, hL]) (no_two hσ x (.path x (.inner t.castSucc)))
-      · rw [hL]
-        rcases hi : S.item x t with ⟨c, _ | _⟩ | j
-        · simp [next, hx, hi]
-        · exact absurd hi (hc c)
-        · simp [next, hx, hi]
-      · simp [next, hx, hc, hL]
-    · have h := fwd_lnb hσ hadj (hf t.succ)
-      simp only [PV.lnb_succ] at h
-      simp [next, hx, h]
-    · have hl := hf (Fin.last _)
-      simp only [Fwd, PV.rnb_last] at hl
-      have h := hadj (.path x .stop)
-      simp only [Adj] at h
-      rcases h with h | h
+      · simp only [next, hx, ite_true]
+        rcases hi : S.item x t with ⟨c, p⟩ | j <;> simp only [hi] at hL ⊢ <;> exact hL
+    · simpa only [next, hx, ite_true, PV.lnb_succ] using fwd_lnb hσ hadj (hf t.succ)
+    · have hl : σ (.path x (.inner (Fin.last _))) = .path x .stop :=
+        PV.rnb_last ▸ hf (Fin.last _)
+      rcases hadj (.path x .stop) with h | h
       · exact absurd (by rw [hl, h]) (no_two hσ x (.path x (.inner (Fin.last _))))
-      · simp [next, hx, h]
+      · simp only [next, hx, ite_true, h]
 
 private theorem apply_conn (x : Fin S.n) : σ (.conn x) = next (dirOf σ) (.conn x) := by
   set y := finRotate _ x
@@ -985,15 +863,9 @@ private theorem clause_to_v {x : Fin S.n} {t : Fin (S.items x)} {c : Fin S.k} {p
 private theorem sat_dirOf : S.Sat (dirOf σ) := by
   intro c
   -- The clause is entered from the `u` end of a true occurrence.
-  obtain ⟨x, t, hxt⟩ := adj_to_clause (adj_symm_apply hadj (.clause c))
-  have htrue : S.TrueIn (dirOf σ) c ⟨x, t⟩ := by
-    rcases hxt with ⟨hi, ha⟩ | ⟨hi, ha⟩
-    · have := (u_to_clause hσ hadj hi).1 (by
-        simp only [↓reduceIte]; rw [← ha, Equiv.apply_symm_apply])
-      simp [TrueIn, hi, this]
-    · have := (u_to_clause hσ hadj hi).1 (by
-        simp only [Bool.false_eq_true, ↓reduceIte]; rw [← ha, Equiv.apply_symm_apply])
-      simp [TrueIn, hi, this]
+  obtain ⟨x, t, p, hi, ha⟩ := adj_to_clause (adj_symm_apply hadj (.clause c))
+  have hp : dirOf σ x = p := (u_to_clause hσ hadj hi).1 (σ.symm_apply_eq.1 ha).symm
+  have htrue : S.TrueIn (dirOf σ) c ⟨x, t⟩ := by simp [TrueIn, hi, hp]
   refine Finset.card_eq_one.2 ⟨⟨x, t⟩, Finset.ext fun o => ?_⟩
   simp only [mem_filter, mem_univ, true_and, mem_singleton]
   refine ⟨fun ho => ?_, fun ho => ho ▸ htrue⟩
@@ -1073,15 +945,6 @@ private theorem prod_matrix_cyc {z : Fin S.n → Bool} (hz : S.Sat z) :
     Finset.prod_map]
   simp_rw [leftEmb.injective.extend_apply]
   exact Fintype.prod_sigma (fun o : S.Occ => S.factor w z o.1 o.2)
-
-omit [CommSemiring R] in
-private theorem next_inner (z : Fin S.n → Bool) (x : Fin S.n) (t : Fin (S.items x + 1)) :
-    next z (.path x (.inner t)) = .path x (if z x then PV.rnb t else PV.lnb t) := by
-  cases hx : z x
-  · simp only [next, hx, Bool.false_eq_true, ite_false]
-    induction t using Fin.cases <;> simp
-  · simp only [next, hx, ite_true]
-    induction t using Fin.lastCases <;> simp
 
 omit [CommSemiring R] in
 /-- The directions of the cycle of `z` are `z`. -/
