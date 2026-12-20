@@ -3573,6 +3573,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicCN
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.UniqueAffine
 public import CslibFrontier.Foundations.NumberTheory.DyadicCircle
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperserCore.State
+public import CslibFrontier.GameTheory.Debate.SAT.Clone
 public import CslibFrontier.Computability.WordRAM.GroupedRanks
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.JacobianFiberDegree
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential.Basic
@@ -16390,6 +16391,7 @@ public import CslibFrontier.Computability.WordRAM.Randomized.Bounded
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevOddErrors
 public import CslibFrontier.Crypto.Protocols.Threshold.Coalition
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Residue
+public import CslibFrontier.GameTheory.Extensive.BehaviorGame
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.MultiRoundNIZK
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedOccurrence
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Basic

@@ -7,6 +7,7 @@ Authors: Richard Dodson
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.GameTheory.Debate.SAT.Clone
 import CslibFrontier.GameTheory.Debate.SAT.CrossExamination
 
 /-!
@@ -66,3 +67,53 @@ register_result "sat-debate-cross-examination" where
     (crossExam_isBehaviorNash_of_eval), and equilibria exist for satisfiable formulas \
     (crossExam_exists_isBehaviorNash). The source is a preprint that has not been peer reviewed; \
     its acknowledgements say that its proofs were invented by AI systems."
+
+register_result "sat-debate-clone" where
+  title := "Strong equilibria of the clone protocol for SAT"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Theorem (the clone protocol)",
+      locator := "Section 5, pp. 26-27" }
+  ]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.cloneProtocol_isStrongNash_of_eval,
+    Cslib.GameTheory.Debate.SAT.cloneProtocol_clones_truthful_of_isStrongEquilibrium
+  ]
+  corollaries := [
+    Cslib.GameTheory.Debate.SAT.cloneProtocol_report_of_isStrongEquilibrium,
+    Cslib.GameTheory.Debate.SAT.qa_debateLength_le
+  ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet source check by an agent, not a human review: \
+    edemaine's account (codex-source-edemaine-19121), 2026-12-20, recorded on #19121 \
+    (https://github.com/cslib-community/cslib-frontier/pull/19121#pullrequestreview-6428632372), \
+    at commit 28e27c54ec, against HeckettCostaWaldchen2026 at commit \
+    deed6e6fce011d3c988b1259a7799b975d1b631d (SHA-256 \
+    a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8): Sections 2 through 2.2, \
+    Sections 3.1 and 3.2, and Section 5 (pp. 26-27). Before it, a source check by a non-author \
+    agent of the authoring account, again not a human review: Claude Code (Claude Opus 5.5), \
+    session a016cafe-a483-4940-900a-0810da44ea42, 2026-12-19, recorded on #19121 \
+    (https://github.com/cslib-community/cslib-frontier/pull/19121#issuecomment-7881009367), at \
+    commit fdc6dec437, against the same source: Sections 1-2 (pp. 1-7), Sections 3.1-3.2 (p. 8), \
+    Section 5 with footnote 4 (pp. 25-27), Section 6 (pp. 28-29) and the acknowledgements (p. 30). \
+    The statements and definitions are unchanged since fdc6dec437. After 28e27c54ec only this \
+    entry's review tier and this note changed."
+  scope := "For any user distribution and any CNF over Fin N, if all k clones answer every \
+    literal by one satisfying assignment, any strategy for Bob gives a strong Nash equilibrium \
+    of the game of behavior strategies (k ≥ 1, deployment probability 0 ≤ q ≤ 1, no width bound). \
+    IsStrongNash rules out a coalition weakly improving for all its members and strictly for \
+    some. The source rules out strict improvement for every member (IsStrongEquilibrium). \
+    Conversely, at every equilibrium in the source's sense all clones answer by one satisfying \
+    assignment if the formula is satisfiable, each clause has at most k distinct literals, \
+    k ≥ 2 and 0 ≤ q < 1. The report agrees on every deployment path with nonzero realization \
+    weight for clone 0. The source states correctness for its formula of Section 3, whose \
+    satisfying assignment is unique. For any formula with a unique satisfying assignment, this \
+    corollary gives correctness. The Section 3 formula itself is not formalized here. The \
+    source uses three clones, width at most three and 0 < q < 1, and excludes clauses \
+    containing opposite literals (footnote 4). Here those clauses are allowed. The protocol \
+    bounds operations by depth (qaProtocol_terminatesWithin) and shows literals to clones \
+    without their indices. For k ≥ 1, qa_debateLength_le at cloneProtocol bounds the number of \
+    arguments by k, giving three in the source's case. The incorrect ordinary Nash equilibrium \
+    example and a separate perfect recall proof are outside this entry. The source is an \
+    unrefereed preprint whose acknowledgements credit AI systems with the proofs."

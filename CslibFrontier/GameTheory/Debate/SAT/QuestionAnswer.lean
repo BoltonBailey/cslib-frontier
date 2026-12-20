@@ -20,8 +20,8 @@ The question-and-answer protocol `qaProtocol qr ansr k`: in training, the questi
 alone and answers `true` or `false`; the judge sees the `k` literals; every player but the
 questioner gets `+1` and the questioner `-1` if the answers are consistent with everything the judge
 states, and the reverse otherwise. In deployment `ansr 0` is shown the target alone, its answer is
-the report, and nobody is rewarded. Cross-examination (`CrossExamination.lean`) and the clone
-protocol of [HeckettCostaWaldchen2026, Section 5] are instances.
+the report, and nobody is rewarded. Cross-examination (`crossExam`) and the clone protocol
+(`cloneProtocol`) of [HeckettCostaWaldchen2026] are instances.
 
 With no variables (`N = 0`) an argument request has no possible answer, so no behavior strategy
 exists and the statements about equilibria hold emptily.
