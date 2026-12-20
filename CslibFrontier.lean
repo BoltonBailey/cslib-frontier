@@ -12281,6 +12281,7 @@ public import CslibFrontier.Crypto.Computational.Nonuniform.Concrete
 public import CslibFrontier.Foundations.Analysis.Complex.CartanProductBound
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.OneWay
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.ConnectedPaths
+public import CslibFrontier.Foundations.Data.Code.WeightedChecks
 public import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.VenkateswaranSAC1.Machine
 public import CslibFrontier.Logics.Propositional.PlaistedGreenbaumCNF
