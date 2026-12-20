@@ -45,6 +45,12 @@ variable {W S F : Type*}
     (B : ℕ → List (Op × List ℕ) × List ℕ) (k : ℕ) : ℕ :=
   ((List.range k).map fun t => q (B t)).sum
 
+/-- One more member adds its statistic to the prefix sum. -/
+theorem dagPrefix_succ (q : List (Op × List ℕ) × List ℕ → ℕ)
+    (B : ℕ → List (Op × List ℕ) × List ℕ) (t : ℕ) :
+    dagPrefix q B (t + 1) = dagPrefix q B t + q (B t) := by
+  simp [dagPrefix, List.range_succ]
+
 /-- Count the arguments of a gate list without constructing the list of positions. -/
 @[expose] def dagArity (l : List (Op × List ℕ)) : ℕ := (l.map fun x => x.2.length).sum
 

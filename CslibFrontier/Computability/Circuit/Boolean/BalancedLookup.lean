@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagCache
 import CslibFrontier.Computability.Circuit.Encoding.EntryLookup
-import Mathlib.Data.Nat.Log
 
 /-!
 # Gate and output lookup in balanced circuit codes
@@ -89,11 +88,6 @@ private theorem dag_sum_range_add (f : ℕ → ℕ) (lo len : ℕ) :
     ((List.range (lo + len)).map f).sum =
       ((List.range lo).map f).sum + ((List.range' lo len).map f).sum := by
   rw [List.range_add, List.map_append, List.sum_append, List.range'_eq_map_range, List.map_map]
-
-private theorem dagPrefix_succ (q : List (Op × List ℕ) × List ℕ → ℕ)
-    (B : ℕ → List (Op × List ℕ) × List ℕ) (t : ℕ) :
-    dagPrefix q B (t + 1) = dagPrefix q B t + q (B t) := by
-  simp [dagPrefix, List.range_succ]
 
 section Intervals
 

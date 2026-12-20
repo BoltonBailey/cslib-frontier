@@ -22,6 +22,7 @@ used to generate the forward and reverse circuit codes.
 ## Main definitions
 
 * The `DagWireMap WireExpr` instance evaluates an expression at the output wire number.
+  The `DagSubstMap SubstExpr` instance does the same for substitution expressions.
 * `DagSort.collectExpr` interleaves the control and payload segments of two circuits.
 * `DagSort.selectExpr` selects two translated segments.
 
@@ -40,6 +41,17 @@ open bitonicSortTraceCircuit WireExpr
 
 /-- Use arithmetic wire expressions as the wire maps of a circuit DAG. -/
 instance : DagWireMap WireExpr := ⟨WireExpr.eval⟩
+
+/-- A wire expression maps a wire by evaluating it. -/
+@[simp] theorem WireExpr.wire_eq_eval (f : WireExpr) (j : ℕ) :
+    DagWireMap.wire f j = f.eval j := rfl
+
+/-- Use arithmetic substitution expressions as the substitution maps of a circuit DAG. -/
+instance : DagSubstMap SubstExpr := ⟨SubstExpr.eval⟩
+
+/-- A substitution expression maps an output by evaluating it. -/
+@[simp] theorem SubstExpr.subst_eq_eval (s : SubstExpr) (j : ℕ) :
+    DagSubstMap.subst s j = s.eval j := rfl
 
 namespace DagSort
 

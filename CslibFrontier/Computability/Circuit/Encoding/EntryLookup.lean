@@ -202,4 +202,23 @@ theorem replicateWire_eq_iff {n sc k q u w : ℕ} (hq : q < k) (hu : u < n + sc)
     · rw [replicateWire, ite_eq_right (Nat.not_lt_of_le (Nat.le_add_right _ _)),
         Nat.add_sub_cancel_left, Nat.add_assoc, Nat.div_add_mod', Nat.add_sub_of_le hw]
 
+/-- An output of a replicated code belongs to one copy, with its wire relocated by
+`replicateWire`. This also covers an empty output list or zero copies. -/
+theorem replicateCode_output_iff {n k w o : ℕ} {c : List (Op × List ℕ) × List ℕ} :
+    (o < (replicateCode n k c).2.length ∧ (replicateCode n k c).2[o]? = some w) ↔
+      ∃ q < k, ∃ r, (r < c.2.length ∧
+        c.2[r]?.map (replicateWire n c.1.length k q) = some w) ∧ q * c.2.length + r = o := by
+  rw [length_replicateCode_outputs, getElem?_replicateCode_snd]
+  constructor
+  · rintro ⟨_, he⟩
+    split at he
+    · next h => exact ⟨_, h.2, _, ⟨Nat.mod_lt _ h.1, he⟩, Nat.div_add_mod' _ _⟩
+    · contradiction
+  · rintro ⟨q, hq, r, ⟨hr, he⟩, rfl⟩
+    have hpos := Nat.zero_lt_of_lt hr
+    obtain ⟨hd, hm⟩ := (Nat.div_mod_unique (a := q * c.2.length + r)
+      (d := q) hpos).mpr ⟨by ac_rfl, hr⟩
+    refine ⟨(Nat.div_lt_iff_lt_mul hpos).1 (by rw [hd]; exact hq), ?_⟩
+    rw [hd, ite_eq_left ⟨hpos, hq⟩, hm, he]
+
 end Cslib.Circuits.Circuit
