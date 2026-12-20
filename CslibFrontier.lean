@@ -19835,6 +19835,7 @@ public import CslibFrontier.Computability.WangTile.Pointed
 public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotDirectCorrection
 public import CslibFrontier.Logics.FirstOrder.Ordered.BitSum.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Kept
+public import CslibFrontier.Algorithms.Optimization.FirstOrder.FrankWolfe
 public import CslibFrontier.Foundations.Data.Code.Sudan.Compute
 public import CslibFrontier.Foundations.TermRewriting.Termination
 public import CslibFrontier.Computability.PolyTime.Int.MatrixPower

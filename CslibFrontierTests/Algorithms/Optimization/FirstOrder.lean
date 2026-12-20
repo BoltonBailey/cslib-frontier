@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Algorithms.Optimization.FirstOrder.FrankWolfe
 import CslibFrontier.Algorithms.Optimization.FirstOrder.NesterovAGD
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Analysis.Convex.Strong
@@ -16,23 +17,26 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Checked tests for first-order smooth convex optimization
+# Checked tests for first-order convex optimization
 
-External-`module` tests exercising positive, negative, and boundary behavior of
-`CslibFrontier.Algorithms.Optimization.FirstOrder.SmoothConvex` and
-`CslibFrontier.Algorithms.Optimization.FirstOrder.NesterovAGD`:
+External-`module` tests exercising positive, negative, and boundary behavior of `SmoothConvex`,
+`NesterovAGD`, and `FrankWolfe` in `CslibFrontier.Algorithms.Optimization.FirstOrder`:
 
-* calculus descent bridge (`isLSmoothOn_univ_of_hasGradientAt_lipschitzWith`) and strong convexity
-  bridge (`StrongConvexOn.add_inner_add_le_of_hasGradientAt`) on `x ↦ x ^ 2`;
-* convex-domain descent bridge (`isLSmoothOn_of_hasGradientWithinAt_lipschitzOnWith`) on
-  `x ↦ x ^ 3 / 6` over `[0, 1]` (not globally smooth on `ℝ`);
-* anisotropic 2D Euclidean quadratic `f(x₀, x₁) = (1 / 2) x₀² + 2 x₁²` (`μ = 1, L = 4, κ = 4,
-  √κ = 2, β = 1 / 3`) comparing vanilla gradient descent (`(3 / 4)^T`), Nesterov AGD
-  (`8 ‖x₀‖² / (T + 1)²`), polynomial-weight AGD (exact rational iterates), and strongly convex
-  Nesterov AGD (`(1 / 2)^T` and 2-step `(1 / 3)^T`);
-* negative and boundary checks: failure of `IsLSmoothOn` when `L` is too small, step-size
-  overshoot `η = 2 > 2 / L` causing gradient descent to increase `f`, condition-number obstruction
-  `μ ≤ L`, and `T = 0` boundaries.
+* `SmoothConvex` and `NesterovAGD`:
+  - calculus descent bridge (`isLSmoothOn_univ_of_hasGradientAt_lipschitzWith`) and strong convexity
+    bridge (`StrongConvexOn.add_inner_add_le_of_hasGradientAt`) on `x ↦ x ^ 2`;
+  - convex-domain descent bridge (`isLSmoothOn_of_hasGradientWithinAt_lipschitzOnWith`) on
+    `x ↦ x ^ 3 / 6` over `[0, 1]` (not globally smooth on `ℝ`);
+  - anisotropic 2D Euclidean quadratic `f(x₀, x₁) = (1 / 2) x₀² + 2 x₁²` (`μ = 1, L = 4, κ = 4,
+    √κ = 2, β = 1 / 3`) comparing vanilla gradient descent, Nesterov AGD, polynomial-weight AGD,
+    and strongly convex Nesterov AGD;
+  - negative and boundary checks (`¬ IsLSmoothOn`, step-size overshoot, `μ ≤ L`, `L = 0`).
+* `FrankWolfe`:
+  - smooth quadratic `(x - 1) ^ 2 / 2` over `[0, 2]` with exact extreme-point LMO, verifying
+    compactness LMO existence, `HasCurvatureBound` from `IsLSmoothOn`, `O(L D² / T)` primal rate,
+    `O(C / T)` observable duality gap, convex-hull sparsity, negative `¬ IsExactLMO`, and
+    finite-prefix oracle boundary (`T = 1` with out-of-domain oracle output at `k ≥ 1`, plus
+    `m = 0`).
 -/
 
 -- External test file uses file-local `private` helpers for concrete test witnesses.
@@ -302,5 +306,131 @@ example :
   · simpa only [Nat.cast_one] using
       nesterovSCAGD_exp_rate (μ := 1) (L := 4) (by norm_num) (by norm_num)
         quad2_smooth quad2_strongConvex 0 quad2Start 1
+
+/-! ### Frank–Wolfe on `[0, 2]` with extreme-point LMO -/
+
+private noncomputable def fwObj (x : ℝ) : ℝ := (x - 1) ^ 2 / 2
+private def fwGrad (x : ℝ) : ℝ := x - 1
+private noncomputable def fwLMO (x : ℝ) : ℝ := if 0 ≤ x - 1 then 0 else 2
+
+private theorem fwObj_smooth : IsLSmoothOn (Icc (0 : ℝ) 2) 1 fwObj fwGrad := by
+  intro x _ y _
+  simp only [fwObj, fwGrad, RCLike.inner_apply, conj_trivial, Real.norm_eq_abs, sq_abs]
+  nlinarith
+
+private theorem fwObj_convex :
+    ∀ a ∈ Icc (0 : ℝ) 2, ∀ b ∈ Icc (0 : ℝ) 2, fwObj a + ⟪fwGrad a, b - a⟫ ≤ fwObj b := by
+  intro a _ b _
+  simp only [fwObj, fwGrad, RCLike.inner_apply, conj_trivial]
+  nlinarith [sq_nonneg (b - a)]
+
+private theorem fwLMO_exact (x : ℝ) : IsExactLMO (Icc (0 : ℝ) 2) (fwGrad x) (fwLMO x) := by
+  dsimp only [fwLMO, fwGrad]
+  split_ifs with h
+  · refine ⟨⟨le_rfl, by norm_num⟩, fun y hy => ?_⟩
+    simp only [RCLike.inner_apply, conj_trivial]
+    nlinarith [hy.1]
+  · refine ⟨⟨by norm_num, le_rfl⟩, fun y hy => ?_⟩
+    simp only [RCLike.inner_apply, conj_trivial]
+    nlinarith [hy.2]
+
+/-- Smooth Frank–Wolfe on `f(x) = (x - 1) ^ 2 / 2` over `[0, 2]` (`L = 1, D = 2, C = 4`):
+primal `O(L D² / T)` convergence `≤ 8 / (T + 2)`, observable duality gap `≤ 40 / (T + 2)`,
+iterate sparsity in `convexHull ℝ`, and compactness LMO existence. -/
+example (T : ℕ) (hT : 2 ≤ T) :
+    fwObj (fwIterate fwLMO fwHarmonicStep 2 T) ≤ 8 / ((T : ℝ) + 2) ∧
+      (∃ t < T, fwDualityGap fwGrad (fwIterate fwLMO fwHarmonicStep 2 t)
+          (fwLMO (fwIterate fwLMO fwHarmonicStep 2 t)) ≤ 40 / ((T : ℝ) + 2)) ∧
+      fwIterate fwLMO fwHarmonicStep 2 T ∈
+        convexHull ℝ ((fun j => fwLMO (fwIterate fwLMO fwHarmonicStep 2 j)) '' {j : ℕ | j < T}) ∧
+      (∀ g : ℝ, ∃ s, IsExactLMO (Icc (0 : ℝ) 2) g s) := by
+  have hK : Convex ℝ (Icc (0 : ℝ) 2) := convex_Icc 0 2
+  have hD : ∀ x ∈ Icc (0 : ℝ) 2, ∀ y ∈ Icc (0 : ℝ) 2, ‖x - y‖ ≤ 2 := fun x hx y hy => by
+    rw [Real.norm_eq_abs, abs_le]
+    constructor <;> linarith [hx.1, hx.2, hy.1, hy.2]
+  have hC : HasCurvatureBound (Icc (0 : ℝ) 2) fwObj fwGrad (1 * 2 ^ 2) :=
+    hasCurvatureBound_of_isLSmoothOn_diam hK zero_le_one fwObj_smooth hD
+  have hconv := fw_convergence_le_of_isLSmoothOn hK zero_le_one fwObj_smooth hD fwObj_convex
+    (x₀ := 2) (u := 1) ⟨by norm_num, le_rfl⟩ ⟨zero_le_one, by norm_num⟩ (by omega : 0 < T)
+    (fun k _ => fwLMO_exact _)
+  have hgap := exists_fwDualityGap_le hK hC fwObj_convex
+    (x₀ := 2) ⟨by norm_num, le_rfl⟩ hT (fun k _ => fwLMO_exact _)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · have h1 : fwObj 1 = 0 := by norm_num [fwObj]
+    rw [h1, sub_zero] at hconv
+    linarith
+  · rcases hgap with ⟨t, ht, hgt⟩
+    refine ⟨t, ht, hgt.trans_eq ?_⟩
+    ring
+  · exact fwIterate_mem_convexHull (2 : ℝ) (by omega : 0 < T) fwHarmonicStep_zero
+      (fun k _ => fwHarmonicStep_mem_Icc k)
+  · intro g
+    exact exists_isExactLMO_of_isCompact (K := Icc (0 : ℝ) 2) ⟨0, le_rfl, by norm_num⟩
+      isCompact_Icc g
+
+/-- Negative witness: choosing endpoint `2` when gradient is `+1` violates `IsExactLMO` on
+`[0, 2]`. -/
+example : ¬ IsExactLMO (Icc (0 : ℝ) 2) (1 : ℝ) 2 := by
+  intro h
+  have h0 := h.2 0 ⟨le_rfl, by norm_num⟩
+  simp only [RCLike.inner_apply, conj_trivial] at h0
+  linarith
+
+/-- Finite-prefix oracle and boundary checks:
+1. With a piecewise oracle returning `0` at `x₀ = 2` and out-of-domain `3 ∉ [0, 2]` at `x₁ = 0`
+   (and elsewhere), `fw_convergence_le_of_isLSmoothOn`, `fwIterate_mem`, and
+   `fwIterate_mem_convexHull` apply cleanly at `T = 1`.
+2. `sum_Ico_fwHarmonicStep_mul_gap_le` holds at `m = 0` with vacuous oracle prefix `k < 0`.
+3. `sub_le_fwDualityGap_add` requires only the pairwise subgradient inequality at `(x, u)`. -/
+example :
+    let lmo1 : ℝ → ℝ := fun x => if x = 2 then 0 else 3
+    fwObj (fwIterate lmo1 fwHarmonicStep 2 1) - fwObj 1 ≤ 2 * 1 * 2 ^ 2 / ((1 : ℕ) + 2) ∧
+      fwIterate lmo1 fwHarmonicStep 2 1 ∈ Icc (0 : ℝ) 2 ∧
+      fwIterate lmo1 fwHarmonicStep 2 1 ∈
+        convexHull ℝ ((fun j => lmo1 (fwIterate lmo1 fwHarmonicStep 2 j)) '' {j : ℕ | j < 1}) ∧
+      lmo1 (fwIterate lmo1 fwHarmonicStep 2 1) ∉ Icc (0 : ℝ) 2 ∧
+      (∑ k ∈ Finset.Ico 0 (2 * 0),
+          fwHarmonicStep k *
+            fwDualityGap fwGrad (fwIterate lmo1 fwHarmonicStep 2 k)
+              (lmo1 (fwIterate lmo1 fwHarmonicStep 2 k)) ≤
+          4 * (1 * 2 ^ 2) / ((0 : ℕ) + 2)) ∧
+      fwObj 2 - fwObj 1 ≤ fwDualityGap fwGrad 2 (lmo1 2) + 0 := by
+  intro lmo1
+  have hK : Convex ℝ (Icc (0 : ℝ) 2) := convex_Icc 0 2
+  have hD : ∀ x ∈ Icc (0 : ℝ) 2, ∀ y ∈ Icc (0 : ℝ) 2, ‖x - y‖ ≤ 2 := fun x hx y hy => by
+    rw [Real.norm_eq_abs, abs_le]
+    constructor <;> linarith [hx.1, hx.2, hy.1, hy.2]
+  have hC : HasCurvatureBound (Icc (0 : ℝ) 2) fwObj fwGrad (1 * 2 ^ 2) :=
+    hasCurvatureBound_of_isLSmoothOn_diam hK zero_le_one fwObj_smooth hD
+  have hlmo0 : IsExactLMO (Icc (0 : ℝ) 2) (fwGrad 2) (lmo1 2) := by
+    refine ⟨by simp [lmo1], fun v hv => ?_⟩
+    simp only [lmo1, ↓reduceIte, fwGrad, RCLike.inner_apply, conj_trivial]
+    nlinarith [hv.1]
+  have hlmo_pref : ∀ k < 1, IsExactLMO (Icc (0 : ℝ) 2)
+      (fwGrad (fwIterate lmo1 fwHarmonicStep 2 k))
+      (lmo1 (fwIterate lmo1 fwHarmonicStep 2 k)) := by
+    intro k hk
+    have hk0 : k = 0 := by omega
+    subst hk0
+    simpa only [fwIterate_zero] using hlmo0
+  have hx1 : fwIterate lmo1 fwHarmonicStep 2 1 = 0 := by
+    simp [fwIterate_succ, fwIterate_zero, fwHarmonicStep_zero, lmo1]
+  refine ⟨fw_convergence_le_of_isLSmoothOn hK zero_le_one fwObj_smooth hD fwObj_convex
+      ⟨by norm_num, le_rfl⟩ ⟨zero_le_one, by norm_num⟩ Nat.zero_lt_one hlmo_pref,
+    fwIterate_mem hK ⟨by norm_num, le_rfl⟩ (fun j hj _ => (hlmo_pref j hj).1)
+      (fun j _ => fwHarmonicStep_mem_Icc j),
+    fwIterate_mem_convexHull (2 : ℝ) Nat.zero_lt_one fwHarmonicStep_zero
+      (fun k _ => fwHarmonicStep_mem_Icc k),
+    ?_,
+    sum_Ico_fwHarmonicStep_mul_gap_le hK hC fwObj_convex ⟨by norm_num, le_rfl⟩ 0
+      (fun _ hk => absurd hk (Nat.not_lt_zero _)),
+    sub_le_fwDualityGap_add (K := Icc (0 : ℝ) 2) ⟨zero_le_one, by norm_num⟩
+      (fwObj_convex 2 ⟨by norm_num, le_rfl⟩ 1 ⟨zero_le_one, by norm_num⟩)
+      (hlmo0.toApprox le_rfl)⟩
+  rw [hx1]
+  intro hmem
+  have h2 := hmem.2
+  simp only [lmo1, show (0 : ℝ) ≠ 2 by norm_num, ↓reduceIte] at h2
+  norm_num at h2
 
 end CslibFrontierTests.Algorithms.Optimization.FirstOrder
