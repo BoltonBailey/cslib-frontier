@@ -596,6 +596,29 @@ private theorem degree_prod_plookupPairPoly_le {ι : Type*} (S : Finset ι) (p :
       (coeff_natDegree_plookupPairPoly_le (p a).1 (p a).2) ih.2 k
     omega
 
+/-- Degree bounds for the Plookup mismatch polynomial `plookupLHS f t - plookupRHS s`: both the
+outer (`γ`) degree and every inner (`β`) coefficient degree are at most `n + d + 1`. -/
+theorem natDegree_plookupLHS_sub_plookupRHS_le {n d : ℕ}
+    (f : Fin n → F) (t : Fin (d + 2) → F) (s : Fin (n + d + 2) → F) :
+    (plookupLHS f t - plookupRHS s).natDegree ≤ n + d + 1 ∧
+      ∀ k, ((plookupLHS f t - plookupRHS s).coeff k).natDegree ≤ n + d + 1 := by
+  have hdegF := degree_prod_plookupPairPoly_le Finset.univ (fun i : Fin n => (f i, f i))
+  have hdegT := degree_prod_plookupPairPoly_le Finset.univ
+    (fun j : Fin (d + 1) => (t j.castSucc, t j.succ))
+  have hdegS := degree_prod_plookupPairPoly_le Finset.univ
+    (fun k : Fin (n + d + 1) => (s k.castSucc, s k.succ))
+  simp only [Finset.card_univ, Fintype.card_fin] at hdegF hdegT hdegS
+  refine ⟨?_, fun k => ?_⟩
+  · rw [plookupLHS_eq_prod_pairPoly, plookupRHS]
+    have := hdegF.1
+    have := hdegT.1
+    have := hdegS.1
+    nat_degree
+  · rw [coeff_sub]
+    refine (natDegree_sub_le _ _).trans (max_le ?_ (hdegS.2 k))
+    rw [plookupLHS_eq_prod_pairPoly]
+    exact (coeff_natDegree_mul_le hdegF.2 hdegT.2 k).trans (by omega)
+
 /-- **Plookup bivariate Schwartz–Zippel soundness**: if any witness entry `f i` fails to lie in
 `Set.range t` (for any table `t : Fin (d + 2) → F` of length `≥ 2`), then for every candidate merged
 vector `s : Fin (n + d + 2) → F` fixed independently of `(β, γ)`, the Plookup evaluation check
@@ -609,24 +632,7 @@ theorem toOuterMeasure_plookupEval_eq_le [IsDomain F] [Fintype F] {n d : ℕ}
   have hne : plookupLHS f t - plookupRHS s ≠ 0 := fun h0 => by
     obtain ⟨i, hi⟩ := hbad
     exact hi ((plookup_polyIdentity_iff f t).mpr ⟨s, sub_eq_zero.mp h0⟩ i)
-  have hdegF := degree_prod_plookupPairPoly_le Finset.univ (fun i : Fin n => (f i, f i))
-  have hdegT := degree_prod_plookupPairPoly_le Finset.univ
-    (fun j : Fin (d + 1) => (t j.castSucc, t j.succ))
-  have hdegS := degree_prod_plookupPairPoly_le Finset.univ
-    (fun k : Fin (n + d + 1) => (s k.castSucc, s k.succ))
-  simp only [Finset.card_univ, Fintype.card_fin] at hdegF hdegT hdegS
-  have hγ : (plookupLHS f t - plookupRHS s).natDegree ≤ n + d + 1 := by
-    rw [plookupLHS_eq_prod_pairPoly, plookupRHS]
-    have := hdegF.1
-    have := hdegT.1
-    have := hdegS.1
-    nat_degree
-  have hβ : ∀ k, ((plookupLHS f t - plookupRHS s).coeff k).natDegree ≤ n + d + 1 :=
-    fun k => by
-    rw [coeff_sub]
-    refine (natDegree_sub_le _ _).trans (max_le ?_ (hdegS.2 k))
-    rw [plookupLHS_eq_prod_pairPoly]
-    exact (coeff_natDegree_mul_le hdegF.2 hdegT.2 k).trans (by omega)
+  obtain ⟨hγ, hβ⟩ := natDegree_plookupLHS_sub_plookupRHS_le f t s
   have hbound := PMF.toOuterMeasure_uniformOfFintype_prod_eval₂_eq_zero_le
     (P := plookupLHS f t - plookupRHS s) hne hγ (hβ _)
     (S := {p : F × F | plookupEvalLHS f t p.1 p.2 = plookupEvalRHS s p.1 p.2})

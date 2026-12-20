@@ -378,6 +378,24 @@ def PlookupSubgroupCheck (d : ℕ) (ω β γ : F)
     (X ^ (d + 2) - 1 ∣ plookupIdentity₃ d ω h₁Poly h₂Poly) ∧
     (X ^ (d + 2) - 1 ∣ plookupIdentity₄ d ω zPoly)
 
+/-- Construct `PlookupSubgroupCheck` directly from divisibility of the four subgroup identity
+polynomials by `X ^ (d + 2) - 1`. -/
+theorem plookupSubgroupCheck_of_dvd {d : ℕ} {ω β γ : F}
+    {fPoly tPoly h₁Poly h₂Poly zPoly : F[X]}
+    (h1 : X ^ (d + 2) - 1 ∣ Lagrange.basis Finset.univ (plookupNodes d ω) 0 * (zPoly - 1))
+    (h2 : X ^ (d + 2) - 1 ∣ (X - C (ω ^ (d + 1))) *
+      (zPoly * C (1 + β) * (C γ + fPoly) *
+          (C (γ * (1 + β)) + tPoly + C β * tPoly.comp (C ω * X)) -
+        zPoly.comp (C ω * X) *
+          (C (γ * (1 + β)) + h₁Poly + C β * h₁Poly.comp (C ω * X)) *
+          (C (γ * (1 + β)) + h₂Poly + C β * h₂Poly.comp (C ω * X))))
+    (h3 : X ^ (d + 2) - 1 ∣ Lagrange.basis Finset.univ (plookupNodes d ω) (Fin.last (d + 1)) *
+      (h₁Poly - h₂Poly.comp (C ω * X)))
+    (h4 : X ^ (d + 2) - 1 ∣ Lagrange.basis Finset.univ (plookupNodes d ω) (Fin.last (d + 1)) *
+      (zPoly - 1)) :
+    PlookupSubgroupCheck d ω β γ fPoly tPoly h₁Poly h₂Poly zPoly :=
+  ⟨h1, h2, h3, h4⟩
+
 private theorem dvd_X_pow_sub_one_iff_eval_zero {d : ℕ} {ω : F}
     (hω : IsPrimitiveRoot ω (d + 2)) (P : F[X]) :
     (X ^ (d + 2) - 1 ∣ P) ↔ ∀ k : Fin (d + 2), P.eval (ω ^ k.val) = 0 :=
@@ -531,6 +549,41 @@ theorem plookupSubgroupCheck_iff {d : ℕ} {ω β γ : F} (hω : IsPrimitiveRoot
   unfold PlookupSubgroupCheck
   exact and_congr h1 (and_congr h2 (and_congr h3 h4))
 
+/-- Completeness of the subgroup Polynomial IOP for an explicit merged vector `s` satisfying
+`plookupLHS f t = plookupRHS s`. -/
+theorem plookupIOP_complete_of_polyIdentity {d : ℕ} {ω : F} (hω : IsPrimitiveRoot ω (d + 2))
+    {f : Fin (d + 1) → F} {t : Fin (d + 2) → F} {s : Fin ((d + 1) + d + 2) → F}
+    (hs : plookupLHS f t = plookupRHS s) (β γ v : F)
+    (hden : ∀ k : Fin (d + 1), plookupDen (plookupSplitH₁ s) (plookupSplitH₂ s) β γ k ≠ 0) :
+    let fPoly := plookupInterp d ω (Fin.snoc f 0)
+    let tPoly := plookupInterp d ω t
+    let h₁Poly := plookupInterp d ω (plookupSplitH₁ s)
+    let h₂Poly := plookupInterp d ω (plookupSplitH₂ s)
+    let zPoly := plookupInterp d ω
+      (plookupGrandProd f t (plookupSplitH₁ s) (plookupSplitH₂ s) β γ)
+    PlookupSubgroupCheck d ω β γ fPoly tPoly h₁Poly h₂Poly zPoly ∧
+      plookupQuotPoly d ω β γ v fPoly tPoly h₁Poly h₂Poly zPoly * (X ^ (d + 2) - 1) =
+        plookupAggPoly d ω β γ v fPoly tPoly h₁Poly h₂Poly zPoly := by
+  intro fPoly tPoly h₁Poly h₂Poly zPoly
+  have hevalEq : plookupEvalLHS f t β γ = plookupEvalRHS s β γ := by
+    rw [← eval₂_plookupLHS, ← eval₂_plookupRHS, hs]
+  have hchk : PlookupSubgroupCheck d ω β γ fPoly tPoly h₁Poly h₂Poly zPoly := by
+    rw [plookupSubgroupCheck_iff hω]
+    refine ⟨?_, fun k => ?_, ?_, ?_⟩
+    · simpa [zPoly] using
+        (eval_plookupInterp hω _ (0 : Fin (d + 2))).trans (plookupGrandProd_zero f t _ _ β γ)
+    · simp only [fPoly, tPoly, h₁Poly, h₂Poly, zPoly, eval_plookupInterp hω, Fin.snoc_castSucc]
+      have hstep := plookupGrandProd_step f t (plookupSplitH₁ s) (plookupSplitH₂ s) β γ hden k
+      unfold plookupDen at hstep
+      linear_combination hstep
+    · have h1 := eval_plookupInterp hω (plookupSplitH₁ s) (Fin.last (d + 1))
+      have h2 := eval_plookupInterp hω (plookupSplitH₂ s) 0
+      simpa [h₁Poly, h₂Poly, plookupSplitH₁_last_eq_H₂_zero s] using h1.trans h2.symm
+    · have hl := eval_plookupInterp hω
+        (plookupGrandProd f t (plookupSplitH₁ s) (plookupSplitH₂ s) β γ) (Fin.last (d + 1))
+      simpa [zPoly] using hl.trans (plookupGrandProd_last f t s β γ hevalEq hden)
+  exact ⟨hchk, plookupQuotPoly_mul_vanishing hchk⟩
+
 /-- **Plookup subgroup Polynomial IOP completeness**: whenever every entry of
 `f : Fin (d + 1) → F` lies in `Set.range t` (for `t : Fin (d + 2) → F`) and `ω` is a primitive
 `(d + 2)`-th root of unity, there exists a merged sorted vector `s : Fin ((d + 1) + d + 2) → F`
@@ -552,26 +605,7 @@ theorem plookupIOP_complete {d : ℕ} {ω : F} (hω : IsPrimitiveRoot ω (d + 2)
           plookupQuotPoly d ω β γ v fPoly tPoly h₁Poly h₂Poly zPoly * (X ^ (d + 2) - 1) =
             plookupAggPoly d ω β γ v fPoly tPoly h₁Poly h₂Poly zPoly := by
   obtain ⟨s, hs⟩ := exists_plookup_polyIdentity_of_subset hf
-  refine ⟨s, fun β γ v hden => ?_⟩
-  intro fPoly tPoly h₁Poly h₂Poly zPoly
-  have hevalEq : plookupEvalLHS f t β γ = plookupEvalRHS s β γ := by
-    rw [← eval₂_plookupLHS, ← eval₂_plookupRHS, hs]
-  have hchk : PlookupSubgroupCheck d ω β γ fPoly tPoly h₁Poly h₂Poly zPoly := by
-    rw [plookupSubgroupCheck_iff hω]
-    refine ⟨?_, fun k => ?_, ?_, ?_⟩
-    · simpa [zPoly] using
-        (eval_plookupInterp hω _ (0 : Fin (d + 2))).trans (plookupGrandProd_zero f t _ _ β γ)
-    · simp only [fPoly, tPoly, h₁Poly, h₂Poly, zPoly, eval_plookupInterp hω, Fin.snoc_castSucc]
-      have hstep := plookupGrandProd_step f t (plookupSplitH₁ s) (plookupSplitH₂ s) β γ hden k
-      unfold plookupDen at hstep
-      linear_combination hstep
-    · have h1 := eval_plookupInterp hω (plookupSplitH₁ s) (Fin.last (d + 1))
-      have h2 := eval_plookupInterp hω (plookupSplitH₂ s) 0
-      simpa [h₁Poly, h₂Poly, plookupSplitH₁_last_eq_H₂_zero s] using h1.trans h2.symm
-    · have hl := eval_plookupInterp hω
-        (plookupGrandProd f t (plookupSplitH₁ s) (plookupSplitH₂ s) β γ) (Fin.last (d + 1))
-      simpa [zPoly] using hl.trans (plookupGrandProd_last f t s β γ hevalEq hden)
-  exact ⟨hchk, plookupQuotPoly_mul_vanishing hchk⟩
+  exact ⟨s, plookupIOP_complete_of_polyIdentity hω hs⟩
 
 /-- **Unconditional subgroup IOP grand-product soundness**: if any five polynomials
 `(fPoly, tPoly, h₁Poly, h₂Poly, zPoly)` satisfy `PlookupSubgroupCheck d ω β γ`, then the
