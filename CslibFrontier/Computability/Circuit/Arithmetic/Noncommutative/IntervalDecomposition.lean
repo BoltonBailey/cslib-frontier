@@ -1053,110 +1053,102 @@ noncomputable def permProjEntry (K : Type*) [CommSemiring K] (m N : ℕ)
   else
     if j = i then 1 else 0
 
-private def wordPermFun {m N : ℕ} (hmN : 2 * m ≤ N) (u : Fin m → Fin 2) (i : Fin N) : Fin N :=
-  if h1 : i.val < m then
-    ⟨2 * i.val + (u ⟨i.val, h1⟩).val, by have := (u ⟨i.val, h1⟩).isLt; omega⟩
-  else if h2 : i.val < 2 * m then
-    ⟨2 * (i.val - m) + (1 - (u ⟨i.val - m, by omega⟩).val), by omega⟩
-  else i
+/-- Split `Fin (2 * m)` into `(pair index, half)` via `finProdFinEquiv` and `Equiv.prodComm`:
+first-half `r` goes to `(r, 0)` and second-half `m + r` goes to `(r, 1)`. -/
+private def halvesToPairs (m : ℕ) : Fin (2 * m) ≃ Fin m × Fin 2 :=
+  finProdFinEquiv.symm.trans (Equiv.prodComm (Fin 2) (Fin m))
 
-private def wordPermInv {m N : ℕ} (hmN : 2 * m ≤ N) (u : Fin m → Fin 2) (j : Fin N) : Fin N :=
-  if hj : j.val < 2 * m then
-    let r : Fin m := ⟨j.val / 2, by omega⟩
-    if j.val % 2 = (u r).val then ⟨r.val, by omega⟩ else ⟨r.val + m, by omega⟩
-  else j
+/-- Interleave `(pair index, bit)` into `Fin (2 * m)` by `(r, b) ↦ 2 * r + b`. -/
+private def pairsToDoubled (m : ℕ) : Fin m × Fin 2 ≃ Fin (2 * m) :=
+  finProdFinEquiv.trans (finCongr (Nat.mul_comm m 2))
 
-private theorem wordPerm_left_inv {m N : ℕ} (hmN : 2 * m ≤ N) (u : Fin m → Fin 2) (i : Fin N) :
-    wordPermInv hmN u (wordPermFun hmN u i) = i := by
-  ext
-  by_cases h1 : i.val < m
-  · have hu := (u ⟨i.val, h1⟩).isLt
-    have hlt : 2 * i.val + (u ⟨i.val, h1⟩).val < 2 * m := by omega
-    have hdiv : (2 * i.val + (u ⟨i.val, h1⟩).val) / 2 = i.val := by omega
-    have hmod : (2 * i.val + (u ⟨i.val, h1⟩).val) % 2 = (u ⟨i.val, h1⟩).val := by omega
-    dsimp only [wordPermFun, wordPermInv]
-    rw [dite_eq_left h1]
-    dsimp only
-    rw [dite_eq_left hlt]
-    have hr : (⟨(2 * i.val + (u ⟨i.val, h1⟩).val) / 2, by omega⟩ : Fin m) = ⟨i.val, h1⟩ :=
-      Fin.ext hdiv
-    have hcond : (2 * i.val + (u ⟨i.val, h1⟩).val) % 2 =
-        (u ⟨(2 * i.val + (u ⟨i.val, h1⟩).val) / 2, by omega⟩).val := by
-      rw [congrArg (fun z => (u z).val) hr]
-      exact hmod
-    rw [ite_eq_left hcond]
-    exact hdiv
-  · by_cases h2 : i.val < 2 * m
-    · have hu := (u ⟨i.val - m, by omega⟩).isLt
-      have hlt : 2 * (i.val - m) + (1 - (u ⟨i.val - m, by omega⟩).val) < 2 * m := by omega
-      have hdiv :
-          (2 * (i.val - m) + (1 - (u ⟨i.val - m, by omega⟩).val)) / 2 = i.val - m := by omega
-      have hmod : (2 * (i.val - m) + (1 - (u ⟨i.val - m, by omega⟩).val)) % 2 ≠
-          (u ⟨i.val - m, by omega⟩).val := by omega
-      dsimp only [wordPermFun, wordPermInv]
-      rw [dite_eq_right h1, dite_eq_left h2]
-      dsimp only
-      rw [dite_eq_left hlt]
-      have hr : (⟨(2 * (i.val - m) + (1 - (u ⟨i.val - m, by omega⟩).val)) / 2, by omega⟩ : Fin m) =
-          ⟨i.val - m, by omega⟩ := Fin.ext hdiv
-      have hcond : (2 * (i.val - m) + (1 - (u ⟨i.val - m, by omega⟩).val)) % 2 ≠
-          (u ⟨(2 * (i.val - m) + (1 - (u ⟨i.val - m, by omega⟩).val)) / 2, by omega⟩).val := by
-        rw [congrArg (fun z => (u z).val) hr]
-        exact hmod
-      rw [ite_eq_right hcond]
-      dsimp only
-      omega
-    · dsimp only [wordPermFun, wordPermInv]
-      rw [dite_eq_right h1, dite_eq_right h2, dite_eq_right h2]
+/-- Fixed base interleaving on `Fin (2 * m)`: sends first-half `r` to `2 * r` and second-half
+`m + r` to `2 * r + 1`. -/
+private def interleavePerm (m : ℕ) : Equiv.Perm (Fin (2 * m)) :=
+  (halvesToPairs m).trans (pairsToDoubled m)
 
-private theorem wordPerm_right_inv {m N : ℕ} (hmN : 2 * m ≤ N) (u : Fin m → Fin 2) (j : Fin N) :
-    wordPermFun hmN u (wordPermInv hmN u j) = j := by
-  ext
-  by_cases hj : j.val < 2 * m
-  · have hu := (u ⟨j.val / 2, by omega⟩).isLt
-    by_cases hpar : j.val % 2 = (u ⟨j.val / 2, by omega⟩).val
-    · dsimp only [wordPermFun, wordPermInv]
-      rw [dite_eq_left hj, ite_eq_left hpar]
-      have hr_lt : j.val / 2 < m := by omega
-      dsimp only
-      rw [dite_eq_left hr_lt]
-      dsimp only
-      omega
-    · dsimp only [wordPermFun, wordPermInv]
-      rw [dite_eq_left hj, ite_eq_right hpar]
-      have hnot1 : ¬ j.val / 2 + m < m := by omega
-      have hlt2 : j.val / 2 + m < 2 * m := by omega
-      dsimp only
-      rw [dite_eq_right hnot1, dite_eq_left hlt2]
-      dsimp only
-      have hsub : (⟨j.val / 2 + m - m, by omega⟩ : Fin m) = ⟨j.val / 2, by omega⟩ :=
-        Fin.ext (by dsimp only; omega)
-      rw [congrArg (fun z => (u z).val) hsub]
-      omega
-  · dsimp only [wordPermFun, wordPermInv]
-    rw [dite_eq_right hj]
-    have hnot1 : ¬ j.val < m := by omega
-    rw [dite_eq_right hnot1, dite_eq_right hj]
+/-- Transposition of `Fin 2` controlled by a bit `b`: swaps `0` and `1` iff `b = 1`. -/
+private def bitSwap (b : Fin 2) : Equiv.Perm (Fin 2) :=
+  if b = 1 then Equiv.swap 0 1 else 1
+
+private theorem bitSwap_zero : ∀ b : Fin 2, bitSwap b 0 = b
+  | ⟨0, _⟩ => rfl
+  | ⟨1, _⟩ => rfl
+
+private theorem bitSwap_one_val : ∀ b : Fin 2, (bitSwap b 1).val = 1 - b.val
+  | ⟨0, _⟩ => rfl
+  | ⟨1, _⟩ => rfl
+
+private theorem sign_bitSwap :
+    ∀ b : Fin 2, (Equiv.Perm.sign (bitSwap b) : ℤ) = if b = 1 then -1 else 1
+  | ⟨0, _⟩ => by simp [bitSwap]
+  | ⟨1, _⟩ => by simp [bitSwap, Equiv.Perm.sign_swap (by decide : (0 : Fin 2) ≠ 1)]
+
+/-- Word-controlled pair swaps on `Fin m × Fin 2`: swaps block `r` iff `u r = 1`. -/
+private def wordSwapPerm {m : ℕ} (u : Fin m → Fin 2) : Equiv.Perm (Fin m × Fin 2) :=
+  Equiv.prodCongrRight fun r => bitSwap (u r)
+
+/-- Fixed base interleaving on `Fin N`: acts by `interleavePerm m` on `{0, …, 2m - 1}` and leaves
+the padded suffix `{2m, …, N - 1}` fixed. -/
+private def basePerm {m N : ℕ} (hmN : 2 * m ≤ N) : Equiv.Perm (Fin N) :=
+  (interleavePerm m).extendDomain (Fin.castLEquiv hmN)
+
+/-- Word-controlled pair swaps on `Fin N`: acts by `wordSwapPerm u` on `{0, …, 2m - 1}` and leaves
+the padded suffix `{2m, …, N - 1}` fixed. -/
+private def wordSwaps {m N : ℕ} (hmN : 2 * m ≤ N) (u : Fin m → Fin 2) : Equiv.Perm (Fin N) :=
+  ((pairsToDoubled m).permCongr (wordSwapPerm u)).extendDomain (Fin.castLEquiv hmN)
 
 /-- Permutations associated to binary words `u : Fin m → Fin 2` on `{0, …, 2m - 1}` padded by the
-identity on `{2m, …, N - 1}`. -/
-private def wordPerm {m N : ℕ} (hmN : 2 * m ≤ N) (u : Fin m → Fin 2) : Equiv.Perm (Fin N) where
-  toFun := wordPermFun hmN u
-  invFun := wordPermInv hmN u
-  left_inv := wordPerm_left_inv hmN u
-  right_inv := wordPerm_right_inv hmN u
+identity on `{2m, …, N - 1}`: constructed directly as the word-controlled swaps composed with the
+fixed base interleaving. -/
+private def wordPerm {m N : ℕ} (hmN : 2 * m ≤ N) (u : Fin m → Fin 2) : Equiv.Perm (Fin N) :=
+  wordSwaps hmN u * basePerm hmN
+
+private theorem wordPerm_apply_halves {m N : ℕ} (hmN : 2 * m ≤ N) (u : Fin m → Fin 2)
+    (r : Fin m) (b : Fin 2) :
+    wordPerm hmN u (Fin.castLE hmN ((halvesToPairs m).symm (r, b))) =
+      Fin.castLE hmN (pairsToDoubled m (r, bitSwap (u r) b)) := by
+  have h := Equiv.Perm.extendDomain_apply_image
+    ((pairsToDoubled m).permCongr (wordSwapPerm u) * interleavePerm m)
+    (Fin.castLEquiv hmN) ((halvesToPairs m).symm (r, b))
+  simpa [wordPerm, wordSwaps, basePerm, interleavePerm, wordSwapPerm] using h
+
+private theorem wordPerm_val_of_lt {m N : ℕ} (hmN : 2 * m ≤ N) (u : Fin m → Fin 2)
+    {i : Fin N} (hi : i.val < m) :
+    (wordPerm hmN u i).val = 2 * i.val + (u ⟨i.val, hi⟩).val := by
+  have harg : Fin.castLE hmN ((halvesToPairs m).symm (⟨i.val, hi⟩, 0)) = i :=
+    Fin.ext (Nat.add_zero i.val)
+  have h := congrArg Fin.val (wordPerm_apply_halves hmN u ⟨i.val, hi⟩ 0)
+  rw [harg] at h
+  change (wordPerm hmN u i).val = (bitSwap (u ⟨i.val, hi⟩) 0).val + 2 * i.val at h
+  rw [bitSwap_zero, Nat.add_comm] at h
+  exact h
+
+private theorem wordPerm_val_of_le_of_lt {m N : ℕ} (hmN : 2 * m ≤ N) (u : Fin m → Fin 2)
+    {i : Fin N} (hlo : m ≤ i.val) (hhi : i.val < 2 * m) :
+    (wordPerm hmN u i).val = 2 * (i.val - m) + (1 - (u ⟨i.val - m, by omega⟩).val) := by
+  let r : Fin m := ⟨i.val - m, by omega⟩
+  have harg : Fin.castLE hmN ((halvesToPairs m).symm (r, 1)) = i := by
+    apply Fin.ext
+    change i.val - m + m * 1 = i.val
+    rw [Nat.mul_one, Nat.sub_add_cancel hlo]
+  have h := congrArg Fin.val (wordPerm_apply_halves hmN u r 1)
+  rw [harg] at h
+  change (wordPerm hmN u i).val = (bitSwap (u r) 1).val + 2 * (i.val - m) at h
+  rw [bitSwap_one_val, Nat.add_comm] at h
+  exact h
+
+private theorem wordPerm_apply_of_le {m N : ℕ} (hmN : 2 * m ≤ N) (u : Fin m → Fin 2)
+    {i : Fin N} (hi : 2 * m ≤ i.val) :
+    wordPerm hmN u i = i := by
+  rw [wordPerm, wordSwaps, basePerm, Equiv.Perm.extendDomain_mul]
+  exact Equiv.Perm.extendDomain_apply_not_subtype _ _ (by omega)
 
 private theorem wordPerm_injective {m N : ℕ} (hmN : 2 * m ≤ N) :
-    Function.Injective (wordPerm hmN) := by
-  intro u₁ u₂ h
-  funext r
-  have hr := congrArg (fun σ : Equiv.Perm (Fin N) => (σ ⟨r.val, by omega⟩).val) h
-  dsimp only [wordPerm, Equiv.coe_fn_mk, wordPermFun] at hr
-  rw [dite_eq_left r.isLt, dite_eq_left r.isLt] at hr
-  dsimp only at hr
-  have hr_eq : (⟨r.val, r.isLt⟩ : Fin m) = r := rfl
-  rw [hr_eq] at hr
-  exact Fin.ext (by omega)
+    Function.Injective (wordPerm hmN) := fun u₁ u₂ h => funext fun r => by
+  have hr := congrArg (fun σ : Equiv.Perm (Fin N) =>
+    σ (Fin.castLE hmN ((halvesToPairs m).symm (r, 0)))) h
+  simpa [wordPerm_apply_halves, bitSwap_zero] using hr
 
 /-- Every permutation `σ` with no zero factor under `permProjEntry` equals `wordPerm hmN u` for
 some `u : Fin m → Fin 2`. -/
@@ -1168,43 +1160,38 @@ private theorem exists_wordPerm_of_forall_entry_ok {m N : ℕ} (hmN : 2 * m ≤ 
     (h3 : ∀ i : Fin N, 2 * m ≤ i.val → (σ i).val = i.val) :
     ∃ u : Fin m → Fin 2, σ = wordPerm hmN u := by
   let u (r : Fin m) : Fin 2 := ⟨(σ ⟨r.val, by omega⟩).val - 2 * r.val, by
-    have hrc := h1 ⟨r.val, by omega⟩ (by dsimp only; exact r.isLt)
+    have hrc := h1 ⟨r.val, by omega⟩ r.isLt
     dsimp only at hrc
     rcases hrc with h | h <;> omega⟩
-  refine ⟨u, ?_⟩
-  ext i
-  by_cases hi1 : i.val < m
-  · have hrc := h1 i hi1
-    dsimp only [wordPerm, Equiv.coe_fn_mk, wordPermFun, u]
-    rw [dite_eq_left hi1]
-    dsimp only
-    have hi_eq : (⟨i.val, _⟩ : Fin N) = i := Fin.ext rfl
-    rw [hi_eq]
+  have hfirst (r : Fin m) : (σ ⟨r.val, by omega⟩).val = 2 * r.val + (u r).val := by
+    have hrc := h1 ⟨r.val, by omega⟩ r.isLt
+    dsimp only [u] at hrc ⊢
     rcases hrc with h | h <;> omega
+  refine ⟨u, Equiv.ext fun i => Fin.ext ?_⟩
+  by_cases hi1 : i.val < m
+  · rw [wordPerm_val_of_lt hmN u hi1]
+    exact hfirst ⟨i.val, hi1⟩
   · by_cases hi2 : i.val < 2 * m
-    · have hrc1 := h1 ⟨i.val - m, by omega⟩ (by dsimp only; omega)
-      dsimp only at hrc1
-      have hrc2 := h2 i (by omega) hi2
-      have hne : (σ i).val ≠ (σ ⟨i.val - m, by omega⟩).val := fun heq => by
-        have hinj := σ.injective (Fin.ext heq)
-        have hval := congrArg Fin.val hinj
-        dsimp only at hval
+    · rw [wordPerm_val_of_le_of_lt hmN u (by omega) hi2]
+      let r : Fin m := ⟨i.val - m, by omega⟩
+      have hne : (σ i).val ≠ (σ ⟨r.val, by omega⟩).val := fun heq => by
+        have hval := congrArg Fin.val (σ.injective (Fin.ext heq))
+        dsimp only [r] at hval
         omega
-      dsimp only [wordPerm, Equiv.coe_fn_mk, wordPermFun, u]
-      rw [dite_eq_right hi1, dite_eq_left hi2]
-      dsimp only
-      rcases hrc1 with ha | ha <;> rcases hrc2 with hb | hb <;> omega
-    · dsimp only [wordPerm, Equiv.coe_fn_mk, wordPermFun]
-      rw [dite_eq_right hi1, dite_eq_right hi2]
+      have hr1 := hfirst r
+      have hr2 : (σ i).val = 2 * r.val ∨ (σ i).val = 2 * r.val + 1 := h2 i (by omega) hi2
+      have hur := (u r).isLt
+      change (σ i).val = 2 * r.val + (1 - (u r).val)
+      rcases hr2 with hb | hb <;> omega
+    · rw [wordPerm_apply_of_le hmN u (by omega)]
       exact h3 i (by omega)
 
 private theorem permProjEntry_wordPerm_first (K : Type*) [CommSemiring K] {m N : ℕ}
     (hmN : 2 * m ≤ N) (u : Fin m → Fin 2) (r : Fin m) :
     permProjEntry K m N (finProdFinEquiv (⟨r.val, by omega⟩, wordPerm hmN u ⟨r.val, by omega⟩)) =
       ι K (u r) := by
-  dsimp only [permProjEntry, wordPerm, Equiv.coe_fn_mk, wordPermFun]
-  rw [Equiv.symm_apply_apply]
-  simp only [r.isLt, ↓reduceIte, ↓reduceDIte]
+  simp only [permProjEntry, Equiv.symm_apply_apply,
+    wordPerm_val_of_lt hmN u (i := ⟨r.val, by omega⟩) r.isLt, r.isLt, ↓reduceIte]
   rcases u r with ⟨b, hb⟩
   interval_cases b <;> simp
 
@@ -1213,12 +1200,11 @@ private theorem permProjEntry_wordPerm_second (K : Type*) [CommSemiring K] {m N 
     permProjEntry K m N
         (finProdFinEquiv (⟨m + r.val, by omega⟩, wordPerm hmN u ⟨m + r.val, by omega⟩)) =
       ι K (u r) := by
-  dsimp only [permProjEntry, wordPerm, Equiv.coe_fn_mk, wordPermFun]
-  rw [Equiv.symm_apply_apply]
-  have hnot1 : ¬ m + r.val < m := by omega
-  have hlt2 : m + r.val < 2 * m := by omega
-  have hsub : m + r.val - m = r.val := by omega
-  simp only [hnot1, hlt2, ↓reduceIte, ↓reduceDIte, hsub]
+  have hval := wordPerm_val_of_le_of_lt hmN u (i := ⟨m + r.val, by omega⟩)
+    (Nat.le_add_right m r.val) (by dsimp only; omega)
+  simp only [permProjEntry, Equiv.symm_apply_apply, hval,
+    show ¬ m + r.val < m by omega, show m + r.val < 2 * m by omega,
+    Nat.add_sub_cancel_left, ↓reduceIte]
   rcases u r with ⟨b, hb⟩
   interval_cases b <;> simp
 
@@ -1227,11 +1213,9 @@ private theorem permProjEntry_wordPerm_tail (K : Type*) [CommSemiring K] {m N : 
     permProjEntry K m N
         (finProdFinEquiv (⟨2 * m + t.val, by omega⟩, wordPerm hmN u ⟨2 * m + t.val, by omega⟩)) =
       1 := by
-  dsimp only [permProjEntry, wordPerm, Equiv.coe_fn_mk, wordPermFun]
-  rw [Equiv.symm_apply_apply]
-  have hnot1 : ¬ 2 * m + t.val < m := by omega
-  have hnot2 : ¬ 2 * m + t.val < 2 * m := by omega
-  simp [hnot1, hnot2]
+  simp [permProjEntry,
+    wordPerm_apply_of_le hmN u (i := ⟨2 * m + t.val, by omega⟩) (Nat.le_add_right (2 * m) t.val),
+    show ¬ 2 * m + t.val < m by omega, show ¬ 2 * m + t.val < 2 * m by omega]
 
 private theorem lift_permProjEntry_wordPerm (K : Type*) [CommSemiring K] {m N : ℕ}
     (hmN : 2 * m ≤ N) (u : Fin m → Fin 2) :
@@ -1239,43 +1223,30 @@ private theorem lift_permProjEntry_wordPerm (K : Type*) [CommSemiring K] {m N : 
       (FreeMonoid.lift (ι K)
         (FreeMonoid.ofFn fun i : Fin N => finProdFinEquiv (i, wordPerm hmN u i))) =
       FreeMonoid.lift (ι K) (FreeMonoid.ofFn u * FreeMonoid.ofFn u) := by
-  have hlift_id : FreeAlgebra.lift K (ι K : Fin 2 → FreeAlgebra K (Fin 2)) = AlgHom.id K _ := by
-    ext
-    simp
   rw [lift_lift_ofFn]
   let fN : Fin N → FreeAlgebra K (Fin 2) :=
     fun i => permProjEntry K m N (finProdFinEquiv (i, wordPerm hmN u i))
-  have hcast_prod :
-      (List.ofFn fN).prod =
-        (List.ofFn fun i : Fin (m + m) => fN ⟨i.val, by omega⟩).prod *
-          (List.ofFn fun t : Fin (N - 2 * m) => fN ⟨2 * m + t.val, by omega⟩).prod := by
-    have heq_fn : List.ofFn fN =
-        List.ofFn (fun i : Fin ((m + m) + (N - 2 * m)) => fN ⟨i.val, by omega⟩) :=
-      List.ext_getElem (by simp; omega) fun i _ _ => by simp
-    rw [heq_fn, list_ofFn_prod_append]
-    congr 2
-    exact List.ext_getElem (by simp) fun t _ _ => by
-      simp only [List.getElem_ofFn, Fin.natAdd]
-      congr 1
-      exact Fin.ext (by dsimp only; omega)
-  have htail_list : (List.ofFn fun t : Fin (N - 2 * m) => fN ⟨2 * m + t.val, by omega⟩) =
-      List.replicate (N - 2 * m) 1 :=
-    List.ext_getElem (by simp) fun t ht _ => by
-      simp only [List.length_ofFn] at ht
-      rw [List.getElem_ofFn, List.getElem_replicate]
-      exact permProjEntry_wordPerm_tail K hmN u ⟨t, ht⟩
-  rw [hcast_prod, htail_list, List.prod_replicate, one_pow, mul_one, list_ofFn_prod_append]
+  have hcast : List.ofFn fN =
+      List.ofFn (fun i : Fin ((m + m) + (N - 2 * m)) => fN ⟨i.val, by omega⟩) :=
+    List.ext_getElem (by simp; omega) fun _ _ _ => by simp
+  have htail : (List.ofFn fun t : Fin (N - 2 * m) => fN ⟨2 * m + t.val, by omega⟩).prod = 1 :=
+    List.prod_eq_one fun x hx => by
+      obtain ⟨t, rfl⟩ := List.mem_ofFn.1 hx
+      exact permProjEntry_wordPerm_tail K hmN u t
   have hhalf (idx : Fin m → Fin N) (h : ∀ r : Fin m, fN (idx r) = ι K (u r)) :
       (List.ofFn fun r : Fin m => fN (idx r)).prod =
         FreeMonoid.lift (ι K) (FreeMonoid.ofFn u) := by
-    have heq : (List.ofFn fun r : Fin m => fN (idx r)) = List.ofFn (fun r : Fin m => ι K (u r)) :=
-      List.ext_getElem (by simp) fun r hr _ => by
-        simp only [List.length_ofFn] at hr
-        rw [List.getElem_ofFn, List.getElem_ofFn]
-        exact h ⟨r, hr⟩
-    rw [heq, ← lift_lift_ofFn (K := K) (ι K) u, hlift_id, AlgHom.id_apply]
-  rw [hhalf (fun i => ⟨(Fin.castAdd m i).val, by omega⟩) (permProjEntry_wordPerm_first K hmN u),
-    hhalf (fun j => ⟨(Fin.natAdd m j).val, by omega⟩) (permProjEntry_wordPerm_second K hmN u),
+    simp [h, FreeMonoid.ofFn, FreeMonoid.lift_ofList, List.map_ofFn, Function.comp_def]
+  change (List.ofFn fN).prod = _
+  rw [hcast, list_ofFn_prod_append]
+  have hnat : (List.ofFn fun t : Fin (N - 2 * m) =>
+      fN ⟨(Fin.natAdd (m + m) t).val, by omega⟩) =
+      List.ofFn fun t : Fin (N - 2 * m) => fN ⟨2 * m + t.val, by omega⟩ :=
+    congrArg List.ofFn (funext fun t => congrArg fN (Fin.ext (by simp [Fin.natAdd]; omega)))
+  rw [hnat, htail, mul_one, list_ofFn_prod_append]
+  simp only [Fin.val_castAdd, Fin.val_natAdd]
+  rw [hhalf (fun i => ⟨i.val, by omega⟩) (permProjEntry_wordPerm_first K hmN u),
+    hhalf (fun j => ⟨m + j.val, by omega⟩) (permProjEntry_wordPerm_second K hmN u),
     map_mul]
 
 private theorem prod_proj_eq_zero_of_not_mem_wordPerm {R : Type*} [MonoidWithZero R] {m N : ℕ}
@@ -1349,9 +1320,9 @@ theorem lift_permProjEntry_noncommPermanent (K : Type*) [CommSemiring K] {m N : 
     simp only [permProjEntry, Equiv.symm_apply_apply] at hne
     exact proj_core_ne_zero_bounds hne
 
-/-- Base sign `sgn(wordPerm hmN 0) ∈ {1, -1}` of the zero-word block permutation. -/
+/-- Base sign `sgn(basePerm hmN) ∈ {1, -1}` of the fixed interleaving permutation. -/
 private def basePermSign {m N : ℕ} (hmN : 2 * m ≤ N) : ℤˣ :=
-  Equiv.Perm.sign (wordPerm hmN (fun _ => 0))
+  Equiv.Perm.sign (basePerm hmN)
 
 /-- `{0, 1, ±X₀, ±X₁}` block specialization mapping `cayleyDeterminant K N` (`2 * m ≤ N`) to
 `doubled K (Fin 2) m` in every characteristic (including `char K = 2`). -/
@@ -1374,161 +1345,12 @@ noncomputable def detProjEntry (K : Type*) [CommRing K] (m N : ℕ) (hmN : 2 * m
     else
       if j = i then 1 else 0)
 
-private def swapPrefix {m N : ℕ} (hmN : 2 * m ≤ N) (u : Fin m → Fin 2) :
-    ∀ k : ℕ, k ≤ m → Equiv.Perm (Fin N)
-  | 0, _ => 1
-  | k + 1, hk =>
-    (if u ⟨k, hk⟩ = 1 then
-      Equiv.swap (⟨2 * k, by omega⟩ : Fin N) ⟨2 * k + 1, by omega⟩
-    else 1) * swapPrefix hmN u k (by omega)
-
-private theorem swapPrefix_apply {m N : ℕ} (hmN : 2 * m ≤ N) (u : Fin m → Fin 2) :
-    ∀ (k : ℕ) (hk : k ≤ m) (x : Fin N),
-      swapPrefix hmN u k hk x =
-        if hx : x.val < 2 * k then
-          if u ⟨x.val / 2, by omega⟩ = 1 then
-            if x.val % 2 = 0 then ⟨2 * (x.val / 2) + 1, by omega⟩ else ⟨2 * (x.val / 2), by omega⟩
-          else x
-        else x
-  | 0, _, x => by simp [swapPrefix]
-  | k + 1, hk, x => by
-    rw [swapPrefix, Equiv.Perm.mul_apply, swapPrefix_apply hmN u k (by omega) x]
-    have hswap_outside {z : Fin N} (hne0 : z.val ≠ 2 * k) (hne1 : z.val ≠ 2 * k + 1) :
-        (if u ⟨k, hk⟩ = 1 then
-          Equiv.swap (⟨2 * k, by omega⟩ : Fin N) ⟨2 * k + 1, by omega⟩
-        else 1) z = z := by
-      by_cases huk : u ⟨k, hk⟩ = 1
-      · rw [ite_eq_left huk, Equiv.swap_apply_of_ne_of_ne]
-        · exact fun hy => hne0 (congrArg Fin.val hy)
-        · exact fun hy => hne1 (congrArg Fin.val hy)
-      · simp [huk]
-    by_cases hx0 : x.val < 2 * k
-    · have hx1 : x.val < 2 * (k + 1) := by omega
-      rw [dite_eq_left hx0, dite_eq_left hx1]
-      set y : Fin N :=
-        if u ⟨x.val / 2, by omega⟩ = 1 then
-          if x.val % 2 = 0 then ⟨2 * (x.val / 2) + 1, by omega⟩ else ⟨2 * (x.val / 2), by omega⟩
-        else x
-      have hy_lt : y.val < 2 * k := by
-        dsimp only [y]
-        split_ifs <;> (try dsimp only) <;> omega
-      exact hswap_outside (by omega) (by omega)
-    · rw [dite_eq_right hx0]
-      by_cases hx1 : x.val < 2 * (k + 1)
-      · rw [dite_eq_left hx1]
-        have hdiv : x.val / 2 = k := by omega
-        have hrk : (⟨x.val / 2, by omega⟩ : Fin m) = ⟨k, hk⟩ := Fin.ext hdiv
-        rw [congrArg (fun z => u z) hrk]
-        by_cases huk : u ⟨k, hk⟩ = 1
-        · rw [ite_eq_left huk, ite_eq_left huk]
-          by_cases hmod : x.val % 2 = 0
-          · have hxeq : x = ⟨2 * k, by omega⟩ := Fin.ext (by change x.val = 2 * k; omega)
-            rw [ite_eq_left hmod,
-              (congrArg (Equiv.swap _ _) hxeq).trans (Equiv.swap_apply_left _ _)]
-            exact Fin.ext (by change 2 * k + 1 = 2 * (x.val / 2) + 1; omega)
-          · have hxeq : x = ⟨2 * k + 1, by omega⟩ := Fin.ext (by change x.val = 2 * k + 1; omega)
-            rw [ite_eq_right hmod,
-              (congrArg (Equiv.swap _ _) hxeq).trans (Equiv.swap_apply_right _ _)]
-            exact Fin.ext (by change 2 * k = 2 * (x.val / 2); omega)
-        · simp [huk]
-      · rw [dite_eq_right hx1]
-        exact hswap_outside (by omega) (by omega)
-
-private theorem sign_swapPrefix {m N : ℕ} (hmN : 2 * m ≤ N) (u : Fin m → Fin 2) :
-    ∀ (k : ℕ) (hk : k ≤ m),
-      (Equiv.Perm.sign (swapPrefix hmN u k hk) : ℤ) =
-        ∏ r : Fin k, if u ⟨r.val, by omega⟩ = 1 then (-1 : ℤ) else 1
-  | 0, _ => by simp [swapPrefix]
-  | k + 1, hk => by
-    rw [swapPrefix, map_mul, Units.val_mul, sign_swapPrefix hmN u k (by omega),
-      Fin.prod_univ_castSucc]
-    have hfac :
-        (Equiv.Perm.sign
-          (if u ⟨k, hk⟩ = 1 then
-            Equiv.swap (⟨2 * k, by omega⟩ : Fin N) ⟨2 * k + 1, by omega⟩
-          else 1) : ℤ) =
-        if u ⟨k, hk⟩ = 1 then (-1 : ℤ) else 1 := by
-      split_ifs with hu
-      · have hne : (⟨2 * k, by omega⟩ : Fin N) ≠ ⟨2 * k + 1, by omega⟩ := fun h => by
-          have hval := congrArg Fin.val h
-          dsimp only at hval
-          omega
-        rw [Equiv.Perm.sign_swap hne]
-        rfl
-      · simp
-    rw [hfac]
-    simp only [Fin.val_last, Fin.val_castSucc]
-    ring
-
-private theorem fin2_val_eq_zero_of_ne_one {x : Fin 2} (hx : x ≠ 1) : x.val = 0 := by
-  rcases x with ⟨_ | _ | n, hn⟩
-  · rfl
-  · exact absurd rfl hx
-  · omega
-
-private theorem wordPerm_eq_swapPrefix_mul_base {m N : ℕ} (hmN : 2 * m ≤ N)
-    (u : Fin m → Fin 2) :
-    wordPerm hmN u = swapPrefix hmN u m le_rfl * wordPerm hmN (fun _ => 0) := by
-  ext i
-  change (wordPerm hmN u i).val = (swapPrefix hmN u m le_rfl (wordPerm hmN (fun _ => 0) i)).val
-  rw [swapPrefix_apply]
-  by_cases hi1 : i.val < m
-  · have hbase : (wordPerm hmN (fun _ => 0) i).val = 2 * i.val := by
-      dsimp only [wordPerm, Equiv.coe_fn_mk, wordPermFun]
-      rw [dite_eq_left hi1]
-      rfl
-    have hlt : (wordPerm hmN (fun _ => 0) i).val < 2 * m := by omega
-    rw [dite_eq_left hlt]
-    have hr₀ : (⟨(wordPerm hmN (fun _ => 0) i).val / 2, by omega⟩ : Fin m) = ⟨i.val, hi1⟩ :=
-      Fin.ext (by dsimp only; omega)
-    have hmod : (wordPerm hmN (fun _ => 0) i).val % 2 = 0 := by omega
-    have hlhs : (wordPerm hmN u i).val = 2 * i.val + (u ⟨i.val, hi1⟩).val := by
-      dsimp only [wordPerm, Equiv.coe_fn_mk, wordPermFun]
-      rw [dite_eq_left hi1]
-    rw [congrArg (fun z => u z) hr₀, ite_eq_left hmod, hlhs]
-    by_cases hu : u ⟨i.val, hi1⟩ = 1
-    · rw [ite_eq_left hu]
-      change 2 * i.val + (u ⟨i.val, hi1⟩).val = 2 * ((wordPerm hmN (fun _ => 0) i).val / 2) + 1
-      rw [hbase, hu, Fin.val_one]
-      omega
-    · rw [ite_eq_right hu, hbase, fin2_val_eq_zero_of_ne_one hu]
-      omega
-  · by_cases hi2 : i.val < 2 * m
-    · have hbase : (wordPerm hmN (fun _ => 0) i).val = 2 * (i.val - m) + 1 := by
-        dsimp only [wordPerm, Equiv.coe_fn_mk, wordPermFun]
-        rw [dite_eq_right hi1, dite_eq_left hi2]
-        rfl
-      have hlt : (wordPerm hmN (fun _ => 0) i).val < 2 * m := by omega
-      rw [dite_eq_left hlt]
-      have hr₀ : (⟨(wordPerm hmN (fun _ => 0) i).val / 2, by omega⟩ : Fin m) =
-          ⟨i.val - m, by omega⟩ :=
-        Fin.ext (by change (wordPerm hmN (fun _ => 0) i).val / 2 = i.val - m; omega)
-      have hmod : ¬ (wordPerm hmN (fun _ => 0) i).val % 2 = 0 := by omega
-      have hlhs :
-          (wordPerm hmN u i).val = 2 * (i.val - m) + (1 - (u ⟨i.val - m, by omega⟩).val) := by
-        dsimp only [wordPerm, Equiv.coe_fn_mk, wordPermFun]
-        rw [dite_eq_right hi1, dite_eq_left hi2]
-      rw [congrArg (fun z => u z) hr₀, ite_eq_right hmod, hlhs]
-      by_cases hu : u ⟨i.val - m, by omega⟩ = 1
-      · rw [ite_eq_left hu]
-        change 2 * (i.val - m) + (1 - (u ⟨i.val - m, by omega⟩).val) =
-          2 * ((wordPerm hmN (fun _ => 0) i).val / 2)
-        rw [hbase, hu, Fin.val_one]
-        omega
-      · rw [ite_eq_right hu, hbase, fin2_val_eq_zero_of_ne_one hu]
-    · have hbase : (wordPerm hmN (fun _ => 0) i).val = i.val := by
-        dsimp only [wordPerm, Equiv.coe_fn_mk, wordPermFun]
-        rw [dite_eq_right hi1, dite_eq_right hi2]
-      have hnot : ¬ (wordPerm hmN (fun _ => 0) i).val < 2 * m := by omega
-      rw [dite_eq_right hnot, hbase]
-      dsimp only [wordPerm, Equiv.coe_fn_mk, wordPermFun]
-      rw [dite_eq_right hi1, dite_eq_right hi2]
-
 private theorem sign_wordPerm {m N : ℕ} (hmN : 2 * m ≤ N) (u : Fin m → Fin 2) :
     (Equiv.Perm.sign (wordPerm hmN u) : ℤ) =
       (∏ r : Fin m, if u r = 1 then (-1 : ℤ) else 1) * (basePermSign hmN : ℤ) := by
-  rw [wordPerm_eq_swapPrefix_mul_base hmN u, map_mul, Units.val_mul, basePermSign,
-    sign_swapPrefix hmN u m le_rfl]
+  simp only [wordPerm, basePermSign, map_mul, wordSwaps, Equiv.Perm.sign_extendDomain,
+    Equiv.Perm.sign_permCongr, wordSwapPerm, Equiv.Perm.sign_prodCongrRight,
+    Units.val_mul, Units.coe_prod, sign_bitSwap]
 
 private theorem zsmul_prod_list_ofFn {A : Type*} [Ring A]
     {n : ℕ} (s : Fin n → ℤ) (f : Fin n → A) :
@@ -1553,19 +1375,13 @@ private theorem detProjEntry_eq_rowSign_smul_permProjEntry (K : Type*) [CommRing
   simp only [detProjEntry, permProjEntry, detProjRowSign, Equiv.symm_apply_apply, mul_smul]
   congr 1
   by_cases hi1 : i.val < m
-  · have hnot : ¬ (m ≤ i.val ∧ i.val < 2 * m) := fun h => by
-      have := h.1
-      omega
+  · have hnot : ¬ (m ≤ i.val ∧ i.val < 2 * m) := by omega
     rw [dite_eq_right hnot, one_smul, ite_eq_left hi1, ite_eq_left hi1]
   · by_cases hi2 : i.val < 2 * m
     · have hmi : m ≤ i.val ∧ i.val < 2 * m := ⟨by omega, hi2⟩
-      rw [dite_eq_left hmi, ite_eq_right hi1, ite_eq_right hi1, ite_eq_left hi2, ite_eq_left hi2]
-      have hw_val :
-          (wordPerm hmN u i).val = 2 * (i.val - m) + (1 - (u ⟨i.val - m, by omega⟩).val) := by
-        dsimp only [wordPerm, Equiv.coe_fn_mk, wordPermFun]
-        rw [dite_eq_right hi1, dite_eq_left hi2]
-      rw [hw_val]
-      rcases h_ur : u ⟨i.val - m, by omega⟩ with ⟨b, hb⟩
+      rw [dite_eq_left hmi, ite_eq_right hi1, ite_eq_right hi1, ite_eq_left hi2, ite_eq_left hi2,
+        wordPerm_val_of_le_of_lt hmN u hmi.1 hmi.2]
+      rcases u ⟨i.val - m, by omega⟩ with ⟨b, hb⟩
       interval_cases b
       · simp
       · have h1 : (⟨1, hb⟩ : Fin 2) = 1 := rfl
@@ -1582,32 +1398,29 @@ private theorem prod_detProjRowSign {m N : ℕ} (hN : 0 < N) (hmN : 2 * m ≤ N)
   rw [prod_mul_distrib]
   congr 1
   · rw [prod_eq_single (⟨0, hN⟩ : Fin N)]
-    · simp
+    · rw [ite_eq_left rfl]
     · intro i _ hi0
-      have hval : i.val ≠ 0 := fun h => hi0 (Fin.ext h)
-      simp [hval]
+      rw [ite_eq_right (Fin.val_ne_of_ne hi0)]
     · intro h
       exact absurd (mem_univ _) h
   · let embSecond : Fin m ↪ Fin N :=
-      ⟨fun r => ⟨m + r.val, by omega⟩, fun r₁ r₂ h => by
+      ⟨fun r => ⟨m + r.val, by omega⟩, fun _ _ h => Fin.ext (by
         have hval := congrArg Fin.val h
         dsimp only at hval
-        exact Fin.ext (by omega)⟩
-    have hembSecond (r : Fin m) : (embSecond r).val = m + r.val := rfl
+        omega)⟩
     rw [← prod_subset (subset_univ (univ.map embSecond)), prod_map]
     · refine prod_congr rfl fun r _ => ?_
-      have hcond : m ≤ (embSecond r).val ∧ (embSecond r).val < 2 * m := by
-        rw [hembSecond]
-        exact ⟨Nat.le_add_right m r.val, by omega⟩
+      have hcond : m ≤ (embSecond r).val ∧ (embSecond r).val < 2 * m :=
+        ⟨Nat.le_add_right m r.val,
+          (Nat.add_lt_add_left r.isLt m).trans_eq (Nat.two_mul m).symm⟩
       rw [dite_eq_left hcond]
       have hsub : (⟨(embSecond r).val - m, by omega⟩ : Fin m) = r :=
-        Fin.ext (by simp only [hembSecond]; omega)
+        Fin.ext (Nat.add_sub_cancel_left m r.val)
       rw [hsub]
     · intro i _ hnot
-      have hcond : ¬ (m ≤ i.val ∧ i.val < 2 * m) := by
-        rintro ⟨h1, h2⟩
-        exact hnot (mem_map.2
-          ⟨⟨i.val - m, by omega⟩, mem_univ _, Fin.ext (by simp only [hembSecond]; omega)⟩)
+      have hcond : ¬ (m ≤ i.val ∧ i.val < 2 * m) := fun ⟨h1, h2⟩ =>
+        hnot (mem_map.2 ⟨⟨i.val - m, by omega⟩, mem_univ _,
+          Fin.ext (Nat.add_sub_cancel' h1)⟩)
       rw [dite_eq_right hcond]
 
 private theorem sign_wordPerm_mul_prod_detProjRowSign {m N : ℕ} (hN : 0 < N) (hmN : 2 * m ≤ N)
@@ -1620,15 +1433,11 @@ private theorem sign_wordPerm_mul_prod_detProjRowSign {m N : ℕ} (hN : 0 < N) (
       (∏ r : Fin m, if u r = 1 then (-1 : ℤ) else 1) *
         (∏ r : Fin m, if u r = 1 then (-1 : ℤ) else 1) = 1 := by
     rw [← prod_mul_distrib]
-    refine prod_eq_one fun r _ => ?_
-    split_ifs <;> norm_num
-  calc ((∏ r : Fin m, if u r = 1 then (-1 : ℤ) else 1) * (basePermSign hmN : ℤ)) *
-        ((basePermSign hmN : ℤ) * (∏ r : Fin m, if u r = 1 then (-1 : ℤ) else 1))
-      = ((basePermSign hmN : ℤ) * (basePermSign hmN : ℤ)) *
+    exact prod_eq_one fun r _ => by split_ifs <;> norm_num
+  calc _ = ((basePermSign hmN : ℤ) * (basePermSign hmN : ℤ)) *
           ((∏ r : Fin m, if u r = 1 then (-1 : ℤ) else 1) *
             (∏ r : Fin m, if u r = 1 then (-1 : ℤ) else 1)) := by ring
-    _ = 1 * 1 := by rw [hbase_sq, hprod_sq]
-    _ = 1 := one_mul 1
+    _ = 1 := by rw [hbase_sq, hprod_sq, one_mul]
 
 /-- **Unconditional `{0, 1, ±X₀, ±X₁}` projection of `cayleyDeterminant` onto `doubled`**: over
 every commutative ring `K` (including `char K = 2`) and every `2 * m ≤ N`, substituting
