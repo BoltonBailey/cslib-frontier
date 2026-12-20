@@ -14,12 +14,10 @@ import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotConflicts
 import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGridCounting
 import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Nat.BigOperators
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Order.Prod.Lex.Basic
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Virtual marker rows, piece bounds, and disjoint-region sums
@@ -67,16 +65,14 @@ private theorem markerGapRegion_convex {n : ℕ} (X : List (Fin n)) (D : ℕ)
     (hregion : ∀ a ∈ region, ∀ e ∈ region, ∀ x, keyBetween a e x → x ∈ region)
     (u g : ℕ) :
     ∀ a ∈ markerGapRegion X D region u g, ∀ e ∈ markerGapRegion X D region u g,
-      ∀ x, keyBetween a e x → x ∈ markerGapRegion X D region u g := by
-  intro a ha e he x hax
-  obtain ⟨haR, haempty, hag⟩ := Finset.mem_filter.mp ha
-  obtain ⟨heR, heempty, heg⟩ := Finset.mem_filter.mp he
-  have hno := (sameEmptyGap_iff_no_occupied_between (uniformOccupied X D) u
-    (uniformKeyBand D a) (uniformKeyBand D e)).mp ⟨haempty, heempty, hag.trans heg.symm⟩
-  have hbetween := (uniformKeyBand_monotone D).image_uIcc_subset ⟨x, hax, rfl⟩
-  have hxgap := (sameEmptyGap_iff_no_occupied_between (uniformOccupied X D) u
-    (uniformKeyBand D a) (uniformKeyBand D x)).mpr fun z hz =>
-      hno z (Set.uIcc_subset_uIcc_left hbetween hz)
+      ∀ x, keyBetween a e x → x ∈ markerGapRegion X D region u g := fun a ha e he x hax => by
+  obtain ⟨haR, hae, hag⟩ := Finset.mem_filter.mp ha
+  obtain ⟨heR, hee, heg⟩ := Finset.mem_filter.mp he
+  have hno := (sameEmptyGap_iff_no_occupied_between (uniformOccupied X D) u _ _).mp
+    ⟨hae, hee, hag.trans heg.symm⟩
+  have hxgap := (sameEmptyGap_iff_no_occupied_between (uniformOccupied X D) u _ _).mpr fun z hz =>
+    hno z (Set.uIcc_subset_uIcc_left
+      ((uniformKeyBand_monotone D).image_uIcc_subset ⟨x, hax, rfl⟩) hz)
   exact Finset.mem_filter.mpr ⟨hregion a haR e heR x hax, hxgap.2.1, hxgap.2.2.symm.trans hag⟩
 
 /-- Space-time boxes for different source vertices `(u, g)` are disjoint. -/
@@ -87,12 +83,11 @@ private theorem markerGapBox_vertex_unique {n : ℕ} {X : List (Fin n)} {D : ℕ
     (hulo : uniformBandFirst D u ≤ t) (huhi : t ≤ uniformBandLast D u)
     (hvlo : uniformBandFirst D v ≤ t) (hvhi : t ≤ uniformBandLast D v) :
     (u, g) = (v, h) := by
-  have htu : 0 < t := lt_of_lt_of_le (by dsimp [uniformBandFirst]; positivity) hulo
+  have htu : 0 < t := lt_of_lt_of_le (Nat.cast_pos.mpr (Nat.succ_pos _)) hulo
   have huv := ((uniformTimeBand_eq_iff hD htu).mpr ⟨hulo, huhi⟩).symm.trans
     ((uniformTimeBand_eq_iff hD htu).mpr ⟨hvlo, hvhi⟩)
-  have hug := (Finset.mem_filter.mp hxu).2.2
-  have hvg := (Finset.mem_filter.mp hxv).2.2
-  exact Prod.ext huv (hug.symm.trans (huv ▸ hvg))
+  exact Prod.ext huv ((Finset.mem_filter.mp hxu).2.2.symm.trans
+    (huv ▸ (Finset.mem_filter.mp hxv).2.2))
 
 /-- Keys lying in uniform key band `K`. -/
 private def uniformKeyRegion (n D K : ℕ) : Finset (Fin n) :=
@@ -101,12 +96,9 @@ private def uniformKeyRegion (n D K : ℕ) : Finset (Fin n) :=
 /-- Keys lying in one uniform key band form a convex region. -/
 private theorem uniformKeyRegion_convex (n D K : ℕ) :
     ∀ a ∈ uniformKeyRegion n D K, ∀ e ∈ uniformKeyRegion n D K,
-      ∀ x, keyBetween a e x → x ∈ uniformKeyRegion n D K := by
-  intro a ha e he x hx
-  have haK := (Finset.mem_filter.mp ha).2
-  have heK := (Finset.mem_filter.mp he).2
+      ∀ x, keyBetween a e x → x ∈ uniformKeyRegion n D K := fun a ha e he x hx => by
   have h := (uniformKeyBand_monotone D).image_uIcc_subset ⟨x, hx, rfl⟩
-  rw [haK, heK, Set.uIcc_self] at h
+  rw [(Finset.mem_filter.mp ha).2, (Finset.mem_filter.mp he).2, Set.uIcc_self] at h
   exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩
 
 /-! ### Virtual marker rows and chunk geometry -/
@@ -146,58 +138,25 @@ private def markerRowGroups {n : ℕ} (X : List (Fin n)) (G : History n) (D k : 
     Finset (Point n) :=
   E.filter fun p => markerVirtualRowId X G D k region p = r
 
-private theorem markerRowTime_id {n : ℕ} (X : List (Fin n)) (G : History n)
-    (D k : ℕ) (region : Finset (Fin n)) (p : Point n) :
-    markerRowTime (markerVirtualRowId X G D k region p) = sourceBand G D p := rfl
-
-private theorem markerRowGap_id {n : ℕ} (X : List (Fin n)) (G : History n)
-    (D k : ℕ) (region : Finset (Fin n)) (p : Point n) :
-    markerRowGap (markerVirtualRowId X G D k region p) = (sourceVertex X D G p).2 := rfl
-
-private theorem marker_target_mem_touchedKeys {n : ℕ} {X : List (Fin n)} {G : History n}
-    {D : ℕ} {E : Finset (Point n)} (hE : IsCoarseRightwardFamily X D G E)
-    {region : Finset (Fin n)} (hregion : ∀ p ∈ E, p.1 ∈ region)
-    {p : Point n} (hp : p ∈ E) :
-    p.1 ∈ markerTouchedKeys X G D region (sourceVertex X D G p).1 (sourceVertex X D G p).2 := by
-  have hpos := (strictlyVisible_strictRecord (hE.subset_strictlyVisible hp)).2.1
-  have hbounds := (uniformTimeBand_eq_iff hE.width_pos hpos).mp rfl
-  apply mem_touchedKeysInSlab.mpr
-  refine ⟨Finset.mem_filter.mpr ⟨hregion p hp, hE.source_empty p hp, rfl⟩,
-    colHeightBelow G p.1 p.2, hbounds.1, hbounds.2, (colHeightBelow_mem_of_pos hpos).1⟩
-
 private theorem markerRowKeys_order {n : ℕ} {X : List (Fin n)} {G : History n}
     {D k : ℕ} {region : Finset (Fin n)} {r s : MarkerVirtualRowId}
     (hrs : r < s) (ht : markerRowTime r = markerRowTime s)
     {x y : Fin n} (hx : x ∈ markerRowKeys X G D k region r)
     (hy : y ∈ markerRowKeys X G D k region s) : x < y := by
-  have hrest : (ofLex r).2 < (ofLex s).2 := by
-    rcases Prod.Lex.lt_iff.mp hrs with h | h
-    · exact (lt_irrefl _ (h.trans_eq ht.symm)).elim
-    · exact h.2
-  rcases Prod.Lex.lt_iff.mp hrest with hgap | hchunk
-  · obtain ⟨hxW, _⟩ := Finset.mem_orderedChunk.mp hx
-    obtain ⟨hyW, _⟩ := Finset.mem_orderedChunk.mp hy
-    have hxg := (Finset.mem_filter.mp (mem_touchedKeysInSlab.mp hxW).1).2.2
-    have hyg := (Finset.mem_filter.mp (mem_touchedKeysInSlab.mp hyW).1).2.2
+  have hrest : (ofLex r).2 < (ofLex s).2 :=
+    (Prod.Lex.lt_iff.mp hrs).resolve_left (fun h => lt_irrefl _ (h.trans_eq ht.symm)) |>.2
+  rcases Prod.Lex.lt_iff.mp hrest with hgap | ⟨hg, hchunk⟩
+  · have hxg :=
+      (Finset.mem_filter.mp (mem_touchedKeysInSlab.mp (Finset.mem_orderedChunk.mp hx).1).1).2.2
+    have hyg :=
+      (Finset.mem_filter.mp (mem_touchedKeysInSlab.mp (Finset.mem_orderedChunk.mp hy).1).1).2.2
     change markerRowGap r < markerRowGap s at hgap
     rw [← hxg, ← hyg, ht] at hgap
     exact (uniformKeyBand_monotone D).reflect_lt
       ((gapIndex_mono (uniformOccupied X D) (markerRowTime s)).reflect_lt hgap)
-  · have hg : markerRowGap r = markerRowGap s := hchunk.1
+  · have hg' : markerRowGap r = markerRowGap s := hg
     exact Finset.orderedChunk_lt_of_index_lt hx
-      (by simpa only [markerRowKeys, markerRowChunk, ht, hg] using hy) hchunk.2
-
-private theorem markerRowGroups_time_and_vertex {n : ℕ} {X : List (Fin n)} {G : History n}
-    {D k : ℕ} {region : Finset (Fin n)} {E : Finset (Point n)}
-    {r : MarkerVirtualRowId} {p : Point n} (hp : p ∈ markerRowGroups X G D k region E r) :
-    sourceBand G D p = markerRowTime r ∧
-      sourceVertex X D G p = (markerRowTime r, markerRowGap r) := by
-  have h := (Finset.mem_filter.mp hp).2
-  have ht : sourceBand G D p = markerRowTime r := by
-    simpa only [markerRowTime_id] using congrArg markerRowTime h
-  have hg : (sourceVertex X D G p).2 = markerRowGap r := by
-    simpa only [markerRowGap_id] using congrArg markerRowGap h
-  exact ⟨ht, Prod.ext ht hg⟩
+      (by simpa only [markerRowKeys, markerRowChunk, ht, hg'] using hy) hchunk
 
 /-- The source-gap/chunk partition of an actual family supplies every local geometric field
 required by the seven-marker conflict argument. -/
@@ -216,19 +175,22 @@ private theorem representativeChunkGeometry_markerVirtualRows {n : ℕ} {X : Lis
   band_order _ _ h := uniformBandLast_lt_first h
   strictlyVisible _ _ hp := hE.subset_strictlyVisible (Finset.mem_filter.mp hp).1
   rightward _ _ hp := hE.rightward _ (Finset.mem_filter.mp hp).1
-  source_bounds _ _ hp := by
-    have hpos :=
-      (strictlyVisible_strictRecord (hE.subset_strictlyVisible (Finset.mem_filter.mp hp).1)).2.1
-    exact (uniformTimeBand_eq_iff hE.width_pos hpos).mp (markerRowGroups_time_and_vertex hp).1
-  target_in_chunk _ _ hp := by
+  source_bounds _ _ hp := (uniformTimeBand_eq_iff hE.width_pos
+      (strictlyVisible_strictRecord (hE.subset_strictlyVisible (Finset.mem_filter.mp hp).1)).2.1).mp
+    (congrArg markerRowTime (Finset.mem_filter.mp hp).2)
+  target_in_chunk _ p hp := by
     have hpE := (Finset.mem_filter.mp hp).1
     rw [← (Finset.mem_filter.mp hp).2]
-    exact Finset.mem_orderedChunk_self k (marker_target_mem_touchedKeys hE hregion hpE)
+    have hpos := (strictlyVisible_strictRecord (hE.subset_strictlyVisible hpE)).2.1
+    have hb := (uniformTimeBand_eq_iff hE.width_pos hpos).mp rfl
+    exact Finset.mem_orderedChunk_self k <| mem_touchedKeysInSlab.mpr
+      ⟨Finset.mem_filter.mpr ⟨hregion p hpE, hE.source_empty p hpE, rfl⟩,
+        colHeightBelow G p.1 p.2, hb.1, hb.2, (colHeightBelow_mem_of_pos hpos).1⟩
   rays_disjoint _ p hp q hq hpq := hE.rays_disjoint p (Finset.mem_filter.mp hp).1 q
-    (Finset.mem_filter.mp hq).1 hpq
-    ((markerRowGroups_time_and_vertex hp).2.trans (markerRowGroups_time_and_vertex hq).2.symm)
+    (Finset.mem_filter.mp hq).1 hpq (congrArg (fun r => (markerRowTime r, markerRowGap r))
+      ((Finset.mem_filter.mp hp).2.trans (Finset.mem_filter.mp hq).2.symm))
   band_mono _ _ hrs := (Prod.Lex.toLex_le_toLex'.mp hrs).1
-  first_pos u := by dsimp [uniformBandFirst]; positivity
+  first_pos u := Nat.cast_pos.mpr (Nat.succ_pos _)
   region_convex _ := markerGapRegion_convex X D hconvex _ _
   chunk_eq _ := rfl
   same_time_keys_order _ _ hrs ht _ hx _ hy := markerRowKeys_order hrs ht hx hy
@@ -242,30 +204,16 @@ private theorem card_markerVirtualRows_le {n : ℕ} {X : List (Fin n)} {G : Hist
         (∑ v ∈ E.image (sourceVertex X D G),
           (markerTouchedKeys X G D region v.1 v.2).card) / k := by
   classical
-  let V := E.image (sourceVertex X D G)
-  let W := fun v : ℕ × ℕ => markerTouchedKeys X G D region v.1 v.2
-  let M := fun v : ℕ × ℕ => (E.filter fun p => sourceVertex X D G p = v).image Prod.fst
-  let C := fun v : ℕ × ℕ => (M v).image (Finset.orderedChunkIndex (W v) k)
-  let R := fun v : ℕ × ℕ => (C v).image fun i => toLex (v.1, toLex (v.2, i))
-  refine (Finset.card_le_sum_of_forall_exists R (fun r hr => ?_)
-    fun _ _ => Finset.card_image_le).trans (Finset.sum_card_image_orderedChunkIndex_le V W M k)
-  obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hr
-  let v := sourceVertex X D G p
-  exact ⟨v, Finset.mem_image.mpr ⟨p, hp, rfl⟩,
-    Finset.mem_image.mpr ⟨Finset.orderedChunkIndex (W v) k p.1, Finset.mem_image.mpr
-      ⟨p.1, Finset.mem_image.mpr ⟨p, Finset.mem_filter.mpr ⟨hp, rfl⟩, rfl⟩, rfl⟩, rfl⟩⟩
-
-/-- The groups indexed by the constructed virtual rows partition the input family. -/
-private theorem sum_card_markerRowGroups {n : ℕ} (X : List (Fin n)) (G : History n)
-    (D k : ℕ) (region : Finset (Fin n)) (E : Finset (Point n)) :
-    (∑ r : MarkerVirtualRows X G D k region E,
-      (markerRowGroups X G D k region E r.val).card) = E.card := by
-  classical
-  calc
-    _ = ∑ r ∈ markerVirtualRows X G D k region E,
-        (markerRowGroups X G D k region E r).card :=
-      Finset.sum_coe_sort _ fun r => (markerRowGroups X G D k region E r).card
-    _ = E.card := (Finset.card_eq_sum_card_image (markerVirtualRowId X G D k region) E).symm
+  refine (Finset.card_le_sum_of_forall_exists
+      (fun v => (((E.filter fun p => sourceVertex X D G p = v).image Prod.fst).image
+        (Finset.orderedChunkIndex (markerTouchedKeys X G D region v.1 v.2) k)).image fun i =>
+        toLex (v.1, toLex (v.2, i)))
+      (fun r hr => by
+        obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hr
+        exact ⟨_, Finset.mem_image_of_mem _ hp, Finset.mem_image_of_mem _
+          (Finset.mem_image_of_mem _
+            (Finset.mem_image_of_mem _ (Finset.mem_filter.mpr ⟨hp, rfl⟩)))⟩)
+      fun _ _ => Finset.card_image_le).trans (Finset.sum_card_image_orderedChunkIndex_le _ _ _ k)
 
 /-! ### Marker piece estimates and disjoint-region sums -/
 
@@ -274,39 +222,6 @@ private def markerPieceTouchedCount {n : ℕ} (X : List (Fin n)) (G : History n)
     (D d K : ℕ) (E : Finset (Point n)) : ℕ :=
   ∑ v ∈ E.image (sourceVertex X D G),
     (markerTouchedKeys X G D (uniformKeyRegion n (D * d) K) v.1 v.2).card
-
-private theorem coarseMarkerPiece_column_inj {n D d k K : ℕ} [NeZero d]
-    {X : List (Fin n)} {G : History n} {E : Finset (Point n)}
-    (hE : IsCoarseRightwardFamily X D G E) (rule : MarkerLabelRule)
-    (hlabel : ∀ p ∈ E, uniformKeyBand (D * d) (markerLabelKey X rule p) = K)
-    (hsame : rule = .rawSame → ∀ p ∈ E,
-      uniformKeyBand D (accessColAt X p) = uniformKeyBand D p.1)
-    (hcross : rule = .rawCross → ∀ p ∈ E,
-      uniformKeyBand D (accessColAt X p) < uniformKeyBand D p.1) :
-    let R := uniformKeyRegion n (D * d) K
-    let V := MarkerVirtualRows X G D k R E
-    let groups := fun r : V => markerRowGroups X G D k R E r.val
-    let column : (Σ r : V, ↥(groups r)) → Fin d := fun m =>
-      localChildBand D d K (markerLabelKey X rule m.2.val)
-    Function.Injective fun m : Σ r : V, ↥(groups r) => (column m, m.1) := by
-  intro R V groups column p q h
-  have hr : p.1 = q.1 := congrArg Prod.snd h
-  obtain ⟨hpE, hpr⟩ := Finset.mem_filter.mp p.2.property
-  obtain ⟨hqE, hqr⟩ := Finset.mem_filter.mp q.2.property
-  have hv : sourceVertex X D G p.2.val = sourceVertex X D G q.2.val := by
-    have hrow := hpr.trans ((congrArg Subtype.val hr).trans hqr.symm)
-    exact Prod.ext (congrArg markerRowTime hrow) (congrArg markerRowGap hrow)
-  have hb := childBand_eq_of_localChildBand_eq (hlabel _ hpE) (hlabel _ hqE)
-    (congrArg Prod.fst h)
-  have heq : p.2.val = q.2.val := by
-    cases rule
-    · exact hE.key_band_inj _ hpE _ hqE hv hb
-    · exact hE.key_band_inj _ hpE _ hqE hv
-        ((hsame rfl _ hpE).symm.trans (hb.trans (hsame rfl _ hqE)))
-    · by_contra hne
-      exact rawBand_ne_of_crossing (hcross rfl _ hpE) (hcross rfl _ hqE)
-        (hE.rays_disjoint _ hpE _ hqE hne hv) hb
-  exact Sigma.ext hr ((Subtype.heq_iff_coe_eq fun _ => by rw [hr]).mpr heq)
 
 /-- Seven-marker count bound for a single coarse piece in parent key band `K`. -/
 private theorem card_coarseMarkerPiece_le {n s : ℕ}
@@ -324,89 +239,55 @@ private theorem card_coarseMarkerPiece_le {n s : ℕ}
         k * k * d * Multiscale.logFactor (s * 7 - 1) d) := by
   classical
   let R := uniformKeyRegion n (D * d) K
-  have hR : ∀ p ∈ E, p.1 ∈ R := fun p hp => Finset.mem_filter.mpr ⟨Finset.mem_univ _, hregion p hp⟩
   let V := MarkerVirtualRows X G D k R E
-  let groups := fun r : V => markerRowGroups X G D k R E r.val
+  let groups (r : V) := markerRowGroups X G D k R E r.val
   let M := Σ r : V, ↥(groups r)
   let column : M → Fin d := fun m => localChildBand D d K (markerLabelKey X rule m.2.val)
   have hrule : (∀ m : M, column m = localChildBand D d K m.2.val.1) ∨
       (∀ m : M, column m = localChildBand D d K (accessColAt X m.2.val)) := by
-    cases rule
-    · exact Or.inl fun _ => rfl
-    · exact Or.inr fun _ => rfl
-    · exact Or.inr fun _ => rfl
-  have hinj := coarseMarkerPiece_column_inj (k := k) hE rule hlabel hsame hcross
-  have hlast : Monotone (uniformBandLast D) := fun a b hab => by
-    unfold uniformBandLast
-    exact_mod_cast Nat.mul_le_mul_right D (Nat.succ_le_succ hab)
-  have hgeom := representativeChunkGeometry_markerVirtualRows (k := k) hE
-    (uniformKeyRegion_convex n (D * d) K) hR
-  have h := card_seven_markers_le hG hgeom hk hlast (localChildBand_monotone D d K)
-    column hrule hinj π havoid
+    cases rule <;> [exact .inl fun _ => rfl; exact .inr fun _ => rfl; exact .inr fun _ => rfl]
+  have hinj : Function.Injective fun m : M => (column m, m.1) := fun p q h => by
+    have hr : p.1 = q.1 := congrArg Prod.snd h
+    obtain ⟨hpE, hpr⟩ := Finset.mem_filter.mp p.2.property
+    obtain ⟨hqE, hqr⟩ := Finset.mem_filter.mp q.2.property
+    have hv : sourceVertex X D G p.2.val = sourceVertex X D G q.2.val :=
+      congrArg (fun r => (markerRowTime r, markerRowGap r))
+        (hpr.trans ((congrArg Subtype.val hr).trans hqr.symm))
+    have hb := childBand_eq_of_localChildBand_eq (hlabel _ hpE) (hlabel _ hqE) (congrArg Prod.fst h)
+    have heq : p.2.val = q.2.val := by
+      cases rule
+      · exact hE.key_band_inj _ hpE _ hqE hv hb
+      · exact hE.key_band_inj _ hpE _ hqE hv
+          ((hsame rfl _ hpE).symm.trans (hb.trans (hsame rfl _ hqE)))
+      · exact by_contra fun hne => rawBand_ne_of_crossing (hcross rfl _ hpE) (hcross rfl _ hqE)
+          (hE.rays_disjoint _ hpE _ hqE hne hv) hb
+    exact Sigma.ext hr ((Subtype.heq_iff_coe_eq fun _ => by rw [hr]).mpr heq)
+  have h := card_seven_markers_le hG (representativeChunkGeometry_markerVirtualRows (k := k) hE
+    (uniformKeyRegion_convex n (D * d) K) fun p hp =>
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _, hregion p hp⟩) hk
+    (fun _ _ hab => Int.ofNat_le.mpr (Nat.mul_le_mul_right D (Nat.succ_le_succ hab)))
+    (localChildBand_monotone D d K) column hrule hinj π havoid
   have hM : Fintype.card M = E.card := by
     simp only [M, Fintype.card_sigma, Fintype.card_coe]
-    exact sum_card_markerRowGroups X G D k R E
-  rw [hM] at h
-  have hV := card_markerVirtualRows_le (X := X) (G := G) (D := D) (k := k) E R
-  have hV' : Fintype.card V ≤
+    exact (Finset.sum_coe_sort _ fun r => (markerRowGroups X G D k R E r).card).trans
+      (Finset.card_eq_sum_card_image (markerVirtualRowId X G D k R) E).symm
+  have hV : Fintype.card V ≤
       (E.image (sourceVertex X D G)).card + markerPieceTouchedCount X G D d K E / k := by
-    dsimp only [V, MarkerVirtualRows, R, markerPieceTouchedCount]
-    rw [Fintype.card_coe]
-    exact hV
-  have hlog : (Nat.log 2 d + 1) ^ (s * 7 - 1) ≤ Multiscale.logFactor (s * 7 - 1) d := by
-    refine Nat.pow_le_pow_left ?_ _
-    have hmono := Nat.log_mono_right (b := 2) (show d ≤ 2 * d by omega)
-    omega
+    simpa only [V, MarkerVirtualRows, R, markerPieceTouchedCount, Fintype.card_coe] using
+      card_markerVirtualRows_le (X := X) (G := G) (D := D) (k := k) E R
+  have hlog : (Nat.log 2 d + 1) ^ (s * 7 - 1) ≤ Multiscale.logFactor (s * 7 - 1) d :=
+    Nat.pow_le_pow_left
+      (Nat.add_comm (Nat.log 2 d) 1 ▸ Nat.add_le_add_left (Nat.log_mono_right (by omega)) 1) _
   have hcoeff : columnPatternRectangularConstant (s * 2) (s * 7) ≤ markerPieceConstant s :=
     Nat.le_succ _
-  have h1 := Nat.mul_le_mul_left (markerPieceConstant s) hV'
-  have h2 := Nat.mul_le_mul_left (k * k)
-    (Nat.mul_le_mul (Nat.mul_le_mul_right d hcoeff) hlog)
+  rw [hM] at h
   change E.card ≤ markerPieceConstant s * Fintype.card V +
     k * k * (columnPatternRectangularConstant (s * 2) (s * 7) * d *
       (Nat.log 2 d + 1) ^ (s * 7 - 1)) at h
-  have hmul : markerPieceConstant s *
-      ((E.image (sourceVertex X D G)).card + markerPieceTouchedCount X G D d K E / k +
-        k * k * d * Multiscale.logFactor (s * 7 - 1) d) =
-      markerPieceConstant s *
-        ((E.image (sourceVertex X D G)).card + markerPieceTouchedCount X G D d K E / k) +
-      k * k * (markerPieceConstant s * d * Multiscale.logFactor (s * 7 - 1) d) := by ring
-  omega
-
-/-- Summing `markerPieceTouchedCount` over pieces with distinct `(sourceVertex, parentKeyBand)`
-pairs charges every fine-grid point at most once. -/
-private theorem sum_markerPieceTouchedCount_le {n : ℕ} {ι : Type*}
-    (X : List (Fin n)) (G : History n) {D d : ℕ} (hD : 0 < D) (I : Finset ι)
-    (K : ι → ℕ) (E : ι → Finset (Point n))
-    (hunique : ∀ i ∈ I, ∀ j ∈ I, ∀ v,
-      v ∈ (E i).image (sourceVertex X D G) → v ∈ (E j).image (sourceVertex X D G) →
-      K i = K j → i = j) :
-    (∑ i ∈ I, markerPieceTouchedCount X G D d (K i) (E i)) ≤ G.card := by
-  classical
-  let V := fun i => (E i).image (sourceVertex X D G)
-  let pieces := I.sigma V
-  let first := fun p : Σ _ : ι, ℕ × ℕ => uniformBandFirst D p.2.1
-  let last := fun p : Σ _ : ι, ℕ × ℕ => uniformBandLast D p.2.1
-  let region := fun p : Σ _ : ι, ℕ × ℕ =>
-    markerGapRegion X D (uniformKeyRegion n (D * d) (K p.1)) p.2.1 p.2.2
-  have h := sum_card_touchedKeysInSlab_le G pieces first last region (by
-    rintro ⟨i, u⟩ hi ⟨j, v⟩ hj p _ hiLo hiHi hri hjLo hjHi hrj
-    have hv : u = v := markerGapBox_vertex_unique hD hri hrj hiLo hiHi hjLo hjHi
-    subst v
-    have hki : uniformKeyBand (D * d) p.1 = K i :=
-      (Finset.mem_filter.mp (Finset.mem_filter.mp hri).1).2
-    have hkj : uniformKeyBand (D * d) p.1 = K j :=
-      (Finset.mem_filter.mp (Finset.mem_filter.mp hrj).1).2
-    obtain ⟨hiI, hiV⟩ := Finset.mem_sigma.mp hi
-    obtain ⟨hjI, hjV⟩ := Finset.mem_sigma.mp hj
-    have hij := hunique i hiI j hjI u hiV hjV (hki.symm.trans hkj)
-    subst j
-    rfl)
-  calc
-    _ = ∑ p ∈ pieces, (touchedKeysInSlab G (first p) (last p) (region p)).card :=
-      Finset.sum_sigma' I V fun i v =>
-        (touchedKeysInSlab G (first ⟨i, v⟩) (last ⟨i, v⟩) (region ⟨i, v⟩)).card
-    _ ≤ _ := h
+  refine (h.trans (by gcongr : _ ≤ markerPieceConstant s *
+    ((E.image (sourceVertex X D G)).card + markerPieceTouchedCount X G D d K E / k) +
+    k * k * (markerPieceConstant s * d * Multiscale.logFactor (s * 7 - 1) d))).trans_eq ?_
+  simp only [Nat.mul_add, Nat.mul_assoc, Nat.mul_left_comm]
 
 /-- Sum the coarse marker piece estimate across disjoint pieces sharing the fine touched-key
 budget. -/
@@ -428,21 +309,26 @@ theorem sum_card_coarseMarkerPieces_le {n s : ℕ} {ι : Type*}
     (∑ i ∈ I, (E i).card) ≤ markerPieceConstant s *
       ((∑ i ∈ I, ((E i).image (sourceVertex X D G)).card) + G.card / k +
         I.card * (k * k * d * Multiscale.logFactor (s * 7 - 1) d)) := by
-  have hW := sum_markerPieceTouchedCount_le X G (d := d) hD I K E hunique
+  classical
+  have hW : (∑ i ∈ I, markerPieceTouchedCount X G D d (K i) (E i)) ≤ G.card := by
+    rw [show (∑ i ∈ I, markerPieceTouchedCount X G D d (K i) (E i)) =
+        ∑ p ∈ I.sigma fun i => (E i).image (sourceVertex X D G),
+          (touchedKeysInSlab G (uniformBandFirst D p.2.1) (uniformBandLast D p.2.1)
+            (markerGapRegion X D (uniformKeyRegion n (D * d) (K p.1)) p.2.1 p.2.2)).card from
+      Finset.sum_sigma' I _ _]
+    refine sum_card_touchedKeysInSlab_le G _ _ _ _
+      fun ⟨i, u⟩ hi ⟨j, v⟩ hj p _ hiLo hiHi hri hjLo hjHi hrj => ?_
+    obtain rfl : u = v := markerGapBox_vertex_unique hD hri hrj hiLo hiHi hjLo hjHi
+    exact Sigma.ext (hunique i (Finset.mem_sigma.mp hi).1 j (Finset.mem_sigma.mp hj).1 u
+      (Finset.mem_sigma.mp hi).2 (Finset.mem_sigma.mp hj).2
+      ((Finset.mem_filter.mp (Finset.mem_filter.mp hri).1).2.symm.trans
+        (Finset.mem_filter.mp (Finset.mem_filter.mp hrj).1).2)) HEq.rfl
   have hquot : (∑ i ∈ I, markerPieceTouchedCount X G D d (K i) (E i) / k) ≤ G.card / k :=
-    (Nat.sum_div_le_sum_div I (fun i => markerPieceTouchedCount X G D d (K i) (E i)) k).trans
-      (Nat.div_le_div_right hW)
-  let C := markerPieceConstant s
-  let R := fun i => ((E i).image (sourceVertex X D G)).card
-  let W := fun i => markerPieceTouchedCount X G D d (K i) (E i) / k
-  let J := k * k * d * Multiscale.logFactor (s * 7 - 1) d
-  calc
-    _ ≤ ∑ i ∈ I, C * (R i + W i + J) :=
-      Finset.sum_le_sum fun i hi => card_coarseMarkerPiece_le hG π havoid hk (hE i hi)
-        (rule i) (hregion i hi) (hlabel i hi) (hsame i hi) (hcross i hi)
-    _ = C * ((∑ i ∈ I, R i) + (∑ i ∈ I, W i) + I.card * J) := by
-      rw [← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_add_distrib]
-      simp
-    _ ≤ _ := Nat.mul_le_mul_left _ (Nat.add_le_add_right (Nat.add_le_add_left hquot _) _)
+    (Nat.sum_div_le_sum_div I _ k).trans (Nat.div_le_div_right hW)
+  refine (Finset.sum_le_sum fun i hi => card_coarseMarkerPiece_le hG π havoid hk (hE i hi)
+      (rule i) (hregion i hi) (hlabel i hi) (hsame i hi) (hcross i hi)).trans ?_
+  rw [← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_const,
+    Nat.nsmul_eq_mul]
+  gcongr
 
 end Cslib.DataStructure.SplayTree.Geometry

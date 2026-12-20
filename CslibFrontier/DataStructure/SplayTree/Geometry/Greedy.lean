@@ -134,19 +134,17 @@ structure GreedyStepResult (n : ℕ) where
     (greedyStep h a t).touched = touchSet h a := rfl
 
 /-- Sweep row heights increase strictly with the step index. -/
-theorem rowHeight_lt_succ (t : ℕ) : rowHeight t < rowHeight (t + 1) := by
-  simp only [rowHeight, WithBot.coe_lt_coe]
-  omega
+theorem rowHeight_lt_succ (t : ℕ) : rowHeight t < rowHeight (t + 1) :=
+  WithBot.coe_lt_coe.mpr (by omega)
 
 /-- A simultaneous update on row `t` leaves every column strictly below row `t + 1`. -/
 theorem updateHeights_freshAt_succ {n : ℕ} {h : HeightState n} {t : ℕ}
     (touched : Finset (Fin n)) (fresh : FreshAt h t) :
-    FreshAt (updateHeights h touched t) (t + 1) := by
-  intro x
-  simp only [updateHeights]
-  split
+    FreshAt (updateHeights h touched t) (t + 1) := fun x => by
+  dsimp only [updateHeights]
+  split_ifs
   · exact rowHeight_lt_succ t
-  · exact lt_trans (fresh x) (rowHeight_lt_succ t)
+  · exact (fresh x).trans (rowHeight_lt_succ t)
 
 /-- Output of a multi-row Greedy sweep. -/
 structure GreedyRunResult (n : ℕ) where
@@ -184,16 +182,15 @@ structure GreedyRunResult (n : ℕ) where
 /-- Every access touches at least its own column, so `accesses.length ≤ positiveRowCostFrom`. -/
 theorem length_le_positiveRowCostFrom {n : ℕ} (initial : HeightState n)
     (accesses : List (Fin n)) : accesses.length ≤ positiveRowCostFrom initial accesses := by
-  unfold positiveRowCostFrom
-  suffices ∀ (h : HeightState n) (t : ℕ) (xs : List (Fin n)),
-      xs.length ≤ traceCost (runFrom h t xs).trace from this initial 1 accesses
+  suffices ∀ h t (xs : List (Fin n)), xs.length ≤ traceCost (runFrom h t xs).trace from
+    this initial 1 accesses
   intro h t xs
   induction xs generalizing h t with
   | nil => simp [runFrom]
   | cons a xs ih =>
     simp only [List.length_cons, runFrom, traceCost_cons, greedyStep_touched]
-    have hpos : 0 < (touchSet h a).card := Finset.card_pos.mpr ⟨a, self_mem_touchSet h a⟩
-    have htail := ih (greedyStep h a t).heights (t + 1)
+    have := Finset.card_pos.mpr ⟨a, self_mem_touchSet h a⟩
+    have := ih (greedyStep h a t).heights (t + 1)
     omega
 
 end Cslib.DataStructure.SplayTree.Geometry

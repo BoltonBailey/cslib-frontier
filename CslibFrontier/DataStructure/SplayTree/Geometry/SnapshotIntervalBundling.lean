@@ -63,10 +63,10 @@ private theorem extendedRepresentative_contains_first {n : ℕ} (X : List (Fin n
     (p : Point n) :
     extendedRepresentativeLeft X W p < 2 * ((uniformKeyBand W p.1 * W : ℕ) : ℤ) ∧
       2 * ((uniformKeyBand W p.1 * W : ℕ) : ℤ) ≤ extendedRepresentativeRight p := by
-  have hband : ((uniformKeyBand W p.1 * W : ℕ) : ℤ) ≤ p.1.val := by
-    exact_mod_cast Nat.div_mul_le_self p.1.val W
+  have : ((uniformKeyBand W p.1 * W : ℕ) : ℤ) ≤ p.1.val :=
+    Int.ofNat_le.mpr (Nat.div_mul_le_self p.1.val W)
   unfold extendedRepresentativeLeft extendedRepresentativeRight
-  exact ⟨lt_of_le_of_lt (min_le_right _ _) (by omega), by omega⟩
+  exact ⟨(min_le_right _ _).trans_lt (by omega), by omega⟩
 
 theorem extendedRepresentative_proper {n : ℕ} (X : List (Fin n)) (W : ℕ)
     (p : Point n) : extendedRepresentativeLeft X W p < extendedRepresentativeRight p :=
@@ -78,15 +78,13 @@ private theorem rightRaysDisjoint_of_extended {n : ℕ} {X : List (Fin n)} {W : 
     (h : extendedRepresentativeRight p ≤ extendedRepresentativeLeft X W q ∨
       extendedRepresentativeRight q ≤ extendedRepresentativeLeft X W p) :
     RightRaysDisjoint X p q := by
-  rcases h with h | h
-  · left
-    have h' := h.trans (min_le_left _ _)
-    change 2 * (p.1.val : ℤ) ≤ 2 * ((accessColAt X q).val : ℤ) at h'
-    exact_mod_cast (by omega : (p.1.val : ℤ) ≤ (accessColAt X q).val)
-  · right
-    have h' := h.trans (min_le_left _ _)
-    change 2 * (q.1.val : ℤ) ≤ 2 * ((accessColAt X p).val : ℤ) at h'
-    exact_mod_cast (by omega : (q.1.val : ℤ) ≤ (accessColAt X p).val)
+  have step (a b : Point n)
+      (hab : extendedRepresentativeRight a ≤ extendedRepresentativeLeft X W b) :
+      a.1 ≤ accessColAt X b := by
+    have := hab.trans (min_le_left _ _)
+    change 2 * (a.1.val : ℤ) ≤ 2 * ((accessColAt X b).val : ℤ) at this
+    exact Fin.le_def.mpr (by omega)
+  exact h.imp (step p q) (step q p)
 
 private theorem extendedRepresentative_disjoint {n : ℕ} {X : List (Fin n)}
     {W : ℕ} (hW : 0 < W) {p q : Point n}
@@ -95,21 +93,16 @@ private theorem extendedRepresentative_disjoint {n : ℕ} {X : List (Fin n)}
     (hband : uniformKeyBand W p.1 ≠ uniformKeyBand W q.1) :
     extendedRepresentativeRight p ≤ extendedRepresentativeLeft X W q ∨
       extendedRepresentativeRight q ≤ extendedRepresentativeLeft X W p := by
-  have hforward : ∀ a b : Point n, accessColAt X b < b.1 →
-      a.1 ≤ accessColAt X b → uniformKeyBand W a.1 ≠ uniformKeyBand W b.1 →
+  have hfwd (a b : Point n) (hb : accessColAt X b < b.1) (hab : a.1 ≤ accessColAt X b)
+      (hne : uniformKeyBand W a.1 ≠ uniformKeyBand W b.1) :
       extendedRepresentativeRight a ≤ extendedRepresentativeLeft X W b := by
-    intro a b hb hab hne
-    have habkey : a.1 < b.1 := lt_of_le_of_lt hab hb
-    have hdivlt : a.1.val / W < b.1.val / W :=
-      lt_of_le_of_ne (uniformKeyBand_monotone W habkey.le) hne
-    have hbefore' : (a.1.val : ℤ) < ((uniformKeyBand W b.1 * W : ℕ) : ℤ) := by
-      exact_mod_cast (Nat.div_lt_iff_lt_mul hW).mp hdivlt
-    have hab' : (a.1.val : ℤ) ≤ (accessColAt X b).val := by exact_mod_cast hab
-    unfold extendedRepresentativeLeft extendedRepresentativeRight
+    have hbefore : (a.1.val : ℤ) < ((uniformKeyBand W b.1 * W : ℕ) : ℤ) :=
+      Int.ofNat_lt.mpr ((Nat.div_lt_iff_lt_mul hW).mp
+        (lt_of_le_of_ne (uniformKeyBand_monotone W (hab.trans_lt hb).le) hne))
+    have hab' : (a.1.val : ℤ) ≤ (accessColAt X b).val := Int.ofNat_le.mpr hab
+    dsimp only [extendedRepresentativeLeft, extendedRepresentativeRight]
     exact le_min (by omega) (by omega)
-  rcases hdisj with h | h
-  · exact Or.inl (hforward p q hq h hband)
-  · exact Or.inr (hforward q p hp h hband.symm)
+  exact hdisj.imp (fun h => hfwd p q hq h hband) (fun h => hfwd q p hp h hband.symm)
 
 /-! ### Parent-filtered families, interval bundling, and dated-barrier charge -/
 
@@ -147,9 +140,8 @@ theorem child_vertex_eq_of_parent_vertex_eq {n : ℕ} {X : List (Fin n)} {G : Hi
   have hgap := sameEmptyGap_of_sourceVertex_eq hp hq hparent
   rw [uniformOccupied_mul, uniformKeyBand_mul, uniformKeyBand_mul, sourceBand_mul] at hgap
   have hchildGap := sameEmptyGap_of_image_refinement (uniformOccupied X D)
-    (fun j : ℕ => j / d) (fun j : ℕ => j / d) (fun _ _ h => Nat.div_le_div_right h) hgap
-  apply Prod.ext hchild
-  simpa only [sourceVertex, hchild] using hchildGap.2.2
+    (· / d) (· / d) (fun _ _ h => Nat.div_le_div_right h) hgap
+  exact Prod.ext hchild (by simpa only [sourceVertex, hchild] using hchildGap.2.2)
 
 /-- Extended intervals in one parent vertex with the same child time band are disjoint after taking
 one target per child vertex and parent key band. -/
@@ -182,25 +174,19 @@ theorem exists_parent_intervalBundling {n : ℕ} {X : List (Fin n)} {G : History
   classical
   obtain ⟨B⟩ := exists_intervalBundling E (extendedRepresentativeLeft X (D * d))
     extendedRepresentativeRight (fun p _ => extendedRepresentative_proper X (D * d) p)
-  have hW : 0 < D * d := Nat.mul_pos hE.width_pos (NeZero.pos d)
-  have hsameSourceDisjoint : ∀ p ∈ E, ∀ q ∈ E, p ≠ q →
-      sourceBand G D p = sourceBand G D q →
-      extendedRepresentativeRight p ≤ extendedRepresentativeLeft X (D * d) q ∨
-        extendedRepresentativeRight q ≤ extendedRepresentativeLeft X (D * d) p :=
-    fun p hp q hq hpq hsource => extendedRepresentative_disjoint_of_same_parent_child hE hF
-      hp hq hpq (hvertex p hp q hq) hsource
-  refine ⟨B, ?_, fun c => B.source_injOn_bundle _ hsameSourceDisjoint c⟩
-  refine {
-    width_pos := hW
-    subset_strictlyVisible := Finset.Subset.trans B.representatives_subset hE.subset_strictlyVisible
-    rightward := fun p hp => hE.rightward p (B.representatives_subset hp)
-    source_empty := fun p hp => hF.source_empty p (B.representatives_subset hp)
-    receipt_after := fun p hp => hF.receipt_after p (B.representatives_subset hp)
-    rays_disjoint := fun p hp q hq hpq _ =>
-      rightRaysDisjoint_of_extended (B.representatives_disjoint p hp q hq hpq)
-    key_band_inj := fun p hp q hq _ hband => B.band_injOn
-      (fun p => uniformKeyBand (D * d) p.1) (fun K => 2 * ((K * (D * d) : ℕ) : ℤ))
-      (fun p _ => extendedRepresentative_contains_first X (D * d) p) hp hq hband }
+  exact ⟨B,
+    { width_pos := Nat.mul_pos hE.width_pos (NeZero.pos d)
+      subset_strictlyVisible := B.representatives_subset.trans hE.subset_strictlyVisible
+      rightward := fun p hp => hE.rightward p (B.representatives_subset hp)
+      source_empty := fun p hp => hF.source_empty p (B.representatives_subset hp)
+      receipt_after := fun p hp => hF.receipt_after p (B.representatives_subset hp)
+      rays_disjoint := fun p hp q hq hpq _ =>
+        rightRaysDisjoint_of_extended (B.representatives_disjoint p hp q hq hpq)
+      key_band_inj := fun p hp q hq _ hband => B.band_injOn
+        (fun p => uniformKeyBand (D * d) p.1) (fun K => 2 * ((K * (D * d) : ℕ) : ℤ))
+        (fun p _ => extendedRepresentative_contains_first X (D * d) p) hp hq hband },
+    fun c => B.source_injOn_bundle _ (fun p hp q hq hpq =>
+      extendedRepresentative_disjoint_of_same_parent_child hE hF hp hq hpq (hvertex p hp q hq)) c⟩
 
 /-- An exact key has at most one outgoing point of `G` whose previous date is at or before the end
 of a slab and whose receipt is after that slab. -/
@@ -208,15 +194,11 @@ theorem outgoing_point_eq_of_key_eq {n : ℕ} {G : History n} {p q : Point n}
     (hp : p ∈ G) (hq : q ∈ G) {hi : ℤ}
     (hps : colHeightBelow G p.1 p.2 ≤ hi) (hqs : colHeightBelow G q.1 q.2 ≤ hi)
     (hpt : hi < p.2) (hqt : hi < q.2) (hkey : p.1 = q.1) : p = q := by
-  apply Prod.ext hkey
-  rcases lt_trichotomy p.2 q.2 with hlt | heq | hgt
-  · have hp' : (q.1, p.2) ∈ G := by simpa only [← hkey] using hp
-    have hle := le_colHeightBelow_of_mem hp' hlt
-    omega
-  · exact heq
-  · have hq' : (p.1, q.2) ∈ G := by simpa only [hkey] using hq
-    have hle := le_colHeightBelow_of_mem hq' hgt
-    omega
+  have hle {a b : Point n} (hb : b ∈ G) (ha : colHeightBelow G a.1 a.2 ≤ hi) (hbt : hi < b.2)
+      (hk : a.1 = b.1) : a.2 ≤ b.2 := by_contra fun h =>
+    not_le_of_gt (ha.trans_lt hbt)
+      (le_colHeightBelow_of_mem (hk ▸ hb : (a.1, b.2) ∈ G) (lt_of_not_ge h))
+  exact Prod.ext hkey (le_antisymm (hle hq hps hqt hkey) (hle hp hqs hpt hkey.symm))
 
 /-- Bracketing shared bundles force an actual contact in the earlier child source slab. -/
 theorem exists_touch_of_interior_shared_bundle {n : ℕ}
@@ -240,18 +222,9 @@ theorem exists_touch_of_interior_shared_bundle {n : ℕ}
     ∃ v, lo ≤ v ∧ v ≤ hi ∧ (q₁.1, v) ∈ G := by
   obtain ⟨hleft, hright⟩ := B.shared_bundle_bracket source hdisjoint
     hp₀ hp₁ hp₂ hq₁ hq₂ hc₀₁ hc₁₂ hsource₀₁ hsource₁₂
-  have hleft' : p₀.1 < q₁.1 := by
-    change 2 * (p₀.1.val : ℤ) < 2 * (q₁.1.val : ℤ) at hleft
-    exact_mod_cast (by omega : (p₀.1.val : ℤ) < (q₁.1.val : ℤ))
-  have hright' : q₁.1 < p₂.1 := by
-    change 2 * (q₁.1.val : ℤ) < 2 * (p₂.1.val : ℤ) at hright
-    exact_mod_cast (by omega : (q₁.1.val : ℤ) < (p₂.1.val : ℤ))
-  have hpos₀ : 0 < colHeightBelow G p₀.1 p₀.2 := lt_of_lt_of_le hlo hp₀lo
-  have hpos₂ : 0 < colHeightBelow G p₂.1 p₂.2 := lt_of_lt_of_le hlo hp₂lo
-  have hposq : 0 < colHeightBelow G q₁.1 q₁.2 :=
-    lt_of_lt_of_le hlo (hp₀lo.trans (hp₀hi.trans hqh.le))
-  exact exists_touch_in_earlier_slab hG hlo hleft' hright'
-    (colHeightBelow_mem_of_pos hpos₀).1 (colHeightBelow_mem_of_pos hpos₂).1
-    hp₀lo hp₂lo hp₀hi hp₂hi (colHeightBelow_mem_of_pos hposq).1 hqh hempty
+  simp only [extendedRepresentativeRight] at hleft hright
+  exact exists_touch_in_earlier_slab hG hlo (Fin.lt_def.mpr (by omega)) (Fin.lt_def.mpr (by omega))
+    (colHeightBelow_mem_of_pos (by omega)).1 (colHeightBelow_mem_of_pos (by omega)).1
+    hp₀lo hp₂lo hp₀hi hp₂hi (colHeightBelow_mem_of_pos (by omega)).1 hqh hempty
 
 end Cslib.DataStructure.SplayTree.Geometry

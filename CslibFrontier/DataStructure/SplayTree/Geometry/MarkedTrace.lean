@@ -51,23 +51,6 @@ namespace Cslib.DataStructure.SplayTree.Geometry
 
 open Cslib.PermutationPattern
 
-/-! ### Half-tied weakly visible bound -/
-
-/-- If at most half the marks in a weakly visible history `G` tie with a positive
-previous date on the request ray, strictly visible points still yield a uniform
-linear bound depending only on `s`. -/
-private theorem exists_card_le_mul_length_of_half_tied (s : ℕ) :
-    ∃ C : ℕ, ∀ (π : Equiv.Perm (Fin s)) (n : ℕ) (X : List (Fin n)) (G : History n),
-      X.length = n → WeaklyVisible X G → AvoidsPermutation π (initialGrid X) →
-      2 * (tiedMarks X G).card ≤ G.card → G.card ≤ C * X.length := by
-  obtain ⟨C, hC⟩ :=
-    exists_card_le_mul_length_of_mul_profile_budget_of_length_eq s 6
-  refine ⟨C, fun π n X G hlen hweak hav ht => hC π n X G hlen hweak hav ?_⟩
-  have hc := card_grid_le_length_add_keyCount_add_representatives_add_tiedMarks (X := X)
-    fun p hp => (hweak.row_bounds hp).1
-  have hrep := card_representatives_le_length_add_twoDirectionProfile_one X G
-  omega
-
 /-! ### Column-height update on batch row insertion -/
 
 /-- Recording one batch row at time `t` sets each visited column's height below
@@ -77,21 +60,13 @@ theorem colHeightBelow_add_visit {n : ℕ} {past : History n} {t : ℕ}
     colHeightBelow (addRow past marks t) x (t + 1 : ℕ) =
       if x ∈ marks then (t : ℤ) else colHeightBelow past x t := by
   split_ifs with hx
-  · apply le_antisymm
-    · unfold colHeightBelow
-      rw [Finset.fold_max_le]
-      exact ⟨Int.natCast_nonneg _, fun d hd => by
-        change d ≤ t
-        have := (mem_colRowsBelow.mp hd).2
-        omega⟩
-    · exact le_colHeightBelow_of_mem (mem_addRow.mpr (.inr ⟨hx, rfl⟩)) (by omega)
-  · unfold colHeightBelow
-    congr 1
-    ext d
+  · exact le_antisymm
+      ((Finset.fold_max_le _).mpr ⟨Int.natCast_nonneg _, fun d hd =>
+        Int.lt_add_one_iff.mp (mem_colRowsBelow.mp hd).2⟩)
+      (le_colHeightBelow_of_mem (mem_addRow.mpr (.inr ⟨hx, rfl⟩)) (by omega))
+  · refine congrArg (Finset.fold max 0 id) (Finset.ext fun d => ?_)
     simp only [mem_colRowsBelow, mem_addRow, hx, false_and, or_false]
-    constructor
-    · exact fun ⟨hp, _⟩ => ⟨hp, hb _ hp⟩
-    · exact fun ⟨hp, _⟩ => ⟨hp, by omega⟩
+    exact ⟨fun ⟨hp, _⟩ => ⟨hp, hb _ hp⟩, fun ⟨hp, _⟩ => ⟨hp, by omega⟩⟩
 
 /-! ### Certified marked-row traces -/
 
@@ -129,27 +104,13 @@ pays for `2 * (charged.card + available)`. -/
     ∃ available, 2 * (r.charged.card + available) ≤ r.marks.card + 2 * credit ∧
       Certified (addRow past r.marks t) (t + 1) available rs
 
-private theorem mem_historyFromTrace_iff_of_lt (past : History n) (t : ℕ)
-    (trace : List (Finset (Fin n))) {p : Point n} (hlt : p.2 < (t : ℤ)) :
-    p ∈ historyFromTrace past t trace ↔ p ∈ past := by
-  rw [mem_historyFromTrace]
-  constructor
-  · rintro (hp | ⟨_, _, _, hrow⟩)
-    · exact hp
-    · omega
-  · exact .inl
-
 /-- Future rows added at or after `t` do not affect column heights strictly below `t`. -/
 theorem height_before (past : History n) (t : ℕ) (rows : List (MarkedRow n))
     (x : Fin n) :
     colHeightBelow (history past t rows) x t = colHeightBelow past x t := by
-  unfold colHeightBelow
-  congr 1
-  ext d
-  rw [mem_colRowsBelow, mem_colRowsBelow]
-  constructor <;> rintro ⟨h, hlt⟩
-  · exact ⟨(mem_historyFromTrace_iff_of_lt past t _ hlt).mp h, hlt⟩
-  · exact ⟨(mem_historyFromTrace_iff_of_lt past t _ hlt).mpr h, hlt⟩
+  refine congrArg (Finset.fold max 0 id) (Finset.ext fun d => ?_)
+  simp only [mem_colRowsBelow, history, mem_historyFromTrace]
+  grind
 
 private theorem records {past : History n} {t credit : ℕ}
     {rows : List (MarkedRow n)} (h : Certified past t credit rows) (k : ℕ)
@@ -163,17 +124,15 @@ private theorem records {past : History n} {t credit : ℕ}
   induction rows generalizing past t k credit with
   | nil => simp at hk
   | cons r rs ih =>
-    obtain ⟨hw, hs, av, _, htail⟩ := h
+    obtain ⟨hw, hs, _, _, htail⟩ := h
     cases k with
     | zero =>
       simp only [List.getElem_cons_zero, Nat.add_zero]
-      have hh := height_before past t (r :: rs)
-      simpa only [WeakPreviousRecord, StrictPreviousRecord, hh] using
+      simpa only [WeakPreviousRecord, StrictPreviousRecord, height_before past t (r :: rs)] using
         And.intro (hw _ hx hn) (hs _ hx hn)
     | succ k =>
-      have hrec := ih htail k (by simpa using hk) hx hn
       simpa only [history, List.map_cons, historyFromTrace, List.getElem_cons_succ,
-        Nat.add_right_comm t 1 k, Nat.add_assoc] using hrec
+        Nat.add_right_comm t 1 k, Nat.add_assoc] using ih htail k (Nat.lt_of_succ_lt_succ hk) hx hn
 
 /-- Total charged points are at most half of total marks plus initial credit. -/
 private theorem charge_budget {past : History n} {t credit : ℕ}
@@ -183,55 +142,10 @@ private theorem charge_budget {past : History n} {t credit : ℕ}
   induction rows generalizing past t credit with
   | nil => simp
   | cons r rs ih =>
-    obtain ⟨_, _, av, he, htail⟩ := h
+    obtain ⟨_, _, _, _, htail⟩ := h
     have := ih htail
     simp only [List.map_cons, List.sum_cons]
     omega
-
-/-- A certified trace starting from `∅` produces a weakly visible history. -/
-private theorem weaklyVisible_history (rows : List (MarkedRow n))
-    (h : Certified ∅ 1 0 rows) :
-    WeaklyVisible (rows.map request) (history ∅ 1 rows) := by
-  intro p hp
-  obtain hp | ⟨k, hk, hx, ht⟩ := (mem_historyFromTrace _ _ _ _).mp hp
-  · exact (Finset.notMem_empty _ hp).elim
-  simp only [List.length_map, List.getElem_map] at hk hx ⊢
-  refine ⟨k, hk, by omega, fun hne => ?_⟩
-  rw [ht]
-  exact (records h k hk hx hne).1
-
-/-- At most half the marks in a certified trace starting from zero credit are
-tied marks. -/
-private theorem twice_tiedMarks_le (rows : List (MarkedRow n))
-    (h : Certified ∅ 1 0 rows) :
-    2 * (tiedMarks (rows.map request) (history ∅ 1 rows)).card ≤
-      (history ∅ 1 rows).card := by
-  let chargedGrid := historyFromTrace (∅ : History n) 1 (rows.map charged)
-  have sub : tiedMarks (rows.map request) (history ∅ 1 rows) ⊆ chargedGrid := by
-    intro p hp
-    obtain ⟨hg, hnot, hpos, hfail⟩ := mem_tiedMarks.mp hp
-    obtain he | ⟨k, hk, hx, ht⟩ := (mem_historyFromTrace _ _ _ _).mp hg
-    · exact (Finset.notMem_empty _ he).elim
-    simp only [List.length_map, List.getElem_map] at hk hx
-    have ht' : p.2 = ((k + 1 : ℕ) : ℤ) := by omega
-    have hn : p.1 ≠ rows[k].request := fun he =>
-      hnot (mem_initialGrid_iff.mpr ⟨k, by simpa using hk, Prod.ext (by simpa using he) ht'⟩)
-    apply (mem_historyFromTrace _ _ _ _).mpr
-    refine Or.inr ⟨k, by simpa using hk, ?_, ht⟩
-    rw [List.getElem_map]
-    by_contra hncharge
-    apply hfail
-    refine ⟨k, by simpa using hk, ht', ?_⟩
-    rw [List.getElem_map, ht]
-    exact (records h k hk hx hn).2 (by simpa only [← ht] using hpos) hncharge
-  have hc := Finset.card_le_card sub
-  dsimp only [chargedGrid] at hc
-  rw [card_historyFromTrace (historyBelow_empty n 1)] at hc
-  change 2 * _ ≤ (historyFromTrace ∅ 1 (rows.map marks)).card
-  rw [card_historyFromTrace (historyBelow_empty n 1)]
-  simp only [Finset.card_empty, zero_add, traceCost, List.map_map, Function.comp_def] at hc ⊢
-  have hb := charge_budget h
-  omega
 
 /-- Uniform linear mark bound for certified row traces whose request sequence of
 length `n` avoids a pattern of size `s` (allowing repeated requests). -/
@@ -240,13 +154,48 @@ theorem exists_linear_cost (s : ℕ) :
       Certified ∅ 1 0 rows → (rows.map request).length = n →
       AvoidsPermutation π (initialGrid (rows.map request)) →
       (rows.map (fun r => r.marks.card)).sum ≤ C * rows.length := by
-  obtain ⟨C, hC⟩ := exists_card_le_mul_length_of_half_tied s
+  obtain ⟨C, hC⟩ := exists_card_le_mul_length_of_mul_profile_budget_of_length_eq s 6
   refine ⟨C, fun π {n} rows h hlen ha => ?_⟩
-  have bound := hC π n (rows.map request) (history ∅ 1 rows) hlen
-    (weaklyVisible_history rows h) ha (twice_tiedMarks_le rows h)
-  simpa only [history, card_historyFromTrace (historyBelow_empty n 1),
-    Finset.card_empty, zero_add, traceCost, List.length_map, List.map_map,
-    Function.comp_def] using bound
+  let X := rows.map request
+  let G := history ∅ 1 rows
+  have hG : G.card = (rows.map fun r => r.marks.card).sum := by
+    simp only [G, history, card_historyFromTrace (historyBelow_empty n 1), Finset.card_empty,
+      zero_add, traceCost, List.map_map, Function.comp_def]
+  have hweak : WeaklyVisible X G := fun p hp => by
+    obtain ⟨k, hk, hx, ht⟩ :=
+      ((mem_historyFromTrace _ _ _ _).mp hp).resolve_left (Finset.notMem_empty _)
+    simp only [List.length_map, List.getElem_map] at hk hx
+    refine ⟨k, by simpa only [X, List.length_map] using hk, by omega, fun hne => ?_⟩
+    simp only [X, List.getElem_map] at hne ⊢
+    exact ht ▸ (records h k hk hx hne).1
+  have htied : 2 * (tiedMarks X G).card ≤ G.card := by
+    have hc := Finset.card_le_card (s := tiedMarks X G)
+      (t := historyFromTrace (∅ : History n) 1 (rows.map charged)) fun p hp => by
+      obtain ⟨hg, hnot, hpos, hfail⟩ := mem_tiedMarks.mp hp
+      obtain ⟨k, hk, hx, ht⟩ :=
+        ((mem_historyFromTrace (∅ : History n) 1 (rows.map marks) p).mp hg).resolve_left
+          (Finset.notMem_empty _)
+      simp only [List.length_map, List.getElem_map] at hk hx
+      have ht' : p.2 = ((k + 1 : ℕ) : ℤ) := by omega
+      have hkx : k < X.length := by simpa only [X, List.length_map] using hk
+      have hn : p.1 ≠ rows[k].request := fun he =>
+        hnot (mem_initialGrid_iff.mpr ⟨k, hkx,
+          Prod.ext (by simpa only [X, List.getElem_map] using he) ht'⟩)
+      have hkc : k < (rows.map charged).length := by simpa only [List.length_map] using hk
+      refine (mem_historyFromTrace (∅ : History n) 1 (rows.map charged) p).mpr
+        (.inr ⟨k, hkc, ?_, ht⟩)
+      rw [List.getElem_map]
+      exact by_contra fun hncharge => hfail ⟨k, hkx, ht', by
+        simpa only [X, List.getElem_map, ht] using (records h k hk hx hn).2 (ht ▸ hpos) hncharge⟩
+    simp only [card_historyFromTrace (historyBelow_empty n 1), Finset.card_empty, zero_add,
+      traceCost, List.map_map, Function.comp_def] at hc
+    have := charge_budget h
+    omega
+  have := card_grid_le_length_add_keyCount_add_representatives_add_tiedMarks (X := X)
+    fun p hp => (hweak.row_bounds hp).1
+  have := card_representatives_le_length_add_twoDirectionProfile_one X G
+  have : X.length = n := hlen
+  simpa only [hG, X, List.length_map] using hC π n X G hlen hweak ha (by omega)
 
 end MarkedRow
 

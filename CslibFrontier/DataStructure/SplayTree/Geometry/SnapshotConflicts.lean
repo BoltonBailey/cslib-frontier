@@ -18,7 +18,6 @@ import CslibFrontier.DataStructure.SplayTree.Geometry.SevenMarker
 import CslibFrontier.Foundations.Combinatorics.PermutationPattern.SlabCapture
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # Conflict counting and seven-marker slab capture
@@ -48,12 +47,6 @@ open Cslib.PermutationPattern
 
 /-! ### Conflict uniqueness and counting -/
 
-private theorem receipt_le_later_contact {n : ℕ} {G : History n} {p : Point n} {t : ℤ}
-    (ht : (p.1, t) ∈ G) (hprev : colHeightBelow G p.1 p.2 < t) : p.2 ≤ t := by
-  by_contra h
-  have hle : t ≤ colHeightBelow G p.1 p.2 := le_colHeightBelow_of_mem ht (lt_of_not_ge h)
-  exact (not_le_of_gt hprev) hle
-
 /-- Two inner source slabs with the same target key cannot both conflict with an earlier outer
 slab and the same inner key pair. The earlier receipt raw would lie inside the later conflict's
 empty rectangle. -/
@@ -69,18 +62,15 @@ private theorem no_later_conflict_of_same_inner_keys {n : ℕ} {X : List (Fin n)
     (hempty : NoOriginalInSlab X lo hi a e) : False := by
   have hraw := raw_between_of_rightRaysDisjoint hpB hpFr hBF hdisj
   obtain ⟨_, i, hi_lt, hrow, _⟩ := (mem_strictlyVisible.mp hpF).2
-  have hposF := (strictlyVisible_strictRecord hpF).2.1
-  have hposQ := (strictlyVisible_strictRecord hqF).2.1
-  have hqsource : (pF.1, colHeightBelow G qF.1 qF.2) ∈ G := by
-    simpa only [hkey] using (colHeightBelow_mem_of_pos hposQ).1
-  have hreceipt := receipt_le_later_contact hqsource hsource_order
-  have hrawmem : (accessColAt X pF, pF.2) ∈ initialGrid X :=
-    accessColAt_mem_initialGrid (by omega) (by omega)
-  have hFlt : colHeightBelow G pF.1 pF.2 < pF.2 := (colHeightBelow_mem_of_pos hposF).2
-  have hafe : a ≤ e := le_trans haB (le_trans (le_of_lt hBF) hFe)
-  exact hempty (accessColAt X pF, pF.2) hrawmem (lt_trans hsource hFlt)
+  have hreceipt : pF.2 ≤ colHeightBelow G qF.1 qF.2 := by_contra fun h =>
+    not_le_of_gt hsource_order (le_colHeightBelow_of_mem
+      (hkey.symm ▸ (colHeightBelow_mem_of_pos (strictlyVisible_strictRecord hqF).2.1).1)
+      (lt_of_not_ge h))
+  exact hempty (accessColAt X pF, pF.2) (accessColAt_mem_initialGrid (by omega) (by omega))
+    (hsource.trans (colHeightBelow_mem_of_pos (strictlyVisible_strictRecord hpF).2.1).2)
     (hreceipt.trans hsource_end)
-    ((keyBetween_iff_of_le hafe).mpr ⟨haB.trans hraw.1, (le_of_lt hraw.2).trans hFe⟩)
+    ((keyBetween_iff_of_le (haB.trans (hBF.le.trans hFe))).mpr
+      ⟨haB.trans hraw.1, hraw.2.le.trans hFe⟩)
 
 /-- Local properties of virtual rows of rightward strictly visible points. -/
 structure RepresentativeRowGeometry {n : ℕ} {B V : Type*} [LinearOrder B]
@@ -119,8 +109,8 @@ private instance {V : Type*} [Fintype V] (n : ℕ) : Fintype (RepresentativeConf
   Fintype.ofEquiv (V × V × Fin n × Fin n) {
     toFun := fun ⟨outer, inner, low, high⟩ => ⟨outer, inner, low, high⟩
     invFun := fun p => (p.outer, p.inner, p.low, p.high)
-    left_inv := by rintro ⟨_, _, _, _⟩; rfl
-    right_inv := by intro p; cases p; rfl }
+    left_inv := fun ⟨_, _, _, _⟩ => rfl
+    right_inv := fun ⟨_, _, _, _⟩ => rfl }
 
 /-- An outer chunk and inner source slab conflict if the inner pair is also in the outer chunk
 and some outer bracket contains no original in the intervening half-open time slab. -/
@@ -160,7 +150,7 @@ private theorem mem_representativeConflicts {n : ℕ} {B V : Type*} [LT B] [Fint
     c ∈ representativeConflicts X band last keys groups ↔
       IsRepresentativeConflict X band last keys groups c := by
   classical
-  exact Finset.mem_filter.trans ⟨And.right, fun h => ⟨Finset.mem_univ _, h⟩⟩
+  simp [representativeConflicts]
 
 private theorem not_two_conflicts_in_increasing_inner_bands {n : ℕ} {B V : Type*} [LinearOrder B]
     {X : List (Fin n)} {G : History n} {band : V → B} {first last : B → ℤ}
@@ -175,23 +165,18 @@ private theorem not_two_conflicts_in_increasing_inner_bands {n : ℕ} {B V : Typ
   obtain ⟨pF, hpF, hpFkey⟩ := hc.high_inner
   obtain ⟨qF, hqF, hqFkey⟩ := hd.high_inner
   obtain ⟨a, _, e, _, halow, hhighe, hempty⟩ := hd.bracket
-  have hpBF : pB.1 < pF.1 := by simpa only [hpBkey, hpFkey] using hc.increasing
-  have hne : pB ≠ pF := fun heq => (ne_of_lt hpBF) (congrArg Prod.fst heq)
-  have hsp := geometry.source_bounds c.inner pF hpF
-  have hsq := geometry.source_bounds d.inner qF hqF
-  apply no_later_conflict_of_same_inner_keys
-    (lo := last (band d.outer)) (hi := last (band d.inner)) (a := a) (e := e)
+  have hpBF : pB.1 < pF.1 := hpBkey.symm ▸ hpFkey.symm ▸ hc.increasing
+  exact no_later_conflict_of_same_inner_keys (lo := last (band d.outer)) (hi := last (band d.inner))
     (geometry.rightward c.inner pB hpB) (geometry.strictlyVisible c.inner pF hpF)
     (geometry.strictlyVisible d.inner qF hqF) (geometry.rightward c.inner pF hpF) hpBF
-    (geometry.rays_disjoint c.inner pB hpB pF hpF hne) (hpFkey.trans (hhigh.trans hqFkey.symm))
-  · have horder := geometry.band_order (band c.outer) (band c.inner) hc.later
-    rw [houter] at horder
-    exact lt_of_lt_of_le horder hsp.1
-  · exact lt_of_le_of_lt hsp.2 (lt_of_lt_of_le (geometry.band_order _ _ hbands) hsq.1)
-  · exact hsq.2
-  · exact le_of_lt (halow.trans_eq (hlow.symm.trans hpBkey.symm))
-  · rw [hpFkey, hhigh]; exact le_of_lt hhighe
-  · exact hempty
+    (geometry.rays_disjoint c.inner pB hpB pF hpF fun heq => hpBF.ne (congrArg Prod.fst heq))
+    (hpFkey.trans (hhigh.trans hqFkey.symm))
+    ((houter ▸ geometry.band_order _ _ hc.later).trans_le (geometry.source_bounds c.inner pF hpF).1)
+    ((geometry.source_bounds c.inner pF hpF).2.trans_lt
+      ((geometry.band_order _ _ hbands).trans_le (geometry.source_bounds d.inner qF hqF).1))
+    (geometry.source_bounds d.inner qF hqF).2
+    (halow.trans_eq (hlow.symm.trans hpBkey.symm)).le
+    ((hpFkey.trans hhigh).symm ▸ hhighe.le) hempty
 
 /-! ### Seven-marker conflicts and chunk geometry -/
 
@@ -233,14 +218,15 @@ private theorem representativeConflict_inner_unique {n : ℕ} {B V : Type*}
   · exact (not_two_conflicts_in_increasing_inner_bands geometry.toRepresentativeRowGeometry
       hc hd houter hlow hhigh hlt).elim
   · by_contra hne
-    obtain ⟨pF, hpF, hpFkey⟩ := hc.high_inner
-    obtain ⟨qF, hqF, hqFkey⟩ := hd.high_inner
-    have hcKey : c.high ∈ keys c.inner := hpFkey ▸ geometry.target_in_chunk _ _ hpF
-    have hdKey : c.high ∈ keys d.inner :=
-      hhigh.symm ▸ (hqFkey ▸ geometry.target_in_chunk _ _ hqF)
+    obtain ⟨_, hpF, hpFkey⟩ := hc.high_inner
+    obtain ⟨_, hqF, hqFkey⟩ := hd.high_inner
     rcases lt_or_gt_of_ne hne with hlt | hgt
-    · exact lt_irrefl _ (geometry.same_time_keys_order _ _ hlt heq _ hcKey _ hdKey)
-    · exact lt_irrefl _ (geometry.same_time_keys_order _ _ hgt heq.symm _ hdKey _ hcKey)
+    · exact lt_irrefl _ (geometry.same_time_keys_order _ _ hlt heq _
+        (hpFkey ▸ geometry.target_in_chunk _ _ hpF) _
+        (hhigh.symm ▸ hqFkey ▸ geometry.target_in_chunk _ _ hqF))
+    · exact lt_irrefl _ (geometry.same_time_keys_order _ _ hgt heq.symm _
+        (hhigh.symm ▸ hqFkey ▸ geometry.target_in_chunk _ _ hqF) _
+        (hpFkey ▸ geometry.target_in_chunk _ _ hpF))
   · exact (not_two_conflicts_in_increasing_inner_bands geometry.toRepresentativeRowGeometry
       hd hc houter.symm hlow.symm hhigh.symm hgt).elim
 
@@ -254,30 +240,23 @@ private theorem card_representativeConflicts_le {n : ℕ} {B V : Type*}
     (hkeys : ∀ r, (keys r).card ≤ k) :
     (representativeConflicts X band last keys groups).card ≤ Fintype.card V * (k * k) := by
   classical
-  let S := representativeConflicts X band last keys groups
-  let f : S → Σ r : V, (keys r) × (keys r) := fun c =>
-    ⟨c.val.outer, ⟨c.val.low, (mem_representativeConflicts.mp c.property).low_outer⟩,
+  let f : ↥(representativeConflicts X band last keys groups) → Σ r : V, (keys r) × (keys r) :=
+    fun c => ⟨c.val.outer, ⟨c.val.low, (mem_representativeConflicts.mp c.property).low_outer⟩,
       ⟨c.val.high, (mem_representativeConflicts.mp c.property).high_outer⟩⟩
-  have hf : Function.Injective f := by
-    intro c d h
+  have hf : Function.Injective f := fun c d h => by
     have houter : c.val.outer = d.val.outer := congrArg Sigma.fst h
     have hlow : c.val.low = d.val.low := congrArg (fun x => (x.2.1 : Fin n)) h
     have hhigh : c.val.high = d.val.high := congrArg (fun x => (x.2.2 : Fin n)) h
     have hinner := representativeConflict_inner_unique geometry
       (mem_representativeConflicts.mp c.property) (mem_representativeConflicts.mp d.property)
       houter hlow hhigh
-    apply Subtype.ext
-    calc
-      c.val = ⟨c.val.outer, c.val.inner, c.val.low, c.val.high⟩ := rfl
-      _ = ⟨d.val.outer, d.val.inner, d.val.low, d.val.high⟩ := by
-        rw [houter, hinner, hlow, hhigh]
-      _ = d.val := rfl
+    exact Subtype.ext <| match c.val, d.val, houter, hinner, hlow, hhigh with
+      | ⟨_, _, _, _⟩, ⟨_, _, _, _⟩, rfl, rfl, rfl, rfl => rfl
   have hcard := Fintype.card_le_of_injective f hf
   simp only [Fintype.card_coe, Fintype.card_sigma, Fintype.card_prod] at hcard
-  calc
-    S.card ≤ ∑ r : V, (keys r).card * (keys r).card := hcard
-    _ ≤ ∑ _r : V, k * k := Finset.sum_le_sum fun r _ => Nat.mul_le_mul (hkeys r) (hkeys r)
-    _ = Fintype.card V * (k * k) := by simp
+  have hsum : ∑ r : V, (keys r).card * (keys r).card ≤ ∑ _r : V, k * k :=
+    Finset.sum_le_sum fun r _ => by gcongr <;> exact hkeys r
+  simpa using hcard.trans hsum
 
 private theorem seven_marker_disjoint_of_labels {n d : ℕ} {B V : Type*} [LinearOrder B]
     {X : List (Fin n)} {G : History n} {band : V → B} {first last : B → ℤ}
@@ -289,26 +268,9 @@ private theorem seven_marker_disjoint_of_labels {n d : ℕ} {B V : Type*} [Linea
     (hlabel : (∀ i, labels i = keyBand (p i).1) ∨
       (∀ i, labels i = keyBand (accessColAt X (p i)))) :
     ∀ i j, sevenColumnPattern i = sevenColumnPattern j → i ≠ j →
-      RightRaysDisjoint X (p i) (p j) := by
-  intro i j hpattern hij
-  have hpne : p i ≠ p j := by
-    intro heq
-    have hleq : labels i = labels j := by
-      rcases hlabel with h | h <;> rw [h i, h j, heq]
-    exact hij (hlabels.injective hleq)
-  exact geometry.rays_disjoint _ _ (hmem i) _ (by simpa only [hpattern] using hmem j) hpne
-
-private theorem seven_marker_bands_lt {n : ℕ} {B V : Type*} [LinearOrder B] [LinearOrder V]
-    {X : List (Fin n)} {G : History n} {band : V → B} {first last : B → ℤ}
-    {keys : V → Finset (Fin n)} {groups : V → Finset (Point n)}
-    {region : V → Finset (Fin n)} {k : ℕ} {chunkIndex : V → ℕ}
-    (geometry : RepresentativeChunkGeometry X G band first last keys groups region k chunkIndex)
-    {rows : Fin 2 → V} (hrows : StrictMono rows) {e b : Fin n}
-    (hE : e ∈ keys (rows 0)) (hB : b ∈ keys (rows 1)) (hBE : b < e) :
-    band (rows 0) < band (rows 1) := by
-  have hrow01 := hrows (by decide : (0 : Fin 2) < 1)
-  refine lt_of_le_of_ne (geometry.band_mono hrow01.le) fun heq => ?_
-  exact (not_lt_of_ge hBE.le) (geometry.same_time_keys_order _ _ hrow01 heq _ hE _ hB)
+      RightRaysDisjoint X (p i) (p j) := fun i j hpat hij =>
+  geometry.rays_disjoint _ _ (hmem i) _ (hpat ▸ hmem j) fun heq => hij (hlabels.injective <| by
+    rcases hlabel with h | h <;> rw [h i, h j, heq])
 
 private theorem promote_inner_key_to_outer_chunk {n : ℕ} {B V : Type*}
     [LinearOrder B] [LinearOrder V]
@@ -323,34 +285,24 @@ private theorem promote_inner_key_to_outer_chunk {n : ℕ} {B V : Type*}
       (p 0).1 (p 5).1)
     {x : Fin n} (hAx : (p 0).1 < x) (hxE : x < (p 5).1)
     (hxgroup : ∃ g ∈ groups (rows 1), g.1 = x) : x ∈ keys (rows 0) := by
-  let W := touchedKeysInSlab G (first (band (rows 0))) (last (band (rows 0))) (region (rows 0))
-  have hAchunk : (p 0).1 ∈ Finset.orderedChunk W k (chunkIndex (rows 0)) := by
-    simpa only [geometry.chunk_eq (rows 0)] using hA
-  have hEchunk : (p 5).1 ∈ Finset.orderedChunk W k (chunkIndex (rows 0)) := by
-    simpa only [geometry.chunk_eq (rows 0)] using hE
-  obtain ⟨hAregion, ta, htaLo, htaHi, hta⟩ :=
+  have hAchunk := geometry.chunk_eq (rows 0) ▸ hA
+  have hEchunk := geometry.chunk_eq (rows 0) ▸ hE
+  obtain ⟨hAreg, ta, htaLo, htaHi, hta⟩ :=
     mem_touchedKeysInSlab.mp (Finset.mem_orderedChunk.mp hAchunk).1
-  obtain ⟨hEregion, te, hteLo, hteHi, hte⟩ :=
+  obtain ⟨hEreg, te, hteLo, hteHi, hte⟩ :=
     mem_touchedKeysInSlab.mp (Finset.mem_orderedChunk.mp hEchunk).1
   obtain ⟨g, hg, hgkey⟩ := hxgroup
-  have hvis := geometry.strictlyVisible _ _ hg
-  have hposg := (strictlyVisible_strictRecord hvis).2.1
   have hsource := geometry.source_bounds _ _ hg
-  have hsourcePast : last (band (rows 0)) < colHeightBelow G g.1 g.2 :=
-    lt_of_lt_of_le (geometry.band_order _ _ hbands) hsource.1
-  have hsourceMem : (x, colHeightBelow G g.1 g.2) ∈ G := by
-    simpa only [hgkey] using (colHeightBelow_mem_of_pos hposg).1
-  have hempty' :
-      NoOriginalInSlab X (last (band (rows 0))) (colHeightBelow G g.1 g.2) (p 0).1 (p 5).1 :=
-    fun q hq hlo hhi hbr => hempty q hq hlo (hhi.trans hsource.2) hbr
-  have htouch := exists_touch_in_earlier_slab hG (geometry.first_pos _) hAx hxE
-    hta hte htaLo hteLo htaHi hteHi hsourceMem hsourcePast hempty'
-  have hxbracket : keyBetween (p 0).1 (p 5).1 x :=
-    (keyBetween_iff_of_le (lt_trans hAx hxE).le).mpr ⟨hAx.le, hxE.le⟩
-  have hxW : x ∈ W := mem_touchedKeysInSlab.mpr
-    ⟨geometry.region_convex _ _ hAregion _ hEregion _ hxbracket, htouch⟩
-  rw [geometry.chunk_eq (rows 0)]
-  exact Finset.mem_orderedChunk_of_between hAchunk hEchunk hxW hAx.le hxE.le
+  exact (geometry.chunk_eq (rows 0)).symm ▸ Finset.mem_orderedChunk_of_between hAchunk hEchunk
+    (mem_touchedKeysInSlab.mpr ⟨geometry.region_convex _ _ hAreg _ hEreg _
+      ((keyBetween_iff_of_le (hAx.trans hxE).le).mpr ⟨hAx.le, hxE.le⟩),
+      exists_touch_in_earlier_slab hG (geometry.first_pos _) hAx hxE
+        hta hte htaLo hteLo htaHi hteHi
+        (hgkey ▸ (colHeightBelow_mem_of_pos
+          (strictlyVisible_strictRecord (geometry.strictlyVisible _ _ hg)).2.1).1)
+        ((geometry.band_order _ _ hbands).trans_le hsource.1)
+        fun q hq hlo hhi hbr => hempty q hq hlo (hhi.trans hsource.2) hbr⟩)
+    hAx.le hxE.le
 
 /-- An ordered seven-marker occurrence with no original in its outer bracket produces an actual
 conflict. -/
@@ -370,38 +322,23 @@ private theorem seven_marker_conflict_of_no_original {n d : ℕ}
     (hempty : NoOriginalInSlab X (last (band (rows 0))) (last (band (rows 1)))
       (p 0).1 (p 5).1) :
     IsRepresentativeConflict X band last keys groups ⟨rows 0, rows 1, (p 2).1, (p 3).1⟩ := by
-  have hright : ∀ i, accessColAt X (p i) < (p i).1 := fun i => geometry.rightward _ _ (hmem i)
-  have hdisj := seven_marker_disjoint_of_labels geometry.toRepresentativeRowGeometry
-    rows p hmem labels hlabels hlabel
-  obtain ⟨hAB, hBF, hFE, _, _⟩ :=
-    seven_marker_bracket_of_labels X p hkeyBand labels hlabels hlabel hright hdisj
-  have hp0 : p 0 ∈ groups (rows 0) := by simpa [sevenColumnPattern] using hmem 0
-  have hp5 : p 5 ∈ groups (rows 0) := by simpa [sevenColumnPattern] using hmem 5
-  have hp2 : p 2 ∈ groups (rows 1) := by simpa [sevenColumnPattern] using hmem 2
-  have hp3 : p 3 ∈ groups (rows 1) := by simpa [sevenColumnPattern] using hmem 3
-  have hA := geometry.target_in_chunk _ _ hp0
-  have hE := geometry.target_in_chunk _ _ hp5
-  have hB := geometry.target_in_chunk _ _ hp2
-  have hbands := seven_marker_bands_lt geometry hrows hE hB (lt_trans hBF hFE)
-  have hBouter := promote_inner_key_to_outer_chunk hG geometry rows p hbands hA hE hempty
-    hAB (lt_trans hBF hFE) ⟨p 2, hp2, rfl⟩
-  have hFouter := promote_inner_key_to_outer_chunk hG geometry rows p hbands hA hE hempty
-    (lt_trans hAB hBF) hFE ⟨p 3, hp3, rfl⟩
-  exact ⟨hbands, hBF, hBouter, hFouter, ⟨p 2, hp2, rfl⟩, ⟨p 3, hp3, rfl⟩,
-    ⟨(p 0).1, hA, (p 5).1, hE, hAB, hFE, hempty⟩⟩
-
-/-- Two rightward representatives in one row cannot have the same target key because their nonempty
-rays would overlap. -/
-private theorem representative_key_injOn {n : ℕ} {B V : Type*} [LinearOrder B]
-    {X : List (Fin n)} {G : History n} {band : V → B} {first last : B → ℤ}
-    {keys : V → Finset (Fin n)} {groups : V → Finset (Point n)}
-    (geometry : RepresentativeRowGeometry X G band first last keys groups)
-    (r : V) : Set.InjOn Prod.fst (↑(groups r) : Set (Point n)) := by
-  intro p hp q hq heq
-  by_contra hne
-  rcases geometry.rays_disjoint r p hp q hq hne with h | h
-  · exact (not_le_of_gt (geometry.rightward r q hq)) (heq ▸ h)
-  · exact (not_le_of_gt (geometry.rightward r p hp)) (heq.symm ▸ h)
+  obtain ⟨hAB, hBF, hFE, _, _⟩ := seven_marker_bracket_of_labels X p hkeyBand labels hlabels hlabel
+    (fun i => geometry.rightward _ _ (hmem i))
+    (seven_marker_disjoint_of_labels geometry.toRepresentativeRowGeometry
+      rows p hmem labels hlabels hlabel)
+  have hA := geometry.target_in_chunk _ _ (hmem 0)
+  have hE := geometry.target_in_chunk _ _ (hmem 5)
+  have hbands : band (rows 0) < band (rows 1) :=
+    lt_of_le_of_ne (geometry.band_mono (hrows (by decide : (0 : Fin 2) < 1)).le)
+      fun heq => not_lt_of_ge (hBF.trans hFE).le
+        (geometry.same_time_keys_order _ _ (hrows (by decide)) heq _ hE _
+          (geometry.target_in_chunk _ _ (hmem 2)))
+  exact ⟨hbands, hBF,
+    promote_inner_key_to_outer_chunk hG geometry rows p hbands hA hE hempty hAB (hBF.trans hFE)
+      ⟨p 2, hmem 2, rfl⟩,
+    promote_inner_key_to_outer_chunk hG geometry rows p hbands hA hE hempty (hAB.trans hBF) hFE
+      ⟨p 3, hmem 3, rfl⟩,
+    ⟨p 2, hmem 2, rfl⟩, ⟨p 3, hmem 3, rfl⟩, ⟨(p 0).1, hA, (p 5).1, hE, hAB, hFE, hempty⟩⟩
 
 open scoped Classical in
 /-- Designated marker deleted by a conflict, placed at the conflict's high inner key. -/
@@ -412,45 +349,6 @@ private noncomputable def representativeConflictHead {n : ℕ} {B V : Type*} [LT
     Σ r : V, ↥(groups r) :=
   let hc := mem_representativeConflicts.mp c.property
   ⟨c.val.inner, Classical.choose hc.high_inner, (Classical.choose_spec hc.high_inner).1⟩
-
-private theorem representativeConflictHead_row {n : ℕ} {B V : Type*} [LT B] [Fintype V]
-    {X : List (Fin n)} {band : V → B} {last : B → ℤ}
-    {keys : V → Finset (Fin n)} {groups : V → Finset (Point n)}
-    (c : ↥(representativeConflicts X band last keys groups)) :
-    (representativeConflictHead c).1 = c.val.inner := by
-  unfold representativeConflictHead
-  rfl
-
-private theorem representativeConflictHead_key {n : ℕ} {B V : Type*} [LT B] [Fintype V]
-    {X : List (Fin n)} {band : V → B} {last : B → ℤ}
-    {keys : V → Finset (Fin n)} {groups : V → Finset (Point n)}
-    (c : ↥(representativeConflicts X band last keys groups)) :
-    (representativeConflictHead c).2.val.1 = c.val.high := by
-  classical
-  exact (Classical.choose_spec (mem_representativeConflicts.mp c.property).high_inner).2
-
-private theorem seven_marker_conflict_head_eq {n : ℕ} {B V : Type*} [LinearOrder B] [Fintype V]
-    {X : List (Fin n)} {G : History n} {band : V → B} {first last : B → ℤ}
-    {keys : V → Finset (Fin n)} {groups : V → Finset (Point n)}
-    (geometry : RepresentativeRowGeometry X G band first last keys groups)
-    (rows : Fin 2 → V) (m : Fin 7 → (Σ r : V, ↥(groups r)))
-    (hmrow : ∀ i, (m i).1 = rows (sevenColumnPattern i))
-    {ci : ↥(representativeConflicts X band last keys groups)}
-    (hci : ci.val = ⟨rows 0, rows 1, (m 2).2.val.1, (m 3).2.val.1⟩) :
-    representativeConflictHead ci = m 3 := by
-  have hr : (representativeConflictHead ci).1 = (m 3).1 := by
-    simpa [representativeConflictHead_row, hci, sevenColumnPattern] using (hmrow 3).symm
-  have hphead : (representativeConflictHead ci).2.val ∈ groups (rows 1) := by
-    simpa only [representativeConflictHead_row, hci] using
-      (representativeConflictHead ci).2.property
-  have hp3 : (m 3).2.val ∈ groups (rows 1) := by
-    have h3 : (m 3).1 = rows 1 := by simpa [sevenColumnPattern] using hmrow 3
-    exact h3 ▸ (m 3).2.property
-  have hkey : (representativeConflictHead ci).2.val.1 = (m 3).2.val.1 := by
-    simpa only [hci] using representativeConflictHead_key ci
-  have heq : (representativeConflictHead ci).2.val = (m 3).2.val :=
-    representative_key_injOn geometry (rows 1) hphead hp3 hkey
-  exact Sigma.ext hr ((Subtype.heq_iff_coe_eq fun _ => by rw [hr]).mpr heq)
 
 /-- Both target and raw marker-label rules satisfy the local capture-or-conflict dichotomy. -/
 private theorem seven_marker_capture_or_conflict {n d : ℕ}
@@ -470,38 +368,42 @@ private theorem seven_marker_capture_or_conflict {n d : ℕ}
         (c.val.outer, c.val.inner)) representativeConflictHead := by
   classical
   intro rows labels hrows hlabels hmem
-  have hmarkers : ∀ i, ∃ m : Σ r : V, ↥(groups r),
-      column m = labels i ∧ m.1 = rows (sevenColumnPattern i) := fun i => by
-    obtain ⟨m, hm, hcol⟩ := Finset.mem_image.mp (hmem i)
-    exact ⟨m, hcol, (Finset.mem_filter.mp hm).2⟩
+  have hmarkers i : ∃ m : Σ r : V, ↥(groups r),
+      column m = labels i ∧ m.1 = rows (sevenColumnPattern i) :=
+    (Finset.mem_image.mp (hmem i)).imp fun m ⟨hm, hcol⟩ => ⟨hcol, (Finset.mem_filter.mp hm).2⟩
   choose m hmcol hmrow using hmarkers
   let p : Fin 7 → Point n := fun i => (m i).2.val
-  have hp : ∀ i, p i ∈ groups (rows (sevenColumnPattern i)) := fun i => by
-    simpa only [← hmrow i] using (m i).2.property
+  have hp : ∀ i, p i ∈ groups (rows (sevenColumnPattern i)) := fun i => hmrow i ▸ (m i).2.property
   have hl : (∀ i, labels i = keyBand (p i).1) ∨
-      (∀ i, labels i = keyBand (accessColAt X (p i))) := by
-    rcases hlabel with h | h
-    · exact Or.inl fun i => (hmcol i).symm.trans (h (m i))
-    · exact Or.inr fun i => (hmcol i).symm.trans (h (m i))
-  have hright : ∀ i, accessColAt X (p i) < (p i).1 := fun i => geometry.rightward _ _ (hp i)
-  have hdisj := seven_marker_disjoint_of_labels geometry.toRepresentativeRowGeometry
-    rows p hp labels hlabels hl
+      (∀ i, labels i = keyBand (accessColAt X (p i))) :=
+    hlabel.imp (fun h i => (hmcol i).symm.trans (h (m i)))
+      (fun h i => (hmcol i).symm.trans (h (m i)))
   by_cases ho : ∃ q ∈ initialGrid X,
       last (band (rows 0)) < q.2 ∧ q.2 ≤ last (band (rows 1)) ∧ keyBetween (p 0).1 (p 5).1 q.1
   · obtain ⟨q, hq, hlo, hhi, hbr⟩ := ho
-    have hb := seven_marker_bracket_band_contains X p hkeyBand labels hlabels hl hright hdisj hbr
-    exact Or.inl ⟨q, hq, hb.1, hb.2, hlo, hhi⟩
-  · have hempty : NoOriginalInSlab X (last (band (rows 0))) (last (band (rows 1)))
-        (p 0).1 (p 5).1 := fun q hq hlo hhi hbr => ho ⟨q, hq, hlo, hhi, hbr⟩
-    let c : RepresentativeConflict V n := ⟨rows 0, rows 1, (p 2).1, (p 3).1⟩
-    have hc := seven_marker_conflict_of_no_original hG geometry rows hrows p hp hkeyBand labels
-      hlabels hl hempty
-    let ci : ↥(representativeConflicts X band last keys groups) :=
-      ⟨c, mem_representativeConflicts.mpr hc⟩
-    have hhead := seven_marker_conflict_head_eq geometry.toRepresentativeRowGeometry rows m
-      hmrow (rfl : ci.val = _)
-    exact Or.inr ⟨ci, ⟨0, rfl⟩, ⟨1, rfl⟩, 3,
-      by rw [hhead]; exact hmcol 3, by rw [hhead]; exact hmrow 3⟩
+    have hb := seven_marker_bracket_band_contains X p hkeyBand labels hlabels hl
+      (fun i => geometry.rightward _ _ (hp i))
+      (seven_marker_disjoint_of_labels geometry.toRepresentativeRowGeometry
+        rows p hp labels hlabels hl) hbr
+    exact .inl ⟨q, hq, hb.1, hb.2, hlo, hhi⟩
+  · let ci : ↥(representativeConflicts X band last keys groups) :=
+      ⟨⟨rows 0, rows 1, (p 2).1, (p 3).1⟩, mem_representativeConflicts.mpr
+        (seven_marker_conflict_of_no_original hG geometry rows hrows p hp hkeyBand labels hlabels hl
+          fun q hq hlo hhi hbr => ho ⟨q, hq, hlo, hhi, hbr⟩)⟩
+    have hhead : representativeConflictHead ci = m 3 :=
+      Sigma.ext (hmrow 3).symm <| (Subtype.heq_iff_coe_eq fun _ => by
+          rw [show (representativeConflictHead ci).1 = (m 3).1 from (hmrow 3).symm]).mpr <|
+        by_contra fun hne => by
+          have hkey : (representativeConflictHead ci).2.val.1 = (m 3).2.val.1 :=
+            (Classical.choose_spec (mem_representativeConflicts.mp ci.property).high_inner).2
+          rcases geometry.rays_disjoint (rows 1) _ (representativeConflictHead ci).2.property _
+              (hmrow 3 ▸ (m 3).2.property) hne with h | h
+          · exact not_le_of_gt
+              (geometry.rightward (rows 1) _ (hmrow 3 ▸ (m 3).2.property)) (hkey ▸ h)
+          · exact not_le_of_gt
+              (geometry.rightward (rows 1) _ (representativeConflictHead ci).2.property)
+              (hkey.symm ▸ h)
+    exact .inr ⟨ci, ⟨0, rfl⟩, ⟨1, rfl⟩, 3, hhead ▸ hmcol 3, hhead ▸ hmrow 3⟩
 
 /-- Seven-marker count bound for a chunk geometry of a weakly visible history. -/
 theorem card_seven_markers_le {n d s : ℕ}
@@ -523,18 +425,15 @@ theorem card_seven_markers_le {n d s : ℕ}
       (k * k) * (columnPatternRectangularConstant (s * 2) (s * 7) * d *
         (Nat.log 2 d + 1) ^ (s * 7 - 1)) := by
   classical
-  apply card_markers_le_of_slab_capture_or_conflict π sevenColumnPattern
+  exact card_markers_le_of_slab_capture_or_conflict π sevenColumnPattern
     hkeyBand (hlast.comp geometry.band_mono) havoid Sigma.fst column
     (fun c : ↥(representativeConflicts X band last keys groups) => (c.val.outer, c.val.inner))
     representativeConflictHead hinj
     (seven_marker_capture_or_conflict hG geometry hkeyBand column hlabel)
-  · intro c heq
-    exact (mem_representativeConflicts.mp c.property).later.ne (congrArg band heq)
-  · exact Nat.mul_pos hk hk
-  · have hkeys : ∀ r, (keys r).card ≤ k := fun r => by
-      rw [geometry.chunk_eq r]
-      exact Finset.card_orderedChunk_le _ hk _
-    simpa only [Fintype.card_coe, Nat.mul_comm] using
-      card_representativeConflicts_le geometry hkeys
+    (fun c heq => (mem_representativeConflicts.mp c.property).later.ne (congrArg band heq))
+    (Nat.mul_pos hk hk)
+    (by simpa only [Fintype.card_coe, Nat.mul_comm] using
+      card_representativeConflicts_le geometry fun r =>
+        geometry.chunk_eq r ▸ Finset.card_orderedChunk_le _ hk _)
 
 end Cslib.DataStructure.SplayTree.Geometry

@@ -77,22 +77,19 @@ theorem depth_le_maxDepth (t : BinaryTree (Fin n)) (key : Fin n) :
 
 /-- The common floor lies weakly below every column top. -/
 theorem commonFloor_le_topRow (t : BinaryTree (Fin n)) (key : Fin n) :
-    commonFloor t ≤ topRow t key := by
-  simp only [commonFloor, topRow, Int.neg_le_neg_iff]
-  exact_mod_cast depth_le_maxDepth t key
+    commonFloor t ≤ topRow t key :=
+  Int.neg_le_neg (Int.ofNat_le.mpr (depth_le_maxDepth t key))
 
 /-- Every column top lies on or below row `0`. -/
-theorem topRow_nonpositive (t : BinaryTree (Fin n)) (key : Fin n) : topRow t key ≤ 0 := by
-  simp [topRow]
+theorem topRow_nonpositive (t : BinaryTree (Fin n)) (key : Fin n) : topRow t key ≤ 0 :=
+  Int.neg_nonpos_of_nonneg (Int.natCast_nonneg _)
 
 /-- Exact membership characterization of `initialStack t`. -/
 @[simp] theorem mem_initialStack (t : BinaryTree (Fin n)) (p : Point n) :
     p ∈ initialStack t ↔ commonFloor t ≤ p.2 ∧ p.2 ≤ topRow t p.1 := by
   simp only [initialStack, Finset.mem_biUnion, Finset.mem_univ, true_and,
     Finset.mem_image, Finset.mem_Icc]
-  constructor
-  · rintro ⟨_, _, hrow, rfl⟩; exact hrow
-  · intro hrow; exact ⟨p.1, p.2, hrow, rfl⟩
+  grind
 
 /-- Rows in column `key` of `initialStack t` are precisely `[commonFloor t, topRow t key]`. -/
 @[simp] theorem mem_columnRows_initialStack (t : BinaryTree (Fin n)) (key : Fin n) (row : ℤ) :
@@ -101,27 +98,22 @@ theorem topRow_nonpositive (t : BinaryTree (Fin n)) (key : Fin n) : topRow t key
 
 /-- The column maxima of `initialStack t` coincide with `initialHeights t`. -/
 theorem heightsOf_initialStack (t : BinaryTree (Fin n)) :
-    heightsOf (initialStack t) = initialHeights t := by
-  funext key
-  change (columnRows (initialStack t) key).max = (topRow t key : Height)
-  apply le_antisymm
-  · exact Finset.max_le fun row hrow =>
-      WithBot.coe_le_coe.mpr ((mem_columnRows_initialStack t key row).mp hrow).2
-  · exact Finset.le_max <|
-      (mem_columnRows_initialStack t key (topRow t key)).mpr ⟨commonFloor_le_topRow t key, le_rfl⟩
+    heightsOf (initialStack t) = initialHeights t := funext fun key =>
+  le_antisymm
+    (Finset.max_le fun _ hr =>
+      WithBot.coe_le_coe.mpr ((mem_columnRows_initialStack t key _).mp hr).2)
+    (Finset.le_max
+      ((mem_columnRows_initialStack t key _).mpr ⟨commonFloor_le_topRow t key, le_rfl⟩))
 
 /-- `initialHeights t` represents `initialStack t`. -/
 theorem represents_initialStack (t : BinaryTree (Fin n)) :
-    Represents (initialStack t) (initialHeights t) := by
-  rw [← heightsOf_initialStack t]
-  exact represents_heightsOf (initialStack t)
+    Represents (initialStack t) (initialHeights t) :=
+  heightsOf_initialStack t ▸ represents_heightsOf (initialStack t)
 
 /-- Every point of `initialStack t` lies strictly below the first positive access row `1`. -/
 theorem initialStack_historyBelow_one (t : BinaryTree (Fin n)) :
-    HistoryBelow (initialStack t) 1 := by
-  intro p hp
-  have hle := ((mem_initialStack t p).mp hp).2.trans (topRow_nonpositive t p.1)
-  omega
+    HistoryBelow (initialStack t) 1 := fun p hp =>
+  (((mem_initialStack t p).mp hp).2.trans (topRow_nonpositive t p.1)).trans_lt Int.zero_lt_one
 
 /-- `initialHeights t` is fresh for sweep row `1`. -/
 theorem initialHeights_freshAt_one (t : BinaryTree (Fin n)) : FreshAt (initialHeights t) 1 :=

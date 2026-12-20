@@ -12,11 +12,7 @@ public import CslibFrontier.DataStructure.SplayTree.Geometry.CoarseProfile
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Order.Interval.Set.UnorderedInterval
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Order.Interval.Finset.Nat
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Zify
 
 /-!
 # Uniform band arithmetic, empty-gap refinement, and grid counting
@@ -68,23 +64,13 @@ namespace Cslib.DataStructure.SplayTree.Geometry
 `[uniformBandFirst D u, uniformBandLast D u]`. -/
 theorem uniformTimeBand_eq_iff {D u : ℕ} (hD : 0 < D) {t : ℤ} (ht : 0 < t) :
     uniformTimeBand D t = u ↔ uniformBandFirst D u ≤ t ∧ t ≤ uniformBandLast D u := by
-  have hsum : 1 ≤ u * D + D := by omega
-  have htNat : ((t - 1).toNat : ℤ) = t - 1 := by omega
-  dsimp [uniformTimeBand, uniformBandFirst, uniformBandLast]
-  rw [Nat.div_eq_iff hD]
-  constructor
-  · intro hdiv
-    zify [hsum] at hdiv
-    constructor <;> nlinarith
-  · rintro ⟨hlo, hhi⟩
-    zify [hsum]
-    constructor <;> nlinarith
+  dsimp only [uniformTimeBand, uniformBandFirst, uniformBandLast]
+  rw [Nat.div_eq_iff hD, Nat.add_mul, one_mul]
+  omega
 
 theorem uniformBandLast_lt_first {D u v : ℕ} (huv : u < v) :
-    uniformBandLast D u < uniformBandFirst D v := by
-  have hmul : (u + 1) * D ≤ v * D := Nat.mul_le_mul_right D huv
-  dsimp [uniformBandLast, uniformBandFirst]
-  exact_mod_cast Nat.lt_succ_of_le hmul
+    uniformBandLast D u < uniformBandFirst D v :=
+  Int.ofNat_lt.mpr (Nat.lt_succ_of_le (Nat.mul_le_mul_right D huv))
 
 /-! ### Empty-gap characterization and refinement -/
 
@@ -92,22 +78,13 @@ private theorem mem_occupiedColumns {α β : Type*} [DecidableEq α] [DecidableE
     {occupied : Finset (α × β)} {r : β} {x : α} :
     x ∈ occupiedColumns occupied r ↔ (x, r) ∈ occupied := by
   simp only [occupiedColumns, Finset.mem_image, Finset.mem_filter, Prod.exists]
-  exact ⟨fun ⟨_, _, ⟨hp, hb⟩, rfl⟩ => hb ▸ hp, fun hp => ⟨x, r, ⟨hp, rfl⟩, rfl⟩⟩
+  grind
 
 private theorem injOn_fst_filter_snd_eq {α β : Type*} [DecidableEq β]
     (occupied : Finset (α × β)) (r : β) :
     Set.InjOn Prod.fst (↑(occupied.filter fun q => q.2 = r) : Set (α × β)) :=
   fun _ hp _ hq h =>
     Prod.ext h ((Finset.mem_filter.mp hp).2.trans (Finset.mem_filter.mp hq).2.symm)
-
-private theorem gapIndex_eq_card_filter {α β : Type*} [LinearOrder α] [DecidableEq β]
-    (occupied : Finset (α × β)) (r : β) (x : α) :
-    gapIndex occupied r x = (occupied.filter fun p => p.2 = r ∧ p.1 < x).card := by
-  change ((occupiedColumns occupied r).filter (· < x)).card = _
-  rw [occupiedColumns, Finset.filter_image,
-    Finset.card_image_of_injOn
-      ((injOn_fst_filter_snd_eq occupied r).mono (Finset.filter_subset _ _)),
-    Finset.filter_filter]
 
 theorem gapIndex_mono {α β : Type*} [LinearOrder α] [DecidableEq β]
     (occupied : Finset (α × β)) (r : β) : Monotone (gapIndex occupied r) :=
@@ -118,47 +95,23 @@ theorem gapIndex_mono {α β : Type*} [LinearOrder α] [DecidableEq β]
     (occupied : Finset (α × β)) (r : β) (x y : α) : Prop :=
   (x, r) ∉ occupied ∧ (y, r) ∉ occupied ∧ gapIndex occupied r x = gapIndex occupied r y
 
-private theorem no_occupied_between_of_gapIndex_eq_of_le {α β : Type*}
-    [LinearOrder α] [DecidableEq β] {occupied : Finset (α × β)} {r : β} {x y : α}
-    (hxy : x ≤ y) (hy : (y, r) ∉ occupied)
-    (hgap : gapIndex occupied r x = gapIndex occupied r y) :
-    ∀ z ∈ Set.uIcc x y, (z, r) ∉ occupied := by
-  intro z hz hzO
-  rw [Set.uIcc_of_le hxy] at hz
-  by_cases hzy : z = y
-  · exact hy (hzy ▸ hzO)
-  · exact Set.disjoint_left.mp
-      ((Finset.orderedRank_eq_iff_disjoint_Ico hxy).mp hgap)
-      (mem_occupiedColumns.mpr hzO) ⟨hz.1, lt_of_le_of_ne hz.2 hzy⟩
-
-private theorem gapIndex_eq_of_no_occupied_between {α β : Type*}
-    [LinearOrder α] [DecidableEq β] {occupied : Finset (α × β)} {r : β} {x y : α}
-    (hno : ∀ z ∈ Set.uIcc x y, (z, r) ∉ occupied) :
-    gapIndex occupied r x = gapIndex occupied r y := by
-  rcases le_total x y with hxy | hyx
-  · refine (Finset.orderedRank_eq_iff_disjoint_Ico hxy).mpr ?_
-    exact Set.disjoint_left.mpr fun z hzO hzx =>
-      hno z (Set.mem_uIcc_of_le hzx.1 hzx.2.le) (mem_occupiedColumns.mp hzO)
-  · symm
-    refine (Finset.orderedRank_eq_iff_disjoint_Ico hyx).mpr ?_
-    exact Set.disjoint_left.mpr fun z hzO hzy =>
-      hno z (Set.mem_uIcc_of_ge hzy.1 hzy.2.le) (mem_occupiedColumns.mp hzO)
-
 /-- Two columns belong to the same empty gap iff every intervening column in band `r` is
 unoccupied. -/
 theorem sameEmptyGap_iff_no_occupied_between {α β : Type*}
     [LinearOrder α] [DecidableEq β] (occupied : Finset (α × β)) (r : β) (x y : α) :
     SameEmptyGap occupied r x y ↔ ∀ z ∈ Set.uIcc x y, (z, r) ∉ occupied := by
-  constructor
-  · rintro ⟨hx, hy, hgap⟩
-    rcases le_total x y with hxy | hyx
-    · exact no_occupied_between_of_gapIndex_eq_of_le hxy hy hgap
-    · intro z hz
-      exact no_occupied_between_of_gapIndex_eq_of_le hyx hx hgap.symm z
-        (by simpa only [Set.uIcc_comm] using hz)
-  · intro hno
-    exact ⟨hno x Set.left_mem_uIcc, hno y Set.right_mem_uIcc,
-      gapIndex_eq_of_no_occupied_between hno⟩
+  wlog hxy : x ≤ y generalizing x y
+  · simpa only [SameEmptyGap, Set.uIcc_comm, eq_comm, and_left_comm] using
+      this y x (le_of_not_ge hxy)
+  refine ⟨fun ⟨_, hy, hgap⟩ z hz hzO => ?_, fun hno => ⟨hno x Set.left_mem_uIcc,
+      hno y Set.right_mem_uIcc, (Finset.orderedRank_eq_iff_disjoint_Ico hxy).mpr
+        (Set.disjoint_left.mpr fun z hzO hzx =>
+          hno z (Set.mem_uIcc_of_le hzx.1 hzx.2.le) (mem_occupiedColumns.mp hzO))⟩⟩
+  rw [Set.uIcc_of_le hxy] at hz
+  rcases eq_or_lt_of_le hz.2 with rfl | hlt
+  · exact hy hzO
+  · exact Set.disjoint_left.mp ((Finset.orderedRank_eq_iff_disjoint_Ico hxy).mp hgap)
+      (mem_occupiedColumns.mpr hzO) ⟨hz.1, hlt⟩
 
 /-- Coarsening an occupied-cell image preserves empty gaps downward onto each child row. -/
 theorem sameEmptyGap_of_image_refinement {α β γ δ : Type*}
@@ -166,11 +119,10 @@ theorem sameEmptyGap_of_image_refinement {α β γ δ : Type*}
     (occupied : Finset (α × β)) (f : α → γ) (g : β → δ) (hf : Monotone f)
     {r : β} {x y : α}
     (hgap : SameEmptyGap (occupied.image fun p => (f p.1, g p.2)) (g r) (f x) (f y)) :
-    SameEmptyGap occupied r x y := by
-  apply (sameEmptyGap_iff_no_occupied_between occupied r x y).mpr
-  intro z hz hzO
-  exact (sameEmptyGap_iff_no_occupied_between _ (g r) (f x) (f y)).mp hgap (f z)
-    (hf.image_uIcc_subset ⟨z, hz, rfl⟩) (Finset.mem_image.mpr ⟨(z, r), hzO, rfl⟩)
+    SameEmptyGap occupied r x y :=
+  (sameEmptyGap_iff_no_occupied_between occupied r x y).mpr fun z hz hzO =>
+    (sameEmptyGap_iff_no_occupied_between _ (g r) (f x) (f y)).mp hgap (f z)
+      (hf.image_uIcc_subset ⟨z, hz, rfl⟩) (Finset.mem_image.mpr ⟨(z, r), hzO, rfl⟩)
 
 /-- Points sharing a `sourceVertex` with unoccupied `sourceCell`s belong to the same empty gap in
 their common source time band. -/
@@ -182,23 +134,14 @@ theorem sameEmptyGap_of_sourceVertex_eq {n : ℕ} {X : List (Fin n)} {G : Histor
     SameEmptyGap (uniformOccupied X W) (sourceBand G W p)
       (uniformKeyBand W p.1) (uniformKeyBand W q.1) := by
   have hrow : sourceBand G W p = sourceBand G W q := congrArg Prod.fst hparent
-  refine ⟨hp, by simpa only [sourceCell, hrow] using hq, ?_⟩
-  have hg := congrArg Prod.snd hparent
-  simpa only [sourceVertex, hrow] using hg
+  exact ⟨hp, by simpa only [sourceCell, hrow] using hq,
+    by simpa only [sourceVertex, hrow] using congrArg Prod.snd hparent⟩
 
 /-! ### Child-vertex, gap-slot, and parent-band counting -/
-
-private def divideCell (d : ℕ) (Q : ℕ × ℕ) : ℕ × ℕ :=
-  (Q.1 / d, Q.2 / d)
 
 private theorem mem_childBandRange {d u H : ℕ} (hd : 0 < d) :
     u ∈ Finset.Ico (H * d) ((H + 1) * d) ↔ u / d = H := by
   rw [Finset.mem_Ico, Nat.div_eq_iff hd, Nat.add_mul]
-  omega
-
-private theorem card_childBandRange (H d : ℕ) :
-    (Finset.Ico (H * d) ((H + 1) * d)).card = d := by
-  rw [Nat.card_Ico, Nat.add_mul]
   omega
 
 private theorem gapIndex_bounds_in_childBandRange (O : Finset (ℕ × ℕ))
@@ -208,48 +151,18 @@ private theorem gapIndex_bounds_in_childBandRange (O : Finset (ℕ × ℕ))
         (O.filter fun q => q.2 = u ∧ q.1 / d = K).card := by
   obtain ⟨hstart, hend⟩ := Finset.mem_Ico.mp ((mem_childBandRange hd).mpr hj)
   refine ⟨gapIndex_mono O u hstart, ?_⟩
-  rw [gapIndex_eq_card_filter, gapIndex_eq_card_filter]
-  let A := O.filter fun q => q.2 = u ∧ q.1 < K * d
-  let B := O.filter fun q => q.2 = u ∧ q.1 / d = K
-  apply (Finset.card_le_card (t := A ∪ B) ?_).trans (Finset.card_union_le A B)
-  intro q hq
-  obtain ⟨hqO, hqu, hqj⟩ := Finset.mem_filter.mp hq
+  have hcard (x : ℕ) : gapIndex O u x = (O.filter fun p => p.2 = u ∧ p.1 < x).card := by
+    change ((occupiedColumns O u).filter (· < x)).card = _
+    rw [occupiedColumns, Finset.filter_image,
+      Finset.card_image_of_injOn ((injOn_fst_filter_snd_eq O u).mono (Finset.filter_subset _ _)),
+      Finset.filter_filter]
+  rw [hcard, hcard]
+  refine (Finset.card_le_card fun q hq => ?_).trans (Finset.card_union_le _ _)
+  simp only [Finset.mem_union, Finset.mem_filter] at hq ⊢
   by_cases hqstart : q.1 < K * d
-  · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hqO, hqu, hqstart⟩)
-  · have hqrange : q.1 ∈ Finset.Ico (K * d) ((K + 1) * d) :=
-      Finset.mem_Ico.mpr ⟨le_of_not_gt hqstart, hqj.trans hend⟩
-    exact Finset.mem_union_right _ (Finset.mem_filter.mpr
-      ⟨hqO, hqu, (mem_childBandRange hd).mp hqrange⟩)
-
-private theorem card_child_vertices_row_le {α : Type*}
-    (O : Finset (ℕ × ℕ)) (E : Finset α) (key time : α → ℕ) (Q : ℕ × ℕ)
-    {d : ℕ} (hd : 0 < d) (u : ℕ) :
-    (((E.filter fun p => (key p / d, time p / d) = Q).image
-          fun p => (time p, gapIndex O (time p) (key p))).filter
-        fun v => v.1 = u).card ≤
-      1 + (O.filter fun q => q.2 = u ∧ q.1 / d = Q.1).card := by
-  let S := E.filter fun p => (key p / d, time p / d) = Q
-  let V := S.image fun p => (time p, gapIndex O (time p) (key p))
-  let L := gapIndex O u (Q.1 * d)
-  let C := (O.filter fun q => q.2 = u ∧ q.1 / d = Q.1).card
-  have hc := Finset.card_le_card_of_injOn Prod.snd
-    (s := V.filter fun v => v.1 = u) (t := Finset.Icc L (L + C)) (by
-      intro v hv
-      obtain ⟨hv, hrow⟩ := Finset.mem_filter.mp hv
-      obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hv
-      have hband := (Finset.mem_filter.mp hp).2
-      have h := gapIndex_bounds_in_childBandRange O hd (congrArg Prod.fst hband) (u := u)
-      change time p = u at hrow
-      change _ ∈ Finset.Icc L (L + C)
-      rw [Finset.mem_Icc]
-      simpa only [hrow] using h) (by
-      intro v hv w hw heq
-      exact Prod.ext ((Finset.mem_filter.mp hv).2.trans (Finset.mem_filter.mp hw).2.symm) heq)
-  rw [Nat.card_Icc] at hc
-  dsimp only [V, S] at hc
-  change ({v ∈ (E.filter fun p => (key p / d, time p / d) = Q).image
-      (fun p => (time p, gapIndex O (time p) (key p))) | v.1 = u}).card ≤ 1 + C
-  omega
+  · exact .inl ⟨hq.1, hq.2.1, hqstart⟩
+  · exact .inr ⟨hq.1, hq.2.1, (mem_childBandRange hd).mp
+      (Finset.mem_Ico.mpr ⟨le_of_not_gt hqstart, hq.2.2.trans hend⟩)⟩
 
 private theorem card_child_vertices_in_parent_cell_le_of_child_bands {α : Type*}
     (O : Finset (ℕ × ℕ)) (E : Finset α) (key time : α → ℕ) (Q : ℕ × ℕ)
@@ -257,35 +170,40 @@ private theorem card_child_vertices_in_parent_cell_le_of_child_bands {α : Type*
     (((E.filter fun p => (key p / d, time p / d) = Q).image
           fun p => (time p, gapIndex O (time p) (key p))).card) ≤
       d + (O.filter fun q => (q.1 / d, q.2 / d) = Q).card := by
-  let S := E.filter fun p => (key p / d, time p / d) = Q
-  let V := S.image fun p => (time p, gapIndex O (time p) (key p))
+  let V := (E.filter fun p => (key p / d, time p / d) = Q).image
+    fun p => (time p, gapIndex O (time p) (key p))
   let U := Finset.Ico (Q.2 * d) ((Q.2 + 1) * d)
-  have hU : (↑V : Set (ℕ × ℕ)).MapsTo Prod.fst ↑U := by
-    intro v hv
+  have hrow (u : ℕ) : (V.filter fun v => v.1 = u).card ≤
+      1 + (O.filter fun q => q.2 = u ∧ q.1 / d = Q.1).card := by
+    have hc := Finset.card_le_card_of_injOn Prod.snd
+      (s := V.filter fun v => v.1 = u)
+      (t := Finset.Icc (gapIndex O u (Q.1 * d))
+        (gapIndex O u (Q.1 * d) + (O.filter fun q => q.2 = u ∧ q.1 / d = Q.1).card))
+      (fun v hv => by
+        obtain ⟨hvV, hrow⟩ := Finset.mem_filter.mp hv
+        obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hvV
+        dsimp only at hrow
+        subst hrow
+        exact Finset.mem_Icc.mpr
+          (gapIndex_bounds_in_childBandRange O hd (congrArg Prod.fst (Finset.mem_filter.mp hp).2)))
+      (fun _ hv _ hw heq =>
+        Prod.ext ((Finset.mem_filter.mp hv).2.trans (Finset.mem_filter.mp hw).2.symm) heq)
+    rw [Nat.card_Icc] at hc
+    omega
+  rw [Finset.card_eq_sum_card_fiberwise (f := Prod.fst) (t := U) fun v hv => by
     obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hv
-    exact (mem_childBandRange hd).mpr (congrArg Prod.snd (Finset.mem_filter.mp hp).2)
-  have hrowOccupied (u : ℕ) (hu : u ∈ U) :
-      (O.filter fun q => q.2 = u ∧ q.1 / d = Q.1) =
-        ((O.filter fun q => divideCell d q = Q).filter fun q => q.2 = u) := by
-    ext q
-    simp only [Finset.mem_filter, divideCell, Prod.ext_iff]
-    have huq := (mem_childBandRange hd).mp hu
-    exact ⟨fun ⟨hq, hqu, hqcol⟩ => ⟨⟨hq, hqcol, by rwa [hqu]⟩, hqu⟩,
-      fun ⟨⟨hq, hqcol, _⟩, hqu⟩ => ⟨hq, hqu, hqcol⟩⟩
-  have hO : (↑(O.filter fun q => divideCell d q = Q) : Set (ℕ × ℕ)).MapsTo Prod.snd ↑U :=
-    fun _ hq => (mem_childBandRange hd).mpr (congrArg Prod.snd (Finset.mem_filter.mp hq).2)
-  calc
-    V.card = ∑ u ∈ U, (V.filter fun v => v.1 = u).card :=
-      Finset.card_eq_sum_card_fiberwise hU
-    _ ≤ ∑ u ∈ U, (1 + (O.filter fun q => q.2 = u ∧ q.1 / d = Q.1).card) :=
-      Finset.sum_le_sum fun u _ => card_child_vertices_row_le O E key time Q hd u
-    _ = d + (O.filter fun q => divideCell d q = Q).card := by
-      rw [Finset.sum_add_distrib]
-      congr 1
-      · simp only [Finset.sum_const, Nat.nsmul_eq_mul, mul_one]
-        exact card_childBandRange Q.2 d
-      · rw [Finset.card_eq_sum_card_fiberwise hO]
-        exact Finset.sum_congr rfl fun u hu => congrArg Finset.card (hrowOccupied u hu)
+    exact (mem_childBandRange hd).mpr (congrArg Prod.snd (Finset.mem_filter.mp hp).2)]
+  refine (Finset.sum_le_sum fun u _ => hrow u).trans_eq ?_
+  rw [Finset.sum_add_distrib, Finset.sum_const, Nat.nsmul_eq_mul, mul_one,
+    Finset.card_eq_sum_card_fiberwise (t := U) (f := Prod.snd) fun _ hq =>
+      (mem_childBandRange hd).mpr (congrArg Prod.snd (Finset.mem_filter.mp hq).2)]
+  congr 1
+  · rw [Nat.card_Ico, Nat.add_mul]
+    omega
+  · refine Finset.sum_congr rfl fun u hu => congrArg Finset.card (Finset.ext fun q => ?_)
+    have := (mem_childBandRange hd).mp hu
+    simp only [Finset.mem_filter, Prod.ext_iff]
+    grind
 
 /-- Summing the counts across occupied parent cells charges every occupied child cell once. The
 source labels need not come from a run. -/
@@ -295,18 +213,11 @@ theorem sum_card_child_vertices_in_occupied_parent_cells_le_of_child_bands {α :
       ((E.filter fun p => (key p / d, time p / d) = Q).image
         fun p => (time p, gapIndex O (time p) (key p))).card) ≤
       d * (O.image fun q => (q.1 / d, q.2 / d)).card + O.card := by
-  let P := O.image (divideCell d)
-  calc
-    _ ≤ ∑ Q ∈ P, (d + (O.filter fun q => divideCell d q = Q).card) :=
-      Finset.sum_le_sum fun Q _ =>
-        card_child_vertices_in_parent_cell_le_of_child_bands O E key time Q (NeZero.pos d)
-    _ = _ := by
-      rw [Finset.sum_add_distrib]
-      have hmap : (↑O : Set (ℕ × ℕ)).MapsTo (divideCell d) ↑P :=
-        fun _ hq => Finset.mem_image_of_mem _ hq
-      rw [← Finset.card_eq_sum_card_fiberwise hmap, Finset.sum_const, Nat.nsmul_eq_mul,
-        Nat.mul_comm P.card d]
-      rfl
+  refine (Finset.sum_le_sum fun Q _ =>
+    card_child_vertices_in_parent_cell_le_of_child_bands O E key time Q (NeZero.pos d)).trans_eq ?_
+  rw [Finset.sum_add_distrib, ← Finset.card_eq_sum_card_fiberwise
+    (fun _ hq => Finset.mem_image_of_mem (fun q : ℕ × ℕ => (q.1 / d, q.2 / d)) hq),
+    Finset.sum_const, Nat.nsmul_eq_mul, Nat.mul_comm]
 
 /-- Available `(time band, gap index)` pairs. A row with `a` occupied cells has at most `a + 1`
 gap indices, some possibly unattained. -/
@@ -314,49 +225,32 @@ gap indices, some possibly unattained. -/
   (Finset.range b).biUnion fun u =>
     (Finset.range ((occupiedColumns O u).card + 1)).image fun g => (u, g)
 
-private theorem card_occupiedColumns_eq {O : Finset (ℕ × ℕ)} (u : ℕ) :
-    (occupiedColumns O u).card = (O.filter fun q => q.2 = u).card :=
-  Finset.card_image_of_injOn (injOn_fst_filter_snd_eq O u)
-
 /-- The number of available gap slots is at most one per time band plus one per occupied cell. -/
 theorem card_uniformGapSlots_le (O : Finset (ℕ × ℕ)) (b : ℕ) :
     (uniformGapSlots O b).card ≤ b + O.card := by
-  calc
-    _ ≤ ∑ u ∈ Finset.range b,
-        ((Finset.range ((occupiedColumns O u).card + 1)).image fun g => (u, g)).card :=
-      Finset.card_biUnion_le
-    _ ≤ ∑ u ∈ Finset.range b, ((occupiedColumns O u).card + 1) :=
-      Finset.sum_le_sum fun u _ => (Finset.card_image_le).trans_eq (Finset.card_range _)
-    _ = (O.filter fun q => q.2 ∈ Finset.range b).card + b := by
-      simp only [card_occupiedColumns_eq, Finset.sum_add_distrib, Finset.sum_const,
-        Nat.nsmul_eq_mul, mul_one, Finset.card_range]
-      rw [Finset.sum_card_fiberwise_eq_card_filter O (Finset.range b) Prod.snd]
-    _ ≤ b + O.card := by
-      rw [Nat.add_comm b O.card]
-      exact Nat.add_le_add_right (Finset.card_filter_le _ _) _
+  have h1 : (uniformGapSlots O b).card ≤ ∑ u ∈ Finset.range b, ((occupiedColumns O u).card + 1) :=
+    Finset.card_biUnion_le.trans (Finset.sum_le_sum fun u _ =>
+      Finset.card_image_le.trans_eq (Finset.card_range _))
+  simp only [occupiedColumns, Finset.card_image_of_injOn (injOn_fst_filter_snd_eq O _),
+    Finset.sum_add_distrib, Finset.sum_const, Nat.nsmul_eq_mul, mul_one, Finset.card_range,
+    Finset.sum_card_fiberwise_eq_card_filter O (Finset.range b) Prod.snd] at h1
+  have := Finset.card_filter_le O fun q => q.2 ∈ Finset.range b
+  omega
 
 /-- Representatives with targets in one chosen parent key band. -/
 @[expose] def representativesInKeyBand {n : ℕ} (W : ℕ) (E : Finset (Point n))
     (K : ℕ) : Finset (Point n) :=
   E.filter fun p => uniformKeyBand W p.1 = K
 
-private theorem card_image_parent_keyBand_le {n D d : ℕ} (hD : 0 < D) (hd : 0 < d)
-    (E : Finset (Point n)) :
-    (E.image (fun p => uniformKeyBand (D * d) p.1)).card ≤ n ⌈/⌉ (D * d) := by
-  rw [← Finset.card_range (n ⌈/⌉ (D * d))]
-  apply Finset.card_le_card
-  intro K hK
-  obtain ⟨p, _, rfl⟩ := Finset.mem_image.mp hK
-  apply Finset.mem_range.mpr
-  apply (Nat.div_lt_iff_lt_mul (Nat.mul_pos hD hd)).mpr
-  exact lt_of_lt_of_le p.1.isLt (Nat.le_ceilDiv_mul (Nat.mul_pos hD hd))
-
 /-- Counting `d` matrix columns for each parent target band costs at most twice the child key
 width. -/
 theorem mul_card_image_parent_keyBand_le {n D d : ℕ} (hD : 0 < D) [NeZero d]
     (hfactor : d ≤ n ⌈/⌉ D) (E : Finset (Point n)) :
     d * (E.image (fun p => uniformKeyBand (D * d) p.1)).card ≤ 2 * (n ⌈/⌉ D) :=
-  (Nat.mul_le_mul_left d (card_image_parent_keyBand_le hD (NeZero.pos d) E)).trans
-    (Nat.mul_ceilDiv_mul_le_two_mul_ceilDiv hD (NeZero.pos d) hfactor)
+  (Nat.mul_le_mul_left d <| (Finset.card_le_card (t := Finset.range (n ⌈/⌉ (D * d))) fun K hK => by
+      obtain ⟨p, _, rfl⟩ := Finset.mem_image.mp hK
+      exact Finset.mem_range.mpr ((Nat.div_lt_iff_lt_mul (Nat.mul_pos hD (NeZero.pos d))).mpr
+        (p.1.isLt.trans_le (Nat.le_ceilDiv_mul (Nat.mul_pos hD (NeZero.pos d)))))).trans_eq
+    (Finset.card_range _)).trans (Nat.mul_ceilDiv_mul_le_two_mul_ceilDiv hD (NeZero.pos d) hfactor)
 
 end Cslib.DataStructure.SplayTree.Geometry

@@ -87,26 +87,20 @@ theorem represents_emptyHeights (n : ℕ) : Represents (∅ : History n) (emptyH
 
 /-- The canonical `heightsOf` profile represents its source history. -/
 theorem represents_heightsOf {n : ℕ} (points : History n) :
-    Represents points (heightsOf points) := by
-  constructor
-  · intro p hp
-    exact Finset.le_max (Finset.mem_image.mpr ⟨p, Finset.mem_filter.mpr ⟨hp, rfl⟩, rfl⟩)
-  · intro x hx
-    obtain ⟨y, hy⟩ := WithBot.ne_bot_iff_exists.mp hx
-    have hym : y ∈ columnRows points x := Finset.mem_of_max hy.symm
-    obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hym
-    obtain ⟨hpS, rfl⟩ := Finset.mem_filter.mp hp
-    exact ⟨p.2, hpS, hy.symm⟩
+    Represents points (heightsOf points) :=
+  ⟨fun p hp => Finset.le_max (Finset.mem_image.mpr ⟨p, Finset.mem_filter.mpr ⟨hp, rfl⟩, rfl⟩),
+    fun x hx => by
+      obtain ⟨y, hy⟩ := WithBot.ne_bot_iff_exists.mp hx
+      obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp (Finset.mem_of_max hy.symm)
+      exact ⟨p.2, (Finset.mem_filter.mp hp).2 ▸ (Finset.mem_filter.mp hp).1, hy.symm⟩⟩
 
 /-- A represented history below `t` yields a height frontier fresh at `t`. -/
 theorem Represents.freshAt {n : ℕ} {points : History n} {h : HeightState n} {t : ℕ}
-    (rep : Represents points h) (below : HistoryBelow points t) : FreshAt h t := by
-  intro x
+    (rep : Represents points h) (below : HistoryBelow points t) : FreshAt h t := fun x => by
   by_cases hx : h x = ⊥
   · simp [hx, rowHeight]
   · obtain ⟨y, hy, hxy⟩ := rep.2 x hx
-    rw [hxy]
-    exact WithBot.coe_lt_coe.mpr (below (x, y) hy)
+    exact hxy ▸ WithBot.coe_lt_coe.mpr (below (x, y) hy)
 
 /-! ### Empty-rectangle rule -/
 
@@ -137,14 +131,11 @@ theorem empty_witness_is_top {n : ℕ} {points : History n} {h : HeightState n}
     {t : ℕ} {a x : Fin n} {bottom : ℤ}
     (rep : Represents points h) (below : HistoryBelow points t)
     (empty : historyRectangleEmpty points t a x bottom) : h x = (bottom : Height) := by
-  have hble : (bottom : Height) ≤ h x := rep.1 (x, bottom) empty.1
-  have hx : h x ≠ ⊥ := fun hbot => by rw [hbot] at hble; simp at hble
-  obtain ⟨top, htop_mem, htop⟩ := rep.2 x hx
-  have hbt : bottom ≤ top := by rw [htop] at hble; exact_mod_cast hble
-  have hrect : inSweepRectangle t a x bottom (x, top) :=
-    ⟨⟨min_le_right _ _, le_max_right _ _⟩, hbt, (below (x, top) htop_mem).le⟩
-  have hteq : top = bottom := congrArg Prod.snd (empty.2.2 (x, top) htop_mem hrect)
-  simpa only [hteq] using htop
+  have hble := rep.1 (x, bottom) empty.1
+  obtain ⟨top, htop_mem, htop⟩ := rep.2 x (ne_bot_of_le_ne_bot WithBot.coe_ne_bot hble)
+  exact htop.trans <| congrArg _ <| congrArg Prod.snd <| empty.2.2 (x, top) htop_mem
+    ⟨⟨min_le_right _ _, le_max_right _ _⟩, WithBot.coe_le_coe.mp (htop ▸ hble),
+      (below (x, top) htop_mem).le⟩
 
 /-- On a represented pre-row history below `t`, existence of an empty sweep rectangle from `(a, t)`
 to column `x ≠ a` is equivalent to `recordVisible h a x`. -/
@@ -155,26 +146,19 @@ theorem exists_historyRectangleEmpty_iff_recordVisible {n : ℕ}
   constructor
   · rintro ⟨bottom, empty⟩
     have htop := empty_witness_is_top rep below empty
-    refine ⟨hxa, by simp [htop], fun z hbet hzx => ?_⟩
-    by_contra hnot
-    have hxle : h x ≤ h z := le_of_not_gt hnot
-    have hzne : h z ≠ ⊥ := fun hbot => by rw [hbot, htop] at hxle; simp at hxle
-    obtain ⟨row, hrow_mem, hrow⟩ := rep.2 z hzne
-    have hbr : bottom ≤ row := by rw [htop, hrow] at hxle; exact_mod_cast hxle
-    have hpeq := empty.2.2 (z, row) hrow_mem ⟨hbet, hbr, (below (z, row) hrow_mem).le⟩
-    exact hzx (congrArg Prod.fst hpeq)
+    refine ⟨hxa, htop ▸ WithBot.coe_ne_bot, fun z hbet hzx => lt_of_not_ge fun hxle => ?_⟩
+    obtain ⟨row, hrow_mem, hrow⟩ :=
+      rep.2 z (ne_bot_of_le_ne_bot (htop ▸ WithBot.coe_ne_bot) hxle)
+    exact hzx (congrArg Prod.fst (empty.2.2 (z, row) hrow_mem
+      ⟨hbet, WithBot.coe_le_coe.mp (htop ▸ hrow ▸ hxle), (below _ hrow_mem).le⟩))
   · rintro ⟨_, hx, hrec⟩
     obtain ⟨bottom, hbot_mem, htop⟩ := rep.2 x hx
-    refine ⟨bottom, hbot_mem, below (x, bottom) hbot_mem, ?_⟩
-    rintro ⟨z, row⟩ hrow_mem hrect
-    have hzx : z = x := by
-      by_contra hne
-      have h1 : h x ≤ (row : Height) := by rw [htop]; exact_mod_cast hrect.2.1
-      exact not_lt_of_ge (h1.trans (rep.1 (z, row) hrow_mem)) (hrec z hrect.1 hne)
-    subst hzx
-    have hrb : row ≤ bottom := by
-      have h1 := rep.1 (z, row) hrow_mem; rw [htop] at h1; exact_mod_cast h1
-    exact Prod.ext rfl (le_antisymm hrb hrect.2.1)
+    refine ⟨bottom, hbot_mem, below (x, bottom) hbot_mem, fun ⟨z, row⟩ hrow_mem hrect => ?_⟩
+    have hzx : z = x := by_contra fun hne =>
+      not_lt_of_ge ((htop ▸ WithBot.coe_le_coe.mpr hrect.2.1).trans (rep.1 _ hrow_mem))
+        (hrec z hrect.1 hne)
+    exact Prod.ext hzx
+      (le_antisymm (WithBot.coe_le_coe.mp (htop ▸ hzx ▸ rep.1 _ hrow_mem)) hrect.2.1)
 
 /-- The literal geometric empty-rectangle touch predicate over a complete finite history. -/
 @[expose] def historyGeometricTouched {n : ℕ} (points : History n) (t : ℕ) (a x : Fin n) : Prop :=
@@ -185,14 +169,10 @@ theorem mem_touchSet_iff_historyGeometricTouched {n : ℕ}
     {points : History n} {h : HeightState n} {t : ℕ} {a x : Fin n}
     (rep : Represents points h) (below : HistoryBelow points t) :
     x ∈ touchSet h a ↔ historyGeometricTouched points t a x := by
-  rw [mem_touchSet, historyGeometricTouched]
-  constructor
-  · rintro (rfl | hx)
-    · exact .inl rfl
-    · exact .inr ⟨hx.1, (exists_historyRectangleEmpty_iff_recordVisible rep below hx.1).mpr hx⟩
-  · rintro (rfl | ⟨hxa, hx⟩)
-    · exact .inl rfl
-    · exact .inr ((exists_historyRectangleEmpty_iff_recordVisible rep below hxa).mp hx)
+  by_cases hxa : x = a
+  · simp [historyGeometricTouched, hxa]
+  · simpa only [mem_touchSet, historyGeometricTouched, hxa, false_or, ne_eq, not_false_eq_true,
+      true_and] using (exists_historyRectangleEmpty_iff_recordVisible rep below hxa).symm
 
 /-! ### Batch row insertion and trace accumulation -/
 
@@ -207,9 +187,7 @@ theorem mem_touchSet_iff_historyGeometricTouched {n : ℕ}
 @[simp] theorem mem_rowPoints {n : ℕ} {touched : Finset (Fin n)} {t : ℕ} {p : Point n} :
     p ∈ rowPoints touched t ↔ p.1 ∈ touched ∧ p.2 = (t : ℤ) := by
   simp only [rowPoints, Finset.mem_image]
-  constructor
-  · rintro ⟨x, hx, rfl⟩; exact ⟨hx, rfl⟩
-  · rintro ⟨hx, ht⟩; exact ⟨p.1, hx, Prod.ext rfl ht.symm⟩
+  grind
 
 @[simp] theorem mem_addRow {n : ℕ} {points : History n} {touched : Finset (Fin n)} {t : ℕ}
     {p : Point n} : p ∈ addRow points touched t ↔ p ∈ points ∨ (p.1 ∈ touched ∧ p.2 = (t : ℤ)) := by
@@ -230,30 +208,23 @@ theorem card_addRow {n : ℕ} {points : History n} (touched : Finset (Fin n)) {t
 theorem Represents.addRow_updateHeights {n : ℕ} {points : History n} {h : HeightState n}
     {touched : Finset (Fin n)} {t : ℕ} (rep : Represents points h) (fresh : FreshAt h t) :
     Represents (addRow points touched t) (updateHeights h touched t) := by
-  constructor
-  · intro p hp
-    rcases Finset.mem_union.mp hp with hp | hp
-    · by_cases hpx : p.1 ∈ touched
-      · rw [updateHeights, ite_eq_left hpx]
-        exact ((rep.1 p hp).trans_lt (fresh p.1)).le
-      · simpa only [updateHeights, hpx, ite_false] using rep.1 p hp
-    · obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hp
-      simp [updateHeights, hx, rowHeight]
-  · intro x hx
-    by_cases hxt : x ∈ touched
-    · exact ⟨(t : ℤ), Finset.mem_union_right _ (Finset.mem_image.mpr ⟨x, hxt, rfl⟩),
-        by simp [updateHeights, hxt, rowHeight]⟩
-    · have hx' : h x ≠ ⊥ := by simpa only [updateHeights, hxt, ite_false] using hx
-      obtain ⟨y, hym, hy⟩ := rep.2 x hx'
-      exact ⟨y, Finset.mem_union_left _ hym, by simpa only [updateHeights, hxt, ite_false] using hy⟩
+  refine ⟨fun p hp => ?_, fun x hx => ?_⟩
+  · simp only [mem_addRow, updateHeights] at hp ⊢
+    split_ifs with hpx
+    · exact hp.elim (fun h => ((rep.1 p h).trans_lt (fresh p.1)).le) fun h => h.2 ▸ le_rfl
+    · exact rep.1 p (hp.resolve_right fun h => hpx h.1)
+  · simp only [updateHeights] at hx ⊢
+    split_ifs at hx ⊢ with hxt
+    · exact ⟨(t : ℤ), mem_addRow.mpr (.inr ⟨hxt, rfl⟩), rfl⟩
+    · obtain ⟨y, hym, hy⟩ := rep.2 x hx
+      exact ⟨y, mem_addRow.mpr (.inl hym), hy⟩
 
 /-- Adding row `t` to a history below `t` yields a history below `t + 1`. -/
 theorem addRow_historyBelow_succ {n : ℕ} {points : History n} {touched : Finset (Fin n)} {t : ℕ}
     (below : HistoryBelow points t) : HistoryBelow (addRow points touched t) (t + 1) := by
   intro p hp
-  rcases mem_addRow.mp hp with hp | ⟨_, hr⟩
-  · have := below p hp; omega
-  · omega
+  simp only [mem_addRow] at hp
+  grind [HistoryBelow]
 
 /-- Accumulate an arbitrary chronological list of touched column sets starting at `startRow`. -/
 @[expose] def historyFromTrace {n : ℕ} (initPoints : History n) (startRow : ℕ) :
@@ -273,16 +244,15 @@ theorem mem_historyFromTrace {n : ℕ} (initPoints : History n) (startRow : ℕ)
   | cons r rows ih =>
     rw [historyFromTrace, ih]
     simp only [mem_addRow, List.length_cons]
-    constructor
+    refine ⟨?_, ?_⟩
     · rintro ((hp | ⟨hp1, hp2⟩) | ⟨k, hk, hp1, hp2⟩)
       · exact .inl hp
-      · exact .inr ⟨0, Nat.zero_lt_succ _, hp1, by simpa using hp2⟩
+      · exact .inr ⟨0, Nat.zero_lt_succ _, hp1, by omega⟩
       · exact .inr ⟨k + 1, Nat.succ_lt_succ hk, hp1, by omega⟩
-    · rintro (hp | ⟨k, hk, hp1, hp2⟩)
+    · rintro (hp | ⟨_ | k', hk, hp1, hp2⟩)
       · exact .inl (.inl hp)
-      · cases k with
-        | zero => exact .inl (.inr ⟨hp1, by simpa using hp2⟩)
-        | succ k' => exact .inr ⟨k', Nat.lt_of_succ_lt_succ hk, hp1, by omega⟩
+      · exact .inl (.inr ⟨hp1, by omega⟩)
+      · exact .inr ⟨k', Nat.lt_of_succ_lt_succ hk, hp1, by omega⟩
 
 /-- Exact cardinality of `historyFromTrace` when `initPoints` lies strictly below `startRow`. -/
 theorem card_historyFromTrace {n : ℕ} {points : History n} {startRow : ℕ}
@@ -317,15 +287,17 @@ theorem accumulatedHistoryFrom_historyBelow {n : ℕ} {points : History n} {heig
     {startRow : ℕ} (accesses : List (Fin n)) (below : HistoryBelow points startRow) :
     HistoryBelow (accumulatedHistoryFrom points heights startRow accesses)
       (startRow + accesses.length) := by
-  have hlen : ∀ (h : HeightState n) (t : ℕ) (xs : List (Fin n)),
-      (runFrom h t xs).trace.length = xs.length := fun h t xs => by
+  have hlen : ∀ h t (xs : List (Fin n)), (runFrom h t xs).trace.length = xs.length := by
+    intro h t xs
     induction xs generalizing h t with
     | nil => rfl
     | cons a xs ih => simp [runFrom, ih]
   intro p hp
   rcases (mem_historyFromTrace _ _ _ _).mp hp with hp | ⟨k, hk, _, hrow⟩
-  · have := below p hp; omega
-  · rw [hlen] at hk; omega
+  · have := below p hp
+    omega
+  · rw [hlen] at hk
+    omega
 
 /-- Total cardinality of `accumulatedHistoryFrom` equals initial points plus `traceCost`. -/
 theorem card_accumulatedHistoryFrom {n : ℕ} {points : History n} {heights : HeightState n}
@@ -340,12 +312,7 @@ theorem filter_nonpositive_accumulatedHistoryFrom_one {n : ℕ} {points : Histor
     (accumulatedHistoryFrom points heights 1 accesses).filter (fun p => p.2 ≤ 0) = points := by
   ext p
   simp only [Finset.mem_filter, accumulatedHistoryFrom, mem_historyFromTrace]
-  constructor
-  · rintro ⟨hp | ⟨_, _, _, hr⟩, hle⟩
-    · exact hp
-    · omega
-  · intro hp
-    exact ⟨.inl hp, by have := below p hp; omega⟩
+  grind [HistoryBelow]
 
 /-- Exact positive-row cardinality identity: a Greedy run starting at row `1` from any history
 below row `1` produces exactly `positiveRowCostFrom heights accesses` positive-row points. -/
@@ -353,11 +320,10 @@ theorem card_positive_accumulatedHistoryFrom_one {n : ℕ} {points : History n}
     {heights : HeightState n} (accesses : List (Fin n)) (below : HistoryBelow points 1) :
     ((accumulatedHistoryFrom points heights 1 accesses).filter (fun p => 0 < p.2)).card =
       positiveRowCostFrom heights accesses := by
-  have hnonpos :
-      (accumulatedHistoryFrom points heights 1 accesses).filter (fun p => ¬ 0 < p.2) = points := by
-    convert filter_nonpositive_accumulatedHistoryFrom_one heights accesses below using 2 with p
-    omega
-  rw [Finset.card_filter_eq_sub, hnonpos, card_accumulatedHistoryFrom accesses below,
-    positiveRowCostFrom, Nat.add_sub_cancel_left]
+  rw [Finset.card_filter_eq_sub,
+    show (accumulatedHistoryFrom points heights 1 accesses).filter (fun p => ¬ 0 < p.2) = points by
+      simpa only [not_lt] using
+        filter_nonpositive_accumulatedHistoryFrom_one heights accesses below,
+    card_accumulatedHistoryFrom accesses below, positiveRowCostFrom, Nat.add_sub_cancel_left]
 
 end Cslib.DataStructure.SplayTree.Geometry
