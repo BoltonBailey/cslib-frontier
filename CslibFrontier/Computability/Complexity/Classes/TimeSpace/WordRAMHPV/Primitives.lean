@@ -118,35 +118,19 @@ theorem TMCPU.defaultCPU_regs : TMCPU.defaultCPU.regs = [] := rfl
 @[simp]
 theorem TMCPU.toCPU_toTM {r : ℕ} (σ : CPUState r) : σ.toTM.toCPU r = σ := by
   cases σ with
-  | faulted => rfl
-  | halted out => rfl
+  | faulted | halted _ => rfl
   | running pc regs =>
-    simp only [CPUState.toTM, TMCPU.toCPU, Bool.false_eq_true, ↓reduceIte]
-    congr 1
-    funext i
-    simp [List.getD_eq_getElem?_getD, i.isLt]
+    simp [CPUState.toTM, TMCPU.toCPU, List.getD_eq_getElem?_getD]
 
 /-- Converting a `TMCPU` to `CPUState r` preserves the `faulted` flag. -/
 @[simp]
 theorem TMCPU.isFaulted_toCPU {r : ℕ} (s : TMCPU) : (s.toCPU r).isFaulted = s.faulted := by
-  unfold TMCPU.toCPU
-  cases s.faulted
-  · cases s.halted <;> rfl
-  · rfl
+  rcases s with ⟨_ | _, _ | _, _, _⟩ <;> rfl
 
 /-- `CPUState.toTM` always produces a `TMCPU` with valid register length. -/
 @[simp]
 theorem CPUState.toTM_validRegs {r : ℕ} (σ : CPUState r) : σ.toTM.ValidRegs r := by
-  cases σ with
-  | faulted =>
-    intro hf
-    cases hf
-  | halted out =>
-    intro _ hh
-    cases hh
-  | running pc regs =>
-    intro _ _
-    simp [CPUState.toTM]
+  cases σ <;> simp [CPUState.toTM, TMCPU.ValidRegs]
 
 /-- `TMCPU.defaultCPU` satisfies `WordsLt w pcBound`. -/
 @[simp]
@@ -156,18 +140,13 @@ theorem TMCPU.defaultCPU_wordsLt {w pcBound : ℕ} : TMCPU.defaultCPU.WordsLt w 
 /-- `(initCPU r).toTM` satisfies `WordsLt w pcBound`. -/
 @[simp]
 theorem CPUState.initCPU_wordsLt {r w pcBound : ℕ} :
-    (initCPU r).toTM.WordsLt w pcBound := by
-  refine ⟨by simp [initCPU, CPUState.toTM], fun v hv => ?_⟩
-  simp only [initCPU, CPUState.toTM, List.mem_ofFn] at hv
-  obtain ⟨_, rfl⟩ := hv
-  exact Nat.two_pow_pos w
+    (initCPU r).toTM.WordsLt w pcBound :=
+  ⟨by simp [initCPU, CPUState.toTM], by simp [initCPU, CPUState.toTM]⟩
 
 /-- `WriteInfo.none` satisfies `WordsLt w`. -/
 @[simp]
 theorem WriteInfo.none_wordsLt (w : ℕ) : WriteInfo.none.WordsLt w :=
   ⟨Nat.two_pow_pos w, Nat.two_pow_pos w⟩
-
-private lemma length_encBool (b : Bool) : (encBool b).length = 1 := rfl
 
 /-- Length bound on `encTMCPU s` under `WordsLt w pcBound` and `s.regs.length ≤ r`. -/
 theorem length_encTMCPU_le {r w pcBound : ℕ} {s : TMCPU} (hw : s.WordsLt w pcBound)
@@ -175,28 +154,17 @@ theorem length_encTMCPU_le {r w pcBound : ℕ} {s : TMCPU} (hw : s.WordsLt w pcB
     (encTMCPU s).length ≤
       8 * ((r + 1) * (w + 1) + (encNat pcBound).length + 4) := by
   have hpc : (encNat s.pc).length ≤ w + (encNat pcBound).length + 1 := by
-    rcases Bool.eq_false_or_eq_true s.halted with hh | hh
-    · have h1 := hw.1
-      simp only [hh, ↓reduceIte] at h1
-      have hsz := length_encNat_le_of_lt_two_pow h1
-      omega
-    · have h1 := hw.1
-      simp only [hh, Bool.false_eq_true, ↓reduceIte] at h1
-      have hsz : (encNat s.pc).length ≤ (encNat pcBound).length := by
-        rw [length_encNat_eq_size, length_encNat_eq_size]
-        exact Nat.size_le_size h1
-      omega
-  have hregs : (encList encNat s.regs).length ≤ r * (2 * w + 1) := by
-    rw [length_encList]
-    have hmap : (s.regs.map fun a => 2 * (encNat a).length + 1).sum ≤
-        (s.regs.map fun _ => 2 * w + 1).sum := by
-      refine List.sum_le_sum fun a ha => ?_
-      have := length_encNat_le_of_lt_two_pow (hw.2 a ha)
-      omega
-    have hsum : (s.regs.map fun _ => 2 * w + 1).sum = s.regs.length * (2 * w + 1) := by
-      simp [List.map_const', List.sum_replicate]
-    exact hmap.trans (hsum ▸ Nat.mul_le_mul_right _ hlen)
-  simp only [encTMCPU_apply, encTMCPUFields, length_encProd, length_encBool]
+    have h1 := hw.1
+    cases hh : s.halted
+    · simp only [hh, Bool.false_eq_true, ↓reduceIte] at h1
+      exact (length_encNat_mono h1).trans (by omega)
+    · simp only [hh, ↓reduceIte] at h1
+      exact (length_encNat_le_of_lt_two_pow h1).trans (by omega)
+  have hregs : (encList encNat s.regs).length ≤ r * (2 * w + 1) :=
+    (Turing.MultiTapeTM.length_encList_le encNat s.regs fun a ha =>
+      length_encNat_le_of_lt_two_pow (hw.2 a ha)).trans (Nat.mul_le_mul_right _ hlen)
+  have hlen_b : ∀ b : Bool, (encBool b).length = 1 := fun _ => rfl
+  simp only [encTMCPU_apply, encTMCPUFields, length_encProd, hlen_b]
   nlinarith
 
 /-- Length bound on `encWriteInfo wr` under `WriteInfo.WordsLt w`. -/
@@ -226,6 +194,13 @@ theorem stepQueryTM_eq_instr {B : Basis} {r : ℕ} (p : Program B r) (s : TMCPU)
   unfold stepQueryTM
   rfl
 
+private lemma regs_getD_lt {w : ℕ} {regs : List ℕ} (hw : ∀ v ∈ regs, v < 2 ^ w) (i : ℕ) :
+    regs.getD i 0 < 2 ^ w := by
+  rw [List.getD_eq_getElem?_getD]
+  cases hg : regs[i]? with
+  | none => exact Nat.two_pow_pos w
+  | some v => exact hw v (List.mem_of_getElem? hg)
+
 private lemma getD_map_some_eq {α : Type*} (l : List α) (i : ℕ) :
     (l.map some).getD i none = l[i]? := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_map]
@@ -233,45 +208,30 @@ private lemma getD_map_some_eq {α : Type*} (l : List α) (i : ℕ) :
 
 theorem stepQueryTM_eq {B : Basis} {r : ℕ} (p : Program B r) {s : TMCPU} :
     stepQueryTM p s = stepQuery p (s.toCPU r) := by
-  unfold stepQueryTM stepQuery TMCPU.toCPU
-  cases hf : s.faulted <;> cases hh : s.halted
-  · simp only [Bool.false_or, Bool.false_eq_true, ↓reduceIte, getD_map_some_eq, stepQueryInstr]
-    cases hp : p[s.pc]? with
-    | none => rfl
-    | some ins => cases ins with
-      | op o => cases o <;> rfl
-      | jump _ | branch _ _ | halt _ | rand _ _ => rfl
-  · simp
-  · simp
-  · simp
+  cases hf : s.faulted <;> cases hh : s.halted <;>
+    simp only [stepQueryTM, stepQuery, TMCPU.toCPU, hf, hh, Bool.false_or, Bool.true_or,
+      Bool.or_true, Bool.false_eq_true, ↓reduceIte, getD_map_some_eq, stepQueryInstr]
+  cases p[s.pc]? with
+  | none => rfl
+  | some ins => cases ins with
+    | op o => cases o <;> rfl
+    | jump _ | branch _ _ | halt _ | rand _ _ => rfl
 
 theorem stepQueryTM_wordsLt {B : Basis} {r w pcBound a : ℕ} (p : Program B r) {s : TMCPU}
     (hw : s.WordsLt w pcBound) (hq : stepQueryTM p s = some a) : a < 2 ^ w := by
   unfold stepQueryTM at hq
-  by_cases hfh : (s.faulted || s.halted) = true
-  · rw [ite_eq_left hfh] at hq
-    cases hq
-  rw [ite_eq_right hfh, getD_map_some_eq] at hq
-  unfold stepQueryInstr at hq
-  cases hpc : p[s.pc]? with
-  | none =>
-    rw [hpc] at hq
-    cases hq
-  | some ins =>
-    rw [hpc] at hq
-    cases ins with
-    | op o =>
-      cases o with
-      | load _ reg =>
-        simp only [Option.some.injEq] at hq
-        rw [← hq, List.getD_eq_getElem?_getD]
-        cases hget : s.regs[reg.val]? with
-        | none => simp [Nat.two_pow_pos w]
-        | some v =>
-          simp only [Option.getD_some]
-          exact hw.2 v (List.mem_of_getElem? hget)
-      | const _ _ | copy _ _ | alu _ _ _ | store _ _ => cases hq
-    | jump _ | branch _ _ | halt _ | rand _ _ => cases hq
+  cases hfh : s.faulted || s.halted
+  · simp only [hfh, Bool.false_eq_true, ↓reduceIte, getD_map_some_eq] at hq
+    cases hpc : p[s.pc]? with
+    | none => simp [hpc, stepQueryInstr] at hq
+    | some ins => cases ins with
+      | op o => cases o with
+        | load _ reg =>
+          simp only [hpc, stepQueryInstr, Option.some.injEq] at hq
+          exact hq ▸ regs_getD_lt hw.2 reg.val
+        | _ => simp [hpc, stepQueryInstr] at hq
+      | _ => simp [hpc, stepQueryInstr] at hq
+  · simp [hfh] at hq
 
 /-- `stepQueryTM p` is computable in linear space. -/
 theorem stepQueryTM_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
@@ -305,15 +265,10 @@ theorem stepQueryTM_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
 theorem pcBound_of_getElem? {B : Basis} {r : ℕ} {p : Program B r} {pc : ℕ} {ins : Instr B r}
     (hp : p[pc]? = some ins) :
     pc + 1 ≤ programPCBound p ∧ instrJumpTarget ins ≤ programPCBound p := by
-  have hlt : pc < p.length := by
-    by_contra h
-    rw [List.getElem?_eq_none (Nat.le_of_not_lt h)] at hp
-    cases hp
+  obtain ⟨hlt, _⟩ := List.getElem?_eq_some_iff.mp hp
   have hle : instrJumpTarget ins ≤ (p.map instrJumpTarget).sum :=
     List.le_sum_of_mem (List.mem_map.mpr ⟨ins, List.mem_of_getElem? hp, rfl⟩)
-  refine ⟨by unfold programPCBound; omega, ?_⟩
-  unfold programPCBound
-  exact hle.trans (Nat.le_add_left _ _)
+  exact ⟨by dsimp only [programPCBound]; omega, hle.trans (Nat.le_add_left _ _)⟩
 
 /-- Read the argument words of basis operation `f` at register indices `args` from `regs`. -/
 @[expose] def readArgs {B : Basis} {r : ℕ} (f : B.Op) (args : Fin (B.Arity f) → Fin r)
@@ -380,6 +335,14 @@ private lemma readArgs_getD {B : Basis} {r : ℕ} (f : B.Op) (args : Fin (B.Arit
     (readArgs f args regs).getD k.val 0 = regs.getD (args k).val 0 := by
   simp [readArgs, List.getD_eq_getElem?_getD, k.isLt]
 
+private lemma stepAdvance_set_ok {r : ℕ} {s : TMCPU} (hlen : s.regs.length = r) (d : Fin r)
+    (v : ℕ) :
+    (TMCPU.mk false false (s.pc + 1) (s.regs.set d.val v)).toCPU r =
+      .running (s.pc + 1) (Function.update (fun i => s.regs.getD i.val 0) d v) ∧
+    WriteInfo.none = WriteInfo.none ∧
+    (TMCPU.mk false false (s.pc + 1) (s.regs.set d.val v)).ValidRegs r :=
+  ⟨congrArg (CPUState.running _) (regs_set_toCPU s.regs hlen d v), rfl, fun _ _ => by simp [hlen]⟩
+
 private lemma stepAdvance_match_op {B : Basis} {r : ℕ} (p : Program B r) (o : Op B r)
     {w twoPowW lv : ℕ} {s : TMCPU} (hp : p[s.pc]? = some (.op o))
     (htp : twoPowW = 2 ^ w) (hlen : s.regs.length = r) :
@@ -389,51 +352,34 @@ private lemma stepAdvance_match_op {B : Basis} {r : ℕ} (p : Program B r) (o : 
   cases o with
   | const d v =>
     dsimp only [stepInstrTM, stepAdvance]
-    rw [hp]
     by_cases hv : v < twoPowW
     · have hfv : Fits w v := by simpa [Fits, htp] using hv
-      simp only [hv, ↓reduceIte, step, hp, Op.eval_const, Data.put_of_fits hfv,
-        TMCPU.toCPU, Bool.false_eq_true, WriteInfo.none]
-      refine ⟨congrArg (CPUState.running _) (regs_set_toCPU s.regs hlen d v), trivial,
-        fun _ _ => by simp [hlen]⟩
+      simpa only [hv, ↓reduceIte, step, hp, Op.eval_const, Data.put_of_fits hfv, Data.set] using
+        stepAdvance_set_ok hlen d v
     · have hnfv : ¬ Fits w v := by simpa [Fits, htp] using hv
       simp [hv, step, hp, Op.eval_const, Data.put, hnfv, TMCPU.toCPU, TMCPU.ValidRegs]
   | copy d src =>
-    dsimp only [stepInstrTM, stepAdvance]
-    simp only [hp, step, Op.eval_copy, TMCPU.toCPU, Bool.false_eq_true, ↓reduceIte, WriteInfo.none]
-    refine ⟨congrArg (CPUState.running _) (regs_set_toCPU s.regs hlen d _), trivial,
-      fun _ _ => by simp [hlen]⟩
+    simpa only [stepInstrTM, stepAdvance, hp, step, Op.eval_copy, Data.set] using
+      stepAdvance_set_ok hlen d (s.regs.getD src.val 0)
   | load d a =>
-    dsimp only [stepInstrTM, stepAdvance]
-    simp only [hp, step, Op.eval_load, TMCPU.toCPU, Bool.false_eq_true, ↓reduceIte, WriteInfo.none]
-    refine ⟨congrArg (CPUState.running _) (regs_set_toCPU s.regs hlen d lv), trivial,
-      fun _ _ => by simp [hlen]⟩
+    simpa only [stepInstrTM, stepAdvance, hp, step, Op.eval_load, Data.set] using
+      stepAdvance_set_ok hlen d lv
   | store a src =>
-    dsimp only [stepInstrTM, stepAdvance]
-    simp only [hp, step, Op.eval_store, TMCPU.toCPU, Bool.false_eq_true, ↓reduceIte]
+    simp only [stepInstrTM, stepAdvance, hp, step, Op.eval_store, TMCPU.toCPU,
+      Bool.false_eq_true, ↓reduceIte]
     exact ⟨rfl, trivial, fun _ _ => hlen⟩
   | alu f d args =>
-    dsimp only [stepInstrTM, stepAdvance]
     have hfun : (fun k : Fin (B.Arity f) => (readArgs f args s.regs).getD k.val 0) =
-        fun k => s.regs.getD (args k).val 0 :=
-      funext fun k => readArgs_getD f args s.regs k
-    have hi : interpChecked B w f (readArgs f args s.regs) =
-        (B.interp w f (fun k => s.regs.getD (args k).val 0)).bind
-          (fun v => if v < 2 ^ w then some v else none) := by
-      unfold interpChecked
-      rw [hfun]
-      cases B.interp w f _ <;> rfl
-    rw [hi]
-    simp only [step, hp, Op.eval_alu, Function.comp_def]
-    cases hbi : B.interp w f (fun k => s.regs.getD (args k).val 0) with
+        fun k => s.regs.getD (args k).val 0 := funext (readArgs_getD f args s.regs)
+    dsimp only [stepInstrTM, stepAdvance]
+    simp only [interpChecked, hfun, step, hp, Op.eval_alu, Function.comp_def]
+    cases B.interp w f (fun k => s.regs.getD (args k).val 0) with
     | none => simp [TMCPU.toCPU, TMCPU.ValidRegs, WriteInfo.none]
     | some val =>
       by_cases hv : val < 2 ^ w
       · have hfv : Fits w val := by simpa [Fits] using hv
-        simp only [Option.bind_some, hv, ↓reduceIte, Option.elim_some,
-          Data.put_of_fits hfv, TMCPU.toCPU, Bool.false_eq_true, WriteInfo.none]
-        refine ⟨congrArg (CPUState.running (s.pc + 1)) (regs_set_toCPU s.regs hlen d val),
-          trivial, fun _ _ => by simp [hlen]⟩
+        simpa only [Option.bind_some, hv, ↓reduceIte, Option.elim_some,
+          Data.put_of_fits hfv, Data.set] using stepAdvance_set_ok hlen d val
       · simp [hv, Data.put, fits_iff, TMCPU.toCPU, TMCPU.ValidRegs, WriteInfo.none]
 
 /-- Correctness bridge between `stepAdvanceTM` and `stepAdvance`. -/
@@ -449,12 +395,9 @@ theorem stepAdvanceTM_eq {B : Basis} {r : ℕ} (p : Program B r) {w twoPowW lv :
       simp only [Bool.false_or, Bool.false_eq_true, ↓reduceIte, getD_map_some_eq, TMCPU.toCPU,
         hf, hh]
       cases hp : p[s.pc]? with
-      | none =>
-        simp [stepInstrTM, stepAdvance, step, hp, TMCPU.ValidRegs, WriteInfo.none]
+      | none => simp [stepInstrTM, stepAdvance, step, hp, TMCPU.ValidRegs, WriteInfo.none]
       | some ins => cases ins with
-        | rand _ _ =>
-          simp [stepInstrTM, stepAdvance, step, hp, TMCPU.ValidRegs, WriteInfo.none]
-        | halt i =>
+        | rand _ _ | halt _ =>
           simp [stepInstrTM, stepAdvance, step, hp, TMCPU.ValidRegs, WriteInfo.none]
         | jump t =>
           simp only [stepInstrTM, stepAdvance, step, hp, Bool.false_eq_true, ↓reduceIte,
@@ -464,39 +407,17 @@ theorem stepAdvanceTM_eq {B : Basis} {r : ℕ} (p : Program B r) {w twoPowW lv :
           simp only [stepInstrTM, stepAdvance, step, hp]
           cases c <;> simp [Cond.Holds, TMCPU.ValidRegs, hlen]
         | op o => exact stepAdvance_match_op p o hp htp hlen
-    · simp only [Bool.or_true, ↓reduceIte, TMCPU.toCPU, hf, hh, Bool.false_eq_true, stepAdvance]
-      exact ⟨trivial, trivial, fun _ hh' => by rw [hh] at hh'; cases hh'⟩
-  · simp only [Bool.true_or, ↓reduceIte, TMCPU.toCPU, hf, stepAdvance]
-    exact ⟨trivial, trivial, fun hf' => by rw [hf] at hf'; cases hf'⟩
-
-private lemma regs_getD_lt {w : ℕ} {regs : List ℕ} (hw : ∀ v ∈ regs, v < 2 ^ w) (i : ℕ) :
-    regs.getD i 0 < 2 ^ w := by
-  rw [List.getD_eq_getElem?_getD]
-  cases hg : regs[i]? with
-  | none => exact Nat.two_pow_pos w
-  | some v => exact hw v (List.mem_of_getElem? hg)
+    · simp [TMCPU.toCPU, TMCPU.ValidRegs, hf, hh, stepAdvance]
+  · simp [TMCPU.toCPU, TMCPU.ValidRegs, hf, stepAdvance]
 
 private lemma regs_set_lt {w : ℕ} {regs : List ℕ} (hw : ∀ v ∈ regs, v < 2 ^ w) {i v : ℕ}
     (hv : v < 2 ^ w) : ∀ u ∈ regs.set i v, u < 2 ^ w := by
-  induction regs generalizing i with
-  | nil =>
-    intro u hu
-    cases hu
-  | cons a rest ih =>
-    intro u hu
-    cases i with
-    | zero =>
-      dsimp only [List.set] at hu
-      simp only [List.mem_cons] at hu
-      rcases hu with rfl | hu'
-      · exact hv
-      · exact hw u (List.mem_cons_of_mem _ hu')
-    | succ i =>
-      dsimp only [List.set] at hu
-      simp only [List.mem_cons] at hu
-      rcases hu with rfl | hu'
-      · exact hw u List.mem_cons_self
-      · exact ih (fun x hx => hw x (List.mem_cons_of_mem _ hx)) _ hu'
+  intro u hu
+  obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hu
+  rw [List.getElem_set]
+  split_ifs
+  · exact hv
+  · exact hw _ (List.getElem_mem (by simpa using hk))
 
 /-- Any value returned by `interpChecked B w f args` is strictly less than `2 ^ w`. -/
 theorem interpChecked_lt_two_pow {B : Basis} {w : ℕ} {f : B.Op} {args : List ℕ} {val : ℕ}
@@ -509,43 +430,19 @@ theorem interpChecked_lt_two_pow {B : Basis} {w : ℕ} {f : B.Op} {args : List �
   | some x =>
     rw [hb] at hi
     dsimp only at hi
-    by_cases hlt : x < 2 ^ w
-    · simp only [hlt, ↓reduceIte, Option.some.injEq] at hi
-      exact hi ▸ hlt
-    · simp only [hlt, ↓reduceIte] at hi
-      cases hi
+    split_ifs at hi with hlt
+    exact Option.some.inj hi ▸ hlt
 
-private lemma stepAdvanceTM_wordsLt_op {B : Basis} {r w twoPowW lv : ℕ} {p : Program B r}
-    {s : TMCPU} (o : Op B r) (hp : p[s.pc]? = some (.op o)) (htp : twoPowW = 2 ^ w)
-    (hsw : s.WordsLt w (programPCBound p)) (hlv : lv < 2 ^ w) :
-    let res := stepInstrTM (some (.op o)) ((w, twoPowW), s, lv)
-    res.1.WordsLt w (programPCBound p) ∧ res.2.WordsLt w := by
-  have hpc := (pcBound_of_getElem? hp).1
-  cases o with
-  | const d v =>
-    dsimp only [stepInstrTM]
-    by_cases hv : v < twoPowW
-    · have hv' : v < 2 ^ w := htp ▸ hv
-      simp only [hv, ↓reduceIte]
-      exact ⟨⟨hpc, regs_set_lt hsw.2 hv'⟩, WriteInfo.none_wordsLt w⟩
-    · simp only [hv, ↓reduceIte]
-      exact ⟨⟨Nat.zero_le _, fun _ h => by cases h⟩, WriteInfo.none_wordsLt w⟩
-  | copy d src =>
-    exact ⟨⟨hpc, regs_set_lt hsw.2 (regs_getD_lt hsw.2 _)⟩, WriteInfo.none_wordsLt w⟩
-  | load d _ =>
-    exact ⟨⟨hpc, regs_set_lt hsw.2 hlv⟩, WriteInfo.none_wordsLt w⟩
-  | store a src =>
-    exact ⟨⟨hpc, hsw.2⟩, ⟨regs_getD_lt hsw.2 _, regs_getD_lt hsw.2 _⟩⟩
-  | alu f d args =>
-    dsimp only [stepInstrTM]
-    cases hi : interpChecked B w f (readArgs f args s.regs) with
-    | none =>
-      simp only [Option.elim_none]
-      exact ⟨⟨Nat.zero_le _, fun _ h => by cases h⟩, WriteInfo.none_wordsLt w⟩
-    | some val =>
-      have hval : val < 2 ^ w := interpChecked_lt_two_pow hi
-      simp only [Option.elim_some]
-      exact ⟨⟨hpc, regs_set_lt hsw.2 hval⟩, WriteInfo.none_wordsLt w⟩
+private lemma faulted_wordsLt {w pcBound n : ℕ} :
+    (TMCPU.mk false true 0 []).WordsLt w pcBound ∧ WriteInfo.none.WordsLt w ∧
+      ([] : List ℕ).length ≤ n :=
+  ⟨⟨Nat.zero_le _, fun _ h => nomatch h⟩, WriteInfo.none_wordsLt w, Nat.zero_le _⟩
+
+private lemma stepSet_wordsLt {r w pcBound : ℕ} {s : TMCPU} {d : Fin r} {v : ℕ}
+    (hpc : s.pc + 1 ≤ pcBound) (hw : ∀ u ∈ s.regs, u < 2 ^ w) (hv : v < 2 ^ w) :
+    (TMCPU.mk false false (s.pc + 1) (s.regs.set d.val v)).WordsLt w pcBound ∧
+      WriteInfo.none.WordsLt w ∧ (s.regs.set d.val v).length ≤ s.regs.length :=
+  ⟨⟨hpc, regs_set_lt hw hv⟩, WriteInfo.none_wordsLt w, by simp⟩
 
 /-- `stepAdvanceTM` preserves `WordsLt w (programPCBound p)` and register length. -/
 theorem stepAdvanceTM_wordsLt {B : Basis} {r w twoPowW lv : ℕ} {p : Program B r} {s : TMCPU}
@@ -559,35 +456,33 @@ theorem stepAdvanceTM_wordsLt {B : Basis} {r w twoPowW lv : ℕ} {p : Program B 
     exact ⟨hsw, WriteInfo.none_wordsLt w, le_rfl⟩
   simp only [hfh, Bool.false_eq_true, ↓reduceIte, getD_map_some_eq]
   cases hp : p[s.pc]? with
-  | none => exact ⟨⟨Nat.zero_le _, fun _ h => by cases h⟩, WriteInfo.none_wordsLt w, Nat.zero_le _⟩
+  | none => exact faulted_wordsLt
   | some ins =>
     have hb := pcBound_of_getElem? hp
     cases ins with
-    | rand _ _ =>
-      exact ⟨⟨Nat.zero_le _, fun _ h => by cases h⟩, WriteInfo.none_wordsLt w, Nat.zero_le _⟩
+    | rand _ _ => exact faulted_wordsLt
     | halt i =>
-      exact ⟨⟨regs_getD_lt hsw.2 _, fun _ h => by cases h⟩, WriteInfo.none_wordsLt w, Nat.zero_le _⟩
-    | jump t =>
-      dsimp only [instrJumpTarget] at hb
-      exact ⟨⟨hb.2, hsw.2⟩, WriteInfo.none_wordsLt w, le_rfl⟩
+      exact ⟨⟨regs_getD_lt hsw.2 _, fun _ h => nomatch h⟩, WriteInfo.none_wordsLt w, Nat.zero_le _⟩
+    | jump t => exact ⟨⟨hb.2, hsw.2⟩, WriteInfo.none_wordsLt w, le_rfl⟩
     | branch c t =>
-      dsimp only [instrJumpTarget] at hb
       refine ⟨⟨?_, hsw.2⟩, WriteInfo.none_wordsLt w, le_rfl⟩
       simp only [stepInstrTM, Bool.false_eq_true, ↓reduceIte]
-      split_ifs
-      · exact hb.2
-      · exact hb.1
-    | op o =>
-      obtain ⟨hw1, hw2⟩ := stepAdvanceTM_wordsLt_op o hp htp hsw hlv
-      refine ⟨hw1, hw2, ?_⟩
-      cases o with
-      | const _ _ =>
+      split_ifs <;> [exact hb.2; exact hb.1]
+    | op o => cases o with
+      | const d v =>
         dsimp only [stepInstrTM]
-        split_ifs <;> simp
-      | copy _ _ | load _ _ | store _ _ => simp [stepInstrTM]
-      | alu _ _ _ =>
+        split_ifs with hv
+        · exact stepSet_wordsLt hb.1 hsw.2 (htp ▸ hv)
+        · exact faulted_wordsLt
+      | copy d src => exact stepSet_wordsLt hb.1 hsw.2 (regs_getD_lt hsw.2 _)
+      | load d _ => exact stepSet_wordsLt hb.1 hsw.2 hlv
+      | store a src =>
+        exact ⟨⟨hb.1, hsw.2⟩, ⟨regs_getD_lt hsw.2 _, regs_getD_lt hsw.2 _⟩, le_rfl⟩
+      | alu f d args =>
         dsimp only [stepInstrTM]
-        cases interpChecked B w _ _ <;> simp
+        cases hi : interpChecked B w f (readArgs f args s.regs) with
+        | none => exact faulted_wordsLt
+        | some val => exact stepSet_wordsLt hb.1 hsw.2 (interpChecked_lt_two_pow hi)
 
 private lemma readArgsList_inSpace (ks : List ℕ) :
     ComputableInSpaceWithOutput (fun regs : List ℕ => ks.map fun idx => regs.getD idx 0)
@@ -602,22 +497,33 @@ private lemma readArgs_length_le {B : Basis} {r : ℕ} (f : B.Op) (args : Fin (B
     (regs : List ℕ) :
     (encList encNat (readArgs f args regs)).length ≤
       (2 * B.Arity f + 1) * ((encList encNat regs).length + 1) := by
-  rw [readArgs, length_encList, List.map_map]
-  have hle : ((List.finRange (B.Arity f)).map fun k =>
-      2 * (encNat (regs.getD (args k).val 0)).length + 1).sum ≤
-      ((List.finRange (B.Arity f)).map fun _ => 2 * (encList encNat regs).length + 1).sum := by
-    refine List.sum_le_sum fun k _ => ?_
+  have hle : (encList encNat (readArgs f args regs)).length ≤
+      (readArgs f args regs).length * (2 * (encList encNat regs).length + 1) := by
+    refine Turing.MultiTapeTM.length_encList_le encNat _ fun a ha => ?_
+    obtain ⟨k, _, rfl⟩ := List.mem_map.mp ha
     rw [List.getD_eq_getElem?_getD]
     cases hg : regs[(args k).val]? with
     | none => simp
-    | some v =>
-      simp only [Option.getD_some]
-      have := length_le_encList_of_mem encNat (List.mem_of_getElem? hg)
-      omega
-  have hsum : ((List.finRange (B.Arity f)).map fun _ => 2 * (encList encNat regs).length + 1).sum =
-      B.Arity f * (2 * (encList encNat regs).length + 1) := by
-    simp [List.map_const', List.sum_replicate, List.length_finRange]
-  exact hle.trans (hsum ▸ by nlinarith)
+    | some v => exact length_le_encList_of_mem encNat (List.mem_of_getElem? hg)
+  have hlen : (readArgs f args regs).length = B.Arity f := by
+    simp [readArgs]
+  rw [hlen] at hle
+  nlinarith
+
+private lemma stepInstrTM_of_cpu {B : Basis} {r : ℕ} {ins : Option (Instr B r)}
+    (f : (ℕ × ℕ) × TMCPU × ℕ → TMCPU)
+    (hf : ComputableInSpaceWithOutput f
+      (encProd (encProd encNat encNat) (encProd encTMCPU encNat)) encTMCPU
+      fun q => (encProd (encProd encNat encNat) (encProd encTMCPU encNat) q).length)
+    (heq : ∀ w tp s lv,
+      (f ((w, tp), s, lv), WriteInfo.none) = stepInstrTM ins ((w, tp), s, lv) := by
+      intros
+      rfl) :
+    ComputableInSpaceWithOutput (stepInstrTM ins)
+      (encProd (encProd encNat encNat) (encProd encTMCPU encNat)) (encProd encTMCPU encWriteInfo)
+      fun q => q.1.1 + (encProd (encProd encNat encNat) (encProd encTMCPU encNat) q).length :=
+  ((budget_prod hf (budget_const WriteInfo.none)).mono_le fun _ => Nat.le_add_left _ _).of_enc_eq
+    fun ⟨⟨w, tp⟩, s, lv⟩ => congrArg _ (heq w tp s lv).symm
 
 private lemma stepInstrTM_alu_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ}
     (f : B.Op) (d : Fin r) (args : Fin (B.Arity f) → Fin r) :
@@ -625,128 +531,81 @@ private lemma stepInstrTM_alu_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r :
       (encProd (encProd encNat encNat) (encProd encTMCPU encNat)) (encProd encTMCPU encWriteInfo)
       fun q => q.1.1 + (encProd (encProd encNat encNat) (encProd encTMCPU encNat) q).length := by
   let encIn := encProd (encProd encNat encNat) (encProd encTMCPU encNat)
-  let S (q : (ℕ × ℕ) × TMCPU × ℕ) :=
-    q.1.1 + (encIn q).length
-  have hS : (fun q => (encIn q).length) ≼ S :=
-    .of_le fun _ => Nat.le_add_left _ _
-  have hid := budget_id hS
-  have hs : ComputableInSpaceWithOutput (fun q : (ℕ × ℕ) × TMCPU × ℕ => q.2.1) encIn encTMCPU S :=
-    fst' (snd' hid)
+  let S (q : (ℕ × ℕ) × TMCPU × ℕ) := q.1.1 + (encIn q).length
+  have hid := budget_id
+    (.of_le fun q : (ℕ × ℕ) × TMCPU × ℕ => Nat.le_add_left (encIn q).length q.1.1)
+  have hs := fst' (snd' hid)
   have hargs :
-    ComputableInSpaceWithOutput (fun q : (ℕ × ℕ) × TMCPU × ℕ => readArgs f args q.2.1.regs)
-      encIn (encList encNat) S := by
-    have hmap := budget_comp_linear
+      ComputableInSpaceWithOutput (fun q : (ℕ × ℕ) × TMCPU × ℕ => readArgs f args q.2.1.regs)
+      encIn (encList encNat) S :=
+    (budget_comp_linear
       (readArgsList_inSpace ((List.finRange (B.Arity f)).map fun k => (args k).val))
-      (encTMCPU_regs_budget hs)
-    exact hmap.of_enc_eq fun q => by simp [readArgs, List.map_map, Function.comp_def]
+      (encTMCPU_regs_budget hs)).of_enc_eq fun q => by
+        simp [readArgs, List.map_map, Function.comp_def]
   have hinterp : ComputableInSpaceWithOutput
       (fun q : (ℕ × ℕ) × TMCPU × ℕ => interpChecked B q.1.1 f (readArgs f args q.2.1.regs))
       encIn (encSilentOption encNat) S := by
-    refine budget_comp (hB f) (budget_prod (fst' (fst' hid)) hargs) ?_
-    refine .of_le_linear (2 * B.Arity f + 2) (2 * B.Arity f + 1) fun q => ?_
+    refine budget_comp (hB f) (budget_prod (fst' (fst' hid)) hargs)
+      (.of_le_linear (2 * B.Arity f + 2) (2 * B.Arity f + 1) fun q => ?_)
     have ha := readArgs_length_le f args q.2.1.regs
     have hregs := encTMCPU_regs_length_le q.2.1
-    have hs_len : (encTMCPU q.2.1).length ≤ (encIn q).length := by
-      dsimp only [encIn]
-      enc_len
+    have hs_len : (encTMCPU q.2.1).length ≤ (encIn q).length := by enc_len [encIn]
     dsimp only [S]
     nlinarith
-  have hnone : ComputableInSpaceWithOutput (fun _ : TMCPU => (⟨false, true, 0, []⟩, WriteInfo.none))
-      encTMCPU (encProd encTMCPU encWriteInfo) fun s => (encTMCPU s).length :=
-    budget_const _
   have hsome : ComputableInSpaceWithOutput
-      (fun p : TMCPU × ℕ =>
-        (⟨false, false, p.1.pc + 1, p.1.regs.set d.val p.2⟩, WriteInfo.none))
+      (fun p : TMCPU × ℕ => (⟨false, false, p.1.pc + 1, p.1.regs.set d.val p.2⟩, WriteInfo.none))
       (encProd encTMCPU encNat) (encProd encTMCPU encWriteInfo)
       fun p => (encProd encTMCPU encNat p).length := by
     space [WriteInfo.none]
-  have hcont : ComputableInSpaceWithOutput (fun p : TMCPU × Option ℕ =>
-      p.2.elim (⟨false, true, 0, []⟩, WriteInfo.none) fun val =>
-        (⟨false, false, p.1.pc + 1, p.1.regs.set d.val val⟩, WriteInfo.none))
-      (encProd encTMCPU (encSilentOption encNat)) (encProd encTMCPU encWriteInfo)
-      fun p => (encProd encTMCPU (encSilentOption encNat) p).length :=
-    (optionElimSnd hnone hsome).of_enc_eq fun _ => rfl
-  exact (budget_comp_linear hcont (budget_prod hs hinterp)).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => by
+  exact (budget_comp_linear ((optionElimSnd (budget_const (⟨false, true, 0, []⟩, WriteInfo.none))
+      hsome).of_enc_eq fun _ => rfl) (budget_prod hs hinterp)).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => by
     simp [stepInstrTM]
-
-private lemma stepInstrTM_op_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ}
-    (o : Op B r) :
-    ComputableInSpaceWithOutput (stepInstrTM (some (.op o)))
-      (encProd (encProd encNat encNat) (encProd encTMCPU encNat)) (encProd encTMCPU encWriteInfo)
-      fun q => q.1.1 + (encProd (encProd encNat encNat) (encProd encTMCPU encNat) q).length := by
-  let encIn := encProd (encProd encNat encNat) (encProd encTMCPU encNat)
-  let encOut := encProd encTMCPU encWriteInfo
-  let S (q : (ℕ × ℕ) × TMCPU × ℕ) := q.1.1 + (encIn q).length
-  have hS : (fun q => (encIn q).length) ≼ S := .of_le fun _ => Nat.le_add_left _ _
-  have hid := budget_id hS
-  have hs := fst' (snd' hid)
-  have htwoPow := snd' (fst' hid)
-  have hlv := snd' (snd' hid)
-  cases o with
-  | const d v =>
-    exact (by space [WriteInfo.none] : ComputableInSpaceWithOutput
-      (fun q : (ℕ × ℕ) × TMCPU × ℕ =>
-        if v < q.1.2 then (⟨false, false, q.2.1.pc + 1, q.2.1.regs.set d.val v⟩,
-          WriteInfo.none)
-        else (⟨false, true, 0, []⟩, WriteInfo.none))
-      encIn encOut S).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
-  | copy d src =>
-    exact (by space [WriteInfo.none] : ComputableInSpaceWithOutput
-      (fun q : (ℕ × ℕ) × TMCPU × ℕ =>
-        (⟨false, false, q.2.1.pc + 1, q.2.1.regs.set d.val (q.2.1.regs.getD src.val 0)⟩,
-          WriteInfo.none))
-      encIn encOut S).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
-  | load d _ =>
-    exact (by space [WriteInfo.none] : ComputableInSpaceWithOutput
-      (fun q : (ℕ × ℕ) × TMCPU × ℕ =>
-        (⟨false, false, q.2.1.pc + 1, q.2.1.regs.set d.val q.2.2⟩, WriteInfo.none))
-      encIn encOut S).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
-  | store a src =>
-    exact (by space : ComputableInSpaceWithOutput
-      (fun q : (ℕ × ℕ) × TMCPU × ℕ =>
-        (⟨false, false, q.2.1.pc + 1, q.2.1.regs⟩,
-          ⟨true, q.2.1.regs.getD a.val 0, q.2.1.regs.getD src.val 0⟩))
-      encIn encOut S).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
-  | alu f d args => exact stepInstrTM_alu_inSpace hB f d args
 
 private lemma stepInstrTM_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ}
     (ins : Option (Instr B r)) :
     ComputableInSpaceWithOutput (stepInstrTM ins)
       (encProd (encProd encNat encNat) (encProd encTMCPU encNat)) (encProd encTMCPU encWriteInfo)
       fun q => q.1.1 + (encProd (encProd encNat encNat) (encProd encTMCPU encNat) q).length := by
-  let encIn := encProd (encProd encNat encNat) (encProd encTMCPU encNat)
-  let encOut := encProd encTMCPU encWriteInfo
-  let S (q : (ℕ × ℕ) × TMCPU × ℕ) := q.1.1 + (encIn q).length
-  have hS : (fun q => (encIn q).length) ≼ S := .of_le fun _ => Nat.le_add_left _ _
-  have hid := budget_id hS
-  have hs := fst' (snd' hid)
   cases ins with
   | none => exact (budget_const _).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
   | some ins => cases ins with
     | rand _ _ => exact (budget_const _).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
     | halt i =>
-      exact (by space [WriteInfo.none] : ComputableInSpaceWithOutput
-        (fun q : (ℕ × ℕ) × TMCPU × ℕ =>
-          (⟨true, false, q.2.1.regs.getD i.val 0, []⟩, WriteInfo.none))
-        encIn encOut S).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
-    | jump t =>
-      exact (by space [WriteInfo.none] : ComputableInSpaceWithOutput
-        (fun q : (ℕ × ℕ) × TMCPU × ℕ => (⟨false, false, t, q.2.1.regs⟩, WriteInfo.none))
-        encIn encOut S).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
+      exact stepInstrTM_of_cpu (fun q => ⟨true, false, q.2.1.regs.getD i.val 0, []⟩) (by space)
+    | jump t => exact stepInstrTM_of_cpu (fun q => ⟨false, false, t, q.2.1.regs⟩) (by space)
     | branch c t => cases c with
       | eq i j =>
-        exact (by space [WriteInfo.none] : ComputableInSpaceWithOutput
-          (fun q : (ℕ × ℕ) × TMCPU × ℕ =>
-            (⟨false, false, if decide (q.2.1.regs.getD i.val 0 = q.2.1.regs.getD j.val 0)
-              then t else q.2.1.pc + 1, q.2.1.regs⟩, WriteInfo.none))
-          encIn encOut S).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
+        exact stepInstrTM_of_cpu (fun q => ⟨false, false,
+          if decide (q.2.1.regs.getD i.val 0 = q.2.1.regs.getD j.val 0) then t else q.2.1.pc + 1,
+          q.2.1.regs⟩) (by space)
       | lt i j =>
-        exact (by space [WriteInfo.none] : ComputableInSpaceWithOutput
-          (fun q : (ℕ × ℕ) × TMCPU × ℕ =>
-            (⟨false, false, if decide (q.2.1.regs.getD i.val 0 < q.2.1.regs.getD j.val 0)
-              then t else q.2.1.pc + 1, q.2.1.regs⟩, WriteInfo.none))
-          encIn encOut S).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
-    | op o => exact stepInstrTM_op_inSpace hB o
+        exact stepInstrTM_of_cpu (fun q => ⟨false, false,
+          if decide (q.2.1.regs.getD i.val 0 < q.2.1.regs.getD j.val 0) then t else q.2.1.pc + 1,
+          q.2.1.regs⟩) (by space)
+    | op o => cases o with
+      | const d v =>
+        exact stepInstrTM_of_cpu (fun q =>
+          if v < q.1.2 then ⟨false, false, q.2.1.pc + 1, q.2.1.regs.set d.val v⟩
+          else ⟨false, true, 0, []⟩) (by space)
+          fun _ _ _ _ => by
+            dsimp only [stepInstrTM]
+            split_ifs <;> rfl
+      | copy d src =>
+        exact stepInstrTM_of_cpu (fun q =>
+          ⟨false, false, q.2.1.pc + 1, q.2.1.regs.set d.val (q.2.1.regs.getD src.val 0)⟩) (by space)
+      | load d _ =>
+        exact stepInstrTM_of_cpu (fun q =>
+          ⟨false, false, q.2.1.pc + 1, q.2.1.regs.set d.val q.2.2⟩) (by space)
+      | store a src =>
+        have hst : ComputableInSpaceWithOutput (fun q : (ℕ × ℕ) × TMCPU × ℕ =>
+            (⟨false, false, q.2.1.pc + 1, q.2.1.regs⟩,
+              ⟨true, q.2.1.regs.getD a.val 0, q.2.1.regs.getD src.val 0⟩))
+            (encProd (encProd encNat encNat) (encProd encTMCPU encNat))
+            (encProd encTMCPU encWriteInfo)
+            fun q => (encProd (encProd encNat encNat) (encProd encTMCPU encNat) q).length := by
+          space
+        exact (hst.mono_le fun _ => Nat.le_add_left _ _).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
+      | alu f d args => exact stepInstrTM_alu_inSpace hB f d args
 
 /-- `stepAdvanceTM p` is computable within `w + |encInput|` workspace for any `LinearSpaceBasis`. -/
 theorem stepAdvanceTM_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p : Program B r) :
@@ -754,17 +613,13 @@ theorem stepAdvanceTM_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p
       (encProd (encProd encNat encNat) (encProd encTMCPU encNat)) (encProd encTMCPU encWriteInfo)
       fun q => q.1.1 + (encProd (encProd encNat encNat) (encProd encTMCPU encNat) q).length := by
   let encIn := encProd (encProd encNat encNat) (encProd encTMCPU encNat)
-  let S (q : (ℕ × ℕ) × TMCPU × ℕ) :=
-    q.1.1 + (encIn q).length
-  have hS : (fun q => (encIn q).length) ≼ S :=
-    .of_le fun _ => Nat.le_add_left _ _
-  have hid := budget_id hS
-  have hs := fst' (snd' hid)
+  have hs := fst' (snd' (budget_id (.of_le fun q : (ℕ × ℕ) × TMCPU × ℕ =>
+    Nat.le_add_left (encIn q).length q.1.1)))
   have hdisp := budget_dispatch (p.map some) none stepInstrTM (fun _ _ => stepInstrTM_inSpace hB _)
     (encTMCPU_pc_budget hs)
   have hfh :
     ComputableInSpaceWithOutput (fun q : (ℕ × ℕ) × TMCPU × ℕ => q.2.1.faulted || q.2.1.halted)
-      encIn encBool S := by space
+      encIn encBool fun q => q.1.1 + (encIn q).length := by space
   exact (budget_ite hfh (budget_prod hs (budget_const WriteInfo.none)) hdisp).of_enc_eq
     fun ⟨⟨_, _⟩, _, _⟩ => rfl
 
@@ -804,6 +659,63 @@ theorem initMem_ctx_inSpace {α : Type} {encA : α ↪ List Bool} :
   dsimp only
   omega
 
+private structure IterRuns {σ : Type*} (step : σ → σ) (done : σ → Bool)
+    (encS : σ ↪ List Bool) (B : ℕ) (s₀ s₁ : σ) (n : ℕ) : Prop where
+  eq : step^[n] s₀ = s₁
+  done_end : done s₁ = true
+  not_done : ∀ j < n, done (step^[j] s₀) = false
+  len_le : ∀ j ≤ n, (encS (step^[j] s₀)).length ≤ B
+
+private lemma IterRuns.zero {σ : Type*} {step : σ → σ} {done : σ → Bool} {encS : σ ↪ List Bool}
+    {B : ℕ} {s₀ : σ} (hd : done s₀ = true) (hb : (encS s₀).length ≤ B) :
+    IterRuns step done encS B s₀ s₀ 0 where
+  eq := rfl
+  done_end := hd
+  not_done := fun _ h => nomatch h
+  len_le := fun _ hj => Nat.eq_zero_of_le_zero hj ▸ hb
+
+private lemma IterRuns.one {σ : Type*} {step : σ → σ} {done : σ → Bool} {encS : σ ↪ List Bool}
+    {B : ℕ} {s₀ : σ} (hnd : done s₀ = false) (hd : done (step s₀) = true)
+    (hb0 : (encS s₀).length ≤ B) (hb1 : (encS (step s₀)).length ≤ B) :
+    IterRuns step done encS B s₀ (step s₀) 1 where
+  eq := rfl
+  done_end := hd
+  not_done := fun _ hj => Nat.eq_zero_of_le_zero (Nat.lt_succ_iff.mp hj) ▸ hnd
+  len_le := fun _ hj => (eq_or_lt_of_le hj).elim (· ▸ hb1) fun h0 =>
+    Nat.eq_zero_of_le_zero (Nat.lt_succ_iff.mp h0) ▸ hb0
+
+private lemma IterRuns.cons {σ : Type*} {step : σ → σ} {done : σ → Bool} {encS : σ ↪ List Bool}
+    {B B' n : ℕ} {s₀ s₁ : σ} (hnd : done s₀ = false) (hb0 : (encS s₀).length ≤ B')
+    (hB : B ≤ B') (h : IterRuns step done encS B (step s₀) s₁ n) :
+    IterRuns step done encS B' s₀ s₁ (n + 1) where
+  eq := (Function.iterate_succ_apply step n s₀).trans h.eq
+  done_end := h.done_end
+  not_done := fun j hj => match j with
+    | 0 => hnd
+    | j + 1 => (Function.iterate_succ_apply step j s₀).symm ▸ h.not_done j (by omega)
+  len_le := fun j hj => match j with
+    | 0 => hb0
+    | j + 1 => (Function.iterate_succ_apply step j s₀).symm ▸ (h.len_le j (by omega)).trans hB
+
+private lemma iterateUntil_of_iterRuns {α σ β : Type} {encA : α ↪ List Bool}
+    {encS : σ ↪ List Bool} {encB : β ↪ List Bool}
+    {init : α → σ} {step : σ → σ} {done : σ → Bool} {proj : σ → β} {f : α → β} {B : α → ℕ}
+    {c d : ℕ}
+    (hinit : ComputableInSpaceWithOutput init encA encS fun q => (encA q).length)
+    (hstep : ComputableInSpaceWithOutput step encS encS fun st => (encS st).length)
+    (hdone : ComputableInSpaceWithOutput done encS encBool fun st => (encS st).length)
+    (hproj : ComputableInSpaceWithOutput proj encS encB fun st => (encS st).length)
+    (hspec : ∀ q, ∃ n s₁, IterRuns step done encS (B q) (init q) s₁ n ∧ proj s₁ = f q)
+    (hlin : ∀ q, (encA q).length + (B q + B q) + B q ≤ c * (encA q).length + d) :
+    ComputableInSpaceWithOutput f encA encB fun q => (encA q).length := by
+  choose n s₁ hrun hres using hspec
+  have hit := iterateUntil hinit hstep hdone (fun q => (hrun q).eq ▸ (hrun q).done_end)
+    (fun q => (hrun q).not_done) (Q := fun q => B q + B q) (B := B)
+    (fun q j hj => Nat.add_le_add ((hrun q).len_le j hj) ((hrun q).len_le j hj))
+    (fun q => (hrun q).len_le)
+  exact ((budget_comp_linear hproj hit).of_enc_eq fun q => by
+    rw [(hrun q).eq, hres q]).weaken (.of_le_linear c d hlin)
+
 private structure CodeLookupSt where
   hiV : ℕ
   V : ℕ
@@ -836,67 +748,42 @@ private def codeLookupDone (st : CodeLookupSt) : Bool :=
   if st.remM = 0 then true else st.res.isSome
 
 private lemma codeLookupStep_iterate (hi V tau : ℕ) :
-    ∀ M code, ∃ n ≤ M,
-      codeLookupDone ((codeLookupStep^[n] ⟨hi * V, V, tau, M, code, none⟩)) = true ∧
-      (∀ j < n, codeLookupDone (codeLookupStep^[j] ⟨hi * V, V, tau, M, code, none⟩) = false) ∧
-      (codeLookupStep^[n] ⟨hi * V, V, tau, M, code, none⟩).res = codeLookup hi V M code tau ∧
-      ∀ j ≤ n, (encCodeLookupSt (codeLookupStep^[j] ⟨hi * V, V, tau, M, code, none⟩)).length ≤
-        8 * ((encNat (hi * V)).length + (encNat V).length + (encNat tau).length +
-          (encNat M).length + (encNat code).length + 6) := by
+    ∀ M code, ∃ n s₁,
+      IterRuns codeLookupStep codeLookupDone encCodeLookupSt
+        (8 * ((encNat (hi * V)).length + (encNat V).length + (encNat tau).length +
+          (encNat M).length + (encNat code).length + 6))
+        ⟨hi * V, V, tau, M, code, none⟩ s₁ n ∧
+      s₁.res = codeLookup hi V M code tau := by
   intro M
   induction M with
   | zero =>
     intro code
-    refine ⟨0, le_rfl, by simp [codeLookupDone], fun j hj => by omega, rfl, fun j hj => ?_⟩
-    obtain rfl : j = 0 := Nat.eq_zero_of_le_zero hj
-    simp only [Function.iterate_zero, id_eq]
-    enc_len [encCodeLookupSt_apply, encCodeLookupStFields]
+    exact ⟨0, _, .zero (by simp [codeLookupDone])
+      (by enc_len [encCodeLookupSt_apply, encCodeLookupStFields]), rfl⟩
   | succ M ih =>
     intro code
     set st0 : CodeLookupSt := ⟨hi * V, V, tau, M + 1, code, none⟩
+    set B0 := 8 * ((encNat (hi * V)).length + (encNat V).length + (encNat tau).length +
+      (encNat (M + 1)).length + (encNat code).length + 6)
     have hnd : codeLookupDone st0 = false := by simp [codeLookupDone, st0]
     have hdiv := length_encNat_mono (Nat.div_le_self code (hi * V))
     have hM := length_encNat_mono (Nat.le_add_right M 1)
+    have hb0 : (encCodeLookupSt st0).length ≤ B0 := by
+      enc_len [st0, B0, encCodeLookupSt_apply, encCodeLookupStFields]
     by_cases hhit : (code % (hi * V)) / V = tau
     · have hst1 : codeLookupStep st0 =
           ⟨hi * V, V, tau, M, code / (hi * V), some (code % (hi * V) % V)⟩ := by
         simp [codeLookupStep, st0, hhit]
-      refine ⟨1, by omega, by simp [hst1, codeLookupDone],
-        fun j hj => (congrArg (fun k => codeLookupDone (codeLookupStep^[k] st0))
-          (Nat.eq_zero_of_le_zero (Nat.lt_succ_iff.mp hj))).trans hnd,
-        by simp [hst1, codeLookup, hhit], fun j hj => ?_⟩
-      rcases eq_or_lt_of_le hj with rfl | hj0
-      · have hmod :=
-          length_encNat_mono (n := code) ((Nat.mod_le _ V).trans (Nat.mod_le code (hi * V)))
-        simp only [Function.iterate_one, hst1]
-        enc_len [encCodeLookupSt_apply, encCodeLookupStFields]
-      · obtain rfl : j = 0 := by omega
-        simp only [Function.iterate_zero, id_eq, st0]
-        enc_len [encCodeLookupSt_apply, encCodeLookupStFields]
+      have hmod :=
+        length_encNat_mono (n := code) ((Nat.mod_le _ V).trans (Nat.mod_le code (hi * V)))
+      refine ⟨1, _, .one hnd (by simp [hst1, codeLookupDone]) hb0 ?_,
+        by simp [hst1, codeLookup, hhit]⟩
+      rw [hst1]
+      enc_len [encCodeLookupSt_apply, encCodeLookupStFields]
     · have hst1 : codeLookupStep st0 = ⟨hi * V, V, tau, M, code / (hi * V), none⟩ := by
         simp [codeLookupStep, st0, hhit]
-      obtain ⟨n, hnM, hdn, hlt, hres, hlen⟩ := ih (code / (hi * V))
-      refine ⟨n + 1, by omega, by rwa [Function.iterate_succ_apply, hst1], ?_, ?_, fun j hj => ?_⟩
-      · rintro (_ | j) hj'
-        · exact hnd
-        · rw [Function.iterate_succ_apply, hst1]
-          exact hlt j (by omega)
-      · rw [Function.iterate_succ_apply, hst1]
-        simp [codeLookup, hhit, hres]
-      rcases j with _ | j
-      · simp only [Function.iterate_zero, id_eq, st0]
-        enc_len [encCodeLookupSt_apply, encCodeLookupStFields]
-      · rw [Function.iterate_succ_apply, hst1]
-        exact (hlen j (by omega)).trans (by omega)
-
-private lemma codeLookup_space_le (q : (ℕ × ℕ) × (ℕ × ℕ × ℕ)) :
-    let encIn := encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat))
-    let B := 8 * ((encNat (q.1.1 * q.1.2)).length + (encNat q.1.2).length +
-      (encNat q.2.2.2).length + (encNat q.2.1).length + (encNat q.2.2.1).length + 6)
-    (encIn q).length + (B + B) + B ≤ 64 * (encIn q).length + 256 := by
-  have hmul := length_encNat_mul_le q.1.1 q.1.2
-  dsimp only
-  enc_len
+      obtain ⟨n, s₁, hrun, hres⟩ := ih (code / (hi * V))
+      exact ⟨n + 1, s₁, .cons hnd hb0 (by omega) (hst1 ▸ hrun), by simp [codeLookup, hhit, hres]⟩
 
 /-- `codeLookup hi V M code tau` is computable in linear space. -/
 theorem codeLookup_inSpace :
@@ -906,32 +793,15 @@ theorem codeLookup_inSpace :
       (encSilentOption encNat)
       fun q =>
         (encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat)) q).length := by
-  let encIn := encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat))
   let init (q : (ℕ × ℕ) × (ℕ × ℕ × ℕ)) : CodeLookupSt :=
     ⟨q.1.1 * q.1.2, q.1.2, q.2.2.2, q.2.1, q.2.2.1, none⟩
-  have hinit : ComputableInSpaceWithOutput init encIn encCodeLookupSt fun q => (encIn q).length :=
-    by
-    space [init]
-  have hstep : ComputableInSpaceWithOutput codeLookupStep encCodeLookupSt encCodeLookupSt
-      fun st => (encCodeLookupSt st).length := by
-    space [codeLookupStep]
-  have hdone : ComputableInSpaceWithOutput codeLookupDone encCodeLookupSt encBool
-      fun st => (encCodeLookupSt st).length := by
-    space [codeLookupDone]
-  have hspec := fun q : (ℕ × ℕ) × (ℕ × ℕ × ℕ) =>
-    codeLookupStep_iterate q.1.1 q.1.2 q.2.2.2 q.2.1 q.2.2.1
-  choose n _ hdn hlt hres hlen using hspec
-  let B (q : (ℕ × ℕ) × (ℕ × ℕ × ℕ)) := 8 * ((encNat (q.1.1 * q.1.2)).length +
-    (encNat q.1.2).length + (encNat q.2.2.2).length + (encNat q.2.1).length +
-    (encNat q.2.2.1).length + 6)
-  have hit := iterateUntil hinit hstep hdone hdn hlt (Q := fun q => B q + B q) (B := B)
-    (fun q j hj => Nat.add_le_add (hlen q j hj) (hlen q j hj)) hlen
-  have hres' : ComputableInSpaceWithOutput
-      (fun q : (ℕ × ℕ) × (ℕ × ℕ × ℕ) => codeLookup q.1.1 q.1.2 q.2.1 q.2.2.1 q.2.2.2)
-      encIn (encSilentOption encNat) (fun q => (encIn q).length + (B q + B q) + B q) :=
-    (encCodeLookupSt_res_budget hit).of_enc_eq fun q =>
-      congrArg (encSilentOption encNat) (hres q).symm
-  exact hres'.weaken (.of_le_linear 64 256 codeLookup_space_le)
+  exact iterateUntil_of_iterRuns (init := init) (step := codeLookupStep) (done := codeLookupDone)
+    (proj := CodeLookupSt.res) (c := 64) (d := 256)
+    (by space [init]) (by space [codeLookupStep]) (by space [codeLookupDone]) (by space)
+    (fun q => codeLookupStep_iterate q.1.1 q.1.2 q.2.2.2 q.2.1 q.2.2.1)
+    fun q => by
+      have hmul := length_encNat_mul_le q.1.1 q.1.2
+      enc_len
 
 private structure CodeStrictSt where
   hi : ℕ
@@ -967,78 +837,45 @@ private def codeStrictStep (st : CodeStrictSt) : CodeStrictSt :=
       { st with ok := false, done := true }
 
 private lemma codeStrictStep_iterate (hi V : ℕ) :
-    ∀ M code lo, ∃ n ≤ M + 1,
-      (codeStrictStep^[n] ⟨hi, hi * V, V, M, code, lo, true, false⟩).done = true ∧
-      (∀ j < n, (codeStrictStep^[j] ⟨hi, hi * V, V, M, code, lo, true, false⟩).done = false) ∧
-      (codeStrictStep^[n] ⟨hi, hi * V, V, M, code, lo, true, false⟩).ok =
-        codeStrictInc hi V M code lo ∧
-      ∀ j ≤ n,
-        (encCodeStrictSt (codeStrictStep^[j] ⟨hi, hi * V, V, M, code, lo, true, false⟩)).length ≤
-        16 * ((encNat hi).length + (encNat (hi * V)).length + (encNat V).length +
+    ∀ M code lo, ∃ n s₁,
+      IterRuns codeStrictStep CodeStrictSt.done encCodeStrictSt
+        (16 * ((encNat hi).length + (encNat (hi * V)).length + (encNat V).length +
           (encNat M).length + (encNat code).length + max (encNat lo).length (encNat hi).length +
-          10) := by
+          10))
+        ⟨hi, hi * V, V, M, code, lo, true, false⟩ s₁ n ∧
+      s₁.ok = codeStrictInc hi V M code lo := by
   intro M
   induction M with
   | zero =>
     intro code lo
-    refine ⟨1, by omega, by simp [codeStrictStep], ?_,
-      by simp [codeStrictStep, codeStrictInc], fun j hj => ?_⟩
-    · intro j hj
-      obtain rfl : j = 0 := by omega
-      rfl
-    rcases eq_or_lt_of_le hj with rfl | hj0
-    · simp only [Function.iterate_one, codeStrictStep, Bool.false_eq_true, ↓reduceIte,
-        Bool.not_true]
-      enc_len [encCodeStrictSt_apply, encCodeStrictStFields]
-    · obtain rfl : j = 0 := by omega
-      simp only [Function.iterate_zero, id_eq]
-      enc_len [encCodeStrictSt_apply, encCodeStrictStFields]
+    refine ⟨1, _, .one rfl (by simp [codeStrictStep])
+      (by enc_len [encCodeStrictSt_apply, encCodeStrictStFields]) ?_,
+      by simp [codeStrictStep, codeStrictInc]⟩
+    simp only [codeStrictStep, Bool.false_eq_true, ↓reduceIte, Bool.not_true]
+    enc_len [encCodeStrictSt_apply, encCodeStrictStFields]
   | succ M ih =>
     intro code lo
     set st0 : CodeStrictSt := ⟨hi, hi * V, V, M + 1, code, lo, true, false⟩
+    set B0 := 16 * ((encNat hi).length + (encNat (hi * V)).length + (encNat V).length +
+      (encNat (M + 1)).length + (encNat code).length + max (encNat lo).length (encNat hi).length +
+      10)
     set k := (code % (hi * V)) / V
     have hdiv := length_encNat_mono (Nat.div_le_self code (hi * V))
     have hM := length_encNat_mono (Nat.le_add_right M 1)
+    have hb0 : (encCodeStrictSt st0).length ≤ B0 := by
+      enc_len [st0, B0, encCodeStrictSt_apply, encCodeStrictStFields]
     by_cases hcond : lo ≤ k ∧ k < hi
     · have hst1 : codeStrictStep st0 = ⟨hi, hi * V, V, M, code / (hi * V), k + 1, true, false⟩ := by
         simp [codeStrictStep, st0, k, hcond]
-      obtain ⟨n, hnM, hdn, hlt, hok, hlen⟩ := ih (code / (hi * V)) (k + 1)
+      obtain ⟨n, s₁, hrun, hok⟩ := ih (code / (hi * V)) (k + 1)
       have hk1 := length_encNat_mono (by omega : k + 1 ≤ hi)
-      refine ⟨n + 1, by omega, by rwa [Function.iterate_succ_apply, hst1], ?_, ?_, fun j hj => ?_⟩
-      · rintro (_ | j) hj'
-        · rfl
-        · rw [Function.iterate_succ_apply, hst1]
-          exact hlt j (by omega)
-      · rw [Function.iterate_succ_apply, hst1, hok]
-        simp [codeStrictInc, k, hcond.1, hcond.2]
-      · rcases j with _ | j
-        · simp only [Function.iterate_zero, id_eq, st0]
-          enc_len [encCodeStrictSt_apply, encCodeStrictStFields]
-        · rw [Function.iterate_succ_apply, hst1]
-          exact (hlen j (by omega)).trans (by omega)
+      exact ⟨n + 1, s₁, .cons rfl hb0 (by omega) (hst1 ▸ hrun),
+        by simp [codeStrictInc, k, hcond.1, hcond.2, hok]⟩
     · have hst1 : codeStrictStep st0 = { st0 with ok := false, done := true } := by
         simp [codeStrictStep, st0, k, hcond]
-      refine ⟨1, by omega, by simp [hst1], ?_,
-        by simp [hst1, codeStrictInc, k, hcond], fun j hj => ?_⟩
-      · intro j hj
-        obtain rfl : j = 0 := by omega
-        rfl
-      rcases eq_or_lt_of_le hj with rfl | hj0
-      · simp only [Function.iterate_one, hst1, st0]
-        enc_len [encCodeStrictSt_apply, encCodeStrictStFields]
-      · obtain rfl : j = 0 := by omega
-        simp only [Function.iterate_zero, id_eq, st0]
-        enc_len [encCodeStrictSt_apply, encCodeStrictStFields]
-
-private lemma codeStrictInc_space_le (q : (ℕ × ℕ) × (ℕ × ℕ × ℕ)) :
-    let encIn := encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat))
-    let B := 16 * ((encNat q.1.1).length + (encNat (q.1.1 * q.1.2)).length +
-      (encNat q.1.2).length + (encNat q.2.1).length + (encNat q.2.2.1).length +
-      max (encNat q.2.2.2).length (encNat q.1.1).length + 10)
-    (encIn q).length + (B + B) + B ≤ 128 * (encIn q).length + 600 := by
-  have hmul := length_encNat_mul_le q.1.1 q.1.2
-  dsimp only
-  enc_len
+      refine ⟨1, _, .one rfl (by simp [hst1]) hb0 ?_, by simp [hst1, codeStrictInc, k, hcond]⟩
+      rw [hst1]
+      enc_len [st0, B0, encCodeStrictSt_apply, encCodeStrictStFields]
 
 /-- `codeStrictInc hi V M code lo` is computable in linear space. -/
 theorem codeStrictInc_inSpace :
@@ -1048,39 +885,22 @@ theorem codeStrictInc_inSpace :
       encBool
       fun q =>
         (encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat)) q).length := by
-  let encIn := encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat))
   let init (q : (ℕ × ℕ) × (ℕ × ℕ × ℕ)) : CodeStrictSt :=
     ⟨q.1.1, q.1.1 * q.1.2, q.1.2, q.2.1, q.2.2.1, q.2.2.2, true, false⟩
-  have hinit : ComputableInSpaceWithOutput init encIn encCodeStrictSt fun q => (encIn q).length :=
-    by
-    space [init]
-  have hstep : ComputableInSpaceWithOutput codeStrictStep encCodeStrictSt encCodeStrictSt
-      fun st => (encCodeStrictSt st).length := by
-    space [codeStrictStep]
-  have hdone : ComputableInSpaceWithOutput CodeStrictSt.done encCodeStrictSt encBool
-      fun st => (encCodeStrictSt st).length := by
-    space
-  choose n _ hdn hlt hok hlen using fun q : (ℕ × ℕ) × (ℕ × ℕ × ℕ) =>
-    codeStrictStep_iterate q.1.1 q.1.2 q.2.1 q.2.2.1 q.2.2.2
-  let B (q : (ℕ × ℕ) × (ℕ × ℕ × ℕ)) := 16 * ((encNat q.1.1).length +
-    (encNat (q.1.1 * q.1.2)).length + (encNat q.1.2).length + (encNat q.2.1).length +
-    (encNat q.2.2.1).length + max (encNat q.2.2.2).length (encNat q.1.1).length + 10)
-  have hit := iterateUntil hinit hstep hdone hdn hlt (Q := fun q => B q + B q) (B := B)
-    (fun q j hj => Nat.add_le_add (hlen q j hj) (hlen q j hj)) hlen
-  have hok' : ComputableInSpaceWithOutput
-      (fun q : (ℕ × ℕ) × (ℕ × ℕ × ℕ) => codeStrictInc q.1.1 q.1.2 q.2.1 q.2.2.1 q.2.2.2)
-      encIn encBool (fun q => (encIn q).length + (B q + B q) + B q) :=
-    (encCodeStrictSt_ok_budget hit).of_enc_eq fun q => congrArg encBool (hok q).symm
-  exact hok'.weaken (.of_le_linear 128 600 codeStrictInc_space_le)
+  exact iterateUntil_of_iterRuns (init := init) (step := codeStrictStep) (done := CodeStrictSt.done)
+    (proj := CodeStrictSt.ok) (c := 128) (d := 600)
+    (by space [init]) (by space [codeStrictStep]) (by space) (by space)
+    (fun q => codeStrictStep_iterate q.1.1 q.1.2 q.2.1 q.2.2.1 q.2.2.2)
+    fun q => by
+      have hmul := length_encNat_mul_le q.1.1 q.1.2
+      enc_len
 
 /-- `logWidth k x.length` is computable from `x` in `Nat.log2 (encBits x).length` space. -/
 theorem logWidth_inSpace (k : ℕ) :
     ComputableInSpaceWithOutput (fun x : List Bool => logWidth k x.length) encBits encNat
-      fun x => Nat.log2 (encBits x).length := by
-  have hlog : ComputableInSpaceWithOutput (fun x : List Bool => Nat.log2 x.length) encBits encNat
-      fun x => Nat.log2 (encBits x).length := log2BitsLength
-  have hmul := budget_natMul (budget_const k) (budget_natSucc hlog)
-  exact hmul.of_enc_eq fun x => by simp [logWidth, Nat.log2_eq_log_two]
+      fun x => Nat.log2 (encBits x).length :=
+  (budget_natMul (budget_const k) (budget_natSucc log2BitsLength)).of_enc_eq fun x => by
+    simp [logWidth, Nat.log2_eq_log_two]
 
 /-- `2 ^ logWidth k x.length` is computable from `x` in
 `logWidth k x.length + Nat.log2 (encBits x).length` space. -/
@@ -1092,17 +912,13 @@ theorem twoPowLogWidth_inSpace (k : ℕ) :
 
 /-- `hpvBudgetMax T` is computable from `T` in linear space `(encNat T).length`. -/
 theorem hpvBudgetMax_inSpace :
-    ComputableInSpaceWithOutput hpvBudgetMax encNat encNat fun T => (encNat T).length := by
-  have hsz : ComputableInSpaceWithOutput Nat.size encNat encNat fun T => (encNat T).length :=
-    natSize
-  have hid := budget_id (enc := encNat) (.refl _)
-  have hdiv := budget_natDiv hid hsz
-  have hres := budget_natAdd (budget_natMul (budget_const 192) hdiv) (budget_const 3074)
-  exact hres.of_enc_eq fun T => by
+    ComputableInSpaceWithOutput hpvBudgetMax encNat encNat fun T => (encNat T).length :=
+  (budget_natAdd (budget_natMul (budget_const 192)
+      (budget_natDiv (budget_id (enc := encNat) (.refl _)) natSize))
+    (budget_const 3074)).of_enc_eq fun T => by
     simp only [hpvBudgetMax, Nat.log2_eq_size_sub_one]
     rcases Nat.eq_zero_or_pos T with rfl | hT
     · simp
-    · have : 1 ≤ T.size := Nat.size_pos.mpr hT
-      rw [Nat.sub_add_cancel this]
+    · rw [Nat.sub_add_cancel (Nat.size_pos.mpr hT)]
 
 end Cslib.WordRAM.HPV

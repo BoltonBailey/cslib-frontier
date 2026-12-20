@@ -430,35 +430,35 @@ theorem contains_padTo_code_jump {pc nextPC stride : ℕ}
       padTo stride1 ((branch1FlipCode r).assemble pc ++ [.jump (base + stride1 * (idx + 1))])
     | _ => padTo stride1 [.jump (base + stride1 * (idx + 1))]
 
+@[local simp]
 private theorem length_compileBlock0 (base finalPC idx : ℕ) (ins : QuantumInstr .standard r) :
     (compileBlock0 base finalPC idx ins).length = stride0 := by
   cases ins with
   | op o =>
-    refine length_padTo ?_
-    simp only [List.length_append, Code.length_assemble, List.length_singleton]
     have hle := liftClassicalOp_size_le o
-    simp only [stride1, stride0] at hle ⊢
-    omega
+    exact length_padTo (by
+      simp only [List.length_append, Code.length_assemble, List.length_singleton, stride1, stride0]
+        at hle ⊢
+      omega)
   | jump _ | branch _ _ | halt => exact length_padTo (by simp [stride0])
   | qop qo =>
-    refine length_padTo ?_
-    simp only [List.length_append, Code.length_assemble, List.length_singleton]
-    exact qopBranch0Code_size_le qo
+    exact length_padTo (by
+      simpa only [List.length_append, Code.length_assemble, List.length_singleton] using
+        qopBranch0Code_size_le qo)
 
+@[local simp]
 private theorem length_compileBlock1 (base finalPC idx : ℕ) (ins : QuantumInstr .standard r) :
     (compileBlock1 base finalPC idx ins).length = stride1 := by
   cases ins with
   | op o =>
-    refine length_padTo ?_
-    simp only [List.length_append, Code.length_assemble, List.length_singleton]
-    exact liftClassicalOp_size_le o
+    exact length_padTo (by
+      simpa only [List.length_append, Code.length_assemble, List.length_singleton] using
+        liftClassicalOp_size_le o)
   | jump _ | branch _ _ | halt => exact length_padTo (by simp [stride1])
   | qop qo =>
-    cases qo <;> dsimp only [compileBlock1]
-    all_goals
-      refine length_padTo ?_
+    cases qo <;> exact length_padTo (by
       simp only [List.length_append, Code.length_assemble, List.length_singleton]
-      first | exact branch1FlipCode_size_le | simp [stride1]
+      first | exact branch1FlipCode_size_le | simp [stride1])
 
 /-- Entry PC of the compiled Branch-0 region. -/
 @[expose] def b0Start : ℕ := 13
@@ -494,6 +494,7 @@ def compileVMW (Q : QuantumProgram .standard r) : Program .standard (r + 12) :=
   vmwSetup r L ++ compileIndexed (compileBlock0 b0Start (b0Final L)) 0 Q ++
     vmwFin0 r L ++ compileIndexed (compileBlock1 (b1Start L) (b1Final L)) 0 Q ++ vmwFin1 r L
 
+@[local simp]
 private theorem length_compileIndexed {stride : ℕ}
     {f : ℕ → QuantumInstr .standard r → Program .standard (r + 12)}
     (hf : ∀ idx ins, (f idx ins).length = stride) (start : ℕ) (Q : QuantumProgram .standard r) :
@@ -514,11 +515,9 @@ private theorem contains_compileIndexed {stride : ℕ}
   | cons a rest ih =>
     cases idx with
     | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at hget
-      subst hget
+      cases Option.some.inj hget
       exact ⟨[], compileIndexed f (start + 1) rest, by simp [compileIndexed], by simp⟩
     | succ idx =>
-      simp only [List.getElem?_cons_succ] at hget
       obtain ⟨pre, post, hrest, hlen⟩ := ih (start + 1) idx hget
       refine ⟨f start a ++ pre, post, ?_, ?_⟩
       · have hidx : start + 1 + idx = start + (idx + 1) := by omega
@@ -526,19 +525,21 @@ private theorem contains_compileIndexed {stride : ℕ}
       · simp only [List.length_append, hf, hlen]
         ring
 
-private theorem contains_prepend {p₁ p₂ q : Program .standard (r + 12)} {base : ℕ}
-    (h : p₂.Contains base q) : (p₁ ++ p₂).Contains (p₁.length + base) q := by
+private theorem contains_prepend {p₁ p₂ q : Program .standard (r + 12)} {base k : ℕ}
+    (h : p₂.Contains base q) (hk : p₁.length + base = k) : (p₁ ++ p₂).Contains k q := by
   obtain ⟨pre, post, rfl, rfl⟩ := h
-  exact ⟨p₁ ++ pre, post, by simp [List.append_assoc], by simp⟩
+  exact ⟨p₁ ++ pre, post, by simp [List.append_assoc], by simp [← hk]⟩
 
 private theorem contains_append {p₁ p₂ q : Program .standard (r + 12)} {base : ℕ}
     (h : p₁.Contains base q) : (p₁ ++ p₂).Contains base q := by
   obtain ⟨pre, post, rfl, rfl⟩ := h
   exact ⟨pre, post ++ p₂, by simp [List.append_assoc], rfl⟩
 
+@[local simp]
 private theorem length_vmwSetup (r L : ℕ) : (vmwSetup r L).length = b0Start := by
   simp [vmwSetup, b0Start, Code.length_assemble, setupCode_size]
 
+@[local simp]
 private theorem length_vmwFin0 (r L : ℕ) : (vmwFin0 r L).length = 13 := by
   simp [vmwFin0, Code.length_assemble, final0Code_size]
 
@@ -555,28 +556,16 @@ theorem compileVMW_contains_block0 (Q : QuantumProgram .standard r) {idx : ℕ}
     (compileVMW Q).Contains (b0Start + stride0 * idx)
       (compileBlock0 b0Start (b0Final Q.length) idx ins) := by
   unfold compileVMW
-  have h1 := contains_compileIndexed (length_compileBlock0 b0Start (b0Final Q.length)) 0 idx Q hget
-  rw [Nat.zero_add] at h1
-  have h2 := contains_prepend (p₁ := vmwSetup r Q.length) h1
-  rw [length_vmwSetup] at h2
-  exact contains_append (contains_append (contains_append h2))
+  have h := contains_compileIndexed (length_compileBlock0 b0Start (b0Final Q.length)) 0 idx Q hget
+  rw [Nat.zero_add] at h
+  exact contains_append (contains_append (contains_append (contains_prepend h (by simp))))
 
 /-- `compileVMW Q` places the Branch-0 epilogue at `b0Final Q.length`. -/
 theorem compileVMW_contains_fin0 (Q : QuantumProgram .standard r) :
     (compileVMW Q).Contains (b0Final Q.length) (vmwFin0 r Q.length) := by
   unfold compileVMW
-  have hpre : (vmwSetup r Q.length ++
-      compileIndexed (compileBlock0 b0Start (b0Final Q.length)) 0 Q).length = b0Final Q.length := by
-    rw [List.length_append, length_vmwSetup,
-      length_compileIndexed (length_compileBlock0 b0Start (b0Final Q.length)), b0Final]
-  have h1 := contains_prepend (p₁ := vmwSetup r Q.length ++
-      compileIndexed (compileBlock0 b0Start (b0Final Q.length)) 0 Q)
-    (Program.Contains.self (vmwFin0 r Q.length))
-  have h1' : (vmwSetup r Q.length ++
-      compileIndexed (compileBlock0 b0Start (b0Final Q.length)) 0 Q ++
-      vmwFin0 r Q.length).Contains (b0Final Q.length) (vmwFin0 r Q.length) := by
-    simpa only [hpre, Nat.add_zero] using h1
-  exact contains_append (contains_append h1')
+  exact contains_append (contains_append
+    (contains_prepend (Program.Contains.self _) (by simp [b0Final])))
 
 /-- Instruction `idx` of `Q` is compiled at `b1Start Q.length + stride1 * idx` in Branch 1. -/
 theorem compileVMW_contains_block1 (Q : QuantumProgram .standard r) {idx : ℕ}
@@ -584,38 +573,17 @@ theorem compileVMW_contains_block1 (Q : QuantumProgram .standard r) {idx : ℕ}
     (compileVMW Q).Contains (b1Start Q.length + stride1 * idx)
       (compileBlock1 (b1Start Q.length) (b1Final Q.length) idx ins) := by
   unfold compileVMW
-  have hpre : (vmwSetup r Q.length ++
-      compileIndexed (compileBlock0 b0Start (b0Final Q.length)) 0 Q ++
-      vmwFin0 r Q.length).length = b1Start Q.length := by
-    rw [List.length_append, List.length_append, length_vmwSetup, length_vmwFin0,
-      length_compileIndexed (length_compileBlock0 b0Start (b0Final Q.length)), b1Start, b0Final]
-  have h1 := contains_compileIndexed (length_compileBlock1 (b1Start Q.length) (b1Final Q.length))
-    0 idx Q hget
-  rw [Nat.zero_add] at h1
-  have h2 := contains_prepend (p₁ := vmwSetup r Q.length ++
-      compileIndexed (compileBlock0 b0Start (b0Final Q.length)) 0 Q ++ vmwFin0 r Q.length) h1
-  rw [hpre] at h2
-  exact contains_append h2
+  have h := contains_compileIndexed
+    (length_compileBlock1 (b1Start Q.length) (b1Final Q.length)) 0 idx Q hget
+  rw [Nat.zero_add] at h
+  exact contains_append (contains_prepend h (by simp [b1Start, b0Final, Nat.add_assoc]))
 
 /-- `compileVMW Q` places the Branch-1 epilogue at `b1Final Q.length`. -/
 theorem compileVMW_contains_fin1 (Q : QuantumProgram .standard r) :
     (compileVMW Q).Contains (b1Final Q.length) (vmwFin1 r Q.length) := by
   unfold compileVMW
-  have hpre : (vmwSetup r Q.length ++
-      compileIndexed (compileBlock0 b0Start (b0Final Q.length)) 0 Q ++
-      vmwFin0 r Q.length ++
-      compileIndexed (compileBlock1 (b1Start Q.length) (b1Final Q.length)) 0 Q).length =
-      b1Final Q.length := by
-    rw [List.length_append, List.length_append, List.length_append, length_vmwSetup, length_vmwFin0,
-      length_compileIndexed (length_compileBlock0 b0Start (b0Final Q.length)),
-      length_compileIndexed (length_compileBlock1 (b1Start Q.length) (b1Final Q.length)),
-      b1Final, b1Start, b0Final]
-  have h1 := contains_prepend (p₁ := vmwSetup r Q.length ++
-      compileIndexed (compileBlock0 b0Start (b0Final Q.length)) 0 Q ++
-      vmwFin0 r Q.length ++
-      compileIndexed (compileBlock1 (b1Start Q.length) (b1Final Q.length)) 0 Q)
-    (Program.Contains.self (vmwFin1 r Q.length))
-  simpa only [hpre, Nat.add_zero] using h1
+  exact contains_prepend (Program.Contains.self _)
+    (by simp [b1Final, b1Start, b0Final, Nat.add_assoc])
 
 /-! ### Simulation invariants and width arithmetic -/
 
@@ -628,15 +596,13 @@ size `q`. -/
 /-- The simulator writes at most `W.card + 2 * q` distinct memory words. -/
 theorem card_vmwWriteSet_le (w q : ℕ) (W : Finset ℕ) :
     (vmwWriteSet w q W).card ≤ W.card + 2 * q := by
-  unfold vmwWriteSet
-  have h1 := Finset.card_union_le
-    (W ∪ (Finset.range q).image (2 ^ (w - 1) + ·))
+  have h1 := Finset.card_union_le (W ∪ (Finset.range q).image (2 ^ (w - 1) + ·))
     ((Finset.range q).image (2 ^ (w - 1) + 2 ^ (w - 2) + ·))
   have h2 := Finset.card_union_le W ((Finset.range q).image (2 ^ (w - 1) + ·))
-  have h3 : ((Finset.range q).image (2 ^ (w - 1) + ·)).card ≤ q :=
-    (Finset.card_image_le).trans (by rw [Finset.card_range])
-  have h4 : ((Finset.range q).image (2 ^ (w - 1) + 2 ^ (w - 2) + ·)).card ≤ q :=
-    (Finset.card_image_le).trans (by rw [Finset.card_range])
+  have h3 := Finset.card_image_le (s := Finset.range q) (f := (2 ^ (w - 1) + ·))
+  have h4 := Finset.card_image_le (s := Finset.range q) (f := (2 ^ (w - 1) + 2 ^ (w - 2) + ·))
+  simp only [Finset.card_range] at h3 h4
+  change (W ∪ _ ∪ _).card ≤ _
   omega
 
 /-- Encoding invariant for an active pair-of-paths state `(x, x', σ)` inside simulator data `d`. -/
@@ -690,64 +656,49 @@ structure SimInv1 (w : ℕ) (d_cl : Data r) (alive : Bool) (d : Data (r + 12)) :
   /-- Active flag register holds `alive.toNat`. -/
   reg_alive : d.regs (rAlive r) = alive.toNat
 
-private theorem set_regs_lt_tmp {d : Data (r + 12)} {src dst : Fin (r + 12)} {v : ℕ}
-    (hs : src.val < r + 6) (hd : r + 6 ≤ dst.val) : (d.set dst v).regs src = d.regs src :=
-  set_regs_of_val_ne (by omega)
-
-private theorem set_regs_ge_orig {d : Data (r + 12)} {src : Fin (r + 12)} {dst : Fin r} {v : ℕ}
-    (hs : r ≤ src.val) : (d.set (regOrig dst) v).regs src = d.regs src :=
-  set_regs_of_val_ne (by
-    have hlt : (regOrig dst).val < r := dst.isLt
-    omega)
+private theorem SimInv0.of_regs_eq {w q : ℕ} {d_cl d_cl' : Data r} {st : PairState q}
+    {d d' : Data (r + 12)} (hinv : SimInv0 w q d_cl st d)
+    (horig : ∀ i : Fin r, d'.regs (regOrig i) = d_cl'.regs i)
+    (hlow : ∀ a < 2 ^ (w - 2), d'.mem a = d_cl'.mem a)
+    (hhigh : ∀ a, 2 ^ (w - 1) ≤ a → d'.mem a = d.mem a)
+    (hctrl : ∀ k : Fin (r + 12), r ≤ k.val → k.val < r + 6 → d'.regs k = d.regs k) :
+    SimInv0 w q d_cl' st d' := by
+  refine ⟨horig, hlow,
+    (hctrl _ (by simp [rOne]) (by simp [rOne])).trans hinv.reg_one,
+    (hctrl _ (by simp [rBase1]) (by simp [rBase1])).trans hinv.reg_base1,
+    (hctrl _ (by simp [rBase2]) (by simp [rBase2])).trans hinv.reg_base2, ?_⟩
+  cases st with
+  | dead => exact (hctrl _ (by simp [rAlive]) (by simp [rAlive])).trans hinv.pair_match
+  | alive x x' σ =>
+    have hm := hinv.pair_match
+    exact ⟨(hctrl _ (by simp [rAlive]) (by simp [rAlive])).trans hm.reg_alive,
+      (hctrl _ (by simp [rSign]) (by simp [rSign])).trans hm.reg_sign,
+      fun j hj => (hhigh _ (Nat.le_add_right _ _)).trans (hm.mem_x j hj),
+      fun j hj => (hhigh _ (by omega)).trans (hm.mem_x' j hj),
+      hm.high_x, hm.high_x',
+      (hctrl _ (by simp [rDiff]) (by simp [rDiff])).trans hm.reg_diff⟩
 
 /-- Writing any scratch register `t` with `r + 6 ≤ t.val` preserves `SimInv0`. -/
 theorem SimInv0.set_tmp {w q : ℕ} {d_cl : Data r} {st : PairState q} {d : Data (r + 12)}
     (hinv : SimInv0 w q d_cl st d) {t : Fin (r + 12)} (ht : r + 6 ≤ t.val) (v : ℕ) :
-    SimInv0 w q d_cl st (d.set t v) := by
-  refine ⟨fun i => by rw [set_regs_lt_tmp (Nat.lt_trans i.isLt (by omega)) ht, hinv.regs_orig i],
-    hinv.mem_low,
-    by rw [set_regs_lt_tmp (by simp [rOne]) ht, hinv.reg_one],
-    by rw [set_regs_lt_tmp (by simp [rBase1]) ht, hinv.reg_base1],
-    by rw [set_regs_lt_tmp (by simp [rBase2]) ht, hinv.reg_base2], ?_⟩
-  cases st with
-  | dead =>
-    rw [set_regs_lt_tmp (by simp [rAlive]) ht]
-    exact hinv.pair_match
-  | alive x x' σ =>
-    have hm := hinv.pair_match
-    refine ⟨?_, ?_, hm.mem_x, hm.mem_x', hm.high_x, hm.high_x', ?_⟩
-    · rw [set_regs_lt_tmp (by simp [rAlive]) ht]
-      exact hm.reg_alive
-    · rw [set_regs_lt_tmp (by simp [rSign]) ht]
-      exact hm.reg_sign
-    · rw [set_regs_lt_tmp (by simp [rDiff]) ht]
-      exact hm.reg_diff
+    SimInv0 w q d_cl st (d.set t v) :=
+  hinv.of_regs_eq
+    (fun i => (set_regs_of_val_ne (by simp only [regOrig, Fin.val_castAdd]; omega)).trans
+      (hinv.regs_orig i))
+    hinv.mem_low (fun _ _ => rfl) (fun _ _ hk => set_regs_of_val_ne (by omega))
 
 private theorem SimInv0.set_orig {w q : ℕ} {d_cl : Data r} {st : PairState q} {d : Data (r + 12)}
     (hinv : SimInv0 w q d_cl st d) (dst : Fin r) (v : ℕ) :
-    SimInv0 w q (d_cl.set dst v) st (d.set (regOrig dst) v) := by
-  refine ⟨fun i => ?_, hinv.mem_low,
-    by rw [set_regs_ge_orig (by simp [rOne]), hinv.reg_one],
-    by rw [set_regs_ge_orig (by simp [rBase1]), hinv.reg_base1],
-    by rw [set_regs_ge_orig (by simp [rBase2]), hinv.reg_base2], ?_⟩
-  · by_cases hi : i = dst
-    · subst hi
-      simp [Data.set]
-    · have hne : (regOrig i).val ≠ (regOrig dst).val := fun h => hi (Fin.ext h)
-      rw [set_regs_of_val_ne hne, hinv.regs_orig i, Data.set_regs, Function.update_of_ne hi]
-  · cases st with
-    | dead =>
-      rw [set_regs_ge_orig (by simp [rAlive])]
-      exact hinv.pair_match
-    | alive x x' σ =>
-      have hm := hinv.pair_match
-      refine ⟨?_, ?_, hm.mem_x, hm.mem_x', hm.high_x, hm.high_x', ?_⟩
-      · rw [set_regs_ge_orig (by simp [rAlive])]
-        exact hm.reg_alive
-      · rw [set_regs_ge_orig (by simp [rSign])]
-        exact hm.reg_sign
-      · rw [set_regs_ge_orig (by simp [rDiff])]
-        exact hm.reg_diff
+    SimInv0 w q (d_cl.set dst v) st (d.set (regOrig dst) v) :=
+  hinv.of_regs_eq
+    (fun i => by
+      by_cases hi : i = dst
+      · subst hi
+        simp [Data.set]
+      · rw [set_regs_of_val_ne (fun h => hi (Fin.ext h)), hinv.regs_orig i, Data.set_regs,
+          Function.update_of_ne hi])
+    hinv.mem_low (fun _ _ => rfl)
+    (fun _ hk _ => set_regs_of_val_ne (by simp only [regOrig, Fin.val_castAdd]; omega))
 
 /-- Setting `rAlive` to `0` transitions `SimInv0` to `.dead`. -/
 theorem SimInv0.set_dead {w q : ℕ} {d_cl : Data r} {st : PairState q} {d : Data (r + 12)}
@@ -761,39 +712,40 @@ theorem SimInv0.set_dead {w q : ℕ} {d_cl : Data r} {st : PairState q} {d : Dat
 /-- Updating `rSign` to `τ.toNat` updates the sign component of an active `SimInv0`. -/
 theorem SimInv0.set_sign {w q : ℕ} {d_cl : Data r} {x x' : Fin q → Bool} {σ τ : Bool}
     {d : Data (r + 12)} (hinv : SimInv0 w q d_cl (.alive x x' σ) d) :
-    SimInv0 w q d_cl (.alive x x' τ) (d.set (rSign r) τ.toNat) := by
-  have hm := hinv.pair_match
-  refine ⟨fun i => by rw [set_regs_ne (regOrig _) (rSign r), hinv.regs_orig i],
-    hinv.mem_low,
-    by rw [set_regs_ne (rOne r) (rSign r), hinv.reg_one],
-    by rw [set_regs_ne (rBase1 r) (rSign r), hinv.reg_base1],
-    by rw [set_regs_ne (rBase2 r) (rSign r), hinv.reg_base2],
-    ⟨?_, by simp [Data.set], hm.mem_x, hm.mem_x', hm.high_x, hm.high_x', ?_⟩⟩
-  · rw [set_regs_ne (rAlive r) (rSign r)]
-    exact hm.reg_alive
-  · rw [set_regs_ne (rDiff r) (rSign r)]
-    exact hm.reg_diff
+    SimInv0 w q d_cl (.alive x x' τ) (d.set (rSign r) τ.toNat) :=
+  ⟨fun i => by rw [set_regs_ne (regOrig _) (rSign r), hinv.regs_orig i],
+   hinv.mem_low,
+   by rw [set_regs_ne (rOne r) (rSign r), hinv.reg_one],
+   by rw [set_regs_ne (rBase1 r) (rSign r), hinv.reg_base1],
+   by rw [set_regs_ne (rBase2 r) (rSign r), hinv.reg_base2],
+   ⟨by rw [set_regs_ne (rAlive r) (rSign r), hinv.pair_match.reg_alive],
+    by simp [Data.set], hinv.pair_match.mem_x, hinv.pair_match.mem_x',
+    hinv.pair_match.high_x, hinv.pair_match.high_x',
+    by rw [set_regs_ne (rDiff r) (rSign r), hinv.pair_match.reg_diff]⟩⟩
 
 /-- Writing any scratch register `t` with `r + 6 ≤ t.val` preserves `SimInv1`. -/
 theorem SimInv1.set_tmp {w : ℕ} {d_cl : Data r} {alive : Bool} {d : Data (r + 12)}
     (hinv : SimInv1 w d_cl alive d) {t : Fin (r + 12)} (ht : r + 6 ≤ t.val) (v : ℕ) :
     SimInv1 w d_cl alive (d.set t v) :=
-  ⟨fun i => by rw [set_regs_lt_tmp (Nat.lt_trans i.isLt (by omega)) ht, hinv.regs_orig i],
+  ⟨fun i => (set_regs_of_val_ne (by simp only [regOrig, Fin.val_castAdd]; omega)).trans
+      (hinv.regs_orig i),
    hinv.mem_low,
-   by rw [set_regs_lt_tmp (by simp [rOne]) ht, hinv.reg_one],
-   by rw [set_regs_lt_tmp (by simp [rAlive]) ht, hinv.reg_alive]⟩
+   (set_regs_of_val_ne (by simp only [rOne]; omega)).trans hinv.reg_one,
+   (set_regs_of_val_ne (by simp only [rAlive]; omega)).trans hinv.reg_alive⟩
 
 private theorem SimInv1.set_orig {w : ℕ} {d_cl : Data r} {alive : Bool} {d : Data (r + 12)}
     (hinv : SimInv1 w d_cl alive d) (dst : Fin r) (v : ℕ) :
-    SimInv1 w (d_cl.set dst v) alive (d.set (regOrig dst) v) := by
-  refine ⟨fun i => ?_, hinv.mem_low,
-    by rw [set_regs_ge_orig (by simp [rOne]), hinv.reg_one],
-    by rw [set_regs_ge_orig (by simp [rAlive]), hinv.reg_alive]⟩
-  by_cases hi : i = dst
-  · subst hi
-    simp [Data.set]
-  · rw [set_regs_of_val_ne (fun h => hi (Fin.ext h)), hinv.regs_orig i, Data.set_regs,
-      Function.update_of_ne hi]
+    SimInv1 w (d_cl.set dst v) alive (d.set (regOrig dst) v) :=
+  ⟨fun i => by
+     by_cases hi : i = dst
+     · subst hi
+       simp [Data.set]
+     · rw [set_regs_of_val_ne (fun h => hi (Fin.ext h)), hinv.regs_orig i, Data.set_regs,
+         Function.update_of_ne hi],
+   hinv.mem_low,
+   (set_regs_of_val_ne (by simp only [rOne, regOrig, Fin.val_castAdd]; omega)).trans hinv.reg_one,
+   (set_regs_of_val_ne (by simp only [rAlive, regOrig, Fin.val_castAdd]; omega)).trans
+     hinv.reg_alive⟩
 
 /-- Setting `rAlive` to `0` transitions `SimInv1` to `alive = false`. -/
 theorem SimInv1.set_dead {w : ℕ} {d_cl : Data r} {alive : Bool} {d : Data (r + 12)}
@@ -807,39 +759,27 @@ private theorem diff_update_eq {q : ℕ} (x x' : Fin q → Bool) (idx : Fin q) (
       (a' ^^ b').toNat =
     (Finset.univ.filter fun j : Fin q =>
       Function.update x idx a' j ≠ Function.update x' idx b' j).card := by
-  let S := Finset.univ.filter fun j : Fin q => x j ≠ x' j
-  let S' := Finset.univ.filter fun j : Fin q =>
-    Function.update x idx a' j ≠ Function.update x' idx b' j
-  have herase : S.erase idx = S'.erase idx := by
-    ext j
-    simp only [Finset.mem_erase, S, S', Finset.mem_filter, Finset.mem_univ, true_and]
-    constructor <;> rintro ⟨hne, h⟩ <;> refine ⟨hne, ?_⟩
-    · simpa [Function.update_of_ne hne] using h
-    · simpa [Function.update_of_ne hne] using h
-  have h1 : (S.erase idx).card = S.card - (x idx ^^ x' idx).toNat := by
-    by_cases hmem : idx ∈ S
-    · have hne : x idx ≠ x' idx := (Finset.mem_filter.mp hmem).2
-      have hxor : (x idx ^^ x' idx).toNat = 1 := by
-        cases hxa : x idx <;> cases hxb : x' idx <;> simp_all
-      rw [hxor, Finset.card_erase_of_mem hmem]
-    · have heq : x idx = x' idx := by
-        by_contra h
-        exact hmem (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
-      have hxor : (x idx ^^ x' idx).toNat = 0 := by simp [heq]
-      rw [hxor, Nat.sub_zero, Finset.erase_eq_of_notMem hmem]
-  have h2 : S'.card = (S'.erase idx).card + (a' ^^ b').toNat := by
-    by_cases hmem : idx ∈ S'
-    · have hne : a' ≠ b' := by
-        have h := (Finset.mem_filter.mp hmem).2
-        simpa using h
-      have hxor : (a' ^^ b').toNat = 1 := by cases a' <;> cases b' <;> simp_all
+  have hsplit (f g : Fin q → Bool) :
+      (Finset.univ.filter fun j : Fin q => f j ≠ g j).card =
+        ((Finset.univ.filter fun j : Fin q => f j ≠ g j).erase idx).card +
+          (f idx ^^ g idx).toNat := by
+    by_cases h : f idx = g idx
+    · simp [h, Finset.erase_eq_of_notMem]
+    · have hmem : idx ∈ Finset.univ.filter fun j : Fin q => f j ≠ g j :=
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩
+      have hxor : (f idx ^^ g idx).toNat = 1 := by
+        cases hf : f idx <;> cases hg : g idx <;> simp_all
       rw [hxor, Finset.card_erase_add_one hmem]
-    · have heq : a' = b' := by
-        by_contra h
-        exact hmem (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by simpa using h⟩)
-      have hxor : (a' ^^ b').toNat = 0 := by simp [heq]
-      rw [hxor, Nat.add_zero, Finset.erase_eq_of_notMem hmem]
-  rw [← h1, herase, ← h2]
+  have herase :
+      (Finset.univ.filter fun j : Fin q => x j ≠ x' j).erase idx =
+      (Finset.univ.filter fun j : Fin q =>
+        Function.update x idx a' j ≠ Function.update x' idx b' j).erase idx := by
+    ext j
+    by_cases hj : j = idx <;> simp [hj, Function.update_of_ne]
+  have h1 := hsplit x x'
+  have h2 := hsplit (Function.update x idx a') (Function.update x' idx b')
+  simp only [Function.update_self, ← herase] at h2
+  omega
 
 private theorem card_diff_le_pow {w q : ℕ} (x x' : Fin q → Bool)
     (hhi : ∀ j : Fin q, 2 ^ (w - 2) ≤ j.val → x j = false)
@@ -851,26 +791,15 @@ private theorem card_diff_le_pow {w q : ℕ} (x x' : Fin q → Bool)
     obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hn
     rw [Finset.mem_range]
     by_contra hge
-    have hle := Nat.le_of_not_lt hge
-    exact (Finset.mem_filter.mp hj).2 ((hhi j hle).trans (hhi' j hle).symm)
-  calc (Finset.univ.filter fun j : Fin q => x j ≠ x' j).card
-      = ((Finset.univ.filter fun j : Fin q => x j ≠ x' j).image Fin.val).card :=
-        (Finset.card_image_of_injective _ Fin.val_injective).symm
-    _ ≤ (Finset.range (2 ^ (w - 2))).card := Finset.card_le_card hsub
-    _ = 2 ^ (w - 2) := Finset.card_range _
+    exact (Finset.mem_filter.mp hj).2 ((hhi j (by omega)).trans (hhi' j (by omega)).symm)
+  simpa only [Finset.card_image_of_injective _ Fin.val_injective, Finset.card_range] using
+    Finset.card_le_card hsub
 
 private theorem two_pow_decomp {w : ℕ} (hw : 2 ≤ w) :
     2 ^ (w - 1) + 2 ^ (w - 2) + 2 ^ (w - 2) = 2 ^ w := by
-  have hw1 : w = (w - 1) + 1 := by omega
-  have hw2 : w - 1 = (w - 2) + 1 := by omega
-  calc 2 ^ (w - 1) + 2 ^ (w - 2) + 2 ^ (w - 2)
-      = 2 ^ (w - 1) + 2 * 2 ^ (w - 2) := by ring
-    _ = 2 ^ (w - 1) + 2 ^ ((w - 2) + 1) := by rw [pow_succ']
-    _ = 2 * 2 ^ (w - 1) := by
-      rw [← hw2]
-      ring
-    _ = 2 ^ ((w - 1) + 1) := by rw [pow_succ']
-    _ = 2 ^ w := by rw [← hw1]
+  obtain ⟨k, rfl⟩ : ∃ k, w = k + 2 := ⟨w - 2, by omega⟩
+  simp only [Nat.add_sub_cancel, show k + 2 - 1 = k + 1 from by omega, pow_succ]
+  ring
 
 /-- Base address `2 ^ (w - 1) + 2 ^ (w - 2)` fits in `w` bits when `w ≥ 2`. -/
 theorem two_pow_sub_two_add_lt {w : ℕ} (hw : 2 ≤ w) :
@@ -883,11 +812,11 @@ theorem two_pow_sub_two_add_lt {w : ℕ} (hw : 2 ≤ w) :
 theorem fits_base1_add {w j : ℕ} (hw : 1 ≤ w) (hj : j < 2 ^ (w - 2)) :
     Fits w (2 ^ (w - 1) + j) := by
   have hle : 2 ^ (w - 2) ≤ 2 ^ (w - 1) := Nat.pow_le_pow_right Nat.two_pos (by omega)
-  have hw1 : w = (w - 1) + 1 := by omega
-  calc 2 ^ (w - 1) + j < 2 ^ (w - 1) + 2 ^ (w - 1) := by omega
-    _ = 2 * 2 ^ (w - 1) := by ring
-    _ = 2 ^ ((w - 1) + 1) := by rw [pow_succ']
-    _ = 2 ^ w := by rw [← hw1]
+  have h2 : 2 ^ (w - 1) + 2 ^ (w - 1) = 2 ^ w := by
+    obtain ⟨k, rfl⟩ : ∃ k, w = k + 1 := ⟨w - 1, by omega⟩
+    simp only [Nat.add_sub_cancel, pow_succ]
+    ring
+  exact show 2 ^ (w - 1) + j < 2 ^ w by omega
 
 /-- Addresses in the second qubit block `2 ^ (w - 1) + 2 ^ (w - 2) + j` fit in `w` bits for
 `j < 2 ^ (w - 2)`. -/
@@ -924,12 +853,6 @@ theorem exec_updateBitCode {w q : ℕ} (hw : 2 ≤ w) {W : Finset ℕ}
     ∃ d', ExecRandInW w (vmwWriteSet w q W) (updateBitCode r) d (pure (d', 6)) ∧
       SimInv0 w q d_cl (.alive (Function.update x idx a') (Function.update x' idx b') σ) d' := by
   have hm := hinv.pair_match
-  have h1 : 2 ^ (w - 1) + idx.val ∈ vmwWriteSet w q W :=
-    Finset.mem_union_left _ (Finset.mem_union_right _
-      (Finset.mem_image.mpr ⟨idx.val, Finset.mem_range.mpr idx.isLt, rfl⟩))
-  have h2 : 2 ^ (w - 1) + 2 ^ (w - 2) + idx.val ∈ vmwWriteSet w q W :=
-    Finset.mem_union_right _
-      (Finset.mem_image.mpr ⟨idx.val, Finset.mem_range.mpr idx.isLt, rfl⟩)
   -- Step through the 6 instructions: two stores, two XORs, and subtract/add on `rDiff`.
   let d1 := d.write (d.regs (rTmp4 r)) (d.regs (rTmp2 r))
   let d2 := d1.write (d1.regs (rTmp5 r)) (d1.regs (rTmp3 r))
@@ -937,23 +860,15 @@ theorem exec_updateBitCode {w q : ℕ} (hw : 2 ≤ w) {W : Finset ℕ}
   let d4 := d3.set (rTmp2 r) (a' ^^ b').toNat
   let d5 := d4.set (rDiff r) (d.regs (rDiff r) - (x idx ^^ x' idx).toNat)
   let d6 := d5.set (rDiff r) ((d.regs (rDiff r) - (x idx ^^ x' idx).toNat) + (a' ^^ b').toNat)
-  have hsub : d.regs (rDiff r) - (x idx ^^ x' idx).toNat ≤ 2 ^ (w - 2) := by
-    rw [hm.reg_diff]
-    exact (Nat.sub_le _ _).trans (card_diff_le_pow x x' hm.high_x hm.high_x')
+  have hsub : d.regs (rDiff r) - (x idx ^^ x' idx).toNat ≤ 2 ^ (w - 2) :=
+    (Nat.sub_le _ _).trans (hm.reg_diff ▸ card_diff_le_pow x x' hm.high_x hm.high_x')
   have hlt_w : Fits w (2 ^ (w - 1) + 2 ^ (w - 2)) := two_pow_sub_two_add_lt hw
-  have hdiff_fit1 : Fits w (d.regs (rDiff r) - (x idx ^^ x' idx).toNat) :=
-    hlt_w.of_le (hsub.trans (Nat.le_add_left _ _))
-  have hdiff_fit2 : Fits w ((d.regs (rDiff r) - (x idx ^^ x' idx).toNat) + (a' ^^ b').toNat) :=
-    hlt_w.of_le (by
-      have hbit := Bool.toNat_le (a' ^^ b')
-      have hpow1 : 1 ≤ 2 ^ (w - 1) := Nat.one_le_two_pow
-      omega)
   have hs1 : ExecRandInW w (vmwWriteSet w q W) (.op (.store (rTmp4 r) (rTmp2 r)))
       d (pure (d1, 1)) :=
-    .op rfl (by simp [Op.probes, Probe.writes, ht4, h1])
+    .op rfl (by simp [Op.probes, Probe.writes, ht4, vmwWriteSet, idx.isLt])
   have hs2 : ExecRandInW w (vmwWriteSet w q W) (.op (.store (rTmp5 r) (rTmp3 r)))
       d1 (pure (d2, 1)) :=
-    .op rfl (by simp [Op.probes, Probe.writes, d1, ht5, h2])
+    .op rfl (by simp [Op.probes, Probe.writes, d1, ht5, vmwWriteSet, idx.isLt])
   have hs3 : ExecRandInW w (vmwWriteSet w q W) (.op (.bin .xor (rTmp0 r) (rTmp0 r) (rTmp1 r)))
       d2 (pure (d3, 1)) :=
     exec_bin (by simp [d2, d1, ht0, ht1, bool_xor_toNat])
@@ -962,19 +877,19 @@ theorem exec_updateBitCode {w q : ℕ} (hw : 2 ≤ w) {W : Finset ℕ}
       d3 (pure (d4, 1)) :=
     exec_bin (by
       simp only [BinOp.eval, d3, set_regs_ne (rTmp2 r) (rTmp0 r),
-        set_regs_ne (rTmp3 r) (rTmp0 r), d2, d1, Data.write_regs, ht2, ht3,
-        bool_xor_toNat]) ((fits_one (by omega)).of_le (Bool.toNat_le _))
+        set_regs_ne (rTmp3 r) (rTmp0 r), d2, d1, Data.write_regs, ht2, ht3, bool_xor_toNat])
+      ((fits_one (by omega)).of_le (Bool.toNat_le _))
   have hs5 : ExecRandInW w (vmwWriteSet w q W) (.op (.bin .sub (rDiff r) (rDiff r) (rTmp0 r)))
       d4 (pure (d5, 1)) :=
-    exec_bin (by
-      simp only [BinOp.eval, d4, set_regs_ne (rDiff r) (rTmp2 r),
-        set_regs_ne (rTmp0 r) (rTmp2 r), d3, set_regs_ne (rDiff r) (rTmp0 r),
-        Data.set_regs, Function.update_self, d2, d1, Data.write_regs]) hdiff_fit1
+    exec_bin (by update_simp [d4, d3, d2, d1, rDiff, rTmp0, rTmp2])
+      (hlt_w.of_le (hsub.trans (Nat.le_add_left _ _)))
   have hs6 : ExecRandInW w (vmwWriteSet w q W) (.op (.bin .add (rDiff r) (rDiff r) (rTmp2 r)))
       d5 (pure (d6, 1)) :=
-    exec_bin (by
-      simp only [BinOp.eval, d5, set_regs_ne (rTmp2 r) (rDiff r), Data.set_regs,
-        Function.update_self, d4]) hdiff_fit2
+    exec_bin (by update_simp [d5, d4, rDiff, rTmp2])
+      (hlt_w.of_le (by
+        have := Bool.toNat_le (a' ^^ b')
+        have : 1 ≤ 2 ^ (w - 1) := Nat.one_le_two_pow
+        omega))
   refine ⟨d6, by simpa only [updateBitCode, seqCodes] using
     hs1.seq_pure_pure (hs2.seq_pure_pure (hs3.seq_pure_pure (hs4.seq_pure_pure
       (hs5.seq_pure_pure hs6)))), ?_⟩
@@ -985,57 +900,39 @@ theorem exec_updateBitCode {w q : ℕ} (hw : 2 ≤ w) {W : Finset ℕ}
       (Function.update d.mem (2 ^ (w - 1) + idx.val) a'.toNat)
       (2 ^ (w - 1) + 2 ^ (w - 2) + idx.val) b'.toNat := by
     simp [d6, d5, d4, d3, d2, d1, ht2, ht3, ht4, ht5]
-  have hinv4 : SimInv0 w q d_cl (.alive x x' σ) ((d.set (rTmp0 r) (x idx ^^ x' idx).toNat).set
-      (rTmp2 r) (a' ^^ b').toNat) :=
-    (hinv.set_tmp (t := rTmp0 r) (by simp [rTmp0]) _).set_tmp (t := rTmp2 r) (by simp [rTmp2]) _
-  have hm4 := hinv4.pair_match
-  have hkeep : ∀ reg, reg ≠ rDiff r → d6.regs reg =
-      ((d.set (rTmp0 r) (x idx ^^ x' idx).toNat).set (rTmp2 r) (a' ^^ b').toNat).regs reg :=
-    fun reg hne => by
-      simp only [d6, d5, Data.set_regs, Function.update_of_ne hne]
-      rfl
-  refine ⟨fun i => (hkeep _ (reg_ne (by
-      have hlt : (regOrig i).val < r := i.isLt
-      simp only [rDiff]
-      omega))).trans (hinv4.regs_orig i),
+  have hreg : ∀ reg : Fin (r + 12), reg.val < r + 5 → d6.regs reg = d.regs reg := fun reg hlt => by
+    update_simp [d6, d5, d4, d3, d2, d1, rDiff, rTmp2, rTmp0]
+  refine ⟨fun i =>
+      (hreg _ (by simp only [regOrig, Fin.val_castAdd]; omega)).trans (hinv.regs_orig i),
     fun a ha => by
       rw [hmem6]
-      update_simp
-      exact hinv.mem_low a ha,
-    (hkeep _ (reg_ne (by simp [rOne, rDiff]))).trans hinv4.reg_one,
-    (hkeep _ (reg_ne (by simp [rBase1, rDiff]))).trans hinv4.reg_base1,
-    (hkeep _ (reg_ne (by simp [rBase2, rDiff]))).trans hinv4.reg_base2,
-    ⟨(hkeep _ (reg_ne (by simp [rAlive, rDiff]))).trans hm4.reg_alive,
-     (hkeep _ (reg_ne (by simp [rSign, rDiff]))).trans hm4.reg_sign,
+      update_simp using hinv.mem_low a ha,
+    (hreg _ (by simp [rOne])).trans hinv.reg_one,
+    (hreg _ (by simp [rBase1])).trans hinv.reg_base1,
+    (hreg _ (by simp [rBase2])).trans hinv.reg_base2,
+    ⟨(hreg _ (by simp [rAlive])).trans hm.reg_alive,
+     (hreg _ (by simp [rSign])).trans hm.reg_sign,
      fun j hj => by
-      rw [hmem6]
-      by_cases hji : j = idx
-      · subst hji
-        have hpos : 0 < 2 ^ (w - 2) := Nat.two_pow_pos _
-        update_simp
-      · have hval : j.val ≠ idx.val := fun h => hji (Fin.ext h)
-        update_simp
-        exact hm.mem_x j hj,
+       have hpos : 0 < 2 ^ (w - 2) := Nat.two_pow_pos _
+       rw [hmem6]
+       by_cases hji : j = idx
+       · subst hji
+         update_simp
+       · have : j.val ≠ idx.val := Fin.val_ne_of_ne hji
+         update_simp using hm.mem_x j hj,
      fun j hj => by
-      rw [hmem6]
-      by_cases hji : j = idx
-      · subst hji
-        update_simp
-      · have hval : j.val ≠ idx.val := fun h => hji (Fin.ext h)
-        update_simp
-        exact hm.mem_x' j hj,
+       rw [hmem6]
+       by_cases hji : j = idx
+       · subst hji
+         update_simp
+       · have : j.val ≠ idx.val := Fin.val_ne_of_ne hji
+         update_simp using hm.mem_x' j hj,
      fun j hj => by
-      have hji : j ≠ idx := fun h => by
-        subst h
-        omega
-      update_simp
-      exact hm.high_x j hj,
+       have : j ≠ idx := fun h => absurd (h ▸ hj) (not_le.mpr hidx)
+       update_simp using hm.high_x j hj,
      fun j hj => by
-      have hji : j ≠ idx := fun h => by
-        subst h
-        omega
-      update_simp
-      exact hm.high_x' j hj,
+       have : j ≠ idx := fun h => absurd (h ▸ hj) (not_le.mpr hidx)
+       update_simp using hm.high_x' j hj,
      by simp only [d6, Data.set_regs, Function.update_self, hm.reg_diff]
         exact diff_update_eq x x' idx a' b'⟩⟩
 
@@ -1043,29 +940,16 @@ private theorem SimInv0.write_low {w q : ℕ} {d_cl : Data r} {st : PairState q}
     {d : Data (r + 12)} (hinv : SimInv0 w q d_cl st d) {addr : ℕ} (hlt : addr < 2 ^ (w - 2))
     (v : ℕ) : SimInv0 w q (d_cl.write addr v) st (d.write addr v) := by
   have hpow : 2 ^ (w - 2) ≤ 2 ^ (w - 1) := Nat.pow_le_pow_right Nat.two_pos (by omega)
-  refine ⟨hinv.regs_orig, fun a ha => by
-      simp only [Data.write_mem]
-      by_cases hae : a = addr <;> simp [hae, hinv.mem_low a ha],
-    hinv.reg_one, hinv.reg_base1, hinv.reg_base2, ?_⟩
-  cases st with
-  | dead => exact hinv.pair_match
-  | alive x x' σ =>
-    have hm := hinv.pair_match
-    refine ⟨hm.reg_alive, hm.reg_sign, fun j hj => ?_, fun j hj => ?_, hm.high_x, hm.high_x',
-      hm.reg_diff⟩
-    · simp only [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
-      exact hm.mem_x j hj
-    · simp only [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
-      exact hm.mem_x' j hj
+  exact hinv.of_regs_eq hinv.regs_orig
+    (fun a ha => by by_cases hae : a = addr <;> simp [Data.write_mem, hae, hinv.mem_low a ha])
+    (fun a ha => by rw [Data.write_mem, Function.update_of_ne (by omega)])
+    (fun _ _ _ => rfl)
 
 private theorem SimInv1.write_low {w : ℕ} {d_cl : Data r} {alive : Bool} {d : Data (r + 12)}
     (hinv : SimInv1 w d_cl alive d) (addr v : ℕ) :
     SimInv1 w (d_cl.write addr v) alive (d.write addr v) :=
-  ⟨hinv.regs_orig, fun a ha => by
-      simp only [Data.write_mem]
-      by_cases hae : a = addr <;> simp [hae, hinv.mem_low a ha],
+  ⟨hinv.regs_orig,
+   fun a ha => by by_cases hae : a = addr <;> simp [Data.write_mem, hae, hinv.mem_low a ha],
    hinv.reg_one, hinv.reg_alive⟩
 
 private theorem exec_width_sub_two {w : ℕ} (hw : 2 ≤ w) {W : Finset ℕ}
@@ -1075,22 +959,19 @@ private theorem exec_width_sub_two {w : ℕ} (hw : 2 ≤ w) {W : Finset ℕ}
         [ .op (.width (rTmp0 r)),
           .op (.const (rTmp1 r) 2),
           .op (.bin .sub (regOrig dst) (rTmp0 r) (rTmp1 r)) ]) d
-      (pure (((d.set (rTmp0 r) w).set (rTmp1 r) 2).set (regOrig dst) (w - 2), 3)) := by
-  let d1 := d.set (rTmp0 r) w
-  let d2 := d1.set (rTmp1 r) 2
-  let d3 := d2.set (regOrig dst) (w - 2)
-  have hs1 : ExecRandInW w W (.op (.width (rTmp0 r))) d (pure (d1, 1)) :=
+      (pure (((d.set (rTmp0 r) w).set (rTmp1 r) 2).set (regOrig dst) (w - 2), 3)) :=
+  have hs1 : ExecRandInW w W (.op (.width (rTmp0 r))) d (pure (d.set (rTmp0 r) w, 1)) :=
     .op (Op.eval_alu_eq_some.mpr ⟨w, rfl, Nat.lt_two_pow_self, rfl⟩)
       (by simp [Op.width, Op.probes, Probe.writes])
-  have hs2 : ExecRandInW w W (.op (.const (rTmp1 r) 2)) d1 (pure (d2, 1)) :=
-    .op (by simp [Op.eval, Data.put_of_fits (Fits.mono (by decide : Fits 2 2) hw), d2])
+  have hs2 : ExecRandInW w W (.op (.const (rTmp1 r) 2)) (d.set (rTmp0 r) w)
+      (pure ((d.set (rTmp0 r) w).set (rTmp1 r) 2, 1)) :=
+    .op (by simp [Op.eval, Data.put_of_fits (Fits.mono (by decide : Fits 2 2) hw)])
       (by simp [Op.probes, Probe.writes])
-  have hs3 : ExecRandInW w W
-      (.op (.bin .sub (regOrig dst) (rTmp0 r) (rTmp1 r))) d2 (pure (d3, 1)) :=
-    exec_bin (by
-      simp only [BinOp.eval, d2, set_regs_ne (rTmp0 r) (rTmp1 r), d1, Data.set_regs,
-        Function.update_self]) hfit
-  simpa only [seqCodes] using hs1.seq_pure_pure (hs2.seq_pure_pure hs3)
+  have hs3 : ExecRandInW w W (.op (.bin .sub (regOrig dst) (rTmp0 r) (rTmp1 r)))
+      ((d.set (rTmp0 r) w).set (rTmp1 r) 2)
+      (pure (((d.set (rTmp0 r) w).set (rTmp1 r) 2).set (regOrig dst) (w - 2), 1)) :=
+    exec_bin (by update_simp [rTmp0, rTmp1]) hfit
+  by simpa only [seqCodes] using hs1.seq_pure_pure (hs2.seq_pure_pure hs3)
 
 private theorem exec_liftClassicalOp {w : ℕ} (hw : 2 ≤ w) {W : Finset ℕ}
     {Inv : Data r → Data (r + 12) → Prop}
@@ -1109,50 +990,38 @@ private theorem exec_liftClassicalOp {w : ℕ} (hw : 2 ≤ w) {W : Finset ℕ}
   cases o with
   | const dst v =>
     obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp ho
-    exact ⟨d.set (regOrig dst) v, 1,
-      .op (by simp [Op.eval, Data.put_of_fits (hv.mono (w' := w) (by omega))])
-        (by simp [Op.probes, Probe.writes]), hset_orig hinv dst v⟩
+    exact ⟨_, 1, .op (by simp [Op.eval, Data.put_of_fits (hv.mono (w' := w) (by omega))])
+      (by simp [Op.probes, Probe.writes]), hset_orig hinv dst v⟩
   | copy dst src =>
     cases ho
-    exact ⟨d.set (regOrig dst) (d.regs (regOrig src)), 1,
-      .op rfl (by simp [Op.probes, Probe.writes]), by
-        rw [hregs hinv src]
-        exact hset_orig hinv dst (d_cl.regs src)⟩
+    exact ⟨_, 1, .op rfl (by simp [Op.probes, Probe.writes]),
+      hregs hinv src ▸ hset_orig hinv dst (d_cl.regs src)⟩
   | alu f dst args =>
     cases f with
     | bin bop =>
       obtain ⟨v, hv, hfit, rfl⟩ := Op.eval_alu_eq_some.mp ho
-      exact ⟨d.set (regOrig dst) v, 1,
-        .op (Op.eval_alu_eq_some.mpr ⟨v, by
-          change StandardOp.eval w (.bin bop) (d.regs ∘ fun k => regOrig (args k)) = some v
-          change StandardOp.eval (w - 2) (.bin bop) (d_cl.regs ∘ args) = some v at hv
-          have hargs : (d.regs ∘ fun k => regOrig (args k)) = d_cl.regs ∘ args :=
-            funext fun k => hregs hinv (args k)
-          rw [hargs]
+      exact ⟨_, 1, .op (Op.eval_alu_eq_some.mpr ⟨v, by
+          simp only [StandardOp.eval,
+            show (d.regs ∘ fun k => regOrig (args k)) = d_cl.regs ∘ args from
+            funext fun k => hregs hinv (args k)] at hv ⊢
           exact hv,
-          hfit.mono (by omega), rfl⟩) (by simp [Op.probes, Probe.writes]),
-        hset_orig hinv dst v⟩
+          hfit.mono (by omega), rfl⟩) (by simp [Op.probes, Probe.writes]), hset_orig hinv dst v⟩
     | width =>
       obtain ⟨v, hv, hfit, rfl⟩ := Op.eval_alu_eq_some.mp ho
-      have hveq : v = w - 2 := (Option.some.inj hv).symm
-      subst hveq
+      cases Option.some.inj hv
       exact ⟨_, 3, exec_width_sub_two hw dst d (hfit.mono (by omega)),
         hset_orig (hset_tmp (hset_tmp hinv (t := rTmp0 r) (by simp [rTmp0]) w)
           (t := rTmp1 r) (by simp [rTmp1]) 2) dst (w - 2)⟩
   | load dst addr =>
     cases ho
-    refine ⟨d.set (regOrig dst) (d.mem (d.regs (regOrig addr))), 1,
-      .op rfl (by simp [Op.probes, Probe.writes]), ?_⟩
-    rw [hregs hinv addr, hmem hinv _ (hb.1 addr)]
-    exact hset_orig hinv dst (d_cl.mem (d_cl.regs addr))
+    exact ⟨_, 1, .op rfl (by simp [Op.probes, Probe.writes]), by
+      rw [hregs hinv addr, hmem hinv _ (hb.1 addr)]
+      exact hset_orig hinv dst (d_cl.mem (d_cl.regs addr))⟩
   | store addr src =>
     cases ho
-    refine ⟨d.write (d.regs (regOrig addr)) (d.regs (regOrig src)), 1,
-      .op rfl (by
-        simp only [Op.probes, Probe.writes, hregs hinv addr] at hW ⊢
-        exact hW), ?_⟩
-    rw [hregs hinv addr, hregs hinv src]
-    exact hwrite hinv (d_cl.regs addr) (d_cl.regs src) (hb.1 addr)
+    exact ⟨_, 1, .op rfl (by simpa only [Op.probes, Probe.writes, hregs hinv addr] using hW), by
+      rw [hregs hinv addr, hregs hinv src]
+      exact hwrite hinv (d_cl.regs addr) (d_cl.regs src) (hb.1 addr)⟩
 
 /-- Simulate a classical controller operation under `SimInv0`. -/
 theorem exec_liftClassicalOp_0 {w q : ℕ} (hw : 2 ≤ w) {W : Finset ℕ}

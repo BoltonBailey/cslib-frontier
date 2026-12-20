@@ -13,14 +13,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.Executable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
@@ -108,46 +104,32 @@ private theorem QMRuns.refl {σ : Type*} {M : QueryMachine σ} {w : List Bool}
     QMRuns M w encS B s s 0 where
   run_eq := rfl
   not_halted := fun _ h => nomatch h
-  bound := fun i hi => by
-    obtain rfl : i = 0 := by omega
-    exact hb
+  bound := fun _ hi => Nat.eq_zero_of_le_zero hi ▸ hb
 
 private theorem QMRuns.step {σ : Type*} {M : QueryMachine σ} {w : List Bool}
     {encS : σ ↪ List Bool} {B : ℕ} {s s' : σ}
     (hnh : M.halted s = false) (hnext : M.next (s, M.read w s) = s')
     (hb₁ : (encS s).length ≤ B) (hb₂ : (encS s').length ≤ B) :
     QMRuns M w encS B s s' 1 where
-  run_eq := by
-    rw [QueryMachine.runFrom_succ, QueryMachine.runFrom_zero, QueryMachine.step, hnh]
-    exact hnext
-  not_halted := fun i hi => by
-    obtain rfl : i = 0 := by omega
-    exact hnh
+  run_eq := by simp [QueryMachine.runFrom_succ, QueryMachine.step, hnh, hnext]
+  not_halted := fun _ hi => Nat.eq_zero_of_le_zero (Nat.lt_succ_iff.mp hi) ▸ hnh
   bound := fun i hi => by
     rcases Nat.eq_zero_or_pos i with rfl | hpos
     · exact hb₁
     · obtain rfl : i = 1 := by omega
-      rw [QueryMachine.runFrom_succ, QueryMachine.runFrom_zero, QueryMachine.step, hnh, hnext]
-      exact hb₂
+      simpa [QueryMachine.runFrom_succ, QueryMachine.step, hnh, hnext] using hb₂
 
 private theorem QMRuns.trans {σ : Type*} {M : QueryMachine σ} {w : List Bool}
     {encS : σ ↪ List Bool} {B : ℕ} {s₁ s₂ s₃ : σ} {T₁ T₂ : ℕ}
     (h₁ : QMRuns M w encS B s₁ s₂ T₁) (h₂ : QMRuns M w encS B s₂ s₃ T₂) :
     QMRuns M w encS B s₁ s₃ (T₁ + T₂) where
   run_eq := by rw [QueryMachine.runFrom_add, h₁.run_eq, h₂.run_eq]
-  not_halted := fun i hi => by
-    by_cases hlt : i < T₁
-    · exact h₁.not_halted i hlt
-    · have hge : T₁ ≤ i := by omega
-      have heq : i = T₁ + (i - T₁) := by omega
-      rw [heq, QueryMachine.runFrom_add, h₁.run_eq]
-      exact h₂.not_halted (i - T₁) (by omega)
-  bound := fun i hi => by
-    by_cases hle : i ≤ T₁
-    · exact h₁.bound i hle
-    · have heq : i = T₁ + (i - T₁) := by omega
-      rw [heq, QueryMachine.runFrom_add, h₁.run_eq]
-      exact h₂.bound (i - T₁) (by omega)
+  not_halted := fun i hi => (lt_or_ge i T₁).elim (h₁.not_halted i) fun hge => by
+    rw [show i = T₁ + (i - T₁) by omega, QueryMachine.runFrom_add, h₁.run_eq]
+    exact h₂.not_halted (i - T₁) (by omega)
+  bound := fun i hi => (le_or_gt i T₁).elim (h₁.bound i) fun hgt => by
+    rw [show i = T₁ + (i - T₁) by omega, QueryMachine.runFrom_add, h₁.run_eq]
+    exact h₂.bound (i - T₁) (by omega)
 
 private theorem QMRuns.step_of_end {σ : Type*} {M : QueryMachine σ} {w : List Bool}
     {encS : σ ↪ List Bool} {B : ℕ} {s₀ s : σ} {T : ℕ}
@@ -155,6 +137,11 @@ private theorem QMRuns.step_of_end {σ : Type*} {M : QueryMachine σ} {w : List 
     (hnext : M.next (s, M.read w s) = s') (hb' : (encS s').length ≤ B) :
     QMRuns M w encS B s₀ s' (T + 1) :=
   h.trans (QMRuns.step hnh hnext (by simpa [h.run_eq] using h.bound T le_rfl) hb')
+
+private theorem next_of_read {σ : Type*} {M : QueryMachine σ} {w : List Bool} {s s' : σ}
+    {b : Option Bool} (hr : w[M.query s]? = b) (hn : M.next (s, b) = s') :
+    M.next (s, M.read w s) = s' := by
+  rw [QueryMachine.read, hr, hn]
 
 private theorem QMRuns.loop {σ : Type*} {M : QueryMachine σ} {w : List Bool}
     {encS : σ ↪ List Bool} {B : ℕ} (f : ℕ → σ) (n : ℕ)
@@ -170,6 +157,16 @@ private theorem QMRuns.loop {σ : Type*} {M : QueryMachine σ} {w : List Bool}
       (fun k hk => hb k (by omega))).step_of_end (f (n + 1))
       (hnh n (Nat.lt_succ_self n)) (hnext n (Nat.lt_succ_self n)) (hb n (Nat.lt_succ_self n))
 
+private theorem QMRuns.loop_then_step {σ : Type*} {M : QueryMachine σ} {w : List Bool}
+    {encS : σ ↪ List Bool} {B : ℕ} (f : ℕ → σ) (sEnd : σ) (n : ℕ)
+    (hb : ∀ k ≤ n, (encS (f k)).length ≤ B) (hbEnd : (encS sEnd).length ≤ B)
+    (hnh : ∀ k ≤ n, M.halted (f k) = false)
+    (hstep : ∀ k < n, M.next (f k, M.read w (f k)) = f (k + 1))
+    (hend : M.next (f n, M.read w (f n)) = sEnd) :
+    QMRuns M w encS B (f 0) sEnd (n + 1) :=
+  (QMRuns.loop f n (hb 0 (Nat.zero_le _)) (fun k hk => hnh k hk.le) hstep
+    (fun k hk => hb (k + 1) hk)).step_of_end sEnd (hnh n le_rfl) hend hbEnd
+
 private theorem QMRuns.loop2 {σ : Type*} {M : QueryMachine σ} {w : List Bool}
     {encS : σ ↪ List Bool} {B : ℕ} (f g : ℕ → σ) (n : ℕ)
     (h0 : (encS (f 0)).length ≤ B)
@@ -181,11 +178,10 @@ private theorem QMRuns.loop2 {σ : Type*} {M : QueryMachine σ} {w : List Bool}
   induction n with
   | zero => exact QMRuns.refl h0
   | succ n ih =>
-    have hprev := ih fun k hk => hstep k (by omega)
     obtain ⟨hnh₁, hn₁, hbg, hnh₂, hn₂, hbf'⟩ := hstep n (Nat.lt_succ_self n)
-    have h := (hprev.step_of_end (g n) hnh₁ hn₁ hbg).step_of_end (f (n + 1)) hnh₂ hn₂ hbf'
-    have htime : 2 * n + 1 + 1 = 2 * (n + 1) := by omega
-    rwa [htime] at h
+    have h := ((ih fun k hk => hstep k (by omega)).step_of_end (g n) hnh₁ hn₁ hbg).step_of_end
+      (f (n + 1)) hnh₂ hn₂ hbf'
+    rwa [show 2 * n + 1 + 1 = 2 * (n + 1) by omega] at h
 
 /-- Little-endian binary fold accumulating `bits` into `(acc, pow2)`. -/
 private def bitsFold (acc pow2 : ℕ) (bits : List Bool) : ℕ × ℕ :=
@@ -240,14 +236,39 @@ private theorem bitsFold_step_bounds {v L d : ℕ} (hv : v ≤ L) (hd : d < v.bi
     (bitsFold 0 1 (v.bits.take (d + 1))).2 ≤ 2 * L + 1 := by
   have hpow : 2 ^ (d + 1) ≤ 2 * L + 1 :=
     (Nat.pow_le_pow_right (by decide) hd).trans ((two_pow_bits_length_le v).trans (by omega))
-  have hp2 : (bitsFold 0 1 (v.bits.take d)).2 = 2 ^ d := bitsFold_take_pow2 hd.le
-  have hp2' : (bitsFold 0 1 (v.bits.take (d + 1))).2 = 2 ^ (d + 1) := bitsFold_take_pow2 hd
-  refine ⟨bitsFold_take_val_le hv d, ?_, bitsFold_take_val_le hv (d + 1), ?_⟩
-  · rw [hp2]
-    rw [pow_succ'] at hpow
-    omega
-  · rw [hp2']
-    exact hpow
+  rw [bitsFold_take_pow2 hd.le, bitsFold_take_pow2 hd]
+  rw [pow_succ'] at hpow
+  exact ⟨bitsFold_take_val_le hv d, by omega, bitsFold_take_val_le hv (d + 1), by omega⟩
+
+private theorem QMRuns.decodeBits {σ : Type*} {M : QueryMachine σ} {w : List Bool}
+    {encS : σ ↪ List Bool} {B v L : ℕ}
+    (f g : ℕ → ℕ → ℕ → σ) (hv : v ≤ L)
+    (hbf : ∀ d ≤ (Nat.bits v).length, ∀ acc p2, acc ≤ L → p2 ≤ 2 * L + 1 →
+      (encS (f d acc p2)).length ≤ B)
+    (hbg : ∀ d < (Nat.bits v).length, ∀ acc p2, acc ≤ L → p2 ≤ 2 * L + 1 →
+      (encS (g d acc p2)).length ≤ B)
+    (hstep_f : ∀ d < (Nat.bits v).length, ∀ acc p2,
+      M.halted (f d acc p2) = false ∧ M.next (f d acc p2, M.read w (f d acc p2)) = g d acc p2)
+    (hstep_g : ∀ d (hd : d < (Nat.bits v).length), ∀ acc p2,
+      M.halted (g d acc p2) = false ∧
+      M.next (g d acc p2, M.read w (g d acc p2)) =
+        f (d + 1) (if (Nat.bits v)[d] then acc + p2 else acc) (2 * p2)) :
+    QMRuns M w encS B (f 0 0 1) (f (Nat.bits v).length v (2 ^ (Nat.bits v).length))
+      (2 * (Nat.bits v).length) := by
+  have h := QMRuns.loop2
+    (fun d => f d (bitsFold 0 1 ((Nat.bits v).take d)).1 (bitsFold 0 1 ((Nat.bits v).take d)).2)
+    (fun d => g d (bitsFold 0 1 ((Nat.bits v).take d)).1 (bitsFold 0 1 ((Nat.bits v).take d)).2)
+    (Nat.bits v).length
+    (hbf 0 (Nat.zero_le _) 0 1 (Nat.zero_le _) (by omega))
+    fun d hd => by
+      obtain ⟨hv₀, hp₀, hv₁, hp₁⟩ := bitsFold_step_bounds hv hd
+      obtain ⟨hnh1, hn1⟩ := hstep_f d hd _ _
+      obtain ⟨hnh2, hn2⟩ := hstep_g d hd _ _
+      exact ⟨hnh1, hn1, hbg d hd _ _ hv₀ hp₀, hnh2,
+        (bitsFold_take_succ hd).symm ▸ hn2,
+        hbf (d + 1) hd _ _ hv₁ hp₁⟩
+  rw [List.take_length, bitsFold_natBits, List.take_zero] at h
+  exact h
 
 private theorem encGate_split_pos_end {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
     {v : ℕ} (hv : v < c.code.1.length) :
@@ -268,8 +289,7 @@ private theorem circ_layout {n : ℕ} (c : Circuit Unbounded.extSignature n 1) :
       delimit (List.replicate n true) ++
         (delimit (encList (Circuit.encGate Unbounded.encExtOp) c.code.1) ++
           delimit (Nat.bits (c.outputs 0).toNat)) := by
-  have hout : c.code.2 = [(c.outputs 0).toNat] := by
-    simp [Circuit.code]
+  have hout : c.code.2 = [(c.outputs 0).toNat] := by simp [Circuit.code]
   rw [Circuit.encCircuit_apply, encProd_apply, encUnary_apply, Circuit.encCode, encProd_apply,
     hout, encList_cons, encList_nil, List.append_nil, encNat_apply]
 
@@ -309,19 +329,23 @@ private theorem arity_add_size_le_circLen {n : ℕ} (c : Circuit Unbounded.extSi
   omega
 
 private theorem getElem?_inst_circ_odd {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
-    (x : BitString n) {p : ℕ} {b : Bool} (hp : p < (Unbounded.encExtCircuit 1 ⟨n, c⟩).length)
+    (x : BitString n) {p : ℕ} {b : Bool}
     (h : (Unbounded.encExtCircuit 1 ⟨n, c⟩)[p]? = some b) :
     (encUnboundedXorCircuitValue ⟨n, c, x⟩)[2 * p + 1]? = some b := by
-  rw [List.getElem?_eq_getElem hp] at h
-  exact (getElem?_inst_circ c x hp).2.trans h
+  obtain ⟨hp, hget⟩ := List.getElem?_eq_some_iff.mp h
+  exact (getElem?_inst_circ c x hp).2.trans (congrArg some hget)
+
+private theorem getElem?_circ_after_n {n : ℕ} (c : Circuit Unbounded.extSignature n 1) (k : ℕ) :
+    (Unbounded.encExtCircuit 1 ⟨n, c⟩)[2 * n + 1 + k]? =
+      (delimit (encList (Circuit.encGate Unbounded.encExtOp) c.code.1) ++
+        delimit (Nat.bits (c.outputs 0).toNat))[k]? := by
+  rw [circ_layout, show 2 * n + 1 + k = 2 * (List.replicate n true).length + 1 + k by simp,
+    getElem?_delimit_append_boundary]
 
 private theorem getElem?_inst_unary {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
     (x : BitString n) {u : ℕ} (hu : u < n) :
     (encUnboundedXorCircuitValue ⟨n, c, x⟩)[4 * u + 1]? = some true := by
-  have hlen : 2 * u < (Unbounded.encExtCircuit 1 ⟨n, c⟩).length := by
-    rw [circ_layout, length_delimit_append, List.length_replicate]
-    omega
-  have h := getElem?_inst_circ_odd c x hlen (by
+  have h := getElem?_inst_circ_odd c x (p := 2 * u) (by
     rw [circ_layout]
     exact (getElem?_delimit_append (List.replicate n true) _ (by simpa using hu)).1)
   rwa [show 2 * (2 * u) + 1 = 4 * u + 1 by ring] at h
@@ -329,10 +353,7 @@ private theorem getElem?_inst_unary {n : ℕ} (c : Circuit Unbounded.extSignatur
 private theorem getElem?_inst_unary_end {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
     (x : BitString n) :
     (encUnboundedXorCircuitValue ⟨n, c, x⟩)[4 * n + 1]? = some false := by
-  have hlen : 2 * n < (Unbounded.encExtCircuit 1 ⟨n, c⟩).length := by
-    rw [circ_layout, length_delimit_append, List.length_replicate]
-    omega
-  have h := getElem?_inst_circ_odd c x hlen (by
+  have h := getElem?_inst_circ_odd c x (p := 2 * n) (by
     rw [circ_layout]
     simpa only [List.length_replicate] using
       getElem?_delimit_append_length (List.replicate n true) _)
@@ -344,66 +365,29 @@ private theorem getElem?_inst_gates {n : ℕ} (c : Circuit Unbounded.extSignatur
     (encUnboundedXorCircuitValue ⟨n, c, x⟩)[4 * n + 4 * q + 3]? = some true ∧
     (encUnboundedXorCircuitValue ⟨n, c, x⟩)[4 * n + 4 * q + 5]? =
       some (encList (Circuit.encGate Unbounded.encExtOp) c.code.1)[q] := by
-  set encG := encList (Circuit.encGate Unbounded.encExtOp) c.code.1
-  have hlen1 : 2 * n + 1 + 2 * q < (Unbounded.encExtCircuit 1 ⟨n, c⟩).length := by
-    rw [circ_layout, length_delimit_append, List.length_replicate, length_delimit_append]; omega
-  have hlen2 : 2 * n + 1 + (2 * q + 1) < (Unbounded.encExtCircuit 1 ⟨n, c⟩).length := by
-    rw [circ_layout, length_delimit_append, List.length_replicate, length_delimit_append]; omega
-  have ha := (getElem?_inst_circ c x hlen1).2
-  have hb := (getElem?_inst_circ c x hlen2).2
-  have hpa : 2 * (2 * n + 1 + 2 * q) + 1 = 4 * n + 4 * q + 3 := by ring
-  have hpb : 2 * (2 * n + 1 + (2 * q + 1)) + 1 = 4 * n + 4 * q + 5 := by ring
-  rw [hpa] at ha; rw [hpb] at hb
-  have hg := getElem?_delimit_append encG (delimit (Nat.bits (c.outputs 0).toNat)) hq
-  have hc1 : (Unbounded.encExtCircuit 1 ⟨n, c⟩)[2 * n + 1 + 2 * q]? = some true := by
-    rw [circ_layout, show 2 * n + 1 + 2 * q = 2 * (List.replicate n true).length + 1 + 2 * q by
-      simp, getElem?_delimit_append_boundary]
-    exact hg.1
-  have hc2 : (Unbounded.encExtCircuit 1 ⟨n, c⟩)[2 * n + 1 + (2 * q + 1)]? = some encG[q] := by
-    rw [circ_layout, show 2 * n + 1 + (2 * q + 1) =
-        2 * (List.replicate n true).length + 1 + (2 * q + 1) by simp,
-      getElem?_delimit_append_boundary]
-    exact hg.2
-  rw [List.getElem?_eq_getElem hlen1] at hc1
-  rw [List.getElem?_eq_getElem hlen2] at hc2
-  exact ⟨ha.trans hc1, hb.trans hc2⟩
-
-private theorem two_mul_lt_length_delimit {bs : List Bool} {k : ℕ} (h : k ≤ bs.length) :
-    2 * k < (delimit bs).length := by
-  simp only [length_delimit]
-  exact Nat.lt_succ_of_le (Nat.mul_le_mul_left 2 h)
-
-private theorem two_mul_add_one_lt_length_delimit {bs : List Bool} {k : ℕ} (h : k < bs.length) :
-    2 * k + 1 < (delimit bs).length := by
-  simp only [length_delimit]
-  exact Nat.add_lt_add_right (Nat.mul_lt_mul_of_pos_left h Nat.zero_lt_two) 1
+  have hg := getElem?_delimit_append (encList (Circuit.encGate Unbounded.encExtOp) c.code.1)
+    (delimit (Nat.bits (c.outputs 0).toNat)) hq
+  refine ⟨?_, ?_⟩
+  · rw [show 4 * n + 4 * q + 3 = 2 * (2 * n + 1 + 2 * q) + 1 by ring]
+    exact getElem?_inst_circ_odd c x ((getElem?_circ_after_n c _).trans hg.1)
+  · rw [show 4 * n + 4 * q + 5 = 2 * (2 * n + 1 + (2 * q + 1)) + 1 by ring]
+    exact getElem?_inst_circ_odd c x ((getElem?_circ_after_n c _).trans hg.2)
 
 private theorem getElem?_inst_gate_frame {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
     (x : BitString n) {gs₁ gs₂ : List (Unbounded.ExtOp × List ℕ)}
     {g₀ : Unbounded.ExtOp × List ℕ} (hsplit : c.code.1 = gs₁ ++ g₀ :: gs₂)
     {off : ℕ} {b : Bool}
-    (hoff : off < (delimit (Circuit.encGate Unbounded.encExtOp g₀)).length)
     (hframe : (delimit (Circuit.encGate Unbounded.encExtOp g₀) ++
       encList (Circuit.encGate Unbounded.encExtOp) gs₂)[off]? = some b) :
     (encUnboundedXorCircuitValue ⟨n, c, x⟩)[4 * n +
       4 * ((encList (Circuit.encGate Unbounded.encExtOp) gs₁).length + off) + 5]? =
       some b := by
-  set encG := encList (Circuit.encGate Unbounded.encExtOp) c.code.1
-  set pos₀ := (encList (Circuit.encGate Unbounded.encExtOp) gs₁).length
-  have henc_split : encG = encList (Circuit.encGate Unbounded.encExtOp) gs₁ ++
-      (delimit (Circuit.encGate Unbounded.encExtOp g₀) ++
-        encList (Circuit.encGate Unbounded.encExtOp) gs₂) := by
-    dsimp only [encG]; rw [hsplit, encList_append, encList_cons]
-  have hq : pos₀ + off < encG.length := by
-    rw [henc_split, List.length_append, List.length_append]; omega
-  have hbit : encG[pos₀ + off] = b := by
-    have hget : encG[pos₀ + off]? = some b := by
-      rw [henc_split, List.getElem?_append_right (Nat.le_add_right _ _)]
-      simpa only [pos₀, Nat.add_sub_cancel_left] using hframe
-    rw [List.getElem?_eq_getElem hq] at hget
-    exact Option.some.inj hget
-  have h1 := (getElem?_inst_gates c x hq).2
-  rwa [hbit] at h1
+  have hget : (encList (Circuit.encGate Unbounded.encExtOp) c.code.1)[
+      (encList (Circuit.encGate Unbounded.encExtOp) gs₁).length + off]? = some b := by
+    rw [hsplit, encList_append, encList_cons, List.getElem?_append_right (Nat.le_add_right _ _)]
+    simpa only [Nat.add_sub_cancel_left] using hframe
+  obtain ⟨hq, hbit⟩ := List.getElem?_eq_some_iff.mp hget
+  simpa only [hbit] using (getElem?_inst_gates c x hq).2
 
 /-- Basic component length bounds relative to `encUnboundedXorCircuitValue`. -/
 theorem inst_length_bounds {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
@@ -415,57 +399,36 @@ theorem inst_length_bounds {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
     n ≤ (encUnboundedXorCircuitValue ⟨n, c, x⟩).length := by
   have hcirc_le : (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤
       (encUnboundedXorCircuitValue ⟨n, c, x⟩).length := by
-    rw [inst_layout, length_delimit_append]; omega
+    rw [inst_layout, length_delimit_append]
+    omega
   have hencG_le : (encList (Circuit.encGate Unbounded.encExtOp) c.code.1).length ≤
       (Unbounded.encExtCircuit 1 ⟨n, c⟩).length := by
-    rw [circ_layout, length_delimit_append, List.length_replicate, length_delimit_append]; omega
-  have hg_le : c.size ≤ (Unbounded.encExtCircuit 1 ⟨n, c⟩).length :=
-    Circuit.size_le_length_encCircuit (σ := Unbounded.extSignature) (m := 1)
-      Unbounded.encExtOp ⟨n, c⟩
-  have hn_le : n ≤ (Unbounded.encExtCircuit 1 ⟨n, c⟩).length :=
-    Circuit.le_length_encCircuit (σ := Unbounded.extSignature) (m := 1)
-      Unbounded.encExtOp ⟨n, c⟩
-  exact ⟨hcirc_le, hencG_le.trans hcirc_le, hg_le.trans hcirc_le, hn_le.trans hcirc_le⟩
+    rw [circ_layout, length_delimit_append, List.length_replicate, length_delimit_append]
+    omega
+  exact ⟨hcirc_le, hencG_le.trans hcirc_le,
+    (Circuit.size_le_length_encCircuit (σ := Unbounded.extSignature) (m := 1)
+      Unbounded.encExtOp ⟨n, c⟩).trans hcirc_le,
+    (Circuit.le_length_encCircuit (σ := Unbounded.extSignature) (m := 1)
+      Unbounded.encExtOp ⟨n, c⟩).trans hcirc_le⟩
 
 private theorem getElem?_inst_gates_end {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
     (x : BitString n) :
     (encUnboundedXorCircuitValue ⟨n, c, x⟩)[4 * n +
       4 * (encList (Circuit.encGate Unbounded.encExtOp) c.code.1).length + 3]? = some false := by
-  set encG := encList (Circuit.encGate Unbounded.encExtOp) c.code.1
-  have hlen : 2 * n + 1 + 2 * encG.length < (Unbounded.encExtCircuit 1 ⟨n, c⟩).length := by
-    rw [circ_layout, length_delimit_append, List.length_replicate, length_delimit_append,
-      length_delimit]
-    dsimp only [encG]; omega
-  have ha := (getElem?_inst_circ c x hlen).2
-  have hpa : 2 * (2 * n + 1 + 2 * encG.length) + 1 = 4 * n + 4 * encG.length + 3 := by ring
-  rw [hpa] at ha
-  have hc : (Unbounded.encExtCircuit 1 ⟨n, c⟩)[2 * n + 1 + 2 * encG.length]? = some false := by
-    rw [circ_layout, show 2 * n + 1 + 2 * encG.length =
-      2 * (List.replicate n true).length + 1 + 2 * encG.length by simp,
-      getElem?_delimit_append_boundary]
-    exact getElem?_delimit_append_length encG _
-  rw [List.getElem?_eq_getElem hlen] at hc
-  exact ha.trans hc
+  rw [show 4 * n + 4 * (encList (Circuit.encGate Unbounded.encExtOp) c.code.1).length + 3 =
+    2 * (2 * n + 1 + 2 * (encList (Circuit.encGate Unbounded.encExtOp) c.code.1).length) + 1 by
+      ring]
+  exact getElem?_inst_circ_odd c x
+    ((getElem?_circ_after_n c _).trans (getElem?_delimit_append_length _ _))
 
 private theorem getElem?_inst_outWire {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
     (x : BitString n) {k : ℕ} (hk : k < (delimit (Nat.bits (c.outputs 0).toNat)).length) :
     (encUnboundedXorCircuitValue ⟨n, c, x⟩)[2 * (2 * n + 1 +
       (2 * (encList (Circuit.encGate Unbounded.encExtOp) c.code.1).length + 1) + k) + 1]? =
-      some (delimit (Nat.bits (c.outputs 0).toNat))[k] := by
-  set encG := encList (Circuit.encGate Unbounded.encExtOp) c.code.1
-  have hlen : 2 * n + 1 + (2 * encG.length + 1) + k <
-      (Unbounded.encExtCircuit 1 ⟨n, c⟩).length := by
-    rw [circ_layout, length_delimit_append, List.length_replicate, length_delimit_append]
-    dsimp only [encG]; omega
-  have ha := (getElem?_inst_circ c x hlen).2
-  have hc : (Unbounded.encExtCircuit 1 ⟨n, c⟩)[2 * n + 1 + (2 * encG.length + 1) + k]? =
-      some (delimit (Nat.bits (c.outputs 0).toNat))[k] := by
-    rw [circ_layout, show 2 * n + 1 + (2 * encG.length + 1) + k =
-      2 * (List.replicate n true).length + 1 + (2 * encG.length + 1 + k) by simp; omega,
-      getElem?_delimit_append_boundary, getElem?_delimit_append_boundary,
-      List.getElem?_eq_getElem hk]
-  rw [List.getElem?_eq_getElem hlen] at hc
-  exact ha.trans hc
+      some (delimit (Nat.bits (c.outputs 0).toNat))[k] :=
+  getElem?_inst_circ_odd c x (by
+    rw [Nat.add_assoc, getElem?_circ_after_n, getElem?_delimit_append_boundary,
+      List.getElem?_eq_getElem hk])
 
 /-! ### 3. Header scanner `headerQM` in `O(log |w|)` space -/
 
@@ -586,9 +549,8 @@ private theorem encGate_extOp_layout (g : Unbounded.ExtOp × List ℕ) :
   omega
 
 private theorem length_encNat_le_log2_add {m L k : ℕ} (hm : m < 2 ^ k * (L + 1)) :
-    (encNat m).length ≤ Nat.log2 L + 1 + k := by
-  rw [length_encNat_eq_size]
-  exact Nat.size_le.mpr <| calc m < 2 ^ k * (L + 1) := hm
+    (encNat m).length ≤ Nat.log2 L + 1 + k :=
+  length_encNat_le_of_lt_two_pow <| calc m < 2 ^ k * (L + 1) := hm
     _ ≤ 2 ^ k * 2 ^ (Nat.log2 L + 1) := Nat.mul_le_mul_left _ Nat.lt_log2_self
     _ = 2 ^ (Nat.log2 L + 1 + k) := by rw [Nat.mul_comm, ← pow_add]
 
@@ -604,17 +566,15 @@ private theorem headerState_enc_le (L : ℕ) {ph pos n g cl ow p2 : ℕ}
     (hn : n ≤ L := by omega) (hg : g ≤ L := by omega) (hc : cl ≤ L := by omega)
     (ho : ow ≤ L := by omega) (hp2 : p2 ≤ 2 * L + 1 := by omega) :
     (encHeaderState ⟨ph, pos, n, g, cl, ow, p2⟩).length ≤ 32 * (Nat.log2 L + 1) + 48 := by
-  have hsz {m : ℕ} (hm : m ≤ 2 * L + 2) : (encNat m).length ≤ Nat.log2 L + 4 :=
+  have hsz {m : ℕ} (hm : m ≤ 2 * L + 2 := by omega) : (encNat m).length ≤ Nat.log2 L + 4 :=
     length_encNat_le_log2_add (k := 3) (by omega)
-  have h1 := hsz hpos
-  have h2 := hsz (by omega : n ≤ 2 * L + 2)
-  have h3 := hsz (by omega : g ≤ 2 * L + 2)
-  have h4 := hsz (by omega : cl ≤ 2 * L + 2)
-  have h5 := hsz (by omega : ow ≤ 2 * L + 2)
-  have h6 := hsz (by omega : p2 ≤ 2 * L + 2)
-  have h0 : (encNat ph).length ≤ 3 := by
-    rw [length_encNat_eq_size]
-    exact Nat.size_le.mpr (by omega)
+  have h0 := length_encNat_le_of_lt_two_pow (p := 3) (by omega : ph < 2 ^ 3)
+  have h1 := hsz (m := pos)
+  have h2 := hsz (m := n)
+  have h3 := hsz (m := g)
+  have h4 := hsz (m := cl)
+  have h5 := hsz (m := ow)
+  have h6 := hsz (m := p2)
   enc_len [encHeaderState_apply]
 
 /-- Phases 0 and 1 of `headerQM`: measure `circLen` and unary input arity `n`. -/
@@ -625,42 +585,21 @@ private theorem headerQM_scan_circ_and_n {n : ℕ} (c : Circuit Unbounded.extSig
     let circLen := (Unbounded.encExtCircuit 1 ⟨n, c⟩).length
     ∃ T, QMRuns headerQM w encHeaderState B headerQM.init ⟨2, 0, n, 0, circLen, 0, 1⟩ T := by
   intro w B circLen
-  obtain ⟨hcirc_le, -, -, hn_le⟩ := inst_length_bounds c inp
-  change circLen ≤ w.length at hcirc_le
-  change n ≤ w.length at hn_le
-  have hph0 : QMRuns headerQM w encHeaderState B
-      ⟨0, 0, 0, 0, 0, 0, 1⟩ ⟨0, circLen, 0, 0, 0, 0, 1⟩ circLen :=
-    QMRuns.loop (fun k => HeaderState.mk 0 k 0 0 0 0 1) circLen
-      (headerState_enc_le w.length)
-      (fun _ _ => rfl)
-      (fun k hk => by
-        rw [show headerQM.read w ⟨0, k, 0, 0, 0, 0, 1⟩ = some true from
-          (getElem?_inst_circ c inp hk).1]
-        rfl)
-      (fun k hk => headerState_enc_le w.length)
-  have hph0_end := hph0.step_of_end ⟨1, 0, 0, 0, circLen, 0, 1⟩ rfl
-    (by
-      rw [show headerQM.read w ⟨0, circLen, 0, 0, 0, 0, 1⟩ = some false from
-        getElem?_inst_circ_end c inp]
-      rfl)
-    (headerState_enc_le w.length)
-  have hph1 : QMRuns headerQM w encHeaderState B
-      ⟨1, 0, 0, 0, circLen, 0, 1⟩ ⟨1, n, 0, 0, circLen, 0, 1⟩ n :=
-    QMRuns.loop (fun k => HeaderState.mk 1 k 0 0 circLen 0 1) n
-      (headerState_enc_le w.length)
-      (fun _ _ => rfl)
-      (fun k hk => by
-        rw [show headerQM.read w ⟨1, k, 0, 0, circLen, 0, 1⟩ = some true from
-          getElem?_inst_unary c inp hk]
-        rfl)
-      (fun k hk => headerState_enc_le w.length)
-  have hph1_end := hph1.step_of_end ⟨2, 0, n, 0, circLen, 0, 1⟩ rfl
-    (by
-      rw [show headerQM.read w ⟨1, n, 0, 0, circLen, 0, 1⟩ = some false from
-        getElem?_inst_unary_end c inp]
-      rfl)
-    (headerState_enc_le w.length)
-  exact ⟨_, hph0_end.trans hph1_end⟩
+  obtain ⟨hcirc_le, -, -, hn_le⟩ :
+      circLen ≤ w.length ∧ _ ∧ _ ∧ n ≤ w.length := inst_length_bounds c inp
+  have hph0 : QMRuns headerQM w encHeaderState B headerQM.init ⟨1, 0, 0, 0, circLen, 0, 1⟩
+      (circLen + 1) :=
+    QMRuns.loop_then_step (fun k => HeaderState.mk 0 k 0 0 0 0 1) _ circLen
+      (fun _ _ => headerState_enc_le w.length) (headerState_enc_le w.length) (fun _ _ => rfl)
+      (fun k hk => next_of_read (getElem?_inst_circ c inp hk).1 rfl)
+      (next_of_read (getElem?_inst_circ_end c inp) rfl)
+  have hph1 : QMRuns headerQM w encHeaderState B ⟨1, 0, 0, 0, circLen, 0, 1⟩
+      ⟨2, 0, n, 0, circLen, 0, 1⟩ (n + 1) :=
+    QMRuns.loop_then_step (fun k => HeaderState.mk 1 k 0 0 circLen 0 1) _ n
+      (fun _ _ => headerState_enc_le w.length) (headerState_enc_le w.length) (fun _ _ => rfl)
+      (fun k hk => next_of_read (getElem?_inst_unary c inp hk) rfl)
+      (next_of_read (getElem?_inst_unary_end c inp) rfl)
+  exact ⟨_, hph0.trans hph1⟩
 
 /-- Phases 2 and 3 of `headerQM`: count all `c.size` gates in `encList encGate c.code.1` and
 advance to the output-wire offset. -/
@@ -682,8 +621,7 @@ private theorem headerQM_count_gates {n : ℕ} (c : Circuit Unbounded.extSignatu
     rw [circ_layout, length_delimit_append, List.length_replicate, length_delimit_append]
     omega
   have hph23 : ∀ k ≤ c.code.1.length,
-      ∃ T, QMRuns headerQM w encHeaderState B
-        ⟨2, 0, n, 0, circLen, 0, 1⟩
+      ∃ T, QMRuns headerQM w encHeaderState B ⟨2, 0, n, 0, circLen, 0, 1⟩
         ⟨2, (encList (Circuit.encGate Unbounded.encExtOp) (c.code.1.take k)).length,
           n, k, circLen, 0, 1⟩ T := by
     intro k hk
@@ -695,49 +633,25 @@ private theorem headerQM_count_gates {n : ℕ} (c : Circuit Unbounded.extSignatu
       set g₀ := c.code.1[k]'hk
       set pos₀ := (encList (Circuit.encGate Unbounded.encExtOp) (c.code.1.take k)).length
       set gLen := (Circuit.encGate Unbounded.encExtOp g₀).length
-      have hk_le_size : k + 1 ≤ c.size := by
-        rw [← Circuit.length_code_fst c]
-        exact hk
+      have hk_le_size : k + 1 ≤ c.size := (Circuit.length_code_fst c).symm ▸ hk
       have hstep2 := h₁.step_of_end ⟨3, pos₀, n, k, circLen, 0, 1⟩ rfl
-        (by
-          have hpos_lt : pos₀ < (encList (Circuit.encGate Unbounded.encExtOp) c.code.1).length := by
-            dsimp only [encGLen] at hpos_end
-            omega
-          rw [show headerQM.read w ⟨2, pos₀, n, k, circLen, 0, 1⟩ = some true from
-            (getElem?_inst_gates c inp hpos_lt).1]
-          rfl)
+        (next_of_read (getElem?_inst_gates c inp (show pos₀ < encGLen by omega)).1 rfl)
         (headerState_enc_le w.length)
-      have hloop3 : QMRuns headerQM w encHeaderState B
-          ⟨3, pos₀, n, k, circLen, 0, 1⟩ ⟨3, pos₀ + 2 * gLen, n, k, circLen, 0, 1⟩ gLen :=
-        QMRuns.loop (fun j => HeaderState.mk 3 (pos₀ + 2 * j) n k circLen 0 1) gLen
-          (headerState_enc_le w.length)
-          (fun _ _ => rfl)
-          (fun j hj => by
-            rw [show headerQM.read w ⟨3, pos₀ + 2 * j, n, k, circLen, 0, 1⟩ = some true from
-              getElem?_inst_gate_frame c inp hsplit (two_mul_lt_length_delimit hj.le)
-                (getElem?_delimit_append _ _ hj).1]
-            change HeaderState.mk 3 (pos₀ + 2 * j + 2) n k circLen 0 1 = _
-            congr 1)
-          (fun j hj => headerState_enc_le w.length)
-      have hstep3 := (hstep2.trans hloop3).step_of_end
-        ⟨2, pos₀ + (2 * gLen + 1), n, k + 1, circLen, 0, 1⟩ rfl
-        (by
-          rw [show headerQM.read w ⟨3, pos₀ + 2 * gLen, n, k, circLen, 0, 1⟩ = some false from
-            getElem?_inst_gate_frame c inp hsplit (by dsimp only [gLen]; enc_len)
-              (getElem?_delimit_append_length _ _)]
-          change HeaderState.mk 2 (pos₀ + 2 * gLen + 1) n (k + 1) circLen 0 1 = _
-          congr 1)
-        (headerState_enc_le w.length)
+      have hloop3 := QMRuns.loop_then_step
+        (M := headerQM) (w := w) (encS := encHeaderState) (B := B)
+        (fun j => HeaderState.mk 3 (pos₀ + 2 * j) n k circLen 0 1)
+        ⟨2, pos₀ + (2 * gLen + 1), n, k + 1, circLen, 0, 1⟩ gLen
+        (fun _ _ => headerState_enc_le w.length) (headerState_enc_le w.length) (fun _ _ => rfl)
+        (fun j hj => next_of_read
+          (getElem?_inst_gate_frame c inp hsplit (getElem?_delimit_append _ _ hj).1) rfl)
+        (next_of_read
+          (getElem?_inst_gate_frame c inp hsplit (getElem?_delimit_append_length _ _)) rfl)
       rw [length_encList_take_succ (Circuit.encGate Unbounded.encExtOp) hk]
-      exact ⟨_, hstep3⟩
+      exact ⟨_, hstep2.trans hloop3⟩
   obtain ⟨Tg, hTg⟩ := hph23 c.code.1.length le_rfl
   rw [List.take_length, Circuit.length_code_fst] at hTg
   refine ⟨_, hTg.step_of_end ⟨4, 2 * n + 2 * encGLen + 2, n, c.size, circLen, 0, 1⟩ rfl
-    (by
-      rw [show headerQM.read w ⟨2, encGLen, n, c.size, circLen, 0, 1⟩ = some false from
-        getElem?_inst_gates_end c inp]
-      rfl)
-    (headerState_enc_le w.length)⟩
+    (next_of_read (getElem?_inst_gates_end c inp) rfl) (headerState_enc_le w.length)⟩
 
 /-- Phases 4 and 5 of `headerQM`: decode `outWire = (c.outputs 0).toNat` bit-by-bit and halt. -/
 private theorem headerQM_decode_outWire {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
@@ -756,61 +670,37 @@ private theorem headerQM_decode_outWire {n : ℕ} (c : Circuit Unbounded.extSign
       circLen ≤ w.length ∧ encGLen ≤ w.length ∧ c.size ≤ w.length ∧ n ≤ w.length :=
     inst_length_bounds c inp
   have hout_le : outW ≤ w.length := by
-    have hlt : outW < n + c.size := (c.outputs 0).toNat_lt
-    have hsum : n + c.size ≤ circLen := arity_add_size_le_circLen c
+    have := (c.outputs 0).toNat_lt
+    have := arity_add_size_le_circLen c
     omega
   set outBase := 2 * n + 2 * encGLen + 2
   have houtBase_le : outBase + 2 * (Nat.bits outW).length ≤ circLen := by
     dsimp only [outBase, circLen, encGLen, outW]
     enc_len [circ_layout, length_delimit_append, List.length_replicate]
-  have hread_ow {off : ℕ} {b : Bool} (hoff : off < (delimit (Nat.bits outW)).length)
-      (hb : (delimit (Nat.bits outW))[off]? = some b) :
+  have hread_ow {off : ℕ} {b : Bool} (hb : (delimit (Nat.bits outW) ++ [])[off]? = some b) :
       w[2 * (outBase + off) + 1]? = some b := by
+    rw [List.append_nil] at hb
+    obtain ⟨hoff, hget⟩ := List.getElem?_eq_some_iff.mp hb
     have h1 := getElem?_inst_outWire c inp hoff
     rw [show 2 * n + 1 + (2 * encGLen + 1) + off = outBase + off by
       dsimp only [outBase]; omega] at h1
-    rw [List.getElem?_eq_getElem hoff] at hb
-    exact h1.trans hb
-  have hph45 : QMRuns headerQM w encHeaderState B
-      ⟨4, outBase, n, c.size, circLen, 0, 1⟩
-      ⟨4, outBase + 2 * (Nat.bits outW).length, n, c.size, circLen,
-        (bitsFold 0 1 ((Nat.bits outW).take (Nat.bits outW).length)).1,
-        (bitsFold 0 1 ((Nat.bits outW).take (Nat.bits outW).length)).2⟩
-      (2 * (Nat.bits outW).length) :=
-    QMRuns.loop2
-      (fun k => HeaderState.mk 4 (outBase + 2 * k) n c.size circLen
-        (bitsFold 0 1 ((Nat.bits outW).take k)).1 (bitsFold 0 1 ((Nat.bits outW).take k)).2)
-      (fun k => HeaderState.mk 5 (outBase + 2 * k + 1) n c.size circLen
-        (bitsFold 0 1 ((Nat.bits outW).take k)).1 (bitsFold 0 1 ((Nat.bits outW).take k)).2)
-      (Nat.bits outW).length
-      (headerState_enc_le w.length (ho := by simp [bitsFold]) (hp2 := by simp [bitsFold]))
-      fun k hk => by
-        obtain ⟨hv₀, hp₀, hv₁, hp₁⟩ := bitsFold_step_bounds hout_le hk
-        have hnext_res := bitsFold_take_succ hk
-        have hf := getElem?_delimit_append (Nat.bits outW) [] hk
-        simp only [List.append_nil] at hf
-        refine ⟨rfl, ?_, headerState_enc_le w.length, rfl, ?_, headerState_enc_le w.length⟩
-        · rw [show headerQM.read w ⟨4, outBase + 2 * k, n, c.size, circLen,
-            (bitsFold 0 1 ((Nat.bits outW).take k)).1, (bitsFold 0 1 ((Nat.bits outW).take k)).2⟩ =
-            some true from hread_ow (by enc_len) hf.1]
-          rfl
-        · rw [show headerQM.read w ⟨5, outBase + 2 * k + 1, n, c.size, circLen,
-            (bitsFold 0 1 ((Nat.bits outW).take k)).1, (bitsFold 0 1 ((Nat.bits outW).take k)).2⟩ =
-            some (Nat.bits outW)[k] from hread_ow (by enc_len) hf.2, hnext_res]
-          change HeaderState.mk 4 (outBase + 2 * k + 1 + 1) n c.size circLen _ _ = _
-          congr 1
-  rw [List.take_length, bitsFold_natBits] at hph45
+    exact h1.trans (congrArg some hget)
+  have hph45 := QMRuns.decodeBits (M := headerQM) (w := w) (encS := encHeaderState) (B := B)
+    (fun k acc p2 => HeaderState.mk 4 (outBase + 2 * k) n c.size circLen acc p2)
+    (fun k acc p2 => HeaderState.mk 5 (outBase + 2 * k + 1) n c.size circLen acc p2)
+    hout_le
+    (fun _ _ _ _ _ _ => headerState_enc_le w.length)
+    (fun _ _ _ _ _ _ => headerState_enc_le w.length)
+    (fun k hk _ _ =>
+      ⟨rfl, next_of_read (hread_ow (getElem?_delimit_append (Nat.bits outW) [] hk).1) rfl⟩)
+    (fun k hk _ _ =>
+      ⟨rfl, next_of_read (hread_ow (getElem?_delimit_append (Nat.bits outW) [] hk).2) rfl⟩)
   have hp2_le : 2 ^ (Nat.bits outW).length ≤ 2 * w.length + 1 :=
     (two_pow_bits_length_le outW).trans (by omega)
   refine ⟨_, hph45.step_of_end
     ⟨6, outBase + 2 * (Nat.bits outW).length, n, c.size, circLen, outW,
       2 ^ (Nat.bits outW).length⟩ rfl
-    (by
-      rw [show headerQM.read w ⟨4, outBase + 2 * (Nat.bits outW).length, n, c.size, circLen,
-        outW, 2 ^ (Nat.bits outW).length⟩ = some false from
-        hread_ow (by enc_len)
-          (by simpa only [List.append_nil] using getElem?_delimit_append_length (Nat.bits outW) [])]
-      rfl)
+    (next_of_read (hread_ow (getElem?_delimit_append_length (Nat.bits outW) [])) rfl)
     (headerState_enc_le w.length)⟩
 
 private theorem headerQM_runs (x : UnboundedXorCircuitValueInstance) :
@@ -833,20 +723,19 @@ private theorem computableInLogSpace_headerInfo :
     ComputableInLogSpace headerInfoOf encUnboundedXorCircuitValue encHeaderInfo := by
   classical
   choose time hrun using headerQM_runs
+  have hreq x t : headerQM.run (encUnboundedXorCircuitValue x) t =
+      headerQM.runFrom (encUnboundedXorCircuitValue x) headerQM.init t := rfl
   refine headerQM.computableInLogSpace headerQM_query_inSpace headerQM_next_inSpace
     headerQM_emit_inSpace headerQM_halted_inSpace headerQM_finish_inSpace time
     (fun x => by
-      change headerQM.halted (headerQM.runFrom _ headerQM.init (time x)) = true
-      rw [(hrun x).run_eq]; rfl)
+      rw [hreq, (hrun x).run_eq]
+      rfl)
     (fun x => by
-      rw [QueryMachine.output_eq_finish_of_emit_nil _ _ (fun _ => rfl)]
-      change encHeaderInfo (headerInfoOf x) =
-        headerQM.finish (headerQM.runFrom _ headerQM.init (time x))
-      rw [(hrun x).run_eq]; rfl)
+      rw [QueryMachine.output_eq_finish_of_emit_nil _ _ (fun _ => rfl), hreq, (hrun x).run_eq]
+      rfl)
     ⟨80, fun x t ht => by
-      have hb : (encHeaderState (headerQM.run (encUnboundedXorCircuitValue x) t)).length ≤
-          32 * (Nat.log2 (encUnboundedXorCircuitValue x).length + 1) + 48 := (hrun x).bound t ht
-      have h1 : 1 ≤ Nat.log2 (encUnboundedXorCircuitValue x).length + 1 := Nat.succ_pos _
+      have := hreq x t ▸ (hrun x).bound t ht
+      have := Nat.succ_pos (Nat.log2 (encUnboundedXorCircuitValue x).length)
       omega⟩
 
 /-- Header metadata has logarithmic encoded length in the circuit-value instance length. -/
@@ -1071,27 +960,34 @@ private theorem blockEvalState_enc_le (L : ℕ) {p : BlockEvalParams}
     (encBlockEvalState ⟨p, ph, gPos, gateIdx, loc, opNum, wireAcc, pow2, cur,
       outMask, outPow2, outLen⟩).length ≤
       blockEvalSpaceBound (encBlockEvalParams p).length p.b L := by
-  have hszL {m : ℕ} (hm : m ≤ 2 * L + 1) : (encNat m).length ≤ Nat.log2 L + 3 :=
+  have hszL {m : ℕ} (hm : m ≤ 2 * L + 1 := by omega) : (encNat m).length ≤ Nat.log2 L + 3 :=
     length_encNat_le_log2_add (k := 2) (by omega)
-  have h0 : (encNat ph).length ≤ 3 := by
-    rw [length_encNat_eq_size]
-    exact Nat.size_le.mpr (by omega)
-  have h1 := hszL (by omega : gPos ≤ 2 * L + 1)
-  have h2 := hszL (by omega : gateIdx ≤ 2 * L + 1)
-  have h3 := hszL (by omega : loc ≤ 2 * L + 1)
-  have h4 := hszL (by omega : opNum ≤ 2 * L + 1)
-  have h5 := hszL (by omega : wireAcc ≤ 2 * L + 1)
-  have h6 := hszL hp2
-  have h7 : (encNat outMask).length ≤ p.b := by
-    rw [length_encNat_eq_size]; exact Nat.size_le.mpr hmask
-  have h8 : (encNat outPow2).length ≤ p.b + 1 := by
-    rw [length_encNat_eq_size]
-    exact Nat.size_le.mpr (hop2.trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self _)))
-  have h9 : (encNat outLen).length ≤ p.b := by
-    rw [length_encNat_eq_size]
-    exact Nat.size_le.mpr (holen.trans_lt Nat.lt_two_pow_self)
+  have h0 := length_encNat_le_of_lt_two_pow (p := 3) (by omega : ph < 2 ^ 3)
+  have h1 := hszL (m := gPos)
+  have h2 := hszL (m := gateIdx)
+  have h3 := hszL (m := loc)
+  have h4 := hszL (m := opNum)
+  have h5 := hszL (m := wireAcc)
+  have h6 := hszL (m := pow2)
+  have h7 := length_encNat_le_of_lt_two_pow hmask
+  have h8 := length_encNat_le_of_lt_two_pow
+    (hop2.trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self _)))
+  have h9 := length_encNat_le_of_lt_two_pow (holen.trans_lt Nat.lt_two_pow_self)
   dsimp only [blockEvalSpaceBound]
   enc_len [encBlockEvalState_apply]
+
+private theorem blockEvalQM_read_gate_frame {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
+    (x : BitString n) (p : BlockEvalParams) (hn : p.n = n)
+    {gs₁ gs₂ : List (Unbounded.ExtOp × List ℕ)} {g₀ : Unbounded.ExtOp × List ℕ}
+    (hsplit : c.code.1 = gs₁ ++ g₀ :: gs₂) {s : BlockEvalState} {off : ℕ} {b : Bool}
+    (hq : blockEvalQM.query s =
+      4 * p.n + 4 * ((encList (Circuit.encGate Unbounded.encExtOp) gs₁).length + off) + 5)
+    (hframe : (delimit (Circuit.encGate Unbounded.encExtOp g₀) ++
+      encList (Circuit.encGate Unbounded.encExtOp) gs₂)[off]? = some b) :
+    blockEvalQM.read (encUnboundedXorCircuitValue ⟨n, c, x⟩) s = some b := by
+  change (encUnboundedXorCircuitValue ⟨n, c, x⟩)[blockEvalQM.query s]? = some b
+  rw [hq, hn]
+  exact getElem?_inst_gate_frame c x hsplit hframe
 
 /-- Skip the first `m ≤ min (p.j * p.b) c.size` gates in `blockEvalQM`. -/
 private theorem blockEvalQM_skip_gates {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
@@ -1116,50 +1012,25 @@ private theorem blockEvalQM_skip_gates {n : ℕ} (c : Circuit Unbounded.extSigna
     obtain ⟨T₁, h₁⟩ := ih (by omega)
     have hm_lt_jb : m < p.j * p.b := by omega
     have hm_lt_g : m < c.code.1.length := by omega
-    have hb_pos : 0 < p.b := by
-      by_contra h0
-      have : p.b = 0 := by omega
-      rw [this, Nat.mul_zero] at hm_lt_jb
-      omega
+    have hb_pos : 0 < p.b := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hm_lt_jb
     obtain ⟨hsplit, hpos_end⟩ := encGate_split_pos_end c hm_lt_g
     set g₀ := c.code.1[m]'hm_lt_g
     set pos₀ := (encList (Circuit.encGate Unbounded.encExtOp) (c.code.1.take m)).length
     set gLen := (Circuit.encGate Unbounded.encExtOp g₀).length
     change pos₀ + (2 * gLen + 1) ≤ encG.length at hpos_end
     have h0to1 := h₁.step_of_end ⟨p, 1, pos₀, m, 0, 0, 0, 1, false, 0, 1, 0⟩ rfl
-      (by
-        have hnotb : ¬ (p.b ≤ 0) := by omega
-        have hnotg : ¬ (p.g ≤ m) := by omega
-        simp [blockEvalQM, hnotb, hnotg, hm_lt_jb])
+      (by simp [blockEvalQM, show ¬ p.b ≤ 0 by omega, show ¬ p.g ≤ m by omega, hm_lt_jb])
       (blockEvalState_enc_le w.length)
-    have hread1 {off : ℕ} {b : Bool}
-        (hoff : off < (delimit (Circuit.encGate Unbounded.encExtOp g₀)).length)
-        (hb : (delimit (Circuit.encGate Unbounded.encExtOp g₀) ++
-          encList (Circuit.encGate Unbounded.encExtOp) (c.code.1.drop (m + 1)))[off]? = some b) :
-        blockEvalQM.read w ⟨p, 1, pos₀ + off, m, 0, 0, 0, 1, false, 0, 1, 0⟩ = some b := by
-      change w[4 * p.n + 4 * (pos₀ + off) + 5]? = some b
-      rw [hn]
-      exact getElem?_inst_gate_frame c x hsplit hoff hb
-    have hloop1 : QMRuns blockEvalQM w encBlockEvalState B
-        ⟨p, 1, pos₀, m, 0, 0, 0, 1, false, 0, 1, 0⟩
-        ⟨p, 1, pos₀ + 2 * gLen, m, 0, 0, 0, 1, false, 0, 1, 0⟩ gLen :=
-      QMRuns.loop (fun k => BlockEvalState.mk p 1 (pos₀ + 2 * k) m 0 0 0 1 false 0 1 0) gLen
-        (blockEvalState_enc_le w.length)
-        (fun _ _ => rfl)
-        (fun k hk => by
-          rw [hread1 (two_mul_lt_length_delimit hk.le) (getElem?_delimit_append _ _ hk).1]
-          change BlockEvalState.mk p 1 (pos₀ + 2 * k + 2) m 0 0 0 1 false 0 1 0 = _
-          congr 1)
-        (fun k hk => blockEvalState_enc_le w.length)
-    have h1to0 := (h0to1.trans hloop1).step_of_end
-      ⟨p, 0, pos₀ + (2 * gLen + 1), m + 1, 0, 0, 0, 1, false, 0, 1, 0⟩ rfl
-      (by
-        rw [hread1 (two_mul_lt_length_delimit le_rfl) (getElem?_delimit_append_length _ _)]
-        change BlockEvalState.mk p 0 (pos₀ + 2 * gLen + 1) (m + 1) 0 0 0 1 false 0 1 0 = _
-        congr 1)
-      (blockEvalState_enc_le w.length)
+    have hloop1 := QMRuns.loop_then_step (M := blockEvalQM) (w := w) (encS := encBlockEvalState)
+      (B := B) (fun k => BlockEvalState.mk p 1 (pos₀ + 2 * k) m 0 0 0 1 false 0 1 0)
+      ⟨p, 0, pos₀ + (2 * gLen + 1), m + 1, 0, 0, 0, 1, false, 0, 1, 0⟩ gLen
+      (fun _ _ => blockEvalState_enc_le w.length) (blockEvalState_enc_le w.length) (fun _ _ => rfl)
+      (fun k hk => next_of_read (blockEvalQM_read_gate_frame c x p hn hsplit rfl
+        (getElem?_delimit_append _ _ hk).1) rfl)
+      (next_of_read (blockEvalQM_read_gate_frame c x p hn hsplit rfl
+        (getElem?_delimit_append_length _ _)) rfl)
     rw [length_encList_take_succ (Circuit.encGate Unbounded.encExtOp) hm_lt_g]
-    exact ⟨_, h1to0⟩
+    exact ⟨_, h0to1.trans hloop1⟩
 
 private theorem activeGate_bounds {n len b mask v : ℕ}
     (c : Circuit Unbounded.extSignature n 1) (x : BitString n)
@@ -1190,15 +1061,58 @@ private theorem activeGate_bounds {n len b mask v : ℕ}
 private theorem getElem?_inst_gate_bit {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
     (x : BitString n) {gs₁ gs₂ : List (Unbounded.ExtOp × List ℕ)}
     {g₀ : Unbounded.ExtOp × List ℕ} (hsplit : c.code.1 = gs₁ ++ g₀ :: gs₂)
-    {idx : ℕ} {b : Bool} (hidx : idx < (Circuit.encGate Unbounded.encExtOp g₀).length)
-    (hbit : (Circuit.encGate Unbounded.encExtOp g₀)[idx] = b) :
+    {idx : ℕ} {b : Bool} (hbit : (Circuit.encGate Unbounded.encExtOp g₀)[idx]? = some b) :
     (encUnboundedXorCircuitValue ⟨n, c, x⟩)[4 * n +
       4 * ((encList (Circuit.encGate Unbounded.encExtOp) gs₁).length + (2 * idx + 1)) + 5]? =
       some b := by
-  have hf := (getElem?_delimit_append (Circuit.encGate Unbounded.encExtOp g₀)
-    (encList (Circuit.encGate Unbounded.encExtOp) gs₂) hidx).2
-  rw [hbit] at hf
-  exact getElem?_inst_gate_frame c x hsplit (two_mul_add_one_lt_length_delimit hidx) hf
+  obtain ⟨hidx, hget⟩ := List.getElem?_eq_some_iff.mp hbit
+  exact getElem?_inst_gate_frame c x hsplit
+    ((getElem?_delimit_append _ _ hidx).2.trans (congrArg some hget))
+
+private theorem encGate_wire_split {g₀ : Unbounded.ExtOp × List ℕ} {ws₁ ws₂ : List ℕ} {wire : ℕ}
+    (hws : g₀.2 = ws₁ ++ wire :: ws₂) :
+    Circuit.encGate Unbounded.encExtOp g₀ =
+      (delimit (List.replicate g₀.1.toNat true) ++ encList encNat ws₁) ++
+        (delimit (Nat.bits wire) ++ encList encNat ws₂) ∧
+    (delimit (List.replicate g₀.1.toNat true) ++ encList encNat ws₁).length =
+      2 * g₀.1.toNat + 1 + (encList encNat ws₁).length ∧
+    (2 * g₀.1.toNat + 1 + (encList encNat ws₁).length) + (2 * (Nat.bits wire).length + 1) ≤
+      (Circuit.encGate Unbounded.encExtOp g₀).length := by
+  have hgate_ws : Circuit.encGate Unbounded.encExtOp g₀ =
+      (delimit (List.replicate g₀.1.toNat true) ++ encList encNat ws₁) ++
+        (delimit (Nat.bits wire) ++ encList encNat ws₂) := by
+    rw [(encGate_extOp_layout g₀).1, hws, encList_append, encList_cons, encNat_apply]
+    simp only [List.append_assoc]
+  have hpre : (delimit (List.replicate g₀.1.toNat true) ++ encList encNat ws₁).length =
+      2 * g₀.1.toNat + 1 + (encList encNat ws₁).length := by
+    rw [List.length_append, length_delimit, List.length_replicate]
+  refine ⟨hgate_ws, hpre, ?_⟩
+  enc_len [hgate_ws, hpre]
+
+private theorem blockEvalQM_read_wire_bit {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
+    (x : BitString n) (p : BlockEvalParams) (hn : p.n = n)
+    {gs₁ gs₂ : List (Unbounded.ExtOp × List ℕ)} {g₀ : Unbounded.ExtOp × List ℕ}
+    (hsplit : c.code.1 = gs₁ ++ g₀ :: gs₂) {ws₁ ws₂ : List ℕ} {wire : ℕ}
+    (hws : g₀.2 = ws₁ ++ wire :: ws₂)
+    {ph v opN wa p2 mask op2 len off : ℕ} {curA b : Bool} (hph : ph = 4 ∨ ph = 5)
+    (hget : (delimit (Nat.bits wire) ++ encList encNat ws₂)[off]? = some b) :
+    blockEvalQM.read (encUnboundedXorCircuitValue ⟨n, c, x⟩)
+      ⟨p, ph, (encList (Circuit.encGate Unbounded.encExtOp) gs₁).length, v,
+        2 * g₀.1.toNat + 1 + (encList encNat ws₁).length + off,
+        opN, wa, p2, curA, mask, op2, len⟩ = some b := by
+  obtain ⟨hgate_ws, hpreLen, _⟩ := encGate_wire_split hws
+  have hbit : (Circuit.encGate Unbounded.encExtOp g₀)[
+      2 * g₀.1.toNat + 1 + (encList encNat ws₁).length + off]? = some b := by
+    rw [hgate_ws, List.getElem?_append_right (by omega), hpreLen, Nat.add_sub_cancel_left]
+    exact hget
+  have hq : blockEvalQM.query ⟨p, ph, (encList (Circuit.encGate Unbounded.encExtOp) gs₁).length, v,
+      2 * g₀.1.toNat + 1 + (encList encNat ws₁).length + off, opN, wa, p2, curA, mask, op2, len⟩ =
+      4 * p.n + 4 * ((encList (Circuit.encGate Unbounded.encExtOp) gs₁).length +
+        (2 * (2 * g₀.1.toNat + 1 + (encList encNat ws₁).length + off) + 1)) + 5 := by
+    rcases hph with rfl | rfl <;> simp [blockEvalQM, Nat.add_assoc]
+  change (encUnboundedXorCircuitValue ⟨n, c, x⟩)[blockEvalQM.query _]? = some b
+  rw [hq, hn]
+  exact getElem?_inst_gate_bit c x hsplit hbit
 
 /-- Phases 0→2→3 of `blockEvalQM`: read unary opcode `g₀.1.toNat` and initialize `cur`. -/
 private theorem blockEvalQM_read_op {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
@@ -1222,43 +1136,34 @@ private theorem blockEvalQM_read_op {n : ℕ} (c : Circuit Unbounded.extSignatur
     activeGate_bounds c x hlen hv_lt hmask_lt (w := w) (g₀ := g₀) (pos₀ := pos₀) (gLen := gLen)
   have h0to2 : QMRuns blockEvalQM w encBlockEvalState B
       ⟨p, 0, pos₀, v, 0, 0, 0, 1, false, mask, 2 ^ len, len⟩
-      ⟨p, 2, pos₀, v, 0, 0, 0, 1, false, mask, 2 ^ len, len⟩ 1 := by
-    refine QMRuns.step rfl ?_ (blockEvalState_enc_le w.length) (blockEvalState_enc_le w.length)
-    have h1 : ¬ (p.b ≤ len) := by omega
-    have h2 : ¬ (p.g ≤ v) := by omega
-    have h3 : ¬ (v < p.j * p.b) := by omega
-    simp [blockEvalQM, h1, h2, h3]
-  have hread_op {u : ℕ} {b : Bool} (hloc : 2 * u < gLen)
+      ⟨p, 2, pos₀, v, 0, 0, 0, 1, false, mask, 2 ^ len, len⟩ 1 :=
+    QMRuns.step rfl
+      (by simp [blockEvalQM, show ¬ p.b ≤ len by omega, show ¬ p.g ≤ v by omega,
+        show ¬ v < p.j * p.b by omega])
+      (blockEvalState_enc_le w.length) (blockEvalState_enc_le w.length)
+  have hread_op {u : ℕ} {b : Bool}
       (hget : (Circuit.encGate Unbounded.encExtOp g₀)[2 * u]? = some b) :
       blockEvalQM.read w ⟨p, 2, pos₀, v, 0, u, 0, 1, false, mask, 2 ^ len, len⟩ = some b := by
-    have hbit : (Circuit.encGate Unbounded.encExtOp g₀)[2 * u] = b := by
-      rw [List.getElem?_eq_getElem hloc] at hget
-      exact Option.some.inj hget
     change w[4 * p.n + 4 * (pos₀ + 4 * u + 1) + 5]? = some b
     rw [hn, show pos₀ + 4 * u + 1 = pos₀ + (2 * (2 * u) + 1) by ring]
-    exact getElem?_inst_gate_bit c x hsplit hloc hbit
-  have hph2 : QMRuns blockEvalQM w encBlockEvalState B
-      ⟨p, 2, pos₀, v, 0, 0, 0, 1, false, mask, 2 ^ len, len⟩
-      ⟨p, 2, pos₀, v, 0, g₀.1.toNat, 0, 1, false, mask, 2 ^ len, len⟩ g₀.1.toNat :=
-    QMRuns.loop (fun u => BlockEvalState.mk p 2 pos₀ v 0 u 0 1 false mask (2 ^ len) len)
-      g₀.1.toNat
-      (blockEvalState_enc_le w.length)
-      (fun _ _ => rfl)
-      (fun u hu => by
-        rw [hread_op (by omega) (by
-          rw [hgate_layout]
-          exact (getElem?_delimit_append (List.replicate g₀.1.toNat true) _ (by simpa using hu)).1)]
-        rfl)
-      (fun u hu => blockEvalState_enc_le w.length)
-  refine ⟨_, (h0to2.trans hph2).step_of_end
-    ⟨p, 3, pos₀, v, 2 * g₀.1.toNat + 1, g₀.1.toNat, 0, 1, initCur, mask, 2 ^ len, len⟩ rfl
+    exact getElem?_inst_gate_bit c x hsplit hget
+  have hph2 := QMRuns.loop_then_step
+    (M := blockEvalQM) (w := w) (encS := encBlockEvalState) (B := B)
+    (fun u => BlockEvalState.mk p 2 pos₀ v 0 u 0 1 false mask (2 ^ len) len)
+    ⟨p, 3, pos₀, v, 2 * g₀.1.toNat + 1, g₀.1.toNat, 0, 1, initCur, mask, 2 ^ len, len⟩ g₀.1.toNat
+    (fun _ _ => blockEvalState_enc_le w.length) (blockEvalState_enc_le w.length) (fun _ _ => rfl)
+    (fun u hu => by
+      rw [hread_op (by
+        rw [hgate_layout]
+        exact (getElem?_delimit_append _ _ (by simpa using hu)).1)]
+      rfl)
     (by
-      rw [hread_op (by omega) (by
+      rw [hread_op (by
         rw [hgate_layout]
         simpa only [List.length_replicate] using
           getElem?_delimit_append_length (List.replicate g₀.1.toNat true) (encList encNat g₀.2))]
       rfl)
-    (blockEvalState_enc_le w.length)⟩
+  exact ⟨_, h0to2.trans hph2⟩
 
 /-- Phases 4→5 of `blockEvalQM`: decode little-endian wire `wire` at offset `locA` inside gate `g₀`.
 -/
@@ -1278,70 +1183,27 @@ private theorem blockEvalQM_decode_wire {n : ℕ} (c : Circuit Unbounded.extSign
       ⟨p, 4, pos₀, v, locA + 2 * (Nat.bits wire).length, g₀.1.toNat, wire,
         2 ^ (Nat.bits wire).length, curA, mask, 2 ^ len, len⟩ (2 * (Nat.bits wire).length) := by
   intro w g₀ pos₀
-  set B := blockEvalSpaceBound (encBlockEvalParams p).length p.b w.length
-  change wire ≤ w.length at hwire_le
-  change locA = 2 * g₀.1.toNat + 1 + (encList encNat ws₁).length at hlocA
+  subst hlocA
   have hcsize_eq : c.code.1.length = c.size := Circuit.length_code_fst c
-  set gLen := (Circuit.encGate Unbounded.encExtOp g₀).length
-  obtain ⟨_, hencG_le, hg_le, hpow_le, hmask_lt_b, hsplit, hpos_end, hgate_layout, _⟩ :=
-    activeGate_bounds c x hlen hv_lt hmask_lt (w := w) (g₀ := g₀) (pos₀ := pos₀) (gLen := gLen)
-  have hgate_ws : Circuit.encGate Unbounded.encExtOp g₀ =
-      (delimit (List.replicate g₀.1.toNat true) ++ encList encNat ws₁) ++
-        (delimit (Nat.bits wire) ++ encList encNat ws₂) := by
-    rw [hgate_layout, show g₀.2 = ws₁ ++ wire :: ws₂ from hws, encList_append, encList_cons,
-      encNat_apply]
-    simp only [List.append_assoc]
-  have hpreLen :
-      (delimit (List.replicate g₀.1.toNat true) ++ encList encNat ws₁).length = locA := by
-    rw [List.length_append, length_delimit, List.length_replicate, hlocA]
-  have hlocA_end : locA + (2 * (Nat.bits wire).length + 1) ≤ gLen := by
-    dsimp only [gLen]
-    enc_len [hgate_ws, hpreLen]
-  have hread_bit {ph off wa p2 : ℕ} (hph : ph = 4 ∨ ph = 5) {b : Bool} (hoff : locA + off < gLen)
-      (hget : (delimit (Nat.bits wire) ++ encList encNat ws₂)[off]? = some b) :
-      blockEvalQM.read w
-        ⟨p, ph, pos₀, v, locA + off, g₀.1.toNat, wa, p2, curA, mask, 2 ^ len, len⟩ =
-        some b := by
-    have hbit : (Circuit.encGate Unbounded.encExtOp g₀)[locA + off] = b := by
-      have hg : (Circuit.encGate Unbounded.encExtOp g₀)[locA + off]? = some b := by
-        rw [hgate_ws, List.getElem?_append_right (by omega), hpreLen, Nat.add_sub_cancel_left]
-        exact hget
-      rw [List.getElem?_eq_getElem hoff] at hg
-      exact Option.some.inj hg
-    have hq : blockEvalQM.query ⟨p, ph, pos₀, v, locA + off, g₀.1.toNat, wa, p2, curA, mask,
-        2 ^ len, len⟩ = 4 * p.n + 4 * (pos₀ + 2 * (locA + off) + 1) + 5 := by
-      rcases hph with rfl | rfl <;> rfl
-    change w[blockEvalQM.query _]? = some b
-    rw [hq, hn, Nat.add_assoc pos₀]
-    exact getElem?_inst_gate_bit c x hsplit hoff hbit
-  have hloop : QMRuns blockEvalQM w encBlockEvalState B
-      ⟨p, 4, pos₀, v, locA, g₀.1.toNat, 0, 1, curA, mask, 2 ^ len, len⟩
-      ⟨p, 4, pos₀, v, locA + 2 * (Nat.bits wire).length, g₀.1.toNat,
-        (bitsFold 0 1 ((Nat.bits wire).take (Nat.bits wire).length)).1,
-        (bitsFold 0 1 ((Nat.bits wire).take (Nat.bits wire).length)).2,
-        curA, mask, 2 ^ len, len⟩ (2 * (Nat.bits wire).length) :=
-    QMRuns.loop2
-      (fun d => BlockEvalState.mk p 4 pos₀ v (locA + 2 * d) g₀.1.toNat
-        (bitsFold 0 1 ((Nat.bits wire).take d)).1 (bitsFold 0 1 ((Nat.bits wire).take d)).2
-        curA mask (2 ^ len) len)
-      (fun d => BlockEvalState.mk p 5 pos₀ v (locA + (2 * d + 1)) g₀.1.toNat
-        (bitsFold 0 1 ((Nat.bits wire).take d)).1 (bitsFold 0 1 ((Nat.bits wire).take d)).2
-        curA mask (2 ^ len) len)
-      (Nat.bits wire).length
-      (blockEvalState_enc_le w.length (hwa := by simp [bitsFold]) (hp2 := by simp [bitsFold]))
-      fun d hd => by
-        obtain ⟨hv₀, hp₀, hv₁, hp₁⟩ := bitsFold_step_bounds hwire_le hd
-        have hnext_res := bitsFold_take_succ hd
-        have hf := getElem?_delimit_append (Nat.bits wire) (encList encNat ws₂) hd
-        refine ⟨rfl, ?_, blockEvalState_enc_le w.length, rfl, ?_, blockEvalState_enc_le w.length⟩
-        · rw [hread_bit (Or.inl rfl) (by omega) hf.1]
-          change BlockEvalState.mk p 5 pos₀ v (locA + 2 * d + 1) _ _ _ _ _ _ _ = _
-          congr 1
-        · rw [hread_bit (Or.inr rfl) (by omega) hf.2, hnext_res]
-          change BlockEvalState.mk p 4 pos₀ v (locA + (2 * d + 1) + 1) g₀.1.toNat _ _
-            curA mask (2 ^ len) len = _
-          congr 1
-  rwa [List.take_length, bitsFold_natBits] at hloop
+  obtain ⟨_, hencG_le, hg_le, hpow_le, hmask_lt_b, hsplit, hpos_end, _, _⟩ :=
+    activeGate_bounds c x hlen hv_lt hmask_lt (w := w) (g₀ := g₀) (pos₀ := pos₀)
+  obtain ⟨_, _, hlocA_end⟩ := encGate_wire_split hws
+  change 2 * g₀.1.toNat + 1 + (encList encNat ws₁).length + (2 * (Nat.bits wire).length + 1) ≤
+    (Circuit.encGate Unbounded.encExtOp g₀).length at hlocA_end
+  exact QMRuns.decodeBits (M := blockEvalQM) (w := w) (encS := encBlockEvalState)
+    (fun d acc p2 => BlockEvalState.mk p 4 pos₀ v
+      (2 * g₀.1.toNat + 1 + (encList encNat ws₁).length + 2 * d) g₀.1.toNat acc p2 curA mask
+      (2 ^ len) len)
+    (fun d acc p2 => BlockEvalState.mk p 5 pos₀ v
+      (2 * g₀.1.toNat + 1 + (encList encNat ws₁).length + (2 * d + 1)) g₀.1.toNat acc p2 curA mask
+      (2 ^ len) len)
+    hwire_le
+    (fun _ _ _ _ _ _ => blockEvalState_enc_le w.length)
+    (fun _ _ _ _ _ _ => blockEvalState_enc_le w.length)
+    (fun d hd _ _ => ⟨rfl, next_of_read (blockEvalQM_read_wire_bit c x p hn hsplit hws
+      (Or.inl rfl) (getElem?_delimit_append _ _ hd).1) rfl⟩)
+    (fun d hd _ _ => ⟨rfl, next_of_read (blockEvalQM_read_wire_bit c x p hn hsplit hws
+      (Or.inr rfl) (getElem?_delimit_append _ _ hd).2) rfl⟩)
 
 /-- Apply a decoded wire `wire` at the delimiter `false` (Phase 4, plus Phase 6 if input wire). -/
 private theorem blockEvalQM_apply_wire {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
@@ -1387,50 +1249,42 @@ private theorem blockEvalQM_apply_wire {n : ℕ} (c : Circuit Unbounded.extSigna
     activeGate_bounds c x hlen hv_lt hmask_lt (w := w) (g₀ := g₀) (pos₀ := pos₀)
   have hp2_w_le : 2 ^ (Nat.bits wire).length ≤ 2 * w.length + 1 :=
     (two_pow_bits_length_le wire).trans (by omega)
+  have hst_le {ph loc' : ℕ} {cur' : Bool} (hph : ph ≤ 7 := by omega)
+      (hloc : loc' ≤ w.length := by omega) :
+      (encBlockEvalState ⟨p, ph, pos₀, v, loc', g₀.1.toNat, wire, 2 ^ (Nat.bits wire).length,
+        cur', mask, 2 ^ len, len⟩).length ≤ B :=
+    blockEvalState_enc_le w.length
   by_cases h1 : p.i = 0 ∧ wire < n
   · have hst4 : QMRuns blockEvalQM w encBlockEvalState B
-        ⟨p, 4, pos₀, v, locEnd, g₀.1.toNat, wire, 2 ^ (Nat.bits wire).length, curA,
-          mask, 2 ^ len, len⟩
-        ⟨p, 6, pos₀, v, locEnd + 1, g₀.1.toNat, wire, 2 ^ (Nat.bits wire).length, curA,
-          mask, 2 ^ len, len⟩ 1 := by
-      refine QMRuns.step rfl ?_ (blockEvalState_enc_le w.length) (blockEvalState_enc_le w.length)
-      rw [hr4]
-      change applyDecodedWire ⟨p, 4, pos₀, v, locEnd, g₀.1.toNat, wire,
-        2 ^ (Nat.bits wire).length, curA, mask, 2 ^ len, len⟩ = _
-      dsimp only [applyDecodedWire]
-      rw [hn]
-      split_ifs
-      rfl
+        ⟨p, 4, pos₀, v, locEnd, g₀.1.toNat, wire,
+          2 ^ (Nat.bits wire).length, curA, mask, 2 ^ len, len⟩
+        ⟨p, 6, pos₀, v, locEnd + 1, g₀.1.toNat, wire,
+          2 ^ (Nat.bits wire).length, curA, mask, 2 ^ len, len⟩ 1 :=
+      QMRuns.step rfl (by
+        rw [hr4]
+        change applyDecodedWire _ = _
+        simp only [applyDecodedWire, hn, h1, and_self, ↓reduceIte]) hst_le hst_le
     refine ⟨_, hst4.step_of_end
-      ⟨p, 3, pos₀, v, locEnd + 1, g₀.1.toNat, wire, 2 ^ (Nat.bits wire).length, nextCur,
-        mask, 2 ^ len, len⟩ rfl
-      (by
-        have hr6 : blockEvalQM.read w ⟨p, 6, pos₀, v, locEnd + 1, g₀.1.toNat, wire,
-            2 ^ (Nat.bits wire).length, curA, mask, 2 ^ len, len⟩ = some (x ⟨wire, h1.2⟩) := by
-          change w[2 * p.circLen + 1 + wire]? = some (x ⟨wire, h1.2⟩)
-          rw [hcirc]
-          exact getElem?_inst_input c x h1.2
-        rw [hr6]
-        change BlockEvalState.mk p 3 pos₀ v (locEnd + 1) g₀.1.toNat wire
-          (2 ^ (Nat.bits wire).length) (opStep kOp curA (x ⟨wire, h1.2⟩))
-          mask (2 ^ len) len = _
-        dsimp only [nextCur]
-        split_ifs
-        simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left h1.2,
-          Option.getD_some])
-      (blockEvalState_enc_le w.length)⟩
-  · refine ⟨1, QMRuns.step rfl ?_ (blockEvalState_enc_le w.length)
-      (blockEvalState_enc_le w.length)⟩
+      ⟨p, 3, pos₀, v, locEnd + 1, g₀.1.toNat, wire,
+        2 ^ (Nat.bits wire).length, nextCur, mask, 2 ^ len, len⟩
+      rfl ?_ hst_le⟩
+    rw [show blockEvalQM.read w ⟨p, 6, pos₀, v, locEnd + 1, g₀.1.toNat, wire,
+          2 ^ (Nat.bits wire).length, curA, mask, 2 ^ len, len⟩ = some (x ⟨wire, h1.2⟩) from by
+        change w[2 * p.circLen + 1 + wire]? = some (x ⟨wire, h1.2⟩)
+        rw [hcirc]
+        exact getElem?_inst_input c x h1.2]
+    simp only [blockEvalQM, nextCur, kOp, h1, ↓reduceIte,
+      List.getD_eq_getElem?_getD, List.getElem?_ofFn]
+    rfl
+  · refine ⟨1, QMRuns.step rfl ?_ hst_le hst_le⟩
     rw [hr4]
-    change applyDecodedWire ⟨p, 4, pos₀, v, locEnd, g₀.1.toNat, wire,
-      2 ^ (Nat.bits wire).length, curA, mask, 2 ^ len, len⟩ = _
+    change applyDecodedWire _ = _
     dsimp only [applyDecodedWire, nextCur, kOp]
     rw [hn]
     split_ifs with h2' h3'
     · rfl
-    · have hu_lt : wire - (n + p.j * p.b) < len := by omega
-      have htb := hmask_tb (wire - (n + p.j * p.b))
-      simp only [hu_lt, decide_true, Bool.true_and] at htb
+    · have htb := hmask_tb (wire - (n + p.j * p.b))
+      simp only [show wire - (n + p.j * p.b) < len by omega, decide_true, Bool.true_and] at htb
       rw [htb]
     · rfl
 
@@ -1469,12 +1323,11 @@ private theorem blockEvalQM_wire_loop {n : ℕ} (c : Circuit Unbounded.extSignat
           wa, p2, (g₀.2.take a).foldl stepWire initCur, mask, 2 ^ len, len⟩ T := by
   intro w v g₀ pos₀ kOp initCur pref stepWire
   have hwf : Program.IsCodeFrom Unbounded.extSignature n 0 c.code.1 :=
-    Program.isSome_ofCode_iff.mp (by rw [Circuit.code, Program.ofCode_code]; rfl)
+    Program.isSome_ofCode_iff.mp (by simp [Circuit.code])
   have hv_lt : v < c.code.1.length := (Circuit.length_code_fst c).symm ▸ hlt_g
   set gLen := (Circuit.encGate Unbounded.encExtOp g₀).length
-  obtain ⟨hcirc_le, hencG_le, hg_le, hpow_le, hmask_lt_b, hsplit, hpos_end, hgate_layout,
-    hop_len⟩ := activeGate_bounds c x hlen hv_lt hmask_lt (w := w) (g₀ := g₀) (pos₀ := pos₀)
-      (gLen := gLen)
+  obtain ⟨hcirc_le, hencG_le, hg_le, hpow_le, hmask_lt_b, hsplit, hpos_end, _, hop_len⟩ :=
+    activeGate_bounds c x hlen hv_lt hmask_lt (w := w) (g₀ := g₀) (pos₀ := pos₀) (gLen := gLen)
   have hsum_le : n + c.size ≤ w.length := (arity_add_size_le_circLen c).trans hcirc_le
   induction a with
   | zero =>
@@ -1488,49 +1341,20 @@ private theorem blockEvalQM_wire_loop {n : ℕ} (c : Circuit Unbounded.extSignat
     set curA := ws₁.foldl stepWire initCur
     have hws_split : g₀.2 = ws₁ ++ wire :: ws₂ :=
       (List.drop_eq_getElem_cons ha ▸ List.take_append_drop a g₀.2).symm
-    have hgate_ws : Circuit.encGate Unbounded.encExtOp g₀ =
-        (delimit (List.replicate g₀.1.toNat true) ++ encList encNat ws₁) ++
-          (delimit (Nat.bits wire) ++ encList encNat ws₂) := by
-      rw [hgate_layout, hws_split, encList_append, encList_cons, encNat_apply]
-      simp only [List.append_assoc]
-    have hlocA_end : locA + (2 * (Nat.bits wire).length + 1) ≤ gLen := by
-      rw [show gLen = _ from congrArg List.length hgate_ws, List.length_append, List.length_append,
-        List.length_append, length_delimit, List.length_replicate, length_delimit]
-      dsimp only [locA]
-      omega
+    obtain ⟨_, _, hlocA_end⟩ := encGate_wire_split hws_split
     have hwire_lt_L : wire ≤ w.length :=
       ((hwf.getElem v hv_lt).2 wire (List.getElem_mem ha)).le.trans (by omega)
     have h3to4 := hrunA.step_of_end
       ⟨p, 4, pos₀, v, locA, g₀.1.toNat, 0, 1, curA, mask, 2 ^ len, len⟩ rfl
-      (by
-        have hr : blockEvalQM.read w ⟨p, 3, pos₀, v, locA, g₀.1.toNat, wa₀, p2₀, curA,
-            mask, 2 ^ len, len⟩ = some true := by
-          change w[4 * p.n + 4 * (pos₀ + 2 * locA) + 5]? = some true
-          rw [hn]
-          exact getElem?_inst_gate_frame c x hsplit
-            (two_mul_lt_length_delimit (by omega : locA ≤ gLen))
-            (getElem?_delimit_append _ _ (by omega : locA < gLen)).1
-        rw [hr]
-        rfl)
+      (next_of_read (blockEvalQM_read_gate_frame c x p hn hsplit rfl
+        (getElem?_delimit_append _ _ (by omega : locA < gLen)).1) rfl)
       (blockEvalState_enc_le w.length)
     have hdec := blockEvalQM_decode_wire c x p hn (curA := curA) hlen hv_lt hmask_lt hws_split rfl
       hwire_lt_L
-    have hr4 : blockEvalQM.read w ⟨p, 4, pos₀, v, locA + 2 * (Nat.bits wire).length,
-        g₀.1.toNat, wire, 2 ^ (Nat.bits wire).length, curA, mask, 2 ^ len, len⟩ = some false := by
-      have hloc_end : locA + 2 * (Nat.bits wire).length < gLen := by omega
-      have hpreLen : (delimit (List.replicate g₀.1.toNat true) ++ encList encNat ws₁).length =
-          locA := by rw [List.length_append, length_delimit, List.length_replicate]
-      have hg1 : (Circuit.encGate Unbounded.encExtOp g₀)[locA + 2 * (Nat.bits wire).length]? =
-          some false := by
-        rw [hgate_ws, List.getElem?_append_right (by omega), hpreLen, Nat.add_sub_cancel_left]
-        exact getElem?_delimit_append_length _ _
-      change w[4 * p.n + 4 * (pos₀ + 2 * (locA + 2 * (Nat.bits wire).length) + 1) + 5]? =
-        some false
-      rw [hn, Nat.add_assoc pos₀]
-      exact getElem?_inst_gate_bit c x hsplit hloc_end
-        (Option.some.inj ((List.getElem?_eq_getElem hloc_end).symm.trans hg1))
     obtain ⟨Td, hTd⟩ := blockEvalQM_apply_wire c x p hn hcirc hlen hv_lt hmask_lt hmask_tb
-      (by omega) hwire_lt_L hr4
+      (by omega) hwire_lt_L
+      (blockEvalQM_read_wire_bit c x p hn hsplit hws_split (Or.inl rfl)
+        (getElem?_delimit_append_length (Nat.bits wire) (encList encNat ws₂)))
     have hlocA_next : 2 * g₀.1.toNat + 1 + (encList encNat (g₀.2.take (a + 1))).length =
         locA + 2 * (Nat.bits wire).length + 1 := by
       rw [length_encList_take_succ encNat ha, encNat_apply]
@@ -1540,6 +1364,11 @@ private theorem blockEvalQM_wire_loop {n : ℕ} (c : Circuit Unbounded.extSignat
       List.foldl_nil]
     exact ⟨_, wire, 2 ^ (Nat.bits wire).length, hwire_lt_L,
       (two_pow_bits_length_le wire).trans (by omega), (h3to4.trans hdec).trans hTd⟩
+
+private theorem mask_append_lt {mask len : ℕ} {b : Bool} (h : mask < 2 ^ len) :
+    (if b then mask + 2 ^ len else mask) < 2 ^ (len + 1) := by
+  rw [pow_succ']
+  split_ifs <;> omega
 
 /-- Process one active gate `v = p.j * p.b + len < c.size` (with `len < p.b`) in `blockEvalQM`. -/
 private theorem blockEvalQM_eval_one_gate {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
@@ -1571,63 +1400,30 @@ private theorem blockEvalQM_eval_one_gate {n : ℕ} (c : Circuit Unbounded.extSi
   set g₀ := c.code.1[v]'hv_lt
   set pos₀ := (encList (Circuit.encGate Unbounded.encExtOp) (c.code.1.take v)).length
   set gLen := (Circuit.encGate Unbounded.encExtOp g₀).length
-  obtain ⟨_, hencG_le, hg_le, _, _, hsplit, hpos_end, _, _⟩ :=
+  obtain ⟨_, hencG_le, hg_le, _, _, hsplit, hpos_end, hlay, _⟩ :=
     activeGate_bounds c x hlen hv_lt hmask_lt (w := w) (g₀ := g₀) (pos₀ := pos₀) (gLen := gLen)
   obtain ⟨Top, hrunOp⟩ := blockEvalQM_read_op c x p hn hg hlen hlt_g hmask_lt
   obtain ⟨Tw, waF, p2F, _, _, hrunW⟩ :=
     blockEvalQM_wire_loop c x p hn hcirc hlen hlt_g hmask_lt hmask_tb g₀.2.length le_rfl
-  have hloc_final :
-      2 * g₀.1.toNat + 1 + (encList encNat (g₀.2.take g₀.2.length)).length = gLen := by
-    rw [List.take_length]
-    dsimp only [gLen]
-    rw [Circuit.encGate, encProd_apply, Unbounded.encExtOp]
-    simp [encUnary_apply]
-  dsimp only [g₀] at hloc_final
-  have hcur_final :
-      (g₀.2.take g₀.2.length).foldl
-        (fun cur wire =>
-          if p.i = 0 ∧ wire < n then
-            opStep (opKindOfNat g₀.1.toNat) cur ((List.ofFn x).getD wire false)
-          else if 0 < p.i ∧ n + (p.i - 1) * p.b ≤ wire ∧ wire < n + p.i * p.b then
-            opStep (opKindOfNat g₀.1.toNat) cur
-              (p.k.testBit (p.r * p.m + (wire - (n + (p.i - 1) * p.b))))
-          else if p.i = p.j ∧ n + p.j * p.b ≤ wire ∧ wire < n + p.j * p.b + len then
-            opStep (opKindOfNat g₀.1.toNat) cur
-              ((evalBlockPrefix n c.code.1 (List.ofFn x) p.b p.j p.i
-                (fun t => p.k.testBit t) (fun t => p.k.testBit (p.r * p.m + t)) len).getD
-                  (wire - (n + p.j * p.b)) false)
-          else cur)
-        (if p.i = 0 then opInit (opKindOfNat g₀.1.toNat) else p.k.testBit len) = outBit := by
-    rw [List.take_length]
-    dsimp only [outBit, evalBlockGate, g₀]
-    rw [dite_eq_left hv_lt]
-  dsimp only [g₀] at hcur_final
-  rw [hloc_final, hcur_final] at hrunW
-  have hmask'_lt_b : mask' < 2 ^ p.b :=
-    lt_of_lt_of_le (by dsimp only [mask']; rw [pow_succ']; split_ifs <;> omega) hpow_succ_le
-  have h3to0 := (hrunOp.trans hrunW).step_of_end
-    ⟨p, 0, pos₀ + 2 * gLen + 1, v + 1, 0, 0, 0, 1, false, mask',
-      2 ^ (len + 1), len + 1⟩ rfl
-    (by
-      have hr3 : blockEvalQM.read w ⟨p, 3, pos₀, v, gLen, g₀.1.toNat, waF, p2F, outBit,
-          mask, 2 ^ len, len⟩ = some false := by
-        change w[4 * p.n + 4 * (pos₀ + 2 * gLen) + 5]? = some false
-        rw [hn]
-        exact getElem?_inst_gate_frame c x hsplit (by dsimp only [gLen]; enc_len)
-          (getElem?_delimit_append_length _ _)
-      rw [hr3]
-      change BlockEvalState.mk p 0 (pos₀ + 2 * gLen + 1) (v + 1) 0 0 0 1 false mask'
-        (2 * 2 ^ len) (len + 1) = _
-      congr 1
-      ring)
-    (blockEvalState_enc_le w.length)
-  have hpos_next : (encList (Circuit.encGate Unbounded.encExtOp) (c.code.1.take (v + 1))).length =
-      pos₀ + 2 * gLen + 1 := by
-    rw [length_encList_take_succ (Circuit.encGate Unbounded.encExtOp) hv_lt]
-    dsimp only [pos₀, gLen, g₀]
-    omega
-  rw [hpos_next]
-  exact ⟨_, h3to0⟩
+  rw [List.take_length,
+    show 2 * c.code.1[v].1.toNat + 1 + (encList encNat c.code.1[v].2).length = gLen
+    from by
+      dsimp only [gLen]
+      rw [hlay, length_delimit_append, List.length_replicate]] at hrunW
+  have hmask'_lt_b : mask' < 2 ^ p.b := lt_of_lt_of_le (mask_append_lt hmask_lt) hpow_succ_le
+  rw [length_encList_take_succ (Circuit.encGate Unbounded.encExtOp) hv_lt]
+  simp only [mask', outBit, evalBlockGate, show p.j * p.b + len < c.code.1.length from hv_lt,
+    ↓reduceDIte] at hmask'_lt_b ⊢
+  exact ⟨_, (hrunOp.trans hrunW).step_of_end
+    ⟨p, 0, pos₀ + (2 * gLen + 1), v + 1, 0, 0, 0, 1, false, _, 2 ^ (len + 1), len + 1⟩ rfl
+    (next_of_read (blockEvalQM_read_gate_frame c x p hn hsplit rfl
+        (getElem?_delimit_append_length _ _))
+      (by
+        change BlockEvalState.mk p 0 (pos₀ + 2 * gLen + 1) (v + 1) 0 0 0 1 false _
+          (2 * 2 ^ len) (len + 1) = _
+        congr 1
+        ring))
+    (blockEvalState_enc_le w.length)⟩
 
 private theorem testBit_add_two_pow_of_lt {prev len j : ℕ} (hlt : prev < 2 ^ len) :
     (prev + 2 ^ len).testBit j = (prev.testBit j || decide (j = len)) := by
@@ -1642,33 +1438,17 @@ private theorem testBit_append_mask {mask len : ℕ} {pref : List Bool} {b : Boo
     (hmask_tb : ∀ u, mask.testBit u = (decide (u < len) && pref.getD u false)) (u : ℕ) :
     (if b then mask + 2 ^ len else mask).testBit u =
       (decide (u < len + 1) && (pref ++ [b]).getD u false) := by
-  have hget : ∀ u, (pref ++ [b]).getD u false =
-      if u < len then pref.getD u false else if u = len then b else false := fun u => by
-    by_cases hu : u < len
-    · simp only [hu, ↓reduceIte]
-      exact List.getD_append _ _ _ _ (hlen_pref ▸ hu)
-    · by_cases heq : u = len
-      · subst heq
-        simp only [lt_irrefl, ↓reduceIte, List.getD_append_right _ _ _ _ hlen_pref.le, hlen_pref,
-          Nat.sub_self, List.getD_cons_zero]
-      · simp only [hu, heq, ↓reduceIte]
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simp [hlen_pref]; omega),
-          Option.getD_none]
-  rw [hget u]
-  cases b with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, hmask_tb u]
-    by_cases hu : u < len
-    · have hu1 : u < len + 1 := by omega
-      simp [hu, hu1]
-    · by_cases heq : u = len <;> simp [hu, heq]
-  | true =>
-    simp only [↓reduceIte, testBit_add_two_pow_of_lt hmask_lt, hmask_tb u]
-    by_cases hu : u < len
-    · have hu1 : u < len + 1 := by omega
-      have hne : u ≠ len := by omega
-      simp [hu, hu1, hne]
-    · by_cases heq : u = len <;> simp [hu, heq]
+  have hget : (pref ++ [b]).getD u false =
+      if u < len then pref.getD u false else if u = len then b else false := by
+    split_ifs with hu heq
+    · exact List.getD_append _ _ _ _ (hlen_pref ▸ hu)
+    · subst heq
+      simp [hlen_pref]
+    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simp [hlen_pref]; omega),
+        Option.getD_none]
+  rw [hget]
+  cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, testBit_add_two_pow_of_lt hmask_lt,
+    hmask_tb u] <;> split_ifs <;> grind
 
 /-- Exact simulation and space theorem for `blockEvalQM`: on
 `w = encUnboundedXorCircuitValue ⟨n, c, x⟩`, starting from `blockEvalInit p` with matching circuit
@@ -1691,14 +1471,13 @@ theorem blockEvalQM_runs {n : ℕ} (c : Circuit Unbounded.extSignature n 1) (x :
           (fun u => p.k.testBit u) (fun u => p.k.testBit (p.r * p.m + u)) t := by
   intro w
   set B := blockEvalSpaceBound (encBlockEvalParams p).length p.b w.length
-  obtain ⟨_, hencG_le, hg_le, _⟩ := inst_length_bounds c x
-  change _ ≤ w.length at hencG_le
-  change _ ≤ w.length at hg_le
+  obtain ⟨_, hencG_le, hg_le, _⟩ :
+      _ ∧ (encList (Circuit.encGate Unbounded.encExtOp) c.code.1).length ≤ w.length ∧
+        c.size ≤ w.length ∧ _ := inst_length_bounds c x
   have hcsize_eq : c.code.1.length = c.size := Circuit.length_code_fst c
-  let accFn : ℕ → Bool := fun u => p.k.testBit u
-  let vFn : ℕ → Bool := fun u => p.k.testBit (p.r * p.m + u)
-  let pref (len : ℕ) : List Bool :=
-    evalBlockPrefix n c.code.1 (List.ofFn x) p.b p.j p.i accFn vFn len
+  let accFn u := p.k.testBit u
+  let vFn u := p.k.testBit (p.r * p.m + u)
+  let pref len := evalBlockPrefix n c.code.1 (List.ofFn x) p.b p.j p.i accFn vFn len
   have hproc : ∀ len ≤ p.b,
       ∃ T mask,
         QMRuns blockEvalQM w encBlockEvalState B (blockEvalInit p)
@@ -1713,51 +1492,33 @@ theorem blockEvalQM_runs {n : ℕ} (c : Circuit Unbounded.extSignature n 1) (x :
     induction len with
     | zero =>
       obtain ⟨T₀, hT₀⟩ := blockEvalQM_skip_gates c x p hn hg (min (p.j * p.b) c.size) le_rfl
-      refine ⟨T₀, 0, ?_, by decide, fun u => by simp⟩
-      simpa only [Nat.add_zero, pow_zero] using hT₀
+      exact ⟨T₀, 0, by simpa only [Nat.add_zero, pow_zero] using hT₀, by decide, fun u => by simp⟩
     | succ len ih =>
       obtain ⟨T₁, mask, hrun₁, hmask_lt, hmask_tb⟩ := ih (by omega)
-      have hpow_le : 2 ^ len ≤ 2 ^ p.b := Nat.pow_le_pow_right Nat.one_lt_two.le (by omega)
       have hpow_succ_le : 2 ^ (len + 1) ≤ 2 ^ p.b := Nat.pow_le_pow_right Nat.one_lt_two.le hlen
-      have hmask_lt_b : mask < 2 ^ p.b := lt_of_lt_of_le hmask_lt hpow_le
-      have hpref_next : pref (len + 1) =
-          pref len ++
-            [evalBlockGate n c.code.1 (List.ofFn x) p.b p.j p.i accFn vFn (pref len) len] :=
-        evalBlockPrefix_succ ..
+      set outBit := evalBlockGate n c.code.1 (List.ofFn x) p.b p.j p.i accFn vFn (pref len) len
+      set mask' := if outBit then mask + 2 ^ len else mask
+      have hmask'_lt : mask' < 2 ^ (len + 1) := mask_append_lt hmask_lt
+      have hmask'_lt_b : mask' < 2 ^ p.b := lt_of_lt_of_le hmask'_lt hpow_succ_le
+      have hmask'_tb u :
+          mask'.testBit u = (decide (u < len + 1) && (pref (len + 1)).getD u false) := by
+        rw [show pref (len + 1) = pref len ++ [outBit] from evalBlockPrefix_succ ..]
+        exact testBit_append_mask hmask_lt (length_evalBlockPrefix ..) hmask_tb u
       by_cases hlt_g : p.j * p.b + len < c.size
-      · rw [Nat.min_eq_left (by omega)] at hrun₁
-        rw [Nat.min_eq_left (by omega)]
+      · rw [Nat.min_eq_left (by omega)] at hrun₁ ⊢
         obtain ⟨T₂, hrun₂⟩ := blockEvalQM_eval_one_gate c x p hn hg hcirc len mask hlen hlt_g
           hmask_lt hmask_tb
-        set outBit := evalBlockGate n c.code.1 (List.ofFn x) p.b p.j p.i accFn vFn (pref len) len
-        refine ⟨T₁ + T₂, if outBit then mask + 2 ^ len else mask, hrun₁.trans hrun₂,
-          by rw [pow_succ']; split_ifs <;> omega, fun u => ?_⟩
-        rw [hpref_next]
-        exact testBit_append_mask hmask_lt (length_evalBlockPrefix ..) hmask_tb u
-      · rw [Nat.min_eq_right (by omega)] at hrun₁
-        rw [Nat.min_eq_right (by omega)]
-        have htk_eq : c.code.1.take c.size = c.code.1 := by rw [← hcsize_eq, List.take_length]
-        have hpad := hrun₁.step_of_end
-          ⟨p, 0,
-            (encList (Circuit.encGate Unbounded.encExtOp) (c.code.1.take c.size)).length,
-            c.size, 0, 0, 0, 1, false, mask, 2 ^ (len + 1), len + 1⟩ rfl
+        exact ⟨_, mask', hrun₁.trans hrun₂, hmask'_lt, hmask'_tb⟩
+      · rw [Nat.min_eq_right (by omega)] at hrun₁ ⊢
+        have hout_false : outBit = false := dite_eq_right (by omega)
+        have htk_eq : c.code.1.take c.size = c.code.1 := hcsize_eq ▸ List.take_length
+        exact ⟨_, mask', hrun₁.step_of_end _ rfl
           (by
-            have hnotb : ¬ (p.b ≤ len) := by omega
-            have hge_g : p.g ≤ c.size := by omega
-            simp only [blockEvalQM, hnotb, hge_g, ↓reduceIte]
+            simp only [blockEvalQM, mask', hout_false, Bool.false_eq_true, ↓reduceIte,
+              show ¬ p.b ≤ len by omega, show p.g ≤ c.size by omega]
             congr 1
             ring)
-          (blockEvalState_enc_le w.length (hgPos := by rw [htk_eq]; exact hencG_le))
-        have hout_false :
-            evalBlockGate n c.code.1 (List.ofFn x) p.b p.j p.i accFn vFn (pref len) len =
-              false := by
-          simp only [evalBlockGate,
-            show ¬ (p.j * p.b + len < c.code.1.length) by omega, ↓reduceDIte]
-        refine ⟨T₁ + 1, mask, hpad,
-          hmask_lt.trans (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self _)), fun u => ?_⟩
-        rw [hpref_next, hout_false]
-        simpa only [Bool.false_eq_true, ↓reduceIte] using
-          testBit_append_mask (b := false) hmask_lt (length_evalBlockPrefix ..) hmask_tb u
+          (blockEvalState_enc_le w.length (hgPos := htk_eq.symm ▸ hencG_le)), hmask'_lt, hmask'_tb⟩
   obtain ⟨Tb, mask, hrunB, hmask_lt, hmask_tb⟩ := hproc p.b le_rfl
   set posF := (encList (Circuit.encGate Unbounded.encExtOp)
     (c.code.1.take (min (p.j * p.b + p.b) c.size))).length
@@ -1765,8 +1526,7 @@ theorem blockEvalQM_runs {n : ℕ} (c : Circuit Unbounded.extSignature n 1) (x :
     (length_encList_take_le (Circuit.encGate Unbounded.encExtOp) c.code.1 _).trans hencG_le
   have hfull := hrunB.step_of_end
     ⟨p, 7, posF, min (p.j * p.b + p.b) c.size, 0, 0, 0, 1, false, mask, 2 ^ p.b, p.b⟩ rfl
-    (by simp [blockEvalQM])
-    (blockEvalState_enc_le w.length (hop2 := le_rfl))
+    (by simp [blockEvalQM]) (blockEvalState_enc_le w.length (hop2 := le_rfl))
   refine ⟨Tb + 1, _, hfull.run_eq, hfull.not_halted, hfull.bound, rfl, rfl, hmask_lt, fun t => ?_⟩
   simpa only [evalBlockStep, evalBlockStepList, t.isLt, decide_true, Bool.true_and] using
     hmask_tb t.val
@@ -1791,45 +1551,33 @@ theorem gridDigit_eq_packBits {b r m : ℕ} (hb : b ≤ r * m)
   intro j
   rw [← pow_mul, Nat.testBit_mod_two_pow, Nat.testBit_div_two_pow]
   by_cases hj : j < m
-  · have hpk : (packBits hb v c).val.testBit j =
-        (BitString.equivFin m).symm (packBits hb v c) ⟨j, hj⟩ := by
-      rw [BitString.equivFin_symm_apply]
-    rw [hpk, packBits, pack, Equiv.symm_apply_apply, block_apply, zeroExtend,
-      decide_eq_true hj, Bool.true_and]
-    have hidx : (finProdFinEquiv (c, ⟨j, hj⟩) : Fin (r * m)).val = m * c.val + j := by
-      simp only [finProdFinEquiv, Equiv.coe_fn_mk]; ring
-    rw [hidx]
-    by_cases hlt : m * c.val + j < b
-    · simp only [hlt, ↓reduceDIte]
-      have hcomm : m * c.val + j = j + m * c.val := by omega
-      rw [← hcomm]
+  · have hidx : (finProdFinEquiv (c, ⟨j, hj⟩) : Fin (r * m)).val = m * c.val + j := by
+      simp only [finProdFinEquiv, Equiv.coe_fn_mk]
+      omega
+    rw [← BitString.equivFin_symm_apply (packBits hb v c) ⟨j, hj⟩, packBits, pack,
+      Equiv.symm_apply_apply, block_apply, zeroExtend, decide_eq_true hj, Bool.true_and, hidx]
+    split_ifs with hlt
+    · rw [Nat.add_comm j]
       exact htb ⟨m * c.val + j, hlt⟩
-    · simp only [hlt, ↓reduceDIte]
-      have hge : 2 ^ b ≤ 2 ^ (j + m * c.val) := Nat.pow_le_pow_right Nat.one_lt_two.le (by omega)
-      exact Nat.testBit_lt_two_pow (hmask.trans_le hge)
-  · have hge : 2 ^ m ≤ 2 ^ j := Nat.pow_le_pow_right Nat.one_lt_two.le (by omega)
-    simp [hj, Nat.testBit_lt_two_pow ((packBits hb v c).isLt.trans_le hge)]
+    · exact Nat.testBit_lt_two_pow
+        (hmask.trans_le (Nat.pow_le_pow_right Nat.one_lt_two.le (by omega)))
+  · simp only [hj, decide_false, Bool.false_and, Nat.testBit_lt_two_pow
+      ((packBits hb v c).isLt.trans_le (Nat.pow_le_pow_right Nat.one_lt_two.le (by omega : m ≤ j)))]
 
 /-- Native linear-space certificate for `Cslib.TreeEval.Ary.Packed.gridDigit`. -/
 theorem gridDigit_inSpace :
     ComputableInSpaceWithOutput (fun q : (ℕ × ℕ) × ℕ => gridDigit q.1.1 q.1.2 q.2)
       (encProd (encProd encNat encNat) encNat) encNat
       fun q => (encProd (encProd encNat encNat) encNat q).length := by
-  let encIn := encProd (encProd encNat encNat) encNat
   have hstep : ComputableInSpaceWithOutput (fun q : ℕ × ℕ => (q.1, q.2 / q.1))
       (encProd encNat encNat) (encProd encNat encNat)
       fun q => (encProd encNat encNat q).length := by
     space
-  have hstate (q : (ℕ × ℕ) × ℕ) (i : ℕ) (_hi : i ≤ q.2) :
-      (encProd encNat encNat ((fun p : ℕ × ℕ => (p.1, p.2 / p.1))^[i] q.1)).length ≤
-        (encIn q).length := by
-    rcases q with ⟨⟨s, x⟩, ch⟩
-    rw [iterate_div_pair]
-    have hdiv := length_encNat_mono (Nat.div_le_self x (s ^ i))
-    dsimp only [encIn]
-    enc_len
   have hiter := budget_iterate (snd (encProd encNat encNat) encNat)
-    (fst (encProd encNat encNat) encNat) hstep hstate (.of_le fun _ => le_rfl)
+    (fst (encProd encNat encNat) encNat) hstep (fun ⟨⟨s, x⟩, _⟩ i _ => by
+      rw [iterate_div_pair]
+      have := length_encNat_mono (Nat.div_le_self x (s ^ i))
+      enc_len) (.of_le fun _ => le_rfl)
   exact (budget_natMod (snd' hiter) (fst' (fst (encProd encNat encNat) encNat))).of_enc_eq
     fun q => by rw [iterate_div_pair, gridDigit]
 

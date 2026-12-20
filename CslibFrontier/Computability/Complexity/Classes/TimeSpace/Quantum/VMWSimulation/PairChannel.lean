@@ -235,31 +235,48 @@ section SignedExpect
 
 variable {q : ℕ}
 
-private theorem signedExpectMat_pairInit (q : ℕ) :
-    signedExpectMat (pairInit q) = pureState (ket (inputState q [])) := by
-  ext y y'
-  simp only [signedExpectMat, of_apply, pairInit, PMF.pure_apply, pureState_apply, ket_apply]
-  by_cases hy : y = inputState q [] <;> by_cases hy' : y' = inputState q [] <;>
-    simp [hy, hy']
+private noncomputable abbrev basisMat (x x' : Fin q → Bool) :
+    Matrix (Fin q → Bool) (Fin q → Bool) ℂ :=
+  Matrix.single x x' 1
 
-private theorem sum_pairState (f : PairState q → ℝ) :
-    ∑ st : PairState q, f st =
-      f .dead + ∑ x : Fin q → Bool, ∑ x' : Fin q → Bool,
-        (f (.alive x x' false) + f (.alive x x' true)) := by
-  let e : Option ((Fin q → Bool) × (Fin q → Bool) × Bool) ≃ PairState q :=
-    { toFun
-        | none => .dead
-        | some (x, x', σ) => .alive x x' σ
-      invFun
-        | .dead => none
-        | .alive x x' σ => some (x, x', σ)
-      left_inv := fun o => by rcases o with _ | ⟨x, x', σ⟩ <;> rfl
-      right_inv := fun s => by cases s <;> rfl }
-  rw [← Equiv.sum_comp e]
-  simp only [Fintype.sum_option, e, Equiv.coe_fn_mk, Fintype.sum_prod_type, Fintype.sum_bool]
-  congr 1
-  refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun x' _ => ?_
-  ring
+private theorem signedExpectMat_pure_dead :
+    signedExpectMat (PMF.pure (.dead : PairState q)) = 0 := by
+  ext y y'
+  simp [signedExpectMat, PMF.pure_apply]
+
+private theorem signedExpectMat_pure_alive (x x' : Fin q → Bool) (σ : Bool) :
+    signedExpectMat (PMF.pure (.alive x x' σ)) =
+      (if σ then (-1 : ℂ) else 1) • basisMat x x' := by
+  ext y y'
+  cases σ <;> by_cases h : x = y ∧ x' = y' <;>
+    simp [signedExpectMat, PMF.pure_apply, eq_comm, h]
+
+private theorem signedExpectMat_bind {α : Type*} [Fintype α] (μ : PMF α)
+    (K : α → PMF (PairState q)) :
+    signedExpectMat (μ.bind K) =
+      ∑ a : α, ((μ a).toReal : ℂ) • signedExpectMat (K a) := by
+  ext y y'
+  simp only [signedExpectMat, of_apply, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul,
+    Cslib.Probability.PMF.bind_apply_toReal]
+  push_cast
+  simp only [← Finset.sum_sub_distrib, mul_sub]
+
+private theorem signedExpectMat_eq_sum (μ : PMF (PairState q)) :
+    signedExpectMat μ =
+      ∑ st : PairState q, ((μ st).toReal : ℂ) • signedExpectMat (PMF.pure st) := by
+  simpa only [PMF.bind_pure] using signedExpectMat_bind μ PMF.pure
+
+private theorem signedExpectMat_map {α : Type*} [Fintype α] (μ : PMF α)
+    (g : α → PairState q) :
+    signedExpectMat (μ.map g) =
+      ∑ a : α, ((μ a).toReal : ℂ) • signedExpectMat (PMF.pure (g a)) := by
+  rw [← PMF.bind_pure_comp, signedExpectMat_bind]
+  rfl
+
+private theorem conj_single_apply (A : Matrix (Fin q → Bool) (Fin q → Bool) ℂ)
+    (x x' y y' : Fin q → Bool) :
+    (A * basisMat x x' * Aᴴ) y y' = A y x * star (A y' x') := by
+  simp [basisMat, Matrix.mul_apply, Matrix.single_apply, conjTranspose_apply, ite_and]
 
 private theorem projBitMat_mul_mul_projBitMat {t : ℕ} (ht : t < q) (b : Bool)
     (M : Matrix (Fin q → Bool) (Fin q → Bool) ℂ) (y y' : Fin q → Bool) :
@@ -268,402 +285,6 @@ private theorem projBitMat_mul_mul_projBitMat {t : ℕ} (ht : t < q) (b : Bool)
   rw [projBitMat_conjTranspose]
   simp only [projBitMat, diagonal_mul, mul_diagonal, ht, ↓reduceDIte]
   by_cases hy : y ⟨t, ht⟩ = b <;> by_cases hy' : y' ⟨t, ht⟩ = b <;> simp [hy, hy']
-
-private theorem sum_update_pair (idx : Fin q) (y : Fin q → Bool)
-    (g : (Fin q → Bool) → ℂ) (hzero : ∀ x, ¬(∀ j, j ≠ idx → y j = x j) → g x = 0) :
-    ∑ x : Fin q → Bool, g x = ∑ a : Bool, g (Function.update y idx a) := by
-  let S : Finset (Fin q → Bool) := {Function.update y idx false, Function.update y idx true}
-  have hmem_iff (x : Fin q → Bool) : x ∈ S ↔ ∀ j, j ≠ idx → y j = x j := by
-    constructor
-    · intro hx j hj
-      simp only [S, Finset.mem_insert, Finset.mem_singleton] at hx
-      rcases hx with rfl | rfl <;> simp [Function.update_of_ne hj]
-    · intro hx
-      have hxeq : x = Function.update y idx (x idx) := by
-        funext j
-        by_cases hj : j = idx
-        · subst hj
-          simp
-        · simp [Function.update_of_ne hj, hx j hj]
-      cases hxi : x idx
-      · rw [hxeq, hxi]
-        exact Finset.mem_insert_self _ _
-      · rw [hxeq, hxi]
-        exact Finset.mem_insert_of_mem (Finset.mem_singleton_self _)
-  have hsub : ∑ x : Fin q → Bool, g x = ∑ x ∈ S, g x := by
-    symm
-    refine Finset.sum_subset (Finset.subset_univ S) fun x _ hnot => ?_
-    exact hzero x (mt (hmem_iff x).mpr hnot)
-  have hne : Function.update y idx false ≠ Function.update y idx true := fun h => by
-    have hidx := congrFun h idx
-    simp at hidx
-  rw [hsub, Finset.sum_pair hne, Fintype.sum_bool, add_comm]
-
-private theorem signedExpectMat_bind_apply (μ : PMF (PairState q))
-    (K : PairState q → PMF (PairState q)) (hdead : K .dead = PMF.pure .dead)
-    (y y' : Fin q → Bool) :
-    signedExpectMat (μ.bind K) y y' =
-      ∑ x : Fin q → Bool, ∑ x' : Fin q → Bool,
-        (((μ (.alive x x' false)).toReal *
-            ((K (.alive x x' false) (.alive y y' false)).toReal -
-             (K (.alive x x' false) (.alive y y' true)).toReal) +
-          (μ (.alive x x' true)).toReal *
-            ((K (.alive x x' true) (.alive y y' false)).toReal -
-             (K (.alive x x' true) (.alive y y' true)).toReal) : ℝ) : ℂ) := by
-  simp only [signedExpectMat, of_apply]
-  rw [Cslib.Probability.PMF.bind_apply_toReal, Cslib.Probability.PMF.bind_apply_toReal,
-    sum_pairState, sum_pairState]
-  simp only [hdead, PMF.pure_apply, reduceCtorEq, ↓reduceIte, ENNReal.toReal_zero, mul_zero,
-    zero_add]
-  norm_cast
-  rw [← Finset.sum_sub_distrib]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  rw [← Finset.sum_sub_distrib]
-  refine Finset.sum_congr rfl fun x' _ => ?_
-  ring
-
-private theorem gateMat_of_involution {g : GateCode}
-    {f : (Fin q → Bool) → (Fin q → Bool)}
-    (hf : ∀ x, (Circuit.run (Circuit.ofCodes q [g]) x) = ket (f x))
-    (hfinv : ∀ x, f (f x) = x) (M : Matrix (Fin q → Bool) (Fin q → Bool) ℂ)
-    (y y' : Fin q → Bool) :
-    ((Circuit.matrix (Circuit.ofCodes q [g])).val * M *
-      (Circuit.matrix (Circuit.ofCodes q [g])).valᴴ) y y' = M (f y) (f y') := by
-  have hcol (a b : Fin q → Bool) :
-      (Circuit.matrix (Circuit.ofCodes q [g])).val a b = if a = f b then 1 else 0 := by
-    have h1 := congrArg (fun v : Qubits q => v.ofLp a) (hf b)
-    simpa only [Circuit.run, Circuit.eval, unitaryEquiv_apply, Matrix.mulVec, dotProduct,
-      ket_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] using
-      h1
-  simp only [Matrix.mul_apply, conjTranspose_apply, hcol]
-  have h1 : ∀ a : Fin q → Bool,
-      (∑ x : Fin q → Bool, (if y = f x then (1 : ℂ) else 0) * M x a) = M (f y) a := by
-    intro a
-    rw [Finset.sum_eq_single (f y)]
-    · simp [hfinv]
-    · intro x _ hne
-      have hne' : y ≠ f x := fun h => hne (by rw [h, hfinv])
-      simp [hne']
-    · intro h
-      exact absurd (Finset.mem_univ _) h
-  simp_rw [h1]
-  rw [Finset.sum_eq_single (f y')]
-  · simp [hfinv]
-  · intro a _ hne
-    have hne' : y' ≠ f a := fun h => hne (by rw [h, hfinv])
-    simp [hne']
-  · intro h
-    exact absurd (Finset.mem_univ _) h
-
-private theorem signedExpectMat_bind_perm (μ : PMF (PairState q))
-    {f : (Fin q → Bool) → (Fin q → Bool)} (hfinv : ∀ x, f (f x) = x)
-    (K : PairState q → PMF (PairState q)) (hdead : K .dead = PMF.pure .dead)
-    (halive : ∀ x x' σ, K (.alive x x' σ) = PMF.pure (.alive (f x) (f x') σ))
-    (y y' : Fin q → Bool) :
-    signedExpectMat (μ.bind K) y y' = signedExpectMat μ (f y) (f y') := by
-  rw [signedExpectMat_bind_apply μ K hdead y y']
-  rw [Finset.sum_eq_single (f y)]
-  · rw [Finset.sum_eq_single (f y')]
-    · simp only [halive, hfinv, PMF.pure_apply, PairState.alive.injEq, true_and, ↓reduceIte,
-        Bool.false_eq_true, Bool.true_eq_false, ENNReal.toReal_one, ENNReal.toReal_zero,
-        sub_zero, zero_sub, mul_one, mul_neg, signedExpectMat, of_apply]
-      push_cast
-      ring
-    · intro x' _ hne
-      have hfx : y' ≠ f x' := fun h => hne (by rw [h, hfinv])
-      simp [halive, PMF.pure_apply, hfx]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
-  · intro x _ hne
-    have hfx : y ≠ f x := fun h => hne (by rw [h, hfinv])
-    refine Finset.sum_eq_zero fun x' _ => ?_
-    simp [halive, PMF.pure_apply, hfx]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
-
-private theorem gateMat_hadamard_apply {t : ℕ} (ht : t < q) (y x : Fin q → Bool) :
-    (Circuit.matrix (Circuit.ofCodes q [⟨true, t, []⟩])).val y x =
-      if ∀ j, j ≠ ⟨t, ht⟩ → y j = x j then
-        (if x ⟨t, ht⟩ && y ⟨t, ht⟩ then -1 else 1) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)
-      else 0 := by
-  -- Evaluate the 1-gate Hadamard circuit on basis vector `|x⟩`.
-  have hpg : GateCode.toPlacedGate? q ⟨true, t, []⟩ =
-      some ⟨1, Gate.hadamard, ⟨![⟨t, ht⟩], fun i j _ => Subsingleton.elim i j⟩⟩ := by
-    simp [GateCode.toPlacedGate?, ht]
-  have hrun : Circuit.run (Circuit.ofCodes q [⟨true, t, []⟩]) x =
-      ∑ c : Bool, ((if x ⟨t, ht⟩ && c then (-1 : ℂ) else 1) *
-        (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) • ket (Function.update x ⟨t, ht⟩ c) := by
-    simpa only [Circuit.run, Circuit.ofCodes, List.filterMap_cons, List.filterMap_nil, hpg,
-      Circuit.eval_cons, Circuit.eval_nil] using
-      GateCode.eval_toPlacedGate_hadamard_ket hpg ht x
-  have heq := congrArg (fun v : Qubits q => v.ofLp y) hrun
-  have hlhs : (Circuit.run (Circuit.ofCodes q [⟨true, t, []⟩]) x).ofLp y =
-      (Circuit.matrix (Circuit.ofCodes q [⟨true, t, []⟩])).val y x := by
-    simp only [Circuit.run, Circuit.eval, unitaryEquiv_apply, Matrix.mulVec, dotProduct,
-      ket_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  rw [hlhs] at heq
-  rw [heq]
-  simp only [WithLp.ofLp_sum, Finset.sum_apply, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul,
-    ket_apply]
-  -- Collapse the `c : Bool` sum depending on whether `y` and `x` agree away from `t`.
-  by_cases hall : ∀ j, j ≠ ⟨t, ht⟩ → y j = x j
-  · rw [ite_eq_left hall]
-    rw [Finset.sum_eq_single (y ⟨t, ht⟩)]
-    · have hy : Function.update x ⟨t, ht⟩ (y ⟨t, ht⟩) = y := by
-        funext j
-        by_cases hj : j = ⟨t, ht⟩
-        · subst hj
-          simp
-        · simp [Function.update_of_ne hj, hall j hj]
-      rw [hy]
-      simp
-    · intro c _ hne
-      have hy : y ≠ Function.update x ⟨t, ht⟩ c := fun h => by
-        have hidx := congrFun h ⟨t, ht⟩
-        simp only [Function.update_self] at hidx
-        exact hne hidx.symm
-      simp [hy]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
-  · rw [ite_eq_right hall]
-    refine Finset.sum_eq_zero fun c _ => ?_
-    have hy : y ≠ Function.update x ⟨t, ht⟩ c := fun h => hall fun j hj => by
-      have hidx := congrFun h j
-      simpa [Function.update_of_ne hj] using hidx
-    simp [hy]
-
-private theorem hadamard_conj_apply {t : ℕ} (ht : t < q)
-    (M : Matrix (Fin q → Bool) (Fin q → Bool) ℂ) (y y' : Fin q → Bool) :
-    ((Circuit.matrix (Circuit.ofCodes q [⟨true, t, []⟩])).val * M *
-      (Circuit.matrix (Circuit.ofCodes q [⟨true, t, []⟩])).valᴴ) y y' =
-      (1 / 2 : ℂ) * ∑ a : Bool, ∑ a' : Bool,
-        (if (a && y ⟨t, ht⟩) ^^ (a' && y' ⟨t, ht⟩) then (-1 : ℂ) else 1) *
-          M (Function.update y ⟨t, ht⟩ a) (Function.update y' ⟨t, ht⟩ a') := by
-  have hsqrt : (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) = 1 / 2 := by
-    rw [← Complex.ofReal_mul, ← mul_inv, Real.mul_self_sqrt (by norm_num)]
-    norm_num
-  -- Restrict the left matrix product to the two basis vectors differing from `y` only at `t`.
-  have hinner (x' : Fin q → Bool) :
-      (∑ x : Fin q → Bool,
-          (Circuit.matrix (Circuit.ofCodes q [⟨true, t, []⟩])).val y x * M x x') =
-        (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * ∑ a : Bool,
-          (if a && y ⟨t, ht⟩ then (-1 : ℂ) else 1) * M (Function.update y ⟨t, ht⟩ a) x' := by
-    rw [sum_update_pair ⟨t, ht⟩ y _ fun x hx => by
-      rw [gateMat_hadamard_apply ht, ite_eq_right hx, zero_mul], Finset.mul_sum]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    have ha : ∀ j, j ≠ ⟨t, ht⟩ → y j = Function.update y ⟨t, ht⟩ a j := fun j hj => by
-      simp [Function.update_of_ne hj]
-    rw [gateMat_hadamard_apply ht, ite_eq_left ha, Function.update_self]
-    ring
-  simp only [Matrix.mul_apply, conjTranspose_apply]
-  simp_rw [hinner]
-  -- Restrict the right matrix product similarly and combine the `1 / √2` phase factors.
-  rw [sum_update_pair ⟨t, ht⟩ y' _ fun x' hx' => by
-    rw [gateMat_hadamard_apply ht, ite_eq_right hx', star_zero, mul_zero]]
-  have hstep :
-      (∑ a' : Bool,
-        ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * ∑ a : Bool,
-          (if a && y ⟨t, ht⟩ then (-1 : ℂ) else 1) *
-            M (Function.update y ⟨t, ht⟩ a) (Function.update y' ⟨t, ht⟩ a')) *
-        star ((Circuit.matrix (Circuit.ofCodes q [⟨true, t, []⟩])).val y'
-          (Function.update y' ⟨t, ht⟩ a'))) =
-      (1 / 2 : ℂ) * ∑ a' : Bool, ∑ a : Bool,
-        (if (a && y ⟨t, ht⟩) ^^ (a' && y' ⟨t, ht⟩) then (-1 : ℂ) else 1) *
-          M (Function.update y ⟨t, ht⟩ a) (Function.update y' ⟨t, ht⟩ a') := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun a' _ => ?_
-    have ha' : ∀ j, j ≠ ⟨t, ht⟩ → y' j = Function.update y' ⟨t, ht⟩ a' j := fun j hj => by
-      simp [Function.update_of_ne hj]
-    rw [gateMat_hadamard_apply ht, ite_eq_left ha', Function.update_self, star_mul',
-      Complex.star_def, Complex.conj_ofReal, Finset.mul_sum, Finset.sum_mul, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    set v := M (Function.update y ⟨t, ht⟩ a) (Function.update y' ⟨t, ht⟩ a')
-    cases a <;> cases a' <;> cases y ⟨t, ht⟩ <;> cases y' ⟨t, ht⟩ <;>
-      simp only [Bool.and_false, Bool.and_true, Bool.xor_false,
-        Bool.xor_true, Bool.not_false, Bool.not_true,
-        Bool.false_eq_true, ↓reduceIte, map_one, map_neg, one_mul, neg_mul] <;>
-      first | linear_combination v * hsqrt | linear_combination -v * hsqrt
-  rw [hstep, Finset.sum_comm]
-
-private theorem pairStepPMF_hadamard_apply {t : ℕ} (ht : t < q)
-    (x x' y y' : Fin q → Bool) (σ τ : Bool) :
-    ((fairCoinPair.map fun bb =>
-      PairState.alive (Function.update x ⟨t, ht⟩ bb.1) (Function.update x' ⟨t, ht⟩ bb.2)
-        (σ ^^ (x ⟨t, ht⟩ && bb.1) ^^ (x' ⟨t, ht⟩ && bb.2))) (.alive y y' τ)).toReal =
-      if (∀ j, j ≠ ⟨t, ht⟩ → y j = x j) ∧ (∀ j, j ≠ ⟨t, ht⟩ → y' j = x' j) ∧
-         ((σ ^^ (x ⟨t, ht⟩ && y ⟨t, ht⟩) ^^ (x' ⟨t, ht⟩ && y' ⟨t, ht⟩)) = τ)
-      then (1 / 4 : ℝ) else 0 := by
-  rw [PMF.map_apply, tsum_fintype, ENNReal.toReal_sum fun bb _ => by
-    split_ifs <;> simp [fairCoinPair_apply]]
-  by_cases hcond : (∀ j, j ≠ ⟨t, ht⟩ → y j = x j) ∧ (∀ j, j ≠ ⟨t, ht⟩ → y' j = x' j) ∧
-      ((σ ^^ (x ⟨t, ht⟩ && y ⟨t, ht⟩) ^^ (x' ⟨t, ht⟩ && y' ⟨t, ht⟩)) = τ)
-  · rw [ite_eq_left hcond]
-    obtain ⟨hy_eq, hy'_eq, hσ_eq⟩ := hcond
-    rw [Finset.sum_eq_single (y ⟨t, ht⟩, y' ⟨t, ht⟩)]
-    · have hupd : ∀ u v : Fin q → Bool, (∀ j, j ≠ ⟨t, ht⟩ → v j = u j) →
-          Function.update u ⟨t, ht⟩ (v ⟨t, ht⟩) = v := fun u v hv => by
-        funext j
-        by_cases hj : j = ⟨t, ht⟩
-        · subst hj
-          simp
-        · simp [Function.update_of_ne hj, hv j hj]
-      have heq : PairState.alive y y' τ =
-          PairState.alive (Function.update x ⟨t, ht⟩ (y ⟨t, ht⟩))
-            (Function.update x' ⟨t, ht⟩ (y' ⟨t, ht⟩))
-            (σ ^^ (x ⟨t, ht⟩ && y ⟨t, ht⟩) ^^ (x' ⟨t, ht⟩ && y' ⟨t, ht⟩)) := by
-        rw [hupd x y hy_eq, hupd x' y' hy'_eq, hσ_eq]
-      rw [ite_eq_left heq, fairCoinPair_apply]
-      norm_num
-    · intro bb _ hne
-      rw [ite_eq_right]
-      · simp
-      · intro heq
-        simp only [PairState.alive.injEq] at heq
-        obtain ⟨hx_eq, hx'_eq, _⟩ := heq
-        have h1 := congrFun hx_eq ⟨t, ht⟩
-        have h2 := congrFun hx'_eq ⟨t, ht⟩
-        simp only [Function.update_self] at h1 h2
-        exact hne (Prod.ext h1.symm h2.symm)
-    · intro h
-      exact absurd (Finset.mem_univ _) h
-  · rw [ite_eq_right hcond]
-    refine Finset.sum_eq_zero fun bb _ => ?_
-    rw [ite_eq_right]
-    · simp
-    · intro heq
-      simp only [PairState.alive.injEq] at heq
-      obtain ⟨hx_eq, hx'_eq, hσ_eq⟩ := heq
-      have h1 : ∀ j, j ≠ ⟨t, ht⟩ → y j = x j := fun j hj => by
-        simpa [Function.update_of_ne hj] using congrFun hx_eq j
-      have h2 : ∀ j, j ≠ ⟨t, ht⟩ → y' j = x' j := fun j hj => by
-        simpa [Function.update_of_ne hj] using congrFun hx'_eq j
-      have hb1 : y ⟨t, ht⟩ = bb.1 := by simpa using congrFun hx_eq ⟨t, ht⟩
-      have hb2 : y' ⟨t, ht⟩ = bb.2 := by simpa using congrFun hx'_eq ⟨t, ht⟩
-      exact hcond ⟨h1, h2, by
-        rw [hb1, hb2]
-        exact hσ_eq.symm⟩
-
-private theorem signedExpectMat_hadamard_core {t : ℕ} (ht : t < q) (μ : PMF (PairState q))
-    (y y' : Fin q → Bool) :
-    (∑ x : Fin q → Bool, ∑ x' : Fin q → Bool,
-      (((μ (.alive x x' false)).toReal *
-          ((pairStepPMF q (.hadamard t) (.alive x x' false) (.alive y y' false)).toReal -
-           (pairStepPMF q (.hadamard t) (.alive x x' false) (.alive y y' true)).toReal) +
-        (μ (.alive x x' true)).toReal *
-          ((pairStepPMF q (.hadamard t) (.alive x x' true) (.alive y y' false)).toReal -
-           (pairStepPMF q (.hadamard t) (.alive x x' true) (.alive y y' true)).toReal) : ℝ) : ℂ)) =
-      (1 / 2 : ℂ) * (ChannelOp.applyDM q (.hadamard t) (signedExpectMat μ)) y y' := by
-  -- Simplify each `(x, x')` summand via the Hadamard transition formula.
-  have hterm (x x' : Fin q → Bool) :
-      ((μ (.alive x x' false)).toReal *
-          ((pairStepPMF q (.hadamard t) (.alive x x' false) (.alive y y' false)).toReal -
-           (pairStepPMF q (.hadamard t) (.alive x x' false) (.alive y y' true)).toReal) +
-        (μ (.alive x x' true)).toReal *
-          ((pairStepPMF q (.hadamard t) (.alive x x' true) (.alive y y' false)).toReal -
-           (pairStepPMF q (.hadamard t) (.alive x x' true) (.alive y y' true)).toReal) : ℝ) =
-      if (∀ j, j ≠ ⟨t, ht⟩ → y j = x j) ∧ (∀ j, j ≠ ⟨t, ht⟩ → y' j = x' j) then
-        (1 / 4 : ℝ) * (if (x ⟨t, ht⟩ && y ⟨t, ht⟩) ^^ (x' ⟨t, ht⟩ && y' ⟨t, ht⟩) then -1 else 1) *
-          ((μ (.alive x x' false)).toReal - (μ (.alive x x' true)).toReal)
-      else 0 := by
-    simp only [pairStepPMF, ht, ↓reduceDIte, pairStepPMF_hadamard_apply ht]
-    by_cases hxy : (∀ j, j ≠ ⟨t, ht⟩ → y j = x j) ∧ (∀ j, j ≠ ⟨t, ht⟩ → y' j = x' j)
-    · rw [ite_eq_left hxy]
-      have ha (σ τ : Bool) :
-          ((∀ j, j ≠ ⟨t, ht⟩ → y j = x j) ∧ (∀ j, j ≠ ⟨t, ht⟩ → y' j = x' j) ∧
-            ((σ ^^ (x ⟨t, ht⟩ && y ⟨t, ht⟩) ^^ (x' ⟨t, ht⟩ && y' ⟨t, ht⟩)) = τ)) ↔
-          ((σ ^^ (x ⟨t, ht⟩ && y ⟨t, ht⟩) ^^ (x' ⟨t, ht⟩ && y' ⟨t, ht⟩)) = τ) :=
-        ⟨fun ⟨_, _, h⟩ => h, fun h => ⟨hxy.1, hxy.2, h⟩⟩
-      simp_rw [ha]
-      cases (x ⟨t, ht⟩ && y ⟨t, ht⟩) <;> cases (x' ⟨t, ht⟩ && y' ⟨t, ht⟩) <;> simp <;> ring
-    · rw [ite_eq_right hxy]
-      have hno (σ τ : Bool) : ¬((∀ j, j ≠ ⟨t, ht⟩ → y j = x j) ∧
-          (∀ j, j ≠ ⟨t, ht⟩ → y' j = x' j) ∧
-          ((σ ^^ (x ⟨t, ht⟩ && y ⟨t, ht⟩) ^^ (x' ⟨t, ht⟩ && y' ⟨t, ht⟩)) = τ)) :=
-        fun ⟨h1, h2, _⟩ => hxy ⟨h1, h2⟩
-      rw [ite_eq_right (hno _ _), ite_eq_right (hno _ _), ite_eq_right (hno _ _),
-        ite_eq_right (hno _ _)]
-      ring
-  simp_rw [hterm]
-  rw [ChannelOp.applyDM, ChannelOp.toRealChannelStep, RealChannelStep.applyDM,
-    hadamard_conj_apply ht]
-  -- Push the `ℝ → ℂ` coercion inside the indicator and recognize `signedExpectMat μ x x'`.
-  have hcast :
-      (∑ x : Fin q → Bool, ∑ x' : Fin q → Bool,
-        ((if (∀ j, j ≠ ⟨t, ht⟩ → y j = x j) ∧ (∀ j, j ≠ ⟨t, ht⟩ → y' j = x' j) then
-            (1 / 4 : ℝ) *
-              (if (x ⟨t, ht⟩ && y ⟨t, ht⟩) ^^ (x' ⟨t, ht⟩ && y' ⟨t, ht⟩) then -1 else 1) *
-              ((μ (.alive x x' false)).toReal - (μ (.alive x x' true)).toReal)
-          else 0 : ℝ) : ℂ)) =
-      ∑ x : Fin q → Bool, ∑ x' : Fin q → Bool,
-        if (∀ j, j ≠ ⟨t, ht⟩ → y j = x j) ∧ (∀ j, j ≠ ⟨t, ht⟩ → y' j = x' j) then
-          (1 / 4 : ℂ) *
-            (if (x ⟨t, ht⟩ && y ⟨t, ht⟩) ^^ (x' ⟨t, ht⟩ && y' ⟨t, ht⟩) then (-1 : ℂ) else 1) *
-            signedExpectMat μ x x'
-        else 0 := by
-    refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun x' _ => ?_
-    by_cases h1 : (∀ j, j ≠ ⟨t, ht⟩ → y j = x j) ∧ (∀ j, j ≠ ⟨t, ht⟩ → y' j = x' j)
-    · rw [ite_eq_left h1, ite_eq_left h1]
-      simp only [signedExpectMat, of_apply]
-      cases (x ⟨t, ht⟩ && y ⟨t, ht⟩) ^^ (x' ⟨t, ht⟩ && y' ⟨t, ht⟩) <;>
-        simp only [Bool.false_eq_true, ↓reduceIte] <;> push_cast <;> ring
-    · rw [ite_eq_right h1, ite_eq_right h1, Complex.ofReal_zero]
-  rw [hcast]
-  -- Collapse the sums over `x` and `x'` to their 2-element fibers at coordinate `t`.
-  rw [sum_update_pair ⟨t, ht⟩ y _ fun x hx => Finset.sum_eq_zero fun x' _ =>
-    ite_eq_right fun h => hx h.1]
-  have hinner_col (a : Bool) :
-      (∑ x' : Fin q → Bool,
-        if (∀ j, j ≠ ⟨t, ht⟩ → y j = Function.update y ⟨t, ht⟩ a j) ∧
-           (∀ j, j ≠ ⟨t, ht⟩ → y' j = x' j) then
-          (1 / 4 : ℂ) *
-            (if (Function.update y ⟨t, ht⟩ a ⟨t, ht⟩ && y ⟨t, ht⟩) ^^
-                (x' ⟨t, ht⟩ && y' ⟨t, ht⟩) then (-1 : ℂ) else 1) *
-            signedExpectMat μ (Function.update y ⟨t, ht⟩ a) x'
-        else 0) =
-      ∑ a' : Bool,
-        (1 / 4 : ℂ) * (if (a && y ⟨t, ht⟩) ^^ (a' && y' ⟨t, ht⟩) then (-1 : ℂ) else 1) *
-          signedExpectMat μ (Function.update y ⟨t, ht⟩ a) (Function.update y' ⟨t, ht⟩ a') := by
-    rw [sum_update_pair ⟨t, ht⟩ y' _ fun x' hx' => ite_eq_right fun h => hx' h.2]
-    refine Finset.sum_congr rfl fun a' _ => ?_
-    have ha : ∀ j, j ≠ ⟨t, ht⟩ → y j = Function.update y ⟨t, ht⟩ a j := fun j hj => by
-      simp [Function.update_of_ne hj]
-    have ha' : ∀ j, j ≠ ⟨t, ht⟩ → y' j = Function.update y' ⟨t, ht⟩ a' j := fun j hj => by
-      simp [Function.update_of_ne hj]
-    rw [ite_eq_left ⟨ha, ha'⟩, Function.update_self, Function.update_self]
-  simp_rw [hinner_col]
-  rw [← mul_assoc, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun a' _ => ?_
-  ring
-
-private theorem flipBit_involutive (i : Fin q) (x : Fin q → Bool) :
-    Function.update (Function.update x i (!(x i))) i
-      (!((Function.update x i (!(x i))) i)) = x := by
-  funext j
-  by_cases hj : j = i
-  · subst hj
-    simp
-  · simp [Function.update_of_ne hj]
-
-private theorem reset_indicator_iff {i : Fin q} {z x : Fin q → Bool}
-    (hz : z i = false) :
-    (z = Function.update x i false ∧ x i = true) ↔ x = Function.update z i true := by
-  constructor
-  · rintro ⟨h1, h2⟩
-    funext j
-    by_cases hj : j = i
-    · subst hj
-      simp [h2]
-    · have hidx := congrFun h1 j
-      simpa [Function.update_of_ne hj] using hidx.symm
-  · rintro rfl
-    refine ⟨?_, by simp⟩
-    funext j
-    by_cases hj : j = i
-    · subst hj
-      simp [hz]
-    · simp [Function.update_of_ne hj]
 
 private theorem projBitMat_mul_conj_apply {c : ℕ} (hc : c < q) (b : Bool)
     (U ρ : Matrix (Fin q → Bool) (Fin q → Bool) ℂ) (y y' : Fin q → Bool) :
@@ -676,241 +297,154 @@ private theorem projBitMat_mul_conj_apply {c : ℕ} (hc : c < q) (b : Bool)
     simp only [Matrix.mul_assoc]
   rw [hassoc, projBitMat_mul_mul_projBitMat hc]
 
-private theorem signedExpectMat_bind_ctrlNot {t : ℕ} (ht : t < q) (cs : List ℕ)
-    (hwf : GateCode.WellFormed q ⟨false, t, cs⟩) (μ : PMF (PairState q))
-    (K : PairState q → PMF (PairState q)) (hdead : K .dead = PMF.pure .dead)
-    (f : (Fin q → Bool) → (Fin q → Bool))
+private theorem projBitMat_conj_basis {t : ℕ} (ht : t < q) (b : Bool)
+    (x x' : Fin q → Bool) :
+    projBitMat q t b * basisMat x x' * (projBitMat q t b)ᴴ =
+      if x ⟨t, ht⟩ = b ∧ x' ⟨t, ht⟩ = b then basisMat x x' else 0 := by
+  ext y y'
+  rw [projBitMat_mul_mul_projBitMat ht]
+  by_cases h : x = y ∧ x' = y'
+  · obtain ⟨rfl, rfl⟩ := h
+    split_ifs <;> simp [basisMat]
+  · split_ifs <;> simp [basisMat, h]
+
+private theorem condGate_single {c : ℕ} (hc : c < q)
+    (U : Matrix (Fin q → Bool) (Fin q → Bool) ℂ) (x x' : Fin q → Bool) (s : ℂ)
+    (hpres : ∀ y z, U y z ≠ 0 → y ⟨c, hc⟩ = z ⟨c, hc⟩) :
+    let M := s • basisMat x x'
+    projBitMat q c false * M * (projBitMat q c false)ᴴ +
+      (projBitMat q c true * U) * M * (projBitMat q c true * U)ᴴ =
+      if x ⟨c, hc⟩ = x' ⟨c, hc⟩ then
+        if x ⟨c, hc⟩ then U * M * Uᴴ else M
+      else 0 := by
+  intro M
+  ext y y'
+  simp only [Matrix.add_apply, M, Matrix.mul_smul, Matrix.smul_mul, Matrix.smul_apply, smul_eq_mul,
+    projBitMat_conj_basis hc, projBitMat_mul_conj_apply hc]
+  have hU : (if y ⟨c, hc⟩ = true ∧ y' ⟨c, hc⟩ = true then (U * basisMat x x' * Uᴴ) y y' else 0) =
+      if x ⟨c, hc⟩ = true ∧ x' ⟨c, hc⟩ = true then (U * basisMat x x' * Uᴴ) y y' else 0 := by
+    by_cases hz : (U * basisMat x x' * Uᴴ) y y' = 0
+    · simp [hz]
+    · rw [conj_single_apply] at hz
+      rw [hpres y x (left_ne_zero_of_mul hz),
+        hpres y' x' (fun h => right_ne_zero_of_mul hz (by simp [h]))]
+  rw [hU]
+  cases hx : x ⟨c, hc⟩ <;> cases hx' : x' ⟨c, hc⟩ <;> simp
+
+private theorem applyDM_zero (op : ChannelOp) : op.applyDM q 0 = 0 := by
+  cases op <;> simp [ChannelOp.applyDM, ChannelOp.toRealChannelStep, RealChannelStep.applyDM]
+
+private theorem applyDM_add (op : ChannelOp)
+    (M N : Matrix (Fin q → Bool) (Fin q → Bool) ℂ) :
+    op.applyDM q (M + N) = op.applyDM q M + op.applyDM q N := by
+  cases op <;> simp only [ChannelOp.applyDM, ChannelOp.toRealChannelStep, RealChannelStep.applyDM,
+    Matrix.mul_add, Matrix.add_mul] <;> abel
+
+private theorem applyDM_smul (op : ChannelOp) (c : ℂ)
+    (M : Matrix (Fin q → Bool) (Fin q → Bool) ℂ) :
+    op.applyDM q (c • M) = c • op.applyDM q M := by
+  cases op <;> simp [ChannelOp.applyDM, ChannelOp.toRealChannelStep, RealChannelStep.applyDM,
+    smul_add]
+
+private theorem applyDM_sum {ι : Type*} (s : Finset ι) (op : ChannelOp)
+    (f : ι → Matrix (Fin q → Bool) (Fin q → Bool) ℂ) :
+    op.applyDM q (∑ i ∈ s, f i) = ∑ i ∈ s, op.applyDM q (f i) := by
+  induction s using Finset.cons_induction with
+  | empty => exact applyDM_zero op
+  | cons a s _ ih => simp only [Finset.sum_cons, applyDM_add, ih]
+
+private theorem gateMat_col {g : GateCode} {pg : PlacedGate q}
+    (hpg : GateCode.toPlacedGate? q g = some pg) (a b : Fin q → Bool) :
+    (Circuit.matrix (Circuit.ofCodes q [g])).val a b = (pg.eval (ket b)).ofLp a := by
+  have h : (Circuit.eval (Circuit.ofCodes q [g]) (ket b)).ofLp a =
+      (Circuit.matrix (Circuit.ofCodes q [g])).val a b := by
+    simp only [Circuit.eval, unitaryEquiv_apply, Matrix.mulVec, dotProduct, ket_apply,
+      mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  rw [← h]
+  simp [Circuit.ofCodes, hpg]
+
+private theorem gateMat_hadamard_col {t : ℕ} (ht : t < q) (a b : Fin q → Bool) :
+    (Circuit.matrix (Circuit.ofCodes q [⟨true, t, []⟩])).val a b =
+      ∑ c : Bool, (if b ⟨t, ht⟩ && c then (-1 : ℂ) else 1) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) *
+        (if a = Function.update b ⟨t, ht⟩ c then 1 else 0) := by
+  have hpg : GateCode.toPlacedGate? q ⟨true, t, []⟩ =
+      some ⟨1, Gate.hadamard, ⟨![⟨t, ht⟩], fun i j _ => Subsingleton.elim i j⟩⟩ := by
+    simp [GateCode.toPlacedGate?, ht]
+  rw [gateMat_col hpg, GateCode.eval_toPlacedGate_hadamard_ket hpg ht b]
+  simp only [WithLp.ofLp_sum, Finset.sum_apply, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul,
+    ket_apply]
+
+private theorem ctrlNot_col {t : ℕ} (ht : t < q) (cs : List ℕ)
+    (hwf : GateCode.WellFormed q ⟨false, t, cs⟩) (f : (Fin q → Bool) → (Fin q → Bool))
     (hf : ∀ x, f x = Function.update x ⟨t, ht⟩
       (x ⟨t, ht⟩ ^^ cs.all fun c => (List.ofFn x).getD c false))
-    (hfinv : ∀ x, f (f x) = x)
-    (halive : ∀ x x' σ, K (.alive x x' σ) = PMF.pure (.alive (f x) (f x') σ))
-    (y y' : Fin q → Bool) :
-    signedExpectMat (μ.bind K) y y' =
-      ((Circuit.matrix (Circuit.ofCodes q [⟨false, t, cs⟩])).val * signedExpectMat μ *
-        (Circuit.matrix (Circuit.ofCodes q [⟨false, t, cs⟩])).valᴴ) y y' := by
-  have hrun : ∀ x, Circuit.run (Circuit.ofCodes q [⟨false, t, cs⟩]) x = ket (f x) := fun x => by
-    obtain ⟨pg, hpg⟩ := Option.isSome_iff_exists.mp (GateCode.isSome_toPlacedGate?_iff.mpr hwf)
-    simpa only [Circuit.run, Circuit.ofCodes, List.filterMap_cons, List.filterMap_nil, hpg,
-      Circuit.eval_cons, Circuit.eval_nil, hf] using GateCode.eval_toPlacedGate_ket hpg ht x
-  rw [gateMat_of_involution hrun hfinv]
-  exact signedExpectMat_bind_perm μ hfinv K hdead halive y y'
+    (a b : Fin q → Bool) :
+    (Circuit.matrix (Circuit.ofCodes q [⟨false, t, cs⟩])).val a b = if a = f b then 1 else 0 := by
+  obtain ⟨pg, hpg⟩ := Option.isSome_iff_exists.mp (GateCode.isSome_toPlacedGate?_iff.mpr hwf)
+  rw [gateMat_col hpg, GateCode.eval_toPlacedGate_ket hpg ht b, ← hf b, ket_apply]
 
-private theorem signedExpectMat_bind_controlled (i : Fin q) (μ : PMF (PairState q))
-    (K K₀ K₁ : PairState q → PMF (PairState q))
-    (hdead : K .dead = PMF.pure .dead) (hdead0 : K₀ .dead = PMF.pure .dead)
-    (hdead1 : K₁ .dead = PMF.pure .dead)
-    (hsplit : ∀ x x' σ, K (.alive x x' σ) =
-      if x i = x' i then if x i = true then K₁ (.alive x x' σ) else K₀ (.alive x x' σ)
-      else PMF.pure .dead)
-    (hpres0 : ∀ x x' y y' σ τ, (y i ≠ x i ∨ y' i ≠ x' i) →
-      K₀ (.alive x x' σ) (.alive y y' τ) = 0)
-    (hpres1 : ∀ x x' y y' σ τ, (y i ≠ x i ∨ y' i ≠ x' i) →
-      K₁ (.alive x x' σ) (.alive y y' τ) = 0)
-    (y y' : Fin q → Bool) :
-    signedExpectMat (μ.bind K) y y' =
-      (if y i = false ∧ y' i = false then signedExpectMat (μ.bind K₀) y y' else 0) +
-      (if y i = true ∧ y' i = true then signedExpectMat (μ.bind K₁) y y' else 0) := by
-  rw [signedExpectMat_bind_apply μ K hdead y y']
-  -- On matching output blocks `y i = y' i = b`, `K` agrees with `K_b` on all contributing terms.
-  have hmatch (b : Bool) (Kb : PairState q → PMF (PairState q))
-      (hdb : Kb .dead = PMF.pure .dead)
-      (hpb : ∀ x x' y y' σ τ, (y i ≠ x i ∨ y' i ≠ x' i) →
-        Kb (.alive x x' σ) (.alive y y' τ) = 0)
-      (hy : y i = b) (hy' : y' i = b)
-      (heq : ∀ x x' σ, x i = b → x' i = b → K (.alive x x' σ) = Kb (.alive x x' σ)) :
-      (∑ x, ∑ x', (((μ (.alive x x' false)).toReal *
-          ((K (.alive x x' false) (.alive y y' false)).toReal -
-           (K (.alive x x' false) (.alive y y' true)).toReal) +
-        (μ (.alive x x' true)).toReal *
-          ((K (.alive x x' true) (.alive y y' false)).toReal -
-           (K (.alive x x' true) (.alive y y' true)).toReal) : ℝ) : ℂ)) =
-      signedExpectMat (μ.bind Kb) y y' := by
-    rw [signedExpectMat_bind_apply μ Kb hdb y y']
-    refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun x' _ => ?_
-    by_cases hx : x i = b ∧ x' i = b
-    · rw [heq x x' false hx.1 hx.2, heq x x' true hx.1 hx.2]
-    · have hne : y i ≠ x i ∨ y' i ≠ x' i := by
-        rw [hy, hy']
-        exact not_and_or.mp fun ⟨h1, h2⟩ => hx ⟨h1.symm, h2.symm⟩
-      have hKzero : ∀ σ τ, K (.alive x x' σ) (.alive y y' τ) = 0 := fun σ τ => by
-        rw [hsplit]
-        split_ifs with h1 h2
-        · exact hpres1 x x' y y' σ τ hne
-        · exact hpres0 x x' y y' σ τ hne
-        · simp [PMF.pure_apply]
-      simp [hKzero, hpb x x' y y' _ _ hne]
-  -- Case split on the control qubit bits `(y i, y' i)`.
-  cases hy : y i <;> cases hy' : y' i
-  · simp only [↓reduceIte, Bool.false_eq_true, and_self, add_zero]
-    exact hmatch false K₀ hdead0 hpres0 hy hy' fun x x' σ h1 h2 => by
-      simp [hsplit, h1, h2]
-  · simp only [Bool.false_eq_true, false_and, ↓reduceIte, add_zero]
-    refine Finset.sum_eq_zero fun x _ => Finset.sum_eq_zero fun x' _ => ?_
-    have hKzero : ∀ σ τ, K (.alive x x' σ) (.alive y y' τ) = 0 := fun σ τ => by
-      rw [hsplit]
-      split_ifs with h1 h2
-      · exact hpres1 x x' y y' σ τ (Or.inl (by
-          rw [hy, h2]
-          decide))
-      · exact hpres0 x x' y y' σ τ (Or.inr (by
-          rw [hy', ← h1]
-          exact Ne.symm h2))
-      · simp [PMF.pure_apply]
-    simp [hKzero]
-  · simp only [Bool.false_eq_true, and_false, ↓reduceIte, add_zero]
-    refine Finset.sum_eq_zero fun x _ => Finset.sum_eq_zero fun x' _ => ?_
-    have hKzero : ∀ σ τ, K (.alive x x' σ) (.alive y y' τ) = 0 := fun σ τ => by
-      rw [hsplit]
-      split_ifs with h1 h2
-      · exact hpres1 x x' y y' σ τ (Or.inr (by
-          rw [hy', ← h1, h2]
-          decide))
-      · exact hpres0 x x' y y' σ τ (Or.inl (by
-          rw [hy]
-          exact Ne.symm h2))
-      · simp [PMF.pure_apply]
-    simp [hKzero]
-  · simp only [Bool.true_eq_false, and_self, ↓reduceIte, zero_add]
-    exact hmatch true K₁ hdead1 hpres1 hy hy' fun x x' σ h1 h2 => by
-      simp [hsplit, h1, h2]
+private theorem ctrlNot_single {t : ℕ} (ht : t < q) (cs : List ℕ)
+    (hwf : GateCode.WellFormed q ⟨false, t, cs⟩) (f : (Fin q → Bool) → (Fin q → Bool))
+    (hf : ∀ x, f x = Function.update x ⟨t, ht⟩
+      (x ⟨t, ht⟩ ^^ cs.all fun c => (List.ofFn x).getD c false))
+    (x x' : Fin q → Bool) :
+    (Circuit.matrix (Circuit.ofCodes q [⟨false, t, cs⟩])).val * basisMat x x' *
+      (Circuit.matrix (Circuit.ofCodes q [⟨false, t, cs⟩])).valᴴ =
+      basisMat (f x) (f x') := by
+  ext y y'
+  rw [conj_single_apply, ctrlNot_col ht cs hwf f hf, ctrlNot_col ht cs hwf f hf]
+  by_cases h1 : y = f x <;> by_cases h2 : y' = f x' <;>
+    simp [basisMat, h1, h2, Ne.symm]
 
-private noncomputable def coinKillPMF : PairState q → PMF (PairState q)
-  | .dead => PMF.pure .dead
-  | .alive x x' σ => fairCoin.map fun b => if b then .dead else .alive x x' σ
+private theorem hadamard_single {t : ℕ} (ht : t < q) (x x' : Fin q → Bool) (σ : Bool) :
+    signedExpectMat (fairCoinPair.map fun bb =>
+      PairState.alive (Function.update x ⟨t, ht⟩ bb.1) (Function.update x' ⟨t, ht⟩ bb.2)
+        (σ ^^ (x ⟨t, ht⟩ && bb.1) ^^ (x' ⟨t, ht⟩ && bb.2))) =
+    (1 / 2 : ℂ) • ((Circuit.matrix (Circuit.ofCodes q [⟨true, t, []⟩])).val *
+      signedExpectMat (PMF.pure (.alive x x' σ)) *
+      (Circuit.matrix (Circuit.ofCodes q [⟨true, t, []⟩])).valᴴ) := by
+  have hsqrt : (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) = 1 / 2 := by
+    rw [← Complex.ofReal_mul, ← mul_inv, Real.mul_self_sqrt (by norm_num)]
+    norm_num
+  have h4 : (((4 : ℝ)⁻¹ : ℝ) : ℂ) = 1 / 4 := by norm_num
+  ext y y'
+  rw [signedExpectMat_map, signedExpectMat_pure_alive]
+  simp only [Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul, signedExpectMat_pure_alive,
+    fairCoinPair_apply, ENNReal.toReal_inv, ENNReal.toReal_ofNat, Fintype.sum_prod_type,
+    Matrix.mul_smul, Matrix.smul_mul, conj_single_apply, gateMat_hadamard_col ht, star_sum]
+  rw [Finset.sum_mul]
+  simp only [Finset.mul_sum]
+  refine Finset.sum_congr rfl fun b1 _ => Finset.sum_congr rfl fun b2 _ => ?_
+  simp only [star_mul', Complex.star_def, Complex.conj_ofReal, h4, basisMat, Matrix.single_apply]
+  by_cases h1 : y = Function.update x ⟨t, ht⟩ b1 <;>
+    by_cases h2 : y' = Function.update x' ⟨t, ht⟩ b2
+  · simp only [h1, h2, ↓reduceIte, and_self, mul_one]
+    cases σ <;> cases (x ⟨t, ht⟩ && b1) <;> cases (x' ⟨t, ht⟩ && b2) <;>
+      simp only [Bool.xor_false, Bool.xor_true, Bool.not_false, Bool.not_true,
+        Bool.false_eq_true, ↓reduceIte, map_one, map_neg, one_mul, neg_mul, mul_one, mul_neg] <;>
+      first | linear_combination -(1 / 2 : ℂ) * hsqrt | linear_combination (1 / 2 : ℂ) * hsqrt
+  · simp [h1, h2, Ne.symm]
+  · simp [h1, h2, Ne.symm]
+  · simp [h1, h2, Ne.symm]
 
-private theorem signedExpectMat_bind_coinKill (μ : PMF (PairState q))
-    (y y' : Fin q → Bool) :
-    signedExpectMat (μ.bind coinKillPMF) y y' = (1 / 2 : ℂ) * signedExpectMat μ y y' := by
-  have hcoin (x x' : Fin q → Bool) (σ τ : Bool) :
-      (coinKillPMF (.alive x x' σ) (.alive y y' τ)).toReal =
-        if x = y ∧ x' = y' ∧ σ = τ then (1 / 2 : ℝ) else 0 := by
-    change ((fairCoin.map fun b => if b then PairState.dead else .alive x x' σ)
-      (.alive y y' τ)).toReal = _
-    rw [PMF.map_apply, tsum_fintype, Fintype.sum_bool]
-    simp only [↓reduceIte, reduceCtorEq, Bool.false_eq_true, PairState.alive.injEq, zero_add]
-    by_cases h : x = y ∧ x' = y' ∧ σ = τ
-    · obtain ⟨rfl, rfl, rfl⟩ := h
-      simp only [and_self, ↓reduceIte, fairCoin_apply, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
-      norm_num
-    · rw [ite_eq_right h, ite_eq_right fun ⟨hx, hx', hσ⟩ => h ⟨hx.symm, hx'.symm, hσ.symm⟩]
-      simp
-  rw [signedExpectMat_bind_apply μ coinKillPMF rfl y y', Finset.sum_eq_single y]
-  · rw [Finset.sum_eq_single y']
-    · simp only [hcoin, true_and, ↓reduceIte, Bool.false_eq_true, Bool.true_eq_false,
-        sub_zero, zero_sub, signedExpectMat, of_apply]
-      push_cast
-      ring
-    · intro x' _ hne
-      simp [hcoin, hne]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
-  · intro x _ hne
-    exact Finset.sum_eq_zero fun x' _ => by simp [hcoin, hne]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
-
-private theorem signedExpectMat_bind_reset {t : ℕ} (ht : t < q) (μ : PMF (PairState q))
-    (y y' : Fin q → Bool) :
-    signedExpectMat (μ.bind (pairStepPMF q (.reset t))) y y' =
-      (ChannelOp.applyDM q (.reset t) (signedExpectMat μ)) y y' := by
-  simp only [ChannelOp.applyDM, ChannelOp.toRealChannelStep, RealChannelStep.applyDM]
-  rw [signedExpectMat_bind_apply μ (pairStepPMF q (.reset t)) rfl y y']
-  -- Evaluate the Kraus `1 → 0` reset branch `(X_t P_{t=1}) ρ (X_t P_{t=1})†`.
-  have hK1 :
-      (flipBitMat q t * projBitMat q t true * signedExpectMat μ *
-        (flipBitMat q t * projBitMat q t true)ᴴ) y y' =
-        if y ⟨t, ht⟩ = false ∧ y' ⟨t, ht⟩ = false then
-          signedExpectMat μ (Function.update y ⟨t, ht⟩ true) (Function.update y' ⟨t, ht⟩ true)
-        else 0 := by
-    have hfp (a b : Fin q → Bool) :
-        (flipBitMat q t * projBitMat q t true) a b =
-          if a = Function.update b ⟨t, ht⟩ false ∧ b ⟨t, ht⟩ = true then 1 else 0 := by
-      simp only [flipBitMat, projBitMat, ht, ↓reduceDIte, mul_diagonal, of_apply]
-      by_cases hb : b ⟨t, ht⟩ = true <;> simp [hb]
-    simp only [Matrix.mul_apply, conjTranspose_apply, hfp]
-    by_cases hy : y ⟨t, ht⟩ = false ∧ y' ⟨t, ht⟩ = false
-    · simp only [hy, and_self, ↓reduceIte, reset_indicator_iff hy.1, reset_indicator_iff hy.2,
-        ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, apply_ite, star_one,
-        star_zero, mul_one, mul_zero]
-    · rw [ite_eq_right hy]
-      have hno : ∀ {z w : Fin q → Bool}, z ⟨t, ht⟩ ≠ false →
-          ¬(z = Function.update w ⟨t, ht⟩ false ∧ w ⟨t, ht⟩ = true) :=
-        fun hz ⟨h1, _⟩ => by simpa [hz] using congrFun h1 ⟨t, ht⟩
-      refine Finset.sum_eq_zero fun a _ => ?_
-      by_cases hy1 : y ⟨t, ht⟩ = false
-      · simp [hno (fun h => hy ⟨hy1, h⟩)]
-      · simp [hno hy1]
-  simp only [Matrix.add_apply, projBitMat_mul_mul_projBitMat ht, hK1]
-  -- Characterize the preimages `(x, x')` that reset onto `(y, y')`.
-  have hpre (x x' : Fin q → Bool) :
-      (x ⟨t, ht⟩ = x' ⟨t, ht⟩ ∧
-        y = Function.update x ⟨t, ht⟩ false ∧ y' = Function.update x' ⟨t, ht⟩ false) ↔
-      (y ⟨t, ht⟩ = false ∧ y' ⟨t, ht⟩ = false) ∧
-        ((x = y ∧ x' = y') ∨
-         (x = Function.update y ⟨t, ht⟩ true ∧ x' = Function.update y' ⟨t, ht⟩ true)) := by
-    constructor
-    · rintro ⟨hxeq, rfl, rfl⟩
-      refine ⟨by simp, ?_⟩
-      cases hxt : x ⟨t, ht⟩
-      · left
-        exact ⟨by simp [hxt], by simp [← hxeq, hxt]⟩
-      · right
-        exact ⟨by rw [Function.update_idem, Function.update_eq_self_iff.mpr hxt.symm],
-          by rw [Function.update_idem, Function.update_eq_self_iff.mpr (hxt.symm.trans hxeq)]⟩
-    · rintro ⟨⟨hy1, hy2⟩, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩
-      · exact ⟨hy1.trans hy2.symm, (Function.update_eq_self_iff.mpr hy1.symm).symm,
-          (Function.update_eq_self_iff.mpr hy2.symm).symm⟩
-      · exact ⟨by simp, by rw [Function.update_idem, Function.update_eq_self_iff.mpr hy1.symm],
-          by rw [Function.update_idem, Function.update_eq_self_iff.mpr hy2.symm]⟩
-  -- Collapse the `(x, x')` sum to the two surviving preimages when `y_t = y'_t = 0`.
-  have hterm (x x' : Fin q → Bool) :
-      (((μ (.alive x x' false)).toReal *
-          ((pairStepPMF q (.reset t) (.alive x x' false) (.alive y y' false)).toReal -
-           (pairStepPMF q (.reset t) (.alive x x' false) (.alive y y' true)).toReal) +
-        (μ (.alive x x' true)).toReal *
-          ((pairStepPMF q (.reset t) (.alive x x' true) (.alive y y' false)).toReal -
-           (pairStepPMF q (.reset t) (.alive x x' true) (.alive y y' true)).toReal) : ℝ) : ℂ) =
-      if (y ⟨t, ht⟩ = false ∧ y' ⟨t, ht⟩ = false) ∧
-         ((x = y ∧ x' = y') ∨
-          (x = Function.update y ⟨t, ht⟩ true ∧ x' = Function.update y' ⟨t, ht⟩ true))
-      then signedExpectMat μ x x' else 0 := by
-    simp only [pairStepPMF, ht, ↓reduceDIte, ← hpre x x']
-    by_cases h : x ⟨t, ht⟩ = x' ⟨t, ht⟩ ∧
-        y = Function.update x ⟨t, ht⟩ false ∧ y' = Function.update x' ⟨t, ht⟩ false
-    · rw [ite_eq_left h]
-      obtain ⟨hxeq, hy_eq, hy'_eq⟩ := h
-      simp only [hxeq, ↓reduceIte, PMF.pure_apply, PairState.alive.injEq, hy_eq, hy'_eq, true_and,
-        Bool.false_eq_true, Bool.true_eq_false, ENNReal.toReal_one, ENNReal.toReal_zero,
-        sub_zero, zero_sub, mul_one, mul_neg, signedExpectMat, of_apply]
-      push_cast
-      ring
-    · rw [ite_eq_right h]
-      by_cases h1 : x ⟨t, ht⟩ = x' ⟨t, ht⟩
-      · rcases not_and_or.mp (fun h2 => h ⟨h1, h2⟩) with h2 | h2 <;>
-          simp [h1, PMF.pure_apply, h2]
-      · simp [h1, PMF.pure_apply]
-  simp_rw [hterm]
-  by_cases hy : y ⟨t, ht⟩ = false ∧ y' ⟨t, ht⟩ = false
-  · simp only [hy, true_and, ↓reduceIte]
-    set y1 := Function.update y ⟨t, ht⟩ true
-    set y1' := Function.update y' ⟨t, ht⟩ true
-    have hne : y ≠ y1 := fun h => by simpa [y1, hy.1] using congrFun h ⟨t, ht⟩
-    have hsplit (x : Fin q → Bool) :
-        (∑ x', if (x = y ∧ x' = y') ∨ (x = y1 ∧ x' = y1') then signedExpectMat μ x x' else 0) =
-        (if x = y then signedExpectMat μ y y' else 0) +
-        (if x = y1 then signedExpectMat μ y1 y1' else 0) := by
-      by_cases hxy : x = y <;> by_cases hxy1 : x = y1 <;> simp_all [hne.symm]
-    simp [hsplit, Finset.sum_add_distrib]
-  · simp [hy]
-
-private theorem signedExpectMat_bind_not {t : ℕ} (ht : t < q) (μ : PMF (PairState q))
-    (y y' : Fin q → Bool) :
-    signedExpectMat (μ.bind (pairStepPMF q (.not t))) y y' =
-      (ChannelOp.applyDM q (.not t) (signedExpectMat μ)) y y' := by
-  simp only [ChannelOp.applyDM, ChannelOp.toRealChannelStep, RealChannelStep.applyDM]
-  exact signedExpectMat_bind_ctrlNot ht [] (by simp [GateCode.WellFormed, ht]) μ
-    (pairStepPMF q (.not t)) rfl (fun x => Function.update x ⟨t, ht⟩ (!x ⟨t, ht⟩))
-    (fun x => by simp) (flipBit_involutive ⟨t, ht⟩) (fun x x' σ => by simp [pairStepPMF, ht]) y y'
+private theorem resetK1_conj_basis {t : ℕ} (ht : t < q) (x x' : Fin q → Bool) :
+    (flipBitMat q t * projBitMat q t true) * basisMat x x' *
+      (flipBitMat q t * projBitMat q t true)ᴴ =
+      if x ⟨t, ht⟩ = true ∧ x' ⟨t, ht⟩ = true then
+        basisMat (Function.update x ⟨t, ht⟩ false) (Function.update x' ⟨t, ht⟩ false)
+      else 0 := by
+  have hfp (a b : Fin q → Bool) :
+      (flipBitMat q t * projBitMat q t true) a b =
+        if a = Function.update b ⟨t, ht⟩ false ∧ b ⟨t, ht⟩ = true then 1 else 0 := by
+    simp only [flipBitMat, projBitMat, ht, ↓reduceDIte, mul_diagonal]
+    by_cases hb : b ⟨t, ht⟩ = true <;> simp [hb]
+  ext y y'
+  rw [conj_single_apply, hfp, hfp]
+  cases hx : x ⟨t, ht⟩ <;> cases hx' : x' ⟨t, ht⟩ <;> simp only [Bool.false_eq_true, and_false,
+    ↓reduceIte, star_zero, mul_zero, zero_mul, Matrix.zero_apply, and_true, and_self]
+  by_cases h1 : y = Function.update x ⟨t, ht⟩ false <;>
+    by_cases h2 : y' = Function.update x' ⟨t, ht⟩ false <;>
+    simp [basisMat, h1, h2, Ne.symm]
 
 /-- **One-step pair-of-paths matrix invariant:** for every well-formed `ChannelOp` (unitary,
 mid-circuit measurement, reset, or classically controlled gate), advancing `μ` by `pairStepPMF`
@@ -920,108 +454,107 @@ theorem signedExpectMat_bind_pairStepPMF {op : ChannelOp} (hwf : op.WellFormed q
     (μ : PMF (PairState q)) :
     signedExpectMat (μ.bind (pairStepPMF q op)) =
       (if op.isBranching then (1 / 2 : ℂ) else 1) • op.applyDM q (signedExpectMat μ) := by
-  have hpure_pres (i : Fin q) (x x' y y' : Fin q → Bool) (σ τ : Bool)
-      (hne : y i ≠ x i ∨ y' i ≠ x' i) :
-      PMF.pure (PairState.alive x x' σ) (.alive y y' τ) = 0 := by
-    rw [PMF.pure_apply, ite_eq_right]
-    rintro ⟨rfl, rfl, rfl⟩
-    exact hne.elim (fun h => h rfl) (fun h => h rfl)
-  have hxor_inv (i : Fin q) (g : (Fin q → Bool) → Bool)
-      (hg : ∀ x b, g (Function.update x i b) = g x) (x : Fin q → Bool) :
-      Function.update (Function.update x i (x i ^^ g x)) i
-          (Function.update x i (x i ^^ g x) i ^^ g (Function.update x i (x i ^^ g x))) = x :=
-    funext fun j => by by_cases hj : j = i <;> simp [hj, hg, Function.update_of_ne]
-  ext y y'
-  simp only [Matrix.smul_apply, smul_eq_mul, ChannelOp.applyDM, ChannelOp.toRealChannelStep,
-    RealChannelStep.applyDM, ChannelOp.isBranching]
-  -- Dispatch on the channel operation: unitaries, measurement/reset, and controlled ops.
+  -- Reduce by linearity from arbitrary `μ` to pure active basis states `.alive x x' σ`.
+  suffices hbasis : ∀ (x x' : Fin q → Bool) (σ : Bool),
+      signedExpectMat (pairStepPMF q op (.alive x x' σ)) =
+        (if op.isBranching then (1 / 2 : ℂ) else 1) •
+          op.applyDM q (signedExpectMat (PMF.pure (.alive x x' σ))) by
+    rw [signedExpectMat_bind, signedExpectMat_eq_sum μ, applyDM_sum, Finset.smul_sum]
+    refine Finset.sum_congr rfl fun st _ => ?_
+    rw [applyDM_smul, smul_comm]
+    cases st with
+    | dead => simp [pairStepPMF, signedExpectMat_pure_dead, applyDM_zero]
+    | alive x x' σ => rw [hbasis]
+  intro x x' σ
+  simp only [ChannelOp.applyDM, ChannelOp.toRealChannelStep, RealChannelStep.applyDM,
+    ChannelOp.isBranching]
   cases op with
   | hadamard t =>
-    simp only [↓reduceIte]
-    rw [signedExpectMat_bind_apply μ (pairStepPMF q (.hadamard t)) rfl y y']
-    exact signedExpectMat_hadamard_core hwf μ y y'
+    have ht : t < q := hwf
+    simpa only [pairStepPMF, ht, ↓reduceDIte, ↓reduceIte] using hadamard_single ht x x' σ
   | not t =>
-    simpa [ChannelOp.applyDM, ChannelOp.toRealChannelStep, RealChannelStep.applyDM] using
-      signedExpectMat_bind_not hwf μ y y'
+    have ht : t < q := hwf
+    simp only [pairStepPMF, ht, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte, one_smul,
+      signedExpectMat_pure_alive, Matrix.mul_smul, Matrix.smul_mul]
+    rw [ctrlNot_single ht [] (by simp [GateCode.WellFormed, ht])
+      (fun u => Function.update u ⟨t, ht⟩ (!u ⟨t, ht⟩)) (fun _ => by simp)]
   | cnot c t =>
     obtain ⟨hc, ht, hne⟩ := hwf
-    simp only [Bool.false_eq_true, ↓reduceIte, one_mul]
-    exact signedExpectMat_bind_ctrlNot ht [c]
-      (by simp [GateCode.WellFormed, hc, ht, hne.symm]) μ (pairStepPMF q (.cnot c t)) rfl
-      (fun x => Function.update x ⟨t, ht⟩ (x ⟨t, ht⟩ ^^ x ⟨c, hc⟩))
-      (fun x => by simp [List.getD_eq_getElem?_getD, hc])
-      (hxor_inv ⟨t, ht⟩ (fun x => x ⟨c, hc⟩) fun x b => by
-        simp [Function.update_of_ne (show (⟨c, hc⟩ : Fin q) ≠ ⟨t, ht⟩ from
-          fun h => hne (congrArg Fin.val h))])
-      (fun x x' σ => by simp [pairStepPMF, hc, ht]) y y'
+    simp only [pairStepPMF, hc, ht, and_self, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte, one_smul,
+      signedExpectMat_pure_alive, Matrix.mul_smul, Matrix.smul_mul]
+    rw [ctrlNot_single ht [c] (by simp [GateCode.WellFormed, hc, ht, hne.symm])
+      (fun u => Function.update u ⟨t, ht⟩ (u ⟨t, ht⟩ ^^ u ⟨c, hc⟩))
+      (fun _ => by simp [List.getD_eq_getElem?_getD, hc])]
   | toffoli c₁ c₂ t =>
     obtain ⟨hc1, hc2, ht, h12, h1t, h2t⟩ := hwf
-    simp only [Bool.false_eq_true, ↓reduceIte, one_mul]
-    exact signedExpectMat_bind_ctrlNot ht [c₁, c₂]
-      (by simp [GateCode.WellFormed, hc1, hc2, ht, h12, h1t.symm, h2t.symm]) μ
-      (pairStepPMF q (.toffoli c₁ c₂ t)) rfl
-      (fun x => Function.update x ⟨t, ht⟩ (x ⟨t, ht⟩ ^^ (x ⟨c₁, hc1⟩ && x ⟨c₂, hc2⟩)))
-      (fun x => by simp [List.getD_eq_getElem?_getD, hc1, hc2])
-      (hxor_inv ⟨t, ht⟩ (fun x => x ⟨c₁, hc1⟩ && x ⟨c₂, hc2⟩) fun x b => by
-        simp [Function.update_of_ne (show (⟨c₁, hc1⟩ : Fin q) ≠ ⟨t, ht⟩ from
-            fun h => h1t (congrArg Fin.val h)),
-          Function.update_of_ne (show (⟨c₂, hc2⟩ : Fin q) ≠ ⟨t, ht⟩ from
-            fun h => h2t (congrArg Fin.val h))])
-      (fun x x' σ => by simp [pairStepPMF, hc1, hc2, ht]) y y'
+    simp only [pairStepPMF, hc1, hc2, ht, and_self, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte,
+      one_smul, signedExpectMat_pure_alive, Matrix.mul_smul, Matrix.smul_mul]
+    rw [ctrlNot_single ht [c₁, c₂]
+      (by simp [GateCode.WellFormed, hc1, hc2, ht, h12, h1t.symm, h2t.symm])
+      (fun u => Function.update u ⟨t, ht⟩ (u ⟨t, ht⟩ ^^ (u ⟨c₁, hc1⟩ && u ⟨c₂, hc2⟩)))
+      (fun _ => by simp [List.getD_eq_getElem?_getD, hc1, hc2])]
   | measure t =>
     have ht : t < q := hwf
-    simp only [Bool.false_eq_true, ↓reduceIte, one_mul, Matrix.add_apply,
-      projBitMat_mul_mul_projBitMat ht]
-    simpa only [PMF.bind_pure] using signedExpectMat_bind_controlled ⟨t, ht⟩ μ
-      (pairStepPMF q (.measure t)) PMF.pure PMF.pure rfl rfl rfl
-      (fun x x' σ => by simp [pairStepPMF, ht]) (hpure_pres ⟨t, ht⟩) (hpure_pres ⟨t, ht⟩) y y'
+    simp only [pairStepPMF, ht, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte, one_smul,
+      signedExpectMat_pure_alive, Matrix.mul_smul, Matrix.smul_mul, projBitMat_conj_basis ht]
+    cases hx : x ⟨t, ht⟩ <;> cases hx' : x' ⟨t, ht⟩ <;>
+      simp [signedExpectMat_pure_dead, signedExpectMat_pure_alive]
   | reset t =>
-    simpa [ChannelOp.applyDM, ChannelOp.toRealChannelStep, RealChannelStep.applyDM] using
-      signedExpectMat_bind_reset hwf μ y y'
+    have ht : t < q := hwf
+    simp only [pairStepPMF, ht, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte, one_smul,
+      signedExpectMat_pure_alive, Matrix.mul_smul, Matrix.smul_mul, projBitMat_conj_basis ht,
+      resetK1_conj_basis ht]
+    cases hx : x ⟨t, ht⟩ <;> cases hx' : x' ⟨t, ht⟩
+    · have hu1 : Function.update x ⟨t, ht⟩ false = x := by rw [← hx, Function.update_eq_self]
+      have hu2 : Function.update x' ⟨t, ht⟩ false = x' := by rw [← hx', Function.update_eq_self]
+      simp [signedExpectMat_pure_alive, hu1, hu2]
+    · simp [signedExpectMat_pure_dead]
+    · simp [signedExpectMat_pure_dead]
+    · simp [signedExpectMat_pure_alive]
   | condNot c t =>
     obtain ⟨hc, ht, hne⟩ := hwf
     have hct : (⟨c, hc⟩ : Fin q) ≠ ⟨t, ht⟩ := fun h => hne (congrArg Fin.val h)
-    have hnot := signedExpectMat_bind_not ht μ y y'
-    simp only [Bool.false_eq_true, ↓reduceIte, one_mul, ChannelOp.applyDM,
-      ChannelOp.toRealChannelStep, RealChannelStep.applyDM, Matrix.add_apply,
-      projBitMat_mul_mul_projBitMat hc, projBitMat_mul_conj_apply hc] at hnot ⊢
-    simpa only [PMF.bind_pure, hnot] using signedExpectMat_bind_controlled ⟨c, hc⟩ μ
-      (pairStepPMF q (.condNot c t)) PMF.pure (pairStepPMF q (.not t)) rfl rfl rfl
-      (fun x x' σ => by simp [pairStepPMF, hc, ht]) (hpure_pres ⟨c, hc⟩)
-      (fun x x' y y' σ τ hne => by
-        simp only [pairStepPMF, ht, ↓reduceDIte, PMF.pure_apply, PairState.alive.injEq]
-        exact ite_eq_right fun ⟨h1, h2, _⟩ => hne.elim
-          (fun h => h (by simpa [Function.update_of_ne hct] using congrFun h1 ⟨c, hc⟩))
-          (fun h => h (by simpa [Function.update_of_ne hct] using congrFun h2 ⟨c, hc⟩))) y y'
+    have hnot := ctrlNot_single ht [] (by simp [GateCode.WellFormed, ht])
+      (fun u => Function.update u ⟨t, ht⟩ (!u ⟨t, ht⟩)) (fun _ => by simp) x x'
+    have hcond := condGate_single hc
+      (Circuit.matrix (Circuit.ofCodes q [⟨false, t, []⟩])).val x x' (if σ then -1 else 1)
+      (fun y z hz => by
+        rw [ctrlNot_col ht [] (by simp [GateCode.WellFormed, ht])
+          (fun u => Function.update u ⟨t, ht⟩ (!u ⟨t, ht⟩)) (fun _ => by simp)] at hz
+        split_ifs at hz with h
+        · rw [h, Function.update_of_ne hct]
+        · exact absurd rfl hz)
+    simp only [pairStepPMF, hc, ht, and_self, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte, one_smul,
+      signedExpectMat_pure_alive] at hcond ⊢
+    rw [hcond]
+    by_cases h1 : x ⟨c, hc⟩ = x' ⟨c, hc⟩
+    · rw [ite_eq_left h1, ite_eq_left h1]
+      by_cases h2 : x ⟨c, hc⟩ = true <;> simp [h2, signedExpectMat_pure_alive, hnot]
+    · simp [h1, signedExpectMat_pure_dead]
   | condHadamard c t =>
     obtain ⟨hc, ht, hne⟩ := hwf
     have hct : (⟨c, hc⟩ : Fin q) ≠ ⟨t, ht⟩ := fun h => hne (congrArg Fin.val h)
-    have hH := (signedExpectMat_bind_apply μ (pairStepPMF q (.hadamard t)) rfl y y').trans
-      (signedExpectMat_hadamard_core ht μ y y')
-    simp only [↓reduceIte, ChannelOp.applyDM, ChannelOp.toRealChannelStep,
-      RealChannelStep.applyDM, Matrix.add_apply, projBitMat_mul_mul_projBitMat hc,
-      projBitMat_mul_conj_apply hc] at hH ⊢
-    rw [signedExpectMat_bind_controlled ⟨c, hc⟩ μ (pairStepPMF q (.condHadamard c t))
-      coinKillPMF (pairStepPMF q (.hadamard t)) rfl rfl rfl
-      (fun x x' σ => by simp [pairStepPMF, hc, ht, coinKillPMF])
-      (fun x x' y y' σ τ hne => by
-        simp only [coinKillPMF, PMF.map_apply, tsum_fintype, Fintype.sum_bool, ↓reduceIte,
-          reduceCtorEq, Bool.false_eq_true, PairState.alive.injEq, zero_add]
-        exact ite_eq_right fun ⟨h1, h2, _⟩ =>
-          hne.elim (fun h => h (congrFun h1 _)) (fun h => h (congrFun h2 _)))
-      (fun x x' y y' σ τ hne => by
-        simp only [pairStepPMF, ht, ↓reduceDIte, PMF.map_apply, tsum_fintype, PairState.alive.injEq]
-        refine Finset.sum_eq_zero fun bb _ => ite_eq_right fun ⟨h1, h2, _⟩ => hne.elim
-          (fun h => h (by simpa [Function.update_of_ne hct] using congrFun h1 ⟨c, hc⟩))
-          (fun h => h (by simpa [Function.update_of_ne hct] using congrFun h2 ⟨c, hc⟩))) y y',
-      signedExpectMat_bind_coinKill μ y y', hH]
-    split_ifs <;> ring
-
-private theorem applyDM_smul (op : ChannelOp) (c : ℂ)
-    (M : Matrix (Fin q → Bool) (Fin q → Bool) ℂ) :
-    op.applyDM q (c • M) = c • op.applyDM q M := by
-  cases op <;> simp [ChannelOp.applyDM, ChannelOp.toRealChannelStep, RealChannelStep.applyDM,
-    smul_add]
+    have hH := hadamard_single ht x x' σ
+    have hcond := condGate_single hc
+      (Circuit.matrix (Circuit.ofCodes q [⟨true, t, []⟩])).val x x' (if σ then -1 else 1)
+      (fun y z hz => by
+        rw [gateMat_hadamard_col ht] at hz
+        by_contra hne'
+        exact hz (Finset.sum_eq_zero fun b _ => by
+          have hne'' : y ≠ Function.update z ⟨t, ht⟩ b := fun h =>
+            hne' (by simpa [Function.update_of_ne hct] using congrFun h ⟨c, hc⟩)
+          simp [hne'']))
+    simp only [pairStepPMF, hc, ht, and_self, ↓reduceDIte, ↓reduceIte,
+      signedExpectMat_pure_alive] at hH hcond ⊢
+    rw [hcond]
+    by_cases h1 : x ⟨c, hc⟩ = x' ⟨c, hc⟩
+    · rw [ite_eq_left h1, ite_eq_left h1]
+      by_cases h2 : x ⟨c, hc⟩ = true
+      · rw [ite_eq_left h2, ite_eq_left h2]
+        exact hH
+      · rw [ite_eq_right h2, ite_eq_right h2, signedExpectMat_map, Fintype.sum_bool]
+        simp [fairCoin_apply, signedExpectMat_pure_dead, signedExpectMat_pure_alive]
+    · simp [h1, signedExpectMat_pure_dead]
 
 private theorem runDM_smul (ops : List ChannelOp) (c : ℂ)
     (M : Matrix (Fin q → Bool) (Fin q → Bool) ℂ) :
@@ -1054,7 +587,12 @@ theorem signedExpectMat_pairRunPMF {ops : List ChannelOp}
         ChannelOp.branchCount_cons, runDM_smul, smul_smul]
       congr 1
       cases op.isBranching <;> simp [pow_succ, mul_comm]
-  rw [hgen ops hwf (pairInit q), signedExpectMat_pairInit]
+  have hinit : signedExpectMat (pairInit q) = pureState (ket (inputState q [])) := by
+    rw [pairInit, signedExpectMat_pure_alive]
+    ext y y'
+    by_cases hy : y = inputState q [] <;> by_cases hy' : y' = inputState q [] <;>
+      simp [pureState_apply, ket_apply, eq_comm, hy, hy']
+  rw [hgen ops hwf (pairInit q), hinit]
   rfl
 
 end SignedExpect
@@ -1084,69 +622,50 @@ private theorem shiftBranchPMF_true (h : ℕ) :
     ((shiftBranchPMF h) true).toReal = 1 / 2 - 1 / 2 ^ (h + 2) := by
   induction h with
   | zero =>
-    rw [shiftBranchPMF, Cslib.Probability.PMF.bind_apply_toReal, Fintype.sum_bool]
-    simp only [↓reduceIte, Bool.false_eq_true, PMF.pure_apply, fairCoin_apply, ENNReal.toReal_inv,
+    simp only [shiftBranchPMF, Cslib.Probability.PMF.bind_apply_toReal, Fintype.sum_bool,
+      ↓reduceIte, Bool.false_eq_true, PMF.pure_apply, fairCoin_apply, ENNReal.toReal_inv,
       ENNReal.toReal_ofNat]
     norm_num
   | succ h ih =>
-    rw [shiftBranchPMF, Cslib.Probability.PMF.bind_apply_toReal, Fintype.sum_bool]
-    simp only [↓reduceIte, Bool.false_eq_true, fairCoin_apply, ENNReal.toReal_inv,
+    simp only [shiftBranchPMF, Cslib.Probability.PMF.bind_apply_toReal, Fintype.sum_bool,
+      ↓reduceIte, Bool.false_eq_true, fairCoin_apply, ENNReal.toReal_inv,
       ENNReal.toReal_ofNat, ih]
     ring
 
 private theorem pairReadoutPMF_true_toReal {q : ℕ} (hq : 0 < q) (μ : PMF (PairState q)) :
     ((μ.bind (pairReadoutPMF q)) true).toReal =
       1 / 2 + (1 / 2 : ℝ) * (∑ y ∈ onesAt q [0], (signedExpectMat μ y y).re) := by
-  -- Compute the excess over `1 / 2` by subtracting `(1 / 2) * ∑ μ(st)` termwise.
-  have hdiff :
-      ((μ.bind (pairReadoutPMF q)) true).toReal -
-        (1 / 2 : ℝ) * (∑ st : PairState q, (μ st).toReal) =
-        (1 / 2 : ℝ) * (∑ y ∈ onesAt q [0], (signedExpectMat μ y y).re) := by
-    rw [Cslib.Probability.PMF.bind_apply_toReal, Finset.mul_sum, ← Finset.sum_sub_distrib,
-      sum_pairState]
-    have hdead : (μ .dead).toReal * (pairReadoutPMF q .dead true).toReal -
-        (1 / 2 : ℝ) * (μ .dead).toReal = 0 := by
-      simp only [pairReadoutPMF, fairCoin_apply, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
-      ring
-    rw [hdead, zero_add]
-    -- Off-diagonal terms and states with `x_0 = 0` emit a fair coin and cancel to `0`.
-    have hinner (x : Fin q → Bool) :
-        (∑ x' : Fin q → Bool,
-          (((μ (.alive x x' false)).toReal *
-              (pairReadoutPMF q (.alive x x' false) true).toReal -
-            (1 / 2 : ℝ) * (μ (.alive x x' false)).toReal) +
-           ((μ (.alive x x' true)).toReal *
-              (pairReadoutPMF q (.alive x x' true) true).toReal -
-            (1 / 2 : ℝ) * (μ (.alive x x' true)).toReal))) =
-          if x ∈ onesAt q [0] then (1 / 2 : ℝ) * (signedExpectMat μ x x).re else 0 := by
-      have hx_mem : x ∈ onesAt q [0] ↔ x ⟨0, hq⟩ = true := by
-        simp [onesAt, hq]
-      by_cases hx : x ⟨0, hq⟩ = true
-      · rw [ite_eq_left (hx_mem.mpr hx)]
-        rw [Finset.sum_eq_single x]
-        · have hcond : x = x ∧ ∃ h0 : 0 < q, x ⟨0, h0⟩ = true := ⟨rfl, hq, hx⟩
-          rw [pairReadoutPMF, ite_eq_left hcond, pairReadoutPMF, ite_eq_left hcond]
-          simp only [Bool.not_false, Bool.not_true, PMF.pure_apply, Bool.true_eq_false,
-            ↓reduceIte, ENNReal.toReal_one, ENNReal.toReal_zero, signedExpectMat, of_apply,
-            Complex.sub_re, Complex.ofReal_re]
-          ring
-        · intro x' _ hne
-          have hno : ¬(x = x' ∧ ∃ h0 : 0 < q, x ⟨0, h0⟩ = true) := fun h => hne h.1.symm
-          simp only [pairReadoutPMF, hno, ↓reduceIte, fairCoin_apply, ENNReal.toReal_inv,
-            ENNReal.toReal_ofNat]
-          ring
-        · intro h
-          exact absurd (Finset.mem_univ _) h
-      · rw [ite_eq_right (mt hx_mem.mp hx)]
-        refine Finset.sum_eq_zero fun x' _ => ?_
-        have hno : ¬(x = x' ∧ ∃ h0 : 0 < q, x ⟨0, h0⟩ = true) := fun ⟨_, _, hx'⟩ => hx hx'
-        simp only [pairReadoutPMF, hno, ↓reduceIte, fairCoin_apply, ENNReal.toReal_inv,
-          ENNReal.toReal_ofNat]
-        ring
-    simp_rw [hinner]
-    rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter, Finset.mul_sum]
-  rw [mul_comm (1 / 2 : ℝ), Finset.sum_mul, Cslib.Probability.PMF.sum_toReal_mul_const] at hdiff
-  exact sub_eq_iff_eq_add'.mp hdiff
+  have hst (st : PairState q) :
+      (pairReadoutPMF q st true).toReal =
+        1 / 2 + (1 / 2 : ℝ) * (∑ y ∈ onesAt q [0], (signedExpectMat (PMF.pure st) y y).re) := by
+    cases st with
+    | dead => simp [pairReadoutPMF, fairCoin_apply, signedExpectMat_pure_dead]
+    | alive x x' σ =>
+      have hmem : ∀ y, y ∈ onesAt q [0] ↔ y ⟨0, hq⟩ = true := fun y => by simp [onesAt, hq]
+      simp only [pairReadoutPMF, signedExpectMat_pure_alive, Matrix.smul_apply, smul_eq_mul,
+        basisMat, Matrix.single_apply]
+      by_cases h : x = x' ∧ x ⟨0, hq⟩ = true
+      · rw [ite_eq_left ⟨h.1, hq, h.2⟩, Finset.sum_eq_single x]
+        · cases σ <;> norm_num [h.1, PMF.pure_apply]
+        · intro y _ hne
+          simp [hne.symm]
+        · exact fun hn => absurd ((hmem x).mpr h.2) hn
+      · rw [ite_eq_right (fun ⟨h1, _, h2⟩ => h ⟨h1, h2⟩), Finset.sum_eq_zero]
+        · simp only [fairCoin_apply, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+          norm_num
+        · intro y hy
+          have hne : ¬(x = y ∧ x' = y) := fun ⟨h1, h2⟩ =>
+            h ⟨h1.trans h2.symm, h1 ▸ (hmem y).mp hy⟩
+          simp [hne]
+  rw [Cslib.Probability.PMF.bind_apply_toReal]
+  simp_rw [hst, mul_add, Finset.sum_add_distrib, Cslib.Probability.PMF.sum_toReal_mul_const]
+  congr 1
+  rw [signedExpectMat_eq_sum μ, Finset.mul_sum]
+  simp_rw [Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul, Complex.re_sum,
+    Complex.re_ofReal_mul, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun st _ => Finset.sum_congr rfl fun y _ => ?_
+  ring
 
 /-- **Exact van Melkebeek–Watson acceptance probability identity:** for every well-formed channel
 sequence `ops` on `q > 0` qubits, the two-branch pair-of-paths simulator accepts with probability
@@ -1166,18 +685,13 @@ theorem vmwAcceptProb_eq {q : ℕ} (hq : 0 < q) {ops : List ChannelOp}
     rw [ChannelOp.acceptProb, RealChannelStep.acceptProb, RealChannelStep.onesProb, Complex.re_sum,
       Finset.sum_div]
     refine Finset.sum_congr rfl fun y _ => ?_
-    simp only [Matrix.smul_apply, smul_eq_mul, ChannelOp.evalDM]
+    simp only [Matrix.smul_apply, smul_eq_mul, ChannelOp.evalDM, div_eq_inv_mul]
     have hinv : (((2 : ℂ) ^ ChannelOp.branchCount ops)⁻¹ : ℂ) =
         (((2 : ℝ) ^ ChannelOp.branchCount ops)⁻¹ : ℝ) := by
       push_cast
       rfl
-    rw [hinv, Complex.re_ofReal_mul, div_eq_inv_mul]
-  rw [hsum]
-  have hpow : (2 : ℝ) ^ (ChannelOp.branchCount ops + 2) =
-      2 * 2 * 2 ^ ChannelOp.branchCount ops := by
-    rw [pow_add]
-    ring
-  simp only [hpow, div_eq_mul_inv, mul_inv]
+    rw [hinv, Complex.re_ofReal_mul]
+  rw [hsum, pow_add]
   ring
 
 /-- **Strict-majority threshold preservation:** the pair-of-paths simulator accepts with

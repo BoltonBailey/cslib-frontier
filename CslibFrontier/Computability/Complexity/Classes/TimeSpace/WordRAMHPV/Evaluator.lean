@@ -121,11 +121,10 @@ theorem firstOk_spec {r n : ℕ} {f : ℕ → EvalRet r} (h : (firstOk n f).ok =
   | zero => simp [firstOk, EvalRet.fail] at h
   | succ n ih =>
     simp only [firstOk] at h ⊢
-    by_cases hr : (firstOk n f).ok = true
+    split_ifs at h ⊢ with hr
     · obtain ⟨i, hi, e, o⟩ := ih hr
-      exact ⟨i, by omega, by rw [ite_eq_left hr, e], o⟩
-    · rw [ite_eq_right hr] at h ⊢
-      exact ⟨n, Nat.lt_succ_self n, rfl, h⟩
+      exact ⟨i, by omega, e, o⟩
+    · exact ⟨n, Nat.lt_succ_self n, rfl, h⟩
 
 /-- If `(f i).ok = true` for some `i < n`, then `(firstOk n f).ok = true`. -/
 theorem firstOk_ok_of_mem {r n i : ℕ} {f : ℕ → EvalRet r} (hi : i < n) (h : (f i).ok = true) :
@@ -134,25 +133,32 @@ theorem firstOk_ok_of_mem {r n i : ℕ} {f : ℕ → EvalRet r} (hi : i < n) (h 
   | zero => omega
   | succ n ih =>
     simp only [firstOk]
-    by_cases hr : (firstOk n f).ok = true
-    · rw [ite_eq_left hr]
-      exact hr
-    · rw [ite_eq_right hr]
-      exact (eq_or_lt_of_le (Nat.lt_succ_iff.mp hi)).elim (· ▸ h) (fun l => absurd (ih l) hr)
+    split_ifs with hr
+    · exact hr
+    · exact (eq_or_lt_of_le (Nat.lt_succ_iff.mp hi)).elim (· ▸ h) (fun l => absurd (ih l) hr)
 
 private lemma ok_ite_fail {r : ℕ} {P : Prop} [Decidable P] {e : EvalRet r}
     (h : (if P then EvalRet.fail else e).ok = true) :
     ¬ P ∧ (if P then EvalRet.fail else e) = e ∧ e.ok = true := by
-  by_cases hP : P
-  · simp [hP, EvalRet.fail] at h
-  · exact ⟨hP, ite_eq_right hP, by simpa only [hP, ↓reduceIte] using h⟩
+  split_ifs at h with hP
+  · simp [EvalRet.fail] at h
+  · exact ⟨hP, ite_eq_right hP, h⟩
 
-private lemma ok_option_elim_fail {r : ℕ} {α : Type*} {o : Option α} {f : α → EvalRet r}
-    (h : (o.elim EvalRet.fail f).ok = true) :
-    ∃ a, o = some a ∧ o.elim EvalRet.fail f = f a ∧ (f a).ok = true := by
-  cases o with
-  | none => simp [EvalRet.fail] at h
-  | some a => exact ⟨a, rfl, rfl, h⟩
+private lemma ok_split_search {r n m : ℕ} {α : Type*} {P : ℕ → Prop} [∀ i, Decidable (P i)]
+    {o : ℕ → ℕ → Option α} {f : ℕ → ℕ → α → EvalRet r}
+    (h : (firstOk n fun i => if P i then EvalRet.fail else
+      firstOk m fun j => (o i j).elim EvalRet.fail (f i j)).ok = true) :
+    ∃ i < n, ¬ P i ∧ ∃ j < m, ∃ a, o i j = some a ∧
+      (firstOk n fun i => if P i then EvalRet.fail else
+        firstOk m fun j => (o i j).elim EvalRet.fail (f i j)) = f i j a ∧ (f i j a).ok = true := by
+  obtain ⟨i, hi, h1, hok⟩ := firstOk_spec h
+  obtain ⟨hP, h2, hok⟩ := ok_ite_fail hok
+  obtain ⟨j, hj, h3, hok⟩ := firstOk_spec hok
+  cases ha : o i j with
+  | none => simp [ha] at hok
+  | some a =>
+    exact ⟨i, hi, hP, j, hj, a, ha, h1.trans (h2.trans (h3.trans (by simp [ha]))),
+      by simpa [ha] using hok⟩
 
 /-- Bounded universal Boolean check over `i < n`. -/
 @[expose] def allOk : ℕ → (ℕ → Bool) → Bool
@@ -209,20 +215,16 @@ theorem intervalWrite_spec (σ₀ : CPUState r) (mem₀ : ℕ → ℕ) (a n : �
     set wr := stepWriteAt p w (execTrace p w σ₀ mem₀) n
     have hms := execTrace_mem_succ p w σ₀ mem₀ n a
     by_cases hw : wr.hasWrite = true ∧ wr.addr = a
-    · rw [ite_eq_left (by simp [hw.1, hw.2])]
-      exact ⟨⟨fun _ => ⟨n, Nat.lt_succ_self n, hw⟩, fun _ => rfl⟩,
-        by rw [hms, ite_eq_left hw.1, hw.2, Function.update_self]; rfl⟩
-    rw [ite_eq_right (by simp only [Bool.and_eq_true, decide_eq_true_eq]; exact hw)]
-    refine ⟨⟨fun h => let ⟨j, hj, hjw⟩ := ih_iff.mp h; ⟨j, by omega, hjw⟩, fun ⟨j, hj, hjw⟩ => by
-      rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hj) with rfl | hlt
-      · exact absurd hjw hw
-      exact ih_iff.mpr ⟨j, hlt, hjw⟩⟩, ?_⟩
-    rw [hms]
-    by_cases h1 : wr.hasWrite = true
-    · rw [ite_eq_left h1, Function.update_of_ne (fun heq => hw ⟨h1, heq.symm⟩)]
-      exact ih_mem
-    rw [ite_eq_right h1]
-    exact ih_mem
+    · simp only [hw.1, hw.2, decide_true, Bool.and_self, ↓reduceIte, hms, wr, Function.update_self]
+      exact ⟨⟨fun _ => ⟨n, Nat.lt_succ_self n, hw⟩, fun _ => trivial⟩, trivial⟩
+    · rw [ite_eq_right (by simpa only [Bool.and_eq_true, decide_eq_true_eq] using hw)]
+      refine ⟨⟨fun h => let ⟨j, hj, hjw⟩ := ih_iff.mp h; ⟨j, by omega, hjw⟩, fun ⟨j, hj, hjw⟩ =>
+        (Nat.lt_succ_iff_lt_or_eq.mp hj).elim (fun hlt => ih_iff.mpr ⟨j, hlt, hjw⟩)
+          (fun heq => absurd (by simpa only [writesTo, heq] using hjw) hw)⟩, ?_⟩
+      rw [hms]
+      by_cases h1 : wr.hasWrite = true
+      · rw [ite_eq_left h1, Function.update_of_ne fun heq => hw ⟨h1, heq.symm⟩, ih_mem]
+      · rw [ite_eq_right h1, ih_mem]
 
 /-- Concatenation law for `intervalWrite` over `n₁ + n₂` steps. -/
 theorem intervalWrite_add (σ₀ : CPUState r) (mem₀ : ℕ → ℕ) (a n₁ n₂ : ℕ) :
@@ -278,6 +280,11 @@ private lemma not_writesTo_of_wrote_false {σ₀ : CPUState r} {mem₀ : ℕ →
   if allOk (R - L) (baseStepOk p w ora L σL) then runWithOracle p w ora L targetA σL (R - L)
   else EvalRet.fail
 
+private lemma hasInternalRaw_iff_of_query {tr : ℕ → CPUState r × (ℕ → ℕ)} {k a : ℕ}
+    (hq : stepQuery p (tr k).1 = some a) :
+    hasInternalRaw p w tr 0 k ↔ ∃ j < k, writesTo p w tr j a := by
+  simp [hasInternalRaw, hq]
+
 private lemma runWithOracle_spec (ora : ℕ → ℕ → ℕ) (L targetA : ℕ) (σL : CPUState r)
     (memL : ℕ → ℕ) :
     ∀ n, (∀ j < n, ¬ hasInternalRaw p w (execTrace p w σL memL) 0 j) →
@@ -293,13 +300,7 @@ private lemma runWithOracle_spec (ora : ℕ → ℕ → ℕ) (L targetA : ℕ) (
   induction n with
   | zero =>
     intro _ _
-    cases h : σL.isFaulted
-    · simp only [runWithOracle, h, Bool.false_eq_true, ↓reduceIte, true_iff, intervalWrite,
-        forall_const]
-      exact ⟨fun j hj => (Nat.eq_zero_of_le_zero hj).symm ▸ h, rfl, trivial⟩
-    · simp only [runWithOracle, h, ↓reduceIte, EvalRet.fail, Bool.false_eq_true, false_iff,
-        false_implies, and_true]
-      exact fun hnf => Bool.false_ne_true.symm (h ▸ hnf 0 le_rfl)
+    cases h : σL.isFaulted <;> simp [runWithOracle, intervalWrite, tr, execTrace, h]
   | succ n ih =>
     intro hraw hora
     obtain ⟨ih_ok, ih_eq⟩ := ih (fun j hj => hraw j (by omega)) (fun j hj => hora j (by omega))
@@ -317,15 +318,13 @@ private lemma runWithOracle_spec (ora : ℕ → ℕ → ℕ) (L targetA : ℕ) (
       cases hq : stepQuery p (tr n).1 with
       | none => rfl
       | some a =>
-        have hnw : ∀ j' < n, ¬ writesTo p w tr j' a := fun j' hj' hw' =>
-          hraw n (Nat.lt_succ_self n) (by
-            unfold hasInternalRaw
-            rw [hq]
-            exact ⟨j', Finset.mem_Ico.mpr ⟨Nat.zero_le _, hj'⟩, hw'⟩)
+        dsimp only
+        have hnw : ∀ j' < n, ¬ writesTo p w tr j' a := by
+          simpa only [hasInternalRaw_iff_of_query p w hq, not_exists, not_and] using
+            hraw n (Nat.lt_succ_self n)
         have ⟨hiff, hmem⟩ := intervalWrite_spec p w σL memL a n
-        have hf : (intervalWrite p w σL memL a n).1 = false :=
-          Bool.eq_false_iff.mpr fun h => (hiff.mp h).elim fun j' ⟨hj', hw'⟩ => hnw j' hj' hw'
-        exact (hora n (Nat.lt_succ_self n) a hq hnw).trans (by simp [tr, hmem, hf])
+        rw [hora n (Nat.lt_succ_self n) a hq hnw, hmem]
+        simp [Bool.eq_false_iff.mpr fun h => let ⟨j', hj', hw'⟩ := hiff.mp h; hnw j' hj' hw']
     simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
     rw [hlv, hend]
     cases hres : stepAdvance p w (tr n).1
@@ -334,16 +333,10 @@ private lemma runWithOracle_spec (ora : ℕ → ℕ → ℕ) (L targetA : ℕ) (
     have hwr : wr = stepWriteAt p w tr n := (congrArg Prod.snd hres).symm
     dsimp only
     cases hst : σ'.isFaulted
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      have hnf1 : ∀ j ≤ n + 1, (tr j).1.isFaulted = false := fun j hj =>
+    · have hnf1 : ∀ j ≤ n + 1, (execTrace p w σL memL j).1.isFaulted = false := fun j hj =>
         (eq_or_lt_of_le hj).elim (fun h => h ▸ hcpu ▸ hst) (fun hlt => hnf_n j (by omega))
-      by_cases hhit : (wr.hasWrite && decide (wr.addr = targetA)) = true
-      · rw [ite_eq_left hhit]
-        exact ⟨⟨fun _ => hnf1, fun _ => rfl⟩,
-          fun _ => ⟨hcpu, by rw [intervalWrite, ← hwr, ite_eq_left hhit]⟩⟩
-      · rw [ite_eq_right hhit]
-        exact ⟨⟨fun _ => hnf1, fun _ => rfl⟩,
-          fun _ => ⟨hcpu, by rw [intervalWrite, ← hwr, ite_eq_right hhit, hiw]⟩⟩
+      simp only [Bool.false_eq_true, ↓reduceIte, intervalWrite, tr, ← hwr]
+      split_ifs <;> simpa [hcpu, hiw, tr] using hnf1
     · simp only [↓reduceIte, EvalRet.fail, Bool.false_eq_true, false_iff, false_implies, and_true]
       exact fun hnf => Bool.false_ne_true.symm (hst ▸ hcpu ▸ hnf (n + 1) le_rfl)
 
@@ -363,57 +356,34 @@ theorem evalBase_spec (ora : ℕ → ℕ → ℕ) (L R targetA : ℕ) (σL : CPU
       ∀ d < D, (tr d).1.isFaulted = false ∧ ¬ hasInternalRaw p w tr 0 d := by
     intro D
     induction D with
-    | zero => intro _; simp [allOk]
+    | zero => exact fun _ => by simp
     | succ D ih =>
       intro hD
-      simp only [allOk, Bool.and_eq_true, ih (by omega), baseStepOk]
-      constructor
-      · rintro ⟨hprev, hok0, hload⟩
-        have hrun := fun a => runWithOracle_spec p w ora L a σL memL D
-          (fun j hj => (hprev j hj).2) (fun j hj => hora j (by omega))
-        have hrawD : ¬ hasInternalRaw p w tr 0 D := by
-          unfold hasInternalRaw
-          rw [((hrun 0).2 hok0).1] at hload
-          cases hq : stepQuery p (tr D).1 with
-          | none => exact id
-          | some a =>
-            rw [hq] at hload
-            simp only [Bool.and_eq_true, Bool.not_eq_true'] at hload
-            rintro ⟨j', hj', hw'⟩
-            exact not_writesTo_of_wrote_false p w ((hrun a).2 hload.1).2 hload.2 j'
-              (Finset.mem_Ico.mp hj').2 hw'
-        exact fun d hd => (eq_or_lt_of_le (Nat.lt_succ_iff.mp hd)).elim
-          (fun h => h ▸ ⟨(hrun 0).1.mp hok0 D le_rfl, hrawD⟩) (hprev d)
-      · intro hall
-        have hnfD : ∀ j ≤ D, (tr j).1.isFaulted = false := fun j hj => (hall j (by omega)).1
-        have hrun := fun a => runWithOracle_spec p w ora L a σL memL D
-          (fun j hj => (hall j (by omega)).2) (fun j hj => hora j (by omega))
-        have hok0 := (hrun 0).1.mpr hnfD
-        refine ⟨fun d hd => hall d (by omega), hok0, ?_⟩
-        rw [((hrun 0).2 hok0).1]
+      simp only [allOk_succ, Bool.and_eq_true, ih (by omega), baseStepOk, Nat.forall_lt_succ_right]
+      refine and_congr_right fun hprev => ?_
+      have hrun a := runWithOracle_spec p w ora L a σL memL D
+        (fun j hj => (hprev j hj).2) (fun j hj => hora j (by omega))
+      have hok0_iff : (runWithOracle p w ora L 0 σL D).ok = true ↔ (tr D).1.isFaulted = false :=
+        (hrun 0).1.trans ⟨fun h => h D le_rfl, fun hD' j hj =>
+          (eq_or_lt_of_le hj).elim (· ▸ hD') fun hlt => (hprev j hlt).1⟩
+      by_cases hok0 : (runWithOracle p w ora L 0 σL D).ok = true
+      · simp only [hok0, true_and, hok0_iff.mp hok0, ((hrun 0).2 hok0).1]
         cases hq : stepQuery p (tr D).1 with
-        | none => rfl
+        | none => simp [hasInternalRaw, hq]
         | some a =>
-          have hoka := (hrun a).1.mpr hnfD
-          have hwf : (runWithOracle p w ora L a σL D).wrote = false :=
-            Bool.eq_false_iff.mpr fun hw =>
-              let ⟨j', hj', hw'⟩ := (wrote_iff_of_intervalWrite p w ((hrun a).2 hoka).2).mp hw
-              (hall D (Nat.lt_succ_self D)).2 (by
-                unfold hasInternalRaw
-                rw [hq]
-                exact ⟨j', Finset.mem_Ico.mpr ⟨Nat.zero_le _, hj'⟩, hw'⟩)
-          simp [hoka, hwf]
+          have hoka := (hrun a).1.mpr ((hrun 0).1.mp hok0)
+          simp [hoka, hasInternalRaw_iff_of_query p w hq, tr,
+            ← wrote_iff_of_intervalWrite p w ((hrun a).2 hoka).2]
+      · simp [hok0, ← hok0_iff]
   unfold evalBase
-  by_cases hnr : allOk (R - L) (baseStepOk p w ora L σL) = true
-  · rw [ite_eq_left hnr]
-    have hall := (hstep (R - L) le_rfl).mp hnr
+  split_ifs with hnr
+  · have hall := (hstep (R - L) le_rfl).mp hnr
     have hrun := runWithOracle_spec p w ora L targetA σL memL (R - L)
       (fun j hj => (hall j hj).2) hora
     exact ⟨⟨fun h => ⟨hrun.1.mp h, fun j hj => (hall j hj).2⟩, fun ⟨hnf, _⟩ => hrun.1.mpr hnf⟩,
       hrun.2⟩
-  rw [ite_eq_right hnr]
-  simp only [EvalRet.fail, Bool.false_eq_true, false_iff, false_implies, and_true, not_and]
-  exact fun hnf hraw => hnr ((hstep (R - L) le_rfl).mpr fun d hd => ⟨hnf d hd.le, hraw d hd⟩)
+  · simp only [EvalRet.fail, Bool.false_eq_true, false_iff, false_implies, and_true, not_and]
+    exact fun hnf hraw => hnr ((hstep (R - L) le_rfl).mpr fun d hd => ⟨hnf d hd.le, hraw d hd⟩)
 
 end Base
 
@@ -525,8 +495,8 @@ private lemma stepMidSplit_congr {e₁ e₂ : EvalFn r} (ora : ℕ → ℕ → �
     (he : ∀ tA', e₁ env L tMid tA' Bleft σL = e₂ env L tMid tA' Bleft σL) :
     stepMidSplit p w e₁ ora env L tMid Bleft σL = stepMidSplit p w e₂ ora env L tMid Bleft σL := by
   simp only [stepMidSplit, he 0]
-  by_cases hb : (!(e₂ env L tMid 0 Bleft σL).ok || (e₂ env L tMid 0 Bleft σL).endCPU.isFaulted) =
-      true
+  by_cases hb :
+      (!(e₂ env L tMid 0 Bleft σL).ok || (e₂ env L tMid 0 Bleft σL).endCPU.isFaulted) = true
   · simp [hb]
   · simp only [hb, Bool.false_eq_true, ↓reduceIte]
     cases stepQuery p (e₂ env L tMid 0 Bleft σL).endCPU <;> simp only [he]
@@ -538,17 +508,15 @@ private lemma tryC2_congr {e₁ e₂ : EvalFn r} (ora : ℕ → ℕ → ℕ) (en
     tryC2 p w e₁ ora env L R targetA budget σL = tryC2 p w e₂ ora env L R targetA budget σL := by
   refine firstOk_congr fun i hi => ?_
   dsimp only
-  split_ifs with hB2
+  split_ifs
   · rfl
   refine firstOk_congr fun j _ => ?_
-  rw [stepMidSplit_congr p w ora env L (L + j) (i + 2) σL
-    (fun tA' => he env L (L + j) tA' (i + 2) σL (by omega))]
+  rw [stepMidSplit_congr p w ora env L (L + j) (i + 2) σL fun _ => he _ _ _ _ _ _ (by omega)]
   cases stepMidSplit p w e₂ ora env L (L + j) (i + 2) σL with
   | none => rfl
   | some sm =>
-    rcases sm with ⟨σM1, mw⟩
     simp only [Option.elim_some, combineSplit,
-      he (.c2 L (L + j) (i + 2) σL mw :: env) (L + j + 1) R targetA (budget - 2 - (i + 2)) σM1
+      he (.c2 L (L + j) (i + 2) σL sm.2 :: env) (L + j + 1) R targetA (budget - 2 - (i + 2)) sm.1
         (by simp only [ancFree]; omega),
       he env L (L + j) targetA (i + 2) σL (by omega)]
 
@@ -557,39 +525,34 @@ private lemma tryC1_congr {e₁ e₂ : EvalFn r} (ora : ℕ → ℕ → ℕ) (en
     (he : ∀ env' L' R' tA' B' σ', B' + ancFree env' < budget + ancFree env →
       e₁ env' L' R' tA' B' σ' = e₂ env' L' R' tA' B' σ') :
     tryC1 p w e₁ ora env L R targetA budget σL = tryC1 p w e₂ ora env L R targetA budget σL := by
-  refine firstOk_congr fun M hM => ?_
+  refine firstOk_congr fun M _ => ?_
   dsimp only
-  split_ifs with hBc
+  split_ifs
   · rfl
   refine firstOk_congr fun j _ => ?_
-  rw [stepMidSplit_congr p w ora env L (L + j) (budget - 2 - M) σL
-    (fun tA' => he env L (L + j) tA' (budget - 2 - M) σL (by omega))]
+  have he0 {tA'} : e₁ env L (L + j) tA' (budget - 2 - M) σL =
+      e₂ env L (L + j) tA' (budget - 2 - M) σL := he _ _ _ _ _ _ (by omega)
+  rw [stepMidSplit_congr p w ora env L (L + j) (budget - 2 - M) σL fun _ => he0]
   cases stepMidSplit p w e₂ ora env L (L + j) (budget - 2 - M) σL with
   | none => rfl
   | some sm =>
-    rcases sm with ⟨σM1, mw⟩
     refine firstOk_congr fun code _ => ?_
-    have hvc : verifyCrossCode p w e₁ env L (L + j) R (budget - 2 - M) M code σL σM1 mw =
-        verifyCrossCode p w e₂ env L (L + j) R (budget - 2 - M) M code σL σM1 mw := by
+    have he1 {L' R' tA'} : e₁ (.c1 R (2 ^ w) M code sm.2 :: env) L' R' tA' (budget - 2 - M) sm.1 =
+        e₂ (.c1 R (2 ^ w) M code sm.2 :: env) L' R' tA' (budget - 2 - M) sm.1 :=
+      he _ _ _ _ _ _ (by simp only [ancFree]; omega)
+    have hvc : verifyCrossCode p w e₁ env L (L + j) R (budget - 2 - M) M code σL sm.1 sm.2 =
+        verifyCrossCode p w e₂ env L (L + j) R (budget - 2 - M) M code σL sm.1 sm.2 := by
       simp only [verifyCrossCode]
       congr 1
       refine allOk_congr fun t _ => ?_
-      rw [he (.c1 R (2 ^ w) M code mw :: env) (L + j + 1) (L + j + 1 + t) 0 (budget - 2 - M)
-        σM1 (by simp only [ancFree]; omega)]
+      rw [he1]
       split_ifs
       · rfl
-      cases stepQuery p _ with
-      | none => rfl
-      | some a₂ =>
-        dsimp only
-        rw [he (.c1 R (2 ^ w) M code mw :: env) (L + j + 1) (L + j + 1 + t) a₂ (budget - 2 - M)
-          σM1 (by simp only [ancFree]; omega), he env L (L + j) a₂ (budget - 2 - M) σL (by omega)]
+      · cases stepQuery p _ <;> simp only [he1, he0]
     rw [hvc]
-    cases verifyCrossCode p w e₂ env L (L + j) R (budget - 2 - M) M code σL σM1 mw
+    split_ifs
     · rfl
-    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, combineSplit,
-      he (.c1 R (2 ^ w) M code mw :: env) (L + j + 1) R targetA (budget - 2 - M) σM1
-        (by simp only [ancFree]; omega), he env L (L + j) targetA (budget - 2 - M) σL (by omega)]
+    · simp only [combineSplit, he1, he0]
 
 private theorem evalCore_fuel_indep (x : List Bool) :
     ∀ k₁ k₂,
@@ -599,61 +562,44 @@ private theorem evalCore_fuel_indep (x : List Bool) :
       (∀ env L R targetA budget σL, budget + ancFree env < k₁ → budget + ancFree env < k₂ →
         evalCore p w x k₁ env L R targetA budget σL =
           evalCore p w x k₂ env L R targetA budget σL) := by
-  suffices h : ∀ m k₁ k₂,
-      (∀ env L R targetA budget σL, budget + ancFree env < m → m ≤ k₁ → m ≤ k₂ →
-        evalCore p w x k₁ env L R targetA budget σL =
-          evalCore p w x k₂ env L R targetA budget σL) ∧
-      (∀ env tau addr, ancFree env < m → m ≤ k₁ → m ≤ k₂ →
-        oracleCore x (evalCore p w x k₁) env tau addr =
-          oracleCore x (evalCore p w x k₂) env tau addr) from
-    fun k₁ k₂ => ⟨fun env tau addr h1 h2 =>
-        (h (min k₁ k₂) k₁ k₂).2 env tau addr (lt_min h1 h2) (min_le_left _ _) (min_le_right _ _),
-      fun env L R targetA budget σL h1 h2 => (h (min k₁ k₂) k₁ k₂).1 env L R targetA budget σL
-        (lt_min h1 h2) (min_le_left _ _) (min_le_right _ _)⟩
-  intro m
-  induction m with
-  | zero => intro _ _; exact ⟨fun _ _ _ _ _ _ h => by omega, fun _ _ _ h => by omega⟩
-  | succ m ih =>
-    intro k₁ k₂
-    have hev_step : ∀ env L R targetA budget σL, budget + ancFree env < m + 1 → m + 1 ≤ k₁ →
-        m + 1 ≤ k₂ → evalCore p w x k₁ env L R targetA budget σL =
-          evalCore p w x k₂ env L R targetA budget σL := fun env L R tA budget σL hlt hk1 hk2 => by
-      rcases k₁ with _ | k₁
-      · omega
-      rcases k₂ with _ | k₂
-      · omega
-      simp only [evalCore]
-      by_cases hRL : R ≤ L
-      · simp [hRL]
-      by_cases hB2 : budget < 2
-      · simp [hRL, hB2]
-      simp only [hRL, hB2, ↓reduceIte]
-      have hora_eq : oracleCore x (evalCore p w x k₁) env = oracleCore x (evalCore p w x k₂) env :=
-        funext fun _ => funext fun _ => (ih k₁ k₂).2 env _ _ (by omega) (by omega) (by omega)
-      have hev_sub : ∀ env' L' R' tA' B' σ', B' + ancFree env' < budget + ancFree env →
-          evalCore p w x k₁ env' L' R' tA' B' σ' = evalCore p w x k₂ env' L' R' tA' B' σ' :=
-        fun env' L' R' tA' B' σ' h' =>
-          (ih k₁ k₂).1 env' L' R' tA' B' σ' (by omega) (by omega) (by omega)
-      rw [hora_eq, tryC2_congr p w _ env L R tA budget σL hev_sub,
-        tryC1_congr p w _ env L R tA budget σL hev_sub]
-    refine ⟨hev_step, fun env tau addr hlt hk1 hk2 => ?_⟩
-    induction env with
-    | nil => rfl
-    | cons lay rest ihr =>
-      cases lay with
-      | c1 hi V M code midWrite =>
-        simp only [oracleCore]
-        cases codeLookup hi V M code tau with
-        | some _ => rfl
-        | none =>
-          dsimp only
-          split_ifs
-          · rfl
-          · exact ihr hlt
-      | c2 L tMid B1 σL midWrite =>
-        simp only [ancFree] at hlt
-        simp only [oracleCore, hev_step rest L tMid addr B1 σL (by omega) hk1 hk2]
-        split_ifs <;> first | rfl | exact ihr (by omega)
+  intro k₁
+  induction k₁ with
+  | zero => exact fun _ => ⟨fun _ _ _ h => by omega, fun _ _ _ _ _ _ h => by omega⟩
+  | succ k₁ ih =>
+    intro k₂
+    cases k₂ with
+    | zero => exact ⟨fun _ _ _ _ h => by omega, fun _ _ _ _ _ _ _ h => by omega⟩
+    | succ k₂ =>
+      have hev_step : ∀ env L R tA budget σL, budget + ancFree env < k₁ + 1 →
+          budget + ancFree env < k₂ + 1 →
+          evalCore p w x (k₁ + 1) env L R tA budget σL =
+            evalCore p w x (k₂ + 1) env L R tA budget σL := fun env L R tA budget σL h1 h2 => by
+        simp only [evalCore]
+        by_cases hRL : R ≤ L
+        · simp [hRL]
+        by_cases hB2 : budget < 2
+        · simp [hRL, hB2]
+        simp only [hRL, hB2, ↓reduceIte]
+        have hora_eq : oracleCore x (evalCore p w x k₁) env =
+            oracleCore x (evalCore p w x k₂) env :=
+          funext fun _ => funext fun _ => (ih k₂).1 env _ _ (by omega) (by omega)
+        have hev_sub : ∀ env' L' R' tA' B' σ', B' + ancFree env' < budget + ancFree env →
+            evalCore p w x k₁ env' L' R' tA' B' σ' = evalCore p w x k₂ env' L' R' tA' B' σ' :=
+          fun env' L' R' tA' B' σ' h' => (ih k₂).2 env' L' R' tA' B' σ' (by omega) (by omega)
+        rw [hora_eq, tryC2_congr p w _ env L R tA budget σL hev_sub,
+          tryC1_congr p w _ env L R tA budget σL hev_sub]
+      refine ⟨fun env tau addr h1 h2 => ?_, hev_step⟩
+      induction env with
+      | nil => rfl
+      | cons lay rest ihr =>
+        cases lay with
+        | c1 hi V M code midWrite =>
+          simp only [oracleCore]
+          cases codeLookup hi V M code tau <;> simp [ihr h1 h2]
+        | c2 L tMid B1 σL midWrite =>
+          simp only [ancFree] at h1 h2
+          simp [oracleCore, hev_step rest L tMid addr B1 σL (by omega) (by omega),
+            ihr (by omega) (by omega)]
 
 /-- Canonical fuel-free `HPV-RAM` evaluator (unfolded via `evalHPV_eq`). -/
 def evalHPV (x : List Bool) (env : List (OracleLayer r)) (L R targetA budget : ℕ)
@@ -714,13 +660,11 @@ theorem evalHPV_eq (p : Program B r) (w : ℕ) (x : List Bool) (env : List (Orac
   by_cases hB2 : budget < 2
   · simp [hRL, hB2]
   simp only [hRL, hB2, ↓reduceIte]
-  have hora_eq : oracleCore x (evalCore p w x (budget + ancFree env)) env = oracleHPV p w x env :=
+  have hora : oracleCore x (evalCore p w x (budget + ancFree env)) env = oracleHPV p w x env :=
     funext fun _ => funext fun _ => oracleCore_eq_oracleHPV (by omega)
-  have hev : ∀ env' L' R' tA' B' σ', B' + ancFree env' < budget + ancFree env →
-      evalCore p w x (budget + ancFree env) env' L' R' tA' B' σ' =
-        evalHPV p w x env' L' R' tA' B' σ' := fun _ _ _ _ _ _ h => evalCore_eq_evalHPV h
-  rw [hora_eq, tryC2_congr p w _ env L R targetA budget σL hev,
-    tryC1_congr p w _ env L R targetA budget σL hev]
+  rw [hora,
+    tryC2_congr p w _ env L R targetA budget σL fun _ _ _ _ _ _ h => evalCore_eq_evalHPV h,
+    tryC1_congr p w _ env L R targetA budget σL fun _ _ _ _ _ _ h => evalCore_eq_evalHPV h]
   rfl
 
 /-- Base unfolding equation for `oracleHPV` on the empty ancestor stack. -/
@@ -747,26 +691,30 @@ theorem oracleHPV_c2 (p : Program B r) (w : ℕ) (x : List Bool) (L tMid B1 : �
       if mw.hasWrite && decide (addr = mw.addr) then mw.val
       else let r1 := evalHPV p w x env L tMid addr B1 σL
         if r1.wrote then r1.val else oracleHPV p w x env tau addr := by
-  unfold oracleHPV
-  simp only [oracleCore, ancFree]
-  by_cases hm : (mw.hasWrite && decide (addr = mw.addr)) = true
-  · rw [ite_eq_left hm, ite_eq_left hm]
-  rw [ite_eq_right hm, ite_eq_right hm]
-  set k := B1 + ancFree env + 1
-  have h1 := evalCore_eq_evalHPV (p := p) (w := w) (x := x) (k := k)
-    (env := env) (L := L) (R := tMid) (targetA := addr) (budget := B1) (σL := σL) (by omega)
-  have h2 := oracleCore_eq_oracleHPV (p := p) (w := w) (x := x) (k := k)
-    (env := env) (tau := tau) (addr := addr) (by omega)
-  change (if (evalCore p w x k env L tMid addr B1 σL).wrote = true then
-      (evalCore p w x k env L tMid addr B1 σL).val
-      else oracleCore x (evalCore p w x k) env tau addr) =
-    if (evalHPV p w x env L tMid addr B1 σL).wrote = true then
-      (evalHPV p w x env L tMid addr B1 σL).val else oracleHPV p w x env tau addr
-  rw [h1, h2]
+  conv_lhs => unfold oracleHPV
+  dsimp only [oracleCore, ancFree]
+  simp only [evalCore_eq_evalHPV (k := B1 + ancFree env + 1) (env := env) (budget := B1) (by omega),
+    oracleCore_eq_oracleHPV (k := B1 + ancFree env + 1) (env := env) (by omega)]
 
 private lemma oracleExact_prefix {env : List (OracleLayer r)} {L R R' : ℕ} {σL : CPUState r}
     {memL : ℕ → ℕ} (h : OracleExact p w x env L R σL memL) (hR' : R' ≤ R) :
     OracleExact p w x env L R' σL memL := fun d hd => h d (by omega)
+
+private lemma writesTo_execTrace_add (σL : CPUState r) (memL : ℕ → ℕ) (k j a : ℕ) :
+    writesTo p w (execTrace p w (execTrace p w σL memL k).1 (execTrace p w σL memL k).2) j a ↔
+      writesTo p w (execTrace p w σL memL) (k + j) a := by
+  simp [writesTo, stepWriteAt, execTrace_add]
+
+private lemma execTrace_mid_add {σL : CPUState r} {memL : ℕ → ℕ} {L tMid d : ℕ} (hLt : L ≤ tMid) :
+    execTrace p w σL memL ((tMid - L) + 1 + d) =
+      execTrace p w (execTrace p w σL memL (tMid + 1 - L)).1
+        (execTrace p w σL memL (tMid + 1 - L)).2 d := by
+  rw [show (tMid - L) + 1 + d = (tMid + 1 - L) + d by omega, execTrace_add]
+
+private lemma mw_flag_eq_false_iff {tr : ℕ → CPUState r × (ℕ → ℕ)} {k a : ℕ} :
+    let mw := stepWriteAt p w tr k
+    (mw.hasWrite && decide (a = mw.addr)) = false ↔ ¬ writesTo p w tr k a := by
+  simp [writesTo, eq_comm (a := a)]
 
 private lemma oracleExact_suffix_lift {env : List (OracleLayer r)} {L tMid R d a : ℕ}
     {σL : CPUState r} {memL : ℕ → ℕ} (hora : OracleExact p w x env L R σL memL) (hLt : L ≤ tMid)
@@ -785,10 +733,38 @@ private lemma oracleExact_suffix_lift {env : List (OracleLayer r)} {L tMid R d a
   rcases eq_or_lt_of_le h1 with rfl | h2
   · exact hnwM
   rw [show j = (tMid + 1 - L) + (j - (tMid + 1 - L)) by omega]
-  exact fun hwr => hnw2 (j - (tMid + 1 - L)) (by omega)
-    (by simpa only [writesTo, stepWriteAt, execTrace_add] using hwr)
+  exact fun hwr => hnw2 (j - (tMid + 1 - L)) (by omega) ((writesTo_execTrace_add ..).mpr hwr)
 
 /-! ### Shared split helpers and Case 1 / Case 2 layer-exactness lemmas -/
+
+private lemma tryC2_ok_of_witness {evalSub : EvalFn r} {ora : ℕ → ℕ → ℕ}
+    {env : List (OracleLayer r)} {L R targetA budget B1 j : ℕ} {σL σM1 : CPUState r}
+    {mw : WriteInfo} (hB1 : 2 ≤ B1) (hB2 : 2 ≤ budget - 2 - B1) (hj : j < R - L)
+    (hsm : stepMidSplit p w evalSub ora env L (L + j) B1 σL = some (σM1, mw))
+    (hok2 : (evalSub (.c2 L (L + j) B1 σL mw :: env) (L + j + 1) R targetA (budget - 2 - B1)
+      σM1).ok = true) :
+    (tryC2 p w evalSub ora env L R targetA budget σL).ok = true := by
+  refine firstOk_ok_of_mem (i := B1 - 2) (by omega) ?_
+  simp only [show B1 - 2 + 2 = B1 by omega, show ¬ budget - 2 - B1 < 2 by omega, ↓reduceIte]
+  exact firstOk_ok_of_mem hj
+    (by simpa only [hsm, Option.elim_some] using combineSplit_ok_iff.mpr hok2)
+
+private lemma tryC1_ok_of_witness {evalSub : EvalFn r} {ora : ℕ → ℕ → ℕ}
+    {env : List (OracleLayer r)} {L R targetA budget M j code : ℕ} {σL σM1 : CPUState r}
+    {mw : WriteInfo} (hBc : 2 ≤ budget - 2 - M) (hj : j < R - L)
+    (hsm : stepMidSplit p w evalSub ora env L (L + j) (budget - 2 - M) σL = some (σM1, mw))
+    (hcode : code < (R * 2 ^ w) ^ M)
+    (hvc : verifyCrossCode p w evalSub env L (L + j) R (budget - 2 - M) M code σL σM1 mw = true)
+    (hok2 : (evalSub (.c1 R (2 ^ w) M code mw :: env) (L + j + 1) R targetA (budget - 2 - M)
+      σM1).ok = true) :
+    (tryC1 p w evalSub ora env L R targetA budget σL).ok = true := by
+  refine firstOk_ok_of_mem (i := M) (by omega) ?_
+  simp only [show ¬ budget - 2 - M < 2 by omega, ↓reduceIte]
+  refine firstOk_ok_of_mem hj ?_
+  rw [hsm, Option.elim_some]
+  exact firstOk_ok_of_mem hcode (by
+    simpa only [hvc, Bool.not_true, Bool.false_eq_true, ↓reduceIte] using
+      combineSplit_ok_iff.mpr hok2)
 
 private lemma execTrace_mem_mid {env : List (OracleLayer r)} {L tMid Bleft : ℕ}
     {σL : CPUState r} {memL : ℕ → ℕ} (hLt : L ≤ tMid)
@@ -804,9 +780,9 @@ private lemma execTrace_mem_mid {env : List (OracleLayer r)} {L tMid Bleft : ℕ
   rw [← hS1 a'] at hmem
   rw [show tMid + 1 - L = (tMid - L) + 1 by omega, execTrace_mem_succ]
   set mw0 := stepWriteAt p w (execTrace p w σL memL) (tMid - L)
-  by_cases h1 : mw0.hasWrite = true
+  cases h1 : mw0.hasWrite
+  · simp [h1, hmem]
   · by_cases h2 : a' = mw0.addr <;> simp [h1, h2, hmem]
-  simp [h1, hmem]
 
 private lemma stepMidSplit_spec {env : List (OracleLayer r)} {L tMid R Bleft : ℕ}
     {σL : CPUState r} {memL : ℕ → ℕ} (hLt : L ≤ tMid) (htR : tMid < R)
@@ -820,11 +796,8 @@ private lemma stepMidSplit_spec {env : List (OracleLayer r)} {L tMid R Bleft : �
     ((tr (tMid + 1 - L)).1.isFaulted = false →
       ∀ j ≤ tMid + 1 - L, (tr j).1.isFaulted = false) := by
   set tr := execTrace p w σL memL
-  have hstep_eq : tMid + 1 - L = (tMid - L) + 1 := by omega
   obtain ⟨h0ok, hnf1, hend0, _⟩ := hS1 0
-  have h0st : (evalHPV p w x env L tMid 0 Bleft σL).endCPU.isFaulted = false :=
-    hend0 ▸ hnf1 (tMid - L) le_rfl
-  have hlv_eq : (match stepQuery p (tr (tMid - L)).1 with
+  have hlv : (match stepQuery p (tr (tMid - L)).1 with
       | some aM =>
         let rm := evalHPV p w x env L tMid aM Bleft σL
         if rm.wrote then rm.val else oracleHPV p w x env tMid aM
@@ -834,28 +807,16 @@ private lemma stepMidSplit_spec {env : List (OracleLayer r)} {L tMid R Bleft : �
     | none => rfl
     | some aM =>
       dsimp only
-      have hmem := (intervalWrite_spec p w σL memL aM (tMid - L)).2
-      rw [← (hS1 aM).2.2.2] at hmem
-      rw [hmem]
+      rw [(intervalWrite_spec p w σL memL aM (tMid - L)).2, ← (hS1 aM).2.2.2]
       cases hw : (evalHPV p w x env L tMid aM Bleft σL).wrote
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        have hnw := not_writesTo_of_wrote_false p w (hS1 aM).2.2.2 hw
-        simpa only [Nat.add_sub_cancel' hLt] using hora (tMid - L) (by omega) aM hq hnw
+      · simpa only [Bool.false_eq_true, ↓reduceIte, Nat.add_sub_cancel' hLt] using
+          hora (tMid - L) (by omega) aM hq (not_writesTo_of_wrote_false p w (hS1 aM).2.2.2 hw)
       · rfl
-  have hsm_unfold : stepMidSplit p w (evalHPV p w x) (oracleHPV p w x env) env L tMid Bleft σL =
-      let res := stepAdvance p w (tr (tMid - L)).1
-        (match stepQuery p (tr (tMid - L)).1 with | some aM => (tr (tMid - L)).2 aM | none => 0)
-      if res.1.isFaulted then none else some (res.1, res.2) := by
-    unfold stepMidSplit
-    rw [ite_eq_right (by simp [h0ok, h0st]), hend0, hlv_eq]
-  have hcpu_eq : (stepAdvance p w (tr (tMid - L)).1
-      (match stepQuery p (tr (tMid - L)).1 with | some aM => (tr (tMid - L)).2 aM | none => 0)).1 =
-      (tr (tMid + 1 - L)).1 := by rw [hstep_eq]; rfl
-  have hwr_eq : (stepAdvance p w (tr (tMid - L)).1
-      (match stepQuery p (tr (tMid - L)).1 with | some aM => (tr (tMid - L)).2 aM | none => 0)).2 =
-      stepWriteAt p w tr (tMid - L) := rfl
-  exact ⟨by rw [hsm_unfold]; simp only [hcpu_eq, hwr_eq], fun hst2 j hj =>
-    (eq_or_lt_of_le hj).elim (· ▸ hst2) (fun hlt => hnf1 j (by omega))⟩
+  refine ⟨?_, fun hst2 j hj => (eq_or_lt_of_le hj).elim (· ▸ hst2) (fun hlt => hnf1 j (by omega))⟩
+  unfold stepMidSplit
+  rw [ite_eq_right (by simp [h0ok, hend0, hnf1 (tMid - L) le_rfl]), hend0, hlv,
+    show tMid + 1 - L = (tMid - L) + 1 by omega]
+  rfl
 
 private lemma oracleExact_c2_layer {env : List (OracleLayer r)} {L tMid R B1 : ℕ}
     {σL : CPUState r} {memL : ℕ → ℕ} (hLt : L ≤ tMid)
@@ -867,17 +828,12 @@ private lemma oracleExact_c2_layer {env : List (OracleLayer r)} {L tMid R B1 : �
       (execTrace p w σL memL (tMid + 1 - L)).2 := fun d hd a hq hnw2 => by
   rw [execTrace_mem_mid hLt hS1 a, oracleHPV_c2]
   dsimp only
-  by_cases hmw1 : ((stepWriteAt p w (execTrace p w σL memL) (tMid - L)).hasWrite &&
-      decide (a = (stepWriteAt p w (execTrace p w σL memL) (tMid - L)).addr)) = true
-  · rw [ite_eq_left hmw1, ite_eq_left hmw1]
-  rw [ite_eq_right hmw1, ite_eq_right hmw1]
-  by_cases hw1 : (evalHPV p w x env L tMid a B1 σL).wrote = true
-  · rw [ite_eq_left hw1, ite_eq_left hw1]
-  rw [ite_eq_right hw1, ite_eq_right hw1]
-  have hiff1 := wrote_iff_of_intervalWrite p w (hS1 a)
-  exact oracleExact_suffix_lift hora hLt hd hq hnw2
-    (fun ⟨h1, h2⟩ => hmw1 (by simp [h1, h2]))
-    (fun j hj hwj => hw1 (hiff1.mpr ⟨j, hj, hwj⟩))
+  split_ifs with hmw1 hw1
+  · rfl
+  · rfl
+  · exact oracleExact_suffix_lift hora hLt hd hq hnw2
+      ((mw_flag_eq_false_iff (p := p) (w := w)).mp (Bool.eq_false_iff.mpr hmw1))
+      (fun j hj hwj => hw1 ((wrote_iff_of_intervalWrite p w (hS1 a)).mpr ⟨j, hj, hwj⟩))
 
 private lemma combineSplit_spec {env env2 : List (OracleLayer r)} {L tMid R targetA Bleft B2 : ℕ}
     {σL : CPUState r} {memL : ℕ → ℕ} (hLt : L ≤ tMid) (htR : tMid < R)
@@ -885,44 +841,34 @@ private lemma combineSplit_spec {env env2 : List (OracleLayer r)} {L tMid R targ
     (h1t : ((evalHPV p w x env L tMid targetA Bleft σL).wrote,
       (evalHPV p w x env L tMid targetA Bleft σL).val) =
         intervalWrite p w σL memL targetA (tMid - L))
-    (h2 : ∀ tA',
-      (evalHPV p w x env2 (tMid + 1) R tA' B2 (execTrace p w σL memL (tMid + 1 - L)).1).ok = true)
+    (hr2_ok : (evalHPV p w x env2 (tMid + 1) R targetA B2
+      (execTrace p w σL memL (tMid + 1 - L)).1).ok = true)
     (h2s : RetMatches p w (tMid + 1) R targetA (execTrace p w σL memL (tMid + 1 - L)).1
       (execTrace p w σL memL (tMid + 1 - L)).2
       (evalHPV p w x env2 (tMid + 1) R targetA B2 (execTrace p w σL memL (tMid + 1 - L)).1)) :
     let mw := stepWriteAt p w (execTrace p w σL memL) (tMid - L)
     RetMatches p w L R targetA σL memL
       (combineSplit (evalHPV p w x) env L tMid targetA Bleft σL mw
-        (evalHPV p w x env2 (tMid + 1) R targetA B2 (execTrace p w σL memL (tMid + 1 - L)).1)) ∧
-    ∀ tA', (combineSplit (evalHPV p w x) env L tMid tA' Bleft σL mw
-      (evalHPV p w x env2 (tMid + 1) R tA' B2 (execTrace p w σL memL (tMid + 1 - L)).1)).ok =
-        true := by
+        (evalHPV p w x env2 (tMid + 1) R targetA B2 (execTrace p w σL memL (tMid + 1 - L)).1)) := by
   set tr := execTrace p w σL memL
   set mw := stepWriteAt p w tr (tMid - L)
   set r2 := evalHPV p w x env2 (tMid + 1) R targetA B2 (tr (tMid + 1 - L)).1
   have hsplit : R - L = (tMid + 1 - L) + (R - (tMid + 1)) := by omega
   obtain ⟨hnf2, hend2, hiw2⟩ := h2s
-  have hr2_ok : r2.ok = true := h2 targetA
-  have hiw_all : intervalWrite p w σL memL targetA (R - L) =
-      if r2.wrote then (r2.wrote, r2.val)
-      else if mw.hasWrite && decide (targetA = mw.addr) then (true, mw.val)
-      else ((evalHPV p w x env L tMid targetA Bleft σL).wrote,
-        (evalHPV p w x env L tMid targetA Bleft σL).val) := by
-    rw [hsplit, intervalWrite_add, ← hiw2]
-    cases r2.wrote
-    · simp only [Bool.false_eq_true, ↓reduceIte, show tMid + 1 - L = (tMid - L) + 1 by omega,
-        intervalWrite, ← h1t]
-      by_cases h1 : mw.hasWrite = true <;> by_cases h2 : targetA = mw.addr <;>
-        simp [mw, tr, h1, h2, eq_comm]
-    · simp
-  refine ⟨⟨fun j hj => (le_or_gt j (tMid + 1 - L)).elim (hnfM j) fun hgt => by
+  refine ⟨fun j hj => (le_or_gt j (tMid + 1 - L)).elim (hnfM j) fun hgt => by
       rw [show j = (tMid + 1 - L) + (j - (tMid + 1 - L)) by omega, execTrace_add]
       exact hnf2 (j - (tMid + 1 - L)) (by omega),
     by simp only [combineSplit, hr2_ok, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
        rw [hsplit, execTrace_add]
        split_ifs <;> exact hend2,
-    by simp only [combineSplit, hr2_ok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hiw_all]
-       split_ifs <;> rfl⟩, fun tA' => combineSplit_ok_iff.mpr (h2 tA')⟩
+    ?_⟩
+  rw [hsplit, intervalWrite_add, ← hiw2]
+  simp only [combineSplit, hr2_ok, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  cases hr2w : r2.wrote
+  · simp only [Bool.false_eq_true, ↓reduceIte, show tMid + 1 - L = (tMid - L) + 1 by omega,
+      intervalWrite, ← h1t]
+    cases mw.hasWrite <;> by_cases h2 : targetA = mw.addr <;> simp [mw, tr, h2, eq_comm]
+  · simp [hr2w]
 
 private lemma verifyCrossCode_oracleExact {env : List (OracleLayer r)} {L tMid R Bchild M code : ℕ}
     {σL : CPUState r} {memL : ℕ → ℕ} (hLt : L ≤ tMid)
@@ -954,42 +900,37 @@ private lemma verifyCrossCode_oracleExact {env : List (OracleLayer r)} {L tMid R
   simp only [verifyCrossCode, Bool.and_eq_true, allOk_eq_true_iff] at hvc
   have hguard : ∀ {c t : Bool}, (if c then false else t) = true → c = false ∧ t = true :=
     fun {c} h => by cases c <;> simp_all
-  have hind : ∀ D ≤ R - (tMid + 1), OracleExact p w x env1 (tMid + 1) (tMid + 1 + D) σM mM := by
-    intro D
-    induction D with
-    | zero => intro _ d hd; omega
-    | succ D ihD =>
-      intro hD d hd a hq hnw2
-      rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp (show d < D + 1 by omega)) with hlt | rfl
-      · exact ihD (by omega) d (by omega) a hq hnw2
-      have hprev := ihD (by omega)
-      obtain ⟨hbad, hdt⟩ := hguard (hvc.2 d (by omega))
-      have hs := hsub hprev (by
-        simp only [Bool.or_eq_false_iff, Bool.not_eq_false'] at hbad
-        exact hbad.1)
-      rw [Nat.add_sub_cancel_left] at hs
-      rw [hs.1, hq] at hdt
-      dsimp only at hdt
-      obtain ⟨hrlf, hdt⟩ := hguard hdt
-      have hrl := hsub hprev (by simpa only [Bool.not_eq_false'] using hrlf)
-      rw [Nat.add_sub_cancel_left] at hrl
-      have hrl_w : (evalHPV p w x env1 (tMid + 1) (tMid + 1 + d) a Bchild σM).wrote = false :=
-        Bool.eq_false_iff.mpr fun h =>
-          let ⟨j', hj', hw'⟩ := (wrote_iff_of_intervalWrite p w hrl.2).mp h; hnw2 j' hj' hw'
-      rw [hmemM a, oracleHPV_c1]
-      by_cases hmw_a : (mw.hasWrite && decide (a = mw.addr)) = true
-      · rw [ite_eq_left (by simp [hmw_a])] at hdt
-        simp [Option.isNone_iff_eq_none.mp hdt, hmw_a]
-      rw [ite_eq_right (by rw [hrl_w]; simp [hmw_a])] at hdt
+  intro d
+  induction d using Nat.strong_induction_on with
+  | ind d ih =>
+    intro hd a hq hnw2
+    have hprev : OracleExact p w x env1 (tMid + 1) (tMid + 1 + d) σM mM :=
+      fun j hj => ih j (by omega) (by omega)
+    obtain ⟨hbad, hdt⟩ := hguard (hvc.2 d hd)
+    have hs := hsub hprev
+      (by simpa only [Bool.not_eq_false'] using (Bool.or_eq_false_iff.mp hbad).1)
+    rw [Nat.add_sub_cancel_left] at hs
+    rw [hs.1, hq] at hdt
+    obtain ⟨hrlf, hdt⟩ := hguard hdt
+    have hrl := hsub hprev (by simpa only [Bool.not_eq_false'] using hrlf)
+    rw [Nat.add_sub_cancel_left] at hrl
+    have hrl_w : (evalHPV p w x env1 (tMid + 1) (tMid + 1 + d) a Bchild σM).wrote = false :=
+      Bool.eq_false_iff.mpr fun h =>
+        let ⟨j', hj', hw'⟩ := (wrote_iff_of_intervalWrite p w hrl.2).mp h; hnw2 j' hj' hw'
+    rw [hmemM a, oracleHPV_c1]
+    cases hmw_a : (mw.hasWrite && decide (a = mw.addr))
+    · simp only [show OracleLayer.c1 R (2 ^ w) M code mw :: env = env1 from rfl,
+        hrl_w, hmw_a, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at hdt
       obtain ⟨_, hdt⟩ := hguard hdt
       rw [of_decide_eq_true hdt]
       cases hw1 : (evalHPV p w x env L tMid a Bchild σL).wrote
-      · simp only [Bool.false_eq_true, ↓reduceIte, hmw_a]
-        exact oracleExact_suffix_lift hora hLt (by omega) hq hnw2
-          (fun ⟨h1, h2⟩ => hmw_a (by simp [mw, tr, h1, h2]))
+      · simp only [Bool.false_eq_true, ↓reduceIte, mw, hmw_a]
+        exact oracleExact_suffix_lift hora hLt hd hq hnw2
+          ((mw_flag_eq_false_iff (p := p) (w := w)).mp hmw_a)
           (not_writesTo_of_wrote_false p w (hS1 a) hw1)
-      · simp [hmw_a]
-  exact fun d hd => hind (R - (tMid + 1)) le_rfl d (by omega)
+      · simp [mw, hmw_a]
+    · simp only [hmw_a, Bool.or_true, ↓reduceIte] at hdt
+      simp [Option.isNone_iff_eq_none.mp hdt, mw, hmw_a]
 
 /-! ### Unconditional Soundness, Target-Independence, and Completeness -/
 
@@ -1006,102 +947,82 @@ theorem evalHPV_sound (p : Program B r) (w : ℕ) (x : List Bool)
   generalize hK : budget + ancFree env = K
   induction K using Nat.strong_induction_on generalizing env L R targetA budget σL memL with
   | ind K ih =>
-  set tr := execTrace p w σL memL
-  have hsub : ∀ {env' L' R' tA' B' σL'} {memL' : ℕ → ℕ},
-      B' + ancFree env' < K → OracleExact p w x env' L' R' σL' memL' →
-      (evalHPV p w x env' L' R' tA' B' σL').ok = true →
+  have hsub {env' L' R' tA' B' σL' memL'} (hlt : B' + ancFree env' < K)
+      (ho : OracleExact p w x env' L' R' σL' memL')
+      (hk : (evalHPV p w x env' L' R' tA' B' σL').ok = true) :
       RetMatches p w L' R' tA' σL' memL' (evalHPV p w x env' L' R' tA' B' σL') ∧
-      ∀ tA'', (evalHPV p w x env' L' R' tA'' B' σL').ok = true := fun hlt ho hk =>
-    let ⟨h1, h2, h3, h4⟩ := ih _ hlt _ _ _ _ _ _ _ ho hk rfl
-    ⟨⟨h1, h2, h3⟩, h4⟩
+      ∀ tA'', (evalHPV p w x env' L' R' tA'' B' σL').ok = true :=
+    let ⟨h1, h2, h3, h4⟩ := ih _ hlt _ _ _ _ _ _ _ ho hk rfl; ⟨⟨h1, h2, h3⟩, h4⟩
   rw [evalHPV_eq] at hok ⊢
   by_cases hRL : R ≤ L
   · simp only [hRL, ↓reduceIte, Nat.sub_eq_zero_of_le hRL, intervalWrite] at hok ⊢
     cases hst2 : σL.isFaulted
     · exact ⟨fun j hj => (Nat.eq_zero_of_le_zero hj) ▸ hst2, rfl, rfl,
-        fun _ => by rw [evalHPV_eq]; simp [hRL, hst2]⟩
-    · simp [hst2, EvalRet.fail] at hok
+        fun _ => by simp [evalHPV_eq, hRL, hst2]⟩
+    · simp [hst2] at hok
   by_cases hB2 : budget < 2
-  · simp [hRL, hB2, EvalRet.fail] at hok
+  · simp [hRL, hB2] at hok
   simp only [hRL, hB2, ↓reduceIte] at hok ⊢
-  have hbs := fun tA' => evalBase_spec p w (oracleHPV p w x env) L R tA' σL memL hora
+  have hbs tA' := evalBase_spec p w (oracleHPV p w x env) L R tA' σL memL hora
   by_cases hbase : (evalBase p w (oracleHPV p w x env) L R targetA σL).ok = true
   · simp only [hbase, ↓reduceIte]
     have ⟨hnf, hraw⟩ := (hbs targetA).1.mp hbase
     have ⟨hend, hiw⟩ := (hbs targetA).2 hbase
-    exact ⟨hnf, hend, hiw, fun tA' => by
-      rw [evalHPV_eq]
-      simp [hRL, hB2, (hbs tA').1.mpr ⟨hnf, hraw⟩]⟩
+    exact ⟨hnf, hend, hiw, fun tA' => by simp [evalHPV_eq, hRL, hB2, (hbs tA').1.mpr ⟨hnf, hraw⟩]⟩
   simp only [hbase, Bool.false_eq_true, ↓reduceIte] at hok ⊢
-  by_cases hL2 : L + 2 ≤ R
-  swap
-  · simp [hL2, EvalRet.fail] at hok
-  simp only [hL2, ↓reduceIte] at hok ⊢
-  have hmid := fun {tMid Bleft : ℕ} {σM1 : CPUState r} {mw : WriteInfo}
+  by_cases hL2 : ¬ L + 2 ≤ R
+  · simp [hL2] at hok
+  simp only [not_not.mp hL2, ↓reduceIte] at hok ⊢
+  have hmid {tMid Bleft : ℕ} {σM1 : CPUState r} {mw : WriteInfo}
       (hLt : L ≤ tMid) (htR : tMid < R) (hBl : Bleft < budget)
       (hsm : stepMidSplit p w (evalHPV p w x) (oracleHPV p w x env) env L tMid Bleft σL =
-        some (σM1, mw)) => by
+        some (σM1, mw)) := by
     have hr1 : (evalHPV p w x env L tMid 0 Bleft σL).ok = true := by
       unfold stepMidSplit at hsm
       cases h : (evalHPV p w x env L tMid 0 Bleft σL).ok <;> simp_all
-    have hS1 : ∀ a', (evalHPV p w x env L tMid a' Bleft σL).ok = true ∧
-        RetMatches p w L tMid a' σL memL (evalHPV p w x env L tMid a' Bleft σL) := fun a' =>
+    have hS1 a' :=
       let hta := (hsub (by omega) (oracleExact_prefix hora htR.le) hr1).2 a'
-      ⟨hta, (hsub (by omega) (oracleExact_prefix hora htR.le) hta).1⟩
-    have hsp := stepMidSplit_spec hLt htR hora hS1
-    rw [hsp.1] at hsm
-    cases hf : (execTrace p w σL memL (tMid + 1 - L)).1.isFaulted
-    · simp only [hf, Bool.false_eq_true, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hsm
-      exact And.intro (fun a' => (hS1 a').2.2.2)
-        (And.intro (hsp.2 hf) (And.intro hsm.1.symm hsm.2.symm))
-    · simp [hf] at hsm
-  have hta_split : ∀ {tA'},
-      ((tryC2 p w (evalHPV p w x) (oracleHPV p w x env) env L R tA' budget σL).ok = true ∨
-       (tryC1 p w (evalHPV p w x) (oracleHPV p w x env) env L R tA' budget σL).ok = true) →
-      (evalHPV p w x env L R tA' budget σL).ok = true := fun hor => by
+      And.intro hta (hsub (by omega) (oracleExact_prefix hora htR.le) hta).1
+    have ⟨hsp, hnf⟩ := stepMidSplit_spec hLt htR hora hS1
+    rw [hsp] at hsm
+    split_ifs at hsm with hf
+    simp only [Option.some.injEq, Prod.mk.injEq] at hsm
+    exact And.intro (fun a' => (hS1 a').2.2.2)
+      (And.intro (hnf (Bool.eq_false_iff.mpr hf)) (And.intro hsm.1.symm hsm.2.symm))
+  have hta_split {tA'}
+      (hor : (tryC2 p w (evalHPV p w x) (oracleHPV p w x env) env L R tA' budget σL).ok = true ∨
+        (tryC1 p w (evalHPV p w x) (oracleHPV p w x env) env L R tA' budget σL).ok = true) :
+      (evalHPV p w x env L R tA' budget σL).ok = true := by
     rw [evalHPV_eq]
-    simp only [hRL, hB2, hL2, ↓reduceIte]
+    simp only [hRL, hB2, not_not.mp hL2, ↓reduceIte]
     split_ifs <;> simp_all
   by_cases hC2 : (tryC2 p w (evalHPV p w x) (oracleHPV p w x env) env L R targetA budget σL).ok =
       true
   · rw [ite_eq_left hC2]
-    obtain ⟨i, hi, hfo1, hok1⟩ := firstOk_spec hC2
-    obtain ⟨hB2', hite1, hok1⟩ := ok_ite_fail hok1
-    obtain ⟨j, hj, hfo2, hok2⟩ := firstOk_spec hok1
-    obtain ⟨⟨σM1, mw⟩, hsm, hmat, hok2⟩ := ok_option_elim_fail hok2
-    rw [tryC2, hfo1, hite1, hfo2, hmat]
+    obtain ⟨i, hi, hB2', j, hj, ⟨σM1, mw⟩, hsm, htr, hok2⟩ := ok_split_search hC2
+    rw [tryC2, htr]
     obtain ⟨hS1, hnfM, rfl, rfl⟩ := hmid (by omega) (by omega) (by omega) hsm
     have h2s := hsub (by simp only [ancFree]; omega)
       (oracleExact_c2_layer (by omega) hora hS1) (combineSplit_ok_iff.mp hok2)
-    obtain ⟨⟨hnf, hend, hiw⟩, hta'⟩ :=
-      combineSplit_spec (by omega) (by omega) hnfM (hS1 targetA) h2s.2 h2s.1
-    refine ⟨hnf, hend, hiw, fun tA' => hta_split (Or.inl (firstOk_ok_of_mem hi ?_))⟩
-    simpa only [hB2', ↓reduceIte] using firstOk_ok_of_mem hj (by
-      simpa only [hsm, Option.elim_some] using hta' tA')
+    let ⟨hnf, hend, hiw⟩ :=
+      combineSplit_spec (by omega) (by omega) hnfM (hS1 targetA) (h2s.2 targetA) h2s.1
+    exact ⟨hnf, hend, hiw, fun tA' => hta_split <| Or.inl <|
+      tryC2_ok_of_witness (by omega) (by omega) hj hsm (h2s.2 tA')⟩
   · rw [ite_eq_right hC2] at hok ⊢
-    obtain ⟨M, hM, hfoM, hokM⟩ := firstOk_spec hok
-    obtain ⟨hBc, hiteM, hokM⟩ := ok_ite_fail hokM
-    obtain ⟨j, hj, hfoj, hokj⟩ := firstOk_spec hokM
-    obtain ⟨⟨σM1, mw⟩, hsm, hmat, hokj⟩ := ok_option_elim_fail hokj
+    obtain ⟨M, hM, hBc, j, hj, ⟨σM1, mw⟩, hsm, htr, hokj⟩ := ok_split_search hok
     obtain ⟨code, hcode, hfoc, hokc⟩ := firstOk_spec hokj
     obtain ⟨hvc', hitec, hokc⟩ := ok_ite_fail hokc
     have hvc : verifyCrossCode p w (evalHPV p w x) env L (L + j) R (budget - 2 - M) M code
         σL σM1 mw = true := by simpa only [Bool.not_eq_true', Bool.not_eq_false] using hvc'
-    rw [tryC1, hfoM, hiteM, hfoj, hmat]
-    dsimp only
-    rw [hfoc, hitec]
+    rw [tryC1, htr, hfoc, hitec]
     obtain ⟨hS1, hnfM, rfl, rfl⟩ := hmid (by omega) (by omega) (by omega) hsm
-    have hora1 := verifyCrossCode_oracleExact (by omega) hora hS1 hvc
-      (fun ho' hk' =>
-        let hs := (hsub (by simp only [ancFree]; omega) ho' hk').1
-        ⟨hs.2.1, hs.2.2⟩)
+    have hora1 := verifyCrossCode_oracleExact (by omega) hora hS1 hvc fun ho' hk' =>
+      let hs := (hsub (by simp only [ancFree]; omega) ho' hk').1; ⟨hs.2.1, hs.2.2⟩
     have h2s := hsub (by simp only [ancFree]; omega) hora1 (combineSplit_ok_iff.mp hokc)
-    obtain ⟨⟨hnf, hend, hiw⟩, hta'⟩ :=
-      combineSplit_spec (by omega) (by omega) hnfM (hS1 targetA) h2s.2 h2s.1
-    refine ⟨hnf, hend, hiw, fun tA' => hta_split (Or.inr (firstOk_ok_of_mem hM ?_))⟩
-    simpa only [hBc, ↓reduceIte] using firstOk_ok_of_mem hj (by
-      simpa only [hsm, Option.elim_some] using firstOk_ok_of_mem hcode (by
-        simpa only [hvc, Bool.not_true, Bool.false_eq_true, ↓reduceIte] using hta' tA'))
+    let ⟨hnf, hend, hiw⟩ :=
+      combineSplit_spec (by omega) (by omega) hnfM (hS1 targetA) (h2s.2 targetA) h2s.1
+    exact ⟨hnf, hend, hiw, fun tA' => hta_split <| Or.inr <|
+      tryC1_ok_of_witness (by omega) hj hsm hcode hvc (h2s.2 tA')⟩
 
 private lemma mem_crossLoads_iff_of_query {env : List (OracleLayer r)} {L tMid R Bchild d a : ℕ}
     {σL : CPUState r} {memL : ℕ → ℕ} (hLt : L ≤ tMid) (hd : d < R - (tMid + 1))
@@ -1115,27 +1036,15 @@ private lemma mem_crossLoads_iff_of_query {env : List (OracleLayer r)} {L tMid R
       (evalHPV p w x env L tMid a Bchild σL).wrote = true ∧
       (mw.hasWrite && decide (a = mw.addr)) = false ∧
       ∀ j < d, ¬ writesTo p w (execTrace p w (tr (tMid + 1 - L)).1 (tr (tMid + 1 - L)).2) j a := by
-  set tr := execTrace p w σL memL
-  set kMid := tMid - L
-  have hk1 : tMid + 1 - L = kMid + 1 := by omega
-  have htr_d : tr (kMid + 1 + d) = execTrace p w (tr (tMid + 1 - L)).1 (tr (tMid + 1 - L)).2 d := by
-    rw [← hk1]; exact execTrace_add p w σL memL (tMid + 1 - L) d
-  have hwr : ∀ j, stepWriteAt p w tr (kMid + 1 + j) =
-      stepWriteAt p w (execTrace p w (tr (tMid + 1 - L)).1 (tr (tMid + 1 - L)).2) j := fun j => by
-    simp only [stepWriteAt, tr, ← hk1, execTrace_add]
-  have hmw : ((stepWriteAt p w tr kMid).hasWrite && decide (a = (stepWriteAt p w tr kMid).addr)) =
-      false ↔ ¬ writesTo p w tr kMid a := by
-    simp only [Bool.eq_false_iff, ne_eq, Bool.and_eq_true, decide_eq_true_eq, writesTo,
-      eq_comm (a := a)]
-  simp only [crossLoads, Finset.mem_filter, Finset.mem_Ico, htr_d, hq, Nat.le_add_right,
-    show kMid + 1 + d < R - L by omega, true_and, Nat.zero_le,
-    wrote_iff_of_intervalWrite p w (hS1 a), hmw]
+  have hk1 : tMid + 1 - L = (tMid - L) + 1 := by omega
+  simp only [crossLoads, Finset.mem_filter, Finset.mem_Ico, execTrace_mid_add hLt, hq,
+    Nat.le_add_right, show (tMid - L) + 1 + d < R - L by omega, true_and, Nat.zero_le,
+    wrote_iff_of_intervalWrite p w (hS1 a), mw_flag_eq_false_iff]
   refine ⟨fun ⟨h1, h2, h3⟩ => ⟨h1, h2, fun j hj hwj =>
-      h3 ⟨kMid + 1 + j, ⟨by omega, by omega⟩, by simpa only [writesTo, hwr] using hwj⟩⟩,
+      h3 ⟨(tMid - L) + 1 + j, ⟨by omega, by omega⟩, hk1 ▸ (writesTo_execTrace_add ..).mp hwj⟩⟩,
     fun ⟨h1, h2, h3⟩ => ⟨h1, h2, fun ⟨τ'', hτ'', hw''⟩ =>
-      h3 (τ'' - (kMid + 1)) (by omega) (by
-        rw [show τ'' = (kMid + 1) + (τ'' - (kMid + 1)) by omega] at hw''
-        simpa only [writesTo, hwr] using hw'')⟩⟩
+      h3 (τ'' - ((tMid - L) + 1)) (by omega) ((writesTo_execTrace_add ..).mpr
+        ((show (tMid + 1 - L) + (τ'' - ((tMid - L) + 1)) = τ'' by omega).symm ▸ hw''))⟩⟩
 
 private lemma exists_c1_code_oracleExact {env : List (OracleLayer r)} {L tMid R Bchild : ℕ}
     {σL : CPUState r} {memL : ℕ → ℕ} (hLt : L ≤ tMid)
@@ -1155,14 +1064,12 @@ private lemma exists_c1_code_oracleExact {env : List (OracleLayer r)} {L tMid R 
       OracleExact p w x (.c1 R (2 ^ w) M code mw :: env) (tMid + 1) R σM mM := by
   have hmemM := execTrace_mem_mid hLt hS1
   set tr := execTrace p w σL memL
-  set kMid := tMid - L
-  set M := (crossLoads p w tr 0 kMid (R - L)).card
+  set M := (crossLoads p w tr 0 (tMid - L) (R - L)).card
   set σM := (tr (tMid + 1 - L)).1
   set mM := (tr (tMid + 1 - L)).2
-  set mw := stepWriteAt p w tr kMid
-  set crImg := (crossLoads p w tr 0 kMid (R - L)).image (L + ·)
-  have hcrCard : crImg.card = M :=
-    Finset.card_image_of_injective _ fun _ _ => Nat.add_left_cancel
+  set mw := stepWriteAt p w tr (tMid - L)
+  set crImg := (crossLoads p w tr 0 (tMid - L) (R - L)).image (L + ·)
+  have hcrCard : crImg.card = M := Finset.card_image_of_injective _ fun _ _ => Nat.add_left_cancel
   obtain ⟨code, hcode_lt, hstrict, hlook_raw⟩ := exists_finset_code (lo := tMid + 1) (hi := R)
     crImg (fun τ => mM ((stepQuery p (tr (τ - L)).1).getD 0)) (fun τ hτ => by
       obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hτ
@@ -1170,40 +1077,26 @@ private lemma exists_c1_code_oracleExact {env : List (OracleLayer r)} {L tMid R 
       exact ⟨by omega, by omega, hmemB _⟩)
   rw [hcrCard] at hcode_lt hstrict hlook_raw
   have hlookup : ∀ d < R - (tMid + 1), codeLookup R (2 ^ w) M code (tMid + 1 + d) =
-      if kMid + 1 + d ∈ crossLoads p w tr 0 kMid (R - L) then
-        some (mM ((stepQuery p (tr (kMid + 1 + d)).1).getD 0)) else none := fun d _ => by
-    rw [hlook_raw (tMid + 1 + d)]
-    have hmi : tMid + 1 + d ∈ crImg ↔ kMid + 1 + d ∈ crossLoads p w tr 0 kMid (R - L) :=
-      ⟨fun h => let ⟨j, hj, e⟩ := Finset.mem_image.mp h; show kMid + 1 + d = j by omega ▸ hj,
-       fun h => Finset.mem_image.mpr ⟨kMid + 1 + d, h, by omega⟩⟩
-    by_cases h : kMid + 1 + d ∈ crossLoads p w tr 0 kMid (R - L)
-    · simp [h, hmi.mpr h, show tMid + 1 + d - L = kMid + 1 + d by omega]
-    simp [h, mt hmi.mp h]
+      if (tMid - L) + 1 + d ∈ crossLoads p w tr 0 (tMid - L) (R - L) then
+        some (mM ((stepQuery p (tr ((tMid - L) + 1 + d)).1).getD 0)) else none := fun d _ => by
+    have hmi :
+        tMid + 1 + d ∈ crImg ↔ (tMid - L) + 1 + d ∈ crossLoads p w tr 0 (tMid - L) (R - L) := by
+      simp only [crImg, Finset.mem_image,
+        show ∀ j, L + j = tMid + 1 + d ↔ j = (tMid - L) + 1 + d by omega,
+        exists_eq_right]
+    simpa [hmi, show tMid + 1 + d - L = (tMid - L) + 1 + d by omega] using hlook_raw (tMid + 1 + d)
   refine ⟨code, hcode_lt, hstrict, hlookup, fun d hd a hq hnw2 => ?_⟩
   have hcr := mem_crossLoads_iff_of_query hLt hd hS1 hq
-  dsimp only [tr, mw, kMid] at hcr
   change _ = mM a
   rw [hmemM a, oracleHPV_c1, hlookup d hd]
-  by_cases hmw_a : ((stepWriteAt p w tr kMid).hasWrite &&
-      decide (a = (stepWriteAt p w tr kMid).addr)) = true
-  · have hnc : kMid + 1 + d ∉ crossLoads p w tr 0 kMid (R - L) := fun hc =>
-      Bool.false_ne_true ((hcr.mp hc).2.1.symm.trans hmw_a)
-    simp only [hnc, ↓reduceIte, mw, hmw_a]
-  cases hw1 : (evalHPV p w x env L tMid a Bchild σL).wrote
-  · have hnc : kMid + 1 + d ∉ crossLoads p w tr 0 kMid (R - L) := fun hc =>
-      Bool.false_ne_true (hw1.symm.trans (hcr.mp hc).1)
-    simp only [hnc, ↓reduceIte, mw, hmw_a, Bool.false_eq_true]
-    exact oracleExact_suffix_lift hora hLt hd hq hnw2
-      (fun ⟨h1, h2⟩ => hmw_a (by simp only [tr, kMid, h1, h2, decide_true, Bool.and_self]))
-      (not_writesTo_of_wrote_false p w (hS1 a) hw1)
-  · have hic : kMid + 1 + d ∈ crossLoads p w tr 0 kMid (R - L) :=
-      hcr.mpr ⟨hw1, Bool.eq_false_iff.mpr hmw_a, hnw2⟩
-    have htr_d : tr (kMid + 1 + d) =
-        execTrace p w (tr (tMid + 1 - L)).1 (tr (tMid + 1 - L)).2 d := by
-      rw [show kMid + 1 = tMid + 1 - L by omega]
-      exact execTrace_add p w σL memL (tMid + 1 - L) d
-    simp only [hic, ↓reduceIte, htr_d, hq, Option.getD_some, hmemM a, mw, hmw_a, hw1,
-      Bool.false_eq_true]
+  cases hmw_a : (mw.hasWrite && decide (a = mw.addr))
+  · cases hw1 : (evalHPV p w x env L tMid a Bchild σL).wrote
+    · simp only [tr, hcr, hw1, Bool.false_eq_true, false_and, ↓reduceIte, mw, hmw_a]
+      exact oracleExact_suffix_lift hora hLt hd hq hnw2
+        ((mw_flag_eq_false_iff (p := p) (w := w)).mp hmw_a)
+        (not_writesTo_of_wrote_false p w (hS1 a) hw1)
+    · simp [tr, hcr.mpr ⟨hw1, hmw_a, hnw2⟩, execTrace_mid_add hLt, mM, hq, hmemM a, mw, hmw_a, hw1]
+  · simp [tr, hcr, hmw_a, mw]
 
 private lemma verifyCrossCode_eq_true {env : List (OracleLayer r)} {L tMid R Bchild M code : ℕ}
     {σL : CPUState r} {memL : ℕ → ℕ} (hLt : L ≤ tMid)
@@ -1227,51 +1120,49 @@ private lemma verifyCrossCode_eq_true {env : List (OracleLayer r)} {L tMid R Bch
       (execTrace p w σL memL (tMid + 1 - L)).1
       (stepWriteAt p w (execTrace p w σL memL) (tMid - L)) = true := by
   have hmemM := execTrace_mem_mid hLt (fun a' => (hS1 a').2)
-  set tr := execTrace p w σL memL
-  set kMid := tMid - L
-  set σM := (tr (tMid + 1 - L)).1
-  set mM := (tr (tMid + 1 - L)).2
-  set mw := stepWriteAt p w tr kMid
-  set env1 := OracleLayer.c1 R (2 ^ w) M code mw :: env
   simp only [verifyCrossCode, hstrict, Bool.true_and, allOk_eq_true_iff]
   intro d hd
-  have htr_d : tr (kMid + 1 + d) = execTrace p w σM mM d := by
-    rw [show kMid + 1 = tMid + 1 - L by omega]
-    exact execTrace_add p w σL memL (tMid + 1 - L) d
-  have hS2_s := fun tA' => evalHPV_sound p w x env1 (tMid + 1) (tMid + 1 + d) tA' Bchild σM mM
+  have hS2_s tA' := evalHPV_sound p w x _ (tMid + 1) (tMid + 1 + d) tA' Bchild _ _
     (oracleExact_prefix hora1 (by omega)) (hS2 d hd tA')
-  have hrs_end : (evalHPV p w x env1 (tMid + 1) (tMid + 1 + d) 0 Bchild σM).endCPU =
-      (execTrace p w σM mM d).1 := by simpa only [Nat.add_sub_cancel_left] using (hS2_s 0).2.1
-  have hrs_st : (evalHPV p w x env1 (tMid + 1) (tMid + 1 + d) 0 Bchild σM).endCPU.isFaulted =
-      false := hrs_end ▸ (hS2_s 0).1 d (by omega)
-  rw [ite_eq_right (by rw [hS2 d hd 0, hrs_st]; decide), hrs_end]
-  cases hq : stepQuery p (execTrace p w σM mM d).1 with
+  have hrs_end : (evalHPV p w x
+      (.c1 R (2 ^ w) M code (stepWriteAt p w (execTrace p w σL memL) (tMid - L)) :: env)
+      (tMid + 1) (tMid + 1 + d) 0 Bchild (execTrace p w σL memL (tMid + 1 - L)).1).endCPU =
+      (execTrace p w (execTrace p w σL memL (tMid + 1 - L)).1
+        (execTrace p w σL memL (tMid + 1 - L)).2 d).1 := by
+    simpa only [Nat.add_sub_cancel_left] using (hS2_s 0).2.1
+  rw [ite_eq_right (by simp [hS2 d hd 0, hrs_end, (hS2_s 0).1 d (by omega)]), hrs_end]
+  cases hq : stepQuery p (execTrace p w (execTrace p w σL memL (tMid + 1 - L)).1
+      (execTrace p w σL memL (tMid + 1 - L)).2 d).1 with
   | none =>
     rw [hlookup d hd]
-    simp [show kMid + 1 + d ∉ crossLoads p w tr 0 kMid (R - L) by simp [crossLoads, htr_d, hq]]
+    simp [show (tMid - L) + 1 + d ∉ crossLoads p w (execTrace p w σL memL) 0 (tMid - L) (R - L) by
+      simp [crossLoads, execTrace_mid_add hLt, hq]]
   | some a₂ =>
-    have hrl_iw := Nat.add_sub_cancel_left (tMid + 1) d ▸ (hS2_s a₂).2.2.1
+    have hrl_iw : ((evalHPV p w x
+          (.c1 R (2 ^ w) M code (stepWriteAt p w (execTrace p w σL memL) (tMid - L)) :: env)
+          (tMid + 1) (tMid + 1 + d) a₂ Bchild (execTrace p w σL memL (tMid + 1 - L)).1).wrote,
+        (evalHPV p w x
+          (.c1 R (2 ^ w) M code (stepWriteAt p w (execTrace p w σL memL) (tMid - L)) :: env)
+          (tMid + 1) (tMid + 1 + d) a₂ Bchild (execTrace p w σL memL (tMid + 1 - L)).1).val) =
+        intervalWrite p w (execTrace p w σL memL (tMid + 1 - L)).1
+          (execTrace p w σL memL (tMid + 1 - L)).2 a₂ d := by
+      simpa only [Nat.add_sub_cancel_left] using (hS2_s a₂).2.2.1
     have hcr := mem_crossLoads_iff_of_query hLt hd (fun a' => (hS1 a').2) hq
-    dsimp only [tr, mw, kMid] at hcr
     dsimp only
-    rw [ite_eq_right (by rw [hS2 d hd a₂]; decide), hlookup d hd]
-    cases hmw_a : (mw.hasWrite && decide (a₂ = mw.addr))
-    · cases hrlw : (evalHPV p w x env1 (tMid + 1) (tMid + 1 + d) a₂ Bchild σM).wrote
-      · simp only [Bool.or_self, Bool.false_eq_true, ↓reduceIte, (hS1 a₂).1, Bool.not_true]
-        have hnw2 := not_writesTo_of_wrote_false p w hrl_iw hrlw
-        cases hw1 : (evalHPV p w x env L tMid a₂ Bchild σL).wrote
-        · have hnc : kMid + 1 + d ∉ crossLoads p w tr 0 kMid (R - L) := fun hc =>
-            Bool.false_ne_true (hw1.symm.trans (hcr.mp hc).1)
-          simp only [hnc, Bool.false_eq_true, ↓reduceIte, decide_true]
-        · have hic : kMid + 1 + d ∈ crossLoads p w tr 0 kMid (R - L) := hcr.mpr ⟨hw1, hmw_a, hnw2⟩
-          simp [hic, htr_d, hq, hmemM a₂, hmw_a, hw1]
+    rw [ite_eq_right (by simp [hS2 d hd a₂]), hlookup d hd]
+    cases hmw_a : ((stepWriteAt p w (execTrace p w σL memL) (tMid - L)).hasWrite &&
+        decide (a₂ = (stepWriteAt p w (execTrace p w σL memL) (tMid - L)).addr))
+    · cases hrlw : (evalHPV p w x
+          (.c1 R (2 ^ w) M code (stepWriteAt p w (execTrace p w σL memL) (tMid - L)) :: env)
+          (tMid + 1) (tMid + 1 + d) a₂ Bchild (execTrace p w σL memL (tMid + 1 - L)).1).wrote
+      · cases hw1 : (evalHPV p w x env L tMid a₂ Bchild σL).wrote
+        · simp [hcr, hw1, (hS1 a₂).1]
+        · simp [hcr.mpr ⟨hw1, hmw_a, not_writesTo_of_wrote_false p w hrl_iw hrlw⟩,
+            hw1, hmw_a, (hS1 a₂).1, execTrace_mid_add hLt, hq, hmemM a₂]
       · obtain ⟨j', hj', hw'⟩ := (wrote_iff_of_intervalWrite p w hrl_iw).mp hrlw
-        have hnc : kMid + 1 + d ∉ crossLoads p w tr 0 kMid (R - L) := fun hc =>
-          (hcr.mp hc).2.2 j' hj' hw'
-        simp only [Bool.true_or, ↓reduceIte, hnc, Option.isNone_none]
-    · have hnc : kMid + 1 + d ∉ crossLoads p w tr 0 kMid (R - L) := fun hc =>
-        Bool.false_ne_true ((hcr.mp hc).2.1.symm.trans hmw_a)
-      simp only [Bool.or_true, ↓reduceIte, hnc, Option.isNone_none]
+        simp [show (tMid - L) + 1 + d ∉ crossLoads p w (execTrace p w σL memL) 0 (tMid - L) (R - L)
+          from fun hc => (hcr.mp hc).2.2 j' hj' hw']
+    · simp [hcr, hmw_a]
 
 private lemma internalLoads_execTrace_add_card_le (σL : CPUState r) (memL : ℕ → ℕ)
     {k D R : ℕ} (hD : k + D ≤ R) :
@@ -1290,8 +1181,7 @@ private lemma internalLoads_execTrace_add_card_le (σL : CPUState r) (memL : ℕ
   | some a =>
     obtain ⟨j', hj', hw'⟩ := by simpa only [hq] using hj.2
     have := Finset.mem_Ico.mp hj'
-    exact ⟨k + j', Finset.mem_Ico.mpr ⟨by omega, by omega⟩,
-      by simpa only [writesTo, stepWriteAt, execTrace_add] using hw'⟩
+    exact ⟨k + j', Finset.mem_Ico.mpr ⟨by omega, by omega⟩, (writesTo_execTrace_add ..).mp hw'⟩
 
 /-- **Unconditional completeness of `evalHPV`.** Holds whenever `budget` is at least `hpvPhi` of
 the internal-load count on `[L, R)`. -/
@@ -1337,64 +1227,48 @@ theorem evalHPV_complete (p : Program B r) (w : ℕ) (x : List Bool)
         RetMatches p w L tMid a' σL memL (evalHPV p w x env L tMid a' Bleft σL) :=
       let hok1 := ih E1 (by omega) env L tMid a' Bleft σL memL (oracleExact_prefix hora htR.le)
         (fun j hj => hnf j (by omega)) (fun j hj => hmemB j (by omega)) (by rw [hkMid_eq]) hB1
-      let hs1 := evalHPV_sound p w x env L tMid a' Bleft σL memL
+      let ⟨h1, h2, h3, _⟩ := evalHPV_sound p w x env L tMid a' Bleft σL memL
         (oracleExact_prefix hora htR.le) hok1
-      ⟨hok1, hs1.1, hs1.2.1, hs1.2.2.1⟩
-    let hsp := stepMidSplit_spec (Nat.le_add_right L kMid) htR hora hS1
-    let hnfM : (execTrace p w σL memL (L + kMid + 1 - L)).1.isFaulted = false := hnf _ (by omega)
-    And.intro hS1 (by simpa only [hnfM, Bool.false_eq_true, ↓reduceIte] using hsp.1)
-  have hS2_ih : ∀ {env2 : List (OracleLayer r)} {B2 D tA' : ℕ}, D ≤ R - (tMid + 1) →
-      hpvPhi E2 ≤ B2 → OracleExact p w x env2 (tMid + 1) R σM mM →
-      (evalHPV p w x env2 (tMid + 1) (tMid + 1 + D) tA' B2 σM).ok = true :=
-    fun {env2 B2 D tA'} hD hB2' hora2 => by
-      have hle : (internalLoads p w (execTrace p w σM mM) 0 ((tMid + 1 + D) - (tMid + 1))).card ≤
-          E2 := by
-        rw [Nat.add_sub_cancel_left]
-        simpa only [σM, mM, tr, show tMid + 1 - L = kMid + 1 by omega] using
-          internalLoads_execTrace_add_card_le (p := p) (w := w) σL memL (k := kMid + 1) (by omega)
-      exact ih _ (by omega) env2 (tMid + 1) (tMid + 1 + D) tA' B2 σM mM
-        (oracleExact_prefix hora2 (by omega))
-        (fun j hj => execTrace_add p w σL memL (tMid + 1 - L) j ▸ hnf _ (by omega))
-        (fun j hj => execTrace_add p w σL memL (tMid + 1 - L) j ▸ hmemB _ (by omega))
-        rfl ((hpvPhi_mono hle).trans hB2')
+      ⟨hok1, h1, h2, h3⟩
+    have hnfM : (execTrace p w σL memL (L + kMid + 1 - L)).1.isFaulted = false := hnf _ (by omega)
+    And.intro hS1 (by simpa only [hnfM, Bool.false_eq_true, ↓reduceIte] using
+      (stepMidSplit_spec (Nat.le_add_right L kMid) htR hora hS1).1)
+  have hS2_ih {env2 : List (OracleLayer r)} {B2 D tA' : ℕ} (hD : D ≤ R - (tMid + 1))
+      (hB2' : hpvPhi E2 ≤ B2) (hora2 : OracleExact p w x env2 (tMid + 1) R σM mM) :
+      (evalHPV p w x env2 (tMid + 1) (tMid + 1 + D) tA' B2 σM).ok = true := by
+    have hle :
+        (internalLoads p w (execTrace p w σM mM) 0 ((tMid + 1 + D) - (tMid + 1))).card ≤ E2 := by
+      rw [Nat.add_sub_cancel_left]
+      simpa only [σM, mM, tr, show tMid + 1 - L = kMid + 1 by omega] using
+        internalLoads_execTrace_add_card_le (p := p) (w := w) σL memL (k := kMid + 1) (by omega)
+    exact ih _ (by omega) env2 (tMid + 1) (tMid + 1 + D) tA' B2 σM mM
+      (oracleExact_prefix hora2 (by omega))
+      (fun j hj => execTrace_add p w σL memL (tMid + 1 - L) j ▸ hnf _ (by omega))
+      (fun j hj => execTrace_add p w σL memL (tMid + 1 - L) j ▸ hmemB _ (by omega))
+      rfl ((hpvPhi_mono hle).trans hB2')
   by_cases hC2_ok : (tryC2 p w (evalHPV p w x) (oracleHPV p w x env) env L R targetA budget σL).ok =
       true
   · simp [hC2_ok]
   rw [ite_eq_right hC2_ok]
   rcases hpvPhi_split hE_pos (hkMid_eq ▸ hEsum) with hphi1 | hphi2
   · set Bchild := budget - 2 - M
-    have hhalf_le : hpvPhi (E / 2) ≤ Bchild := by omega
-    have hBc2 : 2 ≤ Bchild := (hpvPhi_mono (Nat.zero_le _)).trans hhalf_le
-    obtain ⟨hS1, hsm_eq⟩ := hmid_eval Bchild ((hpvPhi_mono hE1).trans hhalf_le)
-    obtain ⟨code, hcode_lt, hstrict, hlookup, hora1⟩ := exists_c1_code_oracleExact
+    have hhalf : hpvPhi (E / 2) ≤ Bchild := by omega
+    obtain ⟨hS1, hsm⟩ := hmid_eval Bchild ((hpvPhi_mono hE1).trans hhalf)
+    obtain ⟨code, hcode, hstrict, hlook, hora1⟩ := exists_c1_code_oracleExact
       (Nat.le_add_right L kMid) hora (hmemB _ (by omega)) (fun a' => (hS1 a').2.2.2)
     have hS2_ok (D : ℕ) (hD : D ≤ R - (tMid + 1)) (tA' : ℕ) :=
-      hS2_ih (tA' := tA') hD ((hpvPhi_mono hE2).trans hhalf_le) hora1
-    have hvc_true := verifyCrossCode_eq_true (Nat.le_add_right L kMid)
-      (fun a' => ⟨(hS1 a').1, (hS1 a').2.2.2⟩) hstrict hlookup
-      hora1 (fun d hd tA' => hS2_ok d hd.le tA')
-    refine firstOk_ok_of_mem (i := M) (by omega) ?_
-    simp only [show ¬ budget - 2 - M < 2 by omega, ↓reduceIte]
-    refine firstOk_ok_of_mem (i := kMid) hkMidR ?_
-    rw [hsm_eq, Option.elim_some]
-    refine firstOk_ok_of_mem (i := code) hcode_lt ?_
-    dsimp only [Bchild, M, tr, tMid] at hvc_true ⊢
-    simp only [hvc_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      hS2_ih (tA' := tA') hD ((hpvPhi_mono hE2).trans hhalf) hora1
+    have hvc := verifyCrossCode_eq_true (Nat.le_add_right L kMid)
+      (fun a' => ⟨(hS1 a').1, (hS1 a').2.2.2⟩) hstrict hlook hora1 (fun d hd => hS2_ok d hd.le)
     have hfin := hS2_ok (R - (tMid + 1)) le_rfl targetA
     rw [hR_eq] at hfin
-    exact combineSplit_ok_iff.mpr hfin
-  · refine absurd ?_ hC2_ok
-    set B1 := hpvPhi E1
-    have hB1_ge2 : 2 ≤ B1 := hpvPhi_mono (Nat.zero_le E1)
-    have hB2_ge : hpvPhi E2 ≤ budget - 2 - B1 := by omega
-    have hB2_ge2 : 2 ≤ budget - 2 - B1 := (hpvPhi_mono (Nat.zero_le E2)).trans hB2_ge
-    obtain ⟨hS1, hsm_eq⟩ := hmid_eval B1 le_rfl
-    have hora2 := oracleExact_c2_layer (Nat.le_add_right L kMid) hora (fun a' => (hS1 a').2.2.2)
-    refine firstOk_ok_of_mem (i := B1 - 2) (by omega) ?_
-    simp only [show B1 - 2 + 2 = B1 by omega, show ¬ budget - 2 - B1 < 2 by omega, ↓reduceIte]
-    refine firstOk_ok_of_mem (i := kMid) hkMidR ?_
-    rw [hsm_eq, Option.elim_some]
-    exact combineSplit_ok_iff.mpr (hR_eq ▸ hS2_ih (D := R - (tMid + 1)) le_rfl hB2_ge hora2)
+    exact tryC1_ok_of_witness ((hpvPhi_mono (Nat.zero_le _)).trans hhalf) hkMidR hsm hcode hvc hfin
+  · obtain ⟨hS1, hsm⟩ := hmid_eval (hpvPhi E1) le_rfl
+    have hB2_ge : hpvPhi E2 ≤ budget - 2 - hpvPhi E1 := by omega
+    exact absurd (tryC2_ok_of_witness (hpvPhi_mono (Nat.zero_le _))
+      ((hpvPhi_mono (Nat.zero_le _)).trans hB2_ge) hkMidR hsm
+      (hR_eq ▸ hS2_ih (D := R - (tMid + 1)) le_rfl hB2_ge
+        (oracleExact_c2_layer (Nat.le_add_right L kMid) hora fun a' => (hS1 a').2.2.2))) hC2_ok
 
 end MainProofs
 

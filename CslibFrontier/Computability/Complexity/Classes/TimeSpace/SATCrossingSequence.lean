@@ -12,9 +12,6 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.CrossingSequence
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import Mathlib.Analysis.Asymptotics.Lemmas
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
@@ -123,30 +120,18 @@ theorem oneSATFamily_mem_SAT_iff {j x y : ℕ} :
     oneSATFamily j x y ∈ SAT ↔ x ≠ y := by
   constructor
   · rintro ⟨σ, hσ⟩ rfl
-    rw [CNF.eval_eq_true_iff] at hσ
-    have h1 := hσ [(oneSATVar j x, true)] (by simp [oneSATFamily])
-    have h2 := hσ [(oneSATVar j x, false)] (by simp [oneSATFamily])
-    rw [Clause.eval_eq_true_iff] at h1 h2
-    rcases h1 with ⟨l₁, hl₁, hσ₁⟩
-    rcases h2 with ⟨l₂, hl₂, hσ₂⟩
-    simp only [List.mem_singleton] at hl₁ hl₂
-    subst hl₁; subst hl₂
+    simp only [CNF.eval_eq_true_iff, oneSATFamily, List.mem_append, List.mem_singleton,
+      List.mem_replicate, Clause.eval_eq_true_iff] at hσ
+    obtain ⟨_, h1m, h1⟩ := hσ [(oneSATVar j x, true)] (by simp)
+    obtain ⟨_, h2m, h2⟩ := hσ [(oneSATVar j x, false)] (by simp)
     simp_all
   · intro hne
-    refine ⟨fun v => decide (v ≠ oneSATVar j y), ?_⟩
-    rw [CNF.eval_eq_true_iff]
-    intro c hc
-    rw [Clause.eval_eq_true_iff]
+    refine ⟨fun v => decide (v ≠ oneSATVar j y), (CNF.eval_eq_true_iff ..).mpr fun c hc => ?_⟩
     simp only [oneSATFamily, List.mem_append, List.mem_singleton, List.mem_replicate] at hc
     rcases hc with (rfl | ⟨_, rfl⟩) | rfl
-    · refine ⟨(oneSATVar j x, true), List.mem_singleton.mpr rfl, ?_⟩
-      simp [oneSATVar, hne]
-    · refine ⟨(0, true), List.mem_singleton.mpr rfl, ?_⟩
-      have hpow : 0 < 2 ^ (11 * j) := Nat.two_pow_pos _
-      have hne0 : (0 : ℕ) ≠ oneSATVar j y := by unfold oneSATVar; omega
-      simp [hne0]
-    · refine ⟨(oneSATVar j y, false), List.mem_singleton.mpr rfl, ?_⟩
-      simp
+    · simp [oneSATVar, hne]
+    · simp [oneSATVar, (Nat.add_pos_left (Nat.two_pow_pos (11 * j)) y).ne]
+    · simp
 
 theorem oneSATFamily_mem_UnitClauseSAT_iff {j x y : ℕ} :
     oneSATFamily j x y ∈ UnitClauseSAT ↔ x ≠ y :=
@@ -156,33 +141,24 @@ theorem oneSATFamily_mem_UnitClauseSAT_iff {j x y : ℕ} :
 /-! ### Exact `encCNF` decomposition, lengths, and buffer splicing -/
 
 lemma size_oneSATVar {j x : ℕ} (hx : x < 2 ^ (11 * j)) :
-    (oneSATVar j x).size = 11 * j + 1 := by
-  have hlo : 2 ^ (11 * j) ≤ oneSATVar j x := Nat.le_add_right _ _
-  have hhi : oneSATVar j x < 2 ^ (11 * j + 1) := by
-    rw [pow_succ, oneSATVar]; omega
-  have h1 : 11 * j < (oneSATVar j x).size := Nat.lt_size.mpr hlo
-  have h2 : (oneSATVar j x).size ≤ 11 * j + 1 := Nat.size_le.mpr hhi
-  omega
+    (oneSATVar j x).size = 11 * j + 1 :=
+  le_antisymm
+    (Nat.size_le.mpr <| by dsimp only [oneSATVar]; linarith [hx, pow_succ (2 : ℕ) (11 * j)])
+    (Nat.lt_size.mpr (Nat.le_add_right _ _))
 
 lemma length_encCNF_singleton_unit (v : ℕ) (b : Bool) :
     (encCNF [[(v, b)]]).length = 8 * v.size + 11 := by
   change (encList (encList (encProd encNat encBool)) [[(v, b)]]).length = _
-  rw [length_encList]
-  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
-  rw [length_encList]
-  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero,
+  simp only [length_encList, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
     length_encProd, encNat_apply, encBool_apply, List.length_singleton, Nat.size_eq_bits_len]
   omega
 
 lemma length_encCNF_buffer (j : ℕ) :
     (encCNF (List.replicate (16 * j) [(0, true)])).length = 176 * j := by
-  change (encList (encList (encProd encNat encBool))
-    (List.replicate (16 * j) [(0, true)])).length = _
-  rw [length_encList, List.map_replicate, List.sum_replicate, smul_eq_mul]
-  have h1 : 2 * (encList (encProd encNat encBool) [(0, true)]).length + 1 = 11 := by
-    rw [length_encList]
-    simp [encNat_apply, encBool_apply]
-  rw [h1]
+  change (encList (encList (encProd encNat encBool)) _).length = _
+  simp only [length_encList, List.map_replicate, List.sum_replicate, smul_eq_mul,
+    List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, length_encProd,
+    encNat_apply, encBool_apply, List.length_singleton, Nat.size_eq_bits_len, Nat.size_zero]
   omega
 
 lemma encCNF_oneSATFamily_eq (j x y : ℕ) :
@@ -209,26 +185,16 @@ theorem splice_encCNF_oneSATFamily {j x x' p : ℕ}
     (hp1 : 88 * j + 19 ≤ p) (hp2 : p ≤ 264 * j + 19) :
     (encCNF (oneSATFamily j x x)).take p ++ (encCNF (oneSATFamily j x' x')).drop p =
       encCNF (oneSATFamily j x x') := by
-  set u := encCNF [[(oneSATVar j x, true)]]
-  set u' := encCNF [[(oneSATVar j x', true)]]
-  set buf := encCNF (List.replicate (16 * j) [(0, true)])
-  set v := encCNF [[(oneSATVar j x, false)]]
-  set v' := encCNF [[(oneSATVar j x', false)]]
-  have hu : u.length = 88 * j + 19 := by
-    rw [length_encCNF_singleton_unit, size_oneSATVar hx]; omega
-  have hu' : u'.length = 88 * j + 19 := by
-    rw [length_encCNF_singleton_unit, size_oneSATVar hx']; omega
-  have hbuf : buf.length = 176 * j := length_encCNF_buffer j
-  rw [encCNF_oneSATFamily_eq, encCNF_oneSATFamily_eq, encCNF_oneSATFamily_eq]
-  change (u ++ buf ++ v).take p ++ (u' ++ buf ++ v').drop p = u ++ buf ++ v'
-  have htake : (u ++ buf ++ v).take p = u ++ buf.take (p - (88 * j + 19)) := by
-    rw [List.append_assoc u buf v, List.take_append, List.take_of_length_le (by omega), hu,
-      List.take_append_of_le_length (by omega)]
-  have hdrop : (u' ++ buf ++ v').drop p = buf.drop (p - (88 * j + 19)) ++ v' := by
-    rw [List.append_assoc u' buf v', List.drop_append, List.drop_eq_nil_of_le (by omega),
-      List.nil_append, hu', List.drop_append_of_le_length (by omega)]
-  rw [htake, hdrop, List.append_assoc, ← List.append_assoc (buf.take _), List.take_append_drop,
-    List.append_assoc]
+  have hu {z : ℕ} (hz : z < 2 ^ (11 * j)) :
+      (encCNF [[(oneSATVar j z, true)]]).length = 88 * j + 19 := by
+    simp only [length_encCNF_singleton_unit, size_oneSATVar hz]; omega
+  have hbuf := length_encCNF_buffer j
+  rw [encCNF_oneSATFamily_eq, encCNF_oneSATFamily_eq, encCNF_oneSATFamily_eq,
+    List.append_assoc, List.append_assoc, List.take_append, List.drop_append,
+    List.take_of_length_le (hu hx ▸ hp1), List.drop_eq_nil_of_le (hu hx' ▸ hp1), List.nil_append,
+    hu hx, hu hx', List.take_append_of_le_length (by omega),
+    List.drop_append_of_le_length (by omega), List.append_assoc, ← List.append_assoc (List.take ..),
+    List.take_append_drop, List.append_assoc]
 
 /-! ### Pure-`ℕ` counting helpers -/
 
@@ -237,24 +203,17 @@ private lemma sum_pow_le_two_mul_pow {I : ℕ} (hI : 2 ≤ I) (c : ℕ) :
   induction c with
   | zero => simp
   | succ c ih =>
-    rw [Finset.sum_range_succ]
-    have h1 : 2 * I ^ c ≤ I * I ^ c := Nat.mul_le_mul_right _ hI
-    have h2 : I * I ^ c = I ^ (c + 1) := by rw [pow_succ']
-    omega
+    rw [Finset.sum_range_succ, pow_succ']
+    nlinarith [Nat.mul_le_mul_right (I ^ c) hI]
 
 private lemma exists_le_div_of_sum_le {α : Type*} {P : Finset α} (hP : P.Nonempty)
     {f : α → ℕ} {M : ℕ} (hsum : ∑ p ∈ P, f p ≤ M) :
     ∃ p ∈ P, f p ≤ M / P.card := by
   by_contra h
   push Not at h
-  have hlt : ∀ p ∈ P, M / P.card + 1 ≤ f p := fun p hp => h p hp
   have hge : P.card * (M / P.card + 1) ≤ ∑ p ∈ P, f p := by
-    simpa [smul_eq_mul] using Finset.card_nsmul_le_sum P f (M / P.card + 1) hlt
-  have hdiv : M < P.card * (M / P.card + 1) := by
-    have hmod := Nat.div_add_mod M P.card
-    have hmod_lt : M % P.card < P.card := Nat.mod_lt M hP.card_pos
-    nlinarith
-  omega
+    simpa [smul_eq_mul] using Finset.card_nsmul_le_sum P f (M / P.card + 1) h
+  nlinarith [Nat.div_add_mod M P.card, Nat.mod_lt M hP.card_pos]
 
 private lemma computes_output_unique {k : ℕ} {Symbol State : Type*}
     (tm : MultiTapeTM k Symbol State) {w out₁ out₂ : List Symbol}
@@ -295,152 +254,77 @@ theorem time_space_mul_ge_of_decides_oneSATFamily {k : ℕ} {State : Type} [Fini
   set B := snapshotBitBudget k State S_eff
   set T_move := (Finset.univ : Finset (Fin (2 ^ m))).sup fun x =>
     moveStepCount tm (encCNF (oneSATFamily j x.val x.val)) (T n)
-  have hT_move_le : T_move ≤ T n := by
-    refine Finset.sup_le fun x _ => moveStepCount_le tm _ (T n)
   set P : Finset ℕ := Finset.Icc (88 * j + 19) (264 * j + 19)
-  have hP_card : P.card = K := by
-    simp only [P, Nat.card_Icc, K]
-    omega
-  have hP_nonempty : P.Nonempty := Finset.card_pos.mp (by rw [hP_card]; omega)
+  have hP_card : P.card = K := by simp only [P, Nat.card_Icc, K]; omega
   have hw_len (x : Fin (2 ^ m)) : (encCNF (oneSATFamily j x.val x.val)).length = n :=
     length_encCNF_oneSATFamily x.isLt x.isLt
   have hcomp_diag (x : Fin (2 ^ m)) :
       tm.ComputesInTimeAndSpace (encCNF (oneSATFamily j x.val x.val)) [false] (T n) (S n) := by
-    have h := hdec (oneSATFamily j x.val x.val)
-    rw [hw_len x] at h
-    have hnot : oneSATFamily j x.val x.val ∉ L := by
-      rw [hL x.val x.val x.isLt x.isLt]
-      exact not_not.mpr rfl
-    simpa [indicator, hnot] using h
-  -- Effective space satisfies `k ≤ S_eff` using `x = 0`.
-  have hkS : k ≤ S_eff :=
-    (runsInSpace_effective tm (hcomp_diag ⟨0, Nat.two_pow_pos m⟩)).2
-  -- For each `x`, pick a buffer cut `p*(x) ∈ P` with crossing count `≤ T_move / K`.
-  have hex_cut : ∀ x : Fin (2 ^ m),
-      ∃ p ∈ P, crossingCount tm (encCNF (oneSATFamily j x.val x.val)) (T n) p ≤ T_move / K := by
-    intro x
-    have hsum : ∑ p ∈ P, crossingCount tm (encCNF (oneSATFamily j x.val x.val)) (T n) p ≤
-        T_move :=
+    simpa [hw_len x, indicator, hL x.val x.val x.isLt x.isLt] using
+      hdec (oneSATFamily j x.val x.val)
+  have hex_cut (x : Fin (2 ^ m)) :
+      ∃ p ∈ P, crossingCount tm (encCNF (oneSATFamily j x.val x.val)) (T n) p ≤ T_move / K :=
+    hP_card ▸ exists_le_div_of_sum_le (Finset.card_pos.mp (by omega)) <|
       (sum_crossingCount_le_moveStepCount tm _ (T n) P).trans
         (Finset.le_sup (f := fun y : Fin (2 ^ m) =>
           moveStepCount tm (encCNF (oneSATFamily j y.val y.val)) (T n)) (Finset.mem_univ x))
-    rw [← hP_card]
-    exact exists_le_div_of_sum_le hP_nonempty hsum
   choose pStar hpStar_mem hpStar_cnt using hex_cut
   set c_max := T_move / K
-  -- Build the injective map `F` into cuts × bounded-length encoded crossing sequences.
   let Cod := {p : ℕ // p ∈ P} ×
     (ℓ : Fin (c_max + 1)) × (Fin ℓ.val → CanonicalSnapshot k State S_eff)
+  let snaps (x : Fin (2 ^ m)) : List {s : WorkOutputSnap k Bool State // SnapshotFits S_eff s} :=
+    (crossingTimes tm (encCNF (oneSATFamily j x.val x.val)) (T n) (pStar x)).map fun t =>
+      ⟨(tm.runFrom (tm.initCfg (encCNF (oneSATFamily j x.val x.val))) (t + 1)).workOutputSnap,
+        snapshotFits_runFrom tm (hcomp_diag x) _⟩
   let F : Fin (2 ^ m) → Cod := fun x =>
-    let w := encCNF (oneSATFamily j x.val x.val)
-    let p := pStar x
-    let cs := crossingTimes tm w (T n) p
-    let ℓ : Fin (c_max + 1) := ⟨cs.length, Nat.lt_succ_of_le (hpStar_cnt x)⟩
-    let seq : Fin ℓ.val → CanonicalSnapshot k State S_eff := fun r =>
-      encodeSnap S_eff
-        ⟨(tm.runFrom (tm.initCfg w) (cs[r.val]'r.isLt + 1)).workOutputSnap,
-          snapshotFits_runFrom tm (hcomp_diag x) _⟩
-    (⟨p, hpStar_mem x⟩, ⟨ℓ, seq⟩)
+    (⟨pStar x, hpStar_mem x⟩,
+      ⟨⟨(snaps x).length, Nat.lt_succ_of_le (by simpa [snaps, crossingCount] using hpStar_cnt x)⟩,
+        fun r => encodeSnap S_eff ((snaps x)[r.val]'r.isLt)⟩)
   have hF_inj : Function.Injective F := by
     intro x x' heq
     have hp_eq : pStar x = pStar x' := congrArg (fun z : Cod => z.1.val) heq
-    set p := pStar x
-    have hsigma : (F x).2 = (F x').2 := congrArg Prod.snd heq
-    have hlen_eq :
-        (crossingTimes tm (encCNF (oneSATFamily j x.val x.val)) (T n) p).length =
-          (crossingTimes tm (encCNF (oneSATFamily j x'.val x'.val)) (T n) p).length := by
-      have h1 := congrArg (fun z : (ℓ : Fin (c_max + 1)) × _ => z.1.val) hsigma
-      simpa [F, p, hp_eq] using h1
+    have hmap : (snaps x).map (encodeSnap S_eff) = (snaps x').map (encodeSnap S_eff) := by
+      simpa [F, ← List.map_ofFn] using congrArg (fun z : Cod => List.ofFn z.2.2) heq
     have hcs_eq :
-        crossingSeq tm (encCNF (oneSATFamily j x.val x.val)) (T n) p =
-          crossingSeq tm (encCNF (oneSATFamily j x'.val x'.val)) (T n) p := by
-      refine List.ext_getElem (by simp [crossingSeq, hlen_eq]) fun r hr₁ hr₂ => ?_
-      have hr₁' :
-          r < (crossingTimes tm (encCNF (oneSATFamily j x.val x.val)) (T n) p).length := by
-        simpa [crossingSeq] using hr₁
-      have hr₂' :
-          r < (crossingTimes tm (encCNF (oneSATFamily j x'.val x'.val)) (T n) p).length := by
-        simpa [crossingSeq] using hr₂
-      set tx := (crossingTimes tm (encCNF (oneSATFamily j x.val x.val)) (T n) p)[r]'hr₁'
-      set tx' := (crossingTimes tm (encCNF (oneSATFamily j x'.val x'.val)) (T n) p)[r]'hr₂'
-      have henc_eq :
-          encodeSnap S_eff
-              ⟨(tm.runFrom (tm.initCfg (encCNF (oneSATFamily j x.val x.val)))
-                  (tx + 1)).workOutputSnap,
-                snapshotFits_runFrom tm (hcomp_diag x) _⟩ =
-            encodeSnap S_eff
-              ⟨(tm.runFrom (tm.initCfg (encCNF (oneSATFamily j x'.val x'.val)))
-                  (tx' + 1)).workOutputSnap,
-                snapshotFits_runFrom tm (hcomp_diag x') _⟩ := by
-        have haux : ∀ {ℓ₁ ℓ₂ : Fin (c_max + 1)}
-            {g₁ : Fin ℓ₁.val → CanonicalSnapshot k State S_eff}
-            {g₂ : Fin ℓ₂.val → CanonicalSnapshot k State S_eff}
-            (_ : (⟨ℓ₁, g₁⟩ :
-                (ℓ : Fin (c_max + 1)) × (Fin ℓ.val → CanonicalSnapshot k State S_eff)) =
-              ⟨ℓ₂, g₂⟩)
-            (h1 : r < ℓ₁.val) (h2 : r < ℓ₂.val), g₁ ⟨r, h1⟩ = g₂ ⟨r, h2⟩ := by
-          intro ℓ₁ ℓ₂ g₁ g₂ h h1 h2
-          cases h; rfl
-        have hstep := haux hsigma (by simpa [F, p] using hr₁') (by simpa [F, p, hp_eq] using hr₂')
-        simpa [F, p, hp_eq, tx, tx'] using hstep
-      have hsub := encodeSnap_injective S_eff henc_eq
-      simpa [crossingSeq] using congrArg Subtype.val hsub
-    have hp_bounds : 88 * j + 19 ≤ p ∧ p ≤ 264 * j + 19 := Finset.mem_Icc.mp (hpStar_mem x)
+        crossingSeq tm (encCNF (oneSATFamily j x.val x.val)) (T n) (pStar x) =
+          crossingSeq tm (encCNF (oneSATFamily j x'.val x'.val)) (T n) (pStar x) := by
+      simpa [snaps, crossingSeq, hp_eq, Function.comp_def] using
+        congrArg (List.map Subtype.val)
+          (List.map_injective_iff.mpr (encodeSnap_injective S_eff) hmap)
+    have ⟨hp1, hp2⟩ := Finset.mem_Icc.mp (hpStar_mem x)
     have hT_x := (hcomp_diag x).runFrom_of_le le_rfl
     have hT_x' := (hcomp_diag x').runFrom_of_le le_rfl
-    have hcut := cutAndPaste_computes tm
-      (hlen := (hw_len x).trans (hw_len x').symm)
-      (hp1 := by omega)
-      (hp2 := by rw [hw_len x]; omega)
-      hT_x.1 hT_x.2 hT_x'.1 hT_x'.2 hcs_eq
-    rw [splice_encCNF_oneSATFamily x.isLt x'.isLt hp_bounds.1 hp_bounds.2] at hcut
-    have hdec_xx' := (hdec (oneSATFamily j x.val x'.val)).1
-    have hout : [indicator L (oneSATFamily j x.val x'.val)] = [false] :=
-      computes_output_unique tm hdec_xx' hcut
-    have hfalse : indicator L (oneSATFamily j x.val x'.val) = false := by
-      simpa using hout
-    have hnotL : oneSATFamily j x.val x'.val ∉ L := by
-      by_contra hmem
-      simp [indicator, hmem] at hfalse
-    have heq_val : x.val = x'.val := by
-      by_contra hne
-      exact hnotL ((hL x.val x'.val x.isLt x'.isLt).mpr hne)
-    exact Fin.ext heq_val
-  -- Pure-`ℕ` counting via `Fintype.card_le_of_injective`.
+    have hcut := cutAndPaste_computes tm ((hw_len x).trans (hw_len x').symm)
+      (by omega) (hw_len x ▸ (by omega : pStar x < n)) hT_x.1 hT_x.2 hT_x'.1 hT_x'.2 hcs_eq
+    rw [splice_encCNF_oneSATFamily x.isLt x'.isLt hp1 hp2] at hcut
+    have hfalse : indicator L (oneSATFamily j x.val x'.val) = false :=
+      (List.cons.inj (computes_output_unique tm (hdec _).1 hcut)).1
+    exact Fin.ext <| not_ne_iff.mp fun hne => by
+      simp [indicator, (hL x.val x'.val x.isLt x'.isLt).mpr hne] at hfalse
   set I := Fintype.card (CanonicalSnapshot k State S_eff)
-  have hI_ge : 2 ≤ I := two_le_card_canonicalSnapshot hkS
+  have hI_ge : 2 ≤ I :=
+    two_le_card_canonicalSnapshot (runsInSpace_effective tm (hcomp_diag ⟨0, Nat.two_pow_pos m⟩)).2
   have hI_lt : I < 2 ^ B := card_canonicalSnapshot_lt_two_pow k S_eff State
-  have hcard_le : 2 ^ m ≤ Fintype.card Cod := by
-    simpa [Fintype.card_fin] using Fintype.card_le_of_injective F hF_inj
-  have hcard_cod : Fintype.card Cod = K * ∑ ℓ ∈ Finset.range (c_max + 1), I ^ ℓ := by
+  have hcard_le : 2 ^ m ≤ K * ∑ ℓ ∈ Finset.range (c_max + 1), I ^ ℓ := by
+    have hcard := Fintype.card_le_of_injective F hF_inj
     simp only [Cod, Fintype.card_prod, Fintype.card_coe, hP_card, Fintype.card_sigma,
-      Fintype.card_fun, Fintype.card_fin, Finset.sum_fin_eq_sum_range]
-    congr 1
-    refine Finset.sum_congr rfl fun ℓ hℓ => ?_
-    have hlt : ℓ < c_max + 1 := Finset.mem_range.mp hℓ
-    simp [hlt, I]
+      Fintype.card_fun, Fintype.card_fin, Finset.sum_fin_eq_sum_range] at hcard
+    exact hcard.trans_eq <| congrArg (K * ·) <|
+      Finset.sum_congr rfl fun ℓ hℓ => by simp [Finset.mem_range.mp hℓ, I]
   have hpow_lt : 2 ^ m < 2 ^ (1 + Nat.size K + B * c_max) := by
-    have hK_lt : K < 2 ^ Nat.size K := Nat.lt_size_self K
-    have hI_pow : I ^ c_max ≤ 2 ^ (B * c_max) := by
-      calc I ^ c_max ≤ (2 ^ B) ^ c_max := Nat.pow_le_pow_left hI_lt.le _
-        _ = 2 ^ (B * c_max) := by rw [← pow_mul]
-    have hpos : 0 < 2 * 2 ^ (B * c_max) := by positivity
-    calc 2 ^ m
-        ≤ K * ∑ ℓ ∈ Finset.range (c_max + 1), I ^ ℓ := hcard_cod ▸ hcard_le
-      _ ≤ K * (2 * I ^ c_max) := Nat.mul_le_mul_left K (sum_pow_le_two_mul_pow hI_ge c_max)
-      _ ≤ K * (2 * 2 ^ (B * c_max)) := Nat.mul_le_mul_left K (Nat.mul_le_mul_left 2 hI_pow)
-      _ < 2 ^ Nat.size K * (2 * 2 ^ (B * c_max)) := Nat.mul_lt_mul_of_pos_right hK_lt hpos
-      _ = 2 ^ (1 + Nat.size K + B * c_max) := by
-          rw [pow_add, pow_add, pow_one]; ring
-  have hm_lt : m < 1 + Nat.size K + B * c_max :=
-    (Nat.pow_lt_pow_iff_right (by norm_num : 1 < 2)).mp hpow_lt
-  have hsub : m - Nat.size K ≤ B * c_max := by omega
-  have hmul : K * (m - Nat.size K) ≤ T_move * B := by
-    calc K * (m - Nat.size K)
-        ≤ K * (B * (T_move / K)) := Nat.mul_le_mul_left K hsub
-      _ = (K * (T_move / K)) * B := by ring
-      _ ≤ T_move * B := Nat.mul_le_mul_right B (Nat.mul_div_le T_move K)
-  exact ⟨hmul, hT_move_le⟩
+    calc 2 ^ m ≤ K * (2 * I ^ c_max) :=
+          hcard_le.trans (Nat.mul_le_mul_left K (sum_pow_le_two_mul_pow hI_ge c_max))
+      _ ≤ K * (2 * 2 ^ (B * c_max)) :=
+          Nat.mul_le_mul_left K (Nat.mul_le_mul_left 2 <|
+            (Nat.pow_le_pow_left hI_lt.le _).trans_eq (pow_mul ..).symm)
+      _ < 2 ^ Nat.size K * (2 * 2 ^ (B * c_max)) :=
+          Nat.mul_lt_mul_of_pos_right (Nat.lt_size_self K) (by positivity)
+      _ = 2 ^ (1 + Nat.size K + B * c_max) := by simp only [pow_add, pow_one]; ring
+  have := (Nat.pow_lt_pow_iff_right one_lt_two).mp hpow_lt
+  refine ⟨?_, Finset.sup_le fun x _ => moveStepCount_le tm _ (T n)⟩
+  calc K * (m - Nat.size K) ≤ K * (B * c_max) := Nat.mul_le_mul_left K (by omega)
+    _ = K * (T_move / K) * B := by ring
+    _ ≤ T_move * B := Nat.mul_le_mul_right B (Nat.mul_div_le T_move K)
 
 /-! ### Explicit quadratic constants (`1 / 70` for `j ≥ 30`, `1 / 66` for `j ≥ 100`) -/
 
@@ -456,10 +340,7 @@ private lemma cut_count_lt_two_pow_div (step j₀ : ℕ) (hstep : 0 < step)
     · exact hbase j hj h
     · have hrec := ih (j - step) (by omega) (by omega)
       have hdiv : j / step = (j - step) / step + 1 := by
-        have h1 : j = (j - step) + step := by omega
-        conv_lhs => rw [h1]
-        rw [Nat.add_div_right _ hstep]
-      have hstep_j : 176 * j + 1 ≤ 2 * (176 * (j - step) + 1) := by omega
+        rw [← Nat.add_div_right _ hstep, Nat.sub_add_cancel (by omega)]
       rw [hdiv, pow_succ]
       omega
 
@@ -475,32 +356,16 @@ private lemma quadratic_const_of_decides_oneSATFamily {k : ℕ} {State : Type} [
       C * (T (352 * j + 38) *
         snapshotBitBudget k State (min (S (352 * j + 38)) (k * (T (352 * j + 38) + 1)))) := by
   obtain ⟨hmain, hTle⟩ := time_space_mul_ge_of_decides_oneSATFamily tm hdec (j := j) hj hL
-  have hprod : (176 * j + 1) * (11 * j - Nat.size (176 * j + 1)) ≤
-      T (352 * j + 38) *
-        snapshotBitBudget k State (min (S (352 * j + 38)) (k * (T (352 * j + 38) + 1))) :=
-    hmain.trans (Nat.mul_le_mul_right _ hTle)
-  have hsize : Nat.size (176 * j + 1) ≤ j / step := Nat.size_le.mpr hsize_lt
-  have hdiv_le : step * (j / step) ≤ j := Nat.mul_div_le j step
+  have hmul : step * Nat.size (176 * j + 1) ≤ j :=
+    (Nat.mul_le_mul_left step (Nat.size_le.mpr hsize_lt)).trans (Nat.mul_div_le j step)
   have hsm : (11 * step - 1) * j ≤ step * (11 * j - Nat.size (176 * j + 1)) := by
-    have hmul : step * Nat.size (176 * j + 1) ≤ j :=
-      (Nat.mul_le_mul_left step hsize).trans hdiv_le
-    have h11 : 1 ≤ 11 * step := by omega
-    have hsub1 : (11 * step - 1) * j = 11 * step * j - j := by
-      rw [Nat.sub_mul, one_mul]
-    have hsub2 : step * (11 * j - Nat.size (176 * j + 1)) =
-        11 * step * j - step * Nat.size (176 * j + 1) := by
-      rw [Nat.mul_sub_left_distrib]; ring_nf
-    rw [hsub1, hsub2]
+    rw [Nat.sub_mul, one_mul, Nat.mul_sub_left_distrib,
+      show step * (11 * j) = 11 * step * j by ring]
     omega
-  have hstep_ineq : step * (352 * j + 38) ^ 2 ≤
-      step * (C * ((176 * j + 1) * (11 * j - Nat.size (176 * j + 1)))) := by
-    have h1 : C * (176 * j + 1) * ((11 * step - 1) * j) ≤
-        C * (176 * j + 1) * (step * (11 * j - Nat.size (176 * j + 1))) :=
-      Nat.mul_le_mul_left _ hsm
-    linarith
   have hC : (352 * j + 38) ^ 2 ≤ C * ((176 * j + 1) * (11 * j - Nat.size (176 * j + 1))) :=
-    Nat.le_of_mul_le_mul_left hstep_ineq hstep
-  exact hC.trans (Nat.mul_le_mul_left C hprod)
+    Nat.le_of_mul_le_mul_left
+      (by linarith [harith, Nat.mul_le_mul_left (C * (176 * j + 1)) hsm]) hstep
+  exact hC.trans (Nat.mul_le_mul_left C (hmain.trans (Nat.mul_le_mul_right _ hTle)))
 
 /-- Concrete `1 / 70` quadratic time–space lower bound for `SAT` (valid for all `j ≥ 30`,
 `n_j = 352 * j + 38 ≥ 10598`). -/
@@ -558,60 +423,37 @@ theorem notMem_TISP_of_decides_oneSATFamily {L : Set (CNF ℕ)}
     L ∉ TISP encCNF t s := by
   intro hmem
   obtain ⟨c, ⟨k, State, hFin, tm, htm⟩, -⟩ := mem_TISP_iff_computableInO.mp hmem
-  let T : ℕ → ℕ := fun n => c * (t n + 1)
-  let S : ℕ → ℕ := fun n => c * (s n + 1)
-  let Q0 := Nat.size (3 * (Nat.card State + 1))
+  let T (n : ℕ) := c * (t n + 1)
+  let S (n : ℕ) := c * (s n + 1)
   let D₀ := c * snapshotBitBudget k State (k * (c + 1))
-  let D₁ := (2 * c) * (Q0 + (3 * k + 2) * (c + 1))
-  have hbound : ∀ n : ℕ,
+  let D₁ := 2 * c * (Nat.size (3 * (Nat.card State + 1)) + (3 * k + 2) * (c + 1))
+  have hbound (n : ℕ) :
       T n * snapshotBitBudget k State (min (S n) (k * (T n + 1))) ≤
         D₀ + D₁ * (t n * (s n + 1)) := by
-    intro n
     rcases Nat.eq_zero_or_pos (t n) with ht0 | htpos
     · have hTn : T n = c := by simp [T, ht0]
-      have hSeff : min (S n) (k * (T n + 1)) ≤ k * (c + 1) := by
-        rw [hTn]; exact min_le_right _ _
-      have hB := snapshotBitBudget_mono k State hSeff
-      calc T n * snapshotBitBudget k State (min (S n) (k * (T n + 1)))
-          = c * snapshotBitBudget k State (min (S n) (k * (T n + 1))) := by rw [hTn]
-        _ ≤ c * snapshotBitBudget k State (k * (c + 1)) := Nat.mul_le_mul_left c hB
-        _ ≤ D₀ + D₁ * (t n * (s n + 1)) := Nat.le_add_right _ _
-    · have hTn : T n ≤ (2 * c) * t n := by
-        dsimp only [T]
-        have : c ≤ c * t n := Nat.le_mul_of_pos_right c htpos
-        nlinarith
-      have hSeff : min (S n) (k * (T n + 1)) + 1 ≤ (c + 1) * (s n + 1) := by
-        have hle : min (S n) (k * (T n + 1)) ≤ c * (s n + 1) := min_le_left _ _
-        nlinarith
+      rw [hTn]
+      exact (Nat.mul_le_mul_left c (snapshotBitBudget_mono k State (min_le_right _ _))).trans
+        (Nat.le_add_right _ _)
+    · have hTn : T n ≤ 2 * c * t n := by dsimp only [T]; nlinarith
       have hB : snapshotBitBudget k State (min (S n) (k * (T n + 1))) ≤
-          (Q0 + (3 * k + 2) * (c + 1)) * (s n + 1) := by
+          (Nat.size (3 * (Nat.card State + 1)) + (3 * k + 2) * (c + 1)) * (s n + 1) := by
         have h1 := snapshotBitBudget_le k State (min (S n) (k * (T n + 1)))
-        have h2 : (3 * k + 2) * (min (S n) (k * (T n + 1)) + 1) ≤
-            (3 * k + 2) * ((c + 1) * (s n + 1)) := Nat.mul_le_mul_left _ hSeff
-        have h3 : Q0 ≤ Q0 * (s n + 1) := Nat.le_mul_of_pos_right Q0 (Nat.succ_pos _)
-        dsimp only [Q0] at h3 ⊢
-        nlinarith
-      calc T n * snapshotBitBudget k State (min (S n) (k * (T n + 1)))
-          ≤ ((2 * c) * t n) * ((Q0 + (3 * k + 2) * (c + 1)) * (s n + 1)) :=
-            Nat.mul_le_mul hTn hB
-        _ = D₁ * (t n * (s n + 1)) := by dsimp only [D₁]; ring
-        _ ≤ D₀ + D₁ * (t n * (s n + 1)) := Nat.le_add_left _ _
+        have h2 : min (S n) (k * (T n + 1)) ≤ c * (s n + 1) := min_le_left _ _
+        nlinarith [Nat.le_mul_of_pos_right (Nat.size (3 * (Nat.card State + 1)))
+          (Nat.succ_pos (s n))]
+      exact ((Nat.mul_le_mul hTn hB).trans_eq (by dsimp only [D₁]; ring)).trans
+        (Nat.le_add_left _ _)
   obtain ⟨N, hN⟩ := ho (132 * D₁ + 1)
   set j := max 100 (max N (132 * D₀ + 1))
-  have hj100 : 100 ≤ j := le_max_left _ _
-  have hjN : N ≤ 352 * j + 38 := by
-    have : N ≤ j := (le_max_left _ _).trans (le_max_right _ _)
-    omega
+  have hlb := quadratic_66_of_decides_oneSATFamily tm (T := T) (S := S) (j := j)
+    (fun φ => by simpa only [encBool_apply] using htm φ) (le_max_left _ _)
+    (fun x y hx hy => hL j x y (by omega) hx hy)
+  have hub := hbound (352 * j + 38)
+  have hsmall := hN (352 * j + 38) (by omega)
   have hjD0 : 132 * D₀ < (352 * j + 38) ^ 2 := by
     have : 132 * D₀ + 1 ≤ j := (le_max_right _ _).trans (le_max_right _ _)
     nlinarith
-  have hdec' : ∀ φ : CNF ℕ, tm.ComputesInTimeAndSpace (encCNF φ) [indicator L φ]
-      (T (encCNF φ).length) (S (encCNF φ).length) := fun φ => by
-    simpa only [encBool_apply] using htm φ
-  have hlb := quadratic_66_of_decides_oneSATFamily tm hdec' hj100
-    (fun x y hx hy => hL j x y (by omega) hx hy)
-  have hub := hbound (352 * j + 38)
-  have hsmall := hN (352 * j + 38) hjN
   nlinarith
 
 /-- Pure-`ℕ` `TISP` lower bound for `SAT`: whenever `∀ C, ∃ N, ∀ n ≥ N, C * (t n * (s n + 1)) < n²`,
@@ -632,29 +474,19 @@ private lemma littleO_sq_nat_of_isLittleO {t s : ℕ → ℕ}
       (fun n : ℕ => ((n ^ 2 : ℕ) : ℝ))) :
     ∀ C : ℕ, ∃ N : ℕ, ∀ n ≥ N, C * (t n * (s n + 1)) < n ^ 2 := by
   intro C
-  have hpos : (0 : ℝ) < (1 : ℝ) / ((C : ℝ) + 1) := by positivity
-  have hev := (Asymptotics.isLittleO_iff.mp ho) hpos
-  rw [Filter.eventually_atTop] at hev
-  obtain ⟨N₀, hN₀⟩ := hev
+  obtain ⟨N₀, hN₀⟩ := eventually_atTop.mp (ho.bound (show (0 : ℝ) < 1 / (C + 1) by positivity))
   refine ⟨max N₀ 1, fun n hn => ?_⟩
-  have hn0 : N₀ ≤ n := (le_max_left _ _).trans hn
-  have hn1 : 1 ≤ n := (le_max_right _ _).trans hn
-  have hbound := hN₀ n hn0
+  have hbound := hN₀ n ((le_max_left _ _).trans hn)
   rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg (Nat.cast_nonneg _)] at hbound
-  have hC1_pos : (0 : ℝ) < (C : ℝ) + 1 := by positivity
-  have hn2_pos : (0 : ℝ) < ((n ^ 2 : ℕ) : ℝ) := by positivity
-  have hmul : ((C : ℝ) + 1) * ((t n * (s n + 1) : ℕ) : ℝ) ≤ ((n ^ 2 : ℕ) : ℝ) := by
-    have := mul_le_mul_of_nonneg_left hbound hC1_pos.le
-    have hcancel : ((C : ℝ) + 1) * (1 / ((C : ℝ) + 1) * ((n ^ 2 : ℕ) : ℝ)) = ((n ^ 2 : ℕ) : ℝ) := by
-      field_simp [hC1_pos.ne']
-    linarith
-  have hstrict : ((C * (t n * (s n + 1)) : ℕ) : ℝ) < ((n ^ 2 : ℕ) : ℝ) := by
-    rw [Nat.cast_mul]
-    by_cases hz : t n * (s n + 1) = 0
-    · rw [hz, Nat.cast_zero, mul_zero]; exact hn2_pos
-    · have htz : (0 : ℝ) < ((t n * (s n + 1) : ℕ) : ℝ) := by exact_mod_cast Nat.pos_of_ne_zero hz
-      nlinarith
-  exact_mod_cast hstrict
+  have hmul : ((C : ℝ) + 1) * ((t n * (s n + 1) : ℕ) : ℝ) ≤ (n ^ 2 : ℕ) := by
+    rwa [one_div, inv_mul_eq_div, le_div_iff₀' (by positivity)] at hbound
+  rcases Nat.eq_zero_or_pos (t n * (s n + 1)) with hz | hpos
+  · rw [hz, mul_zero]
+    have : 1 ≤ n := (le_max_right _ _).trans hn
+    positivity
+  · have : (0 : ℝ) < (t n * (s n + 1) : ℕ) := by exact_mod_cast hpos
+    exact_mod_cast (by linarith [Nat.cast_mul (α := ℝ) C (t n * (s n + 1))] :
+      ((C * (t n * (s n + 1)) : ℕ) : ℝ) < (n ^ 2 : ℕ))
 
 /-- Asymptotic `IsLittleO` `TISP` lower bound for `SAT`: whenever `t(n) * (s(n) + 1) = o(n²)`,
 `SAT ∉ TISP encCNF t s`. -/
@@ -673,45 +505,44 @@ theorem UnitClauseSAT_notMem_TISP_of_mul_littleO_sq {t s : ℕ → ℕ}
 
 private lemma isLittleO_rpow_of_lt {γ : ℝ} (hγ : γ < 2) :
     (fun n : ℕ => (n : ℝ) ^ γ) =o[atTop] (fun n : ℕ => ((n ^ 2 : ℕ) : ℝ)) := by
-  rw [Asymptotics.isLittleO_iff_tendsto']
-  · have htend : Tendsto (fun x : ℝ => x ^ (-(2 - γ))) atTop (nhds 0) :=
-      tendsto_rpow_neg_atTop (by linarith)
-    have hcomp := htend.comp tendsto_natCast_atTop_atTop
-    refine hcomp.congr' ?_
-    filter_upwards [eventually_ge_atTop 1] with n hn
-    have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
-    change (n : ℝ) ^ (-(2 - γ)) = (n : ℝ) ^ γ / ((n ^ 2 : ℕ) : ℝ)
-    rw [show -(2 - γ) = γ - 2 by ring, Real.rpow_sub hn_pos, Real.rpow_two]
-    push_cast
-    rfl
+  refine (Asymptotics.isLittleO_iff_tendsto' ?_).mpr ?_
   · filter_upwards [eventually_ge_atTop 1] with n hn h0
-    have hn_pos : (0 : ℝ) < ((n ^ 2 : ℕ) : ℝ) := by positivity
-    linarith
+    exact absurd h0 (by positivity)
+  · refine ((tendsto_rpow_neg_atTop (sub_pos.mpr hγ)).comp tendsto_natCast_atTop_atTop).congr' ?_
+    filter_upwards [eventually_ge_atTop 1] with n hn
+    simp only [Function.comp_apply, neg_sub, Real.rpow_sub (by positivity : (0 : ℝ) < n),
+      Real.rpow_two, Nat.cast_pow]
+
+private lemma isBigO_floor_rpow (α : ℝ) :
+    (fun n : ℕ => (⌊(n : ℝ) ^ α⌋₊ : ℝ)) =O[atTop] (fun n : ℕ => (n : ℝ) ^ α) := by
+  refine Asymptotics.isBigO_iff.mpr ⟨1, ?_⟩
+  filter_upwards [eventually_ge_atTop 1] with n _
+  have hnn : 0 ≤ (n : ℝ) ^ α := Real.rpow_nonneg (Nat.cast_nonneg n) α
+  rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg hnn, one_mul]
+  exact Nat.floor_le hnn
+
+private lemma isBigO_floor_rpow_add_one {β : ℝ} (hβ : 0 ≤ β) :
+    (fun n : ℕ => ((⌊(n : ℝ) ^ β⌋₊ + 1 : ℕ) : ℝ)) =O[atTop] (fun n : ℕ => (n : ℝ) ^ β) := by
+  refine Asymptotics.isBigO_iff.mpr ⟨2, ?_⟩
+  filter_upwards [eventually_ge_atTop 1] with n hn
+  have h1 : (1 : ℝ) ≤ (n : ℝ) ^ β := Real.one_le_rpow (by exact_mod_cast hn) hβ
+  rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg (by linarith)]
+  push_cast
+  linarith [Nat.floor_le (by linarith : 0 ≤ (n : ℝ) ^ β)]
+
+private lemma mul_isLittleO_sq_of_rpow {f g : ℕ → ℕ} {α β : ℝ} (hsum : α + β < 2)
+    (hf : (fun n : ℕ => (f n : ℝ)) =O[atTop] (fun n : ℕ => (n : ℝ) ^ α))
+    (hg : (fun n : ℕ => ((g n + 1 : ℕ) : ℝ)) =O[atTop] (fun n : ℕ => (n : ℝ) ^ β)) :
+    (fun n : ℕ => ((f n * (g n + 1) : ℕ) : ℝ)) =o[atTop] (fun n : ℕ => ((n ^ 2 : ℕ) : ℝ)) := by
+  refine ((hf.mul hg).congr' (Eventually.of_forall fun _ => by simp only [Nat.cast_mul])
+    ?_).trans_isLittleO (isLittleO_rpow_of_lt hsum)
+  filter_upwards [eventually_ge_atTop 1] with n hn
+  exact (Real.rpow_add (by exact_mod_cast (by omega : 0 < n)) α β).symm
 
 private lemma mul_rpow_isLittleO_sq {α β : ℝ} (hβ : 0 ≤ β) (hsum : α + β < 2) :
     (fun n : ℕ => ((⌊(n : ℝ) ^ α⌋₊ * (⌊(n : ℝ) ^ β⌋₊ + 1) : ℕ) : ℝ)) =o[atTop]
-      (fun n : ℕ => ((n ^ 2 : ℕ) : ℝ)) := by
-  have hO : (fun n : ℕ => ((⌊(n : ℝ) ^ α⌋₊ * (⌊(n : ℝ) ^ β⌋₊ + 1) : ℕ) : ℝ)) =O[atTop]
-      (fun n : ℕ => (n : ℝ) ^ (α + β)) := by
-    rw [Asymptotics.isBigO_iff]
-    refine ⟨2, ?_⟩
-    filter_upwards [eventually_ge_atTop 1] with n hn
-    have hnR : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-    have hn_pos : (0 : ℝ) < (n : ℝ) := by linarith
-    have hα_le : (⌊(n : ℝ) ^ α⌋₊ : ℝ) ≤ (n : ℝ) ^ α :=
-      Nat.floor_le (Real.rpow_nonneg hn_pos.le α)
-    have hβ_le : (⌊(n : ℝ) ^ β⌋₊ : ℝ) ≤ (n : ℝ) ^ β :=
-      Nat.floor_le (Real.rpow_nonneg hn_pos.le β)
-    have h1_le_β : (1 : ℝ) ≤ (n : ℝ) ^ β := Real.one_le_rpow hnR hβ
-    rw [Real.norm_of_nonneg (Nat.cast_nonneg _),
-      Real.norm_of_nonneg (Real.rpow_nonneg hn_pos.le _)]
-    push_cast
-    calc (⌊(n : ℝ) ^ α⌋₊ : ℝ) * ((⌊(n : ℝ) ^ β⌋₊ : ℝ) + 1)
-        ≤ (n : ℝ) ^ α * (2 * (n : ℝ) ^ β) :=
-          mul_le_mul hα_le (by linarith) (by positivity) (Real.rpow_nonneg hn_pos.le α)
-      _ = 2 * ((n : ℝ) ^ α * (n : ℝ) ^ β) := by ring
-      _ = 2 * (n : ℝ) ^ (α + β) := by rw [← Real.rpow_add hn_pos]
-  exact hO.trans_isLittleO (isLittleO_rpow_of_lt hsum)
+      (fun n : ℕ => ((n ^ 2 : ℕ) : ℝ)) :=
+  mul_isLittleO_sq_of_rpow hsum (isBigO_floor_rpow α) (isBigO_floor_rpow_add_one hβ)
 
 /-- For every `α, β : ℝ` with `0 ≤ β` and `α + β < 2`,
 `SAT ∉ TISP encCNF (fun n => ⌊(n : ℝ) ^ α⌋₊) (fun n => ⌊(n : ℝ) ^ β⌋₊)`. -/
@@ -729,24 +560,11 @@ private lemma mul_one_hundredth_isLittleO_sq {t : ℕ → ℕ}
     (ht : (fun n : ℕ => (t n : ℝ)) =o[atTop] (fun n : ℕ => (n : ℝ) ^ ((199 : ℝ) / 100))) :
     (fun n : ℕ => ((t n * (⌊(n : ℝ) ^ ((1 : ℝ) / 100)⌋₊ + 1) : ℕ) : ℝ)) =o[atTop]
       (fun n : ℕ => ((n ^ 2 : ℕ) : ℝ)) := by
-  have hS : (fun n : ℕ => ((⌊(n : ℝ) ^ ((1 : ℝ) / 100)⌋₊ + 1 : ℕ) : ℝ)) =O[atTop]
-      (fun n : ℕ => (n : ℝ) ^ ((1 : ℝ) / 100)) := by
-    rw [Asymptotics.isBigO_iff]
-    refine ⟨2, ?_⟩
-    filter_upwards [eventually_ge_atTop 1] with n hn
-    have hnR : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-    have h1_le : (1 : ℝ) ≤ (n : ℝ) ^ ((1 : ℝ) / 100) := Real.one_le_rpow hnR (by norm_num)
-    have hfl : (⌊(n : ℝ) ^ ((1 : ℝ) / 100)⌋₊ : ℝ) ≤ (n : ℝ) ^ ((1 : ℝ) / 100) :=
-      Nat.floor_le (by linarith)
-    rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg (by linarith)]
-    push_cast; linarith
-  have hmul := ht.mul_isBigO hS
-  refine hmul.congr' (Eventually.of_forall fun n => by push_cast; rfl) ?_
+  refine (ht.mul_isBigO (isBigO_floor_rpow_add_one (β := (1 : ℝ) / 100) (by norm_num))).congr'
+    (Eventually.of_forall fun _ => by simp only [Nat.cast_mul]) ?_
   filter_upwards [eventually_ge_atTop 1] with n hn
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast Nat.pos_of_ne_zero (by omega)
-  rw [← Real.rpow_add hn_pos, show (199 : ℝ) / 100 + (1 : ℝ) / 100 = 2 by norm_num,
-    Real.rpow_two]
-  push_cast; ring
+  rw [← Real.rpow_add (by exact_mod_cast (by omega : 0 < n)),
+    show (199 : ℝ) / 100 + 1 / 100 = 2 by norm_num, Real.rpow_two, Nat.cast_pow]
 
 /-- Concrete `δ = 1 / 100` separation: for every `t : ℕ → ℕ` with `t(n) = o(n^(199/100))`,
 `SAT ∉ TISP encCNF t (fun n => ⌊(n : ℝ) ^ (1 / 100 : ℝ)⌋₊)`. -/
@@ -773,79 +591,32 @@ theorem SAT_notMem_TISP_rpow_polylog {α : ℝ} (hα : α < 2) (d : ℕ) :
     SAT ∉ TISP encCNF (fun n => ⌊(n : ℝ) ^ α⌋₊) (fun n => (Nat.log 2 n + 1) ^ d) := by
   set β := (2 - α) / 2
   have hβ : 0 < β := by dsimp only [β]; linarith
-  have hsum : α + β < 2 := by dsimp only [β]; linarith
-  have hnot := SAT_notMem_TISP_rpow_of_add_lt_two hβ.le hsum
-  intro hmem
-  apply hnot
-  -- Compare `(Nat.log 2 n + 1) ^ d` against `⌊n ^ β⌋₊` via `isLittleO_log_rpow_atTop`.
-  have hlog_o : (fun x : ℝ => Real.log x) =o[atTop] (fun x : ℝ => x ^ (β / (d + 1 : ℕ))) :=
-    isLittleO_log_rpow_atTop (by positivity)
-  have hev := (Asymptotics.isLittleO_iff.mp hlog_o) (show (0 : ℝ) < Real.log 2 by
-    exact Real.log_pos (by norm_num))
-  rw [Filter.eventually_atTop] at hev
-  obtain ⟨X, hX⟩ := hev
-  set N₀ := max 2 (Nat.ceil X)
-  have hbound : ∀ n ≥ N₀, (Nat.log 2 n + 1) ^ d ≤ 2 ^ d * ⌊(n : ℝ) ^ β⌋₊ + 2 ^ d := by
-    intro n hn
-    have hn2 : 2 ≤ n := (le_max_left _ _).trans hn
-    have hnX : X ≤ (n : ℝ) := (Nat.le_ceil X).trans (by exact_mod_cast (le_max_right _ _).trans hn)
-    have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
-    have h1 : Real.log (n : ℝ) ≤ Real.log 2 * (n : ℝ) ^ (β / (d + 1 : ℕ)) := by
-      have h := hX (n : ℝ) hnX
-      rw [Real.norm_of_nonneg (Real.log_nonneg (by exact_mod_cast (by omega : 1 ≤ n))),
-        Real.norm_of_nonneg (Real.rpow_nonneg hn_pos.le _)] at h
-      exact h
-    have hlog2_pos : 0 < Real.log 2 := Real.log_pos (by norm_num)
-    have hnat_log : (Nat.log 2 n : ℝ) ≤ (n : ℝ) ^ (β / (d + 1 : ℕ)) := by
-      have hpow : (2 : ℝ) ^ Nat.log 2 n ≤ (n : ℝ) := by
-        exact_mod_cast Nat.pow_log_le_self 2 (by omega)
-      have hlog_le : (Nat.log 2 n : ℝ) * Real.log 2 ≤ Real.log (n : ℝ) := by
-        rw [← Real.log_pow]
-        exact Real.log_le_log (by positivity) hpow
-      nlinarith
-    have hone_le : (1 : ℝ) ≤ (n : ℝ) ^ (β / (d + 1 : ℕ)) :=
-      Real.one_le_rpow (by exact_mod_cast (by omega : 1 ≤ n)) (by positivity)
-    have hbase : ((Nat.log 2 n + 1 : ℕ) : ℝ) ≤ 2 * (n : ℝ) ^ (β / (d + 1 : ℕ)) := by
-      rw [Nat.cast_add, Nat.cast_one]
-      linarith
-    have hpow_le : (((Nat.log 2 n + 1) ^ d : ℕ) : ℝ) ≤ 2 ^ d * (n : ℝ) ^ β := by
-      calc (((Nat.log 2 n + 1) ^ d : ℕ) : ℝ)
-          = ((Nat.log 2 n + 1 : ℕ) : ℝ) ^ d := by rw [Nat.cast_pow]
-        _ ≤ (2 * (n : ℝ) ^ (β / (d + 1 : ℕ))) ^ d :=
-            pow_le_pow_left₀ (by positivity) hbase d
-        _ = 2 ^ d * ((n : ℝ) ^ (β / (d + 1 : ℕ))) ^ d := mul_pow _ _ _
-        _ = 2 ^ d * (n : ℝ) ^ ((d : ℝ) * (β / (d + 1 : ℕ))) := by
-            rw [← Real.rpow_natCast ((n : ℝ) ^ _), ← Real.rpow_mul hn_pos.le,
-              mul_comm (β / (d + 1 : ℕ)) (d : ℝ)]
-        _ ≤ 2 ^ d * (n : ℝ) ^ β := by
-            refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-            apply Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (by omega : 1 ≤ n))
-            have hd1 : (0 : ℝ) < (d + 1 : ℕ) := by positivity
-            rw [mul_div_assoc', div_le_iff₀ hd1]
-            have : (d : ℝ) ≤ ((d + 1 : ℕ) : ℝ) := by push_cast; linarith
-            nlinarith
-    have hfloor : (n : ℝ) ^ β < (⌊(n : ℝ) ^ β⌋₊ : ℝ) + 1 := Nat.lt_floor_add_one _
-    have hfinal : (((Nat.log 2 n + 1) ^ d : ℕ) : ℝ) <
-        ((2 ^ d * ⌊(n : ℝ) ^ β⌋₊ + 2 ^ d : ℕ) : ℝ) := by
-      push_cast at hpow_le ⊢
-      have h2d : (0 : ℝ) < (2 : ℝ) ^ d := by positivity
-      nlinarith
-    exact_mod_cast hfinal.le
-  set C := max (2 ^ d) ((Nat.log 2 N₀ + 1) ^ d + 1)
-  have hs_le : ∀ n, (Nat.log 2 n + 1) ^ d ≤ C * ⌊(n : ℝ) ^ β⌋₊ + C := by
-    intro n
-    by_cases hn : N₀ ≤ n
-    · have := hbound n hn
-      have hC : 2 ^ d ≤ C := le_max_left _ _
-      nlinarith
-    · have hlog_mono : Nat.log 2 n ≤ Nat.log 2 N₀ := Nat.log_mono_right (by omega)
-      have hpow_mono : (Nat.log 2 n + 1) ^ d ≤ (Nat.log 2 N₀ + 1) ^ d :=
-        Nat.pow_le_pow_left (by omega) d
-      have hC : (Nat.log 2 N₀ + 1) ^ d + 1 ≤ C := le_max_right _ _
-      omega
-  exact TISP_mono_of_le_mul_add (C := max C 1)
-    (fun n => by have : 1 ≤ max C 1 := le_max_right _ _; nlinarith)
-    (fun n => by have := hs_le n; have : C ≤ max C 1 := le_max_left _ _; nlinarith)
-    hmem
+  refine SAT_notMem_TISP_of_mul_littleO_sq <|
+    mul_isLittleO_sq_of_rpow (β := β) (by dsimp only [β]; linarith) (isBigO_floor_rpow α) ?_
+  have hlog2 : (0 : ℝ) < Real.log 2 := Real.log_pos one_lt_two
+  have hlog := ((isLittleO_log_rpow_rpow_atTop (d : ℝ) hβ).comp_tendsto
+    tendsto_natCast_atTop_atTop).bound (show (0 : ℝ) < (Real.log 2 / 2) ^ d by positivity)
+  refine Asymptotics.isBigO_iff.mpr ⟨2, ?_⟩
+  filter_upwards [hlog, eventually_ge_atTop 2] with n hbn hn
+  dsimp only [Function.comp_apply] at hbn
+  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast (by omega : 1 ≤ n)
+  have hlog_n : ((Nat.log 2 n + 1 : ℕ) : ℝ) * (Real.log 2 / 2) ≤ Real.log (n : ℝ) := by
+    have h1 : (Nat.log 2 n : ℝ) * Real.log 2 ≤ Real.log (n : ℝ) := by
+      rw [← Real.log_pow]
+      exact Real.log_le_log (by positivity) (by exact_mod_cast Nat.pow_log_le_self 2 (by omega))
+    have h2 : Real.log 2 ≤ Real.log (n : ℝ) :=
+      Real.log_le_log two_pos (by exact_mod_cast hn)
+    push_cast
+    linarith
+  have hpow : ((Nat.log 2 n + 1 : ℕ) : ℝ) ^ d * (Real.log 2 / 2) ^ d ≤
+      (Real.log 2 / 2) ^ d * (n : ℝ) ^ β := by
+    rw [Real.norm_of_nonneg (Real.rpow_nonneg (Real.log_nonneg hn1) _),
+      Real.norm_of_nonneg (by positivity), Real.rpow_natCast] at hbn
+    exact ((mul_pow ..).symm.trans_le (pow_le_pow_left₀ (by positivity) hlog_n d)).trans hbn
+  have h1β : (1 : ℝ) ≤ (n : ℝ) ^ β := Real.one_le_rpow hn1 hβ.le
+  rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg (by positivity)]
+  push_cast at hpow ⊢
+  nlinarith [le_of_mul_le_mul_right (hpow.trans_eq (mul_comm _ _))
+    (by positivity : (0 : ℝ) < (Real.log 2 / 2) ^ d)]
 
 end Cslib.Complexity

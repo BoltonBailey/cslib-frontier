@@ -23,7 +23,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -127,23 +126,12 @@ private def vPadLook (x : VPadParam × ℕ) : Option ℕ :=
 private lemma vPadLook_eq_inputSymbol (y : List Bool) (padLen q : ℕ) :
     vPadLook (((delimit y).map eBit, ((delimit y).length, (delimit y).length + padLen)), q) =
       inputSymbol ((delimit y ++ List.replicate padLen false).map eBit) q := by
-  unfold vPadLook inputSymbol
   rcases q with _ | q
-  · simp
-  · simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel, List.map_append,
-      List.map_replicate, List.drop_append]
-    by_cases h1 : q + 1 ≤ (delimit y).length
-    · have hne : ((delimit y).map eBit).drop q ≠ [] := by
-        rw [ne_eq, List.drop_eq_nil_iff, List.length_map]; omega
-      simp only [h1, decide_true, ↓reduceIte, List.head?_append_of_ne_nil _ hne]
-    · rw [List.drop_eq_nil_of_le (by rw [List.length_map]; omega), List.nil_append,
-        List.drop_replicate]
-      by_cases h2 : q + 1 ≤ (delimit y).length + padLen
-      · obtain ⟨m, hm⟩ : ∃ m, padLen - (q - ((delimit y).map eBit).length) = m + 1 :=
-          ⟨padLen - (q - ((delimit y).map eBit).length) - 1, by rw [List.length_map]; omega⟩
-        simp only [h1, h2, decide_false, decide_true, Bool.false_eq_true, ↓reduceIte, hm]; rfl
-      · simp only [h1, h2, decide_false, Bool.false_eq_true, ↓reduceIte,
-          show padLen - (q - ((delimit y).map eBit).length) = 0 by rw [List.length_map]; omega]; rfl
+  · simp [vPadLook, inputSymbol]
+  · simp only [vPadLook, inputSymbol, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel,
+      List.map_append, List.map_replicate, List.head?_drop, List.getElem?_append,
+      List.length_map, List.getElem?_replicate, decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 /-- `ComputableInOWithOutput` certificate for the virtual-padding oracle `vPadLook`. -/
 private theorem vPadLook_inO :
@@ -151,47 +139,36 @@ private theorem vPadLook_inO :
       (fun x => ((encList encUnary x.1.1).length + 1) * ((encNat x.2).length + 1) ^ 2 +
         (encProd encVPadParam encNat x).length)
       (fun x => (encProd encVPadParam encNat x).length) := by
-  have hle_of {f : VPadParam × ℕ → ℕ}
-      (hf : ComputableInOWithOutput f (encProd encVPadParam encNat) encNat
-        (fun x => (encProd encVPadParam encNat x).length)
-        (fun x => (encProd encVPadParam encNat x).length)) :
-      ComputableInOWithOutput (fun x : VPadParam × ℕ => decide (x.2 ≤ f x))
-        (encProd encVPadParam encNat) encBool
-        (fun x => (encProd encVPadParam encNat x).length)
-        (fun x => (encProd encVPadParam encNat x).length) :=
+  let L (x : VPadParam × ℕ) := (encProd encVPadParam encNat x).length
+  have hfst := ComputableInOWithOutput.fst encVPadParam encNat
+  have hsnd := ComputableInOWithOutput.snd encVPadParam encNat
+  let hle {f} (hf : ComputableInOWithOutput f (encProd encVPadParam encNat) encNat L L) :
+      ComputableInOWithOutput (fun x => decide (x.2 ≤ f x))
+        (encProd encVPadParam encNat) encBool L L :=
     ((ComputableInOWithOutput.of_linear ComputableInDegree.natLe).comp_linear
-      ((ComputableInOWithOutput.snd encVPadParam encNat).prod hf)).mono 8 (fun _ => by enc_len)
-      (fun _ => by enc_len)
+      (hsnd.prod hf)).mono 8 (fun _ => by enc_len [L]) (fun _ => by enc_len [L])
   have hsym : ComputableInOWithOutput (fun x : VPadParam × ℕ => inputSymbol x.1.1 x.2)
       (encProd encVPadParam encNat) eSym
-      (fun x => ((encList encUnary x.1.1).length + 1) * ((encNat x.2).length + 1) ^ 2 +
-        (encProd encVPadParam encNat x).length)
-      (fun x => (encProd encVPadParam encNat x).length) :=
-    (inputSymbol_stream_inO.comp (((ComputableInOWithOutput.fst encVPadParam encNat).fst').prod
-      (ComputableInOWithOutput.snd encVPadParam encNat))).mono 8 (fun _ => by dsimp only; omega)
-      (fun _ => by enc_len)
-  have hfst := ComputableInOWithOutput.fst encVPadParam encNat
-  refine (((hle_of hfst.snd'.fst').ite hsym
-    ((hle_of hfst.snd'.snd').ite (ComputableInOWithOutput.const (some (eBit false)))
-      (ComputableInOWithOutput.const none))).mono 8 (fun _ => by split_ifs <;> omega)
-    (fun _ => by split_ifs <;> omega)).of_enc_eq fun _ => rfl
+      (fun x => ((encList encUnary x.1.1).length + 1) * ((encNat x.2).length + 1) ^ 2 + L x) L :=
+    (inputSymbol_stream_inO.comp (hfst.fst'.prod hsnd)).mono 8
+      (fun _ => by dsimp only [L]; omega) (fun _ => by enc_len [L])
+  refine ((((hle hfst.snd'.fst').ite hsym
+    ((hle hfst.snd'.snd').ite (.const (some (eBit false))) (.const none))).mono 8
+    (fun _ => ?_) (fun _ => ?_))).of_enc_eq fun _ => rfl
+  all_goals
+    dsimp only [L]
+    split_ifs <;> omega
 
 /-- `n ↦ (2 * n + 1) + c * (n + 1) ^ k + c` is binary polynomial-time computable. -/
 private theorem computableInPolyTime_padTotalLen (c k : ℕ) :
     ComputableInPolyTime (fun n : ℕ => (2 * n + 1) + c * (n + 1) ^ k + c) encNat encNat := by
+  open ComputableInPolyTime in
   have hpow (j : ℕ) : ComputableInPolyTime (fun n : ℕ => (n + 1) ^ j) encNat encNat := by
     induction j with
-    | zero => simpa only [pow_zero] using ComputableInPolyTime.const 1
-    | succ j ih =>
-      simpa only [pow_succ] using ComputableInPolyTime.binary_mul' ih
-        (ComputableInPolyTime.binary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1))
-  exact ComputableInPolyTime.binary_add'
-    (ComputableInPolyTime.binary_add'
-      (ComputableInPolyTime.binary_add'
-        (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 2) ComputableInPolyTime.id')
-        (ComputableInPolyTime.const 1))
-      (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const c) (hpow k)))
-    (ComputableInPolyTime.const c)
+    | zero => simpa only [pow_zero] using const 1
+    | succ j ih => simpa only [pow_succ] using ih.binary_mul' (id'.binary_add' (const 1))
+  exact ((((const 2).binary_mul' id').binary_add' (const 1)).binary_add'
+    ((const c).binary_mul' (hpow k))).binary_add' (const c)
 
 /-- Computing `P y` in linear time and space `O(|y|)`. -/
 private theorem vPadParam_inO (c k : ℕ) :
@@ -200,28 +177,21 @@ private theorem vPadParam_inO (c k : ℕ) :
         ((delimit y).map eBit,
           ((delimit y).length, (delimit y).length + (c * (y.length + 1) ^ k + c))))
       encBits encVPadParam (fun y => y.length) (fun y => y.length) := by
-  have hfr :
-    ComputableInOWithOutput delimit encBits encBits (fun y => y.length) (fun y => y.length) :=
-    (ComputableInOWithOutput.delimit' (ComputableInOWithOutput.of_eq fun _ => rfl)).mono 4
-      (fun _ => by simp only [encBits_apply]; omega)
-      (fun _ => by simp only [encBits_apply]; omega)
-  have hfy :
-    ComputableInOWithOutput (fun y : List Bool => (delimit y).map eBit) encBits (encList encUnary)
+  have hfr : ComputableInOWithOutput delimit encBits encBits
       (fun y => y.length) (fun y => y.length) :=
-    (computableInO_map_eBit.comp_linear hfr).mono 4
+    (fun hb => (ComputableInOWithOutput.delimit' (.of_eq fun _ => rfl)).mono 4 hb hb) fun _ => by
+      simp only [encBits_apply]; omega
+  have hfy : ComputableInOWithOutput (fun y => (delimit y).map eBit) encBits (encList encUnary)
+      (fun y => y.length) (fun y => y.length) :=
+    (computableInO_map_eBit.comp_linear hfr).mono 4 (fun _ => by omega) (fun _ => by omega)
+  let hlen c' k' : ComputableInOWithOutput
+      (fun y : List Bool => (2 * y.length + 1) + c' * (y.length + 1) ^ k' + c')
+      encBits encNat (fun y => y.length) (fun y => y.length) :=
+    ((computableInPolyTime_padTotalLen c' k').nat_inO.comp .lengthNat).mono 4
       (fun _ => by omega) (fun _ => by omega)
-  have hlen1 : ComputableInOWithOutput (fun y : List Bool => (delimit y).length) encBits encNat
-      (fun y => y.length) (fun y => y.length) :=
-    (((computableInPolyTime_padTotalLen 0 0).nat_inO.comp ComputableInOWithOutput.lengthNat).mono 4
-      (fun _ => by omega) (fun _ => by omega)).of_enc_eq fun y => by
-      simp only [Function.comp_apply, length_delimit, zero_mul, add_zero]
-  have hlen2 : ComputableInOWithOutput
-      (fun y : List Bool => (delimit y).length + (c * (y.length + 1) ^ k + c)) encBits encNat
-      (fun y => y.length) (fun y => y.length) :=
-    (((computableInPolyTime_padTotalLen c k).nat_inO.comp ComputableInOWithOutput.lengthNat).mono 4
-      (fun _ => by omega) (fun _ => by omega)).of_enc_eq fun y => by
-      simp only [Function.comp_apply, length_delimit, Nat.add_assoc]
-  exact (hfy.prod (hlen1.prod hlen2)).mono 4 (fun _ => by omega) (fun _ => by omega)
+  exact (hfy.prod (((hlen 0 0).of_enc_eq fun _ => by simp [length_delimit]).prod
+    ((hlen c k).of_enc_eq fun _ => by simp [length_delimit, Nat.add_assoc]))).mono 4
+    (fun _ => by omega) (fun _ => by omega)
 
 /-- `(x + y) ^ m ≤ 2 ^ m * (x ^ m + y ^ m)`. -/
 theorem add_pow_le_two_pow_mul (x y m : ℕ) : (x + y) ^ m ≤ 2 ^ m * (x ^ m + y ^ m) := by
@@ -257,47 +227,37 @@ private theorem PowBound.add {f g : List Bool → ℕ} {q e₁ e₂ : ℕ}
     PowBound (fun y => f y + g y) q (max e₁ e₂) := by
   obtain ⟨Cf, hCf⟩ := hf.mono_exp (le_max_left e₁ e₂)
   obtain ⟨Cg, hCg⟩ := hg.mono_exp (le_max_right e₁ e₂)
-  refine ⟨2 ^ q * (Cf + Cg), fun y => ?_⟩
-  calc (f y + g y) ^ q ≤ 2 ^ q * (f y ^ q + g y ^ q) := add_pow_le_two_pow_mul _ _ q
-    _ ≤ 2 ^ q * (Cf * (y.length + 1) ^ max e₁ e₂ + Cg * (y.length + 1) ^ max e₁ e₂) :=
-        Nat.mul_le_mul_left _ (Nat.add_le_add (hCf y) (hCg y))
-    _ = 2 ^ q * (Cf + Cg) * (y.length + 1) ^ max e₁ e₂ := by ring
+  exact ⟨2 ^ q * (Cf + Cg), fun y => (add_pow_le_two_pow_mul _ _ q).trans <|
+    (Nat.mul_le_mul_left _ (Nat.add_le_add (hCf y) (hCg y))).trans_eq (by ring)⟩
 
 private theorem PowBound.mul {f g : List Bool → ℕ} {q e₁ e₂ : ℕ}
     (hf : PowBound f q e₁) (hg : PowBound g q e₂) :
     PowBound (fun y => f y * g y) q (e₁ + e₂) := by
   obtain ⟨Cf, hCf⟩ := hf
   obtain ⟨Cg, hCg⟩ := hg
-  refine ⟨Cf * Cg, fun y => ?_⟩
-  rw [mul_pow]
-  exact (Nat.mul_le_mul (hCf y) (hCg y)).trans_eq (by rw [Nat.mul_mul_mul_comm, ← pow_add])
+  exact ⟨Cf * Cg, fun y => (mul_pow ..).le.trans <|
+    (Nat.mul_le_mul (hCf y) (hCg y)).trans_eq (by rw [Nat.mul_mul_mul_comm, ← pow_add])⟩
 
 private theorem PowBound.double {f : List Bool → ℕ} {q e : ℕ}
     (hf : PowBound f q e) : PowBound f (2 * q) (2 * e) := by
   obtain ⟨C, hC⟩ := hf
-  refine ⟨C ^ 2, fun y => ?_⟩
-  calc f y ^ (2 * q) = (f y ^ q) ^ 2 := by rw [Nat.mul_comm, pow_mul]
-    _ ≤ (C * (y.length + 1) ^ e) ^ 2 := Nat.pow_le_pow_left (hC y) 2
-    _ = C ^ 2 * (y.length + 1) ^ (2 * e) := by rw [mul_pow, ← pow_mul, Nat.mul_comm e 2]
+  exact ⟨C ^ 2, fun y => by
+    rw [Nat.mul_comm 2 q, pow_mul, Nat.mul_comm 2 e, pow_mul, ← mul_pow]
+    exact Nat.pow_le_pow_left (hC y) 2⟩
 
 private theorem PowBound.sqrt_succ {f : List Bool → ℕ} {q e : ℕ}
     (hf : PowBound f q e) : PowBound (fun y => (f y).sqrt + 1) (2 * q) e := by
   obtain ⟨C, hC⟩ := hf
-  refine ⟨(6 ^ q * C + 2 ^ q), fun y => ?_⟩
+  refine ⟨6 ^ q * C + 2 ^ q, fun y => ?_⟩
   have hsq : ((f y).sqrt + 1) ^ 2 ≤ 3 * f y + 1 := by
-    have h1 := Nat.sqrt_le (f y)
-    have h2 := Nat.sqrt_le_self (f y)
-    nlinarith
-  have h1le : 1 ≤ (y.length + 1) ^ e := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  calc ((f y).sqrt + 1) ^ (2 * q)
-      = (((f y).sqrt + 1) ^ 2) ^ q := pow_mul _ 2 q
-    _ ≤ (3 * f y + 1) ^ q := Nat.pow_le_pow_left hsq q
-    _ ≤ 2 ^ q * ((3 * f y) ^ q + 1 ^ q) := add_pow_le_two_pow_mul _ 1 q
-    _ = 6 ^ q * f y ^ q + 2 ^ q := by
-        rw [one_pow, mul_pow, mul_add, mul_one, ← mul_assoc, ← mul_pow]; norm_num
-    _ ≤ 6 ^ q * (C * (y.length + 1) ^ e) + 2 ^ q * (y.length + 1) ^ e :=
-        Nat.add_le_add (Nat.mul_le_mul_left _ (hC y)) (Nat.le_mul_of_pos_right _ h1le)
-    _ = (6 ^ q * C + 2 ^ q) * (y.length + 1) ^ e := by ring
+    nlinarith [Nat.sqrt_le (f y), Nat.sqrt_le_self (f y)]
+  have h1 : ((f y).sqrt + 1) ^ (2 * q) ≤ 6 ^ q * f y ^ q + 2 ^ q := by
+    rw [pow_mul]
+    refine (Nat.pow_le_pow_left hsq q).trans <| (add_pow_le_two_pow_mul _ 1 q).trans_eq ?_
+    rw [one_pow, mul_pow, mul_add, mul_one, ← mul_assoc, ← mul_pow]
+    norm_num
+  have h1le := Nat.one_le_pow e (y.length + 1) (Nat.succ_pos _)
+  nlinarith [Nat.mul_le_mul_left (6 ^ q) (hC y), Nat.mul_le_mul_left (2 ^ q) h1le]
 
 private theorem PowBound.of_comp_succ {g : ℕ → ℕ} {mF : List Bool → ℕ}
     {q e C cM K₁ k : ℕ}
@@ -306,18 +266,19 @@ private theorem PowBound.of_comp_succ {g : ℕ → ℕ} {mF : List Bool → ℕ}
     PowBound (fun y => cM * (g (mF y) + 1)) q (k * e) := by
   refine ⟨(2 * cM) ^ q * (C * K₁ ^ e + 1), fun y => ?_⟩
   have h1 : g (mF y) ^ q ≤ C * K₁ ^ e * (y.length + 1) ^ (k * e) :=
-    (hg _).trans ((Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (hm y) e)).trans_eq
-      (by rw [mul_pow, ← pow_mul]; ring))
-  have h1le : 1 ≤ (y.length + 1) ^ (k * e) := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  calc (cM * (g (mF y) + 1)) ^ q
-      = cM ^ q * (g (mF y) + 1) ^ q := mul_pow _ _ _
-    _ ≤ cM ^ q * (2 ^ q * (g (mF y) ^ q + 1 ^ q)) :=
-        Nat.mul_le_mul_left _ (add_pow_le_two_pow_mul _ 1 q)
-    _ = (2 * cM) ^ q * (g (mF y) ^ q + 1) := by
-        rw [one_pow, ← mul_assoc, ← mul_pow, Nat.mul_comm cM 2]
-    _ ≤ (2 * cM) ^ q * ((C * K₁ ^ e + 1) * (y.length + 1) ^ (k * e)) :=
-        Nat.mul_le_mul_left _ (by rw [add_one_mul]; omega)
-    _ = (2 * cM) ^ q * (C * K₁ ^ e + 1) * (y.length + 1) ^ (k * e) := by ring
+    (hg _).trans <| (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (hm y) e)).trans_eq
+      (by rw [mul_pow, ← pow_mul, ← Nat.mul_assoc])
+  have h2 : (cM * (g (mF y) + 1)) ^ q ≤ (2 * cM) ^ q * (g (mF y) ^ q + 1) := by
+    rw [mul_pow, mul_pow, mul_comm (2 ^ q), mul_assoc]
+    exact Nat.mul_le_mul_left _ <|
+      (add_pow_le_two_pow_mul (g (mF y)) 1 q).trans_eq (by rw [one_pow])
+  have h1le := Nat.one_le_pow (k * e) (y.length + 1) (Nat.succ_pos _)
+  nlinarith [Nat.mul_le_mul_left ((2 * cM) ^ q) (Nat.add_le_add h1 h1le)]
+
+private lemma size_succ_le_of_le_mul_pow {m K d n : ℕ} (h : m ≤ K * (n + 1) ^ d) :
+    m.size + 1 ≤ (2 * K + d + 2) * (n.size + 1) :=
+  (Nat.add_le_add_right (Nat.size_le_size (h.trans (Nat.le_add_right _ _))) 1).trans
+    (size_mul_pow_add_le K d n)
 
 /-! ### Virtual-padding speedup from `NTIME(n) ⊆ TISP(t, s)` -/
 
@@ -336,85 +297,61 @@ theorem NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP
   intro A hA
   obtain ⟨V, c, hV, hc⟩ := exists_verifier_of_mem_NTIME hA
   let BA : Set (List Bool) := {x | ∃ w : List Bool, w.length = x.length ∧ V (undelimit x, w) = true}
-  have hBA_NTIME : BA ∈ NTIME encBits id := by
-    have hV' :=
-      hV.comp_linear
-      ((ComputableInOWithOutput.undelimit' (ComputableInOWithOutput.fst encBits encBits)).prod
-      (ComputableInOWithOutput.snd encBits encBits))
-    exact setOf_exists_mem_NTIME (t := id) (C := 10) ComputableInOWithOutput.lengthUnary hV'
+  have hBA_NTIME : BA ∈ NTIME encBits id :=
+    setOf_exists_mem_NTIME (t := id) (C := 10) ComputableInOWithOutput.lengthUnary
+      (hV.comp_linear ((ComputableInOWithOutput.undelimit' (.fst encBits encBits)).prod
+        (.snd encBits encBits)))
       fun x w hw => by
-      have := length_undelimit_le x
-      enc_len [id_eq] at hw ⊢
+        have := length_undelimit_le x
+        enc_len [id_eq] at hw ⊢
   obtain ⟨cM, ⟨numTapes, State, hfin, M, hM⟩, -⟩ := mem_TISP_iff_computableInO.mp (hN hBA_NTIME)
   let padLen (y : List Bool) : ℕ := c * (y.length + 1) ^ k + c
   let ι (y : List Bool) : List Bool := delimit y ++ List.replicate (padLen y) false
   have hιLen (y : List Bool) : (ι y).length = (delimit y).length + padLen y := by
     simp only [ι, List.length_append, List.length_replicate]
-  have hmem_iff (y : List Bool) : ι y ∈ BA ↔ y ∈ A := by
-    simp only [BA, Set.mem_ofPred_eq, ι, undelimit_delimit_append]
-    exact (hc y _ (by enc_len [padLen])).symm
   have hind (y : List Bool) : indicator BA (ι y) = indicator A y := by
-    by_cases hy : y ∈ A <;> simp [indicator, hy, hmem_iff y]
+    rw [Bool.eq_iff_iff, ← indicator_eq_iff.mp rfl, ← indicator_eq_iff.mp rfl]
+    simpa only [BA, Set.mem_ofPred_eq, ι, undelimit_delimit_append] using
+      (hc y _ (by enc_len [padLen])).symm
   rw [show A = {y | indicator A y = true} from Set.ext (indicator_eq_iff.mp rfl)]
   let Kι : ℕ := 2 * c + 3
   have hι_le (y : List Bool) : (ι y).length + 1 ≤ Kι * (y.length + 1) ^ k := by
     rw [hιLen, length_delimit]
-    have h1 : y.length + 1 ≤ (y.length + 1) ^ k := Nat.le_self_pow (by omega) _
-    have h2 := Nat.mul_le_mul_left c (Nat.one_le_pow k (y.length + 1) (Nat.succ_pos _))
     dsimp only [padLen, Kι]
-    rw [Nat.add_mul, Nat.two_mul c, Nat.add_mul]
-    linarith
+    nlinarith [Nat.le_self_pow (by omega : k ≠ 0) (y.length + 1),
+      Nat.one_le_pow k (y.length + 1) (Nat.succ_pos _)]
   let P (y : List Bool) : VPadParam :=
     ((delimit y).map eBit, ((delimit y).length, (delimit y).length + padLen y))
   let D_sz : ℕ := 2 * Kι + k + 2
-  have hι_sz (y : List Bool) : ((ι y).length + 1).size + 1 ≤ D_sz * (y.length.size + 1) :=
-    (Nat.add_le_add_right
-      (Nat.size_le_size ((hι_le y).trans (Nat.le_add_right _ _))) 1).trans
-      (size_mul_pow_add_le Kι k y.length)
   have hpos_sz (y : List Bool) (pos : ℕ) (hpos : pos ≤ (ι y).length + 1) :
-      (encNat pos).length + 1 ≤ D_sz * (y.length.size + 1) := by
-    rw [length_encNat_eq_size]
-    exact (Nat.add_le_add_right (Nat.size_le_size hpos) 1).trans (hι_sz y)
+      (encNat pos).length + 1 ≤ D_sz * (y.length.size + 1) :=
+    (length_encNat_eq_size pos).symm ▸ size_succ_le_of_le_mul_pow (hpos.trans (hι_le y))
   have hpos_lin (y : List Bool) (pos : ℕ) (hpos : pos ≤ (ι y).length + 1) :
-      (encNat pos).length ≤ 8 * D_sz * (y.length + 1) :=
-    ((Nat.le_succ _).trans ((hpos_sz y pos hpos).trans (Nat.mul_le_mul_left D_sz
-      ((Nat.le_self_pow two_ne_zero _).trans (size_succ_sq_le_linear _))))).trans_eq (by ring)
+      (encNat pos).length ≤ D_sz * (y.length + 1) := by
+    nlinarith [hpos_sz y pos hpos, Nat.size_le_self y.length]
   have hP_len (y : List Bool) :
-      (encVPadParam (P y)).length ≤ (16 + 32 * D_sz) * (y.length + 1) := by
-    have h1 := length_encList_map_eBit_le (delimit y)
-    have h2 : (encNat (delimit y).length).length ≤ (delimit y).length := by
-      rw [length_encNat_eq_size]
-      exact Nat.size_le_self _
-    have h3 := hpos_lin y ((delimit y).length + padLen y) (by rw [← hιLen]; omega)
-    have hfr := length_delimit y
+      (encVPadParam (P y)).length ≤ (16 + 4 * D_sz) * (y.length + 1) := by
     simp only [encVPadParam, P, length_encProd]
-    linarith
-  let KL : ℕ := 48 * D_sz ^ 2 + 160 * D_sz + 80
+    linarith [length_encList_map_eBit_le (delimit y),
+      (length_encNat_eq_size (delimit y).length).le.trans (Nat.size_le_self _),
+      hpos_lin y ((delimit y).length + padLen y) (hιLen y ▸ Nat.le_succ _), length_delimit y]
+  let KL : ℕ := 48 * D_sz ^ 2 + 20 * D_sz + 80
   let L (y : List Bool) : ℕ := KL * (y.length + 1) ^ 2
   have hL_bound (y : List Bool) (pos : ℕ) (hpos : pos ≤ (ι y).length + 1) :
       (((encList encUnary (P y).1).length + 1) * ((encNat pos).length + 1) ^ 2 +
         (encProd encVPadParam encNat (P y, pos)).length) +
         (encProd encVPadParam encNat (P y, pos)).length ≤ L y := by
-    have h1 := length_encList_map_eBit_le (delimit y)
-    rw [length_delimit] at h1
-    have hprod : ((encList encUnary (P y).1).length + 1) * ((encNat pos).length + 1) ^ 2 ≤
-        48 * D_sz ^ 2 * (y.length + 1) ^ 2 :=
-      (Nat.mul_le_mul (show (encList encUnary (P y).1).length + 1 ≤ 6 * (y.length + 1) by
-          dsimp only [P]; linarith)
-        (sq_le_eight_mul_of_le_mul_size_succ (hpos_sz y pos hpos))).trans_eq (by ring)
-    have hPl := hP_len y
-    have hpl := hpos_lin y pos hpos
-    have hlin_sq : 4 * (encVPadParam (P y)).length + 2 + 2 * (encNat pos).length ≤
-        (160 * D_sz + 80) * (y.length + 1) ^ 2 :=
-      (show 4 * (encVPadParam (P y)).length + 2 + 2 * (encNat pos).length ≤
-          (160 * D_sz + 80) * (y.length + 1) by nlinarith).trans
-        (Nat.mul_le_mul_left _ (Nat.le_self_pow two_ne_zero _))
+    have hprod := Nat.mul_le_mul
+      (show (encList encUnary (P y).1).length + 1 ≤ 6 * (y.length + 1) by
+        dsimp only [P]
+        linarith [length_encList_map_eBit_le (delimit y), length_delimit y])
+      (sq_le_eight_mul_of_le_mul_size_succ (hpos_sz y pos hpos))
     rw [length_encProd]
     dsimp only [L, KL]
-    linarith
+    nlinarith [hP_len y, hpos_lin y pos hpos, Nat.le_self_pow two_ne_zero (y.length + 1)]
   refine mem_SigmaTwoTIME_of_virtualRun (ι := ι) (g := indicator A) (M := M)
     (T := fun y => cM * (t (ι y).length + 1)) (S := fun y => cM * (s (ι y).length + 1))
-    (fun y => by rw [← hind y]; exact hM (ι y)) (vPadParam_inO c k) vPadLook_inO
+    (fun y => (hind y).symm ▸ hM (ι y)) (vPadParam_inO c k) vPadLook_inO
     (fun y pos _ => vPadLook_eq_inputSymbol y (padLen y) pos)
     (L := L) hL_bound ?_
   have hT_pow : PowBound (fun y => cM * (t (ι y).length + 1)) q (k * p) :=
@@ -422,38 +359,30 @@ theorem NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP
   have hS_pow : PowBound (fun y => cM * (s (ι y).length + 1)) q (k * r) :=
     PowBound.of_comp_succ hs hι_le
   have ⟨M_T, hT_crude⟩ := hT_pow
-  have hT_lin (y : List Bool) : cM * (t (ι y).length + 1) ≤ (M_T + 1) * (y.length + 1) ^ (k * p) :=
-    le_of_pow_le_mul_pow hq <|
-      (hT_crude y).trans (Nat.mul_le_mul_left M_T (Nat.le_self_pow hq.ne' _))
   have hother : PowBound (fun y => (encVPadParam (P y)).length + L y +
         ((ι y).length.size + 1) ^ 2 + ((cM * (t (ι y).length + 1)).size + 1) ^ 2)
       (2 * q) (2 * (2 * q)) := by
     let D_T : ℕ := 2 * (M_T + 1) + k * p + 2
-    refine PowBound.of_le_pow (C := (16 + 32 * D_sz) + KL + 8 * D_sz ^ 2 + 8 * D_T ^ 2) fun y => ?_
-    have hT_sq : ((cM * (t (ι y).length + 1)).size + 1) ^ 2 ≤ 8 * D_T ^ 2 * (y.length + 1) :=
-      sq_le_eight_mul_of_le_mul_size_succ <|
-        (Nat.add_le_add_right (Nat.size_le_size ((hT_lin y).trans (Nat.le_add_right _ _)))
-          1).trans (size_mul_pow_add_le (M_T + 1) (k * p) y.length)
-    have hm_sq : ((ι y).length.size + 1) ^ 2 ≤ 8 * D_sz ^ 2 * (y.length + 1) :=
-      sq_le_eight_mul_of_le_mul_size_succ <|
-        (Nat.add_le_add_right (Nat.size_le_size (Nat.le_succ _)) 1).trans (hι_sz y)
-    have hsq : y.length + 1 ≤ (y.length + 1) ^ 2 := Nat.le_self_pow two_ne_zero _
-    have hPl := hP_len y
+    refine PowBound.of_le_pow (C := (16 + 4 * D_sz) + KL + 8 * D_sz ^ 2 + 8 * D_T ^ 2) fun y => ?_
+    have hT_lin : cM * (t (ι y).length + 1) ≤ (M_T + 1) * (y.length + 1) ^ (k * p) :=
+      le_of_pow_le_mul_pow hq <|
+        (hT_crude y).trans (Nat.mul_le_mul_left M_T (Nat.le_self_pow hq.ne' _))
+    have h1 := Nat.mul_le_mul_left (16 + 4 * D_sz + 8 * D_sz ^ 2 + 8 * D_T ^ 2)
+      (Nat.le_self_pow two_ne_zero (y.length + 1))
     dsimp only [L]
-    nlinarith
-  have hW : PowBound (fun y => cM * (s (ι y).length + 1) + ((encVPadParam (P y)).length + L y +
-        ((ι y).length.size + 1) ^ 2 + ((cM * (t (ι y).length + 1)).size + 1) ^ 2))
-      (2 * q) (2 * max (k * r) (2 * q)) := by
-    simpa only [Nat.mul_max_mul_left] using hS_pow.double.add hother
-  obtain ⟨K_p, hK_p⟩ := (hT_pow.sqrt_succ.mul hW).mono_exp ha
+    linarith [hP_len y,
+      (sq_le_eight_mul_of_le_mul_size_succ (size_succ_le_of_le_mul_pow hT_lin) :
+        _ ≤ 8 * D_T ^ 2 * (y.length + 1)),
+      (sq_le_eight_mul_of_le_mul_size_succ
+        (size_succ_le_of_le_mul_pow ((Nat.le_succ _).trans (hι_le y))) :
+        _ ≤ 8 * D_sz ^ 2 * (y.length + 1))]
+  obtain ⟨K_p, hK_p⟩ := (hT_pow.sqrt_succ.mul
+    (by simpa only [Nat.mul_max_mul_left] using hS_pow.double.add hother)).mono_exp ha
   refine ⟨K_p + 1, fun y => ?_⟩
-  have hprod : ((Nat.sqrt (cM * (t (ι y).length + 1)) + 1) *
-      (cM * (s (ι y).length + 1) + (encVPadParam (P y)).length + L y +
-        ((ι y).length.size + 1) ^ 2 + ((cM * (t (ι y).length + 1)).size + 1) ^ 2)) ^ (2 * q) ≤
-      K_p * ((y.length + 1) ^ a) ^ (2 * q) := by
-    simpa only [Nat.add_assoc, ← pow_mul, Nat.mul_comm a (2 * q)] using hK_p y
   simp only [encBits_apply]
-  exact (le_of_pow_le_mul_pow (by omega : 0 < 2 * q) hprod).trans (Nat.le_add_right _ _)
+  exact (le_of_pow_le_mul_pow (by omega : 0 < 2 * q) (by
+    simpa only [Nat.add_assoc, ← pow_mul, Nat.mul_comm a (2 * q)] using hK_p y)).trans
+    (Nat.le_add_right _ _)
 
 /-! ### Master polynomial time–space lower bound for `NTIME(n)` -/
 
@@ -469,30 +398,22 @@ theorem NTIME_id_not_subset_DTIME_of_speedup {t : ℕ → ℕ} {p r q u C D : �
     ¬ NTIME encBits id ⊆ DTIME encBits t := by
   intro hN
   have hq : 0 < q := Nat.pos_of_ne_zero fun h => by simp [h] at hgap
-  obtain ⟨m, hm⟩ : ∃ m, m = (D + 1) * u + q := ⟨_, rfl⟩
-  have hm0 : 0 < m := by omega
-  obtain ⟨a, ha⟩ : ∃ a, a = m * p + 2 * m * r + (D + 1) := ⟨_, rfl⟩
-  -- the room that the strict inequality leaves, for this choice of `m`
-  have hroom : a * u + q ≤ 2 * q * m * q := by
-    have h1 := Nat.mul_le_mul_left m (show u * (p + 2 * r) + 1 ≤ 2 * q ^ 2 by omega)
-    have h2 : a * u + q = m * (u * (p + 2 * r) + 1) := by
-      rw [ha, hm]
-      ring
-    have h3 : 2 * q * m * q = m * (2 * q ^ 2) := by ring
-    omega
+  let m := (D + 1) * u + q
+  let a := m * p + 2 * m * r + (D + 1)
   have hbound : a * u ≤ (2 * q * m - 1) * q := by
+    have hroom : a * u + q ≤ 2 * q * m * q :=
+      (by dsimp only [a, m]; ring : a * u + q = m * (u * (p + 2 * r) + 1)).trans_le <|
+        (Nat.mul_le_mul_left m hgap).trans_eq (by ring)
     rw [Nat.sub_mul, Nat.one_mul]
     omega
   have hab : a ≤ 2 * q * m - 1 :=
     Nat.le_of_mul_le_mul_right ((Nat.mul_le_mul_left a hqu).trans hbound) hq
-  have ha1 : 1 ≤ a := by omega
-  have hlt : 2 * q * m - 1 < 2 * q * m := by
-    have := Nat.mul_pos (Nat.mul_pos Nat.two_pos hq) hm0
-    omega
-  exact (NTIME_succ_pow_ssubset_NTIME_succ_pow (ha1.trans hab) hlt).2 <|
-    (speedup m hm0).trans <| (SigmaTwoTIME_mono fun n =>
-      Nat.pow_le_pow_right (Nat.succ_pos n) (show m * p + 2 * m * r + D ≤ a by omega)).trans
-      (SigmaTwoTIME_succ_pow_subset_NTIME_succ_pow hN ht hq ha1 hab hbound)
+  have h2qm : 0 < 2 * q * m := by positivity
+  exact (NTIME_succ_pow_ssubset_NTIME_succ_pow (by omega)
+      (by omega : 2 * q * m - 1 < 2 * q * m)).2 <|
+    (speedup m (by omega)).trans <| (SigmaTwoTIME_mono fun n =>
+      Nat.pow_le_pow_right (Nat.succ_pos n) (by omega : m * p + 2 * m * r + D ≤ a)).trans
+      (SigmaTwoTIME_succ_pow_subset_NTIME_succ_pow hN ht hq (by omega) hab hbound)
 
 /-- **Master polynomial `MultiTapeTM` time–space lower bound for `NTIME(n)`**
 (sequential single-head read-only `MultiTapeTM` specialization after [Fortnow2000],
@@ -509,19 +430,14 @@ theorem NTIME_id_not_subset_TISP_of_mul_add_lt {t s : ℕ → ℕ} {p r q C : �
   intro hN
   have hq : 0 < q := by omega
   have hgap : max p q * (p + 2 * r) < 2 * q ^ 2 := by
-    rcases le_total p q with h | h
-    · rw [max_eq_right h, show 2 * q ^ 2 = q * (2 * q) by ring]
-      exact Nat.mul_lt_mul_of_pos_left hlin hq
-    · rwa [max_eq_left h]
+    rcases le_total p q with h | h <;> simp only [h, max_eq_right, max_eq_left] <;> nlinarith
   refine NTIME_id_not_subset_DTIME_of_speedup (u := max p q) (D := 2)
     (fun m => (ht m).trans (Nat.mul_le_mul_left C
       (Nat.pow_le_pow_right (Nat.succ_pos m) (le_max_left p q))))
     (le_max_right p q) hgap (fun m hm => ?_) (hN.trans TISP_subset_DTIME)
-  refine NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP hN ht hs hq
-    (Nat.mul_pos (Nat.mul_pos Nat.two_pos hq) hm) ?_
-  have h1 := max_le_add_of_nonneg (Nat.zero_le (2 * q * m * r)) (Nat.zero_le (2 * q))
-  have h2 : 2 * q * (m * p + 2 * m * r + 2) =
-      2 * q * m * p + 2 * (2 * q * m * r) + 2 * (2 * q) := by ring
+  refine NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP hN ht hs hq (by nlinarith) ?_
+  have : 2 * q * (m * p + 2 * m * r + 2) = 2 * q * m * p + 2 * (2 * q * m * r) + 2 * (2 * q) := by
+    ring
   omega
 
 /-! ### Real-exponent, Arora–Barak §5.4 (`n^{1.2}, n^{0.2}`), and Lipton–Viglas bounds -/
@@ -530,12 +446,10 @@ theorem NTIME_id_not_subset_TISP_of_mul_add_lt {t s : ℕ → ℕ} {p r q C : �
 theorem floor_rpow_le_one_of_nonpos {α : ℝ} (hα : α ≤ 0) (n : ℕ) :
     ⌊(n : ℝ) ^ α⌋₊ ≤ 1 := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · rcases eq_or_lt_of_le hα with rfl | hlt
-    · simp
-    · simp [Real.zero_rpow hlt.ne]
-  · refine Nat.floor_le_of_le ?_
-    simpa only [Nat.cast_one] using
-      (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn) hα).trans_eq (Real.rpow_zero _)
+  · by_cases h0 : α = 0 <;> simp [h0, Real.zero_rpow]
+  · exact Nat.floor_le_of_le <| by
+      simpa using (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn) hα).trans_eq
+        (Real.rpow_zero _)
 
 /-- For `α * q ≤ p`, `⌊n ^ α⌋₊ ^ q ≤ (n + 1) ^ p`. -/
 theorem floor_rpow_pow_le_succ_pow {α : ℝ} {p q : ℕ}
@@ -544,68 +458,42 @@ theorem floor_rpow_pow_le_succ_pow {α : ℝ} {p q : ℕ}
   rcases le_or_gt α 0 with hα0 | hα0
   · exact ((Nat.pow_le_pow_left (floor_rpow_le_one_of_nonpos hα0 n) q).trans_eq
       (one_pow q)).trans (Nat.one_le_pow _ _ (Nat.succ_pos n))
-  · have hn1 : (1 : ℝ) ≤ (n + 1 : ℕ) := by exact_mod_cast Nat.succ_pos n
-    have hfloor : (⌊(n : ℝ) ^ α⌋₊ : ℝ) ≤ ((n + 1 : ℕ) : ℝ) ^ α :=
-      (Nat.floor_le (Real.rpow_nonneg (Nat.cast_nonneg n) α)).trans
-        (Real.rpow_le_rpow (Nat.cast_nonneg n) (by exact_mod_cast Nat.le_succ n) hα0.le)
-    have hreal : ((⌊(n : ℝ) ^ α⌋₊ ^ q : ℕ) : ℝ) ≤ (((n + 1) ^ p : ℕ) : ℝ) := by
-      rw [Nat.cast_pow, Nat.cast_pow]
-      calc (⌊(n : ℝ) ^ α⌋₊ : ℝ) ^ q
-          ≤ (((n + 1 : ℕ) : ℝ) ^ α) ^ q := pow_le_pow_left₀ (Nat.cast_nonneg _) hfloor q
-        _ = ((n + 1 : ℕ) : ℝ) ^ (α * (q : ℝ)) := by
-            rw [← Real.rpow_natCast (((n + 1 : ℕ) : ℝ) ^ α) q, ← Real.rpow_mul (by positivity)]
-        _ ≤ ((n + 1 : ℕ) : ℝ) ^ p := by
-            rw [← Real.rpow_natCast]; exact Real.rpow_le_rpow_of_exponent_le hn1 hα
-    exact_mod_cast hreal
+  · suffices ((⌊(n : ℝ) ^ α⌋₊ ^ q : ℕ) : ℝ) ≤ (((n + 1) ^ p : ℕ) : ℝ) from mod_cast this
+    have hn1 : (1 : ℝ) ≤ (n + 1 : ℕ) := by exact_mod_cast Nat.succ_pos n
+    rw [Nat.cast_pow, Nat.cast_pow]
+    calc (⌊(n : ℝ) ^ α⌋₊ : ℝ) ^ q
+        ≤ (((n + 1 : ℕ) : ℝ) ^ α) ^ q := pow_le_pow_left₀ (Nat.cast_nonneg _)
+          ((Nat.floor_le (by positivity)).trans
+            (Real.rpow_le_rpow (Nat.cast_nonneg n) (by exact_mod_cast Nat.le_succ n) hα0.le)) q
+      _ = ((n + 1 : ℕ) : ℝ) ^ (α * q) := by
+          rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]
+      _ ≤ ((n + 1 : ℕ) : ℝ) ^ (p : ℝ) := Real.rpow_le_rpow_of_exponent_le hn1 hα
+      _ = ((n + 1 : ℕ) : ℝ) ^ p := Real.rpow_natCast _ _
 
 /-- Rational upper-approximation for `α + 2 * β < 2 ∧ α * (α + 2 * β) < 2`. -/
 theorem exists_rat_of_mul_add_lt_two {α β : ℝ} (hα : 0 ≤ α) (hβ : 0 ≤ β)
     (hlin : α + 2 * β < 2) (hquad : α * (α + 2 * β) < 2) :
     ∃ p r q : ℕ, 0 < q ∧ α * q ≤ p ∧ β * q ≤ r ∧ p + 2 * r < 2 * q ∧
       p * (p + 2 * r) < 2 * q ^ 2 := by
-  let g1 : ℝ := 2 - (α + 2 * β)
-  let g2 : ℝ := 2 - α * (α + 2 * β)
-  let δ : ℝ := min (min (g1 / 4) 1) (g2 / (4 * α + 2 * β + 4))
-  have hden : 0 < 4 * α + 2 * β + 4 := by linarith
-  have hδ_pos : 0 < δ := lt_min (lt_min (div_pos (sub_pos.mpr hlin) (by norm_num)) one_pos)
-    (div_pos (sub_pos.mpr hquad) hden)
-  obtain ⟨q, hqR⟩ := exists_nat_gt (1 / δ)
-  have hqR_pos : (0 : ℝ) < q := lt_trans (one_div_pos.mpr hδ_pos) hqR
-  have hq_pos : 0 < q := by exact_mod_cast hqR_pos
-  have h1_lt : 1 < δ * q := by
-    have := (div_lt_iff₀ hδ_pos).mp hqR; linarith [mul_comm (q : ℝ) δ]
+  obtain ⟨q, hq⟩ := exists_nat_gt <| max (max 1 (3 / (2 - (α + 2 * β))))
+    ((4 * α + 2 * β + 3) / (2 - α * (α + 2 * β)))
+  have hq1 : (1 : ℝ) < q := (le_max_left _ _ |>.trans (le_max_left _ _)).trans_lt hq
+  have hq_lin : 3 < q * (2 - (α + 2 * β)) :=
+    (div_lt_iff₀ (by linarith)).mp <| (le_max_right _ _ |>.trans (le_max_left _ _)).trans_lt hq
+  have hq_quad : 4 * α + 2 * β + 3 < q * (2 - α * (α + 2 * β)) :=
+    (div_lt_iff₀ (by linarith)).mp <| (le_max_right _ _).trans_lt hq
   let p : ℕ := ⌊α * q⌋₊ + 1
   let r : ℕ := ⌊β * q⌋₊ + 1
-  have hp_ge : α * q ≤ p := mod_cast (Nat.lt_floor_add_one (α * q)).le
-  have hr_ge : β * q ≤ r := mod_cast (Nat.lt_floor_add_one (β * q)).le
-  have hp_div : (p : ℝ) / q ≤ α + δ := (div_le_iff₀ hqR_pos).2 (by
-    dsimp only [p]; cast_linarith [Nat.floor_le (by positivity : 0 ≤ α * q)])
-  have hr_div : (r : ℝ) / q ≤ β + δ := (div_le_iff₀ hqR_pos).2 (by
-    dsimp only [r]; cast_linarith [Nat.floor_le (by positivity : 0 ≤ β * q)])
-  have hδ1 : δ ≤ g1 / 4 := (min_le_left _ _).trans (min_le_left _ _)
-  have hδ_one : δ ≤ 1 := (min_le_left _ _).trans (min_le_right _ _)
-  have hδ2 : δ * (4 * α + 2 * β + 4) ≤ g2 := (le_div_iff₀ hden).mp (min_le_right _ _)
-  have hlin_nat : p + 2 * r < 2 * q := by
-    suffices ((p + 2 * r : ℕ) : ℝ) < ((2 * q : ℕ) : ℝ) from mod_cast this
-    push_cast
-    refine (div_lt_iff₀ hqR_pos).mp ?_
-    rw [show ((p : ℝ) + 2 * (r : ℝ)) / q = (p : ℝ) / q + 2 * ((r : ℝ) / q) by ring]
-    dsimp only [g1] at hδ1; linarith
-  have hquad_nat : p * (p + 2 * r) < 2 * q ^ 2 := by
-    suffices ((p * (p + 2 * r) : ℕ) : ℝ) < ((2 * q ^ 2 : ℕ) : ℝ) from mod_cast this
-    push_cast
-    have hmul : ((p : ℝ) / q) * ((p : ℝ) / q + 2 * ((r : ℝ) / q)) < 2 := by
-      have hbound : ((p : ℝ) / q) * ((p : ℝ) / q + 2 * ((r : ℝ) / q)) ≤
-          (α + δ) * (α + 2 * β + 3 * δ) :=
-        mul_le_mul hp_div (by linarith) (by positivity) (by linarith)
-      have hδ_sq : δ * δ ≤ δ := mul_le_of_le_one_left hδ_pos.le hδ_one
-      have hexp : (α + δ) * (α + 2 * β + 3 * δ) =
-          α * (α + 2 * β) + δ * (4 * α + 2 * β + 4) + 3 * (δ * δ) - 4 * δ := by ring
-      dsimp only [g2] at hδ2; linarith
-    have hrew : ((p : ℝ) * ((p : ℝ) + 2 * (r : ℝ))) / (q : ℝ) ^ 2 =
-        ((p : ℝ) / q) * ((p : ℝ) / q + 2 * ((r : ℝ) / q)) := by field_simp
-    exact (div_lt_iff₀ (by positivity : 0 < (q : ℝ) ^ 2)).mp (hrew.symm ▸ hmul)
-  exact ⟨p, r, q, hq_pos, hp_ge, hr_ge, hlin_nat, hquad_nat⟩
+  have hfl {x : ℝ} (hx : 0 ≤ x) : ((⌊x⌋₊ + 1 : ℕ) : ℝ) ≤ x + 1 := by
+    simpa only [Nat.cast_add, Nat.cast_one] using add_le_add (Nat.floor_le hx) le_rfl
+  have hp_hi : (p : ℝ) ≤ α * q + 1 := hfl (by positivity)
+  have hr_hi : (r : ℝ) ≤ β * q + 1 := hfl (by positivity)
+  refine ⟨p, r, q, by exact_mod_cast (by linarith : (0 : ℝ) < q),
+    mod_cast (Nat.lt_floor_add_one (α * q)).le, mod_cast (Nat.lt_floor_add_one (β * q)).le, ?_, ?_⟩
+  · exact_mod_cast (by linarith : (p : ℝ) + 2 * r < 2 * q)
+  · have hmul : (p : ℝ) * (p + 2 * r) ≤ (α * q + 1) * ((α + 2 * β) * q + 3) :=
+      mul_le_mul hp_hi (by linarith) (by positivity) (by positivity)
+    exact_mod_cast (by nlinarith : (p : ℝ) * (p + 2 * r) < 2 * (q : ℝ) ^ 2)
 
 /-- Small polynomial space exponent `δ > 0` placing `(√2 - ε, δ)` inside `α * (α + 2 * δ) < 2`. -/
 theorem exists_delta_sqrt_two_sub {ε : ℝ} (hε : 0 < ε) :
@@ -613,24 +501,16 @@ theorem exists_delta_sqrt_two_sub {ε : ℝ} (hε : 0 < ε) :
       (Real.sqrt 2 - ε) * ((Real.sqrt 2 - ε) + 2 * δ) < 2 := by
   set α : ℝ := Real.sqrt 2 - ε
   rcases le_or_gt α 0 with hα0 | hα0
-  · refine ⟨(1 - α) / 2, by linarith, by linarith, ?_⟩
-    rw [show α + 2 * ((1 - α) / 2) = 1 by ring, mul_one]
-    linarith
-  · have hsq2 : Real.sqrt 2 ^ 2 = 2 := Real.sq_sqrt (by norm_num)
-    have hsqrt_lt2 : Real.sqrt 2 < 2 := by
-      rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 2)]
-      exact Real.sqrt_lt_sqrt (by norm_num) (by norm_num)
-    have hα_lt_sqrt : α < Real.sqrt 2 := by dsimp only [α]; linarith
-    have hα_lt2 : α < 2 := hα_lt_sqrt.trans hsqrt_lt2
-    have hα_sq_lt2 : α ^ 2 < 2 := by rw [← hsq2]; exact sq_lt_sq' (by linarith) hα_lt_sqrt
-    let δ : ℝ := min ((2 - α) / 4) ((2 - α ^ 2) / (4 * α))
-    have hδ : 0 < δ := lt_min (by linarith) (div_pos (by linarith) (by linarith))
-    have hδ1 : δ ≤ (2 - α) / 4 := min_le_left _ _
-    have h2αδ : 2 * α * δ ≤ (2 - α ^ 2) / 2 := by
-      have h := (le_div_iff₀ (by linarith : 0 < 4 * α)).mp (min_le_right _ _ : δ ≤ _)
-      linarith
-    have hexp : α * (α + 2 * δ) = α ^ 2 + 2 * α * δ := by ring
-    exact ⟨δ, hδ, by linarith, by linarith⟩
+  · exact ⟨(1 - α) / 2, by linarith, by linarith, by nlinarith⟩
+  · have hα_sq : α ^ 2 < 2 := by
+      nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2),
+        mul_pos hε (by linarith [Real.sqrt_nonneg 2] : 0 < Real.sqrt 2 + α)]
+    refine ⟨min ((2 - α) / 4) ((2 - α ^ 2) / (4 * α)),
+      lt_min (by nlinarith) (div_pos (by linarith) (by linarith)), ?_, ?_⟩
+    · nlinarith [min_le_left ((2 - α) / 4) ((2 - α ^ 2) / (4 * α))]
+    · have := (le_div_iff₀ (by linarith : 0 < 4 * α)).mp
+        (min_le_right ((2 - α) / 4) ((2 - α ^ 2) / (4 * α)))
+      nlinarith
 
 /-- Polylogarithmic space `(⌊log₂ n⌋ + 1) ^ d` lies inside `⌊n ^ δ⌋₊` space for every `δ > 0`. -/
 theorem TISP_polylog_subset_rpow {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ}
@@ -639,19 +519,17 @@ theorem TISP_polylog_subset_rpow {α : Type} {enc : α ↪ List Bool} {t : ℕ �
   obtain ⟨N₀, hN₀⟩ := eventually_atTop.mp <|
     Nat.eventually_mul_log_add_pow_le_rpow (b := 2) one_lt_two 0 1 d one_pos hδ
   let C : ℕ := (Nat.log2 N₀ + 1) ^ d + 1
-  have hC1 : 1 ≤ C := by dsimp only [C]; omega
-  refine TISP_mono_of_le_mul_add (C := C)
-    (fun n => (Nat.le_mul_of_pos_left _ hC1).trans (Nat.le_add_right _ _)) (fun n => ?_)
+  have hC : 1 ≤ C := Nat.succ_pos _
+  refine TISP_mono_of_le_mul_add (C := C) (fun n => by nlinarith) fun n => ?_
   by_cases hn : N₀ ≤ n
   · have hreal : (((Nat.log2 n + 1) ^ d : ℕ) : ℝ) ≤ (n : ℝ) ^ δ := by
-      have h := hN₀ n hn
-      simp only [add_zero, one_mul] at h
-      rw [Nat.log2_eq_log_two]; exact_mod_cast h
-    exact (Nat.le_floor hreal).trans ((Nat.le_mul_of_pos_left _ hC1).trans (Nat.le_add_right _ _))
-  · have hlog : Nat.log2 n ≤ Nat.log2 N₀ := by
-      rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]; exact Nat.log_mono_right (by omega)
-    have hpow := Nat.pow_le_pow_left (by omega : Nat.log2 n + 1 ≤ Nat.log2 N₀ + 1) d
-    dsimp only [C]; omega
+      simpa [Nat.log2_eq_log_two] using hN₀ n hn
+    nlinarith [Nat.le_floor hreal]
+  · have hpow : (Nat.log2 n + 1) ^ d ≤ (Nat.log2 N₀ + 1) ^ d := by
+      simp only [Nat.log2_eq_log_two]
+      exact Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.log_mono_right (by omega)) 1) d
+    dsimp only [C]
+    omega
 
 /-- Real exponents of the region reduce to rational ones: time `n ^ α` with space `n ^ β` lies
 within bounds `t`, `s` whose exponents `p / q`, `r / q` are rationals of the same region. -/
