@@ -22,6 +22,8 @@ On an isometric patch, the points that can be added at no cost form a convex set
 
 * `delta_insert_eq_of_between` handles a point on a metric segment.
 * `delta_insert_eq_of_mem_convexHull` handles any point in the convex hull of the sites.
+* `delta_image_union_eq_of_subset_hull` adds any finite subset of the hull at once.
+* `delta_image_le_of_subset_convexHull` compares prices on the hull of the larger configuration.
 
 ## References
 
@@ -80,5 +82,36 @@ theorem delta_insert_eq_of_mem_convexHull [Infinite K] {E : Type*} [NormedAddCom
     (mem_insert_of_mem (mem_insert_self ..)) (e c) hmetric
   have hWF : W ⊆ F := (subset_insert (e b) W).trans (subset_insert ..)
   exact (S.delta_mono (insert_subset_insert _ hWF)).trans (hfree.le.trans hF)
+
+variable [Infinite K] {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+/-- On the hull of a finite configuration, an isometry preserves its diagonal price
+when any finite set of points from that hull is adjoined. -/
+theorem delta_image_union_eq_of_subset_hull [DecidableEq E] (e : E → Y) {A : Finset E}
+    (he : ∀ x ∈ convexHull ℝ (A : Set E), ∀ y ∈ convexHull ℝ (A : Set E),
+      dist (e x) (e y) = dist x y) (R : Finset E)
+    (hR : (R : Set E) ⊆ convexHull ℝ (A : Set E)) :
+    S.delta ((R ∪ A).image e) = S.delta (A.image e) := by
+  induction R using Finset.induction_on with
+  | empty => simp
+  | insert x R _ ih =>
+    have hsmall : (R : Set E) ⊆ convexHull ℝ (A : Set E) :=
+      fun y hy => hR (mem_insert_of_mem hy)
+    have hh : (A : Set E) ⊆ ↑(R ∪ A) := coe_subset.mpr subset_union_right
+    have hsub : ((R ∪ A : Finset E) : Set E) ⊆ convexHull ℝ (A : Set E) := by
+      rw [coe_union]
+      exact Set.union_subset hsmall (subset_convexHull ℝ _)
+    rw [insert_union, image_insert, S.delta_insert_eq_of_mem_convexHull (convex_convexHull ℝ _)
+      e he hsub (convexHull_mono hh (hR (mem_insert_self ..))), ih hsmall]
+
+/-- Diagonal prices are monotone under hull containment. Only distances within
+the containing hull need to be preserved. -/
+theorem delta_image_le_of_subset_convexHull (e : E → Y) {A B : Finset E}
+    (he : ∀ x ∈ convexHull ℝ (B : Set E), ∀ y ∈ convexHull ℝ (B : Set E),
+      dist (e x) (e y) = dist x y)
+    (h : (A : Set E) ⊆ convexHull ℝ (B : Set E)) : S.delta (A.image e) ≤ S.delta (B.image e) := by
+  classical
+  exact (S.delta_mono (image_subset_image (subset_union_left (s₂ := B)))).trans_eq
+    (S.delta_image_union_eq_of_subset_hull e he A h)
 
 end Cslib.PartyTensor.SpectralSpace
