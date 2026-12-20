@@ -27,6 +27,8 @@ of the size of the hosted machine's private register.
   large enough for the new layout, including devices of odd width.
 * `DepQEnvironmentOn.IsQPTWithAdvice.link_of_reachable` transports the controller
   and advice when a polynomial-time cap covers the replies that the caller can reach.
+* `DepQEnvironmentOn.IsQPTWithPolyAdvice.link_of_reachable` extends the same link
+  to advice that can depend arbitrarily on the classical auxiliary word.
 * `DepQEnvironmentOn.IsQPTWithAdvice.absorbAdversary_of_reachable` applies the result
   to an adversary lifted past a party port.
 * `DepQEnvironmentOn.IsQPTWithAdvice.isQPT_run_of_reachable` gives the output law
@@ -116,6 +118,18 @@ theorem DepQEnvironmentOn.IsQPTWithAdvice.link
     (hMR : QMachine.IsDepReplyBounded M iI iS lendI) (C : Finset (Fin n)) :
     (Z.link M C).IsQPTWithAdvice iI lendI a.interleave :=
   hZ.link_of_reachable hM C (.of_global Z C hMR)
+
+/-- Linking also preserves polynomial-width advice chosen separately for each auxiliary
+word. One controller, placement and doubled width schedule work for all word families. -/
+theorem DepQEnvironmentOn.IsQPTWithPolyAdvice.link_of_reachable
+    (hZ : Z.IsQPTWithPolyAdvice iS lendS) (hM : QMachine.IsDepQPTFamily M iI iS lendI lendS)
+    (C : Finset (Fin n)) (hcap : Computational.DepReplyCap M iI iS lendI C Z) :
+    (Z.link M C).IsQPTWithPolyAdvice iI lendI := by
+  refine DepQEnvironmentOn.HasQPTController.link_of_reachable hZ hM C hcap ?_
+  rintro _ q ⟨width, hpoly, hi⟩
+  refine ⟨fun κ => 2 * width κ, (PolynomiallyBounded.const 2).mul hpoly, fun z => ?_⟩
+  obtain ⟨a, rfl, ha⟩ := hi z
+  exact ⟨a.interleave, funext a.interleave_width, fun κ => (ha κ).interleave (q κ)⟩
 
 end Link
 

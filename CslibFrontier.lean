@@ -5865,6 +5865,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDeco
 public import CslibFrontier.Foundations.Analysis.ODE.SingleInputGain
 public import CslibFrontier.DataStructure.AdjacencyList.Memory
 public import CslibFrontier.Computability.Distributed.AsyncByzantine.Bracha
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.AbsorbQPT
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification.ParallelRepeat
 public import CslibFrontier.Foundations.Probability.InnerProductResampling
 public import CslibFrontier.Computability.WordRAM.StridedComparisonCount
