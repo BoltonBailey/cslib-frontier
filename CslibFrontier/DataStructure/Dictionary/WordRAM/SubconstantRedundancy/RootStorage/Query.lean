@@ -42,9 +42,10 @@ Extends `CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ro
 ## Main results
 
 * `RootStorage.rootMapPrefix_congr`, `RootStorage.rootMapPrefix_eq_some_iff`,
-  `RootStorage.rootCountsOf_congr`, `RootStorage.RootStorageRep.count_eq_card_dom`: root-array
-  lookup characterization, header-count congruence, and active-count vs. `StorageTable`
-  domain-cardinality equality.
+  `RootStorage.rootCountsOf_congr`, `RootStorage.rootForestPot_eq_of_hdr_dir`,
+  `RootStorage.RootStorageRep.count_eq_card_dom`: root-array lookup characterization,
+  header-count/potential congruence, and active-count vs. `StorageTable` domain-cardinality
+  equality.
 * `RootStorage.rootQueryGenProg_framedTriple`, `RootStorage.realizes_rootQueryGen`: exact
   read-only lookup certificates (`cost ≤ 270`, `∅` frame).
 * `RootStorage.rootOverwriteGenProg_framedTriple`, `RootStorage.realizes_rootOverwriteGen`:
@@ -189,7 +190,9 @@ theorem rootCountsOf_congr {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
   · exact rootHdr_read_congr (by omega) hhdr
   · rfl
 
-private theorem rootForestPot_eq_of_hdr_dir {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
+/-- `rootForestPot` depends only on `readBitsAt` values in `[fe.forestBitOff, rootSlicesOff fe)`
+and `[rootPoolOff fe, rootPoolValOff fe)`. -/
+theorem rootForestPot_eq_of_hdr_dir {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
     (hhdr : ∀ off width, fe.forestBitOff ≤ off → off + width ≤ rootSlicesOff fe →
       readBitsAt fe.streamBase off width fe.w mem' =
         readBitsAt fe.streamBase off width fe.w mem)

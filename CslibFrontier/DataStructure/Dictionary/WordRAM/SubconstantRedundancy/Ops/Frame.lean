@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Query
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSampleBase
 import CslibFrontier.Tactic.StrideOmega.Facts
 import CslibFrontier.Tactic.WramOmega
@@ -16,15 +17,16 @@ import CslibFrontier.Tactic.WramOmega
 # Non-Workspace Bitstream Congruence for `TreeMemRep`
 
 Original formalization infrastructure toward `#5349` ([LiLiangYuZhou2024], `arXiv:2310.20536v1`,
-Section 5). Proves `congrTreeMemRep_nonwork`, preserving `TreeMemRep h w base scheme st padCard`
-across any memory mutation preserving the Four-Russians `clmul` table, the pre-workspace
-bitstream prefix `[0, workTmpHdrOffOf P)`, and the post-workspace bitstream payload
-`[forestBitOffOf P, layoutTotalBits h)`.
+Section 5). Proves `congrTreeMemRep_nonwork` (preserving `TreeMemRep h w base scheme st padCard`
+across non-workspace mutations) and `congrTreeMemRep_stream` (whole-bitstream preservation of both
+`TreeMemRep` and `rootForestPot`).
 
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.congrTreeMemRep_nonwork`:
   non-workspace frame congruence for `TreeMemRep` under `U ≤ 2 ^ w`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.congrTreeMemRep_stream`:
+  whole-bitstream frame preservation of `TreeMemRep` and `rootForestPot`.
 
 ## References
 
@@ -539,6 +541,59 @@ theorem congrTreeMemRep_nonwork {U V n R p_min q_min p_max q_max w base padCard 
       leavesRep := congrTreeMemRep_leaf h hrep.leavesRep hrba_pre hrba_pay
       sentCount_eq := hsc
       padCard_eq := ⟨hrep.padCard_eq.1, hpc⟩ }
+
+/-- Whole-bitstream frame congruence for `TreeMemRep` and `rootForestPot`: any memory mutation
+preserving the `clmul` table and every bitstream word in
+`[streamBase, streamBase + packedWords (layoutTotalBits h) 1 w)` preserves both
+`TreeMemRep h w base scheme st padCard` and `rootForestPot tl.fe`. -/
+theorem congrTreeMemRep_stream {U V n R p_min q_min p_max q_max w base padCard : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max}
+    {scheme : DynamicMatching.Scheme
+      (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
+      ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
+    {st : (canonicalSchedule h).TreeState} {mem mem' : ℕ → ℕ}
+    (hw_pos : 0 < w) (hU : U ≤ 2 ^ w)
+    (hrep : TreeMemRep h w base scheme st padCard mem)
+    (hcl : ClmulTabRep (canonicalTreeLayout h w base).dfs.sc.clmulBase
+      (clmulChunkBits (canonicalSchedule h).cap) w mem')
+    (hst : ∀ a, (canonicalTreeLayout h w base).mm.streamBase ≤ a →
+      a < (canonicalTreeLayout h w base).mm.streamBase +
+        packedWords (layoutTotalBits h) 1 w →
+      mem' a = mem a) :
+    let tl := canonicalTreeLayout h w base
+    TreeMemRep h w base scheme st padCard mem' ∧
+    rootForestPot tl.fe mem' = rootForestPot tl.fe mem := by
+  intro tl
+  have hwth_le : workTmpHdrOffOf (canonicalSchedule h) ≤ layoutTotalBits h := by
+    dsimp only [layoutTotalBits, leafSlotsBaseOffOf, payloadBaseOffOf, forestBitOffOf,
+      workRKeysOffOf, workRootOverflowSlotsOffOf, workRootOverflowCntOffOf,
+      workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf, workSubtreeItemsOffOf,
+      workRadixCntOffOf, workRadixTmpOffOf, workRadixArrOffOf, workPathOffOf]
+    omega
+  have hrba_all : ∀ off width, off + width ≤ layoutTotalBits h →
+      readBitsAt tl.mm.streamBase off width w mem' =
+        readBitsAt tl.mm.streamBase off width w mem := fun _ _ hle =>
+    readBitsAt_congr_of_add_le hw_pos hle hst
+  have hrep' := congrTreeMemRep_nonwork hU hrep hcl
+    (fun off width hhi => hrba_all off width (hhi.trans hwth_le))
+    (fun _ _ _ => hrba_all _ _)
+  have hfbo_tb : tl.fe.forestBitOff + rootForestBits tl.fe ≤ layoutTotalBits h := by
+    change forestBitOffOf (canonicalSchedule h) +
+      rootForestBits (canonicalRootForestEnv h 0 0 (forestBitOffOf (canonicalSchedule h))) ≤
+      layoutTotalBits h
+    dsimp only [layoutTotalBits, leafSlotsBaseOffOf, payloadBaseOffOf]
+    omega
+  have hpot' : rootForestPot tl.fe mem' = rootForestPot tl.fe mem := by
+    refine rootForestPot_eq_of_hdr_dir
+      (fun off width _ hhi => hrba_all off width ?_)
+      (fun off width _ hhi => hrba_all off width ?_)
+    · dsimp only [rootSlicesOff, rootQuotArrOff, rootKeyArrOff, rootForestBits,
+        rootForestMetaBits] at hhi hfbo_tb ⊢
+      omega
+    · dsimp only [rootPoolValOff, rootPoolOff, rootQuotArrOff, rootKeyArrOff,
+        rootSlicesOff, rootForestBits, rootForestMetaBits] at hhi hfbo_tb ⊢
+      omega
+  exact ⟨hrep', hpot'⟩
 
 /-! ## Section 2: Non-Vacuity Check -/
 
