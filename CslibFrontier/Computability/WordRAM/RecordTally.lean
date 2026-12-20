@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.Fits
+import Mathlib.Data.Fintype.Fin
 
 /-!
 # Native tally of counter addresses
@@ -26,6 +28,8 @@ uses the final count at each target to bound all increments at that target.
 
 * `Cslib.WordRAM.RecordTally.address_counts_exec`: each cell gains its address multiplicity,
   and execution takes exactly eight ticks per input address plus two for the exit.
+* `add_numbered_exec` adds a stream of finite indices to a contiguous counter bank
+  and preserves all memory outside it.
 -/
 
 public section
@@ -130,5 +134,50 @@ theorem address_counts_exec (w : ℕ) (xs : List ℕ) (x : Data 6) (ho : x.regs 
 
 /-- Initial registers for the six-register native tally pass. -/
 @[expose] def initial (src size : ℕ) (mem : ℕ → ℕ) : Data 6 := ⟨![src, size, 1, 0, 0, 0], mem⟩
+
+/-- Add the multiplicities of a numbered row to an existing bank. Only counters in
+the row need room for their final value. All other memory is preserved. -/
+theorem add_numbered_exec {w u k : ℕ} (entries counters : ℕ)
+    (labels : Fin u → Fin k) (mem : ℕ → ℕ)
+    (hSep : entries + u ≤ counters) (hEnd : Fits w (counters + k))
+    (hRead : ∀ i : Fin u, mem (entries + i.val) = counters + (labels i).val)
+    (hCap : ∀ i, Fits w (mem (counters + (labels i).val) + (List.ofFn labels).count (labels i))) :
+    ∃ y, Exec w code (initial entries u mem) y (8 * u + 2) ∧
+      (∀ j, y.mem (counters + j.val) = mem (counters + j.val) + (List.ofFn labels).count j) ∧
+      ∀ a, a < counters ∨ counters + k ≤ a → y.mem a = mem a := by
+  let x := initial entries u mem
+  rcases u.eq_zero_or_pos with rfl | hu
+  · refine ⟨x, .loop_exit (show ¬ (0 : ℕ) < 0 from lt_irrefl _), ?_, fun _ _ => rfl⟩
+    intro j
+    simp [x, initial]
+  let addresses := List.ofFn fun i => counters + (labels i).val
+  have len : addresses.length = u := List.length_ofFn
+  have count (j : Fin k) :
+      addresses.count (counters + j.val) = (List.ofFn labels).count j := by
+    simp only [addresses, List.count_ofFn, Nat.add_left_cancel_iff, Fin.val_inj]
+  have stream (i : ℕ) (hi : i < addresses.length) : x.mem (x.regs 0 + i) = addresses[i] := by
+    change mem (entries + i) = _
+    simpa only [addresses, List.getElem_ofFn] using hRead ⟨i, len ▸ hi⟩
+  have atAddr {a : ℕ} (ha : a ∈ addresses) : ∃ i, counters + (labels i).val = a :=
+    List.mem_ofFn.mp ha
+  obtain ⟨y, run, counts, _⟩ := address_counts_exec w addresses x rfl rfl len.symm
+    (by rw [len]; change Fits w (entries + u); fits) stream
+    (fun a ha => by
+      obtain ⟨i, rfl⟩ := atAddr ha
+      rw [len]
+      exact Or.inr (hSep.trans (Nat.le_add_right ..)))
+    (fun a ha => by
+      obtain ⟨i, rfl⟩ := atAddr ha
+      rw [count]
+      exact hCap i)
+    (fun a ha => by obtain ⟨i, rfl⟩ := atAddr ha; fits) (by fits)
+  refine ⟨y, by rwa [len] at run, fun j => by rw [counts, count]; rfl, ?_⟩
+  intro a ha
+  have outside : a ∉ addresses := by
+    intro h
+    obtain ⟨i, rfl⟩ := atAddr h
+    omega
+  rw [counts, List.count_eq_zero.mpr outside, Nat.add_zero]
+  rfl
 
 end Cslib.WordRAM.RecordTally

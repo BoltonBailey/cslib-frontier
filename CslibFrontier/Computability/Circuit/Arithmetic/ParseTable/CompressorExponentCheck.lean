@@ -69,56 +69,6 @@ def code : Code .exact 18 :=
     (Fin.addCases (RecordTally.initial L.entries length mem).regs
       (ArrayCompare.initial L.counters L.claim k mem).regs) j, mem⟩
 
-/-- An injective numbering preserves the multiplicity of each scalar. -/
-theorem exponent_numbered {α : Type*} [DecidableEq α] {u k : ℕ} (index : α → Fin k)
-    (hinj : index.Injective) (labels : Fin u → α) (e : α) :
-    exponent (index ∘ labels) (index e) = exponent labels e := by
-  simp only [exponent, Function.comp_apply, hinj.eq_iff]
-
-/-- Add the multiplicities of a numbered row to an existing bank. Only counters in
-the row need room for their final value. All other memory is preserved. -/
-theorem add_numbered_exec {w u k : ℕ} (entries counters : ℕ)
-    (labels : Fin u → Fin k) (mem : ℕ → ℕ)
-    (hSep : entries + u ≤ counters) (hEnd : Fits w (counters + k))
-    (hRead : ∀ i : Fin u, mem (entries + i.val) = counters + (labels i).val)
-    (hCap : ∀ i, Fits w (mem (counters + (labels i).val) + exponent labels (labels i))) :
-    ∃ y, Exec w RecordTally.code (RecordTally.initial entries u mem) y (8 * u + 2) ∧
-      (∀ j, y.mem (counters + j.val) = mem (counters + j.val) + exponent labels j) ∧
-      ∀ a, a < counters ∨ counters + k ≤ a → y.mem a = mem a := by
-  let x := RecordTally.initial entries u mem
-  rcases u.eq_zero_or_pos with rfl | hu
-  · refine ⟨x, .loop_exit (show ¬ (0 : ℕ) < 0 from lt_irrefl _), ?_, fun _ _ => rfl⟩
-    intro j
-    simp [x, RecordTally.initial, exponent]
-  let addresses := List.ofFn fun i => counters + (labels i).val
-  have len : addresses.length = u := List.length_ofFn
-  have count (j : Fin k) : addresses.count (counters + j.val) = exponent labels j := by
-    simp only [addresses, List.count_ofFn, Nat.add_left_cancel_iff, Fin.val_inj, exponent]
-  have stream (i : ℕ) (hi : i < addresses.length) : x.mem (x.regs 0 + i) = addresses[i] := by
-    change mem (entries + i) = _
-    simpa only [addresses, List.getElem_ofFn] using hRead ⟨i, len ▸ hi⟩
-  have atAddr {a : ℕ} (ha : a ∈ addresses) : ∃ i, counters + (labels i).val = a :=
-    List.mem_ofFn.mp ha
-  obtain ⟨y, run, counts, _⟩ := RecordTally.address_counts_exec w addresses x rfl rfl len.symm
-    (by rw [len]; change Fits w (entries + u); fits) stream
-    (fun a ha => by
-      obtain ⟨i, rfl⟩ := atAddr ha
-      rw [len]
-      exact Or.inr (hSep.trans (Nat.le_add_right ..)))
-    (fun a ha => by
-      obtain ⟨i, rfl⟩ := atAddr ha
-      rw [count]
-      exact hCap i)
-    (fun a ha => by obtain ⟨i, rfl⟩ := atAddr ha; fits) (by fits)
-  refine ⟨y, by rwa [len] at run, fun j => by rw [counts, count]; rfl, ?_⟩
-  intro a ha
-  have outside : a ∉ addresses := by
-    intro h
-    obtain ⟨i, rfl⟩ := atAddr h
-    omega
-  rw [counts, List.count_eq_zero.mpr outside, Nat.add_zero]
-  rfl
-
 /-- Starting with arbitrary scratch words, clear and tally the selected scalar numbers.
 The verdict is one precisely when the dense claim is their exponent vector. -/
 theorem exec_selected {α : Type*} [DecidableEq α] {w u k : ℕ}
@@ -144,9 +94,10 @@ theorem exec_selected {α : Type*} [DecidableEq α] {w u k : ℕ}
   have reset (i : Fin k) : z.mem (L.counters + i.val) = 0 := by
     rw [hzero]
     exact clear_of_owns ⟨Nat.le_add_right _ _, Nat.add_lt_add_left i.isLt _⟩
-  obtain ⟨t, ht, htally, hframe⟩ := add_numbered_exec L.entries L.counters (index ∘ labels)
-    z.mem he hf (fun i => (frame _ (Or.inl (by omega))).trans (readLabels i)) (fun i => by
-      rw [reset, Nat.zero_add]
+  obtain ⟨t, ht, htally, hframe⟩ := RecordTally.add_numbered_exec L.entries L.counters
+    (index ∘ labels) z.mem he hf (fun i => (frame _ (Or.inl (by omega))).trans (readLabels i))
+    (fun i => by
+      rw [reset, Nat.zero_add, List.count_ofFn]
       exact (show Fits w u by fits).of_le (exponent_le ..))
   have hb : xz.comap tallyBank = RecordTally.initial L.entries u z.mem := by
     refine Data.ext (funext fun i => ?_) rfl
@@ -167,7 +118,8 @@ theorem exec_selected {α : Type*} [DecidableEq α] {w u k : ℕ}
   have outside (a : ℕ) (ha : a < L.counters ∨ L.counters + k ≤ a) : t.mem a = mem a :=
     (hframe a ha).trans (frame a ha)
   have counts (e : α) : t.mem (L.counters + (index e).val) = exponent labels e := by
-    rw [htally, reset, Nat.zero_add, exponent_numbered index index.injective]
+    rw [htally, reset, Nat.zero_add, List.count_ofFn]
+    simp only [exponent, Function.comp_apply, index.injective.eq_iff]
   obtain ⟨c, run, preserved, small, correct⟩ := ArrayCompare.exec L.counters L.claim k t.mem hf
     (by fits)
   let y := c.extend compareBank xt
