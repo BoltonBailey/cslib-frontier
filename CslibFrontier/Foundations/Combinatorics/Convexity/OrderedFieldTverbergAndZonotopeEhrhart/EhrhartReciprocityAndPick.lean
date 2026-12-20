@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Convexity.OrderedFieldTverbergAndZonotopeEhrhart.LatticeTriangleGeometry
 
 import CslibFrontier.Foundations.Combinatorics.Convexity.OrderedFieldTverbergAndZonotopeEhrhart.LaplaceDeletionContraction
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
@@ -20,7 +19,6 @@ import Mathlib.Data.Rat.Cast.Defs
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.Rat.Defs
 import Mathlib.Data.Rat.Floor
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -67,7 +65,8 @@ The five primary headline theorems share this single defining module so that the
 entry `shephard-stanley-zonotope-ehrhart-reciprocity-pick` records one defining module. Both
 `card_zonotopeLatticePts_eq_eval` and `card_zonotopeRelIntLatticePts_reciprocity` proceed by
 induction on the generator count `m`, combining `GL(d, ℤ)` reduction
-(`exists_unimodular_vec_to_last`), Fourier–Motzkin fiber interval bounds, and Laplace
+(`exists_unimodular_vec_to_last`), Fourier–Motzkin fiber interval bounds, 1D rational Minkowski-sum
+identities, uniform linear fiberwise summation (`card_eq_fiberwise_linear`), and Laplace
 deletion–contraction.
 
 ## References
@@ -90,33 +89,40 @@ namespace Cslib.Combinatorics.OrderedFieldConvexity
 
 open Finset
 
-/-! ### Fiber Decomposition and Base-Case Helpers -/
+/-! ### 1D Rational Intervals, Minkowski Sums, and Fiber Decomposition Helpers -/
 
 section FiberInductionHelpers
 
 /-- Exact count of integers in the closed rational interval `[a, b]` (`a ≤ b`). -/
 private theorem card_int_Icc_rat (a b : ℚ) (hab : a ≤ b) :
     ((Finset.Icc ⌈a⌉ ⌊b⌋).card : ℤ) = ⌊b⌋ + 1 - ⌈a⌉ := by
-  have hle : ⌈a⌉ ≤ ⌊b⌋ + 1 := by
-    have h1 : (⌈a⌉ : ℚ) - 1 < a := by linarith [Int.ceil_lt_add_one a]
-    have h2 : b < (⌊b⌋ : ℚ) + 1 := Int.lt_floor_add_one b
-    have h3 : (⌈a⌉ : ℚ) - 1 < (⌊b⌋ : ℚ) + 1 := lt_of_lt_of_le h1 (le_trans hab h2.le)
-    have h4 : (⌈a⌉ : ℤ) - 1 < ⌊b⌋ + 1 := by exact_mod_cast h3
-    omega
+  have hltQ : (⌈a⌉ : ℚ) - 1 < (⌊b⌋ : ℚ) + 1 := by
+    linarith [Int.ceil_lt_add_one a, Int.lt_floor_add_one b]
+  have hlt : ⌈a⌉ - 1 < ⌊b⌋ + 1 := by exact_mod_cast hltQ
   rw [Int.card_Icc]
   omega
 
 /-- Exact count of integers in the open rational interval `(a, b)` (`a < b`). -/
 private theorem card_int_Ioo_rat (a b : ℚ) (hab : a < b) :
     ((Finset.Icc (⌊a⌋ + 1) (⌈b⌉ - 1)).card : ℤ) = ⌈b⌉ - ⌊a⌋ - 1 := by
-  have hle : ⌊a⌋ + 1 ≤ ⌈b⌉ := by
-    have h1 : (⌊a⌋ : ℚ) ≤ a := Int.floor_le a
-    have h2 : b ≤ (⌈b⌉ : ℚ) := Int.le_ceil b
-    have h3 : (⌊a⌋ : ℚ) < (⌈b⌉ : ℚ) := lt_of_le_of_lt h1 (lt_of_lt_of_le hab h2)
-    have h4 : ⌊a⌋ < ⌈b⌉ := by exact_mod_cast h3
-    omega
+  have hlt : ⌊a⌋ < ⌈b⌉ := by
+    exact_mod_cast lt_of_le_of_lt (Int.floor_le a) (lt_of_lt_of_le hab (Int.le_ceil b))
   rw [Int.card_Icc]
   omega
+
+/-- Open-interval integer count shifted by a positive integer `t * g`:
+`|(a, b + t * g) ∩ ℤ| = ⌈b⌉ - ⌊a⌋ - 1 + t * g`. -/
+private theorem card_int_Ioo_add_natMul (a b : ℚ) {t g : ℕ} (ht : 1 ≤ t) (hg : 0 < g)
+    (hab : a ≤ b) :
+    ((Finset.Icc (⌊a⌋ + 1) (⌈b + (t : ℚ) * (g : ℚ)⌉ - 1)).card : ℤ) =
+      ⌈b⌉ - ⌊a⌋ - 1 + (t : ℤ) * (g : ℤ) := by
+  have htgQ : (0 : ℚ) < (t : ℚ) * (g : ℚ) :=
+    mul_pos (Nat.cast_pos.mpr (by omega)) (Nat.cast_pos.mpr hg)
+  rw [card_int_Ioo_rat a (b + (t : ℚ) * (g : ℚ)) (by linarith)]
+  have hcl : ⌈b + (t : ℚ) * (g : ℚ)⌉ = ⌈b⌉ + (t : ℤ) * (g : ℤ) := by
+    simpa only [Int.cast_mul, Int.cast_natCast] using Int.ceil_add_intCast b ((t : ℤ) * (g : ℤ))
+  rw [hcl]
+  ring
 
 /-- Membership in `Finset.Icc ⌈a⌉ ⌊b⌋` characterizes integers in `[a, b]`. -/
 private theorem mem_Icc_ceil_floor_iff (a b : ℚ) (n : ℤ) :
@@ -126,14 +132,56 @@ private theorem mem_Icc_ceil_floor_iff (a b : ℚ) (n : ℤ) :
 /-- Membership in `Finset.Icc (⌊a⌋ + 1) (⌈b⌉ - 1)` characterizes integers in `(a, b)`. -/
 private theorem mem_Icc_floor_ceil_open_iff (a b : ℚ) (n : ℤ) :
     n ∈ Finset.Icc (⌊a⌋ + 1) (⌈b⌉ - 1) ↔ a < (n : ℚ) ∧ (n : ℚ) < b := by
-  simp only [Finset.mem_Icc]
-  have h1 : ⌊a⌋ + 1 ≤ n ↔ a < (n : ℚ) := by
-    rw [← Int.floor_lt]
-    omega
-  have h2 : n ≤ ⌈b⌉ - 1 ↔ (n : ℚ) < b := by
-    rw [← Int.lt_ceil]
-    omega
-  rw [h1, h2]
+  simp only [Finset.mem_Icc, Int.add_one_le_iff, Int.le_sub_one_iff, Int.floor_lt, Int.lt_ceil]
+
+/-- 1D closed rational Minkowski sum `[a, b] + [0, t] · g = [a, b + t * g]`. -/
+private theorem exists_add_mul_Icc_iff {a b x t g : ℚ} (hab : a ≤ b) (ht : 0 ≤ t) (hg : 0 < g) :
+    a ≤ x ∧ x ≤ b + t * g ↔
+      ∃ y s : ℚ, (a ≤ y ∧ y ≤ b) ∧ (0 ≤ s ∧ s ≤ t) ∧ x = y + s * g := by
+  constructor
+  · rintro ⟨hlo, hhi⟩
+    refine ⟨min b x, (x - min b x) / g, ⟨le_min hab hlo, min_le_left _ _⟩,
+      ⟨div_nonneg (sub_nonneg.mpr (min_le_right _ _)) hg.le, (div_le_iff₀ hg).mpr ?_⟩, ?_⟩
+    · rcases le_total b x with hbn | hnb
+      · rw [min_eq_left hbn]
+        linarith
+      · rw [min_eq_right hnb, sub_self]
+        exact mul_nonneg ht hg.le
+    · rw [div_mul_cancel₀ _ hg.ne']
+      ring
+  · rintro ⟨y, s, ⟨hya, hyb⟩, ⟨hs0, hst⟩, rfl⟩
+    exact ⟨by linarith [mul_nonneg hs0 hg.le],
+      by linarith [mul_le_mul_of_nonneg_right hst hg.le]⟩
+
+/-- 1D open rational Minkowski sum `(a, b) + (0, t) · g = (a, b + t * g)`. -/
+private theorem exists_add_mul_Ioo_iff {a b x t g : ℚ} (hab : a < b) (ht : 0 < t) (hg : 0 < g) :
+    a < x ∧ x < b + t * g ↔
+      ∃ y s : ℚ, (a < y ∧ y < b) ∧ (0 < s ∧ s < t) ∧ x = y + s * g := by
+  constructor
+  · rintro ⟨hlo, hhi⟩
+    obtain ⟨y, hlo_y, hy_hi⟩ := exists_between (show max a (x - t * g) < min b x from
+      max_lt_iff.mpr ⟨lt_min_iff.mpr ⟨hab, hlo⟩,
+        lt_min_iff.mpr ⟨by linarith, by linarith [mul_pos ht hg]⟩⟩)
+    rw [max_lt_iff] at hlo_y
+    rw [lt_min_iff] at hy_hi
+    refine ⟨y, (x - y) / g, ⟨hlo_y.1, hy_hi.1⟩,
+      ⟨div_pos (sub_pos.mpr hy_hi.2) hg, (div_lt_iff₀ hg).mpr (by linarith [hlo_y.2])⟩, ?_⟩
+    rw [div_mul_cancel₀ _ hg.ne']
+    ring
+  · rintro ⟨y, s, ⟨hya, hyb⟩, ⟨hs0, hst⟩, rfl⟩
+    exact ⟨by linarith [mul_pos hs0 hg], by linarith [mul_lt_mul_of_pos_right hst hg]⟩
+
+/-- Sum a uniform linear fiberwise relation `|S₁_b| = s * |S₂_b| + c` over `b ∈ S_pi`. -/
+private theorem card_eq_fiberwise_linear {α β : Type*} [DecidableEq β]
+    (S₁ S₂ : Finset α) (S_pi : Finset β) (f : α → β) (s c : ℤ)
+    (h₁ : ∀ a ∈ S₁, f a ∈ S_pi) (h₂ : ∀ a ∈ S₂, f a ∈ S_pi)
+    (hfib : ∀ b ∈ S_pi,
+      ((S₁.filter fun a => f a = b).card : ℤ) =
+        s * ((S₂.filter fun a => f a = b).card : ℤ) + c) :
+    (S₁.card : ℤ) = s * (S₂.card : ℤ) + c * (S_pi.card : ℤ) := by
+  rw [Finset.card_eq_sum_card_fiberwise h₁, Finset.card_eq_sum_card_fiberwise h₂,
+    Nat.cast_sum, Nat.cast_sum, Finset.sum_congr rfl hfib,
+    Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, nsmul_eq_mul, mul_comm c]
 
 private theorem eval_zonotopeEhrhartPoly_fin0 {d : ℕ} (V : Fin 0 → Fin d → ℤ) (x : ℤ) :
     (zonotopeEhrhartPoly V).eval x = 1 := by
@@ -150,20 +198,15 @@ private theorem card_fiber_eq_of_iff_last {d' : ℕ} (S : Finset (Fin (d' + 1) �
     (hfwd : ∀ z ∈ S, (fun j : Fin d' => z j.castSucc) = x' → z (Fin.last d') ∈ T)
     (hbwd : ∀ n ∈ T, Fin.snoc x' n ∈ S) :
     (S.filter fun z => (fun j : Fin d' => z j.castSucc) = x').card = T.card := by
-  refine Finset.card_bij (fun z _ => z (Fin.last d')) ?_ ?_ ?_
-  · intro z hz
-    have hzm := Finset.mem_filter.mp hz
-    exact hfwd z hzm.left hzm.right
-  · intro z₁ hz₁ z₂ hz₂ hlast_eq
-    have h1 := (Finset.mem_filter.mp hz₁).right
-    have h2 := (Finset.mem_filter.mp hz₂).right
-    funext j
-    refine Fin.lastCases hlast_eq (fun j' => ?_) j
-    exact congrFun (h1.trans h2.symm) j'
-  · intro n hn
-    refine ⟨Fin.snoc x' n, Finset.mem_filter.mpr ⟨hbwd n hn, ?_⟩, by simp⟩
-    funext j'
-    simp
+  refine Finset.card_bij (fun z _ => z (Fin.last d'))
+    (fun z hz => let h := Finset.mem_filter.mp hz
+      hfwd z h.1 h.2)
+    (fun z₁ hz₁ z₂ hz₂ hlast_eq => funext fun j =>
+      Fin.lastCases hlast_eq
+        (fun j' => congrFun ((Finset.mem_filter.mp hz₁).2.trans (Finset.mem_filter.mp hz₂).2.symm)
+          j') j)
+    (fun n hn => ⟨Fin.snoc x' n,
+      Finset.mem_filter.mpr ⟨hbwd n hn, funext fun j' => by simp⟩, by simp⟩)
 
 private theorem snoc_last_basis_decomp {m d' : ℕ} {W : Fin (m + 1) → Fin (d' + 1) → ℤ} {g : ℕ}
     (hWlast : W (Fin.last m) = fun j => if j = Fin.last d' then (g : ℤ) else 0)
@@ -174,14 +217,9 @@ private theorem snoc_last_basis_decomp {m d' : ℕ} {W : Fin (m + 1) → Fin (d'
     (z (Fin.last d') : ℚ) =
       (∑ i : Fin m, lam i.castSucc * (W i.castSucc (Fin.last d') : ℚ)) +
         lam (Fin.last m) * (g : ℚ) := by
-  constructor
-  · intro j
-    have hj := heq j.castSucc
-    rw [Fin.sum_univ_castSucc, hWlast] at hj
-    simpa [(Fin.castSucc_lt_last j).ne] using hj
-  · have hL := heq (Fin.last d')
-    rw [Fin.sum_univ_castSucc, hWlast] at hL
-    simpa using hL
+  refine ⟨fun j => ?_, ?_⟩
+  · simpa [Fin.sum_univ_castSucc, hWlast, (Fin.castSucc_lt_last j).ne] using heq j.castSucc
+  · simpa [Fin.sum_univ_castSucc, hWlast] using heq (Fin.last d')
 
 private theorem snoc_last_basis_build {m d' : ℕ} {W : Fin (m + 1) → Fin (d' + 1) → ℤ} {g : ℕ}
     (hWlast : W (Fin.last m) = fun j => if j = Fin.last d' then (g : ℤ) else 0)
@@ -192,27 +230,18 @@ private theorem snoc_last_basis_build {m d' : ℕ} {W : Fin (m + 1) → Fin (d' 
       (∑ i : Fin m, lam' i * (W i.castSucc (Fin.last d') : ℚ)) + s * (g : ℚ)) :
     ∀ j : Fin (d' + 1),
       ((Fin.snoc x' n : Fin (d' + 1) → ℤ) j : ℚ) =
-        ∑ i : Fin (m + 1), (Fin.snoc lam' s : Fin (m + 1) → ℚ) i * (W i j : ℚ) := by
-  intro j
+        ∑ i : Fin (m + 1), (Fin.snoc lam' s : Fin (m + 1) → ℚ) i * (W i j : ℚ) := fun j => by
   rw [Fin.sum_univ_castSucc, Fin.snoc_last, hWlast]
-  refine Fin.lastCases ?_ ?_ j
-  · simp only [Fin.snoc_last, Fin.snoc_castSucc, ↓reduceIte]
-    exact hlast
-  · intro j'
-    have hne : j'.castSucc ≠ Fin.last d' := (Fin.castSucc_lt_last j').ne
-    simpa [hne] using hproj j'
+  refine Fin.lastCases (by simpa using hlast) (fun j' => ?_) j
+  simpa [(Fin.castSucc_lt_last j').ne] using hproj j'
 
 private theorem snoc_coord_build {m d' : ℕ} {W' : Fin m → Fin (d' + 1) → ℤ}
     {lam : Fin m → ℚ} {x' : Fin d' → ℤ} {n : ℤ}
     (hproj : ∀ j : Fin d', (x' j : ℚ) = ∑ i : Fin m, lam i * (W' i j.castSucc : ℚ))
     (hlast : (n : ℚ) = ∑ i : Fin m, lam i * (W' i (Fin.last d') : ℚ)) :
     ∀ j : Fin (d' + 1),
-      ((Fin.snoc x' n : Fin (d' + 1) → ℤ) j : ℚ) = ∑ i : Fin m, lam i * (W' i j : ℚ) := by
-  intro j
-  refine Fin.lastCases ?_ ?_ j
-  · simpa using hlast
-  · intro j'
-    simpa using hproj j'
+      ((Fin.snoc x' n : Fin (d' + 1) → ℤ) j : ℚ) = ∑ i : Fin m, lam i * (W' i j : ℚ) :=
+  fun j => Fin.lastCases (by simpa using hlast) (fun j' => by simpa using hproj j') j
 
 private theorem fin0_zonotope_eq_singleton {d : ℕ} (V : Fin 0 → Fin d → ℤ)
     (S : Finset (Fin d → ℤ)) (P : (Fin 0 → ℚ) → Prop) (hP0 : P Fin.elim0)
@@ -221,14 +250,9 @@ private theorem fin0_zonotope_eq_singleton {d : ℕ} (V : Fin 0 → Fin d → �
     S = {0} := by
   ext z
   rw [hmem z, Finset.mem_singleton]
-  constructor
-  · rintro ⟨_, _, heq⟩
-    funext j
-    have hj := heq j
-    simp only [Finset.univ_eq_empty, Finset.sum_empty] at hj
-    exact_mod_cast hj
-  · rintro rfl
-    exact ⟨Fin.elim0, hP0, fun j => by simp⟩
+  refine ⟨fun ⟨_, _, heq⟩ => funext fun j => ?_, fun h => h ▸ ⟨Fin.elim0, hP0, fun _ => by simp⟩⟩
+  have hj : (z j : ℚ) = 0 := by simpa using heq j
+  exact_mod_cast hj
 
 private theorem snoc_zero_zonotope_eq {m d : ℕ} (V : Fin (m + 1) → Fin d → ℤ)
     (hv0 : V (Fin.last m) = 0) (S S' : Finset (Fin d → ℤ)) (Q : ℚ → Prop)
@@ -242,15 +266,12 @@ private theorem snoc_zero_zonotope_eq {m d : ℕ} (V : Fin (m + 1) → Fin d →
   rw [hmem z, hmem' z]
   constructor
   · rintro ⟨lam, hlam, heq⟩
-    refine ⟨fun i => lam i.castSucc, fun i => hlam i.castSucc, fun j => ?_⟩
-    have hj := heq j
-    rw [Fin.sum_univ_castSucc, hv0] at hj
-    simpa using hj
+    exact ⟨fun i => lam i.castSucc, fun i => hlam i.castSucc, fun j => by
+      simpa [Fin.sum_univ_castSucc, hv0] using heq j⟩
   · rintro ⟨lam', hlam', heq⟩
-    refine ⟨Fin.snoc lam' s0, fun i => ?_, fun j => ?_⟩
-    · refine Fin.lastCases (by simpa using hs0) (fun i' => by simpa using hlam' i') i
-    · rw [Fin.sum_univ_castSucc, hv0]
-      simp [Fin.snoc_castSucc, Fin.snoc_last, heq j]
+    refine ⟨Fin.snoc lam' s0, fun i =>
+      Fin.lastCases (by simpa using hs0) (fun i' => by simpa using hlam' i') i, fun j => ?_⟩
+    simp [Fin.sum_univ_castSucc, hv0, heq j]
 
 private theorem zonotope_proj_maps_of_last_basis {m d' : ℕ}
     {W : Fin (m + 1) → Fin (d' + 1) → ℤ} {g : ℕ}
@@ -310,12 +331,10 @@ private theorem card_zonotope_snoc_fiber_eq_Icc {m d' : ℕ}
   refine card_fiber_eq_of_iff_last S x' (Finset.Icc lo hi) (fun z hz hπ => ?_) (fun n hn => ?_)
   · obtain ⟨lam, hlam, heq⟩ := (hS z).mp hz
     obtain ⟨hproj, hlast⟩ := snoc_last_basis_decomp hWlast heq
-    let y := ∑ i : Fin m, lam i.castSucc * (W i.castSucc (Fin.last d') : ℚ)
-    have hy : P_y y := by
-      refine (hfib y).mpr ⟨fun i => lam i.castSucc, fun i => hlam i.castSucc, fun j => ?_, rfl⟩
-      rw [← hπ]
-      exact hproj j
-    exact (hIcc _).mpr ⟨y, lam (Fin.last m), hy, hlam (Fin.last m), hlast⟩
+    refine (hIcc _).mpr ⟨_, lam (Fin.last m), (hfib _).mpr ⟨fun i => lam i.castSucc,
+      fun i => hlam i.castSucc, fun j => ?_, rfl⟩, hlam (Fin.last m), hlast⟩
+    rw [← hπ]
+    exact hproj j
   · obtain ⟨y, s, hy, hs, hns⟩ := (hIcc n).mp hn
     obtain ⟨lam', hlam', hproj, hy_eq⟩ := (hfib y).mp hy
     refine (hS _).mpr ⟨Fin.snoc lam' s, fun i =>
@@ -338,49 +357,23 @@ private theorem card_zonotopeLatticePts_fiber_add {m d' : ℕ}
       (((zonotopeLatticePts (fun i => W i.castSucc) t).filter fun z =>
         (fun j : Fin d' => z j.castSucc) = x').card : ℤ) + (t : ℤ) * (g : ℤ) := by
   let W' : Fin m → Fin (d' + 1) → ℤ := fun i => W i.castSucc
-  let π : (Fin (d' + 1) → ℤ) → (Fin d' → ℤ) := fun z j => z j.castSucc
-  let πW' : Fin m → Fin d' → ℤ := fun i j => W' i j.castSucc
   have hgQ : (0 : ℚ) < (g : ℚ) := Nat.cast_pos.mpr hg_pos
-  have hx'_in := (mem_zonotopeLatticePts_iff πW' t x').left.mp hx'
-  obtain ⟨a, b, hab, hfib⟩ := exists_zonotope_fiber_closed_bounds W' t x' hx'_in
-  have hfibW' : ((zonotopeLatticePts W' t).filter fun z => π z = x').card =
-      (Finset.Icc ⌈a⌉ ⌊b⌋).card :=
-    card_zonotope_fiber_eq_Icc W' _ (fun r => 0 ≤ r ∧ r ≤ (t : ℚ))
-      (fun z => (mem_zonotopeLatticePts_iff W' t z).left) x' _ _
-      (fun n => (mem_Icc_ceil_floor_iff a b n).trans (hfib n).symm)
-  -- The extended fiber over `x'` is `[a, b] + [0, t * g] = [a, b + t * g]`.
-  have hfibW : ((zonotopeLatticePts W t).filter fun z => π z = x').card =
-      (Finset.Icc ⌈a⌉ ⌊b + ((t * g : ℕ) : ℚ)⌋).card := by
-    refine card_zonotope_snoc_fiber_eq_Icc W hWlast _ (fun r => 0 ≤ r ∧ r ≤ (t : ℚ))
-      (fun z => (mem_zonotopeLatticePts_iff W t z).left) x' (fun y => a ≤ y ∧ y ≤ b)
-      (fun y => (hfib y).symm) _ _ fun n => ?_
-    rw [mem_Icc_ceil_floor_iff]
-    constructor
-    · rintro ⟨hlo, hhi⟩
-      let y : ℚ := min b (n : ℚ)
-      let s : ℚ := ((n : ℚ) - y) / (g : ℚ)
-      refine ⟨y, s, ⟨le_min hab hlo, min_le_left _ _⟩,
-        ⟨div_nonneg (sub_nonneg.mpr (min_le_right _ _)) hgQ.le, ?_⟩, ?_⟩
-      · rw [div_le_iff₀ hgQ]
-        rcases le_total b (n : ℚ) with hbn | hnb
-        · have hyb : y = b := min_eq_left hbn
-          cast_linarith [hhi, hyb]
-        · have hyn : y = (n : ℚ) := min_eq_right hnb
-          rw [hyn, sub_self]
-          positivity
-      · rw [div_mul_cancel₀ _ hgQ.ne']
-        ring
-    · rintro ⟨y, s, ⟨hya, hyb⟩, ⟨hs0, hst⟩, hns⟩
-      rw [hns]
-      refine ⟨by nlinarith [hya, hs0, hgQ], ?_⟩
-      cast_nlinarith [hyb, hst, hgQ]
-  rw [hfibW, hfibW']
-  have hab' : a ≤ b + ((t * g : ℕ) : ℚ) := by linarith [Nat.cast_nonneg (α := ℚ) (t * g)]
-  rw [card_int_Icc_rat a (b + ((t * g : ℕ) : ℚ)) hab', card_int_Icc_rat a b hab]
-  have hfl : ⌊b + ((t * g : ℕ) : ℚ)⌋ = ⌊b⌋ + ((t * g : ℕ) : ℤ) := by
-    simpa using Int.floor_add_intCast b ((t * g : ℕ) : ℤ)
-  rw [hfl]
-  push_cast
+  obtain ⟨a, b, hab, hfib⟩ := exists_zonotope_fiber_closed_bounds W' t x'
+    ((mem_zonotopeLatticePts_iff (fun i j => W' i j.castSucc) t x').1.mp hx')
+  have hfibW' := card_zonotope_fiber_eq_Icc W' (zonotopeLatticePts W' t)
+    (fun r => 0 ≤ r ∧ r ≤ (t : ℚ)) (fun z => (mem_zonotopeLatticePts_iff W' t z).1)
+    x' ⌈a⌉ ⌊b⌋ (fun n => (mem_Icc_ceil_floor_iff a b n).trans (hfib n).symm)
+  have hfibW := card_zonotope_snoc_fiber_eq_Icc W hWlast (zonotopeLatticePts W t)
+    (fun r => 0 ≤ r ∧ r ≤ (t : ℚ)) (fun z => (mem_zonotopeLatticePts_iff W t z).1)
+    x' (fun y => a ≤ y ∧ y ≤ b) (fun y => (hfib y).symm) ⌈a⌉ ⌊b + (t : ℚ) * (g : ℚ)⌋
+    (fun n => (mem_Icc_ceil_floor_iff a (b + (t : ℚ) * (g : ℚ)) n).trans
+      (exists_add_mul_Icc_iff hab (Nat.cast_nonneg t) hgQ))
+  have hfl : ⌊b + (t : ℚ) * (g : ℚ)⌋ = ⌊b⌋ + (t : ℤ) * (g : ℤ) := by
+    simpa only [Int.cast_mul, Int.cast_natCast] using Int.floor_add_intCast b ((t : ℤ) * (g : ℤ))
+  have hab' : a ≤ b + (t : ℚ) * (g : ℚ) := by
+    linarith [mul_nonneg (Nat.cast_nonneg (α := ℚ) t) hgQ.le]
+  rw [hfibW, hfibW', card_int_Icc_rat a (b + (t : ℚ) * (g : ℚ)) hab',
+    card_int_Icc_rat a b hab, hfl]
   ring
 
 /-- Shephard (1974)–Stanley [Stanley1991] Zonotope Ehrhart Theorem for every integer generator
@@ -406,29 +399,23 @@ theorem card_zonotopeLatticePts_eq_eval {m d : ℕ} (V : Fin m → Fin d → ℤ
     · cases d with
       | zero => exact (hv0 (funext fun j => j.elim0)).elim
       | succ d' =>
-        -- Map the last generator to `g · e_{d'}` and sum fiber extensions over `Z(πW', t)`.
         obtain ⟨U, Uinv, g, _, hUinvU, hg_pos, hUv⟩ :=
           exists_unimodular_vec_to_last (V (Fin.last m)) hv0
         let W := applyMat U V
-        rw [← card_zonotopeLatticePts_applyMat hUinvU V t,
-          ← zonotopeEhrhartPoly_applyMat hUinvU V]
         let W' : Fin m → Fin (d' + 1) → ℤ := fun i => W i.castSucc
         let πW' : Fin m → Fin d' → ℤ := fun i j => W' i j.castSucc
+        rw [← card_zonotopeLatticePts_applyMat hUinvU V t,
+          ← zonotopeEhrhartPoly_applyMat hUinvU V]
         obtain ⟨hmapsW, hmapsW'⟩ := zonotope_proj_maps_of_last_basis hUv
           (zonotopeLatticePts W t) (zonotopeLatticePts W' t) (zonotopeLatticePts πW' t)
           (fun r => 0 ≤ r ∧ r ≤ (t : ℚ))
           (fun z => (mem_zonotopeLatticePts_iff W t z).left)
           (fun z => (mem_zonotopeLatticePts_iff W' t z).left)
           (fun x' => (mem_zonotopeLatticePts_iff πW' t x').left)
-        have hcount : ((zonotopeLatticePts W t).card : ℤ) =
-            ((zonotopeLatticePts W' t).card : ℤ) +
-              (g : ℤ) * (t : ℤ) * ((zonotopeLatticePts πW' t).card : ℤ) := by
-          rw [Finset.card_eq_sum_card_fiberwise hmapsW, Finset.card_eq_sum_card_fiberwise hmapsW',
-            Nat.cast_sum, Nat.cast_sum,
-            Finset.sum_congr rfl fun x' hx' =>
-              card_zonotopeLatticePts_fiber_add W hg_pos hUv x' hx',
-            Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul]
-          ring
+        have hcount := card_eq_fiberwise_linear (zonotopeLatticePts W t) (zonotopeLatticePts W' t)
+          (zonotopeLatticePts πW' t) (fun z j => z j.castSucc) 1 ((t : ℤ) * (g : ℤ))
+          hmapsW hmapsW' fun x' hx' => by
+            simpa only [one_mul] using card_zonotopeLatticePts_fiber_add W hg_pos hUv x' hx'
         rw [hcount, ih W', ih πW', zonotopeEhrhartPoly_snoc_last_basis W g hUv]
         simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
         ring
@@ -445,20 +432,14 @@ theorem card_zonotopeLatticePts_of_isUnimodular {m d : ℕ} {V : Fin m → Fin d
       LinearIndependent ℚ (fun (i : I) (j : Fin d) => (V i.val j : ℚ))) :
     (zonotopeLatticePts V t).card = ∑ I ∈ S, t ^ I.card := by
   have hZ : ((zonotopeLatticePts V t).card : ℤ) = ((∑ I ∈ S, t ^ I.card : ℕ) : ℤ) := by
-    rw [card_zonotopeLatticePts_eq_eval V t, eval_zonotopeEhrhartPoly, Nat.cast_sum]
-    rw [← Finset.sum_subset (Finset.subset_univ S)]
-    · refine Finset.sum_congr rfl fun I hI => ?_
-      have hli := (hS I).mp hI
-      rw [hu I hli]
-      simp
+    rw [card_zonotopeLatticePts_eq_eval V t, eval_zonotopeEhrhartPoly, Nat.cast_sum,
+      ← Finset.sum_subset (Finset.subset_univ S)]
+    · exact Finset.sum_congr rfl fun I hI => by simp [hu I ((hS I).mp hI)]
     · intro I _ hInotS
-      have hnotli : ¬ LinearIndependent ℚ (fun (i : I) (j : Fin d) => (V i.val j : ℚ)) :=
-        fun h => hInotS ((hS I).mpr h)
       have h0 : minorGcd V I = 0 := by
         by_contra hne
-        exact hnotli ((minorGcd_ne_zero_iff_linearIndependent V I).mp hne)
-      rw [h0]
-      simp
+        exact hInotS ((hS I).mpr ((minorGcd_ne_zero_iff_linearIndependent V I).mp hne))
+      simp [h0]
   exact_mod_cast hZ
 
 end ClosedEhrhart
@@ -466,20 +447,6 @@ end ClosedEhrhart
 /-! ### Ehrhart–Macdonald Reciprocity -/
 
 section EhrhartReciprocity
-
-/-- Open-interval integer count shifted by a positive integer `t * g`:
-`|(a, b + t * g) ∩ ℤ| = ⌈b⌉ - ⌊a⌋ - 1 + t * g`. -/
-private theorem card_int_Ioo_add_natMul (a b : ℚ) {t g : ℕ} (ht : 1 ≤ t) (hg : 0 < g)
-    (hab : a ≤ b) :
-    ((Finset.Icc (⌊a⌋ + 1) (⌈b + ((t * g : ℕ) : ℚ)⌉ - 1)).card : ℤ) =
-      ⌈b⌉ - ⌊a⌋ - 1 + (t : ℤ) * (g : ℤ) := by
-  have htgQ : (0 : ℚ) < ((t * g : ℕ) : ℚ) := Nat.cast_pos.mpr (Nat.mul_pos (by omega) hg)
-  rw [card_int_Ioo_rat a (b + ((t * g : ℕ) : ℚ)) (by linarith)]
-  have hcl : ⌈b + ((t * g : ℕ) : ℚ)⌉ = ⌈b⌉ + ((t * g : ℕ) : ℤ) := by
-    simpa using Int.ceil_add_intCast b ((t * g : ℕ) : ℤ)
-  rw [hcl]
-  push_cast
-  ring
 
 /-- Non-coloop relative-interior fiber count along a last basis generator `g · e_{d'}`:
 every fiber over `x' ∈ (t · Z(πW'))°` gains `t * g` lattice points. -/
@@ -496,54 +463,17 @@ private theorem card_zonotopeRelInt_fiber_noncoloop {m d' : ℕ}
       (((zonotopeRelIntLatticePts (fun i => W i.castSucc) t).filter fun z =>
         (fun j : Fin d' => z j.castSucc) = x').card : ℤ) + (t : ℤ) * (g : ℤ) := by
   let W' : Fin m → Fin (d' + 1) → ℤ := fun i => W i.castSucc
-  let π : (Fin (d' + 1) → ℤ) → (Fin d' → ℤ) := fun z j => z j.castSucc
-  let πW' : Fin m → Fin d' → ℤ := fun i j => W' i j.castSucc
-  have hgQ : (0 : ℚ) < (g : ℚ) := Nat.cast_pos.mpr hg_pos
-  have htgQ : (0 : ℚ) < ((t * g : ℕ) : ℚ) := Nat.cast_pos.mpr (Nat.mul_pos (by omega) hg_pos)
-  have hx'_in := (mem_zonotopeLatticePts_iff πW' t x').right.mp hx'
-  obtain ⟨a, b, hab, hfib⟩ := exists_zonotope_fiber_open_bounds_noncoloop W' t x' hx'_in hnc
-  have hfibW' : ((zonotopeRelIntLatticePts W' t).filter fun z => π z = x').card =
-      (Finset.Icc (⌊a⌋ + 1) (⌈b⌉ - 1)).card :=
-    card_zonotope_fiber_eq_Icc W' _ (fun r => 0 < r ∧ r < (t : ℚ))
-      (fun z => (mem_zonotopeLatticePts_iff W' t z).right) x' _ _
-      (fun n => (mem_Icc_floor_ceil_open_iff a b n).trans (hfib n).symm)
-  -- The extended relative-interior fiber is `(a, b) + (0, t * g) = (a, b + t * g)`.
-  have hfibW : ((zonotopeRelIntLatticePts W t).filter fun z => π z = x').card =
-      (Finset.Icc (⌊a⌋ + 1) (⌈b + ((t * g : ℕ) : ℚ)⌉ - 1)).card := by
-    refine card_zonotope_snoc_fiber_eq_Icc W hWlast _ (fun r => 0 < r ∧ r < (t : ℚ))
-      (fun z => (mem_zonotopeLatticePts_iff W t z).right) x' (fun y => a < y ∧ y < b)
-      (fun y => (hfib y).symm) _ _ fun n => ?_
-    rw [mem_Icc_floor_ceil_open_iff]
-    constructor
-    · rintro ⟨hlo, hhi⟩
-      let lo := max a ((n : ℚ) - ((t * g : ℕ) : ℚ))
-      let hi := min b (n : ℚ)
-      have hlo_lt_hi : lo < hi := by
-        dsimp only [lo, hi]
-        rw [max_lt_iff, lt_min_iff, lt_min_iff]
-        exact ⟨⟨hab, hlo⟩, ⟨by linarith, by linarith⟩⟩
-      let y := (lo + hi) / 2
-      let s : ℚ := ((n : ℚ) - y) / (g : ℚ)
-      have hle_a : a ≤ lo := le_max_left a _
-      have hle_b : hi ≤ b := min_le_left b _
-      have hle_n : hi ≤ (n : ℚ) := min_le_right b _
-      have hle_tg : (n : ℚ) - ((t * g : ℕ) : ℚ) ≤ lo := le_max_right a _
-      have hy_lo : lo < y := by
-        dsimp only [y]
-        linarith
-      have hy_hi : y < hi := by
-        dsimp only [y]
-        linarith
-      refine ⟨y, s, ⟨by linarith, by linarith⟩, ⟨div_pos (by linarith) hgQ, ?_⟩, ?_⟩
-      · rw [div_lt_iff₀ hgQ]
-        have h2 : (n : ℚ) - ((t * g : ℕ) : ℚ) < y := by linarith
-        cast_linarith [h2]
-      · rw [div_mul_cancel₀ _ hgQ.ne']
-        ring
-    · rintro ⟨y, s, ⟨hya, hyb⟩, ⟨hs0, hst⟩, hns⟩
-      rw [hns]
-      refine ⟨by nlinarith [hya, hs0, hgQ], ?_⟩
-      cast_nlinarith [hyb, hst, hgQ]
+  obtain ⟨a, b, hab, hfib⟩ := exists_zonotope_fiber_open_bounds_noncoloop W' t x'
+    ((mem_zonotopeLatticePts_iff (fun i j => W' i j.castSucc) t x').2.mp hx') hnc
+  have hfibW' := card_zonotope_fiber_eq_Icc W' (zonotopeRelIntLatticePts W' t)
+    (fun r => 0 < r ∧ r < (t : ℚ)) (fun z => (mem_zonotopeLatticePts_iff W' t z).2)
+    x' (⌊a⌋ + 1) (⌈b⌉ - 1) (fun n => (mem_Icc_floor_ceil_open_iff a b n).trans (hfib n).symm)
+  have hfibW := card_zonotope_snoc_fiber_eq_Icc W hWlast (zonotopeRelIntLatticePts W t)
+    (fun r => 0 < r ∧ r < (t : ℚ)) (fun z => (mem_zonotopeLatticePts_iff W t z).2)
+    x' (fun y => a < y ∧ y < b) (fun y => (hfib y).symm)
+    (⌊a⌋ + 1) (⌈b + (t : ℚ) * (g : ℚ)⌉ - 1)
+    (fun n => (mem_Icc_floor_ceil_open_iff a (b + (t : ℚ) * (g : ℚ)) n).trans
+      (exists_add_mul_Ioo_iff hab (Nat.cast_pos.mpr (by omega)) (Nat.cast_pos.mpr hg_pos)))
   rw [hfibW, hfibW', card_int_Ioo_add_natMul a b ht hg_pos hab.le, card_int_Ioo_rat a b hab]
 
 /-- Coloop relative-interior fiber count along a last basis generator `g · e_{d'}`:
@@ -563,52 +493,40 @@ private theorem card_zonotopeRelInt_fiber_coloop {m d' : ℕ}
         (((zonotopeRelIntLatticePts (fun i => W i.castSucc) t).filter fun z =>
           (fun j : Fin d' => z j.castSucc) = x').card : ℤ) := by
   let W' : Fin m → Fin (d' + 1) → ℤ := fun i => W i.castSucc
-  let π : (Fin (d' + 1) → ℤ) → (Fin d' → ℤ) := fun z j => z j.castSucc
-  let πW' : Fin m → Fin d' → ℤ := fun i j => W' i j.castSucc
   have hgQ : (0 : ℚ) < (g : ℚ) := Nat.cast_pos.mpr hg_pos
-  obtain ⟨lam₀, hlam₀, hproj₀⟩ := (mem_zonotopeLatticePts_iff πW' t x').right.mp hx'
+  obtain ⟨lam₀, hlam₀, hproj₀⟩ :=
+    (mem_zonotopeLatticePts_iff (fun i j => W' i j.castSucc) t x').2.mp hx'
   let r : ℚ := ∑ i : Fin m, lam₀ i * (W' i (Fin.last d') : ℚ)
-  -- In the coloop case, the last coordinate over `x'` is uniquely determined as `r`.
   have huniq : ∀ lam : Fin m → ℚ,
       (∀ j : Fin d', (x' j : ℚ) = ∑ i, lam i * (W' i j.castSucc : ℚ)) →
       ∑ i, lam i * (W' i (Fin.last d') : ℚ) = r := fun lam hproj => by
     by_contra hne
-    apply hcol
-    refine ⟨fun i => lam i - lam₀ i, fun j => ?_, ?_⟩
+    refine hcol ⟨fun i => lam i - lam₀ i, fun j => ?_, ?_⟩
     · simp_rw [sub_mul, Finset.sum_sub_distrib]
-      have h0 : (x' j : ℚ) = ∑ i, lam₀ i * (W' i j.castSucc : ℚ) := hproj₀ j
-      rw [← hproj j, ← h0, sub_self]
+      rw [← hproj j, ← hproj₀ j, sub_self]
     · simp_rw [sub_mul, Finset.sum_sub_distrib]
       exact sub_ne_zero.mpr hne
   have hfib_r : ∀ y : ℚ, y = r ↔ ∃ lam' : Fin m → ℚ, (∀ i, 0 < lam' i ∧ lam' i < (t : ℚ)) ∧
       (∀ j : Fin d', (x' j : ℚ) = ∑ i, lam' i * (W i.castSucc j.castSucc : ℚ)) ∧
       y = ∑ i, lam' i * (W i.castSucc (Fin.last d') : ℚ) := fun y =>
     ⟨fun hy => ⟨lam₀, hlam₀, hproj₀, hy⟩, fun ⟨lam, _, hproj, hy⟩ => hy.trans (huniq lam hproj)⟩
-  have hfibW' : ((zonotopeRelIntLatticePts W' t).filter fun z => π z = x').card =
-      (Finset.Icc ⌈r⌉ ⌊r⌋).card :=
-    card_zonotope_fiber_eq_Icc W' _ (fun q => 0 < q ∧ q < (t : ℚ))
-      (fun z => (mem_zonotopeLatticePts_iff W' t z).right) x' _ _
-      (fun n => (mem_Icc_ceil_floor_iff r r n).trans
-        ⟨fun h => (hfib_r n).mp (le_antisymm h.right h.left), fun h => by
-          have heq := (hfib_r n).mpr h
-          exact ⟨heq.ge, heq.le⟩⟩)
-  have hfibW : ((zonotopeRelIntLatticePts W t).filter fun z => π z = x').card =
-      (Finset.Icc (⌊r⌋ + 1) (⌈r + ((t * g : ℕ) : ℚ)⌉ - 1)).card := by
-    refine card_zonotope_snoc_fiber_eq_Icc W hWlast _ (fun q => 0 < q ∧ q < (t : ℚ))
-      (fun z => (mem_zonotopeLatticePts_iff W t z).right) x' (fun y => y = r) hfib_r _ _ fun n => ?_
-    rw [mem_Icc_floor_ceil_open_iff]
-    constructor
-    · rintro ⟨hlo, hhi⟩
-      let s : ℚ := ((n : ℚ) - r) / (g : ℚ)
-      refine ⟨r, s, rfl, ⟨div_pos (sub_pos.mpr hlo) hgQ, ?_⟩, ?_⟩
-      · rw [div_lt_iff₀ hgQ]
-        cast_linarith [hhi]
+  have hfibW' := card_zonotope_fiber_eq_Icc W' (zonotopeRelIntLatticePts W' t)
+    (fun q => 0 < q ∧ q < (t : ℚ)) (fun z => (mem_zonotopeLatticePts_iff W' t z).2)
+    x' ⌈r⌉ ⌊r⌋ (fun n => (mem_Icc_ceil_floor_iff r r n).trans
+      ⟨fun h => (hfib_r n).mp (le_antisymm h.2 h.1),
+       fun h => let heq := (hfib_r n).mpr h
+         ⟨heq.ge, heq.le⟩⟩)
+  have hfibW := card_zonotope_snoc_fiber_eq_Icc W hWlast (zonotopeRelIntLatticePts W t)
+    (fun q => 0 < q ∧ q < (t : ℚ)) (fun z => (mem_zonotopeLatticePts_iff W t z).2)
+    x' (fun y => y = r) hfib_r (⌊r⌋ + 1) (⌈r + (t : ℚ) * (g : ℚ)⌉ - 1) fun n => by
+      rw [mem_Icc_floor_ceil_open_iff]
+      refine ⟨fun ⟨hlo, hhi⟩ => ⟨r, ((n : ℚ) - r) / (g : ℚ), rfl,
+        ⟨div_pos (sub_pos.mpr hlo) hgQ, (div_lt_iff₀ hgQ).mpr (by linarith)⟩, ?_⟩, ?_⟩
       · rw [div_mul_cancel₀ _ hgQ.ne']
         ring
-    · rintro ⟨y, s, rfl, ⟨hs0, hst⟩, hns⟩
+      rintro ⟨_, s, rfl, ⟨hs0, hst⟩, hns⟩
       rw [hns]
-      refine ⟨by nlinarith [hs0, hgQ], ?_⟩
-      cast_nlinarith [hst, hgQ]
+      exact ⟨by linarith [mul_pos hs0 hgQ], by linarith [mul_lt_mul_of_pos_right hst hgQ]⟩
   rw [hfibW, hfibW', card_int_Ioo_add_natMul r r ht hg_pos le_rfl, card_int_Icc_rat r r le_rfl]
   ring
 
@@ -633,39 +551,31 @@ private theorem card_zonotopeRelInt_reciprocity_last_basis {m d' : ℕ}
     (fun z => (mem_zonotopeLatticePts_iff W t z).right)
     (fun z => (mem_zonotopeLatticePts_iff W' t z).right)
     (fun x' => (mem_zonotopeLatticePts_iff πW' t x').right)
+  have hpoly : (zonotopeEhrhartPoly W).eval (-(t : ℤ)) =
+      (zonotopeEhrhartPoly W').eval (-(t : ℤ)) -
+        (g : ℤ) * (t : ℤ) * (zonotopeEhrhartPoly πW').eval (-(t : ℤ)) := by
+    rw [zonotopeEhrhartPoly_snoc_last_basis W g hWlast, Polynomial.eval_add,
+      Polynomial.eval_mul, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
+    ring
   have hrk_cases := generatorRank_snoc_last_basis_cases W g hg_pos hWlast
   by_cases hnc : ∃ c : Fin m → ℚ,
       (∀ j : Fin d', ∑ i, c i * (W' i j.castSucc : ℚ) = 0) ∧
       ∑ i, c i * (W' i (Fin.last d') : ℚ) ≠ 0
-  · -- Non-coloop branch: fiber counts add `+ g * t` and `rank V = rank V' = rank πV' + 1`.
-    have hrk := hrk_cases.left hnc
-    have hcount : ((zonotopeRelIntLatticePts W t).card : ℤ) =
-        ((zonotopeRelIntLatticePts W' t).card : ℤ) +
-          (g : ℤ) * (t : ℤ) * ((zonotopeRelIntLatticePts πW' t).card : ℤ) := by
-      rw [Finset.card_eq_sum_card_fiberwise hmapsW, Finset.card_eq_sum_card_fiberwise hmapsW',
-        Nat.cast_sum, Nat.cast_sum,
-        Finset.sum_congr rfl fun x' hx' =>
-          card_zonotopeRelInt_fiber_noncoloop W ht hg_pos hWlast hnc x' hx',
-        Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul]
-      ring
-    rw [hcount, ihW', ihπW', zonotopeEhrhartPoly_snoc_last_basis W g hWlast, hrk.left, hrk.right,
-      Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_mul, Polynomial.eval_C,
-      Polynomial.eval_X, pow_succ]
+  · obtain ⟨hrk1, hrk2⟩ := hrk_cases.left hnc
+    have hcount := card_eq_fiberwise_linear (zonotopeRelIntLatticePts W t)
+      (zonotopeRelIntLatticePts W' t) (zonotopeRelIntLatticePts πW' t)
+      (fun z j => z j.castSucc) 1 ((t : ℤ) * (g : ℤ)) hmapsW hmapsW' fun x' hx' => by
+        simpa only [one_mul] using
+          card_zonotopeRelInt_fiber_noncoloop W ht hg_pos hWlast hnc x' hx'
+    rw [hcount, ihW', ihπW', hpoly, hrk1, hrk2, pow_succ]
     ring
-  · -- Coloop branch: fibers give `g * t - |W'°|` with `rank V = rank V' + 1`, `rank V' = rank πV'`.
-    have hrk := hrk_cases.right hnc
-    have hcount : ((zonotopeRelIntLatticePts W t).card : ℤ) =
-        (g : ℤ) * (t : ℤ) * ((zonotopeRelIntLatticePts πW' t).card : ℤ) -
-          ((zonotopeRelIntLatticePts W' t).card : ℤ) := by
-      rw [Finset.card_eq_sum_card_fiberwise hmapsW, Finset.card_eq_sum_card_fiberwise hmapsW',
-        Nat.cast_sum, Nat.cast_sum,
-        Finset.sum_congr rfl fun x' hx' =>
-          card_zonotopeRelInt_fiber_coloop W ht hg_pos hWlast hnc x' hx',
-        Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul]
-      ring
-    rw [hcount, ihW', ihπW', zonotopeEhrhartPoly_snoc_last_basis W g hWlast, hrk.left, hrk.right,
-      Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_mul, Polynomial.eval_C,
-      Polynomial.eval_X, pow_succ]
+  · obtain ⟨hrk1, hrk2⟩ := hrk_cases.right hnc
+    have hcount := card_eq_fiberwise_linear (zonotopeRelIntLatticePts W t)
+      (zonotopeRelIntLatticePts W' t) (zonotopeRelIntLatticePts πW' t)
+      (fun z j => z j.castSucc) (-1) ((t : ℤ) * (g : ℤ)) hmapsW hmapsW' fun x' hx' => by
+        rw [card_zonotopeRelInt_fiber_coloop W ht hg_pos hWlast hnc x' hx']
+        ring
+    rw [hcount, ihW', ihπW', hpoly, hrk1, hrk2, pow_succ]
     ring
 
 /-- Zonotope Ehrhart–Macdonald Reciprocity (Macdonald 1971) for every `V : Fin m → Fin d → ℤ`
@@ -721,36 +631,25 @@ theorem pick_zonogon {m : ℕ} (V : Fin m → Fin 2 → ℤ) (hrk : generatorRan
     2 * zonogonArea V * t ^ 2 + 2 =
       2 * (zonotopeRelIntLatticePts V t).card +
         ((zonotopeLatticePts V t).card - (zonotopeRelIntLatticePts V t).card) := by
-  let area := zonogonArea V
-  let perim := zonogonPerim V
-  let iCnt := (zonotopeRelIntLatticePts V t).card
-  let bCnt := (zonotopeLatticePts V t).card - iCnt
   have hcl : ((zonotopeLatticePts V t).card : ℤ) =
-      1 + (perim : ℤ) * (t : ℤ) + (area : ℤ) * (t : ℤ) ^ 2 := by
+      1 + (zonogonPerim V : ℤ) * (t : ℤ) + (zonogonArea V : ℤ) * (t : ℤ) ^ 2 := by
     rw [card_zonotopeLatticePts_eq_eval V t, eval_zonotopeEhrhartPoly_dim2 V (t : ℤ)]
-  have hop : (iCnt : ℤ) = 1 - (perim : ℤ) * (t : ℤ) + (area : ℤ) * (t : ℤ) ^ 2 := by
-    dsimp only [iCnt]
+  have hop : ((zonotopeRelIntLatticePts V t).card : ℤ) =
+      1 - (zonogonPerim V : ℤ) * (t : ℤ) + (zonogonArea V : ℤ) * (t : ℤ) ^ 2 := by
     rw [card_zonotopeRelIntLatticePts_reciprocity V ht, hrk,
       eval_zonotopeEhrhartPoly_dim2 V (-(t : ℤ))]
     ring
   have hsub : zonotopeRelIntLatticePts V t ⊆ zonotopeLatticePts V t := fun z hz => by
-    rw [(mem_zonotopeLatticePts_iff V t z).right] at hz
-    rw [(mem_zonotopeLatticePts_iff V t z).left]
-    obtain ⟨lam, hlam, heq⟩ := hz
-    exact ⟨lam, fun i => ⟨(hlam i).left.le, (hlam i).right.le⟩, heq⟩
-  have hbZ : (bCnt : ℤ) = ((zonotopeLatticePts V t).card : ℤ) - (iCnt : ℤ) :=
-    Int.ofNat_sub (Finset.card_le_card hsub)
-  constructor
-  · have h1 : (bCnt : ℤ) = ((2 * t * perim : ℕ) : ℤ) := by
-      rw [hbZ, hcl, hop]
-      push_cast
-      ring
-    exact_mod_cast h1
-  · have h2 : ((2 * area * t ^ 2 + 2 : ℕ) : ℤ) = ((2 * iCnt + bCnt : ℕ) : ℤ) := by
-      push_cast
-      rw [hbZ, hcl, hop]
-      ring
-    exact_mod_cast h2
+    obtain ⟨lam, hlam, heq⟩ := (mem_zonotopeLatticePts_iff V t z).2.mp hz
+    exact (mem_zonotopeLatticePts_iff V t z).1.mpr
+      ⟨lam, fun i => ⟨(hlam i).1.le, (hlam i).2.le⟩, heq⟩
+  have hle := Finset.card_le_card hsub
+  refine ⟨Int.natCast_inj.mp ?_, Int.natCast_inj.mp ?_⟩
+  · simp only [Nat.cast_mul, Nat.cast_ofNat, Int.ofNat_sub hle, hcl, hop]
+    ring
+  · simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
+      Int.ofNat_sub hle, hcl, hop]
+    ring
 
 /-- Exact 2D Pick's Theorem (Pick 1899) for every nondegenerate lattice triangle
 `conv{p₀, p₁, p₂} ⊂ ℚ²`. -/
@@ -761,28 +660,22 @@ theorem pick_lattice_triangle (p₀ p₁ p₂ : Fin 2 → ℤ)
         (p₂ 0 - p₁ 0).gcd (p₂ 1 - p₁ 1) ∧
     ((p₁ 0 - p₀ 0) * (p₂ 1 - p₀ 1) - (p₁ 1 - p₀ 1) * (p₂ 0 - p₀ 0)).natAbs + 2 =
       2 * (triangleIntPts p₀ p₁ p₂).card + (triangleBdryPts p₀ p₁ p₂).card := by
-  -- Apply `pick_zonogon` to the fundamental parallelogram spanned by `p₁ - p₀` and `p₂ - p₀`.
   let V : Fin 2 → Fin 2 → ℤ := ![p₁ - p₀, p₂ - p₀]
   have hV_det : V 0 0 * V 1 1 - V 0 1 * V 1 0 =
       (p₁ 0 - p₀ 0) * (p₂ 1 - p₀ 1) - (p₁ 1 - p₀ 1) * (p₂ 0 - p₀ 0) := rfl
   have hrk : generatorRank V = 2 := by
-    have huniv_eq : (univ : Finset (Fin 2)) = {0, 1} := by
-      ext i
-      fin_cases i <;> simp
+    have huniv_eq : (univ : Finset (Fin 2)) = {0, 1} := by decide
     have hmg : minorGcd V univ ≠ 0 := by
       rw [huniv_eq, minorGcd_pair_fin2 V (by decide : (0 : Fin 2) < 1), hV_det]
       exact Int.natAbs_ne_zero.mpr hdet
-    have hli := (minorGcd_ne_zero_iff_linearIndependent V univ).mp hmg
     obtain ⟨hle, hmax, _⟩ := generatorRank_spec V
-    have hge := hmax univ hli
+    have hge := hmax univ ((minorGcd_ne_zero_iff_linearIndependent V univ).mp hmg)
     simp only [Finset.card_univ, Fintype.card_fin] at hge
     omega
-  have hzon := pick_zonogon V hrk (t := 1) le_rfl
+  obtain ⟨hZ_b, hZ_pick⟩ := pick_zonogon V hrk (t := 1) le_rfl
+  have hfilt : univ.filter (fun p : Fin 2 × Fin 2 => p.fst < p.snd) = {(0, 1)} := by decide
   have harea : zonogonArea V =
       ((p₁ 0 - p₀ 0) * (p₂ 1 - p₀ 1) - (p₁ 1 - p₀ 1) * (p₂ 0 - p₀ 0)).natAbs := by
-    have hfilt : univ.filter (fun p : Fin 2 × Fin 2 => p.fst < p.snd) = {(0, 1)} := by
-      ext ⟨a, b⟩
-      fin_cases a <;> fin_cases b <;> decide
     unfold zonogonArea
     rw [hfilt, Finset.sum_singleton, hV_det]
   have hperim : zonogonPerim V =
@@ -790,33 +683,19 @@ theorem pick_lattice_triangle (p₀ p₁ p₂ : Fin 2 → ℤ)
     unfold zonogonPerim
     rw [Fin.sum_univ_two]
     rfl
-  have hZ_b : (zonotopeLatticePts V 1).card - (zonotopeRelIntLatticePts V 1).card =
-      2 * ((p₁ 0 - p₀ 0).gcd (p₁ 1 - p₀ 1) + (p₂ 0 - p₀ 0).gcd (p₂ 1 - p₀ 1)) := by
-    have h1 := hzon.left
-    rw [hperim] at h1
-    simpa using h1
-  have hZ_pick : 2 * ((p₁ 0 - p₀ 0) * (p₂ 1 - p₀ 1) - (p₁ 1 - p₀ 1) * (p₂ 0 - p₀ 0)).natAbs + 2 =
-      2 * (zonotopeRelIntLatticePts V 1).card +
-        ((zonotopeLatticePts V 1).card - (zonotopeRelIntLatticePts V 1).card) := by
-    have h2 := hzon.right
-    rw [harea] at h2
-    simpa using h2
-  -- Split the parallelogram interior along `p₁ ↔ p₂` and substitute the triangle counts.
   have hZint_eq : (zonotopeRelIntLatticePts V 1).card =
       2 * (triangleIntPts p₀ p₁ p₂).card + ((p₂ 0 - p₁ 0).gcd (p₂ 1 - p₁ 1) - 1) :=
     card_zonotopeRelInt_parallelogram_eq p₀ p₁ p₂ hdet
   have hB_card := card_triangleBdryPts_eq p₀ p₁ p₂ hdet
   have hg₃_pos : 0 < (p₂ 0 - p₁ 0).gcd (p₂ 1 - p₁ 1) := by
     by_contra h0
-    have hgcd0 : (p₂ 0 - p₁ 0).gcd (p₂ 1 - p₁ 1) = 0 := by omega
-    have hpair := Int.gcd_eq_zero_iff.mp hgcd0
-    have h00 : p₂ 0 = p₁ 0 := sub_eq_zero.mp hpair.left
-    have h01 : p₂ 1 = p₁ 1 := sub_eq_zero.mp hpair.right
+    obtain ⟨h00, h01⟩ := Int.gcd_eq_zero_iff.mp (Nat.eq_zero_of_not_pos h0)
     apply hdet
-    rw [h00, h01]
+    rw [sub_eq_zero.mp h00, sub_eq_zero.mp h01]
     ring
-  refine ⟨hB_card, ?_⟩
-  omega
+  rw [hperim, mul_one] at hZ_b
+  rw [harea, one_pow, mul_one] at hZ_pick
+  exact ⟨hB_card, by omega⟩
 
 end PickTheorems
 
