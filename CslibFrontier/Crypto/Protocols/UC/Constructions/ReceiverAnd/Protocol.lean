@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.MethodSyntax
 public import CslibFrontier.Crypto.Protocols.UC.SFE
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
@@ -26,25 +27,53 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC.ReceiverAnd
 
+@[expose] public section
+
+section
+open scoped Cslib.Crypto.Protocols.UC.MethodSyntax
+
+functionality Gate where
+  parties [Sender, Receiver]
+  state SFEState 2 Bool
+  initial := fun _ _ => pure {}
+  /-- Record the caller's first input using the AND gate's write-once input rule. -/
+  | submit (bit : Bool) from party caller : Option (SFEOutput Bool) :=
+    (fsfe (fun x _ => x Sender && x Receiver)).onInput caller (.input bit)
+  /-- Only the receiver learns the output or observes an abort. -/
+  | poll from Receiver : Option (SFEOutput Bool) :=
+    (fsfe (fun x _ => x Sender && x Receiver)).onInput Receiver .query
+  /-- Reveal input availability, delivery and abort flags to the scheduler. -/
+  | status from adversary : OTBackdoorReply := do
+    let s ← get
+    return .status ⟨(s.inputs Sender).isSome, (s.inputs Receiver).isSome,
+      s.delivered Receiver, s.aborted⟩
+  /-- Release the receiver's output under the ordinary SFE delivery rule. -/
+  | deliver from adversary : OTBackdoorReply := fun s => do
+    let (_, s') ← (fsfe (fun x _ => x Sender && x Receiver)).onBackdoor (.deliver Receiver) s
+    return (.ack, s')
+  /-- Abort is effective only before delivery. -/
+  | abort from adversary : OTBackdoorReply := fun s =>
+    if s.delivered Receiver then pure (.ack, s) else do
+      let (_, s') ← (fsfe (fun x _ => x Sender && x Receiver)).onBackdoor .abort s
+      return (.ack, s')
+
+end
+
 /-- One receiver-output AND gate with write-once inputs and adversarial delivery. Only party 1
 polls an output or observes abort. An abort after delivery cannot retract the answer. -/
-@[expose] def functionality :
+def functionality :
     IdealFunctionality 2 (SFEInput Bool) (SFEOutput Bool) OTBackdoor OTBackdoorReply where
   State := SFEState 2 Bool
-  init _ _ := pure {}
-  onInput i x s := match x with
-    | .input _ => (fsfe (fun x _ => x 0 && x 1)).onInput i x s
-    | .query => if i = 0 then pure (none, s)
-      else (fsfe (fun x _ => x 0 && x 1)).onInput i .query s
-  onBackdoor q s := match q with
-    | .query => pure (.status ⟨(s.inputs 0).isSome, (s.inputs 1).isSome,
-        s.delivered 1, s.aborted⟩, s)
-    | .deliver => do
-      let (_, s') ← (fsfe (fun x _ => x 0 && x 1)).onBackdoor (.deliver 1) s
-      return (.ack, s')
-    | .abort => if s.delivered 1 then pure (.ack, s) else do
-      let (_, s') ← (fsfe (fun x _ => x 0 && x 1)).onBackdoor .abort s
-      return (.ack, s')
+  init := Gate.init
+  onInput caller
+    | .input bit => Gate.submit bit caller
+    | .query => Gate.poll.invoke caller id
+  onBackdoor
+    | .query => Gate.status
+    | .deliver => Gate.deliver
+    | .abort => Gate.abort
+
+end
 
 /-- Local honest code. The sender transfers the table `(false, a)`; the receiver remembers
 its first choice and gates the delivered bit by that choice. -/

@@ -7889,6 +7889,7 @@ public import CslibFrontier.Probability.AdaptiveWeights
 public import CslibFrontier.Foundations.Computability.StateTransition
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.RunEncoded
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Network
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Methods
 public import CslibFrontier.Computability.GenericRAM.Native.ExhaustiveCountFallback
 public import CslibFrontier.Algorithms.Lean.Karger.Memory.Contract
 public import CslibFrontier.Crypto.Computational.RLWE.InspiRING.Pack
@@ -17891,6 +17892,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommi
 public import CslibFrontier.Computability.Complexity.Problems.FormulaValue.Monotone
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Execution
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SubLogLogSpace
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.MethodSyntax
 public import CslibFrontier.Computability.Circuit.Monotone.Unbounded
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SeedConc
 public import CslibFrontier.Computability.Catalytic.TransparentProgram.BooleanFormula
