@@ -12,12 +12,11 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 /-!
 # `HComMulState` Soundness and Framing for `authGMW2Protocol`
 
-State-soundness invariants and backdoor frame lemmas for `HComMulState` supporting
-single-corrupt-party (`h ∉ C ∧ 1 - h ∈ C`) simulation of `authGMW2Protocol` against `fAuthGMW 2`
-in this library's call-bounded, static-corruption, pull-based UC port model (adapting
-[Canetti2020], Section 4). The CorruptMulEq / pubEq_* congruence layer, single-corrupt
-simulation proof, full `Realizes`, and completeness proofs are outside this module and tracked by
-#1212.
+State-soundness invariants, backdoor frame lemmas, and public-equivalence congruence laws for
+`HComMulState` supporting single-corrupt-party (`h ∉ C ∧ 1 - h ∈ C`) simulation of
+`authGMW2Protocol` against `fAuthGMW 2` in this library's call-bounded, static-corruption,
+pull-based UC port model (adapting [Canetti2020], Section 4). The single-corrupt simulation
+proof, composed `Realizes`, and completeness proofs are outside this module and tracked by #1212.
 
 ## Main definitions
 
@@ -26,6 +25,8 @@ simulation proof, full `Realizes`, and completeness proofs are outside this modu
 * `Cslib.Crypto.Protocols.UC.AuthGMW2OC.HMOutSound`,
   `Cslib.Crypto.Protocols.UC.AuthGMW2OC.HMSound`: output-commitment and full
   commitment/AND/multiplication soundness invariants on `HComMulState`.
+* `Cslib.Crypto.Protocols.UC.AuthGMW2OC.CorruptMulEq`: agreement of a party's `fHComMul` output
+  share across two states wherever both states hold computed multiplication shares.
 
 ## Main results
 
@@ -34,6 +35,14 @@ simulation proof, full `Realizes`, and completeness proofs are outside this modu
   arbitrary party inputs and deterministic backdoor steps (for `C ≠ ∅`).
 * `Cslib.Crypto.Protocols.UC.AuthGMW2OC.simStepBackdoor_frame`: honest-slot framing and
   monotonicity of multiplication slot fields under deterministic backdoor steps.
+* `Cslib.Crypto.Protocols.UC.AuthGMW2OC.pubEq_setBankBit`,
+  `Cslib.Crypto.Protocols.UC.AuthGMW2OC.pubEq_setBankOpened`,
+  `Cslib.Crypto.Protocols.UC.AuthGMW2OC.pubEq_simProveAnd`,
+  `Cslib.Crypto.Protocols.UC.AuthGMW2OC.pubEq_reqMul`,
+  `Cslib.Crypto.Protocols.UC.AuthGMW2OC.corruptMul_reqMul`,
+  `Cslib.Crypto.Protocols.UC.AuthGMW2OC.pubEq_corrupt_stepInput`,
+  `Cslib.Crypto.Protocols.UC.AuthGMW2OC.pubEq_simStepBackdoor`: preservation of `AGMWMulPubEq` and
+  corrupted-party views across honest simulation helpers, corrupt inputs, and simulator backdoors.
 
 ## References
 
@@ -103,6 +112,12 @@ private theorem corruptMulShares_xor (s : HComMulState) (a b cs : Bool) :
     ((s.corruptMulShares a b cs).1 ^^ (s.corruptMulShares a b cs).2) = (a && b) := by
   dsimp only [HComMulState.corruptMulShares]
   split_ifs <;> cases cs <;> cases (a && b) <;> rfl
+
+private theorem pick_corruptMulShares {s : HComMulState} {h : Fin 2}
+    (hh : h ∉ s.corrupt) (hC : s.corrupt ≠ ∅) (a b cs : Bool) :
+    agmwPickShare (1 - h) (s.corruptMulShares a b cs) = cs := by
+  obtain ⟨k, hk⟩ := Finset.ne_empty_iff_nonempty.mp hC
+  fin_cases h <;> fin_cases k <;> simp_all [agmwPickShare, HComMulState.corruptMulShares]
 
 private theorem stepInput_commit_cases (hm : HComMulState) (i : Fin 2) (id : ℕ) (b : Bool) :
     (hm.stepInput i (.commit id b)).2 = hm ∨
@@ -673,5 +688,342 @@ theorem simStepBackdoor_frame {c : ℕ} {C : Finset (Fin 2)} {h : Fin 2}
     by_cases hm' : m = mId
     · subst hm'; by_cases hk : k = i <;> simp [HComMulState.setMul, hk, h']
     · simpa [HComMulState.setMul, hm'] using h'
+
+/-! ### Public equivalence and corrupted-party congruence -/
+
+/-- Agreement of party `j`'s share across `fHComMul` slots with shares in both states. -/
+@[expose] def CorruptMulEq (j : Fin 2) (s₁ s₂ : HComMulState) : Prop :=
+  ∀ mId uv₁ uv₂, (s₁.mulSlots mId).shares = some uv₁ → (s₂.mulSlots mId).shares = some uv₂ →
+    agmwPickShare j uv₁ = agmwPickShare j uv₂
+
+private theorem CorruptMulEq.setMul {j : Fin 2} {s₁ s₂ : HComMulState}
+    (hcm : CorruptMulEq j s₁ s₂) (mId : ℕ) {sl₁ sl₂ : MulSlot}
+    (h : ∀ u1 u2, sl₁.shares = some u1 → sl₂.shares = some u2 →
+      agmwPickShare j u1 = agmwPickShare j u2) :
+    CorruptMulEq j (s₁.setMul mId sl₁) (s₂.setMul mId sl₂) := fun m u1 u2 h1 h2 => by
+  by_cases hm : m = mId
+  · subst hm
+    exact h u1 u2 (by simpa [HComMulState.setMul] using h1)
+      (by simpa [HComMulState.setMul] using h2)
+  · exact hcm m u1 u2 (by simpa [HComMulState.setMul, hm] using h1)
+      (by simpa [HComMulState.setMul, hm] using h2)
+
+private theorem pubEq_setMul {s₁ s₂ : HComMulState} (hp : AGMWMulPubEq s₁ s₂)
+    (mId : ℕ) {sl₁ sl₂ : MulSlot}
+    (hr : sl₁.req = sl₂.req) (hs : sl₁.shares.isSome = sl₂.shares.isSome)
+    (ho : sl₁.outCommitted = sl₂.outCommitted) (hd : sl₁.delivered = sl₂.delivered)
+    (ha : sl₁.aborted = sl₂.aborted) :
+    AGMWMulPubEq (s₁.setMul mId sl₁) (s₂.setMul mId sl₂) :=
+  ⟨hp.corrupt_eq, hp.bank_eq, hp.and_eq,
+    fun m => by by_cases hm : m = mId <;> simp [HComMulState.setMul, hm, hr, hp.mul_req],
+    fun m => by by_cases hm : m = mId <;> simp [HComMulState.setMul, hm, hs, hp.mul_isSome],
+    fun m => by by_cases hm : m = mId <;> simp [HComMulState.setMul, hm, ho, hp.mul_out],
+    fun m => by by_cases hm : m = mId <;> simp [HComMulState.setMul, hm, hd, hp.mul_deliv],
+    fun m => by by_cases hm : m = mId <;> simp [HComMulState.setMul, hm, ha, hp.mul_abort]⟩
+
+/-- Writing committed bits to bank `i` preserves `AGMWMulPubEq`. -/
+theorem pubEq_setBankBit {s₁ s₂ : HComMulState} (hp : AGMWMulPubEq s₁ s₂)
+    (i : Fin 2) (id : ℕ) (b₁ b₂ : Bool) :
+    AGMWMulPubEq (s₁.setBankBit i id b₁) (s₂.setBankBit i id b₂) := by
+  refine { hp with bank_eq := fun k => ?_ }
+  by_cases hk : k = i
+  · subst hk
+    rw [bank_setBit_self, bank_setBit_self]
+    have hb := hp.bank_eq k
+    refine { hb with bits_rel := fun id' => ?_ }
+    by_cases he : id' = id <;> simp [he, hb.bits_rel id']
+  · rw [bank_setBit_ne _ hk, bank_setBit_ne _ hk]
+    exact hp.bank_eq k
+
+/-- Recording an opened linear combination in bank `i` preserves `AGMWMulPubEq`. -/
+theorem pubEq_setBankOpened {s₁ s₂ : HComMulState} (hp : AGMWMulPubEq s₁ s₂)
+    (i : Fin 2) (ids : List ℕ) (v : Bool) :
+    AGMWMulPubEq (agmwSetBankOpened s₁ i ids v) (agmwSetBankOpened s₂ i ids v) := by
+  refine { hp with bank_eq := fun k => ?_ }
+  by_cases hk : k = i
+  · subst hk
+    rw [bank_setOpened_self, bank_setOpened_self]
+    have hb := hp.bank_eq k
+    exact { hb with
+      opened_eq := by
+        dsimp only
+        rw [hb.opened_eq] }
+  · rw [bank_setOpened_ne _ hk, bank_setOpened_ne _ hk]
+    exact hp.bank_eq k
+
+/-- Simulator dummy `proveAnd` updates preserve `AGMWMulPubEq`. -/
+theorem pubEq_simProveAnd {s₁ s₂ : HComMulState} (hp : AGMWMulPubEq s₁ s₂)
+    (i : Fin 2) (a b d : ℕ) :
+    AGMWMulPubEq (agmwSimProveAnd i a b d s₁) (agmwSimProveAnd i a b d s₂) := by
+  dsimp only [agmwSimProveAnd]
+  rw [hp.and_eq]
+  split
+  · exact { hp with and_eq := by simp [HComAndState.setAnd, hp.and_eq] }
+  · exact hp
+
+/-- Party `i`'s `reqMul` step preserves `AGMWMulPubEq`. -/
+theorem pubEq_reqMul {s₁ s₂ : HComMulState} (hp : AGMWMulPubEq s₁ s₂)
+    (i : Fin 2) (mId : ℕ) (sp : MulSpec) :
+    AGMWMulPubEq (s₁.stepInput i (.reqMul mId sp)).2 (s₂.stepInput i (.reqMul mId sp)).2 := by
+  dsimp only [HComMulState.stepInput]
+  rw [hp.cap_eq, hp.mul_req mId]
+  split
+  · exact pubEq_setMul hp mId rfl (hp.mul_isSome mId)
+      (hp.mul_out mId) (hp.mul_deliv mId) (hp.mul_abort mId)
+  · exact hp
+
+/-- Party `i`'s `reqMul` step preserves `CorruptMulEq j`. -/
+theorem corruptMul_reqMul {j : Fin 2} {s₁ s₂ : HComMulState} (hcm : CorruptMulEq j s₁ s₂)
+    (i : Fin 2) (mId : ℕ) (sp : MulSpec) :
+    CorruptMulEq j (s₁.stepInput i (.reqMul mId sp)).2 (s₂.stepInput i (.reqMul mId sp)).2 := by
+  have hs : ∀ s : HComMulState, ∀ m, ((s.stepInput i (.reqMul mId sp)).2.mulSlots m).shares =
+      (s.mulSlots m).shares := fun s m => by
+    dsimp only [HComMulState.stepInput]
+    split
+    · by_cases hm : m = mId <;> simp [HComMulState.setMul, hm]
+    · rfl
+  intro m u1 u2 h1 h2
+  rw [hs] at h1 h2
+  exact hcm m u1 u2 h1 h2
+
+private theorem pubEq_queryMul {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
+    (i : Fin 2) (hcm : CorruptMulEq i s₁ s₂) (mId : ℕ) :
+    (s₁.stepInput i (.queryMul mId)).1 = (s₂.stepInput i (.queryMul mId)).1 := by
+  dsimp only [HComMulState.stepInput]
+  rw [h.cap_eq, h.mul_deliv mId, h.mul_abort mId]
+  by_cases hlt : mId < s₂.cap <;> simp only [hlt, ↓reduceIte]
+  by_cases hd : (s₂.mulSlots mId).delivered i = true <;> simp only [hd, ↓reduceIte]
+  · have hms := h.mul_isSome mId
+    rcases h1 : (s₁.mulSlots mId).shares with _ | ⟨u1, v1⟩ <;>
+      rcases h2 : (s₂.mulSlots mId).shares with _ | ⟨u2, v2⟩ <;>
+      simp only [h1, h2, Option.isSome_none, Option.isSome_some] at hms ⊢
+    · cases hms
+    · cases hms
+    · simpa [agmwPickShare] using hcm mId (u1, v1) (u2, v2) h1 h2
+  · by_cases ha : (s₂.mulSlots mId).aborted i = true <;> simp [ha]
+
+private abbrev CorruptStepOk (h : Fin 2) (s₁ r₁ r₂ : HComMulState)
+    (o₁ o₂ : Option HComMulOutput) : Prop :=
+  let j := 1 - h
+  o₁ = o₂ ∧ AGMWMulPubEq r₁ r₂ ∧ agmwBank r₁ j = agmwBank r₂ j ∧
+    CorruptMulEq j r₁ r₂ ∧ agmwBank r₁ h = agmwBank s₁ h ∧
+    (∀ id b, (agmwBank s₁ j).bits id = some b → (agmwBank r₁ j).bits id = some b) ∧
+    (∀ m, (r₁.mulSlots m).req h = (s₁.mulSlots m).req h ∧
+      (r₁.mulSlots m).shares = (s₁.mulSlots m).shares ∧
+      (r₁.mulSlots m).delivered = (s₁.mulSlots m).delivered)
+
+private theorem corruptStepOk_noop {h : Fin 2} {s₁ s₂ : HComMulState}
+    (hp : AGMWMulPubEq s₁ s₂) (hcb : agmwBank s₁ (1 - h) = agmwBank s₂ (1 - h))
+    (hcm : CorruptMulEq (1 - h) s₁ s₂) (y : HComMulInput)
+    (h1 : (s₁.stepInput (1 - h) y).1 = (s₂.stepInput (1 - h) y).1)
+    (e1 : (s₁.stepInput (1 - h) y).2 = s₁) (e2 : (s₂.stepInput (1 - h) y).2 = s₂) :
+    CorruptStepOk h s₁ (s₁.stepInput (1 - h) y).2 (s₂.stepInput (1 - h) y).2
+      (s₁.stepInput (1 - h) y).1 (s₂.stepInput (1 - h) y).1 := by
+  rw [e1, e2]
+  exact ⟨h1, hp, hcb, hcm, rfl, fun _ _ hb => hb, fun _ => ⟨rfl, rfl, rfl⟩⟩
+
+private theorem pubEq_corrupt_commit {h : Fin 2} {s₁ s₂ : HComMulState}
+    (hp : AGMWMulPubEq s₁ s₂) (hcb : agmwBank s₁ (1 - h) = agmwBank s₂ (1 - h))
+    (hcm : CorruptMulEq (1 - h) s₁ s₂) (hne : h ≠ 1 - h) (id : ℕ) (b : Bool) :
+    CorruptStepOk h s₁ (s₁.stepInput (1 - h) (.commit id b)).2
+      (s₂.stepInput (1 - h) (.commit id b)).2
+      (s₁.stepInput (1 - h) (.commit id b)).1 (s₂.stepInput (1 - h) (.commit id b)).1 := by
+  set j := 1 - h
+  have hfst : (s₁.stepInput j (.commit id b)).1 = (s₂.stepInput j (.commit id b)).1 := by
+    dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
+      HCom2State.stepInput]
+    rw [show s₁.hcomAnd.hcom.bank j = s₂.hcomAnd.hcom.bank j from hcb]
+  by_cases hc : id < (agmwBank s₁ j).cap ∧ (agmwBank s₁ j).bits id = none
+  · have hc2 : id < (agmwBank s₂ j).cap ∧ (agmwBank s₂ j).bits id = none := hcb ▸ hc
+    rw [agmw_stepInput_commit_eq (b := b) hc.1 hc.2, agmw_stepInput_commit_eq (b := b) hc2.1 hc2.2]
+    exact ⟨hfst, pubEq_setBankBit hp j id b b,
+      by rw [bank_setBit_self, bank_setBit_self, hcb], hcm, bank_setBit_ne s₁ hne id b,
+      fun _ _ hb => bank_setBit_mono hc.2 hb, fun _ => ⟨rfl, rfl, rfl⟩⟩
+  · exact corruptStepOk_noop hp hcb hcm _ hfst
+      ((stepInput_commit_cases s₁ j id b).resolve_right fun h' => hc ⟨h'.1, h'.2.1⟩)
+      ((stepInput_commit_cases s₂ j id b).resolve_right fun h' => hc (hcb.symm ▸ ⟨h'.1, h'.2.1⟩))
+
+private theorem pubEq_corrupt_openLin {h : Fin 2} {s₁ s₂ : HComMulState}
+    (hp : AGMWMulPubEq s₁ s₂) (hcb : agmwBank s₁ (1 - h) = agmwBank s₂ (1 - h))
+    (hcm : CorruptMulEq (1 - h) s₁ s₂) (hne : h ≠ 1 - h) (ids : List ℕ) :
+    CorruptStepOk h s₁ (s₁.stepInput (1 - h) (.openLin ids)).2
+      (s₂.stepInput (1 - h) (.openLin ids)).2
+      (s₁.stepInput (1 - h) (.openLin ids)).1 (s₂.stepInput (1 - h) (.openLin ids)).1 := by
+  set j := 1 - h
+  have hfst : (s₁.stepInput j (.openLin ids)).1 = (s₂.stepInput j (.openLin ids)).1 := by
+    dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
+      HCom2State.stepInput]
+    rw [show s₁.hcomAnd.hcom.bank j = s₂.hcomAnd.hcom.bank j from hcb]
+  by_cases ha : (agmwBank s₁ j).allCommitted ids = true
+  · rw [agmw_stepInput_openLin_eq ha, agmw_stepInput_openLin_eq (hcb ▸ ha), hcb]
+    exact ⟨hfst, pubEq_setBankOpened hp j ids _,
+      by rw [bank_setOpened_self, bank_setOpened_self, hcb], hcm,
+      bank_setOpened_ne s₁ hne ids _,
+      fun _ _ hb => by
+        rw [bank_setOpened_self]
+        simpa only [j, hcb] using hb,
+      fun _ => ⟨rfl, rfl, rfl⟩⟩
+  · exact corruptStepOk_noop hp hcb hcm _ hfst
+      ((stepInput_openLin_cases s₁ j ids).resolve_right fun h' => ha h'.1)
+      ((stepInput_openLin_cases s₂ j ids).resolve_right fun h' => ha (hcb.symm ▸ h'.1))
+
+/-- Corrupt party input steps preserve public equivalence, corrupt views, and monotonicity. -/
+theorem pubEq_corrupt_stepInput {h : Fin 2} {s₁ s₂ : HComMulState}
+    (hp : AGMWMulPubEq s₁ s₂) (hcb : agmwBank s₁ (1 - h) = agmwBank s₂ (1 - h))
+    (hcm : CorruptMulEq (1 - h) s₁ s₂) (x : HComMulInput) :
+    let j := 1 - h
+    let r₁ := s₁.stepInput j x
+    let r₂ := s₂.stepInput j x
+    r₁.1 = r₂.1 ∧ AGMWMulPubEq r₁.2 r₂.2 ∧ agmwBank r₁.2 j = agmwBank r₂.2 j ∧
+      CorruptMulEq j r₁.2 r₂.2 ∧ agmwBank r₁.2 h = agmwBank s₁ h ∧
+      (∀ id b, (agmwBank s₁ j).bits id = some b → (agmwBank r₁.2 j).bits id = some b) ∧
+      (∀ m, (r₁.2.mulSlots m).req h = (s₁.mulSlots m).req h ∧
+        (r₁.2.mulSlots m).shares = (s₁.mulSlots m).shares ∧
+        (r₁.2.mulSlots m).delivered = (s₁.mulSlots m).delivered) := by
+  set j := 1 - h
+  have hne : h ≠ j := by fin_cases h <;> decide
+  cases x with
+  | queryCommit id =>
+    exact corruptStepOk_noop hp hcb hcm _ (hp.queryCommit_eq j id)
+      (agmw_stepInput_queryCommit_snd ..) (agmw_stepInput_queryCommit_snd ..)
+  | queryOpen ids =>
+    exact corruptStepOk_noop hp hcb hcm _ (hp.queryOpen_eq j ids)
+      (agmw_stepInput_queryOpen_snd ..) (agmw_stepInput_queryOpen_snd ..)
+  | queryAnd a b d =>
+    exact corruptStepOk_noop hp hcb hcm _ (hp.queryAnd_eq j a b d)
+      (agmw_stepInput_queryAnd_snd ..) (agmw_stepInput_queryAnd_snd ..)
+  | queryMul mId =>
+    exact corruptStepOk_noop hp hcb hcm _ (pubEq_queryMul hp j hcm mId)
+      (agmw_stepInput_queryMul_snd ..) (agmw_stepInput_queryMul_snd ..)
+  | commit id b => exact pubEq_corrupt_commit hp hcb hcm hne id b
+  | openLin ids => exact pubEq_corrupt_openLin hp hcb hcm hne ids
+  | proveAnd a b d =>
+    have hcb' : s₁.hcomAnd.hcom.bank j = s₂.hcomAnd.hcom.bank j := hcb
+    dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
+      HComAndState.andHolds]
+    simp only [hp.and_eq, hcb', Bool.and_eq_true, decide_eq_true_eq]
+    by_cases hc : s₂.hcomAnd.andSlots j d = .idle ∧
+        bitsAndHolds (s₂.hcomAnd.hcom.bank j).bits a b d = true
+    · simp only [ite_eq_left hc]
+      exact ⟨trivial, { hp with and_eq := by simp [HComAndState.setAnd, hp.and_eq] },
+        hcb, hcm, rfl, fun _ _ hb => hb, by simp⟩
+    · simp [hc, hp, hcb, hcm]
+  | reqMul mId sp =>
+    have hcb' : agmwBank (s₁.stepInput j (.reqMul mId sp)).2 j =
+        agmwBank (s₂.stepInput j (.reqMul mId sp)).2 j := by
+      rw [bank_reqMul, bank_reqMul]
+      exact hcb
+    refine ⟨?_, pubEq_reqMul hp j mId sp, hcb',
+      corruptMul_reqMul hcm j mId sp, bank_reqMul .., fun _ _ hb => by rwa [bank_reqMul],
+      fun m => ?_⟩
+    · dsimp only [HComMulState.stepInput]
+      split_ifs <;> rfl
+    · dsimp only [HComMulState.stepInput]
+      split
+      · by_cases hm : m = mId <;> simp [HComMulState.setMul, hm, hne]
+      · exact ⟨rfl, rfl, rfl⟩
+
+private theorem deliverMul_cond_iff {h : Fin 2} {s₁ s₂ : HComMulState}
+    (hh : h ∉ s₁.corrupt) (hp : AGMWMulPubEq s₁ s₂)
+    (ho1 : HMOutSound s₁) (ho2 : HMOutSound s₂)
+    (hcb : agmwBank s₁ (1 - h) = agmwBank s₂ (1 - h)) (hcm : CorruptMulEq (1 - h) s₁ s₂)
+    {mId : ℕ} {sp : MulSpec} {u1 v1 u2 v2 : Bool}
+    (hr1 : (s₁.mulSlots mId).req 0 = some sp)
+    (hs1 : (s₁.mulSlots mId).shares = some (u1, v1))
+    (hs2 : (s₂.mulSlots mId).shares = some (u2, v2)) :
+    (((0 : Fin 2) ∈ s₁.corrupt ∨ (s₁.mulSlots mId).outCommitted 0 = true) ∧
+      ((1 : Fin 2) ∈ s₁.corrupt ∨ (s₁.mulSlots mId).outCommitted 1 = true) ∧
+      (agmwBank s₁ 0).bits sp.idU = some u1 ∧ (agmwBank s₁ 1).bits sp.idV = some v1) ↔
+    (((0 : Fin 2) ∈ s₂.corrupt ∨ (s₂.mulSlots mId).outCommitted 0 = true) ∧
+      ((1 : Fin 2) ∈ s₂.corrupt ∨ (s₂.mulSlots mId).outCommitted 1 = true) ∧
+      (agmwBank s₂ 0).bits sp.idU = some u2 ∧ (agmwBank s₂ 1).bits sp.idV = some v2) := by
+  have hbit {s : HComMulState} {uv : Bool × Bool} (ho : HMOutSound s)
+      (hr : (s.mulSlots mId).req 0 = some sp) (hs : (s.mulSlots mId).shares = some uv)
+      (k : Fin 2) (hk : (s.mulSlots mId).outCommitted k = true) :
+      (agmwBank s k).bits (if k = 0 then sp.idU else sp.idV) = some (agmwPickShare k uv) := by
+    obtain ⟨_, _, hr', hs', hb'⟩ := ho mId k hk
+    cases Option.some.inj (hr'.symm.trans hr)
+    cases Option.some.inj (hs'.symm.trans hs)
+    exact hb'
+  have hpk := hcm mId (u1, v1) (u2, v2) hs1 hs2
+  have hout := hp.mul_out mId
+  rw [← hp.corrupt_eq]
+  fin_cases h <;>
+    simp only [Fin.zero_eta, Fin.mk_one, Fin.isValue, sub_zero, sub_self, agmwPickShare,
+      Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, ↓reduceIte] at hh hcb hpk <;>
+    simp only [hh, false_or, hout, hcb, hpk] <;>
+    constructor <;>
+    rintro ⟨h0, h1, hu, hv⟩ <;>
+    first
+    | exact ⟨h0, h1, by simpa [agmwPickShare] using hbit ho2 (hp.mul_req mId ▸ hr1) hs2 0 h0, hv⟩
+    | exact ⟨h0, h1, by simpa [agmwPickShare] using hbit ho1 hr1 hs1 0 (hout.symm ▸ h0), hv⟩
+    | exact ⟨h0, h1, hu, by simpa [agmwPickShare] using hbit ho2 (hp.mul_req mId ▸ hr1) hs2 1 h1⟩
+    | exact ⟨h0, h1, hu, by simpa [agmwPickShare] using hbit ho1 hr1 hs1 1 (hout.symm ▸ h1)⟩
+
+/-- Simulator backdoor queries preserve public equivalence and corrupt party views. -/
+theorem pubEq_simStepBackdoor {h : Fin 2} {s₁ s₂ : HComMulState}
+    (hh : h ∉ s₁.corrupt) (hp : AGMWMulPubEq s₁ s₂)
+    (ho1 : HMOutSound s₁) (ho2 : HMOutSound s₂)
+    (hcb : agmwBank s₁ (1 - h) = agmwBank s₂ (1 - h))
+    (hcm : CorruptMulEq (1 - h) s₁ s₂) (q : HComMulBackdoor) :
+    let r₁ := agmwSimStepBackdoor q s₁
+    let r₂ := agmwSimStepBackdoor q s₂
+    r₁.1 = r₂.1 ∧ AGMWMulPubEq r₁.2 r₂.2 ∧
+      agmwBank r₁.2 (1 - h) = agmwBank r₂.2 (1 - h) ∧ CorruptMulEq (1 - h) r₁.2 r₂.2 := by
+  cases q with
+  | hcomAnd bq =>
+    obtain ⟨hr, hp'⟩ := hp.hcomAnd_stepBackdoor bq
+    exact ⟨congrArg HComMulBackR.hcomAnd hr, hp', agmwBank_hcomAnd_stepBackdoor hcb bq, hcm⟩
+  | queryMul mId =>
+    dsimp only [agmwSimStepBackdoor]
+    rw [hp.cap_eq, hp.mul_req mId, hp.mul_isSome mId, hp.mul_deliv mId, hp.mul_abort mId]
+    split_ifs <;> exact ⟨rfl, hp, hcb, hcm⟩
+  | abortMul mId i =>
+    dsimp only [agmwSimStepBackdoor]
+    rw [hp.cap_eq, hp.mul_deliv mId]
+    split_ifs
+    · exact ⟨rfl, pubEq_setMul hp mId (hp.mul_req mId) (hp.mul_isSome mId) (hp.mul_out mId)
+        rfl (by simp [hp.mul_abort mId]), hcb, hcm.setMul mId (hcm mId)⟩
+    all_goals exact ⟨rfl, hp, hcb, hcm⟩
+  | computeMul mId cs =>
+    rcases hp.computeMul_cases mId cs with ⟨e1, e2⟩ | ⟨a₁, b₁, a₂, b₂, e1, e2⟩
+    · rw [e1, e2]
+      exact ⟨rfl, hp, hcb, hcm⟩
+    · rw [e1, e2, ← hp.corrupt_eq]
+      refine ⟨rfl, pubEq_setMul hp mId (hp.mul_req mId) rfl (hp.mul_out mId)
+        (hp.mul_deliv mId) (hp.mul_abort mId), hcb, hcm.setMul mId fun _ _ h1 h2 => ?_⟩
+      cases h1
+      cases h2
+      by_cases hC : s₁.corrupt = ∅ <;> simp only [hC, ↓reduceIte]
+      rw [pick_corruptMulShares hh hC,
+        pick_corruptMulShares (hp.corrupt_eq ▸ hh) (hp.corrupt_eq ▸ hC)]
+  | commitMulOut mId i =>
+    rcases hp.commitMulOut_cases mId i with ⟨e1, e2⟩ | ⟨sp, u1, v1, u2, v2, hs1, hs2, e1, e2⟩
+    · rw [e1, e2]
+      exact ⟨rfl, hp, hcb, hcm⟩
+    · rw [e1, e2]
+      refine ⟨rfl, pubEq_setBankBit ?_ i _ _ _, ?_, hcm.setMul mId (hcm mId)⟩
+      · exact pubEq_setMul hp mId (hp.mul_req mId) (hp.mul_isSome mId)
+          (by simp [hp.mul_out mId]) (hp.mul_deliv mId) (hp.mul_abort mId)
+      · by_cases hi : (1 - h) = i
+        · subst hi
+          have hpk : (if 1 - h = 0 then u1 else v1) = if 1 - h = 0 then u2 else v2 := by
+            simpa [agmwPickShare] using hcm mId _ _ hs1 hs2
+          rw [bank_setBit_self, bank_setBit_self]
+          dsimp only [agmwBank, HComMulState.setMul] at hcb ⊢
+          rw [hcb, hpk]
+        · rw [bank_setBit_ne _ hi, bank_setBit_ne _ hi]
+          exact hcb
+  | deliverMul mId i =>
+    rcases hp.deliverMul_cases mId i with ⟨e1, e2⟩ | ⟨sp, u1, v1, u2, v2, hr1, hs1, hs2, e1, e2⟩
+    · rw [e1, e2]
+      exact ⟨rfl, hp, hcb, hcm⟩
+    · rw [e1, e2]
+      have hiff := deliverMul_cond_iff hh hp ho1 ho2 hcb hcm hr1 hs1 hs2
+      simp only [hiff]
+      split_ifs
+      · exact ⟨rfl, pubEq_setMul hp mId (hp.mul_req mId) (hp.mul_isSome mId) (hp.mul_out mId)
+          (by simp [hp.mul_deliv mId]) (hp.mul_abort mId), hcb, hcm.setMul mId (hcm mId)⟩
+      · exact ⟨rfl, hp, hcb, hcm⟩
 
 end Cslib.Crypto.Protocols.UC.AuthGMW2OC
