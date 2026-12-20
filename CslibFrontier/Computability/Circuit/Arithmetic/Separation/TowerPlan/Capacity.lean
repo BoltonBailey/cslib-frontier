@@ -93,20 +93,12 @@ theorem load_eq_sum (τ : Target T m A) : load lhat n o τ = initialLoad R ch lh
     (∑ x, ∑ d, if x.target R ch d = τ then relayAlive lhat n o x d else 0) +
     ∑ l, ∑ c, if (Move.vertex l : Move R ch FL).target c = τ then
       alive lhat n o ⟨.vertex l, c⟩ else 0 := by
-  rw [load, loadGiven, add_assoc, Fintype.sum_sigma, ← (Move.equiv R ch FL).symm.sum_comp,
-    Fintype.sum_sum_type]
+  rw [load, loadGiven, add_assoc, Fintype.sum_sigma, Move.sum_eq]
   congr 2
-  set g : Relay T m A → ℕ := fun x =>
-    ∑ d, if x.target R ch d = τ then relayAlive lhat n o x d else 0
-  calc _ = ∑ x : {x : Relay T m A // x.Occurs R ch}, g x.val :=
-        sum_congr rfl fun x _ => sum_congr rfl fun d _ => by
-          simp only [relayAlive_of_occurs x.property]
-          rfl
-    _ = ∑ x, if x.Occurs R ch then g x else 0 := by
-        rw [← sum_filter]
-        exact (sum_subtype _ (fun x => by simp) g).symm
-    _ = ∑ x, g x := sum_congr rfl fun x _ => ite_eq_left_iff.2 fun hx => by
-        simp [g, relayAlive_of_not_occurs hx]
+  refine sum_congr rfl fun x _ => ?_
+  split_ifs with hx
+  · exact sum_congr rfl fun d _ => if_congr Iff.rfl (relayAlive_of_occurs hx d).symm rfl
+  · simp [relayAlive_of_not_occurs hx]
 
 /-- The load of a target that no law move gives, by the initial units and the relays. -/
 theorem load_eq_relay {τ : Target T m A}
@@ -115,19 +107,32 @@ theorem load_eq_relay {τ : Target T m A}
       ∑ x, ∑ d, if x.target R ch d = τ then relayAlive lhat n o x d else 0 := by
   simp [load_eq_sum, hτ]
 
+/-- Bound the relay sum for a target by summing over a finset covering all nonzero channels. -/
+private theorem sum_relay_le_of_image {ι : Type*} {τ : Target T m A}
+    (s : Finset ι) (f : ι → Relay T m A × Bool)
+    (hmem : ∀ x d, x.target R ch d = τ → relayAlive lhat n o x d ≠ 0 → ∃ a ∈ s, f a = (x, d))
+    {g : ι → ℕ}
+    (hbound : ∀ a ∈ s, (if (f a).1.target R ch (f a).2 = τ then
+      relayAlive lhat n o (f a).1 (f a).2 else 0) ≤ g a) :
+    (∑ x, ∑ d, if x.target R ch d = τ then relayAlive lhat n o x d else 0) ≤ ∑ a ∈ s, g a := by
+  rw [← Fintype.sum_prod_type']
+  refine (sum_le_sum_of_ne_zero (t := s.image f) fun ⟨x, d⟩ _ hxd => ?_).trans
+    ((sum_image_le_of_nonneg fun _ _ => Nat.zero_le _).trans (sum_le_sum hbound))
+  obtain ⟨a, ha, hfa⟩ := hmem x d (ite_ne_right_iff.1 hxd).1 (ite_ne_right_iff.1 hxd).2
+  exact mem_image.2 ⟨a, ha, hfa⟩
+
 /-- A load that the relays give through one channel only. -/
 theorem load_le_relayAlive {τ : Target T m A}
     (hτ : ∀ (l : VertexMove FL) c, (Move.vertex l : Move R ch FL).target c ≠ τ)
     (y : Relay T m A) (dy : Bool) (hy : ∀ x d, x.target R ch d = τ →
       relayAlive lhat n o x d ≠ 0 → x = y ∧ d = dy) :
     load lhat n o τ ≤ initialLoad R ch lhat n τ + relayAlive lhat n o y dy := by
-  rw [load_eq_relay hτ, ← Fintype.sum_prod_type']
+  rw [load_eq_relay hτ]
   gcongr
-  refine (sum_le_sum_of_ne_zero (t := {(y, dy)}) fun ⟨x, d⟩ _ hxd => ?_).trans ?_
-  · rw [sum_singleton]
-    split_ifs <;> simp
-  · obtain ⟨rfl, rfl⟩ := hy x d (ite_ne_right_iff.1 hxd).1 (ite_ne_right_iff.1 hxd).2
-    exact mem_singleton_self _
+  exact (sum_relay_le_of_image {()} (fun _ => (y, dy)) (g := fun _ => relayAlive lhat n o y dy)
+    (fun x d h1 h2 => ⟨(), mem_singleton_self _,
+      Prod.ext (hy x d h1 h2).1.symm (hy x d h1 h2).2.symm⟩)
+    (fun _ _ => by split_ifs <;> simp)).trans_eq (sum_singleton _ _)
 
 /-! ### Relays -/
 
@@ -160,7 +165,7 @@ private theorem relayAlive_le_load (x : Relay T m A) (d : Bool) :
 @[simp]
 theorem stepTarget_ne_relay {c c' γ : T.X 0} {s : ℕ} {y : Relay T m A} :
     stepTarget R c c' γ s ≠ .relay y := by
-  unfold stepTarget
+  rw [stepTarget]
   cases (R.path c c' γ)[s]? <;> simp [Option.elim]
 
 /-- The units on a step of a route are not end segments. -/
@@ -168,20 +173,20 @@ theorem stepTarget_ne_relay {c c' γ : T.X 0} {s : ℕ} {y : Relay T m A} :
 theorem stepTarget_ne_segment {c c' γ : T.X 0} {s : ℕ} {j : Fin J} {i : Fin h}
     {ω : T.V (j + 1) i} {q : Sym2 T.Fl} :
     (stepTarget R c c' γ s : Target T m A) ≠ .segment j i ω q := by
-  unfold stepTarget
+  rw [stepTarget]
   cases (R.path c c' γ)[s]? <;> simp [Option.elim]
 
 /-- The units on a step of a route do not lie on an edge of a later level. -/
 @[simp]
 theorem stepTarget_ne_edge_succ {c c' γ : T.X 0} {s : ℕ} {j : Fin J} {e : T.Ed (j + 1)} :
     (stepTarget R c c' γ s : Target T m A) ≠ .edge j.succ e := by
-  unfold stepTarget
+  rw [stepTarget]
   cases (R.path c c' γ)[s]? <;> simp only [Option.elim, reduceCtorEq, ne_eq, not_false_eq_true]
   exact fun h => Fin.succ_ne_zero j (Target.edge.inj h).1.symm
 
 private theorem stepTarget_eq_edge {c c' γ : T.X 0} {s : ℕ} {e : T.Ed 0} :
     (stepTarget R c c' γ s : Target T m A) = .edge 0 e ↔ (R.path c c' γ)[s]? = some e := by
-  unfold stepTarget
+  rw [stepTarget]
   cases (R.path c c' γ)[s]? <;> simp only [Option.elim, reduceCtorEq, Option.some.injEq]
   exact ⟨fun h => by cases h; rfl, fun h => h ▸ rfl⟩
 
@@ -206,14 +211,6 @@ theorem Relay.of_target_eq_relay_middle {x : Relay T m A} {d : Bool} {j : Fin J}
   rcases x with ⟨a', c', γ', s'⟩ | ⟨j', i', e'⟩ | ⟨j', e', s'⟩ | e' <;> cases d <;>
     (try fin_cases s') <;> simp only [Relay.target] at hx <;> (try split_ifs at hx) <;>
     first | (cases hx; simp_all) | simp_all
-
-/-- Only the relays of the routes give units to the edges of the level `0`. -/
-private theorem Relay.of_target_eq_edge_zero {x : Relay T m A} {d : Bool} {e : T.Ed 0}
-    (hx : x.target R ch d = .edge 0 e) : ∃ a c γ s, x = .start a c γ s := by
-  rcases x with ⟨a', c', γ', s'⟩ | ⟨j', i', e'⟩ | ⟨j', e', s'⟩ | e' <;> cases d <;>
-    (try fin_cases s') <;> simp only [Relay.target] at hx <;> (try split_ifs at hx) <;>
-    first | exact ⟨_, _, _, _, rfl⟩ | exact absurd (Target.edge.inj hx).1 (Fin.succ_ne_zero _) |
-      simp_all
 
 /-- The units of a channel of a relay of a route that lie on an edge are on step `s` or, for
 the channel `true` of the last relay, on step `s + 1`. -/
@@ -263,11 +260,9 @@ private theorem initialLoad_le {τ : Target T m A} (p : Fin A → Fin A → T.X 
     rw [card_eq_sum_card_fiberwise fun k _ => mem_univ (batchChamber ch a k)]
     refine sum_le_sum fun γ _ => ?_
     split_ifs with hγ
-    · exact card_le_card fun k hk => by
-        simp only [mem_filter] at hk ⊢
-        exact ⟨hk.1.1, hk.2⟩
-    · refine (card_eq_zero.2 (filter_eq_empty_iff.2 fun k hk hkγ => hγ ?_)).le
-      exact hkγ ▸ hp a c k (mem_filter.1 hk).2
+    · exact card_le_card fun k hk => by simp_all
+    · refine (card_eq_zero.2 ?_).le
+      exact filter_eq_empty_iff.2 fun k hk hkγ => hγ (hkγ ▸ hp a c k (mem_filter.1 hk).2)
   · simp
 
 /-- The initial units are done, or their target is made by the end of the start. -/
@@ -278,7 +273,7 @@ theorem time_initialTarget_le {a c : Fin A} {k : ℕ} (hd : initialTarget R ch a
   · exact absurd rfl hd
   · simp [Target.time, Relay.time]
   · revert hd
-    unfold stepTarget
+    rw [stepTarget]
     cases (R.path (ch a) (ch c) (batchChamber ch a k))[0]? <;> simp [Option.elim, Target.time]
 
 /-- No initial units have a target that is made after the start. -/
@@ -286,6 +281,13 @@ theorem initialLoad_eq_zero {τ : Target T m A} (hd : τ ≠ .done) (hτ : 2 * m
     initialLoad R ch lhat n τ = 0 :=
   Nat.eq_zero_of_le_zero <| (initialLoad_le (fun _ _ _ => False) fun a c k hk =>
     absurd (hk ▸ time_initialTarget_le (hk ▸ hd)) (by omega)).trans (by simp)
+
+/-- Load of a post-start target with no vertex-move producers reduces to the relay sum. -/
+private theorem load_eq_relay_of_time_gt {τ : Target T m A} (hd : τ ≠ .done)
+    (hτ : 2 * m < τ.time)
+    (hv : ∀ (l : VertexMove FL) c, (Move.vertex l : Move R ch FL).target c ≠ τ) :
+    load lhat n o τ = ∑ x, ∑ d, if x.target R ch d = τ then relayAlive lhat n o x d else 0 := by
+  rw [load_eq_relay hv, initialLoad_eq_zero hd hτ, zero_add]
 
 /-! ### The relays of a route -/
 
@@ -295,29 +297,27 @@ private theorem load_relay_start_le (a c : Fin A) (γ : T.X 0) (s : Fin (2 * m))
   have hinit {s : Fin (2 * m)} : initialLoad R ch lhat n (.relay (.start a c γ s)) ≤
       if s.val = 0 then batchSize ch lhat n a c γ else 0 := by
     refine (initialLoad_le (fun a' c' γ' => a' = a ∧ c' = c ∧ γ' = γ ∧ s.val = 0)
-      fun a' c' k hk => ?_).trans ?_
-    · unfold initialTarget at hk
-      split_ifs at hk
-      · cases hk
-        exact ⟨rfl, rfl, rfl, rfl⟩
-      · exact absurd hk stepTarget_ne_relay
-    · split_ifs with hs <;> simp [hs, ite_and, sum_ite_irrel]
+      fun a' c' k hk => ?_).trans (by split_ifs with hs <;> simp [hs, ite_and, sum_ite_irrel])
+    unfold initialTarget at hk
+    split_ifs at hk
+    · cases hk
+      exact ⟨rfl, rfl, rfl, rfl⟩
+    · exact absurd hk stepTarget_ne_relay
   obtain ⟨s, hs⟩ := s
   induction s with
   | zero =>
     rw [load_eq_relay fun _ _ => by simp [Move.target],
-      sum_eq_zero fun x _ => sum_eq_zero fun d _ => ite_eq_right_iff.2 fun hx => by
-        obtain ⟨s', -, -, h⟩ := Relay.of_target_eq_relay_start hx
-        exact absurd h.symm (Nat.succ_ne_zero _)]
-    exact hinit.trans_eq (ite_eq_left_iff.2 fun h => absurd rfl h)
+      sum_eq_zero fun x _ => sum_eq_zero fun d _ => ite_eq_right_iff.2 fun hx =>
+        absurd (Relay.of_target_eq_relay_start hx).choose_spec.2.2.symm (Nat.succ_ne_zero _),
+      add_zero]
+    simpa using hinit (s := ⟨0, hs⟩)
   | succ s ih =>
     refine (load_le_relayAlive (fun _ _ => by simp [Move.target]) (.start a c γ ⟨s, by omega⟩)
       true fun x d hxd _ => ?_).trans ?_
     · obtain ⟨s', rfl, rfl, h⟩ := Relay.of_target_eq_relay_start hxd
-      have hss : (⟨s, by omega⟩ : Fin (2 * m)) = s' := Fin.ext (Nat.succ.inj h)
-      exact ⟨by rw [hss], rfl⟩
-    · rw [(hinit.trans_eq (ite_eq_right_iff.2 fun h => absurd h s.succ_ne_zero)).antisymm
-        (Nat.zero_le _), zero_add]
+      exact ⟨congrArg (Relay.start a c γ) (Fin.ext (Nat.succ.inj h).symm), rfl⟩
+    · rw [show initialLoad R ch lhat n (.relay (.start a c γ ⟨s + 1, hs⟩)) = 0 from
+        Nat.le_zero.1 (by simpa using hinit (s := ⟨s + 1, hs⟩)), zero_add]
       exact (relayAlive_le_load _ _).trans (ih _)
 
 /-- The relays of a route use at most the units of its batch. -/
@@ -338,38 +338,33 @@ theorem moveCount_middle_le {j : Fin J} {e : T.Ed j} {s : Fin 4}
       else 0 := by
   set M := if T.IsChosenType (edgeLoads (load lhat n o) j) (T.ty e) then
     load lhat n o (.edge j.castSucc e) else 0
-  have hA {s : Fin 4} (hs : ∀ hx, moveCount lhat n o (.relay (.middle j e s) hx) ≤ M)
-      (d : Bool) : relayAlive lhat n o (.middle j e s) d ≤ M :=
-    relayAlive_le_of_moveCount_le hs d
   have hstep {s : Fin 4} (hs : s ≠ 0) (s' : Fin 4) (hs' : ∀ x d, x.target R ch d =
       .relay (.middle j e s) → relayAlive lhat n o x d ≠ 0 → x = .middle j e s' ∧ d = true)
-      (hM : relayAlive lhat n o (.middle j e s') true ≤ M) (hx) :
+      (hprev : ∀ hx, moveCount lhat n o (.relay (.middle j e s') hx) ≤ M) (hx) :
       moveCount lhat n o (.relay (.middle j e s) hx) ≤ M := by
     have hs0 : 0 < s.val := Fin.pos_iff_ne_zero.2 hs
     refine (moveCount_relay_le _ hx).trans ?_
     rw [Relay.input, ite_eq_right hs]
     refine (load_le_relayAlive (fun _ _ => by simp [Move.target]) _ _ hs').trans ?_
     rw [initialLoad_eq_zero (by simp) (by simp only [Target.time, Relay.time]; omega), zero_add]
-    exact hM
+    exact relayAlive_le_of_moveCount_le hprev true
   have h0 (hx : (Relay.middle j e 0 : Relay T m A).Occurs R ch) :
       moveCount lhat n o (.relay _ hx) ≤ M := by
     rw [moveCount_eq, countOfLoad]
     simp [M, Relay.Active, Relay.input]
   have h1 := hstep (s := 1) (by decide) 0 (fun x d hxd _ => by
-    rcases Relay.of_target_eq_relay_middle hxd with ⟨rfl, ⟨-, rfl⟩ | ⟨h, -⟩ | ⟨h, -⟩⟩ <;>
-      first | exact ⟨rfl, rfl⟩ | exact absurd h (by decide)) (hA h0 true)
+    rcases Relay.of_target_eq_relay_middle hxd with ⟨rfl, h | h | h⟩ <;> simp_all) h0
   have h2 := hstep (s := 2) (by decide)
     (if T.hostOf (T.ty e) (T.e0 e) = T.π (T.e0 e) then 0 else 1) (fun x d hxd hd => by
-      rcases Relay.of_target_eq_relay_middle hxd with ⟨rfl, ⟨h, -⟩ | ⟨-, ⟨rfl, hh⟩ | rfl⟩ | ⟨h, -⟩⟩
-      · exact absurd h (by decide)
+      rcases Relay.of_target_eq_relay_middle hxd with ⟨rfl, h | ⟨-, ⟨rfl, hh⟩ | rfl⟩ | h⟩
+      · simp at h
       · exact ⟨by rw [ite_eq_left hh], rfl⟩
-      · by_cases hx : (Relay.middle j e 1).Occurs R ch
-        · exact ⟨by rw [ite_eq_right (hx.1 rfl)], rfl⟩
-        · exact absurd (relayAlive_of_not_occurs hx true) hd
-      · exact absurd h (by decide)) (by split_ifs; exacts [hA h0 true, hA h1 true])
+      · by_cases hx1 : (Relay.middle j e 1).Occurs R ch
+        · exact ⟨by rw [ite_eq_right (hx1.1 rfl)], rfl⟩
+        · exact absurd (relayAlive_of_not_occurs hx1 true) hd
+      · simp at h) (by split_ifs; exacts [h0, h1])
   have h3 := hstep (s := 3) (by decide) 2 (fun x d hxd _ => by
-    rcases Relay.of_target_eq_relay_middle hxd with ⟨rfl, ⟨h, -⟩ | ⟨h, -⟩ | ⟨-, rfl⟩⟩ <;>
-      first | exact ⟨rfl, rfl⟩ | exact absurd h (by decide)) (hA h2 true)
+    rcases Relay.of_target_eq_relay_middle hxd with ⟨rfl, h | h | h⟩ <;> simp_all) h2
   fin_cases s
   exacts [h0 hx, h1 hx, h2 hx, h3 hx]
 
@@ -421,25 +416,22 @@ private theorem steps_le (a c : Fin A) (γ : T.X 0) (e : T.Ed 0) :
   rw [ite_eq_right fun h => hP1 h.2.1, zero_add, ← Fintype.sum_prod_type', sum_boole,
     Nat.cast_id]
   set L := R.path (ch a) (ch c) γ
-  calc _ ≤ ((univ.filter fun i : Fin L.length => L[i] = e).map Fin.valEmbedding).card := by
-        refine card_le_card_of_injOn (fun y => (y.fst : ℕ) + y.snd.toNat) (fun y hy => ?_)
-          fun y hy y' hy' h => ?_
-        · obtain ⟨hlt, heq⟩ := List.getElem?_eq_some_iff.1
-            (Relay.start_target_eq_edge (mem_filter.1 hy).2.2).1
-          exact mem_map.2 ⟨⟨_, hlt⟩, mem_filter.2 ⟨mem_univ _, heq⟩, rfl⟩
-        · obtain ⟨⟨-, h1⟩, h2⟩ := (mem_filter.1 hy).2
-          obtain ⟨⟨-, h1'⟩, h2'⟩ := (mem_filter.1 hy').2
-          have h3 := (Relay.start_target_eq_edge h2).2
-          have h3' := (Relay.start_target_eq_edge h2').2
-          obtain ⟨s, d⟩ := y
-          obtain ⟨s', d'⟩ := y'
-          dsimp only at h h1 h1' h3 h3'
-          cases d <;> cases d' <;>
-            simp only [Bool.toNat_false, Bool.toNat_true, true_implies, Prod.mk.injEq, Fin.ext_iff,
-              Bool.false_eq_true, and_true, and_false] at h h3 h3' ⊢ <;> omega
-    _ = L.count e := by
-        rw [card_map]
-        exact (List.Vector.count_toList e ⟨L, rfl⟩).symm
+  refine (card_le_card_of_injOn (t := (univ.filter fun i : Fin L.length => L[i] = e).map
+    Fin.valEmbedding) (fun y => (y.1 : ℕ) + y.2.toNat) (fun y hy => ?_) ?_).trans_eq ?_
+  · obtain ⟨hlt, heq⟩ := List.getElem?_eq_some_iff.1
+      (Relay.start_target_eq_edge (mem_filter.1 hy).2.2).1
+    exact mem_map.2 ⟨⟨_, hlt⟩, mem_filter.2 ⟨mem_univ _, heq⟩, rfl⟩
+  · rintro ⟨s, d⟩ hy ⟨s', d'⟩ hy' h
+    have h1 := (mem_filter.1 hy).2.1.2
+    have h1' := (mem_filter.1 hy').2.1.2
+    have h3 := (Relay.start_target_eq_edge (mem_filter.1 hy).2.2).2
+    have h3' := (Relay.start_target_eq_edge (mem_filter.1 hy').2.2).2
+    dsimp only at h h1 h1' h3 h3'
+    cases d <;> cases d' <;>
+      simp only [Bool.toNat_false, Bool.toNat_true, true_implies, Prod.mk.injEq, Fin.ext_iff,
+        Bool.false_eq_true, and_true, and_false] at h h3 h3' ⊢ <;> omega
+  · rw [card_map]
+    exact (List.Vector.count_toList e ⟨L, rfl⟩).symm
 
 /-- The units on an edge of the level `0`, by the batches and the uses of the edge by their
 routes. -/
@@ -447,90 +439,87 @@ private theorem load_edge_zero_le (e : T.Ed 0) : load lhat n o (.edge 0 e) ≤
     ∑ a, ∑ c, ∑ γ, if a = c then 0 else
       batchSize ch lhat n a c γ * (R.path (ch a) (ch c) γ).count e := by
   rw [load_eq_relay (τ := .edge 0 e) fun l c h => Fin.succ_ne_zero _ (Target.edge.inj h).1,
-    ← Fintype.sum_prod_type']
-  calc _ ≤ (∑ a, ∑ c, ∑ γ, if a ≠ c ∧ R.pl (ch a) (ch c) γ ≤ 1 ∧
-          (R.path (ch a) (ch c) γ)[0]? = some e then batchSize ch lhat n a c γ else 0) +
-        ∑ a, ∑ c, ∑ γ, batchSize ch lhat n a c γ * ∑ s, ∑ d,
-          if (Relay.start a c γ s).Occurs R ch ∧
-            (Relay.start a c γ s : Relay T m A).target R ch d = .edge 0 e then 1 else 0 := by
-        gcongr ?_ + ?_
-        · refine initialLoad_le _ fun a c k hk => ?_
-          have := (R.pl_le (ch a) (ch c) (batchChamber ch a k)).trans (R.length_path _ _ _)
-          unfold initialTarget at hk
-          split_ifs at hk with hac hs
-          exact ⟨hac, by omega, stepTarget_eq_edge.1 hk⟩
-        · refine (sum_le_sum_of_ne_zero (t := univ.image
-            fun (⟨⟨a, c, γ, s⟩, d⟩ : (Fin A × Fin A × T.X 0 × Fin (2 * m)) × Bool) =>
-              (Relay.start a c γ s, d)) fun ⟨x, d⟩ _ hxd => ?_).trans
-            ((sum_image_le_of_nonneg fun _ _ => Nat.zero_le _).trans ?_)
-          · simp only [Fintype.sum_prod_type, mul_sum]
-            gcongr with a _ c _ γ _ s _ d _
-            split_ifs with h1 h2 <;> simp only [mul_one, mul_zero, zero_le]
-            · exact (relayAlive_le_load _ _).trans (load_relay_start_le a c γ s)
-            · exact (relayAlive_of_not_occurs (fun hx => h2 ⟨hx, h1⟩) d).le
-          · obtain ⟨a, c, γ, s, rfl⟩ := Relay.of_target_eq_edge_zero (ite_ne_right_iff.1 hxd).1
-            exact mem_image.2 ⟨((a, c, γ, s), d), mem_univ _, rfl⟩
-    _ ≤ _ := by
-        simp only [← sum_add_distrib]
-        refine sum_le_sum fun a _ => sum_le_sum fun c _ => sum_le_sum fun γ _ => ?_
-        have := Nat.mul_le_mul_left (batchSize ch lhat n a c γ)
-          (steps_le (R := R) (ch := ch) a c γ e)
-        simpa only [mul_add, mul_ite, mul_one, mul_zero] using this
+    Relay.sum_eq]
+  have hmid : ∑ j, ∑ e', ∑ s, ∑ d,
+      (if (Relay.middle j e' s : Relay T m A).target R ch d = .edge 0 e then
+        relayAlive lhat n o (.middle j e' s) d else 0) = 0 :=
+    sum_eq_zero fun j _ => sum_eq_zero fun e' _ => sum_eq_zero fun s _ => sum_eq_zero fun d _ => by
+      have hne : (Target.edge j.succ (T.πE e') : Target T m A) ≠ .edge 0 e :=
+        fun h => Fin.succ_ne_zero j (Target.edge.inj h).1
+      cases d <;> fin_cases s <;> simp [Relay.target, hne, apply_ite (· = Target.edge 0 e)]
+  rw [hmid]
+  simp only [Relay.target, reduceCtorEq, ↓reduceIte, sum_const_zero, add_zero]
+  have hinit : initialLoad R ch lhat n (.edge 0 e) ≤ ∑ a, ∑ c, ∑ γ,
+      if a ≠ c ∧ R.pl (ch a) (ch c) γ ≤ 1 ∧ (R.path (ch a) (ch c) γ)[0]? = some e then
+        batchSize ch lhat n a c γ else 0 := initialLoad_le _ fun a c k hk => by
+    have := (R.pl_le (ch a) (ch c) (batchChamber ch a k)).trans (R.length_path _ _ _)
+    unfold initialTarget at hk
+    split_ifs at hk with hac hs
+    exact ⟨hac, by omega, stepTarget_eq_edge.1 hk⟩
+  have hrel : (∑ a, ∑ c, ∑ γ, ∑ s, ∑ d,
+      if (Relay.start a c γ s : Relay T m A).target R ch d = .edge 0 e then
+        relayAlive lhat n o (.start a c γ s) d else 0) ≤
+      ∑ a, ∑ c, ∑ γ, batchSize ch lhat n a c γ * ∑ s, ∑ d,
+        if (Relay.start a c γ s).Occurs R ch ∧
+          (Relay.start a c γ s : Relay T m A).target R ch d = .edge 0 e then 1 else 0 := by
+    refine sum_le_sum fun a _ => sum_le_sum fun c _ => sum_le_sum fun γ _ => ?_
+    simp only [mul_sum]
+    refine sum_le_sum fun s _ => sum_le_sum fun d _ => ?_
+    split_ifs with h1 h2 <;> simp only [mul_one, mul_zero, zero_le]
+    · exact (relayAlive_le_load _ _).trans (load_relay_start_le a c γ s)
+    · exact (relayAlive_of_not_occurs (fun hx => h2 ⟨hx, h1⟩) d).le
+  refine (add_le_add hinit hrel).trans ?_
+  simp only [← sum_add_distrib]
+  exact sum_le_sum fun a _ => sum_le_sum fun c _ => sum_le_sum fun γ _ => by
+    simpa only [mul_add, mul_ite, mul_one, mul_zero] using
+      Nat.mul_le_mul_left (batchSize ch lhat n a c γ) (steps_le (R := R) (ch := ch) a c γ e)
 
 /-- The batches on an edge of the level `0`, by the uses of the edge by the routes. -/
 private theorem sum_batchSize_le (e : T.Ed 0) :
     (∑ a, ∑ c, ∑ γ, if a = c then 0 else
       batchSize ch lhat n a c γ * (R.path (ch a) (ch c) γ).count e) ≤
       Uu * (lhat / Fintype.card (T.X 0) + 2 * A) := by
+  let B := batchSize ch lhat n
   set w : Fin A → T.X 0 → ℕ := fun a γ => (R.rt (ch a) γ).count e
   have hw : ∑ a, ∑ γ, w a γ ≤ Uu :=
     ((sum_map univ ch fun c => ∑ γ, (R.rt c γ).count e).symm.trans_le
       (sum_le_sum_of_subset (subset_univ _))).trans (R.use e)
-  have hB (a : Fin A) (γ : T.X 0) : ∑ c, (if c = a then 0 else
-      batchSize ch lhat n a c γ + batchSize ch lhat n c a γ) ≤
-        lhat / Fintype.card (T.X 0) + 2 * A := by
+  have hB (a : Fin A) (γ : T.X 0) : ∑ c, (if c = a then 0 else B a c γ + B c a γ) ≤
+      lhat / Fintype.card (T.X 0) + 2 * A := by
     by_cases hv : InitialBound lhat n
     · have hX : 0 < Fintype.card (T.X 0) := Fintype.card_pos_iff.2 ⟨γ⟩
-      calc _ ≤ ∑ c, ((if c = a then 0 else n a c + n c a) / Fintype.card (T.X 0) + 2) :=
-            sum_le_sum fun c _ => by
-              have := batchSize_le (ch := ch) (lhat := lhat) (n := n) a c γ
-              have := batchSize_le (ch := ch) (lhat := lhat) (n := n) c a γ
-              have := Nat.div_add_div_le_add_div (x := n a c) (y := n c a)
-                (z := Fintype.card (T.X 0))
-              split_ifs
-              exacts [Nat.zero_le _, by omega]
-        _ ≤ (∑ c, if c = a then 0 else n a c + n c a) / Fintype.card (T.X 0) + 2 * A := by
-              rw [sum_add_distrib, sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_comm]
-              gcongr
-              rw [Nat.le_div_iff_mul_le hX, sum_mul]
-              exact sum_le_sum fun c _ => Nat.div_mul_le_self _ _
-        _ ≤ lhat / Fintype.card (T.X 0) + 2 * A := by gcongr; exact hv a
-    · simp [batchSize, hv]
-  calc _ = ∑ a, ∑ γ, w a γ * ∑ c, (if c = a then 0 else
-        batchSize ch lhat n a c γ + batchSize ch lhat n c a γ) := by
-        have h1 (a c : Fin A) (γ : T.X 0) : (if a = c then 0 else
-            batchSize ch lhat n a c γ * (R.path (ch a) (ch c) γ).count e) =
-            (if c = a then 0 else batchSize ch lhat n a c γ) * w a γ +
-              (if a = c then 0 else batchSize ch lhat n a c γ) * w c γ := by
-          by_cases h : a = c
-          · subst h
-            simp
-          · simp [h, Ne.symm h, Routes.path_def, List.count_append, List.count_reverse, mul_add, w]
-        have h2 (a c : Fin A) (γ : T.X 0) :
-            (if c = a then 0 else batchSize ch lhat n a c γ + batchSize ch lhat n c a γ) =
-              (if c = a then 0 else batchSize ch lhat n a c γ) +
-                (if c = a then 0 else batchSize ch lhat n c a γ) := by
-          split_ifs <;> rfl
-        simp only [h1, sum_add_distrib]
-        rw [sum_comm (f := fun a c => ∑ γ,
-          (if a = c then 0 else batchSize ch lhat n a c γ) * w c γ)]
-        sum_ring [h2]
-    _ ≤ ∑ a, ∑ γ, w a γ * (lhat / Fintype.card (T.X 0) + 2 * A) := by
-        gcongr with a _ γ _
-        exact hB a γ
-    _ ≤ Uu * (lhat / Fintype.card (T.X 0) + 2 * A) := by
-        simp only [← sum_mul]
-        gcongr
+      refine (sum_le_sum fun c _ => show (if c = a then 0 else B a c γ + B c a γ) ≤
+          (if c = a then 0 else n a c + n c a) / Fintype.card (T.X 0) + 2 by
+        have := batchSize_le (ch := ch) (lhat := lhat) (n := n) a c γ
+        have := batchSize_le (ch := ch) (lhat := lhat) (n := n) c a γ
+        have := Nat.div_add_div_le_add_div (x := n a c) (y := n c a) (z := Fintype.card (T.X 0))
+        dsimp only [B]
+        split_ifs
+        exacts [Nat.zero_le _, by omega]).trans ?_
+      rw [sum_add_distrib, sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_comm]
+      gcongr
+      exact ((Nat.le_div_iff_mul_le hX).2 (by
+        rw [sum_mul]
+        exact sum_le_sum fun _ _ => Nat.div_mul_le_self _ _)).trans (Nat.div_le_div_right (hv a))
+    · simp [B, batchSize, hv]
+  have h1 (a c : Fin A) (γ : T.X 0) :
+      (if a = c then 0 else B a c γ * (R.path (ch a) (ch c) γ).count e) =
+      (if c = a then 0 else B a c γ) * w a γ + (if a = c then 0 else B a c γ) * w c γ := by
+    by_cases h : a = c
+    · simp [h]
+    · simp [h, Ne.symm h, Routes.path_def, List.count_append, List.count_reverse, mul_add, w]
+  have h2 (a c : Fin A) (γ : T.X 0) :
+      (if c = a then 0 else B a c γ + B c a γ) =
+        (if c = a then 0 else B a c γ) + (if c = a then 0 else B c a γ) := by split_ifs <;> rfl
+  have hrew : (∑ a, ∑ c, ∑ γ, if a = c then 0 else B a c γ * (R.path (ch a) (ch c) γ).count e) =
+      ∑ a, ∑ γ, w a γ * ∑ c, (if c = a then 0 else B a c γ + B c a γ) := by
+    simp only [h1, sum_add_distrib]
+    rw [sum_comm (f := fun a c => ∑ γ, (if a = c then 0 else B a c γ) * w c γ)]
+    sum_ring [h2]
+  rw [hrew]
+  refine (sum_le_sum fun a _ => sum_le_sum fun γ _ => Nat.mul_le_mul_left _ (hB a γ)).trans ?_
+  simp only [← sum_mul]
+  gcongr
 
 /-- **The loads after the start** ([AnthropicVPVNP2026], Theorem H.2, proof, "Start",
 pp. 46–47): an edge of the level `0` carries at most `Uu * (lhat / |X 0| + 2 * A)` alive units,
@@ -644,8 +633,8 @@ theorem Relay.of_target_eq_segment {x : Relay T m A} {d : Bool} {j : Fin J} {i :
 private theorem load_segment_eq_zero {j : Fin J} {i : Fin h}
     (hi : ¬ T.IsChosenType (edgeLoads (load lhat n o) j) i) (ω : T.V (j + 1) i) (q : Sym2 T.Fl) :
     load lhat n o (.segment j i ω q) = 0 := by
-  rw [load_eq_relay fun _ _ => by simp [Move.target],
-    initialLoad_eq_zero (by simp) (by simp only [Target.time]; omega), zero_add]
+  rw [load_eq_relay_of_time_gt (by simp) (by simp only [Target.time]; omega)
+    fun _ _ => by simp [Move.target]]
   refine sum_eq_zero fun x _ => sum_eq_zero fun d _ => ite_eq_right_iff.2 fun hx => ?_
   obtain ⟨rfl, e, rfl, ⟨rfl, -⟩ | ⟨rfl, -⟩⟩ := Relay.of_target_eq_segment hx <;>
     exact Nat.eq_zero_of_le_zero ((relayAlive_middle_le j e _ false).trans_eq (ite_eq_right hi))
@@ -655,32 +644,35 @@ units. -/
 theorem moveCount_vertex_eq_zero {l : VertexMove FL}
     (hl : ¬ T.IsChosenType (edgeLoads (load lhat n o) l.stage) l.type ∨
       ¬ l.IsPicked (load lhat n o)) :
-    moveCount lhat n o (.vertex l) = 0 := by
-  rcases hl with hl | hl
-  · exact Nat.eq_zero_of_le_zero ((moveCount_vertex_le l).trans_eq
-      (VertexMove.minUnits_eq_zero _ fun q => load_segment_eq_zero hl _ q))
-  · rw [moveCount_eq, countOfLoad, ite_eq_right hl]
+    moveCount lhat n o (.vertex l) = 0 :=
+  hl.elim (fun h => Nat.eq_zero_of_le_zero ((moveCount_vertex_le l).trans_eq
+    (VertexMove.minUnits_eq_zero _ fun q => load_segment_eq_zero h _ q)))
+    fun h => (moveCount_eq _).trans (ite_eq_right h)
 
 /-- The end segments on a pair of places of a vertex carry at most the end segments of the loads
 of the edges. -/
 theorem load_segment_le (j : Fin J) (i : Fin h) (ω : T.V (j + 1) i) (q : Sym2 T.Fl) :
     load lhat n o (.segment j i ω q) ≤
       T.nEnd i (fun e => load lhat n o (.edge j.castSucc e)) ω q := by
-  rw [load_eq_relay fun _ _ => by simp [Move.target],
-    initialLoad_eq_zero (by simp) (by simp only [Target.time]; omega), zero_add, Tower.nEnd_eq,
-    ← Fintype.sum_prod_type']
-  refine (sum_le_sum_of_ne_zero (t := (univ : Finset (Bool × T.Ed j)).image
-    fun (⟨b, e⟩ : Bool × T.Ed j) => (.middle j e (bif b then 1 else 3), false))
-      fun ⟨x, d⟩ _ hxd => ?_).trans ((sum_image_le_of_nonneg fun _ _ => Nat.zero_le _).trans ?_)
-  · rw [Fintype.sum_prod_type, Fintype.sum_bool]
-    refine add_le_add (sum_le_sum fun e _ => ?_) (sum_le_sum fun e _ => ?_) <;>
-      dsimp only <;> split_ifs with h1 h2 <;>
-      first
-      | exact Nat.zero_le _
-      | (cases h1; exact absurd ⟨rfl, rfl, rfl⟩ h2)
-      | exact relayAlive_middle_le_load j e _ false
-  · obtain ⟨rfl, e, -, ⟨rfl, -⟩ | ⟨rfl, -⟩⟩ := Relay.of_target_eq_segment (ite_ne_right_iff.1 hxd).1
-    exacts [mem_image.2 ⟨(true, e), mem_univ _, rfl⟩, mem_image.2 ⟨(false, e), mem_univ _, rfl⟩]
+  rw [load_eq_relay_of_time_gt (by simp)
+    (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) (Nat.lt_add_of_pos_right (Nat.succ_pos 3)))
+    (fun _ _ => by simp [Move.target]), Tower.nEnd_eq]
+  refine (sum_relay_le_of_image (univ : Finset (Bool × T.Ed j))
+    (fun ⟨b, e⟩ => (.middle j e (bif b then 1 else 3), false))
+    (fun x d h1 _ => by
+      obtain ⟨rfl, e, -, ⟨rfl, -⟩ | ⟨rfl, -⟩⟩ := Relay.of_target_eq_segment h1
+      exacts [⟨(true, e), mem_univ _, rfl⟩, ⟨(false, e), mem_univ _, rfl⟩])
+    (g := fun ⟨b, e⟩ => if T.ty e = i ∧ T.πV (T.vx i (bif b then T.e0 e else T.e1 e)) = ω ∧
+        s(T.co i (T.hostOf i (bif b then T.e0 e else T.e1 e)),
+          T.co i (bif b then T.e0 e else T.e1 e)) = q then
+        load lhat n o (.edge j.castSucc e) else 0)
+    fun ⟨b, e⟩ _ => ?_).trans_eq ((Fintype.sum_prod_type _).trans (Fintype.sum_bool _))
+  cases b <;> dsimp only <;> split_ifs with h1 h2
+  all_goals first
+    | exact Nat.zero_le _
+    | exact relayAlive_middle_le_load j e _ false
+    | cases h1
+  all_goals exact absurd ⟨rfl, rfl, rfl⟩ h2
 
 /-! ### The edges of the next level -/
 
@@ -706,24 +698,18 @@ private theorem load_edge_succ_le (hr : 0 < r) (hb : 0 < b) {j : Fin J} {i : Fin
       ∑ e ∈ univ.filter (T.πE · = e'), load lhat n o (.edge j.castSucc e) := by
   have hv : (∑ l, ∑ c, if (Move.vertex l : Move R ch FL).target c = .edge j.succ e' then
       alive lhat n o ⟨.vertex l, c⟩ else 0) = 0 :=
-    sum_eq_zero fun l _ => sum_eq_zero fun c _ => ite_eq_right_iff.2 fun hc => by
-      obtain ⟨j', i', ω, d⟩ := l
+    sum_eq_zero fun ⟨j', i', ω, d⟩ _ => sum_eq_zero fun c _ => ite_eq_right_iff.2 fun hc => by
       obtain ⟨h1, h2⟩ := Target.edge.inj hc
       obtain rfl : j = j' := (Fin.succ_injective _ h1).symm
-      have hne := ((T.nr j.isLt i').symm (ω, FL.nearPair d c)).property
-      rw [eq_of_heq h2] at hne
-      have h0 : moveCount lhat n o (.vertex ⟨j, i', ω, d⟩) = 0 :=
-        moveCount_vertex_eq_zero (.inl fun h => hne (he'.trans (hi.unique h)))
-      exact (congrArg (aliveGiven o _) h0).trans (aliveGiven_zero hr hb _)
+      have hne := eq_of_heq h2 ▸ ((T.nr j.isLt i').symm (ω, FL.nearPair d c)).property
+      exact (congrArg (aliveGiven o _) (moveCount_vertex_eq_zero (l := ⟨j, i', ω, d⟩)
+        (.inl fun h => hne (he'.trans (hi.unique h))))).trans (aliveGiven_zero hr hb _)
   rw [load_eq_sum, initialLoad_eq_zero (by simp) (by simp only [Target.time, Fin.val_succ]; omega),
-    zero_add, hv, add_zero, ← Fintype.sum_prod_type']
-  refine (sum_le_sum_of_ne_zero (t := (univ.filter (T.πE · = e')).image
-    fun e => (.middle j e 2, false)) fun ⟨x, d⟩ _ hxd => ?_).trans
-      ((sum_image_le_of_nonneg fun _ _ => Nat.zero_le _).trans (sum_le_sum fun e _ => ?_))
-  · split_ifs
-    exacts [relayAlive_middle_le_load j e 2 false, Nat.zero_le _]
-  · obtain ⟨e, rfl, rfl, he⟩ := Relay.of_target_eq_edge_succ (ite_ne_right_iff.1 hxd).1
-    exact mem_image.2 ⟨e, mem_filter.2 ⟨mem_univ _, he⟩, rfl⟩
+    zero_add, hv, add_zero]
+  refine sum_relay_le_of_image (univ.filter (T.πE · = e')) (fun e => (.middle j e 2, false))
+    (fun x d h1 _ => let ⟨e, hx, hd, he⟩ := Relay.of_target_eq_edge_succ h1
+      ⟨e, mem_filter.2 ⟨mem_univ _, he⟩, Prod.ext hx.symm hd.symm⟩)
+    fun e _ => by split_ifs; exacts [relayAlive_middle_le_load j e 2 false, Nat.zero_le _]
 
 /-- The alive units of the channels of a law move are short. -/
 private theorem sum_alive_sq_le (l : VertexMove FL) :
@@ -733,23 +719,19 @@ private theorem sum_alive_sq_le (l : VertexMove FL) :
   · simp only [alive, aliveGiven, ite_eq_left hs]
     exact hs
   · obtain ⟨i₀⟩ := FL.nonempty_index l.kind
-    calc r * b * ∑ c, alive lhat n o ⟨.vertex l, c⟩ ^ 2 ≤
-        r * b * ∑ c, ((FL.law l.kind).labelLength + (FL.law l.kind).length i₀ c) ^ 2 *
+    have hsum : ∑ c, alive lhat n o ⟨.vertex l, c⟩ ^ 2 ≤
+        (∑ c, ((FL.law l.kind).labelLength + (FL.law l.kind).length i₀ c) ^ 2) *
           moveCount lhat n o (.vertex l) ^ 2 := by
-          refine Nat.mul_le_mul_left _ (sum_le_sum fun c _ => ?_)
-          have h1 : alive lhat n o ⟨.vertex l, c⟩ ≤ moveCount lhat n o (.vertex l) := by
-            simp only [alive, aliveGiven, ite_eq_right hs]
-            exact min_le_right _ _
-          have h2 := Nat.one_le_pow 2 _ (Nat.lt_of_lt_of_le Nat.one_pos
-            ((FL.labelLength_pos l.kind).trans (Nat.le_add_right _
-              ((FL.law l.kind).length i₀ c))))
-          calc _ ≤ moveCount lhat n o (.vertex l) ^ 2 := by gcongr
-            _ ≤ _ := Nat.le_mul_of_pos_left _ h2
-      _ = (r * b * ∑ c, ((FL.law l.kind).labelLength + (FL.law l.kind).length i₀ c) ^ 2) *
-          moveCount lhat n o (.vertex l) ^ 2 := by
-          rw [← sum_mul]
-          ring
-      _ ≤ _ := Nat.mul_le_mul_right _ (FL.sum_length_sq_le l.kind i₀)
+      rw [sum_mul]
+      refine sum_le_sum fun c _ => ?_
+      have h1 : alive lhat n o ⟨.vertex l, c⟩ ≤ moveCount lhat n o (.vertex l) := by
+        simp only [alive, aliveGiven, ite_eq_right hs]
+        exact min_le_right _ _
+      have h2 := Nat.one_le_pow 2 _ ((FL.labelLength_pos l.kind).trans
+        (Nat.le_add_right _ ((FL.law l.kind).length i₀ c)))
+      exact (Nat.pow_le_pow_left h1 2).trans (Nat.le_mul_of_pos_left _ h2)
+    exact (Nat.mul_le_mul_left _ hsum).trans
+      (Nat.mul_assoc .. ▸ Nat.mul_le_mul_right _ (FL.sum_length_sq_le l.kind i₀))
 
 /-- An edge of the next level at a vertex of the chosen type carries at most the alive units of
 its channel of the law move that is used at the vertex. -/
@@ -771,23 +753,21 @@ private theorem load_edge_vertex_le (hr : 0 < r) (hb : 0 < b) {j : Fin J} {i : F
   refine (Fintype.sum_sigma (α := fun l : VertexMove FL => (FL.law l.kind).Channel)
     fun lc => if (Move.vertex lc.fst : Move R ch FL).target lc.snd = .edge j.succ
       ((T.nr j.isLt i).symm (ω, FL.nearPair d c)).val then alive lhat n o ⟨.vertex lc.fst, lc.snd⟩
-      else 0).symm.trans_le
-    ((sum_le_sum_of_ne_zero (t := {⟨⟨j, i, ω, d⟩, c⟩}) ?_).trans ?_)
-  · rintro ⟨⟨j', i', ω', d'⟩, c'⟩ _ hne
-    obtain ⟨htg, hal⟩ := ite_ne_right_iff.1 hne
-    obtain ⟨h1, h2⟩ := Target.edge.inj htg
-    obtain rfl : j = j' := (Fin.succ_injective _ h1).symm
-    have hm : moveCount lhat n o (.vertex ⟨j, i', ω', d'⟩) ≠ 0 := fun h0 =>
-      hal ((congrArg (aliveGiven o _) h0).trans (aliveGiven_zero hr hb _))
-    obtain rfl : i = i' := hi.unique (by_contra fun h => hm (moveCount_vertex_eq_zero (.inl h)))
-    have hpk : (⟨j, i, ω', d'⟩ : VertexMove FL).IsPicked (load lhat n o) :=
-      by_contra fun h => hm (moveCount_vertex_eq_zero (.inr h))
-    obtain ⟨rfl, h4⟩ := Prod.mk.inj ((T.nr j.isLt i).symm.injective (Subtype.ext (eq_of_heq h2)))
-    obtain rfl : d' = d := VertexMove.kind_eq_of_isPicked hpk hd
-    obtain rfl := (FL.nearPair d').injective h4
-    exact mem_singleton_self _
-  · rw [sum_singleton]
-    split_ifs <;> simp
+      else 0).symm.trans_le ((sum_le_sum_of_ne_zero (t := {⟨⟨j, i, ω, d⟩, c⟩}) ?_).trans
+      (by rw [sum_singleton]; split_ifs <;> simp))
+  rintro ⟨⟨j', i', ω', d'⟩, c'⟩ _ hne
+  obtain ⟨htg, hal⟩ := ite_ne_right_iff.1 hne
+  obtain ⟨h1, h2⟩ := Target.edge.inj htg
+  obtain rfl : j = j' := (Fin.succ_injective _ h1).symm
+  have hm : moveCount lhat n o (.vertex ⟨j, i', ω', d'⟩) ≠ 0 := fun h0 =>
+    hal ((congrArg (aliveGiven o _) h0).trans (aliveGiven_zero hr hb _))
+  obtain rfl : i = i' := hi.unique (by_contra fun h => hm (moveCount_vertex_eq_zero (.inl h)))
+  have hpk : (⟨j, i, ω', d'⟩ : VertexMove FL).IsPicked (load lhat n o) :=
+    by_contra fun h => hm (moveCount_vertex_eq_zero (.inr h))
+  obtain ⟨rfl, h4⟩ := Prod.mk.inj ((T.nr j.isLt i).symm.injective (Subtype.ext (eq_of_heq h2)))
+  obtain rfl : d' = d := VertexMove.kind_eq_of_isPicked hpk hd
+  obtain rfl := (FL.nearPair d').injective h4
+  exact mem_singleton_self _
 
 /-! ### One stage -/
 
@@ -816,14 +796,11 @@ theorem norm_load_le (hr : 0 < r) (hb : 0 < b) (hh : 0 < h) (hbD : b ≤ 2 * D) 
     fun ω => VertexMove.scale_mul_minUnits_le L _ fun q => load_segment_le j _ ω q
   obtain ⟨d, hd⟩ := VertexMove.exists_isPicked L (⟨j, _, ω, d₀ ω⟩ : VertexMove FL)
   have h1 : r * b * ∑ c, L (.edge j.succ ((T.nr j.isLt _).symm (ω, FL.nearPair d c)).val) ^ 2 ≤
-      FL.lengthBound * (⟨j, _, ω, d₀ ω⟩ : VertexMove FL).minUnits L ^ 2 := calc
-    _ ≤ r * b * ∑ c, alive lhat n o ⟨.vertex ⟨j, _, ω, d⟩, c⟩ ^ 2 :=
-        Nat.mul_le_mul_left _ (sum_le_sum fun c _ =>
-          Nat.pow_le_pow_left (load_edge_vertex_le hr hb hi hd c) 2)
-    _ ≤ FL.lengthBound * moveCount lhat n o (.vertex ⟨j, _, ω, d⟩) ^ 2 := sum_alive_sq_le _
-    _ ≤ _ := by
-        gcongr
-        exact moveCount_vertex_le _
+      FL.lengthBound * (⟨j, _, ω, d₀ ω⟩ : VertexMove FL).minUnits L ^ 2 :=
+    (Nat.mul_le_mul_left _ (sum_le_sum fun c _ =>
+      Nat.pow_le_pow_left (load_edge_vertex_le hr hb hi hd c) 2)).trans
+      ((sum_alive_sq_le ⟨j, _, ω, d⟩).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
+        (moveCount_vertex_le ⟨j, _, ω, d⟩) 2)))
   rw [(FL.nearPair d).sum_comp
     (fun ν => L (.edge j.succ ((T.nr j.isLt _).symm (ω, ν)).val) ^ 2)] at h1
   have h2 := mul_le_mul_of_nonneg_right FL.lengthBound_le
@@ -878,26 +855,22 @@ variable (FL) in
 
 /-- The bound for the norms is nonnegative. -/
 theorem normBound_nonneg : 0 ≤ normBound FL Uu A lhat := by
-  have := Real.sqrt_nonneg FL.contraction
   unfold normBound
   positivity
 
 /-- The norm of the loads after the start. -/
 private theorem kap_zero_le : T.kap (edgeLoads (load lhat n o) 0) ≤
     √h * (r * Fintype.card (T.X 0) / 2) * startBound T Uu A lhat := by
-  have h1 (e : T.Ed 0) : edgeLoads (load lhat n o) 0 e ≤ startBound T Uu A lhat :=
-    edgeLoads_of_lt (load lhat n o) (Nat.succ_pos J) e ▸ load_start_le e
   have h2 : (2 * Fintype.card (T.Ed 0) : ℝ) = h * (r * Fintype.card (T.X 0)) := by
     exact_mod_cast T.two_mul_card_Ed (Nat.zero_le J)
   refine (pow_le_pow_iff_left₀ (Tower.kap_nonneg _) (by positivity) two_ne_zero).1 ?_
   rw [Tower.kap_sq, mul_pow, mul_pow, Real.sq_sqrt (Nat.cast_nonneg _)]
-  calc (r : ℝ) * Fintype.card (T.X 0) / 2 * ∑ e, (edgeLoads (load lhat n o) 0 e : ℝ) ^ 2 ≤
-      r * Fintype.card (T.X 0) / 2 * ∑ _e : T.Ed 0, (startBound T Uu A lhat : ℝ) ^ 2 := by
-        gcongr with e
-        exact h1 e
-    _ = _ := by
-        rw [sum_const, card_univ, nsmul_eq_mul]
-        linear_combination (r * Fintype.card (T.X 0) * (startBound T Uu A lhat : ℝ) ^ 2 / 4) * h2
+  refine (mul_le_mul_of_nonneg_left (sum_le_sum (g := fun _ : T.Ed 0 =>
+    (startBound T Uu A lhat : ℝ) ^ 2) fun e _ =>
+    pow_le_pow_left₀ (Nat.cast_nonneg _) (Nat.cast_le.2 (edgeLoads_of_lt (load lhat n o)
+      (Nat.succ_pos J) e ▸ load_start_le e)) 2) (by positivity)).trans_eq ?_
+  rw [sum_const, card_univ, nsmul_eq_mul]
+  linear_combination (r * Fintype.card (T.X 0) * (startBound T Uu A lhat : ℝ) ^ 2 / 4) * h2
 
 /-- The norms of the loads with the error terms, by induction on the stage. -/
 private theorem kap_add_le (hρ : StageRate FL ρ) {j : ℕ} (hj : j ≤ J) :
@@ -914,14 +887,13 @@ private theorem kap_add_le (hρ : StageRate FL ρ) {j : ℕ} (hj : j ≤ J) :
     have h3 := mul_le_mul_of_nonneg_right hρ.two_le
       (by positivity : 0 ≤ √FL.contraction * FL.scale / b * Fintype.card (T.X (j + 1)))
     rw [hX] at h2
-    rw [pow_succ]; linarith
+    rw [pow_succ]
+    linarith
 
 /-- The norm of the loads of the level `j` is at most `ρ ^ j` times the bound for the norms. -/
 theorem kap_edgeLoads_le (hρ : StageRate FL ρ) {j : ℕ} (hj : j ≤ J) :
-    T.kap (edgeLoads (load lhat n o) j) ≤ ρ ^ j * normBound FL Uu A lhat := by
-  have := Real.sqrt_nonneg FL.contraction
-  have : 0 ≤ √FL.contraction * FL.scale / b * Fintype.card (T.X j) := by positivity
-  linarith [kap_add_le (lhat := lhat) (n := n) (o := o) (Uu := Uu) hρ hj]
+    T.kap (edgeLoads (load lhat n o) j) ≤ ρ ^ j * normBound FL Uu A lhat :=
+  (le_add_of_nonneg_right (by positivity)).trans (kap_add_le hρ hj)
 
 variable (FL) in
 /-- The bound for the units between a chamber and its parent. -/
@@ -945,26 +917,20 @@ theorem incidentSum_le_edgeBound (hρ : StageRate FL ρ) {j : ℕ} (hj : j ≤ J
     field_simp
   refine (Tower.incidentSum_le hj _ c).trans ?_
   rw [e1, edgeBound]
-  calc √(2 * h / Fintype.card (T.X 0)) * √D ^ j * T.kap (edgeLoads (load lhat n o) j) ≤
-      √(2 * h / Fintype.card (T.X 0)) * √D ^ j * (ρ ^ j * normBound FL Uu A lhat) := by
-        gcongr
-        exact kap_edgeLoads_le hρ hj
-    _ = √(2 * h / Fintype.card (T.X 0)) * (√D * ρ) ^ j * normBound FL Uu A lhat := by ring
-    _ ≤ _ := by
-        gcongr
-        calc (√D * ρ) ^ j ≤ max 1 (√D * ρ) ^ j :=
-              pow_le_pow_left₀ (mul_nonneg (Real.sqrt_nonneg _) hρ.ρ_pos.le) (le_max_right _ _) j
-          _ ≤ _ := pow_le_pow_right₀ (le_max_left _ _) hj
+  refine (mul_le_mul_of_nonneg_left (kap_edgeLoads_le hρ hj) (by positivity)).trans ?_
+  rw [show √(2 * h / Fintype.card (T.X 0)) * √D ^ j * (ρ ^ j * normBound FL Uu A lhat) =
+    √(2 * h / Fintype.card (T.X 0)) * (√D * ρ) ^ j * normBound FL Uu A lhat by ring]
+  gcongr
+  exact (pow_le_pow_left₀ (mul_nonneg (Real.sqrt_nonneg _) hρ.ρ_pos.le) (le_max_right _ _) j).trans
+    (pow_le_pow_right₀ (le_max_left _ _) hj)
 
 /-- The units between the chambers of a level `j ≤ J` and their parents. -/
 theorem sum_incidentSum_edgeLoads_le (hρ : StageRate FL ρ) {j : ℕ} (hj : j ≤ J) :
     ((∑ c, T.incidentSum (edgeLoads (load lhat n o) j) c : ℕ) : ℝ) ≤
-      2 * √h * ρ ^ j * normBound FL Uu A lhat := by
-  refine (Tower.sum_incidentSum_le hj _).trans ?_
-  have := kap_edgeLoads_le (lhat := lhat) (n := n) (o := o) (Uu := Uu) hρ hj
-  calc 2 * (√h * T.kap (edgeLoads (load lhat n o) j)) ≤
-      2 * (√h * (ρ ^ j * normBound FL Uu A lhat)) := by gcongr
-    _ = _ := by ring
+      2 * √h * ρ ^ j * normBound FL Uu A lhat :=
+  (Tower.sum_incidentSum_le hj _).trans (by
+    nlinarith [kap_edgeLoads_le (lhat := lhat) (n := n) (o := o) (Uu := Uu) hρ hj,
+      Real.sqrt_nonneg h])
 
 end Cslib.Circuits.Arithmetic.Separation.TowerPlan
 
@@ -1048,18 +1014,13 @@ private theorem slotParty_eq (z : (moves R FL Pl).Slot) :
       ((slotInput R FL (moveSlotEquiv R FL Pl z)).holders R ch).map Pl.party := by
   rw [slotParty_moves, slotParty_moves]
   rcases moveSlotEquiv R FL Pl z with ⟨⟨x, _⟩ | _, _⟩
-  · have h1 : x.input.holders R ch = s(x.party R ch .source, x.party R ch .sink) := by
-      rcases x with _ | _ | ⟨_, _, s⟩ | _
+  · rcases x with _ | _ | ⟨_, _, s⟩ | _ <;> simp only [slotInput, Relay.input]
+    · rfl
+    · rfl
+    · split_ifs with hs
+      · subst hs; rfl
       · rfl
-      · rfl
-      · simp only [Relay.input]
-        split_ifs with hs
-        · subst hs
-          rfl
-        · rfl
-      · rfl
-    rw [slotInput, h1]
-    rfl
+    · rfl
   · rfl
 
 section Causal
@@ -1070,6 +1031,13 @@ private theorem outcomeOf_congr {p : Move R ch FL → Prop}
     (ho : ∀ ν : (moves R FL Pl).Channel, p (moveOrder R ch FL ν.1) → o ν = o' ν)
     (ν : MoveChannel R ch FL) (hν : p ν.1) : outcomeOf R FL Pl o ν = outcomeOf R FL Pl o' ν :=
   congrArg Fin.val (ho _ (by rwa [← fst_moveChannelEquiv (Pl := Pl), Equiv.apply_symm_apply]))
+
+private theorem outcomeOf_congr_lt {x : Fin (Fintype.card (Move R ch FL))}
+    (ho : ∀ ν : (moves R FL Pl).Channel, (ν.1 : ℕ) < x → o ν = o' ν)
+    (ν : MoveChannel R ch FL) (hν : ν.1.time < (moveOrder R ch FL x).time) :
+    outcomeOf R FL Pl o ν = outcomeOf R FL Pl o' ν :=
+  outcomeOf_congr (p := (·.time < (moveOrder R ch FL x).time))
+    (fun ν h => ho ν (lt_of_time_moveOrder_lt h)) ν hν
 
 private theorem isAlive_congr (hr : 0 < r) (hb : 0 < b)
     (hag : ∀ ν : MoveChannel R ch FL, ν.1.time < t →
@@ -1131,17 +1099,14 @@ theorem towerPlan_ok (hr : 0 < r) (hb : 0 < b) {cap : ℕ}
     (hcap : ∀ (n : Fin A → Fin A → Fin (U0 + 1)) (o : (moves R FL Pl).Channel → Fin U1) mv,
       moveCount lhat (initialCounts n) (outcomeOf R FL Pl o) mv ≤ cap) :
     (towerPlan R FL Pl lhat U0 U1).Ok cap where
-  given_congr n o o' z ho := givenUnits_congr hr hb _ (outcomeOf_congr
-    (p := (·.time < (moveOrder R ch FL z.1).time)) fun ν hν => ho ν (lt_of_time_moveOrder_lt hν))
-  count_congr n o o' x ho := moveCount_congr hr hb (outcomeOf_congr
-    (p := (·.time < (moveOrder R ch FL x).time)) fun ν hν => ho ν (lt_of_time_moveOrder_lt hν))
-  good_congr n o o' x ho := goodOutcome_congr hr hb
-    (outcomeOf_congr (p := (·.time < (moveOrder R ch FL x).time)) fun ν hν =>
-      ho ν (lt_of_time_moveOrder_lt hν).le)
+  given_congr _ _ _ _ ho := givenUnits_congr hr hb _ (outcomeOf_congr_lt ho)
+  count_congr _ _ _ _ ho := moveCount_congr hr hb (outcomeOf_congr_lt ho)
+  good_congr _ _ _ x ho := goodOutcome_congr hr hb
+    (outcomeOf_congr_lt fun ν hν => ho ν hν.le)
     (outcomeOf_congr (p := (· = moveOrder R ch FL x)) fun ν hν =>
       ho ν ((moveOrder R ch FL).injective hν).le)
-  given_subset n o z u hu := givenUnits_subset_cur hu
-  holder_given n o z u hu := by
+  given_subset _ _ _ _ hu := givenUnits_subset_cur hu
+  holder_given _ _ z u hu := by
     have h2 := (isAlive_of_mem_givenUnits hu).2
     have hne : slotInput R FL (moveSlotEquiv R FL Pl z) ≠ .done := by
       rcases moveSlotEquiv R FL Pl z with ⟨⟨_, _⟩ | _, _⟩ <;> simp [slotInput]
@@ -1150,10 +1115,10 @@ theorem towerPlan_ok (hr : 0 < r) (hb : 0 < b) {cap : ℕ}
     rcases Sym2.eq_iff.1 h3 with h | h
     · exact ⟨false, by rintro (_ | _) <;> simp [h]⟩
     · exact ⟨true, by rintro (_ | _) <;> simp [h]⟩
-  given_disjoint n o x e e' hee := disjoint_left.2 fun u hu hu' => hee (by
+  given_disjoint _ _ _ _ _ hee := disjoint_left.2 fun _ hu hu' => hee (by
     simpa using (moveSlotEquiv R FL Pl).injective (givenUnits_unique hu hu'))
-  card_given_le n o z := card_givenUnits_le _
-  count_le n o x := hcap n o _
+  card_given_le _ _ _ := card_givenUnits_le _
+  count_le n o _ := hcap n o _
 
 end Plan
 
@@ -1190,12 +1155,12 @@ private theorem load_edge_le (hρ : StageRate FL ρ) (hρ1 : ρ ≤ 1) (j : Fin 
     (Nat.le_of_lt_succ j.isLt)
   have hrX : (1 : ℝ) ≤ r * Fintype.card (T.X j) := by
     exact_mod_cast Nat.mul_pos hρ.r_pos (Fintype.card_pos_iff.2 ⟨T.e0 e⟩)
-  have h1 : (load lhat n o (.edge j e) : ℝ) ^ 2 ≤
-      ∑ e', (edgeLoads (load lhat n o) j e' : ℝ) ^ 2 := by
-    rw [← edgeLoads_of_lt (load lhat n o) j.isLt e]
-    exact single_le_sum (f := fun e' => (edgeLoads (load lhat n o) j e' : ℝ) ^ 2)
-      (fun _ _ => sq_nonneg _) (mem_univ e)
-  have h3 := sum_nonneg fun e' (_ : e' ∈ univ) => sq_nonneg (edgeLoads (load lhat n o) j e' : ℝ)
+  have h1 : (load lhat n o (.edge j e) : ℝ) ^ 2 ≤ ∑ e', (edgeLoads (load lhat n o) j e' : ℝ) ^ 2 :=
+    edgeLoads_of_lt (load lhat n o) j.isLt e ▸
+      single_le_sum (f := fun e' => (edgeLoads (load lhat n o) j e' : ℝ) ^ 2)
+        (fun _ _ => sq_nonneg _) (mem_univ e)
+  have h3 : 0 ≤ ∑ e', (edgeLoads (load lhat n o) j e' : ℝ) ^ 2 :=
+    sum_nonneg fun _ _ => sq_nonneg _
   have hk0 := normBound_nonneg (FL := FL) (Uu := Uu) (A := A) (lhat := lhat)
   refine (pow_le_pow_iff_left₀ (Nat.cast_nonneg _) (by positivity) two_ne_zero).1 ?_
   nlinarith [Tower.kap_sq (edgeLoads (load lhat n o) j), pow_le_pow_left₀ (Tower.kap_nonneg _) hk 2,
@@ -1218,25 +1183,22 @@ private theorem minUnits_le (hρ : StageRate FL ρ) (hρ1 : ρ ≤ 1) (l : Verte
   have h1 : (FL.scale : ℝ) * (⟨j, i, ω, d⟩ : VertexMove FL).minUnits (load lhat n o) ≤
       √(T.NN2 (T.nEnd i nf ω)) + FL.scale :=
     VertexMove.scale_mul_minUnits_le _ _ fun q => load_segment_le j i ω q
-  have h3 : √(T.NN2 (T.nEnd i nf ω)) ^ 2 ≤ ∑ ω', √(T.NN2 (T.nEnd i nf ω')) ^ 2 :=
-    single_le_sum (f := fun ω' => √(T.NN2 (T.nEnd i nf ω')) ^ 2) (fun _ _ => sq_nonneg _)
-      (mem_univ ω)
   have h4 : (r : ℝ) * Fintype.card (T.X j) / 2 * ∑ e ∈ univ.filter (T.ty · = i), (nf e : ℝ) ^ 2 ≤
-      T.kap nf ^ 2 :=
-    Tower.kap_sq nf ▸ mul_le_mul_of_nonneg_left
-      (sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => sq_nonneg _) (by positivity)
+      T.kap nf ^ 2 := Tower.kap_sq nf ▸ mul_le_mul_of_nonneg_left
+    (sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => sq_nonneg _) (by positivity)
+  have h6 := (mul_le_mul_of_nonneg_left (single_le_sum (f := fun ω' =>
+    √(T.NN2 (T.nEnd i nf ω')) ^ 2) (fun _ _ => sq_nonneg _) (mem_univ ω))
+    (by positivity : (0 : ℝ) ≤ Fintype.card (T.X (j + 1)) / b)).trans
+    ((T.end_norm j.isLt hρ.b_pos hρ.b_le (i := i) (n := nf)).trans
+      (mul_le_mul_of_nonneg_left h4 (by norm_num)))
+  rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)] at h6
   have h5 : √(T.NN2 (T.nEnd i nf ω)) ^ 2 ≤ 8 * b * T.kap nf ^ 2 := by
-    have h6 := (mul_le_mul_of_nonneg_left h3 (by positivity : (0 : ℝ) ≤
-      Fintype.card (T.X (j + 1)) / b)).trans
-        ((T.end_norm j.isLt hρ.b_pos hρ.b_le (i := i) (n := nf)).trans
-          (mul_le_mul_of_nonneg_left h4 (by norm_num)))
-    rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)] at h6
     nlinarith [sq_nonneg (√(T.NN2 (T.nEnd i nf ω)))]
   have hk0 := Tower.kap_nonneg nf
   have h7 : √(T.NN2 (T.nEnd i nf ω)) ≤ 3 * b * T.kap nf :=
     (pow_le_pow_iff_left₀ (Real.sqrt_nonneg _) (by positivity) two_ne_zero).1 (by nlinarith)
-  refine le_of_mul_le_mul_left ?_ (by positivity : (0 : ℝ) < FL.scale)
   have hk0' := normBound_nonneg (FL := FL) (Uu := Uu) (A := A) (lhat := lhat)
+  refine le_of_mul_le_mul_left ?_ (by positivity : (0 : ℝ) < FL.scale)
   nlinarith [mul_le_mul_of_nonneg_left hk (by positivity : (0 : ℝ) ≤ 3 * b),
     mul_le_mul_of_nonneg_right ha (by positivity : (0 : ℝ) ≤ 3 * b * normBound FL Uu A lhat)]
 
@@ -1246,23 +1208,22 @@ private theorem moveCount_le_moveCap (hρ : StageRate FL ρ) (hρ1 : ρ ≤ 1)
     (hn : ∀ a c, n a c ≤ U0) (mv : Move R ch FL) :
     moveCount lhat n o mv ≤ moveCap FL U0 Uu A lhat := by
   have hk := normBound_nonneg (FL := FL) (Uu := Uu) (A := A) (lhat := lhat)
-  have hceil := Nat.le_ceil (3 * (b : ℝ) * normBound FL Uu A lhat)
   have hedge (j : Fin (J + 1)) (e : T.Ed j) :
       load lhat n o (.edge j e) ≤ ⌈3 * (b : ℝ) * normBound FL Uu A lhat⌉₊ := by
     have := load_edge_le (lhat := lhat) (n := n) (o := o) (Uu := Uu) (A := A) hρ hρ1 j e
     exact_mod_cast this.trans ((by cast_nlinarith [hρ.b_pos] : 2 * normBound FL Uu A lhat ≤
-      3 * b * normBound FL Uu A lhat).trans hceil)
+      3 * b * normBound FL Uu A lhat).trans (Nat.le_ceil _))
   unfold moveCap
   rcases mv with ⟨⟨a, c, γ, s⟩ | ⟨j, i, e⟩ | ⟨j, e, s⟩ | e, hx⟩ | l
   · have := (Nat.div_le_self (n a c) (Fintype.card (T.X 0))).trans (hn a c)
     linarith [moveCount_start_le (lhat := lhat) (n := n) (o := o) hx,
       batchSize_le (ch := ch) (lhat := lhat) (n := n) a c γ]
   · exact ((moveCount_relay_le _ hx).trans (hedge j.castSucc e)).trans (Nat.le_add_left _ _)
-  · have := (moveCount_middle_le (lhat := lhat) (n := n) (o := o) hx).trans
-      (by split_ifs; exacts [hedge j.castSucc e, Nat.zero_le _])
-    omega
+  · exact ((moveCount_middle_le hx).trans
+      (by split_ifs; exacts [hedge j.castSucc e, Nat.zero_le _])).trans (Nat.le_add_left _ _)
   · exact ((moveCount_relay_le _ hx).trans (hedge (Fin.last J) e)).trans (Nat.le_add_left _ _)
   · refine (moveCount_vertex_le l).trans (Nat.cast_le (α := ℝ) |>.1 ?_)
+    have := Nat.le_ceil (3 * (b : ℝ) * normBound FL Uu A lhat)
     cast_linarith [minUnits_le (lhat := lhat) (n := n) (o := o) (Uu := Uu) (A := A) hρ hρ1 l]
 
 /-- **The tower plan obeys the rules** ([AnthropicVPVNP2026], proof of Theorem H.2, pp. 46–48),
@@ -1289,15 +1250,11 @@ theorem sum_parentUnits_le (hρ : StageRate FL ρ) (hρ1 : ρ < 1) :
   have hk := normBound_nonneg (FL := FL) (Uu := Uu) (A := A) (lhat := lhat)
   refine Nat.cast_le.1 (le_trans ?_ (Nat.le_ceil _))
   rw [Nat.cast_sum]
-  calc ∑ j ∈ range (J + 1), ((∑ c, T.parentUnits (edgeLoads (load lhat n o)) j c : ℕ) : ℝ) ≤
-      ∑ j ∈ range (J + 1), 2 * √h * normBound FL Uu A lhat * ρ ^ j :=
-        sum_le_sum fun j hj => (sum_incidentSum_edgeLoads_le hρ
-          (Nat.le_of_lt_succ (mem_range.1 hj))).trans_eq (by ring)
-    _ ≤ 2 * √h * normBound FL Uu A lhat * (ρ ^ 0 / (1 - ρ)) := by
-        rw [← mul_sum, range_eq_Ico]
-        gcongr
-        exact geom_sum_Ico_le_of_lt_one hρ.ρ_pos.le hρ1
-    _ = _ := by rw [pow_zero, mul_one_div]
+  refine (sum_le_sum (g := fun j => 2 * √h * normBound FL Uu A lhat * ρ ^ j) fun j hj =>
+    (sum_incidentSum_edgeLoads_le hρ (Nat.le_of_lt_succ (mem_range.1 hj))).trans_eq
+      (by ring)).trans ?_
+  rw [← mul_sum, range_eq_Ico, div_eq_mul_one_div, ← pow_zero ρ]
+  exact mul_le_mul_of_nonneg_left (geom_sum_Ico_le_of_lt_one hρ.ρ_pos.le hρ1) (by positivity)
 
 variable (FL) in
 /-- The bound for the units between a node and its parent, as a natural number. -/
@@ -1322,47 +1279,38 @@ theorem edgeUnitBound_pow_le (hD : 0 < D) (hρ : 0 ≤ ρ) (hh : 0 < h)
   have hk := normBound_nonneg (FL := FL) (Uu := Uu) (A := A) (lhat := lhat)
   have hDJ : (D : ℝ) ^ J ≤ Fintype.card (T.X 0) := by exact_mod_cast Tower.pow_le_card_X_zero hX
   set x : ℝ := (Fintype.card (T.X 0) : ℝ)
-  have hx : 0 < x := (one_le_pow₀ hD1).trans_lt' one_pos |>.trans_le hDJ
+  have hx : 0 < x := ((one_le_pow₀ hD1).trans_lt' one_pos).trans_le hDJ
   set M := max 1 (√D * ρ) with hMdef
   have hM : (M ^ 2) ^ q ≤ (D : ℝ) ^ (q - 2 * p) := by
     rcases le_total (√D * ρ) 1 with hle | hle
     · simpa only [hMdef, max_eq_left hle, one_pow] using one_le_pow₀ hD1
-    · rw [hMdef, max_eq_right hle, mul_pow, Real.sq_sqrt (zero_le_one.trans hD1)]
-      calc ((D : ℝ) * ρ ^ 2) ^ q = (D : ℝ) ^ (q - 2 * p) * (ρ ^ q * (D : ℝ) ^ p) ^ 2 := by
-            rw [mul_pow, ← pow_mul, mul_pow, ← pow_mul, ← pow_mul, mul_comm q 2]
-            nth_rewrite 1 [← Nat.sub_add_cancel hpq]
-            ring
-        _ ≤ (D : ℝ) ^ (q - 2 * p) * 1 := by
-          gcongr
-          exact pow_le_one₀ (by positivity) hgain
-        _ = _ := mul_one _
+    · rw [hMdef, max_eq_right hle, mul_pow, Real.sq_sqrt (by positivity),
+        show ((D : ℝ) * ρ ^ 2) ^ q = (D : ℝ) ^ (q - 2 * p) * (ρ ^ q * (D : ℝ) ^ p) ^ 2 by
+          rw [mul_pow, ← pow_mul, mul_pow, ← pow_mul, ← pow_mul, mul_comm q 2]
+          nth_rewrite 1 [← Nat.sub_add_cancel hpq]
+          ring]
+      exact mul_le_of_le_one_right (by positivity) (pow_le_one₀ (by positivity) hgain)
   have hb : 0 ≤ edgeBound FL Uu A lhat ρ := by unfold edgeBound; positivity
-  have key : (edgeBound FL Uu A lhat ρ ^ q * x ^ p) ^ 2 ≤
-      ((2 * (h : ℝ)) ^ q * normBound FL Uu A lhat ^ q) ^ 2 := by
-    have haq : (2 * h / x) ^ q = (√(2 * h / x) ^ 2) ^ q := by rw [Real.sq_sqrt (by positivity)]
-    have hxq : x ^ (q - 2 * p) * (x ^ p) ^ 2 = x ^ q := by
-      rw [← pow_mul, ← pow_add, mul_comm p 2, Nat.sub_add_cancel hpq]
-    calc (edgeBound FL Uu A lhat ρ ^ q * x ^ p) ^ 2 =
-        (2 * h / x) ^ q * ((M ^ 2) ^ q) ^ J * (normBound FL Uu A lhat ^ q) ^ 2 * (x ^ p) ^ 2 := by
-          rw [edgeBound, ← hMdef, haq]
-          ring
-      _ ≤ (2 * h / x) ^ q * ((D : ℝ) ^ J) ^ (q - 2 * p) * (normBound FL Uu A lhat ^ q) ^ 2 *
-          (x ^ p) ^ 2 := by
-          gcongr
-          exact (pow_le_pow_left₀ (by positivity) hM J).trans_eq (by rw [← pow_mul, ← pow_mul,
-            mul_comm])
-      _ ≤ (2 * h / x) ^ q * x ^ (q - 2 * p) * (normBound FL Uu A lhat ^ q) ^ 2 * (x ^ p) ^ 2 := by
-          gcongr
-      _ = (2 * (h : ℝ)) ^ q * (normBound FL Uu A lhat ^ q) ^ 2 := by
-          rw [mul_right_comm _ _ ((x ^ p) ^ 2), mul_assoc _ (x ^ (q - 2 * p)), hxq, div_pow,
-            div_mul_cancel₀ _ (by positivity)]
-      _ ≤ ((2 * (h : ℝ)) ^ q) ^ 2 * (normBound FL Uu A lhat ^ q) ^ 2 := by
-          gcongr
-          exact le_self_pow₀ (one_le_pow₀ h2h) two_ne_zero
-      _ = _ := by ring
-  refine le_trans ?_ ((pow_le_pow_iff_left₀ (by positivity) (by positivity) two_ne_zero).1 key)
-  gcongr
-  exact Nat.floor_le hb
+  refine le_trans (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (Nat.cast_nonneg _)
+    (Nat.floor_le hb) q) (by positivity))
+    ((pow_le_pow_iff_left₀ (by positivity) (by positivity) two_ne_zero).1 ?_)
+  have hxq : x ^ (q - 2 * p) * (x ^ p) ^ 2 = x ^ q := by
+    rw [← pow_mul, ← pow_add, mul_comm p 2, Nat.sub_add_cancel hpq]
+  have hMJ : ((M ^ 2) ^ q) ^ J ≤ x ^ (q - 2 * p) :=
+    ((pow_le_pow_left₀ (by positivity) hM J).trans_eq
+      (by rw [← pow_mul, ← pow_mul, mul_comm])).trans (pow_le_pow_left₀ (by positivity) hDJ _)
+  have haq : (2 * h / x) ^ q = (√(2 * h / x) ^ 2) ^ q := by rw [Real.sq_sqrt (by positivity)]
+  calc (edgeBound FL Uu A lhat ρ ^ q * x ^ p) ^ 2 =
+      (2 * h / x) ^ q * ((M ^ 2) ^ q) ^ J * (normBound FL Uu A lhat ^ q) ^ 2 * (x ^ p) ^ 2 := by
+        rw [edgeBound, ← hMdef, haq]
+        ring
+    _ ≤ (2 * h / x) ^ q * x ^ (q - 2 * p) * (normBound FL Uu A lhat ^ q) ^ 2 * (x ^ p) ^ 2 := by
+        gcongr
+    _ = (2 * (h : ℝ)) ^ q * (normBound FL Uu A lhat ^ q) ^ 2 := by
+        rw [mul_right_comm _ _ ((x ^ p) ^ 2), mul_assoc _ (x ^ (q - 2 * p)), hxq, div_pow,
+          div_mul_cancel₀ _ (by positivity)]
+    _ ≤ _ := (mul_le_mul_of_nonneg_right (le_self_pow₀ (one_le_pow₀ h2h) two_ne_zero)
+        (sq_nonneg _)).trans_eq (mul_pow ..).symm
 
 /-- The bound for the norms, for routes of length at most `m` that use every edge at most
 `2 |X 0| m` times and at most `|X 0|` base parties. -/
@@ -1371,21 +1319,18 @@ theorem normBound_le (hm : 1 ≤ m) (hUu : Uu ≤ 2 * Fintype.card (T.X 0) * m)
     normBound FL Uu A lhat ≤ (√h * r + √FL.contraction * FL.scale) *
       (m * Fintype.card (T.X 0) * (lhat + 2 * (Fintype.card (T.X 0) : ℝ) ^ 2)) := by
   set X := Fintype.card (T.X 0)
-  have hn : startBound T Uu A lhat ≤ 2 * m * (lhat + 2 * X ^ 2) := calc
-    Uu * (lhat / X + 2 * A) ≤ 2 * X * m * (lhat / X + 2 * X) := by gcongr
-    _ = 2 * m * (X * (lhat / X) + 2 * X ^ 2) := by ring
-    _ ≤ _ := by gcongr; exact Nat.mul_div_le lhat X
+  have hn : startBound T Uu A lhat ≤ 2 * m * (lhat + 2 * X ^ 2) :=
+    (Nat.mul_le_mul hUu (Nat.add_le_add_left (Nat.mul_le_mul_left 2 hA) _)).trans
+      ((by ring : 2 * X * m * (lhat / X + 2 * X) = 2 * m * (X * (lhat / X) + 2 * X ^ 2)) ▸
+        Nat.mul_le_mul_left _ (Nat.add_le_add_right (Nat.mul_div_le lhat X) _))
   have h1 : (1 : ℝ) ≤ m * (lhat + 2 * (X : ℝ) ^ 2) := by cast_nlinarith
   have p1 : √h * (r * X / 2) * startBound T Uu A lhat ≤
       √h * (r * X / 2) * (2 * m * (lhat + 2 * (X : ℝ) ^ 2)) :=
     mul_le_mul_of_nonneg_left (by exact_mod_cast hn) (by positivity)
   have p2 : √FL.contraction * FL.scale / b * X ≤
-      √FL.contraction * FL.scale * X * (m * (lhat + 2 * (X : ℝ) ^ 2)) := calc
-    _ ≤ √FL.contraction * FL.scale * X * 1 := by
-        rw [mul_one]
-        gcongr
-        exact div_le_self (by positivity) (by exact_mod_cast hb)
-    _ ≤ _ := by gcongr
+      √FL.contraction * FL.scale * X * (m * (lhat + 2 * (X : ℝ) ^ 2)) :=
+    (mul_le_mul_of_nonneg_right (div_le_self (by positivity) (by exact_mod_cast hb))
+      (Nat.cast_nonneg X)).trans (le_mul_of_one_le_right (by positivity) h1)
   unfold normBound
   nlinarith [Real.sqrt_nonneg FL.contraction, p1, p2]
 

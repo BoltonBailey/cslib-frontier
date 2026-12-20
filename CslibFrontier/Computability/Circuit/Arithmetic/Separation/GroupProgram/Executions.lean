@@ -216,30 +216,19 @@ private theorem holds_new_iff {r : M.Role} {ν : (M.law r.1).Channel} {k : Fin U
   simp only [Play.Holds, UnitId.holder, Moves.channelParty, Moves.channelRole, Moves.roleParty,
     (M.party_injective _).eq_iff]
 
-/-- A unit given at a slot of a move is not a new unit of this move or of a later one. -/
-private theorem notMem_newUnits {cap : ℕ} (hP : P.Ok cap) {z : M.Slot}
-    {u : UnitId (K + K) U0 M.Channel U1} (hu : u ∈ P.given n o z) {x' : Fin E} (hx : z.1 ≤ x') :
-    u ∉ newUnits M x' o := by
-  have h := (Plan.mem_cur.1 (hP.given_subset n o z hu)).1
-  rcases u with ⟨⟩ | ⟨ν, k⟩
-  · exact init_notMem_newUnits
-  · exact fun hnew => ((new_mem_newUnits.1 hnew).1 ▸ (Plan.new_mem_seenAt.1 h).1).not_ge hx
-
-/-- Every cell of the group is written by exactly the steps of the group. -/
 private theorem writtenCells_groupSteps :
     WriteStep.writtenCells (groupSteps mu T cb P q x ρ n o grp g ub) = groupCells n o grp g := by
   ext ⟨a, u⟩
   simp only [WriteStep.mem_writtenCells, groupSteps, List.mem_append, List.mem_map]
-  refine ⟨fun ⟨s, hs, hc⟩ => ?_, fun hc => ?_⟩
-  · rcases hs with ⟨p, -, rfl⟩ | ⟨r, -, rfl⟩ <;> exact (mem_filter.1 hc).1
+  refine ⟨fun ⟨_, hs, hc⟩ => hs.elim (fun ⟨_, _, h⟩ => (mem_filter.1 (h ▸ hc)).1)
+      fun ⟨_, _, h⟩ => (mem_filter.1 (h ▸ hc)).1, fun hc => ?_⟩
   obtain ⟨h1, h2, d, h3⟩ := mem_groupCells.1 hc
   dsimp only at h1 h2 h3
+  subst h3
   rcases u with ⟨a', b', k⟩ | ⟨ν, k⟩
-  · obtain ⟨p, rfl⟩ : ∃ p, a = Fin.castAdd A' p := ⟨bif d then b' else a', h3.symm⟩
-    exact ⟨_, .inl ⟨p, mem_baseParties.2 h1, rfl⟩,
+  · exact ⟨_, .inl ⟨_, mem_baseParties.2 h1, rfl⟩,
       mem_filter.2 ⟨hc, rfl, init_mem_initialUnits.2 (Plan.init_mem_seenAt.1 h2)⟩⟩
-  · subst h3
-    exact ⟨_, .inr ⟨M.channelRole ν d, mem_groupRoles.2 h1, rfl⟩,
+  · exact ⟨_, .inr ⟨M.channelRole ν d, mem_groupRoles.2 h1, rfl⟩,
       mem_filter.2 ⟨hc, rfl, new_mem_newUnits.2 ⟨rfl, (Plan.new_mem_seenAt.1 h2).2⟩⟩⟩
 
 /-- **The steps of a group are sequential.** -/
@@ -247,41 +236,42 @@ private theorem sequential_groupSteps {cap : ℕ} (hP : P.Ok cap) :
     WriteStep.Sequential (groupSteps mu T cb P q x ρ n o grp g ub) := by
   have hread (r r' : M.Role) (h : r.1 ≤ r'.1) :
       Disjoint (roleWriteStep (ub := ub) P n o grp g r).read
-        (roleWriteStep (ub := ub) P n o grp g r').written := by
-    refine disjoint_left.2 fun c hc hc' => ?_
-    obtain ⟨-, -, e, he⟩ := mem_filter.1 hc
-    exact notMem_newUnits hP he h (mem_filter.1 hc').2.2
+        (roleWriteStep (ub := ub) P n o grp g r').written :=
+    disjoint_left.2 fun ⟨_, u⟩ hc hc' => by
+      obtain ⟨_, _, e, he⟩ := mem_filter.1 hc
+      obtain ⟨_, _, hu, -⟩ := mem_newUnits.1 (mem_filter.1 hc').2.2
+      exact (Plan.new_mem_seenAt.1 (hu ▸ (Plan.mem_cur.1
+        (hP.given_subset n o ⟨r.1, e.val⟩ he)).1)).1.not_ge h
   refine WriteStep.Sequential.of_pairwise (List.pairwise_append.2 ⟨?_, ?_, ?_⟩) ?_
-  · refine List.pairwise_map.2 ((nodup_baseParties grp g).imp fun hpp' =>
-      ⟨disjoint_left.2 fun c hc hc' => hpp' ?_, disjoint_empty_left _⟩)
-    exact Fin.castAdd_injective _ _ ((mem_filter.1 hc).2.1.symm.trans (mem_filter.1 hc').2.1)
+  · exact List.pairwise_map.2 ((nodup_baseParties grp g).imp fun hpp' =>
+      ⟨disjoint_left.2 fun _ hc hc' =>
+        hpp' (Fin.castAdd_injective _ _ ((mem_filter.1 hc).2.1.symm.trans (mem_filter.1 hc').2.1)),
+        disjoint_empty_left _⟩)
   · refine List.pairwise_map.2 ((pairwise_groupRoles grp g M).imp fun {r r'} h =>
-      ⟨disjoint_left.2 fun ⟨a, u⟩ hc hc' => h.1 ?_, hread _ _ h.2⟩)
-    obtain ⟨-, h1, h2⟩ := mem_filter.1 hc
-    obtain ⟨-, h1', h2'⟩ := mem_filter.1 hc'
-    obtain ⟨ν, k, rfl, -⟩ := mem_newUnits.1 h2
+      ⟨disjoint_left.2 fun _ hc hc' => h.1 ?_, hread _ _ h.2⟩)
     rcases r, r' with ⟨⟨x, p⟩, ⟨x', p'⟩⟩
-    obtain rfl : x = x' := (new_mem_newUnits.1 h2').1
-    exact congrArg (Sigma.mk x) (M.party_injective x (h1.symm.trans h1'))
-  · refine List.forall_mem_map.2 fun p _ => List.forall_mem_map.2 fun r _ =>
-      ⟨disjoint_left.2 fun ⟨a, u⟩ hc hc' => ?_, disjoint_empty_left _⟩
-    cases u
-    · exact absurd (mem_filter.1 hc').2.2 init_notMem_newUnits
-    · exact absurd (mem_filter.1 hc).2.2 new_notMem_initialUnits
+    obtain ⟨_, _, h2, -⟩ := mem_newUnits.1 (mem_filter.1 hc).2.2
+    obtain rfl : x = x' := (new_mem_newUnits.1 (h2 ▸ (mem_filter.1 hc').2.2)).1
+    exact congrArg (Sigma.mk x)
+      (M.party_injective x ((mem_filter.1 hc).2.1.symm.trans (mem_filter.1 hc').2.1))
+  · exact List.forall_mem_map.2 fun _ _ => List.forall_mem_map.2 fun _ _ =>
+      ⟨disjoint_left.2 fun ⟨_, u⟩ hc hc' => match u with
+        | .init .. => init_notMem_newUnits (mem_filter.1 hc').2.2
+        | .new .. => new_notMem_initialUnits (mem_filter.1 hc).2.2, disjoint_empty_left _⟩
   · intro s hs
     rcases List.mem_append.1 hs with hs | hs <;> obtain ⟨r, -, rfl⟩ := List.mem_map.1 hs
     · exact ⟨disjoint_empty_left _, fun _ _ _ _ _ => ⟨rfl, fun _ _ => rfl⟩⟩
-    refine ⟨hread r r le_rfl, fun ω _ y y' hy => ⟨?_, fun _ _ => rfl⟩⟩
-    have h (e : (M.law r.1).SlotAt r.2) : ∀ u ∈ P.ids n o ⟨r.1, e.val⟩,
-        y ⟨M.roleParty r, u⟩ = y' ⟨M.roleParty r, u⟩ := fun u hu =>
+    refine ⟨hread r r le_rfl, fun _ _ y y' hy => ⟨?_, fun _ _ => rfl⟩⟩
+    have h (e : (M.law r.1).SlotAt r.2) (u) (hu : u ∈ P.ids n o ⟨r.1, e.val⟩) :
+        y ⟨M.roleParty r, u⟩ = y' ⟨M.roleParty r, u⟩ :=
       hy _ (mem_filter.2 ⟨mem_univ _, rfl, e, Plan.mem_ids.1 hu⟩)
     have hs (e : (M.law r.1).SlotAt r.2) : slotBits (P.count n o r.1) (P.ids n o ⟨r.1, e.val⟩)
         (fun u => y ⟨M.roleParty r, u⟩) = slotBits (P.count n o r.1) (P.ids n o ⟨r.1, e.val⟩)
         (fun u => y' ⟨M.roleParty r, u⟩) :=
       congrArg (· ++ _) (List.flatMap_congr fun u hu => congrArg _ (h e u hu))
     simp only [roleWriteStep, hs]
-    exact if_congr (and_congr_left' (forall_congr' fun e => forall₂_congr fun u hu => by
-      rw [h e u hu])) rfl rfl
+    exact if_congr (and_congr_left' (forall_congr' fun e =>
+      forall₂_congr fun u hu => by rw [h e u hu])) rfl rfl
 
 /-- The cells that a base party of the group writes are its copies of the initial units of the
 strings from and to it. -/
@@ -289,17 +279,12 @@ theorem mem_baseCells {p : Fin (K + K)} (hp : grp (Fin.castAdd A' p) = g)
     {c : Cell M U0 U1} : c ∈ baseCells n o grp g p ↔
       ∃ (a b : Fin (K + K)) (k : Fin U0), (k : ℕ) < n a b ∧ (a = p ∨ b = p) ∧
         c = ⟨Fin.castAdd A' p, .init a b k⟩ := by
-  simp only [baseCells, mem_filter, mem_groupCells]
-  refine ⟨fun ⟨⟨_, _, hh⟩, hpc, hu⟩ => ?_, ?_⟩
-  · obtain ⟨a, ⟨a', b', k⟩ | ⟨ν, k⟩⟩ := c
-    · dsimp only at hpc hh hu
-      subst hpc
-      exact ⟨a', b', k, init_mem_initialUnits.1 hu, by simpa [UnitId.holds_init, eq_comm] using hh,
-        rfl⟩
-    · exact absurd hu new_notMem_initialUnits
-  · rintro ⟨a, b, k, hk, hab, rfl⟩
-    exact ⟨⟨hp, Plan.init_mem_seenAt.2 hk, UnitId.holds_init.2 (by rcases hab with rfl | rfl <;>
-      simp)⟩, rfl, init_mem_initialUnits.2 hk⟩
+  rcases c with ⟨q, ⟨a, b, k⟩ | ⟨ν, k⟩⟩
+  · simp only [baseCells, mem_filter, mem_groupCells, Cell.mk.injEq, UnitId.init.injEq,
+      init_mem_initialUnits, Plan.init_mem_seenAt, UnitId.holds_init]
+    exact ⟨fun ⟨⟨_, hk, hh⟩, hq, _⟩ => ⟨a, b, k, hk, by grind, hq, rfl, rfl, rfl⟩,
+      fun ⟨_, _, _, hk, hab, hq, ha, hb, hk'⟩ => by grind⟩
+  · simp [baseCells, new_notMem_initialUnits]
 
 /-- The cells that a role of the group writes are the copies at its party of the new units of
 its channels. -/
@@ -307,15 +292,13 @@ theorem mem_roleCells {r : M.Role} (hr : grp (M.roleParty r) = g) {c : Cell M U0
     c ∈ roleCells n o grp g r ↔ ∃ (ν : (M.law r.1).ChannelAt r.2) (k : Fin U1),
       k ≤ o ⟨r.1, ν.val⟩ ∧ c = ⟨M.roleParty r, .new ⟨r.1, ν.val⟩ k⟩ := by
   simp only [roleCells, mem_filter, mem_groupCells]
-  refine ⟨fun ⟨⟨_, _, hh⟩, hpc, hu⟩ => ?_, ?_⟩
-  · obtain ⟨ν, k, hu', hk⟩ := mem_newUnits.1 hu
-    obtain ⟨a, u⟩ := c
-    dsimp only at hpc hu' hh
-    subst hpc hu'
-    exact ⟨⟨ν, holds_new_iff.1 hh⟩, k, hk, rfl⟩
-  · rintro ⟨ν, k, hk, rfl⟩
-    exact ⟨⟨hr, Plan.new_mem_seenAt.2 ⟨r.1.isLt, hk⟩, holds_new_iff.2 ν.property⟩, rfl,
-      new_mem_newUnits.2 ⟨rfl, hk⟩⟩
+  refine ⟨fun ⟨⟨_, _, hh⟩, hpc, hu⟩ => ?_, fun ⟨ν, k, hk, hc⟩ => hc ▸
+    ⟨⟨hr, Plan.new_mem_seenAt.2 ⟨r.1.isLt, hk⟩, holds_new_iff.2 ν.property⟩, rfl,
+      new_mem_newUnits.2 ⟨rfl, hk⟩⟩⟩
+  obtain ⟨ν, k, hu', hk⟩ := mem_newUnits.1 hu
+  obtain ⟨_, _⟩ := c
+  subst hpc hu'
+  exact ⟨⟨ν, holds_new_iff.1 hh⟩, k, hk, rfl⟩
 
 private theorem ite_ite_zero {P Q R : Prop} {_ : Decidable P} {_ : Decidable Q} {_ : Decidable R}
     {a : F} (h : P ∧ Q ↔ R) : (if P then (if Q then a else 0) else 0) = if R then a else 0 := by
@@ -339,9 +322,9 @@ private theorem factor_baseWriteStep {p : Fin (K + K)} (hp : grp (Fin.castAdd A'
       · rw [hy _ fun hc => hk (Plan.init_mem_seenAt.1 (mem_groupCells.1 hc).2.1), eq_comm,
           unitsOf_eq_none]
         rcases hab with rfl | rfl <;> split_ifs <;> simp_all
-    refine ⟨h1, fun b => ⟨h2 b, fun k => by simpa using key p b k (.inl rfl)⟩,
-      fun b => ⟨h3 b, fun k => (key b p k (.inr rfl)).trans ?_⟩⟩
-    by_cases h : b = p <;> simp [h, h4 k]
+    exact ⟨h1, fun b => ⟨h2 b, fun k => by simpa using key p b k (.inl rfl)⟩,
+      fun b => ⟨h3 b, fun k =>
+        (key b p k (.inr rfl)).trans (by by_cases h : b = p <;> simp [h, h4 k])⟩⟩
   · obtain ⟨a, b, k, -, rfl | rfl, rfl⟩ := (mem_baseCells hp).1 hc
     · simp [initialContents, (h2 b).2 k]
     · by_cases hap : a = b <;> simp [initialContents, hap, (h2 b).2 k, (h3 a).2 k]
@@ -353,21 +336,20 @@ private theorem factor_roleWriteStep {r : M.Role} (hr : grp (M.roleParty r) = g)
       roleTableAt P n o r fun u => y ⟨M.roleParty r, u⟩ := by
   simp only [WriteStep.factor, roleWriteStep, roleTableAt, Cut.roleTable]
   split_ifs with hpres
-  swap
-  · exact sum_eq_zero fun ig _ => by simp only [eq_false hpres, false_and, ite_false, ite_self]
-  rw [← univ_sigma_univ, sum_sigma]
-  refine sum_congr rfl fun i _ => sum_congr rfl fun ig _ => ?_
-  simp only [eq_true hpres, true_and]
-  refine ite_ite_zero ⟨fun ⟨h, hc⟩ ν => ⟨hc ν, fun k => ?_⟩, fun h => ⟨fun c hc => ?_,
-    fun ν => (h ν).1⟩⟩
-  · change y ⟨M.roleParty r, .new ⟨r.1, ν.val⟩ k⟩ = _
-    by_cases hk : k ≤ o ⟨r.1, ν.val⟩
-    · rw [h _ ((mem_roleCells hr).2 ⟨ν, k, hk, rfl⟩), roleContents_new]
-    · rw [hy _ fun hc => hk (Plan.new_mem_seenAt.1 (mem_groupCells.1 hc).2.1).2, eq_comm,
-        unitsOf_eq_none, hc ν]
-      exact Nat.succ_le_of_lt (not_le.1 hk)
-  · obtain ⟨ν, k, -, rfl⟩ := (mem_roleCells hr).1 hc
-    exact ((h ν).2 k).trans (roleContents_new r ⟨i, ig⟩ ν k).symm
+  · rw [← univ_sigma_univ, sum_sigma]
+    refine sum_congr rfl fun i _ => sum_congr rfl fun ig _ => ?_
+    simp only [eq_true hpres, true_and]
+    refine ite_ite_zero ⟨fun ⟨h, hc⟩ ν => ⟨hc ν, fun k => ?_⟩,
+      fun h => ⟨fun c hc => ?_, fun ν => (h ν).1⟩⟩
+    · dsimp only
+      by_cases hk : k ≤ o ⟨r.1, ν.val⟩
+      · exact (h _ ((mem_roleCells hr).2 ⟨ν, k, hk, rfl⟩)).trans (roleContents_new ..)
+      · rw [hy _ fun hc => hk (Plan.new_mem_seenAt.1 (mem_groupCells.1 hc).2.1).2, eq_comm,
+          unitsOf_eq_none, hc ν]
+        exact Nat.succ_le_of_lt (not_le.1 hk)
+    · obtain ⟨ν, k, -, rfl⟩ := (mem_roleCells hr).1 hc
+      exact ((h ν).2 k).trans (roleContents_new r ⟨i, ig⟩ ν k).symm
+  · exact sum_eq_zero fun _ _ => by simp only [eq_false hpres, false_and, ite_false, ite_self]
 
 /-- The product of the factors of the steps is the product of the tables of the parties of the
 group after the moves. -/
@@ -381,11 +363,11 @@ private theorem prod_factor {y : Cell M U0 U1 → UnitContent ub}
   · rw [← List.prod_toFinset _ (nodup_baseParties grp g), prod_filter, Fin.prod_univ_add]
     simp only [initialTables, Fin.addCases_left, Fin.addCases_right, ite_self, prod_const_one,
       mul_one, ← prod_filter]
-    exact prod_congr (by ext; simp [mem_baseParties]) fun p hp =>
+    exact prod_congr (Finset.ext fun _ => by simp [mem_baseParties]) fun _ hp =>
       factor_baseWriteStep (by simpa using hp) hy
   · rw [← List.prod_toFinset _ (nodup_groupRoles grp g M), prod_comm]
     simp only [prod_ite_eq, mem_filter, mem_univ, true_and, ← prod_filter]
-    exact prod_congr (by ext; simp [mem_groupRoles]) fun r hr =>
+    exact prod_congr (Finset.ext fun _ => by simp [mem_groupRoles]) fun _ hr =>
       factor_roleWriteStep (by simpa using hr) hy
 
 /-- **The value of a group is the sum over the executions of its steps**, from empty contents, of
@@ -400,10 +382,10 @@ theorem groupValue_eq_exec {cap : ℕ} (hP : P.Ok cap)
   rw [← WriteStep.sum_prod_factor_mul_eq_exec (sequential_groupSteps hP),
     writtenCells_groupSteps, Plan.groupValue, Play.groupValue_eq_sum_filter, sum_filter]
   refine sum_equiv ⟨fun z c => z c.party c.unit, fun y a u => y ⟨a, u⟩, fun _ => rfl, fun _ => rfl⟩
-    (fun z => ?_) fun z hz => ?_
-  · simp only [Play.mem_groupContents, mem_filter, mem_univ, true_and, mem_groupCells]
-    exact ⟨fun h c => h c.party c.unit, fun h a u => h ⟨a, u⟩⟩
-  · rw [Equiv.coe_fn_mk, prod_factor fun c hc => (Play.mem_groupContents.1 hz) c.party c.unit
+    (fun z => by
+      simp only [Play.mem_groupContents, mem_filter, mem_univ, true_and, mem_groupCells]
+      exact ⟨fun h c => h c.party c.unit, fun h a u => h ⟨a, u⟩⟩) fun z hz => by
+    rw [Equiv.coe_fn_mk, prod_factor fun c hc => (Play.mem_groupContents.1 hz) c.party c.unit
       (by simpa using hc), mul_ite, mul_one, mul_zero]
 
 end Facts
@@ -436,12 +418,15 @@ private theorem sum_map_cuts (G : List (List Bool) → M) (f : ℕ) (fs : List �
         ∑ j ∈ range (rest.length + 1), if flagAllows f (tk || decide (0 < j)) then
           ((cutsClose sep ((rest.take j).reverse.flatten ++ cur) fs as (rest.drop j) out).map
             G).sum else 0
-  | [], tk, cur => by rw [cuts_eq]; split_ifs <;> simp [cutsTake, *]
+  | [], tk, cur => by
+      simp only [cuts_eq, cutsTake, List.append_nil, List.length_nil, zero_add, range_one,
+        sum_singleton, lt_self_iff_false, decide_false, Bool.or_false]
+      split_ifs <;> simp
   | a :: rest, tk, cur => by
     rw [cuts_eq, List.map_append, List.sum_append, sum_range_succ', add_comm, cutsTake,
       sum_map_cuts G f fs as out rest true (a ++ cur)]
     congr 1
-    · exact sum_congr rfl fun j _ => by simp
+    · exact sum_congr rfl fun _ _ => by simp
     · split_ifs <;> simp_all
 
 /-- The sum over segments `X` of the letters `l` that obey the flags `fl`, of a function of the
@@ -453,87 +438,52 @@ private noncomputable abbrev segSum {m : ℕ} (fl : Fin m → ℕ) (acc : Fin m 
     if cat X = l ∧ ∀ b, flagAllows (fl b) (decide (X b ≠ [])) then
       G (List.ofFn fun b => (X b).flatMap code ++ (sep ++ acc b)) else 0
 
-/-- One more partner: the cuts of the letters of a tape from a fresh partner, given the sum
-over the cuts after a segment is closed. -/
-private theorem sum_map_cuts_fresh {m : ℕ} (hP : ∀ (fl : Fin m → ℕ) (acc : Fin m → List Bool)
-      (cur : List Bool) (l : List Γ) (out : List (List Bool)) (G : List (List Bool) → M),
-      l.length ≤ T → ((cutsClose sep cur (List.ofFn fl).reverse (List.ofFn acc).reverse
-        ((l.map code).reverse) out).map G).sum =
-        segSum sep code T fl acc l fun r => G (r ++ cur :: out))
-    (fl : Fin (m + 1) → ℕ) (acc : Fin (m + 1) → List Bool) (l : List Γ) (out : List (List Bool))
-    (G : List (List Bool) → M) (hl : l.length ≤ T) :
+/-- The sum over `cuts` for `m + 1` partners starting from a fresh partner. -/
+private theorem sum_map_cuts_fresh {m : ℕ} (fl : Fin (m + 1) → ℕ) (acc : Fin (m + 1) → List Bool)
+    (l : List Γ) (out : List (List Bool)) (G : List (List Bool) → M) (hl : l.length ≤ T) :
     ((cuts sep (fl (Fin.last m)) false (sep ++ acc (Fin.last m))
       (List.ofFn fun b => fl b.castSucc).reverse (List.ofFn fun b => acc b.castSucc).reverse
-      ((l.map code).reverse) out).map G).sum =
+      (l.map code).reverse out).map G).sum =
       segSum sep code T fl acc l fun r => G (r ++ out) := by
   rw [sum_map_cuts, segSum, Fin.sum_piFinset_const_snoc]
   simp only [List.length_reverse, List.length_map, Bool.false_or, List.take_reverse,
-    List.drop_reverse, List.reverse_reverse, List.length_map, ← List.map_drop, ← List.map_take,
-    ← List.flatMap_def]
-  set g : List Γ → M := fun Y => ∑ X ∈ Fintype.piFinset fun _ : Fin m => List.wordsLe Γ T,
-    if cat (Fin.snoc X Y : Fin (m + 1) → List Γ) = l ∧ ∀ b, flagAllows (fl b)
-      (decide ((Fin.snoc X Y : Fin (m + 1) → List Γ) b ≠ [])) then
-      G (List.ofFn (fun b => ((Fin.snoc X Y : Fin (m + 1) → List Γ) b).flatMap code ++
-        (sep ++ acc b)) ++ out) else 0
+    List.drop_reverse, List.reverse_reverse, ← List.map_drop, ← List.map_take, ← List.flatMap_def]
   have hcat (X : Fin m → List Γ) (Y : List Γ) :
       cat (Fin.snoc X Y : Fin (m + 1) → List Γ) = cat X ++ Y := by
     simp only [cat, List.ofFn_succ', Fin.snoc_castSucc, Fin.snoc_last, List.concat_eq_append,
       List.flatten_append, List.flatten_singleton]
-  have hj (j : ℕ) (hj : j ∈ range (l.length + 1)) :
-      (if flagAllows (fl (Fin.last m)) (decide (0 < j))
-      then ((cutsClose sep ((l.drop (l.length - j)).flatMap code ++ (sep ++ acc (Fin.last m)))
-        (List.ofFn fun b => fl b.castSucc).reverse (List.ofFn fun b => acc b.castSucc).reverse
-          (((l.take (l.length - j)).map code).reverse) out).map G).sum else 0) =
-      g (l.drop (l.length - j)) := by
-    rw [mem_range] at hj
-    rw [hP _ _ _ (l.take (l.length - j)) _ _ (by rw [List.length_take]; omega)]
-    have e1 : decide (l.drop (l.length - j) ≠ []) = decide (0 < j) := by
-      rw [decide_eq_decide, ne_eq, ← List.length_eq_zero_iff, List.length_drop]; omega
-    have e2 (X : Fin m → List Γ) : cat X ++ l.drop (l.length - j) = l ↔
-        cat X = l.take (l.length - j) := by
-      conv_lhs => rhs; rw [← List.take_append_drop (l.length - j) l]
-      exact List.append_left_inj _
-    simp only [g, segSum, hcat, e2, Fin.forall_fin_succ', Fin.snoc_castSucc, Fin.snoc_last, e1,
-      List.ofFn_succ', List.concat_eq_append, List.append_assoc, List.singleton_append]
-    split_ifs with hc <;> simp [hc]
-  rw [sum_congr rfl hj, ← sum_image (g := fun j => l.drop (l.length - j)) fun j hj j' hj' e => by
-    have := congrArg List.length e
-    simp only [coe_range, Set.mem_Iio, List.length_drop] at hj hj' this
-    omega]
-  refine sum_subset (fun Y hY => ?_) fun Y _ hY => sum_eq_zero fun X _ => ite_eq_right_iff.2 ?_
-  · obtain ⟨j, hj, rfl⟩ := mem_image.1 hY
-    exact List.mem_wordsLe.2 (by rw [List.length_drop]; omega)
-  · rintro ⟨h, -⟩
-    refine (hY (mem_image.2 ⟨Y.length, mem_range.2 ?_, ?_⟩)).elim
-    · have := congrArg List.length h
-      simp only [hcat, List.length_append] at this; omega
-    · rw [← h, hcat, List.drop_append_of_le_length (by simp), List.length_append,
-        Nat.add_sub_cancel, List.drop_length, List.nil_append]
-
-/-- The sum over the cuts after a segment is closed. -/
-private theorem sum_map_cutsClose : ∀ (m : ℕ) (fl : Fin m → ℕ) (acc : Fin m → List Bool)
-    (cur : List Bool) (l : List Γ) (out : List (List Bool)) (G : List (List Bool) → M),
-    l.length ≤ T → ((cutsClose sep cur (List.ofFn fl).reverse (List.ofFn acc).reverse
-      ((l.map code).reverse) out).map G).sum =
-        segSum sep code T fl acc l fun r => G (r ++ cur :: out)
-  | 0, fl, acc, cur, l, out, G, _ => by
-    rw [segSum, Fintype.piFinset_of_isEmpty, Fintype.sum_unique]
-    cases l <;> simp [cutsClose, cat]
-  | m + 1, fl, acc, cur, l, out, G, hl => by
-    simp only [List.ofFn_succ', List.concat_eq_append, List.reverse_append, List.reverse_singleton,
-      List.singleton_append, cutsClose, List.headD_cons, List.tail_cons]
-    exact sum_map_cuts_fresh sep code T (sum_map_cutsClose m) fl acc l (cur :: out) G hl
-
-/-- **The sum over the cuts of the letters `l` of a tape** for partners with the flags `fl` and
-the strings `acc` from the later tapes. -/
-private theorem sum_map_tapeCuts {m : ℕ} (hm : 0 < m) (fl : Fin m → ℕ) (acc : Fin m → List Bool)
-    (l : List Γ) (hl : l.length ≤ T) (G : List (List Bool) → M) :
-    ((tapeCuts sep (List.ofFn fl).reverse (List.ofFn acc).reverse
-      ((l.map code).reverse)).map G).sum = segSum sep code T fl acc l G := by
-  obtain ⟨m, rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
-  simp only [List.ofFn_succ', List.concat_eq_append, List.reverse_append, List.reverse_singleton,
-    List.singleton_append, tapeCuts, List.headD_cons, List.tail_cons]
-  simpa using sum_map_cuts_fresh sep code T (sum_map_cutsClose sep code T m) fl acc l [] G hl
+  refine sum_of_injOn (fun j => l.drop (l.length - j))
+    (fun j hj j' hj' e => by
+      have := congrArg List.length e
+      simp only [coe_range, Set.mem_Iio, List.length_drop] at hj hj' this; omega)
+    (fun j _ => List.mem_wordsLe.2 ((List.length_drop ..).trans_le (by omega)))
+    (fun Y _ hY => sum_eq_zero fun X _ => ite_eq_right_iff.2 fun ⟨h, _⟩ =>
+      (hY ⟨Y.length, mem_coe.2 (mem_range.2 (by
+        have := congrArg List.length h
+        simp only [hcat, List.length_append] at this; omega)), by simp [← h, hcat]⟩).elim)
+    fun j hj => ?_
+  rw [mem_range] at hj
+  have e1 : decide (l.drop (l.length - j) ≠ []) = decide (0 < j) := by
+    simp only [decide_eq_decide, ne_eq, ← List.length_eq_zero_iff, List.length_drop]; omega
+  have e2 (X : Fin m → List Γ) : cat X ++ l.drop (l.length - j) = l ↔
+      cat X = l.take (l.length - j) := by
+    rw [← List.append_left_inj (l.drop (l.length - j)) (s₁ := cat X), List.take_append_drop]
+  simp only [hcat, e2, Fin.forall_fin_succ', Fin.snoc_castSucc, Fin.snoc_last, e1]
+  split_ifs with hc
+  · simp only [hc, and_true]
+    cases m with
+    | zero =>
+      rw [Fintype.piFinset_of_isEmpty, Fintype.sum_unique]
+      cases l.take (l.length - j) <;> simp [cutsClose, cat, Fin.snoc]
+    | succ m =>
+      simp only [List.ofFn_succ', List.concat_eq_append, List.reverse_append,
+        List.reverse_singleton, List.singleton_append, cutsClose, List.headD_cons, List.tail_cons]
+      simpa only [segSum, List.ofFn_succ', Fin.snoc_castSucc, Fin.snoc_last,
+        List.concat_eq_append, List.append_assoc, List.singleton_append, List.cons_append,
+        List.nil_append] using
+        sum_map_cuts_fresh (fun b => fl b.castSucc) (fun b => acc b.castSucc)
+          (l.take (l.length - j)) _ G ((List.length_take ..).trans_le (by omega))
+  · simp [hc]
 
 /-- **The sum over the cuts of the letters `l i` of the tapes `i`**, the last tape first, for
 partners with the flags `fl i` and the strings `acc` from the later tapes. -/
@@ -546,29 +496,27 @@ private theorem sum_map_cutTapes {F : Type} [CommRing F] {m : ℕ} (hm : 0 < m) 
           List.wordsLe Γ T, if ∀ i, cat (X i) = l i ∧ ∀ b, flagAllows (fl i b) (decide (X i b ≠ []))
           then G (List.ofFn fun b =>
             (List.ofFn fun i => (X i b).flatMap code ++ sep).flatten ++ acc b).reverse else 0
-  | 0, fl, l, _, acc, G => by
-    rw [Fintype.piFinset_of_isEmpty, Fintype.sum_unique]
-    simp [cutTapes]
+  | 0, _, _, _, _, _ => by simp [Fintype.piFinset_of_isEmpty, cutTapes]
   | N + 1, fl, l, hl, acc, G => by
-    have hcons (it items accs) : cutTapes F sep (it :: items) accs =
-        (cutTape F sep it accs).weightedBind (cutTapes F sep items) := rfl
-    have hcut (it : CutItem) accs (H : List (List Bool) → M) :
-        ((cutTape F sep it accs).map Prod.snd).map H =
-          (tapeCuts sep it.flags accs it.letters).map (H ·.reverse) := by
-      simp [cutTape]
-    rw [List.ofFn_succ, hcons, List.map_snd_weightedBind, List.sum_map_flatMap,
-      Fin.sum_piFinset_const_snoc, hcut]
-    simp only [Fin.rev_zero, Fin.rev_succ]
-    rw [sum_map_tapeCuts sep code T hm _ _ _ (hl _)]
+    obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
+    rw [List.ofFn_succ, show cutTapes F sep (_ :: _) _ =
+      (cutTape F sep _ _).weightedBind (cutTapes F sep _) from rfl,
+      List.map_snd_weightedBind, List.sum_map_flatMap, Fin.sum_piFinset_const_snoc,
+      cutTape, List.map_map, List.map_map]
+    simp only [Function.comp_def, Fin.rev_zero, Fin.rev_succ]
+    rw [List.ofFn_succ' (n := m') (f := fl (Fin.last N)), List.ofFn_succ' (n := m') (f := acc)]
+    simp only [List.concat_eq_append, List.reverse_append, List.reverse_singleton,
+      List.singleton_append, tapeCuts, List.headD_cons, List.tail_cons]
+    rw [sum_map_cuts_fresh sep code T (fl (Fin.last N)) acc (l (Fin.last N)) [] _ (hl _)]
     refine sum_congr rfl fun Y _ => ?_
-    beta_reduce
-    rw [sum_map_cutTapes hm (fun i => fl i.castSucc) (fun i => l i.castSucc)
-      (fun i => hl _)]
+    simp only [List.append_nil]
+    rw [sum_map_cutTapes hm (fun i => fl i.castSucc) (fun i => l i.castSucc) (fun i => hl _)]
     simp only [Fin.forall_fin_succ' (n := N), Fin.snoc_castSucc, Fin.snoc_last,
       List.ofFn_succ' (n := N), List.concat_eq_append, List.flatten_append, List.flatten_singleton,
       List.append_assoc]
-    split_ifs with h <;>
-      simp only [h, implies_true, and_self, and_true, and_false, ite_false, sum_const_zero]
+    split_ifs with h
+    · simp only [h, forall_const, and_true]
+    · simp only [h, and_false, ite_false, sum_const_zero]
 
 end Cuts
 
@@ -608,13 +556,11 @@ variable [Fintype S]
 
 /-- A run writes at most as many letters on the sides `d` of all tapes as it has steps. -/
 theorem sum_length_sideLetters_le (u : List (Tape.Letter S Unit Γ)) (d : Bool) :
-    ∑ s, (sideLetters u (s, d)).length ≤ u.length := by
-  refine le_trans ?_ ((Automata.Weighted.sum_length_proj
-    (u.reduceOption.map fun a => (channelSide a.1, a.2))).trans_le
-    ((List.length_map _).trans_le (List.reduceOption_length_le u)))
-  rw [Fintype.sum_prod_type]
-  exact sum_le_sum fun s _ => single_le_sum (f := fun d => (sideLetters u (s, d)).length)
-    (fun _ _ => Nat.zero_le _) (mem_univ d)
+    ∑ s, (sideLetters u (s, d)).length ≤ u.length :=
+  (sum_le_sum fun s _ => single_le_sum (f := fun d => (sideLetters u (s, d)).length)
+    (fun _ _ => Nat.zero_le _) (mem_univ d)).trans ((Fintype.sum_prod_type _).symm.trans_le
+      ((Automata.Weighted.sum_length_proj _).trans_le
+        ((List.length_map _).trans_le (List.reduceOption_length_le u))))
 
 
 /-- What the run `u` pushes on an output list are the codes of its letters on the side of the
@@ -628,7 +574,7 @@ private theorem flatMap_letterPush {c : ℕ} (cb : Option Γ → Fin c → Bool)
   | cons z u ih =>
     rw [List.reverse_cons, List.flatMap_append, ih, List.flatMap_singleton]
     rcases z with _ | ⟨ch, a⟩
-    · simp [letterPush, sideLetters, List.reduceOption_cons_of_none]
+    · simp [letterPush, sideLetters]
     · simp only [letterPush, sideLetters, List.reduceOption_cons_of_some, List.map_cons,
         Automata.Weighted.proj_cons]
       split_ifs <;> simp
@@ -643,7 +589,6 @@ private theorem exists_of_mem_run_simTable (mu : Tape.Letter S Unit Γ → Matri
         u.length = k ∧ ∀ j, r.2.outputs j = u.reverse.flatMap (letterPush cb · j) ++ s.outputs j
   | 0, s, r, h => ⟨[], rfl, fun _ => by simp_all [Transducer.run_zero]⟩
   | k + 1, s, r, h => by
-    rw [Transducer.run_succ] at h
     obtain ⟨a, ha, r, hr, rfl⟩ := List.mem_weightedBind_iff.1 h
     obtain ⟨u, hu, hr'⟩ := exists_of_mem_run_simTable mu cb hr
     obtain ⟨o, ho, rfl⟩ := List.mem_map.1 ha
@@ -658,9 +603,8 @@ theorem exists_of_mem_simSem (mu : Tape.Letter S Unit Γ → Matrix Q Q F)
       r.2 = fun j => ((sideLetters u (outputSide j)).map (letterCode cb)).reverse := by
   obtain ⟨a, ha, r', hr', rfl⟩ := List.mem_weightedBind_iff.1 h
   obtain ⟨u, hu, hout⟩ := exists_of_mem_run_simTable mu cb ha
-  split_ifs at hr'
-  · exact ⟨u, hu, by simpa [List.mem_singleton.1 hr', ← flatMap_letterPush] using funext hout⟩
-  · simp at hr'
+  obtain ⟨-, rfl⟩ : a.2.control = qb ∧ r' = (1, a.2.outputs) := by simpa using hr'
+  exact ⟨u, hu, by simpa [← flatMap_letterPush] using funext hout⟩
 
 variable [DecidableEq Q]
 
@@ -715,22 +659,29 @@ private theorem segmentString_eq (cb : Option Γ → Fin c → Bool) (Y : Option
     List.flatMap_map, List.flatMap_cons, List.flatMap_nil, List.append_nil, separator, tapes]
   rfl
 
-/-- **The sum over the cuts of the letters `l s` of all tapes `s`**, the last tape first, for
-partners with the flags `fl s`, each partner starting from the closing bit `1`. -/
-private theorem sum_map_cutTapes_tapes (cb : Option Γ → Fin c → Bool) {m : ℕ} (hm : 0 < m)
+/-- **The sum over cutting and writing the letters `l s` of all tapes `s`**, the last tape first,
+for partners with the flags `fl s`, each partner starting from the closing bit `1`. -/
+private theorem sum_map_cutPut_tapes (cb : Option Γ → Fin c → Bool) {m : ℕ} (hm : 0 < m)
+    (ub : ℕ) (kss : List (List (List Bool))) (t : Tree)
     (fl : Option S → Fin m → ℕ) (l : Option S → List Γ) (hl : ∀ s, (l s).length ≤ T)
-    (G : List (List Bool) → M') :
-    ((cutTapes F (separator cb) (List.ofFn fun i : Fin (tapeCount S) =>
+    (G : Tree → M') :
+    (((cutPut F (separator cb) ub (List.ofFn fun i : Fin (tapeCount S) =>
       ⟨(List.ofFn (fl ((tapes S).get i.rev))).reverse,
-        ((l ((tapes S).get i.rev)).map (letterCode cb)).reverse⟩) (List.replicate m [true])).map
-      Prod.snd |>.map G).sum =
+        ((l ((tapes S).get i.rev)).map (letterCode cb)).reverse⟩) m kss t).map Prod.snd).map
+      G).sum =
       ∑ X ∈ Fintype.piFinset fun _ : Option S => Fintype.piFinset fun _ : Fin m => List.wordsLe Γ T,
         if ∀ s, cat (X s) = l s ∧ ∀ b, flagAllows (fl s b) (decide (X s b ≠ [])) then
-          G (List.ofFn fun b => segmentString cb (fun s => X s b) ++ [true]).reverse else 0 := by
+          ((putStrings ub kss (List.ofFn fun b => segmentString cb (fun s => X s b) ++ [true])
+            t).map G).sum else 0 := by
   let e : Fin (tapeCount S) ≃ Option S := (nodup_toList _).getEquivOfForallMemList _ fun s =>
     mem_toList.2 (mem_univ s)
-  have hrep : List.replicate m [true] = (List.ofFn fun _ : Fin m => [true]).reverse := by simp
-  rw [hrep, sum_map_cutTapes (separator cb) (letterCode cb) T hm (fun i => fl ((tapes S).get i))
+  have hmap (s : List (List Bool)) :
+      ((putStrings ub kss s.reverse t).map ((1 : F), ·)).map Prod.snd =
+        putStrings ub kss s.reverse t := by simp [Function.comp_def]
+  rw [cutPut, List.map_snd_weightedBind, List.sum_map_flatMap,
+    show List.replicate m [true] = (List.ofFn fun _ : Fin m => [true]).reverse by simp]
+  simp only [hmap]
+  rw [sum_map_cutTapes (separator cb) (letterCode cb) T hm (fun i => fl ((tapes S).get i))
       (fun i => l ((tapes S).get i)) fun i => hl _]
   refine sum_equiv (e.arrowCongr (Equiv.refl _)) (fun X => by simpa [Fintype.mem_piFinset] using
     (e.symm.forall_congr_right (q := fun i => ∀ b, (X i b).length ≤ T)).symm) fun X _ => ?_
@@ -738,12 +689,12 @@ private theorem sum_map_cutTapes_tapes (cb : Option Γ → Fin c → Bool) {m : 
       (List.ofFn fun i => (X i b).flatMap (letterCode cb) ++ separator cb).flatten =
       (tapes S).flatMap fun s => (X (e.symm s) b).flatMap (letterCode cb) ++ separator cb := by
     rw [List.flatMap_def, ← List.ofFn_getElem_eq_map]
-    congr! 3 with i
-    exact congrArg (fun j => (X j b).flatMap (letterCode cb) ++ separator cb)
-      (e.symm_apply_apply i).symm
+    exact congrArg List.flatten (congrArg List.ofFn (funext fun i =>
+      congrArg (fun j => (X j b).flatMap (letterCode cb) ++ separator cb)
+        (e.symm_apply_apply i).symm))
   simp only [Equiv.arrowCongr_apply, Equiv.coe_refl, Function.comp_apply, id,
     ← e.forall_congr_right (q := fun s => cat (X (e.symm s)) = l s ∧ _), e.symm_apply_apply,
-    segmentString_eq, hs]
+    segmentString_eq, hs, List.reverse_reverse]
   rfl
 
 omit [Finite Γ] [DecidableEq Γ] [Fintype S] [DecidableEq S] in
@@ -752,21 +703,21 @@ data, if a row that is not empty has its first partner before its last one. -/
 private theorem forall_flagAllows_rowFlag {A : ℕ} {d : RowData A}
     (hd : d.empty = false → d.first ≤ d.last) {X : Fin A → List Γ} :
     (∀ b, flagAllows (rowFlag d b) (decide (X b ≠ [])) = true) ↔ d.Ok X := by
-  rw [RowData.Ok]
   cases he : d.empty
   · have hfl := hd he
-    simp only [rowFlag, he, Bool.false_eq_true, ite_false]
-    refine ⟨fun h => ⟨by simpa [flagAllows] using h d.first, by simpa [flagAllows] using h d.last,
-      fun b hb => ?_⟩, fun ⟨h1, h2, h3⟩ b => by split_ifs <;> grind [flagAllows]⟩
-    have := h b
-    split_ifs at this <;> grind [flagAllows]
-  · simp [rowFlag, he, flagAllows]
+    simp only [RowData.Ok, rowFlag, he, Bool.false_eq_true, ite_false]
+    exact ⟨fun h => ⟨by simpa [flagAllows] using h d.first, by simpa [flagAllows] using h d.last,
+      fun b hb => by
+        have := h b
+        split_ifs at this <;> grind [flagAllows]⟩,
+      fun ⟨h1, h2, h3⟩ b => by split_ifs <;> grind [flagAllows]⟩
+  · simp [RowData.Ok, rowFlag, he, flagAllows]
 
 private theorem one_of_mem_cutTapes (sep : List Bool) :
     ∀ (items : List CutItem) (accs : List (List Bool)), ∀ q ∈ cutTapes F sep items accs, q.1 = 1
-  | [], accs => by simp [cutTapes]
-  | it :: items, accs => List.fst_eq_one_of_mem_weightedBind (by simp [cutTape])
-    fun a => one_of_mem_cutTapes sep items a
+  | [], _ => by simp [cutTapes]
+  | _ :: items, _ => List.fst_eq_one_of_mem_weightedBind (by simp [cutTape])
+      (one_of_mem_cutTapes sep items)
 
 omit [DecidableEq S] in
 /-- All weights of what a base party writes and reads are `1`. -/
@@ -775,13 +726,6 @@ theorem one_of_mem_packSem (sep : List Bool) (ub : ℕ) (B : Body) (o : Outputs 
   List.fst_eq_one_of_mem_weightedBind
     (List.fst_eq_one_of_mem_weightedBind (one_of_mem_cutTapes sep _ _) (by simp))
     fun _ => List.fst_eq_one_of_mem_weightedBind (one_of_mem_cutTapes sep _ _) (by simp)
-
-private theorem map_snd_cutPut (sep : List Bool) (ub : ℕ) (items : List CutItem) (m : ℕ)
-    (kss : List (List (List Bool))) (t : Tree) :
-    (cutPut F sep ub items m kss t).map Prod.snd =
-      ((cutTapes F sep items (List.replicate m [true])).map Prod.snd).flatMap fun s =>
-        putStrings ub kss s.reverse t := by
-  simp [cutPut, List.map_snd_weightedBind, Function.comp_def]
 
 variable {A' E K U0 U1 ub : ℕ} {M : Moves F (K + K + A') E}
 
@@ -818,16 +762,15 @@ theorem sum_map_packSem (cb : Option Γ → Fin c → Bool)
       ⟨(List.ofFn fun _ : Fin (K + K) => 2).reverse,
         ((w ((tapes S).get i.rev, true)).map (letterCode cb)).reverse⟩ := by
     simp [readItems, ho, outputSide, -Fin.natAdd_eq_addNat]
-  have hm : (baseBody ρ n key dkey p).writeKeys.length = K + K := List.length_ofFn
-  rw [packSem, List.map_snd_weightedBind, List.sum_map_flatMap, map_snd_cutPut,
-    List.sum_map_flatMap, hm, hwi,
-    sum_map_cutTapes_tapes cb (Fin.pos p) (fun s b => rowFlag (ρ s p) b)
+  rw [packSem, List.map_snd_weightedBind, List.sum_map_flatMap,
+    show (baseBody ρ n key dkey p).writeKeys.length = K + K from List.length_ofFn, hwi,
+    sum_map_cutPut_tapes cb (Fin.pos p) ub _ t (fun s b => rowFlag (ρ s p) b)
       (fun s => w (s, false)) fun s => hw _]
   refine sum_congr rfl fun R _ => ?_
-  simp only [forall_and, forall_flagAllows_rowFlag (hρ _), List.reverse_reverse]
-  congr! 4 with t₁
-  rw [map_snd_cutPut, List.sum_map_flatMap, hri,
-    sum_map_cutTapes_tapes cb (Fin.pos p) (fun _ _ => 2) (fun s => w (s, true)) fun s => hw _]
+  simp only [forall_and, forall_flagAllows_rowFlag (hρ _)]
+  congr! 4 with _ t₁
+  rw [hri, sum_map_cutPut_tapes cb (Fin.pos p) ub _ t₁ (fun _ _ => 2)
+    (fun s => w (s, true)) fun s => hw _]
   simp [flagAllows]
 
 end Pack

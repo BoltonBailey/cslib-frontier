@@ -14,9 +14,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpre
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.List.Forall2
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Ring
 
 /-!
 # Back to equality
@@ -91,38 +89,24 @@ private theorem chT_ev {κ : List Bool → E} {S : Set (List Bool)} {c : ℕ} {x
     (h : ∀ w : List Bool, w.length = n → ∃ l, Ev θ (f w) x l ∧ List.Forall₂ (RelX κ S c) l [o w]) :
     ∃ l, Ev θ (chT n f) x l ∧ List.Forall₂ (RelX κ S (c + 3 * n)) l ((KT.words n).map o) := by
   induction n generalizing f o with
-  | zero =>
-    obtain ⟨l, e, r⟩ := h [] rfl
-    exact ⟨l, e, r⟩
+  | zero => exact h [] rfl
   | succ n ih =>
     obtain ⟨l1, e1, r1⟩ := ih (f := fun w => f (true :: w))
-        (o := fun w => o (true :: w)) fun w hw => h _ (by simp [hw])
+      (o := fun w => o (true :: w)) fun w hw => h _ (by simp [hw])
     obtain ⟨l0, e0, r0⟩ := ih (f := fun w => f (false :: w))
-        (o := fun w => o (false :: w)) fun w hw => h _ (by simp [hw])
+      (o := fun w => o (false :: w)) fun w hw => h _ (by simp [hw])
     refine ⟨_, Ev.ite (L := fun r => if r.out = .nil then l0 else l1) (Ev.guess x)
-      (fun r _ h => by rw [ite_eq_right h]; exact e1)
-          (fun r _ h => by rw [ite_eq_left h]; exact e0), ?_⟩
-    simp only
-        [KT.words, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_append,
-            List.map_map,
-      Run.det, Tree.one, ite_true, reduceCtorEq, ite_false, Function.comp_def]
-    refine List.rel_append ?_ ?_ <;> rw [List.forall₂_map_left_iff]
-    · refine r0.imp fun r q hr => ⟨?_, ?_, ?_, ?_, ?_⟩
-      · simp [Run.seq, Run.tick, hr.th]
-      · simp [Run.seq, Run.tick, hr.out]
-      · simpa [Run.seq, Run.tick] using hr.bill
-      · simpa [Run.seq, Run.tick] using hr.names
-      · have := hr.cost
-        simp only [Run.seq, Run.tick]
-        omega
-    · refine r1.imp fun r q hr => ⟨?_, ?_, ?_, ?_, ?_⟩
-      · simp [Run.seq, Run.tick, hr.th]
-      · simp [Run.seq, Run.tick, hr.out]
-      · simpa [Run.seq, Run.tick] using hr.bill
-      · simpa [Run.seq, Run.tick] using hr.names
-      · have := hr.cost
-        simp only [Run.seq, Run.tick]
-        omega
+      (fun _ _ h => ite_eq_right h ▸ e1) (fun _ _ h => ite_eq_left h ▸ e0), ?_⟩
+    simp only [KT.words, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_append,
+      List.map_map, Run.det, Tree.one, ite_true, reduceCtorEq, ite_false, Function.comp_def]
+    have step {l Q o'} (hr : List.Forall₂ (RelX κ S (c + 3 * n)) l Q) :
+        List.Forall₂ (RelX κ S (c + 3 * (n + 1)))
+          (l.map fun s => ((⟨1, 1, [], o'⟩ : Run A).seq s).tick s.out) Q :=
+      List.forall₂_map_left_iff.2 (hr.imp fun r q ⟨h1, h2, h3, h4, h5⟩ =>
+        ⟨by simp [Run.seq, Run.tick, h1], by simp [Run.seq, Run.tick, h2],
+         by simpa [Run.seq, Run.tick] using h3, by simpa [Run.seq, Run.tick] using h4,
+         by simp only [Run.seq, Run.tick]; omega⟩)
+    exact List.rel_append (step r0) (step r1)
 
 end Choice
 
@@ -174,34 +158,29 @@ theorem coeff_wrap_zero {W n : ℕ} {P : E[T;T⁻¹]} (h : Span n P) (hn : n < 2
   classical
   rw [wrap_apply, AddMonoidAlgebra.coeff_sum, sum_apply]
   simp only [AddMonoidAlgebra.coeff_single, Finsupp.single_apply]
-  rw [Finset.sum_eq_single 0]
-  · simp
-  · intro i hi hi0
-    refine ite_eq_right fun h0 => hi0 ?_
-    rw [eq_comm, ZMod.intCast_zmod_eq_zero_iff_dvd] at h0
-    refine Int.eq_zero_of_dvd_of_natAbs_lt_natAbs h0 ?_
-    rw [Int.natAbs_natCast]
-    exact lt_of_le_of_lt (h i (Finsupp.mem_support_iff.1 hi)) hn
-  · intro h0
-    simp [Finsupp.notMem_support_iff.1 h0]
+  rw [Finset.sum_eq_single 0 (fun i hi hi0 => ite_eq_right fun h0 => hi0 <| by
+      rw [eq_comm, ZMod.intCast_zmod_eq_zero_iff_dvd] at h0
+      exact Int.eq_zero_of_dvd_of_natAbs_lt_natAbs h0
+        (Int.natAbs_natCast _ ▸ lt_of_le_of_lt (h i (Finsupp.mem_support_iff.1 hi)) hn))
+    (fun h0 => by simp [Finsupp.notMem_support_iff.1 h0])]
+  simp
 
 private theorem sum_words_range (n : ℕ) {G : Type*} [AddCommMonoid G] (f : ℕ → G) :
     ((KT.words n).map fun w => f (lsbValue w)).sum = ∑ k ∈ Finset.range (2 ^ n), f k := by
   induction n generalizing f with
   | zero => simp [KT.words, lsbValue]
   | succ n ih =>
-    have e : ((KT.words (n + 1)).map fun w => f (lsbValue w)).sum =
-        ((KT.words n).map fun w => f (2 * lsbValue w)).sum +
-            ((KT.words n).map fun w => f (1 + 2 * lsbValue w)).sum := by
-      simp [KT.words, lsbValue, Function.comp_def]
-    rw [e, ih fun k => f (2 * k), ih fun k => f (1 + 2 * k), pow_succ, mul_comm]
-    clear e ih
+    rw [show ((KT.words (n + 1)).map fun w => f (lsbValue w)).sum =
+      ((KT.words n).map fun w => f (2 * lsbValue w)).sum +
+        ((KT.words n).map fun w => f (1 + 2 * lsbValue w)).sum by
+      simp [KT.words, lsbValue, Function.comp_def],
+      ih fun k => f (2 * k), ih fun k => f (1 + 2 * k), pow_succ, mul_comm]
+    clear ih
     induction 2 ^ n with
     | zero => simp
     | succ k ih =>
       rw [Finset.sum_range_succ, Finset.sum_range_succ, mul_add, mul_one, Finset.sum_range_succ,
-          Finset.sum_range_succ,
-        ← ih, show 1 + 2 * k = 2 * k + 1 by ring]
+        Finset.sum_range_succ, ← ih, add_comm 1 (2 * k)]
       abel
 
 private theorem sum_words_split (J m : ℕ)
@@ -213,7 +192,7 @@ private theorem sum_words_split (J m : ℕ)
   | succ J ih =>
     rw [Nat.succ_add]
     simp [KT.words, Function.comp_def, ih fun v w => F (false :: v) w,
-        ih fun v w => F (true :: v) w]
+      ih fun v w => F (true :: v) w]
 
 /-- **All terms of a Laurent polynomial.** -/
 private theorem sum_terms {W m : ℕ} (P : E[T;T⁻¹]) (h : P.coeff.support.card ≤ 2 ^ m) :
@@ -223,15 +202,14 @@ private theorem sum_terms {W m : ℕ} (P : E[T;T⁻¹]) (h : P.coeff.support.car
   rw [sum_words_range m fun k => mark W (expBits W (termExp P k)) (termCoef P k), wrap_apply]
   simp only [mark, cast_val_expBits]
   rw [← Finset.sum_subset
-      (Finset.range_mono (show P.coeff.support.toList.length ≤ 2 ^ m by simpa using h))]
-  · conv_rhs => rw [← Finset.sum_map_toList, ← Fin.sum_univ_fun_getElem]
-    rw [Finset.sum_range]
-    refine Finset.sum_congr rfl fun i _ => ?_
+      (Finset.range_mono (show P.coeff.support.toList.length ≤ 2 ^ m by simpa using h))
+      fun _ _ hk => by
+        rw [termCoef, ite_eq_right (Finset.mem_range.not.1 hk)]
+        simp]
+  conv_rhs => rw [← Finset.sum_map_toList, ← Fin.sum_univ_fun_getElem]
+  rw [Finset.sum_range]
+  exact Finset.sum_congr rfl fun i _ => by
     rw [termCoef, ite_eq_left i.isLt, termExp, List.getD_eq_getElem _ _ i.isLt]
-  · intro k _ hk
-    rw [Finset.mem_range] at hk
-    rw [termCoef, ite_eq_right hk]
-    simp
 
 end Terms
 
@@ -267,18 +245,12 @@ def combF : Fm := .cons (.cons (.cons (.hd (.hd .id)) (.hd (.tl .id))) (.quote .
 
 theorem length_xL {J m W : ℕ} {K : KT E[T;T⁻¹]} : ∀ q ∈ xL J m W K, q.digits.length = W := by
   induction K with
-  | none =>
-    intro q hq
-    simp only [xL, List.mem_singleton] at hq
-    subst hq
-    simp
-  | leaf c =>
-    intro q hq
-    simp only [xL, List.mem_map] at hq
-    obtain ⟨w, -, rfl⟩ := hq
-    exact length_expBits _ _
+  | none => simp [xL]
+  | leaf _ =>
+    simp only [xL, List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
+    exact fun _ _ => length_expBits _ _
   | node l r ihl ihr =>
-    intro q hq
+    intro _ hq
     simp only [xL, List.mem_flatMap, List.mem_map] at hq
     obtain ⟨a, ha, b, hb, rfl⟩ := hq
     rw [length_addc _ ((ihl a ha).trans (ihr b hb).symm)]
@@ -288,26 +260,18 @@ theorem length_xL {J m W : ℕ} {K : KT E[T;T⁻¹]} : ∀ q ∈ xL J m W K, q.d
 theorem bt_xL {J m W : ℕ} {K : KT E[T;T⁻¹]} :
     ∀ q ∈ xL J m W K, q.budget.ht ≤ K.ht + J + 1 ∧ q.budget.nds ≤ K.nds * (J + 1) := by
   induction K with
-  | none =>
-    intro q hq
-    simp only [xL, List.mem_singleton] at hq
-    subst hq
-    simp [Bt.ht, Bt.nds, KT.nds]
-  | leaf c =>
-    intro q hq
-    simp only [xL, List.mem_map] at hq
-    obtain ⟨w, hw, rfl⟩ := hq
-    simp [Bt.ht, Bt.nds, KT.ht, KT.nds, KT.length_words hw]
+  | none => simp [xL, Bt.ht, Bt.nds, KT.nds]
+  | leaf _ =>
+    simp only [xL, List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
+    exact fun _ hw => by simp [Bt.ht, Bt.nds, KT.ht, KT.nds, KT.length_words hw]
   | node l r ihl ihr =>
-    intro q hq
+    intro _ hq
     simp only [xL, List.mem_flatMap, List.mem_map] at hq
     obtain ⟨a, ha, b, hb, rfl⟩ := hq
     obtain ⟨h1, h2⟩ := ihl a ha
     obtain ⟨h3, h4⟩ := ihr b hb
     simp only [Bt.ht, Bt.nds, KT.ht, KT.nds]
-    refine ⟨by omega, ?_⟩
-    have : (l.nds + r.nds + 1) * (J + 1) = l.nds * (J + 1) + r.nds * (J + 1) + (J + 1) := by ring
-    omega
+    exact ⟨by omega, by nlinarith⟩
 
 /-- **Paper: proof of Proposition N.4, the guessed terms together give all budgets.** Counted modulo
 2 ^ W. -/
@@ -318,57 +282,41 @@ theorem sum_xL {J m W : ℕ} {K : KT E[T;T⁻¹]}
         ((K.budg J).map fun q => φ q.1 * wrap A W q.2).sum := by
   induction K generalizing φ with
   | none =>
-    simp only
-        [xL, KT.budg, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, mark,
-          BitString.lsbValue_replicate_false, Nat.cast_zero, map_one]
+    simp only [xL, KT.budg, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero,
+      mark, BitString.lsbValue_replicate_false, Nat.cast_zero, map_one]
     rfl
   | leaf c =>
     simp only [xL, KT.budg, List.map_map, Function.comp_def]
     rw [sum_words_split J m fun v w => φ (.leaf v) *
       mark W (expBits W (termExp (c ^ lsbValue v) (lsbValue w)))
         (termCoef (c ^ lsbValue v) (lsbValue w))]
-    congr 1
-    refine List.map_congr_left fun v hv => ?_
-    rw [List.sum_map_mul_left,
-      sum_terms (A := A) _ (hK _ (KT.length_words hv ▸ BitString.lsbValue_lt v))]
+    exact congrArg List.sum (List.map_congr_left fun v hv => by
+      rw [List.sum_map_mul_left,
+        sum_terms (A := A) _ (hK _ (KT.length_words hv ▸ BitString.lsbValue_lt v))])
   | node l r ihl ihr =>
     simp only [xL, KT.budg, List.sum_map_flatMap, List.map_map, Function.comp_def]
-    calc ((xL J m W l).map fun p => ((xL J m W r).map fun q =>
-          φ (.node p.budget q.budget) * mark W (addc false p.digits q.digits)
-              (p.coef * q.coef)).sum).sum
-        = ((xL J m W l).map fun p =>
-            ((r.budg J).map fun q => φ (.node p.budget q.1) * wrap A W q.2).sum *
-            mark W p.digits p.coef).sum := by
-          congr 1
-          refine List.map_congr_left fun p hp => ?_
-          rw [← ihr hK.2 fun t => φ (.node p.budget t), ← List.sum_map_mul_right]
-          congr 1
-          refine List.map_congr_left fun q hq => ?_
-          rw [mark_addc (length_xL p hp) (length_xL q hq)]
-          ring
-      _ = _ := by
-          rw [ihl hK.1 fun t => ((r.budg J).map fun q => φ (.node t q.1) * wrap A W q.2).sum]
-          congr 1
-          refine List.map_congr_left fun p _ => ?_
-          rw [← List.sum_map_mul_right]
-          congr 1
-          refine List.map_congr_left fun q _ => ?_
-          rw [map_mul]
-          ring
+    rw [List.map_congr_left (g := fun p =>
+        ((r.budg J).map fun q => φ (.node p.budget q.1) * wrap A W q.2).sum *
+          mark W p.digits p.coef) fun p hp => by
+      rw [← ihr hK.2 fun t => φ (.node p.budget t), ← List.sum_map_mul_right]
+      exact congrArg List.sum (List.map_congr_left fun q hq => by
+        rw [mark_addc (length_xL p hp) (length_xL q hq), mul_comm (mark W p.digits p.coef),
+          mul_assoc]),
+      ihl hK.1 fun t => ((r.budg J).map fun q => φ (.node t q.1) * wrap A W q.2).sum]
+    exact congrArg List.sum (List.map_congr_left fun p _ => by
+      rw [← List.sum_map_mul_right]
+      exact congrArg List.sum (List.map_congr_left fun q _ => by
+        rw [map_mul, mul_comm (wrap A W p.2), mul_assoc]))
 
 private theorem combF_dt {W : ℕ} {t t' : Bt} {o o' : List Bool} (h : o.length = W)
     (h' : o'.length = W) :
     ∃ k ≤ 60 * W + 90, Dt θ combF (.cons (.cons t.enc (ofBits o)) (.cons t'.enc (ofBits o')))
       (.cons (Bt.node t t').enc (ofBits (addc false o o'))) k := by
   obtain ⟨k, hk, hd⟩ := AD_dt (θ := θ) false (h.trans h'.symm)
-  have hd' : Dt θ (Fm.ofTree AD.code) (.cons AD.code (.cons .nil (.cons (ofBits o) (ofBits o'))))
-      (ofBits (addc false o o')) k := by
-    rw [Fm.ofTree_code]
-    exact hd
   refine ⟨_, ?_,
-      Dt.cons (Dt.cons (Dt.cons (Dt.hd (Dt.hd (Dt.id _))) (Dt.hd (Dt.tl (Dt.id _)))) (Dt.quote _ _))
-    (Dt.run (Dt.quote AD.code _) (Dt.cons (Dt.quote AD.code _) (Dt.cons (Dt.quote .nil _)
-      (Dt.cons (Dt.tl (Dt.hd (Dt.id _))) (Dt.tl (Dt.tl (Dt.id _)))))) hd')⟩
+    Dt.cons (Dt.cons (Dt.cons (Dt.hd (Dt.hd (Dt.id _))) (Dt.hd (Dt.tl (Dt.id _)))) (Dt.quote _ _))
+      (Dt.run (Dt.quote AD.code _) (Dt.cons (Dt.quote AD.code _) (Dt.cons (Dt.quote .nil _)
+        (Dt.cons (Dt.tl (Dt.hd (Dt.id _))) (Dt.tl (Dt.tl (Dt.id _)))))) (by rwa [Fm.ofTree_code]))⟩
   omega
 
 omit [Algebra A E] in
@@ -382,39 +330,24 @@ theorem xF_ev {J m W : ℕ} {κ : List Bool → E} {S : Set (List Bool)} (x : Tr
   | none =>
     refine ⟨_, .quote _ x, .cons ⟨rfl, rfl, ?_, ?_, ?_⟩ .nil⟩ <;> simp [Run.det, KT.nds]
   | leaf c =>
-    have hl := chT_ev (θ := θ) (κ := κ) (S := S) (c := 4) (x := x) (n := J + m)
-      (f := fun w =>
-          .ite (.mul (.quote (ofBits (pre ++ (w ++ [false]))))) .fail
-              (.quote (.cons (Bt.leaf (w.take J)).enc
-        (ofBits (expBits W (termExp (c ^ lsbValue (w.take J)) (lsbValue (w.drop J))))))))
+    obtain ⟨l, e, r⟩ := chT_ev (θ := θ) (κ := κ) (S := S) (c := 4) (x := x) (n := J + m)
+      (f := fun w => .ite (.mul (.quote (ofBits (pre ++ (w ++ [false]))))) .fail
+        (.quote (.cons (Bt.leaf (w.take J)).enc
+          (ofBits (expBits W (termExp (c ^ lsbValue (w.take J)) (lsbValue (w.drop J))))))))
       (o := fun w => ⟨.leaf (w.take J), termCoef (c ^ lsbValue (w.take J)) (lsbValue (w.drop J)),
         expBits W (termExp (c ^ lsbValue (w.take J)) (lsbValue (w.drop J)))⟩) fun w hw => by
-        have e := Ev.ite (b := .fail) (L := fun _ => [Run.det 1 (.cons (Bt.leaf (w.take J)).enc
-          (ofBits (expBits W (termExp (c ^ lsbValue (w.take J)) (lsbValue (w.drop J))))))])
-          (Ev.mul (Ev.quote (θ := θ) (ofBits (pre ++ (w ++ [false]))) x))
-              (fun r hr hne => absurd (by
-            simp only [List.map_cons, List.map_nil, List.mem_singleton] at hr
-            subst hr
-            rfl) hne) (fun r _ _ => Ev.quote _ x)
-        refine ⟨_, e, ?_⟩
         obtain ⟨h1, h2⟩ := h (w ++ [false]) (KT.inB_full _ hw)
-        simp only
-            [List.map_cons, List.map_nil, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-        refine .cons ⟨?_, ?_, ?_, ?_, ?_⟩ .nil
-        · simp [Run.seq, Run.tick, Run.det]
-        · simp [Run.seq, Run.tick, Run.det]
-        · simp only
-            [Run.seq, Run.tick, Run.det, path_ofBits, List.nil_append, List.append_nil,
-                List.map_cons,
-            List.map_nil, List.prod_cons, List.prod_nil, mul_one]
-          rw [h1]
-          exact KT.lk_full _ hw
-        · simpa [Run.seq, Run.tick, Run.det] using h2
-        · simp [Run.seq, Run.tick, Run.det]
-    obtain ⟨l, e, r⟩ := hl
-    refine ⟨l, e, r.imp fun s q hs => hs.mono ?_⟩
-    simp only [KT.nds]
-    omega
+        refine ⟨_, Ev.ite (b := .fail) (L := fun _ => [Run.det 1 _])
+          (Ev.mul (Ev.quote (θ := θ) (ofBits (pre ++ (w ++ [false]))) x))
+          (fun _ hr hne => absurd (by
+            simp only [List.map_cons, List.map_nil, List.mem_singleton] at hr
+            exact hr ▸ rfl) hne) (fun _ _ _ => Ev.quote _ x), ?_⟩
+        simp only [List.map_cons, List.map_nil, List.flatMap_cons, List.flatMap_nil,
+          List.append_nil]
+        exact .cons ⟨by simp [Run.seq, Run.tick, Run.det], by simp [Run.seq, Run.tick, Run.det],
+          by simpa [Run.seq, Run.tick, Run.det, h1, coefK] using KT.lk_full _ hw,
+          by simpa [Run.seq, Run.tick, Run.det] using h2, by simp [Run.seq, Run.tick, Run.det]⟩ .nil
+    exact ⟨l, e, r.imp fun _ _ hs => hs.mono (by simp only [KT.nds]; omega)⟩
   | node l r ihl ihr =>
     obtain ⟨ll, el, rl⟩ := ihl (pre ++ [false]) fun p hp => by
       simpa [coefK, KT.lk] using h (false :: p) hp
@@ -423,45 +356,32 @@ theorem xF_ev {J m W : ℕ} {κ : List Bool → E} {S : Set (List Bool)} (x : Tr
     obtain ⟨L, eL, rL⟩ := lett_rel (body := combF) (Ev.cons el er)
       (Q := (xL J m W l).flatMap fun p => (xL J m W r).map fun q => (p, q))
       (R := fun s pq =>
-          (s.th = 1 ∧ s.out = .cons (.cons pq.1.budget.enc (ofBits pq.1.digits))
-              (.cons pq.2.budget.enc (ofBits pq.2.digits)) ∧
-          (s.bill.map κ).prod = pq.1.coef * pq.2.coef ∧ (∀ p ∈ s.bill, p ∈ S) ∧
-          s.cost ≤ (l.nds + r.nds) * (60 * W + 3 * (J + m) + 100) + 1 ∧
-          pq.1.digits.length = W ∧ pq.2.digits.length = W))
+        s.th = 1 ∧ s.out = .cons (.cons pq.1.budget.enc (ofBits pq.1.digits))
+          (.cons pq.2.budget.enc (ofBits pq.2.digits)) ∧
+        (s.bill.map κ).prod = pq.1.coef * pq.2.coef ∧ (∀ p ∈ s.bill, p ∈ S) ∧
+        s.cost ≤ (l.nds + r.nds) * (60 * W + 3 * (J + m) + 100) + 1)
       (by
-        refine rl.flatMap fun a _ p hp ha => ?_
-        rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
-        refine (List.forall₂_iff_zip.2 ⟨rr.length_eq, fun {b q} hbq => ?_⟩)
-        have hb := (List.forall₂_iff_zip.1 rr).2 hbq
-        refine ⟨?_, ?_, ?_, ?_, ?_, length_xL p hp, length_xL q (List.of_mem_zip hbq).2⟩
-        · simp [Run.seq, Run.tick, ha.th, hb.th]
-        · simp [Run.tick, ha.out, hb.out]
-        · simp [Run.seq, Run.tick, ha.bill, hb.bill]
-        · intro n hn
-          simp only [Run.seq, Run.tick, List.mem_append] at hn
-          exact hn.elim (ha.names n) (hb.names n)
-        · have := ha.cost
-          have := hb.cost
-          simp only [Run.seq, Run.tick]
-          rw [add_mul]
-          omega)
+        refine List.rel_flatMap rl fun a p ha => ?_
+        simp only [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
+        exact rr.imp fun b q hb =>
+          ⟨by simp [Run.seq, Run.tick, ha.th, hb.th], by simp [Run.tick, ha.out, hb.out],
+           by simp [Run.seq, Run.tick, ha.bill, hb.bill],
+           fun n hn => (List.mem_append.1 hn).elim (ha.names n) (hb.names n),
+           by simp only [Run.seq, Run.tick]; linarith [ha.cost, hb.cost]⟩)
       (Q2 := fun pq => [⟨Bt.node pq.1.budget pq.2.budget, pq.1.coef * pq.2.coef,
         addc false pq.1.digits pq.2.digits⟩])
       (R2 := RelX κ S ((l.nds + r.nds + 1) * (60 * W + 3 * (J + m) + 100))) (by
-        rintro s - pq - ⟨h1, h2, h3, h4, h5, h6, h7⟩
-        · obtain ⟨k, hk, hd⟩ := combF_dt (θ := θ) (t := pq.1.budget) (t' := pq.2.budget) h6 h7
-          rw [← h2] at hd
-          refine ⟨_, hd, .cons ⟨?_, ?_, ?_, ?_, ?_⟩ .nil⟩
-          · simp [Run.det, h1]
-          · simp [Run.det]
-          · simpa [Run.det] using h3
-          · simpa [Run.det] using h4
-          · simp only [Run.det]
-            rw [add_mul (l.nds + r.nds) 1]
-            omega)
-    refine ⟨L, eL, ?_⟩
-    simpa [xL, KT.nds, List.flatMap_assoc, List.flatMap_map, ← List.map_eq_flatMap,
-      List.forall₂_map_right_iff] using rL
+        rintro s - pq hpq ⟨h1, h2, h3, h4, h5⟩
+        simp only [List.mem_flatMap, List.mem_map] at hpq
+        obtain ⟨p, hp, q, hq, rfl⟩ := hpq
+        obtain ⟨k, hk, hd⟩ := combF_dt (θ := θ) (t := p.budget) (t' := q.budget)
+          (length_xL p hp) (length_xL q hq)
+        rw [← h2] at hd
+        exact ⟨_, hd, .cons ⟨by simp [Run.det, h1], by simp [Run.det], by simpa [Run.det] using h3,
+          by simpa [Run.det] using h4, by simp only [Run.det]; linarith⟩ .nil⟩)
+    exact ⟨L, eL, by
+      simpa [xL, KT.nds, List.flatMap_assoc, List.flatMap_map, ← List.map_eq_flatMap,
+        List.forall₂_map_right_iff] using rL⟩
 
 end Gadget
 

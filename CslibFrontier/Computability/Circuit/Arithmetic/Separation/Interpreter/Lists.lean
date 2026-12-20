@@ -81,45 +81,34 @@ theorem Does.runW {F G : Fm} {x p : Tree} {Q : List (A × Tree)} {R : Tree → L
   obtain ⟨l, e1, e2, e3⟩ := hF
   obtain ⟨l', f1, f2, f3⟩ := hG
   have ho := Does.out_eq e2
-  have hG' : ∀ s ∈ l', Does θ (Fm.ofTree p) s.out (R s.out) e := by
-    intro s hs
+  have hG' : ∀ s ∈ l', Does θ (Fm.ofTree p) s.out (R s.out) e := fun s hs => by
     obtain ⟨-, -, q, hq, h'⟩ := f2 s hs
-    rw [← h']
-    exact h q hq
+    exact h' ▸ h q hq
   refine ⟨_, Ev.run' e1 f1 fun r hr s hs => by rw [ho r hr]; exact (hG' s hs).hl, ?_, fun φ => ?_⟩
-  · intro u hu
+  · intro _ hu
     simp only [List.mem_flatMap, List.mem_map] at hu
     obtain ⟨r, hr, s, hs, t, ht, rfl⟩ := hu
     rw [ho r hr] at ht
     obtain ⟨a1, a2, -⟩ := e2 r hr
     obtain ⟨b1, b2, q, hq, b3⟩ := f2 s hs
     obtain ⟨c1, c2, q', hq', c3⟩ := (hG' s hs).evl.1 t ht
-    rw [← b3] at hq'
-    refine ⟨by simp [Run.seq, Run.tick, a1, b1, c1], ?_, (q.1 * q'.1, q'.2), mem_bindW_of hq hq',
-        c3⟩
-    simp only [Run.seq, Run.tick]
-    omega
-  · rw [List.sum_map_flatMap, wsum_bindW]
-    have h1 : ∀ r ∈ l,
-        ((l'.flatMap fun s =>
-            (Cslib.Circuits.Arithmetic.Separation.Interpreter.evl θ (Fm.ofTree r.out) s.out).map
-                fun t =>
-        ((r.seq s).seq t).tick t.out).map fun u => u.th * φ u.out).sum = r.th *
-            wsum Q fun o => wsum (R o) φ := by
-      intro r hr
-      rw [List.sum_map_flatMap, ← f3 fun o => wsum (R o) φ, ← List.sum_map_mul_left]
-      congr 1
-      refine List.map_congr_left fun s hs => ?_
-      rw [ho r hr, List.map_map, ← (hG' s hs).evl.2 φ, ← List.sum_map_mul_left,
+    exact ⟨by simp [Run.seq, Run.tick, a1, b1, c1], by simp only [Run.seq, Run.tick]; omega,
+      (q.1 * q'.1, q'.2), mem_bindW_of hq (b3 ▸ hq'), c3⟩
+  · simp only [List.sum_map_flatMap, wsum_bindW]
+    rw [List.map_congr_left (g := fun r => r.th * wsum Q fun o => wsum (R o) φ) fun r hr => by
+      rw [← f3 fun o => wsum (R o) φ, ← List.sum_map_mul_left]
+      exact congrArg List.sum (List.map_congr_left fun s hs => by
+        rw [ho r hr, List.map_map, ← (hG' s hs).evl.2 φ, ← List.sum_map_mul_left,
           ← List.sum_map_mul_left]
-      congr 1
-      refine List.map_congr_left fun t _ => ?_
-      simp only [Function.comp_apply, Run.seq, Run.tick]
-      ring
-    rw [List.map_congr_left h1]
-    have := e3 fun _ => wsum Q fun o => wsum (R o) φ
-    rw [this]
-    simp [wsum]
+        exact congrArg List.sum (List.map_congr_left fun t _ => by
+          simp only [Function.comp_apply, Run.seq, Run.tick]; ring))]
+    simpa [wsum] using e3 fun _ => wsum Q fun o => wsum (R o) φ
+
+/-- Self-recursive call: run the program stored in `hd id` on the result of `G`. -/
+private theorem run_self {B G : Fm} {y o : Tree} {Q : List (A × Tree)} {d e : ℕ}
+    (hG : Gives θ G (.cons B.code y) o d) (hB : Does θ B o Q e) :
+    Does θ (.run (.hd .id) G) (.cons B.code y) Q (2 + d + e + 1) :=
+  Does.run (Gives.id _).hd hG (by rwa [hd_cons, Fm.ofTree_code])
 
 section Fold
 
@@ -150,58 +139,32 @@ theorem foldB_does {step : Fm} {f : Tree → Tree → List (A × Tree)} {Inv : L
   | nil => exact (Does.ite_false (Gives.id _).tl.tl (Gives.id _).tl.hd).mono (by simp)
   | cons x xs ih =>
     obtain ⟨h1, h2⟩ := h x xs σ List.mem_cons_self hσ
-    have e1 : Does θ (lett (.cons (.hd (.tl (.tl .id))) (.hd (.tl .id))) step)
-        (.cons (foldB step).code (.cons σ (listT (x :: xs)))) (f x σ) (8 + d x + 2) :=
-      Does.of_gives (Gives.cons (Gives.id _).tl.tl.hd (Gives.id _).tl.hd) h1
-    have e2 :=
-        Does.cons (Gives.id (θ := θ) (.cons (foldB step).code (.cons σ (listT (x :: xs))))).hd
-      (Does.cons e1 (Gives.id (.cons (foldB step).code (.cons σ (listT (x :: xs))))).tl.tl.tl)
+    let z := Tree.cons (foldB step).code (.cons σ (listT (x :: xs)))
+    have e1 := Does.of_gives (Gives.cons (Gives.id z).tl.tl.hd (Gives.id z).tl.hd) h1
+    have e2 := Does.cons (Gives.id (θ := θ) z).hd (Does.cons e1 (Gives.id z).tl.tl.tl)
+    simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_cons, List.map_nil,
+      one_mul, mul_one, ← List.map_eq_flatMap, List.map_map, Function.comp_def] at e2
     have e3 := Does.runW (R := fun o => foldW f xs o.tl.hd)
-        (e := (xs.map fun x => d x + 30).sum + 10)
-      (Gives.id (θ := θ) (.cons (foldB step).code (.cons σ (listT (x :: xs))))).hd e2 (by
-      intro q hq
-      simp only
-          [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.mem_map, List.mem_flatMap,
-        List.map_cons, List.map_nil, List.mem_singleton] at hq
-      obtain ⟨q1, ⟨q2, hq2, rfl⟩, rfl⟩ := hq
-      change Does θ (Fm.ofTree (foldB step).code)
-          (.cons (foldB step).code (.cons q2.2 (listT xs))) _ _
-      rw [Fm.ofTree_code]
-      exact ih (fun y ys σ hy => h y ys σ (List.mem_cons_of_mem _ hy)) (h2 q2 hq2))
-    refine ((Does.ite_true (Gives.id _).tl.tl (by simp [listT]) e3).congr ?_ fun φ => ?_).mono ?_
+        (e := (xs.map fun x => d x + 30).sum + 10) (Gives.id z).hd e2 fun q hq => by
+      obtain ⟨q', hq', rfl⟩ := List.mem_map.1 hq
+      simp only [z, hd_cons, tl_cons, Fm.ofTree_code]
+      exact ih (fun y ys σ hy => h y ys σ (List.mem_cons_of_mem _ hy)) (h2 q' hq')
+    refine ((Does.ite_true (Gives.id z).tl.tl (by simp [z, listT]) e3).congr ?_ fun φ => ?_).mono
+      (by simp only [List.map_cons, List.sum_cons]; omega)
     · intro p hp
-      obtain ⟨q, hq, r, hr, h3, h4⟩ := mem_bindW hp
-      simp only
-          [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.mem_map, List.mem_flatMap,
-        List.map_cons, List.map_nil, List.mem_singleton] at hq
-      obtain ⟨q1, ⟨q2, hq2, rfl⟩, rfl⟩ := hq
-      exact ⟨_, mem_bindW_of hq2 hr, h3.symm⟩
+      obtain ⟨q, hq, r, hr, h3, -⟩ := mem_bindW hp
+      obtain ⟨q', hq', rfl⟩ := List.mem_map.1 hq
+      exact ⟨_, mem_bindW_of hq' hr, h3.symm⟩
     · rw [foldW, wsum_bindW, wsum_bindW]
-      simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_cons, List.map_nil]
-      simp only
-          [wsum, List.map_map, one_mul, mul_one, ← List.map_eq_flatMap, Function.comp_def, hd_cons,
-              tl_cons]
-    · simp only [List.map_cons, List.sum_cons]
-      omega
+      simp [wsum, Function.comp_def]
 
 theorem foldF_does {step s l : Fm} {x σ : Tree} {cs cl : ℕ} {f : Tree → Tree → List (A × Tree)}
     {Inv : List Tree → Tree → Prop} {d : Tree → ℕ} {xs : List Tree} (hs : Gives θ s x σ cs)
     (hl : Gives θ l x (listT xs) cl) (h : ∀ x ys σ, x ∈ xs → Inv (x :: ys) σ →
       Does θ step (.cons x σ) (f x σ) (d x) ∧ ∀ q ∈ f x σ, Inv ys q.2) (hσ : Inv xs σ) :
-    Does θ (foldF step s l) x (foldW f xs σ) (cs + cl + (xs.map fun x => d x + 30).sum + 20) := by
-  have h1 := Gives.cons (Gives.quote (θ := θ) (foldB step).code x) (Gives.cons hs hl)
-  have h2 := Does.app (p := (foldB step).code) (R := fun _ => foldW f xs σ) h1 (by
-    intro q hq
-    rw [List.mem_singleton] at hq
-    subst hq
-    rw [Fm.ofTree_code]
-    exact foldB_does h hσ)
-  refine (h2.congr ?_ fun φ => ?_).mono (by omega)
-  · intro p hp
-    obtain ⟨q, hq, r, hr, h3, h4⟩ := mem_bindW hp
-    exact ⟨r, hr, h3.symm⟩
-  · rw [wsum_bindW]
-    simp [wsum]
+    Does θ (foldF step s l) x (foldW f xs σ) (cs + cl + (xs.map fun x => d x + 30).sum + 20) :=
+  (Does.of_gives (Gives.cons (Gives.quote _ _) (Gives.cons hs hl)) (foldB_does h hσ)).mono
+    (by omega)
 
 theorem foldW_det (g : Tree → Tree → Tree) (xs : List Tree) (σ : Tree) :
     foldW (A := A) (fun x σ => [(1, g x σ)]) xs σ = [(1, xs.foldl (fun σ x => g x σ) σ)] := by
@@ -216,13 +179,9 @@ theorem foldF_gives {step s l : Fm} {x σ : Tree} {cs cl : ℕ} {g : Tree → Tr
       Gives θ step (.cons x σ) (g x σ) (d x) ∧ Inv ys (g x σ)) (hσ : Inv xs σ) :
     Gives θ (foldF step s l) x (xs.foldl (fun σ x => g x σ) σ)
         (cs + cl + (xs.map fun x => d x + 30).sum + 20) := by
-  have := foldF_does (f := fun x σ => [(1, g x σ)]) hs hl (fun x ys σ hx hσ => by
-    obtain ⟨h1, h2⟩ := h x ys σ hx hσ
-    refine ⟨h1, fun q hq => ?_⟩
-    rw [List.mem_singleton] at hq
-    subst hq
-    exact h2) hσ
-  rwa [foldW_det] at this
+  simpa [Gives, foldW_det] using foldF_does (f := fun x σ => [(1, g x σ)]) hs hl
+    (fun x ys σ hx hσ => ⟨(h x ys σ hx hσ).1,
+      fun _ hq => List.mem_singleton.1 hq ▸ (h x ys σ hx hσ).2⟩) hσ
 
 /-- Reverse a list onto another one. -/
 theorem foldl_rev (xs : List Tree) (ys : List Tree) :
@@ -237,11 +196,9 @@ theorem rev_gives {s l : Fm} {x : Tree} {cs cl : ℕ} {xs ys : List Tree}
     (hs : Gives θ s x (listT ys) cs)
     (hl : Gives θ l x (listT xs) cl) :
     Gives θ (foldF .id s l) x (listT (xs.reverse ++ ys)) (cs + cl + xs.length * 31 + 20) := by
-  have := foldF_gives (step := .id) (g := fun x σ => .cons x σ) (Inv := fun _ _ => True)
-      (d := fun _ => 1) hs hl
-    (fun x _ σ _ _ => ⟨Gives.id _, trivial⟩) trivial
-  rw [foldl_rev] at this
-  simpa using this
+  simpa [foldl_rev] using foldF_gives (step := .id) (g := fun x σ => .cons x σ)
+    (Inv := fun _ _ => True) (d := fun _ => 1) hs hl
+    (fun _ _ _ _ _ => ⟨Gives.id _, trivial⟩) trivial
 
 /-- Concatenation. -/
 @[expose] def appF (a b : Fm) : Fm := foldF .id b (foldF .id (.quote .nil) a)
@@ -252,9 +209,7 @@ theorem appF_gives {a b : Fm} {x : Tree} {ca cb : ℕ} {xs ys : List Tree}
     Gives θ (appF a b) x (listT (xs ++ ys)) (ca + cb + xs.length * 62 + 41) := by
   have h1 := rev_gives (Gives.quote (θ := θ) (listT []) x) ha
   rw [List.append_nil] at h1
-  have h2 := rev_gives hb h1
-  rw [List.reverse_reverse, List.length_reverse] at h2
-  exact h2.mono (by omega)
+  simpa [appF, listT] using (rev_gives hb h1).mono (by simp only [List.length_reverse]; omega)
 
 end Fold
 
@@ -278,29 +233,21 @@ theorem mapB_gives {step : Fm} {e : Tree} {g : Tree → Tree} {d : Tree → ℕ}
   induction xs with
   | nil => exact ((Gives.id _).tl.tl.ite_false (Gives.quote _ _)).mono (by simp)
   | cons x xs ih =>
-    have e1 : Gives θ (lett (.cons (.hd (.tl .id)) (.hd (.tl (.tl .id)))) step)
-        (.cons (mapB step).code (.cons e (listT (x :: xs)))) (g x) (8 + d x + 2) :=
-      Gives.lett (Gives.cons (Gives.id _).tl.hd (Gives.id _).tl.tl.hd) (h x List.mem_cons_self)
-    have ih' : Gives θ (Fm.ofTree (mapB step).code) (.cons (mapB step).code (.cons e (listT xs)))
-        (listT (xs.map g))
-        ((xs.map fun x => d x + 40).sum + 10) := by
-      rw [Fm.ofTree_code]
-      exact ih fun y hy => h y (List.mem_cons_of_mem _ hy)
-    have e2 := Gives.run (Gives.id (θ := θ) (.cons (mapB step).code (.cons e (listT (x :: xs))))).hd
-      (Gives.cons (Gives.id _).hd (Gives.cons (Gives.id _).tl.hd (Gives.id _).tl.tl.tl)) ih'
-    refine (Gives.ite_true (Gives.id _).tl.tl (by simp [listT]) (Gives.cons e1 e2)).mono ?_
-    simp only [List.map_cons, List.sum_cons]
-    omega
+    let z := Tree.cons (mapB step).code (.cons e (listT (x :: xs)))
+    have e1 := Gives.lett (Gives.cons (Gives.id z).tl.hd (Gives.id z).tl.tl.hd)
+      (h x List.mem_cons_self)
+    have e2 := run_self (Gives.cons (Gives.id z).hd (Gives.cons (Gives.id z).tl.hd
+      (Gives.id z).tl.tl.tl)) (ih fun y hy => h y (List.mem_cons_of_mem _ hy))
+    exact (Gives.ite_true (Gives.id z).tl.tl (by simp [z, listT]) (Gives.cons e1 e2)).mono
+      (by simp only [List.map_cons, List.sum_cons]; omega)
 
 theorem mapF_gives {step ef l : Fm} {x e : Tree} {ce cl : ℕ} {g : Tree → Tree} {d : Tree → ℕ}
     {xs : List Tree}
     (he : Gives θ ef x e ce) (hl : Gives θ l x (listT xs) cl)
         (h : ∀ x ∈ xs, Gives θ step (.cons e x) (g x) (d x)) :
     Gives θ (mapF step ef l) x (listT (xs.map g))
-        (ce + cl + (xs.map fun x => d x + 40).sum + 20) := by
-  refine (Gives.app (p := (mapB step).code) (Gives.cons (Gives.quote _ _) (Gives.cons he hl)) (by
-    rw [Fm.ofTree_code]
-    exact mapB_gives h)).mono (by omega)
+        (ce + cl + (xs.map fun x => d x + 40).sum + 20) :=
+  (Gives.lett (Gives.cons (Gives.quote _ _) (Gives.cons he hl)) (mapB_gives h)).mono (by omega)
 
 end Map
 
@@ -324,58 +271,35 @@ theorem eqB_gives (a b : Tree) : Gives θ eqB (.cons eqB.code (.cons a b)) (bit 
   | nil =>
     cases b with
     | nil =>
-      refine Gives.mono
-          ((Gives.id _).tl.hd.ite_false ((Gives.id _).tl.tl.ite_false (Gives.quote one _))) ?_
-      simp [size]
-    | cons b1 b2 =>
-      refine Gives.mono
-          ((Gives.id _).tl.hd.ite_false
-              ((Gives.id _).tl.tl.ite_true (by simp) (Gives.quote .nil _))) ?_
-      simp [size]
+      exact ((Gives.id _).tl.hd.ite_false ((Gives.id _).tl.tl.ite_false (Gives.quote one _))).mono
+        (by simp [size])
+    | cons _ _ =>
+      exact ((Gives.id _).tl.hd.ite_false
+        ((Gives.id _).tl.tl.ite_true (by simp) (Gives.quote .nil _))).mono (by simp [size])
   | cons a1 a2 ih1 ih2 =>
     cases b with
     | nil =>
-      refine Gives.mono
-          ((Gives.id _).tl.hd.ite_true (by simp)
-              ((Gives.id _).tl.tl.ite_false (Gives.quote .nil _))) ?_
-      simp only [size]
-      omega
+      exact ((Gives.id _).tl.hd.ite_true (by simp)
+        ((Gives.id _).tl.tl.ite_false (Gives.quote .nil _))).mono (by simp only [size]; omega)
     | cons b1 b2 =>
-      have h1 : Gives θ (Fm.ofTree eqB.code) (.cons eqB.code (.cons a1 b1))
-          (bit (decide (a1 = b1))) (60 * a1.size) := by
-        rw [Fm.ofTree_code]; exact ih1 b1
-      have h2 : Gives θ (Fm.ofTree eqB.code) (.cons eqB.code (.cons a2 b2))
-          (bit (decide (a2 = b2))) (60 * a2.size) := by
-        rw [Fm.ofTree_code]; exact ih2 b2
-      have r1 :=
-          Gives.run (Gives.id (θ := θ) (.cons eqB.code (.cons (.cons a1 a2) (.cons b1 b2)))).hd
-        (Gives.cons (Gives.id _).hd (Gives.cons (Gives.id _).tl.hd.hd (Gives.id _).tl.tl.hd)) h1
-      have r2 :=
-          Gives.run (Gives.id (θ := θ) (.cons eqB.code (.cons (.cons a1 a2) (.cons b1 b2)))).hd
-        (Gives.cons (Gives.id _).hd (Gives.cons (Gives.id _).tl.hd.tl (Gives.id _).tl.tl.tl)) h2
+      let z := Tree.cons eqB.code (.cons (.cons a1 a2) (.cons b1 b2))
+      have r1 := run_self (Gives.cons (Gives.id z).hd
+        (Gives.cons (Gives.id z).tl.hd.hd (Gives.id z).tl.tl.hd)) (ih1 b1)
       by_cases hab : a1 = b1
-      · have hb : bit (decide (a1 = b1)) ≠ .nil := by simp [hab, bit, one]
-        have e : decide (Tree.cons a1 a2 = Tree.cons b1 b2) = decide (a2 = b2) := by simp [hab]
-        rw [e]
-        refine ((Gives.id _).tl.hd.ite_true (by simp) ((Gives.id _).tl.tl.ite_true (by simp)
-          (Gives.ite_true r1 hb r2))).mono ?_
-        simp only [size]
-        omega
-      · have hb : bit (decide (a1 = b1)) = .nil := by simp [hab, bit]
-        rw [hb] at r1
-        have e : bit (decide (Tree.cons a1 a2 = Tree.cons b1 b2)) = .nil := by simp [hab, bit]
-        rw [e]
-        refine ((Gives.id _).tl.hd.ite_true (by simp) ((Gives.id _).tl.tl.ite_true (by simp)
-          (Gives.ite_false r1 (Gives.quote .nil _)))).mono ?_
-        simp only [size]
-        omega
+      · have r2 := run_self (Gives.cons (Gives.id z).hd
+          (Gives.cons (Gives.id z).tl.hd.tl (Gives.id z).tl.tl.tl)) (ih2 b2)
+        rw [show decide (Tree.cons a1 a2 = Tree.cons b1 b2) = decide (a2 = b2) by simp [hab]]
+        exact ((Gives.id z).tl.hd.ite_true (by simp [z]) ((Gives.id z).tl.tl.ite_true (by simp [z])
+          (Gives.ite_true r1 (by simp [hab, bit, one]) r2))).mono (by simp only [size]; omega)
+      · rw [show bit (decide (a1 = b1)) = .nil by simp [hab, bit]] at r1
+        rw [show bit (decide (Tree.cons a1 a2 = Tree.cons b1 b2)) = .nil by simp [hab, bit]]
+        exact ((Gives.id z).tl.hd.ite_true (by simp [z]) ((Gives.id z).tl.tl.ite_true (by simp [z])
+          (Gives.ite_false r1 (Gives.quote .nil _)))).mono (by simp only [size]; omega)
 
 theorem eqF_gives {a b : Fm} {x u v : Tree} {ca cb : ℕ} (ha : Gives θ a x u ca)
     (hb : Gives θ b x v cb) :
-    Gives θ (eqF a b) x (bit (decide (u = v))) (ca + cb + 60 * u.size + 10) := by
-  refine (Gives.app (p := eqB.code) (Gives.cons (Gives.quote _ _) (Gives.cons ha hb)) (by
-    rw [Fm.ofTree_code]
-    exact eqB_gives u v)).mono (by omega)
+    Gives θ (eqF a b) x (bit (decide (u = v))) (ca + cb + 60 * u.size + 10) :=
+  (Gives.lett (Gives.cons (Gives.quote _ _) (Gives.cons ha hb)) (eqB_gives u v)).mono (by omega)
 
 end Eq
 
@@ -393,31 +317,13 @@ theorem pickB_does (xs : List Tree) :
   induction xs with
   | nil => exact (Does.ite_false (Gives.id _).tl (Does.fail _)).mono (by simp)
   | cons x xs ih =>
-    have ih' : Does θ (Fm.ofTree pickB.code) (.cons pickB.code (listT xs)) (xs.map fun x => (1, x))
-        (20 * xs.length + 10) := by
-      rw [Fm.ofTree_code]; exact ih
-    have r := Does.run (Gives.id (θ := θ) (.cons pickB.code (listT (x :: xs)))).hd
-      (Gives.cons (Gives.id _).hd (Gives.id _).tl.tl) ih'
-    refine (Does.ite_true (Gives.id _).tl (by simp [listT])
-        (Does.either (Gives.id _).tl.hd r)).mono ?_
-    simp only [List.length_cons]
-    omega
+    exact (Does.ite_true (Gives.id _).tl (by simp [listT])
+      (Does.either (Gives.id _).tl.hd (run_self (Gives.cons (Gives.id _).hd (Gives.id _).tl.tl)
+        ih))).mono (by simp only [List.length_cons]; omega)
 
 theorem pickF_does {l : Fm} {x : Tree} {cl : ℕ} {xs : List Tree} (hl : Gives θ l x (listT xs) cl) :
-    Does θ (pickF l) x (xs.map fun x => (1, x)) (cl + 20 * xs.length + 20) := by
-  have h1 := Gives.cons (Gives.quote (θ := θ) pickB.code x) hl
-  have h2 := Does.app (p := pickB.code) (R := fun _ => xs.map fun x => ((1 : A), x)) h1 (by
-    intro q hq
-    rw [List.mem_singleton] at hq
-    subst hq
-    rw [Fm.ofTree_code]
-    exact pickB_does xs)
-  refine (h2.congr ?_ fun φ => ?_).mono (by omega)
-  · intro p hp
-    obtain ⟨q, hq, r, hr, h3, h4⟩ := mem_bindW hp
-    exact ⟨r, hr, h3.symm⟩
-  · rw [wsum_bindW]
-    simp [wsum]
+    Does θ (pickF l) x (xs.map fun x => (1, x)) (cl + 20 * xs.length + 20) :=
+  (Does.of_gives (Gives.cons (Gives.quote _ _) hl) (pickB_does xs)).mono (by omega)
 
 end Choice
 
@@ -443,15 +349,11 @@ theorem tget_nil (p : List Bool) : tget p .nil = .nil := by
 theorem tget_tset (p p' : List Bool) (v t : Tree) :
     tget p (tset p' v t) = if p = p' then v else tget p t := by
   induction p' generalizing p t with
-  | nil =>
-    cases p with
-    | nil => rfl
-    | cons b p => cases b <;> simp [tset, tget]
+  | nil => rcases p with _ | ⟨_ | _, p⟩ <;> simp [tset, tget]
   | cons b' p' ih =>
-    cases p with
-    | nil => cases b' <;> simp [tset, tget]
-    | cons b p =>
-      cases b <;> cases b' <;> simp [tset, tget, ih]
+    rcases p with _ | ⟨b, p⟩
+    · cases b' <;> simp [tset, tget]
+    · cases b <;> cases b' <;> simp [tset, tget, ih]
 
 /-- Read a value. The argument is (this program, (path, trie)). -/
 @[expose] def getB : Fm := .ite (.hd (.tl .id))
@@ -470,33 +372,23 @@ theorem getB_gives (p : Tree) (t : Tree) :
   | cons a p _ ih =>
     by_cases ha : a = .nil
     · subst ha
-      have h1 : Gives θ (Fm.ofTree getB.code) (.cons getB.code (.cons p t.tl.hd))
-          (tget p.path t.tl.hd)
-          (30 * p.len + 10) := by rw [Fm.ofTree_code]; exact ih _
-      have r := Gives.run (Gives.id (θ := θ) (.cons getB.code (.cons (.cons .nil p) t))).hd
-        (Gives.cons (Gives.id _).hd (Gives.cons (Gives.id _).tl.hd.tl (Gives.id _).tl.tl.tl.hd)) h1
-      refine (Gives.ite_true (Gives.id _).tl.hd (by simp)
-          (Gives.ite_false (Gives.id _).tl.hd.hd r)).mono ?_
-      simp only [len]
-      omega
-    · have h1 : Gives θ (Fm.ofTree getB.code) (.cons getB.code (.cons p t.tl.tl))
-        (tget p.path t.tl.tl)
-          (30 * p.len + 10) := by rw [Fm.ofTree_code]; exact ih _
-      have r := Gives.run (Gives.id (θ := θ) (.cons getB.code (.cons (.cons a p) t))).hd
-        (Gives.cons (Gives.id _).hd (Gives.cons (Gives.id _).tl.hd.tl (Gives.id _).tl.tl.tl.tl)) h1
-      have e : tget (Tree.cons a p).path t = tget p.path t.tl.tl := by simp [path, ha, tget]
-      rw [e]
-      refine (Gives.ite_true (Gives.id _).tl.hd (by simp)
-          (Gives.ite_true (Gives.id _).tl.hd.hd (by simpa using ha) r)).mono ?_
-      simp only [len]
-      omega
+      let z := Tree.cons getB.code (.cons (.cons .nil p) t)
+      exact ((Gives.id z).tl.hd.ite_true (by simp [z]) ((Gives.id z).tl.hd.hd.ite_false
+        (run_self (Gives.cons (Gives.id z).hd
+          (Gives.cons (Gives.id z).tl.hd.tl (Gives.id z).tl.tl.tl.hd)) (ih _)))).mono
+        (by simp only [len]; omega)
+    · let z := Tree.cons getB.code (.cons (.cons a p) t)
+      rw [show tget (Tree.cons a p).path t = tget p.path t.tl.tl by simp [path, ha, tget]]
+      exact ((Gives.id z).tl.hd.ite_true (by simp [z])
+        ((Gives.id z).tl.hd.hd.ite_true (by simpa [z] using ha)
+        (run_self (Gives.cons (Gives.id z).hd
+          (Gives.cons (Gives.id z).tl.hd.tl (Gives.id z).tl.tl.tl.tl)) (ih _)))).mono
+        (by simp only [len]; omega)
 
 theorem getF_gives {pf tf : Fm} {x p t : Tree} {cp ct : ℕ} (hp : Gives θ pf x p cp)
     (ht : Gives θ tf x t ct) :
-    Gives θ (getF pf tf) x (tget p.path t) (cp + ct + 30 * p.len + 20) := by
-  refine (Gives.app (p := getB.code) (Gives.cons (Gives.quote _ _) (Gives.cons hp ht)) (by
-    rw [Fm.ofTree_code]
-    exact getB_gives p t)).mono (by omega)
+    Gives θ (getF pf tf) x (tget p.path t) (cp + ct + 30 * p.len + 20) :=
+  (Gives.lett (Gives.cons (Gives.quote _ _) (Gives.cons hp ht)) (getB_gives p t)).mono (by omega)
 
 /-- Write a value. The argument is (this program, (path, (value, trie))). -/
 @[expose] def setB : Fm := .ite (.hd (.tl .id))
@@ -519,47 +411,34 @@ theorem setB_gives (p v t : Tree) :
   induction p generalizing t with
   | nil =>
     exact ((Gives.id _).tl.hd.ite_false
-        (Gives.cons (Gives.id _).tl.tl.hd (Gives.id _).tl.tl.tl.tl)).mono (by simp [len])
+      (Gives.cons (Gives.id _).tl.tl.hd (Gives.id _).tl.tl.tl.tl)).mono (by simp [len])
   | cons a p _ ih =>
     by_cases ha : a = .nil
     · subst ha
-      have h1 : Gives θ (Fm.ofTree setB.code) (.cons setB.code (.cons p (.cons v t.tl.hd)))
-          (tset p.path v t.tl.hd)
-          (60 * p.len + 20) := by rw [Fm.ofTree_code]; exact ih _
-      have r :=
-          Gives.run (Gives.id (θ := θ) (.cons setB.code (.cons (.cons .nil p) (.cons v t)))).hd
-        (Gives.cons (Gives.id _).hd
-            (Gives.cons (Gives.id _).tl.hd.tl (Gives.cons (Gives.id _).tl.tl.hd
-          (Gives.id _).tl.tl.tl.tl.hd))) h1
-      refine (Gives.ite_true (Gives.id _).tl.hd (by simp) (Gives.ite_false (Gives.id _).tl.hd.hd
-        (Gives.cons (Gives.id _).tl.tl.tl.hd (Gives.cons r (Gives.id _).tl.tl.tl.tl.tl)))).mono ?_
-      simp only [len]
-      omega
-    · have h1 : Gives θ (Fm.ofTree setB.code) (.cons setB.code (.cons p (.cons v t.tl.tl)))
-        (tset p.path v t.tl.tl)
-          (60 * p.len + 20) := by rw [Fm.ofTree_code]; exact ih _
-      have r := Gives.run (Gives.id (θ := θ) (.cons setB.code (.cons (.cons a p) (.cons v t)))).hd
-        (Gives.cons (Gives.id _).hd
-            (Gives.cons (Gives.id _).tl.hd.tl (Gives.cons (Gives.id _).tl.tl.hd
-          (Gives.id _).tl.tl.tl.tl.tl))) h1
-      have e : tset (Tree.cons a p).path v t =
-          .cons t.hd (.cons t.tl.hd (tset p.path v t.tl.tl)) := by
-        simp [path, ha, tset]
-      rw [e]
-      refine (Gives.ite_true (Gives.id _).tl.hd (by simp)
-          (Gives.ite_true (Gives.id _).tl.hd.hd (by simpa using ha)
-        (Gives.cons (Gives.id _).tl.tl.tl.hd (Gives.cons (Gives.id _).tl.tl.tl.tl.hd r)))).mono ?_
-      simp only [len]
-      omega
+      let z := Tree.cons setB.code (.cons (.cons .nil p) (.cons v t))
+      have r := run_self (Gives.cons (Gives.id z).hd
+        (Gives.cons (Gives.id z).tl.hd.tl (Gives.cons (Gives.id z).tl.tl.hd
+          (Gives.id z).tl.tl.tl.tl.hd))) (ih _)
+      exact ((Gives.id z).tl.hd.ite_true (by simp [z]) ((Gives.id z).tl.hd.hd.ite_false
+        (Gives.cons (Gives.id z).tl.tl.tl.hd (Gives.cons r (Gives.id z).tl.tl.tl.tl.tl)))).mono
+        (by simp only [len]; omega)
+    · let z := Tree.cons setB.code (.cons (.cons a p) (.cons v t))
+      have r := run_self (Gives.cons (Gives.id z).hd
+        (Gives.cons (Gives.id z).tl.hd.tl (Gives.cons (Gives.id z).tl.tl.hd
+          (Gives.id z).tl.tl.tl.tl.tl))) (ih _)
+      rw [show tset (Tree.cons a p).path v t = .cons t.hd (.cons t.tl.hd (tset p.path v t.tl.tl)) by
+        simp [path, ha, tset]]
+      exact ((Gives.id z).tl.hd.ite_true (by simp [z])
+        ((Gives.id z).tl.hd.hd.ite_true (by simpa [z] using ha)
+        (Gives.cons (Gives.id z).tl.tl.tl.hd (Gives.cons (Gives.id z).tl.tl.tl.tl.hd r)))).mono
+        (by simp only [len]; omega)
 
 theorem setF_gives {pf vf tf : Fm} {x p v t : Tree} {cp cv ct : ℕ} (hp : Gives θ pf x p cp)
     (hv : Gives θ vf x v cv)
     (ht : Gives θ tf x t ct) : Gives θ (setF pf vf tf) x (tset p.path v t)
-        (cp + cv + ct + 60 * p.len + 30) := by
-  refine (Gives.app (p := setB.code)
-      (Gives.cons (Gives.quote _ _) (Gives.cons hp (Gives.cons hv ht))) (by
-    rw [Fm.ofTree_code]
-    exact setB_gives p v t)).mono (by omega)
+        (cp + cv + ct + 60 * p.len + 30) :=
+  (Gives.lett (Gives.cons (Gives.quote _ _) (Gives.cons hp (Gives.cons hv ht)))
+    (setB_gives p v t)).mono (by omega)
 
 end Tries
 
@@ -605,61 +484,32 @@ inductive WE where
 /-- Multiply the weight by an element of `A`. -/
 theorem WE.does (e : WE) (x : Tree) : Does θ e.fm x [(e.val θ, .nil)] e.cost := by
   induction e generalizing x with
-  | zero =>
-    refine ((Does.fail x).congr (by simp) fun φ => ?_).mono (Nat.zero_le _)
-    simp [WE.val]
+  | zero => exact ((Does.fail x).congr (by simp) (by simp [WE.val])).mono (Nat.zero_le _)
   | one => exact Gives.quote .nil x
   | nm p =>
     have := Does.theta (Gives.quote (θ := θ) (ofBits p) x)
     rwa [path_ofBits] at this
   | add a b iha ihb =>
-    refine (Does.either (iha x) (ihb x)).congr ?_ fun φ => ?_
-    · intro q hq
-      refine ⟨_, List.mem_singleton_self _, ?_⟩
-      simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hq
-      rcases hq with rfl | rfl <;> rfl
-    · simp [WE.val, add_mul]
+    exact (Does.either (iha x) (ihb x)).congr (by simp) fun _ => by simp [WE.val, add_mul]
   | mul a b iha ihb =>
-    have h1 := Does.lett (R := fun _ => [(b.val θ, .nil)]) (G := lett b.fm (.quote .nil)) (iha x)
-      (d := b.cost + 1 + 2) (by
-        intro q hq
-        have := Does.lett (R := fun _ => [((1 : A), Tree.nil)]) (G := .quote .nil) (ihb q.2)
-            (d := 1)
-          fun p _ => Gives.quote .nil p.2
-        simpa [bindW] using this)
-    refine (h1.congr ?_ fun φ => ?_).mono ?_
-    · intro q hq
-      refine ⟨_, List.mem_singleton_self _, ?_⟩
-      simp only
-          [bindW, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_cons, List.map_nil,
-        List.mem_singleton] at hq
-      subst hq
-      rfl
-    · simp [bindW, WE.val]
-    · simp only [WE.cost]
-      omega
+    have h1 := Does.lett (R := fun _ => [(b.val θ, .nil)]) (iha x) (d := b.cost + 1 + 2)
+      fun q _ => by
+        simpa [bindW] using Does.lett (R := fun _ => [((1 : A), .nil)]) (ihb q.2) fun p _ =>
+          Gives.quote .nil p.2
+    exact (h1.congr (by simp [bindW]) fun _ => by simp [bindW, WE.val]).mono
+      (by simp only [WE.cost]; omega)
 
 /-- Every element of the subring generated by the constants has a formula, if −1 is a constant. -/
 theorem WE.exists_of_adjoin {p₀ : List Bool} (h : θ p₀ = -1)
     {a : A} (ha : a ∈ Subring.closure (Set.range θ)) :
     ∃ e : WE, e.val θ = a := by
   induction ha using Subring.closure_induction with
-  | mem x hx =>
-    obtain ⟨p, rfl⟩ := hx
-    exact ⟨.nm p, rfl⟩
+  | mem _ hx => exact hx.elim fun p hp => ⟨.nm p, hp⟩
   | zero => exact ⟨.zero, rfl⟩
   | one => exact ⟨.one, rfl⟩
-  | add x y _ _ hx hy =>
-    obtain ⟨e, rfl⟩ := hx
-    obtain ⟨f, rfl⟩ := hy
-    exact ⟨.add e f, rfl⟩
-  | mul x y _ _ hx hy =>
-    obtain ⟨e, rfl⟩ := hx
-    obtain ⟨f, rfl⟩ := hy
-    exact ⟨.mul e f, rfl⟩
-  | neg x _ hx =>
-    obtain ⟨e, rfl⟩ := hx
-    exact ⟨.mul (.nm p₀) e, by simp [WE.val, h]⟩
+  | add _ _ _ _ hx hy => exact hx.elim fun e he => hy.elim fun f hf => ⟨.add e f, he ▸ hf ▸ rfl⟩
+  | mul _ _ _ _ hx hy => exact hx.elim fun e he => hy.elim fun f hf => ⟨.mul e f, he ▸ hf ▸ rfl⟩
+  | neg _ _ hx => exact hx.elim fun e he => ⟨.mul (.nm p₀) e, by simp [WE.val, h, he]⟩
 
 end Weights
 

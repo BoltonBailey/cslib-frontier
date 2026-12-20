@@ -112,50 +112,36 @@ theorem ok_cons (t : Bt) (p : List Bool) (b : List (List Bool)) :
 theorem all_not_iff (w : List Bool) : (w.all (! ·)) = true ↔ lsbValue w = 0 := by
   induction w with
   | nil => simp [lsbValue]
-  | cons b w ih =>
-    cases b with
-    | true => simp [lsbValue]
-    | false => simp [lsbValue, ← ih]
+  | cons b w ih => cases b <;> simp [lsbValue, ← ih]
 
 theorem decw_val (w : List Bool) : (decw w = none ∧ lsbValue w = 0) ∨ ∃ w',
     decw w = some w' ∧ lsbValue w = lsbValue w' + 1 := by
   induction w with
-  | nil => left; simp [decw, lsbValue]
+  | nil => exact Or.inl ⟨rfl, rfl⟩
   | cons b w ih =>
     cases b with
-    | true => right; exact ⟨false :: w, rfl, by simp [lsbValue]; omega⟩
+    | true => exact Or.inr ⟨false :: w, rfl, by simp [lsbValue]; omega⟩
     | false =>
       rcases ih with ⟨h1, h2⟩ | ⟨w', h1, h2⟩
-      · left; simp [decw, h1, lsbValue, h2]
-      · right
-        refine ⟨true :: w', by simp [decw, h1], ?_⟩
-        simp only [lsbValue, h2]
-        simp
-        omega
+      · exact Or.inl ⟨by simp [decw, h1], by simp [lsbValue, h2]⟩
+      · exact Or.inr ⟨true :: w', by simp [decw, h1], by simp [lsbValue, h2]; omega⟩
 
 theorem ok_leaf (w : List Bool) (b : List (List Bool)) :
     ok (.leaf w) b = true ↔ (∀ p ∈ b, p = []) ∧ lsbValue w = b.length := by
   induction b generalizing w with
-  | nil =>
-    rw [ok_nil, Bt.zero, all_not_iff]
-    simp
+  | nil => simpa [ok_nil, Bt.zero] using all_not_iff w
   | cons p b ih =>
     rw [ok_cons]
-    cases p with
-    | cons a p => simp [Bt.dec]
-    | nil =>
-      rcases decw_val w with ⟨h1, h2⟩ | ⟨w', h1, h2⟩
-      · simp only
-          [Bt.dec, h1, Option.map_none, Option.getD_none, Bool.false_eq_true, List.length_cons,
-              false_iff]
+    rcases p with _ | ⟨a, p⟩
+    · rcases decw_val w with ⟨h1, h2⟩ | ⟨w', h1, h2⟩
+      · simp only [Bt.dec, h1, Option.map_none, Option.getD_none, Bool.false_eq_true,
+          List.length_cons, false_iff]
         rintro ⟨-, h⟩
         omega
-      · simp only
-          [Bt.dec, h1, Option.map_some, Option.getD_some, ih, List.mem_cons, forall_eq_or_imp,
-              true_and,
-          List.length_cons]
-        refine and_congr_right fun _ => ?_
-        omega
+      · simp only [Bt.dec, h1, Option.map_some, Option.getD_some, ih, List.mem_cons,
+          forall_eq_or_imp, true_and, List.length_cons]
+        exact and_congr_right fun _ => by omega
+    · simp [Bt.dec]
 
 /-- The names that begin with a given bit. -/
 @[expose] def part (a : Bool) (b : List (List Bool)) : List (List Bool) :=
@@ -177,61 +163,35 @@ theorem ok_node (l r : Bt) (b : List (List Bool)) :
   | nil => simp [ok_nil, part, Bt.zero]
   | cons p b ih =>
     rw [ok_cons]
-    cases p with
-    | nil => simp [Bt.dec]
-    | cons a p =>
-      cases a with
-      | true =>
-        rw [part_cons, part_cons, ite_eq_right (by simp), ite_eq_left rfl, ok_cons]
-        cases h : Bt.dec p r with
-        | none => simp [Bt.dec, h]
-        | some r' => simp [Bt.dec, h, ih]
-      | false =>
-        rw [part_cons, part_cons, ite_eq_left rfl, ite_eq_right (by simp), ok_cons]
-        cases h : Bt.dec p l with
-        | none => simp [Bt.dec, h]
-        | some l' => simp [Bt.dec, h, ih]
+    rcases p with _ | ⟨a, p⟩
+    · simp [Bt.dec]
+    · cases a <;>
+        simp only [part_cons, Bool.false_eq_true, Bool.true_eq_false, ite_true, ite_false,
+          ok_cons, Bt.dec]
+      · cases h : Bt.dec p l <;> simp [ih]
+      · cases h : Bt.dec p r <;> simp [ih]
 
 theorem ok_none (b : List (List Bool)) : ok .none b = true ↔ b = [] := by
-  cases b with
-  | nil => simp [ok_nil, Bt.zero]
-  | cons p b => simp [ok_cons, Bt.dec]
+  cases b <;> simp [ok_nil, ok_cons, Bt.zero, Bt.dec]
 
 theorem sum_words (J n : ℕ) (c : R) :
     ((KT.words J).map fun w => if lsbValue w = n then c else 0).sum =
       if n < 2 ^ J then c else 0 := by
   induction J generalizing n with
-  | zero =>
-    by_cases h : n = 0
-    · subst h
-      simp [KT.words, lsbValue]
-    · have h' : ¬ 0 = n := fun e => h e.symm
-      simp [KT.words, lsbValue, h, h']
+  | zero => by_cases h : n = 0 <;> simp [KT.words, lsbValue, h, eq_comm]
   | succ J ih =>
-    have e : ∀ b : Bool, ((KT.words J).map fun w => if lsbValue (b :: w) = n then c else 0).sum =
-        if n % 2 = (if b then 1 else 0) ∧ n < 2 ^ (J + 1) then c else 0 := by
-      intro b
-      have hv : ∀ w, lsbValue (b :: w) = (if b then 1 else 0) + 2 * lsbValue w := by
-        intro _; cases b <;> rfl
-      by_cases h : n % 2 = (if b then 1 else 0)
-      · have : ∀ w, (lsbValue (b :: w) = n) = (lsbValue w = n / 2) := by
-          intro w
-          rw [hv, eq_iff_iff]
-          cases b <;> simp only [Bool.false_eq_true, ite_true, ite_false] at h ⊢ <;> omega
-        simp only [this, ih, h, true_and]
-        refine if_congr ?_ rfl rfl
-        rw [pow_succ]
-        omega
-      · have : ∀ w, (lsbValue (b :: w) = n) = False := by
-          intro w
-          rw [hv, eq_iff_iff, iff_false]
-          cases b <;> simp only [Bool.false_eq_true, ite_true, ite_false] at h ⊢ <;> omega
-        simp [this, h]
-    simp only
-        [KT.words, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_append,
-            List.map_map,
-      List.sum_append, Function.comp_def]
-    rw [e false, e true]
+    have e (b : Bool) : ((KT.words J).map fun w => if lsbValue (b :: w) = n then c else 0).sum =
+        if n % 2 = b.toNat ∧ n < 2 ^ (J + 1) then c else 0 := by
+      by_cases h : n % 2 = b.toNat
+      · have hw (w) : (lsbValue (b :: w) = n) ↔ (lsbValue w = n / 2) := by
+          cases b <;> simp only [lsbValue, Bool.toNat_false, Bool.toNat_true] at h ⊢ <;> omega
+        simp only [hw, ih, h, true_and, pow_succ]
+        exact if_congr (by omega) rfl rfl
+      · have hw (w) : lsbValue (b :: w) ≠ n := by
+          cases b <;> simp only [lsbValue, Bool.toNat_false, Bool.toNat_true] at h ⊢ <;> omega
+        simp [hw, h]
+    simp only [KT.words, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_append,
+      List.map_map, List.sum_append, Function.comp_def, e]
     by_cases hn : n < 2 ^ (J + 1)
     · rcases Nat.mod_two_eq_zero_or_one n with h | h <;> simp [h, hn]
     · simp [hn]
@@ -242,83 +202,44 @@ theorem prod_lookup_node (l r : KT R) (b : List (List Bool)) : (b.map (KT.node l
   induction b with
   | nil => simp [part]
   | cons p b ih =>
-    cases p with
-    | nil => simp [KT.lookup]
-    | cons a p =>
-      rw [List.map_cons, List.prod_cons, ih, part_cons, part_cons]
-      cases a with
-      | true =>
-        by_cases h : [] ∈ b
-        · simp [h]
-        · simp only
-            [h, KT.lookup, List.mem_cons, ite_false, Bool.true_eq_false, ite_true, List.map_cons,
-                List.prod_cons,
-            reduceCtorEq, or_self]
-          ring
-      | false =>
-        by_cases h : [] ∈ b
-        · simp [h]
-        · simp only
-            [h, KT.lookup, List.mem_cons, ite_false, Bool.false_eq_true, ite_true, List.map_cons,
-                List.prod_cons,
-            reduceCtorEq, or_self]
-          ring
+    rcases p with _ | ⟨a, p⟩
+    · simp [KT.lookup]
+    · rw [List.map_cons, List.prod_cons, ih, part_cons, part_cons]
+      cases a <;> by_cases h : [] ∈ b <;> simp [h, KT.lookup] <;> ring
 
 /-- **All budgets together.** -/
 theorem sum_budg (J : ℕ) (K : KT R) (b : List (List Bool)) (hb : b.length < 2 ^ J) :
     ((K.budg J).map fun q => if ok q.1 b = true then q.2 else 0).sum = (b.map K.lookup).prod := by
   induction K generalizing b with
-  | none =>
-    simp only [KT.budg, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, ok_none]
-    cases b with
-    | nil => simp
-    | cons p b => simp [KT.lookup]
+  | none => cases b <;> simp [KT.budg, ok_none, KT.lookup]
   | leaf c =>
     simp only [KT.budg, List.map_map, Function.comp_def, ok_leaf]
     by_cases h : ∀ p ∈ b, p = []
-    · have e1 :
-        ((KT.words J).map fun w => if (∀ p ∈ b, p = []) ∧ lsbValue w = b.length then c ^
-            lsbValue w else 0) =
-          (KT.words J).map fun w => if lsbValue w = b.length then c ^ b.length else 0 := by
-        refine List.map_congr_left fun w _ => ?_
-        by_cases h2 : lsbValue w = b.length
-        · simp [h2, ite_eq_left h]
-        · simp [h2]
-      rw [e1, sum_words, ite_eq_left hb]
-      have : b.map (KT.leaf c).lookup = List.replicate b.length c := by
-        rw [List.eq_replicate_iff]
-        refine ⟨by simp, fun x hx => ?_⟩
-        rw [List.mem_map] at hx
-        obtain ⟨p, hp, rfl⟩ := hx
-        rw [h p hp]
-        rfl
-      rw [this, List.prod_replicate]
+    · have e1 : ∀ w, (if (∀ p ∈ b, p = []) ∧ lsbValue w = b.length then c ^ lsbValue w else 0) =
+          if lsbValue w = b.length then c ^ b.length else 0 := fun w => by
+        by_cases h2 : lsbValue w = b.length <;> simp [h2, ite_eq_left h]
+      simp only [e1, sum_words, ite_eq_left hb]
+      rw [List.map_congr_left (g := fun _ => c) fun p hp => by simp [h p hp, KT.lookup],
+        List.map_const', List.prod_replicate]
     · simp only [h, false_and, ite_false, List.map_const', List.sum_replicate, smul_zero]
       push Not at h
       obtain ⟨p, hp, hne⟩ := h
-      symm
-      apply List.prod_eq_zero
-      rw [List.mem_map]
-      refine ⟨p, hp, ?_⟩
-      cases p with
-      | nil => exact absurd rfl hne
-      | cons a p => rfl
+      exact (List.prod_eq_zero (List.mem_map.2 ⟨p, hp, by
+        rcases p with _ | ⟨_, _⟩
+        · exact absurd rfl hne
+        · rfl⟩)).symm
   | node l r ihl ihr =>
-    have h1 := ihl (part false b) (lt_of_le_of_lt (length_part_le _ _) hb)
-    have h2 := ihr (part true b) (lt_of_le_of_lt (length_part_le _ _) hb)
-    rw [prod_lookup_node, ← h1, ← h2]
+    rw [prod_lookup_node, ← ihl (part false b) (lt_of_le_of_lt (length_part_le _ _) hb),
+      ← ihr (part true b) (lt_of_le_of_lt (length_part_le _ _) hb)]
     simp only [KT.budg, List.sum_map_flatMap, List.map_map, Function.comp_def, ok_node]
     by_cases h : [] ∈ b
     · simp [h]
-    · simp only [h, not_false_eq_true, true_and, ite_false]
-      rw [← List.sum_map_mul_right]
-      congr 1
-      refine List.map_congr_left fun p _ => ?_
+    · simp only [h, not_false_eq_true, true_and, ite_false, ← List.sum_map_mul_right]
+      refine congrArg List.sum (List.map_congr_left fun p _ => ?_)
       rw [← List.sum_map_mul_left]
-      congr 1
-      refine List.map_congr_left fun q _ => ?_
-      by_cases h3 : ok p.1 (part false b) = true <;> by_cases h4 : ok q.1 (part true b) =
-          true <;> simp [h3, h4]
+      refine congrArg List.sum (List.map_congr_left fun q _ => ?_)
+      by_cases h3 : ok p.1 (part false b) = true <;>
+        by_cases h4 : ok q.1 (part true b) = true <;> simp [h3, h4]
 
 section Weights
 
@@ -366,38 +287,21 @@ theorem WF_ev {H T : ℕ} {p d : Tree} {l : List (Run A)} (h : Ev θ (Fm.ofTree 
       (∀ r ∈ l', r.bill = [] ∧ r.cost ≤ MM H * T + 40 * t.nds + 40) ∧
       l'.map Run.th = (l.filter fun r => ok t r.bill).map Run.th := by
   obtain ⟨l1, e1, r1⟩ := interp h p rfl t ht
-  -- the interpreter
-  obtain ⟨l2, e2, r2⟩ := lett_rel (body := IF)
-      (Dt.cons (.quote IF.code (.cons p (.cons d t.enc))) (.id _))
-    (Q := [()]) (R := fun s _ => s = .det 3 (env p d t)) (.cons rfl .nil) (Q2 := fun _ => simS t l)
-    (R2 := fun r q => r.th = q.run.th ∧ r.bill = [] ∧ r.out = .cons q.run.out q.left.enc ∧ r.cost ≤
-        MM H * q.run.cost + 5)
-    (by
-      rintro s - - - rfl
-      refine ⟨l1, e1, r1.imp fun r q hr => ⟨?_, ?_, hr.out, ?_⟩⟩
-      · simp [Run.det, hr.th]
-      · simp [Run.det, hr.bill]
-      · have := hr.cost
-        simp only [Run.det]
-        omega)
-  simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil] at r2
-  -- the check
+  have e2 := Ev.run_det (Dt.quote IF.code (.cons p (.cons d t.enc)))
+    (Dt.cons (.quote IF.code _) (.id _)) (by rwa [Fm.ofTree_code])
   have e3 := Ev.cons (Dt.quote (θ := θ) AZ.code (.cons p (.cons d t.enc))) (Ev.tl e2)
   obtain ⟨l4, e4, r4⟩ := lett_rel (body := AZ) e3 (Q := simS t l)
     (R := fun r q => r.th = q.run.th ∧ r.bill = [] ∧ r.out = .cons AZ.code q.left.enc ∧ r.cost ≤
         MM H * q.run.cost + 10) (by
-      rw [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.forall₂_map_left_iff,
-          List.forall₂_map_left_iff]
-      refine r2.imp fun r q hr => ?_
-      obtain ⟨h1, h2, h3, h4⟩ := hr
-      refine ⟨?_, ?_, ?_, ?_⟩
-      · simp [Run.seq, Run.tick, Run.det, h1]
-      · simp [Run.seq, Run.tick, Run.det, h2]
-      · simp [Run.seq, Run.tick, Run.det, h3]
-      · simp only [Run.seq, Run.tick, Run.det]
-        omega) (Q2 := fun q => if q.left.zero then [q] else [])
+      simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.forall₂_map_left_iff]
+      exact r1.imp fun r q ⟨h1, h2, h3, h4⟩ =>
+        ⟨by simp [Run.seq, Run.tick, Run.det, Run.delay, h1],
+         by simp [Run.seq, Run.tick, Run.det, Run.delay, h2],
+         by simp [Run.seq, Run.tick, Run.det, Run.delay, h3],
+         by simp only [Run.seq, Run.tick, Run.det, Run.delay]; omega⟩)
+    (Q2 := fun q => if q.left.zero then [q] else [])
     (R2 := fun r q => r.th = q.run.th ∧ r.bill = [] ∧ r.cost ≤ MM H * q.run.cost + 40 * t.nds + 40)
-        (by
+    (by
       rintro s - q hq ⟨h1, h2, h3, h4⟩
       obtain ⟨k, hk, o, h5⟩ := AZ_ev (θ := θ) q.left
       rw [← h3] at h5
@@ -405,33 +309,18 @@ theorem WF_ev {H T : ℕ} {p d : Tree} {l : List (Run A)} (h : Ev θ (Fm.ofTree 
       have hn : q.left.nds = t.nds := Bt.nds_decAll (mem_simS hq).2
       by_cases hz : q.left.zero
       · simp only [hz, ite_true]
-        refine .cons ⟨?_, ?_, ?_⟩ .nil
-        · simp [Run.det, h1]
-        · simp [Run.det, h2]
-        · simp only [Run.det]
-          omega
-      · simp only [hz]
-        exact .nil)
+        exact .cons ⟨by simp [Run.det, h1], by simp [Run.det, h2], by simp only [Run.det]; omega⟩
+          .nil
+      · simp [hz])
   refine ⟨l4, e4, ?_, ?_⟩
   · intro r hr
     obtain ⟨q, hq, h1, h2, h3⟩ := r4.exists_mem_of_mem hr
-    refine ⟨h2, h3.trans ?_⟩
-    rw [List.mem_flatMap] at hq
-    obtain ⟨q', hq', hq⟩ := hq
-    have : q = q' := by
-      split_ifs at hq
-      · simpa using hq
-      · simp at hq
-    subst this
-    have := hT _ (mem_simS hq').1
-    have := Nat.mul_le_mul_left (MM H) this
-    omega
-  · rw [← map_simS]
-    clear e4
-    generalize ((simS t l).flatMap fun q => if q.left.zero then [q] else []) = Q at r4
-    induction r4 with
-    | nil => rfl
-    | cons h _ ih => simp [h.1, ih]
+    obtain ⟨q', hq', hq⟩ := List.mem_flatMap.1 hq
+    obtain rfl : q = q' := by split_ifs at hq <;> simp_all
+    have := Nat.mul_le_mul_left (MM H) (hT _ (mem_simS hq').1)
+    exact ⟨h2, by omega⟩
+  · rw [← map_simS, ← List.forall₂_eq_eq_eq, List.forall₂_map_left_iff, List.forall₂_map_right_iff]
+    exact r4.imp fun _ _ h => h.1
 
 variable [Algebra A R]
 
@@ -445,22 +334,17 @@ theorem val_eq_sum_budg {J : ℕ} {K : KT R} {κ : List Bool → R} {l : List (R
   induction l with
   | nil => simp [val]
   | cons r l ih =>
-    have h1 :=
-        ih (fun r hr => hJ r (List.mem_cons_of_mem _ hr)) fun r hr =>
-            hκ r (List.mem_cons_of_mem _ hr)
-    have h2 := sum_budg J K r.bill (hJ r List.mem_cons_self)
-    have h3 : (r.bill.map κ).prod = (r.bill.map K.lookup).prod := by
-      congr 1
-      exact List.map_congr_left fun p hp => hκ r List.mem_cons_self p hp
-    have h4 : val κ (r :: l) = wt κ r + val κ l := by simp [val]
-    rw [h4, h1, wt, h3, ← h2, ← List.sum_map_mul_left, ← List.sum_map_add]
-    congr 1
-    refine List.map_congr_left fun q _ => ?_
+    have h3 : (r.bill.map κ).prod = (r.bill.map K.lookup).prod :=
+      congrArg List.prod (List.map_congr_left fun p hp => hκ r List.mem_cons_self p hp)
+    rw [show val κ (r :: l) = wt κ r + val κ l by simp [val],
+      ih (fun r hr => hJ r (List.mem_cons_of_mem _ hr))
+        (fun r hr => hκ r (List.mem_cons_of_mem _ hr)),
+      wt, h3, ← sum_budg J K r.bill (hJ r List.mem_cons_self),
+      ← List.sum_map_mul_left, ← List.sum_map_add]
+    refine congrArg List.sum (List.map_congr_left fun q _ => ?_)
     simp only [List.map_cons, List.sum_cons, map_add, mul_add]
-    congr 1
-    by_cases h : ok q.1 r.bill = true
-    · simp only [h, ite_true]
-      ring
-    · simp [h]
+    split_ifs
+    · ring
+    · simp
 
 end Cslib.Circuits.Arithmetic.Separation.Interpreter

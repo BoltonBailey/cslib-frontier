@@ -13,7 +13,6 @@ public import CslibFrontier.Init
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.MoveIdentity
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.NodupFlatMap
-import Mathlib.Data.List.GetD
 
 /-!
 # Simulation of role and base-party write steps by GROUP instructions
@@ -116,8 +115,7 @@ private theorem putUnits_spec (hκ : κ.Injective) (hub : 0 < ub) {v : α → Un
   | a₀ :: cs, r, hnd, hv, t => by
     have h0 : v a₀ = unitsOf ub r 0 := hv 0 (by simp)
     set t₀ := tset (κ a₀) (ofBits (v a₀).bits) t
-    have ht₀ : StoreBound ub t → StoreBound ub t₀ := fun h =>
-      h.tset _ _ (UnitContent.length_bits_le _)
+    have ht₀ : StoreBound ub t → StoreBound ub t₀ := (·.tset _ _ (UnitContent.length_bits_le _))
     have hget (a) : tget (κ a) t₀ = if a = a₀ then ofBits (v a₀).bits else tget (κ a) t := by
       simp only [t₀, tget_tset, hκ.eq_iff]
     rw [List.map_cons, putUnits, ite_eq_right_iff.2 (by simp), padTake_append_true, ← h0]
@@ -126,17 +124,15 @@ private theorem putUnits_spec (hκ : κ.Injective) (hub : 0 < ub) {v : α → Un
         (fun i h => (hv (i + 1) (by simpa using h)).trans (unitsOf_drop hub hr i).symm) t₀
       have hc : unitCount ub r = unitCount ub (r.drop ub) + 1 := by
         simp only [unitCount, List.length_drop, Nat.div_eq_sub_div hub hr]
-      refine ⟨t', fun h => ⟨fun hb => (h1 (by simpa [hc] using h)).1 (ht₀ hb), fun a => ?_⟩, ?_⟩
-      · rw [(h1 (by simpa [hc] using h)).2, hget]
-        by_cases ha : a = a₀ <;> simp [ha, (List.nodup_cons.1 hnd).1]
-      · simpa only [List.drop_append_of_le_length hr, hc, List.length_cons,
-          Nat.add_right_cancel_iff] using h2
-    · rw [List.drop_eq_nil_of_le (by simp; omega)]
-      have hc : unitCount ub r = 1 := by simp [unitCount, Nat.div_eq_of_lt hr]
-      refine ⟨t₀, fun h => ⟨ht₀, fun a => ?_⟩, ?_⟩
-      · obtain rfl : cs = [] := by simpa [hc] using h
-        by_cases ha : a = a₀ <;> simp [hget, ha]
-      · cases cs <;> simp [putUnits, hc, t₀]
+      refine ⟨t', fun h => ⟨(h1 (by simpa [hc] using h)).1 ∘ ht₀, fun a => by
+        rw [(h1 (by simpa [hc] using h)).2, hget]
+        by_cases ha : a = a₀ <;> simp [ha, (List.nodup_cons.1 hnd).1]⟩,
+        by simpa only [List.drop_append_of_le_length hr, hc, List.length_cons,
+          Nat.add_right_cancel_iff] using h2⟩
+    · have hc : unitCount ub r = 1 := by simp [unitCount, Nat.div_eq_of_lt hr]
+      rw [List.drop_eq_nil_of_le (by simp; omega)]
+      exact ⟨t₀, fun h => ⟨ht₀, fun a => by cases cs <;> simp_all⟩,
+        by cases cs <;> simp [putUnits, hc, t₀]⟩
 
 /-- **Writing strings, closed by the bit `1`, at the keys of lists of items.** If every string
 has as many units as its list has items, there is one trie after writing, at the key of an item
@@ -158,12 +154,50 @@ theorem putStrings_spec (hκ : κ.Injective) (hub : 0 < ub) {v : α → UnitCont
     by_cases hw : unitCount ub w.2 = w.1.length
     · obtain ⟨t', h3, h4⟩ := putStrings_spec hκ hub W hnd.2.1
         (fun w' hw' => hv w' (List.mem_cons_of_mem _ hw')) t₁
-      refine ⟨t', fun ⟨_, h⟩ => ⟨fun hb => (h3 h).1 ((h1 hw).1 hb), fun a => ?_⟩, ?_⟩
-      · rw [(h3 h).2, (h1 hw).2]
-        by_cases ha' : a ∈ W.flatMap Prod.fst <;> simp [ha']
-      · rw [ite_eq_left hw, List.flatMap_singleton, h4]
-        exact if_congr (and_iff_right hw).symm rfl rfl
+      exact ⟨t', fun ⟨_, h⟩ => ⟨(h3 h).1 ∘ (h1 hw).1, fun a => by
+        rw [(h3 h).2, (h1 hw).2]
+        by_cases ha' : a ∈ W.flatMap Prod.fst <;> simp [ha']⟩,
+        by simpa only [hw, true_and, ↓reduceIte, List.flatMap_singleton] using h4⟩
     · exact ⟨t₁, fun h => absurd h.1 hw, by simp [hw]⟩
+
+private theorem putStrings_indicesBelow {β : Type*} {U : ℕ} (hκ : κ.Injective) (hub : 0 < ub)
+    {bs : List β} (hbs : bs.Nodup) (m : β → Fin (U + 1)) (item : β → Fin U → α)
+    (hitem : ∀ b k b' k', item b k = item b' k' → b = b' ∧ k = k')
+    (str : β → List Bool) (v : α → UnitContent ub)
+    (hv : ∀ b ∈ bs, ∀ k : Fin U, (k : ℕ) < m b → v (item b k) = unitsOf ub (str b) k) (t : Tree) :
+    ∃ t', ((∀ b ∈ bs, unitCount ub (str b) = m b) → (StoreBound ub t → StoreBound ub t') ∧
+        ∀ a, tget (κ a) t' = if ∃ b ∈ bs, ∃ k : Fin U, (k : ℕ) < m b ∧ item b k = a
+          then ofBits (v a).bits else tget (κ a) t) ∧
+      putStrings ub (bs.map fun b => (indicesBelow (m b)).map fun k => κ (item b k))
+        (bs.map fun b => str b ++ [true]) t =
+        if ∀ b ∈ bs, unitCount ub (str b) = m b then [t'] else [] := by
+  obtain ⟨t', h1, h2⟩ := putStrings_spec hκ hub (v := v)
+    (bs.map fun b => ((indicesBelow (m b)).map (item b), str b))
+    (by
+      rw [List.flatMap_map]
+      exact List.nodup_flatMap_map hbs (fun _ => nodup_indicesBelow _) hitem)
+    (fun w hw i hi => by
+      obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hw
+      rw [List.getElem_map]
+      exact (hv b hb _ (by simpa using hi)).trans (by simp)) t
+  exact ⟨t', fun h => ⟨(h1 (by simpa using h)).1,
+      fun a => by simpa [List.mem_flatMap] using (h1 (by simpa using h)).2 a⟩,
+    by simpa [Function.comp_def] using h2⟩
+
+private theorem putStrings_ofFn_indicesBelow {n U : ℕ} (hκ : κ.Injective) (hub : 0 < ub)
+    (m : Fin n → Fin (U + 1)) (item : Fin n → Fin U → α)
+    (hitem : ∀ b k b' k', item b k = item b' k' → b = b' ∧ k = k')
+    (str : Fin n → List Bool) (v : α → UnitContent ub)
+    (hv : ∀ b, ∀ k : Fin U, (k : ℕ) < m b → v (item b k) = unitsOf ub (str b) k) (t : Tree) :
+    ∃ t', ((∀ b, unitCount ub (str b) = m b) → (StoreBound ub t → StoreBound ub t') ∧
+        ∀ a, tget (κ a) t' = if ∃ b, ∃ k : Fin U, (k : ℕ) < m b ∧ item b k = a
+          then ofBits (v a).bits else tget (κ a) t) ∧
+      putStrings ub (List.ofFn fun b => (indicesBelow (m b)).map fun k => κ (item b k))
+        (List.ofFn fun b => str b ++ [true]) t =
+        if ∀ b, unitCount ub (str b) = m b then [t'] else [] := by
+  simpa only [List.mem_finRange, true_and, forall_const, ← List.ofFn_eq_map] using
+    putStrings_indicesBelow hκ hub (List.nodup_finRange n) m item hitem str v
+      (fun b _ => hv b) t
 
 private theorem unitCount_eq_of_putUnits_ne_nil (hub : 0 < ub) :
     ∀ (ks : List (List Bool)) (r : List Bool) (t : Tree), putUnits ub ks (r ++ [true]) t ≠ [] →
@@ -186,25 +220,22 @@ theorem unitCount_eq_of_putStrings_ne_nil (hub : 0 < ub) :
         ∀ w ∈ W, unitCount ub w.2 = w.1.length
   | [], _, _ => by simp
   | w :: W, t, h => by
-    simp only [List.map_cons, putStrings, List.headD_cons, List.tail_cons, ne_eq,
-      List.flatMap_eq_nil_iff, not_forall] at h
-    obtain ⟨t₁, h1, h2⟩ := h
+    obtain ⟨t₁, h1, h2⟩ : ∃ t₁ ∈ putUnits ub w.1 (w.2 ++ [true]) t,
+        putStrings ub (W.map Prod.fst) (W.map fun w => w.2 ++ [true]) t₁ ≠ [] := by
+      simpa [putStrings] using h
     exact List.forall_mem_cons.2 ⟨unitCount_eq_of_putUnits_ne_nil hub _ _ _
       (List.ne_nil_of_mem h1), unitCount_eq_of_putStrings_ne_nil hub W t₁ h2⟩
 
 end Put
 
 private theorem bits_eq_nil (hub : 0 < ub) {w : UnitContent ub} : w.bits = [] ↔ w = none := by
-  cases w <;> simp [UnitContent.bits]
-  omega
+  cases w <;> simp [UnitContent.bits]; omega
 
 /-- For units of positive width, a unit is determined by its bits, as a tree. -/
 theorem ofBits_bits_injective (hub : 0 < ub) :
     Function.Injective fun w : UnitContent ub => ofBits w.bits := fun v w h => by
   have h' : v.bits = w.bits := by simpa using congrArg Tree.path h
-  by_cases hv : v = none
-  · exact hv.trans ((bits_eq_nil hub).1 (h'.symm.trans ((bits_eq_nil hub).2 hv))).symm
-  · exact UnitContent.bits_injOn hv (mt (bits_eq_nil hub).2 (h' ▸ mt (bits_eq_nil hub).1 hv)) h'
+  cases v <;> cases w <;> simp_all [UnitContent.bits, List.ofFn_injective.eq_iff]
 
 /-! ### Comparisons -/
 
@@ -252,11 +283,10 @@ private theorem weightedSum_run_roleTable (L : Cut.Law F) (p : L.Role)
     refine sum_congr rfl fun z _ => ?_
     rw [Transducer.Choice.apply, weightedSum_run_roleTable L p htab B, mul_sum]
     refine sum_congr rfl fun f _ => ?_
-    simp only [val_termOf (htab _ _ _), Fin.consEquiv_apply,
-      Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ, sideString, List.ofFn_succ,
-      List.flatten_cons, List.reverse_append, List.append_assoc, List.drop_tail, mul_assoc,
-      List.getD_eq_getElem?_getD, List.getElem?_tail, List.head?_eq_getElem?,
-      List.headD_eq_head?_getD, Fin.val_zero, Fin.val_succ]
+    simp only [val_termOf (htab _ _ _), Fin.consEquiv_apply, Fin.prod_univ_succ, Fin.cons_zero,
+      Fin.cons_succ, sideString, List.ofFn_succ, List.flatten_cons, List.reverse_append,
+      List.append_assoc, List.drop_tail, mul_assoc, List.getD_eq_getElem?_getD, List.getElem?_tail,
+      List.head?_eq_getElem?, List.headD_eq_head?_getD, Fin.val_zero, Fin.val_succ]
     rfl
 
 /-- What a run of the transducer of a role adds to a channel has, for some indices of the law for
@@ -269,15 +299,13 @@ theorem exists_of_mem_run_roleTable (L : Cut.Law F) (p : L.Role) :
           (s.outputs i).length
   | 0, s, q, h => ⟨Fin.elim0, fun _ => by simp_all [Transducer.run_zero]⟩
   | B + 1, s, q, h => by
-    rw [Transducer.run_succ] at h
     obtain ⟨a, ha, r, hr, rfl⟩ := List.mem_weightedBind_iff.1 h
     obtain ⟨ι, hι⟩ := exists_of_mem_run_roleTable L p hr
     obtain ⟨o, ho, rfl⟩ := List.mem_map.1 ha
     obtain ⟨z, -, rfl⟩ := List.mem_map.1 ho
     exact ⟨Fin.cons z.1 ι, fun i => by
       simp only [hι, Transducer.Choice.apply, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ,
-        List.length_append, List.length_reverse, List.length_ofFn]
-      omega⟩
+        List.length_append, List.length_reverse, List.length_ofFn]; omega⟩
 
 variable {G : Type} [DecidableEq G] {P : Plan M U0 U1}
   {n : Fin (K + K) → Fin (K + K) → Fin (U0 + 1)} {o : M.Channel → Fin U1}
@@ -294,20 +322,16 @@ theorem simulates_role (hkey : key.Injective) (hub : 0 < ub) {r : M.Role}
     hst.2 _ ▸ path_ofBits _
   rw [scriptSem_cons, List.weightedSum_weightedBind]
   simp only [scriptSem_nil, List.weightedSum_singleton_one, roleInstruction, instructionSem, hkind,
-    roleSem]
-  have hcond : (∀ es ∈ (slotList (M.law r.1) r.2).map fun e =>
+    roleSem, roleWriteStep]
+  simp only [show (∀ es ∈ (slotList (M.law r.1) r.2).map fun e =>
       ((P.ids n o ⟨r.1, e.val⟩).map fun u => key ⟨M.roleParty r, u⟩).reverse,
       ∀ k ∈ es, (tget k t).path ≠ []) ↔
-      ∀ e : (M.law r.1).SlotAt r.2, ∀ u ∈ P.ids n o ⟨r.1, e.val⟩, σ ⟨M.roleParty r, u⟩ ≠ none := by
-    simp [slotList, hct, bits_eq_nil hub]
-  simp only [roleWriteStep]
-  by_cases hp : ∀ e : (M.law r.1).SlotAt r.2, ∀ u ∈ P.ids n o ⟨r.1, e.val⟩,
-    σ ⟨M.roleParty r, u⟩ ≠ none
+      ∀ e : (M.law r.1).SlotAt r.2, ∀ u ∈ P.ids n o ⟨r.1, e.val⟩,
+        σ ⟨M.roleParty r, u⟩ ≠ none by simp [slotList, hct, bits_eq_nil hub]]
+  split_ifs with hp
   swap
-  · rw [ite_eq_right (hcond.not.2 hp)]
-    simp only [eq_false hp, false_and, ite_false, zero_mul, sum_const_zero, List.weightedSum_nil]
-  rw [ite_eq_left (hcond.2 hp), List.weightedSum_weightedBind,
-    weightedSum_run_roleTable _ _ htab]
+  · simp only [eq_false hp, false_and, ite_false, zero_mul, sum_const_zero, List.weightedSum_nil]
+  rw [List.weightedSum_weightedBind, weightedSum_run_roleTable _ _ htab]
   refine Fintype.sum_equiv ⟨fun f => ⟨fun j => (f j).1, fun j => (f j).2⟩,
     fun ig j => ⟨ig.1 j, ig.2 j⟩, fun _ => rfl, fun _ => rfl⟩ _ _ fun f => ?_
   have hins (e : (M.law r.1).SlotAt r.2) (j : ℕ) :
@@ -316,45 +340,36 @@ theorem simulates_role (hkey : key.Injective) (hub : 0 < ub) {r : M.Role}
           fun es => es.reverse.flatMap fun k => (tget k t).path).getD (slotIndex _ _ e) []).getD
             j false = (slotBits (P.count n o r.1) (P.ids n o ⟨r.1, e.val⟩)
               fun u => σ ⟨M.roleParty r, u⟩).getD j false := by
-    conv_lhs => arg 1; rw [List.getD_eq_getElem _ _ (by simp),
-      List.getElem_map, List.getElem_map]
-    simp only [slotIndex, List.getElem_idxOf, List.reverse_reverse, List.flatMap_map, hct,
-      slotBits, List.getD_append_replicate]
-  set W := (channelList (M.law r.1) r.2).map fun ν =>
-    ((indicesBelow (o ⟨r.1, ν.val⟩).succ).map fun k =>
-      (⟨M.roleParty r, .new ⟨r.1, ν.val⟩ k⟩ : Cell M U0 U1), roleString f ν) with hWdef
-  have hnd : (W.flatMap Prod.fst).Nodup := by
-    rw [hWdef, List.flatMap_map]
-    exact List.nodup_flatMap_map (nodup_toList _) (fun _ => nodup_indicesBelow _)
-      fun ν k ν' k' h => by
-        simp only [Cell.mk.injEq, UnitId.new.injEq, Sigma.mk.injEq, heq_eq_eq, true_and] at h
-        exact ⟨Subtype.ext h.1, h.2⟩
-  obtain ⟨t', h1, h2⟩ := putStrings_spec hkey hub (v := fun c => roleContents r
-    ⟨fun j => (f j).1, fun j => (f j).2⟩ c.unit) W hnd (fun w hw i hi => by
-      obtain ⟨ν, -, rfl⟩ := List.mem_map.1 hw
-      simp [roleContents_new]) t
-  have hW : putStrings ub ((channelList (M.law r.1) r.2).map fun ν =>
-      (indicesBelow (o ⟨r.1, ν.val⟩).succ).map fun k => key ⟨M.roleParty r, .new ⟨r.1, ν.val⟩ k⟩)
-      (List.ofFn fun j => (roleString f ((channelList (M.law r.1) r.2).get j)) ++ [true]) t =
-      putStrings ub (W.map fun w => w.1.map key) (W.map fun w => w.2 ++ [true]) t := by
-    simp [W, ← List.ofFn_getElem_eq_map]
+    rw [List.getD_eq_getElem?_getD (l := List.map _ _), List.getElem?_eq_getElem (by simp),
+      Option.getD_some]
+    simp only [List.getElem_map, slotIndex, List.getElem_idxOf, List.reverse_reverse,
+      List.flatMap_map, hct, slotBits, List.getD_append_replicate]
+  obtain ⟨t', h1, h2⟩ := putStrings_indicesBelow hkey hub
+    (bs := channelList (M.law r.1) r.2) (nodup_toList _) (fun ν => (o ⟨r.1, ν.val⟩).succ)
+    (fun ν k => (⟨M.roleParty r, .new ⟨r.1, ν.val⟩ k⟩ : Cell M U0 U1))
+    (fun _ _ _ _ h => by simp_all [Cell.mk.injEq, Subtype.ext_iff])
+    (roleString f) (fun c => roleContents r ⟨fun j => (f j).1, fun j => (f j).2⟩ c.unit)
+    (fun _ _ _ _ => roleContents_new ..) t
+  have hof : (List.ofFn fun j => roleString f ((channelList (M.law r.1) r.2).get j) ++ [true]) =
+      (channelList (M.law r.1) r.2).map fun ν => roleString f ν ++ [true] := by
+    simp [← List.ofFn_getElem_eq_map]
   simp only [Equiv.coe_fn_mk, hins, eq_true hp, true_and, List.weightedSum_map_one, List.append_nil,
-    List.reverse_reverse, hW, h2]
-  have hc : (∀ w ∈ W, unitCount ub w.2 = w.1.length) ↔
-      ∀ ν : (M.law r.1).ChannelAt r.2, unitCount ub (roleString f ν) = o ⟨r.1, ν.val⟩ + 1 := by
-    simp only [W, List.forall_mem_map, List.length_map, length_indicesBelow, Fin.val_succ,
-      channelList, Finset.mem_toList, Finset.mem_univ, forall_const]
-  have hcells (c : Cell M U0 U1) : c ∈ W.flatMap Prod.fst ↔ c ∈ roleCells n o grp g r := by
-    rw [mem_roleCells hr]
-    simp only [W, List.flatMap_map, List.mem_flatMap, List.mem_map, mem_indicesBelow, channelList,
-      Finset.mem_toList, Finset.mem_univ, true_and, Fin.val_succ, Nat.lt_succ_iff, Fin.val_fin_le,
-      eq_comm (a := c)]
-  simp only [hc]
+    List.reverse_reverse, hof, h2]
+  simp only [channelList, Finset.mem_toList, Finset.mem_univ, forall_const, Fin.val_succ]
   split_ifs with hb
-  · rw [List.map_singleton, List.sum_singleton, mul_comm,
-      hΨ t' _ ⟨(h1 (hc.2 hb)).1 hst.1, fun c => ?_⟩, mul_comm]
-    by_cases hcc : c ∈ roleCells n o grp g r <;>
-      simp [(h1 (hc.2 hb)).2, hcells c, hcc, Finset.piecewise, hst.2 c]
+  · obtain ⟨hsb, hget⟩ := h1 (by simpa [channelList] using hb)
+    have hst' : Stores ub key t' ((roleCells n o grp g r).piecewise
+        (fun c => roleContents r ⟨fun j => (f j).1, fun j => (f j).2⟩ c.unit) σ) :=
+      ⟨hsb hst.1, fun c => by
+        rw [hget, hst.2 c]
+        simp only [Finset.piecewise, apply_ite UnitContent.bits, apply_ite ofBits]
+        refine if_congr ?_ rfl rfl
+        rw [mem_roleCells hr]
+        simp only [channelList, Finset.mem_toList, Finset.mem_univ, true_and, Fin.val_succ,
+          Nat.lt_succ_iff, Fin.le_def]
+        exact exists_congr fun _ => exists_congr fun _ => and_congr_right fun _ => eq_comm⟩
+    rw [List.map_singleton, List.sum_singleton, hΨ _ _ hst']
+    congr!
   · simp
 
 end Role
@@ -391,14 +406,9 @@ private theorem weightedSum_scriptSem_agree {ι : Type*} (l : List ι) (f f' : �
     (scriptSem θ mu cb kinds T ub (l.map fun a => .agree (f a) (f' a)) t).weightedSum Ψ =
       if ∀ a ∈ l, tget (f a) t = tget (f' a) t then Ψ t else 0 := by
   classical
-  rw [scriptSem_of_checks mu cb kinds T (fun i => instructionSem θ mu cb kinds T ub i t ≠ [])
-    fun i hi => ?_]
-  · simp only [List.forall_mem_map, instructionSem, ne_eq, ite_eq_right_iff, List.cons_ne_nil,
-      imp_false, not_not]
-    split_ifs <;> simp
-  · obtain ⟨a, -, rfl⟩ := List.mem_map.1 hi
-    simp only [instructionSem]
-    split_ifs <;> simp_all
+  rw [scriptSem_of_checks mu cb kinds T (fun | .agree k k' => tget k t = tget k' t | _ => False)
+    (by simp [instructionSem])]
+  split_ifs <;> simp_all
 
 omit [DecidableEq Q] in
 /-- **What a base party does with given letters.** If the base party `p` has the letters
@@ -427,107 +437,68 @@ private theorem weightedSum_packSem_base (hκ : Function.Injective (Sum.elim key
   rw [List.weightedSum_of_fst_eq_one (one_of_mem_packSem _ _ _ _ _),
     sum_map_packSem cb ρ n key dkey hρ hw ho t]
   refine sum_congr rfl fun R _ => ?_
-  -- the strings that `p` writes
-  set WR : List (List (Cell M U0 U1 ⊕ (Fin (K + K) × Fin U0)) × List Bool) :=
-    List.ofFn fun b => ((indicesBelow (n p b)).map fun k => .inl ⟨Fin.castAdd A' p, .init p b k⟩,
-      segmentString cb fun s => R s b) with hWR
-  obtain ⟨t₁, h1, h2⟩ := putStrings_spec hκ hub
-    (v := Sum.elim (fun c => initialContents cb R R p c.unit) fun _ => none) WR (by
-      rw [hWR, List.ofFn_eq_map, List.flatMap_map]
-      exact List.nodup_flatMap_map (List.nodup_finRange _) (fun _ => nodup_indicesBelow _)
-        fun b k b' k' h => by simpa using h) (by simp [WR, List.mem_ofFn, initialContents]) t
-  rw [show (baseBody ρ n key dkey p).writeKeys = WR.map fun w => w.1.map (Sum.elim key dkey) by
-      simp [WR, baseBody, List.map_ofFn, Function.comp_def],
-    show (List.ofFn fun b => segmentString cb (fun s => R s b) ++ [true]) =
-      WR.map fun w => w.2 ++ [true] by simp [WR, List.map_ofFn, Function.comp_def], h2]
-  have hcR : (∀ w ∈ WR, unitCount ub w.2 = w.1.length) ↔
-      ∀ b, unitCount ub (segmentString cb fun s => R s b) = n p b := by
-    simp [WR]
-  simp only [hcR, InitialFits]
+  obtain ⟨t₁, h1, h2⟩ := putStrings_ofFn_indicesBelow hκ hub (fun b => n p b)
+    (fun b k => Sum.inl ⟨Fin.castAdd A' p, .init p b k⟩) (by simp)
+    (fun b => segmentString cb fun s => R s b)
+    (Sum.elim (fun c => initialContents cb R R p c.unit) fun _ => none)
+    (by simp [initialContents]) t
+  simp only [baseBody, Sum.elim_inl] at h2 ⊢
+  simp only [h2, InitialFits]
   split_ifs with hc1 hc2
-  swap
-  · simp only [List.map_nil, List.sum_nil]
-    exact (sum_eq_zero fun C _ => ite_eq_right_iff.2 fun h => absurd h.2.2.2.1 hc2).symm
-  swap
+  · rw [List.map_singleton, List.sum_singleton]
+    refine sum_congr rfl fun C _ => ?_
+    obtain ⟨t₂, h3, h4⟩ := putStrings_ofFn_indicesBelow hκ hub (fun b => n b p)
+      (fun b k => if b = p then .inr (p, k) else .inl ⟨Fin.castAdd A' p, .init b p k⟩)
+      (fun b k b' k' h => by split_ifs at h <;> simp_all)
+      (fun b => segmentString cb fun s => C s b)
+      (Sum.elim (fun c => initialContents cb R C p c.unit) fun d =>
+        unitsOf ub (segmentString cb fun s => C s p) d.2)
+      (fun b k _ => by split_ifs with hb <;> simp [initialContents, hb]) t₁
+    simp only [apply_ite (Sum.elim key dkey), Sum.elim_inl, Sum.elim_inr] at h4
+    simp only [h4, hc1.1, hc1.2, hc2, implies_true, true_and]
+    by_cases hCn : (∀ s, cat (C s) = w (s, true)) ∧
+        ∀ b, unitCount ub (segmentString cb fun s => C s b) = n b p
+    swap
+    · rcases not_and_or.1 hCn with h | h <;> simp [h]
+    have hget (a) := (h3 hCn.2).2 a
+    simp only [(h1 hc2).2] at hget
+    have hmC (c : Cell M U0 U1) : (∃ b, ∃ k : Fin U0, (k : ℕ) < n b p ∧
+        (if b = p then Sum.inr (p, k) else Sum.inl ⟨Fin.castAdd A' p, .init b p k⟩) = .inl c) ↔
+        ∃ b, ∃ k : Fin U0, (k : ℕ) < n b p ∧ b ≠ p ∧ c = ⟨Fin.castAdd A' p, .init b p k⟩ := by
+      simp [apply_ite, eq_comm]
+    have hD : (∀ k ∈ indicesBelow (n p p), tget (key ⟨Fin.castAdd A' p, .init p p k⟩) t₂ =
+        tget (dkey (p, k)) t₂) ↔ ∀ k : Fin U0, unitsOf ub (segmentString cb fun s => R s p) k =
+          unitsOf ub (segmentString cb fun s => C s p) k :=
+      (forall₂_congr fun k hk => by
+        have hk := (mem_indicesBelow _).1 hk
+        rw [show tget (key _) t₂ = ofBits (unitsOf ub (segmentString cb fun s => R s p) k).bits by
+            simpa [hmC, hk, initialContents] using hget (.inl ⟨Fin.castAdd A' p, .init p p k⟩),
+          show tget (dkey _) t₂ = ofBits (unitsOf ub (segmentString cb fun s => C s p) k).bits by
+            simpa using (hget (.inr (p, k))).trans (ite_eq_left ⟨p, k, hk, by simp⟩),
+          (ofBits_bits_injective hub).eq_iff]).trans
+        ⟨fun h k => if hk : (k : ℕ) < n p p then h k ((mem_indicesBelow _).2 hk) else by
+          rw [unitsOf_eq_none.2 (hc2 p ▸ Nat.not_lt.1 hk),
+            unitsOf_eq_none.2 (hCn.2 p ▸ Nat.not_lt.1 hk)], fun h k _ => h k⟩
+    have hst₂ : Stores ub key t₂
+        ((baseCells n o grp g p).piecewise (fun c => initialContents cb R C p c.unit) σ) :=
+      ⟨(h3 hCn.2).1 ((h1 hc2).1 hst.1), fun c => by
+        have e := hget (.inl c)
+        simp only [Sum.elim_inl, hmC] at e
+        by_cases hb : c ∈ baseCells n o grp g p
+        · obtain ⟨a, b, k, hk, rfl | rfl, rfl⟩ := (mem_baseCells hp).1 hb
+          · simp [Finset.piecewise, hb, e, hk, initialContents]
+          · rcases eq_or_ne a b with rfl | ha
+            · simp [Finset.piecewise, hb, e, hk, initialContents]
+            · simp [Finset.piecewise, hb, e, hk, ha, initialContents]
+        · simp only [Finset.piecewise, hb, ↓reduceIte, ← hst.2 c]
+          rw [e, ite_eq_right fun ⟨b, k, hk, _, hc⟩ =>
+              hb ((mem_baseCells hp).2 ⟨b, p, k, hk, .inr rfl, hc⟩),
+            ite_eq_right fun ⟨b, k, hk, hc⟩ =>
+              hb ((mem_baseCells hp).2 ⟨p, b, k, hk, .inl rfl, (Sum.inl.inj hc).symm⟩)]⟩
+    simp only [hCn.1, hCn.2, implies_true, ↓reduceIte, true_and, List.map_singleton,
+      List.sum_singleton, hD, hΨ _ _ hst₂]
+  · exact (sum_eq_zero fun C _ => ite_eq_right_iff.2 fun h => absurd h.2.2.2.1 hc2).symm
   · exact (sum_eq_zero fun C _ => ite_eq_right_iff.2 fun h => absurd ⟨h.1, h.2.2.1⟩ hc1).symm
-  rw [List.map_singleton, List.sum_singleton]
-  refine sum_congr rfl fun C _ => ?_
-  -- the strings that `p` reads
-  set WC : List (List (Cell M U0 U1 ⊕ (Fin (K + K) × Fin U0)) × List Bool) :=
-    List.ofFn fun b => ((indicesBelow (n b p)).map fun k => if b = p then .inr (p, k) else
-      .inl ⟨Fin.castAdd A' p, .init b p k⟩, segmentString cb fun s => C s b) with hWC
-  obtain ⟨t₂, h3, h4⟩ := putStrings_spec hκ hub (v := Sum.elim
-    (fun c => initialContents cb R C p c.unit) fun d =>
-      unitsOf ub (segmentString cb fun s => C s p) d.2)
-    WC (by
-      rw [hWC, List.ofFn_eq_map, List.flatMap_map]
-      exact List.nodup_flatMap_map (List.nodup_finRange _) (fun _ => nodup_indicesBelow _)
-        fun b k b' k' h => by by_cases hb : b = p <;> by_cases hb' : b' = p <;> simp_all)
-    (by
-      simp only [WC, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff, List.getElem_map]
-      intro b i hi
-      split_ifs with hb <;> simp [initialContents, hb]) t₁
-  rw [show (baseBody ρ n key dkey p).readKeys = WC.map fun w => w.1.map (Sum.elim key dkey) by
-      simp [WC, baseBody, List.map_ofFn, Function.comp_def, apply_ite],
-    show (List.ofFn fun b => segmentString cb (fun s => C s b) ++ [true]) =
-      WC.map fun w => w.2 ++ [true] by simp [WC, List.map_ofFn, Function.comp_def], h4]
-  have hcC : (∀ w ∈ WC, unitCount ub w.2 = w.1.length) ↔
-      ∀ b, unitCount ub (segmentString cb fun s => C s b) = n b p := by
-    simp [WC]
-  simp only [hcC, hc1.1, hc1.2, hc2, implies_true, true_and]
-  by_cases hC : ∀ s, cat (C s) = w (s, true)
-  swap
-  · simp [hC]
-  by_cases hn : ∀ b, unitCount ub (segmentString cb fun s => C s b) = n b p
-  swap
-  · simp [hC, hn]
-  have hget (a : Cell M U0 U1 ⊕ (Fin (K + K) × Fin U0)) := (h3 (hcC.2 hn)).2 a
-  simp only [(h1 (hcR.2 hc2)).2] at hget
-  have hmR (c : Cell M U0 U1) : Sum.inl c ∈ WR.flatMap Prod.fst ↔
-      ∃ (b : Fin (K + K)) (k : Fin U0), (k : ℕ) < n p b ∧ c = ⟨Fin.castAdd A' p, .init p b k⟩ := by
-    simp [WR, List.mem_flatMap, List.mem_ofFn, eq_comm]
-  have hmC (c : Cell M U0 U1) : Sum.inl c ∈ WC.flatMap Prod.fst ↔
-      ∃ (b : Fin (K + K)) (k : Fin U0), (k : ℕ) < n b p ∧ b ≠ p ∧
-        c = ⟨Fin.castAdd A' p, .init b p k⟩ := by
-    simp [WC, List.mem_flatMap, List.mem_ofFn, apply_ite, eq_comm]
-  have hdC (k : Fin U0) : Sum.inr (p, k) ∈ WC.flatMap Prod.fst ↔ (k : ℕ) < n p p := by
-    simp only [WC, List.mem_flatMap, List.mem_ofFn, exists_exists_eq_and, List.mem_map,
-      mem_indicesBelow]
-    refine ⟨fun ⟨b, k', hk', h⟩ => ?_, fun hk => ⟨p, k, hk, by simp⟩⟩
-    split_ifs at h with hbp; simp_all
-  have hD : (∀ k ∈ indicesBelow (n p p), tget (key ⟨Fin.castAdd A' p, .init p p k⟩) t₂ =
-      tget (dkey (p, k)) t₂) ↔ ∀ k : Fin U0, unitsOf ub (segmentString cb fun s => R s p) k =
-        unitsOf ub (segmentString cb fun s => C s p) k := by
-    have e (k : Fin U0) (hk : (k : ℕ) < n p p) : tget (key ⟨Fin.castAdd A' p, .init p p k⟩) t₂ =
-        tget (dkey (p, k)) t₂ ↔ unitsOf ub (segmentString cb fun s => R s p) k =
-          unitsOf ub (segmentString cb fun s => C s p) k := by
-      have e1 := hget (.inl ⟨Fin.castAdd A' p, .init p p k⟩)
-      have e2 := hget (.inr (p, k))
-      simp only [Sum.elim_inl, Sum.elim_inr, hmC, hmR, hdC, hk, ne_eq, Cell.mk.injEq,
-        UnitId.init.injEq, true_and, ↓existsAndEq, and_true, exists_eq_right_right',
-        not_true_eq_false, and_false, ↓reduceIte, exists_eq_right', initialContents] at e1 e2
-      exact e1.symm ▸ e2.symm ▸ (ofBits_bits_injective hub).eq_iff
-    refine ⟨fun h k => ?_, fun h k hk => (e k ((mem_indicesBelow _).1 hk)).2 (h k)⟩
-    by_cases hk : (k : ℕ) < n p p
-    · exact (e k hk).1 (h k ((mem_indicesBelow _).2 hk))
-    · rw [unitsOf_eq_none.2 (by rw [hc2 p]; omega), unitsOf_eq_none.2 (by rw [hn p]; omega)]
-  have hst₂ : Stores ub key t₂
-      ((baseCells n o grp g p).piecewise (fun c => initialContents cb R C p c.unit) σ) := by
-    refine ⟨(h3 (hcC.2 hn)).1 ((h1 (hcR.2 hc2)).1 hst.1), fun c => ?_⟩
-    have e := by simpa only [Sum.elim_inl] using hget (.inl c)
-    by_cases hb : c ∈ baseCells n o grp g p
-    · obtain ⟨a, b, k, hk, hab, rfl⟩ := (mem_baseCells hp).1 hb
-      rcases eq_or_ne a p with rfl | ha
-      · simp [Finset.piecewise, hb, e, hmC, hmR, hk, initialContents]
-      · obtain rfl := hab.resolve_left ha
-        simp [Finset.piecewise, hb, e, hmC, hk, ha, initialContents]
-    · rw [e, ite_eq_right fun h => let ⟨b, k, hk, _, hc⟩ := (hmC c).1 h
-          hb ((mem_baseCells hp).2 ⟨b, p, k, hk, .inr rfl, hc⟩),
-        ite_eq_right fun h => let ⟨b, k, hk, hc⟩ := (hmR c).1 h
-          hb ((mem_baseCells hp).2 ⟨p, b, k, hk, .inl rfl, hc⟩)]
-      simp only [Finset.piecewise, hb, ↓reduceIte, hst.2 c]
-  simp only [hC, hn, implies_true, ite_true, true_and, List.map_singleton, List.sum_singleton,
-    hD, hΨ _ _ hst₂]
 
 omit [Fintype Γ] [DecidableEq Γ] [Fintype S] in
 /-- The letters of a run on the sides of the tapes are those that a block writes and reads exactly
@@ -541,8 +512,8 @@ private theorem sides_iff_blockEmission (u : List (Tape.Letter S Unit Γ)) {A : 
   have e2 : sideLetters u (none, true) = Tape.emit u (.inp ()) :=
     sideLetters_channelSide u (.inp ())
   simp only [Option.forall, sideLetters_none_false, cat_eq_nil, e1, e2, funext_iff]
-  refine ⟨fun ⟨⟨h0, h1⟩, h2, h3⟩ => ⟨h0, fun ch => by
-    rcases ch with ⟨s, _ | _⟩ | ⟨⟨⟩⟩ <;> simp [blockEmission, *]⟩,
+  exact ⟨fun ⟨⟨h0, h1⟩, h2, h3⟩ => ⟨h0, fun
+      | .tp s false => (h1 s).symm | .tp s true => (h3 s).symm | .inp () => h2.symm⟩,
     fun ⟨h0, h⟩ => ⟨⟨h0, fun s => (h (.tp s false)).symm⟩, (h (.inp ())).symm,
       fun s => (h (.tp s true)).symm⟩⟩
 
@@ -562,31 +533,27 @@ theorem simulates_base (hκ : Function.Injective (Sum.elim key dkey)) (hub : 0 <
     rw [Fin.addCases_left, instructionSem, dite_eq_left_of_eq_true
       (eq_true ⟨(Fintype.equivFin Q _).isLt, (Fintype.equivFin Q _).isLt⟩),
       List.weightedSum_weightedBind]
-    simp only [Fin.eta]
-    rw [weightedSum_simSem mu cb hmu]
+    simp only [Fin.eta, weightedSum_simSem mu cb hmu]
     refine (sum_congr rfl fun u _ => by rw [weightedSum_packSem_base mu cb kinds hκ hub hp hρ
       (o := o) (w := sideLetters (List.ofFn u))
-      (fun z => (length_sideLetters_le _ z).trans (by simp))
-      (fun j => rfl) hst hΨ]).trans ?_
+      (fun z => (length_sideLetters_le _ z).trans (by simp)) (fun _ => rfl) hst hΨ]).trans ?_
     simp only [mul_sum]
     rw [sum_comm]
     refine sum_congr rfl fun R _ => sum_comm.trans (sum_congr rfl fun C _ => ?_)
     rw [partyWeight_block, blockWeight]
-    by_cases hF : InitialFits ub U0 cb (fun s => ρ s (Fin.castAdd K κ)) (fun a b => n a b)
-      (Fin.castAdd K κ) R C
-    · simp only [hF, and_true, ↓reduceIte, sides_iff_blockEmission]
-      by_cases h0 : ∀ b, R none b = []
-      · simp only [h0, implies_true, true_and, ↓reduceIte, mul_ite, mul_zero, ite_mul, zero_mul,
-          sum_mul]
-        exact sum_congr rfl fun _ _ => by split_ifs <;> rfl
-      · simp [h0]
+    split_ifs with hF h0
+    · simp only [hF, h0, implies_true, true_and, and_true, sides_iff_blockEmission,
+        mul_ite, mul_zero, ite_mul, zero_mul, sum_mul]
+      exact sum_congr rfl fun _ _ => by split_ifs <;> rfl
+    · simp [hF, sides_iff_blockEmission, h0]
     · simp [hF]
   | right κ =>
-    rw [Fin.addCases_right, instructionSem,
-      weightedSum_packSem_base mu cb kinds hκ hub hp hρ (o := o)
-      (w := fun z => if z = (none, false) then x κ else [])
-      (fun z => by split_ifs; exacts [hx κ, Nat.zero_le _])
-      (fun j => by simp only [inputOutputs]; split_ifs <;> simp) hst hΨ]
+    rw [Fin.addCases_right, instructionSem, weightedSum_packSem_base mu cb kinds hκ hub hp hρ
+      (o := o) (w := fun z => if z = (none, false) then x κ else [])
+      (fun z => by split_ifs <;> simp [hx κ])
+      (fun j => by
+        simp only [inputOutputs]
+        split_ifs <;> simp) hst hΨ]
     refine sum_congr rfl fun R _ => sum_congr rfl fun C _ => ?_
     rw [partyWeight_input]
     have h : ((∀ s, cat (R s) = if (s, false) = ((none : Option S), false) then x κ else []) ∧
@@ -595,10 +562,11 @@ theorem simulates_base (hκ : Function.Injective (Sum.elim key dkey)) (hub : 0 <
       simp only [Option.forall, Prod.mk.injEq, reduceCtorEq, and_false, and_true, ite_true,
         ite_false, cat_eq_nil]
       tauto
-    by_cases hF : InitialFits ub U0 cb (fun s => ρ s (Fin.natAdd K κ)) (fun a b => n a b)
-      (Fin.natAdd K κ) R C <;> simp_all only [Prod.mk.injEq, and_true, Bool.true_eq_false,
-        and_false, ↓reduceIte, Fin.natAdd_eq_addNat, ite_mul, one_mul, zero_mul]
-    exact if_congr Iff.rfl rfl rfl
+    simp only [← and_assoc, h, ite_mul, one_mul, zero_mul]
+    by_cases h1 : (∀ s b, R (some s) b = []) ∧ (∀ s b, C s b = []) ∧ cat (R none) = x κ
+    · simp only [h1, implies_true, true_and, and_true, ↓reduceIte]
+      exact if_congr Iff.rfl rfl rfl
+    · simp [and_assoc, h1]
 
 end Step
 

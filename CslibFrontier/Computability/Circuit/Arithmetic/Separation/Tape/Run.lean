@@ -94,9 +94,9 @@ theorem mem_contents {S Γ : Type*} [Fintype S] [DecidableEq S] [Finite Γ]
     {t : ℕ} {W : S → List Γ} :
     W ∈ contents S Γ t ↔ ∑ s, (W s).length ≤ t := by
   classical
-  simp only [contents, Finset.mem_filter, Fintype.mem_piFinset, List.mem_wordsLe]
-  exact ⟨And.right, fun h => ⟨fun s => (Finset.single_le_sum (fun _ _ => Nat.zero_le _)
-    (Finset.mem_univ s)).trans h, h⟩⟩
+  simp only [contents, Finset.mem_filter, Fintype.mem_piFinset, List.mem_wordsLe,
+    and_iff_right_iff_imp]
+  exact fun h s => (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (mem_univ s)).trans h
 
 section Val
 
@@ -114,8 +114,8 @@ variable {S J : Type*} [Fintype S] [DecidableEq S] [Fintype J] [DecidableEq J]
 theorem val_eq_of_bdd {t t' : ℕ} {P : Series F (Ch S J × Γ)} {u : J → List Γ}
     (h : Bdd t P u) (ht : t ≤ t') : val t' P u = val t P u := by
   classical
-  refine (Finset.sum_subset (fun W hW => mem_contents.2 ((mem_contents.1 hW).trans ht)) ?_).symm
-  exact fun W _ hW => Decidable.byContradiction fun hne => hW (mem_contents.2 (h W hne))
+  exact (sum_subset (fun W hW => mem_contents.2 ((mem_contents.1 hW).trans ht)) fun W _ hW =>
+    Decidable.byContradiction fun hne => hW (mem_contents.2 (h W hne))).symm
 
 end Val
 
@@ -175,28 +175,22 @@ theorem sum_length_tup {Γ S J : Type*} [Fintype S] [Fintype J]
     ∑ z, (tup W u z).length = 2 * ∑ s, (W s).length + ∑ j, (u j).length := by
   rw [Fintype.sum_equiv (chSumEquiv S J) _
     (Sum.elim (fun x : S × Bool => (W x.1).length) fun j => (u j).length)
-    fun z => by cases z <;> rfl,
-    Fintype.sum_sum_type, Fintype.sum_prod_type, Finset.mul_sum]
-  simp [two_mul]
+    fun z => by cases z <;> rfl]
+  simp [Fintype.sum_prod_type, two_mul, mul_sum]
 
 private theorem ofFn_getElem? {Ω : Type*} (w : List Ω) (t : ℕ) (h : w.length ≤ t) :
     List.ofFn (fun k : Fin t => w[(k : ℕ)]?) =
       w.map some ++ List.replicate (t - w.length) none := by
-  apply List.ext_getElem
-  · simp; omega
-  · intro k h1 h2
-    rw [List.getElem_ofFn]
-    by_cases hk : k < w.length
-    · rw [List.getElem_append_left (by simpa using hk)]
-      simp [hk]
-    · rw [List.getElem_append_right (by simpa using hk)]
-      simp; omega
+  refine List.ext_getElem (by simp; omega) fun k h1 h2 => ?_
+  rw [List.getElem_ofFn, List.getElem_append]
+  split_ifs with hk
+  · simp [show k < w.length by simpa using hk]
+  · simp [List.getElem?_eq_none (show w.length ≤ k by simp at hk; omega)]
 
 theorem emit_idle {Γ S J : Type*} [DecidableEq S] [DecidableEq J]
     (w : List (Ch S J × Γ)) (j : ℕ) :
     emit (w.map some ++ List.replicate j none) = proj w := by
-  rw [emit, List.reduceOption_append]
-  simp [List.reduceOption]
+  simp [emit, List.reduceOption]
 
 section Runs
 
@@ -215,55 +209,40 @@ theorem exists_run {n : ℕ} {P : Series F (Ch S J × Γ)} (hP : RatLe n P) :
             hat P (tup W u) := by
   obtain ⟨Q, i1, i2, mu, i, e, hcard, hmu⟩ := hP.idle.normal
   refine ⟨Q, i1, i2, mu, i, e, hcard, fun t ht u => ?_⟩
-  have hne (o : Fin t → Letter S J Γ) (h : List.ofFn o = []) : False := by
-    have := congrArg List.length h
-    simp at this; omega
-  rw [runVal, Finset.sum_congr rfl fun o _ => by rw [hmu _ (hne o)]]
+  rw [runVal, Finset.sum_congr rfl fun o _ => by rw [hmu _ (by simp; omega)]]
   simp only [hat]
   rw [Finset.sum_sigma']
-  symm
-  refine Finset.sum_of_injOn (fun x k => x.2[(k : ℕ)]?) ?_ (by simp) ?_ ?_
+  have hlen (W : S → List Γ) (w : List (Ch S J × Γ)) (hp : proj w = tup W u)
+      (hb : 2 * ∑ s, (W s).length + ∑ j, (u j).length ≤ t) : w.length ≤ t :=
+    ((sum_length_proj w).symm.trans (by rw [hp, sum_length_tup])).trans_le hb
+  refine (Finset.sum_of_injOn (fun x (k : Fin t) => x.2[(k : ℕ)]?) ?_ (by simp) ?_ ?_).symm
   · rintro ⟨W, w⟩ hx ⟨W', w'⟩ hx' h
     simp only [coe_sigma, Set.mem_sigma_iff, mem_coe, mem_filter, mem_fib] at hx hx'
-    obtain ⟨⟨-, hb⟩, hp⟩ := hx
-    obtain ⟨⟨-, hb'⟩, hp'⟩ := hx'
-    have l1 : w.length ≤ t := by rwa [← sum_length_proj w, hp, sum_length_tup]
-    have l2 : w'.length ≤ t := by rwa [← sum_length_proj w', hp', sum_length_tup]
-    obtain rfl : w = w' := List.ext_getElem? fun k => by
-      by_cases hk : k < t
-      · exact congrFun h ⟨k, hk⟩
-      · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
-    obtain rfl : W = W' := funext fun s => congrFun (hp.symm.trans hp') (.tp s false)
-    rfl
+    have l1 := hlen W w hx.2 hx.1.2
+    have l2 := hlen W' w' hx'.2 hx'.1.2
+    obtain rfl : w = w' := List.ext_getElem? fun k =>
+      if hk : k < t then congrFun h ⟨k, hk⟩
+      else by rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
+    exact Sigma.ext (funext fun s => congrFun (hx.2.symm.trans hx'.2) (.tp s false)) HEq.rfl
   · intro o _ ho
     by_contra hcon
     have hm : Matched (List.ofFn o) u := of_not_not fun hm => hcon (ite_eq_right hm)
-    rw [ite_eq_left hm] at hcon
-    obtain ⟨w, j, hw⟩ := idle_ne_zero P _ hcon
-    have hlen : w.length + j = t := by simpa using (congrArg List.length hw).symm
-    apply ho
-    have hproj : proj w = tup (fun s => proj w (.tp s false)) u := by
-      rw [Matched, hw, emit_idle] at hm
-      funext z
-      rcases z with ⟨s, _ | _⟩ | j
-      · rfl
-      · exact (hm.1 s).symm
-      · exact hm.2 j
-    have hlen2 := sum_length_proj w
-    rw [hproj, sum_length_tup] at hlen2
-    refine ⟨⟨fun s => proj w (.tp s false), w⟩, ?_, ?_⟩
-    · simp only [coe_sigma, Set.mem_sigma_iff, mem_coe, mem_filter, mem_fib, mem_contents]
-      exact ⟨⟨by omega, by omega⟩, hproj⟩
-    · apply List.ofFn_injective
-      rw [hw, ofFn_getElem? w t (by omega)]
-      congr 2
-      omega
+    obtain ⟨w, j, hw⟩ := idle_ne_zero P _ (ite_eq_left hm ▸ hcon)
+    have hlen1 : w.length + j = t := by simpa using (congrArg List.length hw).symm
+    rw [Matched, hw, emit_idle] at hm
+    have hproj : proj w = tup (fun s => proj w (.tp s false)) u :=
+      funext fun | .tp _ false => rfl | .tp s true => (hm.1 s).symm | .inp j => hm.2 j
+    have hlen2 : 2 * ∑ s, (proj w (.tp s false)).length + ∑ j, (u j).length = w.length := by
+      rw [← sum_length_tup, ← hproj, sum_length_proj]
+    exact ho ⟨⟨fun s => proj w (.tp s false), w⟩,
+      mem_coe.2 (mem_sigma.2 ⟨mem_filter.2 ⟨mem_contents.2 (by dsimp only; omega),
+        by dsimp only; omega⟩, mem_fib.2 hproj⟩),
+      List.ofFn_injective (by
+        rw [hw, ofFn_getElem? w t (by omega), show t - w.length = j by omega])⟩
   · rintro ⟨W, w⟩ hx
     simp only [mem_sigma, mem_filter, mem_fib] at hx
-    obtain ⟨⟨-, hb⟩, hp⟩ := hx
-    rw [ofFn_getElem? w t (by rwa [← sum_length_proj w, hp, sum_length_tup]), ite_eq_left _,
-      idle_apply]
-    rw [Matched, emit_idle, hp]
+    rw [ofFn_getElem? w t (hlen W w hx.2 hx.1.2), ite_eq_left _, idle_apply]
+    rw [Matched, emit_idle, hx.2]
     exact ⟨fun _ => rfl, fun _ => rfl⟩
 
 /-- A bounded rational program is realized by a weighted automaton of dimension at most `n + 3`. -/
@@ -274,13 +253,10 @@ theorem exists_run_val {n : ℕ} {P : Series F (Ch S J × Γ)} (hP : RatLe n P) 
   obtain ⟨Q, i1, i2, mu, i, e, hcard, H⟩ := exists_run hP
   refine ⟨Q, i1, i2, mu, i, e, hcard, fun t₀ t u hb ht => ?_⟩
   rw [H t (by omega) u, val]
-  symm
-  refine Finset.sum_subset (fun W hW => ?_) fun W _ hW => ?_
-  · rw [mem_contents] at hW
-    rw [mem_filter, mem_contents]
-    omega
-  · by_contra hne
-    exact hW (mem_contents.2 (hb W hne))
+  refine (Finset.sum_subset (fun W hW => by simp only [mem_filter, mem_contents] at hW ⊢; omega)
+    fun W _ hW => by
+      by_contra hne
+      exact hW (mem_contents.2 (hb W hne))).symm
 
 end Runs
 
@@ -302,8 +278,7 @@ variable {Γ S J : Type*} [DecidableEq S] [DecidableEq J]
 
 theorem emit_appendR (o o' : List (Letter S J Γ)) (z : Ch S J) :
     emit (o ++ o') z = emit o z ++ emit o' z := by
-  unfold emit
-  rw [List.reduceOption_append, proj_append]
+  rw [emit, emit, emit, List.reduceOption_append, proj_append]
 
 @[simp] theorem emit_nil (z : Ch S J) : emit ([] : List (Letter S J Γ)) z = [] := rfl
 
@@ -311,35 +286,22 @@ theorem emit_appendR (o o' : List (Letter S J Γ)) (z : Ch S J) :
 
 theorem emit_some (z z' : Ch S J) (γ : Γ) :
     emit ([some (z', γ)] : List (Letter S J Γ)) z = if z' = z then [γ] else [] := by
-  unfold emit
-  rw [List.reduceOption_cons_of_some, List.reduceOption_nil, proj_cons, proj_nil]
+  rw [emit, List.reduceOption_cons_of_some, List.reduceOption_nil, proj_cons, proj_nil]
 
 theorem emit_length_le (o : List (Letter S J Γ)) (z : Ch S J) :
-    (emit o z).length ≤ o.length := by
-  induction o with
-  | nil => simp
-  | cons a o ih =>
-    rw [← List.singleton_append, emit_appendR, List.length_append, List.length_append]
-    have hstep : (emit [a] z).length ≤ 1 := by
-      rcases a with _ | ⟨z', γ⟩
-      · simp
-      · rw [emit_some]
-        split_ifs <;> simp
-    simpa using Nat.add_le_add hstep ih
+    (emit o z).length ≤ o.length :=
+  (List.length_map _).trans_le ((List.length_filter_le _ _).trans (List.reduceOption_length_le o))
 
 /-- The letter emitted at a step sits at the position counted before that step. -/
 theorem emit_getElem (o : List (Letter S J Γ)) (z : Ch S J) (τ : ℕ) (γ : Γ)
     (h : o[τ]? = some (some (z, γ))) :
     (emit o z)[(emit (o.take τ) z).length]? = some γ := by
-  have hτ : τ < o.length := (List.getElem?_eq_some_iff.1 h).1
-  have ho : o = o.take τ ++ ([some (z, γ)] ++ o.drop (τ + 1)) := by
-    conv_lhs => rw [← List.take_append_drop τ o, List.drop_eq_getElem_cons hτ]
-    rw [(List.getElem?_eq_some_iff.1 h).2]
-    rfl
-  conv_lhs => rw [ho]
-  rw [emit_appendR, emit_appendR, emit_some, ite_eq_left rfl,
-    List.take_append_of_le_length (by simp; omega),
-    List.take_take, min_self, List.getElem?_append_right le_rfl, Nat.sub_self]
+  obtain ⟨hτ, hget⟩ := List.getElem?_eq_some_iff.1 h
+  conv_lhs =>
+    arg 1
+    rw [← List.take_append_drop τ o, List.drop_eq_getElem_cons hτ, hget]
+  rw [← List.singleton_append, emit_appendR, emit_appendR, emit_some, ite_eq_left rfl,
+    List.getElem?_append_right le_rfl, Nat.sub_self]
   rfl
 
 /-- Every letter of a channel is emitted at some step. -/
@@ -351,22 +313,14 @@ theorem exists_emit (o : List (Letter S J Γ)) (z : Ch S J) (p : ℕ)
   | append_singleton o a ih =>
     by_cases h : p < (emit o z).length
     · obtain ⟨τ, γ, h1, h2, h3⟩ := ih h
-      refine ⟨τ, γ, by simp; omega, ?_, ?_⟩
-      · rw [List.getElem?_append_left h1, h2]
-      · rw [List.take_append_of_le_length h1.le, h3]
-    · rw [emit_appendR, List.length_append] at hp
-      rcases a with _ | ⟨z', γ⟩
-      · simp at hp
-        omega
-      · rw [emit_some] at hp
+      exact ⟨τ, γ, by simp; omega, by rwa [List.getElem?_append_left h1],
+        by rwa [List.take_append_of_le_length h1.le]⟩
+    · rcases a with _ | ⟨z', γ⟩
+      · simp [emit_appendR] at hp; omega
+      · rw [emit_appendR, emit_some] at hp
         split_ifs at hp with hz
-        · subst hz
-          refine ⟨o.length, γ, by simp, by simp, ?_⟩
-          rw [List.take_append_of_le_length le_rfl, List.take_length]
-          simp at hp
-          omega
-        · simp at hp
-          omega
+        · exact ⟨o.length, γ, by simp, by simp [hz], by simp at hp ⊢; omega⟩
+        · simp at hp; omega
 
 end Emit
 
@@ -389,10 +343,7 @@ theorem length_wordOf (v : List (List Γ)) :
     (wordOf v).length = (v.map List.length).sum + v.length := by
   induction v with
   | nil => rfl
-  | cons l v ih =>
-    rw [wordOf_cons]
-    simp [ih]
-    omega
+  | cons l v ih => simp [wordOf_cons, ih]; omega
 
 variable {n : ℕ}
 
@@ -404,9 +355,7 @@ variable {n : ℕ}
 
 theorem base_succ (u : Fin n → List Γ) (k : Fin n) :
     base u (k + 1) = base u k + (u k).length + 1 := by
-  unfold base
-  rw [List.take_add_one, wordOf_append, List.length_append]
-  simp [wordOf]
+  simp [base, List.take_add_one, wordOf]
   omega
 
 private theorem ofFn_split (u : Fin n → List Γ) (k : Fin n) :
@@ -424,16 +373,13 @@ theorem wordOf_getElem (u : Fin n → List Γ) (k : Fin n) (p : ℕ) :
 theorem base_add_lt (u : Fin n → List Γ) (k : Fin n) :
     base u k + (u k).length < (wordOf (List.ofFn u)).length := by
   conv_rhs => rw [ofFn_split u k]
-  rw [wordOf_append, wordOf_cons, List.length_append, List.length_append,
-    List.length_cons, List.length_map]
-  unfold base
-  omega
+  simp [wordOf_append, wordOf_cons, base]
 
 private theorem eq_of_prefix (l m : List Γ) (r : List (Option Γ))
     (h : ∀ p ≤ m.length, (l.map some ++ none :: r)[p]? = (m.map some ++ [none])[p]?) :
     l = m := by
   induction m generalizing l with
-  | nil => cases l with | nil => rfl | cons a l => simpa using h 0 (by simp)
+  | nil => cases l with | nil => rfl | cons _ _ => simpa using h 0 (by simp)
   | cons b m ih =>
     cases l with
     | nil => simpa using h 0 (by simp)
@@ -450,16 +396,10 @@ theorem eq_of_read (u v : Fin n → List Γ)
   induction k using (measure (Fin.val : Fin n → ℕ)).wf.induction with
   | h k ih =>
     have hb : base u k = base v k := by
-      unfold base
-      congr 2
-      apply List.ext_getElem
-      · simp
-      · intro i h1 _
-        simp only [List.getElem_take, List.getElem_ofFn]
-        simp only [List.length_take, List.length_ofFn, lt_min_iff] at h1
-        exact ih ⟨i, h1.2⟩ h1.1
-    refine eq_of_prefix (u k) (v k) (wordOf ((List.ofFn u).drop (k + 1))) fun p hp => ?_
-    rw [← wordOf_getElem, hb, h k p hp]
+      refine congrArg (List.length ∘ wordOf) (List.ext_getElem (by simp) fun i h1 _ => ?_)
+      simp only [List.length_take, List.length_ofFn, lt_min_iff] at h1
+      simpa using ih ⟨i, h1.2⟩ h1.1
+    exact eq_of_prefix (u k) (v k) _ fun p hp => by rw [← wordOf_getElem, hb, h k p hp]
 
 /-- The one-hot Boolean encoding of the separator-delimited input words. -/
 @[expose] def code [DecidableEq Γ] (N : ℕ) (u : Fin n → List Γ) :
@@ -547,23 +487,21 @@ theorem Good.place_zero {x : Fin N × Option Γ → Bool} (h : Good i e x o q P 
   · induction m with
     | zero => simp [h.zero (.inp ⟨0, hm⟩) rfl, place0]
     | succ m ih =>
-      have hm' : m < n := Nat.lt_of_succ_lt hm
-      rw [h.link ⟨m, hm'⟩ ⟨m + 1, hm⟩ rfl, h.place_last, ih hm']
-      simpa [place0] using (base_succ (fun j => emit (List.ofFn o) (.inp j)) ⟨m, hm'⟩).symm
+      rw [h.link ⟨m, Nat.lt_of_succ_lt hm⟩ ⟨m + 1, hm⟩ rfl, h.place_last, ih (Nat.lt_of_succ_lt hm)]
+      simpa [place0] using (base_succ (fun j => emit (List.ofFn o) (.inp j)) ⟨m, _⟩).symm
 
 theorem Good.contents {x : Fin N × Option Γ → Bool} (h : Good i e x o q P c)
     (s : S) (b : Bool) (p : Fin M) :
     c s p = (emit (List.ofFn o) (.tp s b))[p.val]? := by
   by_cases hp : p.val < (emit (List.ofFn o) (.tp s b)).length
   · obtain ⟨τ, γ, h1, h2, h3⟩ := exists_emit _ _ _ hp
-    rw [List.length_ofFn] at h1
-    have hP : P (.tp s b) (Fin.castSucc ⟨τ, h1⟩) = p :=
-      Fin.ext (by rw [h.place, h.zero _ rfl, Fin.val_castSucc, zero_add, h3])
-    rw [← hP, h.write s b ⟨τ, h1⟩ γ (by simpa [List.getElem?_ofFn, h1] using h2), hP,
+    have h1' : τ < t := by simpa using h1
+    have hP : P (.tp s b) (Fin.castSucc ⟨τ, h1'⟩) = p :=
+      Fin.ext (by rw [h.place, h.zero (.tp s b) rfl, Fin.val_castSucc, zero_add, h3])
+    rw [← hP, h.write s b ⟨τ, h1'⟩ γ (by simpa [List.getElem?_ofFn, h1'] using h2), hP,
       ← h3, emit_getElem _ _ _ _ h2]
-  · rw [List.getElem?_eq_none (by omega), h.blank s b p]
-    rw [Fin.le_def, h.place_last, h.zero _ rfl]
-    omega
+  · rw [List.getElem?_eq_none (by omega), h.blank s b p (by
+      simp only [Fin.le_def, h.place_last, h.zero (.tp s b) rfl]; omega)]
 
 theorem Good.matched [DecidableEq Γ] (hM : t < M) (h : Good i e (code N u) o q P c) :
     Matched (List.ofFn o) u := by
@@ -571,24 +509,20 @@ theorem Good.matched [DecidableEq Γ] (hM : t < M) (h : Good i e (code N u) o q 
     (congrFun (eq_of_read u (fun j => emit (List.ofFn o) (.inp j)) fun k p hp => ?_) j).symm⟩
   · by_cases hp : p < M
     · rw [← h.contents s false ⟨p, hp⟩, ← h.contents s true ⟨p, hp⟩]
-    · have h1 := emit_length_le (List.ofFn o) (.tp s false)
-      have h2 := emit_length_le (List.ofFn o) (.tp s true)
-      simp only [List.length_ofFn] at h1 h2
-      rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
+    · rw [List.getElem?_eq_none (((emit_length_le _ _).trans_eq (List.length_ofFn ..)).trans
+          (by omega)), List.getElem?_eq_none (((emit_length_le _ _).trans_eq
+          (List.length_ofFn ..)).trans (by omega))]
   · rcases hp.lt_or_eq with hp | rfl
     · obtain ⟨τ, γ, h1, h2, h3⟩ := exists_emit _ _ _ hp
-      rw [List.length_ofFn] at h1
-      obtain ⟨_, hx⟩ := h.read k ⟨τ, h1⟩ γ (by simpa [List.getElem?_ofFn, h1] using h2)
+      have h1' : τ < t := by simpa using h1
+      obtain ⟨_, hx⟩ := h.read k ⟨τ, h1'⟩ γ (by simpa [List.getElem?_ofFn, h1'] using h2)
+      rw [List.getElem?_append_left (by simpa using hp), List.getElem?_map, ← h3,
+        emit_getElem _ _ _ _ h2]
       have hx' := of_decide_eq_true hx
-      rw [h.place, h.place_zero, Fin.val_castSucc, h3] at hx'
-      simp only [place0] at hx'
-      rw [hx', List.getElem?_append_left (by simpa using hp), List.getElem?_map,
-        ← h3, emit_getElem _ _ _ _ h2]
-      rfl
+      rw [h.place, h.place_zero, Fin.val_castSucc] at hx'
+      exact hx'
     · obtain ⟨_, hx⟩ := h.sep k
-      have hx' := of_decide_eq_true hx
-      rw [h.place_last, h.place_zero] at hx'
-      simpa [place0] using hx'
+      simpa [h.place_last, h.place_zero, place0] using of_decide_eq_true hx
 
 end Forward
 
@@ -597,23 +531,18 @@ section Backward
 variable {Γ S Q : Type*} [DecidableEq S] {n t M N : ℕ}
 variable {i e : Q} {u : Fin n → List Γ} {o : Fin t → Letter S (Fin n) Γ} {q : Fin (t + 1) → Q}
 
-private theorem emit_take_le (o : Fin t → Letter S (Fin n) Γ) (z : Ch S (Fin n)) (τ : ℕ) :
-    (emit ((List.ofFn o).take τ) z).length ≤ (emit (List.ofFn o) z).length := by
-  conv_rhs => rw [← List.take_append_drop τ (List.ofFn o), emit_appendR, List.length_append]
-  omega
-
 private theorem place_lt (hM : N + t < M) (hN : (wordOf (List.ofFn u)).length ≤ N)
     (hu : ∀ j, emit (List.ofFn o) (.inp j) = u j) (z : Ch S (Fin n)) (τ : ℕ) :
     place0 o z + (emit ((List.ofFn o).take τ) z).length < M := by
-  have h1 := emit_take_le o z τ
+  have h1 : (emit ((List.ofFn o).take τ) z).length ≤ (emit (List.ofFn o) z).length := by
+    conv_rhs => rw [← List.take_append_drop τ (List.ofFn o), emit_appendR, List.length_append]
+    omega
   rcases z with ⟨s, b⟩ | j
-  · have h2 := emit_length_le (List.ofFn o) (.tp s b)
-    simp only [place0, List.length_ofFn] at h2 ⊢
-    omega
-  · have h2 := base_add_lt u j
-    simp only [place0, funext hu]
+  · have := (emit_length_le (List.ofFn o) (.tp s b)).trans_eq (List.length_ofFn ..)
+    simp only [place0]; omega
+  · have := base_add_lt u j
     rw [hu] at h1
-    omega
+    simp only [place0, funext hu]; omega
 
 theorem exists_good [DecidableEq Γ] (hM : N + t < M) (hN : (wordOf (List.ofFn u)).length ≤ N)
     (h : Matched (List.ofFn o) u) (hi : q 0 = i) (he : q (Fin.last t) = e) :
@@ -622,35 +551,29 @@ theorem exists_good [DecidableEq Γ] (hM : N + t < M) (hN : (wordOf (List.ofFn u
   have h3 : (fun j => emit (List.ofFn o) (.inp j)) = u := funext h.2
   refine ⟨fun z τ => ⟨_, place_lt hM hN h.2 z τ⟩,
     fun s p => (emit (List.ofFn o) (.tp s false))[p.val]?, hi, he,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rintro (⟨s, b⟩ | j) hz <;> simp_all [Ch.start, place0]
-  · intro z τ
-    fin_index [emit_take_succ]
-  · intro j j' hj
-    simp [place0, List.take_of_length_le, h.2, hj, base_succ]
-  · intro s b τ γ ho
-    have hg := emit_getElem (List.ofFn o) (.tp s b) τ γ (by simp [ho])
-    cases b <;> simpa [place0, h.1 s] using hg
-  · intro s b p hp
-    rw [Fin.le_def] at hp
-    simp only [place0, Fin.val_last, zero_add] at hp
-    rw [List.take_of_length_le (by simp)] at hp
-    cases b <;> exact List.getElem?_eq_none (by simpa [h.1 s] using hp)
+    by rintro (⟨s, b⟩ | j) hz <;> simp_all [Ch.start, place0],
+    fun z τ => by fin_index [emit_take_succ],
+    fun j j' hj => by simp [place0, List.take_of_length_le, h.2, hj, base_succ],
+    fun s b τ γ ho => by
+      have hg := emit_getElem (List.ofFn o) (.tp s b) τ γ (by simp [ho])
+      cases b <;> simpa [place0, h.1 s] using hg,
+    fun s b p hp => by
+      cases b <;> exact List.getElem?_eq_none (by
+        simpa [Fin.le_def, place0, List.take_of_length_le, h.1 s] using hp),
+    ?_, ?_⟩
   · intro j τ γ ho
-    have hg := emit_getElem (List.ofFn o) (.inp j) τ γ (by simp [ho])
-    rw [h.2] at hg
-    have hlt := (List.getElem?_eq_some_iff.1 hg).1
+    have hg := h.2 j ▸ emit_getElem (List.ofFn o) (.inp j) τ γ (by simp [ho])
     have hb := base_add_lt u j
+    have hlt := (List.getElem?_eq_some_iff.1 hg).1
     simp only [place0, h3, Fin.val_castSucc]
     refine ⟨by omega, decide_eq_true ?_⟩
     rw [wordOf_getElem, List.getElem?_append_left (by simpa using hlt), List.getElem?_map, hg]
     rfl
   · intro j
     have hb := base_add_lt u j
-    have hP : place0 o (.inp j) + (emit ((List.ofFn o).take t) (.inp j)).length =
-        base u j + (u j).length := by simp [place0, List.take_of_length_le, h.2]
-    exact ⟨lt_of_eq_of_lt (by simpa using hP) (by omega),
-      decide_eq_true (by simp [hP, wordOf_getElem])⟩
+    exact ⟨by simp only [place0, h3, Fin.val_last,
+        List.take_of_length_le (by simp : (List.ofFn o).length ≤ t), h.2 j]; omega,
+      decide_eq_true (by simp [place0, h3, List.take_of_length_le, h.2 j, wordOf_getElem])⟩
 
 end Backward
 
@@ -696,10 +619,7 @@ theorem emit_congr (φ : J ≃ J') (o : List (Letter S J Γ)) (z : Ch S J) :
   | cons a o ih =>
     rw [List.map_cons, ← List.singleton_append, emit_appendR, ih,
       ← List.singleton_append (l := o), emit_appendR]
-    congr 1
-    rcases a with _ | ⟨z', γ⟩
-    · rfl
-    · simp [Letter.congr, emit_some]
+    rcases a with _ | ⟨z', γ⟩ <;> simp [Letter.congr, emit_some]
 
 variable {F : Type*} [CommRing F] {Q : Type} [Fintype Q] [DecidableEq Q] [Fintype Γ]
   [DecidableEq Γ] [Fintype S] [Fintype J] [Fintype J']
@@ -708,33 +628,22 @@ variable {F : Type*} [CommRing F] {Q : Type} [Fintype Q] [DecidableEq Q] [Fintyp
 theorem runVal_congr (φ : J ≃ J') (mu : Letter S J' Γ → Matrix Q Q F) (i e : Q) (t : ℕ)
     (u : J' → List Γ) :
     runVal (fun a => mu (Letter.congr S Γ φ a)) i e t (fun j => u (φ j)) = runVal mu i e t u := by
-  unfold runVal
   refine Fintype.sum_equiv (Equiv.arrowCongr (Equiv.refl _) (Letter.congr S Γ φ)) _ _ fun o => ?_
   have hl : List.ofFn (Equiv.arrowCongr (Equiv.refl (Fin t)) (Letter.congr S Γ φ) o) =
       (List.ofFn o).map (Letter.congr S Γ φ) :=
     (List.map_ofFn : List.map (Letter.congr S Γ φ) (List.ofFn o) = _).symm
-  have hm : Matched (List.ofFn o) (fun j => u (φ j)) ↔
-      Matched ((List.ofFn o).map (Letter.congr S Γ φ)) u := by
-    unfold Matched
-    refine and_congr (forall_congr' fun s => ?_) ⟨fun h j => ?_, fun h j => ?_⟩
-    · rw [← emit_congr φ (List.ofFn o) (.tp s false), ← emit_congr φ (List.ofFn o) (.tp s true)]
-      rfl
-    · simpa [Ch.congr_inp] using (emit_congr φ (List.ofFn o) (.inp (φ.symm j))).trans
-        ((h (φ.symm j)).trans (congrArg u (φ.apply_symm_apply j)))
-    · exact (emit_congr φ (List.ofFn o) (.inp j)).symm.trans (h (φ j))
-  rw [hl]
-  by_cases h : Matched (List.ofFn o) (fun j => u (φ j))
-  · rw [ite_eq_left h, ite_eq_left (hm.1 h), List.map_map]
-    rfl
-  · rw [ite_eq_right h, ite_eq_right fun h' => h (hm.2 h')]
+  simp only [hl, List.map_map]
+  exact if_congr (and_congr
+    (forall_congr' fun s => by
+      simp only [← emit_congr φ _ (.tp s false), ← emit_congr φ _ (.tp s true), Ch.congr_tp])
+    (φ.forall_congr fun j => by rw [← emit_congr φ _ (.inp j), Ch.congr_inp])) rfl rfl
 
 /-- **Change of rings**: the value of an automaton with the matrices mapped by a ring
 homomorphism is the image of its value. -/
 theorem runVal_map {K : Type*} [CommRing K] (f : F →+* K) (mu : Letter S J Γ → Matrix Q Q F)
     (i e : Q) (t : ℕ) (u : J → List Γ) :
     runVal (fun a => (mu a).map f) i e t u = f (runVal mu i e t u) := by
-  unfold runVal
-  rw [map_sum]
+  rw [runVal, runVal, map_sum]
   refine Finset.sum_congr rfl fun o _ => ?_
   rw [apply_ite f, map_zero, ← Matrix.map_apply (f := f), ← RingHom.mapMatrix_apply, map_list_prod,
     List.map_map]

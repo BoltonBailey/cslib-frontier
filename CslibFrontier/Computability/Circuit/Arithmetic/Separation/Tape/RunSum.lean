@@ -295,81 +295,49 @@ variable (i e : Q) (x : Fin N × Option Γ → Bool) (g : RunAssignment Γ S Q n
   ∀ r : RunRule Γ S n t M, r.InForce →
     ¬ ∀ l ∈ ruleLits (N := N) i e r, Sum.elim x (Pi.oneHot g) l.1 = l.2
 
-private theorem good_of_respectsRules (h : RespectsRules i e x g) :
-    Good i e x g.letter g.state g.place g.content := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simpa [ruleLits, RunRule.InForce] using h .initState trivial
-  · simpa [ruleLits, RunRule.InForce] using h .finalState trivial
-  · intro z hz
-    have hM : 0 < M := (Nat.zero_le _).trans_lt (g.place z 0).isLt
-    simpa [ruleLits, hM, Fin.ext_iff] using h (.startPlace z) hz
-  · intro z τ
-    have := h (.move z τ (g.place z τ.castSucc) (g.letter τ)) trivial
-    by_cases hM : (g.place z τ.castSucc).val + (emit [g.letter τ] z).length < M
-    · simpa [ruleLits, hM, Fin.ext_iff] using this
-    · simp [ruleLits, hM] at this
-  · intro j j' hj
-    have := h (.nextInput j j' (g.place (.inp j) (Fin.last t))) hj
-    by_cases hM : (g.place (.inp j) (Fin.last t)).val + 1 < M
-    · simpa [ruleLits, hM, Fin.ext_iff] using this
-    · simp [ruleLits, hM] at this
-  · intro s b τ γ ho
-    simpa [ruleLits, ho] using h (.readTape s b τ γ (g.place (.tp s b) τ.castSucc)) trivial
-  · intro s b p hp
-    simpa [ruleLits] using h (.blankTape s b (g.place (.tp s b) (Fin.last t)) p) hp
-  · intro j τ γ ho
-    have := h (.readInput j τ γ (g.place (.inp j) τ.castSucc)) trivial
-    by_cases hN : (g.place (.inp j) τ.castSucc).val < N
-    · exact ⟨hN, by simpa [ruleLits, ho, hN] using this⟩
-    · simp [ruleLits, ho, hN] at this
-  · intro j
-    have := h (.endInput j (g.place (.inp j) (Fin.last t))) trivial
-    by_cases hN : (g.place (.inp j) (Fin.last t)).val < N
-    · exact ⟨hN, by simpa [ruleLits, hN] using this⟩
-    · simp [ruleLits, hN] at this
-
-private theorem respectsRules_of_good (h : Good i e x g.letter g.state g.place g.content) :
-    RespectsRules i e x g := by
-  rintro (_ | _ | z | ⟨z, τ, m, a⟩ | ⟨j, j', m⟩ | ⟨s, b, τ, γ, m⟩ | ⟨s, b, m, p⟩ | ⟨j, τ, γ, m⟩ |
-    ⟨j, m⟩) hr hl
-  · simp [ruleLits, h.first] at hl
-  · simp [ruleLits, h.last] at hl
-  · have hM : 0 < M := (Nat.zero_le _).trans_lt (g.place z 0).isLt
-    exact (by simpa [ruleLits, hM] using hl : _ ≠ _) (Fin.ext (h.zero z hr))
-  · simp only [ruleLits, List.forall_mem_cons, RunBit.elim_place, RunBit.elim_letter,
-      decide_eq_true_eq] at hl
-    obtain ⟨rfl, rfl, hl⟩ := hl
-    have hs := h.step z τ
-    rw [dite_eq_left (hs ▸ (g.place z τ.succ).isLt)] at hl
-    exact (by simpa using hl : _ ≠ _) (Fin.ext hs)
-  · simp only [ruleLits, List.forall_mem_cons, RunBit.elim_place, decide_eq_true_eq] at hl
-    obtain ⟨rfl, hl⟩ := hl
-    have hs := h.link j j' hr
-    rw [dite_eq_left (hs ▸ (g.place (.inp j') 0).isLt)] at hl
-    exact (by simpa using hl : _ ≠ _) (Fin.ext hs)
-  · simp only [ruleLits, List.forall_mem_cons, RunBit.elim_place, RunBit.elim_letter,
-      RunBit.elim_content, decide_eq_true_eq, decide_eq_false_iff_not] at hl
-    obtain ⟨ho, rfl, hl, -⟩ := hl
-    exact hl (h.write s b τ γ ho)
-  · simp only [ruleLits, List.forall_mem_cons, RunBit.elim_place, RunBit.elim_content,
-      decide_eq_true_eq, decide_eq_false_iff_not] at hl
-    obtain ⟨rfl, hl, -⟩ := hl
-    exact hl (h.blank s b p hr)
-  · simp only [ruleLits, List.forall_mem_cons, RunBit.elim_place, RunBit.elim_letter,
-      decide_eq_true_eq] at hl
-    obtain ⟨ho, rfl, hl⟩ := hl
-    obtain ⟨hN, hx⟩ := h.read j τ γ ho
-    simp [dite_eq_left hN, hx] at hl
-  · simp only [ruleLits, List.forall_mem_cons, RunBit.elim_place, decide_eq_true_eq] at hl
-    obtain ⟨rfl, hl⟩ := hl
-    obtain ⟨hN, hx⟩ := h.sep j
-    simp [dite_eq_left hN, hx] at hl
+@[local simp] private theorem not_forall_mem_dite_singleton {α : Type*} {P : Prop} [Decidable P]
+    {a : P → α} {R : α → Prop} :
+    (¬ ∀ x ∈ (if h : P then [a h] else []), R x) ↔ ∃ h : P, ¬ R (a h) := by
+  by_cases h : P <;> simp [h]
 
 /-- **The forbidding clauses check certificates**: an assignment respects the rules in force
 exactly when it is a certificate of a run from `i` to `e` on the input with code `x`. -/
 theorem respectsRules_iff_good :
-    RespectsRules i e x g ↔ Good i e x g.letter g.state g.place g.content :=
-  ⟨good_of_respectsRules i e x g, respectsRules_of_good i e x g⟩
+    RespectsRules i e x g ↔ Good i e x g.letter g.state g.place g.content := by
+  refine ⟨fun h => ⟨
+    by simpa [ruleLits, RunRule.InForce] using h .initState trivial,
+    by simpa [ruleLits, RunRule.InForce] using h .finalState trivial,
+    fun z hz =>
+      (show ∃ _ : 0 < M, _ by simpa [ruleLits, Fin.ext_iff] using h (.startPlace z) hz).2,
+    fun z τ => (show ∃ _ : _ < M, _ by
+      simpa [ruleLits, not_and, Fin.ext_iff] using
+        h (.move z τ (g.place z τ.castSucc) (g.letter τ)) trivial).2,
+    fun j j' hj => (show ∃ _ : _ < M, _ by
+      simpa [ruleLits, not_and, Fin.ext_iff] using
+        h (.nextInput j j' (g.place (.inp j) (Fin.last t))) hj).2,
+    fun s b τ γ ho => by
+      simpa [ruleLits, ho] using h (.readTape s b τ γ (g.place (.tp s b) τ.castSucc)) trivial,
+    fun s b p hp => by
+      simpa [ruleLits] using h (.blankTape s b (g.place (.tp s b) (Fin.last t)) p) hp,
+    fun j τ γ ho => by
+      simpa [ruleLits, not_and, ho] using
+        h (.readInput j τ γ (g.place (.inp j) τ.castSucc)) trivial,
+    fun j => by
+      simpa [ruleLits, not_and] using h (.endInput j (g.place (.inp j) (Fin.last t))) trivial⟩,
+    fun h => ?_⟩
+  rintro (_ | _ | z | ⟨z, τ, m, a⟩ | ⟨j, j', m⟩ | ⟨s, b, τ, γ, m⟩ | ⟨s, b, m, p⟩ | ⟨j, τ, γ, m⟩ |
+    ⟨j, m⟩) hr
+  · simp [ruleLits, h.first]
+  · simp [ruleLits, h.last]
+  · simpa [ruleLits, Fin.ext_iff] using ⟨Nat.zero_lt_of_lt (g.place z 0).isLt, h.zero z hr⟩
+  · simpa [ruleLits, not_and, Fin.ext_iff] using fun h1 h2 =>
+      h1 ▸ h2 ▸ ⟨h.step z τ ▸ (g.place z τ.succ).isLt, h.step z τ⟩
+  · simpa [ruleLits, not_and, Fin.ext_iff] using fun h1 =>
+      h1 ▸ ⟨h.link j j' hr ▸ (g.place (.inp j') 0).isLt, h.link j j' hr⟩
+  · simpa [ruleLits, not_and] using fun ho h1 => h1 ▸ h.write s b τ γ ho
+  · simpa [ruleLits, not_and] using fun h1 => h.blank s b p (by rwa [h1])
+  · simpa [ruleLits, not_and] using fun ho h1 => h1 ▸ h.read j τ γ ho
+  · simpa [ruleLits, not_and] using fun h1 => h1 ▸ h.sep j
 
 end Rules
 
@@ -390,15 +358,9 @@ theorem prod_stepLits [Fintype Γ] [Fintype S] [Fintype Q] (mu : Letter S (Fin n
         Sum.elim x (Pi.oneHot g) l.1 = l.2 then mu r.letter r.src r.dst else 1) =
       ∏ τ, mu (g.letter τ) (g.state τ.castSucc) (g.state τ.succ) := by
   rw [← (RunStep.equivProd Γ S Q n t).symm.prod_comp, Fintype.prod_prod_type]
-  refine prod_congr rfl fun τ _ => ?_
-  rw [prod_eq_single (g.letter τ, g.state τ.castSucc, g.state τ.succ)]
-  · exact ite_eq_left (by simp [stepLits, RunStep.equivProd])
-  · rintro ⟨a, q, q'⟩ _ hne
-    refine ite_eq_right fun h => hne ?_
-    simp only [stepLits, RunStep.equivProd, Equiv.coe_fn_symm_mk, List.forall_mem_cons,
-      RunBit.elim_letter, RunBit.elim_state, decide_eq_true_eq] at h
-    rw [h.1, h.2.1, h.2.2.1]
-  · exact fun h => absurd (mem_univ _) h
+  exact prod_congr rfl fun τ _ => (prod_eq_single (g.letter τ, g.state τ.castSucc, g.state τ.succ)
+    (fun ⟨a, q, q'⟩ _ hne => ite_eq_right fun h => hne (by simp_all [stepLits, RunStep.equivProd]))
+    (fun h => absurd (mem_univ _) h)).trans (ite_eq_left (by simp [stepLits, RunStep.equivProd]))
 
 open scoped Classical in
 /-- **The forbidding clauses select the certificates**: their product is `1` on a certificate and
@@ -409,15 +371,13 @@ theorem prod_ruleLits [Fintype Γ] [Fintype S] (i e : Q) (x : Fin N × Option Γ
       (if r.InForce then (0 : F) else 1) else 1) =
         if Good i e x g.letter g.state g.place g.content then 1 else 0 := by
   split_ifs with hg
-  · refine prod_eq_one fun r _ => ?_
-    by_cases hr : r.InForce
-    · exact ite_eq_right ((respectsRules_iff_good i e x g).2 hg r hr)
-    · simp [hr]
-  · have hh : ¬ RespectsRules i e x g := mt (respectsRules_iff_good i e x g).1 hg
-    unfold RespectsRules at hh
-    push Not at hh
-    obtain ⟨r, hr, hl⟩ := hh
-    exact prod_eq_zero (mem_univ r) (by rw [ite_eq_left hl, ite_eq_left hr])
+  · exact prod_eq_one fun r _ => by
+      by_cases hr : r.InForce
+      · exact ite_eq_right ((respectsRules_iff_good i e x g).2 hg r hr)
+      · simp only [hr, ite_false, ite_self]
+  · obtain ⟨r, h⟩ := not_forall.1 (mt (respectsRules_iff_good i e x g).1 hg)
+    exact prod_eq_zero (mem_univ r)
+      (by rw [ite_eq_left (of_not_not (not_imp.1 h).2), ite_eq_left (not_imp.1 h).1])
 
 end Cslib.Circuits.Arithmetic.Separation.Tape
 
@@ -442,17 +402,16 @@ variable {Γ S Q : Type} [Fintype Γ] [Fintype S] [Fintype Q] {n t M B : ℕ}
 theorem card_letter_le (hΓ : Fintype.card Γ ≤ B) (hS : Fintype.card S ≤ B) (hn : n ≤ B)
     (hB : 1 ≤ B) : Fintype.card (Letter S (Fin n) Γ) ≤ 4 * B ^ 2 := by
   rw [Fintype.card_option, Fintype.card_prod, Ch.card]
-  calc (2 * Fintype.card S + n) * Fintype.card Γ + 1 ≤ (2 * B + B) * B + 1 * 1 := by gcongr
-    _ ≤ (2 * B + B) * B + B * B := by gcongr
+  have : 1 ≤ B * B := one_le_mul_of_one_le_of_one_le hB hB
+  calc _ ≤ (2 * B + B) * B + B * B := by gcongr
     _ = 4 * B ^ 2 := by ring
 
 theorem RunVar.card_le (hS : Fintype.card S ≤ B) (hn : n ≤ B) (ht : t + 1 ≤ B)
     (hM : M ≤ B) : Fintype.card (RunVar S n t M) ≤ 6 * B ^ 2 := by
-  have : 1 ≤ B := by omega
+  have hB : 1 ≤ B := by omega
   rw [RunVar.card]
-  calc t + (t + 1) + (2 * Fintype.card S + n) * (t + 1) + Fintype.card S * M
-      ≤ B * 1 + B * 1 + (2 * B + B) * B + B * B := by gcongr <;> omega
-    _ ≤ B * B + B * B + (2 * B + B) * B + B * B := by gcongr
+  calc _ ≤ B * B + B * B + (2 * B + B) * B + B * B := by
+        gcongr <;> exact (by omega : _ ≤ B).trans (Nat.le_mul_of_pos_right _ hB)
     _ = 6 * B ^ 2 := by ring
 
 /-- The one-hot bits as a sum of products. -/
@@ -477,19 +436,14 @@ theorem card_sigma_dom_le
     (hn : n ≤ B) (ht : t + 1 ≤ B) (hM : M ≤ B) :
     Fintype.card (Σ d : RunVar S n t M, d.Dom Γ Q) ≤ 9 * B ^ 3 := by
   have hB : 1 ≤ B := by omega
-  have hL := card_letter_le (Γ := Γ) (S := S) (n := n) (by omega) hS hn (by omega)
-  have h : Fintype.card (Σ d : RunVar S n t M, d.Dom Γ Q) =
-      t * Fintype.card (Letter S (Fin n) Γ) + ((t + 1) * Fintype.card Q +
-        (((2 * Fintype.card S + n) * (t + 1)) * M +
-          (Fintype.card S * M) * (Fintype.card Γ + 1))) := by
-    rw [Fintype.card_congr (RunVar.equivSigma Γ S Q n t M)]
-    simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_fin, Fintype.card_option, Ch.card]
-  rw [h]
-  calc _ ≤ B * (4 * B ^ 2) + (B * B * 1 + (((2 * B + B) * B) * B + (B * B) * B)) := by
-        rw [mul_one]
+  have hL := card_letter_le (Γ := Γ) (S := S) (n := n) (by omega) hS hn hB
+  rw [Fintype.card_congr (RunVar.equivSigma Γ S Q n t M)]
+  simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_fin, Ch.card]
+  calc _ ≤ B * (4 * B ^ 2) + (B * B * B + (((2 * B + B) * B) * B + (B * B) * B)) := by
         gcongr
-        omega
-    _ ≤ B * (4 * B ^ 2) + (B * B * B + (((2 * B + B) * B) * B + (B * B) * B)) := by gcongr
+        · omega
+        · exact ht.trans (Nat.le_mul_of_pos_right _ hB)
+        · exact (Fintype.card_option (α := Γ)).trans_le hΓ
     _ = 9 * B ^ 3 := by ring
 
 theorem RunStep.card_le (hΓ : Fintype.card Γ + 1 ≤ B) (hS : Fintype.card S ≤ B)
@@ -503,17 +457,19 @@ theorem RunStep.card_le (hΓ : Fintype.card Γ + 1 ≤ B) (hS : Fintype.card S �
 theorem RunRule.card_le (hΓ : Fintype.card Γ + 1 ≤ B) (hS : Fintype.card S ≤ B) (hn : n ≤ B)
     (ht : t ≤ B) (hM : M ≤ B) : Fintype.card (RunRule Γ S n t M) ≤ 25 * B ^ 5 := by
   have hB : 1 ≤ B := by omega
-  have hL := card_letter_le (Γ := Γ) (S := S) (n := n) (by omega) hS hn (by omega)
+  have hL := card_letter_le (Γ := Γ) (S := S) (n := n) (by omega) hS hn hB
   have hΓ' : Fintype.card Γ ≤ B := by omega
-  have h (k : ℕ) (hk : k ≤ 5 := by decide) : B ^ k ≤ B ^ 5 := Nat.pow_le_pow_right hB hk
   rw [RunRule.card]
-  calc _ ≤ 2 + (2 * B + B) + (2 * B + B) * (B * (B * (4 * B ^ 2))) + B * (B * B) +
-        B * (2 * (B * (B * B))) + B * (2 * (B * B)) + B * (B * (B * B)) + B * B := by gcongr
-    _ = 2 * B ^ 0 + 3 * B ^ 1 + 12 * B ^ 5 + 3 * B ^ 3 + 3 * B ^ 4 + B ^ 2 := by ring
-    _ ≤ 25 * B ^ 5 := by
-      have : B ^ 0 ≤ B ^ 5 ∧ B ^ 1 ≤ B ^ 5 ∧ B ^ 2 ≤ B ^ 5 ∧ B ^ 3 ≤ B ^ 5 ∧ B ^ 4 ≤ B ^ 5 :=
-        ⟨h 0, h 1, h 2, h 3, h 4⟩
-      omega
+  calc _ ≤ 2 * 1 + (2 * B + B) * 1 + (2 * B + B) * (B * (B * (4 * B ^ 2))) + B * (B * B) * 1 +
+          B * (2 * (B * (B * B))) * 1 + B * (2 * (B * B)) * 1 + B * (B * (B * B)) * 1 +
+          B * B * 1 := by
+        simp only [mul_one]
+        gcongr
+    _ ≤ 2 * B ^ 5 + (2 * B + B) * B ^ 4 + (2 * B + B) * (B * (B * (4 * B ^ 2))) +
+        B * (B * B) * B ^ 2 + B * (2 * (B * (B * B))) * B + B * (2 * (B * B)) * B ^ 2 +
+        B * (B * (B * B)) * B + B * B * B ^ 3 := by gcongr <;> exact one_le_pow₀ hB
+    _ = 24 * B ^ 5 := by ring
+    _ ≤ 25 * B ^ 5 := Nat.mul_le_mul_right _ (by decide)
 
 omit [Fintype Γ] in
 /-- The total length of the words with their separators. -/
@@ -561,19 +517,13 @@ theorem existsUnique_good (i e : Q) (u : Fin n → List Γ) (hM : N + t < M)
   refine ⟨fun ⟨h, hi, he⟩ => ?_, fun g h1 h2 hg =>
     h1 ▸ h2 ▸ ⟨hg.matched (by omega), hg.first, hg.last⟩⟩
   obtain ⟨P, c, hg⟩ := exists_good hM hN h hi he
-  refine existsUnique_of_exists_of_unique ⟨RunAssignment.mk o q P c, ⟨rfl, rfl⟩, hg⟩ ?_
-  rintro g g' ⟨⟨a1, a2⟩, hg⟩ ⟨⟨a1', a2'⟩, hg'⟩
-  have h1 := a1.trans a1'.symm
-  have h2 := a2.trans a2'.symm
-  funext d
-  rcases d with τ | τ | ⟨z, τ⟩ | ⟨s, p⟩
-  · exact congrFun h1 τ
-  · exact congrFun h2 τ
-  · apply Fin.ext
-    change (g.place z τ : ℕ) = g'.place z τ
-    rw [hg.place z τ, hg'.place z τ, hg.place_zero, hg'.place_zero, h1]
-  · change g.content s p = g'.content s p
-    rw [hg.contents s false p, hg'.contents s false p, h1]
+  refine ⟨RunAssignment.mk o q P c, ⟨⟨rfl, rfl⟩, hg⟩, fun g ⟨⟨a1, a2⟩, hg'⟩ => funext fun
+    | .letter τ => congrFun a1 τ
+    | .state τ => congrFun a2 τ
+    | .place z τ => Fin.ext (by
+        change (g.place z τ : ℕ) = (P z τ : ℕ)
+        rw [hg'.place z τ, hg.place z τ, hg'.place_zero, hg.place_zero, a1])
+    | .content s p => (hg'.contents s false p).trans (a1 ▸ (hg.contents s false p).symm)⟩
 
 open scoped Classical in
 /-- **The value of an automaton is a clause sum**: at the code of the input `u`, the clause sum
@@ -583,38 +533,34 @@ theorem runVal_eq_domainClauseSum [Fintype Γ] [Fintype S] [Fintype Q] [Decidabl
     (hN : (wordOf (List.ofFn u)).length ≤ N) :
     domainClauseSum (runLits (Γ := Γ) (S := S) (n := n) (t := t) (M := M) (N := N) i e)
       (runWeights mu) (code N u) = runVal mu i e t u := by
-  have hl : domainClauseSum (runLits (Γ := Γ) (S := S) (n := n) (t := t) (M := M) (N := N) i e)
-      (runWeights mu) (code N u) = ∑ g : RunAssignment Γ S Q n t M,
-        if Good i e (code N u) g.letter g.state g.place g.content then
-          ∏ τ, mu (g.letter τ) (g.state τ.castSucc) (g.state τ.succ) else 0 := by
-    unfold domainClauseSum
-    refine sum_congr rfl fun (g : RunAssignment Γ S Q n t M) _ => ?_
-    rw [Fintype.prod_sum_type, ← mul_boole]
-    exact congrArg₂ (· * ·)
-      ((prod_congr rfl fun _ _ => by congr).trans (prod_stepLits mu (code N u) g))
-      ((prod_congr rfl fun _ _ => by congr).trans (prod_ruleLits (F := F) i e (code N u) g))
-  have hr : runVal mu i e t u = ∑ y : (Fin t → Letter S (Fin n) Γ) × (Fin (t + 1) → Q),
-      if Matched (List.ofFn y.1) u ∧ y.2 0 = i ∧ y.2 (Fin.last t) = e then
-        ∏ τ, mu (y.1 τ) (y.2 τ.castSucc) (y.2 τ.succ) else 0 := by
-    unfold runVal
-    rw [Fintype.sum_prod_type]
-    refine sum_congr rfl fun o _ => ?_
-    by_cases ho : Matched (List.ofFn o) u
-    · rw [ite_eq_left ho, List.map_ofFn, Matrix.list_prod_ofFn_apply]
-      exact sum_congr rfl fun _ _ => by simp [ho]
-    · simp [ho]
-  rw [hl, hr, ← sum_filter, ← sum_filter]
-  refine sum_bij (fun g _ => (g.letter, g.state)) ?_ ?_ ?_ fun _ _ => rfl
-  · exact fun g hg => mem_filter.mpr
-      ⟨mem_univ _, (existsUnique_good i e u hM hN _ _).2 g rfl rfl (mem_filter.mp hg).2⟩
-  · intro g hg g' hg' heq
-    obtain ⟨h1, h2⟩ := Prod.mk.inj heq
-    exact ((existsUnique_good i e u hM hN _ _).1
-      ((existsUnique_good i e u hM hN _ _).2 g' rfl rfl (mem_filter.mp hg').2)).unique
-      ⟨⟨h1, h2⟩, (mem_filter.mp hg).2⟩ ⟨⟨rfl, rfl⟩, (mem_filter.mp hg').2⟩
-  · rintro ⟨o, q⟩ hy
-    obtain ⟨g, ⟨⟨h1, h2⟩, hg⟩, -⟩ := (existsUnique_good i e u hM hN o q).1 (mem_filter.mp hy).2
-    exact ⟨g, mem_filter.mpr ⟨mem_univ _, hg⟩, Prod.ext h1 h2⟩
+  have hU := existsUnique_good (S := S) i e u hM hN
+  calc domainClauseSum (runLits (Γ := Γ) (S := S) (n := n) (t := t) (M := M) (N := N) i e)
+        (runWeights mu) (code N u)
+      = ∑ g : RunAssignment Γ S Q n t M with
+          Good i e (code N u) g.letter g.state g.place g.content,
+          ∏ τ, mu (g.letter τ) (g.state τ.castSucc) (g.state τ.succ) := by
+        rw [sum_filter]
+        refine sum_congr rfl fun g _ => ?_
+        rw [Fintype.prod_sum_type, ← mul_boole, ← prod_stepLits mu (code N u) g,
+          ← prod_ruleLits (F := F) i e (code N u) g]
+        congr!
+    _ = ∑ y : (Fin t → Letter S (Fin n) Γ) × (Fin (t + 1) → Q) with
+          Matched (List.ofFn y.1) u ∧ y.2 0 = i ∧ y.2 (Fin.last t) = e,
+          ∏ τ, mu (y.1 τ) (y.2 τ.castSucc) (y.2 τ.succ) :=
+        sum_bij (fun g _ => (g.letter, g.state))
+          (fun g hg => mem_filter.mpr ⟨mem_univ _, (hU _ _).2 g rfl rfl (mem_filter.mp hg).2⟩)
+          (fun g hg g' hg' heq =>
+            ((hU _ _).1 ((hU _ _).2 g' rfl rfl (mem_filter.mp hg').2)).unique
+              ⟨Prod.mk.inj heq, (mem_filter.mp hg).2⟩ ⟨⟨rfl, rfl⟩, (mem_filter.mp hg').2⟩)
+          (fun ⟨o, q⟩ hy => by
+            obtain ⟨g, ⟨⟨h1, h2⟩, hg⟩, -⟩ := (hU o q).1 (mem_filter.mp hy).2
+            exact ⟨g, mem_filter.mpr ⟨mem_univ _, hg⟩, Prod.ext h1 h2⟩)
+          fun _ _ => rfl
+    _ = runVal mu i e t u := by
+        rw [sum_filter, runVal, Fintype.sum_prod_type]
+        exact (sum_congr rfl fun o _ => by
+          by_cases ho : Matched (List.ofFn o) u <;>
+            simp [ho, List.map_ofFn, Matrix.list_prod_ofFn_apply]).symm
 
 end Cslib.Circuits.Arithmetic.Separation.Tape
 

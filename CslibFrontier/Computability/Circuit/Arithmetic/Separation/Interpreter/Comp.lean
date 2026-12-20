@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Accel
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.List.Forall2
 import Mathlib.Algebra.BigOperators.Ring.List
 import Mathlib.Tactic.Ring
 
@@ -74,23 +73,13 @@ theorem wsum_congr {Q : List (A × Tree)} {φ φ' : Tree → A} (h : ∀ q ∈ Q
 
 theorem wsum_bindW (Q : List (A × Tree)) (R : Tree → List (A × Tree)) (φ : Tree → A) :
     wsum (bindW Q R) φ = wsum Q fun o => wsum (R o) φ := by
-  unfold wsum bindW
-  rw [List.sum_map_flatMap]
-  congr 1
-  refine List.map_congr_left fun q _ => ?_
-  rw [List.map_map, ← List.sum_map_mul_left]
-  congr 1
-  refine List.map_congr_left fun p _ => ?_
-  simp only [Function.comp_apply, mul_assoc]
+  simp [wsum, bindW, List.sum_map_flatMap, Function.comp_def, mul_assoc, ← List.sum_map_mul_left]
 
 theorem mem_bindW {Q : List (A × Tree)} {R : Tree → List (A × Tree)} {p : A × Tree}
     (h : p ∈ bindW Q R) :
     ∃ q ∈ Q, ∃ r ∈ R q.2, p.2 = r.2 ∧ p.1 = q.1 * r.1 := by
-  unfold bindW at h
-  rw [List.mem_flatMap] at h
-  obtain ⟨q, hq, h⟩ := h
-  rw [List.mem_map] at h
-  obtain ⟨r, hr, rfl⟩ := h
+  simp only [bindW, List.mem_flatMap, List.mem_map] at h
+  obtain ⟨q, hq, r, hr, rfl⟩ := h
   exact ⟨q, hq, r, hr, rfl, rfl⟩
 
 theorem mem_bindW_of {Q : List (A × Tree)} {R : Tree → List (A × Tree)} {q r : A × Tree}
@@ -111,9 +100,9 @@ namespace Does
 
 variable {F G H : Fm} {x : Tree} {Q : List (A × Tree)} {c d : ℕ}
 
-theorem mono (h : Does θ F x Q c) (hc : c ≤ d) : Does θ F x Q d := by
-  obtain ⟨l, h1, h2, h3⟩ := h
-  exact ⟨l, h1, fun r hr => ⟨(h2 r hr).1, (h2 r hr).2.1.trans hc, (h2 r hr).2.2⟩, h3⟩
+theorem mono (h : Does θ F x Q c) (hc : c ≤ d) : Does θ F x Q d :=
+  match h with
+  | ⟨l, h1, h2, h3⟩ => ⟨l, h1, fun r hr => ⟨(h2 r hr).1, (h2 r hr).2.1.trans hc, (h2 r hr).2.2⟩, h3⟩
 
 /-- Replace the list by an equivalent one. -/
 theorem congr {Q' : List (A × Tree)} (h : Does θ F x Q c) (h1 : ∀ q ∈ Q, ∃ q' ∈ Q', q'.2 = q.2)
@@ -124,40 +113,42 @@ theorem congr {Q' : List (A × Tree)} (h : Does θ F x Q c) (h1 : ∀ q ∈ Q, �
   obtain ⟨q', hq', e⟩ := h1 q hq
   exact ⟨q', hq', e.trans hqr⟩
 
-theorem hl (h : Does θ F x Q c) : Hl θ F x := by
-  obtain ⟨l, h1, -⟩ := h
-  exact h1.hl
+theorem hl (h : Does θ F x Q c) : Hl θ F x :=
+  match h with
+  | ⟨_, h1, _⟩ => h1.hl
 
 theorem evl (h : Does θ F x Q c) :
     (∀ r ∈ Cslib.Circuits.Arithmetic.Separation.Interpreter.evl θ F x,
         r.bill = [] ∧ r.cost ≤ c ∧ ∃ q ∈ Q, q.2 = r.out) ∧
     ∀ φ : Tree → A,
         ((Cslib.Circuits.Arithmetic.Separation.Interpreter.evl θ F x).map fun r => r.th *
-            φ r.out).sum = wsum Q φ := by
-  obtain ⟨l, h1, h2, h3⟩ := h
-  rw [h1.evl]
-  exact ⟨h2, h3⟩
+            φ r.out).sum = wsum Q φ :=
+  match h with
+  | ⟨_, h1, h2, h3⟩ => h1.evl ▸ ⟨h2, h3⟩
 
 /-- A computation is a plain sum. -/
 theorem plain (h : Does θ F x Q c) : Plain θ c (.cons F.code x) ∧ pv θ (.cons F.code x) =
     (Q.map Prod.fst).sum := by
   obtain ⟨h1, h2⟩ := h.evl
-  refine ⟨⟨?_, fun r hr => ?_⟩, ?_⟩
-  · simp only [hd_cons, tl_cons, Fm.ofTree_code]
-    exact h.hl
-  · simp only [hd_cons, tl_cons, Fm.ofTree_code] at hr
-    exact ⟨(h1 r hr).1, (h1 r hr).2.1⟩
-  · simp only [pv, hd_cons, tl_cons, Fm.ofTree_code, pval]
-    have := h2 fun _ => 1
-    simpa [wsum] using this
+  refine ⟨⟨by simpa [Fm.ofTree_code] using h.hl, fun r hr => ?_⟩,
+    by simpa [pv, pval, Fm.ofTree_code, wsum] using h2 fun _ => 1⟩
+  simp only [hd_cons, tl_cons, Fm.ofTree_code] at hr
+  exact ⟨(h1 r hr).1, (h1 r hr).2.1⟩
 
-theorem of_dt {o : Tree} (h : Dt θ F x o c) : Does θ F x [(1, o)] c := by
-  refine ⟨_, h, ?_, fun φ => ?_⟩
-  · intro r hr
-    simp only [List.mem_singleton] at hr
-    subst hr
-    exact ⟨rfl, le_rfl, (1, o), List.mem_singleton_self _, rfl⟩
-  · simp [Run.det]
+theorem of_dt {o : Tree} (h : Dt θ F x o c) : Does θ F x [(1, o)] c :=
+  ⟨_, h, by simp [Run.det], fun _ => by simp [Run.det]⟩
+
+/-- Weighted sum after sequencing a prefix run `r` and ticking outputs by `f`. -/
+private theorem sum_seq_tick (r : Run A) (l : List (Run A)) (f : Run A → Tree) (φ : Tree → A) :
+    ((l.map fun s => (r.seq s).tick (f s)).map fun u => u.th * φ u.out).sum =
+      r.th * (l.map fun s => s.th * φ (f s)).sum := by
+  simp [Function.comp_def, Run.seq, Run.tick, mul_assoc, ← List.sum_map_mul_left]
+
+/-- Summing a constant multiple of run weights over a deterministic-output run list. -/
+private theorem sum_const_of_gives {l : List (Run A)} {o : Tree}
+    (h : ∀ φ : Tree → A, (l.map fun r => r.th * φ r.out).sum = wsum [(1, o)] φ) (a : A) :
+    (l.map fun r => r.th * a).sum = a := by
+  simpa [wsum] using h fun _ => a
 
 /-- Pairs. -/
 theorem cons {R : List (A × Tree)} (hF : Does θ F x Q c)
@@ -166,64 +157,39 @@ theorem cons {R : List (A × Tree)} (hF : Does θ F x Q c)
   obtain ⟨l, e1, e2, e3⟩ := hF
   obtain ⟨l', f1, f2, f3⟩ := hG
   refine ⟨_, Ev.cons e1 f1, ?_, fun φ => ?_⟩
-  · intro r hr
-    simp only [List.mem_flatMap, List.mem_map] at hr
-    obtain ⟨r1, h1, r2, h2, rfl⟩ := hr
+  · intro _ hu
+    simp only [List.mem_flatMap, List.mem_map] at hu
+    obtain ⟨r1, h1, r2, h2, rfl⟩ := hu
     obtain ⟨a1, a2, q, hq, a3⟩ := e2 r1 h1
     obtain ⟨b1, b2, p, hp, b3⟩ := f2 r2 h2
-    refine ⟨?_, ?_, (q.1 * p.1, .cons q.2 p.2),
-        List.mem_flatMap.2 ⟨q, hq, List.mem_map.2 ⟨p, hp, rfl⟩⟩, ?_⟩
-    · simp [Run.seq, Run.tick, a1, b1]
-    · simp only [Run.seq, Run.tick]
-      omega
-    · simp [Run.tick, a3, b3]
-  · rw [List.sum_map_flatMap]
-    have h1 : ∀ r : Run A,
-        ((l'.map fun s => (r.seq s).tick (.cons r.out s.out)).map fun u => u.th * φ u.out).sum =
-        r.th * wsum R fun o => φ (.cons r.out o) := by
-      intro r
-      rw [← f3, List.map_map, ← List.sum_map_mul_left]
-      congr 1
-      refine List.map_congr_left fun s _ => ?_
-      simp only [Function.comp_apply, Run.seq, Run.tick, mul_assoc]
-    simp only [h1]
-    rw [e3 fun o => wsum R fun o' => φ (.cons o o'), wsum, wsum, List.sum_map_flatMap]
-    congr 1
-    refine List.map_congr_left fun q _ => ?_
-    rw [wsum, List.map_map, ← List.sum_map_mul_left]
-    congr 1
-    refine List.map_congr_left fun p _ => ?_
-    simp only [Function.comp_apply, mul_assoc]
+    exact ⟨by simp [Run.seq, Run.tick, a1, b1], by simp only [Run.seq, Run.tick]; omega,
+      (q.1 * p.1, .cons q.2 p.2), List.mem_flatMap.2 ⟨q, hq, List.mem_map.2 ⟨p, hp, rfl⟩⟩,
+      by simp [Run.tick, a3, b3]⟩
+  · simp only [List.sum_map_flatMap, sum_seq_tick]
+    rw [List.map_congr_left (g := fun r : Run A => r.th * wsum R fun o' => φ (r.out.cons o'))
+      fun r _ => congrArg (r.th * ·) (f3 _), e3 fun o => wsum R fun o' => φ (.cons o o')]
+    simp [wsum, List.sum_map_flatMap, Function.comp_def, mul_assoc, ← List.sum_map_mul_left]
 
 /-- Apply a fixed program to the value. -/
 theorem app {p : Tree} {R : Tree → List (A × Tree)} (hF : Does θ F x Q c)
     (hG : ∀ q ∈ Q, Does θ (Fm.ofTree p) q.2 (R q.2) d) : Does θ (app p F) x (bindW Q R)
         (c + d + 2) := by
   obtain ⟨l, e1, e2, e3⟩ := hF
-  have hG' : ∀ s ∈ l, Does θ (Fm.ofTree p) s.out (R s.out) d := by
-    intro s hs
+  have hG' : ∀ s ∈ l, Does θ (Fm.ofTree p) s.out (R s.out) d := fun s hs => by
     obtain ⟨-, -, q, hq, h⟩ := e2 s hs
-    rw [← h]
-    exact hG q hq
+    exact h ▸ hG q hq
   refine ⟨_, Ev.app e1 fun s hs => (hG' s hs).hl, ?_, fun φ => ?_⟩
   · intro u hu
     obtain ⟨s, hs, t, ht, h1, h2, h3, -⟩ := mem_app hu
     obtain ⟨a1, a2, q, hq, a3⟩ := e2 s hs
     obtain ⟨b1, b2, r, hr, b3⟩ := (hG' s hs).evl.1 t ht
-    rw [← a3] at hr
-    refine ⟨by rw [h2, a1, b1]; rfl, by omega, (q.1 * r.1, r.2), mem_bindW_of hq hr, ?_⟩
-    rw [h3, ← b3]
-  · rw [wsum_bindW, List.sum_map_flatMap,
-      ← wsum_congr
-          (φ := fun o =>
-              ((Cslib.Circuits.Arithmetic.Separation.Interpreter.evl θ (Fm.ofTree p) o).map fun t =>
-      t.th * φ t.out).sum) (fun q hq => (hG q hq).evl.2 φ), ← e3]
-    congr 1
-    refine List.map_congr_left fun s _ => ?_
-    rw [List.map_map, ← List.sum_map_mul_left]
-    congr 1
-    refine List.map_congr_left fun t _ => ?_
-    simp only [Function.comp_apply, Run.seq, Run.tick, Run.det, one_mul, mul_assoc]
+    exact ⟨by rw [h2, a1, b1]; rfl, by omega, (q.1 * r.1, r.2), mem_bindW_of hq (a3 ▸ hr),
+      by rw [h3, ← b3]⟩
+  · simp only [wsum_bindW, List.sum_map_flatMap, sum_seq_tick]
+    rw [← wsum_congr (φ := fun o =>
+        ((Cslib.Circuits.Arithmetic.Separation.Interpreter.evl θ (Fm.ofTree p) o).map
+          fun t => t.th * φ t.out).sum) fun q hq => (hG q hq).evl.2 φ, ← e3]
+    simp [Run.seq, Run.det]
 
 /-- `let`. -/
 theorem lett {R : Tree → List (A × Tree)} (hF : Does θ F x Q c)
@@ -238,16 +204,12 @@ theorem letk {R : Tree → List (A × Tree)} (hF : Does θ F x Q c)
         (c + d + 4) := by
   have h1 := (of_dt (Dt.id x)).cons hF
   simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, one_mul] at h1
-  have h2 := h1.lett (G := G) (R := fun o => R o.tl) (d := d) (by
-    intro q hq
-    rw [List.mem_map] at hq
-    obtain ⟨q', hq', rfl⟩ := hq
-    exact hG q' hq')
-  refine (h2.congr ?_ fun φ => ?_).mono (by omega)
+  refine ((h1.lett (G := G) (R := fun o => R o.tl) (d := d) fun q hq => by
+    obtain ⟨q', hq', rfl⟩ := List.mem_map.1 hq
+    exact hG q' hq').congr ?_ fun φ => ?_).mono (by omega)
   · intro p hp
-    obtain ⟨q, hq, r, hr, h3, h4⟩ := mem_bindW hp
-    rw [List.mem_map] at hq
-    obtain ⟨q', hq', rfl⟩ := hq
+    obtain ⟨q, hq, r, hr, h3, -⟩ := mem_bindW hp
+    obtain ⟨q', hq', rfl⟩ := List.mem_map.1 hq
     exact ⟨_, mem_bindW_of hq' hr, h3.symm⟩
   · rw [wsum_bindW, wsum_bindW]
     simp [wsum, Function.comp_def]
@@ -255,12 +217,9 @@ theorem letk {R : Tree → List (A × Tree)} (hF : Does θ F x Q c)
 /-- The runs of a formula with the one value `o` (with weight `1`) all have the value `o`. -/
 theorem out_eq {o : Tree} {l : List (Run A)}
     (e2 : ∀ r ∈ l, r.bill = [] ∧ r.cost ≤ c ∧ ∃ q ∈ [((1 : A), o)], q.2 = r.out) :
-    ∀ r ∈ l, r.out = o := by
-  intro r hr
-  obtain ⟨-, -, q, hq, h⟩ := e2 r hr
-  rw [List.mem_singleton] at hq
-  subst hq
-  exact h.symm
+    ∀ r ∈ l, r.out = o := fun r hr =>
+  match e2 r hr with
+  | ⟨_, _, _, hq, h⟩ => (List.mem_singleton.1 hq ▸ h).symm
 
 /-- Apply a program that is the value of a formula. -/
 theorem run {p y : Tree} {R : List (A × Tree)} {e : ℕ} (hF : Gives θ F x p c) (hG : Gives θ G x y d)
@@ -270,44 +229,21 @@ theorem run {p y : Tree} {R : List (A × Tree)} {e : ℕ} (hF : Gives θ F x p c
   have ho := out_eq e2
   have ho' := out_eq f2
   refine ⟨_, Ev.run' e1 f1 fun r hr s hs => by rw [ho r hr, ho' s hs]; exact h.hl, ?_, fun φ => ?_⟩
-  · intro u hu
+  · intro _ hu
     simp only [List.mem_flatMap, List.mem_map] at hu
     obtain ⟨r, hr, s, hs, t, ht, rfl⟩ := hu
     rw [ho r hr, ho' s hs] at ht
     obtain ⟨a1, a2, -⟩ := e2 r hr
     obtain ⟨b1, b2, -⟩ := f2 s hs
     obtain ⟨c1, c2, c3⟩ := h.evl.1 t ht
-    refine ⟨by simp [Run.seq, Run.tick, a1, b1, c1], ?_, c3⟩
-    simp only [Run.seq, Run.tick]
-    omega
-  · rw [List.sum_map_flatMap]
-    have h1 : ∀ r ∈ l,
-        ((l'.flatMap fun s =>
-            (Cslib.Circuits.Arithmetic.Separation.Interpreter.evl θ (Fm.ofTree r.out) s.out).map
-                fun t =>
-        ((r.seq s).seq t).tick t.out).map fun u => u.th * φ u.out).sum = r.th * wsum R φ := by
-      intro r hr
-      rw [List.sum_map_flatMap]
-      have h2 : ∀ s ∈ l',
-          (((Cslib.Circuits.Arithmetic.Separation.Interpreter.evl θ (Fm.ofTree r.out) s.out).map
-              fun t =>
-          ((r.seq s).seq t).tick t.out).map fun u => u.th * φ u.out).sum = s.th *
-              (r.th * wsum R φ) := by
-        intro s hs
-        rw [ho r hr, ho' s hs, List.map_map, ← h.evl.2 φ, ← List.sum_map_mul_left,
-            ← List.sum_map_mul_left]
-        congr 1
-        refine List.map_congr_left fun t _ => ?_
-        simp only [Function.comp_apply, Run.seq, Run.tick]
-        ring
-      rw [List.map_congr_left h2]
-      have := f3 fun _ => r.th * wsum R φ
-      rw [this]
-      simp [wsum]
-    rw [List.map_congr_left h1]
-    have := e3 fun _ => wsum R φ
-    rw [this]
-    simp [wsum]
+    exact ⟨by simp [Run.seq, Run.tick, a1, b1, c1], by simp only [Run.seq, Run.tick]; omega, c3⟩
+  · simp only [List.sum_map_flatMap]
+    rw [List.map_congr_left (g := fun r => r.th * wsum R φ) fun r hr => by
+      rw [List.map_congr_left (g := fun s => s.th * (r.th * wsum R φ)) fun s hs => by
+        rw [ho r hr, ho' s hs, sum_seq_tick, h.evl.2 φ]
+        simp only [Run.seq]
+        ring, sum_const_of_gives f3]]
+    exact sum_const_of_gives e3 _
 
 /-- A branch `K` of an `ite` whose condition has the one value `o`: the branch that `o` selects. -/
 theorem ite_of {K : Fm} {o : Tree} (hF : Gives θ F x o c) (hK : Does θ K x Q d)
@@ -317,25 +253,14 @@ theorem ite_of {K : Fm} {o : Tree} (hF : Gives θ F x o c) (hK : Does θ K x Q d
   obtain ⟨l, e1, e2, e3⟩ := hF
   obtain ⟨l', f1, f2, f3⟩ := hK
   refine ⟨_, hev e1 (out_eq e2) f1, ?_, fun φ => ?_⟩
-  · intro u hu
+  · intro _ hu
     simp only [List.mem_flatMap, List.mem_map] at hu
     obtain ⟨r, hr, s, hs, rfl⟩ := hu
     obtain ⟨a1, a2, -⟩ := e2 r hr
     obtain ⟨b1, b2, b3⟩ := f2 s hs
-    refine ⟨by simp [Run.seq, Run.tick, a1, b1], ?_, b3⟩
-    simp only [Run.seq, Run.tick]
-    omega
-  · rw [List.sum_map_flatMap]
-    have h1 : ∀ r ∈ l,
-        ((l'.map fun s => (r.seq s).tick s.out).map fun u => u.th * φ u.out).sum = r.th *
-            wsum Q φ := by
-      intro r _
-      rw [List.map_map, ← f3 φ, ← List.sum_map_mul_left]
-      congr 1
-      refine List.map_congr_left fun t _ => ?_
-      simp only [Function.comp_apply, Run.seq, Run.tick, mul_assoc]
-    rw [List.map_congr_left h1, e3 fun _ => wsum Q φ]
-    simp [wsum]
+    exact ⟨by simp [Run.seq, Run.tick, a1, b1], by simp only [Run.seq, Run.tick]; omega, b3⟩
+  · simp only [List.sum_map_flatMap, sum_seq_tick, f3]
+    exact sum_const_of_gives e3 _
 
 theorem ite_true {o : Tree} (hF : Gives θ F x o c) (ho : o ≠ .nil) (hG : Does θ G x Q d) :
     Does θ (.ite F G H) x Q (c + d + 1) :=
@@ -355,35 +280,20 @@ theorem either {R : List (A × Tree)} (hG : Does θ G x Q c) (hH : Does θ H x R
   obtain ⟨l', f1, f2, f3⟩ := hH
   refine ⟨_,
       Ev.ite (L := fun r => if r.out = .nil then l' else l) (Ev.guess x)
-          (fun r _ h => by rw [ite_eq_right h]; exact e1)
-    (fun r _ h => by rw [ite_eq_left h]; exact f1), ?_, fun φ => ?_⟩
-  · intro u hu
-    simp only
-        [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.mem_append, List.mem_map,
-            Run.det, Tree.one,
-      _root_.ite_true, reduceCtorEq, _root_.ite_false] at hu
+          (fun _ _ h => by rw [ite_eq_right h]; exact e1)
+    (fun _ _ h => by rw [ite_eq_left h]; exact f1), ?_, fun φ => ?_⟩
+  · intro _ hu
+    simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.mem_append,
+      List.mem_map, Run.det, Tree.one, _root_.ite_true, reduceCtorEq, _root_.ite_false] at hu
     rcases hu with ⟨s, hs, rfl⟩ | ⟨s, hs, rfl⟩
     · obtain ⟨a1, a2, q, hq, a3⟩ := f2 s hs
-      refine ⟨by simp [Run.seq, Run.tick, a1], ?_, q, List.mem_append_right _ hq, a3⟩
-      simp only [Run.seq, Run.tick]
-      omega
+      exact ⟨by simp [Run.seq, Run.tick, a1], by simp only [Run.seq, Run.tick]; omega,
+        q, List.mem_append_right _ hq, a3⟩
     · obtain ⟨a1, a2, q, hq, a3⟩ := e2 s hs
-      refine ⟨by simp [Run.seq, Run.tick, a1], ?_, q, List.mem_append_left _ hq, a3⟩
-      simp only [Run.seq, Run.tick]
-      omega
-  · rw [wsum_append, ← e3 φ, ← f3 φ]
-    simp only
-        [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_append, List.sum_append,
-            List.map_map,
-      Run.det, Tree.one, _root_.ite_true, reduceCtorEq, _root_.ite_false]
-    rw [add_comm]
-    congr 1
-    · congr 1
-      refine List.map_congr_left fun t _ => ?_
-      simp only [Function.comp_apply, Run.seq, Run.tick, one_mul]
-    · congr 1
-      refine List.map_congr_left fun t _ => ?_
-      simp only [Function.comp_apply, Run.seq, Run.tick, one_mul]
+      exact ⟨by simp [Run.seq, Run.tick, a1], by simp only [Run.seq, Run.tick]; omega,
+        q, List.mem_append_left _ hq, a3⟩
+  · rw [wsum_append, ← e3 φ, ← f3 φ, add_comm]
+    simp [Run.det, Run.seq, Run.tick, Tree.one, Function.comp_def]
 
 theorem fail (x : Tree) : Does θ .fail x [] 0 := ⟨[], .fail x, by simp, by simp⟩
 
@@ -394,20 +304,11 @@ theorem theta {o : Tree} (h : Gives θ F x o c) :
   have hout := out_eq e2
   refine ⟨_, Ev.theta e1, ?_, fun φ => ?_⟩
   · intro u hu
-    rw [List.mem_map] at hu
-    obtain ⟨r, hr, rfl⟩ := hu
-    obtain ⟨a1, a2, -⟩ := e2 r hr
-    exact ⟨a1, by simpa using a2, _, List.mem_singleton_self _, rfl⟩
-  · rw [List.map_map]
-    have h1 : ∀ r ∈ l, ((fun r : Run A => r.th * φ r.out) ∘ fun r : Run A =>
-        (⟨r.cost + 1, r.th * θ r.out.path, r.bill, .nil⟩ : Run A)) r = r.th *
-            (θ o.path * φ .nil) := by
-      intro r hr
-      simp only [Function.comp_apply, hout r hr, mul_assoc]
-    rw [List.map_congr_left h1]
-    have := e3 fun _ => θ o.path * φ .nil
-    rw [this]
-    simp [wsum]
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hu
+    exact ⟨(e2 r hr).1, Nat.succ_le_succ (e2 r hr).2.1, _, List.mem_singleton_self _, rfl⟩
+  · rw [List.map_map, List.map_congr_left (g := fun r => r.th * (θ o.path * φ .nil)) fun r hr => by
+      simp only [Function.comp_apply, hout r hr, mul_assoc]]
+    simpa [wsum] using sum_const_of_gives e3 (θ o.path * φ .nil)
 
 /-- A step that maps the value of every run by `f` (as `hd` and `tl` do) maps a value `o` to
 `f o`. -/
@@ -418,19 +319,12 @@ theorem tick {G : Fm} {f : Tree → Tree} {o : Tree} (h : Gives θ F x o c)
   have hout := out_eq e2
   refine ⟨_, hG e1, ?_, fun φ => ?_⟩
   · intro u hu
-    rw [List.mem_map] at hu
-    obtain ⟨r, hr, rfl⟩ := hu
-    obtain ⟨a1, a2, -⟩ := e2 r hr
-    refine ⟨a1, by simpa [Run.tick] using a2, _, List.mem_singleton_self _, ?_⟩
-    simp [Run.tick, hout r hr]
-  · rw [List.map_map]
-    have h1 : ∀ r ∈ l,
-        ((fun r : Run A => r.th * φ r.out) ∘ fun r : Run A => r.tick (f r.out)) r =
-          r.th * φ (f o) := by
-      intro r hr
-      simp only [Function.comp_apply, Run.tick, hout r hr]
-    rw [List.map_congr_left h1, e3 fun _ => φ (f o)]
-    simp [wsum]
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hu
+    exact ⟨(e2 r hr).1, Nat.succ_le_succ (e2 r hr).2.1, _, List.mem_singleton_self _,
+      by simp [Run.tick, hout r hr]⟩
+  · rw [List.map_map, List.map_congr_left (g := fun r => r.th * φ (f o)) fun r hr => by
+      simp only [Function.comp_apply, Run.tick, hout r hr]]
+    simpa [wsum] using sum_const_of_gives e3 (φ (f o))
 
 end Does
 
@@ -455,12 +349,8 @@ theorem cons (h : Gives θ F x o c) (h' : Gives θ G x o' d) : Gives θ (.cons F
 
 theorem app {p : Tree} (h : Gives θ F x o c) (h' : Gives θ (Fm.ofTree p) o o' d) :
     Gives θ (Cslib.Circuits.Arithmetic.Separation.Interpreter.app p F) x o' (c + d + 2) := by
-  have := Does.app (p := p) (R := fun _ => [(1, o')]) h (d := d) (by
-    intro q hq
-    rw [List.mem_singleton] at hq
-    subst hq
-    exact h')
-  simpa [Gives, bindW] using this
+  simpa [Gives, bindW] using Does.app (p := p) (R := fun _ => [(1, o')]) h (d := d)
+    fun _ hq => List.mem_singleton.1 hq ▸ h'
 
 theorem lett (h : Gives θ F x o c)
     (h' : Gives θ G o o' d) : Gives θ (Cslib.Circuits.Arithmetic.Separation.Interpreter.lett F G) x
@@ -497,11 +387,7 @@ end Gives
 theorem Does.of_gives {F G : Fm} {x o : Tree} {Q : List (A × Tree)} {c d : ℕ} (h : Gives θ F x o c)
     (h' : Does θ G o Q d) : Does θ (Cslib.Circuits.Arithmetic.Separation.Interpreter.lett F G) x Q
         (c + d + 2) := by
-  have := Does.lett (R := fun _ => Q) h (G := G) (d := d) (by
-    intro q hq
-    rw [List.mem_singleton] at hq
-    subst hq
-    exact h')
-  simpa [bindW] using this
+  simpa [bindW] using Does.lett (R := fun _ => Q) h (G := G) (d := d)
+    fun _ hq => List.mem_singleton.1 hq ▸ h'
 
 end Cslib.Circuits.Arithmetic.Separation.Interpreter

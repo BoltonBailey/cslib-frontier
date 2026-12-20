@@ -177,6 +177,63 @@ namespace Cslib.Circuits.Arithmetic.Separation.GroupProgram
 open Cslib.Circuits.Arithmetic.Separation.Interpreter
   Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree
 
+section Helpers
+
+variable {A : Type} [CommRing A] {θ : List Bool → A}
+
+private theorem foldF_does_enc' {ε β : Type*} {encE : ε → Tree} {enc : β → Tree} {d : ε → ℕ}
+    {xs : List ε} {step s l : Fm} {x : Tree} {f : ε → β → List (A × β)} {cs cl : ℕ} {s₀ : β}
+    (hs : Gives θ s x (enc s₀) cs) (hl : Gives θ l x (listT (xs.map encE)) cl)
+    (h : ∀ x ∈ xs, ∀ s,
+      Does θ step (.cons (encE x) (enc s)) ((f x s).map (Prod.map id enc)) (d x)) :
+    Does θ (foldF step s l) x ((xs.weightedFoldl f s₀).map (Prod.map id enc))
+      (cs + cl + (xs.map fun x => d x + 30).sum + 20) :=
+  foldF_does_enc (Inv := fun _ _ => True) hs hl
+    (fun x _ s hx _ => ⟨h x hx s, fun _ _ => trivial⟩) trivial
+
+private theorem foldF_gives_num {β : Type*} {step s l : Fm} {x : Tree} {enc : β → Tree}
+    {g : β → β} {cs cl d k : ℕ} {s₀ : β}
+    (hs : Gives θ s x (enc s₀) cs) (hl : Gives θ l x (num k) cl)
+    (h : ∀ s, Gives θ step (.cons .nil (enc s)) (enc (g s)) d) :
+    Gives θ (foldF step s l) x (enc (g^[k] s₀)) (cs + cl + k * (d + 30) + 20) := by
+  have e : (List.replicate k ()).foldl (fun s _ => g s) s₀ = g^[k] s₀ := by
+    clear hs hl
+    induction k generalizing s₀ <;>
+      simp [List.replicate_succ, Function.iterate_succ_apply, *]
+  simpa only [e, List.map_replicate, List.sum_replicate, smul_eq_mul] using
+    foldF_gives_enc (xs := List.replicate k ()) (encE := fun _ : Unit => (.nil : Tree))
+      (Inv := fun _ _ => True) (d := fun _ => d) hs
+      (by simpa [← num_eq_listT_replicate] using hl) (fun _ _ s _ _ => ⟨h s, trivial⟩) trivial
+
+private theorem rev_gives_wordsEnc {l : Fm} {x : Tree} {cl : ℕ} {w : List (List Bool)}
+    (hl : Gives θ l x (wordsEnc w) cl) :
+    Gives θ (foldF .id (.quote .nil) l) x (wordsEnc w.reverse) (cl + w.length * 31 + 21) := by
+  simpa [wordsEnc, ← List.map_reverse] using
+    (rev_gives (ys := []) (Gives.quote .nil x) hl).mono (by simp only [List.length_map]; omega)
+
+private theorem sum_map_le_mul {α : Type*} {l : List α} {f g : α → ℕ} {c : ℕ}
+    (h : ∀ x ∈ l, f x ≤ c * g x) : (l.map f).sum ≤ c * (l.map g).sum :=
+  (List.sum_le_sum h).trans_eq (List.sum_map_mul_left ..)
+
+private theorem Does.ite_ofBits {c t e : Fm} {x : Tree} {r : List Bool} {lt le : List (A × Tree)}
+    {cc ct ce : ℕ} (hc : Gives θ c x (ofBits r) cc)
+    (ht : r ≠ [] → Does θ t x lt ct) (he : r = [] → Does θ e x le ce) :
+    Does θ (.ite c t e) x (if r = [] then le else lt) (cc + max ct ce + 1) := by
+  cases r with
+  | nil => exact (Does.ite_false hc (he rfl)).mono (by omega)
+  | cons _ _ =>
+    exact (Does.ite_true hc Tree.noConfusion (ht (List.cons_ne_nil _ _))).mono (by omega)
+
+private theorem Does.ite_bit {c t e : Fm} {x : Tree} {b : Bool} {lt le : List (A × Tree)}
+    {cc ct ce : ℕ} (hc : Gives θ c x (bit b) cc) (ht : b = true → Does θ t x lt ct)
+    (he : b = false → Does θ e x le ce) :
+    Does θ (.ite c t e) x (if b then lt else le) (cc + max ct ce + 1) := by
+  cases b with
+  | false => exact (Does.ite_false hc (he rfl)).mono (by omega)
+  | true => exact (Does.ite_true hc Tree.noConfusion (ht rfl)).mono (by omega)
+
+end Helpers
+
 namespace Transducer
 
 /-- A choice of a transducer with `nC` controls and `nO` output lists of letters in `Λ`. -/
@@ -269,19 +326,12 @@ private theorem exists_formula_choice (o : Choice nC nO Λ) : ∃ F κ, ∀ s : 
   ⟨.ite o.weight.fm .fail (.cons (.quote (num o.next)) (.cons
     (listF (List.ofFn fun i : Fin nI => .tl (nthF i (.hd (.tl .id)))))
     (listF (List.ofFn fun j : Fin nO => pushF ((o.push j).map eL) (nthF j (.tl (.tl .id))))))),
-    _, fun s => by
-    have h1 : Gives θ (listF (List.ofFn fun i : Fin nI => .tl (nthF i (.hd (.tl .id)))))
-        (s.enc eL) (listT (List.ofFn fun i => ofBits (s.inputs i).tail)) _ :=
-      listF_gives fun i => tl_ofBits _ ▸ (gives_input eL s i).tl
-    have h2 : Gives θ
-        (listF (List.ofFn fun j : Fin nO => pushF ((o.push j).map eL) (nthF j (.tl (.tl .id)))))
-        (s.enc eL) (listT (List.ofFn fun j => listT ((o.push j ++ s.outputs j).map eL))) _ :=
-      listF_gives fun j => List.map_append ▸
+    _, fun s => (Does.ite_nil (o.weight.does (s.enc eL)) ((Gives.quote _ _).cons
+      ((listF_gives fun i => tl_ofBits _ ▸ (gives_input eL s i).tl).cons
+      (listF_gives fun j => List.map_append ▸
         (pushF_gives ((o.push j).map eL) (gives_output eL s j)).mono
           (Nat.add_le_add_left (Finset.le_sup (f := fun j => 2 * ((o.push j).map eL).length)
-            (Finset.mem_univ j)) _)
-    exact (Does.ite_nil (o.weight.does (s.enc eL))
-      ((Gives.quote _ _).cons (h1.cons h2))).of_eq (by simp [State.enc, Choice.apply])⟩
+            (Finset.mem_univ j)) _))))).of_eq (by simp [State.enc, Choice.apply])⟩
 
 /-- A formula for the choices of a list. -/
 private theorem exists_formula_choices (os : List (Choice nC nO Λ)) :
@@ -302,15 +352,12 @@ private theorem exists_formula_step (tab : Fin nC → (Fin nI → Bool) → List
     exists_formula_choices (θ := θ) (nI := nI) eL (tab z.1 z.2)
   refine ⟨switchF (.hd .id) (List.ofFn fun c : Fin nC =>
     dispF nI (fun i => .hd (nthF i (.hd (.tl .id)))) fun v => F (c, v)),
-    (nC + 1) * (2 + nC + 1) + (nI * (3 + nI + 1 + 1) + Finset.univ.sup κ), fun s => ?_⟩
-  have h1 := dispF_does (g := fun i => .hd (nthF i (.hd (.tl .id))))
-    (k := fun v => F (s.control, v)) (v := fun i => (s.inputs i).headD false)
-    (fun i => hd_ofBits _ ▸ (gives_input eL s i).hd)
-    ((h (s.control, fun i => (s.inputs i).headD false) s).mono
-      (Finset.le_sup (Finset.mem_univ _)))
-  refine ((switchF_does (Gives.id (s.enc eL)).hd (by simp) h1).of_eq ?_).mono
-    (Nat.add_le_add_right (Nat.mul_le_mul (by omega) (by omega)) _)
-  simp [step, Function.comp_def]
+    (nC + 1) * (2 + nC + 1) + (nI * (3 + nI + 1 + 1) + Finset.univ.sup κ), fun s =>
+    ((switchF_does (Gives.id (s.enc eL)).hd (by simp) (dispF_does (k := fun v => F (s.control, v))
+      (fun i => hd_ofBits _ ▸ (gives_input eL s i).hd)
+      ((h (s.control, fun i => (s.inputs i).headD false) s).mono
+        (Finset.le_sup (Finset.mem_univ _))))).of_eq (by simp [step, Function.comp_def])).mono
+      (Nat.add_le_add_right (Nat.mul_le_mul (by omega) (by omega)) _)⟩
 
 /-- **One formula runs a transducer**: at the pair of the number `k` of steps and a state, its
 weighted list of values is the list of the encodings of the outcomes of the run of `k` steps, and
@@ -320,18 +367,13 @@ theorem exists_formula_run (tab : Fin nC → (Fin nI → Bool) → List (Choice 
       Does θ F (.cons (num k) (s.enc eL)) ((run θ tab k s).map (Prod.map id (State.enc eL)))
         (κ * (k + 1)) := by
   obtain ⟨F, κ, h⟩ := exists_formula_step (θ := θ) eL tab
-  refine ⟨foldF (lett (.tl .id) F) (.tl .id) (.hd .id), κ + 60, fun k s => ?_⟩
-  have h1 : Gives θ (.hd .id) (.cons (num k) (s.enc eL))
-      (listT ((List.replicate k ()).map fun _ => .nil)) 2 := by
-    rw [List.map_replicate, ← num_eq_listT_replicate]
-    exact (Gives.id _).hd
-  refine (foldF_does_enc (enc := State.enc eL) (f := fun _ s => step θ tab s)
-    (Inv := fun _ _ => True) (d := fun _ => κ + 4) (Gives.id _).tl h1
-    (fun _ _ s _ _ => ⟨(Does.of_gives (Gives.id _).tl (h s)).mono (by omega), fun _ _ => trivial⟩)
-    trivial).mono ?_
-  simp only [List.map_replicate, List.sum_replicate, smul_eq_mul]
-  ring_nf
-  omega
+  refine ⟨foldF (lett (.tl .id) F) (.tl .id) (.hd .id), κ + 60, fun k s =>
+    (foldF_does_enc' (xs := List.replicate k ()) (encE := fun _ : Unit => (.nil : Tree))
+      (enc := State.enc eL) (f := fun _ s => step θ tab s) (d := fun _ => κ + 4)
+      (Gives.id (.cons (num k) (s.enc eL))).tl
+      (by simpa [← num_eq_listT_replicate] using (Gives.id (.cons (num k) (s.enc eL))).hd)
+      (fun _ _ s => (Does.of_gives (Gives.id _).tl (h s)).mono (by omega))).mono
+      (by simp only [List.map_replicate, List.sum_replicate, smul_eq_mul]; nlinarith)⟩
 
 /-- The output lists of a run from empty output lists grow by a constant a step. -/
 theorem exists_length_le_of_mem_run (tab : Fin nC → (Fin nI → Bool) → List (Choice nC nO Λ)) :
@@ -339,19 +381,16 @@ theorem exists_length_le_of_mem_run (tab : Fin nC → (Fin nI → Bool) → List
       ∀ q ∈ run θ tab k s, ∀ j, (q.2.outputs j).length ≤ κ * k := by
   let g : Fin nC × (Fin nI → Bool) → ℕ := fun z =>
     ((tab z.1 z.2).map fun o => Finset.univ.sup fun j => (o.push j).length).foldr max ⊥
-  have hg : ∀ c v, ∀ o ∈ tab c v, ∀ j, (o.push j).length ≤ Finset.univ.sup g :=
-    fun c v o ho j => (List.le_max_of_le (List.mem_map_of_mem ho)
-      (Finset.le_sup (f := fun j => (o.push j).length) (Finset.mem_univ j))).trans
-      (Finset.le_sup (f := g) (Finset.mem_univ (c, v)))
   refine ⟨Finset.univ.sup g, fun k s hs q hq j => ?_⟩
   simpa using mem_run_induction (m := 0)
     (Inv := fun m s => ∀ j, (s.outputs j).length ≤ Finset.univ.sup g * m)
     (fun s m hm q hq j => by
       obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hq
-      have := hg _ _ o ho j
-      have := hm j
-      simp only [Choice.apply, List.length_append, Nat.mul_succ]
-      omega) (fun j => by simp [hs j]) q hq j
+      have h1 := (List.le_max_of_le (List.mem_map_of_mem ho)
+        (Finset.le_sup (f := fun j => (o.push j).length) (Finset.mem_univ j))).trans
+        (Finset.le_sup (f := g) (Finset.mem_univ (s.control, fun i => (s.inputs i).headD false)))
+      simp only [Choice.apply, List.length_append, Nat.mul_succ]; linarith [hm j])
+    (fun j => by simp [hs j]) q hq j
 
 end Transducer
 
@@ -427,7 +466,7 @@ theorem StoreBound.of_mem_putStrings {ub : ℕ} {kss : List (List (List Bool))}
   induction kss generalizing strs t with
   | nil => exact (List.mem_singleton.1 ht') ▸ h
   | cons ks kss ih =>
-    obtain ⟨t1, h1, h2⟩ := List.mem_flatMap.1 ht'
+    obtain ⟨_, h1, h2⟩ := List.mem_flatMap.1 ht'
     exact ih (h.of_mem_putUnits h1) h2
 
 /-! ### The programs -/
@@ -445,25 +484,20 @@ private theorem unit_gives {s y : Fm} {x : Tree} {cs cy ub : ℕ} {r : List Bool
     (hs : Gives θ s x (ofBits r) cs) (hy : Gives θ y x (num ub) cy) :
     Gives θ (foldF unitStep (.cons s (.quote .nil)) y) x
       (.cons (ofBits (r.drop ub)) (ofBits (padTake ub r).reverse)) (cs + cy + ub * 50 + 40) := by
-  have h := foldF_gives_enc (θ := θ) (encE := fun _ : Unit => (.nil : Tree))
+  have h := foldF_gives_num (θ := θ)
     (enc := fun s : List Bool × List Bool => .cons (ofBits s.1) (ofBits s.2)) (s₀ := (r, []))
-    (g := fun _ s => (s.1.tail, s.1.headD false :: s.2)) (Inv := fun _ _ => True)
-    (d := fun _ => 20) (step := unitStep) (xs := List.replicate ub ()) (hs.cons (Gives.quote _ _))
-    (by simpa [← num_eq_listT_replicate] using hy) (fun _ _ s _ _ => by
-      have g : Gives θ (.hd (.tl .id)) (.cons .nil (.cons (ofBits s.1) (ofBits s.2))) (ofBits s.1)
-        3 := (Gives.id _).tl.hd
-      exact ⟨((tl_ofBits s.1 ▸ g.tl).cons ((hd_ofBits s.1 ▸ g.hd).cons
-        (Gives.id _).tl.tl)).mono (by omega), trivial⟩) trivial
-  have e (ub : ℕ) (r acc : List Bool) : (List.replicate ub ()).foldl
-      (fun s _ => (s.1.tail, s.1.headD false :: s.2)) (r, acc) =
-        (r.drop ub, (padTake ub r).reverse ++ acc) := by
-    induction ub generalizing r acc with
-    | zero => simp [padTake]
-    | succ ub ih =>
-      rw [List.replicate_succ, List.foldl_cons, ih, padTake_succ]
-      simp
+    (g := fun s => (s.1.tail, s.1.headD false :: s.2)) (d := 20) (step := unitStep)
+    (hs.cons (Gives.quote (ofBits []) x)) hy fun s => by
+      let z := Tree.cons .nil (.cons (ofBits s.1) (ofBits s.2))
+      exact ((tl_ofBits s.1 ▸ (Gives.id z).tl.hd.tl).cons
+        ((hd_ofBits s.1 ▸ (Gives.id z).tl.hd.hd).cons (Gives.id z).tl.tl)).mono (by omega)
+  have e : ∀ (n : ℕ) (r acc : List Bool),
+      (fun s : List Bool × List Bool => (s.1.tail, s.1.headD false :: s.2))^[n] (r, acc) =
+        (r.drop n, (padTake n r).reverse ++ acc) :=
+    Nat.rec (fun _ _ => by simp [padTake]) fun n ih r acc => by
+      simpa [Function.iterate_succ_apply, padTake_succ] using ih r.tail (r.headD false :: acc)
   rw [e, List.append_nil] at h
-  exact h.mono (by simp only [List.map_replicate, List.sum_replicate, smul_eq_mul]; omega)
+  exact h.mono (by omega)
 
 /-- Write one unit: the argument is (key, (yardstick, (rest, trie))). -/
 private def putStep : Fm := .ite (.hd (.tl (.tl .id)))
@@ -482,18 +516,15 @@ private theorem putStep_does (ub : ℕ) (k : List Bool) (s : List Bool × Tree) 
     Does θ putStep (.cons (ofBits k) (.cons (num ub) (.cons (ofBits s.1) s.2)))
       ((putOne A ub k s).map (Prod.map id fun s => .cons (num ub) (.cons (ofBits s.1) s.2)))
       (400 * (ub + k.length + 1)) := by
-  obtain ⟨r, t⟩ := s
-  cases r with
-  | nil => exact (Does.ite_false (Gives.id _).tl.tl.hd (Does.fail _)).mono (by omega)
-  | cons b r =>
-    have h1 := unit_gives (θ := θ) (r := b :: r) (Gives.id (.cons (ofBits k)
-      (.cons (num ub) (.cons (ofBits (b :: r)) t)))).tl.tl.hd (Gives.id _).tl.hd
-    have h2 := Gives.letk h1 ((Gives.id _).hd.tl.hd.cons ((Gives.id _).tl.hd.cons
+  let x := Tree.cons (ofBits k) (.cons (num ub) (.cons (ofBits s.1) s.2))
+  have h2 := Gives.letk (unit_gives (θ := θ) (r := s.1) (Gives.id x).tl.tl.hd (Gives.id x).tl.hd)
+    ((Gives.id _).hd.tl.hd.cons ((Gives.id _).tl.hd.cons
       (setF_gives (Gives.id _).hd.hd (rev_gives_ofBits (Gives.quote (ofBits []) _)
         (Gives.id _).tl.tl) (Gives.id _).hd.tl.tl.tl)))
-    simp only [hd_cons, tl_cons, List.reverse_reverse, List.append_nil, path_ofBits] at h2
-    exact (Does.ite_true (Gives.id _).tl.tl.hd (by simp [ofBits]) h2).mono
-      (by simp only [List.length_reverse, length_padTake, len_ofBits]; omega)
+  simp only [x, hd_cons, tl_cons, List.reverse_reverse, List.append_nil, path_ofBits] at h2
+  exact ((Does.ite_ofBits (Gives.id x).tl.tl.hd (fun _ => h2) (fun _ => Does.fail x)).of_eq
+    (by by_cases h : s.1 = [] <;> simp [putOne, h])).mono
+    (by simp only [List.length_reverse, length_padTake, len_ofBits]; omega)
 
 /-- Write the units of a string: the argument is (yardstick, (keys, (string, trie))). -/
 private def putF : Fm := lett (foldF putStep (.cons (.hd .id) (.tl (.tl .id))) (.hd (.tl .id)))
@@ -503,35 +534,26 @@ private theorem putF_does (ub : ℕ) (keys : List (List Bool)) (r : List Bool) (
     Does θ putF (.cons (num ub) (.cons (wordsEnc keys) (.cons (ofBits r) t)))
       ((putUnits ub keys r t).map ((1 : A), ·))
       (430 * (keys.map fun k => ub + k.length + 1).sum + 100) := by
-  have h1 := foldF_does_enc (θ := θ) (encE := ofBits) (xs := keys)
-    (x := .cons (num ub) (.cons (wordsEnc keys) (.cons (ofBits r) t)))
+  set x := Tree.cons (num ub) (.cons (wordsEnc keys) (.cons (ofBits r) t))
+  have h1 := foldF_does_enc' (θ := θ) (encE := ofBits) (xs := keys)
     (enc := fun s : List Bool × Tree => .cons (num ub) (.cons (ofBits s.1) s.2)) (s₀ := (r, t))
-    (f := putOne A ub) (Inv := fun _ _ => True) (d := fun k => 400 * (ub + k.length + 1))
-    ((Gives.id _).hd.cons (Gives.id _).tl.tl) (Gives.id _).tl.hd
-    (fun k _ s _ _ => ⟨putStep_does ub k s, fun _ _ => trivial⟩) trivial
+    (f := putOne A ub) (d := fun k => 400 * (ub + k.length + 1))
+    ((Gives.id x).hd.cons (Gives.id x).tl.tl) (Gives.id x).tl.hd fun k _ s => putStep_does ub k s
   have h2 := Does.lett_enc (G := .ite (.hd (.tl .id)) .fail (.tl (.tl .id)))
     (f := fun s : List Bool × Tree => if s.1 = [] then [((1 : A), s.2)] else []) (d := 20) h1
-    fun ⟨a, r, t⟩ _ => by
-      cases r with
-      | nil => exact (Does.ite_false (Gives.id _).tl.hd (Gives.id _).tl.tl).mono (by omega)
-      | cons b r => exact (Does.ite_true (Gives.id _).tl.hd (by simp [ofBits])
-          (Does.fail _)).mono (by omega)
-  have e (keys : List (List Bool)) (r : List Bool) (t : Tree) :
-      (keys.weightedFoldl (putOne A ub) (r, t)).weightedBind
-        (fun s => if s.1 = [] then [((1 : A), s.2)] else []) =
-        (putUnits ub keys r t).map (1, ·) := by
+    fun ⟨_, r, t⟩ _ => (Does.ite_ofBits (Gives.id (.cons (num ub) (.cons (ofBits r) t))).tl.hd
+      (fun _ => Does.fail _) (fun _ => (Gives.id _).tl.tl)).mono (by omega)
+  refine (h2.of_eq ?_).mono ?_
+  · clear h1 h2 x
     induction keys generalizing r t with
     | nil => by_cases h : r = [] <;> simp [h, putUnits]
     | cons k ks ih =>
       by_cases h : r = []
-      · simp [h, putUnits, putOne, List.weightedBind]
-      · simp only [List.weightedFoldl_cons, putOne, putUnits, h, ↓reduceIte,
-          List.weightedBind_singleton_one, ih]
-  rw [e] at h2
-  have := (List.sum_le_sum (l := keys) (f := fun k => 400 * (ub + k.length + 1) + 30)
-    (g := fun k => 430 * (ub + k.length + 1)) fun k _ => by omega).trans_eq
-    (List.sum_map_mul_left ..)
-  exact h2.mono (by omega)
+      · simp [h, putUnits, putOne, List.weightedFoldl_cons, List.weightedBind]
+      · simp [h, putUnits, putOne, List.weightedFoldl_cons, List.weightedBind_singleton_one, ih]
+  · linarith [sum_map_le_mul (l := keys) (c := 430)
+      (f := fun k => 400 * (ub + k.length + 1) + 30) (g := fun k => ub + k.length + 1)
+      fun _ _ => by omega]
 
 /-- Write one string of several: the argument is (keys, (yardstick, (strings, trie))). -/
 private def putsStep : Fm := .cons (.hd (.tl .id)) (.cons (.tl (.hd (.tl (.tl .id))))
@@ -546,38 +568,33 @@ theorem exists_formula_putStrings : ∃ F, ∀ (ub : ℕ) (kss : List (List (Lis
       ((putStrings ub kss strs t).map ((1 : A), ·)) (600 * (putCost ub kss + 1)) := by
   refine ⟨lett (foldF putsStep (.cons (.hd .id) (.tl (.tl .id))) (.hd (.tl .id))) (.tl (.tl .id)),
     fun ub kss strs t => ?_⟩
-  have h1 := foldF_does_enc (θ := θ) (encE := wordsEnc) (xs := kss)
+  set x := Tree.cons (num ub) (.cons (keysEnc kss) (.cons (wordsEnc strs) t))
+  have h1 := foldF_does_enc' (θ := θ) (encE := wordsEnc) (xs := kss)
     (enc := fun s : List (List Bool) × Tree => .cons (num ub) (.cons (wordsEnc s.1) s.2))
     (s₀ := (strs, t)) (f := fun ks s => (putUnits ub ks (s.1.headD []) s.2).map fun t =>
-      ((1 : A), (s.1.tail, t))) (Inv := fun _ _ => True)
+      ((1 : A), (s.1.tail, t)))
     (d := fun ks => 430 * (ks.map fun k => ub + k.length + 1).sum + 140)
-    (x := .cons (num ub) (.cons (keysEnc kss) (.cons (wordsEnc strs) t)))
-    ((Gives.id _).hd.cons (Gives.id _).tl.tl) (Gives.id _).tl.hd (fun ks _ s _ _ => by
+    ((Gives.id x).hd.cons (Gives.id x).tl.tl) (Gives.id x).tl.hd fun ks _ s => by
       set y := Tree.cons (wordsEnc ks) (.cons (num ub) (.cons (wordsEnc s.1) s.2))
-      have g : Gives θ (.hd (.tl (.tl .id))) y (wordsEnc s.1) 4 := (Gives.id _).tl.tl.hd
-      have e := Does.of_gives ((Gives.id y).tl.hd.cons ((Gives.id y).hd.cons
-        ((hd_wordsEnc s.1 ▸ g.hd).cons (Gives.id y).tl.tl.tl)))
-        (putF_does (θ := θ) (A := A) ub ks (s.1.headD []) s.2)
-      exact ⟨((Does.cons (Gives.id y).tl.hd (Does.cons (tl_wordsEnc s.1 ▸ g.tl) e)).of_eq
-        (by simp [y, Function.comp_def])).mono (by omega), fun _ _ => trivial⟩) trivial
-  have h2 := Does.lett_enc (G := .tl (.tl .id))
+      have hy := Gives.id (θ := θ) y
+      exact ((Does.cons hy.tl.hd (Does.cons (tl_wordsEnc s.1 ▸ hy.tl.tl.hd.tl)
+        (Does.of_gives (hy.tl.hd.cons (hy.hd.cons ((hd_wordsEnc s.1 ▸ hy.tl.tl.hd.hd).cons
+          hy.tl.tl.tl))) (putF_does (θ := θ) (A := A) ub ks (s.1.headD []) s.2)))).of_eq
+        (by simp [y, Function.comp_def])).mono (by omega)
+  refine ((Does.lett_enc (G := .tl (.tl .id))
     (f := fun s : List (List Bool) × Tree => [((1 : A), s.2)]) (d := 3) h1
-    fun _ _ => (Gives.id _).tl.tl
-  have e (kss : List (List (List Bool))) (strs : List (List Bool)) (t : Tree) :
-      (kss.weightedFoldl (fun ks s => (putUnits ub ks (s.1.headD []) s.2).map fun t =>
-        ((1 : A), (s.1.tail, t))) (strs, t)).weightedBind (fun s => [((1 : A), s.2)]) =
-        (putStrings ub kss strs t).map (1, ·) := by
+    fun _ _ => (Gives.id _).tl.tl).of_eq ?_).mono ?_
+  · clear h1 x
     induction kss generalizing strs t with
     | nil => simp [putStrings]
     | cons ks kss ih =>
-      rw [List.weightedFoldl_cons, List.weightedBind_assoc, List.weightedBind_map_one]
-      simp only [ih, putStrings, List.map_flatMap]
-  rw [e] at h2
-  have := (List.sum_le_sum (l := kss)
-    (f := fun ks => 430 * (ks.map fun k => ub + k.length + 1).sum + 140 + 30)
-    (g := fun ks => 600 * ((ks.map fun k => ub + k.length + 1).sum + 1)) fun k _ => by omega
-    ).trans_eq (List.sum_map_mul_left ..)
-  exact h2.mono (by simp only [putCost]; omega)
+      rw [List.weightedFoldl_cons, List.weightedBind_assoc, List.weightedBind_map_one,
+        putStrings, List.map_flatMap]
+      simp only [ih]
+  · simp only [putCost]
+    linarith [sum_map_le_mul (l := kss) (c := 600)
+      (f := fun ks => 430 * (ks.map fun k => ub + k.length + 1).sum + 140 + 30)
+      (g := fun ks => (ks.map fun k => ub + k.length + 1).sum + 1) fun _ _ => by omega]
 
 end Cslib.Circuits.Arithmetic.Separation.GroupProgram
 
@@ -676,42 +693,29 @@ private theorem length_of_mem_cuts {sep cur : List Bool} {f : ℕ} {tk : Bool} {
     l.length = fs.length + out.length + 1 := by
   fun_induction cuts sep f tk cur fs as rest out with
   | case1 f tk cur fs as rest out ihClose ihTake =>
-    rw [List.mem_append] at h
-    rcases h with h | h
+    rcases List.mem_append.1 h with h | h
     · split at h
       · cases fs with
-        | nil =>
-          change l ∈ (if rest = [] then [cur :: out] else []) at h
-          split at h
-          · simp [List.mem_singleton.1 h]
-          · exact (List.not_mem_nil h).elim
-        | cons =>
-          have := ihClose h
-          simp only [List.length_cons] at this ⊢
-          omega
-      · exact (List.not_mem_nil h).elim
-    · cases rest with
-      | nil => exact (List.not_mem_nil h).elim
-      | cons => exact ihTake h
+        | nil => split at h <;> simp_all
+        | cons => simpa [← Nat.add_assoc, Nat.add_right_comm] using ihClose h
+      · cases h
+    · cases rest <;> [cases h; exact ihTake h]
 
 /-- Every outcome of the cuts of a list of tapes has at most `N` strings if every tape has at most
 `N` partners and there are at most `N` strings at the beginning. -/
 theorem length_le_of_mem_cutTapes {sep : List Bool} {items : List CutItem}
     {accs : List (List Bool)} {N : ℕ} (h : ∀ it ∈ items, it.flags.length ≤ N)
-    (ha : accs.length ≤ N) : ∀ r ∈ cutTapes A sep items accs, r.2.length ≤ N := by
-  intro r hr
-  simpa using List.mem_weightedFoldl_induction (Inv := fun _ s => s.length ≤ N) (m := 0)
-    (fun it hit s _ _ q hq => by
+    (ha : accs.length ≤ N) : ∀ r ∈ cutTapes A sep items accs, r.2.length ≤ N :=
+  List.mem_weightedFoldl_induction (xs := items) (f := cutTape A sep)
+    (Inv := fun _ s => s.length ≤ N) (m := 0) (fun it hit _ _ _ q hq => by
       obtain ⟨out, hout, rfl⟩ := List.mem_map.1 hq
-      have h1 := h it hit
-      unfold tapeCuts at hout
-      split at hout
-      · exact absurd hout List.not_mem_nil
-      · rename_i f fs hfl
-        have := length_of_mem_cuts hout
-        rw [hfl] at h1
-        simp only [List.length_reverse, List.length_cons, List.length_nil] at this h1 ⊢
-        omega) ha r hr
+      cases hfl : it.flags with
+      | nil => simp [tapeCuts, hfl] at hout
+      | cons f fs =>
+        have h1 := h it hit
+        have h2 := length_of_mem_cuts (by simpa [tapeCuts, hfl] using hout)
+        simp only [hfl, List.length_reverse, List.length_cons, List.length_nil] at h1 h2 ⊢; omega)
+    ha
 
 /-! ### The program -/
 
@@ -741,6 +745,19 @@ private def segB (sep : List Bool) : Fm :=
   .ite .guess (.ite (fld 0) (.ite (.tl (fld 0)) (closeF sep) (.ite (fld 1) (closeF sep) .fail))
     (.ite (fld 1) .fail (closeF sep))) takeF
 
+private theorem segState_gives {p a0 a1 a2 a3 a4 a5 a6 : Fm} {x : Tree} {sep : List Bool}
+    {f : ℕ} {tk : Bool} {cur : List Bool} {fs : List ℕ} {as rest out : List (List Bool)}
+    {cp c0 c1 c2 c3 c4 c5 c6 : ℕ}
+    (hp : Gives θ p x (segB sep).code cp) (h0 : Gives θ a0 x (num f) c0)
+    (h1 : Gives θ a1 x (bit tk) c1) (h2 : Gives θ a2 x (ofBits cur) c2)
+    (h3 : Gives θ a3 x (listT (fs.map num)) c3) (h4 : Gives θ a4 x (wordsEnc as) c4)
+    (h5 : Gives θ a5 x (wordsEnc rest) c5) (h6 : Gives θ a6 x (wordsEnc out) c6) :
+    Gives θ (.cons p (listF [a0, a1, a2, a3, a4, a5, a6])) x
+      (.cons (segB sep).code (segState f tk cur fs as rest out))
+      (cp + c0 + c1 + c2 + c3 + c4 + c5 + c6 + 10) :=
+  (hp.cons (h0.cons (h1.cons (h2.cons (h3.cons (h4.cons (h5.cons (h6.cons
+    (Gives.quote .nil x))))))))).mono (by omega)
+
 /-- **The cutting program makes all cuts**, at a cost linear in the number of letters and
 partners. -/
 private theorem segB_does {sep : List Bool} {c : ℕ} (hsep : sep.length ≤ c) (n : ℕ) :
@@ -752,68 +769,56 @@ private theorem segB_does {sep : List Bool} {c : ℕ} (hsep : sep.length ≤ c) 
   | _ n ih =>
   intro f tk cur fs as rest out hn hc
   set x := Tree.cons (segB sep).code (segState f tk cur fs as rest out)
-  have hx : Gives θ .id x x 1 := Gives.id x
-  have g0 : Gives θ (fld 0) x (num f) 3 := nthF_gives 0 hx.tl
-  have g1 : Gives θ (fld 1) x (bit tk) 4 := nthF_gives 1 hx.tl
-  have g2 : Gives θ (fld 2) x (ofBits cur) 5 := nthF_gives 2 hx.tl
-  have g3 : Gives θ (fld 3) x (listT (fs.map num)) 6 := nthF_gives 3 hx.tl
-  have g4 : Gives θ (fld 4) x (wordsEnc as) 7 := nthF_gives 4 hx.tl
-  have g5 : Gives θ (fld 5) x (wordsEnc rest) 8 := nthF_gives 5 hx.tl
-  have g6 : Gives θ (fld 6) x (wordsEnc out) 9 := nthF_gives 6 hx.tl
-  -- a recursive call
-  have hrec : ∀ f tk cur fs' as rest' out, fs'.length + rest'.length < n →
-      (∀ a ∈ rest', a.length ≤ c) → Does θ (Fm.ofTree (segB sep).code)
-        (.cons (segB sep).code (segState f tk cur fs' as rest' out))
-        ((cuts sep f tk cur fs' as rest' out).map fun o => ((1 : A), wordsEnc o))
-        ((62 * c + 300) * n) := fun f tk cur fs' as rest' out h1 h2 => by
-    rw [Fm.ofTree_code]
-    exact (ih _ h1 f tk cur fs' as rest' out rfl h2).mono (Nat.mul_le_mul_left _ h1)
+  have htl := (Gives.id (θ := θ) x).tl
+  have g0 : Gives θ (fld 0) x (num f) 3 := nthF_gives 0 htl
+  have g2 : Gives θ (fld 2) x (ofBits cur) 5 := nthF_gives 2 htl
+  have g3 : Gives θ (fld 3) x (listT (fs.map num)) 6 := nthF_gives 3 htl
+  have g4 : Gives θ (fld 4) x (wordsEnc as) 7 := nthF_gives 4 htl
+  have g5 : Gives θ (fld 5) x (wordsEnc rest) 8 := nthF_gives 5 htl
+  have g6 : Gives θ (fld 6) x (wordsEnc out) 9 := nthF_gives 6 htl
+  have hrun {F : Fm} {k f' tk' cur' fs' as' rest' out'} (hlt : fs'.length + rest'.length < n)
+      (hc' : ∀ a ∈ rest', a.length ≤ c)
+      (hF : Gives θ F x (.cons (segB sep).code (segState f' tk' cur' fs' as' rest' out')) k)
+      (hk : k ≤ 62 * c + 180) :
+      Does θ (.run (.hd .id) F) x
+        ((cuts sep f' tk' cur' fs' as' rest' out').map fun o => ((1 : A), wordsEnc o))
+        ((62 * c + 300) * n + 62 * c + 190) := by
+    have hrec := (ih _ hlt f' tk' cur' fs' as' rest' out' rfl hc').mono
+      (Nat.mul_le_mul_left _ hlt)
+    nth_rw 1 [← Fm.ofTree_code (segB sep)] at hrec
+    exact (Does.run (Gives.id x).hd hF hrec).mono (by omega)
   have hclose : Does θ (closeF sep) x
       ((cutsClose sep cur fs as rest out).map fun o => ((1 : A), wordsEnc o))
-      ((62 * c + 300) * n + 62 * c + 200) := by
+      ((62 * c + 300) * n + 62 * c + 205) := by
     cases fs with
     | nil =>
       cases rest with
       | nil => exact (Does.ite_false g3 (Does.ite_false g5 (g2.cons g6))).mono (by omega)
-      | cons a r => exact (Does.ite_false g3 (Does.ite_true g5 (by simp [wordsEnc, listT])
+      | cons => exact (Does.ite_false g3 (Does.ite_true g5 Tree.noConfusion
           (Does.fail x))).mono (by omega)
     | cons f' fs' =>
-      have e : Gives θ (appF (.quote (ofBits sep)) (.hd (fld 4))) x (ofBits (sep ++ as.headD []))
-          _ := appF_gives_ofBits (Gives.quote _ x) (hd_wordsEnc as ▸ g4.hd)
-      refine (Does.ite_true g3 (by simp [listT]) (Does.run hx.hd (hx.hd.cons (g3.hd.cons
-        ((Gives.quote _ x).cons (e.cons (g3.tl.cons ((tl_wordsEnc as ▸ g4.tl).cons
-        (g5.cons ((g2.cons g6).cons (Gives.quote _ x))))))))) (hrec f' false
-        (sep ++ as.headD []) fs' as.tail rest (cur :: out)
-        (by simp only [List.length_cons] at hn; omega) hc))).mono (by omega)
-  have htake : Does θ takeF x ((cutsTake sep f cur fs as rest out).map fun o =>
-      ((1 : A), wordsEnc o)) ((62 * c + 300) * n + 62 * c + 200) := by
-    cases rest with
+      exact (Does.ite_true g3 Tree.noConfusion (hrun (by simp only [List.length_cons] at hn; omega)
+        hc (segState_gives (Gives.id x).hd g3.hd (Gives.quote .nil x)
+          (appF_gives_ofBits (Gives.quote (ofBits sep) x) (hd_wordsEnc as ▸ g4.hd))
+          g3.tl (tl_wordsEnc as ▸ g4.tl) g5 (g2.cons g6)) (by omega))).mono (by omega)
+  refine ((Does.either (c := (62 * c + 300) * n + 62 * c + 230)
+      (d := (62 * c + 300) * n + 62 * c + 205) ?_ ?_).of_eq
+      (by rw [cuts_eq, List.map_append])).mono (by rw [Nat.mul_succ]; omega)
+  · rcases f with _ | _ | f
+    · exact ((Does.ite_false g0 (Does.ite_bit (nthF_gives 1 htl) (fun _ => Does.fail x)
+        fun _ => hclose)).of_eq (by cases tk <;> rfl)).mono (by omega)
+    · exact ((Does.ite_true g0 Tree.noConfusion (Does.ite_false g0.tl
+        (Does.ite_bit (nthF_gives 1 htl) (fun _ => hclose) fun _ => Does.fail x))).of_eq
+        (by cases tk <;> rfl)).mono (by omega)
+    · exact (Does.ite_true g0 Tree.noConfusion
+        (Does.ite_true g0.tl Tree.noConfusion hclose)).mono (by omega)
+  · cases rest with
     | nil => exact (Does.ite_false g5 (Does.fail x)).mono (by omega)
     | cons a r =>
-      have ha := hc a List.mem_cons_self
-      refine (Does.ite_true g5 (by simp [wordsEnc, listT]) (Does.run hx.hd (hx.hd.cons (g0.cons
-        ((Gives.quote _ x).cons ((appF_gives_ofBits g5.hd g2).cons (g3.cons (g4.cons
-        (g5.tl.cons (g6.cons (Gives.quote _ x))))))))) (hrec f true (a ++ cur) fs as r out
-        (by simp only [List.length_cons] at hn; omega)
-        fun b hb => hc b (List.mem_cons_of_mem _ hb)))).mono (by omega)
-  have hflag : Does θ (.ite (fld 0) (.ite (.tl (fld 0)) (closeF sep) (.ite (fld 1) (closeF sep)
-      .fail)) (.ite (fld 1) .fail (closeF sep))) x
-      ((if flagAllows f tk then cutsClose sep cur fs as rest out else []).map fun o =>
-        ((1 : A), wordsEnc o)) ((62 * c + 300) * n + 62 * c + 230) := by
-    rcases f with _ | _ | f <;> cases tk
-    · exact (Does.ite_false g0 (Does.ite_false g1 hclose)).mono (by omega)
-    · exact (Does.ite_false g0 (Does.ite_true g1 (by simp [bit, one]) (Does.fail x))).mono
-        (by omega)
-    · exact (Does.ite_true g0 (by simp [num]) (Does.ite_false g0.tl (Does.ite_false g1
-        (Does.fail x)))).mono (by omega)
-    · exact (Does.ite_true g0 (by simp [num]) (Does.ite_false g0.tl (Does.ite_true g1
-        (by simp [bit, one]) hclose))).mono (by omega)
-    all_goals exact (Does.ite_true g0 (by simp [num]) (Does.ite_true g0.tl (by simp [num])
-      hclose)).mono (by omega)
-  refine ((Does.either hflag htake).of_eq ?_).mono ?_
-  · rw [cuts_eq, List.map_append]
-  · rw [Nat.mul_succ]
-    omega
+      exact (Does.ite_true g5 Tree.noConfusion (hrun (by simp only [List.length_cons] at hn; omega)
+        (fun b hb => hc b (List.mem_cons_of_mem _ hb))
+        (segState_gives (Gives.id x).hd g0 (Gives.quote one x) (appF_gives_ofBits g5.hd g2)
+          g3 g4 g5.tl g6) (by linarith [hc a List.mem_cons_self]))).mono (by omega)
 
 /-- One tape: the argument is (item, strings from the later tapes). -/
 private def tapeF (sep : List Bool) : Fm :=
@@ -829,34 +834,26 @@ private theorem tapeF_does {sep : List Bool} {c : ℕ} (hsep : sep.length ≤ c)
   obtain ⟨fl, l⟩ := it
   set x := Tree.cons (CutItem.enc ⟨fl, l⟩) (wordsEnc accs)
   have hx : Gives θ .id x x 1 := Gives.id x
-  dsimp only at hc ⊢
   cases fl with
   | nil => exact ((Does.ite_false hx.hd.hd (Does.fail x)).of_eq rfl).mono (by nlinarith)
   | cons f fs =>
-    have e1 : Gives θ (.cons (.quote (segB sep).code) (listF [.hd (.hd (.hd .id)), .quote .nil,
-        appF (.quote (ofBits sep)) (.hd (.tl .id)), .tl (.hd (.hd .id)), .tl (.tl .id),
-        .tl (.hd .id), .quote .nil])) x (.cons (segB sep).code
-          (segState f false (sep ++ accs.headD []) fs accs.tail l [])) (62 * c + 100) :=
-      ((Gives.quote _ x).cons (hx.hd.hd.hd.cons ((Gives.quote _ x).cons
-        ((appF_gives_ofBits (Gives.quote _ x) (hd_wordsEnc accs ▸ hx.tl.hd)).cons
-        (hx.hd.hd.tl.cons ((tl_wordsEnc accs ▸ hx.tl.tl).cons (hx.hd.tl.cons
-        ((Gives.quote _ x).cons (Gives.quote _ x))))))))).mono (by omega)
-    have e2 := Does.of_gives e1 (segB_does (θ := θ) (A := A) hsep _ f false _ fs accs.tail l []
-      rfl hc)
+    have e1 := (segState_gives (tk := false) (out := []) (Gives.quote (segB sep).code x)
+      hx.hd.hd.hd (Gives.quote .nil x)
+      (appF_gives_ofBits (Gives.quote (ofBits sep) x) (hd_wordsEnc accs ▸ hx.tl.hd))
+      hx.hd.hd.tl (tl_wordsEnc accs ▸ hx.tl.tl) hx.hd.tl (Gives.quote .nil x)).mono
+      (d := 62 * c + 100) (by omega)
     have e3 := Does.lett_enc_enc (l := (cuts sep f false (sep ++ accs.headD []) fs accs.tail l
       []).map ((1 : A), ·)) (enc := wordsEnc) (f := fun o => [((1 : A), o.reverse)])
       (enc' := wordsEnc) (G := foldF .id (.quote .nil) .id) (d := (fs.length + 1) * 31 + 22)
-      (by simpa [Function.comp_def] using e2) fun b hb => by
+      (by
+        simpa [Function.comp_def] using Does.of_gives e1
+          (segB_does (θ := θ) (A := A) hsep _ f false _ fs accs.tail l [] rfl hc)) fun b hb => by
         obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hb
-        have h := rev_gives (θ := θ) (Gives.quote (listT []) (wordsEnc o)) (Gives.id _)
-        simp only [wordsEnc, List.append_nil, ← List.map_reverse, List.length_map,
-          length_of_mem_cuts ho, List.length_nil] at h ⊢
-        exact h.mono (by omega)
-    refine ((Does.ite_true hx.hd.hd (by simp [x, CutItem.enc, listT]) e3).of_eq ?_).mono ?_
-    · simp [cutTape, tapeCuts, List.weightedBind, List.flatMap_map, ← List.map_eq_flatMap,
-        Function.comp_def]
-    · simp only [List.length_cons]
-      nlinarith
+        exact (rev_gives_wordsEnc (Gives.id _)).mono
+          (by simp only [length_of_mem_cuts ho, List.length_nil]; omega)
+    exact ((Does.ite_true hx.hd.hd Tree.noConfusion e3).of_eq (by
+      simp [cutTape, tapeCuts, List.weightedBind, List.flatMap_map, ← List.map_eq_flatMap,
+        Function.comp_def])).mono (by simp only [List.length_cons]; nlinarith)
 
 /-- **One formula makes the cuts of a list of tapes.** Its argument is the pair of the list of the
 items of the tapes, the last tape first, and the strings of the partners from the later tapes. -/
@@ -865,24 +862,16 @@ theorem exists_formula_cutTapes (sep : List Bool) : ∃ F, ∀ (c N : ℕ) (item
       (∀ it ∈ items, it.flags.length + it.letters.length ≤ N ∧ ∀ a ∈ it.letters, a.length ≤ c) →
       Does θ F (.cons (listT (items.map CutItem.enc)) (wordsEnc accs))
         ((cutTapes A sep items accs).map (Prod.map id wordsEnc))
-        ((62 * c + 800) * (items.length * (N + 1) + 1)) := by
-  refine ⟨foldF (tapeF sep) (.tl .id) (.hd .id), fun c N items accs hsep hc => ?_⟩
-  have h := foldF_does_enc (θ := θ) (encE := CutItem.enc) (enc := wordsEnc) (f := cutTape A sep)
-    (x := .cons (listT (items.map CutItem.enc)) (wordsEnc accs)) (xs := items)
-    (Inv := fun _ _ => True)
-    (d := fun it => (62 * c + 700) * (it.flags.length + it.letters.length + 1))
-    (Gives.id _).tl (Gives.id _).hd (fun it _ accs hit _ =>
-      ⟨tapeF_does hsep it accs (hc it hit).2, fun _ _ => trivial⟩) trivial
-  refine h.mono ?_
-  have h1 : (items.map fun it =>
-      (62 * c + 700) * (it.flags.length + it.letters.length + 1) + 30).sum ≤
-      items.length * ((62 * c + 700) * (N + 1) + 30) :=
-    List.sum_map_le_length_mul fun it hit =>
-      Nat.add_le_add_right (Nat.mul_le_mul_left _ (by have := (hc it hit).1; omega)) 30
-  have h2 : items.length * ((62 * c + 700) * (N + 1) + 30) ≤
-      (62 * c + 800) * (items.length * (N + 1)) := by nlinarith
-  rw [mul_add_one]
-  omega
+        ((62 * c + 800) * (items.length * (N + 1) + 1)) :=
+  ⟨foldF (tapeF sep) (.tl .id) (.hd .id), fun c N items accs hsep hc =>
+    (foldF_does_enc' (θ := θ) (encE := CutItem.enc) (enc := wordsEnc) (f := cutTape A sep)
+      (d := fun it => (62 * c + 700) * (it.flags.length + it.letters.length + 1))
+      (Gives.id (.cons (listT (items.map CutItem.enc)) (wordsEnc accs))).tl (Gives.id _).hd
+      fun it hit _ => tapeF_does hsep it _ (hc it hit).2).mono (by
+        nlinarith [List.sum_map_le_length_mul (l := items)
+          (f := fun it => (62 * c + 700) * (it.flags.length + it.letters.length + 1) + 30)
+          (c := (62 * c + 700) * (N + 1) + 30) fun it hit =>
+            Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.succ_le_succ (hc it hit).1)) 30])⟩
 
 end Cslib.Circuits.Arithmetic.Separation.GroupProgram
 
@@ -969,42 +958,33 @@ private def streamsStep : Fm :=
 private def streamsF : Fm := lett (foldF streamsStep (.cons (.hd .id) (.quote .nil)) (.tl .id))
   (foldF .id (.quote .nil) (.tl .id))
 
-private theorem foldl_append_flatMap (ct : List Bool → List Bool) (es : List (List Bool)) :
-    ∀ acc, es.foldl (fun acc k => ct k ++ acc) acc = es.reverse.flatMap ct ++ acc := by
-  intro acc
-  rw [List.foldl_eq_foldr_reverse, List.foldr_append_eq_append, List.flatMap_def]
-
 private theorem streamF_does {ub : ℕ} {t : Tree} (ht : StoreBound ub t) (es : List (List Bool)) :
     Does θ streamF (.cons t (wordsEnc es))
       ((if ∀ k ∈ es, (tget k t).path ≠ [] then
         [((1 : A), es.reverse.flatMap fun k => (tget k t).path)] else []).map (Prod.map id ofBits))
       (400 * (es.map fun k => ub + k.length + 1).sum + 60) := by
-  have h1 := foldF_does_enc (θ := θ) (encE := ofBits) (xs := es) (x := .cons t (wordsEnc es))
+  set x := Tree.cons t (wordsEnc es)
+  have h1 := foldF_does_enc' (θ := θ) (encE := ofBits) (xs := es)
     (enc := fun acc => .cons t (ofBits acc)) (s₀ := [])
     (f := fun k acc => if (tget k t).path ≠ [] then [((1 : A), (tget k t).path ++ acc)] else [])
-    (Inv := fun _ _ => True) (d := fun k => 370 * (ub + k.length + 1)) (step := streamStep)
-    ((Gives.id _).hd.cons (Gives.quote _ _)) (Gives.id _).tl (fun k _ acc _ _ => by
+    (d := fun k => 370 * (ub + k.length + 1)) (step := streamStep)
+    ((Gives.id x).hd.cons (Gives.quote .nil x)) (Gives.id x).tl fun k _ acc => by
       set y := Tree.cons (ofBits k) (.cons t (ofBits acc))
       have g := getF_gives (θ := θ) (p := ofBits k) (t := t) (Gives.id y).hd (Gives.id y).tl.hd
       simp only [path_ofBits, len_ofBits] at g
       rw [(ht.tget k).1] at g
       have hk := (ht.tget k).2
-      refine ⟨?_, fun _ _ => trivial⟩
-      by_cases h : (tget k t).path = []
-      · rw [h] at g
-        exact ((Does.ite_false g (Does.fail y)).of_eq (by simp [h])).mono (by omega)
-      · exact ((Does.ite_true g (by cases e : (tget k t).path <;> simp_all [ofBits])
-          ((Gives.id y).tl.hd.cons (appF_gives_ofBits g (Gives.id y).tl.tl))).of_eq
-          (by simp [h, y])).mono (by omega)) trivial
-  rw [List.weightedFoldl_ite (fun k => (tget k t).path ≠ []) (fun k acc => (tget k t).path ++ acc),
-    foldl_append_flatMap, List.append_nil] at h1
-  have h2 := Does.lett_enc_enc (G := .tl .id) (f := fun acc => [((1 : A), acc)]) (enc' := ofBits)
-    (d := 2) h1 fun _ _ => (Gives.id _).tl
-  refine (h2.of_eq (by split_ifs <;> simp [List.weightedBind])).mono ?_
-  have := List.sum_le_sum (l := es) (f := fun k => 370 * (ub + k.length + 1) + 30)
-    (g := fun k => 400 * (ub + k.length + 1)) fun k _ => by omega
-  rw [List.sum_map_mul_left] at this
-  omega
+      exact ((Does.ite_ofBits g
+        (fun _ => (Gives.id y).tl.hd.cons (appF_gives_ofBits g (Gives.id y).tl.tl))
+        (fun _ => Does.fail y)).of_eq
+        (by by_cases h : (tget k t).path = [] <;> simp [h, y])).mono (by omega)
+  rw [List.weightedFoldl_ite, List.foldl_eq_foldr_reverse, List.foldr_append_eq_append,
+    ← List.flatMap_def, List.append_nil] at h1
+  exact ((Does.lett_enc_enc (G := .tl .id) (f := fun acc => [((1 : A), acc)]) (enc' := ofBits)
+    (d := 2) h1 fun _ _ => (Gives.id _).tl).of_eq
+    (by split_ifs <;> simp [List.weightedBind])).mono (by
+      linarith [sum_map_le_mul (l := es) (c := 400) (f := fun k => 370 * (ub + k.length + 1) + 30)
+        (g := fun k => ub + k.length + 1) fun _ _ => by omega])
 
 /-- The streams of the slots. -/
 private theorem streamsF_does {ub : ℕ} {t : Tree} (ht : StoreBound ub t)
@@ -1014,39 +994,33 @@ private theorem streamsF_does {ub : ℕ} {t : Tree} (ht : StoreBound ub t)
         es.reverse.flatMap fun k => (tget k t).path)] else []).map (Prod.map id wordsEnc))
       (500 * (putCost ub slots + 1)) := by
   set ct := fun k => (tget k t).path
-  have h1 := foldF_does_enc (θ := θ) (encE := wordsEnc) (xs := slots)
-    (x := .cons t (keysEnc slots)) (enc := fun acc => .cons t (wordsEnc acc)) (s₀ := [])
+  set x := Tree.cons t (keysEnc slots)
+  have h1 := foldF_does_enc' (θ := θ) (encE := wordsEnc) (xs := slots)
+    (enc := fun acc => .cons t (wordsEnc acc)) (s₀ := [])
     (f := fun es acc => if ∀ k ∈ es, ct k ≠ [] then [((1 : A), es.reverse.flatMap ct :: acc)]
-      else []) (Inv := fun _ _ => True)
-    (d := fun es => 400 * (es.map fun k => ub + k.length + 1).sum + 100) (step := streamsStep)
-    ((Gives.id _).hd.cons (Gives.quote _ _)) (Gives.id _).tl (fun es _ acc _ _ => by
+      else []) (d := fun es => 400 * (es.map fun k => ub + k.length + 1).sum + 100)
+    (step := streamsStep) ((Gives.id x).hd.cons (Gives.quote .nil x)) (Gives.id x).tl
+    fun es _ acc => by
       set y := Tree.cons (wordsEnc es) (.cons t (wordsEnc acc))
-      refine ⟨((Does.cons (Gives.id y).tl.hd (Does.cons (Does.of_gives ((Gives.id y).tl.hd.cons
-        (Gives.id y).hd) (streamF_does ht es)) (Gives.id y).tl.tl)).of_eq ?_).mono (by omega),
-        fun _ _ => trivial⟩
-      split_ifs <;> simp [y, ct, wordsEnc, listT]) trivial
-  rw [List.weightedFoldl_ite] at h1
+      exact ((Does.cons (Gives.id y).tl.hd (Does.cons (Does.of_gives ((Gives.id y).tl.hd.cons
+        (Gives.id y).hd) (streamF_does ht es)) (Gives.id y).tl.tl)).of_eq
+        (by split_ifs <;> simp [y, ct, wordsEnc, listT])).mono (by omega)
   have e : ∀ (l : List (List (List Bool))) acc,
       l.foldl (fun acc es => es.reverse.flatMap ct :: acc) acc =
         (l.map fun es => es.reverse.flatMap ct).reverse ++ acc := fun l => by
     induction l <;> simp_all
-  rw [e, List.append_nil] at h1
+  rw [List.weightedFoldl_ite, e, List.append_nil] at h1
   have h2 := Does.lett_enc_enc (G := foldF .id (.quote .nil) (.tl .id))
     (f := fun acc => [((1 : A), acc.reverse)]) (enc' := wordsEnc) (d := slots.length * 31 + 25) h1
     fun b hb => by
       have hl : b.2.length = slots.length := by split_ifs at hb <;> simp_all
-      have := rev_gives (θ := θ) (xs := b.2.map ofBits) (Gives.quote (listT [])
-        (.cons t (wordsEnc b.2))) (Gives.id _).tl
-      rw [List.append_nil, ← List.map_reverse, List.length_map, hl] at this
-      exact this.mono (by omega)
-  refine (h2.of_eq (by split_ifs <;> simp [List.weightedBind])).mono ?_
-  have h3 := List.sum_le_sum (l := slots)
-    (f := fun es => 400 * (es.map fun k => ub + k.length + 1).sum + 100 + 30)
-    (g := fun es => 400 * ((es.map fun k => ub + k.length + 1).sum + 1)) fun k _ => by omega
-  have h4 := List.length_le_sum_of_one_le (slots.map fun es =>
-    (es.map fun k => ub + k.length + 1).sum + 1) (by simp)
-  simp only [List.sum_map_mul_left, List.length_map, putCost] at h3 h4 ⊢
-  omega
+      exact (rev_gives_wordsEnc (Gives.id _).tl).mono (by omega)
+  have h3 := sum_map_le_mul (l := slots) (c := 500)
+    (f := fun es => 400 * (es.map fun k => ub + k.length + 1).sum + 100 + 30 + 31)
+    (g := fun es => (es.map fun k => ub + k.length + 1).sum + 1) fun _ _ => by omega
+  rw [List.sum_map_add, List.map_const', List.sum_replicate, smul_eq_mul] at h3
+  exact (h2.of_eq (by split_ifs <;> simp [List.weightedBind])).mono
+    (by simp only [putCost] at h3 ⊢; omega)
 
 /-! ### The number of steps and the end -/
 
@@ -1057,31 +1031,19 @@ private def yardF : Fm := .tl (foldF (.cons (.hd (.tl .id)) (appF (.hd (.tl .id)
 private theorem yardF_gives (ub tt : ℕ) (t y : Tree) :
     Gives θ yardF (.cons (num ub) (.cons t (.cons (num tt) y))) (num (tt * ub))
       (tt * (62 * ub + 100) + 60) := by
-  have hy : Gives θ (.hd (.tl (.tl .id))) (.cons (num ub) (.cons t (.cons (num tt) y))) (num tt)
-    4 := (Gives.id _).tl.tl.hd
-  have h := foldF_gives_enc (θ := θ) (encE := fun _ : Unit => (.nil : Tree))
-    (enc := fun k : ℕ => .cons (num ub) (num k)) (s₀ := 0) (g := fun _ k => ub + k)
-    (Inv := fun _ _ => True) (d := fun _ => 62 * ub + 60) (xs := List.replicate tt ())
-    (step := .cons (.hd (.tl .id)) (appF (.hd (.tl .id)) (.tl (.tl .id))))
-    (x := .cons (num ub) (.cons t (.cons (num tt) y))) ((Gives.id _).hd.cons (Gives.quote _ _))
-    (by simpa [← num_eq_listT_replicate] using hy) (fun _ _ k _ _ => by
-      have ga : Gives θ (.hd (.tl .id)) (.cons .nil (.cons (num ub) (num k)))
-          (listT (List.replicate ub .nil)) 3 :=
-        num_eq_listT_replicate ub ▸ (Gives.id _).tl.hd
-      have gb : Gives θ (.tl (.tl .id)) (.cons .nil (.cons (num ub) (num k)))
-          (listT (List.replicate k .nil)) 3 :=
-        num_eq_listT_replicate k ▸ (Gives.id _).tl.tl
-      have g := appF_gives ga gb
+  set x := Tree.cons (num ub) (.cons t (.cons (num tt) y))
+  have h := foldF_gives_num (θ := θ) (enc := fun k : ℕ => .cons (num ub) (num k)) (s₀ := 0)
+    (g := (ub + ·)) (d := 62 * ub + 60)
+    ((Gives.id x).hd.cons (Gives.quote .nil x)) (Gives.id x).tl.tl.hd fun k => by
+      let z := Tree.cons .nil (.cons (num ub) (num k))
+      have h1 : Gives θ (.hd (.tl .id)) z (num ub) 3 := (Gives.id z).tl.hd
+      have h2 : Gives θ (.tl (.tl .id)) z (num k) 3 := (Gives.id z).tl.tl
+      have g := appF_gives (num_eq_listT_replicate ub ▸ h1) (num_eq_listT_replicate k ▸ h2)
       rw [← List.replicate_add, ← num_eq_listT_replicate, List.length_replicate] at g
-      exact ⟨((Gives.id _).tl.hd.cons g).mono (by omega), trivial⟩) trivial
-  have e : ∀ tt m, (List.replicate tt ()).foldl (fun k _ => ub + k) m = tt * ub + m := fun tt => by
-    induction tt with
-    | zero => simp
-    | succ tt ih => intro m; rw [List.replicate_succ, List.foldl_cons, ih]; ring
-  rw [e, add_zero] at h
-  refine h.tl.mono ?_
-  simp only [List.map_replicate, List.sum_replicate, smul_eq_mul]
-  nlinarith
+      exact (h1.cons g).mono (by omega)
+  rw [show (ub + ·)^[tt] 0 = tt * ub by
+    induction tt <;> simp [Function.iterate_succ_apply', Nat.succ_mul, Nat.add_comm, *]] at h
+  exact h.tl.mono (by nlinarith)
 
 /-- The arguments of the writing of the strings that a role emits: the argument is ((`num ub`,
 (trie, (`num tt`, (slots, keys)))), state of the transducer). -/
@@ -1094,20 +1056,18 @@ private theorem endF_gives {nC nI nO m : ℕ} (ub : ℕ) (t y sl ks : Tree)
     Gives θ endF (.cons (.cons (num ub) (.cons t (.cons y (.cons sl ks)))) (s.enc bit))
       (.cons (num ub) (.cons ks (.cons (wordsEnc (List.ofFn fun j => (s.outputs j).reverse ++
         [true])) t))) (nO * (31 * m + 70) + 50) := by
+  set x := Tree.cons (.cons (num ub) (.cons t (.cons y (.cons sl ks)))) (s.enc bit)
   have h := mapF_gives (θ := θ) (step := foldF .id (.quote (ofBits [true])) (.tl .id))
     (g := fun y => ofBits (y.path.reverse ++ [true])) (d := fun _ => 31 * m + 30)
-    (Gives.quote .nil (.cons (.cons (num ub) (.cons t (.cons y (.cons sl ks)))) (s.enc bit)))
-    (Gives.id _).tl.tl.tl fun z hz => by
+    (Gives.quote .nil x) (Gives.id x).tl.tl.tl fun z hz => by
       obtain ⟨j, rfl⟩ := List.mem_ofFn.1 hz
-      have := rev_gives_ofBits (θ := θ) (Gives.quote (ofBits [true]) _)
-        (listT_ofBits (s.outputs j) ▸ (Gives.id (.cons .nil (listT ((s.outputs j).map bit)))).tl)
       rw [listT_ofBits, path_ofBits]
-      exact this.mono (by have := hm j; omega)
+      exact (rev_gives_ofBits (Gives.quote (ofBits [true]) _)
+        (Gives.id (.cons .nil (ofBits (s.outputs j)))).tl).mono (by linarith [hm j])
   simp only [wordsEnc, List.map_ofFn, Function.comp_def, listT_ofBits, path_ofBits] at h ⊢
-  refine ((Gives.id _).hd.hd.cons ((Gives.id _).hd.tl.tl.tl.tl.cons (h.cons
-    (Gives.id _).hd.tl.hd))).mono ?_
-  simp only [List.ofFn_const, List.sum_replicate, smul_eq_mul]
-  nlinarith
+  exact ((Gives.id x).hd.hd.cons ((Gives.id x).hd.tl.tl.tl.tl.cons (h.cons
+    (Gives.id x).hd.tl.hd))).mono
+    (by simp only [List.ofFn_const, List.sum_replicate, smul_eq_mul]; nlinarith)
 
 /-! ### The role -/
 
@@ -1132,44 +1092,38 @@ theorem exists_formula_roleSem (L : Cut.Law A) (p : L.Role) : ∃ F κ, ∀ (ub 
   let s₀ : Transducer.State 1 (slotList L p).length nO Bool :=
     ⟨0, fun i => bs.getD i [], fun _ => []⟩
   have hs₀ : s₀.enc bit = .cons (num 0) (.cons (wordsEnc bs) (listT (List.replicate nO .nil))) := by
-    have e : (List.ofFn fun i : Fin (slotList L p).length => ofBits (bs.getD i [])) =
-        bs.map ofBits := List.ext_getElem (by simp [bs, hsl]) fun i h1 h2 => by
+    simp only [Transducer.State.enc, s₀, wordsEnc, List.map_nil, List.ofFn_const]
+    congr 3
+    exact List.ext_getElem (by simp [bs, hsl]) fun i _ h2 => by
       simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simpa using h2)]
-    simp only [Transducer.State.enc, s₀, e, List.map_nil, List.ofFn_const]
-    rfl
-  have h1 := Does.cons (yardF_gives (θ := θ) ub tt t _) (Does.cons (Gives.quote (num 0) x)
-    (Does.cons (Does.of_gives ((Gives.id x).tl.hd.cons (Gives.id x).tl.tl.tl.hd)
-      (streamsF_does (A := A) ht slots)) (Gives.quote (listT (List.replicate nO .nil)) x)))
   have h2 := Does.lett_enc_enc (G := R) (enc := fun s => .cons (num (tt * ub)) (s.enc bit))
     (l := if ∀ es ∈ slots, ∀ k ∈ es, ct k ≠ [] then [((1 : A), s₀)] else [])
     (f := Transducer.run θ (roleTable θ L p) (tt * ub)) (enc' := Transducer.State.enc bit)
-    (d := κ * (tt * ub + 1)) (h1.of_eq (by split_ifs <;> simp [hs₀, bs, ct])) fun b _ => hR _ b.2
-  have h3 := Does.letk_enc (G := lett endF P) (f := fun s => (putStrings ub keys
+    (d := κ * (tt * ub + 1)) ((Does.cons (yardF_gives (θ := θ) ub tt t _)
+      (Does.cons (Gives.quote (num 0) x) (Does.cons (Does.of_gives ((Gives.id x).tl.hd.cons
+        (Gives.id x).tl.tl.tl.hd) (streamsF_does (A := A) ht slots))
+        (Gives.quote (listT (List.replicate nO .nil)) x)))).of_eq
+      (by split_ifs <;> simp [hs₀, bs, ct])) fun b _ => hR _ b.2
+  refine ((Does.letk_enc (G := lett endF P) (f := fun s => (putStrings ub keys
     (List.ofFn fun j => (s.outputs j).reverse ++ [true]) t).map ((1 : A), ·))
     (d := nO * (31 * (κ' * (tt * ub)) + 70) + 50 + 600 * (putCost ub keys + 1) + 2) h2
     fun b hb => by
       obtain ⟨a, ha, r, hr, rfl⟩ := List.mem_weightedBind_iff.1 hb
       have ha2 : a.2 = s₀ := by split_ifs at ha <;> simp_all
-      rw [ha2] at hr
       exact Does.of_gives
-        (endF_gives ub t _ _ _ r.2 (fun j => hκ' (tt * ub) s₀ (fun _ => rfl) r hr j))
-        (hP ub keys _ t)
-  refine (h3.of_eq ?_).mono ?_
+        (endF_gives ub t _ _ _ r.2 (hκ' (tt * ub) s₀ (fun _ => rfl) r (ha2 ▸ hr)))
+        (hP ub keys _ t)).of_eq ?_).mono ?_
   · simp only [roleSem]
     split_ifs
     · rw [List.weightedBind_singleton_one]
-    · rfl
-  · have hN1 : tt * ub ≤ tt * (ub + 1) := Nat.mul_le_mul_left _ (Nat.le_succ _)
-    have hN2 : tt * (62 * ub + 100) ≤ 100 * (tt * (ub + 1)) := by nlinarith
-    set N := tt * (ub + 1) + putCost ub slots + putCost ub keys + 1 with hN
-    have b2 : κ' * (tt * ub) ≤ κ' * N := Nat.mul_le_mul_left _ (by omega)
-    have b3 : κ * (tt * ub + 1) ≤ κ * N := Nat.mul_le_mul_left _ (by omega)
-    have b4 : nO * (31 * (κ' * (tt * ub)) + 70) ≤ nO * (31 * (κ' * N) + 100 * N) :=
-      Nat.mul_le_mul_left _ (by omega)
-    have e : (κ + nO * (31 * κ' + 100) + 2000) * N =
-        κ * N + nO * (31 * (κ' * N) + 100 * N) + 2000 * N := by ring
-    rw [e]
-    omega
+    · simp [List.weightedBind]
+  · set N := tt * (ub + 1) + putCost ub slots + putCost ub keys + 1
+    have htu : tt * ub ≤ tt * (ub + 1) := Nat.mul_le_mul_left tt (Nat.le_add_right ub 1)
+    nlinarith [show tt * (ub + 1) + putCost ub slots + putCost ub keys + 1 = N from rfl,
+      show tt * (62 * ub + 100) ≤ 100 * (tt * (ub + 1)) by nlinarith,
+      Nat.mul_le_mul_left κ (show tt * ub + 1 ≤ N by omega),
+      Nat.mul_le_mul_left nO (show 31 * (κ' * (tt * ub)) + 70 ≤ (31 * κ' + 100) * N by
+        nlinarith [Nat.mul_le_mul_left κ' (show tt * ub ≤ N by omega), show 1 ≤ N by omega])]
 
 end Cslib.Circuits.Arithmetic.Separation.GroupProgram
 
@@ -1251,12 +1205,11 @@ strings to its partners, then those of the strings from its partners. -/
 theorem StoreBound.of_mem_packSem {sep : List Bool} {ub : ℕ} {B : Body} {o : Outputs S}
     {t : Tree} {q : A × Tree} (h : StoreBound ub t) (hq : q ∈ packSem A sep ub B o t) :
     StoreBound ub q.2 := by
-  have hcp : ∀ {items m kss t} {q : A × Tree}, StoreBound ub t →
-      q ∈ cutPut A sep ub items m kss t → StoreBound ub q.2 := fun ht hq => by
-    obtain ⟨a, -, r, hr, rfl⟩ := List.mem_weightedBind_iff.1 hq
-    obtain ⟨t', ht', rfl⟩ := List.mem_map.1 hr
-    exact ht.of_mem_putStrings ht'
-  obtain ⟨a, ha, r, hr, rfl⟩ := List.mem_weightedBind_iff.1 hq
+  have hcp {items m kss t} {q : A × Tree} (ht : StoreBound ub t)
+      (hq : q ∈ cutPut A sep ub items m kss t) : StoreBound ub q.2 :=
+    (List.mem_weightedBind_iff.1 hq).elim fun _ ⟨_, _, hr, hq'⟩ =>
+      hq' ▸ (List.mem_map.1 hr).elim fun _ ⟨ht', h'⟩ => h' ▸ ht.of_mem_putStrings ht'
+  obtain ⟨_, ha, r, hr, rfl⟩ := List.mem_weightedBind_iff.1 hq
   exact hcp (q := r) (hcp h ha) hr
 
 variable [DecidableEq S]
@@ -1313,29 +1266,23 @@ private theorem exists_formula_simSem (mu : Tape.Letter S Unit Γ → Matrix Q Q
   set x := Tree.cons (num T) (.cons (num q) (num q'))
   let s₀ : Transducer.State (Fintype.card Q) 0 n (List Bool) := ⟨q, Fin.elim0, fun _ => []⟩
   have hs₀ : s₀.enc ofBits = .cons (num q) (.cons .nil (listT (List.replicate n .nil))) := by
-    simp only [Transducer.State.enc, s₀, List.ofFn_zero, List.map_nil, List.ofFn_const]; rfl
-  have h1 : Gives θ (.cons (.hd .id) (.cons (.hd (.tl .id)) (.cons (.quote .nil)
-      (.quote (listT (List.replicate n .nil)))))) x (.cons (num T) (s₀.enc ofBits)) 20 :=
-    hs₀ ▸ ((Gives.id x).hd.cons ((Gives.id x).tl.hd.cons ((Gives.quote _ x).cons
-      (Gives.quote _ x)))).mono (by omega)
-  refine ((Does.letk_enc (Does.of_gives h1 (hR T s₀)) (f := fun s =>
-    (if s.control = q' then [((1 : A), s.outputs)] else []).map (Prod.map id Outputs.enc))
-    (d := 120 * Fintype.card Q + 100) fun b _ => ?_).of_eq
+    simp [Transducer.State.enc, s₀, listT]
+  refine ((Does.letk_enc (Does.of_gives
+    (hs₀ ▸ ((Gives.id (θ := θ) x).hd.cons ((Gives.id x).tl.hd.cons ((Gives.quote .nil x).cons
+      (Gives.quote (listT (List.replicate n .nil)) x)))).mono (d := 20) (by omega)) (hR T s₀))
+    (f := fun s =>
+      (if s.control = q' then [((1 : A), s.outputs)] else []).map (Prod.map id Outputs.enc))
+    (d := 120 * Fintype.card Q + 100) fun b _ => by
+      have e := size_num (b.2.control : ℕ) ▸ eqF_gives (θ := θ) (u := num b.2.control) (v := num q')
+        (Gives.id (.cons x (b.2.enc ofBits))).tl.hd (Gives.id _).hd.tl.tl
+      have hs := b.2.control.isLt
+      have hne : (num (b.2.control : ℕ) = num q') ↔ b.2.control = q' :=
+        ⟨fun h => Fin.ext (by simpa using congrArg len h), fun h => by rw [h]⟩
+      exact ((Does.ite_bit e (fun _ => (Gives.id _).tl.tl.tl) fun _ => Does.fail _).of_eq
+        (by by_cases h : b.2.control = q' <;>
+          simp [h, hne, Transducer.State.enc, Outputs.enc, wordsEnc])).mono (by omega)).of_eq
     (List.map_weightedBind _ _ _).symm).mono ?_
-  · set y := Tree.cons x (b.2.enc ofBits)
-    have e := eqF_gives (θ := θ) (u := num b.2.control) (v := num q') (Gives.id y).tl.hd
-      (Gives.id y).hd.tl.tl
-    rw [size_num] at e
-    have hs := b.2.control.isLt
-    by_cases h : b.2.control = q'
-    · refine ((Does.ite_true e (by simp [h, bit, one]) (Gives.id y).tl.tl.tl).of_eq ?_).mono
-        (by omega)
-      simp only [h, ↓reduceIte, List.map_cons, List.map_nil]; rfl
-    · have hne : num (b.2.control : ℕ) ≠ num q' := fun h' =>
-        h (Fin.ext (by simpa using congrArg len h'))
-      exact ((Does.ite_false (by simpa [hne, bit] using e) (Does.fail y)).of_eq
-        (by simp [h])).mono (by omega)
-  · nlinarith
+  nlinarith
 
 private theorem exists_length_le_simSem (mu : Tape.Letter S Unit Γ → Matrix Q Q A)
     (cb : Option Γ → Fin c → Bool) : ∃ κ, ∀ (T : ℕ) (q q' : Fin (Fintype.card Q)),
@@ -1343,29 +1290,28 @@ private theorem exists_length_le_simSem (mu : Tape.Letter S Unit Γ → Matrix Q
   obtain ⟨κ, hκ⟩ := Transducer.exists_length_le_of_mem_run (θ := θ) (simTable θ mu cb)
   refine ⟨κ, fun T q q' r hr j => ?_⟩
   obtain ⟨s, hs, z, hz, rfl⟩ := List.mem_weightedBind_iff.1 hr
-  have h2 := Transducer.mem_run_induction (θ := θ) (tab := simTable θ mu cb) (m := 0) (k := T)
-    (Inv := fun _ s => ∀ j, ∀ a ∈ s.outputs j, a.length ≤ c) (s := ⟨q, Fin.elim0, fun _ => []⟩)
-    (fun s m hm q hq j a ha => by
-      obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hq
-      obtain ⟨⟨z, q⟩, -, rfl⟩ := List.mem_map.1 ho
-      rcases List.mem_append.1 ha with ha | ha
-      · rcases z with _ | ⟨ch, x⟩
-        · simp [letterPush] at ha
-        · obtain ⟨-, rfl⟩ : channelSide ch = outputSide j ∧ a = letterCode cb x := by
-            simpa [letterPush] using ha
-          simp [letterCode]
-      · exact hm j a ha) (fun j a ha => by simp at ha) s hs
   obtain ⟨-, rfl⟩ : s.2.control = q' ∧ z = (1, s.2.outputs) := by simpa using hz
-  exact ⟨hκ T _ (fun _ => rfl) s hs j, h2 j⟩
+  refine ⟨hκ T _ (fun _ => rfl) s hs j, Transducer.mem_run_induction (m := 0)
+    (Inv := fun _ s => ∀ j, ∀ a ∈ s.outputs j, a.length ≤ c) (fun s _ hm q hq j a ha => ?_)
+    (fun _ _ ha => (List.not_mem_nil ha).elim) s hs j⟩
+  obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hq
+  obtain ⟨⟨z, q⟩, -, rfl⟩ := List.mem_map.1 ho
+  rcases List.mem_append.1 ha with ha | ha
+  · rcases z with _ | ⟨ch, x⟩
+    · simp [letterPush] at ha
+    · obtain ⟨-, rfl⟩ : channelSide ch = outputSide j ∧ a = letterCode cb x := by
+        simpa [letterPush] using ha
+      simp [letterCode]
+  · exact hm j a ha
 
 /-- The cut items of a list of items. -/
 private theorem listF_items_gives {n c : ℕ} {f g : Fin n → Fm} {x : Tree} (it : Fin n → CutItem)
     (hf : ∀ i, Gives θ (f i) x (listT ((it i).flags.map num)) c)
     (hg : ∀ i, Gives θ (g i) x (wordsEnc (it i).letters) c) :
     Gives θ (listF (List.ofFn fun i => .cons (f i) (g i))) x
-      (listT ((List.ofFn it).map CutItem.enc)) (n * (2 * c + 2) + 1) := by
-  rw [List.map_ofFn]
-  exact listF_gives fun i => ((hf i).cons (hg i)).mono (by omega)
+      (listT ((List.ofFn it).map CutItem.enc)) (n * (2 * c + 2) + 1) :=
+  (List.map_ofFn (f := it) (g := CutItem.enc)).symm ▸
+    listF_gives fun i => ((hf i).cons (hg i)).mono (by omega)
 
 /-- A list of copies of a constant, one for every list of keys. -/
 private theorem mapF_const_gives {k : Fm} {x v : Tree} {ck : ℕ} {kss : List (List (List Bool))}
@@ -1393,18 +1339,14 @@ private theorem exists_formula_cutPut (sep : List Bool) : ∃ F, ∀ (c N m ub :
     (lett (.cons (.hd (.tl (.tl (.hd .id)))) (.cons (.hd (.tl (.tl (.tl (.hd .id)))))
       (.cons (foldF .id (.quote .nil) (.tl .id)) (.tl (.tl (.tl (.tl (.hd .id)))))))) P),
     fun c N m ub items kss t hsep hm hc => ?_⟩
-  set x := Tree.cons (listT (items.map CutItem.enc)) (.cons (wordsEnc (List.replicate m [true]))
-    (.cons (num ub) (.cons (keysEnc kss) t)))
-  refine (Does.letk_enc (Does.of_gives ((Gives.id x).hd.cons (Gives.id x).tl.hd)
+  refine (Does.letk_enc (Does.of_gives ((Gives.id _).hd.cons (Gives.id _).tl.hd)
     (hCT c N items _ hsep hc)) (d := 31 * N + 600 * (putCost ub kss + 1) + 60) fun b hb => ?_).mono
     (by omega)
-  have hl := length_le_of_mem_cutTapes (N := N) (fun it hit => by have := (hc it hit).1; omega)
-    (by simpa using hm) b hb
-  set y := Tree.cons x (wordsEnc b.2)
-  have r := rev_gives (θ := θ) (xs := b.2.map ofBits) (Gives.quote (listT []) y) (Gives.id y).tl
-  rw [List.append_nil, ← List.map_reverse, List.length_map] at r
-  exact (Does.of_gives ((Gives.id y).hd.tl.tl.hd.cons ((Gives.id y).hd.tl.tl.tl.hd.cons
-    (r.cons (Gives.id y).hd.tl.tl.tl.tl))) (hP ub kss b.2.reverse t)).mono (by omega)
+  have hl := length_le_of_mem_cutTapes (N := N)
+    (fun it hit => le_trans (Nat.le_add_right _ _) (hc it hit).1) (by simpa using hm) b hb
+  exact (Does.of_gives ((Gives.id _).hd.tl.tl.hd.cons ((Gives.id _).hd.tl.tl.tl.hd.cons
+    ((rev_gives_wordsEnc (Gives.id _).tl).cons (Gives.id _).hd.tl.tl.tl.tl)))
+    (hP ub kss b.2.reverse t)).mono (by omega)
 
 /-- The flags of a row of a list of rows. -/
 private theorem getD_map_flags (l : List (List ℕ)) (k : ℕ) :
@@ -1413,24 +1355,10 @@ private theorem getD_map_flags (l : List (List ℕ)) (k : ℕ) :
   cases l[k]? <;> rfl
 
 private theorem length_getD_le (l : List (List ℕ)) (k : ℕ) :
-    (l.getD k []).length ≤ (l.map List.length).sum := by
-  rw [List.getD_eq_getElem?_getD]
-  cases h : l[k]? with
-  | none => exact Nat.zero_le _
-  | some a => exact List.le_sum_of_mem (List.mem_map_of_mem (List.mem_of_getElem? h))
-
-/-- The cost bound of `exists_formula_packSem`. -/
-private theorem pack_cost {n K m N X PW PR : ℕ} (hX : N + 1 ≤ X) (hm : m ≤ X)
-    (hP : PW + PR + 1 ≤ X) : 2 * (K * (n * (N + 1) + 1)) + 62 * N + 600 * (PW + PR + 2) +
-      n * (2 * (41 * m + 2 * n + 40) + 2) + n * (2 * (2 * n + 6) + 2) + 82 * m + 400 ≤
-      (2 * K * (n + 1) + 200 * (n + 1) * (n + 1) + 3000) * X := by
-  have f1 : K * (n * (N + 1) + 1) ≤ K * (n + 1) * X := by
-    rw [mul_assoc, add_mul, one_mul]
-    exact Nat.mul_le_mul_left _ (Nat.add_le_add (Nat.mul_le_mul_left n hX) (by omega))
-  have g1 : n * m ≤ n * X := Nat.mul_le_mul_left _ hm
-  have g2 : n * n ≤ n * n * X := Nat.le_mul_of_pos_right _ (by omega)
-  have g3 : n ≤ n * X := Nat.le_mul_of_pos_right _ (by omega)
-  nlinarith
+    (l.getD k []).length ≤ (l.map List.length).sum :=
+  List.getD_eq_getElem?_getD ▸ match h : l[k]? with
+  | none => Nat.zero_le _
+  | some _ => List.le_sum_of_mem (List.mem_map_of_mem (List.mem_of_getElem? h))
 
 omit [DecidableEq S] in
 /-- **Cutting and writing.** The argument is (output lists, (`num ub`, (trie, body))). -/
@@ -1444,74 +1372,54 @@ private theorem exists_formula_packSem (sep : List Bool) {c : ℕ} (hsep : sep.l
       .cons (nthF i.rev (.hd (.tl (.tl (.tl .id)))))
         (nthF (Fin.castAdd (tapeCount S) i.rev) (.hd .id))))
       (.cons (mapF (.quote (ofBits [true])) (.quote .nil) (.hd (.tl (.tl (.tl (.tl .id))))))
-      (.cons (.hd (.tl .id)) (.cons (.hd (.tl (.tl (.tl (.tl .id))))) (.hd (.tl (.tl .id)))))))
-      CP))
+      (.cons (.hd (.tl .id)) (.cons (.hd (.tl (.tl (.tl (.tl .id))))) (.hd (.tl (.tl .id))))))) CP))
     (lett (.cons (listF (List.ofFn fun i : Fin (tapeCount S) =>
       .cons (mapF (.quote (num 2)) (.quote .nil) (.hd (.tl (.tl (.tl (.tl (.hd .id)))))))
         (nthF (Fin.natAdd (tapeCount S) i.rev) (.hd (.hd .id)))))
       (.cons (mapF (.quote (ofBits [true])) (.quote .nil) (.hd (.tl (.tl (.tl (.tl (.hd .id)))))))
-      (.cons (.hd (.tl (.hd .id))) (.cons (.tl (.tl (.tl (.tl (.tl (.hd .id)))))) (.tl .id)))))
-      CP), 2 * (62 * c + 800) * (tapeCount S + 1) + 200 * (tapeCount S + 1) * (tapeCount S + 1) +
-      3000, fun ub O B o t hO hc => ?_⟩
-  obtain ⟨m, hm⟩ : ∃ m, m = B.writeKeys.length := ⟨_, rfl⟩
-  obtain ⟨N, hN⟩ : ∃ N, N = O + (B.flags.map List.length).sum + m := ⟨_, rfl⟩
+      (.cons (.hd (.tl (.hd .id))) (.cons (.tl (.tl (.tl (.tl (.tl (.hd .id)))))) (.tl .id))))) CP),
+    2 * (62 * c + 800) * (tapeCount S + 1) + 200 * (tapeCount S + 1) * (tapeCount S + 1) + 3000,
+    fun ub O B o t hO hc => ?_⟩
+  set m := B.writeKeys.length
+  set N := O + (B.flags.map List.length).sum + m
   set x := Tree.cons (Outputs.enc o) (.cons (num ub) (.cons t B.enc))
-  have gO : Gives θ (.hd .id) x (listT (List.ofFn fun j => wordsEnc (o j))) 2 := (Gives.id x).hd
-  have gF : Gives θ (.hd (.tl (.tl (.tl .id)))) x
-      (listT (B.flags.map fun fl => listT (fl.map num))) 5 := (Gives.id x).tl.tl.tl.hd
-  have gW : Gives θ (.hd (.tl (.tl (.tl (.tl .id))))) x (keysEnc B.writeKeys) 6 :=
-    (Gives.id x).tl.tl.tl.tl.hd
-  have gOnes : Gives θ (mapF (.quote (ofBits [true])) (.quote .nil) (.hd (.tl (.tl (.tl (.tl
-      .id)))))) x (wordsEnc (List.replicate m [true])) (6 + 41 * m + 21) := by
-    simpa [wordsEnc, hm] using mapF_const_gives (θ := θ) (v := ofBits [true]) gW
-  -- what is written
-  have iR := listF_items_gives (θ := θ) (c := 2 * tapeCount S + 6) (x := x)
-    (f := fun i : Fin (tapeCount S) => nthF i.rev (.hd (.tl (.tl (.tl .id)))))
-    (g := fun i => nthF (Fin.castAdd (tapeCount S) i.rev) (.hd .id))
-    (fun i => ⟨B.flags.getD i.rev [], o (Fin.castAdd (tapeCount S) i.rev)⟩)
-    (fun i => (getD_map_flags B.flags i.rev ▸ nthF_gives (i.rev : ℕ) gF).mono
-      (by have := i.rev.isLt; omega))
-    (fun i => (nthF_gives_ofFn (Fin.castAdd (tapeCount S) i.rev) gO).mono (by omega))
-  have hR := Does.of_gives (iR.cons (gOnes.cons ((Gives.id x).tl.hd.cons
-    (gW.cons (Gives.id x).tl.tl.hd))))
-    (hCP c N m ub (writeItems B.flags o) B.writeKeys t hsep (by omega) fun it hit => by
-      obtain ⟨i, rfl⟩ := List.mem_ofFn.1 hit
-      exact ⟨(Nat.add_le_add (length_getD_le B.flags i.rev)
-        (hO (Fin.castAdd (tapeCount S) i.rev))).trans (by omega), hc _⟩)
-  rw [show (writeItems B.flags o).length = tapeCount S from List.length_ofFn] at hR
-  -- what is read
-  have hC : ∀ t1 : Tree, Does θ _ (.cons x t1)
-      (cutPut A sep ub (readItems m o) m B.readKeys t1) _ := fun t1 => by
-    set y := Tree.cons x t1
-    have gW' : Gives θ (.hd (.tl (.tl (.tl (.tl (.hd .id)))))) y (keysEnc B.writeKeys) 7 :=
-      (Gives.id y).hd.tl.tl.tl.tl.hd
-    have gOnes' : Gives θ (mapF (.quote (ofBits [true])) (.quote .nil) (.hd (.tl (.tl (.tl (.tl
-        (.hd .id))))))) y (wordsEnc (List.replicate m [true])) (7 + 41 * m + 21) := by
-      simpa [wordsEnc, hm] using mapF_const_gives (θ := θ) (v := ofBits [true]) gW'
-    have iC := listF_items_gives (θ := θ) (c := 41 * m + 2 * tapeCount S + 40) (x := y)
-      (f := fun _ : Fin (tapeCount S) => mapF (.quote (num 2)) (.quote .nil) (.hd (.tl (.tl (.tl
-        (.tl (.hd .id)))))))
-      (g := fun i => nthF (Fin.natAdd (tapeCount S) i.rev) (.hd (.hd .id)))
-      (fun i => ⟨List.replicate m 2, o (Fin.natAdd (tapeCount S) i.rev)⟩)
+  have gOnes {k : Fm} {y : Tree} {ck : ℕ} (hk : Gives θ k y (keysEnc B.writeKeys) ck) :
+      Gives θ (mapF (.quote (ofBits [true])) (.quote .nil) k) y (wordsEnc (List.replicate m [true]))
+        (ck + 41 * m + 21) := by simpa [wordsEnc] using mapF_const_gives (v := ofBits [true]) hk
+  have hR := Does.of_gives ((listF_items_gives (θ := θ) (c := 2 * tapeCount S + 6)
+    (fun i : Fin (tapeCount S) => ⟨B.flags.getD i.rev [], o (Fin.castAdd _ i.rev)⟩)
+    (fun i => (getD_map_flags B.flags i.rev ▸ nthF_gives (i.rev : ℕ) (Gives.id x).tl.tl.tl.hd).mono
+      (by linarith [i.rev.isLt]))
+    (fun i => (nthF_gives_ofFn (Fin.castAdd _ i.rev) (Gives.id x).hd).mono (by omega))).cons
+    ((gOnes (Gives.id x).tl.tl.tl.tl.hd).cons ((Gives.id x).tl.hd.cons
+      ((Gives.id x).tl.tl.tl.tl.hd.cons (Gives.id x).tl.tl.hd))))
+    (List.length_ofFn ▸ hCP c N m ub (writeItems B.flags o) B.writeKeys t hsep (by omega)
+      fun _ hit => (List.mem_ofFn.1 hit).elim fun i hi => hi ▸
+        ⟨(Nat.add_le_add (length_getD_le B.flags i.rev) (hO (Fin.castAdd _ i.rev))).trans
+          (by omega), hc _⟩)
+  refine (Does.letk hR fun q _ => by
+    set y := Tree.cons x q.2
+    exact Does.of_gives ((listF_items_gives (θ := θ) (c := 41 * m + 2 * tapeCount S + 40)
+      (fun i : Fin (tapeCount S) => ⟨List.replicate m 2, o (Fin.natAdd _ i.rev)⟩)
       (fun _ => by
-        have := mapF_const_gives (θ := θ) (v := num 2) gW'
-        simpa [hm] using this.mono (by omega : _ ≤ 41 * m + 2 * tapeCount S + 40))
-      (fun i => (nthF_gives_ofFn (Fin.natAdd (tapeCount S) i.rev) (Gives.id y).hd.hd).mono
-        (by omega))
-    have h := hCP c N m ub (readItems m o) B.readKeys t1 hsep (by omega) fun it hit => by
-      obtain ⟨i, rfl⟩ := List.mem_ofFn.1 hit
-      exact ⟨by
-        have := hO (Fin.natAdd (tapeCount S) i.rev)
-        simp only [List.length_replicate]; omega, hc _⟩
-    rw [show (readItems m o).length = tapeCount S from List.length_ofFn] at h
-    exact Does.of_gives (iC.cons (gOnes'.cons ((Gives.id y).hd.tl.hd.cons
-      ((Gives.id y).hd.tl.tl.tl.tl.tl.cons (Gives.id y).tl)))) h
-  have hX : N + 1 ≤ O + B.cost ub := by simp only [Body.cost]; omega
-  have hP : putCost ub B.writeKeys + putCost ub B.readKeys + 1 ≤ O + B.cost ub := by
-    simp only [Body.cost]; omega
-  refine ((Does.letk hR fun q _ => hC q.2).of_eq (by rw [hm]; rfl)).mono
-    (le_trans ?_ (pack_cost (m := m) hX (by simp only [Body.cost]; omega) hP))
-  omega
+        simpa using (mapF_const_gives (v := num 2) (Gives.id y).hd.tl.tl.tl.tl.hd).mono (by omega))
+      (fun i => (nthF_gives_ofFn (Fin.natAdd _ i.rev) (Gives.id y).hd.hd).mono (by omega))).cons
+      ((gOnes (Gives.id y).hd.tl.tl.tl.tl.hd).cons ((Gives.id y).hd.tl.hd.cons
+        ((Gives.id y).hd.tl.tl.tl.tl.tl.cons (Gives.id y).tl))))
+      (List.length_ofFn ▸ hCP c N m ub (readItems m o) B.readKeys q.2 hsep (by omega)
+        fun _ hit => (List.mem_ofFn.1 hit).elim fun i hi => hi ▸
+          ⟨by
+            have := hO (Fin.natAdd (tapeCount S) i.rev)
+            simp only [List.length_replicate]; omega, hc _⟩)).mono
+    ?_
+  set n := tapeCount S
+  set X := O + B.cost ub
+  have hB : N + 1 ≤ X ∧ m ≤ X ∧ putCost ub B.writeKeys + putCost ub B.readKeys + 1 ≤ X := by
+    simp only [X, Body.cost]; omega
+  nlinarith [Nat.mul_le_mul_left (62 * c + 800)
+      (Nat.add_le_add (Nat.mul_le_mul_left n hB.1) (by omega : 1 ≤ X)),
+    Nat.mul_le_mul_left n hB.2.1, Nat.le_mul_of_pos_right (n * n) (by omega : 0 < X),
+    Nat.le_mul_of_pos_right n (by omega : 0 < X)]
 
 /-! ### Blocks and input parts -/
 
@@ -1530,15 +1438,13 @@ theorem exists_formula_block (mu : Tape.Letter S Unit Γ → Matrix Q Q A)
     (c := c) (by simp [separator])
   refine ⟨lett (.cons .id (lett (.hd .id) FS)) (lett (.cons (.tl .id) (.tl (.hd .id))) FP),
     κs + κp * (κl + 1) + 20, fun T ub q q' hq hq' B t => ?_⟩
-  have hB : 1 ≤ B.cost ub := by simp only [Body.cost]; omega
-  refine (Does.letk_enc (Does.of_gives (Gives.id _).hd (hFS T ⟨q, hq⟩ ⟨q', hq'⟩))
+  exact (Does.letk_enc (Does.of_gives (Gives.id _).hd (hFS T ⟨q, hq⟩ ⟨q', hq'⟩))
     (d := κp * (κl * T + B.cost ub) + 10) fun b hb => (Does.of_gives ((Gives.id _).tl.cons
       (Gives.id _).hd.tl) (hFP ub (κl * T) B b.2 t (fun j => (hκl T _ _ b hb j).1)
-      fun j => (hκl T _ _ b hb j).2)).mono (by omega)).mono ?_
-  have f2 : κp * (κl * T + B.cost ub) ≤ κp * (κl + 1) * (T + B.cost ub) := by
-    rw [mul_assoc]
-    exact Nat.mul_le_mul_left _ (by nlinarith)
-  nlinarith
+      fun j => (hκl T _ _ b hb j).2)).mono (by omega)).mono (by
+        nlinarith [show 1 ≤ B.cost ub by simp only [Body.cost]; omega,
+          Nat.mul_le_mul_left κp (show κl * T + B.cost ub ≤ (κl + 1) * (T + B.cost ub) by
+            nlinarith)])
 
 omit [Fintype Γ] in
 /-- **One formula makes an input part.** Its argument is (codes of the letters, (`num ub`, (trie,
@@ -1553,21 +1459,15 @@ theorem exists_formula_input (cb : Option Γ → Fin c → Bool) : ∃ F κ, ∀
   set n := tapeCount S + tapeCount S
   refine ⟨lett (.cons (listF (List.ofFn fun j : Fin n =>
     if outputSide j = (none, false) then .hd .id else .quote .nil)) (.tl .id)) FP,
-    κp + 6 * n + 10, fun ub part B t hc => ?_⟩
-  set x := Tree.cons (wordsEnc part) (.cons (num ub) (.cons t B.enc))
-  have hIO : Gives θ (listF (List.ofFn fun j : Fin n =>
-      if outputSide j = (none, false) then .hd .id else .quote .nil)) x
-      (Outputs.enc (inputOutputs (S := S) part)) (n * 3 + 1) := listF_gives fun j => by
-    split_ifs with h <;> simp only [inputOutputs, h, ↓reduceIte]
-    · exact (Gives.id x).hd
-    · exact (Gives.quote .nil x).mono (by omega)
-  have hB : 1 ≤ B.cost ub := by simp only [Body.cost]; omega
-  refine (Does.of_gives (hIO.cons (Gives.id x).tl) (hFP ub part.length B _ t (fun j => by
-    simp only [inputOutputs]; split_ifs <;> simp) fun j a ha => by
-      simp only [inputOutputs] at ha
-      split_ifs at ha
-      exacts [hc a ha, absurd ha List.not_mem_nil])).mono ?_
-  nlinarith
+    κp + 6 * n + 10, fun ub part B t hc => (Does.of_gives ((listF_gives (θ := θ) (c := 2)
+      (o := fun j => wordsEnc (inputOutputs part j)) fun j => by
+        split_ifs with h <;> simp only [inputOutputs, h, ↓reduceIte]
+        · exact (Gives.id (θ := θ) _).hd
+        · exact (Gives.quote (θ := θ) .nil _).mono (by omega)).cons (Gives.id _).tl)
+    (hFP ub part.length B _ t
+      (fun j => by by_cases h : outputSide j = (none, false) <;> simp [inputOutputs, h])
+      fun j a ha => by by_cases h : outputSide j = (none, false) <;> simp_all [inputOutputs])).mono
+    (by simp only [n]; nlinarith [show 1 ≤ B.cost ub by simp only [Body.cost]; omega])⟩
 
 end Automaton
 

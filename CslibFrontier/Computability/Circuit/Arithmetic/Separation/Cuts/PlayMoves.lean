@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Moves
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.MoveIdentity
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # The play of a plan
@@ -65,7 +63,7 @@ theorem new_mem_seenAt {x : ℕ} {ν : M.Channel} {k : Fin U1} :
     (.new ν k : UnitId A U0 M.Channel U1) ∈ seenAt n o x ↔ (ν.1 : ℕ) < x ∧ k ≤ o ν := by
   simp only [seenAt, mem_union, new_notMem_initialUnits, false_or, mem_biUnion, mem_filter,
     mem_univ, true_and, new_mem_newUnits]
-  exact ⟨fun ⟨x', hx, h, hk⟩ => ⟨h ▸ hx, hk⟩, fun ⟨hx, hk⟩ => ⟨ν.1, hx, rfl, hk⟩⟩
+  exact ⟨fun ⟨_, hx, h, hk⟩ => ⟨h ▸ hx, hk⟩, fun ⟨hx, hk⟩ => ⟨ν.1, hx, rfl, hk⟩⟩
 
 @[simp]
 theorem init_mem_seenAt {x : ℕ} {a b : Fin A} {k : Fin U0} :
@@ -87,14 +85,10 @@ theorem card_filter_holds_seenAt (x : ℕ) (p : Fin (A + A')) :
     ((seenAt n o x).filter (Play.Holds (UnitId.holder M.channelParty) p)).card =
       (∑ a, ∑ b, if p = Fin.castAdd A' a ∨ p = Fin.castAdd A' b then (n a b : ℕ) else 0) +
         ∑ ν with (ν.1 : ℕ) < x, ∑ d, if M.channelParty ν d = p then (o ν : ℕ) + 1 else 0 := by
-  have hs : ((seenAt n o x).filter (Play.Holds (UnitId.holder M.channelParty) p)).card =
-      ∑ u, if u ∈ seenAt n o x ∧ Play.Holds (UnitId.holder M.channelParty) p u then 1 else 0 := by
-    simp only [ite_and]
-    rw [sum_ite_mem, univ_inter, card_filter]
-  rw [hs, UnitId.sum_eq, sum_filter]
+  rw [card_filter, ← univ_inter (seenAt n o x), ← sum_ite_mem, UnitId.sum_eq, sum_filter]
   congr 1
   · refine sum_congr rfl fun a _ => sum_congr rfl fun b _ => ?_
-    simp only [init_mem_seenAt, UnitId.holds_init]
+    simp only [← ite_and, init_mem_seenAt, UnitId.holds_init]
     by_cases hp : p = Fin.castAdd A' a ∨ p = Fin.castAdd A' b <;>
       simp [hp, Fin.card_filter_val_lt, Nat.le_of_lt_succ (n a b).isLt]
   · refine sum_congr rfl fun ν _ => ?_
@@ -102,10 +96,9 @@ theorem card_filter_holds_seenAt (x : ℕ) (p : Fin (A + A')) :
       (M.law ν.1).channelEnd_ne ν.2 (M.party_injective ν.1 h)
     simp only [new_mem_seenAt, Play.Holds, UnitId.holder, Fintype.sum_bool]
     by_cases hx : (ν.1 : ℕ) < x
-    · by_cases H : ∃ d, M.channelParty ν d = p
-      · obtain ⟨d, rfl⟩ := H
-        cases d <;> simp [hx, hne, hne.symm, filter_ge_eq_Iic]
-      · simp [hx, not_exists.1 H]
+    · by_cases h0 : M.channelParty ν false = p
+      · simp [hx, h0, h0 ▸ hne.symm, filter_ge_eq_Iic]
+      · by_cases h1 : M.channelParty ν true = p <;> simp [hx, h0, h1, filter_ge_eq_Iic]
     · simp [hx]
 
 theorem mem_cur {x : ℕ} {id : UnitId A U0 M.Channel U1} :
@@ -138,14 +131,11 @@ private theorem filter_lt_succ (x : Fin E) : (univ.filter fun x' : Fin E => (x' 
   omega
 
 private theorem forall_sigma_lt_succ {β : Fin E → Type*} (x : Fin E) {Q : (Σ x, β x) → Prop} :
-    (∀ z, (z.1 : ℕ) < x + 1 → Q z) ↔ (∀ z, (z.1 : ℕ) < x → Q z) ∧ ∀ e, Q ⟨x, e⟩ := by
-  refine ⟨fun h => ⟨fun z hz => h z (Nat.lt_succ_of_lt hz), fun e => h ⟨x, e⟩ (Nat.lt_succ_self _)⟩,
-    ?_⟩
-  rintro ⟨h1, h2⟩ ⟨x', e⟩ hz
-  rcases Nat.lt_succ_iff_lt_or_eq.1 hz with h | h
-  · exact h1 _ h
-  · obtain rfl : x' = x := Fin.ext h
-    exact h2 e
+    (∀ z, (z.1 : ℕ) < x + 1 → Q z) ↔ (∀ z, (z.1 : ℕ) < x → Q z) ∧ ∀ e, Q ⟨x, e⟩ :=
+  ⟨fun h => ⟨fun z hz => h z (Nat.lt_succ_of_lt hz), fun e => h ⟨x, e⟩ (Nat.lt_succ_self _)⟩,
+    fun ⟨h1, h2⟩ ⟨x', e⟩ hz => (Nat.lt_succ_iff_lt_or_eq.1 hz).elim (h1 _) fun h => by
+      cases Fin.ext h
+      exact h2 e⟩
 
 /-- The units seen after the move `x` are those seen before it and its new units. -/
 theorem seenAt_succ (x : Fin E) : seenAt n o (x + 1) = seenAt n o x ∪ newUnits M x o := by
@@ -153,10 +143,9 @@ theorem seenAt_succ (x : Fin E) : seenAt n o (x + 1) = seenAt n o x ∪ newUnits
 
 /-- The units seen before the move `x` are not new units of this move or of a later one. -/
 private theorem notMem_newUnits_of_mem_seenAt {x : ℕ} {x' : Fin E} (hx : x ≤ x')
-    {id : UnitId A U0 M.Channel U1} (h : id ∈ seenAt n o x) : id ∉ newUnits M x' o' := by
-  intro hn
-  obtain ⟨ν, k, rfl, -⟩ := mem_newUnits.1 hn
-  exact absurd (new_mem_seenAt.1 h).1 (not_lt.2 hx)
+    {id : UnitId A U0 M.Channel U1} (h : id ∈ seenAt n o x) : id ∉ newUnits M x' o' :=
+  fun hn => let ⟨_, _, hr, _⟩ := mem_newUnits.1 hn
+    absurd (new_mem_seenAt.1 (hr ▸ h)).1 (not_lt.2 hx)
 
 private theorem mem_seenAt_of_mem_given (hP : P.Ok cap) {x : Fin E} {e : (M.law x).Slot}
     {id : UnitId A U0 M.Channel U1} (h : id ∈ P.given n o ⟨x, e⟩) : id ∈ seenAt n o x :=
@@ -167,25 +156,28 @@ new units are added. -/
 theorem cur_succ (hP : P.Ok cap) (x : Fin E) :
     P.cur n o (x + 1) = P.cur n o x \ P.givenAt n o x ∪ newUnits M x o := by
   ext id
-  have hnew : id ∈ newUnits M x o → (∀ z : M.Slot, (z.1 : ℕ) < x → id ∉ P.given n o z) ∧
-      ∀ e, id ∉ P.given n o ⟨x, e⟩ := fun hn =>
-    (forall_sigma_lt_succ x).1 fun z hz hg => notMem_newUnits_of_mem_seenAt
-      (Nat.lt_succ_iff.1 hz) (mem_seenAt_of_mem_given hP (x := z.1) (e := z.2) hg) hn
+  have hnew : id ∈ newUnits M x o → ∀ z : M.Slot, (z.1 : ℕ) < x + 1 → id ∉ P.given n o z :=
+    fun hn z hz hg => notMem_newUnits_of_mem_seenAt (Nat.lt_succ_iff.1 hz)
+      (mem_seenAt_of_mem_given hP (x := z.1) (e := z.2) hg) hn
   simp only [mem_cur, seenAt_succ, forall_sigma_lt_succ x, mem_union, mem_sdiff, mem_givenAt,
-    not_exists]
+    not_exists] at hnew ⊢
   tauto
 
 section Congr
 
 variable {x : ℕ}
 
+private theorem eq_setOutcome_of_lt {x : Fin E} (oo : (M.law x).Channel → Fin U1)
+    (ν : M.Channel) (hν : (ν.1 : ℕ) < x) : o ν = M.setOutcome o x oo ν :=
+  (Moves.setOutcome_of_ne M o oo (Fin.ne_of_lt hν)).symm
+
 /-- The units seen before the move `x` depend on the outcomes of earlier moves only. -/
 private theorem seenAt_congr (h : ∀ ν : M.Channel, (ν.1 : ℕ) < x → o ν = o' ν) :
     seenAt n o x = seenAt n o' x := by
   ext (_ | ⟨ν, k⟩)
   · simp
-  · simp only [new_mem_seenAt]
-    exact and_congr_right fun hx => by rw [h ν hx]
+  · exact new_mem_seenAt.trans
+      ((and_congr_right fun hx => by rw [h ν hx]).trans new_mem_seenAt.symm)
 
 private theorem given_congr_of_le (hP : P.Ok cap) (h : ∀ ν : M.Channel, (ν.1 : ℕ) < x → o ν = o' ν)
     {z : M.Slot} (hz : (z.1 : ℕ) ≤ x) : P.given n o z = P.given n o' z :=
@@ -196,8 +188,7 @@ private theorem cur_congr (hP : P.Ok cap) (h : ∀ ν : M.Channel, (ν.1 : ℕ) 
     P.cur n o x = P.cur n o' x := by
   ext id
   simp only [mem_cur, seenAt_congr h]
-  exact and_congr_right fun _ => forall₂_congr fun z hz => by
-    rw [given_congr_of_le hP h hz.le]
+  exact and_congr_right fun _ => forall₂_congr fun z hz => by rw [given_congr_of_le hP h hz.le]
 
 end Congr
 
@@ -257,27 +248,24 @@ private theorem jointTable_succ (x : Fin E)
 private theorem jointTable_end : jointTable P n o init E = fun y =>
     if ∀ x, P.Good n o x then ∏ a, partyTable P n o (init a) a (y a) else 0 := by
   funext y
-  have h : ∏ a, partyTable P n o (init a) a (y a) =
-      (∏ a, init a (y a)) * ∏ x, ∏ p, roleTableAt P n o ⟨x, p⟩ (y (M.party x p)) := by
-    simp only [partyTable, prod_mul_distrib]
-    rw [prod_comm, Fintype.prod_sigma]
-    exact congrArg _ (prod_congr rfl fun x _ => prod_congr rfl fun p _ =>
-      Fintype.prod_ite_eq (M.party x p) fun a => roleTableAt P n o ⟨x, p⟩ (y a))
-  rw [jointTable, filter_true_of_mem fun x' _ => x'.isLt, h]
-  simp only [moveTable, prod_ite_zero, mem_univ, forall_true_left, mul_ite, mul_zero]
+  rw [jointTable, filter_true_of_mem fun x' _ => x'.isLt]
+  simp only [moveTable, prod_ite_zero, mem_univ, forall_true_left, mul_ite, mul_zero,
+    partyTable, prod_mul_distrib]
+  refine if_congr Iff.rfl (congrArg _ ?_) rfl
+  rw [prod_comm, Fintype.prod_sigma]
+  exact prod_congr rfl fun x _ => prod_congr rfl fun p _ =>
+    (Fintype.prod_ite_eq (M.party x p) fun a => roleTableAt P n o ⟨x, p⟩ (y a)).symm
 
 /-- The joint weight before the move `x` depends on the outcomes of earlier moves only. -/
 private theorem jointTable_congr (hP : P.Ok cap) {x : ℕ}
     (h : ∀ ν : M.Channel, (ν.1 : ℕ) < x → o ν = o' ν)
     (y : Fin (A + A') → UnitId A U0 M.Channel U1 → UnitContent ub) :
     jointTable P n o init x y = jointTable P n o' init x y := by
-  rw [jointTable, jointTable]
   refine congrArg _ (prod_congr rfl fun x' hx' => ?_)
-  have hx := (mem_filter.1 hx').2
-  have hle : ∀ ν : M.Channel, ν.1 ≤ x' → o ν = o' ν := fun ν hν => h ν (lt_of_le_of_lt hν hx)
-  rw [moveTable, moveTable]
+  have hle : ∀ ν : M.Channel, ν.1 ≤ x' → o ν = o' ν :=
+    fun ν hν => h ν (lt_of_le_of_lt hν (mem_filter.1 hx').2)
   refine if_congr (hP.good_congr n o o' x' hle) (prod_congr rfl fun p _ => ?_) rfl
-  rw [roleTableAt_eq hP (fun ν hν => hle ν hν.le)]
+  rw [roleTableAt_eq hP fun ν hν => hle ν hν.le]
   exact roleTable_congr (fun ν => hle _ le_rfl) (fun _ _ _ => rfl) fun _ _ => rfl
 
 /-- The joint weight before the move `x` does not read the new units of this move or of a later
@@ -290,20 +278,13 @@ private theorem jointTable_extend (hP : P.Ok cap)
     jointTable P n o init x
       (Play.extend (UnitId.holder M.channelParty) (newUnits M x' o') y z) =
       jointTable P n o init x y := by
-  rw [jointTable, jointTable]
-  congr 1
-  · exact prod_congr rfl fun a _ => hloc a _ _ fun b c k =>
-      Play.extend_of_notMem init_notMem_newUnits
-  · refine prod_congr rfl fun x'' hx'' => ?_
-    have hlt := (mem_filter.1 hx'').2
-    rw [moveTable, moveTable]
-    refine if_congr Iff.rfl (prod_congr rfl fun p _ => ?_) rfl
-    rw [roleTableAt, roleTableAt]
-    refine roleTable_congr (fun _ => rfl) (fun e id hid => ?_) fun ν k => ?_
-    · exact Play.extend_of_notMem (notMem_newUnits_of_mem_seenAt (hlt.le.trans hx)
-        (mem_seenAt_of_mem_given hP (mem_ids.1 hid)))
-    · exact Play.extend_of_notMem fun hn =>
-        (hlt.trans_le hx).ne (congrArg Fin.val (new_mem_newUnits.1 hn).1)
+  refine congrArg₂ (· * ·) (prod_congr rfl fun a _ => hloc a _ _ fun _ _ _ =>
+      Play.extend_of_notMem init_notMem_newUnits) (prod_congr rfl fun x'' hx'' => ?_)
+  have hlt := (mem_filter.1 hx'').2
+  refine if_congr Iff.rfl (prod_congr rfl fun p _ => roleTable_congr (fun _ => rfl)
+    (fun _ _ hid => Play.extend_of_notMem (notMem_newUnits_of_mem_seenAt (hlt.le.trans hx)
+      (mem_seenAt_of_mem_given hP (mem_ids.1 hid)))) fun _ _ => Play.extend_of_notMem fun hn =>
+        (hlt.trans_le hx).ne (congrArg Fin.val (new_mem_newUnits.1 hn).1)) rfl
 
 /-- If the joint weight before the move `x` is not zero, then the copies of the units seen before
 this move are present at their holders. -/
@@ -314,15 +295,13 @@ private theorem jointTable_ne_none
     (h : jointTable P n o init x y ≠ 0) {a : Fin (A + A')} {id : UnitId A U0 M.Channel U1}
     (hid : id ∈ seenAt n o x) (ha : Play.Holds (UnitId.holder M.channelParty) a id) :
     y a id ≠ none := by
-  rw [jointTable] at h
-  obtain ⟨b, c, k⟩ | ⟨⟨x', ν⟩, k⟩ := id
+  obtain ⟨_, _, _⟩ | ⟨⟨x', ν⟩, _⟩ := id
   · exact hinit a _ (fun h0 => left_ne_zero_of_mul h (prod_eq_zero (mem_univ a) h0)) _
       (init_mem_initialUnits.2 (init_mem_seenAt.1 hid)) ha
   · obtain ⟨hx, hk⟩ := new_mem_seenAt.1 hid
     obtain ⟨d, rfl⟩ := ha
     have h1 : moveTable P n o x' y ≠ 0 := fun h0 =>
       right_ne_zero_of_mul h (prod_eq_zero (mem_filter.2 ⟨mem_univ _, hx⟩) h0)
-    rw [moveTable] at h1
     exact roleTable_new_ne_none (fun h0 => (ite_ne_right_iff.1 h1).2
       (prod_eq_zero (mem_univ ((M.law x').channelEnd ν d)) h0)) (Play.holds_end _ ν d) hk
 
@@ -354,50 +333,38 @@ theorem value_move (hP : P.Ok cap) (hub : 0 < ub)
               (Play.extend (UnitId.holder M.channelParty) (newUnits M x (M.setOutcome o x oo)) y z
                 (M.party x p))
           else 0 := by
-  have hlt (oo) : ∀ ν : M.Channel, (ν.1 : ℕ) < x → o ν = M.setOutcome o x oo ν := fun ν hν =>
-    (Moves.setOutcome_of_ne M o oo (Fin.ne_of_lt hν)).symm
   have hB : P.count n o x * (m x + (M.law x).labelLength) + 1 ≤ U1 :=
     (Nat.add_le_add_right (Nat.mul_le_mul_right _ (hP.count_le n o x)) 1).trans (hU1 x)
-  have hseen : ∀ e, ∀ id ∈ P.ids n o ⟨x, e⟩, id ∈ seenAt n o x := fun e id hid =>
-    mem_seenAt_of_mem_given hP (mem_ids.1 hid)
-  have hnew : ∀ ν k a, y a (.new ⟨x, ν⟩ k) = none := fun ν k a =>
+  have hseen {e id} (hid : id ∈ P.ids n o ⟨x, e⟩) := mem_seenAt_of_mem_given hP (mem_ids.1 hid)
+  have hnew (ν k a) : y a (.new ⟨x, ν⟩ k) = none :=
     Play.mem_contents.1 hy a _ fun h => lt_irrefl _ (new_mem_seenAt.1 h.1).1
-  have hids : ∀ e ν k, .new ⟨x, ν⟩ k ∉ P.ids n o ⟨x, e⟩ := fun e ν k hid =>
-    lt_irrefl _ (new_mem_seenAt.1 (hseen e _ hid)).1
+  have hids (e ν k) : .new ⟨x, ν⟩ k ∉ P.ids n o ⟨x, e⟩ :=
+    fun hid => lt_irrefl _ (new_mem_seenAt.1 (hseen hid)).1
   have hne' : ∀ e, ∀ id ∈ P.ids n o ⟨x, e⟩, ∀ d,
       y (M.party x ((M.law x).slotEnd e d)) id ≠ none := fun e id hid d =>
-    hne _ _ (hseen e id hid) (holds_given hP (mem_ids.1 hid) d)
-  have hz (oo : (M.law x).Channel → Fin U1) :
-      (∑ z ∈ Play.common none (newUnits M x (M.setOutcome o x oo)),
-        if P.Good n (M.setOutcome o x oo) x then
-          ∏ p, roleTableAt P n (M.setOutcome o x oo) ⟨x, p⟩
-            (Play.extend (UnitId.holder M.channelParty) (newUnits M x (M.setOutcome o x oo)) y z
-              (M.party x p))
-        else 0) =
-      ∑ z ∈ Play.common none (newUnits M x (M.setOutcome o x oo)), ∏ p,
-        roleTable M x p (P.count n o x) (fun e => P.ids n o ⟨x, e⟩) (M.setOutcome o x oo)
-          (Play.extend (UnitId.holder M.channelParty) (newUnits M x (M.setOutcome o x oo)) y z
-            (M.party x p)) := by
-    simp only [roleTableAt_eq hP (hlt oo)]
-    by_cases hG : P.Good n (M.setOutcome o x oo) x
-    · simp only [hG, ite_true]
-    · simp only [hG, ite_false, sum_const_zero]
-      refine (move_zero x _ _ hub (hm x) hB hnew hids hne' fun ⟨i, hi⟩ =>
-        hG (hgood n _ x ?_)).symm
-      rw [Possible, ← hP.count_congr n o _ x (hlt oo)]
-      exact ⟨i, hi⟩
-  simp only [hz]
-  rw [move_identity x o _ hub (hm x) hB hnew hids hne' fun e =>
+    hne _ _ (hseen hid) (holds_given hP (mem_ids.1 hid) d)
+  have hagree : Play.Agree (UnitId.holder M.channelParty) (P.givenAt n o x) y ↔
+      ∀ e, ∀ id ∈ P.ids n o ⟨x, e⟩,
+        y (M.party x ((M.law x).slotEnd e false)) id =
+          y (M.party x ((M.law x).slotEnd e true)) id := by
+    simp only [Play.Agree, mem_givenAt, mem_ids, forall_exists_index]
+    rw [forall_comm]
+    refine forall₃_congr fun e id hid => ?_
+    obtain ⟨d, hd⟩ := hP.holder_given n o ⟨x, e⟩ id hid
+    rw [hd false, hd true]
+    cases d
+    exacts [Iff.rfl, eq_comm]
+  rw [if_congr hagree rfl rfl, ← move_identity x o _ hub (hm x) hB hnew hids hne' fun e =>
     length_ids.trans_le (hP.card_given_le n o ⟨x, e⟩)]
-  refine if_congr ?_ rfl rfl
-  simp only [Play.Agree, mem_givenAt, mem_ids, forall_exists_index]
-  rw [forall_comm]
-  refine forall₃_congr fun e id hid => ?_
-  obtain ⟨d, hd⟩ := hP.holder_given n o ⟨x, e⟩ id hid
-  rw [hd false, hd true]
-  cases d
-  · exact Iff.rfl
-  · exact eq_comm
+  refine sum_congr rfl fun oo _ => ?_
+  simp only [roleTableAt_eq hP (eq_setOutcome_of_lt oo)]
+  by_cases hG : P.Good n (M.setOutcome o x oo) x
+  · simp only [hG, ite_true]
+  · simp only [hG, ite_false, sum_const_zero]
+    refine move_zero x (M.setOutcome o x oo) (fun e => P.ids n o ⟨x, e⟩) hub (hm x) hB hnew hids
+      hne' fun ⟨i, hi⟩ => hG (hgood n _ x ?_)
+    rw [Possible, ← hP.count_congr n o _ x (eq_setOutcome_of_lt oo)]
+    exact ⟨i, hi⟩
 
 /-- One move of a plan keeps the value of the position. -/
 private theorem valueAt_succ (hP : P.Ok cap) (hub : 0 < ub)
@@ -411,8 +378,6 @@ private theorem valueAt_succ (hP : P.Ok cap) (hub : 0 < ub)
     (x : Fin E) (o : M.Channel → Fin U1) :
     valueAt P n init x o =
       ∑ oo : (M.law x).Channel → Fin U1, valueAt P n init (x + 1) (M.setOutcome o x oo) := by
-  have hlt (oo) : ∀ ν : M.Channel, (ν.1 : ℕ) < x → o ν = M.setOutcome o x oo ν := fun ν hν =>
-    (Moves.setOutcome_of_ne M o oo (Fin.ne_of_lt hν)).symm
   rw [valueAt, Play.value_move (UnitId.holder M.channelParty) none (Out := P.givenAt n o x)
     (biUnion_subset.2 fun e _ => hP.given_subset n o ⟨x, e⟩) (fun _ h => (mem_cur.1 h).1)
     (fun oo => newUnits M x (M.setOutcome o x oo))
@@ -421,12 +386,11 @@ private theorem valueAt_succ (hP : P.Ok cap) (hub : 0 < ub)
     (fun oo => moveTable P n (M.setOutcome o x oo) x)
     fun y hy h0 => value_move hP hub hgood hm hU1 x hy fun a id => jointTable_ne_none hinit h0]
   refine sum_congr rfl fun oo _ => ?_
-  rw [valueAt, seenAt_succ, cur_succ hP, ← seenAt_congr (hlt oo), ← cur_congr hP (hlt oo)]
-  have hg : P.givenAt n (M.setOutcome o x oo) x = P.givenAt n o x :=
-    biUnion_congr rfl fun e _ => (given_congr_of_le hP (hlt oo) le_rfl).symm
-  rw [hg]
-  refine congrArg _ (funext fun y => ?_)
-  rw [jointTable_succ, ← jointTable_congr hP (hlt oo)]
+  have hlt := eq_setOutcome_of_lt (o := o) oo
+  rw [valueAt, seenAt_succ, cur_succ hP, ← seenAt_congr hlt, ← cur_congr hP hlt,
+    show P.givenAt n (M.setOutcome o x oo) x = P.givenAt n o x from
+      biUnion_congr rfl fun _ _ => (given_congr_of_le hP hlt le_rfl).symm]
+  exact congrArg _ (funext fun y => by rw [jointTable_succ, ← jointTable_congr hP hlt])
 
 /-- **The moves of a plan keep the value.** The value of the position at the beginning, with the
 units of the strings between the base parties and the tables `init` of the parties, is the sum,
@@ -455,11 +419,9 @@ theorem value_moves (hP : P.Ok cap) (hub : 0 < ub)
     induction hx using Nat.decreasingInduction with
     | self =>
       intro o
-      have : (univ.filter fun o' : M.Channel → Fin U1 =>
-          ∀ ν : M.Channel, (ν.1 : ℕ) < E → o' ν = o ν) = {o} := by
-        ext o'
-        simp [funext_iff]
-      rw [this, sum_singleton]
+      rw [show (univ.filter fun o' : M.Channel → Fin U1 =>
+          ∀ ν : M.Channel, (ν.1 : ℕ) < E → o' ν = o ν) = {o} by ext o'; simp [funext_iff],
+        sum_singleton]
     | of_succ x hx ih =>
       intro o
       rw [valueAt_succ hP hub hgood hm hU1 hloc hinit ⟨x, hx⟩ o,
@@ -467,24 +429,21 @@ theorem value_moves (hP : P.Ok cap) (hub : 0 < ub)
           o' ⟨⟨x, hx⟩, ν⟩]
       refine sum_congr rfl fun oo _ => (ih _).trans (sum_congr ?_ fun _ _ => rfl)
       ext o'
-      simp only [mem_filter, mem_univ, true_and]
-      rw [forall_sigma_lt_succ ⟨x, hx⟩]
-      exact and_congr (forall₂_congr fun ν hν => by
-        rw [Moves.setOutcome_of_ne M o oo (Fin.ne_of_lt hν)]) (by simp [funext_iff])
-  have h0 : valueAt P n init 0 (fun ν => ⟨0, (Nat.succ_pos _).trans_le (hU1 ν.1)⟩) =
-      Play.value (UnitId.holder M.channelParty) (none : UnitContent ub) (initialUnits n)
-        (initialUnits n) (fun y => ∏ a, init a (y a)) := by
-    have hj : jointTable P n (fun ν => ⟨0, (Nat.succ_pos _).trans_le (hU1 ν.1)⟩) init 0 =
-        fun y => ∏ a, init a (y a) := funext fun y => by simp [jointTable]
-    simp [valueAt, hj, seenAt, cur, used]
+      simp only [mem_filter, mem_univ, true_and, forall_sigma_lt_succ ⟨x, hx⟩]
+      exact and_congr (forall₂_congr fun ν hν => by rw [← eq_setOutcome_of_lt oo ν hν])
+        (by simp [funext_iff])
+  let o0 : M.Channel → Fin U1 := fun ν => ⟨0, (Nat.succ_pos _).trans_le (hU1 ν.1)⟩
+  have h0 : valueAt P n init 0 o0 =
+      Play.value (UnitId.holder M.channelParty) (none : UnitContent ub)
+        (initialUnits n) (initialUnits n) (fun y => ∏ a, init a (y a)) := by
+    simp only [valueAt, seenAt, cur, used, Nat.not_lt_zero, filter_false, biUnion_empty,
+      union_empty, sdiff_empty]
+    exact congrArg _ (funext fun y => by simp [jointTable])
   rw [← h0, claim 0 (Nat.zero_le _)]
   simp only [Nat.not_lt_zero, false_imp_iff, implies_true, filter_true_of_mem]
   refine sum_congr rfl fun o _ => ?_
   rw [valueAt, jointTable_end]
-  split_ifs with hG
-  · rfl
-  · rw [Play.value_eq_sum_filter]
-    exact sum_const_zero
+  split_ifs <;> simp [Play.value_eq_sum_filter]
 
 end Plan
 
