@@ -15,6 +15,7 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.InformationTheory.Coding.PrefixFree
 public import Mathlib.InformationTheory.Coding.UniquelyDecodable
 
+import CslibFrontier.Foundations.Combinatorics.Words.Power
 import Mathlib.Data.Set.Card
 import Mathlib.Tactic.FinCases
 
@@ -934,19 +935,6 @@ section CommutingWords
 
 variable {α : Type u}
 
-/-- A word belongs to `{t}∗` iff it is a finite repetition `(List.replicate m t).flatten`. -/
-private theorem mem_singleton_kstar_iff {t w : List α} :
-    w ∈ (KStar.kstar (α := Language α) ({t} : Set (List α)) : Set (List α)) ↔
-      ∃ m : ℕ, w = (List.replicate m t).flatten := by
-  constructor
-  · intro hw
-    rcases hw with ⟨L, rfl, hL⟩
-    refine ⟨L.length, congrArg List.flatten ?_⟩
-    exact List.eq_replicate_iff.mpr ⟨rfl, fun y hy => Set.mem_singleton_iff.mp (hL y hy)⟩
-  · rintro ⟨m, rfl⟩
-    exact ⟨List.replicate m t, rfl,
-      fun y hy => Set.mem_singleton_iff.mpr (List.eq_of_mem_replicate hy)⟩
-
 /-- **Two-word Defect Corollary:** if `{u, v}` is not a code, then `u` and `v` are powers of a
 single common word. -/
 theorem exists_common_root_of_not_isUniquelyDecodable_pair {u v : List α}
@@ -989,8 +977,8 @@ theorem exists_common_root_of_not_isUniquelyDecodable_pair {u v : List α}
   have hv_mem : v ∈ (KStar.kstar (α := Language α) ({t} : Set (List α)) : Set (List α)) := by
     rw [ht_eq, (isFreeSubmonoid_freeHull _).1.kstar_submonoidBase]
     exact subset_freeHull _ (by simp [X])
-  rcases mem_singleton_kstar_iff.mp hu_mem with ⟨m, hm⟩
-  rcases mem_singleton_kstar_iff.mp hv_mem with ⟨n, hn⟩
+  rcases Cslib.Language.mem_kstar_singleton_iff.mp hu_mem with ⟨m, hm⟩
+  rcases Cslib.Language.mem_kstar_singleton_iff.mp hv_mem with ⟨n, hn⟩
   exact ⟨t, m, n, hm, hn⟩
 
 /-- **Two-word Defect Corollary (commuting words):** two words `u, v : List α` commute
@@ -1206,8 +1194,8 @@ private theorem comm_of_subset_kstar_card_le_one {α : Type u} {X F : Finset (Li
       Finset.coe_singleton t ▸ hXF hu
     have hv' : v ∈ (KStar.kstar (α := Language α) ({t} : Set (List α)) : Set (List α)) :=
       Finset.coe_singleton t ▸ hXF hv
-    rcases mem_singleton_kstar_iff.mp hu' with ⟨m, hm⟩
-    rcases mem_singleton_kstar_iff.mp hv' with ⟨n, hn⟩
+    rcases Cslib.Language.mem_kstar_singleton_iff.mp hu' with ⟨m, hm⟩
+    rcases Cslib.Language.mem_kstar_singleton_iff.mp hv' with ⟨n, hn⟩
     exact (append_eq_append_comm_iff_exists_common_root u v).mpr ⟨t, m, n, hm, hn⟩
 
 /-- Strict separation `c(X) = 2 < 3 = p(X) = f(X) = |X|` on `{aaa, aab, ab}` over `Bool`. -/

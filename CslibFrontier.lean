@@ -2155,6 +2155,7 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionPari
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Boundary
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Time
+public import CslibFrontier.Foundations.Combinatorics.Words.Conjugacy
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.RootPass
 public import CslibFrontier.Foundations.Analysis.Convex.ApproximateCaratheodory
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.ShiftedHankelWitnessGates
@@ -7159,6 +7160,7 @@ public import CslibFrontier.DataStructure.StateTransition.Resource
 public import CslibFrontier.Foundations.NumberTheory.GaussJacobiAndWeil.CharacterSums
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.AffineFiber
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceRegularization
+public import CslibFrontier.Computability.Languages.Lyndon
 public import CslibFrontier.Crypto.Protocols.Voting.VerifiableVoting
 public import CslibFrontier.Algorithms.Lean.CDCL.Assign
 public import CslibFrontier.Probability.IID.CrossCollisionCount

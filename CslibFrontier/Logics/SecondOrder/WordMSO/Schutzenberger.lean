@@ -14,6 +14,7 @@ public import CslibFrontier.Logics.SecondOrder.WordMSO.McNaughtonPapert
 import Cslib.Computability.Languages.Language
 import CslibFrontier.Computability.Languages.SyntacticMonoid
 import CslibFrontier.Foundations.Data.List.Append
+import CslibFrontier.Foundations.Combinatorics.Words.Power
 import Mathlib.SetTheory.Cardinal.NatCard
 
 /-!
@@ -89,7 +90,7 @@ public section
 
 namespace Cslib.Language
 
-open FreeMonoid
+open FreeMonoid Cslib.Combinatorics.Words
 
 /-! ### Powers of words and aperiodicity thresholds -/
 
@@ -103,40 +104,21 @@ times never changes membership: `u xⁿ v ∈ L ↔ u xⁿ⁺¹ v ∈ L` for all
   ∀ u x v : List α, u ++ (List.replicate n x).flatten ++ v ∈ L ↔
     u ++ (List.replicate (n + 1) x).flatten ++ v ∈ L
 
-/-- `k` copies of the word `x`. -/
-private def rep (k : ℕ) (x : List α) : List α := (List.replicate k x).flatten
-
-private theorem rep_zero (x : List α) : rep 0 x = [] := rfl
-
-private theorem rep_succ (k : ℕ) (x : List α) : rep (k + 1) x = x ++ rep k x := by
-  simp [rep, List.replicate_succ]
-
-private theorem rep_add (i j : ℕ) (x : List α) : rep (i + j) x = rep i x ++ rep j x := by
-  rw [rep, rep, rep, List.replicate_add, List.flatten_append]
-
-private theorem rep_nil (k : ℕ) : rep k ([] : List α) = [] := by
-  simp [rep]
-
-private theorem length_rep (k : ℕ) (x : List α) : (rep k x).length = k * x.length := by
-  induction k with
-  | zero => simp [rep]
-  | succ k ih => rw [rep_succ, List.length_append, ih, Nat.succ_mul, Nat.add_comm]
-
-/-- `rep i x ++ x ++ rep j x` has `i + 1 + j` copies of `x`. -/
-private theorem rep_append_append_rep (i j : ℕ) (x : List α) :
-    rep i x ++ x ++ rep j x = rep (i + 1 + j) x := by
-  rw [rep_add, rep_add, show rep 1 x = x by simp [rep]]
+/-- `xⁱ x xʲ` has `i + 1 + j` copies of `x`. -/
+private theorem wordPow_append_append_wordPow (i j : ℕ) (x : List α) :
+    wordPow x i ++ x ++ wordPow x j = wordPow x (i + 1 + j) := by
+  rw [wordPow_add, wordPow_add, wordPow_one]
 
 private theorem isAperiodicOfIndex_iff {n : ℕ} {L : _root_.Language α} :
     IsAperiodicOfIndex n L ↔
-      ∀ u x v : List α, u ++ rep n x ++ v ∈ L ↔ u ++ rep (n + 1) x ++ v ∈ L :=
+      ∀ u x v : List α, u ++ wordPow x n ++ v ∈ L ↔ u ++ wordPow x (n + 1) ++ v ∈ L :=
   Iff.rfl
 
 theorem IsAperiodicOfIndex.succ {n : ℕ} {L : _root_.Language α} (h : IsAperiodicOfIndex n L) :
     IsAperiodicOfIndex (n + 1) L := by
   rw [isAperiodicOfIndex_iff] at h ⊢
   intro u x v
-  rw [rep_succ n, rep_succ (n + 1)]
+  rw [wordPow_succ' _ n, wordPow_succ' _ (n + 1)]
   simpa only [List.append_assoc] using h (u ++ x) x v
 
 theorem IsAperiodicOfIndex.mono {n m : ℕ} {L : _root_.Language α} (h : IsAperiodicOfIndex n L)
@@ -148,7 +130,7 @@ theorem IsAperiodicOfIndex.mono {n m : ℕ} {L : _root_.Language α} (h : IsAper
 /-- Above the threshold, one more copy never changes membership. -/
 private theorem IsAperiodicOfIndex.iff_of_le {n i : ℕ} {L : _root_.Language α}
     (h : IsAperiodicOfIndex n L) (hi : n ≤ i) (u x v : List α) :
-    u ++ rep i x ++ v ∈ L ↔ u ++ rep (i + 1) x ++ v ∈ L :=
+    u ++ wordPow x i ++ v ∈ L ↔ u ++ wordPow x (i + 1) ++ v ∈ L :=
   (h.mono hi) u x v
 
 theorem IsAperiodicOfIndex.compl {n : ℕ} {L : _root_.Language α} (h : IsAperiodicOfIndex n L) :
@@ -168,91 +150,91 @@ theorem isAperiodicOfIndex_singleton (a : α) :
   rw [isAperiodicOfIndex_iff]
   intro u x v
   by_cases hx : x = []
-  · rw [hx, rep_nil, rep_nil]
+  · rw [hx, wordPow_nil, wordPow_nil]
   · have hlen : 1 ≤ x.length := List.length_pos_iff.2 hx
     refine iff_of_false (fun h => ?_) (fun h => ?_)
     · have := congrArg List.length (Set.mem_singleton_iff.1 h)
-      simp only [List.length_append, length_rep, List.length_singleton] at this
+      simp only [List.length_append, wordPow_length, List.length_singleton] at this
       omega
     · have := congrArg List.length (Set.mem_singleton_iff.1 h)
-      simp only [List.length_append, length_rep, List.length_singleton] at this
+      simp only [List.length_append, wordPow_length, List.length_singleton] at this
       omega
 
 /-- **Cutting a power.** A factorization `y · z` of `u xᵏ v` cuts inside `u`, inside one copy of
 `x`, or inside `v`. -/
-private theorem cut_rep {x : List α} :
-    ∀ (k : ℕ) {u v y z : List α}, u ++ rep k x ++ v = y ++ z →
-      (∃ y', u = y ++ y' ∧ z = y' ++ rep k x ++ v) ∨
-      (∃ i j x₁ x₂, i + 1 + j = k ∧ x = x₁ ++ x₂ ∧ y = u ++ rep i x ++ x₁ ∧
-        z = x₂ ++ rep j x ++ v) ∨
-      (∃ v₁ v₂, v = v₁ ++ v₂ ∧ y = u ++ rep k x ++ v₁ ∧ z = v₂)
+private theorem cut_wordPow {x : List α} :
+    ∀ (k : ℕ) {u v y z : List α}, u ++ wordPow x k ++ v = y ++ z →
+      (∃ y', u = y ++ y' ∧ z = y' ++ wordPow x k ++ v) ∨
+      (∃ i j x₁ x₂, i + 1 + j = k ∧ x = x₁ ++ x₂ ∧ y = u ++ wordPow x i ++ x₁ ∧
+        z = x₂ ++ wordPow x j ++ v) ∨
+      (∃ v₁ v₂, v = v₁ ++ v₂ ∧ y = u ++ wordPow x k ++ v₁ ∧ z = v₂)
   | 0, u, v, y, z, h => by
-    rw [rep_zero, List.append_nil] at h
+    rw [wordPow_zero, List.append_nil] at h
     rcases List.append_eq_append_iff.1 h with ⟨a, rfl, rfl⟩ | ⟨b, rfl, rfl⟩
-    · exact .inr (.inr ⟨a, z, rfl, by rw [rep_zero, List.append_nil], rfl⟩)
-    · exact .inl ⟨b, rfl, by rw [rep_zero, List.append_nil]⟩
+    · exact .inr (.inr ⟨a, z, rfl, by rw [wordPow_zero, List.append_nil], rfl⟩)
+    · exact .inl ⟨b, rfl, by rw [wordPow_zero, List.append_nil]⟩
   | k + 1, u, v, y, z, h => by
-    have h' : (u ++ x) ++ rep k x ++ v = y ++ z := by
-      rw [← h, rep_succ]; simp only [List.append_assoc]
-    rcases cut_rep k h' with ⟨y', hy', rfl⟩ | ⟨i, j, x₁, x₂, hij, hx, rfl, rfl⟩ |
+    have h' : (u ++ x) ++ wordPow x k ++ v = y ++ z := by
+      rw [← h, wordPow_succ']; simp only [List.append_assoc]
+    rcases cut_wordPow k h' with ⟨y', hy', rfl⟩ | ⟨i, j, x₁, x₂, hij, hx, rfl, rfl⟩ |
         ⟨v₁, v₂, rfl, rfl, rfl⟩
     · rcases List.append_eq_append_iff.1 hy' with ⟨a, rfl, rfl⟩ | ⟨b, rfl, rfl⟩
       · refine .inr (.inl ⟨0, k, a, y', by omega, rfl, ?_, rfl⟩)
-        rw [rep_zero, List.append_nil]
+        rw [wordPow_zero, List.append_nil]
       · refine .inl ⟨b, rfl, ?_⟩
-        rw [rep_succ]; simp only [List.append_assoc]
+        rw [wordPow_succ']; simp only [List.append_assoc]
     · refine .inr (.inl ⟨i + 1, j, x₁, x₂, by omega, hx, ?_, rfl⟩)
-      rw [rep_succ]; simp only [List.append_assoc]
+      rw [wordPow_succ']; simp only [List.append_assoc]
     · refine .inr (.inr ⟨v₁, z, rfl, ?_, rfl⟩)
-      rw [rep_succ]; simp only [List.append_assoc]
+      rw [wordPow_succ']; simp only [List.append_assoc]
 
 /-- Above the threshold `2n + 1`, adding a copy preserves membership in `K · L`. -/
 private theorem mul_step_up {n : ℕ} {K L : _root_.Language α} (hK : IsAperiodicOfIndex n K)
     (hL : IsAperiodicOfIndex n L) {k : ℕ} (hk : 2 * n + 1 ≤ k) {u x v : List α}
-    (h : u ++ rep k x ++ v ∈ K * L) : u ++ rep (k + 1) x ++ v ∈ K * L := by
+    (h : u ++ wordPow x k ++ v ∈ K * L) : u ++ wordPow x (k + 1) ++ v ∈ K * L := by
   obtain ⟨y, hy, z, hz, hyz⟩ := Language.mem_mul.1 h
-  rcases cut_rep k hyz.symm with ⟨y', rfl, rfl⟩ | ⟨i, j, x₁, x₂, hij, rfl, rfl, rfl⟩ |
+  rcases cut_wordPow k hyz.symm with ⟨y', rfl, rfl⟩ | ⟨i, j, x₁, x₂, hij, rfl, rfl, rfl⟩ |
       ⟨v₁, v₂, rfl, rfl, rfl⟩
-  · refine Language.mem_mul.2 ⟨y, hy, y' ++ rep (k + 1) x ++ v, ?_, by simp⟩
+  · refine Language.mem_mul.2 ⟨y, hy, y' ++ wordPow x (k + 1) ++ v, ?_, by simp⟩
     exact (hL.iff_of_le (by omega) y' x v).1 hz
   · by_cases hi : n ≤ i
-    · refine Language.mem_mul.2 ⟨u ++ rep (i + 1) (x₁ ++ x₂) ++ x₁,
+    · refine Language.mem_mul.2 ⟨u ++ wordPow (x₁ ++ x₂) (i + 1) ++ x₁,
         (hK.iff_of_le hi u (x₁ ++ x₂) x₁).1 hy, _, hz, ?_⟩
-      have := rep_append_append_rep (i + 1) j (x₁ ++ x₂)
+      have := wordPow_append_append_wordPow (i + 1) j (x₁ ++ x₂)
       rw [show k + 1 = i + 1 + 1 + j by omega, ← this]
       simp only [List.append_assoc]
-    · refine Language.mem_mul.2 ⟨_, hy, x₂ ++ rep (j + 1) (x₁ ++ x₂) ++ v,
+    · refine Language.mem_mul.2 ⟨_, hy, x₂ ++ wordPow (x₁ ++ x₂) (j + 1) ++ v,
         (hL.iff_of_le (by omega) x₂ (x₁ ++ x₂) v).1 hz, ?_⟩
-      have := rep_append_append_rep i (j + 1) (x₁ ++ x₂)
+      have := wordPow_append_append_wordPow i (j + 1) (x₁ ++ x₂)
       rw [show k + 1 = i + 1 + (j + 1) by omega, ← this]
       simp only [List.append_assoc]
-  · refine Language.mem_mul.2 ⟨u ++ rep (k + 1) x ++ v₁, ?_, z, hz, by simp⟩
+  · refine Language.mem_mul.2 ⟨u ++ wordPow x (k + 1) ++ v₁, ?_, z, hz, by simp⟩
     exact (hK.iff_of_le (by omega) u x v₁).1 hy
 
 /-- Above the threshold `2n + 1`, removing a copy preserves membership in `K · L`. -/
 private theorem mul_step_down {n : ℕ} {K L : _root_.Language α} (hK : IsAperiodicOfIndex n K)
     (hL : IsAperiodicOfIndex n L) {k : ℕ} (hk : 2 * n + 1 ≤ k) {u x v : List α}
-    (h : u ++ rep (k + 1) x ++ v ∈ K * L) : u ++ rep k x ++ v ∈ K * L := by
+    (h : u ++ wordPow x (k + 1) ++ v ∈ K * L) : u ++ wordPow x k ++ v ∈ K * L := by
   obtain ⟨y, hy, z, hz, hyz⟩ := Language.mem_mul.1 h
-  rcases cut_rep (k + 1) hyz.symm with ⟨y', rfl, rfl⟩ | ⟨i, j, x₁, x₂, hij, rfl, rfl, rfl⟩ |
+  rcases cut_wordPow (k + 1) hyz.symm with ⟨y', rfl, rfl⟩ | ⟨i, j, x₁, x₂, hij, rfl, rfl, rfl⟩ |
       ⟨v₁, v₂, rfl, rfl, rfl⟩
-  · refine Language.mem_mul.2 ⟨y, hy, y' ++ rep k x ++ v, ?_, by simp⟩
+  · refine Language.mem_mul.2 ⟨y, hy, y' ++ wordPow x k ++ v, ?_, by simp⟩
     exact (hL.iff_of_le (by omega) y' x v).2 hz
   · by_cases hi : n + 1 ≤ i
     · obtain ⟨i, rfl⟩ := Nat.exists_eq_add_of_le hi
-      refine Language.mem_mul.2 ⟨u ++ rep (n + i) (x₁ ++ x₂) ++ x₁,
+      refine Language.mem_mul.2 ⟨u ++ wordPow (x₁ ++ x₂) (n + i) ++ x₁,
         (hK.iff_of_le (by omega) u (x₁ ++ x₂) x₁).2 (by simpa only [Nat.add_right_comm] using hy),
         _, hz, ?_⟩
-      have := rep_append_append_rep (n + i) j (x₁ ++ x₂)
+      have := wordPow_append_append_wordPow (n + i) j (x₁ ++ x₂)
       rw [show k = n + i + 1 + j by omega, ← this]
       simp only [List.append_assoc]
     · obtain ⟨j, rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by omega⟩
-      refine Language.mem_mul.2 ⟨_, hy, x₂ ++ rep j (x₁ ++ x₂) ++ v,
+      refine Language.mem_mul.2 ⟨_, hy, x₂ ++ wordPow (x₁ ++ x₂) j ++ v,
         (hL.iff_of_le (by omega) x₂ (x₁ ++ x₂) v).2 hz, ?_⟩
-      have := rep_append_append_rep i j (x₁ ++ x₂)
+      have := wordPow_append_append_wordPow i j (x₁ ++ x₂)
       rw [show k = i + 1 + j by omega, ← this]
       simp only [List.append_assoc]
-  · refine Language.mem_mul.2 ⟨u ++ rep k x ++ v₁, ?_, z, hz, by simp⟩
+  · refine Language.mem_mul.2 ⟨u ++ wordPow x k ++ v₁, ?_, z, hz, by simp⟩
     exact (hK.iff_of_le (by omega) u x v₁).2 hy
 
 theorem IsAperiodicOfIndex.mul {n : ℕ} {K L : _root_.Language α} (hK : IsAperiodicOfIndex n K)
@@ -292,11 +274,11 @@ section Syntactic
 
 variable {α : Type}
 
-private theorem ofList_rep (k : ℕ) (x : List α) :
-    FreeMonoid.ofList (rep k x) = FreeMonoid.ofList x ^ k := by
+private theorem ofList_wordPow (k : ℕ) (x : List α) :
+    FreeMonoid.ofList (wordPow x k) = FreeMonoid.ofList x ^ k := by
   induction k with
   | zero => rfl
-  | succ k ih => rw [rep_succ, FreeMonoid.ofList_append, ih, pow_succ']
+  | succ k ih => rw [wordPow_succ', FreeMonoid.ofList_append, ih, pow_succ']
 
 /-- An `n`-aperiodic language has an aperiodic syntactic monoid. -/
 theorem IsAperiodicOfIndex.isAperiodicMonoid_syntacticMonoid {n : ℕ} {L : _root_.Language α}
@@ -304,7 +286,7 @@ theorem IsAperiodicOfIndex.isAperiodicMonoid_syntacticMonoid {n : ℕ} {L : _roo
   intro m
   obtain ⟨x, rfl⟩ := L.MyhillCongruence.toCon.mk'_surjective m
   refine ⟨n, ?_⟩
-  rw [← map_pow, ← map_pow, ← FreeMonoid.ofList_toList x, ← ofList_rep, ← ofList_rep]
+  rw [← map_pow, ← map_pow, ← FreeMonoid.ofList_toList x, ← ofList_wordPow, ← ofList_wordPow]
   exact Language.homSyntacticMonoid_iff_myhillCongruence.2 fun w z =>
     (h w (FreeMonoid.toList x) z).symm
 
@@ -946,7 +928,7 @@ private theorem isAperiodicOfIndex_of_syntacticMonoid {α : Type} {L : _root_.La
   rw [isAperiodicOfIndex_iff]
   intro u x v
   have hx := h (L.homSyntacticMonoid (FreeMonoid.ofList x))
-  rw [← map_pow, ← map_pow, ← ofList_rep, ← ofList_rep] at hx
+  rw [← map_pow, ← map_pow, ← ofList_wordPow, ← ofList_wordPow] at hx
   exact Language.homSyntacticMonoid_iff_myhillCongruence.1 hx u v
 
 variable {α State : Type}
@@ -981,10 +963,11 @@ private theorem trMap_concat (w : List α) (a : α) (s : State) :
     trMap dfa (w ++ [a]) s = dfa.tr (trMap dfa w s) a :=
   FLTS.mtr_concat_eq
 
-private theorem trMap_rep (k : ℕ) (x : List α) : trMap dfa (rep k x) = (trMap dfa x)^[k] := by
+private theorem trMap_wordPow (k : ℕ) (x : List α) :
+    trMap dfa (wordPow x k) = (trMap dfa x)^[k] := by
   induction k with
   | zero => rfl
-  | succ k ih => rw [rep_succ, trMap_append, ih, Function.iterate_succ]
+  | succ k ih => rw [wordPow_succ', trMap_append, ih, Function.iterate_succ]
 
 private theorem mem_language_iff (w : List α) :
     w ∈ Acceptor.language dfa ↔ trMap dfa w dfa.start ∈ dfa.accept := Iff.rfl
@@ -1095,7 +1078,7 @@ theorem starFreeTest_eq_true_iff [DecidablePred (· ∈ dfa.accept)] :
       have := h _ ((mem_transitionMaps_card dfa _).2 ⟨u, rfl⟩) _
         ((mem_transitionMaps_card dfa _).2 ⟨x, rfl⟩) _ ((mem_transitionMaps_card dfa _).2 ⟨v, rfl⟩)
       rw [mem_language_iff, mem_language_iff, trMap_append, trMap_append, trMap_append,
-        trMap_append, trMap_rep, trMap_rep]
+        trMap_append, trMap_wordPow, trMap_wordPow]
       exact this
     · rw [isAperiodicOfIndex_iff] at h
       intro τ hτ x hx σ hσ
@@ -1104,7 +1087,7 @@ theorem starFreeTest_eq_true_iff [DecidablePred (· ∈ dfa.accept)] :
       obtain ⟨v, rfl⟩ := (mem_transitionMaps_card dfa _).1 hσ
       have := h u x v
       rw [mem_language_iff, mem_language_iff, trMap_append, trMap_append, trMap_append,
-        trMap_append, trMap_rep, trMap_rep] at this
+        trMap_append, trMap_wordPow, trMap_wordPow] at this
       exact this
   rw [htest]
   constructor
