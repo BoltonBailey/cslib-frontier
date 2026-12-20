@@ -17,6 +17,7 @@ public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Foundations.Data.Code.BCHBound
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.SystematicDistance
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicDecoding
 import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 
@@ -40,9 +41,15 @@ derivation from the power checks and uniqueness of evaluation on an information 
   `Cslib.Code.BerlekampMasseyBCHForney.le_minDist_cyclicCodeOfGen` applied at length `orderOf α`,
   carried to the shorter words by zero padding; the upper bound is the Singleton bound
   `Cslib.Code.minDist_range_le_of_systematic`.
-* `Cslib.Code.SystematicCyclic.bmForneyDecode_encode`: whenever `2 * t ≤ r`, the library's
-  Berlekamp–Massey–Forney decoder recovers the codeword from any received word within `t` symbol
-  errors, in message or parity positions.
+
+Both decoding results assume `k + r ≤ n ≤ orderOf α`, `2 * t ≤ r` and at most `t` errors
+anywhere in the full word.
+
+* `Cslib.Code.SystematicCyclic.bmForneyDecode_encode`: in increasing coefficient order,
+  the Berlekamp–Massey–Forney decoder recovers the entire codeword.
+* `Cslib.Code.SystematicCyclic.bmForneyDecode_message`: in descending transmission order,
+  correcting and extracting the systematic block recovers the original message. This is an
+  original application of the permutation form of the cyclic decoding theorem.
 
 ## References
 
@@ -177,19 +184,38 @@ theorem minDist_range_encode [DecidableEq F] (hk : 0 < k) (fits : k + r ≤ n)
   rw [extend_encode _ _ le_rfl hn]
   exact encode_mem_cyclicCodeOfGen hg hd m hn
 
+private theorem bmForneyDecode_permuted_encode [DecidableEq F] {t : ℕ} (ht : 2 * t ≤ r)
+    (order : Equiv.Perm (Fin n)) (m : Fin k → F) (fits : k + r ≤ n) (hn : n ≤ orderOf α)
+    {rx : Fin n → F} (h : hammingDist rx (encode n (fun i : Fin r => g.coeff i) m ∘ order) ≤ t) :
+    bmForneyDecode (fun i => α ^ (order i).val) b t rx =
+      encode n (fun i : Fin r => g.coeff i) m ∘ order := by
+  rw [← ForMathlib.hammingNorm_sub] at h
+  simpa only [add_sub_cancel, RingHom.id_apply, Function.comp_def] using
+    bmForneyDecode_eq_of_mem_cyclicCodeOfGen (RingHom.id F) order hn
+      (b := b) (t := t) (fun j hj => by rw [eval₂_id]; exact roots j (hj.trans_le ht))
+      (encode_mem_cyclicCodeOfGen hg hd m fits) h
+
 /-- Whenever `2 * t ≤ r`, the Forney decoder recovers a shortened register word from any
 received word within `t` symbol errors. Errors in the message and parity positions count toward
-the same bound. As in the decoder's own theorem, `n ≤ orderOf α` makes `α` of finite order. -/
+the same bound. At positive length, `n ≤ orderOf α` implies that `α` has finite order. -/
 theorem bmForneyDecode_encode [DecidableEq F] {t : ℕ} (ht : 2 * t ≤ r)
     (m : Fin k → F) (fits : k + r ≤ n) (hn : n ≤ orderOf α) {rx : Fin n → F}
     (h : hammingDist rx (encode n (fun i : Fin r => g.coeff i) m) ≤ t) :
     bmForneyDecode (fun i : Fin n => α ^ i.val) b t rx =
-      encode n (fun i : Fin r => g.coeff i) m := by
-  have he : cyclicWordWeight (rx - encode n (fun i : Fin r => g.coeff i) m) ≤ t := by
-    simpa only [cyclicWordWeight, Pi.sub_apply, sub_ne_zero, hammingDist] using h
-  simpa only [add_sub_cancel, RingHom.id_apply, Equiv.refl_apply] using
-    bmForneyDecode_eq_of_mem_cyclicCodeOfGen (RingHom.id F) (Equiv.refl _) hn
-      (b := b) (t := t) (fun j hj => by rw [eval₂_id]; exact roots j (by omega))
-      (encode_mem_cyclicCodeOfGen hg hd m fits) he
+      encode n (fun i : Fin r => g.coeff i) m :=
+  bmForneyDecode_permuted_encode hg hd roots ht (Equiv.refl _) m fits hn h
+
+/-- With both the word and the locators in descending coefficient order, correcting the
+received word and reading the systematic block recovers the original message. The bound
+counts errors in the leading zeros and parity as well as errors in the data. -/
+theorem bmForneyDecode_message [DecidableEq F] {t : ℕ} (ht : 2 * t ≤ r)
+    (m : Fin k → F) (fits : k + r ≤ n) (hn : n ≤ orderOf α) {rx : Fin n → F}
+    (h : hammingDist rx (encodeTransmission n (fun i : Fin r => g.coeff i) m) ≤ t) :
+    bmForneyDecode (fun i : Fin n => α ^ i.rev.val) b t rx ∘
+      (fun i : Fin k => (⟨n - (k + r) + i.val, by omega⟩ : Fin n)) = m := by
+  have dec := bmForneyDecode_permuted_encode hg hd roots ht Fin.revPerm
+    (m ∘ Fin.rev) fits hn h
+  funext i
+  exact (congrFun dec _).trans (encodeTransmission_systematic _ m fits i)
 
 end Cslib.Code.SystematicCyclic
