@@ -175,9 +175,11 @@ or functionality can proactively write a message to a subroutine output tape and
 directly. In {name}`exec`, only {name}`Environment` `Z` initiates steps: calling `(i, x)`
 immediately runs the party handler and returns `Option Out` (often `none` while a message is still
 in flight), while the adversary drives delivery and inspects permitted leakage by issuing explicit
-scheduling or polling queries on `BackQ` / `NetQ`. (Separately, `Push.PushSystem` provides a
-fixed-`m`, fuel-bounded push runner matching `exec` for the three-node embedding of `Z`, `A`, and
-the monolithic protocol under suitable query and fuel bounds.) Keeping the core activation order
+scheduling or polling queries on `BackQ` / `NetQ`. (Separately, `TypedPush.TypedSystem` and
+`TypedPush.ucTypedPushSystem` in `CslibFrontier/Crypto/Protocols/UC/TypedPush/` provide a
+statically typed, local-port, fuel-bounded single-token push engine matching `exec` for the
+three-role embedding of `Z`, `A`, and the monolithic protocol via `eval_exec_ucTypedPushSystem`
+under suitable query and fuel bounds.) Keeping the core activation order
 pull-driven makes every execution an algebraic `ProbComp Bool` tree with zero asynchronous
 scheduling ambiguity, at the cost that interactive protocols must be written in polling style and
 no automatic equivalence to Canetti's push ITM scheduling is claimed.

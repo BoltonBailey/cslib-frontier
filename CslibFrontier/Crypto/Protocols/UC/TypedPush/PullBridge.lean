@@ -50,23 +50,20 @@ indistinguishability for embedded pull-model components.
 +-----------------------------------------------------------------------------+
 ```
 
-## Contrast with the untyped `PushProperties.ucPushSystem`
+## Contrast with the retired untyped `UC.Push` bridge
 
-This module is the typed-port replacement for the legacy untyped bridge in
-`CslibFrontier/Crypto/Protocols/UC/PushProperties.lean` (tracked for eventual retirement under
-`#8377`); both coexist while downstream `PushProperties` callers migrate.
-`PushProperties.ucPushSystem` embeds `UC.exec` into a 3-node untyped `PushSystem 3 UCMsg` using a
-shared global payload type `UCMsg`, raw `Fin 3` addressing, a runtime `ucPushControl` predicate,
-and per-handler `(e.sender, e.tape)` checks with bounce-to-`Z` fallback. Here `ucTypedPushSystem`
-keeps the same underlying `UC.Protocol` / `UC.ExecAdversary` / `UC.Environment` pull-model
-semantics while moving the 3-role wiring onto `UC.TypedPush`:
+This module replaces the legacy untyped 3-node `UC.Push` bridge (retired under `#8377`), which
+embedded `UC.exec` into an untyped 3-node system using a shared global message type, raw `Fin 3`
+addressing, a runtime control predicate, and per-handler sender/tape checks with bounce-to-`Z`
+fallback. Here `ucTypedPushSystem` keeps the same underlying `UC.Protocol` / `UC.ExecAdversary` /
+`UC.Environment` pull-model semantics while moving the 3-role wiring onto `UC.TypedPush`:
 
 * **Two `PushComponent` roles + distinguished `EnvComponent`**: `PushRole` has only `.adv` and
   `.proto`, while `Z` occupies `TypedSystem.env` (the sole decider).
-* **No shared `UCMsg`, no raw `Fin 3` targets, no `ControlFunction`, and no refused-write bounce in
-  the wiring**: each component communicates strictly through its own `PortSig` (`ucEnvSig`,
-  `ucAdvSig`, `ucProtoSig`), every edge in `ucWiring` is type-checked (`h := by rfl`), and
-  port-capability isolation (`support_pushWiring_proto_netQuery_from_adv`,
+* **No shared global message type, no raw `Fin 3` targets, no runtime control predicate, and no
+  refused-write bounce in the wiring**: each component communicates strictly through its own
+  `PortSig` (`ucEnvSig`, `ucAdvSig`, `ucProtoSig`), every edge in `ucWiring` is type-checked
+  (`h := by rfl`), and port-capability isolation (`support_pushWiring_proto_netQuery_from_adv`,
   `support_pushWiring_proto_partyQuery_from_env` in `ThreeRole.lean`) holds purely from
   `pushWiring` and `TypedPush` reachability without handler-level sender/tape checks.
 * **Wrapper fallbacks and `corruptRouter` checks remain**: `ucAdvComp` and `ucEnvComp` still carry

@@ -30,16 +30,12 @@ budgets, fuel monotonicity and decision stability (via
 multi-step token-wiring reachability and wire-routing isolation, and invariance under
 per-component state re-encoding (`StateSim`).
 
-`UC.TypedPush` **supersedes** the untyped single-token push runtime `UC.Push` (`PushSystem`,
-`TokenState`, `Push.step`, `pushRun`, `pushExec`, `eval_pushRun_*` in
-`CslibFrontier/Crypto/Protocols/UC/Reactive.lean`, `PushExecution.lean`, and
-`PushProperties.lean`) rather than compiling into `PushSystem` (which forces `κ`-indexed
-`Machine` / `closeProgram` wrapping, `Fin m` global addressing with runtime `Msg` casts, and
-`ControlFunction` bounce-to-`Z` fallback). Retirement of `UC.Push` and migration of its clients
-(`ucPushSystem`, `eval_pushExec_ucPushSystem*`) onto `TypedSystem` is tracked in `#8377`
-(deferral record:
-https://github.com/cslib-community/cslib-frontier/issues/8377#issuecomment-7416720452,
-alongside `#10521`, owner `@karnseth`).
+`UC.TypedPush` replaces the legacy untyped single-token push runtime `UC.Push` (retired under
+`#8377`, alongside `#10521`), avoiding `κ`-indexed `Machine` / `closeProgram` wrapping, `Fin m`
+global addressing with runtime `Msg` casts, and dynamic control-function bounce-to-`Z` fallbacks.
+The three-role pull-to-push bridge built on `TypedSystem` lives in
+`CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean` and
+`CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridgeConcrete.lean`.
 
 ```
 +-----------------------------------------------------------------------------+

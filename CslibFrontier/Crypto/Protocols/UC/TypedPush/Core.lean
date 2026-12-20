@@ -16,29 +16,18 @@ public import Mathlib.Data.Finset.Insert
 
 This is a definitions module introducing the core interface vocabulary and pure single-token
 scheduler transitions for *statically typed local-port push execution* (`UC.TypedPush`), which
-**supersedes** this library's untyped `UC.Push` runtime (`PushSystem`, `TokenState`, `Push.step`,
-`pushRun`, `pushExec`, and `eval_pushRun_*` in `CslibFrontier/Crypto/Protocols/UC/Reactive.lean`,
-`PushExecution.lean`, and `PushProperties.lean`) for statically wired local-port execution
-([Canetti2020], §3.1.2, JACM pp. 28:23–28:24).
+replaces this library's legacy untyped `UC.Push` runtime (retired under `#8377`, alongside
+`#10521`) for statically wired local-port execution ([Canetti2020], §3.1.2, JACM pp. 28:23–28:24).
 
-`UC.TypedPush` replaces `PushSystem` directly rather than compiling into it because targeting
-`PushSystem` hits concrete structural obstructions:
-* `PushSystem` forces `κ`-indexed `Machine` / `closeProgram` / `StateT` wrapping even though
-  push handlers make no imported pull-oracle calls during activation;
-* `PushSystem` identifies components via a global `Fin m` index and a single shared `Msg` type,
-  forcing runtime casts and default-branch fallbacks instead of dependent per-port `PortSig`
-  message types;
-* `PushSystem` routes via a dynamic `ControlFunction` that bounces refused writes back to `Z`,
-  rather than guaranteeing statically by typing that every emission targets a well-typed port.
-
-Retirement of the legacy `UC.Push` definitions and migration of their downstream clients
-(`ucPushSystem` and `eval_pushExec_ucPushSystem*` in `PushProperties.lean`, together with
-`CslibFrontierTests.Crypto.UCPushExecution`, `CslibFrontierTests.Crypto.UCPushBridgeFuel`, and
-`CslibFrontierTests.Crypto.UCPushProperties`) onto `TypedSystem` is tracked in `#8377`
-(deferral record:
-https://github.com/cslib-community/cslib-frontier/issues/8377#issuecomment-7416720452,
-alongside `#10521`, owner `@karnseth`; follow-up phases port `ucPushSystem` onto `TypedSystem`
-before deleting `UC.Push`).
+`UC.TypedPush` replaced the legacy untyped `UC.Push` model directly rather than compiling into it
+because an untyped global-address design hits concrete structural obstructions:
+* wrapping push handlers as `κ`-indexed `Machine` / `closeProgram` / `StateT` layers adds
+  unneeded pull-oracle plumbing even though push handlers make no imported pull-oracle calls
+  during activation;
+* identifying components via a global `Fin m` index and a single shared `Msg` type forces runtime
+  casts and default-branch fallbacks instead of dependent per-port `PortSig` message types;
+* routing via a dynamic control function that bounces refused writes back to `Z` lacks a static
+  typing guarantee that every emission targets a well-typed port.
 
 ```
 +-----------------------------------------------------------------------------+
@@ -62,7 +51,7 @@ before deleting `UC.Push`).
 +-----------------------------------------------------------------------------+
 ```
 
-## Design choices and contrast with untyped `PushSystem` and `UC.Machine`
+## Design choices and contrast with `UC.Machine`
 
 * **Local typed ports only (no global address space, no shared `Msg`)**: each component is written
   solely against its own `PortSig` (`InPort`, `inMsg`, `OutPort`, `outMsg`). It has no `Fin m`
@@ -71,23 +60,24 @@ before deleting `UC.Push`).
   pull-oracle calls during an activation—all external interaction occurs by returning a typed
   `PushOutcome` or `EnvOutcome` and transferring the token. Storing `handle` directly in `ProbComp`
   therefore avoids the `ProbOracleComp OracleSpec.empty` / `Machine.closeProgram` / `StateT`
-  wrapping layer needed by `ReactiveNode` (`CslibFrontier/Crypto/Protocols/UC/Reactive.lean`),
-  while `PushComponent.IsBounded` and `EnvComponent.IsBounded` are the closed-`ProbComp`
-  counterparts of `Machine.IsBounded` (`CslibFrontier/Crypto/Protocols/UC/Machine.lean`).
-* **Static well-typed wiring (no `ControlFunction`, no disallowed-write bounce)**: a static
+  wrapping layer needed by the retired untyped `UC.Push` runtime, while `PushComponent.IsBounded`
+  and `EnvComponent.IsBounded` are the closed-`ProbComp` counterparts of `Machine.IsBounded`
+  (`CslibFrontier/Crypto/Protocols/UC/Machine.lean`).
+* **Static well-typed wiring (no dynamic control function, no disallowed-write bounce)**: a static
   `Wiring` assigns each output port to one destination input port carrying the exact same Lean
   message type, with no injectivity requirement—an input port may have zero, one, or multiple
   writers, and a receiver does not observe sender identity unless encoded in its port or payload.
-  There is no runtime `ControlFunction` and no refused write. As in `Reactive.lean`, returning
-  control to the environment via `EnvDelivery.resume` on `PushOutcome.yield` or `PushOutcome.halt`
-  is a library convention, whereas skipping activations of halted non-environment components and
-  returning `EnvDelivery.resume` at run time follows [Canetti2020] §3.3.2 ("Deleting ITIs").
+  There is no runtime control function and no refused write. Returning control to the environment
+  via `EnvDelivery.resume` on `PushOutcome.yield` or `PushOutcome.halt` is a library convention,
+  whereas skipping activations of halted non-environment components and returning
+  `EnvDelivery.resume` at run time follows [Canetti2020] §3.3.2 ("Deleting ITIs").
 * **Role separation & swappable components**: only `EnvComponent envSig` receives `start`/`resume`
   and can `decide (bit : Bool)`. `TypedSystem.replaceNode` swaps one component while keeping `env`,
   `wiring`, and every other component unchanged. Runtime execution and multi-step theorems live in
-  `CslibFrontier/Crypto/Protocols/UC/TypedPush/Link.lean`; follow-up phases (`#8377`, `#10521`)
-  port the remaining `UC.Push` bridge onto this vocabulary before retiring the legacy untyped
-  `PushSystem` files.
+  `CslibFrontier/Crypto/Protocols/UC/TypedPush/Link.lean`, and the three-role pull-to-push bridge
+  replacing the retired untyped `UC.Push` runtime (`#8377`) lives in
+  `CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean` and
+  `CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridgeConcrete.lean`.
 
 ## Main definitions
 
@@ -296,7 +286,7 @@ end WireDest
 /-- Static, total, type-preserving wiring between the environment `envSig` and the family of
 non-environment components `nodeSig`. Every local output port maps to one statically typed input
 port (with no injectivity requirement: an input port may have zero, one, or multiple writers);
-there is no runtime `ControlFunction` and no disallowed-write bounce. -/
+there is no runtime control function and no disallowed-write bounce. -/
 structure Wiring {Node : Type} (envSig : PortSig) (nodeSig : Node → PortSig) : Type where
   /-- Destination of each environment output port. -/
   fromEnv : (p : envSig.OutPort) → WireDest envSig nodeSig (envSig.outMsg p)

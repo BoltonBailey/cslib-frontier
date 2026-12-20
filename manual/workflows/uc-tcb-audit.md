@@ -49,11 +49,11 @@ and [Generic vocabulary](../programs-crypto-and-probability/assumptions.md#gener
 flowchart TB
 core["Core pull machine and budgets<br/>Machine, Linking, Execution"]
 call["Call-bounded emulation and composition<br/>Emulation, DummyAdversary, Composition"]
-ext["Optional extensions<br/>MultiSession, DynamicMultiSession, JointState, HybridFunctionality,<br/>Adaptive, AdaptiveStorage, GlobalSetup, DistributedProtocol, Push, TypedPush, Quantum"]
+ext["Optional extensions<br/>MultiSession, DynamicMultiSession, JointState, HybridFunctionality,<br/>Adaptive, AdaptiveStorage, GlobalSetup, DistributedProtocol, TypedPush, Quantum"]
 word["Word-port PPT boundary<br/>WordInterface, PPT, PPT.Link, PPT.Wrappers, PPT.Composition"]
 comp["Computational layer<br/>Computational.Profile, Witness, EmulatesOn"]
 core -->|"defines Emulates, dummyAdversary, compose"| call
-core -->|"builds Push.ucPushSystem on Execution"| ext
+core -->|"builds TypedPush.ucTypedPushSystem on Execution"| ext
 call -->|"extends sessions, joint state, adaptive, global setup"| ext
 core -->|"lowers typed ports with total decoders"| word
 call -->|"supplies HybridProtocol, routeCorrupt, hybridWrap"| word
@@ -171,15 +171,13 @@ chain, plus the external foundations below.
   [AdaptiveDummyAdversary.lean](../../CslibFrontier/Crypto/Protocols/UC/AdaptiveDummyAdversary.lean),
   [AdaptiveComposition.lean](../../CslibFrontier/Crypto/Protocols/UC/AdaptiveComposition.lean),
   [GlobalSetup.lean](../../CslibFrontier/Crypto/Protocols/UC/GlobalSetup.lean),
-  [Reactive.lean](../../CslibFrontier/Crypto/Protocols/UC/Reactive.lean),
-  [PushExecution.lean](../../CslibFrontier/Crypto/Protocols/UC/PushExecution.lean),
-  [PushProperties.lean](../../CslibFrontier/Crypto/Protocols/UC/PushProperties.lean) (`Push.UCMsg`,
-  `Push.ucPushControl`, `Push.ucPushSystem`),
+  [PullAdvance.lean](../../CslibFrontier/Crypto/Protocols/UC/PullAdvance.lean),
   `TypedPush/` ([Core.lean](../../CslibFrontier/Crypto/Protocols/UC/TypedPush/Core.lean),
   [Link.lean](../../CslibFrontier/Crypto/Protocols/UC/TypedPush/Link.lean),
   [Simulation.lean](../../CslibFrontier/Crypto/Protocols/UC/TypedPush/Simulation.lean),
   [ThreeRole.lean](../../CslibFrontier/Crypto/Protocols/UC/TypedPush/ThreeRole.lean),
-  [PullBridge.lean](../../CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean)),
+  [PullBridge.lean](../../CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean),
+  [PullBridgeConcrete.lean](../../CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridgeConcrete.lean)),
   `Quantum/` ([Device.lean](../../CslibFrontier/Crypto/Protocols/UC/Quantum/Device.lean),
   [Machine.lean](../../CslibFrontier/Crypto/Protocols/UC/Quantum/Machine.lean),
   [Combinators.lean](../../CslibFrontier/Crypto/Protocols/UC/Quantum/Combinators.lean),
@@ -198,7 +196,7 @@ chain, plus the external foundations below.
 
 | Axis | Classical UC | `cslib-frontier` formalization | Open / not claimed |
 |---|---|---|---|
-| Scheduling | Single-token push ITMs transfer activation on external writes ([Canetti][canetti20]). | `Execution.lean` is **pull-based** (`Z` drives every activation). Separately, `Push.PushSystem` (`Reactive.lean`, `PushExecution.lean`, `PushProperties.lean`) gives a fixed-`m`, fuel-bounded push runner with forced sender-revealing writes (`r = 1`), matching `exec` for the 3-node embedding (`Z`, `A`, monolithic `corruptRouter C (π κ C)`) under query bounds on `Z`, `A` and sufficient fuel (`Push.eval_pushExec_ucPushSystem`), and `TypedPush/` ([PullBridge.lean](../../CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean)) lifts call-bounded pull emulation to typed push systems (`eval_exec_ucTypedPushSystem`, `typedPush_of_emulates`). | Parties do not push to each other in `ucPushSystem`; arbitrary push systems, push-to-pull converse, and PPT push stay open. |
+| Scheduling | Single-token push ITMs transfer activation on external writes ([Canetti][canetti20]). | `Execution.lean` is **pull-based** (`Z` drives every activation). Separately, `TypedPush/` ([Core.lean](../../CslibFrontier/Crypto/Protocols/UC/TypedPush/Core.lean), [Link.lean](../../CslibFrontier/Crypto/Protocols/UC/TypedPush/Link.lean), [PullBridge.lean](../../CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean), [PullBridgeConcrete.lean](../../CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridgeConcrete.lean)) provides a statically typed, local-port, fuel-bounded single-token push engine matching `exec` for the 3-role embedding (`Z`, `A`, monolithic `corruptRouter C (π κ C)`) under query bounds on `Z`, `A` and sufficient fuel (`eval_exec_ucTypedPushSystem`, `eval_run_ucTypedPushSystem_none_eq_zero`), and lifts call-bounded pull emulation (`typedPush_of_emulates`, `typedPush_of_emulatesWithin`) and query-bounded `Computational.Close` (`typedPush_of_close`) to embedded typed push systems. | Parties do not push to each other in `ucTypedPushSystem`; arbitrary native push adversaries/environments, push-to-pull converse, and PPT push stay open. |
 | Resources and simulator power | Cumulative import-bounded PPT ITMs; simulators are PPT ([Canetti][canetti20], Definition 9 and Section 4.4). | (1) Call-bounded `Emulates`/`Realizes` bounds call counts only: **adversaries, environments, and simulators are computationally unbounded**, giving a weaker security guarantee than Canetti's Section 4.4 statistical UC with a PPT simulator because the simulator is unbounded ([Canetti][canetti20], Section 4.4). (2) The computational word-port layer combines `PPTCertificate` (`PPTParam.replyBound`, additive `growth`), `Environment.IsPPT` (`EnvParam.replyBound`), `PPT/Link.lean` (`IsReplyBounded`/`ReplyCap`), and `Computational.lean` (`Profile`). | No implication to or from ITM PPT; honest `Protocol.IsPPT` is separate from `EmulatesOn`; removing `Profile` restrictions stays open. |
 | Auxiliary input | Non-uniform / arbitrary polynomial-length `z` ([Canetti][canetti20]). | Call-bounded `Emulates` quantifies over all `z : List Bool` with a `κ`-only call budget. Computational `Close` draws `z` from a **uniform strict-PPT sampler** (`IsPPTOn encUnary encBits`); `Environment.IsPPT` is uniform in `secParam + replyBound + aux.length`. | Non-uniform advice (`NonuniformlyIndistinguishable`) is not part of `EmulatesOn`. |
 | Parties and isolation | Dynamic `(PID, SID)` ITIs with isolated tapes ([Canetti][canetti20], Section 3.1). | Fixed `Fin n` parties (`n ≥ 1`, i.e., `[NeZero n]`, is required by any total party `WordPort`) in one monolithic `Machine` per `(κ, C)`. Subroutine isolation holds by types, but **inter-party state isolation inside `Protocol` is not type-enforced** (`DistributedProtocol` shares `NetState` and has no merged construction client). | Dynamic party spawning, recursive ITI trees, and type-enforced inter-party channel isolation stay open. |

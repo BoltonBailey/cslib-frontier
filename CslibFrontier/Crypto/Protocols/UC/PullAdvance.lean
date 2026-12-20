@@ -14,10 +14,10 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 # Single-Activation Stepping and `runFrom` Unfoldings for Pull-to-Push Bridges
 
 Extracts the single-activation stepping normal form (`CompStep`, `advance`) together with generic
-`runFrom` and `closeProgram` execution unfoldings used by both the legacy untyped push bridge
-(`CslibFrontier/Crypto/Protocols/UC/PushProperties.lean`) and the typed push bridge
-(`CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean`), keeping the shared helpers in a
-low-fan-out leaf module instead of appending to `CslibFrontier/Crypto/Protocols/UC/Execution.lean`.
+`runFrom` and `closeProgram` execution unfoldings used by the typed push bridge
+(`CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean`) after retirement of the legacy
+untyped `UC.Push` runtime under `#8377`, keeping these helpers in a low-fan-out leaf module
+instead of appending to `CslibFrontier/Crypto/Protocols/UC/Execution.lean`.
 
 ## Main definitions
 
