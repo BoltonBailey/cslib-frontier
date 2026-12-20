@@ -62,16 +62,12 @@ theorem measurable_and_lintegral_countP_le {Ω : Type*} [MeasurableSpace Ω] (μ
     have hfun : (fun ω => (((y :: l).countP fun x => decide (E ω x) : ℕ) : ℝ≥0∞)) =
         fun ω => {ω | E ω y}.indicator 1 ω + ((l.countP fun x => decide (E ω x) : ℕ) : ℝ≥0∞) :=
       funext fun ω => by
-        rw [List.countP_cons]
-        by_cases hω : E ω y
-        · simp [hω, add_comm]
-        · simp [hω]
+        by_cases h : E ω y <;> simp [h, add_comm]
     rw [hfun]
     refine ⟨(measurable_one.indicator hmy).add hm_ih, ?_⟩
-    rw [lintegral_add_left (measurable_one.indicator hmy), lintegral_indicator_one hmy,
-      List.length_cons, Nat.cast_add, Nat.cast_one, add_comm (l.length : ℝ≥0∞) 1,
-      add_mul, one_mul]
-    exact add_le_add (hl y List.mem_cons_self) hi_ih
+    rw [lintegral_add_left (measurable_one.indicator hmy), lintegral_indicator_one hmy]
+    simpa only [List.length_cons, Nat.cast_add, Nat.cast_one, add_comm (l.length : ℝ≥0∞) 1,
+      add_mul, one_mul] using add_le_add (hl y List.mem_cons_self) hi_ih
 
 namespace PMF
 
@@ -84,7 +80,7 @@ theorem tsum_mul_countP_le {Ω : Type*} (μ : PMF Ω) (E : Ω → X → Prop)
   let _ : MeasurableSpace Ω := ⊤
   obtain ⟨hm, hb⟩ := measurable_and_lintegral_countP_le μ.toMeasure E B l
     (fun _ _ => MeasurableSet.of_discrete) fun x hx =>
-      (PMF.toMeasure_apply_eq_toOuterMeasure_apply μ MeasurableSet.of_discrete).trans_le (hE x hx)
+      (PMF.toMeasure_apply_eq_toOuterMeasure μ _).trans_le (hE x hx)
   rwa [PMF.lintegral_toMeasure μ hm] at hb
 
 end PMF

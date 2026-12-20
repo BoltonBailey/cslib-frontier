@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Flip
 public import CslibFrontier.Probability.Minimax.LeCam
 import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.ToMeasure
 import CslibFrontier.Probability.PMF.ToReal
-import Mathlib.Probability.ProbabilityMassFunction.Integrals
 
 /-!
 # Assouad's hypercube minimax lower-bound lemma
@@ -81,41 +81,34 @@ private theorem hypercube_sum_coord_avg_ge {ι : Type*} [Fintype ι] [DecidableE
     (sep / 2) * ∑ i : ι, (1 - (Fintype.card (ι → Bool) : ℝ)⁻¹ * ∑ v : ι → Bool, d i v) ≤
       (Fintype.card (ι → Bool) : ℝ)⁻¹ * ∑ v : ι → Bool, ∑ i : ι, F i v := by
   have hcard_pos : (0 : ℝ) < Fintype.card (ι → Bool) := Nat.cast_pos.mpr Fintype.card_pos
-  have hcoord (i : ι) :
-      (sep / 2) * (1 - (Fintype.card (ι → Bool) : ℝ)⁻¹ * ∑ v : ι → Bool, d i v) ≤
-        (Fintype.card (ι → Bool) : ℝ)⁻¹ * ∑ v : ι → Bool, F i v := by
-    have hsum_pair := Finset.sum_le_sum fun v (_ : v ∈ Finset.univ) => hpair i v
-    rw [Finset.sum_add_distrib, sum_update_not i (F i)] at hsum_pair
-    simp only [mul_sub, mul_one, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
-      nsmul_eq_mul, ← Finset.mul_sum] at hsum_pair
-    have hdiv := mul_le_mul_of_nonneg_left hsum_pair (inv_nonneg.mpr hcard_pos.le)
-    have hsimp : (Fintype.card (ι → Bool) : ℝ)⁻¹ *
-        ((Fintype.card (ι → Bool) : ℝ) * sep - sep * ∑ v : ι → Bool, d i v) =
-        2 * ((sep / 2) * (1 - (Fintype.card (ι → Bool) : ℝ)⁻¹ * ∑ v : ι → Bool, d i v)) := by
-      field_simp
-    rw [hsimp] at hdiv
-    linarith
-  have hsum_i := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hcoord i
-  rwa [← Finset.mul_sum, ← Finset.mul_sum, Finset.sum_comm] at hsum_i
+  rw [Finset.mul_sum, Finset.sum_comm, Finset.mul_sum]
+  refine Finset.sum_le_sum fun i _ => ?_
+  have hsum := Finset.sum_le_sum fun v (_ : v ∈ Finset.univ) => hpair i v
+  rw [Finset.sum_add_distrib, sum_update_not i (F i)] at hsum
+  simp only [mul_sub, mul_one, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
+    nsmul_eq_mul, ← Finset.mul_sum] at hsum
+  have hdiv := mul_le_mul_of_nonneg_left hsum (inv_nonneg.mpr hcard_pos.le)
+  have hmul : (Fintype.card (ι → Bool) : ℝ)⁻¹ *
+      ((Fintype.card (ι → Bool) : ℝ) * sep - sep * ∑ v : ι → Bool, d i v) =
+      sep * (1 - (Fintype.card (ι → Bool) : ℝ)⁻¹ * ∑ v : ι → Bool, d i v) := by
+    field_simp [hcard_pos.ne']
+  linarith
 
 private theorem card_mul_le_sum_one_sub_avg {ι : Type*} [Fintype ι] [DecidableEq ι]
     {d : ι → (ι → Bool) → ℝ} {sep τ : ℝ} (hsep0 : 0 ≤ sep) (hd : ∀ i w, d i w ≤ τ) :
     (Fintype.card ι : ℝ) * (sep / 2) * (1 - τ) ≤
       (sep / 2) * ∑ i : ι, (1 - (Fintype.card (ι → Bool) : ℝ)⁻¹ * ∑ w : ι → Bool, d i w) := by
   have hpos : (0 : ℝ) < Fintype.card (ι → Bool) := Nat.cast_pos.mpr Fintype.card_pos
-  have havg (i : ι) : (Fintype.card (ι → Bool) : ℝ)⁻¹ * ∑ w : ι → Bool, d i w ≤ τ := by
-    calc (Fintype.card (ι → Bool) : ℝ)⁻¹ * ∑ w : ι → Bool, d i w
-        ≤ (Fintype.card (ι → Bool) : ℝ)⁻¹ * ∑ _ : ι → Bool, τ :=
-          mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun w _ => hd i w)
-            (inv_nonneg.mpr hpos.le)
-      _ = τ := by
-          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hpos.ne']
-  calc (Fintype.card ι : ℝ) * (sep / 2) * (1 - τ)
-      = (sep / 2) * ∑ _ : ι, (1 - τ) := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]; ring
-    _ ≤ (sep / 2) * ∑ i : ι, (1 - (Fintype.card (ι → Bool) : ℝ)⁻¹ * ∑ w : ι → Bool, d i w) :=
-        mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => sub_le_sub_left (havg i) 1)
-          (by positivity)
+  have havg (i : ι) : (Fintype.card (ι → Bool) : ℝ)⁻¹ * ∑ w : ι → Bool, d i w ≤ τ :=
+    (inv_mul_le_iff₀ hpos).mpr <| by
+      simpa only [Finset.card_univ, nsmul_eq_mul] using
+        Finset.sum_le_card_nsmul Finset.univ (d i) τ fun w _ => hd i w
+  have hsum : (Fintype.card ι : ℝ) * (1 - τ) ≤
+      ∑ i : ι, (1 - (Fintype.card (ι → Bool) : ℝ)⁻¹ * ∑ w : ι → Bool, d i w) := by
+    simpa only [Finset.card_univ, nsmul_eq_mul] using
+      Finset.card_nsmul_le_sum Finset.univ _ (1 - τ) fun i _ => sub_le_sub_left (havg i) 1
+  simpa only [mul_assoc, mul_left_comm (sep / 2)] using
+    mul_le_mul_of_nonneg_left hsum (show 0 ≤ sep / 2 by positivity)
 
 /-! ### Measure-theoretic Assouad's hypercube lemma -/
 
@@ -215,9 +208,10 @@ theorem assouad_avg_ge (P : (ι → Bool) → PMF X)
       (Fintype.card (ι → Bool) : ℝ)⁻¹ *
         ∑ v : ι → Bool, ∑ x : X, (P v x).toReal * loss (est x) v := by
   let _ : MeasurableSpace X := ⊤
-  simpa only [PMF.integral_eq_sum, smul_eq_mul, dist_eq_tvDist_toMeasure_div_two] using
+  simpa only [integral_toMeasure_fintype, dist_eq_tvDist_toMeasure_div_two] using
     assouad_measure_avg_ge (fun v => (P v).toMeasure) hcoord_nn hsum_le hsep est
-      (fun _ _ => Integrable.of_finite) (fun _ => Integrable.of_finite)
+      (fun _ _ => integrable_toMeasure_of_finite _ _)
+      (fun _ => integrable_toMeasure_of_finite _ _)
 
 /-- **Assouad's lemma on `PMF` (worst-case vertex form)**. -/
 theorem assouad_exists_ge (P : (ι → Bool) → PMF X)
@@ -247,13 +241,12 @@ theorem assouad_randomized_exists_ge [Fintype T] (P : (ι → Bool) → PMF X)
     (coordLoss := fun i (q : PMF T) v => ∑ t : T, (q t).toReal * coordLoss i t v)
     (loss := fun (q : PMF T) v => ∑ t : T, (q t).toReal * loss t v)
     (fun i q v => sum_toReal_mul_nonneg q fun t _ => hcoord_nn i t v)
-    (fun q v => ?_) (fun i q v => ?_) est
-  · rw [Finset.sum_comm]
-    refine Finset.sum_le_sum fun t _ => ?_
-    rw [← Finset.mul_sum]
-    exact mul_le_mul_of_nonneg_left (hsum_le t v) ENNReal.toReal_nonneg
-  · simpa only [mul_add, Finset.sum_add_distrib] using
-      le_sum_toReal_mul_of_support q fun t _ => hsep i t v
+    (fun q v => Finset.sum_comm.trans_le <| Finset.sum_le_sum fun t _ =>
+      (Finset.mul_sum _ _ _).symm.trans_le
+        (mul_le_mul_of_nonneg_left (hsum_le t v) ENNReal.toReal_nonneg))
+    (fun i q v => by
+      simpa only [mul_add, Finset.sum_add_distrib] using
+        le_sum_toReal_mul_of_support q fun t _ => hsep i t v) est
 
 /-- **Uniform edge-distance Assouad bound**: if `dist (P v) (P (update v i (!v i))) ≤ τ` along every
 hypercube edge (`0 ≤ sep`), then some `v` incurs expected loss `≥ |ι| · (sep / 2) · (1 - τ)`. -/
@@ -319,31 +312,39 @@ section ProductBernoulli
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-private theorem exists_product_bernoulli_edge_klDiv_le {n : ℕ} (hn : 0 < n) :
-    let δ : ℝ := 1 / (6 * Real.sqrt n)
-    ∃ pBit : Bool → I,
-      (pBit false : ℝ) = 1 / 2 - δ ∧
-      (pBit true : ℝ) = 1 / 2 + δ ∧
-      (∀ (i : ι) (v : ι → Bool),
-        (pi fun j => coin (pBit (v j))).support ⊆
-          (pi fun j => coin (pBit (Function.update v i (!v i) j))).support) ∧
-      ∀ (i : ι) (v : ι → Bool),
-        (klDiv (pi fun j => coin (pBit (v j))).toMeasure
-            (pi fun j => coin (pBit (Function.update v i (!v i) j))).toMeasure).toReal ≤
-          1 / (2 * (n : ℝ)) := by
+private theorem product_bernoulli_perturbed_minimax_lower_bound {n : ℕ} (hn : 0 < n)
+    {coordLoss : ℝ → I → ℝ} {sep : ℝ} (hsep0 : 0 ≤ sep)
+    (hloss : ∀ t q, 0 ≤ coordLoss t q)
+    (hsep : ∀ p₀ p₁ : I, (p₀ : ℝ) = 1 / 2 - 1 / (6 * Real.sqrt n) →
+      (p₁ : ℝ) = 1 / 2 + 1 / (6 * Real.sqrt n) → ∀ t, sep ≤ coordLoss t p₀ + coordLoss t p₁)
+    (est : (Fin n → ι → Bool) → (ι → ℝ)) :
+    ∃ p : ι → I, (Fintype.card ι : ℝ) * (sep / 4) ≤
+      ∑ x : Fin n → ι → Bool,
+        (iid (pi fun i => coin (p i)) n x).toReal * ∑ i : ι, coordLoss (est x i) (p i) := by
   obtain ⟨pBit, hpF, hpT, hsupp, hkl⟩ := exists_coin_perturbed_klDiv_le hn
-  refine ⟨pBit, hpF, hpT,
-    fun i v => support_pi_subset_iff.mpr fun j => hsupp (v j) (Function.update v i (!v i) j),
-    fun i v => ?_⟩
-  rw [toReal_klDiv_pi fun j => hsupp (v j) (Function.update v i (!v i) j),
-    Finset.sum_eq_single_of_mem i (Finset.mem_univ i) fun j _ hji => by simp [hji]]
-  simpa only [Function.update_self] using hkl (v i)
-
-private theorem sqrt_mul_one_div_two_mul_div_two {n : ℕ} (hn : 0 < n) :
-    Real.sqrt ((n : ℝ) * (1 / (2 * (n : ℝ))) / 2) = 1 / 2 := by
+  obtain ⟨v, hv⟩ := assouad_iid_exists_ge_of_klDiv_le
+    (P := fun v : ι → Bool => pi fun j => coin (pBit (v j))) n
+    (coordLoss := fun i (t : ι → ℝ) v => coordLoss (t i) (pBit (v i)))
+    (loss := fun (t : ι → ℝ) v => ∑ i : ι, coordLoss (t i) (pBit (v i)))
+    (sep := sep) (β := 1 / (2 * (n : ℝ))) hsep0
+    (fun i v => support_pi_subset_iff.mpr fun j => hsupp (v j) (Function.update v i (!v i) j))
+    (fun i v => by
+      rw [toReal_klDiv_pi fun j => hsupp (v j) (Function.update v i (!v i) j),
+        Finset.sum_eq_single_of_mem i (Finset.mem_univ i) fun j _ hji => by simp [hji]]
+      simpa only [Function.update_self] using hkl (v i))
+    (fun _ _ _ => hloss _ _) (fun _ _ => le_rfl)
+    (fun i t v => by
+      cases v i <;> simp only [Function.update_self, Bool.not_false, Bool.not_true]
+      · exact hsep _ _ hpF hpT (t i)
+      · exact (hsep _ _ hpF hpT (t i)).trans_eq (add_comm _ _))
+    est
   have : (0 : ℝ) < n := Nat.cast_pos.mpr hn
-  have hq : (n : ℝ) * (1 / (2 * (n : ℝ))) / 2 = (1 / 2) ^ 2 := by field_simp
-  rw [hq, Real.sqrt_sq (by norm_num)]
+  have hsqrt : Real.sqrt ((n : ℝ) * (1 / (2 * (n : ℝ))) / 2) = 1 / 2 := by
+    rw [show (n : ℝ) * (1 / (2 * (n : ℝ))) / 2 = (1 / 2) ^ 2 by field_simp,
+      Real.sqrt_sq (by norm_num)]
+  refine ⟨fun i => pBit (v i), le_trans (le_of_eq ?_) hv⟩
+  rw [hsqrt]
+  ring
 
 /-- **`Ω(|ι| / n)` minimax lower bound for `d`-dimensional product-Bernoulli mean estimation under
 squared `ℓ₂` loss**: for every `n ≥ 1` and every estimator `est : (Fin n → ι → Bool) → (ι → ℝ)`,
@@ -353,23 +354,13 @@ theorem product_bernoulli_minimax_sq_l2_lower_bound {n : ℕ} (hn : 0 < n)
     ∃ p : ι → I, (Fintype.card ι : ℝ) / (72 * (n : ℝ)) ≤
       ∑ x : Fin n → ι → Bool,
         (iid (pi fun i => coin (p i)) n x).toReal * ∑ i : ι, (est x i - (p i : ℝ)) ^ 2 := by
-  obtain ⟨pBit, hpF, hpT, hsupp, hkl⟩ := exists_product_bernoulli_edge_klDiv_le (ι := ι) hn
   set δ : ℝ := 1 / (6 * Real.sqrt n)
-  have hδ_sq : δ ^ 2 = 1 / (36 * (n : ℝ)) := by
-    simp only [δ, div_pow, mul_pow, Real.sq_sqrt (Nat.cast_nonneg n)]; ring
-  obtain ⟨v, hv⟩ := assouad_iid_exists_ge_of_klDiv_le
-    (P := fun v : ι → Bool => pi fun j => coin (pBit (v j))) n
-    (coordLoss := fun i (t : ι → ℝ) v => (t i - (pBit (v i) : ℝ)) ^ 2)
-    (loss := fun (t : ι → ℝ) v => ∑ i : ι, (t i - (pBit (v i) : ℝ)) ^ 2)
-    (sep := 2 * δ ^ 2) (β := 1 / (2 * (n : ℝ))) (by positivity) hsupp hkl
-    (fun _ _ _ => sq_nonneg _) (fun _ _ => le_rfl)
-    (fun i t v => by
-      cases v i <;> simp only [Function.update_self, Bool.not_false, Bool.not_true, hpF, hpT] <;>
-        nlinarith [sq_nonneg (t i - 1 / 2)])
-    est
-  refine ⟨fun i => pBit (v i), le_trans ?_ hv⟩
-  rw [sqrt_mul_one_div_two_mul_div_two hn, hδ_sq]
-  exact le_of_eq (by ring)
+  rw [show (Fintype.card ι : ℝ) / (72 * (n : ℝ)) = (Fintype.card ι : ℝ) * (2 * δ ^ 2 / 4) by
+    simp only [δ, div_pow, mul_pow, Real.sq_sqrt (Nat.cast_nonneg n)]; ring]
+  exact product_bernoulli_perturbed_minimax_lower_bound hn
+    (coordLoss := fun t (q : I) => (t - (q : ℝ)) ^ 2) (sep := 2 * δ ^ 2) (by positivity)
+    (fun _ _ => sq_nonneg _)
+    (fun p₀ p₁ hp₀ hp₁ t => by rw [hp₀, hp₁]; nlinarith [sq_nonneg (t - 1 / 2)]) est
 
 /-- **`Ω(|ι| / √n)` minimax lower bound for `d`-dimensional product-Bernoulli mean estimation under
 `ℓ₁` loss**: for every `n ≥ 1` and every estimator `est : (Fin n → ι → Bool) → (ι → ℝ)`,
@@ -379,21 +370,15 @@ theorem product_bernoulli_minimax_l1_lower_bound {n : ℕ} (hn : 0 < n)
     ∃ p : ι → I, (Fintype.card ι : ℝ) / (12 * Real.sqrt n) ≤
       ∑ x : Fin n → ι → Bool,
         (iid (pi fun i => coin (p i)) n x).toReal * ∑ i : ι, |est x i - (p i : ℝ)| := by
-  obtain ⟨pBit, hpF, hpT, hsupp, hkl⟩ := exists_product_bernoulli_edge_klDiv_le (ι := ι) hn
   set δ : ℝ := 1 / (6 * Real.sqrt n)
-  obtain ⟨v, hv⟩ := assouad_iid_exists_ge_of_klDiv_le
-    (P := fun v : ι → Bool => pi fun j => coin (pBit (v j))) n
-    (coordLoss := fun i (t : ι → ℝ) v => |t i - (pBit (v i) : ℝ)|)
-    (loss := fun (t : ι → ℝ) v => ∑ i : ι, |t i - (pBit (v i) : ℝ)|)
-    (sep := 2 * δ) (β := 1 / (2 * (n : ℝ))) (by positivity) hsupp hkl
-    (fun _ _ _ => abs_nonneg _) (fun _ _ => le_rfl)
-    (fun i t v => by
-      cases v i <;> simp only [Function.update_self, Bool.not_false, Bool.not_true, hpF, hpT] <;>
-        linarith [le_abs_self (t i - (1 / 2 - δ)), neg_le_abs (t i - (1 / 2 + δ))])
-    est
-  refine ⟨fun i => pBit (v i), le_trans ?_ hv⟩
-  rw [sqrt_mul_one_div_two_mul_div_two hn]
-  exact le_of_eq (by simp only [δ]; ring)
+  rw [show (Fintype.card ι : ℝ) / (12 * Real.sqrt n) = (Fintype.card ι : ℝ) * (2 * δ / 4) by
+    simp only [δ]; ring]
+  exact product_bernoulli_perturbed_minimax_lower_bound hn
+    (coordLoss := fun t (q : I) => |t - (q : ℝ)|) (sep := 2 * δ) (by positivity)
+    (fun _ _ => abs_nonneg _)
+    (fun p₀ p₁ hp₀ hp₁ t => by
+      rw [hp₀, hp₁]
+      linarith [le_abs_self (t - (1 / 2 - δ)), neg_le_abs (t - (1 / 2 + δ))]) est
 
 end ProductBernoulli
 

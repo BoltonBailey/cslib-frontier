@@ -91,9 +91,8 @@ theorem toReal_klDiv_tilted_right {μ ν : Measure α} [IsProbabilityMeasure μ]
       (klDiv μ ν).toReal - ∫ x, f x ∂μ + log (∫ x, exp (f x) ∂ν) := by
   have : IsProbabilityMeasure (ν.tilted f) := isProbabilityMeasure_tilted hfν
   obtain ⟨hac, hint⟩ := klDiv_ne_top_iff.1 hkl
-  have hμt : μ ≪ ν.tilted f := hac.trans (absolutelyContinuous_tilted hfν)
-  rw [toReal_klDiv_of_measure_eq hμt (by simp), toReal_klDiv_of_measure_eq hac (by simp),
-    integral_llr_tilted_right hac hfμ hfν hint]
+  rw [toReal_klDiv_of_measure_eq (hac.trans (absolutelyContinuous_tilted hfν)) (by simp),
+    toReal_klDiv_of_measure_eq hac (by simp), integral_llr_tilted_right hac hfμ hfν hint]
 
 private theorem llr_tilted_self_ae {ν : Measure α} [IsProbabilityMeasure ν] {f : α → ℝ}
     (hfν : Integrable (fun x => exp (f x)) ν) :
@@ -132,15 +131,11 @@ theorem log_integral_exp_eq_sSup {ν : Measure α} [IsProbabilityMeasure ν] {f 
     log (∫ x, exp (f x) ∂ν) =
       sSup { r : ℝ | ∃ μ : Measure α, IsProbabilityMeasure μ ∧ klDiv μ ν ≠ ⊤ ∧
         Integrable f μ ∧ r = ∫ x, f x ∂μ - (klDiv μ ν).toReal } := by
-  set S : Set ℝ := { r : ℝ | ∃ μ : Measure α, IsProbabilityMeasure μ ∧ klDiv μ ν ≠ ⊤ ∧
-    Integrable f μ ∧ r = ∫ x, f x ∂μ - (klDiv μ ν).toReal }
-  have hmem : log (∫ x, exp (f x) ∂ν) ∈ S :=
-    ⟨ν.tilted f, isProbabilityMeasure_tilted hfν, klDiv_tilted_self_ne_top hfν hft, hft,
-      by linarith [toReal_klDiv_tilted_self hfν hft]⟩
-  have hbdd : ∀ r ∈ S, r ≤ log (∫ x, exp (f x) ∂ν) := fun _ ⟨_, _, hkl, hfμ, hr⟩ => by
-    linarith [hr, Cslib.Probability.integral_le_toReal_klDiv_add_log_integral_exp hkl hfμ hfν]
-  exact le_antisymm (le_csSup ⟨log (∫ x, exp (f x) ∂ν), hbdd⟩ hmem)
-    (csSup_le ⟨_, hmem⟩ hbdd)
+  refine Eq.symm (IsGreatest.csSup_eq ⟨⟨ν.tilted f, isProbabilityMeasure_tilted hfν,
+    klDiv_tilted_self_ne_top hfν hft, hft, by linarith [toReal_klDiv_tilted_self hfν hft]⟩,
+    fun _ ⟨_, _, hkl, hfμ, hr⟩ => by
+      linarith [hr,
+        Cslib.Probability.integral_le_toReal_klDiv_add_log_integral_exp hkl hfμ hfν]⟩)
 
 /-- **Donsker–Varadhan variational formula for `KL(μ ‖ ν)`** [DonskerVaradhan1983] (locator
 unverified): for arbitrary probability measures `μ, ν` with `KL(μ ‖ ν) < ∞`,
@@ -153,16 +148,17 @@ theorem toReal_klDiv_eq_sSup {μ ν : Measure α} [IsProbabilityMeasure μ] [IsP
         r = ∫ x, f x ∂μ - log (∫ x, exp (f x) ∂ν) } := by
   set S : Set ℝ := { r : ℝ | ∃ f : α → ℝ, Measurable f ∧ (∃ C, ∀ x, |f x| ≤ C) ∧
     r = ∫ x, f x ∂μ - log (∫ x, exp (f x) ∂ν) }
+  have hexp_int {g : α → ℝ} {C : ℝ} (hgm : Measurable g) (hC : ∀ x, |g x| ≤ C) :
+      Integrable (fun x => exp (g x)) ν :=
+    Integrable.of_bound hgm.exp.aestronglyMeasurable (exp C) (ae_of_all _ fun x => by
+      rw [Real.norm_of_nonneg (exp_pos _).le]
+      exact exp_le_exp.mpr ((le_abs_self _).trans (hC x)))
   have hle : ∀ r ∈ S, r ≤ (klDiv μ ν).toReal := by
     rintro _ ⟨f, hfm, ⟨C, hC⟩, rfl⟩
     have hfμ : Integrable f μ := Integrable.of_bound hfm.aestronglyMeasurable C
       (ae_of_all _ fun x => by simpa [Real.norm_eq_abs] using hC x)
-    have hfν : Integrable (fun x => exp (f x)) ν :=
-      Integrable.of_bound hfm.exp.aestronglyMeasurable (exp C) (ae_of_all _ fun x => by
-        rw [Real.norm_of_nonneg (exp_pos _).le]
-        exact exp_le_exp.mpr (le_trans (le_abs_self _) (hC x)))
-    linarith [Cslib.Probability.integral_le_toReal_klDiv_add_log_integral_exp hkl hfμ hfν]
-  have hbdd : BddAbove S := ⟨(klDiv μ ν).toReal, hle⟩
+    linarith [Cslib.Probability.integral_le_toReal_klDiv_add_log_integral_exp hkl hfμ
+      (hexp_int hfm hC)]
   refine le_antisymm ?_
     (csSup_le ⟨0, fun _ => 0, measurable_const, ⟨0, fun _ => by simp⟩, by simp⟩ hle)
   -- Lower bound: approximate `llr μ ν` by bounded truncations `f n` clamped to `[-n, n]`,
@@ -174,15 +170,15 @@ theorem toReal_klDiv_eq_sSup {μ ν : Measure α} [IsProbabilityMeasure μ] [IsP
     Measurable.ite ((μ.measurable_rnDeriv ν) (measurableSet_singleton 0)) measurable_const
       (measurable_const.max (measurable_const.min (measurable_llr μ ν)))
   have hf_bound (n : ℕ) (x : α) : |f n x| ≤ (n : ℝ) := by
-    dsimp only [f]
-    split_ifs
-    · simp
-    · exact abs_le.2 ⟨le_max_left _ _, max_le (neg_le_self (Nat.cast_nonneg n)) (min_le_left _ _)⟩
+    by_cases h0 : μ.rnDeriv ν x = 0
+    · simp [f, h0]
+    · simp only [f, h0, ↓reduceIte, abs_le]
+      exact ⟨le_max_left _ _, max_le (neg_le_self (Nat.cast_nonneg n)) (min_le_left _ _)⟩
   have hf_le_llr (n : ℕ) : ∀ᵐ x ∂μ, ‖f n x‖ ≤ ‖llr μ ν x‖ := by
     filter_upwards [Measure.rnDeriv_pos hac] with x hx
-    simp only [f, hx.ne', ↓reduceIte, Real.norm_eq_abs]
+    simp only [f, hx.ne', ↓reduceIte, Real.norm_eq_abs, abs_le]
     have h0 : -|llr μ ν x| ≤ n := (neg_nonpos.2 (abs_nonneg _)).trans (Nat.cast_nonneg n)
-    exact abs_le.2 ⟨(le_min h0 (neg_abs_le _)).trans (le_max_right _ _),
+    exact ⟨(le_min h0 (neg_abs_le _)).trans (le_max_right _ _),
       max_le ((neg_nonpos.2 (Nat.cast_nonneg n)).trans (abs_nonneg _))
         ((min_le_right _ _).trans (le_abs_self _))⟩
   have hf_tendsto : ∀ᵐ x ∂μ, Tendsto (fun n => f n x) atTop (𝓝 (llr μ ν x)) := by
@@ -193,8 +189,6 @@ theorem toReal_klDiv_eq_sSup {μ ν : Measure α} [IsProbabilityMeasure μ] [IsP
   have hlim_int : Tendsto (fun n => ∫ x, f n x ∂μ) atTop (𝓝 (∫ x, llr μ ν x ∂μ)) :=
     tendsto_integral_of_dominated_convergence (fun x => ‖llr μ ν x‖)
       (fun n => (hf_meas n).aestronglyMeasurable) hllr.norm hf_le_llr hf_tendsto
-  have hkl_eq : ∫ x, llr μ ν x ∂μ = (klDiv μ ν).toReal :=
-    (toReal_klDiv_of_measure_eq hac (by simp)).symm
   have hrn_int : Integrable (fun x => (μ.rnDeriv ν x).toReal) ν :=
     integrable_toReal_of_lintegral_ne_top (μ.measurable_rnDeriv ν).aemeasurable
       (by rw [Measure.lintegral_rnDeriv hac]; simp)
@@ -202,30 +196,27 @@ theorem toReal_klDiv_eq_sSup {μ ν : Measure α} [IsProbabilityMeasure μ] [IsP
     simpa [Measure.lintegral_rnDeriv hac] using
       integral_toReal (μ.measurable_rnDeriv ν).aemeasurable (Measure.rnDeriv_lt_top μ ν)
   have hlog_le (n : ℕ) : log (∫ x, exp (f n x) ∂ν) ≤ exp (-(n : ℝ)) := by
-    have hexp_int : Integrable (fun x => exp (f n x)) ν :=
-      Integrable.of_bound (hf_meas n).exp.aestronglyMeasurable (exp n) (ae_of_all _ fun x => by
-        rw [Real.norm_of_nonneg (exp_pos _).le]
-        exact exp_le_exp.mpr (le_trans (le_abs_self _) (hf_bound n x)))
+    have hi := hexp_int (hf_meas n) (hf_bound n)
     have hpt : ∀ᵐ x ∂ν, exp (f n x) ≤ (μ.rnDeriv ν x).toReal + exp (-(n : ℝ)) := by
       filter_upwards [Measure.rnDeriv_lt_top μ ν] with x hxtop
-      dsimp only [f]
-      split_ifs with hx0
-      · simp [hx0]
-      · rw [exp_monotone.map_max]
+      by_cases hx0 : μ.rnDeriv ν x = 0
+      · simp [f, hx0]
+      · simp only [f, hx0, ↓reduceIte, exp_monotone.map_max]
         exact max_le (le_add_of_nonneg_left ENNReal.toReal_nonneg) (le_add_of_le_of_nonneg
-          ((exp_le_exp.mpr (min_le_right _ _)).trans_eq (exp_log (ENNReal.toReal_pos hx0 hxtop.ne)))
-          (exp_pos _).le)
-    have hsum : ∫ x, exp (f n x) ∂ν ≤ 1 + exp (-(n : ℝ)) := by
-      refine (integral_mono_ae hexp_int (hrn_int.add (integrable_const _)) hpt).trans_eq ?_
-      rw [integral_add' hrn_int (integrable_const _), hrn_val]; simp
-    exact (log_le_log (integral_exp_pos hexp_int) hsum).trans
+          ((exp_le_exp.mpr (min_le_right _ _)).trans_eq
+            (exp_log (ENNReal.toReal_pos hx0 hxtop.ne))) (exp_pos _).le)
+    refine (log_le_log (integral_exp_pos hi) (y := 1 + exp (-(n : ℝ))) ?_).trans
       ((log_le_sub_one_of_pos (by positivity)).trans_eq (by ring))
+    simpa [integral_add hrn_int (integrable_const _), hrn_val] using
+      integral_mono_ae hi (hrn_int.add (integrable_const _)) hpt
   have hlim : Tendsto (fun n : ℕ => ∫ x, f n x ∂μ - exp (-(n : ℝ))) atTop
       (𝓝 (klDiv μ ν).toReal) := by
-    simpa only [Function.comp_def, sub_zero, hkl_eq] using hlim_int.sub
-      (tendsto_exp_atBot.comp (tendsto_neg_atTop_atBot.comp tendsto_natCast_atTop_atTop))
+    simpa only [Function.comp_def, sub_zero, toReal_klDiv_of_measure_eq hac (by simp)] using
+      hlim_int.sub
+        (tendsto_exp_atBot.comp (tendsto_neg_atTop_atBot.comp tendsto_natCast_atTop_atTop))
   exact le_of_tendsto' hlim fun n => by
-    linarith [le_csSup hbdd (⟨f n, hf_meas n, ⟨n, hf_bound n⟩, rfl⟩ : _ ∈ S), hlog_le n]
+    linarith [le_csSup ⟨(klDiv μ ν).toReal, hle⟩ (⟨f n, hf_meas n, ⟨n, hf_bound n⟩, rfl⟩ : _ ∈ S),
+      hlog_le n]
 
 /-! ### Gibbs posterior free-energy minimization -/
 
@@ -267,10 +258,8 @@ theorem freeEnergy_eq_tilted_iff {μ ν : Measure α} [IsProbabilityMeasure μ]
     ∫ x, g x ∂μ + (klDiv μ ν).toReal / β = -log (∫ x, exp (-β * g x) ∂ν) / β ↔
       μ = ν.tilted fun x => -β * g x := by
   have : IsProbabilityMeasure (ν.tilted fun x => -β * g x) := isProbabilityMeasure_tilted hexp
-  have hne : klDiv μ (ν.tilted fun x => -β * g x) ≠ ⊤ :=
-    klDiv_tilted_right_ne_top hkl (hgμ.const_mul (-β)) hexp
   rw [← sub_eq_zero, freeEnergy_sub_eq_toReal_klDiv_tilted hkl hβ.ne' hgμ hexp,
-    div_eq_zero_iff, or_iff_left hβ.ne', ENNReal.toReal_eq_zero_iff, or_iff_left hne,
-    klDiv_eq_zero_iff]
+    div_eq_zero_iff, or_iff_left hβ.ne', ENNReal.toReal_eq_zero_iff,
+    or_iff_left (klDiv_tilted_right_ne_top hkl (hgμ.const_mul (-β)) hexp), klDiv_eq_zero_iff]
 
 end Cslib.Probability

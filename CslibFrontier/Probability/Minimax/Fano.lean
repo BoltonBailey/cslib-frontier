@@ -136,11 +136,10 @@ theorem fano_avg_testing_error_ge_of_klDiv_center [MeasurableSpace X] [Measurabl
     1 - (β + Real.log 2) / Real.log (Fintype.card V) ≤
       (Fintype.card V : ℝ)⁻¹ * ∑ v : V, ((P v).toOuterMeasure {x : X | ψ x ≠ v}).toReal := by
   have : Nonempty V := Fintype.card_pos_iff.mp (by omega)
-  have hunif (v : V) : (uniformOfFintype V v).toReal = (Fintype.card V : ℝ)⁻¹ := by
-    rw [uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
   exact fano_avg_testing_error_ge_of_mutualInfo_le hV P
     ((mutualInfo_bind_mul_log_two_le_sum_klDiv (uniformOfFintype V) P fun v _ => hQ v).trans
-      (by simpa only [hunif, ← Finset.mul_sum] using hβ)) ψ
+      (by simpa only [uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+        ← Finset.mul_sum] using hβ)) ψ
 
 /-- **Pairwise KL-Fano testing lower bound**: if `(P v).support ⊆ (P w).support` and the average
 pairwise divergence satisfies `(|V| : ℝ)⁻² · ∑ v, ∑ w, D(P v ‖ P w) ≤ β`, then average testing error
@@ -154,12 +153,11 @@ theorem fano_avg_testing_error_ge_of_klDiv_pairwise [MeasurableSpace X] [Measura
     1 - (β + Real.log 2) / Real.log (Fintype.card V) ≤
       (Fintype.card V : ℝ)⁻¹ * ∑ v : V, ((P v).toOuterMeasure {x : X | ψ x ≠ v}).toReal := by
   have : Nonempty V := Fintype.card_pos_iff.mp (by omega)
-  refine fano_avg_testing_error_ge_of_mutualInfo_le hV P ?_ ψ
-  refine (mutualInfo_bind_mul_log_two_le_sum_sum_klDiv (uniformOfFintype V) P
-    fun v _ w _ => hsupp v w).trans ?_
-  have hunif (v : V) : (uniformOfFintype V v).toReal = (Fintype.card V : ℝ)⁻¹ := by
-    rw [uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-  simpa only [hunif, mul_assoc, ← Finset.mul_sum, sq, mul_inv] using hβ
+  exact fano_avg_testing_error_ge_of_mutualInfo_le hV P
+    ((mutualInfo_bind_mul_log_two_le_sum_sum_klDiv (uniformOfFintype V) P
+      fun v _ w _ => hsupp v w).trans
+      (by simpa only [uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+        mul_assoc, ← Finset.mul_sum, sq, mul_inv] using hβ)) ψ
 
 end Testing
 
@@ -183,10 +181,9 @@ private theorem exists_mem_ge_of_avg_ge [Fintype V] [Nonempty V] {f : V → ℝ}
     (h : c ≤ (Fintype.card V : ℝ)⁻¹ * ∑ v : V, f v) :
     ∃ v : V, c ≤ f v := by
   have hsum : ∑ _ : V, c ≤ ∑ v : V, f v := by
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    exact (le_inv_mul_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)).mp h
-  obtain ⟨v, -, hv⟩ := Finset.exists_le_of_sum_le Finset.univ_nonempty hsum
-  exact ⟨v, hv⟩
+    simpa only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] using
+      (le_inv_mul_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)).mp h
+  exact Exists.imp (fun _ => And.right) (Finset.exists_le_of_sum_le Finset.univ_nonempty hsum)
 
 variable [Fintype V]
 
@@ -224,12 +221,9 @@ private theorem minimax_risk_ge_of_avg_testing_error [Fintype X] [Nonempty V]
   refine ⟨v, (mul_le_mul_of_nonneg_left hv hΔ).trans ?_⟩
   rw [toOuterMeasure_apply_toReal, Finset.mul_sum]
   refine Finset.sum_le_sum fun x _ => ?_
-  simp only [Set.mem_ofPred_eq]
   by_cases hx : ψ x ≠ v
-  · rw [ite_eq_left hx, mul_comm]
-    exact mul_le_mul_of_nonneg_left (hψ x v hx) ENNReal.toReal_nonneg
-  · rw [ite_eq_right hx, mul_zero]
-    exact mul_nonneg ENNReal.toReal_nonneg (hloss (est x) v)
+  · simpa [hx, mul_comm] using mul_le_mul_of_nonneg_left (hψ x v hx) ENNReal.toReal_nonneg
+  · simpa [hx] using mul_nonneg ENNReal.toReal_nonneg (hloss (est x) v)
 
 /-- **Expected-risk KL-center Fano minimax lower bound** ([Tsybakov2009], Theorem 2.5): if
 `θ : V → Θ` (`2 ≤ |V|`) is `2Δ`-separated under a nonnegative `loss` (`Δ ≥ 0`) and
@@ -302,16 +296,9 @@ theorem fano_iid_minimax_risk_ge_of_klDiv_pairwise [Fintype X] [MeasurableSpace 
       ∑ x : Fin n → X, (iid (P v) n x).toReal * loss (est x) (θ v) := by
   refine fano_minimax_risk_ge_of_klDiv_pairwise hV (fun v => iid (P v) n)
     (fun v w => support_iid_subset (hsupp v w) n) ?_ hΔ hloss hpack est
-  have hiid : (∑ v : V, ∑ w : V,
-      (klDiv (iid (P v) n).toMeasure (iid (P w) n).toMeasure).toReal) =
-      (n : ℝ) * ∑ v : V, ∑ w : V, (klDiv (P v).toMeasure (P w).toMeasure).toReal := by
-    simp_rw [toReal_klDiv_iid (hsupp _ _) n, ← Finset.mul_sum]
-  rw [hiid]
-  calc ((Fintype.card V : ℝ) ^ 2)⁻¹ *
-        ((n : ℝ) * ∑ v : V, ∑ w : V, (klDiv (P v).toMeasure (P w).toMeasure).toReal)
-      = (n : ℝ) * (((Fintype.card V : ℝ) ^ 2)⁻¹ *
-          ∑ v : V, ∑ w : V, (klDiv (P v).toMeasure (P w).toMeasure).toReal) := by ring
-    _ ≤ n * β := mul_le_mul_of_nonneg_left hβ (Nat.cast_nonneg n)
+  simp_rw [toReal_klDiv_iid (hsupp _ _) n, ← Finset.mul_sum]
+  rw [mul_left_comm]
+  exact mul_le_mul_of_nonneg_left hβ (Nat.cast_nonneg n)
 
 end Estimation
 

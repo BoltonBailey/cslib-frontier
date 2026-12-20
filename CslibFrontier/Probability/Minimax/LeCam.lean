@@ -13,9 +13,9 @@ public import CslibFrontier.Probability.Divergence.Pi
 public import CslibFrontier.Probability.PMF.Coin
 public import CslibFrontier.Probability.Pinsker
 import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.ToMeasure
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.MeasureTheory.Measure.TotalVariation.Basic
-import Mathlib.Probability.ProbabilityMassFunction.Integrals
 
 /-!
 # Le Cam's two-point minimax lower-bound method
@@ -187,8 +187,9 @@ theorem leCam_add_ge (p₀ p₁ : PMF X) {L₀ L₁ : X → ℝ} {sep : ℝ}
     sep * (1 - dist p₀ p₁) ≤
       (∑ x, (p₀ x).toReal * L₀ x) + ∑ x, (p₁ x).toReal * L₁ x := by
   let _ : MeasurableSpace X := ⊤
-  simpa only [PMF.integral_eq_sum, smul_eq_mul, dist_eq_tvDist_toMeasure_div_two] using
-    leCam_measure_add_ge p₀.toMeasure p₁.toMeasure hL₀ hL₁ .of_finite .of_finite hsep
+  simpa only [integral_toMeasure_fintype, dist_eq_tvDist_toMeasure_div_two] using
+    leCam_measure_add_ge p₀.toMeasure p₁.toMeasure hL₀ hL₁
+      (integrable_toMeasure_of_finite p₀ _) (integrable_toMeasure_of_finite p₁ _) hsep
 
 /-- **Le Cam two-point minimax bound** for deterministic estimators `est : X → T`: if
 `∀ t, sep ≤ loss t θ₀ + loss t θ₁`, then worst-case expected loss over `{θ₀, θ₁}` is at least
@@ -198,12 +199,11 @@ theorem leCam_max_ge (p₀ p₁ : PMF X) {loss : T → Θ → ℝ} {θ₀ θ₁ 
     (hsep : ∀ t, sep ≤ loss t θ₀ + loss t θ₁) (est : X → T) :
     (sep / 2) * (1 - dist p₀ p₁) ≤
       max (∑ x, (p₀ x).toReal * loss (est x) θ₀) (∑ x, (p₁ x).toReal * loss (est x) θ₁) := by
-  have hsum := leCam_add_ge p₀ p₁ (fun x => hloss₀ (est x)) (fun x => hloss₁ (est x))
-    fun x => hsep (est x)
-  linarith [le_max_left (∑ x, (p₀ x).toReal * loss (est x) θ₀)
-      (∑ x, (p₁ x).toReal * loss (est x) θ₁),
-    le_max_right (∑ x, (p₀ x).toReal * loss (est x) θ₀)
-      (∑ x, (p₁ x).toReal * loss (est x) θ₁)]
+  let _ : MeasurableSpace X := ⊤
+  simpa only [integral_toMeasure_fintype, dist_eq_tvDist_toMeasure_div_two] using
+    leCam_measure_max_ge p₀.toMeasure p₁.toMeasure (fun x => hloss₀ (est x))
+      (fun x => hloss₁ (est x)) (integrable_toMeasure_of_finite p₀ _)
+      (integrable_toMeasure_of_finite p₁ _) (fun x => hsep (est x))
 
 /-- **Le Cam two-point minimax bound for randomized estimators** `est : X → PMF T`. -/
 theorem leCam_randomized_max_ge [Fintype T] (p₀ p₁ : PMF X) {loss : T → Θ → ℝ} {θ₀ θ₁ : Θ}
@@ -275,21 +275,14 @@ theorem toReal_klDiv_coin_perturbed_le {δ : ℝ} (hδ : |δ| ≤ 1 / 6)
     (klDiv (coin p₀).toMeasure (coin p₁).toMeasure).toReal ≤ 18 * δ ^ 2 := by
   have habs := abs_le.mp hδ
   have hsupp : (coin p₀).support ⊆ (coin p₁).support := fun b _ =>
-    mem_support_coin_of_Ioo (by rw [hp₁]; linarith) (by rw [hp₁]; linarith) b
+    mem_support_coin_of_Ioo (by linarith) (by linarith) b
   refine (toReal_klDiv_le_chiSquare hsupp).trans ?_
   rw [chiSquare_eq_sum hsupp, Fintype.sum_bool]
-  simp only [coin_apply_toReal, ↓reduceIte, Bool.false_eq_true]
-  have h1sub : (1 : ℝ) - (1 / 2 + δ) = 1 / 2 - δ := by ring
-  rw [hp₀, hp₁, h1sub,
+  simp only [coin_apply_toReal, ↓reduceIte, Bool.false_eq_true, hp₀, hp₁]
+  rw [show (1 : ℝ) - (1 / 2 + δ) = 1 / 2 - δ by ring,
     div_add_div _ _ (by linarith) (by linarith), div_le_iff₀ (mul_pos (by linarith) (by linarith))]
-  have hsq : δ ^ 2 ≤ 1 / 36 := by
-    rw [← sq_abs]
-    calc |δ| ^ 2 ≤ (1 / 6) ^ 2 := by gcongr
-      _ = 1 / 36 := by norm_num
-  have hprod : 2 / 9 ≤ (1 / 2 + δ) * (1 / 2 - δ) := by nlinarith
-  calc _ = 4 * δ ^ 2 := by ring
-    _ = 18 * δ ^ 2 * (2 / 9) := by ring
-    _ ≤ 18 * δ ^ 2 * ((1 / 2 + δ) * (1 / 2 - δ)) := by gcongr
+  nlinarith [mul_nonneg (sq_nonneg δ)
+    (mul_nonneg (sub_nonneg.mpr habs.2) (by linarith : 0 ≤ 1 / 6 + δ))]
 
 /-- Symmetric `1 / (6 √n)`-perturbed fair coins `pBit : Bool → I` for sample size `n ≥ 1`, with
 full `Bool` support and single-flip divergence `D(coin (pBit b) ‖ coin (pBit (!b))) ≤ 1 / (2 n)`. -/
@@ -309,11 +302,9 @@ theorem exists_coin_perturbed_klDiv_le {n : ℕ} (hn : 0 < n) :
   let pF : I := ⟨1 / 2 - δ, by constructor <;> linarith⟩
   let pT : I := ⟨1 / 2 + δ, by constructor <;> linarith⟩
   let pBit : Bool → I := fun b => if b then pT else pF
-  have hpBit_oo (b : Bool) : 0 < (pBit b : ℝ) ∧ (pBit b : ℝ) < 1 := by
-    cases b <;> simp only [pBit, pT, pF, ↓reduceIte, Bool.false_eq_true] <;>
-      constructor <;> linarith
-  have hsupp (b₁ b₂ : Bool) : (coin (pBit b₁)).support ⊆ (coin (pBit b₂)).support :=
-    fun c _ => mem_support_coin_of_Ioo (hpBit_oo b₂).1 (hpBit_oo b₂).2 c
+  have hsupp (b₁ b₂ : Bool) : (coin (pBit b₁)).support ⊆ (coin (pBit b₂)).support := fun c _ => by
+    cases b₂ <;> exact mem_support_coin_of_Ioo (by simp [pBit, pF, pT]; linarith)
+      (by simp [pBit, pF, pT]; linarith) c
   have h18 : 18 * δ ^ 2 = 1 / (2 * (n : ℝ)) := by
     simp only [δ, div_pow, mul_pow, Real.sq_sqrt (Nat.cast_nonneg n)]; ring
   refine ⟨pBit, rfl, rfl, hsupp, fun b => ?_⟩
@@ -322,19 +313,7 @@ theorem exists_coin_perturbed_klDiv_le {n : ℕ} (hn : 0 < n) :
   · exact toReal_klDiv_coin_perturbed_le (by rwa [abs_of_pos hδ_pos]) pF pT rfl rfl
   · simpa only [pBit, Bool.not_true, ↓reduceIte, Bool.false_eq_true, even_two.neg_pow] using
       toReal_klDiv_coin_perturbed_le (δ := -δ)
-        ((le_of_eq ((abs_neg δ).trans (abs_of_pos hδ_pos))).trans hδ_le) pT pF
-        (sub_neg_eq_add (1 / 2 : ℝ) δ).symm (sub_eq_add_neg (1 / 2 : ℝ) δ)
-
-private theorem leCam_perturbed_coin_factor_ge {n : ℕ} (hn : 0 < n) {kl : ℝ}
-    (hkl : kl ≤ 1 / (2 * (n : ℝ))) :
-    (1 / 2 : ℝ) ≤ 1 - Real.sqrt ((n : ℝ) * kl / 2) := by
-  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
-  have hprod : (n : ℝ) * kl / 2 ≤ 1 / 4 := by
-    calc (n : ℝ) * kl / 2 ≤ (n : ℝ) * (1 / (2 * (n : ℝ))) / 2 := by gcongr
-      _ = 1 / 4 := by field_simp; ring
-  have hsqrt : Real.sqrt ((n : ℝ) * kl / 2) ≤ 1 / 2 :=
-    Real.sqrt_le_iff.mpr ⟨by norm_num, by nlinarith⟩
-  linarith
+        (by rwa [abs_neg, abs_of_pos hδ_pos]) pT pF (by simp [pT]) (by simp [pF]; ring)
 
 private theorem bernoulli_perturbed_minimax_lower_bound {n : ℕ} (hn : 0 < n)
     {loss : ℝ → I → ℝ} {sep : ℝ} (hsep0 : 0 ≤ sep)
@@ -346,15 +325,22 @@ private theorem bernoulli_perturbed_minimax_lower_bound {n : ℕ} (hn : 0 < n)
   obtain ⟨pBit, hpF, hpT, hsupp, hkl⟩ := exists_coin_perturbed_klDiv_le hn
   set R : Bool → ℝ := fun b =>
     ∑ x : Fin n → Bool, (iid (coin (pBit b)) n x).toReal * loss (est x) (pBit b)
-  have hbound : sep / 4 ≤ max (R false) (R true) := by
-    calc sep / 4 = (sep / 2) * (1 / 2) := by ring
-      _ ≤ (sep / 2) * (1 - Real.sqrt ((n : ℝ) *
-            (klDiv (coin (pBit false)).toMeasure (coin (pBit true)).toMeasure).toReal / 2)) :=
-          mul_le_mul_of_nonneg_left (leCam_perturbed_coin_factor_ge hn (hkl false)) (by positivity)
-      _ ≤ max (R false) (R true) :=
-          leCam_iid_max_ge_of_klDiv (hsupp false true) n (loss := loss)
-            (θ₀ := pBit false) (θ₁ := pBit true) (sep := sep) hsep0
-            (hloss (pBit false)) (hloss (pBit true)) (hsep _ _ hpF hpT) est
+  have hsqrt : Real.sqrt ((n : ℝ) *
+      (klDiv (coin (pBit false)).toMeasure (coin (pBit true)).toMeasure).toReal / 2) ≤ 1 / 2 :=
+    Real.sqrt_le_iff.mpr ⟨by norm_num, by
+      have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+      have h1 : (n : ℝ) * (klDiv (coin (pBit false)).toMeasure
+          (coin (pBit true)).toMeasure).toReal ≤ (n : ℝ) * (1 / (2 * (n : ℝ))) :=
+        mul_le_mul_of_nonneg_left (hkl false) hn_pos.le
+      have h2 : (n : ℝ) * (1 / (2 * (n : ℝ))) = 1 / 2 := by field_simp
+      linarith⟩
+  have hbound : sep / 4 ≤ max (R false) (R true) :=
+    (show sep / 4 ≤ (sep / 2) * (1 - Real.sqrt ((n : ℝ) *
+        (klDiv (coin (pBit false)).toMeasure (coin (pBit true)).toMeasure).toReal / 2)) by
+      nlinarith).trans <|
+      leCam_iid_max_ge_of_klDiv (hsupp false true) n (loss := loss)
+        (θ₀ := pBit false) (θ₁ := pBit true) (sep := sep) hsep0
+        (hloss (pBit false)) (hloss (pBit true)) (hsep _ _ hpF hpT) est
   rcases max_choice (R false) (R true) with h0 | h1
   · exact ⟨pBit false, hbound.trans_eq h0⟩
   · exact ⟨pBit true, hbound.trans_eq h1⟩
@@ -367,17 +353,12 @@ theorem bernoulli_mean_minimax_sq_lower_bound {n : ℕ} (hn : 0 < n)
     ∃ p : I, 1 / (72 * (n : ℝ)) ≤
       ∑ x : Fin n → Bool, (iid (coin p) n x).toReal * (est x - (p : ℝ)) ^ 2 := by
   set δ : ℝ := 1 / (6 * Real.sqrt n)
-  have hsep_eq : 2 * δ ^ 2 / 4 = 1 / (72 * (n : ℝ)) := by
-    simp only [δ, div_pow, mul_pow, Real.sq_sqrt (Nat.cast_nonneg n)]
-    ring
-  rw [← hsep_eq]
+  rw [show 1 / (72 * (n : ℝ)) = 2 * δ ^ 2 / 4 by
+    simp only [δ, div_pow, mul_pow, Real.sq_sqrt (Nat.cast_nonneg n)]; ring]
   exact bernoulli_perturbed_minimax_lower_bound hn
     (loss := fun t (q : I) => (t - (q : ℝ)) ^ 2) (sep := 2 * δ ^ 2) (by positivity)
     (fun _ _ => sq_nonneg _)
-    (fun p₀ p₁ hp₀ hp₁ t => by
-      rw [hp₀, hp₁]
-      nlinarith [sq_nonneg (t - 1 / 2)])
-    est
+    (fun p₀ p₁ hp₀ hp₁ t => by rw [hp₀, hp₁]; nlinarith [sq_nonneg (t - 1 / 2)]) est
 
 /-- **`Ω(1 / √n)` minimax lower bound for Bernoulli mean estimation under absolute error**: for
 every sample size `n ≥ 1` and every estimator `est : (Fin n → Bool) → ℝ`, some bias `p ∈ [0, 1]` has
@@ -387,17 +368,13 @@ theorem bernoulli_mean_minimax_abs_lower_bound {n : ℕ} (hn : 0 < n)
     ∃ p : I, 1 / (12 * Real.sqrt n) ≤
       ∑ x : Fin n → Bool, (iid (coin p) n x).toReal * |est x - (p : ℝ)| := by
   set δ : ℝ := 1 / (6 * Real.sqrt n)
-  have hsep_eq : 2 * δ / 4 = 1 / (12 * Real.sqrt n) := by simp only [δ]; ring
-  rw [← hsep_eq]
+  rw [show 1 / (12 * Real.sqrt n) = 2 * δ / 4 by simp only [δ]; ring]
   exact bernoulli_perturbed_minimax_lower_bound hn
     (loss := fun t (q : I) => |t - (q : ℝ)|) (sep := 2 * δ) (by positivity)
     (fun _ _ => abs_nonneg _)
     (fun p₀ p₁ hp₀ hp₁ t => by
-      have hd : (1 / 2 + δ) - (1 / 2 - δ) = 2 * δ := by ring
-      rw [hp₀, hp₁, abs_sub_comm t (1 / 2 + δ)]
-      refine (le_of_eq ?_).trans ((abs_sub_le (1 / 2 + δ) t (1 / 2 - δ)).trans_eq (add_comm _ _))
-      rw [hd, abs_of_pos (by positivity)])
-    est
+      rw [hp₀, hp₁]
+      linarith [le_abs_self (t - (1 / 2 - δ)), neg_le_abs (t - (1 / 2 + δ))]) est
 
 end BernoulliMinimax
 

@@ -11,6 +11,7 @@ public import Cslib.Probability.StatisticalDistance
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.MeasureTheory.Measure.TotalVariation.Defs
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.ToMeasure
 import Mathlib.MeasureTheory.Measure.TotalVariation.Basic
 
 /-!
@@ -53,24 +54,27 @@ variable {α : Type*}
 equals the symmetric truncated difference `(a - b) + (b - a)`. -/
 theorem ofReal_abs_toReal_sub {a b : ℝ≥0∞} (ha : a ≠ ⊤) (hb : b ≠ ⊤) :
     ENNReal.ofReal |a.toReal - b.toReal| = a - b + (b - a) := by
-  rcases le_total a b with h | h
-  · rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.2 (ENNReal.toReal_mono hb h)),
-      ENNReal.ofReal_sub _ ENNReal.toReal_nonneg, ENNReal.ofReal_toReal hb,
-      ENNReal.ofReal_toReal ha, tsub_eq_zero_of_le h, zero_add]
-  · rw [abs_of_nonneg (sub_nonneg.2 (ENNReal.toReal_mono ha h)),
-      ENNReal.ofReal_sub _ ENNReal.toReal_nonneg, ENNReal.ofReal_toReal hb,
-      ENNReal.ofReal_toReal ha, tsub_eq_zero_of_le h, add_zero]
+  wlog h : a ≤ b generalizing a b
+  · rw [abs_sub_comm, add_comm, this hb ha (le_of_not_ge h)]
+  rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.2 (ENNReal.toReal_mono hb h)),
+    ENNReal.ofReal_sub _ ENNReal.toReal_nonneg, ENNReal.ofReal_toReal hb,
+    ENNReal.ofReal_toReal ha, tsub_eq_zero_of_le h, zero_add]
+
+/-- Twice the positive-part mass sum equals the full `L¹` sum `∑' a, ofReal |μ a - ν a|`. -/
+theorem two_mul_tsum_tsub (μ ν : PMF α) :
+    2 * ∑' a, (μ a - ν a) = ∑' a, ENNReal.ofReal |(μ a).toReal - (ν a).toReal| := by
+  rw [two_mul]
+  nth_rw 2 [tsum_tsub_comm μ ν]
+  rw [← tsum_add]
+  exact tsum_congr fun a => (ofReal_abs_toReal_sub (μ.apply_ne_top a) (ν.apply_ne_top a)).symm
 
 /-- The finite statistical distance is the positive-part sum `∑' a, (μ a - ν a)`. -/
 theorem ofReal_dist [Fintype α] (μ ν : PMF α) :
     ENNReal.ofReal (dist μ ν) = ∑' a, (μ a - ν a) := by
-  have hcomm := tsum_tsub_comm μ ν
-  rw [tsum_fintype, tsum_fintype] at hcomm
-  rw [dist_eq, ENNReal.ofReal_div_of_pos two_pos,
-    ENNReal.ofReal_sum_of_nonneg fun _ _ => abs_nonneg _, tsum_fintype]
-  simp only [ofReal_abs_toReal_sub (μ.apply_ne_top _) (ν.apply_ne_top _),
-    Finset.sum_add_distrib, ← hcomm, ENNReal.ofReal_ofNat]
-  rw [← two_mul, mul_comm, ENNReal.mul_div_cancel_right two_ne_zero ENNReal.ofNat_ne_top]
+  refine (ENNReal.mul_right_inj two_ne_zero ENNReal.ofNat_ne_top).mp ?_
+  rw [two_mul_tsum_tsub, tsum_fintype, dist_eq, ENNReal.ofReal_div_of_pos two_pos,
+    ENNReal.ofReal_ofNat, mul_comm 2, ENNReal.div_mul_cancel two_ne_zero ENNReal.ofNat_ne_top,
+    ENNReal.ofReal_sum_of_nonneg fun _ _ => abs_nonneg _]
 
 variable [MeasurableSpace α] [MeasurableSingletonClass α]
 
@@ -78,18 +82,12 @@ variable [MeasurableSpace α] [MeasurableSingletonClass α]
 theorem etvDist_toMeasure (μ ν : PMF α) :
     etvDist μ.toMeasure ν.toMeasure = 2 * ∑' a, (μ a - ν a) := by
   let s : Set α := {a | μ a ≤ ν a}
-  have hs : MeasurableSet s := by
-    have hc : sᶜ.Countable := μ.support_countable.mono fun a ha =>
-      (PMF.mem_support_iff μ a).2 (ne_bot_of_gt (not_le.1 ha))
-    simpa using hc.measurableSet.compl
-  have hle (ρ σ : PMF α) (t : Set α) (ht : MeasurableSet t) (h : ∀ a ∈ t, ρ a ≤ σ a) :
-      ρ.toMeasure.restrict t ≤ σ.toMeasure.restrict t :=
-    Measure.le_iff'.2 fun u => by
-      simp only [Measure.restrict_apply' ht, PMF.toMeasure_apply_eq_toOuterMeasure,
-        PMF.toOuterMeasure_apply]
-      exact tsum_le_tsum fun a => Set.indicator_le_indicator' fun ha => h a ha.2
+  have hs : MeasurableSet s := MeasurableSet.of_compl
+    (μ.support_countable.mono fun a ha =>
+      (PMF.mem_support_iff μ a).2 (ne_bot_of_gt (not_le.1 ha)) : sᶜ.Countable).measurableSet
   have hahn : IsHahnDecomposition μ.toMeasure ν.toMeasure s :=
-    ⟨hs, hle μ ν s hs fun _ ha => ha, hle ν μ sᶜ hs.compl fun _ ha => (not_le.1 ha).le⟩
+    ⟨hs, toMeasure_restrict_le_restrict hs fun _ ha => ha,
+      toMeasure_restrict_le_restrict hs.compl fun _ ha => (not_le.1 ha).le⟩
   simp only [hahn.etvDist_eq, PMF.toMeasure_apply_eq_toOuterMeasure]
   rw [toOuterMeasure_eq_add_tsum_tsub ν μ (s := s) (fun _ ha => ha) fun _ ha => (not_le.1 ha).le,
     toOuterMeasure_eq_add_tsum_tsub μ ν (s := sᶜ) (fun _ ha => (not_le.1 ha).le)

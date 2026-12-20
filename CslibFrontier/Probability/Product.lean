@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.PMF.Map
 public import CslibFrontier.Probability.Conditioning
 public import Mathlib.Probability.Independence.Basic
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.ToMeasure
 import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Data.Fintype.Pi
 
@@ -58,13 +59,9 @@ theorem toMeasure_bind_pair {α β : Type*}
     [Countable α] [Countable β] (p : PMF α) (q : PMF β) :
     (p.bind (fun a => q.map (fun b => (a, b)))).toMeasure =
       p.toMeasure.prod q.toMeasure := by
-  apply Measure.ext_of_singleton
-  rintro ⟨a, b⟩
-  rw [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _),
-    ← Set.singleton_prod_singleton, Measure.prod_prod,
-    PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _),
-    PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _),
-    bind_map_prodMk_apply]
+  refine Measure.ext_of_singleton fun ⟨a, b⟩ => ?_
+  rw [toMeasure_singleton, ← Set.singleton_prod_singleton, Measure.prod_prod,
+    toMeasure_singleton, toMeasure_singleton, bind_map_prodMk_apply]
 
 variable {ι : Type*} [Fintype ι] {α β : ι → Type*} [∀ i, Finite (α i)]
 
@@ -91,11 +88,9 @@ theorem mem_support_pi_iff (p : ∀ i, PMF (α i)) (outcome : ∀ i, α i) :
 /-- The PMF product agrees with the measure-theoretic product. -/
 theorem toMeasure_pi [∀ i, MeasurableSpace (α i)] [∀ i, MeasurableSingletonClass (α i)]
     (p : ∀ i, PMF (α i)) :
-    (pi p).toMeasure = Measure.pi (fun i => (p i).toMeasure) := by
-  apply Measure.ext_of_singleton
-  intro outcome
-  simp only [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _), Measure.pi_singleton,
-    pi_apply]
+    (pi p).toMeasure = Measure.pi (fun i => (p i).toMeasure) :=
+  Measure.ext_of_singleton fun outcome => by
+    simp only [toMeasure_singleton, Measure.pi_singleton, pi_apply]
 
 /-- Coordinate projections of the product are mutually independent. -/
 theorem iIndepFun_pi [∀ i, MeasurableSpace (α i)] [∀ i, MeasurableSingletonClass (α i)]
@@ -144,13 +139,10 @@ theorem uniformOfFintype_update [DecidableEq ι] {γ : Type*} [Fintype γ] [None
       (PMF.uniformOfFintype (ι → γ)).map (fun values => Function.update values i value)) =
         PMF.uniformOfFintype (ι → γ) := by
   let swap (pair : γ × (ι → γ)) := (pair.2 i, Function.update pair.2 i pair.1)
-  have hswap : Function.Involutive swap := by
-    rintro ⟨value, values⟩
-    simp [swap]
-  have h := congrArg (PMF.map Prod.snd)
-    (uniformOfFintype_map_equiv hswap.toPerm)
+  have hswap : Function.Involutive swap := fun ⟨_, _⟩ => by simp [swap]
   simpa [PMF.map_comp, ← uniformOfFintype_prod, PMF.map_bind, Function.comp_def, swap,
-    PMF.map, PMF.bind_const] using h
+    PMF.map, PMF.bind_const] using congrArg (PMF.map Prod.snd)
+      (uniformOfFintype_map_equiv hswap.toPerm)
 
 /-- Replacing one coordinate of a uniform tuple by an independent uniform value preserves the law
 of any experiment on the tuple. -/
@@ -168,19 +160,13 @@ theorem pi_map [∀ i, Finite (β i)] (p : ∀ i, PMF (α i)) (f : ∀ i, α i �
     pi (fun i => (p i).map (f i)) = (pi p).map (fun outcome i => f i (outcome i)) := by
   classical
   let (i : ι) := Fintype.ofFinite (α i)
-  let (i : ι) := Fintype.ofFinite (β i)
   ext result
-  simp only [pi_apply, PMF.map_apply, tsum_fintype]
-  rw [Fintype.prod_sum]
-  apply Finset.sum_congr rfl
-  intro outcome _
+  simp only [pi_apply, PMF.map_apply, tsum_fintype, Fintype.prod_sum]
+  refine Finset.sum_congr rfl fun outcome _ => ?_
   by_cases h : result = fun i => f i (outcome i)
-  · subst result
-    simp
-  · rw [ite_eq_right h]
-    obtain ⟨i, hi⟩ : ∃ i, result i ≠ f i (outcome i) := by
-      simpa only [funext_iff, not_forall] using h
-    exact Finset.prod_eq_zero (Finset.mem_univ i) (ite_eq_right hi)
+  · subst h; simp
+  · obtain ⟨i, hi⟩ := Function.ne_iff.mp h
+    rw [ite_eq_right h, Finset.prod_eq_zero (Finset.mem_univ i) (ite_eq_right hi)]
 
 /-- Independent conditional samples can be drawn after the complete tuple of their inputs. -/
 theorem pi_bind [∀ i, Finite (β i)] (p : ∀ i, PMF (α i))
@@ -189,29 +175,23 @@ theorem pi_bind [∀ i, Finite (β i)] (p : ∀ i, PMF (α i))
       (pi p).bind (fun outcome => pi (fun i => kernel i (outcome i))) := by
   classical
   let (i : ι) := Fintype.ofFinite (α i)
-  let (i : ι) := Fintype.ofFinite (β i)
   ext result
-  simp only [pi_apply, PMF.bind_apply, tsum_fintype]
-  rw [Fintype.prod_sum]
-  simp only [Finset.prod_mul_distrib]
+  simp only [pi_apply, PMF.bind_apply, tsum_fintype, Fintype.prod_sum, Finset.prod_mul_distrib]
 
 /-- One coordinate of an independent product may be sampled first and then held fixed. -/
 theorem pi_bind_update [DecidableEq ι] (p : ∀ i, PMF (α i)) (i : ι) :
     (p i).bind (fun value => pi (Function.update p i (PMF.pure value))) = pi p := by
   classical
   ext outcome
-  have mass (value : α i) :
-      pi (Function.update p i (PMF.pure value)) outcome =
-        PMF.pure value (outcome i) * ∏ j ∈ Finset.univ.erase i, p j (outcome j) := by
-    rw [pi_apply, ← Finset.mul_prod_erase _ _ (Finset.mem_univ i), Function.update_self]
-    congr 1
-    exact Finset.prod_congr rfl (fun j hj => by
-      rw [Function.update_of_ne (Finset.mem_erase.mp hj).1])
   rw [PMF.bind_apply, tsum_eq_single (outcome i)]
-  · simp only [mass, PMF.pure_apply_self, one_mul, pi_apply]
-    exact Finset.mul_prod_erase _ (fun j => p j (outcome j)) (Finset.mem_univ i)
+  · rw [pi_apply, pi_apply, ← Finset.mul_prod_erase _ _ (Finset.mem_univ i),
+      ← Finset.mul_prod_erase _ _ (Finset.mem_univ i), Function.update_self, PMF.pure_apply_self,
+      one_mul]
+    exact congrArg _ (Finset.prod_congr rfl fun j hj => by
+      rw [Function.update_of_ne (Finset.mem_erase.mp hj).1])
   · intro value hvalue
-    simp [mass, PMF.pure_apply, hvalue.symm]
+    rw [pi_apply, Finset.prod_eq_zero (Finset.mem_univ i) (by
+      rw [Function.update_self, PMF.pure_apply_of_ne _ _ hvalue.symm]), mul_zero]
 
 /-- Revealing one coordinate and retaining the tuple is equivalent to sampling that coordinate
 first, then independently completing the remaining coordinates. -/
@@ -220,10 +200,8 @@ theorem pi_bind_update_pair [DecidableEq ι] (p : ∀ i, PMF (α i)) (i : ι) :
       (pi (Function.update p i (PMF.pure value))).map (value, ·)) =
         (pi p).map (fun outcome => (outcome i, outcome)) := by
   conv_rhs => rw [← pi_bind_update p i, PMF.map_bind]
-  congr 1 with value : 1
-  apply map_congr_on_support
-  intro outcome houtcome
-  have h := (mem_support_pi_iff _ _).mp houtcome i
+  refine congrArg (p i).bind (funext fun value => map_congr_on_support _ _ _ fun outcome ho => ?_)
+  have h := (mem_support_pi_iff _ _).mp ho i
   simp only [Function.update_self, PMF.mem_support_pure_iff] at h
   rw [h]
 
@@ -233,9 +211,8 @@ theorem bind_pi_update {γ : Type*} [DecidableEq ι] (p : ∀ i, PMF (α i)) (i 
     (F : α i → (∀ j, α j) → PMF γ) :
     (p i).bind (fun value => (pi (Function.update p i (PMF.pure value))).bind (F value)) =
       (pi p).bind (fun outcome => F (outcome i) outcome) := by
-  have h := congrArg (fun q : PMF (α i × ∀ j, α j) => q.bind (fun x => F x.fst x.snd))
-    (pi_bind_update_pair p i)
-  simpa only [PMF.bind_bind, PMF.bind_map, Function.comp_def] using h
+  simpa only [PMF.bind_bind, PMF.bind_map, Function.comp_def] using
+    congrArg (fun q : PMF (α i × ∀ j, α j) => q.bind fun x => F x.1 x.2) (pi_bind_update_pair p i)
 
 /-- Split a heterogeneous independent finite sequence into its first draw and its remaining
 draws. -/
@@ -245,18 +222,12 @@ theorem pi_fin_succ_dep {count : ℕ} {δ : Fin (count + 1) → Type*} [∀ i, F
       (p 0).bind (fun first => (pi (fun i : Fin count => p i.succ)).map (Fin.cons first)) := by
   ext outcome
   rw [pi_apply, Fin.prod_univ_succ, PMF.bind_apply, tsum_eq_single (outcome 0)]
-  · rw [PMF.map_apply, tsum_eq_single (Fin.tail outcome)]
-    · simp [pi_apply, Fin.cons_self_tail, Fin.tail]
-    · intro w hw
-      rw [ite_eq_right]
-      intro hcons
-      exact absurd (by rw [hcons, Fin.tail_cons]) hw
+  · rw [PMF.map_apply, tsum_eq_single (Fin.tail outcome) fun w hw =>
+      ite_eq_right fun h => hw (by rw [h, Fin.tail_cons])]
+    simp [Fin.cons_self_tail, Fin.tail]
   · intro a ha
-    rw [PMF.map_apply, tsum_eq_zero_iff.mpr, mul_zero]
-    intro w
-    rw [ite_eq_right]
-    intro hcons
-    exact absurd (by rw [hcons, Fin.cons_zero]) ha
+    rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun w =>
+      ite_eq_right fun h => ha (by rw [h, Fin.cons_zero]), mul_zero]
 
 /-- Split an independent finite sequence into its first draw and its remaining draws. -/
 theorem pi_fin_succ {γ : Type*} [Finite γ] (count : ℕ) (p : PMF γ) :
@@ -302,25 +273,15 @@ theorem pi_option_eq_bind {κ γ : Type*} [Fintype κ] [Finite γ] (p : Option �
     pi p =
       (p none).bind fun x₀ =>
         (pi fun a => p (some a)).map fun f o => o.elim x₀ f := by
-  classical
-  let _ := Fintype.ofFinite γ
   ext X
-  rw [PMF.bind_apply, pi_apply, Fintype.prod_option]
-  simp only [PMF.map_apply, tsum_fintype]
-  rw [Finset.sum_eq_single (X none)]
-  · rw [Finset.sum_eq_single fun a => X (some a)]
-    · have hex : (fun o => o.elim (X none) fun a => X (some a)) = X := by
-        funext o; cases o <;> rfl
-      simp [hex, pi_apply]
-    · intro f _ hne
-      have hne' : (fun o => o.elim (X none) f) ≠ X :=
-        fun h => hne (funext fun a => congrFun h (some a))
-      simp [hne'.symm]
-    · intro hmem; exact (hmem (Finset.mem_univ _)).elim
-  · intro x₀ _ hne
-    have hzero : ∀ f : κ → γ, (fun o => o.elim x₀ f) ≠ X :=
-      fun f h => hne (congrFun h none)
-    simp [fun f => (hzero f).symm]
-  · intro hmem; exact (hmem (Finset.mem_univ _)).elim
+  rw [pi_apply, Fintype.prod_option, PMF.bind_apply, tsum_eq_single (X none)]
+  · rw [PMF.map_apply, tsum_eq_single (fun a => X (some a)) fun f hf =>
+      ite_eq_right fun h => hf (funext fun a => by simpa using (congrFun h (some a)).symm)]
+    have hex : (fun o => o.elim (X none) fun a => X (some a)) = X :=
+      funext fun o => by cases o <;> rfl
+    simp [hex]
+  · intro x₀ hx₀
+    rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun f =>
+      ite_eq_right fun h => hx₀ (by simpa using (congrFun h none).symm), mul_zero]
 
 end Cslib.Probability.PMF
