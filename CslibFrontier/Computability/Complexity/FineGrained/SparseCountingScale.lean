@@ -11,13 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingScale
 public import CslibFrontier.Computability.Complexity.FineGrained.ReplacementParams
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Analysis.Asymptotics.CostBoundCombinators
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Clog
-import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.Asymptotics.Lemmas
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -80,7 +80,7 @@ formula.
 
 namespace Cslib.Complexity.SubexponentialSAT
 
-open Filter Asymptotics
+open Filter Asymptotics Cslib.ForMathlib.Asymptotics
 open scoped Topology
 
 namespace SparseCountingScale
@@ -216,56 +216,27 @@ theorem five_le_of_two_le_numGroups {n : ℕ} (hs : 2 ≤ numGroups n) : 5 ≤ n
 private theorem clog_two_le_three_mul_log (n : ℕ) :
     (Nat.clog 2 n : ℝ) ≤ 3 * Real.log ((n : ℝ) + 16) := by
   rcases lt_or_ge n 2 with hn | hn
-  · have h0 : Nat.clog 2 n = 0 :=
-      Nat.le_zero.mp ((Nat.clog_le_iff_le_pow one_lt_two).mpr (by omega))
-    rw [h0, Nat.cast_zero]
-    exact mul_nonneg (by norm_num) (Real.log_nonneg (by exact_mod_cast (by omega : 1 ≤ n + 16)))
-  · have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast (by omega : 1 ≤ n)
-    have h2 : (Nat.clog 2 n : ℝ) ≤ 2 * Real.logb 2 n := by
-      simpa only [Nat.cast_ofNat] using Nat.clog_le_two_mul_logb one_lt_two hn
+  · rw [Nat.le_zero.mp ((Nat.clog_le_iff_le_pow one_lt_two).mpr (by omega)), Nat.cast_zero]
+    exact mul_nonneg (by norm_num) (log_add_sixteen_pos n).le
+  · have h2 := CostIsBigO.cast_clog_two_le_mul_log hn
     have hlog : Real.log (n : ℝ) ≤ Real.log ((n : ℝ) + 16) :=
       Real.log_le_log (by positivity) (by linarith)
-    refine h2.trans ?_
-    rw [Real.logb, mul_div_assoc', div_le_iff₀ (Real.log_pos one_lt_two)]
-    nlinarith [Real.log_two_gt_d9, Real.log_nonneg hn1]
+    have hdiv : 2 / Real.log 2 ≤ 3 :=
+      (div_le_iff₀ (Real.log_pos one_lt_two)).mpr (by linarith [Real.log_two_gt_d9])
+    nlinarith [Real.log_nonneg (by exact_mod_cast (by omega : 1 ≤ n) : (1 : ℝ) ≤ n)]
 
 /-- The discrete sparsification parameter `numGroups n` (`s_n`) tends to infinity, justifying the
 finiteness of the exhaustive-search fallback `s_n < 2` in Proposition 6.4. -/
-theorem tendsto_numGroups_atTop : Tendsto numGroups atTop atTop := by
-  rw [tendsto_atTop_atTop]
-  intro B
-  obtain ⟨n₀, _, hfeas⟩ := exists_feasible_of_le_const (le_refl 1)
-  have hev := (tendsto_rowCost (β := 1)).eventually
-    (gt_mem_nhds (show (0 : ℝ) < 1 / ((B : ℝ) + 1) by positivity))
-  obtain ⟨N, hN⟩ := eventually_atTop.mp (hev.and (eventually_ge_atTop n₀))
-  refine ⟨N, fun n hn => ?_⟩
-  obtain ⟨hrc, hn0⟩ := hN n hn
-  have hf := hfeas hn0 le_rfl le_rfl le_rfl le_rfl le_rfl (by omega : n ≤ 1 * n)
-  have hr_pos : (0 : ℝ) < numGroups n := Nat.cast_pos.mpr (by have := hf.two_le_numGroups; omega)
-  have hinv : 1 / (numGroups n : ℝ) ≤ rowCost 1 n := by
-    have hR32 := hf.thirtyTwo_le_rowBound
-    have hRQ := hf.six_mul_rowBound_le_numNodes
-    have hlog1 : 0 ≤ Real.log (2 * (numNodes n : ℝ) / rowBound 1 n) :=
-      Real.log_nonneg ((one_le_div (Nat.cast_pos.mpr (by omega))).mpr
-        (by exact_mod_cast (by omega : rowBound 1 n ≤ 2 * numNodes n)))
-    have hlog2 : 0 ≤ Real.log (2 * (auxDim n : ℝ) + 1) :=
-      Real.log_nonneg (by linarith [Nat.cast_nonneg (α := ℝ) (auxDim n)])
-    have htau : 0 ≤ tau n := hf.tau_pos.le
-    unfold rowCost
-    linarith [show 0 ≤ (rowBound 1 n : ℝ) / numNodes n *
-        Real.log (2 * (numNodes n : ℝ) / rowBound 1 n) by positivity,
-      show 0 ≤ tau n * Real.log (2 * (auxDim n : ℝ) + 1) by positivity]
-  have hlt : 1 / (numGroups n : ℝ) < 1 / ((B : ℝ) + 1) := hinv.trans_lt hrc
-  rw [one_div_lt_one_div hr_pos (by positivity)] at hlt
-  have hnat : B + 1 < numGroups n := Nat.cast_lt (α := ℝ).mp (by cast_linarith)
-  omega
+theorem tendsto_numGroups_atTop : Tendsto numGroups atTop atTop :=
+  tendsto_atTop_atTop.mpr fun B => eventually_atTop.mp <| by
+    filter_upwards [(Nat.tendsto_clog_atTop one_lt_two).eventually
+      (Nat.eventually_mul_pow_clog_le (B ^ 2) 4 one_lt_two), eventually_ge_atTop 3] with n hn hn3
+    exact (le_numGroups_iff (one_le_iter_clog_two_iff.mpr hn3) B).mpr hn
 
 /-- For any bound `B`, there are only finitely many `n` with `numGroups n < B`. -/
 theorem finite_numGroups_lt (B : ℕ) : {n : ℕ | numGroups n < B}.Finite := by
   obtain ⟨N, hN⟩ := eventually_atTop.mp (tendsto_numGroups_atTop.eventually_ge_atTop B)
-  exact (Set.finite_lt_nat N).subset fun n hn => by
-    by_contra hge
-    exact (not_lt_of_ge (hN n (le_of_not_gt hge))) hn
+  exact (Set.finite_lt_nat N).subset fun n hn => not_le.mp fun hge => (hN n hge).not_gt hn
 
 /-! ### Core Section 6.4 tree-exponent bound (`n / numGroups n = O(interpolationScale n)`) -/
 
@@ -277,20 +248,16 @@ theorem div_numGroups_le_two_mul {n : ℕ} (hs : 1 ≤ numGroups n) :
   set nu := Nat.clog 2 lam
   have hnu1 : 1 ≤ nu := by
     by_contra h0
-    have hnu0 : nu = 0 := by omega
-    simp only [numGroups, lam, nu, hnu0, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
-      Nat.div_zero] at hs
+    simp only [numGroups, lam, nu, show nu = 0 by omega, ne_eq, OfNat.ofNat_ne_zero,
+      not_false_eq_true, zero_pow, Nat.div_zero] at hs
     omega
   have hlam1 : 1 ≤ lam :=
     one_le_clog_two_iff.mpr (by have := one_le_iter_clog_two_iff.mp hnu1; omega)
-  have hsqrt_le : Real.sqrt (lam : ℝ) ≤ 2 * (numGroups n : ℝ) * (nu : ℝ) ^ 2 := by
-    have hs1 : (numGroups n : ℝ) + 1 ≤ 2 * (numGroups n : ℝ) := by
-      linarith [show (1 : ℝ) ≤ numGroups n from Nat.one_le_cast.mpr hs]
-    exact (sqrt_clog_lt_succ_mul_iter_clog_sq hnu1).le.trans
-      (mul_le_mul_of_nonneg_right hs1 (by positivity))
-  have hs_pos : (0 : ℝ) < numGroups n := Nat.cast_pos.mpr hs
-  have hsqrt_pos : 0 < Real.sqrt (lam : ℝ) := Real.sqrt_pos.mpr (Nat.cast_pos.mpr hlam1)
-  rw [mul_div_assoc', div_le_div_iff₀ hs_pos hsqrt_pos]
+  have hsqrt_le : Real.sqrt (lam : ℝ) ≤ 2 * (numGroups n : ℝ) * (nu : ℝ) ^ 2 :=
+    (sqrt_clog_lt_succ_mul_iter_clog_sq hnu1).le.trans <|
+      mul_le_mul_of_nonneg_right (by cast_linarith) (by positivity)
+  rw [mul_div_assoc', div_le_div_iff₀ (Nat.cast_pos.mpr hs)
+    (Real.sqrt_pos.mpr (Nat.cast_pos.mpr hlam1))]
   linarith [mul_le_mul_of_nonneg_left hsqrt_le (Nat.cast_nonneg n : (0 : ℝ) ≤ n)]
 
 private theorem log_add_sixteen_le_clog_two {n : ℕ} (hn : 16 ≤ n) :
@@ -310,56 +277,51 @@ theorem div_numGroups_le_interpolationScale_of_clog_ge {n : ℕ} (h : 640000 ≤
     (n : ℝ) / (numGroups n : ℝ) ≤ 16 * interpolationScale n := by
   let lam := Nat.clog 2 n
   let nu := Nat.clog 2 lam
+  let X := Real.log ((n : ℝ) + 16)
+  let L := Real.log X
   have hs2 : 2 ≤ numGroups n := two_le_numGroups_of_clog_ge h
   have hn16 : 16 ≤ n := by have := Nat.clog_le_self 2 n; omega
   have hdiv : (n : ℝ) / (numGroups n : ℝ) ≤ 2 * ((n : ℝ) * (nu : ℝ) ^ 2 / Real.sqrt (lam : ℝ)) :=
-    div_numGroups_le_two_mul (by omega : 1 ≤ numGroups n)
-  let X := Real.log ((n : ℝ) + 16)
-  let L := Real.log X
+    div_numGroups_le_two_mul (by omega)
   have hsqrt_ge : Real.sqrt X ≤ Real.sqrt (lam : ℝ) :=
     Real.sqrt_le_sqrt (log_add_sixteen_le_clog_two hn16)
+  have hX_pos : 0 < X := log_add_sixteen_pos n
   have hL4 : 4 < L := by
     have hpow200 : (2 : ℝ) ^ (200 : ℕ) < (n : ℝ) + 16 := by
       have hlt : 2 ^ 200 < n := (Nat.lt_clog_iff_pow_lt one_lt_two).mp (by omega : 200 < lam)
       cast_linarith
-    have hlog_pow : ((200 : ℕ) : ℝ) * Real.log 2 < X := by
-      simpa only [Real.log_pow] using Real.log_lt_log (by positivity) hpow200
+    have hlog_pow : (200 : ℝ) * Real.log 2 < X := by
+      simpa only [Real.log_pow, Nat.cast_ofNat] using Real.log_lt_log (by positivity) hpow200
     have hexp4 : Real.exp 4 < 81 := by
       rw [show (4 : ℝ) = ((4 : ℕ) : ℝ) * 1 by norm_num, Real.exp_natCast_mul]
       exact (pow_lt_pow_left₀ Real.exp_one_lt_three (Real.exp_pos 1).le (by decide)).trans_eq
         (by norm_num)
-    rw [← Real.log_exp 4]
-    exact Real.log_lt_log (Real.exp_pos 4) (by norm_num at hlog_pow; linarith [Real.log_two_gt_d9])
+    exact (Real.lt_log_iff_exp_lt hX_pos).mpr (by linarith [Real.log_two_gt_d9])
   have hlog3 : Real.log 3 < 2 := by
     have h3 : (3 : ℝ) < Real.exp 1 ^ 2 := by nlinarith [Real.exp_one_gt_d9]
     real_log [h3]
   have hnu2 : 2 ≤ nu := two_le_iter_clog_two_iff.mpr (by omega)
   let m := nu - 1
   have hm_eq : nu = m + 1 := by omega
-  have hX_pos : 0 < X := log_add_sixteen_pos n
   have hpow_m : (2 : ℝ) ^ m < 3 * X := by
-    have hlt : ((2 ^ m : ℕ) : ℝ) < lam :=
-      Nat.cast_lt.mpr ((Nat.lt_clog_iff_pow_lt one_lt_two).mp (by omega : m < nu))
-    push_cast at hlt
+    have hlt : (2 : ℝ) ^ m < lam := by
+      exact_mod_cast (Nat.lt_clog_iff_pow_lt one_lt_two).mp (by omega : m < nu)
     exact hlt.trans_le (clog_two_le_three_mul_log n)
   have hlog_m : (m : ℝ) * Real.log 2 < Real.log 3 + L := by real_log [L, hpow_m]
   have hscale_def : interpolationScale n = (n : ℝ) * L ^ 2 / Real.sqrt X := rfl
   clear_value lam nu X L m
   have hnu_le : (nu : ℝ) ≤ (5 / 2 : ℝ) * L := by
-    have hm_le : (2 / 3 : ℝ) * (m : ℝ) ≤ (m : ℝ) * Real.log 2 := by
-      rw [mul_comm]
-      exact mul_le_mul_of_nonneg_left (by linarith [Real.log_two_gt_d9]) (Nat.cast_nonneg m)
+    have hm_le : (2 / 3 : ℝ) * m ≤ (m : ℝ) * Real.log 2 := by
+      nlinarith [Real.log_two_gt_d9, Nat.cast_nonneg (α := ℝ) m]
     rw [hm_eq]; cast_linarith
-  have hnu_sq : (nu : ℝ) ^ 2 ≤ 8 * L ^ 2 :=
-    (pow_le_pow_left₀ (Nat.cast_nonneg _) hnu_le 2).trans
-      (by rw [mul_pow]; exact mul_le_mul_of_nonneg_right (by norm_num) (sq_nonneg L))
+  have hnu_sq : (nu : ℝ) ^ 2 ≤ 8 * L ^ 2 := by
+    nlinarith [pow_le_pow_left₀ (Nat.cast_nonneg nu) hnu_le 2, sq_nonneg L]
   have hsqrtX_pos : 0 < Real.sqrt X := Real.sqrt_pos.mpr hX_pos
   have hfrac : (n : ℝ) * (nu : ℝ) ^ 2 / Real.sqrt (lam : ℝ) ≤ 8 * interpolationScale n := by
     rw [hscale_def]
-    calc (n : ℝ) * (nu : ℝ) ^ 2 / Real.sqrt (lam : ℝ)
-        ≤ (n : ℝ) * (8 * L ^ 2) / Real.sqrt X := by gcongr
-      _ = 8 * ((n : ℝ) * L ^ 2 / Real.sqrt X) := by ring
-  exact hdiv.trans ((mul_le_mul_of_nonneg_left hfrac zero_le_two).trans_eq (by ring))
+    exact (by gcongr : (n : ℝ) * (nu : ℝ) ^ 2 / Real.sqrt (lam : ℝ) ≤
+      (n : ℝ) * (8 * L ^ 2) / Real.sqrt X).trans_eq (by ring)
+  linarith
 
 /-- Concrete eventual tree-exponent bound (`C = 16`): eventually
 `n / numGroups n ≤ 16 * interpolationScale n`. -/
@@ -371,10 +333,9 @@ theorem eventually_div_numGroups_le :
 /-- Core Section 6.4 tree-exponent asymptotic bound:
 `n / numGroups n = O(interpolationScale n)`. -/
 theorem isBigO_div_numGroups_interpolationScale :
-    (fun n : ℕ => (n : ℝ) / (numGroups n : ℝ)) =O[atTop] interpolationScale := by
-  refine IsBigO.of_bound 16 ?_
-  filter_upwards [eventually_div_numGroups_le] with n hn
-  rwa [Real.norm_of_nonneg (by positivity), Real.norm_of_nonneg (interpolationScale_nonneg n)]
+    (fun n : ℕ => (n : ℝ) / (numGroups n : ℝ)) =O[atTop] interpolationScale :=
+  IsBigO.of_eventually_le_mul 16 (Eventually.of_forall fun _ => by positivity)
+    eventually_div_numGroups_le
 
 /-! ### Core Section 6.3 equation `(6.4)` polylogarithmic and quasi-polynomial absorption -/
 
@@ -382,91 +343,73 @@ theorem isBigO_div_numGroups_interpolationScale :
 theorem isLittleO_log_pow_interpolationScale (d : ℕ) :
     (fun n : ℕ => Real.log ((n : ℝ) + 16) ^ d) =o[atTop] interpolationScale := by
   set u : ℕ → ℝ := fun n => (n : ℝ) + 16
-  have hu_tendsto : Tendsto u atTop atTop :=
-    tendsto_atTop_add_const_right atTop (16 : ℝ) tendsto_natCast_atTop_atTop
   have h1 : (fun n : ℕ => Real.log (u n) ^ ((d : ℝ) + 1 / 2)) =o[atTop] u := by
     simpa only [Function.comp_def, Real.rpow_one] using
       (isLittleO_log_rpow_rpow_atTop (s := (1 : ℝ)) ((d : ℝ) + 1 / 2) one_pos).comp_tendsto
-        hu_tendsto
-  have h2 : u =O[atTop] (fun n : ℕ => (n : ℝ)) := by
-    refine IsBigO.of_bound 2 ?_
-    filter_upwards [eventually_ge_atTop 16] with n hn
-    rw [Real.norm_of_nonneg (by positivity), Real.norm_of_nonneg (Nat.cast_nonneg n)]
-    linarith [show (16 : ℝ) ≤ n from Nat.cast_le.mpr hn, show u n = (n : ℝ) + 16 from rfl]
+        (tendsto_atTop_add_const_right atTop (16 : ℝ) tendsto_natCast_atTop_atTop)
+  have h2 : u =O[atTop] (fun n : ℕ => (n : ℝ)) :=
+    IsBigO.of_eventually_le_mul 2 (Eventually.of_forall fun _ => by positivity)
+      ((eventually_ge_atTop 16).mono fun n hn => by
+        dsimp only [u]
+        cast_linarith [hn])
   have h3 : (fun n : ℕ => (n : ℝ)) =O[atTop]
-      (fun n : ℕ => (n : ℝ) * Real.log (Real.log (u n)) ^ 2) := by
-    refine IsBigO.of_bound 1 (Eventually.of_forall fun n => ?_)
-    have hsq : 1 ≤ Real.log (Real.log (u n)) ^ 2 := one_le_pow₀ (one_lt_log_log_add_sixteen n).le
-    rw [one_mul, Real.norm_of_nonneg (Nat.cast_nonneg n), Real.norm_of_nonneg (by positivity)]
-    exact le_mul_of_one_le_right (Nat.cast_nonneg n) hsq
-  have h4 := (h1.trans_isBigO (h2.trans h3)).mul_isBigO
-    (isBigO_refl (fun n : ℕ => (Real.sqrt (Real.log (u n)))⁻¹) atTop)
-  refine h4.congr' (Eventually.of_forall fun n => ?_) (Eventually.of_forall fun n => ?_)
-  · dsimp only
-    have hpos : 0 < Real.log (u n) := log_add_sixteen_pos n
-    rw [Real.rpow_add hpos, Real.rpow_natCast, ← Real.sqrt_eq_rpow, mul_assoc,
-      mul_inv_cancel₀ (Real.sqrt_pos.mpr hpos).ne', mul_one]
-  · simp only [interpolationScale, u, div_eq_mul_inv]
+      (fun n : ℕ => (n : ℝ) * Real.log (Real.log (u n)) ^ 2) :=
+    IsBigO.of_eventually_le (Eventually.of_forall fun _ => Nat.cast_nonneg _)
+      (Eventually.of_forall fun n => le_mul_of_one_le_right (Nat.cast_nonneg n)
+        (one_le_pow₀ (one_lt_log_log_add_sixteen n).le))
+  refine ((h1.trans_isBigO (h2.trans h3)).mul_isBigO
+    (isBigO_refl (fun n : ℕ => (Real.sqrt (Real.log (u n)))⁻¹) atTop)).congr'
+    (Eventually.of_forall fun n => ?_) (Eventually.of_forall fun n => by
+      simp only [interpolationScale, u, div_eq_mul_inv])
+  have hpos : 0 < Real.log (u n) := log_add_sixteen_pos n
+  dsimp only
+  rw [Real.rpow_add hpos, Real.rpow_natCast, ← Real.sqrt_eq_rpow, mul_assoc,
+    mul_inv_cancel₀ (Real.sqrt_pos.mpr hpos).ne', mul_one]
 
 /-- Any fixed power of `λ_n = ⌈log₂ n⌉` is `o(interpolationScale n)`. -/
 theorem isLittleO_clog_pow_interpolationScale (d : ℕ) :
-    (fun n : ℕ => (Nat.clog 2 n : ℝ) ^ d) =o[atTop] interpolationScale := by
-  refine (IsBigO.of_bound ((3 : ℝ) ^ d) (Eventually.of_forall fun n => ?_)).trans_isLittleO
-    (isLittleO_log_pow_interpolationScale d)
-  rw [Real.norm_of_nonneg (by positivity),
-    Real.norm_of_nonneg (pow_nonneg (log_add_sixteen_pos n).le d), ← mul_pow]
-  exact pow_le_pow_left₀ (Nat.cast_nonneg _) (clog_two_le_three_mul_log n) d
-
-private theorem eventually_mul_le_of_isLittleO {f : ℕ → ℝ} (hf_nn : ∀ n, 0 ≤ f n)
-    (hf : f =o[atTop] interpolationScale) (C : ℝ) {ε : ℝ} (hε : 0 < ε) :
-    ∀ᶠ n : ℕ in atTop, C * f n ≤ ε * interpolationScale n := by
-  rcases le_or_gt C 0 with hC | hC
-  · exact Eventually.of_forall fun n =>
-      (mul_nonpos_of_nonpos_of_nonneg hC (hf_nn n)).trans
-        (mul_nonneg hε.le (interpolationScale_nonneg n))
-  · filter_upwards [hf.bound (div_pos hε hC)] with n hn
-    rw [Real.norm_of_nonneg (hf_nn n), Real.norm_of_nonneg (interpolationScale_nonneg n)] at hn
-    exact (mul_le_mul_of_nonneg_left hn hC.le).trans_eq (by field_simp)
+    (fun n : ℕ => (Nat.clog 2 n : ℝ) ^ d) =o[atTop] interpolationScale :=
+  (IsBigO.of_eventually_le_mul ((3 : ℝ) ^ d) (Eventually.of_forall fun _ => by positivity)
+    (Eventually.of_forall fun n => by
+      rw [← mul_pow]
+      exact pow_le_pow_left₀ (Nat.cast_nonneg _) (clog_two_le_three_mul_log n) d)
+    ).trans_isLittleO (isLittleO_log_pow_interpolationScale d)
 
 /-- Every constant multiple of `log (n + 16) ^ d` is eventually bounded by
 `ε * interpolationScale n` for any `ε > 0`. -/
 theorem eventually_mul_log_pow_le_interpolationScale (C : ℝ) (d : ℕ) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n : ℕ in atTop, C * Real.log ((n : ℝ) + 16) ^ d ≤ ε * interpolationScale n :=
-  eventually_mul_le_of_isLittleO (fun n => pow_nonneg (log_add_sixteen_pos n).le d)
-    (isLittleO_log_pow_interpolationScale d) C hε
+  IsLittleO.eventually_mul_le_of_nonneg (isLittleO_log_pow_interpolationScale d)
+    (Eventually.of_forall interpolationScale_nonneg) C hε
 
 /-- Every constant multiple of `⌈log₂ n⌉ ^ d` is eventually bounded by `ε * interpolationScale n`
 for any `ε > 0`. -/
 theorem eventually_mul_clog_pow_le_interpolationScale (C : ℝ) (d : ℕ) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n : ℕ in atTop, C * (Nat.clog 2 n : ℝ) ^ d ≤ ε * interpolationScale n :=
-  eventually_mul_le_of_isLittleO (fun _ => by positivity)
-    (isLittleO_clog_pow_interpolationScale d) C hε
+  IsLittleO.eventually_mul_le_of_nonneg (isLittleO_clog_pow_interpolationScale d)
+    (Eventually.of_forall interpolationScale_nonneg) C hε
 
 /-- Quasi-polynomial base-`2` overhead `(2 : ℝ) ^ (C * ⌈log₂ n⌉ ^ d)` is eventually bounded by
 `(2 : ℝ) ^ (ε * interpolationScale n)` for every `ε > 0`. -/
 theorem eventually_two_pow_clog_pow_le (C : ℝ) (d : ℕ) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n : ℕ in atTop, (2 : ℝ) ^ (C * (Nat.clog 2 n : ℝ) ^ d) ≤
-      (2 : ℝ) ^ (ε * interpolationScale n) := by
-  filter_upwards [eventually_mul_clog_pow_le_interpolationScale C d hε] with n hn
-  exact Real.rpow_le_rpow_of_exponent_le one_le_two hn
+      (2 : ℝ) ^ (ε * interpolationScale n) :=
+  (eventually_mul_clog_pow_le_interpolationScale C d hε).mono fun _ =>
+    Real.rpow_le_rpow_of_exponent_le one_le_two
 
 private theorem eventually_two_pow_succ_clog_pow_le (C : ℝ) (d : ℕ) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n : ℕ in atTop, (2 : ℝ) ^ (C * ((Nat.clog 2 n : ℝ) + 1) ^ d) ≤
       (2 : ℝ) ^ (ε * interpolationScale n) := by
-  rcases le_or_gt C 0 with hC | hC
-  · refine Eventually.of_forall fun n => Real.rpow_le_rpow_of_exponent_le one_le_two ?_
-    exact (mul_nonpos_of_nonpos_of_nonneg hC (by positivity)).trans
-      (mul_nonneg hε.le (interpolationScale_nonneg n))
-  · filter_upwards [eventually_ge_atTop 2,
-      eventually_two_pow_clog_pow_le (C * (2 : ℝ) ^ d) d hε] with n hn2 hpow
-    have hlam1 : (1 : ℝ) ≤ Nat.clog 2 n := Nat.one_le_cast.mpr (one_le_clog_two_iff.mpr hn2)
-    have hp : ((Nat.clog 2 n : ℝ) + 1) ^ d ≤ (2 : ℝ) ^ d * (Nat.clog 2 n : ℝ) ^ d := by
-      rw [← mul_pow]
-      exact pow_le_pow_left₀ (by positivity) (by linarith) d
-    have hexp :
-        C * ((Nat.clog 2 n : ℝ) + 1) ^ d ≤ C * (2 : ℝ) ^ d * (Nat.clog 2 n : ℝ) ^ d := by
-      rw [mul_assoc]; exact mul_le_mul_of_nonneg_left hp hC.le
-    exact (Real.rpow_le_rpow_of_exponent_le one_le_two hexp).trans hpow
+  have ho : (fun n : ℕ => ((Nat.clog 2 n : ℝ) + 1) ^ d) =o[atTop] interpolationScale :=
+    (IsBigO.of_eventually_le_mul ((2 : ℝ) ^ d) (Eventually.of_forall fun _ => by positivity)
+      ((eventually_ge_atTop 2).mono fun n hn => by
+        have h1 : (1 : ℝ) ≤ Nat.clog 2 n := Nat.one_le_cast.mpr (one_le_clog_two_iff.mpr hn)
+        rw [← mul_pow]
+        exact pow_le_pow_left₀ (by positivity) (by linarith) d)
+      ).trans_isLittleO (isLittleO_clog_pow_interpolationScale d)
+  exact (IsLittleO.eventually_mul_le_of_nonneg ho
+      (Eventually.of_forall interpolationScale_nonneg) C hε).mono
+    fun _ => Real.rpow_le_rpow_of_exponent_le one_le_two
 
 /-- Concrete leaf-factor bound (`A_tree = 17`): for any polynomial degree `d`, eventually
 `(n + numGroups n + 1) ^ d * 2 ^ (n / numGroups n) ≤ 2 ^ (17 * ρ(n))`. -/
@@ -652,52 +595,33 @@ theorem eventually_leafOccurrenceBound_feasible (C_k : ℕ) {k : ℕ} (hk : 1 �
 /-! ### Section 6.3 equation `(6.4)` and Proposition 6.4 runtime composition -/
 
 private theorem uniform_bound_of_eventually {time : ℕ → ℕ → ℝ} {G : ℕ → ℝ}
-    {d C_large : ℕ} {A : ℝ} (hA : 0 < A)
+    {d C_large : ℕ} {A : ℝ}
     (hG : ∀ n m : ℕ, time n m ≤ ((n : ℝ) + (m : ℝ) + 1) ^ d * G n)
     (hev : ∀ᶠ n : ℕ in atTop, G n ≤ (C_large : ℝ) * (2 : ℝ) ^ (A * interpolationScale n)) :
     ∃ C_total : ℕ, ∀ n m : ℕ, time n m ≤
       (C_total : ℝ) * ((n : ℝ) + (m : ℝ) + 1) ^ d * (2 : ℝ) ^ (A * interpolationScale n) := by
-  obtain ⟨N_cut, hN_cut⟩ := eventually_atTop.mp hev
-  set M_small : ℕ := (Finset.range N_cut).sup fun k => ⌈G k⌉₊
-  set C_total : ℕ := max C_large M_small
-  refine ⟨C_total, fun n m => ?_⟩
-  have hGn : G n ≤ (C_total : ℝ) * (2 : ℝ) ^ (A * interpolationScale n) := by
-    by_cases hn : n < N_cut
-    · have hceil : G n ≤ (C_total : ℝ) := (Nat.le_ceil (G n)).trans <| Nat.cast_le.mpr <|
-        (Finset.le_sup (f := fun k => ⌈G k⌉₊) (Finset.mem_range.mpr hn)).trans (le_max_right _ _)
-      have hpow1 : (1 : ℝ) ≤ (2 : ℝ) ^ (A * interpolationScale n) :=
-        Real.one_le_rpow one_le_two (mul_nonneg hA.le (interpolationScale_nonneg n))
-      exact hceil.trans (le_mul_of_one_le_right (Nat.cast_nonneg _) hpow1)
-    · calc G n ≤ (C_large : ℝ) * (2 : ℝ) ^ (A * interpolationScale n) := hN_cut n (le_of_not_gt hn)
-        _ ≤ (C_total : ℝ) * (2 : ℝ) ^ (A * interpolationScale n) := by
-            gcongr
-            exact le_max_left _ _
-  exact (hG n m).trans ((mul_le_mul_of_nonneg_left hGn (by positivity)).trans_eq (by ring))
+  obtain ⟨C_total, hC⟩ := exists_nat_mul_le_of_eventually
+    (fun _ => Real.rpow_pos_of_pos two_pos _) hev
+  exact ⟨C_total, fun n m => (hG n m).trans
+    ((mul_le_mul_of_nonneg_left (hC n) (by positivity)).trans_eq (by ring))⟩
 
 private theorem leaf_poly_le_input_poly {n m m_leaf B_n C_B β : ℕ} (d_leaf : ℕ)
     (hm : m_leaf ≤ B_n * n) (hB : B_n ≤ C_B * Nat.clog 2 n ^ β) :
     ((n : ℝ) + (m_leaf : ℝ) + 1) ^ d_leaf ≤
       (((C_B + 1) ^ d_leaf : ℕ) : ℝ) * ((n : ℝ) + (m : ℝ) + 1) ^ ((β + 1) * d_leaf) := by
   have hm_le : m_leaf ≤ C_B * (n + m + 1) ^ (β + 1) := by
-    calc
-      m_leaf ≤ C_B * Nat.clog 2 n ^ β * n := hm.trans (Nat.mul_le_mul_right n hB)
-      _ ≤ C_B * n ^ β * n := Nat.mul_le_mul_right n
-          (Nat.mul_le_mul_left C_B (Nat.pow_le_pow_left (Nat.clog_le_self 2 n) β))
-      _ = C_B * n ^ (β + 1) := by rw [pow_succ]; ring
-      _ ≤ C_B * (n + m + 1) ^ (β + 1) :=
-        Nat.mul_le_mul_left C_B (Nat.pow_le_pow_left (by omega) (β + 1))
+    have h1 : m_leaf ≤ C_B * n ^ (β + 1) :=
+      (hm.trans (Nat.mul_le_mul_right n
+        (hB.trans (Nat.mul_le_mul_left C_B (Nat.pow_le_pow_left (Nat.clog_le_self 2 n) β))))
+        ).trans_eq (by rw [pow_succ]; ring)
+    exact h1.trans (Nat.mul_le_mul_left C_B (Nat.pow_le_pow_left (by omega) (β + 1)))
   have hn1_le : n + 1 ≤ (n + m + 1) ^ (β + 1) :=
     (by omega : n + 1 ≤ n + m + 1).trans (Nat.le_self_pow (by omega) _)
   have hsum_real : (n : ℝ) + (m_leaf : ℝ) + 1 ≤
       ((C_B + 1 : ℕ) : ℝ) * ((n : ℝ) + (m : ℝ) + 1) ^ (β + 1) := by
-    have hnat : n + m_leaf + 1 ≤ (C_B + 1) * (n + m + 1) ^ (β + 1) :=
-      (Nat.add_right_comm n m_leaf 1).le.trans ((Nat.add_le_add hn1_le hm_le).trans_eq (by ring))
-    exact_mod_cast hnat
-  calc
-    ((n : ℝ) + (m_leaf : ℝ) + 1) ^ d_leaf
-        ≤ (((C_B + 1 : ℕ) : ℝ) * ((n : ℝ) + (m : ℝ) + 1) ^ (β + 1)) ^ d_leaf := by gcongr
-    _ = (((C_B + 1) ^ d_leaf : ℕ) : ℝ) * ((n : ℝ) + (m : ℝ) + 1) ^ ((β + 1) * d_leaf) := by
-      rw [mul_pow, ← pow_mul]; push_cast; rfl
+    exact_mod_cast (show n + m_leaf + 1 ≤ (C_B + 1) * (n + m + 1) ^ (β + 1) by nlinarith)
+  exact (pow_le_pow_left₀ (by positivity) hsum_real d_leaf).trans_eq
+    (by rw [mul_pow, ← pow_mul]; push_cast; rfl)
 
 private theorem rpow_two_mul_le_add_one {x A : ℝ} (n : ℕ)
     (hx : (2 : ℝ) ^ x ≤ (2 : ℝ) ^ (1 * interpolationScale n)) :
@@ -758,34 +682,30 @@ private theorem uniform_tree_leaf_time_bound
     dsimp only [G]; split_ifs <;> [exact le_max_right _ _; exact le_rfl]
   have hG_large (n : ℕ) (hnot : ¬ fb n) : G n = F_main n := by
     simp only [G, hnot, ↓reduceIte]
-  have hK : (K_coeff : ℝ) =
-      (C_node : ℝ) + (C_init_coeff : ℝ) + (((C_B + 1) ^ d_leaf : ℕ) : ℝ) := by
-    dsimp only [K_coeff]; push_cast; rfl
-  have hC_cast : (C_large : ℝ) = (C_T : ℝ) * (K_coeff : ℝ) := by
-    dsimp only [C_large]; push_cast; rfl
+  have hC_cast : (C_large : ℝ) = (C_T : ℝ) *
+      ((C_node : ℝ) + (C_init_coeff : ℝ) + (((C_B + 1) ^ d_leaf : ℕ) : ℝ)) := by
+    dsimp only [C_large, K_coeff]; push_cast; rfl
   clear_value G K_coeff C_large
   obtain ⟨C_total, hC⟩ := uniform_bound_of_eventually (time := time) (G := G)
-    (d := d_total) (C_large := C_large) hA_pos
+    (d := d_total) (C_large := C_large) (A := A_total)
     (fun n m => by
       have hbase1 : (1 : ℝ) ≤ (n : ℝ) + (m : ℝ) + 1 := by
         linarith [(Nat.cast_nonneg n : (0 : ℝ) ≤ n), (Nat.cast_nonneg m : (0 : ℝ) ≤ m)]
-      have hd_ex : ((n : ℝ) + (m : ℝ) + 1) ^ d_exhaust ≤ ((n : ℝ) + (m : ℝ) + 1) ^ d_total :=
-        pow_le_pow_right₀ hbase1 (le_max_left _ _)
-      have hd_node : ((n : ℝ) + (m : ℝ) + 1) ^ d_node ≤ ((n : ℝ) + (m : ℝ) + 1) ^ d_total :=
-        pow_le_pow_right₀ hbase1 ((le_max_left _ _).trans (le_max_right _ _))
-      have hd_leaf_deg :
-          ((n : ℝ) + (m : ℝ) + 1) ^ ((β + 1) * d_leaf) ≤ ((n : ℝ) + (m : ℝ) + 1) ^ d_total :=
-        pow_le_pow_right₀ hbase1 ((le_max_right _ _).trans (le_max_right _ _))
+      have hpow (k : ℕ) (hk : k ≤ d_total) :
+          ((n : ℝ) + (m : ℝ) + 1) ^ k ≤ ((n : ℝ) + (m : ℝ) + 1) ^ d_total :=
+        pow_le_pow_right₀ hbase1 hk
       have hd_pos : (1 : ℝ) ≤ ((n : ℝ) + (m : ℝ) + 1) ^ d_total := one_le_pow₀ hbase1
-      have hpoly_nn : (0 : ℝ) ≤ ((n : ℝ) + (m : ℝ) + 1) ^ d_total := zero_le_one.trans hd_pos
       have hA_le : (2 : ℝ) ^ (A_sys * interpolationScale n) ≤
           (2 : ℝ) ^ (A' * interpolationScale n) :=
         Real.rpow_le_rpow_of_exponent_le one_le_two
           (mul_le_mul_of_nonneg_right (le_max_left A_sys 0) (interpolationScale_nonneg n))
+      have hd_ex := hpow d_exhaust (le_max_left _ _)
+      have hd_node := hpow d_node ((le_max_left _ _).trans (le_max_right _ _))
+      have hd_leaf_deg := hpow ((β + 1) * d_leaf) ((le_max_right _ _).trans (le_max_right _ _))
       clear_value d_total A' A_total
       rcases htime n m with ⟨hfb_cond, hfb⟩ | ⟨B_n, m_leaf, P_leaf, hm, hB, hP, htr⟩
       · exact (hfb.trans_eq (by ring)).trans
-          (mul_le_mul hd_ex (hG_ex n hfb_cond) (by positivity) hpoly_nn)
+          (mul_le_mul hd_ex (hG_ex n hfb_cond) (by positivity) (by positivity))
       · have hleaf_poly : ((n : ℝ) + (m_leaf : ℝ) + 1) ^ d_leaf ≤
             (((C_B + 1) ^ d_leaf : ℕ) : ℝ) * ((n : ℝ) + (m : ℝ) + 1) ^ d_total :=
           (leaf_poly_le_input_poly d_leaf hm hB).trans (by gcongr)
@@ -793,7 +713,7 @@ private theorem uniform_tree_leaf_time_bound
             (2 : ℝ) ^ ((C_q : ℝ) * ((Nat.clog 2 n : ℝ) + 1) ^ d_q) :=
           query_term_le_two_pow_succ_clog hm hB hP
         clear_value C_q d_q
-        refine htr.trans (le_trans ?_ (mul_le_mul_of_nonneg_left (hG_main n) hpoly_nn))
+        refine htr.trans (le_trans ?_ (mul_le_mul_of_nonneg_left (hG_main n) (by positivity)))
         calc _ ≤ T n * ((C_node : ℝ) * ((n : ℝ) + (m : ℝ) + 1) ^ d_total +
               (C_init_coeff : ℝ) * (2 : ℝ) ^ ((C_init : ℝ) * (Nat.clog 2 n : ℝ) ^ d_init) *
                 ((n : ℝ) + (m : ℝ) + 1) ^ d_total +
@@ -805,7 +725,9 @@ private theorem uniform_tree_leaf_time_bound
               · gcongr
               · exact le_mul_of_one_le_right (by positivity) hd_pos
               · gcongr
-          _ = _ := by dsimp only [F_main]; ring)
+          _ = ((n : ℝ) + (m : ℝ) + 1) ^ d_total * F_main n := by
+              dsimp only [F_main]
+              ring)
     (by
       clear_value C_q d_q d_total
       filter_upwards [hfb_ev, hT_ev,
@@ -832,7 +754,7 @@ private theorem uniform_tree_leaf_time_bound
               exact mul_le_mul_of_nonneg_left (rpow_two_mul_le_add_one (A := A') n hq_ev)
                 (Nat.cast_nonneg _)
         _ = (C_large : ℝ) * (2 : ℝ) ^ (A_total * interpolationScale n) := by
-            rw [hC_cast, hK, h2]
+            rw [hC_cast, h2]
             ring)
   exact ⟨C_total, d_total, A_total, hA_pos, hC⟩
 

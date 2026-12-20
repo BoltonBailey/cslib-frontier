@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Analysis.Asymptotics.CostBound
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.Size
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Tactic.LinarithCast
@@ -41,7 +42,7 @@ halving-recurrence call-count bounds, and the positive-integer-witness character
 
 public section
 
-open Asymptotics Filter
+open Asymptotics Cslib.ForMathlib.Asymptotics Filter
 
 namespace Cslib
 
@@ -58,15 +59,10 @@ theorem isBigO_iff_exists_pos_nat {f g : ℕ → ℝ}
     refine ⟨max ⌈C⌉₊ 1, max n₀ 1, by omega, by omega, fun n hn ↦ ?_⟩
     obtain ⟨hgn, hbound⟩ := hn₀ n ((le_max_left _ _).trans hn)
     rw [Real.norm_of_nonneg hgn] at hbound
-    calc f n ≤ ‖f n‖ := le_abs_self _
-      _ ≤ C * g n := hbound
-      _ ≤ (max ⌈C⌉₊ 1 : ℕ) * g n := mul_le_mul_of_nonneg_right
-          ((Nat.le_ceil C).trans (Nat.cast_le.mpr (le_max_left _ _))) hgn
+    exact (Real.le_norm_self _).trans <| hbound.trans <| mul_le_mul_of_nonneg_right
+      ((Nat.le_ceil C).trans (Nat.cast_le.mpr (le_max_left _ _))) hgn
   · rintro ⟨c, n₀, -, -, hle⟩
-    refine IsBigO.of_bound (c : ℝ) ?_
-    filter_upwards [hf, hg, eventually_ge_atTop n₀] with n hfn hgn hn
-    rw [Real.norm_of_nonneg hfn, Real.norm_of_nonneg hgn]
-    exact hle n hn
+    exact IsBigO.of_eventually_le_mul (c : ℝ) hf (eventually_atTop.mpr ⟨n₀, hle⟩)
 
 namespace Nat
 
@@ -82,60 +78,55 @@ theorem size_le_two_mul_logb {n : ℕ} (hn : 2 ≤ n) :
 
 /-- Binary bit-length `Nat.size` is `O(log₂ n)` along `Filter.atTop`. -/
 theorem size_isBigO_logb :
-    (fun n : ℕ ↦ (n.size : ℝ)) =O[atTop] fun n ↦ Real.logb 2 n := by
-  refine IsBigO.of_bound 2 ?_
-  filter_upwards [eventually_ge_atTop 2] with n hn
-  rw [Real.norm_natCast]
-  exact (size_le_two_mul_logb hn).trans (mul_le_mul_of_nonneg_left (le_abs_self _) two_pos.le)
+    (fun n : ℕ ↦ (n.size : ℝ)) =O[atTop] fun n ↦ Real.logb 2 n :=
+  IsBigO.of_eventually_le_mul 2 (Eventually.of_forall fun _ ↦ Nat.cast_nonneg _)
+    ((eventually_ge_atTop 2).mono fun _ ↦ size_le_two_mul_logb)
 
 /-- Real binary logarithm `Real.logb 2` is `O(Nat.size)` along `Filter.atTop`. -/
 theorem logb_isBigO_size :
-    (fun n : ℕ ↦ Real.logb 2 n) =O[atTop] fun n ↦ (n.size : ℝ) := by
-  refine Filter.Eventually.isBigO ?_
-  filter_upwards [eventually_ge_atTop 1] with n hn
-  rw [Real.norm_of_nonneg (Real.logb_nonneg one_lt_two (by exact_mod_cast hn)),
-    Real.logb_le_iff_le_rpow one_lt_two (by exact_mod_cast hn), Real.rpow_natCast]
-  exact_mod_cast (_root_.Nat.lt_size_self n).le
+    (fun n : ℕ ↦ Real.logb 2 n) =O[atTop] fun n ↦ (n.size : ℝ) :=
+  IsBigO.of_eventually_le
+    ((eventually_ge_atTop 1).mono fun _ hn ↦ Real.logb_nonneg one_lt_two (by exact_mod_cast hn))
+    ((eventually_ge_atTop 1).mono fun n hn ↦ by
+      rw [Real.logb_le_iff_le_rpow one_lt_two (by exact_mod_cast hn), Real.rpow_natCast]
+      exact_mod_cast (_root_.Nat.lt_size_self n).le)
 
 /-- Integer floor binary logarithm `Nat.log 2` is `O(log₂ n)` along `Filter.atTop`. -/
 theorem log_isBigO_logb :
     (fun n : ℕ ↦ (_root_.Nat.log 2 n : ℝ)) =O[atTop] fun n ↦ Real.logb 2 n :=
-  Filter.Eventually.isBigO <| Eventually.of_forall fun n ↦ by
-    rw [Real.norm_natCast]; exact Real.natLog_le_logb n 2
+  IsBigO.of_eventually_le (Eventually.of_forall fun _ ↦ Nat.cast_nonneg _)
+    (Eventually.of_forall fun n ↦ Real.natLog_le_logb n 2)
 
 /-- General halving recurrence bound: if `f 0 = 0` and every positive `w` halves to some
 `w' ≤ w / 2` with `f w ≤ 1 + f w'`, then `f w ≤ w.size`. -/
 theorem le_size_of_halving {f : ℕ → ℕ}
     (hf₀ : f 0 = 0)
     (hf_step : ∀ w : ℕ, 0 < w → ∃ w' ≤ w / 2, f w ≤ 1 + f w') :
-    ∀ w : ℕ, f w ≤ w.size := by
-  intro w
+    ∀ w : ℕ, f w ≤ w.size := fun w ↦ by
   induction w using _root_.Nat.strong_induction_on with
   | ind w ih =>
     cases w with
     | zero => simp [hf₀]
     | succ k =>
       obtain ⟨w', hw', hstep⟩ := hf_step (k + 1) (_root_.Nat.succ_pos k)
-      have ihw' := ih w'
-        (lt_of_le_of_lt hw' (_root_.Nat.div_lt_self (_root_.Nat.succ_pos k) (by decide)))
-      have hmono := _root_.Nat.size_le_size hw'
-      have hsize := _root_.Nat.size_div_two_add_one (_root_.Nat.add_one_ne_zero k)
+      have := ih w' (hw'.trans_lt (_root_.Nat.div_lt_self (_root_.Nat.succ_pos k) (by decide)))
+      have := _root_.Nat.size_le_size hw'
+      have := _root_.Nat.size_div_two_add_one (_root_.Nat.add_one_ne_zero k)
       omega
 
 /-- Early-stopping halving recurrence bound: if every positive `w` either stops (`f w = 0`) or
 halves to a positive `w' ≤ w / 2` with `f w ≤ 1 + f w'`, then `f w + 1 ≤ w.size` for `0 < w`. -/
 theorem succ_le_size_of_halving {f : ℕ → ℕ}
     (hf_step : ∀ w : ℕ, 0 < w → f w = 0 ∨ ∃ w' : ℕ, 0 < w' ∧ w' ≤ w / 2 ∧ f w ≤ 1 + f w') :
-    ∀ w : ℕ, 0 < w → f w + 1 ≤ w.size := by
-  intro w hw
+    ∀ w : ℕ, 0 < w → f w + 1 ≤ w.size := fun w hw ↦ by
   induction w using _root_.Nat.strong_induction_on with
   | ind w ih =>
     rcases hf_step w hw with hzero | ⟨w', hw'_pos, hw'_le, hstep⟩
     · rw [hzero, zero_add]
       exact _root_.Nat.size_pos.mpr hw
-    · have ihw' := ih w' (lt_of_le_of_lt hw'_le (_root_.Nat.div_lt_self hw (by decide))) hw'_pos
-      have hmono := _root_.Nat.size_le_size hw'_le
-      have hsize := _root_.Nat.size_div_two_add_one hw.ne'
+    · have := ih w' (hw'_le.trans_lt (_root_.Nat.div_lt_self hw (by decide))) hw'_pos
+      have := _root_.Nat.size_le_size hw'_le
+      have := _root_.Nat.size_div_two_add_one hw.ne'
       omega
 
 end Nat
@@ -146,15 +137,10 @@ variable {α : Type*} {size : α → ℕ} {cost : α → ℕ}
 
 /-- A cost at most `a + b * (size x).size` is `O(log₂ (size x))` along `atTop`. -/
 theorem of_le_add_mul_size (a b : ℕ) (h : ∀ x, cost x ≤ a + b * (size x).size) :
-    CostIsBigO Filter.atTop (fun n : ℕ ↦ Real.logb 2 n) size cost := by
-  refine of_le_nat (F := fun n ↦ a + b * n.size)
-    (fun _ _ hmn ↦ _root_.Nat.add_le_add_left
-      (_root_.Nat.mul_le_mul_left b (_root_.Nat.size_le_size hmn)) a) ?_ h
-  refine (IsBigO.of_bound ((a + b : ℕ) : ℝ) ?_).trans Nat.size_isBigO_logb
-  filter_upwards [eventually_ge_atTop 1] with n hn
-  have hsize : 1 ≤ n.size := _root_.Nat.size_pos.mpr (by omega)
-  rw [Real.norm_natCast, Real.norm_natCast]
-  cast_nlinarith
+    CostIsBigO Filter.atTop (fun n : ℕ ↦ Real.logb 2 n) size cost :=
+  of_le_add_mul_of_mono (fun _ _ hmn ↦ _root_.Nat.size_le_size hmn)
+    ((eventually_ge_atTop 1).mono fun _ hn ↦ _root_.Nat.size_pos.mpr hn)
+    Nat.size_isBigO_logb a b h
 
 /-- A cost at most `a + b * Nat.log 2 (size x)` is `O(log₂ (size x))` along `atTop`. -/
 theorem of_le_add_mul_log (a b : ℕ) (h : ∀ x, cost x ≤ a + b * _root_.Nat.log 2 (size x)) :

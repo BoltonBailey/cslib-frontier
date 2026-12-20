@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.Normed.Group.Real
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.Asymptotics.Ring
 
 /-!
 # Asymptotic cost bounds
@@ -35,6 +35,9 @@ exact natural-number bound into an asymptotic one.
 ## Main results
 
 * `Cslib.CostIsBigO.of_le_nat`: export an exact monotone natural-number bound.
+* `Cslib.CostIsBigO.id`: the size function itself is `O(size)`.
+* `Cslib.CostIsBigO.of_le_add_mul_of_mono`: an affine bound `a + b * F (size x)` for an eventually
+  positive monotone `F = O(g)` is `O(g)`.
 * `Cslib.CostIsBigO.of_le_add_mul`: an affine bound `a + b * size` is `O(size)`.
 * `Cslib.CostIsBigO.mono`: a smaller cost has the same bound.
 * `Cslib.CostIsBigO.trans_isBigO`: weaken the comparison function.
@@ -47,7 +50,7 @@ exact natural-number bound into an asymptotic one.
 
 @[expose] public section
 
-open Asymptotics
+open Asymptotics Cslib.ForMathlib.Asymptotics
 
 namespace Cslib
 
@@ -68,6 +71,11 @@ theorem of_le_nat {F : ι → ℕ} (hF : Monotone F) (hO : (fun n => (F n : ℝ)
   ⟨fun n => F n, fun _ _ hab => Nat.cast_le.mpr (hF hab), fun _ => Nat.cast_nonneg _, hO,
     fun a => Nat.cast_le.mpr (h a)⟩
 
+/-- The size function itself is `O(size)` along any filter. -/
+theorem id {l : Filter ℕ} {size : α → ℕ} :
+    CostIsBigO l (fun n : ℕ => (n : ℝ)) size size :=
+  of_le_nat monotone_id (isBigO_refl _ _) fun _ => le_rfl
+
 /-- A cost below a bounded cost has the same bound. -/
 theorem mono {cost' : α → ℕ} (h : CostIsBigO l g size cost) (hle : ∀ a, cost' a ≤ cost a) :
     CostIsBigO l g size cost' := by
@@ -80,15 +88,24 @@ theorem trans_isBigO {g' : ι → ℝ} (h : CostIsBigO l g size cost) (hg : g =O
   obtain ⟨f, hf, hf0, hO, hb⟩ := h
   exact ⟨f, hf, hf0, hO.trans hg, hb⟩
 
+/-- A cost at most `a + b * F (size x)` for an eventually positive monotone `F = O(g)` satisfies
+`CostIsBigO l g size cost`. -/
+theorem of_le_add_mul_of_mono {F : ι → ℕ}
+    (hF : Monotone F) (hF1 : ∀ᶠ n in l, 1 ≤ F n)
+    (hO : (fun n => (F n : ℝ)) =O[l] g)
+    (a b : ℕ) (h : ∀ x, cost x ≤ a + b * F (size x)) :
+    CostIsBigO l g size cost := by
+  refine of_le_nat (F := fun n => a + b * F n)
+    (fun _ _ hmn => Nat.add_le_add_left (Nat.mul_le_mul_left b (hF hmn)) a)
+    ((IsBigO.of_eventually_le_mul ((a + b : ℕ) : ℝ)
+      (Filter.Eventually.of_forall fun _ => Nat.cast_nonneg _) ?_).trans hO) h
+  filter_upwards [hF1] with n hn
+  cast_nlinarith [hn]
+
 /-- A cost at most `a + b * size` is `O(size)` along `atTop`. -/
 theorem of_le_add_mul {size : α → ℕ} (a b : ℕ) (h : ∀ x, cost x ≤ a + b * size x) :
-    CostIsBigO Filter.atTop (fun n : ℕ => (n : ℝ)) size cost := by
-  refine of_le_nat (F := fun n => a + b * n)
-    (fun _ _ hmn => Nat.add_le_add_left (Nat.mul_le_mul_left b hmn) a) ?_ h
-  refine IsBigO.of_bound (a + b) ?_
-  filter_upwards [Filter.eventually_ge_atTop 1] with n hn
-  rw [Real.norm_of_nonneg (by positivity), Real.norm_of_nonneg (by positivity)]
-  cast_nlinarith [hn]
+    CostIsBigO Filter.atTop (fun n : ℕ => (n : ℝ)) size cost :=
+  of_le_add_mul_of_mono monotone_id (Filter.eventually_ge_atTop 1) (isBigO_refl _ _) a b h
 
 end CostIsBigO
 

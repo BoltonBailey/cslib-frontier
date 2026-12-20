@@ -11,12 +11,10 @@ public import CslibFrontier.Computability.Complexity.FineGrained.CountingExponen
 public import Mathlib.Analysis.Asymptotics.Defs
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.Analysis.SublinearEnvelope
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Analysis.Asymptotics.Lemmas
-import Mathlib.Analysis.SpecialFunctions.Log.Base
 
 /-!
 # Single-machine subexponential time (`2 ^ o(μ)`) versus machine families (`∀ δ > 0, ∃ M`)
@@ -91,22 +89,8 @@ public section
 
 namespace Cslib.Complexity
 
-open Cslib.Logic.PL Turing Turing.MultiTapeTM Filter Asymptotics Topology
-
-/-! ### Asymptotic rescaling for `o(n)` exponents -/
-
-private theorem isLittleO_comp_linear {s : ℕ → ℝ}
-    (hs : s =o[atTop] fun n : ℕ => (n : ℝ)) (c d : ℕ) :
-    (fun n : ℕ => s (c * n + d)) =o[atTop] fun n : ℕ => (n : ℝ) := by
-  rcases Nat.eq_zero_or_pos c with rfl | hc
-  · simpa using (isLittleO_const_left.2 (Or.inr
-      (tendsto_norm_atTop_atTop.comp tendsto_natCast_atTop_atTop)) :
-      (fun _ : ℕ => s d) =o[atTop] fun n : ℕ => (n : ℝ))
-  · refine (hs.comp_tendsto (tendsto_atTop_mono (fun n => (Nat.le_mul_of_pos_left n hc).trans
-      (Nat.le_add_right _ d)) tendsto_id)).trans_isBigO
-      (IsBigO.of_bound (c + d) (eventually_atTop.2 ⟨1, fun n hn => ?_⟩))
-    simp only [Function.comp, Real.norm_natCast]
-    cast_nlinarith
+open Cslib.Logic.PL Turing Turing.MultiTapeTM Filter Asymptotics Cslib.ForMathlib.Asymptotics
+  Topology
 
 /-! ### Single-machine subexponential decision and function computation -/
 
@@ -174,43 +158,34 @@ private theorem exists_isLittleO_of_forall_exp_bound {t : α → ℕ} {enc : α 
   let fiber (n : ℕ) : Set ℝ :=
     (fun a : α => (t a : ℝ) / (((enc a).length : ℝ) + 1) ^ e) '' {a : α | μ a = n}
   have hbdd_of_delta : ∀ {δ : ℝ}, 0 < δ → ∃ K : ℝ, 1 ≤ K ∧
-      ∀ n : ℕ, ∀ y ∈ fiber n, y ≤ K * 2 ^ (δ * n) := by
-    intro δ hδ
+      ∀ n : ℕ, ∀ y ∈ fiber n, y ≤ K * 2 ^ (δ * n) := fun {δ} hδ => by
     obtain ⟨c, hc⟩ := h δ hδ
     refine ⟨2 * c + 1, by linarith [(Nat.cast_nonneg c : (0 : ℝ) ≤ c)], ?_⟩
     rintro n _ ⟨a, rfl, rfl⟩
-    have hXP := one_le_mul_of_one_le_of_one_le (Real.one_le_rpow (by norm_num) (by positivity) :
-      (1 : ℝ) ≤ 2 ^ (δ * μ a)) (one_le_pow₀ (by simp) : (1 : ℝ) ≤ (((enc a).length : ℝ) + 1) ^ e)
+    have hXP : (1 : ℝ) ≤ 2 ^ (δ * μ a) * (((enc a).length : ℝ) + 1) ^ e :=
+      one_le_mul_of_one_le_of_one_le (Real.one_le_rpow one_le_two (by positivity))
+        (one_le_pow₀ (by linarith [Nat.cast_nonneg (α := ℝ) (enc a).length]))
     rw [div_le_iff₀ (by positivity)]
     linarith [hc a, le_mul_of_one_le_right (Nat.cast_nonneg c) hXP]
-  have hbdd : ∀ n, BddAbove (fiber n) := fun n => by
-    obtain ⟨K, _, hK⟩ := hbdd_of_delta one_pos
-    exact ⟨K * 2 ^ ((1 : ℝ) * n), fun y hy => hK n y hy⟩
+  have hbdd (n : ℕ) : BddAbove (fiber n) :=
+    let ⟨K, _, hK⟩ := hbdd_of_delta one_pos; ⟨K * 2 ^ ((1 : ℝ) * n), hK n⟩
   let R (n : ℕ) : ℝ := max 1 (sSup (fiber n))
   let s (n : ℕ) : ℝ := Real.logb 2 (R n)
-  have hR1 : ∀ n, 1 ≤ R n := fun n => le_max_left 1 _
-  have hRpos : ∀ n, 0 < R n := fun n => zero_lt_one.trans_le (hR1 n)
-  have hnn : ∀ n, 0 ≤ s n := fun n => Real.logb_nonneg one_lt_two (hR1 n)
-  have hrpow : ∀ n, (2 : ℝ) ^ s n = R n := fun n =>
-    Real.rpow_logb two_pos (by norm_num) (hRpos n)
-  have hbound (a : α) : (t a : ℝ) ≤ 2 ^ s (μ a) * ((enc a).length + 1) ^ e := by
-    rw [hrpow (μ a), ← div_le_iff₀ (by positivity)]
+  have hR1 (n : ℕ) : 1 ≤ R n := le_max_left 1 _
+  have hnn (n : ℕ) : 0 ≤ s n := Real.logb_nonneg one_lt_two (hR1 n)
+  refine ⟨s, hnn, isLittleO_natCast_of_forall_exists_add_mul (Eventually.of_forall hnn)
+      fun ε hε => ?_, fun a => ?_⟩
+  · obtain ⟨K, hK1, hK⟩ := hbdd_of_delta hε
+    refine ⟨Real.logb 2 K, Eventually.of_forall fun n => ?_⟩
+    have hR_le : R n ≤ K * 2 ^ (ε * n) :=
+      max_le (one_le_mul_of_one_le_of_one_le hK1 (Real.one_le_rpow one_le_two (by positivity)))
+        (Real.sSup_le (hK n) (by positivity))
+    have hlog := Real.logb_le_logb_of_le one_lt_two (zero_lt_one.trans_le (hR1 n)) hR_le
+    rwa [Real.logb_mul (zero_lt_one.trans_le hK1).ne' (by positivity),
+      Real.logb_rpow two_pos (by norm_num)] at hlog
+  · rw [Real.rpow_logb two_pos (by norm_num) (zero_lt_one.trans_le (hR1 (μ a))),
+      ← div_le_iff₀ (by positivity)]
     exact (le_csSup (hbdd (μ a)) ⟨a, rfl, rfl⟩).trans (le_max_right 1 _)
-  refine ⟨s, hnn, isLittleO_iff.mpr fun ε hε => ?_, hbound⟩
-  obtain ⟨K, hK1, hK⟩ := hbdd_of_delta (half_pos hε)
-  have hKpos : 0 < K := zero_lt_one.trans_le hK1
-  have hR_le (n : ℕ) : R n ≤ K * 2 ^ ((ε / 2) * n) :=
-    max_le (one_le_mul_of_one_le_of_one_le hK1 (Real.one_le_rpow (by norm_num) (by positivity)))
-      (Real.sSup_le (hK n) (by positivity))
-  let L : ℝ := Real.logb 2 K
-  have hL_nn : 0 ≤ L := Real.logb_nonneg one_lt_two hK1
-  have hs_le (n : ℕ) : s n ≤ L + (ε / 2) * n := by
-    have hlog := Real.logb_le_logb_of_le one_lt_two (hRpos n) (hR_le n)
-    rwa [Real.logb_mul hKpos.ne' (by positivity), Real.logb_rpow two_pos (by norm_num)] at hlog
-  refine eventually_atTop.mpr ⟨⌈2 * L / ε⌉₊, fun n hn => ?_⟩
-  have hceil := (div_le_iff₀ hε).mp ((Nat.le_ceil _).trans (Nat.cast_le.mpr hn))
-  rw [Real.norm_of_nonneg (hnn n), Real.norm_of_nonneg (Nat.cast_nonneg n)]
-  linarith [hs_le n]
 
 /-- **Machine-quantifier characterization of `ComputableInSingleSubexpTime`.** Single-machine
 `2 ^ o(μ)` function computation is equivalent to having *one* machine
@@ -229,8 +204,7 @@ theorem computableInSingleSubexpTime_iff_exists_machine {f : α → β} {encIn :
     refine ⟨c₀ * ⌈K⌉₊ + c₀, fun a => (ht a).trans ?_⟩
     have h := mul_le_mul_of_nonneg_left (two_rpow_mul_pow_le_natCeil_mul_add_of_le
       (L := (encIn a).length) (e := e) (hK (μ a))) (Nat.cast_nonneg c₀ : (0 : ℝ) ≤ c₀)
-    have hpos := mul_nonneg (Nat.cast_nonneg c₀ : (0 : ℝ) ≤ c₀)
-      (by positivity : (0 : ℝ) ≤ 2 ^ (δ * μ a) * (((encIn a).length : ℝ) + 1) ^ e)
+    have hpos : (0 : ℝ) ≤ c₀ * (2 ^ (δ * μ a) * (((encIn a).length : ℝ) + 1) ^ e) := by positivity
     cast_linarith
   · rintro ⟨t, sp, e, hcomp, h⟩
     obtain ⟨s, hnn, hs_o, hbound⟩ := exists_isLittleO_of_forall_exp_bound h
@@ -264,8 +238,7 @@ theorem ComputableInSingleSubexpTime.mono_measure {f : α → β} {encIn : α �
     ComputableInSingleSubexpTime f encIn encOut μ' := by
   obtain ⟨s, e, hnn, hs_o, hO⟩ := h
   obtain ⟨sBar, hmono, hnnBar, hle, hsBar_o⟩ := exists_monotone_isLittleO_ge hnn hs_o
-  refine ⟨fun n => sBar (c * n + c), e, fun n => hnnBar _,
-    isLittleO_comp_linear hsBar_o c c,
+  refine ⟨fun n => sBar (c * n + c), e, fun n => hnnBar _, IsLittleO.comp_nat_linear hsBar_o c c,
     hO.mono 1 (fun a => ?_) fun _ => by positivity⟩
   have h := two_rpow_mul_pow_le_two_rpow_mul_pow (L := (encIn a).length) (d := e) (e := e)
     ((hle (μ a)).trans (hmono (hμ a))) le_rfl
@@ -409,68 +382,55 @@ theorem ComputableInSingleSubexpTime.of_uniformFamily {f : α → β} {μ : α �
     .of_enc_eq (hsched.prod .id') fun _ => rfl
   obtain ⟨dp, _, hmk_deg⟩ := hmk.exists_degree
   obtain ⟨cs, ds, hs_len⟩ := hsched.polyBounded_length.exists_le
-  have hcomp_eq : (evalAt ∘ fun a : α => PrecisionInput.mk (sched a) a) = f :=
-    funext fun a => hcorrect (sched a) a
-  have hfO := hcomp_eq ▸ heval.comp hmk_deg.inO
+  have hfO := (funext fun a => hcorrect (sched a) a :
+    (evalAt ∘ fun a : α => PrecisionInput.mk (sched a) a) = f) ▸ heval.comp hmk_deg.inO
   have hforall : ∀ δ : ℝ, 0 < δ → ∃ C : ℕ, ∀ a : α,
       ((((encIn a).length + 1) ^ dp + T { precision := sched a, input := a } : ℕ) : ℝ) ≤
-        C * (2 ^ (δ * μ a) * ((encIn a).length + 1) ^ (dp + ds * d + e)) + C := by
-    intro δ hδ
-    obtain ⟨M, hM⟩ := exists_nat_gt (1 / δ)
-    have hM_rate : 1 / ((M : ℝ) + 1) ≤ δ := by
-      rw [div_le_iff₀ (by positivity)]
-      linarith [(div_lt_iff₀ hδ).mp hM]
+        C * (2 ^ (δ * μ a) * ((encIn a).length + 1) ^ (dp + ds * d + e)) + C := fun δ hδ => by
+    obtain ⟨M, hM⟩ := exists_nat_one_div_lt hδ
     obtain ⟨N, hN⟩ := htend M
     let C_sched : ℕ := (cs + 1) ^ d
-    let C_total : ℕ := 1 + c * C_sched * 2 ^ N + c
-    refine ⟨C_total, fun a => ?_⟩
+    refine ⟨1 + c * C_sched * 2 ^ N + c, fun a => ?_⟩
     set L1 : ℝ := ((encIn a).length : ℝ) + 1
     have hL1 : 1 ≤ L1 := le_add_of_nonneg_left (Nat.cast_nonneg _)
     have hsched_bound : ((sched a : ℝ) + 1) ^ d ≤ (C_sched : ℝ) * L1 ^ (ds * d) := by
       have hcast : (sched a : ℝ) ≤ cs * L1 ^ ds := by
         simpa [L1] using Nat.cast_le (α := ℝ).mpr (hs_len a)
-      calc ((sched a : ℝ) + 1) ^ d
-          ≤ ((cs + 1 : ℝ) * L1 ^ ds) ^ d := by
-            gcongr
-            linarith [one_le_pow₀ (n := ds) hL1]
-        _ = (C_sched : ℝ) * L1 ^ (ds * d) := by
-          simp only [C_sched, mul_pow, ← pow_mul, Nat.cast_pow, Nat.cast_add, Nat.cast_one]
-    have hexp_bound : (2 : ℝ) ^ ((μ a : ℝ) / (sched a + 1)) ≤
-        (2 ^ N : ℝ) * 2 ^ (δ * μ a) := by
-      have hδμ : 0 ≤ δ * μ a := by positivity
-      have hdiv_le : (μ a : ℝ) / (sched a + 1) ≤ N + δ * μ a := by
-        by_cases hμN : N ≤ μ a
-        · have hMs : M ≤ sched a := hN a hμN
-          calc (μ a : ℝ) / (sched a + 1) ≤ (μ a : ℝ) / (M + 1) := by gcongr
-            _ = 1 / ((M : ℝ) + 1) * μ a := by ring
-            _ ≤ N + δ * μ a := by
-              linarith [mul_le_mul_of_nonneg_right hM_rate (Nat.cast_nonneg (μ a)),
-                (Nat.cast_nonneg N : (0 : ℝ) ≤ N)]
-        · cast_linarith [(not_le.1 hμN).le, div_le_self (Nat.cast_nonneg (μ a))
-            (le_add_of_nonneg_left (Nat.cast_nonneg _) : (1 : ℝ) ≤ sched a + 1)]
+      have h1 : (sched a : ℝ) + 1 ≤ (cs + 1 : ℝ) * L1 ^ ds := by
+        linarith [one_le_pow₀ (n := ds) hL1]
+      exact (pow_le_pow_left₀ (by positivity) h1 d).trans_eq <| by
+        simp only [C_sched, mul_pow, ← pow_mul, Nat.cast_pow, Nat.cast_add, Nat.cast_one]
+    have hexp_bound : (2 : ℝ) ^ ((μ a : ℝ) / (sched a + 1)) ≤ (2 ^ N : ℝ) * 2 ^ (δ * μ a) := by
       rw [← Real.rpow_natCast, ← Real.rpow_add two_pos]
-      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) hdiv_le
-    have hT_le := htime (sched a) a
+      refine Real.rpow_le_rpow_of_exponent_le one_le_two ?_
+      by_cases hμN : N ≤ μ a
+      · have hMs : M ≤ sched a := hN a hμN
+        calc (μ a : ℝ) / (sched a + 1) ≤ (μ a : ℝ) / (M + 1) := by gcongr
+          _ = 1 / ((M : ℝ) + 1) * μ a := by ring
+          _ ≤ N + δ * μ a := by
+              linarith [mul_le_mul_of_nonneg_right hM.le (Nat.cast_nonneg (μ a)),
+                (Nat.cast_nonneg N : (0 : ℝ) ≤ N)]
+      · cast_linarith [(not_le.1 hμN).le, div_le_self (Nat.cast_nonneg (μ a))
+          (le_add_of_nonneg_left (Nat.cast_nonneg _) : (1 : ℝ) ≤ sched a + 1),
+          mul_nonneg hδ.le (Nat.cast_nonneg (μ a))]
     have hprod : ((sched a : ℝ) + 1) ^ d * (2 ^ ((μ a : ℝ) / (sched a + 1)) * L1 ^ e) ≤
         (C_sched * 2 ^ N : ℝ) * (2 ^ (δ * μ a) * L1 ^ (dp + ds * d + e)) := by
-      have hL_grow : L1 ^ (ds * d) * L1 ^ e ≤ L1 ^ (dp + ds * d + e) := by
-        rw [← pow_add]
-        exact pow_le_pow_right₀ hL1 (by omega)
+      have hL_grow : L1 ^ (ds * d) * L1 ^ e ≤ L1 ^ (dp + ds * d + e) :=
+        (pow_add L1 (ds * d) e).symm.trans_le (pow_le_pow_right₀ hL1 (by omega))
       calc ((sched a : ℝ) + 1) ^ d * (2 ^ ((μ a : ℝ) / (sched a + 1)) * L1 ^ e)
-          ≤ ((C_sched : ℝ) * L1 ^ (ds * d)) * (((2 ^ N : ℝ) * 2 ^ (δ * μ a)) * L1 ^ e) :=
-            by gcongr
+          ≤ ((C_sched : ℝ) * L1 ^ (ds * d)) * (((2 ^ N : ℝ) * 2 ^ (δ * μ a)) * L1 ^ e) := by gcongr
         _ = (C_sched * 2 ^ N : ℝ) * (2 ^ (δ * μ a) * (L1 ^ (ds * d) * L1 ^ e)) := by ring
-        _ ≤ (C_sched * 2 ^ N : ℝ) * (2 ^ (δ * μ a) * L1 ^ (dp + ds * d + e)) :=
-            by gcongr
+        _ ≤ _ := by gcongr
     set X : ℝ := 2 ^ (δ * μ a) * L1 ^ (dp + ds * d + e)
     have hc_prod := mul_le_mul_of_nonneg_left hprod (Nat.cast_nonneg c : (0 : ℝ) ≤ c)
-    have hX1 : (1 : ℝ) ≤ 2 ^ (δ * μ a) := Real.one_le_rpow (by norm_num) (by positivity)
     have hdp_le : L1 ^ dp ≤ X :=
-      (pow_le_pow_right₀ hL1 (by omega)).trans (le_mul_of_one_le_left (by positivity) hX1)
+      (pow_le_pow_right₀ hL1 (by omega)).trans
+        (le_mul_of_one_le_left (by positivity) (Real.one_le_rpow one_le_two (by positivity)))
+    have hT_le := htime (sched a) a
+    have hnn_rem : (0 : ℝ) ≤ (c : ℝ) * X + (1 + c * C_sched * 2 ^ N) := by positivity
     have hring : (1 + (c : ℝ) * C_sched * 2 ^ N + c) * X =
         X + (c : ℝ) * ((C_sched * 2 ^ N : ℝ) * X) + (c : ℝ) * X := by ring
-    have hnn_rem : (0 : ℝ) ≤ (c : ℝ) * X + (1 + c * C_sched * 2 ^ N) := by positivity
-    dsimp only [C_total, L1, X] at hT_le hc_prod hdp_le hring hnn_rem ⊢
+    dsimp only [L1, X] at hT_le hc_prod hdp_le hring hnn_rem ⊢
     cast_linarith
   obtain ⟨s, hnn, hs_o, hbound⟩ := exists_isLittleO_of_forall_exp_bound hforall
   exact ⟨s, dp + ds * d + e, hnn, hs_o, ComputableInTimeO.of_computableInO hfO hbound⟩
@@ -543,7 +503,7 @@ theorem ComputableInSingleSubexpTime.SharpKSAT_length_of_numVars {k : ℕ}
     fun φ hφ => (hle _).trans (hmono (Nat.le_add_right_of_le (CNF.numVars_le_mul_length
       (by simpa only [List.all_eq_true, decide_eq_true_eq] using hφ))))
   refine ⟨fun m => sBar (k * m + 0), e', fun _ => hnnBar _,
-    isLittleO_comp_linear hsBar_o k 0, ?_⟩
+    IsLittleO.comp_nat_linear hsBar_o k 0, ?_⟩
   simpa only [ite_all_length_le_SharpKSAT le_rfl] using hite
 
 end Cslib.Complexity

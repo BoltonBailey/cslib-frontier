@@ -123,24 +123,16 @@ theorem Feasible.mul_rowCost_le_of_le_two_mul {β n n' b_occ w_width M' : ℕ}
   have hfrac :
       (n' : ℝ) * (Nat.clog 2 (Nat.clog 2 n') : ℝ) ^ 2 / Real.sqrt (Nat.clog 2 n') ≤
         2 * ((n : ℝ) * (Nat.clog 2 (Nat.clog 2 n) : ℝ) ^ 2 / Real.sqrt (Nat.clog 2 n)) := by
-    rw [mul_div_assoc', div_le_div_iff₀
-      (Real.sqrt_pos.mpr (Nat.cast_pos.mpr hlam'_pos))
+    rw [mul_div_assoc', div_le_div_iff₀ (Real.sqrt_pos.mpr (Nat.cast_pos.mpr hlam'_pos))
       (Real.sqrt_pos.mpr (Nat.cast_pos.mpr hlam_pos))]
-    calc (n' : ℝ) * (Nat.clog 2 (Nat.clog 2 n') : ℝ) ^ 2 * Real.sqrt (Nat.clog 2 n)
-        ≤ (n : ℝ) * (Nat.clog 2 (Nat.clog 2 n) : ℝ) ^ 2 *
-            (2 * Real.sqrt (Nat.clog 2 n')) := by gcongr
-      _ = 2 * ((n : ℝ) * (Nat.clog 2 (Nat.clog 2 n) : ℝ) ^ 2) *
-            Real.sqrt (Nat.clog 2 n') := by ring
-  calc (n' : ℝ) * rowCost β n'
-      ≤ (n' : ℝ) * (1028 * ((β : ℝ) + 3) * (Nat.clog 2 (Nat.clog 2 n') : ℝ) ^ 2 /
-          Real.sqrt (Nat.clog 2 n')) := by gcongr; exact hF.rowCost_bound
-    _ = 1028 * ((β : ℝ) + 3) *
-          ((n' : ℝ) * (Nat.clog 2 (Nat.clog 2 n') : ℝ) ^ 2 / Real.sqrt (Nat.clog 2 n')) := by ring
-    _ ≤ 1028 * ((β : ℝ) + 3) *
-          (2 * ((n : ℝ) * (Nat.clog 2 (Nat.clog 2 n) : ℝ) ^ 2 /
-            Real.sqrt (Nat.clog 2 n))) := by gcongr
-    _ = 2056 * ((β : ℝ) + 3) *
-          ((n : ℝ) * (Nat.clog 2 (Nat.clog 2 n) : ℝ) ^ 2 / Real.sqrt (Nat.clog 2 n)) := by ring
+    exact (by gcongr : (n' : ℝ) * (Nat.clog 2 (Nat.clog 2 n') : ℝ) ^ 2 * Real.sqrt (Nat.clog 2 n) ≤
+      (n : ℝ) * (Nat.clog 2 (Nat.clog 2 n) : ℝ) ^ 2 * (2 * Real.sqrt (Nat.clog 2 n'))).trans_eq
+      (by ring)
+  have hrc := mul_le_mul_of_nonneg_left hF.rowCost_bound (Nat.cast_nonneg n')
+  have hmul := mul_le_mul_of_nonneg_left hfrac (by positivity : (0 : ℝ) ≤ 1028 * ((β : ℝ) + 3))
+  linarith [show (n' : ℝ) * (1028 * ((β : ℝ) + 3) * (Nat.clog 2 (Nat.clog 2 n') : ℝ) ^ 2 /
+      Real.sqrt (Nat.clog 2 n')) = 1028 * ((β : ℝ) + 3) *
+      ((n' : ℝ) * (Nat.clog 2 (Nat.clog 2 n') : ℝ) ^ 2 / Real.sqrt (Nat.clog 2 n')) by ring]
 
 /-! ### 2. Explicit comparison with `interpolationScale n` for `16384 ≤ n` -/
 
@@ -182,16 +174,13 @@ theorem log_add_sixteen_bounds {n : ℕ} (hn : 16384 ≤ n) :
     rw [← one_add_one_eq_two, Real.exp_add]
     nlinarith only [hlog_pow, Real.exp_one_lt_three, Real.exp_pos 1, Real.log_two_gt_d9]
   have hX_le_lam : X ≤ (lam : ℝ) := by
-    have hpow_lam : (n : ℝ) ≤ (2 : ℝ) ^ lam := mod_cast Nat.le_pow_clog one_lt_two n
-    have hn_pow : (n : ℝ) + 16 ≤ (2 : ℝ) ^ (lam + 1) := by rw [pow_succ']; cast_linarith
+    have hn_pow : (n : ℝ) + 16 ≤ (2 : ℝ) ^ (lam + 1) := by
+      rw [pow_succ']; cast_linarith [Nat.le_pow_clog one_lt_two n]
     have hlog : X ≤ ((lam : ℝ) + 1) * Real.log 2 := by real_log [hn_pow, X]
-    calc X ≤ ((lam : ℝ) + 1) * 0.7 :=
-          hlog.trans (mul_le_mul_of_nonneg_left (by linarith [Real.log_two_lt_d9]) (by positivity))
-      _ ≤ lam := by cast_linarith
+    cast_nlinarith [hlog, Real.log_two_lt_d9]
   have hlam_lt_4X : (lam : ℝ) < 4 * X := by
-    have hpow_r : (2 : ℝ) ^ (lam - 1) < (n : ℝ) + 16 :=
-      mod_cast (by omega : 2 ^ (lam - 1) < n + 16)
-    have hlog_lam := Real.log_lt_log (by positivity) hpow_r
+    have hlog_lam := Real.log_lt_log (by positivity)
+      (mod_cast (by omega : 2 ^ (lam - 1) < n + 16) : (2 : ℝ) ^ (lam - 1) < (n : ℝ) + 16)
     rw [Real.log_pow, Nat.cast_sub (Nat.one_le_of_lt hlam14), Nat.cast_one] at hlog_lam
     cast_nlinarith only [hlog_lam, hlam14, Real.log_two_gt_d9]
   have hnu_le_4L : (nu : ℝ) ≤ 4 * L := by
@@ -199,9 +188,9 @@ theorem log_add_sixteen_bounds {n : ℕ} (hn : 16384 ≤ n) :
     have hc : (2 : ℝ) ^ (nu - 1) < (lam : ℝ) :=
       mod_cast (Nat.lt_clog_iff_pow_lt one_lt_two).mp (Nat.sub_one_lt_of_lt hnu4)
     have h1 := Real.log_lt_log (by positivity) (hc.trans hlam_lt_4X)
-    have h4eq : (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) := by norm_num
-    rw [Real.log_pow, Real.log_mul (by norm_num) hX_pos.ne', h4eq, Real.log_pow,
-      Nat.cast_ofNat, Nat.cast_sub (Nat.one_le_of_lt hnu4), Nat.cast_one] at h1
+    rw [Real.log_pow, Real.log_mul (by norm_num) hX_pos.ne',
+      show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.log_pow, Nat.cast_ofNat,
+      Nat.cast_sub (Nat.one_le_of_lt hnu4), Nat.cast_one] at h1
     cast_nlinarith only [h1, hnu4, hL2, Real.log_two_gt_d9, Real.log_two_lt_d9]
   exact ⟨hlam14, (two_mul_cube_le_two_pow_pred hlam14).trans h2pow_lt.le, hX_le_lam, hnu_le_4L⟩
 
@@ -213,19 +202,15 @@ theorem mul_iter_clog_sq_div_sqrt_clog_le_interpolationScale {n : ℕ} (hn : 163
     (n : ℝ) * (Nat.clog 2 (Nat.clog 2 n) : ℝ) ^ 2 / Real.sqrt (Nat.clog 2 n) ≤
       16 * interpolationScale n := by
   obtain ⟨_, _, hX_le_lam, hnu_le_4L⟩ := log_add_sixteen_bounds hn
-  set lam := Nat.clog 2 n
-  set nu := Nat.clog 2 lam
-  set X := Real.log ((n : ℝ) + 16)
-  set L := Real.log X
-  have hsqrtX_pos : 0 < Real.sqrt X := Real.sqrt_pos.mpr (log_add_sixteen_pos n)
-  have hsqrt_le : Real.sqrt X ≤ Real.sqrt (lam : ℝ) := Real.sqrt_le_sqrt hX_le_lam
-  have hnu_sq : (nu : ℝ) ^ 2 ≤ 16 * L ^ 2 :=
-    (pow_le_pow_left₀ (Nat.cast_nonneg nu) hnu_le_4L 2).trans_eq (by ring)
+  have hsqrtX_pos : 0 < Real.sqrt (Real.log ((n : ℝ) + 16)) :=
+    Real.sqrt_pos.mpr (log_add_sixteen_pos n)
+  have hsqrt_le := Real.sqrt_le_sqrt hX_le_lam
+  have hnu_sq : (Nat.clog 2 (Nat.clog 2 n) : ℝ) ^ 2 ≤ 16 * Real.log (Real.log ((n : ℝ) + 16)) ^ 2 :=
+    (pow_le_pow_left₀ (Nat.cast_nonneg _) hnu_le_4L 2).trans_eq (by ring)
   unfold interpolationScale
-  change (n : ℝ) * (nu : ℝ) ^ 2 / Real.sqrt (lam : ℝ) ≤ 16 * ((n : ℝ) * L ^ 2 / Real.sqrt X)
-  calc (n : ℝ) * (nu : ℝ) ^ 2 / Real.sqrt (lam : ℝ)
-      ≤ (n : ℝ) * (16 * L ^ 2) / Real.sqrt X := by gcongr
-    _ = 16 * ((n : ℝ) * L ^ 2 / Real.sqrt X) := by ring
+  exact (by gcongr : (n : ℝ) * (Nat.clog 2 (Nat.clog 2 n) : ℝ) ^ 2 / Real.sqrt (Nat.clog 2 n) ≤
+    (n : ℝ) * (16 * Real.log (Real.log ((n : ℝ) + 16)) ^ 2) /
+      Real.sqrt (Real.log ((n : ℝ) + 16))).trans_eq (by ring)
 
 /-- **Section 5.5 heavy-variable branch exponent bound (printed pp. 38–39):**
 Whenever `16384 ≤ n`, `(n / (Nat.clog 2 n).sqrt : ℝ) ≤ 32 * interpolationScale n`. -/
@@ -237,20 +222,16 @@ theorem div_sqrt_clog_le_interpolationScale {n : ℕ} (hn : 16384 ≤ n) :
   have hsqrt_pos : 1 ≤ lam.sqrt := Nat.le_sqrt.mpr (by omega)
   have hnu_sq1 : (1 : ℝ) ≤ (nu : ℝ) ^ 2 :=
     one_le_pow₀ (Nat.one_le_cast.mpr (Nat.clog_pos one_lt_two (by omega)))
-  have hsqrt_real_pos : 0 < Real.sqrt (lam : ℝ) :=
-    Real.sqrt_pos.mpr (Nat.cast_pos.mpr (by omega))
   have hsqrt_le : Real.sqrt (lam : ℝ) ≤ 2 * (lam.sqrt : ℝ) := by
     have hsq_lam : (lam : ℝ) ≤ ((lam.sqrt : ℝ) + 1) ^ 2 :=
       mod_cast (by simpa only [sq] using (Nat.lt_succ_sqrt lam).le)
     cast_linarith [Real.sqrt_le_iff.mpr ⟨by positivity, hsq_lam⟩]
-  have hdiv_le :
-      ((n / lam.sqrt : ℕ) : ℝ) ≤ 2 * ((n : ℝ) * (nu : ℝ) ^ 2 / Real.sqrt (lam : ℝ)) := by
+  have hdiv_le : ((n / lam.sqrt : ℕ) : ℝ) ≤ 2 * ((n : ℝ) * (nu : ℝ) ^ 2 / Real.sqrt (lam : ℝ)) := by
     refine Nat.cast_div_le.trans ?_
-    rw [mul_div_assoc', div_le_div_iff₀ (Nat.cast_pos.mpr hsqrt_pos) hsqrt_real_pos]
-    calc (n : ℝ) * Real.sqrt (lam : ℝ)
-        ≤ (n : ℝ) * (2 * (lam.sqrt : ℝ)) := by gcongr
-      _ = 2 * ((n : ℝ) * 1) * (lam.sqrt : ℝ) := by ring
-      _ ≤ 2 * ((n : ℝ) * (nu : ℝ) ^ 2) * (lam.sqrt : ℝ) := by gcongr
+    rw [mul_div_assoc', div_le_div_iff₀ (Nat.cast_pos.mpr hsqrt_pos)
+      (Real.sqrt_pos.mpr (Nat.cast_pos.mpr (by omega)))]
+    nlinarith [mul_le_mul_of_nonneg_left hsqrt_le (Nat.cast_nonneg n : (0 : ℝ) ≤ n),
+      mul_le_mul_of_nonneg_left hnu_sq1 (by positivity : (0 : ℝ) ≤ (n : ℝ) * (lam.sqrt : ℝ))]
   linarith [mul_iter_clog_sq_div_sqrt_clog_le_interpolationScale hn]
 
 /-- **Section 5.5 heavy-variable branch count bound:**
@@ -268,13 +249,9 @@ theorem Feasible.mul_rowCost_le_interpolationScale {β n n' b_occ w_width M' : �
     (hF : Feasible β n' b_occ w_width M') (hn : 16384 ≤ n)
     (hn_le : n ≤ 2 * n') (hn'_le : n' ≤ n) :
     (n' : ℝ) * rowCost β n' ≤ 32896 * ((β : ℝ) + 3) * interpolationScale n := by
-  calc (n' : ℝ) * rowCost β n'
-      ≤ 2056 * ((β : ℝ) + 3) *
-          ((n : ℝ) * (Nat.clog 2 (Nat.clog 2 n) : ℝ) ^ 2 / Real.sqrt (Nat.clog 2 n)) :=
-        hF.mul_rowCost_le_of_le_two_mul hn_le hn'_le
-    _ ≤ 2056 * ((β : ℝ) + 3) * (16 * interpolationScale n) := by
-        gcongr; exact mul_iter_clog_sq_div_sqrt_clog_le_interpolationScale hn
-    _ = 32896 * ((β : ℝ) + 3) * interpolationScale n := by ring
+  have h1 := hF.mul_rowCost_le_of_le_two_mul hn_le hn'_le
+  have h2 := mul_iter_clog_sq_div_sqrt_clog_le_interpolationScale hn
+  nlinarith [Nat.cast_nonneg (α := ℝ) β]
 
 /-- **Evaluation-box prefactor bound against `interpolationScale n`:**
 Whenever `16384 ≤ n` and `n' ≤ n`,
@@ -285,28 +262,19 @@ theorem two_mul_numNodes_mul_numGroups_le_interpolationScale {n n' : ℕ}
   obtain ⟨hlam14, hcube_le, hX_le_lam, _⟩ := log_add_sixteen_bounds hn
   set lam := Nat.clog 2 n
   set X := Real.log ((n : ℝ) + 16)
-  set L := Real.log X
   have hQ_le : numNodes n' ≤ lam := (Nat.div_le_self _ _).trans (Nat.clog_mono_right 2 hn'_le)
   have hr_le : numGroups n' ≤ lam :=
     ((Nat.div_le_self _ _).trans (Nat.sqrt_le_self _)).trans (Nat.clog_mono_right 2 hn'_le)
   have hprod_r : 2 * (numNodes n' : ℝ) * (numGroups n' : ℝ) ≤ 2 * (lam : ℝ) ^ 2 := by
-    exact_mod_cast (calc
-      2 * numNodes n' * numGroups n' ≤ 2 * lam * lam :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left 2 hQ_le) hr_le
-      _ = 2 * lam ^ 2 := by ring)
-  have hsqrtX_pos : 0 < Real.sqrt X := Real.sqrt_pos.mpr (log_add_sixteen_pos n)
+    exact_mod_cast (show 2 * numNodes n' * numGroups n' ≤ 2 * lam ^ 2 by nlinarith)
   have hsqrtX_le_lam : Real.sqrt X ≤ (lam : ℝ) :=
     (Real.sqrt_le_sqrt hX_le_lam).trans <| Real.sqrt_le_iff.mpr
       ⟨Nat.cast_nonneg _, le_self_pow₀ (mod_cast (by omega : 1 ≤ lam)) two_ne_zero⟩
   have hcube_r : 2 * (lam : ℝ) ^ 3 ≤ (n : ℝ) := by exact_mod_cast hcube_le
-  have hL_sq1 : (1 : ℝ) ≤ L ^ 2 := one_le_pow₀ (one_lt_log_log_add_sixteen n).le
+  have hL_sq1 : (1 : ℝ) ≤ Real.log X ^ 2 := one_le_pow₀ (one_lt_log_log_add_sixteen n).le
   unfold interpolationScale
-  refine hprod_r.trans ((le_div_iff₀ hsqrtX_pos).mpr ?_)
-  calc 2 * (lam : ℝ) ^ 2 * Real.sqrt X
-      ≤ 2 * (lam : ℝ) ^ 2 * (lam : ℝ) := by gcongr
-    _ = 2 * (lam : ℝ) ^ 3 := by ring
-    _ ≤ (n : ℝ) * 1 := hcube_r.trans_eq (mul_one _).symm
-    _ ≤ (n : ℝ) * L ^ 2 := by gcongr
+  refine hprod_r.trans ((le_div_iff₀ (Real.sqrt_pos.mpr (log_add_sixteen_pos n))).mpr ?_)
+  nlinarith [sq_nonneg (lam : ℝ), Nat.cast_nonneg (α := ℝ) n]
 
 end Cslib.Complexity.SubexponentialSAT.ReplacementParams
 
@@ -370,41 +338,26 @@ theorem Feasible.branch_domainExaminationBound_le_two_pow_interpolationScale [Fi
   set N := Fintype.card ι
   have hpre_pow :
       2 * (numNodes n' : ℝ) * (numGroups n' : ℝ) ≤ (2 : ℝ) ^ (2 * interpolationScale N) :=
-    calc 2 * (numNodes n' : ℝ) * (numGroups n' : ℝ)
-        ≤ interpolationScale N := two_mul_numNodes_mul_numGroups_le_interpolationScale hn hn'_le
-      _ ≤ Real.exp (interpolationScale N) :=
-          (le_add_of_nonneg_right zero_le_one).trans (Real.add_one_le_exp _)
-      _ ≤ (2 : ℝ) ^ (2 * interpolationScale N) :=
-          exp_le_two_rpow_two_mul (interpolationScale_nonneg N)
+    (two_mul_numNodes_mul_numGroups_le_interpolationScale hn hn'_le).trans <|
+      ((le_add_of_nonneg_right zero_le_one).trans (Real.add_one_le_exp _)).trans
+        (exp_le_two_rpow_two_mul (interpolationScale_nonneg N))
   have hrc := hF.mul_rowCost_le_interpolationScale hn hn_le hn'_le
-  have hrc_nonneg : 0 ≤ (n' : ℝ) * rowCost β n' := by
-    unfold rowCost tau
-    have hQ := hF.six_mul_rowBound_le_numNodes
-    have hR := hF.thirtyTwo_le_rowBound
-    have hr := hF.two_le_numGroups
-    have hlog1 : 0 ≤ Real.log (2 * (numNodes n' : ℝ) / rowBound β n') :=
-      Real.log_nonneg ((one_le_div (by cast_linarith)).mpr (by cast_linarith))
-    have hlog2 : 0 ≤ Real.log (2 * (auxDim n' : ℝ) + 1) :=
-      Real.log_nonneg (by cast_linarith)
-    positivity
+  have hrc_nonneg : 0 ≤ (n' : ℝ) * rowCost β n' :=
+    mul_nonneg (Nat.cast_nonneg _) (rowCost_nonneg
+      (by have := hF.thirtyTwo_le_rowBound; omega)
+      (by have := hF.six_mul_rowBound_le_numNodes; omega))
   set M_coeff : ℕ := k * (2 * c + 4) + 4
   have hexp_pow :
       Real.exp ((M_coeff : ℝ) * (n' : ℝ) * rowCost β n') ≤
         (2 : ℝ) ^ ((65792 * M_coeff * (β + 3) : ℕ) * interpolationScale N) :=
-    calc Real.exp ((M_coeff : ℝ) * (n' : ℝ) * rowCost β n')
-        ≤ (2 : ℝ) ^ (2 * ((M_coeff : ℝ) * (n' : ℝ) * rowCost β n')) :=
-          exp_le_two_rpow_two_mul (by rw [mul_assoc]; positivity)
-      _ ≤ (2 : ℝ) ^ ((65792 * M_coeff * (β + 3) : ℕ) * interpolationScale N) :=
-          Real.rpow_le_rpow_of_exponent_le one_le_two (by cast_nlinarith)
-  calc 2 * (numNodes n' : ℝ) * (numGroups n' : ℝ) *
-        Real.exp ((M_coeff : ℝ) * (n' : ℝ) * rowCost β n')
-      ≤ (2 : ℝ) ^ (2 * interpolationScale N) *
-          (2 : ℝ) ^ ((65792 * M_coeff * (β + 3) : ℕ) * interpolationScale N) :=
-        mul_le_mul hpre_pow hexp_pow (Real.exp_pos _).le (by positivity)
-    _ = (2 : ℝ) ^ ((branchExamScaleCoeff β k c : ℝ) * interpolationScale N) := by
-        simp only [branchExamScaleCoeff, M_coeff]
-        push_cast
-        real_log
+    (exp_le_two_rpow_two_mul (by
+      rw [mul_assoc]
+      positivity)).trans
+      (Real.rpow_le_rpow_of_exponent_le one_le_two (by cast_nlinarith))
+  exact (mul_le_mul hpre_pow hexp_pow (Real.exp_pos _).le (by positivity)).trans_eq (by
+    simp only [branchExamScaleCoeff, M_coeff]
+    push_cast
+    real_log)
 
 /-- **Branch-assignment sum bound against `interpolationScale`:**
 Whenever `16384 ≤ Fintype.card ι` and
@@ -426,16 +379,12 @@ theorem sum_branchAssignments_le_two_pow_interpolationScale [Fintype ι] [Decida
       (#(branchAssignments S) : ℝ) ≤ (2 : ℝ) ^ (32 * interpolationScale (Fintype.card ι)) :=
     (mod_cast hbranches : (#(branchAssignments S) : ℝ) ≤ _).trans
       (two_pow_div_sqrt_clog_le_interpolationScale hn)
-  calc ∑ b ∈ branchAssignments S, examSum b
-      ≤ ∑ _b ∈ branchAssignments S,
-          (2 : ℝ) ^ ((A : ℝ) * interpolationScale (Fintype.card ι)) := sum_le_sum hexam
-    _ = (#(branchAssignments S) : ℝ) *
-          (2 : ℝ) ^ ((A : ℝ) * interpolationScale (Fintype.card ι)) := by
-        rw [sum_const, nsmul_eq_mul]
-    _ ≤ (2 : ℝ) ^ (32 * interpolationScale (Fintype.card ι)) *
-          (2 : ℝ) ^ ((A : ℝ) * interpolationScale (Fintype.card ι)) := by gcongr
-    _ = (2 : ℝ) ^ (((A + 32 : ℕ) : ℝ) * interpolationScale (Fintype.card ι)) := by
-        rw [← Real.rpow_add two_pos]; congr 1; push_cast; ring
+  exact ((sum_le_sum hexam).trans_eq (by rw [sum_const, nsmul_eq_mul])).trans <|
+    (mul_le_mul_of_nonneg_right hbranches_r (by positivity)).trans_eq (by
+      rw [← Real.rpow_add two_pos]
+      congr 1
+      push_cast
+      ring)
 
 /-- **Section 5.5 multi-branch `interpolationScale` domain-examination bound (printed p. 39):**
 When `16384 ≤ Fintype.card ι` and

@@ -11,9 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.PlantedClique.CommonNeighborPolyTime
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Topology.Instances.ENNReal.Lemmas
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
-import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Choose.Cast
 import Mathlib.Tactic.Positivity
 
@@ -42,7 +41,7 @@ public section
 
 namespace Cslib.Algorithms.PlantedClique
 
-open Filter Real
+open Filter Real Cslib.ForMathlib.Real
 open scoped Topology
 
 private theorem commonNeighbor_size_promise {n k s : ℕ} {c : ℝ}
@@ -74,14 +73,14 @@ private theorem eventually_sub_size {k : ℕ → ℕ} {c : ℝ} (hc : 0 < c)
 private theorem tendsto_nat_mul_exp_neg_div {k : ℕ → ℕ} {c a : ℝ}
     (hc : 0 < c) (ha : 0 < a) (hk : ∀ᶠ n : ℕ in atTop, c * sqrt n ≤ (k n : ℝ)) :
     Tendsto (fun n : ℕ => (n : ℝ) * exp (-(k n : ℝ) / a)) atTop (𝓝 0) := by
-  have hsqrt : Tendsto (fun n : ℕ => (n : ℝ) * exp (-(c / a) * sqrt n)) atTop (𝓝 0) := by
-    simpa only [Function.comp_def, rpow_two, sq_sqrt (Nat.cast_nonneg _)] using
-      (tendsto_rpow_mul_exp_neg_mul_atTop_nhds_zero 2 (c / a) (by positivity)).comp
-        (tendsto_sqrt_atTop.comp (tendsto_natCast_atTop_atTop (R := ℝ)))
+  have hsqrt : Tendsto (fun n : ℕ => (n : ℝ) * exp (-(c / a * sqrt n))) atTop (𝓝 0) := by
+    simpa only [Function.comp_def, rpow_one, ← sqrt_eq_rpow] using
+      (tendsto_rpow_mul_exp_neg_mul_rpow 1 (div_pos hc ha) (by norm_num : (0 : ℝ) < 1 / 2)).comp
+        (tendsto_natCast_atTop_atTop (R := ℝ))
   refine squeeze_zero' (Eventually.of_forall fun _ => by positivity) ?_ hsqrt
   filter_upwards [hk] with n hn
   gcongr
-  rw [neg_div, neg_mul, neg_le_neg_iff, div_mul_eq_mul_div, div_le_div_iff_of_pos_right ha]
+  rw [neg_div, neg_le_neg_iff, div_mul_eq_mul_div, div_le_div_iff_of_pos_right ha]
   exact hn
 
 private theorem choose_mul_inv_pow_le_exp {n r : ℕ} (hn : 0 < n)
@@ -99,20 +98,17 @@ private theorem choose_mul_inv_pow_le_exp {n r : ℕ} (hn : 0 < n)
 private theorem eventually_choose_log_bound {k : ℕ → ℕ} {c : ℝ}
     (hc : 0 < c) (hk : ∀ᶠ n : ℕ in atTop, c * sqrt n ≤ (k n : ℝ)) :
     ∀ᶠ n : ℕ in atTop, log n + 1 ≤ (((k n / 4 : ℕ) : ℝ) - 1) / 2 * log 2 := by
-  have hlog2 : (1 : ℝ) / 2 ≤ log 2 := by
-    have := one_sub_inv_le_log_of_pos two_pos; norm_num at this; exact this
-  filter_upwards [hk,
-    (tendsto_natCast_atTop_atTop (R := ℝ)).eventually
-      ((isLittleO_log_rpow_atTop (r := 1 / 2) (by norm_num)).bound (by positivity : 0 < c / 64)),
-    ((tendsto_sqrt_atTop.comp tendsto_natCast_atTop_atTop).const_mul_atTop hc).eventually_ge_atTop
-      64] with n hn hlogn hlarge
-  have hlogn' : log n ≤ c / 64 * sqrt n :=
-    (le_abs_self _).trans <| by
-      simpa only [Real.norm_eq_abs, ← sqrt_eq_rpow, abs_of_nonneg (sqrt_nonneg _)] using hlogn
-  simp only [Function.comp_apply] at hlarge
+  filter_upwards [hk, (tendsto_natCast_atTop_atTop (R := ℝ)).eventually
+      (eventually_mul_log_add_le_rpow (32 / c) (32 / c) (by norm_num : (0 : ℝ) < 1 / 2)),
+    (tendsto_size_atTop hc hk).eventually_ge_atTop 16] with n hn hlogn hk16
+  rw [← sqrt_eq_rpow] at hlogn
+  have hlogn' : log n + 1 ≤ c / 32 * sqrt n := by
+    have := mul_le_mul_of_nonneg_left hlogn (by positivity : (0 : ℝ) ≤ c / 32)
+    have hmul : c / 32 * (32 / c * log n + 32 / c) = log n + 1 := by field_simp
+    linarith
   have hfloor : k n < 4 * (k n / 4) + 4 := by omega
   have hr : (k n : ℝ) / 8 ≤ (k n / 4 : ℕ) - 1 := by cast_linarith [hfloor]
-  nlinarith [mul_le_mul hr hlog2 (by norm_num) (by linarith)]
+  nlinarith [mul_le_mul hr half_le_log_two (by norm_num) (by linarith)]
 
 private theorem tendsto_choose_quarter_inv_pow {k : ℕ → ℕ} {c : ℝ}
     (hc : 0 < c) (hk : ∀ᶠ n : ℕ in atTop, c * sqrt n ≤ (k n : ℝ)) :
@@ -160,20 +156,17 @@ theorem exists_commonNeighbor_seedSize {c : ℝ} (hc : 0 < c) :
       (∀ᶠ n : ℕ in atTop, c * sqrt n ≤ (k n : ℝ)) →
       ∀ᶠ n : ℕ in atTop, 1 ≤ n ∧ 6 ≤ k n - s ∧
         1024 * sqrt ((k n : ℝ) + 2 * n * ((2 : ℝ) ^ s)⁻¹) ≤ (k n - s : ℕ) := by
-  obtain ⟨s, hs⟩ := exists_pow_lt_of_lt_one
-    (by positivity : 0 < c ^ 2 / (16 * (1024 : ℝ) ^ 2)) (by norm_num : (2 : ℝ)⁻¹ < 1)
-  have hs' : 16 * (1024 : ℝ) ^ 2 * ((2 : ℝ) ^ s)⁻¹ ≤ c ^ 2 := by
-    rw [inv_pow] at hs; linarith [(lt_div_iff₀ (by positivity)).mp hs]
+  obtain ⟨s, hs⟩ := (eventually_mul_pow_lt (16 * (1024 : ℝ) ^ 2) (2 : ℝ)⁻¹
+    (by norm_num) (sq_pos_of_pos hc)).exists
+  rw [inv_pow] at hs
   refine ⟨s, fun k hk => ?_⟩
   have hlarge := tendsto_size_atTop hc hk
-  have hremaining := tendsto_size_atTop (by positivity : 0 < c / 2)
-    (eventually_sub_size hc hk s)
-  filter_upwards [hk, eventually_ge_atTop 1,
-    hlarge.eventually_ge_atTop (2 * (s : ℝ)),
-    hlarge.eventually_ge_atTop (8 * (1024 : ℝ) ^ 2),
-    hremaining.eventually_ge_atTop 6] with n hn hn1 hn2 hnC hn6
+  have hremaining := tendsto_size_atTop (half_pos hc) (eventually_sub_size hc hk s)
+  filter_upwards [hk, eventually_ge_atTop 1, hlarge.eventually_ge_atTop (2 * (s : ℝ)),
+    hlarge.eventually_ge_atTop (8 * (1024 : ℝ) ^ 2), hremaining.eventually_ge_atTop 6]
+    with n hn hn1 hn2 hnC hn6
   exact ⟨hn1, by exact_mod_cast hn6,
-    commonNeighbor_size_promise hc hn hs' (by exact_mod_cast hn2) (by exact_mod_cast hnC)⟩
+    commonNeighbor_size_promise hc hn hs.le (by exact_mod_cast hn2) (by exact_mod_cast hnC)⟩
 
 open Cslib.Probability Cslib.Probability.PlantedClique Turing.MultiTapeTM
 

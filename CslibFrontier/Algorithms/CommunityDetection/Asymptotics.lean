@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.CommunityDetection.Final
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Probability.StochasticBlockModel.Recovery
 import Mathlib.Tactic.Linarith
 
@@ -48,14 +49,10 @@ theorem tendsto_searchProblem_recoverSpectral_failure (p q : I)
     (prior : ∀ n, PMF (Fin n → Bool)) (hpq : (q : ℝ) < p) :
     Tendsto (fun n => (searchProblem p q (prior n)).experiment
       (fun G => PMF.pure (recoverSpectral p q G)) false) atTop (𝓝 0) := by
-  have hd : 0 < gap p q := by dsimp [gap]; linarith
-  have hsize : ∀ᶠ n : ℕ in atTop, 200 < (gap p q) ^ 3 * (n : ℝ) :=
-    ((tendsto_natCast_atTop_atTop (R := ℝ)).const_mul_atTop (pow_pos hd 3)).eventually
-      (eventually_gt_atTop 200)
-  apply tendsto_searchProblem_failure_of_eventually_noise_margin p q
-    (fun _ G => recoverSpectral p q G) prior hpq
-  filter_upwards [hsize] with n hn
-  intro g ω hnoise hmargin
+  refine tendsto_searchProblem_failure_of_eventually_noise_margin p q
+    (fun _ G => recoverSpectral p q G) prior hpq ?_
+  filter_upwards [Cslib.ForMathlib.Asymptotics.eventually_const_lt_mul 200
+    (pow_pos (by dsimp only [gap]; linarith : 0 < gap p q) 3)] with n hn g ω hnoise hmargin
   rw [← recoverSpectral_eq_classical]
   exact recoverSpectral_sample_eq_or_not p q g ω hn hnoise hmargin
 

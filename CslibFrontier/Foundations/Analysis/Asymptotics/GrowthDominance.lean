@@ -11,10 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Order.Filter.AtTopBot.Defs
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
-import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -31,6 +30,10 @@ every positive integer to a comparison of rates.
 
 ## Main results
 
+* `Cslib.ForMathlib.Real.half_le_log_two`: elementary `1 / 2 ≤ log 2` bound without
+  `Complex.ExponentialBounds`.
+* `Cslib.ForMathlib.Real.log_pow_le_pow_mul`: explicit elementary dominance
+  `(log x) ^ k ≤ k ^ k * x` for `1 ≤ x`.
 * `Real.eventually_mul_log_rpow_le_rpow`: `C * (log x) ^ a ≤ x ^ b` eventually for `b > 0`.
 * `Real.eventually_log_le_mul_rpow`: `log x ≤ c * x ^ b` eventually for `b, c > 0`.
 * `Real.eventually_logb_le_mul_rpow`: `logb r x ≤ c * x ^ b` eventually for `r > 1` and `b, c > 0`.
@@ -39,6 +42,8 @@ every positive integer to a comparison of rates.
   `b > 0`.
 * `Real.eventually_mul_rpow_le_rpow_rpow`: `C * x ^ a ≤ r ^ (c * x ^ d)` eventually for `r > 1`
   and `c, d > 0`.
+* `Cslib.ForMathlib.Real.tendsto_rpow_mul_exp_neg_mul_rpow`: `x ^ a * exp (-(c * x ^ d)) → 0` for
+  `c, d > 0`.
 * `Real.eventually_mul_pow_lt`: `C * r ^ n < ε` eventually for `|r| < 1` and `ε > 0`.
 * `Cslib.ForMathlib.Real.le_of_mul_log_le_mul_log_mul`: if `a log q ≤ b log (C q)` for all
   positive integers `q` and `C ≠ 0`, then `a ≤ b`; a constant factor does not change the
@@ -55,17 +60,10 @@ namespace Real
 of `x`. -/
 theorem eventually_mul_log_rpow_le_rpow (C a : ℝ) {b : ℝ} (hb : 0 < b) :
     ∀ᶠ x : ℝ in atTop, C * Real.log x ^ a ≤ x ^ b := by
-  have hK : (0 : ℝ) < |C| + 1 := by positivity
-  filter_upwards [(isLittleO_log_rpow_rpow_atTop a hb).bound (inv_pos.mpr hK),
-    eventually_ge_atTop (2 : ℝ)] with x hx hx2
-  have hlog : 0 ≤ Real.log x := Real.log_nonneg (by linarith)
-  have hpow : 0 ≤ Real.log x ^ a := Real.rpow_nonneg hlog a
-  rw [Real.norm_of_nonneg hpow, Real.norm_of_nonneg (Real.rpow_nonneg (by linarith) b),
-    le_inv_mul_iff₀ hK] at hx
-  calc C * Real.log x ^ a
-      ≤ (|C| + 1) * Real.log x ^ a :=
-        mul_le_mul_of_nonneg_right ((le_abs_self C).trans (lt_add_one _).le) hpow
-    _ ≤ x ^ b := hx
+  simpa only [one_mul] using
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_mul_le_of_nonneg
+      (isLittleO_log_rpow_rpow_atTop a hb)
+      ((eventually_ge_atTop (0 : ℝ)).mono fun _ hx => Real.rpow_nonneg hx b) C one_pos
 
 /-- `log x` is eventually bounded by any positive multiple of any positive power of `x`. -/
 theorem eventually_log_le_mul_rpow {b c : ℝ} (hb : 0 < b) (hc : 0 < c) :
@@ -132,6 +130,34 @@ end Real
 namespace Cslib.ForMathlib.Real
 
 open _root_.Real
+
+/-- Elementary lower bound `1 / 2 ≤ Real.log 2`, avoiding `Complex.ExponentialBounds`. -/
+theorem half_le_log_two : (1 / 2 : ℝ) ≤ log 2 := by
+  have h := one_sub_inv_le_log_of_pos two_pos
+  norm_num at h
+  exact h
+
+/-- Explicit elementary dominance `(Real.log x) ^ k ≤ k ^ k * x` for every `k : ℕ` and `1 ≤ x`. -/
+theorem log_pow_le_pow_mul (k : ℕ) {x : ℝ} (hx : 1 ≤ x) :
+    log x ^ k ≤ (k : ℝ) ^ k * x := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · simpa only [pow_zero, one_mul] using hx
+  · have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr hk
+    have hpow : (log x / k) ^ k ≤ (exp (log x / k)) ^ k :=
+      pow_le_pow_left₀ (div_nonneg (log_nonneg hx) hk_pos.le)
+        (by linarith [add_one_le_exp (log x / k)]) k
+    rw [← exp_natCast_mul, mul_div_cancel₀ _ hk_pos.ne', exp_log (by linarith),
+      div_pow, div_le_iff₀ (pow_pos hk_pos k)] at hpow
+    linarith
+
+/-- Any real power `x ^ a` times a stretched exponential decay `exp (-(c * x ^ d))` with
+`c, d > 0` tends to `0` as `x → ∞`. -/
+theorem tendsto_rpow_mul_exp_neg_mul_rpow (a : ℝ) {c d : ℝ} (hc : 0 < c) (hd : 0 < d) :
+    Tendsto (fun x : ℝ => x ^ a * exp (-(c * x ^ d))) atTop (nhds 0) := by
+  refine ((tendsto_rpow_mul_exp_neg_mul_atTop_nhds_zero (a / d) c hc).comp
+    (tendsto_rpow_atTop hd)).congr' ?_
+  filter_upwards [eventually_gt_atTop (0 : ℝ)] with x hx
+  simp only [Function.comp_apply, ← rpow_mul hx.le, mul_div_cancel₀ _ hd.ne', neg_mul]
 
 /-- A constant factor `C` contributes only the bounded term `b log |C|`, so comparing
 `a log q` with `b log (C q)` at every positive integer `q` compares the rates `a` and `b`. -/
