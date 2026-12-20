@@ -14,8 +14,6 @@ import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.Exp
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -90,38 +88,26 @@ theorem one_sub_two_mul_mul_exp_le_dist_polarize {Ω : Type*} [Fintype Ω] (p₀
     (hlam : lam ≠ 0) (ell : ℕ) {k : ℕ} (hk : k ≠ 0) :
     1 - 2 * k * Real.exp (-(ell * dist p₀ p₁ ^ (2 * lam)) / 2) ≤
       dist (polarize p₀ p₁ lam ell k false) (polarize p₀ p₁ lam ell k true) := by
-  -- The direct-product lower bound for the inner pair, at distance `δ ^ λ`.
   have h := one_sub_two_mul_exp_le_dist_iid (xorMix p₀ p₁ lam false) (xorMix p₀ p₁ lam true) ell
   rw [dist_xorMix p₀ p₁ hlam, ← pow_mul, mul_comm lam 2] at h
   rw [polarize, polarize, dist_xorMix _ _ hk]
   set e := Real.exp (-(ell * dist p₀ p₁ ^ (2 * lam)) / 2)
-  have hk1 : (1 : ℝ) ≤ k := Nat.one_le_cast.2 (Nat.one_le_iff_ne_zero.2 hk)
-  have hpos : 0 ≤ e := (Real.exp_pos _).le
   rcases le_or_gt (2 * e) 1 with he | he
-  · -- Bernoulli's inequality: `1 - 2 k e ≤ (1 - 2 e) ^ k`.
-    calc 1 - 2 * k * e = 1 + k * -(2 * e) := by ring
+  · calc 1 - 2 * k * e = 1 + k * -(2 * e) := by ring
       _ ≤ (1 + -(2 * e)) ^ k := one_add_mul_le_pow (by linarith) k
       _ ≤ _ := pow_le_pow_left₀ (by linarith) (by linarith) k
-  · -- Otherwise the left side is negative.
-    have : 1 - 2 * k * e ≤ 0 := by nlinarith
-    exact this.trans (pow_nonneg dist_nonneg k)
+  · exact (show 1 - 2 * k * e ≤ 0 by cast_nlinarith [Nat.one_le_iff_ne_zero.2 hk]).trans
+      (pow_nonneg dist_nonneg k)
 
 /-- `2 k (1 / 2) ^ (2 k + 2) ≤ (1 / 2) ^ k`. -/
 private theorem two_mul_half_pow_le (k : ℕ) :
     2 * k * (1 / 2 : ℝ) ^ (2 * k + 2) ≤ (1 / 2) ^ k := by
-  have hk : (k : ℝ) < 2 ^ k := by exact_mod_cast Nat.lt_two_pow_self
-  have hsplit : (1 / 2 : ℝ) ^ (2 * k + 2) = (1 / 2) ^ k * ((1 / 2) ^ k * (1 / 4)) := by
-    rw [show 2 * k + 2 = k + (k + 2) by ring, pow_add, pow_add]
-    norm_num
-  have hhalf : (2 : ℝ) ^ k * (1 / 2) ^ k = 1 := by
-    rw [← mul_pow]
-    norm_num
-  rw [hsplit]
-  have h0 : (0 : ℝ) ≤ (1 / 2) ^ k := by positivity
-  generalize (1 / 2 : ℝ) ^ k = x at h0 hhalf ⊢
-  have hkx : k * x ≤ 1 := by nlinarith
-  have hkxx : k * x * x ≤ x := by nlinarith
-  nlinarith
+  have hk : (k : ℝ) ≤ 2 ^ k := by exact_mod_cast Nat.lt_two_pow_self.le
+  rw [show 2 * k + 2 = k + k + 2 by omega, pow_add, pow_add]
+  have hkx : (k : ℝ) * (1 / 2 : ℝ) ^ k ≤ 1 := by
+    rw [one_div, inv_pow, ← div_eq_mul_inv]
+    exact (div_le_one (by positivity)).2 hk
+  nlinarith [pow_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 2) k]
 
 /-- **Polarization Lemma** [SahaiVadhan2003, Lemma 3.3 and the remark after its proof], for constant
 thresholds `0 ≤ β < α² ≤ 1`: there are constants `m ≥ 1` and `b` such that, with
@@ -143,46 +129,34 @@ theorem exists_polarization {α β : ℝ} (hβ : 0 ≤ β) (hβα : β < α ^ 2)
             (polarize p₀ p₁ (m * (Nat.log 2 k + 1)) (2 ^ (b * (Nat.log 2 k + 1))) k true) ≤
             (1 / 2) ^ k) := by
   have hα0 : 0 < α := hα.lt_of_ne (by rintro rfl; norm_num at hβα; linarith)
-  have hα2 : 0 < α ^ 2 := by positivity
-  -- Choose `m` with `(β / α²) ^ m < 1 / 64`.
-  have hr0 : 0 ≤ β / α ^ 2 := div_nonneg hβ hα2.le
-  have hr1 : β / α ^ 2 < 1 := (div_lt_one hα2).2 hβα
+  have hr1 : β / α ^ 2 < 1 := (div_lt_one (by positivity)).2 hβα
   obtain ⟨n, hn⟩ := exists_pow_lt_of_lt_one (show (0 : ℝ) < 1 / 64 by norm_num) hr1
-  obtain ⟨m, hm⟩ : ∃ m, m = n + 1 := ⟨_, rfl⟩
-  have hm0 : m ≠ 0 := by omega
-  have hrm : (β / α ^ 2) ^ m < 1 / 64 :=
-    (pow_le_pow_of_le_one hr0 hr1.le (show n ≤ m by omega)).trans_lt hn
-  -- `A = α ^ (2 m)` bounds `δ ^ (2 m)` from below on the far side.
-  obtain ⟨A, hA⟩ : ∃ A : ℝ, A = α ^ (2 * m) := ⟨_, rfl⟩
-  have hA0 : 0 < A := hA ▸ pow_pos hα0 _
-  have hA1 : A ≤ 1 := hA ▸ pow_le_one₀ hα hα1
+  let m := n + 1
+  set A : ℝ := α ^ (2 * m)
+  have hA0 : 0 < A := by positivity
   have hβm : β ^ m < A / 64 := by
-    rw [div_pow, ← pow_mul, ← hA, div_lt_iff₀ hA0] at hrm
+    have hrm : (β / α ^ 2) ^ m < 1 / 64 :=
+      (pow_le_pow_of_le_one (by positivity) hr1.le (Nat.le_succ n)).trans_lt hn
+    rw [div_pow, ← pow_mul, div_lt_iff₀ hA0] at hrm
     linarith
-  -- Choose `b` with `8 / A ≤ 2 ^ b < 18 / A`.
-  obtain ⟨b, hb⟩ : ∃ b, b = Nat.clog 2 ⌈8 / A⌉₊ := ⟨_, rfl⟩
-  have hceil0 : ⌈8 / A⌉₊ ≠ 0 := (Nat.ceil_pos.2 (by positivity)).ne'
-  have hb_lt : (2 : ℝ) ^ b < 18 / A := by
+  let b := Nat.clog 2 ⌈8 / A⌉₊
+  have hfar : 8 ≤ (2 : ℝ) ^ b * A := (div_le_iff₀ hA0).1 <|
+    (Nat.le_ceil _).trans (by exact_mod_cast Nat.le_pow_clog one_lt_two _)
+  have hnear : (2 : ℝ) ^ b * β ^ m ≤ 1 / 2 := by
     have h₁ : (2 : ℝ) ^ b ≤ 2 * ⌈8 / A⌉₊ := by
-      rw [hb]; exact_mod_cast Nat.pow_clog_le_mul one_lt_two hceil0
+      exact_mod_cast Nat.pow_clog_le_mul one_lt_two (Nat.ceil_pos.2 (by positivity)).ne'
     have h₂ := Nat.ceil_lt_add_one (show (0 : ℝ) ≤ 8 / A by positivity)
-    have h₃ : 1 ≤ 1 / A := by rw [le_div_iff₀ hA0]; linarith
-    have h₄ : (18 : ℝ) / A = 2 * (8 / A + 1 / A) := by ring
-    linarith
-  have hfar : 8 ≤ 2 ^ b * A := by
-    rw [← div_le_iff₀ hA0]
-    exact (Nat.le_ceil _).trans (by rw [hb]; exact_mod_cast Nat.le_pow_clog one_lt_two _)
-  have hnear : 2 ^ b * β ^ m ≤ 1 / 2 := by
+    have h₃ : 1 ≤ 1 / A := (le_div_iff₀ hA0).2 (by nlinarith [pow_le_one₀ hα hα1 (n := 2 * m)])
+    have hb_lt : (2 : ℝ) ^ b < 18 / A := by
+      linarith [show (18 : ℝ) / A = 2 * (8 / A + 1 / A) by ring]
     have := mul_le_mul hb_lt.le hβm.le (pow_nonneg hβ m) (by positivity)
     rw [show 18 / A * (A / 64) = 18 / 64 by field_simp] at this
     linarith
-  refine ⟨m, b, hm0, ?_, polynomiallyBounded_two_pow_mul_log b, ?_⟩
-  · simpa only [Nat.log2_eq_log_two] using polynomiallyBounded_mul_log2_add_one m
-  intro Ω _ p₀ p₁ k
-  -- The number of rounds `j = ⌊log₂ k⌋ + 1` satisfies `k + 1 ≤ 2 ^ j`.
-  have hkj : ((k + 1 : ℕ) : ℝ) ≤ ((2 ^ (Nat.log 2 k + 1) : ℕ) : ℝ) :=
-    Nat.cast_le.2 (Nat.lt_pow_succ_log_self one_lt_two k)
-  push_cast at hkj
+  refine ⟨m, b, Nat.succ_ne_zero n,
+    by simpa only [Nat.log2_eq_log_two] using polynomiallyBounded_mul_log2_add_one m,
+    polynomiallyBounded_two_pow_mul_log b, fun p₀ p₁ k => ?_⟩
+  have hkj : (k + 1 : ℝ) ≤ (2 : ℝ) ^ (Nat.log 2 k + 1) := by
+    exact_mod_cast Nat.lt_pow_succ_log_self one_lt_two k
   generalize hj : Nat.log 2 k + 1 = j at hkj ⊢
   have hj0 : j ≠ 0 := by omega
   rcases eq_or_ne k 0 with rfl | hk
@@ -191,44 +165,32 @@ theorem exists_polarization {α β : ℝ} (hβ : 0 ≤ β) (hβα : β < α ^ 2)
   have hk1 : (1 : ℝ) ≤ k := Nat.one_le_cast.2 (Nat.one_le_iff_ne_zero.2 hk)
   constructor
   · intro hd
-    refine le_trans ?_
-      (one_sub_two_mul_mul_exp_le_dist_polarize p₀ p₁ (Nat.mul_ne_zero hm0 hj0) _ hk)
-    refine sub_le_sub_left ?_ 1
-    -- The exponent is at least `(k + 1) ^ 3`.
-    have hX : (k + 1 : ℝ) ^ 3 ≤
-        ((2 ^ (b * j) : ℕ) : ℝ) * dist p₀ p₁ ^ (2 * (m * j)) := by
-      have hdpow : (A ^ j : ℝ) ≤ dist p₀ p₁ ^ (2 * (m * j)) := by
-        rw [hA, ← pow_mul, show 2 * m * j = 2 * (m * j) by ring]
-        exact pow_le_pow_left₀ hα hd _
+    refine (sub_le_sub_left ?_ 1).trans
+      (one_sub_two_mul_mul_exp_le_dist_polarize p₀ p₁ (Nat.mul_ne_zero (Nat.succ_ne_zero n) hj0) _
+        hk)
+    have hX : (k + 1 : ℝ) ^ 3 ≤ ((2 ^ (b * j) : ℕ) : ℝ) * dist p₀ p₁ ^ (2 * (m * j)) := by
       calc (k + 1 : ℝ) ^ 3 ≤ ((2 : ℝ) ^ j) ^ 3 := pow_le_pow_left₀ (by positivity) hkj 3
-        _ = (8 : ℝ) ^ j := by rw [← pow_mul, mul_comm, pow_mul]; norm_num
+        _ = 8 ^ j := by rw [← pow_mul, mul_comm, pow_mul]; norm_num
         _ ≤ (2 ^ b * A) ^ j := pow_le_pow_left₀ (by norm_num) hfar j
         _ = ((2 ^ (b * j) : ℕ) : ℝ) * A ^ j := by push_cast; rw [mul_pow, ← pow_mul]
-        _ ≤ ((2 ^ (b * j) : ℕ) : ℝ) * dist p₀ p₁ ^ (2 * (m * j)) := by gcongr
+        _ ≤ _ := by
+          rw [← pow_mul, show 2 * m * j = 2 * (m * j) by ring]
+          exact mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hα hd _) (by positivity)
     have hcube : 2 * (k + 1 : ℝ) ≤ (k + 1) ^ 3 / 2 := by
-      have : 0 ≤ ((k : ℝ) - 1) * (k + 1) * (k + 3) := by
-        apply mul_nonneg (mul_nonneg _ _) _ <;> linarith
-      nlinarith
-    have hexp : Real.exp (-(((2 ^ (b * j) : ℕ) : ℝ) * dist p₀ p₁ ^ (2 * (m * j))) / 2) ≤
-        (1 / 2) ^ (2 * k + 2) := by
-      calc Real.exp (-(((2 ^ (b * j) : ℕ) : ℝ) * dist p₀ p₁ ^ (2 * (m * j))) / 2)
-          ≤ Real.exp (((2 * k + 2 : ℕ) : ℝ) * (-1)) := by
-            apply Real.exp_le_exp.2
-            cast_linarith
-        _ = Real.exp (-1) ^ (2 * k + 2) := Real.exp_natCast_mul _ _
-        _ ≤ (1 / 2) ^ (2 * k + 2) :=
-          pow_le_pow_left₀ (Real.exp_pos _).le Real.exp_neg_one_lt_half.le _
-    calc 2 * (k : ℝ) * Real.exp (-(((2 ^ (b * j) : ℕ) : ℝ) * dist p₀ p₁ ^ (2 * (m * j))) / 2)
-        ≤ 2 * k * (1 / 2) ^ (2 * k + 2) :=
-          mul_le_mul_of_nonneg_left hexp (by positivity)
-      _ ≤ (1 / 2) ^ k := two_mul_half_pow_le k
+      nlinarith [mul_nonneg (sub_nonneg.2 hk1) (show (0 : ℝ) ≤ (k + 1) * (k + 3) by positivity)]
+    refine (mul_le_mul_of_nonneg_left ?_ (by positivity)).trans (two_mul_half_pow_le k)
+    calc Real.exp (-(((2 ^ (b * j) : ℕ) : ℝ) * dist p₀ p₁ ^ (2 * (m * j))) / 2)
+        ≤ Real.exp (((2 * k + 2 : ℕ) : ℝ) * (-1)) := Real.exp_le_exp.2 (by cast_linarith)
+      _ = Real.exp (-1) ^ (2 * k + 2) := Real.exp_natCast_mul _ _
+      _ ≤ (1 / 2) ^ (2 * k + 2) :=
+        pow_le_pow_left₀ (Real.exp_pos _).le Real.exp_neg_one_lt_half.le _
   · intro hd
     refine (dist_polarize_le p₀ p₁ _ _ k).trans (pow_le_pow_left₀ (by positivity) ?_ k)
     calc ((2 ^ (b * j) : ℕ) : ℝ) * dist p₀ p₁ ^ (m * j)
-        ≤ ((2 ^ (b * j) : ℕ) : ℝ) * β ^ (m * j) :=
-          mul_le_mul_of_nonneg_left (pow_le_pow_left₀ dist_nonneg hd _) (by positivity)
-      _ = (2 ^ b * β ^ m) ^ j := by push_cast; rw [mul_pow, ← pow_mul, ← pow_mul]
-      _ ≤ (1 / 2) ^ j := pow_le_pow_left₀ (by positivity) hnear j
-      _ ≤ 1 / 2 := pow_le_of_le_one (by norm_num) (by norm_num) hj0
+        ≤ (2 ^ b * β ^ m) ^ j := by
+          push_cast; rw [mul_pow, ← pow_mul, ← pow_mul]
+          exact mul_le_mul_of_nonneg_left (pow_le_pow_left₀ dist_nonneg hd _) (by positivity)
+      _ ≤ 1 / 2 := (pow_le_pow_left₀ (by positivity) hnear j).trans
+          (pow_le_of_le_one (by norm_num) (by norm_num) hj0)
 
 end Cslib.Probability.PMF

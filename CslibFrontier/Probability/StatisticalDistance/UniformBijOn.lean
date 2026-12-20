@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Statistical closeness under pushforwards agreeing on a good-event injection
@@ -28,40 +29,6 @@ namespace Cslib.Probability
 
 open scoped ENNReal
 
-private theorem map_uniform_sub_le_good {T γ : Type} [Fintype T] [Nonempty T]
-    (Good₁ : T → Prop) (φ : T → T) (f g : T → γ)
-    (hφ : Set.InjOn φ {t | Good₁ t}) (hfg : ∀ t, Good₁ t → g (φ t) = f t) (y : γ) :
-    (PMF.uniformOfFintype T).map f y - (PMF.uniformOfFintype T).map g y ≤
-      ∑' t : T, (by
-        classical exact if ¬ Good₁ t ∧ y = f t then PMF.uniformOfFintype T t else 0) := by
-  classical
-  let μ := PMF.uniformOfFintype T
-  rw [PMF.map_apply, PMF.map_apply]
-  have hsplit : (∑' t : T, if y = f t then μ t else 0) =
-      (∑' t : T, if Good₁ t ∧ y = f t then μ t else 0) +
-      (∑' t : T, if ¬ Good₁ t ∧ y = f t then μ t else 0) := by
-    rw [← Summable.tsum_add CompleteLattice.summable CompleteLattice.summable]
-    refine tsum_congr fun t => ?_
-    by_cases hg : Good₁ t <;> by_cases hf : y = f t <;> simp [hg, hf]
-  have hinjSum : (∑' t : T, if Good₁ t ∧ y = f t then μ t else 0) ≤
-      (∑' u : T, if y = g u then μ u else 0) := by
-    let S := Finset.univ.filter fun t : T => Good₁ t ∧ y = f t
-    let U := Finset.univ.filter fun u : T => y = g u
-    have hSU : S.image φ ⊆ U := by
-      intro u hu
-      rcases Finset.mem_image.mp hu with ⟨t, ht, rfl⟩
-      simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at ht
-      simp only [U, Finset.mem_filter, Finset.mem_univ, true_and, hfg t ht.1, ht.2]
-    have hinjOn : Set.InjOn φ S := hφ.mono fun t ht => (Finset.mem_filter.mp ht).2.1
-    have hcardLe : S.card ≤ U.card :=
-      (Finset.card_image_of_injOn hinjOn).symm.trans_le (Finset.card_le_card hSU)
-    rw [tsum_fintype, tsum_fintype, ← Finset.sum_filter, ← Finset.sum_filter]
-    simp only [Finset.sum_const, nsmul_eq_mul, μ, PMF.uniformOfFintype_apply]
-    change S.card * ((Fintype.card T : ℝ≥0∞)⁻¹) ≤ U.card * ((Fintype.card T : ℝ≥0∞)⁻¹)
-    exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hcardLe) zero_le
-  rw [hsplit]
-  exact tsub_le_iff_left.mpr (by gcongr)
-
 /-- Two pushforwards `(PMF.uniformOfFintype T).map f` and `(PMF.uniformOfFintype T).map g` are
 within statistical distance `μ.toOuterMeasure {t | ¬ Good₁ t}` whenever `φ : T → T` is injective
 on `{t | Good₁ t}` and `g (φ t) = f t` on `Good₁`. -/
@@ -69,23 +36,25 @@ theorem closeTo_map_uniform_of_bijOn_good {T γ : Type} [Fintype T] [Nonempty T]
     (Good₁ : T → Prop) (φ : T → T) (f g : T → γ)
     (hφ : Set.InjOn φ {t | Good₁ t}) (hfg : ∀ t, Good₁ t → g (φ t) = f t) :
     CloseTo ((PMF.uniformOfFintype T).map f) ((PMF.uniformOfFintype T).map g)
-      ((PMF.uniformOfFintype T).toOuterMeasure {t | ¬ Good₁ t}) := by
+      ((PMF.uniformOfFintype T).toOuterMeasure {t | ¬ Good₁ t}) := fun E => by
   classical
-  let μ := PMF.uniformOfFintype T
-  refine Probability.closeTo_iff_tsum_tsub_le.mpr ?_
-  calc (∑' y : γ, (μ.map f y - μ.map g y))
-      ≤ ∑' y : γ, ∑' t : T, (if ¬ Good₁ t ∧ y = f t then μ t else 0) :=
-        tsum_le_tsum (map_uniform_sub_le_good Good₁ φ f g hφ hfg)
-    _ = ∑' t : T, ∑' y : γ, (if ¬ Good₁ t ∧ y = f t then μ t else 0) := tsum_comm
-    _ = ∑' t : T, (if ¬ Good₁ t then μ t else 0) := by
-        refine tsum_congr fun t => ?_
-        by_cases hg : Good₁ t
-        · simp [hg]
-        · simp only [hg, not_false_eq_true, true_and]
-          rw [tsum_eq_single (f t)] <;> simp
-    _ = μ.toOuterMeasure {t | ¬ Good₁ t} := by
-        rw [PMF.toOuterMeasure_apply]
-        refine tsum_congr fun t => ?_
-        by_cases hg : Good₁ t <;> simp [Set.indicator, hg]
+  rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
+  refine (MeasureTheory.measure_mono
+    (t := (f ⁻¹' E ∩ {t | Good₁ t}) ∪ {t | ¬ Good₁ t})
+    fun t ht => (em (Good₁ t)).imp (fun hg => ⟨ht, hg⟩) id).trans
+    ((MeasureTheory.measure_union_le _ _).trans ?_)
+  refine add_le_add ?_ le_rfl
+  rw [PMF.toOuterMeasure_uniformOfFintype, PMF.toOuterMeasure_uniformOfFintype]
+  refine mul_le_mul_of_nonneg_right (Nat.cast_le.mpr ?_) zero_le
+  exact Finset.card_le_card_of_injOn φ
+    (fun t ht => by
+      simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and,
+        Set.mem_inter_iff, Set.mem_preimage, Set.mem_ofPred_eq] at ht ⊢
+      rw [hfg t ht.2]
+      exact ht.1)
+    (hφ.mono fun t ht => by
+      simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and,
+        Set.mem_inter_iff] at ht
+      exact ht.2)
 
 end Cslib.Probability

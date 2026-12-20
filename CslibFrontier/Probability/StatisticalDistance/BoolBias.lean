@@ -30,13 +30,11 @@ theorem dist_map_uniformOfFintype_bool {α : Type*} [Fintype α] (p : PMF α) (f
     dist (p.map f) (PMF.uniformOfFintype Bool) = |∑ a, (p a).toReal * signVal (f a)| / 2 := by
   rw [dist_uniformOfFintype_bool, map_apply_toReal]
   have hsign : ∑ a, (p a).toReal * signVal (f a) =
-      1 - 2 * ∑ a, if true = f a then (p a).toReal else 0 := by
-    rw [mul_sum, ← sum_toReal p, ← sum_sub_distrib]
-    refine sum_congr rfl fun a _ => ?_
-    cases f a <;> simp [signVal]
-    ring
-  rw [hsign, show (1 : ℝ) - 2 * ∑ a, (if true = f a then (p a).toReal else 0) =
-    -(2 * ((∑ a, if true = f a then (p a).toReal else 0) - 1 / 2)) by ring, abs_neg, abs_mul,
-    abs_two, mul_div_cancel_left₀ _ two_ne_zero]
+      -(2 * ((∑ a, if true = f a then (p a).toReal else 0) - 1 / 2)) := by
+    rw [show -(2 * ((∑ a, if true = f a then (p a).toReal else 0) - 1 / 2)) =
+        1 - (∑ a, if true = f a then (p a).toReal else 0) * 2 by ring, sum_mul]
+    simp only [signVal_eq_one_sub_two_mul_bitVal, bitVal, mul_sub, mul_one, mul_ite, mul_zero,
+      ite_mul, zero_mul, sum_sub_distrib, sum_toReal, eq_comm (a := true)]
+  rw [hsign, abs_neg, abs_mul, abs_two, mul_div_cancel_left₀ _ two_ne_zero]
 
 end Cslib.Probability

@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Probability.BitString.Parity
 public import CslibFrontier.Probability.StatisticalDistance.XOR
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Sampling the XOR construction from uniform bits
@@ -77,13 +75,12 @@ theorem xorMix_map_uniform {γ α : Type*} [Fintype γ] [Nonempty γ] [Fintype �
   rw [xorMix, dite_eq_left hne, ← uniformOfFintype_map_parityComplete c j hne, PMF.bind_map,
     ← uniformOfFintype_prod, PMF.map_bind]
   congr 1 with r : 1
-  have hsel : (fun i => bif parityComplete c r i then (uniformOfFintype γ).map f₁
-      else (uniformOfFintype γ).map f₀) =
-      fun i => (uniformOfFintype γ).map
-        (fun y => bif parityComplete c r i then f₁ y else f₀ y) := by
-    funext i
-    cases parityComplete c r i <;> rfl
-  rw [Function.comp_apply, hsel, pi_map, pi_uniformOfFintype, PMF.map_comp]
+  rw [Function.comp_apply,
+    show (fun i => bif parityComplete c r i then (uniformOfFintype γ).map f₁
+        else (uniformOfFintype γ).map f₀) =
+      fun i => (uniformOfFintype γ).map (fun y => bif parityComplete c r i then f₁ y else f₀ y)
+      from funext fun i => by cases parityComplete c r i <;> rfl,
+    pi_map, pi_uniformOfFintype, PMF.map_comp]
   rfl
 
 end Cslib.Probability.PMF

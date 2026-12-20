@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Probability.StatisticalDistance
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Data.ZMod.Defs
-import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Data.Int.CardIntervalMod
 
 /-!
@@ -53,71 +55,45 @@ theorem toReal_map_natCast_apply (N q : ℕ) [NeZero N] [NeZero q] (r : ZMod q) 
     (((PMF.uniformOfFintype (Fin N)).map fun x => (x.val : ZMod q)) r).toReal =
       ((N / q + if r.val < N % q then 1 else 0 : ℕ) : ℝ) / N := by
   classical
-  rw [PMF.map_apply, tsum_fintype, ENNReal.toReal_sum fun x _ => by
-    split <;> simp [PMF.uniformOfFintype_apply, NeZero.ne N]]
-  have hfilter : (Finset.range N).filter (fun k => ((k : ℕ) : ZMod q) = r) =
-      (Finset.range N).filter (fun k => k ≡ r.val [MOD q]) :=
-    Finset.filter_congr fun k _ => by
-      rw [show ((k : ℕ) : ZMod q) = r ↔ ((k : ℕ) : ZMod q) = ((r.val : ℕ) : ZMod q) by
-        rw [ZMod.natCast_zmod_val], ZMod.natCast_eq_natCast_iff']
-      rfl
-  have hfin : (∑ x : Fin N, if ((x : ℕ) : ZMod q) = r then (1 : ℝ) else 0) =
-      ((N / q + if r.val < N % q then 1 else 0 : ℕ) : ℝ) := by
-    have hcount := Nat.count_modEq_card (b := N) (NeZero.pos q) r.val
-    rw [Nat.mod_eq_of_lt (ZMod.val_lt r)] at hcount
-    rw [← hcount, Nat.count_eq_card_filter_range, ← hfilter,
-      Fin.sum_univ_eq_sum_range (fun k => if ((k : ℕ) : ZMod q) = r then (1 : ℝ) else 0) N,
-      Finset.sum_boole]
-  rw [← hfin, Finset.sum_div]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  by_cases h : ((x : ℕ) : ZMod q) = r
-  · simp [h, PMF.uniformOfFintype_apply]
-  · simp [h, Ne.symm h]
+  rw [map_apply_eq_toOuterMeasure, toOuterMeasure_uniformOfFintype_toReal, Fintype.card_fin]
+  congr 2
+  have hcount := Nat.count_modEq_card (b := N) (NeZero.pos q) r.val
+  rw [Nat.mod_eq_of_lt (ZMod.val_lt r), Nat.count_eq_card_filter_range] at hcount
+  rw [← hcount]
+  refine Finset.card_bij (fun x _ => x.val) (fun x hx => ?_) (fun _ _ _ _ h => Fin.ext h)
+    fun k hk => ?_
+  · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq,
+      Finset.mem_range, x.isLt] at hx ⊢
+    exact (ZMod.natCast_eq_natCast_iff _ _ _).mp (hx.trans (ZMod.natCast_zmod_val r).symm)
+  · simp only [Finset.mem_filter, Finset.mem_range] at hk
+    refine ⟨⟨k, hk.1⟩, ?_, rfl⟩
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq]
+    exact ((ZMod.natCast_eq_natCast_iff _ _ _).mpr hk.2).trans (ZMod.natCast_zmod_val r)
 
 /-- **A uniform value reduced modulo `q`.** A uniform value below `N`, read in `ZMod q`, is within
 statistical distance `(N mod q) / N` of the uniform distribution on `ZMod q`. -/
 theorem dist_map_natCast_uniformOfFintype_le (N q : ℕ) [NeZero N] [NeZero q] :
     dist ((PMF.uniformOfFintype (Fin N)).map fun x => (x.val : ZMod q))
       (PMF.uniformOfFintype (ZMod q)) ≤ (N % q : ℕ) / N := by
-  classical
   have hN : (0 : ℝ) < N := by exact_mod_cast NeZero.pos N
   have hq : (0 : ℝ) < q := by exact_mod_cast NeZero.pos q
   have hdiv : (N : ℝ) = q * (N / q : ℕ) + (N % q : ℕ) := by
     exact_mod_cast (Nat.div_add_mod N q).symm
-  have hterm (r : ZMod q) :
-      |(((PMF.uniformOfFintype (Fin N)).map fun x => (x.val : ZMod q)) r).toReal -
-        (PMF.uniformOfFintype (ZMod q) r).toReal| ≤
-        (if r.val < N % q then (1 : ℝ) else 0) / N + (N % q : ℕ) / (q * N) := by
-    rw [toReal_map_natCast_apply, PMF.uniformOfFintype_apply, ZMod.card, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast]
-    have hsplit : ((N / q + if r.val < N % q then 1 else 0 : ℕ) : ℝ) / N - (q : ℝ)⁻¹ =
-        (if r.val < N % q then (1 : ℝ) else 0) / N - (N % q : ℕ) / (q * N) := by
-      split_ifs <;> push_cast <;> field_simp <;> linarith [hdiv]
-    rw [hsplit]
-    have h1 : (0 : ℝ) ≤ (if r.val < N % q then (1 : ℝ) else 0) / N := by positivity
-    have h2 : (0 : ℝ) ≤ (N % q : ℕ) / (q * N) := by positivity
-    exact abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
-  have hcount : (∑ r : ZMod q, if r.val < N % q then (1 : ℝ) else 0) ≤ (N % q : ℕ) := by
-    rw [Finset.sum_boole]
-    exact_mod_cast (Finset.card_le_card_of_injOn ZMod.val (t := Finset.range (N % q))
-      (fun r hr => by simpa using hr) (ZMod.val_injective q).injOn).trans
-        (Finset.card_range _).le
-  rw [dist_eq]
-  calc (∑ r, |(((PMF.uniformOfFintype (Fin N)).map fun x => (x.val : ZMod q)) r).toReal -
-        (PMF.uniformOfFintype (ZMod q) r).toReal|) / 2
-      ≤ (∑ r : ZMod q, ((if r.val < N % q then (1 : ℝ) else 0) / N +
-          (N % q : ℕ) / (q * N))) / 2 := by
-        gcongr with r
-        exact hterm r
-    _ = ((∑ r : ZMod q, if r.val < N % q then (1 : ℝ) else 0) / N +
-          q * ((N % q : ℕ) / (q * N))) / 2 := by
-        rw [Finset.sum_add_distrib, ← Finset.sum_div, Finset.sum_const, Finset.card_univ,
-          ZMod.card, nsmul_eq_mul]
-    _ ≤ ((N % q : ℕ) / N + q * ((N % q : ℕ) / (q * N))) / 2 := by
-        gcongr
+  rw [dist_comm, dist_eq_sum_max_sub_zero]
+  calc ∑ r : ZMod q, max ((PMF.uniformOfFintype (ZMod q) r).toReal -
+          (((PMF.uniformOfFintype (Fin N)).map fun x => (x.val : ZMod q)) r).toReal) 0
+      ≤ ∑ _r : ZMod q, ((N % q : ℕ) : ℝ) / (q * N) := Finset.sum_le_sum fun r _ => by
+        rw [toReal_map_natCast_apply, uniformOfFintype_apply_toReal, ZMod.card]
+        refine max_le ?_ (by positivity)
+        have hge : ((N / q : ℕ) : ℝ) ≤ (N / q + if r.val < N % q then 1 else 0 : ℕ) := by
+          exact_mod_cast Nat.le_add_right _ _
+        have h1 : ((N / q : ℕ) : ℝ) / N ≤ _ := div_le_div_of_nonneg_right hge hN.le
+        have h2 : (q : ℝ)⁻¹ - (N / q : ℕ) / N = (N % q : ℕ) / (q * N) := by
+          field_simp; linarith
+        linarith
     _ = (N % q : ℕ) / N := by
+        rw [Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul]
         field_simp
-        ring
 
 /-- A uniform value below `N`, read in `ZMod q`, is within statistical distance `q / N` of the
 uniform distribution on `ZMod q`. -/
