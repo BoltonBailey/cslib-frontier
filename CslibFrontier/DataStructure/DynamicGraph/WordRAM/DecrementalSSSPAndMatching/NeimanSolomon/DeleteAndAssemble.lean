@@ -10,7 +10,6 @@ module
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.NeimanSolomon.Spec
 import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.NeimanSolomon.InsertEdge
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.FinCases
@@ -96,13 +95,10 @@ private theorem nsDeletePreCode_exec {n mCap w base : ℕ}
   have ⟨heid_lt, hlo_lt, hhi_lt, hlast_lt, hne_lh⟩ : _ ∧ _ ∧ _ ∧ _ ∧ _ :=
     ⟨eid.isLt, e.lo.isLt, e.hi.isLt, lastEid.isLt, ne_of_lt e.lt⟩
   have h2e : eid.val + eid.val = 2 * eid.val := by omega
-  have hto0' : x.mem (base + 5 * n + 2 * mCap + (eid.val + eid.val)) = e.hi.val := h2e.symm ▸ hto0
-  have hto1' : x.mem (base + 5 * n + 2 * mCap + (eid.val + eid.val + 1)) = e.lo.val := by
-    rw [h2e]
-    exact hto1
   refine WP.exists_execWithin (WP.bounded hb ?_)
-  wram_exec [nsDeletePreCode, hbr.regs_oneP, hbr.regs_heToBase, hbr.regs_posBase,
-    hbr.regs_actBase, hbr.regs_degBase, ha0, hto0', hto1',
+  wram_exec * [nsDeletePreCode,
+    show x.mem (base + 5 * n + 2 * mCap + (eid.val + eid.val)) = e.hi.val from h2e.symm ▸ hto0,
+    show x.mem (base + 5 * n + 2 * mCap + (eid.val + eid.val + 1)) = e.lo.val from h2e.symm ▸ hto1,
     show x.mem (base + 5 * n + mCap + eid.val) = pos from hpos_eq,
     show x.mem (base + 5 * n + (x.regs nsMCur - 1)) = lastEid.val from hlast_eq]
   · intro hby
@@ -117,34 +113,17 @@ private theorem nsDeletePreCode_exec {n mCap w base : ℕ}
         simp only [Block.mem_footprint, Block.Owns, neimanSolomonSpace] at ha
         wram_simp⟩
     · refine (nsDegOf_update_pair (e := e) (f := (· - 1)) (x := x)
-        (by
-          have := Fin.val_ne_of_ne hne_lh
-          wram_simp)
-        (by
-          have := Fin.val_ne_of_ne hne_lh.symm
-          wram_simp)
-        (fun u h1 h2 => by
-          have h1' := Fin.val_ne_of_ne h1
-          have h2' := Fin.val_ne_of_ne h2
-          wram_simp [h1', h2']) v).trans (by split_ifs <;> omega)
-    · by_cases h : i = pos
-      · subst h
-        simp only [↓reduceIte, nsActOf]
-        wram_simp
-      · simp only [h, ↓reduceIte, nsActOf]
-        wram_simp
+        (by wram_simp [Fin.val_ne_of_ne hne_lh])
+        (by wram_simp [Fin.val_ne_of_ne hne_lh.symm])
+        (fun u h1 h2 => by wram_simp [Fin.val_ne_of_ne h1, Fin.val_ne_of_ne h2]) v).trans
+        (by split_ifs <;> omega)
+    · by_cases h : i = pos <;> simp only [h, ↓reduceIte, nsActOf] <;> wram_simp
     · by_cases h : i = lastEid
       · subst h
-        simp only [↓reduceIte, nsPosOf]
-        wram_simp
-      · have := Fin.val_ne_of_ne h
-        simp only [h, ↓reduceIte, nsPosOf]
-        wram_simp
-  all_goals first
-    | change 1 ≤ nsDegOf n base x e.lo
-      omega
-    | change 1 ≤ nsDegOf n base x e.hi
-      omega
+        wram_simp [nsPosOf]
+      · simp only [h, ↓reduceIte, nsPosOf]
+        wram_simp [Fin.val_ne_of_ne h]
+  all_goals exact Nat.succ_le_of_lt (by assumption)
 
 private theorem nsDelete_handles_sub {n mCap : ℕ} {s : DynamicMatchingHandleState n mCap}
     {eid : Fin mCap} {e : UndirectedEdge n} (heid_some : s.handles eid = some e)
@@ -217,52 +196,44 @@ private theorem nsDeleteUnmatch_settle_hi_exec {n mCap w base : ℕ}
     have hrp_eq : rp6a = insert e.hi ∅ := by
       by_cases hmem : e.hi ∈ rp6a
       · exact Finset.Subset.antisymm hsub6a (Finset.singleton_subset_iff.mpr hmem)
-      · exfalso
-        have hvf_hi : vf6a e.hi = true := (hA6a.vfree_iff e.hi).mpr ⟨hmhi, hmem⟩
-        rw [hvf6a_rp e.hi (Finset.mem_singleton_self e.hi)] at hvf_hi
-        cases hvf_hi
-    have hmh_m : z6a.mem (base + e.hi.val) = 0 := by
-      simpa [nsMateOf, hmhi] using hA6a.mateInv.mate_eq e.hi
-    wram_exec [hbr6a.regs_mateBase, hbr6a.regs_zeroP, ha2_6a, hmh_m]
+      · have hvf_hi : vf6a e.hi = true := (hA6a.vfree_iff e.hi).mpr ⟨hmhi, hmem⟩
+        simp [hvf6a_rp e.hi (Finset.mem_singleton_self e.hi)] at hvf_hi
+    wram_exec * [show z6a.mem (base + e.hi.val) = 0 by
+      simpa [nsMateOf, hmhi] using hA6a.mateInv.mate_eq e.hi]
     · refine WP.name fun z6b hz6b => ?_
       obtain ⟨hbz6b, hm6b, hreg6b⟩ := nsScratch3_props hA6a.bounded
         (by wram_omega) (by fits) (by fits) hz6b
-      have hA6b : NSActiveInv n mCap w base handles' m6a vf6a (insert e.hi ∅) z6b :=
-        nsActiveInv_of_mem_eq (hrp_eq ▸ hA6a) hbz6b (fun i hi => hreg6b i (by omega)) hm6b
-      have hme6b : z6b.regs nsMEpoch = z₅.regs nsMEpoch :=
-        (hreg6b nsMEpoch (by decide)).trans hme6a'
-      have hdl6b : z6b.regs nsDelta = z₅.regs nsDelta := (hreg6b nsDelta (by decide)).trans hdl6a'
       obtain ⟨z₇, m₇, vf₇, rp₇, hsub7, hs2_ex, hA₇, hFr7, hvf7, _⟩ :=
-        nsSettleCode_exec hSpace hVal (degB := 2 * z₅.regs nsDelta) hA6b (by simp)
-          (hz6b.symm ▸ by wram_simp [ha2_6a]) (by omega)
+        nsSettleCode_exec hSpace hVal (degB := 2 * z₅.regs nsDelta)
+          (nsActiveInv_of_mem_eq (hrp_eq ▸ hA6a) hbz6b (fun i hi => hreg6b i (by omega)) hm6b)
+          (by simp) (hz6b.symm ▸ by wram_simp)
+          (by
+            rw [hreg6b nsMEpoch (by decide)]
+            omega)
           (fun f hf => (congrFun hm6b _).trans_le (hdl6a' ▸ hfd6a f hf))
           (fun p hp => absurd hp (Finset.notMem_empty p))
-      have hrp7 : rp₇ = ∅ := Finset.subset_empty.mp hsub7
-      subst hrp7
+      obtain rfl : rp₇ = ∅ := Finset.subset_empty.mp hsub7
       refine WP.of_execWithin hs2_ex fun _ =>
         ⟨m₇, vf₇, hA₇, hFr7.mCur_eq.trans ((hreg6b nsMCur (by decide)).trans hmc6a'),
-          hFr7.mEpoch_eq.trans hme6b, hFr7.delta_eq.trans hdl6b,
-          fun f hf => by
-            rcases hvf7 f hf with h1 | hle
-            · have hdeg6b : nsDegOf n base z6b f = nsDegOf n base z6a f := congrFun hm6b _
-              rw [hFr7.deg_eq f, hFr7.delta_eq, hreg6b nsDelta (by decide), hdeg6b]
-              exact hfd6a f h1
-            · exact hle,
-          esModifies_trans hmod56a (hm6b ▸ hFr7.mod), by omega⟩
+          hFr7.mEpoch_eq.trans ((hreg6b nsMEpoch (by decide)).trans hme6a'),
+          hFr7.delta_eq.trans ((hreg6b nsDelta (by decide)).trans hdl6a'),
+          fun f hf => (hvf7 f hf).elim (fun h1 => by
+            rw [hFr7.deg_eq f, hFr7.delta_eq, hreg6b nsDelta (by decide)]
+            exact (congrFun hm6b _).trans_le (hfd6a f h1)) id,
+          esModifies_trans hmod56a (hm6b ▸ hFr7.mod), by
+            rw [hreg6b nsDelta (by decide)]
+            omega⟩
   | some w_hi =>
-    have hrp_empty : rp6a = ∅ := Finset.eq_empty_of_forall_notMem fun p hp => by
-      have hpe : p = e.hi := Finset.mem_singleton.mp (hsub6a hp)
-      subst hpe
-      have hmn := hA6a.pend_unmatched e.hi hp
-      rw [hmhi] at hmn
-      cases hmn
-    subst hrp_empty
-    wram_exec [hbr6a.regs_mateBase, hbr6a.regs_zeroP, ha2_6a,
-      hA6a.mateInv.mem_ne_zero_of_some hmhi]
+    obtain rfl : rp6a = ∅ := Finset.eq_empty_of_forall_notMem fun p hp => by
+      obtain rfl := Finset.mem_singleton.mp (hsub6a hp)
+      have := hA6a.pend_unmatched e.hi hp
+      simp [hmhi] at this
+    wram_exec * [hA6a.mateInv.mem_ne_zero_of_some hmhi]
     · intro hby
-      let z₇ := ((z6a.set nsT6 (base + e.hi.val)).set nsT2 (z6a.mem (base + e.hi.val))).set nsT6 0
-      have hreg7 (i : Fin rNS) (hi : i.val ≤ 27) : z₇.regs i = z6a.regs i := by
-        simp (disch := first | decide | omega) only [z₇, nsSet_regs_of_gt]
+      have hreg7 (i : Fin rNS) (hi : i.val ≤ 27) :
+          (((z6a.set nsT6 (base + e.hi.val)).set nsT2 (z6a.mem (base + e.hi.val))).set
+            nsT6 0).regs i = z6a.regs i := by
+        simp (disch := first | decide | omega) only [nsSet_regs_of_gt]
       exact ⟨m6a, vf6a, nsActiveInv_of_mem_eq hA6a hby (fun i hi => hreg7 i (by omega)) rfl,
         (hreg7 nsMCur (by decide)).trans hmc6a', (hreg7 nsMEpoch (by decide)).trans hme6a',
         (hreg7 nsDelta (by decide)).trans hdl6a',
@@ -292,16 +263,16 @@ private theorem nsDeleteUnmatch_pre_activeInv {n mCap w base : ℕ}
   let m6 := Function.update (Function.update s.mate e.lo none) e.hi none
   have hne_lh : e.lo ≠ e.hi := ne_of_lt e.lt
   have hhi_m : s.mate e.hi = some e.lo := s.mate_symm e.lo e.hi hmat
-  have hM5 : NSMateInv n mCap base s.handles s.mate z₅ :=
+  have hM6s := nsUnmatch_mateInv (y := z₆) hmat
     ⟨hM_mem, hM_cnt, s.mate_symm, s.mate_irrefl,
-     fun u v hlt huv => (s.mem_edgeSet_iff _).mp (s.mate_mem_edges u v hlt huv)⟩
-  have hM6s := nsUnmatch_mateInv (y := z₆) hmat hM5 hmt6 hmlo hmhi hm_other
+      fun u v hlt huv => (s.mem_edgeSet_iff _).mp (s.mate_mem_edges u v hlt huv)⟩
+    hmt6 hmlo hmhi hm_other
   have hM6 : NSMateInv n mCap base handles' m6 z₆ :=
     ⟨hM6s.mate_eq, hM6s.matchCnt_eq, hM6s.mate_symm, hM6s.mate_irrefl, fun u v hlt huv => by
       obtain ⟨i, hi⟩ := hM6s.mate_mem u v hlt huv
       have hie : i ≠ eid := fun he => by
         rw [he, heid_some, Option.some.injEq] at hi
-        have hl : u = e.lo := (congrArg UndirectedEdge.lo hi).symm
+        have hl := (congrArg UndirectedEdge.lo hi).symm
         subst hl
         simp [m6, hne_lh] at huv
       exact ⟨i, by simp [handles', hie, hi]⟩⟩
@@ -309,29 +280,21 @@ private theorem nsDeleteUnmatch_pre_activeInv {n mCap w base : ℕ}
     (fun i hi => hreg6 i (by omega) (nsReg_ne hi (by decide)))
     (nsGraphInv_of_mem (hreg6 nsMCur (by decide) (by decide)) (fun a h1 _ => hm_hi a h1) hG5) hM6
     (fun v => by
-      by_cases h1 : v = e.hi
+      by_cases h1 : v = e.hi <;> by_cases h2 : v = e.lo
+      · exact absurd (h2.symm.trans h1) hne_lh
       · subst h1
         simp [hhi_m]
-      · by_cases h2 : v = e.lo
-        · subst h2
-          simp [hmat]
-        · simp [h1, h2, Option.isNone_iff_eq_none])
+      · subst h2
+        simp [hmat]
+      · simp [h1, h2, Option.isNone_iff_eq_none])
     (fun p hp => by
       rcases Finset.mem_insert.mp hp with rfl | h2
       · simp [hne_lh]
-      · rw [Finset.mem_singleton.mp h2]
-        simp)
-    (nsDelete_len1_sub heid_some vf0 (fun v hv => Option.isNone_iff_eq_none.mp hv))
+      · simp [Finset.mem_singleton.mp h2])
+    (nsDelete_len1_sub heid_some vf0 (fun _ => Option.isNone_iff_eq_none.mp))
     (nsDelete_len3_sub heid_some m6 vf0 (fun u v huv => by
-      by_cases h1 : u = e.hi
-      · subst h1
-        simp [m6] at huv
-      · by_cases h2 : u = e.lo
-        · subst h2
-          simp [m6, h1] at huv
-        · simp only [m6, Function.update_of_ne h1, Function.update_of_ne h2] at huv
-          exact huv)
-      (fun v hv => Option.isNone_iff_eq_none.mp hv))
+      by_cases h1 : u = e.hi <;> by_cases h2 : u = e.lo <;> simp_all [m6])
+      (fun _ => Option.isNone_iff_eq_none.mp))
 
 private theorem nsDeleteUnmatch_matched_exec {n mCap w base : ℕ}
     (hSpace : Fits w (base + neimanSolomonSpace n mCap)) (hVal : Fits w (4 * n + 4 * mCap + 32))
@@ -370,8 +333,7 @@ private theorem nsDeleteUnmatch_matched_exec {n mCap w base : ℕ}
     rcases e with ⟨lo, hi', hlt⟩
     simp only [UndirectedEdge.mkUnordered, not_lt.mpr hlt.le, ↓reduceDIte]
   refine WP.bounded hb5 ?_
-  wram_exec [nsDeleteUnmatchCode, hbr5.regs_mateBase, hbr5.regs_oneP, hbr5.regs_zeroP, ha1_5,
-    ha2_5, hmlo_eq]
+  wram_exec * [nsDeleteUnmatchCode, hmlo_eq]
   · refine WP.name fun z₆ hz₆ => ?_
     have hbz6 : z₆.Bounded w := by
       subst hz₆
@@ -383,35 +345,32 @@ private theorem nsDeleteUnmatch_matched_exec {n mCap w base : ℕ}
       subst hz₆
       simp (disch := first | decide | omega) only [Data.write_regs, Data.set_regs_of_ne hne,
         nsSet_regs_of_gt]
+    have hmod56 : Modifies (Block.mk base (neimanSolomonSpace n mCap)).footprint z₅.mem z₆.mem := by
+      subst hz₆
+      intro a ha
+      simp only [Block.mem_footprint, Block.Owns, neimanSolomonSpace] at ha
+      wram_simp
+    have hdeg6 (f : Fin n) : nsDegOf n base z₆ f = nsDegOf n base z₅ f := by
+      subst hz₆
+      wram_simp [nsDegOf]
+    have hme6 : z₆.regs nsMEpoch = z₅.regs nsMEpoch := hreg6 nsMEpoch (by decide) (by decide)
+    have hdl6 : z₆.regs nsDelta = z₅.regs nsDelta := hreg6 nsDelta (by decide) (by decide)
+    subst hz₆
     have hA6 := nsDeleteUnmatch_pre_activeInv heid_some hmat hbz6 hbr5 hdel5 hle1_5 hG5 hM_mem
-      hM_cnt hreg6 (hz₆.symm ▸ by wram_simp)
-      (hz₆.symm ▸ by
+      hM_cnt hreg6 (by wram_simp)
+      (by
         have := Fin.val_ne_of_ne hne_lh
         wram_simp)
-      (hz₆.symm ▸ by wram_simp)
+      (by wram_simp)
       (fun v h1 h2 => by
         have h1' := Fin.val_ne_of_ne h1
         have h2' := Fin.val_ne_of_ne h2
-        subst hz₆
         wram_simp [h1', h2'])
-      (fun a ha => by
-        subst hz₆
-        wram_simp)
-    have hmod56 : Modifies (Block.mk base (neimanSolomonSpace n mCap)).footprint z₅.mem z₆.mem :=
-      fun a ha => by
-        simp only [Block.mem_footprint, Block.Owns, neimanSolomonSpace] at ha
-        subst hz₆
-        wram_simp
-    have hdeg6 (f : Fin n) : nsDegOf n base z₆ f = nsDegOf n base z₅ f := by
-      subst hz₆
-      simp only [nsDegOf]
-      wram_simp
-    have hme6 : z₆.regs nsMEpoch = z₅.regs nsMEpoch := hreg6 nsMEpoch (by decide) (by decide)
-    have hdl6 : z₆.regs nsDelta = z₅.regs nsDelta := hreg6 nsDelta (by decide) (by decide)
+      (fun a ha => by wram_simp)
     -- Settle `e.lo`, then conditionally settle `e.hi` if still unmatched.
     obtain ⟨z6a, m6a, vf6a, rp6a, hsub6a, hs1_ex, hA6a, hFr6a, hvf6a, hvf6a_rp⟩ :=
       nsSettleCode_exec hSpace hVal (degB := 2 * z₅.regs nsDelta) hA6 (by simp [hne_lh])
-        (hz₆.symm ▸ by wram_simp) (by omega)
+        (by wram_simp) (by omega)
         (fun f hf => (hdeg6 f).trans_le (hdeg_free5 f (Option.isNone_iff_eq_none.mp hf)))
         (fun p hp hne => by
           obtain rfl := Finset.mem_singleton.mp hp
@@ -470,29 +429,25 @@ private theorem nsDeletePostCode_exec {n mCap w base : ℕ}
           exact fun h => hmat
             (hm.trans (congrArg some (Fin.ext (Nat.succ.inj (hm_eq.symm.trans h)))))
       refine WP.bounded hb5 ?_
-      wram_exec [nsDeleteUnmatchCode, hbr5.regs_mateBase, hbr5.regs_oneP, hbr5.regs_zeroP, ha1_5,
-        ha2_5, hmlo_ne]
+      wram_exec * [nsDeleteUnmatchCode, hmlo_ne]
       · intro hby
-        let z₇ := (((z₅.set nsT6 (base + e.lo.val)).set nsT2 (z₅.mem (base + e.lo.val))).set nsT3
-          (e.hi.val + 1)).set nsT6 0
-        have hreg7 (i : Fin rNS) (hi : i.val ≤ 27) : z₇.regs i = z₅.regs i := by
-          simp (disch := first | decide | omega) only [z₇, nsSet_regs_of_gt]
-        have hM7 : NSMateInv n mCap base handles' s.mate z₇ :=
-          ⟨hM_mem, (congrArg (2 * ·) (hreg7 nsMatchCnt (by decide))).trans hM_cnt, s.mate_symm,
-           s.mate_irrefl, fun u v hlt huv => by
-             obtain ⟨i, hi⟩ := (s.mem_edgeSet_iff _).mp (s.mate_mem_edges u v hlt huv)
-             have hie : i ≠ eid := fun he => by
-               rw [he, heid_some, Option.some.injEq] at hi
-               exact hmat (by
-                 rw [congrArg UndirectedEdge.lo hi, congrArg UndirectedEdge.hi hi]
-                 exact huv)
-             exact ⟨i, by simp [handles', hie, hi]⟩⟩
+        have hreg7 (i : Fin rNS) (hi : i.val ≤ 27) :
+            ((((z₅.set nsT6 (base + e.lo.val)).set nsT2 (z₅.mem (base + e.lo.val))).set nsT3
+              (e.hi.val + 1)).set nsT6 0).regs i = z₅.regs i := by
+          simp (disch := first | decide | omega) only [nsSet_regs_of_gt]
         exact ⟨s.mate, vf0, nsActiveInv_mk hby hbr5 hdel5 hle1_5 (fun i hi => hreg7 i (by omega))
-            (nsGraphInv_of_mem (hreg7 nsMCur (by decide)) (fun _ _ _ => rfl) hG5) hM7
+            (nsGraphInv_of_mem (hreg7 nsMCur (by decide)) (fun _ _ _ => rfl) hG5)
+            ⟨hM_mem, (congrArg (2 * ·) (hreg7 nsMatchCnt (by decide))).trans hM_cnt, s.mate_symm,
+              s.mate_irrefl, fun u v hlt huv => by
+                obtain ⟨i, hi⟩ := (s.mem_edgeSet_iff _).mp (s.mate_mem_edges u v hlt huv)
+                have hie : i ≠ eid := fun he => by
+                  rw [he, heid_some, Option.some.injEq] at hi
+                  exact hmat (congrArg UndirectedEdge.lo hi ▸ congrArg UndirectedEdge.hi hi ▸ huv)
+                exact ⟨i, by simp [handles', hie, hi]⟩⟩
             (fun v => by simp [vf0, Option.isNone_iff_eq_none]) (fun _ h => nomatch h)
-            (nsDelete_len1_sub heid_some vf0 (fun v hv => Option.isNone_iff_eq_none.mp hv))
+            (nsDelete_len1_sub heid_some vf0 (fun _ => Option.isNone_iff_eq_none.mp))
             (nsDelete_len3_sub heid_some s.mate vf0 (fun _ _ h => h)
-              (fun v hv => Option.isNone_iff_eq_none.mp hv)),
+              (fun _ => Option.isNone_iff_eq_none.mp)),
           hreg7 nsMCur (by decide), hreg7 nsMEpoch (by decide), hreg7 nsDelta (by decide),
           fun f hf => (hreg7 nsDelta (by decide)).symm ▸
             hdeg_free5 f (Option.isNone_iff_eq_none.mp hf),
@@ -542,22 +497,21 @@ private theorem nsDelete_act_pos_inv {n mCap base : ℕ}
       have hne_le : lastEid ≠ eid := fun h => by
         have := hlast_eq_iff.mp h
         omega
-      have hact_p : nsActOf n base z₅ i = lastEid.val := by simpa using hact_z5 i hi'
-      have hfin : (⟨nsActOf n base z₅ i, hact_lt5 i hi⟩ : Fin mCap) = lastEid := Fin.ext hact_p
-      have hp_last : nsPosOf n mCap base z₅ lastEid = i := by simpa using hpos_z5 lastEid
-      exact ⟨hfin.symm ▸ by simpa [handles', hne_le] using hlast_some, hfin.symm ▸ hp_last⟩
+      have hfin : (⟨nsActOf n base z₅ i, hact_lt5 i hi⟩ : Fin mCap) = lastEid :=
+        Fin.ext (by simpa using hact_z5 i hi')
+      exact ⟨hfin.symm ▸ by simpa [handles', hne_le] using hlast_some,
+        hfin.symm ▸ by simpa using hpos_z5 lastEid⟩
     · have hi0 : i < x.regs nsMCur := by omega
-      have hact_i : nsActOf n base z₅ i = nsActOf n base x i := by simpa [hip] using hact_z5 i hi'
       let a : Fin mCap := ⟨nsActOf n base x i, hG.act_lt i hi0⟩
-      have hfin : (⟨nsActOf n base z₅ i, hact_lt5 i hi⟩ : Fin mCap) = a := Fin.ext hact_i
+      have hfin : (⟨nsActOf n base z₅ i, hact_lt5 i hi⟩ : Fin mCap) = a :=
+        Fin.ext (by simpa [hip] using hact_z5 i hi')
       obtain ⟨ha_some, ha_pos⟩ := hG.act_mem i hi0
       have ha_ne_e : a ≠ eid := fun h => hip (ha_pos.symm.trans ((congrArg _ h).trans hpos_eq))
       have ha_ne_l : a ≠ lastEid := fun h => by
         have : i = x.regs nsMCur - 1 := ha_pos.symm.trans ((congrArg _ h).trans hlast_pos)
         omega
-      have hp_a : nsPosOf n mCap base z₅ a = i :=
-        (hpos_z5 a).trans (by simpa [ha_ne_l] using ha_pos)
-      exact ⟨hfin.symm ▸ by simpa [handles', ha_ne_e] using ha_some, hfin.symm ▸ hp_a⟩
+      exact ⟨hfin.symm ▸ by simpa [handles', ha_ne_e] using ha_some,
+        hfin.symm ▸ (hpos_z5 a).trans (by simpa [ha_ne_l] using ha_pos)⟩
   · intro i hi
     have hie : i ≠ eid := fun h => by
       subst h
@@ -569,15 +523,13 @@ private theorem nsDelete_act_pos_inv {n mCap base : ℕ}
         have := mt hlast_eq_iff.mpr hie
         omega
       have hp : nsPosOf n mCap base z₅ i = pos := by simpa using hpos_z5 i
-      have ha : nsActOf n base z₅ pos = i.val := by simpa using hact_z5 pos hpos_lt'
-      exact ⟨by omega, hp.symm ▸ ha⟩
+      exact ⟨by omega, hp.symm ▸ by simpa using hact_z5 pos hpos_lt'⟩
     · obtain ⟨hplt, haeq⟩ := hG.pos_mem i hi
       have hne_last : nsPosOf n mCap base x i ≠ x.regs nsMCur - 1 := fun h =>
         hil (Fin.ext (hlast_eq.symm.trans ((congrArg (nsActOf n base x) h).symm.trans haeq)).symm)
       have hne_pos : nsPosOf n mCap base x i ≠ pos := fun h =>
         hie (Fin.ext (haeq.symm.trans ((congrArg (nsActOf n base x) h).trans hact_pos)))
-      have hp : nsPosOf n mCap base z₅ i = nsPosOf n mCap base x i := by
-        simpa [hil] using hpos_z5 i
+      have hp : nsPosOf n mCap base z₅ i = nsPosOf n mCap base x i := by simpa [hil] using hpos_z5 i
       refine ⟨by omega, ?_⟩
       rw [hp, hact_z5 _ (by omega)]
       simpa [hne_pos] using haeq
@@ -631,25 +583,16 @@ private theorem nsDelete_graphInv {n mCap base : ℕ}
     (hm5_to_1 _ (Or.inr (Or.inl (by omega)))).trans (hact1 i hi)
   have hpos_z5 (i : Fin mCap) :
       nsPosOf n mCap base z₅ i = if i = lastEid then pos else nsPosOf n mCap base x i :=
-    (hm5_to_1 _ (Or.inr (Or.inl (by
-      have := i.isLt
-      omega)))).trans (hpos1 i)
+    (hm5_to_1 _ (Or.inr (Or.inl ⟨by linarith [i.isLt], by linarith [i.isLt]⟩))).trans (hpos1 i)
   have hcard' : (Finset.univ.filter fun i : Fin mCap => (handles' i).isSome).card =
       x.regs nsMCur - 1 := by
-    have hfilt : (Finset.univ.filter fun i : Fin mCap => (s.handles i).isSome) =
-        insert eid (Finset.univ.filter fun i : Fin mCap => (handles' i).isSome) := by
+    have hfilt : (Finset.univ.filter fun i : Fin mCap => (handles' i).isSome) =
+        (Finset.univ.filter fun i : Fin mCap => (s.handles i).isSome).erase eid := by
       ext i
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
-      by_cases h : i = eid
-      · subst h
-        simp [heid_some]
-      · simp [handles', h]
-    have hm := hG.mCur_eq
-    rw [hfilt, Finset.card_insert_of_notMem (by simp [handles'])] at hm
-    omega
+      by_cases h : i = eid <;> simp [handles', h]
+    rw [hfilt, Finset.card_erase_of_mem (by simp [heid_some]), ← hG.mCur_eq]
   have hact_lt5 : ∀ i < z₅.regs nsMCur, nsActOf n base z₅ i < mCap := fun i hi => by
-    rw [hmc5] at hi
-    rw [hact_z5 i hi]
+    rw [hact_z5 i (hmc5 ▸ hi)]
     split_ifs
     · exact lastEid.isLt
     · exact hG.act_lt i (by omega)
@@ -659,34 +602,29 @@ private theorem nsDelete_graphInv {n mCap base : ℕ}
       s.handles_inj i j e' (nsDelete_handles_sub heid_some hi).left
         (nsDelete_handles_sub heid_some hj).left,
     hmc5.trans hcard'.symm, hact_lt5, hact_m5, hpos_m5, fun i e' he' => ?_,
-    fun u => (hm5_to_1 _ (Or.inr (Or.inl (by
-        have := u.isLt
-        omega)))).trans
-      ((hm1_o _ (Or.inr (Or.inl (by
-        have := u.isLt
-        omega)))).trans (hG.vfree_eq u)),
+    fun u => (hm5_to_1 _ (Or.inr (Or.inl ⟨by linarith [u.isLt], by linarith [u.isLt]⟩))).trans
+      ((hm1_o _ (Or.inr (Or.inl ⟨by linarith [u.isLt], by linarith [u.isLt]⟩))).trans
+        (hG.vfree_eq u)),
     ⟨_, hdll_a5, fun v => by
+      have hne_lh : e.lo ≠ e.hi := ne_of_lt e.lt
       rw [hdeg_z5 v, hDeg v]
-      by_cases h1' : v = e.hi
+      by_cases h1' : v = e.hi <;> by_cases h2' : v = e.lo
+      · exact absurd (h2'.symm.trans h1') hne_lh
       · subst h1'
-        simp only [or_true, ↓reduceIte, Function.update_self, List.length_erase_of_mem hh1_in]
-      · by_cases h2' : v = e.lo
-        · subst h2'
-          rw [Function.update_of_ne h1', Function.update_self, List.length_erase_of_mem hh0_in]
-          simp
-        · simp [h1', h2']⟩,
+        simp [hne_lh.symm, List.length_erase_of_mem hh1_in]
+      · subst h2'
+        simp [hne_lh, List.length_erase_of_mem hh0_in]
+      · simp [h1', h2']⟩,
     ⟨fl₅, hdll_f5⟩⟩
   have hie : i ≠ eid := fun h => by
     subst h
     simp at he'
-  simp only [Function.update_of_ne hie] at he'
-  obtain ⟨h0e, h1e⟩ := hG.heTo_eq i e' he'
-  exact ⟨(hm5_to_1 _ (Or.inr (Or.inl (by
-      have := i.isLt
-      omega)))).trans ((hm1_o _ (Or.inr (Or.inr (by omega)))).trans h0e),
-    (hm5_to_1 _ (Or.inr (Or.inl (by
-      have := i.isLt
-      omega)))).trans ((hm1_o _ (Or.inr (Or.inr (by omega)))).trans h1e)⟩
+  obtain ⟨h0e, h1e⟩ := hG.heTo_eq i e' (by simpa [hie] using he')
+  have := i.isLt
+  exact ⟨(hm5_to_1 _ (Or.inr (Or.inl (by omega)))).trans
+      ((hm1_o _ (Or.inr (Or.inr (by omega)))).trans h0e),
+    (hm5_to_1 _ (Or.inr (Or.inl (by omega)))).trans
+      ((hm1_o _ (Or.inr (Or.inr (by omega)))).trans h1e)⟩
 
 private theorem nsDeleteEdgeCode_exec {n mCap w base : ℕ}
     (hSpace : Fits w (base + neimanSolomonSpace n mCap)) (hVal : Fits w (4 * n + 4 * mCap + 32))
@@ -698,97 +636,76 @@ private theorem nsDeleteEdgeCode_exec {n mCap w base : ℕ}
     t + 4 + neimanSolomonPotential y ≤
     neimanSolomonCharge s (.deleteEdge eid) + neimanSolomonPotential x := by
   obtain ⟨hb, hbr, hdel, hle1, hle2, hG, hM, hdeg_free⟩ := hinv
-  have hval_isSome : (s.handles eid).isSome = true := hval
-  cases heid_some : s.handles eid with
-  | none =>
-    rw [heid_some] at hval_isSome
-    simp at hval_isSome
-  | some e =>
-    have ⟨heid_lt, hlo_lt, hhi_lt⟩ : _ ∧ _ ∧ _ := ⟨eid.isLt, e.lo.isLt, e.hi.isLt⟩
-    have hmc_eq_card : x.regs nsMCur = s.edgeSet.card := nsEdgeSet_card_eq_mCur hG
-    have hmc_le : x.regs nsMCur ≤ mCap := nsGraphInv_mCur_le hG
-    let pos := nsPosOf n mCap base x eid
-    obtain ⟨hpos_lt, hact_pos⟩ := hG.pos_mem eid (by
-      rw [heid_some]
-      rfl)
-    have hmc_pos : 0 < x.regs nsMCur := by omega
-    let lastEid : Fin mCap := ⟨nsActOf n base x (x.regs nsMCur - 1), hG.act_lt _ (by omega)⟩
-    obtain ⟨hlast_some, hlast_pos⟩ := hG.act_mem (x.regs nsMCur - 1) (by omega)
-    let h0 : Fin (2 * mCap) := ⟨2 * eid.val, by omega⟩
-    let h1 : Fin (2 * mCap) := ⟨2 * eid.val + 1, by omega⟩
-    obtain ⟨adjL, hAdjDll, hDeg⟩ := hG.adj_dll
-    obtain ⟨freeL, hFreeDll⟩ := hG.free_dll
-    obtain ⟨hto0, hto1⟩ := hG.heTo_eq eid e heid_some
-    have hown_a0 : nsAdjOwner s.handles h0 = some e.lo := by simp [nsAdjOwner, h0, heid_some]
-    have hown_a1 : nsAdjOwner s.handles h1 = some e.hi := by
-      have hd : (⟨(2 * eid.val + 1) / 2, by omega⟩ : Fin mCap) = eid := Fin.ext (by
-        dsimp
-        omega)
-      simp [nsAdjOwner, h1, hd, heid_some]
-    have hh0_in : h0 ∈ adjL e.lo := (hAdjDll.mem_iff e.lo h0).mpr hown_a0
-    have hh1_in : h1 ∈ adjL e.hi := (hAdjDll.mem_iff e.hi h1).mpr hown_a1
-    -- Phase 1: swap-remove from `activeEdges`, decrement degrees, and pop from adjacency/free DLLs.
-    obtain ⟨z₁, h1_ex, hb1, hr1, hmc1, ha1_1, ha2_1, ht0_1, ht1_1, ht3_1, ht4_1, hdeg1, hact1,
-      hpos1, hm1_o, hmod1⟩ :=
-      nsDeletePreCode_exec hSpace hVal eid e pos lastEid hb hbr ha0 hmc_pos hmc_le hpos_lt rfl rfl
-        hto0 hto1 (hDeg e.lo ▸ List.length_pos_of_mem hh0_in)
-        (hDeg e.hi ▸ List.length_pos_of_mem hh1_in)
-    have hbr1 : NSBaseRegs n mCap base z₁ :=
-      nsBaseRegs_of_eq hbr (fun i hi => hr1 i (by omega) (nsReg_ne hi (by decide)))
-    obtain ⟨z₂, z₂', z₃, z₄, z₅, fl₅, h2_ex, h2'_ex, h3_ex, h4_ex, h5_ex, hb5, hbr5, hr51,
-      hm5_to_1, hmod_15, hdll_a5, hdll_f5⟩ :=
-      nsEdgeDllPair_exec false hSpace hVal eid e heid_some hb1 hbr1 ha1_1 ha2_1 ht0_1 ht1_1 ht3_1
-        ht4_1 (fun a ha => hm1_o a (by rcases ha with ⟨_, _⟩ | _ <;> omega)) hG hAdjDll hFreeDll
-    have hreg5 (i : Fin rNS) (hi : i.val ≤ 25) (hne : i ≠ nsMCur) : z₅.regs i = x.regs i :=
-      (hr51 i (by omega)).trans (hr1 i hi hne)
-    have hmc5 : z₅.regs nsMCur = x.regs nsMCur - 1 := (hr51 nsMCur (by decide)).trans hmc1
-    have hme5 : z₅.regs nsMEpoch = x.regs nsMEpoch := hreg5 nsMEpoch (by decide) (by decide)
-    have hdl5_x : z₅.regs nsDelta = x.regs nsDelta := hreg5 nsDelta (by decide) (by decide)
-    have hdeg_z5 (v : Fin n) : nsDegOf n base z₅ v =
-        nsDegOf n base x v - if v = e.lo ∨ v = e.hi then 1 else 0 :=
-      (hm5_to_1 _ (Or.inl (by
-        have := v.isLt
-        omega))).trans (hdeg1 v)
-    have hG5 := nsDelete_graphInv eid lastEid e pos hG heid_some hpos_lt rfl hact_pos rfl
-      hlast_some hlast_pos hmc5 hm1_o hm5_to_1 hact1 hpos1 hDeg hh0_in hh1_in hdeg_z5
-      (by simpa only [Bool.false_eq_true, ↓reduceIte] using hdll_a5)
-      (by simpa only [Bool.false_eq_true, ↓reduceIte] using hdll_f5)
-    have hdel5 : z₅.regs nsDelta = Nat.sqrt (2 * z₅.regs nsMEpoch) + 1 := by
-      rw [hdl5_x, hme5]
-      exact hdel
-    -- Phase 2: unmatch if deleted edge was matched, settle endpoints, and shrink-rebuild if needed.
-    obtain ⟨y, s', t_p, hp_ex, hs'h, hs'inv, hmod_p, hpot_p⟩ :=
-      nsDeletePostCode_exec hSpace hVal heid_some hb5 hbr5 hdel5 (by omega) (by omega) hG5
-        (fun u => (hm5_to_1 _ (Or.inl (by
-            have := u.isLt
-            omega))).trans
-          ((hm1_o _ (Or.inl (by
-            have := u.isLt
-            omega))).trans (hM.mate_eq u)))
-        ((congrArg (2 * ·) (hreg5 nsMatchCnt (by decide) (by decide))).trans hM.matchCnt_eq)
-        ((hr51 nsArg1 (by decide)).trans ha1_1) ((hr51 nsArg2 (by decide)).trans ha2_1)
-        (fun f hf => by
-          rw [hdeg_z5 f, hdl5_x]
-          have := hdeg_free f hf
-          omega)
-    have hpot_x5 : neimanSolomonPotential z₅ ≤ neimanSolomonPotential x + nsPotConst := by
-      simp only [neimanSolomonPotential, hmc5, hme5]
-      unfold nsPotConst
-      split_ifs <;> omega
-    have hdel5_bound : z₅.regs nsDelta ≤ 2 * Nat.sqrt (2 * s.edgeSet.card + 2) + 3 := by
-      rw [hdel5]
-      have hbd := nsDelta_le_sqrt_bound (mEpoch := z₅.regs nsMEpoch) (mCard := s.edgeSet.card + 1)
-        (by omega)
-      simpa [Nat.mul_add] using hbd
-    have hall_ex : ExecWithin w nsDeleteEdgeCode x y (25 + (15 + (2 + (15 + (22 + (22 + t_p)))))) :=
-      h1_ex.seq (h2_ex.seq (by
-        simpa [appendCode] using
-          execWithin_append h2'_ex (h3_ex.seq (h4_ex.seq (h5_ex.seq hp_ex)))))
-    refine ⟨y, s', _, hall_ex, hs'h, hs'inv,
-      esModifies_trans hmod1 (esModifies_trans hmod_15 hmod_p), ?_⟩
-    unfold nsPotConst at hpot_x5
-    dsimp only [neimanSolomonCharge]
-    omega
+  obtain ⟨e, heid_some⟩ := Option.isSome_iff_exists.mp hval
+  have ⟨heid_lt, hlo_lt, hhi_lt⟩ : _ ∧ _ ∧ _ := ⟨eid.isLt, e.lo.isLt, e.hi.isLt⟩
+  have hmc_eq_card : x.regs nsMCur = s.edgeSet.card := nsEdgeSet_card_eq_mCur hG
+  have hmc_le : x.regs nsMCur ≤ mCap := nsGraphInv_mCur_le hG
+  let pos := nsPosOf n mCap base x eid
+  obtain ⟨hpos_lt, hact_pos⟩ := hG.pos_mem eid (by simp [heid_some])
+  have hmc_pos : 0 < x.regs nsMCur := by omega
+  let lastEid : Fin mCap := ⟨nsActOf n base x (x.regs nsMCur - 1), hG.act_lt _ (by omega)⟩
+  obtain ⟨hlast_some, hlast_pos⟩ := hG.act_mem (x.regs nsMCur - 1) (by omega)
+  let h0 : Fin (2 * mCap) := ⟨2 * eid.val, by omega⟩
+  let h1 : Fin (2 * mCap) := ⟨2 * eid.val + 1, by omega⟩
+  obtain ⟨adjL, hAdjDll, hDeg⟩ := hG.adj_dll
+  obtain ⟨freeL, hFreeDll⟩ := hG.free_dll
+  obtain ⟨hto0, hto1⟩ := hG.heTo_eq eid e heid_some
+  have hh0_in : h0 ∈ adjL e.lo :=
+    (hAdjDll.mem_iff e.lo h0).mpr (by simp [nsAdjOwner, h0, heid_some])
+  have hh1_in : h1 ∈ adjL e.hi := (hAdjDll.mem_iff e.hi h1).mpr (by
+    have hd : (⟨(2 * eid.val + 1) / 2, by omega⟩ : Fin mCap) = eid := Fin.ext (by dsimp; omega)
+    simp [nsAdjOwner, h1, hd, heid_some])
+  -- Phase 1: swap-remove from `activeEdges`, decrement degrees, and pop from adjacency/free DLLs.
+  obtain ⟨z₁, h1_ex, hb1, hr1, hmc1, ha1_1, ha2_1, ht0_1, ht1_1, ht3_1, ht4_1, hdeg1, hact1,
+    hpos1, hm1_o, hmod1⟩ :=
+    nsDeletePreCode_exec hSpace hVal eid e pos lastEid hb hbr ha0 hmc_pos hmc_le hpos_lt rfl rfl
+      hto0 hto1 (hDeg e.lo ▸ List.length_pos_of_mem hh0_in)
+      (hDeg e.hi ▸ List.length_pos_of_mem hh1_in)
+  have hbr1 : NSBaseRegs n mCap base z₁ :=
+    nsBaseRegs_of_eq hbr (fun i hi => hr1 i (by omega) (nsReg_ne hi (by decide)))
+  obtain ⟨z₂, z₂', z₃, z₄, z₅, fl₅, h2_ex, h2'_ex, h3_ex, h4_ex, h5_ex, hb5, hbr5, hr51,
+    hm5_to_1, hmod_15, hdll_a5, hdll_f5⟩ :=
+    nsEdgeDllPair_exec false hSpace hVal eid e heid_some hb1 hbr1 ha1_1 ha2_1 ht0_1 ht1_1 ht3_1
+      ht4_1 (fun a ha => hm1_o a (by rcases ha with ⟨_, _⟩ | _ <;> omega)) hG hAdjDll hFreeDll
+  have hreg5 (i : Fin rNS) (hi : i.val ≤ 25) (hne : i ≠ nsMCur) : z₅.regs i = x.regs i :=
+    (hr51 i (by omega)).trans (hr1 i hi hne)
+  have hmc5 : z₅.regs nsMCur = x.regs nsMCur - 1 := (hr51 nsMCur (by decide)).trans hmc1
+  have hme5 : z₅.regs nsMEpoch = x.regs nsMEpoch := hreg5 nsMEpoch (by decide) (by decide)
+  have hdl5_x : z₅.regs nsDelta = x.regs nsDelta := hreg5 nsDelta (by decide) (by decide)
+  have hdeg_z5 (v : Fin n) : nsDegOf n base z₅ v =
+      nsDegOf n base x v - if v = e.lo ∨ v = e.hi then 1 else 0 :=
+    (hm5_to_1 _ (Or.inl (by linarith [v.isLt]))).trans (hdeg1 v)
+  have hG5 := nsDelete_graphInv eid lastEid e pos hG heid_some hpos_lt rfl hact_pos rfl
+    hlast_some hlast_pos hmc5 hm1_o hm5_to_1 hact1 hpos1 hDeg hh0_in hh1_in hdeg_z5
+    (by simpa only [Bool.false_eq_true, ↓reduceIte] using hdll_a5)
+    (by simpa only [Bool.false_eq_true, ↓reduceIte] using hdll_f5)
+  have hdel5 : z₅.regs nsDelta = Nat.sqrt (2 * z₅.regs nsMEpoch) + 1 :=
+    hdl5_x.trans (hme5.symm ▸ hdel)
+  -- Phase 2: unmatch if deleted edge was matched, settle endpoints, and shrink-rebuild if needed.
+  obtain ⟨y, s', t_p, hp_ex, hs'h, hs'inv, hmod_p, hpot_p⟩ :=
+    nsDeletePostCode_exec hSpace hVal heid_some hb5 hbr5 hdel5 (by omega) (by omega) hG5
+      (fun u => (hm5_to_1 _ (Or.inl (by linarith [u.isLt]))).trans
+        ((hm1_o _ (Or.inl (by linarith [u.isLt]))).trans (hM.mate_eq u)))
+      ((congrArg (2 * ·) (hreg5 nsMatchCnt (by decide) (by decide))).trans hM.matchCnt_eq)
+      ((hr51 nsArg1 (by decide)).trans ha1_1) ((hr51 nsArg2 (by decide)).trans ha2_1)
+      (fun f hf => (hdeg_z5 f).trans_le ((Nat.sub_le ..).trans (hdl5_x.symm ▸ hdeg_free f hf)))
+  have hpot_x5 : neimanSolomonPotential z₅ ≤ neimanSolomonPotential x + nsPotConst := by
+    simp only [neimanSolomonPotential, hmc5, hme5]
+    unfold nsPotConst
+    split_ifs <;> omega
+  have hdel5_bound : z₅.regs nsDelta ≤ 2 * Nat.sqrt (2 * s.edgeSet.card + 2) + 3 := by
+    rw [hdel5]
+    simpa [Nat.mul_add] using
+      nsDelta_le_sqrt_bound (mEpoch := z₅.regs nsMEpoch) (mCard := s.edgeSet.card + 1) (by omega)
+  have hall_ex : ExecWithin w nsDeleteEdgeCode x y (25 + (15 + (2 + (15 + (22 + (22 + t_p)))))) :=
+    h1_ex.seq (h2_ex.seq (by
+      simpa [appendCode] using
+        execWithin_append h2'_ex (h3_ex.seq (h4_ex.seq (h5_ex.seq hp_ex)))))
+  refine ⟨y, s', _, hall_ex, hs'h, hs'inv,
+    esModifies_trans hmod1 (esModifies_trans hmod_15 hmod_p), ?_⟩
+  unfold nsPotConst at hpot_x5
+  dsimp only [neimanSolomonCharge]
+  omega
 
 /-! ### Unified Dispatcher, `StateTransitionImpl`, Native Result Recoding, and Headlines -/
 
@@ -1029,19 +946,17 @@ private def nsResultRecodingExact :
       · simp only [hout, ↓reduceIte] at hd
         split_ifs at hd with hlt
         cases hd
-        let y₁ := x.set nsT0 (x.regs nsOut - 1)
-        let y₂ := y₁.set nsOut 1
-        have hsub : Exec w (.op (.exactBin .sub nsT0 nsOut nsOneP)) x y₁ 1 :=
-          Exec.op (by
-            have hge : 1 ≤ x.regs nsOut := Nat.pos_of_ne_zero hout
-            have hfit : Fits w (x.regs nsOut - 1) := (hb.left nsOut).of_le (Nat.sub_le _ _)
-            simp [Op.eval_exactBin, BinOp.evalExact, Data.put, hone, hge, hfit, y₁])
-        have hcp : Exec w (.op (B := .exact) (.copy nsOut nsOneP)) y₁ y₂ 1 :=
-          Exec.op (by
-            simp [Op.eval_copy, y₁, y₂, Data.set_regs_of_ne (by decide : nsOneP ≠ nsT0), hone])
+        let y₂ := (x.set nsT0 (x.regs nsOut - 1)).set nsOut 1
+        have he_sub : Exec w (ram_exact[ nsT0 ← nsOut - nsOneP; nsOut ← nsOneP ] : Code .exact rNS)
+            x y₂ 2 := by
+          apply WP.Exact.exec
+          have hge : 1 ≤ x.regs nsOut := Nat.pos_of_ne_zero hout
+          have hfit : Fits w (x.regs nsOut - 1) := (hb.left nsOut).of_le (Nat.sub_le _ _)
+          wram_exec * [y₂]
+          rfl
         have he : Exec w nsNativeResultCode x y₂ 7 :=
           Exec.branch_pos ((hcond nsTag1).mpr ht1) (Exec.branch_neg (mt (hcond nsTag0).mp ht0)
-            (Exec.branch_neg (mt (hcond nsOut).mp hout) (hsub.seq hcp)))
+            (Exec.branch_neg (mt (hcond nsOut).mp hout) he_sub))
         have hpres : ∀ i : Fin rNS, nsInputReg i = false → y₂.regs i = x.regs i := fun i hi => by
           have h1 : i ≠ nsOut := fun h => by
             subst h
@@ -1049,13 +964,13 @@ private def nsResultRecodingExact :
           have h2 : i ≠ nsT0 := fun h => by
             subst h
             simp [nsInputReg] at hi
-          simp [y₂, y₁, Data.set_regs_of_ne h1, Data.set_regs_of_ne h2]
+          simp [y₂, Data.set_regs_of_ne h1, Data.set_regs_of_ne h2]
         exact ⟨y₂, ⟨7, by omega, he⟩, by
             have hy0 : y₂.regs nsOut = 1 := Data.set_regs_self ..
             have hy1 : y₂.regs nsT0 = x.regs nsOut - 1 := by
               rw [Data.set_regs_of_ne (by decide : nsT0 ≠ nsOut), Data.set_regs_self]
-            simp only [neimanSolomonResultType, ResultType.decode, Function.comp_apply]
-            simp only [Nat.zero_add, Nat.one_ne_zero, ↓reduceIte, hy0, hy1, hlt, ↓reduceDIte,
+            simp only [neimanSolomonResultType, ResultType.decode, Function.comp_apply,
+              Nat.zero_add, Nat.one_ne_zero, ↓reduceIte, hy0, hy1, hlt, ↓reduceDIte,
               Option.map_some]
             rfl,
           nsInv_supported hpres (fun _ _ => rfl) (he.bounded hb) hrep,
@@ -1088,19 +1003,8 @@ theorem neimanSolomonResultRecoding_ready {s x o y m}
   have ht0 : y.regs nsTag0 = x.regs nsTag0 := he.regs_eq (by decide)
   change neimanSolomonArgMatch o x.regs at harg
   change nsNativeResultReady o y
-  cases o with
-  | matchingSize =>
-    obtain ⟨h1, h0⟩ := harg
-    exact ⟨ht1.trans h1, ht0.trans h0⟩
-  | matchedMate _ =>
-    obtain ⟨h1, h0, _⟩ := harg
-    exact ⟨ht1.trans h1, ht0.symm ▸ h0⟩
-  | insertEdge _ _ =>
-    obtain ⟨h1, h0, _, _, _⟩ := harg
-    exact ⟨ht1.symm ▸ h1, ht0.trans h0⟩
-  | deleteEdge _ =>
-    obtain ⟨h1, h0, _⟩ := harg
-    exact ⟨ht1.symm ▸ h1, ht0.symm ▸ h0⟩
+  cases o <;> simp only [neimanSolomonArgMatch, nsNativeResultReady, ht1, ht0] at harg ⊢
+  all_goals tauto
 
 end NeimanSolomonInterface
 
@@ -1214,38 +1118,19 @@ private theorem bergeCharge_sum_matched {n : ℕ} (s : DynamicMatchingState n)
   let matched : Finset (Fin n) := Finset.univ.filter fun u : Fin n => (s.mate u).isSome
   simp only [bergeCharge]
   rw [Finset.sum_comm]
-  have heach : ∀ e ∈ M_opt, ∑ u ∈ matched, bergeEdgeCharge s e u = 2 := by
-    intro e he
-    have hne : e.lo ≠ e.hi := ne_of_lt e.lt
-    have h1 := s.no_len1_aug e (hSub he)
-    by_cases hlo : (s.mate e.lo).isSome <;> by_cases hhi : (s.mate e.hi).isSome
-    · have hpair : ({e.lo, e.hi} : Finset (Fin n)) ⊆ matched := by
-        intro x hx
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hx
-        rcases hx with rfl | rfl <;> simp [matched, hlo, hhi]
-      rw [← Finset.sum_subset hpair (fun x _ hx => by
-        simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hx
-        simp [bergeEdgeCharge, Ne.symm hx.left, Ne.symm hx.right]), Finset.sum_pair hne]
-      simp [bergeEdgeCharge, hlo, hhi]
-    · have hsing : ({e.lo} : Finset (Fin n)) ⊆ matched := by simp [matched, hlo]
-      rw [← Finset.sum_subset hsing (fun x hx hnx => by
-        simp only [Finset.mem_singleton] at hnx
-        have hxhi : e.hi ≠ x := fun h => by
-          subst h
-          simp only [matched, Finset.mem_filter, Finset.mem_univ, true_and] at hx
-          exact hhi hx
-        simp [bergeEdgeCharge, Ne.symm hnx, hxhi])]
-      simp [bergeEdgeCharge, hlo, hhi]
-    · have hsing : ({e.hi} : Finset (Fin n)) ⊆ matched := by simp [matched, hhi]
-      rw [← Finset.sum_subset hsing (fun x hx hnx => by
-        simp only [Finset.mem_singleton] at hnx
-        have hxlo : e.lo ≠ x := fun h => by
-          subst h
-          simp only [matched, Finset.mem_filter, Finset.mem_univ, true_and] at hx
-          exact hlo hx
-        simp [bergeEdgeCharge, hxlo, Ne.symm hnx])]
-      simp [bergeEdgeCharge, hlo, hhi]
-    · exact absurd h1 (by simp [hlo, hhi])
+  have heach : ∀ e ∈ M_opt, ∑ u ∈ matched, bergeEdgeCharge s e u = 2 := fun e he => by
+    calc ∑ w ∈ matched, bergeEdgeCharge s e w
+        = ∑ w : Fin n, if w ∈ matched then bergeEdgeCharge s e w else 0 := by
+          rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
+      _ = ∑ w ∈ ({e.lo, e.hi} : Finset (Fin n)), if w ∈ matched then bergeEdgeCharge s e w else 0 :=
+          (Finset.sum_subset (Finset.subset_univ _) fun w _ hw => by
+            simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hw
+            simp [bergeEdgeCharge, Ne.symm hw.left, Ne.symm hw.right]).symm
+      _ = 2 := by
+          rw [Finset.sum_pair (ne_of_lt e.lt)]
+          have h1 := s.no_len1_aug e (hSub he)
+          by_cases hlo : (s.mate e.lo).isSome <;> by_cases hhi : (s.mate e.hi).isSome <;>
+            simp [matched, bergeEdgeCharge, hlo, hhi] at h1 ⊢
   rw [Finset.sum_congr rfl heach, Finset.sum_const, smul_eq_mul]
   omega
 
@@ -1260,43 +1145,28 @@ private theorem bergeCharge_le_two {n : ℕ} (s : DynamicMatchingState n)
   let S := M_opt.filter fun e => e.lo = u ∨ e.hi = u
   have hch_eq : bergeCharge s M_opt u = ∑ e ∈ S, bergeEdgeCharge s e u := by
     simp only [bergeCharge, S, Finset.sum_filter]
-    refine Finset.sum_congr rfl fun e _ => ?_
-    by_cases h : e.lo = u ∨ e.hi = u <;> simp [bergeEdgeCharge, h]
+    exact Finset.sum_congr rfl fun e _ => by
+      by_cases h : e.lo = u ∨ e.hi = u <;> simp [bergeEdgeCharge, h]
   have hcard_le : S.card ≤ 1 := Finset.card_le_one.mpr fun e₁ h1 e₂ h2 => by
     by_contra hne
     simp only [S, Finset.mem_filter] at h1 h2
-    have ⟨hll, hlh, hhl, hhh⟩ := hDisj e₁ h1.left e₂ h2.left hne
-    rcases h1.right with h1l | h1r <;> rcases h2.right with h2l | h2r
-    · exact hll (h1l.trans h2l.symm)
-    · exact hlh (h1l.trans h2r.symm)
-    · exact hhl (h1r.trans h2l.symm)
-    · exact hhh (h1r.trans h2r.symm)
+    have := hDisj e₁ h1.left e₂ h2.left hne
+    rcases h1.right with h1' | h1' <;> rcases h2.right with h2' | h2' <;> simp_all
   rcases Finset.eq_empty_or_nonempty S with hSem | ⟨e₀, he₀⟩
   · rw [hch_eq, hSem, Finset.sum_empty]
     exact ⟨by omega, by omega⟩
-  · have hSeq : S = {e₀} := Finset.eq_singleton_iff_unique_mem.mpr ⟨he₀,
-        fun e he => Finset.card_le_one.mp hcard_le e he e₀ he₀⟩
-    rw [hch_eq, hSeq, Finset.sum_singleton]
+  · rw [hch_eq, Finset.eq_singleton_iff_unique_mem.mpr
+      ⟨he₀, fun e he => Finset.card_le_one.mp hcard_le e he e₀ he₀⟩, Finset.sum_singleton]
     simp only [S, Finset.mem_filter] at he₀
     refine ⟨by
         simp only [bergeEdgeCharge, he₀.right, ↓reduceIte]
         split_ifs <;> omega,
       fun h2 => ?_⟩
     simp only [bergeEdgeCharge, he₀.right, ↓reduceIte] at h2
-    have hnot : ¬((s.mate e₀.lo).isSome ∧ (s.mate e₀.hi).isSome) := by
-      intro hboth
-      simp [hboth] at h2
+    have hnot : ¬((s.mate e₀.lo).isSome ∧ (s.mate e₀.hi).isSome) := fun h => by simp [h] at h2
     rcases he₀.right with hl | hr
-    · have hhi_none : (s.mate e₀.hi).isNone := by
-        cases h : s.mate e₀.hi with
-        | none => rfl
-        | some _ => exact absurd ⟨hl ▸ hum, by simp [h]⟩ hnot
-      exact ⟨e₀, he₀.left, e₀.hi, hhi_none, Or.inl ⟨hl, rfl⟩⟩
-    · have hlo_none : (s.mate e₀.lo).isNone := by
-        cases h : s.mate e₀.lo with
-        | none => rfl
-        | some _ => exact absurd ⟨by simp [h], hr ▸ hum⟩ hnot
-      exact ⟨e₀, he₀.left, e₀.lo, hlo_none, Or.inr ⟨hr, rfl⟩⟩
+    · exact ⟨e₀, he₀.left, e₀.hi, by cases h : s.mate e₀.hi <;> simp_all, Or.inl ⟨hl, rfl⟩⟩
+    · exact ⟨e₀, he₀.left, e₀.lo, by cases h : s.mate e₀.lo <;> simp_all, Or.inr ⟨hr, rfl⟩⟩
 
 private theorem bergeCharge_pair_le_three {n : ℕ} (s : DynamicMatchingState n)
     (M_opt : Finset (UndirectedEdge n)) (hSub : M_opt ⊆ s.edgeSet)
@@ -1313,41 +1183,19 @@ private theorem bergeCharge_pair_le_three {n : ℕ} (s : DynamicMatchingState n)
   have hne_e : e₁ ≠ e₂ := fun heq => by
     subst heq
     rcases hinc1 with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> rcases hinc2 with ⟨h3, h4⟩ | ⟨h3, h4⟩
-    · exact s.mate_irrefl v (by
-        rw [← h1, h3] at huv
-        exact huv)
-    · rw [h2] at h3
-      rw [h3, hvu] at hfu
-      simp at hfu
-    · rw [h2] at h3
-      rw [h3, hvu] at hfu
-      simp at hfu
-    · exact s.mate_irrefl v (by
-        rw [← h1, h3] at huv
-        exact huv)
-  have hne_f : fu ≠ fv := by
-    have ⟨hll, hlh, hhl, hhh⟩ := hDisj e₁ he₁ e₂ he₂ hne_e
-    rcases hinc1 with ⟨_, h2⟩ | ⟨_, h2⟩ <;> rcases hinc2 with ⟨_, h4⟩ | ⟨_, h4⟩
-    · exact fun h => hhh (h2.trans (h.trans h4.symm))
-    · exact fun h => hhl (h2.trans (h.trans h4.symm))
-    · exact fun h => hlh (h2.trans (h.trans h4.symm))
-    · exact fun h => hll (h2.trans (h.trans h4.symm))
+    all_goals exact s.mate_irrefl v (by simp_all)
+  have hne_f : fu ≠ fv := fun heq => by
+    have := hDisj e₁ he₁ e₂ he₂ hne_e
+    rcases hinc1 with ⟨_, h2⟩ | ⟨_, h2⟩ <;> rcases hinc2 with ⟨_, h4⟩ | ⟨_, h4⟩ <;> simp_all
   have hmkEdge : ∀ (e : UndirectedEdge n) (a f : Fin n),
       e ∈ M_opt → ((e.lo = a ∧ e.hi = f) ∨ (e.hi = a ∧ e.lo = f)) →
-      ∃ hlt : min f a < max f a, ⟨min f a, max f a, hlt⟩ ∈ s.edgeSet := by
-    intro e a f he hinc
-    have hlt : min f a < max f a := by
-      rcases hinc with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> have h := e.lt <;> rw [h1, h2] at h
-      · simp [min_eq_right h.le, max_eq_left h.le, h]
-      · simp [min_eq_left h.le, max_eq_right h.le, h]
-    refine ⟨hlt, ?_⟩
-    have heq : (⟨min f a, max f a, hlt⟩ : UndirectedEdge n) = e := by
-      rcases hinc with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> have h := e.lt <;> rw [h1, h2] at h <;>
-        cases e <;> simp only [UndirectedEdge.mk.injEq] at * <;> subst h1 h2
-      · exact ⟨min_eq_right h.le, max_eq_left h.le⟩
-      · exact ⟨min_eq_left h.le, max_eq_right h.le⟩
-    rw [heq]
-    exact hSub he
+      ∃ hlt : min f a < max f a, ⟨min f a, max f a, hlt⟩ ∈ s.edgeSet := fun e a f he hinc => by
+    rcases e with ⟨lo, hi, h⟩
+    rcases hinc with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · refine ⟨by simp [min_eq_right h.le, max_eq_left h.le, h], ?_⟩
+      simpa [min_eq_right h.le, max_eq_left h.le] using hSub he
+    · refine ⟨by simp [min_eq_left h.le, max_eq_right h.le, h], ?_⟩
+      simpa [min_eq_left h.le, max_eq_right h.le] using hSub he
   obtain ⟨hmin1, hm1⟩ := hmkEdge e₁ u fu he₁ hinc1
   obtain ⟨hmin2, hm2⟩ := hmkEdge e₂ v fv he₂ hinc2
   exact s.no_len3_aug u v huv fu fv hne_f hfu hfv hmin1 hm1 hmin2 hm2
@@ -1364,48 +1212,38 @@ private theorem DynamicMatchingState.fMate_invol {n : ℕ} (s : DynamicMatchingS
   | none => simp [h] at hu
   | some v =>
     have hvu := s.mate_symm u v h
-    exact ⟨by simp [DynamicMatchingState.fMate, h, hvu],
-      by simp [DynamicMatchingState.fMate, h, hvu]⟩
+    simp [DynamicMatchingState.fMate, h, hvu]
 
 private theorem DynamicMatchingState.card_matched_even {n : ℕ} (s : DynamicMatchingState n) :
     2 * ((Finset.univ.filter fun u : Fin n => (s.mate u).isSome).card / 2) =
       (Finset.univ.filter fun u : Fin n => (s.mate u).isSome).card := by
   let matched : Finset (Fin n) := Finset.univ.filter fun u : Fin n => (s.mate u).isSome
-  let loSet := matched.filter fun u => u < s.fMate u
-  let hiSet := matched.filter fun u => s.fMate u < u
-  have hdisj : Disjoint loSet hiSet := Finset.disjoint_filter.mpr fun _ _ h1 h2 => lt_asymm h1 h2
-  have hunion : loSet ∪ hiSet = matched := by
-    ext u
-    simp only [loSet, hiSet, Finset.mem_union, Finset.mem_filter]
-    constructor
-    · rintro (⟨h, _⟩ | ⟨h, _⟩) <;> exact h
-    · intro hu
-      have hmu := hu
-      simp only [matched, Finset.mem_filter, Finset.mem_univ, true_and] at hmu
-      cases h : s.mate u with
-      | none => simp [h] at hmu
-      | some v =>
-        rcases lt_or_gt_of_ne (fun (heq : u = v) => s.mate_irrefl u (heq ▸ h)) with hlt | hgt
-        · exact Or.inl ⟨hu, by simpa [DynamicMatchingState.fMate, h] using hlt⟩
-        · exact Or.inr ⟨hu, by simpa [DynamicMatchingState.fMate, h] using hgt⟩
-  have hcard_eq : loSet.card = hiSet.card := Finset.card_bij (fun u _ => s.fMate u)
-    (fun u hu => by
-      simp only [loSet, hiSet, Finset.mem_filter] at hu ⊢
-      exact ⟨(s.fMate_invol hu.left).left, by
-        rw [(s.fMate_invol hu.left).right]
-        exact hu.right⟩)
-    (fun u hu v hv h => by
-      simp only [loSet, Finset.mem_filter] at hu hv
-      rw [← (s.fMate_invol hu.left).right, h, (s.fMate_invol hv.left).right])
-    (fun v hv => by
-      simp only [loSet, hiSet, Finset.mem_filter] at hv ⊢
-      exact ⟨s.fMate v, ⟨(s.fMate_invol hv.left).left, by
-          rw [(s.fMate_invol hv.left).right]
-          exact hv.right⟩,
-        (s.fMate_invol hv.left).right⟩)
-  have htot : matched.card = 2 * loSet.card := by
-    rw [← hunion, Finset.card_union_of_disjoint hdisj, hcard_eq]
-    omega
+  have hne : ∀ u ∈ matched, s.fMate u ≠ u := fun u hu => by
+    simp only [matched, Finset.mem_filter, Finset.mem_univ, true_and] at hu
+    cases h : s.mate u with
+    | none => simp [h] at hu
+    | some v =>
+      intro he
+      have hvu : v = u := by simpa [DynamicMatchingState.fMate, h] using he
+      exact s.mate_irrefl u (hvu ▸ h)
+  have hsum := Finset.card_filter_add_card_filter_not (s := matched) (p := fun u => u < s.fMate u)
+  have hcard_eq : (matched.filter fun u => u < s.fMate u).card =
+      (matched.filter fun u => ¬u < s.fMate u).card :=
+    Finset.card_bij (fun u _ => s.fMate u)
+      (fun u hu => by
+        simp only [Finset.mem_filter] at hu ⊢
+        exact ⟨(s.fMate_invol hu.left).left,
+          (s.fMate_invol hu.left).right.symm ▸ not_lt_of_gt hu.right⟩)
+      (fun u hu v hv h => by
+        simp only [Finset.mem_filter] at hu hv
+        rw [← (s.fMate_invol hu.left).right, h, (s.fMate_invol hv.left).right])
+      (fun v hv => by
+        simp only [Finset.mem_filter] at hv ⊢
+        have hvne := hne v hv.left
+        exact ⟨s.fMate v, ⟨(s.fMate_invol hv.left).left, by
+            rw [(s.fMate_invol hv.left).right]
+            exact lt_of_le_of_ne (not_lt.mp hv.right) hvne⟩,
+          (s.fMate_invol hv.left).right⟩)
   change 2 * (matched.card / 2) = matched.card
   omega
 

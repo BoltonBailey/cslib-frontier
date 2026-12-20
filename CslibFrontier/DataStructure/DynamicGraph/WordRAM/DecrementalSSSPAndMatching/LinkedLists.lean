@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Subroutine
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
 # Index-Encoded Singly- and Doubly-Linked Lists for Word-RAM Dynamic Graphs
@@ -63,9 +62,7 @@ theorem esModifies_trans {base space : ℕ} {m₁ m₂ m₃ : ℕ → ℕ}
 theorem memSlice_eq {r k off : ℕ} {x y : Data r}
     (h : ∀ a, off ≤ a → a < off + k → y.mem a = x.mem a) :
     (fun i : Fin k => y.mem (off + i.val)) = (fun i : Fin k => x.mem (off + i.val)) :=
-  funext fun i => h (off + i.val) (by omega) (by
-    have := i.isLt
-    omega)
+  funext fun i => h (off + i.val) (by omega) (by omega)
 
 /-! ### Singly-Linked Lists (`IndList`) -/
 
@@ -106,19 +103,13 @@ private theorem IndList.walkList_eq (hl : IndList next h L) :
     intro fuel _
     cases fuel <;> simp [walkList]
   | @cons e L' _ _ ih =>
-    intro fuel hlen
-    cases fuel with
-    | zero => simp at hlen
-    | succ fuel' =>
-      simp only [walkList]
-      have hcond : 0 < e.val + 1 ∧ e.val + 1 - 1 < cap := ⟨by omega, by simp⟩
-      rw [dite_eq_left hcond]
+    rintro (_ | fuel') hlen
+    · simp at hlen
+    · simp only [walkList, List.length_cons] at hlen ⊢
+      have hcond : 0 < e.val + 1 ∧ e.val + 1 - 1 < cap := ⟨by omega, by omega⟩
       have he : (⟨e.val + 1 - 1, hcond.right⟩ : Fin cap) = e :=
         Fin.ext (Nat.add_sub_cancel e.val 1)
-      have hlen' : L'.length ≤ fuel' := by
-        simp only [List.length_cons] at hlen
-        omega
-      rw [he, ih fuel' hlen']
+      rw [dite_eq_left hcond, he, ih fuel' (by omega)]
 
 theorem IndList.walkList_mCap (hl : IndList next h L) : walkList next cap h = L :=
   hl.walkList_eq cap hl.length_le
@@ -142,20 +133,16 @@ theorem IndList.prepend (hl : IndList next h L) {e : Fin cap} (hne : e ∉ L) :
 theorem IndList.cons_inv {e : Fin cap} {rest : List (Fin cap)}
     (hl : IndList next h (e :: rest)) :
     h = e.val + 1 ∧ e ∉ rest ∧ IndList next (next e) rest := by
-  generalize hh : h = h' at hl
   cases hl with
   | cons hne hr => exact ⟨rfl, hne, hr⟩
 
 theorem IndList.cons_of_head_eq_succ {e : Fin cap}
     (hl : IndList next h L) (heq : h = e.val + 1) :
     ∃ rest, L = e :: rest ∧ IndList next (next e) rest := by
-  rw [heq] at hl
-  generalize hev : e.val + 1 = ev at hl
   cases hl with
   | nil => omega
   | @cons e2 r _ hr =>
-    have he2 : e2 = e := Fin.ext (by omega)
-    subst he2
+    obtain rfl : e2 = e := Fin.ext (by omega)
     exact ⟨r, rfl, hr⟩
 
 private theorem IndList.mem_of_next_eq (hl : IndList next h L) {x y : Fin cap}
@@ -164,14 +151,8 @@ private theorem IndList.mem_of_next_eq (hl : IndList next h L) {x y : Fin cap}
   | nil => cases hx
   | @cons a rest _ hrest ih =>
     rcases List.mem_cons.mp hx with rfl | hxr
-    · rw [hn] at hrest
-      generalize hv : y.val + 1 = v at hrest
-      cases hrest with
-      | nil => omega
-      | @cons b _ _ _ =>
-        have hb : b = y := Fin.ext (by omega)
-        subst hb
-        simp
+    · obtain ⟨_, rfl, _⟩ := hrest.cons_of_head_eq_succ hn
+      simp
     · exact List.mem_cons_of_mem a (ih hxr)
 
 private theorem IndList.next_ne_self (hl : IndList next h L) {x : Fin cap} (hx : x ∈ L) :
@@ -181,14 +162,8 @@ private theorem IndList.next_ne_self (hl : IndList next h L) {x : Fin cap} (hx :
   | @cons a rest ha hrest ih =>
     rcases List.mem_cons.mp hx with rfl | hxr
     · intro hn
-      rw [hn] at hrest
-      generalize hv : x.val + 1 = v at hrest
-      cases hrest with
-      | nil => omega
-      | @cons b _ _ _ =>
-        have hb : b = x := Fin.ext (by omega)
-        subst hb
-        exact ha (List.mem_cons_self ..)
+      obtain ⟨_, rfl, _⟩ := hrest.cons_of_head_eq_succ hn
+      exact ha (List.mem_cons_self ..)
     · exact ih hxr
 
 private theorem IndList.erase_node {h₀ : Fin cap} (hl : IndList next h L) (hmem : h₀ ∈ L)
@@ -201,20 +176,15 @@ private theorem IndList.erase_node {h₀ : Fin cap} (hl : IndList next h L) (hme
     · subst heq
       simp only [↓reduceIte, List.erase_cons_head]
       refine hrest.congr_next fun x hx => ?_
-      have hxne : x ≠ hd := fun e => hne (e ▸ hx)
       have hnxt_ne : next x ≠ hd.val + 1 := fun hn => hne (hrest.mem_of_next_eq hx hn)
-      rw [hnext x (List.mem_cons_of_mem hd hx) hxne]
+      rw [hnext x (List.mem_cons_of_mem hd hx) (fun e => hne (e ▸ hx))]
       simp only [hnxt_ne, ↓reduceIte]
     · have hval_ne : hd.val + 1 ≠ h₀.val + 1 := fun e => heq (Fin.ext (by omega))
-      have hmem_r : h₀ ∈ rest := by
-        rcases List.mem_cons.mp hmem with rfl | hr
-        · exact absurd rfl heq
-        · exact hr
-      have hbeq : ¬(hd == h₀) = true := by simp [heq]
-      simp only [hval_ne, ↓reduceIte, List.erase_cons_tail hbeq]
+      simp only [hval_ne, ↓reduceIte]
+      rw [List.erase_cons_tail (by simp [heq])]
       refine .cons (fun hm => hne (List.mem_of_mem_erase hm)) ?_
       rw [hnext hd (List.mem_cons_self ..) heq]
-      exact ih hmem_r fun x hx hxn => hnext x (List.mem_cons_of_mem hd hx) hxn
+      exact ih (by grind) fun x hx hxn => hnext x (List.mem_cons_of_mem hd hx) hxn
 
 end IndListLemmas
 
@@ -260,42 +230,33 @@ theorem DLLInv.of_mem_eq {r hOff pOff nOff : ℕ} {x y : Data r}
 theorem DLLInv.head_bounds (hDll : DLLInv n cap head prev next owner lists) (v : Fin n) :
     head v ≤ cap := by
   have hi := hDll.ind v
-  generalize hh : head v = hv at hi
-  generalize hl : lists v = L at hi
-  cases hi with
-  | nil => omega
-  | @cons h _ _ _ =>
-    have := h.isLt
-    omega
+  generalize hL : lists v = L at hi
+  generalize hh : head v = h at hi
+  cases hi <;> omega
 
 theorem DLLInv.head_mem (hDll : DLLInv n cap head prev next owner lists) {v : Fin n} {q : ℕ}
     (hq : head v = q + 1) : ∃ hlt : q < cap, owner ⟨q, hlt⟩ = some v := by
   have hi := hDll.ind v
   rw [hq] at hi
-  generalize hv : q + 1 = x at hi
-  generalize hl : lists v = L at hi
+  generalize hL : lists v = L at hi
   cases hi with
-  | nil => omega
-  | @cons h _ _ _ =>
-    have hq_eq : q = h.val := by omega
-    subst hq_eq
-    refine ⟨h.isLt, (hDll.mem_iff v h).mp ?_⟩
-    rw [hl]
-    exact List.mem_cons_self ..
+  | @cons h _ _ _ => exact ⟨h.isLt, (hDll.mem_iff v h).mp (by grind)⟩
 
 theorem DLLInv.prev_next_bounds (hDll : DLLInv n cap head prev next owner lists)
     {v : Fin n} {h : Fin cap} (ho : owner h = some v) : prev h ≤ cap ∧ next h ≤ cap := by
-  constructor
+  refine ⟨?_, ?_⟩
   · cases hp : prev h with
     | zero => omega
-    | succ p =>
-      obtain ⟨hlt, _, _⟩ := hDll.prev_succ v h p ho hp
-      omega
+    | succ p => exact (hDll.prev_succ v h p ho hp).1
   · cases hq : next h with
     | zero => omega
-    | succ q =>
-      obtain ⟨hlt, _, _⟩ := hDll.next_succ v h q ho hq
-      omega
+    | succ q => exact (hDll.next_succ v h q ho hq).1
+
+private theorem DLLInv.owner_eq_of_head (hDll : DLLInv n cap head prev next owner lists)
+    {v v₀ : Fin n} {h : Fin cap} (ho : owner h = some v) (hh : head v₀ = h.val + 1) :
+    v = v₀ := by
+  obtain ⟨_, hom⟩ := hDll.head_mem hh
+  exact Option.some.inj (ho.symm.trans hom)
 
 private theorem DLLInv.push_prev_succ {v₀ : Fin n} {h₀ : Fin cap}
     (hDll : DLLInv n cap head prev next owner lists) (hFresh : owner h₀ = none)
@@ -306,34 +267,21 @@ private theorem DLLInv.push_prev_succ {v₀ : Fin n} {h₀ : Fin cap}
     (ho : Function.update owner h₀ (some v₀) h = some v) (hp : prev' h = p + 1) :
     ∃ hp : p < cap,
       Function.update owner h₀ (some v₀) ⟨p, hp⟩ = some v ∧ next' ⟨p, hp⟩ = h.val + 1 := by
+  rw [hpr h] at hp
   by_cases hh : h = h₀
-  · subst hh
-    rw [hpr h] at hp
-    simp at hp
+  · simp [hh] at hp
   · simp only [Function.update_of_ne hh] at ho
-    rw [hpr h] at hp
     simp only [hh, ↓reduceIte] at hp
     by_cases hoh : head v₀ = h.val + 1
-    · simp only [hoh, ↓reduceIte] at hp
-      obtain ⟨_, hom⟩ := hDll.head_mem hoh
-      have hv : v = v₀ := by
-        have hfin : (⟨h.val, h.isLt⟩ : Fin cap) = h := rfl
-        rw [hfin, ho, Option.some.injEq] at hom
-        exact hom
-      subst hv
-      have hp_eq : p = h₀.val := by omega
-      subst hp_eq
-      refine ⟨h₀.isLt, by simp, ?_⟩
-      rw [hnx h₀]
-      simp [hoh]
+    · obtain rfl := hDll.owner_eq_of_head ho hoh
+      obtain rfl : p = h₀.val := by
+        simp only [hoh, ↓reduceIte] at hp
+        omega
+      exact ⟨h₀.isLt, by simp, by simp [hnx h₀, hoh]⟩
     · simp only [hoh, ↓reduceIte] at hp
       obtain ⟨hlt, hop, hnp⟩ := hDll.prev_succ v h p ho hp
-      have hpne : (⟨p, hlt⟩ : Fin cap) ≠ h₀ := fun e => by
-        rw [e, hFresh] at hop
-        cases hop
-      refine ⟨hlt, by simp [Function.update_of_ne hpne, hop], ?_⟩
-      rw [hnx]
-      simp [hpne, hnp]
+      have hpne : (⟨p, hlt⟩ : Fin cap) ≠ h₀ := by grind
+      exact ⟨hlt, by grind, by simp [hnx, hpne, hnp]⟩
 
 private theorem DLLInv.push_next_succ {v₀ : Fin n} {h₀ : Fin cap}
     (hDll : DLLInv n cap head prev next owner lists) (hFresh : owner h₀ = none)
@@ -344,37 +292,22 @@ private theorem DLLInv.push_next_succ {v₀ : Fin n} {h₀ : Fin cap}
     (ho : Function.update owner h₀ (some v₀) h = some v) (hq : next' h = q + 1) :
     ∃ hq : q < cap,
       Function.update owner h₀ (some v₀) ⟨q, hq⟩ = some v ∧ prev' ⟨q, hq⟩ = h.val + 1 := by
+  rw [hnx h] at hq
   by_cases hh : h = h₀
   · subst hh
-    simp only [Function.update_self, Option.some.injEq] at ho
+    simp only [Function.update_self, Option.some.injEq, ↓reduceIte] at ho hq
     subst ho
-    rw [hnx h] at hq
-    simp only [↓reduceIte] at hq
     obtain ⟨hlt, hoq⟩ := hDll.head_mem hq
-    have hqne : (⟨q, hlt⟩ : Fin cap) ≠ h := fun e => by
-      rw [e, hFresh] at hoq
-      cases hoq
-    refine ⟨hlt, by simp [Function.update_of_ne hqne, hoq], ?_⟩
-    rw [hpr]
-    simp [hqne, hq]
-  · simp only [Function.update_of_ne hh] at ho
-    rw [hnx h] at hq
-    simp only [hh, ↓reduceIte] at hq
+    have hqne : (⟨q, hlt⟩ : Fin cap) ≠ h := by grind
+    exact ⟨hlt, by grind, by simp [hpr, hqne, hq]⟩
+  · simp only [Function.update_of_ne hh, hh, ↓reduceIte] at ho hq
     obtain ⟨hlt, hoq, hpq⟩ := hDll.next_succ v h q ho hq
-    have hqne : (⟨q, hlt⟩ : Fin cap) ≠ h₀ := fun e => by
-      rw [e, hFresh] at hoq
-      cases hoq
+    have hqne : (⟨q, hlt⟩ : Fin cap) ≠ h₀ := by grind
     have hnot_hd : head v₀ ≠ q + 1 := fun h1 => by
-      obtain ⟨_, hom⟩ := hDll.head_mem h1
-      have hv : v = v₀ := by
-        rw [hoq, Option.some.injEq] at hom
-        exact hom
-      subst hv
+      obtain rfl := hDll.owner_eq_of_head hoq h1
       have := (hDll.prev_zero v ⟨q, hlt⟩ hoq).mpr h1
       omega
-    refine ⟨hlt, by simp [Function.update_of_ne hqne, hoq], ?_⟩
-    rw [hpr]
-    simp [hqne, hnot_hd, hpq]
+    exact ⟨hlt, by grind, by simp [hpr, hqne, hnot_hd, hpq]⟩
 
 theorem DLLInv.push {v₀ : Fin n} {h₀ : Fin cap}
     (hDll : DLLInv n cap head prev next owner lists) (hFresh : owner h₀ = none)
@@ -387,39 +320,22 @@ theorem DLLInv.push {v₀ : Fin n} {h₀ : Fin cap}
   have hnotmem : ∀ v, h₀ ∉ lists v := fun v hm => by
     rw [(hDll.mem_iff v h₀).mp hm] at hFresh
     cases hFresh
+  have hcongr (v : Fin n) : IndList next' (head v) (lists v) :=
+    (hDll.ind v).congr_next fun z hz => by
+      have hzne : z ≠ h₀ := fun e => hnotmem v (e ▸ hz)
+      simp [hnx z, hzne]
   refine ⟨?_, ?_, ?_, hDll.push_prev_succ hFresh hnx hpr, hDll.push_next_succ hFresh hnx hpr⟩
-  -- Preserve `IndList` for `v₀` (prepended) and all other vertices.
   · intro v
     by_cases hv : v = v₀
     · subst hv
       simp only [Function.update_self, hhd, ↓reduceIte]
       refine .cons (hnotmem v) ?_
-      rw [hnx h₀]
-      simp only [↓reduceIte]
-      exact (hDll.ind v).congr_next fun z hz => by
-        rw [hnx z]
-        have hzne : z ≠ h₀ := fun e => hnotmem v (e ▸ hz)
-        simp only [hzne, ↓reduceIte]
+      simpa [hnx h₀] using hcongr v
     · simp only [Function.update_of_ne hv, hhd, hv, ↓reduceIte]
-      exact (hDll.ind v).congr_next fun z hz => by
-        rw [hnx z]
-        have hzne : z ≠ h₀ := fun e => hnotmem v (e ▸ hz)
-        simp only [hzne, ↓reduceIte]
-  -- Preserve membership equivalence.
+      exact hcongr v
   · intro v h
-    by_cases hh : h = h₀
-    · subst hh
-      simp only [Function.update_self, Option.some.injEq]
-      by_cases hv : v = v₀
-      · subst hv
-        simp
-      · simp [Function.update_of_ne hv, hnotmem v, Ne.symm hv]
-    · simp only [Function.update_of_ne hh]
-      by_cases hv : v = v₀
-      · subst hv
-        simp [Function.update_self, hh, hDll.mem_iff]
-      · simp [Function.update_of_ne hv, hDll.mem_iff]
-  -- Preserve head-iff-zero-prev characterization.
+    by_cases hh : h = h₀ <;> by_cases hv : v = v₀ <;> subst_vars <;>
+      simp [hDll.mem_iff, Ne.symm, *]
   · intro v h ho
     by_cases hh : h = h₀
     · subst hh
@@ -431,22 +347,15 @@ theorem DLLInv.push {v₀ : Fin n} {h₀ : Fin cap}
       simp only [hh, ↓reduceIte]
       by_cases hv : v = v₀
       · subst hv
-        simp only [↓reduceIte]
+        have := Fin.val_ne_of_ne hh
         by_cases hoh : head v = h.val + 1
-        · simp only [hoh, ↓reduceIte]
-          have := Fin.val_ne_of_ne hh
+        · simp only [↓reduceIte, hoh]
           omega
-        · simp only [hoh, ↓reduceIte]
-          have hp0 : prev h ≠ 0 := mt (hDll.prev_zero v h ho).mp hoh
-          have := Fin.val_ne_of_ne hh
+        · have hp0 : prev h ≠ 0 := mt (hDll.prev_zero v h ho).mp hoh
+          simp only [↓reduceIte, hoh]
           omega
-      · simp only [hv, ↓reduceIte]
-        have hnot_oh : head v₀ ≠ h.val + 1 := fun h1 => by
-          obtain ⟨_, hom⟩ := hDll.head_mem h1
-          have heq : (⟨h.val, h.isLt⟩ : Fin cap) = h := rfl
-          rw [heq, ho, Option.some.injEq] at hom
-          exact hv hom
-        simp only [hnot_oh, ↓reduceIte]
+      · have hnot_oh : head v₀ ≠ h.val + 1 := fun h1 => hv (hDll.owner_eq_of_head ho h1)
+        simp only [hv, hnot_oh, ↓reduceIte]
         exact hDll.prev_zero v h ho
 
 private theorem DLLInv.pop_link_succ {v₀ : Fin n} {h₀ : Fin cap}
@@ -462,9 +371,7 @@ private theorem DLLInv.pop_link_succ {v₀ : Fin n} {h₀ : Fin cap}
     (ho : Function.update owner h₀ none h = some v) (hp : f' h = p + 1) :
     ∃ hlt : p < cap,
       Function.update owner h₀ none ⟨p, hlt⟩ = some v ∧ g' ⟨p, hlt⟩ = h.val + 1 := by
-  have hh : h ≠ h₀ := fun e => by
-    rw [e, Function.update_self] at ho
-    cases ho
+  have hh : h ≠ h₀ := by grind
   simp only [Function.update_of_ne hh] at ho
   rw [hf' h hh] at hp
   by_cases hq : g h₀ = h.val + 1
@@ -472,24 +379,15 @@ private theorem DLLInv.pop_link_succ {v₀ : Fin n} {h₀ : Fin cap}
     obtain ⟨hlt, hop, _⟩ := hf_s v₀ h₀ p hMem hp
     have hpne : (⟨p, hlt⟩ : Fin cap) ≠ h₀ := fun e => hne_self (by rw [hp, ← e])
     obtain ⟨_, hov, _⟩ := hg_s v₀ h₀ h.val hMem hq
-    have hvv : v = v₀ := by
-      rw [ho, Option.some.injEq] at hov
-      exact hov
-    subst hvv
-    refine ⟨hlt, by simp [Function.update_of_ne hpne, hop], ?_⟩
-    rw [hg' _ hpne]
-    simp [hp, hq]
+    obtain rfl : v = v₀ := Option.some.inj (ho.symm.trans hov)
+    exact ⟨hlt, by grind, by simp [hg' _ hpne, hp, hq]⟩
   · simp only [hq, ↓reduceIte] at hp
     obtain ⟨hlt, hop, hnp⟩ := hf_s v h p ho hp
-    have hpne : (⟨p, hlt⟩ : Fin cap) ≠ h₀ := fun e => hq (by
-      rw [← e]
-      exact hnp)
+    have hpne : (⟨p, hlt⟩ : Fin cap) ≠ h₀ := fun e => hq (e ▸ hnp)
     have hp_not : f h₀ ≠ p + 1 := fun h1 => by
-      have hg_eq := (hf_s v₀ h₀ p hMem h1).choose_spec.right
+      have := (hf_s v₀ h₀ p hMem h1).choose_spec.right
       exact hh (Fin.ext (by omega))
-    refine ⟨hlt, by simp [Function.update_of_ne hpne, hop], ?_⟩
-    rw [hg' _ hpne]
-    simp [hp_not, hnp]
+    exact ⟨hlt, by grind, by simp [hg' _ hpne, hp_not, hnp]⟩
 
 theorem DLLInv.pop {v₀ : Fin n} {h₀ : Fin cap}
     (hDll : DLLInv n cap head prev next owner lists) (hMem : owner h₀ = some v₀)
@@ -500,9 +398,8 @@ theorem DLLInv.pop {v₀ : Fin n} {h₀ : Fin cap}
       (Function.update lists v₀ ((lists v₀).erase h₀)) := by
   have hmem_l : h₀ ∈ lists v₀ := (hDll.mem_iff v₀ h₀).mpr hMem
   have hne_self_nx : next h₀ ≠ h₀.val + 1 := (hDll.ind v₀).next_ne_self hmem_l
-  have hne_self_pr : prev h₀ ≠ h₀.val + 1 := fun hp => by
-    obtain ⟨_, _, hnp⟩ := hDll.prev_succ v₀ h₀ h₀.val hMem hp
-    exact hne_self_nx hnp
+  have hne_self_pr : prev h₀ ≠ h₀.val + 1 := fun hp =>
+    hne_self_nx (hDll.prev_succ v₀ h₀ h₀.val hMem hp).choose_spec.right
   have hp_iff : ∀ (z : Fin cap) (v : Fin n), owner z = some v →
       (prev h₀ = z.val + 1 ↔ next z = h₀.val + 1) := fun z v hoz =>
     ⟨fun h1 => (hDll.prev_succ v₀ h₀ z.val hMem h1).choose_spec.right,
@@ -512,68 +409,40 @@ theorem DLLInv.pop {v₀ : Fin n} {h₀ : Fin cap}
       (fun h _ => hpr h) (fun h _ => hnx h),
     DLLInv.pop_link_succ hMem next prev next' prev' hDll.next_succ hDll.prev_succ hne_self_nx
       (fun h _ => hnx h) (fun h _ => hpr h)⟩
-  -- Preserve `IndList` after splicing out `h₀`.
   · intro v
     by_cases hv : v = v₀
     · subst hv
-      simp only [Function.update_self, hhd, true_and]
-      have hheq : (if prev h₀ = 0 then next h₀ else head v) =
-          (if head v = h₀.val + 1 then next h₀ else head v) := by
-        by_cases h0 : prev h₀ = 0
-        · simp [h0, (hDll.prev_zero v h₀ hMem).mp h0]
-        · have h1 : head v ≠ h₀.val + 1 := mt (hDll.prev_zero v h₀ hMem).mpr h0
-          simp [h0, h1]
-      rw [hheq]
+      simp only [Function.update_self, hhd, true_and, hDll.prev_zero v h₀ hMem]
       exact (hDll.ind v).erase_node hmem_l fun z hz _ => by
         rw [hnx z]
         simp only [hp_iff z v ((hDll.mem_iff v z).mp hz)]
-    · simp only [Function.update_of_ne hv]
-      rw [hhd v]
-      simp only [hv, false_and, ↓reduceIte]
-      exact (hDll.ind v).congr_next fun z hz => by
-        rw [hnx z]
-        have hnp : prev h₀ ≠ z.val + 1 := fun h1 => by
-          obtain ⟨_, hoz, _⟩ := hDll.prev_succ v₀ h₀ z.val hMem h1
-          have := (hDll.mem_iff v z).mp hz
-          rw [hoz, Option.some.injEq] at this
-          exact hv this.symm
-        simp only [hnp, ↓reduceIte]
-  -- Preserve membership equivalence.
+    · simp only [Function.update_of_ne hv, hhd, hv, false_and, ↓reduceIte]
+      refine (hDll.ind v).congr_next fun z hz => ?_
+      have hnp : prev h₀ ≠ z.val + 1 := fun h1 => by
+        obtain ⟨_, hoz, _⟩ := hDll.prev_succ v₀ h₀ z.val hMem h1
+        exact hv (Option.some.inj (hoz.symm.trans ((hDll.mem_iff v z).mp hz))).symm
+      simp [hnx z, hnp]
   · intro v h
-    by_cases hh : h = h₀
-    · subst hh
-      simp only [Function.update_self, reduceCtorEq, iff_false]
-      by_cases hv : v = v₀
-      · subst hv
-        simp only [Function.update_self]
-        exact fun hm => ((List.Nodup.mem_erase_iff (hDll.ind v).nodup).mp hm).1 rfl
-      · simp [Function.update_of_ne hv, hDll.mem_iff, hMem, Ne.symm hv]
-    · simp only [Function.update_of_ne hh]
-      by_cases hv : v = v₀
-      · subst hv
-        simp [Function.update_self, List.mem_erase_of_ne hh, hDll.mem_iff]
-      · simp [Function.update_of_ne hv, hDll.mem_iff]
-  -- Preserve head-iff-zero-prev characterization.
+    by_cases hh : h = h₀ <;> by_cases hv : v = v₀ <;> subst_vars
+    · simp [List.Nodup.mem_erase_iff (hDll.ind v).nodup]
+    · simp only [Function.update_of_ne hv, Function.update_self, reduceCtorEq, iff_false]
+      exact fun hm => hv (Option.some.inj (((hDll.mem_iff v h).mp hm).symm.trans hMem))
+    · simp [Function.update_of_ne hh, List.mem_erase_of_ne hh, hDll.mem_iff]
+    · simp [Function.update_of_ne hv, Function.update_of_ne hh, hDll.mem_iff]
   · intro v h ho
-    have hh : h ≠ h₀ := fun e => by
-      rw [e, Function.update_self] at ho
-      cases ho
+    have hh : h ≠ h₀ := by grind
     simp only [Function.update_of_ne hh] at ho
     rw [hpr h, hhd v]
     by_cases hq : next h₀ = h.val + 1
     · obtain ⟨_, hov, hp_h⟩ := hDll.next_succ v₀ h₀ h.val hMem hq
-      have hvv : v = v₀ := by
-        rw [ho, Option.some.injEq] at hov
-        exact hov
-      subst hvv
+      obtain rfl : v = v₀ := Option.some.inj (ho.symm.trans hov)
       simp only [hq, ↓reduceIte, true_and]
       by_cases hp0 : prev h₀ = 0
       · simp [hp0]
       · simp only [hp0, ↓reduceIte, false_iff]
         intro h1
-        have h2 : prev h = 0 := (hDll.prev_zero v h ho).mpr h1
-        have h3 : (⟨h.val, h.isLt⟩ : Fin cap) = h := rfl
-        rw [h3, h2] at hp_h
+        have h2 := (hDll.prev_zero v h ho).mpr h1
+        change prev h = _ at hp_h
         omega
     · simp only [hq, ↓reduceIte]
       by_cases hv : v = v₀ ∧ prev h₀ = 0

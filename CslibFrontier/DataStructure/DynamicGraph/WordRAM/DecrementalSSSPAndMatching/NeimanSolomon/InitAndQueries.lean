@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.NeimanSolomon.Program
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.FinCases
@@ -76,20 +75,14 @@ theorem nsDllPushCode_exec {n mCap w base : ℕ} (isFree : Bool)
   have hv₀ := v₀.isLt
   have hh₀ := h₀.isLt
   have hhd_le := hDll.head_bounds v₀
-  have hne_oh : x.mem ((if isFree then base + 3 * n else base + 2 * n) + v₀.val) ≠ h₀.val + 1 :=
-    fun h1 => by
-      have h1' : (fun v : Fin n => x.mem ((if isFree then base + 3 * n else base + 2 * n) +
-        v.val)) v₀ = h₀.val + 1 := h1
-      obtain ⟨_, ho⟩ := hDll.head_mem h1'
-      have : (⟨h₀.val, h₀.isLt⟩ : Fin (2 * mCap)) = h₀ := rfl
-      rw [this, hFresh] at ho
-      cases ho
+  have hne_oh : x.mem ((if isFree then base + 3 * n else base + 2 * n) + v₀.val) ≠ h₀.val + 1 := by
+    intro h1
+    obtain ⟨_, ho⟩ := hDll.head_mem h1
+    simp [hFresh] at ho
   cases isFree <;>
   · simp only [nsDllPushCode, Bool.false_eq_true, ↓reduceIte] at hDll hhd_le hne_oh ⊢
     refine WP.exists_execWithin (WP.bounded hb ?_)
-    wram_exec [hbr.regs_zeroP, hbr.regs_oneP, hbr.regs_adjHeadBase,
-      hbr.regs_adjPrevBase, hbr.regs_adjNextBase, hbr.regs_freeHeadBase,
-      hbr.regs_freePrevBase, hbr.regs_freeNextBase, hOwn, hNod]
+    wram_exec *
     all_goals
       intro hby
       refine ⟨by omega, hby, fun i h1 h2 => by
@@ -98,23 +91,20 @@ theorem nsDllPushCode_exec {n mCap w base : ℕ} (isFree : Bool)
         hDll.push hFresh (fun v => ?_) (fun z => ?_) (fun z => ?_)⟩
       · by_cases hv : v = v₀
         · subst hv
-          simp only [↓reduceIte]
           wram_simp
         · have := Fin.val_ne_of_ne hv
           simp only [hv, ↓reduceIte]
           wram_simp
       · by_cases hz : z = h₀
         · subst hz
-          simp only [↓reduceIte]
           wram_simp
         · have := Fin.val_ne_of_ne hz
           simp only [hz, ↓reduceIte]
           wram_simp
       · by_cases hz : z = h₀
         · subst hz
-          simp only [↓reduceIte]
           wram_simp
-        · have hzne := Fin.val_ne_of_ne hz
+        · have := Fin.val_ne_of_ne hz
           simp only [hz, ↓reduceIte]
           split_ifs with hoh
           · first
@@ -151,9 +141,7 @@ theorem nsDllPopCode_exec {n mCap w base : ℕ} (isFree : Bool)
   cases isFree <;>
   · simp only [nsDllPopCode, Bool.false_eq_true, ↓reduceIte] at hDll hp_le hq_le ⊢
     refine WP.exists_execWithin (WP.bounded hb ?_)
-    wram_exec [hbr.regs_zeroP, hbr.regs_oneP, hbr.regs_adjHeadBase,
-      hbr.regs_adjPrevBase, hbr.regs_adjNextBase, hbr.regs_freeHeadBase,
-      hbr.regs_freePrevBase, hbr.regs_freeNextBase, hOwn, hNod]
+    wram_exec *
     all_goals
       intro hby
       refine ⟨by omega, hby, fun i h1 h2 h3 => by
@@ -321,55 +309,33 @@ theorem nsGraphInv_sum_deg {n mCap base : ℕ}
     | none => simp [nsAdjOwner, hopt]
     | some e => by_cases hp : h.val % 2 = 0 <;> simp [nsAdjOwner, hopt, hp]
   rw [hbi, hG.mCur_eq]
-  -- Partition active half-edges into even (`2 * eid`) and odd (`2 * eid + 1`) images.
+  -- Pair active handles `eid` with half-edge parity bit `b : Fin 2` via `(eid, b) ↦ 2 * eid + b`.
   let S := Finset.univ.filter fun eid : Fin mCap => (handles eid).isSome
-  let f0 (eid : Fin mCap) : Fin (2 * mCap) := ⟨2 * eid.val, by omega⟩
-  let f1 (eid : Fin mCap) : Fin (2 * mCap) := ⟨2 * eid.val + 1, by omega⟩
-  have hunion : (Finset.univ.filter fun h : Fin (2 * mCap) =>
-      (handles ⟨h.val / 2, by omega⟩).isSome) = S.image f0 ∪ S.image f1 := by
-    ext h
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union,
-      Finset.mem_image, S, f0, f1]
-    constructor
-    · intro hh
-      by_cases hp : h.val % 2 = 0
-      · exact Or.inl ⟨⟨h.val / 2, by omega⟩, hh, Fin.ext (by
-          dsimp
-          omega)⟩
-      · exact Or.inr ⟨⟨h.val / 2, by omega⟩, hh, Fin.ext (by
-          dsimp
-          omega)⟩
-    · rintro (⟨eid, he, rfl⟩ | ⟨eid, he, rfl⟩)
-      · have : (⟨(2 * eid.val) / 2, by omega⟩ : Fin mCap) = eid := Fin.ext (by
-          dsimp
-          omega)
-        simpa [this] using he
-      · have : (⟨(2 * eid.val + 1) / 2, by omega⟩ : Fin mCap) = eid := Fin.ext (by
-          dsimp
-          omega)
-        simpa [this] using he
-  have hdj : Disjoint (S.image f0) (S.image f1) := by
-    rw [Finset.disjoint_left]
-    intro h h1 h2
-    simp only [Finset.mem_image, f0, f1] at h1 h2
-    obtain ⟨e1, _, rfl⟩ := h1
-    obtain ⟨e2, _, hEq⟩ := h2
-    have := congrArg Fin.val hEq
-    dsimp at this
-    omega
-  have hf0 : Function.Injective f0 := fun a b h =>
-    Fin.ext (by
-      have := congrArg Fin.val h
-      dsimp [f0] at this
-      omega)
-  have hf1 : Function.Injective f1 := fun a b h =>
-    Fin.ext (by
-      have := congrArg Fin.val h
-      dsimp [f1] at this
-      omega)
-  rw [hunion, Finset.card_union_of_disjoint hdj,
-    Finset.card_image_of_injective S hf0, Finset.card_image_of_injective S hf1]
-  change S.card + S.card = 2 * S.card
+  have hbij : (Finset.univ.filter fun h : Fin (2 * mCap) =>
+      (handles ⟨h.val / 2, by omega⟩).isSome).card = (S ×ˢ (Finset.univ : Finset (Fin 2))).card :=
+    Finset.card_bij (fun h _ => (⟨h.val / 2, by omega⟩, ⟨h.val % 2, by omega⟩))
+      (fun h hh => by simpa [S] using hh)
+      (fun a _ b _ h => Fin.ext (by
+        have h1 := congrArg (fun p : Fin mCap × Fin 2 => p.1.val) h
+        have h2 := congrArg (fun p : Fin mCap × Fin 2 => p.2.val) h
+        dsimp at h1 h2
+        omega))
+      (fun p hp => by
+        simp only [S, Finset.mem_product, Finset.mem_filter, Finset.mem_univ, true_and] at hp
+        refine ⟨⟨2 * p.1.val + p.2.val, by omega⟩, ?_, ?_⟩
+        · have hd : (⟨(2 * p.1.val + p.2.val) / 2, by omega⟩ : Fin mCap) = p.1 :=
+            Fin.ext (by
+              dsimp
+              omega)
+          simpa [hd] using hp
+        · exact Prod.ext (Fin.ext (by
+              dsimp
+              omega))
+            (Fin.ext (by
+              dsimp
+              omega)))
+  rw [hbij, Finset.card_product, Finset.card_univ, Fintype.card_fin]
+  change S.card * 2 = 2 * S.card
   omega
 
 theorem nsGraphInv_deg_le {n mCap base : ℕ}
@@ -428,6 +394,12 @@ theorem nsAllocSpan_exec {n mCap w base : ℕ}
       fun j => ?_⟩
     fin_cases j <;> first | exact hn | exact hm
 
+private theorem dllInv_empty_zero {n cap : ℕ} {head : Fin n → ℕ} {prev next : Fin cap → ℕ}
+    {owner : Fin cap → Option (Fin n)} (h0 : ∀ v, head v = 0) (ho : ∀ h, owner h = none) :
+    DLLInv n cap head prev next owner (fun _ => []) :=
+  ⟨fun v => h0 v ▸ .nil, fun _ h => by simp [ho h], fun _ h hh => by simp [ho h] at hh,
+   fun _ h _ hh => by simp [ho h] at hh, fun _ h _ hh => by simp [ho h] at hh⟩
+
 theorem nsInitSetup_exec {n mCap w base : ℕ}
     (hSpace : Fits w (base + neimanSolomonSpace n mCap))
     (hVal : Fits w (4 * n + 4 * mCap + 32)) {x₁ : Data rNS}
@@ -446,9 +418,9 @@ theorem nsInitSetup_exec {n mCap w base : ℕ}
       simp only [Block.mem_footprint, Block.Owns]
       omega)
   refine WP.exists_execWithin (WP.bounded hb ?_)
-  wram_exec [nsInitSetup, hn, hm, hba]
+  wram_exec * [nsInitSetup]
   · intro hby
-    refine ⟨le_rfl, by wram_simp [hfr], ?_,
+    refine ⟨le_rfl, by regs_frame, ?_,
       by
         simp only [neimanSolomonPotential]
         wram_simp
@@ -462,44 +434,31 @@ theorem nsInitSetup_exec {n mCap w base : ℕ}
       have := u.isLt
       rw [hz0 _ (by omega) (by wram_omega)]
       omega⟩
-    · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      all_goals wram_simp [hn, hm, hba, hfr]
+    · constructor
+      all_goals wram_simp *
       all_goals omega
     · refine ⟨fun _ _ _ h => (nomatch h),
         by
           wram_simp
           simp [DynamicMatchingHandleState.empty],
-        fun i hi => by wram_simp at hi,
-        fun i hi => by wram_simp at hi,
-        fun _ h => by simp [DynamicMatchingHandleState.empty] at h,
-        fun _ _ h => (nomatch h),
+        fun i hi => by wram_simp at hi, fun i hi => by wram_simp at hi,
+        fun _ h => by simp [DynamicMatchingHandleState.empty] at h, fun _ _ h => (nomatch h),
         fun u => by
           change x₁.mem (base + 4 * n + u.val) = _
           have := u.isLt
           rw [hz0 _ (by omega) (by wram_omega)]
           simp [DynamicMatchingHandleState.empty, DynamicMatchingState.empty],
-        ⟨fun _ => [], ⟨fun v => by
-            change IndList _ (x₁.mem (base + 2 * n + v.val)) []
+        ⟨fun _ => [], dllInv_empty_zero (fun v => hz0 _ (by omega) (by
+              have := v.isLt
+              wram_omega))
+            (fun _ => by simp [nsAdjOwner, DynamicMatchingHandleState.empty]),
+          fun v => hz0 _ (by omega) (by
             have := v.isLt
-            rw [hz0 _ (by omega) (by wram_omega)]
-            exact .nil,
-          fun _ _ => by simp [nsAdjOwner, DynamicMatchingHandleState.empty],
-          fun _ _ h => by simp [nsAdjOwner, DynamicMatchingHandleState.empty] at h,
-          fun _ _ _ h => by simp [nsAdjOwner, DynamicMatchingHandleState.empty] at h,
-          fun _ _ _ h => by simp [nsAdjOwner, DynamicMatchingHandleState.empty] at h⟩,
-          fun v => by
-            change x₁.mem (base + n + v.val) = 0
-            have := v.isLt
-            exact hz0 _ (by omega) (by wram_omega)⟩,
-        ⟨fun _ => [], ⟨fun v => by
-            change IndList _ (x₁.mem (base + 3 * n + v.val)) []
-            have := v.isLt
-            rw [hz0 _ (by omega) (by wram_omega)]
-            exact .nil,
-          fun _ _ => by simp [nsFreeOwner, DynamicMatchingHandleState.empty],
-          fun _ _ h => by simp [nsFreeOwner, DynamicMatchingHandleState.empty] at h,
-          fun _ _ _ h => by simp [nsFreeOwner, DynamicMatchingHandleState.empty] at h,
-          fun _ _ _ h => by simp [nsFreeOwner, DynamicMatchingHandleState.empty] at h⟩⟩⟩
+            wram_omega)⟩,
+        ⟨fun _ => [], dllInv_empty_zero (fun v => hz0 _ (by omega) (by
+              have := v.isLt
+              wram_omega))
+            (fun _ => by simp [nsFreeOwner, DynamicMatchingHandleState.empty])⟩⟩
     · refine ⟨fun u => by
           change x₁.mem (base + u.val) = _
           have := u.isLt
@@ -523,13 +482,11 @@ theorem nsMatchedMateCode_exec {n mCap w base : ℕ}
   have hfit : Fits w (base + u.val) := by
     have := hbr.regs_frontier ▸ hb.left nsFrontier
     wram_omega
-  let x₁ := x.set nsT0 (base + u.val)
-  let x₂ := x₁.set nsOut (x.mem (base + u.val))
-  have he1 : Exec w (.op (.exactBin .add nsT0 nsMateBase nsArg0)) x x₁ 1 :=
-    Exec.op
-      (by simp [Op.eval_exactBin, BinOp.evalExact, Data.put, hbr.regs_mateBase, harg, hfit, x₁])
-  have he2 : Exec w (.op (B := .exact) (.load nsOut nsT0)) x₁ x₂ 1 :=
-    Exec.op (by simp [Op.eval_load, x₁, x₂])
+  let x₂ := (x.set nsT0 (base + u.val)).set nsOut (x.mem (base + u.val))
+  have he : Exec w nsMatchedMateCode x x₂ 2 := by
+    apply WP.Exact.exec
+    wram_exec * [nsMatchedMateCode, x₂]
+    rfl
   have hreg : ∀ i : Fin rNS, nsInputReg i = false → x₂.regs i = x.regs i := fun i hi => by
     have h1 : i ≠ nsOut := fun h => by
       subst h
@@ -537,19 +494,11 @@ theorem nsMatchedMateCode_exec {n mCap w base : ℕ}
     have h2 : i ≠ nsT0 := fun h => by
       subst h
       simp [nsInputReg] at hi
-    simp only [x₂, x₁, Data.set_regs_of_ne h1, Data.set_regs_of_ne h2]
-  have hbx₂ : x₂.Bounded w := ⟨fun i => by
-    dsimp only [x₂, x₁]
-    by_cases h1 : i = nsOut
-    · subst h1
-      simpa using hb.right (base + u.val)
-    · rw [Data.set_regs_of_ne h1]
-      by_cases h2 : i = nsT0
-      · subst h2
-        simpa using hfit
-      · rw [Data.set_regs_of_ne h2]
-        exact hb.left i, hb.right⟩
-  refine ⟨x₂, he1.seq he2, rfl, ?_, nsInv_supported hreg (fun _ _ => rfl) hbx₂ hinv,
+    simp only [x₂, Data.set_regs_of_ne h1, Data.set_regs_of_ne h2]
+  have hbx₂ : x₂.Bounded w := by
+    dsimp only [x₂]
+    wram_bounded
+  refine ⟨x₂, he, rfl, ?_, nsInv_supported hreg (fun _ _ => rfl) hbx₂ hinv,
     neimanSolomonPotential_supported hreg⟩
   have hmu : x.mem (base + u.val) = match s.mate u with | none => 0 | some v => v.val + 1 :=
     hM.mate_eq u
@@ -571,18 +520,13 @@ theorem nsMatchingSizeCode_exec {n mCap w base : ℕ}
   have hM := hinv.mateInv
   let y := x.set nsOut (x.regs nsMatchCnt)
   have he : Exec w nsMatchingSizeCode x y 1 := Exec.op (by simp [Op.eval_copy, y])
-  have hreg : ∀ i : Fin rNS, nsInputReg i = false → y.regs i = x.regs i := fun i hi => by
-    have h1 : i ≠ nsOut := fun h => by
+  have hreg : ∀ i : Fin rNS, nsInputReg i = false → y.regs i = x.regs i := fun i hi =>
+    Data.set_regs_of_ne (fun h => by
       subst h
-      simp [nsInputReg] at hi
-    exact Data.set_regs_of_ne h1 _
-  have hby : y.Bounded w := ⟨fun i => by
+      simp [nsInputReg] at hi) _
+  have hby : y.Bounded w := by
     dsimp only [y]
-    by_cases h1 : i = nsOut
-    · subst h1
-      simpa using hb.left nsMatchCnt
-    · rw [Data.set_regs_of_ne h1]
-      exact hb.left i, hb.right⟩
+    wram_bounded
   refine ⟨y, he, rfl, ?_, nsInv_supported hreg (fun _ _ => rfl) hby hinv,
     neimanSolomonPotential_supported hreg⟩
   simp only [y, Data.set_regs_self]

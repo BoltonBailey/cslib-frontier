@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.EvenShiloach.Program
-import CslibFrontier.Tactic.WramOmega
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -109,23 +109,18 @@ theorem esGraph_of_mem_eq {n mCap WMax base : ℕ} {s : DecrementalSSSPState n m
       (h2 : a < base + (11 * n + 1) ∨ base + (12 * n + 1) ≤ a)
       (h3 : a < base + (13 * n + 1) + 6 * mCap) : y.mem a = x.mem a :=
     hmem a h1 h2 (by wram_omega)
-  have h1 : esInHeadOf n base y = esInHeadOf n base x :=
-    memSlice_eq fun a ha1 ha2 => hm a (by omega) (Or.inl (by omega)) (by omega)
-  have h2 : esOutHeadOf n base y = esOutHeadOf n base x :=
+  have hhi (off k : ℕ) (h1 : base + (12 * n + 1) ≤ off)
+      (h2 : off + k ≤ base + (13 * n + 1) + 6 * mCap) :
+      (fun i : Fin k => y.mem (off + i.val)) = fun i : Fin k => x.mem (off + i.val) :=
     memSlice_eq fun a ha1 ha2 => hm a (by omega) (Or.inr (by omega)) (by omega)
-  have h3 : esSrcOf n mCap base y = esSrcOf n mCap base x :=
-    memSlice_eq fun a ha1 ha2 => hm a (by omega) (Or.inr (by omega)) (by omega)
-  have h4 : esDstOf n mCap base y = esDstOf n mCap base x :=
-    memSlice_eq fun a ha1 ha2 => hm a (by omega) (Or.inr (by omega)) (by omega)
-  have h5 : esWtOf n mCap base y = esWtOf n mCap base x :=
-    memSlice_eq fun a ha1 ha2 => hm a (by omega) (Or.inr (by omega)) (by omega)
-  have h6 : esActOf n mCap base y = esActOf n mCap base x :=
-    memSlice_eq fun a ha1 ha2 => hm a (by omega) (Or.inr (by omega)) (by omega)
-  have h7 : esInNextOf n mCap base y = esInNextOf n mCap base x :=
-    memSlice_eq fun a ha1 ha2 => hm a (by omega) (Or.inr (by omega)) (by omega)
-  have h8 : esOutNextOf n mCap base y = esOutNextOf n mCap base x :=
-    memSlice_eq fun a ha1 ha2 => hm a (by omega) (Or.inr (by omega)) (by omega)
-  exact esGraph_of_views h1 h2 h3 h4 h7 h8 hG
+  have h3 : esSrcOf n mCap base y = esSrcOf n mCap base x := hhi _ _ (by omega) (by omega)
+  have h4 : esDstOf n mCap base y = esDstOf n mCap base x := hhi _ _ (by omega) (by omega)
+  have h5 : esWtOf n mCap base y = esWtOf n mCap base x := hhi _ _ (by omega) (by omega)
+  have h6 : esActOf n mCap base y = esActOf n mCap base x := hhi _ _ (by omega) (by omega)
+  exact esGraph_of_views
+    (memSlice_eq fun a ha1 ha2 => hm a (by omega) (Or.inl (by omega)) (by omega))
+    (hhi _ _ (by omega) (by omega)) h3 h4 (hhi _ _ (by omega) (by omega))
+    (hhi _ _ (by omega) (by omega)) hG
     (fun e he => by
       rw [h3, h4, h5]
       exact hG.loaded_bounds e he)
@@ -169,22 +164,23 @@ theorem esPot_of_mem_eq {n mCap capD base : ℕ} {x y : Data rES}
       (base + (13 * n + 1) + 4 * mCap ≤ a ∧ a < base + (13 * n + 1) + 6 * mCap)) →
       y.mem a = x.mem a) :
     evenShiloachPotential n mCap capD base y = evenShiloachPotential n mCap capD base x := by
-  have h1 : esDistOf n base y = esDistOf n base x :=
-    memSlice_eq fun a h1 h2 => hmem a (Or.inl ⟨by omega, by omega⟩)
-  have h2 : esInHeadOf n base y = esInHeadOf n base x :=
-    memSlice_eq fun a h1 h2 => hmem a (Or.inl ⟨by omega, by omega⟩)
-  have h3 : esInCurOf n base y = esInCurOf n base x :=
-    memSlice_eq fun a h1 h2 => hmem a (Or.inl ⟨by omega, by omega⟩)
-  have h4 : esOutHeadOf n base y = esOutHeadOf n base x :=
-    memSlice_eq fun a h1 h2 => hmem a (Or.inl ⟨by omega, by omega⟩)
-  have h5 : esInNextOf n mCap base y = esInNextOf n mCap base x :=
-    memSlice_eq fun a h1 h2 => hmem a (Or.inr ⟨by omega, by omega⟩)
-  have h6 : esOutNextOf n mCap base y = esOutNextOf n mCap base x :=
-    memSlice_eq fun a h1 h2 => hmem a (Or.inr ⟨by omega, by omega⟩)
+  have hlo (off : ℕ) (h1 : base + (9 * n + 1) ≤ off) (h2 : off + n ≤ base + (13 * n + 1)) :
+      (fun v : Fin n => y.mem (off + v.val)) = fun v : Fin n => x.mem (off + v.val) :=
+    memSlice_eq fun a ha1 ha2 => hmem a (Or.inl ⟨by omega, by omega⟩)
+  have hhi (off : ℕ) (h1 : base + (13 * n + 1) + 4 * mCap ≤ off)
+      (h2 : off + mCap ≤ base + (13 * n + 1) + 6 * mCap) :
+      (fun e : Fin mCap => y.mem (off + e.val)) = fun e : Fin mCap => x.mem (off + e.val) :=
+    memSlice_eq fun a ha1 ha2 => hmem a (Or.inr ⟨by omega, by omega⟩)
   have hsz : (y.comap fFib).regs FibonacciHeap.szReg = (x.comap fFib).regs FibonacciHeap.szReg :=
     hfr FibonacciHeap.szReg (by decide)
   have hpf := FibonacciHeap.potential_supported (x := x.comap fFib) (x' := y.comap fFib) hfr
-  simp only [evenShiloachPotential, hl, hsz, hpf, h1, h2, h3, h4, h5, h6]
+  have hd : esDistOf n base y = esDistOf n base x := hlo _ (by omega) (by omega)
+  have hih : esInHeadOf n base y = esInHeadOf n base x := hlo _ (by omega) (by omega)
+  have hic : esInCurOf n base y = esInCurOf n base x := hlo _ (by omega) (by omega)
+  have hoh : esOutHeadOf n base y = esOutHeadOf n base x := hlo _ (by omega) (by omega)
+  have hin : esInNextOf n mCap base y = esInNextOf n mCap base x := hhi _ (by omega) (by omega)
+  have hon : esOutNextOf n mCap base y = esOutNextOf n mCap base x := hhi _ (by omega) (by omega)
+  simp only [evenShiloachPotential, hl, hsz, hpf, hd, hih, hic, hoh, hin, hon]
 
 private theorem esFibReg_of_inputReg {x x' : Data rES}
     (hreg : ∀ i : Fin rES, esInputReg i = false → x'.regs i = x.regs i) :
@@ -198,25 +194,9 @@ private theorem esFibReg_of_inputReg {x x' : Data rES}
 theorem esBaseRegs_of_eq {n mCap capD : ℕ} {source : Fin n} {base : ℕ}
     {x y : Data rES} (h : ESBaseRegs n mCap capD source base x)
     (hreg : ∀ i : Fin rES, 42 ≤ i.val → i.val ≤ 59 → y.regs i = x.regs i) :
-    ESBaseRegs n mCap capD source base y where
-  regs_n := (hreg esN (by decide) (by decide)).trans h.regs_n
-  regs_mCap := (hreg esMCap (by decide) (by decide)).trans h.regs_mCap
-  regs_capD := (hreg esCapD (by decide) (by decide)).trans h.regs_capD
-  regs_src := (hreg esSrc (by decide) (by decide)).trans h.regs_src
-  regs_base := (hreg esBase (by decide) (by decide)).trans h.regs_base
-  regs_frontier := (hreg esFrontier (by decide) (by decide)).trans h.regs_frontier
-  regs_zeroP := (hreg esZeroP (by decide) (by decide)).trans h.regs_zeroP
-  regs_oneP := (hreg esOneP (by decide) (by decide)).trans h.regs_oneP
-  regs_distBase := (hreg esDistBase (by decide) (by decide)).trans h.regs_distBase
-  regs_inHeadBase := (hreg esInHeadBase (by decide) (by decide)).trans h.regs_inHeadBase
-  regs_inCurBase := (hreg esInCurBase (by decide) (by decide)).trans h.regs_inCurBase
-  regs_outHeadBase := (hreg esOutHeadBase (by decide) (by decide)).trans h.regs_outHeadBase
-  regs_srcBase := (hreg esSrcBase (by decide) (by decide)).trans h.regs_srcBase
-  regs_dstBase := (hreg esDstBase (by decide) (by decide)).trans h.regs_dstBase
-  regs_wtBase := (hreg esWtBase (by decide) (by decide)).trans h.regs_wtBase
-  regs_actBase := (hreg esActBase (by decide) (by decide)).trans h.regs_actBase
-  regs_inNextBase := (hreg esInNextBase (by decide) (by decide)).trans h.regs_inNextBase
-  regs_outNextBase := (hreg esOutNextBase (by decide) (by decide)).trans h.regs_outNextBase
+    ESBaseRegs n mCap capD source base y := by
+  cases h
+  constructor <;> exact (hreg _ (by decide) (by decide)).trans ‹_›
 
 theorem esBaseRegs_of_not_range_fFib {n mCap capD : ℕ} {source : Fin n} {base : ℕ}
     {x y : Data rES} (h : ESBaseRegs n mCap capD source base x)
@@ -279,31 +259,16 @@ theorem esArguments_fit {n mCap capD WMax w : ℕ}
     {s : DecrementalSSSPState n mCap} (o : DecrementalSSSPOp n mCap)
     (hv : decrementalValid WMax s o) (i : Fin rES) : Fits w (evenShiloachEncode o i) := by
   cases o with
-  | queryDist v =>
-    have := v.isLt
-    simp only [evenShiloachEncode]
-    split_ifs <;> exact hVal.of_le (by omega)
-  | loadEdge eid u v wt =>
-    have := eid.isLt
-    have := u.isLt
-    have := v.isLt
-    simp only [evenShiloachEncode, decrementalValid] at hv ⊢
-    split_ifs <;> exact hVal.of_le (by omega)
-  | finalize =>
-    simp only [evenShiloachEncode]
-    split_ifs <;> exact hVal.of_le (by omega)
-  | deleteEdge eid =>
-    have := eid.isLt
-    simp only [evenShiloachEncode]
-    split_ifs <;> exact hVal.of_le (by omega)
   | increaseWeight eid w' =>
-    have := eid.isLt
     simp only [evenShiloachEncode, decrementalValid] at hv ⊢
     cases hopt : s.edges eid with
     | none => simp [hopt] at hv
     | some arc =>
       simp only [hopt] at hv
       split_ifs <;> exact hVal.of_le (by omega)
+  | _ =>
+    simp only [evenShiloachEncode, decrementalValid] at hv ⊢
+    split_ifs <;> exact hVal.of_le (by omega)
 
 theorem esEncode_matches {n mCap : ℕ} (o : DecrementalSSSPOp n mCap) (regs : Fin rES → ℕ) :
     evenShiloachArgMatch o (fun i => if esInputReg i then evenShiloachEncode o i else regs i) := by
@@ -366,49 +331,26 @@ theorem esInitSetup_exec {n mCap capD WMax w base : ℕ} {source : Fin n}
   have hSfib : Fits w (base + FibonacciHeap.space n) := by wram_omega
   have hKfib : Fits w capD := hVal.of_le (by omega)
   refine WP.exists_execWithin (WP.bounded hb ?_)
-  wram_exec [esInitSetup, hn, hba]
-  -- Initialize the embedded `FibonacciHeap` inside `[base, base + 9 * n + 1)`.
+  wram_exec * [esInitSetup]
   · have hfib_bnd : ((((((x₁.set esZeroP 0).set esOneP 1).set esLocked 0).set fibN n).set
-        fibFrontier base).comap fFib).Bounded w := by
-      refine ⟨fun j => ?_, hb.right⟩
-      dsimp only [Data.comap, Function.comp_apply]
-      by_cases h1 : fFib j = fibFrontier
-      · rw [h1, Data.set_regs_self]
-        exact hSpace.of_le (by omega)
-      · rw [Data.set_regs_of_ne h1]
-        by_cases h2 : fFib j = fibN
-        · rw [h2, Data.set_regs_self]
-          exact hVal.of_le (by omega)
-        · rw [Data.set_regs_of_ne h2, Data.set_regs_of_ne (fFib_ne_of_ge j (by decide)),
-            Data.set_regs_of_ne (fFib_ne_of_ge j (by decide)),
-            Data.set_regs_of_ne (fFib_ne_of_ge j (by decide))]
-          exact hb.left (fFib j)
+        fibFrontier base).comap fFib).Bounded w :=
+      (by wram_bounded <;> wram_omega : Data.Bounded w _).comap fFib
     obtain ⟨x₃, hfib_exec, hfib_fr, hfib_rep, hfib_pot, hfib_mod, hfib_regs⟩ :=
       (FibonacciHeap.impl (n := n) (K_max := capD) hSfib hKfib).initFresh_rename fFib_injective
-        hfib_bnd (by wram_simp [fibFrontier, fFib])
+        hfib_bnd (by regs_frame)
         (fun j => by
           fin_cases j
-          simp only [FibonacciHeap.code, Fin.zero_eta, Matrix.cons_val_zero, fibN, fibFrontier]
-          rw [Data.set_regs_of_ne (by decide), Data.set_regs_self])
+          change ((((((x₁.set esZeroP 0).set esOneP 1).set esLocked 0).set fibN n).set
+            fibFrontier base).regs fibN) = n
+          regs_frame)
         (fun a ha => hz a (esOwns_fib ha))
-    -- Compute persistent array base registers and assemble the initial `ESInv`.
     refine WP.of_execWithin hfib_exec ?_
     have hr_es (i : Fin rES) (hi : 42 ≤ i.val) :
         x₃.regs i = (((((x₁.set esZeroP 0).set esOneP 1).set esLocked 0).set fibN n).set
           fibFrontier base).regs i :=
       hfib_regs i fun ⟨j, hj⟩ => fFib_ne_of_ge j hi hj
     have hfib_fr' : x₃.regs fibFrontier = base + (9 * n + 1) := hfib_fr
-    have hx₃_n : x₃.regs esN = n := (hr_es esN (by decide)).trans (by wram_simp [hn])
-    have hx₃_m : x₃.regs esMCap = mCap := (hr_es esMCap (by decide)).trans (by wram_simp [hm])
-    have hx₃_D : x₃.regs esCapD = capD := (hr_es esCapD (by decide)).trans (by wram_simp [hD])
-    have hx₃_src : x₃.regs esSrc = source.val := (hr_es esSrc (by decide)).trans (by wram_simp [hs])
-    have hx₃_base : x₃.regs esBase = base := (hr_es esBase (by decide)).trans (by wram_simp [hba])
-    have hx₃_fr : x₃.regs esFrontier = base + evenShiloachSpace n mCap :=
-      (hr_es esFrontier (by decide)).trans (by wram_simp [hfr])
-    have hx₃_z : x₃.regs esZeroP = 0 := (hr_es esZeroP (by decide)).trans (by wram_simp)
-    have hx₃_o : x₃.regs esOneP = 1 := (hr_es esOneP (by decide)).trans (by wram_simp)
-    have hx₃_l : x₃.regs esLocked = 0 := (hr_es esLocked (by decide)).trans (by wram_simp)
-    wram_exec [hfib_fr', hx₃_n, hx₃_m]
+    wram_exec *
     · intro hby
       have hy_mem_es (a : ℕ) (h1 : base + (9 * n + 1) ≤ a)
           (h2 : a < base + evenShiloachSpace n mCap) : x₃.mem a = 0 := by
@@ -416,38 +358,37 @@ theorem esInitSetup_exec {n mCap capD WMax w base : ℕ} {source : Fin n}
         exact hz a (by
           simp only [Block.mem_footprint, Block.Owns]
           omega)
-      refine ⟨by simp [SubroutineBase.initTime],
-        by wram_simp [hx₃_fr], ?_, ?_, esModifies_fib hfib_mod⟩
-      · refine ⟨hby, rfl, rfl, ?_, ?_, ?_, ∅, (fun _ => []), (fun _ => []), ?_,
-          fun _ => ⟨by simp, (FibonacciHeap.potential_supported fun j _ => by
-            simp (disch := decide) only [Data.comap, Function.comp_apply, set_regs_fFib]).trans
-            (Nat.le_zero.mp hfib_pot)⟩,
-          by simp [DecrementalSSSPState.empty]⟩
-        · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-          all_goals wram_simp [hx₃_n, hx₃_m, hx₃_D, hx₃_src, hx₃_base, hx₃_fr, hx₃_z, hx₃_o]
-          all_goals omega
-        · exact fibInv_of_es_mem_regs (x := x₃) hby
-            (fun j _ => by simp (disch := decide) only [set_regs_fFib])
-            (fun _ _ => rfl) hfib_rep
-        · wram_simp [hx₃_l, DecrementalSSSPState.empty]
-          rfl
-        · refine ⟨?_, ?_, by simp, by simp, by simp, ?_⟩
-          · intro v
-            have hv := v.isLt
-            simp only [esInHeadOf, Data.set_mem]
-            rw [hy_mem_es _ (by omega) (by wram_omega)]
-            exact .nil
-          · intro v
-            have hv := v.isLt
-            simp only [esOutHeadOf, Data.set_mem]
-            rw [hy_mem_es _ (by omega) (by wram_omega)]
-            exact .nil
-          · intro e
-            have he := e.isLt
-            simp only [DecrementalSSSPState.empty, esActOf, Data.set_mem]
-            exact hy_mem_es _ (by omega) (by wram_omega)
-      · simp only [evenShiloachPotential]
-        wram_simp [hx₃_l]
+      refine ⟨by simp [SubroutineBase.initTime], by regs_frame, ?_,
+        by
+          unfold evenShiloachPotential
+          wram_simp [hr_es esLocked (by decide)],
+        esModifies_fib hfib_mod⟩
+      refine ⟨hby, rfl, rfl, ?_,
+        fibInv_of_es_mem_regs (x := x₃) hby
+          (fun j _ => by simp (disch := decide) only [set_regs_fFib]) (fun _ _ => rfl) hfib_rep,
+        by
+          simp only [DecrementalSSSPState.empty, Bool.false_eq_true, ↓reduceIte]
+          regs_frame,
+        ∅, (fun _ => []), (fun _ => []), ?_,
+        fun _ => ⟨by simp, (FibonacciHeap.potential_supported fun j _ => by
+          simp (disch := decide) only [Data.comap, Function.comp_apply, set_regs_fFib]).trans
+          (Nat.le_zero.mp hfib_pot)⟩,
+        by simp [DecrementalSSSPState.empty]⟩
+      · constructor
+        all_goals wram_simp *
+        all_goals omega
+      · refine ⟨?_, ?_, by simp, by simp, by simp, ?_⟩
+        · intro v
+          simp only [esInHeadOf, Data.set_mem]
+          rw [hy_mem_es _ (by omega) (by wram_omega)]
+          exact .nil
+        · intro v
+          simp only [esOutHeadOf, Data.set_mem]
+          rw [hy_mem_es _ (by omega) (by wram_omega)]
+          exact .nil
+        · intro e
+          simp only [DecrementalSSSPState.empty, esActOf, Data.set_mem]
+          exact hy_mem_es _ (by omega) (by wram_omega)
 
 private theorem ESGraphInv.loadEdge {n mCap WMax base : ℕ} {s : DecrementalSSSPState n mCap}
     {loaded : Finset (Fin mCap)} {inLists outLists : Fin n → List (Fin mCap)} {x y : Data rES}
@@ -468,55 +409,42 @@ private theorem ESGraphInv.loadEdge {n mCap WMax base : ℕ} {s : DecrementalSSS
       { s with edges := Function.update s.edges eid (some ⟨u, v, wt⟩) } (insert eid loaded)
       (Function.update inLists v (eid :: inLists v))
       (Function.update outLists u (eid :: outLists u)) y := by
-  have he_not_in : eid ∉ inLists v := fun hm => hfresh ((hG.in_mem v eid).mp hm).left
-  have he_not_out : eid ∉ outLists u := fun hm => hfresh ((hG.out_mem u eid).mp hm).left
   have hmem_upd : ∀ {lists : Fin n → List (Fin mCap)} {endp : Fin mCap → ℕ} {w₀ : Fin n},
       (∀ z e, e ∈ lists z ↔ e ∈ loaded ∧ endp e = z.val) →
       ∀ z e, e ∈ Function.update lists w₀ (eid :: lists w₀) z ↔
         e ∈ insert eid loaded ∧ Function.update endp eid w₀.val e = z.val := by
     intro lists endp w₀ hmem z e
-    by_cases hzw : z = w₀
-    · subst hzw
-      simp only [Function.update_self, List.mem_cons, Finset.mem_insert]
-      by_cases hee : e = eid
-      · subst hee
-        simp [Function.update_self]
-      · simp only [hee, false_or, Function.update_of_ne hee, hmem z e]
-    · simp only [Function.update_of_ne hzw, Finset.mem_insert]
-      by_cases hee : e = eid
-      · subst e
-        simp only [Function.update_self, true_or, true_and]
-        exact ⟨fun h => absurd ((hmem z eid).mp h).left hfresh,
-          fun h => absurd (Fin.ext h.symm) hzw⟩
-      · simp only [hee, false_or, Function.update_of_ne hee, hmem z e]
+    by_cases hzw : z = w₀ <;> by_cases hee : e = eid <;> subst_vars
+    · simp
+    · simp [hee, hmem]
+    · simp only [Function.update_of_ne hzw, Function.update_self, Finset.mem_insert, true_or,
+        true_and]
+      exact ⟨fun h => absurd ((hmem z e).mp h).left hfresh, fun h => absurd (Fin.ext h.symm) hzw⟩
+    · simp [Function.update_of_ne hzw, hee, hmem]
   have hind_upd : ∀ {lists : Fin n → List (Fin mCap)} {hd hd' : Fin n → ℕ}
       {nxt nxt' : Fin mCap → ℕ} {endp : Fin mCap → ℕ} {w₀ : Fin n},
       (∀ z, IndList nxt (hd z) (lists z)) →
       (∀ z e, e ∈ lists z ↔ e ∈ loaded ∧ endp e = z.val) →
       hd' = Function.update hd w₀ (eid.val + 1) →
       nxt' = Function.update nxt eid (hd w₀) →
-      eid ∉ lists w₀ →
       ∀ z, IndList nxt' (hd' z) (Function.update lists w₀ (eid :: lists w₀) z) := by
-    intro lists hd hd' nxt nxt' endp w₀ hind hmem hhd hnxt hne z
+    intro lists hd hd' nxt nxt' endp w₀ hind hmem hhd hnxt z
     rw [hnxt, hhd]
     by_cases hzw : z = w₀
     · subst hzw
-      simp only [Function.update_self]
-      exact (hind z).prepend hne
+      simpa using (hind z).prepend (fun hm => hfresh ((hmem z eid).mp hm).left)
     · simp only [Function.update_of_ne hzw]
-      refine (hind z).congr_next fun e' he' => ?_
-      have hne' : e' ≠ eid := fun h => hfresh (h ▸ ((hmem z e').mp he').left)
-      exact Function.update_of_ne hne' _ _
-  refine ⟨hind_upd hG.in_ind hG.in_mem hinh_upd hinn_upd he_not_in,
-    hind_upd hG.out_ind hG.out_mem houth_upd houtn_upd he_not_out, ?_, ?_, ?_, ?_⟩
-  · rw [hdst_upd]
-    exact hmem_upd hG.in_mem
-  · rw [hsrc_upd]
-    exact hmem_upd hG.out_mem
+      exact (hind z).congr_next fun e' he' =>
+        Function.update_of_ne (fun h => hfresh (by
+          rw [← h]
+          exact ((hmem z e').mp he').left)) _ _
+  refine ⟨hind_upd hG.in_ind hG.in_mem hinh_upd hinn_upd,
+    hind_upd hG.out_ind hG.out_mem houth_upd houtn_upd,
+    hdst_upd ▸ hmem_upd hG.in_mem, hsrc_upd ▸ hmem_upd hG.out_mem, ?_, ?_⟩
   · intro e he
     rw [hsrc_upd, hdst_upd, hwt_upd]
     rcases Finset.mem_insert.mp he with rfl | he'
-    · simp [Function.update_self, u.isLt, v.isLt, hwt_pos, hwt_le]
+    · simp [u.isLt, v.isLt, hwt_pos, hwt_le]
     · have hne : e ≠ eid := fun h => hfresh (h ▸ he')
       simp only [Function.update_of_ne hne]
       exact hG.loaded_bounds e he'
@@ -524,14 +452,12 @@ private theorem ESGraphInv.loadEdge {n mCap WMax base : ℕ} {s : DecrementalSSS
     rw [hact_upd, hsrc_upd, hdst_upd, hwt_upd]
     by_cases hee : e = eid
     · subst hee
-      simp [Function.update_self]
+      simp
     · simp only [Function.update_of_ne hee]
       have hm := hG.edges_match e
-      cases hopt : s.edges e with
-      | none => simpa [hopt] using hm
-      | some arc =>
-        simp only [hopt] at hm ⊢
-        exact ⟨Finset.mem_insert_of_mem hm.left, hm.right⟩
+      cases hopt : s.edges e <;> simp only [hopt] at hm ⊢
+      · exact hm
+      · exact ⟨Finset.mem_insert_of_mem hm.left, hm.right⟩
 
 /-- `esLoadEdgeCode` appends edge `(eid, u, v, wt)` to `inAdj[v]` and `outAdj[u]` in `19`
 instructions while `locked = false` (`ΔΦ = 0`). -/
@@ -552,14 +478,8 @@ theorem esLoadEdgeCode_exec {n mCap capD WMax w base : ℕ} {source : Fin n}
   have he_not_loaded : eid ∉ loaded := fun hmem => by
     have := (hU hlock_s).left eid hmem
     simp [Option.isNone_iff_eq_none.mp hnone] at this
-  have he_lt := eid.isLt
-  have hu_lt := u.isLt
-  have hv_lt := v.isLt
-  -- Execute the 19-instruction load sequence and discharge `ESInv` on the post-state.
   refine WP.exists_execWithin (WP.bounded hb ?_)
-  wram_exec [esLoadEdgeCode, hbr.regs_srcBase, hbr.regs_dstBase, hbr.regs_wtBase, hbr.regs_actBase,
-    hbr.regs_inHeadBase, hbr.regs_inNextBase, hbr.regs_outHeadBase, hbr.regs_outNextBase,
-    hbr.regs_oneP, h0, h1, h2, h3]
+  wram_exec * [esLoadEdgeCode]
   · intro hy_bnd
     refine ⟨le_rfl, ⟨hy_bnd, hsrc_s, hD_s,
       esBaseRegs_of_eq hbr (fun i hi1 hi2 => by wram_simp),
@@ -568,9 +488,13 @@ theorem esLoadEdgeCode_exec {n mCap capD WMax w base : ℕ} {source : Fin n}
         (fun a ha => by
           simp only [Block.mem_footprint, Block.Owns, FibonacciHeap.space] at ha
           wram_simp) hfib,
-      (by wram_simp : _ = x.regs esLocked).trans hlock_x, insert eid loaded,
+      by regs_frame, insert eid loaded,
       Function.update inLists v (eid :: inLists v), Function.update outLists u (eid :: outLists u),
-      ?_, fun _ => ⟨fun e he => ?_,
+      ?_, fun _ => ⟨fun e he => by
+          rcases Finset.mem_insert.mp he with rfl | he'
+          · simp
+          · have hne : e ≠ eid := fun h => he_not_loaded (h ▸ he')
+            simpa [Function.update_of_ne hne] using (hU hlock_s).left e he',
         (FibonacciHeap.potential_supported fun j _ => by
           dsimp only [Data.comap, Function.comp_apply]
           simp (disch := decide) only [set_regs_fFib, write_regs_fFib]).trans (hU hlock_s).right⟩,
@@ -582,48 +506,14 @@ theorem esLoadEdgeCode_exec {n mCap capD WMax w base : ℕ} {source : Fin n}
         unfold evenShiloachPotential
         wram_simp [hlock_x, hlock_s]
         simp⟩
-    -- Verify each updated edge/head array view for `ESGraphInv.loadEdge`.
-    · refine hG.loadEdge he_not_loaded hwt_pos hwt_le ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-      all_goals first
-      | (funext e
-         simp only [esSrcOf, esDstOf, esWtOf, esActOf, esInNextOf, esOutNextOf,
-           esInHeadOf, esOutHeadOf]
-         by_cases h : e = eid
-         · subst h
-           rw [Function.update_self]
-           wram_simp
-         · rw [Function.update_of_ne h]
-           have := Fin.val_ne_of_ne h
-           have := e.isLt
-           simp (disch := omega) only [Data.write_mem, Data.set_mem, Function.update_of_ne]
-           rfl)
-      | (funext z
-         simp only [esInHeadOf]
-         by_cases h : z = v
-         · subst h
-           rw [Function.update_self]
-           wram_simp
-         · rw [Function.update_of_ne h]
-           have := Fin.val_ne_of_ne h
-           have := z.isLt
-           simp (disch := omega) only [Data.write_mem, Data.set_mem, Function.update_of_ne]
-           rfl)
-      | (funext z
-         simp only [esOutHeadOf]
-         by_cases h : z = u
-         · subst h
-           rw [Function.update_self]
-           wram_simp
-         · rw [Function.update_of_ne h]
-           have := Fin.val_ne_of_ne h
-           have := z.isLt
-           simp (disch := omega) only [Data.write_mem, Data.set_mem, Function.update_of_ne]
-           rfl)
-    · rcases Finset.mem_insert.mp he with rfl | he'
-      · simp [Function.update_self]
-      · have hne : e ≠ eid := fun h => he_not_loaded (h ▸ he')
-        simp only [Function.update_of_ne hne]
-        exact (hU hlock_s).left e he'
+    refine hG.loadEdge he_not_loaded hwt_pos hwt_le ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+    all_goals
+      exact Function.eq_update_iff.mpr ⟨by
+        wram_simp [esSrcOf, esDstOf, esWtOf, esActOf, esInHeadOf, esInNextOf, esOutHeadOf,
+          esOutNextOf], fun i hi => by
+        have := Fin.val_ne_of_ne hi
+        wram_simp [esSrcOf, esDstOf, esWtOf, esActOf, esInHeadOf, esInNextOf, esOutHeadOf,
+          esOutNextOf]⟩
 
 /-! ### Incoming-Cursor Scan Loop (`esScanInCurCode`) and Locked Potential -/
 
@@ -664,182 +554,64 @@ private def esScanPot (n mCap base : ℕ) (x₀ : Fin n) (z : Data rES) : ℕ :=
 
 private theorem esScanInv_advance {n mCap capD w base : ℕ} {source : Fin n}
     {s : DecrementalSSSPState n mCap} {inLists : Fin n → List (Fin mCap)}
-    {x z y' : Data rES} {x₀ : Fin n} {suf₀ pre' rest : List (Fin mCap)} {e : Fin mCap}
+    {x z y : Data rES} {x₀ : Fin n} {suf₀ pre' rest : List (Fin mCap)} {e : Fin mCap} {t : ℕ}
     (hI : ESScanInv n mCap capD w base source s inLists x x₀ suf₀ z)
-    (ht7_pos : 0 < z.regs esT7)
-    (hsp' : inLists x₀ = pre' ++ e :: rest)
-    (hne_e : e ∉ rest)
+    (ht7_pos : 0 < z.regs esT7) (hsp' : inLists x₀ = pre' ++ e :: rest) (hne_e : e ∉ rest)
     (hind_rest : IndList (esInNextOf n mCap base z) (esInNextOf n mCap base z e) rest)
     (hcur_eq : z.regs esT3 = e.val + 1) (hlen' : (e :: rest).length ≤ suf₀.length)
     (hpre' : ∀ e' ∈ pre', ∀ arc : WeightedArc n, s.edges e' = some arc →
       esDistOf n base z x₀ < esDistOf n base z arc.src + arc.weight)
-    (hy'_bnd : y'.Bounded w) (hy'_br : ESBaseRegs n mCap capD source base y')
-    (hy'_lock : y'.regs esLocked = x.regs esLocked)
-    (hy'_t0 : y'.regs esT0 = x₀.val) (hy'_t2 : y'.regs esT2 = esDistOf n base x x₀)
-    (hy'_t3 : y'.regs esT3 = esInNextOf n mCap base z e)
-    (hy'_t7 : y'.regs esT7 = if 0 < esInNextOf n mCap base z e then 1 else 0)
-    (hy'_fib : ∀ j : Fin FibonacciHeap.rFib, y'.regs (fFib j) = x.regs (fFib j))
-    (hy'_mem : ∀ a, a ≠ base + (11 * n + 1) + x₀.val → y'.mem a = x.mem a)
-    (hy'_cur : esInCurOf n base y' x₀ = esInNextOf n mCap base z e)
+    (ht : t ≤ 28) (hby : y.Bounded w) (hbr : ESBaseRegs n mCap capD source base y)
+    (hlock : y.regs esLocked = x.regs esLocked) (ht0 : y.regs esT0 = x₀.val)
+    (ht2 : y.regs esT2 = esDistOf n base x x₀) (ht3 : y.regs esT3 = esInNextOf n mCap base z e)
+    (hfib : ∀ j : Fin FibonacciHeap.rFib, y.regs (fFib j) = x.regs (fFib j))
+    (hmem_y : ∀ a, a ≠ base + (11 * n + 1) + x₀.val → y.mem a = x.mem a)
+    (hcur_y : esInCurOf n base y x₀ = esInNextOf n mCap base z e)
+    (ht7_iff : y.regs esT7 = if 0 < esInNextOf n mCap base z e then 1 else 0)
     (he_strict : ∀ arc : WeightedArc n, s.edges e = some arc →
       esDistOf n base x x₀ < esDistOf n base x arc.src + arc.weight) :
-    ESScanInv n mCap capD w base source s inLists x x₀ suf₀ y' ∧
-      21 + 2 + esScanPot n mCap base x₀ y' ≤ esScanPot n mCap base x₀ z := by
-  have hx₀_lt := x₀.isLt
+    ESScanInv n mCap capD w base source s inLists x x₀ suf₀ y ∧
+      t + 2 + esScanPot n mCap base x₀ y ≤ esScanPot n mCap base x₀ z := by
   have hdist_z : esDistOf n base z = esDistOf n base x :=
     memSlice_eq fun a _ ha2 => hI.mem_ne a (by omega)
-  have hinn_y : esInNextOf n mCap base y' = esInNextOf n mCap base z :=
-    memSlice_eq fun a ha1 _ => (hy'_mem a (by omega)).trans (hI.mem_ne a (by omega)).symm
-  have hdist_y : esDistOf n base y' = esDistOf n base z :=
-    memSlice_eq fun a _ ha2 => (hy'_mem a (by omega)).trans (hI.mem_ne a (by omega)).symm
-  have hind_y : IndList (esInNextOf n mCap base y') (esInCurOf n base y' x₀) rest := by
-    rw [hinn_y, hy'_cur]
+  have hinn_y : esInNextOf n mCap base y = esInNextOf n mCap base z :=
+    memSlice_eq fun a ha1 _ => (hmem_y a (by omega)).trans (hI.mem_ne a (by omega)).symm
+  have hdist_y : esDistOf n base y = esDistOf n base z :=
+    memSlice_eq fun a _ ha2 => (hmem_y a (by omega)).trans (hI.mem_ne a (by omega)).symm
+  have hind_y : IndList (esInNextOf n mCap base y) (esInCurOf n base y x₀) rest := by
+    rw [hinn_y, hcur_y]
     exact hind_rest
   have hwalk_z : (walkList (esInNextOf n mCap base z) mCap (esInCurOf n base z x₀)).length =
       rest.length + 1 := by
-    have hcons : IndList (esInNextOf n mCap base z) (esInCurOf n base z x₀) (e :: rest) := by
-      rw [← hI.t3, hcur_eq]
-      exact .cons hne_e hind_rest
-    rw [hcons.walkList_mCap]
-    simp
-  have hrest_le : rest.length ≤ suf₀.length := by
-    simp only [List.length_cons] at hlen'
-    omega
-  refine ⟨⟨hy'_bnd, hy'_br, hy'_lock, hy'_t0, hy'_t2, hy'_t3.trans hy'_cur.symm, hy'_fib, hy'_mem,
-    pre' ++ [e], rest, by simp [hsp'], hind_y, hrest_le,
+    have hcons : IndList (esInNextOf n mCap base z) (esInCurOf n base z x₀) (e :: rest) :=
+      hI.t3.symm.trans hcur_eq ▸ .cons hne_e hind_rest
+    simp [hcons.walkList_mCap]
+  refine ⟨⟨hby, hbr, hlock, ht0, ht2, ht3.trans hcur_y.symm, hfib, hmem_y, pre' ++ [e], rest,
+    by simp [hsp'], hind_y,
+    by
+      simp only [List.length_cons] at hlen'
+      omega,
     fun e' he' arc' hopt' => by
       rw [hdist_y]
       rcases List.mem_append.mp he' with h1 | h2
       · exact hpre' e' h1 arc' hopt'
-      · simp only [List.mem_singleton] at h2
-        subst h2
+      · rw [List.mem_singleton.mp h2] at hopt'
         rw [hdist_z]
         exact he_strict arc' hopt',
     fun h7 => by
       have hnxt0 : esInNextOf n mCap base z e = 0 := by
-        rw [hy'_t7] at h7
+        rw [ht7_iff] at h7
         split_ifs at h7
         omega
       rw [hnxt0] at hind_rest
       cases hind_rest
-      exact Or.inl ⟨hy'_t3.trans hnxt0, rfl⟩,
+      exact Or.inl ⟨ht3.trans hnxt0, rfl⟩,
     fun h7 => by
-      rw [hy'_t7] at h7
-      rw [hy'_t3]
+      rw [ht7_iff] at h7
+      rw [ht3]
       split_ifs at h7 <;> omega⟩, ?_⟩
-  simp only [esScanPot, hwalk_z, hind_y.walkList_mCap, esInCredit]
+  simp only [esScanPot, hwalk_z, hind_y.walkList_mCap, esInCredit, ht7_iff]
   split_ifs <;> omega
-
-private theorem esScanBody_some_step {n mCap capD WMax w base : ℕ} {source : Fin n}
-    (hSpace : Fits w (base + evenShiloachSpace n mCap))
-    (hVal : Fits w (2 * capD + WMax + n + mCap + 8))
-    {s : DecrementalSSSPState n mCap} {loaded : Finset (Fin mCap)}
-    {inLists outLists : Fin n → List (Fin mCap)} {x z : Data rES}
-    {x₀ : Fin n} {suf₀ pre' rest : List (Fin mCap)} {e : Fin mCap} {arc : WeightedArc n}
-    (hG : ESGraphInv n mCap WMax base s loaded inLists outLists x)
-    (hdist_le : ∀ v : Fin n, esDistOf n base x v ≤ capD + 1)
-    (hI : ESScanInv n mCap capD w base source s inLists x x₀ suf₀ z)
-    (ht7_pos : 0 < z.regs esT7) (hsp' : inLists x₀ = pre' ++ e :: rest)
-    (hne_e : e ∉ rest)
-    (hind_rest : IndList (esInNextOf n mCap base z) (esInNextOf n mCap base z e) rest)
-    (hcv : esInCurOf n base z x₀ = e.val + 1)
-    (hlen' : (e :: rest).length ≤ suf₀.length)
-    (hpre' : ∀ e' ∈ pre', ∀ arc' : WeightedArc n, s.edges e' = some arc' →
-      esDistOf n base z x₀ < esDistOf n base z arc'.src + arc'.weight)
-    (hopt : s.edges e = some arc) :
-    ∃ y' T', ExecWithin w esScanBody z y' T' ∧
-      ESScanInv n mCap capD w base source s inLists x x₀ suf₀ y' ∧
-      T' + 2 + esScanPot n mCap base x₀ y' ≤ esScanPot n mCap base x₀ z := by
-  have hx₀_lt := x₀.isLt
-  have he_lt := e.isLt
-  have hcur_eq : z.regs esT3 = e.val + 1 := hI.t3.trans hcv
-  have hdist_z : esDistOf n base z = esDistOf n base x :=
-    memSlice_eq fun a _ ha2 => hI.mem_ne a (by omega)
-  have hact_z : esActOf n mCap base z = esActOf n mCap base x :=
-    memSlice_eq fun a ha1 _ => hI.mem_ne a (by omega)
-  have he_in : e ∈ inLists x₀ := by
-    rw [hsp']
-    simp
-  have he_loaded : e ∈ loaded := ((hG.in_mem x₀ e).mp he_in).left
-  obtain ⟨_, _, _, hwt_le⟩ := hG.loaded_bounds e he_loaded
-  have hm_e := hG.edges_match e
-  rw [hopt] at hm_e
-  obtain ⟨_, hact1_x, hsrc_eq_x, _, hwt_eq_x⟩ := hm_e
-  have hact1 : z.mem (base + (13 * n + 1) + 3 * mCap + e.val) = 1 := by
-    change esActOf n mCap base z e = 1
-    rw [hact_z]
-    exact hact1_x
-  have hsrc_e : z.mem (base + (13 * n + 1) + e.val) = arc.src.val :=
-    (hI.mem_ne _ (by omega)).trans hsrc_eq_x
-  have hwt_e : z.mem (base + (13 * n + 1) + 2 * mCap + e.val) = arc.weight :=
-    (hI.mem_ne _ (by omega)).trans hwt_eq_x
-  have hdu_eq : z.mem (base + (9 * n + 1) + arc.src.val) = esDistOf n base x arc.src :=
-    congrFun hdist_z arc.src
-  have hdu_le : esDistOf n base x arc.src ≤ capD + 1 := hdist_le arc.src
-  have hsrc_lt := arc.src.isLt
-  by_cases hlt_cand : esDistOf n base x x₀ < esDistOf n base x arc.src + arc.weight
-  -- Branch 1: active edge is strictly non-tight; advance `inCur[x₀]`.
-  · suffices hwp : ∃ y', ExecWithin w esScanBody z y' 21 ∧
-        ESScanInv n mCap capD w base source s inLists x x₀ suf₀ y' ∧
-        21 + 2 + esScanPot n mCap base x₀ y' ≤ esScanPot n mCap base x₀ z by
-      obtain ⟨y', h1, h2, h3⟩ := hwp
-      exact ⟨y', 21, h1, h2, h3⟩
-    refine WP.exists_execWithin (WP.bounded hI.bnd ?_)
-    wram_exec [esScanBody, hI.br.regs_oneP, hI.br.regs_zeroP, hI.br.regs_actBase,
-      hI.br.regs_srcBase, hI.br.regs_distBase, hI.br.regs_wtBase, hI.br.regs_inNextBase,
-      hI.br.regs_inCurBase, hcur_eq, hI.t0, hI.t2, hact1, hsrc_e, hwt_e, hdu_eq]
-    all_goals
-      intro hby
-      refine ⟨by omega, esScanInv_advance hI ht7_pos hsp' hne_e hind_rest hcur_eq hlen' hpre'
-        hby (esBaseRegs_of_eq hI.br (fun i _ _ => by wram_simp))
-        (by wram_simp [hI.lock]) (by wram_simp [hI.t0]) (by wram_simp [hI.t2])
-        (by wram_simp [esInNextOf]) (by wram_simp [esInNextOf, hc])
-        (fun j => by simp (disch := decide) only [set_regs_fFib, Data.write_regs, hI.fib_r])
-        (fun a ha => by wram_simp [hI.mem_ne a ha])
-        (by
-          simp only [esInCurOf, esInNextOf]
-          wram_simp)
-        (fun a ha => by
-          rw [hopt, Option.some.injEq] at ha
-          subst ha
-          exact hlt_cand)⟩
-  -- Branch 2: active edge is tight; stop scanning (`esT7 ← 0`) while keeping cursor on `e`.
-  · suffices hwp : ∃ y', ExecWithin w esScanBody z y' 18 ∧
-        ESScanInv n mCap capD w base source s inLists x x₀ suf₀ y' ∧
-        18 + 2 + esScanPot n mCap base x₀ y' ≤ esScanPot n mCap base x₀ z by
-      obtain ⟨y', h1, h2, h3⟩ := hwp
-      exact ⟨y', 18, h1, h2, h3⟩
-    refine WP.exists_execWithin (WP.bounded hI.bnd ?_)
-    wram_exec [esScanBody, hI.br.regs_oneP, hI.br.regs_zeroP, hI.br.regs_actBase,
-      hI.br.regs_srcBase, hI.br.regs_distBase, hI.br.regs_wtBase, hcur_eq, hI.t2,
-      hact1, hsrc_e, hwt_e, hdu_eq]
-    · intro hby
-      have hind_z : IndList (esInNextOf n mCap base z) (esInCurOf n base z x₀) (e :: rest) :=
-        hcv ▸ .cons hne_e hind_rest
-      refine ⟨by omega, ⟨hby, esBaseRegs_of_eq hI.br (fun i _ _ => by wram_simp),
-        by wram_simp [hI.lock], by wram_simp [hI.t0], by wram_simp [hI.t2],
-        by wram_simp [hI.t3, esInCurOf],
-        fun j => by simp (disch := decide) only [set_regs_fFib, hI.fib_r],
-        hI.mem_ne, pre', e :: rest, hsp', hind_z, hlen', hpre',
-        fun _ => Or.inr ⟨by
-            wram_simp [hcur_eq]
-            omega,
-          e, rest, arc, rfl, hopt, by
-            change esDistOf n base z arc.src + arc.weight ≤ esDistOf n base z x₀
-            rw [hdist_z]
-            omega⟩,
-        fun h7 => by
-          wram_simp at h7
-          exact absurd rfl h7⟩, ?_⟩
-      simp only [esScanPot, esInCurOf, Data.set_mem, Data.set_regs_self]
-      have hwz := hind_z.walkList_mCap
-      change 18 + 2 + (esInCredit *
-        (walkList (esInNextOf n mCap base z) mCap (esInCurOf n base z x₀)).length +
-        (if 0 < 0 then 21 else 0)) ≤ esInCredit *
-        (walkList (esInNextOf n mCap base z) mCap (esInCurOf n base z x₀)).length +
-        (if 0 < z.regs esT7 then 21 else 0)
-      rw [hwz]
-      split_ifs <;> omega
 
 private theorem esScanBody_step {n mCap capD WMax w base : ℕ} {source : Fin n}
     (hSpace : Fits w (base + evenShiloachSpace n mCap))
@@ -854,10 +626,7 @@ private theorem esScanBody_step {n mCap capD WMax w base : ℕ} {source : Fin n}
     ∃ y' T', ExecWithin w esScanBody z y' T' ∧
       ESScanInv n mCap capD w base source s inLists x x₀ suf₀ y' ∧
       T' + 2 + esScanPot n mCap base x₀ y' ≤ esScanPot n mCap base x₀ z := by
-  have hx₀_lt := x₀.isLt
-  have ht7_pos : 0 < z.regs esT7 := by
-    simp only [Cond.holds_lt, hI.br.regs_zeroP] at hc
-    exact hc
+  have ht7_pos : 0 < z.regs esT7 := by simpa [Cond.holds_lt, hI.br.regs_zeroP] using hc
   obtain ⟨pre', suf', hsp', hind', hlen', hpre', _, hpos'⟩ := hI.split
   have ht3_pos : 0 < z.regs esT3 := hpos' (by omega)
   have hact_z : esActOf n mCap base z = esActOf n mCap base x :=
@@ -871,44 +640,83 @@ private theorem esScanBody_step {n mCap capD WMax w base : ℕ} {source : Fin n}
     omega
   | cons e rest =>
     rw [hsuf_cases] at hind' hsp' hlen'
-    generalize hcv : esInCurOf n base z x₀ = cv at hind'
-    cases hind' with
-    | cons hne_e hind_rest =>
-      have hcur_eq : z.regs esT3 = e.val + 1 := hI.t3.trans hcv
-      have he_lt := e.isLt
-      cases hopt : s.edges e with
-      | none =>
-        have hm_e := hG.edges_match e
-        rw [hopt] at hm_e
-        have hact0 : z.mem (base + (13 * n + 1) + 3 * mCap + e.val) = 0 := by
-          change esActOf n mCap base z e = 0
-          rw [hact_z]
-          exact hm_e
-        suffices hwp : ∃ y', ExecWithin w esScanBody z y' 21 ∧
-            ESScanInv n mCap capD w base source s inLists x x₀ suf₀ y' ∧
-            21 + 2 + esScanPot n mCap base x₀ y' ≤ esScanPot n mCap base x₀ z by
-          obtain ⟨y', h1, h2, h3⟩ := hwp
-          exact ⟨y', 21, h1, h2, h3⟩
-        refine WP.exists_execWithin (WP.bounded hI.bnd ?_)
-        wram_exec [esScanBody, hI.br.regs_oneP, hI.br.regs_zeroP, hI.br.regs_actBase,
-          hI.br.regs_inNextBase, hI.br.regs_inCurBase, hcur_eq, hI.t0, hact0]
+    have ⟨hcv, hne_e, hind_rest⟩ := hind'.cons_inv
+    have hcur_eq : z.regs esT3 = e.val + 1 := hI.t3.trans hcv
+    have hm_e := hG.edges_match e
+    suffices hwp : WP w esScanBody z fun y' T' =>
+        ESScanInv n mCap capD w base source s inLists x x₀ suf₀ y' ∧
+        T' + 2 + esScanPot n mCap base x₀ y' ≤ esScanPot n mCap base x₀ z by
+      obtain ⟨y', T', h1, h2, h3⟩ := hwp
+      exact ⟨y', T', h1, h2, h3⟩
+    refine WP.bounded hI.bnd ?_
+    cases hopt : s.edges e with
+    | none =>
+      rw [hopt] at hm_e
+      have hact0 : z.mem (base + (13 * n + 1) + 3 * mCap + e.val) = 0 :=
+        (congrFun hact_z e).trans hm_e
+      wram_exec * [esScanBody, hcur_eq, hact0]
+      all_goals
+        intro hby
+        exact esScanInv_advance hI ht7_pos hsp' hne_e hind_rest hcur_eq hlen' hpre' (by omega) hby
+          (esBaseRegs_of_eq hI.br (fun i _ _ => by wram_simp)) (by regs_frame) (by regs_frame)
+          (by regs_frame) (by wram_simp [esInNextOf])
+          (fun j => by simp (disch := decide) only [set_regs_fFib, Data.write_regs, hI.fib_r])
+          (fun a ha => by wram_simp [hI.mem_ne a ha])
+          (by wram_simp [esInCurOf, esInNextOf])
+          (by wram_simp [esInNextOf, *])
+          (fun _ h => by simp [hopt] at h)
+    | some arc =>
+      rw [hopt] at hm_e
+      obtain ⟨he_loaded, hact1_x, hsrc_eq_x, _, hwt_eq_x⟩ := hm_e
+      obtain ⟨_, _, _, hwt_le⟩ := hG.loaded_bounds e he_loaded
+      have hdist_z : esDistOf n base z = esDistOf n base x :=
+        memSlice_eq fun a _ ha2 => hI.mem_ne a (by omega)
+      have hact1 : z.mem (base + (13 * n + 1) + 3 * mCap + e.val) = 1 :=
+        (congrFun hact_z e).trans hact1_x
+      have hsrc_e : z.mem (base + (13 * n + 1) + e.val) = arc.src.val :=
+        (hI.mem_ne _ (by omega)).trans hsrc_eq_x
+      have hwt_e : z.mem (base + (13 * n + 1) + 2 * mCap + e.val) = arc.weight :=
+        (hI.mem_ne _ (by omega)).trans hwt_eq_x
+      have hdu_eq : z.mem (base + (9 * n + 1) + arc.src.val) = esDistOf n base x arc.src :=
+        congrFun hdist_z arc.src
+      have hdu_le := hdist_le arc.src
+      by_cases hlt_cand : esDistOf n base x x₀ < esDistOf n base x arc.src + arc.weight
+      · wram_exec * [esScanBody, hcur_eq, hact1, hsrc_e, hwt_e, hdu_eq, hlt_cand]
         all_goals
           intro hby
-          refine ⟨by omega, esScanInv_advance hI ht7_pos hsp' hne_e hind_rest hcur_eq hlen' hpre'
-            hby (esBaseRegs_of_eq hI.br (fun i _ _ => by wram_simp))
-            (by wram_simp [hI.lock]) (by wram_simp [hI.t0]) (by wram_simp [hI.t2])
-            (by wram_simp [esInNextOf]) (by wram_simp [esInNextOf, hc])
+          exact esScanInv_advance hI ht7_pos hsp' hne_e hind_rest hcur_eq hlen' hpre' (by omega) hby
+            (esBaseRegs_of_eq hI.br (fun i _ _ => by wram_simp)) (by regs_frame) (by regs_frame)
+            (by regs_frame) (by wram_simp [esInNextOf])
             (fun j => by simp (disch := decide) only [set_regs_fFib, Data.write_regs, hI.fib_r])
             (fun a ha => by wram_simp [hI.mem_ne a ha])
-            (by
-              simp only [esInCurOf, esInNextOf]
-              wram_simp)
-            (fun _ h => by
-              rw [hopt] at h
-              cases h)⟩
-      | some arc =>
-        exact esScanBody_some_step hSpace hVal hG hdist_le hI ht7_pos hsp' hne_e hind_rest hcv
-          hlen' hpre' hopt
+            (by wram_simp [esInCurOf, esInNextOf])
+            (by wram_simp [esInNextOf, *])
+            (fun a ha => by
+              rw [hopt, Option.some.injEq] at ha
+              subst ha
+              exact hlt_cand)
+      · wram_exec * [esScanBody, hcur_eq, hact1, hsrc_e, hwt_e, hdu_eq, hlt_cand]
+        · intro hby
+          have hind_z : IndList (esInNextOf n mCap base z) (esInCurOf n base z x₀) (e :: rest) :=
+            hcv ▸ .cons hne_e hind_rest
+          refine ⟨⟨hby, esBaseRegs_of_eq hI.br (fun i _ _ => by wram_simp),
+            by regs_frame, by regs_frame, by regs_frame, by wram_simp [hI.t3, esInCurOf],
+            fun j => by simp (disch := decide) only [set_regs_fFib, hI.fib_r],
+            hI.mem_ne, pre', e :: rest, hsp', hind_z, hlen', hpre',
+            fun _ => Or.inr ⟨by
+                wram_simp [hcur_eq]
+                omega,
+              e, rest, arc, rfl, hopt, by
+                change esDistOf n base z arc.src + arc.weight ≤ esDistOf n base z x₀
+                rw [hdist_z]
+                omega⟩,
+            fun h7 => by
+              wram_simp at h7
+              omega⟩, ?_⟩
+          unfold esScanPot esInNextOf esInCurOf
+          wram_simp
+          split_ifs
+          omega
 
 /-- `esScanInCurCode` advances `inCur[x₀]` past all tombstoned or strictly non-tight edges until
 either the cursor reaches `0` (empty suffix) or stops at an active tight parent, in
@@ -940,42 +748,38 @@ theorem esScanInCurCode_exec {n mCap capD WMax w base : ℕ} {source : Fin n}
       (y.regs esT3 ≠ 0 → ∃ e rest arc, suf' = e :: rest ∧ s.edges e = some arc ∧
         esDistOf n base y arc.src + arc.weight ≤ esDistOf n base y x₀) := by
   have hSpace : Fits w (base + evenShiloachSpace n mCap) := hbr.regs_frontier ▸ hb.left esFrontier
-  have hx₀_lt := x₀.isLt
-  -- Establish the loop invariant after loading `inCur[x₀]` into `esT3` and setting `esT7`.
   have hinit : ∃ x₁, ExecWithin w (ram_exact[ esT1 ← esInCurBase + esT0; esT3 ← *esT1;
       if esZeroP < esT3 then [ esT7 ← esOneP ] else [ esT7 ← esZeroP ]]) x x₁ 5 ∧
       x₁.mem = x.mem ∧ ESScanInv n mCap capD w base source s inLists x x₀ suf x₁ := by
     refine WP.exists_execWithin (WP.bounded hb ?_)
-    wram_exec [hbr.regs_inCurBase, hbr.regs_zeroP, hbr.regs_oneP, ht0]
+    wram_exec *
     · intro hbx₁
       refine ⟨by omega, rfl, hbx₁, esBaseRegs_of_eq hbr (fun i _ _ => by wram_simp),
-        by wram_simp, by wram_simp [ht0], by wram_simp [ht2], by wram_simp [esInCurOf],
+        by regs_frame, by regs_frame, by regs_frame, by wram_simp [esInCurOf],
         fun j => by simp (disch := decide) only [set_regs_fFib], fun _ _ => rfl,
         pre, suf, hsplit, hsuf_ind, le_rfl, hpre,
-        fun h7 => by wram_simp at h7,
+        fun h7 => by
+          wram_simp at h7,
         fun _ => by
           wram_simp
           omega⟩
     · intro hbx₁
-      have hcur0 : esInCurOf n base x x₀ = 0 := by
-        change x.mem (base + (11 * n + 1) + x₀.val) = 0
-        omega
-      have hsuf0 : suf = [] := by
-        rw [hcur0] at hsuf_ind
-        cases hsuf_ind
-        rfl
       refine ⟨by omega, rfl, hbx₁, esBaseRegs_of_eq hbr (fun i _ _ => by wram_simp),
-        by wram_simp, by wram_simp [ht0], by wram_simp [ht2], by wram_simp [esInCurOf],
+        by regs_frame, by regs_frame, by regs_frame, by wram_simp [esInCurOf],
         fun j => by simp (disch := decide) only [set_regs_fFib], fun _ _ => rfl,
         pre, suf, hsplit, hsuf_ind, le_rfl, hpre,
-        fun _ => Or.inl ⟨by
+        fun _ => by
+          have hcur0 : esInCurOf n base x x₀ = 0 := by
+            change x.mem (base + (11 * n + 1) + x₀.val) = 0
+            omega
+          rw [hcur0] at hsuf_ind
+          cases hsuf_ind
+          exact Or.inl ⟨by
             wram_simp
-            exact hcur0,
-          hsuf0⟩,
+            exact hcur0, rfl⟩,
         fun h7 => by
           wram_simp at h7
           exact absurd rfl h7⟩
-  -- Run the scan loop via `ExecWithin.loop_potential_retain` and unpack exit conditions.
   obtain ⟨x₁, hx₁_exec, hx₁_mem, hI_x₁⟩ := hinit
   obtain ⟨y, T_loop, hloop_exec, hIy, hexit, hpot_loop⟩ := ExecWithin.loop_potential_retain
     (ESScanInv n mCap capD w base source s inLists x x₀ suf) (esScanPot n mCap base x₀)
@@ -987,13 +791,11 @@ theorem esScanInCurCode_exec {n mCap capD WMax w base : ℕ} {source : Fin n}
   have hΦ_y : esScanPot n mCap base x₀ y = esInCredit * suf'.length := by
     simp only [esScanPot, ht7_zero, lt_irrefl, ↓reduceIte, Nat.add_zero, hind'.walkList_mCap]
   have hΦ_x₁ : esScanPot n mCap base x₀ x₁ ≤ esInCredit * suf.length + 21 := by
-    simp only [esScanPot]
-    have hmem_eq : ∀ a, x₁.mem a = x.mem a := fun a => congrFun hx₁_mem a
     have h1 : IndList (esInNextOf n mCap base x₁) (esInCurOf n base x₁ x₀) suf := by
-      rw [esInNextOf_eq_of_mem (fun a _ => hmem_eq a),
-        esInCurOf_eq_of_mem (fun a _ => hmem_eq a)]
+      rw [esInNextOf_eq_of_mem (fun a _ => congrFun hx₁_mem a),
+        esInCurOf_eq_of_mem (fun a _ => congrFun hx₁_mem a)]
       exact hsuf_ind
-    rw [h1.walkList_mCap]
+    simp only [esScanPot, h1.walkList_mCap]
     split_ifs <;> omega
   have hspec := hexit_spec ht7_zero
   refine ⟨y, 5 + T_loop, pre', suf', execWithin_append hx₁_exec hloop_exec,
