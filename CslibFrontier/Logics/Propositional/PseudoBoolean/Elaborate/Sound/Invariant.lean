@@ -37,35 +37,63 @@ private theorem ByteArray.data_set! (b : ByteArray) (i : ℕ) (v : UInt8) :
   rfl
 
 /-- A byte read after a write. -/
-@[local simp]
-private theorem ByteArray.get!_set! (b : ByteArray) (i j : ℕ) (v : UInt8) :
+theorem byteArray_get!_set! (b : ByteArray) (i j : ℕ) (v : UInt8) :
     (b.set! i v).get! j = if i = j ∧ i < b.size then v else b.get! j := by
   simp only [ByteArray.get!_eq, ByteArray.data_set!, Array.getElem!_eq_getD,
     Array.getD_eq_getD_getElem?, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds,
     ← ByteArray.size_data]
   split_ifs <;> grind
 
+attribute [scoped simp, scoped grind =] byteArray_get!_set!
+
 /-- A byte read after writing two in-bounds indices (the second overwrites the first if equal). -/
-private theorem ByteArray.get!_setPair (b : ByteArray) {i j : ℕ} (hi : i < b.size) (hj : j < b.size)
+theorem byteArray_get!_setPair (b : ByteArray) {i j : ℕ} (hi : i < b.size) (hj : j < b.size)
     (x y : UInt8) (m : ℕ) :
     ((b.set! i x).set! j y).get! m = if m = j then y else if m = i then x else b.get! m := by
-  simp only [ByteArray.get!_set!, ByteArray.size_set!]
+  simp only [byteArray_get!_set!, ByteArray.size_set!]
   split_ifs <;> grind
 
-private theorem getElem!_set! {α : Type} [Inhabited α] (a : Array α) (i j : ℕ) (v : α) :
-    (a.set! i v)[j]! = if i = j ∧ i < a.size then v else a[j]! := by
-  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.set!_eq_setIfInBounds,
-    Array.getElem?_setIfInBounds]
+/-- An array lookup after `Array.setIfInBounds` (covering `Array.set!` via
+`Array.set!_eq_setIfInBounds`). -/
+@[scoped simp, scoped grind =]
+theorem getElem!_setIfInBounds {α : Type*} [Inhabited α] (a : Array α) (i j : ℕ) (v : α) :
+    (a.setIfInBounds i v)[j]! = if i = j ∧ i < a.size then v else a[j]! := by
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_setIfInBounds]
   split_ifs <;> grind
 
-private theorem getElem?_swapIfInBounds {α : Type} (a : Array α) (i j k : ℕ) :
-    (a.swapIfInBounds i j)[k]? =
-      if i < a.size ∧ j < a.size then (if k = i then a[j]? else if k = j then a[i]? else a[k]?)
-      else a[k]? := by
+attribute [scoped grind =] Array.set!_eq_setIfInBounds
+
+/-- An array lookup after `Array.push`. -/
+@[scoped simp, scoped grind =]
+theorem getElem!_push {α : Type*} [Inhabited α] (a : Array α) (x : α) (i : ℕ) :
+    (a.push x)[i]! = if i = a.size then x else a[i]! := by
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_push]
+  split <;> rfl
+
+/-- An array lookup after `Array.modify`. -/
+@[scoped simp, scoped grind =]
+theorem getElem!_modify {α : Type*} [Inhabited α] (a : Array α) (i j : ℕ) (f : α → α) :
+    (a.modify i f)[j]! = if i = j ∧ i < a.size then f a[j]! else a[j]! := by
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_modify]
+  by_cases h1 : i = j
+  · subst h1
+    by_cases h2 : i < a.size <;> simp [h2]
+  · simp [h1]
+
+/-- An array lookup after `Array.swapIfInBounds`. -/
+@[scoped grind =]
+theorem getElem!_swapIfInBounds {α : Type*} [Inhabited α] (a : Array α) (i j k : ℕ) :
+    (a.swapIfInBounds i j)[k]! =
+      if i < a.size ∧ j < a.size then
+        if k = i then a[j]! else if k = j then a[i]! else a[k]!
+      else a[k]! := by
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?]
   by_cases hi : i < a.size <;> by_cases hj : j < a.size
-  · simp only [Array.swapIfInBounds_def, hi, hj, dite_true, Array.getElem?_swap]
-    grind
-  all_goals simp [Array.swapIfInBounds_def, hi, hj]
+  · simp only [Array.swapIfInBounds_def, hi, hj, dite_true, Array.getElem?_swap, and_self,
+      ↓reduceIte]
+    split_ifs <;> grind
+  all_goals simp only [Array.swapIfInBounds_def, hi, hj, dite_true, dite_false, and_false,
+    false_and, ↓reduceIte]
 
 /-! ### Literal codes -/
 
@@ -77,7 +105,9 @@ private theorem xor_one_ne (ℓ : ℕ) : ℓ ^^^ 1 ≠ ℓ := fun h => by
   have := xor_one_mod_two ℓ
   omega
 
-private theorem xor_one_lt {ℓ n : ℕ} : ℓ ^^^ 1 < 2 * n ↔ ℓ < 2 * n := by
+/-- Flipping the polarity bit of a literal code preserves the `2 * n` variable bound. -/
+@[scoped grind =]
+theorem xor_one_lt {ℓ n : ℕ} : ℓ ^^^ 1 < 2 * n ↔ ℓ < 2 * n := by
   have : (ℓ ^^^ 1) / 2 = ℓ / 2 := by simp [Nat.xor_div_two]
   omega
 
@@ -85,9 +115,7 @@ private theorem xor_one_lt {ℓ n : ℕ} : ℓ ^^^ 1 < 2 * n ↔ ℓ < 2 * n := 
 private theorem code_eq_or_xor {ℓ m : ℕ} (h : ℓ / 2 = m / 2) : m = ℓ ∨ m = ℓ ^^^ 1 := by
   have : (ℓ ^^^ 1) / 2 = ℓ / 2 := by simp [Nat.xor_div_two]
   have := xor_one_mod_two ℓ
-  by_cases hm : m % 2 = ℓ % 2
-  · exact Or.inl (by omega)
-  · exact Or.inr (by omega)
+  omega
 
 /-- The literal of a code: `2 i` is the `i`-th variable met, `2 i + 1` its negation. -/
 @[expose] def dec (vars : Array ℕ) (ℓ : ℕ) : Literal ℕ := (vars[ℓ / 2]!, ℓ % 2 == 0)
@@ -102,15 +130,11 @@ private theorem dec_xor (vars : Array ℕ) (ℓ : ℕ) :
 /-- Decoding is injective on the codes of the variables met. -/
 private theorem dec_inj {vars : Array ℕ} (hv : vars.toList.Nodup) {ℓ m : ℕ}
     (hℓ : ℓ < 2 * vars.size) (hm : m < 2 * vars.size) (h : dec vars ℓ = dec vars m) : ℓ = m := by
-  simp only [dec, Prod.mk.injEq] at h
-  have hi : ℓ / 2 < vars.size := by omega
-  have hj : m / 2 < vars.size := by omega
-  rw [getElem!_pos vars _ hi, getElem!_pos vars _ hj] at h
-  have := (List.Nodup.getElem_inj_iff hv (i := ℓ / 2) (j := m / 2) (hi := by simpa using hi)
-    (hj := by simpa using hj)).1 (by simpa using h.1)
-  have h2 : ℓ % 2 = m % 2 := by
-    rcases Nat.mod_two_eq_zero_or_one ℓ with a | a <;>
-      rcases Nat.mod_two_eq_zero_or_one m with b | b <;> simp_all
+  simp only [dec, Prod.mk.injEq, getElem!_pos vars (ℓ / 2) (by omega),
+    getElem!_pos vars (m / 2) (by omega)] at h
+  have := (List.Nodup.getElem_inj_iff hv (i := ℓ / 2) (j := m / 2) (hi := by grind)
+    (hj := by grind)).1 (by simpa using h.1)
+  have : ℓ % 2 = m % 2 := by grind
   omega
 
 /-- The literals of the first `k` entries of a trail of codes. -/
@@ -181,17 +205,21 @@ theorem flatL_append (A B : List (ℕ × ℕ)) : flatL (A ++ B) = flatL A ++ fla
   | nil => rfl
   | cons p A ih => simp [flatL, ih]
 
+@[scoped simp]
 theorem pairsL_flatL (L : List (ℕ × ℕ)) : pairsL (flatL L) = L := by
   induction L with
   | nil => rfl
   | cons p L ih => simp [flatL, pairsL, ih]
 
-theorem flatL_even (L : List (ℕ × ℕ)) : (flatL L).length % 2 = 0 := by
-  induction L with
-  | nil => rfl
-  | cons _ _ ih =>
-    simp [flatL]
+@[scoped simp]
+theorem length_flatL : ∀ B : List (ℕ × ℕ), (flatL B).length = 2 * B.length
+  | [] => rfl
+  | _ :: B => by
+    simp [flatL, length_flatL B]
     omega
+
+theorem flatL_even (L : List (ℕ × ℕ)) : (flatL L).length % 2 = 0 := by
+  simp [length_flatL]
 
 theorem pairsL_append : ∀ (A : List ℕ), A.length % 2 = 0 → ∀ B : List (ℕ × ℕ),
     pairsL (A ++ flatL B) = pairsL A ++ B
@@ -201,12 +229,6 @@ theorem pairsL_append : ∀ (A : List ℕ), A.length % 2 = 0 → ∀ B : List (�
     simp only [List.length_cons] at h
     simpa [pairsL] using pairsL_append A (by omega) B
 
-theorem length_flatL : ∀ B : List (ℕ × ℕ), (flatL B).length = 2 * B.length
-  | [] => rfl
-  | _ :: B => by
-    simp [flatL, length_flatL B]
-    omega
-
 theorem flatL_pairsL : ∀ A : List ℕ, A.length % 2 = 0 → flatL (pairsL A) = A
   | [], _ => rfl
   | [_], h => by simp at h
@@ -214,10 +236,12 @@ theorem flatL_pairsL : ∀ A : List ℕ, A.length % 2 = 0 → flatL (pairsL A) =
     simp only [List.length_cons] at h
     simpa [pairsL, flatL] using flatL_pairsL A (by omega)
 
+@[scoped simp]
 theorem psum_append (c : ℕ) (A B : List (ℕ × ℕ)) :
     psum c (A ++ B) = psum c A + psum c B := by
   simp [psum, List.filter_append]
 
+@[scoped simp]
 theorem psum_single (c : ℕ) (p : ℕ × ℕ) :
     psum c [p] = if p.1 = c then p.2 else 0 := by
   by_cases h : p.1 = c <;> simp [psum, h]
@@ -424,6 +448,13 @@ theorem slackOk_iff {s : EState} {G : ℕ → Option PBConstr} :
     SlackOk s G ↔ ∀ c pc, G c = some pc → reg s.cons[c]! = true →
       s.slack[c]! = VeriPB.slack (tlits s.vars s.asg.trail s.qhead) pc := by rfl
 
+/-- `SlackOk` depends only on `vars`, `cons`, `asg`, `qhead`, and `slack`. -/
+theorem SlackOk.of_eq {s s' : EState} {G : ℕ → Option PBConstr} (hs : SlackOk s G)
+    (hv : s'.vars = s.vars := by rfl) (hc : s'.cons = s.cons := by rfl)
+    (ha : s'.asg = s.asg := by rfl) (hq : s'.qhead = s.qhead := by rfl)
+    (hsl : s'.slack = s.slack := by rfl) : SlackOk s' G :=
+  fun c pc hG hr => hv ▸ ha ▸ hq ▸ hsl ▸ hs c pc hG (hc ▸ hr)
+
 /-- The slack counters are right, except perhaps that of the record `i`. -/
 def SlackOkBut (s : EState) (G : ℕ → Option PBConstr) (i : ℕ) : Prop :=
   ∀ c pc, G c = some pc → reg s.cons[c]! = true → c ≠ i →
@@ -629,12 +660,8 @@ private theorem ChainFrom.congr {vars : Array ℕ} {G : ℕ → Option PBConstr}
     have hk' : k < a.trail.size := ht ▸ hk
     obtain ⟨pc, hpc, hF⟩ := hc k hk' hm
     have htk : a'.trail[k] = a.trail[k] := by simp [ht]
-    exact ⟨pc, by
-        rw [htk, hr _ (by simp)]
-        exact hpc,
-      by
-        rw [htk, ht]
-        exact hF⟩
+    exact ⟨pc, by simpa [htk, hr _ (Array.getElem_mem hk')] using hpc,
+      by simpa [htk, ht] using hF⟩
 
 /-- A state with the root trail, the reasons and the root marks of an invariant state, and more
 variables, has its root level. -/
@@ -651,10 +678,9 @@ theorem Inv.of_root {s₁ X : EState} {G : ℕ → Option PBConstr} (h₁ : Inv 
     rootLen := fun _ => by simpa [e2, htr] using h₁.rootLen hd₁
     rr := fun _ k hk => by
       obtain ⟨pc, hpc, -⟩ := hch k hk (Nat.zero_le _)
-      have hk' : k < s₁.asg.trail.size := htr ▸ hk
-      have htk : X.asg.trail[k] = s₁.asg.trail[k] := by simp [htr]
+      have htk : X.asg.trail[k] = s₁.asg.trail[k]'(htr ▸ hk) := by simp [htr]
       rw [hrr _ (hpc ▸ rfl), htk, hre _ (by simp)]
-      exact h₁.rr hd₁ k hk'
+      exact h₁.rr hd₁ k (htr ▸ hk)
     chain := fun _ => hch
     conflict := fun _ k hk => by
       obtain ⟨pc, hpc, hsl⟩ := h₁.conflict hd₁ k (e3 ▸ hk)
@@ -687,24 +713,21 @@ theorem AsgOk.assign {n : ℕ} {a : Asg} (h : AsgOk n a) {ℓ r : ℕ} (hℓ : �
       (a.assign ℓ r).reason[ℓ / 2]! = r := by
   obtain ⟨-, hz2⟩ := zero h hℓ h0
   have hne : ∀ m ∈ a.trail, m / 2 ≠ ℓ / 2 := fun m hm => var_ne h hℓ h0 hm
-  have hv2 : ℓ / 2 < n := by omega
   obtain ⟨value, reason, tpos, trail⟩ := a
   obtain ⟨hvs, hrs, hts, htl, hnd, hve, htp⟩ := h
   simp only [Asg.assign]
-  refine ⟨⟨by simp [hvs], by simp [hrs], by simp [hts], ?_, ?_, ?_, ?_⟩,
+  refine ⟨⟨by simp [hvs], by simp [hrs], by simp [hts],
+      fun m hm => (Array.mem_push.1 hm).elim (htl m) (· ▸ hℓ), ?_, ?_, ?_⟩,
     ⟨by simp [List.prefix_append], fun m hm => by
-      rw [getElem!_set!]
-      simp [show ℓ / 2 ≠ m / 2 from fun e => hne _ hm e.symm]⟩,
-    trivial, by
-      rw [getElem!_set!]
-      simp [hrs, hv2]⟩
-  · exact fun m hm => (Array.mem_push.1 hm).elim (htl m) (· ▸ hℓ)
+      have : ℓ / 2 ≠ m / 2 := fun e => hne _ hm e.symm
+      simp [this]⟩,
+    trivial, by simp [hrs, show ℓ / 2 < n by omega]⟩
   · simp only [Array.toList_push, List.map_append, List.map_cons, List.map_nil]
     refine List.nodup_append.2 ⟨hnd, List.nodup_singleton _, fun _ hx' _ hy => ?_⟩
     obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hx'
     exact List.mem_singleton.1 hy ▸ hne _ (Array.mem_def.2 hm)
   · intro m hm
-    rw [ByteArray.get!_setPair value (hvs ▸ hℓ) (hvs ▸ xor_one_lt.2 hℓ)]
+    rw [byteArray_get!_setPair value (hvs ▸ hℓ) (hvs ▸ xor_one_lt.2 hℓ)]
     by_cases h1 : m = ℓ ^^^ 1
     · subst h1
       have hnt : ℓ ^^^ 1 ∉ trail.push ℓ := fun h' =>
@@ -713,19 +736,14 @@ theorem AsgOk.assign {n : ℕ} {a : Asg} (h : AsgOk n a) {ℓ r : ℕ} (hℓ : �
     · by_cases h2 : m = ℓ
       · subst h2
         simp [h1]
-      · have h3 : m ^^^ 1 ≠ ℓ :=
-          fun e => h1 (by rw [← e, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero])
-        simpa [h1, h2, h3] using hve m hm
+      · simpa [h1, h2, show m ^^^ 1 ≠ ℓ from fun e => h1 (by simp [← e, Nat.xor_assoc])] using
+          hve m hm
   · intro k hk
-    simp only [Array.size_push] at hk
     by_cases hk' : k < trail.size
-    · rw [Array.getElem_push_lt hk', getElem!_set!]
-      have : ℓ / 2 ≠ trail[k] / 2 := fun e => hne _ (Array.getElem_mem hk') e.symm
-      simp [this, htp k hk']
-    · have hk2 : k = trail.size := by omega
-      subst hk2
-      rw [Array.getElem_push_eq, getElem!_set!]
-      simp [hts, hv2]
+    · simp [Array.getElem_push_lt hk',
+        show ℓ / 2 ≠ trail[k] / 2 from fun e => hne _ (Array.getElem_mem hk') e.symm, htp k hk']
+    · obtain rfl : k = trail.size := by grind
+      simp [hts, show ℓ / 2 < n by omega]
 
 private theorem AsgOk.assign_chain {vars : Array ℕ} {G : ℕ → Option PBConstr} {a : Asg}
     (h : AsgOk vars.size a) {ℓ r : ℕ} (hℓ : ℓ < 2 * vars.size) (h0 : a.value.get! ℓ = 0)
@@ -883,13 +901,6 @@ private theorem perm_swap_map (g : ℕ → ℕ) {n x y : ℕ} (hx : x < n) (hy :
       by grind, by grind⟩⟩
   simpa [List.map_map, Function.comp_def] using hτ.map g
 
-private theorem get_swap (lits : Array ℕ) {x y : ℕ} (hx : x < lits.size) (hy : y < lits.size)
-    (q : ℕ) : (lits.swapIfInBounds x y)[q]! =
-      if q = x then lits[y]! else if q = y then lits[x]! else lits[q]! := by
-  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, getElem?_swapIfInBounds, hx, hy,
-    and_self, ↓reduceIte]
-  split_ifs <;> rfl
-
 /-- A swap inside `[p, p + n)` permutes the slice `seg lits p n`. -/
 theorem seg_swap {lits : Array ℕ} {p n x y : ℕ} (hx : x < n) (hy : y < n)
     (hr : p + n ≤ lits.size) :
@@ -899,7 +910,7 @@ theorem seg_swap {lits : Array ℕ} {p n x y : ℕ} (hx : x < n) (hy : y < n)
         (fun k => lits[p + k]!) (if k = x then y else if k = y then x else k) :=
     List.map_congr_left fun k hk => by
       simp only [List.mem_range] at hk
-      rw [get_swap lits (by omega) (by omega)]
+      rw [getElem!_swapIfInBounds]
       split_ifs <;> grind
   rw [this]
   exact perm_swap_map (fun k => lits[p + k]!) hx hy
@@ -942,30 +953,24 @@ theorem range_le {cons : Array CRec} {cpos : Array ℕ} {n : ℕ}
   | succ m ih =>
     have hm := (hlay m (by omega) (by omega)).2
     have hm1 := (hlay (m + 1) (by omega) hc').1
-    simp only [hc', ↓reduceIte] at hm
-    rcases Nat.lt_or_ge c m with h | h
+    by_cases h : c < m
     · have := ih h (by omega)
-      omega
-    · have : c = m := by omega
-      subst this
-      omega
+      grind
+    · obtain rfl : c = m := by omega
+      grind
 
 /-- Every record ends within the term arrays. -/
 theorem range_end {cons : Array CRec} {cpos : Array ℕ} {n : ℕ}
     (hlay : ∀ c, 1 ≤ c → c < cons.size → cons[c]!.start = cpos[c]! ∧
       cons[c]!.start + cons[c]!.size = if c + 1 < cons.size then cpos[c + 1]! else n) :
     ∀ (d c : ℕ), cons.size - c = d → 1 ≤ c → c < cons.size →
-      cons[c]!.start + cons[c]!.size ≤ n
-  | 0, _, _, _, _ => by omega
-  | d + 1, c, _, h1, hc => by
-    have := (hlay c h1 hc).2
-    by_cases h : c + 1 < cons.size
-    · simp only [h, ↓reduceIte] at this
-      have := (hlay (c + 1) (by omega) h).1
-      have := range_end hlay d (c + 1) (by omega) (by omega) h
-      omega
-    · simp only [h, ↓reduceIte] at this
-      omega
+      cons[c]!.start + cons[c]!.size ≤ n := fun _ c _ h1 hc => by
+  have hlast := (hlay (cons.size - 1) (by omega) (by omega)).2
+  by_cases h : c < cons.size - 1
+  · have := range_le hlay h1 (cons.size - 1) h (by omega)
+    grind
+  · obtain rfl : c = cons.size - 1 := by omega
+    grind
 
 /-- On a well-formed assignment, the full trail falsifies a code's term exactly when the code is
 false. -/
@@ -982,22 +987,16 @@ private theorem filter_perm_value {vars lits coeffs : Array ℕ} {r : CRec} {pc 
     (hv : vars.toList.Nodup) (ha : AsgOk vars.size a) (hrep : Rep vars lits coeffs r pc) :
     (((posTerms pc).filter fun t => !falsified (tlits vars a.trail a.trail.size) t).map (·.2)).Perm
       (((scodes lits r).filter fun ℓ => a.value.get! ℓ != 2).map (dec vars)) := by
-  have h1 : ((posTerms pc).filter fun t =>
-      !falsified (tlits vars a.trail a.trail.size) t).map (·.2) =
-      ((posTerms pc).map (·.2)).filter fun L =>
-        !(tlits vars a.trail a.trail.size).contains (Std.Sat.Literal.negate L) := by
-    rw [List.filter_map]
-    rfl
-  have h2 : ((scodes lits r).filter fun ℓ => a.value.get! ℓ != 2).map (dec vars) =
-      ((scodes lits r).map (dec vars)).filter fun L =>
-        !(tlits vars a.trail a.trail.size).contains (Std.Sat.Literal.negate L) := by
-    rw [List.filter_map]
-    exact congrArg (List.map (dec vars)) (List.filter_congr fun ℓ hℓ => by
+  have h2 : (scodes lits r).filter (fun ℓ => a.value.get! ℓ != 2) =
+      (scodes lits r).filter fun ℓ =>
+        !(tlits vars a.trail a.trail.size).contains (Std.Sat.Literal.negate (dec vars ℓ)) :=
+    List.filter_congr fun ℓ hℓ => by
       change (a.value.get! ℓ != 2) = !falsified (tlits vars a.trail a.trail.size) (0, dec vars ℓ)
       rw [falsified_iff hv ha (hrep.lt ℓ hℓ) 0]
-      rfl)
-  rw [h1, h2]
-  exact hrep.codes.symm.filter _
+      rfl
+  rw [h2]
+  simpa only [List.filter_map, Function.comp_def, falsified] using hrep.codes.symm.filter
+    fun L => !(tlits vars a.trail a.trail.size).contains (Std.Sat.Literal.negate L)
 
 /-- A constraint with one non-false code, unassigned, forces it. -/
 theorem slack_one {vars lits coeffs : Array ℕ} {r : CRec} {pc : PBConstr} {a : Asg}
@@ -1097,23 +1096,21 @@ theorem swap_live {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G)
     LitsPerm s G c0 lits (lits.swapIfInBounds x y) := by
   obtain ⟨h01, h0lt⟩ := h.live_pos hG0
   have hend0 := range_end h.layout _ c0 rfl h01 h0lt
-  refine lits_perm_live h hrep hG0 hcl0 ?_ fun q hq => by
-    rw [get_swap lits (by omega) (by omega)]
-    simp only [show q ≠ x by omega, show q ≠ y by omega, ↓reduceIte]
+  refine lits_perm_live h hrep hG0 hcl0 ?_ fun q hq => by grind
   have := scodes_swap (lits := lits) (r := s.cons[c0]!) (x := x - s.cons[c0]!.start)
     (y := y - s.cons[c0]!.start) (by omega) (by omega) (by omega)
   rwa [Nat.add_sub_cancel' hx1, Nat.add_sub_cancel' hy1] at this
 
-private theorem count_modify (watches : Array (Array ℕ)) (g c0 c ℓ : ℕ) :
+/-- Pushing `c0` onto watch list `g` increases the count of `c` at `ℓ` by `1` iff
+`ℓ = g`, `g < watches.size`, and `c0 = c`. -/
+theorem count_modify_push (watches : Array (Array ℕ)) (g c0 c ℓ : ℕ) :
     (watches.modify g (·.push c0))[ℓ]!.count c =
       watches[ℓ]!.count c + (if ℓ = g ∧ g < watches.size ∧ c0 = c then 1 else 0) := by
-  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_modify]
-  by_cases h1 : g = ℓ
-  · subst h1
-    by_cases h2 : g < watches.size
-    · by_cases h3 : c0 = c <;> simp [h2, h3]
-    · simp [h2]
-  · simp [h1, Ne.symm h1]
+  rw [getElem!_modify]
+  by_cases h1 : g = ℓ ∧ g < watches.size
+  · rcases h1 with ⟨rfl, hlt⟩
+    by_cases h2 : c0 = c <;> simp [hlt, h2]
+  · simp [h1, show ¬ (ℓ = g ∧ g < watches.size ∧ c0 = c) by grind]
 
 /-- Pushing `c0` on the watch lists of two literals adds, for `c0`, the occurrences of the
 literal among the two. -/
@@ -1121,7 +1118,7 @@ private theorem count_modify₂ (watches : Array (Array ℕ)) {w0 w1 : ℕ} (c0 
     (h0 : w0 < watches.size) (h1 : w1 < watches.size) :
     ((watches.modify w0 (·.push c0)).modify w1 (·.push c0))[ℓ]!.count c =
       watches[ℓ]!.count c + if c = c0 then [w0, w1].count ℓ else 0 := by
-  simp only [count_modify, Array.size_modify, List.count_cons, List.count_nil, beq_iff_eq]
+  simp only [count_modify_push, Array.size_modify, List.count_cons, List.count_nil, beq_iff_eq]
   split_ifs <;> omega
 
 /-- The postcondition shared by `propLoop`, `propagate`, `checkFresh`, and `propagateFresh`. -/
@@ -1176,19 +1173,17 @@ theorem InvCore.watch_new {s : EState} {G : ℕ → Option PBConstr} {i : ℕ} {
         s.lits[s.cons[i]!.start + 1]! (·.push i) } G := by
   have hrep := h.rep i pc hG
   have hsz := (hrep.clause hcl).2.1
-  have hw' : ∀ k, k < 2 → s.lits[s.cons[i]!.start + k]! < s.watches.size := fun k hk =>
+  have h0 : s.lits[s.cons[i]!.start]! < s.watches.size :=
+    h.watches_size.symm ▸ hrep.lt _ (by simpa using mem_seg (t := 0) (by omega))
+  have h1 : s.lits[s.cons[i]!.start + 1]! < s.watches.size :=
     h.watches_size.symm ▸ hrep.lt _ (mem_seg (by omega))
-  have h0 : s.lits[s.cons[i]!.start]! < s.watches.size := by simpa using hw' 0 (by omega)
-  have h1 := hw' 1 (by omega)
   exact { h with
     watches_size := by simp [h.watches_size]
     watch_name := fun ℓ c hc => by
-      have hm := Array.count_pos_iff.2 hc
-      rw [count_modify₂ s.watches i c ℓ h0 h1] at hm
       by_cases hci : c = i
       · subst hci
         exact ⟨(h.live_pos hG).2, hcl⟩
-      · exact h.watch_name ℓ c (Array.count_pos_iff.1 (by simpa [hci] using hm))
+      · exact h.watch_name ℓ c (by grind)
     watch_count := fun c pc' hc hcl' ℓ => by
       dsimp only
       rw [count_modify₂ s.watches i c ℓ h0 h1]
@@ -1213,20 +1208,14 @@ theorem markRootReasons_spec (s : EState) (n : ℕ) :
         (∀ j, t.rootReason.get! j ≠ 0 → rr.get! j ≠ 0) ∧
         ∀ i ∈ L, s.asg.reason[s.asg.trail[i]! / 2]! < t.rootReason.size →
           rr.get! s.asg.reason[s.asg.trail[i]! / 2]! ≠ 0 := by
-    intro L
-    induction L with
-    | nil => exact fun t _ => ⟨t.rootReason, rfl, rfl, fun _ h => h, by simp⟩
+    intro L t ht
+    induction L generalizing t with
+    | nil => exact ⟨t.rootReason, rfl, rfl, fun _ h => h, by simp⟩
     | cons i L ih =>
-      intro t ht
       obtain ⟨rr, h1, h2, h3, h4⟩ := ih (mark t i) ht
       simp only [mark] at h1 h2 h3 h4
       refine ⟨rr, by simpa [mark] using h1, by rw [h2, ByteArray.size_set!],
-        fun j hj => h3 j (by
-          simp only [ByteArray.get!_set!]
-          split_ifs
-          · decide
-          · exact hj),
-        fun i' hi' hlt => ?_⟩
+        fun j hj => h3 j (by grind), fun i' hi' hlt => ?_⟩
       rcases List.mem_cons.1 hi' with rfl | hi'
       · exact h3 _ (by simp [ht, hlt])
       · exact h4 i' hi' ((ByteArray.size_set! _ _ _).symm ▸ hlt)
@@ -1237,10 +1226,8 @@ theorem markRootReasons_spec (s : EState) (n : ℕ) :
     exact h1
   rw [hm]
   refine ⟨⟨rr, rfl⟩, h2, h3, fun k hk hnk hlt => ?_⟩
-  have hmem : k ∈ List.range' n [n:s.asg.trail.size].size := by
-    simp only [List.mem_range'_1, Std.Legacy.Range.size]
-    omega
-  simpa [getElem!_pos s.asg.trail k hk] using h4 k hmem ((getElem!_pos s.asg.trail k hk).symm ▸ hlt)
+  simpa [getElem!_pos s.asg.trail k hk] using
+    h4 k (by grind [Std.Legacy.Range.size]) ((getElem!_pos s.asg.trail k hk).symm ▸ hlt)
 
 /-- Marking the reasons of the trail entries from `n` on as root reasons, those before `n` being
 marked already, and recording the root level and a real conflict gives the invariant. -/
