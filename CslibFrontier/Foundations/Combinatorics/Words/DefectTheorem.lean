@@ -73,8 +73,9 @@ Reusing Mathlib's `Language.kstar` (`KStar.kstar`), `InformationTheory.IsUniquel
   `Cslib.Combinatorics.Words.freeRank_le_card`,
   `Cslib.Combinatorics.Words.freeRank_lt_card_iff_not_isUniquelyDecodable`:
   **Defect Theorem and rank hierarchy** ([ChoffrutKarhumaki1997]).
-* `Cslib.Combinatorics.Words.append_eq_append_comm_iff_exists_common_root`: two words commute iff
-  they are powers of a common word.
+* `Cslib.Combinatorics.Words.exists_common_root_of_not_isUniquelyDecodable_pair` and
+  `Cslib.Combinatorics.Words.append_eq_append_comm_iff_exists_common_root`: non-code pairs and
+  commuting words are powers of a common word.
 * `Cslib.Combinatorics.Words.isElementary_iff_combinatorialRank_eq_card` and
   `Cslib.Combinatorics.Words.IsElementary.injective`: characterization and injectivity of
   elementary word morphisms ([EhrenfeuchtRozenberg1978]; [HarjuKarhumaki1997]).
@@ -946,59 +947,65 @@ private theorem mem_singleton_kstar_iff {t w : List α} :
     exact ⟨List.replicate m t, rfl,
       fun y hy => Set.mem_singleton_iff.mpr (List.eq_of_mem_replicate hy)⟩
 
+/-- **Two-word Defect Corollary:** if `{u, v}` is not a code, then `u` and `v` are powers of a
+single common word. -/
+theorem exists_common_root_of_not_isUniquelyDecodable_pair {u v : List α}
+    (hnot : ¬ IsUniquelyDecodable ({u, v} : Set (List α))) :
+    ∃ (t : List α) (m n : ℕ),
+      u = (List.replicate m t).flatten ∧ v = (List.replicate n t).flatten := by
+  classical
+  by_cases hu : u = []
+  · exact ⟨v, 0, 1, by simp [hu], by simp⟩
+  by_cases huv : u = v
+  · exact ⟨u, 1, 1, by simp, by simp [huv]⟩
+  let X : Finset (List α) := {u, v}
+  have hXcard : X.card = 2 := Finset.card_pair huv
+  replace hnot : ¬ IsUniquelyDecodable (X : Set (List α)) := by simpa [X] using hnot
+  have hlt : freeRank X < 2 :=
+    hXcard ▸ (freeRank_lt_card_iff_not_isUniquelyDecodable X).mpr hnot
+  rcases exists_finset_eq_submonoidBase_freeHull X with ⟨B, hB, hBcard⟩
+  have hBne : B.Nonempty := by
+    by_contra hempty
+    rw [Finset.not_nonempty_iff_eq_empty] at hempty
+    have huM : u ∈ (KStar.kstar (α := Language α) (B : Set (List α)) : Set (List α)) := by
+      rw [hB, (isFreeSubmonoid_freeHull _).1.kstar_submonoidBase]
+      exact subset_freeHull _ (by simp [X])
+    rcases huM with ⟨L, huL, hL⟩
+    cases L with
+    | nil => exact hu huL
+    | cons a _ =>
+      have ha : a ∈ (B : Set (List α)) := hL a (.head _)
+      rw [hempty, Finset.coe_empty] at ha
+      exact ha
+  have hB1 : B.card = 1 := by
+    have := Finset.card_pos.mpr hBne
+    omega
+  rcases Finset.card_eq_one.mp hB1 with ⟨t, rfl⟩
+  have ht_eq : ({t} : Set (List α)) = submonoidBase (freeHull (X : Set (List α))) := by
+    simpa using hB
+  have hu_mem : u ∈ (KStar.kstar (α := Language α) ({t} : Set (List α)) : Set (List α)) := by
+    rw [ht_eq, (isFreeSubmonoid_freeHull _).1.kstar_submonoidBase]
+    exact subset_freeHull _ (by simp [X])
+  have hv_mem : v ∈ (KStar.kstar (α := Language α) ({t} : Set (List α)) : Set (List α)) := by
+    rw [ht_eq, (isFreeSubmonoid_freeHull _).1.kstar_submonoidBase]
+    exact subset_freeHull _ (by simp [X])
+  rcases mem_singleton_kstar_iff.mp hu_mem with ⟨m, hm⟩
+  rcases mem_singleton_kstar_iff.mp hv_mem with ⟨n, hn⟩
+  exact ⟨t, m, n, hm, hn⟩
+
 /-- **Two-word Defect Corollary (commuting words):** two words `u, v : List α` commute
 (`u ++ v = v ++ u`) if and only if both are powers of a single common word `t`. -/
 theorem append_eq_append_comm_iff_exists_common_root (u v : List α) :
     u ++ v = v ++ u ↔
       ∃ (t : List α) (m n : ℕ),
         u = (List.replicate m t).flatten ∧ v = (List.replicate n t).flatten := by
-  classical
   constructor
   · intro hcomm
-    by_cases hu : u = []
-    · exact ⟨v, 0, 1, by simp [hu], by simp⟩
-    by_cases hv : v = []
-    · exact ⟨u, 1, 0, by simp, by simp [hv]⟩
     by_cases huv : u = v
     · exact ⟨u, 1, 1, by simp, by simp [huv]⟩
-    let X : Finset (List α) := {u, v}
-    have hXcard : X.card = 2 := Finset.card_pair huv
-    have hnot : ¬ IsUniquelyDecodable (X : Set (List α)) := by
-      intro hcode
-      have hlist : [u, v] = [v, u] := hcode [u, v] [v, u]
-        (by simp [X]) (by simp [X]) (by simpa using hcomm)
-      exact huv (List.cons.inj hlist).1
-    have hlt : freeRank X < 2 :=
-      hXcard ▸ (freeRank_lt_card_iff_not_isUniquelyDecodable X).mpr hnot
-    rcases exists_finset_eq_submonoidBase_freeHull X with ⟨B, hB, hBcard⟩
-    have hBne : B.Nonempty := by
-      by_contra hempty
-      rw [Finset.not_nonempty_iff_eq_empty] at hempty
-      have huM : u ∈ (KStar.kstar (α := Language α) (B : Set (List α)) : Set (List α)) := by
-        rw [hB, (isFreeSubmonoid_freeHull _).1.kstar_submonoidBase]
-        exact subset_freeHull _ (by simp [X])
-      rcases huM with ⟨L, huL, hL⟩
-      cases L with
-      | nil => exact hu huL
-      | cons a _ =>
-        have ha : a ∈ (B : Set (List α)) := hL a (.head _)
-        rw [hempty, Finset.coe_empty] at ha
-        exact ha
-    have hB1 : B.card = 1 := by
-      have := Finset.card_pos.mpr hBne
-      omega
-    rcases Finset.card_eq_one.mp hB1 with ⟨t, rfl⟩
-    have ht_eq : ({t} : Set (List α)) = submonoidBase (freeHull (X : Set (List α))) := by
-      simpa using hB
-    have hu_mem : u ∈ (KStar.kstar (α := Language α) ({t} : Set (List α)) : Set (List α)) := by
-      rw [ht_eq, (isFreeSubmonoid_freeHull _).1.kstar_submonoidBase]
-      exact subset_freeHull _ (by simp [X])
-    have hv_mem : v ∈ (KStar.kstar (α := Language α) ({t} : Set (List α)) : Set (List α)) := by
-      rw [ht_eq, (isFreeSubmonoid_freeHull _).1.kstar_submonoidBase]
-      exact subset_freeHull _ (by simp [X])
-    rcases mem_singleton_kstar_iff.mp hu_mem with ⟨m, hm⟩
-    rcases mem_singleton_kstar_iff.mp hv_mem with ⟨n, hn⟩
-    exact ⟨t, m, n, hm, hn⟩
+    refine exists_common_root_of_not_isUniquelyDecodable_pair fun hcode => huv ?_
+    have hlist : [u, v] = [v, u] := hcode [u, v] [v, u] (by simp) (by simp) (by simpa using hcomm)
+    exact (List.cons.inj hlist).1
   · rintro ⟨t, m, n, rfl, rfl⟩
     rw [← List.flatten_append, ← List.flatten_append, ← List.replicate_add, ← List.replicate_add,
       Nat.add_comm]
