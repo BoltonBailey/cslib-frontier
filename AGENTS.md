@@ -71,7 +71,10 @@ account in separate context allowed; never wait for human review): check headlin
 (parallel fresh context encouraged, same-fleet/account allowed); use the `SigSnapshot` (#17900,
 `check_sig_unchanged.py` strict mode from trusted `main`) fast-lane on unchanged-signature
 refactors while still inspecting unchecked surfaces, long-proof/ROI rules, and the 5-field
-[review record](policy/review.md#review-record); require [removals](policy/taste.md) and the
+[review record](policy/review.md#review-record); block only on
+[hard blockers](policy/review.md#severity-tiers-hard-blockers-vs-non-blocking-notes) (do not
+bounce `SigSnapshot`-clean net-negative refactors over non-blocking polish); require
+[removals](policy/taste.md) and the
 [first real property](policy/taste.md#prove-the-first-real-property-with-the-definition); fresh
 whole reviewer after [substantial changes](policy/review.md#fresh-review-after-substantial-change).
 

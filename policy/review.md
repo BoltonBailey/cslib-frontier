@@ -48,7 +48,8 @@ defect class appears, scan the whole PR and list every instance in one verdict.
    inventory). `CslibFrontier/` refactors still require the 5-field [Review record](#review-record)
    (citing the verified `check_sig_unchanged.py` run in `Strength:`), `proof_lengths.py
    --file-totals REF` (total proof lines shrink, not shifted into single-use helpers/`def`/
-   `instance`, >100L rationales), and ROI checks.
+   `instance`), and ROI checks. Do not bounce `SigSnapshot`-clean net-negative refactors over
+   [non-blocking notes](#severity-tiers-hard-blockers-vs-non-blocking-notes).
 5. **What should not exist ([taste.md](taste.md)).** Reject unused surface, one-line restatements,
    parallel APIs, shared helpers in leaf modules, `TimeM`/hand-charged cost monads
    ([Running-time claims](statements.md#running-time-claims)), and 1-to-1 test files
@@ -71,6 +72,25 @@ only after a coordinator verifies meaning, exports, attributes, imports, automat
 Every review ends in one verdict (`CONTRIBUTING.md#ai-assistance-and-review`); split requests are
 `**REQUEST_CHANGES**`; reserve nits for preferences.
 
+### Severity tiers: hard blockers vs. non-blocking notes
+
+Classify every finding before choosing a verdict. Only **Hard Blockers** (substantive policy or
+library-standard defects) justify `**REQUEST_CHANGES**`; list **Non-Blocking Notes** inline as
+optional follow-ups without blocking approval.
+
+| Tier | Examples | Action |
+|---|---|---|
+| **Hard Blockers** | **Soundness & faithfulness:** unfaithful headlines, class-(iv) / conclusion-assuming hypotheses, undisclosed deviations, unreplaced stand-ins ([statements.md](statements.md#faithful-headlines)).<br>**Axioms & kernel bypasses:** `sorry`, custom `axiom`, `native_decide`, library `opaque`, `TimeM` / hand-charged cost monads, or non-standard axioms.<br>**Vacuity & boundary junk:** contradictory premises, collapsed models, or broken boundary/junk values ([taste.md](taste.md#check-lean-junk-values-at-boundaries)).<br>**CI & elaboration regressions:** failing checks, `--wfail --iofail` warnings, or unjustified `maxHeartbeats`/`maxRecDepth` regressions.<br>**Duplicate APIs & missing reuse:** parallel public or private defs/theorems duplicating Mathlib/CSLib/`CslibFrontier` or unaddressed `parallel_defs.py`/`proof_copies.py` collisions.<br>**Broken imports & layering:** `Foundations/` → downstream imports, broken `mk_all`, proof-only hub `public import`s, or new `import all`.<br>**Unverified cited sources:** missing/inaccurate primary-source citations, unverified `assumptions.md` locators, or missing 6-point primary-source check for registration.<br>**Unchecked-surface regressions:** unexposed `public def` / `private` `@[implemented_by]` / `partial def` `._unsafe_rec` / `initialize` body regressions or breaking automation/attribute/doc regressions on `SigSnapshot` refactors.<br>**API, scope & contract violations:** unused surface, one-line restatements, shared helpers in leaves, 1-to-1 test files, missing first real property / definitions-only framing, structure/encoding/witness defects, incomplete `Quality pass:`, unnecessary public hypotheses, or needed PR splits.<br>**Unjustified proof bloat & metric gaming:** added, lengthened, or non-shrinking modified proofs `>100L` without valid rationale, shifting proof lines into single-use `private` helpers / `def` / `instance`, `;`-packing, or failing the refactor/automation ROI bar. | `**REQUEST_CHANGES**` (list all instances in one verdict). |
+| **Non-Blocking Notes** | **PR-body prose count slips:** minor line/declaration-count discrepancies in PR prose when verified by git diff or `scripts/proof_lengths.py` / `scripts/cslib_check.py`.<br>**Benign internal naming/style taste:** `private` helper names, local binder names, or style preferences that pass linters and do not hurt public API clarity.<br>**Single harmless unused local argument:** one unused local/`private` argument compiling cleanly with zero warnings under `--wfail` and zero public-API or soundness impact.<br>**Missing `>100L` prose rationale on a shrinking proof:** omitting an author-written `>100L` rationale when an existing proof *strictly shrank* (and `proof_lengths.py --file-totals` confirms net proof lines shrank without shifting lines into single-use helpers, `def`/`instance`, or `;`-packing). | **Note inline**; do **not** block approval. |
+
+**Do not bounce `SigSnapshot`-clean net-negative refactors over non-blocking polish.** When
+`scripts/check_sig_unchanged.py` (strict mode, from trusted `main`, without
+`--ignore-exposed-bodies`) verifies unchanged public declarations/exposed bodies/standard axioms
+and `proof_lengths.py --file-totals` confirms net-negative proof lines **without shifting lines
+into single-use helpers, `def`/`instance`, or `;`-packing**, with green CI and zero hard blockers
+(including unchecked-surface regressions), post the 5-field [Review record](#review-record) approving
+the PR and record any non-blocking notes inline rather than issuing `**REQUEST_CHANGES**`.
+
 ### Review record
 
 Library PR approvals and whole `**REQUEST_CHANGES**` verdicts must answer all five labelled lines
@@ -86,9 +106,10 @@ with declaration names:
   and hypothesis/generality audit ([taste.md](taste.md#hypotheses-are-checked-one-at-a-time)).
 - **Proofs:** Every added/lengthened proof `>60L` (or longest new/rewritten proof) and refactored
   proof still `>100L`: one-sentence idea + *Route*, *Facts*, *Tactics* (plus `;`-packing and
-  `>60L` unnamed `example`s). Over `100L`, request changes unless all three are ruled out and no
-  reusable lemma extracts (or shrinking refactor resolved its diagnosed cause and both PR and
-  record name the remaining cause). Single-use `_aux` chains count with caller.
+  `>60L` unnamed `example`s). Over `100L`, request changes on added, lengthened, or non-shrinking
+  modified proofs unless all three are ruled out and no reusable lemma extracts; for strictly
+  shrinking refactors of existing `>100L` proofs, note the remaining proof and cause inline without
+  blocking solely on missing author prose rationale. Single-use `_aux` chains count with caller.
 - **Removals:** Declarations, files, imports, and tests to delete/merge/move/privatize (or "none
   found"): unused helpers/imports (library & tests), `module` headers on new tests, proof-only or
   heavy-leaf `public import`s, new `import all`, data-bearing `def ... := by`, vacuous tests
