@@ -91,38 +91,34 @@ theorem restore_project [Zero F] {c : Fin N → F} (hz : ∀ i : Fin N, i.val < 
     exact extend_of_notMem _ _ fun j => by fin_index [Fin.natAddEmb_apply]
   · exact extend_emb (Fin.natAddEmb p.zeros) (p.project c) i
 
-/-- Restore both omitted intervals with zeros, including placeholders at punctures. -/
-@[expose] noncomputable def pad [Zero F] (w : Fin n → F) : Fin N → F :=
-  extend (Fin.castLEEmb p.length_le) (p.restore w)
-
-/-- Reading the transmitted interval after padding gives the original symbols. -/
-theorem project_pad [Zero F] (w : Fin n → F) : p.project (p.pad w) = w := by
-  funext i
-  change extend (Fin.castLEEmb p.length_le) _ (Fin.castLEEmb p.length_le (Fin.natAdd p.zeros i)) = _
-  rw [extend_emb]
-  exact extend_emb (Fin.natAddEmb p.zeros) w i
-
-/-- The omitted prefix and suffix of the padded word are zero. -/
-private theorem pad_outside [Zero F] (w : Fin n → F) (i : Fin N)
-    (hi : i.val < p.zeros ∨ p.zeros + n ≤ i.val) : p.pad w i = 0 := by
-  by_cases h : i.val < p.zeros + n
-  · change extend (Fin.castLEEmb p.length_le) _
-      (Fin.castLEEmb p.length_le ⟨i.val, h⟩) = _
-    rw [extend_emb]
-    exact extend_of_notMem (Fin.natAddEmb p.zeros) w fun j => by fin_index [Fin.natAddEmb_apply]
-  · exact extend_of_notMem _ _ fun j => by fin_index [Fin.coe_castLEEmb]
+/-- Restore the full word with zeros for both the known prefix and the punctured tail. -/
+@[expose] def pad [Zero F] (w : Fin n → F) (i : Fin N) : F :=
+  if h : p.zeros ≤ i.val ∧ i.val < p.zeros + n then w ⟨i.val - p.zeros, by omega⟩ else 0
 
 /-- Compute a padded symbol by testing membership in the transmitted interval. -/
 theorem pad_apply [Zero F] (w : Fin n → F) (i : Fin N) :
     p.pad w i = if h : p.zeros ≤ i.val ∧ i.val < p.zeros + n then
-      w ⟨i.val - p.zeros, by omega⟩ else 0 := by
-  split
-  · rename_i h
-    let j : Fin n := ⟨i.val - p.zeros, by omega⟩
-    have hi : Fin.castLE p.length_le (Fin.natAdd p.zeros j) = i :=
-      Fin.ext (Nat.add_sub_of_le h.1)
-    exact (congrArg (p.pad w) hi.symm).trans (congrFun (p.project_pad w) j)
-  · exact p.pad_outside w i (by omega)
+      w ⟨i.val - p.zeros, by omega⟩ else 0 := rfl
+
+/-- Reading the transmitted interval after padding gives the original symbols. -/
+theorem project_pad [Zero F] (w : Fin n → F) : p.project (p.pad w) = w := by
+  funext i
+  simp [project, pad]
+
+/-- Direct indexing agrees with inserting the zero prefix and then extending by zero
+at every puncture. -/
+theorem pad_eq_extend [Zero F] (w : Fin n → F) :
+    p.pad w = extend (Fin.castLEEmb p.length_le) (p.restore w) := by
+  have hz (i : Fin N) (hi : i.val < p.zeros) : p.pad w i = 0 :=
+    dite_eq_right (fun h => hi.not_ge h.1)
+  have hr := p.restore_project hz
+  rw [p.project_pad] at hr
+  funext i
+  by_cases hi : i.val < p.zeros + n
+  · exact (congrFun hr ⟨i.val, hi⟩).symm.trans
+      (extend_emb (Fin.castLEEmb p.length_le) (p.restore w) ⟨i.val, hi⟩).symm
+  · rw [pad_apply, dite_eq_right (fun h => hi h.2)]
+    exact (extend_of_notMem _ _ fun j => by fin_index [Fin.coe_castLEEmb]).symm
 
 /-- In the full word, the punctured tail joins the transmitted erasures. -/
 @[expose] def erasures (E : Finset (Fin n)) : Finset (Fin N) :=
@@ -195,8 +191,9 @@ theorem erasureBMDecode_project {b : ℕ} (hne : ∀ i, x i ≠ 0) (hx : Functio
     {c : Fin N → F} (hc : ∀ j < p.parity, ∑ i, c i * x i ^ (b + j) = 0)
     (hz : ∀ i, i.val < p.zeros → c i = 0) {w : Fin n → F} {E : Finset (Fin n)}
     (h : 2 * (disagreementsOutside E w (p.project c)).card + E.card ≤ n - k) :
-    erasureBMDecode x b p.parity (p.erasures E) (p.pad w) = c :=
-  erasureBMDecode_eq_of_shorten hne hx (Fin.castLEEmb p.length_le) (Fin.natAddEmb p.zeros)
+    erasureBMDecode x b p.parity (p.erasures E) (p.pad w) = c := by
+  rw [pad_eq_extend]
+  exact erasureBMDecode_eq_of_shorten hne hx (Fin.castLEEmb p.length_le) (Fin.natAddEmb p.zeros)
     (E := E) hc (p.restore_project hz) (by
       have := p.fits
       have := p.sent_le

@@ -466,6 +466,9 @@ namespace ShortenedLayout
 open Cslib.Code.BerlekampMasseyBCHForney
 
 private def p : ReedSolomonLayout 6 1 3 := ⟨4, by decide, by decide, by decide⟩
+-- One shortened symbol, three transmitted symbols and two punctures.
+example : p.pad (![1, 0, 3] : Fin 3 → ℕ) = ![0, 1, 0, 3, 0, 0] := by decide +kernel
+
 private def x (i : Fin 6) : ZMod 7 := i.val + 1
 private theorem inj : Function.Injective x := by decide +kernel
 
