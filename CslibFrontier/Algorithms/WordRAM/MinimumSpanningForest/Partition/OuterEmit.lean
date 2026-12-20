@@ -204,12 +204,14 @@ private theorem snoc {covered' : Fin L.es.length → Prop} {e₀ : Fin L.es.leng
     by simp [hmap, hle]⟩
 
 /-- Every cell that a finished scan changed lies in its frame, given that it changed only
-allocated cells. -/
+cells inside the workspace edge/output band. -/
 private theorem changed (h : EmitLog L lift s es0 ok covered tag dst c0 count emitted st)
-    (hS : ∀ x, st.mem x ≠ s.mem x → x < s.frontier) :
+    (hS : ∀ x, st.mem x ≠ s.mem x →
+      x ∈ Set.Ico (L.bufBase + 14 * n) (L.bufBase + 14 * n + 14 * L.es.length))
+    (hfr : s.frontier = L.bufBase + (14 * n + 14 * L.es.length)) :
     ∀ x, st.mem x ≠ s.mem x → (L.bufBase + 14 * n ≤ x ∧ x < L.bufBase + 14 * n + L.es.length) ∨
       (dst + 4 * c0 ≤ x ∧ x < dst + 4 * count) := fun x hx =>
-  by_contra fun hn => hx (h.frame.2 x (hS x hx) (by region_omega))
+  by_contra fun hn => hx (h.frame.2 x (by grind [Set.mem_Ico.mp (hS x hx)]) (by region_omega))
 
 end EmitLog
 
@@ -276,12 +278,10 @@ private theorem partMaybeEmitLocal_spec {w n size : ℕ} {L : PartLayout w n} {s
             HoldsIndexedEdges (L.bufBase + 14 * n + 2 * L.es.length + 4 * c) [le] t'.mem) ∧
         (¬(t.mem (L.bufBase + 14 * n + e.val) = 0 ∧ x ∈ V) → r = c ∧ t' = t) := by
   have hfr := C.fr
-  have h16 := L.h16
   have := e.isLt
   have := x.isLt
-  have hx : t.mem (L.bufBase + n + x.val) = cid ↔ x ∈ V := by
-    rw [hbelow _ (by omega)]
-    exact C.inCur x
+  have hx : t.mem (L.bufBase + n + x.val) = cid ↔ x ∈ V :=
+    (hbelow (L.bufBase + n + x.val) (by omega)).symm ▸ C.inCur x
   have hfit : Fits w (L.bufBase + 14 * n + 14 * L.es.length) := by fits [L.hfit_end]
   dsimp only
   rw [partMaybeEmitLocalSafe_def, partMaybeEmitLocal_def]
@@ -291,28 +291,25 @@ private theorem partMaybeEmitLocal_spec {w n size : ℕ} {L : PartLayout w n} {s
     obtain ⟨lu, hlu, hliftu⟩ := C.localIdx _ (hV hxV).1
     obtain ⟨lv, hlv, hliftv⟩ := C.localIdx _ (hV hxV).2
     have hb₁ : ∀ y < L.bufBase + 14 * n,
-        (Function.update t.mem (L.bufBase + 14 * n + e.val) 1) y = s.mem y := fun y hy => by
-      update_simp
-      exact hbelow y hy
+        (Function.update t.mem (L.bufBase + 14 * n + e.val) 1) y = s.mem y := fun y hy =>
+      (Function.update_of_ne (by omega : y ≠ _) 1 t.mem).trans (hbelow y hy)
     obtain ⟨hsafe, hwl⟩ := partWriteLocalEdge_spec L
       (t := ⟨Function.update t.mem (L.bufBase + 14 * n + e.val) 1, t.frontier⟩) (lu := lu)
       (lv := lv) (dst := L.bufBase + 14 * n + 2 * L.es.length) (c := c) (htfr.trans hfr)
       ((partCongrEdges_of_agree_buf L fun y hy => hb₁ y (by omega)).1 C.edges)
-      (fun y hy => by
-        dsimp only
-        rw [hb₁ y hy]
-        exact C.wf.mem_fits y)
-      ((hb₁ _ (by omega)).trans hlu) ((hb₁ _ (by omega)).trans hlv) (by fits [L.hfit_end])
-      (by dsimp only; omega)
+      (fun y hy => by simpa only [hb₁ y hy] using C.wf.mem_fits y)
+      ((hb₁ _ (by have := (L.es[e.val]'e.isLt).u.isLt; omega)).trans hlu)
+      ((hb₁ _ (by have := (L.es[e.val]'e.isLt).v.isLt; omega)).trans hlv)
+      (by fits [L.hfit_end]) (by grind)
     obtain ⟨r_wl, t_wl, -, -, hwl_eq, hm, hr, hfr', hhold⟩ := hwl.exists_eq
     have hxc := hx.mpr hxV
-    refine ⟨⟨h16, hfit, by omega, by omega, fun _ _ => hsafe⟩, ?_⟩
+    refine ⟨⟨L.h16, hfit, by omega, by omega, fun _ _ => hsafe⟩, ?_⟩
     framed_triple
-    refine ⟨hfr', fun _ _ => ⟨hr, ?_, ⟨lu, lv, _, _⟩, by simp [hliftu, hliftv], hhold⟩,
+    exact ⟨hfr', fun _ _ => ⟨hr,
+        (hm.2 _ (by grind) (by region_omega)).trans (Function.update_self ..),
+        ⟨lu, lv, _, _⟩, by simp [hliftu, hliftv], hhold⟩,
       fun h => absurd ⟨hz, hxV⟩ h⟩
-    rw [hm.2 _ (by dsimp only; omega) (by region_omega)]
-    update_simp
-  · refine ⟨⟨h16, hfit, by omega, by omega, fun hz hxc => absurd ⟨hz, hx.mp hxc⟩ hcond⟩, ?_⟩
+  · refine ⟨⟨L.h16, hfit, by omega, by omega, fun hz hxc => absurd ⟨hz, hx.mp hxc⟩ hcond⟩, ?_⟩
     framed_triple
     · rename_i h
       exact absurd ⟨h.1, hx.mp h.2⟩ hcond
@@ -334,9 +331,11 @@ private theorem partEmitEdgeStep_spec {w n size : ℕ} {L : PartLayout w n} {s :
       (Set.Ico (L.bufBase + 14 * n) (L.bufBase + 14 * n + 14 * L.es.length))
       fun b' t' => b'.idx = b.idx + 1 ∧ ∃ emitted', EmitLog L lift s es0 (InternalTo L V)
         covered' 1 (L.bufBase + 14 * n + 2 * L.es.length) c0 b'.count emitted' t' := by
-  have hfr := C.fr; have hst : t.frontier = s.frontier := h.frontier
-  have h16 := L.h16; have := L.csr_lt_bufBase
-  have hend := C.csr.offset_le_end (uk.val + 1) uk.isLt; rw [← Nat.add_assoc] at hend
+  have hfr := C.fr
+  have hst := h.frontier
+  have := L.csr_lt_bufBase
+  have hend := C.csr.offset_le_end (uk.val + 1) uk.isLt
+  rw [← Nat.add_assoc] at hend
   have hbelow := h.below (by omega) (by omega)
   have hcount := h.count_le one_ne_zero hclaim
   obtain ⟨e₀, x, hx, he₀, hends⟩ := C.csr.slot uk hb₁ hb₂
@@ -346,18 +345,19 @@ private theorem partEmitEdgeStep_spec {w n size : ℕ} {L : PartLayout w n} {s :
   have hrd₀ : t.mem (L.adjBase + 2 * b.idx) = x := (hbelow _ (by omega)).trans hx
   have hrd₁ : t.mem (L.adjBase + 2 * b.idx + 1) = e₀ := (hbelow _ (by omega)).trans he₀
   obtain ⟨hsafe, hme⟩ := partMaybeEmitLocal_spec C hst hbelow e₀ x b.count hxV.mp (by omega)
-  refine ⟨by rw [partEmitEdgeStepSafe_def]; dsimp only; rw [hrd₀, hrd₁]; exact ⟨h16,
+  refine ⟨by rw [partEmitEdgeStepSafe_def]; dsimp only; rw [hrd₀, hrd₁]; exact ⟨L.h16,
     by fits [L.hfit_end], by omega, hsafe⟩, ?_⟩
   obtain ⟨r, t', -, -, hme_eq, hm, hfr', hemit, hskip⟩ := hme.exists_eq
-  rw [partEmitEdgeStep_def]; dsimp only
+  rw [partEmitEdgeStep_def]
+  dsimp only
   framed_triple [hrd₀, hrd₁]
   refine ⟨rfl, ?_⟩
   have hcov' : ∀ e, covered' e → covered e ∨ e = e₀ := fun e he =>
     (hcov e he).imp_right fun h' => Fin.ext (h'.symm.trans he₀)
   by_cases hcond : t.mem (L.bufBase + 14 * n + e₀.val) = 0 ∧ x ∈ V
   · obtain ⟨hr, hset, le, hle, hhold⟩ := hemit hcond.1 hcond.2
-    exact ⟨_, hr ▸ h.snoc one_ne_zero (by omega) hcond.1 (hxV.mp hcond.2) hcov' (by omega) hfr'
-      hm hset hle hhold⟩
+    exact ⟨_, hr ▸ h.snoc one_ne_zero (by omega) hcond.1 (hxV.mp hcond.2) hcov'
+      (by omega) hfr' hm hset hle hhold⟩
   · obtain ⟨rfl, rfl⟩ := hskip hcond
     exact ⟨emitted, h.skip (fun h0 hok => h.mem_of_ne_zero h0 fun hz =>
       hcond ⟨hz, hxV.mpr hok⟩) hcov'⟩
@@ -375,33 +375,33 @@ private theorem remDeg_sub_tree_eq {n : ℕ} (offBase bufBase size liveCount : �
     remDeg n offBase mem (Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0)) -
       remDeg n offBase mem (Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0) ∪ V_i) := by
   let deadSet : Finset (Fin n) := Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0)
-  let liveFin : Finset (Fin n) := V_i.filter (fun x => dead0 x.val = 0)
   have hbij : ∑ t ∈ Finset.range liveCount,
         (mem (offBase + mem (bufBase + 3 * n + t) + 1) -
           mem (offBase + mem (bufBase + 3 * n + t))) =
-      ∑ x ∈ liveFin, (mem (offBase + x.val + 1) - mem (offBase + x.val)) := by
-    refine Finset.sum_bij (fun t ht => lift ⟨t, lt_of_lt_of_le (Finset.mem_range.mp ht) hlive_le⟩)
-      (fun t ht => by
-        obtain ⟨x, hx_eq, hx_in, hx_dz⟩ := hlive_verts t (Finset.mem_range.mp ht)
-        have hxe : lift ⟨t, lt_of_lt_of_le (Finset.mem_range.mp ht) hlive_le⟩ = x :=
-          Fin.ext ((hverts_mem ⟨t,
-            lt_of_lt_of_le (Finset.mem_range.mp ht) hlive_le⟩).symm.trans hx_eq)
-        exact hxe ▸ Finset.mem_filter.mpr ⟨hx_in, hx_dz⟩)
+      ∑ x ∈ V_i.filter (fun x => dead0 x.val = 0),
+        (mem (offBase + x.val + 1) - mem (offBase + x.val)) :=
+    Finset.sum_bij (fun t ht => lift ⟨t, lt_of_lt_of_le (Finset.mem_range.mp ht) hlive_le⟩)
+      (fun t ht =>
+        let ⟨x, hx_eq, hx_in, hx_dz⟩ := hlive_verts t (Finset.mem_range.mp ht)
+        (Fin.ext ((hverts_mem ⟨t, lt_of_lt_of_le (Finset.mem_range.mp ht) hlive_le⟩).symm.trans
+          hx_eq) : _ = x) ▸ Finset.mem_filter.mpr ⟨hx_in, hx_dz⟩)
       (fun _ _ _ _ heq => congrArg Fin.val (hlift_inj heq))
-      (fun x hx => by
-        rw [Finset.mem_filter] at hx; obtain ⟨t, ht_lt, htv⟩ := hverts_in_live x hx.1 hx.2
-        exact ⟨t, Finset.mem_range.mpr ht_lt, Fin.ext (by rw [← hverts_mem ⟨t, _⟩, htv])⟩)
+      (fun x hx =>
+        let ⟨t, ht_lt, htv⟩ := hverts_in_live x (Finset.mem_filter.mp hx).1
+          (Finset.mem_filter.mp hx).2
+        ⟨t, Finset.mem_range.mpr ht_lt, Fin.ext ((hverts_mem ⟨t, by omega⟩).symm.trans htv)⟩)
       (fun t ht => by rw [← hverts_mem ⟨t, lt_of_lt_of_le (Finset.mem_range.mp ht) hlive_le⟩])
-  -- `remDeg S` sums the degrees outside `S`; the vertices outside `deadSet` but not outside
-  -- `deadSet ∪ V_i` are the live round vertices.
   have hrem : ∀ S : Finset (Fin n), remDeg n offBase mem S = ∑ x ∈ Finset.univ.filter (· ∉ S),
       (mem (offBase + x.val + 1) - mem (offBase + x.val)) := fun S => by
     simp only [remDeg, Finset.sum_filter, ite_not]
   have hsub : Finset.univ.filter (· ∉ deadSet ∪ V_i) ⊆ Finset.univ.filter (· ∉ deadSet) :=
     fun x => by simp only [Finset.mem_filter, Finset.mem_union]; tauto
   rw [hbij, hrem, hrem, ← Finset.sum_sdiff hsub, Nat.add_sub_cancel]
-  congr 1; ext x; simp only [Finset.mem_sdiff, Finset.mem_filter, Finset.mem_union,
-    Finset.mem_univ, true_and, deadSet, liveFin]; tauto
+  congr 1
+  ext x
+  simp only [Finset.mem_sdiff, Finset.mem_filter, Finset.mem_union, Finset.mem_univ, true_and,
+    deadSet]
+  tauto
 
 
 private theorem DjpWitness.internal_edge_has_live_endpoint {w n : ℕ} {L : PartLayout w n}
@@ -468,59 +468,46 @@ theorem partEmitComp_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
         if ∃ hlt : i < m, (⟨i, hlt⟩ : Fin m) ∈ emittedIdx then 1 else edgeState0 i) ∧
       cRes.count + mcLen0 ≤
         (Finset.univ.filter (fun i : Fin m => s'.mem (L.bufBase + 14 * n + i.val) ≠ 0)).card := by
-  let m := L.es.length
-  let vertStepD : PartEmitVertEnv := ⟨L.offBase, L.adjBase, L.edgeBase, L.bufBase, n, m, cid⟩
-  let V_i := W.D.treeVerts W.D.numSteps
-  let liveCount : ℕ := if hitPrev = 0 then size else size - 1
-  let lift : Fin size → Fin n := fun k =>
-    (djpVertsList W.D)[k.val]'(by rw [djpVertsList_length, ← W.hsize]; exact k.isLt)
-  have h16 := L.h16; have hwf := W.hsh.wf; have hfr := W.hfr
-  have hsz : size = W.D.numSteps + 1 := W.hsize
-  have hhit_sub : hitPrev ≠ 0 → 1 ≤ size := fun hne => by have := (W.hhit_prev hne).2.2.1; omega
-  have hlive_le : liveCount ≤ size := by dsimp only [liveCount]; split_ifs <;> omega
-  have hverts_in_Vi : ∀ k : Fin size, lift k ∈ V_i := fun k => by
-    dsimp only [lift, V_i]; rw [← mem_djpVertsList_iff]
-    exact List.getElem_mem (by rw [djpVertsList_length, ← hsz]; exact k.isLt)
-  have hverts_mem : ∀ k : Fin size, s.mem (L.bufBase + 3 * n + k.val) = (lift k).val := fun k =>
-    W.hverts_mem k.val k.isLt
-  have hlift_inj : Function.Injective lift := fun a b hab =>
-    Fin.ext ((djpVertsList_nodup W.D).getElem_inj_iff.mp hab)
-  have hlive_iff : ∀ k : Fin size, k.val < liveCount ↔ dead0 (lift k).val = 0 := W.liveVerts_iff
+  extract_lets m d prog cRes s' liveCount V_i deadSet lift
+  have hlive_le : liveCount ≤ size := by grind
+  have hverts_mem (k : Fin size) := W.hverts_mem k.val k.isLt
   have hlive_verts : ∀ t < liveCount, ∃ x : Fin n,
       s.mem (L.bufBase + 3 * n + t) = x.val ∧ x ∈ V_i ∧ dead0 x.val = 0 := fun t ht =>
-    ⟨_, hverts_mem ⟨t, by omega⟩, hverts_in_Vi _, (hlive_iff ⟨t, by omega⟩).mp ht⟩
+    ⟨_, hverts_mem ⟨t, lt_of_lt_of_le ht hlive_le⟩,
+      (mem_djpVertsList_iff _ _).mp (List.getElem_mem _),
+      (W.liveVerts_iff ⟨t, lt_of_lt_of_le ht hlive_le⟩).mp ht⟩
   have hverts_in_live : ∀ x ∈ V_i, dead0 x.val = 0 →
-      ∃ t < liveCount, s.mem (L.bufBase + 3 * n + t) = x.val := fun x hx hdz => by
-    obtain ⟨-, k, hk, hkx, -⟩ := W.hincur_in x hx
-    exact ⟨k, (hlive_iff ⟨k, hk⟩).mpr
-      ((Fin.ext ((hverts_mem ⟨k, hk⟩).symm.trans hkx) : lift ⟨k, hk⟩ = x) ▸ hdz), hkx⟩
-  have hsz_le_n : size ≤ n := le_of_eq_of_le hsz (djp_numSteps_add_one_le W.D)
-  have C : EmitCtx L s V_i lift cid := ⟨hwf, hfr, djpWitness_csr W hcsr₀, djpWitness_edges W hin₀,
+      ∃ t < liveCount, s.mem (L.bufBase + 3 * n + t) = x.val := fun x hx hdz =>
+    let ⟨_, k, hk, hkx, _⟩ := W.hincur_in x hx
+    ⟨k, (W.liveVerts_iff ⟨k, hk⟩).mpr (by simpa [← W.hverts_mem k hk, hkx] using hdz), hkx⟩
+  have C : EmitCtx L s V_i lift cid := ⟨W.hsh.wf, W.hfr, djpWitness_csr W hcsr₀,
+    djpWitness_edges W hin₀,
     fun x => ⟨fun h => by_contra fun hx => hincur₀_ne x x.isLt (W.hincur_out x hx ▸ h),
-      fun hx => (W.hincur_in x hx).1⟩, fun x hx => by
-      obtain ⟨-, k, hk, hkx, hloc⟩ := W.hincur_in x hx
-      exact ⟨⟨k, hk⟩, hloc, Fin.ext ((hverts_mem ⟨k, hk⟩).symm.trans hkx)⟩⟩
+      fun hx => (W.hincur_in x hx).1⟩, fun x hx =>
+      let ⟨_, k, hk, hkx, hloc⟩ := W.hincur_in x hx
+      ⟨⟨k, hk⟩, hloc, Fin.ext ((hverts_mem ⟨k, hk⟩).symm.trans hkx)⟩⟩
   let S : Set ℕ := Set.Ico (L.bufBase + 14 * n) (L.bufBase + 14 * n + 14 * m)
-  let degAt (k : ℕ) : ℕ :=
-    s.mem (L.offBase + s.mem (L.bufBase + 3 * n + k) + 1) -
-      s.mem (L.offBase + s.mem (L.bufBase + 3 * n + k))
+  let degAt (k : ℕ) := s.mem (L.offBase + s.mem (L.bufBase + 3 * n + k) + 1) -
+    s.mem (L.offBase + s.mem (L.bufBase + 3 * n + k))
   let covAt (k : ℕ) (e : Fin m) : Prop := ∃ r < k,
     s.mem (L.bufBase + 3 * n + r) = (L.es[e.val]'e.isLt).u.val ∨
       s.mem (L.bufBase + 3 * n + r) = (L.es[e.val]'e.isLt).v.val
   let OuterInv (k : ℕ) (a : PartCursor) (st : Memory.State) : Prop := a.idx = k ∧
     ∃ emitted, EmitLog L lift s edgeState0 (InternalTo L V_i) (covAt k) 1
       (L.bufBase + 14 * n + 2 * m) cEdgeLen0 a.count emitted st
-  obtain ⟨hcsr1, hcsr2⟩ := L.csr_lt_bufBase
+  obtain ⟨hfr, h16, hsz_le, hcsr1, hcsr2⟩ : s.frontier = L.bufBase + (14 * n + 14 * m) ∧
+      Fits w 16 ∧ size ≤ n ∧ L.offBase + n + 1 ≤ L.adjBase ∧ L.adjBase + 4 * m ≤ L.bufBase :=
+    ⟨W.hfr, L.h16, W.size_le_n, L.csr_lt_bufBase⟩
   obtain ⟨hsafe_o, hft_o⟩ := FramedTriple.iterate_sum
-    (body := partEmitVertStep) (safe := partEmitVertStepSafe) (d := vertStepD) (S := S)
-    (a₀ := ⟨0, cEdgeLen0⟩)
-    (fun k => 15 * degAt k + 3) (Q := fun a t => t.frontier = s.frontier ∧ OuterInv liveCount a t)
-    OuterInv
+    (body := partEmitVertStep) (safe := partEmitVertStepSafe) (d := d.env) (S := S)
+    (a₀ := ⟨0, cEdgeLen0⟩) (fun k => 15 * degAt k + 3)
+    (Q := fun a t => t.frontier = s.frontier ∧ OuterInv liveCount a t) OuterInv
     ⟨rfl, [], (EmitLog.init (djpWitness_edgeState W hedge₀)).mono fun _ ⟨_, hr, _⟩ =>
       absurd hr (Nat.not_lt_zero _)⟩
     (fun k hk a st ⟨ha, emitted, h⟩ _ => by
       obtain ⟨uk, huk_eq, huk_in, -⟩ := hlive_verts k hk
-      have := uk.isLt; have hst : st.frontier = s.frontier := h.frontier
+      have := uk.isLt
+      have hst := h.frontier
       have hbelow := h.below (by omega) (by omega)
       have hu : st.mem (L.bufBase + 3 * n + a.idx) = uk := (hbelow _ (by omega)).trans (ha ▸ huk_eq)
       have hstart := hbelow (L.offBase + uk.val) (by omega)
@@ -531,62 +518,54 @@ theorem partEmitComp_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
         covAt k e ∨ ∃ p, start ≤ p ∧ p < start + q ∧ s.mem (L.adjBase + 2 * p + 1) = e.val
       obtain ⟨hsafe_it, hft_it⟩ := FramedTriple.iterate (S := S) (c := 15)
         (body := partEmitEdgeStep) (safe := partEmitEdgeStepSafe)
-        (d := ⟨L.adjBase, L.edgeBase, L.bufBase, n, m, cid⟩) (n := deg)
-        (a₀ := ⟨start, a.count⟩) (Q := fun b t => a.idx + 1 = k + 1 ∧ ∃ emitted',
-          EmitLog L lift s edgeState0 (InternalTo L V_i) (covAt (k + 1)) 1
-            (L.bufBase + 14 * n + 2 * m) cEdgeLen0 b.count emitted' t)
+        (d := ⟨L.adjBase, L.edgeBase, L.bufBase, n, m, cid⟩) (n := deg) (a₀ := ⟨start, a.count⟩)
+        (Q := fun b t => OuterInv (k + 1) ⟨a.idx + 1, b.count⟩ t)
         (fun q b t => b.idx = start + q ∧ ∃ emitted, EmitLog L lift s edgeState0 (InternalTo L V_i)
           (covIn q) 1 (L.bufBase + 14 * n + 2 * m) cEdgeLen0 b.count emitted t)
-        ⟨rfl, emitted, h.mono fun e he => he.elim id fun ⟨_, h1, h2, _⟩ => absurd h2 (by omega)⟩
-        (fun q hq b t ⟨hb, emitted, h⟩ _ => by
-          obtain ⟨hs, hft⟩ := partEmitEdgeStep_spec (covered' := covIn (q + 1)) C hclaimed huk_in
+        ⟨rfl, emitted, h.mono fun e he => he.elim id fun ⟨_, _, h2, _⟩ => absurd h2 (by omega)⟩
+        (fun q hq b t ⟨hb, emitted, h⟩ _ =>
+          let ⟨hs, hft⟩ := partEmitEdgeStep_spec (covered' := covIn (q + 1)) C hclaimed huk_in
             (b := b) (by omega) (by omega) (fun e he => he.elim (fun he => .inl (.inl he))
               fun ⟨p, h1, h2, h3⟩ => (Nat.lt_succ_iff_lt_or_eq.mp h2).imp
-                (fun h2 => .inr ⟨p, h1, h2, h3⟩) fun h2 => by subst h2; rw [hb]; exact h3) h
-          exact ⟨hs, hft.mono le_rfl fun b' t' ⟨hb', h'⟩ => ⟨by omega, h'⟩⟩)
-        (fun b t ⟨_, emitted, h⟩ _ => ⟨by omega, emitted, h.mono fun e ⟨r, hr, hre⟩ => by
-          rcases Nat.lt_succ_iff_lt_or_eq.mp hr with hr | hr_eq
-          · exact .inl ⟨r, hr, hre⟩
-          · subst r
-            have huk' := fun x (h' : s.mem (L.bufBase + 3 * n + k) = Fin.val x) =>
-              (Fin.ext (h'.symm.trans huk_eq) : x = uk)
-            rcases hre with h' | h'
-            · obtain ⟨p, h1, h2, -, h3⟩ := C.csr.exists_slot uk _ e (.inl ⟨huk' _ h', rfl⟩)
-              exact .inr ⟨p, h1, by omega, h3⟩
-            · obtain ⟨p, h1, h2, -, h3⟩ := C.csr.exists_slot uk _ e (.inr ⟨huk' _ h', rfl⟩)
-              exact .inr ⟨p, h1, by omega, h3⟩⟩)
+                (fun h2 => .inr ⟨p, h1, h2, h3⟩) fun h2 => by grind) h
+          ⟨hs, hft.mono le_rfl fun _ _ ⟨hb', h'⟩ => ⟨by omega, h'⟩⟩)
+        (fun b t ⟨_, emitted, h⟩ _ => ⟨congrArg (· + 1) ha, emitted, h.mono fun e ⟨r, hr, hre⟩ =>
+          (Nat.lt_succ_iff_lt_or_eq.mp hr).elim (fun hr => .inl ⟨r, hr, hre⟩) fun hr_eq =>
+            let ofSlot {v} (h : _) :=
+              let ⟨p, h1, h2, _, h3⟩ := C.csr.exists_slot uk v e h
+              Or.inr ⟨p, h1, by omega, h3⟩
+            hre.elim
+              (fun h' => ofSlot (.inl ⟨Fin.ext ((hr_eq ▸ h').symm.trans huk_eq), rfl⟩))
+              (fun h' => ofSlot (.inr ⟨Fin.ext ((hr_eq ▸ h').symm.trans huk_eq), rfl⟩))⟩)
       refine ⟨?_, ?_⟩
-      · rw [partEmitVertStepSafe_def]; dsimp only [vertStepD]; rw [hu, hstart, hend]
+      · simp only [partEmitVertStepSafe_def, d, hu, hstart, hend]
         exact ⟨h16, by fits [L.hfit_end], by omega, by omega, C.csr.off_mono uk, hsafe_it⟩
       · obtain ⟨_, _, -, -, hft_it_eq, -, hpost⟩ := hft_it.exists_eq
-        rw [partEmitVertStep_def]; dsimp only [vertStepD, degAt]; rw [huk_eq]
+        simp only [partEmitVertStep_def, d, degAt, huk_eq]
         framed_triple [hu, hstart, hend])
     fun _ _ h _ => ⟨h.2.elim fun _ h => h.frontier, h⟩
+  rw [show iterate partEmitVertStep d.env liveCount ⟨0, cEdgeLen0⟩ = prog by
+    simp only [prog, partEmitComp_def, d, liveCount]
+    split_ifs <;> rfl] at hft_o
   obtain ⟨hvh_o, hcost_o, -, hS_o, -, emittedIdx, h⟩ :=
     FramedTriple.realization_of_frontier_eq hft_o
   obtain ⟨compLocal, hhold, hmap⟩ := h.out
-  have hrem_sub := remDeg_sub_tree_eq L.offBase L.bufBase size liveCount s.mem V_i dead0 lift
-    hlift_inj hlive_le hverts_mem hlive_verts hverts_in_live
-  rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_range,
-    smul_eq_mul] at hcost_o
-  dsimp only [degAt] at hcost_o; rw [hrem_sub] at hcost_o
-  have hemit_iff : ∀ eIdx : Fin m, eIdx ∈ emittedIdx ↔
-      edgeState0 eIdx.val = 0 ∧ (L.es[eIdx.val]'eIdx.isLt).u ∈ V_i ∧
-        (L.es[eIdx.val]'eIdx.isLt).v ∈ V_i := fun eIdx => by
-    refine ⟨h.sub eIdx, fun ⟨he0, hu_in, hv_in⟩ => h.cov eIdx he0 ⟨hu_in, hv_in⟩ ?_⟩
-    rcases W.internal_edge_has_live_endpoint hsimp eIdx hu_in hv_in with h_a | h_a
-    · obtain ⟨t, ht_lt, ht_m⟩ := hverts_in_live _ hu_in h_a; exact ⟨t, ht_lt, .inl ht_m⟩
-    · obtain ⟨t, ht_lt, ht_m⟩ := hverts_in_live _ hv_in h_a; exact ⟨t, ht_lt, .inr ht_m⟩
-  have hprog_eq : partEmitComp ⟨vertStepD, hitPrev, size, cEdgeLen0⟩ =
-      iterate partEmitVertStep vertStepD liveCount ⟨0, cEdgeLen0⟩ := by
-    rw [partEmitComp_def]; dsimp only [liveCount]; split_ifs <;> rfl
+  simp only [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_range,
+    smul_eq_mul, degAt, remDeg_sub_tree_eq L.offBase L.bufBase size liveCount s.mem V_i dead0 lift
+      (fun _ _ hab => Fin.ext ((djpVertsList_nodup W.D).getElem_inj_iff.mp hab))
+      hlive_le hverts_mem hlive_verts hverts_in_live] at hcost_o
   have hcard := h.card_eq one_ne_zero
-  dsimp only; rw [hprog_eq]; dsimp only [m, vertStepD, V_i, liveCount] at hcost_o hcard ⊢
-  refine ⟨by rw [partEmitCompSafe_def]; exact ⟨h16, hhit_sub, by simpa [liveCount] using hsafe_o⟩,
-    hvh_o, h.frontier, wellFormed_clientState hwf hvh_o, h.changed fun x hx => by
-      have := hS_o x hx; simp only [S, Set.mem_Ico] at this; omega, h.le, by omega,
-    emittedIdx, compLocal, h.nodup, by rw [← h.len]; simpa using congrArg List.length hmap, hhold,
-    hmap, hemit_iff, h.state, by omega⟩
+  dsimp only [cRes, s', m, d, deadSet, V_i, liveCount] at hcost_o hcard ⊢
+  exact ⟨(partEmitCompSafe_def ..).mpr ⟨h16,
+      fun _ => le_of_le_of_eq (Nat.succ_pos _) W.hsize.symm, by simpa [liveCount] using hsafe_o⟩,
+    hvh_o, h.frontier, wellFormed_clientState W.hsh.wf hvh_o, h.changed hS_o hfr, h.le,
+    by omega, emittedIdx, compLocal, h.nodup,
+    by simpa [h.len] using congrArg List.length hmap, hhold, hmap,
+    fun eIdx => ⟨h.sub eIdx, fun ⟨he0, hu_in, hv_in⟩ => h.cov eIdx he0 ⟨hu_in, hv_in⟩
+      ((W.internal_edge_has_live_endpoint hsimp eIdx hu_in hv_in).elim
+        (fun h_a => (hverts_in_live _ hu_in h_a).imp fun _ h => h.imp_right .inl)
+        (fun h_a => (hverts_in_live _ hv_in h_a).imp fun _ h => h.imp_right .inr))⟩,
+    h.state, by linarith only [hcard, hclaimed, Nat.sub_add_cancel h.le]⟩
 
 /-! ## Corrupted-Edge Emission, Dead-Vertex Marking, and Round Metadata -/
 
@@ -623,73 +602,67 @@ private theorem partEmitCorrLoop_spec {w n : ℕ} (L : PartLayout w n)
         if ∃ hlt : i < m, (⟨i, hlt⟩ : Fin m) ∈ corrEmitted then 2 else edgeState1 i) ∧
       cEdgeLen + mRes.count ≤
         (Finset.univ.filter (fun i : Fin m => s'.mem (L.bufBase + 14 * n + i.val) ≠ 0)).card := by
-  let m := L.es.length
-  let stepD : PartEdgeBufEnv := ⟨L.edgeBase, L.bufBase, n, m⟩
+  extract_lets m d prog mRes s'
   have h16 := L.h16
-  have hed_buf := L.edge_lt_bufBase
   have hcorr_len : corrIds.length = numCorr := by simpa using congrArg List.length hcorr
   let S : Set ℕ := Set.Ico (L.bufBase + 14 * n) (L.bufBase + 14 * n + 14 * m)
-  -- The first `r` collected corrupted edges.
   let covAt (r : ℕ) (e : Fin m) : Prop := ∃ q < r, corrIds[q]? = some e
   let Inv (r : ℕ) (a : PartCursor) (st : Memory.State) : Prop :=
     a.idx = r ∧ a.count ≤ mcLen0 + r ∧ ∃ corrEmitted, EmitLog L id s edgeState1 (· ∈ corrIds)
       (covAt r) 2 (L.bufBase + 14 * n + 6 * m) mcLen0 a.count corrEmitted st
-  have hstep : ∀ r < numCorr, ∀ a st, Inv r a st → Memory.Modifies S s st →
-      partEmitCorrStepSafe w (stepD, a) st ∧
-      Memory.FramedTriple w st (partEmitCorrStep (stepD, a)) 11 S (Inv (r + 1)) := by
-    rintro r hr a st ⟨rfl, hcnt, ce, h⟩ -
-    have hst : st.frontier = s.frontier := h.frontier
-    have hbelow := h.below (by omega) (by omega)
-    have hcount := h.count_le two_ne_zero (k := cEdgeLen) (by omega)
-    let e₀ : Fin m := corrIds[a.idx]'(by omega)
-    have := e₀.isLt
-    have := L.hfit_end
-    have hcorr_at : st.mem (L.bufBase + 14 * n + m + a.idx) = e₀ := by
-      rw [h.frame.2 _ (by omega) (by simp only [Set.mem_union, Set.mem_Ico]; omega)]
-      simpa [hr, hcorr_len, e₀, m] using (congrArg (·[a.idx]?) hcorr).symm
-    have hcov : ∀ e, covAt (a.idx + 1) e → covAt a.idx e ∨ e = e₀ := fun e ⟨q, hq, he⟩ =>
-      (Nat.lt_succ_iff_lt_or_eq.mp hq).imp (fun hq => ⟨q, hq, he⟩) fun hq => by
-        subst hq; exact (Option.some_inj.mp ((List.getElem?_eq_getElem _).symm.trans he)).symm
-    rw [partEmitCorrStepSafe_def, partEmitCorrStep_def]; dsimp only [stepD]; rw [hcorr_at]
-    by_cases hz : st.mem (L.bufBase + 14 * n + e₀.val) = 0
-    · let t₁ : Memory.State := ⟨Function.update st.mem (L.bufBase + 14 * n + e₀.val) 2, st.frontier⟩
-      have hb₁ : ∀ x < L.bufBase + 14 * n, t₁.mem x = s.mem x := fun x hx => by
-        dsimp only [t₁]; rw [Function.update_of_ne (by omega)]; exact hbelow x hx
-      have hcp := partCopyIndexedEdge_framed L (t := t₁) (e := e₀)
-        (dst := L.bufBase + 14 * n + 6 * m) (c := a.count)
-        ((partCongrEdges_of_agree_buf L fun x hx => hb₁ x (by omega)).1 hin)
-        (fun x hx => (hb₁ x (by omega)).symm ▸ hwf.mem_fits x) (by dsimp only [t₁]; omega)
-        (by dsimp only [t₁]; omega)
-      obtain ⟨_, t₂, -, -, hcp_eq, hm₂, hfr₂, hhold⟩ := hcp.exists_eq
-      refine ⟨⟨h16, by fits, by fits, by fits, by omega, by omega, fun _ => by
-        rw [partCopyIndexedEdgeSafe_def]; dsimp only [t₁]; exact ⟨h16, by omega, by omega⟩⟩, ?_⟩
-      framed_triple [hcorr_at, ite_eq_left hz]
-      refine ⟨rfl, by dsimp only; omega, _, h.snoc two_ne_zero (by omega) hz
-        (List.getElem_mem _) hcov (by omega) hfr₂ (Set.insert_eq _ _ ▸
-          (Memory.Modifies.write st _ 2).union hm₂) ?_ rfl hhold⟩
-      rw [hm₂.2 _ (by dsimp only [t₁]; omega) (by simp only [Set.mem_Ico]; omega)]
-      exact Function.update_self ..
-    · refine ⟨⟨h16, by fits, by fits, by fits, by omega, by omega, fun h0 => absurd h0 hz⟩, ?_⟩
-      framed_triple [hcorr_at, ite_eq_right hz]
-      exact ⟨rfl, by dsimp only; omega, ce,
-        h.skip (fun h0 _ => h.mem_of_ne_zero h0 hz) hcov⟩
   obtain ⟨hsafe_it, hft⟩ := FramedTriple.iterate (a₀ := ⟨0, mcLen0⟩)
-    (Q := fun a t => t.frontier = s.frontier ∧ Inv numCorr a t) Inv
-    (by exact ⟨rfl, by dsimp only; omega, [], (EmitLog.init hest1).mono fun _ ⟨_, hq, _⟩ =>
-      absurd hq (Nat.not_lt_zero _)⟩) hstep fun _ _ h _ => ⟨h.2.2.elim fun _ h => h.frontier, h⟩
+    (body := partEmitCorrStep) (safe := partEmitCorrStepSafe) (d := d.env) (n := numCorr) (c := 11)
+    (S := S) (Q := fun a t => t.frontier = s.frontier ∧ Inv numCorr a t) Inv
+    ⟨rfl, by grind, [], (EmitLog.init hest1).mono fun _ ⟨_, hq, _⟩ =>
+      absurd hq (Nat.not_lt_zero _)⟩
+    (fun r hr a st ⟨ha, hcnt, ce, h⟩ _ => by
+      subst ha
+      have hst := h.frontier
+      have hbelow := h.below (by omega) (by omega)
+      have hcount := h.count_le two_ne_zero (k := cEdgeLen) (by omega)
+      let e₀ : Fin m := corrIds[a.idx]'(by omega)
+      have := e₀.isLt
+      have hcorr_at : st.mem (L.bufBase + 14 * n + m + a.idx) = e₀ := by
+        rw [h.frame.2 _ (by omega) (by region_omega)]
+        simpa [hr, hcorr_len, e₀, m] using (congrArg (·[a.idx]?) hcorr).symm
+      have hcov : ∀ e, covAt (a.idx + 1) e → covAt a.idx e ∨ e = e₀ := fun e ⟨q, hq, he⟩ =>
+        (Nat.lt_succ_iff_lt_or_eq.mp hq).imp (fun hq => ⟨q, hq, he⟩) fun hq =>
+          (Option.some_inj.mp ((List.getElem?_eq_getElem _).symm.trans (hq ▸ he))).symm
+      simp only [partEmitCorrStepSafe_def, partEmitCorrStep_def, d, hcorr_at]
+      by_cases hz : st.mem (L.bufBase + 14 * n + e₀.val) = 0
+      · let t₁ : Memory.State :=
+          ⟨Function.update st.mem (L.bufBase + 14 * n + e₀.val) 2, st.frontier⟩
+        have hb₁ : ∀ x < L.bufBase + 14 * n, t₁.mem x = s.mem x := fun x hx =>
+          (Function.update_of_ne (by omega : x ≠ _) 2 st.mem).trans (hbelow x hx)
+        have hcp := partCopyIndexedEdge_framed L (t := t₁) (e := e₀)
+          (dst := L.bufBase + 14 * n + 6 * m) (c := a.count)
+          ((partCongrEdges_of_agree_buf L fun x hx => hb₁ x (by omega)).1 hin)
+          (fun x hx => (hb₁ x (by omega)).symm ▸ hwf.mem_fits x) (by grind) (by grind)
+        obtain ⟨_, t₂, -, -, hcp_eq, hm₂, hfr₂, hhold⟩ := hcp.exists_eq
+        refine ⟨⟨h16, by fits [L.hfit_end], by fits [L.hfit_end], by fits [L.hfit_end],
+          by omega, by omega, fun _ => (partCopyIndexedEdgeSafe_def ..).mpr
+            ⟨h16, by grind, by grind⟩⟩, ?_⟩
+        framed_triple [hcorr_at, ite_eq_left hz]
+        exact ⟨rfl, by grind, _, h.snoc two_ne_zero (by omega) hz (List.getElem_mem _) hcov
+          (by omega) hfr₂ (Set.insert_eq _ _ ▸ (Memory.Modifies.write st _ 2).union hm₂)
+          ((hm₂.2 _ (by grind) (by region_omega)).trans (Function.update_self ..)) rfl hhold⟩
+      · refine ⟨⟨h16, by fits [L.hfit_end], by fits [L.hfit_end], by fits [L.hfit_end],
+          by omega, by omega, fun h0 => absurd h0 hz⟩, ?_⟩
+        framed_triple [hcorr_at, ite_eq_right hz]
+        exact ⟨rfl, by grind, ce, h.skip (fun h0 _ => h.mem_of_ne_zero h0 hz) hcov⟩)
+    fun _ _ h _ => ⟨h.2.2.elim fun _ h => h.frontier, h⟩
+  rw [← partEmitCorrLoop_def d] at hft
   obtain ⟨hvh_it, hcost_it, -, hS, -, hcnt, corrEmitted, h⟩ :=
     FramedTriple.realization_of_frontier_eq hft
   obtain ⟨out, hhold, hmap⟩ := h.out
   have hcard := h.card_eq two_ne_zero
-  dsimp only; rw [partEmitCorrLoop_def]; dsimp only
-  refine ⟨by rw [partEmitCorrLoopSafe_def]; exact ⟨h16, hsafe_it⟩, hvh_it, h.frontier,
-    wellFormed_clientState hwf hvh_it, h.changed fun x hx => by
-      have := hS x hx; simp only [S, Set.mem_Ico] at this; omega, h.le, hcnt, hcost_it,
+  dsimp only [mRes, s', prog, m] at hcard ⊢
+  exact ⟨(partEmitCorrLoopSafe_def ..).mpr ⟨h16, hsafe_it⟩, hvh_it, h.frontier,
+    wellFormed_clientState hwf hvh_it, h.changed hS hfr, h.le, hcnt, hcost_it,
     corrEmitted, h.nodup, h.len, by simpa [← hmap] using hhold, fun e => ⟨fun he =>
-      (h.sub e he).symm, fun ⟨he, he0⟩ => h.cov e he0 he ?_⟩, h.state, by
-      have := h.le; dsimp only [stepD, m] at hcard this ⊢; omega⟩
-  obtain ⟨q, hq⟩ := List.mem_iff_getElem?.mp he
-  exact ⟨q, by rw [← hcorr_len]; exact (List.getElem?_eq_some_iff.mp hq).1, hq⟩
+      (h.sub e he).symm, fun ⟨he, he0⟩ => h.cov e he0 he (let ⟨q, hq⟩ := List.mem_iff_getElem?.mp he
+        ⟨q, hcorr_len ▸ (List.getElem?_eq_some_iff.mp hq).1, hq⟩)⟩,
+    h.state, by linarith only [hcard, hclaim, Nat.sub_add_cancel h.le]⟩
 
 
 /-- Specification of dead-vertex and lift-array marking (`partMarkDeadLoop`). -/
@@ -839,23 +812,20 @@ theorem partRoundFinish_corr_spec {w n : ℕ} (L : PartLayout w n)
       (∀ eIdx ∈ corrEmitted, edgeState1 eIdx.val = 0) ∧
       (∀ eIdx : Fin m, edgeState1 eIdx.val = 0 → eIdx ∉ corrEmitted →
         ∀ p ∈ forestEntries roots, p.1.val = eIdx.val → p.2 ≤ p.1.origKey) := by
-  let m := L.es.length
+  extract_lets m pCorr numCorr s₂ pMc mRes s₃
   let corrPairs := (forestEntries roots).filter (fun p => decide (p.1.origKey < p.2))
-  have hcorr_pow := shInv_corrupted_le hsh₁; rw [hrt₀] at hcorr_pow
+  have hcorr_pow := shInv_corrupted_le hsh₁
   have hic_le := hsh₁.ic_max
   have hcorr_le16 : 16 * corrPairs.length ≤ h₀.itemCount - ic0 := by
-    dsimp only [corrPairs, partRankThreshold] at hcorr_pow ⊢; omega
-  have hcorr := shCollectCorrupted_spec (w := w) (ic₀ := ic0) (nc₀ := nc0)
-    (maxItems := 2 * m) (maxNodes := 4 * m)
-    (outBase := L.bufBase + 14 * n + m) (outCount := 0) (outCap := m) (fuel := 2 * m)
-    hsh₁ (by omega) (by simpa using (by omega : corrPairs.length ≤ m)) (by rw [hfr₁]; omega)
-    (by fits [L.hfit_end]) fun a _ _ hp => by have := L.inSHPool_lt_bufBase hib₀ hnb₀ hp; omega
-  dsimp only at hcorr
-  generalize h_numCorr : (Memory.spec 0).clientResult s₁
-    (shCollectCorrupted (h₀, nc0, L.bufBase + 14 * n + m, 0, 2 * m)) = numCorr at *
-  generalize h_s2 : (Memory.spec 0).clientState s₁
-    (shCollectCorrupted (h₀, nc0, L.bufBase + 14 * n + m, 0, 2 * m)) = s₂ at *
-  rcases hcorr with ⟨hvh2, hsafe2, hncorr_eq, hfr2, hmod2, hsh_s2, hperm2, hcost2⟩
+    rw [hrt₀, partRankThreshold] at hcorr_pow
+    dsimp only [corrPairs] at hcorr_pow ⊢
+    omega
+  obtain ⟨hvh2, hsafe2, hncorr_eq, hfr2, hmod2, hsh_s2, hperm2, hcost2⟩ :=
+    shCollectCorrupted_spec (w := w) (ic₀ := ic0) (nc₀ := nc0)
+      (maxItems := 2 * m) (maxNodes := 4 * m)
+      (outBase := L.bufBase + 14 * n + m) (outCount := 0) (outCap := m) (fuel := 2 * m)
+      hsh₁ (by omega) (by simpa using (by omega : corrPairs.length ≤ m)) (by rw [hfr₁]; omega)
+      (by fits [L.hfit_end]) fun a _ _ hp => by have := L.inSHPool_lt_bufBase hib₀ hnb₀ hp; omega
   have hcorr_len_eq : numCorr = corrPairs.length := by simpa using hncorr_eq
   let corrVals := (List.range numCorr).map (fun i => s₂.mem (L.bufBase + 14 * n + m + i))
   have hvals_perm : corrVals.Perm (corrPairs.map fun p => p.1.val) := by
@@ -867,23 +837,15 @@ theorem partRoundFinish_corr_spec {w n : ℕ} (L : PartLayout w n)
   obtain ⟨corrIds, hcorr_map⟩ := finList_of_natList corrVals hvals_lt
   have hs2_agree : ∀ x, ¬(L.bufBase + 14 * n + m ≤ x ∧ x < L.bufBase + 14 * n + m + numCorr) →
       s₂.mem x = s₁.mem x := fun x hx => by_contra fun hne => hx (by simpa using hmod2 x hne)
-  have hemitCorr := partEmitCorrLoop_spec L numCorr mcLen0 cEdgeLen corrIds edgeState1 s₂
-    hsh_s2.wf (hfr2.trans hfr₁)
-    ((partCongrEdges_of_agree_buf L fun x _ => hs2_agree x (by omega)).1 hin₁)
-    hcorr_map (fun i hi => (hs2_agree _ (by omega)).trans (hest₁ i hi)) hclaim (by omega)
-  dsimp only at hemitCorr
-  generalize h_mRes : (Memory.spec 0).clientResult s₂
-    (partEmitCorrLoop ⟨⟨L.edgeBase, L.bufBase, n, m⟩, numCorr, mcLen0⟩) = mRes at *
-  generalize h_s3 : (Memory.spec 0).clientState s₂
-    (partEmitCorrLoop ⟨⟨L.edgeBase, L.bufBase, n, m⟩, numCorr, mcLen0⟩) = s₃ at *
-  rcases hemitCorr with ⟨hsafe3, hvh3, hfr3, hwf3, hmod3, hmc_ge, hmc_le, hcost3,
-    corrEmitted, hnd_corr, hlen_corr, hhold_corr, hcorr_iff, hest3, hclaim3⟩
-  dsimp only [m] at *
+  obtain ⟨hsafe3, hvh3, hfr3, hwf3, hmod3, hmc_ge, hmc_le, hcost3,
+      corrEmitted, hnd_corr, hlen_corr, hhold_corr, hcorr_iff, hest3, hclaim3⟩ :=
+    partEmitCorrLoop_spec L numCorr mcLen0 cEdgeLen corrIds edgeState1 s₂ hsh_s2.wf
+      (hfr2.trans hfr₁) ((partCongrEdges_of_agree_buf L fun x _ => hs2_agree x (by omega)).1 hin₁)
+      hcorr_map (fun i hi => (hs2_agree _ (by omega)).trans (hest₁ i hi)) hclaim (by omega)
   have hsh_s3 := partCongrSh_of_mod_ge L hib₀ hnb₀ hsh_s2 hwf3 hfr3 fun x hx => by
     rcases hmod3 x hx with h | h <;> omega
-  rw [h_numCorr, h_s2, h_mRes, h_s3]
-  refine ⟨hsafe2, hvh2, hsafe3, hvh3, hfr3.trans hfr2, hwf3, hsh_s3, hmc_ge, by omega, by omega,
-    fun x hx => if hx2 : s₃.mem x = s₂.mem x then .inl (by have := hmod2 x (hx2 ▸ hx); omega)
+  refine ⟨hsafe2, hvh2, hsafe3, hvh3, hfr3.trans hfr2, hwf3, hsh_s3, hmc_ge, by grind, by grind,
+    fun x hx => if hx2 : s₃.mem x = s₂.mem x then .inl (by grind [hmod2 x (hx2 ▸ hx)])
       else (hmod3 x hx2).imp_left fun h => by omega,
     corrIds, corrEmitted, hnd_corr, hlen_corr, hhold_corr,
     hcorr_iff, hest3, hclaim3, fun eIdx he => ((hcorr_iff eIdx).mp he).2,

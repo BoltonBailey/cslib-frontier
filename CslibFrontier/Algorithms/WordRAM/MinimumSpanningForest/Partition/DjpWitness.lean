@@ -265,6 +265,23 @@ theorem DjpWitness.card_inter_dead
           rw [Finset.mem_inter, Finset.mem_filter] at hx
           exact (W.hstop_dead x hx.1 hx.2.2).2.2.2 h1⟩⟩
 
+/-- Number of vertices in a `DjpWitness` tree never exceeds `n`. -/
+theorem DjpWitness.size_le_n
+    (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u a s) : a.size ≤ n :=
+  W.hsize.le.trans (djp_numSteps_add_one_le W.D)
+
+/-- Cardinality of a `DjpWitness` tree equals `a.size`. -/
+theorem DjpWitness.treeVerts_card
+    (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u a s) :
+    (W.D.treeVerts W.D.numSteps).card = a.size :=
+  (djpVerts_card W.D W.D.numSteps le_rfl).trans W.hsize.symm
+
+/-- Continuing a DJP round (`a.cont ≠ 0`) implies no dead vertex has been hit (`a.hitPrev = 0`). -/
+theorem DjpWitness.hitPrev_eq_zero
+    (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u a s)
+    (hcont : a.cont ≠ 0) : a.hitPrev = 0 :=
+  by_contra fun hne => hcont (W.hhit_prev hne).2.1
+
 /-- Characterizes which positions of `djpVertsList W.D` are live (`dead0 = 0`): all `a.size`
 vertices when `a.hitPrev = 0`, and all except the last vertex otherwise. -/
 theorem DjpWitness.liveVerts_iff
@@ -275,23 +292,20 @@ theorem DjpWitness.liveVerts_iff
       (djpVertsList W.D)[j.val]'(by rw [djpVertsList_length, ← W.hsize]; exact j.isLt)
     k.val < liveCount ↔ dead0 (lift k).val = 0 := by
   intro liveCount lift
-  have hverts_in_Vi : ∀ j : Fin a.size, lift j ∈ W.D.treeVerts W.D.numSteps := fun j =>
+  have hmem : ∀ j : Fin a.size, lift j ∈ W.D.treeVerts W.D.numSteps := fun j =>
     (mem_djpVertsList_iff W.D _).mp (List.getElem_mem _)
-  have hlift_inj : Function.Injective lift := fun _ _ hxy =>
-    Fin.ext ((djpVertsList_nodup W.D).getElem_inj_iff.mp hxy)
   by_cases hp0 : a.hitPrev = 0
-  · simp only [liveCount, hp0, ↓reduceIte, k.isLt, true_iff]
-    exact W.hno_hit hp0 _ (hverts_in_Vi k)
+  · simp [liveCount, hp0, W.hno_hit hp0 _ (hmem k)]
   obtain ⟨-, -, h1, hdead⟩ := W.hhit_prev hp0
   have hsz := W.hsize
   have hlast : lift ⟨a.size - 1, by omega⟩ = W.D.vOut ⟨W.D.numSteps - 1, by omega⟩ := by
     simpa [lift, show a.size - 1 = W.D.numSteps - 1 + 1 by omega] using
       djpVertsList_getElem_succ W.D ⟨W.D.numSteps - 1, by omega⟩
   simp only [liveCount, hp0, ↓reduceIte]
-  refine ⟨fun hk => by_contra fun hd => absurd (congrArg Fin.val (hlift_inj (((W.hstop_dead _
-      (hverts_in_Vi k) hd).2.2.2 h1).trans hlast.symm))) (by dsimp only; omega),
+  refine ⟨fun hk => by_contra fun hd => absurd ((djpVertsList_nodup W.D).getElem_inj_iff.mp
+      (((W.hstop_dead _ (hmem k) hd).2.2.2 h1).trans hlast.symm)) (by grind),
     fun hd => by_contra fun hk => hdead h1 ?_⟩
-  rwa [show k = ⟨a.size - 1, by omega⟩ from Fin.ext (by dsimp only; omega), hlast] at hd
+  rwa [show k = ⟨a.size - 1, by omega⟩ from Fin.ext (by grind), hlast] at hd
 
 /-- While no dead vertex has been hit (`a.hitPrev = 0`) and a fresh vertex `vOut ∉ D` is discovered,
 both `a.size + 1 ≤ n` and `a.tLen < n` hold. -/
@@ -503,10 +517,7 @@ theorem write3Mem_init_singleton {w n : ℕ} (L : PartLayout w n)
     fun i hi => by grind [hedge₀ i hi],
     fun _ hx => write3Mem_in_range u.isLt L.hn_pos hx, ?_,
     fun k hk => by grind, by simpa using hs1_in, by simpa using hs1_out, by simp [s₁, write3Mem]⟩
-  rw [← remDeg_eq_of_agree_below L hs1_below,
-    show Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0) ∪ {u} =
-      insert u (Finset.univ.filter fun x : Fin n => dead0 x.val ≠ 0) by
-      rw [Finset.union_comm, Finset.insert_eq]]
+  rw [← remDeg_eq_of_agree_below L hs1_below, Finset.union_comm, ← Finset.insert_eq]
   exact remDeg_insert (by simp [hu_alive])
 
 /-- Constructs a singleton-tree `DjpWitness` rooted at `u` (`D₀ = {u}`, `size = 1`). -/
@@ -545,26 +556,22 @@ theorem DjpWitness.of_singleton {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.
         ⟨cont0, 0, 1, tLen0, h'⟩ s',
       W.roots = roots' ∧ W.D.treeVerts W.D.numSteps = {u} := by
   let D₀ : DynamicDJPTree n := ⟨0, u, Fin.elim0, Fin.elim0, Fin.elim0, Fin.elim0,
-    fun s => Fin.elim0 s, fun s => Fin.elim0 s, fun s => Fin.elim0 s, fun s => Fin.elim0 s,
-    fun s => Fin.elim0 s⟩
+    fun s => s.elim0, fun s => s.elim0, fun s => s.elim0, fun s => s.elim0, fun s => s.elim0⟩
   have hD0_verts : D₀.treeVerts D₀.numSteps = {u} := by
     simp [D₀, DynamicDJPTree.treeVerts, djpVerts]
-  have htlen_le : tLen0 ≤ n := by
-    have hcard := (Finset.card_le_univ (Finset.univ.filter fun x : Fin n =>
-      dead0 x.val ≠ 0)).trans_eq (Fintype.card_fin n)
-    omega
   refine ⟨{
     roots := roots', created := created', D := D₀, treeIndexed := [], hfr := hs'_fr,
-    hmod := fun x hx => (hs'_mod x hx).imp id fun h => .inl h,
+    hmod := fun x hx => (hs'_mod x hx).imp id .inl,
     hib := hh'.1, hnb := hh'.2.1, hrt := hh'.2.2.1, hic_ge := hh'.2.2.2,
     hic_le := hsh'.ic_max, hsh := hsh', hroot := rfl, hsize := rfl, hsize_le := L.hmax_pos,
-    htlen := rfl, htlen_le := htlen_le, htlen_dead := by simpa [D₀] using htLen_dead,
+    htlen := rfl,
+    htlen_le := htLen_dead.trans ((Finset.card_le_univ _).trans_eq (Fintype.card_fin n)),
+    htlen_dead := by simpa [D₀] using htLen_dead,
     htree_len := rfl, htree_w := rfl, htree_src := fun _ h => (by cases h),
     htree_mem := fun _ hi => (by simp at hi),
     hverts_mem := fun k hk => by
       obtain ⟨_, k', hk', hmem_u, _⟩ := hincur_in' u (Finset.mem_singleton_self u)
-      obtain rfl := Nat.lt_one_iff.mp hk
-      obtain rfl := Nat.lt_one_iff.mp hk'
+      obtain ⟨rfl, rfl⟩ : k = 0 ∧ k' = 0 := ⟨Nat.lt_one_iff.mp hk, Nat.lt_one_iff.mp hk'⟩
       simpa only [djpVertsList, D₀, List.getElem_cons_zero] using hmem_u,
     hincur_in := hD0_verts ▸ hincur_in', hincur_out := hD0_verts ▸ hincur_out',
     hstop_dead := fun x hx hdx =>

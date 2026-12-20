@@ -41,6 +41,7 @@ namespace Cslib.Algorithms.WordRAM.MinimumSpanningForest
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.Algorithms.Lean.Kruskal Cslib.Query.MinimumSpanningForest
 open Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
+open scoped PartLayout
 
 /-! ## Public Step, Round-Initialization, and DJP-Loop Specifications -/
 
@@ -67,43 +68,40 @@ theorem partDjpStep_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
       (L.bufBase + 10 * n ≤ x ∧ x < L.bufBase + 14 * n)) → s'.mem x = s.mem x) ∧
     ∃ W' : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u a' s',
       (memoryCost prog s : ℚ) + djpPot W' ≤ djpPot W ∧ djpRank W' < djpRank W := by
-  let m := L.es.length
-  have hfuel_fit : Fits w (500 * (2 * m + 1)) := L.hfit_fuel
-  have hbuf_lt : L.bufBase < s.frontier :=
-    W.hfr.symm ▸ Nat.lt_add_of_pos_right (Nat.add_pos_left (Nat.mul_pos (by decide) L.hn_pos) _)
-  rcases shExtractMin_spec W.hsh (W.hrt.symm ▸ le_rfl) hfuel_fit with
+  have hbuf_lt : L.bufBase < s.frontier := by grind [W.hfr]
+  rcases shExtractMin_spec W.hsh (W.hrt.symm ▸ le_rfl) L.hfit_fuel with
     ⟨hv_ext, hsafe_ext, h_ib, h_nb, h_ic, _, h_rt, hs1_fr, hs1_mod, hempty, hnonempty⟩
-  set ext := (Memory.spec 0).clientResult s (shExtractMin (a.sh, 500 * (2 * m + 1)))
-  set s₁ := (Memory.spec 0).clientState s (shExtractMin (a.sh, 500 * (2 * m + 1)))
-  have hext_ft := FramedTriple.univ_of_realization hv_ext le_rfl (rfl : _ = ext) (rfl : _ = s₁)
+  obtain ⟨ext, s₁, hext_r, hs1_s, hext_ft, -⟩ :=
+    (FramedTriple.univ_of_realization hv_ext le_rfl rfl rfl).exists_eq
+  simp only [hext_r, hs1_s] at h_ib h_nb h_ic h_rt hs1_fr hs1_mod hempty hnonempty
   by_cases hf0 : ext.found = 0
   · have hroots_nil : W.roots = [] :=
       by_contra fun hne => Nat.one_ne_zero ((hnonempty hne).1.symm.trans hf0)
     rcases hempty hroots_nil with ⟨_, _, _, hext_h, hs1_eq, hcost_ext⟩
-    have hhit0 : a.hitPrev = 0 := by_contra fun hne => hcont (W.hhit_prev hne).2.1
-    have hft : FramedTriple w s (partDjpStep (⟨L.toEnv, cid⟩, a))
-        (memoryCost (shExtractMin (a.sh, 500 * (2 * m + 1))) s + 1) Set.univ
-        fun r t => r = ⟨0, 0, a.size, a.tLen, a.sh⟩ ∧ t = s := by
+    have hhit0 := W.hitPrev_eq_zero hcont
+    obtain ⟨hvh, hcost, -, hres, hst⟩ := (framedTriple_iff_realization (w := w) (s := s)
+      (p := partDjpStep (⟨L.toEnv, cid⟩, a)) (S := Set.univ)
+      (Q := fun r t => r = ⟨0, 0, a.size, a.tLen, a.sh⟩ ∧ t = s)).mp (by
       rw [partDjpStep_def]
       dsimp only [PartLayout.toEnv]
-      framed_triple [ite_eq_left hf0, hext_h, hs1_eq]
-    obtain ⟨hvh, hcost, -, hres, hst⟩ := framedTriple_iff_realization.mp hft
+      framed_triple [ite_eq_left hf0, hext_h, hs1_eq])
     let W' : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u
         ⟨0, 0, a.size, a.tLen, a.sh⟩ s :=
       { W with
         hstop_dead := fun x hx hdx => absurd (W.hno_hit hhit0 x hx) hdx,
-        hhit_prev := fun hne => absurd rfl hne, hno_hit := fun _ => W.hno_hit hhit0,
-        hcont_cov := fun h0 => absurd rfl h0,
-        hempty_stop := fun _ _ _ eIdx he_st hcross => (by
-          rcases W.hcont_cov hcont eIdx he_st hcross with ⟨p, hp, _⟩
-          rw [hroots_nil] at hp
-          cases hp),
-        hcont_size := fun h0 => absurd rfl h0 }
-    refine ⟨(partDjpStepSafe_def w _ s).mpr ⟨L.h16, hfuel_fit, hbuf_lt, hsafe_ext, absurd hf0⟩,
+        hhit_prev := fun h => absurd rfl h, hno_hit := fun _ => W.hno_hit hhit0,
+        hcont_cov := fun h => absurd rfl h,
+        hempty_stop := fun _ _ _ eIdx he_st hcross =>
+          let ⟨_, hp, _⟩ := W.hcont_cov hcont eIdx he_st hcross
+          by simp [hroots_nil, forestEntries] at hp,
+        hcont_size := fun h => absurd rfl h }
+    refine ⟨(partDjpStepSafe_def w _ s).mpr ⟨L.h16, L.hfit_fuel, hbuf_lt, hsafe_ext, by
+        dsimp only
+        rw [show 500 * (2 * L.toEnv.m + 1) = partSHFuel L.es.length from rfl, hext_r]
+        exact absurd hf0⟩,
       hvh, hst.symm ▸ rfl, fun _ _ => hst.symm ▸ rfl, ?_⟩
     rw [hres, hst]
     refine ⟨W', ?_, by simp [djpRank, hcont]⟩
-    rw [hcost_ext] at hcost
     simp only [djpPot, hcont, ↓reduceIte]
     cast_linarith
   · have hroots_ne : W.roots ≠ [] := fun hnil => hf0 (hempty hnil).1
@@ -113,22 +111,24 @@ theorem partDjpStep_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
         it₀ ext.key roots₁ s₁ ⟨h_ib, h_nb, h_rt.trans W.hrt, h_ic⟩ hs1_fr hs1_mod hit0_mem
         hit0_min hsh1 hperm1 hent1 with
       ⟨hdisp_safe, hdisp_vh, hdisp_fr, hdisp_mod, W', hpot', hrank'⟩
-    let progDisp := partDjpDispatch ⟨L.toEnv, cid, ext.handle, it₀.val, a.hitPrev, a.size, a.tLen⟩
-    have hdisp_ft := FramedTriple.univ_of_realization hdisp_vh le_rfl rfl rfl
-    have hft : FramedTriple w s (partDjpStep (⟨L.toEnv, cid⟩, a))
-        (memoryCost (shExtractMin (a.sh, 500 * (2 * m + 1))) s + memoryCost progDisp s₁ + 1)
-        Set.univ fun r t => r = (Memory.spec 0).clientResult s₁ progDisp ∧
-          t = (Memory.spec 0).clientState s₁ progDisp := by
+    obtain ⟨r_d, s_d, hr_d, hs_d, hdisp_ft, -⟩ :=
+      (FramedTriple.univ_of_realization hdisp_vh le_rfl rfl rfl).exists_eq
+    obtain ⟨hvh, hcost, -, hres, hst⟩ := (framedTriple_iff_realization (w := w) (s := s)
+      (p := partDjpStep (⟨L.toEnv, cid⟩, a)) (S := Set.univ)
+      (Q := fun r t => r = r_d ∧ t = s_d)).mp (by
       rw [partDjpStep_def]
-      dsimp only [progDisp, PartLayout.toEnv] at hdisp_ft ⊢
-      framed_triple [ite_eq_right hf0, ← hit0_val]
-    obtain ⟨hvh, hcost, -, hres, hst⟩ := framedTriple_iff_realization.mp hft
-    refine ⟨(partDjpStepSafe_def w _ s).mpr ⟨L.h16, hfuel_fit, hbuf_lt, hsafe_ext,
-        fun _ => hit0_val ▸ hdisp_safe⟩, hvh, hst.symm ▸ hdisp_fr,
-      fun x hx => hst.symm ▸ (hdisp_mod x hx).trans
+      dsimp only [PartLayout.toEnv] at hdisp_ft ⊢
+      framed_triple [ite_eq_right hf0, ← hit0_val])
+    refine ⟨(partDjpStepSafe_def w _ s).mpr ⟨L.h16, L.hfit_fuel, hbuf_lt, hsafe_ext, by
+        dsimp only
+        rw [show 500 * (2 * L.toEnv.m + 1) = partSHFuel L.es.length from rfl, hext_r, hs1_s]
+        exact fun _ => hit0_val ▸ hdisp_safe⟩,
+      hvh, hst.symm ▸ hs_d ▸ hdisp_fr,
+      fun x hx => hst.symm ▸ hs_d ▸ (hdisp_mod x hx).trans
         (by_contra fun hne => hx (.inl ((L.inSHPool_emptySH W.hib W.hnb).mp (hs1_mod x hne)))), ?_⟩
-    rw [hres, hst]
+    rw [hres, hst, ← hr_d, ← hs_d]
     rw [W.hrt] at hphi_ext
+    dsimp only [PartLayout.toEnv] at hcost hpot' ⊢
     exact ⟨W', by cast_linarith, hrank'⟩
 
 /-- Specification of `partRoundInit`: initializes `D₀ = {u}`, expands `u` when `1 < maxsize`,
@@ -165,32 +165,27 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
         275 * (2 * L.es.length - ic0 : ℕ) + 15 := by
   let d : PartExpandVertexArgs := ⟨L.toEnv, cid, u.val, h₀⟩
   let s₁ : Memory.State := ⟨write3Mem L.bufBase n 0 cid u.val s₀.mem, s₀.frontier⟩
-  have hn_pos := L.hn_pos
   obtain ⟨hs1_sh, hin₁, hcsr₁, hs1_hedge, hs1_mod, hrem_ins, -, hs1_in, hs1_out, hs1_def⟩ :=
     write3Mem_init_singleton L dead0 inCur0 edgeState0 cid ic0 nc0 u h₀ s₀ hib₀ hnb₀ hsh₀ hcsr₀
       hin₀ hincur₀ hcid_fit hu_alive hedge₀
   change remDeg n L.offBase s₁.mem (Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0) ∪ {u}) +
     (s₁.mem (L.offBase + u.val + 1) - s₁.mem (L.offBase + u.val)) = _ at hrem_ins
-  have hfit_e := L.hfit_end
-  have hsafe : (¬L.maxsize ≤ 1 → partExpandVertexSafe w d s₁) → partRoundInitSafe w d s₀ :=
-    fun h => by
-      rw [partRoundInitSafe_def]
-      dsimp only [d, PartLayout.toEnv]
-      exact ⟨L.h16, by omega, by omega, by omega, h⟩
+  have hsafe (h : ¬L.maxsize ≤ 1 → partExpandVertexSafe w d s₁) : partRoundInitSafe w d s₀ :=
+    (partRoundInitSafe_def _ _ _).mpr ⟨L.h16, by grind, by grind, by grind, h⟩
   by_cases hmax1 : L.maxsize ≤ 1
-  · have hft : FramedTriple w s₀ (partRoundInit d) 3 Set.univ fun r t => r = h₀ ∧ t = s₁ := by
+  · obtain ⟨hvh, hcost, -, hres, hst⟩ := (framedTriple_iff_realization (w := w) (s := s₀)
+      (p := partRoundInit d) (c := 3) (S := Set.univ) (Q := fun r t => r = h₀ ∧ t = s₁)).mp (by
+      have := L.hfit_end
+      have := L.hn_pos
       rw [partRoundInit_def]
       dsimp only [d, PartLayout.toEnv]
       framed_walk [hmax1]
-      exact ⟨rfl, hs1_def⟩
-    obtain ⟨hvh, hcost, -, hres, hst⟩ := framedTriple_iff_realization.mp hft
+      exact ⟨rfl, hs1_def⟩)
     obtain ⟨W, hW_r, hW_tv⟩ := DjpWitness.of_singleton L s₀ dead0 inCur0 edgeState0 cid ic0 nc0
-      tLen0 u hu_alive htLen_dead 0 h₀ [] (fun _ => 0) s₁ hfr₀
-      (fun _ hx => .inr (hs1_mod _ hx)) ⟨hib₀, hnb₀, hrt₀, hic₀_eq ▸ le_rfl⟩ hs1_sh
-      hs1_in hs1_out (by omega) (by simp [forestItems, forestEntries])
-      (fun _ hp => by simp [forestEntries] at hp)
-      (fun h => absurd rfl h) (fun _ hlt => absurd hlt (not_lt_of_ge hmax1))
-      (fun h => absurd rfl h)
+      tLen0 u hu_alive htLen_dead 0 h₀ [] (fun _ => 0) s₁ hfr₀ (fun _ hx => .inr (hs1_mod _ hx))
+      ⟨hib₀, hnb₀, hrt₀, hic₀_eq ▸ le_rfl⟩ hs1_sh hs1_in hs1_out (by omega)
+      (by simp [forestItems, forestEntries]) (fun _ hp => by simp [forestEntries] at hp)
+      (fun h => absurd rfl h) (fun _ hlt => absurd hlt (not_lt_of_ge hmax1)) (fun h => absurd rfl h)
     refine ⟨hsafe (absurd hmax1), hvh, hst.symm ▸ rfl,
       fun x hx => hst.symm ▸ by_contra fun hne => hx (.inr (hs1_mod x hne)), ?_⟩
     rw [ite_eq_left hmax1, hres, hst]
@@ -198,67 +193,56 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
     simp only [djpPot, hW_tv, hW_r, hic₀_eq, totalPhi_nil, forestItems, forestEntries,
       List.flatMap_nil, List.map_nil, List.length_nil, ↓reduceIte]
     cast_linarith [Nat.le.intro hrem_ins]
-  · set h' := (Memory.spec 0).clientResult s₁ (partExpandVertex ⟨L.toEnv, cid, u.val, h₀⟩)
-    set s' := (Memory.spec 0).clientState s₁ (partExpandVertex ⟨L.toEnv, cid, u.val, h₀⟩)
-    obtain ⟨hexp_safe, hexp_vh, hexp_fr, _, hexp_mod, hexp_ib, hexp_nb, hexp_rt, hexp_ic1,
+  · obtain ⟨hexp_safe, hexp_vh, hexp_fr, _, hexp_mod, hexp_ib, hexp_nb, hexp_rt, hexp_ic1,
       hexp_ic2, roots', created', hexp_sh, hexp_cost, hexp_len, hexp_nd, _, hexp_ent, hexp_cov⟩ :=
       partExpandVertex_spec L cid ic0 nc0 u h₀ [] (fun _ => 0) s₁ edgeState0 hfr₀ hib₀ hnb₀ hrt₀
         hs1_sh hcsr₁ hin₁ hs1_hedge hsimp (by simp [forestItems, forestEntries])
         (fun _ h => by simp [forestEntries] at h) (by omega)
-    rw [hic₀_eq] at hexp_ic1 hexp_ic2 hexp_len
-    have hagree_exp := L.agree_outside_inSHPool hib₀ hnb₀ hexp_mod
-    have hmod_all : ∀ x, s'.mem x ≠ s₀.mem x →
-        InSHPool ic0 nc0 (2 * L.es.length) (4 * L.es.length) (L.emptySH ic0 nc0) x ∨
-        (L.bufBase + n ≤ x ∧ x < L.bufBase + 4 * n) := fun x hx =>
-      if h : s'.mem x = s₁.mem x then .inr (hs1_mod x (h ▸ hx))
-      else .inl ((L.inSHPool_emptySH hib₀ hnb₀).mp (hexp_mod x h))
+    obtain ⟨h', s', hh', hs', hexp_ft, -⟩ :=
+      (FramedTriple.univ_of_realization hexp_vh le_rfl rfl rfl).exists_eq
+    have hagree_exp := L.agree_outside_inSHPool hib₀ hnb₀ (hs' ▸ hexp_mod)
+    have hmod_all x (hx : s'.mem x ≠ s₀.mem x) :=
+      if h : s'.mem x = s₁.mem x then Or.inr (hs1_mod x (h ▸ hx))
+      else Or.inl ((L.inSHPool_emptySH hib₀ hnb₀).mp ((hs' ▸ hexp_mod) x h))
     have hrem_exp := remDeg_eq_of_agree_below L hagree_exp.1
       (Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0) ∪ {u})
-    have ⟨hin_in', hin_out'⟩ := djp_inCur_transport hn_pos
+    have ⟨hin_in', hin_out'⟩ := djp_inCur_transport L.hn_pos
       (fun x hx _ => hagree_exp.2 x hx) hs1_in hs1_out
     obtain ⟨W, hW_r, hW_tv⟩ := DjpWitness.of_singleton L s₀ dead0 inCur0 edgeState0 cid ic0 nc0
-      tLen0 u hu_alive htLen_dead 1 h' roots' created' s' (hexp_fr.trans hfr₀)
-      hmod_all ⟨hexp_ib.trans hib₀, hexp_nb.trans hnb₀, hexp_rt, hexp_ic1⟩ hexp_sh
-      hin_in' hin_out'
-      (by
-        rw [hrem_exp]
-        dsimp only [h']
-        omega)
-      hexp_nd
+      tLen0 u hu_alive htLen_dead 1 h' roots' created' s' ((hs' ▸ hexp_fr).trans hfr₀)
+      hmod_all ⟨(hh' ▸ hexp_ib).trans hib₀, (hh' ▸ hexp_nb).trans hnb₀, hh' ▸ hexp_rt,
+        hic₀_eq ▸ hh' ▸ hexp_ic1⟩ (hh' ▸ hs' ▸ hexp_sh) hin_in' hin_out'
+      (by grind) hexp_nd
       (fun p hp => (hexp_ent p hp).elim (fun ⟨_, hc₀, _⟩ => by simp [forestEntries] at hc₀)
         fun ⟨e', h1, h2, h3, h4, h5⟩ => ⟨e', h1, h2, h3, h4, h5.imp
           (fun ⟨hu, _⟩ => hu ▸ Finset.mem_singleton_self _)
           (fun ⟨hv, _⟩ => hv ▸ Finset.mem_singleton_self _)⟩)
       (fun _ e' he' hcross =>
-        have ⟨p, hp, hp1, _⟩ := hexp_cov e' he' (edge_cross_insert_imp
-          (inCur := fun x => s₁.mem (L.bufBase + n + x)) (fun x hx => hs1_out x hx) hincur₀_ne
+        let ⟨p, hp, hp1, _⟩ := hexp_cov e' he' (edge_cross_insert_imp
+          (inCur := fun x => s₁.mem (L.bufBase + n + x)) hs1_out hincur₀_ne
           (Finset.notMem_empty _) (Finset.notMem_empty _) (by simpa using hcross))
-        ⟨p, hp, hp1⟩)
-      (fun h0 => absurd h0 Nat.one_ne_zero) (fun _ => by omega)
-    have hexp_ft : FramedTriple w
-        ⟨Function.update (Function.update (Function.update s₀.mem (L.bufBase + 3 * n) u.val)
-          (L.bufBase + n + u.val) cid) (L.bufBase + 2 * n + u.val) 0, s₀.frontier⟩
-        (partExpandVertex d) (memoryCost (partExpandVertex d) s₁) Set.univ
-        fun r' t' => r' = h' ∧ t' = s' :=
-      hs1_def.symm ▸ FramedTriple.univ_of_realization (w := w) hexp_vh le_rfl rfl rfl
-    have hft : FramedTriple w s₀ (partRoundInit d) (memoryCost (partExpandVertex d) s₁ + 3)
-        Set.univ fun r t => r = h' ∧ t = s' := by
+        ⟨p, hp, hp1⟩) (fun h0 => absurd h0 Nat.one_ne_zero) (fun _ => by omega)
+    obtain ⟨hvh, hcost, -, hres, hst⟩ := (framedTriple_iff_realization (w := w) (s := s₀)
+      (p := partRoundInit d) (S := Set.univ) (Q := fun r t => r = h' ∧ t = s')).mp (by
+      dsimp only [s₁] at hexp_ft
+      rw [← hs1_def] at hexp_ft
+      have := L.hfit_end
+      have := L.hn_pos
       rw [partRoundInit_def]
       dsimp only [d, PartLayout.toEnv] at hexp_ft ⊢
-      framed_triple [hmax1]
-    obtain ⟨hvh, hcost, -, hres, hst⟩ := framedTriple_iff_realization.mp hft
-    refine ⟨hsafe fun _ => hexp_safe, hvh, hst.symm ▸ hexp_fr,
+      framed_triple [hmax1])
+    refine ⟨hsafe fun _ => hexp_safe, hvh, hst.symm ▸ hs' ▸ hexp_fr,
       fun x hx => hst.symm ▸ by_contra fun hne => hx (hmod_all x hne), ?_⟩
     rw [ite_eq_right hmax1, hres, hst]
     refine ⟨W, ?_⟩
     have hhead : 2 * L.es.length - h'.itemCount + (forestItems roots').length =
         2 * L.es.length - ic0 := by
       have := hexp_sh.ic_max
-      dsimp only [h'] at *
-      rw [show (forestItems []).length = 0 from rfl, Nat.zero_add] at hexp_len
-      omega
-    rw [← hrem_exp] at hrem_ins
-    simp only [djpPot, hW_r, hW_tv, totalPhi_nil, Nat.one_ne_zero, ↓reduceIte] at hexp_cost ⊢
+      have : (forestItems []).length = 0 := rfl
+      grind
+    rw [hs1_def] at hcost
+    simp only [djpPot, hW_r, hW_tv, totalPhi_nil, Nat.one_ne_zero, ↓reduceIte,
+      d, s₁, PartLayout.toEnv] at hcost hexp_cost ⊢
     cast_linarith
 
 /-- Full specification of `partDjpLoop`: terminates with `cont = 0`, produces a final
@@ -294,38 +278,31 @@ theorem partDjpLoop_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
       simp [d, partDjpLoop_def, PartLayout.toEnv, hmax1]
     dsimp only
     rw [show partDjpLoop ⟨L.toEnv, cid, tLen0, h₀⟩ = pure ⟨0, 0, 1, tLen0, h₀⟩ from hprog]
-    refine ⟨(partDjpLoopSafe_def w d s₁).mpr ⟨L.h16, fun hneg => absurd hmax1 hneg⟩,
-      validHistory_pure w _ _, rfl, rfl, fun _ _ => rfl, W₀, ?_⟩
+    refine ⟨(partDjpLoopSafe_def w d s₁).mpr ⟨L.h16, absurd hmax1⟩, validHistory_pure w _ _,
+      rfl, rfl, fun _ _ => rfl, W₀, ?_⟩
     rw [memoryCost_pure, Nat.cast_zero, zero_add]
     exact le_rfl
   · obtain rfl : c0 = 1 := hc0.symm.trans (ite_eq_right hmax1)
-    let S : Set ℕ := {x |
-      InSHPool ic0 nc0 (2 * m) (4 * m) (L.emptySH ic0 nc0) x ∨
+    let S : Set ℕ := {x | InSHPool ic0 nc0 (2 * m) (4 * m) (L.emptySH ic0 nc0) x ∨
       (L.bufBase + n ≤ x ∧ x < L.bufBase + 4 * n) ∨
       (L.bufBase + 10 * n ≤ x ∧ x < L.bufBase + 14 * n)}
     let WType := Σ p : PartDjpState × Memory.State,
       DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u p.1 p.2
-    let I (wt : WType) (a : PartDjpState) (s : Memory.State) : Prop := wt.1.1 = a ∧ wt.1.2 = s
-    have hrank0 : djpRank (⟨⟨⟨1, 0, 1, tLen0, h₀⟩, s₁⟩, W₀⟩ : WType).2 ≤ 2 * m + 1 := by
-      have hlen := shInv_forestItems_length_le W₀.hsh
-      have hle := W₀.hic_le
-      simp only [djpRank, Nat.one_ne_zero, ↓reduceIte] at hlen hle ⊢
-      omega
     have hbw := boundedWhile_rat_witness_spec (fun _ (s : PartDjpState) => s.cont ≠ 0)
       partDjpStep partDjpStepSafe w ⟨L.toEnv, cid⟩ (0 : ℚ) (le_refl 0)
-      I (fun wt => djpRank wt.2) (fun wt => djpPot wt.2) S
+      (fun (wt : WType) a s => wt.1.1 = a ∧ wt.1.2 = s) (fun wt => djpRank wt.2)
+      (fun wt => djpPot wt.2) S
       (fun ⟨⟨_, _⟩, _⟩ _ _ ⟨rfl, rfl⟩ hr hne => by simp [djpRank, hne] at hr)
       (fun ⟨⟨a', s'⟩, W⟩ _ _ ⟨rfl, rfl⟩ hne => by
         obtain ⟨hsafe_s, hv_s, hfr_s, hmod_s, W', hpot_s, hrank_s⟩ :=
           partDjpStep_spec L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u
             hcsr₀ hin₀ hdead₀ hedge₀ hincur₀_ne hcid_fit hsimp a' s' W hne
-        exact ⟨hsafe_s, hv_s, ⟨⟨_, _⟩, W'⟩, ⟨rfl, rfl⟩,
-          le_trans hpot_s (le_of_eq (add_zero _).symm),
+        exact ⟨hsafe_s, hv_s, ⟨⟨_, _⟩, W'⟩, ⟨rfl, rfl⟩, by rwa [add_zero],
           ⟨le_of_eq hfr_s.symm, fun x _ hx => hmod_s x hx⟩, hrank_s⟩)
-      (2 * m + 1) ⟨⟨⟨1, 0, 1, tLen0, h₀⟩, s₁⟩, W₀⟩ ⟨1, 0, 1, tLen0, h₀⟩ s₁ ⟨rfl, rfl⟩ hrank0
-    have hprog : partDjpLoop d =
-        boundedWhile (fun _ (s : PartDjpState) => s.cont ≠ 0)
-          partDjpStep ⟨L.toEnv, cid⟩ (2 * m + 1) ⟨1, 0, 1, tLen0, h₀⟩ := by
+      (2 * m + 1) ⟨⟨⟨1, 0, 1, tLen0, h₀⟩, s₁⟩, W₀⟩ ⟨1, 0, 1, tLen0, h₀⟩ s₁ ⟨rfl, rfl⟩
+      (by grind [djpRank, W₀.hsh, W₀.hic_le])
+    have hprog : partDjpLoop d = boundedWhile (fun _ (s : PartDjpState) => s.cont ≠ 0)
+        partDjpStep ⟨L.toEnv, cid⟩ (2 * m + 1) ⟨1, 0, 1, tLen0, h₀⟩ := by
       simp [d, m, partDjpLoop_def, PartLayout.toEnv, hmax1]
     rw [← hprog] at hbw
     rcases hbw with ⟨hsafe_bw, hv_bw, hstop_bw, hmod_bw, ⟨⟨a', s'⟩, W'⟩, ⟨rfl, rfl⟩, hpot_bw⟩

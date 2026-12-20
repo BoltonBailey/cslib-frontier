@@ -475,7 +475,7 @@ structure PartLayout (w n : ℕ) where
 namespace PartLayout
 
 /-- Extract the 7-word `PartEnv` record associated with `L`. -/
-@[expose] def toEnv {w n : ℕ} (L : PartLayout w n) : PartEnv :=
+@[expose, scoped grind =] def toEnv {w n : ℕ} (L : PartLayout w n) : PartEnv :=
   ⟨n, L.es.length, L.edgeBase, L.maxsize, L.offBase, L.adjBase, L.bufBase⟩
 
 /-- Empty Soft-Heap handle anchored at `L`'s item and node pools with counts `(ic, nc)`. -/
@@ -491,6 +491,7 @@ theorem inSHPool_emptySH {w n ic nc capI capN : ℕ} (L : PartLayout w n) {h : S
 
 attribute [scoped grind =] InSHPool
 
+scoped grind_pattern PartLayout.hn_pos => self.bufBase
 scoped grind_pattern PartLayout.hin_lt => self.edgeBase
 scoped grind_pattern PartLayout.hoff_ge => self.initFrontier
 scoped grind_pattern PartLayout.hoff_adj => self.offBase

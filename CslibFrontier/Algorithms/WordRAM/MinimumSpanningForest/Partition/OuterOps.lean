@@ -752,10 +752,7 @@ private theorem realizes_partEmitComp : Realizes .exact
   realize [realizes_partEmitVertStep]
   all_goals
     obtain ⟨h16, hsub, hiter⟩ := h
-    first
-    | (simp only [hc, ↓reduceIte] at hiter
-       exact iterationSafe_imp hiter (fun _ => rfl) (fun _ _ hs => hs))
-    | exact hsub hc
+    first | simpa only [hc, ↓reduceIte] using hiter | exact hsub hc
 
 /-- Unfolding equation for `partEmitComp`. -/
 theorem partEmitComp_def (d : PartEmitCompArgs) : partEmitComp d =
@@ -785,7 +782,7 @@ private theorem realizes_partEmitCorrLoop : Realizes .exact
     partEmitCorrLoop WordEncoding.encode WordEncoding.encode
     partEmitCorrLoopSafe (fun _ _ => 0) := by
   realize [realizes_partEmitCorrStep]
-  exact iterationSafe_imp h.2 (fun _ => rfl) (fun _ _ hs => hs)
+  exact h.2
 
 /-- Unfolding equation for `partEmitCorrLoop`. -/
 theorem partEmitCorrLoop_def (d : PartEmitCorrLoopArgs) : partEmitCorrLoop d =
@@ -812,7 +809,7 @@ private theorem realizes_partMarkDeadLoop : Realizes .exact
     partMarkDeadLoop WordEncoding.encode WordEncoding.encode
     partMarkDeadLoopSafe (fun _ _ => 0) := by
   realize [realizes_partMarkDeadStep]
-  exact iterationSafe_imp h.2 (fun _ => rfl) (fun _ _ hs => hs)
+  exact h.2
 
 /-- Unfolding equation for `partMarkDeadLoop`. -/
 theorem partMarkDeadLoop_def (d : PartMarkDeadLoopArgs) : partMarkDeadLoop d =
@@ -1104,7 +1101,7 @@ private theorem realizes_partRunOuterLoop : Realizes .exact
     partRunOuterLoop WordEncoding.encode WordEncoding.encode
     partRunOuterLoopSafe (fun _ _ => 0) := by
   realize [realizes_partOuterStep]
-  exact iterationSafe_imp h.2 (fun _ => rfl) (fun _ _ hs => hs)
+  exact h.2
 
 /-- Unfolding equation for `partRunOuterLoop`. -/
 theorem partRunOuterLoop_def (d : PartSetupResult) : partRunOuterLoop d =
