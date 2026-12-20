@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PostCorrespondence.Basic
 public import CslibFrontier.Computability.Languages.Code.Hierarchy
+public import CslibFrontier.Computability.Languages.Code.Solid
 public import Mathlib.InformationTheory.Coding.UniquelyDecodable
 import CslibFrontier.Computability.PostCorrespondence.Undecidable
 
@@ -24,22 +25,25 @@ S. Yu) assigns to an instance `(U, V)` of Post's correspondence problem the lang
 `β(i_{m-1})¢ ⋯ β(i_0)¢ v_{i_0} ⋯ v_{i_{m-1}} $#` for `m ≥ 1`, and shows that `K` is a code
 exactly when the instance has no solution. [JurgensenKonstantinidis1997, Theorem 9.5] extends
 the grammar-level result to prefix, suffix, bifix, `4`-ps, infix, and solid codes; its proof
-sketch (p. 581) gives separate PCP constructions for prefix codes, for bifix and `4`-ps-codes, and
-for infix codes. This file formalizes PCP-indexed reduction steps after that sketch for all but
-solid codes: for prefix codes it reuses the Theorem 3.3 words `K_U ∪ K_V` (without `#`) in place
-of the sketch's prefix-code words, suffix codes are handled by reversal as in the source, and for
-bifix, `4`-ps, and infix codes it uses one shared end-marked language, a different PCP
-construction from the source's separate ones.
+sketch (pp. 581–582) gives separate PCP constructions for prefix codes, for bifix and `4`-ps-codes,
+for infix codes, and for solid codes. This file formalizes PCP-indexed reduction steps after that
+sketch for all six classes: for prefix codes it reuses the Theorem 3.3 words `K_U ∪ K_V` (without
+`#`) in place of the sketch's prefix-code words, suffix codes are handled by reversal as in the
+source, for bifix, `4`-ps, and infix codes it uses one shared end-marked language, a different PCP
+construction from the source's separate ones, and for solid codes it uses the source's language
+of the words `#β(i_{m-1})¢ ⋯ β(i_0)$ u_{i_0} ⋯ u_{i_{m-1}} %` and
+`##β(i_{m-1})¢ ⋯ β(i_0)$ v_{i_0} ⋯ v_{i_{m-1}} %%` with a fresh letter `%` (p. 582).
 
 **Scope.** Linear grammars are not formalized here: each language (`pcpCode P`,
-`pcpPrefixLanguage P`, `pcpInfixLanguage P`) is defined directly as a set of words over
-`α ⊕ Mark` indexed by a PCP instance `P : List (Domino α)`, so the undecidability theorems state
-that no computable predicate on PCP instances (over an alphabet with two distinct letters) decides
-the corresponding property for these families rather than taking grammars as input. The index `i`
-is encoded in unary as `0^i ¢` instead of the binary representation `β(i)¢` of the source (any
-injective `¢`-free encoding works). For Theorem 9.5, the solid-code case is not covered, and
-`pcpInfixLanguage P` uses fresh end markers `⊢`, `⊣` in place of the source's constructions. The
-grammar-level statements and the solid-code case remain open under the Codes chapter issue #14856.
+`pcpPrefixLanguage P`, `pcpInfixLanguage P`, `pcpSolidLanguage P`) is defined directly as a set of
+words over `α ⊕ Mark` indexed by a PCP instance `P : List (Domino α)`, so the undecidability
+theorems state that no computable predicate on PCP instances (over an alphabet with two distinct
+letters) decides the corresponding property for these families rather than taking grammars as
+input. The index `i` is encoded in unary as `0^i ¢` instead of the binary representation `β(i)¢`
+of the source (any injective `¢`-free encoding works). For Theorem 9.5, `pcpInfixLanguage P` uses
+fresh end markers `⊢`, `⊣` in place of the source's constructions, and in `pcpSolidLanguage P` the
+separator `$` after `β(i_0)` is the `¢` of the unary index encoding (the body is the same as in
+`pcpCode P`). The grammar-level statements remain open under the Codes chapter issue #14856.
 Following Mathlib's `IsPrefixFree` and `Cslib.Language`'s `IsSuffixFree`, `IsBiprefix`, and
 `IsInfixFree`, the results after the proof sketch of Theorem 9.5 are stated via those freeness
 predicates
@@ -73,6 +77,13 @@ proper containment and `𝓛₄₋ₚₛ = 𝓛ₚ ∪ 𝓛ₛ` (pp. 550–551),
   language `⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣` is infix-free, biprefix, and prefix-free or suffix-free
   (a `4`-ps-code) iff `P` has no solution, giving undecidability for these properties of this
   PCP-indexed family (after the proof sketch of Theorem 9.5, with a different construction).
+* `Cslib.Language.PCPCode.pcpSolidLanguage`,
+  `Cslib.Language.PCPCode.isSolid_pcpSolidLanguage_iff`,
+  `Cslib.Language.PCPCode.not_computablePred_isSolid_pcpSolidLanguage`: the language of the words
+  `#β(i_{m-1})¢ ⋯ β(i_0)¢ u_{i_0} ⋯ u_{i_{m-1}} %` and
+  `##β(i_{m-1})¢ ⋯ β(i_0)¢ v_{i_0} ⋯ v_{i_{m-1}} %%` is a solid code (`IsSolid`) iff `P` has no
+  solution, giving undecidability for solid codes for this PCP-indexed family (proof sketch of
+  Theorem 9.5).
 
 ## References
 
@@ -86,8 +97,8 @@ namespace Cslib.Language.PCPCode
 
 open Cslib.PostCorrespondence InformationTheory
 
-/-- The fresh marker letters `0`, `¢`, `$` and `#` of the construction, and the end markers
-`⊢`, `⊣` used for bifix and infix codes. -/
+/-- The fresh marker letters `0`, `¢`, `$` and `#` of the construction, the end markers
+`⊢`, `⊣` used for bifix and infix codes, and the letter `%` used for solid codes. -/
 inductive Mark
   | zero
   | cent
@@ -95,6 +106,7 @@ inductive Mark
   | hash
   | left
   | right
+  | percent
   deriving DecidableEq
 
 variable {α : Type*}
@@ -159,9 +171,11 @@ private theorem indexBlock_append_inj {is js : List ℕ} {b c : List α}
       obtain ⟨rfl, rfl⟩ := ih (js := js) h'
       exact ⟨rfl, rfl⟩
 
-private theorem dollar_notMem_body (P : List (Domino α)) (side : List (Domino α) → List α)
-    (is : List (Fin P.length)) : (.inr .dollar : α ⊕ Mark) ∉ body P side is := by
-  simp [body, indexBlock, idx, List.mem_replicate]
+/-- The only markers in a body are the `0`s and `¢`s of its index block. -/
+private theorem inr_notMem_body {m : Mark} (h₀ : m ≠ .zero) (h₁ : m ≠ .cent) (P : List (Domino α))
+    (side : List (Domino α) → List α) (is : List (Fin P.length)) :
+    (.inr m : α ⊕ Mark) ∉ body P side is := by
+  simp [body, indexBlock, idx, List.mem_replicate, h₀, h₁]
 
 private theorem exists_cons_body (P : List (Domino α)) (side : List (Domino α) → List α)
     {is : List (Fin P.length)} (h : is ≠ []) :
@@ -198,7 +212,7 @@ solvable. -/
 private theorem eq_of_append_eq_append {P : List (Domino α)} (hP : ¬Solvable P)
     {x y s t : List (α ⊕ Mark)} (hx : x ∈ pcpCode P) (hy : y ∈ pcpCode P)
     (h : x ++ s = y ++ t) : x = y := by
-  have hd := dollar_notMem_body P
+  have hd := inr_notMem_body (α := α) (m := .dollar) (by simp) (by simp) P
   rcases hx with rfl | ⟨is, his, rfl⟩ | ⟨is, his, rfl⟩ <;>
     rcases hy with rfl | ⟨js, hjs, rfl⟩ | ⟨js, hjs, rfl⟩
   · rfl
@@ -414,5 +428,101 @@ theorem not_computablePred_isPrefixFree_or_isSuffixFree_pcpInfixLanguage [Primco
     ¬ComputablePred fun P : List (Domino α) =>
       IsPrefixFree (pcpInfixLanguage P) ∨ IsSuffixFree (pcpInfixLanguage P) :=
   not_computablePred_of_iff hab isPrefixFree_or_isSuffixFree_pcpInfixLanguage_iff
+
+/-! ### Solid codes (proof sketch of Theorem 9.5) -/
+
+/-- The codeword `#β(i_{m-1})¢ ⋯ β(i_0)¢ u_{i_0} ⋯ u_{i_{m-1}} %` of the solid-code
+construction. -/
+def solidTopWord (P : List (Domino α)) (is : List (Fin P.length)) : List (α ⊕ Mark) :=
+  .inr .hash :: (body P tops is ++ [.inr .percent])
+
+/-- The codeword `##β(i_{m-1})¢ ⋯ β(i_0)¢ v_{i_0} ⋯ v_{i_{m-1}} %%` of the solid-code
+construction. -/
+def solidBottomWord (P : List (Domino α)) (is : List (Fin P.length)) : List (α ⊕ Mark) :=
+  .inr .hash :: .inr .hash :: (body P bottoms is ++ [.inr .percent, .inr .percent])
+
+/-- The language of the words `#β(i_{m-1})¢ ⋯ β(i_0)¢ u_{i_0} ⋯ u_{i_{m-1}} %` and
+`##β(i_{m-1})¢ ⋯ β(i_0)¢ v_{i_0} ⋯ v_{i_{m-1}} %%` for `m ≥ 1`
+[JurgensenKonstantinidis1997, proof sketch of Theorem 9.5]. -/
+def pcpSolidLanguage (P : List (Domino α)) : Set (List (α ⊕ Mark)) :=
+  {w | (∃ is, is ≠ [] ∧ w = solidTopWord P is) ∨ ∃ is, is ≠ [] ∧ w = solidBottomWord P is}
+
+/-- The empty word does not belong to `pcpSolidLanguage P`. -/
+theorem nil_notMem_pcpSolidLanguage (P : List (Domino α)) : [] ∉ pcpSolidLanguage P := by
+  rintro (⟨is, -, h⟩ | ⟨is, -, h⟩) <;> simp [solidTopWord, solidBottomWord] at h
+
+/-- Without a solution, no word of `pcpSolidLanguage P` is an infix of another one: the `#`s
+locate the occurrence, and the `%`s then force equal bodies. -/
+private theorem isInfixFree_pcpSolidLanguage {P : List (Domino α)} (hP : ¬Solvable P) :
+    IsInfixFree (pcpSolidLanguage P) := by
+  have hh := inr_notMem_body (α := α) (m := .hash) (by simp) (by simp) P
+  have hp := inr_notMem_body (α := α) (m := .percent) (by simp) (by simp) P
+  have hinj {s₁ s₂ : List (Domino α) → List α} {is js : List (Fin P.length)}
+      {r r' : List (α ⊕ Mark)} :=
+    (List.append_cons_inj_of_notMem_prefix (z₁ := r) (z₂ := r') (hp s₁ is) (hp s₂ js)).mp
+  rintro _ (⟨is, his, rfl⟩ | ⟨is, his, rfl⟩) _ (⟨js, hjs, rfl⟩ | ⟨js, hjs, rfl⟩)
+    ⟨_ | ⟨c, _ | ⟨c', s⟩⟩, t, h⟩ <;>
+    simp only [solidTopWord, solidBottomWord, List.append_assoc, List.cons_append,
+      List.nil_append, List.cons.injEq, true_and] at h ⊢
+  case inl.inr.nil =>
+    obtain ⟨m, r, hm, hr⟩ := exists_cons_body P tops his
+    rw [hr] at h
+    exact (hm (Sum.inr_injective (List.cons.inj h).1)).elim
+  all_goals first
+    | rw [(hinj h).1]
+    | exact absurd (body_top_eq_body_bottom (hinj h.2).1 his) hP
+    | exact absurd (congrArg (Sum.inr Mark.hash ∈ ·) h) (by simp [hh])
+    | exact absurd (congrArg (Sum.inr Mark.hash ∈ ·) h.2) (by simp [hh])
+    | exact absurd (congrArg (Sum.inr Mark.hash ∈ ·) h.2.2) (by simp [hh])
+
+/-- `pcpSolidLanguage P` is always overlap-free: an overlap must begin with a `#` that is not
+the first letter of a word, so it is `#v%%` for a bottom body `v`, which is a prefix of no other
+word. -/
+private theorem isOverlapFree_pcpSolidLanguage (P : List (Domino α)) :
+    IsOverlapFree (pcpSolidLanguage P) := by
+  have hh := inr_notMem_body (α := α) (m := .hash) (by simp) (by simp) P
+  intro u₁ u₂ u₃ h₁ h₂ h₃ hx hy
+  obtain ⟨a, u₁, rfl⟩ := List.exists_cons_of_ne_nil h₁
+  obtain ⟨c, u₂, rfl⟩ := List.exists_cons_of_ne_nil h₂
+  obtain rfl : c = .inr .hash := by
+    rcases hy with ⟨js, -, h⟩ | ⟨js, -, h⟩ <;>
+      simp only [solidTopWord, solidBottomWord, List.cons_append, List.cons.injEq] at h <;>
+      exact h.1
+  rcases hx with ⟨is, -, h⟩ | ⟨is, his, h⟩ <;>
+    simp only [solidTopWord, solidBottomWord, List.cons_append, List.cons.injEq] at h
+  · exact absurd (congrArg (Sum.inr Mark.hash ∈ ·) h.2) (by simp [hh])
+  rcases u₁ with _ | ⟨b, u₁⟩
+  · obtain rfl := (List.cons.inj h.2).2
+    rcases hy with ⟨js, -, h'⟩ | ⟨js, -, h'⟩ <;>
+      simp only [solidTopWord, solidBottomWord, List.cons_append, List.append_assoc,
+        List.cons.injEq, true_and] at h'
+    · have hp := inr_notMem_body (α := α) (m := .percent) (by simp) (by simp) P
+      have := (List.append_cons_inj_of_notMem_prefix (hp _ _) (hp _ _)).mp h'
+      simp at this
+    · obtain ⟨m, r, hm, hr⟩ := exists_cons_body P bottoms his
+      rw [hr] at h'
+      exact hm (Sum.inr_injective (List.cons.inj h').1)
+  · simp only [List.cons_append, List.cons.injEq] at h
+    exact absurd (congrArg (Sum.inr Mark.hash ∈ ·) h.2.2) (by simp [hh])
+
+/-- **[JurgensenKonstantinidis1997, proof sketch of Theorem 9.5, solid codes]**
+`pcpSolidLanguage P` is a solid code (`IsSolid`) iff the PCP instance has no solution. -/
+theorem isSolid_pcpSolidLanguage_iff (P : List (Domino α)) :
+    IsSolid (pcpSolidLanguage P) ↔ ¬Solvable P := by
+  refine ⟨fun h hP => ?_, fun hP => ⟨nil_notMem_pcpSolidLanguage P,
+    isInfixFree_pcpSolidLanguage hP, isOverlapFree_pcpSolidLanguage P⟩⟩
+  obtain ⟨is, hne, heq⟩ := (solvable_iff_exists_indices P).mp hP
+  have h := congrArg List.length (h.2.1 (solidTopWord P is) (Or.inl ⟨is, hne, rfl⟩)
+    (solidBottomWord P is) (Or.inr ⟨is, hne, rfl⟩)
+    ⟨[.inr .hash], [.inr .percent], by simp [solidTopWord, solidBottomWord, body, heq]⟩)
+  simp [solidTopWord, solidBottomWord, body, heq] at h
+  omega
+
+/-- **[JurgensenKonstantinidis1997, proof sketch of Theorem 9.5, solid codes]** No computable
+procedure decides, from a PCP instance over an alphabet with two distinct letters, whether
+`pcpSolidLanguage P` is a solid code (`IsSolid`). -/
+theorem not_computablePred_isSolid_pcpSolidLanguage [Primcodable α] {a b : α} (hab : a ≠ b) :
+    ¬ComputablePred fun P : List (Domino α) => IsSolid (pcpSolidLanguage P) :=
+  not_computablePred_of_iff hab isSolid_pcpSolidLanguage_iff
 
 end Cslib.Language.PCPCode
