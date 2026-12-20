@@ -133,10 +133,8 @@ theorem bernoulliAverage_chi (p : ℝ) (S : Finset ι) :
   rw [funext (chi_eq_prod_univ S),
     bernoulliAverage_prod p fun i b => if i ∈ S then (-1) ^ b.toNat else 1,
     ← prod_const, ← Fintype.prod_ite_mem S]
-  refine prod_congr rfl fun i _ => ?_
-  split_ifs
-  · simp only [Bool.toNat_false, Bool.toNat_true, pow_zero, pow_one]; ring
-  · ring
+  exact prod_congr rfl fun i _ => by
+    split_ifs <;> simp only [Bool.toNat_false, Bool.toNat_true, pow_zero, pow_one, mul_one] <;> ring
 
 /-- **Arora–Barak, Exercise 17.1, corrected** (web draft 2007-01-08, p. 348/364). If the bits
 `X_i` are independent with `Pr[X_i = 1] = 1 - δ`, the parity `X` of the bits in `S` has
@@ -149,8 +147,7 @@ theorem bernoulliAverage_parityOn (δ : ℝ) (S : Finset ι) :
     bernoulliAverage (1 - δ) (fun x => if parityOn S x then 1 else 0) =
       1 / 2 - (2 * δ - 1) ^ #S / 2 := by
   have h : (fun x : ι → Bool => if parityOn S x then (1 : ℝ) else 0) =
-      fun x => 1 / 2 - 1 / 2 * chi ℝ S x := by
-    funext x
+      fun x => 1 / 2 - 1 / 2 * chi ℝ S x := funext fun x => by
     rw [chi_eq_neg_one_pow_parityOn]
     cases parityOn S x <;> norm_num
   rw [h, bernoulliAverage_sub, bernoulliAverage_const, bernoulliAverage_const_mul,
@@ -223,16 +220,14 @@ theorem expect_noiseOp (ρ : ℝ) (f : (ι → Bool) → ℝ) :
 theorem noiseOp_pos {ρ : ℝ} (hρ : -1 ≤ ρ) (hρ' : ρ ≤ 1) {g : (ι → Bool) → ℝ}
     (hg : ∀ x, 0 < g x) (x : ι → Bool) : 0 < noiseOp ρ g x := by
   obtain ⟨y, hy⟩ := Finite.exists_min g
-  calc 0 < g y := hg y
-    _ = bernoulliAverage ((1 - ρ) / 2) fun _ => g y := (bernoulliAverage_const _ _).symm
-    _ ≤ noiseOp ρ g x :=
-        bernoulliAverage_mono (by linarith) (by linarith) fun P => hy _
+  exact (hg y).trans_le <| (bernoulliAverage_const _ _).symm.trans_le <|
+    bernoulliAverage_mono (by linarith) (by linarith) fun P => hy _
 
 /-- For `|ρ| ≤ 1`, the noise operator maps nonnegative functions to nonnegative functions. -/
 theorem noiseOp_nonneg {ρ : ℝ} (hρ : -1 ≤ ρ) (hρ' : ρ ≤ 1) {g : (ι → Bool) → ℝ}
     (hg : ∀ x, 0 ≤ g x) (x : ι → Bool) : 0 ≤ noiseOp ρ g x :=
-  calc (0 : ℝ) = bernoulliAverage ((1 - ρ) / 2) fun _ => 0 := (bernoulliAverage_const _ _).symm
-    _ ≤ noiseOp ρ g x := bernoulliAverage_mono (by linarith) (by linarith) fun _ => hg _
+  (bernoulliAverage_const _ 0).symm.trans_le <|
+    bernoulliAverage_mono (by linarith) (by linarith) fun _ => hg _
 
 /-- For `-1 < ρ < 1`, the noise operator maps a nonnegative function that is positive somewhere
 to a positive function: every point is reached with positive probability. -/
@@ -240,10 +235,7 @@ theorem noiseOp_pos_of_nonneg {ρ : ℝ} (hρ : -1 < ρ) (hρ' : ρ < 1) {g : (�
     (hg : ∀ x, 0 ≤ g x) {y : ι → Bool} (hy : 0 < g y) (x : ι → Bool) : 0 < noiseOp ρ g x := by
   have hw (P : ι → Bool) := bernoulliWeight_pos (p := (1 - ρ) / 2) (by linarith) (by linarith) P
   refine sum_pos' (fun P _ => mul_nonneg (hw P).le (hg _)) ⟨x + y, mem_univ _, mul_pos (hw _) ?_⟩
-  have hxy : x + (x + y) = y := funext fun i => by
-    change x i + (x i + y i) = y i
-    cases x i <;> cases y i <;> rfl
-  simpa only [hxy] using hy
+  simpa [show x + (x + y) = y from funext fun i => by simp [Bool.add_eq_xor]] using hy
 
 /-- The noise operator is additive. -/
 theorem noiseOp_add (ρ : ℝ) (f g : (ι → Bool) → ℝ) (x : ι → Bool) :
@@ -411,12 +403,11 @@ theorem noiseSensitivity_eq_sum (δ : ℝ) (f : (ι → Bool) → Bool) :
 
 /-- On `0 ≤ δ ≤ 1`, the noise sensitivity is a probability. -/
 theorem noiseSensitivity_mem_Icc {δ : ℝ} (hδ : 0 ≤ δ) (hδ' : δ ≤ 1) (f : (ι → Bool) → Bool) :
-    noiseSensitivity δ f ∈ Set.Icc 0 1 := by
-  refine ⟨expect_nonneg fun x _ => ?_, expect_le univ_nonempty fun x _ => ?_⟩
-  · simpa only [bernoulliAverage_const] using bernoulliAverage_mono hδ hδ' (f := fun _ => 0)
-      fun _ => by split_ifs <;> norm_num
-  · simpa only [bernoulliAverage_const] using bernoulliAverage_mono hδ hδ' (g := fun _ => 1)
-      fun _ => by split_ifs <;> norm_num
+    noiseSensitivity δ f ∈ Set.Icc 0 1 :=
+  ⟨expect_nonneg fun _ _ => (bernoulliAverage_const _ 0).symm.trans_le <|
+      bernoulliAverage_mono hδ hδ' fun _ => by split_ifs <;> norm_num,
+    expect_le univ_nonempty fun _ _ => (bernoulliAverage_mono hδ hδ' (g := fun _ => 1) fun _ => by
+      split_ifs <;> norm_num).trans_eq (bernoulliAverage_const _ 1)⟩
 
 /-- On `δ ≤ 1 / 2`, the noise sensitivity increases with `δ`. -/
 theorem noiseSensitivity_mono {δ δ' : ℝ} (hδδ' : δ ≤ δ') (hδ' : δ' ≤ 1 / 2)
@@ -440,22 +431,17 @@ theorem noiseSensitivity_le_two_mul_hammingDist_div {δ : ℝ} (hδ : δ ≤ 1)
     (f : (ι → Bool) → Bool) (b : Bool) :
     noiseSensitivity δ f ≤ 2 * ((hammingDist f (fun _ => b) : ℝ) / 2 ^ Fintype.card ι) := by
   rcases lt_or_ge δ 0 with hδ₀ | hδ₀
-  · -- at negative rates the bound of Exercise 2.42 is nonpositive
-    exact (noiseSensitivity_le_mul_totalInfluence hδ f).trans <| (mul_nonpos_of_nonpos_of_nonneg
+  · exact (noiseSensitivity_le_mul_totalInfluence hδ f).trans <| (mul_nonpos_of_nonpos_of_nonneg
       hδ₀.le (totalInfluence_nonneg _)).trans (by positivity)
   set g : (ι → Bool) → ℝ := fun x => if f x ≠ b then 1 else 0
-  have hpt (x P : ι → Bool) : (if f x ≠ f (x + P) then (1 : ℝ) else 0) ≤ g x + g (x + P) := by
-    simp only [g]; cases f x <;> cases f (x + P) <;> cases b <;> simp
-  calc noiseSensitivity δ f
-      ≤ 𝔼 x, bernoulliAverage δ fun P => g x + g (x + P) :=
-        expect_le_expect fun x _ => bernoulliAverage_mono hδ₀ hδ (hpt x)
-    _ = 2 * 𝔼 x, g x := by
-        simp only [bernoulliAverage_add, bernoulliAverage_const, expect_add_distrib,
-          ← bernoulliAverage_expect_comm, add_comm _ (_ : ι → Bool), Fintype.expect_add_left]
-        ring
-    _ = 2 * ((hammingDist f (fun _ => b) : ℝ) / 2 ^ Fintype.card ι) := by
-        rw [show (2 : ℝ) ^ Fintype.card ι = Fintype.card (ι → Bool) by simp,
-          hammingDist_div_eq_expect]
+  have hle : noiseSensitivity δ f ≤ 𝔼 x, bernoulliAverage δ fun P => g x + g (x + P) :=
+    expect_le_expect fun x _ => bernoulliAverage_mono hδ₀ hδ fun P => by
+      cases hx : f x <;> cases hy : f (x + P) <;> cases b <;> simp [g, hx, hy]
+  refine hle.trans_eq ?_
+  rw [show (2 : ℝ) ^ Fintype.card ι = Fintype.card (ι → Bool) by simp, hammingDist_div_eq_expect]
+  simp only [bernoulliAverage_add, bernoulliAverage_const, expect_add_distrib,
+    ← bernoulliAverage_expect_comm, add_comm _ (_ : ι → Bool), Fintype.expect_add_left]
+  ring
 
 /-- **Nearly constant functions are stable under noise** [O'Donnell, Exercise 2.39][ODonnell2014]:
 for `δ ≤ 1`, `NS_δ[f] ≤ 2 α` for `α = min (Pr[F = 1], Pr[F = -1])` with `F = (-1) ^ f`, the

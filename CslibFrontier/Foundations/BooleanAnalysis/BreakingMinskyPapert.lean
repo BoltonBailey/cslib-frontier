@@ -183,21 +183,6 @@ strict separation `ε * ∑_{f = false} |ψ| < ∑_{f = true} ψ` [Sherstov2018B
     (ε * ∑ x : BitString n, (if f x = false then |ψ x| else 0) <
       ∑ x : BitString n, (if f x = true then ψ x else 0))
 
-/-- Construct a `Cslib.BooleanAnalysis.HasSignDual` certificate from degree orthogonality,
-pointwise sign agreement, and strictly positive `ℓ¹`-norm. -/
-private theorem hasSignDual_of_sum_abs_pos {n d : ℕ} {f : BooleanFunction n}
-    {Ψ : BitString n → ℝ}
-    (horth : ∀ S : Finset (Fin n), #S ≤ d → fourierCoeff Ψ S = 0)
-    (hsign : ∀ x : BitString n, 0 ≤ signVal (f x) * Ψ x)
-    (hpos : 0 < ∑ x : BitString n, |Ψ x|) :
-    Cslib.BooleanAnalysis.HasSignDual d f Ψ :=
-  Cslib.BooleanAnalysis.hasSignDual_iff.2
-    ⟨Cslib.BooleanAnalysis.hasPureHighDegree_iff.2 horth, hsign, by
-      have heq : ∑ x : BitString n, signVal (f x) * Ψ x = ∑ x : BitString n, |Ψ x| :=
-        sum_congr rfl fun x _ => by
-          rw [← abs_of_nonneg (hsign x), abs_mul, abs_signVal, one_mul]
-      linarith⟩
-
 /-- **Strong LP duality for one-sided approximate degree** [Sherstov2018Breaking]: for every
 `0 ≤ ε`, `f : BooleanFunction n` admits no one-sided `ε`-approximating polynomial of degree at most
 `d` if and only if `f` admits a one-sided `ε`-dual witness `ψ` (`IsOneSidedDual d ε f ψ`). -/
@@ -216,78 +201,56 @@ theorem not_hasOneSidedApprox_iff_exists_isOneSidedDual {n d : ℕ} {ε : ℝ} {
     have hinf : ¬ ∃ c : κ → ℝ, A *ᵥ c ≤ b := by
       rintro ⟨c, hc⟩
       let p : BitString n → ℝ := ∑ S : κ, c S • chi ℝ S.val
-      have hp_deg : p ∈ lowDegree ℝ (Fin n) d :=
-        Submodule.sum_mem _ fun S _ =>
-          Submodule.smul_mem _ (c S) (lowDegree_mono S.property (chi_mem_lowDegree S.val))
-      have hp_apply (x : BitString n) : p x = ∑ S : κ, c S * chi ℝ S.val x := by
-        simp [p, Finset.sum_apply, smul_eq_mul]
-      refine hnot ⟨p, hp_deg, fun x hx => ?_, fun x hx => ?_⟩
-      · have h1 := hc (.inl x)
-        simp only [A, b, Sum.elim_inl, Matrix.mulVec, dotProduct, hx, ↓reduceIte, neg_mul,
-          sum_neg_distrib] at h1
-        linarith [show -p x ≤ -1 by simpa only [hp_apply, mul_comm] using h1]
-      · have h1 := hc (.inl x)
-        have h2 := hc (.inr x)
-        simp only [A, b, Sum.elim_inl, Sum.elim_inr, Matrix.mulVec, dotProduct, hx,
-          Bool.false_eq_true, ↓reduceIte, neg_mul, sum_neg_distrib] at h1 h2
-        exact abs_le.2 ⟨by linarith [show -p x ≤ ε by simpa only [hp_apply, mul_comm] using h2],
-          by linarith [show p x ≤ ε by simpa only [hp_apply, mul_comm] using h1]⟩
+      have hp (x : BitString n) : p x = ∑ S : κ, chi ℝ S.val x * c S := by
+        simp [p, Finset.sum_apply, smul_eq_mul, mul_comm]
+      refine hnot ⟨p, Submodule.sum_mem _ fun S _ =>
+        Submodule.smul_mem _ (c S) (lowDegree_mono S.property (chi_mem_lowDegree S.val)),
+        fun x hx => by
+          simpa only [A, b, Sum.elim_inl, Matrix.mulVec, dotProduct, hx, ↓reduceIte, neg_mul,
+            sum_neg_distrib, ← hp, neg_le_neg_iff] using hc (.inl x),
+        fun x hx => abs_le.2
+          ⟨neg_le.1 (by simpa only [A, b, Sum.elim_inr, Matrix.mulVec, dotProduct, hx,
+              Bool.false_eq_true, ↓reduceIte, neg_mul, sum_neg_distrib, ← hp] using hc (.inr x)),
+            by simpa only [A, b, Sum.elim_inl, Matrix.mulVec, dotProduct, hx,
+              Bool.false_eq_true, ↓reduceIte, ← hp] using hc (.inl x)⟩⟩
     obtain ⟨y, hy0, hyA, hyb⟩ := (Matrix.not_exists_mulVec_le_iff A b).1 hinf
-    have hy (r) : 0 ≤ y r := hy0 r
     let w : BitString n → ℝ := fun x => if f x then y (.inl x) else y (.inr x) - y (.inl x)
-    have hw_orth : ∀ S : Finset (Fin n), #S ≤ d → fourierCoeff w S = 0 := fun S hS => by
+    have hw_orth (S : Finset (Fin n)) (hS : #S ≤ d) : fourierCoeff w S = 0 := by
       have h0 := congrFun hyA ⟨S, hS⟩
       simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, Pi.zero_apply, A,
-        Sum.elim_inl, Sum.elim_inr] at h0
+        Sum.elim_inl, Sum.elim_inr, ← sum_add_distrib] at h0
       have hneg : -(∑ x : BitString n, w x * chi ℝ S x) = 0 := by
-        rw [← sum_neg_distrib, ← h0, ← sum_add_distrib]
-        refine sum_congr rfl fun x _ => ?_
-        cases hfx : f x
-        · simp only [w, hfx, Bool.false_eq_true, ↓reduceIte]
-          ring
-        · simp [w, hfx]
+        rw [← sum_neg_distrib, ← h0]
+        exact sum_congr rfl fun x _ => by
+          cases hfx : f x <;> simp only [w, hfx, Bool.false_eq_true, ↓reduceIte] <;> ring
       rw [fourierCoeff_eq_sum, neg_eq_zero.1 hneg, zero_div]
-    have hw_true : ∀ x, f x = true → 0 ≤ w x := fun x hx => by simp [w, hx, hy (.inl x)]
     have hw_ineq : ε * ∑ x : BitString n, (if f x = false then |w x| else 0) <
-        ∑ x : BitString n, (if f x = true then w x else 0) := by
-      have hle : ε * (∑ x : BitString n, if f x = false then |w x| else 0) -
-          (∑ x : BitString n, if f x = true then w x else 0) ≤ y ⬝ᵥ b := by
+        ∑ x : BitString n, (if f x = true then w x else 0) := sub_lt_zero.1 <|
+      (show ε * (∑ x : BitString n, if f x = false then |w x| else 0) -
+          (∑ x : BitString n, if f x = true then w x else 0) ≤ y ⬝ᵥ b by
         rw [dotProduct, Fintype.sum_sum_type, mul_sum, ← sum_sub_distrib, ← sum_add_distrib]
         refine sum_le_sum fun x _ => ?_
         cases hfx : f x
         · simp only [w, b, Sum.elim_inl, Sum.elim_inr, hfx, Bool.false_eq_true, ↓reduceIte,
             sub_zero]
-          have habs : |y (.inr x) - y (.inl x)| ≤ y (.inl x) + y (.inr x) :=
-            abs_le.2 ⟨by linarith [hy (.inl x), hy (.inr x)],
-              by linarith [hy (.inl x), hy (.inr x)]⟩
-          nlinarith [hy (.inl x), hy (.inr x)]
-        · simp only [w, b, Sum.elim_inl, Sum.elim_inr, hfx, ↓reduceIte, Bool.true_eq_false,
-            mul_zero, zero_sub]
-          linarith
-      linarith
-    have hZ_pos : 0 < ∑ x : BitString n, |w x| := by
-      have hnn : 0 ≤ ε * ∑ x : BitString n, (if f x = false then |w x| else 0) :=
-        mul_nonneg hε (sum_nonneg fun _ _ => by split_ifs <;> positivity)
-      have hle : ∑ x : BitString n, (if f x = true then w x else 0) ≤ ∑ x, |w x| :=
-        sum_le_sum fun x _ => by split_ifs; exacts [le_abs_self _, abs_nonneg _]
-      linarith
-    set Z := ∑ x : BitString n, |w x|
-    have hZinv : 0 < Z⁻¹ := inv_pos.2 hZ_pos
-    refine ⟨fun x => Z⁻¹ * w x,
+          nlinarith [abs_sub (y (.inr x)) (y (.inl x)),
+            abs_of_nonneg (hy0 (.inl x)), abs_of_nonneg (hy0 (.inr x))]
+        · simp [w, b, hfx]).trans_lt hyb
+    have hZ_pos : 0 < ∑ x : BitString n, |w x| :=
+      ((mul_nonneg hε (sum_nonneg fun _ _ => by split_ifs <;> positivity)).trans_lt
+        hw_ineq).trans_le
+        (sum_le_sum fun x _ => by split_ifs <;> simp [le_abs_self])
+    have hZinv : 0 < (∑ x : BitString n, |w x|)⁻¹ := inv_pos.2 hZ_pos
+    refine ⟨fun x => (∑ y, |w y|)⁻¹ * w x,
       fun S hS => by rw [fourierCoeff_const_mul, hw_orth S hS, mul_zero], ?_,
-      fun x hx => mul_nonneg hZinv.le (hw_true x hx), ?_⟩
+      fun x hx => mul_nonneg hZinv.le ((by simp [w, hx] : w x = y (.inl x)) ▸ hy0 (.inl x)), ?_⟩
     · simp_rw [abs_mul, abs_of_pos hZinv, ← mul_sum]
       exact inv_mul_cancel₀ hZ_pos.ne'
-    · have hL : ∑ x : BitString n, (if f x = false then |Z⁻¹ * w x| else 0) =
-          Z⁻¹ * ∑ x : BitString n, (if f x = false then |w x| else 0) := by
-        simp_rw [abs_mul, abs_of_pos hZinv, mul_sum, mul_ite, mul_zero]
-      have hR : ∑ x : BitString n, (if f x = true then Z⁻¹ * w x else 0) =
-          Z⁻¹ * ∑ x : BitString n, (if f x = true then w x else 0) := by
-        simp_rw [mul_sum, mul_ite, mul_zero]
-      rw [hL, hR]
-      nlinarith
+    · have hmul := mul_lt_mul_of_pos_left hw_ineq hZinv
+      rw [mul_left_comm] at hmul
+      simpa only [abs_mul, abs_of_pos hZinv, mul_sum, mul_ite, mul_zero] using hmul
   · rintro ⟨ψ, horth, _, htrue, hcorr⟩ ⟨p, hp_deg, hp_t, hp_f⟩
-    have hzero : ∑ x : BitString n, ψ x * p x = 0 :=
+    have hzero :=
       (Cslib.BooleanAnalysis.hasPureHighDegree_iff.2 horth).sum_mul_eq_zero_of_mem_lowDegree hp_deg
     have hle : (∑ x : BitString n, if f x = true then ψ x else 0) -
         ε * (∑ x : BitString n, if f x = false then |ψ x| else 0) ≤
@@ -296,10 +259,8 @@ theorem not_hasOneSidedApprox_iff_exists_isOneSidedDual {n d : ℕ} {ε : ℝ} {
       refine sum_le_sum fun x _ => ?_
       cases hfx : f x
       · simp only [Bool.false_eq_true, ↓reduceIte, zero_sub]
-        have h1 : |ψ x * p x| ≤ |ψ x| * ε := by
-          rw [abs_mul]
-          exact mul_le_mul_of_nonneg_left (hp_f x hfx) (abs_nonneg _)
-        linarith [(abs_le.1 h1).1]
+        linarith [(abs_le.1 ((abs_mul (ψ x) (p x)).trans_le
+          (mul_le_mul_of_nonneg_left (hp_f x hfx) (abs_nonneg _)))).1]
       · simp only [↓reduceIte, Bool.true_eq_false, mul_zero, sub_zero]
         nlinarith [htrue x hfx, hp_t x hfx]
     linarith
@@ -325,37 +286,33 @@ theorem exists_isDualPair_of_isOneSidedDual {n d : ℕ} {ε : ℝ} {f : BooleanF
   obtain ⟨horth, hl1, htrue, hcorr⟩ := hψ
   set s : ℝ := ∑ x : BitString n, (if f x = true then ψ₁ x else 0)
   set η : ℝ := ∑ x : BitString n, (if f x = false then max (ψ₁ x) 0 else 0)
-  have hsum_all : ∑ x : BitString n, ψ₁ x = 0 :=
-    (Cslib.BooleanAnalysis.hasPureHighDegree_iff.2 horth).sum_eq_zero
-  have hl1_split : s + ∑ x : BitString n, (if f x = false then |ψ₁ x| else 0) = 1 := by
-    rw [← hl1, ← sum_add_distrib]
-    exact sum_congr rfl fun x _ => by cases hfx : f x <;> simp [abs_of_nonneg, htrue, hfx]
   have hs_ge : 1 / 4 < s := by
-    have hnn : 0 ≤ ∑ x : BitString n, (if f x = false then |ψ₁ x| else 0) :=
-      sum_nonneg fun x _ => by split_ifs <;> positivity
-    nlinarith [mul_le_mul_of_nonneg_right hε hnn]
+    have hl1_split : s + ∑ x : BitString n, (if f x = false then |ψ₁ x| else 0) = 1 := by
+      rw [← hl1, ← sum_add_distrib]
+      exact sum_congr rfl fun x _ => by cases hfx : f x <;> simp [abs_of_nonneg, htrue, hfx]
+    nlinarith [mul_le_mul_of_nonneg_right hε
+      (sum_nonneg fun (x : BitString n) _ => by split_ifs <;> positivity :
+        0 ≤ ∑ x : BitString n, if f x = false then |ψ₁ x| else 0)]
   have hs_pos : 0 < s := by linarith
   have hpos_sum : 2 * (s + η) = 1 := by
-    rw [← add_zero (1 : ℝ), ← hl1, ← hsum_all, ← sum_add_distrib, ← sum_add_distrib, mul_sum]
+    rw [← add_zero (1 : ℝ), ← hl1,
+      ← (Cslib.BooleanAnalysis.hasPureHighDegree_iff.2 horth).sum_eq_zero,
+      ← sum_add_distrib, ← sum_add_distrib, mul_sum]
     refine sum_congr rfl fun x _ => ?_
     cases hfx : f x
-    · simp only [Bool.false_eq_true, ↓reduceIte, zero_add]
-      rcases le_total 0 (ψ₁ x) with h | h
-      · rw [max_eq_left h, abs_of_nonneg h]; ring
-      · rw [max_eq_right h, abs_of_nonpos h]; ring
-    · simp only [↓reduceIte, Bool.true_eq_false, add_zero, abs_of_nonneg (htrue x hfx)]; ring
-  have hη_nn : 0 ≤ η := sum_nonneg fun x _ => by split_ifs; exacts [le_max_right _ _, le_rfl]
+    · simp only [Bool.false_eq_true, ↓reduceIte, zero_add, abs_eq_max_neg, max_def]
+      split_ifs <;> linarith
+    · simp [abs_of_nonneg (htrue x hfx), two_mul]
+  have hη_nn : 0 ≤ η := sum_nonneg fun x _ => by split_ifs <;> simp
   let ψ₀ : BitString n → ℝ := fun x => if f x then -(η / s) * ψ₁ x else max (ψ₁ x) 0
   refine ⟨ψ₀, ?_, fun S hS => horth S (by omega), fun x hx => ⟨htrue x hx, ?_⟩,
     fun x hx => by simp [ψ₀, hx], hs_pos⟩
   · intro S hS
-    have hSe : S = ∅ := card_eq_zero.1 (by omega)
-    subst hSe
-    rw [fourierCoeff_empty, Fintype.expect_eq_sum_div_card]
-    have hsplit : ∑ x : BitString n, ψ₀ x = -(η / s) * s + η := by
-      rw [mul_sum, ← sum_add_distrib]
-      exact sum_congr rfl fun x _ => by cases hfx : f x <;> simp [ψ₀, hfx]
-    rw [hsplit, show -(η / s) * s + η = 0 by field_simp; ring, zero_div]
+    rw [card_eq_zero.1 (show #S = 0 by omega), fourierCoeff_empty, Fintype.expect_eq_sum_div_card,
+      show ∑ x : BitString n, ψ₀ x = -(η / s) * s + η from by
+        rw [mul_sum, ← sum_add_distrib]
+        exact sum_congr rfl fun x _ => by cases hfx : f x <;> simp [ψ₀, hfx],
+      neg_mul, div_mul_cancel₀ _ hs_pos.ne', neg_add_cancel, zero_div]
   · simp only [ψ₀, hx, ↓reduceIte, abs_mul, abs_neg, abs_of_nonneg (div_nonneg hη_nn hs_pos.le),
       abs_of_nonneg (htrue x hx)]
     nlinarith [(div_le_one hs_pos).2 (by linarith : η ≤ s), htrue x hx]
@@ -400,26 +357,18 @@ private theorem fourierCoeff_prod_sub_prod_eq_zero {m n d₁ : ℕ} {a b : BitSt
       S = 0 := by
   rw [fourierCoeff_sub, fourierCoeff_prod_block, fourierCoeff_prod_block]
   refine sub_eq_zero.2 (prod_congr rfl fun i _ => sub_eq_zero.1 ?_)
-  have hcard : #(tribePart S i) < d₁ := by
-    have hle := single_le_sum (f := fun j : Fin m => #(tribePart S j))
-      (fun _ _ => Nat.zero_le _) (mem_univ i)
-    rw [← card_eq_sum_card_tribePart] at hle; omega
-  simpa only [fourierCoeff_sub] using hab (tribePart S i) hcard
+  have hle := (single_le_sum (f := fun j : Fin m => #(tribePart S j))
+    (fun _ _ => Nat.zero_le _) (mem_univ i)).trans_eq (card_eq_sum_card_tribePart S).symm
+  simpa only [fourierCoeff_sub] using hab (tribePart S i) (hle.trans_lt hS)
 
 /-- If `σ` is orthogonal to degree `< d₀`, then `σ^⊗m` is orthogonal to degree `< m * d₀`. -/
 private theorem fourierCoeff_prod_eq_zero_of_orth {m n d₀ : ℕ} {σ : BitString n → ℝ}
     (hσ : ∀ S : Finset (Fin n), #S < d₀ → fourierCoeff σ S = 0)
     (S : Finset (Fin (m * n))) (hS : #S < m * d₀) :
     fourierCoeff (fun x : BitString (m * n) => ∏ i : Fin m, σ (block x i)) S = 0 := by
-  rw [fourierCoeff_prod_block]
-  have hex : ∃ i : Fin m, #(tribePart S i) < d₀ := by
-    by_contra hall; push Not at hall
-    have hsum : m * d₀ ≤ #S := by
-      rw [card_eq_sum_card_tribePart]
-      exact (sum_le_sum fun i _ => hall i).trans' (by simp)
-    omega
-  obtain ⟨i₀, hi₀⟩ := hex
-  exact prod_eq_zero (mem_univ i₀) (hσ _ hi₀)
+  obtain ⟨i₀, _, hi₀⟩ := exists_lt_of_sum_lt (s := univ) (f := fun i : Fin m => #(tribePart S i))
+    (g := fun _ => d₀) (by simpa [← card_eq_sum_card_tribePart] using hS)
+  exact (fourierCoeff_prod_block ..).trans (prod_eq_zero (mem_univ i₀) (hσ _ hi₀))
 
 /-- **Sherstov's explicit three-term sign dual for `NOR_m ∘ f`** [Sherstov2018Breaking]:
 given any `(d₀, d₁)`-dual pair `(ψ₀, ψ₁)` for `f` with `1 ≤ d₀` and `1 ≤ d₁`, for every `m ≥ 1`
@@ -434,77 +383,57 @@ theorem exists_hasSignDual_norComp {m n d₀ d₁ : ℕ} (hm : 1 ≤ m) (hd₀ :
   set μ₀ : BitString n → ℝ := fun y => max (-ψ₁ y) 0
   set μ₁ : BitString n → ℝ := fun y => max (ψ₁ y) 0
   have hμ_sub (y : BitString n) : μ₁ y - μ₀ y = ψ₁ y := by
-    dsimp only [μ₀, μ₁]
-    rcases le_total 0 (ψ₁ y) with h | h
-    · rw [max_eq_left h, max_eq_right (by linarith)]
-      ring
-    · rw [max_eq_right h, max_eq_left (by linarith)]
-      ring
+    simp only [μ₀, μ₁, max_def]
+    split_ifs <;> linarith
   have hσ_abs_le (y : BitString n) : |ψ₀ y| ≤ μ₁ y := by
     cases hfy : f y
     · rw [hfalse y hfy, abs_of_nonneg (le_max_right _ _)]
     · simpa only [μ₁, max_eq_left (htrue y hfy).1] using (htrue y hfy).2
   have hμ₀_sum_pos : 0 < ∑ y : BitString n, μ₀ y := by
-    have hsum1 : ∑ y : BitString n, ψ₁ y = 0 :=
-      (Cslib.BooleanAnalysis.hasPureHighDegree_iff (d := 0).2 fun S hS =>
-        h1_orth S (by omega)).sum_eq_zero
     have hdiff : ∑ y : BitString n, μ₁ y - ∑ y : BitString n, μ₀ y = 0 := by
       rw [← sum_sub_distrib]
-      simp_rw [hμ_sub, hsum1]
-    have hle : ∑ y : BitString n, (if f y = true then ψ₁ y else 0) ≤ ∑ y : BitString n, μ₁ y :=
-      sum_le_sum fun y _ => by cases f y <;> simp [μ₁]
-    linarith
+      simpa only [hμ_sub] using
+        (Cslib.BooleanAnalysis.hasPureHighDegree_iff (d := 0).2 fun S _ =>
+          h1_orth S (by omega)).sum_eq_zero
+    linarith [sum_le_sum (s := univ) fun (y : BitString n) _ =>
+      show (if f y = true then ψ₁ y else 0) ≤ μ₁ y by cases f y <;> simp [μ₁]]
   let Ψ : BitString (m * n) → ℝ := fun x =>
     ((∏ i : Fin m, μ₁ (block x i)) - (∏ i : Fin m, μ₀ (block x i))) - ∏ i : Fin m, ψ₀ (block x i)
   have hnor_false {x : BitString (m * n)} (hx : norComp m f x = false) :
       ∏ i : Fin m, μ₀ (block x i) = 0 := by
-    have hnot : ¬ ∀ i : Fin m, f (block x i) = false := fun hall =>
-      Bool.false_ne_true (hx ▸ norComp_eq_true_iff.2 hall)
-    push Not at hnot
-    obtain ⟨i₀, hi₀⟩ := hnot
-    exact prod_eq_zero (mem_univ i₀)
-      (max_eq_right (by linarith [(htrue _ (Bool.eq_true_of_not_eq_false hi₀)).1]))
+    obtain ⟨i₀, hi₀⟩ : ∃ i : Fin m, f (block x i) = true :=
+      decide_eq_true_iff.1 ((Bool.not_eq_false' _).mp hx)
+    exact prod_eq_zero (mem_univ i₀) (max_eq_right (neg_nonpos.2 (htrue _ hi₀).1))
   have hnor_true {x : BitString (m * n)} (hx : norComp m f x = true) :
       Ψ x = -(∏ i : Fin m, μ₀ (block x i)) := by
-    have heq : ∏ i : Fin m, ψ₀ (block x i) = ∏ i : Fin m, μ₁ (block x i) :=
-      prod_congr rfl fun i _ => hfalse _ (norComp_eq_true_iff.1 hx i)
+    simp only [Ψ, μ₁, prod_congr rfl fun i _ => hfalse _ (norComp_eq_true_iff.1 hx i),
+      sub_right_comm, sub_self, zero_sub]
+  refine ⟨Ψ, Cslib.BooleanAnalysis.hasSignDual_iff_exists_pos.2
+    ⟨Cslib.BooleanAnalysis.hasPureHighDegree_iff.2 fun S hS => ?_, fun x => ?_, ?_⟩⟩
+  · have hmd1 : 1 ≤ m * d₀ := Nat.mul_pos hm hd₀
     dsimp only [Ψ]
-    rw [heq]
-    ring
-  refine ⟨Ψ, hasSignDual_of_sum_abs_pos ?_ ?_ ?_⟩
-  · intro S hS
-    have hmd1 : 1 ≤ min (m * d₀) d₁ := le_min (Nat.mul_pos hm hd₀) hd₁
-    rw [show fourierCoeff Ψ S =
-        fourierCoeff (fun x => (∏ i, μ₁ (block x i)) - ∏ i, μ₀ (block x i)) S -
-          fourierCoeff (fun x => ∏ i, ψ₀ (block x i)) S from fourierCoeff_sub _ _ S,
+    rw [fourierCoeff_sub,
       fourierCoeff_prod_sub_prod_eq_zero (d₁ := d₁)
         (fun T hT => by simpa only [funext hμ_sub] using h1_orth T hT) S (by omega),
       fourierCoeff_prod_eq_zero_of_orth h0_orth S (by omega), sub_self]
-  · intro x
-    cases hFx : norComp m f x
-    · rw [signVal_false]
-      have hprod_le : ∏ i : Fin m, ψ₀ (block x i) ≤ ∏ i : Fin m, μ₁ (block x i) :=
-        (le_abs_self _).trans <| by
-          rw [abs_prod]
-          exact Finset.prod_le_prod₀ (fun _ _ => abs_nonneg _) (fun i _ => hσ_abs_le _)
+  · cases hFx : norComp m f x
+    · rw [signVal_false, one_mul]
+      have hprod_le := (le_abs_self (∏ i : Fin m, ψ₀ (block x i))).trans <|
+        (abs_prod _ _).trans_le <| prod_le_prod₀ (fun _ _ => abs_nonneg _) fun i _ => hσ_abs_le _
       dsimp only [Ψ]
       rw [hnor_false hFx]
       linarith
-    · rw [signVal_true, hnor_true hFx]
-      have hnn : 0 ≤ ∏ i : Fin m, μ₀ (block x i) := prod_nonneg fun _ _ => le_max_right _ _
-      linarith
-  · have hsum_eq : ∑ x : BitString (m * n), ∏ i : Fin m, μ₀ (block x i) =
-        (∑ y : BitString n, μ₀ y) ^ m := by
-      rw [Fintype.sum_equiv blocksEquiv (fun x => ∏ i : Fin m, μ₀ (block x i))
-          (fun X => ∏ i : Fin m, μ₀ (X i)) (fun _ => rfl),
-        ← Fintype.prod_sum (fun (_ : Fin m) (y : BitString n) => μ₀ y),
-        prod_const, card_univ, Fintype.card_fin]
-    refine (pow_pos hμ₀_sum_pos m).trans_le (hsum_eq ▸ sum_le_sum fun x _ => ?_)
-    cases hFx : norComp m f x
-    · rw [hnor_false hFx]
-      exact abs_nonneg _
-    · rw [hnor_true hFx, abs_neg]
-      exact le_abs_self _
+    · rw [signVal_true, hnor_true hFx, neg_one_mul, neg_neg]
+      exact prod_nonneg fun _ _ => le_max_right _ _
+  · obtain ⟨y₀, _, hy₀⟩ :=
+      exists_lt_of_sum_lt (s := univ) (f := fun _ => (0 : ℝ)) (by simpa using hμ₀_sum_pos)
+    have hfy₀ : f y₀ = false := Bool.eq_false_iff.2 fun h =>
+      (max_eq_right (neg_nonpos.2 (htrue y₀ h).1)).symm.not_lt hy₀
+    refine ⟨blocksEquiv.symm fun _ => y₀, ?_⟩
+    have hx₀ : norComp m f (blocksEquiv.symm fun _ => y₀) = true :=
+      norComp_eq_true_iff.2 fun _ => by simpa using hfy₀
+    rw [hx₀, signVal_true, hnor_true hx₀, neg_one_mul, neg_neg]
+    exact prod_pos fun _ _ => by simpa using hy₀
 
 /-- **Sherstov's log-free hardness amplification from one-sided approximate degree to threshold
 degree** [Sherstov2018Breaking]: if `f` has no one-sided `1 / 3`-approximating polynomial of degree
@@ -545,15 +474,13 @@ private theorem elementDistinctness_embedFinVec_iff {K N b : ℕ} (hNb : N ≤ 2
     refine Fin.ext (Nat.eq_of_testBit_eq fun t => ?_)
     by_cases ht : t < b
     · exact congrFun h ⟨t, ht⟩
-    · have hbt : 2 ^ b ≤ 2 ^ t := Nat.pow_le_pow_right (by decide) (by omega)
-      rw [Nat.testBit_eq_false_of_lt (y₁.isLt.trans_le (hNb.trans hbt)),
-        Nat.testBit_eq_false_of_lt (y₂.isLt.trans_le (hNb.trans hbt))]
-  have hblock (i : Fin K) :
-      block (embedFinVec f) i = fun l : Fin b => (f i).val.testBit l.val :=
-    funext fun l => by simp [block, embedFinVec]
-  rw [Cslib.Circuits.Boolean.elementDistinctness, decide_eq_true_iff]
-  exact ⟨fun hinj _ _ h => hinj (by rw [hblock, hblock, h]),
-    fun hinj _ _ h => hinj (hbits_inj (by rwa [hblock, hblock] at h))⟩
+    · have hbt := hNb.trans (Nat.pow_le_pow_right (by decide) (by omega : b ≤ t))
+      rw [Nat.testBit_eq_false_of_lt (y₁.isLt.trans_le hbt),
+        Nat.testBit_eq_false_of_lt (y₂.isLt.trans_le hbt)]
+  have hblock : block (embedFinVec f) =
+      (fun y : Fin N => fun l : Fin b => y.val.testBit l.val) ∘ f :=
+    funext fun i => funext fun l => by simp [block, embedFinVec]
+  rw [Cslib.Circuits.Boolean.elementDistinctness, decide_eq_true_iff, hblock, hbits_inj.of_comp_iff]
 
 /-- Pulling back a Boolean polynomial `p ∈ lowDegree ℝ (Fin (K * b)) d` (`0 < K`) along
 `embedFinVec` yields a degree-`d` indicator-product polynomial on `Fin K → Fin N`. -/
@@ -561,63 +488,29 @@ private theorem isIndPolyMap_of_mem_lowDegree_embedFinVec {K N b d : ℕ} (hK : 
     {p : BitString (K * b) → ℝ} (hp : p ∈ lowDegree ℝ (Fin (K * b)) d) :
     Cslib.Quantum.IsIndPolyMap d (fun f : Fin K → Fin N => p (embedFinVec f)) := by
   classical
-  have hchi (S : Finset (Fin (K * b))) (hS : #S ≤ d) :
-      Cslib.Quantum.IsIndPolyMap d (fun f : Fin K → Fin N => chi ℝ S (embedFinVec f)) := by
-    let eS : Fin #S ≃ {q : Fin (K * b) // q ∈ S} := (Fintype.equivFinOfCardEq (by simp)).symm
-    let xs : Fin d → Fin K := fun j =>
-      if hj : j.val < #S then (finProdFinEquiv.symm (eS ⟨j.val, hj⟩).val).1 else ⟨0, hK⟩
-    let α : Fin d → Fin N → ℝ := fun j y =>
-      if hj : j.val < #S then
-        (-1 : ℝ) ^ (y.val.testBit (finProdFinEquiv.symm (eS ⟨j.val, hj⟩).val).2.val).toNat
-      else 1
-    refine ⟨fun u => if u.1 = xs then ∏ j : Fin d, α j (u.2 j) else 0, fun f => ?_⟩
-    have hchi_eq : chi ℝ S (embedFinVec f) = ∏ j : Fin d, α j (f (xs j)) := by
-      rw [chi, ← Finset.prod_coe_sort S, ← Fintype.prod_equiv eS _ _ fun _ => rfl]
-      have hsplit : (∏ j : Fin d, α j (f (xs j))) =
-          ∏ j ∈ univ.filter fun j : Fin d => j.val < #S, α j (f (xs j)) :=
-        (Finset.prod_subset (subset_univ _) fun j _ hj => by
-          have : ¬ j.val < #S := by simpa using hj
-          simp [α, this]).symm
-      rw [hsplit]
-      exact Finset.prod_bij (fun (j : Fin #S) _ => ⟨j.val, lt_of_lt_of_le j.isLt hS⟩)
-        (fun j _ => mem_filter.2 ⟨mem_univ _, j.isLt⟩)
-        (fun _ _ _ _ h => Fin.ext (by simpa [Fin.ext_iff] using h))
-        (fun j hj => ⟨⟨j.val, (mem_filter.1 hj).2⟩, mem_univ _, Fin.ext rfl⟩)
-        (fun j _ => by simp only [α, xs, embedFinVec, j.isLt, ↓reduceDIte])
-    dsimp only
-    rw [hchi_eq, Fintype.sum_prod_type, Finset.sum_eq_single xs]
-    · simp only [↓reduceIte, ← Finset.prod_mul_distrib]
-      rw [← Fintype.prod_sum fun j y => α j y * (if f (xs j) = y then (1 : ℝ) else 0)]
-      exact prod_congr rfl fun j _ => by simp
-    · intro _ _ hx; simp [hx]
-    · intro h; exact (h (mem_univ _)).elim
-  have hp_exp (f : Fin K → Fin N) :
-      p (embedFinVec f) = ∑ S ∈ (univ.filter fun S : Finset (Fin (K * b)) => #S ≤ d),
-        fourierCoeff p S * chi ℝ S (embedFinVec f) := by
-    rw [← sum_fourierCoeff_mul_chi p (embedFinVec f)]
-    refine (Finset.sum_subset (subset_univ _) fun S _ hS => ?_).symm
-    have hgt : d < #S := Nat.lt_of_not_ge (by simpa using hS)
-    rw [(mem_lowDegree_iff_fourierCoeff_eq_zero.1 hp) S hgt, zero_mul]
-  simpa only [← hp_exp] using
-    Cslib.Quantum.IsIndPolyMap.sum (univ.filter fun S : Finset (Fin (K * b)) => #S ≤ d)
-      (fun S f => fourierCoeff p S * chi ℝ S (embedFinVec f))
-      fun S hS => (hchi S (mem_filter.1 hS).2).smul (fourierCoeff p S)
-
-private theorem exists_perm_agree_on_embedding {n k : ℕ} (x y : Fin k ↪ Fin n) :
-    ∃ π : Equiv.Perm (Fin n), ∀ j : Fin k, π (x j) = y j := by
-  have hcard :
-      (Finset.univ.filter fun π : Equiv.Perm (Fin n) => ∀ j : Fin k, π (x j) = y j).card =
-        (n - k).factorial := by
-    convert Equiv.Perm.card_filter_forall_embedding_eq x y <;> simp [Fintype.card_fin]
-  obtain ⟨π, hπ⟩ := Finset.card_pos.1 (hcard ▸ Nat.factorial_pos _)
-  exact ⟨π, (mem_filter.1 hπ).2⟩
-
-private theorem exp_neg_fifteen_fourths_le_one_fifth : Real.exp (-(15 / 4 : ℝ)) ≤ 1 / 5 := by
-  have hsq : (23 / 8 : ℝ) ^ 2 ≤ Real.exp (15 / 4 : ℝ) := by
-    rw [show (15 / 4 : ℝ) = 15 / 8 + 15 / 8 by norm_num, Real.exp_add, ← sq]
-    exact pow_le_pow_left₀ (by norm_num) (by linarith [Real.add_one_le_exp (15 / 8 : ℝ)]) 2
-  rw [Real.exp_neg, ← one_div, one_div_le (Real.exp_pos _) (by norm_num)]
-  nlinarith
+  refine Submodule.span_induction ?_ (Cslib.Quantum.IsIndPolyMap.const hK 0)
+    (fun _ _ _ _ h₁ h₂ => h₁.add h₂) (fun a _ _ h => h.smul a) hp
+  rintro _ ⟨S, hS : #S ≤ d, rfl⟩
+  let eS : Fin #S ≃ {q : Fin (K * b) // q ∈ S} := (Fintype.equivFinOfCardEq (by simp)).symm
+  let xs : Fin d → Fin K := fun j =>
+    if hj : j.val < #S then (finProdFinEquiv.symm (eS ⟨j.val, hj⟩).val).1 else ⟨0, hK⟩
+  let α : Fin d → Fin N → ℝ := fun j y =>
+    if hj : j.val < #S then
+      bitVal ℝ (y.val.testBit (finProdFinEquiv.symm (eS ⟨j.val, hj⟩).val).2.val)
+    else 1
+  refine ⟨fun u => if u.1 = xs then ∏ j : Fin d, α j (u.2 j) else 0, fun f => ?_⟩
+  have hmon : monomial ℝ S (embedFinVec f) = ∏ j : Fin d, α j (f (xs j)) := by
+    rw [monomial, ← prod_coe_sort S, ← Fintype.prod_equiv eS _ _ fun _ => rfl,
+      ← prod_subset (subset_univ (univ.image (Fin.castLE hS))) fun j _ hj => by
+        simp [α, show ¬ j.val < #S from fun h => hj (mem_image.2 ⟨⟨j.val, h⟩, mem_univ _, rfl⟩)],
+      prod_image fun _ _ _ _ h => Fin.castLE_injective hS h]
+    exact prod_congr rfl fun j _ => by simp [α, xs, embedFinVec, j.isLt]
+  dsimp only
+  rw [hmon, Fintype.sum_prod_type]
+  simp only [ite_mul, zero_mul, sum_ite_irrel, sum_const_zero, sum_ite_eq', mem_univ, ↓reduceIte,
+    ← prod_mul_distrib]
+  rw [← Fintype.prod_sum fun j y => α j y * (if f (xs j) = y then (1 : ℝ) else 0)]
+  exact prod_congr rfl fun j _ => by simp
 
 /-- Birthday-paradox collision-avoidance probability bound: for `t ≥ 2`, `K = 8 * t`,
 `N = 8 * t ^ 2`, and a `2`-to-`1` function `g : Fin N → Fin N`, at most `1 / 5` of all
@@ -631,74 +524,58 @@ private theorem card_perm_injective_comp_twoToOne_div_le {t : ℕ} (ht : 2 ≤ t
   classical
   let K : ℕ := 8 * t
   let N : ℕ := 8 * t ^ 2
-  have hKN : K ≤ N := by
-    dsimp only [K, N]
-    nlinarith
-  have h2KN : 2 * K ≤ N := by
-    dsimp only [K, N]
-    nlinarith
+  have h2KN : 2 * K ≤ N := show 2 * (8 * t) ≤ 8 * t ^ 2 from by nlinarith
+  have hKN : K ≤ N := by omega
   let f₀ : Fin K ↪ Fin N := ⟨Fin.castLE hKN, Fin.castLE_injective hKN⟩
   let A : Finset (Equiv.Perm (Fin N)) :=
     univ.filter fun τ => Function.Injective (fun i : Fin K => g (τ (f₀ i)))
   let E_inj : Finset (Fin K ↪ Fin N) := univ.filter fun e => Function.Injective (g ∘ e)
   have hA_card : A.card = E_inj.card * (N - K).factorial := by
-    let rest (τ : Equiv.Perm (Fin N)) : Fin K ↪ Fin N :=
-      ⟨fun i => τ (f₀ i), τ.injective.comp f₀.injective⟩
-    rw [Finset.card_eq_sum_card_fiberwise (s := A) (f := rest) (t := E_inj)
-      (fun _ hτ => mem_filter.2 ⟨mem_univ _, (mem_filter.1 hτ).2⟩)]
-    have hfib : ∀ e ∈ E_inj, (A.filter fun τ => rest τ = e).card = (N - K).factorial := by
-      intro e he
-      have heq : (A.filter fun τ => rest τ = e) =
-          univ.filter fun τ : Equiv.Perm (Fin N) => ∀ i : Fin K, τ (f₀ i) = e i := by
-        ext τ
-        simp only [A, rest, mem_filter, mem_univ, true_and, Function.Embedding.ext_iff]
-        exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨fun _ _ hab =>
-          (mem_filter.1 he).2 (by simpa only [Function.comp_apply, h] using hab), h⟩⟩
-      rw [heq]
-      convert Equiv.Perm.card_filter_forall_embedding_eq f₀ e <;> simp [Fintype.card_fin]
-    rw [Finset.sum_congr rfl hfib, Finset.sum_const, smul_eq_mul]
-  have hratio_eq : (A.card : ℝ) / (N.factorial : ℝ) =
-      ∏ j ∈ range K, (((N - 2 * j : ℕ) : ℝ) / ((N - j : ℕ) : ℝ)) := by
-    rw [hA_card, hg.card_injective_comp, ← Nat.factorial_mul_descFactorial hKN,
-      mul_comm (N - K).factorial, Nat.cast_mul, Nat.cast_mul,
-      mul_div_mul_right _ _ (by exact_mod_cast (Nat.factorial_pos (N - K)).ne'),
-      Nat.descFactorial_eq_prod_range, Nat.cast_prod, Nat.cast_prod, Finset.prod_div_distrib]
-  have hterm_le : ∀ j ∈ range K,
-      (((N - 2 * j : ℕ) : ℝ) / ((N - j : ℕ) : ℝ)) ≤ Real.exp (-(j : ℝ) / (N : ℝ)) := by
-    intro j hj
-    have hjK : j < K := mem_range.1 hj
-    have hNj_pos : (0 : ℝ) < ((N - j : ℕ) : ℝ) := by exact_mod_cast (by omega : 0 < N - j)
-    have h2j' : ((N - 2 * j : ℕ) : ℝ) = ((N - j : ℕ) : ℝ) - (j : ℝ) := by
-      have : (N - 2 * j) + j = N - j := by omega
-      cast_linarith
-    have hj_div : (j : ℝ) / (N : ℝ) ≤ (j : ℝ) / ((N - j : ℕ) : ℝ) :=
-      div_le_div_of_nonneg_left (Nat.cast_nonneg j) hNj_pos (by exact_mod_cast Nat.sub_le N j)
-    calc (((N - 2 * j : ℕ) : ℝ) / ((N - j : ℕ) : ℝ))
-        = 1 - (j : ℝ) / ((N - j : ℕ) : ℝ) := by rw [h2j', sub_div, div_self hNj_pos.ne']
-      _ ≤ -(j : ℝ) / (N : ℝ) + 1 := by
-          rw [neg_div]
-          linarith
-      _ ≤ Real.exp (-(j : ℝ) / (N : ℝ)) := Real.add_one_le_exp _
-  have hprod_le : (∏ j ∈ range K, (((N - 2 * j : ℕ) : ℝ) / ((N - j : ℕ) : ℝ))) ≤
-      Real.exp (-((∑ j ∈ range K, (j : ℝ)) / (N : ℝ))) := by
-    calc (∏ j ∈ range K, (((N - 2 * j : ℕ) : ℝ) / ((N - j : ℕ) : ℝ)))
-        ≤ ∏ j ∈ range K, Real.exp (-(j : ℝ) / (N : ℝ)) :=
-          Finset.prod_le_prod₀ (fun _ _ => by positivity) hterm_le
-      _ = Real.exp (-((∑ j ∈ range K, (j : ℝ)) / (N : ℝ))) := by
-          rw [← Real.exp_sum]
-          congr 1
-          simp_rw [neg_div]
-          rw [sum_neg_distrib, ← sum_div]
-  have hexp_arg : (15 / 4 : ℝ) ≤ (∑ j ∈ range K, (j : ℝ)) / (N : ℝ) := by
-    have hnat : (∑ j ∈ range K, j) * 2 = K * (K - 1) := Finset.sum_range_id_mul_two K
-    have hnat2 : 15 * N ≤ 4 * ∑ j ∈ range K, j := by
-      dsimp only [K, N] at hnat ⊢
-      have hsub : 8 * t - 1 + 1 = 8 * t := Nat.sub_add_cancel (by omega)
-      nlinarith
-    rw [le_div_iff₀ (by exact_mod_cast (by omega : 0 < N) : (0 : ℝ) < N), ← Nat.cast_sum]
-    cast_linarith
-  exact hratio_eq ▸ hprod_le.trans
-    ((Real.exp_le_exp.2 (by linarith)).trans exp_neg_fifteen_fourths_le_one_fifth)
+    rw [card_eq_sum_card_fiberwise (s := A)
+      (f := fun τ : Equiv.Perm (Fin N) => f₀.trans τ.toEmbedding)
+      (t := E_inj) (fun _ hτ => mem_filter.2 ⟨mem_univ _, (mem_filter.1 hτ).2⟩),
+      sum_congr rfl fun e he => show (A.filter fun τ => f₀.trans τ.toEmbedding = e).card =
+        (N - K).factorial from by
+          convert Equiv.Perm.card_filter_forall_embedding_eq f₀ e using 1
+          · congr 1
+            ext τ
+            simp only [A, mem_filter, mem_univ, true_and, Function.Embedding.ext_iff,
+              Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
+            exact ⟨And.right, fun h => ⟨fun _ _ hab =>
+              (mem_filter.1 he).2 (by simpa only [Function.comp_apply, h] using hab), h⟩⟩
+          · simp [Fintype.card_fin],
+      sum_const, smul_eq_mul]
+  have hN : (0 : ℝ) < N := by exact_mod_cast (by omega : 0 < N)
+  calc (A.card : ℝ) / (N.factorial : ℝ)
+      = ∏ j ∈ range K, (((N - 2 * j : ℕ) : ℝ) / ((N - j : ℕ) : ℝ)) := by
+          rw [hA_card, hg.card_injective_comp, ← Nat.factorial_mul_descFactorial hKN,
+            mul_comm (N - K).factorial, Nat.cast_mul, Nat.cast_mul,
+            mul_div_mul_right _ _ (by exact_mod_cast (Nat.factorial_pos (N - K)).ne'),
+            Nat.descFactorial_eq_prod_range, Nat.cast_prod, Nat.cast_prod, prod_div_distrib]
+    _ ≤ ∏ j ∈ range K, Real.exp (-((j : ℝ) / N)) :=
+        prod_le_prod₀ (fun _ _ => by positivity) fun j hj =>
+          le_trans (by
+            have hjK : j < K := mem_range.1 hj
+            rw [div_le_iff₀ (by exact_mod_cast (by omega : 0 < N - j)),
+              Nat.cast_sub (by omega), Nat.cast_sub (by omega)]
+            field_simp
+            push_cast
+            nlinarith [sq_nonneg (j : ℝ)]) (Real.add_one_le_exp _)
+    _ = Real.exp (-((∑ j ∈ range K, (j : ℝ)) / N)) := by
+        rw [← Real.exp_sum, sum_neg_distrib, ← sum_div]
+    _ ≤ Real.exp (-3) := Real.exp_le_exp.2 <| by
+        rw [neg_le_neg_iff, le_div_iff₀ hN, ← Nat.cast_sum]
+        have := Finset.sum_range_id_mul_two K
+        have : K - 1 + 1 = K := Nat.sub_add_cancel (by omega)
+        have : 3 * N ≤ ∑ j ∈ range K, j := by
+          dsimp only [K, N] at *
+          nlinarith
+        cast_linarith
+    _ ≤ 1 / 5 := by
+        rw [Real.exp_neg, ← one_div, one_div_le (Real.exp_pos _) (by norm_num)]
+        linarith [show (1 + 1 : ℝ) ^ 3 ≤ Real.exp 3 by
+          simpa [← Real.exp_natCast_mul] using
+            pow_le_pow_left₀ (by norm_num) (Real.add_one_le_exp (1 : ℝ)) 3]
 
 /-- **Parameterized birthday-paradox reduction from Element Distinctness to Collision**
 [AaronsonShi2004], [Kutin2005], [BunThaler2015]: for `t ≥ 2`, `K = 8 * t`, `N = 8 * t ^ 2`, if a
@@ -715,64 +592,47 @@ private theorem le_mul_cube_of_isIndPolyMap_elementDistinctness {t d : ℕ} {c :
   classical
   let K : ℕ := 8 * t
   let N : ℕ := 8 * t ^ 2
-  have hK_pos : 0 < K := by dsimp [K]; omega
-  have hKN : K ≤ N := by dsimp [K, N]; nlinarith
+  have hKN : K ≤ N := show 8 * t ≤ 8 * t ^ 2 from by nlinarith
   let f₀ : Fin K → Fin N := Fin.castLE hKN
-  have hf₀_inj : Function.Injective f₀ := Fin.castLE_injective hKN
-  have hqED_Icc (f : Fin K → Fin N) : qED f ∈ Set.Icc (0 : ℝ) 1 := by
-    by_cases hf : Function.Injective f
-    · rw [hq_inj f hf]; exact ⟨by norm_num, le_rfl⟩
-    · exact ⟨(hq_noninj f hf).1, by linarith [(hq_noninj f hf).2]⟩
+  have hqED_Icc (f : Fin K → Fin N) : qED f ∈ Set.Icc (0 : ℝ) 1 :=
+    if hf : Function.Injective f then by simp [hq_inj f hf]
+    else ⟨(hq_noninj f hf).1, by linarith [(hq_noninj f hf).2]⟩
   let Pcol : (Fin N → Fin N) → ℝ := fun g =>
     1 - 𝔼 τ : Equiv.Perm (Fin N), qED (fun i : Fin K => g (τ (f₀ i)))
   have hPcol_poly : Cslib.Quantum.IsIndPolyMap d Pcol := by
-    have hE := Cslib.Quantum.IsIndPolyMap.expect _ fun τ : Equiv.Perm (Fin N) =>
-      hq_poly.comp id (fun i => τ (f₀ i))
-    have hsub := (Cslib.Quantum.IsIndPolyMap.const (lt_of_lt_of_le hK_pos hKN) 1).add (hE.smul (-1))
-    rw [show (fun g : Fin N → Fin N => (1 : ℝ) + -1 *
-        𝔼 τ : Equiv.Perm (Fin N), qED (id ∘ g ∘ fun i => τ (f₀ i))) = Pcol from
-      funext fun g => by
-        change (1 : ℝ) + -1 * 𝔼 τ : Equiv.Perm (Fin N), qED (fun i => g (τ (f₀ i))) = _
-        dsimp [Pcol]
-        ring] at hsub
-    exact hsub
-  have hPcol_Icc (g : Fin N → Fin N) : Pcol g ∈ Set.Icc (0 : ℝ) 1 := by
-    have h0 : (0 : ℝ) ≤ 𝔼 τ : Equiv.Perm (Fin N), qED (fun i => g (τ (f₀ i))) :=
-      Finset.expect_nonneg fun _ _ => (hqED_Icc _).1
-    have h1 : (𝔼 τ : Equiv.Perm (Fin N), qED (fun i => g (τ (f₀ i)))) ≤ 1 :=
-      (Finset.expect_le_expect fun _ _ => (hqED_Icc _).2).trans_eq (Fintype.expect_const _)
-    exact ⟨by dsimp [Pcol]; linarith, by dsimp [Pcol]; linarith⟩
+    convert (Cslib.Quantum.IsIndPolyMap.const (by omega) 1).add
+      ((Cslib.Quantum.IsIndPolyMap.expect _ fun τ : Equiv.Perm (Fin N) =>
+        hq_poly.comp id fun i => τ (f₀ i)).smul (-1)) using 1
+    funext g
+    simp only [Pcol, neg_one_mul, ← sub_eq_add_neg]
+    rfl
+  have hPcol_Icc (g : Fin N → Fin N) : Pcol g ∈ Set.Icc (0 : ℝ) 1 :=
+    ⟨sub_nonneg.2 <| (expect_le_expect fun _ _ => (hqED_Icc _).2).trans_eq (Fintype.expect_const _),
+      sub_le_self 1 (expect_nonneg fun _ _ => (hqED_Icc _).1)⟩
   have hPcol_inj (g : Fin N → Fin N) (hg : Function.Injective g) : Pcol g ≤ 0 := by
-    have hall (τ : Equiv.Perm (Fin N)) : qED (fun i => g (τ (f₀ i))) = 1 :=
-      hq_inj _ (hg.comp (τ.injective.comp hf₀_inj))
-    have hE : (𝔼 τ : Equiv.Perm (Fin N), qED (fun i => g (τ (f₀ i)))) = 1 := by simp [hall]
-    dsimp only [Pcol]
-    linarith
+    rw [show Pcol g = 1 - 𝔼 _τ : Equiv.Perm (Fin N), (1 : ℝ) from congrArg (1 - ·)
+        (expect_congr rfl fun τ _ =>
+          hq_inj _ (hg.comp (τ.injective.comp (Fin.castLE_injective hKN)))),
+      Fintype.expect_const, sub_self]
   have hPcol_two (g : Fin N → Fin N) (hg : Cslib.Quantum.IsTwoToOne g) :
       (4 / 5 : ℝ) * (1 - c) ≤ Pcol g := by
     let A : Finset (Equiv.Perm (Fin N)) :=
       univ.filter fun τ => Function.Injective (fun i : Fin K => g (τ (f₀ i)))
     have hE_le : (𝔼 τ : Equiv.Perm (Fin N), qED (fun i => g (τ (f₀ i)))) ≤
-        c + (1 - c) * ((A.card : ℝ) / (N.factorial : ℝ)) := by
-      calc 𝔼 τ : Equiv.Perm (Fin N), qED (fun i => g (τ (f₀ i)))
-          ≤ 𝔼 τ : Equiv.Perm (Fin N), (c + if τ ∈ A then 1 - c else 0) :=
-            Finset.expect_le_expect fun τ _ => by
-              by_cases hτ : τ ∈ A
-              · rw [ite_eq_left hτ, hq_inj _ (mem_filter.1 hτ).2]; linarith
-              · rw [ite_eq_right hτ, add_zero]
-                exact (hq_noninj _ (by simpa [A] using hτ)).2
-        _ = c + (1 - c) * ((A.card : ℝ) / (N.factorial : ℝ)) := by
-            rw [Fintype.expect_eq_sum_div_card, Fintype.card_perm, Fintype.card_fin,
-              sum_add_distrib, Finset.sum_const, card_univ, Fintype.card_perm, Fintype.card_fin,
-              nsmul_eq_mul, Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
-              nsmul_eq_mul, Finset.filter_mem_eq_inter, Finset.univ_inter]
-            have hfac_ne : (N.factorial : ℝ) ≠ 0 := by exact_mod_cast (Nat.factorial_pos N).ne'
-            field_simp [hfac_ne]
-    have hratio_le := card_perm_injective_comp_twoToOne_div_le ht hg
-    dsimp only [Pcol]; nlinarith
-  have hN_le := Cslib.Quantum.collision_isIndPoly_lower_bound ⟨4 * t ^ 2, by dsimp [N]; ring⟩
+        c + (1 - c) * ((A.card : ℝ) / (N.factorial : ℝ)) :=
+      (expect_le_expect (g := fun τ => c + if τ ∈ A then 1 - c else 0) fun τ _ => by
+        by_cases hτ : τ ∈ A
+        · rw [ite_eq_left hτ, hq_inj _ (mem_filter.1 hτ).2, add_sub_cancel]
+        · simpa [hτ] using (hq_noninj _ (by simpa [A] using hτ)).2).trans_eq <| by
+          rw [expect_add_distrib, Fintype.expect_const, Fintype.expect_eq_sum_div_card,
+            sum_ite_mem, univ_inter, sum_const, nsmul_eq_mul, Fintype.card_perm, Fintype.card_fin]
+          ring
+    dsimp only [Pcol]
+    nlinarith [card_perm_injective_comp_twoToOne_div_le ht hg]
+  have hN_le := Cslib.Quantum.collision_isIndPoly_lower_bound
+    ⟨4 * t ^ 2, show 8 * t ^ 2 = 4 * t ^ 2 + 4 * t ^ 2 from by ring⟩
     hPcol_poly hPcol_Icc (a := 0) (b := (4 / 5 : ℝ) * (1 - c)) (by linarith) hPcol_inj hPcol_two
-  dsimp only [N] at hN_le; omega
+  omega
 
 /-- **Orbit-average one-sided degree reduction for `elementDistinctness`**: for `t ≥ 2`,
 `K = 8 * t`, `N = 8 * t ^ 2 ≤ 2 ^ b`, and `0 ≤ ε ≤ 7 / 17`, any `p ∈ lowDegree ℝ (Fin (K * b)) d`
@@ -788,58 +648,48 @@ private theorem le_mul_cube_of_orbitAvg_elementDistinctness {t b d : ℕ} {ε : 
   classical
   let K : ℕ := 8 * t
   let N : ℕ := 8 * t ^ 2
-  have hK_pos : 0 < K := by dsimp [K]; omega
-  have hKN : K ≤ N := by dsimp [K, N]; nlinarith
+  have hK_pos : 0 < K := by omega
+  have hKN : K ≤ N := show 8 * t ≤ 8 * t ^ 2 from by nlinarith
   let pBar : (Fin K → Fin N) → ℝ := fun f =>
     𝔼 π : Equiv.Perm (Fin K), 𝔼 σ : Equiv.Perm (Fin N), p (embedFinVec (σ ∘ f ∘ π))
   have hpBar_perm (f : Fin K → Fin N) (σ₀ : Equiv.Perm (Fin N)) : pBar (σ₀ ∘ f) = pBar f :=
-    Finset.expect_congr rfl fun π _ => by
-      rw [← Fintype.expect_equiv (Equiv.mulRight σ₀⁻¹) _ _ fun _ => rfl]
-      exact Finset.expect_congr rfl fun σ _ => by congr 2; funext i; simp [Function.comp]
+    expect_congr rfl fun π _ =>
+      (Fintype.expect_equiv (Equiv.mulRight σ₀⁻¹) _ _ fun _ => rfl).symm.trans <|
+        expect_congr rfl fun σ _ => congrArg (fun g => p (embedFinVec g)) (funext fun i => by simp)
   let f₀ : Fin K → Fin N := Fin.castLE hKN
   set C : ℝ := pBar f₀
   have hC_pos : 0 < C := by linarith
   have hpBar_inj (f : Fin K → Fin N) (hf : Function.Injective f) : pBar f = C := by
-    obtain ⟨σ₀, hσ₀⟩ := exists_perm_agree_on_embedding ⟨f₀, Fin.castLE_injective hKN⟩ ⟨f, hf⟩
+    obtain ⟨σ₀, hσ₀⟩ := card_pos.1
+      ((Equiv.Perm.card_filter_forall_embedding_eq ⟨f₀, Fin.castLE_injective hKN⟩ ⟨f, hf⟩) ▸
+        Nat.factorial_pos _)
+    simp only [mem_filter, mem_univ, true_and] at hσ₀
     rw [← show σ₀ ∘ f₀ = f from funext hσ₀, hpBar_perm]
-  have hpBar_noninj (f : Fin K → Fin N) (hf : ¬ Function.Injective f) : |pBar f| ≤ ε := by
-    have hpt (π : Equiv.Perm (Fin K)) (σ : Equiv.Perm (Fin N)) :
-        |p (embedFinVec (σ ∘ f ∘ π))| ≤ ε := by
-      have hni : ¬ Function.Injective (σ ∘ f ∘ π) := fun hinj => hf fun a b hab =>
-        π.symm.injective (hinj (by simp [Function.comp, hab]))
-      exact hp_false _ (Bool.eq_false_iff.2 fun hval =>
-        hni ((elementDistinctness_embedFinVec_iff hNb _).1 hval))
-    calc |pBar f|
-        ≤ 𝔼 π : Equiv.Perm (Fin K), |𝔼 σ : Equiv.Perm (Fin N), p (embedFinVec (σ ∘ f ∘ π))| :=
-          abs_expect_le _ _
-      _ ≤ 𝔼 π : Equiv.Perm (Fin K), 𝔼 σ : Equiv.Perm (Fin N), |p (embedFinVec (σ ∘ f ∘ π))| :=
-          Finset.expect_le_expect fun _ _ => abs_expect_le _ _
-      _ ≤ 𝔼 _π : Equiv.Perm (Fin K), 𝔼 _σ : Equiv.Perm (Fin N), ε :=
-          Finset.expect_le_expect fun π _ => Finset.expect_le_expect fun σ _ => hpt π σ
-      _ = ε := by simp
+  have hpBar_noninj (f : Fin K → Fin N) (hf : ¬ Function.Injective f) : |pBar f| ≤ ε :=
+    (abs_expect_le _ _).trans <| (expect_le_expect fun π _ =>
+      (abs_expect_le _ _).trans <| (expect_le_expect fun σ _ => hp_false _ <|
+        Bool.eq_false_iff.2 fun hv => hf fun a b hab => π.symm.injective <|
+          (elementDistinctness_embedFinVec_iff hNb _).1 hv (by simp [hab])).trans_eq
+        (Fintype.expect_const _)).trans_eq (Fintype.expect_const _)
   have h1ε_pos : 0 < 1 + ε := by linarith
-  let qED : (Fin K → Fin N) → ℝ := fun f => (1 + ε)⁻¹ * (pBar f / C + ε)
+  let qED : (Fin K → Fin N) → ℝ := fun f => (1 + ε)⁻¹ * (C⁻¹ * pBar f) + (1 + ε)⁻¹ * ε
   have hqED_poly : Cslib.Quantum.IsIndPolyMap d qED := by
-    have hpBar_ind : Cslib.Quantum.IsIndPolyMap d pBar :=
-      Cslib.Quantum.IsIndPolyMap.expect _ fun π => Cslib.Quantum.IsIndPolyMap.expect _ fun σ =>
-        (isIndPolyMap_of_mem_lowDegree_embedFinVec hK_pos hp_deg).comp σ π
-    have hadd := ((hpBar_ind.smul C⁻¹).smul (1 + ε)⁻¹).add
-      (Cslib.Quantum.IsIndPolyMap.const hK_pos ((1 + ε)⁻¹ * ε))
-    simpa only [show (fun f => (1 + ε)⁻¹ * (C⁻¹ * pBar f) + (1 + ε)⁻¹ * ε) = qED from
-      funext fun f => by dsimp only [qED]; ring] using hadd
+    convert (((Cslib.Quantum.IsIndPolyMap.expect _ fun π : Equiv.Perm (Fin K) =>
+      Cslib.Quantum.IsIndPolyMap.expect _ fun σ : Equiv.Perm (Fin N) =>
+        (isIndPolyMap_of_mem_lowDegree_embedFinVec hK_pos hp_deg).comp σ π).smul C⁻¹).smul
+      (1 + ε)⁻¹).add (Cslib.Quantum.IsIndPolyMap.const hK_pos ((1 + ε)⁻¹ * ε)) using 1
   have hqED_inj (f : Fin K → Fin N) (hf : Function.Injective f) : qED f = 1 := by
-    simp only [qED, hpBar_inj f hf, div_self hC_pos.ne', inv_mul_cancel₀ h1ε_pos.ne']
+    simp only [qED, hpBar_inj f hf, inv_mul_cancel₀ hC_pos.ne', ← mul_add,
+      inv_mul_cancel₀ h1ε_pos.ne']
   have hqED_noninj (f : Fin K → Fin N) (hf : ¬ Function.Injective f) :
       qED f ∈ Set.Icc (0 : ℝ) (2 * ε / (1 + ε)) := by
-    have hle_div : |pBar f / C| ≤ ε := by
-      rw [abs_div, abs_of_pos hC_pos]
-      exact (div_le_self (abs_nonneg _) hp_avg).trans (hpBar_noninj f hf)
-    have hbounds := abs_le.1 hle_div
-    dsimp only [qED]
-    refine ⟨mul_nonneg (inv_nonneg.2 h1ε_pos.le) (by linarith), ?_⟩
-    calc (1 + ε)⁻¹ * (pBar f / C + ε)
-        ≤ (1 + ε)⁻¹ * (2 * ε) := mul_le_mul_of_nonneg_left (by linarith) (inv_nonneg.2 h1ε_pos.le)
-      _ = 2 * ε / (1 + ε) := by ring
+    have hdiv : |C⁻¹ * pBar f| ≤ ε :=
+      (by rw [abs_mul, abs_inv, abs_of_pos hC_pos, inv_mul_eq_div] :
+          |C⁻¹ * pBar f| = |pBar f| / C).trans_le <|
+        (div_le_self (abs_nonneg _) hp_avg).trans (hpBar_noninj f hf)
+    simp only [qED, Set.mem_Icc, div_eq_mul_inv]
+    exact ⟨by nlinarith [(abs_le.1 hdiv).1, inv_nonneg.2 h1ε_pos.le],
+      by nlinarith [(abs_le.1 hdiv).2, inv_nonneg.2 h1ε_pos.le]⟩
   exact le_mul_cube_of_isIndPolyMap_elementDistinctness ht
     ((div_le_iff₀ h1ε_pos).2 (by linarith)) hqED_poly hqED_inj hqED_noninj
 
@@ -855,45 +705,30 @@ theorem le_mul_cube_of_hasOneSidedApprox_elementDistinctness {t b d : ℕ} {ε :
   rcases Nat.eq_zero_or_pos t with rfl | ht_pos
   · simp
   obtain ⟨p, hp_deg, hp_true, hp_false⟩ := h
-  have hfalse0 : Cslib.Circuits.Boolean.elementDistinctness (8 * t) b (fun _ => false) = false := by
-    rw [Cslib.Circuits.Boolean.elementDistinctness, decide_eq_false_iff_not]
-    intro hinj
-    have h01 : (⟨0, by omega⟩ : Fin (8 * t)) = ⟨1, by omega⟩ := hinj (funext fun _ => rfl)
-    simp at h01
+  have hfalse0 : Cslib.Circuits.Boolean.elementDistinctness (8 * t) b (fun _ => false) = false :=
+    decide_eq_false fun hinj =>
+      absurd (hinj (a₁ := ⟨0, by omega⟩) (a₂ := ⟨1, by omega⟩) rfl) (by simp)
   have hε0 : 0 ≤ ε := (abs_nonneg _).trans (hp_false _ hfalse0)
   by_cases ht2 : 2 ≤ t
   · have hKN : 8 * t ≤ 8 * t ^ 2 := by nlinarith
-    have havg : 1 ≤ 𝔼 π : Equiv.Perm (Fin (8 * t)), 𝔼 σ : Equiv.Perm (Fin (8 * t ^ 2)),
-        p (embedFinVec (σ ∘ Fin.castLE hKN ∘ π)) := by
-      calc (1 : ℝ)
-          = 𝔼 _π : Equiv.Perm (Fin (8 * t)), 𝔼 _σ : Equiv.Perm (Fin (8 * t ^ 2)), (1 : ℝ) := by simp
-        _ ≤ 𝔼 π : Equiv.Perm (Fin (8 * t)), 𝔼 σ : Equiv.Perm (Fin (8 * t ^ 2)),
-              p (embedFinVec (σ ∘ Fin.castLE hKN ∘ π)) :=
-            Finset.expect_le_expect fun π _ => Finset.expect_le_expect fun σ _ =>
-              hp_true _ ((elementDistinctness_embedFinVec_iff hNb _).2
-                (σ.injective.comp ((Fin.castLE_injective hKN).comp π.injective)))
-    exact le_mul_cube_of_orbitAvg_elementDistinctness ht2 hNb hε0 hε hp_deg havg hp_false
-  · have ht1 : t = 1 := by omega
-    subst ht1
-    have hd_pos : 1 ≤ d := by
-      by_contra hd0
-      have hd_eq : d = 0 := by omega
-      subst hd_eq
-      have hconst (x : BitString (8 * 1 * b)) : p x = fourierCoeff p ∅ := by
-        rw [← sum_fourierCoeff_mul_chi p x, Finset.sum_eq_single ∅]
-        · simp
-        · intro S _ hSne
-          rw [(mem_lowDegree_iff_fourierCoeff_eq_zero.1 hp_deg) S
-            (card_pos.2 (ne_empty_iff_nonempty.1 hSne)), zero_mul]
-        · intro hmem; exact (hmem (mem_univ ∅)).elim
-      have ht_val : 1 ≤ p (embedFinVec (id : Fin (8 * 1) → Fin (8 * 1))) :=
-        hp_true _ ((elementDistinctness_embedFinVec_iff (by simpa using hNb) id).2
-          Function.injective_id)
-      have hf_val : |p (fun _ => false)| ≤ ε := hp_false _ hfalse0
-      rw [hconst] at ht_val hf_val
-      linarith [(abs_le.1 hf_val).2]
-    have : 1 ≤ d ^ 3 := Nat.one_le_pow 3 d hd_pos
-    omega
+    exact le_mul_cube_of_orbitAvg_elementDistinctness ht2 hNb hε0 hε hp_deg
+      ((Fintype.expect_const (1 : ℝ)).symm.trans_le <| expect_le_expect fun π _ =>
+        (Fintype.expect_const (1 : ℝ)).symm.trans_le <| expect_le_expect fun σ _ =>
+          hp_true _ ((elementDistinctness_embedFinVec_iff hNb _).2
+            (σ.injective.comp ((Fin.castLE_injective hKN).comp π.injective))))
+      hp_false
+  · obtain rfl : t = 1 := by omega
+    rcases Nat.eq_zero_or_pos d with rfl | hd
+    · have hconst : ∀ x y, p x = p y :=
+        Submodule.span_induction (fun _ ⟨S, hS, h⟩ _ _ => by
+            simp [← h, card_eq_zero.1 (Nat.le_zero.1 hS)])
+          (fun _ _ => rfl) (fun _ _ _ _ h₁ h₂ x y => by simp [h₁ x y, h₂ x y])
+          (fun _ _ _ h x y => by simp [h x y]) hp_deg
+      linarith [hp_true _
+          ((elementDistinctness_embedFinVec_iff (by simpa using hNb) id).2 Function.injective_id),
+        (abs_le.1 (hp_false _ hfalse0)).2,
+        hconst (embedFinVec (id : Fin (8 * 1) → Fin (8 * 1))) (fun _ => false)]
+    · exact (Nat.one_le_pow 3 d hd).trans (Nat.le_mul_of_pos_left _ (by decide))
 
 /-- Cube-parameterized `elementDistinctness` one-sided approximate degree lower bound:
 for every `r ≥ 1`, `elementDistinctness (320 * r ^ 3) (Nat.clog 2 (12800 * r ^ 6))` has no
@@ -902,14 +737,12 @@ private theorem not_hasOneSidedApprox_elementDistinctness_cube {r : ℕ} (hr : 1
     ¬ HasOneSidedApprox (r ^ 2) (1 / 3)
       (Cslib.Circuits.Boolean.elementDistinctness
         (320 * r ^ 3) (Nat.clog 2 (12800 * r ^ 6))) := fun h => by
-  have hr6 : 1 ≤ r ^ 6 := Nat.one_le_pow 6 r hr
-  have h1 : 8 * (40 * r ^ 3) = 320 * r ^ 3 := by ring
-  have h2 : 8 * (40 * r ^ 3) ^ 2 = 12800 * r ^ 6 := by ring
   have hle := le_mul_cube_of_hasOneSidedApprox_elementDistinctness (t := 40 * r ^ 3)
     (b := Nat.clog 2 (12800 * r ^ 6)) (d := r ^ 2) (ε := 1 / 3)
-    (h2 ▸ Nat.le_pow_clog (by decide : 1 < 2) _) (by norm_num) (by rwa [h1])
-  have hL : 1200 * (r ^ 2) ^ 3 = 1200 * r ^ 6 := by ring
-  have hR : (40 * r ^ 3) ^ 2 = 1600 * r ^ 6 := by ring
+    ((show 8 * (40 * r ^ 3) ^ 2 = 12800 * r ^ 6 by ring) ▸ Nat.le_pow_clog (by decide) _)
+    (by norm_num) ((show 8 * (40 * r ^ 3) = 320 * r ^ 3 by ring).symm ▸ h)
+  have : 1 ≤ r ^ 6 := Nat.one_le_pow 6 r hr
+  ring_nf at hle
   omega
 
 /-! ### Part 3: Breaking the Minsky–Papert barrier for depth-3 `AC⁰` -/
@@ -951,65 +784,48 @@ noncomputable def bmpLang : Language Bool :=
   Language.ofSlices bmpSlice
 
 private theorem bmpBitWidth_pos {r : ℕ} (hr : 1 ≤ r) : 1 ≤ bmpBitWidth r := by
-  have hr6 : 1 ≤ r ^ 6 := Nat.one_le_pow 6 r hr
-  exact (Nat.lt_clog_iff_pow_lt (by decide : 1 < 2)).2
-    (by simpa using (by omega : 1 < 12800 * r ^ 6))
+  have := Nat.one_le_pow 6 r hr
+  exact (Nat.lt_clog_iff_pow_lt (by decide)).2 (by omega)
 
 /-- `bmpInputLen` is strictly increasing on positive parameters `r ≥ 1`. -/
 private theorem bmpInputLen_strictMono_of_pos {r₁ r₂ : ℕ} (hr₁ : 1 ≤ r₁) (h : r₁ < r₂) :
-    bmpInputLen r₁ < bmpInputLen r₂ := by
-  have h1 : bmpOuterFanIn r₁ < bmpOuterFanIn r₂ := by dsimp [bmpOuterFanIn]; nlinarith
-  have h2 : bmpBlocks r₁ < bmpBlocks r₂ := by
-    dsimp [bmpBlocks]; have := Nat.pow_lt_pow_left h (by norm_num : 3 ≠ 0); omega
-  have h3 : bmpBitWidth r₁ ≤ bmpBitWidth r₂ :=
-    Nat.clog_mono_right 2 (by have := Nat.pow_le_pow_left h.le 6; omega)
-  have hb₁ : 1 ≤ bmpBitWidth r₁ := bmpBitWidth_pos hr₁
-  have hblk₁ : 1 ≤ bmpBlocks r₁ := by
-    dsimp [bmpBlocks]; have := Nat.one_le_pow 3 r₁ hr₁; omega
-  have hinner : bmpBlocks r₁ * bmpBitWidth r₁ < bmpBlocks r₂ * bmpBitWidth r₂ :=
-    lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_right h2 (by omega)) (Nat.mul_le_mul_left _ h3)
-  exact lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_right h1 (Nat.mul_pos hblk₁ hb₁))
-    (Nat.mul_le_mul_left _ hinner.le)
+    bmpInputLen r₁ < bmpInputLen r₂ :=
+  lt_of_lt_of_le
+    (Nat.mul_lt_mul_of_pos_right (show r₁ ^ 2 + 1 < r₂ ^ 2 + 1 from by nlinarith)
+      (Nat.mul_pos (Nat.mul_pos (by decide) (Nat.pow_pos hr₁)) (bmpBitWidth_pos hr₁)))
+    (Nat.mul_le_mul_left _ <| Nat.mul_le_mul
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h.le 3))
+      (Nat.clog_mono_right 2 (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h.le 6))))
 
 /-- At every positive parameter `r ≥ 1`, `bmpLang.slice (bmpInputLen r)` equals `bmpFunc r`. -/
 theorem bmpLang_slice_eq {r : ℕ} (hr : 1 ≤ r) :
     bmpLang.slice (bmpInputLen r) = bmpFunc r := by
   classical
-  rw [bmpLang, Language.slice_ofSlices, bmpSlice]
   have hex : ∃ r' : ℕ, 1 ≤ r' ∧ bmpInputLen r' = bmpInputLen r := ⟨r, hr, rfl⟩
-  rw [dite_eq_left hex]
   have hspec := Nat.find_spec hex
-  have hreq : Nat.find hex = r := by
-    rcases lt_trichotomy (Nat.find hex) r with hlt | heq | hgt
-    · exact absurd hspec.2 (ne_of_lt (bmpInputLen_strictMono_of_pos hspec.1 hlt))
-    · exact heq
-    · exact absurd hspec.2.symm (ne_of_lt (bmpInputLen_strictMono_of_pos hr hgt))
-  have hcast_eq : ∀ (r' : ℕ) (hc : bmpInputLen r' = bmpInputLen r), r' = r →
-      (fun x : BitString (bmpInputLen r) => bmpFunc r' fun i => x (Fin.cast hc i)) =
-        bmpFunc r := by rintro r' hc rfl; rfl
-  exact hcast_eq (Nat.find hex) hspec.2 hreq
+  have hreq : Nat.find hex = r := le_antisymm (Nat.find_min' hex ⟨hr, rfl⟩) <| not_lt.1 fun hlt =>
+    (bmpInputLen_strictMono_of_pos hspec.1 hlt).ne hspec.2
+  rw [bmpLang, Language.slice_ofSlices, bmpSlice, dite_eq_left hex]
+  have hcast : ∀ (r' : ℕ) (hc : bmpInputLen r' = bmpInputLen r), r' = r →
+      (fun x : BitString (bmpInputLen r) => bmpFunc r' fun i => x (Fin.cast hc i)) = bmpFunc r
+    | _, _, rfl => rfl
+  exact hcast (Nat.find hex) hspec.2 hreq
 
 /-- Exact sign-degree dual certificate (`Cslib.BooleanAnalysis.HasSignDual`) for `bmpFunc r` at
 degree `r ^ 2` (`r ≥ 1`). -/
 theorem exists_hasSignDual_bmpFunc {r : ℕ} (hr : 1 ≤ r) :
     ∃ Φ : BitString (bmpInputLen r) → ℝ,
       Cslib.BooleanAnalysis.HasSignDual (r ^ 2) (bmpFunc r) Φ := by
-  have hm : 1 ≤ bmpOuterFanIn r := by dsimp [bmpOuterFanIn]; omega
-  have hnot : ¬ HasOneSidedApprox (r ^ 2) (1 / 3)
-      (Cslib.Circuits.Boolean.elementDistinctness (bmpBlocks r) (bmpBitWidth r)) :=
-    not_hasOneSidedApprox_elementDistinctness_cube hr
-  obtain ⟨Φ, hΦ⟩ := exists_hasSignDual_norComp_of_not_hasOneSidedApprox hm hnot
-  obtain ⟨hΦ_orth, hΦ_sign, hΦ_pos⟩ := Cslib.BooleanAnalysis.hasSignDual_iff.1 hΦ
-  rw [show min (bmpOuterFanIn r) (r ^ 2 + 1) - 1 = r ^ 2 by dsimp [bmpOuterFanIn]; omega] at hΦ_orth
+  obtain ⟨Φ, hΦ⟩ := exists_hasSignDual_norComp_of_not_hasOneSidedApprox
+    (show 1 ≤ bmpOuterFanIn r from Nat.succ_pos _)
+    (not_hasOneSidedApprox_elementDistinctness_cube hr)
   have hterm (x : BitString (bmpInputLen r)) :
-      signVal (bmpFunc r x) * (-Φ x) =
-        signVal (norComp (bmpOuterFanIn r)
-          (Cslib.Circuits.Boolean.elementDistinctness (bmpBlocks r) (bmpBitWidth r)) x) * Φ x := by
-    change signVal (bmpFunc r x) * (-Φ x) = signVal (!(bmpFunc r x)) * Φ x
-    rw [signVal_not]; ring
+      signVal (bmpFunc r x) * (-Φ x) = signVal (!(bmpFunc r x)) * Φ x := by
+    rw [signVal_not, neg_mul, mul_neg]
   exact ⟨fun x => -Φ x, Cslib.BooleanAnalysis.hasSignDual_iff.2
-    ⟨hΦ_orth.neg, fun x => (hterm x).symm ▸ hΦ_sign x, by
-      rw [sum_congr rfl fun x _ => hterm x]; exact hΦ_pos⟩⟩
+    ⟨(show min (bmpOuterFanIn r) (r ^ 2 + 1) - 1 = r ^ 2 by simp [bmpOuterFanIn]) ▸
+        hΦ.pureHighDegree.neg,
+      fun x => (hterm x).symm ▸ hΦ.nonneg x, (sum_congr rfl fun x _ => hterm x).symm ▸ hΦ.sum_pos⟩⟩
 
 /-- **Threshold-degree lower bound for `bmpFunc r`**
 [Sherstov2018Breaking]: for every `r ≥ 1`, no polynomial threshold
@@ -1073,9 +889,8 @@ private theorem exists_depth_two_circuit_elementDistinctness {n K b : ℕ}
   classical
   let clauseLits (i j : Fin K) (v : BitString b) (t : Fin (b + b)) :
       Circuit Unbounded.signature n 1 :=
-    match (finSumFinEquiv (m := b) (n := b)).symm t with
-    | .inl l => litCircuit (wire i l) (!(v l))
-    | .inr l => litCircuit (wire j l) (!(v l))
+    litCircuit (Sum.elim (wire i) (wire j) ((finSumFinEquiv (m := b) (n := b)).symm t))
+      (!(v (Sum.elim id id ((finSumFinEquiv (m := b) (n := b)).symm t))))
   let clauseC (i j : Fin K) (v : BitString b) :=
     (Circuit.oneGate (σ := Unbounded.signature) (.or (b + b)) id).comp
       (Circuit.pi (clauseLits i j v))
@@ -1087,38 +902,43 @@ private theorem exists_depth_two_circuit_elementDistinctness {n K b : ℕ}
   have hclause_eval (i j : Fin K) (v : BitString b) (x : BitString n) :
       (clauseC i j v).eval Unbounded.interpretation x 0 = true ↔
         (∃ l : Fin b, x (wire i l) ≠ v l) ∨ (∃ l : Fin b, x (wire j l) ≠ v l) := by
-    simp only [clauseC, Circuit.eval_comp, Circuit.eval_oneGate, Unbounded.interpretation_or,
-      Circuit.eval_pi, id, decide_eq_true_eq]
+    simp only [clauseC, circuit_simps, Unbounded.interpretation_or, id, decide_eq_true_eq]
     rw [(finSumFinEquiv (m := b) (n := b)).surjective.exists, Sum.exists]
-    simp only [clauseLits, Equiv.symm_apply_apply, eval_litCircuit, decide_eq_true_eq, Bool.eq_not]
+    simp only [clauseLits, Equiv.symm_apply_apply, Sum.elim_inl, Sum.elim_inr, id_eq,
+      eval_litCircuit, decide_eq_true_eq, Bool.eq_not]
   have hclause_b (i j v) := oneGate_comp_pi_bounds (.or (b + b)) (clauseLits i j v)
-    (D₁ := 0) (D₂ := 1) (B := 1)
-    (fun t => by dsimp only [clauseLits]; split <;> exact depthWith_litCircuit_le _ _)
-    (fun t => by dsimp only [clauseLits]; split <;> exact depth_litCircuit_le _ _)
-    (fun t => by dsimp only [clauseLits]; split <;> exact size_litCircuit_le _ _)
+    (fun _ => depthWith_litCircuit_le _ _) (fun _ => depth_litCircuit_le _ _)
+    (fun _ => size_litCircuit_le _ _)
   have hmid_le : midCard ≤ K ^ 2 * 2 ^ b := by
-    rw [show midCard = Fintype.card {p : Fin K × Fin K // p.1 ≠ p.2} * 2 ^ b by
-      simp [midCard, PairIdx]]
-    exact Nat.mul_le_mul_right _
-      ((Fintype.card_subtype_le _).trans_eq (by rw [Fintype.card_prod, Fintype.card_fin, sq]))
+    simpa only [midCard, PairIdx, Fintype.card_prod, Fintype.card_fun, Fintype.card_bool,
+      Fintype.card_fin, sq] using
+      Nat.mul_le_mul_right (2 ^ b) (Fintype.card_subtype_le fun p : Fin K × Fin K => p.1 ≠ p.2)
   have hed_b := oneGate_comp_pi_bounds (.and midCard)
-    (fun t => clauseC (eMid t).1.val.1 (eMid t).1.val.2 (eMid t).2) (D₁ := 1) (D₂ := 2)
-    (B := 2 * b + 1)
-    (fun t => (hclause_b _ _ _).1.trans (by simp [Unbounded.andOrCost_or]))
-    (fun t => (hclause_b _ _ _).2.1)
-    (fun t => (hclause_b _ _ _).2.2.trans (by change (b + b) * 1 + 1 ≤ 2 * b + 1; omega))
-  refine ⟨edC, fun x => ?_, hed_b.1.trans (by simp [Unbounded.andOrCost_and]), hed_b.2.1,
-    hed_b.2.2.trans (Nat.add_le_add_right (Nat.mul_le_mul_right _ hmid_le) 1)⟩
-  simp only [edC, Circuit.eval_comp, Circuit.eval_oneGate, Unbounded.interpretation_and,
-    Circuit.eval_pi, id, decide_eq_true_eq, hclause_eval, elementDistinctness]
-  refine ⟨fun hall i j hij => by_contra fun hne => ?_, fun hinj t => by_contra fun hboth => ?_⟩
-  · rcases Equiv.apply_symm_apply eMid (⟨(i, j), hne⟩, fun l => x (wire i l)) ▸
-        hall (eMid.symm (⟨(i, j), hne⟩, fun l => x (wire i l))) with ⟨l, hl⟩ | ⟨l, hl⟩
-    · exact hl rfl
-    · exact hl (by simpa only [block, Equiv.symm_apply_apply] using (congrFun hij l).symm)
-  · push Not at hboth
-    exact (eMid t).1.property (hinj (funext fun l => by
-      simp only [block, Equiv.symm_apply_apply, hboth.1 l, hboth.2 l]))
+    (fun t => clauseC (eMid t).1.val.1 (eMid t).1.val.2 (eMid t).2)
+    (fun t => (hclause_b _ _ _).1) (fun t => (hclause_b _ _ _).2.1) (fun t => (hclause_b _ _ _).2.2)
+  refine ⟨edC, fun x => ?_,
+    hed_b.1.trans (by simp [Unbounded.andOrCost_and, Unbounded.andOrCost_or]), hed_b.2.1,
+    hed_b.2.2.trans (Nat.add_le_add_right
+      (Nat.mul_le_mul hmid_le (show (b + b) * 1 + 1 ≤ 2 * b + 1 from by omega)) 1)⟩
+  simp only [edC, circuit_simps, Unbounded.interpretation_and, id, decide_eq_true_eq, hclause_eval,
+    elementDistinctness, eMid.forall_congr_left, Equiv.apply_symm_apply, PairIdx, Prod.forall,
+    Subtype.forall]
+  refine ⟨fun hall i j hij => by_contra fun hne => ?_, fun hinj i j hne v => by_contra fun h => ?_⟩
+  · exact (hall i j hne fun l => x (wire i l)).elim (fun ⟨_, hl⟩ => hl rfl) fun ⟨l, hl⟩ =>
+      hl (by simpa only [block, Equiv.symm_apply_apply] using (congrFun hij l).symm)
+  · push Not at h
+    exact hne (hinj (funext fun l => by simp only [block, Equiv.symm_apply_apply, h.1 l, h.2 l]))
+
+/-- Constant Boolean functions are computed within the `bmpFunc` depth-3 circuit resource bounds. -/
+private theorem exists_depth_three_circuit_const {n : ℕ} (b : Bool) :
+    ∃ C : Circuit Unbounded.signature n 1,
+      C.Computes Unbounded.interpretation (single fun _ => b) ∧
+      C.depthWith Unbounded.andOrCost ≤ 3 ∧ C.depth ≤ 4 ∧ C.size ≤ 4 * n ^ 4 + 1 :=
+  ⟨Unbounded.constCircuit (Signature.Hom.id _) b,
+    fun x => funext fun o => Unbounded.eval_constCircuit (φ := Signature.Hom.id _) b x o,
+    by cases b <;> simp [Unbounded.constCircuit],
+    (Unbounded.depth_constCircuit_le (φ := Signature.Hom.id _) b).trans (by omega),
+    (Unbounded.size_constCircuit (φ := Signature.Hom.id _) b).le.trans (Nat.le_add_left 1 _)⟩
 
 /-- **Explicit polynomial-size depth-3 `OR ∘ AND ∘ OR` circuit for `bmpFunc r`**:
 for every `r : ℕ`, `bmpFunc r` is computed by an unbounded fan-in circuit over
@@ -1133,20 +953,15 @@ theorem exists_depth_three_circuit_bmpFunc (r : ℕ) :
       C.size ≤ 4 * (bmpInputLen r) ^ 4 + 1 := by
   classical
   rcases Nat.eq_zero_or_pos r with rfl | hr
-  · refine ⟨Unbounded.constCircuit (Signature.Hom.id _) true,
-      fun x => funext fun o => by
-        rw [Unbounded.eval_constCircuit, single_apply]
-        exact (decide_eq_true ⟨⟨0, by simp [bmpOuterFanIn]⟩,
-          decide_eq_true fun i => Fin.elim0 (by simpa [bmpBlocks] using i)⟩).symm,
-      by simp [Unbounded.constCircuit],
-      (Unbounded.depth_constCircuit_le (φ := Signature.Hom.id _) true).trans (by omega),
-      (Unbounded.size_constCircuit (φ := Signature.Hom.id _) true).le.trans (Nat.le_add_left 1 _)⟩
+  · exact (show bmpFunc 0 = fun _ => true from funext fun _ =>
+      decide_eq_true ⟨⟨0, by simp [bmpOuterFanIn]⟩,
+        decide_eq_true fun i => Fin.elim0 (by simpa [bmpBlocks] using i)⟩).symm ▸
+      exists_depth_three_circuit_const true
   let m := bmpOuterFanIn r
   let K := bmpBlocks r
   let b := bmpBitWidth r
-  let n := bmpInputLen r
+  set n := bmpInputLen r
   have hb_pos : 1 ≤ b := bmpBitWidth_pos hr
-  have hK_pos : 1 ≤ K := Nat.mul_pos (by decide) (Nat.one_le_pow 3 r hr)
   choose edC hed_eval hed_dw hed_d hed_sz using fun a : Fin m =>
     exists_depth_two_circuit_elementDistinctness (n := n) (K := K) (b := b)
       fun i l => finProdFinEquiv (a, finProdFinEquiv (i, l))
@@ -1154,34 +969,29 @@ theorem exists_depth_three_circuit_bmpFunc (r : ℕ) :
     have hpred : 2 ^ (b - 1) < 12800 * r ^ 6 :=
       (Nat.lt_clog_iff_pow_lt (by decide : 1 < 2)).1 (Nat.sub_lt hb_pos one_pos)
     have hpow : 2 ^ b = 2 * 2 ^ (b - 1) := by rw [← pow_succ', Nat.sub_add_cancel hb_pos]
-    have hKsq : K ^ 2 = 102400 * r ^ 6 := by
-      dsimp only [K, bmpBlocks]
-      ring
+    have hKsq : K ^ 2 = 102400 * r ^ 6 := show (320 * r ^ 3) ^ 2 = _ from by ring
     omega
-  have hC_b := oneGate_comp_pi_bounds (.or m) edC hed_dw hed_d fun a =>
-    (hed_sz a).trans (Nat.add_le_add_right (Nat.mul_le_mul_right _
-      ((Nat.mul_le_mul_left _ h2b_le).trans_eq (show K ^ 2 * K ^ 2 = K ^ 4 by ring))) 1)
+  have hC_b := oneGate_comp_pi_bounds (.or m) edC hed_dw hed_d hed_sz
   let C := (Circuit.oneGate (σ := Unbounded.signature) (.or m) id).comp (Circuit.pi edC)
   refine ⟨C, fun x => funext fun o => ?_,
     hC_b.1.trans (by simp [Unbounded.andOrCost_or]), hC_b.2.1, ?_⟩
   · rw [Subsingleton.elim o 0, single_apply, Bool.eq_iff_iff]
-    simp only [C, Circuit.eval_comp, Circuit.eval_oneGate, Unbounded.interpretation_or,
-      Circuit.eval_pi, id, decide_eq_true_eq, hed_eval, bmpFunc, orComp, Prod.mk.eta,
-      Equiv.apply_symm_apply, K, b]
-    exact Iff.rfl
-  · have hK_le_n : K ≤ n :=
+    simp only [C, circuit_simps, Unbounded.interpretation_or, id, decide_eq_true_eq, hed_eval,
+      bmpFunc, orComp, Prod.mk.eta, Equiv.apply_symm_apply, K, b]
+    rfl
+  · have hK_le : K ≤ n :=
       (Nat.le_mul_of_pos_right K (Nat.mul_pos (show 0 < m from Nat.succ_pos _) hb_pos)).trans_eq
-        (by dsimp only [n, m, K, b, bmpInputLen]; ring)
-    have hm_le_n4 : m ≤ n ^ 4 :=
-      (Nat.le_mul_of_pos_right m (Nat.mul_pos hK_pos hb_pos)).trans
-        (Nat.le_self_pow (by norm_num) n)
-    have hterm1 : m * (K ^ 4 * (2 * b + 1)) ≤ 3 * n ^ 4 :=
-      calc m * (K ^ 4 * (2 * b + 1))
-          ≤ m * (K ^ 4 * (3 * b)) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (by omega))
-        _ = 3 * n * K ^ 3 := by dsimp only [n, m, K, b, bmpInputLen]; ring
-        _ ≤ 3 * n * n ^ 3 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hK_le_n 3)
-        _ = 3 * n ^ 4 := by ring
-    exact hC_b.2.2.trans (by nlinarith)
+        (show K * (m * b) = m * (K * b) from by ring)
+    have hm_le : m ≤ n ^ 4 :=
+      (Nat.le_mul_of_pos_right m (Nat.mul_pos (Nat.mul_pos (by decide) (Nat.one_le_pow 3 r hr))
+        hb_pos)).trans (Nat.le_self_pow (by decide) n)
+    have hterm : m * (K ^ 2 * 2 ^ b * (2 * b + 1)) ≤ 3 * n ^ 4 :=
+      ((Nat.mul_le_mul_left _ (Nat.mul_le_mul (Nat.mul_le_mul_left _ h2b_le) (by omega))).trans_eq
+        (show m * (K ^ 2 * K ^ 2 * (3 * b)) = 3 * n * K ^ 3 from
+          show _ = 3 * (m * (K * b)) * K ^ 3 from by ring)).trans <|
+        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hK_le 3)).trans_eq (by ring)
+    exact (show C.size ≤ m * (K ^ 2 * 2 ^ b * (2 * b + 1)) + m + 1 by
+      simpa only [mul_add, mul_one] using hC_b.2.2).trans (show _ ≤ 4 * n ^ 4 + 1 from by omega)
 
 private theorem exists_depth_three_circuit_bmpFunc_cast {r n : ℕ} (hlen : bmpInputLen r = n) :
     ∃ C : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.Unbounded.signature n 1,
@@ -1202,20 +1012,9 @@ private theorem exists_depth_three_circuit_bmpSlice (n : ℕ) :
       C.size ≤ 4 * n ^ 4 + 1 := by
   classical
   rw [bmpLang, Language.slice_ofSlices, bmpSlice]
-  by_cases h : ∃ r : ℕ, 1 ≤ r ∧ bmpInputLen r = n
-  · rw [dite_eq_left h]
-    exact exists_depth_three_circuit_bmpFunc_cast (Nat.find_spec h).2
-  · rw [dite_eq_right h]
-    refine ⟨Cslib.Circuits.Boolean.Unbounded.constCircuit (Cslib.Circuits.Signature.Hom.id _) false,
-      fun x => funext fun o => ?_, ?_,
-      (Cslib.Circuits.Boolean.Unbounded.depth_constCircuit_le
-        (φ := Cslib.Circuits.Signature.Hom.id _) false).trans (by omega),
-      (Cslib.Circuits.Boolean.Unbounded.size_constCircuit
-        (φ := Cslib.Circuits.Signature.Hom.id _) false).le.trans (Nat.le_add_left 1 (4 * n ^ 4))⟩
-    · rw [Cslib.Circuits.Boolean.Unbounded.eval_constCircuit]; rfl
-    · simp only [Cslib.Circuits.Boolean.Unbounded.constCircuit, Cslib.Circuits.Circuit.mapOp_id,
-        Cslib.Circuits.Circuit.depthWith_oneGate, Cslib.Circuits.Boolean.Unbounded.andOrCost_or]
-      omega
+  split_ifs with h
+  · exact exists_depth_three_circuit_bmpFunc_cast (Nat.find_spec h).2
+  · exact exists_depth_three_circuit_const false
 
 /-- `bmpLang` is decided by polynomial-size unbounded fan-in circuits of AND/OR depth at most `3`
 (`bmpLang ∈ AC0Depth 3`). -/
@@ -1237,12 +1036,10 @@ private theorem not_forall_isPTF_bmpLang {D : ℕ → ℕ}
   let ⟨r, hr, hDr⟩ := hD
   not_isPTF_bmpFunc hr ((bmpLang_slice_eq hr ▸ hall (bmpInputLen r)).mono hDr)
 
-private theorem le_bmpInputLen {r : ℕ} (hr : 1 ≤ r) : r ≤ bmpInputLen r := by
-  have h1 : r ≤ bmpOuterFanIn r := by
-    have := Nat.one_le_pow 2 r hr; dsimp [bmpOuterFanIn]; nlinarith
-  have h2 : 1 ≤ bmpBlocks r * bmpBitWidth r :=
-    Nat.mul_pos (by have := Nat.one_le_pow 3 r hr; dsimp [bmpBlocks]; omega) (bmpBitWidth_pos hr)
-  exact h1.trans (Nat.le_mul_of_pos_right _ h2)
+private theorem le_bmpInputLen {r : ℕ} (hr : 1 ≤ r) : r ≤ bmpInputLen r :=
+  (show r ≤ r ^ 2 + 1 from by nlinarith).trans <|
+    Nat.le_mul_of_pos_right _ <|
+      Nat.mul_pos (Nat.mul_pos (by decide) (Nat.pow_pos hr)) (bmpBitWidth_pos hr)
 
 /-- **Breaking every `O(n ^ α)` threshold-degree bound for `α < 2 / 5`**
 [Sherstov2018Breaking]: for every exponent `α < 2 / 5` and constant `C : ℝ`, no polynomial
@@ -1252,83 +1049,57 @@ theorem not_forall_isPTF_bmpLang_of_lt_two_fifths {α C : ℝ} (hα : α < 2 / 5
     {D : ℕ → ℕ} (hD : ∃ N : ℕ, ∀ n ≥ N, (D n : ℝ) ≤ C * (n : ℝ) ^ α) :
     ¬ ∀ n, IsPTF (D n) (bmpLang.slice n) := by
   obtain ⟨N, hN⟩ := hD
-  set β : ℝ := max α (1 / 5)
-  have hβ0 : 0 < β := lt_of_lt_of_le (by norm_num) (le_max_right α (1 / 5))
-  have hβ1 : β ≤ 1 := max_le (by linarith) (by norm_num)
-  have hβ_lt : β < 2 / 5 := max_lt hα (by norm_num)
+  set β : ℝ := max α 0
   set C' : ℝ := max C 1
   set b : ℝ := (2 : ℝ) ^ (2 - 5 * β)
-  have hb : 1 < b := Real.one_lt_rpow (by norm_num) (by linarith)
-  have hlim : Filter.Tendsto
-      (fun k : ℕ => C' * 12800 * ((k : ℝ) ^ 1 / b ^ k + (k : ℝ) ^ 0 / b ^ k))
-      Filter.atTop (nhds 0) := by
-    simpa only [add_zero, mul_zero] using
-      ((tendsto_pow_const_div_const_pow_of_one_lt 1 hb).add
-        (tendsto_pow_const_div_const_pow_of_one_lt 0 hb)).const_mul (C' * 12800)
-  obtain ⟨k, hkN, hk_lt⟩ :=
-    ((Filter.eventually_ge_atTop N).and (hlim.eventually (Iio_mem_nhds one_pos))).exists
+  have hb : 1 < b := Real.one_lt_rpow (by norm_num)
+    (by linarith [max_lt hα (by norm_num : (0 : ℝ) < 2 / 5)])
+  obtain ⟨k, hkN, hk_lt⟩ := ((Filter.eventually_ge_atTop (max N 1)).and
+    (((tendsto_pow_const_div_const_pow_of_one_lt 1 hb).const_mul (C' * 12800)).eventually
+      (mul_zero (C' * 12800) ▸ (Iio_mem_nhds one_pos : ∀ᶠ y : ℝ in nhds 0, y < 1)))).exists
+  have hk1 : 1 ≤ k := (le_max_right N 1).trans hkN
   set r : ℕ := 2 ^ k
   have hr : 1 ≤ r := Nat.one_le_two_pow
-  have hbit : bmpBitWidth r ≤ 6 * k + 14 := (Nat.clog_le_iff_le_pow (by decide)).2 <| by
-    have hr6 : r ^ 6 = 2 ^ (6 * k) := by
-      rw [← pow_mul, mul_comm]
-    rw [hr6, pow_add, mul_comm (2 ^ (6 * k))]
-    exact Nat.mul_le_mul_right _ (by decide : 12800 ≤ 2 ^ 14)
-  have hlen_le : bmpInputLen r ≤ 12800 * (k + 1) * 2 ^ (5 * k) := by
-    have hout : bmpOuterFanIn r ≤ 2 * r ^ 2 := by
-      have := Nat.one_le_pow 2 r hr
-      dsimp only [bmpOuterFanIn]
-      omega
-    calc bmpInputLen r = bmpOuterFanIn r * (320 * r ^ 3 * bmpBitWidth r) := rfl
-      _ ≤ (2 * r ^ 2) * (320 * r ^ 3 * (20 * (k + 1))) :=
-          Nat.mul_le_mul hout (Nat.mul_le_mul_left _ (by omega))
-      _ = 12800 * (k + 1) * (r ^ 2 * r ^ 3) := by ring
-      _ = 12800 * (k + 1) * 2 ^ (5 * k) := by
-          dsimp only [r]
-          rw [← pow_add, ← pow_mul]
-          congr 2
-          ring
-  have hlenR : ((bmpInputLen r : ℕ) : ℝ) ^ β ≤ 12800 * ((k : ℝ) + 1) * ((2 : ℝ) ^ (5 * β)) ^ k := by
-    calc ((bmpInputLen r : ℕ) : ℝ) ^ β
-        ≤ ((12800 * ((k : ℝ) + 1)) * (2 : ℝ) ^ (5 * k)) ^ β :=
-          Real.rpow_le_rpow (Nat.cast_nonneg _) (by exact_mod_cast hlen_le) hβ0.le
-      _ = (12800 * ((k : ℝ) + 1)) ^ β * ((2 : ℝ) ^ (5 * k)) ^ β :=
-          Real.mul_rpow (by positivity) (by positivity)
-      _ ≤ (12800 * ((k : ℝ) + 1)) ^ (1 : ℝ) * ((2 : ℝ) ^ (5 * β)) ^ k := by
-          refine mul_le_mul
-            (Real.rpow_le_rpow_of_exponent_le (by linarith [Nat.cast_nonneg (α := ℝ) k]) hβ1)
-            (le_of_eq ?_) (by positivity) (by positivity)
-          rw [← Real.rpow_natCast 2, ← Real.rpow_mul (by norm_num), ← Real.rpow_natCast,
-            ← Real.rpow_mul (by norm_num)]
-          congr 1
-          push_cast
-          ring
-      _ = 12800 * ((k : ℝ) + 1) * ((2 : ℝ) ^ (5 * β)) ^ k := by rw [Real.rpow_one]
-  have hpow_div : ((2 : ℝ) ^ (5 * β)) ^ k / (((r ^ 2 : ℕ) : ℝ)) = 1 / b ^ k := by
-    have hr2 : (((r ^ 2 : ℕ) : ℝ)) = ((2 : ℝ) ^ (2 : ℝ)) ^ k := by
-      dsimp only [r]
-      rw [← pow_mul, mul_comm k 2, pow_mul]
-      norm_num
-    rw [hr2, ← div_pow, ← Real.rpow_sub (by norm_num), show 5 * β - 2 = -(2 - 5 * β) by ring,
-      Real.rpow_neg (by norm_num), inv_pow, one_div]
-  have hDr_div : (D (bmpInputLen r) : ℝ) / (((r ^ 2 : ℕ) : ℝ)) < 1 := by
-    have hnN : N ≤ bmpInputLen r := hkN.trans (Nat.lt_two_pow_self.le.trans (le_bmpInputLen hr))
-    have hDr : (D (bmpInputLen r) : ℝ) ≤ C' * ((bmpInputLen r : ℕ) : ℝ) ^ β :=
-      (hN _ hnN).trans <| mul_le_mul (le_max_left C 1)
-        (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (hr.trans (le_bmpInputLen hr)))
-          (le_max_left α (1 / 5)))
-        (Real.rpow_nonneg (Nat.cast_nonneg _) _) (by positivity)
-    calc (D (bmpInputLen r) : ℝ) / (((r ^ 2 : ℕ) : ℝ))
-        ≤ C' * (12800 * ((k : ℝ) + 1) * ((2 : ℝ) ^ (5 * β)) ^ k) / (((r ^ 2 : ℕ) : ℝ)) :=
-          div_le_div_of_nonneg_right (hDr.trans (mul_le_mul_of_nonneg_left hlenR (by positivity)))
+  have hlen_le : bmpInputLen r ≤ 12800 * k * 2 ^ (5 * k) :=
+    (Nat.mul_le_mul ((Nat.add_le_add_left (Nat.one_le_pow 2 r hr) _).trans_eq (two_mul _).symm)
+      (Nat.mul_le_mul_left _ <| show bmpBitWidth r ≤ 20 * k from
+        (Nat.clog_le_iff_le_pow (by decide)).2 <|
+          (Nat.mul_le_mul_right _ (by decide : 12800 ≤ 2 ^ 14)).trans <| by
+            rw [← pow_mul, mul_comm k 6, ← pow_add]
+            exact Nat.pow_le_pow_right (by decide) (by omega))).trans_eq <| by
+      rw [show 2 * r ^ 2 * (bmpBlocks r * (20 * k)) = 12800 * k * r ^ 5 from
+        show 2 * r ^ 2 * (320 * r ^ 3 * (20 * k)) = _ from by ring, ← pow_mul, mul_comm k 5]
+  have hpow : ((2 : ℝ) ^ (5 * k)) ^ β * b ^ k = ((r ^ 2 : ℕ) : ℝ) := by
+    rw [← Real.rpow_natCast 2 (5 * k), ← Real.rpow_mul (by norm_num),
+      ← Real.rpow_natCast b k, ← Real.rpow_mul (by norm_num), ← Real.rpow_add (by norm_num)]
+    simp only [r, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul, ← Real.rpow_natCast 2]
+    congr 1
+    push_cast
+    ring
+  have hk_mul : C' * (12800 * (k : ℝ)) ≤ b ^ k :=
+    ((div_lt_one (by positivity)).1 <| by
+      simpa only [pow_one, ← mul_div_assoc, mul_assoc] using hk_lt).le
+  have hDr_le : (D (bmpInputLen r) : ℝ) ≤ ((r ^ 2 : ℕ) : ℝ) :=
+    calc (D (bmpInputLen r) : ℝ)
+        ≤ C' * ((bmpInputLen r : ℕ) : ℝ) ^ β :=
+          (hN _ (((le_max_left N 1).trans hkN).trans
+            (Nat.lt_two_pow_self.le.trans (le_bmpInputLen hr)))).trans <|
+            mul_le_mul (le_max_left C 1)
+              (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (hr.trans (le_bmpInputLen hr)))
+                (le_max_left α 0))
+              (Real.rpow_nonneg (Nat.cast_nonneg _) _) (by positivity)
+      _ ≤ C' * ((12800 * (k : ℝ)) * (2 : ℝ) ^ (5 * k)) ^ β :=
+          mul_le_mul_of_nonneg_left
+            (Real.rpow_le_rpow (Nat.cast_nonneg _) (by exact_mod_cast hlen_le) (le_max_right α 0))
             (by positivity)
-      _ = C' * 12800 * ((k : ℝ) ^ 1 / b ^ k + (k : ℝ) ^ 0 / b ^ k) := by
-          rw [mul_div_assoc, mul_div_assoc, hpow_div]
-          ring
-      _ < 1 := hk_lt
-  have hr2_pos : (0 : ℝ) < ((r ^ 2 : ℕ) : ℝ) := by positivity
-  exact not_forall_isPTF_bmpLang ⟨r, hr, by
-    exact_mod_cast ((div_lt_one hr2_pos).1 hDr_div).le⟩
+      _ ≤ C' * (12800 * (k : ℝ)) * ((2 : ℝ) ^ (5 * k)) ^ β := by
+          rw [Real.mul_rpow (by positivity) (by positivity), mul_assoc]
+          gcongr
+          exact (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (by omega : 1 ≤ 12800 * k))
+            (max_le (by linarith) (by norm_num))).trans_eq (Real.rpow_one _)
+      _ ≤ b ^ k * ((2 : ℝ) ^ (5 * k)) ^ β := mul_le_mul_of_nonneg_right hk_mul (by positivity)
+      _ = ((r ^ 2 : ℕ) : ℝ) := by rw [mul_comm, hpow]
+  exact not_forall_isPTF_bmpLang ⟨r, hr, by exact_mod_cast hDr_le⟩
 
 /-- **Shattering the Minsky–Papert `Ω(n ^ (1 / 3))` barrier for constant-depth circuits**
 [Sherstov2018Breaking]: no degree-`O(n ^ (1 / 3))` polynomial threshold

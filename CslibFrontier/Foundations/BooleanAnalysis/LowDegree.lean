@@ -193,12 +193,11 @@ theorem comp_not_mem_lowDegree {D : ℕ} {f : (ι → Bool) → R} (hf : f ∈ l
     (lowDegree R ι D).comap (LinearMap.funLeft R R fun (x : ι → Bool) i => !x i)) hf
   rintro _ ⟨S, hS, rfl⟩
   change (fun x : ι → Bool => monomial R S fun i => !x i) ∈ lowDegree R ι D
-  have hmon : (fun x : ι → Bool => monomial R S fun i => !x i) =
-      ∏ i ∈ S, (1 - fun x : ι → Bool => bitVal R (x i)) :=
-    funext fun _ => by simp [monomial, Finset.prod_apply, bitVal_not]
-  rw [hmon]
-  exact lowDegree_mono (by simpa using hS)
-    (prod_mem_lowDegree S fun i _ => one_sub_mem_lowDegree (bitVal_mem_lowDegree i))
+  exact (show (fun x : ι → Bool => monomial R S fun i => !x i) =
+      ∏ i ∈ S, (1 - fun x : ι → Bool => bitVal R (x i)) from
+    funext fun _ => by simp [monomial, Finset.prod_apply, bitVal_not]).symm ▸
+    lowDegree_mono (by simpa using hS)
+      (prod_mem_lowDegree S fun i _ => one_sub_mem_lowDegree (bitVal_mem_lowDegree i))
 
 open MvPolynomial in
 /-- **Low degree as total degree.** The functions of degree at most `D` are the evaluations at the
@@ -210,19 +209,16 @@ theorem lowDegree_eq_map_restrictTotalDegree (D : ℕ) :
   classical
   refine le_antisymm (Submodule.span_le.2 ?_) ?_
   · rintro _ ⟨S, hS, rfl⟩
-    refine ⟨∏ i ∈ S, X i, (mem_restrictTotalDegree _ _ _).2 ?_,
+    refine ⟨∏ i ∈ S, X i, (mem_restrictTotalDegree _ _ _).2 <| (totalDegree_finsetProd _ _).trans <|
+      (sum_le_card_nsmul _ _ 1 fun _ _ => (totalDegree_monomial_le _ _).trans (by simp)).trans
+        (by simpa using hS),
       funext fun _ => by simp [BitString.monomial, Finset.prod_apply]⟩
-    exact (totalDegree_finsetProd _ _).trans
-      ((sum_le_card_nsmul _ _ 1 fun _ _ => (totalDegree_monomial_le _ _).trans (by simp)).trans
-        (by simpa using hS))
   · rintro _ ⟨p, hp, rfl⟩
-    rw [SetLike.mem_coe, mem_restrictTotalDegree] at hp
     rw [p.as_sum, map_sum]
     refine Submodule.sum_mem _ fun d hd => ?_
-    have hd' : #d.support ≤ D := by
-      refine le_trans ?_ ((le_totalDegree hd).trans hp)
-      rw [Finsupp.sum, card_eq_sum_ones]
-      exact sum_le_sum fun _ hi => Nat.one_le_iff_ne_zero.2 (Finsupp.mem_support_iff.1 hi)
+    have hd' : #d.support ≤ D := (card_eq_sum_ones _ ▸ sum_le_sum fun _ hi =>
+      Nat.one_le_iff_ne_zero.2 (Finsupp.mem_support_iff.1 hi)).trans
+        ((le_totalDegree hd).trans ((mem_restrictTotalDegree _ _ _).1 hp))
     convert Submodule.smul_mem _ (p.coeff d) (monomial_mem_lowDegree (R := R) hd') using 1
     funext x
     simp only [AlgHom.toLinearMap_apply, aeval_monomial, Pi.mul_apply, Pi.smul_apply,
@@ -237,27 +233,21 @@ over the points `a`, of its value at `a` times the indicator of `a`, a product o
 degree one per coordinate. -/
 theorem mem_lowDegree_self (f : (ι → Bool) → R) : f ∈ lowDegree R ι (Fintype.card ι) := by
   classical
-  -- the indicator of `a`
-  have hδ (a : ι → Bool) : (fun x : ι → Bool => ∏ i, if a i then bitVal R (x i)
-      else 1 - bitVal R (x i)) ∈ lowDegree R ι (Fintype.card ι) := by
-    simpa [card_univ, Finset.prod_fn] using prod_mem_lowDegree (R := R) (ι := ι) (a := 1) univ
-      (f := fun i x => if a i then bitVal R (x i) else 1 - bitVal R (x i)) fun i _ => by
-        split_ifs
-        · exact bitVal_mem_lowDegree i
-        · exact one_sub_mem_lowDegree (bitVal_mem_lowDegree i)
   have hf : f = ∑ a, f a • fun x : ι → Bool => ∏ i, if a i then bitVal R (x i)
-      else 1 - bitVal R (x i) := by
-    funext x
+      else 1 - bitVal R (x i) := funext fun x => by
     simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-    rw [Finset.sum_eq_single x]
-    · rw [Finset.prod_eq_one fun i _ => by cases x i <;> simp [bitVal], mul_one]
-    · intro a _ hax
+    rw [Finset.sum_eq_single x (fun a _ hax => by
       obtain ⟨i, hi⟩ := Function.ne_iff.1 hax
       rw [Finset.prod_eq_zero (mem_univ i)
-        (by cases ha : a i <;> cases hx : x i <;> simp_all [bitVal]), mul_zero]
-    · simp
+        (by cases ha : a i <;> cases hx : x i <;> simp_all [bitVal]), mul_zero]) (by simp),
+      Finset.prod_eq_one fun i _ => by cases x i <;> simp [bitVal], mul_one]
   rw [hf]
-  exact Submodule.sum_mem _ fun a _ => Submodule.smul_mem _ _ (hδ a)
+  refine Submodule.sum_mem _ fun a _ => Submodule.smul_mem _ _ ?_
+  simpa [card_univ, Finset.prod_fn] using prod_mem_lowDegree (R := R) (ι := ι) (a := 1) univ
+    (f := fun i x => if a i then bitVal R (x i) else 1 - bitVal R (x i)) fun i _ => by
+      split_ifs
+      · exact bitVal_mem_lowDegree i
+      · exact one_sub_mem_lowDegree (bitVal_mem_lowDegree i)
 
 /-- **The dimension of the functions of degree at most `D`** is at most the number of sets of at
 most `D` coordinates. -/
@@ -271,13 +261,8 @@ theorem finrank_lowDegree_le [StrongRankCondition R] (D : ℕ) :
 theorem card_filter_card_le_le_pow (D : ℕ) :
     #{S : Finset ι | #S ≤ D} ≤ (Fintype.card ι + 1) ^ D := by
   classical
-  rw [card_eq_sum_card_fiberwise (t := range (D + 1)) fun S hS =>
-    mem_coe.2 (mem_range.2 (Nat.lt_succ_of_le (mem_filter.1 (mem_coe.1 hS)).2))]
-  refine (sum_congr rfl fun i hi => ?_).trans_le (Cslib.sum_range_choose_le_add_one_pow _ D)
-  rw [← card_univ, ← card_powersetCard]
-  refine congrArg card (ext fun S => ?_)
-  simp only [mem_filter, mem_univ, true_and, mem_powersetCard, subset_univ]
-  exact ⟨And.right, fun h => ⟨h ▸ Nat.le_of_lt_succ (mem_range.1 hi), h⟩⟩
+  rw [card_filter_card_le_eq_sum_choose]
+  exact Cslib.sum_range_choose_le_add_one_pow _ D
 
 /-- Sets of at most `k` of `D` coordinates number at most `C(D + k, k)`, by Vandermonde's identity:
 `C(D + k, k) = ∑_{i ≤ k} C(D, i) C(k, k - i)` and every `C(k, k - i)` is at least `1`. -/

@@ -105,22 +105,18 @@ private theorem succM_val (d t : ℕ) (p : Fin ((2 ^ t) ^ d)) :
   rw [succM, finRotate_apply, Fin.val_add, Fin.val_one', Nat.add_mod_mod]
 
 private theorem succM_last (d t : ℕ) : succM d t (lastIdx d t) = zeroIdx d t := by
-  have hM : 0 < (2 ^ t) ^ d := order_pos d t
   ext
-  rw [succM_val]
-  simp only [lastIdx, zeroIdx, Nat.sub_add_cancel hM, Nat.mod_self]
+  simp only [succM_val, lastIdx, zeroIdx, Nat.sub_add_cancel (order_pos d t), Nat.mod_self]
 
 private theorem predM_zero (d t : ℕ) : predM d t (zeroIdx d t) = lastIdx d t :=
   (finRotate ((2 ^ t) ^ d)).symm_apply_eq.2 (succM_last d t).symm
 
 private theorem predM_val_of_ne_zero (d t : ℕ) {q : Fin ((2 ^ t) ^ d)} (hq : q ≠ zeroIdx d t) :
     (predM d t q).val = q.val - 1 := by
-  have hne : predM d t q ≠ lastIdx d t := fun h => hq (by rw [← succM_predM d t q, h, succM_last])
-  have hlt : (predM d t q).val + 1 < (2 ^ t) ^ d := by
-    have hneq : (predM d t q).val ≠ (2 ^ t) ^ d - 1 := fun h => hne (Fin.ext h)
-    omega
-  have hq_val : (succM d t (predM d t q)).val = q.val := congrArg Fin.val (succM_predM d t q)
-  rw [succM_val, Nat.mod_eq_of_lt hlt] at hq_val
+  have hne : (predM d t q).val ≠ (2 ^ t) ^ d - 1 := fun h =>
+    hq (by rw [← succM_predM d t q, show predM d t q = lastIdx d t from Fin.ext h, succM_last])
+  have hq_val := congrArg Fin.val (succM_predM d t q)
+  rw [succM_val, Nat.mod_eq_of_lt (by omega)] at hq_val
   omega
 
 private theorem predM_eq_last_iff (d t : ℕ) (q : Fin ((2 ^ t) ^ d)) :
@@ -150,24 +146,16 @@ private theorem solveDualRail_eq_row1 (d t : ℕ)
     (tensorHadamard ℤ d t).mulVec (solveDualRail d t b1 b2 b0).x +
       (solveDualRail d t b1 b2 b0).y = b1 := by
   dsimp only [solveDualRail]
-  let H := tensorHadamard ℤ d t
-  let sb0 : Fin ((2 ^ t) ^ d) → ℤ := Pi.single (lastIdx d t) b0
-  let r : Fin ((2 ^ t) ^ d) → ℤ := b1 + H.mulVec b2 - (((2 ^ t) ^ d : ℕ) : ℤ) • sb0
-  let y : Fin ((2 ^ t) ^ d) → ℤ :=
-    (bidiagInv ℤ ((2 ^ t) ^ d) (((2 ^ t) ^ d : ℕ) : ℤ)).mulVec r
-  let v : Fin ((2 ^ t) ^ d) → ℤ := (upperShiftMatrix ℤ ((2 ^ t) ^ d)).mulVec y + sb0
-  change H.mulVec (H.mulVec v - b2) + y = b1
-  have hy_eq : y + (((2 ^ t) ^ d : ℕ) : ℤ) • (upperShiftMatrix ℤ ((2 ^ t) ^ d)).mulVec y = r := by
-    have h1 : (1 + (((2 ^ t) ^ d : ℕ) : ℤ) • upperShiftMatrix ℤ ((2 ^ t) ^ d)).mulVec y = r := by
-      rw [Matrix.mulVec_mulVec, one_add_smul_upperShiftMatrix_mul_bidiagInv, Matrix.one_mulVec]
-    rw [Matrix.add_mulVec, Matrix.one_mulVec, Matrix.smul_mulVec] at h1
-    exact h1
-  have hHx : H.mulVec (H.mulVec v - b2) = (((2 ^ t) ^ d : ℕ) : ℤ) • v - H.mulVec b2 := by
-    rw [Matrix.mulVec_sub, tensorHadamard_mulVec_mulVec ℤ d t]
-  rw [hHx]
+  set r := b1 + (tensorHadamard ℤ d t).mulVec b2 -
+    (((2 ^ t) ^ d : ℕ) : ℤ) • Pi.single (lastIdx d t) b0
+  have hy : (1 + (((2 ^ t) ^ d : ℕ) : ℤ) • upperShiftMatrix ℤ ((2 ^ t) ^ d)).mulVec
+      ((bidiagInv ℤ ((2 ^ t) ^ d) (((2 ^ t) ^ d : ℕ) : ℤ)).mulVec r) = r := by
+    rw [Matrix.mulVec_mulVec, one_add_smul_upperShiftMatrix_mul_bidiagInv, Matrix.one_mulVec]
+  rw [Matrix.add_mulVec, Matrix.one_mulVec, Matrix.smul_mulVec] at hy
+  rw [Matrix.mulVec_sub, tensorHadamard_mulVec_mulVec, smul_add]
   ext i
-  have hyi := congrFun hy_eq i
-  simp only [v, r, Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul] at hyi ⊢
+  have hi := congrFun hy i
+  simp only [r, Pi.add_apply, Pi.sub_apply, Pi.smul_apply] at hi ⊢
   linarith
 
 private theorem solveDualRail_eq_row2 (d t : ℕ)
@@ -177,53 +165,29 @@ private theorem solveDualRail_eq_row2 (d t : ℕ)
         tensorHadamard ℤ d t rIdx (predM d t q) * (solveDualRail d t b1 b2 b0).y q) -
       tensorHadamard ℤ d t rIdx (lastIdx d t) * (solveDualRail d t b1 b2 b0).z = b2 rIdx := by
   dsimp only [solveDualRail]
-  have hM : 0 < (2 ^ t) ^ d := order_pos d t
-  let H := tensorHadamard ℤ d t
-  let eLast : Fin ((2 ^ t) ^ d) := lastIdx d t
-  let sb0 : Fin ((2 ^ t) ^ d) → ℤ := Pi.single eLast b0
-  let r : Fin ((2 ^ t) ^ d) → ℤ := b1 + H.mulVec b2 - (((2 ^ t) ^ d : ℕ) : ℤ) • sb0
-  let y : Fin ((2 ^ t) ^ d) → ℤ :=
-    (bidiagInv ℤ ((2 ^ t) ^ d) (((2 ^ t) ^ d : ℕ) : ℤ)).mulVec r
-  let z : ℤ := y (zeroIdx d t) - b0
-  change -(H.mulVec ((upperShiftMatrix ℤ ((2 ^ t) ^ d)).mulVec y + sb0) - b2) rIdx +
-    (∑ q : Fin ((2 ^ t) ^ d), H rIdx (predM d t q) * y q) - H rIdx eLast * z = b2 rIdx
-  have hshift :
-      ∑ q : Fin ((2 ^ t) ^ d), H rIdx (predM d t q) * y q =
-        H.mulVec (fun p => y (succM d t p)) rIdx := by
-    simp only [Matrix.mulVec, dotProduct]
-    refine Fintype.sum_equiv (predMEquiv d t) _ _ fun q => ?_
-    simp only [predMEquiv, succM, Equiv.apply_symm_apply]
-  have hlast : H rIdx eLast * z = H.mulVec (Pi.single eLast z : Fin ((2 ^ t) ^ d) → ℤ) rIdx := by
-    simp only [Matrix.mulVec, dotProduct, mul_ite, mul_zero, Pi.single_apply, sum_ite_eq',
-      mem_univ, ↓reduceIte]
-  have hdiff :
-      (fun p : Fin ((2 ^ t) ^ d) => y (succM d t p)) -
-          (Pi.single eLast z : Fin ((2 ^ t) ^ d) → ℤ) =
-        (upperShiftMatrix ℤ ((2 ^ t) ^ d)).mulVec y + sb0 := by
+  set y := (bidiagInv ℤ ((2 ^ t) ^ d) (((2 ^ t) ^ d : ℕ) : ℤ)).mulVec
+    (b1 + (tensorHadamard ℤ d t).mulVec b2 -
+      (((2 ^ t) ^ d : ℕ) : ℤ) • Pi.single (lastIdx d t) b0)
+  have hshift : ∑ q : Fin ((2 ^ t) ^ d), tensorHadamard ℤ d t rIdx (predM d t q) * y q =
+      (tensorHadamard ℤ d t).mulVec (fun p => y (succM d t p)) rIdx :=
+    Fintype.sum_equiv (predMEquiv d t) _ _ fun q => by
+      simp only [predMEquiv, succM, Equiv.apply_symm_apply]
+  have hdiff : (fun p : Fin ((2 ^ t) ^ d) => y (succM d t p)) -
+      Pi.single (lastIdx d t) (y (zeroIdx d t) - b0) =
+      (upperShiftMatrix ℤ ((2 ^ t) ^ d)).mulVec y + Pi.single (lastIdx d t) b0 := by
     ext p
-    simp only [sb0, Pi.sub_apply, Pi.add_apply, upperShiftMatrix_mulVec]
-    by_cases hp : p.val + 1 < (2 ^ t) ^ d
-    · have hne : p ≠ eLast := fun h => by
-        have := congrArg Fin.val h
-        simp only [eLast, lastIdx] at this
-        omega
-      have hsucc : succM d t p = ⟨p.val + 1, hp⟩ := by
-        ext
-        rw [succM_val, Nat.mod_eq_of_lt hp]
-      simp only [hp, ↓reduceDIte, hsucc, Pi.single_eq_of_ne hne, sub_zero, add_zero]
-    · have heq : p = eLast := Fin.ext (by simp only [eLast, lastIdx]; omega)
-      subst heq
-      rw [show succM d t eLast = zeroIdx d t from succM_last d t]
-      simp only [hp, ↓reduceDIte, Pi.single_eq_same, zero_add, z]
-      ring
-  rw [hshift, hlast]
-  have hcomb :
-      H.mulVec (fun p => y (succM d t p)) rIdx -
-        H.mulVec (Pi.single eLast z : Fin ((2 ^ t) ^ d) → ℤ) rIdx =
-        H.mulVec ((upperShiftMatrix ℤ ((2 ^ t) ^ d)).mulVec y + sb0) rIdx := by
-    rw [← Pi.sub_apply, ← Matrix.mulVec_sub, hdiff]
-  simp only [Pi.sub_apply]
-  linarith
+    simp only [Pi.sub_apply, Pi.add_apply, upperShiftMatrix_mulVec]
+    split_ifs with hp
+    · have hne : p ≠ lastIdx d t := Fin.ne_of_val_ne (by simp only [lastIdx]; omega)
+      have hsucc : succM d t p = ⟨p.val + 1, hp⟩ :=
+        Fin.ext (by rw [succM_val, Nat.mod_eq_of_lt hp])
+      simp [hsucc, Pi.single_eq_of_ne hne]
+    · obtain rfl : p = lastIdx d t := Fin.ext (by simp only [lastIdx]; omega)
+      rw [succM_last]
+      simp
+  rw [hshift, ← hdiff, Matrix.mulVec_sub]
+  simp only [Pi.sub_apply, Matrix.mulVec_single, Pi.smul_apply, op_smul_eq_mul, Matrix.col_apply]
+  ring
 
 private theorem solveDualRail_eq_row0 (d t : ℕ)
     (b1 b2 : Fin ((2 ^ t) ^ d) → ℤ) (b0 : ℤ) :
@@ -246,18 +210,9 @@ private def cCyc (d t : ℕ) : ℤ :=
 private theorem sum_c2_mul_tensorHadamard (d t : ℕ) (p : Fin ((2 ^ t) ^ d)) :
     ∑ r : Fin ((2 ^ t) ^ d), c2 d t r * tensorHadamard ℤ d t r p =
       (((2 ^ t) ^ d : ℕ) : ℤ) * c1 d t p := by
-  simp only [c2, sum_mul]
-  rw [sum_comm]
-  have hinner (q : Fin ((2 ^ t) ^ d)) :
-      ∑ r : Fin ((2 ^ t) ^ d), c1 d t q * tensorHadamard ℤ d t q r * tensorHadamard ℤ d t r p =
-        c1 d t q * (if q = p then (((2 ^ t) ^ d : ℕ) : ℤ) else 0) := by
-    simp only [mul_assoc, ← mul_sum]
-    congr 1
-    have hmul := congrFun (congrFun (tensorHadamard_mul_self ℤ d t) q) p
-    simpa only [Matrix.mul_apply, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul,
-      mul_ite, mul_one, mul_zero] using hmul
-  simp only [hinner, mul_ite, mul_zero, sum_ite_eq', mem_univ, ↓reduceIte]
-  ring
+  change ((c1 d t ᵥ* tensorHadamard ℤ d t) ᵥ* tensorHadamard ℤ d t) p = _
+  rw [Matrix.vecMul_vecMul, tensorHadamard_mul_self, Matrix.vecMul_smul, Matrix.vecMul_one]
+  rfl
 
 private theorem cGamma_col1 (d t : ℕ) (j : Fin ((2 ^ t) ^ d)) :
     (∑ r : Fin ((2 ^ t) ^ d), c1 d t r * tensorHadamard ℤ d t r j) - c2 d t j = 0 := by
@@ -267,37 +222,20 @@ private theorem cGamma_col2 (d t : ℕ) (q : Fin ((2 ^ t) ^ d)) :
     c1 d t q + (∑ r : Fin ((2 ^ t) ^ d), c2 d t r * tensorHadamard ℤ d t r (predM d t q)) +
       (if q = zeroIdx d t then cCyc d t else 0) = 0 := by
   rw [sum_c2_mul_tensorHadamard]
-  have hM : 0 < (2 ^ t) ^ d := order_pos d t
-  by_cases hq : q = zeroIdx d t
+  split_ifs with hq
   · subst hq
     rw [predM_zero]
-    simp only [↓reduceIte, c1, cCyc, zeroIdx, lastIdx, pow_zero]
-    have hpow : (-(((2 ^ t) ^ d : ℕ) : ℤ)) ^ ((2 ^ t) ^ d) =
-        (-(((2 ^ t) ^ d : ℕ) : ℤ)) * (-(((2 ^ t) ^ d : ℕ) : ℤ)) ^ ((2 ^ t) ^ d - 1) := by
-      rw [← pow_succ', Nat.sub_add_cancel hM]
-    rw [hpow]
-    ring
-  · simp only [hq, ↓reduceIte, c1, predM_val_of_ne_zero d t hq]
-    have hqpos : 1 ≤ q.val := by
-      have : q.val ≠ 0 := fun h => hq (Fin.ext h)
-      omega
-    have hpow : (-(((2 ^ t) ^ d : ℕ) : ℤ)) ^ q.val =
-        (-(((2 ^ t) ^ d : ℕ) : ℤ)) * (-(((2 ^ t) ^ d : ℕ) : ℤ)) ^ (q.val - 1) := by
-      rw [← pow_succ', Nat.sub_add_cancel hqpos]
-    rw [hpow]
-    ring
+    simp only [c1, cCyc, zeroIdx, lastIdx, pow_zero]
+    linarith [mul_pow_sub_one (order_pos d t).ne' (-(((2 ^ t) ^ d : ℕ) : ℤ))]
+  · simp only [c1, predM_val_of_ne_zero d t hq]
+    linarith [mul_pow_sub_one (show q.val ≠ 0 from fun h => hq (Fin.ext h))
+      (-(((2 ^ t) ^ d : ℕ) : ℤ))]
 
 private theorem cGamma_col0 (d t : ℕ) :
     -(∑ r : Fin ((2 ^ t) ^ d), c2 d t r * tensorHadamard ℤ d t r (lastIdx d t)) - cCyc d t = 1 := by
   rw [sum_c2_mul_tensorHadamard]
-  set M := (2 ^ t) ^ d with hM_def
-  have hM : 0 < M := order_pos d t
   simp only [c1, cCyc, lastIdx]
-  rw [← hM_def]
-  have hpow : (-((M : ℤ))) ^ M = (-((M : ℤ))) * (-((M : ℤ))) ^ (M - 1) := by
-    rw [← pow_succ', Nat.sub_add_cancel hM]
-  rw [hpow]
-  ring
+  linarith [mul_pow_sub_one (order_pos d t).ne' (-(((2 ^ t) ^ d : ℕ) : ℤ))]
 
 /-- Dual identity `c_γᵀ A w = w₀` over `ℝ` for every `(w₁, w₂, w₀)`. -/
 private theorem cGamma_dual_identity (d t : ℕ)
@@ -308,45 +246,28 @@ private theorem cGamma_dual_identity (d t : ℕ)
         (-w1 r + (∑ q : Fin ((2 ^ t) ^ d), (tensorHadamard ℤ d t r (predM d t q) : ℝ) * w2 q) -
           (tensorHadamard ℤ d t r (lastIdx d t) : ℝ) * w0)) +
     (cCyc d t : ℝ) * (w2 (zeroIdx d t) - w0) = w0 := by
-  have hc1 (q : Fin ((2 ^ t) ^ d)) :
-      ∑ r, (c1 d t r : ℝ) * (tensorHadamard ℤ d t r q : ℝ) = (c2 d t q : ℝ) := by
-    have h := congrArg (Int.cast (R := ℝ)) (cGamma_col1 d t q)
-    simp only [Int.cast_sub, Int.cast_sum, Int.cast_mul, Int.cast_zero] at h
-    linarith
-  have hc2 (q : Fin ((2 ^ t) ^ d)) :
-      ∑ r, (c2 d t r : ℝ) * (tensorHadamard ℤ d t r (predM d t q) : ℝ) =
-        -(c1 d t q : ℝ) - if q = zeroIdx d t then (cCyc d t : ℝ) else 0 := by
-    have h := congrArg (Int.cast (R := ℝ)) (cGamma_col2 d t q)
-    simp only [Int.cast_add, Int.cast_sum, Int.cast_mul, Int.cast_ite, Int.cast_zero] at h
-    linarith
-  have hc0 : ∑ r, (c2 d t r : ℝ) * (tensorHadamard ℤ d t r (lastIdx d t) : ℝ) =
-      -(cCyc d t : ℝ) - 1 := by
-    have h := congrArg (Int.cast (R := ℝ)) (cGamma_col0 d t)
-    simp only [Int.cast_sub, Int.cast_neg, Int.cast_sum, Int.cast_mul, Int.cast_one] at h
-    linarith
-  have h1 : ∑ r, (c1 d t r : ℝ) * ∑ q, (tensorHadamard ℤ d t r q : ℝ) * w1 q =
-      ∑ q, (c2 d t q : ℝ) * w1 q := by
-    calc ∑ r, (c1 d t r : ℝ) * ∑ q, (tensorHadamard ℤ d t r q : ℝ) * w1 q
-        = ∑ q, (∑ r, (c1 d t r : ℝ) * (tensorHadamard ℤ d t r q : ℝ)) * w1 q := by sum_ring
-      _ = ∑ q, (c2 d t q : ℝ) * w1 q := sum_congr rfl fun q _ => by rw [hc1 q]
-  have h2 : ∑ r, (c2 d t r : ℝ) * ∑ q, (tensorHadamard ℤ d t r (predM d t q) : ℝ) * w2 q =
-      -(∑ q, (c1 d t q : ℝ) * w2 q) - (cCyc d t : ℝ) * w2 (zeroIdx d t) := by
-    calc ∑ r, (c2 d t r : ℝ) * ∑ q, (tensorHadamard ℤ d t r (predM d t q) : ℝ) * w2 q
-        = ∑ q, (∑ r, (c2 d t r : ℝ) * (tensorHadamard ℤ d t r (predM d t q) : ℝ)) * w2 q := by
+  have h1 (q : Fin ((2 ^ t) ^ d)) :
+      (∑ r, (c1 d t r : ℝ) * (tensorHadamard ℤ d t r q : ℝ)) - (c2 d t q : ℝ) = 0 := by
+    exact_mod_cast cGamma_col1 d t q
+  have h2 (q : Fin ((2 ^ t) ^ d)) :
+      (c1 d t q : ℝ) + (∑ r, (c2 d t r : ℝ) * (tensorHadamard ℤ d t r (predM d t q) : ℝ)) +
+        (if q = zeroIdx d t then (cCyc d t : ℝ) else 0) = 0 := by
+    exact_mod_cast cGamma_col2 d t q
+  have h0 :
+      -(∑ r, (c2 d t r : ℝ) * (tensorHadamard ℤ d t r (lastIdx d t) : ℝ)) - (cCyc d t : ℝ) = 1 := by
+    exact_mod_cast cGamma_col0 d t
+  have hcyc : (cCyc d t : ℝ) * w2 (zeroIdx d t) =
+      ∑ q : Fin ((2 ^ t) ^ d), (if q = zeroIdx d t then (cCyc d t : ℝ) else 0) * w2 q := by
+    simp only [ite_mul, zero_mul, sum_ite_eq', mem_univ, ↓reduceIte]
+  calc _ = (∑ q, ((∑ r, (c1 d t r : ℝ) * (tensorHadamard ℤ d t r q : ℝ)) - (c2 d t q : ℝ)) * w1 q) +
+        (∑ q, ((c1 d t q : ℝ) +
+          (∑ r, (c2 d t r : ℝ) * (tensorHadamard ℤ d t r (predM d t q) : ℝ)) +
+          (if q = zeroIdx d t then (cCyc d t : ℝ) else 0)) * w2 q) +
+        (-(∑ r, (c2 d t r : ℝ) * (tensorHadamard ℤ d t r (lastIdx d t) : ℝ)) -
+          (cCyc d t : ℝ)) * w0 := by
+          rw [mul_sub, hcyc]
           sum_ring
-      _ = ∑ q, (-(c1 d t q : ℝ) - if q = zeroIdx d t then (cCyc d t : ℝ) else 0) * w2 q :=
-          sum_congr rfl fun q _ => by rw [hc2 q]
-      _ = -(∑ q, (c1 d t q : ℝ) * w2 q) -
-            ∑ q, (if q = zeroIdx d t then (cCyc d t : ℝ) else 0) * w2 q := by sum_ring
-      _ = -(∑ q, (c1 d t q : ℝ) * w2 q) - (cCyc d t : ℝ) * w2 (zeroIdx d t) := by
-          simp only [ite_mul, zero_mul, sum_ite_eq', mem_univ, ↓reduceIte]
-  have h3 : ∑ r, (c2 d t r : ℝ) * ((tensorHadamard ℤ d t r (lastIdx d t) : ℝ) * w0) =
-      (-(cCyc d t : ℝ) - 1) * w0 := by
-    rw [← hc0, sum_mul]
-    exact sum_congr rfl fun _ _ => (mul_assoc _ _ _).symm
-  simp only [mul_add, mul_sub, mul_neg, sum_add_distrib, sum_sub_distrib, sum_neg_distrib,
-    h1, h2, h3]
-  ring
+    _ = w0 := by simp only [h1, h2, h0, zero_mul, sum_const_zero, zero_add, one_mul]
 
 /-- Exact `ℓ₁` lower bound `‖c_γ‖₁ ≥ 2 M ^ M` (holds for all `d, t`). -/
 private theorem cGamma_l1_lower_bound (d t : ℕ) :
@@ -354,49 +275,40 @@ private theorem cGamma_l1_lower_bound (d t : ℕ) :
       (∑ q : Fin ((2 ^ t) ^ d), |c1 d t q|) +
       (∑ r : Fin ((2 ^ t) ^ d), |c2 d t r|) + |cCyc d t| := by
   set M := (2 ^ t) ^ d with hM_def
-  have hM : 0 < M := order_pos d t
+  set S : ℤ := ∑ q ∈ univ.erase (lastIdx d t), |c1 d t q|
   have habs_c1 (q : Fin M) : |c1 d t q| = (M : ℤ) ^ q.val := by
     simp only [c1, abs_pow, abs_neg, Nat.abs_cast, hM_def]
-  set S_prev : ℤ := ∑ i ∈ range (M - 1), (M : ℤ) ^ i
-  have hsum_c1 : ∑ q : Fin M, |c1 d t q| = (M : ℤ) * S_prev + 1 := by
-    simp only [habs_c1]
-    rw [Fin.sum_univ_eq_sum_range (fun i => (M : ℤ) ^ i),
-      show range M = range ((M - 1) + 1) by rw [Nat.sub_add_cancel hM],
-      sum_range_succ', pow_zero]
-    simp only [S_prev, mul_sum, pow_succ']
   have habs_H (a b : Fin M) : |tensorHadamard ℤ d t a b| = 1 := by
     rcases tensorHadamard_apply_eq_one_or_neg_one ℤ d t a b with h | h <;>
       simp only [h, abs_one, abs_neg]
-  have hc2_each (r : Fin M) : (M : ℤ) ^ (M - 1) - S_prev ≤ |c2 d t r| := by
-    set last : Fin M := lastIdx d t
-    have hsplit : c2 d t r =
-        c1 d t last * tensorHadamard ℤ d t last r +
-          ∑ q ∈ univ.erase last, c1 d t q * tensorHadamard ℤ d t q r := by
-      simp only [c2]
-      rw [← add_sum_erase _ _ (mem_univ last)]
-    have hrev := abs_sub_abs_le_abs_sub (c1 d t last * tensorHadamard ℤ d t last r)
-      (-(∑ q ∈ univ.erase last, c1 d t q * tensorHadamard ℤ d t q r))
-    simp only [sub_neg_eq_add, abs_neg, ← hsplit, abs_mul, habs_c1, habs_H,
-      mul_one] at hrev
-    have htail : |∑ q ∈ univ.erase last, c1 d t q * tensorHadamard ℤ d t q r| ≤ S_prev := by
-      refine (abs_sum_le_sum_abs _ _).trans_eq ?_
-      simp only [abs_mul, habs_c1, habs_H, mul_one]
-      have htot := Fin.sum_univ_eq_sum_range (fun i => (M : ℤ) ^ i) M
-      rw [← add_sum_erase _ _ (mem_univ last),
-        show range M = range ((M - 1) + 1) by rw [Nat.sub_add_cancel hM], sum_range_succ] at htot
-      change (M : ℤ) ^ (M - 1) + _ = S_prev + (M : ℤ) ^ (M - 1) at htot
-      linarith
+  have hsum_c1 : ∑ q : Fin M, |c1 d t q| = (M : ℤ) * S + 1 := by
+    rw [← Fintype.sum_equiv (finRotate M) (fun q => |c1 d t (succM d t q)|) _ fun _ => rfl,
+      ← add_sum_erase _ _ (mem_univ (lastIdx d t)), succM_last, habs_c1, zeroIdx, pow_zero,
+      add_comm, mul_sum]
+    refine congrArg (· + 1) (sum_congr rfl fun q hq => ?_)
+    have hlt : q.val + 1 < (2 ^ t) ^ d := by
+      have : q.val ≠ (2 ^ t) ^ d - 1 := fun h => (mem_erase.1 hq).1 (Fin.ext h)
+      omega
+    simp only [habs_c1, succM_val, Nat.mod_eq_of_lt hlt, pow_succ']
+  have hc2_each (r : Fin M) : (M : ℤ) ^ (M - 1) - S ≤ |c2 d t r| := by
+    have htail : |∑ q ∈ univ.erase (lastIdx d t), c1 d t q * tensorHadamard ℤ d t q r| ≤ S :=
+      (abs_sum_le_sum_abs _ _).trans_eq (by simp only [S, abs_mul, habs_H, mul_one])
+    have hsplit : c1 d t (lastIdx d t) * tensorHadamard ℤ d t (lastIdx d t) r +
+        ∑ q ∈ univ.erase (lastIdx d t), c1 d t q * tensorHadamard ℤ d t q r = c2 d t r :=
+      add_sum_erase univ (fun q => c1 d t q * tensorHadamard ℤ d t q r) (mem_univ (lastIdx d t))
+    have hrev := abs_sub_abs_le_abs_sub
+      (c1 d t (lastIdx d t) * tensorHadamard ℤ d t (lastIdx d t) r)
+      (-(∑ q ∈ univ.erase (lastIdx d t), c1 d t q * tensorHadamard ℤ d t q r))
+    rw [sub_neg_eq_add, hsplit] at hrev
+    simp only [abs_mul, habs_c1, habs_H, mul_one, abs_neg] at hrev
     change (M : ℤ) ^ (M - 1) - _ ≤ |c2 d t r| at hrev
     linarith
-  have hsum_c2 : (M : ℤ) ^ M - (M : ℤ) * S_prev ≤ ∑ r : Fin M, |c2 d t r| := by
+  have hsum_c2 : (M : ℤ) ^ M - (M : ℤ) * S ≤ ∑ r : Fin M, |c2 d t r| := by
     have h1 := sum_le_sum (s := (univ : Finset (Fin M))) fun r _ => hc2_each r
     simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at h1
-    have hpow : (M : ℤ) * (M : ℤ) ^ (M - 1) = (M : ℤ) ^ M := by
-      rw [← pow_succ', Nat.sub_add_cancel hM]
-    linarith
+    linarith [mul_pow_sub_one (order_pos d t).ne' (M : ℤ)]
   have hcCyc_ge : (M : ℤ) ^ M - 1 ≤ |cCyc d t| := by
-    simp only [cCyc, ← hM_def]
-    simpa only [abs_pow, abs_neg, Nat.abs_cast, abs_one] using
+    simpa only [cCyc, ← hM_def, abs_pow, abs_neg, Nat.abs_cast, abs_one] using
       abs_sub_abs_le_abs_sub ((-((M : ℤ))) ^ M) (1 : ℤ)
   rw [Nat.cast_pow]
   linarith
@@ -435,28 +347,21 @@ private theorem card_varA {d : ℕ} (hd : 1 ≤ d) (k : ℕ) :
     Fintype.card (VarA d k) = 4 * d * k + d + 1 := by
   rw [Fintype.card_congr (varAEquiv d k)]
   simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_fin, Fintype.card_bool]
-  have hmul : 2 * (d * (k * 2)) = 4 * d * k := by ring
-  omega
+  grind
 
 /-- Integer sign of a Boolean bit: `false ↦ 1`, `true ↦ -1`. -/
 private def signInt (b : Bool) : ℤ :=
   if b then -1 else 1
 
 private theorem signInt_cast (b : Bool) : (signInt b : ℝ) = signVal b := by
-  cases b <;> simp only [signInt, signVal_false, signVal_true, Bool.false_eq_true, ↓reduceIte,
-    Int.cast_one, Int.cast_neg]
+  cases b <;> simp [signInt]
 
 private theorem signInt_xor (a b : Bool) : signInt (a ^^ b) = signInt a * signInt b := by
   cases a <;> cases b <;> rfl
 
 private theorem prod_signInt_eq_signInt_sum {α : Type*} (s : Finset α) (f : α → Bool) :
-    ∏ i ∈ s, signInt (f i) = signInt (∑ i ∈ s, f i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp only [prod_empty, sum_empty, Bool.zero_eq_false, signInt, Bool.false_eq_true,
-      ↓reduceIte]
-  | insert a s ha ih =>
-    rw [prod_insert ha, sum_insert ha, Bool.add_eq_xor, signInt_xor, ih]
+    ∏ i ∈ s, signInt (f i) = signInt (∑ i ∈ s, f i) :=
+  Int.cast_injective (α := ℝ) (by simp only [Int.cast_prod, signInt_cast, signVal_sum])
 
 /-- Dual-rail ternary integer value `(signInt b₁ + signInt b₂) / 2 ∈ {-1, 0, 1}`. -/
 private def railValInt (b1 b2 : Bool) : ℤ :=
@@ -501,56 +406,40 @@ private def phiCycInt (d k : ℕ) (Z : VarA d k → Bool) : ℤ :=
 
 private theorem signVal_coord_mem_lowDegree {ι : Type*} (v : ι) :
     (fun Z : ι → Bool => signVal (Z v)) ∈ lowDegree ℝ ι 1 := by
-  have h : (fun Z : ι → Bool => signVal (Z v)) = chi ℝ {v} :=
-    funext fun Z => (chi_singleton v Z).symm
-  rw [h]
-  simpa only [card_singleton] using chi_mem_lowDegree (F := ℝ) ({v} : Finset ι)
+  convert chi_mem_lowDegree (F := ℝ) ({v} : Finset ι) using 1
+  · rw [card_singleton]
+  · exact funext fun Z => (chi_singleton v Z).symm
 
 private theorem railVal_mem_lowDegree {ι : Type*} (v1 v2 : ι) :
     (fun Z : ι → Bool => (railValInt (Z v1) (Z v2) : ℝ)) ∈ lowDegree ℝ ι 1 := by
-  have h : (fun Z : ι → Bool => (railValInt (Z v1) (Z v2) : ℝ)) =
-      (1 / 2 : ℝ) • ((fun Z => signVal (Z v1)) + (fun Z => signVal (Z v2))) := by
-    funext Z
-    simp only [railValInt_cast, Pi.smul_apply, Pi.add_apply, smul_eq_mul]
-    ring
-  rw [h]
-  exact Submodule.smul_mem _ _
-    (Submodule.add_mem _ (signVal_coord_mem_lowDegree v1) (signVal_coord_mem_lowDegree v2))
+  convert Submodule.smul_mem _ (1 / 2 : ℝ)
+    (Submodule.add_mem _ (signVal_coord_mem_lowDegree v1) (signVal_coord_mem_lowDegree v2)) using 1
+  funext Z
+  simp only [railValInt_cast, Pi.smul_apply, Pi.add_apply, smul_eq_mul]
+  ring
 
 private theorem phiRail_mem_lowDegree (d t : ℕ) (b : Bool) (q : Fin ((2 ^ t) ^ d)) :
     (fun Z : VarA d (2 ^ t) → Bool => (phiRailInt d t b Z q : ℝ)) ∈
       lowDegree ℝ (VarA d (2 ^ t)) d := by
-  have h : (fun Z : VarA d (2 ^ t) → Bool => (phiRailInt d t b Z q : ℝ)) =
-      ∏ s : Fin d, fun Z =>
-        (railValInt (Z (.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s) false))
-          (Z (.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s) true)) : ℝ) := by
-    funext Z
-    simp only [phiRailInt, Int.cast_prod, Finset.prod_apply]
-  rw [h]
-  have hmem := prod_mem_lowDegree (R := ℝ) (ι := VarA d (2 ^ t)) (a := 1) (univ : Finset (Fin d))
+  convert prod_mem_lowDegree (R := ℝ) (ι := VarA d (2 ^ t)) (a := 1) (univ : Finset (Fin d))
     (fun s _ => railVal_mem_lowDegree
       (VarA.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s) false)
-      (VarA.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s) true))
-  simpa only [card_univ, Fintype.card_fin, mul_one] using hmem
+      (VarA.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s) true)) using 1
+  · simp only [card_univ, Fintype.card_fin, mul_one]
+  · funext Z
+    simp only [phiRailInt, Int.cast_prod, Finset.prod_apply]
 
 private theorem phiCyc_mem_lowDegree {d : ℕ} (hd : 1 ≤ d) (k : ℕ) :
     (fun Z : VarA d k → Bool => (phiCycInt d k Z : ℝ)) ∈ lowDegree ℝ (VarA d k) d := by
-  have h : (fun Z : VarA d k → Bool => (phiCycInt d k Z : ℝ)) =
-      (fun Z => (railValInt (Z (.s0 false)) (Z (.s0 true)) : ℝ)) *
-        ∏ j : Fin (d - 1), fun Z => signVal (Z (.sRest j)) := by
-    funext Z
-    simp only [phiCycInt, Int.cast_mul, Int.cast_prod, signInt_cast, Pi.mul_apply,
-      Finset.prod_apply]
-  rw [h]
-  have h1 := railVal_mem_lowDegree (ι := VarA d k) (.s0 false) (.s0 true)
-  have h2 := prod_mem_lowDegree (R := ℝ) (ι := VarA d k) (a := 1) (univ : Finset (Fin (d - 1)))
-    (fun j _ => signVal_coord_mem_lowDegree (ι := VarA d k) (.sRest j))
-  have hmul := mul_mem_lowDegree h1 h2
-  have hdeg : 1 + #(univ : Finset (Fin (d - 1))) * 1 = d := by
+  convert mul_mem_lowDegree (railVal_mem_lowDegree (ι := VarA d k) (.s0 false) (.s0 true))
+    (prod_mem_lowDegree (R := ℝ) (ι := VarA d k) (a := 1) (univ : Finset (Fin (d - 1)))
+      fun j _ => signVal_coord_mem_lowDegree (ι := VarA d k) (.sRest j)) using 1
+  · congr 1
     simp only [card_univ, Fintype.card_fin, mul_one]
     omega
-  rw [hdeg] at hmul
-  exact hmul
+  · funext Z
+    simp only [phiCycInt, Int.cast_mul, Int.cast_prod, signInt_cast, Pi.mul_apply,
+      Finset.prod_apply]
 
 /-- Single Boolean input realizing top block row `r` of `A_{2M+1}`. -/
 private noncomputable def zRow1 (d t : ℕ) (r : Fin ((2 ^ t) ^ d)) : VarA d (2 ^ t) → Bool
@@ -588,11 +477,8 @@ private theorem prod_railValInt_hadamard (d t : ℕ) (r p : Fin ((2 ^ t) ^ d)) :
           (finFunctionFinEquiv.symm p s)) true)) =
       tensorHadamard ℤ d t r p := by
   simp only [tensorHadamard_apply]
-  refine prod_congr rfl fun s _ => railValInt_pairOfTernary ?_
-  rcases Matrix.sylvesterHadamard_apply_eq_one_or_neg_one ℤ t
-    (finFunctionFinEquiv.symm r s) (finFunctionFinEquiv.symm p s) with h | h
-  · exact Or.inl h
-  · exact Or.inr (Or.inl h)
+  exact prod_congr rfl fun s _ => railValInt_pairOfTernary
+    ((Matrix.sylvesterHadamard_apply_eq_one_or_neg_one ℤ t _ _).imp_right Or.inl)
 
 private theorem prod_railValInt_kronecker (d t : ℕ) (p q : Fin ((2 ^ t) ^ d)) (c : Fin d → ℤ)
     (hc : ∀ s, c s = 1 ∨ c s = -1) :
@@ -603,24 +489,14 @@ private theorem prod_railValInt_kronecker (d t : ℕ) (p q : Fin ((2 ^ t) ^ d)) 
         (pairOfTernary
           (if finFunctionFinEquiv.symm q s = finFunctionFinEquiv.symm p s then c s else 0) true)) =
       if q = p then ∏ s : Fin d, c s else 0 := by
-  have hfac (s : Fin d) :
-      railValInt
-        (pairOfTernary
-          (if finFunctionFinEquiv.symm q s = finFunctionFinEquiv.symm p s then c s else 0) false)
-        (pairOfTernary
-          (if finFunctionFinEquiv.symm q s = finFunctionFinEquiv.symm p s then c s else 0) true) =
-      if finFunctionFinEquiv.symm q s = finFunctionFinEquiv.symm p s then c s else 0 := by
-    split_ifs
-    · exact railValInt_pairOfTernary (by
-        rcases hc s with h | h <;> [exact Or.inl h; exact Or.inr (Or.inl h)])
-    · exact railValInt_pairOfTernary (Or.inr (Or.inr rfl))
-  simp only [hfac]
-  by_cases hqp : q = p
-  · subst hqp
-    simp only [↓reduceIte]
-  · simp only [hqp, ↓reduceIte]
-    obtain ⟨s, hs⟩ := Function.ne_iff.1 fun h => hqp (finFunctionFinEquiv.symm.injective h)
-    exact prod_eq_zero (mem_univ s) (by simp only [hs, ↓reduceIte])
+  trans ∏ s : Fin d, if finFunctionFinEquiv.symm q s = finFunctionFinEquiv.symm p s then c s else 0
+  · refine prod_congr rfl fun s _ => ?_
+    split_ifs <;> exact railValInt_pairOfTernary (by grind)
+  · split_ifs with hqp
+    · subst hqp
+      simp only [↓reduceIte]
+    · obtain ⟨s, hs⟩ := Function.ne_iff.1 (finFunctionFinEquiv.symm.injective.ne hqp)
+      exact prod_eq_zero (mem_univ s) (by simp only [hs, ↓reduceIte])
 
 private theorem phiRailInt_zRow1_false (d t : ℕ) (r q : Fin ((2 ^ t) ^ d)) :
     phiRailInt d t false (zRow1 d t r) q = tensorHadamard ℤ d t r q :=
@@ -640,12 +516,8 @@ private theorem phiCycInt_zRow1 (d t : ℕ) (r : Fin ((2 ^ t) ^ d)) :
 private theorem phiRailInt_zRow2_false {d : ℕ} (hd : 1 ≤ d) (t : ℕ) (r q : Fin ((2 ^ t) ^ d)) :
     phiRailInt d t false (zRow2 d t r) q = if q = r then -1 else 0 := by
   have hprod : ∏ s : Fin d, (if s.val = 0 then (-1 : ℤ) else 1) = -1 := by
-    rw [prod_eq_single (⟨0, hd⟩ : Fin d)]
-    · simp only [↓reduceIte]
-    · intro s _ hs
-      have hval : s.val ≠ 0 := fun h => hs (Fin.ext h)
-      simp only [hval, ↓reduceIte]
-    · exact fun h => absurd (mem_univ _) h
+    have hiff (s : Fin d) : s.val = 0 ↔ s = ⟨0, hd⟩ := by simp [Fin.ext_iff]
+    simp [hiff]
   simpa only [phiRailInt, zRow2, railIdxEquiv, Bool.false_eq_true, ↓reduceIte, Equiv.refl_apply,
     hprod] using
     prod_railValInt_kronecker d t r q (fun s => if s.val = 0 then -1 else 1)
@@ -659,9 +531,7 @@ private theorem phiCycInt_zRow2 (d t : ℕ) (r : Fin ((2 ^ t) ^ d)) :
     phiCycInt d (2 ^ t) (zRow2 d t r) = -tensorHadamard ℤ d t r (lastIdx d t) := by
   simp only [phiCycInt, zRow2, signInt, Bool.false_eq_true, ↓reduceIte, prod_const_one, mul_one]
   exact railValInt_pairOfTernary (by
-    rcases tensorHadamard_apply_eq_one_or_neg_one ℤ d t r (lastIdx d t) with h | h
-    · exact Or.inr (Or.inl (by omega))
-    · exact Or.inl (by omega))
+    rcases tensorHadamard_apply_eq_one_or_neg_one ℤ d t r (lastIdx d t) with h | h <;> grind)
 
 private theorem phiRailInt_zCyc_false {d : ℕ} (hd : 1 ≤ d) (t : ℕ) (q : Fin ((2 ^ t) ^ d)) :
     phiRailInt d t false (zCyc d t) q = 0 := by
@@ -731,9 +601,8 @@ private theorem slotEps_add {d : ℕ} (g1 g2 : GSign d) (p : Fin 3 × Fin d) :
   rcases p with ⟨b, s⟩
   fin_cases b
   · rfl
-  · simp only [slotEps, tailEps, gSignChi_add, Prod.snd_add, Pi.add_apply, sum_add_distrib]
-    split_ifs <;> abel
-  · simp only [slotEps, tailEps, gSignChi_add, Prod.snd_add, Pi.add_apply, sum_add_distrib]
+  all_goals
+    simp only [slotEps, tailEps, gSignChi_add, Prod.snd_add, Pi.add_apply, sum_add_distrib]
     split_ifs <;> abel
 
 /-- Coordinatewise XOR mask induced by `g : GSign d`, pulled back along `varSlot hd`. -/
@@ -748,24 +617,22 @@ private theorem signMask_add {d k : ℕ} (hd : 1 ≤ d) (g1 g2 : GSign d) :
 private theorem expect_gSign_char {d k : ℕ} (hd : 1 ≤ d) (T : Finset (VarA d k)) :
     𝔼 g : GSign d, signVal (gSignChi g) * chi ℝ T (signMask hd g) =
       if ∀ g : GSign d, signVal (gSignChi g) * chi ℝ T (signMask hd g) = 1 then 1 else 0 := by
-  let ψ : GSign d → ℝ := fun g => signVal (gSignChi g) * chi ℝ T (signMask hd g)
-  have hmul (g1 g2 : GSign d) : ψ (g1 + g2) = ψ g1 * ψ g2 := by
-    simp only [ψ, gSignChi_add, signMask_add, Bool.add_eq_xor, signVal_xor, chi_add]
-    ring
-  have hpm (g : GSign d) : ψ g = 1 ∨ ψ g = -1 := by
-    have habs : |ψ g| = 1 := by
-      simp only [ψ, abs_mul, abs_signVal, abs_chi, mul_one]
-    exact (abs_eq (by norm_num : (0 : ℝ) ≤ 1)).1 habs
+  let φ : GSign d → Bool := fun g => gSignChi g + ∑ v ∈ T, signMask hd g v
+  have hψ (g : GSign d) : signVal (gSignChi g) * chi ℝ T (signMask hd g) = signVal (φ g) := by
+    simp only [φ, chi_eq_prod_signVal, ← signVal_sum, ← signVal_xor, ← Bool.add_eq_xor]
+  have hadd (g1 g2 : GSign d) : φ (g1 + g2) = φ g1 + φ g2 := by
+    simp only [φ, gSignChi_add, signMask_add, Pi.add_apply, sum_add_distrib]
+    abel
   split_ifs with hall
   · simp only [hall, expect_const univ_nonempty]
-  · push Not at hall
-    obtain ⟨h, hh⟩ := hall
-    have hhneg : ψ h = -1 := (hpm h).resolve_left hh
-    have hshift : 𝔼 g : GSign d, ψ g = 𝔼 g : GSign d, ψ (g + h) :=
-      (Fintype.expect_equiv (Equiv.addRight h) (fun g => ψ (g + h)) ψ fun _ => rfl).symm
-    have hneg : 𝔼 g : GSign d, ψ (g + h) = -(𝔼 g : GSign d, ψ g) := by
-      simp only [hmul, hhneg, mul_neg_one, expect_neg_distrib]
-    change 𝔼 g : GSign d, ψ g = 0
+  · obtain ⟨h, hh⟩ := not_forall.1 hall
+    have hφh : φ h = true := by cases h' : φ h <;> simp_all
+    have hshift : 𝔼 g : GSign d, signVal (φ g) = -(𝔼 g : GSign d, signVal (φ g)) := by
+      conv_lhs =>
+        rw [← Fintype.expect_equiv (Equiv.addRight h) (fun g => signVal (φ (g + h))) _ fun _ => rfl]
+      simp only [hadd, hφh, Bool.add_eq_xor, signVal_xor, signVal_true, mul_neg_one,
+        expect_neg_distrib]
+    simp only [hψ]
     linarith
 
 /-- Surviving monomial family in rail block `b` (`false = X`, `true = U`). -/
@@ -779,54 +646,40 @@ private def setS {d k : ℕ} (r : Bool) : Finset (VarA d k) :=
 
 private theorem card_setRail {d k : ℕ} (b : Bool) (i : Fin d → Fin k) (r : Fin d → Bool) :
     #(setRail b i r) = d := by
-  rw [setRail, card_image_of_injective]
-  · simp only [card_univ, Fintype.card_fin]
-  · intro s1 s2 h
-    exact (VarA.rail.inj h).2.1
+  rw [setRail, card_image_of_injective _ fun _ _ h => (VarA.rail.inj h).2.1]
+  simp only [card_univ, Fintype.card_fin]
 
 private theorem card_setS {d k : ℕ} (hd : 1 ≤ d) (r : Bool) :
     #(setS (d := d) (k := k) r) = d := by
-  rw [setS, card_insert_of_notMem]
-  · rw [card_image_of_injective _ fun _ _ h => VarA.sRest.inj h]
-    simp only [card_univ, Fintype.card_fin]
-    omega
-  · simp only [mem_image, mem_univ, true_and, not_exists]
-    intro _ hj
-    cases hj
+  rw [setS, card_insert_of_notMem (by simp),
+    card_image_of_injective _ fun _ _ h => VarA.sRest.inj h]
+  simp only [card_univ, Fintype.card_fin]
+  omega
 
-private theorem setRail_injective {d k : ℕ} (hd : 1 ≤ d) :
-    Function.Injective
-      (fun p : Bool × (Fin d → Fin k) × (Fin d → Bool) => setRail p.1 p.2.1 p.2.2) := by
-  rintro ⟨b1, i1, r1⟩ ⟨b2, i2, r2⟩ heq
-  dsimp only at heq
+private theorem setRail_injective {d k : ℕ} (hd : 1 ≤ d) {b1 b2 : Bool}
+    {i1 i2 : Fin d → Fin k} {r1 r2 : Fin d → Bool}
+    (heq : setRail b1 i1 r1 = setRail b2 i2 r2) : b1 = b2 ∧ i1 = i2 ∧ r1 = r2 := by
   have hpt (s : Fin d) : b1 = b2 ∧ i1 s = i2 s ∧ r1 s = r2 s := by
     have hmem : VarA.rail b1 s (i1 s) (r1 s) ∈ setRail b2 i2 r2 :=
-      heq ▸ mem_image.2 ⟨s, mem_univ s, rfl⟩
-    obtain ⟨s', _, hs'⟩ := mem_image.1 hmem
-    obtain ⟨hb, rfl, hi, hr⟩ := VarA.rail.inj hs'
-    exact ⟨hb.symm, hi.symm, hr.symm⟩
-  exact Prod.ext (hpt ⟨0, hd⟩).1
-    (Prod.ext (funext fun s => (hpt s).2.1) (funext fun s => (hpt s).2.2))
+      heq ▸ mem_image_of_mem _ (mem_univ s)
+    obtain ⟨_, _, h⟩ := mem_image.1 hmem
+    obtain ⟨rfl, rfl, hi, hr⟩ := VarA.rail.inj h
+    exact ⟨rfl, hi.symm, hr.symm⟩
+  exact ⟨(hpt ⟨0, hd⟩).1, funext fun s => (hpt s).2.1, funext fun s => (hpt s).2.2⟩
 
 private theorem setS_false_ne_true (d k : ℕ) :
     setS (d := d) (k := k) false ≠ setS true := by
   intro heq
   have hmem : VarA.s0 (d := d) (k := k) false ∈ setS true := heq ▸ mem_insert_self _ _
-  rcases mem_insert.1 hmem with h | h
-  · exact Bool.false_ne_true (VarA.s0.inj h)
-  · obtain ⟨_, _, hj⟩ := mem_image.1 h
-    cases hj
+  simp [setS] at hmem
 
 private theorem setRail_ne_setS {d k : ℕ} (hd : 1 ≤ d)
     (b : Bool) (i : Fin d → Fin k) (r : Fin d → Bool) (rs : Bool) :
     setRail b i r ≠ setS rs := by
   intro heq
   have hmem : VarA.rail b ⟨0, hd⟩ (i ⟨0, hd⟩) (r ⟨0, hd⟩) ∈ setS rs :=
-    heq ▸ mem_image.2 ⟨⟨0, hd⟩, mem_univ _, rfl⟩
-  rcases mem_insert.1 hmem with h | h
-  · cases h
-  · obtain ⟨_, _, hj⟩ := mem_image.1 h
-    cases hj
+    heq ▸ mem_image_of_mem _ (mem_univ _)
+  simp [setS] at hmem
 
 private theorem gSign_invariant_setRail {d k : ℕ} (hd : 1 ≤ d)
     (b : Bool) (i : Fin d → Fin k) (r : Fin d → Bool) (g : GSign d) :
@@ -840,101 +693,71 @@ private theorem gSign_invariant_setRail {d k : ℕ} (hd : 1 ≤ d)
 
 private theorem gSign_invariant_setS {d k : ℕ} (hd : 1 ≤ d) (r : Bool) (g : GSign d) :
     signVal (gSignChi g) * chi ℝ (setS (d := d) (k := k) r) (signMask hd g) = 1 := by
-  rw [chi_eq_prod_signVal, setS, prod_insert]
-  · rw [prod_image (fun _ _ _ _ h => VarA.sRest.inj h)]
-    simp only [signMask, varSlot, slotEps, ← signVal_sum, ← signVal_xor, ← Bool.add_eq_xor,
-      sum_tailEps_split hd, BooleanRing.add_self, Bool.zero_eq_false, signVal_false]
-  · simp only [mem_image, mem_univ, true_and, not_exists]
-    intro _ hj
-    cases hj
+  rw [chi_eq_prod_signVal, setS, prod_insert (by simp),
+    prod_image (fun _ _ _ _ h => VarA.sRest.inj h)]
+  simp only [signMask, varSlot, slotEps, ← signVal_sum, ← signVal_xor, ← Bool.add_eq_xor,
+    sum_tailEps_split hd, BooleanRing.add_self, Bool.zero_eq_false, signVal_false]
 
-/-- If a `GSign` element `g` has `gSignChi g = false` and flips exclusively slots `p₁ ≠ p₂`,
-invariance of `P` forces `p₁ ∈ P ↔ p₂ ∈ P`. -/
-private theorem mem_iff_of_two_slot_flip {d : ℕ} {P : Finset (Fin 3 × Fin d)}
-    {p₁ p₂ : Fin 3 × Fin d} (hne : p₁ ≠ p₂) {g : GSign d}
-    (hinv : signVal (gSignChi g) * chi ℝ P (slotEps g) = 1) (hchi_g : gSignChi g = false)
-    (hslot : ∀ p, slotEps g p = decide (p = p₁ ∨ p = p₂)) :
-    p₂ ∈ P ↔ p₁ ∈ P := by
-  rw [hchi_g, signVal_false, one_mul, chi_eq_prod_signVal] at hinv
-  have hsub : ∏ p ∈ P, signVal (slotEps g p) =
-      (if p₁ ∈ P then (-1 : ℝ) else 1) * (if p₂ ∈ P then (-1 : ℝ) else 1) := by
-    rw [← prod_subset (inter_subset_left (s₁ := P) (s₂ := {p₁, p₂})) (fun p hp hnot => by
-      simp only [mem_inter, hp, true_and, mem_insert, mem_singleton, not_or] at hnot
-      simp only [hslot, hnot.1, hnot.2, or_self, decide_false, signVal_false])]
-    have hsplit : P ∩ {p₁, p₂} =
-        (if p₁ ∈ P then {p₁} else ∅) ∪ (if p₂ ∈ P then {p₂} else ∅) := by
-      ext p
-      by_cases h1 : p₁ ∈ P <;> by_cases h2 : p₂ ∈ P <;> simp [h1, h2]
-    rw [hsplit, prod_union (by split_ifs <;> simp [hne])]
-    split_ifs <;> simp [hslot, signVal_true]
-  rw [hsub] at hinv
-  by_cases h1 : p₁ ∈ P <;> by_cases h2 : p₂ ∈ P <;> simp [h1, h2] at hinv ⊢ <;> linarith
-
-/-- `GSign`-invariance forces every block `b ∈ Fin 3` to have uniform membership across all
-slots `s : Fin d` in `P = projectSet (varSlot hd) T`. -/
+/-- `GSign`-invariance forces `P = projectSet (varSlot hd) T` to contain `(b, 0)` for some block
+`b ∈ Fin 3` and to have uniform membership across all slots `s : Fin d` within every block. -/
 private theorem mem_projectSet_iff_zero {d : ℕ} (hd : 1 ≤ d) {P : Finset (Fin 3 × Fin d)}
-    (hchi : ∀ g : GSign d, signVal (gSignChi g) * chi ℝ P (slotEps g) = 1)
-    (b : Fin 3) (s : Fin d) :
-    (b, s) ∈ P ↔ (b, ⟨0, hd⟩) ∈ P := by
-  by_cases hs : s = ⟨0, hd⟩
-  · subst hs; rfl
-  have hs0 : s.val ≠ 0 := fun h => hs (Fin.ext h)
-  have htail (isS : Bool) :
-      ((if isS then (⟨2, by omega⟩ : Fin 3) else ⟨1, by omega⟩), s) ∈ P ↔
-        ((if isS then (⟨2, by omega⟩ : Fin 3) else ⟨1, by omega⟩), ⟨0, hd⟩) ∈ P := by
-    let j0 : Fin (d - 1) := ⟨s.val - 1, by omega⟩
-    let g : GSign d := (0, Pi.single isS (Pi.single j0 true))
-    have hchi_g : gSignChi g = false := sum_const_zero
-    have htail_eq (b' : Bool) (u : Fin d) :
-        tailEps g b' u = decide (b' = isS ∧ (u = ⟨0, hd⟩ ∨ u = s)) := by
-      by_cases hbb : b' = isS
-      · subst hbb
-        by_cases hu0 : u.val = 0
-        · obtain rfl : u = ⟨0, hd⟩ := Fin.ext hu0
-          simp only [tailEps, ↓reduceDIte, hchi_g, g, Pi.single_eq_same, Fintype.sum_pi_single',
-            Bool.add_eq_xor, Bool.false_xor, true_and, true_or, decide_true]
-        · have hj : (⟨u.val - 1, by omega⟩ : Fin (d - 1)) = j0 ↔ u = s := by
-            simp only [Fin.ext_iff, j0]; omega
-          have hu_ne : u ≠ ⟨0, hd⟩ := fun h => hu0 (congrArg Fin.val h)
-          by_cases hus : u = s
-          · subst hus
-            simp only [tailEps, hs0, ↓reduceDIte, g, j0, Pi.single_eq_same, or_true, and_self,
-              decide_true]
-          · simp only [tailEps, hu0, ↓reduceDIte, g, Pi.single_eq_same,
-              Pi.single_eq_of_ne (mt hj.1 hus), Bool.zero_eq_false, hu_ne, hus, or_self,
-              and_false, decide_false]
-      · simp only [tailEps, hchi_g, g, Pi.single_eq_of_ne hbb, Pi.zero_apply, sum_const_zero,
-          add_zero, dite_eq_ite]
-        simp only [Bool.zero_eq_false, ite_self, hbb, false_and, decide_false]
-    refine mem_iff_of_two_slot_flip (by simp [Ne.symm hs]) (hchi g) hchi_g fun ⟨b', u⟩ => ?_
-    fin_cases b' <;> dsimp only
-    · cases isS <;> simp [slotEps, g, Bool.zero_eq_false]
-    · cases isS <;> simp [slotEps, htail_eq]
-    · cases isS <;> simp [slotEps, htail_eq]
-  fin_cases b
-  · let g : GSign d := (Pi.single ⟨0, hd⟩ true + Pi.single s true, 0)
-    have hchi_g : gSignChi g = false := by
-      simp only [g, gSignChi, Pi.add_apply, sum_add_distrib, Fintype.sum_pi_single']
-      exact BooleanRing.add_self true
-    refine mem_iff_of_two_slot_flip (by simp [Ne.symm hs]) (hchi g) hchi_g fun ⟨b', u⟩ => ?_
-    fin_cases b' <;> dsimp only
-    · by_cases hu0 : u = ⟨0, hd⟩
-      · subst hu0
-        simp only [slotEps, g, Pi.add_apply, Pi.single_eq_same, Pi.single_eq_of_ne (Ne.symm hs),
-          add_zero, true_or, decide_true]
-      · by_cases hus : u = s
-        · subst hus
-          simp only [slotEps, g, Pi.add_apply, Pi.single_eq_same, Pi.single_eq_of_ne hs,
-            zero_add, or_true, decide_true]
-        · simp only [slotEps, g, Pi.add_apply, Pi.single_eq_of_ne hu0, Pi.single_eq_of_ne hus,
-            Bool.zero_eq_false, Bool.add_eq_xor, Bool.false_xor, Prod.mk.injEq, true_and, hu0,
-            hus, or_self, decide_false]
-    · simp only [slotEps, tailEps, hchi_g, g, Pi.zero_apply, sum_const_zero, add_zero, dite_eq_ite]
-      simp [Bool.zero_eq_false]
-    · simp only [slotEps, tailEps, hchi_g, g, Pi.zero_apply, sum_const_zero, add_zero, dite_eq_ite]
-      simp [Bool.zero_eq_false]
-  · simpa only [Bool.false_eq_true, ↓reduceIte] using htail false
-  · simpa only [↓reduceIte] using htail true
+    (hchi : ∀ g : GSign d, signVal (gSignChi g) * chi ℝ P (slotEps g) = 1) :
+    (∃ b : Fin 3, (b, ⟨0, hd⟩) ∈ P) ∧ ∀ (b : Fin 3) (s : Fin d), (b, s) ∈ P ↔ (b, ⟨0, hd⟩) ∈ P := by
+  let ind (p q : Fin 3 × Fin d) : Bool := if q = p then true else 0
+  have hlin (g : GSign d) : gSignChi g + ∑ p ∈ P, slotEps g p = false := by
+    have h := hchi g
+    rw [chi_eq_prod_signVal, ← signVal_sum, ← signVal_xor, ← Bool.add_eq_xor] at h
+    cases hb : gSignChi g + ∑ p ∈ P, slotEps g p <;> first | rfl | norm_num [hb] at h
+  have hx (s : Fin d) : (if ((0 : Fin 3), s) ∈ P then true else 0) +
+      (if ((1 : Fin 3), ⟨0, hd⟩) ∈ P then true else 0) +
+      (if ((2 : Fin 3), ⟨0, hd⟩) ∈ P then true else 0) = true := by
+    let g : GSign d := (Pi.single s true, 0)
+    have hcg : gSignChi g = true := by simp only [g, gSignChi, Fintype.sum_pi_single']
+    have hslot (p : Fin 3 × Fin d) :
+        slotEps g p = ind (0, s) p + ind (1, ⟨0, hd⟩) p + ind (2, ⟨0, hd⟩) p := by
+      rcases p with ⟨b, u⟩
+      fin_cases b <;> simp [ind, slotEps, tailEps, g, hcg, Pi.single_apply, Fin.ext_iff]
+    have h := hlin g
+    simp only [hcg, hslot, ind, sum_add_distrib, sum_ite_eq'] at h
+    simpa only [Bool.add_eq_xor, Bool.true_xor, Bool.not_eq_false'] using h
+  have htail (isS : Bool) (s : Fin d) (hs : s ≠ ⟨0, hd⟩) :
+      ((if isS then (2 : Fin 3) else 1), s) ∈ P ↔
+        ((if isS then (2 : Fin 3) else 1), ⟨0, hd⟩) ∈ P := by
+    let b0 : Fin 3 := if isS then 2 else 1
+    let g : GSign d := (0, Pi.single isS (Pi.single ⟨s.val - 1, by omega⟩ true))
+    have hcg : gSignChi g = false := sum_const_zero
+    have hs0 : s.val ≠ 0 := Fin.val_ne_of_ne hs
+    have htail_same (u : Fin d) :
+        tailEps g isS u = (if u = ⟨0, hd⟩ then true else 0) + (if u = s then true else 0) := by
+      by_cases hu : u.val = 0
+      · obtain rfl : u = ⟨0, hd⟩ := Fin.ext hu
+        simp [tailEps, hcg, g, hs.symm, Bool.zero_eq_false, Bool.add_eq_xor]
+      · have hiff : (⟨u.val - 1, by omega⟩ : Fin (d - 1)) = ⟨s.val - 1, by omega⟩ ↔ u = s := by
+          simp only [Fin.ext_iff]
+          omega
+        simp [tailEps, hu, g, show u ≠ ⟨0, hd⟩ from fun h => hu (congrArg Fin.val h),
+          Pi.single_apply, hiff]
+    have hslot (p : Fin 3 × Fin d) : slotEps g p = ind (b0, ⟨0, hd⟩) p + ind (b0, s) p := by
+      rcases p with ⟨b, u⟩
+      fin_cases b <;> cases isS <;> simp [ind, b0, slotEps, htail_same]
+      all_goals simp [tailEps, g, hcg]
+    have h := hlin g
+    simp only [hcg, hslot, ind, sum_add_distrib, sum_ite_eq'] at h
+    by_cases h1 : (b0, s) ∈ P <;> by_cases h2 : (b0, ⟨0, hd⟩) ∈ P <;>
+      simp [b0, h1, h2, Bool.zero_eq_false, Bool.add_eq_xor] at h ⊢
+  refine ⟨?_, fun b s => ?_⟩
+  · by_contra hall
+    push Not at hall
+    simpa [hall, Bool.zero_eq_false, Bool.add_eq_xor] using hx ⟨0, hd⟩
+  · rcases eq_or_ne s ⟨0, hd⟩ with rfl | hs
+    · rfl
+    · fin_cases b
+      · have h1 := hx s
+        have h2 := hx ⟨0, hd⟩
+        by_cases h1' : ((0 : Fin 3), s) ∈ P <;> by_cases h0 : ((0 : Fin 3), ⟨0, hd⟩) ∈ P <;>
+          simp_all [Bool.zero_eq_false, Bool.add_eq_xor]
+      · exact htail false s hs
+      · exact htail true s hs
 
 /-- Classification of `GSign`-surviving monomials of degree at most `d`, via mod-2 character
 projection `projectSet (varSlot hd) T`. -/
@@ -942,35 +765,18 @@ private theorem gSign_surviving_classification {d k : ℕ} (hd : 1 ≤ d)
     {T : Finset (VarA d k)} (hT : #T ≤ d)
     (hinv : ∀ g : GSign d, signVal (gSignChi g) * chi ℝ T (signMask hd g) = 1) :
     (∃ b i r, T = setRail b i r) ∨ (∃ r, T = setS r) := by
-  let P := projectSet (varSlot hd) T
-  have hchi (g : GSign d) : signVal (gSignChi g) * chi ℝ P (slotEps g) = 1 := by
-    rw [← chi_comp_eq_chi_projectSet]
-    exact hinv g
-  have hex_b : ∃ b : Fin 3, (b, ⟨0, hd⟩) ∈ P := by
-    by_contra hall
-    push Not at hall
-    let g : GSign d := (Pi.single ⟨0, hd⟩ true, 0)
-    have hchi_g : gSignChi g = true := by simp only [g, gSignChi, Fintype.sum_pi_single']
-    have h1 := hchi g
-    rw [hchi_g, signVal_true, chi_eq_prod_signVal] at h1
-    have hprod : ∏ p ∈ P, signVal (slotEps g p) = 1 := prod_eq_one fun ⟨b, u⟩ hp => by
-      have hu : u ≠ ⟨0, hd⟩ := fun h => hall b (h ▸ hp)
-      have hu0 : u.val ≠ 0 := fun h => hu (Fin.ext h)
-      fin_cases b <;>
-        simp [slotEps, tailEps, g, hu, hu0, Bool.zero_eq_false, signVal_false]
-    linarith [hprod]
-  obtain ⟨b, hb0⟩ := hex_b
+  obtain ⟨⟨b, hb0⟩, hunif⟩ := mem_projectSet_iff_zero hd (P := projectSet (varSlot hd) T)
+    fun g => (chi_comp_eq_chi_projectSet (varSlot hd) T (slotEps g)) ▸ hinv g
   have hmem (s : Fin d) : ∃ v ∈ T, varSlot hd v = (b, s) :=
-    exists_mem_of_mem_projectSet ((mem_projectSet_iff_zero hd hchi b s).2 hb0)
+    exists_mem_of_mem_projectSet ((hunif b s).2 hb0)
   have hrail (isU : Bool) (hb : b = if isU then 1 else 0) : ∃ i r, T = setRail isU i r := by
     subst hb
     have hex (s : Fin d) : ∃ i : Fin k, ∃ r : Bool, VarA.rail isU s i r ∈ T := by
       obtain ⟨v, hvT, hslot⟩ := hmem s
       cases v with
       | rail b' s' i r =>
-        obtain ⟨hb', rfl⟩ := Prod.mk.inj hslot
-        have heq : b' = isU := by cases b' <;> cases isU <;> simp_all
-        exact ⟨i, r, heq ▸ hvT⟩
+        have : b' = isU ∧ s' = s := by cases b' <;> cases isU <;> simp_all [varSlot]
+        exact ⟨i, r, this.1 ▸ this.2 ▸ hvT⟩
       | s0 _ | sRest _ => cases isU <;> simp [varSlot] at hslot
     choose i r hir using hex
     exact ⟨i, r, (Finset.eq_of_subset_of_card_le
@@ -1012,27 +818,18 @@ private def actH {d k : ℕ} (hd : 1 ≤ d) (h : GSign d × GSwap d k) (Z : VarA
     VarA d k → Bool :=
   (fun v => Z (swapVar h.2 v)) + signMask hd h.1
 
+private theorem railValInt_xor_swap (val : Bool → Bool) (sw e : Bool) :
+    railValInt (val (false ^^ sw) ^^ e) (val (true ^^ sw) ^^ e) =
+      signInt e * railValInt (val false) (val true) := by
+  rw [railValInt_xor]
+  cases sw <;> first | rfl | exact congrArg _ (railValInt_comm _ _)
+
 private theorem phiRailInt_actH {d : ℕ} (hd : 1 ≤ d) (t : ℕ) (b : Bool)
     (h : GSign d × GSwap d (2 ^ t)) (Z : VarA d (2 ^ t) → Bool) (q : Fin ((2 ^ t) ^ d)) :
     phiRailInt d t b (actH hd h Z) q = signInt (gSignChi h.1) * phiRailInt d t b Z q := by
   simp only [phiRailInt, actH, Pi.add_apply, Bool.add_eq_xor, swapVar, signMask, varSlot]
-  have hfac (s : Fin d) :
-      railValInt
-        (Z (.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s)
-            (false ^^ h.2.1 b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s))) ^^
-          slotEps h.1 (if b then 1 else 0, s))
-        (Z (.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s)
-            (true ^^ h.2.1 b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s))) ^^
-          slotEps h.1 (if b then 1 else 0, s)) =
-      signInt (slotEps h.1 (if b then 1 else 0, s)) *
-        railValInt (Z (.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s) false))
-          (Z (.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s) true)) := by
-    rw [railValInt_xor]
-    congr 1
-    cases h.2.1 b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s)
-    · rfl
-    · exact railValInt_comm _ _
-  simp only [hfac, prod_mul_distrib, prod_signInt_eq_signInt_sum]
+  rw [prod_congr rfl fun s _ => railValInt_xor_swap (fun r => Z (.rail b s _ r)) _ _]
+  simp only [prod_mul_distrib, prod_signInt_eq_signInt_sum]
   cases b
   · rfl
   · simp only [↓reduceIte, slotEps, sum_tailEps hd]
@@ -1040,59 +837,26 @@ private theorem phiRailInt_actH {d : ℕ} (hd : 1 ≤ d) (t : ℕ) (b : Bool)
 private theorem phiCycInt_actH {d : ℕ} (hd : 1 ≤ d) (k : ℕ) (h : GSign d × GSwap d k)
     (Z : VarA d k → Bool) :
     phiCycInt d k (actH hd h Z) = signInt (gSignChi h.1) * phiCycInt d k Z := by
-  simp only [phiCycInt, actH, Pi.add_apply, Bool.add_eq_xor, swapVar, signMask, varSlot, slotEps]
-  have hs0 :
-      railValInt (Z (.s0 (false ^^ h.2.2)) ^^ tailEps h.1 true ⟨0, hd⟩)
-        (Z (.s0 (true ^^ h.2.2)) ^^ tailEps h.1 true ⟨0, hd⟩) =
-      signInt (tailEps h.1 true ⟨0, hd⟩) * railValInt (Z (.s0 false)) (Z (.s0 true)) := by
-    rw [railValInt_xor]
-    congr 1
-    cases h.2.2
-    · rfl
-    · exact railValInt_comm _ _
-  have hrest :
-      ∏ j : Fin (d - 1), signInt (Z (.sRest j) ^^ tailEps h.1 true ⟨j.val + 1, by omega⟩) =
-        signInt (∑ j : Fin (d - 1), tailEps h.1 true ⟨j.val + 1, by omega⟩) *
-          ∏ j : Fin (d - 1), signInt (Z (.sRest j)) := by
-    simp only [signInt_xor, prod_mul_distrib, prod_signInt_eq_signInt_sum, mul_comm]
-  have hchi :
-      signInt (tailEps h.1 true ⟨0, hd⟩) *
-        signInt (∑ j : Fin (d - 1), tailEps h.1 true ⟨j.val + 1, by omega⟩) =
-      signInt (gSignChi h.1) := by
-    rw [← signInt_xor, ← Bool.add_eq_xor, sum_tailEps_split hd]
-  rw [hs0, hrest]
-  linear_combination (railValInt (Z (.s0 false)) (Z (.s0 true)) *
-    ∏ j : Fin (d - 1), signInt (Z (.sRest j))) * hchi
+  simp only [phiCycInt, actH, Pi.add_apply, Bool.add_eq_xor, swapVar, signMask, varSlot, slotEps,
+    signInt_xor, prod_mul_distrib, prod_signInt_eq_signInt_sum]
+  rw [railValInt_xor_swap (fun r => Z (.s0 r)), ← sum_tailEps_split hd h.1 true,
+    Bool.add_eq_xor, signInt_xor]
+  ring
+
+private theorem expect_eval {α β : Type*} [Fintype α] [DecidableEq α] [Fintype β] [Nonempty β]
+    (a : α) (g : β → ℝ) :
+    𝔼 f : α → β, g (f a) = 𝔼 b : β, g b := by
+  rw [Fintype.expect_equiv (Equiv.piSplitAt a fun _ => β) (fun f => g (f a)) (fun p => g p.1)
+    fun _ => rfl, ← univ_product_univ, expect_product]
+  simp only [expect_const univ_nonempty]
 
 /-- Expectation of a single flipped bit over `Fin k → Bool` averages the two rail signs. -/
 private theorem expect_signVal_row_flip {k : ℕ} (i : Fin k) (r : Bool) (val : Bool → Bool) :
     𝔼 row : Fin k → Bool, signVal (val (r ^^ row i)) =
       (railValInt (val false) (val true) : ℝ) := by
-  let τ : (Fin k → Bool) ≃ (Fin k → Bool) :=
-    { toFun := fun row => Function.update row i (!row i)
-      invFun := fun row => Function.update row i (!row i)
-      left_inv := fun row => by
-        simp only [Function.update_idem, Function.update_self, Bool.not_not,
-          Function.update_eq_self]
-      right_inv := fun row => by
-        simp only [Function.update_idem, Function.update_self, Bool.not_not,
-          Function.update_eq_self] }
-  have hshift : 𝔼 row : Fin k → Bool, signVal (val (r ^^ row i)) =
-      𝔼 row : Fin k → Bool, signVal (val (r ^^ (τ row) i)) :=
-    (Fintype.expect_equiv τ (fun row => signVal (val (r ^^ (τ row) i)))
-      (fun row => signVal (val (r ^^ row i))) fun _ => rfl).symm
-  have hsum :
-      𝔼 row : Fin k → Bool, (signVal (val (r ^^ row i)) + signVal (val (r ^^ (τ row) i))) =
-        2 * (railValInt (val false) (val true) : ℝ) := by
-    have hpt (row : Fin k → Bool) :
-        signVal (val (r ^^ row i)) + signVal (val (r ^^ (τ row) i)) =
-          2 * (railValInt (val false) (val true) : ℝ) := by
-      simp only [τ, Equiv.coe_fn_mk, Function.update_self, railValInt_cast]
-      cases r <;> cases row i <;> simp only [Bool.false_xor, Bool.true_xor, Bool.not_false,
-        Bool.not_true] <;> ring
-    simp only [hpt, expect_const univ_nonempty]
-  rw [expect_add_distrib, ← hshift] at hsum
-  linarith
+  rw [expect_eval i (fun b => signVal (val (r ^^ b))), expect_eq_sum_div_card, Fintype.sum_bool]
+  simp only [card_univ, Fintype.card_bool, Nat.cast_ofNat, railValInt_cast]
+  cases r <;> simp [add_comm]
 
 private theorem expect_gSwap_setRail (d t : ℕ) (b : Bool) (q : Fin ((2 ^ t) ^ d))
     (r : Fin d → Bool) (Z : VarA d (2 ^ t) → Bool) :
@@ -1100,62 +864,29 @@ private theorem expect_gSwap_setRail (d t : ℕ) (b : Bool) (q : Fin ((2 ^ t) ^ 
         chi ℝ (setRail b (finFunctionFinEquiv.symm (railIdxEquiv d t b q)) r)
           (fun v => Z (swapVar sw v)) =
       (phiRailInt d t b Z q : ℝ) := by
-  have hchi (sw : GSwap d (2 ^ t)) :
-      chi ℝ (setRail b (finFunctionFinEquiv.symm (railIdxEquiv d t b q)) r)
-          (fun v => Z (swapVar sw v)) =
-        ∏ s : Fin d, signVal (Z (.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s)
-          (r s ^^ sw.1 b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s)))) := by
-    rw [chi_eq_prod_signVal, setRail, prod_image (fun _ _ _ _ h => (VarA.rail.inj h).2.1)]
-    rfl
-  simp only [hchi, phiRailInt, Int.cast_prod]
+  let idx := finFunctionFinEquiv.symm (railIdxEquiv d t b q)
+  simp only [chi_eq_prod_signVal, setRail, prod_image (fun _ _ _ _ h => (VarA.rail.inj h).2.1),
+    swapVar, phiRailInt, Int.cast_prod]
   rw [← univ_product_univ, expect_product]
   simp only [expect_const univ_nonempty]
-  let idx := finFunctionFinEquiv.symm (railIdxEquiv d t b q)
-  rw [Fintype.expect_equiv (Equiv.boolArrowEquivProd (Fin d → Fin (2 ^ t) → Bool)) _
-    (fun p => ∏ s : Fin d,
-      signVal (Z (.rail b s (idx s) (r s ^^ (if b then p.2 else p.1) s (idx s))))) (by
-    intro f; cases b <;> simp [Equiv.boolArrowEquivProd, idx])]
-  rw [← univ_product_univ, expect_product]
-  have hrow (b' : Bool) :
-      (𝔼 f : Fin d → Fin (2 ^ t) → Bool,
-        ∏ s : Fin d, signVal (Z (.rail b' s (idx s) (r s ^^ f s (idx s))))) =
-      ∏ s : Fin d,
-        (railValInt (Z (.rail b' s (idx s) false)) (Z (.rail b' s (idx s) true)) : ℝ) := by
-    rw [expect_pi_prod (fun s (row : Fin (2 ^ t) → Bool) =>
-      signVal (Z (.rail b' s (idx s) (r s ^^ row (idx s)))))]
-    exact prod_congr rfl fun s _ =>
-      expect_signVal_row_flip (idx s) (r s) (fun c => Z (.rail b' s (idx s) c))
-  cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte, expect_const univ_nonempty]
-    exact hrow false
-  · simp only [↓reduceIte, expect_const univ_nonempty]
-    exact hrow true
+  rw [expect_eval b (fun f : Fin d → Fin (2 ^ t) → Bool =>
+      ∏ s : Fin d, signVal (Z (.rail b s (idx s) (r s ^^ f s (idx s))))),
+    expect_pi_prod (fun s (row : Fin (2 ^ t) → Bool) =>
+      signVal (Z (.rail b s (idx s) (r s ^^ row (idx s)))))]
+  exact prod_congr rfl fun s _ =>
+    expect_signVal_row_flip (idx s) (r s) (fun c => Z (.rail b s (idx s) c))
 
 private theorem expect_gSwap_setS (d k : ℕ) (r : Bool) (Z : VarA d k → Bool) :
     𝔼 sw : GSwap d k, chi ℝ (setS r) (fun v => Z (swapVar sw v)) =
       (phiCycInt d k Z : ℝ) := by
-  have hchi (sw : GSwap d k) :
-      chi ℝ (setS r) (fun v => Z (swapVar sw v)) =
-        signVal (Z (.s0 (r ^^ sw.2))) * ∏ j : Fin (d - 1), signVal (Z (.sRest j)) := by
-    rw [chi_eq_prod_signVal, setS, prod_insert]
-    · rw [prod_image (fun _ _ _ _ h => VarA.sRest.inj h)]
-      rfl
-    · simp only [mem_image, mem_univ, true_and, not_exists]
-      intro _ hj
-      cases hj
-  simp only [hchi, ← expect_mul]
-  rw [← univ_product_univ, expect_product]
-  simp only [expect_const univ_nonempty]
-  have hbool : 𝔼 ss : Bool, signVal (Z (.s0 (r ^^ ss))) =
-      (railValInt (Z (.s0 false)) (Z (.s0 true)) : ℝ) := by
-    rw [expect_eq_sum_div_card, Fintype.sum_bool]
-    simp only [card_univ, Fintype.card_bool, Nat.cast_ofNat, railValInt_cast]
-    cases r
-    · simp only [Bool.false_xor]
-      ring
-    · simp only [Bool.true_xor, Bool.not_false, Bool.not_true]
-  rw [hbool]
-  simp only [phiCycInt, Int.cast_mul, Int.cast_prod, signInt_cast]
+  have hnot : VarA.s0 (d := d) (k := k) r ∉ univ.image VarA.sRest := by simp
+  simp_rw [chi_eq_prod_signVal, setS, prod_insert hnot,
+    prod_image (fun _ _ _ _ h => VarA.sRest.inj h), swapVar]
+  rw [← expect_mul, ← univ_product_univ, expect_product]
+  simp only [expect_const univ_nonempty, expect_eq_sum_div_card, Fintype.sum_bool,
+    card_univ, Fintype.card_bool, Nat.cast_ofNat, phiCycInt, Int.cast_mul, Int.cast_prod,
+    signInt_cast, railValInt_cast]
+  cases r <;> simp [add_comm]
 
 private theorem expect_actH_eq_sum_fourier {d t : ℕ} (hd : 1 ≤ d)
     (q : (VarA d (2 ^ t) → Bool) → ℝ) (Z : VarA d (2 ^ t) → Bool) :
@@ -1164,18 +895,13 @@ private theorem expect_actH_eq_sum_fourier {d t : ℕ} (hd : 1 ≤ d)
         fourierCoeff q T *
           ((𝔼 g : GSign d, signVal (gSignChi g) * chi ℝ T (signMask hd g)) *
            (𝔼 sw : GSwap d (2 ^ t), chi ℝ T (fun v => Z (swapVar sw v)))) := by
-  have hq (h : GSign d × GSwap d (2 ^ t)) :
-      signVal (gSignChi h.1) * q (actH hd h Z) =
-        ∑ T : Finset (VarA d (2 ^ t)),
-          fourierCoeff q T *
-            ((signVal (gSignChi h.1) * chi ℝ T (signMask hd h.1)) *
-              chi ℝ T (fun v => Z (swapVar h.2 v))) := by
-    rw [← sum_fourierCoeff_mul_chi q (actH hd h Z), mul_sum]
-    exact sum_congr rfl fun T _ => by simp only [actH, chi_add]; ring
-  simp only [hq, expect_sum_comm]
+  simp_rw [← sum_fourierCoeff_mul_chi q (actH hd _ Z), actH, chi_add, mul_sum]
+  rw [expect_sum_comm]
   refine sum_congr rfl fun T _ => ?_
-  rw [← mul_expect, ← univ_product_univ, expect_product]
-  simp only [← mul_expect, ← expect_mul]
+  rw [← univ_product_univ, expect_product, expect_mul, mul_expect]
+  refine expect_congr rfl fun g _ => ?_
+  rw [mul_expect, mul_expect]
+  exact expect_congr rfl fun sw _ => by ring
 
 /-- Exact equivariant projection: the `H`-equivariant projection of any real degree-`d`
 polynomial `q` is an exact linear combination of `(Φ^{(1)}, Φ^{(2)}, Φ_cyc)` whose
@@ -1191,52 +917,38 @@ private theorem equivariant_projection_eq {d t : ℕ} (hd : 1 ≤ d)
           (phiRailInt d t b Z a : ℝ)) +
       (fourierCoeff q (setS false) + fourierCoeff q (setS true)) *
         (phiCycInt d (2 ^ t) Z : ℝ) := by
-  rw [expect_actH_eq_sum_fourier hd]
   let fRail : Bool × Fin ((2 ^ t) ^ d) × (Fin d → Bool) → Finset (VarA d (2 ^ t)) :=
     fun p => setRail p.1 (finFunctionFinEquiv.symm (railIdxEquiv d t p.1 p.2.1)) p.2.2
   let famRail := univ.image fRail
   let famS : Finset (Finset (VarA d (2 ^ t))) := {setS false, setS true}
   have hfRail_inj : Function.Injective fRail := fun ⟨b1, a1, r1⟩ ⟨b2, a2, r2⟩ heq => by
-    have h1 := setRail_injective hd
-      (a₁ := (b1, finFunctionFinEquiv.symm (railIdxEquiv d t b1 a1), r1))
-      (a₂ := (b2, finFunctionFinEquiv.symm (railIdxEquiv d t b2 a2), r2)) heq
-    obtain ⟨hb, h2⟩ := Prod.mk.inj h1
-    subst hb
-    exact Prod.ext rfl (Prod.ext ((railIdxEquiv d t b1).injective
-      (finFunctionFinEquiv.symm.injective (Prod.mk.inj h2).1)) (Prod.mk.inj h2).2)
+    dsimp only [fRail] at heq
+    obtain ⟨rfl, hi, rfl⟩ := setRail_injective hd heq
+    simp [(railIdxEquiv d t b1).injective (finFunctionFinEquiv.symm.injective hi)]
   have hdisj : Disjoint famRail famS := Finset.disjoint_left.2 fun _ hT hTS => by
     obtain ⟨_, _, rfl⟩ := mem_image.1 hT
-    rcases (by simpa [famS] using hTS : _ ∨ _) with h | h <;> exact setRail_ne_setS hd _ _ _ _ h
-  have hsub := (sum_subset (subset_univ (famRail ∪ famS))
-      (f := fun T : Finset (VarA d (2 ^ t)) => fourierCoeff q T *
-        ((𝔼 g : GSign d, signVal (gSignChi g) * chi ℝ T (signMask hd g)) *
-         (𝔼 sw : GSwap d (2 ^ t), chi ℝ T (fun v => Z (swapVar sw v))))) fun T _ hTnot => by
+    simp only [famS, mem_insert, mem_singleton] at hTS
+    rcases hTS with h | h <;> exact setRail_ne_setS hd _ _ _ _ h
+  rw [expect_actH_eq_sum_fourier hd, ← sum_subset (subset_univ (famRail ∪ famS)),
+    sum_union hdisj, sum_pair (setS_false_ne_true d (2 ^ t))]
+  · congr 1
+    · rw [sum_image (fun _ _ _ _ h => hfRail_inj h)]
+      simp_rw [Fintype.sum_prod_type]
+      simp only [sum_mul, fRail, gSign_invariant_setRail hd, expect_const univ_nonempty, one_mul,
+        expect_gSwap_setRail]
+    · simp only [gSign_invariant_setS hd, expect_const univ_nonempty, one_mul, expect_gSwap_setS]
+      ring
+  · intro T _ hTnot
     by_cases hTd : d < #T
     · rw [hdeg T hTd, zero_mul]
     · rw [expect_gSign_char hd]
       split_ifs with hinv
-      · exfalso
-        apply hTnot
-        rcases gSign_surviving_classification hd (not_lt.1 hTd) hinv with
-          ⟨b, i, r, rfl⟩ | ⟨r, rfl⟩
-        · exact mem_union_left _ (mem_image.2
+      · rcases gSign_surviving_classification hd (not_lt.1 hTd) hinv with ⟨b, i, r, rfl⟩ | ⟨r, rfl⟩
+        · exact False.elim (hTnot (mem_union_left _ (mem_image.2
             ⟨(b, (railIdxEquiv d t b).symm (finFunctionFinEquiv i), r), mem_univ _,
-              by simp [fRail]⟩)
-        · exact mem_union_right _ (by cases r <;> simp [famS])
-      · simp only [zero_mul, mul_zero]).symm
-  rw [hsub, sum_union hdisj, sum_pair (setS_false_ne_true d (2 ^ t))]
-  congr 1
-  · rw [sum_image (fun _ _ _ _ h => hfRail_inj h), Fintype.sum_prod_type]
-    refine sum_congr rfl fun b _ => ?_
-    rw [Fintype.sum_prod_type]
-    refine sum_congr rfl fun a _ => ?_
-    rw [sum_mul]
-    refine sum_congr rfl fun r _ => ?_
-    rw [expect_gSign_char hd]
-    simp only [fRail, gSign_invariant_setRail hd, forall_const, ↓reduceIte, one_mul,
-      expect_gSwap_setRail]
-  · simp only [gSign_invariant_setS hd, expect_const univ_nonempty, one_mul, expect_gSwap_setS]
-    ring
+              by simp [fRail]⟩)))
+        · exact False.elim (hTnot (mem_union_right _ (by cases r <;> simp [famS])))
+      · simp only [zero_mul, mul_zero]
 
 end EquivariantSymmetry
 
@@ -1257,35 +969,26 @@ private theorem isPTF_dualRailTarget {d t : ℕ} (hd : 1 ≤ d)
   let sol := solveDualRail d t b1 b2 b0
   let P : (VarA d (2 ^ t) → Bool) → ℝ := fun Z => (dualRailTarget d t b1 b2 b0 Z : ℝ) + 1 / 2
   have hdeg : P ∈ lowDegree ℝ (VarA d (2 ^ t)) d := by
-    have hP_eq : P =
-        (∑ q : Fin ((2 ^ t) ^ d), (sol.x q : ℝ) • fun Z => (phiRailInt d t false Z q : ℝ)) +
-        (∑ q : Fin ((2 ^ t) ^ d), (sol.y q : ℝ) • fun Z => (phiRailInt d t true Z q : ℝ)) +
-        (sol.z : ℝ) • (fun Z => (phiCycInt d (2 ^ t) Z : ℝ)) +
-        (fun _ => (1 / 2 : ℝ)) := by
-      funext Z
+    convert Submodule.add_mem _ (Submodule.add_mem _ (Submodule.add_mem _
+      (Submodule.sum_mem _ fun q _ =>
+        Submodule.smul_mem _ (sol.x q : ℝ) (phiRail_mem_lowDegree d t false q))
+      (Submodule.sum_mem _ fun q _ =>
+        Submodule.smul_mem _ (sol.y q : ℝ) (phiRail_mem_lowDegree d t true q)))
+      (Submodule.smul_mem _ (sol.z : ℝ) (phiCyc_mem_lowDegree hd (2 ^ t))))
+      (const_mem_lowDegree d (1 / 2 : ℝ)) using 1
+    exact funext fun Z => by
       simp only [P, dualRailTarget, sol, Pi.add_apply, Pi.smul_apply, Finset.sum_apply, smul_eq_mul]
-      push_cast; rfl
-    rw [hP_eq]
-    exact Submodule.add_mem _
-      (Submodule.add_mem _
-        (Submodule.add_mem _
-          (Submodule.sum_mem _ fun q _ =>
-            Submodule.smul_mem _ _ (phiRail_mem_lowDegree d t false q))
-          (Submodule.sum_mem _ fun q _ =>
-            Submodule.smul_mem _ _ (phiRail_mem_lowDegree d t true q)))
-        (Submodule.smul_mem _ _ (phiCyc_mem_lowDegree hd (2 ^ t))))
-      (const_mem_lowDegree d (1 / 2 : ℝ))
-  have hne : ∀ Z, P Z ≠ 0 := fun Z h => by
-    have h2 : (2 * dualRailTarget d t b1 b2 b0 Z + 1 : ℤ) = 0 :=
-      Int.cast_injective (α := ℝ) (by push_cast; simp only [P] at h; linarith)
+      push_cast
+      rfl
+  have hne (Z) : P Z ≠ 0 := fun h => by
+    have hP : (dualRailTarget d t b1 b2 b0 Z : ℝ) + 1 / 2 = 0 := h
+    have : (2 * dualRailTarget d t b1 b2 b0 Z + 1 : ℤ) = 0 :=
+      Int.cast_injective (α := ℝ) (by cast_linarith)
     omega
-  have heq : (fun Z => decide (dualRailTarget d t b1 b2 b0 Z < 0)) = fun Z => decide (P Z < 0) := by
-    funext Z
-    simp only [P, decide_eq_decide]
-    constructor
-    · intro h; cast_linarith
-    · intro h; by_contra hge; cast_linarith
-  simpa only [← heq] using isPTF_decide_lt_zero hdeg hne
+  convert isPTF_decide_lt_zero hdeg hne using 1
+  funext Z
+  simp only [P, decide_eq_decide]
+  exact ⟨fun h => by cast_linarith, fun h => not_le.1 fun hge => by cast_linarith⟩
 
 private theorem dualRailLinear_eval_rows {R : Type*} [CommRing R] {d t : ℕ} (hd : 1 ≤ d)
     (w1 w2 : Fin ((2 ^ t) ^ d) → R) (w0 : R) :
@@ -1302,15 +1005,10 @@ private theorem dualRailLinear_eval_rows {R : Type*} [CommRing R] {d t : ℕ} (h
   refine ⟨fun r => ?_, fun r => ?_, ?_⟩
   · simp only [phiRailInt_zRow1_false, phiRailInt_zRow1_true, phiCycInt_zRow1, Int.cast_zero,
       mul_zero, add_zero, Int.cast_ite, Int.cast_one, mul_ite, mul_one, sum_ite_eq', mem_univ,
-      ↓reduceIte]
-    congr 1
-    exact sum_congr rfl fun _ _ => mul_comm _ _
+      ↓reduceIte, mul_comm (w1 _)]
   · simp only [phiRailInt_zRow2_false hd, phiRailInt_zRow2_true, phiCycInt_zRow2, Int.cast_ite,
       Int.cast_neg, Int.cast_one, Int.cast_zero, mul_ite, mul_neg_one, mul_zero, sum_ite_eq',
-      mem_univ, ↓reduceIte]
-    rw [show (∑ a : Fin ((2 ^ t) ^ d), w2 a * (tensorHadamard ℤ d t r (predM d t a) : R)) =
-      ∑ a : Fin ((2 ^ t) ^ d), (tensorHadamard ℤ d t r (predM d t a) : R) * w2 a from
-      sum_congr rfl fun _ _ => mul_comm _ _]
+      mem_univ, ↓reduceIte, mul_comm (w2 _)]
     ring
   · simp only [phiRailInt_zCyc_false hd, phiRailInt_zCyc_true, phiCycInt_zCyc, Int.cast_zero,
       mul_zero, sum_const_zero, zero_add, Int.cast_ite, Int.cast_one, Int.cast_neg, mul_ite,
@@ -1327,13 +1025,10 @@ private theorem dualRailTarget_eval_rows {d t : ℕ} (hd : 1 ≤ d)
   let sol := solveDualRail d t b1 b2 b0
   obtain ⟨he1, he2, he0⟩ := dualRailLinear_eval_rows (R := ℤ) hd sol.x sol.y sol.z
   refine ⟨fun h Z => ?_, fun r => ?_, fun r => ?_, ?_⟩
-  · simp only [dualRailTarget, phiRailInt_actH hd, phiCycInt_actH hd, mul_add, mul_sum]
-    congr 1
-    · congr 1 <;> exact sum_congr rfl fun _ _ => by ring
-    · ring
+  · sum_ring [dualRailTarget, phiRailInt_actH hd, phiCycInt_actH hd]
   · have hrow := congrFun (solveDualRail_eq_row1 d t b1 b2 b0) r
-    simp only [Pi.add_apply, Matrix.mulVec, dotProduct] at hrow
-    simpa only [dualRailTarget, sol, Int.cast_id] using (he1 r).trans hrow
+    simpa only [dualRailTarget, sol, Int.cast_id, Pi.add_apply, Matrix.mulVec, dotProduct] using
+      (he1 r).trans hrow
   · simpa only [dualRailTarget, sol, Int.cast_id] using
       (he2 r).trans (solveDualRail_eq_row2 d t b1 b2 b0 r)
   · simpa only [dualRailTarget, sol, Int.cast_id] using
@@ -1346,28 +1041,23 @@ private theorem exists_varA_ptf_unitMargin_ge {d t : ℕ} (hd : 1 ≤ d) :
         IsUnitMarginPTF d f q →
         ∃ S : Finset (VarA d (2 ^ t)),
           #S = d ∧ ((((2 ^ t) ^ d) ^ ((2 ^ t) ^ d) : ℕ) : ℝ) ≤ |fourierCoeff q S| := by
-  let b1 : Fin ((2 ^ t) ^ d) → ℤ := fun r => if 0 ≤ c1 d t r then 1 else -1
-  let b2 : Fin ((2 ^ t) ^ d) → ℤ := fun r => if 0 ≤ c2 d t r then 1 else -1
-  let b0 : ℤ := if 0 ≤ cCyc d t then 1 else -1
+  let b1 r := if 0 ≤ c1 d t r then (1 : ℤ) else -1
+  let b2 r := if 0 ≤ c2 d t r then (1 : ℤ) else -1
+  let b0 := if 0 ≤ cCyc d t then (1 : ℤ) else -1
   let pStarInt := dualRailTarget d t b1 b2 b0
-  let f : (VarA d (2 ^ t) → Bool) → Bool := fun Z => decide (pStarInt Z < 0)
+  let f Z := decide (pStarInt Z < 0)
   obtain ⟨hpStar_actH, hpStar_row1, hpStar_row2, hpStar_cyc⟩ :=
     dualRailTarget_eval_rows hd b1 b2 b0
   refine ⟨f, isPTF_dualRailTarget hd b1 b2 b0, fun q hq => ?_⟩
-  let qTilde : (VarA d (2 ^ t) → Bool) → ℝ :=
-    fun Z => 𝔼 h : GSign d × GSwap d (2 ^ t), signVal (gSignChi h.1) * q (actH hd h Z)
-  let w1 : Fin ((2 ^ t) ^ d) → ℝ := fun a =>
-    ∑ r : Fin d → Bool, fourierCoeff q (setRail false (finFunctionFinEquiv.symm a) r)
-  let w2 : Fin ((2 ^ t) ^ d) → ℝ := fun a =>
+  let qTilde Z := 𝔼 h : GSign d × GSwap d (2 ^ t), signVal (gSignChi h.1) * q (actH hd h Z)
+  let w1 a := ∑ r : Fin d → Bool, fourierCoeff q (setRail false (finFunctionFinEquiv.symm a) r)
+  let w2 a :=
     ∑ r : Fin d → Bool, fourierCoeff q (setRail true (finFunctionFinEquiv.symm (predM d t a)) r)
-  let w0 : ℝ := fourierCoeff q (setS false) + fourierCoeff q (setS true)
-  have hproj (Z : VarA d (2 ^ t) → Bool) :
-      qTilde Z = (∑ a : Fin ((2 ^ t) ^ d), w1 a * (phiRailInt d t false Z a : ℝ)) +
-        (∑ a : Fin ((2 ^ t) ^ d), w2 a * (phiRailInt d t true Z a : ℝ)) +
-        w0 * (phiCycInt d (2 ^ t) Z : ℝ) := by
+  let w0 := fourierCoeff q (setS false) + fourierCoeff q (setS true)
+  have hproj (Z) : qTilde Z = (∑ a, w1 a * (phiRailInt d t false Z a : ℝ)) +
+      (∑ a, w2 a * (phiRailInt d t true Z a : ℝ)) + w0 * (phiCycInt d (2 ^ t) Z : ℝ) := by
     rw [show qTilde Z = _ from equivariant_projection_eq hd q hq.1 Z, Fintype.sum_bool]
-    dsimp only [railIdxEquiv, w1, w2, w0]
-    simp only [Bool.false_eq_true, ↓reduceIte, Equiv.refl_apply]
+    simp only [railIdxEquiv, Bool.false_eq_true, ↓reduceIte, Equiv.refl_apply, w1, w2, w0]
     ring
   obtain ⟨hqRow1, hqRow2, hqCyc⟩ := dualRailLinear_eval_rows (R := ℝ) hd w1 w2 w0
   have hterm_le {Z : VarA d (2 ^ t) → Bool} {c : ℤ}
@@ -1378,31 +1068,22 @@ private theorem exists_varA_ptf_unitMargin_ge {d t : ℕ} (hd : 1 ≤ d) :
     refine (expect_const univ_nonempty (1 : ℝ)).symm.le.trans (expect_le_expect fun h _ => ?_)
     have hsign : signVal (f (actH hd h Z)) =
         signVal (gSignChi h.1) * ((if 0 ≤ c then (1 : ℤ) else -1 : ℤ) : ℝ) := by
-      have hp : pStarInt (actH hd h Z) =
-          signInt (gSignChi h.1) * (if 0 ≤ c then 1 else -1) :=
-        (hpStar_actH h Z).trans (congrArg _ hZ)
-      simp only [f, hp]
-      cases gSignChi h.1 <;> by_cases hc : 0 ≤ c <;>
-        simp [hc, signInt, signVal_false, signVal_true]
-    have h1 := hq.2 (actH hd h Z)
-    rw [hsign] at h1
-    linarith
+      simp only [f]
+      rw [show pStarInt (actH hd h Z) = _ from (hpStar_actH h Z).trans (congrArg _ hZ)]
+      cases gSignChi h.1 <;> by_cases hc : 0 ≤ c <;> simp [hc, signInt]
+    linarith [hsign ▸ hq.2 (actH hd h Z)]
   have hl1 : 2 * ((((2 ^ t) ^ d) ^ ((2 ^ t) ^ d) : ℕ) : ℝ) ≤
-      (∑ r : Fin ((2 ^ t) ^ d), |(c1 d t r : ℝ)|) +
-      (∑ r : Fin ((2 ^ t) ^ d), |(c2 d t r : ℝ)|) + |(cCyc d t : ℝ)| := by
-    simpa only [Int.cast_add, Int.cast_mul, Int.cast_ofNat, Int.cast_natCast, Int.cast_sum,
-      Int.cast_abs] using Int.cast_le (R := ℝ).2 (cGamma_l1_lower_bound d t)
+      (∑ r, |(c1 d t r : ℝ)|) + (∑ r, |(c2 d t r : ℝ)|) + |(cCyc d t : ℝ)| := by
+    exact_mod_cast cGamma_l1_lower_bound d t
   have hw0_ge : 2 * ((((2 ^ t) ^ d) ^ ((2 ^ t) ^ d) : ℕ) : ℝ) ≤ w0 := by
     have hcomb : (∑ r, (c1 d t r : ℝ) * qTilde (zRow1 d t r)) +
         (∑ r, (c2 d t r : ℝ) * qTilde (zRow2 d t r)) + (cCyc d t : ℝ) * qTilde (zCyc d t) = w0 := by
-      simp only [hproj, hqRow1, hqRow2, hqCyc]
-      exact cGamma_dual_identity d t w1 w2 w0
+      simpa only [hproj, hqRow1, hqRow2, hqCyc] using cGamma_dual_identity d t w1 w2 w0
     linarith [sum_le_sum fun r (_ : r ∈ univ) => hterm_le (hpStar_row1 r),
       sum_le_sum fun r (_ : r ∈ univ) => hterm_le (hpStar_row2 r), hterm_le hpStar_cyc]
   by_cases hleft : ((((2 ^ t) ^ d) ^ ((2 ^ t) ^ d) : ℕ) : ℝ) ≤ |fourierCoeff q (setS false)|
   · exact ⟨setS false, card_setS hd false, hleft⟩
   · exact ⟨setS true, card_setS hd true, by
-      dsimp only [w0] at hw0_ge
       linarith [le_abs_self (fourierCoeff q (setS false)),
         le_abs_self (fourierCoeff q (setS true))]⟩
 
@@ -1450,28 +1131,17 @@ theorem exists_ptf_dualRail_intWeight_ge {d t : ℕ} (hd : 1 ≤ d) :
         ∃ S : Finset (Fin (4 * d * k + d + 1)),
           #S = d ∧ ((2 ^ (d - 1) * M ^ M : ℕ) : ℝ) ≤ |(a S : ℝ)|) ∧
       (∀ W : ℕ, HasBitPTFWeight d W f → 2 ^ (d - 1) * M ^ M ≤ W) := by
-  let k := 2 ^ t
-  let M := k ^ d
   obtain ⟨f, hfPTF, hUM⟩ := exists_ptf_unitMargin_ge_pow_self (t := t) hd
-  have hBit :
-      ∀ (a : Finset (Fin (4 * d * k + d + 1)) → ℤ) (θ : ℤ),
-        IsBitPTFRep d f a θ →
-        ∃ S : Finset (Fin (4 * d * k + d + 1)),
-          #S = d ∧ ((2 ^ (d - 1) * M ^ M : ℕ) : ℝ) ≤ |(a S : ℝ)| := by
-    intro a θ hrep
+  have hBit (a : Finset (Fin (4 * d * 2 ^ t + d + 1)) → ℤ) (θ : ℤ) (hrep : IsBitPTFRep d f a θ) :
+      ∃ S, #S = d ∧ ((2 ^ (d - 1) * ((2 ^ t) ^ d) ^ ((2 ^ t) ^ d) : ℕ) : ℝ) ≤ |(a S : ℝ)| := by
     obtain ⟨S, hSd, hge⟩ := hrep.exists_top_coeff_ge_of_unitMargin hd hUM
-    refine ⟨S, hSd, ?_⟩
-    rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-    exact hge
-  refine ⟨f, hfPTF, hUM, ?_, hBit, ?_⟩
-  · intro W hW
-    obtain ⟨q, hq, hbound⟩ := hW.exists_isUnitMarginPTF
+    exact ⟨S, hSd, by simpa only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using hge⟩
+  refine ⟨f, hfPTF, hUM, fun W hW => ?_, hBit, fun W ⟨a, θ, hrep, hbound⟩ => ?_⟩
+  · obtain ⟨q, hq, hbound⟩ := hW.exists_isUnitMarginPTF
     obtain ⟨S, _, hge⟩ := hUM q hq
     exact Nat.cast_le.1 (hge.trans (hbound S))
-  · intro W ⟨a, θ, hrep, hbound⟩
-    obtain ⟨S, _, hge⟩ := hBit a θ hrep
-    have hle : |(a S : ℝ)| ≤ (W : ℝ) := by exact_mod_cast hbound S
-    exact Nat.cast_le.1 (hge.trans hle)
+  · obtain ⟨S, _, hge⟩ := hBit a θ hrep
+    exact Nat.cast_le.1 (hge.trans (by exact_mod_cast hbound S))
 
 end
 

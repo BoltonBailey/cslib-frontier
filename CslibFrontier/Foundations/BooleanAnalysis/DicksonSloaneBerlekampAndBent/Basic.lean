@@ -143,10 +143,8 @@ theorem zmod2Sign_sum {ι : Type*} (s : Finset ι) (g : ι → ZMod 2) :
 
 theorem even_of_sq_eq_two_pow {m n : ℕ} (h : m ^ 2 = 2 ^ n) : Even n := by
   have hf := congrArg (fun k : ℕ => k.factorization 2) h
-  have hfac : (2 ^ n).factorization 2 = n := by
-    rw [Nat.factorization_pow, smul_apply, smul_eq_mul,
-      Nat.Prime.factorization_self Nat.prime_two, mul_one]
-  rw [Nat.factorization_pow, smul_apply, smul_eq_mul, hfac] at hf
+  simp only [Nat.factorization_pow, smul_apply, smul_eq_mul,
+    Nat.Prime.factorization_self Nat.prime_two, mul_one] at hf
   exact ⟨m.factorization 2, by omega⟩
 
 theorem boolWalshSum_eq_sum_sign {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
@@ -156,54 +154,38 @@ theorem boolWalshSum_eq_sum_sign {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
 theorem boolWalshSum_zero_eq {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
     boolWalshSum f 0 = (2 : ℤ) ^ n - 2 * (boolHammingWeight f : ℤ) := by
   have hsum : boolWalshSum f 0 =
-      ∑ x : Fin n → ZMod 2, ((1 : ℤ) - 2 * if f x ≠ 0 then 1 else 0) := by
-    rw [boolWalshSum]
-    refine sum_congr rfl fun x _ => ?_
-    simp only [dotProduct_zero, add_zero]
-    by_cases hx : f x = 0 <;> simp [hx]
-  rw [hsum, Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.sum_boole,
-    card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card, nsmul_eq_mul, mul_one,
-    Nat.cast_pow, Nat.cast_ofNat]
-  rfl
+      ∑ x : Fin n → ZMod 2, ((1 : ℤ) - 2 * if f x ≠ 0 then 1 else 0) :=
+    sum_congr rfl fun x _ => by by_cases hx : f x = 0 <;> simp [hx]
+  rw [hsum, Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_boole]
+  simp [boolHammingWeight]
 
 theorem boolWalshSum_add_affine_zero {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
     (α : Fin n → ZMod 2) (c : ZMod 2) :
     boolWalshSum (fun x => f x + dotProduct x α + c) 0 = zmod2Sign c * boolWalshSum f α := by
   rw [boolWalshSum_eq_sum_sign, boolWalshSum_eq_sum_sign, Finset.mul_sum]
-  refine sum_congr rfl fun x _ => ?_
-  simp only [dotProduct_zero, add_zero]
-  rw [← zmod2Sign_add, add_comm c]
+  exact sum_congr rfl fun x _ => by
+    simp only [dotProduct_zero, add_zero, ← zmod2Sign_add, add_comm c]
 
 theorem boolHammingWeight_eq_sub_iff_walsh_zero {n d : ℕ} (hn : 1 ≤ n) (hd : 1 ≤ d)
     (hdn : d ≤ n) (f : (Fin n → ZMod 2) → ZMod 2) :
     boolHammingWeight f = 2 ^ (n - 1) - 2 ^ (d - 1) ↔
       boolWalshSum f 0 = (2 : ℤ) ^ d := by
-  have hw := boolWalshSum_zero_eq f
   have h2n : (2 : ℤ) ^ n = 2 * (2 : ℤ) ^ (n - 1) := (mul_pow_sub_one (by omega) 2).symm
   have h2d : (2 : ℤ) ^ d = 2 * (2 : ℤ) ^ (d - 1) := (mul_pow_sub_one (by omega) 2).symm
   have hle : 2 ^ (d - 1) ≤ 2 ^ (n - 1) := Nat.pow_le_pow_right (by omega) (by omega)
-  constructor
-  · intro hwt
-    rw [hw, hwt, Nat.cast_sub hle, Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat, h2n, h2d]
-    ring
-  · intro hws
-    zify [hle]
-    linarith only [hw, hws, h2n, h2d]
+  rw [boolWalshSum_zero_eq, ← Int.ofNat_inj]
+  push_cast [hle]
+  constructor <;> intro h <;> linarith
 
 theorem boolHammingWeight_eq_add_iff_walsh_zero {n d : ℕ} (hn : 1 ≤ n) (hd : 1 ≤ d)
     (f : (Fin n → ZMod 2) → ZMod 2) :
     boolHammingWeight f = 2 ^ (n - 1) + 2 ^ (d - 1) ↔
       boolWalshSum f 0 = -((2 : ℤ) ^ d) := by
-  have hw := boolWalshSum_zero_eq f
   have h2n : (2 : ℤ) ^ n = 2 * (2 : ℤ) ^ (n - 1) := (mul_pow_sub_one (by omega) 2).symm
   have h2d : (2 : ℤ) ^ d = 2 * (2 : ℤ) ^ (d - 1) := (mul_pow_sub_one (by omega) 2).symm
-  constructor
-  · intro hwt
-    rw [hw, hwt, Nat.cast_add, Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat, h2n, h2d]
-    ring
-  · intro hws
-    zify
-    linarith only [hw, hws, h2n, h2d]
+  rw [boolWalshSum_zero_eq, ← Int.ofNat_inj]
+  push_cast
+  constructor <;> intro h <;> linarith
 
 theorem fin_sum_split {n : ℕ} {α : Type*} [AddCommMonoid α] {m : ℕ} (hm : m ≤ n)
     (g : Fin n → α) :
@@ -259,78 +241,56 @@ theorem vecSupp_injective {n : ℕ} : Function.Injective (@vecSupp n) :=
 
 private theorem card_filter_subset_between {n : ℕ} {A B : Finset (Fin n)} (hAB : A ⊆ B) :
     (univ.filter fun S : Finset (Fin n) => A ⊆ S ∧ S ⊆ B).card = 2 ^ (B \ A).card := by
-  have hbij : (univ.filter fun S : Finset (Fin n) => A ⊆ S ∧ S ⊆ B).card =
-      (B \ A).powerset.card := by
-    refine Finset.card_bij (fun S _ => S \ A)
-      (fun S hS => mem_powerset.mpr (Finset.sdiff_subset_sdiff (mem_filter.mp hS).2.2 Subset.rfl))
-      (fun S₁ hS₁ S₂ hS₂ h => by
-        rw [← Finset.union_sdiff_of_subset (mem_filter.mp hS₁).2.1,
-          ← Finset.union_sdiff_of_subset (mem_filter.mp hS₂).2.1, h])
-      fun T hT => ?_
-    have hTB : T ⊆ B \ A := mem_powerset.mp hT
-    refine ⟨A ∪ T, mem_filter.mpr ⟨mem_univ _, Finset.subset_union_left,
-      Finset.union_subset hAB (hTB.trans Finset.sdiff_subset)⟩, ?_⟩
-    ext i
-    simp only [mem_sdiff, mem_union]
-    exact ⟨fun ⟨h1, hna⟩ => h1.resolve_left hna,
-      fun hiT => ⟨Or.inr hiT, (mem_sdiff.mp (hTB hiT)).2⟩⟩
-  rw [hbij, Finset.card_powerset]
+  rw [← Finset.card_powerset]
+  exact Finset.card_nbij' (· \ A) (A ∪ ·)
+    (fun S hS => mem_powerset.2 (sdiff_subset_sdiff (mem_filter.1 hS).2.2 Subset.rfl))
+    (fun T hT => mem_filter.2 ⟨mem_univ _, subset_union_left,
+      union_subset hAB ((mem_powerset.1 hT).trans sdiff_subset)⟩)
+    (fun S hS => union_sdiff_of_subset (mem_filter.1 hS).2.1)
+    (fun T hT => union_sdiff_cancel_left
+      (disjoint_of_subset_right (mem_powerset.1 hT) disjoint_sdiff))
 
 theorem card_filter_vecSupp_between {n : ℕ} {A B : Finset (Fin n)} (hAB : A ⊆ B) :
     (univ.filter fun x : Fin n → ZMod 2 => A ⊆ vecSupp x ∧ vecSupp x ⊆ B).card =
       2 ^ (B \ A).card := by
   rw [← card_filter_subset_between hAB]
-  refine Finset.card_bij (fun x _ => vecSupp x)
-    (fun x hx => mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hx).2⟩)
-    (fun _ _ _ _ h => vecSupp_injective h)
-    fun S hS => ⟨indVec S, mem_filter.mpr ⟨mem_univ _, by
-      simpa [vecSupp_indVec] using (mem_filter.mp hS).2⟩, vecSupp_indVec S⟩
+  exact Finset.card_nbij' vecSupp indVec
+    (fun _ hx => mem_filter.2 ⟨mem_univ _, (mem_filter.1 hx).2⟩)
+    (fun _ hS => mem_filter.2 ⟨mem_univ _, by simpa [vecSupp_indVec] using (mem_filter.1 hS).2⟩)
+    (fun _ _ => indVec_vecSupp _) (fun _ _ => vecSupp_indVec _)
 
 theorem sum_zmod2Sign_dotProduct_on_sub {n : ℕ} (S : Finset (Fin n))
     (x : Fin n → ZMod 2) :
     (∑ α ∈ univ.filter (fun α : Fin n → ZMod 2 => vecSupp α ⊆ S), zmod2Sign (dotProduct x α)) =
       if ∀ i ∈ S, x i = 0 then (2 : ℤ) ^ S.card else 0 := by
-  let subS := univ.filter fun α : Fin n → ZMod 2 => vecSupp α ⊆ S
-  have hcard : subS.card = 2 ^ S.card := by
-    simpa [subS] using card_filter_vecSupp_between (Finset.empty_subset S)
+  set subS := univ.filter fun α : Fin n → ZMod 2 => vecSupp α ⊆ S
   by_cases hx0 : ∀ i ∈ S, x i = 0
-  · rw [ite_eq_left hx0]
-    have hdot0 : ∀ α ∈ subS, zmod2Sign (dotProduct x α) = 1 := fun α hα => by
-      have hd0 : dotProduct x α = 0 := Finset.sum_eq_zero fun i _ => by
-        by_cases hiS : i ∈ S
-        · rw [hx0 i hiS, zero_mul]
-        · have hα0 : α i = 0 := by
-            by_contra hne
-            exact hiS ((mem_filter.mp hα).2 (mem_filter.mpr ⟨mem_univ _, hne⟩))
-          rw [hα0, mul_zero]
-      rw [hd0, zmod2Sign_zero]
-    rw [Finset.sum_congr rfl hdot0, Finset.sum_const, hcard, nsmul_eq_mul, mul_one,
-      Nat.cast_pow, Nat.cast_ofNat]
+  · rw [ite_eq_left hx0, Finset.sum_congr rfl fun α hα => by
+      have hd0 : dotProduct x α = 0 := Finset.sum_eq_zero fun i _ =>
+        if hiS : i ∈ S then by rw [hx0 i hiS, zero_mul]
+        else by rw [of_not_not fun hne =>
+          hiS ((mem_filter.1 hα).2 (mem_filter.2 ⟨mem_univ _, hne⟩)), mul_zero]
+      rw [hd0, zmod2Sign_zero]]
+    simpa [subS] using congrArg (fun k : ℕ => (k : ℤ))
+      (card_filter_vecSupp_between (Finset.empty_subset S))
   · rw [ite_eq_right hx0]
     push Not at hx0
     obtain ⟨i, hiS, hxi⟩ := hx0
-    have hxi1 : x i = 1 := ZMod.eq_one_of_ne_zero hxi
     let e : Fin n → ZMod 2 := Pi.single i 1
-    have he_sub : ∀ α ∈ subS, α + e ∈ subS := fun α hα => by
-      rw [mem_filter]
-      refine ⟨mem_univ _, fun j hj => ?_⟩
-      by_cases hji : j = i
-      · exact hji ▸ hiS
-      · have hαj : α j ≠ 0 := by simpa [e, Pi.single_apply, hji] using (mem_filter.mp hj).2
-        exact (mem_filter.mp hα).2 (mem_filter.mpr ⟨mem_univ _, hαj⟩)
+    have he_sub : ∀ α ∈ subS, α + e ∈ subS := fun α hα => mem_filter.2 ⟨mem_univ _, fun j hj =>
+      if hji : j = i then hji ▸ hiS
+      else (mem_filter.1 hα).2 (mem_filter.2 ⟨mem_univ _,
+        by simpa [e, Pi.single_apply, hji] using (mem_filter.1 hj).2⟩)⟩
     have hshift : (∑ α ∈ subS, zmod2Sign (dotProduct x (α + e))) =
         ∑ α ∈ subS, zmod2Sign (dotProduct x α) :=
-      Finset.sum_nbij (fun α => α + e) he_sub
-        (fun _ _ _ _ h => funext fun j => by
-          simpa [CharTwo.add_cancel_right] using congrArg (· + e j) (congrFun h j))
-        (fun β hβ => ⟨β + e, Finset.mem_coe.mpr (he_sub β (Finset.mem_coe.mp hβ)),
-          funext fun j => CharTwo.add_cancel_right (β j) (e j)⟩)
-        (fun _ _ => rfl)
-    have hneg : ∀ α ∈ subS,
-        zmod2Sign (dotProduct x (α + e)) = -zmod2Sign (dotProduct x α) := fun α _ => by
-      have hxe : dotProduct x e = 1 := by simp [e, dotProduct, Pi.single_apply, hxi1]
-      rw [dotProduct_add, hxe, zmod2Sign_add, zmod2Sign_one, mul_neg_one]
-    rw [Finset.sum_congr rfl hneg, Finset.sum_neg_distrib] at hshift
+      Finset.sum_nbij' (· + e) (· + e) he_sub he_sub
+        (fun α _ => funext fun j => CharTwo.add_cancel_right (α j) (e j))
+        (fun α _ => funext fun j => CharTwo.add_cancel_right (α j) (e j)) (fun _ _ => rfl)
+    have hxe : dotProduct x e = 1 := by
+      simp [e, dotProduct, Pi.single_apply, ZMod.eq_one_of_ne_zero hxi]
+    rw [Finset.sum_congr rfl fun α _ => by
+        rw [dotProduct_add, hxe, zmod2Sign_add, zmod2Sign_one, mul_neg_one],
+      Finset.sum_neg_distrib] at hshift
     linarith only [hshift]
 
 theorem sum_zmod2Sign_dotProduct {n : ℕ} (v : Fin n → ZMod 2) :
@@ -341,63 +301,35 @@ theorem sum_zmod2Sign_dotProduct {n : ℕ} (v : Fin n → ZMod 2) :
 
 theorem sum_boolWalshSum_sq {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
     (∑ α : Fin n → ZMod 2, boolWalshSum f α ^ 2) = (2 : ℤ) ^ (2 * n) := by
-  -- Expand each squared Walsh coefficient into a double sum and swap the character sum inside.
-  have h1 : ∀ α : Fin n → ZMod 2,
-      boolWalshSum f α ^ 2 =
-        ∑ x : Fin n → ZMod 2, ∑ y : Fin n → ZMod 2,
-          zmod2Sign (f x + f y) * zmod2Sign (dotProduct (x + y) α) := fun α => by
-    sum_ring [boolWalshSum_eq_sum_sign, add_dotProduct, zmod2Sign_add]
+  have h1 : ∀ α : Fin n → ZMod 2, boolWalshSum f α ^ 2 = ∑ x, ∑ y,
+      zmod2Sign (f x + f y) * zmod2Sign (dotProduct α (x + y)) := fun α => by
+    sum_ring [boolWalshSum_eq_sum_sign, dotProduct_comm α, add_dotProduct, zmod2Sign_add]
   simp_rw [h1]
   rw [Finset.sum_comm]
-  -- Orthogonality of linear characters collapses the inner sum to `2 ^ n` on the diagonal `y = x`.
-  have h2 : ∀ x : Fin n → ZMod 2,
-      (∑ α : Fin n → ZMod 2, ∑ y : Fin n → ZMod 2,
-          zmod2Sign (f x + f y) * zmod2Sign (dotProduct (x + y) α)) = (2 : ℤ) ^ n := fun x => by
+  have h2 (x : Fin n → ZMod 2) :
+      (∑ α, ∑ y, zmod2Sign (f x + f y) * zmod2Sign (dotProduct α (x + y))) = (2 : ℤ) ^ n := by
     rw [Finset.sum_comm]
-    have hinner : ∀ y : Fin n → ZMod 2,
-        (∑ α : Fin n → ZMod 2, zmod2Sign (f x + f y) * zmod2Sign (dotProduct (x + y) α)) =
-          if y = x then (2 : ℤ) ^ n else 0 := fun y => by
-      rw [← Finset.mul_sum]
-      have hcomm : (∑ α : Fin n → ZMod 2, zmod2Sign (dotProduct (x + y) α)) =
-          ∑ α : Fin n → ZMod 2, zmod2Sign (dotProduct α (x + y)) :=
-        sum_congr rfl fun α _ => by rw [dotProduct_comm]
-      rw [hcomm, sum_zmod2Sign_dotProduct]
-      by_cases hyx : y = x
-      · subst y
-        have hxx : x + x = 0 := funext fun i => CharTwo.add_self_eq_zero (x i)
-        rw [ite_eq_left hxx, ite_eq_left rfl, CharTwo.add_self_eq_zero, zmod2Sign_zero, one_mul]
-      · have hxne : x + y ≠ 0 := fun h =>
-          hyx (funext fun i => (CharTwo.add_eq_zero.mp (congrFun h i)).symm)
-        rw [ite_eq_right hxne, ite_eq_right hyx, mul_zero]
-    simp_rw [hinner]
-    simp
-  simp_rw [h2]
-  rw [Finset.sum_const, card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card, nsmul_eq_mul,
-    Nat.cast_pow, Nat.cast_ofNat, ← pow_add, two_mul]
+    simp only [← Finset.mul_sum, sum_zmod2Sign_dotProduct,
+      show ∀ y : Fin n → ZMod 2, x + y = 0 ↔ x = y from
+        fun _ => by simp [funext_iff, CharTwo.add_eq_zero],
+      mul_ite, mul_zero, Finset.sum_ite_eq, mem_univ, ↓reduceIte, CharTwo.add_self_eq_zero,
+      zmod2Sign_zero, one_mul]
+  rw [Finset.sum_congr rfl fun x _ => h2 x]
+  simp [← pow_add, two_mul]
 
 theorem walsh_inversion {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
     (x : Fin n → ZMod 2) :
     (∑ α : Fin n → ZMod 2, boolWalshSum f α * zmod2Sign (dotProduct x α)) =
       (2 : ℤ) ^ n * zmod2Sign (f x) := by
-  have h1 : ∀ α : Fin n → ZMod 2,
-      boolWalshSum f α * zmod2Sign (dotProduct x α) =
-        ∑ y : Fin n → ZMod 2, zmod2Sign (f y) * zmod2Sign (dotProduct α (y + x)) := fun α => by
+  have h1 : ∀ α : Fin n → ZMod 2, boolWalshSum f α * zmod2Sign (dotProduct x α) =
+      ∑ y, zmod2Sign (dotProduct α (y + x)) * zmod2Sign (f y) := fun α => by
     sum_ring [boolWalshSum_eq_sum_sign, dotProduct_comm α, add_dotProduct, zmod2Sign_add]
   simp_rw [h1]
   rw [Finset.sum_comm]
-  have h2 : ∀ y : Fin n → ZMod 2,
-      (∑ α : Fin n → ZMod 2, zmod2Sign (f y) * zmod2Sign (dotProduct α (y + x))) =
-        if y = x then (2 : ℤ) ^ n * zmod2Sign (f x) else 0 := fun y => by
-    rw [← Finset.mul_sum, sum_zmod2Sign_dotProduct]
-    by_cases hyx : y = x
-    · subst y
-      have hxx : x + x = 0 := funext fun i => CharTwo.add_self_eq_zero (x i)
-      rw [ite_eq_left hxx, ite_eq_left rfl, mul_comm]
-    · have hne : y + x ≠ 0 := fun h =>
-        hyx (funext fun i => CharTwo.add_eq_zero.mp (congrFun h i))
-      rw [ite_eq_right hne, ite_eq_right hyx, mul_zero]
-  simp_rw [h2]
-  simp
+  simp only [← Finset.sum_mul, sum_zmod2Sign_dotProduct,
+    show ∀ y : Fin n → ZMod 2, y + x = 0 ↔ y = x from
+      fun _ => by simp [funext_iff, CharTwo.add_eq_zero],
+    ite_mul, zero_mul, Finset.sum_ite_eq', mem_univ, ↓reduceIte]
 
 /-! ### ANF Möbius inversion and algebraic degree bounds -/
 
@@ -405,92 +337,44 @@ theorem prod_eq_ite_subset {n : ℕ} (S : Finset (Fin n)) (x : Fin n → ZMod 2)
     (∏ i ∈ S, x i) = if S ⊆ vecSupp x then (1 : ZMod 2) else 0 := by
   by_cases hS : S ⊆ vecSupp x
   · rw [ite_eq_left hS]
-    refine Finset.prod_eq_one fun i hi => ?_
-    exact ZMod.eq_one_of_ne_zero (mem_filter.mp (hS hi)).2
+    exact Finset.prod_eq_one fun i hi => ZMod.eq_one_of_ne_zero (mem_filter.1 (hS hi)).2
   · rw [ite_eq_right hS]
-    obtain ⟨i, hiS, hni⟩ := Finset.not_subset.mp hS
-    have hxi : x i = 0 := by
-      simp only [vecSupp, mem_filter, mem_univ, true_and, not_not] at hni
-      exact hni
-    exact Finset.prod_eq_zero hiS hxi
+    obtain ⟨i, hiS, hni⟩ := Finset.not_subset.1 hS
+    exact Finset.prod_eq_zero hiS (by simpa [vecSupp] using hni)
 
 private theorem boolAnfCoeff_eq_sum_powerset {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
     (S : Finset (Fin n)) :
-    boolAnfCoeff f S = ∑ T ∈ S.powerset, f (indVec T) := by
-  unfold boolAnfCoeff
-  refine Finset.sum_nbij vecSupp ?_ ?_ ?_ ?_
-  · intro x hx
-    rw [mem_powerset]
-    intro i hi
-    exact (mem_filter.mp hx).2 i (mem_filter.mp hi).2
-  · intro x _ y _ h
-    exact vecSupp_injective h
-  · intro T hT
-    refine ⟨indVec T, ?_, vecSupp_indVec T⟩
-    rw [Finset.mem_coe, mem_filter]
-    refine ⟨mem_univ _, fun i hi => ?_⟩
-    have hiT : i ∈ T := by
-      by_contra h
-      exact hi (by simp [indVec, h])
-    exact (mem_powerset.mp (Finset.mem_coe.mp hT)) hiT
-  · intro x _
-    rw [indVec_vecSupp]
+    boolAnfCoeff f S = ∑ T ∈ S.powerset, f (indVec T) :=
+  Finset.sum_nbij' vecSupp indVec
+    (fun _ hx => mem_powerset.2 fun i hi => (mem_filter.1 hx).2 i (mem_filter.1 hi).2)
+    (fun T hT => mem_filter.2 ⟨mem_univ _, fun i hi =>
+      mem_powerset.1 hT (by_contra fun h => hi (by simp [indVec, h]))⟩)
+    (fun _ _ => indVec_vecSupp _) (fun _ _ => vecSupp_indVec _) (fun x _ => by rw [indVec_vecSupp])
 
-private theorem sum_one_between_zmod2 {n : ℕ} (A B : Finset (Fin n)) :
-    (∑ _S ∈ univ.filter (fun S : Finset (Fin n) => A ⊆ S ∧ S ⊆ B), (1 : ZMod 2)) =
-      if A = B then 1 else 0 := by
-  by_cases hAB : A = B
-  · subst hAB
-    have hsing : univ.filter (fun T : Finset (Fin n) => A ⊆ T ∧ T ⊆ A) = {A} := by
-      ext T
-      simp [Finset.Subset.antisymm_iff, and_comm]
-    rw [ite_eq_left rfl, hsing, Finset.sum_singleton]
-  · rw [ite_eq_right hAB]
-    by_cases hsub : A ⊆ B
-    · have hne : (B \ A).Nonempty := Finset.sdiff_nonempty.mpr fun h => hAB (Subset.antisymm hsub h)
-      have hpos : 0 < (B \ A).card := Finset.card_pos.mpr hne
-      rw [Finset.sum_const, nsmul_eq_mul, mul_one, card_filter_subset_between hsub,
-        Nat.cast_pow, Nat.cast_ofNat]
-      have h2 : (2 : ZMod 2) = 0 := rfl
-      rw [h2, zero_pow (Nat.ne_of_gt hpos)]
-    · have hemp : univ.filter (fun S : Finset (Fin n) => A ⊆ S ∧ S ⊆ B) = ∅ := by
-        rw [Finset.filter_eq_empty_iff]
-        intro S _ h
-        exact hsub (h.1.trans h.2)
-      rw [hemp, Finset.sum_empty]
+private theorem sum_const_between_zmod2 {n : ℕ} (A B : Finset (Fin n)) (c : ZMod 2) :
+    (∑ _S ∈ univ.filter (fun S : Finset (Fin n) => A ⊆ S ∧ S ⊆ B), c) =
+      if A = B then c else 0 := by
+  by_cases hsub : A ⊆ B
+  · rw [Finset.sum_const, nsmul_eq_mul, card_filter_subset_between hsub,
+      Nat.cast_pow, Nat.cast_ofNat, show (2 : ZMod 2) = 0 from rfl, zero_pow_eq, ite_mul,
+      one_mul, zero_mul]
+    exact if_congr ⟨fun h => hsub.antisymm (sdiff_eq_empty_iff_subset.1 (card_eq_zero.1 h)),
+      fun h => by simp [h]⟩ rfl rfl
+  · rw [ite_eq_right fun h => hsub h.subset,
+      filter_false_of_mem fun _ _ h => hsub (h.1.trans h.2), sum_empty]
 
 theorem anf_expansion {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) (x : Fin n → ZMod 2) :
     f x = ∑ S : Finset (Fin n), boolAnfCoeff f S * ∏ i ∈ S, x i := by
-  -- Restrict the sum to subsets of `vecSupp x`, expand `boolAnfCoeff`, and swap sums.
   have h1 : (∑ S : Finset (Fin n), boolAnfCoeff f S * ∏ i ∈ S, x i) =
       ∑ S ∈ (vecSupp x).powerset, ∑ T ∈ S.powerset, f (indVec T) := by
     simp_rw [prod_eq_ite_subset, mul_ite, mul_one, mul_zero, ← Finset.sum_filter,
       boolAnfCoeff_eq_sum_powerset]
-    refine sum_congr ?_ fun _ _ => rfl
-    ext S
-    simp [mem_powerset]
-  rw [h1]
-  have h2 : (∑ S ∈ (vecSupp x).powerset, ∑ T ∈ S.powerset, f (indVec T)) =
-      ∑ T ∈ (vecSupp x).powerset,
-        f (indVec T) *
-          ∑ _S ∈ univ.filter (fun S : Finset (Fin n) => T ⊆ S ∧ S ⊆ vecSupp x), (1 : ZMod 2) := by
-    have hsplit : ∀ S ∈ (vecSupp x).powerset,
-        (∑ T ∈ S.powerset, f (indVec T)) =
-          ∑ T ∈ (vecSupp x).powerset, if T ⊆ S then f (indVec T) else 0 := fun S hS => by
-      rw [← Finset.sum_filter]
-      refine sum_congr ?_ fun _ _ => rfl
-      ext T
-      simp only [mem_powerset, mem_filter]
-      exact ⟨fun h => ⟨h.trans (mem_powerset.mp hS), h⟩, fun h => h.2⟩
-    rw [Finset.sum_congr rfl hsplit, Finset.sum_comm]
-    refine sum_congr rfl fun T _ => ?_
-    rw [Finset.mul_sum, ← Finset.sum_filter]
-    refine Finset.sum_congr ?_ fun _ _ => (mul_one _).symm
-    ext S
-    simp [mem_powerset, and_comm]
-  rw [h2]
-  simp_rw [sum_one_between_zmod2, mul_ite, mul_one, mul_zero]
-  rw [Finset.sum_ite_eq']
+    exact sum_congr (ext fun S => by simp [mem_powerset]) fun _ _ => rfl
+  rw [h1, Finset.sum_comm' (t' := (vecSupp x).powerset)
+      (s' := fun T => univ.filter fun S : Finset (Fin n) => T ⊆ S ∧ S ⊆ vecSupp x) fun S T => by
+    simp only [mem_powerset, mem_filter, mem_univ, true_and]
+    exact ⟨fun h => ⟨⟨h.2, h.1⟩, h.2.trans h.1⟩, fun h => ⟨h.1.2, h.1.1⟩⟩]
+  simp_rw [sum_const_between_zmod2]
   simp [indVec_vecSupp]
 
 theorem boolAnfCoeff_unique {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
@@ -501,22 +385,12 @@ theorem boolAnfCoeff_unique {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
   rw [boolAnfCoeff_eq_sum_powerset]
   simp_rw [hf, prod_eq_ite_subset, vecSupp_indVec, mul_ite, mul_one, mul_zero]
   rw [Finset.sum_comm]
-  have hterm : ∀ U : Finset (Fin n),
-      (∑ T ∈ S.powerset, if U ⊆ T then c U else 0) = if U = S then c U else 0 := fun U => by
-    rw [← Finset.sum_filter]
-    have hfilt : S.powerset.filter (fun T => U ⊆ T) =
-        univ.filter (fun T : Finset (Fin n) => U ⊆ T ∧ T ⊆ S) := by
-      ext T
-      simp [mem_powerset, and_comm]
-    rw [hfilt]
-    have hsum : (∑ _T ∈ univ.filter (fun T : Finset (Fin n) => U ⊆ T ∧ T ⊆ S), c U) =
-        c U * ∑ _T ∈ univ.filter (fun T : Finset (Fin n) => U ⊆ T ∧ T ⊆ S), (1 : ZMod 2) := by
-      rw [Finset.mul_sum]
-      exact sum_congr rfl fun _ _ => (mul_one _).symm
-    rw [hsum, sum_one_between_zmod2]
-    split_ifs <;> simp
-  simp_rw [hterm]
-  simp
+  have hterm (U : Finset (Fin n)) :
+      (∑ T ∈ S.powerset, if U ⊆ T then c U else 0) = if U = S then c U else 0 := by
+    rw [← Finset.sum_filter, show S.powerset.filter (U ⊆ ·) =
+        univ.filter fun T : Finset (Fin n) => U ⊆ T ∧ T ⊆ S from
+      ext fun T => by simp [mem_powerset, and_comm], sum_const_between_zmod2]
+  simp [hterm]
 
 private theorem boolAnfCoeff_add {n : ℕ} (f g : (Fin n → ZMod 2) → ZMod 2)
     (S : Finset (Fin n)) :
@@ -525,35 +399,22 @@ private theorem boolAnfCoeff_add {n : ℕ} (f g : (Fin n → ZMod 2) → ZMod 2)
 
 theorem boolAlgDeg_le_iff {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) (d : ℕ) :
     boolAlgDeg f ≤ d ↔ ∀ S : Finset (Fin n), d < S.card → boolAnfCoeff f S = 0 := by
-  unfold boolAlgDeg
-  rw [Finset.sup_le_iff]
-  constructor
-  · intro h S hS
-    by_contra hne
-    have hle := h S (mem_filter.mpr ⟨mem_univ _, hne⟩)
-    omega
-  · intro h S hS
-    have hne := (mem_filter.mp hS).2
-    by_contra hgt
-    exact hne (h S (by omega))
+  simp only [boolAlgDeg, Finset.sup_le_iff, mem_filter, mem_univ, true_and]
+  exact ⟨fun h S hS => by_contra fun hne => (h S hne).not_gt hS,
+    fun h S hne => le_of_not_gt fun hgt => hne (h S hgt)⟩
 
 theorem boolAlgDeg_le_of_sum_monomials {n d : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
     (c : Finset (Fin n) → ZMod 2)
     (hc : ∀ S : Finset (Fin n), d < S.card → c S = 0)
     (hf : ∀ x : Fin n → ZMod 2, f x = ∑ S : Finset (Fin n), c S * ∏ i ∈ S, x i) :
-    boolAlgDeg f ≤ d := by
-  rw [boolAlgDeg_le_iff]
-  intro S hS
-  rw [boolAnfCoeff_unique f c hf S]
-  exact hc S hS
+    boolAlgDeg f ≤ d :=
+  (boolAlgDeg_le_iff f d).2 fun S hS => (boolAnfCoeff_unique f c hf S).trans (hc S hS)
 
 theorem boolAlgDeg_add_le {n : ℕ} (f g : (Fin n → ZMod 2) → ZMod 2) :
-    boolAlgDeg (f + g) ≤ max (boolAlgDeg f) (boolAlgDeg g) := by
-  rw [boolAlgDeg_le_iff]
-  intro S hS
-  rw [boolAnfCoeff_add,
-    (boolAlgDeg_le_iff f _).mp (le_max_left _ _) S hS,
-    (boolAlgDeg_le_iff g _).mp (le_max_right _ _) S hS, add_zero]
+    boolAlgDeg (f + g) ≤ max (boolAlgDeg f) (boolAlgDeg g) :=
+  (boolAlgDeg_le_iff _ _).2 fun S hS => by
+    rw [boolAnfCoeff_add, (boolAlgDeg_le_iff f _).1 (le_max_left _ _) S hS,
+      (boolAlgDeg_le_iff g _).1 (le_max_right _ _) S hS, add_zero]
 
 private theorem boolAnfCoeff_monomial {n : ℕ} (T S : Finset (Fin n)) :
     boolAnfCoeff (fun x : Fin n → ZMod 2 => ∏ i ∈ T, x i) S = if S = T then 1 else 0 :=
@@ -562,94 +423,51 @@ private theorem boolAnfCoeff_monomial {n : ℕ} (T S : Finset (Fin n)) :
 
 private theorem boolAlgDeg_monomial {n : ℕ} (T : Finset (Fin n)) :
     boolAlgDeg (fun x : Fin n → ZMod 2 => ∏ i ∈ T, x i) = T.card := by
-  unfold boolAlgDeg
-  have hfilt : (univ.filter fun S : Finset (Fin n) =>
-      boolAnfCoeff (fun x : Fin n → ZMod 2 => ∏ i ∈ T, x i) S ≠ 0) = {T} := by
-    ext S
-    simp [boolAnfCoeff_monomial]
-  rw [hfilt, Finset.sup_singleton]
+  rw [boolAlgDeg, show (univ.filter fun S : Finset (Fin n) =>
+      boolAnfCoeff (fun x : Fin n → ZMod 2 => ∏ i ∈ T, x i) S ≠ 0) = {T} from
+    ext fun S => by simp [boolAnfCoeff_monomial], Finset.sup_singleton]
 
 theorem boolAlgDeg_coord_le_one {n : ℕ} (i : Fin n) :
     boolAlgDeg (fun x : Fin n → ZMod 2 => x i) ≤ 1 := by
-  have h : (fun x : Fin n → ZMod 2 => x i) = fun x => ∏ j ∈ ({i} : Finset (Fin n)), x j :=
-    funext fun x => (Finset.prod_singleton _ _).symm
-  rw [h, boolAlgDeg_monomial]
-  simp
+  simpa [Finset.prod_singleton] using (boolAlgDeg_monomial ({i} : Finset (Fin n))).le
 
 theorem boolAlgDeg_const {n : ℕ} (c : ZMod 2) :
-    boolAlgDeg (fun _ : Fin n → ZMod 2 => c) = 0 := by
-  apply Nat.eq_zero_of_le_zero
-  refine boolAlgDeg_le_of_sum_monomials _ (fun S => if S = ∅ then c else 0) ?_ ?_
-  · intro S hS
-    rw [ite_eq_right]
-    rintro rfl
-    simp at hS
-  · intro x
-    simp
+    boolAlgDeg (fun _ : Fin n → ZMod 2 => c) = 0 :=
+  Nat.eq_zero_of_le_zero <| boolAlgDeg_le_of_sum_monomials _ (fun S => if S = ∅ then c else 0)
+    (fun S hS => ite_eq_right fun h => by simp [h] at hS) (fun _ => by simp)
 
 theorem boolAlgDeg_mul_le {n : ℕ} (f g : (Fin n → ZMod 2) → ZMod 2) :
     boolAlgDeg (fun x => f x * g x) ≤ boolAlgDeg f + boolAlgDeg g := by
-  -- Product of two monomials over `𝔽₂` is the monomial on the union of their variable sets.
-  have hprod : ∀ (S T : Finset (Fin n)) (x : Fin n → ZMod 2),
-      (∏ i ∈ S, x i) * (∏ i ∈ T, x i) = ∏ i ∈ S ∪ T, x i := fun S T x => by
-    simp_rw [prod_eq_ite_subset]
-    by_cases hS : S ⊆ vecSupp x <;> by_cases hT : T ⊆ vecSupp x
-    · rw [ite_eq_left hS, ite_eq_left hT, one_mul, ite_eq_left (Finset.union_subset hS hT)]
-    · rw [ite_eq_left hS, ite_eq_right hT, mul_zero,
-        ite_eq_right (fun h => hT (Finset.subset_union_right.trans h))]
-    · rw [ite_eq_right hS, zero_mul,
-        ite_eq_right (fun h => hS (Finset.subset_union_left.trans h))]
-    · rw [ite_eq_right hS, zero_mul,
-        ite_eq_right (fun h => hS (Finset.subset_union_left.trans h))]
+  have hprod (S T : Finset (Fin n)) (x : Fin n → ZMod 2) :
+      (∏ i ∈ S, x i) * (∏ i ∈ T, x i) = ∏ i ∈ S ∪ T, x i := by
+    simp only [prod_eq_ite_subset, union_subset_iff]
+    split_ifs <;> simp_all
   let c : Finset (Fin n) → ZMod 2 := fun U =>
-    ∑ p ∈ (univ : Finset (Finset (Fin n) × Finset (Fin n))).filter (fun p => p.fst ∪ p.snd = U),
-      boolAnfCoeff f p.fst * boolAnfCoeff g p.snd
-  refine boolAlgDeg_le_of_sum_monomials _ c ?_ ?_
-  · intro U hU
-    refine Finset.sum_eq_zero fun p hp => ?_
-    have hcard : U.card ≤ p.fst.card + p.snd.card := by
-      rw [← (mem_filter.mp hp).2]
-      exact Finset.card_union_le p.fst p.snd
-    by_cases h1 : boolAlgDeg f < p.fst.card
-    · rw [(boolAlgDeg_le_iff f _).mp le_rfl p.fst h1, zero_mul]
-    · have h2 : boolAlgDeg g < p.snd.card := by omega
-      rw [(boolAlgDeg_le_iff g _).mp le_rfl p.snd h2, mul_zero]
-  · intro x
-    calc f x * g x
-        = (∑ S : Finset (Fin n), boolAnfCoeff f S * ∏ i ∈ S, x i) *
-            (∑ T : Finset (Fin n), boolAnfCoeff g T * ∏ i ∈ T, x i) := by
-          rw [← anf_expansion f x, ← anf_expansion g x]
-      _ = ∑ p : Finset (Fin n) × Finset (Fin n),
-            (boolAnfCoeff f p.fst * boolAnfCoeff g p.snd) * ∏ i ∈ p.fst ∪ p.snd, x i := by
-          rw [Finset.sum_mul_sum, ← Finset.sum_product']
-          refine sum_congr rfl fun p _ => ?_
-          rw [← hprod p.fst p.snd x]
-          ring
-      _ = ∑ U : Finset (Fin n),
-            ∑ p ∈ univ.filter (fun p : Finset (Fin n) × Finset (Fin n) => p.fst ∪ p.snd = U),
-              (boolAnfCoeff f p.fst * boolAnfCoeff g p.snd) * ∏ i ∈ U, x i := by
-          rw [← Finset.sum_fiberwise (univ : Finset (Finset (Fin n) × Finset (Fin n)))
-            (fun p => p.fst ∪ p.snd)]
-          refine sum_congr rfl fun U _ => sum_congr rfl fun p hp => ?_
-          rw [(mem_filter.mp hp).2]
-      _ = ∑ U : Finset (Fin n), c U * ∏ i ∈ U, x i := by
-          refine sum_congr rfl fun U _ => ?_
-          rw [Finset.sum_mul]
+    ∑ p ∈ (univ : Finset (Finset (Fin n) × Finset (Fin n))).filter (fun p => p.1 ∪ p.2 = U),
+      boolAnfCoeff f p.1 * boolAnfCoeff g p.2
+  refine boolAlgDeg_le_of_sum_monomials _ c (fun U hU => Finset.sum_eq_zero fun p hp => ?_)
+    fun x => ?_
+  · have hcard : U.card ≤ p.1.card + p.2.card := (mem_filter.1 hp).2 ▸ Finset.card_union_le p.1 p.2
+    by_cases h1 : boolAlgDeg f < p.1.card
+    · rw [(boolAlgDeg_le_iff f _).1 le_rfl p.1 h1, zero_mul]
+    · rw [(boolAlgDeg_le_iff g _).1 le_rfl p.2 (by omega), mul_zero]
+  · rw [anf_expansion f x, anf_expansion g x, Finset.sum_mul_sum, ← Finset.sum_product',
+      univ_product_univ,
+      ← Finset.sum_fiberwise (univ : Finset (Finset (Fin n) × Finset (Fin n))) (fun p => p.1 ∪ p.2)]
+    refine sum_congr rfl fun U _ => ?_
+    rw [Finset.sum_mul]
+    exact sum_congr rfl fun p hp => by rw [mul_mul_mul_comm, hprod, (mem_filter.1 hp).2]
 
 theorem boolAlgDeg_sum_le {n d : ℕ} {ι : Type*} (s : Finset ι)
     (g : ι → (Fin n → ZMod 2) → ZMod 2) (hg : ∀ i ∈ s, boolAlgDeg (g i) ≤ d) :
     boolAlgDeg (fun x => ∑ i ∈ s, g i x) ≤ d := by
   classical
   induction s using Finset.induction_on with
-  | empty =>
-    simp only [Finset.sum_empty]
-    rw [boolAlgDeg_const]
-    exact Nat.zero_le d
+  | empty => simp [boolAlgDeg_const]
   | @insert a s ha ih =>
     have heq : (fun x : Fin n → ZMod 2 => ∑ i ∈ insert a s, g i x) =
         g a + fun x => ∑ i ∈ s, g i x := funext fun _ => Finset.sum_insert ha
-    rw [heq]
-    exact (boolAlgDeg_add_le _ _).trans
+    exact heq ▸ (boolAlgDeg_add_le _ _).trans
       (max_le (hg a (mem_insert_self a s)) (ih fun i hi => hg i (mem_insert_of_mem hi)))
 
 theorem boolAlgDeg_const_mul_le {n : ℕ} (c : ZMod 2) (f : (Fin n → ZMod 2) → ZMod 2) :
@@ -657,68 +475,48 @@ theorem boolAlgDeg_const_mul_le {n : ℕ} (c : ZMod 2) (f : (Fin n → ZMod 2) �
   simpa [boolAlgDeg_const] using boolAlgDeg_mul_le (fun _ => c) f
 
 theorem boolAlgDeg_dotProduct_le_one {n : ℕ} (α : Fin n → ZMod 2) :
-    boolAlgDeg (fun x : Fin n → ZMod 2 => dotProduct x α) ≤ 1 := by
-  refine boolAlgDeg_sum_le univ (fun i x => x i * α i) fun i _ => ?_
-  simpa [mul_comm] using (boolAlgDeg_const_mul_le (α i) (fun x => x i)).trans
-    (boolAlgDeg_coord_le_one i)
+    boolAlgDeg (fun x : Fin n → ZMod 2 => dotProduct x α) ≤ 1 :=
+  boolAlgDeg_sum_le univ (fun i x => x i * α i) fun i _ => by
+    simpa [mul_comm] using (boolAlgDeg_const_mul_le (α i) (fun x => x i)).trans
+      (boolAlgDeg_coord_le_one i)
 
 theorem boolAlgDeg_affine_le {n m : ℕ} (f : (Fin m → ZMod 2) → ZMod 2)
     (L : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin m → ZMod 2)) (b : Fin m → ZMod 2) :
     boolAlgDeg (fun x => f (L x + b)) ≤ boolAlgDeg f := by
-  have hcoord : ∀ j : Fin m, boolAlgDeg (fun x : Fin n → ZMod 2 => L x j + b j) ≤ 1 := fun j => by
+  have hcoord (j : Fin m) : boolAlgDeg (fun x : Fin n → ZMod 2 => L x j + b j) ≤ 1 := by
     let a : Fin n → ZMod 2 := fun i => L (Pi.single i 1) j
     have hlin : (fun x : Fin n → ZMod 2 => L x j + b j) =
         (fun x => dotProduct x a) + (fun _ => b j) := funext fun x => by
-      have hx : x = ∑ i : Fin n, x i • Pi.single i (1 : ZMod 2) := by
-        ext k
-        simp [Pi.single_apply]
-      conv_lhs => rw [hx, map_sum]
-      simp [dotProduct, a]
-    rw [hlin]
-    refine (boolAlgDeg_add_le _ _).trans (max_le (boolAlgDeg_dotProduct_le_one a) ?_)
-    rw [boolAlgDeg_const]
-    exact Nat.zero_le 1
-  have hprod : ∀ S : Finset (Fin m),
-      boolAlgDeg (fun x : Fin n → ZMod 2 => ∏ j ∈ S, (L x + b) j) ≤ S.card := fun S => by
+      conv_lhs => rw [pi_eq_sum_univ' x, map_sum]
+      simp only [Finset.sum_apply, LinearMap.map_smul, Pi.smul_apply, smul_eq_mul,
+        Pi.add_apply, dotProduct, a]
+    simpa [hlin, boolAlgDeg_const] using
+      (boolAlgDeg_add_le (fun x => dotProduct x a) (fun _ => b j)).trans
+        (max_le (boolAlgDeg_dotProduct_le_one a) (by simp [boolAlgDeg_const]))
+  have hprod (S : Finset (Fin m)) :
+      boolAlgDeg (fun x : Fin n → ZMod 2 => ∏ j ∈ S, (L x + b) j) ≤ S.card := by
     induction S using Finset.induction_on with
     | empty => simp [boolAlgDeg_const]
     | @insert j S hj ih =>
-      simp_rw [Finset.prod_insert hj]
-      calc boolAlgDeg (fun x => (L x + b) j * ∏ k ∈ S, (L x + b) k)
-          ≤ boolAlgDeg (fun x => (L x + b) j) + boolAlgDeg (fun x => ∏ k ∈ S, (L x + b) k) :=
-            boolAlgDeg_mul_le _ _
-        _ ≤ 1 + S.card := Nat.add_le_add (hcoord j) ih
-        _ = (insert j S).card := by rw [Finset.card_insert_of_notMem hj, add_comm]
+      simp_rw [Finset.prod_insert hj, Finset.card_insert_of_notMem hj, add_comm S.card 1]
+      exact (boolAlgDeg_mul_le _ _).trans (Nat.add_le_add (hcoord j) ih)
   have hf_eq : (fun x : Fin n → ZMod 2 => f (L x + b)) =
       fun x => ∑ S ∈ univ.filter (fun S : Finset (Fin m) => S.card ≤ boolAlgDeg f),
-        boolAnfCoeff f S * ∏ j ∈ S, (L x + b) j := by
-    ext x
-    rw [anf_expansion f (L x + b)]
-    symm
-    refine Finset.sum_subset (Finset.filter_subset _ _) fun S _ hS => ?_
-    simp only [mem_filter, mem_univ, true_and, not_le] at hS
-    rw [(boolAlgDeg_le_iff f _).mp le_rfl S hS, zero_mul]
+        boolAnfCoeff f S * ∏ j ∈ S, (L x + b) j := funext fun x =>
+    (anf_expansion f (L x + b)).trans (Finset.sum_subset (Finset.filter_subset _ _) fun S _ hS => by
+      rw [(boolAlgDeg_le_iff f _).1 le_rfl S (by simpa using hS), zero_mul]).symm
   rw [hf_eq]
   exact boolAlgDeg_sum_le _ _ fun S hS =>
-    (boolAlgDeg_const_mul_le _ _).trans ((hprod S).trans (mem_filter.mp hS).2)
+    (boolAlgDeg_const_mul_le _ _).trans ((hprod S).trans (mem_filter.1 hS).2)
 
 theorem boolAlgDeg_eq_of_isAffineEquiv {n : ℕ} {f g : (Fin n → ZMod 2) → ZMod 2}
     (h : IsAffineEquiv f g) : boolAlgDeg f = boolAlgDeg g := by
   obtain ⟨L, b, hfg⟩ := h
-  have h1 : boolAlgDeg f ≤ boolAlgDeg g := by
-    rw [funext hfg]
-    exact boolAlgDeg_affine_le g L.toLinearMap b
-  have h2 : boolAlgDeg g ≤ boolAlgDeg f := by
-    have hg : g = fun y => f (L.symm y + L.symm b) := by
-      ext y
-      rw [hfg]
-      congr 1
-      rw [map_add, L.apply_symm_apply, L.apply_symm_apply, add_assoc]
-      ext i
-      simp [CharTwo.add_self_eq_zero]
-    rw [hg]
-    exact boolAlgDeg_affine_le f L.symm.toLinearMap (L.symm b)
-  exact le_antisymm h1 h2
+  refine le_antisymm (funext hfg ▸ boolAlgDeg_affine_le g L.toLinearMap b) ?_
+  have hg : g = fun y => f (L.symm y + L.symm b) := funext fun y => by
+    rw [hfg, map_add, L.apply_symm_apply, L.apply_symm_apply, add_assoc,
+      show b + b = 0 from funext fun _ => CharTwo.add_self_eq_zero _, add_zero]
+  exact hg ▸ boolAlgDeg_affine_le f L.symm.toLinearMap (L.symm b)
 
 /-! ### Polar form bilinearity, radical submodule, and Dickson normal form -/
 
@@ -730,56 +528,40 @@ private theorem quadPolarForm_monomial_card_le_two {n : ℕ} {S : Finset (Fin n)
     (∀ u : Fin n → ZMod 2, quadPolarForm (fun x => ∏ i ∈ S, x i) u u = 0) := by
   have hle : S.card = 0 ∨ S.card = 1 ∨ S.card = 2 := by omega
   rcases hle with h0 | h1 | h2
-  · rw [Finset.card_eq_zero.mp h0]
+  · rw [Finset.card_eq_zero.1 h0]
     constructor <;> intros <;> simp [quadPolarForm, CharTwo.add_self_eq_zero]
-  · obtain ⟨a, rfl⟩ := Finset.card_eq_one.mp h1
-    constructor
-    · intro u v₁ v₂
-      simp only [quadPolarForm, Finset.prod_singleton, Pi.add_apply, Pi.zero_apply, add_zero]
-      have h : ∀ x y : ZMod 2, x + y + x + y = 0 := fun x y => by
-        fin_cases x <;> fin_cases y <;> rfl
-      simp [h]
-    · intro u
-      simp only [quadPolarForm, Finset.prod_singleton, Pi.add_apply, Pi.zero_apply, add_zero]
-      have h : ∀ x : ZMod 2, x + x + x + x = 0 := fun x => by
-        fin_cases x <;> rfl
-      exact h (u a)
-  · obtain ⟨a, b, hab, rfl⟩ := Finset.card_eq_two.mp h2
-    have hform : ∀ u v : Fin n → ZMod 2,
+  · obtain ⟨a, rfl⟩ := Finset.card_eq_one.1 h1
+    have h0 (x y : ZMod 2) : x + y + x + y = 0 := by fin_cases x <;> fin_cases y <;> rfl
+    exact ⟨fun u v₁ v₂ => by simp [quadPolarForm, h0], fun u => by simp [quadPolarForm, h0]⟩
+  · obtain ⟨a, b, hab, rfl⟩ := Finset.card_eq_two.1 h2
+    have hform (u v : Fin n → ZMod 2) :
         quadPolarForm (fun x => ∏ i ∈ ({a, b} : Finset (Fin n)), x i) u v =
-          u a * v b + u b * v a := fun u v => by
+          u a * v b + u b * v a := by
       simp only [quadPolarForm, Finset.prod_pair hab, Pi.add_apply, Pi.zero_apply, mul_zero,
         add_zero]
-      have h : ∀ x₁ x₂ y₁ y₂ : ZMod 2,
-          (x₁ + y₁) * (x₂ + y₂) + x₁ * x₂ + y₁ * y₂ = x₁ * y₂ + x₂ * y₁ := fun x₁ x₂ y₁ y₂ => by
+      have h (x₁ x₂ y₁ y₂ : ZMod 2) :
+          (x₁ + y₁) * (x₂ + y₂) + x₁ * x₂ + y₁ * y₂ = x₁ * y₂ + x₂ * y₁ := by
         fin_cases x₁ <;> fin_cases x₂ <;> fin_cases y₁ <;> fin_cases y₂ <;> rfl
       exact h (u a) (u b) (v a) (v b)
-    constructor
-    · intro u v₁ v₂
-      simp only [hform, Pi.add_apply]
-      ring
-    · intro u
-      rw [hform, mul_comm (u b) (u a), CharTwo.add_self_eq_zero]
+    exact ⟨fun u v₁ v₂ => by
+        simp only [hform, Pi.add_apply]
+        ring,
+      fun u => by rw [hform, mul_comm (u b) (u a), CharTwo.add_self_eq_zero]⟩
 
 theorem quadPolarForm_add_right {n : ℕ} {f : (Fin n → ZMod 2) → ZMod 2}
     (hf : boolAlgDeg f ≤ 2) (u v₁ v₂ : Fin n → ZMod 2) :
     quadPolarForm f u (v₁ + v₂) = quadPolarForm f u v₁ + quadPolarForm f u v₂ := by
-  have hexp : ∀ x : Fin n → ZMod 2,
-      f x = ∑ S ∈ univ.filter (fun S : Finset (Fin n) => S.card ≤ 2),
-        boolAnfCoeff f S * ∏ i ∈ S, x i := fun x => by
-    rw [anf_expansion f x]
-    symm
-    refine Finset.sum_subset (Finset.filter_subset _ _) fun S _ hS => ?_
-    simp only [mem_filter, mem_univ, true_and, not_le] at hS
-    rw [(boolAlgDeg_le_iff f 2).mp hf S hS, zero_mul]
-  have hpol : ∀ x y : Fin n → ZMod 2,
-      quadPolarForm f x y =
-        ∑ S ∈ univ.filter (fun S : Finset (Fin n) => S.card ≤ 2),
-          boolAnfCoeff f S * quadPolarForm (fun z => ∏ i ∈ S, z i) x y := fun x y => by
+  have hexp (x : Fin n → ZMod 2) : f x = ∑ S ∈ univ.filter (fun S : Finset (Fin n) => S.card ≤ 2),
+      boolAnfCoeff f S * ∏ i ∈ S, x i :=
+    (anf_expansion f x).trans (Finset.sum_subset (Finset.filter_subset _ _) fun S _ hS => by
+      rw [(boolAlgDeg_le_iff f 2).1 hf S (by simpa using hS), zero_mul]).symm
+  have hpol (x y : Fin n → ZMod 2) : quadPolarForm f x y =
+      ∑ S ∈ univ.filter (fun S : Finset (Fin n) => S.card ≤ 2),
+        boolAnfCoeff f S * quadPolarForm (fun z => ∏ i ∈ S, z i) x y := by
     sum_ring [quadPolarForm, hexp]
   rw [hpol u (v₁ + v₂), hpol u v₁, hpol u v₂, ← Finset.sum_add_distrib]
-  refine sum_congr rfl fun S hS => ?_
-  rw [(quadPolarForm_monomial_card_le_two (mem_filter.mp hS).2).1 u v₁ v₂, mul_add]
+  exact sum_congr rfl fun S hS => by
+    rw [(quadPolarForm_monomial_card_le_two (mem_filter.1 hS).2).1 u v₁ v₂, mul_add]
 
 theorem quadPolarForm_symm {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
     (u v : Fin n → ZMod 2) :
@@ -797,26 +579,21 @@ theorem quadPolarForm_add_left {n : ℕ} {f : (Fin n → ZMod 2) → ZMod 2}
 theorem quadPolarForm_self {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
     (u : Fin n → ZMod 2) :
     quadPolarForm f u u = 0 := by
-  unfold quadPolarForm
-  have huu : u + u = 0 := funext fun i => CharTwo.add_self_eq_zero (u i)
-  rw [huu]
-  calc f 0 + f u + f u + f 0 = (f 0 + f 0) + (f u + f u) := by ring
-    _ = 0 := by rw [CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero, add_zero]
+  rw [quadPolarForm, show u + u = 0 from funext fun _ => CharTwo.add_self_eq_zero _,
+    show f 0 + f u + f u + f 0 = (f 0 + f 0) + (f u + f u) by ring,
+    CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero, add_zero]
 
 private theorem quadPolarForm_zero_left {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
     (v : Fin n → ZMod 2) :
     quadPolarForm f 0 v = 0 := by
-  unfold quadPolarForm
-  rw [zero_add]
-  calc f v + f 0 + f v + f 0 = (f v + f v) + (f 0 + f 0) := by ring
-    _ = 0 := by rw [CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero, add_zero]
+  rw [quadPolarForm, zero_add,
+    show f v + f 0 + f v + f 0 = (f v + f v) + (f 0 + f 0) by ring,
+    CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero, add_zero]
 
 theorem quadPolarForm_smul_left {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
     (c : ZMod 2) (u v : Fin n → ZMod 2) :
     quadPolarForm f (c • u) v = c * quadPolarForm f u v := by
-  rcases ZMod.eq_zero_or_one c with rfl | rfl
-  · simp [quadPolarForm_zero_left]
-  · simp
+  rcases ZMod.eq_zero_or_one c with rfl | rfl <;> simp [quadPolarForm_zero_left]
 
 theorem quadPolarForm_add {n : ℕ} (f g : (Fin n → ZMod 2) → ZMod 2)
     (u v : Fin n → ZMod 2) :
@@ -826,19 +603,14 @@ theorem quadPolarForm_add {n : ℕ} (f g : (Fin n → ZMod 2) → ZMod 2)
 
 theorem quadPolarForm_const {n : ℕ} (c : ZMod 2) (u v : Fin n → ZMod 2) :
     quadPolarForm (fun _ => c) u v = 0 := by
-  unfold quadPolarForm
-  calc c + c + c + c = (c + c) + (c + c) := by ring
-    _ = 0 := CharTwo.add_self_eq_zero (c + c)
+  rw [quadPolarForm, show c + c + c + c = (c + c) + (c + c) by ring, CharTwo.add_self_eq_zero]
 
 theorem quadPolarForm_dotProduct {n : ℕ} (α : Fin n → ZMod 2)
     (u v : Fin n → ZMod 2) :
     quadPolarForm (fun x => dotProduct x α) u v = 0 := by
-  unfold quadPolarForm
-  dsimp only
-  rw [add_dotProduct, zero_dotProduct]
-  calc dotProduct u α + dotProduct v α + dotProduct u α + dotProduct v α + 0
-      = (dotProduct u α + dotProduct u α) + (dotProduct v α + dotProduct v α) := by ring
-    _ = 0 := by rw [CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero, add_zero]
+  simp only [quadPolarForm, add_dotProduct, zero_dotProduct, add_zero]
+  rw [show u ⬝ᵥ α + v ⬝ᵥ α + u ⬝ᵥ α + v ⬝ᵥ α = (u ⬝ᵥ α + u ⬝ᵥ α) + (v ⬝ᵥ α + v ⬝ᵥ α) by ring,
+    CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero, add_zero]
 
 /-- Predicate characterizing an alternating symmetric `𝔽₂`-bilinear form on `𝔽₂ⁿ`. -/
 structure IsAltSymBilin {n : ℕ}
@@ -870,24 +642,17 @@ theorem isAltSymBilin_add_left {n : ℕ}
 private theorem isAltSymBilin_zero_right {n : ℕ}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
     (u : Fin n → ZMod 2) : B u 0 = 0 := by
-  have h := hB.add_right u 0 0
-  rw [add_zero] at h
-  have h' := congrArg (· + B u 0) h
-  simp only [CharTwo.add_self_eq_zero, zero_add] at h'
-  exact h'.symm
+  simpa [CharTwo.add_self_eq_zero] using hB.add_right u 0 0
 
 theorem isAltSymBilin_zero_left {n : ℕ}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
-    (v : Fin n → ZMod 2) : B 0 v = 0 := by
-  rw [hB.symm]
-  exact isAltSymBilin_zero_right hB v
+    (v : Fin n → ZMod 2) : B 0 v = 0 :=
+  (hB.symm 0 v).trans (isAltSymBilin_zero_right hB v)
 
 theorem isAltSymBilin_smul_left {n : ℕ}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
     (c : ZMod 2) (u v : Fin n → ZMod 2) : B (c • u) v = c * B u v := by
-  rcases ZMod.eq_zero_or_one c with rfl | rfl
-  · simp [isAltSymBilin_zero_left hB]
-  · simp
+  rcases ZMod.eq_zero_or_one c with rfl | rfl <;> simp [isAltSymBilin_zero_left hB]
 
 theorem isAltSymBilin_smul_right {n : ℕ}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
@@ -957,33 +722,25 @@ theorem eq_dotProduct_add_of_quadPolarForm_eq_zero {n : ℕ}
     {g : (Fin n → ZMod 2) → ZMod 2} (hg : ∀ u v, quadPolarForm g u v = 0) :
     ∃ α : Fin n → ZMod 2, ∀ x, g x = dotProduct x α + g 0 := by
   let α : Fin n → ZMod 2 := fun i => g (Pi.single i 1) + g 0
-  have hlin : ∀ u v, g (u + v) + g 0 = (g u + g 0) + (g v + g 0) := fun u v => by
-    have h := hg u v
-    unfold quadPolarForm at h
-    apply CharTwo.add_eq_zero.mp
-    calc g (u + v) + g 0 + ((g u + g 0) + (g v + g 0))
-        = (g (u + v) + g u + g v + g 0) + (g 0 + g 0) := by ring
-      _ = 0 := by rw [h, CharTwo.add_self_eq_zero, add_zero]
-  have hsum : ∀ (x : Fin n → ZMod 2) (s : Finset (Fin n)),
-      g (∑ i ∈ s, x i • Pi.single i (1 : ZMod 2)) + g 0 = ∑ i ∈ s, x i * α i := fun x s => by
+  have hlin (u v : Fin n → ZMod 2) : g (u + v) + g 0 = (g u + g 0) + (g v + g 0) :=
+    CharTwo.add_eq_zero.1 <| by
+      rw [show g (u + v) + g 0 + (g u + g 0 + (g v + g 0)) = quadPolarForm g u v + (g 0 + g 0) by
+          rw [quadPolarForm]
+          ring,
+        hg u v, CharTwo.add_self_eq_zero, add_zero]
+  have hsum (x : Fin n → ZMod 2) (s : Finset (Fin n)) :
+      g (∑ i ∈ s, x i • Pi.single i (1 : ZMod 2)) + g 0 = ∑ i ∈ s, x i * α i := by
     induction s using Finset.induction_on with
     | empty => simp [CharTwo.add_self_eq_zero]
     | @insert i s hi ih =>
       rw [Finset.sum_insert hi, Finset.sum_insert hi, hlin, ih]
-      congr 1
-      rcases ZMod.eq_zero_or_one (x i) with h0 | h1
-      · simp [h0, CharTwo.add_self_eq_zero]
-      · simp [h1, α]
-  refine ⟨α, fun x => ?_⟩
-  have hx : x = ∑ i : Fin n, x i • Pi.single i (1 : ZMod 2) := by
-    ext k
-    simp [Pi.single_apply]
+      rcases ZMod.eq_zero_or_one (x i) with h | h <;> simp [h, α, CharTwo.add_self_eq_zero]
+  refine ⟨α, fun x => CharTwo.add_eq_zero.1 ?_⟩
   have hgx : g x + g 0 = dotProduct x α := by
-    conv_lhs => rw [hx]
+    conv_lhs => rw [pi_eq_sum_univ' x]
     exact hsum x univ
-  apply CharTwo.add_eq_zero.mp
-  calc g x + (dotProduct x α + g 0) = (g x + g 0) + dotProduct x α := by ring
-    _ = 0 := by rw [hgx, CharTwo.add_self_eq_zero]
+  rw [show g x + (dotProduct x α + g 0) = (g x + g 0) + dotProduct x α by ring, hgx,
+    CharTwo.add_self_eq_zero]
 
 theorem card_submodule_eq_pow_finrank {n : ℕ}
     (S : Submodule (ZMod 2) (Fin n → ZMod 2)) [DecidablePred (· ∈ S)] :
@@ -1102,12 +859,7 @@ theorem directSumSplitEquiv_single_zero {n k : ℕ}
     (hli : LinearIndependent (ZMod 2) v)
     (hdisj : Disjoint (Submodule.span (ZMod 2) (Set.range v)) W) (i : Fin k) :
     directSumSplitEquiv v W eW hli hdisj (Pi.single i 1, 0) = v i := by
-  rw [directSumSplitEquiv_apply, map_zero, Submodule.coe_zero, add_zero, Finset.sum_eq_single i]
-  · simp
-  · intro j _ hji
-    simp [hji]
-  · intro hnot
-    exact absurd (mem_univ i) hnot
+  simp [directSumSplitEquiv_apply, Pi.single_apply]
 
 theorem directSumSplitEquiv_zero_snd {n k : ℕ}
     (v : Fin k → Fin n → ZMod 2) (W : Submodule (ZMod 2) (Fin n → ZMod 2))
@@ -1150,12 +902,9 @@ private theorem disjoint_span_ker_of_section {n k : ℕ}
     Disjoint (Submodule.span (ZMod 2) (Set.range v)) (LinearMap.ker φ) := by
   rw [Submodule.disjoint_def]
   intro x hxU hxK
-  rw [Submodule.mem_span_range_iff_exists_fun] at hxU
-  obtain ⟨c, rfl⟩ := hxU
-  have hc0 : ∀ i : Fin k, c i = 0 := fun i => by
-    have h0 : φ (∑ j : Fin k, c j • v j) i = 0 := by
-      rw [LinearMap.mem_ker.mp hxK, Pi.zero_apply]
-    simpa [map_sum, hφv, Pi.single_apply] using h0
+  obtain ⟨c, rfl⟩ := (Submodule.mem_span_range_iff_exists_fun (ZMod 2)).1 hxU
+  have hc0 (i : Fin k) : c i = 0 := by
+    simpa [map_sum, hφv, Pi.single_apply] using congrFun (LinearMap.mem_ker.1 hxK) i
   simp [hc0]
 
 private noncomputable def kerEquivOfSection {n k : ℕ}
@@ -1257,15 +1006,9 @@ theorem sympOrthoEquiv_orth {n : ℕ}
 theorem mem_ker_sympPairMap_iff {n : ℕ}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
     {u v w : Fin n → ZMod 2} :
-    w ∈ LinearMap.ker (sympPairMap hB u v) ↔ B w u = 0 ∧ B w v = 0 := by
-  rw [LinearMap.mem_ker, funext_iff]
-  constructor
-  · intro h
-    exact ⟨h 1, h 0⟩
-  · rintro ⟨hu, hv⟩ i
-    fin_cases i
-    · exact hv
-    · exact hu
+    w ∈ LinearMap.ker (sympPairMap hB u v) ↔ B w u = 0 ∧ B w v = 0 :=
+  ⟨fun h => ⟨congrFun h 1, congrFun h 0⟩,
+    fun ⟨hu, hv⟩ => funext fun i => by fin_cases i <;> assumption⟩
 
 end
 
