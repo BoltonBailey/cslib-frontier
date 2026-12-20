@@ -67,25 +67,20 @@ theorem fan_contact {z a p q : ℂ} {ρ s t : ℝ}
     (hq : q ∈ Metric.sphere z ρ) (hpq : p ≠ q)
     (hs : s ∈ Set.Icc 0 1) (ht : t ∈ Set.Icc 0 1)
     (heq : AffineMap.lineMap a p s = AffineMap.lineMap a q t) : s = 0 ∧ t = 0 := by
-  have one_side {p q : ℂ} {s t : ℝ} (hp : p ∈ Metric.sphere z ρ)
-      (hq : q ∈ Metric.sphere z ρ) (hpq : p ≠ q)
-      (hs : 0 ≤ s) (hst : s ≤ t)
-      (heq : AffineMap.lineMap a p s = AffineMap.lineMap a q t) : t = 0 := by
+  wlog hst : s ≤ t generalizing p q s t
+  · exact (this hq hp hpq.symm ht hs heq.symm (le_of_not_ge hst)).symm
+  have ht0 : t = 0 := by
     by_contra ht0
-    have htpos : 0 < t := lt_of_le_of_ne (hs.trans hst) (Ne.symm ht0)
+    have htpos : 0 < t := lt_of_le_of_ne (hs.1.trans hst) (Ne.symm ht0)
     have hvec : s • (p - a) = t • (q - a) := by
       simpa only [AffineMap.lineMap_apply_module', add_left_inj] using heq
     have hparam : AffineMap.lineMap a p (s / t) = q := by
       rw [AffineMap.lineMap_apply_module', div_eq_inv_mul, mul_smul, hvec,
         inv_smul_smul₀ htpos.ne', sub_add_cancel]
-    rw [lineMap_sphere_parameter ha hp ⟨div_nonneg hs htpos.le, (div_le_one htpos).mpr hst⟩
+    rw [lineMap_sphere_parameter ha hp ⟨div_nonneg hs.1 htpos.le, (div_le_one htpos).mpr hst⟩
       (hparam ▸ hq), AffineMap.lineMap_apply_one] at hparam
     exact hpq hparam
-  rcases le_total s t with hst | hts
-  · have ht0 := one_side hp hq hpq hs.1 hst heq
-    exact ⟨le_antisymm (hst.trans ht0.le) hs.1, ht0⟩
-  · have hs0 := one_side hq hp hpq.symm ht.1 hts heq.symm
-    exact ⟨hs0, le_antisymm (hts.trans hs0.le) ht.1⟩
+  exact ⟨le_antisymm (hst.trans ht0.le) hs.1, ht0⟩
 
 /-- Distinct round-boundary ports have distinct actual arguments when seen from any
 interior point. This is the geometric injectivity needed after moving a fan center. -/
@@ -127,8 +122,7 @@ theorem split_connector_contact (f : ℂ →ᵃ[ℝ] ℝ) {a b p : ℂ}
   rw [f.apply_lineMap, f.apply_lineMap, AffineMap.lineMap_apply_ring',
     AffineMap.lineMap_apply_ring'] at hcoord
   have hs0 : s = 0 := by nlinarith [hs.1, ht.1]
-  have ht0 : t = 0 := by rw [hs0, zero_mul, zero_add] at hcoord; nlinarith
-  exact ⟨hs0, ht0⟩
+  exact ⟨hs0, by nlinarith [hs0, hcoord]⟩
 
 end Cslib.Polygonal
 
@@ -151,67 +145,45 @@ theorem eventually_sbtw_angle_iff {X : Type*} [TopologicalSpace X] {x : X}
     {f g h : X → Real.Angle} (hf : ContinuousAt f x) (hg : ContinuousAt g x)
     (hh : ContinuousAt h x) (hfg : f x ≠ g x) (hgh : g x ≠ h x) (hfh : f x ≠ h x) :
     ∀ᶠ y in nhds x, sbtw (f y) (g y) (h y) ↔ sbtw (f x) (g x) (h x) := by
-  let cut := (-Real.pi + min (f x).toReal (min (g x).toReal (h x).toReal)) / 2
-  have hm := lt_min (Real.Angle.neg_pi_lt_toReal (f x))
-    (lt_min (Real.Angle.neg_pi_lt_toReal (g x)) (Real.Angle.neg_pi_lt_toReal (h x)))
-  have hcut : -Real.pi < cut := by
-    dsimp [cut]
-    linarith
-  have hmin : cut < min (f x).toReal (min (g x).toReal (h x).toReal) := by
-    dsimp [cut]
-    linarith
-  have hfa : (f x).toReal ∈ Set.Ioo cut (cut + 2 * Real.pi) := by
-    refine ⟨hmin.trans_le (min_le_left _ _), ?_⟩
-    linarith [Real.Angle.toReal_le_pi (f x)]
-  have hga : (g x).toReal ∈ Set.Ioo cut (cut + 2 * Real.pi) := by
-    refine ⟨hmin.trans_le ((min_le_right _ _).trans (min_le_left _ _)), ?_⟩
-    linarith [Real.Angle.toReal_le_pi (g x)]
-  have hha : (h x).toReal ∈ Set.Ioo cut (cut + 2 * Real.pi) := by
-    refine ⟨hmin.trans_le ((min_le_right _ _).trans (min_le_right _ _)), ?_⟩
-    linarith [Real.Angle.toReal_le_pi (h x)]
+  let m := min (f x).toReal (min (g x).toReal (h x).toReal)
+  set cut := (-Real.pi + m) / 2 with hcut_eq
+  have hm : -Real.pi < m := lt_min (Real.Angle.neg_pi_lt_toReal _)
+    (lt_min (Real.Angle.neg_pi_lt_toReal _) (Real.Angle.neg_pi_lt_toReal _))
+  have hcut : -Real.pi < cut := by linarith [hcut_eq, hm]
+  have hmin : cut < m := by linarith [hcut_eq, hm]
   let : Fact ((0 : ℝ) < 2 * Real.pi) := ⟨Real.two_pi_pos⟩
   let lift : Real.Angle → ℝ := fun θ => (AddCircle.equivIco (2 * Real.pi) cut θ).val
-  have hlift (θ : Real.Angle) : ((lift θ : ℝ) : Real.Angle) = θ :=
-    AddCircle.coe_equivIco
+  have hlift (θ : Real.Angle) : ((lift θ : ℝ) : Real.Angle) = θ := AddCircle.coe_equivIco
   have hupper (θ : Real.Angle) : lift θ < cut + 2 * Real.pi :=
     (AddCircle.equivIco (2 * Real.pi) cut θ).property.2
-  have hat (θ : Real.Angle) (hθ : θ.toReal ∈ Set.Ioo cut (cut + 2 * Real.pi)) :
-      lift θ = θ.toReal := by
-    calc
-      lift θ = lift (θ.toReal : Real.Angle) := congrArg lift (Real.Angle.coe_toReal θ).symm
-      _ = θ.toReal := AddCircle.equivIco_coe_of_mem ⟨hθ.1.le, hθ.2⟩
-  have hcont (θ : Real.Angle) (hθ : θ.toReal ∈ Set.Ioo cut (cut + 2 * Real.pi)) :
-      ContinuousAt lift θ := by
-    have hθcut : θ ≠ (cut : Real.Angle) := by
-      intro heq
-      have hre := congrArg Real.Angle.toReal heq
-      rw [Real.Angle.toReal_coe_eq_self_iff.mpr
-        ⟨hcut, hθ.1.le.trans (Real.Angle.toReal_le_pi θ)⟩] at hre
-      exact (ne_of_gt hθ.1) hre
-    exact continuousAt_subtypeVal.comp (AddCircle.continuousAt_equivIco _ _ hθcut)
-  have hF := (hcont (f x) hfa).comp hf
-  have hG := (hcont (g x) hga).comp hg
-  have hH := (hcont (h x) hha).comp hh
+  have hprep {u : X → Real.Angle} (hu : ContinuousAt u x) (hle : m ≤ (u x).toReal) :
+      ContinuousAt (lift ∘ u) x ∧ cut < lift (u x) := by
+    have hmem : (u x).toReal ∈ Set.Ioo cut (cut + 2 * Real.pi) :=
+      ⟨hmin.trans_le hle, by linarith [Real.Angle.toReal_le_pi (u x)]⟩
+    have hne : u x ≠ (cut : Real.Angle) := fun heq => hmem.1.ne' <| by
+      simpa [Real.Angle.toReal_coe_eq_self_iff.mpr
+        ⟨hcut, hmem.1.le.trans (Real.Angle.toReal_le_pi _)⟩] using congrArg Real.Angle.toReal heq
+    have hat : lift (u x) = (u x).toReal := by
+      conv_lhs => rw [← Real.Angle.coe_toReal (u x)]
+      exact AddCircle.equivIco_coe_of_mem ⟨hmem.1.le, hmem.2⟩
+    exact ⟨(continuousAt_subtypeVal.comp (AddCircle.continuousAt_equivIco _ _ hne)).comp hu,
+      hat ▸ hmem.1⟩
+  obtain ⟨hF, hFl⟩ := hprep hf (min_le_left _ _)
+  obtain ⟨hG, hGl⟩ := hprep hg ((min_le_right _ _).trans (min_le_left _ _))
+  obtain ⟨hH, hHl⟩ := hprep hh ((min_le_right _ _).trans (min_le_right _ _))
   have hinj {θ θ' : Real.Angle} (heq : lift θ = lift θ') : θ = θ' :=
     (hlift _).symm.trans ((congrArg (fun r : ℝ => (r : Real.Angle)) heq).trans (hlift _))
-  have hFG : lift (f x) ≠ lift (g x) := fun heq => hfg (hinj heq)
-  have hGH : lift (g x) ≠ lift (h x) := fun heq => hgh (hinj heq)
-  have hFH : lift (f x) ≠ lift (h x) := fun heq => hfh (hinj heq)
-  have hFl : cut < lift (f x) := by rw [hat _ hfa]; exact hfa.1
-  have hGl : cut < lift (g x) := by rw [hat _ hga]; exact hga.1
-  have hHl : cut < lift (h x) := by rw [hat _ hha]; exact hha.1
-  filter_upwards [eventually_real_order hF hG hFG, eventually_real_order hG hH hGH,
-    eventually_real_order hH hF hFH.symm, continuousAt_const.eventually_lt hF hFl,
-    continuousAt_const.eventually_lt hG hGl, continuousAt_const.eventually_lt hH hHl]
-    with y hfg' hgh' hhf' hfl hgl hhl
+  filter_upwards [eventually_real_order hF hG (mt hinj hfg),
+    eventually_real_order hG hH (mt hinj hgh),
+    eventually_real_order hH hF (mt hinj hfh.symm),
+    continuousAt_const.eventually_lt hF hFl, continuousAt_const.eventually_lt hG hGl,
+    continuousAt_const.eventually_lt hH hHl] with y hfg' hgh' hhf' hfl hgl hhl
   have hy := sbtw_angle_iff_cyclic_lt ⟨hfl, hupper _⟩ ⟨hgl, hupper _⟩
     ⟨hhl, hupper _⟩ hfg'.1 hgh'.1 hhf'.1.symm
   have hx := sbtw_angle_iff_cyclic_lt ⟨hFl, hupper _⟩ ⟨hGl, hupper _⟩
-    ⟨hHl, hupper _⟩ hFG hGH hFH
-  simp only [Function.comp_apply, hlift] at hy hx
-  simp only [Function.comp_apply] at hfg' hgh' hhf'
-  rw [hy, hx]
-  simp only [hfg'.2, hgh'.2, hhf'.2]
+    ⟨hHl, hupper _⟩ (mt hinj hfg) (mt hinj hgh) (mt hinj hfh)
+  simp only [Function.comp_apply, hlift] at hy hx hfg' hgh' hhf'
+  rw [hy, hx, hfg'.2, hgh'.2, hhf'.2]
 
 /-- Moving a fan center anywhere inside its cut circle preserves the literal circular
 order of three distinct boundary ports. This includes all argument branches and makes no
@@ -225,25 +197,18 @@ theorem sbtw_arg_sub_iff_of_mem_ball {z a b p q r : ℂ} {ρ : ℝ}
       sbtw ((p - b).arg : Real.Angle) ((q - b).arg : Real.Angle)
         ((r - b).arg : Real.Angle) := by
   let X := {x : ℂ // x ∈ Metric.ball z ρ}
-  let direction (p : ℂ) (x : X) : Real.Angle := (p - x.val).arg
-  have hdir (p : ℂ) (hp : p ∈ Metric.sphere z ρ) : Continuous (direction p) := by
-    refine continuous_iff_continuousAt.mpr fun x => ?_
-    have hpx : p - x.val ≠ 0 := fun heq =>
-      Set.disjoint_left.mp Metric.sphere_disjoint_ball hp ((sub_eq_zero.mp heq).symm ▸ x.property)
-    exact (Complex.continuousAt_arg_coe_angle hpx).comp (f := fun y : X => p - y.val)
+  let dir (w : ℂ) (x : X) : Real.Angle := (w - x.val).arg
+  have hdir (w : ℂ) (hw : w ∈ Metric.sphere z ρ) (x : X) : ContinuousAt (dir w) x :=
+    (Complex.continuousAt_arg_coe_angle fun h : w - x.val = 0 =>
+      Set.disjoint_left.mp Metric.sphere_disjoint_ball hw
+        ((sub_eq_zero.mp h).symm ▸ x.property)).comp (f := fun y : X => w - y.val)
       (continuousAt_const.sub continuousAt_subtypeVal)
-  let order (x : X) : Prop := sbtw (direction p x) (direction q x) (direction r x)
-  have hlocal : IsLocallyConstant order := by
-    apply (IsLocallyConstant.iff_eventually_eq order).mpr
-    intro x
-    have hpq' : direction p x ≠ direction q x :=
-      fun heq => hpq (arg_sub_injective_on_sphere x.property hp hq heq)
-    have hqr' : direction q x ≠ direction r x :=
-      fun heq => hqr (arg_sub_injective_on_sphere x.property hq hr heq)
-    have hpr' : direction p x ≠ direction r x :=
-      fun heq => hpr (arg_sub_injective_on_sphere x.property hp hr heq)
-    exact (eventually_sbtw_angle_iff (hdir p hp).continuousAt (hdir q hq).continuousAt
-      (hdir r hr).continuousAt hpq' hqr' hpr').mono fun _ heq => propext heq
+  have hlocal : IsLocallyConstant (fun x : X => sbtw (dir p x) (dir q x) (dir r x)) :=
+    (IsLocallyConstant.iff_eventually_eq _).mpr fun x =>
+      (eventually_sbtw_angle_iff (hdir p hp x) (hdir q hq x) (hdir r hr x)
+        (mt (arg_sub_injective_on_sphere x.property hp hq) hpq)
+        (mt (arg_sub_injective_on_sphere x.property hq hr) hqr)
+        (mt (arg_sub_injective_on_sphere x.property hp hr) hpr)).mono fun _ => propext
   let : PreconnectedSpace X := isPreconnected_iff_preconnectedSpace.mp
     (convex_ball z ρ).isPreconnected
   exact Iff.of_eq (hlocal.apply_eq_of_preconnectedSpace ⟨a, ha⟩ ⟨b, hb⟩)
@@ -273,9 +238,7 @@ theorem turnArg_mem {z : ℂ} (hz : z.im ≠ 0) :
     turnArg z ∈ Set.Ioo 0 (2 * Real.pi) := by
   have h := arg_mem_half_turn hz
   unfold turnArg
-  split_ifs at h ⊢ with hneg
-  · constructor <;> linarith [h.1, h.2, Real.pi_pos]
-  · exact ⟨h.1, by linarith [h.2, Real.pi_pos]⟩
+  split_ifs at h ⊢ <;> constructor <;> linarith [h.1, h.2, Real.pi_pos]
 
 /-- Changing the cut does not change the actual direction as a circular angle. -/
 @[simp] theorem turnArg_coe_angle (z : ℂ) :
@@ -293,19 +256,13 @@ theorem arg_lt_arg_iff_det_pos {u v : ℂ} (hu : u.im ≠ 0) (hv : v.im ≠ 0)
   have hvarg := arg_mem_half_turn hv
   have hspan : u.arg - v.arg ∈ Set.Ioc (-Real.pi) Real.pi := by
     simp only [← hsame] at hvarg
-    split_ifs at huarg hvarg
-    all_goals constructor <;> linarith [huarg.1, huarg.2, hvarg.1, hvarg.2]
+    split_ifs at huarg hvarg <;> constructor <;> linarith [huarg.1, huarg.2, hvarg.1, hvarg.2]
   have hdiv : (u / v).arg = u.arg - v.arg := by
     have h := congrArg Real.Angle.toReal (Complex.arg_div_coe_angle hu0 hv0)
     rwa [Complex.arg_coe_angle_toReal_eq_arg, ← Real.Angle.coe_sub,
       Real.Angle.toReal_coe_eq_self_iff_mem_Ioc.mpr hspan] at h
-  have hnorm : 0 < Complex.normSq v := Complex.normSq_pos.mpr hv0
-  calc
-    u.arg < v.arg ↔ (u / v).arg < 0 := by rw [hdiv, sub_lt_zero]
-    _ ↔ (u / v).im < 0 := Complex.arg_neg_iff
-    _ ↔ 0 < u.re * v.im - u.im * v.re := by
-      rw [Complex.div_im, ← sub_div, div_lt_iff₀ hnorm, zero_mul]
-      constructor <;> intro h <;> linarith
+  rw [← sub_lt_zero, ← hdiv, Complex.arg_neg_iff, Complex.div_im, ← sub_div,
+    div_lt_iff₀ (Complex.normSq_pos.mpr hv0), zero_mul, sub_lt_zero, sub_pos]
 
 /-- Comparison from the positive horizontal cut: upper rays precede lower rays,
 and within either half-plane the determinant gives the order. -/
@@ -349,20 +306,16 @@ theorem sum_angularPrefix_adjacent {ι : Type*} [Fintype ι]
     by_cases hel : e = l
     · subst e
       simp [hek, Bool.zero_eq_false, Bool.add_eq_xor]
-    have hθek : θ e ≠ θ k := fun h => hek (hinj h)
-    have hθel : θ e ≠ θ l := fun h => hel (hinj h)
     have hn := hgap e hek hel
     rw [sbtw_angle_iff_cyclic_lt (cut := 0) (by simpa only [zero_add] using hθ k)
       (by simpa only [zero_add] using hθ e) (by simpa only [zero_add] using hθ l)
-      hθek.symm hθel hθkl] at hn
-    by_cases h1 : θ e < θ k <;> by_cases h2 : θ e < θ l <;>
-      by_cases h3 : θ l < θ k <;>
+      (hinj.ne hek).symm (hinj.ne hel) hθkl] at hn
+    by_cases h1 : θ e < θ k <;> by_cases h2 : θ e < θ l <;> by_cases h3 : θ l < θ k <;>
       simp only [hek, ↓reduceIte, h1, h2, h3, decide_true, decide_false,
-        Bool.add_eq_xor, Bool.false_xor, Bool.xor_false, Bool.xor_self, Bool.zero_eq_false]
-    all_goals grind
+        Bool.add_eq_xor, Bool.false_xor, Bool.xor_false, Bool.xor_self, Bool.zero_eq_false] <;>
+      grind
   rw [← Finset.sum_add_distrib]
-  simp only [← mul_add]
-  simp only [hbit, mul_add]
+  simp_rw [← mul_add, hbit, mul_add]
   rw [Finset.sum_add_distrib, ← Finset.sum_mul, heven, zero_mul, add_zero]
   simp [mul_ite]
 

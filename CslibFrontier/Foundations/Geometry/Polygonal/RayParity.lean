@@ -142,30 +142,24 @@ theorem rayCrosses_iff_exists (a b z : ℂ) :
       z.re < (AffineMap.lineMap a b t).re ∧ z.im < max a.im b.im := by
   by_cases hab : a.im = b.im
   · refine iff_of_false (not_rayCrosses_of_im_eq hab z) fun ⟨t, _, ht, _, hz⟩ => ?_
-    rw [lineMap_im, hab, sub_self, mul_zero, add_zero] at ht
-    simp [hab, ← ht] at hz
-  · have hden : b.im - a.im ≠ 0 := sub_ne_zero.mpr (Ne.symm hab)
-    constructor
-    · rintro ⟨hlo, hhi, hx⟩
-      let t := (z.im - a.im) / (b.im - a.im)
-      have ht : t ∈ Set.Icc (0 : ℝ) 1 := by
-        rcases lt_or_gt_of_ne hab with hab | hab
-        · simp only [min_eq_left hab.le, max_eq_right hab.le] at hlo hhi
-          exact ⟨div_nonneg (sub_nonneg.mpr hlo) (sub_nonneg.mpr hab.le),
-            (div_le_one (sub_pos.mpr hab)).mpr (by linarith)⟩
-        · simp only [min_eq_right hab.le, max_eq_left hab.le] at hlo hhi
-          exact ⟨div_nonneg_of_nonpos (by linarith) (by linarith),
-            (div_le_one_of_neg (sub_neg.mpr hab)).mpr (by linarith)⟩
-      exact ⟨t, ht, by simp [lineMap_im, t, div_mul_cancel₀ _ hden], (lineMap_re a b t).symm ▸ hx,
-        hhi⟩
-    · rintro ⟨t, ht, him, hre, hhi⟩
-      rw [lineMap_im] at him
-      have ht' : t = (z.im - a.im) / (b.im - a.im) := (eq_div_iff hden).mpr (by linarith)
-      refine ⟨?_, hhi, ?_⟩
-      · rcases le_total a.im b.im with hab | hab
-        · rw [min_eq_left hab]; nlinarith [ht.1]
-        · rw [min_eq_right hab]; nlinarith [ht.2]
-      · simpa only [lineMap_re, ht', horizontalIntercept] using hre
+    simp [lineMap_im, hab] at ht hz
+    linarith
+  wlog hab' : a.im < b.im generalizing a b
+  · rw [← rayCrosses_reverse, max_comm,
+      this b a (Ne.symm hab) (lt_of_le_of_ne (not_lt.mp hab') (Ne.symm hab))]
+    exact ⟨fun ⟨t, ht, h⟩ => ⟨1 - t, Set.Icc.one_sub_mem ht,
+        by simpa only [AffineMap.lineMap_apply_one_sub] using h⟩,
+      fun ⟨t, ht, h⟩ => ⟨1 - t, Set.Icc.one_sub_mem ht,
+        by simpa only [AffineMap.lineMap_apply_one_sub] using h⟩⟩
+  have hden : 0 < b.im - a.im := sub_pos.mpr hab'
+  simp only [RayCrosses, min_eq_left hab'.le, max_eq_right hab'.le]
+  refine ⟨fun ⟨hlo, hhi, hx⟩ => ?_, fun ⟨t, ht, him, hre, hhi⟩ => ?_⟩
+  · refine ⟨(z.im - a.im) / (b.im - a.im),
+      ⟨div_nonneg (sub_nonneg.mpr hlo) hden.le, (div_le_one hden).mpr (by linarith)⟩,
+      by simp [lineMap_im, div_mul_cancel₀ _ hden.ne'], (lineMap_re a b _).symm ▸ hx, hhi⟩
+  · rw [lineMap_im] at him
+    have ht' : t = (z.im - a.im) / (b.im - a.im) := (eq_div_iff hden.ne').mpr (by linarith)
+    exact ⟨by nlinarith [ht.1], hhi, by simpa only [lineMap_re, ht', horizontalIntercept] using hre⟩
 
 private theorem intercept_lineMap_left {a b : ℂ} (hab : a.im ≠ b.im)
     {t : ℝ} (ht : t ≠ 0) (h : ℝ) :
@@ -393,6 +387,17 @@ theorem sum_rayParity_endpoint_jumps_eq_zero {ι : Type*} [Fintype ι]
   sum_endpointWeights_eq_zero a b x heven (fun p => decide (p.im = z.im ∧ z.re < p.re))
 
 open Classical in
+private theorem rayParity_add_eq_sum {ι : Type*} [Fintype ι] (a b : ι → ℂ) (x : ι → Bool)
+    (z w : ℂ) :
+    rayParity a b x z + rayParity a b x w =
+      ∑ i, x i * (decide (RayCrosses (a i) (b i) z) + decide (RayCrosses (a i) (b i) w)) := by
+  classical
+  simp only [rayParity, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  by_cases hz : RayCrosses (a i) (b i) z <;> by_cases hw : RayCrosses (a i) (b i) w <;>
+    simp [hz, hw, Bool.add_eq_xor, Bool.mul_eq_and, Bool.zero_eq_false]
+
+open Classical in
 /-- Local cancellation requires only zero total endpoint jump on the observation ray.
 Unlike global evenness, this condition is preserved when a segment whose endpoint heights
 are different from the observation height is removed. -/
@@ -414,20 +419,8 @@ theorem eventually_rayParity_eq_of_endpoint_jumps_eq_zero {ι : Type*} [Fintype 
         by simp [Bool.eq_false_iff.mpr hx, Bool.mul_eq_and]
   filter_upwards [Filter.eventually_all.mpr hi] with w hw
   apply (BooleanRing.add_eq_zero' _ _).mp
-  calc
-    rayParity a b x w + rayParity a b x z =
-        ∑ i, x i * (decide (RayCrosses (a i) (b i) w) +
-          decide (RayCrosses (a i) (b i) z)) := by
-      simp only [rayParity, ← Finset.sum_add_distrib]
-      apply Finset.sum_congr rfl
-      intro i _
-      by_cases hw : RayCrosses (a i) (b i) w <;>
-        by_cases hz : RayCrosses (a i) (b i) z <;>
-        simp [hw, hz, mul_add, Bool.mul_eq_and, Bool.zero_eq_false]
-    _ = (∑ i, x i * (decide ((a i).im = z.im ∧ z.re < (a i).re) +
-        decide ((b i).im = z.im ∧ z.re < (b i).re))) * !decide (z.im ≤ w.im) := by
-      simp only [hw, Finset.sum_mul]
-    _ = 0 := by rw [hjump, zero_mul]
+  rw [rayParity_add_eq_sum]
+  simp only [hw, ← Finset.sum_mul, hjump, zero_mul]
 
 /-- Even incidence at each actual endpoint cancels all endpoint-height jumps. The
 nonhorizontal hypothesis is explicit, and the base point avoids every selected segment.
@@ -514,14 +507,13 @@ private theorem mem_segment_height_iff {a b : ℂ} (hab : a.im < b.im) (z : ℂ)
 theorem horizontalIntercept_mem_segment {a b : ℂ} {h : ℝ}
     (hh : h ∈ Set.Ico (min a.im b.im) (max a.im b.im)) :
     (⟨horizontalIntercept a b h, h⟩ : ℂ) ∈ segment ℝ a b := by
-  rcases lt_trichotomy a.im b.im with hab | hab | hab
-  · rw [Set.mem_Ico, min_eq_left hab.le, max_eq_right hab.le] at hh
-    exact (mem_segment_height_iff hab _).mpr ⟨⟨hh.1, hh.2.le⟩, rfl⟩
-  · simp only [hab, min_self, max_self, Set.mem_Ico] at hh
-    exact (not_lt_of_ge hh.1 hh.2).elim
-  · rw [Set.mem_Ico, min_eq_right hab.le, max_eq_left hab.le] at hh
-    rw [segment_symm, horizontalIntercept_reverse hab.ne]
-    exact (mem_segment_height_iff hab _).mpr ⟨⟨hh.1, hh.2.le⟩, rfl⟩
+  have hne : a.im ≠ b.im := fun he => (hh.1.trans_lt hh.2).ne (by rw [he, min_self, max_self])
+  wlog hab : a.im < b.im generalizing a b
+  · rw [segment_symm, ← horizontalIntercept_reverse hne]
+    exact this (by simpa only [min_comm, max_comm] using hh) hne.symm
+      (lt_of_le_of_ne (not_lt.mp hab) hne.symm)
+  rw [Set.mem_Ico, min_eq_left hab.le, max_eq_right hab.le] at hh
+  exact (mem_segment_height_iff hab _).mpr ⟨⟨hh.1, hh.2.le⟩, rfl⟩
 
 private theorem mem_openSegment_height_iff {a b : ℂ} (hab : a.im < b.im) (z : ℂ) :
     z ∈ openSegment ℝ a b ↔
@@ -607,30 +599,27 @@ private theorem common_open_indicator {a b c d : ℂ}
   let L := max a.im c.im
   let H := min b.im d.im
   by_cases hLH : L < H
-  · have hL : differenceMap a b c d L ≠ 0 :=
-      difference_boundary_ne_zero hab hcd ha hb hc hd
-        ⟨le_max_left _ _, (hLH.trans_le (min_le_left _ _)).le⟩
-        ⟨le_max_right _ _, (hLH.trans_le (min_le_right _ _)).le⟩
-        ((max_choice a.im c.im).imp id (Or.inr ∘ Or.inl))
-    have hH : differenceMap a b c d H ≠ 0 :=
-      difference_boundary_ne_zero hab hcd ha hb hc hd
-        ⟨((le_max_left _ _).trans_lt hLH).le, min_le_left _ _⟩
-        ⟨((le_max_right _ _).trans_lt hLH).le, min_le_right _ _⟩
-        ((min_choice b.im d.im).elim (Or.inr ∘ Or.inl) (Or.inr ∘ Or.inr ∘ Or.inr))
+  · have hL := difference_boundary_ne_zero hab hcd ha hb hc hd
+      ⟨le_max_left _ _, (hLH.trans_le (min_le_left _ _)).le⟩
+      ⟨le_max_right _ _, (hLH.trans_le (min_le_right _ _)).le⟩
+      ((max_choice a.im c.im).imp id (Or.inr ∘ Or.inl))
+    have hH := difference_boundary_ne_zero hab hcd ha hb hc hd
+      ⟨((le_max_left _ _).trans_lt hLH).le, min_le_left _ _⟩
+      ⟨((le_max_right _ _).trans_lt hLH).le, min_le_right _ _⟩
+      ((min_choice b.im d.im).elim (Or.inr ∘ Or.inl) (Or.inr ∘ Or.inr ∘ Or.inr))
     have hroot : (∃ h ∈ Set.Ioo L H, differenceMap a b c d h = 0) ↔
         0 ∈ openSegment ℝ (differenceMap a b c d L) (differenceMap a b c d H) := by
-      rw [← image_openSegment ℝ (differenceMap a b c d) L H]
-      simp only [Set.mem_image, openSegment_eq_Ioo hLH]
+      simp only [← image_openSegment ℝ (differenceMap a b c d) L H, Set.mem_image,
+        openSegment_eq_Ioo hLH]
     rw [common_open_iff hab hcd, hroot, Cslib.zero_mem_openSegment_iff_xor_pos hL hH,
       ite_eq_left hLH]
     by_cases hposL : 0 < differenceMap a b c d L <;>
       by_cases hposH : 0 < differenceMap a b c d H <;>
       simp [hposL, hposH, Xor, L, H, Bool.add_eq_xor]
-  · have hno : ¬(openSegment ℝ a b ∩ openSegment ℝ c d).Nonempty := fun hz =>
-      let ⟨_, hh, _⟩ := (common_open_iff hab hcd).mp hz
-      hLH (hh.1.trans hh.2)
-    dsimp only [L, H] at hLH
-    simp only [hno, decide_false, ite_eq_right hLH, Bool.zero_eq_false]
+  · simp only [show ¬(openSegment ℝ a b ∩ openSegment ℝ c d).Nonempty from fun hz =>
+        let ⟨_, hh, _⟩ := (common_open_iff hab hcd).mp hz
+        hLH (hh.1.trans hh.2),
+      decide_false, ite_eq_right (show ¬max a.im c.im < min b.im d.im from hLH), Bool.zero_eq_false]
 
 open Classical in
 private theorem sweep_identity_ordered {a b c d : ℂ}
@@ -642,28 +631,20 @@ private theorem sweep_identity_ordered {a b c d : ℂ}
         decide (Sweep c d a) + decide (Sweep c d b) := by
   classical
   let f : ℝ → Bool := fun h => decide (0 < differenceMap a b c d h)
-  have hC : decide (RayCrosses a b c) =
-      if a.im ≤ c.im ∧ c.im < b.im then f c.im else 0 := by
-    by_cases h : a.im ≤ c.im ∧ c.im < b.im <;>
+  have hR {z : ℂ} (hz : horizontalIntercept c d z.im = z.re) :
+      decide (RayCrosses a b z) = if a.im ≤ z.im ∧ z.im < b.im then f z.im else 0 := by
+    by_cases h : a.im ≤ z.im ∧ z.im < b.im <;>
       simp [RayCrosses, min_eq_left hab.le, max_eq_right hab.le, ← and_assoc,
-        differenceMap_apply, horizontalIntercept_left, sub_pos, h, f, Bool.zero_eq_false]
-  have hD : decide (RayCrosses a b d) =
-      if a.im ≤ d.im ∧ d.im < b.im then f d.im else 0 := by
-    by_cases h : a.im ≤ d.im ∧ d.im < b.im <;>
-      simp [RayCrosses, min_eq_left hab.le, max_eq_right hab.le, ← and_assoc,
-        differenceMap_apply, horizontalIntercept_right hcd.ne, sub_pos, h, f, Bool.zero_eq_false]
-  have hA : decide (Sweep c d a) =
-      if c.im < a.im ∧ a.im ≤ d.im then f a.im else 0 := by
-    by_cases h : c.im < a.im ∧ a.im ≤ d.im <;>
+        differenceMap_apply, hz, sub_pos, h, f, Bool.zero_eq_false]
+  have hS {z : ℂ} (hz : horizontalIntercept a b z.im = z.re) :
+      decide (Sweep c d z) = if c.im < z.im ∧ z.im ≤ d.im then f z.im else 0 := by
+    by_cases h : c.im < z.im ∧ z.im ≤ d.im <;>
       simp [Sweep, min_eq_left hcd.le, max_eq_right hcd.le, differenceMap_apply,
-        horizontalIntercept_left, sub_pos, h, f, Bool.zero_eq_false]
-  have hB : decide (Sweep c d b) =
-      if c.im < b.im ∧ b.im ≤ d.im then f b.im else 0 := by
-    by_cases h : c.im < b.im ∧ b.im ≤ d.im <;>
-      simp [Sweep, min_eq_left hcd.le, max_eq_right hcd.le, differenceMap_apply,
-        horizontalIntercept_right hab.ne, sub_pos, h, f, Bool.zero_eq_false]
+        hz, sub_pos, h, f, Bool.zero_eq_false]
   have hboundary := interval_boundary_parity a.im b.im c.im d.im hab hcd f
-  rw [← hC, ← hD, ← hA, ← hB, ← common_open_indicator hab hcd ha hb hc hd] at hboundary
+  rw [← hR (horizontalIntercept_left c d), ← hR (horizontalIntercept_right hcd.ne),
+    ← hS (horizontalIntercept_left a b), ← hS (horizontalIntercept_right hab.ne),
+    ← common_open_indicator hab hcd ha hb hc hd] at hboundary
   simpa [add_assoc, add_comm, add_left_comm, BooleanRing.add_self] using
     congrArg (· + (decide (Sweep c d a) + decide (Sweep c d b))) hboundary
 
@@ -675,21 +656,15 @@ private theorem sweep_identity {a b c d : ℂ}
     decide (RayCrosses a b d) + decide (RayCrosses a b c) =
       decide ((openSegment ℝ a b ∩ openSegment ℝ c d).Nonempty) +
         decide (Sweep c d a) + decide (Sweep c d b) := by
-  rcases lt_or_gt_of_ne hab with hab | hab
-  · rcases lt_or_gt_of_ne hcd with hcd | hcd
-    · exact sweep_identity_ordered hab hcd ha hb hc hd
-    · simpa [openSegment_symm, sweep_reverse hcd.ne.symm, add_comm] using
-        sweep_identity_ordered hab hcd (segment_symm ℝ c d ▸ ha) (segment_symm ℝ c d ▸ hb) hd hc
-  · have h : decide (RayCrosses b a d) + decide (RayCrosses b a c) =
-        decide ((openSegment ℝ b a ∩ openSegment ℝ c d).Nonempty) +
-          decide (Sweep c d b) + decide (Sweep c d a) := by
-      rcases lt_or_gt_of_ne hcd with hcd | hcd
-      · exact sweep_identity_ordered hab hcd hb ha
-          (segment_symm ℝ a b ▸ hc) (segment_symm ℝ a b ▸ hd)
-      · simpa [openSegment_symm, sweep_reverse hcd.ne.symm, add_comm] using
-          sweep_identity_ordered hab hcd (segment_symm ℝ c d ▸ hb) (segment_symm ℝ c d ▸ ha)
-            (segment_symm ℝ a b ▸ hd) (segment_symm ℝ a b ▸ hc)
-    simpa [rayCrosses_reverse, openSegment_symm, add_comm, add_left_comm, add_assoc] using h
+  wlog hab' : a.im < b.im generalizing a b
+  · simpa [rayCrosses_reverse, openSegment_symm, add_comm, add_left_comm, add_assoc] using
+      this hab.symm hb ha (segment_symm ℝ a b ▸ hc) (segment_symm ℝ a b ▸ hd)
+        (lt_of_le_of_ne (not_lt.mp hab') hab.symm)
+  wlog hcd' : c.im < d.im generalizing c d
+  · simpa [openSegment_symm, sweep_reverse hcd.symm, add_comm] using
+      this hcd.symm (segment_symm ℝ c d ▸ ha) (segment_symm ℝ c d ▸ hb) hd hc
+        (lt_of_le_of_ne (not_lt.mp hcd') hcd.symm)
+  exact sweep_identity_ordered hab' hcd' ha hb hc hd
 
 open Classical in
 private theorem weighted_sweeps_ordered {ι : Type*} [Fintype ι]
@@ -702,30 +677,25 @@ private theorem weighted_sweeps_ordered {ι : Type*} [Fintype ι]
   let endpoint (j : ι × Bool) : ℂ := if j.2 then b j.1 else a j.1
   have hsum : (∑ j : ι × Bool, x j.1 * decide (Sweep c d (endpoint j))) = 0 := by
     rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ)
-      (t := Finset.univ.image fun j : ι × Bool => (endpoint j).im)
-      (g := fun j => (endpoint j).im)
-      (fun j _ => Finset.mem_image_of_mem _ (Finset.mem_univ j))]
+      (t := Finset.univ.image fun j : ι × Bool => (endpoint j).im) (g := fun j => (endpoint j).im)
+      fun j _ => Finset.mem_image_of_mem _ (Finset.mem_univ j)]
     refine Finset.sum_eq_zero fun h _ => ?_
     rw [Finset.sum_filter]
     by_cases hwindow : c.im < h ∧ h ≤ d.im
-    · have hz : heightMap c d h ∈ segment ℝ c d := by
-        simpa only [mem_segment_height_iff hcd, heightMap_im hcd.ne, heightMap_re, Set.mem_Icc,
-          and_true] using ⟨hwindow.1.le, hwindow.2⟩
-      have hJ : (∑ j : ι × Bool, x j.1 *
+    · have hJ : (∑ j : ι × Bool, x j.1 *
           decide ((endpoint j).im = h ∧ (heightMap c d h).re < (endpoint j).re)) = 0 := by
-        simpa only [Fintype.sum_prod_type, Fintype.sum_bool, endpoint,
-          Bool.false_eq_true, ↓reduceIte, heightMap_im hcd.ne, ← mul_add, add_comm]
-          using hjump (heightMap c d h) hz
-      refine (Finset.sum_congr rfl fun j _ => ?_).trans hJ
-      by_cases heq : (endpoint j).im = h
-      · simp [heq, Sweep, min_eq_left hcd.le, max_eq_right hcd.le,
-          hwindow.1, hwindow.2, heightMap_re]
-      · simp [heq, Bool.mul_eq_and, Bool.zero_eq_false]
-    · refine Finset.sum_eq_zero fun j _ => ?_
-      by_cases heq : (endpoint j).im = h
-      · simp [heq, Sweep, min_eq_left hcd.le, max_eq_right hcd.le, hwindow,
-          Bool.mul_eq_and, Bool.zero_eq_false]
-      · simp [heq, Bool.zero_eq_false]
+        simpa only [Fintype.sum_prod_type, Fintype.sum_bool, endpoint, Bool.false_eq_true,
+          ↓reduceIte, heightMap_im hcd.ne, ← mul_add, add_comm] using hjump (heightMap c d h)
+            (by simpa only [mem_segment_height_iff hcd, heightMap_im hcd.ne, heightMap_re,
+              Set.mem_Icc, and_true] using ⟨hwindow.1.le, hwindow.2⟩)
+      exact (Finset.sum_congr rfl fun j _ => by
+        by_cases heq : (endpoint j).im = h <;>
+          simp [heq, Sweep, min_eq_left hcd.le, max_eq_right hcd.le, hwindow.1, hwindow.2,
+            heightMap_re, Bool.mul_eq_and, Bool.zero_eq_false]).trans hJ
+    · exact Finset.sum_eq_zero fun j _ => by
+        by_cases heq : (endpoint j).im = h <;>
+          simp [heq, Sweep, min_eq_left hcd.le, max_eq_right hcd.le, hwindow,
+            Bool.mul_eq_and, Bool.zero_eq_false]
   simpa only [Fintype.sum_prod_type, Fintype.sum_bool, endpoint,
     Bool.false_eq_true, ↓reduceIte, ← mul_add, add_comm] using hsum
 
@@ -768,20 +738,8 @@ theorem rayParity_endpoints_add_eq_sum_intersections_of_endpoint_jumps_eq_zero
     · rw [sweep_identity (hheight i) hcd (ha i hx) (hb i hx) (hc i hx) (hd i hx)]
       simp only [mul_add, add_assoc]
     · simp [Bool.eq_false_iff.mpr hx, Bool.mul_eq_and, Bool.zero_eq_false]
-  calc
-    rayParity a b x d + rayParity a b x c =
-        ∑ i, x i * (decide (RayCrosses (a i) (b i) d) +
-          decide (RayCrosses (a i) (b i) c)) := by
-      rw [rayParity, rayParity, ← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      by_cases hD : RayCrosses (a i) (b i) d <;>
-        by_cases hC : RayCrosses (a i) (b i) c <;>
-        simp [hD, hC, Bool.add_eq_xor, Bool.mul_eq_and, Bool.zero_eq_false]
-    _ = (∑ i, x i * decide
-        ((openSegment ℝ (a i) (b i) ∩ openSegment ℝ c d).Nonempty)) +
-        ∑ i, x i * (decide (Sweep c d (a i)) + decide (Sweep c d (b i))) := by
-      simp only [hi, Finset.sum_add_distrib]
-    _ = _ := by rw [weighted_sweeps_eq_zero a b x hcd hjump, add_zero]
+  rw [rayParity_add_eq_sum]
+  simp only [hi, Finset.sum_add_distrib, weighted_sweeps_eq_zero a b x hcd hjump, add_zero]
 
 open Classical in
 /-- Two even nonhorizontal arrangements have even indexed open-intersection parity when
@@ -800,22 +758,13 @@ theorem sum_openIntersections_eq_zero_of_even {ι κ : Type*} [Fintype ι] [Fint
     (∑ j, y j * ∑ i, x i * decide ((openSegment ℝ (a i) (b i) ∩
       openSegment ℝ (c j) (d j)).Nonempty)) = 0 := by
   classical
-  have hrow (j : κ) (hsel : y j = true) :
-      rayParity a b x (d j) + rayParity a b x (c j) =
-        ∑ i, x i * decide ((openSegment ℝ (a i) (b i) ∩
-          openSegment ℝ (c j) (d j)).Nonempty) := by
-    have hav (i : ι) (hi : x i = true) := havoid i j hi hsel
-    exact rayParity_endpoints_add_eq_sum_intersections_of_endpoint_jumps_eq_zero a b x _ _ hab
-      (hcd j) (fun i hi => (hav i hi).2.2.1) (fun i hi => (hav i hi).2.2.2)
-      (fun i hi => (hav i hi).1) (fun i hi => (hav i hi).2.1)
-      fun z _ => sum_rayParity_endpoint_jumps_eq_zero a b x hx z
-  calc
-    _ = ∑ j, y j * (rayParity a b x (d j) + rayParity a b x (c j)) := by
-      refine Finset.sum_congr rfl fun j _ => ?_
-      by_cases hsel : y j = true
-      · rw [hrow j hsel]
-      · rw [Bool.eq_false_iff.mpr hsel, ← Bool.zero_eq_false, zero_mul, zero_mul]
-    _ = 0 := by
-      simpa only [add_comm] using sum_endpointWeights_eq_zero c d y hy (rayParity a b x)
+  refine (Finset.sum_congr rfl fun j _ => ?_).trans
+    (by simpa only [add_comm] using sum_endpointWeights_eq_zero c d y hy (rayParity a b x))
+  by_cases hsel : y j = true
+  · rw [← rayParity_endpoints_add_eq_sum_intersections_of_endpoint_jumps_eq_zero a b x _ _ hab
+      (hcd j) (fun i hi => (havoid i j hi hsel).2.2.1) (fun i hi => (havoid i j hi hsel).2.2.2)
+      (fun i hi => (havoid i j hi hsel).1) (fun i hi => (havoid i j hi hsel).2.1)
+      (fun z _ => sum_rayParity_endpoint_jumps_eq_zero a b x hx z), add_comm]
+  · rw [Bool.eq_false_iff.mpr hsel, ← Bool.zero_eq_false, zero_mul, zero_mul]
 
 end Cslib.Polygonal

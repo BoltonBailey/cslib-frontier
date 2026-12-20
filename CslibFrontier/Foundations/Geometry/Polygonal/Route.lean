@@ -74,13 +74,19 @@ abbrev segments : ℕ := p.bends + 1
 @[expose] noncomputable def support : Set ℂ :=
   ⋃ i : Fin p.segments, segment ℝ (p.point i.castSucc) (p.point i.succ)
 
+/-- Evaluating a segment at parameter `0` gives its starting listed point. -/
+theorem eval_zero (i : Fin p.segments) : p.eval i 0 = p.point i.castSucc :=
+  AffineMap.lineMap_apply_zero _ _
+
+/-- Evaluating a segment at parameter `1` gives its ending listed point. -/
+theorem eval_one (i : Fin p.segments) : p.eval i 1 = p.point i.succ :=
+  AffineMap.lineMap_apply_one _ _
+
 /-- The support of a finite polygonal route is compact. -/
-theorem isCompact_support : IsCompact p.support := by
-  unfold support
-  apply isCompact_iUnion
-  intro i
-  rw [segment_eq_image_lineMap]
-  exact isCompact_Icc.image AffineMap.lineMap_continuous
+theorem isCompact_support : IsCompact p.support :=
+  isCompact_iUnion fun i => by
+    rw [segment_eq_image_lineMap]
+    exact isCompact_Icc.image AffineMap.lineMap_continuous
 
 /-- The support of a finite polygonal route is closed. -/
 theorem isClosed_support : IsClosed p.support := p.isCompact_support.isClosed
@@ -91,12 +97,11 @@ theorem at_mem_support (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1) :
   Set.mem_iUnion.mpr ⟨i, lineMap_mem_segment ℝ _ _ ht⟩
 
 /-- Every listed point belongs to the route's continuous support. -/
-theorem point_mem_support (k : Fin (p.segments + 1)) : p.point k ∈ p.support := by
-  refine Fin.lastCases ?_ (fun i => ?_) k
-  · simpa only [eval, AffineMap.lineMap_apply_one, Fin.succ_last] using
-      p.at_mem_support (Fin.last p.bends) (Set.right_mem_Icc.mpr zero_le_one)
-  · simpa only [eval, AffineMap.lineMap_apply_zero] using
-      p.at_mem_support i (Set.left_mem_Icc.mpr zero_le_one)
+theorem point_mem_support (k : Fin (p.segments + 1)) : p.point k ∈ p.support :=
+  Fin.lastCases
+    (by simpa [Fin.succ_last, eval_one] using
+      p.at_mem_support (Fin.last p.bends) ⟨zero_le_one, le_rfl⟩)
+    (fun i => by simpa [eval_zero] using p.at_mem_support i ⟨le_rfl, zero_le_one⟩) k
 
 /-- Membership in the support means membership at an actual real segment parameter. -/
 theorem mem_support_iff (z : ℂ) : z ∈ p.support ↔
@@ -105,53 +110,62 @@ theorem mem_support_iff (z : ℂ) : z ∈ p.support ↔
 
 /-- The chain parameter stays in its closed global interval. -/
 theorem position_mem (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1) :
-    p.position i t ∈ Set.Icc 0 (p.segments : ℝ) := by
-  have hi : (i.val : ℝ) + 1 ≤ p.segments := by exact_mod_cast i.isLt
-  exact ⟨add_nonneg (Nat.cast_nonneg _) ht.1, (add_le_add_right ht.2 _).trans hi⟩
+    p.position i t ∈ Set.Icc 0 (p.segments : ℝ) :=
+  ⟨add_nonneg (Nat.cast_nonneg _) ht.1,
+    (add_le_add_right ht.2 _).trans (by exact_mod_cast i.isLt)⟩
 
 /-- Closed segment parameters at the same chain position evaluate to the same point. -/
 theorem eval_eq_of_position_eq (i j : Fin p.segments) {s t : ℝ}
     (hs : s ∈ Set.Icc 0 1) (ht : t ∈ Set.Icc 0 1)
     (h : p.position i s = p.position j t) : p.eval i s = p.eval j t := by
-  have equalOfEarlier (a b : Fin p.segments) {u v : ℝ} (hu : u ∈ Set.Icc 0 1)
-      (hv : v ∈ Set.Icc 0 1) (hab : a < b)
-      (hpos : p.position a u = p.position b v) : p.eval a u = p.eval b v := by
-    dsimp only [position] at hpos
-    have hu1 : u = 1 := by cast_linarith [Fin.lt_def.1 hab, hu.2, hv.1]
-    have hv0 : v = 0 := by cast_linarith [Fin.lt_def.1 hab, hu.2, hv.1]
-    have hk : a.succ = b.castSucc :=
-      Fin.ext (by exact_mod_cast (by linarith : (a.val : ℝ) + 1 = b.val))
-    simp only [hu1, hv0, eval, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one, hk]
-  rcases lt_trichotomy i j with hij | rfl | hji
-  · exact equalOfEarlier i j hs ht hij h
+  wlog hij : i ≤ j generalizing i j s t with H
+  · exact (H j i ht hs h.symm (le_of_not_ge hij)).symm
+  rcases eq_or_lt_of_le hij with rfl | hlt
   · rw [add_left_cancel h]
-  · exact (equalOfEarlier j i ht hs hji h.symm).symm
+  · dsimp only [position] at h
+    have hs1 : s = 1 := by cast_linarith [Fin.lt_def.1 hlt, hs.2, ht.1]
+    have ht0 : t = 0 := by cast_linarith [Fin.lt_def.1 hlt, hs.2, ht.1]
+    have hk : i.succ = j.castSucc := Fin.ext (show i.val + 1 = j.val by cast_linarith [hs1, ht0])
+    simp [hs1, ht0, hk, eval_zero, eval_one]
+
+/-- A closed-interval parameter is at the start of the route iff it is time `0` of segment `0`. -/
+theorem atEnd_false_iff (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1) :
+    p.AtEnd i t false ↔ i = 0 ∧ t = 0 := by
+  refine ⟨fun h => ?_, ?_⟩
+  · simp only [AtEnd, position, Bool.false_eq_true, ↓reduceIte] at h
+    have ht0 : t = 0 := by cast_linarith [ht.1]
+    exact ⟨Fin.ext (show i.val = 0 by cast_linarith [ht0]), ht0⟩
+  · rintro ⟨rfl, rfl⟩
+    simp [AtEnd, position]
+
+/-- A closed-interval parameter is at the finish of the route iff it is time `1` of the last
+segment. -/
+theorem atEnd_true_iff (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1) :
+    p.AtEnd i t true ↔ i = Fin.last p.bends ∧ t = 1 := by
+  refine ⟨fun h => ?_, ?_⟩
+  · simp only [AtEnd, position, segments, ↓reduceIte] at h
+    have ht1 : t = 1 := by cast_linarith [i.isLt, ht.2]
+    exact ⟨Fin.ext (show i.val = p.bends by cast_linarith [ht1]), ht1⟩
+  · rintro ⟨rfl, rfl⟩
+    simp [AtEnd, position, segments]
 
 /-- At the first chain parameter the segment point is the first listed point. -/
 theorem at_eq_start (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1)
     (h : p.position i t = 0) : p.eval i t = p.start := by
-  obtain rfl : t = 0 := by cast_linarith [ht.1, show (i.val : ℝ) + t = 0 from h]
-  have hi : (i.val : ℝ) = 0 := by simpa [position] using h
-  obtain rfl : i = 0 := Fin.ext (Nat.cast_eq_zero.mp hi)
-  simp [eval, start]
+  obtain ⟨rfl, rfl⟩ := (p.atEnd_false_iff i ht).mp h
+  exact p.eval_zero 0
 
 /-- At the last chain parameter the segment point is the last listed point. -/
 theorem at_eq_finish (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1)
     (h : p.position i t = p.segments) : p.eval i t = p.finish := by
-  obtain rfl : t = 1 := by
-    cast_linarith [i.isLt, ht.2, show (i.val : ℝ) + t = p.segments from h]
-  have hib : (i.val : ℝ) = p.bends := by
-    dsimp only [position, segments] at h
-    cast_linarith
-  obtain rfl : i = Fin.last p.bends := Fin.ext (Nat.cast_inj.mp hib)
-  simp [eval, finish, segments]
+  obtain ⟨rfl, rfl⟩ := (p.atEnd_true_iff i ht).mp h
+  exact p.eval_one (Fin.last p.bends)
 
 /-- The point of a parameter at a selected end is that endpoint. -/
 theorem at_eq_endpoint (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1)
     (b : Bool) (h : p.AtEnd i t b) : p.eval i t = p.endpoint b := by
   cases b
-  · exact p.at_eq_start i ht h
-  · exact p.at_eq_finish i ht h
+  exacts [p.at_eq_start i ht h, p.at_eq_finish i ht h]
 
 /-- Equal points have equal global parameters, except for the two ends of a closed route.
 This tests the actual continuum of each segment, not only the listed points. -/
@@ -163,11 +177,10 @@ This tests the actual continuum of each segment, not only the listed points. -/
 
 /-- Every actual segment of a simple route is nondegenerate. -/
 theorem IsSimple.segment_ne {p : Route} (hp : p.IsSimple) (i : Fin p.segments) :
-    p.point i.castSucc ≠ p.point i.succ := by
-  intro heq
-  have h := hp i i (1 / 3) (2 / 3) (by constructor <;> norm_num)
-    (by constructor <;> norm_num) (by simp [eval, heq])
-  rcases h with h | ⟨h, -⟩ | ⟨-, h⟩ <;> dsimp [position, AtEnd] at h <;> cast_linarith
+    p.point i.castSucc ≠ p.point i.succ := fun heq => by
+  rcases hp i i (1 / 3) (2 / 3) (by constructor <;> norm_num) (by constructor <;> norm_num)
+    (by simp [eval, heq]) with h | ⟨h, -⟩ | ⟨-, h⟩ <;>
+    dsimp [position, AtEnd] at h <;> cast_linarith
 
 /-- Outgoing vector of the first segment at the first end, or the reversed last segment
 at the last end. Thus loops still have two separately defined geometric germs. -/
@@ -178,10 +191,8 @@ at the last end. Thus loops still have two separately defined geometric germs. -
 /-- A simple route has nonzero outgoing germs at both ends. -/
 theorem IsSimple.germ_ne_zero {p : Route} (hp : p.IsSimple) (b : Bool) : p.germ b ≠ 0 := by
   cases b
-  · simpa only [germ, Bool.false_eq_true, ↓reduceIte, sub_ne_zero, start, Fin.castSucc_zero] using
-      (hp.segment_ne 0).symm
-  · simpa only [germ, ↓reduceIte, sub_ne_zero, finish, Fin.succ_last, segments] using
-      hp.segment_ne (Fin.last p.bends)
+  · simpa [germ, start, sub_ne_zero] using (hp.segment_ne 0).symm
+  · simpa [germ, finish, sub_ne_zero, segments] using hp.segment_ne (Fin.last p.bends)
 
 end Route
 end Cslib.Polygonal

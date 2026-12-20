@@ -59,28 +59,23 @@ private def sourcePosition {p : Route} (x : Fin p.segments × ℝ) : ℝ :=
 
 private theorem sourceSamples_ordered (p : Route) (S : Finset ℝ) (c : ℂ →ᵃ[ℝ] ℝ) :
     (sourceSamples p S c).Pairwise (fun a b => sourcePosition a < sourcePosition b) := by
-  rw [sourceSamples, List.pairwise_append]
-  refine ⟨?_, by simp, ?_⟩
-  · rw [List.pairwise_flatMap]
-    constructor
-    · intro i _
-      apply List.pairwise_map.mpr
-      exact (((segmentCuts_sorted S (c (p.point i.castSucc))
+  refine List.pairwise_append.mpr ⟨List.pairwise_flatMap.mpr ⟨fun i _ =>
+    List.pairwise_map.mpr <|
+      (((segmentCuts_sorted S (c (p.point i.castSucc))
         (c (p.point i.succ))).pairwise).sublist (List.dropLast_sublist _)).imp
-        fun hab => by dsimp [sourcePosition]; linarith
-    · apply (List.sortedLT_finRange p.segments).pairwise.imp
-      intro i j hij x hx y hy
+        fun hab => by simpa [sourcePosition] using hab,
+    (List.sortedLT_finRange p.segments).pairwise.imp fun {i j} hij x hx y hy => by
       obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hx
       obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hy
       dsimp [sourcePosition]
       cast_linarith [Fin.lt_def.1 hij,
-        segmentCuts_dropLast_bounds hs, segmentCuts_dropLast_bounds ht]
-  · rintro x hx _ hy
-    obtain ⟨i, _, ht⟩ := List.mem_flatMap.mp hx
-    obtain ⟨t, hcut, rfl⟩ := List.mem_map.mp ht
-    obtain rfl := List.mem_singleton.mp hy
-    dsimp [sourcePosition]
-    cast_linarith [show i.val < p.bends + 1 from i.isLt, segmentCuts_dropLast_bounds hcut]
+        segmentCuts_dropLast_bounds hs, segmentCuts_dropLast_bounds ht]⟩, by simp,
+    fun x hx _ hy => by
+      obtain ⟨i, _, ht⟩ := List.mem_flatMap.mp hx
+      obtain ⟨t, hcut, rfl⟩ := List.mem_map.mp ht
+      obtain rfl := List.mem_singleton.mp hy
+      dsimp [sourcePosition]
+      cast_linarith [show i.val < p.bends + 1 from i.isLt, segmentCuts_dropLast_bounds hcut]⟩
 
 private theorem sourceBlock_length (p : Route) (S : Finset ℝ) (c : ℂ →ᵃ[ℝ] ℝ) (i : Fin p.segments) :
     1 ≤ (sourceBlock p S c i).length ∧ (sourceBlock p S c i).length ≤ S.card + 1 := by
@@ -167,7 +162,7 @@ private theorem sourceSamples_adjacent (p : Route) (S : Finset ℝ) (c : ℂ →
   let f := sourceBlock p S c
   have hL : L ≠ [] := by simp [L, Route.segments]
   have hf (i : Fin p.segments) : f i ≠ [] := sourceBlock_ne_nil p S c i
-  have hflat := List.flatMap_ne_nil hL (fun i _ => hf i)
+  have hflat := List.flatMap_ne_nil hL fun i _ => hf i
   rw [sourceSamples, List.consecutivePairs_append hflat (List.cons_ne_nil _ _)] at hxy
   rcases List.mem_append.mp hxy with hxy | hxy
   · rcases (List.mem_consecutivePairs_flatMap hL hf).mp hxy with
@@ -177,35 +172,31 @@ private theorem sourceSamples_adjacent (p : Route) (S : Finset ℝ) (c : ℂ →
         List.getElem_dropLast] at hk hx hy
       subst hx hy
       exact ⟨i, k, by omega, rfl, rfl, rfl, rfl⟩
-    · obtain ⟨k, hk, hi, hj⟩ := List.mem_consecutivePairs_iff_exists_getElem.mp hij
+    · obtain ⟨k, _, hi, hj⟩ := List.mem_consecutivePairs_iff_exists_getElem.mp hij
       have hji : j.val = i.val + 1 := by simp [← hi, ← hj, L]
       obtain rfl := hx.trans (sourceBlock_last p S c i)
       obtain rfl := hy.trans (sourceBlock_head p S c j)
-      let C := cuts S c (p.point i.castSucc) (p.point i.succ)
       have hlen := cuts_length_bounds S c (p.point i.castSucc) (p.point i.succ)
       have hend := final_cut_endpoint S c (p.point i.castSucc) (p.point i.succ)
-      refine ⟨i, C.length - 2, by dsimp [C]; omega, rfl, ?_, rfl, ?_⟩
-      · simp only [C, hend, Route.eval, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one,
-          (Fin.ext hji : j.castSucc = i.succ)]
-      · simp only [C, hend, sourcePosition, Route.position, hji, Nat.cast_add, Nat.cast_one]
-        ring
+      refine ⟨i, (cuts S c (p.point i.castSucc) (p.point i.succ)).length - 2, by omega, rfl,
+        by simp only [hend, Route.eval, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one,
+          (Fin.ext hji : j.castSucc = i.succ)], rfl,
+        by simp only [hend, sourcePosition, Route.position, hji, Nat.cast_add, Nat.cast_one,
+          add_zero]⟩
   · rcases List.mem_cons.mp hxy with heq | hempty
     · have hlast : L.getLast hL = Fin.last p.bends :=
         Fin.ext (by simp [List.getLast_eq_getElem, L, Route.segments])
       have hx : x = (f (Fin.last p.bends)).getLast (hf _) := by
-        simpa only [List.getLast_flatMap hL (fun i _ => hf i), hlast] using congrArg Prod.fst heq
-      have hy : y = (Fin.last p.bends, 1) := by
-        simpa only [List.head_cons] using congrArg Prod.snd heq
+        simpa only [List.getLast_flatMap hL fun i _ => hf i, hlast] using congrArg Prod.fst heq
+      obtain rfl : y = (Fin.last p.bends, 1) := congrArg Prod.snd heq
       rw [sourceBlock_last] at hx
-      subst hx hy
-      let i := Fin.last p.bends
-      let C := cuts S c (p.point i.castSucc) (p.point i.succ)
-      have hlen := cuts_length_bounds S c (p.point i.castSucc) (p.point i.succ)
-      have hend := final_cut_endpoint S c (p.point i.castSucc) (p.point i.succ)
-      refine ⟨i, C.length - 2, by dsimp [C]; omega, rfl, ?_, rfl, ?_⟩
-      · rw [hend]
-      · rw [hend]
-        simp [sourcePosition, Route.position, i]
+      subst hx
+      have hlen := cuts_length_bounds S c (p.point (Fin.last p.bends).castSucc)
+        (p.point (Fin.last p.bends).succ)
+      have hend := final_cut_endpoint S c (p.point (Fin.last p.bends).castSucc)
+        (p.point (Fin.last p.bends).succ)
+      exact ⟨Fin.last p.bends, _, by omega, rfl, congrArg (p.eval (Fin.last p.bends)) hend.symm,
+        rfl, (congrArg (p.position (Fin.last p.bends)) hend).symm⟩
     · simp only [List.consecutivePairs_singleton, List.not_mem_nil] at hempty
 
 /-- Join the mapped samples in source order after splitting each indexed segment at its cuts. -/
@@ -281,42 +272,35 @@ private theorem mapAtCuts_adjacent (p : Route) (S : Finset ℝ) (c : ℂ →ᵃ[
     (i : Fin (mapAtCuts p S c F).segments) :
     let W := sourceSamples p S c
     let x := W[i.val]'(by
-      have hi := i.isLt
-      have hseg := mapAtCuts_segments p S c F
-      change _ < (sourceSamples p S c).length
+      have := i.isLt
+      have := mapAtCuts_segments p S c F
+      dsimp only [W]
       omega)
     let y := W[i.val + 1]'(by
-      have hi := i.isLt
-      have hseg := mapAtCuts_segments p S c F
-      change _ < (sourceSamples p S c).length
+      have := i.isLt
+      have := mapAtCuts_segments p S c F
+      dsimp only [W]
       omega)
     (∀ t : ℝ, (mapAtCuts p S c F).eval i t =
-      AffineMap.lineMap (F (p.eval x.1 x.2))
-        (F (p.eval y.1 y.2)) t) ∧
+      AffineMap.lineMap (F (p.eval x.1 x.2)) (F (p.eval y.1 y.2)) t) ∧
     (∀ t : ℝ, ((parameterRoute p S c F).eval i t).re =
       AffineMap.lineMap (sourcePosition x) (sourcePosition y) t) := by
   obtain ⟨x, y, rest, hw⟩ := sourceSamples_nontrivial p S c
   dsimp only
-  refine ⟨fun t => ?_, fun t => ?_⟩
-  · let imageSample : Fin p.segments × ℝ → ℂ := fun z => F (p.eval z.1 z.2)
-    have hraw : mapAtCuts p S c F = (rest.map imageSample).foldl Route.append
-        (Route.line (imageSample x) (imageSample y)) := by simp [mapAtCuts, hw, imageSample]
-    have hev (r : Route) (hr : mapAtCuts p S c F = r) :
-        (mapAtCuts p S c F).eval i t = r.eval ⟨i.val, hr ▸ i.isLt⟩ t := by
-      subst hr
-      rfl
-    have hword : imageSample x :: imageSample y :: rest.map imageSample =
-        (x :: y :: rest).map imageSample := rfl
-    rw [hev _ hraw]
-    simpa only [hword, ← hw, List.getElem_map, imageSample] using
-      Route.eval_foldl_append_line (imageSample x) (imageSample y)
-        (rest.map imageSample) ⟨i.val, hraw ▸ i.isLt⟩ t
-  · have hi := i.isLt
-    have hseg := mapAtCuts_segments p S c F
-    change (AffineMap.lineMap ((sourcePosition ((sourceSamples p S c)[i.val])) : ℂ)
-        ((sourcePosition ((sourceSamples p S c)[i.val + 1])) : ℂ) t).re = _
-    simp only [AffineMap.lineMap_apply_module', Complex.add_re, Complex.smul_re,
-      Complex.sub_re, Complex.ofReal_re]
+  refine ⟨fun t => ?_, fun t => by
+    simp only [Route.eval, parameterRoute, AffineMap.lineMap_apply_module', Complex.add_re,
+      Complex.smul_re, Complex.sub_re, Complex.ofReal_re, Fin.val_succ, Fin.val_castSucc]⟩
+  let g : Fin p.segments × ℝ → ℂ := fun z => F (p.eval z.1 z.2)
+  have hraw : mapAtCuts p S c F = (rest.map g).foldl Route.append (Route.line (g x) (g y)) := by
+    simp [mapAtCuts, hw, g]
+  have hev (r : Route) (hr : mapAtCuts p S c F = r) :
+      (mapAtCuts p S c F).eval i t = r.eval ⟨i.val, hr ▸ i.isLt⟩ t := by
+    subst hr
+    rfl
+  rw [hev _ hraw]
+  simpa only [show g x :: g y :: rest.map g = (x :: y :: rest).map g from rfl, ← hw,
+    List.getElem_map, g] using
+    Route.eval_foldl_append_line (g x) (g y) (rest.map g) ⟨i.val, hraw ▸ i.isLt⟩ t
 
 
 private theorem lineMap_mem_unit {a b t : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) (hb : b ≤ 1)
@@ -383,19 +367,13 @@ private theorem mapAtCuts_atEnd (p : Route) (S : Finset ℝ) (c : ℂ →ᵃ[ℝ
     (mapAtCuts p S c F).AtEnd i t b ↔
       ((parameterRoute p S c F).eval i t).re = if b then (p.segments : ℝ) else 0 := by
   let q := parameterRoute p S c F
-  have hq := Route.isSimple_of_strictMono_re (parameterRoute_ordered p S c F)
-  have hend (b : Bool) : q.endpoint b = (if b then (p.segments : ℝ) else 0 : ℝ) := by
+  have hend : q.endpoint b = (if b then (p.segments : ℝ) else 0 : ℝ) := by
     cases b <;> simp only [q, Route.endpoint, Bool.false_eq_true, ↓reduceIte,
       (parameterRoute_ends p S c F).1, (parameterRoute_ends p S c F).2, Complex.ofReal_zero]
-  constructor
-  · intro he
-    have he' : q.AtEnd i t b := he
-    rw [q.at_eq_endpoint i ht b he', hend]
-    simp
-  · intro he
-    have hc : q.eval i t = q.endpoint b := by
-      rw [parameterRoute_real p S c F i t, he, hend]
-    exact hq.atEnd_of_eval_eq_endpoint (parameterRoute_open p S c F) i ht b hc
+  refine ⟨fun he => by rw [q.at_eq_endpoint i ht b he, hend]; simp, fun he =>
+    (Route.isSimple_of_strictMono_re (parameterRoute_ordered p S c F)).atEnd_of_eval_eq_endpoint
+      (parameterRoute_open p S c F) i ht b
+      ((parameterRoute_real p S c F i t).trans (he ▸ hend.symm))⟩
 
 include hF in
 /-- Each indexed image piece comes from one strictly positive source parameter interval.
@@ -410,8 +388,8 @@ theorem eval_mapAtCuts (p : Route) (i : Fin (p.mapAtCuts S c F).segments) :
         ∀ b : Bool, (p.mapAtCuts S c F).AtEnd i t b ↔
           p.AtEnd j (AffineMap.lineMap α β t) b := by
   obtain ⟨j, α, β, ha, hab, hb, hn, he, hp⟩ := mapAtCuts_parameter hF p i
-  refine ⟨j, α, β, ha, hab, hb, hn, fun t ht => ⟨he t ht, fun b => ?_⟩⟩
-  rw [mapAtCuts_atEnd p S c F i ht b, hp]; rfl
+  exact ⟨j, α, β, ha, hab, hb, hn, fun t ht => ⟨he t ht,
+    fun b => (mapAtCuts_atEnd p S c F i ht b).trans (hp t ▸ Iff.rfl)⟩⟩
 
 include hF in
 /-- Injectivity and cutwise interpolation preserve the simplicity of the original route. -/
@@ -460,71 +438,63 @@ private theorem sourceSamples_piece (p : Route) (S : Finset ℝ)
   let L := List.finRange p.segments
   let f := sourceBlock p S c
   let C := cuts S c (p.point j.castSucc) (p.point j.succ)
-  have hdef : sourceSamples p S c = L.flatMap f ++ [(Fin.last p.bends,1)] := rfl
-  have hLlen : L.length = p.segments := List.length_finRange
+  have hflatElem (m : Fin p.segments) (r : ℕ) (hr : r < (f m).length) :
+      ∃ hlt : ((L.take m.val).flatMap f).length + r < (L.flatMap f).length,
+        (sourceSamples p S c)[((L.take m.val).flatMap f).length + r]'(by
+          rw [sourceSamples, List.length_append, List.length_singleton]
+          exact Nat.lt_succ_of_lt hlt) = (f m)[r] := by
+    have hm : m.val < L.length := by simpa only [L, List.length_finRange] using m.isLt
+    have hget : L[m.val] = m := by simp [L]
+    have h0 := List.flatMap_prefix_add_lt L f hm (hget.symm ▸ hr)
+    exact ⟨h0, (List.getElem_append_left (bs := [(Fin.last p.bends, 1)]) h0).trans
+      (by simpa only [hget] using List.getElem_flatMap_prefix_add L f hm (hget.symm ▸ hr))⟩
   let prefLen := ((L.take j.val).flatMap f).length
-  have hj : j.val < L.length := by simpa only [L, List.length_finRange] using j.isLt
-  have hget : L[j.val] = j := by simp [L]
-  have hkf : k < (f L[j.val]).length := by
-    simp only [hget, f, sourceBlock, List.length_map, List.length_dropLast]
+  have hkf : k < (f j).length := by
+    simp only [f, sourceBlock, List.length_map, List.length_dropLast]
     omega
-  have hq0 := List.flatMap_prefix_add_lt L f hj hkf
+  obtain ⟨hq0, hget0⟩ := hflatElem j k hkf
   have hq : prefLen + k + 1 < (sourceSamples p S c).length := by
-    rw [hdef, List.length_append, List.length_singleton]
-    change prefLen+k < (L.flatMap f).length at hq0
-    omega
-  refine ⟨prefLen + k, hq, ?_, ?_⟩
-  · refine (List.getElem_append_left (bs := [(Fin.last p.bends, 1)]) hq0).trans ?_
-    simp only [List.getElem_flatMap_prefix_add L f hj hkf, hget, f, sourceBlock, List.getElem_map,
+    rw [sourceSamples, List.length_append, List.length_singleton]
+    exact Nat.add_lt_add_right hq0 1
+  refine ⟨prefLen + k, hq,
+    by simp only [prefLen, hget0, f, sourceBlock, List.getElem_map, List.getElem_dropLast], ?_⟩
+  by_cases hnext : k + 1 < (f j).length
+  · obtain ⟨_, hget1⟩ := hflatElem j (k + 1) hnext
+    simp only [prefLen, Nat.add_assoc, hget1, f, sourceBlock, List.getElem_map,
       List.getElem_dropLast]
-  · by_cases hnext : k + 1 < (f j).length
-    · have hq1 := List.flatMap_prefix_add_lt L f hj (hget.symm ▸ hnext)
-      have hget1 : (sourceSamples p S c)[prefLen + k + 1] = (f j)[k + 1] :=
-        (List.getElem_append_left (bs := [(Fin.last p.bends, 1)]) hq1).trans
-          (by simpa only [prefLen, Nat.add_assoc, hget] using
-            List.getElem_flatMap_prefix_add L f hj (hget.symm ▸ hnext))
-      simp only [hget1, f, sourceBlock, List.getElem_map, List.getElem_dropLast]
-    · have hkLast : k + 1 = (f j).length := by
-        simp only [f, sourceBlock, List.length_map, List.length_dropLast] at hnext ⊢; omega
-      have hfinish : C[k + 1] = 1 := by
-        have hlen := cuts_length_bounds S c (p.point j.castSucc) (p.point j.succ)
-        have hkLast' : k + 1 = C.length - 1 := by simpa only
-          [f, sourceBlock, List.length_map, List.length_dropLast] using hkLast
-        simp only [hkLast']
-        exact (segmentCuts_first_last S (c (p.point j.castSucc)) (c (p.point j.succ))).2
-      have hpref : ((L.take (j.val + 1)).flatMap f).length = prefLen + (f j).length := by
-        rw [List.take_succ_eq_append_getElem hj, List.flatMap_append,
-          List.flatMap_singleton, List.length_append, hget]
-      by_cases hjnext : j.val + 1 < p.segments
-      · let j' : Fin p.segments := ⟨j.val + 1, hjnext⟩
-        have hj' : j'.val < L.length := by dsimp [j']; omega
-        have hhead : L[j'.val] = j' := by simp [L, j']
-        have hz : 0 < (f L[j'.val]).length := hhead.symm ▸ (sourceBlock_length p S c j').1
-        have hflat := List.flatMap_prefix_add_lt L f hj' hz
-        have hq1 : prefLen + k + 1 = ((L.take j'.val).flatMap f).length + 0 := by
-          simp only [j', hpref, add_zero]; omega
-        have hqlem : (sourceSamples p S c)[prefLen + k + 1] =
-            (f j')[0]'(by rw [← hhead]; exact hz) := by
-          have helem' : (sourceSamples p S c)[((L.take j'.val).flatMap f).length + 0] =
-              (f L[j'.val])[0] :=
-            (List.getElem_append_left (bs := [(Fin.last p.bends, 1)]) hflat).trans
-              (List.getElem_flatMap_prefix_add L f hj' hz)
-          simpa only [← hq1, hhead] using helem'
-        have hzero : (f j')[0]'(by rw [← hhead]; exact hz) = (j', 0) := by
-          simpa only [List.head_eq_getElem] using sourceBlock_head p S c j'
-        rw [hqlem, hzero, hfinish]
-        simp only [Route.eval, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one]
-        congr 1
-      · have hjlast : j = Fin.last p.bends := Fin.ext <| by
-          have := j.isLt
-          simp only [Route.segments, Fin.val_last] at this hjnext ⊢; omega
-        have hjlen : j.val + 1 = L.length := by rw [hjlast, Fin.val_last, hLlen]
-        rw [hjlen, List.take_length] at hpref
-        have hqlem : (sourceSamples p S c)[prefLen + k + 1] = (Fin.last p.bends, 1) :=
-          List.getElem_concat_length (l := L.flatMap f) (by omega) _
-        rw [hqlem]
-        change p.eval (Fin.last p.bends) 1 = p.eval j C[k+1]
-        rw [hfinish, hjlast]
+  · have hkLast : k + 1 = (f j).length := by
+      simp only [f, sourceBlock, List.length_map, List.length_dropLast] at hnext ⊢
+      omega
+    have hfinish : C[k + 1] = 1 := by
+      have hidx : k + 1 = C.length - 1 := by
+        simpa only [f, sourceBlock, List.length_map, List.length_dropLast] using hkLast
+      simpa only [hidx] using (segmentCuts_first_last S (c (p.point j.castSucc))
+        (c (p.point j.succ))).2
+    have hpref : ((L.take (j.val + 1)).flatMap f).length = prefLen + (f j).length := by
+      rw [List.take_succ_eq_append_getElem (by simpa only [L, List.length_finRange] using j.isLt),
+        List.flatMap_append, List.flatMap_singleton, List.length_append]
+      simp [L, prefLen]
+    by_cases hjnext : j.val + 1 < p.segments
+    · let j' : Fin p.segments := ⟨j.val + 1, hjnext⟩
+      obtain ⟨_, hget1⟩ := hflatElem j' 0 (sourceBlock_length p S c j').1
+      have hq1 : prefLen + k + 1 = ((L.take j'.val).flatMap f).length + 0 := by
+        simp only [j', hpref, add_zero]
+        omega
+      have hzero : (f j')[0]'(sourceBlock_length p S c j').1 = (j', 0) := by
+        simpa only [List.head_eq_getElem] using sourceBlock_head p S c j'
+      simp only [hq1, hget1, hzero, Route.eval_zero]
+      change p.point j'.castSucc = p.eval j C[k + 1]
+      rw [hfinish, Route.eval_one]
+      rfl
+    · have hjlast : j = Fin.last p.bends := Fin.ext (by
+        have : j.val < p.bends + 1 := j.isLt
+        simp only [Fin.val_last, Route.segments] at hjnext ⊢
+        omega)
+      rw [show j.val + 1 = L.length by rw [hjlast, Fin.val_last, List.length_finRange],
+        List.take_length] at hpref
+      have hidx : prefLen + k + 1 = (L.flatMap f).length := by omega
+      rw [hfinish, hjlast]
+      simp only [sourceSamples, hidx, L, f, List.getElem_concat_length]
 
 include hF in
 private theorem mapAtCuts_contains (p : Route)
@@ -534,25 +504,22 @@ private theorem mapAtCuts_contains (p : Route)
     (a := c (p.point j.castSucc)) (b := c (p.point j.succ)) ht
   let C := cuts S c (p.point j.castSucc) (p.point j.succ)
   have hkC : k + 1 < C.length := hk
+  have hkC0 : k < C.length := Nat.lt_of_succ_lt hkC
   have hstep : C[k] < C[k + 1] := (segmentCuts_sorted S _ _).strictMono_get
-    (show (⟨k, by omega⟩ : Fin C.length) < ⟨k + 1, hk⟩ from Nat.lt_succ_self k)
+    (show (⟨k, hkC0⟩ : Fin C.length) < ⟨k + 1, hkC⟩ from Nat.lt_succ_self k)
   let u := (t - C[k]) / (C[k + 1] - C[k])
   have hu : u ∈ Set.Icc (0 : ℝ) 1 := ⟨div_nonneg (sub_nonneg.mpr hlo) (sub_pos.mpr hstep).le,
     (div_le_iff₀ (sub_pos.mpr hstep)).mpr (by linarith)⟩
   have huval : AffineMap.lineMap C[k] C[k + 1] u = t := by
-    rw [AffineMap.lineMap_apply_ring']
-    dsimp [u]
-    field_simp [sub_ne_zero.mpr (ne_of_gt hstep)]; ring
+    rw [AffineMap.lineMap_apply_ring', div_mul_cancel₀ _ (sub_ne_zero.mpr hstep.ne'),
+      sub_add_cancel]
   obtain ⟨q, hq, hfirst, hlast⟩ := sourceSamples_piece p S c j hk
-  have hq' : q < (mapAtCuts p S c F).segments := by rw [mapAtCuts_segments]; omega
-  have heval := (mapAtCuts_adjacent p S c F ⟨q, hq'⟩).1 u
-  rw [hfirst, hlast] at heval
+  have hq' : q < (mapAtCuts p S c F).segments := by
+    rw [mapAtCuts_segments]
+    omega
   have he : (mapAtCuts p S c F).eval ⟨q, hq'⟩ u = F (p.eval j t) := by
-    rw [heval]
-    change AffineMap.lineMap (F (p.eval j C[k]))
-      (F (p.eval j C[k+1])) u = _
-    exact (segmentCuts_map_lineMap S c F hF _ _ hk hu).symm.trans
-      (congrArg (fun t => F (p.eval j t)) huval)
+    rw [(mapAtCuts_adjacent p S c F ⟨q, hq'⟩).1 u, hfirst, hlast]
+    exact (segmentCuts_map_lineMap S c F hF _ _ hk hu).symm.trans (congrArg (F ∘ p.eval j) huval)
   exact he ▸ (mapAtCuts p S c F).at_mem_support ⟨q, hq'⟩ hu
 
 include hF in

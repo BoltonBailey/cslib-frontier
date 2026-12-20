@@ -491,165 +491,138 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
     exists_closedBall_lineMap_cuts hρ hzj (hends j.castSucc) (hends j.succ)
   let B := Metric.closedBall z ρ
   let C := Metric.sphere z ρ
-  have hCB : C ⊆ B := Metric.sphere_subset_closedBall
   let a := p.eval i li
   let b := p.eval i ui
   let c := p.eval j lj
   let d := p.eval j uj
-  have ha : a ∈ C := (hiSphere li).mpr (Or.inl rfl)
-  have hb : b ∈ C := (hiSphere ui).mpr (Or.inr rfl)
-  have hc : c ∈ C := (hjSphere lj).mpr (Or.inl rfl)
-  have hd : d ∈ C := (hjSphere uj).mpr (Or.inr rfl)
+  have ha : a ∈ C := (hiSphere li).mpr (.inl rfl)
+  have hb : b ∈ C := (hiSphere ui).mpr (.inr rfl)
+  have hc : c ∈ C := (hjSphere lj).mpr (.inl rfl)
+  have hd : d ∈ C := (hjSphere uj).mpr (.inr rfl)
   have hsegB {x y : ℂ} (hx : x ∈ C) (hy : y ∈ C) : segment ℝ x y ⊆ B :=
-    (convex_closedBall z ρ).segment_subset (hCB hx) (hCB hy)
-  have hport_ne {u v : ℝ} (hu : p.eval i u ∈ C) (hv : p.eval j v ∈ C) :
-      p.eval i u ≠ p.eval j v := fun h => by
-    have he : p.eval i u = z := hpair
-      ⟨lineMap_mem_segment ℝ _ _ (Set.Icc_subset_Icc hli.le hui.le ((hiBall u).mp (hCB hu))),
-        Set.mem_of_eq_of_mem h
-          (lineMap_mem_segment ℝ _ _ (Set.Icc_subset_Icc hlj.le huj.le ((hjBall v).mp (hCB hv))))⟩
-      ⟨openSegment_subset_segment ℝ _ _ hzi, openSegment_subset_segment ℝ _ _ hzj⟩
-    exact hρ.ne' ((Metric.mem_sphere.mp hu).symm.trans (he.symm ▸ dist_self z))
+    (convex_closedBall z ρ).segment_subset (Metric.sphere_subset_closedBall hx)
+      (Metric.sphere_subset_closedBall hy)
+  have hport_ne {u v : ℝ} (hu : p.eval i u ∈ C) (hv : p.eval j v ∈ C) : p.eval i u ≠ p.eval j v :=
+    fun h => hρ.ne' <| (Metric.mem_sphere.mp hu).symm.trans <|
+      (hpair ⟨lineMap_mem_segment ℝ _ _ (Set.Icc_subset_Icc hli.le hui.le
+          ((hiBall u).mp (Metric.sphere_subset_closedBall hu))),
+        Set.mem_of_eq_of_mem h (lineMap_mem_segment ℝ _ _ (Set.Icc_subset_Icc hlj.le huj.le
+          ((hjBall v).mp (Metric.sphere_subset_closedBall hv))))⟩
+        ⟨openSegment_subset_segment ℝ _ _ hzi, openSegment_subset_segment ℝ _ _ hzj⟩).symm ▸
+        dist_self z
   have hdisjoint : Disjoint (segment ℝ a c) (segment ℝ b d) :=
     disjoint_segments_of_antipodal_pairs ha hc (hport_ne hb hc).symm hiMid hjMid
-  obtain ⟨A, eA, fA, hA₀, hA₁, hAt, hfA, _, hfA₁⟩ :=
-    exists_interval_piece p 0 i (Fin.zero_le i) ⟨le_rfl, zero_lt_one⟩
-      ⟨hli, (hi₀.trans hui).le⟩ (fun _ => hli)
-  obtain ⟨M, eM, fM, hM₀, hM₁, hMt, hfM, hfM₀, hfM₁⟩ :=
-    exists_interval_piece p i j hij.le ⟨(hli.trans hi₀).le, hui⟩
-      ⟨hlj, (hj₀.trans huj).le⟩ (fun h => (hij.ne h).elim)
-  obtain ⟨S, eS, fS, hS₀, hS₁, hSt, hfS, hfS₀, _⟩ :=
-    exists_interval_piece p j (Fin.last p.bends) (Fin.le_last j) ⟨(hlj.trans hj₀).le, huj⟩
-      ⟨zero_lt_one, le_rfl⟩ (fun _ => huj)
-  let L := line a c
-  let R := line b d
-  let q₁ := A.concat L
+  obtain ⟨A, eA, fA, hA₀, hA₁, hAt, hfA, _, hfA₁⟩ := exists_interval_piece p 0 i (Fin.zero_le i)
+    ⟨le_rfl, zero_lt_one⟩ ⟨hli, (hi₀.trans hui).le⟩ (fun _ => hli)
+  obtain ⟨M, eM, fM, hM₀, hM₁, hMt, hfM, hfM₀, hfM₁⟩ := exists_interval_piece p i j hij.le
+    ⟨(hli.trans hi₀).le, hui⟩ ⟨hlj, (hj₀.trans huj).le⟩ (fun h => (hij.ne h).elim)
+  obtain ⟨S, eS, fS, hS₀, hS₁, hSt, hfS, hfS₀, _⟩ := exists_interval_piece p j (Fin.last p.bends)
+    (Fin.le_last j) ⟨(hlj.trans hj₀).le, huj⟩ ⟨zero_lt_one, le_rfl⟩ (fun _ => huj)
+  let q₁ := A.concat (line a c)
   let q₂ := q₁.concat M.reverse
-  let q₃ := q₂.concat R
+  let q₃ := q₂.concat (line b d)
   let q := q₃.concat S
-  have hjoinL : A.finish = L.start := hA₁
+  have hjoinL : A.finish = (line a c).start := hA₁
   have hjoinM : q₁.finish = M.reverse.start :=
     (finish_concat hjoinL).trans (hM₁.symm.trans (endpoint_reverse M false).symm)
-  have hjoinR : q₂.finish = R.start :=
+  have hjoinR : q₂.finish = (line b d).start :=
     (finish_concat hjoinM).trans ((endpoint_reverse M true).trans hM₀)
   have hjoinS : q₃.finish = S.start := (finish_concat hjoinR).trans hS₀.symm
   let N := segment ℝ a c ∪ segment ℝ b d
   let cs : Bool → ℂ := fun | false => a | true => b
   let ce : Bool → ℂ := fun | false => c | true => d
   let coff : Bool → ℕ := fun | false => A.segments | true => q₂.segments
-  have hchord_injective : ∀ tag : Bool, Function.Injective (AffineMap.lineMap (cs tag) (ce tag))
+  have hchord_inj : ∀ tag : Bool, Function.Injective (AffineMap.lineMap (cs tag) (ce tag))
     | false => AffineMap.lineMap_injective ℝ (hport_ne ha hc)
     | true => AffineMap.lineMap_injective ℝ (hport_ne hb hd)
   have hchord_mem {u : ℝ} (hu : u ∈ Set.Icc 0 1) :
       ∀ tag : Bool, AffineMap.lineMap (cs tag) (ce tag) u ∈ N
-    | false => Or.inl (lineMap_mem_segment ℝ a c hu)
-    | true => Or.inr (lineMap_mem_segment ℝ b d hu)
+    | false => .inl (lineMap_mem_segment ℝ a c hu)
+    | true => .inr (lineMap_mem_segment ℝ b d hu)
   have hNew : N ⊆ B := Set.union_subset (hsegB ha hc) (hsegB hb hd)
-  have hcenter : z ∉ N := by
-    let f := AffineEquiv.pointReflection ℝ z
-    have href : f '' segment ℝ a c = segment ℝ b d :=
-      (image_segment ℝ f.toAffineMap a c).trans
-        (congrArg₂ _ (midpoint_eq_iff.mp hiMid) (midpoint_eq_iff.mp hjMid))
+  have hcenter : z ∉ N := fun h =>
     have hiff : z ∈ segment ℝ b d ↔ z ∈ segment ℝ a c := by
-      simpa only [href, f, AffineEquiv.pointReflection_self] using
-        f.injective.mem_set_image (a := z) (s := segment ℝ a c)
-    exact fun h => Set.disjoint_left.mp hdisjoint (h.elim id hiff.mp) (h.elim hiff.mpr id)
+      have himg : (AffineEquiv.pointReflection ℝ z) '' segment ℝ a c = segment ℝ b d :=
+        (image_segment ℝ (AffineEquiv.pointReflection ℝ z).toAffineMap a c).trans
+          (congrArg₂ _ (midpoint_eq_iff.mp hiMid) (midpoint_eq_iff.mp hjMid))
+      simpa only [himg, AffineEquiv.pointReflection_self] using
+        (AffineEquiv.pointReflection ℝ z).injective.mem_set_image (a := z) (s := segment ℝ a c)
+    Set.disjoint_left.mp hdisjoint (h.elim id hiff.mp) (h.elim hiff.mpr id)
   have hq : q.support = (A.support ∪ M.support ∪ S.support) ∪ N := by
-    simp only [q, q₃, q₂, q₁, L, R, N, support_concat _ _ hjoinS, support_concat _ _ hjoinR,
+    simp only [q, q₃, q₂, q₁, N, support_concat _ _ hjoinS, support_concat _ _ hjoinR,
       support_concat _ _ hjoinM, support_concat _ _ hjoinL, support_reverse, support_line]
     ac_rfl
   have hmemB {k : Fin p.segments} {u : ℝ} (hu : u ∈ Set.Icc 0 1) (hw : p.eval k u ∈ B) :
       (k = i ∧ u ∈ Set.Icc li ui) ∨ (k = j ∧ u ∈ Set.Icc lj uj) :=
-    if hi : k = i then Or.inl ⟨hi, (hiBall u).mp (hi ▸ hw)⟩
-    else if hj : k = j then Or.inr ⟨hj, (hjBall u).mp (hj ▸ hw)⟩
+    if hi : k = i then .inl ⟨hi, (hiBall u).mp (hi ▸ hw)⟩
+    else if hj : k = j then .inr ⟨hj, (hjBall u).mp (hj ▸ hw)⟩
     else (Set.disjoint_left.mp (honly k hi hj) (lineMap_mem_segment ℝ _ _ hu) hw).elim
-  have cover : p.support \ B ⊆ A.support ∪ M.support ∪ S.support := by
-    rintro w ⟨hw, hout⟩
-    obtain ⟨k, u, hu, rfl⟩ := (p.mem_support_iff w).mp hw
+  have cover : p.support \ B ⊆ A.support ∪ M.support ∪ S.support := fun w ⟨hw, hout⟩ =>
+    let ⟨k, u, hu, hku⟩ := (p.mem_support_iff w).mp hw
     have hgap {m : Fin p.segments} {lo hi : ℝ}
         (hB : p.eval m u ∈ B ↔ u ∈ Set.Icc lo hi) (hm : k = m) (hlo : ¬u ≤ lo) : hi ≤ u :=
-      le_of_not_gt fun h' => (hm ▸ hout) (hB.mpr ⟨(not_le.mp hlo).le, h'.le⟩)
-    by_cases hA : k < i ∨ (k = i ∧ u ≤ li)
-    · exact Or.inl (Or.inl (mem_support_of_interval hAt
-        ⟨Fin.zero_le k, hA.elim le_of_lt (·.1.le)⟩ hu (fun _ => hu.1)
-        (fun h => hA.elim (fun hlt => (hlt.ne h).elim) And.right)))
-    by_cases hM : k < j ∨ (k = j ∧ u ≤ lj)
-    · exact Or.inl (Or.inr (mem_support_of_interval hMt
-        ⟨le_of_not_gt (hA ∘ Or.inl), hM.elim le_of_lt (·.1.le)⟩ hu
-        (fun h => hgap (hiBall u) h fun hle => hA (Or.inr ⟨h, hle⟩))
+      le_of_not_gt fun h' => (hm ▸ hku ▸ hout) (hB.mpr ⟨(not_le.mp hlo).le, h'.le⟩)
+    if hA : k < i ∨ (k = i ∧ u ≤ li) then
+      .inl (.inl (hku ▸ mem_support_of_interval hAt ⟨Fin.zero_le k, hA.elim le_of_lt (·.1.le)⟩ hu
+        (fun _ => hu.1) (fun h => hA.elim (fun hlt => (hlt.ne h).elim) And.right)))
+    else if hM : k < j ∨ (k = j ∧ u ≤ lj) then
+      .inl (.inr (hku ▸ mem_support_of_interval hMt
+        ⟨le_of_not_gt (hA ∘ .inl), hM.elim le_of_lt (·.1.le)⟩ hu
+        (fun h => hgap (hiBall u) h fun hle => hA (.inr ⟨h, hle⟩))
         (fun h => hM.elim (fun hlt => (hlt.ne h).elim) And.right)))
-    · exact Or.inr (mem_support_of_interval hSt
-        ⟨le_of_not_gt (hM ∘ Or.inl), Fin.le_last k⟩ hu
-        (fun h => hgap (hjBall u) h fun hle => hM (Or.inr ⟨h, hle⟩)) (fun _ => hu.2))
+    else .inr (hku ▸ mem_support_of_interval hSt ⟨le_of_not_gt (hM ∘ .inl), Fin.le_last k⟩ hu
+      (fun h => hgap (hjBall u) h fun hle => hM (.inr ⟨h, hle⟩)) (fun _ => hu.2))
   have hiGap : p.position i li < p.position i ui := add_lt_add_right hi₀ _
   have hjGap : p.position j lj < p.position j uj := add_lt_add_right hj₀ _
-  have hspan : p.position i ui ≤ p.position j lj :=
-    (add_le_add_right hui.le _).trans
-      ((mod_cast hij : (i.val : ℝ) + 1 ≤ j.val).trans (le_add_of_nonneg_right hlj.le))
+  have hspan : p.position i ui ≤ p.position j lj := (add_le_add_right hui.le _).trans
+    ((mod_cast hij : (i.val : ℝ) + 1 ≤ j.val).trans (le_add_of_nonneg_right hlj.le))
   have hli_lt_lj : p.position i li < p.position j lj := hiGap.trans_le hspan
-  -- Map retained source positions of `p` to their positions in `q`.
   let φ (x : ℝ) : ℝ :=
     if x ≤ p.position i li then fA x
     else if x ≤ p.position j lj then (q₁.segments : ℝ) + (M.segments - fM x)
     else (q₃.segments : ℝ) + fS x
   have htA (l : Fin A.segments) := Traces.of_interval (B := B) (C := C) hAt l (hfA l)
     (fun v hv hv₀ hw => (hmemB hv₀ hw).elim
-      (fun ⟨h, hiu⟩ => not_lt_of_ge hiu.1 (by simpa only [h, ↓reduceIte] using hv.2))
-      (fun ⟨h, _⟩ => hij.not_ge (h ▸ (eA l).property.2)))
-    (fun h => (h.1.ne rfl).elim) (fun _ => ha)
+      (fun ⟨h, hiu⟩ => hiu.1.not_gt (by simpa only [h, ↓reduceIte] using hv.2))
+      (fun ⟨h, _⟩ => hij.not_ge (h ▸ (eA l).property.2))) (fun h => (h.1.ne rfl).elim) (fun _ => ha)
   have htM (l : Fin M.segments) := Traces.of_interval (B := B) (C := C) hMt l (hfM l)
     (fun v hv hv₀ hw => (hmemB hv₀ hw).elim
-      (fun ⟨h, hiu⟩ => not_lt_of_ge hiu.2 (by simpa only [h, ↓reduceIte] using hv.1))
-      (fun ⟨h, hju⟩ => not_lt_of_ge hju.1 (by simpa only [h, ↓reduceIte] using hv.2)))
+      (fun ⟨h, hiu⟩ => hiu.2.not_gt (by simpa only [h, ↓reduceIte] using hv.1))
+      (fun ⟨h, hju⟩ => hju.1.not_gt (by simpa only [h, ↓reduceIte] using hv.2)))
     (fun _ => hb) (fun _ => hc)
   have htS (l : Fin S.segments) := Traces.of_interval (B := B) (C := C) hSt l (hfS l)
     (fun v hv hv₀ hw => (hmemB hv₀ hw).elim
       (fun ⟨h, _⟩ => hij.not_ge (h ▸ (eS l).property.1))
-      (fun ⟨h, hju⟩ => not_lt_of_ge hju.2 (by simpa only [h, ↓reduceIte] using hv.1)))
+      (fun ⟨h, hju⟩ => hju.2.not_gt (by simpa only [h, ↓reduceIte] using hv.1)))
     (fun _ => hd) (fun h => (h.2.ne rfl).elim)
-  -- Every segment of `q` traces a retained piece of `p` or lies on one of the two chords.
   have hview (k : Fin q.segments) :
       (∃ (l : Fin p.segments) (α β : ℝ), Traces q p k l α β B C φ) ∨
       (∃ tag : Bool, k.val = coff tag ∧
-        ∀ u, q.eval k u = AffineMap.lineMap (cs tag) (ce tag) u) := by
-    rcases concat_eval_cases q₃ S hjoinS k with ⟨k₄, h₄, he₄⟩ | ⟨l, hk, he⟩
-    · rcases concat_eval_cases q₂ R hjoinR k₄ with ⟨k₃, h₃, he₃⟩ | ⟨kR, hR, heR⟩
-      · rcases concat_eval_cases q₁ M.reverse hjoinM k₃ with ⟨k₂, h₂, he₂⟩ | ⟨l, hk, he⟩
-        · rcases concat_eval_cases A L hjoinL k₂ with ⟨l, hk, he⟩ | ⟨kL, hL, heL⟩
-          · exact Or.inl ⟨_, _, _, (htA l).shift (off := 0) (by rw [h₄, h₃, h₂, hk, zero_add])
-              (fun u => by rw [he₄, he₃, he₂, he]) (fun u hu => by
-                simp only [φ, Nat.cast_zero, zero_add,
-                  (interval_position_bounds hAt zero_le_one hli.le l hu).2, ↓reduceIte])⟩
-          · exact Or.inr ⟨false, by rw [h₄, h₃, h₂, hL, Fin.val_eq_zero kL, add_zero],
-              fun u => by rw [he₄, he₃, he₂, heL, eval_line]⟩
-        · exact Or.inl ⟨_, _, _, (htM l.rev).reverse.shift (off := q₁.segments) (by rw [h₄, h₃, hk])
-            (fun u => by rw [he₄, he₃, he]) (fun u hu => by
+        ∀ u, q.eval k u = AffineMap.lineMap (cs tag) (ce tag) u) :=
+    (concat_eval_cases q₃ S hjoinS k).elim
+      (fun ⟨k₄, h₄, he₄⟩ => (concat_eval_cases q₂ (line b d) hjoinR k₄).elim
+        (fun ⟨k₃, h₃, he₃⟩ => (concat_eval_cases q₁ M.reverse hjoinM k₃).elim
+          (fun ⟨k₂, h₂, he₂⟩ => (concat_eval_cases A (line a c) hA₁ k₂).elim
+            (fun ⟨l, hk, he⟩ => .inl ⟨_, _, _, (htA l).shift (off := 0)
+              (by rw [h₄, h₃, h₂, hk, zero_add]) (fun u => by rw [he₄, he₃, he₂, he])
+              fun u hu => by simp only [φ, Nat.cast_zero, zero_add,
+                (interval_position_bounds hAt zero_le_one hli.le l hu).2, ↓reduceIte]⟩)
+            fun ⟨kL, hL, heL⟩ => .inr ⟨false, by rw [h₄, h₃, h₂, hL, Fin.val_eq_zero kL, add_zero],
+              fun u => by rw [he₄, he₃, he₂, heL, eval_line]⟩)
+          fun ⟨l, hk, he⟩ => .inl ⟨_, _, _, (htM l.rev).reverse.shift (off := q₁.segments)
+            (by rw [h₄, h₃, hk]) (fun u => by rw [he₄, he₃, he]) fun u hu => by
               have hmb := interval_position_bounds hMt hui.le hlj.le l.rev (Set.Icc.one_sub_mem hu)
               rw [← AffineMap.lineMap_apply_one_sub]
-              simp only [φ, not_le.mpr (hiGap.trans_le hmb.1), hmb.2, ↓reduceIte])⟩
-      · exact Or.inr ⟨true, by rw [h₄, hR, Fin.val_eq_zero kR, add_zero],
-          fun u => by rw [he₄, heR, eval_line]⟩
-    · exact Or.inl ⟨_, _, _, (htS l).shift hk he (fun u hu => by
+              simp only [φ, not_le.mpr (hiGap.trans_le hmb.1), hmb.2, ↓reduceIte]⟩)
+        fun ⟨kR, hR, heR⟩ => .inr ⟨true, by rw [h₄, hR, Fin.val_eq_zero kR, add_zero],
+          fun u => by rw [he₄, heR, eval_line]⟩)
+      fun ⟨l, hk, he⟩ => .inl ⟨_, _, _, (htS l).shift hk he fun u hu => by
         have hsb := interval_position_bounds hSt huj.le zero_le_one l hu
         simp only [φ, not_le.mpr (hli_lt_lj.trans (hjGap.trans_le hsb.1)),
-          not_le.mpr (hjGap.trans_le hsb.1), ↓reduceIte])⟩
+          not_le.mpr (hjGap.trans_le hsb.1), ↓reduceIte]⟩
   have htrace_of_not_mem (k : Fin q.segments) {u : ℝ} (hu : u ∈ Set.Icc 0 1) (hw : q.eval k u ∉ B) :
       ∃ (l : Fin p.segments) (α β : ℝ), Traces q p k l α β B C φ :=
     (hview k).elim id fun ⟨tag, _, hc⟩ => (hw (hNew (hc u ▸ hchord_mem hu tag))).elim
-  have exterior : PreservesContactsOn p q Bᶜ :=
-    PreservesContactsOn.of_traces hCB htrace_of_not_mem
-      (fun _ hw => hq ▸ Or.inl (cover hw)) fun r hr => by
-        have hr := Set.subset_compl_iff_disjoint_left.mp hr
-        simpa only [q, q₃, q₂, q₁, L, R, intersectionParity_concat_left _ _ _ hjoinS,
-          intersectionParity_concat_left _ _ _ hjoinR, intersectionParity_concat_left _ _ _ hjoinM,
-          intersectionParity_concat_left _ _ _ hjoinL, intersectionParity_reverse_left,
-          intersectionParity_eq_false_of_disjoint (hr.mono_left (support_line a c ▸ hsegB ha hc)),
-          intersectionParity_eq_false_of_disjoint (hr.mono_left (support_line b d ▸ hsegB hb hd)),
-          ← Bool.zero_eq_false, add_zero, intersectionParity_of_interval hAt,
-          intersectionParity_of_interval hMt, intersectionParity_of_interval hSt] using
-          intervalParity_splice p hij r hli hi₀ hui hlj hj₀ huj
-            (hr.mono_left (hsegB ha hb)) (hr.mono_left (hsegB hc hd))
-  have hseg_line (x y : ℂ) : (line x y).segments = 1 := rfl
   have hcontact (k : Fin q.segments) {u : ℝ} (hu : u ∈ Set.Icc 0 1) (hw : q.eval k u ∈ B) :
       ∃ (tag : Bool) (v : ℝ), v ∈ Set.Icc 0 1 ∧
         q.eval k u = AffineMap.lineMap (cs tag) (ce tag) v ∧
@@ -660,68 +633,80 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
       rw [ht.eval_eq] at hw ⊢
       rcases hmemB (ht.lineMap_mem_Icc hu) hw with ⟨rfl, _⟩ | ⟨rfl, _⟩
       · rcases (hiSphere _).mp hs with h | h <;> rw [h] at hpos ⊢
-        · exact ⟨false, 0, ⟨le_rfl, zero_le_one⟩, (AffineMap.lineMap_apply_zero a c).symm,
-            hpos.trans (by simp only [φ, coff, le_rfl, ↓reduceIte, hfA₁, add_zero])⟩
-        · exact ⟨true, 0, ⟨le_rfl, zero_le_one⟩, (AffineMap.lineMap_apply_zero b d).symm,
+        exacts [⟨false, 0, ⟨le_rfl, zero_le_one⟩, (AffineMap.lineMap_apply_zero a c).symm,
+            hpos.trans (by simp only [φ, coff, le_rfl, ↓reduceIte, hfA₁, add_zero])⟩,
+          ⟨true, 0, ⟨le_rfl, zero_le_one⟩, (AffineMap.lineMap_apply_zero b d).symm,
             hpos.trans (by simp only [φ, coff, hiGap.not_ge, hspan, ↓reduceIte, hfM₀, sub_zero,
-              add_zero, q₂, segments_concat, reverse, segments, Nat.cast_add])⟩
+              add_zero, q₂, segments_concat, reverse, segments, Nat.cast_add])⟩]
       · rcases (hjSphere _).mp hs with h | h <;> rw [h] at hpos ⊢
-        · exact ⟨false, 1, ⟨zero_le_one, le_rfl⟩, (AffineMap.lineMap_apply_one a c).symm,
+        exacts [⟨false, 1, ⟨zero_le_one, le_rfl⟩, (AffineMap.lineMap_apply_one a c).symm,
             hpos.trans (by simp only [φ, coff, hli_lt_lj.not_ge, le_rfl, ↓reduceIte, hfM₁, sub_self,
-              add_zero, q₁, segments_concat, L, hseg_line, Nat.cast_add, Nat.cast_one])⟩
-        · exact ⟨true, 1, ⟨zero_le_one, le_rfl⟩, (AffineMap.lineMap_apply_one b d).symm,
+              add_zero, q₁, segments_concat, line, segments, Nat.cast_add, zero_add,
+              Nat.cast_one])⟩,
+          ⟨true, 1, ⟨zero_le_one, le_rfl⟩, (AffineMap.lineMap_apply_one b d).symm,
             hpos.trans (by simp only [φ, coff, (hli_lt_lj.trans hjGap).not_ge, hjGap.not_ge,
-              ↓reduceIte, hfS₀, add_zero, q₃, segments_concat, R, hseg_line, Nat.cast_add,
-              Nat.cast_one])⟩
+              ↓reduceIte, hfS₀, add_zero, q₃, segments_concat, line, segments, Nat.cast_add,
+              zero_add, Nat.cast_one])⟩]
     · exact ⟨tag, u, hu, he u, by simp only [position, hk]⟩
   have hpositions (k l : Fin q.segments) {s t : ℝ} (hs : s ∈ Set.Icc 0 1)
       (ht : t ∈ Set.Icc 0 1) (hw : q.eval k s ∈ B) (he : q.eval k s = q.eval l t) :
-      q.position k s = q.position l t := by
-    obtain ⟨tk, x, hx, hx₁, hx₂⟩ := hcontact k hs hw
-    obtain ⟨tl, y, hy, hy₁, hy₂⟩ := hcontact l ht (he ▸ hw)
-    rw [hx₁, hy₁] at he
-    cases tk <;> cases tl
-    · rw [hx₂, hy₂, hchord_injective false he]
-    · exact (Set.disjoint_left.mp hdisjoint (lineMap_mem_segment ℝ a c hx)
-        (he ▸ lineMap_mem_segment ℝ b d hy)).elim
-    · exact (Set.disjoint_left.mp hdisjoint (lineMap_mem_segment ℝ a c hy)
-        (he.symm ▸ lineMap_mem_segment ℝ b d hx)).elim
-    · rw [hx₂, hy₂, hchord_injective true he]
-  have hDisk : q.support ∩ B = N := Set.Subset.antisymm
-    (fun w ⟨hw, hdisk⟩ =>
-      let ⟨k, u, hu, hku⟩ := (q.mem_support_iff w).mp hw
-      let ⟨tag, v, hv, he, _⟩ := hcontact k hu (hku.symm ▸ hdisk)
-      hku ▸ he.symm ▸ hchord_mem hv tag)
-    fun _ hw => ⟨hq.symm ▸ Or.inr hw, hNew hw⟩
+      q.position k s = q.position l t :=
+    let ⟨tk, _, hx, hx₁, hx₂⟩ := hcontact k hs hw
+    let ⟨tl, _, hy, hy₁, hy₂⟩ := hcontact l ht (he ▸ hw)
+    let he' := hx₁.symm.trans (he.trans hy₁)
+    match tk, tl, he' with
+    | false, false, he' => hx₂.trans ((congrArg _ (hchord_inj false he')).trans hy₂.symm)
+    | false, true, he' => (Set.disjoint_left.mp hdisjoint (lineMap_mem_segment ℝ a c hx)
+        (he' ▸ lineMap_mem_segment ℝ b d hy)).elim
+    | true, false, he' => (Set.disjoint_left.mp hdisjoint (lineMap_mem_segment ℝ a c hy)
+        (he'.symm ▸ lineMap_mem_segment ℝ b d hx)).elim
+    | true, true, he' => hx₂.trans ((congrArg _ (hchord_inj true he')).trans hy₂.symm)
+  have hDisk : q.support ∩ B = N := Set.Subset.antisymm (fun _ ⟨hw, hdisk⟩ =>
+      let ⟨k, _, hu, hku⟩ := (q.mem_support_iff _).mp hw
+      let ⟨tag, _, hv, he, _⟩ := hcontact k hu (hku.symm ▸ hdisk)
+      hku ▸ he.symm ▸ hchord_mem hv tag) fun _ hw => ⟨hq.symm ▸ .inr hw, hNew hw⟩
   refine ⟨q, {
-    start_eq := (start_concat hjoinS).trans ((start_concat hjoinR).trans
-      ((start_concat hjoinM).trans ((start_concat hjoinL).trans
-        (hA₀.trans (AffineMap.lineMap_apply_zero _ _)))))
+    start_eq := (start_concat hjoinS).trans <| (start_concat hjoinR).trans <|
+      (start_concat hjoinM).trans <| (start_concat hA₁).trans <|
+        hA₀.trans (AffineMap.lineMap_apply_zero _ _)
     finish_eq := (finish_concat hjoinS).trans (hS₁.trans (AffineMap.lineMap_apply_one _ _))
     center_not_mem := fun hz => hcenter (hDisk ▸ ⟨hz, Metric.mem_closedBall_self (x := z) hρ.le⟩)
-    exterior, germs := ?_, position_eq_inside := hpositions, lift_distinct_positions := ?_
-    nondegenerate := ?_, disk_chords := ⟨li, ui, lj, uj, hli, hi₀, hui, hlj, hj₀, huj,
-      ha, hb, hc, hd, hDisk, hdisjoint⟩ }⟩
-  · rintro (_ | _) <;>
-      simp only [q, q₃, q₂, q₁, germ_concat _ _ hjoinS, germ_concat _ _ hjoinR,
+    exterior := PreservesContactsOn.of_traces Metric.sphere_subset_closedBall htrace_of_not_mem
+      (fun _ hw => hq ▸ .inl (cover hw)) fun r hr => by
+        have hr := Set.subset_compl_iff_disjoint_left.mp hr
+        simpa only [q, q₃, q₂, q₁, intersectionParity_concat_left _ _ _ hjoinS,
+          intersectionParity_concat_left _ _ _ hjoinR, intersectionParity_concat_left _ _ _ hjoinM,
+          intersectionParity_concat_left _ _ _ hjoinL, intersectionParity_reverse_left,
+          intersectionParity_eq_false_of_disjoint (hr.mono_left (support_line a c ▸ hsegB ha hc)),
+          intersectionParity_eq_false_of_disjoint (hr.mono_left (support_line b d ▸ hsegB hb hd)),
+          ← Bool.zero_eq_false, add_zero, intersectionParity_of_interval hAt,
+          intersectionParity_of_interval hMt, intersectionParity_of_interval hSt] using
+          intervalParity_splice p hij r hli hi₀ hui hlj hj₀ huj
+            (hr.mono_left (hsegB ha hb)) (hr.mono_left (hsegB hc hd))
+    germs := by
+      rintro (_ | _) <;> simp only [q, q₃, q₂, q₁, germ_concat _ _ hjoinS, germ_concat _ _ hjoinR,
         germ_concat _ _ hjoinM, germ_concat _ _ hjoinL, Bool.false_eq_true, ↓reduceIte]
-    exacts [germ_of_interval (Fin.zero_le i) hAt false rfl rfl,
-      germ_of_interval (Fin.le_last j) hSt true rfl rfl]
-  · intro k l s t hs ht he hpos
-    have hw : q.eval k s ∉ B := fun h => hpos (hpositions k l hs ht h he)
-    obtain ⟨a', _, _, hta⟩ := htrace_of_not_mem k hs hw
-    obtain ⟨b', _, _, htb⟩ := htrace_of_not_mem l ht (he ▸ hw)
-    exact ⟨a', b', _, _, hta.lineMap_mem_Icc hs, htb.lineMap_mem_Icc ht, (hta.eval_eq s).symm,
-      (htb.eval_eq t).symm, fun heq => hpos (by rw [hta.pos_eq s hs, htb.pos_eq t ht, heq]),
-      hta.mem_Ioo_iff_of_not_mem hs (fun hc => hw (hCB hc)),
-      htb.mem_Ioo_iff_of_not_mem ht (fun hc => hw (he.symm ▸ hCB hc))⟩
-  · intro hp k he
-    replace he : q.eval k 0 = q.eval k 1 :=
-      (AffineMap.lineMap_apply_zero _ _).trans (he.trans (AffineMap.lineMap_apply_one _ _).symm)
-    rcases hview k with ⟨l, _, _, ht⟩ | ⟨tag, _, hce⟩
-    · exact zero_ne_one (AffineMap.lineMap_injective ℝ ht.ne
-        (AffineMap.lineMap_injective ℝ (hp l) (by rwa [ht.eval_eq, ht.eval_eq] at he)))
-    · exact zero_ne_one (hchord_injective tag (by rwa [hce, hce] at he))
+      exacts [germ_of_interval (Fin.zero_le i) hAt false rfl rfl,
+        germ_of_interval (Fin.le_last j) hSt true rfl rfl]
+    position_eq_inside := hpositions
+    lift_distinct_positions := fun k l _ _ hs ht he hpos =>
+      have hw : q.eval k _ ∉ B := fun h => hpos (hpositions k l hs ht h he)
+      let ⟨a', _, _, hta⟩ := htrace_of_not_mem k hs hw
+      let ⟨b', _, _, htb⟩ := htrace_of_not_mem l ht (he ▸ hw)
+      ⟨a', b', _, _, hta.lineMap_mem_Icc hs, htb.lineMap_mem_Icc ht, (hta.eval_eq _).symm,
+        (htb.eval_eq _).symm, fun heq => hpos (by rw [hta.pos_eq _ hs, htb.pos_eq _ ht, heq]),
+        hta.mem_Ioo_iff_of_not_mem hs (fun hc => hw (Metric.sphere_subset_closedBall hc)),
+        htb.mem_Ioo_iff_of_not_mem ht (fun hc => hw (he.symm ▸ Metric.sphere_subset_closedBall hc))⟩
+    nondegenerate := fun hp k he =>
+      have he' : q.eval k 0 = q.eval k 1 :=
+        (AffineMap.lineMap_apply_zero _ _).trans (he.trans (AffineMap.lineMap_apply_one _ _).symm)
+      (hview k).elim
+        (fun ⟨l, _, _, ht⟩ => zero_ne_one (AffineMap.lineMap_injective ℝ ht.ne
+          (AffineMap.lineMap_injective ℝ (hp l) ((ht.eval_eq 0).symm.trans
+            (he'.trans (ht.eval_eq 1))))))
+        fun ⟨tag, _, hce⟩ => zero_ne_one (hchord_inj tag ((hce 0).symm.trans (he'.trans (hce 1))))
+    disk_chords := ⟨li, ui, lj, uj, hli, hi₀, hui, hlj, hj₀, huj,
+      ha, hb, hc, hd, hDisk, hdisjoint⟩ }⟩
 
 end Cslib.Polygonal.Route
 
@@ -762,28 +747,18 @@ private theorem HasRegularSelfContacts.open_inter_subsingleton {p : Route}
     hw hw'
 
 private theorem simple_of_no_crossings {p : Route} (h : p.HasRegularSelfContacts)
-    (hcross : crossings p = ∅) : p.IsSimple := by
-  have hne (i : Fin p.segments) : p.point i.castSucc ≠ p.point i.succ := fun he => by
-    have hi := congrArg Fin.val (h.points_injective he)
-    simp at hi
-  have hopen (i : Fin p.segments) {s : ℝ} (hs : s ∈ Set.Ioo 0 1) :
-      p.eval i s ∈ openSegment ℝ (p.point i.castSucc) (p.point i.succ) := by
-    rw [openSegment_eq_image_lineMap]
-    exact ⟨s, hs, rfl⟩
-  intro i j s t hs ht he
-  apply Or.inl
+    (hcross : crossings p = ∅) : p.IsSimple := fun i j s t hs ht he => .inl <| by
+  have hne (k : Fin p.segments) : p.point k.castSucc ≠ p.point k.succ := fun hk => by
+    simpa using congrArg Fin.val (h.points_injective hk)
   by_cases hsi : s ∈ Set.Ioo 0 1 <;> by_cases htj : t ∈ Set.Ioo 0 1
-  · have hij : i = j := by
-      by_contra hn
-      have hm : p.eval i s ∈ crossings p := ⟨i, j, hn, hopen i hsi, he.symm ▸ hopen j htj⟩
-      rw [hcross] at hm
-      exact hm
-    subst j
+  · obtain rfl : i = j := by_contra fun hn => hcross.subset
+      ⟨i, j, hn, lineMap_mem_openSegment ℝ _ _ hsi,
+        Set.mem_of_eq_of_mem he (lineMap_mem_openSegment ℝ _ _ htj)⟩
     exact congrArg (p.position i) (AffineMap.lineMap_injective ℝ (hne i) he)
   · obtain ⟨a, ha, _⟩ := exists_point_at_end_parameter j ht htj
-    exact (h.points_avoid_open a i ((he.trans ha) ▸ hopen i hsi)).elim
+    exact (h.points_avoid_open a i ((he.trans ha) ▸ lineMap_mem_openSegment ℝ _ _ hsi)).elim
   · obtain ⟨a, ha, _⟩ := exists_point_at_end_parameter i hs hsi
-    exact (h.points_avoid_open a j ((he.symm.trans ha) ▸ hopen j htj)).elim
+    exact (h.points_avoid_open a j ((he.symm.trans ha) ▸ lineMap_mem_openSegment ℝ _ _ htj)).elim
   · obtain ⟨a, ha, hpa⟩ := exists_point_at_end_parameter i hs hsi
     obtain ⟨b, hb, hpb⟩ := exists_point_at_end_parameter j ht htj
     rw [hpa, hpb, h.points_injective (ha.symm.trans (he.trans hb))]
@@ -794,66 +769,47 @@ private theorem splice_smaller {p : Route} (h : p.HasRegularSelfContacts) {K : S
       q.start = p.start ∧ q.finish = p.finish ∧
       (∀ b : Bool, ∃ c : ℝ, 0 < c ∧ q.germ b = c • p.germ b) ∧
       PreservesContactsOn p q K := by
-  have hAvoidPoints : Disjoint (crossings p) (Set.range p.point) := by
-    refine Set.disjoint_left.mpr ?_
-    rintro w ⟨i, _, _, hi, _⟩ ⟨a, rfl⟩
-    exact h.points_avoid_open a i hi
   obtain ⟨_, R, hpos, _, hlocal⟩ := exists_openSegment_crossing_neighborhoods
     (fun i : Fin p.segments => p.point i.castSucc) (fun i => p.point i.succ)
-    (Set.finite_range p.point) hAvoidPoints h.open_inter_subsingleton
-  have hzK : z ∉ K := fun he => Set.disjoint_left.mp havoid hz he
-  obtain ⟨δ, hδ, hball⟩ := Metric.isOpen_iff.mp hK.isOpen_compl z hzK
+    (Set.finite_range p.point) (Set.disjoint_left.mpr fun _ ⟨i, _, _, hi, _⟩ ⟨a, ha⟩ =>
+      h.points_avoid_open a i (ha ▸ hi)) h.open_inter_subsingleton
+  obtain ⟨δ, hδ, hball⟩ := Metric.isOpen_iff.mp hK.isOpen_compl z (Set.disjoint_left.mp havoid hz)
   let ρ := min (R z) δ / 2
   have hmin : 0 < min (R z) δ := lt_min (hpos z hz) hδ
   have hρ : 0 < ρ := half_pos hmin
   let B := Metric.closedBall z ρ
   have hB : B ⊆ Metric.closedBall z (R z) :=
     Metric.closedBall_subset_closedBall ((half_lt_self hmin).le.trans (min_le_left _ _))
-  have hBK : Disjoint B K := Set.disjoint_left.mpr fun w hw => hball
+  have hBK : Disjoint B K := Set.disjoint_left.mpr fun _ hw => hball
     (Metric.closedBall_subset_ball ((half_lt_self hmin).trans_le (min_le_right _ _)) hw)
-  have hends (a : Fin (p.segments + 1)) : p.point a ∉ B :=
-    fun ha => Set.disjoint_left.mp (hlocal z hz).1 (hB ha) (Set.mem_range_self a)
-  have hordered : ∃ i j : Fin p.segments, i < j ∧
+  obtain ⟨i, j, hlt, hi, hj⟩ : ∃ i j : Fin p.segments, i < j ∧
       z ∈ openSegment ℝ (p.point i.castSucc) (p.point i.succ) ∧
-      z ∈ openSegment ℝ (p.point j.castSucc) (p.point j.succ) := by
-    obtain ⟨i, j, hij, hi, hj⟩ := hz
-    rcases lt_or_gt_of_ne hij with hlt | hlt
-    · exact ⟨i, j, hlt, hi, hj⟩
-    · exact ⟨j, i, hlt, hj, hi⟩
-  obtain ⟨i, j, hlt, hi, hj⟩ := hordered
-  have hij := hlt.ne
-  have honly (k : Fin p.segments) (hki : k ≠ i) (hkj : k ≠ j) :
-      Disjoint (segment ℝ (p.point k.castSucc) (p.point k.succ)) B := by
-    refine ((hlocal z ⟨i, j, hij, hi, hj⟩).2 k ?_).symm.mono_right hB
-    intro he
-    exact h.no_open_triple i j k hij hki hkj z hi hj (mem_openSegment_of_ne_left_right
-      (fun hk => h.points_avoid_open k.castSucc i (hk ▸ hi))
-      (fun hk => h.points_avoid_open k.succ i (hk ▸ hi)) he)
-  obtain ⟨q, splice⟩ :=
-    p.exists_splice_of_isolated_crossing i j hlt hρ hi hj
-      (segment_inter_subsingleton_of_affineSpan_ne (h.lines_ne i j hij z hi hj)) hends honly
-  have exterior (w : ℂ) (a b : Fin q.segments) (hab : a ≠ b)
-      (ha : w ∈ openSegment ℝ (q.point a.castSucc) (q.point a.succ))
-      (hb : w ∈ openSegment ℝ (q.point b.castSucc) (q.point b.succ)) : w ∉ B :=
-    (splice.crossings_subset ⟨a, b, hab, ha, hb⟩).2
-  have hreg : q.HasRegularSelfContacts := by
-    refine ⟨splice.points_injective h.points_injective,
-      splice.points_avoid_open h.points_avoid_open, ?_, ?_⟩
-    · intro a b hab w ha hb
-      obtain ⟨f, hf⟩ := splice.exterior.open_segments w (exterior w a b hab ha hb)
-      rw [hf ⟨a, ha⟩, hf ⟨b, hb⟩]
-      exact h.lines_ne _ _ (fun he => hab (congrArg Subtype.val (f.injective (Subtype.ext he))))
-        w (f ⟨a, ha⟩).property (f ⟨b, hb⟩).property
-    · intro a b c hab hca hcb w ha hb hc
-      obtain ⟨f, _⟩ := splice.exterior.open_segments w (exterior w a b hab ha hb)
-      have hne {a b : Fin q.segments} {ha hb} (hh : a ≠ b) :
-          (f ⟨a, ha⟩).val ≠ (f ⟨b, hb⟩).val := fun he =>
-        hh (congrArg Subtype.val (f.injective (Subtype.ext he)))
-      exact h.no_open_triple _ _ _ (hne hab) (hne hca) (hne hcb) w
-        (f ⟨a, ha⟩).property (f ⟨b, hb⟩).property (f ⟨c, hc⟩).property
-  refine ⟨q, hreg, Set.ssubset_iff_exists.mpr ⟨fun _ hw => (splice.crossings_subset hw).1, z,
-    ⟨i, j, hij, hi, hj⟩, fun hw =>
-      (splice.crossings_subset hw).2 (Metric.mem_closedBall_self hρ.le)⟩,
+      z ∈ openSegment ℝ (p.point j.castSucc) (p.point j.succ) :=
+    let ⟨i, j, hij, hi, hj⟩ := hz
+    (lt_or_gt_of_ne hij).elim (fun h => ⟨i, j, h, hi, hj⟩) (fun h => ⟨j, i, h, hj, hi⟩)
+  obtain ⟨q, splice⟩ := p.exists_splice_of_isolated_crossing i j hlt hρ hi hj
+    (segment_inter_subsingleton_of_affineSpan_ne (h.lines_ne i j hlt.ne z hi hj))
+    (fun a ha => Set.disjoint_left.mp (hlocal z hz).1 (hB ha) (Set.mem_range_self a))
+    fun k hki hkj => ((hlocal z hz).2 k fun he => h.no_open_triple i j k hlt.ne hki hkj z hi hj
+      (mem_openSegment_of_ne_left_right (fun hk => h.points_avoid_open k.castSucc i (hk ▸ hi))
+        (fun hk => h.points_avoid_open k.succ i (hk ▸ hi)) he)).symm.mono_right hB
+  have hreg : q.HasRegularSelfContacts :=
+    ⟨splice.points_injective h.points_injective, splice.points_avoid_open h.points_avoid_open,
+      fun a b hab w ha hb =>
+        let ⟨f, hf⟩ := splice.exterior.open_segments w
+          (splice.crossings_subset ⟨a, b, hab, ha, hb⟩).2
+        (hf ⟨a, ha⟩).symm ▸ (hf ⟨b, hb⟩).symm ▸ h.lines_ne _ _
+          (fun he => hab (congrArg Subtype.val (f.injective (Subtype.ext he)))) w
+          (f ⟨a, ha⟩).property (f ⟨b, hb⟩).property,
+      fun a b c hab hca hcb w ha hb hc =>
+        let ⟨f, _⟩ := splice.exterior.open_segments w
+          (splice.crossings_subset ⟨a, b, hab, ha, hb⟩).2
+        have hne {x y : Fin q.segments} {hx hy} (hh : x ≠ y) : (f ⟨x, hx⟩).val ≠ (f ⟨y, hy⟩).val :=
+          fun he => hh (congrArg Subtype.val (f.injective (Subtype.ext he)))
+        h.no_open_triple _ _ _ (hne hab) (hne hca) (hne hcb) w
+          (f ⟨a, ha⟩).property (f ⟨b, hb⟩).property (f ⟨c, hc⟩).property⟩
+  refine ⟨q, hreg, Set.ssubset_iff_exists.mpr ⟨fun _ hw => (splice.crossings_subset hw).1, z, hz,
+    fun hw => (splice.crossings_subset hw).2 (Metric.mem_closedBall_self hρ.le)⟩,
     splice.start_eq, splice.finish_eq, splice.germs, splice.exterior.mono hBK.subset_compl_left⟩
 
 /-- A route with regular self-contacts has a simple replacement with the same ends and
@@ -867,34 +823,32 @@ theorem HasRegularSelfContacts.exists_simple_replacement {p : Route}
       (∀ b : Bool, ∃ c : ℝ, 0 < c ∧ q.germ b = c • p.germ b) ∧
       PreservesContactsOn p q K := by
   by_cases hemp : crossings p = ∅
-  · refine ⟨p, simple_of_no_crossings h hemp, h, rfl, rfl, ?_, ⟨rfl, ?_, ?_, ?_⟩⟩
-    · exact fun b => ⟨1, zero_lt_one, (one_smul ℝ (p.germ b)).symm⟩
-    · exact fun _ _ => rfl
-    · exact fun i t ht _ => ⟨i, t, ht, rfl, Iff.rfl⟩
-    · exact fun _ _ => ⟨Function.Embedding.refl _, fun _ => rfl⟩
+  · exact ⟨p, simple_of_no_crossings h hemp, h, rfl, rfl,
+      fun b => ⟨1, zero_lt_one, (one_smul ℝ (p.germ b)).symm⟩,
+      ⟨rfl, fun _ _ => rfl, fun i _ ht _ => ⟨i, _, ht, rfl, Iff.rfl⟩,
+        fun _ _ => ⟨Function.Embedding.refl _, fun _ => rfl⟩⟩⟩
   obtain ⟨z, hz⟩ := Set.ne_empty_iff_nonempty.mp hemp
   obtain ⟨q, hq, hsubset, hstart, hfinish, hg, hpq⟩ := splice_smaller h hK havoid hz
-  have hfinite : (crossings p).Finite := (exists_openSegment_crossing_neighborhoods
+  have hlt := Set.ncard_lt_ncard hsubset (exists_openSegment_crossing_neighborhoods
     (fun i : Fin p.segments => p.point i.castSucc) (fun i => p.point i.succ)
     Set.finite_empty (Set.disjoint_empty _) h.open_inter_subsingleton).1
-  have hlt := Set.ncard_lt_ncard hsubset hfinite
   obtain ⟨r, hr, hrreg, hrs, hrf, hrg, hqr⟩ :=
     hq.exists_simple_replacement hK (havoid.mono_left hsubset.subset)
-  refine ⟨r, hr, hrreg, hrs.trans hstart, hrf.trans hfinish, ?_, ⟨?_, ?_, ?_, ?_⟩⟩
-  · intro b
-    obtain ⟨c, hc, hcr⟩ := hrg b
-    obtain ⟨d, hd, hdq⟩ := hg b
-    exact ⟨c * d, mul_pos hc hd, by rw [hcr, hdq, mul_smul]⟩
-  · exact hqr.support_eq.trans hpq.support_eq
-  · exact fun s hs => (hqr.parity_eq s hs).trans (hpq.parity_eq s hs)
-  · intro i t ht hk
-    obtain ⟨j, u, hu, huq, htu⟩ := hqr.visits i ht hk
-    obtain ⟨k, v, hv, hvp, huv⟩ := hpq.visits j hu (by rwa [huq])
-    exact ⟨k, v, hv, hvp.trans huq, htu.trans huv⟩
-  · intro w hw
-    obtain ⟨f, hf⟩ := hqr.open_segments w hw
-    obtain ⟨g, hg⟩ := hpq.open_segments w hw
-    exact ⟨f.trans g, fun i => (hf i).trans (hg (f i))⟩
+  exact ⟨r, hr, hrreg, hrs.trans hstart, hrf.trans hfinish,
+    fun b =>
+      let ⟨c, hc, hcr⟩ := hrg b
+      let ⟨d, hd, hdq⟩ := hg b
+      ⟨c * d, mul_pos hc hd, by rw [hcr, hdq, mul_smul]⟩,
+    ⟨hqr.support_eq.trans hpq.support_eq,
+      fun s hs => (hqr.parity_eq s hs).trans (hpq.parity_eq s hs),
+      fun i _ ht hk =>
+        let ⟨j, u, hu, huq, htu⟩ := hqr.visits i ht hk
+        let ⟨k, v, hv, hvp, huv⟩ := hpq.visits j hu (huq ▸ hk)
+        ⟨k, v, hv, hvp.trans huq, htu.trans huv⟩,
+      fun w hw =>
+        let ⟨f, hf⟩ := hqr.open_segments w hw
+        let ⟨g, hg⟩ := hpq.open_segments w hw
+        ⟨f.trans g, fun i => (hf i).trans (hg (f i))⟩⟩⟩
 termination_by (crossings p).ncard
 
 end Cslib.Polygonal.Route

@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.RayParity
 public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Topology.Connected.PathConnected
+import CslibFrontier.Foundations.Geometry.Polygonal.Germs
 import CslibFrontier.Foundations.Geometry.PuncturedPaths
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.Normed.Module.Convex
@@ -147,19 +148,10 @@ theorem rayParity_reverse (p : Route) (u z : ℂ) :
     p.reverse.rayParity u z = p.rayParity u z := by
   classical
   unfold Route.rayParity Cslib.Polygonal.rayParity
-  let e : Fin p.segments ≃ Fin p.segments := ⟨Fin.rev, Fin.rev, Fin.rev_rev, Fin.rev_rev⟩
-  change (∑ i : Fin p.segments,
-    if RayCrosses (u * p.point i.castSucc.rev) (u * p.point i.succ.rev) (u * z)
-      then (true : Bool) else 0) = _
-  calc
-    _ = ∑ i : Fin p.segments,
-        if RayCrosses (u * p.point i.rev.castSucc) (u * p.point i.rev.succ) (u * z)
-          then (true : Bool) else 0 := by
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Fin.rev_castSucc, Fin.rev_succ,
-        rayCrosses_reverse (u * p.point i.rev.castSucc) (u * p.point i.rev.succ) (u * z)]
-    _ = _ := Equiv.sum_comp e (fun i =>
-      if RayCrosses (u * p.point i.castSucc) (u * p.point i.succ) (u * z) then true else 0)
+  refine Fintype.sum_equiv (Fin.revPerm : Equiv.Perm (Fin p.segments)) _ _ fun i => ?_
+  change (if RayCrosses (u * p.point i.castSucc.rev) (u * p.point i.succ.rev) (u * z) then _
+    else _) = _
+  rw [Fin.rev_castSucc, Fin.rev_succ, Fin.revPerm_apply, rayCrosses_reverse]
 
 private theorem closed_excursion_return_join (p q : Route)
     (hjoin : p.finish = q.start) (hclosed : q.finish = q.start) :
@@ -171,12 +163,8 @@ exactly the parity of the closed route. -/
 theorem rayParity_closed_excursion (c p : Route) (hjoin : c.finish = p.start)
     (hclosed : p.finish = p.start) (u z : ℂ) :
     ((c.concat p).concat c.reverse).rayParity u z = p.rayParity u z := by
-  have hreturn := closed_excursion_return_join c p hjoin hclosed
-  rw [rayParity_concat (c.concat p) c.reverse hreturn, rayParity_concat c p hjoin,
-    rayParity_reverse]
-  calc
-    _ = (c.rayParity u z + c.rayParity u z) + p.rayParity u z := by ac_rfl
-    _ = _ := by rw [BooleanRing.add_self, zero_add]
+  rw [rayParity_concat (c.concat p) c.reverse (closed_excursion_return_join c p hjoin hclosed),
+    rayParity_concat c p hjoin, rayParity_reverse, add_right_comm, BooleanRing.add_self, zero_add]
 
 private theorem right_slice_iff {K : Set ℂ} (hK : Convex ℝ K) {z w : ℂ}
     (hz : z ∉ K) (hw : w ∈ K) (hh : w.im = z.im) :
@@ -215,12 +203,6 @@ theorem rayParity_eq_false_of_support_subset_convex (p : Route) {K : Set ℂ}
   have hz' : z' ∉ K' := fun ⟨w, hw, heq⟩ => hz (mul_left_cancel₀ hu heq ▸ hw)
   let right := decide (∃ y ∈ K', y.im = z'.im ∧ z'.re < y.re)
   let observe (w : ℂ) := right * decide ((u * w).im ≤ z'.im)
-  have hsegment (i : Fin p.segments) :
-      segment ℝ (u * p.point i.castSucc) (u * p.point i.succ) ⊆ K' := by
-    change segment ℝ (f.toAffineMap (p.point i.castSucc)) (f.toAffineMap (p.point i.succ)) ⊆
-      f.toAffineMap '' K
-    rw [← image_segment ℝ f.toAffineMap]
-    exact Set.image_mono fun w hw => hp (Set.mem_iUnion.mpr ⟨i, hw⟩)
   have hpiece (i : Fin p.segments) :
       (if RayCrosses (u * p.point i.castSucc) (u * p.point i.succ) z' then (true : Bool) else 0) =
         observe (p.point i.castSucc) + observe (p.point i.succ) := by
@@ -230,18 +212,18 @@ theorem rayParity_eq_false_of_support_subset_convex (p : Route) {K : Set ℂ}
       right * decide (a.im ≤ z'.im) + right * decide (b.im ≤ z'.im)
     rw [← mul_add, ← decide_height_between]
     by_cases hh : z'.im ∈ Set.Ico (min a.im b.im) (max a.im b.im)
-    · have hc : RayCrosses a b z' ↔ ∃ y ∈ K', y.im = z'.im ∧ z'.re < y.re :=
+    · have hseg : segment ℝ a b ⊆ K' :=
+        (image_segment ℝ f.toAffineMap (p.point i.castSucc) (p.point i.succ)).symm ▸
+          Set.image_mono fun w hw => hp (Set.mem_iUnion.mpr ⟨i, hw⟩)
+      have hc : RayCrosses a b z' ↔ ∃ y ∈ K', y.im = z'.im ∧ z'.re < y.re :=
         (and_iff_right hh.1).trans ((and_iff_right hh.2).trans
-          (right_slice_iff hK' hz' (hsegment i (horizontalIntercept_mem_segment hh)) rfl))
+          (right_slice_iff hK' hz' (hseg (horizontalIntercept_mem_segment hh)) rfl))
       simp only [right, Bool.decide_congr hc.symm]
       by_cases h : RayCrosses a b z' <;> simp [h, hh, Bool.mul_eq_and, Bool.zero_eq_false]
-    · have hnot : ¬RayCrosses a b z' := fun h => hh ⟨h.1, h.2.1⟩
-      simp [hh, hnot, ← Bool.zero_eq_false]
-  unfold Route.rayParity Cslib.Polygonal.rayParity
-  calc
-    _ = ∑ i : Fin p.segments, (observe (p.point i.castSucc) + observe (p.point i.succ)) :=
-      Finset.sum_congr rfl fun i _ => hpiece i
-    _ = _ := by rw [sum_segment_endpoints, hclosed, BooleanRing.add_self]; rfl
+    · simp [hh, show ¬RayCrosses a b z' from fun h => hh ⟨h.1, h.2.1⟩, ← Bool.zero_eq_false]
+  rw [Route.rayParity, Cslib.Polygonal.rayParity, Finset.sum_congr rfl fun i _ => hpiece i,
+    sum_segment_endpoints, hclosed, BooleanRing.add_self]
+  rfl
 
 /-- Either of two routes inside a convex neighborhood may replace the other at their
 common endpoints without changing the ray parity at an observation outside the neighborhood. -/
@@ -250,14 +232,9 @@ theorem rayParity_eq_of_support_subset_convex (p q : Route) {K : Set ℂ}
     (hK : Convex ℝ K) (hp : p.support ⊆ K) (hq : q.support ⊆ K)
     {z : ℂ} (hz : z ∉ K) {u : ℂ} : p.rayParity u z = q.rayParity u z := by
   have hjoin : p.finish = q.reverse.start := hf
-  have hclose : (p.concat q.reverse).finish = (p.concat q.reverse).start := by
-    rw [finish_concat hjoin, start_concat hjoin]
-    exact (q.endpoint_reverse true).trans hs.symm
-  have hsupport : (p.concat q.reverse).support ⊆ K := by
-    rw [support_concat _ _ hjoin, support_reverse]
-    exact Set.union_subset hp hq
-  have h := (p.concat q.reverse).rayParity_eq_false_of_support_subset_convex
-    (u := u) hclose hK hsupport hz
+  have h := (p.concat q.reverse).rayParity_eq_false_of_support_subset_convex (u := u)
+    (by rw [finish_concat hjoin, start_concat hjoin]; exact (q.endpoint_reverse true).trans hs.symm)
+    hK (by rw [support_concat _ _ hjoin, support_reverse]; exact Set.union_subset hp hq) hz
   rw [rayParity_concat _ _ hjoin, rayParity_reverse, ← Bool.zero_eq_false] at h
   exact (BooleanRing.add_eq_zero' _ _).mp h
 
@@ -279,13 +256,8 @@ private theorem exists_pos_rayParity_eq_of_fixed_incident_segments (p : Route) (
           z ∈ segment ℝ (p.point i.castSucc) (p.point i.succ)) ∧
         ∀ u : ℂ, (⟨p.bends, q⟩ : Route).rayParity u z = p.rayParity u z := by
   classical
-  let avoids (i : Fin p.segments) := z ∉ segment ℝ (p.point i.castSucc) (p.point i.succ)
-  let S := ⋃ i : {i // avoids i}, segment ℝ (p.point i.val.castSucc) (p.point i.val.succ)
-  have hcompact : IsCompact S := isCompact_iUnion fun i =>
-    segment_eq_image_lineMap ℝ (p.point i.val.castSucc) (p.point i.val.succ) ▸
-      isCompact_Icc.image AffineMap.lineMap_continuous
-  have hz : z ∉ S := fun h => (Set.mem_iUnion.mp h).elim fun i hi => i.property hi
-  obtain ⟨ε, hε, hball⟩ := Metric.isOpen_iff.mp hcompact.isClosed.isOpen_compl z hz
+  obtain ⟨ε, hε, hball⟩ := exists_ball_only_incident_segments
+    (fun i : Fin p.segments => p.point i.castSucc) (fun i => p.point i.succ) z
   refine ⟨ε, hε, fun q hs hf hdist hfixed => ?_⟩
   let r : Route := ⟨p.bends, q⟩
   let link (u : ℂ) (i : Fin (p.segments + 1)) := (line (p.point i) (q i)).rayParity u z
@@ -296,9 +268,8 @@ private theorem exists_pos_rayParity_eq_of_fixed_incident_segments (p : Route) (
         (line (q i.castSucc) (q i.succ)).rayParity u z + (link u i.castSucc + link u i.succ) := by
     by_cases hi : z ∈ segment ℝ (p.point i.castSucc) (p.point i.succ)
     · obtain ⟨hc, hd⟩ := hfixed i hi
-      refine ⟨by rw [hc, hd], fun u => ?_⟩
-      simp only [link, hc, hd, rayParity_line, not_rayCrosses_of_im_eq rfl, decide_false,
-        ← Bool.zero_eq_false, add_zero]
+      exact ⟨by rw [hc, hd], fun u => by
+        simp [link, hc, hd, rayParity_line, not_rayCrosses_of_im_eq rfl, ← Bool.zero_eq_false]⟩
     let a := p.point i.castSucc
     let b := p.point i.succ
     let c := q i.castSucc
@@ -306,48 +277,35 @@ private theorem exists_pos_rayParity_eq_of_fixed_incident_segments (p : Route) (
     let K := segment ℝ a b + Metric.ball (0 : ℂ) ε
     have hK : Convex ℝ K := (convex_segment _ _).add (convex_ball _ _)
     have hzK : z ∉ K := fun ⟨x, hx, w, hw, heq⟩ =>
-      hball (by simpa [← heq, dist_eq_norm] using hw) (Set.mem_iUnion.mpr ⟨⟨i, hi⟩, hx⟩)
-    have old {x : ℂ} (hx : x ∈ segment ℝ a b) : x ∈ K :=
-      ⟨x, hx, 0, Metric.mem_ball_self hε, add_zero x⟩
-    have moved {x y : ℂ} (hx : x ∈ segment ℝ a b) (hy : dist y x < ε) : y ∈ K :=
+      hi (hball i x (by simpa [← heq, dist_eq_norm, norm_sub_rev] using hw) hx)
+    have hmemK {x y : ℂ} (hx : x ∈ segment ℝ a b) (hy : dist y x < ε) : y ∈ K :=
       ⟨x, hx, y - x, by simpa only [Metric.mem_ball, dist_eq_norm, sub_zero] using hy,
         add_sub_cancel x y⟩
-    have ha := old (left_mem_segment ℝ a b)
-    have hb := old (right_mem_segment ℝ a b)
-    have hc := moved (left_mem_segment ℝ a b) (hdist i.castSucc)
-    have hd := moved (right_mem_segment ℝ a b) (hdist i.succ)
+    have ha := hmemK (y := a) (left_mem_segment ℝ a b) (by simpa only [dist_self] using hε)
+    have hb := hmemK (y := b) (right_mem_segment ℝ a b) (by simpa only [dist_self] using hε)
+    have hc := hmemK (left_mem_segment ℝ a b) (hdist i.castSucc)
+    have hd := hmemK (right_mem_segment ℝ a b) (hdist i.succ)
     have hline {x y : ℂ} (hx : x ∈ K) (hy : y ∈ K) : (line x y).support ⊆ K :=
       support_line x y ▸ hK.segment_subset hx hy
     let s := (line a c).concat (line c d)
     have hjoin : s.finish = (line d b).start := finish_concat rfl
-    have hs : (line a b).start = (s.concat (line d b)).start :=
-      ((start_concat hjoin).trans (start_concat rfl)).symm
-    have hsupport : (s.concat (line d b)).support ⊆ K := by
-      rw [support_concat _ _ hjoin, support_concat (line a c) (line c d) rfl]
-      exact Set.union_subset (Set.union_subset (hline ha hc) (hline hc hd)) (hline hd hb)
     refine ⟨iff_of_false (fun hz => hzK (hK.segment_subset hc hd hz)) hi, fun u => ?_⟩
     have h := rayParity_eq_of_support_subset_convex (line a b) (s.concat (line d b))
-      (u := u) hs (finish_concat hjoin).symm hK (hline ha hb) hsupport hzK
+      (u := u) ((start_concat hjoin).trans (start_concat rfl)).symm (finish_concat hjoin).symm hK
+      (hline ha hb) (by
+        rw [support_concat _ _ hjoin, support_concat (line a c) (line c d) rfl]
+        exact Set.union_subset (Set.union_subset (hline ha hc) (hline hc hd)) (hline hd hb)) hzK
     rw [rayParity_concat _ _ hjoin, rayParity_concat (line a c) (line c d) rfl,
       ← reverse_line b d, rayParity_reverse] at h
-    dsimp only [link, a, b, c, d] at h ⊢
-    exact h.trans (by ac_rfl)
+    exact h.trans (by dsimp only [link, a, b, c, d]; ac_rfl)
   refine ⟨fun i => (hpieces i).1, fun u => ?_⟩
   have hlinks : (∑ i : Fin p.segments, (link u i.castSucc + link u i.succ)) = 0 := by
     rw [sum_adjacent_bool]
     change (line p.start (q 0)).rayParity u z +
       (line p.finish (q (Fin.last p.segments))).rayParity u z = 0
     simp [hs, hf, rayParity_line, not_rayCrosses_of_im_eq rfl, ← Bool.zero_eq_false]
-  symm
-  calc
-    _ = ∑ i : Fin p.segments, (line (p.point i.castSucc) (p.point i.succ)).rayParity u z :=
-      rayParity_sum_lines p u z
-    _ = ∑ i : Fin p.segments,
-        ((line (q i.castSucc) (q i.succ)).rayParity u z + (link u i.castSucc + link u i.succ)) :=
-      Finset.sum_congr rfl fun i _ => (hpieces i).2 u
-    _ = _ := by
-      rw [Finset.sum_add_distrib, hlinks, add_zero]
-      exact (rayParity_sum_lines r u z).symm
+  rw [rayParity_sum_lines p u z, Finset.sum_congr rfl (fun i _ => (hpieces i).2 u),
+    Finset.sum_add_distrib, hlinks, add_zero, ← rayParity_sum_lines r u z]
 
 /-- If the route endpoints and all segments incident to an observation stay fixed, a single
 positive radius preserves each segment's incidence with that observation and the route's ray
@@ -431,23 +389,23 @@ private theorem parityTriangle_bits (c z : ℂ) {r : ℝ} (hr : 0 < r) :
   let a : ℂ := ⟨c.re - r, c.im - r⟩
   let b : ℂ := ⟨c.re + r, c.im⟩
   let d : ℂ := ⟨c.re - r, c.im + r⟩
+  have h12 := And.intro (sub_le_self c.im hr.le) (le_add_of_nonneg_right (a := c.im) hr.le)
   have hab : horizontalIntercept a b z.im = c.re + r + 2 * (z.im - c.im) := by
     simp only [horizontalIntercept, a, b, sub_sub_cancel]
-    field_simp [hr.ne']; ring
+    field_simp [hr.ne']
+    ring
   have hbd : horizontalIntercept b d z.im = c.re + r - 2 * (z.im - c.im) := by
     simp only [horizontalIntercept, b, d, add_sub_cancel_left]
-    field_simp [hr.ne']; ring
-  have hda : horizontalIntercept d a z.im = c.re - r := by simp [horizontalIntercept, d, a]
-  have ha : a.im ≤ b.im := by dsimp only [a, b]; linarith
-  have hb : b.im ≤ d.im := by dsimp only [b, d]; linarith
-  change (∑ i : Fin 3, if RayCrosses (1 * (parityTriangle c r).point i.castSucc)
-    (1 * (parityTriangle c r).point i.succ) (1 * z) then (true : Bool) else 0) = _
-  simp only [Fin.sum_univ_three, one_mul]
+    field_simp [hr.ne']
+    ring
+  rw [show (parityTriangle c r).rayParity 1 z = _ from Fin.sum_univ_three _]
+  simp only [one_mul]
   change (if RayCrosses a b z then true else 0) + (if RayCrosses b d z then true else 0) +
     (if RayCrosses d a z then true else 0) = _
-  simp only [RayCrosses, min_eq_left ha, max_eq_right ha, min_eq_left hb, max_eq_right hb,
-    min_eq_right (ha.trans hb), max_eq_left (ha.trans hb), hab, hbd, hda]
-  rfl
+  rw [RayCrosses, RayCrosses, RayCrosses, hab, hbd]
+  simp only [horizontalIntercept, a, b, d, sub_self, mul_zero, add_zero, min_eq_left h12.1,
+    max_eq_right h12.1, min_eq_left h12.2, max_eq_right h12.2,
+    min_eq_right (h12.1.trans h12.2), max_eq_left (h12.1.trans h12.2)]
 
 private theorem parityTriangle_center (c : ℂ) {r : ℝ} (hr : 0 < r) :
     (parityTriangle c r).rayParity 1 c = true := by
@@ -468,24 +426,19 @@ private theorem parityTriangle_support (c : ℂ) {r : ℝ} (hr : 0 < r)
   obtain ⟨i, t, ht, rfl⟩ := ((parityTriangle c r).mem_support_iff z).mp hz
   have h₀ : 0 ≤ t * r := mul_nonneg ht.1 hr.le
   have h₁ : t * r ≤ r := by simpa only [one_mul] using mul_le_mul_of_nonneg_right ht.2 hr.le
-  have hre := congrArg Complex.re
-    (AffineMap.lineMap_apply_module' ((parityTriangle c r).point i.castSucc)
-      ((parityTriangle c r).point i.succ) t)
-  have him := lineMap_im ((parityTriangle c r).point i.castSucc)
-    ((parityTriangle c r).point i.succ) t
+  have hre (a b : ℂ) : (AffineMap.lineMap a b t).re = t * (b.re - a.re) + a.re :=
+    (Complex.reLm.toAffineMap.apply_lineMap a b t).trans (AffineMap.lineMap_apply_ring' _ _ _)
+  have him (a b : ℂ) : (AffineMap.lineMap a b t).im = t * (b.im - a.im) + a.im :=
+    (Complex.imLm.toAffineMap.apply_lineMap a b t).trans (AffineMap.lineMap_apply_ring' _ _ _)
   change Fin 3 at i
-  fin_cases i <;>
-    norm_num [parityTriangle_point, Complex.add_re, Complex.real_smul, Complex.mul_re,
-      Complex.ofReal_re, Complex.sub_re, Complex.ofReal_im] at hre him
+  fin_cases i
   all_goals
-    refine ⟨?_, max_le (abs_le.mpr ⟨?_, ?_⟩) (abs_le.mpr ⟨?_, ?_⟩)⟩
-    · intro heq
-      rw [Complex.ext_iff] at heq
-      norm_num [Route.eval, parityTriangle_point] at heq
-      nlinarith
-    all_goals
-      norm_num [Route.eval, parityTriangle_point]
-      nlinarith
+    refine ⟨fun heq => ?_, max_le (abs_le.mpr ⟨?_, ?_⟩) (abs_le.mpr ⟨?_, ?_⟩)⟩
+    · rw [Complex.ext_iff] at heq
+      norm_num [Route.eval, hre, him, parityTriangle_point] at heq
+      grind
+    all_goals norm_num [Route.eval, hre, him, parityTriangle_point]
+    all_goals nlinarith
 
 /-- An arbitrarily small three-segment closed route can toggle horizontal ray parity
 at exactly one point of a finite set. Its support avoids the center and every observation
@@ -498,35 +451,27 @@ theorem exists_rayParity_isolating_loop (points : Finset ℂ) (c : ℂ)
       (∀ z ∈ p.support, max |z.re - c.re| |z.im - c.im| < ε) ∧
       p.rayParity 1 c = true ∧ ∀ z ∈ points, z ≠ c → p.rayParity 1 z = false := by
   classical
-  have chooseRadius (s : Finset ℂ) : ∃ r : ℝ, 0 < r ∧ r < ε ∧
-      ∀ z ∈ s, z ≠ c → r < max |z.re - c.re| |z.im - c.im| := by
-    induction s using Finset.induction_on with
-    | empty =>
-      exact ⟨ε / 2, by linarith, by linarith, by simp⟩
-    | @insert z s _ ih =>
-      obtain ⟨r, hr, hrε, hs⟩ := ih
-      by_cases hzc : z = c
-      · exact ⟨r, hr, hrε, Finset.forall_mem_insert _ _ _ |>.mpr ⟨fun h => (h hzc).elim, hs⟩⟩
-      let d := max |z.re - c.re| |z.im - c.im|
-      have hd : 0 < d := by
+  let d (z : ℂ) : ℝ := max |z.re - c.re| |z.im - c.im|
+  obtain ⟨r, hr0, hrup⟩ := Finset.exists_between' ({0} : Finset ℝ)
+    (insert ε ((points.erase c).image d)) fun x hx y hy => by
+      rw [Finset.mem_singleton.mp hx]
+      rcases Finset.mem_insert.mp hy with rfl | hy
+      · exact hε
+      · obtain ⟨z, hz, rfl⟩ := Finset.mem_image.mp hy
         by_contra! h
         simp only [d, max_le_iff, abs_nonpos_iff, sub_eq_zero] at h
-        exact hzc (Complex.ext h.1 h.2)
-      refine ⟨min r (d / 2), lt_min hr (by linarith), (min_le_left _ _).trans_lt hrε, ?_⟩
-      intro w hw hwc
-      rcases Finset.mem_insert.mp hw with rfl | hw
-      · exact (min_le_right _ _).trans_lt (half_lt_self hd)
-      · exact (min_le_left _ _).trans_lt (hs w hw hwc)
-  obtain ⟨r, hr, hrε, hpoints⟩ := chooseRadius points
-  refine ⟨parityTriangle c r, rfl, rfl, ?_, ?_, ?_, ?_, parityTriangle_center c hr, ?_⟩
-  · intro i
-    change Fin 3 at i
-    fin_cases i <;> intro heq <;> norm_num [parityTriangle_point] at heq <;> linarith
-  · exact fun h => (parityTriangle_support c hr h).1 rfl
-  · exact fun z hz hs =>
-      (parityTriangle_support c hr hs).2.not_gt (hpoints z hz (parityTriangle_support c hr hs).1)
-  · exact fun z hz => (parityTriangle_support c hr hz).2.trans_lt hrε
-  · exact fun z hz hne => parityTriangle_outside hr (hpoints z hz hne)
+        exact (Finset.mem_erase.mp hz).1 (Complex.ext h.1 h.2)
+  have hr : 0 < r := hr0 0 (Finset.mem_singleton_self 0)
+  have hpoints (z : ℂ) (hz : z ∈ points) (hzc : z ≠ c) : r < d z :=
+    hrup _ (Finset.mem_insert_of_mem (Finset.mem_image_of_mem d (Finset.mem_erase.mpr ⟨hzc, hz⟩)))
+  refine ⟨parityTriangle c r, rfl, rfl, ?_, fun h => (parityTriangle_support c hr h).1 rfl,
+    fun z hz hs => (parityTriangle_support c hr hs).2.not_gt
+      (hpoints z hz (parityTriangle_support c hr hs).1),
+    fun z hz => (parityTriangle_support c hr hz).2.trans_lt (hrup _ (Finset.mem_insert_self _ _)),
+    parityTriangle_center c hr, fun z hz hne => parityTriangle_outside hr (hpoints z hz hne)⟩
+  intro i
+  change Fin 3 at i
+  fin_cases i <;> intro heq <;> norm_num [parityTriangle_point] at heq <;> linarith
 
 /-- In an open path-connected region, start at an unmarked point and make a closed
 polygonal excursion around one chosen point of the region. The route stays in the region,
@@ -548,29 +493,24 @@ theorem exists_rayParity_isolating_excursion {U : Set ℂ} (hU : IsOpen U)
   obtain ⟨ε, hε, hball⟩ := Metric.isOpen_iff.mp hU c hc
   obtain ⟨q, -, hclosed, -, hcenter, hpoints, hbound, hodd, heven⟩ :=
     exists_rayParity_isolating_loop points c (half_pos hε)
-  have hq : q.support ⊆ V := by
-    intro z hz
+  have hq : q.support ⊆ V := fun z hz => by
     obtain ⟨hx, hy⟩ := max_lt_iff.mp (hbound z hz)
     have hnorm : dist z c ≤ |z.re - c.re| + |z.im - c.im| := by
       simpa only [dist_eq_norm, Complex.sub_re, Complex.sub_im] using
         Complex.norm_le_abs_re_add_abs_im (z - c)
-    refine ⟨hball (Metric.mem_ball.mpr (by linarith)), fun hz' => ?_⟩
-    rcases Finset.mem_insert.mp hz' with rfl | hz'
-    · exact hcenter hz
-    · exact hpoints z hz' hz
-  have hqstart : q.start ∈ q.support := q.point_mem_support 0
-  have haV : a ∈ V :=
-    ⟨ha, by simpa only [Finset.mem_coe, Finset.mem_insert, not_or] using ⟨hac, haPoints⟩⟩
-  obtain ⟨p, hstart, hjoin, hp⟩ :=
-    exists_support_subset_of_joinedIn hV (hVconn.joinedIn _ haV _ (hq hqstart))
+    exact ⟨hball (Metric.mem_ball.mpr (by linarith)), fun hz' =>
+      (Finset.mem_insert.mp hz').elim (fun h => hcenter (h ▸ hz)) fun h => hpoints z h hz⟩
+  obtain ⟨p, hstart, hjoin, hp⟩ := exists_support_subset_of_joinedIn hV <|
+    hVconn.joinedIn _ ⟨ha, by simpa [Finset.mem_insert, not_or] using ⟨hac, haPoints⟩⟩ _
+      (hq (q.point_mem_support 0))
   have hreturn := closed_excursion_return_join p q hjoin hclosed
   refine ⟨(p.concat q).concat p.reverse, (start_concat hreturn).trans
     ((start_concat hjoin).trans hstart), (finish_concat hreturn).trans
-    ((p.endpoint_reverse true).trans hstart), ?_, ?_, ?_⟩
-  · rw [support_concat _ _ hreturn, support_concat _ _ hjoin, support_reverse]
-    exact Set.union_subset (Set.union_subset hp hq) hp
-  · exact (rayParity_closed_excursion p q hjoin hclosed _ _).trans hodd
-  · exact fun z hz hne => (rayParity_closed_excursion p q hjoin hclosed _ _).trans (heven z hz hne)
+    ((p.endpoint_reverse true).trans hstart), ?_,
+    (rayParity_closed_excursion p q hjoin hclosed _ _).trans hodd,
+    fun z hz hne => (rayParity_closed_excursion p q hjoin hclosed _ _).trans (heven z hz hne)⟩
+  rw [support_concat _ _ hreturn, support_concat _ _ hjoin, support_reverse]
+  exact Set.union_subset (Set.union_subset hp hq) hp
 
 /-- Realize a prescribed subset of odd ray-parity observations by one closed polygonal
 route based at an unmarked point. The whole route remains in the open region and avoids
@@ -583,29 +523,23 @@ theorem exists_rayParity_excursion_of_subset {U : Set ℂ} (hU : IsOpen U)
   classical
   induction odd using Finset.induction_on with
   | empty =>
-      refine ⟨line a a, start_line _ _, finish_line _ _, ?_, ?_⟩
-      · simp [support_line, ha, haPoints]
-      · exact fun z _ => by simp [rayParity_line, not_rayCrosses_of_im_eq rfl]
+      exact ⟨line a a, start_line _ _, finish_line _ _, by simp [support_line, ha, haPoints],
+        fun z _ => by simp [rayParity_line, not_rayCrosses_of_im_eq rfl]⟩
   | @insert c odd hc ih =>
-      have hcPoints : c ∈ points := hodd (Finset.mem_insert_self _ _)
-      have hcU : c ∈ U := hUodd c (Finset.mem_insert_self _ _)
-      have hsub : odd ⊆ points := fun _ hz => hodd (Finset.mem_insert_of_mem hz)
-      obtain ⟨p, hps, hpf, hp, hparity⟩ :=
-        ih hsub (fun z hz => hUodd z (Finset.mem_insert_of_mem hz))
-      obtain ⟨q, hqs, hqf, hq, hqc, hqRest⟩ :=
-        exists_rayParity_isolating_excursion hU hconn points ha hcU haPoints
-          (fun heq => haPoints (heq.symm ▸ hcPoints))
+      have hcP : c ∈ points := hodd (Finset.mem_insert_self _ _)
+      obtain ⟨p, hps, hpf, hp, hpar⟩ := ih (fun _ hz => hodd (Finset.mem_insert_of_mem hz))
+        fun z hz => hUodd z (Finset.mem_insert_of_mem hz)
+      obtain ⟨q, hqs, hqf, hq, hqc, hqRest⟩ := exists_rayParity_isolating_excursion hU hconn
+        points ha (hUodd c (Finset.mem_insert_self _ _)) haPoints (fun h => haPoints (h.symm ▸ hcP))
       have hjoin : p.finish = q.start := hpf.trans hqs.symm
-      rw [Finset.insert_eq_of_mem hcPoints] at hq
-      refine ⟨p.concat q, (start_concat hjoin).trans hps, (finish_concat hjoin).trans hqf, ?_, ?_⟩
-      · rw [support_concat p q hjoin]
-        exact Set.union_subset hp hq
-      · intro z hz
-        rw [rayParity_concat p q hjoin, hparity z hz]
-        by_cases heq : z = c
-        · subst z
-          simp [hc, hqc, Bool.add_eq_xor]
-        · simp [Finset.mem_insert, heq, hqRest z hz heq, Bool.add_eq_xor]
+      refine ⟨p.concat q, (start_concat hjoin).trans hps, (finish_concat hjoin).trans hqf,
+        support_concat p q hjoin ▸ Set.union_subset hp (Finset.insert_eq_of_mem hcP ▸ hq),
+        fun z hz => by
+          rw [rayParity_concat p q hjoin, hpar z hz]
+          by_cases heq : z = c
+          · subst z
+            simp [hc, hqc, Bool.add_eq_xor]
+          · simp [Finset.mem_insert, heq, hqRest z hz heq, Bool.add_eq_xor]⟩
 
 /-- Insert a closed excursion at a join to add the prescribed ray-parity bits in a
 nonzero complex coordinate factor. The new support stays in the union of the original
@@ -623,51 +557,44 @@ theorem exists_concat_add_rayParity {U : Set ℂ} (hU : IsOpen U)
       p.segments + q.segments ≤ r.segments := by
   classical
   let f := Homeomorph.mulLeft₀ u hu
-  have hf (z : ℂ) : f z = u * z := rfl
-  let embedding := f.toEquiv.toEmbedding
-  let points' := points.map embedding
-  let odd' := odd.map embedding
-  have hsub : odd' ⊆ points' := Finset.map_subset_map.mpr hodd
-  have huodd : ∀ z ∈ odd', z ∈ f '' U :=
-    Finset.forall_mem_map.mpr fun w hw => ⟨w, hUodd w hw, rfl⟩
-  obtain ⟨l, hls, hlf, hl, hpar⟩ :=
-    exists_rayParity_excursion_of_subset (f.isOpenMap _ hU)
-      (hconn.image f.continuous) points' odd' hsub huodd
-      (Set.mem_image_of_mem f ha) (fun h => haPoints ((Finset.mem_map' embedding).mp h))
+  let emb := f.toEquiv.toEmbedding
+  obtain ⟨l, hls, hlf, hl, hpar⟩ := exists_rayParity_excursion_of_subset (f.isOpenMap _ hU)
+    (hconn.image f.continuous) (points.map emb) (odd.map emb) (Finset.map_subset_map.mpr hodd)
+    (Finset.forall_mem_map.mpr fun w hw => ⟨w, hUodd w hw, rfl⟩) (Set.mem_image_of_mem f ha)
+    (fun h => haPoints ((Finset.mem_map' emb).mp h))
   let e := mulComplex u⁻¹ l
   have hend (b : Bool) (hb : l.endpoint b = f p.finish) : e.endpoint b = p.finish := by
-    rw [endpoint_mulComplex, hb, hf, inv_mul_cancel_left₀ hu]
-  have hstart : e.start = p.finish := hend false hls
-  have hfinish : e.finish = p.finish := hend true hlf
+    rw [endpoint_mulComplex, hb]
+    exact inv_mul_cancel_left₀ hu p.finish
   have hsupport : e.support ⊆ U \ (↑points : Set ℂ) := by
     rw [support_mulComplex]
     rintro _ ⟨w, hw, rfl⟩
     obtain ⟨⟨v, hv, rfl⟩, hn⟩ := hl hw
-    simp only [hf, inv_mul_cancel_left₀ hu]
-    exact ⟨hv, fun h => hn (Finset.mem_map_of_mem embedding h)⟩
-  have hparity (z : ℂ) (hz : z ∈ points) : e.rayParity u z = decide (z ∈ odd) := by
-    have h : e.rayParity u z = l.rayParity 1 (f z) := by
+    exact ⟨by simpa [f, inv_mul_cancel_left₀ hu] using hv,
+      fun h => hn (Finset.mem_map_of_mem emb (by simpa [f, inv_mul_cancel_left₀ hu] using h))⟩
+  have hparity (z : ℂ) (hz : z ∈ points) : e.rayParity u z = decide (z ∈ odd) :=
+    (show e.rayParity u z = l.rayParity 1 (f z) by
       simp only [Route.rayParity, Cslib.Polygonal.rayParity, e, mulComplex,
-        mul_inv_cancel_left₀ hu, one_mul, hf]
-      rfl
-    rw [h, hpar (f z) (Finset.mem_map_of_mem embedding hz)]
-    exact Bool.decide_congr (Finset.mem_map' embedding)
-  have he : p.finish = e.start := hstart.symm
-  have hq : (p.concat e).finish = q.start := (finish_concat he).trans (hfinish.trans hjoin)
-  refine ⟨(p.concat e).concat q, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rintro (_ | _) <;> simp [endpoint_concat _ _ hq, endpoint_concat p q hjoin,
-      endpoint_concat p e he]
-  · rintro (_ | _) <;> simp [germ_concat _ _ hq, germ_concat p q hjoin, germ_concat p e he]
-  · rw [support_concat _ _ hq, support_concat p e he, support_concat p q hjoin]
-    exact fun _ => Or.imp Or.inl id
-  · rw [support_concat _ _ hq, support_concat p e he, support_concat p q hjoin]
-    rintro z ((hp | hl) | hq')
-    exacts [Or.inl (Or.inl hp), Or.inr (hsupport hl), Or.inl (Or.inr hq')]
-  · intro z hz
-    rw [rayParity_concat _ _ hq, rayParity_concat p e he, rayParity_concat p q hjoin,
-      hparity z hz]
-    ac_rfl
-  · rw [segments_concat, segments_concat]; omega
+        mul_inv_cancel_left₀ hu, one_mul, f]
+      rfl).trans ((hpar (f z) (Finset.mem_map_of_mem emb hz)).trans
+        (Bool.decide_congr (Finset.mem_map' emb)))
+  have he : p.finish = e.start := (hend false hls).symm
+  have hq : (p.concat e).finish = q.start := (finish_concat he).trans ((hend true hlf).trans hjoin)
+  have hsup : ((p.concat e).concat q).support = (p.support ∪ e.support) ∪ q.support := by
+    rw [support_concat _ _ hq, support_concat p e he]
+  refine ⟨(p.concat e).concat q,
+    fun b => by cases b <;> simp [endpoint_concat _ _ hq, endpoint_concat p q hjoin,
+      endpoint_concat p e he],
+    fun b => by cases b <;> simp [germ_concat _ _ hq, germ_concat p q hjoin, germ_concat p e he],
+    hsup ▸ support_concat p q hjoin ▸ fun _ => Or.imp Or.inl id,
+    hsup ▸ support_concat p q hjoin ▸ fun _ h =>
+      h.elim (fun h' => h'.elim (.inl ∘ .inl) fun x => .inr (hsupport x)) (.inl ∘ .inr),
+    fun z hz => by
+      rw [rayParity_concat _ _ hq, rayParity_concat p e he, rayParity_concat p q hjoin,
+        hparity z hz]
+      ac_rfl,
+    by rw [segments_concat, segments_concat]
+       omega⟩
 
 /-- Insert a prescribed parity excursion at an interior point of a straight route.
 The excursion avoids the marked points, and each outer germ remains a positive
@@ -682,30 +609,24 @@ theorem exists_line_add_rayParity {U : Set ℂ} (hU : IsOpen U)
       r.support ⊆ segment ℝ a b ∪ (U \ (↑points : Set ℂ)) ∧
       ∀ z ∈ points, r.rayParity u z = (line a b).rayParity u z + decide (z ∈ odd) := by
   let m := AffineMap.lineMap a b t
-  let p := line a m
-  let q := line m b
-  obtain ⟨r, he, hg, hcontains, hsupport, hpar, -⟩ :=
-    exists_concat_add_rayParity hU hconn points odd hodd hUodd p q rfl hm.1 hm.2 hu
-  have hsegments : (p.concat q).support = segment ℝ a b := by
-    let L : ℝ →ᵃ[ℝ] ℂ := AffineMap.lineMap a b
-    have hleft : L '' Set.Icc 0 t = segment ℝ a m := by
-      rw [← segment_eq_Icc ht.1.le, image_segment ℝ L]
-      simp only [L, m, AffineMap.lineMap_apply_zero]
-    have hright : L '' Set.Icc t 1 = segment ℝ m b := by
-      rw [← segment_eq_Icc ht.2.le, image_segment ℝ L]
-      simp only [L, m, AffineMap.lineMap_apply_one]
-    rw [support_concat _ _ rfl]
-    change (line a m).support ∪ (line m b).support = segment ℝ a b
-    rw [support_line, support_line, ← hleft, ← hright, ← Set.image_union,
-      Set.Icc_union_Icc_eq_Icc ht.1.le ht.2.le]
-    exact (segment_eq_image_lineMap ℝ a b).symm
-  refine ⟨r, fun s => ?_, fun s => ?_, hsegments ▸ hcontains, hsegments ▸ hsupport,
+  obtain ⟨r, he, hg, hcontains, hsupport, hpar, -⟩ := exists_concat_add_rayParity hU hconn points
+    odd hodd hUodd (line a m) (line m b) rfl hm.1 hm.2 hu
+  have hseg : ((line a m).concat (line m b)).support = segment ℝ a b := by
+    let L := AffineMap.lineMap (k := ℝ) a b
+    have himg {x y : ℝ} (h : x ≤ y) : segment ℝ (L x) (L y) = L '' Set.Icc x y := by
+      rw [← segment_eq_Icc h, image_segment ℝ L]
+    rw [support_concat _ _ rfl, support_line, support_line,
+      show segment ℝ a m = L '' Set.Icc 0 t by simpa [L, m] using himg ht.1.le,
+      show segment ℝ m b = L '' Set.Icc t 1 by simpa [L, m] using himg ht.2.le,
+      ← Set.image_union, Set.Icc_union_Icc_eq_Icc ht.1.le ht.2.le, segment_eq_image_lineMap]
+  refine ⟨r, fun s => (he s).trans (by
+      rw [endpoint_concat _ _ rfl]
+      cases s <;> rfl), fun s => by
+      rw [hg, germ_concat _ _ rfl]
+      cases s
+      exacts [AffineMap.lineMap_vsub_left a b t, AffineMap.lineMap_vsub_right a b t],
+    hseg ▸ hcontains, hseg ▸ hsupport,
     fun z hz => by rw [hpar z hz, rayParity_line_split a b u z ht]⟩
-  · rw [he, endpoint_concat p q rfl]
-    cases s <;> rfl
-  · rw [hg, germ_concat p q rfl]
-    cases s <;>
-      first | exact AffineMap.lineMap_vsub_left a b t | exact AffineMap.lineMap_vsub_right a b t
 
 end Cslib.Polygonal.Route
 
@@ -756,51 +677,39 @@ theorem exists_replaceBends_avoiding_spans {ι : Type*} [Finite ι]
       (∀ d z, z ∈ fixed ∪ Set.range placed → placed d ≠ z → (placed d).im ≠ z.im) := by
   classical
   let _ := Fintype.ofFinite ι
-  let start := fun i => (p i).start
-  let finish := fun i => (p i).finish
-  let fixed := protectedPoints ∪ Finset.univ.image start ∪ Finset.univ.image finish
-  have hfixed : (↑fixed : Set ℂ) = (↑protectedPoints : Set ℂ) ∪ Set.range start ∪
-      Set.range finish := by
+  let fixed := protectedPoints ∪ Finset.univ.image (fun i => (p i).start) ∪
+    Finset.univ.image (fun i => (p i).finish)
+  have hfixed : (↑fixed : Set ℂ) = (↑protectedPoints : Set ℂ) ∪
+      Set.range (fun i => (p i).start) ∪ Set.range (fun i => (p i).finish) := by
     simp only [fixed, Finset.coe_union, Finset.coe_image, Finset.coe_univ, Set.image_univ]
   choose tolerance hpositive hstable using fun i =>
     (p i).exists_pos_rayParity_eq_of_point_dist_lt_finset observations (havoid i)
   obtain ⟨δ, hδ, hsmall⟩ := Finset.exists_between' ({0} : Finset ℝ)
-    (insert η (Finset.univ.image tolerance)) (by
-      intro x hx y hy
-      rw [Finset.mem_singleton.mp hx]
-      rcases Finset.mem_insert.mp hy with rfl | hy
-      · exact hη
-      · obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hy
-        exact hpositive i)
-  have hδη : δ < η := hsmall _ (Finset.mem_insert_self _ _)
-  have hδi (i : ι) : δ < tolerance i :=
-    hsmall _ (Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ (Finset.mem_univ i)))
-  let center := fun d : (i : ι) × Fin (p i).bends => (p d.1).point d.2.succ.castSucc
+    (insert η (Finset.univ.image tolerance)) fun x hx y hy =>
+      (Finset.mem_singleton.mp hx).symm ▸ (Finset.mem_insert.mp hy).elim (· ▸ hη) fun hy =>
+        let ⟨i, _, hi⟩ := Finset.mem_image.mp hy
+        hi ▸ hpositive i
   obtain ⟨q, hnear, hinj, havoidFixed, hspans, htriple, hheight⟩ :=
-    Cslib.exists_injective_perturbation_avoiding_spans_and_crossings center fixed
+    Cslib.exists_injective_perturbation_avoiding_spans_and_crossings
+      (fun d : (i : ι) × Fin (p i).bends => (p d.1).point d.2.succ.castSucc) fixed
       (hδ _ (Finset.mem_singleton_self _))
-  let bend := fun (i : ι) (j : Fin (p i).bends) => q ⟨i, j⟩
-  refine ⟨bend, fun i j => (hnear ⟨i, j⟩).trans hδη, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro i z hz
-    let r := (p i).replaceBends (bend i)
-    apply hstable i r.point (start_replaceBends _ _) (finish_replaceBends _ _) ?_ z hz
-    intro j
-    refine Fin.lastCases ?_ (fun k => Fin.cases ?_ (fun l => ?_) k) j
-    · change dist r.finish (p i).finish < tolerance i
-      simpa only [r, finish_replaceBends, dist_self] using hpositive i
-    · change dist r.start (p i).start < tolerance i
-      simpa only [r, start_replaceBends, dist_self] using hpositive i
-    · change dist (r.point l.succ.castSucc) _ < tolerance i
-      rw [Fin.castSucc_succ, point_replaceBends]
-      exact (hnear ⟨i, l⟩).trans (hδi i)
-  · simpa only [bend, Sigma.eta] using hinj
-  · exact fun d => hfixed ▸ havoidFixed ⟨d.1, d.2⟩
-  · exact fun d a b ha hb => hspans d a b (hfixed ▸ ha) (hfixed ▸ hb)
-  · rw [← hfixed]
-    simpa only [bend, Sigma.eta] using htriple
-  · intro d z hz hne
-    rw [← hfixed] at hz
-    exact hheight ⟨d.1, d.2⟩ z hz hne
+  refine ⟨fun i j => q ⟨i, j⟩,
+    fun i j => (hnear ⟨i, j⟩).trans (hsmall _ (Finset.mem_insert_self _ _)),
+    fun i z hz => hstable i _ (start_replaceBends _ _) (finish_replaceBends _ _) (Fin.lastCases
+      (by
+        change dist ((p i).replaceBends _).finish (p i).finish < tolerance i
+        simpa [finish_replaceBends] using hpositive i)
+      (Fin.cases (by
+          change dist ((p i).replaceBends _).start (p i).start < tolerance i
+          simpa [start_replaceBends] using hpositive i)
+        fun l => by
+          simpa only [Fin.castSucc_succ, point_replaceBends] using (hnear ⟨i, l⟩).trans
+            (hsmall _ (Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ (Finset.mem_univ i))))))
+      z hz,
+    by simpa only [Sigma.eta] using hinj, fun d => hfixed ▸ havoidFixed ⟨d.1, d.2⟩,
+    fun d a b ha hb => hspans d a b (hfixed ▸ ha) (hfixed ▸ hb),
+    hfixed ▸ by simpa only [Sigma.eta] using htriple,
+    fun d z hz hne => hheight ⟨d.1, d.2⟩ z (hfixed.symm ▸ hz) hne⟩
 
 /-- An endpoint avoiding lines through every two other points in the pool forces
 different endpoint pairs to have different supporting lines. -/
@@ -847,36 +756,30 @@ theorem family_affineSpan_separation {ι : Type*} (p : ι → Route) (protectedP
     Function.Injective line ∧
     ∀ d, ∀ a ∈ fixed, ∀ b ∈ fixed, a ≠ b → line d ≠ affineSpan ℝ ({a, b} : Set ℂ) := by
   dsimp only
-  let B := (e : ι) × Fin (p e).bends
   let N := (e : ι) × Fin ((p e).segments + 1)
-  let E := ι × Bool
-  let placed := fun d : B => (p d.1).point d.2.castSucc.succ
+  let placed (d : (e : ι) × Fin (p e).bends) := (p d.1).point d.2.castSucc.succ
   let fixed := protectedPoints ∪ Set.range (fun e => (p e).start) ∪
     Set.range (fun e => (p e).finish)
   intro hinj hfixed hspans
-  let endNode (d : E) : N := ⟨d.1, if d.2 then Fin.last (p d.1).segments else 0⟩
-  let bendNode (d : B) : N := ⟨d.1, d.2.castSucc.succ⟩
-  let node : E ⊕ B → N := Sum.elim endNode bendNode
+  let endNode (d : ι × Bool) : N := ⟨d.1, if d.2 then Fin.last (p d.1).segments else 0⟩
+  let bendNode (d : (e : ι) × Fin (p e).bends) : N := ⟨d.1, d.2.castSucc.succ⟩
   let point (d : N) := (p d.1).point d.2
-  have hnode : Function.Surjective node := by
-    rintro ⟨e, k⟩
-    refine Fin.lastCases ?_ (fun j => Fin.cases ?_ (fun i => ?_) j) k
-    · exact ⟨.inl (e, true), rfl⟩
-    · exact ⟨.inl (e, false), rfl⟩
-    · exact ⟨.inr ⟨e, i⟩, congrArg (Sigma.mk e) (Fin.castSucc_succ i).symm⟩
-  have hEnd (d : E) : point (endNode d) = (p d.1).endpoint d.2 := by
+  have hnode : Function.Surjective (Sum.elim endNode bendNode) := fun ⟨e, k⟩ =>
+    Fin.lastCases ⟨.inl (e, true), rfl⟩ (Fin.cases ⟨.inl (e, false), rfl⟩ fun i =>
+      ⟨.inr ⟨e, i⟩, congrArg (Sigma.mk e) (Fin.castSucc_succ i).symm⟩) k
+  have hEnd (d : ι × Bool) : point (endNode d) = (p d.1).endpoint d.2 := by
     rcases d with ⟨_, _ | _⟩ <;> rfl
-  have hEndFixed : ∀ d : E, point (endNode d) ∈ fixed
+  have hEndFixed : ∀ d : ι × Bool, point (endNode d) ∈ fixed
     | ⟨e, false⟩ => .inl (.inr ⟨e, rfl⟩)
     | ⟨e, true⟩ => .inr ⟨e, rfl⟩
-  have hpoint : Function.Injective point := by
-    apply Function.Injective.of_comp_right _ hnode
+  have hpoint : Function.Injective point := Function.Injective.of_comp_right (by
     rw [Sum.comp_elim]
     exact Sum.elim_injective.mpr ⟨fun x y h => hends ((hEnd x).symm.trans (h.trans (hEnd y))),
-      hinj, fun x y h => hfixed y (h ▸ hEndFixed x : (point ∘ bendNode) y ∈ fixed)⟩
-  have hpool (d : N) : point d ∈ fixed ∪ Set.range placed := by
-    obtain ⟨x | y, rfl⟩ := hnode d
-    exacts [.inl (hEndFixed x), .inr ⟨y, rfl⟩]
+      hinj, fun x y h => hfixed y (h ▸ hEndFixed x : (point ∘ bendNode) y ∈ fixed)⟩) hnode
+  have hpool (d : N) : point d ∈ fixed ∪ Set.range placed :=
+    match hnode d with
+    | ⟨.inl x, hx⟩ => hx ▸ .inl (hEndFixed x)
+    | ⟨.inr y, hy⟩ => hy ▸ .inr ⟨y, rfl⟩
   let S := (e : ι) × Fin (p e).segments
   let left (d : S) : N := ⟨d.1, d.2.castSucc⟩
   let right (d : S) : N := ⟨d.1, d.2.succ⟩
@@ -885,44 +788,41 @@ theorem family_affineSpan_separation {ι : Type*} (p : ι → Route) (protectedP
   have hmovable : ∀ d : S, point (left d) ∈ Set.range placed ∨
       point (right d) ∈ Set.range placed := fun ⟨e, i⟩ =>
     Fin.cases (.inr ⟨⟨e, ⟨0, hbends e⟩⟩, rfl⟩) (fun k => .inl ⟨⟨e, k⟩, rfl⟩) i
-  have hpair (d f : S) (hEq : ({point (left d), point (right d)} : Set ℂ) =
-      {point (left f), point (right f)}) : d = f := by
-    rcases (hEq ▸ Or.inl rfl : point (left d) ∈ ({point (left f), point (right f)} : Set ℂ))
-      with h | h
-    · obtain ⟨e, i⟩ := d
-      obtain ⟨f, j⟩ := f
-      obtain ⟨rfl, hij⟩ := Sigma.mk.inj_iff.mp (hpoint h)
-      exact congrArg (Sigma.mk e) (Fin.castSucc_inj.mp (eq_of_heq hij))
-    · have hv : d.2.val = f.2.val + 1 := congrArg (fun x : N => x.2.val) (hpoint h)
-      rcases (hEq ▸ Or.inr rfl : point (right d) ∈ ({point (left f), point (right f)} : Set ℂ))
-        with hr | hr <;> have ht := congrArg (fun x : N => x.2.val) (hpoint hr)
-      all_goals simp only [left, right, Fin.val_castSucc, Fin.val_succ] at ht
-      all_goals omega
+  have hpair : ∀ d f : S, ({point (left d), point (right d)} : Set ℂ) =
+      {point (left f), point (right f)} → d = f := fun ⟨e, i⟩ ⟨e', j⟩ hEq =>
+    (hEq ▸ Or.inl rfl : point (left ⟨e, i⟩) ∈
+        ({point (left ⟨e', j⟩), point (right ⟨e', j⟩)} : Set ℂ)).elim
+      (fun h => by
+        obtain ⟨rfl, hij⟩ := Sigma.mk.inj_iff.mp (hpoint h)
+        exact Sigma.ext rfl (heq_of_eq (Fin.castSucc_inj.mp (eq_of_heq hij))))
+      fun h => by
+        have hv : i.val = j.val + 1 := congrArg (fun x : N => x.2.val) (hpoint h)
+        rcases (hEq ▸ Or.inr rfl : point (right ⟨e, i⟩) ∈
+            ({point (left ⟨e', j⟩), point (right ⟨e', j⟩)} : Set ℂ)) with hr | hr <;>
+          have ht := congrArg (fun x : N => x.2.val) (hpoint hr)
+        all_goals simp only [left, right, Fin.val_castSucc, Fin.val_succ] at ht
+        all_goals omega
   have hcompare (d : S) (a b : ℂ) (ha : a ∈ fixed ∪ Set.range placed)
       (hb : b ∈ fixed ∪ Set.range placed) (hab : a ≠ b)
       (hne : ({point (left d), point (right d)} : Set ℂ) ≠ {a, b}) :
       affineSpan ℝ ({point (left d), point (right d)} : Set ℂ) ≠
-        affineSpan ℝ ({a, b} : Set ℂ) := by
-    rcases hmovable d with ⟨k, hk⟩ | ⟨k, hk⟩
-    · rw [← hk] at hne ⊢
-      exact affineSpan_pair_ne_of_avoids_spans (hpool (right d)) ha hb (hk ▸ hnondeg d) hab hne
-        (fun x hx y hy => hspans k x y hx hy)
-    · rw [Set.pair_comm (point (left d)), ← hk] at hne ⊢
-      exact affineSpan_pair_ne_of_avoids_spans (hpool (left d)) ha hb (hk ▸ (hnondeg d).symm)
-        hab hne (fun x hx y hy => hspans k x y hx hy)
-  refine ⟨?_, fun d => ⟨hpool (left d), hpool (right d), hmovable d, hnondeg d⟩, ?_, ?_⟩
-  · intro e i j he
-    exact Fin.ext (congrArg (fun d : N => d.2.val)
-      (hpoint (show point ⟨e, i⟩ = point ⟨e, j⟩ from he)))
-  · intro d f he
-    by_contra hdf
-    exact hcompare d _ _ (hpool (left f)) (hpool (right f)) (hnondeg f)
-      (fun hp => hdf (hpair d f hp)) he
-  · intro d a ha b hb hab
-    refine hcompare d a b (Or.inl ha) (Or.inl hb) hab fun hp => ?_
-    have hsub : ({point (left d), point (right d)} : Set ℂ) ⊆ fixed :=
-      hp ▸ Set.insert_subset_iff.mpr ⟨ha, Set.singleton_subset_iff.mpr hb⟩
-    rcases hmovable d with ⟨k, hk⟩ | ⟨k, hk⟩ <;> rw [← hk] at hsub <;>
-      exact hfixed k (hsub (by simp [placed]))
+        affineSpan ℝ ({a, b} : Set ℂ) :=
+    (hmovable d).elim
+      (fun ⟨k, hk⟩ => hk ▸ affineSpan_pair_ne_of_avoids_spans (hpool (right d)) ha hb
+        (hk ▸ hnondeg d) hab (hk ▸ hne) (fun x hx y hy => hspans k x y hx hy))
+      fun ⟨k, hk⟩ => Set.pair_comm (point (left d)) (point (right d)) ▸ hk ▸
+        affineSpan_pair_ne_of_avoids_spans (hpool (left d)) ha hb (hk ▸ (hnondeg d).symm) hab
+          (hk ▸ (Set.pair_comm (point (left d)) (point (right d)) ▸ hne))
+          fun x hx y hy => hspans k x y hx hy
+  refine ⟨fun e i j he => Fin.ext (congrArg (fun d : N => d.2.val)
+      (hpoint (show point ⟨e, i⟩ = point ⟨e, j⟩ from he))),
+    fun d => ⟨hpool (left d), hpool (right d), hmovable d, hnondeg d⟩,
+    fun d f he => by_contra fun hdf => hcompare d _ _ (hpool (left f)) (hpool (right f))
+      (hnondeg f) (mt (hpair d f) hdf) he,
+    fun d a ha b hb hab => hcompare d a b (.inl ha) (.inl hb) hab fun hp =>
+      have hsub : ({point (left d), point (right d)} : Set ℂ) ⊆ fixed :=
+        hp ▸ Set.insert_subset_iff.mpr ⟨ha, Set.singleton_subset_iff.mpr hb⟩
+      (hmovable d).elim (fun ⟨k, hk⟩ => hfixed k (hsub (hk ▸ .inl rfl)))
+        fun ⟨k, hk⟩ => hfixed k (hsub (hk ▸ .inr rfl))⟩
 
 end Cslib.Polygonal.Route

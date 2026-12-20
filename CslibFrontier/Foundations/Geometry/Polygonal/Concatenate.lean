@@ -155,32 +155,26 @@ theorem foldl_append_eval_cases (p : Route) (nodes : List ℂ)
         AffineMap.lineMap ((p.finish :: nodes)[q.castSucc]) (nodes[q]) t ∧
       (nodes.foldl Route.append p).position i t = (p.segments : ℝ) + q.val + t) := by
   induction nodes generalizing p with
-  | nil => exact Or.inl ⟨i, rfl, rfl, rfl⟩
+  | nil => exact .inl ⟨i, rfl, rfl, rfl⟩
   | cons a nodes ih =>
     rcases ih (p.append a) i with ⟨j, _, heval, hpos⟩ | ⟨q, _, heval, hpos⟩
     · rcases append_eval_cases p a j t with ⟨k, hkval, hkpos⟩ | ⟨hkval, hkpos⟩
-      · have hpos' := hpos.trans hkpos
-        exact Or.inl ⟨k, index_of_position _ i t k.val hpos', heval.trans hkval, hpos'⟩
-      · have hpos' : ((a :: nodes).foldl Route.append p).position i t =
-            (p.segments : ℝ) + t := hpos.trans hkpos
-        refine Or.inr ⟨0, ?_, ?_, ?_⟩
-        · simpa only [Fin.val_zero, Nat.add_zero] using index_of_position _ i t p.segments hpos'
-        · simpa only [List.foldl_cons, List.getElem_cons_zero, Fin.getElem_fin, Fin.val_zero,
-            Fin.val_castSucc] using heval.trans hkval
-        · simpa using hpos'
+      · exact .inl ⟨k, index_of_position _ i t k.val (hpos.trans hkpos),
+          heval.trans hkval, hpos.trans hkpos⟩
+      · have hpos' : ((a :: nodes).foldl Route.append p).position i t = (p.segments : ℝ) + t :=
+          hpos.trans hkpos
+        exact .inr ⟨0, by simpa using index_of_position _ i t p.segments hpos',
+          by simpa using heval.trans hkval, by simpa using hpos'⟩
     · have hpos' : ((a :: nodes).foldl Route.append p).position i t =
           (p.segments : ℝ) + (q.val + 1 : ℕ) + t := by
-        calc
-          _ = ((p.append a).segments : ℝ) + q.val + t := hpos
-          _ = _ := by simp only [segments_append, Nat.cast_add, Nat.cast_one]; ring
-      refine Or.inr ⟨q.succ, ?_, ?_, ?_⟩
-      · have hindex := index_of_position _ i t (p.segments + (q.val + 1)) (by
-          simpa only [Nat.cast_add] using hpos')
-        simpa only [Fin.val_succ] using hindex
-      · have hfinish : (p.append a).finish = a := endpoint_append p a true
-        simpa only [List.foldl_cons, hfinish, Fin.getElem_fin, Fin.val_castSucc, Fin.val_succ,
-          List.getElem_cons_succ] using heval
-      · simpa only [Fin.val_succ] using hpos'
+        change (nodes.foldl Route.append (p.append a)).position i t = _
+        rw [hpos, segments_append]
+        push_cast
+        ring
+      have hidx := index_of_position _ i t (p.segments + (q.val + 1))
+        (by simpa [Nat.cast_add] using hpos')
+      rw [show (p.append a).finish = a from endpoint_append p a true] at heval
+      exact .inr ⟨q.succ, hidx, heval, hpos'⟩
 
 /-- All-real evaluation of a line followed by an append word at its actual adjacent nodes. -/
 theorem eval_foldl_append_line (a b : ℂ) (nodes : List ℂ)
@@ -232,26 +226,16 @@ private theorem concat_eval_cases_at (p q : Route) (h : p.finish = q.start)
     (∃ j : Fin p.segments, i.val = j.val ∧ (p.concat q).eval i t = p.eval j t) ∨
       (∃ j : Fin q.segments, i.val = p.segments + j.val ∧ (p.concat q).eval i t = q.eval j t) := by
   rcases foldl_append_eval_cases p (followingNodes q) i t with ⟨j, hj, he, _⟩ | ⟨j, hj, he, _⟩
-  · exact Or.inl ⟨j, hj, he⟩
-  · let k : Fin q.segments := ⟨j.val, by
-      simpa only [followingNodes, List.length_ofFn] using j.isLt⟩
-    have hright : (followingNodes q)[j] = q.point k.succ := by
-      rw [Fin.getElem_fin, List.getElem_ofFn]
-    have hnode (m : ℕ) (hm : m < q.segments) :
-        (p.finish :: followingNodes q)[m]'(by
-          simp only [List.length_cons, followingNodes, List.length_ofFn]
-          omega) = q.point (⟨m, hm⟩ : Fin q.segments).castSucc := by
-      cases m with
-      | zero => exact h
-      | succ n =>
-        rw [List.getElem_cons_succ, List.getElem_ofFn]
-        exact congrArg q.point (Fin.ext rfl)
-    have hleft : (p.finish :: followingNodes q)[j.castSucc] = q.point k.castSucc :=
-      hnode j.val k.isLt
-    refine Or.inr ⟨k, hj, ?_⟩
-    change ((followingNodes q).foldl Route.append p).eval i t =
-      AffineMap.lineMap (q.point k.castSucc) (q.point k.succ) t
-    rw [he, hleft, hright]
+  · exact .inl ⟨j, hj, he⟩
+  · let k : Fin q.segments := ⟨j.val, by simpa [followingNodes] using j.isLt⟩
+    refine .inr ⟨k, hj, he.trans (congrArg₂ (AffineMap.lineMap · · t) ?_
+      (List.getElem_ofFn (f := fun j : Fin q.segments => q.point j.succ) _))⟩
+    cases hm : j.val with
+    | zero => simpa [hm, k, Route.start, Route.endpoint] using h
+    | succ n =>
+      simp only [hm, Fin.getElem_fin, Fin.val_castSucc, List.getElem_cons_succ,
+        followingNodes, List.getElem_ofFn]
+      exact congrArg q.point (Fin.ext hm.symm)
 
 private theorem eval_left (p q : Route) (h : p.finish = q.start)
     (i : Fin (p.concat q).segments) (j : Fin p.segments) (hij : i.val = j.val) (t : ℝ) :
@@ -387,33 +371,26 @@ theorem IsSimple.concat {p q : Route} (hp : p.IsSimple) (hq : q.IsSimple)
     (p.concat q).IsSimple := by
   have cross (i j : Fin (p.concat q).segments) (k : Fin p.segments) (l : Fin q.segments)
       {s t : ℝ} (hs : s ∈ Set.Icc 0 1) (ht : t ∈ Set.Icc 0 1)
-      (hi : i.val = k.val) (hj : j.val = p.segments + l.val)
-      (he : p.eval k s = q.eval l t) :
+      (hi : i.val = k.val) (hj : j.val = p.segments + l.val) (he : p.eval k s = q.eval l t) :
       (p.concat q).position i s = (p.concat q).position j t ∨
         ((p.concat q).AtEnd i s false ∧ (p.concat q).AtEnd j t true) := by
-    have hleft := position_left p q i k hi s
-    have hright := position_right p q j l hj t
     rcases hcontact k l s t hs ht he with ⟨hps, hqt⟩ | ⟨hps, hqt⟩ <;>
       simp only [AtEnd, ↓reduceIte, Bool.false_eq_true] at hps hqt
-    · exact Or.inl (by rw [hleft, hright, hps, hqt, add_zero])
-    · exact Or.inr ⟨hleft.trans hps,
-        by simp only [AtEnd, ↓reduceIte, segments_concat, Nat.cast_add, hright, hqt]⟩
+    · exact .inl (by rw [position_left p q i k hi, position_right p q j l hj, hps, hqt, add_zero])
+    · exact .inr ⟨(position_left p q i k hi s).trans hps,
+        by simp [AtEnd, position_right p q j l hj, hqt]⟩
   intro i j s t hs ht he
   rcases concat_eval_cases p q h i with ⟨a, ha, hea⟩ | ⟨a, ha, hea⟩ <;>
-    rcases concat_eval_cases p q h j with ⟨b, hb, heb⟩ | ⟨b, hb, heb⟩ <;>
-    specialize hea s <;> specialize heb t
-  · left
-    rw [position_left p q i a ha, position_left p q j b hb]
-    exact hp.position_eq_of_eval_eq hpopen a b hs ht (hea.symm.trans (he.trans heb))
-  · rcases cross i j a b hs ht ha hb (hea.symm.trans (he.trans heb)) with heq | hends
-    · exact Or.inl heq
-    · exact Or.inr (Or.inl hends)
-  · rcases cross j i b a ht hs hb ha (heb.symm.trans (he.symm.trans hea)) with heq | hends
-    · exact Or.inl heq.symm
-    · exact Or.inr (Or.inr ⟨hends.2, hends.1⟩)
-  · left
-    rw [position_right p q i a ha, position_right p q j b hb,
-      hq.position_eq_of_eval_eq hqopen a b hs ht (hea.symm.trans (he.trans heb))]
+    rcases concat_eval_cases p q h j with ⟨b, hb, heb⟩ | ⟨b, hb, heb⟩
+  · exact .inl (by
+      rw [position_left p q i a ha, position_left p q j b hb]
+      exact hp.position_eq_of_eval_eq hpopen a b hs ht ((hea s).symm.trans (he.trans (heb t))))
+  · exact (cross i j a b hs ht ha hb ((hea s).symm.trans (he.trans (heb t)))).imp_right .inl
+  · exact (cross j i b a ht hs hb ha ((heb t).symm.trans (he.symm.trans (hea s)))).imp Eq.symm
+      fun hends => .inr ⟨hends.2, hends.1⟩
+  · exact .inl (by
+      rw [position_right p q i a ha, position_right p q j b hb,
+        hq.position_eq_of_eval_eq hqopen a b hs ht ((hea s).symm.trans (he.trans (heb t)))])
 
 /-- Concatenating routes with injective point lists preserves injectivity when the second
 route's listed points after its start are distinct from every listed point of the first. -/
@@ -428,18 +405,17 @@ theorem points_injective_concat (p q : Route) (h : p.finish = q.start)
     rcases Fin.eq_zero_or_eq_succ k with rfl | ⟨i, rfl⟩
     · exact .inl ⟨0, rfl, p.endpoint_concat q h false⟩
     · rcases p.concat_eval_cases q h i with ⟨a, ha, hev⟩ | ⟨b, hb, hev⟩
-      · exact .inl ⟨a.succ, congrArg Nat.succ ha, by
-          simpa only [eval, AffineMap.lineMap_apply_one] using hev 1⟩
-      · exact .inr ⟨b, congrArg Nat.succ hb, by
-          simpa only [eval, AffineMap.lineMap_apply_one] using hev 1⟩
+      · exact .inl ⟨a.succ, congrArg Nat.succ ha, by simpa only [eval_one] using hev 1⟩
+      · exact .inr ⟨b, congrArg Nat.succ hb, by simpa only [eval_one] using hev 1⟩
   intro i j hij
   rcases source i with ⟨a, hi, ha⟩ | ⟨a, hi, ha⟩ <;>
     rcases source j with ⟨b, hj, hb⟩ | ⟨b, hj, hb⟩
   · exact Fin.ext (hi.trans ((congrArg Fin.val (hp (ha.symm.trans (hij.trans hb)))).trans hj.symm))
   · exact (hdisj a b (ha.symm.trans (hij.trans hb))).elim
   · exact (hdisj b a (hb.symm.trans (hij.symm.trans ha))).elim
-  · have hab : a.val + 1 = b.val + 1 := congrArg Fin.val (hq (ha.symm.trans (hij.trans hb)))
-    exact Fin.ext (by omega)
+  · have hval : a.val = b.val :=
+      Nat.succ.inj (congrArg Fin.val (hq (ha.symm.trans (hij.trans hb))))
+    exact Fin.ext (by rw [hi, hj, hval])
 
 end Cslib.Polygonal.Route
 
@@ -472,15 +448,12 @@ private theorem eventually_uniform_mesh_lt {δ : ℝ} (hδ : 0 < δ) :
 private theorem sampled_segment (γ : ℝ → ℂ) (m : ℕ) (i : Fin (sampled γ m).segments) :
     ∃ a b : ℝ, a ∈ Icc 0 1 ∧ b ∈ Icc 0 1 ∧ b - a = 1 / (m + 1 : ℝ) ∧
       (sampled γ m).point i.castSucc = γ a ∧ (sampled γ m).point i.succ = γ b := by
-  let a : ℝ := (i.val : ℝ) / (m + 1 : ℝ)
-  let b : ℝ := ((i.val : ℝ) + 1) / (m + 1 : ℝ)
   have hmpos : 0 < (m + 1 : ℝ) := by positivity
   have hiv : (i.val : ℝ) + 1 ≤ m + 1 := by exact_mod_cast i.isLt
-  have ha : a ∈ Icc 0 1 := ⟨by positivity, (div_le_one hmpos).mpr (by linarith)⟩
-  have hb : b ∈ Icc 0 1 := ⟨by positivity, (div_le_one hmpos).mpr hiv⟩
-  refine ⟨a, b, ha, hb, by dsimp [a, b]; ring, rfl, ?_⟩
-  change γ (((i.val + 1 : ℕ) : ℝ) / (m + 1 : ℝ)) = γ b
-  rw [Nat.cast_add, Nat.cast_one]
+  refine ⟨(i.val : ℝ) / (m + 1 : ℝ), ((i.val : ℝ) + 1) / (m + 1 : ℝ),
+    ⟨by positivity, (div_le_one hmpos).mpr (by linarith)⟩,
+    ⟨by positivity, (div_le_one hmpos).mpr hiv⟩, by ring, rfl, ?_⟩
+  exact congrArg γ (by rw [Fin.val_succ, Nat.cast_add, Nat.cast_one])
 
 /-- All sufficiently fine uniform samples of a continuous path stay in any positive
 open metric thickening of its image, including along the interiors of the chords. -/
@@ -534,32 +507,21 @@ theorem eventually_sampled_outward (γ : ℝ → ℂ) (z : ℂ) {K : ℝ≥0}
     ∀ᶠ m : ℕ in atTop, ∀ i : Fin (sampled γ m).segments,
       ‖(sampled γ m).point i.succ - (sampled γ m).point i.castSucc‖ ^ 2 <
         ‖(sampled γ m).point i.succ - z‖ ^ 2 - ‖(sampled γ m).point i.castSucc - z‖ ^ 2 := by
-  have hslope : 0 < R - r := sub_pos.mpr hrR
-  have hthreshold : 0 < 2 * r * (R - r) / ((K : ℝ) ^ 2 + 1) := by positivity
-  filter_upwards [eventually_uniform_mesh_lt hthreshold] with m hmesh
-  intro i
+  have hthreshold : 0 < 2 * r * (R - r) / ((K : ℝ) ^ 2 + 1) :=
+    div_pos (mul_pos (by positivity) (sub_pos.mpr hrR)) (by positivity)
+  filter_upwards [eventually_uniform_mesh_lt hthreshold] with m hmesh i
   obtain ⟨a, b, ha, hb, hstep, hleft, hright⟩ := sampled_segment γ m i
   have hpos : 0 < b - a := by rw [hstep]; positivity
   have hchord : ‖γ b - γ a‖ ≤ (K : ℝ) * (b - a) := by
     simpa only [dist_eq_norm, Real.norm_eq_abs, abs_of_pos hpos] using hγ.dist_le_mul b hb a ha
   have hsmall : (K : ℝ) ^ 2 * (b - a) < 2 * r * (R - r) := by
     linarith [(lt_div_iff₀ (by positivity : 0 < (K : ℝ) ^ 2 + 1)).mp (hstep ▸ hmesh)]
-  have hsum : 2 * r ≤ AffineMap.lineMap r R b + AffineMap.lineMap r R a := by
-    simp only [AffineMap.lineMap_apply_ring']
-    linarith [mul_nonneg ha.1 hslope.le, mul_nonneg hb.1 hslope.le]
-  have hdiff : AffineMap.lineMap r R b - AffineMap.lineMap r R a = (b - a) * (R - r) := by
-    simp only [AffineMap.lineMap_apply_ring']; ring
-  rw [hleft, hright, hrad a ha, hrad b hb]
-  calc
-    _ ≤ ((K : ℝ) * (b - a)) ^ 2 :=
-      (sq_le_sq₀ (norm_nonneg _) (by positivity)).mpr hchord
-    _ = ((K : ℝ) ^ 2 * (b - a)) * (b - a) := by ring
-    _ < (2 * r * (R - r)) * (b - a) := mul_lt_mul_of_pos_right hsmall hpos
-    _ = (AffineMap.lineMap r R b - AffineMap.lineMap r R a) * (2 * r) := by rw [hdiff]; ring
-    _ ≤ (AffineMap.lineMap r R b - AffineMap.lineMap r R a) *
-        (AffineMap.lineMap r R b + AffineMap.lineMap r R a) :=
-      mul_le_mul_of_nonneg_left hsum (by rw [hdiff]; positivity)
-    _ = _ := by ring
+  rw [hleft, hright, hrad a ha, hrad b hb, AffineMap.lineMap_apply_ring',
+    AffineMap.lineMap_apply_ring']
+  have hsq : ‖γ b - γ a‖ ^ 2 ≤ ((K : ℝ) * (b - a)) ^ 2 :=
+    (sq_le_sq₀ (norm_nonneg _) (by positivity)).mpr hchord
+  nlinarith [mul_nonneg (mul_nonneg hpos.le (add_nonneg ha.1 hb.1)) (sq_nonneg (R - r)),
+    mul_lt_mul_of_pos_right hsmall hpos]
 
 /-- A continuous path inside an open region admits a polygonal route in the same region
 with the original endpoints. -/

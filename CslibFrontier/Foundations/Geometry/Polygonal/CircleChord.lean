@@ -141,6 +141,9 @@ coordinate. The first endpoint fixes the sign; its counterclockwise arc is posit
         add_sub_assoc, add_mul, Complex.add_im]
       rfl }
 
+private theorem sub_midpoint_right (p q : ℂ) : q - midpoint ℝ p q = -(p - midpoint ℝ p q) := by
+  simp only [right_sub_midpoint, left_sub_midpoint, ← smul_neg, neg_sub]
+
 /-- A circle arc has exactly the sign of its chord's affine coordinate. All real
 coordinates are retained, with no angular-span restriction. -/
 theorem sbtw_arg_iff_chordCoordinate_pos {z p q x : ℂ} {ρ : ℝ}
@@ -150,26 +153,20 @@ theorem sbtw_arg_iff_chordCoordinate_pos {z p q x : ℂ} {ρ : ℝ}
       ((q - z).arg : Real.Angle) ↔ 0 < chordCoordinate p q x := by
   let m := midpoint ℝ p q
   have hm : m ∈ Metric.ball z ρ := midpoint_mem_ball_of_mem_sphere hp hq hpq
-  have hρ : 0 < ρ := (dist_nonneg : 0 ≤ dist m z).trans_lt hm
-  have hpm : p - m ≠ 0 := fun h =>
-    Set.disjoint_left.mp Metric.sphere_disjoint_ball hp (sub_eq_zero.mp h ▸ hm)
-  have hxm : x - m ≠ 0 := fun h =>
-    Set.disjoint_left.mp Metric.sphere_disjoint_ball hx (sub_eq_zero.mp h ▸ hm)
-  have hqm : q - m = -(p - m) := by
-    simp only [m, right_sub_midpoint, left_sub_midpoint, ← smul_neg, neg_sub]
-  rw [sbtw_arg_sub_iff_of_mem_ball (Metric.mem_ball_self hρ) hm hp hx hq hpx hxq hpq,
-    hqm, Complex.arg_neg_coe_angle hpm]
-  rw [← sbtw_angle_add_right_iff _ _ _ (-((p - m).arg : Real.Angle)), add_neg_cancel,
+  have hne {w : ℂ} (hw : w ∈ Metric.sphere z ρ) : w - m ≠ 0 := fun h =>
+    Set.disjoint_left.mp Metric.sphere_disjoint_ball hw (sub_eq_zero.mp h ▸ hm)
+  rw [sbtw_arg_sub_iff_of_mem_ball (Metric.mem_ball_self (dist_nonneg.trans_lt hm)) hm
+      hp hx hq hpx hxq hpq,
+    sub_midpoint_right, Complex.arg_neg_coe_angle (hne hp),
+    ← sbtw_angle_add_right_iff _ _ _ (-((p - m).arg : Real.Angle)), add_neg_cancel,
     add_comm _ (Real.pi : Real.Angle), add_neg_cancel_right, ← sub_eq_add_neg,
-    ← Complex.arg_div_coe_angle hxm hpm, sbtw_zero_arg_pi_iff]
+    ← Complex.arg_div_coe_angle (hne hx) (hne hp), sbtw_zero_arg_pi_iff]
   rfl
 
 /-- Reversing the oriented chord reverses its affine coordinate. -/
 theorem chordCoordinate_swap (p q : ℂ) : chordCoordinate q p = -chordCoordinate p q := by
   ext x
-  have hq : q - midpoint ℝ p q = -(p - midpoint ℝ p q) := by
-    simp only [right_sub_midpoint, left_sub_midpoint, ← smul_neg, neg_sub]
-  simp [chordCoordinate, midpoint_comm q p, hq, div_neg]
+  simp [chordCoordinate, midpoint_comm q p, sub_midpoint_right p q, div_neg]
 
 /-- Offset the chord midpoint in its oriented normal direction. -/
 @[expose] noncomputable def chordOffset (p q : ℂ) (t : ℝ) : ℂ :=
@@ -209,27 +206,22 @@ theorem exists_split_offsets_of_circle_gaps {z p q : ℂ} {ρ : ℝ}
     simpa [f, chordCoordinate_swap p q] using hsign hq hp hpq.symm (hB x hx)
   have hoff (t : ℝ) : chordCoordinate p q (chordOffset p q t) = t := by
     change ((m + t • (Complex.I * (p - m)) - m) / (p - m)).im = t
-    rw [add_sub_cancel_left, Complex.real_smul]
-    simp only [← mul_assoc, mul_div_cancel_right₀ _ hpm, Complex.mul_im,
-      Complex.ofReal_re, Complex.I_im, mul_one, Complex.ofReal_im, Complex.I_re,
-      mul_zero, add_zero]
+    rw [add_sub_cancel_left, Complex.real_smul, ← mul_assoc, mul_div_cancel_right₀ _ hpm]
+    simp [Complex.mul_im]
   have hpball : ∀ᶠ t in nhds (0 : ℝ), m + t • n ∈ Metric.ball z ρ :=
     (by fun_prop : ContinuousAt (fun t : ℝ => m + t • n) 0).eventually
       (Metric.isOpen_ball.mem_nhds (by simpa using hm))
-  have hmball : ∀ᶠ t in nhds (0 : ℝ), m + (-t) • n ∈ Metric.ball z ρ :=
-    (continuous_neg.tendsto' 0 0 neg_zero).eventually hpball
   have hAP : ∀ᶠ t in nhds (0 : ℝ), ∀ x ∈ A, t < f x :=
     (Filter.eventually_all_finset A).mpr fun x hx =>
       continuousAt_id.eventually_lt continuousAt_const (hsign hp hq hpq (hA x hx))
   have hBP : ∀ᶠ t in nhds (0 : ℝ), ∀ x ∈ B, f x < -t :=
     (Filter.eventually_all_finset B).mpr fun x hx =>
       continuousAt_const.eventually_lt continuousAt_id.neg (by simpa using hneg x hx)
-  obtain ⟨δ, hδ, hδlocal⟩ :=
-    Metric.eventually_nhds_iff.mp (hpball.and (hmball.and (hAP.and hBP)))
-  obtain ⟨ε, hε, hεδ, hεbound⟩ : ∃ ε, 0 < ε ∧ ε < δ ∧ ε < bound := by
-    simpa only [lt_min_iff] using exists_between (lt_min hδ hbound)
-  have hε_dist : dist ε (0 : ℝ) < δ := by rwa [Real.dist_eq, sub_zero, abs_of_pos hε]
-  obtain ⟨ha, hb, hA', hB'⟩ := hδlocal hε_dist
+  obtain ⟨δ, hδ, hδlocal⟩ := Metric.eventually_nhds_iff.mp
+    (hpball.and (((continuous_neg.tendsto' 0 0 neg_zero).eventually hpball).and (hAP.and hBP)))
+  obtain ⟨ε, hε, hεlt⟩ := exists_between (lt_min hδ hbound)
+  obtain ⟨hεδ, hεbound⟩ := lt_min_iff.mp hεlt
+  obtain ⟨ha, hb, hA', hB'⟩ := hδlocal (by rwa [Real.dist_eq, sub_zero, abs_of_pos hε])
   refine ⟨ε, ⟨hε, hεbound⟩, ha, hb, ?_, ?_, ?_⟩ <;> simp only [hoff]
   exacts [by linarith, hA', hB']
 
@@ -237,23 +229,15 @@ private theorem exists_lineMap_eq_of_chordCoordinate_eq_zero {p q x : ℂ}
     (hpq : p ≠ q) (hx : chordCoordinate p q x = 0) :
     ∃ t : ℝ, AffineMap.lineMap p q t = x := by
   let m := midpoint ℝ p q
-  have hd : p - m ≠ 0 := fun h => hpq
-    ((left_eq_midpoint_iff (R := ℝ)).mp (sub_eq_zero.mp h))
+  have hd : p - m ≠ 0 := fun h => hpq ((left_eq_midpoint_iff (R := ℝ)).mp (sub_eq_zero.mp h))
   let w := (x - m) / (p - m)
-  let s := w.re
-  have hw : w = (s : ℂ) := Complex.ext rfl hx
-  have hreal : s • (p - m) + m = x := by
-    simpa only [Complex.real_smul, ← hw, w, div_mul_cancel₀ _ hd] using sub_add_cancel x m
-  have hm : m = AffineMap.lineMap p q (1 / 2 : ℝ) := by
-    simp [m, midpoint, invOf_eq_inv, one_div]
-  refine ⟨(1 - s) / 2, ?_⟩
-  calc
-    _ = AffineMap.lineMap p m (1 - s) := by
-      rw [hm, AffineMap.lineMap_lineMap_right]
-      congr 1
-      ring
-    _ = AffineMap.lineMap m p s := AffineMap.lineMap_apply_one_sub p m s
-    _ = x := by rw [AffineMap.lineMap_apply_module']; exact hreal
+  have hreal : w.re • (p - m) + m = x := by
+    simpa only [Complex.real_smul, ← Complex.ext (z := w) (w := (w.re : ℂ)) rfl hx, w,
+      div_mul_cancel₀ _ hd] using sub_add_cancel x m
+  refine ⟨(1 - w.re) / 2, ?_⟩
+  rw [← hreal, AffineMap.lineMap_apply_module']
+  simp only [m, midpoint_eq_smul_add, invOf_eq_inv]
+  module
 
 private theorem lineMap_parameter_nonneg_of_mem_closedBall {z p q : ℂ} {ρ t : ℝ}
     (hp : p ∈ Metric.sphere z ρ) (hq : q ∈ Metric.sphere z ρ) (hpq : p ≠ q)
@@ -300,40 +284,37 @@ theorem circle_chord_inter_iff_alternates {z p q x y : ℂ} {ρ : ℝ}
   let f := chordCoordinate p q
   have hρ : ρ ≠ 0 := fun h => hpq (by simp_all)
   have inside {a b : ℂ} (ha : a ∈ Metric.sphere z ρ) (hb : b ∈ Metric.sphere z ρ)
-      (hab : a ≠ b) {w : ℂ} (hw : w ∈ openSegment ℝ a b) : w ∈ Metric.ball z ρ := by
-    rw [← interior_closedBall z hρ]
-    exact (strictConvex_closedBall ℝ z ρ).openSegment_subset
+      (hab : a ≠ b) {w : ℂ} (hw : w ∈ openSegment ℝ a b) : w ∈ Metric.ball z ρ :=
+    interior_closedBall z hρ ▸ (strictConvex_closedBall ℝ z ρ).openSegment_subset
       (Metric.sphere_subset_closedBall ha) (Metric.sphere_subset_closedBall hb) hab hw
-  have parameter_mem_Ioo {w : ℂ} {t : ℝ} (hwt : AffineMap.lineMap p q t = w)
-      (hwb : w ∈ Metric.closedBall z ρ) (hpw : p ≠ w) (hwq : w ≠ q) :
-      t ∈ Set.Ioo 0 1 := by
+  have param_Ioo {w : ℂ} {t : ℝ} (hwt : AffineMap.lineMap p q t = w)
+      (hwb : w ∈ Metric.closedBall z ρ) (hpw : p ≠ w) (hwq : w ≠ q) : t ∈ Set.Ioo 0 1 :=
     have ht := lineMap_parameter_mem_Icc_of_mem_closedBall hp hq hpq (hwt ▸ hwb)
-    exact ⟨lt_of_le_of_ne ht.1 fun he => hpw (by simpa [← he] using hwt),
-      lt_of_le_of_ne ht.2 fun he => hwq (by simpa [he] using hwt.symm)⟩
+    ⟨ht.1.lt_of_ne fun he => hpw (by simpa [← he] using hwt),
+      ht.2.lt_of_ne fun he => hwq (by simpa [he] using hwt.symm)⟩
   have f_ne_zero {w : ℂ} (hw : w ∈ Metric.sphere z ρ) (hpw : p ≠ w) (hwq : w ≠ q) :
-      f w ≠ 0 := fun hf => by
-    obtain ⟨t, hwt⟩ := exists_lineMap_eq_of_chordCoordinate_eq_zero hpq hf
-    have ht := parameter_mem_Ioo hwt (Metric.sphere_subset_closedBall hw) hpw hwq
-    exact Set.disjoint_left.mp Metric.sphere_disjoint_ball hw
-      (hwt ▸ inside hp hq hpq (lineMap_mem_openSegment ℝ _ _ ht))
+      f w ≠ 0 := fun hf =>
+    let ⟨_, hwt⟩ := exists_lineMap_eq_of_chordCoordinate_eq_zero hpq hf
+    Set.disjoint_left.mp Metric.sphere_disjoint_ball hw (hwt ▸ inside hp hq hpq
+      (lineMap_mem_openSegment ℝ _ _ (param_Ioo hwt (Metric.sphere_subset_closedBall hw) hpw hwq)))
   have left_zero {a b : ℂ} (hab : a ≠ b) : chordCoordinate a b a = 0 := by
-    have hd : a - midpoint ℝ a b ≠ 0 := fun he => hab
-      ((left_eq_midpoint_iff (R := ℝ)).mp (sub_eq_zero.mp he))
+    have hd : a - midpoint ℝ a b ≠ 0 := fun he =>
+      hab ((left_eq_midpoint_iff (R := ℝ)).mp (sub_eq_zero.mp he))
     simpa only [chordCoordinate, AffineMap.coe_mk, div_self hd] using Complex.one_im
-  have hf₁ : f q = 0 := by simpa [f, chordCoordinate_swap p q] using left_zero hpq.symm
   have himage : f '' openSegment ℝ p q = {0} := by
-    rw [image_openSegment ℝ f, left_zero hpq, hf₁, openSegment_same]
+    rw [image_openSegment ℝ f, left_zero hpq,
+      show f q = 0 by simpa [f, chordCoordinate_swap p q] using left_zero hpq.symm,
+      openSegment_same]
   change _ ↔ Xor (0 < f x) (0 < f y)
   rw [← Cslib.zero_mem_openSegment_iff_xor_pos (f_ne_zero hx hpx hxq)
     (f_ne_zero hy hpy hyq), ← image_openSegment ℝ f]
-  refine ⟨fun ⟨w, hwpq, hwxy⟩ => ⟨w, hwxy, himage.subset (Set.mem_image_of_mem f hwpq)⟩, ?_⟩
-  rintro ⟨w, hw, hf⟩
+  refine ⟨fun ⟨w, hwpq, hwxy⟩ => ⟨w, hwxy, himage.subset (Set.mem_image_of_mem f hwpq)⟩,
+    fun ⟨w, hw, hf⟩ => ?_⟩
   have hb := inside hx hy hxy hw
-  obtain ⟨t, hwt⟩ := exists_lineMap_eq_of_chordCoordinate_eq_zero hpq hf
-  have hpw : p ≠ w := fun he => Set.disjoint_left.mp Metric.sphere_disjoint_ball hp (he ▸ hb)
-  have hwq : w ≠ q := fun he => Set.disjoint_left.mp Metric.sphere_disjoint_ball hq (he ▸ hb)
-  have ht := parameter_mem_Ioo hwt (Metric.ball_subset_closedBall hb) hpw hwq
-  exact ⟨w, hwt ▸ lineMap_mem_openSegment ℝ _ _ ht, hw⟩
+  obtain ⟨_, hwt⟩ := exists_lineMap_eq_of_chordCoordinate_eq_zero hpq hf
+  exact ⟨w, hwt ▸ lineMap_mem_openSegment ℝ _ _ (param_Ioo hwt (Metric.ball_subset_closedBall hb)
+    (fun he => Set.disjoint_left.mp Metric.sphere_disjoint_ball hp (he ▸ hb))
+    (fun he => Set.disjoint_left.mp Metric.sphere_disjoint_ball hq (he ▸ hb))), hw⟩
 
 end Cslib.Polygonal
 
@@ -356,28 +337,19 @@ theorem exists_gap_between_finite_blocks (A B : Finset ℂ) (θ : ℂ → ℝ) (
   let U := insert (cut + 2 * Real.pi) (B.image θ)
   have hL : L.Nonempty := ⟨cut, Finset.mem_insert_self _ _⟩
   have hU : U.Nonempty := ⟨cut + 2 * Real.pi, Finset.mem_insert_self _ _⟩
-  have hlt : L.sup' hL id < U.inf' hU id :=
-    (Finset.sup'_lt_iff hL).mpr fun a ha => (Finset.lt_inf'_iff hU).mpr fun b hb => by
-      rcases Finset.mem_insert.mp ha with rfl | ha <;>
-        rcases Finset.mem_insert.mp hb with rfl | hb
-      · exact lt_add_of_pos_right _ Real.two_pi_pos
-      · obtain ⟨y, hy, rfl⟩ := Finset.mem_image.mp hb
-        exact (hB y hy).1
-      · obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp ha
-        exact (hA x hx).2
-      · obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp ha
-        obtain ⟨y, hy, rfl⟩ := Finset.mem_image.mp hb
-        exact hAB x hx y hy
-  obtain ⟨gap, hlo, hhi⟩ := exists_between hlt
-  refine ⟨gap, ⟨?_, ?_⟩, ?_, ?_⟩
-  · exact (Finset.le_sup' id (Finset.mem_insert_self _ _)).trans_lt hlo
-  · exact hhi.trans_le (Finset.inf'_le id (Finset.mem_insert_self _ _))
-  · intro x hx
-    exact (Finset.le_sup' id (Finset.mem_insert_of_mem
-      (Finset.mem_image.mpr ⟨x, hx, rfl⟩))).trans_lt hlo
-  · intro y hy
-    exact hhi.trans_le (Finset.inf'_le id (Finset.mem_insert_of_mem
-      (Finset.mem_image.mpr ⟨y, hy, rfl⟩)))
+  obtain ⟨gap, hlo, hhi⟩ := exists_between <|
+    (Finset.sup'_lt_iff hL (f := id)).mpr fun a ha =>
+      (Finset.lt_inf'_iff hU (f := id)).mpr fun b hb => by
+        simp only [L, U, Finset.mem_insert, Finset.mem_image] at ha hb
+        rcases ha with rfl | ⟨x, hx, rfl⟩ <;> rcases hb with rfl | ⟨y, hy, rfl⟩
+        exacts [lt_add_of_pos_right _ Real.two_pi_pos, (hB y hy).1, (hA x hx).2, hAB x hx y hy]
+  exact ⟨gap,
+    ⟨(Finset.le_sup' id (Finset.mem_insert_self _ _)).trans_lt hlo,
+      hhi.trans_le (Finset.inf'_le id (Finset.mem_insert_self _ _))⟩,
+    fun x hx => (Finset.le_sup' id
+      (Finset.mem_insert_of_mem (Finset.mem_image_of_mem θ hx))).trans_lt hlo,
+    fun y hy => hhi.trans_le
+      (Finset.inf'_le id (Finset.mem_insert_of_mem (Finset.mem_image_of_mem θ hy)))⟩
 
 /-- Boundary point with the prescribed real angle representative and radius. -/
 @[expose] noncomputable def circlePoint (z : ℂ) (ρ θ : ℝ) : ℂ :=
@@ -453,18 +425,13 @@ theorem circlePoint_of_arg {u : ℂ} (z : ℂ) (s φ : ℝ)
 private theorem im_circlePoint_div {u : ℂ} (hu : u ≠ 0) (z : ℂ) {ρ : ℝ} (hρ : 0 < ρ)
     (θ φ : ℝ) (hφ : (u.arg : Real.Angle) = φ) :
     ((circlePoint z ρ θ - z) / u).im = ρ / ‖u‖ * Real.sin (θ - φ) := by
-  have hdist : dist (circlePoint z ρ θ) z = ρ := circlePoint_mem_sphere z hρ.le θ
-  have hne : circlePoint z ρ θ - z ≠ 0 := by
-    intro he
-    rw [sub_eq_zero.mp he, dist_self] at hdist
-    exact hρ.ne' hdist.symm
-  have harg := Complex.arg_div_coe_angle hne hu
+  have hdist : ‖circlePoint z ρ θ - z‖ = ρ := by
+    simpa only [Metric.mem_sphere, dist_eq_norm] using circlePoint_mem_sphere z hρ.le θ
+  have harg := Complex.arg_div_coe_angle (norm_pos_iff.mp (hdist.symm ▸ hρ)) hu
   rw [arg_circlePoint_sub z hρ θ, hφ, ← Real.Angle.coe_sub] at harg
-  have he := congrArg Real.Angle.sin harg
-  simp only [Real.Angle.sin_coe] at he
-  have hnorm : ‖(circlePoint z ρ θ - z) / u‖ = ρ / ‖u‖ := by
-    rw [norm_div, ← dist_eq_norm, hdist]
-  rw [← hnorm, ← he, Complex.norm_mul_sin_arg]
+  have he : Real.sin ((circlePoint z ρ θ - z) / u).arg = Real.sin (θ - φ) := by
+    simpa only [Real.Angle.sin_coe] using congrArg Real.Angle.sin harg
+  rw [← he, ← Complex.norm_mul_sin_arg, norm_div, hdist]
 
 private theorem exists_circle_point_near_end (z : ℂ) (ρ α β : ℝ) (hαβ : α < β)
     (endTag : Bool) {ε : ℝ} (hε : 0 < ε) :
@@ -472,16 +439,14 @@ private theorem exists_circle_point_near_end (z : ℂ) (ρ α β : ℝ) (hαβ :
     ∃ θ ∈ Ioo α β, |θ - φ| < Real.pi ∧
       circlePoint z ρ θ ∈ Metric.ball (circlePoint z ρ φ) ε := by
   let φ := if endTag then β else α
-  let U := (circlePoint z ρ) ⁻¹' Metric.ball (circlePoint z ρ φ) ε ∩
-    Metric.ball φ Real.pi
   have hcont : Continuous (circlePoint z ρ) := by unfold circlePoint; fun_prop
-  have hU : IsOpen U := (Metric.isOpen_ball.preimage hcont).inter Metric.isOpen_ball
   have hφ : φ ∈ closure (Ioo α β) := by
     rw [closure_Ioo hαβ.ne]
     cases endTag
-    · exact ⟨le_rfl, hαβ.le⟩
-    · exact ⟨hαβ.le, le_rfl⟩
-  obtain ⟨θ, hθ, hbetween⟩ := mem_closure_iff.mp hφ U hU
+    exacts [⟨le_rfl, hαβ.le⟩, ⟨hαβ.le, le_rfl⟩]
+  obtain ⟨θ, hθ, hbetween⟩ := mem_closure_iff.mp hφ
+    ((circlePoint z ρ) ⁻¹' Metric.ball (circlePoint z ρ φ) ε ∩ Metric.ball φ Real.pi)
+    ((Metric.isOpen_ball.preimage hcont).inter Metric.isOpen_ball)
     ⟨Metric.mem_ball_self hε, Metric.mem_ball_self Real.pi_pos⟩
   exact ⟨θ, hbetween, by simpa only [Metric.mem_ball, Real.dist_eq] using hθ.2, hθ.1⟩
 
@@ -518,19 +483,11 @@ private theorem same_gap_origin {p q t x y : Real.Angle}
     sbtw t x y ↔ sbtw p x y := by
   have forward {x y : Real.Angle} (hy : sbtw p y q) (hxy : sbtw p x y) : sbtw t x y :=
     ((hy.cyclic_left.trans_left ht).cyclic_left).trans_left hxy
-  refine ⟨fun h => ?_, forward hy⟩
-  apply sbtw_iff_not_btw.mpr
-  intro hbad
-  have hb : btw p y x := hbad.cyclic_right
-  have hs : sbtw p y x := hb.sbtw_of_not_btw (fun hother => by
-    rcases hb.antisymm hother with heq | heq | heq
-    · exact sbtw_irrefl_left (heq ▸ hy)
-    · exact sbtw_irrefl_right (heq ▸ h)
-    · exact sbtw_irrefl_left (heq ▸ hx))
-  exact h.not_sbtw (forward hx hs).cyclic_left
-
-private theorem sub_midpoint_right (p q : ℂ) : q - midpoint ℝ p q = -(p - midpoint ℝ p q) := by
-  simp only [right_sub_midpoint, left_sub_midpoint, ← smul_neg, neg_sub]
+  refine ⟨fun h => sbtw_iff_not_btw.mpr fun hbad => h.not_sbtw
+    (forward hx (hbad.cyclic_right.sbtw_of_not_btw fun hother => by
+      rcases hbad.cyclic_right.antisymm hother with rfl | rfl | rfl
+      exacts [sbtw_irrefl_left hy, sbtw_irrefl_right h, sbtw_irrefl_left hx])).cyclic_left,
+    forward hy⟩
 
 /-- Reversing the chord interchanges positive and negative normal offsets. -/
 theorem chordOffset_swap (p q : ℂ) (t : ℝ) :
@@ -545,13 +502,12 @@ private theorem normal_complementary {p q : ℂ} (hpq : p ≠ q) :
     ((left_eq_midpoint_iff (R := ℝ)).mp (sub_eq_zero.mp h))
   rw [sub_midpoint_right, Complex.arg_neg_coe_angle hd, ← neg_mul,
     Complex.arg_mul_coe_angle (neg_ne_zero.mpr Complex.I_ne_zero) hd, Complex.arg_neg_I]
-  have h := (sbtw_angle_of_lt_of_span_lt (by linarith [Real.pi_pos] :
-      -(Real.pi / 2) < 0) Real.pi_pos (by linarith [Real.pi_pos])).cyclic_right
-  have htranslate := sbtw_angle_add_right_iff (Real.pi : Real.Angle)
-    (-(Real.pi / 2) : ℝ) 0 ((p - midpoint ℝ p q).arg : Real.Angle)
   simpa only [zero_add, Real.Angle.coe_zero,
     add_comm (Real.pi : Real.Angle) ((p - midpoint ℝ p q).arg : Real.Angle)] using
-    htranslate.mpr h
+    (sbtw_angle_add_right_iff (Real.pi : Real.Angle) (-(Real.pi / 2) : ℝ) 0
+      ((p - midpoint ℝ p q).arg : Real.Angle)).mpr
+      (sbtw_angle_of_lt_of_span_lt (by linarith [Real.pi_pos] : -(Real.pi / 2) < 0)
+        Real.pi_pos (by linarith [Real.pi_pos])).cyclic_right
 
 /-- At all sufficiently small offsets, the connector's outgoing direction has the
 same position relative to two ports as the specified start of their circular block.
@@ -572,41 +528,34 @@ theorem eventually_connector_order_of_circle_arc {z p q x y : ℂ} {ρ : ℝ}
         ((y - z).arg : Real.Angle) := by
   let m := midpoint ℝ p q
   let n := Complex.I * (p - m)
+  have h0 : chordOffset p q 0 = m := by simp [chordOffset, m]
   have hm : m ∈ Metric.ball z ρ := midpoint_mem_ball_of_mem_sphere hp hq hpq
   have hρ : 0 < ρ := (dist_nonneg : 0 ≤ dist m z).trans_lt hm
-  have hne (w : ℂ) (hw : w ∈ Metric.sphere z ρ) : w - m ≠ 0 := by
-    intro h
-    exact Set.disjoint_left.mp Metric.sphere_disjoint_ball hw ((sub_eq_zero.mp h).symm ▸ hm)
   have hpx : p ≠ x := fun h => sbtw_irrefl_left (h ▸ hpxq)
-  have hxq : x ≠ q := fun h => sbtw_irrefl_right (h ▸ hpxq)
   have hpy : p ≠ y := fun h => sbtw_irrefl_left (h ▸ hpyq)
-  have hyq : y ≠ q := fun h => sbtw_irrefl_right (h ▸ hpyq)
   have hxmid := (sbtw_arg_sub_iff_of_mem_ball (Metric.mem_ball_self hρ) hm
-    hp hx hq hpx hxq hpq).mp hpxq
+    hp hx hq hpx (fun h => sbtw_irrefl_right (h ▸ hpxq)) hpq).mp hpxq
   have hymid := (sbtw_arg_sub_iff_of_mem_ball (Metric.mem_ball_self hρ) hm
-    hp hy hq hpy hyq hpq).mp hpyq
+    hp hy hq hpy (fun h => sbtw_irrefl_right (h ▸ hpyq)) hpq).mp hpyq
   have ht : sbtw ((q - m).arg : Real.Angle) ((-n).arg : Real.Angle)
       ((p - m).arg : Real.Angle) := normal_complementary hpq
-  have htx : ((-n).arg : Real.Angle) ≠ ((x - m).arg : Real.Angle) := fun heq =>
-    ht.not_sbtw (heq ▸ hxmid)
-  have hty : ((-n).arg : Real.Angle) ≠ ((y - m).arg : Real.Angle) := fun heq =>
-    ht.not_sbtw (heq ▸ hymid)
-  have hxyarg : ((x - m).arg : Real.Angle) ≠ ((y - m).arg : Real.Angle) :=
-    fun heq => hxy (arg_sub_injective_on_sphere hm hx hy heq)
   have hcont (w : ℂ) (hw : w ∈ Metric.sphere z ρ) :
-      ContinuousAt (fun t : ℝ => ((w - chordOffset p q t).arg : Real.Angle)) 0 := by
-    apply (Complex.continuousAt_arg_coe_angle (by simpa [chordOffset] using hne w hw)).comp
-    unfold chordOffset
-    fun_prop
-  have hlocal := eventually_sbtw_angle_iff (f := fun _ : ℝ => ((-n).arg : Real.Angle))
-    continuousAt_const (hcont x hx) (hcont y hy)
-    (by simpa only [chordOffset, zero_smul, add_zero, m] using htx)
-    (by simpa only [chordOffset, zero_smul, add_zero, m] using hxyarg)
-    (by simpa only [chordOffset, zero_smul, add_zero, m] using hty)
+      ContinuousAt (fun t : ℝ => ((w - chordOffset p q t).arg : Real.Angle)) 0 :=
+    ContinuousAt.comp (g := fun u : ℂ => (u.arg : Real.Angle))
+      (f := fun t : ℝ => w - chordOffset p q t)
+      (Complex.continuousAt_arg_coe_angle fun h => Set.disjoint_left.mp Metric.sphere_disjoint_ball
+        hw ((sub_eq_zero.mp (by rwa [h0] at h)).symm ▸ hm))
+      (by
+        unfold chordOffset
+        fun_prop)
   have horder := (same_gap_origin hxmid hymid ht).trans
     (sbtw_arg_sub_iff_of_mem_ball hm (Metric.mem_ball_self hρ) hp hx hy hpx hxy hpy)
-  filter_upwards [hlocal] with t ht'
-  exact ht'.trans (by simpa [chordOffset, m, n] using horder)
+  refine (eventually_sbtw_angle_iff (f := fun _ : ℝ => ((-n).arg : Real.Angle))
+    continuousAt_const (hcont x hx) (hcont y hy)
+    (fun h => ht.not_sbtw ((h0 ▸ h) ▸ hxmid))
+    (by simpa [h0] using mt (arg_sub_injective_on_sphere hm hx hy) hxy)
+    (fun h => ht.not_sbtw ((h0 ▸ h) ▸ hymid))).mono fun t ht' =>
+      ht'.trans (by simpa [h0, n] using horder)
 
 /-- Finite circle gaps determine two separated interior fans and a connector in the
 exact complementary gap at each center. Empty blocks impose no spurious order condition.
@@ -652,22 +601,21 @@ theorem exists_split_fans_of_circle_gaps {z p q : ℂ} {ρ : ℝ}
       sbtw ((q - z).arg : Real.Angle) ((x - z).arg : Real.Angle)
         ((y - z).arg : Real.Angle)) := by
     simp only [Filter.eventually_all_finset, Filter.eventually_imp_distrib_left]
-    intro x hx y hy hxy
-    simpa only [hqn, chordOffset_swap p q] using eventually_connector_order_of_circle_arc hq hp
-      (hB x hx).1 (hB y hy).1 hpq.symm hxy (hB x hx).2 (hB y hy).2
+    exact fun x hx y hy hxy => by
+      simpa only [hqn, chordOffset_swap p q] using eventually_connector_order_of_circle_arc hq hp
+        (hB x hx).1 (hB y hy).1 hpq.symm hxy (hB x hx).2 (hB y hy).2
   obtain ⟨δ, hδ, hlocal⟩ := Metric.eventually_nhds_iff.mp (hleft.and hright)
   obtain ⟨ε, hε, ha, hb, hsep, hpa, hpb⟩ :=
     exists_split_offsets_of_circle_gaps hp hq hpq A B hA hB hδ
-  obtain ⟨hAorder, hBorder⟩ := hlocal (by rw [Real.dist_eq, sub_zero, abs_of_pos hε.1]; exact hε.2)
-  have hconn : chordOffset p q (-ε) - chordOffset p q ε = (2 * ε) • (-n) := by
-    change (midpoint ℝ p q + (-ε) • n) - (midpoint ℝ p q + ε • n) = (2 * ε) • (-n)
-    module
-  have hconn' : chordOffset p q ε - chordOffset p q (-ε) = (2 * ε) • n := by
-    change (midpoint ℝ p q + ε • n) - (midpoint ℝ p q + (-ε) • n) = (2 * ε) • n
-    module
+  obtain ⟨hAorder, hBorder⟩ := hlocal (y := ε)
+    (by simpa only [Real.dist_eq, sub_zero, abs_of_pos hε.1] using hε.2)
   refine ⟨chordOffset p q ε, ha, chordOffset p q (-ε), hb, hsep, hpa, hpb, ?_, ?_⟩
-  · rwa [hconn, Complex.real_smul, Complex.arg_ofReal_mul (mul_pos (by norm_num) hε.1) _]
-  · rwa [hconn', Complex.real_smul, Complex.arg_ofReal_mul (mul_pos (by norm_num) hε.1) _]
+  · rwa [show chordOffset p q (-ε) - chordOffset p q ε = (2 * ε) • (-n) by
+      dsimp only [chordOffset, n]
+      module, Complex.real_smul, Complex.arg_ofReal_mul (mul_pos two_pos hε.1) _]
+  · rwa [show chordOffset p q ε - chordOffset p q (-ε) = (2 * ε) • n by
+      dsimp only [chordOffset, n]
+      module, Complex.real_smul, Complex.arg_ofReal_mul (mul_pos two_pos hε.1) _]
 
 /-- Two finite consecutive blocks of actual circle ports determine separated interior
 fans and a straight connector in their prescribed insertion slots. Only the actual
@@ -694,19 +642,18 @@ theorem exists_split_fans_of_finite_blocks {z : ℂ} {ρ : ℝ} (hρ : 0 < ρ)
     exists_circle_gaps_of_finite_blocks hρ A B θ cut hA hB hAB
   obtain ⟨a, ha, b, hb, hsep, hpa, hpb, horderA, horderB⟩ :=
     exists_split_fans_of_circle_gaps hp hq hpq A B
-      (fun x hx => ⟨(hA x hx).1, hAgaps x hx⟩)
-      (fun x hx => ⟨(hB x hx).1, hBgaps x hx⟩)
-  refine ⟨a, ha, b, hb, chordCoordinate p q, hsep, hpa, hpb, ?_, ?_⟩
-  · intro x hx y hy hxy
-    have h := horderA x hx y hy hxy
-    rw [hpangle, (hA x hx).2.2, (hA y hy).2.2] at h
-    exact h.trans (sbtw_angle_cut_iff_lt (hA x hx).2.1 (hA y hy).2.1)
-  · intro x hx y hy hxy
-    have h := horderB x hx y hy hxy
-    rw [hqangle, (hB x hx).2.2, (hB y hy).2.2] at h
-    exact h.trans (sbtw_angle_cut_iff_lt
-      ⟨hBgap x hx, by linarith [(hB x hx).2.1.2, hgap.1]⟩
-      ⟨hBgap y hy, by linarith [(hB y hy).2.1.2, hgap.1]⟩)
+      (fun x hx => ⟨(hA x hx).1, hAgaps x hx⟩) (fun x hx => ⟨(hB x hx).1, hBgaps x hx⟩)
+  refine ⟨a, ha, b, hb, chordCoordinate p q, hsep, hpa, hpb, fun x hx y hy hxy => ?_,
+    fun x hx y hy hxy => ?_⟩
+  · simpa only [hpangle, (hA x hx).2.2, (hA y hy).2.2] using
+      (horderA x hx y hy hxy).trans (by
+        rw [hpangle, (hA x hx).2.2, (hA y hy).2.2]
+        exact sbtw_angle_cut_iff_lt (hA x hx).2.1 (hA y hy).2.1)
+  · simpa only [hqangle, (hB x hx).2.2, (hB y hy).2.2] using
+      (horderB x hx y hy hxy).trans (by
+        rw [hqangle, (hB x hx).2.2, (hB y hy).2.2]
+        exact sbtw_angle_cut_iff_lt ⟨hBgap x hx, by linarith [(hB x hx).2.1.2, hgap.1]⟩
+          ⟨hBgap y hy, by linarith [(hB y hy).2.1.2, hgap.1]⟩)
 
 end Cslib.Polygonal
 
@@ -733,33 +680,26 @@ theorem exists_reverse_ordered_angle_lift (n : ℕ) (dir : Fin (n + 1) → Real.
     (AddCircle.equivIco (2 * Real.pi) base φ).property
   have ho : L (dir (Fin.last n)) = base := by
     conv_lhs => rw [← Real.Angle.coe_toReal (dir (Fin.last n))]
-    exact AddCircle.equivIco_coe_of_mem (p := 2 * Real.pi)
-      (a := base) ⟨le_rfl, by linarith [Real.pi_pos]⟩
+    exact AddCircle.equivIco_coe_of_mem (p := 2 * Real.pi) (a := base)
+      ⟨le_rfl, by linarith [Real.pi_pos]⟩
   have hstrict (i : Fin (n + 1)) (hi : i ≠ Fin.last n) : base < L (dir i) :=
     lt_of_le_of_ne (hmem _).1 fun heq => hi (hinj (by
       rw [← hcoe (dir i), ← hcoe (dir (Fin.last n)), ho, heq]))
   let M := Finset.univ.sup' Finset.univ_nonempty fun i => L (dir i)
-  have hM : M < base + 2 * Real.pi :=
-    (Finset.sup'_lt_iff _).mpr fun i _ => (hmem (dir i)).2
-  let ε := (base + 2 * Real.pi - M) / 2
-  refine ⟨base - ε, L, fun i => ?_, hcoe, fun i j => ?_⟩
-  · have hMi : L (dir i) ≤ M := Finset.le_sup' (fun i => L (dir i)) (Finset.mem_univ i)
-    have hlo := (hmem (dir i)).1
-    constructor <;> dsimp only [ε] <;> linarith
-  · by_cases hij : i = j
-    · subst hij
-      simp
-    by_cases hi : i = Fin.last n
-    · subst hi
-      rw [ho]
-      exact iff_of_true (hstrict j (Ne.symm hij)) (Fin.lt_last_iff_ne_last.mpr (Ne.symm hij))
-    by_cases hj : j = Fin.last n
-    · subst hj
-      rw [ho]
-      exact iff_of_false (not_lt.mpr (hmem _).1) (not_lt.mpr (Fin.le_last i))
-    have h := sbtw_angle_cut_iff_lt
-      ⟨hstrict i hi, (hmem _).2⟩ ⟨hstrict j hj, (hmem _).2⟩
-    rw [hcoe, hcoe, ← ho, hcoe] at h
-    exact h.symm.trans (horder i j hi hj hij)
+  have hM : M < base + 2 * Real.pi := (Finset.sup'_lt_iff _).mpr fun i _ => (hmem (dir i)).2
+  refine ⟨base - (base + 2 * Real.pi - M) / 2, L, fun i =>
+    ⟨by linarith [(hmem (dir i)).1],
+      by linarith [Finset.le_sup' (fun i => L (dir i)) (Finset.mem_univ i)]⟩, hcoe, fun i j => ?_⟩
+  rcases eq_or_ne i j with rfl | hij
+  · simp
+  rcases eq_or_ne i (Fin.last n) with rfl | hi
+  · rw [ho]
+    exact iff_of_true (hstrict j (Ne.symm hij)) (Fin.lt_last_iff_ne_last.mpr (Ne.symm hij))
+  rcases eq_or_ne j (Fin.last n) with rfl | hj
+  · rw [ho]
+    exact iff_of_false (not_lt.mpr (hmem _).1) (not_lt.mpr (Fin.le_last i))
+  rw [← horder i j hi hj hij]
+  simpa only [hcoe, ← ho] using
+    (sbtw_angle_cut_iff_lt ⟨hstrict i hi, (hmem _).2⟩ ⟨hstrict j hj, (hmem _).2⟩).symm
 
 end Cslib.Polygonal

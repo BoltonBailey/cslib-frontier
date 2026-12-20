@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 public import Mathlib.Topology.Homeomorph.Lemmas
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
 import CslibFrontier.Foundations.Geometry.Polygonal.CutTransport
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Topology.Algebra.Group.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -48,17 +47,14 @@ namespace Cslib.Polygonal
 private noncomputable def profile (h r y : ℝ) : ℝ :=
   max 0 (min 1 (2 - 2 * |y - h| / r))
 
-private theorem profile_continuous (h r : ℝ) : Continuous (profile h r) := by
-  fun_prop [profile]
-
 private theorem profile_inner {h r y : ℝ} (hr : 0 < r) (hy : |y - h| ≤ r / 2) :
     profile h r y = 1 := by
-  have hq : 2 * |y - h| / r ≤ 1 := by rw [div_le_iff₀ hr]; linarith
+  have hq : 2 * |y - h| / r ≤ 1 := (div_le_iff₀ hr).mpr (by linarith)
   rw [profile, min_eq_left (by linarith), max_eq_right zero_le_one]
 
 private theorem profile_outer {h r y : ℝ} (hr : 0 < r) (hy : r ≤ |y - h|) :
     profile h r y = 0 := by
-  have hq : 2 ≤ 2 * |y - h| / r := by rw [le_div_iff₀ hr]; linarith
+  have hq : 2 ≤ 2 * |y - h| / r := (le_div_iff₀ hr).mpr (by linarith)
   rw [profile, min_eq_right (by linarith), max_eq_left (by linarith)]
 
 private theorem profile_nonpos {h r y : ℝ} (hr : r ≤ 0) : profile h r y = 1 := by
@@ -72,13 +68,10 @@ private noncomputable def coordinateShear (h r d : ℝ) : ℝ × ℝ ≃ₜ ℝ 
   { Equiv.prodShear (Equiv.refl ℝ) (fun y => Equiv.addLeft (d * profile h r y)) with
     continuous_toFun := by
       change Continuous (fun z : ℝ × ℝ => (z.1, d * profile h r z.1 + z.2))
-      exact continuous_fst.prodMk
-        ((continuous_const.mul ((profile_continuous h r).comp continuous_fst)).add continuous_snd)
+      fun_prop [profile]
     continuous_invFun := by
       change Continuous (fun z : ℝ × ℝ => (z.1, -(d * profile h r z.1) + z.2))
-      exact continuous_fst.prodMk
-        ((continuous_const.mul ((profile_continuous h r).comp continuous_fst)).neg.add
-          continuous_snd) }
+      fun_prop [profile] }
 
 /-- The actual horizontal plateau shear. It has an explicit inverse for arbitrary displacement.
 For nonpositive width the same formula is the global translation by `d`; geometric band
@@ -122,16 +115,16 @@ private noncomputable abbrev strictCuts (h r : ℝ) (a b : ℂ) : Finset ℝ :=
 private theorem profile_lower {h r y : ℝ} (hr : 0 < r)
     (hy : y ∈ Set.Icc (h - r) (h - r / 2)) :
     profile h r y = 2 + 2 * (y - h) / r := by
-  have h1 : 2 * (y - h) / r ≤ -1 := by rw [div_le_iff₀ hr]; linarith [hy.2]
-  have h2 : -2 ≤ 2 * (y - h) / r := by rw [le_div_iff₀ hr]; linarith [hy.1]
+  have h1 : 2 * (y - h) / r ≤ -1 := (div_le_iff₀ hr).mpr (by linarith [hy.2])
+  have h2 : -2 ≤ 2 * (y - h) / r := (le_div_iff₀ hr).mpr (by linarith [hy.1])
   rw [profile, abs_of_nonpos (by linarith [hy.2]), mul_neg, neg_div, sub_neg_eq_add,
     min_eq_right (by linarith), max_eq_right (by linarith)]
 
 private theorem profile_upper {h r y : ℝ} (hr : 0 < r)
     (hy : y ∈ Set.Icc (h + r / 2) (h + r)) :
     profile h r y = 2 - 2 * (y - h) / r := by
-  have h1 : 1 ≤ 2 * (y - h) / r := by rw [le_div_iff₀ hr]; linarith [hy.1]
-  have h2 : 2 * (y - h) / r ≤ 2 := by rw [div_le_iff₀ hr]; linarith [hy.2]
+  have h1 : 1 ≤ 2 * (y - h) / r := (le_div_iff₀ hr).mpr (by linarith [hy.1])
+  have h2 : 2 * (y - h) / r ≤ 2 := (div_le_iff₀ hr).mpr (by linarith [hy.2])
   rw [profile, abs_of_nonneg (by linarith [hy.1]), min_eq_right (by linarith),
     max_eq_right (by linarith)]
 
@@ -376,45 +369,32 @@ private theorem rawShear_germ {h r : ℝ} (hr : 0 < r) (p : Route) (d : ℝ) (b 
   obtain ⟨j, α, β, hα, hαβ, hβ, hn, he⟩ :=
     Route.eval_mapAtCuts (c := Complex.imCLM.toLinearMap.toAffineMap)
       (shear_lineMap h hr d) p (q.endSegment b)
-  change ∀ y ∈ levels h r, ¬(min (p.eval j α).im (p.eval j β).im < y ∧
-    y < max (p.eval j α).im (p.eval j β).im) at hn
-  have hzero : q.AtEnd (q.endSegment b) (Route.endTime b 0) b := by
-    cases b <;> simp [Route.AtEnd, q.position_near_end]
-  have hpzero : p.position j (AffineMap.lineMap α β (Route.endTime b 0)) =
-      if b then (p.segments : ℝ) else 0 :=
-    ((he (Route.endTime b 0) (Route.endTime_mem b (Set.left_mem_Icc.2 zero_le_one))).2 b).mp hzero
-  cases b
-  · simp only [Route.endTime, Bool.false_eq_true, ↓reduceIte, AffineMap.lineMap_apply_zero,
-      Route.position] at hpzero
-    have hj0 : j.val = 0 := by cast_linarith
-    obtain rfl : j = 0 := Fin.ext hj0
-    obtain rfl : α = 0 := by cast_linarith
-    have hdif := shear_difference_flat hr d ha (b := p.eval 0 β) (by
-      simpa only [Route.eval, AffineMap.lineMap_apply_zero, Route.endpoint, Bool.false_eq_true,
-        ↓reduceIte, Route.start, Fin.castSucc_zero] using hn)
-    refine ⟨β, by linarith, ?_⟩
-    have hp1 : p.eval 0 β = p.endpoint false + β • p.germ false := p.eval_near_end false β
-    rw [← one_smul ℝ (q.germ false), eq_sub_of_add_eq' (q.eval_near_end false 1).symm,
-      Route.endTime, ite_eq_right Bool.false_ne_true, (he 1 (Set.right_mem_Icc.2 zero_le_one)).1,
-      AffineMap.lineMap_apply_one, Route.endpoint_mapAtCuts
-        (c := Complex.imCLM.toLinearMap.toAffineMap) (shear_lineMap h hr d) p false,
-      hdif, hp1, add_sub_cancel_left]
-  · simp only [Route.endTime, ↓reduceIte, sub_zero, AffineMap.lineMap_apply_one,
-      Route.position, Route.segments, Nat.cast_add, Nat.cast_one] at hpzero
-    obtain rfl : β = 1 := by cast_linarith [j.isLt]
-    obtain rfl : j = Fin.last p.bends := Fin.ext (by cast_linarith)
-    have hdif := shear_difference_flat hr d ha (b := p.eval (Fin.last p.bends) α) (by
-      simpa only [Route.eval, AffineMap.lineMap_apply_one, Route.endpoint, ↓reduceIte,
-        Route.finish, Fin.succ_last, Route.segments, min_comm, max_comm] using hn)
-    refine ⟨1 - α, by linarith, ?_⟩
-    have hp1 : p.eval (Fin.last p.bends) α = p.endpoint true + (1 - α) • p.germ true := by
-      simpa only [Route.endTime, Route.endSegment, ↓reduceIte, sub_sub_cancel] using
-        p.eval_near_end true (1 - α)
-    rw [← one_smul ℝ (q.germ true), eq_sub_of_add_eq' (q.eval_near_end true 1).symm,
-      Route.endTime, ite_eq_left rfl, sub_self, (he 0 (Set.left_mem_Icc.2 zero_le_one)).1,
-      AffineMap.lineMap_apply_zero, Route.endpoint_mapAtCuts
-        (c := Complex.imCLM.toLinearMap.toAffineMap) (shear_lineMap h hr d) p true,
-      hdif, hp1, add_sub_cancel_left]
+  have hpend : p.AtEnd j (AffineMap.lineMap α β (Route.endTime b 0)) b :=
+    ((he _ (Route.endTime_mem b ⟨le_rfl, zero_le_one⟩)).2 b).mp (q.atEnd_near_end_zero b)
+  have hstep : ∃ c : ℝ, 0 < c ∧
+      p.eval j (AffineMap.lineMap α β (Route.endTime b 1)) = p.endpoint b + c • p.germ b ∧
+      ∀ y ∈ levels h r, ¬(min (p.endpoint b).im
+          (p.eval j (AffineMap.lineMap α β (Route.endTime b 1))).im < y ∧
+        y < max (p.endpoint b).im
+          (p.eval j (AffineMap.lineMap α β (Route.endTime b 1))).im) := by
+    cases b
+    · obtain ⟨rfl, rfl⟩ := (p.atEnd_false_iff j ⟨hα, hαβ.le.trans hβ⟩).mp
+        (by simpa [Route.endTime] using hpend)
+      refine ⟨β, hαβ, by simpa [Route.endTime, Route.endSegment] using p.eval_near_end false β, ?_⟩
+      simpa [Route.endTime, Route.endpoint, Route.start, Route.eval_zero] using hn
+    · obtain ⟨rfl, rfl⟩ := (p.atEnd_true_iff j ⟨hα.trans hαβ.le, hβ⟩).mp
+        (by simpa [Route.endTime] using hpend)
+      refine ⟨1 - α, sub_pos.mpr hαβ, ?_, ?_⟩
+      · simpa [Route.endTime, Route.endSegment] using p.eval_near_end true (1 - α)
+      · simpa [Route.endTime, Route.endpoint, Route.finish, Route.segments, Route.eval_one,
+          min_comm, max_comm] using hn
+  obtain ⟨c, hc, hp1, hhn⟩ := hstep
+  refine ⟨c, hc, ?_⟩
+  rw [← one_smul ℝ (q.germ b), eq_sub_of_add_eq' (q.eval_near_end b 1).symm,
+    (he _ (Route.endTime_mem b ⟨zero_le_one, le_rfl⟩)).1,
+    Route.endpoint_mapAtCuts (c := Complex.imCLM.toLinearMap.toAffineMap)
+      (shear_lineMap h hr d) p b,
+    shear_difference_flat hr d ha hhn, hp1, add_sub_cancel_left]
 
 namespace Route
 

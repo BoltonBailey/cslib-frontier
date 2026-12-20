@@ -56,15 +56,12 @@ theorem exists_small_smul_eq_of_arg_eq {u v : ℂ} (hu : u ≠ 0) (hv : v ≠ 0)
     (harg : u.arg = v.arg) {δ : ℝ} (hδ : 0 < δ) :
     ∃ s ∈ Set.Ioo 0 δ, ∃ t ∈ Set.Ioo 0 δ, s • u = t • v := by
   obtain ⟨a, b, ha, hb, hab⟩ := (Complex.sameRay_of_arg_eq harg).exists_pos hu hv
-  have hk : 0 < a + b + 1 := by linarith
-  have hsmall (c : ℝ) (hc : 0 < c) (hck : c < a + b + 1) :
-      δ / (a + b + 1) * c ∈ Set.Ioo 0 δ := by
-    constructor
-    · exact mul_pos (div_pos hδ hk) hc
-    · rw [div_mul_eq_mul_div, div_lt_iff₀ hk]
-      exact mul_lt_mul_of_pos_left hck hδ
-  refine ⟨δ / (a + b + 1) * a, hsmall a ha (by linarith),
-    δ / (a + b + 1) * b, hsmall b hb (by linarith), ?_⟩
+  have hk : 0 < a + b := add_pos ha hb
+  have hlt {x : ℝ} (hx : x < a + b) : δ / (a + b) * x < δ := by
+    rw [div_mul_eq_mul_div, div_lt_iff₀ hk]
+    nlinarith
+  refine ⟨δ / (a + b) * a, ⟨by positivity, hlt (by linarith)⟩,
+    δ / (a + b) * b, ⟨by positivity, hlt (by linarith)⟩, ?_⟩
   rw [mul_smul, mul_smul, hab]
 
 namespace Route
@@ -99,7 +96,7 @@ reversed local orientation. -/
 theorem position_near_end (b : Bool) (t : ℝ) :
     p.position (p.endSegment b) (endTime b t) =
       if b then (p.segments : ℝ) - t else t := by
-  cases b <;> simp [position, endSegment, endTime, segments]; ring
+  cases b <;> simp [position, endSegment, endTime, segments, add_sub_assoc]
 
 /-- A strictly internal outgoing time is strictly internal to the entire chain. -/
 theorem position_near_end_mem (b : Bool) {t : ℝ} (ht : t ∈ Set.Ioo 0 1) :
@@ -107,6 +104,11 @@ theorem position_near_end_mem (b : Bool) {t : ℝ} (ht : t ∈ Set.Ioo 0 1) :
   rw [position_near_end]
   cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
     constructor <;> cast_linarith [Nat.le_add_left 1 p.bends, ht.1, ht.2]
+
+/-- Outgoing time `0` at either end is that end of the route. -/
+theorem atEnd_near_end_zero (b : Bool) :
+    p.AtEnd (p.endSegment b) (endTime b 0) b := by
+  cases b <;> simp [AtEnd, position_near_end]
 
 /-- Strictly internal outgoing parameters are neither end of the entire route. -/
 theorem not_atEnd_near_end (b c : Bool) {t : ℝ} (ht : t ∈ Set.Ioo 0 1) :
@@ -128,19 +130,14 @@ theorem exists_ball_only_incident_segments {ι : Type*} [Finite ι] (a b : ι �
       z ∈ segment ℝ (a i) (b i) := by
   classical
   let K : Set ℂ := ⋃ i, if z ∈ segment ℝ (a i) (b i) then ∅ else segment ℝ (a i) (b i)
-  have hc : IsClosed K := by
-    apply isClosed_iUnion_of_finite
-    intro i
+  have hc : IsClosed K := isClosed_iUnion_of_finite fun i => by
     split_ifs
     · exact isClosed_empty
     · rw [segment_eq_image_lineMap]
-      exact (isCompact_Icc.image AffineMap.lineMap_continuous).isClosed
-  have hz : z ∈ Kᶜ := by simp [K]
-  obtain ⟨ε, hε, hball⟩ := Metric.isOpen_iff.mp hc.isOpen_compl z hz
-  refine ⟨ε, hε, fun i w hw hseg => ?_⟩
-  by_contra hzi
-  apply hball hw
-  exact Set.mem_iUnion.mpr ⟨i, by simpa only [hzi, ↓reduceIte] using hseg⟩
+      exact (isCompact_Icc.image (AffineMap.lineMap_continuous (R := ℝ))).isClosed
+  obtain ⟨ε, hε, hball⟩ := Metric.isOpen_iff.mp hc.isOpen_compl z (by simp [K])
+  exact ⟨ε, hε, fun i w hw hseg => by_contra fun hzi =>
+    hball hw (Set.mem_iUnion.mpr ⟨i, by simpa only [hzi, ↓reduceIte] using hseg⟩)⟩
 
 /-- Common interior points of two distinct indexed segments of an arrangement. -/
 @[expose] def openSegmentCrossings {ι : Type*} (a b : ι → ℂ) : Set ℂ :=
@@ -161,29 +158,21 @@ theorem exists_openSegment_crossing_neighborhoods {ι : Type*} [Finite ι] (a b 
           Disjoint (Metric.closedBall z (ρ z)) (segment ℝ (a i) (b i)) := by
   classical
   let C := openSegmentCrossings a b
-  let P := {p : ι × ι // p.1 ≠ p.2}
-  let T (p : P) := openSegment ℝ (a p.val.1) (b p.val.1) ∩
-    openSegment ℝ (a p.val.2) (b p.val.2)
-  have hC : C = ⋃ p : P, T p := Set.ext fun z =>
-    ⟨fun ⟨i, j, hij, hi, hj⟩ => Set.mem_iUnion.mpr ⟨⟨(i, j), hij⟩, hi, hj⟩, fun hz =>
-      let ⟨p, hi, hj⟩ := Set.mem_iUnion.mp hz
-      ⟨p.val.1, p.val.2, p.property, hi, hj⟩⟩
+  have hC : C = ⋃ p : {p : ι × ι // p.1 ≠ p.2},
+      openSegment ℝ (a p.val.1) (b p.val.1) ∩ openSegment ℝ (a p.val.2) (b p.val.2) :=
+    Set.ext fun z => ⟨fun ⟨i, j, hij, hi, hj⟩ => Set.mem_iUnion.mpr ⟨⟨(i, j), hij⟩, hi, hj⟩,
+      fun hz => let ⟨p, hi, hj⟩ := Set.mem_iUnion.mp hz; ⟨p.val.1, p.val.2, p.property, hi, hj⟩⟩
   have hfinite : C.Finite := hC ▸ Set.finite_iUnion fun p =>
     (hpair p.val.1 p.val.2 p.property).finite
   have : Finite S := hS.to_subtype
-  let A : ι ⊕ S → ℂ := Sum.elim a Subtype.val
-  let B : ι ⊕ S → ℂ := Sum.elim b Subtype.val
-  choose η hη hseg using exists_ball_only_incident_segments A B
-  obtain ⟨ρ, hpos, hdisj, hball⟩ := Metric.exists_pairwiseDisjoint_closedBall
-    hfinite (Set.injOn_id C) (U := fun z => Metric.ball z (η z))
-    (fun z _ => Metric.ball_mem_nhds _ (hη z))
-  refine ⟨hfinite, ρ, hpos, hdisj, fun z hz => ⟨Set.disjoint_left.mpr ?_, ?_⟩⟩
-  · intro w hw hws
-    have hzz : z ∈ segment ℝ w w := hseg z (Sum.inr ⟨w, hws⟩) w (hball z hz hw)
-      (left_mem_segment ℝ w w)
-    rw [segment_same, Set.mem_singleton_iff] at hzz
-    exact Set.disjoint_left.mp havoid hz (hzz.symm ▸ hws)
-  · intro i hi
-    exact Set.disjoint_left.mpr fun w hw hs => hi (hseg z (Sum.inl i) w (hball z hz hw) hs)
+  choose η hη hseg using exists_ball_only_incident_segments (Sum.elim a (Subtype.val : S → ℂ))
+    (Sum.elim b (Subtype.val : S → ℂ))
+  obtain ⟨ρ, hpos, hdisj, hball⟩ := Metric.exists_pairwiseDisjoint_closedBall hfinite
+    (Set.injOn_id C) (U := fun z => Metric.ball z (η z)) (fun z _ => Metric.ball_mem_nhds _ (hη z))
+  refine ⟨hfinite, ρ, hpos, hdisj, fun z hz => ⟨Set.disjoint_left.mpr fun w hw hws => ?_,
+    fun i hi => Set.disjoint_left.mpr fun w hw hs => hi (hseg z (.inl i) w (hball z hz hw) hs)⟩⟩
+  have hzz := hseg z (.inr ⟨w, hws⟩) w (hball z hz hw) (left_mem_segment ℝ w w)
+  simp only [Sum.elim_inr, segment_same, Set.mem_singleton_iff] at hzz
+  exact Set.disjoint_left.mp havoid hz (hzz.symm ▸ hws)
 
 end Cslib.Polygonal

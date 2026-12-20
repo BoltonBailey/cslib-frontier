@@ -98,28 +98,20 @@ namespace Cslib.Polygonal.Route
 /-- Evaluating the single-segment route is Mathlib's full real affine interpolation. -/
 theorem eval_line (a b : ℂ) (i : Fin (line a b).segments) (t : ℝ) :
     (line a b).eval i t = AffineMap.lineMap a b t := by
-  have hi : i = (0 : Fin 1) := Subsingleton.elim (α := Fin 1) _ _
-  subst i
+  obtain rfl : i = (0 : Fin 1) := Subsingleton.elim (α := Fin 1) _ _
   rfl
 
 /-- The full continuous support of a single-segment route is its actual real segment. -/
 theorem support_line (a b : ℂ) : (line a b).support = segment ℝ a b := by
   ext z
-  rw [(Route.line a b).mem_support_iff, segment_eq_image_lineMap]
-  constructor
-  · rintro ⟨i, t, ht, heq⟩
-    exact ⟨t, ht, (Route.eval_line a b i t).symm.trans heq⟩
-  · rintro ⟨t, ht, heq⟩
-    exact ⟨0, t, ht, (Route.eval_line a b 0 t).trans heq⟩
+  simp only [(Route.line a b).mem_support_iff, segment_eq_image_lineMap, Set.mem_image, eval_line]
+  exact ⟨fun ⟨_, t, ht, h⟩ => ⟨t, ht, h⟩, fun ⟨t, ht, h⟩ => ⟨0, t, ht, h⟩⟩
 
 /-- A segment joining distinct points is a simple polygonal route. -/
-theorem isSimple_line {a b : ℂ} (hab : a ≠ b) : (line a b).IsSimple := by
-  intro i j s t _ _ heq
-  left
-  rw [eval_line, eval_line] at heq
-  have hst : s = t := AffineMap.lineMap_injective ℝ hab heq
-  have hij : i = j := Subsingleton.elim (α := Fin 1) _ _
-  rw [hij, hst]
+theorem isSimple_line {a b : ℂ} (hab : a ≠ b) : (line a b).IsSimple :=
+  fun i j s t _ _ heq => .inl <| by
+    rw [eval_line, eval_line] at heq
+    rw [Subsingleton.elim (α := Fin 1) i j, AffineMap.lineMap_injective ℝ hab heq]
 
 /-- Nondegeneracy is necessary as well as sufficient, even if a route is allowed to close. -/
 theorem isSimple_line_iff (a b : ℂ) : (line a b).IsSimple ↔ a ≠ b :=
@@ -181,19 +173,17 @@ theorem translate_line (a b z : ℂ) :
   change z + (if i = 0 then a else b) = if i = 0 then z + a else z + b
   split <;> rfl
 
+private theorem support_affineMap (p : Route) (f : ℂ →ᵃ[ℝ] ℂ) :
+    (Route.mk p.bends (fun i => f (p.point i))).support = f '' p.support := by
+  change (⋃ j : Fin p.segments, segment ℝ (f (p.point j.castSucc)) (f (p.point j.succ))) =
+    f '' (⋃ j : Fin p.segments, segment ℝ (p.point j.castSucc) (p.point j.succ))
+  rw [Set.image_iUnion]
+  exact Set.iUnion_congr fun j => (image_segment ℝ f _ _).symm
+
 /-- Translation carries the entire continuous support to its translated image. -/
 theorem support_translate (p : Route) (z : ℂ) :
-    (p.translate z).support = (fun w => z + w) '' p.support := by
-  ext w
-  constructor
-  · intro hw
-    obtain ⟨i, t, ht, heq⟩ := ((p.translate z).mem_support_iff w).mp hw
-    refine ⟨p.eval i t, p.at_mem_support i ht, ?_⟩
-    exact (eval_translate p z i t).symm.trans heq
-  · rintro ⟨v, hv, rfl⟩
-    obtain ⟨i, t, ht, heq⟩ := (p.mem_support_iff v).mp hv
-    exact ((p.translate z).mem_support_iff _).mpr
-      ⟨i, t, ht, (eval_translate p z i t).trans (congrArg (fun x => z + x) heq)⟩
+    (p.translate z).support = (fun w => z + w) '' p.support :=
+  support_affineMap p (AffineMap.const ℝ ℂ z + AffineMap.id ℝ ℂ)
 
 /-- Translating a simple route preserves simplicity at every real segment parameter. -/
 theorem IsSimple.translate {p : Route} (hp : p.IsSimple) (z : ℂ) :
@@ -322,14 +312,8 @@ theorem germ_mulComplex (u : ℂ) (p : Route) (b : Bool) :
 /-- Complex multiplication carries the complete continuous support to its image,
 including degenerate or closed routes and the zero factor. -/
 theorem support_mulComplex (u : ℂ) (p : Route) :
-    (mulComplex u p).support = (fun z => u * z) '' p.support := by
-  let f : ℂ →ₗ[ℝ] ℂ := (LinearMap.mulLeft ℂ u).restrictScalars ℝ
-  change (⋃ j : Fin p.segments, segment ℝ (f (p.point j.castSucc)) (f (p.point j.succ))) =
-    f '' (⋃ j : Fin p.segments, segment ℝ (p.point j.castSucc) (p.point j.succ))
-  rw [Set.image_iUnion]
-  congr 1
-  funext j
-  exact (image_segment ℝ f.toAffineMap _ _).symm
+    (mulComplex u p).support = (fun z => u * z) '' p.support :=
+  support_affineMap p ((LinearMap.mulLeft ℂ u).restrictScalars ℝ).toAffineMap
 
 /-- Nonzero complex multiplication preserves actual simplicity and both closed-end alternatives. -/
 theorem IsSimple.mulComplex {p : Route} (hp : p.IsSimple) {u : ℂ} (hu : u ≠ 0) :
@@ -411,22 +395,16 @@ theorem segmentCuts_first_last (levels : Finset ℝ) (a b : ℝ) :
       (segmentCuts levels a b)[(segmentCuts levels a b).length - 1]'(by
         have := segmentCuts_length_ge_two levels a b; omega) = 1 := by
   let L := segmentCuts levels a b
-  have hmono := (segmentCuts_sorted levels a b).strictMono_get
-  have hzero : (0 : ℝ) ∈ L := mem_segmentCuts.mpr (Or.inl rfl)
-  have hone : (1 : ℝ) ∈ L := mem_segmentCuts.mpr (Or.inr (Or.inl rfl))
-  obtain ⟨i, hi⟩ := List.mem_iff_get.mp hzero
-  obtain ⟨j, hj⟩ := List.mem_iff_get.mp hone
+  have hmono := (segmentCuts_sorted levels a b).strictMono_get.monotone
+  obtain ⟨i, hi⟩ := List.mem_iff_get.mp (mem_segmentCuts.mpr (.inl rfl) : (0 : ℝ) ∈ L)
+  obtain ⟨j, hj⟩ := List.mem_iff_get.mp (mem_segmentCuts.mpr (.inr (.inl rfl)) : (1 : ℝ) ∈ L)
   have hlen : 2 ≤ L.length := segmentCuts_length_ge_two levels a b
-  constructor
-  · apply le_antisymm
-    · exact (hmono.monotone (show (⟨0, by dsimp only [L] at *; omega⟩ : Fin L.length) ≤ i from
-        Nat.zero_le _)).trans_eq hi
-    · exact (segmentCuts_mem_Icc (List.get_mem L _)).1
-  · apply le_antisymm
-    · exact (segmentCuts_mem_Icc (List.get_mem L _)).2
-    · exact hj.symm.trans_le (hmono.monotone (show j ≤
-        (⟨L.length - 1, by dsimp only [L] at *; omega⟩ : Fin L.length) from
-          Nat.le_sub_one_of_lt j.isLt))
+  exact ⟨le_antisymm
+      ((hmono (show (⟨0, by omega⟩ : Fin L.length) ≤ i from Nat.zero_le _)).trans_eq hi)
+      (segmentCuts_mem_Icc (List.get_mem L _)).1,
+    le_antisymm (segmentCuts_mem_Icc (List.get_mem L _)).2
+      (hj.symm.trans_le (hmono (show j ≤ (⟨L.length - 1, by omega⟩ : Fin L.length) from
+        Nat.le_sub_one_of_lt j.isLt)))⟩
 
 private theorem segmentCuts_adjacent_no_level_real {levels : Finset ℝ} {a b : ℝ} {k : ℕ}
     (hk : k + 1 < (segmentCuts levels a b).length) :
@@ -437,38 +415,27 @@ private theorem segmentCuts_adjacent_no_level_real {levels : Finset ℝ} {a b : 
         (max (AffineMap.lineMap a b (segmentCuts levels a b)[k])
           (AffineMap.lineMap a b (segmentCuts levels a b)[k + 1])) := by
   set L := segmentCuts levels a b
-  let α := L[k]
-  let β := L[k + 1]
   have hmono := (segmentCuts_sorted levels a b).strictMono_get
-  have hαβ : α < β := hmono (show (⟨k, by omega⟩ : Fin L.length) < ⟨k + 1, hk⟩ from
+  have hαβ : L[k] < L[k + 1] := hmono (show (⟨k, by omega⟩ : Fin L.length) < ⟨k + 1, hk⟩ from
     Nat.lt_succ_self k)
   have hα := segmentCuts_mem_Icc (List.getElem_mem (l := L) (by omega : k < L.length))
   have hβ := segmentCuts_mem_Icc (List.getElem_mem (l := L) hk)
   intro y hy hbetween
-  simp only [Set.mem_Ioo, AffineMap.lineMap_apply_ring'] at hbetween
-  have hne : b - a ≠ 0 := by
-    intro he
-    simp only [he, mul_zero, zero_add, min_self, max_self] at hbetween
-    exact (not_lt_of_ge hbetween.1.le) hbetween.2
-  let t := (y - a) / (b - a)
-  have ht_eq : t * (b - a) + a = y := by rw [div_mul_cancel₀ _ hne, sub_add_cancel]
-  have ht : α < t ∧ t < β := by
-    rcases lt_or_gt_of_ne hne with hneg | hpos
-    · have he : β * (b - a) + a < α * (b - a) + a := by
-        linarith [mul_lt_mul_of_neg_right hαβ hneg]
-      rw [min_eq_right he.le, max_eq_left he.le] at hbetween
-      exact ⟨(mul_lt_mul_right_of_neg hneg).mp (by linarith [hbetween.2]),
-        (mul_lt_mul_right_of_neg hneg).mp (by linarith [hbetween.1])⟩
-    · have he : α * (b - a) + a < β * (b - a) + a := by
-        linarith [mul_lt_mul_of_pos_right hαβ hpos]
-      rw [min_eq_left he.le, max_eq_right he.le] at hbetween
-      exact ⟨(mul_lt_mul_iff_left₀ hpos).mp (by linarith [hbetween.1]),
-        (mul_lt_mul_iff_left₀ hpos).mp (by linarith [hbetween.2])⟩
+  have hne : b - a ≠ 0 := fun he => by
+    simp only [Set.mem_Ioo, AffineMap.lineMap_apply_ring', he, mul_zero, zero_add,
+      min_self, max_self] at hbetween
+    exact hbetween.1.not_ge hbetween.2.le
+  have hne' : AffineMap.lineMap a b L[k] ≠ AffineMap.lineMap a b L[k + 1] :=
+    (AffineMap.lineMap_injective ℝ (sub_ne_zero.mp hne).symm).ne hαβ.ne
+  rw [← openSegment_eq_Ioo' hne', ← image_openSegment ℝ (AffineMap.lineMap a b),
+    openSegment_eq_Ioo hαβ] at hbetween
+  obtain ⟨t, ht, hty⟩ := hbetween
+  have hteq : (y - a) / (b - a) = t := by
+    rw [← hty, AffineMap.lineMap_apply_ring', add_sub_cancel_right, mul_div_cancel_right₀ _ hne]
   have htm : t ∈ segmentInteriorCuts levels a b := by
     rw [segmentInteriorCuts, ite_eq_right (sub_ne_zero.mp hne), Finset.mem_filter]
-    exact ⟨Finset.mem_image.mpr ⟨y, hy, rfl⟩,
-      lt_of_le_of_lt hα.1 ht.1, lt_of_lt_of_le ht.2 hβ.2⟩
-  obtain ⟨j, hj⟩ := List.mem_iff_get.mp (mem_segmentCuts.mpr (Or.inr (Or.inr htm)))
+    exact ⟨Finset.mem_image.mpr ⟨y, hy, hteq⟩, hα.1.trans_lt ht.1, ht.2.trans_le hβ.2⟩
+  obtain ⟨j, hj⟩ := List.mem_iff_get.mp (mem_segmentCuts.mpr (.inr (.inr htm)))
   have hkj : k < j.val := (hmono.lt_iff_lt (a := ⟨k, by omega⟩)).mp (hj ▸ ht.1)
   have hjk : j.val < k + 1 := (hmono.lt_iff_lt (b := ⟨k + 1, hk⟩)).mp (hj ▸ ht.2)
   omega
@@ -477,18 +444,18 @@ private theorem segmentCuts_adjacent_no_level_real {levels : Finset ℝ} {a b : 
 theorem segmentCuts_cover {levels : Finset ℝ} {a b : ℝ} {t : ℝ} (ht : t ∈ Set.Icc 0 1) :
     ∃ (k : ℕ) (hk : k + 1 < (segmentCuts levels a b).length),
       (segmentCuts levels a b)[k] ≤ t ∧ t ≤ (segmentCuts levels a b)[k + 1] := by
-  set L := segmentCuts levels a b
+  let L := segmentCuts levels a b
   change ∃ (k : ℕ) (hk : k + 1 < L.length), L[k] ≤ t ∧ t ≤ L[k + 1]
   have hlen : 2 ≤ L.length := segmentCuts_length_ge_two levels a b
   have hends : L[0] = 0 ∧ L[L.length - 1] = 1 := segmentCuts_first_last levels a b
   by_cases ht1 : t = 1
   · refine ⟨L.length - 2, by omega,
       (segmentCuts_mem_Icc (List.getElem_mem (l := L) (by omega))).2.trans_eq ht1.symm, ?_⟩
-    simp only [show L.length - 2 + 1 = L.length - 1 by omega, hends.2, ht1, le_refl]
-  · let f : Fin (L.length - 1 + 1) → ℝ := fun j => L[j.val]'(by have := j.isLt; omega)
-    obtain ⟨i, hlo, hhi⟩ := Fin.exists_le_lt_adjacent (f := f) (x := t)
-      (by simpa only [f, Fin.val_zero, hends.1] using ht.1)
-      (by simpa only [f, Fin.val_last, hends.2] using lt_of_le_of_ne ht.2 ht1)
+    simp only [show L.length - 2 + 1 = L.length - 1 by omega, hends.2, ht1, le_rfl]
+  · obtain ⟨i, hlo, hhi⟩ := Fin.exists_le_lt_adjacent
+      (f := fun j : Fin (L.length - 1 + 1) => L[j.val]'(by have := j.isLt; omega)) (x := t)
+      (by simpa only [Fin.val_zero, hends.1] using ht.1)
+      (by simpa only [Fin.val_last, hends.2] using lt_of_le_of_ne ht.2 ht1)
     exact ⟨i.val, by have := i.isLt; omega, hlo, hhi.le⟩
 
 /-- Every listed parameter except the final endpoint is strictly below one. -/
@@ -496,15 +463,14 @@ theorem segmentCuts_dropLast_bounds {levels : Finset ℝ} {a b : ℝ} {t : ℝ}
     (ht : t ∈ (segmentCuts levels a b).dropLast) : 0 ≤ t ∧ t < 1 := by
   let L := segmentCuts levels a b
   obtain ⟨i, hi⟩ := List.mem_iff_get.mp ht
-  have hlen : 2 ≤ L.length := segmentCuts_length_ge_two levels a b
   have hilt : i.val < L.length - 1 := by simpa only [List.length_dropLast] using i.isLt
-  have hil : i.val < L.length := by omega
+  have hil : i.val < L.length := lt_of_lt_of_le hilt (Nat.sub_le _ _)
   have ht' : L[i.val] = t := by simpa only [List.get_eq_getElem, List.getElem_dropLast] using hi
-  constructor
-  · exact ht' ▸ (segmentCuts_mem_Icc (List.getElem_mem hil)).1
-  · have hm : L[i.val] < L[L.length - 1] := (segmentCuts_sorted levels a b).strictMono_get
-      (show (⟨i.val, hil⟩ : Fin L.length) < ⟨L.length - 1, by omega⟩ from hilt)
-    rwa [ht', (segmentCuts_first_last levels a b).2] at hm
+  refine ⟨ht' ▸ (segmentCuts_mem_Icc (List.getElem_mem hil)).1, ?_⟩
+  have hm := (segmentCuts_sorted levels a b).strictMono_get
+    (show (⟨i.val, hil⟩ : Fin L.length) < ⟨L.length - 1, by omega⟩ from hilt)
+  rwa [List.get_eq_getElem, List.get_eq_getElem, ht',
+    (segmentCuts_first_last levels a b).2] at hm
 
 /-- No level lies strictly between consecutive sample coordinates, for any real affine
 coordinate on the plane. -/
