@@ -13,7 +13,7 @@ import CslibFrontier.Probability.SmallBias.Pointwise
 distribution `X` on `t` bits has every point probability within `ε` of `2⁻ᵗ`, and lies within
 statistical distance `2 ^ (t / 2) ε` of uniform. A point mass on one bit is `1`-biased, and its
 point probability `1` is exactly `1 / 2` from `2⁻¹`, so the pointwise bound
-`|2ᵗ Pr[X = x] - 1| ≤ (2ᵗ - 1) ε` of `IsSmallBias.abs_mul_mass_sub_one_le` is attained. -/
+`|2ᵗ Pr[X = x] - 1| ≤ (2ᵗ - 1) ε` of `IsSmallBias.abs_density_sub_one_le` is attained. -/
 
 set_option linter.privateModule false
 
@@ -26,7 +26,8 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι] {ε : ℝ} {X : PMF (ι → 
 -- Exercise 8.34, pointwise bound, as printed (`ε ≥ 0`, which holds whenever `t ≥ 1`).
 example (hX : IsSmallBias ε X) (hε : 0 ≤ ε) (x : ι → Bool) :
     |(X x).toReal - 1 / 2 ^ Fintype.card ι| ≤ ε := by
-  have h := hX.abs_mul_mass_sub_one_le x
+  have h := hX.abs_density_sub_one_le x
+  rw [density_apply] at h
   have hpos : (0 : ℝ) < 2 ^ Fintype.card ι := by positivity
   have heq : (X x).toReal - 1 / 2 ^ Fintype.card ι =
       (2 ^ Fintype.card ι * (X x).toReal - 1) / 2 ^ Fintype.card ι := by

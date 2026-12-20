@@ -12401,6 +12401,7 @@ public import CslibFrontier.Foundations.MeasureTheory.Integral.Lebesgue.Multipli
 public import CslibFrontier.Computability.Circuit.Boolean.Rectifier.Asymptotic
 public import CslibFrontier.DataStructure.CountMin.Program
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.RupComplete
+public import CslibFrontier.Probability.BitString.Density
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierMergeSectors
 public import CslibFrontier.Computability.PolyTime.ParityFactorEval.Amplifier
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Bits

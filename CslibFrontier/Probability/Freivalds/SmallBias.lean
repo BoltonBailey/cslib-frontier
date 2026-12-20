@@ -98,8 +98,8 @@ private theorem abs_mul_prob_mulVec_zero_sub_one_le_of_smallBias
       X.toOuterMeasure {x | A *ᵥ (fun j => bitEquiv.symm (x j)) = 0} := by
     rw [PMF.map_apply_eq_toOuterMeasure]
     exact congrArg X.toOuterMeasure (Set.ext hevent)
-  have h := hf.abs_mul_mass_sub_one_le 0
-  simpa only [Fintype.card_fin, hmass] using h
+  have h := hf.abs_density_sub_one_le 0
+  simpa only [density_apply, Fintype.card_fin, hmass] using h
 
 /-- The joint probability that two `𝔽₂` matrices agree on every probe from one `ε`-biased
 block is within `(1 - 2 ^ (-t * r)) * ε` of `2 ^ (-t * r)`, in division-free form, where

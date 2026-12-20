@@ -20,10 +20,10 @@ namespace DiscrepancyLiftingTests
 /-- Uniform parity biases certify exact atom masses, including the empty cube. -/
 example (n : ℕ) (z : Fin n → Bool) :
     |2 ^ n * ((PMF.uniformOfFintype (Fin n → Bool)) z).toReal - 1| ≤ 0 := by
-  have h := abs_mul_mass_sub_one_le_of_bias_le (ι := Fin n)
+  have h := abs_density_sub_one_le_of_bias_le (ι := Fin n)
     (PMF.uniformOfFintype (Fin n → Bool)) (ε := 0) (by norm_num)
     (fun S hS => by simp [bias_uniformOfFintype, hS.ne_empty]) z
-  simpa only [Fintype.card_fin] using h
+  simpa only [density_apply, Fintype.card_fin] using h
 
 /-- A point mass has maximal singleton bias. -/
 example : bias (PMF.pure (fun _ : Fin 1 => false)) {0} = 1 := by

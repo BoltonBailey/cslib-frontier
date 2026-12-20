@@ -18,9 +18,11 @@ Bit strings add coordinatewise modulo two, `(x + y) i = (x i ^^ y i)`, through M
 ring structure on `Bool`. Adding a fixed string permutes the cube, so the uniform expectation is
 translation invariant (`Fintype.expect_add_left`), and the characters turn sums into products
 (`BitString.chi_add`). The *convolution* of two real functions on the cube averages
-`f y * g (x + y)` over `y` (`BitString.convolution`); it is commutative
-(`BitString.convolution_comm`), and its Fourier coefficients are the products of the coefficients
-of the factors (`BitString.fourierCoeff_convolution`) [O'Donnell, Section 1.5][ODonnell2014].
+`f y * g (x + y)` over `y` (`BitString.convolution`); it is commutative and associative
+(`BitString.convolution_comm`, `BitString.convolution_assoc`)
+[O'Donnell, Exercise 1.25][ODonnell2014], and its Fourier coefficients are the products of the
+coefficients of the factors (`BitString.fourierCoeff_convolution`)
+[O'Donnell, Section 1.5][ODonnell2014].
 
 ## Main definitions
 
@@ -28,7 +30,8 @@ of the factors (`BitString.fourierCoeff_convolution`) [O'Donnell, Section 1.5][O
 
 ## Main results
 
-* `Cslib.BitString.convolution_comm`: convolution is commutative.
+* `Cslib.BitString.convolution_comm`, `Cslib.BitString.convolution_assoc`: convolution is
+  commutative and associative.
 * `Cslib.BitString.fourierCoeff_convolution`: the convolution theorem.
 
 ## References
@@ -50,7 +53,7 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 noncomputable def convolution (f g : (ι → Bool) → ℝ) (x : ι → Bool) : ℝ :=
   𝔼 y, f y * g (x + y)
 
-/-- Convolution is commutative. -/
+/-- Convolution is commutative [O'Donnell, Exercise 1.25][ODonnell2014]. -/
 theorem convolution_comm (f g : (ι → Bool) → ℝ) : convolution f g = convolution g f := by
   funext x
   rw [convolution, ← Fintype.expect_add_left _ x]
@@ -67,5 +70,11 @@ theorem fourierCoeff_convolution (f g : (ι → Bool) → ℝ) (S : Finset ι) :
   simp only [convolution, expect_mul, mul_assoc]
   rw [expect_comm]
   simp only [← mul_expect, h]
+
+/-- Convolution is associative [O'Donnell, Exercise 1.25][ODonnell2014]. The book asks for a
+proof from the definition; this one compares Fourier coefficients. -/
+theorem convolution_assoc (f g h : (ι → Bool) → ℝ) :
+    convolution f (convolution g h) = convolution (convolution f g) h :=
+  fourierCoeff_injective <| funext fun S => by simp only [fourierCoeff_convolution, mul_assoc]
 
 end Cslib.BitString

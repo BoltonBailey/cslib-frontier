@@ -77,9 +77,9 @@ theorem nonleaking_of_parity_bias_le (g : Fin m → Fin m → Bool)
       |bias (gadgetOutputLaw g Y hY I x) S| ≤
         (1 / 2 : ℝ) * (1 / (2 * I.card) : ℝ) ^ S.card)
     (β : Fin n → Bool) : (#Y : ℝ) ≤ 2 ^ (#I + 1) * #(gadgetFiber g Y I x β) := by
-  have h := abs_mul_mass_sub_one_le_of_bias_le (gadgetOutputLaw g Y hY I x)
+  have h := abs_density_sub_one_le_of_bias_le (gadgetOutputLaw g Y hY I x)
     (ε := 1 / 2) (by norm_num) (by simpa only [Fintype.card_coe] using hbias) (I.restrict β)
-  rw [gadgetOutputLaw_apply] at h
+  rw [density_apply, gadgetOutputLaw_apply] at h
   simp only [Fintype.card_coe] at h
   have hy : (0 : ℝ) < #Y := by exact_mod_cast card_pos.mpr hY
   have hmul := mul_le_mul_of_nonneg_right (abs_le.mp h).1 hy.le
@@ -107,9 +107,9 @@ theorem gadgetFiber_card_le_of_high_order_bias_le (g : Fin m → Fin m → Bool)
     · simp [hi]
     · have : (0 : ℝ) < I.card := by exact_mod_cast Nat.pos_of_ne_zero hi
       exact le_of_eq (by dsimp [q]; field_simp)
-  have hm := mul_mass_le_card_add_one_of_high_order_bias_le (gadgetOutputLaw g Y hY I x)
+  have hm := density_le_card_add_one_of_high_order_bias_le (gadgetOutputLaw g Y hY I x)
     ht (by positivity) hq1 (by simpa only [Fintype.card_coe] using hiq) hbias (I.restrict β)
-  rw [gadgetOutputLaw_apply] at hm
+  rw [density_apply, gadgetOutputLaw_apply] at hm
   simp only [Fintype.card_coe] at hm
   have hy : (0 : ℝ) < #Y := by exact_mod_cast card_pos.mpr hY
   simpa only [mul_assoc, div_mul_cancel₀ _ hy.ne'] using mul_le_mul_of_nonneg_right hm hy.le

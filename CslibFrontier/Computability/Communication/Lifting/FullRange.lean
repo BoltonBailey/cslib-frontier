@@ -39,12 +39,12 @@ theorem exists_pair_of_parity_bias_le (p : PMF X) (q : PMF Y) (F : X → Y → �
     (z : ι → Bool) : ∃ x ∈ p.support, ∃ y ∈ q.support, F x y = z := by
   classical
   let law := p.bind fun x => q.map (F x)
-  have hbound := abs_mul_mass_sub_one_le_of_bias_le law hε (fun S hS => by
+  have hbound := abs_density_sub_one_le_of_bias_le law hε (fun S hS => by
     rw [bias_bind_map_eq]
     exact hbias S hS) z
   have hz : z ∈ law.support := by
     by_contra hn
-    rw [(law.apply_eq_zero_iff z).mpr hn, ENNReal.toReal_zero, mul_zero] at hbound
+    rw [density_apply, (law.apply_eq_zero_iff z).mpr hn, ENNReal.toReal_zero, mul_zero] at hbound
     norm_num at hbound
     linarith
   supp_cases hz [law] with ⟨x, hx, y, hy, rfl⟩
