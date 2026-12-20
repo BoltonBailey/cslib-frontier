@@ -2658,6 +2658,7 @@ public import CslibFrontier.Foundations.Data.List.FlatMapPositions
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.GLAmpCircuit
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.BesselIntegrals
 public import CslibFrontier.Computability.Circuit.Boolean.FirstOrder
+public import CslibFrontier.Computability.Languages.Code.SolidBlocks
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Bareiss.ActiveReach
 public import CslibFrontier.Foundations.LinearAlgebra.LinearSolve
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.JaegerFlowsVeblenTaitAndPetersenTwoFactors.Internal.Flows
