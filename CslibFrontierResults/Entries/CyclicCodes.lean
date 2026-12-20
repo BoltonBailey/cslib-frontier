@@ -8,10 +8,10 @@ module
 -- upstream: local-only (result registry collection)
 
 import CslibFrontierResults.Registry
-import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicCodes
+import CslibFrontier.Foundations.Data.Code.CyclicParityCheck
 
 /-!
-# Generator matrices of cyclic codes
+# Generator and parity-check matrices of cyclic codes
 -/
 
 register_result "cyclic-generator-matrix" where
@@ -38,3 +38,25 @@ register_result "cyclic-generator-matrix" where
     deg g, truncated at zero. \
     Roth takes a monic divisor of X^n - 1 and displays the matrix for positive dimension. \
     Without the divisibility condition the polynomial code need not be cyclic."
+
+register_result "cyclic-parity-check-matrix" where
+  title := "Parity-check matrix of a cyclic code"
+  topic := "coding theory"
+  sources := [
+    { paper := Roth2006, theorem := "Proposition 8.3", locator := "Ch. 8, §8.2, p. 246" }
+  ]
+  theorems := [
+    Cslib.Code.parityCheckCode_cyclicParityCheck,
+    Cslib.Code.rank_cyclicParityCheck
+  ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside agent codex-source-cyclic-split checked Roth, Introduction to Coding \
+    Theory, Cambridge 2006, corrected reprint 2007, printed pp. 245–246. Verified the shifts, \
+    syndrome coefficients, rank and kernel in Proposition 8.3, including (8.4). See \
+    https://github.com/cslib-community/cslib-frontier/pull/19114#pullrequestreview-6428367056"
+  scope := "Over any field, for every n and g h = X^n - 1, the n - deg h shifted rows \
+    of descending coefficients of h have kernel exactly the words divisible by g in \
+    ascending coefficient order. At n = 0 both codes contain only the empty word. \
+    Roth takes g monic and n positive. Scaling g by a nonzero scalar \
+    inversely scales the matrix, preserving its kernel. This includes zero and full codes. \
+    The rank formula holds for every nonzero h over an integral domain."
