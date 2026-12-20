@@ -13,7 +13,6 @@ import all CslibFrontier.Computability.Complexity.Classes.EXP.TruthTableHierarch
 import all CslibFrontier.Computability.Complexity.Classes.EXP.TruthTableHierarchy.Separations
 import all CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.ChengHoza
 import all CslibFrontier.Computability.Complexity.Classes.PP.AllenderTC0
-import all CslibFrontier.Computability.Complexity.Classes.PP.Vinodchandran
 import all CslibFrontier.Computability.Complexity.Classes.ParityP.SumCheckCollapse
 import all
   CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant.Internal.DescendingEval
@@ -109,18 +108,6 @@ example (query : WireQuery) (witness : List Bool) (slotZero hasSlot slotTrue : B
         (query, witness, slotZero, hasSlot, slotTrue) := rfl
 
 end CslibFrontierTests.Computability.Complexity.Classes.PP.AllenderTC0Enc
-
-namespace CslibFrontierTests.Computability.Complexity.Classes.PP.VinodchandranEnc
-
-open Cslib.Complexity
-open Turing.MultiTapeTM
-
-example (target : SharpSATTarget) (tape : List Bool) (prefixVals : List ℕ) (point : ℕ) :
-    encSCOracleCall ⟨target, tape, prefixVals, point⟩ =
-      encProd encSharpSATTarget (encProd encBits (encProd (encList encUnary) encUnary))
-        (target, tape, prefixVals, point) := rfl
-
-end CslibFrontierTests.Computability.Complexity.Classes.PP.VinodchandranEnc
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.ParityP.SumCheckCollapseEnc
 

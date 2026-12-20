@@ -15,26 +15,18 @@ public import CslibFrontier.Computability.Complexity.Classes.Promise.Randomized
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.NP.SelfReduction
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Complexity.Classes.RP.Closure
 import CslibFrontier.Computability.Complexity.Classes.RP.Reduction
-import CslibFrontier.Computability.Complexity.Classes.RepeatedTrials
 import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani.Collapse
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Complexity.Problems.SAT.Units
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Zero-error self-reduction from one-sided randomized reductions to promise problems
@@ -124,25 +116,17 @@ variable {α β γ : Type}
 
 /-! ### Part 1: Combinators on `PolyTimeOracleProgram`, `coRP^Q`, and `ZPP^Q` -/
 
-private theorem polyTimeOracleProgram_preprocess {input : α ↪ List Bool} {middle : β ↪ List Bool}
-    {output : γ ↪ List Bool} {Admissible : Set (List Bool) → Prop} {Spec : (β → γ) → Prop}
-    {Spec' : (α → γ) → Prop} (hf : PolyTimeOracleProgram middle output Admissible Spec)
-    {g : α → β} (hg : ComputableInPolyTime g input middle)
-    (himp : ∀ f : β → γ, Spec f → Spec' (fun a => f (g a))) :
-    PolyTimeOracleProgram input output Admissible Spec' :=
-  let ⟨prog, hcert, hspec⟩ := hf
-  ⟨fun a => prog (g a), hcert.preprocess hg, fun A hA => himp _ (hspec A hA)⟩
-
 private theorem polyTimeOracleProgram_map {input : α ↪ List Bool} {middle : β ↪ List Bool}
     {output : γ ↪ List Bool} {Admissible : Set (List Bool) → Prop} {Spec : (α → β) → Prop}
     {Spec' : (α → γ) → Prop} (hf : PolyTimeOracleProgram input middle Admissible Spec)
     {g : β → γ} (hg : ComputableInPolyTime g middle output)
     (himp : ∀ f : α → β, Spec f → Spec' (fun a => g (f a))) :
-    PolyTimeOracleProgram input output Admissible Spec' := by
-  obtain ⟨prog, hcert, hspec⟩ := hf
-  refine ⟨fun a => g <$> prog a, hcert.map hg, fun A hA => ?_⟩
-  convert himp _ (hspec A hA) using 1
-  ext a; rw [OracleComp.interpret_map]; rfl
+    PolyTimeOracleProgram input output Admissible Spec' :=
+  let ⟨prog, hcert, hspec⟩ := hf
+  ⟨fun a => g <$> prog a, hcert.map hg, fun A hA => by
+    convert himp _ (hspec A hA) using 1
+    ext a
+    exact OracleComp.interpret_map ..⟩
 
 /-- The decision problems whose complements lie in `RP` relative to a promise problem `Q` under
 encoding `encQ`: `coRP^Q`. A single polynomial-time oracle algorithm witnesses membership against
@@ -202,15 +186,11 @@ theorem ZPPWithPromiseOracle_subset_ZPPWithOracle {Q : PromiseProblem β} {encQ 
 
 open Classical in
 private theorem solvedBy_ofSet_encBits_iff {O A : Set (List Bool)} :
-    ((PromiseProblem.ofSet O).SolvedBy fun w => decide (encBits w ∈ A)) ↔ A = O := by
-  constructor
-  · rintro ⟨hyes, hno⟩
-    ext w
-    exact ⟨fun hw => by_contra fun hnot =>
-        Bool.false_ne_true ((hno w hnot).symm.trans (decide_eq_true hw)),
-      fun hw => of_decide_eq_true (hyes w hw)⟩
-  · rintro rfl
-    exact ⟨fun _ hw => decide_eq_true hw, fun _ hw => decide_eq_false hw⟩
+    ((PromiseProblem.ofSet O).SolvedBy fun w => decide (encBits w ∈ A)) ↔ A = O :=
+  ⟨fun ⟨hyes, hno⟩ => Set.ext fun w =>
+    ⟨fun hw => by_contra fun hnot => by simpa [hw] using hno w hnot,
+      fun hw => of_decide_eq_true (hyes w hw)⟩,
+   fun h => h ▸ ⟨fun _ hw => decide_eq_true hw, fun _ hw => decide_eq_false hw⟩⟩
 
 /-- For a total bit-string language `O`, `RPWithPromiseOracle (ofSet O) encBits` agrees with
 `RPWithOracle O`. -/
@@ -268,43 +248,29 @@ theorem ZPPWithPromiseOracle_subset_coRPWithPromiseOracle (Q : PromiseProblem β
   fun _ hL => ZPPWithPromiseOracle_subset_RPWithPromiseOracle Q encQ enc
     (compl_mem_ZPPWithPromiseOracle hL)
 
-/-- **`RP^Q ∩ coRP^Q ⊆ ZPP^Q`**: one combined polynomial-time oracle program runs the `RP^Q`
-verifier on the first block of coins and the `coRP^Q` verifier on the second block, outputting
-`some true`, `some false`, or `none`. -/
-private theorem RPWithPromiseOracle_inter_coRPWithPromiseOracle_subset_ZPPWithPromiseOracle
-    (Q : PromiseProblem β) (encQ : β ↪ List Bool) (enc : α ↪ List Bool) :
-    RPWithPromiseOracle Q encQ enc ∩ coRPWithPromiseOracle Q encQ enc ⊆
-      ZPPWithPromiseOracle Q encQ enc := by
-  classical
-  rintro L ⟨⟨p₁, prog₁, hcert₁, hspec₁⟩, ⟨p₂, prog₂, hcert₂, hspec₂⟩⟩
-  let combine : Bool × Bool → Option Bool :=
-    fun b => if b.1 then some true else if b.2 then some false else none
-  let pre₁ (x : α × List Bool) : α × List Bool := (x.1, x.2.take (p₁.eval (enc x.1).length))
-  let pre₂ (x : α × List Bool) : α × List Bool := (x.1, x.2.drop (p₁.eval (enc x.1).length))
-  let prog (x : α × List Bool) : WordQueryComp Unit (Option Bool) :=
-    combine <$> (do
-      let b₁ ← prog₁ (pre₁ x)
-      (fun b₂ => (b₁, b₂)) <$> prog₂ (pre₂ x))
-  refine ⟨p₁ + p₂, prog, ?_, fun A hA => ?_⟩
-  · refine IsOraclePPTOn.isOraclePolyTimeOn ?_
-    have hcert₁' := hcert₁.isOraclePPTOn
-    have hcert₂' := hcert₂.isOraclePPTOn
-    simp only [prog, OracleComp.interpret_map, OracleComp.interpret_bind]
-    realize_ppt [combine, pre₁, pre₂]
-  · convert decidesWithZeroError_combine (hspec₁ A hA) (hspec₂ A hA) using 1
-    ext x
-    simp only [prog, combine, pre₁, pre₂, OracleComp.interpret_map, OracleComp.interpret_bind]
-    rfl
-
 /-- **`ZPP^Q = RP^Q ∩ coRP^Q`** relative to every promise problem `Q`. -/
 theorem ZPPWithPromiseOracle_eq_RPWithPromiseOracle_inter_coRPWithPromiseOracle
     (Q : PromiseProblem β) (encQ : β ↪ List Bool) (enc : α ↪ List Bool) :
     ZPPWithPromiseOracle Q encQ enc =
-      RPWithPromiseOracle Q encQ enc ∩ coRPWithPromiseOracle Q encQ enc :=
-  Set.Subset.antisymm
+      RPWithPromiseOracle Q encQ enc ∩ coRPWithPromiseOracle Q encQ enc := by
+  classical
+  refine Set.Subset.antisymm
     (Set.subset_inter (ZPPWithPromiseOracle_subset_RPWithPromiseOracle Q encQ enc)
       (ZPPWithPromiseOracle_subset_coRPWithPromiseOracle Q encQ enc))
-    (RPWithPromiseOracle_inter_coRPWithPromiseOracle_subset_ZPPWithPromiseOracle Q encQ enc)
+    fun L ⟨⟨p₁, prog₁, hcert₁, hspec₁⟩, ⟨p₂, prog₂, hcert₂, hspec₂⟩⟩ => ?_
+  refine ⟨p₁ + p₂, fun x =>
+      (fun b : Bool × Bool => if b.1 then some true else if b.2 then some false else none) <$> (do
+        let b₁ ← prog₁ (x.1, x.2.take (p₁.eval (enc x.1).length))
+        (fun b₂ => (b₁, b₂)) <$> prog₂ (x.1, x.2.drop (p₁.eval (enc x.1).length))),
+    IsOraclePPTOn.isOraclePolyTimeOn ?_, fun A hA => ?_⟩
+  · have hcert₁' := hcert₁.isOraclePPTOn
+    have hcert₂' := hcert₂.isOraclePPTOn
+    simp only [OracleComp.interpret_map, OracleComp.interpret_bind]
+    realize_ppt
+  · convert decidesWithZeroError_combine (hspec₁ A hA) (hspec₂ A hA) using 1
+    ext x
+    simp only [OracleComp.interpret_map, OracleComp.interpret_bind]
+    rfl
 
 /-- **`RP^Q` is closed under polynomial-time many-one reductions.** -/
 theorem PolyTimeReducible.mem_RPWithPromiseOracle {Q : PromiseProblem γ} {encQ : γ ↪ List Bool}
@@ -313,34 +279,29 @@ theorem PolyTimeReducible.mem_RPWithPromiseOracle {Q : PromiseProblem γ} {encQ 
     L ∈ RPWithPromiseOracle Q encQ encA := by
   classical
   obtain ⟨g, hg, hiff⟩ := h
-  obtain ⟨p, hprog⟩ := hM
+  obtain ⟨p, prog, hcert, hspec⟩ := hM
   obtain ⟨c, d, hlen⟩ := hg.polyBounded_length.exists_le
   let r : Polynomial ℕ := p.comp (Polynomial.C c * (Polynomial.X + 1) ^ d)
   have hpr (a : α) : p.eval (encB (g a)).length ≤ r.eval (encA a).length := by
-    simp only [r, Polynomial.eval_comp, Polynomial.eval_mul, Polynomial.eval_C,
-      Polynomial.eval_pow, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_one]
-    exact Polynomial.monotone_eval p (hlen a)
-  refine ⟨r, polyTimeOracleProgram_preprocess hprog
-    (g := fun x : α × List Bool => (g x.1, x.2.take (p.eval (encB (g x.1)).length)))
-    (by fun_prop) fun V hV a => ⟨fun ha => ?_, fun ha w => ?_⟩⟩
-  · set m := p.eval (encB (g a)).length
-    set K := r.eval (encA a).length
-    have hmK : m ≤ K := hpr a
-    have htk := BitString.card_filter_take hmK (fun u => V (g a, u) = true)
-    have h1 := Nat.mul_le_mul_left (2 ^ (K - m)) ((hV (g a)).1 ((hiff a).mp ha))
-    rw [← pow_add, Nat.sub_add_cancel hmK] at h1
-    change 2 ^ K ≤ 2 * (univ.filter fun w : Fin K → Bool =>
-      V (g a, (List.ofFn w).take m) = true).card
-    rw [htk]
+    simpa [r] using Polynomial.monotone_eval p (hlen a)
+  refine ⟨r, fun x => prog (g x.1, x.2.take (p.eval (encB (g x.1)).length)),
+    hcert.preprocess
+      (g := fun x : α × List Bool => (g x.1, x.2.take (p.eval (encB (g x.1)).length)))
+      (by fun_prop),
+    fun A hA a => ⟨fun ha => ?_, fun ha w => ?_⟩⟩
+  · let V (y : β × List Bool) : Bool := OracleComp.interpret (m := Id) (languageOracle A) (prog y)
+    have h1 := Nat.mul_le_mul_left (2 ^ (r.eval (encA a).length - p.eval (encB (g a)).length))
+      ((hspec A hA (g a)).1 ((hiff a).mp ha))
+    rw [← pow_add, Nat.sub_add_cancel (hpr a)] at h1
+    change 2 ^ _ ≤ 2 * (univ.filter fun w : Fin (r.eval (encA a).length) → Bool =>
+      V (g a, (List.ofFn w).take (p.eval (encB (g a)).length)) = true).card
+    rw [BitString.card_filter_take (hpr a) (fun u => V (g a, u) = true)]
     exact h1.trans_eq (Nat.mul_left_comm _ _ _)
-  · set m := p.eval (encB (g a)).length
-    let u : Fin m → Bool := fun i => w ⟨i.val, lt_of_lt_of_le i.isLt (hpr a)⟩
-    have hu : (List.ofFn w).take m = List.ofFn u :=
-      List.ext_getElem (by simp only [List.length_take, List.length_ofFn, inf_eq_left]; exact hpr a)
-        fun i _ _ => by simp [u]
-    change V (g a, (List.ofFn w).take m) = false
-    rw [hu]
-    exact (hV (g a)).2 (mt (hiff a).mpr ha) u
+  · have hu : (List.ofFn w).take (p.eval (encB (g a)).length) =
+        List.ofFn (fun i : Fin (p.eval (encB (g a)).length) =>
+          w ⟨i.val, lt_of_lt_of_le i.isLt (hpr a)⟩) :=
+      List.ext_getElem (by simp [hpr a]) fun _ _ _ => by simp
+    simpa only [hu] using (hspec A hA (g a)).2 (mt (hiff a).mpr ha) _
 
 /-- **`coRP^Q` is closed under polynomial-time many-one reductions.** -/
 theorem PolyTimeReducible.mem_coRPWithPromiseOracle {Q : PromiseProblem γ} {encQ : γ ↪ List Bool}
@@ -382,15 +343,14 @@ theorem ZPPWithPromiseOracle_ofSet_eq_ZPP_of_mem_ZPP {M : Set β} {encQ : β ↪
     (D : Decoder encQ) (hM : M ∈ ZPP encQ) (enc : α ↪ List Bool) :
     ZPPWithPromiseOracle (PromiseProblem.ofSet M) encQ enc = ZPP enc := by
   classical
-  have hred : PolyTimeReducible encBits encQ {w | D.decode w ∈ M} M :=
-    ⟨D.decode, D.computableInPolyTime, fun _ => Iff.rfl⟩
-  have hA : {w | D.decode w ∈ M} ∈ ZPP encBits := hred.mem_ZPP hM
   have hsolve : (PromiseProblem.ofSet M).SolvedBy fun b => decide (encQ b ∈ {w | D.decode w ∈ M}) :=
-    ⟨fun b hb => decide_eq_true (show D.decode (encQ b) ∈ M by rwa [D.decode_enc]),
-     fun b hb => decide_eq_false (show D.decode (encQ b) ∉ M by rwa [D.decode_enc])⟩
+    ⟨fun b hb => decide_eq_true (by simpa [D.decode_enc] using hb),
+     fun b hb => decide_eq_false (by simpa [D.decode_enc] using hb)⟩
   exact Set.Subset.antisymm
     ((ZPPWithPromiseOracle_subset_ZPPWithOracle hsolve enc).trans
-      (ZPPWithOracle_eq_ZPP_of_mem_ZPP hA enc).subset)
+      (ZPPWithOracle_eq_ZPP_of_mem_ZPP
+        (PolyTimeReducible.mem_ZPP ⟨D.decode, D.computableInPolyTime, fun _ => Iff.rfl⟩ hM)
+        enc).subset)
     (ZPP_subset_ZPPWithPromiseOracle _ encQ enc)
 
 /-! ### Part 2: Exponential error reduction for `RP^Q` and inverse-polynomial `RPReducible` -/
@@ -413,18 +373,14 @@ private theorem interpret_anyRowProgram (prog : α × List Bool → WordQueryCom
     OracleComp.interpret (m := Id) (languageOracle A) (anyRowProgram prog a rows) =
       rows.any fun row => OracleComp.interpret (m := Id) (languageOracle A) (prog (a, row)) := by
   have haux (rs : List (List Bool)) (acc : Bool) :
-      OracleComp.interpret (m := Id) (languageOracle A)
-        (OracleComp.iterate rs.length (anyRowStep prog a) (rs, acc)) =
+      (fun s => OracleComp.interpret (m := Id) (languageOracle A) (anyRowStep prog a s))^[rs.length]
+        (rs, acc) =
         ([], acc || rs.any fun row =>
           OracleComp.interpret (m := Id) (languageOracle A) (prog (a, row))) := by
     induction rs generalizing acc with
-    | nil => simp only [List.length_nil, List.any_nil, Bool.or_false]; rfl
+    | nil => simp
     | cons r rs ih =>
-      rw [List.length_cons, OracleComp.iterate_succ_bind, OracleComp.interpret_bind]
-      change OracleComp.interpret (m := Id) (languageOracle A)
-        (OracleComp.iterate rs.length (anyRowStep prog a)
-          (OracleComp.interpret (m := Id) (languageOracle A) (anyRowStep prog a (r :: rs, acc)))) =
-        _
+      rw [List.length_cons, Function.iterate_succ_apply]
       have hhd : OracleComp.interpret (m := Id) (languageOracle A)
           (anyRowStep prog a (r :: rs, acc)) =
           (rs, acc || OracleComp.interpret (m := Id) (languageOracle A) (prog (a, r))) := by
@@ -432,7 +388,8 @@ private theorem interpret_anyRowProgram (prog : α × List Bool → WordQueryCom
           List.headD_cons, OracleComp.interpret_map]
         rfl
       rw [hhd, ih, List.any_cons, Bool.or_assoc]
-  simp only [anyRowProgram, OracleComp.interpret_map, haux, Bool.false_or]
+  rw [anyRowProgram, OracleComp.interpret_map, OracleComp.interpret_id_iterate, haux,
+    Bool.false_or]
   rfl
 
 private theorem isOraclePPTOn_anyRowProgram {enc : α ↪ List Bool}
@@ -445,24 +402,15 @@ private theorem isOraclePPTOn_anyRowProgram {enc : α ↪ List Bool}
   let stEnc : (List (List Bool) × Bool) ↪ List Bool := encProd (encList encBits) encBool
   have hstep : IsOraclePPTOn (encProd inEnc stEnc) stEnc
       (fun z => OracleComp.interpret ProbOracleComp.query (anyRowStep prog z.1.1 z.2)) := by
-    have hprog' : IsOraclePPTOn (encProd inEnc stEnc) stEnc
-        (fun z : (α × List (List Bool)) × (List (List Bool) × Bool) =>
-          if z.2.1.isEmpty then pure z.2
-          else (fun b => (z.2.1.tail, z.2.2 || b)) <$>
-            OracleComp.interpret ProbOracleComp.query (prog (z.1.1, z.2.1.headD []))) := by
-      realize_ppt [inEnc, stEnc]
-    refine hprog'.congr fun z _ _ _ => by
-      unfold anyRowStep
-      cases z.2.1.isEmpty
-      · simp only [Bool.false_eq_true, ↓reduceIte, OracleComp.interpret_map]
-      · simp only [↓reduceIte, OracleComp.interpret_pure]
+    simp only [anyRowStep, apply_ite (OracleComp.interpret ProbOracleComp.query),
+      OracleComp.interpret_map, OracleComp.interpret_pure]
+    realize_ppt [inEnc, stEnc]
   simp only [anyRowProgram, OracleComp.interpret_map, OracleComp.interpret_iterate]
   refine (IsOraclePPTOn.iterateWith_of_bounded_growth (input := inEnc) (stateEncoding := stEnc)
     (count := fun x => x.2.length) (initial := fun x => (x.2, false))
     (step := fun x s => OracleComp.interpret ProbOracleComp.query (anyRowStep prog x.1 s))
-    (by dsimp only [inEnc]; fun_prop) (by dsimp only [inEnc, stEnc]; fun_prop) hstep
-    (growth := fun _ => 0) (.const 0) fun x ⟨rs, acc⟩ next hnext => ?_).map
-    (by dsimp only [stEnc]; fun_prop)
+    (by fun_prop) (by fun_prop) hstep (growth := fun _ => 0) (.const 0)
+    fun x ⟨rs, acc⟩ next hnext => ?_).map (by fun_prop)
   cases rs with
   | nil =>
     simp only [anyRowStep, List.isEmpty_nil, ↓reduceIte, OracleComp.interpret_pure] at hnext
@@ -471,8 +419,8 @@ private theorem isOraclePPTOn_anyRowProgram {enc : α ↪ List Bool}
     simp only [anyRowStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
       OracleComp.interpret_map] at hnext
     obtain ⟨b, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-    dsimp only [stEnc]
-    enc_len [List.length_singleton, List.tail_cons, length_encList, List.map_cons, List.sum_cons]
+    enc_len [stEnc, List.length_singleton, List.tail_cons, length_encList, List.map_cons,
+      List.sum_cons]
 
 open Classical in
 /-- **Exponential error reduction for `RP^Q`** [Arora and Barak][AroraBarak09]: a
@@ -486,45 +434,24 @@ theorem mem_RPWithPromiseOracle_iff_forall_decidesWithOneSidedErrorExponent
         PolyTimeOracleProgram (encProd enc encBits) encBool
           (fun A => Q.SolvedBy fun b => decide (encQ b ∈ A))
           (fun V => DecidesWithOneSidedErrorExponent enc q p V L) := by
-  constructor
-  · rintro ⟨p, prog, hcert, hspec⟩ q
-    let rows (x : α × List Bool) : α × List (List Bool) :=
-      (x.1, BitString.listRows (q.eval (enc x.1).length) (p.eval (enc x.1).length) x.2)
-    refine ⟨q * p, fun x => anyRowProgram prog x.1 (rows x).2,
+  refine ⟨fun ⟨p, prog, hcert, hspec⟩ q => ?_, fun h => ?_⟩
+  · refine ⟨q * p, fun x => anyRowProgram prog x.1
+        (BitString.listRows (q.eval (enc x.1).length) (p.eval (enc x.1).length) x.2),
       ((isOraclePPTOn_anyRowProgram hcert.isOraclePPTOn).preprocess
-        (show ComputableInPolyTime rows (encProd enc encBits) (encProd enc (encList encBits)) by
-          dsimp only [rows]; fun_prop)).isOraclePolyTimeOn,
+        (input := encProd enc encBits)
+        (prepare := fun x : α × List Bool =>
+          (x.1, BitString.listRows (q.eval (enc x.1).length) (p.eval (enc x.1).length) x.2))
+        (by fun_prop)).isOraclePolyTimeOn,
       fun A hA => ?_⟩
-    have heq : (fun x : α × List Bool =>
-        OracleComp.interpret (m := Id) (languageOracle A) (anyRowProgram prog x.1 (rows x).2)) =
-        repeatAny enc q p
-          (fun y => OracleComp.interpret (m := Id) (languageOracle A) (prog y)) := by
+    rw [show (fun x : α × List Bool => OracleComp.interpret (m := Id) (languageOracle A)
+        (anyRowProgram prog x.1
+          (BitString.listRows (q.eval (enc x.1).length) (p.eval (enc x.1).length) x.2))) =
+        repeatAny enc q p (fun y => OracleComp.interpret (m := Id) (languageOracle A) (prog y)) by
       ext ⟨a, r⟩
-      simp only [interpret_anyRowProgram, rows, repeatAny, repeatVotes, List.any_map,
-        Function.comp_def, id_eq]
-    rw [heq]
+      simp [interpret_anyRowProgram, repeatAny, repeatVotes]]
     exact (hspec A hA).repeatAny q
-  · intro h
-    obtain ⟨p, prog, hcert, hspec⟩ := h 1
+  · obtain ⟨p, prog, hcert, hspec⟩ := h 1
     exact ⟨p, prog, hcert, fun A hA => (hspec A hA).solvesWithOneSidedError fun _ => by simp⟩
-
-/-- Counting amplification for `T` independent blocks of length `B`: if at least a `1 / T` fraction
-of `B`-bit blocks hit a good event, then at most half of all `(T * B)`-bit strings miss the event
-on every block (as a bound on `bad1 ^ T`). -/
-private theorem two_mul_bad_pow_le_two_pow {T B bad1 good1 : ℕ} (hT : 0 < T)
-    (hpart : bad1 + good1 = 2 ^ B) (hhit : (1 : ℝ) / T ≤ (good1 : ℝ) / (2 : ℝ) ^ B) :
-    2 * bad1 ^ T ≤ 2 ^ (T * B) := by
-  rw [le_div_iff₀ (by positivity : (0 : ℝ) < (2 : ℝ) ^ B)] at hhit
-  have hbad1_le : (bad1 : ℝ) ≤ (1 - 1 / (T : ℝ)) * (2 : ℝ) ^ B := by cast_linarith
-  have hpow_exp : (1 - 1 / (T : ℝ)) ^ T ≤ 1 / 2 :=
-    (Real.one_sub_div_pow_le_exp_neg (by exact_mod_cast hT)).trans Real.exp_neg_one_lt_half.le
-  have h2 : (bad1 : ℝ) ^ T ≤ (1 - 1 / (T : ℝ)) ^ T * (2 : ℝ) ^ (T * B) := by
-    calc (bad1 : ℝ) ^ T
-        ≤ ((1 - 1 / (T : ℝ)) * (2 : ℝ) ^ B) ^ T := pow_le_pow_left₀ (Nat.cast_nonneg _) hbad1_le T
-      _ = (1 - 1 / (T : ℝ)) ^ T * ((2 : ℝ) ^ B) ^ T := mul_pow ..
-      _ = (1 - 1 / (T : ℝ)) ^ T * (2 : ℝ) ^ (T * B) := by rw [← pow_mul, mul_comm B T]
-  have h4 := mul_le_mul_of_nonneg_right hpow_exp (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (T * B))
-  exact_mod_cast (show 2 * ((bad1 : ℝ) ^ T) ≤ (2 : ℝ) ^ (T * B) by linarith)
 
 /-- **Inverse-polynomial-error `RPReducibleWithError` into `coRP^Q`**: if a decision problem `L`
 reduces to a promise problem `Q` via `RPReducibleWithError` with inverse-polynomial soundness
@@ -541,12 +468,10 @@ theorem PromiseProblem.RPReducibleWithError.mem_coRPWithPromiseOracle_of_inv_pol
   obtain ⟨R, hR, hyes, hno⟩ := hred
   obtain ⟨c, d, evalR, hevalR, hsupp, hlaw⟩ := hR.exists_total_seeded_evaluator
   let p : Polynomial ℕ := Polynomial.C c * (Polynomial.X + 1) ^ d
-  have hp_eval (a : α) : p.eval (enc a).length = c * ((enc a).length + 1) ^ d := by simp [p]
   let queries (x : α × List Bool) : List (List Bool) :=
     (BitString.listRows (q.eval (enc x.1).length) (p.eval (enc x.1).length) x.2).map
       fun row => encQ (evalR x.1 row)
-  let negQuery : Unit × List Bool → WordQueryComp Unit Bool :=
-    fun z => Bool.not <$> queryBit z.2
+  let negQuery : Unit × List Bool → WordQueryComp Unit Bool := fun z => Bool.not <$> queryBit z.2
   have hnegCert : IsOraclePPTOn (encProd encUnit encBits) encBool
       (fun z => OracleComp.interpret ProbOracleComp.query (negQuery z)) := by
     simpa only [negQuery, OracleComp.interpret_map] using
@@ -554,34 +479,39 @@ theorem PromiseProblem.RPReducibleWithError.mem_coRPWithPromiseOracle_of_inv_pol
         (ComputableInPolyTime.of_finite Bool.not)
   have hqueries : ComputableInPolyTime (fun x : α × List Bool => ((), queries x))
       (encProd enc encBits) (encProd encUnit (encList encBits)) := by
-    have hmap : ComputableInPolyTime (fun z : α × List Bool => encQ (evalR z.1 z.2))
-        (encProd enc encBits) encBits := hevalR.encoding_comp
+    have hmap := hevalR.encoding_comp
     dsimp only [queries, p]
     fun_prop
+  have hnq (A : Set (List Bool)) (w : List Bool) :
+      OracleComp.interpret (m := Id) (languageOracle A) (negQuery ((), w)) = !decide (w ∈ A) :=
+    (OracleComp.interpret_map ..).trans (congrArg Bool.not (interpret_queryBit A w))
   refine ⟨q * p, fun x => anyRowProgram negQuery () (queries x),
     ((isOraclePPTOn_anyRowProgram hnegCert).preprocess hqueries).isOraclePolyTimeOn,
     fun A hA a => ⟨fun ha => ?_, fun ha r => ?_⟩⟩
-  · have ha' : a ∉ L := ha
-    set T := q.eval (enc a).length
+  · set T := q.eval (enc a).length
     set B := p.eval (enc a).length
-    have heval : (q * p).eval (enc a).length = T * B := Polynomial.eval_mul
-    rw [heval]
+    rw [Polynomial.eval_mul]
     have hhit : (1 : ℝ) / T ≤
         ((univ.filter fun w : Fin B → Bool => evalR a (List.ofFn w) ∈ Q.no).card : ℝ) /
           (2 : ℝ) ^ B := by
-      have hprob := hno a ha'
-      rw [hlaw a B (hp_eval a).ge, BitString.toOuterMeasure_map_uniformList_toReal] at hprob
-      simpa only [T] using hprob
+      simpa only [hlaw a B (by simp [B, p]), BitString.toOuterMeasure_map_uniformList_toReal] using
+        hno a ha
     set bad1 := (univ.filter fun w : Fin B → Bool => decide (evalR a (List.ofFn w) ∉ Q.no)).card
     have hpart : bad1 + (univ.filter fun w : Fin B → Bool => evalR a (List.ofFn w) ∈ Q.no).card =
         2 ^ B := by
-      have hc := Finset.card_filter_add_card_filter_not
-        (s := (univ : Finset (Fin B → Bool))) (fun w => evalR a (List.ofFn w) ∈ Q.no)
-      rw [card_univ, BitString.card, add_comm] at hc
-      have hfeq : (univ.filter fun w : Fin B → Bool => decide (evalR a (List.ofFn w) ∉ Q.no)) =
-          univ.filter fun w : Fin B → Bool => evalR a (List.ofFn w) ∉ Q.no := by
-        ext w; simp only [mem_filter, mem_univ, true_and, decide_eq_true_eq]
-      simpa only [bad1, hfeq] using hc
+      simpa only [bad1, decide_eq_true_eq, card_univ, BitString.card, add_comm] using
+        Finset.card_filter_add_card_filter_not (s := (univ : Finset (Fin B → Bool)))
+          (fun w => evalR a (List.ofFn w) ∈ Q.no)
+    have hbad_pow : 2 * bad1 ^ T ≤ 2 ^ (T * B) := by
+      rw [le_div_iff₀ (by positivity : (0 : ℝ) < (2 : ℝ) ^ B)] at hhit
+      have h1 : (bad1 : ℝ) ^ T ≤ (1 - 1 / (T : ℝ)) ^ T * (2 : ℝ) ^ (T * B) := by
+        simpa [mul_pow, ← pow_mul, mul_comm B T] using pow_le_pow_left₀ (Nat.cast_nonneg _)
+          (by cast_linarith : (bad1 : ℝ) ≤ (1 - 1 / (T : ℝ)) * (2 : ℝ) ^ B) T
+      have h2 := mul_le_mul_of_nonneg_right
+        ((Real.one_sub_div_pow_le_exp_neg (by exact_mod_cast hq (enc a).length)).trans
+          Real.exp_neg_one_lt_half.le)
+        (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (T * B))
+      exact_mod_cast (show 2 * ((bad1 : ℝ) ^ T) ≤ (2 : ℝ) ^ (T * B) by linarith)
     let V (x : α × List Bool) : Bool :=
       OracleComp.interpret (m := Id) (languageOracle A) (anyRowProgram negQuery () (queries x))
     have hfalse_le : (univ.filter fun r : Fin (T * B) → Bool => V (a, List.ofFn r) = false).card ≤
@@ -591,36 +521,19 @@ theorem PromiseProblem.RPReducibleWithError.mem_coRPWithPromiseOracle_of_inv_pol
       simp only [Finset.prod_const, Finset.card_univ, Fintype.card_fin] at hall
       rw [← hall]
       refine card_le_card fun r hr => ?_
-      simp only [mem_filter, mem_univ, true_and] at hr ⊢
-      have hnq (w : List Bool) :
-          OracleComp.interpret (m := Id) (languageOracle A) (negQuery ((), w)) =
-            !decide (w ∈ A) := by
-        simp only [negQuery, OracleComp.interpret_map, interpret_queryBit]; rfl
-      simp only [V, interpret_anyRowProgram, hnq, queries, List.any_map, Function.comp_def,
-        List.any_eq_false, Bool.not_eq_true', Bool.not_eq_false] at hr
-      rw [List.all_eq_true]
-      rintro ⟨row, _⟩ hmem
-      have hrow : row ∈ BitString.listRows T B (List.ofFn r) :=
-        List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp hmem)
-      exact decide_eq_true fun hno' =>
-        Bool.false_ne_true ((hA.2 _ hno').symm.trans (hr row hrow))
-    have hfalse_half :
-        2 * (univ.filter fun r : Fin (T * B) → Bool => V (a, List.ofFn r) = false).card ≤
-          2 ^ (T * B) :=
-      (Nat.mul_le_mul_left 2 hfalse_le).trans
-        (two_mul_bad_pow_le_two_pow (hq (enc a).length) hpart hhit)
+      simp only [mem_filter, mem_univ, true_and, V, interpret_anyRowProgram, hnq, queries,
+        List.any_map, Function.comp_def, List.any_eq_false, Bool.not_eq_true', Bool.not_eq_false,
+        List.all_eq_true] at hr ⊢
+      exact fun ⟨row, _⟩ hmem => decide_eq_true fun hno' => Bool.false_ne_true
+        ((hA.2 _ hno').symm.trans
+          (hr row (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp hmem))))
+    have hfalse_half := (Nat.mul_le_mul_left 2 hfalse_le).trans hbad_pow
     have hsum := acceptCount_add_card_filter_eq_false (V := V) (a := a) (n := T * B)
     change 2 ^ (T * B) ≤ 2 * acceptCount V a (T * B)
     omega
-  · have ha' : a ∈ L := not_not.mp ha
-    have hnq (w : List Bool) :
-        OracleComp.interpret (m := Id) (languageOracle A) (negQuery ((), w)) =
-          !decide (w ∈ A) := by
-      simp only [negQuery, OracleComp.interpret_map, interpret_queryBit]; rfl
-    simp only [interpret_anyRowProgram, hnq, queries, List.any_map, Function.comp_def,
+  · simp only [interpret_anyRowProgram, hnq, queries, List.any_map, Function.comp_def,
       List.any_eq_false, Bool.not_eq_true', Bool.not_eq_false]
-    intro row _
-    exact hA.1 _ (hyes a ha' _ (hsupp a row))
+    exact fun row _ => hA.1 _ (hyes a (not_not.mp ha) _ (hsupp a row))
 
 /-- **One-sided randomized Karp reductions place the source in `coRP^Q`**: if `ofSet L` reduces to
 `Q` via `PromiseProblem.RPReducible`, then `L ∈ coRPWithPromiseOracle Q encQ enc`. -/
@@ -628,9 +541,9 @@ theorem PromiseProblem.RPReducible.mem_coRPWithPromiseOracle {Q : PromiseProblem
     {encQ : β ↪ List Bool} {enc : α ↪ List Bool} {L : Set α}
     (hred : PromiseProblem.RPReducible enc encQ (PromiseProblem.ofSet L) Q) :
     L ∈ coRPWithPromiseOracle Q encQ enc :=
-  (hred.mono fun _ => by
-    simp only [Polynomial.eval_ofNat, Nat.cast_ofNat]; norm_num
-  ).mem_coRPWithPromiseOracle_of_inv_poly 2 (by simp)
+  (hred.mono fun _ _ => by
+    simp only [Polynomial.eval_ofNat, Nat.cast_ofNat]
+    linarith).mem_coRPWithPromiseOracle_of_inv_poly 2 (by simp)
 
 /-! ### Part 3: Uniform downward self-reduction upgrading `SAT ∈ coRP^Q` to `ZPP^Q` -/
 
@@ -664,12 +577,10 @@ private theorem interpret_coinSearchVerify (p : Polynomial ℕ)
   let D (ψ : CNF ℕ) : Bool :=
     !OracleComp.interpret (m := Id) (languageOracle A)
       (negProg (ψ, x.2.take (p.eval (encCNF ψ).length)))
-  have hfold : ∀ (k : ℕ) (answers : List (Literal ℕ)),
-      answers.length + k = x.1.vars.length →
+  have hfold (k : ℕ) : ∀ answers : List (Literal ℕ), answers.length + k = x.1.vars.length →
       (fun ans => OracleComp.interpret (m := Id) (languageOracle A)
         (coinSearchStep p negProg x ans))^[k] answers =
         (x.1.vars.drop answers.length).foldl (SAT.selfReduceStep D x.1) answers := by
-    intro k
     induction k with
     | zero =>
       intro answers hlen
@@ -683,19 +594,12 @@ private theorem interpret_coinSearchVerify (p : Polynomial ℕ)
         simp only [coinSearchStep, hlt, ↓reduceIte, List.getD_eq_getElem _ _ hlt,
           OracleComp.interpret_map, SAT.selfReduceStep, D]
         rfl
-      have hlen' : (SAT.selfReduceStep D x.1 answers x.1.vars[answers.length]).length + k =
-          x.1.vars.length := by
-        simp only [SAT.selfReduceStep, List.length_append, List.length_singleton]; omega
-      rw [Function.iterate_succ_apply, hst, ih _ hlen', List.drop_eq_getElem_cons hlt,
-        List.foldl_cons]
+      rw [Function.iterate_succ_apply, hst, ih _ (by grind [SAT.selfReduceStep]),
+        List.drop_eq_getElem_cons hlt, List.foldl_cons]
       simp only [SAT.selfReduceStep, List.length_append, List.length_singleton]
   have hmain := hfold x.1.vars.length [] (Nat.zero_add _)
   simp only [List.length_nil, List.drop_zero] at hmain
-  rw [coinSearchVerify, OracleComp.interpret_map, OracleComp.interpret_id_iterate]
-  change SAT.verifier (x.1,
-    ((fun ans => OracleComp.interpret (m := Id) (languageOracle A)
-      (coinSearchStep p negProg x ans))^[x.1.vars.length] []).map Prod.snd) = _
-  rw [hmain]
+  rw [coinSearchVerify, OracleComp.interpret_map, OracleComp.interpret_id_iterate, hmain]
   rfl
 
 private theorem isOraclePPTOn_coinSearchVerify (p : Polynomial ℕ)
@@ -707,29 +611,14 @@ private theorem isOraclePPTOn_coinSearchVerify (p : Polynomial ℕ)
   let inEnc : (CNF ℕ × List Bool) ↪ List Bool := encProd encCNF encBits
   let stEnc : List (Literal ℕ) ↪ List Bool := encList (encProd encNat encBool)
   have hstep : IsOraclePPTOn (encProd inEnc stEnc) stEnc
-      (fun z => OracleComp.interpret ProbOracleComp.query
-        (coinSearchStep p negProg z.1 z.2)) := by
-    have hprog : IsOraclePPTOn (encProd inEnc stEnc) stEnc
-        (fun z : (CNF ℕ × List Bool) × List (Literal ℕ) =>
-          if z.2.length < z.1.1.vars.length then
-            let v := z.1.1.vars.getD z.2.length 0
-            let ψ := z.1.1 ++ SAT.units z.2 ++ [[(v, true)]]
-            (fun b => z.2 ++ [(v, !b)]) <$>
-              OracleComp.interpret ProbOracleComp.query
-                (negProg (ψ, z.1.2.take (p.eval (encCNF ψ).length)))
-          else
-            pure z.2) := by
-      realize_ppt [inEnc, stEnc, SAT.units, encCNF]
-    exact hprog.congr fun z _ _ _ => by
-      unfold coinSearchStep
-      split_ifs <;> simp only [OracleComp.interpret_map, OracleComp.interpret_pure]
+      (fun z => OracleComp.interpret ProbOracleComp.query (coinSearchStep p negProg z.1 z.2)) := by
+    simp only [coinSearchStep, apply_ite (OracleComp.interpret ProbOracleComp.query),
+      OracleComp.interpret_map, OracleComp.interpret_pure]
+    realize_ppt [inEnc, stEnc, SAT.units, encCNF]
   have hcount : ComputableInPolyTime (fun x : CNF ℕ × List Bool => x.1.vars.length)
       inEnc encUnary := by realize_ppt [inEnc]
   have hfstLen : ComputableInPolyTime (fun x : CNF ℕ × List Bool => (encCNF x.1).length)
       inEnc encUnary := by realize_ppt [inEnc]
-  have hsize : PolyBounded (fun x : CNF ℕ × List Bool => (inEnc x).length)
-      (fun x => (encUnary x.1.vars.length).length * (4 * (encCNF x.1).length + 5)) := by
-    growth_poly [hcount.polyBounded_length, hfstLen.polyBounded_length]
   have hit := IsOraclePPTOn.iterateWith_spec (input := inEnc) (stateEncoding := stEnc)
     (count := fun x => x.1.vars.length) (initial := fun _ => [])
     (step := fun x ans => OracleComp.interpret ProbOracleComp.query
@@ -738,39 +627,31 @@ private theorem isOraclePPTOn_coinSearchVerify (p : Polynomial ℕ)
     (fun x i ans => ans.map Prod.fst = x.1.vars.take i) (fun _ => rfl)
     (fun x i ans hi hinv next hnext => by
       have hlen : ans.length = i := by
-        rw [← List.length_map (f := Prod.fst), hinv, List.length_take]
-        omega
-      unfold coinSearchStep at hnext
-      rw [ite_eq_left (by omega), OracleComp.interpret_map] at hnext
+        have h := congrArg List.length hinv
+        grind
+      rw [coinSearchStep, ite_eq_left (by omega), OracleComp.interpret_map] at hnext
       obtain ⟨b, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
       rw [List.map_append, hinv, hlen, List.take_add_one, List.getElem?_eq_getElem hi,
         Option.toList_some, List.getD_eq_getElem _ _ hi]
       rfl)
-    hsize
+    (show PolyBounded (fun x : CNF ℕ × List Bool => (inEnc x).length)
+        (fun x => (encUnary x.1.vars.length).length * (4 * (encCNF x.1).length + 5)) by
+      growth_poly [hcount.polyBounded_length, hfstLen.polyBounded_length])
     (fun x i ans _ hinv => by
-      have hmem : ∀ l ∈ ans, l.1 ∈ x.1.vars := fun l hl =>
-        List.mem_of_mem_take (hinv ▸ List.mem_map_of_mem hl)
       have hlen : ans.length ≤ x.1.vars.length := by
-        rw [← List.length_map (f := Prod.fst), hinv, List.length_take]
-        omega
-      simp only [encUnary_apply, List.length_replicate]
-      exact (SAT.length_encList_le_of_mem_vars hmem).trans (Nat.mul_le_mul_right _ hlen))
-  have hfin : ComputableInPolyTime
-      (fun z : (CNF ℕ × List Bool) × List (Literal ℕ) =>
-        SAT.verifier (z.1.1, z.2.map Prod.snd))
-      (encProd inEnc stEnc) encBool := by
-    have _ := SAT.computableInPolyTime_verifier
-    realize_ppt [inEnc, stEnc]
+        have h := congrArg List.length hinv
+        grind
+      simpa only [encUnary_apply, List.length_replicate] using
+        (SAT.length_encList_le_of_mem_vars fun l hl =>
+          List.mem_of_mem_take (hinv ▸ List.mem_map_of_mem hl)).trans (Nat.mul_le_mul_right _ hlen))
+  have hv := SAT.computableInPolyTime_verifier
   simpa only [coinSearchVerify, OracleComp.interpret_map, OracleComp.interpret_iterate] using
-    hit.1.map_with hfin
+    hit.1.map_with (by realize_ppt [inEnc, stEnc] :
+      ComputableInPolyTime (fun z : (CNF ℕ × List Bool) × List (Literal ℕ) =>
+        SAT.verifier (z.1.1, z.2.map Prod.snd)) (encProd inEnc stEnc) encBool)
 
 private noncomputable def satQueryBoundPoly : Polynomial ℕ :=
   Polynomial.X + (Polynomial.X + 1) * (8 * Polynomial.X + 11)
-
-private theorem eval_satQueryBoundPoly (L : ℕ) :
-    satQueryBoundPoly.eval L = SAT.queryBound L := by
-  simp only [satQueryBoundPoly, SAT.queryBound, Polynomial.eval_add, Polynomial.eval_mul,
-    Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]
 
 private def satSelfReduceQueries (D : CNF ℕ → Bool) (φ : CNF ℕ) :
     List ℕ → List (Literal ℕ) → List (CNF ℕ)
@@ -795,17 +676,14 @@ private theorem length_mem_satSelfReduceQueries {D : CNF ℕ → Bool} {φ : CNF
   induction vs generalizing answers with
   | nil => simp [satSelfReduceQueries] at hψ
   | cons v vs ih =>
-    rw [List.length_cons] at hlen
     rcases List.mem_cons.mp hψ with rfl | hmem
-    · refine ⟨?_, SAT.length_query_le hanswers (by omega) (hvs v List.mem_cons_self)⟩
-      rw [SAT.length_encCNF_append, SAT.length_encCNF_append]
-      omega
-    · refine ih (fun w hw => hvs w (List.mem_cons_of_mem _ hw))
+    · refine ⟨by grind [SAT.length_encCNF_append],
+        SAT.length_query_le hanswers (by grind) (hvs v List.mem_cons_self)⟩
+    · exact ih (fun w hw => hvs w (List.mem_cons_of_mem _ hw))
         (SAT.selfReduceStep D φ answers v)
         (List.forall_mem_append.2
           ⟨hanswers, List.forall_mem_singleton.2 (hvs v List.mem_cons_self)⟩)
-        (by simp only [SAT.selfReduceStep, List.length_append, List.length_singleton]; omega)
-        hmem
+        (by grind [SAT.selfReduceStep]) hmem
 
 private theorem foldl_selfReduceStep_eq_of_forall_mem {D Dstar : CNF ℕ → Bool} {φ : CNF ℕ}
     (vs : List ℕ) (answers : List (Literal ℕ))
@@ -814,12 +692,9 @@ private theorem foldl_selfReduceStep_eq_of_forall_mem {D Dstar : CNF ℕ → Boo
   induction vs generalizing answers with
   | nil => rfl
   | cons v vs ih =>
-    have hhead : D (φ ++ SAT.units answers ++ [[(v, true)]]) =
-        Dstar (φ ++ SAT.units answers ++ [[(v, true)]]) :=
-      hagree _ List.mem_cons_self
-    have hstep : SAT.selfReduceStep D φ answers v = SAT.selfReduceStep Dstar φ answers v := by
-      simp only [SAT.selfReduceStep, hhead]
-    rw [List.foldl_cons, List.foldl_cons, hstep]
+    rw [List.foldl_cons, List.foldl_cons,
+      show SAT.selfReduceStep D φ answers v = SAT.selfReduceStep Dstar φ answers v by
+        simp only [SAT.selfReduceStep, hagree _ List.mem_cons_self]]
     exact ih _ fun ψ hψ => hagree ψ (List.mem_cons_of_mem _ hψ)
 
 open Classical in
@@ -837,41 +712,20 @@ private theorem selfReduce_query_error_bound {p : Polynomial ℕ} {Vneg : CNF �
   intro K
   set k := p.eval (encCNF ψ).length
   have hkK : k ≤ K := by
-    change p.eval (encCNF ψ).length ≤ (p.comp satQueryBoundPoly).eval L
-    rw [Polynomial.eval_comp, eval_satQueryBoundPoly]
-    exact Polynomial.monotone_eval p hle_Q
-  rw [BitString.card_filter_take hkK (fun u => (!Vneg (ψ, u)) ≠ decide (ψ ∈ SAT))]
-  have hsmall : 2 ^ (L + 2) *
-      (univ.filter fun u : Fin k → Bool =>
-        (!Vneg (ψ, List.ofFn u)) ≠ decide (ψ ∈ SAT)).card ≤ 2 ^ k := by
-    by_cases hsat : ψ ∈ SAT
-    · have hempty : (univ.filter fun u : Fin k → Bool =>
-          (!Vneg (ψ, List.ofFn u)) ≠ decide (ψ ∈ SAT)) = ∅ := by
-        rw [filter_eq_empty_iff]
-        intro u _ hne
-        have h0 : Vneg (ψ, List.ofFn u) = false := (hVerr ψ).2 (not_not.mpr hsat) u
-        rw [h0, decide_eq_true hsat] at hne
-        exact hne rfl
-      rw [hempty, card_empty, mul_zero]
-      exact Nat.zero_le _
-    · have herr := (hVerr ψ).1 hsat
-      unfold ErrorExponentAt at herr
-      simp only [Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_ofNat,
-        Bool.not_true] at herr
-      have heq_f : (univ.filter fun u : Fin k → Bool =>
-          (!Vneg (ψ, List.ofFn u)) ≠ decide (ψ ∈ SAT)) =
-          univ.filter fun u : Fin k → Bool => Vneg (ψ, List.ofFn u) = false := by
-        ext u
-        simp only [mem_filter, mem_univ, true_and, decide_eq_false hsat]
-        cases Vneg (ψ, List.ofFn u) <;> decide
-      rw [heq_f]
-      have hpow : 2 ^ (L + 2) ≤ 2 ^ ((encCNF ψ).length + 2) :=
-        Nat.pow_le_pow_right (by norm_num) (Nat.add_le_add_right hL_le 2)
-      exact (Nat.mul_le_mul_right _ hpow).trans herr
-  calc 2 ^ (L + 2) * (2 ^ (K - k) * _)
-      = 2 ^ (K - k) * (2 ^ (L + 2) * _) := by ring
-    _ ≤ 2 ^ (K - k) * 2 ^ k := Nat.mul_le_mul_left _ hsmall
-    _ = 2 ^ K := by rw [← pow_add, Nat.sub_add_cancel hkK]
+    simpa [K, k, satQueryBoundPoly, SAT.queryBound] using Polynomial.monotone_eval p hle_Q
+  rw [BitString.card_filter_take hkK (fun u => (!Vneg (ψ, u)) ≠ decide (ψ ∈ SAT)),
+    Nat.mul_left_comm]
+  refine (Nat.mul_le_mul_left _ ?_).trans_eq (by rw [← pow_add, Nat.sub_add_cancel hkK])
+  by_cases hsat : ψ ∈ SAT
+  · rw [filter_eq_empty_iff.2 fun u _ => by simp [(hVerr ψ).2 (not_not.mpr hsat) u, hsat]]
+    simp
+  · rw [show (univ.filter fun u : Fin k → Bool =>
+        (!Vneg (ψ, List.ofFn u)) ≠ decide (ψ ∈ SAT)) =
+        univ.filter fun u : Fin k → Bool => Vneg (ψ, List.ofFn u) = false by
+      ext u
+      simp [hsat]]
+    exact (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide)
+      (Nat.add_le_add_right hL_le 2))).trans (by simpa [ErrorExponentAt] using (hVerr ψ).1 hsat)
 
 /-- **Uniform downward self-reduction: `SAT ∈ coRP^Q ⇒ SAT ∈ RP^Q`**, generalizing [Ko][Ko1982],
 [Arora and Barak][AroraBarak09] to promise oracles. Amplify the `coRP^Q` decider to
@@ -898,33 +752,24 @@ theorem SAT_mem_RPWithPromiseOracle_of_mem_coRPWithPromiseOracle {Q : PromisePro
       OracleComp.interpret (m := Id) (languageOracle A) (coinSearchVerify p negProg x)
     set L := (encCNF φ).length
     set K := P.eval L
-    have hQs_len : Qs.length ≤ L := by
-      simpa only [Qs, length_satSelfReduceQueries] using SAT.length_vars_le φ
-    have hbad : (univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false) ⊆
+    set bad := univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false
+    have hbad : bad ⊆
         univ.biUnion fun i : Fin Qs.length =>
           univ.filter fun r : Fin K → Bool =>
             (!Vneg (Qs[i], (List.ofFn r).take (p.eval (encCNF Qs[i]).length))) ≠ Dstar Qs[i] := by
       intro r hr
-      simp only [mem_filter, mem_univ, true_and] at hr
+      simp only [bad, mem_filter, mem_univ, true_and] at hr
       by_contra hok
       simp only [mem_biUnion, mem_univ, mem_filter, true_and, not_exists, not_not] at hok
-      have hagree : ∀ ψ ∈ Qs,
-          (!Vneg (ψ, (List.ofFn r).take (p.eval (encCNF ψ).length))) = Dstar ψ := by
-        intro ψ hψ
-        obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hψ
-        exact hok ⟨i, hi⟩
       have htr : W (φ, List.ofFn r) = true := by
         simp only [W, interpret_coinSearchVerify, SAT.search, SAT.selfReduce]
-        change SAT.verifier (φ,
-          (φ.vars.foldl (SAT.selfReduceStep
-            (fun ψ => !Vneg (ψ, (List.ofFn r).take (p.eval (encCNF ψ).length))) φ) []).map
-            Prod.snd) = true
-        rw [foldl_selfReduceStep_eq_of_forall_mem φ.vars [] hagree]
+        rw [foldl_selfReduceStep_eq_of_forall_mem φ.vars [] fun ψ hψ => by
+          obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hψ
+          exact hok ⟨i, hi⟩]
         exact SAT.verifier_search (D := Dstar) (fun _ _ => decide_eq_true_iff) hφ
       exact Bool.false_ne_true (hr.symm.trans htr)
-    have hunion : 2 ^ (L + 2) *
-        (univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false).card ≤ 2 ^ L * 2 ^ K :=
-      calc 2 ^ (L + 2) * (univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false).card
+    have hunion : 2 ^ (L + 2) * bad.card ≤ 2 ^ L * 2 ^ K :=
+      calc 2 ^ (L + 2) * bad.card
           ≤ 2 ^ (L + 2) * ∑ i : Fin Qs.length, (univ.filter fun r : Fin K → Bool =>
               (!Vneg (Qs[i], (List.ofFn r).take (p.eval (encCNF Qs[i]).length))) ≠
                 Dstar Qs[i]).card :=
@@ -935,13 +780,16 @@ theorem SAT_mem_RPWithPromiseOracle_of_mem_coRPWithPromiseOracle {Q : PromisePro
               (by simp) (by simp) (List.getElem_mem i.isLt)
             exact selfReduce_query_error_bound (hnegSpec A hA) hL_le hle_Q
         _ = Qs.length * 2 ^ K := by simp
-        _ ≤ 2 ^ L * 2 ^ K := Nat.mul_le_mul_right _ (hQs_len.trans Nat.lt_two_pow_self.le)
-    have h4 : 4 * (univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false).card ≤ 2 ^ K :=
-      Nat.le_of_mul_le_mul_left
-        (by calc 2 ^ L * (4 * _) = 2 ^ (L + 2) * _ := by rw [pow_add]; ring
-              _ ≤ 2 ^ L * 2 ^ K := hunion)
-        (Nat.two_pow_pos L)
-    have hsum := acceptCount_add_card_filter_eq_false (V := W) (a := φ) (n := K)
+        _ ≤ 2 ^ L * 2 ^ K := Nat.mul_le_mul_right _
+            ((by simpa only [Qs, length_satSelfReduceQueries] using SAT.length_vars_le φ :
+              Qs.length ≤ L).trans Nat.lt_two_pow_self.le)
+    have h4 : 4 * bad.card ≤ 2 ^ K := Nat.le_of_mul_le_mul_left
+      (show 2 ^ L * (4 * bad.card) ≤ 2 ^ L * 2 ^ K by
+        rw [← mul_assoc, show 2 ^ L * 4 = 2 ^ (L + 2) from (pow_add 2 L 2).symm]
+        exact hunion)
+      (Nat.two_pow_pos L)
+    have hsum : acceptCount W φ K + bad.card = 2 ^ K := by
+      convert acceptCount_add_card_filter_eq_false (V := W) (a := φ) (n := K)
     change 2 ^ K ≤ 2 * acceptCount W φ K
     omega
   · change OracleComp.interpret (m := Id) (languageOracle A) (coinSearchVerify p negProg _) = false

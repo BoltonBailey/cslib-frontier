@@ -77,34 +77,23 @@ private def RealizableInRounds {V : Type*} (stay : V → V → Prop)
       (∃ u' v', pp u u' v' v ∧ RealizableInRounds stay pp r u' v') ∨
       (∃ m, RealizableInRounds stay pp r u m ∧ RealizableInRounds stay pp r m v)
 
-private theorem realizableInRounds_mono {V : Type*} {stay : V → V → Prop}
-    {pp : V → V → V → V → Prop} {r : ℕ} {u v : V}
-    (h : RealizableInRounds stay pp r u v) : RealizableInRounds stay pp (r + 1) u v :=
-  Or.inl h
-
-private theorem realizableInRounds_zero_le {V : Type*} {stay : V → V → Prop}
-    {pp : V → V → V → V → Prop} {u v : V} (m : ℕ)
-    (h0 : RealizableInRounds stay pp 0 u v) : RealizableInRounds stay pp m u v := by
-  induction m with
-  | zero => exact h0
-  | succ m ih => exact realizableInRounds_mono ih
+private theorem realizableInRounds_le {V : Type*} {stay : V → V → Prop}
+    {pp : V → V → V → V → Prop} {m n : ℕ} {u v : V} (h : m ≤ n)
+    (hm : RealizableInRounds stay pp m u v) : RealizableInRounds stay pp n u v := by
+  induction h with
+  | refl => exact hm
+  | step _ ih => exact Or.inl ih
 
 private theorem realizableInRounds_to_realTree {V : Type*} {stay : V → V → Prop}
     {pp : V → V → V → V → Prop} {r : ℕ} {u v : V}
     (h : RealizableInRounds stay pp r u v) : Nonempty (RealTree stay pp u v) := by
   induction r generalizing u v with
-  | zero =>
-    rcases h with rfl | hstay
-    · exact ⟨.refl u⟩
-    · exact ⟨.stay hstay⟩
+  | zero => exact h.elim (fun h => h ▸ ⟨.refl u⟩) (fun hs => ⟨.stay hs⟩)
   | succ r ih =>
-    rcases h with h | ⟨u', v', hpp, hsub⟩ | ⟨m, h₁, h₂⟩
+    rcases h with h | ⟨_, _, hpp, hsub⟩ | ⟨_, h₁, h₂⟩
     · exact ih h
-    · obtain ⟨T⟩ := ih hsub
-      exact ⟨.pushPop hpp T⟩
-    · obtain ⟨T₁⟩ := ih h₁
-      obtain ⟨T₂⟩ := ih h₂
-      exact ⟨.trans T₁ T₂⟩
+    · exact (ih hsub).map (.pushPop hpp)
+    · exact ⟨.trans (ih h₁).some (ih h₂).some⟩
 
 /-- **Finite fixed-point theorem for realizability trees**: over any finite vertex type `V`, a
 pair `(u, v)` has a `RealTree` (of arbitrary size) iff it appears within `|V|²` monotone rounds. -/
@@ -116,73 +105,36 @@ private theorem nonempty_realTree_iff_realizableInRounds {V : Type*} [Fintype V]
   refine ⟨fun ⟨T⟩ => ?_, realizableInRounds_to_realTree⟩
   let P (r : ℕ) : Finset (V × V) :=
     Finset.univ.filter fun p => RealizableInRounds stay pp r p.1 p.2
-  have hsub (r : ℕ) : P r ⊆ P (r + 1) := fun p hp => by
-    simp only [P, Finset.mem_filter, Finset.mem_univ, true_and] at hp ⊢
-    exact realizableInRounds_mono hp
-  have hfix_step (r : ℕ) (heq : P r = P (r + 1)) :
-      ∀ a b, RealizableInRounds stay pp (r + 1) a b ↔ RealizableInRounds stay pp r a b := by
-    intro a b
-    have hmem : (a, b) ∈ P (r + 1) ↔ (a, b) ∈ P r := by rw [heq]
-    simpa only [P, Finset.mem_filter, Finset.mem_univ, true_and] using hmem
-  -- Once two consecutive rounds agree, all subsequent rounds stabilize.
-  have hfix_propagate (r : ℕ) (heq : P r = P (r + 1)) : P (r + 1) = P (r + 2) := by
-    ext ⟨a, b⟩
-    simp only [P, Finset.mem_filter, Finset.mem_univ, true_and]
-    constructor
-    · exact realizableInRounds_mono
-    · intro h
-      have hs := hfix_step r heq
-      rcases h with h | ⟨u', v', hpp, hsub'⟩ | ⟨m, h₁, h₂⟩
-      · exact h
-      · exact Or.inr (Or.inl ⟨u', v', hpp, (hs u' v').1 hsub'⟩)
-      · exact Or.inr (Or.inr ⟨m, (hs a m).1 h₁, (hs m b).1 h₂⟩)
-  -- Since `|V × V| = |V|²`, strict growth cannot persist past round `|V|²`.
-  have hclosed : P (Fintype.card V * Fintype.card V) =
-      P (Fintype.card V * Fintype.card V + 1) := by
-    by_contra hne
-    have hstrict : ∀ j ≤ Fintype.card V * Fintype.card V, (P j).card < (P (j + 1)).card := by
-      intro j hj
-      apply Finset.card_lt_card
-      refine Finset.ssubset_iff_subset_ne.2 ⟨hsub j, fun heq => hne ?_⟩
-      have hprop : ∀ m, P (j + m) = P (j + m + 1) := by
-        intro m
-        induction m with
-        | zero => simpa using heq
-        | succ m ihm => exact hfix_propagate (j + m) ihm
-      obtain ⟨m, hm⟩ := Nat.exists_eq_add_of_le hj
-      simpa only [hm] using hprop m
-    have hcard_ge : ∀ j ≤ Fintype.card V * Fintype.card V + 1, j ≤ (P j).card := by
+  have hsub (r : ℕ) : P r ⊆ P (r + 1) :=
+    Finset.monotone_filter_right _ fun _ _ => Or.inl
+  have hstab : ∃ r ≤ Fintype.card V * Fintype.card V, P r = P (r + 1) := by
+    by_contra h
+    push Not at h
+    have hcard : ∀ j ≤ Fintype.card V * Fintype.card V + 1, j ≤ (P j).card := by
       intro j
       induction j with
-      | zero =>
-        intro _
-        exact Nat.zero_le _
+      | zero => exact fun _ => Nat.zero_le _
       | succ j ih =>
         intro hj
-        have h1 := ih (by omega)
-        have h2 := hstrict j (by omega)
+        have := Finset.card_lt_card (Finset.ssubset_iff_subset_ne.2 ⟨hsub j, h j (by omega)⟩)
+        have := ih (by omega)
         omega
-    have hbig := hcard_ge (Fintype.card V * Fintype.card V + 1) le_rfl
-    have hle : (P (Fintype.card V * Fintype.card V + 1)).card ≤
-        Fintype.card V * Fintype.card V := by
-      calc (P (Fintype.card V * Fintype.card V + 1)).card
-          ≤ Fintype.card (V × V) := Finset.card_le_univ _
-        _ = Fintype.card V * Fintype.card V := Fintype.card_prod V V
+    have := hcard (Fintype.card V * Fintype.card V + 1) le_rfl
+    have : (P (Fintype.card V * Fintype.card V + 1)).card ≤ Fintype.card V * Fintype.card V :=
+      (Finset.card_le_univ _).trans_eq (Fintype.card_prod V V)
     omega
-  -- By induction on `T`, every `RealTree` is realized at the fixed point `|V|²`.
-  have hstep := hfix_step (Fintype.card V * Fintype.card V) hclosed
-  have hbase : ∀ a b, (a = b ∨ stay a b) →
-      RealizableInRounds stay pp (Fintype.card V * Fintype.card V) a b :=
-    fun _ _ hab => realizableInRounds_zero_le _ hab
-  have htree : ∀ {a b}, RealTree stay pp a b →
-      RealizableInRounds stay pp (Fintype.card V * Fintype.card V) a b := by
-    intro a b T'
+  obtain ⟨r, hr, heq⟩ := hstab
+  have hstep {a b : V} (hab : RealizableInRounds stay pp (r + 1) a b) :
+      RealizableInRounds stay pp r a b := by
+    have hmem : (a, b) ∈ P r := heq ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ (a, b), hab⟩
+    exact (Finset.mem_filter.mp hmem).2
+  have htree {a b : V} (T' : RealTree stay pp a b) : RealizableInRounds stay pp r a b := by
     induction T' with
-    | refl a => exact hbase a a (Or.inl rfl)
-    | stay hs => exact hbase _ _ (Or.inr hs)
-    | pushPop hpp _ ih => exact (hstep _ _).1 (Or.inr (Or.inl ⟨_, _, hpp, ih⟩))
-    | trans _ _ ihl ihr => exact (hstep _ _).1 (Or.inr (Or.inr ⟨_, ihl, ihr⟩))
-  exact htree T
+    | refl _ => exact realizableInRounds_le (Nat.zero_le r) (Or.inl rfl)
+    | stay hs => exact realizableInRounds_le (Nat.zero_le r) (Or.inr hs)
+    | pushPop hpp _ ih => exact hstep (Or.inr (Or.inl ⟨_, _, hpp, ih⟩))
+    | trans _ _ ihl ihr => exact hstep (Or.inr (Or.inr ⟨_, ihl, ihr⟩))
+  exact realizableInRounds_le hr (htree T)
 
 /-! ### 2. Alternating logspace realizability game -/
 
@@ -389,26 +341,6 @@ private noncomputable def cookMachine : AlternatingQueryMachine CookGameState wh
   accept := cookAccept
   universal := cookUniversal
 
-private theorem cookMachine_halted (st : CookGameState) :
-    (cookMachine M c).halted st = cookHalted st := rfl
-
-private theorem cookMachine_accept (st : CookGameState) :
-    (cookMachine M c).accept st = cookAccept st := rfl
-
-private theorem cookMachine_next (p : CookGameState × Option Bool × Bool) :
-    (cookMachine M c).next p = cookNext M c p := rfl
-
-private theorem cookMachine_step_of_halted {w : List Bool} {st : CookGameState} {ch : Bool}
-    (hdone : cookHalted st = true) :
-    (cookMachine M c).step w st ch = st := by
-  simp [NondeterministicQueryMachine.step, cookMachine, hdone]
-
-private theorem cookMachine_step_of_not_halted {w : List Bool} {st : CookGameState} {ch : Bool}
-    (hlive : cookHalted st = false) :
-    (cookMachine M c).step w st ch = cookNext M c (st, w[cookQuery M c st]?, ch) := by
-  simp only [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
-    cookMachine, hlive, Bool.false_eq_true, ↓reduceIte]
-
 private noncomputable def cookRank (st : CookGameState) : ℕ :=
   let S := cookS M c st.n
   let B := Nat.size S
@@ -441,14 +373,12 @@ private structure CookInv (n : ℕ) (st : CookGameState) : Prop where
   acc1_lt : st.acc1 < 2 ^ Nat.size (cookS M c n)
   /-- Second accumulator fits in `Nat.size S` bits. -/
   acc2_lt : st.acc2 < 2 ^ Nat.size (cookS M c n)
-  /-- In phases shifting bits into `acc1`, `acc1` fits in the already-shifted width. -/
-  acc1_guess_lt : (st.phase = .guessAcc ∨ st.phase = .guessU' ∨ st.phase = .guessM) →
-    st.acc1 < 2 ^ (Nat.size (cookS M c n) - st.bitsLeft)
-  /-- In `.guessV'`, `acc2` fits in the already-shifted width. -/
-  acc2_guess_lt : st.phase = .guessV' →
-    st.acc2 < 2 ^ (Nat.size (cookS M c n) - st.bitsLeft)
-  /-- In `.splitTrans`, the guessed midpoint `acc1` lies in `Fin S`. -/
-  acc1_split_lt : st.phase = .splitTrans → st.acc1 < cookS M c n
+  /-- Phase-specific width bound on the active bit-guessing accumulator or midpoint. -/
+  phase_inv : match st.phase with
+    | .guessAcc | .guessU' | .guessM => st.acc1 < 2 ^ (Nat.size (cookS M c n) - st.bitsLeft)
+    | .guessV' => st.acc2 < 2 ^ (Nat.size (cookS M c n) - st.bitsLeft)
+    | .splitTrans => st.acc1 < cookS M c n
+    | .dispatch | .checkPP | .done _ => True
 
 private theorem cookInv_start (n : ℕ) : CookInv M c n (cookStart M c n) where
   n_eq := rfl
@@ -458,259 +388,84 @@ private theorem cookInv_start (n : ℕ) : CookInv M c n (cookStart M c n) where
   bitsLeft_le := le_rfl
   acc1_lt := Nat.two_pow_pos _
   acc2_lt := Nat.two_pow_pos _
-  acc1_guess_lt _ := by simp only [cookStart, Nat.sub_self, pow_zero, Nat.one_pos]
-  acc2_guess_lt h := by cases h
-  acc1_split_lt h := by cases h
-
-private theorem cookInv_mk_done {n : ℕ} {st : CookGameState}
-    (hinv : CookInv M c n st) (ans : Bool) :
-    CookInv M c n { st with phase := .done ans } ∧
-    (cookHalted st = false →
-      cookRank M c { st with phase := .done ans } < cookRank M c st) := by
-  refine ⟨{
-    n_eq := hinv.n_eq
-    rounds_le := hinv.rounds_le
-    u_lt := hinv.u_lt
-    v_lt := hinv.v_lt
-    bitsLeft_le := hinv.bitsLeft_le
-    acc1_lt := hinv.acc1_lt
-    acc2_lt := hinv.acc2_lt
-    acc1_guess_lt := fun h => by rcases h with h | h | h <;> cases h
-    acc2_guess_lt := fun h => by cases h
-    acc1_split_lt := fun h => by cases h
-  }, fun hlive => ?_⟩
-  cases hp : st.phase <;> simp [cookHalted, cookRank, hp] at hlive ⊢
-
-private theorem cookInv_mk_dispatch {n r' u' v' : ℕ}
-    (hr' : r' ≤ cookS M c n * cookS M c n)
-    (hu' : u' < cookS M c n) (hv' : v' < cookS M c n) :
-    CookInv M c n
-      { n, r := r', u := u', v := v', acc1 := 0, acc2 := 0, bitsLeft := 0,
-        phase := .dispatch, savedBit := false } where
-  n_eq := rfl
-  rounds_le := hr'
-  u_lt := hu'
-  v_lt := hv'
-  bitsLeft_le := Nat.zero_le _
-  acc1_lt := Nat.two_pow_pos _
-  acc2_lt := Nat.two_pow_pos _
-  acc1_guess_lt h := by rcases h with h | h | h <;> cases h
-  acc2_guess_lt h := by cases h
-  acc1_split_lt h := by cases h
-
-private theorem cookStep_shift_bound {B a bl : ℕ} (ch : Bool) (hbl_pos : 0 < bl) (hbl_le : bl ≤ B)
-    (ha : a < 2 ^ (B - bl)) : 2 * a + ch.toNat < 2 ^ (B - (bl - 1)) := by
-  have hsub : B - (bl - 1) = (B - bl) + 1 := by omega
-  have hpow : 2 ^ (B - (bl - 1)) = 2 * 2 ^ (B - bl) := by
-    rw [hsub, pow_succ']
-  have hch : ch.toNat ≤ 1 := by cases ch <;> decide
-  omega
-
-private theorem cookInv_shift_acc1 {n : ℕ} {st : CookGameState}
-    (hinv : CookInv M c n st)
-    (hp : st.phase = .guessAcc ∨ st.phase = .guessU' ∨ st.phase = .guessM)
-    (hbl0 : st.bitsLeft ≠ 0) (ch : Bool) :
-    CookInv M c n { st with acc1 := 2 * st.acc1 + ch.toNat, bitsLeft := st.bitsLeft - 1 } ∧
-    (cookHalted st = false →
-      cookRank M c { st with acc1 := 2 * st.acc1 + ch.toNat, bitsLeft := st.bitsLeft - 1 } <
-        cookRank M c st) := by
-  have h1 := cookStep_shift_bound ch (by omega) hinv.bitsLeft_le (hinv.acc1_guess_lt hp)
-  refine ⟨{
-    n_eq := hinv.n_eq
-    rounds_le := hinv.rounds_le
-    u_lt := hinv.u_lt
-    v_lt := hinv.v_lt
-    bitsLeft_le := (Nat.sub_le _ _).trans hinv.bitsLeft_le
-    acc1_lt := h1.trans_le (Nat.pow_le_pow_right two_pos (Nat.sub_le _ _))
-    acc2_lt := hinv.acc2_lt
-    acc1_guess_lt := fun _ => h1
-    acc2_guess_lt := fun h => by rcases hp with h' | h' | h' <;> simp [h'] at h
-    acc1_split_lt := fun h => by rcases hp with h' | h' | h' <;> simp [h'] at h
-  }, fun _ => ?_⟩
-  rcases hp with h | h | h
-  · simp only [cookRank, h, hinv.n_eq]
-    omega
-  · simp only [cookRank, h, hinv.n_eq]
-    omega
-  · simp only [cookRank, h, hinv.n_eq]
-    omega
-
-private theorem cookInv_shift_acc2 {n : ℕ} {st : CookGameState}
-    (hinv : CookInv M c n st) (hp : st.phase = .guessV') (hbl0 : st.bitsLeft ≠ 0) (ch : Bool) :
-    CookInv M c n { st with acc2 := 2 * st.acc2 + ch.toNat, bitsLeft := st.bitsLeft - 1 } ∧
-    (cookHalted st = false →
-      cookRank M c { st with acc2 := 2 * st.acc2 + ch.toNat, bitsLeft := st.bitsLeft - 1 } <
-        cookRank M c st) := by
-  have h2 := cookStep_shift_bound ch (by omega) hinv.bitsLeft_le (hinv.acc2_guess_lt hp)
-  refine ⟨{
-    n_eq := hinv.n_eq
-    rounds_le := hinv.rounds_le
-    u_lt := hinv.u_lt
-    v_lt := hinv.v_lt
-    bitsLeft_le := (Nat.sub_le _ _).trans hinv.bitsLeft_le
-    acc1_lt := hinv.acc1_lt
-    acc2_lt := h2.trans_le (Nat.pow_le_pow_right two_pos (Nat.sub_le _ _))
-    acc1_guess_lt := fun h => by rcases h with h | h | h <;> simp [hp] at h
-    acc2_guess_lt := fun _ => h2
-    acc1_split_lt := fun h => by simp [hp] at h
-  }, fun _ => ?_⟩
-  simp only [cookRank, hp, hinv.n_eq]
-  omega
-
-private theorem cookInv_dispatch_branch {n : ℕ} {st : CookGameState}
-    (hinv : CookInv M c n st) (hp : st.phase = .dispatch) (hr0 : st.r ≠ 0)
-    (ph : CookGamePhase) (sb : Bool) (hph : ph = .guessU' ∨ ph = .guessM) :
-    CookInv M c n
-      { n, r := st.r - 1, u := st.u, v := st.v, acc1 := 0, acc2 := 0,
-        bitsLeft := Nat.size (cookS M c n), phase := ph, savedBit := sb } ∧
-    (cookHalted st = false →
-      cookRank M c
-        { n, r := st.r - 1, u := st.u, v := st.v, acc1 := 0, acc2 := 0,
-          bitsLeft := Nat.size (cookS M c n), phase := ph, savedBit := sb } <
-        cookRank M c st) := by
-  refine ⟨{
-    n_eq := rfl
-    rounds_le := (Nat.sub_le _ _).trans hinv.rounds_le
-    u_lt := hinv.u_lt
-    v_lt := hinv.v_lt
-    bitsLeft_le := le_rfl
-    acc1_lt := Nat.two_pow_pos _
-    acc2_lt := Nat.two_pow_pos _
-    acc1_guess_lt := fun _ => by simp
-    acc2_guess_lt := fun h => by rcases hph with rfl | rfl <;> cases h
-    acc1_split_lt := fun h => by rcases hph with rfl | rfl <;> cases h
-  }, fun _ => ?_⟩
-  set B := Nat.size (cookS M c n)
-  have hr_eq : st.r = (st.r - 1) + 1 := by omega
-  have hmul : ((st.r - 1) + 1) * (2 * B + 5) = (st.r - 1) * (2 * B + 5) + (2 * B + 5) := by ring
-  dsimp only [B] at hmul
-  rcases hph with rfl | rfl
-  · simp only [cookRank, hp, hinv.n_eq]
-    conv_rhs => rw [hr_eq]
-    dsimp only [B]
-    omega
-  · simp only [cookRank, hp, hinv.n_eq]
-    conv_rhs => rw [hr_eq]
-    dsimp only [B]
-    omega
+  phase_inv := by simp [cookStart]
 
 private theorem cookStep_preserves {w : List Bool} {st : CookGameState}
     (hinv : CookInv M c w.length st) (ch : Bool) :
     CookInv M c w.length ((cookMachine M c).step w st ch) ∧
     (cookHalted st = false →
       cookRank M c ((cookMachine M c).step w st ch) < cookRank M c st) := by
-  have hn := hinv.n_eq
-  by_cases hdone : cookHalted st = true
-  · rw [cookMachine_step_of_halted M c hdone]
-    refine ⟨hinv, fun h => ?_⟩
-    rw [hdone] at h
-    cases h
-  · have hlive : cookHalted st = false := Bool.eq_false_iff.2 hdone
-    rw [cookMachine_step_of_not_halted M c hlive]
-    dsimp only [cookNext]
-    -- Dispatch by game phase; each live transition either halts or drops `cookRank`.
-    cases hp : st.phase with
-    | done _ => simp [cookHalted, hp] at hlive
-    | dispatch =>
-      rw [hn]
-      dsimp only
-      by_cases hstay : st.u = st.v ∨
-          staySurfBool M.withEmptyStackHalt w.length (c * (Nat.log2 w.length + 1)) st.u st.v
-            (w[cookQuery M c st]?.getD false) = true
-      · simp only [hstay, ↓reduceIte]
-        simpa [hn] using cookInv_mk_done M c hinv true
-      · simp only [hstay, ↓reduceIte]
-        by_cases hr0 : st.r = 0
-        · simp only [hr0, ↓reduceIte]
-          simpa [hn, hr0] using cookInv_mk_done M c hinv false
-        · simp only [hr0, ↓reduceIte]
-          cases ch
-          · simpa only [Bool.not_false, ↓reduceIte] using
-              cookInv_dispatch_branch M c hinv hp hr0 .guessU' _ (Or.inl rfl)
-          · simpa only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] using
-              cookInv_dispatch_branch M c hinv hp hr0 .guessM false (Or.inr rfl)
-    | guessAcc =>
-      rw [hn]
-      dsimp only
-      by_cases hbl0 : st.bitsLeft = 0
-      · simp only [hbl0, ↓reduceIte]
-        by_cases hcond : st.acc1 < cookS M c w.length ∧
-            cookAcceptSurf M c w.length st.acc1 = true
-        · simp only [hcond, and_self, ↓reduceIte]
-          refine ⟨cookInv_mk_dispatch M c le_rfl (startSurfID_lt _ _ _) hcond.1, fun _ => ?_⟩
-          simp only [cookRank, hp, hbl0, hn]
-          omega
-        · simp only [hcond, ↓reduceIte]
-          simpa [hn, hbl0] using cookInv_mk_done M c hinv false
-      · simpa only [hbl0, ↓reduceIte, hn, hp] using
-          cookInv_shift_acc1 M c hinv (Or.inl hp) hbl0 ch
-    | guessU' =>
-      rw [hn]
-      dsimp only
-      by_cases hbl0 : st.bitsLeft = 0
-      · simp only [hbl0, ↓reduceIte]
-        refine ⟨⟨rfl, hinv.rounds_le, hinv.u_lt, hinv.v_lt, le_rfl, hinv.acc1_lt,
-          Nat.two_pow_pos _, (fun h => by rcases h with h | h | h <;> cases h),
-          (fun _ => by simp), (fun h => by cases h)⟩, fun _ => ?_⟩
-        simp only [cookRank, hp, hbl0, hn]
-        omega
-      · simpa only [hbl0, ↓reduceIte, hn, hp] using
-          cookInv_shift_acc1 M c hinv (Or.inr (Or.inl hp)) hbl0 ch
+  rcases st with ⟨n, r, u, v, a1, a2, bl, ph, sb⟩
+  obtain rfl : n = w.length := hinv.n_eq
+  set B := Nat.size (cookS M c w.length)
+  have hshift {a : ℕ} (hbl : bl ≠ 0) (ha : a < 2 ^ (B - bl)) :
+      2 * a + ch.toNat < 2 ^ (B - (bl - 1)) := by
+    have hbl_le : bl ≤ B := hinv.bitsLeft_le
+    have hpow : 2 ^ (B - (bl - 1)) = 2 * 2 ^ (B - bl) := by
+      rw [show B - (bl - 1) = (B - bl) + 1 by omega, pow_succ']
+    have hch : ch.toNat ≤ 1 := by cases ch <;> decide
+    omega
+  have hdone (ans : Bool) : CookInv M c w.length ⟨w.length, r, u, v, a1, a2, bl, .done ans, sb⟩ :=
+    ⟨rfl, hinv.rounds_le, hinv.u_lt, hinv.v_lt, hinv.bitsLeft_le, hinv.acc1_lt, hinv.acc2_lt,
+      trivial⟩
+  have hdisp {r' u' v' : ℕ} (hr' : r' ≤ cookS M c w.length * cookS M c w.length)
+      (hu' : u' < cookS M c w.length) (hv' : v' < cookS M c w.length) :
+      CookInv M c w.length ⟨w.length, r', u', v', 0, 0, 0, .dispatch, false⟩ :=
+    ⟨rfl, hr', hu', hv', Nat.zero_le _, Nat.two_pow_pos _, Nat.two_pow_pos _, trivial⟩
+  have hstep_live (hl : cookHalted ⟨w.length, r, u, v, a1, a2, bl, ph, sb⟩ = false) :
+      (cookMachine M c).step w ⟨w.length, r, u, v, a1, a2, bl, ph, sb⟩ ch =
+        cookNext M c (⟨w.length, r, u, v, a1, a2, bl, ph, sb⟩,
+          w[cookQuery M c ⟨w.length, r, u, v, a1, a2, bl, ph, sb⟩]?, ch) := by
+    simp only [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
+      cookMachine, hl, Bool.false_eq_true, ↓reduceIte]
+  refine ⟨?_, fun hl => ?_⟩
+  · cases ph with
+    | done _ => simpa [NondeterministicQueryMachine.step, cookMachine, cookHalted] using hinv
     | guessV' =>
-      rw [hn]
-      dsimp only
-      by_cases hbl0 : st.bitsLeft = 0
-      · simp only [hbl0, ↓reduceIte]
-        refine ⟨⟨rfl, hinv.rounds_le, hinv.u_lt, hinv.v_lt, Nat.zero_le _, hinv.acc1_lt,
-          hinv.acc2_lt, (fun h => by rcases h with h | h | h <;> cases h),
-          (fun h => by cases h), (fun h => by cases h)⟩, fun _ => ?_⟩
-        simp only [cookRank, hp, hbl0, hn]
+      rw [hstep_live rfl]
+      dsimp only [cookNext]
+      split_ifs with hbl
+      · exact ⟨rfl, hinv.rounds_le, hinv.u_lt, hinv.v_lt, hinv.bitsLeft_le, hinv.acc1_lt,
+          hinv.acc2_lt, trivial⟩
+      · have h := hshift hbl hinv.phase_inv
+        exact ⟨rfl, hinv.rounds_le, hinv.u_lt, hinv.v_lt, (Nat.sub_le _ _).trans hinv.bitsLeft_le,
+          hinv.acc1_lt, h.trans_le (Nat.pow_le_pow_right two_pos (Nat.sub_le _ _)), h⟩
+    | _ =>
+      rw [hstep_live rfl]
+      dsimp only [cookNext]
+      split_ifs
+      all_goals first
+        | exact hdone _
+        | exact hdisp le_rfl (startSurfID_lt _ _ _) ‹_ ∧ _›.1
+        | exact hdisp hinv.rounds_le ‹_ ∧ _ ∧ _›.1 ‹_ ∧ _ ∧ _›.2.1
+        | exact hdisp hinv.rounds_le hinv.u_lt hinv.phase_inv
+        | exact hdisp hinv.rounds_le hinv.phase_inv hinv.v_lt
+        | exact ⟨rfl, (Nat.sub_le _ _).trans hinv.rounds_le, hinv.u_lt, hinv.v_lt, le_rfl,
+            Nat.two_pow_pos _, Nat.two_pow_pos _, by simp⟩
+        | exact ⟨rfl, hinv.rounds_le, hinv.u_lt, hinv.v_lt, le_rfl, hinv.acc1_lt,
+            Nat.two_pow_pos _, by simp⟩
+        | exact ⟨rfl, hinv.rounds_le, hinv.u_lt, hinv.v_lt, hinv.bitsLeft_le, hinv.acc1_lt,
+            hinv.acc2_lt, ‹a1 < _›⟩
+        | exact (
+            let h := hshift ‹bl ≠ 0› hinv.phase_inv
+            ⟨rfl, hinv.rounds_le, hinv.u_lt, hinv.v_lt, (Nat.sub_le _ _).trans hinv.bitsLeft_le,
+              h.trans_le (Nat.pow_le_pow_right two_pos (Nat.sub_le _ _)), hinv.acc2_lt, h⟩)
+  · rw [hstep_live hl]
+    have hbl_le : bl ≤ B := hinv.bitsLeft_le
+    cases ph with
+    | done _ => simp [cookHalted] at hl
+    | dispatch =>
+      dsimp only [cookNext]
+      split_ifs with h1 hr0
+      all_goals simp only [cookRank]
+      all_goals try omega
+      all_goals
+        have := Nat.le_mul_of_pos_left (2 * (cookS M c w.length).size + 5) (Nat.pos_of_ne_zero hr0)
+        rw [Nat.sub_mul, one_mul]
         omega
-      · simpa only [hbl0, ↓reduceIte, hn, hp] using cookInv_shift_acc2 M c hinv hp hbl0 ch
-    | guessM =>
-      rw [hn]
-      dsimp only
-      by_cases hbl0 : st.bitsLeft = 0
-      · simp only [hbl0, ↓reduceIte]
-        by_cases hlt : st.acc1 < cookS M c w.length
-        · simp only [hlt, ↓reduceIte]
-          refine ⟨⟨rfl, hinv.rounds_le, hinv.u_lt, hinv.v_lt, Nat.zero_le _, hinv.acc1_lt,
-            hinv.acc2_lt, (fun h => by rcases h with h | h | h <;> cases h),
-            (fun h => by cases h), (fun _ => hlt)⟩, fun _ => ?_⟩
-          simp only [cookRank, hp, hbl0, hn]
-          omega
-        · simp only [hlt, ↓reduceIte]
-          simpa [hn, hbl0] using cookInv_mk_done M c hinv false
-      · simpa only [hbl0, ↓reduceIte, hn, hp] using
-          cookInv_shift_acc1 M c hinv (Or.inr (Or.inr hp)) hbl0 ch
-    | checkPP =>
-      rw [hn]
-      dsimp only
-      by_cases hcond : st.acc1 < cookS M c w.length ∧
-          st.acc2 < cookS M c w.length ∧
-          pushPopSurfBool M.withEmptyStackHalt w.length (c * (Nat.log2 w.length + 1))
-            st.u st.acc1 st.acc2 st.v st.savedBit
-            (w[cookQuery M c st]?.getD false) = true
-      · obtain ⟨ha1, ha2, hpp⟩ := hcond
-        simp only [ha1, ha2, hpp, and_self, ↓reduceIte]
-        refine ⟨cookInv_mk_dispatch M c hinv.rounds_le ha1 ha2, fun _ => ?_⟩
-        simp only [cookRank, hp, hn]
-        omega
-      · simp only [hcond, ↓reduceIte]
-        simpa [hn] using cookInv_mk_done M c hinv false
-    | splitTrans =>
-      rw [hn]
-      dsimp only
-      have hm := hinv.acc1_split_lt hp
-      cases ch
-      · simp only [Bool.not_false, ↓reduceIte]
-        refine ⟨cookInv_mk_dispatch M c hinv.rounds_le hinv.u_lt hm, fun _ => ?_⟩
-        simp only [cookRank, hp, hn]
-        omega
-      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-        refine ⟨cookInv_mk_dispatch M c hinv.rounds_le hm hinv.v_lt, fun _ => ?_⟩
-        simp only [cookRank, hp, hn]
-        omega
+    | _ =>
+      dsimp only [cookNext]
+      split_ifs <;> simp only [cookRank] <;> omega
 
 private theorem cookReplay_inv_and_rank {w : List Bool} (choices : List Bool) (st : CookGameState)
     (hinv : CookInv M c w.length st) :
@@ -719,69 +474,65 @@ private theorem cookReplay_inv_and_rank {w : List Bool} (choices : List Bool) (s
       cookHalted ((cookMachine M c).replay w choices st) = true) := by
   induction choices generalizing st with
   | nil =>
-    refine ⟨hinv, fun h0 => ?_⟩
-    cases hp : st.phase <;> simp [cookRank, cookHalted, hp] at h0 ⊢
+    exact ⟨hinv, fun h0 => by cases hp : st.phase <;> simp [cookRank, cookHalted, hp] at h0 ⊢⟩
   | cons ch rest ih =>
     obtain ⟨hstep_inv, hstep_rank⟩ := cookStep_preserves M c hinv ch
     obtain ⟨hinv', hhalt'⟩ := ih _ hstep_inv
     refine ⟨hinv', fun hle => ?_⟩
     cases hhh : cookHalted st with
-    | true =>
-      rw [NondeterministicQueryMachine.replay_of_halted _ _ hhh]
-      exact hhh
+    | true => rwa [NondeterministicQueryMachine.replay_of_halted _ _ hhh]
     | false =>
-      have hdec := hstep_rank hhh
-      simp only [List.length_cons] at hle
-      exact hhalt' (by omega)
+      have := hstep_rank hhh
+      exact hhalt' (by simp only [List.length_cons] at hle; omega)
 
 /-! ### 4. Acceptance equivalence between `cookMachine` and `RealizableInRounds` -/
 
-/-- Any natural number `< S` is represented by a bit word of length `Nat.size S`. -/
-private theorem exists_binaryWord_of_lt {S x : ℕ} (hx : x < S) :
-    ∃ bs : List Bool, bs.length = Nat.size S ∧
-      bs.foldl (fun v b => 2 * v + b.toNat) 0 = x :=
-  ⟨Cslib.BitString.binaryWord (Nat.size S) x,
-    Cslib.BitString.length_binaryWord (lt_trans hx (Nat.lt_size_self S)),
-    Cslib.BitString.binaryValue_binaryWord _ _⟩
-
-/-- Exact existential bit-guessing equivalence for any phase that shifts `bl` bits into a field. -/
-private theorem acceptsFrom_guessLoop {w : List Bool}
+/-- Exact existential bit-guessing equivalence for any phase that shifts `Nat.size S` bits into
+a field and checks `< S`. -/
+private theorem acceptsFrom_guessFin {w : List Bool} {P : Fin (cookS M c w.length) → Prop}
     (mk : ℕ → ℕ → CookGameState)
     (hlive : ∀ acc bl, (cookMachine M c).halted (mk acc bl) = false)
     (hex : ∀ acc bl, (cookMachine M c).universal (mk acc bl) = false)
     (hstep : ∀ acc bl (ch : Bool),
-      (cookMachine M c).step w (mk acc (bl + 1)) ch = mk (2 * acc + ch.toNat) bl) :
-    ∀ bl acc,
+      (cookMachine M c).step w (mk acc (bl + 1)) ch = mk (2 * acc + ch.toNat) bl)
+    (hbase : ∀ a, (cookMachine M c).AcceptsFrom w (mk a 0) ↔
+      ∃ h : a < cookS M c w.length, P ⟨a, h⟩) :
+    (cookMachine M c).AcceptsFrom w (mk 0 (Nat.size (cookS M c w.length))) ↔
+      ∃ x : Fin (cookS M c w.length), P x := by
+  have hloop : ∀ bl acc,
       (cookMachine M c).AcceptsFrom w (mk acc bl) ↔
         ∃ bs : List Bool, bs.length = bl ∧
           (cookMachine M c).AcceptsFrom w (mk (bs.foldl (fun v b => 2 * v + b.toNat) acc) 0) := by
-  intro bl
-  induction bl with
-  | zero =>
-    intro acc
-    refine ⟨fun h => ⟨[], rfl, h⟩, fun ⟨bs, hlen, h⟩ => ?_⟩
-    obtain rfl : bs = [] := List.length_eq_zero_iff.mp hlen
-    exact h
-  | succ bl ih =>
-    intro acc
-    rw [AlternatingQueryMachine.acceptsFrom_iff, hlive, hex]
-    simp only [Bool.false_eq_true, ↓reduceIte, hstep]
-    constructor
-    · rintro ⟨ch, hch⟩
-      obtain ⟨bs, hlen, hacc⟩ := (ih _).1 hch
-      exact ⟨ch :: bs, by simp [hlen], hacc⟩
-    · rintro ⟨bs, hlen, hacc⟩
-      cases bs with
-      | nil => simp at hlen
-      | cons ch rest =>
-        simp only [List.length_cons, Nat.add_right_cancel_iff] at hlen
-        exact ⟨ch, (ih _).2 ⟨rest, hlen, hacc⟩⟩
+    intro bl
+    induction bl with
+    | zero =>
+      exact fun acc => ⟨fun h => ⟨[], rfl, h⟩, fun ⟨_, hl, h⟩ => by
+        rw [List.length_eq_zero_iff.mp hl] at h
+        exact h⟩
+    | succ bl ih =>
+      intro acc
+      rw [AlternatingQueryMachine.acceptsFrom_iff, hlive, hex]
+      simp only [Bool.false_eq_true, ↓reduceIte, hstep]
+      refine ⟨fun ⟨ch, hch⟩ => ?_, fun ⟨bs, hlen, hacc⟩ => ?_⟩
+      · obtain ⟨bs, hlen, hacc⟩ := (ih _).1 hch
+        exact ⟨ch :: bs, by simp [hlen], hacc⟩
+      · rcases bs with _ | ⟨ch, rest⟩
+        · cases hlen
+        · exact ⟨ch, (ih _).2 ⟨rest, Nat.succ.inj hlen, hacc⟩⟩
+  rw [hloop]
+  refine ⟨fun ⟨bs, _, h⟩ => let ⟨hx, hP⟩ := (hbase _).1 h; ⟨⟨_, hx⟩, hP⟩, fun ⟨x, hP⟩ => ?_⟩
+  let bs := Cslib.BitString.binaryWord (Nat.size (cookS M c w.length)) x.val
+  have hfb : bs.foldl (fun v b => 2 * v + b.toNat) 0 = x.val :=
+    Cslib.BitString.binaryValue_binaryWord _ _
+  refine ⟨bs, Cslib.BitString.length_binaryWord (lt_trans x.isLt (Nat.lt_size_self _)),
+    (hbase _).2 ⟨hfb ▸ x.isLt, ?_⟩⟩
+  simpa only [hfb] using hP
 
 private theorem acceptsFrom_cookMachine_done {w : List Bool}
     (n r' u' v' a1 a2 bl : ℕ) (ans sb : Bool) :
     (cookMachine M c).AcceptsFrom w ⟨n, r', u', v', a1, a2, bl, .done ans, sb⟩ ↔ ans = true := by
   rw [AlternatingQueryMachine.acceptsFrom_iff]
-  cases ans <;> simp [cookMachine_halted, cookMachine_accept, cookHalted, cookAccept]
+  cases ans <;> simp [cookMachine, cookHalted, cookAccept]
 
 private theorem acceptsFrom_cookMachine_existential {w : List Bool} {st : CookGameState}
     (hlive : cookHalted st = false) (hex : cookUniversal st = false) :
@@ -809,63 +560,33 @@ private theorem acceptsFrom_cookMachine_pushPop {w : List Bool} {r : ℕ}
       ⟨w.length, r, u.val, v.val, 0, 0, Nat.size (cookS M c w.length), .guessU',
         w.getD (cookQueryIdx M c w.length u.val) false⟩ ↔
       ∃ u' v' : Fin (cookS M c w.length), cookPushPop M c w u u' v' v ∧ P u' v' := by
-  let S := cookS M c w.length
   let b1 := w.getD (cookQueryIdx M c w.length u.val) false
   have hgetD (q : ℕ) : w[q]?.getD false = w.getD q false := (List.getD_eq_getElem?_getD ..).symm
-  -- Step 1: guess the `Nat.size S` bits of `u'`.
-  rw [acceptsFrom_guessLoop M c (w := w)
+  refine acceptsFrom_guessFin M c
     (fun acc bl => ⟨w.length, r, u.val, v.val, acc, 0, bl, .guessU', b1⟩)
     (fun _ _ => rfl) (fun _ _ => rfl)
-    (fun acc bl ch => by
-      simp [NondeterministicQueryMachine.step, cookMachine_halted, cookMachine_next,
-        cookHalted, cookNext])
-    (Nat.size S) 0]
-  -- Step 2: transition from `.guessU'` to `.guessV'` and guess the bits of `v'`.
-  have hgv (a1 : ℕ) :
-      (cookMachine M c).AcceptsFrom w ⟨w.length, r, u.val, v.val, a1, 0, 0, .guessU', b1⟩ ↔
-        ∃ bs2 : List Bool, bs2.length = Nat.size S ∧
-          (cookMachine M c).AcceptsFrom w
-            ⟨w.length, r, u.val, v.val, a1, bs2.foldl (fun v b => 2 * v + b.toNat) 0, 0,
-              .guessV', b1⟩ := by
-    rw [acceptsFrom_cookMachine_existential M c rfl rfl]
-    simp only [cookNext, ↓reduceIte, exists_const]
-    exact acceptsFrom_guessLoop M c (w := w)
-      (fun acc bl => ⟨w.length, r, u.val, v.val, a1, acc, bl, .guessV', b1⟩)
-      (fun _ _ => rfl) (fun _ _ => rfl)
-      (fun acc bl ch => by
-        simp [NondeterministicQueryMachine.step, cookMachine_halted, cookMachine_next,
-          cookHalted, cookNext])
-      (Nat.size S) 0
-  -- Step 3: enter `.checkPP`, verify `pushPopSurfBool`, and return to `.dispatch`.
-  have hchk (a1 a2 : ℕ) :
-      (cookMachine M c).AcceptsFrom w ⟨w.length, r, u.val, v.val, a1, a2, 0, .guessV', b1⟩ ↔
-        ∃ (h1 : a1 < S) (h2 : a2 < S),
-          cookPushPop M c w u ⟨a1, h1⟩ ⟨a2, h2⟩ v ∧ P ⟨a1, h1⟩ ⟨a2, h2⟩ := by
-    rw [acceptsFrom_cookMachine_existential M c rfl rfl]
+    (fun _ _ _ => by simp [NondeterministicQueryMachine.step, cookMachine, cookHalted, cookNext])
+    (fun a1 => ?_)
+  rw [acceptsFrom_cookMachine_existential M c rfl rfl]
+  simp only [cookNext, ↓reduceIte, exists_const]
+  rw [acceptsFrom_guessFin M c
+    (P := fun v' =>
+      ∃ h1 : a1 < cookS M c w.length, cookPushPop M c w u ⟨a1, h1⟩ v' v ∧ P ⟨a1, h1⟩ v')
+    (fun acc bl => ⟨w.length, r, u.val, v.val, a1, acc, bl, .guessV', b1⟩)
+    (fun _ _ => rfl) (fun _ _ => rfl)
+    (fun _ _ _ => by simp [NondeterministicQueryMachine.step, cookMachine, cookHalted, cookNext])
+    (fun a2 => ?_)]
+  · exact ⟨fun ⟨v', h1, hpp, hP⟩ => ⟨h1, v', hpp, hP⟩, fun ⟨h1, v', hpp, hP⟩ => ⟨v', h1, hpp, hP⟩⟩
+  · rw [acceptsFrom_cookMachine_existential M c rfl rfl]
     simp only [cookNext, ↓reduceIte, exists_const]
     rw [acceptsFrom_cookMachine_existential M c rfl rfl]
     simp only [cookQuery, cookNext, hgetD, exists_const]
-    by_cases hc : a1 < cookS M c w.length ∧ a2 < cookS M c w.length ∧
-        pushPopSurfBool M.withEmptyStackHalt w.length (c * (Nat.log2 w.length + 1))
-          u.val a1 a2 v.val b1 (w.getD (cookQueryIdx M c w.length a2) false) = true
+    split_ifs with hc
     · obtain ⟨h1, h2, hpp⟩ := hc
-      simp only [h1, h2, hpp, and_self, ↓reduceIte]
       rw [hdisp ⟨a1, h1⟩ ⟨a2, h2⟩]
-      exact ⟨fun h => ⟨h1, h2, hpp, h⟩, fun ⟨_, _, _, h⟩ => h⟩
-    · simp only [hc, ↓reduceIte, acceptsFrom_cookMachine_done]
-      exact ⟨(fun h => by cases h), fun ⟨h1, h2, hpp', _⟩ => False.elim (hc ⟨h1, h2, hpp'⟩)⟩
-  constructor
-  · rintro ⟨bs1, -, h1⟩
-    obtain ⟨bs2, -, h2⟩ := (hgv _).1 h1
-    obtain ⟨hu', hv', hpp', hsub⟩ := (hchk _ _).1 h2
-    exact ⟨⟨Cslib.BitString.binaryValue bs1, hu'⟩, ⟨Cslib.BitString.binaryValue bs2, hv'⟩,
-      hpp', hsub⟩
-  · rintro ⟨u', v', hpp', hsub⟩
-    obtain ⟨bs1, hl1, hf1⟩ := exists_binaryWord_of_lt u'.isLt
-    obtain ⟨bs2, hl2, hf2⟩ := exists_binaryWord_of_lt v'.isLt
-    refine ⟨bs1, hl1, (hgv _).2 ⟨bs2, hl2, (hchk _ _).2 ?_⟩⟩
-    exact ⟨hf1 ▸ u'.isLt, hf2 ▸ v'.isLt, by simpa only [hf1, hf2] using hpp',
-      by simpa only [hf1, hf2] using hsub⟩
+      exact ⟨fun h => ⟨h2, h1, hpp, h⟩, fun ⟨_, _, _, h⟩ => h⟩
+    · rw [acceptsFrom_cookMachine_done]
+      exact ⟨by simp, fun ⟨h2, h1, hpp, _⟩ => False.elim (hc ⟨h1, h2, hpp⟩)⟩
 
 /-- Sub-automaton specification for the `.guessM → .splitTrans` branch of `cookMachine`. -/
 private theorem acceptsFrom_cookMachine_trans {w : List Bool} {r : ℕ}
@@ -876,36 +597,20 @@ private theorem acceptsFrom_cookMachine_trans {w : List Bool} {r : ℕ}
     (cookMachine M c).AcceptsFrom w
       ⟨w.length, r, u.val, v.val, 0, 0, Nat.size (cookS M c w.length), .guessM, false⟩ ↔
       ∃ m : Fin (cookS M c w.length), P u m ∧ P m v := by
-  let S := cookS M c w.length
-  rw [acceptsFrom_guessLoop M c (w := w)
+  refine acceptsFrom_guessFin M c
     (fun acc bl => ⟨w.length, r, u.val, v.val, acc, 0, bl, .guessM, false⟩)
     (fun _ _ => rfl) (fun _ _ => rfl)
-    (fun acc bl ch => by
-      simp [NondeterministicQueryMachine.step, cookMachine_halted, cookMachine_next,
-        cookHalted, cookNext])
-    (Nat.size S) 0]
-  have hsp (a1 : ℕ) :
-      (cookMachine M c).AcceptsFrom w ⟨w.length, r, u.val, v.val, a1, 0, 0, .guessM, false⟩ ↔
-        ∃ h1 : a1 < S, P u ⟨a1, h1⟩ ∧ P ⟨a1, h1⟩ v := by
-    rw [acceptsFrom_cookMachine_existential M c rfl rfl]
-    simp only [cookNext, ↓reduceIte, exists_const]
-    by_cases h1 : a1 < cookS M c w.length
-    · simp only [h1, ↓reduceIte]
-      rw [acceptsFrom_cookMachine_universal M c rfl rfl]
-      simp only [cookNext, Bool.forall_bool, Bool.not_false, Bool.not_true, Bool.false_eq_true,
-        ↓reduceIte]
-      rw [hdisp u ⟨a1, h1⟩, hdisp ⟨a1, h1⟩ v]
-      exact ⟨fun h => ⟨h1, h⟩, fun ⟨_, h⟩ => h⟩
-    · simp only [h1, ↓reduceIte, acceptsFrom_cookMachine_done]
-      exact ⟨(fun h => by cases h), fun ⟨h1', _⟩ => False.elim (h1 h1')⟩
-  constructor
-  · rintro ⟨bs, -, h1⟩
-    obtain ⟨hm, hl, hr'⟩ := (hsp _).1 h1
-    exact ⟨⟨Cslib.BitString.binaryValue bs, hm⟩, hl, hr'⟩
-  · rintro ⟨m, hl, hr'⟩
-    obtain ⟨bs, hlen, hfb⟩ := exists_binaryWord_of_lt m.isLt
-    exact ⟨bs, hlen, (hsp _).2 ⟨hfb ▸ m.isLt, by simpa only [hfb] using hl,
-      by simpa only [hfb] using hr'⟩⟩
+    (fun _ _ _ => by simp [NondeterministicQueryMachine.step, cookMachine, cookHalted, cookNext])
+    (fun a1 => ?_)
+  rw [acceptsFrom_cookMachine_existential M c rfl rfl]
+  simp only [cookNext, ↓reduceIte, exists_const]
+  split_ifs with h1
+  · rw [acceptsFrom_cookMachine_universal M c rfl rfl]
+    simp only [cookNext, Bool.forall_bool, Bool.not_false, Bool.not_true, Bool.false_eq_true,
+      ↓reduceIte, hdisp u ⟨a1, h1⟩, hdisp ⟨a1, h1⟩ v]
+    exact ⟨fun h => ⟨h1, h⟩, fun ⟨_, h⟩ => h⟩
+  · rw [acceptsFrom_cookMachine_done]
+    exact ⟨by simp, fun ⟨h1', _⟩ => False.elim (h1 h1')⟩
 
 private theorem acceptsFrom_cookMachine_dispatch_iff {w : List Bool} (r : ℕ)
     (u v : Fin (cookS M c w.length)) :
@@ -913,40 +618,32 @@ private theorem acceptsFrom_cookMachine_dispatch_iff {w : List Bool} (r : ℕ)
       ⟨w.length, r, u.val, v.val, 0, 0, 0, .dispatch, false⟩ ↔
       RealizableInRounds (cookStay M c w) (cookPushPop M c w) r u v := by
   have hgetD (q : ℕ) : w[q]?.getD false = w.getD q false := (List.getD_eq_getElem?_getD ..).symm
-  have hdisp_base (r' : ℕ) (a b : Fin (cookS M c w.length))
-      (hbase : a.val = b.val ∨ cookStay M c w a b) :
-      (cookMachine M c).AcceptsFrom w ⟨w.length, r', a.val, b.val, 0, 0, 0, .dispatch, false⟩ := by
-    rw [acceptsFrom_cookMachine_existential M c rfl rfl]
-    simp only [cookQuery, cookNext, hgetD, hbase, ↓reduceIte, exists_const,
-      acceptsFrom_cookMachine_done]
   induction r generalizing u v with
   | zero =>
+    rw [acceptsFrom_cookMachine_existential M c rfl rfl]
     by_cases hbase : u.val = v.val ∨ cookStay M c w u v
-    · exact ⟨fun _ => hbase.imp Fin.ext id, fun _ => hdisp_base 0 u v hbase⟩
-    · rw [acceptsFrom_cookMachine_existential M c rfl rfl]
-      simp only [cookQuery, cookNext, hgetD, hbase, ↓reduceIte, exists_const,
+    · simp only [cookQuery, cookNext, hgetD, hbase, ↓reduceIte, exists_const,
+        acceptsFrom_cookMachine_done, RealizableInRounds, hbase.imp Fin.ext id]
+    · simp only [cookQuery, cookNext, hgetD, hbase, ↓reduceIte, exists_const,
         acceptsFrom_cookMachine_done, Bool.false_eq_true, false_iff, RealizableInRounds]
       rintro (rfl | hs)
       · exact hbase (Or.inl rfl)
       · exact hbase (Or.inr hs)
   | succ r ih =>
+    rw [acceptsFrom_cookMachine_existential M c rfl rfl]
     by_cases hbase : u.val = v.val ∨ cookStay M c w u v
-    · exact ⟨fun _ => realizableInRounds_zero_le (r + 1) (hbase.imp Fin.ext id),
-        fun _ => hdisp_base (r + 1) u v hbase⟩
-    · rw [acceptsFrom_cookMachine_existential M c rfl rfl]
-      simp only [cookQuery, cookNext, hgetD, hbase, ↓reduceIte, Nat.add_eq_zero_iff, one_ne_zero,
+    · simp only [cookQuery, cookNext, hgetD, hbase, ↓reduceIte, exists_const,
+        acceptsFrom_cookMachine_done, true_iff]
+      exact realizableInRounds_le (Nat.zero_le _) (hbase.imp Fin.ext id)
+    · simp only [cookQuery, cookNext, hgetD, hbase, ↓reduceIte, Nat.add_eq_zero_iff, one_ne_zero,
         and_false, Nat.add_sub_cancel, Bool.exists_bool, Bool.not_false, Bool.not_true,
-        Bool.false_eq_true]
-      -- Existential choice splits into the `.guessU'` (push-pop) and `.guessM` (trans) branches.
-      rw [acceptsFrom_cookMachine_pushPop M c ih u v, acceptsFrom_cookMachine_trans M c ih u v]
-      constructor
-      · rintro (h | h)
-        · exact Or.inr (Or.inl h)
-        · exact Or.inr (Or.inr h)
-      · rintro (hprev | hpp' | htr')
-        · exact Or.inr ⟨u, realizableInRounds_zero_le r (Or.inl rfl), hprev⟩
-        · exact Or.inl hpp'
-        · exact Or.inr htr'
+        Bool.false_eq_true, acceptsFrom_cookMachine_pushPop M c ih u v,
+        acceptsFrom_cookMachine_trans M c ih u v, RealizableInRounds]
+      refine ⟨fun h => Or.inr h, ?_⟩
+      rintro (hprev | hpp' | htr')
+      · exact Or.inr ⟨u, realizableInRounds_le (Nat.zero_le r) (Or.inl rfl), hprev⟩
+      · exact Or.inl hpp'
+      · exact Or.inr htr'
 
 private theorem acceptsFrom_cookMachine_iff {w : List Bool}
     (hs : M.RunsInSpace w (c * (Nat.log2 w.length + 1))) :
@@ -957,43 +654,22 @@ private theorem acceptsFrom_cookMachine_iff {w : List Bool}
   have hrt := auxPDA_accepts_iff_exists_packedRealTree M w hs
   dsimp only at hrt
   rw [hrt]
-  -- Guess the target accepting surface configuration in `.guessAcc`.
-  have hga := acceptsFrom_guessLoop M c (w := w)
+  refine (acceptsFrom_guessFin M c
     (fun acc bl => ⟨w.length, 0, 0, 0, acc, 0, bl, .guessAcc, false⟩)
     (fun _ _ => rfl) (fun _ _ => rfl)
-    (fun acc bl ch => by
-      simp [NondeterministicQueryMachine.step, cookMachine, cookHalted, cookNext])
-    (Nat.size S) 0
-  have hchk (a1 : ℕ) :
-      (cookMachine M c).AcceptsFrom w ⟨w.length, 0, 0, 0, a1, 0, 0, .guessAcc, false⟩ ↔
-        ∃ h1 : a1 < S, cookAcceptSurf M c w.length a1 = true ∧
-          Nonempty (RealTree (cookStay M c w) (cookPushPop M c w)
-            (⟨startSurfID M' w.length s, startSurfID_lt M' w.length s⟩ : Fin S)
-            (⟨a1, h1⟩ : Fin S)) := by
-    rw [acceptsFrom_cookMachine_existential M c rfl rfl]
-    simp only [cookNext, ↓reduceIte, exists_const]
-    by_cases hc : a1 < cookS M c w.length ∧ cookAcceptSurf M c w.length a1 = true
-    · obtain ⟨h1, hacc⟩ := hc
-      split_ifs with hif
-      · rw [acceptsFrom_cookMachine_dispatch_iff M c (S * S)
-          ⟨startSurfID M' w.length s, startSurfID_lt M' w.length s⟩ ⟨a1, h1⟩]
-        have hcard : Fintype.card (Fin S) * Fintype.card (Fin S) = S * S := by simp
-        rw [← hcard, ← nonempty_realTree_iff_realizableInRounds]
-        exact ⟨fun h => ⟨h1, hacc, h⟩, fun ⟨_, _, h⟩ => h⟩
-      · exact absurd ⟨h1, hacc⟩ hif
-    · simp only [hc, ↓reduceIte, acceptsFrom_cookMachine_done]
-      exact ⟨(fun h => by cases h), fun ⟨h1, hacc, _⟩ => False.elim (hc ⟨h1, hacc⟩)⟩
-  change _ ↔ (cookMachine M c).AcceptsFrom w
-    ⟨w.length, 0, 0, 0, 0, 0, Nat.size S, .guessAcc, false⟩
-  rw [hga]
-  constructor
-  · rintro ⟨v, hacc, hT⟩
-    obtain ⟨bs, hlen, hfb⟩ := exists_binaryWord_of_lt v.isLt
-    refine ⟨bs, hlen, (hchk _).2 ⟨hfb ▸ v.isLt, by simpa only [hfb] using hacc, ?_⟩⟩
-    simpa only [hfb] using hT
-  · rintro ⟨bs, -, h1⟩
-    obtain ⟨hv, hacc, hT⟩ := (hchk _).1 h1
-    exact ⟨⟨Cslib.BitString.binaryValue bs, hv⟩, hacc, hT⟩
+    (fun _ _ _ => by simp [NondeterministicQueryMachine.step, cookMachine, cookHalted, cookNext])
+    (fun a1 => ?_)).symm
+  rw [acceptsFrom_cookMachine_existential M c rfl rfl]
+  simp only [cookNext, ↓reduceIte, exists_const]
+  split_ifs with hc
+  · obtain ⟨h1, hacc⟩ := hc
+    rw [acceptsFrom_cookMachine_dispatch_iff M c (S * S)
+      ⟨startSurfID M' w.length s, startSurfID_lt M' w.length s⟩ ⟨a1, h1⟩,
+      show S * S = Fintype.card (Fin S) * Fintype.card (Fin S) by simp,
+      ← nonempty_realTree_iff_realizableInRounds]
+    exact ⟨fun h => ⟨h1, hacc, h⟩, fun ⟨_, _, h⟩ => h⟩
+  · rw [acceptsFrom_cookMachine_done]
+    exact ⟨by simp, fun ⟨h1, hacc, _⟩ => False.elim (hc ⟨h1, hacc⟩)⟩
 
 /-! ### 5. Logspace computability of `cookMachine` components -/
 
@@ -1056,9 +732,7 @@ private theorem cookNext_inSpace :
         st.u st.v (r.getD false)) E encBool fun p => (E p).length :=
     (budget_ite hbIn (staySurfBool_inSpace M.withEmptyStackHalt c true hn hu hv)
       (staySurfBool_inSpace M.withEmptyStackHalt c false hn hu hv)).of_enc_eq fun ⟨_, r, _⟩ => by
-        cases r with
-        | none => rfl
-        | some b => cases b <;> rfl
+        rcases r with _ | _ | _ <;> rfl
   have hpp : ComputableInSpaceWithOutput (fun ⟨st, r, _⟩ =>
       pushPopSurfBool M.withEmptyStackHalt st.n (c * (Nat.log2 st.n + 1))
         st.u st.acc1 st.acc2 st.v st.savedBit (r.getD false))
@@ -1072,9 +746,7 @@ private theorem cookNext_inSpace :
         (pushPopSurfBool_inSpace M.withEmptyStackHalt c false false hn hu ha1 ha2 hv))).of_enc_eq
       fun ⟨st, r, _⟩ => by
         dsimp only
-        cases st.savedBit <;> cases r with
-        | none => rfl
-        | some b => cases b <;> rfl
+        cases st.savedBit <;> rcases r with _ | _ | _ <;> rfl
   clear hst hn hu hv ha1 ha2 hbIn
   refine (ComputableInSpaceWithOutput.finite_cases (input := E)
     (tag := fun p : CookGameState × Option Bool × Bool => p.1.phase) (by space)
@@ -1111,10 +783,7 @@ theorem mem_AL_of_auxPDA_recognizesInSpace {α : Type} {enc : α ↪ List Bool}
       (encCookGameState ((cookMachine M c).replay (enc a) choices
         (cookStart M c (enc a).length))).length ≤
         C * (Nat.log2 (enc a).length + 1) := by
-    obtain ⟨cPh, hcPh⟩ : ∃ cPh, ∀ p : CookGamePhase, (encFinite CookGamePhase p).length ≤ cPh :=
-      ⟨Finset.univ.sup fun p => (encFinite CookGamePhase p).length,
-        fun p => Finset.le_sup (f := fun p => (encFinite CookGamePhase p).length)
-          (Finset.mem_univ p)⟩
+    let cPh := Finset.univ.sup fun p : CookGamePhase => (encFinite CookGamePhase p).length
     refine ⟨100 * (K + 2) + 4 * cPh + 64, fun a choices => ?_⟩
     obtain ⟨hinv, -⟩ := cookReplay_inv_and_rank M c choices _ (cookInv_start M c (enc a).length)
     set st := (cookMachine M c).replay (enc a) choices (cookStart M c (enc a).length)
@@ -1122,34 +791,27 @@ theorem mem_AL_of_auxPDA_recognizesInSpace {α : Type} {enc : α ↪ List Bool}
     set S := cookS M c n
     set L := Nat.log2 n + 1
     have hL : 1 ≤ L := Nat.succ_pos _
-    have hB_le : Nat.size S ≤ K * L := by
-      have h1 := hK n
-      rwa [← Nat.log2_eq_log_two] at h1
+    have hB_le : Nat.size S ≤ K * L := by simpa only [← Nat.log2_eq_log_two] using hK n
+    have hsz {x : ℕ} (hx : x < 2 ^ Nat.size S) : (encNat x).length ≤ K * L := by
+      rw [encNat_apply, Nat.size_eq_bits_len]
+      exact (Nat.size_le.mpr hx).trans hB_le
     have hsz_n : (encNat st.n).length ≤ L := by
-      rw [hinv.n_eq, encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
-      exact Nat.lt_log2_self
-    have hsz_u : (encNat st.u).length ≤ K * L := by
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact (Nat.size_le_size hinv.u_lt.le).trans hB_le
-    have hsz_v : (encNat st.v).length ≤ K * L := by
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact (Nat.size_le_size hinv.v_lt.le).trans hB_le
-    have hsz_a1 : (encNat st.acc1).length ≤ K * L := by
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact (Nat.size_le.mpr hinv.acc1_lt).trans hB_le
-    have hsz_a2 : (encNat st.acc2).length ≤ K * L := by
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact (Nat.size_le.mpr hinv.acc2_lt).trans hB_le
-    have hsz_bl : (encNat st.bitsLeft).length ≤ K * L := by
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact ((Nat.size_le.mpr Nat.lt_two_pow_self).trans hinv.bitsLeft_le).trans hB_le
+      simpa [hinv.n_eq, encNat_apply, Nat.size_eq_bits_len, Nat.size_le] using
+        Nat.lt_log2_self (n := n)
+    have hsz_u := hsz (lt_trans hinv.u_lt (Nat.lt_size_self S))
+    have hsz_v := hsz (lt_trans hinv.v_lt (Nat.lt_size_self S))
+    have hsz_a1 := hsz hinv.acc1_lt
+    have hsz_a2 := hsz hinv.acc2_lt
+    have hsz_bl :=
+      hsz (Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos hinv.bitsLeft_le))
     have hsz_r : (encNat st.r).length ≤ 2 * (K * L) := by
       rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
       have hlt : S * S < 2 ^ (2 * Nat.size S) := by
         rw [Nat.two_mul, pow_add]
         exact Nat.mul_lt_mul'' (Nat.lt_size_self S) (Nat.lt_size_self S)
       exact (lt_of_le_of_lt hinv.rounds_le hlt).trans_le (Nat.pow_le_pow_right two_pos (by omega))
-    have hph_len := hcPh st.phase
+    have hph_len : (encFinite CookGamePhase st.phase).length ≤ cPh :=
+      Finset.le_sup (f := fun p => (encFinite CookGamePhase p).length) (Finset.mem_univ st.phase)
     have hlin : 2 * L + 2 * (2 * (K * L)) + 10 * (K * L) + 2 * cPh + 16 ≤
         (100 * (K + 2) + 4 * cPh + 64) * L := by nlinarith
     enc_len [encCookGameState_apply, encBool_apply, List.length_singleton]

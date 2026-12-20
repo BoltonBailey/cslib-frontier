@@ -68,42 +68,26 @@ variable {VReg MReg : Type*} [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [D
 /-- Compactness of the set of density matrices in `ι → ι → ℂ`. -/
 private theorem isCompact_densityMatrices {ι : Type*} [Fintype ι] :
     IsCompact {ρ : ι → ι → ℂ | IsDensityMatrix (Matrix.of ρ)} := by
-  have htr : IsClosed {ρ : ι → ι → ℂ | (Matrix.of ρ).trace = 1} := by
-    have hcont : Continuous (fun ρ : ι → ι → ℂ => (Matrix.of ρ).trace) := by
-      simp only [Matrix.trace, Matrix.diag_apply, Matrix.of_apply]
-      exact continuous_finsetSum _ fun i _ => (continuous_apply i).comp (continuous_apply i)
-    exact isClosed_eq hcont continuous_const
-  have hclosed : IsClosed {ρ : ι → ι → ℂ | IsDensityMatrix (Matrix.of ρ)} := by
-    have heq : {ρ : ι → ι → ℂ | IsDensityMatrix (Matrix.of ρ)} =
-        {ρ : ι → ι → ℂ | (Matrix.of ρ).PosSemidef} ∩
-        {ρ : ι → ι → ℂ | (Matrix.of ρ).trace = 1} := by
-      ext ρ
-      simp only [Set.mem_ofPred_eq, Set.mem_inter_iff]
-      exact ⟨fun h => ⟨h.posSemidef, h.trace_eq_one⟩, fun ⟨h1, h2⟩ => ⟨h1, h2⟩⟩
-    rw [heq]
-    exact isClosed_setOfPred_posSemidef.inter htr
-  have hsub : {ρ : ι → ι → ℂ | IsDensityMatrix (Matrix.of ρ)} ⊆ Metric.closedBall 0 1 := by
-    intro ρ hρ
-    rw [Metric.mem_closedBall, dist_zero_right, pi_norm_le_iff_of_nonneg (by norm_num)]
-    intro i
-    rw [pi_norm_le_iff_of_nonneg (by norm_num)]
-    intro j
-    have hdiag_nonneg (k : ι) : 0 ≤ (ρ k k).re :=
-      (Complex.nonneg_iff.mp (hρ.posSemidef.diag_nonneg (i := k))).1
-    have hdiag_le (k : ι) : (ρ k k).re ≤ 1 := by
-      have hsum : ∑ l : ι, (ρ l l).re = 1 := by
-        have h1 := congrArg Complex.re hρ.trace_eq_one
-        rw [Matrix.trace, Complex.re_sum, Complex.one_re] at h1
-        exact h1
-      calc (ρ k k).re ≤ ∑ l : ι, (ρ l l).re :=
-            Finset.single_le_sum (fun l _ => hdiag_nonneg l) (mem_univ k)
-        _ = 1 := hsum
-    calc ‖ρ i j‖ ≤ Real.sqrt (ρ i i).re * Real.sqrt (ρ j j).re :=
-          hρ.posSemidef.norm_apply_le_sqrt_mul_sqrt i j
-      _ ≤ 1 * 1 := mul_le_mul (Real.sqrt_le_one.mpr (hdiag_le i))
-          (Real.sqrt_le_one.mpr (hdiag_le j)) (Real.sqrt_nonneg _) (by norm_num)
-      _ = 1 := one_mul 1
-  exact (isCompact_closedBall (0 : ι → ι → ℂ) 1).of_isClosed_subset hclosed hsub
+  have hclosed : IsClosed {ρ : ι → ι → ℂ | IsDensityMatrix (Matrix.of ρ)} :=
+    (Set.ext fun _ => ⟨fun ⟨h1, h2⟩ => ⟨h1, h2⟩, fun ⟨h1, h2⟩ => ⟨h1, h2⟩⟩ :
+        {ρ : ι → ι → ℂ | IsDensityMatrix (Matrix.of ρ)} =
+          {ρ | (Matrix.of ρ).PosSemidef} ∩ {ρ | (Matrix.of ρ).trace = 1}) ▸
+      (isClosed_setOfPred_posSemidef (n := ι)).inter (isClosed_eq
+        (show Continuous (fun ρ : ι → ι → ℂ => (Matrix.of ρ).trace) by
+          simp only [Matrix.trace, Matrix.diag_apply, Matrix.of_apply]
+          fun_prop) continuous_const)
+  refine (isCompact_closedBall (0 : ι → ι → ℂ) 1).of_isClosed_subset hclosed fun ρ hρ =>
+    Metric.mem_closedBall.mpr <| (dist_zero_right _).trans_le <|
+      (pi_norm_le_iff_of_nonneg zero_le_one).mpr fun i =>
+        (pi_norm_le_iff_of_nonneg zero_le_one).mpr fun j => ?_
+  have hdiag (k : ι) : (ρ k k).re ≤ 1 :=
+    (by simpa [Matrix.trace] using congrArg Complex.re hρ.trace_eq_one :
+        ∑ l : ι, (ρ l l).re = 1) ▸
+      Finset.single_le_sum
+        (fun l _ => (Complex.nonneg_iff.mp (hρ.posSemidef.diag_nonneg (i := l))).left) (mem_univ k)
+  exact (hρ.posSemidef.norm_apply_le_sqrt_mul_sqrt i j).trans <| by
+    simpa using mul_le_mul (Real.sqrt_le_one.mpr (hdiag i)) (Real.sqrt_le_one.mpr (hdiag j))
+      (Real.sqrt_nonneg _) zero_le_one
 
 /-- Real linear functional on `ι → ι → ℂ` represented as `Re Tr(Y * A)` on Hermitian matrices. -/
 private noncomputable def rieszHermitian {ι : Type*} [DecidableEq ι]
@@ -124,181 +108,83 @@ private theorem rieszHermitian_isHermitian {ι : Type*} [DecidableEq ι]
 private theorem re_trace_rieszHermitian_mul {ι : Type*} [Fintype ι] [DecidableEq ι]
     (g : (ι → ι → ℂ) →ₗ[ℝ] ℝ) {A : Matrix ι ι ℂ} (hA : A.IsHermitian) :
     (rieszHermitian g * A).trace.re = g (fun i j => A i j) := by
-  -- Expand `A` in the real basis `{E_{ij}, i E_{ij}}`.
-  have hdecomp : (fun i j => A i j) =
-      ∑ i : ι, ∑ j : ι,
-        ((A i j).re • (fun a b => Matrix.single i j (1 : ℂ) a b) +
-         (A i j).im • (fun a b => Matrix.single i j Complex.I a b)) := by
+  let F (i j : ι) : ℝ :=
+    (A i j).re * g (Matrix.single i j 1) + (A i j).im * g (Matrix.single i j Complex.I)
+  have hdecomp : (fun i j => A i j) = ∑ i : ι, ∑ j : ι,
+      ((A i j).re • (fun a b => Matrix.single i j (1 : ℂ) a b) +
+       (A i j).im • (fun a b => Matrix.single i j Complex.I a b)) := by
     funext i j
-    simp only [Finset.sum_apply, Pi.add_apply, Pi.smul_apply, Complex.real_smul]
-    rw [Finset.sum_eq_single i]
-    · rw [Finset.sum_eq_single j]
-      · simp [Matrix.single, Complex.re_add_im]
-      · intro j' _ hj'
-        simp [Matrix.single, hj']
-      · intro h
-        exact absurd (mem_univ j) h
-    · intro i' _ hi'
-      exact Finset.sum_eq_zero fun j' _ => by
-        simp [Matrix.single, hi']
-    · intro h
-      exact absurd (mem_univ i) h
-  have hgA : g (fun i j => A i j) =
-      ∑ i : ι, ∑ j : ι,
-        ((A i j).re * g (fun a b => Matrix.single i j (1 : ℂ) a b) +
-         (A i j).im * g (fun a b => Matrix.single i j Complex.I a b)) := by
-    conv_lhs => rw [hdecomp]
-    simp only [map_sum, map_add, map_smul, smul_eq_mul]
-  -- Exploit Hermitian symmetry of `A` to combine the symmetrized basis terms.
-  have hsym (i j : ι) : (A j i).re = (A i j).re ∧ (A j i).im = -(A i j).im := by
-    have h := congrFun (congrFun hA.eq j) i
-    simp only [conjTranspose_apply, Complex.star_def] at h
-    exact ⟨by rw [← h, Complex.conj_re], by rw [← h, Complex.conj_im]⟩
-  rw [hgA, Matrix.trace, Complex.re_sum]
-  simp only [Matrix.diag_apply, Matrix.mul_apply, Complex.re_sum]
-  have hterm (i j : ι) :
-      (rieszHermitian g i j * A j i).re =
-        ((g (Matrix.single j i 1) + g (Matrix.single i j 1)) / 2) * (A i j).re +
-        ((g (Matrix.single i j Complex.I) - g (Matrix.single j i Complex.I)) / 2) * (A i j).im := by
-    have hre_ji := (hsym i j).1
-    have him_ji := (hsym i j).2
-    simp only [rieszHermitian, Complex.mul_re, Complex.mul_im, Complex.add_re, Complex.add_im,
-      Complex.ofReal_re, Complex.ofReal_im, Complex.I_re, Complex.I_im, mul_zero, zero_mul,
-      add_zero, zero_add, one_mul, hre_ji, him_ji, sub_zero]
+    simp [Matrix.single, Finset.sum_add_distrib, Complex.real_smul, ite_and, Complex.re_add_im]
+  have hterm (i j : ι) : (rieszHermitian g i j * A j i).re = (F i j + F j i) / 2 := by
+    simp only [rieszHermitian, F, ← hA.apply j i, Complex.star_def, Complex.mul_re, Complex.mul_im,
+      Complex.add_re, Complex.add_im, Complex.ofReal_re, Complex.ofReal_im, Complex.I_re,
+      Complex.I_im, Complex.conj_re, Complex.conj_im]
     ring
-  simp_rw [hterm]
-  have hswap1 :
-      ∑ i : ι, ∑ j : ι, g (Matrix.single j i (1 : ℂ)) * (A i j).re =
-      ∑ i : ι, ∑ j : ι, g (Matrix.single i j (1 : ℂ)) * (A i j).re := by
-    rw [Finset.sum_comm]
-    refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
-    rw [(hsym i j).1]
-  have hswap2 :
-      ∑ i : ι, ∑ j : ι, g (Matrix.single j i Complex.I) * (A i j).im =
-      -(∑ i : ι, ∑ j : ι, g (Matrix.single i j Complex.I) * (A i j).im) := by
-    rw [Finset.sum_comm]
-    refine (sum_congr rfl fun i _ => sum_congr rfl fun j _ => by rw [(hsym i j).2]).trans ?_
-    sum_ring
-  have hsplit :
-      (∑ i : ι, ∑ j : ι,
-        ((g (Matrix.single j i 1) + g (Matrix.single i j 1)) / 2 * (A i j).re +
-         (g (Matrix.single i j Complex.I) - g (Matrix.single j i Complex.I)) / 2 * (A i j).im)) =
-      (∑ i : ι, ∑ j : ι, g (Matrix.single j i 1) * (A i j).re +
-       ∑ i : ι, ∑ j : ι, g (Matrix.single i j 1) * (A i j).re) / 2 +
-      (∑ i : ι, ∑ j : ι, g (Matrix.single i j Complex.I) * (A i j).im -
-       ∑ i : ι, ∑ j : ι, g (Matrix.single j i Complex.I) * (A i j).im) / 2 := by
-    sum_ring
-  rw [hsplit, hswap1, hswap2]
-  sum_ring
+  conv_rhs => rw [hdecomp]
+  simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Complex.re_sum, map_sum, map_add,
+    map_smul, smul_eq_mul, hterm, add_div, Finset.sum_add_distrib, ← Finset.sum_div]
+  rw [show ∑ i : ι, ∑ j : ι, F j i = ∑ i : ι, ∑ j : ι, F i j from Finset.sum_comm]
+  simp only [F, Finset.sum_add_distrib]
+  ring
 
 /-- Cone of triples `(A₁, A₂, t)` admitting an off-diagonal block `X` with `[[A₁, X], [Xᴴ, A₂]] ≥ 0`
 and `t ≤ Re Tr(X)`. -/
 private def qip3BlockCone (VReg : Type*) [Fintype VReg] :
     Set ((VReg → VReg → ℂ) × (VReg → VReg → ℂ) × ℝ) :=
-  {p | match p with
-    | (A₁, A₂, t) =>
-      ∃ X : Matrix VReg VReg ℂ,
-        (block2x2 (Matrix.of A₁) (Matrix.of A₂) X).PosSemidef ∧ t ≤ X.trace.re}
-
-omit [Fintype VReg] [DecidableEq VReg] in
-private theorem zero_block2x2_posSemidef :
-    (block2x2 (Matrix.of (0 : VReg → VReg → ℂ))
-      (Matrix.of (0 : VReg → VReg → ℂ)) 0).PosSemidef := by
-  change (block2x2 (0 : Matrix VReg VReg ℂ) 0 0).PosSemidef
-  rw [block2x2_zero]
-  exact PosSemidef.zero
+  {p | ∃ X : Matrix VReg VReg ℂ,
+    (block2x2 (Matrix.of p.1) (Matrix.of p.2.1) X).PosSemidef ∧ p.2.2 ≤ X.trace.re}
 
 omit [DecidableEq VReg] in
 private theorem convex_qip3BlockCone : Convex ℝ (qip3BlockCone VReg) := by
   rintro ⟨A₁, A₂, t⟩ ⟨X, hX, ht⟩ ⟨B₁, B₂, u⟩ ⟨Y, hY, hu⟩ a b ha hb _
   refine ⟨(a : ℂ) • X + (b : ℂ) • Y, ?_, ?_⟩
   · change (block2x2 ((a : ℂ) • Matrix.of A₁ + (b : ℂ) • Matrix.of B₁)
-      ((a : ℂ) • Matrix.of A₂ + (b : ℂ) • Matrix.of B₂)
-      ((a : ℂ) • X + (b : ℂ) • Y)).PosSemidef
+      ((a : ℂ) • Matrix.of A₂ + (b : ℂ) • Matrix.of B₂) _).PosSemidef
     rw [block2x2_add, block2x2_smul, block2x2_smul]
     exact (hX.smul (Complex.zero_le_real.mpr ha)).add (hY.smul (Complex.zero_le_real.mpr hb))
-  · change a * t + b * u ≤ ((a : ℂ) • X + (b : ℂ) • Y).trace.re
-    simp only [Matrix.trace_add, Matrix.trace_smul, smul_eq_mul, Complex.add_re,
-      Complex.re_ofReal_mul]
+  · simp only [Prod.smul_snd, Prod.snd_add, smul_eq_mul, Matrix.trace_add, Matrix.trace_smul,
+      Complex.add_re, Complex.re_ofReal_mul]
     nlinarith
 
 omit [DecidableEq VReg] in
 private theorem isClosed_qip3BlockCone : IsClosed (qip3BlockCone VReg) := by
   rw [← isSeqClosed_iff_isClosed]
   rintro seq ⟨A₁, A₂, t⟩ hseq htend
-  let seqA₁ : ℕ → VReg → VReg → ℂ := fun n => match seq n with | (a₁, _, _) => a₁
-  let seqA₂ : ℕ → VReg → VReg → ℂ := fun n => match seq n with | (_, a₂, _) => a₂
-  let seqt : ℕ → ℝ := fun n => match seq n with | (_, _, tn) => tn
-  have hseq' : ∀ n, ∃ X : Matrix VReg VReg ℂ,
-      (block2x2 (Matrix.of (seqA₁ n)) (Matrix.of (seqA₂ n)) X).PosSemidef ∧
-        seqt n ≤ X.trace.re := fun n => by
-    rcases h : seq n with ⟨a₁, a₂, tn⟩
-    simpa only [seqA₁, seqA₂, seqt, h, qip3BlockCone, Set.mem_ofPred_eq] using hseq n
-  choose Xseq hXpsd hXt using hseq'
-  have hA1_tend : Filter.Tendsto seqA₁ Filter.atTop (nhds A₁) :=
-    continuous_fst.continuousAt.tendsto.comp htend
-  have hA2_tend : Filter.Tendsto seqA₂ Filter.atTop (nhds A₂) :=
-    (continuous_fst.comp continuous_snd).continuousAt.tendsto.comp htend
-  have ht_tend : Filter.Tendsto seqt Filter.atTop (nhds t) :=
-    (continuous_snd.comp continuous_snd).continuousAt.tendsto.comp htend
-  -- Bound the off-diagonal blocks `Xseq n` via entrywise Cauchy–Schwarz and extract a limit.
-  have hbdd {f : ℕ → VReg → VReg → ℂ} {y : VReg → VReg → ℂ}
-      (hf : Filter.Tendsto f Filter.atTop (nhds y)) : ∃ M : ℝ, 0 ≤ M ∧ ∀ n, ‖f n‖ ≤ M := by
-    obtain ⟨C', hC'⟩ := (hf.cauchySeq.isBounded_range).subset_closedBall 0
-    refine ⟨max C' 0, le_max_right _ _, fun n => ?_⟩
-    have hmem := hC' ⟨n, rfl⟩
-    rw [Metric.mem_closedBall, dist_zero_right] at hmem
-    exact hmem.trans (le_max_left _ _)
-  obtain ⟨M₁, -, hM₁⟩ := hbdd hA1_tend
-  obtain ⟨M₂, -, hM₂⟩ := hbdd hA2_tend
-  let M : ℝ := Real.sqrt M₁ * Real.sqrt M₂
-  have hM0 : 0 ≤ M := mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
-  have hX_mem (n : ℕ) : (fun i j => Xseq n i j) ∈ Metric.closedBall (0 : VReg → VReg → ℂ) M := by
-    rw [Metric.mem_closedBall, dist_zero_right, pi_norm_le_iff_of_nonneg hM0]
-    intro i
-    rw [pi_norm_le_iff_of_nonneg hM0]
-    intro j
-    have hle := (hXpsd n).norm_apply_le_sqrt_mul_sqrt (false, i) (true, j)
-    simp only [block2x2, Matrix.of_apply, RCLike.re_to_complex] at hle
-    have hi1 : (seqA₁ n i i).re ≤ M₁ :=
-      (Complex.re_le_norm _).trans ((norm_le_pi_norm _ i).trans
-        ((norm_le_pi_norm _ i).trans (hM₁ n)))
-    have hj2 : (seqA₂ n j j).re ≤ M₂ :=
-      (Complex.re_le_norm _).trans ((norm_le_pi_norm _ j).trans
-        ((norm_le_pi_norm _ j).trans (hM₂ n)))
-    exact hle.trans (mul_le_mul (Real.sqrt_le_sqrt hi1) (Real.sqrt_le_sqrt hj2)
-      (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
+  choose Xseq hXpsd hXt using hseq
+  have hA1 := (continuous_fst.tendsto _).comp htend
+  have hA2 := ((continuous_fst.comp continuous_snd).tendsto _).comp htend
+  have ht := ((continuous_snd.comp continuous_snd).tendsto _).comp htend
+  obtain ⟨M₁, hM₁⟩ := hA1.cauchySeq.isBounded_range.subset_closedBall 0
+  obtain ⟨M₂, hM₂⟩ := hA2.cauchySeq.isBounded_range.subset_closedBall 0
+  have hX_mem (n : ℕ) : (fun i j => Xseq n i j) ∈
+      Metric.closedBall (0 : VReg → VReg → ℂ) (Real.sqrt M₁ * Real.sqrt M₂) := by
+    rw [Metric.mem_closedBall, dist_zero_right, pi_norm_le_iff_of_nonneg (by positivity)]
+    refine fun i => (pi_norm_le_iff_of_nonneg (by positivity)).2 fun j => ?_
+    have hbd {f : ℕ → VReg → VReg → ℂ} {C : ℝ}
+        (hC : Set.range f ⊆ Metric.closedBall 0 C) (k : VReg) : (f n k k).re ≤ C :=
+      (Complex.re_le_norm _).trans ((norm_le_pi_norm _ k).trans
+        ((norm_le_pi_norm _ k).trans (by simpa [dist_zero_right] using hC ⟨n, rfl⟩)))
+    exact ((hXpsd n).norm_apply_le_sqrt_mul_sqrt (false, i) (true, j)).trans
+      (mul_le_mul (Real.sqrt_le_sqrt (hbd hM₁ i)) (Real.sqrt_le_sqrt (hbd hM₂ j))
+        (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
   obtain ⟨Xlim, -, φ, hφ_mono, hX_tend⟩ :=
-    (isCompact_closedBall (0 : VReg → VReg → ℂ) M).tendsto_subseq hX_mem
-  -- Pass PSD and trace inequalities to the subsequence limit.
-  refine ⟨Matrix.of Xlim, ?_, ?_⟩
-  · have hblk_cont :
-        Continuous (fun q : (VReg → VReg → ℂ) × (VReg → VReg → ℂ) × (VReg → VReg → ℂ) =>
-          (match q with
-            | (B₁, B₂, X) =>
-              (block2x2 (Matrix.of B₁) (Matrix.of B₂) (Matrix.of X) :
-                (Bool × VReg) → (Bool × VReg) → ℂ))) := by
-      refine continuous_pi fun ⟨b₁, i⟩ => continuous_pi fun ⟨b₂, j⟩ => ?_
-      cases b₁ <;> cases b₂
-      · exact (continuous_apply j).comp ((continuous_apply i).comp continuous_fst)
-      · exact (continuous_apply j).comp
-          ((continuous_apply i).comp (continuous_snd.comp continuous_snd))
-      · exact continuous_star.comp ((continuous_apply i).comp
-          ((continuous_apply j).comp (continuous_snd.comp continuous_snd)))
-      · exact (continuous_apply j).comp
-          ((continuous_apply i).comp (continuous_fst.comp continuous_snd))
-    have hsub_tend := (hA1_tend.comp hφ_mono.tendsto_atTop).prodMk_nhds
-      ((hA2_tend.comp hφ_mono.tendsto_atTop).prodMk_nhds hX_tend)
-    exact isClosed_setOfPred_posSemidef.mem_of_tendsto
-      (hblk_cont.continuousAt.tendsto.comp hsub_tend)
-      (Filter.Eventually.of_forall fun n => hXpsd (φ n))
-  · have htr_cont : Continuous (fun X : VReg → VReg → ℂ => (Matrix.of X).trace.re) := by
-      simp only [Matrix.trace, Matrix.diag_apply, Matrix.of_apply, Complex.re_sum]
-      exact continuous_finsetSum _ fun i _ =>
-        Complex.continuous_re.comp ((continuous_apply i).comp (continuous_apply i))
-    exact le_of_tendsto_of_tendsto (ht_tend.comp hφ_mono.tendsto_atTop)
-      (htr_cont.continuousAt.tendsto.comp hX_tend)
-      (Filter.Eventually.of_forall fun n => hXt (φ n))
+    (isCompact_closedBall (0 : VReg → VReg → ℂ) _).tendsto_subseq hX_mem
+  refine ⟨Matrix.of Xlim,
+    isClosed_setOfPred_posSemidef.mem_of_tendsto
+      (((show Continuous (fun q : (VReg → VReg → ℂ) × (VReg → VReg → ℂ) × (VReg → VReg → ℂ) =>
+          (block2x2 (Matrix.of q.1) (Matrix.of q.2.1) (Matrix.of q.2.2) :
+            (Bool × VReg) → (Bool × VReg) → ℂ)) by
+          refine continuous_pi fun ⟨b₁, i⟩ => continuous_pi fun ⟨b₂, j⟩ => ?_
+          cases b₁ <;> cases b₂ <;> simp only [block2x2, Matrix.of_apply, conjTranspose_apply] <;>
+            fun_prop).tendsto _).comp
+        ((hA1.comp hφ_mono.tendsto_atTop).prodMk_nhds
+          ((hA2.comp hφ_mono.tendsto_atTop).prodMk_nhds hX_tend)))
+      (Filter.Eventually.of_forall fun n => hXpsd (φ n)),
+    le_of_tendsto_of_tendsto (ht.comp hφ_mono.tendsto_atTop)
+      (((show Continuous (fun X : VReg → VReg → ℂ => (Matrix.of X).trace.re) by
+          simp only [Matrix.trace, Matrix.diag_apply, Matrix.of_apply, Complex.re_sum]
+          fun_prop).tendsto _).comp hX_tend)
+      (Filter.Eventually.of_forall fun n => hXt (φ n))⟩
 
 private theorem convex_qip3StateSet1 (V : QIPVerifier 3 VReg MReg) :
     Convex ℝ {ρ : VReg → VReg → ℂ | Matrix.of ρ ∈ qip3StateSet1 V} := by
@@ -306,9 +192,8 @@ private theorem convex_qip3StateSet1 (V : QIPVerifier 3 VReg MReg) :
   refine ⟨(a : ℂ) • σ₁ + (b : ℂ) • σ₂,
     ⟨(hσ₁.posSemidef.smul (Complex.zero_le_real.mpr ha)).add
         (hσ₂.posSemidef.smul (Complex.zero_le_real.mpr hb)), by
-      rw [Matrix.trace_add, Matrix.trace_smul, Matrix.trace_smul, hσ₁.trace_eq_one,
-        hσ₂.trace_eq_one, smul_eq_mul, smul_eq_mul, mul_one, mul_one, ← Complex.ofReal_add,
-        hab, Complex.ofReal_one]⟩, ?_⟩
+      simp only [Matrix.trace_add, Matrix.trace_smul, smul_eq_mul, hσ₁.trace_eq_one,
+        hσ₂.trace_eq_one, mul_one, ← Complex.ofReal_add, hab, Complex.ofReal_one]⟩, ?_⟩
   simp only [qip3Channel1, kronecker_add, kronecker_smul, Matrix.mul_add, Matrix.add_mul,
     Matrix.mul_smul, Matrix.smul_mul, partialTraceRight_add, partialTraceRight_smul]
   rw [← qip3Channel1, ← qip3Channel1, h1, h2]
@@ -320,9 +205,8 @@ private theorem convex_qip3StateSet2 (V : QIPVerifier 3 VReg MReg) :
   refine ⟨(a : ℂ) • τ₁ + (b : ℂ) • τ₂,
     ⟨⟨(hτ₁.posSemidef.smul (Complex.zero_le_real.mpr ha)).add
         (hτ₂.posSemidef.smul (Complex.zero_le_real.mpr hb)), by
-      rw [Matrix.trace_add, Matrix.trace_smul, Matrix.trace_smul, hτ₁.trace_eq_one,
-        hτ₂.trace_eq_one, smul_eq_mul, smul_eq_mul, mul_one, mul_one, ← Complex.ofReal_add,
-        hab, Complex.ofReal_one]⟩, by
+      simp only [Matrix.trace_add, Matrix.trace_smul, smul_eq_mul, hτ₁.trace_eq_one,
+        hτ₂.trace_eq_one, mul_one, ← Complex.ofReal_add, hab, Complex.ofReal_one]⟩, by
       simp only [Matrix.mul_add, Matrix.add_mul, Matrix.mul_smul, Matrix.smul_mul, hacc₁, hacc₂]⟩,
     ?_⟩
   simp only [qip3Channel2, Matrix.mul_add, Matrix.add_mul, Matrix.mul_smul, Matrix.smul_mul,
@@ -331,60 +215,32 @@ private theorem convex_qip3StateSet2 (V : QIPVerifier 3 VReg MReg) :
   rfl
 
 private theorem isCompact_qip3StateSet1 (V : QIPVerifier 3 VReg MReg) :
-    IsCompact {ρ : VReg → VReg → ℂ | Matrix.of ρ ∈ qip3StateSet1 V} := by
-  have himg : {ρ : VReg → VReg → ℂ | Matrix.of ρ ∈ qip3StateSet1 V} =
-      (fun σ : MReg → MReg → ℂ => (qip3Channel1 V (Matrix.of σ) : VReg → VReg → ℂ)) ''
-        {σ : MReg → MReg → ℂ | IsDensityMatrix (Matrix.of σ)} := by
-    ext ρ
-    simp only [Set.mem_ofPred_eq, qip3StateSet1]
-    exact ⟨fun ⟨σ, hσ, h⟩ => ⟨σ, hσ, h⟩, fun ⟨σ, hσ, h⟩ => ⟨Matrix.of σ, hσ, h⟩⟩
-  rw [himg]
-  refine isCompact_densityMatrices.image (continuous_pi fun v₁ => continuous_pi fun v₂ => ?_)
-  simp only [qip3Channel1, partialTraceRight_apply, Matrix.mul_apply, kroneckerMap_apply,
-    Matrix.of_apply]
-  refine continuous_finsetSum _ fun m _ => continuous_finsetSum _ fun x₂ _ => ?_
-  exact Continuous.mul (continuous_finsetSum _ fun (x₁ : VReg × MReg) _ =>
-    continuous_const.mul (continuous_const.mul
-      ((continuous_apply x₂.snd).comp (continuous_apply x₁.snd)))) continuous_const
+    IsCompact {ρ : VReg → VReg → ℂ | Matrix.of ρ ∈ qip3StateSet1 V} :=
+  isCompact_densityMatrices.image
+    (f := fun σ : MReg → MReg → ℂ => (qip3Channel1 V (Matrix.of σ) : VReg → VReg → ℂ)) <|
+    continuous_pi fun _ => continuous_pi fun _ => by
+      simp only [qip3Channel1, partialTraceRight_apply, Matrix.mul_apply, kroneckerMap_apply,
+        Matrix.of_apply]
+      fun_prop
 
 private theorem isCompact_qip3StateSet2 (V : QIPVerifier 3 VReg MReg) :
-    IsCompact {ρ : VReg → VReg → ℂ | Matrix.of ρ ∈ qip3StateSet2 V} := by
-  have hacc_closed :
-      IsClosed {τ : (VReg × MReg) → (VReg × MReg) → ℂ |
-        qip3AccProj V * Matrix.of τ * qip3AccProj V = Matrix.of τ} := by
-    have hcont : Continuous (fun τ : (VReg × MReg) → (VReg × MReg) → ℂ =>
-        ((qip3AccProj V * Matrix.of τ * qip3AccProj V) :
-          (VReg × MReg) → (VReg × MReg) → ℂ)) := by
-      refine continuous_pi fun x₁ => continuous_pi fun x₂ => ?_
-      simp only [Matrix.mul_apply, Matrix.of_apply]
-      refine continuous_finsetSum _ fun y₂ _ => ?_
-      exact Continuous.mul (continuous_finsetSum _ fun y₁ _ =>
-        continuous_const.mul ((continuous_apply y₂).comp (continuous_apply y₁))) continuous_const
-    exact isClosed_eq hcont continuous_id
-  have hdom_comp : IsCompact {τ : (VReg × MReg) → (VReg × MReg) → ℂ |
-      IsAcceptingDensity V (Matrix.of τ)} := by
-    have heq : {τ : (VReg × MReg) → (VReg × MReg) → ℂ | IsAcceptingDensity V (Matrix.of τ)} =
-        {τ : (VReg × MReg) → (VReg × MReg) → ℂ | IsDensityMatrix (Matrix.of τ)} ∩
-        {τ : (VReg × MReg) → (VReg × MReg) → ℂ |
-          qip3AccProj V * Matrix.of τ * qip3AccProj V = Matrix.of τ} := by
-      ext τ
-      simp only [Set.mem_ofPred_eq, Set.mem_inter_iff]
-      exact ⟨fun h => ⟨h.isDensityMatrix, h.fixed_by_acc⟩, fun ⟨h1, h2⟩ => ⟨h1, h2⟩⟩
-    rw [heq]
-    exact isCompact_densityMatrices.inter_right hacc_closed
-  have himg : {ρ : VReg → VReg → ℂ | Matrix.of ρ ∈ qip3StateSet2 V} =
-      (fun τ : (VReg × MReg) → (VReg × MReg) → ℂ =>
-        (qip3Channel2 V (Matrix.of τ) : VReg → VReg → ℂ)) ''
-        {τ : (VReg × MReg) → (VReg × MReg) → ℂ | IsAcceptingDensity V (Matrix.of τ)} := by
-    ext ρ
-    simp only [Set.mem_ofPred_eq, qip3StateSet2]
-    exact ⟨fun ⟨τ, hτ, h⟩ => ⟨τ, hτ, h⟩, fun ⟨τ, hτ, h⟩ => ⟨Matrix.of τ, hτ, h⟩⟩
-  rw [himg]
-  refine hdom_comp.image (continuous_pi fun v₁ => continuous_pi fun v₂ => ?_)
-  simp only [qip3Channel2, partialTraceRight_apply, Matrix.mul_apply, Matrix.of_apply]
-  refine continuous_finsetSum _ fun m _ => continuous_finsetSum _ fun x₂ _ => ?_
-  exact Continuous.mul (continuous_finsetSum _ fun x₁ _ =>
-    continuous_const.mul ((continuous_apply x₂).comp (continuous_apply x₁))) continuous_const
+    IsCompact {ρ : VReg → VReg → ℂ | Matrix.of ρ ∈ qip3StateSet2 V} :=
+  ((Set.ext fun _ => ⟨fun ⟨h1, h2⟩ => ⟨h1, h2⟩, fun ⟨h1, h2⟩ => ⟨h1, h2⟩⟩ :
+      {τ : (VReg × MReg) → (VReg × MReg) → ℂ | IsAcceptingDensity V (Matrix.of τ)} =
+        {τ | IsDensityMatrix (Matrix.of τ)} ∩
+          {τ | ((qip3AccProj V * Matrix.of τ * qip3AccProj V) :
+            (VReg × MReg) → (VReg × MReg) → ℂ) = τ}) ▸
+    isCompact_densityMatrices.inter_right (isClosed_eq
+      (show Continuous (fun τ : (VReg × MReg) → (VReg × MReg) → ℂ =>
+          ((qip3AccProj V * Matrix.of τ * qip3AccProj V) : (VReg × MReg) → (VReg × MReg) → ℂ)) by
+        refine continuous_pi fun _ => continuous_pi fun _ => ?_
+        simp only [Matrix.mul_apply, Matrix.of_apply]
+        fun_prop) continuous_id)).image
+    (f := fun τ : (VReg × MReg) → (VReg × MReg) → ℂ =>
+      (qip3Channel2 V (Matrix.of τ) : VReg → VReg → ℂ)) <|
+    continuous_pi fun _ => continuous_pi fun _ => by
+      simp only [qip3Channel2, partialTraceRight_apply, Matrix.mul_apply, Matrix.of_apply]
+      fun_prop
 
 /-- Positive semidefinite Riesz weights `(W₁, W₂, α)` representing a linear functional
 nonpositive on `qip3BlockCone VReg`. -/
@@ -418,60 +274,39 @@ private theorem riesz_of_blockCone_functional
   let α : ℝ := f (0, 0, 1)
   let W₁ : Matrix VReg VReg ℂ := rieszHermitian g₁
   let W₂ : Matrix VReg VReg ℂ := rieszHermitian g₂
-  -- Represent `f` on pairs of Hermitian matrices via `W₁`, `W₂`, and `α`.
   have hf_eval {A₁ A₂ : E₁} (hA₁ : (Matrix.of A₁).IsHermitian)
       (hA₂ : (Matrix.of A₂).IsHermitian) (t : ℝ) :
       f (A₁, A₂, t) = α * t - (W₁ * Matrix.of A₁).trace.re - (W₂ * Matrix.of A₂).trace.re := by
-    have hsplit : (A₁, A₂, t) =
-        (A₁, (0 : E₁), (0 : ℝ)) + ((0 : E₁), A₂, (0 : ℝ)) +
-        t • ((0 : E₁), (0 : E₁), (1 : ℝ)) :=
-      Prod.ext (by simp) (Prod.ext (by simp) (by simp))
-    rw [hsplit, map_add, map_add, map_smul, smul_eq_mul]
-    have h1 : (W₁ * Matrix.of A₁).trace.re = -f (A₁, 0, 0) :=
-      re_trace_rieszHermitian_mul g₁ hA₁
-    have h2 : (W₂ * Matrix.of A₂).trace.re = -f (0, A₂, 0) :=
-      re_trace_rieszHermitian_mul g₂ hA₂
-    dsimp only [α]
-    linarith [mul_comm t (f (0, 0, 1))]
-  -- Evaluate `f` on rank-1 PSD blocks `(x xᴴ, y yᴴ, Re⟨y, x⟩)` to obtain the quadratic inequality.
+    rw [show (A₁, A₂, t) = (A₁, (0 : E₁), (0 : ℝ)) + ((0 : E₁), A₂, (0 : ℝ)) +
+        t • ((0 : E₁), (0 : E₁), (1 : ℝ)) by simp, map_add, map_add, map_smul, smul_eq_mul,
+      re_trace_rieszHermitian_mul g₁ hA₁, re_trace_rieszHermitian_mul g₂ hA₂]
+    change _ = α * t - -f (A₁, 0, 0) - -f (0, A₂, 0)
+    ring
   have htr_outer (W : Matrix VReg VReg ℂ) (x : VReg → ℂ) :
-      (W * vecMulVec x (star x)).trace = star x ⬝ᵥ (W *ᵥ x) := by
-    sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, vecMulVec_apply, dotProduct,
-      Matrix.mulVec, Pi.star_apply]
+      (W * Matrix.of (vecMulVec x (star x))).trace = star x ⬝ᵥ (W *ᵥ x) := by
+    change (W * vecMulVec x (star x)).trace = _
+    sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, vecMulVec_apply,
+      dotProduct, Matrix.mulVec, Pi.star_apply]
   have hquad (x y : VReg → ℂ) :
       α * (star y ⬝ᵥ x).re ≤ (star x ⬝ᵥ (W₁ *ᵥ x)).re + (star y ⬝ᵥ (W₂ *ᵥ y)).re := by
-    have hmem : ((vecMulVec x (star x) : E₁), (vecMulVec y (star y) : E₁), (star y ⬝ᵥ x).re) ∈
-        qip3BlockCone VReg := by
-      refine ⟨vecMulVec x (star y), posSemidef_block2x2_outer x y, ?_⟩
-      have htr : (vecMulVec x (star y)).trace = star y ⬝ᵥ x := by
-        simp only [Matrix.trace, Matrix.diag_apply, vecMulVec_apply, dotProduct, Pi.star_apply]
-        exact sum_congr rfl fun i _ => mul_comm _ _
-      rw [htr]
-    have hle := hf _ hmem
-    have hev := hf_eval (posSemidef_vecMulVec_self_star x).isHermitian
-      (posSemidef_vecMulVec_self_star y).isHermitian (star y ⬝ᵥ x).re
-    change f (vecMulVec x (star x), vecMulVec y (star y), (star y ⬝ᵥ x).re) =
-      α * (star y ⬝ᵥ x).re - (W₁ * vecMulVec x (star x)).trace.re -
-        (W₂ * vecMulVec y (star y)).trace.re at hev
-    change f (vecMulVec x (star x), vecMulVec y (star y), (star y ⬝ᵥ x).re) ≤ 0 at hle
-    rw [htr_outer, htr_outer] at hev
+    have hle := hf (vecMulVec x (star x), vecMulVec y (star y), (star y ⬝ᵥ x).re)
+      ⟨vecMulVec x (star y), posSemidef_block2x2_outer x y, le_of_eq <| congrArg Complex.re <| by
+        sum_ring [Matrix.trace, Matrix.diag_apply, vecMulVec_apply, dotProduct, Pi.star_apply]⟩
+    rw [hf_eval (A₁ := vecMulVec x (star x)) (A₂ := vecMulVec y (star y))
+      (posSemidef_vecMulVec_self_star x).isHermitian
+      (posSemidef_vecMulVec_self_star y).isHermitian, htr_outer, htr_outer] at hle
     linarith
-  have hW1_psd : W₁.PosSemidef :=
-    Matrix.PosSemidef.of_re_dotProduct_mulVec_nonneg (rieszHermitian_isHermitian g₁)
-      fun x => by simpa using hquad x 0
-  have hW2_psd : W₂.PosSemidef :=
-    Matrix.PosSemidef.of_re_dotProduct_mulVec_nonneg (rieszHermitian_isHermitian g₂)
-      fun y => by simpa using hquad 0 y
   have hα_nonneg : 0 ≤ α := by
-    have hmem : ((0 : E₁), (0 : E₁), (-1 : ℝ)) ∈ qip3BlockCone VReg :=
-      ⟨0, zero_block2x2_posSemidef, by simp⟩
-    have hle := hf _ hmem
-    have hneg : ((0 : E₁), (0 : E₁), (-1 : ℝ)) = (-1 : ℝ) • ((0 : E₁), (0 : E₁), (1 : ℝ)) :=
-      Prod.ext (by simp) (Prod.ext (by simp) (by simp))
-    rw [hneg, map_smul, smul_eq_mul] at hle
-    dsimp only [α]
+    have hle := hf ((-1 : ℝ) • ((0 : E₁), (0 : E₁), (1 : ℝ)))
+      ⟨0, by simpa [block2x2_zero] using PosSemidef.zero (R := ℂ) (n := Bool × VReg), by simp⟩
+    rw [map_smul, smul_eq_mul] at hle
     linarith
-  exact ⟨⟨W₁, W₂, α, hW1_psd, hW2_psd, hα_nonneg, fun h1 h2 t => hf_eval h1 h2 t, hquad⟩⟩
+  exact ⟨⟨W₁, W₂, α,
+    Matrix.PosSemidef.of_re_dotProduct_mulVec_nonneg (rieszHermitian_isHermitian g₁)
+      fun x => by simpa using hquad x 0,
+    Matrix.PosSemidef.of_re_dotProduct_mulVec_nonneg (rieszHermitian_isHermitian g₂)
+      fun y => by simpa using hquad 0 y,
+    hα_nonneg, fun h1 h2 t => hf_eval h1 h2 t, hquad⟩⟩
 
 /-- Schur-complement domination: if `Y₁, Y₂` are positive definite and
 `Re⟨y, x⟩ ≤ Re⟨x, Y₁ x⟩ + Re⟨y, Y₂ y⟩` for all `x, y`, then `2 Y₁ - (2 Y₂)⁻¹ ≽ 0`. -/
@@ -480,30 +315,21 @@ private theorem posDef_double_sub_inv_posSemidef {ι : Type*} [Fintype ι] [Deci
     (hquad : ∀ x y : ι → ℂ,
       (star y ⬝ᵥ x).re ≤ (star x ⬝ᵥ (Y₁ *ᵥ x)).re + (star y ⬝ᵥ (Y₂ *ᵥ y)).re) :
     ((2 : ℂ) • Y₁ - ((2 : ℂ) • Y₂)⁻¹).PosSemidef := by
-  have hZ₁ : ((2 : ℂ) • Y₁).PosDef :=
-    hY₁.smul (Complex.zero_lt_real.mpr (by norm_num : (0 : ℝ) < 2))
-  have hZ₂ : ((2 : ℂ) • Y₂).PosDef :=
-    hY₂.smul (Complex.zero_lt_real.mpr (by norm_num : (0 : ℝ) < 2))
+  have h2 : (0 : ℂ) < 2 := Complex.zero_lt_real.mpr two_pos
+  have hZ₂ : ((2 : ℂ) • Y₂).PosDef := hY₂.smul h2
   refine Matrix.PosSemidef.of_re_dotProduct_mulVec_nonneg
-    (hZ₁.isHermitian.sub hZ₂.inv.isHermitian) fun x => ?_
+    ((hY₁.smul h2).isHermitian.sub hZ₂.inv.isHermitian) fun x => ?_
   let y : ι → ℂ := ((2 : ℂ) • Y₂)⁻¹ *ᵥ x
-  have hZ2y : ((2 : ℂ) • Y₂) *ᵥ y = x := by
-    dsimp only [y]
-    rw [Matrix.mulVec_mulVec,
+  have h2y : (2 : ℂ) • (Y₂ *ᵥ y) = x := by
+    rw [← Matrix.smul_mulVec, Matrix.mulVec_mulVec,
       Matrix.mul_nonsing_inv _ ((Matrix.isUnit_iff_isUnit_det _).mp hZ₂.isUnit), Matrix.one_mulVec]
-  have hY2y : (star y ⬝ᵥ (Y₂ *ᵥ y)).re = (1 / 2) * (star y ⬝ᵥ x).re := by
-    have h1 : Y₂ *ᵥ y = ((1 / 2 : ℝ) : ℂ) • x := by
-      have h2 : (2 : ℂ) • (Y₂ *ᵥ y) = x := by
-        rw [← Matrix.smul_mulVec]
-        exact hZ2y
-      simpa [smul_smul] using congrArg (((1 / 2 : ℝ) : ℂ) • ·) h2
-    rw [h1, dotProduct_smul, smul_eq_mul, Complex.re_ofReal_mul]
-  have hZ1x : (star x ⬝ᵥ (((2 : ℂ) • Y₁) *ᵥ x)).re = 2 * (star x ⬝ᵥ (Y₁ *ᵥ x)).re := by
-    have htwo : (2 : ℂ) = ((2 : ℝ) : ℂ) := by norm_num
-    rw [Matrix.smul_mulVec, dotProduct_smul, smul_eq_mul, htwo, Complex.re_ofReal_mul]
   have hyx : star y ⬝ᵥ x = star x ⬝ᵥ (((2 : ℂ) • Y₂)⁻¹ *ᵥ x) := by
     rw [Matrix.star_mulVec, dotProduct_mulVec, hZ₂.inv.isHermitian.eq]
-  rw [RCLike.re_to_complex, Matrix.sub_mulVec, dotProduct_sub, Complex.sub_re, hZ1x, ← hyx]
+  have hre2 : (star y ⬝ᵥ x).re = 2 * (star y ⬝ᵥ (Y₂ *ᵥ y)).re := by
+    simpa [dotProduct_smul] using congrArg Complex.re (congrArg (star y ⬝ᵥ ·) h2y.symm)
+  rw [RCLike.re_to_complex, Matrix.sub_mulVec, dotProduct_sub, Complex.sub_re, ← hyx,
+    Matrix.smul_mulVec, dotProduct_smul, smul_eq_mul,
+    show ((2 : ℂ) * (star x ⬝ᵥ (Y₁ *ᵥ x))).re = 2 * (star x ⬝ᵥ (Y₁ *ᵥ x)).re by simp]
   linarith [hquad x y]
 
 /-- A strictly positive definite SDP dual certificate for a 3-message QIP verifier `V`,
@@ -539,101 +365,71 @@ private theorem dualWitness_of_separating_weights (V : QIPVerifier 3 VReg MReg)
     {W₁ W₂ : Matrix VReg VReg ℂ} (hW1 : W₁.PosSemidef) (hW2 : W₂.PosSemidef)
     {α v lam : ℝ} (hα : 0 < α) (hv : 0 < v)
     {ρ₁₀ ρ₂₀ : Matrix VReg VReg ℂ} (h1₀ : ρ₁₀ ∈ qip3StateSet1 V) (h2₀ : ρ₂₀ ∈ qip3StateSet2 V)
+    (hdm1 : ∀ ρ₁ ∈ qip3StateSet1 V, IsDensityMatrix ρ₁)
+    (hdm2 : ∀ ρ₂ ∈ qip3StateSet2 V, IsDensityMatrix ρ₂)
     (hquad : ∀ x y : VReg → ℂ,
       α * (star y ⬝ᵥ x).re ≤ (star x ⬝ᵥ (W₁ *ᵥ x)).re + (star y ⬝ᵥ (W₂ *ᵥ y)).re)
     (hsep : ∀ ρ₁ ∈ qip3StateSet1 V, ∀ ρ₂ ∈ qip3StateSet2 V,
       v < α * lam - (W₁ * ρ₁).trace.re - (W₂ * ρ₂).trace.re) :
     ∃ w : QIP3DualCertificate V, w.μ₁ * w.μ₂ ≤ lam ^ 2 := by
-  -- Normalize by `α⁻¹` and shift by `ε • 1` (`ε = v / (4 α)`) to obtain strictly PD matrices.
   let ε : ℝ := (v / α) / 4
-  have hε_pos : 0 < ε := div_pos (div_pos hv hα) (by norm_num)
+  have hε_pos : 0 < ε := by positivity
   let Y₁ : Matrix VReg VReg ℂ := ((α⁻¹ : ℝ) : ℂ) • W₁ + (ε : ℂ) • 1
   let Y₂ : Matrix VReg VReg ℂ := ((α⁻¹ : ℝ) : ℂ) • W₂ + (ε : ℂ) • 1
-  have hpd (W : Matrix VReg VReg ℂ) (hW : W.PosSemidef) :
+  have hpd {W : Matrix VReg VReg ℂ} (hW : W.PosSemidef) :
       (((α⁻¹ : ℝ) : ℂ) • W + (ε : ℂ) • (1 : Matrix VReg VReg ℂ)).PosDef :=
     Matrix.PosDef.posSemidef_add
       (hW.smul (Complex.zero_le_real.mpr (inv_nonneg.mpr hα.le)))
       (Matrix.PosDef.one.smul (Complex.zero_lt_real.mpr hε_pos))
-  have hY₁_pd : Y₁.PosDef := hpd W₁ hW1
-  have hY₂_pd : Y₂.PosDef := hpd W₂ hW2
-  let Z₁ : Matrix VReg VReg ℂ := (2 : ℂ) • Y₁
-  let Z₂ : Matrix VReg VReg ℂ := (2 : ℂ) • Y₂
-  have hZ₁_pd : Z₁.PosDef := hY₁_pd.smul (Complex.zero_lt_real.mpr (by norm_num))
-  have hZ₂_pd : Z₂.PosDef := hY₂_pd.smul (Complex.zero_lt_real.mpr (by norm_num))
   have hshift_quad (W : Matrix VReg VReg ℂ) (x : VReg → ℂ) :
-      α⁻¹ * (star x ⬝ᵥ (W *ᵥ x)).re ≤
-        (star x ⬝ᵥ ((((α⁻¹ : ℝ) : ℂ) • W + (ε : ℂ) • 1) *ᵥ x)).re := by
-    simp only [Matrix.add_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec, dotProduct_add,
-      dotProduct_smul, smul_eq_mul, Complex.add_re, Complex.re_ofReal_mul]
+      (star x ⬝ᵥ (W *ᵥ x)).re ≤
+        α * (star x ⬝ᵥ ((((α⁻¹ : ℝ) : ℂ) • W + (ε : ℂ) • 1) *ᵥ x)).re := by
     have hxx : 0 ≤ (star x ⬝ᵥ x).re := by
       simpa only [Matrix.one_mulVec, RCLike.re_to_complex] using
         Matrix.PosSemidef.one.re_dotProduct_nonneg x
-    nlinarith
+    simp only [Matrix.add_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec, dotProduct_add,
+      dotProduct_smul, smul_eq_mul, Complex.add_re, Complex.re_ofReal_mul]
+    rw [mul_add, ← mul_assoc, mul_inv_cancel₀ hα.ne', one_mul]
+    nlinarith [mul_nonneg hε_pos.le hxx]
   have hshift_tr (W ρ : Matrix VReg VReg ℂ) (hρ : IsDensityMatrix ρ) :
       ((((α⁻¹ : ℝ) : ℂ) • W + (ε : ℂ) • 1) * ρ).trace.re = α⁻¹ * (W * ρ).trace.re + ε := by
-    simp only [Matrix.add_mul, Matrix.smul_mul, Matrix.one_mul, Matrix.trace_add, Matrix.trace_smul,
-      smul_eq_mul, hρ.trace_eq_one, mul_one, Complex.add_re, Complex.re_ofReal_mul,
-      Complex.ofReal_re]
-  -- Deduce Schur domination `Z₂⁻¹ ≼ Z₁` and the joint trace upper bound `≤ lam`.
-  have hZ_dom : (Z₁ - Z₂⁻¹).PosSemidef :=
-    posDef_double_sub_inv_posSemidef hY₁_pd hY₂_pd fun x y => by
-      have h1 := mul_le_mul_of_nonneg_left (hquad x y) (inv_nonneg.mpr hα.le)
-      rw [← mul_assoc, inv_mul_cancel₀ hα.ne', one_mul, mul_add] at h1
-      linarith [hshift_quad W₁ x, hshift_quad W₂ y]
+    simp [Matrix.add_mul, hρ.trace_eq_one]
   have hY_sum_le : ∀ ρ₁ ∈ qip3StateSet1 V, ∀ ρ₂ ∈ qip3StateSet2 V,
-      (Y₁ * ρ₁).trace.re + (Y₂ * ρ₂).trace.re ≤ lam := by
-    rintro ρ₁ ⟨σ, hσ, rfl⟩ ρ₂ ⟨τ, ⟨hτ, hacc⟩, rfl⟩
-    rw [hshift_tr W₁ _ (isDensityMatrix_qip3Channel1 V hσ),
-      hshift_tr W₂ _ (isDensityMatrix_qip3Channel2 V hτ)]
-    have hlt := hsep _ ⟨σ, hσ, rfl⟩ _ ⟨τ, ⟨hτ, hacc⟩, rfl⟩
-    have hsum_le : (W₁ * qip3Channel1 V σ).trace.re + (W₂ * qip3Channel2 V τ).trace.re ≤
-        α * lam - v := by linarith
-    have h1 := mul_le_mul_of_nonneg_left hsum_le (inv_nonneg.mpr hα.le)
-    rw [mul_add, mul_sub, ← mul_assoc, inv_mul_cancel₀ hα.ne', one_mul] at h1
-    have hpos : 0 < α⁻¹ * v := mul_pos (inv_pos.mpr hα) hv
+      (Y₁ * ρ₁).trace.re + (Y₂ * ρ₂).trace.re ≤ lam := fun ρ₁ h1 ρ₂ h2 => by
+    rw [hshift_tr W₁ _ (hdm1 ρ₁ h1), hshift_tr W₂ _ (hdm2 ρ₂ h2)]
+    refine le_of_mul_le_mul_left ?_ hα
     dsimp only [ε]
-    rw [div_eq_inv_mul v α]
+    field_simp [hα.ne']
+    linarith [hsep ρ₁ h1 ρ₂ h2]
+  let s₁ : ℝ := sSup ((fun ρ₁ => (Y₁ * ρ₁).trace.re) '' qip3StateSet1 V)
+  have hs₁_ge {ρ₁} (h1 : ρ₁ ∈ qip3StateSet1 V) : (Y₁ * ρ₁).trace.re ≤ s₁ :=
+    le_csSup ⟨lam, by
+      rintro _ ⟨ρ, hρ, rfl⟩
+      have : 0 ≤ (Y₂ * ρ₂₀).trace.re :=
+        (hpd hW2).posSemidef.re_trace_mul_nonneg (hdm2 ρ₂₀ h2₀).posSemidef
+      linarith [hY_sum_le ρ hρ ρ₂₀ h2₀]⟩ ⟨ρ₁, h1, rfl⟩
+  have hs₂_ge {ρ₂} (h2 : ρ₂ ∈ qip3StateSet2 V) : (Y₂ * ρ₂).trace.re ≤ lam - s₁ := by
+    have : s₁ ≤ lam - (Y₂ * ρ₂).trace.re :=
+      csSup_le ⟨_, ρ₁₀, h1₀, rfl⟩ fun _ ⟨ρ₁, h1, hr⟩ => hr ▸ by linarith [hY_sum_le ρ₁ h1 ρ₂ h2]
     linarith
-  -- Split `lam = s₁ + s₂` via `s₁ = sup_{K₁} Re Tr(Y₁ ρ₁)` and apply AM–GM `4 s₁ s₂ ≤ lam²`.
-  have hdm1₀ : IsDensityMatrix ρ₁₀ :=
-    let ⟨_, hσ₀, hρ₁₀⟩ := h1₀
-    hρ₁₀ ▸ isDensityMatrix_qip3Channel1 V hσ₀
-  have hdm2₀ : IsDensityMatrix ρ₂₀ :=
-    let ⟨_, ⟨hτ₀, _⟩, hρ₂₀⟩ := h2₀
-    hρ₂₀ ▸ isDensityMatrix_qip3Channel2 V hτ₀
-  let S₁ : Set ℝ := (fun ρ₁ => (Y₁ * ρ₁).trace.re) '' qip3StateSet1 V
-  have hS₁_bdd : BddAbove S₁ := ⟨lam, by
-    rintro _ ⟨ρ₁, h1, rfl⟩
-    have hnn : 0 ≤ (Y₂ * ρ₂₀).trace.re := hY₂_pd.posSemidef.re_trace_mul_nonneg hdm2₀.posSemidef
-    linarith [hY_sum_le ρ₁ h1 ρ₂₀ h2₀]⟩
-  let s₁ : ℝ := sSup S₁
-  have hs₁_ge : ∀ ρ₁ ∈ qip3StateSet1 V, (Y₁ * ρ₁).trace.re ≤ s₁ :=
-    fun ρ₁ h1 => le_csSup hS₁_bdd ⟨ρ₁, h1, rfl⟩
-  let s₂ : ℝ := lam - s₁
-  have hs₂_ge : ∀ ρ₂ ∈ qip3StateSet2 V, (Y₂ * ρ₂).trace.re ≤ s₂ := fun ρ₂ h2 => by
-    have hle : s₁ ≤ lam - (Y₂ * ρ₂).trace.re :=
-      csSup_le ⟨_, ρ₁₀, h1₀, rfl⟩ fun _ ⟨ρ₁, h1, hr⟩ =>
-        hr ▸ by linarith [hY_sum_le ρ₁ h1 ρ₂ h2]
-    dsimp only [s₂]
-    linarith
-  have hs₁_pos : 0 < s₁ := by
-    have h1 := hs₁_ge ρ₁₀ h1₀
-    rw [hshift_tr W₁ ρ₁₀ hdm1₀] at h1
-    have hnn : 0 ≤ (W₁ * ρ₁₀).trace.re := hW1.re_trace_mul_nonneg hdm1₀.posSemidef
-    nlinarith [inv_nonneg.mpr hα.le]
-  have hs₂_pos : 0 < s₂ := by
-    have h2 := hs₂_ge ρ₂₀ h2₀
-    rw [hshift_tr W₂ ρ₂₀ hdm2₀] at h2
-    have hnn : 0 ≤ (W₂ * ρ₂₀).trace.re := hW2.re_trace_mul_nonneg hdm2₀.posSemidef
-    nlinarith [inv_nonneg.mpr hα.le]
+  have hpos_tr {W ρ : Matrix VReg VReg ℂ} (hW : W.PosSemidef) (hρ : IsDensityMatrix ρ) :
+      0 < ((((α⁻¹ : ℝ) : ℂ) • W + (ε : ℂ) • 1) * ρ).trace.re := by
+    have : 0 ≤ (W * ρ).trace.re := hW.re_trace_mul_nonneg hρ.posSemidef
+    rw [hshift_tr W ρ hρ]
+    positivity
   have htwo_tr (Y ρ : Matrix VReg VReg ℂ) :
       (((2 : ℂ) • Y) * ρ).trace.re = 2 * (Y * ρ).trace.re := by
-    have htwo : (2 : ℂ) = ((2 : ℝ) : ℂ) := by norm_num
-    simp only [Matrix.smul_mul, Matrix.trace_smul, smul_eq_mul, htwo, Complex.re_ofReal_mul]
-  refine ⟨⟨Z₁, Z₂, hZ₁_pd, hZ₂_pd, 2 * s₁, 2 * s₂, by linarith, by linarith, hZ_dom,
-    fun ρ₁ h1 => (htwo_tr Y₁ ρ₁).trans_le (by linarith [hs₁_ge ρ₁ h1]),
-    fun ρ₂ h2 => (htwo_tr Y₂ ρ₂).trans_le (by linarith [hs₂_ge ρ₂ h2])⟩, ?_⟩
-  dsimp only [s₂]
+    rw [Matrix.smul_mul, Matrix.trace_smul, smul_eq_mul, Complex.mul_re, Complex.re_ofNat,
+      Complex.im_ofNat, zero_mul, sub_zero]
+  refine ⟨⟨(2 : ℂ) • Y₁, (2 : ℂ) • Y₂, (hpd hW1).smul (Complex.zero_lt_real.mpr two_pos),
+    (hpd hW2).smul (Complex.zero_lt_real.mpr two_pos), 2 * s₁, 2 * (lam - s₁),
+    by linarith [(hpos_tr hW1 (hdm1 ρ₁₀ h1₀)).trans_le (hs₁_ge h1₀)],
+    by linarith [(hpos_tr hW2 (hdm2 ρ₂₀ h2₀)).trans_le (hs₂_ge h2₀)],
+    posDef_double_sub_inv_posSemidef (hpd hW1) (hpd hW2) fun x y => le_of_mul_le_mul_left
+      (by linarith [hquad x y, hshift_quad W₁ x, hshift_quad W₂ y]) hα,
+    fun ρ₁ h1 => (htwo_tr Y₁ ρ₁).trans_le (mul_le_mul_of_nonneg_left (hs₁_ge h1) two_pos.le),
+    fun ρ₂ h2 => (htwo_tr Y₂ ρ₂).trans_le (mul_le_mul_of_nonneg_left (hs₂_ge h2) two_pos.le)⟩, ?_⟩
+  change (2 * s₁) * (2 * (lam - s₁)) ≤ lam ^ 2
   nlinarith [sq_nonneg (2 * s₁ - lam)]
 
 /-- **Hahn–Banach dual certificate for a 3-message QIP verifier**: if `qipUnitaryValue V ≤ s`,
@@ -642,98 +438,65 @@ then for every `λ > √s` there exists a strictly positive definite dual certif
 theorem exists_dual_witness (V : QIPVerifier 3 VReg MReg)
     {s lam : ℝ} (hs : qipUnitaryValue V ≤ s) (hlam : Real.sqrt s < lam) :
     ∃ w : QIP3DualCertificate V, w.μ₁ * w.μ₂ ≤ lam ^ 2 := by
-  let E := (VReg → VReg → ℂ) × (VReg → VReg → ℂ) × ℝ
-  let Bset : Set E :=
+  let Bset : Set ((VReg → VReg → ℂ) × (VReg → VReg → ℂ) × ℝ) :=
     {ρ : VReg → VReg → ℂ | Matrix.of ρ ∈ qip3StateSet1 V} ×ˢ
       ({ρ : VReg → VReg → ℂ | Matrix.of ρ ∈ qip3StateSet2 V} ×ˢ {lam})
-  have hB_conv : Convex ℝ Bset :=
-    (convex_qip3StateSet1 V).prod ((convex_qip3StateSet2 V).prod (convex_singleton lam))
-  have hB_comp : IsCompact Bset :=
-    (isCompact_qip3StateSet1 V).prod ((isCompact_qip3StateSet2 V).prod isCompact_singleton)
-  have hdisj : Disjoint (qip3BlockCone VReg) Bset := by
-    rw [Set.disjoint_left]
-    rintro ⟨ρ₁, ρ₂, t⟩ ⟨X, hX, ht⟩ ⟨h1, h2, ht_eq⟩
-    rw [Set.mem_singleton_iff] at ht_eq
-    subst ht_eq
-    linarith [re_trace_le_sqrt_of_block_posSemidef V hs h1 h2 hX]
-  -- Separate the closed convex cone `qip3BlockCone` from the compact convex set `K₁ × K₂ × {lam}`.
   obtain ⟨f, u, v, hfA, huv, hfB⟩ :=
     geometric_hahn_banach_closed_compact (convex_qip3BlockCone (VReg := VReg))
-      (isClosed_qip3BlockCone (VReg := VReg)) hB_conv hB_comp hdisj
+      (isClosed_qip3BlockCone (VReg := VReg))
+      ((convex_qip3StateSet1 V).prod ((convex_qip3StateSet2 V).prod (convex_singleton lam)))
+      ((isCompact_qip3StateSet1 V).prod ((isCompact_qip3StateSet2 V).prod isCompact_singleton))
+      (Set.disjoint_left.mpr fun ⟨_, _, _⟩ ⟨_, hX, ht⟩ ⟨h1, h2, hlam_eq⟩ => by
+        subst hlam_eq
+        linarith [re_trace_le_sqrt_of_block_posSemidef V hs h1 h2 hX])
   have hfA_le_zero : ∀ a ∈ qip3BlockCone VReg, f a ≤ 0 := by
-    rintro ⟨A₁, A₂, t⟩ ha
-    by_contra hpos
-    push Not at hpos
-    let r : ℝ := max 1 ((|u| + 1) / f (A₁, A₂, t))
-    have hr_pos : 0 < r := lt_of_lt_of_le zero_lt_one (le_max_left _ _)
-    have hra : r • (A₁, A₂, t) ∈ qip3BlockCone VReg := by
-      obtain ⟨X, hX, ht⟩ := ha
-      refine ⟨(r : ℂ) • X, ?_, ?_⟩
-      · change (block2x2 ((r : ℂ) • Matrix.of A₁) ((r : ℂ) • Matrix.of A₂)
-          ((r : ℂ) • X)).PosSemidef
-        rw [block2x2_smul]
-        exact hX.smul (Complex.zero_le_real.mpr hr_pos.le)
-      · change r * t ≤ ((r : ℂ) • X).trace.re
-        simp only [Matrix.trace_smul, smul_eq_mul, Complex.re_ofReal_mul]
-        exact mul_le_mul_of_nonneg_left ht hr_pos.le
-    have hlt := hfA (r • (A₁, A₂, t)) hra
-    rw [map_smul, smul_eq_mul] at hlt
-    have hge : |u| + 1 ≤ r * f (A₁, A₂, t) := (div_le_iff₀ hpos).mp (le_max_right _ _)
-    linarith [le_abs_self u]
+    rintro ⟨A₁, A₂, t⟩ ⟨X, hX, ht⟩
+    by_contra! hpos
+    let r : ℝ := (max u 0 + 1) / f (A₁, A₂, t)
+    have hr_pos : 0 < r := div_pos (by linarith [le_max_right u 0]) hpos
+    have hlt := hfA (r • (A₁, A₂, t)) ⟨(r : ℂ) • X, by
+      change (block2x2 ((r : ℂ) • Matrix.of A₁) ((r : ℂ) • Matrix.of A₂) _).PosSemidef
+      rw [block2x2_smul]
+      exact hX.smul (Complex.zero_le_real.mpr hr_pos.le), by
+      simp only [Prod.smul_snd, smul_eq_mul, Matrix.trace_smul, Complex.re_ofReal_mul]
+      exact mul_le_mul_of_nonneg_left ht hr_pos.le⟩
+    rw [map_smul, smul_eq_mul, div_mul_cancel₀ _ hpos.ne'] at hlt
+    linarith [le_max_left u 0]
   have hv_pos : 0 < v := by
-    have h0_mem : (0 : E) ∈ qip3BlockCone VReg := ⟨0, zero_block2x2_posSemidef, by simp⟩
-    have h0 := hfA 0 h0_mem
-    rw [map_zero] at h0
-    exact h0.trans huv
-  -- Extract Riesz weights `(W₁, W₂, α)` and handle the nonempty vs. empty `K₂` cases.
+    simpa using (hfA 0 ⟨0, block2x2_zero (ι := VReg) ▸ PosSemidef.zero, by simp⟩).trans huv
   obtain ⟨rw_w⟩ := riesz_of_blockCone_functional f.toLinearMap hfA_le_zero
   by_cases hBne : Bset.Nonempty
-  · obtain ⟨⟨ρ₁₀, ρ₂₀, t₀⟩, h1₀, h2₀, ht₀⟩ := hBne
+  · obtain ⟨⟨ρ₁₀, ρ₂₀, _⟩, h1₀, h2₀, _⟩ := hBne
+    dsimp only at h1₀ h2₀
+    have hdm1 : ∀ ρ₁ ∈ qip3StateSet1 V, IsDensityMatrix ρ₁ :=
+      fun _ ⟨_, hσ, h⟩ => h ▸ isDensityMatrix_qip3Channel1 V hσ
+    have hdm2 : ∀ ρ₂ ∈ qip3StateSet2 V, IsDensityMatrix ρ₂ :=
+      fun _ ⟨_, ⟨hτ, _⟩, h⟩ => h ▸ isDensityMatrix_qip3Channel2 V hτ
     have hsep : ∀ ρ₁ ∈ qip3StateSet1 V, ∀ ρ₂ ∈ qip3StateSet2 V,
-        v < rw_w.α * lam - (rw_w.W₁ * ρ₁).trace.re - (rw_w.W₂ * ρ₂).trace.re := by
-      intro ρ₁ ⟨σ, hσ, h1⟩ ρ₂ ⟨τ, ⟨hτ, hacc⟩, h2⟩
-      have hfb := hfB (ρ₁, ρ₂, lam) ⟨⟨σ, hσ, h1⟩, ⟨τ, ⟨hτ, hacc⟩, h2⟩, rfl⟩
-      have hdm1 : IsDensityMatrix ρ₁ := h1 ▸ isDensityMatrix_qip3Channel1 V hσ
-      have hdm2 : IsDensityMatrix ρ₂ := h2 ▸ isDensityMatrix_qip3Channel2 V hτ
-      have hev := rw_w.eval_hermitian hdm1.posSemidef.isHermitian hdm2.posSemidef.isHermitian lam
-      change v < f (ρ₁, ρ₂, lam) at hfb
-      change f (ρ₁, ρ₂, lam) =
-        rw_w.α * lam - (rw_w.W₁ * ρ₁).trace.re - (rw_w.W₂ * ρ₂).trace.re at hev
-      linarith
+        v < rw_w.α * lam - (rw_w.W₁ * ρ₁).trace.re - (rw_w.W₂ * ρ₂).trace.re := fun ρ₁ h1 ρ₂ h2 =>
+      (hfB (ρ₁, ρ₂, lam) ⟨h1, h2, rfl⟩).trans_eq <|
+        rw_w.eval_hermitian (hdm1 ρ₁ h1).posSemidef.isHermitian
+          (hdm2 ρ₂ h2).posSemidef.isHermitian lam
     have hα_pos : 0 < rw_w.α := by
       by_contra hle
-      have hα0 : rw_w.α = 0 := le_antisymm (not_lt.mp hle) rw_w.alpha_nonneg
-      obtain ⟨σ, hσ, h1⟩ := h1₀
-      obtain ⟨τ, ⟨hτ, hacc⟩, h2⟩ := h2₀
-      have hdm1 : IsDensityMatrix (Matrix.of ρ₁₀) := h1 ▸ isDensityMatrix_qip3Channel1 V hσ
-      have hdm2 : IsDensityMatrix (Matrix.of ρ₂₀) := h2 ▸ isDensityMatrix_qip3Channel2 V hτ
-      have hlt := hsep _ ⟨σ, hσ, h1⟩ _ ⟨τ, ⟨hτ, hacc⟩, h2⟩
-      rw [hα0, zero_mul] at hlt
-      have hnn1 : 0 ≤ (rw_w.W₁ * Matrix.of ρ₁₀).trace.re :=
-        rw_w.posSemidef₁.re_trace_mul_nonneg hdm1.posSemidef
-      have hnn2 : 0 ≤ (rw_w.W₂ * Matrix.of ρ₂₀).trace.re :=
-        rw_w.posSemidef₂.re_trace_mul_nonneg hdm2.posSemidef
-      linarith
+      have h1 : 0 ≤ (rw_w.W₁ * Matrix.of ρ₁₀).trace.re :=
+        rw_w.posSemidef₁.re_trace_mul_nonneg (hdm1 _ h1₀).posSemidef
+      have h2 : 0 ≤ (rw_w.W₂ * Matrix.of ρ₂₀).trace.re :=
+        rw_w.posSemidef₂.re_trace_mul_nonneg (hdm2 _ h2₀).posSemidef
+      linarith [hsep (Matrix.of ρ₁₀) h1₀ (Matrix.of ρ₂₀) h2₀,
+        mul_nonpos_of_nonpos_of_nonneg (not_lt.mp hle)
+          (lt_of_le_of_lt (Real.sqrt_nonneg s) hlam).le]
     exact dualWitness_of_separating_weights V rw_w.posSemidef₁ rw_w.posSemidef₂ hα_pos hv_pos
-      h1₀ h2₀ rw_w.quad_bound hsep
-  · -- When `K₂` is empty (no accepting state exists), the identity certificate `Z₁ = Z₂ = 1` works.
-    have hK2_empty : qip3StateSet2 V = ∅ := by
-      ext ρ₂
-      simp only [Set.mem_empty_iff_false, iff_false]
-      intro h2
-      have h1 : qip3Channel1 V (pureState (ket V.m0)) ∈ qip3StateSet1 V :=
-        ⟨pureState (ket V.m0), isDensityMatrix_pureState (norm_ket _), rfl⟩
-      exact hBne ⟨(qip3Channel1 V (pureState (ket V.m0)), ρ₂, lam), h1, h2, rfl⟩
-    have h1_pd : (1 : Matrix VReg VReg ℂ).PosDef := Matrix.PosDef.one
-    refine ⟨⟨1, 1, h1_pd, h1_pd, 1, lam ^ 2, zero_lt_one,
-      sq_pos_of_pos (lt_of_le_of_lt (Real.sqrt_nonneg s) hlam), ?_, ?_, ?_⟩, by rw [one_mul]⟩
-    · rw [inv_one, sub_self]
+      h1₀ h2₀ hdm1 hdm2 rw_w.quad_bound hsep
+  · have hdom : (1 - (1 : Matrix VReg VReg ℂ)⁻¹).PosSemidef := by
+      rw [inv_one, sub_self]
       exact PosSemidef.zero
-    · intro ρ₁ ⟨σ, hσ, h1⟩
-      rw [← h1, Matrix.one_mul, (isDensityMatrix_qip3Channel1 V hσ).trace_eq_one, Complex.one_re]
-    · intro ρ₂ h2
-      rw [hK2_empty] at h2
-      exact False.elim h2
+    refine ⟨⟨1, 1, Matrix.PosDef.one, Matrix.PosDef.one, 1, lam ^ 2, zero_lt_one,
+      sq_pos_of_pos (lt_of_le_of_lt (Real.sqrt_nonneg s) hlam), hdom,
+      fun _ ⟨_, hσ, h1⟩ => by
+        rw [← h1, Matrix.one_mul, (isDensityMatrix_qip3Channel1 V hσ).trace_eq_one, Complex.one_re],
+      fun ρ₂ h2 => False.elim <| hBne ⟨(qip3Channel1 V (pureState (ket V.m0)), ρ₂, lam),
+        ⟨_, isDensityMatrix_pureState (norm_ket _), rfl⟩, h2, rfl⟩⟩, by rw [one_mul]⟩
 
 end HahnBanachDual
 

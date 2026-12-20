@@ -8,15 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Sperner
-import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Fin
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
-import Mathlib.Data.FinEnum
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -292,20 +289,6 @@ private def activeOut (N : ℕ) (P S : ℕ → ℕ) (u : ℕ) : Bool :=
 private def activeIn (N : ℕ) (P S : ℕ → ℕ) (u : ℕ) : Bool :=
   decide (P u < N ∧ P u ≠ u ∧ u ≠ 0 ∧ S (P u) = u)
 
-private theorem activeIn_of_activeOut {N : ℕ} {P S : ℕ → ℕ} {Y : ℕ} (hY : Y < N)
-    (ho : activeOut N P S Y = true) : activeIn N P S (S Y) = true ∧ P (S Y) = Y := by
-  simp only [activeOut, decide_eq_true_eq] at ho
-  obtain ⟨_, hne, hnz, hp⟩ := ho
-  simp only [activeIn, decide_eq_true_eq]
-  exact ⟨⟨by rw [hp]; exact hY, by rw [hp]; exact hne.symm, hnz, by rw [hp]⟩, hp⟩
-
-private theorem activeOut_of_activeIn {N : ℕ} {P S : ℕ → ℕ} {X : ℕ} (hX : X < N)
-    (hi : activeIn N P S X = true) : activeOut N P S (P X) = true ∧ S (P X) = X := by
-  simp only [activeIn, decide_eq_true_eq] at hi
-  obtain ⟨_, hne, hnz, hs⟩ := hi
-  simp only [activeOut, decide_eq_true_eq]
-  exact ⟨⟨by rw [hs]; exact hX, by rw [hs]; exact hne.symm, by rw [hs]; exact hnz, by rw [hs]⟩, hs⟩
-
 private def tileKindDiag (ho0 ho hi ltXv ltXu : Bool) (isZero : Bool) : TileKind :=
   let inDir : Option Bool :=
     if isZero && ho0 then some false else if hi then some ltXu else none
@@ -404,129 +387,41 @@ private theorem tilePorts_tileKind {N : ℕ} {P S : ℕ → ℕ} {X Y : ℕ}
   unfold tileKind
   by_cases hxy : X = Y
   · subst hxy
-    unfold westPort eastPort southPort northPort
-    simp only [↓reduceIte, tileKindDiag]
-    by_cases hz : X = 0
-    · subst hz
-      have hi0 : activeIn N P S 0 = false := by simp [activeIn]
-      rw [hi0]
-      rcases ho0 : activeOut N P S 0 with _ | _
-      · simp [tilePorts]
-      · have hpos : 0 < S 0 := Nat.pos_of_ne_zero (of_decide_eq_true ho0).2.2.1
-        simp [hpos, tilePorts]
-    · have hS (h : activeOut N P S X = true) : S X < X ∨ X < S X :=
-        lt_or_gt_of_ne (of_decide_eq_true h).2.1
-      have hP (h : activeIn N P S X = true) : P X < X ∨ X < P X :=
-        lt_or_gt_of_ne (of_decide_eq_true h).2.1
-      rcases hi : activeIn N P S X with _ | _ <;> rcases ho : activeOut N P S X with _ | _
-      · simp [hz, tilePorts]
-      · rcases hS ho with h | h <;> simp [hz, h, Nat.not_lt.mpr h.le, tilePorts]
-      · rcases hP hi with h | h <;> simp [hz, h, Nat.not_lt.mpr h.le, tilePorts]
-      · rcases hS ho with hs | hs <;> rcases hP hi with hp | hp <;>
-          simp [hz, hs, hp, Nat.not_lt.mpr hs.le, Nat.not_lt.mpr hp.le, tilePorts]
+    grind [tileKindDiag, tilePorts, westPort, eastPort, southPort, northPort, activeIn, activeOut]
   · simp only [hxy, ↓reduceIte]
+    have hpair : (activeOut N P S Y = true ∧ S Y = X) ↔ (activeIn N P S X = true ∧ P X = Y) := by
+      simp only [activeOut, activeIn, decide_eq_true_eq]
+      grind
     have hval : validOff (activeOut N P S Y) (activeIn N P S X) (decide (S Y = X))
         (decide (Y < X)) (decide (X < S Y)) (decide (S Y < X))
         (decide (P X < Y)) (decide (Y < P X)) = true := by
-      simp only [validOff, Bool.and_eq_true, Bool.not_eq_true']
-      refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩
-      · rcases Nat.lt_trichotomy (S Y) X with hlt | heq | hgt
-        · simp [hlt, Nat.ne_of_lt hlt, Nat.not_lt.mpr hlt.le]
-        · simp [heq]
-        · simp [hgt, Nat.ne_of_gt hgt, Nat.not_lt.mpr hgt.le]
-      · rcases Nat.lt_trichotomy (P X) Y with hlt | heq | hgt
-        · simp [hlt, Nat.not_lt.mpr hlt.le]
-        · simp [heq]
-        · simp [hgt, Nat.not_lt.mpr hgt.le]
-      · by_cases hboth : activeOut N P S Y = true ∧ S Y = X
-        · have ⟨hi', _⟩ := activeIn_of_activeOut hY hboth.1
-          rw [hboth.2] at hi'
-          simp [hi']
-        · cases ho : activeOut N P S Y <;> by_cases hs : S Y = X <;> simp_all
-      · rcases hi : activeIn N P S X with _ | _
-        · simp
-        · simp only [Bool.not_true, Bool.false_or]
-          by_cases hboth : activeOut N P S Y = true ∧ S Y = X
-          · have hpx : P X = Y := by
-              have ⟨_, hp⟩ := activeIn_of_activeOut hY hboth.1
-              rw [← hboth.2, hp]
-            simp [hboth.1, hboth.2, hpx]
-          · have hne : P X ≠ Y := by
-              intro hpx
-              have ⟨ho', hs'⟩ := activeOut_of_activeIn hX hi
-              exact hboth ⟨hpx ▸ ho', hpx ▸ hs'⟩
-            have hnot' : ¬(activeOut N P S Y = true ∧ decide (S Y = X) = true) := by
-              simp only [decide_eq_true_eq]
-              exact hboth
-            simp only [hnot', ↓reduceIte]
-            rcases Nat.lt_trichotomy (P X) Y with hlt | heq | hgt
-            · simp [hlt, Nat.not_lt.mpr hlt.le]
-            · exact absurd heq hne
-            · simp [hgt, Nat.not_lt.mpr hgt.le]
+      grind [validOff]
     have hchk := tilePorts_tileKindOff_check (activeOut N P S Y) (activeIn N P S X)
       (decide (S Y = X)) (decide (Y < X)) (decide (X < S Y)) (decide (S Y < X))
       (decide (P X < Y)) (decide (Y < P X))
     simp only [hval, Bool.not_true, Bool.false_or, decide_eq_true_eq] at hchk
     rw [hchk]
-    simp only [portsOff, westPort, eastPort, southPort, northPort]
-    have h0 : ¬ (X = 0 ∧ Y = 0 ∧ activeOut N P S 0 = true) := by
-      rintro ⟨rfl, rfl, _⟩; exact hxy rfl
-    simp only [h0, ↓reduceIte]
-    cases activeOut N P S Y <;> cases activeIn N P S X
-    · rfl
-    · refine Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_)) <;>
-        simp only [↓reduceIte] <;> split_ifs <;>
-        first | rfl | (simp only [Bool.and_eq_true, Bool.not_eq_true',
-          decide_eq_true_eq, decide_eq_false_iff_not] at *; omega)
-    · refine Prod.ext ?_ (Prod.ext ?_ (Prod.ext rfl rfl)) <;>
-        simp only [↓reduceIte] <;> split_ifs <;>
-        first | rfl | (simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
-          decide_eq_true_eq, decide_eq_false_iff_not] at *; omega)
-    · refine Prod.ext ?_ (Prod.ext ?_ (Prod.ext ?_ ?_)) <;>
-        simp only [↓reduceIte] <;> split_ifs <;>
-        first | rfl | (simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
-          decide_eq_true_eq, decide_eq_false_iff_not] at *; omega)
+    grind [portsOff, westPort, eastPort, southPort, northPort]
 
 private theorem eastPort_eq_westPort (N : ℕ) (P S : ℕ → ℕ) (X Y : ℕ) :
     eastPort N P S X Y = westPort N P S (X + 1) Y := by
-  unfold eastPort westPort
-  cases activeOut N P S Y
-  · rfl
-  · simp only [↓reduceIte]
-    split_ifs <;> first | rfl | omega
+  grind [eastPort, westPort]
 
 private theorem northPort_eq_southPort (N : ℕ) (P S : ℕ → ℕ) (X Y : ℕ) :
     northPort N P S X Y = southPort N P S X (Y + 1) := by
-  unfold northPort southPort
-  have h0 : ¬ (X = 0 ∧ Y + 1 = 0 ∧ activeOut N P S 0 = true) := by omega
-  simp only [h0, ↓reduceIte]
-  cases activeIn N P S X
-  · rfl
-  · simp only [↓reduceIte]
-    split_ifs <;> first | rfl | omega
+  grind [northPort, southPort]
 
 private theorem eastPort_top (N : ℕ) (P S : ℕ → ℕ) (Y : ℕ) (hY : Y < N) :
     eastPort N P S (N - 1) Y = .none := by
-  unfold eastPort
-  rcases ho : activeOut N P S Y with _ | _
-  · rfl
-  · have := (of_decide_eq_true ho).1
-    simp only [↓reduceIte]
-    split_ifs <;> first | rfl | omega
+  grind [eastPort, activeOut]
 
 private theorem northPort_top (N : ℕ) (P S : ℕ → ℕ) (X : ℕ) (hX : X < N) :
     northPort N P S X (N - 1) = .none := by
-  unfold northPort
-  rcases hi : activeIn N P S X with _ | _
-  · rfl
-  · have := (of_decide_eq_true hi).1
-    simp only [↓reduceIte]
-    split_ifs <;> first | rfl | omega
+  grind [northPort, activeIn]
 
 private theorem southPort_zero (N : ℕ) (P S : ℕ → ℕ) (X : ℕ) :
     southPort N P S X 0 = if X = 0 ∧ activeOut N P S 0 = true then .pos else .none := by
-  unfold southPort
-  by_cases h : X = 0 ∧ activeOut N P S 0 = true <;> simp [h]
+  grind [southPort]
 
 /-! ### Margin and global coloring guarantees -/
 
@@ -582,121 +477,49 @@ private theorem graphColor_eq_tile {N : ℕ} {P S : ℕ → ℕ} {M x y : ℕ}
 private theorem graphColor_east_edge {N : ℕ} {P S : ℕ → ℕ} {M y : ℕ}
     (hN : 1 ≤ N) (hM : 16 * (N + 1) ≤ M) (hy0 : 16 ≤ y) (hy1 : y < 16 * (N + 1)) :
     graphColor N P S M (16 * (N + 1) - 1, y) = 0 := by
-  have hbnd : 16 ≤ 16 * (N + 1) - 1 ∧ 16 * (N + 1) - 1 < 16 * (N + 1) ∧
-      y / 16 - 1 < N ∧ N - 1 < N := by omega
-  have hdiv : (16 * (N + 1) - 1) / 16 - 1 = N - 1 := by omega
-  have hmod : (16 * (N + 1) - 1) % 16 = 15 := by omega
-  rw [graphColor_eq_tile hM hbnd.1 hbnd.2.1 hy0 hy1, hdiv, hmod,
-    tileColor_east (Nat.mod_lt y (by decide)), tilePorts_tileKind hbnd.2.2.2 hbnd.2.2.1,
-    eastPort_top N P S _ hbnd.2.2.1]
+  rw [graphColor_eq_tile hM (by omega) (by omega) hy0 hy1,
+    show (16 * (N + 1) - 1) / 16 - 1 = N - 1 by omega,
+    show (16 * (N + 1) - 1) % 16 = 15 by omega,
+    tileColor_east (Nat.mod_lt y (by decide)), tilePorts_tileKind (by omega) (by omega),
+    eastPort_top N P S _ (by omega)]
   rfl
 
 private theorem graphColor_north_edge {N : ℕ} {P S : ℕ → ℕ} {M x : ℕ}
     (hN : 1 ≤ N) (hM : 16 * (N + 1) ≤ M) (hx0 : 16 ≤ x) (hx1 : x < 16 * (N + 1)) :
     graphColor N P S M (x, 16 * (N + 1) - 1) = 0 := by
-  have hbnd : 16 ≤ 16 * (N + 1) - 1 ∧ 16 * (N + 1) - 1 < 16 * (N + 1) ∧
-      x / 16 - 1 < N ∧ N - 1 < N := by omega
-  have hdiv : (16 * (N + 1) - 1) / 16 - 1 = N - 1 := by omega
-  have hmod : (16 * (N + 1) - 1) % 16 = 15 := by omega
-  rw [graphColor_eq_tile hM hx0 hx1 hbnd.1 hbnd.2.1, hdiv, hmod,
-    tileColor_north (Nat.mod_lt x (by decide)), tilePorts_tileKind hbnd.2.2.1 hbnd.2.2.2,
-    northPort_top N P S _ hbnd.2.2.1]
+  rw [graphColor_eq_tile hM hx0 hx1 (by omega) (by omega),
+    show (16 * (N + 1) - 1) / 16 - 1 = N - 1 by omega,
+    show (16 * (N + 1) - 1) % 16 = 15 by omega,
+    tileColor_north (Nat.mod_lt x (by decide)), tilePorts_tileKind (by omega) (by omega),
+    northPort_top N P S _ (by omega)]
   rfl
 
 private theorem graphColor_west_edge {N : ℕ} {P S : ℕ → ℕ} {M y : ℕ}
     (hN : 1 ≤ N) (hM : 16 * (N + 1) ≤ M) (hy0 : 16 ≤ y) (hy1 : y < 16 * (N + 1)) :
     graphColor N P S M (16, y) = 0 := by
-  have hbnd : 16 < 16 * (N + 1) ∧ y / 16 - 1 < N := by omega
-  rw [graphColor_eq_tile hM le_rfl hbnd.1 hy0 hy1, tileColor_west (Nat.mod_lt y (by decide)),
-    tilePorts_tileKind hN hbnd.2]
+  rw [graphColor_eq_tile hM le_rfl (by omega) hy0 hy1, tileColor_west (Nat.mod_lt y (by decide)),
+    tilePorts_tileKind hN (by omega)]
   simp [westPort, portColor]
 
 private theorem graphColor_south_edge {N : ℕ} {P S : ℕ → ℕ} {M x : ℕ}
     (hN : 1 ≤ N) (hM : 16 * (N + 1) ≤ M) (hx0 : 16 ≤ x) (hx1 : x < 16 * (N + 1)) :
     graphColor N P S M (x, 16) =
       if activeOut N P S 0 then (if x = 23 then 1 else if x = 24 then 2 else 0) else 0 := by
-  have hbnd : 16 < 16 * (N + 1) ∧ x / 16 - 1 < N := by omega
-  rw [graphColor_eq_tile hM hx0 hx1 le_rfl hbnd.1, tileColor_south (Nat.mod_lt x (by decide)),
-    tilePorts_tileKind hbnd.2 hN, southPort_zero]
-  by_cases hX0 : x / 16 - 1 = 0
-  · have hm : (x % 16 = 7 ↔ x = 23) ∧ (x % 16 = 8 ↔ x = 24) := by omega
-    cases activeOut N P S 0 <;> simp [hX0, portColorV, hm.1, hm.2]
-  · have hnot : x ≠ 23 ∧ x ≠ 24 := by omega
-    cases activeOut N P S 0 <;> simp [hX0, portColorV, hnot.1, hnot.2]
+  rw [graphColor_eq_tile hM hx0 hx1 le_rfl (by omega), tileColor_south (Nat.mod_lt x (by decide)),
+    tilePorts_tileKind (by omega) hN, southPort_zero]
+  grind [portColorV]
 
 private theorem graphColor_eq_marginColor {N : ℕ} {P S : ℕ → ℕ} {M x y : ℕ}
     (hN : 1 ≤ N) (hM : 16 * (N + 1) ≤ M) (hx : x ≤ 26) (hy : y ≤ 16) :
     graphColor N P S M (x, y) = marginColor (activeOut N P S 0) x y := by
-  have hxltM : x < M := by omega
-  have hyltM : y < M := by omega
-  by_cases hy0 : y = 0
-  · subst hy0
-    simp [graphColor, marginColor, boundaryColor]
-  · by_cases hx0 : x = 0
-    · subst hx0
-      simp [graphColor, marginColor, boundaryColor, hy0]
-    · by_cases hy16 : y = 16
-      · subst hy16
-        by_cases hx16 : 16 ≤ x
-        · have hx1 : x < 16 * (N + 1) := by omega
-          rw [graphColor_south_edge hN hM hx16 hx1]
-          have hn1 : (16 : ℕ) ≠ 1 := by decide
-          have hx23 : ¬ (x = 23 ∧ x = 24) := by omega
-          by_cases ho : activeOut N P S 0
-          · by_cases h23 : x = 23 <;> by_cases h24 : x = 24 <;>
-              simp [marginColor, hx0, ho, h23, h24]
-          · simp [marginColor, hx0, ho]
-        · have hx23 : x ≠ 23 := by omega
-          have hx24 : x ≠ 24 := by omega
-          simp [graphColor, graphInteriorColor, marginTailColor, marginColor, hx0, hxltM.ne,
-            hyltM.ne, hx16, hx23, hx24]
-      · have hy15 : y < 16 := by omega
-        have hnot : ¬ (16 ≤ x ∧ x < 16 * (N + 1) ∧ 16 ≤ y ∧ y < 16 * (N + 1)) := by omega
-        simp [graphColor, graphInteriorColor, marginTailColor, marginColor, hx0, hy0, hxltM.ne,
-          hyltM.ne, hnot, hy15, hy15.le]
-
-private theorem graphColor_outer_twoColors {N : ℕ} {P S : ℕ → ℕ} {M x y : ℕ}
-    (hN : 1 ≤ N) (hM : 16 * (N + 1) ≤ M) (_hx : x ≤ M) (_hy : y ≤ M)
-    (hhi : 16 * (N + 1) - 1 ≤ x ∨ 16 * (N + 1) - 1 ≤ y) :
-    graphColor N P S M (x, y) = 0 ∨ (y = 0 ∧ graphColor N P S M (x, y) = 2) ∨
-      (x = 0 ∧ y ≠ 0 ∧ graphColor N P S M (x, y) = 1) := by
-  have hM0 : M ≠ 0 := by omega
-  by_cases hy0 : y = 0
-  · right; left; exact ⟨hy0, by simp [graphColor, hy0, boundaryColor]⟩
-  · by_cases hx0 : x = 0
-    · right; right; exact ⟨hx0, hy0, by simp [graphColor, hx0, hy0, boundaryColor]⟩
-    · left
-      by_cases hxM : x = M
-      · simp [graphColor, hxM, hM0, hy0, boundaryColor]
-      · by_cases hyM : y = M
-        · simp [graphColor, hyM, hM0, hx0, boundaryColor]
-        · by_cases hin : 16 ≤ x ∧ x < 16 * (N + 1) ∧ 16 ≤ y ∧ y < 16 * (N + 1)
-          · rcases hhi with hxhi | hyhi
-            · have hxedge : x = 16 * (N + 1) - 1 := by omega
-              rw [hxedge]
-              exact graphColor_east_edge hN hM hin.2.2.1 hin.2.2.2
-            · have hyedge : y = 16 * (N + 1) - 1 := by omega
-              rw [hyedge]
-              exact graphColor_north_edge hN hM hin.1 hin.2.1
-          · simp only [graphColor, graphInteriorColor, marginTailColor, hx0, hy0, hxM, hyM,
-              or_self, ↓reduceIte, hin]
-            rcases hhi with hxhi | hyhi
-            · have hx25 : 25 ≤ x := by omega
-              split_ifs <;> first | rfl | omega
-            · have hy16 : 16 ≤ y := by omega
-              split_ifs <;> first | rfl | omega
+  by_cases h : y = 16 ∧ 16 ≤ x
+  · rw [h.1, graphColor_south_edge hN hM h.2 (by omega)]
+    grind [marginColor]
+  · grind [graphColor, boundaryColor, graphInteriorColor, marginTailColor, marginColor]
 
 private theorem not_trichromatic_of_twoColors {c : ℕ × ℕ → Fin 3} {t : GridTriangle}
-    (h1 : ∃ a : Fin 3, ∀ k : Fin 3, c (t.corner k) ≠ a) : ¬Trichromatic c t := by
-  intro ht
-  obtain ⟨a, ha⟩ := h1
-  have : Fintype.card (Fin 3) ≤ Fintype.card { b : Fin 3 // b ≠ a } := by
-    refine Fintype.card_le_of_injective (fun k => ⟨c (t.corner k), ha k⟩) ?_
-    intro k₁ k₂ h
-    exact ht (congrArg Subtype.val h)
-  have hcard : Fintype.card { b : Fin 3 // b ≠ a } < Fintype.card (Fin 3) := by
-    fin_cases a <;> decide
-  omega
+    (h1 : ∃ a : Fin 3, ∀ k : Fin 3, c (t.corner k) ≠ a) : ¬Trichromatic c t :=
+  fun ht => let ⟨a, ha⟩ := h1; let ⟨k, hk⟩ := Finite.injective_iff_surjective.mp ht a; ha k hk
 
 private theorem corner_bounds (t : GridTriangle) (k : Fin 3) :
     (t.x ≤ (t.corner k).1 ∧ (t.corner k).1 ≤ t.x + 1) ∧
@@ -718,27 +541,28 @@ private theorem not_trichromatic_outside_box {N : ℕ} {P S : ℕ → ℕ} {M : 
     (hhi : 16 * (N + 1) - 1 ≤ t.x ∨ 16 * (N + 1) - 1 ≤ t.y) :
     ¬Trichromatic (graphColor N P S M) t := by
   obtain ⟨htx, hty⟩ := ht
-  have hc (k : Fin 3) :
-      (t.corner k).1 ≤ M ∧ (t.corner k).2 ≤ M ∧
-        (16 * (N + 1) - 1 ≤ (t.corner k).1 ∨ 16 * (N + 1) - 1 ≤ (t.corner k).2) := by
-    have ⟨⟨_, _⟩, ⟨_, _⟩⟩ := corner_bounds t k
-    exact ⟨by omega, by omega, by omega⟩
+  have hcol (k : Fin 3) : graphColor N P S M (t.corner k) = 0 ∨
+      ((t.corner k).2 = 0 ∧ graphColor N P S M (t.corner k) = 2) ∨
+      ((t.corner k).1 = 0 ∧ (t.corner k).2 ≠ 0 ∧ graphColor N P S M (t.corner k) = 1) := by
+    have hcb := corner_bounds t k
+    rcases hck : t.corner k with ⟨x, y⟩
+    rw [hck] at hcb
+    by_cases hin : 16 ≤ x ∧ x < 16 * (N + 1) ∧ 16 ≤ y ∧ y < 16 * (N + 1)
+    · left
+      rcases (by omega : x = 16 * (N + 1) - 1 ∨ y = 16 * (N + 1) - 1) with rfl | rfl
+      · exact graphColor_east_edge hN hM hin.2.2.1 hin.2.2.2
+      · exact graphColor_north_edge hN hM hin.1 hin.2.1
+    · grind [graphColor, boundaryColor, graphInteriorColor, marginTailColor]
   by_cases h0y : ∃ k : Fin 3, (t.corner k).2 = 0
-  · refine not_trichromatic_of_twoColors ⟨1, fun k => ?_⟩
-    obtain ⟨hxk, hyk, hhik⟩ := hc k
-    rcases graphColor_outer_twoColors hN hM hxk hyk hhik with h | ⟨_, h⟩ | ⟨hx0, _, _⟩
-    · rw [h]; decide
-    · rw [h]; decide
-    · obtain ⟨k₀, hk₀⟩ := h0y
-      have := (corner_bounds t k).1.1
-      have := (corner_bounds t k₀).2.1
-      omega
+  · obtain ⟨k₀, hk₀⟩ := h0y
+    refine not_trichromatic_of_twoColors ⟨1, fun k => ?_⟩
+    have := corner_bounds t k
+    have := corner_bounds t k₀
+    have := hcol k
+    grind
   · refine not_trichromatic_of_twoColors ⟨2, fun k => ?_⟩
-    obtain ⟨hxk, hyk, hhik⟩ := hc k
-    rcases graphColor_outer_twoColors hN hM hxk hyk hhik with h | ⟨hy0, _⟩ | ⟨_, _, h⟩
-    · rw [h]; decide
-    · exact absurd hy0 (fun h' => h0y ⟨k, h'⟩)
-    · rw [h]; decide
+    have := hcol k
+    grind
 
 private theorem not_trichromatic_low_strip {N : ℕ} {P S : ℕ → ℕ} {M : ℕ} {t : GridTriangle}
     (hN : 1 ≤ N) (hM : 16 * (N + 1) ≤ M) (ht : InGrid M M t)
@@ -746,63 +570,27 @@ private theorem not_trichromatic_low_strip {N : ℕ} {P S : ℕ → ℕ} {M : �
     t.x < 26 ∧ t.y < 16 ∧ activeOut N P S 0 = false ∨
       ¬Trichromatic (graphColor N P S M) t := by
   obtain ⟨htx, hty⟩ := ht
-  have hMne0 : M ≠ 0 := by omega
   by_cases hbox : t.x < 26 ∧ t.y < 16
   · by_cases htri : Trichromatic (graphColor N P S M) t
-    · refine .inl ⟨hbox.1, hbox.2, trichromatic_marginColor_imp hbox.1 hbox.2 ?_⟩
-      refine trichromatic_of_corner_congr (fun k => ?_) htri
-      have ⟨⟨_, _⟩, ⟨_, _⟩⟩ := corner_bounds t k
+    · refine .inl ⟨hbox.1, hbox.2, trichromatic_marginColor_imp hbox.1 hbox.2
+        (trichromatic_of_corner_congr (fun k => ?_) htri)⟩
+      have := corner_bounds t k
       exact (Prod.eta (t.corner k)) ▸ graphColor_eq_marginColor hN hM (by omega) (by omega)
     · exact .inr htri
   · refine .inr ?_
     rcases hlow with hx16 | hy16
-    · have hyge : 16 ≤ t.y := by omega
-      refine not_trichromatic_of_twoColors ⟨2, fun k => ?_⟩
-      have ⟨⟨_, hxk1⟩, ⟨hyk0, hyk1⟩⟩ := corner_bounds t k
-      have hxk : (t.corner k).1 ≤ 16 := by omega
-      have hy0 : 16 ≤ (t.corner k).2 := by omega
-      have hyM : (t.corner k).2 ≤ M := by omega
-      have hxneM : (t.corner k).1 ≠ M := by omega
-      have hyne0 : (t.corner k).2 ≠ 0 := by omega
-      by_cases hx0 : (t.corner k).1 = 0
-      · simp [graphColor, hx0, hyne0, boundaryColor]
-      · by_cases hyEqM : (t.corner k).2 = M
-        · simp [graphColor, hyEqM, hMne0, hx0, boundaryColor]
-        · by_cases hxEq16 : (t.corner k).1 = 16
-          · by_cases hyhi : (t.corner k).2 < 16 * (N + 1)
-            · rw [← Prod.eta (t.corner k), hxEq16, graphColor_west_edge hN hM hy0 hyhi]
-              decide
-            · simp only [graphColor, graphInteriorColor, marginTailColor, hx0, hyne0, hxneM,
-                hyEqM, or_self, ↓reduceIte, hyhi, and_false]
-              split_ifs <;> first | decide | omega
-          · have hnot : ¬ (16 ≤ (t.corner k).1 ∧ (t.corner k).1 < 16 * (N + 1) ∧
-                16 ≤ (t.corner k).2 ∧ (t.corner k).2 < 16 * (N + 1)) := by omega
-            simp only [graphColor, graphInteriorColor, marginTailColor, hx0, hyne0, hxneM,
-              hyEqM, or_self, ↓reduceIte, hnot]
-            split_ifs <;> first | decide | omega
-    · have hxge : 26 ≤ t.x := by omega
-      refine not_trichromatic_of_twoColors ⟨1, fun k => ?_⟩
-      have ⟨⟨hxk0, hxk1⟩, ⟨_, hyk1⟩⟩ := corner_bounds t k
-      have hx26 : 26 ≤ (t.corner k).1 := by omega
-      have hxM : (t.corner k).1 ≤ M := by omega
-      have hy16k : (t.corner k).2 ≤ 16 := by omega
-      have hxne0 : (t.corner k).1 ≠ 0 := by omega
-      have hyneM : (t.corner k).2 ≠ M := by omega
-      by_cases hy0 : (t.corner k).2 = 0
-      · simp [graphColor, hy0, boundaryColor]
-      · by_cases hxEqM : (t.corner k).1 = M
-        · simp [graphColor, hxEqM, hMne0, hy0, boundaryColor]
-        · by_cases hboth : (t.corner k).2 = 16 ∧ (t.corner k).1 < 16 * (N + 1)
-          · have hxlo : 16 ≤ (t.corner k).1 := by omega
-            have hx23 : (t.corner k).1 ≠ 23 := by omega
-            have hx24 : (t.corner k).1 ≠ 24 := by omega
-            rw [← Prod.eta (t.corner k), hboth.1, graphColor_south_edge hN hM hxlo hboth.2]
-            cases activeOut N P S 0 <;> simp [hx23, hx24]
-          · have hnot : ¬ (16 ≤ (t.corner k).1 ∧ (t.corner k).1 < 16 * (N + 1) ∧
-                16 ≤ (t.corner k).2 ∧ (t.corner k).2 < 16 * (N + 1)) := by omega
-            simp only [graphColor, graphInteriorColor, marginTailColor, hxne0, hy0, hxEqM,
-              hyneM, or_self, ↓reduceIte, hnot]
-            split_ifs <;> first | decide | omega
+    · refine not_trichromatic_of_twoColors ⟨2, fun k => ?_⟩
+      have := corner_bounds t k
+      by_cases hedge : (t.corner k).1 = 16 ∧ (t.corner k).2 < 16 * (N + 1)
+      · rw [← Prod.eta (t.corner k), hedge.1, graphColor_west_edge hN hM (by omega) hedge.2]
+        decide
+      · grind [graphColor, boundaryColor, graphInteriorColor, marginTailColor]
+    · refine not_trichromatic_of_twoColors ⟨1, fun k => ?_⟩
+      have := corner_bounds t k
+      by_cases hedge : (t.corner k).2 = 16 ∧ (t.corner k).1 < 16 * (N + 1)
+      · rw [← Prod.eta (t.corner k), hedge.1, graphColor_south_edge hN hM (by omega) hedge.2]
+        grind
+      · grind [graphColor, boundaryColor, graphInteriorColor, marginTailColor]
 
 private theorem not_trichromatic_east_seam {N : ℕ} {P S : ℕ → ℕ} {M : ℕ} {t : GridTriangle}
     (hN : 1 ≤ N) (hM : 16 * (N + 1) ≤ M)
@@ -813,13 +601,11 @@ private theorem not_trichromatic_east_seam {N : ℕ} {P S : ℕ → ℕ} {M : �
   have heq (y' : ℕ) (hy'0 : 16 ≤ y') (hy'1 : y' < 16 * (N + 1)) :
       graphColor N P S M (t.x, y') = graphColor N P S M (t.x + 1, y') := by
     rw [graphColor_eq_tile hM hx0 (by omega) hy'0 hy'1,
-      graphColor_eq_tile hM (by omega) (by omega) hy'0 hy'1]
-    have hY : y' / 16 - 1 < N := by omega
-    have hmY : y' % 16 < 16 := Nat.mod_lt y' (by decide)
-    rw [hmod, tileColor_east hmY, tilePorts_tileKind (by omega) hY,
-      show (t.x + 1) / 16 - 1 = t.x / 16 - 1 + 1 by omega,
-      show (t.x + 1) % 16 = 0 by omega,
-      tileColor_west hmY, tilePorts_tileKind (by omega) hY, eastPort_eq_westPort]
+      graphColor_eq_tile hM (by omega) (by omega) hy'0 hy'1, hmod,
+      tileColor_east (Nat.mod_lt y' (by decide)), tilePorts_tileKind (by omega) (by omega),
+      show (t.x + 1) / 16 - 1 = t.x / 16 - 1 + 1 by omega, show (t.x + 1) % 16 = 0 by omega,
+      tileColor_west (Nat.mod_lt y' (by decide)), tilePorts_tileKind (by omega) (by omega),
+      eastPort_eq_westPort]
   rcases t with ⟨_ | _, x, y⟩ <;> dsimp only at hx0 hx1 hy0 hy1
   · exact not_trichromatic_of_corner_eq (k₁ := 2) (k₂ := 1) (by decide)
       (heq (y + 1) (by omega) (by omega))
@@ -834,49 +620,20 @@ private theorem not_trichromatic_north_seam {N : ℕ} {P S : ℕ → ℕ} {M : �
   have heq (x' : ℕ) (hx'0 : 16 ≤ x') (hx'1 : x' < 16 * (N + 1)) :
       graphColor N P S M (x', t.y) = graphColor N P S M (x', t.y + 1) := by
     rw [graphColor_eq_tile hM hx'0 hx'1 hy0 (by omega),
-      graphColor_eq_tile hM hx'0 hx'1 (by omega) (by omega)]
-    have hX : x' / 16 - 1 < N := by omega
-    have hmX : x' % 16 < 16 := Nat.mod_lt x' (by decide)
-    rw [hmod, tileColor_north hmX, tilePorts_tileKind hX (by omega),
-      show (t.y + 1) / 16 - 1 = t.y / 16 - 1 + 1 by omega,
-      show (t.y + 1) % 16 = 0 by omega,
-      tileColor_south hmX, tilePorts_tileKind hX (by omega), northPort_eq_southPort]
+      graphColor_eq_tile hM hx'0 hx'1 (by omega) (by omega), hmod,
+      tileColor_north (Nat.mod_lt x' (by decide)), tilePorts_tileKind (by omega) (by omega),
+      show (t.y + 1) / 16 - 1 = t.y / 16 - 1 + 1 by omega, show (t.y + 1) % 16 = 0 by omega,
+      tileColor_south (Nat.mod_lt x' (by decide)), tilePorts_tileKind (by omega) (by omega),
+      northPort_eq_southPort]
   rcases t with ⟨_ | _, x, y⟩ <;> dsimp only at hx0 hx1 hy0 hy1
   · exact not_trichromatic_of_corner_eq (k₁ := 0) (k₂ := 2) (by decide) (heq x hx0 (by omega))
   · exact not_trichromatic_of_corner_eq (k₁ := 1) (k₂ := 2) (by decide)
       (heq (x + 1) (by omega) (by omega))
 
-private theorem tileKindOff_isCap_false (a b c d e f g h : Bool) :
-    (tileKindOff a b c d e f g h).isCap = false := by
-  revert a b c d e f g h
-  decide
-
-private theorem tileKindDiag_zero_isCap_false (ho0 a b : Bool) :
-    (tileKindDiag ho0 ho0 false a b true).isCap = false := by
-  revert ho0 a b
-  decide
-
-private theorem tileKindDiag_diag_isCap_false (ho0 b0 a b : Bool) :
-    (tileKindDiag ho0 b0 b0 a b false).isCap = false := by
-  revert ho0 b0 a b
-  decide
-
 private theorem isCap_imp {N : ℕ} {P S : ℕ → ℕ} {X Y : ℕ}
     (hcap : (tileKind N P S X Y).isCap = true) :
     X = Y ∧ X ≠ 0 ∧ activeIn N P S X ≠ activeOut N P S X := by
-  by_cases hxy : X = Y
-  · subst hxy
-    have hne0 : X ≠ 0 := by
-      rintro rfl
-      have hi0 : activeIn N P S 0 = false := by simp [activeIn]
-      simp only [tileKind, ↓reduceIte, hi0, decide_true, tileKindDiag_zero_isCap_false] at hcap
-      cases hcap
-    refine ⟨rfl, hne0, fun heq => ?_⟩
-    simp only [tileKind, ↓reduceIte, decide_eq_false hne0, ← heq,
-      tileKindDiag_diag_isCap_false] at hcap
-    cases hcap
-  · simp only [tileKind, hxy, ↓reduceIte, tileKindOff_isCap_false] at hcap
-    cases hcap
+  grind [tileKind, tileKindOff, tileKindDiag, TileKind.isCap, activeIn]
 
 private theorem trichromatic_graphColor_imp {N : ℕ} {P S : ℕ → ℕ} {M : ℕ} {t : GridTriangle}
     (hN : 1 ≤ N) (hM : 16 * (N + 1) ≤ M) (ht : InGrid M M t)
@@ -889,40 +646,31 @@ private theorem trichromatic_graphColor_imp {N : ℕ} {P S : ℕ → ℕ} {M : �
   by_cases hhi : 16 * (N + 1) - 1 ≤ t.x ∨ 16 * (N + 1) - 1 ≤ t.y
   · exact absurd htri (not_trichromatic_outside_box hN hM ht hhi)
   · by_cases hlow : t.x < 16 ∨ t.y < 16
-    · rcases not_trichromatic_low_strip hN hM ht hlow with h | h
-      · exact .inl h
-      · exact absurd htri h
-    · have hx0 : 16 ≤ t.x := by omega
-      have hx1 : t.x < 16 * (N + 1) - 1 := by omega
-      have hy0 : 16 ≤ t.y := by omega
-      have hy1 : t.y < 16 * (N + 1) - 1 := by omega
-      by_cases hxm : t.x % 16 = 15
-      · exact absurd htri (not_trichromatic_east_seam hN hM hx0 hx1 hy0 hy1 hxm)
+    · exact .inl ((not_trichromatic_low_strip hN hM ht hlow).resolve_right (not_not.mpr htri))
+    · by_cases hxm : t.x % 16 = 15
+      · exact absurd htri (not_trichromatic_east_seam hN hM (by omega) (by omega)
+          (by omega) (by omega) hxm)
       · by_cases hym : t.y % 16 = 15
-        · exact absurd htri (not_trichromatic_north_seam hN hM hx0 hx1 hy0 hy1 hym)
-        · have hxm15 : t.x % 16 < 15 := by omega
-          have hym15 : t.y % 16 < 15 := by omega
-          let X := t.x / 16 - 1
-          let Y := t.y / 16 - 1
-          let t' : GridTriangle := ⟨t.lower, t.x % 16, t.y % 16⟩
-          have hdiv_succ (a : ℕ) (ha : a % 16 < 15) : (a + 1) / 16 - 1 = a / 16 - 1 := by omega
-          have hmod_succ (a : ℕ) (ha : a % 16 < 15) : (a + 1) % 16 = a % 16 + 1 := by omega
+        · exact absurd htri (not_trichromatic_north_seam hN hM (by omega) (by omega)
+            (by omega) (by omega) hym)
+        · let t' : GridTriangle := ⟨t.lower, t.x % 16, t.y % 16⟩
           have hcorner (k : Fin 3) :
               graphColor N P S M (t.corner k) =
-                tileColor (tileKind N P S X Y) (t'.corner k).1 (t'.corner k).2 := by
-            have ⟨⟨_, _⟩, ⟨_, _⟩⟩ := corner_bounds t k
-            have hbnd : 16 ≤ (t.corner k).1 ∧ (t.corner k).1 < 16 * (N + 1) ∧
-                16 ≤ (t.corner k).2 ∧ (t.corner k).2 < 16 * (N + 1) := by omega
-            rw [graphColor_eq_tile hM hbnd.1 hbnd.2.1 hbnd.2.2.1 hbnd.2.2.2]
-            rcases t with ⟨_ | _, x, y⟩ <;> dsimp only [X, Y, t'] at hxm15 hym15 ⊢ <;>
-              fin_cases k <;> simp only [corner, hdiv_succ x hxm15, hdiv_succ y hym15,
-                hmod_succ x hxm15, hmod_succ y hym15]
-          have htri' : Trichromatic (fun p => tileColor (tileKind N P S X Y) p.1 p.2) t' := by
-            intro k₁ k₂ heq
-            exact htri (by simpa only [Function.comp_apply, hcorner] using heq)
-          obtain ⟨_, hXne, hneq⟩ :=
-            isCap_imp (isCap_of_trichromatic_tileColor hxm15 hym15 htri')
-          exact .inr ⟨hx0, hx1, hxm15, hy0, hy1, hym15, by omega, hXne, hneq⟩
+                tileColor (tileKind N P S (t.x / 16 - 1) (t.y / 16 - 1))
+                  (t'.corner k).1 (t'.corner k).2 := by
+            have := corner_bounds t k
+            rw [graphColor_eq_tile hM (by omega) (by omega) (by omega) (by omega)]
+            rcases t with ⟨_ | _, x, y⟩ <;> dsimp only [t'] at hxm hym ⊢ <;>
+              fin_cases k <;> simp only [corner,
+                show (x + 1) / 16 - 1 = x / 16 - 1 by omega,
+                show (y + 1) / 16 - 1 = y / 16 - 1 by omega,
+                show (x + 1) % 16 = x % 16 + 1 by omega,
+                show (y + 1) % 16 = y % 16 + 1 by omega]
+          obtain ⟨_, hXne, hneq⟩ := isCap_imp (isCap_of_trichromatic_tileColor
+            (show t'.x < 15 by dsimp [t']; omega) (show t'.y < 15 by dsimp [t']; omega)
+            (fun _ _ heq => htri (by simpa only [Function.comp_apply, hcorner] using heq)))
+          exact .inr ⟨by omega, by omega, by omega, by omega, by omega, by omega,
+            by omega, hXne, hneq⟩
 
 /-! ### Polynomial-time circuit reduction from `EndOfLine` to `Sperner2D` -/
 
@@ -951,24 +699,16 @@ private theorem activeNbr_eq_hasNbr (n : ℕ) (fCode gCode : CircuitCode) {X : �
       decide (cg (cf (lowBits n X)) = lowBits n X ∧ cf (lowBits n X) ≠ lowBits n X ∧
         (if isOut then cf (lowBits n X) ≠ zeroVertex n else lowBits n X ≠ zeroVertex n)) := by
   intro F G cf cg
-  have hFlt : F X < 2 ^ n := evalNat_lt n fCode X
-  have hinj {a b : ℕ} (ha : a < 2 ^ n) (hb : b < 2 ^ n) :
-      lowBits n a = lowBits n b ↔ a = b :=
+  dsimp only [F, G, cf, cg]
+  have hinj {a b : ℕ} (ha : a < 2 ^ n) (hb : b < 2 ^ n) : lowBits n a = lowBits n b ↔ a = b :=
     ⟨lowBits_injective_of_lt ha hb, congrArg _⟩
-  rw [decide_eq_decide]
-  have h1 : G (F X) = X ↔ cg (cf (lowBits n X)) = lowBits n X := by
-    rw [← hinj (evalNat_lt _ _ _) hX, lowBits_evalNat, lowBits_evalNat]
-  have h2 : F X ≠ X ↔ cf (lowBits n X) ≠ lowBits n X := by
-    rw [ne_eq, ne_eq, ← not_congr (hinj hFlt hX), lowBits_evalNat]
-  have h3 : (if isOut then F X ≠ 0 else X ≠ 0) ↔
-      (if isOut then cf (lowBits n X) ≠ zeroVertex n else lowBits n X ≠ zeroVertex n) := by
-    cases isOut
-    · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true, ne_eq, ne_eq,
-        ← lowBits_zero_eq n, ← not_congr (hinj hX (Nat.two_pow_pos n))]
-    · rw [ite_eq_left rfl, ite_eq_left rfl, ne_eq, ne_eq, ← lowBits_zero_eq n,
-        ← not_congr (hinj hFlt (Nat.two_pow_pos n)), lowBits_evalNat]
-  exact ⟨fun h => ⟨h1.mp h.2.2.2, h2.mp h.2.1, h3.mp h.2.2.1⟩,
-    fun h => ⟨hFlt, h2.mpr h.2.1, h3.mpr h.2.2, h1.mpr h.1⟩⟩
+  rw [decide_eq_decide, ← lowBits_evalNat n fCode X,
+    ← lowBits_evalNat n gCode (evalNat n fCode X), ← lowBits_zero_eq n,
+    hinj (evalNat_lt n gCode _) hX]
+  simp only [ne_eq, hinj (evalNat_lt n fCode X) hX,
+    hinj (evalNat_lt n fCode X) (Nat.two_pow_pos n), hinj hX (Nat.two_pow_pos n)]
+  have := evalNat_lt n fCode X
+  tauto
 
 private theorem activeOut_eq_hasOut (inst : ℕ × CircuitCode × CircuitCode) {X : ℕ}
     (hX : X < 2 ^ inst.1) :
@@ -1019,16 +759,12 @@ private theorem computableInPolyTime_mod16 {α : Type} {enc : α ↪ List Bool} 
     (hf : ComputableInPolyTime f enc encNat) :
     ComputableInPolyTime (fun a => (⟨f a % 16, Nat.mod_lt _ (by decide)⟩ : Fin 16))
       enc (encFinEnum (Fin 16)) := by
-  have hmin : ComputableInPolyTime (fun a => min 15 (f a &&& 15)) enc encUnary :=
-    binary_min_unary' (const 15) (binary_and' hf (const 15))
-  have hmin_eq (x : ℕ) : min 15 (x &&& 15) = x % 16 := by
-    rw [show x &&& 15 = x % 16 by simpa using Nat.and_two_pow_sub_one_eq_mod x 4]
-    omega
-  have hunary : ComputableInPolyTime (fun a => f a % 16) enc encUnary := by
-    simpa only [hmin_eq] using hmin
-  refine ((unary_finMod (by decide : 0 < 16) (encFinEnum (Fin 16))).comp hunary).of_enc_eq
-    fun a => ?_
-  simp [Nat.mod_eq_of_lt (Nat.mod_lt (f a) (by decide : 0 < 16))]
+  have hunary : ComputableInPolyTime (fun a => f a % 16) enc encUnary :=
+    (binary_min_unary' (const 15) (binary_and' hf (const 15))).of_enc_eq fun a => by
+      have h : f a &&& 15 = f a % 16 := by simpa using Nat.and_two_pow_sub_one_eq_mod (f a) 4
+      rw [h, Nat.min_eq_right (by omega)]
+  exact ((unary_finMod (by decide : 0 < 16) (encFinEnum (Fin 16))).comp hunary).of_enc_eq fun a =>
+    by simp [Nat.mod_eq_of_lt (Nat.mod_lt (f a) (by decide : 0 < 16))]
 
 attribute [local fun_prop]
   ComputableInPolyTime.bool_and' ComputableInPolyTime.bool_or'
@@ -1152,61 +888,46 @@ theorem EndOfLine_searchReducible_Sperner2D :
       fun _ _ _ => length_colorToBits _
   refine SearchReducible.of_isTotalSearch Sperner2D_mem_TFNP.2
     (f := fun inst => ⟨inst.1 + 5, colorCode inst⟩)
-    (encSperner2D_mk_polyTime (by fun_prop) hcodePoly)
-    computableInPolyTime_decodeSol ?_
+    (encSperner2D_mk_polyTime (by fun_prop) hcodePoly) computableInPolyTime_decodeSol ?_
   intro ⟨n, pCode, sCode⟩ w ⟨hwlen, htri⟩
-  let P := evalNat n pCode
-  let S := evalNat n sCode
-  let N := 2 ^ n
   let M := 2 ^ (n + 5)
   let t := Sperner2D.decodeTriangle (n + 5) w
   have htIn : InGrid M M t := Sperner2D.inGrid_decodeTriangle hwlen
-  have hN : 1 ≤ N := Nat.one_le_two_pow
-  have hM : 16 * (N + 1) ≤ M := by
-    have hpow : M = 32 * N := by simp only [M, N, Nat.pow_add]; ring
+  have hM : 16 * (2 ^ n + 1) ≤ M := by
+    have := Nat.one_le_two_pow (n := n)
+    simp only [M, Nat.pow_add]
     omega
-  have hcolor_eq {p : ℕ × ℕ} (hx : p.1 ≤ M) (hy : p.2 ≤ M) :
-      Sperner2D.color ⟨n + 5, colorCode (n, pCode, sCode)⟩ p =
-        graphColor N P S M p := by
-    rcases p with ⟨cx, cy⟩
-    dsimp only at hx hy
+  have htriGraph : Trichromatic (graphColor (2 ^ n) (evalNat n pCode) (evalNat n sCode) M) t := by
+    refine trichromatic_of_corner_congr (fun k => ?_) htri
+    obtain ⟨htx, hty⟩ := htIn
+    have hcb := corner_bounds t k
+    rcases hck : t.corner k with ⟨cx, cy⟩
+    rw [hck] at hcb
     simp only [Sperner2D.color, graphColor]
     split_ifs with hbd
     · rfl
-    · have hxlt : cx < M := by dsimp only [M] at hx ⊢; omega
-      have hylt : cy < M := by dsimp only [M] at hy ⊢; omega
-      let uv := lowBits (n + 5) cx ++ lowBits (n + 5) cy
-      have huv : uv.length = 2 * ((n, pCode, sCode).1 + 5) := by
-        simp only [uv, List.length_append, length_lowBits]; omega
-      rw [hcodeSem (n, pCode, sCode) uv huv]
-      have htake : (uv.drop (n + 5)).take (n + 5) = lowBits (n + 5) cy := by
-        simp only [uv, List.drop_left' (length_lowBits (n + 5) cx),
-          List.take_of_length_le (length_lowBits (n + 5) cy).le]
-      simp only [colorFun, uv, List.take_left' (length_lowBits (n + 5) cx), htake,
-        lsbValue_lowBits hxlt, lsbValue_lowBits hylt, outputColor_colorToBits]
-      rfl
-  have htriGraph : Trichromatic (graphColor N P S M) t := by
-    refine trichromatic_of_corner_congr (fun k => ?_) htri
-    obtain ⟨htx, hty⟩ := htIn
-    have ⟨⟨_, _⟩, ⟨_, _⟩⟩ := corner_bounds t k
-    exact hcolor_eq (by omega) (by omega)
-  rcases trichromatic_graphColor_imp hN hM htIn htriGraph with
+    · let uv := lowBits (n + 5) cx ++ lowBits (n + 5) cy
+      rw [hcodeSem (n, pCode, sCode) uv
+        (by simp only [uv, List.length_append, length_lowBits]; omega)]
+      simp only [colorFun, uv, List.take_left' (length_lowBits (n + 5) cx),
+        List.drop_left' (length_lowBits (n + 5) cx),
+        List.take_of_length_le (length_lowBits (n + 5) cy).le,
+        lsbValue_lowBits (by dsimp only [M] at htx hty hbd ⊢; omega : cx < M),
+        lsbValue_lowBits (by dsimp only [M] at htx hty hbd ⊢; omega : cy < M),
+        outputColor_colorToBits]
+  rcases trichromatic_graphColor_imp Nat.one_le_two_pow hM htIn htriGraph with
     ⟨_, hy16, ho0⟩ | ⟨hx16, _, _, hy16, _, _, hXlt, hXne, hneq⟩
   · rw [show decodeSol ((n, pCode, sCode), w) = zeroVertex n from ite_eq_left (.inr hy16)]
     refine endOfLineRel_zeroVertex_of_hasOut_eq_false ?_
-    rw [← lowBits_zero_eq n, ← activeOut_eq_hasOut (n, pCode, sCode) (Nat.two_pow_pos n)]
-    exact ho0
+    rwa [← lowBits_zero_eq n, ← activeOut_eq_hasOut (n, pCode, sCode) (Nat.two_pow_pos n)]
   · rw [show decodeSol ((n, pCode, sCode), w) = lowBits n (t.x / 16 - 1) from
       ite_eq_right (by dsimp only [t] at hx16 hy16 ⊢; omega)]
-    have hune : lowBits n (t.x / 16 - 1) ≠ zeroVertex n := by
-      rw [← lowBits_zero_eq n]
-      exact fun heq => hXne (lowBits_injective_of_lt hXlt (Nat.two_pow_pos n) heq)
+    have hune : lowBits n (t.x / 16 - 1) ≠ zeroVertex n := fun heq =>
+      hXne (lowBits_injective_of_lt hXlt (Nat.two_pow_pos n) (lowBits_zero_eq n ▸ heq))
     refine ⟨length_lowBits n _, ?_⟩
     dsimp only [EndOfLine, endOfLineRel]
-    rw [← activeIn_eq_hasIn (n, pCode, sCode) hXlt,
-      ← activeOut_eq_hasOut (n, pCode, sCode) hXlt,
+    rwa [← activeIn_eq_hasIn (n, pCode, sCode) hXlt, ← activeOut_eq_hasOut (n, pCode, sCode) hXlt,
       beq_iff_eq, decide_eq_true hune, bne_iff_ne]
-    exact hneq
 
 /-- `Sperner2D` is `PPAD`-hard under polynomial-time search reductions. -/
 theorem Sperner2D_searchHard : SearchHard @PPAD encSperner2D Sperner2D :=

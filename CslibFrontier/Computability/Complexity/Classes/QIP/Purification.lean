@@ -71,12 +71,10 @@ namespace CPTPChannel
 /-- Every CPTP channel on a nonempty input space has at least one Kraus operator. -/
 theorem krausCount_pos [Nonempty ι₁] (Φ : CPTPChannel ι₁ ι₂) : 0 < Φ.krausCount := by
   by_contra h
-  have h0 : Φ.krausCount = 0 := Nat.eq_zero_of_not_pos h
   obtain ⟨i⟩ := ‹Nonempty ι₁›
   have htp := congrFun (congrFun Φ.isTracePreserving i) i
-  have hempty : IsEmpty (Fin Φ.krausCount) := by rw [h0]; infer_instance
-  simp only [Matrix.sum_apply, Finset.univ_eq_empty, Finset.sum_empty, Matrix.one_apply_eq] at htp
-  exact zero_ne_one htp
+  have : IsEmpty (Fin Φ.krausCount) := Nat.eq_zero_of_not_pos h ▸ Fin.isEmpty
+  simp at htp
 
 end CPTPChannel
 
@@ -93,9 +91,9 @@ private theorem exists_stinespring_unitary [Nonempty ι₁] (Φ : CPTPChannel ι
     have htp := congrFun (congrFun Φ.isTracePreserving i₁') i₂'
     simp only [Matrix.sum_apply, Matrix.mul_apply, conjTranspose_apply] at htp ⊢
     rw [Fintype.sum_prod_type, Finset.sum_comm, ← htp]
-  let j₀ : Fin Φ.krausCount := ⟨0, Φ.krausCount_pos⟩
-  have hemb : Function.Injective (fun i : ι₁ => (i, j₀)) := fun _ _ h => congrArg Prod.fst h
-  obtain ⟨U, hU, hUcol⟩ := Matrix.exists_unitary_extension W hW hemb
+  obtain ⟨U, hU, hUcol⟩ := Matrix.exists_unitary_extension W hW
+    (j := fun i : ι₁ => (i, (⟨0, Φ.krausCount_pos⟩ : Fin Φ.krausCount)))
+    fun _ _ h => congrArg Prod.fst h
   exact ⟨⟨U, hU⟩, hUcol⟩
 
 /-- **Stinespring dilation** ([Watrous2018], [Naimark1940]): every CPTP channel
@@ -109,41 +107,13 @@ theorem stinespring_dilation [Nonempty ι₁] (Φ : CPTPChannel ι₁ ι₁) :
           ((U : Matrix (ι₁ × Fin Φ.krausCount) (ι₁ × Fin Φ.krausCount) ℂ) *
             (ρ ⊗ₖ pureState (ket (⟨0, Φ.krausCount_pos⟩ : Fin Φ.krausCount))) *
             (U : Matrix (ι₁ × Fin Φ.krausCount) (ι₁ × Fin Φ.krausCount) ℂ)ᴴ) = Φ.apply ρ := by
-  let j₀ : Fin Φ.krausCount := ⟨0, Φ.krausCount_pos⟩
   obtain ⟨U, hUcol⟩ := exists_stinespring_unitary Φ
   refine ⟨U, fun ρ => ?_⟩
   ext i₁' i₂'
-  simp only [partialTraceRight_apply, CPTPChannel.apply, Matrix.sum_apply]
-  refine sum_congr rfl fun j _ => ?_
-  simp only [Matrix.mul_apply, Fintype.sum_prod_type, kroneckerMap_apply, pureState_apply,
-    ket_apply, conjTranspose_apply]
-  calc ∑ y : ι₁, ∑ b : Fin Φ.krausCount,
-        (∑ x : ι₁, ∑ a : Fin Φ.krausCount,
-          (U : Matrix _ _ ℂ) (i₁', j) (x, a) *
-            (ρ x y * ((if a = j₀ then (1 : ℂ) else 0) * star (if b = j₀ then (1 : ℂ) else 0)))) *
-        star ((U : Matrix _ _ ℂ) (i₂', j) (y, b))
-      = ∑ y : ι₁,
-          (∑ x : ι₁, (U : Matrix _ _ ℂ) (i₁', j) (x, j₀) * ρ x y) *
-            star ((U : Matrix _ _ ℂ) (i₂', j) (y, j₀)) := by
-        refine sum_congr rfl fun y _ => ?_
-        rw [Finset.sum_eq_single j₀]
-        · simp only [↓reduceIte, star_one, mul_one]
-          congr 1
-          refine sum_congr rfl fun x _ => ?_
-          rw [Finset.sum_eq_single j₀]
-          · simp only [↓reduceIte, mul_one]
-          · intro a _ ha
-            simp only [ha, ↓reduceIte, mul_zero]
-          · intro hj; exact absurd (mem_univ j₀) hj
-        · intro b _ hb
-          simp only [hb, ↓reduceIte, star_zero, mul_zero, sum_const_zero, zero_mul]
-        · intro hj; exact absurd (mem_univ j₀) hj
-    _ = ∑ y : ι₁, (∑ x : ι₁, Φ.kraus j i₁' x * ρ x y) * star (Φ.kraus j i₂' y) := by
-        refine sum_congr rfl fun y _ => ?_
-        rw [hUcol (i₂', j) y]
-        congr 1
-        refine sum_congr rfl fun x _ => ?_
-        rw [hUcol (i₁', j) x]
+  simp only [partialTraceRight_apply, CPTPChannel.apply, Matrix.sum_apply, Matrix.mul_apply,
+    Fintype.sum_prod_type, kroneckerMap_apply, pureState_apply, ket_apply, conjTranspose_apply,
+    apply_ite star, star_one, star_zero, mul_ite, mul_one, mul_zero, ite_mul, zero_mul,
+    sum_ite_irrel, sum_const_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, hUcol]
 
 end Stinespring
 
@@ -178,12 +148,9 @@ private theorem acceptProbVec_eq_acceptProbDensity_reduced {Env : Type*} [Fintyp
   classical
   have hptr : partialTraceRight (reducedSystemDensity ψ) = partialTraceRight (pureState ψ) := by
     ext vm₁ vm₂
-    simp only [partialTraceRight_apply, reducedSystemDensity_apply, pureState_apply,
-      Fintype.sum_prod_type]
-  have h1 : acceptProbDensity acc (reducedSystemDensity ψ) =
-      acceptProbDensity acc (pureState ψ) := by
-    rw [acceptProbDensity_eq_partialTrace, acceptProbDensity_eq_partialTrace, hptr]
-  rw [h1, acceptProbDensity_pureState]
+    simp [partialTraceRight_apply, reducedSystemDensity_apply, Fintype.sum_prod_type]
+  rw [← acceptProbDensity_pureState, acceptProbDensity_eq_partialTrace,
+    acceptProbDensity_eq_partialTrace, hptr]
 
 private theorem reducedSystemDensity_unitaryLeft {Env : Type*} [Fintype Env] [DecidableEq Env]
     (U : unitaryGroup (VReg × MReg) ℂ)
@@ -191,42 +158,12 @@ private theorem reducedSystemDensity_unitaryLeft {Env : Type*} [Fintype Env] [De
     reducedSystemDensity (unitaryEquiv (unitaryLeft (τ := PReg × Env) U) ψ) =
       (unitaryLeft (τ := PReg) U : Matrix _ _ ℂ) * reducedSystemDensity ψ *
         (unitaryLeft (τ := PReg) U : Matrix _ _ ℂ)ᴴ := by
-  have hU_apply (vm : VReg × MReg) (p : PReg) (env : Env) :
-      (unitaryEquiv (unitaryLeft (τ := PReg × Env) U) ψ).ofLp (vm, (p, env)) =
-        ∑ vm' : VReg × MReg, (U : Matrix _ _ ℂ) vm vm' * ψ.ofLp (vm', (p, env)) := by
-    simp only [unitaryEquiv_apply, unitaryLeft, kronUnitary_coe, OneMemClass.coe_one,
-      Matrix.mulVec, dotProduct, Fintype.sum_prod_type, kroneckerMap_apply, Matrix.one_apply,
-      mul_ite, mul_one, mul_zero, ite_mul, zero_mul, sum_ite_eq, mem_univ, ite_true]
-  have hmul_rhs (vm₁ vm₂ : VReg × MReg) (p₁ p₂ : PReg) :
-      ((unitaryLeft (τ := PReg) U : Matrix ((VReg × MReg) × PReg) ((VReg × MReg) × PReg) ℂ) *
-        reducedSystemDensity ψ *
-        (unitaryLeft (τ := PReg) U : Matrix ((VReg × MReg) × PReg) ((VReg × MReg) × PReg) ℂ)ᴴ)
-          (vm₁, p₁) (vm₂, p₂) =
-      ∑ vm₂' : VReg × MReg,
-        (∑ vm₁' : VReg × MReg,
-          (U : Matrix _ _ ℂ) vm₁ vm₁' * reducedSystemDensity ψ (vm₁', p₁) (vm₂', p₂)) *
-        star ((U : Matrix _ _ ℂ) vm₂ vm₂') := by
-    rw [Matrix.mul_apply, Fintype.sum_prod_type]
-    refine sum_congr rfl fun vm₂' _ => ?_
-    rw [Finset.sum_eq_single p₂]
-    · simp only [unitaryLeft, kronUnitary_coe, OneMemClass.coe_one, kroneckerMap_apply,
-        Matrix.one_apply_eq, conjTranspose_apply, mul_one]
-      congr 1
-      rw [Matrix.mul_apply, Fintype.sum_prod_type]
-      refine sum_congr rfl fun vm₁' _ => ?_
-      rw [Finset.sum_eq_single p₁]
-      · simp only [kroneckerMap_apply, Matrix.one_apply_eq, mul_one]
-      · intro p' _ hp'
-        simp only [kroneckerMap_apply, Matrix.one_apply_ne (Ne.symm hp'), mul_zero, zero_mul]
-      · intro h; exact absurd (mem_univ p₁) h
-    · intro p' _ hp'
-      simp only [unitaryLeft, kronUnitary_coe, OneMemClass.coe_one, conjTranspose_apply,
-        kroneckerMap_apply, Matrix.one_apply_ne (Ne.symm hp'), mul_zero, star_zero]
-    · intro h; exact absurd (mem_univ p₂) h
   ext ⟨vm₁, p₁⟩ ⟨vm₂, p₂⟩
-  rw [reducedSystemDensity_apply, hmul_rhs]
-  simp_rw [hU_apply, reducedSystemDensity_apply]
-  simp only [star_sum, star_mul']
+  simp only [reducedSystemDensity_apply, unitaryEquiv_apply, unitaryLeft, kronUnitary_coe,
+    OneMemClass.coe_one, Matrix.mulVec, dotProduct, Matrix.mul_apply, Fintype.sum_prod_type,
+    kroneckerMap_apply, Matrix.one_apply, conjTranspose_apply, apply_ite star, star_zero,
+    mul_ite, ite_mul, mul_one, mul_zero, zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
+    star_sum, star_mul']
   sum_ring
 
 /-- Split a dependent tuple `g : (s : α) → β s` into its value at `t` and its restriction to
@@ -317,29 +254,11 @@ private noncomputable def purifyInitState {V : QIPVerifier m VReg MReg} (P : Cha
 private theorem norm_purifyInitState {V : QIPVerifier m VReg MReg} (P : ChannelProver V PReg)
     {ψInit : EuclideanSpace ℂ ((MReg × PReg) × (MReg × PReg))} (hnorm : ‖ψInit‖ = 1) :
     ‖purifyInitState P ψInit‖ = 1 := by
-  have hsq : ‖purifyInitState P ψInit‖ ^ 2 = ‖ψInit‖ ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-    calc (∑ x : MReg × (PReg × PurifyEnv V P), ‖(purifyInitState P ψInit).ofLp x‖ ^ 2)
-        = ∑ m₁ : MReg, ∑ p : PReg, ∑ eInit : MReg × PReg, ∑ g : PurifyTurnAnc P,
-            ‖if g = purifyTurnZero P then ψInit.ofLp ((m₁, p), eInit) else 0‖ ^ 2 := by
-          rw [Fintype.sum_prod_type]
-          refine sum_congr rfl fun m₁ _ => ?_
-          rw [Fintype.sum_prod_type]
-          refine sum_congr rfl fun p _ => Fintype.sum_prod_type _
-      _ = ∑ m₁ : MReg, ∑ p : PReg, ∑ eInit : MReg × PReg, ‖ψInit.ofLp ((m₁, p), eInit)‖ ^ 2 := by
-          refine sum_congr rfl fun m₁ _ => sum_congr rfl fun p _ =>
-            sum_congr rfl fun eInit _ => ?_
-          rw [Finset.sum_eq_single (purifyTurnZero P)]
-          · simp only [↓reduceIte]
-          · intro g _ hg
-            simp only [hg, ↓reduceIte, norm_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
-              zero_pow]
-          · exact fun h => absurd (mem_univ _) h
-      _ = ∑ x : (MReg × PReg) × (MReg × PReg), ‖ψInit.ofLp x‖ ^ 2 := by
-          rw [Fintype.sum_prod_type, Fintype.sum_prod_type]
-  rw [hnorm, one_pow] at hsq
-  exact (pow_left_inj₀ (norm_nonneg _) zero_le_one two_ne_zero).mp
-    (by simpa only [one_pow] using hsq)
+  have hsq : ‖purifyInitState P ψInit‖ ^ 2 = 1 ^ 2 := by
+    rw [← hnorm, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
+    simp only [purifyInitState, Fintype.sum_prod_type, apply_ite norm, norm_zero,
+      apply_ite (· ^ 2), zero_pow two_ne_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  exact (pow_left_inj₀ (norm_nonneg _) zero_le_one two_ne_zero).mp hsq
 
 /-- Explicit coordinate formula for a Stinespring-dilated prover turn acting on a `FreshAnc P t`
 state. -/
@@ -360,59 +279,30 @@ private theorem stinespringTurn_apply {V : QIPVerifier m VReg MReg} (P : Channel
               (purifyTurnZero P t, fun s => g s.val)))) := by
   let eSplit := piSplitEquiv (fun s : Fin (m / 2) => Fin (P.turn s).krausCount) t
   let rest : (s : {s : Fin (m / 2) // s ≠ t}) → Fin (P.turn s.val).krausCount := fun s => g s.val
-  have hstep0 :
-      (unitaryEquiv
-        (unitaryRight (ι := VReg) (reindexUnitary (purifyTurnEquiv P t) (kronUnitary U 1))) ψ).ofLp
-          ((v, m₁), (p, (eInit, g))) =
-      ∑ m' : MReg, ∑ p' : PReg, ∑ eInit' : MReg × PReg, ∑ g' : PurifyTurnAnc P,
-        ((U : Matrix _ _ ℂ) ((m₁, p), g t) ((m', p'), g' t) *
-          if (eInit, rest) = (eInit', fun (s : {s : Fin (m / 2) // s ≠ t}) => g' s.val)
-            then (1 : ℂ) else 0) *
-        ψ.ofLp ((v, m'), (p', (eInit', g'))) := by
-    conv_lhs =>
-      simp only [unitaryEquiv_apply, unitaryRight, reindexUnitary_coe, kronUnitary_coe,
-        OneMemClass.coe_one, Matrix.mulVec, dotProduct, Fintype.sum_prod_type, submatrix_apply,
-        kroneckerMap_apply, Matrix.one_apply, Equiv.symm_symm, Equiv.prodAssoc_apply,
-        purifyTurnEquiv, Equiv.coe_fn_symm_mk, ite_mul, one_mul, zero_mul, sum_ite_irrel,
-        sum_const_zero, sum_ite_eq, mem_univ, ite_true]
-    refine sum_congr rfl fun m' _ => sum_congr rfl fun p' _ => ?_
-    conv_rhs => rw [Fintype.sum_prod_type]
-  rw [hstep0]
+  have hsplit_eq (a : Fin (P.turn t).krausCount)
+      (rest' : (s : {s : Fin (m / 2) // s ≠ t}) → Fin (P.turn s.val).krausCount) :
+      eSplit (a, rest') t = a ∧
+        (fun s : {s : Fin (m / 2) // s ≠ t} => eSplit (a, rest') s.val) = rest' :=
+    ⟨congrArg Prod.fst (eSplit.left_inv _), congrArg Prod.snd (eSplit.left_inv _)⟩
+  simp only [unitaryEquiv_apply, unitaryRight, reindexUnitary_coe, kronUnitary_coe,
+    OneMemClass.coe_one, Matrix.mulVec, dotProduct, Fintype.sum_prod_type, submatrix_apply,
+    kroneckerMap_apply, Matrix.one_apply, Equiv.symm_symm, Equiv.prodAssoc_apply,
+    purifyTurnEquiv, Equiv.coe_fn_symm_mk, ite_mul, one_mul, zero_mul, sum_ite_irrel,
+    sum_const_zero, sum_ite_eq, mem_univ, ↓reduceIte]
   refine sum_congr rfl fun m' _ => sum_congr rfl fun p' _ => ?_
-  rw [Finset.sum_eq_single eInit]
-  · rw [← eSplit.sum_comp, Fintype.sum_prod_type]
-    rw [Finset.sum_eq_single (purifyTurnZero P t)]
-    · rw [Finset.sum_eq_single rest]
-      · have ha : eSplit (purifyTurnZero P t, rest) t = purifyTurnZero P t :=
-          congrArg Prod.fst (eSplit.left_inv _)
-        have hrest : (fun s : {s : Fin (m / 2) // s ≠ t} =>
-            eSplit (purifyTurnZero P t, rest) s.val) = rest :=
-          congrArg Prod.snd (eSplit.left_inv _)
-        rw [ha, hrest, hU ((m₁, p), g t) (m', p')]
-        simp only [↓reduceIte, mul_one]
-        rfl
-      · intro rest' _ hrest'
-        have hrest : (fun s : {s : Fin (m / 2) // s ≠ t} =>
-            eSplit (purifyTurnZero P t, rest') s.val) = rest' :=
-          congrArg Prod.snd (eSplit.left_inv _)
-        have hne : (eInit, rest) ≠ (eInit, rest') := fun h => hrest' (congrArg Prod.snd h).symm
-        rw [hrest]
-        simp only [hne, ↓reduceIte, mul_zero, zero_mul]
-      · exact fun h => absurd (mem_univ _) h
-    · intro a _ ha
-      refine Finset.sum_eq_zero fun rest' _ => ?_
-      have hzero : ψ.ofLp ((v, m'), (p', (eInit, eSplit (a, rest')))) = 0 := by
-        apply hF (v, m') p' eInit (eSplit (a, rest'))
-        refine ⟨t, le_rfl, ?_⟩
-        simpa only [eSplit, piSplitEquiv, Equiv.coe_fn_mk, ↓reduceDIte] using ha
-      rw [hzero, mul_zero]
-    · exact fun h => absurd (mem_univ _) h
-  · intro eInit' _ heInit'
-    refine Finset.sum_eq_zero fun g' _ => ?_
-    have hne : (eInit, rest) ≠ (eInit', fun (s : {s : Fin (m / 2) // s ≠ t}) => g' s.val) :=
-      fun h => heInit' (congrArg Prod.fst h).symm
-    simp only [hne, ↓reduceIte, mul_zero, zero_mul]
-  · exact fun h => absurd (mem_univ _) h
+  rw [Finset.sum_eq_single_of_mem eInit.1 (mem_univ _) fun e1' _ h =>
+      Finset.sum_eq_zero fun e2' _ => Finset.sum_eq_zero fun g' _ => by
+        simp [show eInit ≠ (e1', e2') from fun he => h (congrArg Prod.fst he).symm],
+    Finset.sum_eq_single_of_mem eInit.2 (mem_univ _) fun e2' _ h =>
+      Finset.sum_eq_zero fun g' _ => by
+        simp [show eInit ≠ (eInit.1, e2') from fun he => h (congrArg Prod.snd he).symm],
+    ← eSplit.sum_comp, Fintype.sum_prod_type,
+    Finset.sum_eq_single_of_mem (purifyTurnZero P t) (mem_univ _) fun a _ ha =>
+      Finset.sum_eq_zero fun rest' _ => by
+        rw [hF (v, m') p' eInit _ ⟨t, le_rfl, (hsplit_eq a rest').1.symm ▸ ha⟩, mul_zero],
+    Finset.sum_eq_single_of_mem rest (mem_univ _) fun rest' _ h => by
+      simp [hsplit_eq, rest, h.symm]]
+  simp [hsplit_eq, rest, hU, eSplit]
 
 /-- Initial purified state has fresh ancillas and reproduces `P.initMatrix` after tracing out the
 environment. -/
@@ -430,64 +320,25 @@ private theorem freshAnc_and_reduced_purifyInit {V : QIPVerifier m VReg MReg}
   intro P_pur
   constructor
   · intro ⟨v, m₁⟩ p eInit g ⟨s, _, hs⟩
+    have hgne : g ≠ purifyTurnZero P := fun h => hs (congrFun h s)
     unfold UnitaryProver.initVec
     split_ifs
-    · simp only [reindexVec_apply, prodState_apply, Equiv.symm_symm, Equiv.prodAssoc_apply,
-        P_pur, purifyInitState]
-      have hgne : g ≠ purifyTurnZero P := fun h => hs (congrFun h s)
-      simp only [hgne, ↓reduceIte, mul_zero]
-    · simp only [ket_apply, P_pur]
-      have hne : ((v, m₁), (p, (eInit, g))) ≠
-          ((V.v0, V.m0), (P.p0, ((V.m0, P.p0), purifyTurnZero P))) :=
-        fun h => hs (congrFun (congrArg (fun x => x.snd.snd.snd) h) s)
-      simp only [hne, ↓reduceIte]
+    · simp [reindexVec_apply, prodState_apply, P_pur, purifyInitState, hgne]
+    · simp [ket_apply, P_pur, hgne]
   · ext ⟨⟨v₁, m₁⟩, p₁⟩ ⟨⟨v₂, m₂⟩, p₂⟩
     rw [reducedSystemDensity_apply]
     unfold UnitaryProver.initVec ChannelProver.initMatrix
     split_ifs
-    · simp only [reindexVec_apply, prodState_apply, Equiv.symm_symm, Equiv.prodAssoc_apply,
-        P_pur, purifyInitState, submatrix_apply, kroneckerMap_apply, pureState_apply]
-      change (∑ env : PurifyEnv V P,
-        (ket V.v0).ofLp v₁ *
-          (if env.snd = purifyTurnZero P then ψInit.ofLp ((m₁, p₁), env.fst) else 0) *
-        star ((ket V.v0).ofLp v₂ *
-          (if env.snd = purifyTurnZero P then ψInit.ofLp ((m₂, p₂), env.fst) else 0))) = _
-      rw [Fintype.sum_prod_type]
-      have hsum :
-          (∑ eInit : MReg × PReg, ∑ g : PurifyTurnAnc P,
-            (ket V.v0).ofLp v₁ *
-              (if g = purifyTurnZero P then ψInit.ofLp ((m₁, p₁), eInit) else 0) *
-            star ((ket V.v0).ofLp v₂ *
-              (if g = purifyTurnZero P then ψInit.ofLp ((m₂, p₂), eInit) else 0))) =
-          (ket V.v0).ofLp v₁ * star ((ket V.v0).ofLp v₂) *
-            ∑ eInit : MReg × PReg,
-              ψInit.ofLp ((m₁, p₁), eInit) * star (ψInit.ofLp ((m₂, p₂), eInit)) := by
-        rw [Finset.mul_sum]
-        refine sum_congr rfl fun eInit _ => ?_
-        rw [Finset.sum_eq_single (purifyTurnZero P)]
-        · simp only [↓reduceIte, star_mul']
-          ring
-        · intro g _ hg
-          simp only [hg, ↓reduceIte, mul_zero, zero_mul]
-        · exact fun h => absurd (mem_univ _) h
-      rw [hsum]
-      have hptr_ij := congrFun (congrFun hψInit_ptr (m₁, p₁)) (m₂, p₂)
+    · have hptr_ij := congrFun (congrFun hψInit_ptr (m₁, p₁)) (m₂, p₂)
       simp only [partialTraceRight_apply, pureState_apply] at hptr_ij
-      rw [hptr_ij]
-    · simp only [ket_apply, pureState_apply, P_pur]
-      rw [Finset.sum_eq_single ((V.m0, P.p0), purifyTurnZero P)]
-      · have hiff (v : VReg) (m₁ : MReg) (p : PReg) :
-            (((v, m₁), (p, ((V.m0, P.p0), purifyTurnZero P))) =
-              ((V.v0, V.m0), (P.p0, ((V.m0, P.p0), purifyTurnZero P)))) ↔
-            (((v, m₁), p) = ((V.v0, V.m0), P.p0)) := by
-          simp only [Prod.mk.injEq, and_true]
-        simp only [hiff]
-      · intro env _ henv
-        have hne : ((v₁, m₁), (p₁, env)) ≠
-            ((V.v0, V.m0), (P.p0, ((V.m0, P.p0), purifyTurnZero P))) :=
-          fun h => henv (congrArg (fun x => x.snd.snd) h)
-        simp only [hne, ↓reduceIte, zero_mul]
-      · exact fun h => absurd (mem_univ _) h
+      simp only [reindexVec_apply, prodState_apply, Equiv.symm_symm, Equiv.prodAssoc_apply,
+        P_pur, purifyInitState, submatrix_apply, kroneckerMap_apply, pureState_apply,
+        Fintype.sum_prod_type, apply_ite star, star_zero, mul_ite, ite_mul, mul_zero, zero_mul,
+        Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, ← hptr_ij, star_mul']
+      sum_ring
+    · simp only [ket_apply, pureState_apply, P_pur, Prod.mk.injEq, ite_and, apply_ite star,
+        star_one, star_zero, mul_ite, mul_one, mul_zero, sum_ite_irrel, sum_const_zero,
+        Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
 /-- Rearrangement of the environment sum for one Kraus operator acting on a purified pure state. -/
 private theorem sum_kraus_env_rearrange {α β γ : Type*} [Fintype α] [Fintype β] [Fintype γ]
@@ -516,92 +367,54 @@ private theorem reducedSystemDensity_stinespringTurn {V : QIPVerifier m VReg MRe
   constructor
   · intro ⟨v, m₁⟩ p eInit g ⟨s, hs_ge, hs_ne⟩
     rw [stinespringTurn_apply P t U hU hF v m₁ p eInit g]
-    refine Finset.sum_eq_zero fun m' _ => Finset.sum_eq_zero fun p' _ => ?_
-    have hst : s ≠ t := fun h => by
-      have hv : s.val = t.val := congrArg Fin.val h
-      omega
-    have hzero : ψ.ofLp ((v, m'), (p', (eInit, eSplit (purifyTurnZero P t, fun s' => g s'.val)))) =
-        0 := by
-      apply hF (v, m') p' eInit _
-      refine ⟨s, Nat.le_of_succ_le hs_ge, ?_⟩
-      simpa only [eSplit, piSplitEquiv, Equiv.coe_fn_mk, hst, ↓reduceDIte] using hs_ne
-    rw [hzero, mul_zero]
+    exact Finset.sum_eq_zero fun m' _ => Finset.sum_eq_zero fun p' _ => by
+      rw [hF (v, m') p' eInit _ ⟨s, Nat.le_of_succ_le hs_ge, by
+        simpa only [eSplit, piSplitEquiv, Equiv.coe_fn_mk, show s ≠ t from fun h => by omega,
+          ↓reduceDIte] using hs_ne⟩, mul_zero]
   · ext ⟨⟨v₁, m₁⟩, p₁⟩ ⟨⟨v₂, m₂⟩, p₂⟩
-    rw [reducedSystemDensity_apply]
-    change (∑ env : PurifyEnv V P,
-      ψ'.ofLp ((v₁, m₁), (p₁, env)) * star (ψ'.ofLp ((v₂, m₂), (p₂, env)))) = _
-    rw [Fintype.sum_prod_type]
     have hinner_eq (mp₁ mp₂ : MReg × PReg) :
         (∑ eInit : MReg × PReg, ∑ rest : Rest,
           ψ.ofLp ((v₁, mp₁.fst), (mp₁.snd, (eInit, eSplit (purifyTurnZero P t, rest)))) *
             star (ψ.ofLp ((v₂, mp₂.fst), (mp₂.snd, (eInit, eSplit (purifyTurnZero P t, rest)))))) =
         reducedSystemDensity ψ ((v₁, mp₁.fst), mp₁.snd) ((v₂, mp₂.fst), mp₂.snd) := by
-      rw [reducedSystemDensity_apply]
-      change _ = ∑ env : PurifyEnv V P,
-        ψ.ofLp ((v₁, mp₁.fst), (mp₁.snd, env)) * star (ψ.ofLp ((v₂, mp₂.fst), (mp₂.snd, env)))
-      conv_rhs => rw [Fintype.sum_prod_type]
-      refine sum_congr rfl fun eInit _ => ?_
-      rw [← eSplit.sum_comp, Fintype.sum_prod_type]
       symm
-      rw [Finset.sum_eq_single (purifyTurnZero P t)]
-      · intro j' _ hj'
-        refine Finset.sum_eq_zero fun rest _ => ?_
-        have hzero : ψ.ofLp ((v₁, mp₁.fst), (mp₁.snd, (eInit, eSplit (j', rest)))) = 0 := by
-          apply hF (v₁, mp₁.fst) mp₁.snd eInit (eSplit (j', rest))
-          refine ⟨t, le_rfl, ?_⟩
-          simpa only [eSplit, piSplitEquiv, Equiv.coe_fn_mk, ↓reduceDIte] using hj'
-        rw [hzero, zero_mul]
-      · exact fun h => absurd (mem_univ _) h
-    have hlhs :
-        (∑ eInit : MReg × PReg, ∑ g : PurifyTurnAnc P,
-          ψ'.ofLp ((v₁, m₁), (p₁, (eInit, g))) * star (ψ'.ofLp ((v₂, m₂), (p₂, (eInit, g))))) =
-        ∑ j : Fin (P.turn t).krausCount, ∑ mp₂ : MReg × PReg,
-          (∑ mp₁ : MReg × PReg, (P.turn t).kraus j (m₁, p₁) mp₁ *
-            reducedSystemDensity ψ ((v₁, mp₁.fst), mp₁.snd) ((v₂, mp₂.fst), mp₂.snd)) *
-          star ((P.turn t).kraus j (m₂, p₂) mp₂) := by
-      have hre :
-          (∑ eInit : MReg × PReg, ∑ g : PurifyTurnAnc P,
-            ψ'.ofLp ((v₁, m₁), (p₁, (eInit, g))) * star (ψ'.ofLp ((v₂, m₂), (p₂, (eInit, g))))) =
-          ∑ j : Fin (P.turn t).krausCount, ∑ eInit : MReg × PReg, ∑ rest : Rest,
-            (∑ mp₁ : MReg × PReg, (P.turn t).kraus j (m₁, p₁) mp₁ *
-              ψ.ofLp ((v₁, mp₁.fst), (mp₁.snd, (eInit, eSplit (purifyTurnZero P t, rest))))) *
-            star (∑ mp₂ : MReg × PReg, (P.turn t).kraus j (m₂, p₂) mp₂ *
-              ψ.ofLp ((v₂, mp₂.fst), (mp₂.snd, (eInit, eSplit (purifyTurnZero P t, rest))))) := by
-        calc _ = ∑ eInit : MReg × PReg, ∑ j : Fin (P.turn t).krausCount, ∑ rest : Rest,
-              (∑ mp₁ : MReg × PReg, (P.turn t).kraus j (m₁, p₁) mp₁ *
-                ψ.ofLp ((v₁, mp₁.fst), (mp₁.snd, (eInit, eSplit (purifyTurnZero P t, rest))))) *
-              star (∑ mp₂ : MReg × PReg, (P.turn t).kraus j (m₂, p₂) mp₂ *
-                ψ.ofLp ((v₂, mp₂.fst), (mp₂.snd, (eInit, eSplit (purifyTurnZero P t, rest))))) := by
-              refine sum_congr rfl fun eInit _ => ?_
-              rw [← eSplit.sum_comp, Fintype.sum_prod_type]
-              refine sum_congr rfl fun j _ => sum_congr rfl fun rest _ => ?_
-              rw [stinespringTurn_apply P t U hU hF v₁ m₁ p₁ eInit (eSplit (j, rest)),
-                stinespringTurn_apply P t U hU hF v₂ m₂ p₂ eInit (eSplit (j, rest))]
-              have hgt : eSplit (j, rest) t = j := congrArg Prod.fst (eSplit.left_inv (j, rest))
-              have hrest : (fun s : {s : Fin (m / 2) // s ≠ t} => eSplit (j, rest) s.val) = rest :=
-                congrArg Prod.snd (eSplit.left_inv (j, rest))
-              rw [hgt, hrest]
-              conv_rhs => rw [Fintype.sum_prod_type, Fintype.sum_prod_type]
-          _ = _ := Finset.sum_comm
-      rw [hre]
-      refine sum_congr rfl fun j _ => ?_
-      rw [sum_kraus_env_rearrange]
-      refine sum_congr rfl fun mp₂ _ => ?_
-      congr 1
-      refine sum_congr rfl fun mp₁ _ => by rw [hinner_eq mp₁ mp₂]
-    rw [hlhs]
+      rw [reducedSystemDensity_apply, Fintype.sum_prod_type]
+      refine sum_congr rfl fun eInit _ => ?_
+      rw [← eSplit.sum_comp, Fintype.sum_prod_type,
+        Finset.sum_eq_single_of_mem (purifyTurnZero P t) (mem_univ _) fun j' _ hj' =>
+          Finset.sum_eq_zero fun rest _ => by
+            rw [hF (v₁, mp₁.fst) mp₁.snd eInit _ ⟨t, le_rfl, by
+              simpa only [eSplit, piSplitEquiv, Equiv.coe_fn_mk, ↓reduceDIte] using hj'⟩,
+              zero_mul]]
+    have hstep (v : VReg) (m₁ : MReg) (p : PReg) (eInit : MReg × PReg) (j) (rest : Rest) :
+        ψ'.ofLp ((v, m₁), (p, (eInit, eSplit (j, rest)))) =
+          ∑ mp : MReg × PReg, (P.turn t).kraus j (m₁, p) mp *
+            ψ.ofLp ((v, mp.fst), (mp.snd, (eInit, eSplit (purifyTurnZero P t, rest)))) := by
+      rw [stinespringTurn_apply P t U hU hF v m₁ p eInit (eSplit (j, rest)),
+        show eSplit (j, rest) t = j from congrArg Prod.fst (eSplit.left_inv (j, rest)),
+        show (fun s : {s : Fin (m / 2) // s ≠ t} => eSplit (j, rest) s.val) = rest from
+          congrArg Prod.snd (eSplit.left_inv (j, rest)), Fintype.sum_prod_type]
+    rw [reducedSystemDensity_apply, Fintype.sum_prod_type]
+    conv_lhs =>
+      arg 2
+      ext eInit
+      rw [← eSplit.sum_comp, Fintype.sum_prod_type]
+    rw [Finset.sum_comm]
     conv_rhs =>
       simp only [CPTPChannel.apply, CPTPChannel.liftRight, CPTPChannel.reindex,
         CPTPChannel.tensorIdLeft, Matrix.sum_apply, Matrix.mul_apply, Fintype.sum_prod_type,
         submatrix_apply, Equiv.symm_symm, Equiv.prodAssoc_apply, kroneckerMap_apply,
         Matrix.one_apply, conjTranspose_apply, ite_mul, one_mul, zero_mul, apply_ite star,
         star_zero, mul_ite, mul_zero, sum_ite_irrel, sum_const_zero, sum_ite_eq, mem_univ,
-        ite_true]
+        ↓reduceIte]
     refine sum_congr rfl fun j _ => ?_
+    simp_rw [hstep]
+    rw [sum_kraus_env_rearrange]
+    refine (sum_congr rfl fun mp₂ _ => congrArg (· * _)
+      (sum_congr rfl fun mp₁ _ => congrArg (_ * ·) (hinner_eq mp₁ mp₂))).trans ?_
     rw [Fintype.sum_prod_type]
-    refine sum_congr rfl fun m₂' _ => sum_congr rfl fun p₂' _ => ?_
-    congr 1
-    rw [Fintype.sum_prod_type]
+    exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ =>
+      congrArg (· * _) (Fintype.sum_prod_type _)
 
 /-- **Purification of CPTP-channel provers** ([KitaevWatrous2000], [Watrous2008]): every
 general CPTP-channel prover `P` interacting with `V` is simulated with identical acceptance
@@ -611,14 +424,9 @@ theorem exists_unitaryProver_of_channelProver
     ∃ (PReg' : Type) (_ : Fintype PReg') (_ : DecidableEq PReg') (_ : Nonempty PReg')
       (P' : UnitaryProver V PReg'), P'.acceptProb = P.acceptProb := by
   classical
-  have hNonemptyMP : Nonempty (MReg × PReg) := ⟨(V.m0, P.p0)⟩
+  have : Nonempty (MReg × PReg) := ⟨(V.m0, P.p0)⟩
   obtain ⟨ψInit, hψInit_norm, hψInit_ptr⟩ := exists_purification P.isDensity_init
-  have hStine : ∀ t : Fin (m / 2),
-      ∃ U : unitaryGroup ((MReg × PReg) × Fin (P.turn t).krausCount) ℂ,
-        ∀ (p : (MReg × PReg) × Fin (P.turn t).krausCount) (x : MReg × PReg),
-          (U : Matrix _ _ ℂ) p (x, purifyTurnZero P t) = (P.turn t).kraus p.snd p.fst x :=
-    fun t => exists_stinespring_unitary (P.turn t)
-  choose Uturn hUturn using hStine
+  choose Uturn hUturn using fun t : Fin (m / 2) => exists_stinespring_unitary (P.turn t)
   let turnU (t : Fin (m / 2)) : unitaryGroup (MReg × (PReg × PurifyEnv V P)) ℂ :=
     reindexUnitary (purifyTurnEquiv P t) (kronUnitary (Uturn t) 1)
   let P_pur : UnitaryProver V (PReg × PurifyEnv V P) :=
@@ -628,38 +436,26 @@ theorem exists_unitaryProver_of_channelProver
       turn := turnU }
   have hInv : ∀ (k : ℕ) (hk : k ≤ m / 2),
       FreshAnc P k (P_pur.stateAfter k hk) ∧
-        reducedSystemDensity (P_pur.stateAfter k hk) = P.densityAfter k hk := by
-    intro k
-    induction k with
-    | zero =>
-      intro hk
-      obtain ⟨hFresh0, hRed0⟩ := freshAnc_and_reduced_purifyInit P hψInit_norm hψInit_ptr turnU
-      refine ⟨freshAnc_unitaryLeft P 0 _ hFresh0, ?_⟩
-      rw [UnitaryProver.stateAfter, ChannelProver.densityAfter, reducedSystemDensity_unitaryLeft,
-        hRed0]
-    | succ t ih =>
-      intro ht
-      obtain ⟨hFt, hRedt⟩ := ih (Nat.le_of_succ_le ht)
-      let tFin : Fin (m / 2) := ⟨t, ht⟩
-      obtain ⟨hFt', hRedt'⟩ := reducedSystemDensity_stinespringTurn P tFin (Uturn tFin)
-        (hUturn tFin) hFt
-      refine ⟨freshAnc_unitaryLeft P (t + 1) _ hFt', ?_⟩
-      rw [UnitaryProver.stateAfter, ChannelProver.densityAfter, reducedSystemDensity_unitaryLeft]
-      change (unitaryLeft (τ := PReg) (V.step ⟨t + 1, Nat.lt_succ_of_le ht⟩) : Matrix _ _ ℂ) *
-          reducedSystemDensity (unitaryEquiv (unitaryRight (ι := VReg) (turnU tFin))
-            (P_pur.stateAfter t (Nat.le_of_succ_le ht))) *
-          (unitaryLeft (τ := PReg) (V.step ⟨t + 1, Nat.lt_succ_of_le ht⟩) : Matrix _ _ ℂ)ᴴ = _
-      rw [hRedt', hRedt]
-  have hFinal : P_pur.acceptProb = P.acceptProb := by
-    unfold UnitaryProver.acceptProb UnitaryProver.finalState
-      ChannelProver.acceptProb ChannelProver.finalDensity
-    rw [acceptProbVec_eq_acceptProbDensity_reduced, (hInv (m / 2) le_rfl).right]
-  let e : (PReg × PurifyEnv V P) ≃ Fin (Fintype.card (PReg × PurifyEnv V P)) :=
-    Fintype.equivFin (PReg × PurifyEnv V P)
-  have hNonemptyFin : Nonempty (Fin (Fintype.card (PReg × PurifyEnv V P))) :=
-    ⟨e (P.p0, ((V.m0, P.p0), purifyTurnZero P))⟩
-  exact ⟨Fin (Fintype.card (PReg × PurifyEnv V P)), inferInstance, inferInstance, hNonemptyFin,
-    P_pur.reindex e, (P_pur.acceptProb_reindex e).trans hFinal⟩
+        reducedSystemDensity (P_pur.stateAfter k hk) = P.densityAfter k hk :=
+    Nat.rec (fun _ => by
+      obtain ⟨hF0, hR0⟩ := freshAnc_and_reduced_purifyInit P hψInit_norm hψInit_ptr turnU
+      exact ⟨freshAnc_unitaryLeft P 0 _ hF0, by
+        rw [UnitaryProver.stateAfter, ChannelProver.densityAfter,
+          reducedSystemDensity_unitaryLeft, hR0]⟩)
+      fun t ih ht => by
+        obtain ⟨hFt, hRt⟩ := ih (Nat.le_of_succ_le ht)
+        obtain ⟨hFt', hRt'⟩ :=
+          reducedSystemDensity_stinespringTurn P ⟨t, ht⟩ (Uturn ⟨t, ht⟩) (hUturn ⟨t, ht⟩) hFt
+        exact ⟨freshAnc_unitaryLeft P (t + 1) _ hFt', by
+          rw [UnitaryProver.stateAfter, ChannelProver.densityAfter,
+            reducedSystemDensity_unitaryLeft]
+          exact congrArg (fun ρ => _ * ρ * _) (hRt'.trans (congrArg _ hRt))⟩
+  let e := Fintype.equivFin (PReg × PurifyEnv V P)
+  refine ⟨Fin (Fintype.card (PReg × PurifyEnv V P)), inferInstance, inferInstance,
+    ⟨e P_pur.p0⟩, P_pur.reindex e, (P_pur.acceptProb_reindex e).trans ?_⟩
+  unfold UnitaryProver.acceptProb UnitaryProver.finalState
+    ChannelProver.acceptProb ChannelProver.finalDensity
+  rw [acceptProbVec_eq_acceptProbDensity_reduced, (hInv (m / 2) le_rfl).right]
 
 end PurifyChannelProver
 
@@ -699,17 +495,9 @@ private theorem sum_filter_acc_eq {α : Type*} [Fintype α]
     (∑ x ∈ univ.filter (fun x : (VReg × MReg) × α => x.fst.fst ∈ acc), ‖φ.ofLp x‖ ^ 2) =
       ∑ v ∈ acc, ∑ m₁ : MReg, ∑ a : α, ‖φ.ofLp ((v, m₁), a)‖ ^ 2 := by
   rw [Finset.sum_filter, Fintype.sum_prod_type, Fintype.sum_prod_type]
-  have hstep :
-      (∑ v : VReg, ∑ m₁ : MReg, ∑ a : α, if v ∈ acc then ‖φ.ofLp ((v, m₁), a)‖ ^ 2 else 0) =
-      ∑ v : VReg, if v ∈ acc then ∑ m₁ : MReg, ∑ a : α, ‖φ.ofLp ((v, m₁), a)‖ ^ 2 else 0 := by
-    refine sum_congr rfl fun v _ => ?_
-    by_cases hv : v ∈ acc
-    · simp only [hv, ↓reduceIte]
-    · simp only [hv, ↓reduceIte, Finset.sum_const_zero]
-  rw [hstep, ← Finset.sum_filter]
-  refine Finset.sum_congr ?_ fun _ _ => rfl
-  ext v
-  simp only [mem_filter, mem_univ, true_and]
+  conv_rhs => rw [← Finset.univ_inter acc, ← Finset.sum_ite_mem]
+  refine sum_congr rfl fun v _ => ?_
+  split_ifs <;> simp
 
 omit [DecidableEq PReg] in
 /-- Any submodule `S ⊆ ℂ^PReg` of dimension `≤ D + 1` containing a unit vector `v0` admits a
@@ -718,76 +506,36 @@ private theorem exists_isometry_mapping_unit_to_ket0
     (S : Submodule ℂ (EuclideanSpace ℂ PReg)) {D : ℕ}
     (hdS : Module.finrank ℂ S ≤ D + 1)
     {v0 : EuclideanSpace ℂ PReg} (hv0_mem : v0 ∈ S) (hv0_norm : ‖v0‖ = 1) :
-    ∃ J : S →ₗᵢ[ℂ] EuclideanSpace ℂ (Fin (D + 1)),
-      J ⟨v0, hv0_mem⟩ = ket (0 : Fin (D + 1)) ∧
-      (∀ u v : S,
-        ⟪J u, J v⟫_ℂ = ⟪(u : EuclideanSpace ℂ PReg), (v : EuclideanSpace ℂ PReg)⟫_ℂ) := by
+    ∃ J : S →ₗᵢ[ℂ] EuclideanSpace ℂ (Fin (D + 1)), J ⟨v0, hv0_mem⟩ = ket (0 : Fin (D + 1)) := by
   classical
   let QReg := Fin (D + 1)
   let dS : ℕ := Module.finrank ℂ S
   let b := stdOrthonormalBasis ℂ S
-  let J0_fun : S → EuclideanSpace ℂ QReg := fun v =>
-    WithLp.toLp 2 fun k : QReg =>
-      if hk : k.val < dS then (b.repr v).ofLp ⟨k.val, hk⟩ else 0
-  have hJ0_inner : ∀ u v : S,
-      ⟪J0_fun u, J0_fun v⟫_ℂ = ⟪(u : EuclideanSpace ℂ PReg), (v : EuclideanSpace ℂ PReg)⟫_ℂ := by
-    intro u v
-    let emb : Fin dS → QReg := fun k => ⟨k.val, lt_of_lt_of_le k.isLt hdS⟩
-    have hemb_inj : Function.Injective emb := fun a b hab =>
-      Fin.ext (congrArg (Fin.val : QReg → ℕ) hab)
-    have hsum : ⟪J0_fun u, J0_fun v⟫_ℂ = ⟪b.repr u, b.repr v⟫_ℂ := by
-      rw [PiLp.inner_apply, PiLp.inner_apply]
-      simp only [J0_fun]
-      have hsub :
-          (∑ k : QReg,
-            ⟪if hk : k.val < dS then (b.repr u).ofLp ⟨k.val, hk⟩ else 0,
-              if hk : k.val < dS then (b.repr v).ofLp ⟨k.val, hk⟩ else 0⟫_ℂ) =
-          ∑ k ∈ Finset.univ.image emb,
-            ⟪if hk : k.val < dS then (b.repr u).ofLp ⟨k.val, hk⟩ else 0,
-              if hk : k.val < dS then (b.repr v).ofLp ⟨k.val, hk⟩ else 0⟫_ℂ := by
-        symm
-        refine Finset.sum_subset (Finset.subset_univ _) fun k _ hk => ?_
-        have hnot : ¬ k.val < dS := fun hlt => hk (Finset.mem_image.mpr ⟨⟨k.val, hlt⟩,
-          Finset.mem_univ _, Fin.ext rfl⟩)
-        simp only [hnot, ↓reduceDIte, inner_zero_right]
-      rw [hsub, Finset.sum_image (fun a _ b _ h => hemb_inj h)]
-      refine sum_congr rfl fun k _ => ?_
-      simp only [emb, k.isLt, ↓reduceDIte, Fin.eta]
-    rw [hsum, b.repr.inner_map_map]
-    rfl
-  have hJ0_norm : ∀ v : S, ‖J0_fun v‖ = ‖v‖ := by
-    intro v
-    have hsq : ‖J0_fun v‖ ^ 2 = ‖(v : EuclideanSpace ℂ PReg)‖ ^ 2 := by
-      have hin := hJ0_inner v v
-      rw [inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K] at hin
-      exact_mod_cast hin
-    exact (pow_left_inj₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).mp hsq
+  let J0_fun (v : S) : EuclideanSpace ℂ QReg :=
+    WithLp.toLp 2 fun k : QReg => if hk : k.val < dS then (b.repr v).ofLp ⟨k.val, hk⟩ else 0
+  have hJ0_norm (v : S) : ‖J0_fun v‖ = ‖v‖ :=
+    (pow_left_inj₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).mp <| by
+      rw [← b.repr.norm_map v, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
+      let emb : Fin dS ↪ QReg := ⟨Fin.castLE hdS, Fin.castLE_injective hdS⟩
+      rw [← Finset.sum_subset (Finset.subset_univ (Finset.univ.map emb)) fun k _ hk => by
+          have hnot : ¬ k.val < dS := fun h =>
+            hk (Finset.mem_map.mpr ⟨⟨k.val, h⟩, mem_univ _, Fin.ext rfl⟩)
+          simp [J0_fun, hnot],
+        Finset.sum_map]
+      exact sum_congr rfl fun k _ => by simp [J0_fun, emb, k.isLt]
   let J0 : S →ₗᵢ[ℂ] EuclideanSpace ℂ QReg :=
     { toFun := J0_fun
-      map_add' := fun u v => by
-        ext k
+      map_add' := fun u v => PiLp.ext fun k => by
         simp only [J0_fun, PiLp.add_apply, map_add]
         split_ifs <;> simp
-      map_smul' := fun c v => by
-        ext k
+      map_smul' := fun c v => PiLp.ext fun k => by
         simp only [J0_fun, PiLp.smul_apply, map_smul, RingHom.id_apply]
         split_ifs <;> simp
       norm_map' := hJ0_norm }
-  let w0 : EuclideanSpace ℂ QReg := J0 ⟨v0, hv0_mem⟩
-  have hinner_w0 : ∀ _ _ : Unit, ⟪w0, w0⟫_ℂ = ⟪ket (0 : QReg), ket (0 : QReg)⟫_ℂ := by
-    intro _ _
-    rw [inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K]
-    have hw0_norm : ‖w0‖ = 1 := by
-      change ‖J0 ⟨v0, hv0_mem⟩‖ = 1
-      rw [J0.norm_map]
-      exact hv0_norm
-    rw [hw0_norm, norm_ket]
-  obtain ⟨U0, hU0⟩ := exists_unitary_of_inner_eq (fun _ : Unit => w0)
-    (fun _ : Unit => ket (0 : QReg)) hinner_w0
-  refine ⟨(unitaryEquiv U0).toLinearIsometry.comp J0, hU0 (), fun u v => ?_⟩
-  change ⟪unitaryEquiv U0 (J0 u), unitaryEquiv U0 (J0 v)⟫_ℂ = _
-  rw [(unitaryEquiv U0).inner_map_map]
-  exact hJ0_inner u v
+  obtain ⟨U0, hU0⟩ := exists_unitary_of_inner_eq (fun _ : Unit => J0 ⟨v0, hv0_mem⟩)
+    (fun _ : Unit => ket (0 : QReg)) fun _ _ => by
+      simp [inner_self_eq_norm_sq_to_K, J0.norm_map, hv0_norm, norm_ket]
+  exact ⟨(unitaryEquiv U0).toLinearIsometry.comp J0, hU0 ()⟩
 
 /-- Compress a joint state on `(VReg × MReg) × PReg` whose prover slices lie in `S` via a linear
 isometry `J : S →ₗᵢ[ℂ] ℂ^QReg`. -/
@@ -807,21 +555,20 @@ private theorem compressState_unitaryLeft {QReg : Type*} [Fintype QReg] [Decidab
       unitaryEquiv (unitaryLeft (τ := QReg) U) (compressState J ψ hψ) := by
   ext ⟨vm, q⟩
   have hsub : (⟨proverSlice (unitaryEquiv (unitaryLeft (τ := PReg) U) ψ) vm, hUψ vm⟩ : S) =
-      ∑ vm' : VReg × MReg, (U : Matrix _ _ ℂ) vm vm' • (⟨proverSlice ψ vm', hψ vm'⟩ : S) := by
-    apply Subtype.ext
-    simpa only [Submodule.coe_sum, SetLike.val_smul] using proverSlice_unitaryLeft U ψ vm
+      ∑ vm' : VReg × MReg, (U : Matrix _ _ ℂ) vm vm' • (⟨proverSlice ψ vm', hψ vm'⟩ : S) :=
+    Subtype.ext (by simpa only [Submodule.coe_sum, SetLike.val_smul] using
+      proverSlice_unitaryLeft U ψ vm)
   change (J ⟨proverSlice (unitaryEquiv (unitaryLeft (τ := PReg) U) ψ) vm, hUψ vm⟩).ofLp q = _
   rw [hsub, map_sum]
   simp only [map_smul, WithLp.ofLp_sum, WithLp.ofLp_smul, Finset.sum_apply, Pi.smul_apply,
     smul_eq_mul, unitaryEquiv_apply, unitaryLeft, kronUnitary_coe, OneMemClass.coe_one,
     Matrix.mulVec, dotProduct, Fintype.sum_prod_type, kroneckerMap_apply, Matrix.one_apply,
-    mul_ite, mul_one, mul_zero, ite_mul, zero_mul, sum_ite_eq, mem_univ, ite_true, compressState]
+    mul_ite, mul_one, mul_zero, ite_mul, zero_mul, sum_ite_eq, mem_univ, ↓reduceIte,
+    compressState]
 
 omit [Fintype VReg] [DecidableEq VReg] [DecidableEq MReg] [DecidableEq PReg] in
 private theorem inner_compressSlice {QReg : Type*} [Fintype QReg]
     {S : Submodule ℂ (EuclideanSpace ℂ PReg)} (J : S →ₗᵢ[ℂ] EuclideanSpace ℂ QReg)
-    (hJ_inner : ∀ u v : S,
-      ⟪J u, J v⟫_ℂ = ⟪(u : EuclideanSpace ℂ PReg), (v : EuclideanSpace ℂ PReg)⟫_ℂ)
     (ψ : EuclideanSpace ℂ ((VReg × MReg) × PReg)) (hψ : ∀ vm : VReg × MReg, proverSlice ψ vm ∈ S)
     (v₁ v₂ : VReg) :
     ⟪(WithLp.toLp 2 fun mq : MReg × QReg =>
@@ -832,20 +579,17 @@ private theorem inner_compressSlice {QReg : Type*} [Fintype QReg]
       (WithLp.toLp 2 fun mp : MReg × PReg => ψ.ofLp ((v₂, mp.fst), mp.snd))⟫_ℂ := by
   simp only [PiLp.inner_apply, Fintype.sum_prod_type, compressState]
   refine sum_congr rfl fun m₁ _ => ?_
-  have hJ_in :
-      (∑ q : QReg, ⟪(J ⟨proverSlice ψ (v₁, m₁), hψ (v₁, m₁)⟩).ofLp q,
-          (J ⟨proverSlice ψ (v₂, m₁), hψ (v₂, m₁)⟩).ofLp q⟫_ℂ) =
-      ⟪J ⟨proverSlice ψ (v₁, m₁), hψ (v₁, m₁)⟩, J ⟨proverSlice ψ (v₂, m₁), hψ (v₂, m₁)⟩⟫_ℂ :=
-    (PiLp.inner_apply _ _).symm
-  rw [hJ_in, hJ_inner]
-  exact PiLp.inner_apply _ _
+  have hinner (u v : S) :
+      ⟪J u, J v⟫_ℂ = ⟪(u : EuclideanSpace ℂ PReg), (v : EuclideanSpace ℂ PReg)⟫_ℂ := by
+    simp only [inner_eq_sum_norm_sq_div_four, ← map_add, ← map_sub, ← map_smul, J.norm_map]
+    rfl
+  simpa only [PiLp.inner_apply, proverSlice] using
+    hinner ⟨proverSlice ψ (v₁, m₁), hψ (v₁, m₁)⟩ ⟨proverSlice ψ (v₂, m₁), hψ (v₂, m₁)⟩
 
 /-- A prover turn `U_P` between states with prover slices in `S` lifts to a unitary turn on the
 compressed workspace `QReg`. -/
 private theorem exists_compressed_turn {QReg : Type*} [Fintype QReg] [DecidableEq QReg]
     {S : Submodule ℂ (EuclideanSpace ℂ PReg)} (J : S →ₗᵢ[ℂ] EuclideanSpace ℂ QReg)
-    (hJ_inner : ∀ u v : S,
-      ⟪J u, J v⟫_ℂ = ⟪(u : EuclideanSpace ℂ PReg), (v : EuclideanSpace ℂ PReg)⟫_ℂ)
     (U_P : unitaryGroup (MReg × PReg) ℂ)
     (ψ : EuclideanSpace ℂ ((VReg × MReg) × PReg))
     (hψ : ∀ vm : VReg × MReg, proverSlice ψ vm ∈ S)
@@ -855,34 +599,28 @@ private theorem exists_compressed_turn {QReg : Type*} [Fintype QReg] [DecidableE
       unitaryEquiv (unitaryRight (ι := VReg) U) (compressState J ψ hψ) =
         compressState J (unitaryEquiv (unitaryRight (ι := VReg) U_P) ψ) hφ := by
   let φ := unitaryEquiv (unitaryRight (ι := VReg) U_P) ψ
-  let uP (v : VReg) : EuclideanSpace ℂ (MReg × PReg) :=
-    WithLp.toLp 2 fun mp => ψ.ofLp ((v, mp.fst), mp.snd)
-  let wP (v : VReg) : EuclideanSpace ℂ (MReg × PReg) :=
-    WithLp.toLp 2 fun mp => φ.ofLp ((v, mp.fst), mp.snd)
-  let uQ (v : VReg) : EuclideanSpace ℂ (MReg × QReg) :=
-    WithLp.toLp 2 fun mq => (compressState J ψ hψ).ofLp ((v, mq.fst), mq.snd)
-  let wQ (v : VReg) : EuclideanSpace ℂ (MReg × QReg) :=
-    WithLp.toLp 2 fun mq => (compressState J φ hφ).ofLp ((v, mq.fst), mq.snd)
-  have hwP_eq (v : VReg) : wP v = unitaryEquiv U_P (uP v) := by
-    ext ⟨m₁, p⟩
-    simp only [wP, φ, uP, unitaryEquiv_apply, unitaryRight, reindexUnitary_coe, kronUnitary_coe,
+  have hwP_eq (v : VReg) :
+      (WithLp.toLp 2 fun mp : MReg × PReg => φ.ofLp ((v, mp.fst), mp.snd)) =
+        unitaryEquiv U_P (WithLp.toLp 2 fun mp : MReg × PReg => ψ.ofLp ((v, mp.fst), mp.snd)) :=
+    PiLp.ext fun ⟨m₁, p⟩ => by
+      simp only [φ, unitaryEquiv_apply, unitaryRight, reindexUnitary_coe, kronUnitary_coe,
+        OneMemClass.coe_one, Matrix.mulVec, dotProduct, Fintype.sum_prod_type, submatrix_apply,
+        kroneckerMap_apply, Matrix.one_apply, Equiv.symm_symm, Equiv.prodAssoc_apply, ite_mul,
+        one_mul, zero_mul, sum_ite_irrel, sum_const_zero, sum_ite_eq, mem_univ, ↓reduceIte]
+  obtain ⟨U, hU⟩ := exists_unitary_of_inner_eq
+    (fun v : VReg => WithLp.toLp 2 fun mq : MReg × QReg =>
+      (compressState J ψ hψ).ofLp ((v, mq.fst), mq.snd))
+    (fun v : VReg => WithLp.toLp 2 fun mq : MReg × QReg =>
+      (compressState J φ hφ).ofLp ((v, mq.fst), mq.snd))
+    fun v₁ v₂ => by
+      rw [inner_compressSlice J ψ hψ, inner_compressSlice J φ hφ, hwP_eq v₁, hwP_eq v₂,
+        LinearIsometryEquiv.inner_map_map]
+  exact ⟨U, PiLp.ext fun ⟨⟨v, m₁⟩, q⟩ => by
+    simpa only [φ, unitaryEquiv_apply, unitaryRight, reindexUnitary_coe, kronUnitary_coe,
       OneMemClass.coe_one, Matrix.mulVec, dotProduct, Fintype.sum_prod_type, submatrix_apply,
       kroneckerMap_apply, Matrix.one_apply, Equiv.symm_symm, Equiv.prodAssoc_apply, ite_mul,
-      one_mul, zero_mul, sum_ite_irrel, sum_const_zero, sum_ite_eq, mem_univ, ite_true]
-  have hinner_Q (v₁ v₂ : VReg) : ⟪uQ v₁, uQ v₂⟫_ℂ = ⟪wQ v₁, wQ v₂⟫_ℂ := by
-    rw [inner_compressSlice J hJ_inner ψ hψ, inner_compressSlice J hJ_inner φ hφ]
-    change ⟪uP v₁, uP v₂⟫_ℂ = ⟪wP v₁, wP v₂⟫_ℂ
-    rw [hwP_eq v₁, hwP_eq v₂, LinearIsometryEquiv.inner_map_map]
-  obtain ⟨U, hU⟩ := exists_unitary_of_inner_eq uQ wQ hinner_Q
-  refine ⟨U, ?_⟩
-  ext ⟨⟨v, m₁⟩, q⟩
-  have hv := congrArg (fun x : EuclideanSpace ℂ (MReg × QReg) => x.ofLp (m₁, q)) (hU v)
-  simp only [unitaryEquiv_apply, unitaryRight, reindexUnitary_coe, kronUnitary_coe,
-    OneMemClass.coe_one, Matrix.mulVec, dotProduct, Fintype.sum_prod_type, submatrix_apply,
-    kroneckerMap_apply, Matrix.one_apply, Equiv.symm_symm, Equiv.prodAssoc_apply,
-    ite_mul, one_mul, zero_mul, sum_ite_irrel, sum_const_zero, sum_ite_eq, mem_univ, ite_true,
-    uQ, wQ] at hv ⊢
-  exact hv
+      one_mul, zero_mul, sum_ite_irrel, sum_const_zero, sum_ite_eq, mem_univ, ↓reduceIte] using
+      congrArg (fun x : EuclideanSpace ℂ (MReg × QReg) => x.ofLp (m₁, q)) (hU v)⟩
 
 omit [DecidableEq MReg] [DecidableEq PReg] in
 private theorem acceptProbVec_compressState {QReg : Type*} [Fintype QReg]
@@ -893,12 +631,9 @@ private theorem acceptProbVec_compressState {QReg : Type*} [Fintype QReg]
   unfold acceptProbVec measureProb
   rw [sum_filter_acc_eq acc (compressState J ψ hψ), sum_filter_acc_eq acc ψ]
   refine sum_congr rfl fun v _ => sum_congr rfl fun m₁ _ => ?_
-  have h1 : (∑ q : QReg, ‖(compressState J ψ hψ).ofLp ((v, m₁), q)‖ ^ 2) =
-      ‖J ⟨proverSlice ψ (v, m₁), hψ (v, m₁)⟩‖ ^ 2 :=
-    (EuclideanSpace.norm_sq_eq (J ⟨proverSlice ψ (v, m₁), hψ (v, m₁)⟩)).symm
-  have h2 : (∑ p : PReg, ‖ψ.ofLp ((v, m₁), p)‖ ^ 2) = ‖proverSlice ψ (v, m₁)‖ ^ 2 :=
-    (EuclideanSpace.norm_sq_eq (proverSlice ψ (v, m₁))).symm
-  rw [h1, h2, J.norm_map]
+  change ∑ q : QReg, ‖(J ⟨proverSlice ψ (v, m₁), hψ (v, m₁)⟩).ofLp q‖ ^ 2 =
+    ∑ p : PReg, ‖(proverSlice ψ (v, m₁)).ofLp p‖ ^ 2
+  rw [← EuclideanSpace.norm_sq_eq, ← EuclideanSpace.norm_sq_eq, J.norm_map]
   rfl
 
 /-- Compressed initial prover state for a bounded-workspace simulation. -/
@@ -920,26 +655,16 @@ private theorem norm_compressInitState {V : QIPVerifier m VReg MReg}
     ‖compressInitState P J hinit_mem‖ = 1 := by
   unfold compressInitState
   split_ifs with hm
-  · have hsq : ‖(WithLp.toLp 2 fun x : MReg × Fin (D + 1) =>
-        (J ⟨proverSlice P.initVec (V.v0, x.fst), hinit_mem (V.v0, x.fst)⟩).ofLp x.snd)‖ ^ 2 =
-        ‖P.initState‖ ^ 2 := by
-      rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type,
-        Fintype.sum_prod_type]
+  · exact (pow_left_inj₀ (norm_nonneg _) zero_le_one two_ne_zero).mp <| by
+      rw [← P.norm_initState, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq,
+        Fintype.sum_prod_type, Fintype.sum_prod_type]
       refine sum_congr rfl fun m₁ _ => ?_
-      have hJ_sq :
-          (∑ q : Fin (D + 1),
-            ‖(J ⟨proverSlice P.initVec (V.v0, m₁), hinit_mem (V.v0, m₁)⟩).ofLp q‖ ^ 2) =
-          ∑ p : PReg, ‖(proverSlice P.initVec (V.v0, m₁)).ofLp p‖ ^ 2 := by
-        rw [← EuclideanSpace.norm_sq_eq, ← EuclideanSpace.norm_sq_eq, J.norm_map]
-        rfl
-      rw [hJ_sq]
-      refine sum_congr rfl fun p _ => ?_
-      simp only [proverSlice, WithLp.ofLp_toLp, UnitaryProver.initVec, hm, ↓reduceIte,
-        reindexVec_apply, prodState_apply, Equiv.symm_symm, Equiv.prodAssoc_apply, ket_apply,
-        one_mul]
-    rw [P.norm_initState, one_pow] at hsq
-    exact (pow_left_inj₀ (norm_nonneg _) zero_le_one two_ne_zero).mp
-      (by simpa only [one_pow] using hsq)
+      change ∑ q : Fin (D + 1),
+        ‖(J ⟨proverSlice P.initVec (V.v0, m₁), hinit_mem (V.v0, m₁)⟩).ofLp q‖ ^ 2 = _
+      rw [← EuclideanSpace.norm_sq_eq, J.norm_map]
+      change ‖proverSlice P.initVec (V.v0, m₁)‖ ^ 2 = _
+      rw [EuclideanSpace.norm_sq_eq]
+      simp [proverSlice, UnitaryProver.initVec, hm, reindexVec_apply, prodState_apply, ket_apply]
   · exact norm_ket _
 
 private theorem initVec_compressProver {V : QIPVerifier m VReg MReg}
@@ -958,47 +683,25 @@ private theorem initVec_compressProver {V : QIPVerifier m VReg MReg}
   ext ⟨⟨v, m₁⟩, q⟩
   change P'.initVec.ofLp ((v, m₁), q) =
     (J ⟨proverSlice P.initVec (v, m₁), hinit_mem (v, m₁)⟩).ofLp q
+  have hzero (h : ∀ p, P.initVec.ofLp ((v, m₁), p) = 0) :
+      (J ⟨proverSlice P.initVec (v, m₁), hinit_mem (v, m₁)⟩).ofLp q = 0 := by
+    rw [show (⟨proverSlice P.initVec (v, m₁), hinit_mem (v, m₁)⟩ : S) = 0 from
+      Subtype.ext (PiLp.ext h), map_zero, PiLp.zero_apply]
   by_cases hm : m % 2 = 1
-  · have hlhs : P'.initVec.ofLp ((v, m₁), q) =
-        (if v = V.v0 then (1 : ℂ) else 0) *
-          (J ⟨proverSlice P.initVec (V.v0, m₁), hinit_mem (V.v0, m₁)⟩).ofLp q := by
-      simp only [UnitaryProver.initVec, hm, ↓reduceIte, reindexVec_apply, prodState_apply,
-        Equiv.symm_symm, Equiv.prodAssoc_apply, P', compressInitState, ket_apply]
-    rw [hlhs]
-    by_cases hv : v = V.v0
+  · by_cases hv : v = V.v0
     · subst hv
-      simp only [↓reduceIte, one_mul]
-    · simp only [hv, ↓reduceIte, zero_mul]
-      have hslice0 : (⟨proverSlice P.initVec (v, m₁), hinit_mem (v, m₁)⟩ : S) = 0 := by
-        apply Subtype.ext
-        ext p
-        simp only [proverSlice, UnitaryProver.initVec, hm, ↓reduceIte, reindexVec_apply,
-          prodState_apply, Equiv.symm_symm, Equiv.prodAssoc_apply, ket_apply, hv, zero_mul,
-          ZeroMemClass.coe_zero, PiLp.zero_apply]
-      rw [hslice0, map_zero, PiLp.zero_apply]
-  · have hlhs : P'.initVec.ofLp ((v, m₁), q) =
-        if ((v, m₁), q) = ((V.v0, V.m0), (0 : Fin (D + 1))) then 1 else 0 := by
-      simp only [UnitaryProver.initVec, hm, ↓reduceIte, P', ket_apply]
-    rw [hlhs]
-    by_cases hvm : (v, m₁) = (V.v0, V.m0)
-    · have hslice : (⟨proverSlice P.initVec (v, m₁), hinit_mem (v, m₁)⟩ : S) =
-          ⟨ket P.p0, hp0_mem⟩ := by
-        apply Subtype.ext
-        ext p
-        simp only [proverSlice, UnitaryProver.initVec, hm, ↓reduceIte, ket_apply, hvm,
-          Prod.mk.injEq, true_and]
-      rw [hslice, hJp0, ket_apply, hvm]
-      simp only [Prod.mk.injEq, true_and]
-    · have hslice0 : (⟨proverSlice P.initVec (v, m₁), hinit_mem (v, m₁)⟩ : S) = 0 := by
-        apply Subtype.ext
-        ext p
-        have hne : ((v, m₁), p) ≠ ((V.v0, V.m0), P.p0) := fun h => hvm (congrArg Prod.fst h)
-        simp only [proverSlice, UnitaryProver.initVec, hm, ↓reduceIte, ket_apply, hne,
-          ZeroMemClass.coe_zero, PiLp.zero_apply]
-      have hne : ((v, m₁), q) ≠ ((V.v0, V.m0), (0 : Fin (D + 1))) :=
-        fun h => hvm (congrArg Prod.fst h)
-      rw [hslice0, map_zero, PiLp.zero_apply]
-      simp only [hne, ↓reduceIte]
+      simp [UnitaryProver.initVec, hm, reindexVec_apply, prodState_apply, P', compressInitState,
+        ket_apply]
+    · rw [hzero fun p => by
+        simp [UnitaryProver.initVec, hm, reindexVec_apply, prodState_apply, ket_apply, hv]]
+      simp [UnitaryProver.initVec, hm, reindexVec_apply, prodState_apply, P', ket_apply, hv]
+  · by_cases hvm : (v, m₁) = (V.v0, V.m0)
+    · rw [show (⟨proverSlice P.initVec (v, m₁), hinit_mem (v, m₁)⟩ : S) = ⟨ket P.p0, hp0_mem⟩ from
+        Subtype.ext (PiLp.ext fun p => by
+          simp [proverSlice, UnitaryProver.initVec, hm, ket_apply, hvm]), hJp0]
+      simp [UnitaryProver.initVec, hm, P', ket_apply, hvm]
+    · rw [hzero fun p => by simp [UnitaryProver.initVec, hm, ket_apply, hvm]]
+      simp [UnitaryProver.initVec, hm, P', ket_apply, hvm]
 
 /-- **Bounded prover workspace** ([KitaevWatrous2000], [Watrous2008]): every unitary prover
 interacting with `V` on an arbitrary finite private register `PReg` is simulated with identical
@@ -1007,9 +710,7 @@ theorem exists_bounded_unitaryProver
     (V : QIPVerifier m VReg MReg) (P : UnitaryProver V PReg) :
     ∃ P' : UnitaryProver V (Fin (boundedProverDim V + 1)), P'.acceptProb = P.acceptProb := by
   classical
-  let D : ℕ := boundedProverDim V
-  let QReg := Fin (D + 1)
-  let afterTurn (t : Fin (m / 2)) : EuclideanSpace ℂ ((VReg × MReg) × PReg) :=
+  let afterTurn (t : Fin (m / 2)) :=
     unitaryEquiv (unitaryRight (ι := VReg) (P.turn t)) (P.stateAfter t.val (Nat.le_of_lt t.isLt))
   let Idx := Unit ⊕ (VReg × MReg) ⊕ (Fin (m / 2 + 1) × (VReg × MReg)) ⊕
     (Fin (m / 2) × (VReg × MReg))
@@ -1019,63 +720,44 @@ theorem exists_bounded_unitaryProver
     | Sum.inr (Sum.inr (Sum.inl (t, vm))) =>
         proverSlice (P.stateAfter t.val (Nat.le_of_lt_succ t.isLt)) vm
     | Sum.inr (Sum.inr (Sum.inr (t, vm))) => proverSlice (afterTurn t) vm
-  let S : Submodule ℂ (EuclideanSpace ℂ PReg) := Submodule.span ℂ (Set.range gen)
-  have hgen_mem : ∀ idx : Idx, gen idx ∈ S := fun idx =>
-    Submodule.subset_span (Set.mem_range_self idx)
-  have hp0_mem : ket P.p0 ∈ S := hgen_mem (Sum.inl ())
-  have hinit_mem : ∀ vm : VReg × MReg, proverSlice P.initVec vm ∈ S :=
-    fun vm => hgen_mem (Sum.inr (Sum.inl vm))
-  have hstate_mem : ∀ (t : ℕ) (ht : t ≤ m / 2) (vm : VReg × MReg),
-      proverSlice (P.stateAfter t ht) vm ∈ S :=
-    fun t ht vm => hgen_mem (Sum.inr (Sum.inr (Sum.inl (⟨t, Nat.lt_succ_of_le ht⟩, vm))))
-  have hafter_mem : ∀ (t : Fin (m / 2)) (vm : VReg × MReg),
-      proverSlice (afterTurn t) vm ∈ S :=
-    fun t vm => hgen_mem (Sum.inr (Sum.inr (Sum.inr (t, vm))))
-  have hcard_Idx : Fintype.card Idx = D := by
-    simp only [Idx, D, boundedProverDim, Fintype.card_sum, Fintype.card_unit, Fintype.card_prod,
-      Fintype.card_fin]
-    ring
-  have hdS_le : Module.finrank ℂ S ≤ D + 1 := by
-    have hfin : Module.finrank ℂ S ≤ (Finset.univ.image gen).card := by
-      have h1 := finrank_span_le_card (R := ℂ) (M := EuclideanSpace ℂ PReg) (s := Set.range gen)
-      rwa [Set.toFinset_range] at h1
-    have h2 : (Finset.univ.image gen).card ≤ Fintype.card Idx := Finset.card_image_le
-    omega
-  obtain ⟨J, hJp0, hJ_inner⟩ :=
-    exists_isometry_mapping_unit_to_ket0 S hdS_le hp0_mem (norm_ket P.p0)
-  have hTurnQ (t : Fin (m / 2)) := exists_compressed_turn J hJ_inner (P.turn t)
-    (P.stateAfter t.val (Nat.le_of_lt t.isLt)) (hstate_mem t.val (Nat.le_of_lt t.isLt))
-    (hafter_mem t)
-  choose turnQ hturnQ using hTurnQ
-  let P' : UnitaryProver V QReg :=
-    { p0 := (0 : QReg)
+  let S := Submodule.span ℂ (Set.range gen)
+  have hgen (idx : Idx) : gen idx ∈ S := Submodule.subset_span (Set.mem_range_self idx)
+  have hinit_mem (vm) : proverSlice P.initVec vm ∈ S := hgen (Sum.inr (Sum.inl vm))
+  have hstate_mem (t : ℕ) (ht : t ≤ m / 2) (vm) : proverSlice (P.stateAfter t ht) vm ∈ S :=
+    hgen (Sum.inr (Sum.inr (Sum.inl (⟨t, Nat.lt_succ_of_le ht⟩, vm))))
+  have hafter_mem (t) (vm) : proverSlice (afterTurn t) vm ∈ S :=
+    hgen (Sum.inr (Sum.inr (Sum.inr (t, vm))))
+  have hdS_le : Module.finrank ℂ S ≤ boundedProverDim V + 1 := by
+    have hfin := finrank_span_le_card (R := ℂ) (M := EuclideanSpace ℂ PReg) (s := Set.range gen)
+    rw [Set.toFinset_range] at hfin
+    exact hfin.trans ((Finset.card_image_le.trans_eq (by
+      simp only [Idx, boundedProverDim, Finset.card_univ, Fintype.card_sum, Fintype.card_unit,
+        Fintype.card_prod, Fintype.card_fin]
+      ring)).trans (Nat.le_succ _))
+  obtain ⟨J, hJp0⟩ :=
+    exists_isometry_mapping_unit_to_ket0 S hdS_le (hgen (Sum.inl ())) (norm_ket P.p0)
+  choose turnQ hturnQ using fun t : Fin (m / 2) =>
+    exists_compressed_turn J (P.turn t) (P.stateAfter t.val (Nat.le_of_lt t.isLt))
+      (hstate_mem t.val (Nat.le_of_lt t.isLt)) (hafter_mem t)
+  let P' : UnitaryProver V (Fin (boundedProverDim V + 1)) :=
+    { p0 := 0
       initState := compressInitState P J hinit_mem
       norm_initState := norm_compressInitState P J hinit_mem
       turn := turnQ }
-  have hinit_eq : P'.initVec = compressState J P.initVec hinit_mem :=
-    initVec_compressProver P J hJp0 hinit_mem turnQ
   have hstate_eq : ∀ (t : ℕ) (ht : t ≤ m / 2),
-      P'.stateAfter t ht = compressState J (P.stateAfter t ht) (hstate_mem t ht) := by
-    intro t
-    induction t with
-    | zero =>
-      intro ht
-      rw [UnitaryProver.stateAfter, hinit_eq,
+      P'.stateAfter t ht = compressState J (P.stateAfter t ht) (hstate_mem t ht) :=
+    Nat.rec (fun ht => by
+      rw [UnitaryProver.stateAfter, initVec_compressProver P J hJp0 hinit_mem turnQ,
         ← compressState_unitaryLeft J _ _ hinit_mem (hstate_mem 0 ht)]
-      rfl
-    | succ t ih =>
-      intro ht
-      rw [UnitaryProver.stateAfter, ih (Nat.le_of_succ_le ht)]
-      change unitaryEquiv (unitaryLeft (τ := QReg) (V.step ⟨t + 1, Nat.lt_succ_of_le ht⟩))
-          (unitaryEquiv (unitaryRight (ι := VReg) (turnQ ⟨t, ht⟩))
-            (compressState J (P.stateAfter t (Nat.le_of_succ_le ht))
-              (hstate_mem t (Nat.le_of_succ_le ht)))) = _
-      rw [hturnQ ⟨t, ht⟩,
-        ← compressState_unitaryLeft J _ _ (hafter_mem ⟨t, ht⟩) (hstate_mem (t + 1) ht)]
-      rfl
-  refine ⟨P', ?_⟩
-  unfold UnitaryProver.acceptProb UnitaryProver.finalState
-  rw [hstate_eq (m / 2) le_rfl, acceptProbVec_compressState]
+      rfl)
+      fun t ih ht => by
+        rw [UnitaryProver.stateAfter, ih (Nat.le_of_succ_le ht),
+          show unitaryEquiv (unitaryRight (ι := VReg) (P'.turn ⟨t, ht⟩)) _ = _ from hturnQ ⟨t, ht⟩,
+          ← compressState_unitaryLeft J _ _ (hafter_mem ⟨t, ht⟩) (hstate_mem (t + 1) ht)]
+        rfl
+  exact ⟨P', by
+    unfold UnitaryProver.acceptProb UnitaryProver.finalState
+    rw [hstate_eq (m / 2) le_rfl, acceptProbVec_compressState]⟩
 
 end BoundedWorkspace
 
@@ -1093,31 +775,28 @@ theorem channelAcceptProbs_eq_unitaryAcceptProbs (V : QIPVerifier m VReg MReg) :
   refine Set.Subset.antisymm ?_ (unitaryAcceptProbs_subset_channelAcceptProbs V)
   rintro p ⟨d, P, rfl⟩
   obtain ⟨PReg', _, _, _, P', hP'⟩ := exists_unitaryProver_of_channelProver V P
-  rw [← hP']
-  exact acceptProb_mem_unitaryAcceptProbs V P'
+  exact hP' ▸ acceptProb_mem_unitaryAcceptProbs V P'
 
 /-- The set of acceptance probabilities achievable by arbitrary finite-dimensional unitary provers
 coincides with the set achievable using private register `Fin (boundedProverDim V + 1)`. -/
 theorem unitaryAcceptProbs_eq_bounded (V : QIPVerifier m VReg MReg) :
-    unitaryAcceptProbs V = unitaryAcceptProbsBounded V (boundedProverDim V) := by
-  refine Set.Subset.antisymm ?_ (unitaryAcceptProbsBounded_subset V (boundedProverDim V))
-  rintro p ⟨d, P, rfl⟩
-  exact exists_bounded_unitaryProver V P
+    unitaryAcceptProbs V = unitaryAcceptProbsBounded V (boundedProverDim V) :=
+  Set.Subset.antisymm (fun _ ⟨_, P, h⟩ => h ▸ exists_bounded_unitaryProver V P)
+    (unitaryAcceptProbsBounded_subset V (boundedProverDim V))
 
 /-- Optimal `QIP` acceptance value over general CPTP-channel provers equals the optimal value over
 unitary provers ([KitaevWatrous2000], [Watrous2008]). -/
 theorem qipValue_channel_eq_unitary (V : QIPVerifier m VReg MReg) :
-    qipChannelValue V = qipUnitaryValue V := by
-  unfold qipChannelValue qipUnitaryValue
-  rw [channelAcceptProbs_eq_unitaryAcceptProbs]
+    qipChannelValue V = qipUnitaryValue V :=
+  congrArg sSup (channelAcceptProbs_eq_unitaryAcceptProbs V)
 
 /-- Optimal `QIP` acceptance value over general CPTP-channel provers equals the optimal value over
 unitary provers with bounded private register `Fin (boundedProverDim V + 1)`
 ([KitaevWatrous2000], [Watrous2008]). -/
 theorem qipValue_channel_eq_unitary_bounded (V : QIPVerifier m VReg MReg) :
-    qipChannelValue V = qipUnitaryValueBounded V (boundedProverDim V) := by
-  unfold qipChannelValue qipUnitaryValueBounded
-  rw [channelAcceptProbs_eq_unitaryAcceptProbs, unitaryAcceptProbs_eq_bounded]
+    qipChannelValue V = qipUnitaryValueBounded V (boundedProverDim V) :=
+  congrArg sSup
+    ((channelAcceptProbs_eq_unitaryAcceptProbs V).trans (unitaryAcceptProbs_eq_bounded V))
 
 end ValueEquivalence
 

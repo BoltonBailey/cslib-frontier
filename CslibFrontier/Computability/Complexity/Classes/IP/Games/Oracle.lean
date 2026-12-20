@@ -11,22 +11,11 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Computability.Complexity.Classes.IP.Games.PolyRounds
 
-import CslibFrontier.Computability.Complexity.Classes.IP.OptimalProver
 import CslibFrontier.Computability.Complexity.Classes.IP.PSPACE
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
-import CslibFrontier.Foundations.Data.List.Append
-import CslibFrontier.Languages.Probabilistic.Oracle.Transcript
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -117,51 +106,34 @@ theorem IPPolyQueryBounded_subset_IP (enc : α ↪ List Bool) (q : ℕ → ℕ) 
 
 /-- Every problem in `IP` admits a polynomial query budget. -/
 theorem IP_subset_exists_IPPolyQueryBounded {enc : α ↪ List Bool} {A : Set α} (hA : A ∈ IP enc) :
-    ∃ c d : ℕ, A ∈ IPPolyQueryBounded enc (fun n => c * (n + 1) ^ d) := by
-  obtain ⟨verifier, hV, hproof, c, d, hbounds⟩ := exists_queryBounds_of_mem_IP hA
-  exact ⟨c, d, verifier, hV, fun a => (hbounds a).1, hproof⟩
+    ∃ c d : ℕ, A ∈ IPPolyQueryBounded enc (fun n => c * (n + 1) ^ d) :=
+  let ⟨verifier, hV, hproof, c, d, hbounds⟩ := exists_queryBounds_of_mem_IP hA
+  ⟨c, d, verifier, hV, fun a => (hbounds a).1, hproof⟩
 
 /-! ### `IP[0] = BPP` -/
 
 /-- Zero-round private-coin games coincide with `BPP`. -/
 theorem IPk_zero_eq_BPP (enc : α ↪ List Bool) : IPk enc 0 = BPP enc := by
+  have hbest (dec : α × List Bool × List Bool → Bool) (p : Polynomial ℕ) (msg) (a : α) :
+      IPGame.countAt enc [] p msg dec a =
+        acceptCount (fun x => dec (x.1, x.2, [])) a (p.eval (enc a).length) := by
+    simp [IPGame.countAt, GameShape.evalShape, IPGame.bestCount, GameShape.evalNat,
+      GameShape.eval, IPGame.acceptedCoins, IPGame.agrees, acceptCount]
   ext A
-  constructor
-  · rintro ⟨G, ρ, msg, dec, hG, _, hdec, hA⟩
-    obtain rfl : G = [] := List.map_eq_nil_iff.1 hG
+  refine ⟨fun ⟨G, ρ, msg, dec, hG, _, hdec, hA⟩ => ?_, fun ⟨p, V, hV, hA⟩ => ?_⟩
+  · obtain rfl : G = [] := List.map_eq_nil_iff.1 hG
     refine ⟨ρ, fun x => dec (x.1, x.2, []),
       hdec.comp ((ComputableInPolyTime.fst _ _).prod
         ((ComputableInPolyTime.snd _ _).prod (.const []))), fun a => ?_⟩
-    have hbest : IPGame.countAt enc [] ρ msg dec a =
-        acceptCount (fun x => dec (x.1, x.2, [])) a (ρ.eval (enc a).length) := by
-      simp [IPGame.countAt, GameShape.evalShape, IPGame.bestCount, GameShape.evalNat,
-        GameShape.eval, IPGame.acceptedCoins, IPGame.agrees, acceptCount]
-    have hA' := hA a
-    rw [hbest] at hA'
-    exact ⟨hA'.1, fun ha => boundedErrorAt_false_iff.2 (hA'.2 ha)⟩
-  · rintro ⟨p, V, hV, hA⟩
-    refine ⟨[], p, fun _ => [], fun x => V (x.1, x.2.1), rfl, .const [],
+    exact ⟨(hbest dec .. ▸ hA a).1,
+      fun ha => boundedErrorAt_false_iff.2 ((hbest dec .. ▸ hA a).2 ha)⟩
+  · refine ⟨[], p, fun _ => [], fun x => V (x.1, x.2.1), rfl, .const [],
       hV.comp ((ComputableInPolyTime.fst _ _).prod (ComputableInPolyTime.snd _ _).fst'),
       fun a => ?_⟩
-    have hbest : IPGame.countAt enc [] p (fun _ => []) (fun x => V (x.1, x.2.1)) a =
-        acceptCount V a (p.eval (enc a).length) := by
-      simp [IPGame.countAt, GameShape.evalShape, IPGame.bestCount, GameShape.evalNat,
-        GameShape.eval, IPGame.acceptedCoins, IPGame.agrees, acceptCount]
-    rw [hbest]
+    rw [hbest (fun x => V (x.1, x.2.1))]
     exact ⟨(hA a).1, fun h => boundedErrorAt_false_iff.1 ((hA a).2 h)⟩
 
 /-! ### Bounded history extraction and polynomial-time helpers -/
-
-private theorem computableInPolyTime_encodeWord :
-    ComputableInPolyTime (fun p : ℕ × List Bool => Interaction.encodeWord p.1 p.2)
-      (encProd encUnary encBits) encBits := by
-  have hw : ComputableInPolyTime (fun p : ℕ × List Bool => p.2)
-      (encProd encUnary encBits) encBits := .snd _ _
-  have hrep := (ComputableInPolyTime.bitsReplicate false).comp
-    ((ComputableInPolyTime.fst _ _).unary_sub' (ComputableInPolyTime.length_bits.comp hw))
-  exact (hrep.bitsAppend ((ComputableInPolyTime.const [true]).bitsAppend hw)).of_enc_eq fun p => by
-    simp [Interaction.encodeWord]
-
 
 /-- State for extracting interaction history from a transcript. -/
 private structure ExtractState where
@@ -207,49 +179,19 @@ private def extractHistory (t : ℕ) (p : List Bool) : Interaction.History :=
   ((List.replicate p.length false).foldl (fun st _ => extractStep t st)
     (ExtractState.mk p [] true)).hist
 
-private theorem length_decodeWord_le_length (u : List Bool) :
-    (Interaction.decodeWord u).length ≤ u.length := by
-  simp only [Interaction.decodeWord, List.length_drop]
-  exact Nat.sub_le _ _
-
 private theorem computableInPolyTime_extractHistory {γ : Type} {encIn : γ ↪ List Bool}
     {t : γ → ℕ} {p : γ → List Bool}
     (ht : ComputableInPolyTime t encIn encUnary)
     (hp : ComputableInPolyTime p encIn encBits) :
     ComputableInPolyTime (fun x => extractHistory (t x) (p x))
       encIn Interaction.encHistory := by
-  let encStep : ((ℕ × ExtractState) × Bool) ↪ List Bool :=
-    encProd (encProd encUnary encExtractState) encBool
-  have hstep : ComputableInPolyTime
-      (fun q : (ℕ × ExtractState) × Bool => extractStep q.1.1 q.1.2)
-      encStep encExtractState := by
-    have htq : ComputableInPolyTime (fun q : (ℕ × ExtractState) × Bool => q.1.1)
-        encStep encUnary := (ComputableInPolyTime.fst _ _).fst'
-    have hst : ComputableInPolyTime (fun q : (ℕ × ExtractState) × Bool => q.1.2)
-        encStep encExtractState := (ComputableInPolyTime.fst _ _).snd'
-    have hrem := encExtractState_rem_polyTime hst
-    have hhist := encExtractState_hist_polyTime hst
-    have h2t3 := (ComputableInPolyTime.unary_mul' (.const 2) htq).unary_add' (.const 3)
-    have ht2 := htq.unary_add' (.const 2)
-    have hcond := ((encExtractState_ok_polyTime hst).bool_and'
-      (h2t3.unary_le' (ComputableInPolyTime.length_bits.comp hrem))).bool_and'
-        (hrem.bitsGetDWithInput (.const 0) false)
-    have hm := Interaction.computableInPolyTime_decodeWord.comp
-      ((hrem.bitsTakeWithInput ht2).bitsDropWithInput (.const 1))
-    have hy := Interaction.computableInPolyTime_decodeWord.comp
-      ((hrem.bitsDropWithInput ht2).bitsTakeWithInput (htq.unary_add' (.const 1)))
-    exact (hcond.ite
-      (encExtractState_mk_polyTime (hrem.bitsDropWithInput h2t3)
-        (hhist.listAppend' ((hm.prod hy).cons' (.const []))) (.const true))
-      (encExtractState_mk_polyTime hrem hhist (.const false))).of_enc_eq fun _ => rfl
-  have hlist := (ComputableInPolyTime.bitsReplicate false).comp
-    (ComputableInPolyTime.length_bits.comp hp)
+  have hdec := Interaction.computableInPolyTime_decodeWord
   have hspec := ComputableInPolyTime.foldlWith_spec
     (encP := encUnary) (encB := encExtractState) (encA := encBool) (encL := encBits)
     (par := t) (list := fun x => List.replicate (p x).length false)
     (init := fun x => ExtractState.mk (p x) ([] : Interaction.History) true)
     (step := fun t' st _ => extractStep t' st)
-    ht hlist (encExtractState_mk_polyTime hp (.const []) (.const true)) hstep
+    ht (by polytime) (by polytime) (by polytime [extractStep])
     (fun x _ st => 6 * st.rem.length + (Interaction.encHistory st.hist).length ≤
       6 * (p x).length + 1)
     (fun _ => by simp [Interaction.encHistory, encList_nil])
@@ -257,37 +199,26 @@ private theorem computableInPolyTime_extractHistory {γ : Type} {encIn : γ ↪ 
       dsimp only [extractStep]
       split_ifs with hif
       · simp only [Bool.and_eq_true, decide_eq_true_eq] at hif
-        obtain ⟨⟨_, hlen⟩, _⟩ := hif
-        have hlen_m : (Interaction.decodeWord ((rem.take (t x + 2)).drop 1)).length ≤ t x + 1 :=
-          (length_decodeWord_le_length _).trans (by
-            simp only [List.length_drop, List.length_take]; omega)
-        have hlen_y : (Interaction.decodeWord ((rem.drop (t x + 2)).take (t x + 1))).length ≤
-            t x + 1 :=
-          (length_decodeWord_le_length _).trans (by simp only [List.length_take]; omega)
-        have hdrop : (rem.drop (2 * t x + 3)).length = rem.length - (2 * t x + 3) :=
-          List.length_drop
-        enc_len [Interaction.encHistory, encList_append, List.append_nil] at *
+        enc_len [Interaction.encHistory, encList_append, List.append_nil, Interaction.decodeWord,
+          List.length_drop, List.length_take] at *
       · exact hs)
     (((PolyBounded.const 12).mul hp.polyBounded_length).add (.const 6))
     (fun x _ st _ hs => by enc_len [encExtractState_apply, encExtractStateFields] at *)
   exact encExtractState_hist_polyTime hspec.1
 
-private theorem foldl_extractStep_false (t k : ℕ) (rem : List Bool) (hist : Interaction.History) :
-    ((List.replicate k false).foldl (fun st _ => extractStep t st) ⟨rem, hist, false⟩).hist =
-      hist := by
-  induction k with
-  | zero => rfl
-  | succ k ih => simpa [List.replicate_succ, extractStep] using ih
+private theorem foldl_extractStep_false (t : ℕ) : ∀ (k : ℕ) (rem : List Bool)
+    (hist : Interaction.History),
+    ((List.replicate k false).foldl (fun st _ => extractStep t st) ⟨rem, hist, false⟩).hist = hist
+  | 0, _, _ => rfl
+  | k + 1, rem, hist => foldl_extractStep_false t k rem hist
 
-private theorem foldl_extractStep_nil (t k : ℕ) (hist : Interaction.History) :
-    ((List.replicate k false).foldl (fun st _ => extractStep t st) ⟨[], hist, true⟩).hist =
-      hist := by
-  cases k with
-  | zero => rfl
-  | succ k =>
-    simp only [List.replicate_succ, List.foldl_cons, extractStep, List.length_nil,
-      show ¬(2 * t + 3 ≤ 0) by omega, decide_false, Bool.and_false, Bool.false_and]
-    exact foldl_extractStep_false t k [] hist
+private theorem foldl_extractStep_nil (t : ℕ) : ∀ (k : ℕ) (hist : Interaction.History),
+    ((List.replicate k false).foldl (fun st _ => extractStep t st) ⟨[], hist, true⟩).hist = hist
+  | 0, _ => rfl
+  | k + 1, hist => by
+    simpa only [List.replicate_succ, List.foldl_cons,
+      show extractStep t ⟨[], hist, true⟩ = ⟨[], hist, false⟩ by simp [extractStep]] using
+      foldl_extractStep_false t k [] hist
 
 private theorem foldl_extractStep_append (t k : ℕ) (v w rest : List Bool)
     (hist : Interaction.History)
@@ -302,20 +233,16 @@ private theorem foldl_extractStep_append (t k : ℕ) (v w rest : List Bool)
   cases k with
   | zero => omega
   | succ k' =>
-    have hlen : 2 * t + 3 ≤ (v ++ w ++ rest).length := by
-      simp only [List.length_append, hv, hw]; omega
     have hhead : (v ++ w ++ rest).getD 0 false = v.headD false := by
       cases v with | nil => simp at hv | cons _ _ => rfl
-    simp only [List.replicate_succ, List.foldl_cons, extractStep, hlen, decide_true,
-      Bool.true_and, hhead]
+    simp only [List.replicate_succ, List.foldl_cons, extractStep,
+      show 2 * t + 3 ≤ (v ++ w ++ rest).length by simp only [List.length_append, hv, hw]; omega,
+      decide_true, Bool.true_and, hhead]
     split_ifs
-    · have hm : ((v ++ w ++ rest).take (t + 2)).drop 1 = v.drop 1 := by
-        rw [List.append_assoc, List.take_left' hv]
-      have hy : ((v ++ w ++ rest).drop (t + 2)).take (t + 1) = w := by
-        rw [List.append_assoc, List.drop_left' hv, List.take_left' hw]
-      have hdrop : (v ++ w ++ rest).drop (2 * t + 3) = rest :=
-        List.drop_left' (by simp only [List.length_append, hv, hw]; omega)
-      rw [hm, hy, hdrop]; rfl
+    · rw [List.append_assoc v w rest, List.take_left' hv, List.drop_left' hv, List.take_left' hw,
+        ← List.append_assoc v w rest,
+        List.drop_left' (by simp only [List.length_append, hv, hw]; omega)]
+      rfl
     · exact foldl_extractStep_false t k' (v ++ w ++ rest) hist
 
 private theorem foldl_extractStep_length_ge (t k₁ k₂ : ℕ) (rem : List Bool)
@@ -325,62 +252,33 @@ private theorem foldl_extractStep_length_ge (t k₁ k₂ : ℕ) (rem : List Bool
       ((List.replicate k₂ false).foldl (fun st _ => extractStep t st) ⟨rem, hist, true⟩).hist := by
   induction k₁ generalizing k₂ rem hist with
   | zero =>
-    obtain rfl : rem = [] := List.eq_nil_of_length_eq_zero (by omega)
-    exact (foldl_extractStep_nil t k₂ hist).symm
+    exact List.eq_nil_of_length_eq_zero (l := rem) (by omega) ▸
+      (foldl_extractStep_nil t k₂ hist).symm
   | succ k₁ ih =>
     cases k₂ with
     | zero =>
-      obtain rfl : rem = [] := List.eq_nil_of_length_eq_zero (by omega)
-      exact foldl_extractStep_nil t (k₁ + 1) hist
+      exact List.eq_nil_of_length_eq_zero (l := rem) (by omega) ▸
+        foldl_extractStep_nil t (k₁ + 1) hist
     | succ k₂ =>
       simp only [List.replicate_succ, List.foldl_cons]
       by_cases hif : (true && decide (2 * t + 3 ≤ rem.length) && rem.getD 0 false) = true
       · simp only [extractStep, hif, ite_true]
         simp only [Bool.true_and, Bool.and_eq_true, decide_eq_true_eq] at hif
-        exact ih k₂ (rem.drop (2 * t + 3)) _
-          (by rw [List.length_drop]; omega) (by rw [List.length_drop]; omega)
+        exact ih k₂ _ _ (by simp only [List.length_drop]; omega)
+          (by simp only [List.length_drop]; omega)
       · rw [show extractStep t ⟨rem, hist, true⟩ = ⟨rem, hist, false⟩ from
           ite_eq_right fun h => absurd h hif, foldl_extractStep_false, foldl_extractStep_false]
 
-private theorem foldl_extractStep_step_true {t : ℕ} {v w rest : List Bool}
-    (hist : Interaction.History) (hv : v.length = t + 2) (hw : w.length = t + 1)
-    (htr : v.headD false = true) :
-    ((List.replicate (v ++ w ++ rest).length false).foldl (fun st _ => extractStep t st)
-      ⟨v ++ w ++ rest, hist, true⟩).hist =
-      ((List.replicate rest.length false).foldl (fun st _ => extractStep t st)
-        ⟨rest, hist ++ [(Interaction.decodeWord (v.drop 1), Interaction.decodeWord w)],
-          true⟩).hist := by
-  have h1 := foldl_extractStep_append t (v ++ w ++ rest).length v w rest hist hv hw
-    (by simp only [List.length_append, hv, hw]; omega)
-  simp only [htr, ↓reduceIte] at h1
-  exact h1.trans (foldl_extractStep_length_ge t _ rest.length rest _
-    (by simp only [List.length_append, hv, hw]; omega) le_rfl)
-
-private theorem foldl_extractStep_step_false {t : ℕ} {v w rest : List Bool}
-    (hist : Interaction.History) (hv : v.length = t + 2) (hw : w.length = t + 1)
-    (hf : v.headD false = false) :
-    ((List.replicate (v ++ w ++ rest).length false).foldl (fun st _ => extractStep t st)
-      ⟨v ++ w ++ rest, hist, true⟩).hist = hist := by
-  simpa only [hf, Bool.false_eq_true, ↓reduceIte] using
-    foldl_extractStep_append t (v ++ w ++ rest).length v w rest hist hv hw
-      (by simp only [List.length_append, hv, hw]; omega)
-
 /-! ### Query budget bounds coin-family rounds -/
 
-private theorem after_map {γ δ : Type} (f : γ → δ) (p : WordQueryComp Unit γ)
-    (h : Interaction.History) :
-    Interaction.after (f <$> p) h = (Interaction.after p h).map (f <$> ·) := by
-  induction p generalizing h with
-  | pure _ => cases h <;> rfl
-  | liftBind q next ih =>
-    cases h with
-    | nil => rfl
-    | cons x h =>
-      change (if x.1 = q.2 then Interaction.after (f <$> next x.2) h else none) =
-        Option.map (f <$> ·) (if x.1 = q.2 then Interaction.after (next x.2) h else none)
-      split_ifs
-      · exact ih x.2 h
-      · rfl
+private theorem after_map {γ δ : Type} (f : γ → δ) : ∀ (p : WordQueryComp Unit γ)
+    (h : Interaction.History),
+    Interaction.after (f <$> p) h = (Interaction.after p h).map (f <$> ·)
+  | .pure _, [] | .pure _, _ :: _ | .liftBind _ _, [] => rfl
+  | .liftBind q next, x :: h => by
+    change (if x.1 = q.2 then Interaction.after (f <$> next x.2) h else none) =
+      Option.map (f <$> ·) (if x.1 = q.2 then Interaction.after (next x.2) h else none)
+    split_ifs <;> simp [after_map f (next x.2) h]
 
 private theorem exists_transcript_ge_of_after {γ : Type} (p : WordQueryComp Unit γ)
     (h : Interaction.History) (tr : OracleComp.Transcript (fun _ : Unit × List Bool => List Bool))
@@ -392,58 +290,43 @@ private theorem exists_transcript_ge_of_after {γ : Type} (p : WordQueryComp Uni
       ((OracleComp.interpret (OracleComp.withTranscript oracle) p).run (h, tr)).support ∧
       tr.length + h.length + 1 ≤ tr'.length := by
   intro oracle
+  have hstep {m₀ y₀ h₀ h₁ tr₀} {cont : List Bool → WordQueryComp Unit γ}
+      (ho : oracle ((), m₀) h₀ = PMF.pure (y₀, h₁)) :
+      (OracleComp.interpret (OracleComp.withTranscript oracle)
+        (PFunctor.FreeM.liftBind ((), m₀) cont)).run (h₀, tr₀) =
+      (OracleComp.interpret (OracleComp.withTranscript oracle) (cont y₀)).run
+        (h₁, ⟨((), m₀), y₀⟩ :: tr₀) := by
+    rw [show (PFunctor.FreeM.liftBind ((), m₀) cont : WordQueryComp Unit γ) =
+        OracleComp.query ((), m₀) >>= cont from rfl,
+      OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
+    simp [OracleComp.withTranscript, StateT.run, ho, Probability.PMF.monad_bind_eq_bind]
   induction h generalizing p tr with
   | nil =>
     rw [Interaction.after_nil, Option.some.injEq] at hafter
     obtain ⟨⟨out, s', tr'⟩, hmem⟩ := PMF.support_nonempty
       ((OracleComp.interpret (OracleComp.withTranscript oracle) (next [])).run
         ([], ⟨((), m), []⟩ :: tr))
-    have hmem' := hmem
-    rw [OracleComp.run_interpret_withTranscript_append, PMF.mem_support_map_iff] at hmem'
-    obtain ⟨⟨_, _, fresh⟩, _, hrec⟩ := hmem'
-    have hlen := congrArg (List.length ·.2.2) hrec
-    simp only [List.length_append, List.length_cons] at hlen
-    refine ⟨out, s', tr', ?_, by simp only [List.length_nil]; omega⟩
-    have hwt : (OracleComp.withTranscript oracle ((), m)).run ([], tr) =
-        PMF.pure ([], [], ⟨((), m), []⟩ :: tr) := by
-      simp [OracleComp.withTranscript, oracle, StateT.run]
-    rw [hafter]
-    change (out, s', tr') ∈ ((OracleComp.interpret (OracleComp.withTranscript oracle)
-      (OracleComp.query ((), m) >>= next)).run ([], tr)).support
-    rwa [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind, hwt,
-      Probability.PMF.monad_bind_eq_bind, PMF.pure_bind]
+    obtain ⟨⟨_, _, fresh⟩, _, hrec⟩ := (PMF.mem_support_map_iff _ _ _).1
+      (OracleComp.run_interpret_withTranscript_append .. ▸ hmem)
+    have hlen : fresh.length + (tr.length + 1) = tr'.length := by
+      simpa using congrArg (List.length ·.2.2) hrec
+    exact ⟨out, s', tr', by rwa [hafter, hstep rfl], by simp only [List.length_nil]; omega⟩
   | cons e h ih =>
-    obtain ⟨m', y'⟩ := e
-    cases p with
-    | pure _ => simp at hafter
-    | liftBind q cont =>
-      obtain ⟨⟨⟩, m0⟩ := q
-      change (if m' = m0 then Interaction.after (cont y') h else none) = _ at hafter
+    rcases p with _ | ⟨⟨⟨⟩, m0⟩, cont⟩
+    · simp at hafter
+    · change (if e.1 = m0 then Interaction.after (cont e.2) h else none) = _ at hafter
       split_ifs at hafter with hm
-      · subst hm
-        obtain ⟨out, s', tr', hmem, hlen⟩ := ih (cont y') (⟨((), m'), y'⟩ :: tr) hafter
-        refine ⟨out, s', tr', ?_, by simp only [List.length_cons] at hlen ⊢; omega⟩
-        have hwt : (OracleComp.withTranscript oracle ((), m')).run ((m', y') :: h, tr) =
-            PMF.pure (y', h, ⟨((), m'), y'⟩ :: tr) := by
-          simp [OracleComp.withTranscript, oracle, StateT.run]
-        change (out, s', tr') ∈ ((OracleComp.interpret (OracleComp.withTranscript oracle)
-          (OracleComp.query ((), m') >>= cont)).run ((m', y') :: h, tr)).support
-        rwa [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind, hwt,
-          Probability.PMF.monad_bind_eq_bind, PMF.pure_bind]
+      subst hm
+      obtain ⟨out, s', tr', hmem, hlen⟩ := ih (cont e.2) (⟨((), e.1), e.2⟩ :: tr) hafter
+      exact ⟨out, s', tr', by rwa [hstep rfl], by simp only [List.length_cons] at hlen ⊢; omega⟩
 
 private theorem after_eq_liftBind_of_outcome_ask {p : WordQueryComp Unit Bool}
     {h : Interaction.History} {m : List Bool} (hm : Interaction.outcome p h = .ask m) :
     ∃ cont, Interaction.after p h = some (.liftBind ((), m) cont) := by
   unfold Interaction.outcome at hm
-  cases ha : Interaction.after p h with
-  | none => simp [ha] at hm
-  | some p0 =>
-    cases p0 with
-    | pure _ => simp [ha] at hm
-    | liftBind q cont =>
-      obtain ⟨⟨⟩, m0⟩ := q
-      simp only [ha, Interaction.Outcome.ask.injEq] at hm
-      exact ⟨cont, hm ▸ rfl⟩
+  rcases ha : Interaction.after p h with _ | _ | ⟨⟨⟨⟩, _⟩, cont⟩ <;>
+    simp only [ha, Interaction.Outcome.ask.injEq, reduceCtorEq] at hm
+  exact ⟨cont, hm ▸ rfl⟩
 
 /-- If a machine-realized oracle verifier has query budget `D`, its fixed-coin family has
 `rounds` bounded by `D`. -/
@@ -462,48 +345,38 @@ private theorem isBounded_coinFamily_of_isQueryBounded {k : ℕ} {Control : Type
     Interaction.IsBounded (Interaction.coinFamily MUnit t x) D t where
   rounds r₀ h m hm := by
     by_contra hge
-    have hD : D ≤ h.length := Nat.le_of_not_lt hge
     obtain ⟨cont, hah⟩ := after_eq_liftBind_of_outcome_ask hm
     rw [Interaction.coinFamily, Interaction.coinProgram, after_map] at hah
-    cases hcore : Interaction.after
+    rcases hcore : Interaction.after
         ((List.ofFn r₀).foldlM (Interaction.coinStep MUnit t)
           (Turing.MultiTapeMachine.FiniteConfig.init MUnit.initial x)) h with
-    | none => simp [hcore] at hah
-    | some pc =>
-      simp only [hcore, Option.map_some, Option.some.injEq] at hah
-      cases pc with
-      | pure _ => cases hah
-      | liftBind q' cont' =>
-        obtain ⟨⟨⟩, m'⟩ := q'
-        have hmap : Interaction.after
-            ((fun cfg => cfg.tapes.output) <$>
-              (List.ofFn r₀).foldlM (Interaction.coinStep MUnit t)
-                (Turing.MultiTapeMachine.FiniteConfig.init MUnit.initial x)) h =
-            some (.liftBind ((), m') fun y => (fun cfg => cfg.tapes.output) <$> cont' y) := by
-          rw [after_map, hcore]; rfl
-        let oracle : Unit × List Bool → StateT Interaction.History PMF (List Bool) :=
-          fun _ rem => match rem with
-            | [] => PMF.pure ([], [])
-            | (_, y) :: rem' => PMF.pure (y, rem')
-        obtain ⟨out, s', tr, hmem, htr⟩ := exists_transcript_ge_of_after _ h [] m' _ hmap
-        have hmemM : (out, s', tr) ∈
-            ((OracleComp.interpret
-              (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-                (OracleComp.withTranscript oracle))
-              (MUnit.runOracle t x)).run (h, [])).support := by
-          rw [Interaction.run_interpret_runOracle_eq_coins, PMF.mem_support_bind_iff]
-          exact ⟨List.ofFn r₀,
-            by rw [BitString.uniformList, PMF.mem_support_map_iff]; exact ⟨r₀, by simp, rfl⟩,
-            hmem⟩
-        rw [← hreal _ (OracleComp.withTranscript oracle) (h, []), OracleComp.interpret_map,
-          StateT.run_map, _root_.PMF.monad_map_eq_map, PMF.mem_support_map_iff] at hmemM
-        obtain ⟨⟨res, sV, trV⟩, hmemV, hres⟩ := hmemM
-        rw [← ProbOracleComp.runWith_eq_run_interpret] at hmemV
-        have hlen := hbound.length_transcript_le oracle hmemV
-        have htrV : trV = tr := congrArg (·.2.2) hres
-        rw [htrV] at hlen
-        simp only [List.length_nil] at htr
-        omega
+      _ | _ | ⟨⟨⟨⟩, m'⟩, cont'⟩
+    · simp [hcore] at hah
+    · simp only [hcore, Option.map_some, Option.some.injEq] at hah
+      cases hah
+    · have hmap : Interaction.after ((fun cfg => cfg.tapes.output) <$>
+            (List.ofFn r₀).foldlM (Interaction.coinStep MUnit t)
+              (Turing.MultiTapeMachine.FiniteConfig.init MUnit.initial x)) h =
+          some (.liftBind ((), m') fun y => (fun cfg => cfg.tapes.output) <$> cont' y) :=
+        (after_map _ _ _).trans (by rw [hcore]; rfl)
+      let oracle : Unit × List Bool → StateT Interaction.History PMF (List Bool) :=
+        fun _ rem => match rem with | [] => PMF.pure ([], []) | (_, y) :: rem' => PMF.pure (y, rem')
+      obtain ⟨out, s', tr, hmem, htr⟩ := exists_transcript_ge_of_after _ h [] m' _ hmap
+      have hmemM := (PMF.mem_support_bind_iff (BitString.uniformList t)
+        (fun coins => (OracleComp.interpret (OracleComp.withTranscript oracle)
+          ((fun cfg => cfg.tapes.output) <$>
+            coins.foldlM (Interaction.coinStep MUnit t)
+              (Turing.MultiTapeMachine.FiniteConfig.init MUnit.initial x))).run (h, []))
+        (out, s', tr)).2 ⟨List.ofFn r₀, (PMF.mem_support_map_iff ..).2 ⟨r₀, by simp, rfl⟩, hmem⟩
+      rw [← Interaction.run_interpret_runOracle_eq_coins,
+        ← hreal _ (OracleComp.withTranscript oracle) (h, []), OracleComp.interpret_map,
+        StateT.run_map, _root_.PMF.monad_map_eq_map, PMF.mem_support_map_iff] at hmemM
+      obtain ⟨⟨_, _, trV⟩, hmemV, hres⟩ := hmemM
+      have hlen := hbound.length_transcript_le oracle
+        (ProbOracleComp.runWith_eq_run_interpret .. ▸ hmemV)
+      have htrV : trV = tr := congrArg (·.2.2) hres
+      simp only [htrV, List.length_nil] at hlen htr
+      omega
   message := (Interaction.isBounded_coinFamily MUnit t x).message
   reply := (Interaction.isBounded_coinFamily MUnit t x).reply
 
@@ -532,45 +405,34 @@ private theorem computableInPolyTime_simMsg {enc : α ↪ List Bool} {k : ℕ} {
     [Finite Control] (MUnit : Turing.MultiTapePTM k Bool Control Unit) {t : ℕ → ℕ}
     (ht : ComputableInPolyTime t encUnary encUnary) :
     ComputableInPolyTime (simMsg enc MUnit t) (IPGame.encMsgInput enc) encBits := by
-  have hhist : ComputableInPolyTime
-      (fun x : α × List Bool × ℕ × List Bool => extractHistory (t (enc x.1).length) x.2.2.2)
-      (IPGame.encMsgInput enc) Interaction.encHistory :=
-    computableInPolyTime_extractHistory (by polytime [IPGame.encMsgInput])
-      (by polytime [IPGame.encMsgInput])
+  have hhist := computableInPolyTime_extractHistory
+    (encIn := IPGame.encMsgInput enc) (t := fun x => t (enc x.1).length) (p := fun x => x.2.2.2)
+    (by polytime [IPGame.encMsgInput]) (by polytime [IPGame.encMsgInput])
   have halive := Interaction.computableInPolyTime_aliveRun (fun _ _ => true) id MUnit
     (encEntry := encProd encBits encBits) (fun _ => .const true) .id'
-  have henc := computableInPolyTime_encodeWord
-  polytime [simMsg, IPGame.encMsgInput]
+  polytime [simMsg, IPGame.encMsgInput, Interaction.encodeWord]
 
 private theorem computableInPolyTime_simDec {enc : α ↪ List Bool} {k : ℕ} {Control : Type}
     [Finite Control] (MUnit : Turing.MultiTapePTM k Bool Control Unit) {t : ℕ → ℕ}
     (ht : ComputableInPolyTime t encUnary encUnary) :
     ComputableInPolyTime (simDec enc MUnit t) (IPGame.encDecInput enc) encBool := by
-  have ha : ComputableInPolyTime (fun x : α × List Bool × List Bool => x.1)
-      (IPGame.encDecInput enc) enc := .fst _ _
-  have hxa := ha.encoding_comp
-  have hc : ComputableInPolyTime (fun x : α × List Bool × List Bool => x.2.1)
-      (IPGame.encDecInput enc) encBits := (ComputableInPolyTime.snd _ _).fst'
-  have hp : ComputableInPolyTime (fun x : α × List Bool × List Bool => x.2.2)
-      (IPGame.encDecInput enc) encBits := (ComputableInPolyTime.snd _ _).snd'
-  have hh := computableInPolyTime_extractHistory
-    (ht.comp ((ComputableInPolyTime.encoding_length enc).comp ha)) hp
-  exact ((Interaction.computableInPolyTime_accepts (fun _ _ => true) id MUnit
-      (encEntry := encProd encBits encBits) (fun _ => .const true) .id').comp
-    (hxa.prod (hc.prod hh))).of_enc_eq fun _ => rfl
+  have hhist := computableInPolyTime_extractHistory
+    (encIn := IPGame.encDecInput enc) (t := fun x => t (enc x.1).length) (p := fun x => x.2.2)
+    (by polytime [IPGame.encDecInput]) (by polytime [IPGame.encDecInput])
+  have hacc := Interaction.computableInPolyTime_accepts (fun _ _ => true) id MUnit
+    (encEntry := encProd encBits encBits) (fun _ => .const true) .id'
+  polytime [simDec, IPGame.encDecInput]
 
 private noncomputable def simGameShape (t q : ℕ) : GameShape :=
   (List.replicate q [(.verifier, t + 2), (.prover, t + 1)]).flatten
 
-private theorem map_fst_replicate_pair {β : Type} (v p : β) (q : ℕ) :
+private theorem map_fst_replicate_pair {β : Type} (v p : β) : ∀ q : ℕ,
     ((List.replicate q [(GamePlayer.verifier, v), (.prover, p)]).flatten).map Prod.fst =
-      GamePlayer.alternating .verifier (2 * q) := by
-  induction q with
-  | zero => rfl
-  | succ q ih =>
-    rw [show 2 * (q + 1) = 2 * q + 2 by omega]
-    simpa [List.replicate_succ, List.flatten_cons, GamePlayer.alternating,
-      GamePlayer.other] using ih
+      GamePlayer.alternating .verifier (2 * q)
+  | 0 => rfl
+  | q + 1 => by
+    simpa [Nat.mul_succ, List.replicate_succ, List.flatten_cons, GamePlayer.alternating_add_two,
+      GamePlayer.other] using map_fst_replicate_pair v p q
 
 private def HistLive (t : ℕ) (p : List Bool) (h : Interaction.History) : Prop :=
   ∀ rem, extractHistory t (p ++ rem) =
@@ -579,43 +441,30 @@ private def HistLive (t : ℕ) (p : List Bool) (h : Interaction.History) : Prop 
 private def HistStopped (t : ℕ) (p : List Bool) (h : Interaction.History) : Prop :=
   ∀ rem, extractHistory t (p ++ rem) = h
 
-private theorem histLive_nil (t : ℕ) : HistLive t [] [] := fun rem => by rfl
-
 private theorem histLive_extract {t : ℕ} {p : List Bool} {h : Interaction.History}
-    (hp : HistLive t p h) :
-    extractHistory t p = h := by
+    (hp : HistLive t p h) : extractHistory t p = h := by
   simpa only [List.append_nil, foldl_extractStep_nil] using hp []
-
-private theorem histStopped_extract {t : ℕ} {p : List Bool} {h : Interaction.History}
-    (hp : HistStopped t p h) :
-    extractHistory t p = h := by
-  simpa only [List.append_nil] using hp []
 
 private theorem histLive_append_true {t : ℕ} {p v w : List Bool} {h : Interaction.History}
     (hp : HistLive t p h) (hv : v.length = t + 2) (hw : w.length = t + 1)
     (htr : v.headD false = true) :
     HistLive t (p ++ v ++ w)
-      (h ++ [(Interaction.decodeWord (v.drop 1), Interaction.decodeWord w)]) := by
-  intro rem
-  have hhp := hp (v ++ w ++ rem)
-  rw [← List.append_assoc p (v ++ w) rem, ← List.append_assoc p v w] at hhp
-  rw [hhp]
-  exact foldl_extractStep_step_true h hv hw htr
+      (h ++ [(Interaction.decodeWord (v.drop 1), Interaction.decodeWord w)]) := fun rem => by
+  rw [List.append_assoc p v w, List.append_assoc, hp]
+  have h1 := foldl_extractStep_append t (v ++ w ++ rem).length v w rem h hv hw
+    (by simp only [List.length_append, hv, hw]; omega)
+  simp only [htr, ↓reduceIte] at h1
+  exact h1.trans (foldl_extractStep_length_ge t _ rem.length rem _
+    (by simp only [List.length_append, hv, hw]; omega) le_rfl)
 
 private theorem histLive_append_false {t : ℕ} {p v w : List Bool} {h : Interaction.History}
     (hp : HistLive t p h) (hv : v.length = t + 2) (hw : w.length = t + 1)
     (hf : v.headD false = false) :
-    HistStopped t (p ++ v ++ w) h := by
-  intro rem
-  have hhp := hp (v ++ w ++ rem)
-  rw [← List.append_assoc p (v ++ w) rem, ← List.append_assoc p v w] at hhp
-  rw [hhp]
-  exact foldl_extractStep_step_false h hv hw hf
-
-private theorem histStopped_append {t : ℕ} {p ext : List Bool} {h : Interaction.History}
-    (hp : HistStopped t p h) :
-    HistStopped t (p ++ ext) h := fun rem => by
-  rw [List.append_assoc, hp]
+    HistStopped t (p ++ v ++ w) h := fun rem => by
+  rw [List.append_assoc, List.append_assoc, hp]
+  simpa only [List.append_assoc, hf, Bool.false_eq_true, ↓reduceIte] using
+    foldl_extractStep_append t (v ++ w ++ rem).length v w rem h hv hw
+      (by simp only [List.length_append, hv, hw]; omega)
 
 private theorem simMsg_of_outcome_ask {enc : α ↪ List Bool} {k : ℕ} {Control : Type}
     (MUnit : Turing.MultiTapePTM k Bool Control Unit) (t : ℕ → ℕ) (a : α)
@@ -626,17 +475,12 @@ private theorem simMsg_of_outcome_ask {enc : α ↪ List Bool} {k : ℕ} {Contro
     simMsg enc MUnit t (a, List.ofFn c, j, p) =
       [true] ++ Interaction.encodeWord (t (enc a).length) m := by
   have hc := Interaction.outcome_coinProgram MUnit (t (enc a).length) (enc a) (List.ofFn c) h
-  change Interaction.outcome (Interaction.coinFamily MUnit (t (enc a).length) (enc a) c) h = _ at hc
-  rw [hout] at hc
-  have hsim : Interaction.simulate MUnit (List.ofFn c).length (enc a) (List.ofFn c) h =
-      .error (some m) := by
-    rw [List.length_ofFn]
-    rcases hs : Interaction.simulate MUnit (t (enc a).length) (enc a) (List.ofFn c) h with
-      (_ | m') | ⟨cfg, _ | ⟨e, rest⟩⟩ <;>
-      simp_all [Except.map, Interaction.replayOutcome]
-  obtain ⟨_, _, hcfg, hm⟩ := Interaction.aliveRun_of_simulate_error_some MUnit hsim
-  dsimp only [simMsg]
-  rw [hp, hcfg, hm]
+  rw [show Interaction.coinProgram _ _ _ _ = Interaction.coinFamily _ _ _ _ from rfl, hout] at hc
+  rcases hs : Interaction.simulate MUnit (t (enc a).length) (enc a) (List.ofFn c) h with
+    (_ | m') | ⟨_, _ | ⟨_, _⟩⟩ <;> simp_all [Except.map, Interaction.replayOutcome]
+  obtain ⟨_, _, hcfg, hm⟩ := Interaction.aliveRun_of_simulate_error_some MUnit
+    (by rwa [List.length_ofFn])
+  simp only [simMsg, hp, hcfg, hm, Bool.false_eq_true, ↓reduceIte]
   rfl
 
 private theorem simMsg_of_outcome_done {enc : α ↪ List Bool} {k : ℕ} {Control : Type}
@@ -648,35 +492,21 @@ private theorem simMsg_of_outcome_done {enc : α ↪ List Bool} {k : ℕ} {Contr
     simMsg enc MUnit t (a, List.ofFn c, j, p) =
       List.replicate (t (enc a).length + 2) false := by
   have hc := Interaction.outcome_coinProgram MUnit (t (enc a).length) (enc a) (List.ofFn c) h
-  change Interaction.outcome (Interaction.coinFamily MUnit (t (enc a).length) (enc a) c) h = _ at hc
-  rw [hout] at hc
-  have hsim : ∃ cfg,
-      Interaction.simulate MUnit (List.ofFn c).length (enc a) (List.ofFn c) h = .ok (cfg, []) := by
-    rw [List.length_ofFn]
-    rcases hs : Interaction.simulate MUnit (t (enc a).length) (enc a) (List.ofFn c) h with
-      (_ | _) | ⟨cfg, _ | _⟩ <;>
-      simp_all [Except.map, Interaction.replayOutcome]
-  obtain ⟨_, hcfg⟩ := hsim
-  dsimp only [simMsg]
-  rw [hp, Interaction.aliveRun_of_simulate_ok MUnit hcfg]
-  rfl
+  rw [show Interaction.coinProgram _ _ _ _ = Interaction.coinFamily _ _ _ _ from rfl, hout] at hc
+  rcases hs : Interaction.simulate MUnit (t (enc a).length) (enc a) (List.ofFn c) h with
+    (_ | _) | ⟨cfg, _ | _⟩ <;> simp_all [Except.map, Interaction.replayOutcome]
+  have hcfg := Interaction.aliveRun_of_simulate_ok MUnit
+    (by rwa [List.length_ofFn] :
+      Interaction.simulate MUnit (List.ofFn c).length (enc a) (List.ofFn c) h = .ok (cfg, []))
+  simp only [simMsg, hp, hcfg, ↓reduceIte]
 
 private theorem after_eq_pure_of_outcome_done {p : WordQueryComp Unit Bool}
     {h : Interaction.History} {b : Bool} (hb : Interaction.outcome p h = .done b) :
     Interaction.after p h = some (.pure b) := by
   unfold Interaction.outcome at hb
-  cases ha : Interaction.after p h with
-  | none => simp only [ha, reduceCtorEq] at hb
-  | some p0 =>
-    cases p0 with
-    | pure _ =>
-      simp only [ha, Interaction.Outcome.done.injEq] at hb
-      exact hb ▸ rfl
-    | liftBind _ _ => simp only [ha, reduceCtorEq] at hb
-
-private theorem acceptFrom_pure_bool (P : Prover Unit) (s : P.State) (b : Bool) :
-    Interaction.acceptFrom P s (some (.pure b)) = if b = true then 1 else 0 := by
-  cases b <;> simp [Interaction.acceptFrom]
+  rcases ha : Interaction.after p h with _ | _ | ⟨_, _⟩ <;>
+    simp only [ha, Interaction.Outcome.done.injEq, reduceCtorEq] at hb
+  exact hb ▸ rfl
 
 private theorem simDec_eq_of_outcome_done {enc : α ↪ List Bool} {k : ℕ} {Control : Type}
     (MUnit : Turing.MultiTapePTM k Bool Control Unit) (t : ℕ → ℕ) (a : α)
@@ -684,15 +514,11 @@ private theorem simDec_eq_of_outcome_done {enc : α ↪ List Bool} {k : ℕ} {Co
     (hp : extractHistory (t (enc a).length) p = h)
     (hout : Interaction.outcome (Interaction.coinFamily MUnit (t (enc a).length) (enc a) c) h =
       .done b) :
-    simDec enc MUnit t (a, List.ofFn c, p) = b := by
-  dsimp only [simDec]
-  rw [hp]
-  have hiff := Interaction.accepts_eq_true_iff MUnit (enc a) (List.ofFn c) h
-  rw [List.length_ofFn] at hiff
-  change Interaction.accepts (fun _ _ => true) id MUnit (enc a) (List.ofFn c) h = true ↔
-      Interaction.outcome (Interaction.coinFamily MUnit (t (enc a).length) (enc a) c) h =
-        .done true at hiff
-  exact Bool.eq_iff_iff.2 (hiff.trans (by simp only [hout, Interaction.Outcome.done.injEq]))
+    simDec enc MUnit t (a, List.ofFn c, p) = b :=
+  Bool.eq_iff_iff.2 (by
+    rw [Interaction.coinFamily] at hout
+    simpa only [simDec, hp, List.length_ofFn, hout, Interaction.Outcome.done.injEq] using
+      Interaction.accepts_eq_true_iff MUnit (enc a) (List.ofFn c) h)
 
 private theorem trace_sim_eq {enc : α ↪ List Bool} {k : ℕ} {Control : Type}
     (MUnit : Turing.MultiTapePTM k Bool Control Unit) (t : ℕ → ℕ) (a : α)
@@ -722,104 +548,67 @@ private theorem trace_sim_eq {enc : α ↪ List Bool} {k : ℕ} {Control : Type}
               PGame (simGameShape (t (enc a).length) rem) j p) = true then 1 else 0 := by
   let t_n := t (enc a).length
   let F := Interaction.coinFamily MUnit t_n (enc a)
+  let sm' j' p' := simMsg enc MUnit t (a, List.ofFn c, j', p')
   intro rem
   induction rem with
   | zero =>
     intro j p h s hinv
-    have hdone : ∃ b, Interaction.outcome (F c) h = .done b := by
-      rcases hinv with ⟨_, _, hlen, hvalid⟩ | ⟨_, hb⟩
-      · cases ho : Interaction.outcome (F c) h with
-        | invalid => exact absurd ho hvalid
-        | done b => exact ⟨b, rfl⟩
-        | ask m =>
-          have hlt := hF.rounds c h m ho
-          omega
-      · exact hb
-    obtain ⟨b, hb⟩ := hdone
-    have hex : extractHistory t_n p = h := by
-      rcases hinv with ⟨_, hl, _, _⟩ | ⟨hs, _⟩
-      · exact histLive_extract hl
-      · exact histStopped_extract hs
-    have hrunNil : IPGame.run (fun j' p' => simMsg enc MUnit t (a, List.ofFn c, j', p')) PGame
-        (simGameShape t_n 0) j p = [] := rfl
-    rw [hrunNil, List.append_nil, after_eq_pure_of_outcome_done hb, acceptFrom_pure_bool,
-      simDec_eq_of_outcome_done MUnit t a c hex hb]
+    obtain ⟨b, hb⟩ : ∃ b, Interaction.outcome (F c) h = .done b := hinv.elim
+      (fun ⟨_, _, hlen, hvalid⟩ => match ho : Interaction.outcome (F c) h with
+        | .invalid => absurd ho hvalid
+        | .done b => ⟨b, rfl⟩
+        | .ask m => absurd (hF.rounds c h m ho) (by omega)) (·.2)
+    rw [show IPGame.run sm' PGame (simGameShape t_n 0) j p = [] from rfl, List.append_nil,
+      after_eq_pure_of_outcome_done hb,
+      simDec_eq_of_outcome_done MUnit t a c
+        (hinv.elim (fun h => histLive_extract h.2.1) (fun h => by simpa using h.1 [])) hb]
+    cases b <;> simp [Interaction.acceptFrom]
   | succ rem ih =>
     intro j p h s hinv
-    have hrunCons : ∀ v w,
-        v = List.ofFn (BitString.ofList (t_n + 2) (simMsg enc MUnit t (a, List.ofFn c, j, p))) →
-        w = List.ofFn (BitString.ofList (t_n + 1) (PGame (j + 1) (p ++ v))) →
-        p ++ IPGame.run (fun j' p' => simMsg enc MUnit t (a, List.ofFn c, j', p')) PGame
-            (simGameShape t_n (rem + 1)) j p =
-          (p ++ v ++ w) ++
-            IPGame.run (fun j' p' => simMsg enc MUnit t (a, List.ofFn c, j', p')) PGame
-              (simGameShape t_n rem) (j + 2) (p ++ v ++ w) := by
-      intro v w hv hw
-      have hsh : simGameShape t_n (rem + 1) =
-          (.verifier, t_n + 2) :: (.prover, t_n + 1) :: simGameShape t_n rem := rfl
-      rw [hsh]
-      simp only [IPGame.run, List.append_assoc, ← hv, ← hw]
-    have hdoneStep : ∀ {b : Bool}, Interaction.outcome (F c) h = .done b →
-        extractHistory t_n p = h →
-        let pad := List.replicate (t_n + 2) false
-        let w := List.ofFn (BitString.ofList (t_n + 1) (PGame (j + 1) (p ++ pad)))
-        HistStopped t_n (p ++ pad ++ w) h →
-        Interaction.acceptFrom PUnit s (Interaction.after (F c) h) =
-          if simDec enc MUnit t (a, List.ofFn c,
-              p ++ IPGame.run (fun j' p' => simMsg enc MUnit t (a, List.ofFn c, j', p'))
-                PGame (simGameShape t_n (rem + 1)) j p) = true then 1 else 0 := by
-      intro b hb hex pad w hs'
-      have hv : pad = List.ofFn (BitString.ofList (t_n + 2)
-          (simMsg enc MUnit t (a, List.ofFn c, j, p))) := by
-        rw [simMsg_of_outcome_done MUnit t a c j hex hb,
-          BitString.ofFn_ofList (List.length_replicate)]
-      rw [hrunCons _ w hv rfl]
-      exact ih (j + 2) (p ++ pad ++ w) h s (Or.inr ⟨hs', b, hb⟩)
+    have hrunCons {v} (hv : sm' j p = v) (hvlen : v.length = t_n + 2) :
+        let p' := p ++ v ++ List.ofFn (BitString.ofList (t_n + 1) (PGame (j + 1) (p ++ v)))
+        p ++ IPGame.run sm' PGame (simGameShape t_n (rem + 1)) j p =
+          p' ++ IPGame.run sm' PGame (simGameShape t_n rem) (j + 2) p' := by
+      simp only [simGameShape, List.replicate_succ, List.flatten_cons, List.cons_append,
+        List.nil_append, IPGame.run, hv, BitString.ofFn_ofList hvlen, List.append_assoc]
     rcases hinv with ⟨hm, hl, hlen, hvalid⟩ | ⟨hs, b, hb⟩
     · have hex := histLive_extract hl
       cases ho : Interaction.outcome (F c) h with
       | invalid => exact absurd ho hvalid
       | done b =>
-        exact hdoneStep ho hex (histLive_append_false hl List.length_replicate List.length_ofFn rfl)
+        rw [hrunCons (simMsg_of_outcome_done MUnit t a c j hex ho) List.length_replicate]
+        exact ih (j + 2) _ h s (Or.inr
+          ⟨histLive_append_false hl List.length_replicate List.length_ofFn rfl, b, ho⟩)
       | ask m =>
-        have hmLen : m.length ≤ t_n := hF.message c h m ho
         set v := [true] ++ Interaction.encodeWord t_n m
         have hvlen : v.length = t_n + 2 := by
-          simp only [v, List.length_append, List.length_singleton,
-            Interaction.length_encodeWord hmLen]; omega
+          simp only [v, t_n, List.length_append, List.length_singleton,
+            Interaction.length_encodeWord (hF.message c h m ho)]; omega
         set w := List.ofFn (BitString.ofList (t_n + 1) (PGame (j + 1) (p ++ v)))
-        have hv : v = List.ofFn (BitString.ofList (t_n + 2)
-            (simMsg enc MUnit t (a, List.ofFn c, j, p))) := by
-          rw [simMsg_of_outcome_ask MUnit t a c j hex ho, BitString.ofFn_ofList hvlen]
         obtain ⟨s', hresp, hm'⟩ := hstep j p h s m hm hl ho
-        have hdecv : Interaction.decodeWord (v.drop 1) = m := by
-          simp only [v, List.singleton_append, List.drop_succ_cons, List.drop_zero,
-            Interaction.decodeWord_encodeWord]
         have hl' : HistLive t_n (p ++ v ++ w) (h ++ [(m, Interaction.decodeWord w)]) := by
-          simpa only [hdecv] using histLive_append_true hl hvlen List.length_ofFn rfl
+          simpa only [v, List.singleton_append, List.drop_succ_cons, List.drop_zero,
+            Interaction.decodeWord_encodeWord] using
+              histLive_append_true hl hvlen List.length_ofFn rfl
         obtain ⟨cont, hah⟩ := after_eq_liftBind_of_outcome_ask ho
         have hafter : Interaction.after (F c) (h ++ [(m, Interaction.decodeWord w)]) =
             some (cont (Interaction.decodeWord w)) := by
           rw [Interaction.after_append, hah]
-          change (if m = m then
-            Interaction.after (cont (Interaction.decodeWord w)) [] else none) = _
-          simp only [↓reduceIte, Interaction.after_nil]
-        have haccept : Interaction.acceptFrom PUnit s (Interaction.after (F c) h) =
-            Interaction.acceptFrom PUnit s'
-              (Interaction.after (F c) (h ++ [(m, Interaction.decodeWord w)])) := by
-          rw [hah, show (PFunctor.FreeM.liftBind ((), m) cont : WordQueryComp Unit Bool) =
-              OracleComp.query ((), m) >>= cont from rfl, Interaction.acceptFrom,
-            OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind, StateT.run,
-            hresp, Probability.PMF.monad_bind_eq_bind, PMF.map_bind, PMF.pure_bind, hafter]; rfl
-        have hvalid' :
-            Interaction.outcome (F c) (h ++ [(m, Interaction.decodeWord w)]) ≠ .invalid := by
-          unfold Interaction.outcome; rw [hafter]; cases cont (Interaction.decodeWord w) <;> simp
-        rw [haccept, hrunCons v w hv rfl]
-        exact ih (j + 2) (p ++ v ++ w) (h ++ [(m, Interaction.decodeWord w)]) s'
-          (Or.inl ⟨hm', hl', by simp only [List.length_append, List.length_singleton]; omega,
-            hvalid'⟩)
-    · exact hdoneStep hb (histStopped_extract hs)
-        (by rw [List.append_assoc]; exact histStopped_append hs)
+          exact (ite_eq_left rfl).trans (Interaction.after_nil _)
+        rw [hah, show (PFunctor.FreeM.liftBind ((), m) cont : WordQueryComp Unit Bool) =
+            OracleComp.query ((), m) >>= cont from rfl, Interaction.acceptFrom,
+          OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind, StateT.run,
+          hresp, Probability.PMF.monad_bind_eq_bind, PMF.map_bind, PMF.pure_bind,
+          hrunCons (simMsg_of_outcome_ask MUnit t a c j hex ho) hvlen]
+        have hih := ih (j + 2) (p ++ v ++ w) (h ++ [(m, Interaction.decodeWord w)]) s'
+          (Or.inl ⟨hm', hl', by simp only [List.length_append, List.length_singleton]; omega, by
+            rw [Interaction.outcome, hafter]
+            cases cont (Interaction.decodeWord w) <;> simp⟩)
+        rwa [hafter] at hih
+    · rw [hrunCons (simMsg_of_outcome_done MUnit t a c j (by simpa using hs []) hb)
+        List.length_replicate]
+      exact ih (j + 2) _ h s
+        (Or.inr ⟨fun rem => by rw [List.append_assoc, List.append_assoc, hs], b, hb⟩)
 
 private noncomputable def proverOfGame (t_n : ℕ) (PGame : ℕ → List Bool → List Bool) :
     Prover Unit where
@@ -853,85 +642,55 @@ private theorem sim_bestCount_eq_value {enc : α ↪ List Bool} {k : ℕ} {Contr
         (t (enc a).length) D [] := by
   let t_n := t (enc a).length
   let F := Interaction.coinFamily MUnit t_n (enc a)
-  have hvalid0 : ∀ c, Interaction.outcome (F c) [] ≠ .invalid := fun c => by
-    unfold Interaction.outcome
-    rw [Interaction.after_nil]
-    cases F c <;> simp
-  have hsumOf : ∀ (PGame : ℕ → List Bool → List Bool) (PUnit : Prover Unit)
-      (Match : ℕ → List Bool → Interaction.History → PUnit.State → Prop),
-      Match 0 [] [] PUnit.init →
-      (∀ c j p h s m, Match j p h s → HistLive t_n p h →
+  let sm (c : BitString t_n) j p := simMsg enc MUnit t (a, List.ofFn c, j, p)
+  let sd (c : BitString t_n) tr := simDec enc MUnit t (a, List.ofFn c, tr)
+  have hsumOf (PGame : ℕ → List Bool → List Bool) (PUnit : Prover Unit)
+      (Match : ℕ → List Bool → Interaction.History → PUnit.State → Prop)
+      (hinit : Match 0 [] [] PUnit.init)
+      (hstep : ∀ c j p h s m, Match j p h s → HistLive t_n p h →
         Interaction.outcome (F c) h = .ask m →
         let v := [true] ++ Interaction.encodeWord t_n m
         let w := List.ofFn (BitString.ofList (t_n + 1) (PGame (j + 1) (p ++ v)))
         ∃ s', PUnit.respond ((), m) s = PMF.pure (Interaction.decodeWord w, s') ∧
-          Match (j + 2) (p ++ v ++ w) (h ++ [(m, Interaction.decodeWord w)]) s') →
+          Match (j + 2) (p ++ v ++ w) (h ++ [(m, Interaction.decodeWord w)]) s') :
       (∑ c : BitString t_n, Interaction.acceptFrom PUnit PUnit.init (some (F c))) =
         (#(univ.filter fun c : BitString t_n =>
-          simDec enc MUnit t (a, List.ofFn c,
-            IPGame.run (fun j p => simMsg enc MUnit t (a, List.ofFn c, j, p)) PGame
-              (simGameShape t_n D) 0 []) = true) : ENNReal) := by
-    intro PGame PUnit Match hinit hstep
+          sd c (IPGame.run (sm c) PGame (simGameShape t_n D) 0 []) = true) : ENNReal) := by
     rw [Finset.card_filter, Nat.cast_sum]
-    refine Finset.sum_congr rfl fun c _ => ?_
-    simpa only [Interaction.after_nil, List.nil_append, F, t_n, Nat.cast_ite, Nat.cast_one,
-      Nat.cast_zero] using trace_sim_eq MUnit t a hF c PGame PUnit Match (hstep c) D 0 [] []
-        PUnit.init (Or.inl ⟨hinit, histLive_nil t_n, by simp, hvalid0 c⟩)
+    exact Finset.sum_congr rfl fun c _ => by
+      simpa only [Interaction.after_nil, List.nil_append, F, t_n, sm, sd, Nat.cast_ite,
+        Nat.cast_one, Nat.cast_zero] using trace_sim_eq MUnit t a hF c PGame PUnit Match
+          (hstep c) D 0 [] [] PUnit.init (Or.inl ⟨hinit, fun _ => rfl, by simp, by
+            rw [Interaction.outcome, Interaction.after_nil]
+            cases Interaction.coinFamily MUnit (t (enc a).length) (enc a) c <;> simp⟩)
   apply le_antisymm
-  · obtain ⟨PGame, hP⟩ := IPGame.exists_card_filter_run_eq_bestCount
-      (fun (c : BitString t_n) j p => simMsg enc MUnit t (a, List.ofFn c, j, p))
-      (fun (c : BitString t_n) tr => simDec enc MUnit t (a, List.ofFn c, tr))
-      (simGameShape t_n D)
+  · obtain ⟨PGame, hP⟩ := IPGame.exists_card_filter_run_eq_bestCount sm sd (simGameShape t_n D)
     have hsum := hsumOf PGame (proverOfGame t_n PGame) (fun j p _ st => st = SimState.mk j p) rfl
-      fun _ j p _ _ m hm _ _ => ⟨_, by rw [hm]; rfl, rfl⟩
-    have hle := Interaction.sum_acceptFrom_le_value hF (proverOfGame t_n PGame)
-    rw [hsum, hP] at hle
-    exact_mod_cast hle
+      fun _ j p _ _ m hm _ _ => ⟨_, hm ▸ rfl, rfl⟩
+    exact_mod_cast (hP ▸ hsum ▸ Interaction.sum_acceptFrom_le_value hF (proverOfGame t_n PGame))
   · let PGame := gameProverOfOptimal F t_n D
     have hsum := hsumOf PGame (Interaction.optimalProver F t_n D) (fun _ _ h st => st = h) rfl
       fun c j p h s m hm hl ho => by
         set v := [true] ++ Interaction.encodeWord t_n m
-        have hvlen : v.length = t_n + 2 := by
-          have hmLen : m.length ≤ t_n := hF.message c h m ho
-          rw [show v = [true] ++ Interaction.encodeWord t_n m from rfl, List.length_append,
-            List.length_singleton, Interaction.length_encodeWord hmLen]
-          omega
         set y := Interaction.bestReply F t_n (D - h.length - 1) h m
-        have hyLen : y.length ≤ t_n :=
-          BitString.mem_shortWords.1 (Interaction.bestReply_mem F t_n _ h m)
-        have hP : PGame (j + 1) (p ++ v) = Interaction.encodeWord t_n y := by
-          dsimp only [PGame, gameProverOfOptimal]
-          have hsub : (p ++ v).length - (t_n + 2) = p.length := by
-            rw [List.length_append, hvlen]; omega
-          rw [hsub, List.take_left, List.drop_left, histLive_extract hl]
-          simp only [v, List.singleton_append, List.headD_cons, List.drop_succ_cons,
-            List.drop_zero, Interaction.decodeWord_encodeWord, ↓reduceIte]; rfl
         have hdecy : Interaction.decodeWord
             (List.ofFn (BitString.ofList (t_n + 1) (PGame (j + 1) (p ++ v)))) = y := by
-          rw [hP, BitString.ofFn_ofList (Interaction.length_encodeWord hyLen),
+          rw [show PGame (j + 1) (p ++ v) = Interaction.encodeWord t_n y by
+              dsimp only [PGame, gameProverOfOptimal]
+              rw [show (p ++ v).length - (t_n + 2) = p.length by
+                  simp only [v, t_n, List.length_append, List.length_singleton,
+                    Interaction.length_encodeWord (hF.message c h m ho)]; omega,
+                List.take_left, List.drop_left, histLive_extract hl]
+              simp only [v, List.singleton_append, List.headD_cons, List.drop_succ_cons,
+                List.drop_zero, Interaction.decodeWord_encodeWord, ↓reduceIte, y],
+            BitString.ofFn_ofList (Interaction.length_encodeWord
+              (BitString.mem_shortWords.1 (Interaction.bestReply_mem F t_n _ h m))),
             Interaction.decodeWord_encodeWord]
-        exact ⟨h ++ [(m, y)], by rw [hdecy, hm]; rfl, by rw [hdecy]⟩
-    have hcard := IPGame.card_filter_run_le_bestCount
-      (fun (c : BitString t_n) j p => simMsg enc MUnit t (a, List.ofFn c, j, p))
-      (fun (c : BitString t_n) tr => simDec enc MUnit t (a, List.ofFn c, tr))
-      (simGameShape t_n D) PGame
-    rwa [← Nat.cast_injective (hsum.symm.trans (Interaction.sum_acceptFrom_optimalProver hF))]
-
-private theorem two_div_three_le_iff_nat {m k : ℕ} :
-    (2 : ENNReal) / 3 ≤ (2 ^ k : ENNReal)⁻¹ * m ↔ 2 * 2 ^ k ≤ 3 * m := by
-  have hk : 2 ^ k ≠ 0 := (pow_pos two_pos _).ne'
-  rw [mul_comm, ← div_eq_mul_inv,
-    show (2 ^ k : ENNReal) = ((2 ^ k : ℕ) : ENNReal) by push_cast; rfl]
-  simpa only [Nat.cast_ofNat, Nat.mul_comm] using
-    ENNReal.natCast_div_le_natCast_div_iff three_ne_zero hk (a := 2) (c := m)
-
-private theorem le_one_div_three_iff_nat {m k : ℕ} :
-    (2 ^ k : ENNReal)⁻¹ * m ≤ 1 / 3 ↔ 3 * m ≤ 2 ^ k := by
-  have hk : 2 ^ k ≠ 0 := (pow_pos two_pos _).ne'
-  rw [mul_comm, ← div_eq_mul_inv,
-    show (2 ^ k : ENNReal) = ((2 ^ k : ℕ) : ENNReal) by push_cast; rfl]
-  simpa only [Nat.cast_one, Nat.cast_ofNat, one_mul, mul_comm 3 m] using
-    ENNReal.natCast_div_le_natCast_div_iff hk three_ne_zero (a := m) (c := 1)
+        refine ⟨h ++ [(m, y)], ?_, hdecy ▸ rfl⟩
+        rw [hm]
+        exact (congrArg (fun z => PMF.pure (z, h ++ [(m, y)])) hdecy).symm
+    exact Nat.cast_injective (hsum.symm.trans (Interaction.sum_acceptFrom_optimalProver hF)) ▸
+      IPGame.card_filter_run_le_bestCount sm sd (simGameShape t_n D) PGame
 
 private theorem sim_verifier_bounds {enc : α ↪ List Bool} {A : Set α}
     {verifier : α → FunctionOracleComp Unit Bool} {q : ℕ → ℕ}
@@ -960,38 +719,37 @@ private theorem sim_verifier_bounds {enc : α ↪ List Bool} {A : Set α}
             2 ^ tPoly.eval (enc a).length) := by
   obtain ⟨k, Control, hfin, MUnit, cM, dM, hreal⟩ := hV.exists_halting_polyClock
   let tPoly : Polynomial ℕ := Polynomial.C cM * (Polynomial.X + 1) ^ dM
-  have htEval : ∀ n, tPoly.eval n = cM * (n + 1) ^ dM := fun n => by
-    simp [tPoly]
-  have htPoly : ComputableInPolyTime tPoly.eval encUnary encUnary :=
-    ComputableInPolyTime.unary_eval tPoly
   refine ⟨k, Control, hfin, MUnit, tPoly,
-    ⟨computableInPolyTime_simMsg MUnit htPoly, computableInPolyTime_simDec MUnit htPoly⟩,
-    fun a => ?_⟩
+    ⟨computableInPolyTime_simMsg MUnit (.unary_eval tPoly),
+      computableInPolyTime_simDec MUnit (.unary_eval tPoly)⟩, fun a => ?_⟩
   set t_n := tPoly.eval (enc a).length
   set F := Interaction.coinFamily MUnit t_n (enc a)
-  have hreal_a : ∀ (S : Type) (oracle : Unit × List Bool → StateT S PMF (List Bool)) (s : S),
-      (OracleComp.interpret
-        (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) oracle)
-        (encBool <$> verifier a)).run s =
-      (OracleComp.interpret
-        (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) oracle)
-        (MUnit.runOracle t_n (enc a))).run s := fun S oracle s => by
-    dsimp only [t_n]
-    rw [← ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_map, htEval,
-      (hreal a S oracle s).1, ProbOracleComp.runWith_eq_run_interpret]
-  have hF : Interaction.IsBounded F (q (enc a).length) t_n :=
-    isBounded_coinFamily_of_isQueryBounded MUnit (hq a) hreal_a
+  have hreal_a (S : Type) (oracle : Unit × List Bool → StateT S PMF (List Bool)) (s : S) := by
+    have h1 := (hreal a S oracle s).1
+    rw [← ProbOracleComp.runWith_map, ProbOracleComp.runWith_eq_run_interpret,
+      ProbOracleComp.runWith_eq_run_interpret,
+      show cM * ((enc a).length + 1) ^ dM = t_n by simp [t_n, tPoly]] at h1
+    exact h1
+  have hF := isBounded_coinFamily_of_isQueryBounded MUnit (hq a) hreal_a
+  have hpow : (2 : ENNReal) ^ t_n = ((2 ^ t_n : ℕ) : ENNReal) := by norm_cast
   rw [sim_bestCount_eq_value MUnit tPoly.eval a hF]
-  refine ⟨fun ha => two_div_three_le_iff_nat.mp ?_, fun ha => le_one_div_three_iff_nat.mp ?_⟩
+  refine ⟨fun ha => ?_, fun ha => ?_⟩
   · obtain ⟨P, hP⟩ := hproof.complete a ha
-    rw [Interaction.acceptProb_eq_sum MUnit hreal_a P] at hP
-    exact hP.trans (mul_le_mul_right (Interaction.sum_acceptFrom_le_value hF P) _)
+    have hle := (Interaction.acceptProb_eq_sum MUnit hreal_a P ▸ hP).trans
+      (mul_le_mul_right (Interaction.sum_acceptFrom_le_value hF P) _)
+    rw [mul_comm, ← div_eq_mul_inv, hpow] at hle
+    simpa only [Nat.mul_comm _ 3] using
+      (ENNReal.natCast_div_le_natCast_div_iff three_ne_zero (pow_pos two_pos _).ne' (a := 2)).1
+        (by simpa using hle)
   · have hP := hproof.sound a ha (Interaction.optimalProver F t_n (q (enc a).length))
-    rw [Interaction.acceptProb_eq_sum MUnit hreal_a] at hP
-    change (2 ^ t_n : ENNReal)⁻¹ * ∑ r, Interaction.acceptFrom
-        (Interaction.optimalProver F t_n (q (enc a).length))
-        (Interaction.optimalProver F t_n (q (enc a).length)).init (some (F r)) ≤ 1 / 3 at hP
-    rwa [Interaction.sum_acceptFrom_optimalProver hF] at hP
+    rw [Interaction.acceptProb_eq_sum MUnit hreal_a,
+      show ∑ r, Interaction.acceptFrom (Interaction.optimalProver F t_n (q (enc a).length)) _
+        (some (Interaction.coinProgram MUnit t_n (enc a) (List.ofFn r))) = _ from
+        Interaction.sum_acceptFrom_optimalProver hF,
+      mul_comm, ← div_eq_mul_inv, hpow] at hP
+    simpa only [one_mul, Nat.mul_comm _ 3] using
+      (ENNReal.natCast_div_le_natCast_div_iff (pow_pos two_pos _).ne' three_ne_zero (c := 1)).1
+        (by simpa using hP)
 
 /-- Every polynomial-query oracle-PPT interactive proof embeds into `IP[2 * q(n)]` when `q` is
 computable in polynomial time. -/
@@ -999,33 +757,16 @@ private theorem IPPolyQueryBounded_subset_IPPolyRounds {enc : α ↪ List Bool} 
     (hqPoly : ComputableInPolyTime q encUnary encUnary) :
     IPPolyQueryBounded enc q ⊆ IPPolyRounds enc (fun n => 2 * q n) := by
   rintro A ⟨verifier, hV, hq, hproof⟩
-  obtain ⟨k, Control, _, MUnit, tPoly, ⟨hmsg, hdec⟩, hbounds⟩ :=
-    sim_verifier_bounds hV hq hproof
-  have hflat : ComputableInPolyTime (fun n => simGameShape (tPoly.eval n) (q n))
-      encUnary encGameShape := by
-    have htv : ComputableInPolyTime (fun x : ℕ × Bool => tPoly.eval x.1)
-        (encProd encUnary encBool) encUnary :=
-      (ComputableInPolyTime.unary_eval tPoly).comp (.fst _ _)
-    have hstep : ComputableInPolyTime
-        (fun x : ℕ × Bool => [(.verifier, tPoly.eval x.1 + 2), (.prover, tPoly.eval x.1 + 1)])
-        (encProd encUnary encBool) encGameShape :=
-      ((ComputableInPolyTime.const GamePlayer.verifier).prod (htv.unary_add' (.const 2))).cons'
-        (((ComputableInPolyTime.const GamePlayer.prover).prod (htv.unary_add' (.const 1))).cons'
-          (.const []))
-    refine (ComputableInPolyTime.flatMapWithInput
-      (f := fun n (_ : Bool) => [(.verifier, tPoly.eval n + 2), (.prover, tPoly.eval n + 1)])
-      (ComputableInPolyTime.replicate hqPoly (.const false)) hstep).of_enc_eq fun n =>
-        congrArg encGameShape (by
-          induction q n with
-          | zero => rfl
-          | succ _ ih =>
-            simp only [List.replicate_succ, List.flatMap_cons, List.flatten_cons, simGameShape]
-              at ih ⊢
-            exact congrArg ([(.verifier, tPoly.eval n + 2), (.prover, tPoly.eval n + 1)] ++ ·) ih)
+  obtain ⟨k, Control, _, MUnit, tPoly, ⟨hmsg, hdec⟩, hbounds⟩ := sim_verifier_bounds hV hq hproof
+  have htPoly : ComputableInPolyTime tPoly.eval encUnary encUnary := .unary_eval tPoly
   exact ⟨fun n => simGameShape (tPoly.eval n) (q n), tPoly.eval,
     simMsg enc MUnit tPoly.eval, simDec enc MUnit tPoly.eval,
-    fun n => map_fst_replicate_pair _ _ (q n), hflat,
-    ComputableInPolyTime.unary_eval tPoly, hmsg, hdec, hbounds⟩
+    fun n => map_fst_replicate_pair _ _ (q n),
+    (ComputableInPolyTime.flatMapWithInput (encA := encBool)
+      (f := fun n (_ : Bool) => [(.verifier, tPoly.eval n + 2), (.prover, tPoly.eval n + 1)])
+      (ComputableInPolyTime.replicate hqPoly (.const false)) (by polytime)).of_enc_eq fun n =>
+        congrArg encGameShape (by simp [simGameShape, List.flatMap_def]),
+    htPoly, hmsg, hdec, hbounds⟩
 
 end SimGame
 
@@ -1050,21 +791,14 @@ private noncomputable def oracleVerifier (enc : α ↪ List Bool) (g : ℕ → G
   let st ← OracleComp.iterate (q (enc a).length) (oracleStep enc g msg (a, c)) (SimState.mk 0 [])
   pure (dec (a, c, st.transcript))
 
-private theorem isQueryBounded_oracleStep (enc : α ↪ List Bool) (g : ℕ → GameShape)
-    (msg : α × List Bool × ℕ × List Bool → List Bool) (ac : α × List Bool) (st : SimState) :
-    (oracleStep enc g msg ac st).IsQueryBounded 1 := by
-  unfold oracleStep ProbOracleComp.IsQueryBounded
-  rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
-  exact ProbOracleComp.IsQueryBounded.query _
-
 private theorem isQueryBounded_oracleVerifier (enc : α ↪ List Bool) (g : ℕ → GameShape)
     (ρ q : ℕ → ℕ) (msg : α × List Bool × ℕ × List Bool → List Bool)
     (dec : α × List Bool × List Bool → Bool) (a : α) :
-    (oracleVerifier enc g ρ q msg dec a).IsQueryBounded (q (enc a).length) := by
-  unfold oracleVerifier ProbOracleComp.IsQueryBounded
-  refine (OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.sample _) fun c =>
-    OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.iterate
-      (isQueryBounded_oracleStep enc g msg (a, c)) (q (enc a).length) (SimState.mk 0 []))
+    (oracleVerifier enc g ρ q msg dec a).IsQueryBounded (q (enc a).length) :=
+  (OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.sample _) fun _ =>
+    OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.iterate (fun _ =>
+      (OracleComp.isCostBounded_map_iff ..).2 ((OracleComp.isCostBounded_map_iff ..).2
+        (ProbOracleComp.IsQueryBounded.query _))) (q (enc a).length) (SimState.mk 0 []))
       fun _ => .pure _ 0).mono (by omega)
 
 private theorem isOraclePPTOn_oracleStep {enc : α ↪ List Bool} {g : ℕ → GameShape}
@@ -1073,29 +807,8 @@ private theorem isOraclePPTOn_oracleStep {enc : α ↪ List Bool} {g : ℕ → G
     (hmsg : ComputableInPolyTime msg (IPGame.encMsgInput enc) encBits) :
     IsOraclePPTOn (encProd (encProd enc encBits) encSimState) encSimState
       (fun arg => oracleStep enc g msg arg.1 arg.2) := by
-  let encAC : (α × List Bool) ↪ List Bool := encProd enc encBits
-  let encArg : ((α × List Bool) × SimState) ↪ List Bool := encProd encAC encSimState
-  have ha : ComputableInPolyTime (fun arg : (α × List Bool) × SimState => arg.1.1) encArg enc :=
-    (ComputableInPolyTime.fst _ _).fst'
-  have hc : ComputableInPolyTime (fun arg : (α × List Bool) × SimState => arg.1.2) encArg encBits :=
-    (ComputableInPolyTime.fst _ _).snd'
-  have hst : ComputableInPolyTime (fun arg : (α × List Bool) × SimState => arg.2)
-      encArg encSimState := .snd _ _
-  have hj := encSimState_round_polyTime hst
-  have hp := encSimState_transcript_polyTime hst
-  have hgn := hg.comp ((ComputableInPolyTime.encoding_length enc).comp ha)
-  have hnv := (ComputableInPolyTime.listGetDWithInput hgn hj (.verifier, 0)).snd'
-  have hnp := (ComputableInPolyTime.listGetDWithInput hgn
-    (hj.unary_add' (.const 1)) (.prover, 0)).snd'
-  have hm := hnv.bitsRowWithInput (.const 0) (hmsg.comp (ha.prod (hc.prod (hj.prod hp))))
-  have ha1 : ComputableInPolyTime (fun p : ((α × List Bool) × SimState) × List Bool => p.1)
-      (encProd encArg encBits) encArg := .fst _ _
-  have hy2 : ComputableInPolyTime (fun p : ((α × List Bool) × SimState) × List Bool => p.2)
-      (encProd encArg encBits) encBits := .snd _ _
-  have hy := encSimState_mk_polyTime ((hj.comp ha1).unary_add' (.const 2))
-    (((hp.comp ha1).bitsAppend (hm.comp ha1)).bitsAppend
-      ((hnp.comp ha1).bitsRowWithInput (.const 0) hy2))
-  exact (IsOraclePPTOn.query_take () hm hnp).map_with hy
+  unfold IPGame.encMsgInput at hmsg
+  exact (IsOraclePPTOn.query_take () (by polytime) (by polytime)).map_with (by polytime)
 
 private theorem isOraclePPTOn_oracleVerifier {enc : α ↪ List Bool}
     {g : ℕ → GameShape} {ρ q : ℕ → ℕ}
@@ -1108,19 +821,10 @@ private theorem isOraclePPTOn_oracleVerifier {enc : α ↪ List Bool}
     (hdec : ComputableInPolyTime dec (IPGame.encDecInput enc) encBool) :
     IsOraclePPTOn enc encBool (oracleVerifier enc g ρ q msg dec) := by
   let encAC : (α × List Bool) ↪ List Bool := encProd enc encBits
-  have hsample := (ComputableInPolyTime.sampleList
-    (hρ.comp (ComputableInPolyTime.encoding_length enc))).isOraclePPTOn (Operation := Unit)
-  have hnAC : ComputableInPolyTime (fun ac : α × List Bool => (enc ac.1).length)
-      encAC encUnary := (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
   have hcount : ComputableInPolyTime (fun ac : α × List Bool => q (enc ac.1).length)
-      encAC encUnary := hq.comp hnAC
+      encAC encUnary := by polytime
   have hgn : ComputableInPolyTime (fun ac : α × List Bool => g (enc ac.1).length)
-      encAC encGameShape := hg.comp hnAC
-  have hbound : PolyBounded (fun ac : α × List Bool => (encAC ac).length)
-      (fun ac => 4 * (encUnary (q (enc ac.1).length)).length +
-        2 * (encGameShape (g (enc ac.1).length)).length + 3) :=
-    (((PolyBounded.const 4).mul hcount.polyBounded_length).add
-      ((PolyBounded.const 2).mul hgn.polyBounded_length)).add (.const 3)
+      encAC encGameShape := by polytime
   have hiter := IsOraclePPTOn.iterateWith_spec (input := encAC) (stateEncoding := encSimState)
     hcount (.const (SimState.mk 0 [])) (isOraclePPTOn_oracleStep hg hmsg)
     (fun ac i st => st.round = 2 * i ∧
@@ -1133,36 +837,26 @@ private theorem isOraclePPTOn_oracleVerifier {enc : α ↪ List Bool}
       have hlenG : (g (enc ac.1).length).length = 2 * q (enc ac.1).length := by
         simpa only [List.length_map, GamePlayer.length_alternating] using
           congrArg List.length (hgmap (enc ac.1).length)
-      have htake : (g (enc ac.1).length).take (2 * (i + 1)) =
-          (g (enc ac.1).length).take (2 * i) ++
-            [(g (enc ac.1).length).getD (2 * i) (.verifier, 0),
-             (g (enc ac.1).length).getD (2 * i + 1) (.prover, 0)] := by
-        rw [show 2 * (i + 1) = (2 * i + 1) + 1 by omega, List.take_add_one, List.take_add_one]
-        have hlt1 : 2 * i < (g (enc ac.1).length).length := by omega
-        have hlt2 : 2 * i + 1 < (g (enc ac.1).length).length := by omega
-        simp only [List.getElem?_eq_getElem hlt1, List.getElem?_eq_getElem hlt2,
-          List.getD_eq_getElem?_getD, Option.toList_some, Option.getD_some,
-          List.append_assoc, List.singleton_append]
       refine ⟨by dsimp only [SimState.round]; omega, ?_⟩
-      rw [htake, GameShape.transcriptLength, List.map_append, List.sum_append]
-      simp only [hst1, List.length_append, hplen, BitString.listRow_zero, List.length_ofFn,
-        GameShape.transcriptLength, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
-        add_zero, Nat.add_assoc])
-    hbound
+      simp only [show 2 * (i + 1) = (2 * i + 1) + 1 by omega, List.take_add_one,
+        List.getElem?_eq_getElem (show 2 * i < (g (enc ac.1).length).length by omega),
+        List.getElem?_eq_getElem (show 2 * i + 1 < (g (enc ac.1).length).length by omega),
+        List.getD_eq_getElem?_getD, Option.toList_some, Option.getD_some,
+        GameShape.transcriptLength, List.map_append, List.sum_append, List.map_cons,
+        List.sum_cons, List.map_nil, List.sum_nil, add_zero, hst1, hplen,
+        BitString.listRow_zero, List.length_append, List.length_ofFn])
+    ((((PolyBounded.const 4).mul hcount.polyBounded_length).add
+      ((PolyBounded.const 2).mul hgn.polyBounded_length)).add (.const 3))
     (fun ac i st hi ⟨hj, hp⟩ => by
-      have htrB : st.transcript.length ≤ (encGameShape (g (enc ac.1).length)).length := by
-        rw [hp]
-        refine le_trans ?_
-          (GameShape.transcriptLength_le_length_encGameShape (g (enc ac.1).length))
-        conv_rhs => rw [← List.take_append_drop (2 * i) (g (enc ac.1).length)]
-        simp only [GameShape.transcriptLength, List.map_append, List.sum_append, Nat.le_add_right]
+      have htrB : st.transcript.length ≤ (encGameShape (g (enc ac.1).length)).length :=
+        hp ▸ (GameShape.transcriptLength_le_of_prefix (List.take_prefix _ _)).trans
+          (GameShape.transcriptLength_le_length_encGameShape _)
       enc_len [encSimState_apply, encSimStateFields])
-  have hdecPPT : IsOraclePPTOn (Operation := Unit) (encProd encAC encSimState) encBool
-      (fun x : (α × List Bool) × SimState => pure (dec (x.1.1, x.1.2, x.2.transcript))) :=
-    (hdec.comp ((ComputableInPolyTime.fst _ _).fst'.prod
-      ((ComputableInPolyTime.fst _ _).snd'.prod
-        (encSimState_transcript_polyTime (.snd _ _))))).isOraclePPTOn (Operation := Unit)
-  exact hsample.bind_with (hiter.1.bind_with hdecPPT)
+  unfold IPGame.encDecInput at hdec
+  exact ((ComputableInPolyTime.sampleList (by polytime)).isOraclePPTOn
+    (Operation := Unit)).bind_with
+    (hiter.1.bind_with (ComputableInPolyTime.isOraclePPTOn (Operation := Unit)
+      (by polytime : ComputableInPolyTime _ (encProd encAC encSimState) encBool)))
 
 private theorem acceptProb_sample_uniformList {k : ℕ}
     (next : List Bool → FunctionOracleComp Unit Bool)
@@ -1174,19 +868,15 @@ private theorem acceptProb_sample_uniformList {k : ℕ}
     PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
     Nat.cast_pow, Nat.cast_ofNat, tsum_fintype, Finset.sum_mul, ite_mul, zero_mul]
   rw [Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable), Finset.mul_sum]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  simp only [tsum_ite_eq]
+  exact Finset.sum_congr rfl fun _ _ => tsum_ite_eq _ _
 
 private theorem map_fst_two_moves_destr {g' : GameShape} {m : ℕ}
     (hgmap : g'.map Prod.fst = GamePlayer.alternating .verifier (2 * (m + 1))) :
     ∃ nv np g'', g' = (.verifier, nv) :: (.prover, np) :: g'' ∧
       g''.map Prod.fst = GamePlayer.alternating .verifier (2 * m) := by
-  rw [show 2 * (m + 1) = 2 * m + 2 by omega] at hgmap
-  change g'.map Prod.fst = [.verifier, .prover] ++
-    GamePlayer.alternating .verifier (2 * m) at hgmap
-  obtain ⟨⟨v, nv⟩, g₁, rfl, hv, hg₁⟩ := List.map_eq_cons_iff.1 hgmap
-  obtain ⟨⟨pr, np⟩, g'', rfl, hpr, hg''⟩ := List.map_eq_cons_iff.1 hg₁
-  subst hv hpr
+  rw [Nat.mul_succ, GamePlayer.alternating_add_two] at hgmap
+  obtain ⟨⟨_, nv⟩, g₁, rfl, rfl, hg₁⟩ := List.map_eq_cons_iff.1 hgmap
+  obtain ⟨⟨_, np⟩, g'', rfl, rfl, hg''⟩ := List.map_eq_cons_iff.1 hg₁
   exact ⟨nv, np, g'', rfl, hg''⟩
 
 private theorem execProg_acceptProb_step {enc : α ↪ List Bool} (g : ℕ → GameShape)
@@ -1204,19 +894,10 @@ private theorem execProg_acceptProb_step {enc : α ↪ List Bool} (g : ℕ → G
             (SimState.mk (j + 2) (p ++ List.ofFn (BitString.ofList nv
               (msg (a, List.ofFn c, j, p))) ++
               List.ofFn (BitString.ofList np ys.1)))) ys.2).map Prod.fst := by
-  rw [OracleComp.iterate_succ_bind, map_eq_bind_pure_comp]
-  change (P.run ((oracleStep enc g msg (a, List.ofFn c) (SimState.mk j p) >>= fun st' =>
-      OracleComp.iterate m (oracleStep enc g msg (a, List.ofFn c)) st' >>=
-        fun st => pure (dec (a, List.ofFn c, st.transcript)))) s).map Prod.fst = _
-  dsimp only [oracleStep]
-  simp only [hnv, hnp, BitString.listRow_zero]
-  rw [Prover.run_bind, Prover.run_map, Prover.run_map, Prover.run_query,
-    PMF.bind_map, PMF.bind_map, PMF.map_bind]
-  refine congrArg _ (funext fun ys => ?_)
-  have htake : List.ofFn (BitString.ofList np (ys.1.take np)) =
-      List.ofFn (BitString.ofList np ys.1) := by simp [BitString.ofList_take]
-  dsimp only [Function.comp_apply, Prod.map, id_eq]
-  rw [htake, bind_pure_comp]
+  rw [OracleComp.iterate_succ_bind]
+  simp only [map_eq_bind_pure_comp, bind_assoc, oracleStep, hnv, hnp, BitString.listRow_zero,
+    Prover.run_bind, Prover.run_pure, Prover.run_query, PMF.pure_bind, PMF.map_bind,
+    Function.comp_apply, BitString.ofList_take, Probability.PMF.monad_bind_eq_bind]
 
 private theorem execProg_acceptProb_le {enc : α ↪ List Bool} (g : ℕ → GameShape)
     (msg : α × List Bool × ℕ × List Bool → List Bool) (dec : α × List Bool × List Bool → Bool)
@@ -1230,82 +911,41 @@ private theorem execProg_acceptProb_le {enc : α ↪ List Bool} (g : ℕ → Gam
             Prod.fst true : ENNReal) ≤
         GameShape.evalNat g' (fun t => #(S.filter fun c =>
           (IPGame.agrees (fun j' p' => msg (a, List.ofFn c, j', p')) g' j p t &&
-            dec (a, List.ofFn c, p ++ t)) = true)) := by
-  intro m
-  induction m with
-  | zero =>
-    intro g' j p S s hgmap _
+            dec (a, List.ofFn c, p ++ t)) = true))
+  | 0, g', _, p, S, _, hgmap, _ => by
     obtain rfl : g' = [] := List.map_eq_nil_iff.1 hgmap
     simp only [OracleComp.iterate_zero, Functor.map, GameShape.evalNat_nil, IPGame.agrees,
       Bool.true_and, Finset.card_filter, Nat.cast_sum]
     exact Finset.sum_le_sum fun c _ => by cases dec (a, List.ofFn c, p) <;> simp [Prover.run_pure]
-  | succ m ih =>
-    intro g' j p S s hgmap hget
+  | m + 1, g', j, p, S, s, hgmap, hget => by
     obtain ⟨nv, np, g'', rfl, hg''⟩ := map_fst_two_moves_destr hgmap
-    have hnv : ((g (enc a).length).getD j (.verifier, 0)).2 = nv :=
-      by simpa using (congrArg Prod.snd (hget 0 (.verifier, 0))).symm
-    have hnp : ((g (enc a).length).getD (j + 1) (.prover, 0)).2 = np :=
-      by simpa using (congrArg Prod.snd (hget 1 (.prover, 0))).symm
-    have hget'' : ∀ k d, g''.getD k d = (g (enc a).length).getD (j + 2 + k) d := fun k d => by
-      have hk : j + 2 + k = j + (k + 2) := by omega
-      exact hk ▸ hget (k + 2) d
-    have hstep_rw : ∀ c : BitString ρn,
-        (P.run ((fun st => dec (a, List.ofFn c, st.transcript)) <$>
-            OracleComp.iterate (m + 1) (oracleStep enc g msg (a, List.ofFn c))
-              (SimState.mk j p)) s).map Prod.fst true =
-          ∑' ys : List Bool × P.State,
-            (P.respond ((), List.ofFn (BitString.ofList nv (msg (a, List.ofFn c, j, p))))).run
-              s ys *
-            (P.run ((fun st => dec (a, List.ofFn c, st.transcript)) <$>
-              OracleComp.iterate m (oracleStep enc g msg (a, List.ofFn c))
-                (SimState.mk (j + 2) (p ++ List.ofFn (BitString.ofList nv
-                  (msg (a, List.ofFn c, j, p))) ++
-                  List.ofFn (BitString.ofList np ys.1)))) ys.2).map Prod.fst true := fun c => by
-      rw [PMF.ext_iff.1 (execProg_acceptProb_step g msg dec a P c m j nv np p s hnv hnp) true]
-      exact PMF.bind_apply _ _ true
-    simp_rw [hstep_rw]
-    rw [← Finset.sum_fiberwise_of_maps_to (s := S) (t := univ)
-      (g := fun c => BitString.ofList nv (msg (a, List.ofFn c, j, p))) fun _ _ => mem_univ _,
+    let f (c : BitString ρn) := BitString.ofList nv (msg (a, List.ofFn c, j, p))
+    simp_rw [fun c => (PMF.ext_iff.1 (execProg_acceptProb_step g msg dec a P c m j nv np p s
+      (congrArg Prod.snd (hget 0 (.verifier, 0))).symm
+      (congrArg Prod.snd (hget 1 (.prover, 0))).symm) true).trans (PMF.bind_apply _ _ true)]
+    rw [← Finset.sum_fiberwise_of_maps_to (s := S) (t := univ) (g := f) fun _ _ => mem_univ _,
       GameShape.evalNat_verifier, Nat.cast_sum]
     refine Finset.sum_le_sum fun m0 _ => ?_
     rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-    have hterm : ∀ ys : List Bool × P.State,
-        ∑ c ∈ S.filter (fun c => BitString.ofList nv (msg (a, List.ofFn c, j, p)) = m0),
-          (P.respond ((), List.ofFn (BitString.ofList nv (msg (a, List.ofFn c, j, p))))).run s ys *
-            (P.run ((fun st => dec (a, List.ofFn c, st.transcript)) <$>
-              OracleComp.iterate m (oracleStep enc g msg (a, List.ofFn c))
-                (SimState.mk (j + 2) (p ++ List.ofFn (BitString.ofList nv
-                  (msg (a, List.ofFn c, j, p))) ++
-                  List.ofFn (BitString.ofList np ys.1)))) ys.2).map Prod.fst true =
-        (P.respond ((), List.ofFn m0)).run s ys *
-          ∑ c ∈ S.filter (fun c => BitString.ofList nv (msg (a, List.ofFn c, j, p)) = m0),
-            (P.run ((fun st => dec (a, List.ofFn c, st.transcript)) <$>
-              OracleComp.iterate m (oracleStep enc g msg (a, List.ofFn c))
-                (SimState.mk (j + 2) (p ++ List.ofFn m0 ++
-                  List.ofFn (BitString.ofList np ys.1)))) ys.2).map Prod.fst true := fun ys => by
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun c hc => by rw [(Finset.mem_filter.1 hc).2]
-    simp_rw [hterm]
-    refine Cslib.Probability.PMF.tsum_mul_le_of_forall_le ((P.respond ((), List.ofFn m0)).run s)
-      fun ys => ?_
-    refine (ih g'' (j + 2) (p ++ List.ofFn m0 ++ List.ofFn (BitString.ofList np ys.1))
-      _ ys.2 hg'' hget'').trans ?_
-    rw [GameShape.evalNat_prover]
-    exact_mod_cast le_trans (le_of_eq (GameShape.evalNat_congr_of_length g'' fun t _ => by
+    refine (tsum_congr fun ys => ?_).trans_le
+      (Cslib.Probability.PMF.tsum_mul_le_of_forall_le ((P.respond ((), List.ofFn m0)).run s)
+        fun ys => (execProg_acceptProb_le g msg dec a P m g'' (j + 2)
+          (p ++ List.ofFn m0 ++ List.ofFn (BitString.ofList np ys.1))
+          (S.filter fun c => f c = m0) ys.2 hg''
+          fun k d => (show j + 2 + k = j + (k + 2) by omega) ▸ hget (k + 2) d).trans ?_)
+    · rw [Finset.mul_sum]
+      exact Finset.sum_congr rfl fun c hc => by
+        rw [show BitString.ofList nv (msg (a, List.ofFn c, j, p)) = m0 from
+          (Finset.mem_filter.1 hc).2]
+    · rw [GameShape.evalNat_prover]
+      refine Nat.cast_le.2 (le_trans (le_of_eq ?_)
+        (Finset.le_sup (f := _) (mem_univ (BitString.ofList np ys.1))))
+      refine GameShape.evalNat_congr_of_length g'' fun t _ => ?_
       rw [Finset.filter_filter]
       refine congrArg _ (Finset.filter_congr fun c _ => ?_)
-      rw [IPGame.agrees_verifier_ofFn, IPGame.agrees_prover_ofFn]
-      simp only [Bool.and_eq_true, decide_eq_true_eq, List.append_assoc,
-        show j + 1 + 1 = j + 2 by omega]
-      exact ⟨fun ⟨hm, ha, hd⟩ => ⟨⟨hm.symm, ha⟩, hd⟩,
-        fun ⟨⟨hm, ha⟩, hd⟩ => ⟨hm.symm, ha, hd⟩⟩))
-      (Finset.le_sup (f := fun y0 : BitString np => GameShape.evalNat g'' fun t =>
-        #(S.filter fun c =>
-          (IPGame.agrees (fun j' p' => msg (a, List.ofFn c, j', p'))
-            ((.verifier, nv) :: (.prover, np) :: g'') j p
-            (List.ofFn m0 ++ (List.ofFn y0 ++ t)) &&
-            dec (a, List.ofFn c, p ++ (List.ofFn m0 ++ (List.ofFn y0 ++ t)))) = true))
-        (mem_univ (BitString.ofList np ys.1)))
+      simp only [IPGame.agrees_verifier_ofFn, IPGame.agrees_prover_ofFn, Bool.and_eq_true,
+        decide_eq_true_eq, List.append_assoc, show j + 1 + 1 = j + 2 by omega, f]
+      tauto
 
 @[reducible] private noncomputable def proverOfIPGame (enc : α ↪ List Bool)
     (g : ℕ → GameShape) (a : α) (PGame : ℕ → List Bool → List Bool) : Prover Unit where
@@ -1328,36 +968,23 @@ private theorem execProg_acceptProb_proverOfIPGame {enc : α ↪ List Bool}
           (SimState.mk i p)).map Prod.fst true =
         if dec (a, List.ofFn c,
             p ++ IPGame.run (fun j' p' => msg (a, List.ofFn c, j', p')) PGame g' (2 * i) p) =
-            true then 1 else 0 := by
-  intro m
-  induction m with
-  | zero =>
-    intro g' i p hgmap _
+            true then 1 else 0
+  | 0, g', _, p, hgmap, _ => by
     obtain rfl : g' = [] := List.map_eq_nil_iff.1 hgmap
     simp only [OracleComp.iterate_zero, Functor.map, IPGame.run, List.append_nil]
     cases hdec : dec (a, List.ofFn c, p) <;> simp [hdec, Prover.run_pure]
-  | succ m ih =>
-    intro g' i p hgmap hget
+  | m + 1, g', i, p, hgmap, hget => by
     obtain ⟨nv, np, g'', rfl, hg''⟩ := map_fst_two_moves_destr hgmap
-    have hnv : ((g (enc a).length).getD (2 * i) (.verifier, 0)).2 = nv :=
-      by simpa using (congrArg Prod.snd (hget 0 (.verifier, 0))).symm
     have hnp : ((g (enc a).length).getD (2 * i + 1) (.prover, 0)).2 = np :=
-      by simpa using (congrArg Prod.snd (hget 1 (.prover, 0))).symm
-    have hget'' : ∀ k d, g''.getD k d = (g (enc a).length).getD (2 * (i + 1) + k) d := fun k d => by
-      have hk : 2 * (i + 1) + k = 2 * i + (k + 2) := by omega
-      exact hk ▸ hget (k + 2) d
+      (congrArg Prod.snd (hget 1 (.prover, 0))).symm
     rw [PMF.ext_iff.1 (execProg_acceptProb_step g msg dec a (proverOfIPGame enc g a PGame) c m
-      (2 * i) nv np p (SimState.mk i p) hnv hnp) true]
+      (2 * i) nv np p (SimState.mk i p) (congrArg Prod.snd (hget 0 (.verifier, 0))).symm hnp) true]
     subst hnp
-    change (PMF.pure _ >>= _) true = _
-    rw [Probability.PMF.monad_bind_eq_bind, PMF.pure_bind]
-    simp only [BitString.ofList_ofFn, show 2 * i + 2 = 2 * (i + 1) by omega]
-    simpa only [IPGame.run, List.append_assoc, show 2 * i + 1 + 1 = 2 * (i + 1) by omega] using
-      ih g'' (i + 1) (p ++ List.ofFn (BitString.ofList nv (msg (a, List.ofFn c, 2 * i, p))) ++
-        List.ofFn (BitString.ofList
-          ((g (enc a).length).getD (2 * i + 1) (.prover, 0)).2
-          (PGame (2 * i + 1) (p ++ List.ofFn (BitString.ofList nv
-            (msg (a, List.ofFn c, 2 * i, p))))))) hg'' hget''
+    simp only [proverOfIPGame, StateT.run, Probability.PMF.monad_bind_eq_bind, PMF.pure_bind,
+      IPGame.run, BitString.ofList_ofFn, show 2 * i + 2 = 2 * (i + 1) by omega]
+    rw [← List.append_assoc p, ← List.append_assoc (p ++ _)]
+    exact execProg_acceptProb_proverOfIPGame g msg dec a PGame c m g'' (i + 1) _ hg'' fun k d =>
+      (show 2 * (i + 1) + k = 2 * i + (k + 2) by omega) ▸ hget (k + 2) d
 
 /-- Every dynamic `IP[2 * q(n)]` game class is simulated by an oracle-PPT verifier making at most
 `q(n)` queries when `q` is computable in polynomial time. -/
@@ -1368,42 +995,37 @@ private theorem IPPolyRounds_subset_IPPolyQueryBounded {enc : α ↪ List Bool} 
   refine ⟨oracleVerifier enc g ρ q msg dec,
     isOraclePPTOn_oracleVerifier hgmap hg hρ hqPoly hmsg hdec,
     isQueryBounded_oracleVerifier enc g ρ q msg dec, fun a ha => ?_, fun a ha P => ?_⟩
-  · obtain ⟨PGame, hP⟩ := IPGame.exists_card_filter_run_eq_bestCount
-      (fun (c : BitString (ρ (enc a).length)) j p => msg (a, List.ofFn c, j, p))
-      (fun (c : BitString (ρ (enc a).length)) tr => dec (a, List.ofFn c, tr))
-      (g (enc a).length)
+  · let sm (c : BitString (ρ (enc a).length)) j p := msg (a, List.ofFn c, j, p)
+    let sd (c : BitString (ρ (enc a).length)) tr := dec (a, List.ofFn c, tr)
+    obtain ⟨PGame, hP⟩ := IPGame.exists_card_filter_run_eq_bestCount sm sd (g (enc a).length)
     refine ⟨proverOfIPGame enc g a PGame, ?_⟩
-    rw [oracleVerifier, acceptProb_sample_uniformList]
-    have hsum : ∑ c : BitString (ρ (enc a).length),
-        acceptProb (do
-          let st ← OracleComp.iterate (q (enc a).length)
-            (oracleStep enc g msg (a, List.ofFn c)) (SimState.mk 0 [])
-          pure (dec (a, List.ofFn c, st.transcript))) (proverOfIPGame enc g a PGame) =
-        (#(univ.filter fun c : BitString (ρ (enc a).length) =>
-          dec (a, List.ofFn c,
-            IPGame.run (fun j p => msg (a, List.ofFn c, j, p)) PGame
-              (g (enc a).length) 0 []) = true) : ENNReal) := by
-      rw [Finset.card_filter, Nat.cast_sum]
-      exact Finset.sum_congr rfl fun c _ => by
-        simpa [acceptProb] using execProg_acceptProb_proverOfIPGame (enc := enc) g msg dec a PGame c
-          (q (enc a).length) (g (enc a).length) 0 [] (hgmap (enc a).length) (fun _ _ => by simp)
-    rw [hsum, hP]
-    exact two_div_three_le_iff_nat.mpr ((hA a).1 ha)
+    rw [oracleVerifier, acceptProb_sample_uniformList,
+      show ∑ c : BitString (ρ (enc a).length), _ =
+          (IPGame.bestCount sm sd (g (enc a).length) : ENNReal) by
+        rw [← hP, Finset.card_filter, Nat.cast_sum]
+        exact Finset.sum_congr rfl fun c _ => by
+          simpa [acceptProb] using execProg_acceptProb_proverOfIPGame (enc := enc) g msg dec a
+            PGame c (q (enc a).length) (g (enc a).length) 0 [] (hgmap (enc a).length)
+            (fun _ _ => by simp),
+      mul_comm, ← div_eq_mul_inv,
+      show (2 : ENNReal) ^ ρ (enc a).length = ((2 ^ ρ (enc a).length : ℕ) : ENNReal) by norm_cast]
+    simpa only [Nat.cast_ofNat] using
+      (ENNReal.natCast_div_le_natCast_div_iff three_ne_zero (pow_pos two_pos _).ne' (a := 2)).2
+        (by simpa [Nat.mul_comm] using (hA a).1 ha)
   · rw [oracleVerifier, acceptProb_sample_uniformList]
-    have hle : ∑ c : BitString (ρ (enc a).length),
-        acceptProb (do
-          let st ← OracleComp.iterate (q (enc a).length)
-            (oracleStep enc g msg (a, List.ofFn c)) (SimState.mk 0 [])
-          pure (dec (a, List.ofFn c, st.transcript))) P ≤
-        (IPGame.bestCount (fun (c : BitString (ρ (enc a).length)) j p =>
-            msg (a, List.ofFn c, j, p))
+    simp_rw [acceptProb, bind_pure_comp]
+    refine (mul_le_mul_right ((execProg_acceptProb_le (enc := enc) g msg dec
+      (ρn := ρ (enc a).length) a P (q (enc a).length) (g (enc a).length) 0 [] univ P.init
+      (hgmap (enc a).length) (fun _ _ => by simp)).trans_eq (congrArg Nat.cast
+        (GameShape.evalNat_congr_of_length (f' := IPGame.acceptedCoins
+          (fun (c : BitString (ρ (enc a).length)) j p => msg (a, List.ofFn c, j, p))
           (fun (c : BitString (ρ (enc a).length)) tr => dec (a, List.ofFn c, tr))
-          (g (enc a).length) : ENNReal) := by
-      simp_rw [acceptProb, bind_pure_comp]
-      exact execProg_acceptProb_le (enc := enc) g msg dec
-        (ρn := ρ (enc a).length) a P (q (enc a).length) (g (enc a).length) 0 [] univ P.init
-        (hgmap (enc a).length) (fun _ _ => by simp)
-    exact (mul_le_mul_right hle _).trans (le_one_div_three_iff_nat.mpr ((hA a).2 ha))
+          (g (enc a).length)) _ fun _ _ => rfl))) _).trans ?_
+    rw [mul_comm, ← div_eq_mul_inv,
+      show (2 : ENNReal) ^ ρ (enc a).length = ((2 ^ ρ (enc a).length : ℕ) : ENNReal) by norm_cast]
+    simpa only [Nat.cast_one, Nat.cast_ofNat] using
+      (ENNReal.natCast_div_le_natCast_div_iff (pow_pos two_pos _).ne' three_ne_zero (c := 1)).2
+        (by simpa only [IPGame.bestCount, one_mul, Nat.mul_comm] using (hA a).2 ha)
 
 end SimOracle
 
@@ -1451,14 +1073,9 @@ theorem IPPolyQueryBounded_subset_AMPolyRounds {enc : α ↪ List Bool} {q : ℕ
 /-- **Every problem in `IP` admits a dynamic public-coin `AM[k(n)]` protocol** with a
 polynomial-time round count `k`. -/
 theorem IP_subset_AMPolyRounds {enc : α ↪ List Bool} {A : Set α} (hA : A ∈ IP enc) :
-    ∃ k : ℕ → ℕ, ComputableInPolyTime k encUnary encUnary ∧ A ∈ AMPolyRounds enc k := by
-  obtain ⟨c, d, hq⟩ := IP_subset_exists_IPPolyQueryBounded hA
-  have hqPoly : ComputableInPolyTime (fun n => c * (n + 1) ^ d) encUnary encUnary :=
-    (ComputableInPolyTime.unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).of_enc_eq
-      fun n => by simp
-  exact ⟨fun n => 2 * (c * (n + 1) ^ d) + 2,
-    ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_mul' (.const 2) hqPoly) (.const 2),
-    IPPolyQueryBounded_subset_AMPolyRounds hqPoly hq⟩
+    ∃ k : ℕ → ℕ, ComputableInPolyTime k encUnary encUnary ∧ A ∈ AMPolyRounds enc k :=
+  let ⟨c, d, hq⟩ := IP_subset_exists_IPPolyQueryBounded hA
+  ⟨fun n => 2 * (c * (n + 1) ^ d) + 2, by polytime,
+    IPPolyQueryBounded_subset_AMPolyRounds (by polytime) hq⟩
 
 end Cslib.Complexity

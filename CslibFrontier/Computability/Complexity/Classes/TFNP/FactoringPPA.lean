@@ -11,16 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Lonely
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import CslibFrontier.Crypto.Computational.Factoring
 import CslibFrontier.Crypto.Computational.RSAAttacks
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Data.Nat.ChineseRemainder
-import Mathlib.Data.Nat.Factorization.Basic
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.NumberTheory.LegendreSymbol.Basic
 
 /-!
@@ -96,13 +89,6 @@ namespace Cslib.Complexity
 
 open Cslib.BitString Turing.MultiTapeTM ComputableInPolyTime
 
-private theorem computableInPolyTime_bitsLen {α : Type} {encIn : α ↪ List Bool} {f : α → ℕ}
-    (hf : ComputableInPolyTime f encIn encNat) :
-    ComputableInPolyTime (fun a => (f a).bits.length) encIn encUnary :=
-  ComputableInPolyTime.length_bits.comp
-    ((ComputableInPolyTime.of_eq (f := Nat.bits) (encIn := encNat) (encOut := encBits)
-      fun _ => rfl).comp hf)
-
 /-! ### Modular square congruences and integer factoring -/
 
 section SquareCongruence
@@ -129,27 +115,18 @@ theorem factorFromSqCongruence_zmod {N : ℕ} {x y : ZMod N}
       factorFromSqCongruence N x.val y.val ∣ N := by
   have hN0 : N ≠ 0 := by
     rintro rfl
-    have hmul : (x - y) * (x + y) = 0 := by
-      calc (x - y) * (x + y) = x ^ 2 - y ^ 2 := by ring
-        _ = 0 := sub_eq_zero.mpr hsq
-    rcases mul_eq_zero.mp hmul with h1 | h2
-    · exact hsub (sub_eq_zero.mp h1)
-    · exact hadd (eq_neg_of_add_eq_zero_left h2)
+    rcases mul_eq_zero.mp (by rw [← sq_sub_sq, hsq, sub_self] : (x + y) * (x - y) = 0) with h | h
+    · exact hadd (eq_neg_of_add_eq_zero_left h)
+    · exact hsub (sub_eq_zero.mp h)
   have : NeZero N := ⟨hN0⟩
-  have hsq' : x.val ^ 2 ≡ y.val ^ 2 [MOD N] := by
-    rw [← ZMod.natCast_eq_natCast_iff]
-    push_cast
-    simpa only [ZMod.natCast_zmod_val] using hsq
-  have hsub' : ¬ x.val ≡ y.val [MOD N] := by
-    rw [← ZMod.natCast_eq_natCast_iff]
-    simpa only [ZMod.natCast_zmod_val] using hsub
-  have hadd' : ¬ x.val + y.val ≡ 0 [MOD N] := by
-    rw [← ZMod.natCast_eq_natCast_iff]
-    push_cast
-    simp only [ZMod.natCast_zmod_val]
-    intro h
-    exact hadd (eq_neg_of_add_eq_zero_left h)
-  exact factorFromSqCongruence_proper hsq' hsub' hadd'
+  refine factorFromSqCongruence_proper ?_ ?_ ?_
+  · rw [← ZMod.natCast_eq_natCast_iff]
+    simpa [ZMod.natCast_zmod_val] using hsq
+  · rw [← ZMod.natCast_eq_natCast_iff, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
+    exact hsub
+  · rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_add, Nat.cast_zero, ZMod.natCast_zmod_val,
+      ZMod.natCast_zmod_val]
+    exact fun h => hadd (eq_neg_of_add_eq_zero_left h)
 
 /-- Extracting `factorFromSqCongruence` is polynomial-time on binary naturals. -/
 theorem computableInPolyTime_factorFromSqCongruence {α : Type} {encIn : α ↪ List Bool}
@@ -168,96 +145,56 @@ theorem exists_nontrivial_sqCongruence_of_odd_composite {N : ℕ}
   set p := N.minFac
   have hp : p.Prime := Nat.minFac_prime (by omega)
   have hp_dvd : p ∣ N := Nat.minFac_dvd N
-  have hp_lt : p < N := lt_of_le_of_ne (Nat.le_of_dvd (by omega) hp_dvd) fun h =>
-    hcomp (h ▸ hp)
-  have hp_odd : p % 2 = 1 := by
+  have hp3 : 3 ≤ p := by
+    have := hp.two_le
     by_contra h
-    have h2p : 2 ∣ p := Nat.dvd_of_mod_eq_zero (by omega)
-    have h2N : 2 ∣ N := dvd_trans h2p hp_dvd
+    rw [show p = 2 by omega] at hp_dvd
     omega
-  have hp3 : 3 ≤ p := by have := hp.two_le; omega
   set k := N.factorization p
-  have hk_pos : 1 ≤ k := by
-    have hmem : p ∈ N.factorization.support := by
-      rw [Nat.support_factorization, Nat.mem_primeFactors]
-      exact ⟨hp, hp_dvd, by omega⟩
-    exact Nat.one_le_iff_ne_zero.mpr (Finsupp.mem_support_iff.mp hmem)
-  have hpk_dvd : p ^ k ∣ N := Nat.ordProj_dvd N p
-  set m := N / p ^ k
-  have hmul : p ^ k * m = N := Nat.mul_div_cancel' hpk_dvd
+  have hk_pos : 1 ≤ k := (hp.dvd_iff_one_le_factorization (by omega)).mp hp_dvd
+  obtain ⟨m, hmul⟩ := Nat.ordProj_dvd N p
+  have hpk_dvd : p ^ k ∣ N := ⟨m, hmul⟩
   have hcop : Nat.Coprime (p ^ k) m := by
-    have hndvd : ¬ p ∣ m := by
-      intro hpm
-      have hsucc : p ^ (k + 1) ∣ N := by
-        rw [pow_succ, ← hmul]
-        exact mul_dvd_mul_left (p ^ k) hpm
-      have hle := (hp.pow_dvd_iff_le_factorization (by omega)).mp hsucc
-      omega
-    exact (hp.coprime_iff_not_dvd.mpr hndvd).pow_left k
+    rw [show m = N / p ^ k by rw [hmul, Nat.mul_div_cancel_left _ (pow_pos hp.pos k)]]
+    exact (Nat.coprime_ordCompl hp (by omega)).pow_left k
   by_cases hm1 : m = 1
-  · have hN_eq : N = p ^ k := by rw [← hmul, hm1, mul_one]
-    have hk2 : 2 ≤ k := by
-      by_contra hklt
-      have hk1 : k = 1 := by omega
-      rw [hk1, pow_one] at hN_eq
-      exact hcomp (hN_eq ▸ hp)
-    refine ⟨0, p ^ (k - 1), by omega, ?_, ?_, ?_, ?_⟩
-    · rw [hN_eq]
-      exact Nat.pow_lt_pow_right hp.one_lt (by omega)
-    · have hdvd_sq : N ∣ (p ^ (k - 1)) ^ 2 := by
-        rw [hN_eq, ← pow_mul]
-        exact Nat.pow_dvd_pow p (by omega)
-      simp [Nat.dvd_iff_mod_eq_zero.mp hdvd_sq]
-    · exact (pow_pos hp.pos (k - 1)).ne
-    · have hlt : p ^ (k - 1) < N := hN_eq ▸ Nat.pow_lt_pow_right hp.one_lt (by omega)
-      rw [zero_add, Nat.mod_eq_of_lt hlt]
-      exact (pow_pos hp.pos (k - 1)).ne'
-  · have hm_pos : 0 < m := Nat.pos_of_ne_zero fun h => by rw [h, mul_zero] at hmul; omega
-    have hm1_lt : 1 < m := by omega
-    have hm_odd : m % 2 = 1 := by
-      by_contra h
-      have h2m : 2 ∣ m := Nat.dvd_of_mod_eq_zero (by omega)
-      have h2N : 2 ∣ N := hmul ▸ dvd_mul_of_dvd_right h2m (p ^ k)
-      omega
-    have hm3 : 3 ≤ m := by omega
-    have hpk3 : 3 ≤ p ^ k := le_trans hp3 (Nat.le_self_pow (by omega) p)
+  · have hN_eq : N = p ^ k := by rw [hmul, hm1, mul_one]
+    have hk2 : 2 ≤ k := Nat.lt_of_le_of_ne hk_pos fun h =>
+      hcomp (by rw [hN_eq, ← h, pow_one]; exact hp)
+    have hlt : p ^ (k - 1) < N := hN_eq ▸ Nat.pow_lt_pow_right hp.one_lt (by omega)
+    have hpos : 0 < p ^ (k - 1) := pow_pos hp.pos _
+    have hdvd : N ∣ (p ^ (k - 1)) ^ 2 := by
+      rw [hN_eq, ← pow_mul]
+      exact Nat.pow_dvd_pow p (by omega)
+    exact ⟨0, p ^ (k - 1), by omega, hlt, by simp [Nat.dvd_iff_mod_eq_zero.mp hdvd], hpos.ne,
+      by rw [zero_add, Nat.mod_eq_of_lt hlt]; exact hpos.ne'⟩
+  · have hm3 : 3 ≤ m := by
+      rcases (by omega : m = 0 ∨ m = 2 ∨ 3 ≤ m) with rfl | rfl | h
+      · simp at hmul
+        omega
+      · have : 2 ∣ N := ⟨p ^ k, by linarith⟩
+        omega
+      · exact h
+    have hpk3 : 3 ≤ p ^ k := hp3.trans (Nat.le_self_pow (by omega) p)
     obtain ⟨x₀, hx_pk, hx_m⟩ := Nat.chineseRemainder hcop 1 (m - 1)
     set x := x₀ % N
-    have hx_lt : x < N := Nat.mod_lt x₀ (by omega)
-    have hx_pk' : x ≡ 1 [MOD p ^ k] :=
-      ((Nat.mod_modEq x₀ N).of_dvd hpk_dvd).trans hx_pk
+    have hx_pk' : x ≡ 1 [MOD p ^ k] := ((Nat.mod_modEq x₀ N).of_dvd hpk_dvd).trans hx_pk
     have hx_m' : x ≡ m - 1 [MOD m] :=
       ((Nat.mod_modEq x₀ N).of_dvd ⟨p ^ k, by rw [mul_comm, hmul]⟩).trans hx_m
-    have hsq_pk : x ^ 2 ≡ 1 ^ 2 [MOD p ^ k] := hx_pk'.pow 2
-    have hsq_m : x ^ 2 ≡ 1 ^ 2 [MOD m] := by
-      have h1 : x ^ 2 ≡ (m - 1) ^ 2 [MOD m] := hx_m'.pow 2
-      have h2 : (m - 1) ^ 2 ≡ 1 [MOD m] := by
-        have hid : (m - 1) ^ 2 = m * (m - 2) + 1 := by
-          zify [show 1 ≤ m by omega, show 2 ≤ m by omega]
-          ring
-        rw [hid, Nat.ModEq, Nat.mul_add_mod]
-      exact h1.trans (by simpa using h2)
-    have hsq_N : x ^ 2 ≡ 1 ^ 2 [MOD N] := by
-      rw [← hmul]
-      exact (Nat.modEq_and_modEq_iff_modEq_mul hcop).1 ⟨hsq_pk, hsq_m⟩
-    have hx_ne_1 : x ≠ 1 := by
-      intro hx1
-      rw [hx1] at hx_m'
-      have h1m : 1 % m = 1 := Nat.mod_eq_of_lt hm1_lt
-      have hm1' : (m - 1) % m = m - 1 := Nat.mod_eq_of_lt (by omega)
-      rw [Nat.ModEq, h1m, hm1'] at hx_m'
+    have hsq_m : x ^ 2 ≡ 1 ^ 2 [MOD m] := (hx_m'.pow 2).trans <|
+      (ZMod.natCast_eq_natCast_iff _ _ _).1 (by
+        push_cast [Nat.cast_sub (show 1 ≤ m by omega), ZMod.natCast_self]
+        ring)
+    refine ⟨x, 1, Nat.mod_lt x₀ (by omega), hN1,
+      hmul.symm ▸ (Nat.modEq_and_modEq_iff_modEq_mul hcop).1 ⟨hx_pk'.pow 2, hsq_m⟩, ?_, ?_⟩
+    · intro hx1
+      rw [hx1, Nat.ModEq, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hx_m'
       omega
-    have hadd_ne : (x + 1) % N ≠ 0 := by
-      intro h0
-      have hdvdN : N ∣ x + 1 := Nat.dvd_of_mod_eq_zero h0
-      have hdvdpk : p ^ k ∣ x + 1 := dvd_trans hpk_dvd hdvdN
-      have h2 : x + 1 ≡ 2 [MOD p ^ k] := hx_pk'.add_right 1
-      have h0' : x + 1 ≡ 0 [MOD p ^ k] := Nat.modEq_zero_iff_dvd.2 hdvdpk
-      have h20 : 2 ≡ 0 [MOD p ^ k] := h2.symm.trans h0'
-      have : p ^ k ∣ 2 := Nat.modEq_zero_iff_dvd.1 h20
-      have : p ^ k ≤ 2 := Nat.le_of_dvd (by decide) this
+    · intro h0
+      have := Nat.le_of_dvd (by decide) <| Nat.modEq_zero_iff_dvd.1 <|
+        (hx_pk'.add_right 1).symm.trans
+          (Nat.modEq_zero_iff_dvd.2 (hpk_dvd.trans (Nat.dvd_of_mod_eq_zero h0)))
       omega
-    exact ⟨x, 1, hx_lt, hN1, hsq_N, hx_ne_1, hadd_ne⟩
 
 /-- **Nontrivial integer factoring** (`FNP` search relation on binary `N`): a bit string `w` is a
 solution if `w = encNat d` for a proper factor `1 < d < N`, `d ∣ N`. -/
@@ -273,65 +210,45 @@ solution if `w = encNat d` for a proper factor `1 < d < N`, `d ∣ N`. -/
 
 /-- `NontrivialFactorRel` belongs to `FNP encNat`. -/
 theorem NontrivialFactorRel_mem_FNP : NontrivialFactorRel ∈ FNP encNat := by
-  refine mem_FNP.mpr ⟨⟨Polynomial.X, fun N w h => ?_⟩,
+  have hd := Decoder.nat.computableInPolyTime.comp (snd encNat encBits)
+  refine mem_FNP.mpr ⟨⟨Polynomial.X, fun N w ⟨d, h, _, hlt, _⟩ => by
+      simpa only [h, Polynomial.eval_X] using length_encNat_mono hlt.le⟩,
     fun p =>
       let d := Decoder.nat.decode p.2
-      decide (encNat d = p.2) && decide (1 < d) && decide (d < p.1) && decide (p.1 % d = 0),
+      decide (encNat d = p.2 ∧ 1 < d ∧ d < p.1 ∧ p.1 % d = 0),
     ?_, fun N w => ?_⟩
-  · rcases h with ⟨d, rfl, -, hlt, -⟩
-    simpa only [Polynomial.eval_X] using length_encNat_mono hlt.le
-  · let hN := fst encNat encBits
-    let hw := snd encNat encBits
-    let hd := Decoder.nat.computableInPolyTime.comp hw
-    exact ((((encoding_comp hd).decide_eq' hw).bool_and'
-      (binary_lt' (const 1) hd)).bool_and'
-      (binary_lt' hd hN)).bool_and'
-      ((binary_mod' hN hd).decide_eq' (const 0))
+  · polytime
   · constructor
     · rintro ⟨d, rfl, h1, hlt, hdvd⟩
       dsimp only
       rw [Decoder.nat.decode_enc]
       simp [h1, hlt, Nat.dvd_iff_mod_eq_zero.1 hdvd]
     · intro h
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨⟨⟨heq, h1⟩, hlt⟩, hmod⟩ := h
+      obtain ⟨heq, h1, hlt, hmod⟩ := of_decide_eq_true h
       exact ⟨Decoder.nat.decode w, heq.symm, h1, hlt, Nat.dvd_of_mod_eq_zero hmod⟩
 
 /-- `SqCongruenceRel` belongs to `FNP encNat`. -/
 theorem SqCongruenceRel_mem_FNP : SqCongruenceRel ∈ FNP encNat := by
   let D := Decoder.pair Decoder.nat Decoder.nat
+  have hD := D.computableInPolyTime
   refine mem_FNP.mpr ⟨⟨Polynomial.C 3 * Polynomial.X + Polynomial.C 1, fun N w h => ?_⟩,
     fun p =>
       let xy := D.decode p.2
-      decide ((encProd encNat encNat) xy = p.2) && decide (xy.1 < p.1) && decide (xy.2 < p.1) &&
-        decide (xy.1 * xy.1 % p.1 = xy.2 * xy.2 % p.1) && decide (xy.1 ≠ xy.2) &&
-        decide ((xy.1 + xy.2) % p.1 ≠ 0),
-    ?_, fun N w => ?_⟩
+      decide ((encProd encNat encNat) xy = p.2 ∧ xy.1 < p.1 ∧ xy.2 < p.1 ∧
+        xy.1 * xy.1 % p.1 = xy.2 * xy.2 % p.1 ∧ xy.1 ≠ xy.2 ∧ (xy.1 + xy.2) % p.1 ≠ 0),
+    by polytime, fun N w => ?_⟩
   · rcases h with ⟨x, y, rfl, hx, hy, -, -, -⟩
     have hx' := length_encNat_mono hx.le
     have hy' := length_encNat_mono hy.le
     simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
     enc_len
-  · let hN := fst encNat encBits
-    let hw := snd encNat encBits
-    let hxy := D.computableInPolyTime.comp hw
-    let hx := (fst encNat encNat).comp hxy
-    let hy := (snd encNat encNat).comp hxy
-    exact ((((((encoding_comp hxy).decide_eq' hw).bool_and'
-      (binary_lt' hx hN)).bool_and'
-      (binary_lt' hy hN)).bool_and'
-      ((binary_mod' (binary_mul' hx hx) hN).decide_eq'
-        (binary_mod' (binary_mul' hy hy) hN))).bool_and'
-      (hx.decide_ne hy)).bool_and'
-      ((binary_mod' (binary_add' hx hy) hN).decide_ne (const 0))
   · constructor
     · rintro ⟨x, y, rfl, hx, hy, hsq, hne, hadd⟩
       dsimp only
       rw [show (encProd encNat encNat) (x, y) = encProd encNat encNat (x, y) from rfl, D.decode_enc]
       simp [← sq, hx, hy, hsq, hne, hadd]
     · intro h
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨⟨⟨⟨⟨heq, hx⟩, hy⟩, hsq⟩, hne⟩, hadd⟩ := h
+      obtain ⟨heq, hx, hy, hsq, hne, hadd⟩ := of_decide_eq_true h
       exact ⟨(D.decode w).1, (D.decode w).2, heq.symm, hx, hy,
         by simpa only [sq] using hsq, hne, hadd⟩
 
@@ -346,49 +263,24 @@ theorem NontrivialFactorRel_searchReducible_SqCongruenceRel :
     else
       let xy := D.decode p.2
       encNat (factorFromSqCongruence p.1 xy.1 xy.2)
-  have hf : ComputableInPolyTime f encNat encNat :=
-    ite_decide
-      (((binary_mod' id' (const 2)).decide_eq' (const 0)).decide_and (binary_lt' (const 2) id'))
-      (const 9) id'
-  have hg : ComputableInPolyTime g (encProd encNat encBits) encBits := by
-    let hN := fst encNat encBits
-    let hw := snd encNat encBits
-    let hxy := D.computableInPolyTime.comp hw
-    exact ite_decide
-      (((binary_mod' hN (const 2)).decide_eq' (const 0)).decide_and (binary_lt' (const 2) hN))
-      (const (encNat 2))
-      (encoding_comp (computableInPolyTime_factorFromSqCongruence hN
-        ((fst encNat encNat).comp hxy) ((snd encNat encNat).comp hxy)))
-  refine ⟨f, g, hf, hg, ?_, ?_⟩
+  have hD := D.computableInPolyTime
+  refine ⟨f, g, by polytime [f], by polytime [g, factorFromSqCongruence], ?_, ?_⟩
   · rintro N ⟨w, d, rfl, hd1, hdN, hdvd⟩
     by_cases heven : N % 2 = 0 ∧ 2 < N
-    · refine ⟨(encProd encNat encNat) (0, 3), 0, 3, rfl, ?_⟩
-      simp [f, heven]
-    · have hN1 : 1 < N := lt_trans hd1 hdN
-      have hodd : N % 2 = 1 := by
-        by_contra ho
-        have h2 : N % 2 = 0 := by omega
-        have : N = 2 := by omega
-        subst this
-        omega
-      have hcomp : ¬ N.Prime := fun hp => by
+    · exact ⟨encProd encNat encNat (0, 3), 0, 3, rfl, by simp [f, heven]⟩
+    · have hcomp : ¬ N.Prime := fun hp => by
         rcases (Nat.dvd_prime hp).1 hdvd with rfl | rfl <;> omega
-      obtain ⟨x, y, hx, hy, hsq, hne, hadd⟩ :=
-        exists_nontrivial_sqCongruence_of_odd_composite hN1 hodd hcomp
-      exact ⟨encProd encNat encNat (x, y), x, y, rfl,
-        by simpa [f, heven] using ⟨hx, hy, hsq, hne, hadd⟩⟩
+      obtain ⟨x, y, hxy⟩ :=
+        exists_nontrivial_sqCongruence_of_odd_composite (lt_trans hd1 hdN) (by omega) hcomp
+      exact ⟨encProd encNat encNat (x, y), x, y, rfl, by simpa [f, heven] using hxy⟩
   · intro N w hw
     by_cases heven : N % 2 = 0 ∧ 2 < N
-    · refine ⟨2, by simp [g, heven], by decide, heven.2, Nat.dvd_of_mod_eq_zero heven.1⟩
+    · exact ⟨2, by simp [g, heven], by decide, heven.2, Nat.dvd_of_mod_eq_zero heven.1⟩
     · simp only [f, heven, ↓reduceIte] at hw
       obtain ⟨x, y, rfl, hx, hy, hsq, hne, hadd⟩ := hw
-      have hsub : ¬ x ≡ y [MOD N] := by
-        rw [Nat.ModEq, Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy]
-        exact hne
-      have hadd' : ¬ x + y ≡ 0 [MOD N] := by
-        rw [Nat.ModEq, Nat.zero_mod]
-        exact hadd
-      obtain ⟨h1, hlt, hdvd⟩ := factorFromSqCongruence_proper hsq hsub hadd'
+      obtain ⟨h1, hlt, hdvd⟩ := factorFromSqCongruence_proper hsq
+        (by rwa [Nat.ModEq, Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy])
+        (by rwa [Nat.ModEq, Nat.zero_mod])
       refine ⟨factorFromSqCongruence N x y, ?_, h1, hlt, hdvd⟩
       simp only [g, heven, ↓reduceIte]
       rw [show (encProd encNat encNat) (x, y) = encProd encNat encNat (x, y) from rfl, D.decode_enc]
@@ -417,9 +309,9 @@ private def sqrtNegOneInvVal (N v : ℕ) : ℕ :=
   else
     if v % 2 = 0 then v + 1 else v - 1
 
-/-- Bit-width `N.bits.length + 1` for the `PPA` involution associated with `N`. -/
+/-- Bit-width `N.size + 1` for the `PPA` involution associated with `N`. -/
 private def sqrtNegOneWidth (N : ℕ) : ℕ :=
-  N.bits.length + 1
+  N.size + 1
 
 /-- Width-preserving involution map on `{0, 1} ^ (sqrtNegOneWidth N)` encoding
 `sqrtNegOneInvVal`. -/
@@ -438,58 +330,25 @@ modulo `N` (`x < N ∧ (x ^ 2 + 1) % N = 0`); for all other `N`, accept `[]`. -/
   else
     w = []
 
-private theorem modInv_pos_of_coprime {N x : ℕ} (hN : 1 < N) (hcop : Nat.Coprime x N) :
-    0 < BinaryGcd.modInv x N := by
-  by_contra h0
-  have heq : BinaryGcd.modInv x N = 0 := by omega
-  have h1 := BinaryGcd.mul_modInv_modEq_one (by omega : 0 < N) hcop
-  rw [heq, mul_zero, Nat.ModEq, Nat.zero_mod, Nat.mod_eq_of_lt hN] at h1
-  exact zero_ne_one h1
-
-private theorem halfRep_range {N y : ℕ} (hN4 : N % 4 = 1) (hN1 : 1 < N)
-    (hy0 : 0 < y) (hyN : y < N) :
-    1 ≤ halfRep N y ∧ halfRep N y ≤ (N - 1) / 2 := by
-  unfold halfRep
-  split_ifs with h <;> omega
-
 private theorem sqrtNegOneInvVal_lt {N v : ℕ} (hN4 : N % 4 = 1) (hN1 : 1 < N)
     (hv : v < 2 ^ sqrtNegOneWidth N) :
     sqrtNegOneInvVal N v < 2 ^ sqrtNegOneWidth N := by
-  have hN_lt : N < 2 ^ sqrtNegOneWidth N := by
-    have h1 : N < 2 ^ N.bits.length := by
-      rw [Nat.size_eq_bits_len]
-      exact Nat.lt_size_self N
-    calc N < 2 ^ N.bits.length := h1
-      _ < 2 ^ (N.bits.length + 1) := Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _)
-  have hpow_even : 2 ∣ 2 ^ sqrtNegOneWidth N := by
-    unfold sqrtNegOneWidth
-    rw [pow_succ]
-    exact dvd_mul_left 2 _
-  unfold sqrtNegOneInvVal
-  split_ifs with h1 h2 h3
-  · have hcop : Nat.Coprime (v + 1) N := h2
-    have hy0 := modInv_pos_of_coprime hN1 hcop
-    have hyN := BinaryGcd.modInv_lt (a := v + 1) (by omega : 0 < N)
-    have hr := halfRep_range hN4 hN1 hy0 hyN
-    omega
-  · exact hv
-  · rcases hpow_even with ⟨L, hL⟩
-    omega
-  · omega
+  have hN_lt : N < 2 ^ sqrtNegOneWidth N :=
+    (Nat.lt_size_self N).trans (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _))
+  have hpow : 2 ^ sqrtNegOneWidth N = 2 * 2 ^ N.size := by rw [sqrtNegOneWidth, pow_succ']
+  unfold sqrtNegOneInvVal halfRep
+  split_ifs <;> omega
 
 private theorem sqrtNegOneInvVal_zero {N : ℕ} (hN4 : N % 4 = 1) (hN1 : 1 < N) :
     sqrtNegOneInvVal N 0 = 0 := by
-  have hH : 0 < (N - 1) / 2 := by omega
-  have h1 : BinaryGcd.modInv 1 N = 1 := by
-    have hmod := BinaryGcd.mul_modInv_modEq_one (by omega : 0 < N) (Nat.coprime_one_left N)
-    have hlt := BinaryGcd.modInv_lt (a := 1) (by omega : 0 < N)
-    rw [one_mul, Nat.ModEq, Nat.mod_eq_of_lt hlt, Nat.mod_eq_of_lt hN1] at hmod
-    exact hmod
-  simp [sqrtNegOneInvVal, hH, h1, halfRep, show 1 ≤ (N - 1) / 2 by omega]
+  have hmod := BinaryGcd.mul_modInv_modEq_one (by omega : 0 < N) (Nat.coprime_one_left N)
+  have hlt := BinaryGcd.modInv_lt (a := 1) (by omega : 0 < N)
+  rw [one_mul, Nat.ModEq, Nat.mod_eq_of_lt hlt, Nat.mod_eq_of_lt hN1] at hmod
+  simp [sqrtNegOneInvVal, show 0 < (N - 1) / 2 by omega, hmod, halfRep,
+    show 1 ≤ (N - 1) / 2 by omega]
 
 private theorem sqrtNegOneInvVal_invol {N v : ℕ} (hN4 : N % 4 = 1) (hN1 : 1 < N) :
     sqrtNegOneInvVal N (sqrtNegOneInvVal N v) = v := by
-  have hH_even : (N - 1) / 2 % 2 = 0 := by omega
   unfold sqrtNegOneInvVal
   by_cases hvH : v < (N - 1) / 2
   · simp only [hvH, ↓reduceIte]
@@ -498,90 +357,43 @@ private theorem sqrtNegOneInvVal_invol {N v : ℕ} (hN4 : N % 4 = 1) (hN1 : 1 < 
       have hcop : Nat.Coprime (v + 1) N := hgcd
       set x := v + 1
       set y := BinaryGcd.modInv x N
-      have hy0 : 0 < y := modInv_pos_of_coprime hN1 hcop
-      have hyN : y < N := BinaryGcd.modInv_lt (a := x) (by omega)
       have hxy : x * y ≡ 1 [MOD N] := BinaryGcd.mul_modInv_modEq_one (by omega) hcop
+      have hy0 : 0 < y := Nat.pos_of_ne_zero fun h => by
+        simp [h, Nat.ModEq, Nat.mod_eq_of_lt hN1] at hxy
+      have hyN : y < N := BinaryGcd.modInv_lt (by omega)
       set z := halfRep N y
-      have hz_rng := halfRep_range hN4 hN1 hy0 hyN
-      have hz_lt : z - 1 < (N - 1) / 2 := by omega
-      have hz_add : z - 1 + 1 = z := Nat.sub_add_cancel hz_rng.1
+      have hz_rng : 1 ≤ z ∧ z ≤ (N - 1) / 2 := by grind [halfRep]
       have : NeZero N := ⟨by omega⟩
-      have hxyZ : (x : ZMod N) * (y : ZMod N) = 1 := by
-        have := (ZMod.natCast_eq_natCast_iff (x * y) 1 N).2 hxy
-        simpa using this
-      have hy_cop : Nat.Coprime y N := by
-        rw [Nat.coprime_iff_gcd_eq_one]
-        have hdvd1 : Nat.gcd y N ∣ 1 := by
-          have h1 : Nat.gcd y N ∣ x * y := dvd_mul_of_dvd_right (Nat.gcd_dvd_left y N) x
-          have h2 : Nat.gcd y N ∣ N := Nat.gcd_dvd_right y N
-          have hmod : x * y ≡ 1 [MOD Nat.gcd y N] := hxy.of_dvd h2
-          rw [Nat.ModEq, Nat.dvd_iff_mod_eq_zero.1 h1] at hmod
-          exact Nat.dvd_of_mod_eq_zero hmod.symm
-        exact Nat.eq_one_of_dvd_one hdvd1
-      have hz_cop : Nat.Coprime z N := by
-        unfold z halfRep
-        split_ifs
-        · exact hy_cop
-        · rw [Nat.coprime_iff_gcd_eq_one]
-          apply Nat.eq_one_of_dvd_one
-          have h1 := Nat.gcd_dvd_left (N - y) N
-          have h2 := Nat.gcd_dvd_right (N - y) N
-          have hsub : Nat.gcd (N - y) N ∣ y := by
-            have := Nat.dvd_sub h2 h1
-            rwa [Nat.sub_sub_self hyN.le] at this
-          rw [← hy_cop.gcd_eq_one]
-          exact Nat.dvd_gcd hsub h2
-      simp only [hz_lt, ↓reduceIte, hz_add, hz_cop.gcd_eq_one]
-      set w := BinaryGcd.modInv z N
-      have hw0 : 0 < w := modInv_pos_of_coprime hN1 hz_cop
-      have hwN : w < N := BinaryGcd.modInv_lt (a := z) (by omega)
-      have hzwZ : (z : ZMod N) * (w : ZMod N) = 1 := by
-        have := (ZMod.natCast_eq_natCast_iff (z * w) 1 N).2
-          (BinaryGcd.mul_modInv_modEq_one (by omega) hz_cop)
-        simpa using this
       have hxN : x < N := by omega
-      have hw_eq : halfRep N w = x := by
-        by_cases hyH : y ≤ (N - 1) / 2
-        · have hz_eq : z = y := by simp [z, halfRep, hyH]
-          rw [hz_eq] at hzwZ
-          have hwxZ : (w : ZMod N) = (x : ZMod N) := by
-            calc (w : ZMod N) = 1 * (w : ZMod N) := (one_mul _).symm
-              _ = ((x : ZMod N) * (y : ZMod N)) * (w : ZMod N) := by rw [hxyZ]
-              _ = (x : ZMod N) * ((y : ZMod N) * (w : ZMod N)) := by ring
-              _ = (x : ZMod N) * 1 := by rw [hzwZ]
-              _ = (x : ZMod N) := mul_one _
-          have hwx : w = x := by
-            have := (ZMod.natCast_eq_natCast_iff w x N).1 hwxZ
-            rwa [Nat.ModEq, Nat.mod_eq_of_lt hwN, Nat.mod_eq_of_lt hxN] at this
-          simp [hwx, halfRep, show x ≤ (N - 1) / 2 by omega]
-        · have hz_eq : z = N - y := by simp [z, halfRep, hyH]
-          have hzZ : (z : ZMod N) = -(y : ZMod N) := by
-            rw [hz_eq, Nat.cast_sub hyN.le, ZMod.natCast_self, zero_sub]
-          rw [hzZ] at hzwZ
-          have hwxZ : (w : ZMod N) = ((N - x : ℕ) : ZMod N) := by
-            rw [Nat.cast_sub hxN.le, ZMod.natCast_self, zero_sub]
-            calc (w : ZMod N) = 1 * (w : ZMod N) := (one_mul _).symm
-              _ = ((x : ZMod N) * (y : ZMod N)) * (w : ZMod N) := by rw [hxyZ]
-              _ = -(x : ZMod N) * (-(y : ZMod N) * (w : ZMod N)) := by ring
-              _ = -(x : ZMod N) * 1 := by rw [hzwZ]
-              _ = -(x : ZMod N) := mul_one _
-          have hwx : w = N - x := by
-            have := (ZMod.natCast_eq_natCast_iff w (N - x) N).1 hwxZ
-            rwa [Nat.ModEq, Nat.mod_eq_of_lt hwN, Nat.mod_eq_of_lt (by omega : N - x < N)] at this
-          have hgt : ¬ N - x ≤ (N - 1) / 2 := by omega
-          simp [hwx, halfRep, hgt, Nat.sub_sub_self hxN.le]
-      rw [hw_eq]
-      omega
+      have hxyZ : (x : ZMod N) * (y : ZMod N) = 1 := by
+        simpa using (ZMod.natCast_eq_natCast_iff (x * y) 1 N).2 hxy
+      set s : ZMod N := if y ≤ (N - 1) / 2 then 1 else -1
+      have hzxZ : (z : ZMod N) * (s * (x : ZMod N)) = 1 := by
+        have hs2 : s * s = 1 := by grind
+        have hzZ : (z : ZMod N) = s * (y : ZMod N) := by
+          dsimp only [z, halfRep, s]
+          split_ifs <;> simp [Nat.cast_sub hyN.le]
+        rw [hzZ, show s * (y : ZMod N) * (s * (x : ZMod N)) =
+          s * s * ((x : ZMod N) * (y : ZMod N)) by ring, hs2, hxyZ, one_mul]
+      have hz_cop : Nat.Coprime z N :=
+        (ZMod.isUnit_iff_coprime z N).mp (isUnit_iff_exists_inv.mpr ⟨s * (x : ZMod N), hzxZ⟩)
+      rw [ite_eq_left (show z - 1 < (N - 1) / 2 by omega), Nat.sub_add_cancel hz_rng.1,
+        ite_eq_left hz_cop.gcd_eq_one]
+      set w := BinaryGcd.modInv z N
+      have hwN : w < N := BinaryGcd.modInv_lt (by omega)
+      have hzwZ : (z : ZMod N) * (w : ZMod N) = 1 := by
+        simpa using (ZMod.natCast_eq_natCast_iff (z * w) 1 N).2
+          (BinaryGcd.mul_modInv_modEq_one (by omega) hz_cop)
+      have hwZ : (w : ZMod N) = ((if y ≤ (N - 1) / 2 then x else N - x : ℕ) : ZMod N) := by
+        rw [← one_mul (w : ZMod N), ← hzxZ, mul_comm (z : ZMod N), mul_assoc, hzwZ, mul_one]
+        dsimp only [s]
+        split_ifs <;> simp [Nat.cast_sub hxN.le]
+      have hwx : w = if y ≤ (N - 1) / 2 then x else N - x := by
+        rw [← ZMod.val_natCast_of_lt hwN, hwZ, ZMod.val_natCast_of_lt (by split_ifs <;> omega)]
+      grind [halfRep]
     · simp [hvH, hgcd]
   · simp only [hvH, ↓reduceIte]
-    by_cases hv2 : v % 2 = 0
-    · have h1 : ¬ v + 1 < (N - 1) / 2 := by omega
-      have h2 : (v + 1) % 2 ≠ 0 := by omega
-      simp [hv2, h1, h2]
-    · have h1 : ¬ v - 1 < (N - 1) / 2 := by omega
-      have h2 : (v - 1) % 2 = 0 := by omega
-      simp [hv2, h1, h2]
-      omega
+    split_ifs <;> omega
 
 /-- Recovery map extracting a proper factor or a square root of `-1` from a `lonelyRel` witness of
 `sqrtNegOneInvMap`. -/
@@ -599,196 +411,117 @@ private def sqrtNegOneRecover (p : ℕ × List Bool) : List Bool :=
   else
     []
 
-private theorem length_sqrtNegOneInvMap {N : ℕ} {u : List Bool}
-    (hu : u.length = sqrtNegOneWidth N) :
-    (sqrtNegOneInvMap (N, u)).length = sqrtNegOneWidth N := by
-  unfold sqrtNegOneInvMap
-  split_ifs with h
-  · exact length_binaryWord (sqrtNegOneInvVal_lt h.1 h.2 (hu ▸ binaryValue_lt_two_pow u))
-  · exact hu
-
 /-- Soundness of the `PPA` involution reduction for `SqrtNegOneOrFactor`. -/
 private theorem sqrtNegOneOrFactor_of_lonelyRel {N : ℕ} {u : List Bool}
     (hu : lonelyRel sqrtNegOneWidth sqrtNegOneInvMap N u) :
     SqrtNegOneOrFactor N (sqrtNegOneRecover (N, u)) := by
   unfold SqrtNegOneOrFactor sqrtNegOneRecover
   by_cases hN : N % 4 = 1 ∧ 1 < N
-  · simp only [hN]
+  · simp only [hN, and_self, ↓reduceIte]
     obtain ⟨hulen, hlon⟩ := hu
     set v := binaryValue u
-    have hv_lt : v < 2 ^ sqrtNegOneWidth N := hulen ▸ binaryValue_lt_two_pow u
-    have hmap_eq (w : List Bool) (hw : w.length = sqrtNegOneWidth N) :
-        sqrtNegOneInvMap (N, w) =
-          binaryWord (sqrtNegOneWidth N) (sqrtNegOneInvVal N (binaryValue w)) := by
-      simp [sqrtNegOneInvMap, hN]
-    have hzv : binaryValue (zeroVertex (sqrtNegOneWidth N)) = 0 := by
-      simpa [zeroVertex, binaryValue] using binaryValue_replicate_false_append _ []
-    have hmap_zero : sqrtNegOneInvMap (N, zeroVertex (sqrtNegOneWidth N)) =
-        zeroVertex (sqrtNegOneWidth N) := by
-      rw [hmap_eq _ (length_zeroVertex _)]
-      rw [hzv, sqrtNegOneInvVal_zero hN.1 hN.2]
-      exact binaryValue_injective_of_length_eq
-        ((length_binaryWord (Nat.two_pow_pos _)).trans (length_zeroVertex _).symm)
-        (by rw [binaryValue_binaryWord, hzv])
+    have hzw : zeroVertex (sqrtNegOneWidth N) = binaryWord (sqrtNegOneWidth N) 0 := by
+      simp [binaryWord, zeroVertex]
     have hu_ne_zero : u ≠ zeroVertex (sqrtNegOneWidth N) := by
       rintro rfl
-      simp [isLonelyPartner, hmap_zero] at hlon
+      simp [isLonelyPartner, sqrtNegOneInvMap, hN, hzw, sqrtNegOneInvVal_zero hN.1 hN.2] at hlon
     have hv_ne_zero : v ≠ 0 := fun hv0 => hu_ne_zero <|
       binaryValue_injective_of_length_eq (hulen.trans (length_zeroVertex _).symm)
-        (by rw [hzv]; exact hv0)
-    have hmap_invol : sqrtNegOneInvMap (N, sqrtNegOneInvMap (N, u)) = u := by
-      rw [hmap_eq _ (length_sqrtNegOneInvMap hulen), hmap_eq _ hulen, binaryValue_binaryWord,
-        sqrtNegOneInvVal_invol hN.1 hN.2]
-      exact binaryValue_injective_of_length_eq
-        ((length_binaryWord hv_lt).trans hulen.symm) (by rw [binaryValue_binaryWord])
-    have hu_fix : sqrtNegOneInvMap (N, u) = u := by
+        (by simp [v, hv0, hzw])
+    have hv_fix : sqrtNegOneInvVal N v = v := by
+      have hinv : sqrtNegOneInvMap (N, sqrtNegOneInvMap (N, u)) = u := by
+        simp only [sqrtNegOneInvMap, hN, and_self, ↓reduceIte, binaryValue_binaryWord,
+          sqrtNegOneInvVal_invol hN.1 hN.2]
+        exact binaryValue_injective_of_length_eq
+          ((length_binaryWord (hulen ▸ binaryValue_lt_two_pow u)).trans hulen.symm)
+          (binaryValue_binaryWord _ _)
       have hnp : isLonelyPartner sqrtNegOneInvMap N u = false := by simpa [hu_ne_zero] using hlon
       simp only [isLonelyPartner, decide_eq_false_iff_not, not_and_or, not_not] at hnp
-      exact hnp.resolve_right (not_not.mpr hmap_invol)
-    have hv_fix : sqrtNegOneInvVal N v = v := by
-      have h := congrArg binaryValue (hmap_eq u hulen ▸ hu_fix)
-      simpa only [binaryValue_binaryWord] using h
-    have hv_lt_H : v < (N - 1) / 2 := by
-      by_contra hge
-      unfold sqrtNegOneInvVal at hv_fix
-      simp only [hge, ↓reduceIte] at hv_fix
-      split_ifs at hv_fix <;> omega
+      have hu_fix := hnp.resolve_right (not_not.mpr hinv)
+      simp only [sqrtNegOneInvMap, hN, and_self, ↓reduceIte] at hu_fix
+      simpa only [binaryValue_binaryWord] using congrArg binaryValue hu_fix
+    have hv_lt_H : v < (N - 1) / 2 := by grind [sqrtNegOneInvVal]
     set x := v + 1
     have hxN : x < N := by omega
     by_cases hgcd : Nat.gcd x N ≠ 1
     · rw [ite_eq_left hgcd]
-      have hpos : 0 < Nat.gcd x N := Nat.gcd_pos_of_pos_left N (by omega)
-      have hle : Nat.gcd x N ≤ x := Nat.gcd_le_left N (by omega)
-      exact ⟨Nat.gcd x N, rfl, Or.inl ⟨by omega, lt_of_le_of_lt hle hxN, Nat.gcd_dvd_right x N⟩⟩
+      have := Nat.gcd_pos_of_pos_left N (by omega : 0 < x)
+      exact ⟨Nat.gcd x N, rfl, .inl ⟨by omega, (Nat.gcd_le_left N (by omega)).trans_lt hxN,
+        Nat.gcd_dvd_right x N⟩⟩
     · rw [ite_eq_right hgcd]
       have hcop : Nat.Coprime x N := not_not.mp hgcd
       set y := BinaryGcd.modInv x N
-      have hy0 : 0 < y := modInv_pos_of_coprime hN.2 hcop
-      have hyN : y < N := BinaryGcd.modInv_lt (a := x) (by omega)
       have hxy : x * y ≡ 1 [MOD N] := BinaryGcd.mul_modInv_modEq_one (by omega) hcop
-      have hhalf_eq : halfRep N y = x := by
-        unfold sqrtNegOneInvVal at hv_fix
-        rw [ite_eq_left hv_lt_H, ite_eq_left hcop.gcd_eq_one] at hv_fix
-        have hr := halfRep_range hN.1 hN.2 hy0 hyN
-        change halfRep N y - 1 = v at hv_fix
-        omega
+      have hhalf_eq : halfRep N y = x := by grind [sqrtNegOneInvVal]
       by_cases hyx : y = x
       · rw [ite_eq_left hyx]
         rw [hyx, ← sq] at hxy
-        have hone : ¬ x ≡ 1 [MOD N] := by
-          rw [Nat.ModEq, Nat.mod_eq_of_lt hxN, Nat.mod_eq_of_lt hN.2]
-          omega
-        have hneg : ¬ x + 1 ≡ 0 [MOD N] := by
-          rw [Nat.ModEq, Nat.zero_mod, Nat.mod_eq_of_lt (by omega : x + 1 < N)]
-          omega
-        obtain ⟨h1, hlt⟩ := Cslib.Crypto.gcd_add_one_proper_of_sq_modEq_one hxy hone hneg
-        exact ⟨Nat.gcd (x + 1) N, rfl, Or.inl ⟨h1, hlt, Nat.gcd_dvd_right (x + 1) N⟩⟩
+        obtain ⟨h1, hlt⟩ := Cslib.Crypto.gcd_add_one_proper_of_sq_modEq_one hxy
+          (by rw [Nat.ModEq, Nat.mod_eq_of_lt hxN, Nat.mod_eq_of_lt hN.2]; omega)
+          (by rw [Nat.ModEq, Nat.zero_mod, Nat.mod_eq_of_lt (by omega : x + 1 < N)]; omega)
+        exact ⟨Nat.gcd (x + 1) N, rfl, .inl ⟨h1, hlt, Nat.gcd_dvd_right (x + 1) N⟩⟩
       · rw [ite_eq_right hyx]
-        have hy_gt : ¬ y ≤ (N - 1) / 2 := fun hle => hyx (by simpa [halfRep, hle] using hhalf_eq)
-        have hy_val : y = N - x := by
-          simp only [halfRep, hy_gt, ↓reduceIte] at hhalf_eq
-          omega
-        have hsq_neg : (x ^ 2 + 1) % N = 0 := by
-          have : NeZero N := ⟨by omega⟩
-          have hxyZ : (x : ZMod N) * -(x : ZMod N) = 1 := by
-            have h := (ZMod.natCast_eq_natCast_iff (x * y) 1 N).2 hxy
-            simpa [hy_val, Nat.cast_sub hxN.le] using h
-          have hzero : ((x ^ 2 + 1 : ℕ) : ZMod N) = 0 := by
-            push_cast
-            calc (x : ZMod N) ^ 2 + 1 = -((x : ZMod N) * -(x : ZMod N)) + 1 := by ring
-              _ = 0 := by rw [hxyZ]; ring
-          exact Nat.dvd_iff_mod_eq_zero.1 ((ZMod.natCast_eq_zero_iff (x ^ 2 + 1) N).1 hzero)
-        exact ⟨x, rfl, Or.inr ⟨hxN, hsq_neg⟩⟩
+        have hy_val : y = N - x := by grind [halfRep]
+        have : NeZero N := ⟨by omega⟩
+        have hxyZ : (x : ZMod N) * -(x : ZMod N) = 1 := by
+          simpa [hy_val, Nat.cast_sub hxN.le] using (ZMod.natCast_eq_natCast_iff (x * y) 1 N).2 hxy
+        rw [mul_neg, ← sq, neg_eq_iff_eq_neg] at hxyZ
+        exact ⟨x, rfl, .inr ⟨hxN, Nat.dvd_iff_mod_eq_zero.1 <|
+          (ZMod.natCast_eq_zero_iff (x ^ 2 + 1) N).1 (by push_cast; rw [hxyZ, neg_add_cancel])⟩⟩
   · simp [hN]
 
 /-- `SqrtNegOneOrFactor` belongs to `FNP encNat`. -/
 theorem SqrtNegOneOrFactor_mem_FNP : SqrtNegOneOrFactor ∈ FNP encNat := by
+  have hd := Decoder.nat.computableInPolyTime.comp (snd encNat encBits)
   refine mem_FNP.mpr ⟨⟨Polynomial.X, fun N w h => ?_⟩,
     fun p =>
       if p.1 % 4 = 1 ∧ 1 < p.1 then
         let x := Decoder.nat.decode p.2
-        decide (encNat x = p.2) &&
-          ((decide (1 < x) && decide (x < p.1) && decide (p.1 % x = 0)) ||
-            (decide (x < p.1) && decide ((x * x + 1) % p.1 = 0)))
+        decide (encNat x = p.2 ∧ ((1 < x ∧ x < p.1 ∧ p.1 % x = 0) ∨
+          (x < p.1 ∧ (x * x + 1) % p.1 = 0)))
       else
         decide (p.2 = []),
-    ?_, fun N w => ?_⟩
+    by polytime, fun N w => ?_⟩
   · unfold SqrtNegOneOrFactor at h
     split_ifs at h with hN
     · rcases h with ⟨x, rfl, ⟨-, hlt, -⟩ | ⟨hlt, -⟩⟩ <;>
         simpa only [Polynomial.eval_X] using length_encNat_mono hlt.le
     · simp [h]
-  · let hN := fst encNat encBits
-    let hw := snd encNat encBits
-    let hx := Decoder.nat.computableInPolyTime.comp hw
-    exact ite_decide
-      (((binary_mod' hN (const 4)).decide_eq' (const 1)).decide_and (binary_lt' (const 1) hN))
-      (((encoding_comp hx).decide_eq' hw).bool_and'
-        ((((binary_lt' (const 1) hx).bool_and' (binary_lt' hx hN)).bool_and'
-          ((binary_mod' hN hx).decide_eq' (const 0))).bool_or'
-        ((binary_lt' hx hN).bool_and'
-          ((binary_mod' (binary_add' (binary_mul' hx hx) (const 1)) hN).decide_eq' (const 0)))))
-      (hw.decide_eq' (const []))
   · dsimp only
     by_cases hN : N % 4 = 1 ∧ 1 < N
     · rw [SqrtNegOneOrFactor, ite_eq_left hN, ite_eq_left hN]
       constructor
-      · rintro ⟨x, rfl, ⟨h1, hlt, hdvd⟩ | ⟨hlt, hsq⟩⟩
-        · rw [Decoder.nat.decode_enc]
-          simp [h1, hlt, Nat.dvd_iff_mod_eq_zero.1 hdvd]
-        · rw [Decoder.nat.decode_enc]
-          simp [← sq, hlt, hsq]
+      · rintro ⟨x, rfl, ⟨h1, hlt, hdvd⟩ | ⟨hlt, hsq⟩⟩ <;> rw [Decoder.nat.decode_enc]
+        · simp [h1, hlt, Nat.dvd_iff_mod_eq_zero.1 hdvd]
+        · simp [← sq, hlt, hsq]
       · intro h
-        simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
-        obtain ⟨heq, ⟨⟨h1, hlt⟩, hmod⟩ | ⟨hlt, hsq⟩⟩ := h
-        · exact ⟨Decoder.nat.decode w, heq.symm, Or.inl ⟨h1, hlt, Nat.dvd_of_mod_eq_zero hmod⟩⟩
-        · exact ⟨Decoder.nat.decode w, heq.symm, Or.inr ⟨hlt, by simpa only [sq] using hsq⟩⟩
+        obtain ⟨heq, ⟨h1, hlt, hmod⟩ | ⟨hlt, hsq⟩⟩ := of_decide_eq_true h
+        · exact ⟨Decoder.nat.decode w, heq.symm, .inl ⟨h1, hlt, Nat.dvd_of_mod_eq_zero hmod⟩⟩
+        · exact ⟨Decoder.nat.decode w, heq.symm, .inr ⟨hlt, by simpa only [sq] using hsq⟩⟩
     · rw [SqrtNegOneOrFactor, ite_eq_right hN, ite_eq_right hN]
       simp
 
 /-- **`SqrtNegOneOrFactor ∈ PPA`**: finding either a proper factor of `N` or a square root of `-1`
 modulo `N` (for `N ≡ 1 [MOD 4]`) belongs to `PPA` via the half-space modular-inverse involution. -/
 theorem SqrtNegOneOrFactor_mem_PPA : SqrtNegOneOrFactor ∈ PPA encNat := by
-  let hN := fst encNat encBits
-  let hw := snd encNat encBits
-  have hcond : ComputableInPolyTime (fun p : ℕ × List Bool => decide (p.1 % 4 = 1 ∧ 1 < p.1))
-      (encProd encNat encBits) encBool :=
-    ((binary_mod' hN (const 4)).decide_eq' (const 1)).decide_and (binary_lt' (const 1) hN)
-  have hw_pt : ComputableInPolyTime sqrtNegOneWidth encNat encUnary :=
-    unary_add' (computableInPolyTime_bitsLen id') (const 1)
+  have hw_pt : ComputableInPolyTime sqrtNegOneWidth encNat encUnary := by
+    polytime [sqrtNegOneWidth]
   have hmap_pt : ComputableInPolyTime sqrtNegOneInvMap (encProd encNat encBits) encBits := by
-    have hval :
-        ComputableInPolyTime (fun p : ℕ × List Bool => sqrtNegOneInvVal p.1 (binaryValue p.2))
-          (encProd encNat encBits) encNat := by
-      let hv := bitsBinaryValue.comp hw
-      let hH := binary_div' (binary_sub' hN (const 1)) (const 2)
-      let hv1 := binary_add' hv (const 1)
-      let hinv := binary_modInv' hv1 hN
-      let hhalf := ite_decide (binary_le' hinv hH) hinv (binary_sub' hN hinv)
-      exact ite_decide (binary_lt' hv hH)
-        (ite_decide ((binary_gcd' hv1 hN).decide_eq' (const 1)) (binary_sub' hhalf (const 1)) hv)
-        (ite_decide ((binary_mod' hv (const 2)).decide_eq' (const 0))
-          hv1 (binary_sub' hv (const 1)))
-    exact ite_decide hcond (binaryWord_polyTime (hw_pt.comp hN) hval) hw
-  have hrec_pt : ComputableInPolyTime sqrtNegOneRecover (encProd encNat encBits) encBits := by
-    let hx := binary_add' (bitsBinaryValue.comp hw) (const 1)
-    let hg := binary_gcd' hx hN
-    exact ite_decide hcond
-      (ite_decide (hg.decide_ne (const 1)) (encoding_comp hg)
-        (ite_decide ((binary_modInv' hx hN).decide_eq' hx)
-          (encoding_comp (binary_gcd' (binary_add' hx (const 1)) hN))
-          (encoding_comp hx)))
-      (const [])
-  have hpos : ∀ N, 1 ≤ sqrtNegOneWidth N := fun _ => Nat.succ_pos _
-  have hlen : PreservesWidth sqrtNegOneWidth sqrtNegOneInvMap :=
-    fun _ _ hu => length_sqrtNegOneInvMap hu
-  have hred : SearchReducible encNat encNat SqrtNegOneOrFactor
-      (lonelyRel sqrtNegOneWidth sqrtNegOneInvMap) :=
-    .of_isTotalSearch (isTotalSearch_lonelyRel hpos hlen) id' hrec_pt
-      fun _ _ hu => sqrtNegOneOrFactor_of_lonelyRel hu
-  exact mem_PPA_iff_lonely.mpr
-    ⟨SqrtNegOneOrFactor_mem_FNP, sqrtNegOneWidth, sqrtNegOneInvMap,
-      hw_pt, hmap_pt, hpos, hlen, hred⟩
+    have hval : ComputableInPolyTime
+        (fun p : ℕ × List Bool => sqrtNegOneInvVal p.1 (binaryValue p.2))
+        (encProd encNat encBits) encNat := by
+      polytime [sqrtNegOneInvVal, halfRep]
+    have hbw := binaryWord_polyTime (hw_pt.comp (fst encNat encBits)) hval
+    polytime [sqrtNegOneInvMap]
+  have hlen : PreservesWidth sqrtNegOneWidth sqrtNegOneInvMap := fun N u hu => by
+    unfold sqrtNegOneInvMap
+    split_ifs with h
+    · exact length_binaryWord (sqrtNegOneInvVal_lt h.1 h.2 (hu ▸ binaryValue_lt_two_pow u))
+    · exact hu
+  exact mem_PPA_iff_lonely.mpr ⟨SqrtNegOneOrFactor_mem_FNP, sqrtNegOneWidth, sqrtNegOneInvMap,
+    hw_pt, hmap_pt, fun _ => Nat.succ_pos _, hlen,
+    .of_isTotalSearch (isTotalSearch_lonelyRel (fun _ => Nat.succ_pos _) hlen) id'
+      (by polytime [sqrtNegOneRecover]) fun _ _ hu => sqrtNegOneOrFactor_of_lonelyRel hu⟩
 
 /-- For any prime `p ≡ 1 [MOD 4]`, every solution of `SqrtNegOneOrFactor p` is a square root of
 `-1` modulo `p`. -/
@@ -843,19 +576,11 @@ either `p` or `q`. -/
 theorem SqrtNegOneOrFactor_factor_of_blum {p q : ℕ} {w : List Bool}
     (hp : p.Prime) (hq : q.Prime) (hp3 : p % 4 = 3) (hq3 : q % 4 = 3)
     (hw : SqrtNegOneOrFactor (p * q) w) : w = encNat p ∨ w = encNat q := by
-  have hN4 : p * q % 4 = 1 := by
-    rw [Nat.mul_mod, hp3, hq3]
-  have hN1 : 1 < p * q := by
-    have := Nat.mul_le_mul hp.two_le hq.two_le; omega
-  obtain ⟨d, rfl, hd1, hdN, hdvd⟩ :=
-    SqrtNegOneOrFactor_factor_of_dvd_prime_mod_four_eq_three hN4 hN1 hp hp3 (dvd_mul_right p q) hw
-  obtain ⟨k, hk⟩ := hdvd
-  have hk1 : 1 < k := by
-    by_contra hk_le
-    have : k = 0 ∨ k = 1 := by omega
-    rcases this with rfl | rfl
-    · omega
-    · rw [mul_one] at hk; omega
+  have hN1 : 1 < p * q := by nlinarith [hp.two_le, hq.two_le]
+  obtain ⟨d, rfl, hd1, hdN, k, hk⟩ :=
+    SqrtNegOneOrFactor_factor_of_dvd_prime_mod_four_eq_three (by rw [Nat.mul_mod, hp3, hq3]) hN1
+      hp hp3 (dvd_mul_right p q) hw
+  have hk1 : 1 < k := by nlinarith
   rcases Cslib.Crypto.mul_eq_mul_primes_cases hp hq hd1 hk1 hk.symm with ⟨rfl, _⟩ | ⟨rfl, _⟩
   · exact Or.inl rfl
   · exact Or.inr rfl
