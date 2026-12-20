@@ -15,11 +15,11 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.RealUnified
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
@@ -95,17 +95,6 @@ theorem computableInPolyTime_encode_zero (F : DecodablePrimeOrderGroupFamily) {�
     (F.computableInPolyTime_encode_generator hd)).of_enc_eq fun a => congrArg encBits ?_
   rw [F.smul_encode, Nat.cast_zero, zero_smul]
 
-/-- `dyadicSample` coincides in law with `ProbComp.sampleBinaryNat`. -/
-theorem eval_dyadicSample_eq_sampleBinaryNat (outBits : ℕ → ℕ) (κ : ℕ) :
-    (dyadicSample outBits κ).eval = (ProbComp.sampleBinaryNat (outBits κ)).eval := by
-  ext y
-  rw [eval_dyadicSample_apply, ProbComp.eval_sampleBinaryNat]
-  split_ifs with hy
-  · rw [PMF.map_apply_eq_of_unique _ (a₀ := ⟨y, hy⟩) rfl fun _ _ h => Fin.ext h,
-      PMF.uniformOfFintype_apply]
-    simp
-  · exact (PMF.map_apply_eq_zero_of_forall_ne _ fun x _ h => by omega).symm
-
 /-- `dyadicSample` is uniform strict PPT whenever `outBits` is polynomial-time computable. -/
 @[fun_prop] theorem isPPTOn_dyadicSample {α : Type} {enc : α ↪ List Bool}
     {outBits : ℕ → ℕ} {f : α → ℕ}
@@ -115,34 +104,12 @@ theorem eval_dyadicSample_eq_sampleBinaryNat (outBits : ℕ → ℕ) (κ : ℕ) 
   (ComputableInPolyTime.sampleBinaryNat (hb.comp hf)).congr fun a =>
     (eval_dyadicSample_eq_sampleBinaryNat outBits (f a)).symm
 
-/-- Any value strictly below `2 ^ n` has binary `encNat` length at most `n`. -/
-theorem length_encNat_lt_pow_two {y n : ℕ} (hy : y < 2 ^ n) : (encNat y).length ≤ n := by
-  rw [encNat_apply, Nat.size_eq_bits_len]; exact Nat.size_le.mpr hy
-
 /-- Every output on the support of `dyadicSample outBits κ` has binary length at most
 `outBits κ`. -/
 theorem mem_support_dyadicSample_length (outBits : ℕ → ℕ) (κ : ℕ) {y : ℕ}
     (hy : y ∈ (dyadicSample outBits κ).eval.support) : (encNat y).length ≤ outBits κ := by
   rw [PMF.mem_support_iff, eval_dyadicSample_apply] at hy
-  exact length_encNat_lt_pow_two (by by_contra h; simp [h] at hy)
-
-/-- Incrementing a binary natural increases `(encNat n).length` by at most `1`. -/
-theorem length_encNat_succ_le (n : ℕ) : (encNat (n + 1)).length ≤ (encNat n).length + 1 := by
-  rw [encNat_apply, encNat_apply, Nat.size_eq_bits_len, Nat.size_eq_bits_len]
-  by_cases h0 : n = 0
-  · subst h0; decide
-  · have h1 := Nat.lt_size_self n; have h2 : 1 ≤ 2 ^ Nat.size n := Nat.one_le_two_pow
-    exact Nat.size_le.mpr (by rw [pow_succ, mul_two]; omega)
-
-/-- Monotonicity of binary `encNat` bit length. -/
-theorem length_encNat_le_of_le {a b : ℕ} (h : a ≤ b) : (encNat a).length ≤ (encNat b).length := by
-  rw [encNat_apply, encNat_apply, Nat.size_eq_bits_len, Nat.size_eq_bits_len]
-  exact Nat.size_le_size h
-
-/-- Binary `encNat` length never exceeds the represented natural number. -/
-theorem length_encNat_le_self (n : ℕ) : (encNat n).length ≤ n := by
-  rw [encNat_apply, Nat.size_eq_bits_len]
-  exact Nat.size_le.mpr Nat.lt_two_pow_self
+  exact length_encNat_le_of_lt_two_pow (by by_contra h; simp [h] at hy)
 
 /-- Adding a constant `c` to a PMF expectation pulls inside the weighted `tsum`. -/
 theorem tsum_pmf_mul_add {α : Type*} (μ : PMF α) (f : α → ℝ≥0∞) (c : ℝ≥0∞) :

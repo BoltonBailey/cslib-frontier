@@ -128,7 +128,7 @@ private theorem mem_support_ensureGapH1_len (F : DecodablePrimeOrderGroupFamily)
   | none =>
     supp_cases hm [hlu] with ⟨r₀, hr₀, rfl, rfl⟩
     have hrl : (encNat r).length ≤ (encNat (F.order d)).length :=
-      length_encNat_le_of_le (Nat.le_of_lt
+      length_encNat_mono (Nat.le_of_lt
         (F.toPrimeOrderGroupFamily.mem_support_sampleNonzeroExp κ d hr₀).2)
     enc_len
 
@@ -216,14 +216,14 @@ private theorem oprfGapStep_state_preserve (F : DecodablePrimeOrderGroupFamily) 
           dsimp only at htabInv htabL
           exact ⟨htabInv, by enc_len [encGapRedState_apply, oprfExecPayloadLen]⟩
         · supp_cases hstep [runWith_norm]
-          have hsucc := length_encNat_succ_le st.allowed
+          have hsucc := length_encNat_add_le st.allowed 1
           exact ⟨hst, by enc_len [encGapRedState_apply, oprfExecPayloadLen]⟩
       · cases xq <;> try exact hsame hstep
         cases hp : st.pending <;> simp only [hp] at hstep <;> try exact hsame hstep
         supp_cases hstep [runWith_norm, pmf_norm] with ⟨⟨r, h1'⟩, hr, rSim, hrSim, rfl⟩
         have hh1 := mem_support_ensureGapH1_len F hr
         have hrSimL : (encNat rSim).length ≤ (encNat (F.order inp.groupParameters)).length :=
-          length_encNat_le_of_le (Nat.le_of_lt
+          length_encNat_mono (Nat.le_of_lt
             (F.toPrimeOrderGroupFamily.mem_support_sampleNonzeroExp inp.secParam
               inp.groupParameters hrSim).2)
         exact ⟨hst, by enc_len [encGapRedState_apply, oprfExecPayloadLen, hp]⟩
@@ -231,7 +231,7 @@ private theorem oprfGapStep_state_preserve (F : DecodablePrimeOrderGroupFamily) 
       · rcases hp : st.pending with _ | p <;> simp only [hp] at hstep <;> try exact hsame hstep
         split_ifs at hstep <;> try exact hsame hstep
         supp_cases hstep [runWith_norm]
-        have hsucc := length_encNat_succ_le st.serverUsed
+        have hsucc := length_encNat_add_le st.serverUsed 1
         have hrl := length_smul_le_elemLenBound_of_isElem F (a := p.2) hlr.2
         exact ⟨hst, by enc_len [encGapRedState_apply, oprfExecPayloadLen, hp]⟩
       · rcases hp : st.pending with _ | p <;> simp only [hp] at hstep <;> try exact hsame hstep

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Languages.Probabilistic.Memoize
+public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Union
@@ -99,6 +100,7 @@ across independent sessions leaves this model).
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.eval_dyadicSample_apply`,
+  `Cslib.Crypto.Protocols.UC.eval_dyadicSample_eq_sampleBinaryNat`,
   `Cslib.Crypto.Protocols.UC.eval_dyadicSample_le`,
   `Cslib.Crypto.Protocols.UC.toOuterMeasure_dyadicSample_mem_list_le`.
 * `Cslib.Crypto.Protocols.UC.fro_polyBounded`, `Cslib.Crypto.Protocols.UC.froDyadic_polyBounded`.
@@ -199,6 +201,17 @@ theorem eval_dyadicSample_apply (bits : ℕ → ℕ) (κ y : ℕ) :
       fun _ _ h => Fin.ext h]
     simp [PMF.uniformOfFintype_apply, hcard]
   · exact Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun x _ h => hy (by omega)
+
+/-- `dyadicSample` coincides in law with `ProbComp.sampleBinaryNat`. -/
+theorem eval_dyadicSample_eq_sampleBinaryNat (bits : ℕ → ℕ) (κ : ℕ) :
+    (dyadicSample bits κ).eval = (ProbComp.sampleBinaryNat (bits κ)).eval := by
+  ext y
+  rw [eval_dyadicSample_apply, ProbComp.eval_sampleBinaryNat]
+  split_ifs with hy
+  · rw [Cslib.Probability.PMF.map_apply_eq_of_unique _ (a₀ := ⟨y, hy⟩) rfl
+      fun _ _ h => Fin.ext h, PMF.uniformOfFintype_apply]
+    simp
+  · exact (Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun x _ h => by omega).symm
 
 /-- Every outcome of `dyadicSample` has probability at most `2 ^ (-bits κ)`. -/
 theorem eval_dyadicSample_le (bits : ℕ → ℕ) (κ y : ℕ) :

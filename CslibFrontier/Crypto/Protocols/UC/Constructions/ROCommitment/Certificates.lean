@@ -104,16 +104,6 @@ section PrivateCerts
 variable {α β γ δ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool} {ec : γ ↪ List Bool}
   {ed : δ ↪ List Bool}
 
-private theorem eval_dyadicSample_eq_sampleBinaryNat (bits : ℕ → ℕ) (κ : ℕ) :
-    (dyadicSample bits κ).eval = (ProbComp.sampleBinaryNat (bits κ)).eval := by
-  ext y
-  rw [eval_dyadicSample_apply, ProbComp.eval_sampleBinaryNat]
-  split_ifs with hy
-  · rw [PMF.map_apply_eq_of_unique _ (a₀ := ⟨y, hy⟩) rfl fun _ _ h => Fin.ext h,
-      PMF.uniformOfFintype_apply]
-    simp
-  · exact (PMF.map_apply_eq_zero_of_forall_ne _ fun x _ h => by omega).symm
-
 @[local fun_prop] private theorem isPPTOn_dyadicSample {bits : ℕ → ℕ} {f : α → ℕ}
     (hb : CPT bits encUnary encUnary) (hf : CPT f ea encUnary) :
     IsPPTOn ea encNat fun a => dyadicSample bits (f a) :=

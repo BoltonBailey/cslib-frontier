@@ -99,15 +99,6 @@ private theorem length_encList_le_of_prefix {l₁ l₂ : List ℕ} (h : l₁ <+:
   rw [length_encList, length_encList]
   exact (h.sublist.map _).sum_le_sum fun _ _ => Nat.zero_le _
 
-/-- A successor has at most one more bit. -/
-private theorem length_encNat_succ_le (b : ℕ) :
-    (encNat (b + 1)).length ≤ (encNat b).length + 1 := by
-  rw [length_encNat_eq_size, length_encNat_eq_size]
-  refine Nat.size_le.mpr ?_
-  have := Nat.lt_size_self b
-  rw [pow_succ]
-  omega
-
 /-- **The successor is polynomial-time**, with the weights, the budget and the tuple in binary:
 the enumeration of the tuples of bounded weight has polynomial delay. -/
 theorem computableInPolyTime_budgetNext :
@@ -137,7 +128,7 @@ theorem computableInPolyTime_budgetNext :
     split_ifs at hl with hcond
     · cases hl
       have hle := length_encList_le_of_prefix hprefix
-      have hsucc := length_encNat_succ_le b
+      have hsucc := length_encNat_add_le b 1
       simp only [length_encList, List.map_append, List.sum_append, List.map_cons, List.sum_cons,
         List.map_replicate, List.sum_replicate, List.map_nil, List.sum_nil, smul_eq_mul] at hle ⊢
       rw [show (encNat 0).length = 0 from rfl]

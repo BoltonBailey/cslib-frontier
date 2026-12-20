@@ -147,7 +147,7 @@ private theorem mem_support_ensureOMH1_len (F : DecodablePrimeOrderGroupFamily) 
   | none =>
     supp_cases hm [hlu, queryOMChallenge, runWith_norm, pmf_norm, Prod.mk.injEq] with
       ⟨⟨w, ext1⟩, -, ⟨rfl, rfl, rfl⟩, rfl⟩
-    have hsucc := length_encNat_succ_le st.nextIdx
+    have hsucc := length_encNat_add_le st.nextIdx 1
     have hniQ : (encNat st.nextIdx).length ≤ Q :=
       (length_encNat_le_self st.nextIdx).trans (by omega)
     have hwl : (List.take (F.elemLenBound d) w).length ≤ F.elemLenBound d := List.length_take_le _ _
@@ -199,7 +199,7 @@ private theorem oprfOMROStep_state_preserve (F : DecodablePrimeOrderGroupFamily)
           ⟨⟨y, tab'⟩, htab, ⟨_, rfl⟩, rfl⟩
         obtain ⟨hyL, htabInv, htabL⟩ := mem_support_stepTableList_len hst.2.2 htab
         dsimp only at hyL htabInv htabL
-        have hused := length_encNat_succ_le st.used
+        have hused := length_encNat_add_le st.used 1
         exact ⟨⟨hni', hh1Inv, htabInv⟩,
           by enc_len [encOMRedState_apply, encOneMoreGapDHClaim_apply, oprfExecPayloadLen]⟩
       all_goals
@@ -242,7 +242,7 @@ private theorem oprfOMStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (
       · cases xq with
         | allow =>
           supp_cases hstep [runWith_norm]
-          have hsucc := length_encNat_succ_le st.allowed
+          have hsucc := length_encNat_add_le st.allowed 1
           exact ⟨hinv_same, by enc_len [encOMRedState_apply, oprfExecPayloadLen]⟩
         | serverEval msg =>
           supp_cases hstep [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
@@ -259,7 +259,7 @@ private theorem oprfOMStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (
         dsimp only at hstep
         split_ifs at hstep
         · supp_cases hstep [queryOMDHEval, runWith_norm, pmf_norm] with ⟨⟨w, ext1⟩, -, rfl⟩
-          have hsucc := length_encNat_succ_le st.serverUsed
+          have hsucc := length_encNat_add_le st.serverUsed 1
           have hwl : (List.take (F.elemLenBound inp.groupParameters) w).length ≤
               F.elemLenBound inp.groupParameters := List.length_take_le _ _
           exact ⟨hinv_same, by enc_len [encOMRedState_apply, oprfExecPayloadLen]⟩
