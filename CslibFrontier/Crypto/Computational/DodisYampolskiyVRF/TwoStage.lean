@@ -69,10 +69,11 @@ Accordingly, this module does not register a `CslibFrontierResults/` entry.
 * `Cslib.Crypto.DodisYampolskiyVRF.dyVRF_stronglyUniqueOn`,
   `Cslib.Crypto.DodisYampolskiyVRF.dyVRFOn_stronglyUniqueOn`: unconditional malicious-key strong
   uniqueness (`StronglyUniqueOn (fun _ => True)`) via `Params.verify_unique`.
-* `Cslib.Crypto.DodisYampolskiyVRF.eval_dySelectiveToQDBDHI_ofFn`,
+* `Cslib.Crypto.DodisYampolskiyVRF.eval_dySelectiveToQDBDHI`,
+  `Cslib.Crypto.DodisYampolskiyVRF.eval_dySelectiveToQDBDHI_ofFn`,
   `Cslib.Crypto.DodisYampolskiyVRF.eval_dyAdaptiveToQDBDHI`: exact evaluation laws of the typed
-  reductions on power tables `[α^i • g₀]` for arbitrary `μLaw`, bridging to the word-level
-  certified reductions.
+  reductions on arbitrary inputs and on power tables `[α^i • g₀]` for arbitrary `μLaw`, bridging to
+  the word-level certified reductions.
 * `Cslib.Crypto.DodisYampolskiyVRF.advantage_dySelective_qDBDHI_le_of_μLaw`,
   `Cslib.Crypto.DodisYampolskiyVRF.advantage_dyAdaptive_avgSelective_qDBDHI_le_of_μLaw`:
   single-world per-group statistical hops generalizing `μLaw` within `CloseTo` distance `δ` of
@@ -361,6 +362,34 @@ noncomputable def dyAdaptiveToQDBDHI (P : PairingGroupFamily) (d : P.G₀.Desc)
   fun n d' powers₀ u₁ Z => do
     let xStar ← ProbComp.uniform D
     dySelectiveToQDBDHI P d D xStar (VRF.adaptiveToSelective xStar A) μLaw n d' powers₀ u₁ Z
+
+/-- Exact evaluation law of `dySelectiveToQDBDHI` on arbitrary inputs `(powers₀, u₁, Z)` for any
+unit law `μLaw`. -/
+theorem eval_dySelectiveToQDBDHI (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (D : Finset (ZMod (P.G₀.order d))) (xStar : D)
+    (A : VRF.SelectiveAdversary (DYPublicKey P d) D (P.GT.Carrier d) (P.G₀.Carrier d))
+    (μLaw : ProbComp (ZMod (P.G₀.order d))ˣ) (n : ℕ)
+    (powers₀ : List (P.G₀.Carrier d)) (u₁ : P.G₁.Carrier d) (Z : P.GT.Carrier d) :
+    letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+    let evalPow (f : Polynomial (ZMod (P.G₀.order d))) : P.G₀.Carrier d :=
+      ∑ i ∈ Finset.range (f.natDegree + 1), f.coeff i • powers₀.getD i 0
+    let f : Polynomial (ZMod (P.G₀.order d)) :=
+      ∏ x ∈ D.erase xStar.val, (Polynomial.X + Polynomial.C (x - xStar.val))
+    ProbComp.eval (dySelectiveToQDBDHI P d D xStar A μLaw n d powers₀ u₁ Z) =
+    (ProbComp.eval μLaw).bind fun μ =>
+      let g₀' := (μ : ZMod (P.G₀.order d)) • evalPow f
+      let pk' : DYPublicKey P d := ⟨g₀', u₁ - xStar.val • P.G₁.generator d⟩
+      let yStar := (μ : ZMod (P.G₀.order d)) •
+        (P.pair d (evalPow f.divX) (P.G₁.generator d) + f.eval 0 • Z)
+      let oracle : {x : D // x ≠ xStar} → ProbComp (P.GT.Carrier d × P.G₀.Carrier d) :=
+        fun ⟨⟨x, _⟩, _⟩ =>
+          let π := (μ : ZMod (P.G₀.order d)) •
+            evalPow (∏ y ∈ (D.erase xStar.val).erase x,
+              (Polynomial.X + Polynomial.C (y - xStar.val)))
+          pure (P.pair d π (P.G₁.generator d), π)
+      ProbComp.eval (VRF.runWithout xStar oracle (A pk' yStar)) := by
+  simp only [dySelectiveToQDBDHI, ↓reduceDIte, ProbComp.eval_bind]
+  rfl
 
 /-- Exact evaluation law of `dySelectiveToQDBDHI` on a power table `[α^i • g₀]` for any unit law
 `μLaw`, arbitrary scalar `α : ZMod (P.G₀.order d)`, and arbitrary challenge element `Z : GT`. -/

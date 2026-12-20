@@ -338,18 +338,40 @@ private theorem computableInPolyTime_koskExtractWord (P : DecodablePairingGroupF
     (fun a => (⟨d a, out a, hWord a⟩ : KoskExtractInput P.toPairingGroupFamily))
     enc (encKoskExtractInput P.toPairingGroupFamily))
 
-/-- Direct uniform strict oracle-PPT reduction from word-level KOSK unweighted multi-signature
-unforgeability to single-signer native BLS EUF-CMA: runs `A` directly on the shared `Sign`/`H₀`
-channels, queries `H₀(out.msg)` (capped by `P.G₀.elemLenBound d`), and outputs the extracted
-single-signer BLS signature `mult⁻¹ • (sig - ∑ sk • h)`. -/
-noncomputable def koskToBlsWord (P : DecodablePairingGroupFamily)
+private noncomputable def koskToBlsWordImpl (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) (A : KoskWordForger P.toPairingGroupFamily) :
     ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool) :=
   fun n pk => do
     let d := description n
     let out ← A n d pk
     let hWord ← List.take (P.G₀.elemLenBound d) <$> ProbOracleComp.query (true, out.msg)
-    return (out.msg, koskExtractWord P d out hWord)
+    let hClean := if P.isElem₀ (d, hWord) then hWord else P.G₀.encode d 0
+    return (out.msg, koskExtractWord P d out hClean)
+
+/-- Direct uniform strict oracle-PPT reduction from word-level KOSK unweighted multi-signature
+unforgeability to single-signer native BLS EUF-CMA: runs `A` directly on the shared `Sign`/`H₀`
+channels and invokes `BDN.koskToBls` (through explicit `decode₀`/`encode` codecs with
+`P.G₀.elemLenBound d` reply truncation) to query `H₀(out.msg)` and extract the single-signer BLS
+signature `mult⁻¹ • (sig - ∑ sk • h)`. -/
+noncomputable def koskToBlsWord (P : DecodablePairingGroupFamily)
+    (description : ℕ → P.G₀.Desc) (A : KoskWordForger P.toPairingGroupFamily) :
+    ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool) :=
+  fun n pk => do
+    let d := description n
+    let out ← A n d pk
+    let pureForger : KoskForger P.toPairingGroupFamily d :=
+      { Coins := Unit
+        coins := PMF.pure ()
+        forge := fun _ _ => pure
+          ⟨out.mult, out.coSignerSks.map Nat.cast, out.msg, (P.decode₀ d out.sig).getD 0⟩ }
+    let res ← OracleComp.interpret
+      (fun q => match q with
+        | .inl m => (fun w => (P.decode₀ d w).getD 0) <$>
+            (List.take (P.G₀.elemLenBound d) <$> ProbOracleComp.query (false, m))
+        | .inr m => (fun w => (P.decode₀ d w).getD 0) <$>
+            (List.take (P.G₀.elemLenBound d) <$> ProbOracleComp.query (true, m)))
+      ((koskToBls pureForger).forge 0 ())
+    return (res.1, P.G₀.encode d res.2)
 
 /-- `koskToBlsWord` is uniform strict oracle-PPT whenever `description` is computable in polynomial
 time from unary `n` and `A` is uniform strict oracle-PPT. -/
@@ -363,7 +385,23 @@ theorem isOraclePPT_koskToBlsWord (P : DecodablePairingGroupFamily)
     hA.preprocess (prepare := fun p : ℕ × List Bool =>
       (⟨p.1, description p.1, p.2⟩ : KoskWordInput P.toPairingGroupFamily))
       (by realize_ppt)
-  realize_ppt [koskToBlsWord]
+  have himpl : IsOraclePPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      (fun p => koskToBlsWordImpl P description A p.1 p.2) := by
+    realize_ppt [koskToBlsWordImpl]
+  exact himpl.congr fun ⟨n, pk⟩ _ oracle st => by
+    dsimp only [koskToBlsWordImpl, koskToBlsWord, koskToBls]
+    simp only [interp_norm, runWith_norm, pmf_norm]
+    refine PMF.bind_congr_on_support _ _ _ fun ⟨out, st₁⟩ _ =>
+      PMF.bind_congr_on_support _ _ _ fun ⟨w, st₂⟩ _ => ?_
+    have hclean : (if P.isElem₀ (description n, List.take (P.G₀.elemLenBound (description n)) w)
+        then List.take (P.G₀.elemLenBound (description n)) w
+        else P.G₀.encode (description n) 0) =
+        P.G₀.encode (description n)
+          ((P.decode₀ (description n) (List.take (P.G₀.elemLenBound (description n)) w)).getD 0) :=
+      (P.toDecodableG₀.encode_decode_getD (description n)
+        (List.take (P.G₀.elemLenBound (description n)) w) (0 : P.G₀.Carrier (description n))).symm
+    dsimp only
+    rw [hclean, koskExtractWord_encode]
 
 /-! ### Exact correspondence with `koskFunctionOracle` and `BDN.koskToBls` -/
 
@@ -484,18 +522,17 @@ theorem runWith_koskToBlsWord_eq_koskToBls (P : DecodablePairingGroupFamily)
         OracleComp.liftRight (forge pk r))
       n (P.G₁.encode (description n) (α • P.G₁.generator (description n))))
   rw [hlog, koskToBls_eq]
-  dsimp only [koskToBlsWord]
+  dsimp only [koskToBlsWord, koskToBls]
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, BitString.eval_sampleList,
-    pmf_norm]
+    interp_norm, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun r _ => ?_
   rw [runWith_koskFunctionOracle_liftRight]
   simp only [interp_norm, runWith_norm, StateT.run, koskFunctionOracle, handler, pmf_norm]
-  simp only [Functor.map, StateT.map, Bind.bind, StateT.bind, Pure.pure, StateT.pure, pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun res _ => ?_
-  rcases res with ⟨out, cache, signed⟩
-  refine PMF.bind_congr_on_support _ _ _ fun hh _ => ?_
-  rw [List.take_of_length_le (P.G₀.length_encode_le_elemLenBound (description n) hh.1),
-    koskExtractWord_encode]
+  simp only [Functor.map, pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨out, cache, signed⟩ _ =>
+    PMF.bind_congr_on_support _ _ _ fun hh _ => by
+      rw [List.take_of_length_le (P.G₀.length_encode_le_elemLenBound (description n) hh.1),
+        P.decode₀_encode, Option.getD_some]
 
 /-! ### Concrete zero-loss bound and asymptotic KOSK unforgeability from co-CDH -/
 
@@ -528,15 +565,16 @@ theorem succProbability_koskWordGame_le_bls (P : DecodablePairingGroupFamily)
       (koskToBlsWord P description A n (P.G₁.encode d (α • P.G₁.generator d))))
   rw [PMF.bind_map] at hlog
   refine le_trans ?_ (le_of_eq (congrArg (fun μ : PMF Bool => μ true) hlog.symm))
-  dsimp only [koskToBlsWord, d]
-  simp only [ProbOracleComp.runWith_bind, runWith_norm, koskFunctionOracle, pmf_norm]
+  dsimp only [koskToBlsWord, koskToBls, d]
+  simp only [ProbOracleComp.runWith_bind, interp_norm, runWith_norm, koskFunctionOracle, pmf_norm]
   refine PMF.bind_apply_mono_on_support _ true fun ⟨out, cache, signed⟩ _ => ?_
   refine PMF.bind_apply_mono_on_support _ true fun hh hhs => ?_
   have hlook := (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _
     (fun _ => PMF.uniformOfFintype (P.G₀.Carrier (description n))) out.msg _ _ _ hhs).1
   simp only [DecodablePairingGroupFamily.blsNativeROMScheme, interp_norm,
     run_oracle_of_lookup_eq_some hlook, pmf_norm,
-    List.take_of_length_le (P.G₀.length_encode_le_elemLenBound (description n) hh.1)]
+    List.take_of_length_le (P.G₀.length_encode_le_elemLenBound (description n) hh.1),
+    P.decode₀_encode, Option.getD_some]
   simp only [PMF.pure_apply]
   split_ifs with h1 h2 h2'
   · exact le_rfl
@@ -549,10 +587,9 @@ theorem succProbability_koskWordGame_le_bls (P : DecodablePairingGroupFamily)
     have : Fact (P.G₀.order (description n)).Prime := ⟨P.G₀.prime_order (description n)⟩
     have hex := (koskExtract_verify (P.pair (description n)) (P.G₁.generator (description n))
       (List.Perm.refl _) hm hver).symm
-    have hext := koskExtractWord_encode P (description n) out hh.1
-    rw [hdec, Option.getD_some] at hext
     exact h2 (by
-      rw [hext, show ∀ x, P.isElem₀ (description n, P.G₀.encode (description n) x) = true from
+      rw [hdec, Option.getD_some,
+        show ∀ x, P.isElem₀ (description n, P.G₀.encode (description n) x) = true from
           P.toDecodableG₀.isElem_encode (description n),
         P.pairEncoded_encode, P.pairEncoded_encode, hex]
       simp only [h1'.2, decide_true, Bool.and_true])

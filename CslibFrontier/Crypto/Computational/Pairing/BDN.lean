@@ -398,7 +398,7 @@ theorem koskGame_eq (P : PairingGroupFamily) (d : P.G₀.Desc) [Fintype (P.G₀.
 single-signer typed BLS forger: runs `A`, queries `H₀(out.msg)`, and outputs the extracted
 signature `mult⁻¹ • (sig - ∑ sk • h)`. Certified at the word level via `koskToBlsWord`,
 `isOraclePPT_koskToBlsWord`, and `runWith_koskToBlsWord_eq_koskToBls` in `Pairing.BDN.Security`. -/
-def koskToBls (A : KoskForger P d) :
+@[expose] def koskToBls (A : KoskForger P d) :
     ROMSignature.Forger (P.G₁.Carrier d) (List Bool) (P.G₀.Carrier d) (List Bool)
       (P.G₀.Carrier d) where
   Coins := A.Coins
