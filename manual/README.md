@@ -22,6 +22,7 @@ resource bound: the encoding and cost convention are part of the theorem.
 | Use the library in another Lean project | [Add a pinned dependency](workflows/getting-started.md#use-cslib-frontier-from-your-own-project) |
 | State a model and resource contract | [Choose a model](workflows/choosing-models.md) |
 | Look up the canonical definition, starter test, or `simp`/`grind` set for a domain | [Canonical spines](canonical-spines.md) |
+| Browse verified headline results and golden-path refactoring exemplars | [Crown jewels and golden-path exemplars](canonical-spines.md#crown-jewels-and-golden-path-exemplars) |
 | Compose deterministic certificates or prove P/NP membership | [Deterministic workflows](workflows/deterministic-workflows.md) |
 | Write randomized or oracle programs and prove efficiency | [Probabilistic workflows](workflows/probabilistic-workflows.md) |
 | Audit a UC security claim, its TCB and model deviations | [Audit a UC security claim](workflows/uc-tcb-audit.md) |
