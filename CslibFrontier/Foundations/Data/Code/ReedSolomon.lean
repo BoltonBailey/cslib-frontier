@@ -109,19 +109,18 @@ theorem mul_eval_mem_reedSolomon {g : F[X]} {word : ι → F}
     (hword : word ∈ reedSolomon α (k - g.natDegree)) :
     (fun i => g.eval (α i) * word i) ∈ reedSolomon α k := by
   obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hword
-  by_cases hp0 : p = 0
-  · simpa only [hp0, eval_zero, mul_zero, Pi.zero_def] using zero_mem (reedSolomon α k)
-  have hpn := (natDegree_lt_iff_degree_lt hp0).mpr hp
-  have hdeg : (g * p).degree < k := by nat_degree
-  simpa only [eval_mul] using eval_mem_reedSolomon α hdeg
+  rcases eq_or_ne p 0 with rfl | hp0
+  · simpa [Pi.zero_def] using zero_mem (reedSolomon α k)
+  · have := (natDegree_lt_iff_degree_lt hp0).mpr hp
+    simpa only [eval_mul] using eval_mem_reedSolomon α (by nat_degree : (g * p).degree < k)
 
 /-- Monotonicity of Reed–Solomon codes in the degree cutoff: `d₁ ≤ d₂` implies
 `reedSolomon α d₁ ≤ reedSolomon α d₂`. -/
 theorem reedSolomon_mono {d₁ d₂ : ℕ} (h : d₁ ≤ d₂) :
     reedSolomon α d₁ ≤ reedSolomon α d₂ := by
-  intro w hw
+  rintro _ hw
   obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hw
-  exact eval_mem_reedSolomon α (lt_of_lt_of_le hp (by exact_mod_cast h))
+  exact eval_mem_reedSolomon α (hp.trans_le (by exact_mod_cast h))
 
 /-- Coordinatewise product of codewords in `reedSolomon α k₁` and `reedSolomon α k₂` lies in
 `reedSolomon α (k₁ + k₂ - 1)`. -/
@@ -130,18 +129,13 @@ theorem mul_mem_reedSolomon {k₁ k₂ : ℕ} {u v : ι → F}
     (fun i => u i * v i) ∈ reedSolomon α (k₁ + k₂ - 1) := by
   obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hu
   obtain ⟨q, hq, rfl⟩ := mem_reedSolomon.mp hv
-  by_cases hp0 : p = 0
-  · simpa only [hp0, eval_zero, zero_mul, Pi.zero_def] using
-      zero_mem (reedSolomon α (k₁ + k₂ - 1))
-  by_cases hq0 : q = 0
-  · simpa only [hq0, eval_zero, mul_zero, Pi.zero_def] using
-      zero_mem (reedSolomon α (k₁ + k₂ - 1))
-  have hpn := (natDegree_lt_iff_degree_lt hp0).mpr hp
-  have hqn := (natDegree_lt_iff_degree_lt hq0).mpr hq
-  have hdeg : (p * q).degree < (k₁ + k₂ - 1 : ℕ) := by
-    rw [← natDegree_lt_iff_degree_lt (mul_ne_zero hp0 hq0)]
-    exact (natDegree_mul_le (p := p) (q := q)).trans_lt (by omega)
-  simpa only [eval_mul] using eval_mem_reedSolomon α hdeg
+  rcases eq_or_ne (p * q) 0 with h0 | hpq
+  · simpa only [← eval_mul, h0, eval_zero, Pi.zero_def] using zero_mem (reedSolomon α (k₁ + k₂ - 1))
+  · have ⟨hp0, hq0⟩ := mul_ne_zero_iff.mp hpq
+    have := (natDegree_lt_iff_degree_lt hp0).mpr hp
+    have := (natDegree_lt_iff_degree_lt hq0).mpr hq
+    simpa only [eval_mul] using eval_mem_reedSolomon α
+      ((natDegree_lt_iff_degree_lt hpq).mp (natDegree_mul_le.trans_lt (by omega)))
 
 /-- Two codewords of `reedSolomon α k` that agree on a set `S` of at least `k` distinct
 evaluation points are equal everywhere. -/
@@ -150,15 +144,9 @@ theorem eq_of_eqOn_reedSolomon {S : Finset ι} (hα : Set.InjOn α S) (hS : k �
     (heq : ∀ i ∈ S, w₁ i = w₂ i) : w₁ = w₂ := by
   obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hw₁
   obtain ⟨q, hq, rfl⟩ := mem_reedSolomon.mp hw₂
-  by_contra hne
-  have hpq : p - q ≠ 0 := fun h => hne (by rw [sub_eq_zero.mp h])
-  have hdeg : (p - q).natDegree < k :=
-    (natDegree_lt_iff_degree_lt hpq).mpr (lt_of_le_of_lt (degree_sub_le p q) (max_lt hp hq))
-  have hcard : S.card ≤ (p - q).natDegree :=
-    Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hpq hα fun i hi => by
-      rw [eval_sub]
-      exact sub_eq_zero.mpr (heq i hi)
-  omega
+  exact congrArg (fun r i => r.eval (α i)) <|
+    eq_of_degrees_lt_of_eval_index_eq S hα (hp.trans_le (by exact_mod_cast hS))
+      (hq.trans_le (by exact_mod_cast hS)) heq
 
 /-- The linear **Reed–Solomon evaluation encoder** mapping a coefficient vector `msg : Fin k → F`
 to the codeword `i ↦ (∑ j : Fin k, msg j * (α i) ^ (j : ℕ))` in `reedSolomon α k`, formed by
@@ -208,13 +196,8 @@ theorem reedSolomonErasureDecode_apply (α : ι → F) (k : ℕ) (S : Finset ι)
     (shares : S → F) :
     reedSolomonErasureDecode α k S shares =
       toFn k (Lagrange.interpolate Finset.univ (fun i : S => α i) shares) := by
-  have hdec : ∀ d₁ d₂ : DecidableEq S,
-      @Lagrange.interpolate F _ S d₁ Finset.univ (fun i : S => α i) shares =
-        @Lagrange.interpolate F _ S d₂ Finset.univ (fun i : S => α i) shares := by
-    intro d₁ d₂
-    obtain rfl : d₁ = d₂ := funext fun _ => funext fun _ => Subsingleton.elim _ _
-    rfl
-  exact congrArg (toFn k) (hdec _ _)
+  unfold reedSolomonErasureDecode
+  convert rfl
 
 /-- **Exact erasure recovery** ([Rabin1989], Section 2, pp. 337–339): whenever `α` is injective
 on `S : Finset ι` and `k ≤ S.card`, `reedSolomonErasureDecode α k S` recovers `msg : Fin k → F`
@@ -223,17 +206,12 @@ theorem reedSolomonErasureDecode_reedSolomonEncode_eq {α : ι → F} {k : ℕ} 
     (hInj : Set.InjOn α S) (hS : k ≤ S.card) (msg : Fin k → F) :
     reedSolomonErasureDecode α k S (fun i => reedSolomonEncode α k msg i) = msg := by
   classical
-  set p : F[X] := ((degreeLTEquiv F k).symm msg : F[X])
-  have hdeg : p.degree < (Finset.univ : Finset S).card := by
-    rw [card_univ, Fintype.card_coe]
-    exact lt_of_lt_of_le (mem_degreeLT.1 ((degreeLTEquiv F k).symm msg).property)
-      (by exact_mod_cast hS)
-  have hinterp :
-      Lagrange.interpolate Finset.univ (fun i : S => α i) (fun i => p.eval (α i)) = p :=
-    (Lagrange.eq_interpolate hInj.injective.injOn hdeg).symm
+  have hdeg : ((degreeLTEquiv F k).symm msg : F[X]).degree < (Finset.univ : Finset S).card := by
+    simpa only [card_univ, Fintype.card_coe] using
+      (mem_degreeLT.1 ((degreeLTEquiv F k).symm msg).property).trans_le (by exact_mod_cast hS)
   rw [reedSolomonErasureDecode_apply]
   simp_rw [reedSolomonEncode_apply]
-  rw [hinterp]
+  rw [(Lagrange.eq_interpolate (v := fun i : S => α i) hInj.injective.injOn hdeg).symm]
   exact (degreeLTEquiv F k).apply_symm_apply msg
 
 variable [Fintype ι] [DecidableEq F]
@@ -249,8 +227,6 @@ theorem card_filter_eval_eq_eval_le (hα : Function.Injective α) {d : ℕ} {P Q
     (hP : P.natDegree ≤ d) (hQ : Q.natDegree ≤ d) (hne : P ≠ Q) :
     #{i | P.eval (α i) = Q.eval (α i)} ≤ d := by
   have hsub : #{i | P.eval (α i) = Q.eval (α i)} = #{i | (P - Q).eval (α i) = 0} := by
-    congr 1
-    ext
     simp [sub_eq_zero]
   exact hsub ▸ (card_filter_eval_eq_zero_le hα (sub_ne_zero.2 hne)).trans (by nat_degree)
 
@@ -263,8 +239,8 @@ theorem le_hammingNorm_of_mem_reedSolomon (hα : Function.Injective α) {w : ι 
   have := (natDegree_lt_iff_degree_lt hp0).2 hp
   have := card_filter_eval_eq_zero_le hα hp0
   have : #{i | p.eval (α i) = 0} + hammingNorm (fun i => p.eval (α i)) = Fintype.card ι := by
-    rw [hammingNorm, ← card_univ]
-    exact card_filter_add_card_filter_not _
+    simpa only [Pi.zero_apply, hammingDist_zero_right] using
+      card_filter_eq_add_hammingDist (fun i => p.eval (α i)) 0
   have := hammingNorm_pos_iff.2 hw0
   omega
 
@@ -282,11 +258,10 @@ theorem minDist_reedSolomon (hα : Function.Injective α) (hk : 1 ≤ k)
     minDist (reedSolomon α k : Set (ι → F)) = (Fintype.card ι - k + 1 : ℕ) := by
   classical
   refine le_antisymm ?_ (le_minDist_reedSolomon hα k)
-  -- the polynomial vanishing exactly at `k - 1` of the points
   obtain ⟨S, -, hS⟩ := exists_subset_card_eq (s := (univ : Finset ι)) (n := k - 1)
-    (by rw [card_univ]; omega)
-  have hw : (fun i => (Lagrange.nodal S α).eval (α i)) ∈ reedSolomon α k :=
-    eval_mem_reedSolomon α <| (Lagrange.degree_nodal.trans (congrArg Nat.cast hS)).trans_lt
+    ((card_univ (α := ι)).symm ▸ (Nat.sub_le k 1).trans hkn)
+  have hw := eval_mem_reedSolomon α (k := k) <|
+    ((Lagrange.degree_nodal (v := α)).trans (congrArg Nat.cast hS)).trans_lt
       (by exact_mod_cast (by omega : k - 1 < k))
   have hnorm : hammingNorm (fun i => (Lagrange.nodal S α).eval (α i)) = Fintype.card ι - k + 1 := by
     have hne : ({i | (Lagrange.nodal S α).eval (α i) ≠ 0} : Finset ι) = univ \ S := by
@@ -294,10 +269,8 @@ theorem minDist_reedSolomon (hα : Function.Injective α) (hk : 1 ≤ k)
       simp [Lagrange.eval_nodal_eq_zero_iff, hα.eq_iff]
     rw [hammingNorm, hne, card_univ_sdiff, hS]
     omega
-  calc minDist (reedSolomon α k : Set (ι → F))
-      ≤ hammingDist (fun i => (Lagrange.nodal S α).eval (α i)) 0 :=
-        minDist_le_hammingDist hw (Submodule.zero_mem _) (hammingNorm_pos_iff.1 (by omega))
-    _ = (Fintype.card ι - k + 1 : ℕ) := by rw [hammingDist_zero_right, hnorm]
+  exact (minDist_le_hammingDist hw (zero_mem _) (hammingNorm_pos_iff.1 (by omega))).trans_eq
+    (by rw [hammingDist_zero_right, hnorm])
 
 /-- **Unique decoding for Reed–Solomon codes.** With distinct points, inside the unique-decoding
 radius `2 * e + k ≤ n`, a word is within Hamming distance `e` of at most one codeword. -/
@@ -330,7 +303,6 @@ theorem mem_reedSolomon_of_close_mul_eval (hα : Function.Injective α) {g : F[X
   obtain ⟨q, hq, rfl⟩ := mem_reedSolomon.mp hv
   by_cases hp0 : p = 0
   · exact eval_mem_reedSolomon α (by simp [hp0])
-  let agree := Finset.univ.filter fun i => (g * p).eval (α i) = q.eval (α i)
   have hdist : hammingDist (fun i => (g * p).eval (α i)) (fun i => q.eval (α i)) ≤
       hammingDist w (fun i => p.eval (α i)) +
         hammingDist (fun i => g.eval (α i) * w i) (fun i => q.eval (α i)) := by
@@ -339,14 +311,12 @@ theorem mem_reedSolomon_of_close_mul_eval (hα : Function.Injective α) {g : F[X
       (Nat.add_le_add_right (hammingDist_comp_le_hammingDist fun i z => g.eval (α i) * z) _)
   have hcard := card_filter_eq_add_hammingDist
     (fun i => (g * p).eval (α i)) (fun i => q.eval (α i))
-  change agree.card + _ = _ at hcard
-  have hagree : k + g.natDegree ≤ agree.card := by omega
   have hpn := (natDegree_lt_iff_degree_lt hp0).mpr hp
-  have heq : g * p = q := eq_of_degrees_lt_of_eval_index_eq agree hα.injOn (by nat_degree)
-    (by nat_degree) (fun i hi => (Finset.mem_filter.mp hi).2)
+  have heq : g * p = q := eq_of_degrees_lt_of_eval_index_eq
+    {i | (g * p).eval (α i) = q.eval (α i)} hα.injOn (by nat_degree) (by nat_degree)
+    fun _ hi => (Finset.mem_filter.mp hi).2
   have hqNat := (natDegree_lt_iff_degree_lt (heq ▸ mul_ne_zero hg hp0)).mpr hq
-  have hdeg := natDegree_mul hg hp0
-  rw [heq] at hdeg
+  have := heq ▸ natDegree_mul hg hp0
   exact eval_mem_reedSolomon α ((natDegree_lt_iff_degree_lt hp0).mp (by omega))
 
 omit [DecidableEq F] in

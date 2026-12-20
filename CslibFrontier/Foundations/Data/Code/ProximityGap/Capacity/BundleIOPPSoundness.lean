@@ -11,6 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.MutualProximity
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.ListDecoding
 
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Polynomial.Eval.SMul
@@ -89,10 +92,7 @@ noncomputable def bundleLift (m : ℕ) (v : Fin m → F[X]) : F[X] :=
 /-- Evaluation of `bundleLift m v` at `x` with `x ^ m = y`. -/
 theorem bundleLift_eval {m : ℕ} (v : Fin m → F[X]) {x y : F} (hxy : x ^ m = y) :
     (bundleLift m v).eval x = ∑ c : Fin m, x ^ c.val * (v c).eval y := by
-  unfold bundleLift
-  rw [← Polynomial.coe_evalRingHom, map_sum]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  simp only [Polynomial.coe_evalRingHom, Polynomial.eval_mul, Polynomial.eval_pow,
+  simp only [bundleLift, eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_pow,
     Polynomial.eval_X, Polynomial.eval_comp, hxy]
 
 /-- `bundleLift m` maps tuples in `(degreeLT F k₁)^m` into `degreeLT F (m * k₁)`. -/
@@ -100,23 +100,17 @@ theorem bundleLift_mem_degreeLT {m k₁ : ℕ} (v : Fin m → F[X])
     (hv : ∀ c : Fin m, v c ∈ Polynomial.degreeLT F k₁) :
     bundleLift m v ∈ Polynomial.degreeLT F (m * k₁) := by
   refine Submodule.sum_mem _ fun c _ => Polynomial.mem_degreeLT.2 ?_
-  by_cases h0 : v c = 0
-  · rw [h0, Polynomial.zero_comp, mul_zero, Polynomial.degree_zero]
+  rcases eq_or_ne (v c) 0 with h0 | h0
+  · simp only [h0, Polynomial.zero_comp, mul_zero, Polynomial.degree_zero]
     exact WithBot.bot_lt_coe _
   · have hvc_lt : (v c).natDegree < k₁ :=
       (Polynomial.natDegree_lt_iff_degree_lt h0).2 (Polynomial.mem_degreeLT.1 (hv c))
-    have hcomp : ((v c).comp (X ^ m)).natDegree ≤ (v c).natDegree * m := by
-      rw [Polynomial.natDegree_comp, Polynomial.natDegree_X_pow]
-    have hmul : (X ^ c.val * (v c).comp (X ^ m)).natDegree ≤
-        c.val + ((v c).comp (X ^ m)).natDegree := by
-      simpa only [Polynomial.natDegree_X_pow] using
-        Polynomial.natDegree_mul_le (p := X ^ c.val) (q := (v c).comp (X ^ m))
-    have h2 : (v c).natDegree * m + m ≤ m * k₁ := by
-      rw [mul_comm m k₁]
-      simpa [Nat.add_mul, one_mul] using Nat.mul_le_mul_right m hvc_lt
-    have h3 : c.val < m := c.isLt
-    have hlt : (X ^ c.val * (v c).comp (X ^ m)).natDegree < m * k₁ := by omega
-    exact Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.2 hlt)
+    have hmul : (X ^ c.val * (v c).comp (X ^ m)).natDegree ≤ c.val + (v c).natDegree * m :=
+      Polynomial.natDegree_mul_le.trans <| by
+        rw [Polynomial.natDegree_X_pow, Polynomial.natDegree_comp, Polynomial.natDegree_X_pow]
+    have : (v c).natDegree * m + m ≤ m * k₁ := by nlinarith
+    exact Polynomial.degree_le_natDegree.trans_lt
+      (WithBot.coe_lt_coe.2 (by omega : (X ^ c.val * (v c).comp (X ^ m)).natDegree < m * k₁))
 
 /-- **Exact Weight-Averaging Pullback Identity:**
 for arity `m = p + 1`, if `f_c` is the local `m`-ary bundle decomposition of oracle `g` along an
@@ -139,35 +133,29 @@ theorem bundleFRI_pullback_weightedAgree [DecidableEq F] {p : ℕ}
     ((p + 1 : ℕ) : ℝ) * ∑ u ∈ corrAgreeSet P₁ f_c v, μ₁ u ≤
       ∑ α ∈ frsAgreeSet P₀ g (bundleLift (p + 1) v), μ₀ α := by
   intro μ₁
-  have hm_ne : ((p + 1 : ℕ) : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.succ_ne_zero p)
   let img : Finset P₀.D := (corrAgreeSet P₁ f_c v ×ˢ (univ : Finset (Fin (p + 1)))).image
     fun q => sib q.1 q.2
-  have himg_sub : img ⊆ frsAgreeSet P₀ g (bundleLift (p + 1) v) := by
-    intro α hα
+  have himg_sub : img ⊆ frsAgreeSet P₀ g (bundleLift (p + 1) v) := fun α hα => by
     obtain ⟨⟨u, c⟩, huc, rfl⟩ := mem_image.1 hα
-    have hu : u ∈ corrAgreeSet P₁ f_c v := (mem_product.1 huc).1
     refine mem_filter.2 ⟨mem_univ _, funext fun j₀ => ?_⟩
-    let j₁ : Fin P₁.s := j₀.cast hs
-    have hcast : j₁.cast hs.symm = j₀ := by ext; rfl
-    have hpow := hsib_pow u c j₁
-    have hdec := hdecomp u c j₁
-    rw [hcast] at hdec
-    dsimp only
-    rw [frsEval, show j₀.val = j₁.val from rfl, bundleLift_eval v hpow, hdec]
-    refine Finset.sum_congr rfl fun c' _ => ?_
-    have hagree := congrFun ((mem_filter.1 hu).2 c') j₁
-    simp only [frsEval] at hagree
-    rw [hagree]
-  have himg_sum : ∑ α ∈ img, μ₀ α =
-      ∑ u ∈ corrAgreeSet P₁ f_c v, ∑ c : Fin (p + 1), μ₀ (sib u c) := by
-    rw [Finset.sum_image (fun q₁ _ q₂ _ h => hsib_inj h), Finset.sum_product]
-  have hmul : ((p + 1 : ℕ) : ℝ) * ∑ u ∈ corrAgreeSet P₁ f_c v, μ₁ u =
-      ∑ u ∈ corrAgreeSet P₁ f_c v, ∑ c : Fin (p + 1), μ₀ (sib u c) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun u _ => by
-      dsimp only [μ₁]; exact mul_div_cancel₀ _ hm_ne
-  rw [hmul, ← himg_sum]
-  exact Finset.sum_le_sum_of_subset_of_nonneg himg_sub fun α _ _ => hμ₀ α
+    have hdec := hdecomp u c (j₀.cast hs)
+    rw [show (j₀.cast hs).cast hs.symm = j₀ from Fin.ext rfl] at hdec
+    rw [frsEval, show j₀.val = (j₀.cast hs).val from rfl,
+      bundleLift_eval v (hsib_pow u c (j₀.cast hs)), hdec]
+    exact Finset.sum_congr rfl fun c' _ => by
+      rw [← congrFun ((mem_filter.1 (mem_product.1 huc).1).2 c') (j₀.cast hs), frsEval]
+  have hmul : ((p + 1 : ℕ) : ℝ) * ∑ u ∈ corrAgreeSet P₁ f_c v, μ₁ u = ∑ α ∈ img, μ₀ α := by
+    rw [Finset.sum_image (fun _ _ _ _ h => hsib_inj h), Finset.sum_product, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun _ _ => mul_div_cancel₀ _ (by positivity)
+  exact hmul ▸ Finset.sum_le_sum_of_subset_of_nonneg himg_sub fun α _ _ => hμ₀ α
+
+omit [Field F] in
+/-- Averaging weights bounded by `1` across `m ≥ 1` siblings remains bounded by `1`. -/
+private theorem avg_sib_le_one {α β : Type*} {m : ℕ} (hm : 0 < m)
+    (sib : α → Fin m → β) {μ : β → ℝ} (hμ : ∀ b, μ b ≤ 1) (u : α) :
+    (∑ c : Fin m, μ (sib u c)) / (m : ℝ) ≤ 1 := by
+  rw [div_le_one (Nat.cast_pos.2 hm)]
+  exact (Finset.sum_le_sum fun _ _ => hμ _).trans (by simp)
 
 /-- **Zero-Loss Bundle-Preserving FRI RBR Soundness Step:**
 whenever `State_i = 0` (`∀ V ∈ degreeLT F ((p + 1) * P₁.k), ∑_{Agree} μ₀ < (p + 1) * τ`) and `z`
@@ -199,22 +187,14 @@ theorem bundleFRI_rbr_step [DecidableEq F] {ℓ p Δ t : ℕ}
     ∀ w ∈ Polynomial.degreeLT F P₁.k,
       frsWeightedAgr P₁ μ₁ (evalWordFamily P₁ Φ f_c z) w < τ := by
   intro μ₁ w hw
-  by_contra hnot
-  push Not at hnot
-  have hm_pos : (0 : ℝ) < ((p + 1 : ℕ) : ℝ) := Nat.cast_pos.2 (Nat.succ_pos p)
-  have hμ₁_le : ∀ u : P₁.D, μ₁ u ≤ 1 := fun u => by
-    rw [div_le_one hm_pos]
-    calc ∑ c : Fin (p + 1), μ₀ (sib u c)
-        ≤ ∑ _c : Fin (p + 1), (1 : ℝ) := Finset.sum_le_sum fun _ _ => hμ₀_le _
-      _ = ((p + 1 : ℕ) : ℝ) := by simp
+  by_contra! hnot
   obtain ⟨v, ⟨hvL, _, hv_agr⟩, _⟩ :=
-    frs_adaptive_zero_loss_weighted_mca P₁ Φ f_c z Lfin hbij hagr μ₁ hμ₁_le hτ w hw hnot
+    frs_adaptive_zero_loss_weighted_mca P₁ Φ f_c z Lfin hbij hagr μ₁
+      (avg_sib_le_one (Nat.succ_pos p) sib hμ₀_le) hτ w hw hnot
   have hpull := bundleFRI_pullback_weightedAgree P₀ P₁ hs sib hsib_inj hsib_pow g f_c hdecomp
     μ₀ hμ₀_nn v
-  have hVdeg : bundleLift (p + 1) v ∈ Polynomial.degreeLT F ((p + 1) * P₁.k) :=
-    bundleLift_mem_degreeLT v (hLdeg v hvL)
-  have hlt := hstate0 (bundleLift (p + 1) v) hVdeg
-  nlinarith
+  have hlt := hstate0 (bundleLift (p + 1) v) (bundleLift_mem_degreeLT v (hLdeg v hvL))
+  nlinarith [show (0 : ℝ) < ((p + 1 : ℕ) : ℝ) by positivity]
 
 /-- Inductive fold-consistency weight `μ^{(r)}` on a regular `m`-ary folding tree of depth `r`
 with output domain size `K`, where `pass i` checks consistency at coarseness `m ^ i * K`. -/
@@ -242,21 +222,10 @@ private theorem add_mul_lt_mul {u c K m : ℕ} (hu : u < K) (hc : c < m) : u + c
 private theorem sum_fin_mul_split {m K : ℕ} (f : Fin (m * K) → ℝ) :
     ∑ x : Fin (m * K), f x =
       ∑ u : Fin K, ∑ c : Fin m, f ⟨u.val + c.val * K, add_mul_lt_mul u.isLt c.isLt⟩ := by
-  let e : Fin K × Fin m ≃ Fin (m * K) :=
-    { toFun := fun p => ⟨p.1.val + p.2.val * K, add_mul_lt_mul p.1.isLt p.2.isLt⟩
-      invFun := fun x =>
-        have hK : 0 < K := Nat.pos_of_ne_zero fun h => by
-          subst h; rw [mul_zero] at x; exact Fin.elim0 x
-        (⟨x.val % K, Nat.mod_lt x.val hK⟩,
-          ⟨x.val / K, Nat.div_lt_of_lt_mul (mul_comm m K ▸ x.isLt)⟩)
-      left_inv := fun ⟨u, c⟩ => by
-        have hK : 0 < K := Nat.zero_lt_of_lt u.isLt
-        refine Prod.ext (Fin.ext ?_) (Fin.ext ?_)
-        · dsimp only; rw [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt u.isLt]
-        · dsimp only; rw [Nat.add_mul_div_right _ _ hK, Nat.div_eq_of_lt u.isLt, zero_add]
-      right_inv := fun x => Fin.ext (Nat.mod_add_div' x.val K) }
-  rw [← Fintype.sum_equiv e (fun p => f (e p)) f (fun _ => rfl), Fintype.sum_prod_type]
-  rfl
+  rw [← Fintype.sum_equiv ((Equiv.prodComm (Fin K) (Fin m)).trans finProdFinEquiv)
+    (fun p => f ⟨p.1.val + p.2.val * K, add_mul_lt_mul p.1.isLt p.2.isLt⟩) f
+    (fun ⟨u, c⟩ => congrArg f (Fin.ext (by simp [finProdFinEquiv, mul_comm]))),
+    Fintype.sum_prod_type]
 
 /-- Helper: pointwise conditional-probability identity
 `m ^ r * friTreeWeight m r K pass u = #{q < m^r | all checks pass on u + q * K}`. -/
@@ -268,63 +237,36 @@ private theorem friTreeWeight_eq_leaf_count (m : ℕ) (hm : 1 ≤ m) :
             pass i ⟨(u.val + q.val * K) % (m ^ i.val * K),
               Nat.mod_lt _ (Nat.mul_pos (pow_pos hm _) (Nat.zero_lt_of_lt u.isLt))⟩ = true
           then (1 : ℝ) else 0 := by
-  intro r; induction r with
+  intro r
+  induction r with
   | zero =>
     intro K pass u
-    have hsum : (∑ _q : Fin (m ^ 0), (1 : ℝ)) = 1 := by
-      rw [Finset.sum_const, card_univ, Fintype.card_fin, pow_zero, one_smul]
-    simpa only [friTreeWeight, pow_zero, mul_one, IsEmpty.forall_iff, ite_true] using hsum.symm
+    simp only [friTreeWeight, pow_zero, mul_one, IsEmpty.forall_iff, ite_true, Finset.sum_const,
+      card_univ, Fintype.card_fin, one_smul]
   | succ r ih =>
     intro K pass u
     have hm_ne : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
-    have hK_pos : 0 < K := Nat.zero_lt_of_lt u.isLt
+    have hmod0 (t : ℕ) : (u.val + t * K) % (m ^ 0 * K) = u.val := by
+      rw [pow_zero, one_mul, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt u.isLt]
     simp only [friTreeWeight]
     by_cases htop : pass ⟨0, Nat.succ_pos r⟩ (u.cast (by simp)) = true
     · rw [ite_eq_left htop, pow_succ, mul_assoc, ← mul_div_assoc, mul_div_cancel_left₀ _ hm_ne,
-        Finset.mul_sum]
-      let pass' : ∀ i : Fin r, Fin (m ^ i.val * (m * K)) → Bool :=
-        fun i x => pass i.succ (x.cast (by rw [Fin.val_succ, pow_succ, mul_assoc]))
-      have hih : ∀ c : Fin m, (m : ℝ) ^ r * friTreeWeight m r (m * K) pass'
-          ⟨u.val + c.val * K, add_mul_lt_mul u.isLt c.isLt⟩ =
-          ∑ q' : Fin (m ^ r),
-            if ∀ i : Fin r,
-              pass' i ⟨(u.val + c.val * K + q'.val * (m * K)) % (m ^ i.val * (m * K)),
-                Nat.mod_lt _ (Nat.mul_pos (pow_pos hm _) (Nat.mul_pos hm hK_pos))⟩ = true
-            then (1 : ℝ) else 0 := fun c => ih (m * K) pass' _
-      rw [Finset.sum_congr rfl fun c _ => hih c]
-      let g : Fin (m ^ (r + 1)) → ℝ := fun q =>
-        if ∀ i : Fin (r + 1),
-          pass i ⟨(u.val + q.val * K) % (m ^ i.val * K),
-            Nat.mod_lt _ (Nat.mul_pos (pow_pos hm _) hK_pos)⟩ = true then 1 else 0
-      have hsplit : ∑ q : Fin (m ^ (r + 1)), g q =
-          ∑ q : Fin (m ^ r * m), g (q.cast (pow_succ m r).symm) := by
-        let e : Fin (m ^ r * m) ≃ Fin (m ^ (r + 1)) := finCongr (pow_succ m r).symm
-        exact (Fintype.sum_equiv e (fun q => g (e q)) g (fun _ => rfl)).symm
-      rw [show (∑ q : Fin (m ^ (r + 1)), _) = ∑ q : Fin (m ^ (r + 1)), g q from rfl, hsplit,
-        sum_fin_mul_split]
-      refine Finset.sum_congr rfl fun c _ => Finset.sum_congr rfl fun q' _ => ?_
-      dsimp only [g, pass']
-      congr 1; apply propext; rw [Fin.forall_fin_succ]
-      have h0 : pass 0 ⟨(u.val + (c.val + q'.val * m) * K) % (m ^ (0 : Fin (r + 1)).val * K),
-          Nat.mod_lt _ (Nat.mul_pos (pow_pos hm _) hK_pos)⟩ = true := by
-        have hmod :
-            (u.val + (c.val + q'.val * m) * K) % (m ^ (0 : Fin (r + 1)).val * K) = u.val := by
-          rw [Fin.val_zero, pow_zero, one_mul, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt u.isLt]
-        exact (congrArg (pass 0) (Fin.ext hmod)).trans htop
-      refine ⟨fun h => ⟨h0, fun i => ?_⟩, fun ⟨_, h⟩ i => ?_⟩
-      · have hi := h i; convert hi using 2
-        exact Fin.ext (by
-          simp only [Fin.val_cast, Fin.val_succ, pow_succ, mul_assoc]; congr 1; ring)
-      · have hi := h i; convert hi using 2
-        exact Fin.ext (by
-          simp only [Fin.val_cast, Fin.val_succ, pow_succ, mul_assoc]; congr 1; ring)
+        Finset.mul_sum, Finset.sum_congr rfl fun c _ => ih (m * K)
+          (fun i x => pass i.succ (x.cast (by rw [Fin.val_succ, pow_succ, mul_assoc]))) _]
+      conv_rhs =>
+        rw [← Equiv.sum_comp (finCongr (pow_succ m r).symm), sum_fin_mul_split]
+      refine Finset.sum_congr rfl fun c _ => Finset.sum_congr rfl fun q' _ =>
+        ite_congr (propext ?_) (fun _ => rfl) (fun _ => rfl)
+      rw [Fin.forall_fin_succ]
+      simp only [finCongr_apply, Fin.val_cast]
+      rw [iff_true_intro ((congrArg (pass 0) (Fin.ext (hmod0 _))).trans htop), true_and]
+      exact forall_congr' fun i => iff_of_eq <| congrArg (· = true) <| congrArg (pass i.succ) <|
+        Fin.ext <| by
+          simp only [Fin.val_cast, Fin.val_succ, pow_succ, mul_assoc]
+          exact congrArg (· % _) (by ring)
     · rw [ite_eq_right htop, mul_zero]
-      symm; refine Finset.sum_eq_zero fun q _ => ite_eq_right fun hall => htop ?_
-      have h0 := hall ⟨0, Nat.succ_pos r⟩
-      have hmod : (u.val + q.val * K) % (m ^ 0 * K) = u.val := by
-        rw [pow_zero, one_mul, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt u.isLt]
-      convert h0 using 2
-      exact Fin.ext hmod.symm
+      exact (Finset.sum_eq_zero fun q _ => ite_eq_right fun hall =>
+        htop ((congrArg (pass 0) (Fin.ext (hmod0 q.val).symm)).trans (hall 0))).symm
 
 /-- **Exact FRI Query Consistency-Tree Probability Identity:**
 the average of `friTreeWeight m R nR pass` over the `nR` roots equals the exact fraction of leaves
@@ -339,15 +281,14 @@ theorem friTreeWeight_avg_eq_pass_fraction (m nR R : ℕ) (hm : 1 ≤ m) (hnR : 
     (∑ u : Fin nR, friTreeWeight m R nR pass u) / (nR : ℝ) =
       (∑ x : Fin (m ^ R * nR), if allPass x then (1 : ℝ) else 0) / ((m ^ R * nR : ℕ) : ℝ) := by
   intro allPass
-  have hmR_pos : (0 : ℝ) < (m : ℝ) ^ R := by
-    have : (0 : ℝ) < m := Nat.cast_pos.2 hm; positivity
-  have hnR_pos : (0 : ℝ) < nR := Nat.cast_pos.2 hnR
   have hsum : (m : ℝ) ^ R * ∑ u : Fin nR, friTreeWeight m R nR pass u =
       ∑ x : Fin (m ^ R * nR), if allPass x then (1 : ℝ) else 0 := by
     rw [Finset.mul_sum,
       Finset.sum_congr rfl fun u _ => friTreeWeight_eq_leaf_count m hm R nR pass u,
       sum_fin_mul_split (f := fun x => if allPass x then (1 : ℝ) else 0)]
-  rw [Nat.cast_mul, Nat.cast_pow, div_eq_div_iff hnR_pos.ne' (mul_ne_zero hmR_pos.ne' hnR_pos.ne')]
+  have hmR_ne : ((m : ℝ) ^ R) ≠ 0 := pow_ne_zero R (Nat.cast_ne_zero.2 (by omega))
+  have hnR_ne : (nR : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
+  rw [Nat.cast_mul, Nat.cast_pow, div_eq_div_iff hnR_ne (mul_ne_zero hmR_ne hnR_ne)]
   linear_combination (nR : ℝ) * hsum
 
 /-- **FRI Multi-Query Soundness Bound:**
@@ -364,29 +305,39 @@ theorem bundleFRI_query_soundness (m nR R q_qry : ℕ) (hm : 1 ≤ m) (hnR : 1 �
     ((∑ x : Fin (m ^ R * nR), if allPass x then (1 : ℝ) else 0) /
         ((m ^ R * nR : ℕ) : ℝ)) ^ q_qry < α ^ q_qry := by
   intro allPass
-  rw [← friTreeWeight_avg_eq_pass_fraction m nR R hm hnR pass]
-  have hnn : (0 : ℝ) ≤ (∑ x : Fin (m ^ R * nR), if allPass x then (1 : ℝ) else 0) /
-      ((m ^ R * nR : ℕ) : ℝ) :=
-    div_nonneg (Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num) (Nat.cast_nonneg _)
-  rw [← friTreeWeight_avg_eq_pass_fraction m nR R hm hnR pass] at hnn
-  exact pow_lt_pow_left₀ hlt hnn (by omega)
+  rw [friTreeWeight_avg_eq_pass_fraction m nR R hm hnR pass] at hlt
+  exact pow_lt_pow_left₀ hlt
+    (div_nonneg (Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num) (Nat.cast_nonneg _))
+    (by omega)
 
-/-- Helper: strict geometric sum bound `∑_{i < R} m^{-(i+1)} < (m - 1)⁻¹` for `m ≥ 2`. -/
-private theorem sum_inv_pow_lt_inv_sub_one {m : ℕ} (hm : 2 ≤ m) (R : ℕ) :
-    ∑ i ∈ Finset.range R, ((m : ℝ) ^ (i + 1))⁻¹ < ((m : ℝ) - 1)⁻¹ := by
+/-- Helper: folding-schedule power identity `m^(i+1) * (m^(R-(i+1)) * c) = m^R * c`. -/
+private theorem pow_mul_pow_sub_mul {m R i c : ℕ} (hi : i < R) :
+    m ^ (i + 1) * (m ^ (R - (i + 1)) * c) = m ^ R * c := by
+  rw [← mul_assoc, ← pow_add, show i + 1 + (R - (i + 1)) = R by omega]
+
+/-- Helper: strict telescoping geometric sum bound for per-round FRI commit errors. -/
+private theorem sum_div_lt_of_geo_bound {m R : ℕ} (hm : 2 ≤ m) {A D : ℝ} (hA : 0 < A) (hD : 0 < D)
+    {f : ℕ → ℝ} (hf : ∀ i ∈ Finset.range R, f i ≤ A * ((m : ℝ) - 1) / (m : ℝ) ^ (i + 1)) :
+    ∑ i ∈ Finset.range R, f i / D < A / D := by
   have hm_pos : (0 : ℝ) < m := Nat.cast_pos.2 (by omega)
-  have hm_sub : (0 : ℝ) < (m : ℝ) - 1 := by
-    have h2 : (2 : ℝ) ≤ m := by exact_mod_cast hm
-    linarith
-  have h1 : ∀ t : ℕ, ((m : ℝ) - 1) * ∑ i ∈ Finset.range t, ((m : ℝ) ^ (i + 1))⁻¹ =
-      1 - ((m : ℝ) ^ t)⁻¹ := fun t => by
+  have hm_sub : (0 : ℝ) < (m : ℝ) - 1 := by cast_linarith
+  have hgeo (t : ℕ) :
+      ((m : ℝ) - 1) * ∑ i ∈ Finset.range t, ((m : ℝ) ^ (i + 1))⁻¹ = 1 - ((m : ℝ) ^ t)⁻¹ := by
     induction t with
     | zero => simp
     | succ t ih =>
       rw [Finset.sum_range_succ, mul_add, ih, pow_succ, mul_inv]
-      field_simp [hm_pos.ne']; ring
-  rw [← one_div, lt_div_iff₀ hm_sub, mul_comm, h1 R]
-  linarith [show (0 : ℝ) < ((m : ℝ) ^ R)⁻¹ by positivity]
+      field_simp [hm_pos.ne']
+      ring
+  have hsum_lt : ∑ i ∈ Finset.range R, ((m : ℝ) ^ (i + 1))⁻¹ < ((m : ℝ) - 1)⁻¹ := by
+    rw [← one_div, lt_div_iff₀ hm_sub, mul_comm, hgeo R]
+    linarith [show (0 : ℝ) < ((m : ℝ) ^ R)⁻¹ by positivity]
+  rw [← Finset.sum_div]
+  refine div_lt_div_of_pos_right ((Finset.sum_le_sum fun i hi => by
+    simpa only [div_eq_mul_inv] using hf i hi).trans_lt ?_) hD
+  rw [← Finset.mul_sum]
+  exact (mul_lt_mul_of_pos_left hsum_lt (by positivity)).trans_eq
+    (mul_inv_cancel_right₀ hm_sub.ne' A)
 
 /-- **Telescoping Zero-Drift Commit RBR Sum Bound:**
 for folding arity `m ≥ 2`, `R ≥ 1` rounds, `nR, kR ≥ 1`, `n_i = m^{R-i} nR`, `k_i = m^{R-i} kR`,
@@ -401,65 +352,32 @@ theorem bundleFRI_zeroDrift_sum_lt {m R nR kR : ℕ} (hm : 2 ≤ m) (hR : 1 ≤ 
         m ^ (i + 1) * n (i + 1) * (2 * (m - 1) * k (i + 1) + (m - 1)) : ℕ) : ℝ) / (C * Q)) <
       (5 * (n 0 * k 0 : ℕ) : ℝ) / (C * Q) := by
   intro n k
-  have hCQ : 0 < C * Q := mul_pos hC hQ
-  have hm_sub : (0 : ℝ) < (m : ℝ) - 1 := by
-    have h2 : (2 : ℝ) ≤ m := by exact_mod_cast hm
-    linarith
-  have hterm : ∀ i ∈ Finset.range R,
-      ((2 * (m - 1) * k (i + 1) +
-        m ^ (i + 1) * n (i + 1) * (2 * (m - 1) * k (i + 1) + (m - 1)) : ℕ) : ℝ) ≤
-      (5 * ((m : ℝ) - 1) * ((n 0 * k 0 : ℕ) : ℝ)) / (m : ℝ) ^ (i + 1) := fun i hi => by
-    have hiR : i < R := mem_range.1 hi
-    have hmn : m ^ (i + 1) * n (i + 1) = n 0 := by
-      dsimp only [n]; rw [Nat.sub_zero, ← mul_assoc, ← pow_add,
-        show i + 1 + (R - (i + 1)) = R by omega]
-    have hmk : m ^ (i + 1) * k (i + 1) = k 0 := by
-      dsimp only [k]; rw [Nat.sub_zero, ← mul_assoc, ← pow_add,
-        show i + 1 + (R - (i + 1)) = R by omega]
-    have h2n : 2 ≤ n 0 := by
-      dsimp only [n]; rw [Nat.sub_zero]
-      have h1 : 2 ≤ m ^ R := calc 2 ≤ m := hm
-        _ = m ^ 1 := (pow_one m).symm
-        _ ≤ m ^ R := Nat.pow_le_pow_right (by omega) hR
-      exact h1.trans (Nat.le_mul_of_pos_right _ hnR)
-    have hk_pos : 1 ≤ k (i + 1) := Nat.mul_pos (pow_pos (by omega) _) hkR
+  have hnk : (0 : ℝ) < (n 0 * k 0 : ℕ) :=
+    Nat.cast_pos.2 (Nat.mul_pos (Nat.mul_pos (pow_pos (by omega) _) hnR)
+      (Nat.mul_pos (pow_pos (by omega) _) hkR))
+  refine sum_div_lt_of_geo_bound hm (by positivity) (mul_pos hC hQ) fun i hi => ?_
+  have hiR : i < R := mem_range.1 hi
+  have hmn : m ^ (i + 1) * n (i + 1) = n 0 := by simpa [n] using pow_mul_pow_sub_mul (c := nR) hiR
+  have hmkR : (m : ℝ) ^ (i + 1) * (k (i + 1) : ℝ) = (k 0 : ℝ) := by
+    exact_mod_cast (by simpa [k] using pow_mul_pow_sub_mul (c := kR) hiR :
+      m ^ (i + 1) * k (i + 1) = k 0)
+  have h2n : 2 ≤ n 0 :=
+    (hm.trans (Nat.le_self_pow (by omega) m)).trans (Nat.le_mul_of_pos_right _ hnR)
+  have hk_pos : 1 ≤ k (i + 1) := Nat.mul_pos (pow_pos (by omega) _) hkR
+  have hnatR : ((2 * (m - 1) * k (i + 1) +
+      m ^ (i + 1) * n (i + 1) * (2 * (m - 1) * k (i + 1) + (m - 1)) : ℕ) : ℝ) ≤
+      5 * ((m : ℝ) - 1) * (n 0 : ℝ) * (k (i + 1) : ℝ) := by
     have hnat : 2 * (m - 1) * k (i + 1) +
         m ^ (i + 1) * n (i + 1) * (2 * (m - 1) * k (i + 1) + (m - 1)) ≤
         5 * (m - 1) * n 0 * k (i + 1) := by
       rw [hmn]
-      have h1 : 2 * (m - 1) * k (i + 1) ≤ n 0 * ((m - 1) * k (i + 1)) := by
-        have := Nat.mul_le_mul_right ((m - 1) * k (i + 1)) h2n; linarith
-      have h2 : m - 1 ≤ (m - 1) * k (i + 1) := Nat.le_mul_of_pos_right _ hk_pos
-      have h3 : n 0 * (2 * (m - 1) * k (i + 1) + (m - 1)) ≤ n 0 * (3 * ((m - 1) * k (i + 1))) :=
-        Nat.mul_le_mul_left _ (by linarith)
-      linarith
-    have hm_pos : (0 : ℝ) < (m : ℝ) ^ (i + 1) := by positivity
-    rw [le_div_iff₀ hm_pos]
-    have hnatR : ((2 * (m - 1) * k (i + 1) +
-        m ^ (i + 1) * n (i + 1) * (2 * (m - 1) * k (i + 1) + (m - 1)) : ℕ) : ℝ) ≤
-        5 * ((m - 1 : ℕ) : ℝ) * (n 0 : ℝ) * (k (i + 1) : ℝ) := by exact_mod_cast hnat
-    have hmkR : (m : ℝ) ^ (i + 1) * (k (i + 1) : ℝ) = (k 0 : ℝ) := by exact_mod_cast hmk
-    rw [Nat.cast_sub (by omega : 1 ≤ m), Nat.cast_one] at hnatR
-    calc _ ≤ 5 * ((m : ℝ) - 1) * (n 0 : ℝ) * (k (i + 1) : ℝ) * (m : ℝ) ^ (i + 1) :=
-          mul_le_mul_of_nonneg_right hnatR hm_pos.le
-      _ = 5 * ((m : ℝ) - 1) * ((n 0 : ℝ) * ((m : ℝ) ^ (i + 1) * (k (i + 1) : ℝ))) := by ring
-      _ = 5 * ((m : ℝ) - 1) * ((n 0 * k 0 : ℕ) : ℝ) := by rw [hmkR, ← Nat.cast_mul]
-  rw [← Finset.sum_div]
-  refine div_lt_div_of_pos_right ?_ hCQ
-  have hnk : (0 : ℝ) < (n 0 * k 0 : ℕ) :=
-    Nat.cast_pos.2 (Nat.mul_pos (Nat.mul_pos (pow_pos (by omega) _) hnR)
-      (Nat.mul_pos (pow_pos (by omega) _) hkR))
-  calc ∑ i ∈ Finset.range R,
-        ((2 * (m - 1) * k (i + 1) +
-          m ^ (i + 1) * n (i + 1) * (2 * (m - 1) * k (i + 1) + (m - 1)) : ℕ) : ℝ)
-      ≤ ∑ i ∈ Finset.range R,
-          (5 * ((m : ℝ) - 1) * ((n 0 * k 0 : ℕ) : ℝ)) * ((m : ℝ) ^ (i + 1))⁻¹ :=
-        Finset.sum_le_sum fun i hi => by simpa only [div_eq_mul_inv] using hterm i hi
-    _ = (5 * ((m : ℝ) - 1) * ((n 0 * k 0 : ℕ) : ℝ)) *
-          ∑ i ∈ Finset.range R, ((m : ℝ) ^ (i + 1))⁻¹ := (Finset.mul_sum _ _ _).symm
-    _ < (5 * ((m : ℝ) - 1) * ((n 0 * k 0 : ℕ) : ℝ)) * ((m : ℝ) - 1)⁻¹ :=
-        mul_lt_mul_of_pos_left (sum_inv_pow_lt_inv_sub_one hm R) (by positivity)
-    _ = (5 * (n 0 * k 0 : ℕ) : ℝ) := by field_simp [hm_sub.ne']
+      nlinarith [Nat.mul_le_mul_right ((m - 1) * k (i + 1)) h2n,
+        Nat.mul_le_mul_left (n 0) (Nat.le_mul_of_pos_right (m - 1) hk_pos)]
+    simpa [Nat.cast_sub (by omega : 1 ≤ m)] using Nat.cast_le (α := ℝ).2 hnat
+  rw [le_div_iff₀ (by positivity : (0 : ℝ) < (m : ℝ) ^ (i + 1))]
+  exact (mul_le_mul_of_nonneg_right hnatR (by positivity)).trans_eq <| by
+    rw [Nat.cast_mul (n 0), ← hmkR]
+    ring
 
 /-- **Telescoping Quasilinear-Drift Commit RBR Sum Bound:**
 for folding arity `m ≥ 2`, `R ≥ 1`, `kR ≥ 1`, `0 < ε < 1`, the sum of per-round quasilinear-drift
@@ -472,60 +390,29 @@ theorem bundleFRI_quasilinear_sum_lt {m R kR : ℕ} (hm : 2 ≤ m) (hR : 1 ≤ R
         (2 * ((m : ℝ) - 1) * (k (i + 1) : ℝ) + ((m : ℝ) - 1)) * (2 * (R : ℝ) / ε)) / (C * Q)) <
       (8 * (R : ℝ) * (k 0 : ℝ)) / (ε * C * Q) := by
   intro k
-  have hCQ : 0 < C * Q := mul_pos hC hQ
-  have hm_sub : (0 : ℝ) < (m : ℝ) - 1 := by
-    have h2 : (2 : ℝ) ≤ m := by exact_mod_cast hm
-    linarith
-  have hR_ge1 : (1 : ℝ) ≤ R := by exact_mod_cast hR
-  have hterm : ∀ i ∈ Finset.range R,
-      2 * ((m : ℝ) - 1) * (k (i + 1) : ℝ) +
-        (2 * ((m : ℝ) - 1) * (k (i + 1) : ℝ) + ((m : ℝ) - 1)) * (2 * (R : ℝ) / ε) <
-      (8 * (R : ℝ) / ε) * (((m : ℝ) - 1) * (k 0 : ℝ)) * ((m : ℝ) ^ (i + 1))⁻¹ := fun i hi => by
-    have hiR : i < R := mem_range.1 hi
-    have hk_ge1 : (1 : ℝ) ≤ k (i + 1) := by
-      exact_mod_cast (Nat.mul_pos (pow_pos (by omega) _) hkR : 1 ≤ k (i + 1))
-    have hmk : (m : ℝ) ^ (i + 1) * (k (i + 1) : ℝ) = (k 0 : ℝ) := by
-      have : m ^ (i + 1) * k (i + 1) = k 0 := by
-        dsimp only [k]; rw [Nat.sub_zero, ← mul_assoc, ← pow_add,
-          show i + 1 + (R - (i + 1)) = R by omega]
-      exact_mod_cast this
-    have hk_eq : (k (i + 1) : ℝ) = (k 0 : ℝ) * ((m : ℝ) ^ (i + 1))⁻¹ := by
-      have hm_pos : (0 : ℝ) < (m : ℝ) ^ (i + 1) := by positivity
-      rw [eq_mul_inv_iff_mul_eq₀ hm_pos.ne', mul_comm]; exact hmk
-    have h1 : (m : ℝ) - 1 ≤ ((m : ℝ) - 1) * (k (i + 1) : ℝ) :=
-      le_mul_of_one_le_right hm_sub.le hk_ge1
-    have h2 : (2 : ℝ) < 2 * (R : ℝ) / ε := by rw [lt_div_iff₀ hε0]; nlinarith
-    have hpos_mk : 0 < ((m : ℝ) - 1) * (k (i + 1) : ℝ) := by positivity
-    have hstep1 : (2 * ((m : ℝ) - 1) * (k (i + 1) : ℝ) + ((m : ℝ) - 1)) * (2 * (R : ℝ) / ε) ≤
-        (3 * (((m : ℝ) - 1) * (k (i + 1) : ℝ))) * (2 * (R : ℝ) / ε) :=
-      mul_le_mul_of_nonneg_right (by linarith) (by positivity)
-    have hstep2 : 2 * (((m : ℝ) - 1) * (k (i + 1) : ℝ)) <
-        (2 * (R : ℝ) / ε) * (((m : ℝ) - 1) * (k (i + 1) : ℝ)) :=
-      mul_lt_mul_of_pos_right h2 hpos_mk
-    have hident : 3 * (((m : ℝ) - 1) * (k (i + 1) : ℝ)) * (2 * (R : ℝ) / ε) +
-        (2 * (R : ℝ) / ε) * (((m : ℝ) - 1) * (k (i + 1) : ℝ)) =
-        (8 * (R : ℝ) / ε) * (((m : ℝ) - 1) * (k (i + 1) : ℝ)) := by ring
-    have h3 : 2 * ((m : ℝ) - 1) * (k (i + 1) : ℝ) +
-        (2 * ((m : ℝ) - 1) * (k (i + 1) : ℝ) + ((m : ℝ) - 1)) * (2 * (R : ℝ) / ε) <
-        (8 * (R : ℝ) / ε) * (((m : ℝ) - 1) * (k (i + 1) : ℝ)) := by linarith
-    calc _ < (8 * (R : ℝ) / ε) * (((m : ℝ) - 1) * ((k 0 : ℝ) * ((m : ℝ) ^ (i + 1))⁻¹)) := by
-          rwa [← hk_eq]
-      _ = (8 * (R : ℝ) / ε) * (((m : ℝ) - 1) * (k 0 : ℝ)) * ((m : ℝ) ^ (i + 1))⁻¹ := by ring
-  rw [← Finset.sum_div, show (8 * (R : ℝ) * (k 0 : ℝ)) / (ε * C * Q) =
-    ((8 * (R : ℝ) * (k 0 : ℝ)) / ε) / (C * Q) by ring]
-  refine div_lt_div_of_pos_right ?_ hCQ
-  have hne : (Finset.range R).Nonempty := ⟨0, mem_range.2 hR⟩
-  calc ∑ i ∈ Finset.range R, _
-      < ∑ i ∈ Finset.range R,
-          ((8 * (R : ℝ) / ε) * (((m : ℝ) - 1) * (k 0 : ℝ))) * ((m : ℝ) ^ (i + 1))⁻¹ :=
-        Finset.sum_lt_sum_of_nonempty hne hterm
-    _ = ((8 * (R : ℝ) / ε) * (((m : ℝ) - 1) * (k 0 : ℝ))) *
-          ∑ i ∈ Finset.range R, ((m : ℝ) ^ (i + 1))⁻¹ := (Finset.mul_sum _ _ _).symm
-    _ ≤ ((8 * (R : ℝ) / ε) * (((m : ℝ) - 1) * (k 0 : ℝ))) * ((m : ℝ) - 1)⁻¹ :=
-        mul_le_mul_of_nonneg_left (sum_inv_pow_lt_inv_sub_one hm R).le (by
-          have hk0 : (0 : ℝ) ≤ k 0 := Nat.cast_nonneg _
-          positivity)
-    _ = (8 * (R : ℝ) * (k 0 : ℝ)) / ε := by field_simp [hm_sub.ne']
+  have hk0_pos : (0 : ℝ) < k 0 := Nat.cast_pos.2 (Nat.mul_pos (pow_pos (by omega) _) hkR)
+  have hR_pos : (0 : ℝ) < R := Nat.cast_pos.2 hR
+  rw [show (8 * (R : ℝ) * (k 0 : ℝ)) / (ε * C * Q) = ((8 * (R : ℝ) * (k 0 : ℝ)) / ε) / (C * Q) by
+    ring]
+  refine sum_div_lt_of_geo_bound hm (by positivity) (mul_pos hC hQ) fun i hi => ?_
+  have hm_sub : (0 : ℝ) < (m : ℝ) - 1 := by cast_linarith
+  have hk_ge1 : (1 : ℝ) ≤ k (i + 1) := by
+    exact_mod_cast (Nat.mul_pos (pow_pos (by omega) _) hkR : 1 ≤ k (i + 1))
+  have hmkR : (m : ℝ) ^ (i + 1) * (k (i + 1) : ℝ) = (k 0 : ℝ) := by
+    exact_mod_cast (by simpa [k] using pow_mul_pow_sub_mul (c := kR) (mem_range.1 hi) :
+      m ^ (i + 1) * k (i + 1) = k 0)
+  have h2 : (2 : ℝ) < 2 * (R : ℝ) / ε := (lt_div_iff₀ hε0).2 (by cast_nlinarith)
+  have hbound : 2 * ((m : ℝ) - 1) * (k (i + 1) : ℝ) +
+      (2 * ((m : ℝ) - 1) * (k (i + 1) : ℝ) + ((m : ℝ) - 1)) * (2 * (R : ℝ) / ε) ≤
+      (8 * (R : ℝ) / ε) * (((m : ℝ) - 1) * (k (i + 1) : ℝ)) := by
+    nlinarith [le_mul_of_one_le_right hm_sub.le hk_ge1,
+      show (0 : ℝ) < ((m : ℝ) - 1) * (k (i + 1) : ℝ) by positivity,
+      show (0 : ℝ) < 2 * (R : ℝ) / ε by positivity,
+      show 8 * (R : ℝ) / ε = 4 * (2 * (R : ℝ) / ε) by ring]
+  rw [le_div_iff₀ (by positivity : (0 : ℝ) < (m : ℝ) ^ (i + 1))]
+  exact (mul_le_mul_of_nonneg_right hbound (by positivity)).trans_eq <| by
+    rw [← hmkR]
+    ring
 
 end BundleFRI
 
@@ -550,29 +437,18 @@ theorem stir_ood_unique_collapse_bound [DecidableEq F] (P : FRSParams F)
     (U : Finset F) :
     (U.filter fun ζ => ∃ f ∈ Lcw, ∃ h ∈ Lcw, f ≠ h ∧ f.eval ζ = h.eval ζ).card ≤
       (1 + ⌊4 / ε ^ 2⌋₊).choose 2 * (P.k - 1) := by
-  let gSub : {f : F[X] // f ∈ Lcw} → Polynomial.degreeLT F P.k :=
-    fun f => ⟨f.val, (hLcw f.val f.property).1⟩
-  let Lsub : Finset (Polynomial.degreeLT F P.k) := Lcw.attach.image gSub
-  have hgSub_inj : Function.Injective gSub := fun a b h =>
-    Subtype.ext (congrArg (fun x : Polynomial.degreeLT F P.k => x.val) h)
-  have hcard_eq : Lsub.card = Lcw.card := by
-    dsimp only [Lsub]
-    rw [Finset.card_image_of_injective _ hgSub_inj, Finset.card_attach]
+  let gSub (f : {f : F[X] // f ∈ Lcw}) : Polynomial.degreeLT F P.k :=
+    ⟨f.val, (hLcw f.val f.property).1⟩
   have hLcard : Lcw.card ≤ 1 + ⌊4 / ε ^ 2⌋₊ := by
-    rw [← hcard_eq]
+    rw [← Finset.card_attach (s := Lcw), ← Finset.card_image_of_injective Lcw.attach (f := gSub)
+      fun _ _ h => Subtype.ext (congrArg (fun x : Polynomial.degreeLT F P.k => x.val) h)]
     refine card_weightedList_foldedRS_le P hksn hε0 hρε hs g
-      (fun _ => zero_le_one) (fun _ => le_rfl) Lsub fun f hf => ?_
+      (fun _ => zero_le_one) (fun _ => le_rfl) _ fun f hf => ?_
     obtain ⟨⟨fp, hfp⟩, _, rfl⟩ := mem_image.1 hf
-    have hagr := (hLcw fp hfp).2
-    have hsum : weightedAgree (fun _ => (1 : ℝ)) (frsEncode P (gSub ⟨fp, hfp⟩)) g =
-        ((frsAgreeSet P g fp).card : ℝ) / (P.D.card : ℝ) := by
-      unfold weightedAgree frsAgreeSet
-      rw [Finset.sum_const, nsmul_eq_mul, mul_one, Fintype.card_coe]
-      congr 2
-    rw [hsum, le_div_iff₀ (Nat.cast_pos.2 P.hD.card_pos)]
-    exact hagr
-  have hcoll := frs_ood_unique_collapse Lcw (fun f hf => (hLcw f hf).1) U
-  exact hcoll.trans (Nat.mul_le_mul_right _ (Nat.choose_le_choose 2 hLcard))
+    simp only [weightedAgree, Finset.sum_const, nsmul_eq_mul, mul_one, Fintype.card_coe]
+    exact (le_div_iff₀ (Nat.cast_pos.2 P.hD.card_pos)).2 (hLcw fp hfp).2
+  exact (frs_ood_unique_collapse Lcw (fun f hf => (hLcw f hf).1) U).trans
+    (Nat.mul_le_mul_right _ (Nat.choose_le_choose 2 hLcard))
 
 /-- **STIR Multipoint Quotient Pullback:**
 if `S_chk` is disjoint from the folded evaluation points of `P₁`, `I` has degree `< |S_chk|`,
@@ -594,41 +470,28 @@ theorem stir_quotient_pullback [DecidableEq F] (P₁ : FRSParams F) (S_chk : Fin
     frsAgreeSet P₁ g f = frsAgreeSet P₁ q q_f := by
   intro Z q f
   have hZdeg : Z.natDegree = S_chk.card := by
-    rw [Polynomial.natDegree_prod_of_monic _ _ fun a _ => Polynomial.monic_X_sub_C a]; simp
-  have hZ_ne : ∀ (α : P₁.D) (j : Fin P₁.s), Z.eval (P₁.γ ^ j.val * (α : F)) ≠ 0 := fun α j => by
+    rw [Polynomial.natDegree_prod_of_monic _ _ fun a _ => Polynomial.monic_X_sub_C a]
+    simp
+  have hZ_ne (α : P₁.D) (j : Fin P₁.s) : Z.eval (P₁.γ ^ j.val * (α : F)) ≠ 0 := by
     rw [Polynomial.eval_prod]
     exact Finset.prod_ne_zero_iff.2 fun a ha => by
-      rw [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C]
-      exact sub_ne_zero.2 fun heq => hdisj α j (heq ▸ ha)
-  refine ⟨?_, ?_, ?_⟩
-  · refine (Polynomial.degreeLT F P₁.k).add_mem ?_ (Polynomial.mem_degreeLT.2
-      ((Polynomial.mem_degreeLT.1 hIdeg).trans_le (by exact_mod_cast hc)))
-    refine Polynomial.mem_degreeLT.2 ?_
-    by_cases h0 : q_f = 0
-    · rw [h0, mul_zero, Polynomial.degree_zero]; exact WithBot.bot_lt_coe _
-    · have hlt : q_f.natDegree < P₁.k - S_chk.card :=
-        (Polynomial.natDegree_lt_iff_degree_lt h0).2 (Polynomial.mem_degreeLT.1 hqf)
-      have hmul : (Z * q_f).natDegree ≤ Z.natDegree + q_f.natDegree := Polynomial.natDegree_mul_le
-      rw [hZdeg] at hmul
-      have hlt' : (Z * q_f).natDegree < P₁.k := by omega
-      exact Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.2 hlt')
-  · intro a ha
-    have hZa : Z.eval a = 0 := by
-      rw [Polynomial.eval_prod]
-      exact Finset.prod_eq_zero ha (by simp)
-    simp [f, hZa]
-  · ext α
-    simp only [frsAgreeSet, mem_filter, mem_univ, true_and]
-    constructor <;> intro h <;> funext j
-    · have hj := congrFun h j
-      simp only [frsEval, f, Polynomial.eval_add, Polynomial.eval_mul] at hj
-      dsimp only [q, frsEval]
-      rw [eq_div_iff (hZ_ne α j), ← hj]; ring
-    · have hj := congrFun h j
-      simp only [frsEval, q] at hj
-      rw [eq_div_iff (hZ_ne α j)] at hj
-      simp only [frsEval, f, Polynomial.eval_add, Polynomial.eval_mul]
-      linear_combination hj
+      simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_ne_zero]
+      exact fun heq => hdisj α j (heq ▸ ha)
+  refine ⟨?_, fun a ha => by simp [f, Z, Polynomial.eval_prod, Finset.prod_eq_zero ha], ?_⟩
+  · refine (Polynomial.degreeLT F P₁.k).add_mem (Polynomial.mem_degreeLT.2 ?_)
+      (Polynomial.mem_degreeLT.2
+        ((Polynomial.mem_degreeLT.1 hIdeg).trans_le (by exact_mod_cast hc)))
+    rcases eq_or_ne q_f 0 with rfl | h0
+    · simp
+    · have := (Polynomial.natDegree_lt_iff_degree_lt h0).2 (Polynomial.mem_degreeLT.1 hqf)
+      have : (Z * q_f).natDegree ≤ Z.natDegree + q_f.natDegree := Polynomial.natDegree_mul_le
+      exact Polynomial.degree_le_natDegree.trans_lt
+        (WithBot.coe_lt_coe.2 (by omega : (Z * q_f).natDegree < P₁.k))
+  · refine Finset.filter_congr fun α _ => ?_
+    simp only [funext_iff, frsEval, q, f, Polynomial.eval_add, Polynomial.eval_mul]
+    exact forall_congr' fun j => by
+      rw [eq_div_iff (hZ_ne α j)]
+      exact ⟨fun h => by linear_combination h, fun h => by linear_combination h⟩
 
 /-- **STIR Shift Query Soundness Bound:**
 if a unique candidate `f*` agrees with `u_λ` on strictly fewer than `α * |D'₀|` blocks, then
@@ -638,13 +501,11 @@ theorem stir_shift_query_bound [DecidableEq F] (P : FRSParams F) (u_lam : P.D �
     (hfar : ((frsAgreeSet P u_lam f_star).card : ℝ) < α * (P.D.card : ℝ)) :
     (#{i : Fin τ → P.D | ∀ a : Fin τ, i a ∈ frsAgreeSet P u_lam f_star} : ℝ) <
       (α * (P.D.card : ℝ)) ^ τ := by
-  have hcard : #{i : Fin τ → P.D | ∀ a : Fin τ, i a ∈ frsAgreeSet P u_lam f_star} =
-      (frsAgreeSet P u_lam f_star).card ^ τ := by
-    have heq : (univ.filter fun i : Fin τ → P.D => ∀ a : Fin τ, i a ∈ frsAgreeSet P u_lam f_star) =
-        Fintype.piFinset fun _ : Fin τ => frsAgreeSet P u_lam f_star := by
-      ext i; simp [Fintype.mem_piFinset]
-    rw [heq, Fintype.card_piFinset]; simp
-  rw [hcard, Nat.cast_pow]
+  have heq : (univ.filter fun i : Fin τ → P.D => ∀ a : Fin τ, i a ∈ frsAgreeSet P u_lam f_star) =
+      Fintype.piFinset fun _ : Fin τ => frsAgreeSet P u_lam f_star := by
+    ext i
+    simp [Fintype.mem_piFinset]
+  rw [heq, Fintype.card_piFinset, Finset.prod_const, card_univ, Fintype.card_fin, Nat.cast_pow]
   exact pow_lt_pow_left₀ hfar (Nat.cast_nonneg _) (by omega)
 
 /-- **STIR Degree-Correction Correlated-Agreement Pullback:**
@@ -662,60 +523,37 @@ theorem stir_degree_correction_pullback (P₁ : FRSParams F) {c : ℕ} (hc : c �
     v (Fin.last c) = X ^ c * v 0 ∧
     v 0 ∈ Polynomial.degreeLT F (P₁.k - c) := by
   classical
-  have hstep : ∀ j : Fin c, v j.succ = X * v j.castSucc := fun j => by
+  have hstep (j : Fin c) : v j.succ = X * v j.castSucc := by
     by_contra hne
-    have hdiff_ne : X * v j.castSucc - v j.succ ≠ 0 := sub_ne_zero.2 (Ne.symm hne)
     have hdeg_le : (X * v j.castSucc - v j.succ).natDegree ≤ P₁.k := by
-      have h1 : (X * v j.castSucc).natDegree ≤ P₁.k := by
-        by_cases h0 : v j.castSucc = 0
-        · simp [h0]
-        · have hlt := (Polynomial.natDegree_lt_iff_degree_lt h0).2
-            (Polynomial.mem_degreeLT.1 (hvdeg j.castSucc))
-          have hmul : (X * v j.castSucc).natDegree ≤
-              (X : F[X]).natDegree + (v j.castSucc).natDegree := Polynomial.natDegree_mul_le
-          rw [Polynomial.natDegree_X] at hmul; omega
-      have h2 : (v j.succ).natDegree ≤ P₁.k := by
-        by_cases h0 : v j.succ = 0
-        · simp [h0]
-        · exact ((Polynomial.natDegree_lt_iff_degree_lt h0).2
-            (Polynomial.mem_degreeLT.1 (hvdeg j.succ))).le
-      exact (Polynomial.natDegree_sub_le_of_le h1 h2).trans_eq (max_self _)
-    let pts : Finset F := (T ×ˢ (univ : Finset (Fin P₁.s))).image
-      fun p => P₁.γ ^ p.2.val * (p.1 : F)
-    have hpts_card : pts.card = P₁.s * T.card := by
-      rw [Finset.card_image_of_injective _ P₁.horb, Finset.card_product, card_univ,
-        Fintype.card_fin, mul_comm]
-    have hsub : pts ⊆ (X * v j.castSucc - v j.succ).roots.toFinset := fun y hy => by
-      obtain ⟨⟨α, l⟩, hαl, rfl⟩ := mem_image.1 hy
-      have hαT : α ∈ T := (mem_product.1 hαl).1
-      refine Multiset.mem_toFinset.2 ((Polynomial.mem_roots hdiff_ne).2 ?_)
-      dsimp only
-      rw [Polynomial.IsRoot.def, Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_X,
-        hagree α hαT j.castSucc l, hagree α hαT j.succ l, Fin.val_castSucc, Fin.val_succ,
-        pow_succ']
-      ring
-    have hle : pts.card ≤ (X * v j.castSucc - v j.succ).natDegree :=
-      (Finset.card_le_card hsub).trans
-        ((Multiset.toFinset_card_le _).trans (Polynomial.card_roots' _))
+      have := Polynomial.mem_degreeLT.1 (hvdeg j.castSucc)
+      have := Polynomial.mem_degreeLT.1 (hvdeg j.succ)
+      have := P₁.hk
+      nat_degree
+    have hle := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero (sub_ne_zero.2 (Ne.symm hne))
+      P₁.horb.injOn (s := T ×ˢ (univ : Finset (Fin P₁.s))) fun ⟨α, l⟩ hαl => by
+        simp only [Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_X,
+          hagree α (mem_product.1 hαl).1 j.castSucc l, hagree α (mem_product.1 hαl).1 j.succ l,
+          Fin.val_castSucc, Fin.val_succ, pow_succ']
+        ring
+    rw [Finset.card_product, card_univ, Fintype.card_fin, mul_comm] at hle
     omega
-  have hpow : ∀ r (hr : r ≤ c), v ⟨r, by omega⟩ = X ^ r * v 0 := fun r => by
+  have hpow (r : ℕ) (hr : r ≤ c) : v ⟨r, by omega⟩ = X ^ r * v 0 := by
     induction r with
-    | zero => intro _; simp
+    | zero => simp
     | succ r ih =>
-      intro hr
-      have h1 : v ⟨r + 1, by omega⟩ = X * v ⟨r, by omega⟩ := hstep ⟨r, by omega⟩
-      rw [h1, ih (by omega), pow_succ', mul_assoc]
+      rw [show v ⟨r + 1, by omega⟩ = X * v ⟨r, by omega⟩ from hstep ⟨r, by omega⟩,
+        ih (by omega), pow_succ', mul_assoc]
   have hlast : v (Fin.last c) = X ^ c * v 0 := hpow c le_rfl
   refine ⟨hstep, hlast, Polynomial.mem_degreeLT.2 ?_⟩
   by_cases h0 : v 0 = 0
-  · rw [h0, Polynomial.degree_zero]; exact WithBot.bot_lt_coe _
+  · simp [h0]
   · have hXc_ne : (X ^ c : F[X]) ≠ 0 := pow_ne_zero c Polynomial.X_ne_zero
-    have hlast_ne : v (Fin.last c) ≠ 0 := hlast ▸ mul_ne_zero hXc_ne h0
-    have hlt := (Polynomial.natDegree_lt_iff_degree_lt hlast_ne).2
+    have hlt := (Polynomial.natDegree_lt_iff_degree_lt (hlast ▸ mul_ne_zero hXc_ne h0)).2
       (Polynomial.mem_degreeLT.1 (hvdeg (Fin.last c)))
     rw [hlast, Polynomial.natDegree_mul hXc_ne h0, Polynomial.natDegree_X_pow] at hlt
-    have hlt0 : (v 0).natDegree < P₁.k - c := by omega
-    exact Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.2 hlt0)
+    exact Polynomial.degree_le_natDegree.trans_lt
+      (WithBot.coe_lt_coe.2 (by omega : (v 0).natDegree < P₁.k - c))
 
 end STIRIteration
 
@@ -742,30 +580,30 @@ def mleEvalLinear (d : ℕ) (w : Fin d → F) : F[X] →ₗ[F] F where
       smul_eq_mul, mul_assoc, ← Finset.mul_sum]
 
 /-- Helper: even and odd coefficients of `f₀(X^2) + X * f₁(X^2)`. -/
-private theorem coeff_even_odd_decomp (f₀ f₁ : F[X]) (e : ℕ) :
-    (f₀.comp (X ^ 2) + X * f₁.comp (X ^ 2)).coeff (2 * e) = f₀.coeff e ∧
-    (f₀.comp (X ^ 2) + X * f₁.comp (X ^ 2)).coeff (2 * e + 1) = f₁.coeff e := by
-  have hcomp_even : ∀ (g : F[X]) (n : ℕ), (g.comp (X ^ 2)).coeff (2 * n) = g.coeff n := by
-    intro g n
-    rw [Polynomial.comp_eq_sum_left, Polynomial.sum_def, ← Polynomial.lcoeff_apply, map_sum]
-    simp only [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul, ← pow_mul, Polynomial.coeff_X_pow]
-    rw [Finset.sum_eq_single n (fun m _ hne => by rw [ite_eq_right (by omega), mul_zero])
-      (fun h => by simp [Polynomial.notMem_support_iff.1 h])]
-    simp
-  have hcomp_odd : ∀ (g : F[X]) (n : ℕ), (g.comp (X ^ 2)).coeff (2 * n + 1) = 0 := by
-    intro g n
-    rw [Polynomial.comp_eq_sum_left, Polynomial.sum_def, ← Polynomial.lcoeff_apply, map_sum]
-    refine Finset.sum_eq_zero fun m _ => ?_
-    simp only [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul, ← pow_mul, Polynomial.coeff_X_pow]
-    rw [ite_eq_right (by omega), mul_zero]
-  constructor
-  · rw [Polynomial.coeff_add, hcomp_even]
+private theorem coeff_even_odd_decomp (f₀ f₁ : F[X]) (e : ℕ) (b : Bool) :
+    (f₀.comp (X ^ 2) + X * f₁.comp (X ^ 2)).coeff (2 * e + if b then 1 else 0) =
+      if b then f₁.coeff e else f₀.coeff e := by
+  have hcomp (g : F[X]) (k : ℕ) :
+      (g.comp (X ^ 2)).coeff k = if k % 2 = 0 then g.coeff (k / 2) else 0 := by
+    rw [Polynomial.comp_eq_sum_left, Polynomial.sum_def, Polynomial.finsetSum_coeff]
+    simp only [Polynomial.coeff_C_mul, ← pow_mul, Polynomial.coeff_X_pow]
+    split_ifs with hk
+    · rw [Finset.sum_eq_single (k / 2) (fun m _ hne => by rw [ite_eq_right (by omega), mul_zero])
+        (fun h => by simp [Polynomial.notMem_support_iff.1 h]), ite_eq_left (by omega), mul_one]
+    · exact Finset.sum_eq_zero fun m _ => by rw [ite_eq_right (by omega), mul_zero]
+  cases b with
+  | false =>
+    rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true, add_zero,
+      Polynomial.coeff_add, hcomp, ite_eq_left (by omega), Nat.mul_div_cancel_left _ two_pos]
     cases e with
     | zero => simp
     | succ e' =>
-      rw [show 2 * (e' + 1) = (2 * e' + 1) + 1 by omega, Polynomial.coeff_X_mul, hcomp_odd,
-        add_zero]
-  · rw [Polynomial.coeff_add, hcomp_odd, zero_add, Polynomial.coeff_X_mul, hcomp_even]
+      rw [show 2 * (e' + 1) = (2 * e' + 1) + 1 by omega, Polynomial.coeff_X_mul, hcomp,
+        ite_eq_right (by omega), add_zero]
+  | true =>
+    rw [ite_eq_left rfl, ite_eq_left rfl, Polynomial.coeff_add, hcomp, ite_eq_right (by omega),
+      zero_add, Polynomial.coeff_X_mul, hcomp, ite_eq_left (by omega),
+      Nat.mul_div_cancel_left _ two_pos]
 
 /-- **WHIR Exact Multilinear Sumcheck Fold Decomposition:**
 for any `d`, `f₀ f₁ : F[X]`, and `w : Fin (d + 1) → F`,
@@ -773,45 +611,24 @@ for any `d`, `f₀ f₁ : F[X]`, and `w : Fin (d + 1) → F`,
 theorem mleEval_fold_decomp (d : ℕ) (f₀ f₁ : F[X]) (w : Fin (d + 1) → F) :
     mleEval (d + 1) (f₀.comp (X ^ 2) + X * f₁.comp (X ^ 2)) w =
       (1 - w 0) * mleEval d f₀ (w ∘ Fin.succ) + w 0 * mleEval d f₁ (w ∘ Fin.succ) := by
-  let e : (Bool × (Fin d → Bool)) ≃ (Fin (d + 1) → Bool) :=
-    { toFun := fun p => Fin.cons (α := fun _ => Bool) p.1 p.2
-      invFun := fun b => (b 0, b ∘ Fin.succ)
-      left_inv := fun ⟨_, _⟩ => Prod.ext rfl (funext fun _ => rfl)
-      right_inv := fun b => funext fun i => Fin.cases rfl (fun _ => rfl) i }
   unfold mleEval
-  rw [← Fintype.sum_equiv e (fun p =>
-      (f₀.comp (X ^ 2) + X * f₁.comp (X ^ 2)).coeff
-        (∑ j : Fin (d + 1), if e p j then 2 ^ j.val else 0) *
-        ∏ j : Fin (d + 1), if e p j then w j else 1 - w j) _ (fun _ => rfl),
-    Fintype.sum_prod_type, Fintype.sum_bool, add_comm]
-  have hidx : ∀ (b0 : Bool) (b' : Fin d → Bool),
+  rw [← Fintype.sum_equiv (Fin.consEquiv fun _ : Fin (d + 1) => Bool)
+    (fun p => (f₀.comp (X ^ 2) + X * f₁.comp (X ^ 2)).coeff
+        (∑ j : Fin (d + 1), if Fin.cons (α := fun _ => Bool) p.1 p.2 j then 2 ^ j.val else 0) *
+      ∏ j : Fin (d + 1), if Fin.cons (α := fun _ => Bool) p.1 p.2 j then w j else 1 - w j)
+    _ (fun _ => rfl), Fintype.sum_prod_type, Fintype.sum_bool, add_comm]
+  have hidx (b0 : Bool) (b' : Fin d → Bool) :
       (∑ j : Fin (d + 1), if Fin.cons (α := fun _ => Bool) b0 b' j then 2 ^ j.val else 0) =
         2 * (∑ j : Fin d, if b' j then 2 ^ j.val else 0) + (if b0 then 1 else 0) := by
-    intro b0 b'
-    rw [Fin.sum_univ_succ, Fin.cons_zero, Fin.val_zero, pow_zero, add_comm]
-    congr 1; rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => by
-      simp only [Fin.cons_succ, Fin.val_succ, pow_succ']; split_ifs <;> ring
-  have hprod : ∀ (b0 : Bool) (b' : Fin d → Bool),
-      (∏ j : Fin (d + 1), if Fin.cons (α := fun _ => Bool) b0 b' j then w j else 1 - w j) =
-        (if b0 then w 0 else 1 - w 0) *
-          ∏ j : Fin d, if b' j then (w ∘ Fin.succ) j else 1 - (w ∘ Fin.succ) j := by
-    intro b0 b'
-    rw [Fin.prod_univ_succ, Fin.cons_zero]
-    simp [Fin.cons_succ]
-  congr 1
+    rw [Fin.sum_univ_succ, Fin.cons_zero, Fin.val_zero, pow_zero, add_comm, Finset.mul_sum]
+    exact congrArg (· + _) (Finset.sum_congr rfl fun j _ => by
+      simp only [Fin.cons_succ, Fin.val_succ, pow_succ']
+      split_ifs <;> ring)
+  congr 1 <;>
   · rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun b' _ => by
-      simp only [e, Equiv.coe_fn_mk]
-      rw [hidx false b', hprod false b', ite_eq_right Bool.false_ne_true, add_zero,
-        ite_eq_right Bool.false_ne_true, (coeff_even_odd_decomp f₀ f₁ _).1]
-      ring
-  · rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun b' _ => by
-      simp only [e, Equiv.coe_fn_mk]
-      rw [hidx true b', hprod true b', ite_eq_left rfl, ite_eq_left rfl,
-        (coeff_even_odd_decomp f₀ f₁ _).2]
-      ring
+    refine Finset.sum_congr rfl fun b' _ => ?_
+    rw [hidx _ b', Fin.prod_univ_succ, coeff_even_odd_decomp]
+    simp [mul_left_comm]
 
 /-- **Zero-Overhead Multi-Constraint Bad-Set Bound (independent of `p`):**
 for ANY number `p ≥ 1` of linear constraints `(Λ_t, a_{t,0}, a_{t,1})` and any finite canonical list
@@ -826,32 +643,23 @@ theorem whir_constraint_badSet_card_le [DecidableEq F] {p : ℕ}
       (∀ t : Fin p, Λ t (g 0 + C z * g 1) = a₀ t + z * a₁ t)).card ≤
       Lfin.card := by
   classical
-  let BadOf : (Fin 2 → F[X]) → Finset F := fun g =>
-    U.filter fun z =>
-      (∃ t : Fin p, Λ t (g 0) ≠ a₀ t ∨ Λ t (g 1) ≠ a₁ t) ∧
-      (∀ t : Fin p, Λ t (g 0 + C z * g 1) = a₀ t + z * a₁ t)
-  have hsub : (U.filter fun z => ∃ g ∈ Lfin,
-        (∃ t : Fin p, Λ t (g 0) ≠ a₀ t ∨ Λ t (g 1) ≠ a₁ t) ∧
-        (∀ t : Fin p, Λ t (g 0 + C z * g 1) = a₀ t + z * a₁ t)) ⊆
-      Lfin.biUnion BadOf := fun z hz => by
+  let BadOf (g : Fin 2 → F[X]) : Finset F := U.filter fun z =>
+    (∃ t : Fin p, Λ t (g 0) ≠ a₀ t ∨ Λ t (g 1) ≠ a₁ t) ∧
+    (∀ t : Fin p, Λ t (g 0 + C z * g 1) = a₀ t + z * a₁ t)
+  refine (Finset.card_le_card (t := Lfin.biUnion BadOf) fun z hz => by
     obtain ⟨hzU, g, hgL, hfail, hhold⟩ := mem_filter.1 hz
-    exact mem_biUnion.2 ⟨g, hgL, mem_filter.2 ⟨hzU, hfail, hhold⟩⟩
-  have hle1 : ∀ g ∈ Lfin, (BadOf g).card ≤ 1 := fun g _ =>
-    Finset.card_le_one.2 fun z₁ hz₁ z₂ hz₂ => by
-      obtain ⟨_, ⟨t, ht⟩, h1⟩ := mem_filter.1 hz₁
-      obtain ⟨_, _, h2⟩ := mem_filter.1 hz₂
-      have heq1 := h1 t; have heq2 := h2 t
-      rw [map_add, ← Polynomial.smul_eq_C_mul, map_smul, smul_eq_mul] at heq1 heq2
-      have hlin : (z₁ - z₂) * (Λ t (g 1) - a₁ t) = 0 := by linear_combination heq1 - heq2
-      rcases mul_eq_zero.1 hlin with hzz | h1eq
-      · exact sub_eq_zero.1 hzz
-      · have h1' : Λ t (g 1) = a₁ t := sub_eq_zero.1 h1eq
-        have h0' : Λ t (g 0) = a₀ t := by linear_combination heq1 - z₁ * h1'
-        exact absurd ⟨h0', h1'⟩ (not_and_or.2 ht)
-  calc _ ≤ (Lfin.biUnion BadOf).card := Finset.card_le_card hsub
-    _ ≤ ∑ g ∈ Lfin, (BadOf g).card := Finset.card_biUnion_le
-    _ ≤ ∑ _g ∈ Lfin, 1 := Finset.sum_le_sum hle1
-    _ = Lfin.card := by simp
+    exact mem_biUnion.2 ⟨g, hgL, mem_filter.2 ⟨hzU, hfail, hhold⟩⟩).trans <|
+    (Finset.card_biUnion_le_card_mul Lfin BadOf 1 fun g _ =>
+      Finset.card_le_one.2 fun z₁ hz₁ z₂ hz₂ => ?_).trans_eq (mul_one _)
+  obtain ⟨_, ⟨t, ht⟩, h1⟩ := mem_filter.1 hz₁
+  have heq1 := h1 t
+  have heq2 := (mem_filter.1 hz₂).2.2 t
+  rw [map_add, ← Polynomial.smul_eq_C_mul, map_smul, smul_eq_mul] at heq1 heq2
+  rcases mul_eq_zero.1 (show (z₁ - z₂) * (Λ t (g 1) - a₁ t) = 0 by linear_combination heq1 - heq2)
+    with hzz | h1eq
+  · exact sub_eq_zero.1 hzz
+  · have h1' := sub_eq_zero.1 h1eq
+    exact absurd ⟨by linear_combination heq1 - z₁ * h1', h1'⟩ (not_and_or.2 ht)
 
 /-- **WHIR Constrained Multi-Sumcheck RBR Soundness Step:**
 combining `bundleFRI_pullback_weightedAgree`, `frs_adaptive_zero_loss_weighted_mca`,
@@ -896,37 +704,23 @@ theorem whir_constrained_sumcheck_rbr_step [DecidableEq F] {p d t : ℕ}
       (∀ i : Fin p, mleEval d f (wPt i ∘ Fin.succ) = a₀ i + z * a₁ i) →
       frsWeightedAgr P₁ μ₁ (evalWordFamily P₁ Φ f_c (fun _ => z)) f < τ := by
   intro μ₁ f hf hcon
-  by_contra hnot; push Not at hnot
-  have hμ₁_le : ∀ u : P₁.D, μ₁ u ≤ 1 := fun u => by
-    dsimp only [μ₁]
-    have hsum : ∑ c : Fin 2, μ₀ (sib u c) ≤ 2 := by
-      calc ∑ c : Fin 2, μ₀ (sib u c)
-          ≤ ∑ _c : Fin 2, (1 : ℝ) := Finset.sum_le_sum fun _ _ => hμ₀_le _
-        _ = 2 := by norm_num
-    linarith
+  by_contra! hnot
   obtain ⟨v, ⟨hvL, hvf, hv_agr⟩, _⟩ :=
-    frs_adaptive_zero_loss_weighted_mca P₁ Φ f_c (fun _ => z) Lfin hbij hagr μ₁ hμ₁_le hτ f hf hnot
+    frs_adaptive_zero_loss_weighted_mca P₁ Φ f_c (fun _ => z) Lfin hbij hagr μ₁
+      (fun u => by simpa only [Nat.cast_ofNat] using avg_sib_le_one two_pos sib hμ₀_le u)
+      hτ f hf hnot
   rw [hΦ z v] at hvf
-  have hvc : ∀ i : Fin p, mleEval d (v 0) (wPt i ∘ Fin.succ) = a₀ i ∧
+  have hvc (i : Fin p) : mleEval d (v 0) (wPt i ∘ Fin.succ) = a₀ i ∧
       mleEval d (v 1) (wPt i ∘ Fin.succ) = a₁ i := by
-    by_contra hfail; push Not at hfail; obtain ⟨i, hi⟩ := hfail
-    have hor : mleEval d (v 0) (wPt i ∘ Fin.succ) ≠ a₀ i ∨
-        mleEval d (v 1) (wPt i ∘ Fin.succ) ≠ a₁ i := by
-      by_cases h0 : mleEval d (v 0) (wPt i ∘ Fin.succ) = a₀ i
-      · exact Or.inr (hi h0)
-      · exact Or.inl h0
-    exact hz_con ⟨v, hvL, ⟨i, hor⟩, fun j => hvf.symm ▸ hcon j⟩
-  let V : F[X] := bundleLift 2 v
-  have hV_eq : V = (v 0).comp (X ^ 2) + X * (v 1).comp (X ^ 2) := by
-    simp [V, bundleLift, Fin.sum_univ_two]
-  have hV_deg : V ∈ Polynomial.degreeLT F (2 * P₁.k) := bundleLift_mem_degreeLT v (hLdeg v hvL)
-  have hV_con : ∀ i : Fin p, mleEval (d + 1) V (wPt i) = σ i := fun i => by
-    rw [hV_eq, mleEval_fold_decomp, (hvc i).1, (hvc i).2, hsumchk i]
+    by_contra! hfail
+    exact hz_con ⟨v, hvL, ⟨i, or_iff_not_imp_left.2 fun h => hfail (not_ne_iff.1 h)⟩,
+      fun j => hvf.symm ▸ hcon j⟩
+  have hlt := hstate0 (bundleLift 2 v) (bundleLift_mem_degreeLT v (hLdeg v hvL)) fun i => by
+    rw [show bundleLift 2 v = (v 0).comp (X ^ 2) + X * (v 1).comp (X ^ 2) by
+      simp [bundleLift, Fin.sum_univ_two], mleEval_fold_decomp, (hvc i).1, (hvc i).2, hsumchk i]
   have hpull := bundleFRI_pullback_weightedAgree (p := 1) P₀ P₁ hs sib hsib_inj hsib_pow
     g f_c hdecomp μ₀ hμ₀_nn v
-  have hlt := hstate0 V hV_deg hV_con
-  have h2 : ((1 + 1 : ℕ) : ℝ) = 2 := by norm_num
-  dsimp only at hpull; rw [h2] at hpull
+  norm_num at hpull
   linarith
 
 end WHIRSumcheck

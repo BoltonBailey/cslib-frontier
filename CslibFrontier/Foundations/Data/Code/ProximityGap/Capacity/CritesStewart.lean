@@ -18,9 +18,9 @@ import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.SubfieldObstruc
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Combinatorics.Pigeonhole
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -237,6 +237,13 @@ theorem mcaBadSet_subset_lineBadSet [Fintype F] [Fintype ι] [DecidableEq F]
     mcaBadSet C e u₀ u₁ ⊆ lineBadSet C e u₀ u₁ := fun _ hz =>
   mem_lineBadSet.2 <| let ⟨c, hc, hd, _⟩ := mem_mcaBadSet.1 hz; ⟨c, hc, hd⟩
 
+omit [Field F] in
+/-- Monotonicity of `IsCorrelatedAgreeLe` in the agreement ceiling. -/
+private theorem isCorrelatedAgreeLe_mono {C : Set (ι → F)} {u₀ u₁ : ι → F} {b₁ b₂ : ℕ}
+    (h : IsCorrelatedAgreeLe C u₀ u₁ b₁) (hle : b₁ ≤ b₂) :
+    IsCorrelatedAgreeLe C u₀ u₁ b₂ :=
+  fun T v₀ v₁ hv₀ hv₁ hT => (h T v₀ v₁ hv₀ hv₁ hT).trans hle
+
 /-- Whenever correlated agreement of `(u₀, u₁)` with `C` is strictly below `|ι| - e`, the MCA
 bad-combining set coincides with `lineBadSet`. -/
 theorem mcaBadSet_eq_lineBadSet_of_corrAgreeLe [Fintype F] [Fintype ι] [DecidableEq F]
@@ -245,13 +252,10 @@ theorem mcaBadSet_eq_lineBadSet_of_corrAgreeLe [Fintype F] [Fintype ι] [Decidab
     mcaBadSet C e u₀ u₁ = lineBadSet C e u₀ u₁ := by
   refine Subset.antisymm (mcaBadSet_subset_lineBadSet C e u₀ u₁) fun z hz => ?_
   obtain ⟨c, hc, hd⟩ := mem_lineBadSet.1 hz
-  refine mem_mcaBadSet.2 ⟨c, hc, hd, ?_⟩
-  rintro ⟨v₀, hv₀, v₁, hv₁, hagree⟩
-  let T : Finset ι := univ.filter fun i : ι => u₀ i + z * u₁ i = c i
-  have hT_le : T.card ≤ Fintype.card ι - e - 1 :=
-    hca T v₀ v₁ hv₀ hv₁ fun i hi => hagree i (mem_filter.1 hi).2
+  refine mem_mcaBadSet.2 ⟨c, hc, hd, fun ⟨v₀, hv₀, v₁, hv₁, hagree⟩ => ?_⟩
+  have hT_le := hca (univ.filter fun i : ι => u₀ i + z * u₁ i = c i) v₀ v₁ hv₀ hv₁
+    fun i hi => hagree i (mem_filter.1 hi).2
   have htot := card_filter_eq_add_hammingDist (fun i => u₀ i + z * u₁ i) c
-  change T.card + hammingDist (fun i => u₀ i + z * u₁ i) c = Fintype.card ι at htot
   omega
 
 /-- Mutual correlated agreement implies standard correlated agreement with the same distance and
@@ -263,11 +267,9 @@ theorem HasLineMutualCorrelatedAgreement.to_correlatedAgreement
   intro u₀ u₁ hgt
   by_contra hno
   by_cases he : e < Fintype.card ι
-  · have hca : IsCorrelatedAgreeLe C u₀ u₁ (Fintype.card ι - e - 1) := fun T v₀ v₁ hv₀ hv₁ hT => by
-      by_contra hge
-      exact hno ⟨T, v₀, v₁, hv₀, hv₁, by omega, hT⟩
-    have heq := mcaBadSet_eq_lineBadSet_of_corrAgreeLe he hca
-    exact absurd (heq ▸ hmca u₀ u₁) (not_le.2 hgt)
+  · have hca : IsCorrelatedAgreeLe C u₀ u₁ (Fintype.card ι - e - 1) :=
+      fun T v₀ v₁ hv₀ hv₁ hT => by_contra fun hge => hno ⟨T, v₀, v₁, hv₀, hv₁, by omega, hT⟩
+    exact absurd (mcaBadSet_eq_lineBadSet_of_corrAgreeLe he hca ▸ hmca u₀ u₁) (not_le.2 hgt)
   · obtain ⟨z, hz⟩ := Finset.card_pos.1 ((Nat.zero_le E).trans_lt hgt)
     obtain ⟨c, hc, _⟩ := mem_lineBadSet.1 hz
     exact hno ⟨∅, c, c, hc, hc, by omega, fun _ hi => (notMem_empty _ hi).elim⟩
@@ -281,7 +283,7 @@ theorem HasLineCorrelatedAgreement.card_lineBadSet_le
     (lineBadSet C e u₀ u₁).card ≤ E := by
   by_contra hgt
   obtain ⟨T, v₀, v₁, hv₀, hv₁, hTge, hT⟩ := hca_contract u₀ u₁ (not_le.1 hgt)
-  have hTle := hca T v₀ v₁ hv₀ hv₁ hT
+  have := hca T v₀ v₁ hv₀ hv₁ hT
   omega
 
 end Defs
@@ -300,16 +302,10 @@ private theorem quotientLine_exists_quotient_poly {k : ℕ} {p : F[X]}
   refine ⟨q, ?_, hq.symm⟩
   by_cases hq0 : q = 0
   · simp [hq0]
-  · have hsub : (p - C (p.eval β)).degree < ((k + 1 : ℕ) : WithBot ℕ) :=
-      lt_of_le_of_lt (Polynomial.degree_sub_le _ _)
-        (max_lt hp (Polynomial.degree_C_le.trans_lt (WithBot.coe_lt_coe.2 (Nat.succ_pos k))))
-    rw [hq, Polynomial.degree_mul, Polynomial.degree_X_sub_C,
-      Polynomial.degree_eq_natDegree hq0] at hsub
-    have hnat : 1 + q.natDegree < k + 1 :=
-      WithBot.coe_lt_coe.1 (show ((1 + q.natDegree : ℕ) : WithBot ℕ) < ((k + 1 : ℕ) : WithBot ℕ) by
-        simpa [Nat.cast_add] using hsub)
-    rw [Polynomial.degree_eq_natDegree hq0]
-    exact WithBot.coe_lt_coe.2 (by omega : q.natDegree < k)
+  · have hsub : (p - C (p.eval β)).natDegree < k + 1 := by nat_degree
+    rw [hq, Polynomial.natDegree_mul (Polynomial.X_sub_C_ne_zero β) hq0,
+      Polynomial.natDegree_X_sub_C] at hsub
+    nat_degree
 
 /-- Exact Hamming distance preservation under `(X - β)` quotienting: for `β ∉ range α` and
 `(X - C β) * q = p - C (p.eval β)`, the quotient line at scalar `p.eval β` has the exact same
@@ -319,19 +315,14 @@ private theorem quotientLine_hammingDist_eq [Fintype ι] [DecidableEq F]
     (hq : (X - C β) * q = p - C (p.eval β)) :
     hammingDist (fun i => quotientLineBase α β u i + p.eval β * quotientLineDir α β i)
       (fun i => q.eval (α i)) = hammingDist u (fun i => p.eval (α i)) := by
-  unfold hammingDist
-  congr 1
-  ext i
-  simp only [mem_filter, mem_univ, true_and, quotientLine_combo_apply]
-  have hne : α i - β ≠ 0 := sub_ne_zero.2 (hβ i)
+  refine congrArg Finset.card (Finset.filter_congr fun i _ => not_congr ?_)
   have hq_eval : (α i - β) * q.eval (α i) = p.eval (α i) - p.eval β := by
-    have h := congrArg (Polynomial.eval (α i)) hq
     simpa only [Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C]
-      using h
-  have hiff : (u i - p.eval β) / (α i - β) = q.eval (α i) ↔ u i = p.eval (α i) := by
-    rw [div_eq_iff hne, mul_comm (q.eval (α i)), hq_eval]
-    constructor <;> intro h <;> linear_combination h
-  exact not_congr hiff
+      using congrArg (Polynomial.eval (α i)) hq
+  dsimp only
+  rw [quotientLine_combo_apply, div_eq_iff (sub_ne_zero.2 (hβ i)), mul_comm (q.eval (α i)),
+    hq_eval]
+  exact ⟨fun h => by linear_combination h, fun h => by linear_combination h⟩
 
 /-- Finite-subset agreement ceiling for `quotientLineDir α β`: for injective `α` and `β ∉ range α`,
 any finite subset `T` on which `quotientLineDir α β` agrees with `v ∈ reedSolomon α k` has
@@ -343,24 +334,15 @@ private theorem quotientLineDir_card_subset_agree_le
     T.card ≤ k := by
   obtain ⟨g, hg_deg, rfl⟩ := mem_reedSolomon.1 hv
   let H : F[X] := (X - C β) * g + 1
-  have hH_ne : H ≠ 0 := fun h0 => by
-    have hev := congrArg (Polynomial.eval β) h0
-    simp [H] at hev
+  have hH_ne : H ≠ 0 := fun h0 => by simpa [H] using congrArg (Polynomial.eval β) h0
   have hH_natDeg : H.natDegree ≤ k := by
     by_cases hg0 : g = 0
     · simp [H, hg0]
-    · have hg_nat : g.natDegree < k := (Polynomial.natDegree_lt_iff_degree_lt hg0).2 hg_deg
-      dsimp only [H]
-      compute_degree!
-      omega
-  have hle := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hH_ne hα.injOn fun i hi => by
-    have heq : -(α i - β)⁻¹ = g.eval (α i) := hT i hi
-    have hne : α i - β ≠ 0 := sub_ne_zero.2 (hβ i)
-    simp only [H, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_sub,
-      Polynomial.eval_X, Polynomial.eval_C, Polynomial.eval_one, ← heq]
-    field_simp [hne]
-    ring
-  exact hle.trans hH_natDeg
+    · have : g.natDegree < k := (Polynomial.natDegree_lt_iff_degree_lt hg0).2 hg_deg
+      nat_degree
+  refine (Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hH_ne hα.injOn fun i hi => ?_).trans
+    hH_natDeg
+  simp [H, ← hT i hi, mul_inv_cancel₀ (sub_ne_zero.2 (hβ i))]
 
 /-- Unconditional maximum-MDS Hamming distance lower bound
 `|ι| - k ≤ hammingDist (quotientLineDir α β) v` for every `v ∈ reedSolomon α k` when
@@ -390,9 +372,9 @@ private theorem nat_card_sq_le_card_image_mul_sum_fiber_sq {α β : Type*} [Deci
     s.card ^ 2 ≤ (s.image f).card * ∑ y ∈ s.image f, (s.filter fun a => f a = y).card ^ 2 := by
   have hcs := sq_sum_le_card_mul_sum_sq (s := s.image f)
     (f := fun y => ((s.filter fun a => f a = y).card : ℤ))
-  have hsum : ∑ y ∈ s.image f, ((s.filter fun a => f a = y).card : ℤ) = (s.card : ℤ) := by
-    exact_mod_cast (Finset.card_eq_sum_card_fiberwise (fun _ ha => mem_image_of_mem f ha)).symm
-  rw [hsum] at hcs
+  rw [show ∑ y ∈ s.image f, ((s.filter fun a => f a = y).card : ℤ) = (s.card : ℤ) from by
+    exact_mod_cast (Finset.card_eq_sum_card_fiberwise (fun _ ha => mem_image_of_mem f ha)).symm]
+    at hcs
   exact_mod_cast hcs
 
 /-- Pairwise polynomial collision sum over an evaluation set `B`: for any finset `L` of polynomials
@@ -402,42 +384,34 @@ private theorem sum_poly_eval_collisions_le [DecidableEq F] {k : ℕ} (B : Finse
     (hL_deg : ∀ p ∈ L, p.degree < ((k + 1 : ℕ) : WithBot ℕ)) :
     ∑ β ∈ B, ∑ y ∈ L.image (fun p : F[X] => p.eval β), (L.filter fun p => p.eval β = y).card ^ 2 ≤
       L.card * (B.card + (L.card - 1) * k) := by
-  have hcoll_eq : ∀ β : F,
+  have hcoll_eq (β : F) :
       ∑ y ∈ L.image (fun p : F[X] => p.eval β), (L.filter fun p => p.eval β = y).card ^ 2 =
-        ∑ p ∈ L, ∑ q ∈ L, (if p.eval β = q.eval β then 1 else 0) := fun β => by
-    calc ∑ y ∈ L.image (fun p : F[X] => p.eval β), (L.filter fun p => p.eval β = y).card ^ 2
-        = ∑ y ∈ L.image (fun p : F[X] => p.eval β),
+        ∑ p ∈ L, ∑ q ∈ L, (if p.eval β = q.eval β then 1 else 0) := by
+    calc _ = ∑ y ∈ L.image (fun p : F[X] => p.eval β),
             ∑ p ∈ L.filter (fun p => p.eval β = y), (L.filter fun q => p.eval β = q.eval β).card :=
           Finset.sum_congr rfl fun y _ => by
             rw [sq, ← smul_eq_mul, ← Finset.sum_const]
-            refine Finset.sum_congr rfl fun p hp => ?_
-            congr 1; ext q; simp [eq_comm, (mem_filter.1 hp).2]
+            exact Finset.sum_congr rfl fun p hp =>
+              congrArg Finset.card
+                (Finset.filter_congr fun q _ => by rw [(mem_filter.1 hp).2, eq_comm])
       _ = ∑ p ∈ L, (L.filter fun q => p.eval β = q.eval β).card :=
           Finset.sum_fiberwise_of_maps_to (fun _ hp => mem_image_of_mem _ hp) _
-      _ = ∑ p ∈ L, ∑ q ∈ L, (if p.eval β = q.eval β then 1 else 0) :=
-          Finset.sum_congr rfl fun _ _ => by rw [Finset.card_eq_sum_ones, Finset.sum_filter]
+      _ = _ := Finset.sum_congr rfl fun _ _ => by rw [Finset.card_filter]
   simp_rw [hcoll_eq]
   rw [Finset.sum_comm]
-  calc ∑ p ∈ L, ∑ β ∈ B, ∑ q ∈ L, (if p.eval β = q.eval β then 1 else 0)
-      ≤ ∑ _p ∈ L, (B.card + (L.card - 1) * k) := Finset.sum_le_sum fun p hp => by
-        rw [Finset.sum_comm, ← Finset.add_sum_erase _ _ hp]
-        simp only [↓reduceIte, Finset.sum_const, smul_eq_mul, mul_one]
-        refine Nat.add_le_add_left ?_ _
-        calc ∑ q ∈ L.erase p, ∑ β ∈ B, (if p.eval β = q.eval β then 1 else 0)
-            ≤ ∑ _q ∈ L.erase p, k := Finset.sum_le_sum fun q hq => by
-              rw [← Finset.sum_filter, ← Finset.card_eq_sum_ones]
-              have hsub_ne : p - q ≠ 0 := sub_ne_zero.2 (Finset.ne_of_mem_erase hq).symm
-              have hsub_deg : (p - q).natDegree ≤ k :=
-                Nat.lt_succ_iff.1 <| (Polynomial.natDegree_lt_iff_degree_lt hsub_ne).2 <|
-                  lt_of_le_of_lt (Polynomial.degree_sub_le p q)
-                    (max_lt (hL_deg p hp) (hL_deg q (Finset.mem_of_mem_erase hq)))
-              have hflt : (B.filter fun β => p.eval β = q.eval β) =
-                  B.filter fun β => (p - q).eval β = 0 := by
-                ext β; simp [sub_eq_zero]
-              rw [hflt]
-              exact (Polynomial.card_filter_eval_eq_zero_le hsub_ne B).trans hsub_deg
-          _ = (L.card - 1) * k := by rw [Finset.sum_const, Finset.card_erase_of_mem hp, smul_eq_mul]
-    _ = L.card * (B.card + (L.card - 1) * k) := by rw [Finset.sum_const, smul_eq_mul]
+  refine (Finset.sum_le_sum fun p hp => ?_).trans_eq (by rw [Finset.sum_const, smul_eq_mul])
+  rw [Finset.sum_comm, ← Finset.add_sum_erase _ _ hp]
+  simp only [↓reduceIte, Finset.sum_const, smul_eq_mul, mul_one]
+  refine Nat.add_le_add_left ((Finset.sum_le_sum fun q hq => ?_).trans_eq
+    (by rw [Finset.sum_const, Finset.card_erase_of_mem hp, smul_eq_mul])) _
+  rw [← Finset.card_filter]
+  have hsub_deg : (p - q).natDegree ≤ k := by
+    have := hL_deg p hp
+    have := hL_deg q (Finset.mem_of_mem_erase hq)
+    nat_degree
+  exact (Polynomial.card_le_natDegree_of_forall_eval_eq_zero
+    (sub_ne_zero.2 (Finset.ne_of_mem_erase hq).symm) fun β hβ => by
+      simp [sub_eq_zero.2 (mem_filter.1 hβ).2]).trans hsub_deg
 
 /-- Pairwise polynomial collision averaging + Cauchy–Schwarz over any nonempty evaluation set
 `B : Finset F`: for any finset `L` of polynomials of degree `< k + 1`, there exists `β ∈ B` whose
@@ -449,23 +423,19 @@ private theorem exists_outOfDomain_eval_image_card_ge [DecidableEq F]
     ∃ β ∈ B,
       L.card * B.card ≤
         (L.image fun p : F[X] => p.eval β).card * (B.card + (L.card - 1) * k) := by
-  by_cases hL : L.Nonempty
-  · let coll : F → ℕ := fun β =>
+  rcases L.eq_empty_or_nonempty with rfl | hL
+  · exact let ⟨β, hβB⟩ := hB; ⟨β, hβB, by simp⟩
+  · let coll (β : F) : ℕ :=
       ∑ y ∈ L.image (fun p : F[X] => p.eval β), (L.filter fun p => p.eval β = y).card ^ 2
     obtain ⟨β, hβB, hβmin⟩ := Finset.exists_min_image B coll hB
-    have hmul_min : B.card * coll β ≤ L.card * (B.card + (L.card - 1) * k) := by
-      calc B.card * coll β = ∑ _γ ∈ B, coll β := by rw [Finset.sum_const, smul_eq_mul]
-        _ ≤ ∑ γ ∈ B, coll γ := Finset.sum_le_sum fun γ hγ => hβmin γ hγ
-        _ ≤ L.card * (B.card + (L.card - 1) * k) := sum_poly_eval_collisions_le B L hL_deg
+    have hmul_min : B.card * coll β ≤ L.card * (B.card + (L.card - 1) * k) :=
+      (by simp : B.card * coll β = ∑ _ ∈ B, coll β).trans_le
+        ((Finset.sum_le_sum hβmin).trans (sum_poly_eval_collisions_le B L hL_deg))
     have hcs : L.card ^ 2 ≤ (L.image fun p : F[X] => p.eval β).card * coll β :=
       nat_card_sq_le_card_image_mul_sum_fiber_sq L (fun p : F[X] => p.eval β)
-    have hcomb : L.card * (L.card * B.card) ≤
-        L.card * ((L.image fun p : F[X] => p.eval β).card * (B.card + (L.card - 1) * k)) := by
-      nlinarith [Nat.mul_le_mul_left B.card hcs,
-        Nat.mul_le_mul_left (L.image fun p : F[X] => p.eval β).card hmul_min]
-    exact ⟨β, hβB, Nat.le_of_mul_le_mul_left hcomb hL.card_pos⟩
-  · obtain ⟨β, hβB⟩ := hB
-    exact ⟨β, hβB, by simp [Finset.not_nonempty_iff_eq_empty.1 hL]⟩
+    refine ⟨β, hβB, Nat.le_of_mul_le_mul_left ?_ hL.card_pos⟩
+    nlinarith [Nat.mul_le_mul_left B.card hcs,
+      Nat.mul_le_mul_left (L.image fun p : F[X] => p.eval β).card hmul_min]
 
 end QuotientLineAlgebra
 
@@ -504,35 +474,26 @@ theorem critesStewart_listCounterexample_to_lineBadSet
     rw [Finset.card_image_of_injOn (fun c₁ _ c₂ _ heq =>
       Subtype.ext (by rw [← hp_eq c₁.val c₁.property, ← hp_eq c₂.val c₂.property, heq])),
       Finset.card_attach]
-  have hP_deg : ∀ p ∈ P, p.degree < ((k + 1 : ℕ) : WithBot ℕ) := fun p hp => by
-    obtain ⟨c, _, rfl⟩ := mem_image.1 hp
-    exact hp_deg c.val c.property
   let B : Finset F := univ \ (univ.image α)
   have hB_card : B.card = Fintype.card F - Fintype.card ι := by
-    rw [Finset.card_sdiff, Finset.inter_univ, Finset.card_univ,
-      Finset.card_image_of_injective _ hα, Finset.card_univ]
-  have hB_nonempty : B.Nonempty := Finset.card_pos.1 (by omega)
+    rw [Finset.card_sdiff, Finset.inter_univ, Finset.card_image_of_injective _ hα, Finset.card_univ,
+      Finset.card_univ]
   obtain ⟨β, hβB, hβ_bound⟩ :=
-    exists_outOfDomain_eval_image_card_ge B hB_nonempty P hP_deg
-  have hβ_ne : ∀ i : ι, α i ≠ β := fun i hi =>
+    exists_outOfDomain_eval_image_card_ge B (Finset.card_pos.1 (by omega))
+    P fun p hp => let ⟨c, _, hc⟩ := mem_image.1 hp; hc ▸ hp_deg c.val c.property
+  have hβ_ne (i : ι) : α i ≠ β := fun hi =>
     (Finset.mem_sdiff.1 hβB).2 (mem_image.2 ⟨i, mem_univ i, hi⟩)
-  refine ⟨β, hβ_ne, ?_, ?_, ?_⟩
-  · exact quotientLine_isCorrelatedAgreeLe hα hβ_ne k u
-  · refine mcaBadSet_eq_lineBadSet_of_corrAgreeLe (by omega) ?_
-    intro T v₀ v₁ hv₀ hv₁ hT
-    exact (quotientLine_isCorrelatedAgreeLe hα hβ_ne k u T v₀ v₁ hv₀ hv₁ hT).trans (by omega)
-  · have himg_sub : P.image (fun p : F[X] => p.eval β) ⊆
-        lineBadSet (reedSolomon α k : Set (ι → F)) e (quotientLineBase α β u)
-          (quotientLineDir α β) := by
-      intro z hz
-      obtain ⟨p, hpP, rfl⟩ := mem_image.1 hz
-      obtain ⟨c, _, rfl⟩ := mem_image.1 hpP
-      obtain ⟨q, hq_deg, hq_eq⟩ := quotientLine_exists_quotient_poly (hp_deg c.val c.property) β
-      refine mem_lineBadSet.2 ⟨fun i => q.eval (α i), eval_mem_reedSolomon α hq_deg, ?_⟩
-      rw [quotientLine_hammingDist_eq hβ_ne u hq_eq, hp_eq c.val c.property]
-      exact (hL_mem c.val c.property).2
-    rw [hP_card, hB_card] at hβ_bound
-    exact hβ_bound.trans (Nat.mul_le_mul_right _ (Finset.card_le_card himg_sub))
+  have hca := quotientLine_isCorrelatedAgreeLe hα hβ_ne k u
+  refine ⟨β, hβ_ne, hca, mcaBadSet_eq_lineBadSet_of_corrAgreeLe (by omega)
+    (isCorrelatedAgreeLe_mono hca (by omega)), ?_⟩
+  rw [hP_card, hB_card] at hβ_bound
+  refine hβ_bound.trans <| Nat.mul_le_mul_right _ <| Finset.card_le_card fun z hz => ?_
+  obtain ⟨_, hpP, rfl⟩ := mem_image.1 hz
+  obtain ⟨c, _, rfl⟩ := mem_image.1 hpP
+  obtain ⟨q, hq_deg, hq_eq⟩ := quotientLine_exists_quotient_poly (hp_deg c.val c.property) β
+  refine mem_lineBadSet.2 ⟨fun i => q.eval (α i), eval_mem_reedSolomon α hq_deg, ?_⟩
+  rw [quotientLine_hammingDist_eq hβ_ne u hq_eq, hp_eq c.val c.property]
+  exact (hL_mem c.val c.property).2
 
 /-- Shared algebraic reduction from a per-word out-of-domain quotient-line bad-set bound `≤ E`
 (with `E * k < |F| - |ι|`) to classical combinatorial list decodability of
@@ -549,37 +510,21 @@ theorem critesStewart_listDecodable_of_quotientLine_bound
       (E * (Fintype.card F - Fintype.card ι - k) / (Fintype.card F - Fintype.card ι - E * k)) := by
   rw [isListDecodable_iff_forall_finset]
   intro w L hL_sub
-  by_cases hL : L.Nonempty
-  · have hL_mem : ∀ c ∈ L, c ∈ reedSolomon α (k + 1) ∧ hammingDist w c ≤ e := by
-      intro c hc
-      have hmem := hL_sub (Finset.mem_coe.2 hc)
-      refine ⟨hmem.1, ?_⟩
-      have hn_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 (by omega)
-      have hle : (hammingDist c w : ℝ) ≤ (e : ℝ) := by
-        have := hmem.2
-        rwa [div_mul_cancel₀ _ hn_pos.ne'] at this
-      rw [hammingDist_comm]
-      exact Nat.cast_le.1 hle
-    obtain ⟨β, hβ_ne, _, _, hbound⟩ :=
-      critesStewart_listCounterexample_to_lineBadSet hα hnQ hke w L hL_mem
-    have hE_bound : L.card * (Fintype.card F - Fintype.card ι) ≤
-        E * ((Fintype.card F - Fintype.card ι) + (L.card - 1) * k) :=
-      hbound.trans (Nat.mul_le_mul_right _ (hbad w β hβ_ne))
+  rcases L.eq_empty_or_nonempty with rfl | hL
+  · simp
+  · have hn_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 (by omega)
+    obtain ⟨β, hβ_ne, _, _, hbound⟩ := critesStewart_listCounterexample_to_lineBadSet hα hnQ hke w L
+      fun c hc => ⟨(hL_sub hc).1, hammingDist_comm w c ▸ Nat.cast_le (α := ℝ).1
+        (by simpa only [div_mul_cancel₀ _ hn_pos.ne'] using (hL_sub hc).2)⟩
+    have hE_bound := hbound.trans (Nat.mul_le_mul_right _ (hbad w β hβ_ne))
     have hL1 : 1 ≤ L.card := hL.card_pos
-    have hE1 : 1 ≤ E := by
-      by_contra hE0
-      have hEz : E = 0 := by omega
-      rw [hEz, zero_mul] at hE_bound
+    have hE1 : 1 ≤ E := Nat.pos_of_ne_zero fun hEz => by
       have : 0 < L.card * (Fintype.card F - Fintype.card ι) := Nat.mul_pos hL1 (by omega)
+      simp only [hEz, zero_mul] at hE_bound
       omega
-    have hk_le_gap : k ≤ Fintype.card F - Fintype.card ι :=
-      (Nat.le_mul_of_pos_left k hE1).trans hEk.le
-    have hmul : L.card * (Fintype.card F - Fintype.card ι - E * k) ≤
-        E * (Fintype.card F - Fintype.card ι - k) := by
-      zify [hL1, hEk.le, hk_le_gap] at hE_bound ⊢
-      linarith
-    exact (Nat.le_div_iff_mul_le (by omega : 0 < Fintype.card F - Fintype.card ι - E * k)).2 hmul
-  · simp [Finset.not_nonempty_iff_eq_empty.1 hL]
+    refine (Nat.le_div_iff_mul_le (by omega)).2 ?_
+    zify [hL1, hEk.le, (Nat.le_mul_of_pos_left k hE1).trans hEk.le] at hE_bound ⊢
+    linarith
 
 /-- **Crites–Stewart Reduction (Correlated Agreement Implies Classical List Decoding,
 [CritesStewart2026]):** If `reedSolomon α k` satisfies line correlated agreement at Hamming
@@ -595,8 +540,8 @@ theorem critesStewart_correlatedAgreement_implies_listDecodable
       ((e : ℝ) / (Fintype.card ι : ℝ))
       (E * (Fintype.card F - Fintype.card ι - k) / (Fintype.card F - Fintype.card ι - E * k)) :=
   critesStewart_listDecodable_of_quotientLine_bound hα hnQ hke hEk fun w β hβ_ne =>
-    hca.card_lineBadSet_le (by omega) fun T v₀ v₁ hv₀ hv₁ hT =>
-      (quotientLine_isCorrelatedAgreeLe hα hβ_ne k w T v₀ v₁ hv₀ hv₁ hT).trans (by omega)
+    hca.card_lineBadSet_le (by omega)
+      (isCorrelatedAgreeLe_mono (quotientLine_isCorrelatedAgreeLe hα hβ_ne k w) (by omega))
 
 /-- Corollary of `critesStewart_correlatedAgreement_implies_listDecodable`: WHIR mutual correlated
 agreement with `E * k < |F| - |ι|` implies classical list decoding of `reedSolomon α (k + 1)`. -/
@@ -621,18 +566,11 @@ theorem critesStewart_correlatedAgreement_implies_listDecodable_two_mul
     IsListDecodable (reedSolomon α (k + 1) : Set (ι → F))
       ((e : ℝ) / (Fintype.card ι : ℝ)) (2 * E) := by
   have h2Ek' : 2 * (E * k) ≤ Fintype.card F - Fintype.card ι := by rwa [← mul_assoc]
-  have hEk : E * k < Fintype.card F - Fintype.card ι := by omega
-  refine (critesStewart_correlatedAgreement_implies_listDecodable hα hnQ hke hEk hca).mono
-    Set.Subset.rfl le_rfl ?_
-  refine Nat.div_le_of_le_mul ?_
-  have hsub : Fintype.card F - Fintype.card ι - k ≤ Fintype.card F - Fintype.card ι :=
-    Nat.sub_le _ _
-  have hhalf : Fintype.card F - Fintype.card ι ≤
-      2 * (Fintype.card F - Fintype.card ι - E * k) := by omega
-  calc E * (Fintype.card F - Fintype.card ι - k)
-      ≤ E * (Fintype.card F - Fintype.card ι) := Nat.mul_le_mul_left E hsub
-    _ ≤ E * (2 * (Fintype.card F - Fintype.card ι - E * k)) := Nat.mul_le_mul_left E hhalf
-    _ = (Fintype.card F - Fintype.card ι - E * k) * (2 * E) := by ring
+  refine (critesStewart_correlatedAgreement_implies_listDecodable hα hnQ hke (by omega) hca).mono
+    Set.Subset.rfl le_rfl (Nat.div_le_of_le_mul ?_)
+  have : Fintype.card F - Fintype.card ι - k ≤ 2 * (Fintype.card F - Fintype.card ι - E * k) := by
+    omega
+  nlinarith
 
 end CorrelatedAgreementToListDecoding
 
@@ -664,24 +602,16 @@ theorem critesStewart_refutes_deepfri_listDecodability {p m : ℕ} [Fact p.Prime
   have hk_lt : k < p ^ t := by
     have hpt : p ^ t = p * p ^ (t - 1) := by
       rw [← pow_succ', Nat.sub_add_cancel (by omega : 1 ≤ t)]
-    have hp1 : 2 ≤ p ^ (t - 1) := calc 2 ≤ p := hp2
-      _ = p ^ 1 := (pow_one p).symm
-      _ ≤ p ^ (t - 1) := Nat.pow_le_pow_right (by omega) (by omega)
-    dsimp only [k]; nlinarith
+    have := hp2.trans (Nat.le_self_pow (by omega : t - 1 ≠ 0) p)
+    dsimp only [k]
+    nlinarith
   refine ⟨hJ, hk_lt, fun L hL hld => ?_⟩
-  rw [isListDecodable_iff_forall_finset] at hld
   have hpm_pos : (0 : ℝ) < ((p ^ m : ℕ) : ℝ) := Nat.cast_pos.2 (pow_pos (by omega) m)
-  have hsub : (Lfin : Set (Fq → K)) ⊆
-      {c ∈ (reedSolomon (algebraMap Fq K) k : Set (Fq → K)) |
-        (hammingDist c (fun x : Fq => (algebraMap Fq K x) ^ (p ^ t)) : ℝ) ≤
-          (((p ^ m - p ^ t : ℕ) : ℝ) / ((p ^ m : ℕ) : ℝ)) * (Fintype.card Fq : ℝ)} := by
-    intro c hc
-    obtain ⟨hc_mem, hc_dist⟩ := hL_prop c (Finset.mem_coe.1 hc)
-    refine ⟨hc_mem, ?_⟩
-    rw [hcardq, div_mul_cancel₀ _ hpm_pos.ne', hammingDist_comm]
-    exact Nat.cast_le.2 hc_dist
-  have hcard_le := hld (fun x : Fq => (algebraMap Fq K x) ^ (p ^ t)) Lfin hsub
-  have hL_le : Lfin.card ≤ L := hcard_le
+  have hcard_le := (isListDecodable_iff_forall_finset.1 hld)
+    (fun x : Fq => (algebraMap Fq K x) ^ (p ^ t)) Lfin fun c hc =>
+      ⟨(hL_prop c (Finset.mem_coe.1 hc)).1, by
+        simpa only [hcardq, div_mul_cancel₀ _ hpm_pos.ne', hammingDist_comm] using
+          Nat.cast_le (α := ℝ).2 (hL_prop c (Finset.mem_coe.1 hc)).2⟩
   dsimp only [t] at hL
   omega
 
@@ -717,16 +647,14 @@ theorem critesStewart_bkr_superpolynomial_ca_mca_lower_bound {p m : ℕ} [Fact p
   have hp2 : 2 ≤ p := (Fact.out : p.Prime).two_le
   have h2tm : 2 * t ≤ m := Nat.mul_div_le m 2
   have hJ : (p ^ t) ^ 2 < k * p ^ m := by
-    calc (p ^ t) ^ 2 = p ^ (2 * t) := by rw [← pow_mul, mul_comm]
-      _ < p ^ (t - 1 + m) := Nat.pow_lt_pow_right (by omega) (by omega)
-      _ = k * p ^ m := pow_add p (t - 1) m
+    rw [← pow_mul, mul_comm, ← pow_add]
+    exact Nat.pow_lt_pow_right (by omega) (by omega)
   have hk_lt : k < p ^ t := Nat.pow_lt_pow_right (by omega) (by omega)
   obtain ⟨hgb_gt, _, Lfin, hL_card, hL_prop⟩ :=
     reedSolomon_superpolynomial_listSize_explosion (K := K) hm4 hcardq
   obtain ⟨Lsub, hLsub, hLsub_card⟩ := Finset.exists_subset_card_eq hL_card
   have hke : k + e < Fintype.card Fq := by
-    rw [hcardq]
-    have hpt_le : p ^ t ≤ p ^ m := Nat.pow_le_pow_right (by omega) (by omega)
+    have : p ^ t ≤ p ^ m := Nat.pow_le_pow_right (by omega) (by omega)
     omega
   obtain ⟨β, hβ_ne, hca_line, hmca_eq, hbound⟩ :=
     critesStewart_listCounterexample_to_lineBadSet (algebraMap Fq K).injective
@@ -742,18 +670,14 @@ private theorem johnson_and_capacity_of_nat {k a n : ℕ} (han : a ≤ n) (hka :
     1 - Real.sqrt ((k : ℝ) / n) < ((n - a : ℕ) : ℝ) / n ∧
       ((n - a : ℕ) : ℝ) / n < 1 - (k : ℝ) / n := by
   have hn_pos : (0 : ℝ) < n := Nat.cast_pos.2 (by omega)
-  have he_eq : ((n - a : ℕ) : ℝ) / n = 1 - (a : ℝ) / n := by
-    rw [Nat.cast_sub han, sub_div, div_self hn_pos.ne']
-  rw [he_eq]
-  refine ⟨?_, ?_⟩
-  · have hsq : ((a : ℝ) / n) ^ 2 < (k : ℝ) / n := by
-      rw [div_pow, div_lt_div_iff₀ (by positivity) hn_pos]
-      cast_nlinarith [hJ]
-    have hsqrt := Real.sqrt_lt_sqrt (by positivity) hsq
-    rw [Real.sqrt_sq (by positivity)] at hsqrt
-    linarith
-  · have hk_r : (k : ℝ) < a := Nat.cast_lt.2 hka
-    linarith [div_lt_div_of_pos_right hk_r hn_pos]
+  rw [Nat.cast_sub han, sub_div, div_self hn_pos.ne']
+  refine ⟨?_, by linarith [div_lt_div_of_pos_right (Nat.cast_lt.2 hka) hn_pos]⟩
+  have hsq : ((a : ℝ) / n) ^ 2 < (k : ℝ) / n := by
+    rw [div_pow, div_lt_div_iff₀ (by positivity) hn_pos]
+    cast_nlinarith [hJ]
+  have hsqrt := Real.sqrt_lt_sqrt (by positivity) hsq
+  rw [Real.sqrt_sq (by positivity)] at hsqrt
+  linarith
 
 /-- **Arbitrarily-Large-Field Refutation of Polynomial-Numerator CA & WHIR MCA Bounds
 ([CritesStewart2026]):** For every constant `C₀ : ℝ`, every fixed exponent `c : ℕ`, and every
@@ -790,70 +714,52 @@ theorem critesStewart_arbitrarilyLargeField_refutes_poly_ca_mca
     exists_finiteField_powerBasis 2 m d (by omega) (by omega)
   let : DecidableEq K := Classical.decEq K
   have hQ_ge_big : Q_min + 2 ^ m + L * k + 1 ≤ Fintype.card K := by
-    have hprod : 2 ^ m * (Q_min + L * k + 2) ≤ (2 ^ m) ^ d := by
-      have h1 : Q_min + L * k + 2 ≤ 2 ^ (d - 1) := by
-        have hlt := Nat.lt_two_pow_self (n := d - 1)
-        omega
-      calc 2 ^ m * (Q_min + L * k + 2)
-          ≤ 2 ^ m * 2 ^ (d - 1) := Nat.mul_le_mul_left _ h1
-        _ ≤ 2 ^ m * (2 ^ m) ^ (d - 1) := Nat.mul_le_mul_left _
-            (Nat.pow_le_pow_left (Nat.le_self_pow (by omega) 2) _)
-        _ = (2 ^ m) ^ d := by rw [← pow_succ', show d - 1 + 1 = d by omega]
-    have h1 : 1 ≤ 2 ^ m := Nat.one_le_pow _ _ (by norm_num)
-    rw [hcardK]
-    calc Q_min + 2 ^ m + L * k + 1
-        = 2 ^ m + (Q_min + L * k + 1) := by omega
-      _ ≤ 2 ^ m + 2 ^ m * (Q_min + L * k + 1) :=
-          Nat.add_le_add_left (Nat.le_mul_of_pos_left _ (by omega)) _
-      _ = 2 ^ m * (Q_min + L * k + 2) := by ring
-      _ ≤ (2 ^ m) ^ d := hprod
-  have hproper : 2 ^ m < Fintype.card K := by omega
+    have h2d := Nat.lt_two_pow_self (n := d - 1)
+    have h1 : Q_min + L * k + 2 ≤ (2 ^ m) ^ (d - 1) :=
+      (by omega : Q_min + L * k + 2 ≤ 2 ^ (d - 1)).trans
+        (Nat.pow_le_pow_left (Nat.le_self_pow (by omega) 2) _)
+    rw [hcardK, show (2 ^ m) ^ d = 2 ^ m * (2 ^ m) ^ (d - 1) by
+      rw [← pow_succ', show d - 1 + 1 = d by omega]]
+    nlinarith [Nat.mul_le_mul_left (2 ^ m) h1,
+      Nat.le_mul_of_pos_left (Q_min + L * k + 1) (Nat.pow_pos (by norm_num : 0 < 2) (n := m))]
   obtain ⟨hJ, hk_lt, hgb_gt, β, _, hca_line, hmca_eq, hbound⟩ :=
     critesStewart_bkr_superpolynomial_ca_mca_lower_bound (p := 2) (m := m) (Fq := Fq) (K := K)
-      (le_max_left _ _) hcardq hproper
+      (le_max_left _ _) hcardq (by omega)
   set e := 2 ^ m - 2 ^ t
-  set u : Fq → K := fun x => (algebraMap Fq K x) ^ (2 ^ t)
-  set u₀ := quotientLineBase (algebraMap Fq K) β u
+  set u₀ := quotientLineBase (algebraMap Fq K) β (fun x : Fq => (algebraMap Fq K x) ^ (2 ^ t))
   set u₁ := quotientLineDir (algebraMap Fq K) β
   set Nbad := (mcaBadSet (reedSolomon (algebraMap Fq K) k : Set (Fq → K)) e u₀ u₁).card
-  have hbound' : L * (Fintype.card K - 2 ^ m) ≤
-      Nbad * ((Fintype.card K - 2 ^ m) + (L - 1) * k) := hbound
   have h2Nbad : L ≤ 2 * Nbad := by
-    have hgap_ge : (L - 1) * k ≤ Fintype.card K - 2 ^ m :=
+    have hgap : (L - 1) * k ≤ Fintype.card K - 2 ^ m :=
       (Nat.mul_le_mul_right k (Nat.sub_le L 1)).trans (by omega)
-    have h2 : L * (Fintype.card K - 2 ^ m) ≤ (2 * Nbad) * (Fintype.card K - 2 ^ m) := by
-      have hstep : L * (Fintype.card K - 2 ^ m) ≤ Nbad * (2 * (Fintype.card K - 2 ^ m)) :=
-        hbound'.trans (Nat.mul_le_mul_left Nbad (by omega))
-      linarith
-    exact Nat.le_of_mul_le_mul_right h2 (by omega)
+    exact Nat.le_of_mul_le_mul_right (c := Fintype.card K - 2 ^ m)
+      (by nlinarith [hbound.trans (Nat.mul_le_mul_left Nbad (Nat.add_le_add_left hgap _))])
+      (by omega)
   have hpow_dom : 2 * M₀ * (2 ^ m) ^ c < L := by
     have hexp : M₀ + c * m + 1 ≤ t * (m - t) := by
-      have : 2 * c + M₀ + 2 ≤ t := by dsimp only [t, m]; omega
-      have : 2 * c + M₀ + 2 ≤ m - t := by dsimp only [t, m]; omega
-      have : m ≤ 2 * t + 1 := by dsimp only [t]; omega
+      have : 2 * c + M₀ + 2 ≤ t := by omega
+      have : 2 * c + M₀ + 2 ≤ m - t := by omega
+      have : m ≤ 2 * t + 1 := by omega
       nlinarith
-    calc 2 * M₀ * (2 ^ m) ^ c
-        < 2 * 2 ^ M₀ * 2 ^ (m * c) := by
-          rw [← pow_mul]
-          exact Nat.mul_lt_mul_of_pos_right
-            (Nat.mul_lt_mul_of_pos_left Nat.lt_two_pow_self (by norm_num)) (by positivity)
-      _ = 2 ^ (M₀ + c * m + 1) := by
-          rw [show 2 * 2 ^ M₀ * 2 ^ (m * c) = 2 ^ 1 * 2 ^ M₀ * 2 ^ (c * m) by ring_nf,
-            ← pow_add, ← pow_add]; congr 1; omega
-      _ ≤ 2 ^ (t * (m - t)) := Nat.pow_le_pow_right (by norm_num) hexp
-      _ < L := hgb_gt
+    have hlt : 2 * M₀ * (2 ^ m) ^ c < 2 ^ (M₀ + c * m + 1) := by
+      rw [← pow_mul, show M₀ + c * m + 1 = 1 + M₀ + m * c by ring, pow_add, pow_add, pow_one]
+      exact Nat.mul_lt_mul_of_pos_right
+        (Nat.mul_lt_mul_of_pos_left Nat.lt_two_pow_self (by norm_num)) (by positivity)
+    exact (hlt.trans_le (Nat.pow_le_pow_right (by norm_num) hexp)).trans hgb_gt
   have hNbad_gt : C₀ * (Fintype.card Fq : ℝ) ^ c < (Nbad : ℝ) := by
     rw [hcardq]
-    have hC0 : C₀ ≤ max 0 C₀ := le_max_right _ _
-    have hpow_pos : (0 : ℝ) < ((2 ^ m : ℕ) : ℝ) ^ c := by positivity
-    cast_nlinarith [hpow_dom, h2Nbad, hM₀]
+    cast_nlinarith [le_max_right (0 : ℝ) C₀, show (0 : ℝ) < ((2 ^ m : ℕ) : ℝ) ^ c by positivity,
+      hpow_dom, h2Nbad, hM₀]
   have h2t_le : 2 ^ t ≤ 2 ^ m := Nat.pow_le_pow_right (by norm_num) (by omega)
   have ⟨hδ_lo, hδ_hi⟩ := johnson_and_capacity_of_nat h2t_le hk_lt hJ
-  have hk_lt' : k < 2 ^ t := hk_lt
-  have hke_lt : k + e < Fintype.card Fq := by rw [hcardq]; dsimp only [e]; omega
+  have hke : k + e < Fintype.card Fq := by
+    rw [hcardq]
+    dsimp only [e, k, t] at hk_lt h2t_le ⊢
+    omega
   refine ⟨K, Fq, inferInstance, inferInstance, inferInstance, inferInstance,
     algebraMap Fq K, (algebraMap Fq K).injective, k, e, u₀, u₁,
-    by omega, by positivity, hke_lt, by rwa [hcardq], by rwa [hcardq],
+    by omega, by positivity, hke,
+    by rwa [hcardq], by rwa [hcardq],
     hca_line, hmca_eq, hNbad_gt, div_lt_div_of_pos_right hNbad_gt (Nat.cast_pos.2 (by omega))⟩
 
 end LargeFieldDisproof
@@ -869,11 +775,33 @@ omit [Fintype F] in
 private theorem add_pow_char_pow_succ {p a : ℕ} [Fact p.Prime] [CharP F p] (u v : F) :
     (u + v) ^ (p ^ a + 1) =
       u ^ (p ^ a + 1) + v * u ^ (p ^ a) + v ^ (p ^ a) * u + v ^ (p ^ a + 1) := by
-  rw [pow_succ, add_pow_char_pow u v p a]
-  have hu : u ^ (p ^ a + 1) = u ^ (p ^ a) * u := pow_succ u (p ^ a)
-  have hv : v ^ (p ^ a + 1) = v ^ (p ^ a) * v := pow_succ v (p ^ a)
-  rw [hu, hv]
+  rw [pow_succ, add_pow_char_pow u v p a, pow_succ u (p ^ a), pow_succ v (p ^ a)]
   ring
+
+omit [Fintype F] in
+/-- At most `r` elements of a field satisfy `x ^ r = a` for `1 ≤ r`. -/
+private theorem card_le_of_pow_eq {r : ℕ} (hr : 1 ≤ r) (a : F) {S : Finset F}
+    (hS : ∀ x ∈ S, x ^ r = a) : S.card ≤ r := by
+  have hdeg : (X ^ r - C a : F[X]).natDegree = r := Polynomial.natDegree_X_pow_sub_C a
+  exact (Polynomial.card_le_natDegree_of_forall_eval_eq_zero
+    (Polynomial.ne_zero_of_natDegree_gt (by omega : 0 < (X ^ r - C a : F[X]).natDegree))
+    fun x hx => by simp [hS x hx]).trans hdeg.le
+
+omit [Fintype F] in
+/-- Shared Frobenius-norm polynomial agreement: whenever `(x ^ r + z) ^ (p ^ a + 1) = c`, the
+Frobenius-power affine line at scalar `z` agrees with the degree-`≤ r` polynomial
+`C (c - z ^ (p ^ a + 1)) - C (z ^ p ^ a) * X ^ r`. -/
+private theorem frobPower_norm_fiber_poly_agree {p a r : ℕ} [Fact p.Prime] [CharP F p] (c z : F) :
+    ∃ g : F[X], g.degree < ((r + 1 : ℕ) : WithBot ℕ) ∧
+      ∀ x : F, (x ^ r + z) ^ (p ^ a + 1) = c →
+        frobPowerBase (p ^ a) r x + z * frobPowerDir (p ^ a) r x = g.eval x := by
+  let g : F[X] := C (c - z ^ (p ^ a + 1)) - C (z ^ p ^ a) * X ^ r
+  refine ⟨g, by nat_degree, fun x hnorm => ?_⟩
+  have hexp := add_pow_char_pow_succ (p := p) (a := a) (x ^ r) z
+  rw [← pow_mul, ← pow_mul] at hexp
+  simp only [frobPowerBase_apply, frobPowerDir_apply, g, Polynomial.eval_sub, Polynomial.eval_C,
+    Polynomial.eval_mul, Polynomial.eval_pow, Polynomial.eval_X]
+  linear_combination hnorm - hexp
 
 /-- Pigeonhole norm-fiber existence over `𝔽_{q^2}`: for any `q` (`|F| = q ^ 2`), `1 ≤ r < q`, and
 any `z : F`, there exists `c ∈ F` (`c ≠ 0 ∧ c ^ q = c`) such that `(x ^ r + z) ^ (q + 1) = c` for
@@ -884,69 +812,40 @@ private theorem exists_frobPower_norm_fiber_ge [DecidableEq F] {q r : ℕ}
       q + 1 ≤ (univ.filter fun x : F => (x ^ r + z) ^ (q + 1) = c).card := by
   let Fsub : Finset F := univ.filter fun c : F => c ≠ 0 ∧ c ^ q = c
   have hFsub_le : Fsub.card ≤ q - 1 := by
-    let g : F[X] := X ^ q - X
-    have hg_deg : g.natDegree = q := by
-      rw [Polynomial.natDegree_sub_eq_left_of_natDegree_lt]
-      · exact Polynomial.natDegree_X_pow q
-      · rw [Polynomial.natDegree_X, Polynomial.natDegree_X_pow]
-        omega
-    have hg_ne : g ≠ 0 := by
-      intro h0
-      rw [h0, Polynomial.natDegree_zero] at hg_deg
-      omega
+    have hg_deg : (X ^ q - X : F[X]).natDegree = q :=
+      (Polynomial.natDegree_sub_eq_left_of_natDegree_lt (by simpa using (by omega : 1 < q))).trans
+        (Polynomial.natDegree_X_pow q)
     have hle : (insert (0 : F) Fsub).card ≤ q :=
-      (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hg_ne fun x hx => by
-        rcases mem_insert.1 hx with rfl | hx
-        · simp [g, zero_pow (by omega : q ≠ 0)]
-        · simp [g, (mem_filter.1 hx).2.2]).trans (le_of_eq hg_deg)
+      (Polynomial.card_le_natDegree_of_forall_eval_eq_zero
+        (Polynomial.ne_zero_of_natDegree_gt (hg_deg.symm ▸ (by omega : 0 < q)))
+        fun x hx => by
+          rcases mem_insert.1 hx with rfl | hx
+          · simp [zero_pow (by omega : q ≠ 0)]
+          · simp [(mem_filter.1 hx).2.2]).trans hg_deg.le
     have h0 : (0 : F) ∉ Fsub := by simp [Fsub]
     finset_card
   let A : Finset F := univ.filter fun x : F => x ^ r + z ≠ 0
   have hA_ge : q ^ 2 - r ≤ A.card := by
-    let h : F[X] := X ^ r + C z
-    have hh_deg : h.natDegree = r := by
-      rw [Polynomial.natDegree_add_eq_left_of_natDegree_lt]
-      · exact Polynomial.natDegree_X_pow r
-      · rw [Polynomial.natDegree_C, Polynomial.natDegree_X_pow]
-        omega
-    have hh_ne : h ≠ 0 := by
-      intro h0
-      rw [h0, Polynomial.natDegree_zero] at hh_deg
-      omega
     have hzeros : (univ.filter fun x : F => x ^ r + z = 0).card ≤ r :=
-      (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hh_ne fun x hx => by
-        simpa [h] using (mem_filter.1 hx).2).trans (le_of_eq hh_deg)
-    have hsplit : (univ.filter fun x : F => x ^ r + z = 0).card + A.card = q ^ 2 := by
-      have := Finset.card_filter_add_card_filter_not (s := (univ : Finset F))
-        (p := fun x : F => x ^ r + z = 0)
-      simpa [A, hcard] using this
-    omega
-  have hmaps : ∀ x ∈ A, (x ^ r + z) ^ (q + 1) ∈ Fsub := by
-    intro x hx
-    refine mem_filter.2 ⟨mem_univ _, pow_ne_zero _ (mem_filter.1 hx).2, ?_⟩
-    have hpow_q2 : (x ^ r + z) ^ (q ^ 2) = x ^ r + z := by
-      rw [← hcard]
-      exact FiniteField.pow_card _
-    calc ((x ^ r + z) ^ (q + 1)) ^ q
-        = (x ^ r + z) ^ (q ^ 2 + q) := by
-          rw [← pow_mul]
-          congr 1
-          ring
-      _ = (x ^ r + z) ^ (q ^ 2) * (x ^ r + z) ^ q := pow_add _ _ _
-      _ = (x ^ r + z) * (x ^ r + z) ^ q := by rw [hpow_q2]
-      _ = (x ^ r + z) ^ (q + 1) := by rw [pow_succ']
+      card_le_of_pow_eq hr1 (-z) fun x hx => eq_neg_of_add_eq_zero_left (mem_filter.1 hx).2
+    have hsplit := Finset.card_filter_add_card_filter_not (s := (univ : Finset F))
+      (p := fun x : F => x ^ r + z = 0)
+    rw [Finset.card_univ, hcard] at hsplit
+    exact Nat.sub_le_of_le_add
+      ((hsplit.symm.trans_le (Nat.add_le_add_right hzeros _)).trans_eq (add_comm _ _))
+  have hmaps : ∀ x ∈ A, (x ^ r + z) ^ (q + 1) ∈ Fsub := fun x hx =>
+    mem_filter.2 ⟨mem_univ _, pow_ne_zero _ (mem_filter.1 hx).2, by
+      rw [← pow_mul, show (q + 1) * q = q ^ 2 + q by ring, pow_add, ← hcard,
+        FiniteField.pow_card, ← pow_succ']⟩
   have hlt : Fsub.card * q < A.card := by
-    have hmul : Fsub.card * q ≤ (q - 1) * q := Nat.mul_le_mul_right q hFsub_le
-    have hq2_eq : (q - 1) * q + q = q ^ 2 := by
-      zify [show 1 ≤ q by omega]
-      ring
+    have hmul := Nat.mul_le_mul_right q hFsub_le
+    have : (q - 1) * q + q = q ^ 2 := by
+      rw [show (q - 1) * q + q = (q - 1 + 1) * q by ring, Nat.sub_add_cancel (by omega : 1 ≤ q), sq]
     omega
   obtain ⟨c, hcFsub, hc_lt⟩ := Finset.exists_lt_card_fiber_of_mul_lt_card_of_maps_to hmaps hlt
-  have hsub : A.filter (fun x => (x ^ r + z) ^ (q + 1) = c) ⊆
-      univ.filter fun x : F => (x ^ r + z) ^ (q + 1) = c := fun x hx =>
-    mem_filter.2 ⟨mem_univ _, (mem_filter.1 hx).2⟩
   exact ⟨c, (mem_filter.1 hcFsub).2.1, (mem_filter.1 hcFsub).2.2,
-    (Nat.succ_le_of_lt hc_lt).trans (Finset.card_le_card hsub)⟩
+    (Nat.succ_le_of_lt hc_lt).trans (Finset.card_le_card fun _ hx =>
+      mem_filter.2 ⟨mem_univ _, (mem_filter.1 hx).2⟩)⟩
 
 /-- Correlated agreement ceiling `≤ 2 * r` for the Frobenius-power affine line `(frobPowerBase q r,
 frobPowerDir q r)` against `reedSolomon id (r + 1)` over `𝔽_{q^2}`. -/
@@ -956,60 +855,28 @@ theorem frobPower_isCorrelatedAgreeLe {q r : ℕ} (hcard : Fintype.card F = q ^ 
   intro T v₀ v₁ hv₀ hv₁ hT
   obtain ⟨g₀, hg₀_deg, rfl⟩ := mem_reedSolomon.1 hv₀
   obtain ⟨g₁, hg₁_deg, rfl⟩ := mem_reedSolomon.1 hv₁
-  have hdeg_le : ∀ g : F[X], g.degree < ((r + 1 : ℕ) : WithBot ℕ) → g.natDegree ≤ r := by
-    intro g hg
-    by_cases h0 : g = 0
-    · simp [h0]
-    · exact Nat.lt_succ_iff.1 ((Polynomial.natDegree_lt_iff_degree_lt h0).2 hg)
-  have hg₀_nat : g₀.natDegree ≤ r := hdeg_le g₀ hg₀_deg
-  have hg₁_nat : g₁.natDegree ≤ r := hdeg_le g₁ hg₁_deg
   let H : F[X] := X ^ r * g₁ - g₀
-  have hH_van : ∀ x ∈ T, H.eval x = 0 := by
-    intro x hx
+  have hH_van (x : F) (hx : x ∈ T) : H.eval x = 0 := by
     obtain ⟨h0, h1⟩ := hT x hx
-    have h0' : g₀.eval x = x ^ (r * (q + 1)) := h0.symm
-    have h1' : g₁.eval x = x ^ (r * q) := h1.symm
+    dsimp only [frobPowerBase, frobPowerDir, id] at h0 h1
     simp only [H, Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_pow, Polynomial.eval_X,
-      h0', h1']
+      ← h0, ← h1]
     rw [← pow_add, show r + r * q = r * (q + 1) by ring, sub_self]
   by_cases hH0 : H ≠ 0
-  · have hH_deg : H.natDegree ≤ 2 * r := by
-      dsimp only [H]
-      compute_degree!
-      omega
-    exact (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hH0 hH_van).trans hH_deg
-  · push Not at hH0
-    have heq : X ^ r * g₁ = g₀ := sub_eq_zero.1 hH0
+  · exact (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hH0 hH_van).trans (by nat_degree)
+  · have heq : X ^ r * g₁ = g₀ := sub_eq_zero.1 (not_not.1 hH0)
     have hg₁_deg0 : g₁.natDegree = 0 := by
-      by_cases h0 : g₁ = 0
-      · simp [h0]
-      · have hmul : (X ^ r * g₁).natDegree = r + g₁.natDegree := by
-          rw [Polynomial.natDegree_mul (pow_ne_zero r Polynomial.X_ne_zero) h0,
-            Polynomial.natDegree_X_pow]
-        rw [heq] at hmul
+      rcases eq_or_ne g₁ 0 with rfl | h0
+      · simp
+      · have hmul := Polynomial.natDegree_mul (pow_ne_zero r Polynomial.X_ne_zero) h0
+        have : g₀.natDegree ≤ r := by nat_degree
+        rw [heq, Polynomial.natDegree_X_pow] at hmul
         omega
     let c : F := g₁.coeff 0
     have hg₁_C : g₁ = C c := Polynomial.eq_C_of_natDegree_eq_zero hg₁_deg0
-    let K : F[X] := X ^ r - C (c ^ q)
-    have hK_deg : K.natDegree = r := by
-      rw [Polynomial.natDegree_sub_eq_left_of_natDegree_lt]
-      · exact Polynomial.natDegree_X_pow r
-      · rw [Polynomial.natDegree_C, Polynomial.natDegree_X_pow]
-        omega
-    have hK_ne : K ≠ 0 := fun h0 => by rw [h0, Polynomial.natDegree_zero] at hK_deg; omega
-    have hK_van : ∀ x ∈ T, K.eval x = 0 := fun x hx => by
-      have h1 : x ^ (r * q) = c := by
-        simpa [frobPowerDir_apply, hg₁_C] using (hT x hx).2
-      have hpow_q2 : x ^ (q ^ 2) = x := by rw [← hcard]; exact FiniteField.pow_card x
-      have hxr : x ^ r = c ^ q := by
-        calc x ^ r = (x ^ (q ^ 2)) ^ r := by rw [hpow_q2]
-          _ = x ^ (q ^ 2 * r) := (pow_mul x (q ^ 2) r).symm
-          _ = x ^ (r * q * q) := by congr 1; ring
-          _ = (x ^ (r * q)) ^ q := pow_mul x (r * q) q
-          _ = c ^ q := by rw [h1]
-      simp [K, hxr]
-    exact ((Polynomial.card_le_natDegree_of_forall_eval_eq_zero hK_ne hK_van).trans
-      (le_of_eq hK_deg)).trans (by omega)
+    refine (card_le_of_pow_eq hr1 (c ^ q) fun x hx => ?_).trans (by omega)
+    have h1 : x ^ (r * q) = c := by simpa [frobPowerDir_apply, hg₁_C] using (hT x hx).2
+    rw [← FiniteField.pow_card x, hcard, ← pow_mul, show q ^ 2 * r = r * q * q by ring, pow_mul, h1]
 
 /-- **All-Characteristic Error-Probability-1 Affine-Line Disproof of CA & WHIR MCA
 ([CritesStewart2026]):** Over any quadratic finite field `F` of size `q ^ 2` (`q = p ^ a ≥ 3`) and
@@ -1037,50 +904,27 @@ theorem critesStewart_errorProbOne_affineLine [DecidableEq F] {p a r : ℕ} [Fac
     ∀ E < q ^ 2,
       ¬HasLineCorrelatedAgreement Code e E ∧ ¬HasLineMutualCorrelatedAgreement Code e E := by
   intro q Code u₀ u₁ e
-  have hcard_q : Fintype.card F = q ^ 2 := hcard
-  have hq_sq : q + 1 ≤ q ^ 2 := by have : 3 ≤ q := hq3; nlinarith
-  have hJ_ineq : (q + 1) ^ 2 < (r + 1) * q ^ 2 := by
-    have : 3 ≤ q := hq3
-    nlinarith
   have hca : IsCorrelatedAgreeLe Code u₀ u₁ (2 * r) := frobPower_isCorrelatedAgreeLe hcard hr1
-  have hline_univ : lineBadSet Code e u₀ u₁ = univ := by
-    ext z
-    simp only [mem_lineBadSet, mem_univ, iff_true]
+  have hline_univ : lineBadSet Code e u₀ u₁ = univ := Finset.eq_univ_iff_forall.2 fun z => by
     obtain ⟨c, _, _, hfib⟩ := exists_frobPower_norm_fiber_ge hcard hr1 (by omega) z
-    change q + 1 ≤ (univ.filter fun x : F => (x ^ r + z) ^ (q + 1) = c).card at hfib
-    let g : F[X] := C (c - z ^ (q + 1)) - C (z ^ q) * X ^ r
-    have hg_deg : g.degree < ((r + 1 : ℕ) : WithBot ℕ) :=
-      lt_of_le_of_lt (Polynomial.degree_sub_le _ _)
-        (max_lt (Polynomial.degree_C_le.trans_lt (WithBot.coe_lt_coe.2 (Nat.succ_pos r)))
-          ((Polynomial.degree_C_mul_X_pow_le r _).trans_lt
-            (WithBot.coe_lt_coe.2 (Nat.lt_succ_self r))))
-    refine ⟨fun x => g.eval x, eval_mem_reedSolomon id hg_deg, ?_⟩
-    have hsub : (univ.filter fun x : F => (x ^ r + z) ^ (q + 1) = c) ⊆
-        univ.filter fun x : F => u₀ x + z * u₁ x = g.eval x := by
-      intro x hx
-      have hnorm : (x ^ r + z) ^ (q + 1) = c := (mem_filter.1 hx).2
-      have hexp := add_pow_char_pow_succ (p := p) (a := a) (x ^ r) z
-      rw [← pow_mul, ← pow_mul] at hexp
-      refine mem_filter.2 ⟨mem_univ _, ?_⟩
-      simp only [u₀, u₁, frobPowerBase_apply, frobPowerDir_apply, g, Polynomial.eval_sub,
-        Polynomial.eval_C, Polynomial.eval_mul, Polynomial.eval_pow, Polynomial.eval_X]
-      linear_combination hnorm - hexp
-    have htot := card_filter_eq_add_hammingDist (fun x => u₀ x + z * u₁ x) (fun x => g.eval x)
-    rw [hcard_q] at htot
-    have hle := Finset.card_le_card hsub
-    dsimp only [e]; omega
-  have he_lt : e < Fintype.card F := by
-    rw [hcard_q]; dsimp only [e]; omega
-  have h2r_le : 2 * r ≤ Fintype.card F - e - 1 := by
-    rw [hcard_q]; dsimp only [e]; omega
-  have hmca_univ : mcaBadSet Code e u₀ u₁ = univ := by
-    rw [mcaBadSet_eq_lineBadSet_of_corrAgreeLe he_lt
-      (fun T v₀ v₁ hv₀ hv₁ hT => (hca T v₀ v₁ hv₀ hv₁ hT).trans h2r_le), hline_univ]
-  refine ⟨hJ_ineq, by omega, hca, hline_univ, hmca_univ, fun E hE => ?_⟩
+    obtain ⟨g, hg_deg, hagree⟩ :=
+      frobPower_norm_fiber_poly_agree (F := F) (p := p) (a := a) (r := r) c z
+    refine mem_lineBadSet.2 ⟨fun x => g.eval x, eval_mem_reedSolomon id hg_deg, ?_⟩
+    exact (hcard ▸ Cslib.ForMathlib.hammingDist_le_card_sub_of_eqOn
+      (s := univ.filter fun x : F => (x ^ r + z) ^ (q + 1) = c)
+      (x := fun x => u₀ x + z * u₁ x) (y := fun x => g.eval x)
+      fun x hx => hagree x (mem_filter.1 hx).2).trans (Nat.sub_le_sub_left hfib _)
+  have hq3' : 3 ≤ q := hq3
+  have hcard' : Fintype.card F = q ^ 2 := hcard
+  have hq_sq : q + 1 ≤ q ^ 2 := by nlinarith
+  have he_lt : e < Fintype.card F := hcard'.symm ▸ (by omega : e < q ^ 2)
+  have hca_lt : IsCorrelatedAgreeLe Code u₀ u₁ (Fintype.card F - e - 1) :=
+    isCorrelatedAgreeLe_mono hca (hcard'.symm ▸ (by omega : 2 * r ≤ q ^ 2 - e - 1))
+  refine ⟨by nlinarith, by omega, hca, hline_univ,
+    (mcaBadSet_eq_lineBadSet_of_corrAgreeLe he_lt hca_lt).trans hline_univ, fun E hE => ?_⟩
   have hnot_ca : ¬HasLineCorrelatedAgreement Code e E := fun h => by
-    have hle := h.card_lineBadSet_le he_lt
-      (fun T v₀ v₁ hv₀ hv₁ hT => (hca T v₀ v₁ hv₀ hv₁ hT).trans h2r_le)
-    rw [hline_univ, Finset.card_univ, hcard_q] at hle
+    have hle := h.card_lineBadSet_le he_lt hca_lt
+    rw [hline_univ, Finset.card_univ, hcard'] at hle
     omega
   exact ⟨hnot_ca, fun hm => hnot_ca hm.to_correlatedAgreement⟩
 
@@ -1097,20 +941,16 @@ private theorem normFiber_shift_inter_card_le [DecidableEq F] {p a : ℕ} [Fact 
     dsimp only [Q]
     compute_degree!
     exact fun h => absurd h hz0
-  have hQ_ne : Q ≠ 0 := fun h0 => by rw [h0, Polynomial.natDegree_zero] at hQ_deg; omega
-  exact (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hQ_ne fun x hx => by
-    obtain ⟨hxWz, hxW⟩ := mem_inter.1 hx
-    obtain ⟨y, hyW, rfl⟩ := mem_image.1 hxWz
-    have hy_norm : y ^ (q + 1) = c₀ := (mem_filter.1 hyW).2
-    have hx_norm : (y - z) ^ (q + 1) = c₀ := (mem_filter.1 hxW).2
-    have hexp := add_pow_char_pow_succ (p := p) (a := a) (y - z) z
-    rw [sub_add_cancel, hy_norm, hx_norm] at hexp
-    have hlin : z * (y - z) ^ q + z ^ q * (y - z) + z ^ (q + 1) = 0 := by
-      linear_combination -hexp
-    simp only [Q, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
-      Polynomial.eval_pow, Polynomial.eval_X]
-    have hpow1 : (y - z) ^ (q + 1) = (y - z) ^ q * (y - z) := pow_succ _ q
-    linear_combination (y - z) * hlin - z * hx_norm + z * hpow1).trans (le_of_eq hQ_deg)
+  exact (Polynomial.card_le_natDegree_of_forall_eval_eq_zero
+    (Polynomial.ne_zero_of_natDegree_gt (hQ_deg ▸ by decide : 0 < Q.natDegree)) fun x hx => by
+      obtain ⟨hxWz, hxW⟩ := mem_inter.1 hx
+      obtain ⟨y, hyW, rfl⟩ := mem_image.1 hxWz
+      have hexp := add_pow_char_pow_succ (p := p) (a := a) (y - z) z
+      rw [sub_add_cancel, (mem_filter.1 hyW).2, (mem_filter.1 hxW).2] at hexp
+      simp only [Q, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
+        Polynomial.eval_pow, Polynomial.eval_X]
+      linear_combination -(y - z) * hexp - z * (mem_filter.1 hxW).2 + z * pow_succ (y - z) q).trans
+    hQ_deg.le
 
 /-- **Pure MCA-vs-CA Separation over `𝔽_{q^2}` (`q ≥ 4`, `k = 2`):** Zeroing out the `r = 1`
 Frobenius-power line `(x ↦ x ^ (q + 1), x ↦ x ^ q)` on a single norm fiber `W` of size `≥ q + 1`
@@ -1128,8 +968,8 @@ theorem critesStewart_mca_strictly_stronger_than_ca [DecidableEq F] {p a : ℕ} 
         v₀ ∈ Code ∧ v₁ ∈ Code ∧ q - 1 ≤ T.card ∧ ∀ x ∈ T, u₀' x = v₀ x ∧ u₁' x = v₁ x) ∧
       q ^ 2 - 1 ≤ (mcaBadSet Code e u₀' u₁').card := by
   intro q Code e
+  have hq4' : 4 ≤ q := hq4
   have hJ : (q - 1) ^ 2 < 2 * q ^ 2 := by
-    have : 4 ≤ q := hq4
     zify [show 1 ≤ q by omega]
     nlinarith
   obtain ⟨c₀, _, _, hW_ge⟩ := exists_frobPower_norm_fiber_ge (r := 1) hcard le_rfl (by omega) 0
@@ -1137,61 +977,35 @@ theorem critesStewart_mca_strictly_stronger_than_ca [DecidableEq F] {p a : ℕ} 
   have hW_card : q + 1 ≤ W.card := by simpa [W] using hW_ge
   let u₀' : F → F := fun x => if x ∈ W then 0 else x ^ (q + 1)
   let u₁' : F → F := fun x => if x ∈ W then 0 else x ^ q
-  refine ⟨hJ, u₀', u₁', ?_, ?_⟩
-  · refine ⟨W, 0, 0, (reedSolomon id 2).zero_mem, (reedSolomon id 2).zero_mem, by omega,
-      fun x hx => by simp [u₀', u₁', hx]⟩
-  · have hsub_nz : (univ.erase (0 : F)) ⊆ mcaBadSet Code e u₀' u₁' := by
-      intro z hz
-      have hz0 : z ≠ 0 := Finset.ne_of_mem_erase hz
-      let Wz : Finset F := W.image fun y => y - z
-      have hWz_card : q + 1 ≤ Wz.card := by
-        rw [Finset.card_image_of_injective _ (fun _ _ h => sub_left_inj.1 h)]
-        exact hW_card
-      have hinter_le : (Wz ∩ W).card ≤ 2 := normFiber_shift_inter_card_le (a := a) c₀ z hz0
-      let S : Finset F := Wz \ W
-      have hS_ge : q - 1 ≤ S.card := by
-        have hsd : S.card + (Wz ∩ W).card = Wz.card := Finset.card_sdiff_add_card_inter Wz W
-        omega
-      let g : F[X] := C (c₀ - z ^ (q + 1)) - C (z ^ q) * X
-      have hg_deg : g.degree < ((2 : ℕ) : WithBot ℕ) := by
-        refine lt_of_le_of_lt (Polynomial.degree_sub_le _ _)
-          (max_lt (Polynomial.degree_C_le.trans_lt (WithBot.coe_lt_coe.2 (by decide))) ?_)
-        rw [← pow_one (X : F[X])]
-        exact (Polynomial.degree_C_mul_X_pow_le 1 (z ^ q)).trans_lt
-          (WithBot.coe_lt_coe.2 (by decide))
-      have hS_agree : ∀ x ∈ S, u₀' x + z * u₁' x = g.eval x := by
-        intro x hx
-        obtain ⟨hxWz, hxNotW⟩ := mem_sdiff.1 hx
-        obtain ⟨y, hyW, rfl⟩ := mem_image.1 hxWz
-        have hy_norm : y ^ (q + 1) = c₀ := (mem_filter.1 hyW).2
-        have hexp := add_pow_char_pow_succ (p := p) (a := a) (y - z) z
-        rw [sub_add_cancel, hy_norm] at hexp
-        simp only [u₀', u₁', hxNotW, ↓reduceIte, g, Polynomial.eval_sub, Polynomial.eval_C,
-          Polynomial.eval_mul, Polynomial.eval_X]
-        linear_combination -hexp
-      refine mem_mcaBadSet.2 ⟨fun x => g.eval x, eval_mem_reedSolomon id hg_deg, ?_, ?_⟩
-      · have htot := card_filter_eq_add_hammingDist (fun x => u₀' x + z * u₁' x) (fun x => g.eval x)
-        have hcard_q : Fintype.card F = q ^ 2 := hcard
-        have hq_le_sq : q - 1 ≤ q ^ 2 := by
-          have : 4 ≤ q := hq4
-          nlinarith
-        rw [hcard_q] at htot
-        have hle := Finset.card_le_card (s := S)
-          (t := univ.filter fun x : F => u₀' x + z * u₁' x = g.eval x)
-          fun x hx => mem_filter.2 ⟨mem_univ _, hS_agree x hx⟩
-        dsimp only [e]
-        omega
-      · rintro ⟨v₀, hv₀, v₁, hv₁, hagree⟩
-        have hS_corr : ∀ x ∈ S, frobPowerBase q 1 x = v₀ x ∧ frobPowerDir q 1 x = v₁ x := by
-          intro x hx
-          have hxNotW : x ∉ W := (mem_sdiff.1 hx).2
-          simpa [u₀', u₁', hxNotW, frobPowerBase_apply, frobPowerDir_apply] using
-            hagree x (hS_agree x hx)
-        have hle2 := frobPower_isCorrelatedAgreeLe (r := 1) hcard le_rfl S v₀ v₁ hv₀ hv₁ hS_corr
-        omega
-    have hcard_er : (univ.erase (0 : F)).card = q ^ 2 - 1 := by
-      rw [Finset.card_erase_of_mem (mem_univ _), Finset.card_univ, hcard]
-    exact hcard_er ▸ Finset.card_le_card hsub_nz
+  refine ⟨hJ, u₀', u₁', ⟨W, 0, 0, (reedSolomon id 2).zero_mem, (reedSolomon id 2).zero_mem,
+    by omega, fun x hx => by simp [u₀', u₁', hx]⟩, ?_⟩
+  have hcard_er : (univ.erase (0 : F)).card = q ^ 2 - 1 := by
+    rw [Finset.card_erase_of_mem (mem_univ _), Finset.card_univ, hcard]
+  refine hcard_er ▸ Finset.card_le_card fun z hz => ?_
+  have hz0 : z ≠ 0 := Finset.ne_of_mem_erase hz
+  let Wz : Finset F := W.image fun y => y - z
+  have hWz_card : q + 1 ≤ Wz.card := by
+    rwa [Finset.card_image_of_injective _ fun _ _ h => sub_left_inj.1 h]
+  let S : Finset F := Wz \ W
+  have hS_ge : q - 1 ≤ S.card := by
+    have hsd : S.card + (Wz ∩ W).card = Wz.card := Finset.card_sdiff_add_card_inter Wz W
+    have hinter : (Wz ∩ W).card ≤ 2 := normFiber_shift_inter_card_le (a := a) c₀ z hz0
+    omega
+  obtain ⟨g, hg_deg, hagree⟩ :=
+    frobPower_norm_fiber_poly_agree (F := F) (p := p) (a := a) (r := 1) c₀ z
+  have hS_agree (x : F) (hx : x ∈ S) : u₀' x + z * u₁' x = g.eval x := by
+    obtain ⟨hxWz, hxNotW⟩ := mem_sdiff.1 hx
+    obtain ⟨y, hyW, rfl⟩ := mem_image.1 hxWz
+    simpa only [u₀', u₁', hxNotW, ↓reduceIte, frobPowerBase_apply, frobPowerDir_apply, one_mul]
+      using hagree (y - z) (by simpa [pow_one, sub_add_cancel] using (mem_filter.1 hyW).2)
+  refine mem_mcaBadSet.2 ⟨fun x => g.eval x, eval_mem_reedSolomon id hg_deg,
+    (hcard ▸ Cslib.ForMathlib.hammingDist_le_card_sub_of_eqOn hS_agree).trans
+      (Nat.sub_le_sub_left hS_ge _), ?_⟩
+  rintro ⟨v₀, hv₀, v₁, hv₁, hagr⟩
+  have hle2 := frobPower_isCorrelatedAgreeLe (r := 1) hcard le_rfl S v₀ v₁ hv₀ hv₁ fun x hx => by
+    simpa [u₀', u₁', (mem_sdiff.1 hx).2, frobPowerBase_apply, frobPowerDir_apply] using
+      hagr x (hS_agree x hx)
+  omega
 
 end ErrorProbOne
 

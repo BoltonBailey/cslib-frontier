@@ -185,66 +185,21 @@ private lemma range_hamMap (g : Fin 4 → ZMod 2) :
 private lemma hamGen_diag (g : Fin 4 → ZMod 2) (s i : Fin 4) :
     hamGen g s ⟨i.val, by omega⟩ =
       if s.val ≤ i.val then g ⟨i.val - s.val, by omega⟩ else 0 := by
-  unfold hamGen
-  have hs4 : s.val < 4 := s.isLt
-  have hi4 : i.val < 4 := i.isLt
-  have hi7 : i.val < 7 := by omega
-  simp only [hi7, ite_true]
-  by_cases hsi : s.val ≤ i.val
-  · simp only [hsi, ite_true]
-    rw [Finset.sum_eq_single (⟨i.val - s.val, by omega⟩ : Fin 4)]
-    · have hmod : (s.val + (i.val - s.val)) % 7 = i.val := by omega
-      simp [hmod]
-    · intro j _ hjne
-      have hj4 : j.val < 4 := j.isLt
-      have hne : (s.val + j.val) % 7 ≠ i.val := by
-        intro heq
-        apply hjne
-        ext
-        dsimp
-        omega
-      simp [hne]
-    · intro h
-      exact absurd (mem_univ _) h
-  · simp only [hsi, ite_false]
-    refine Finset.sum_eq_zero fun j _ => ?_
-    have hj4 : j.val < 4 := j.isLt
-    have hne : (s.val + j.val) % 7 ≠ i.val := by omega
-    simp [hne]
+  fin_cases s <;> fin_cases i <;> simp [hamGen, Fin.sum_univ_four]
 
 private lemma hamMap_injective (g : Fin 4 → ZMod 2) (hg0 : g 0 = 1) :
     Function.Injective (hamMap g) := by
-  have hker : ∀ a : Fin 4 → ZMod 2, hamMap g a = 0 → a = 0 := by
-    intro a ha
-    have hev : ∀ i : Fin 4,
-        ∑ s : Fin 4, a s * (if s.val ≤ i.val then g ⟨i.val - s.val, by omega⟩ else 0) = 0 := by
-      intro i
-      have hi := congr_fun ha ⟨i.val, by omega⟩
-      simp only [hamMap, LinearMap.coe_mk, AddHom.coe_mk, Finset.sum_apply,
-        Pi.smul_apply, smul_eq_mul, Pi.zero_apply] at hi
-      simpa only [hamGen_diag] using hi
-    have h0 : a 0 = 0 := by
-      have h := hev 0
-      rw [Fin.sum_univ_four] at h
-      simpa [hg0] using h
-    have h1 : a 1 = 0 := by
-      have h := hev 1
-      rw [Fin.sum_univ_four] at h
-      simpa [h0, hg0] using h
-    have h2 : a 2 = 0 := by
-      have h := hev 2
-      rw [Fin.sum_univ_four] at h
-      simpa [h0, h1, hg0] using h
-    have h3 : a 3 = 0 := by
-      have h := hev 3
-      rw [Fin.sum_univ_four] at h
-      simpa [h0, h1, h2, hg0] using h
-    funext i
-    fin_cases i <;> assumption
-  intro a b hab
-  have hsub : hamMap g (a - b) = 0 := by
-    rw [map_sub, hab, sub_self]
-  exact sub_eq_zero.mp (hker (a - b) hsub)
+  refine (injective_iff_map_eq_zero _).mpr fun a ha => ?_
+  have hev : ∀ i : Fin 4,
+      ∑ s : Fin 4, a s *
+        (if s.val ≤ i.val then g ⟨i.val - s.val, by omega⟩ else 0) = 0 := fun i => by
+    simpa [hamMap, hamGen_diag] using congr_fun ha ⟨i.val, by omega⟩
+  have h0 : a 0 = 0 := by simpa [Fin.sum_univ_four, hg0] using hev 0
+  have h1 : a 1 = 0 := by simpa [Fin.sum_univ_four, h0, hg0] using hev 1
+  have h2 : a 2 = 0 := by simpa [Fin.sum_univ_four, h0, h1, hg0] using hev 2
+  have h3 : a 3 = 0 := by simpa [Fin.sum_univ_four, h0, h1, h2, hg0] using hev 3
+  funext i
+  fin_cases i <;> assumption
 
 private lemma hamGen_g1_orth (s t : Fin 4) :
     dotProduct (hamGen g1Bin s) (hamGen g1Bin t) = 0 := by
@@ -294,15 +249,13 @@ private lemma allOnes8_mem_g2 : (fun _ : Fin 8 => (1 : ZMod 2)) ∈ extCyclicHam
 private lemma hamming8_inter {w : Fin 8 → ZMod 2}
     (h1 : w ∈ extCyclicHamming8 g1Bin) (h2 : w ∈ extCyclicHamming8 g2Bin) :
     w = 0 ∨ w = fun _ => 1 := by
-  -- Extract the 7 coordinate equations relating the `g1Bin` and `g2Bin` message vectors `a, b`.
   rw [← range_hamMap] at h1 h2
   obtain ⟨a, rfl⟩ := h1
   obtain ⟨b, hb⟩ := h2
   have hc : ∀ i : Fin 7,
-      hamMap g1Bin a ⟨i.val, by omega⟩ = hamMap g2Bin b ⟨i.val, by omega⟩ := fun i =>
-    congr_fun hb.symm ⟨i.val, by omega⟩
-  have h0 : a 0 = b 0 := by
-    simpa [hamMap, hamGen, g1Bin, g2Bin, Fin.sum_univ_four] using hc 0
+      hamMap g1Bin a ⟨i.val, by omega⟩ = hamMap g2Bin b ⟨i.val, by omega⟩ :=
+    fun i => congr_fun hb.symm ⟨i.val, by omega⟩
+  have h0 : a 0 = b 0 := by simpa [hamMap, hamGen, g1Bin, g2Bin, Fin.sum_univ_four] using hc 0
   have h1' : a 0 + a 1 = b 1 := by
     simpa [hamMap, hamGen, g1Bin, g2Bin, Fin.sum_univ_four] using hc 1
   have h2' : a 1 + a 2 = b 0 + b 2 := by
@@ -311,64 +264,24 @@ private lemma hamming8_inter {w : Fin 8 → ZMod 2}
     simpa [hamMap, hamGen, g1Bin, g2Bin, Fin.sum_univ_four] using hc 3
   have h4 : a 1 + a 3 = b 1 + b 2 := by
     simpa [hamMap, hamGen, g1Bin, g2Bin, Fin.sum_univ_four] using hc 4
-  have h5 : a 2 = b 2 + b 3 := by
-    simpa [hamMap, hamGen, g1Bin, g2Bin, Fin.sum_univ_four] using hc 5
-  have h6 : a 3 = b 3 := by
-    simpa [hamMap, hamGen, g1Bin, g2Bin, Fin.sum_univ_four] using hc 6
-  -- Solve the `ZMod 2` linear system for `(a 1, a 2, a 3)` in terms of `a 0`.
-  have h0a : a 0 + a 0 = 0 := CharTwo.add_self_eq_zero (a 0)
-  have h1a : a 1 + a 1 = 0 := CharTwo.add_self_eq_zero (a 1)
-  have h2a : a 2 + a 2 = 0 := CharTwo.add_self_eq_zero (a 2)
-  have h3a : a 3 + a 3 = 0 := CharTwo.add_self_eq_zero (a 3)
-  have hb2 : b 2 = a 2 + a 3 := by
-    calc b 2 = b 2 + (a 3 + a 3) := by rw [h3a, add_zero]
-      _ = (b 2 + a 3) + a 3 := (add_assoc _ _ _).symm
-      _ = a 2 + a 3 := by rw [h6, ← h5]
-  have h4' : a 1 + a 3 = (a 0 + a 1) + (a 2 + a 3) := by
-    rw [← h1', hb2] at h4
-    exact h4
-  have ha2 : a 2 = a 0 := by
-    calc a 2 = (a 0 + a 0) + (a 1 + a 1) + (a 3 + a 3) + a 2 := by
-          rw [h0a, h1a, h3a]
-          ring
-      _ = a 0 + (a 1 + a 3) + ((a 0 + a 1) + (a 2 + a 3)) := by ring
-      _ = a 0 + ((a 0 + a 1) + (a 2 + a 3)) + ((a 0 + a 1) + (a 2 + a 3)) := by rw [h4']
-      _ = a 0 + (a 0 + a 0) + (a 1 + a 1) + (a 2 + a 2) + (a 3 + a 3) := by ring
-      _ = a 0 := by
-          rw [h0a, h1a, h2a, h3a]
-          ring
-  have h3' : a 0 + a 0 + a 3 = a 0 + (a 0 + a 1) + a 3 := by
-    rw [← h0, ← h1', ← h6, ha2] at h3
-    exact h3
-  have ha1 : a 1 = 0 := by
-    calc a 1 = (a 0 + a 0) + (a 0 + a 0) + (a 3 + a 3) + a 1 := by
-          rw [h0a, h3a]
-          ring
-      _ = (a 0 + a 0 + a 3) + (a 0 + (a 0 + a 1) + a 3) := by ring
-      _ = (a 0 + a 0 + a 3) + (a 0 + a 0 + a 3) := by rw [← h3']
-      _ = (a 0 + a 0) + (a 0 + a 0) + (a 3 + a 3) := by ring
-      _ = 0 := by
-          rw [h0a, h3a]
-          ring
-  have h2'' : a 0 = a 0 + (a 0 + a 3) := by
-    rw [ha1, zero_add, ha2, ← h0, hb2, ha2] at h2'
-    exact h2'
-  have ha3 : a 3 = a 0 := by
-    calc a 3 = (a 0 + a 0) + a 3 := by rw [h0a, zero_add]
-      _ = a 0 + (a 0 + a 3) := by ring
-      _ = a 0 := h2''.symm
-  -- Split on `a 0 ∈ {0, 1}` to recover `0` or the all-ones word.
-  rcases ZMod.eq_zero_or_one (a 0) with h00 | h01
+  have h5 : a 2 = b 2 + b 3 := by simpa [hamMap, hamGen, g1Bin, g2Bin, Fin.sum_univ_four] using hc 5
+  have h6 : a 3 = b 3 := by simpa [hamMap, hamGen, g1Bin, g2Bin, Fin.sum_univ_four] using hc 6
+  simp only [← h0, ← h1', ← h6] at h2' h3 h4 h5
+  have hsol : ∀ a0 a1 a2 a3 b2 : ZMod 2,
+      a1 + a2 = a0 + b2 → a0 + a2 + a3 = a0 + (a0 + a1) + a3 →
+      a1 + a3 = a0 + a1 + b2 → a2 = b2 + a3 →
+      (a0 = 0 ∧ a1 = 0 ∧ a2 = 0 ∧ a3 = 0) ∨ (a0 = 1 ∧ a1 = 0 ∧ a2 = 1 ∧ a3 = 1) := by decide
+  rcases hsol _ _ _ _ _ h2' h3 h4 h5 with ⟨r0, r1, r2, r3⟩ | ⟨r0, r1, r2, r3⟩
   · left
     have ha0 : a = 0 := by
       funext i
-      fin_cases i <;> simp [h00, ha1, ha2, ha3]
+      fin_cases i <;> simp [r0, r1, r2, r3]
     rw [ha0, map_zero]
   · right
-    have ha1' : a = fun j => if j.val = 1 then 0 else 1 := by
+    have ha1 : a = fun j => if j.val = 1 then 0 else 1 := by
       funext i
-      fin_cases i <;> simp [h01, ha1, ha2, ha3]
-    rw [ha1']
+      fin_cases i <;> simp [r0, r1, r2, r3]
+    rw [ha1]
     funext i
     fin_cases i <;> decide
 
@@ -378,44 +291,43 @@ end Hamming8
 
 section TurynDecomposition
 
-private def join3 (u v z : Fin 8 → ZMod 2) : Fin 24 → ZMod 2 :=
+private def join3 (m : ℕ) (u v z : Fin m → ZMod 2) : Fin (3 * m) → ZMod 2 :=
   fun i =>
-    if h1 : i.val < 8 then u ⟨i.val, h1⟩
-    else if h2 : i.val < 16 then v ⟨i.val - 8, by omega⟩
-    else z ⟨i.val - 16, by omega⟩
+    if h1 : i.val < m then u ⟨i.val, h1⟩
+    else if h2 : i.val < 2 * m then v ⟨i.val - m, by omega⟩
+    else z ⟨i.val - 2 * m, by omega⟩
 
-private def slice0 (w : Fin 24 → ZMod 2) : Fin 8 → ZMod 2 := fun i => w ⟨i.val, by omega⟩
-private def slice1 (w : Fin 24 → ZMod 2) : Fin 8 → ZMod 2 := fun i => w ⟨8 + i.val, by omega⟩
-private def slice2 (w : Fin 24 → ZMod 2) : Fin 8 → ZMod 2 := fun i => w ⟨16 + i.val, by omega⟩
+private def slice0 (m : ℕ) (w : Fin (3 * m) → ZMod 2) : Fin m → ZMod 2 :=
+  fun i => w ⟨i.val, by omega⟩
+private def slice1 (m : ℕ) (w : Fin (3 * m) → ZMod 2) : Fin m → ZMod 2 :=
+  fun i => w ⟨m + i.val, by omega⟩
+private def slice2 (m : ℕ) (w : Fin (3 * m) → ZMod 2) : Fin m → ZMod 2 :=
+  fun i => w ⟨2 * m + i.val, by omega⟩
 
-private lemma slice_join3 (u v z : Fin 8 → ZMod 2) :
-    slice0 (join3 u v z) = u ∧ slice1 (join3 u v z) = v ∧ slice2 (join3 u v z) = z := by
-  refine ⟨?_, ?_, ?_⟩
-  · funext i
-    simp [slice0, join3, i.isLt]
-  · funext i
-    have h1 : ¬ (8 + i.val < 8) := by omega
-    have h2 : 8 + i.val < 16 := by omega
-    simp [slice1, join3, h1, h2]
-  · funext i
-    have h1 : ¬ (16 + i.val < 8) := by omega
-    have h2 : ¬ (16 + i.val < 16) := by omega
-    simp [slice2, join3, h1, h2]
-
-private lemma join3_slice (w : Fin 24 → ZMod 2) :
-    join3 (slice0 w) (slice1 w) (slice2 w) = w := by
+@[local simp]
+private lemma slice0_join3 (m : ℕ) (u v z : Fin m → ZMod 2) : slice0 m (join3 m u v z) = u := by
   funext i
-  unfold join3 slice0 slice1 slice2
+  simp [slice0, join3, i.isLt]
+
+@[local simp]
+private lemma slice1_join3 (m : ℕ) (u v z : Fin m → ZMod 2) : slice1 m (join3 m u v z) = v := by
+  funext i
+  simp [slice1, join3, show ¬ (m + i.val < m) by omega, show m + i.val < 2 * m by omega]
+
+@[local simp]
+private lemma slice2_join3 (m : ℕ) (u v z : Fin m → ZMod 2) : slice2 m (join3 m u v z) = z := by
+  funext i
+  simp [slice2, join3, show ¬ (2 * m + i.val < m) by omega,
+    show ¬ (2 * m + i.val < 2 * m) by omega, show 2 * m + i.val - 2 * m = i.val by omega]
+
+private lemma join3_slice (m : ℕ) (w : Fin (3 * m) → ZMod 2) :
+    join3 m (slice0 m w) (slice1 m w) (slice2 m w) = w := by
+  funext i
+  simp only [join3, slice0, slice1, slice2]
   split_ifs with h1 h2
-  · congr 1
-  · congr 1
-    ext
-    dsimp
-    omega
-  · congr 1
-    ext
-    dsimp
-    omega
+  · rfl
+  · exact congr_arg w (Fin.ext (Nat.add_sub_cancel' (not_lt.mp h1)))
+  · exact congr_arg w (Fin.ext (Nat.add_sub_cancel' (not_lt.mp h2)))
 
 private lemma sum_fin24_split {M : Type*} [AddCommMonoid M] (f : Fin 24 → M) :
     (∑ i : Fin 24, f i) =
@@ -424,202 +336,123 @@ private lemma sum_fin24_split {M : Type*} [AddCommMonoid M] (f : Fin 24 → M) :
       (∑ i : Fin 8, f ⟨16 + i.val, by omega⟩) := by
   have h1 : (∑ i : Fin 24, f i) =
       (∑ i : Fin 16, f ⟨i.val, by omega⟩) + (∑ i : Fin 8, f ⟨16 + i.val, by omega⟩) := by
-    have h := Fin.sum_univ_add (f := fun i : Fin (16 + 8) => f ⟨i.val, by omega⟩)
-    simpa [Fin.natAdd, Fin.castAdd, Nat.add_comm] using h
+    simpa [Fin.natAdd, Fin.castAdd, Nat.add_comm] using
+      Fin.sum_univ_add (f := fun i : Fin (16 + 8) => f ⟨i.val, by omega⟩)
   have h2 : (∑ i : Fin 16, f ⟨i.val, by omega⟩) =
       (∑ i : Fin 8, f ⟨i.val, by omega⟩) + (∑ i : Fin 8, f ⟨8 + i.val, by omega⟩) := by
-    have h := Fin.sum_univ_add (f := fun i : Fin (8 + 8) => f ⟨i.val, by omega⟩)
-    simpa [Fin.natAdd, Fin.castAdd, Nat.add_comm] using h
+    simpa [Fin.natAdd, Fin.castAdd, Nat.add_comm] using
+      Fin.sum_univ_add (f := fun i : Fin (8 + 8) => f ⟨i.val, by omega⟩)
   rw [h1, h2]
 
 private lemma sum_fin24_join3 {M : Type*} [AddCommMonoid M]
     (u₁ v₁ z₁ u₂ v₂ z₂ : Fin 8 → ZMod 2) (g : ZMod 2 → ZMod 2 → M) :
-    (∑ i : Fin 24, g (join3 u₁ v₁ z₁ i) (join3 u₂ v₂ z₂ i)) =
+    (∑ i : Fin 24, g (join3 8 u₁ v₁ z₁ i) (join3 8 u₂ v₂ z₂ i)) =
       (∑ i : Fin 8, g (u₁ i) (u₂ i)) +
       (∑ i : Fin 8, g (v₁ i) (v₂ i)) +
       (∑ i : Fin 8, g (z₁ i) (z₂ i)) := by
   rw [sum_fin24_split]
-  obtain ⟨h01, h11, h21⟩ := slice_join3 u₁ v₁ z₁
-  obtain ⟨h02, h12, h22⟩ := slice_join3 u₂ v₂ z₂
-  refine congr_arg₂ (· + ·) (congr_arg₂ (· + ·) ?_ ?_) ?_
-  · exact Finset.sum_congr rfl fun i _ => congr_arg₂ g (congr_fun h01 i) (congr_fun h02 i)
-  · exact Finset.sum_congr rfl fun i _ => congr_arg₂ g (congr_fun h11 i) (congr_fun h12 i)
-  · exact Finset.sum_congr rfl fun i _ => congr_arg₂ g (congr_fun h21 i) (congr_fun h22 i)
+  change (∑ i : Fin 8, g (slice0 8 (join3 8 u₁ v₁ z₁) i) (slice0 8 (join3 8 u₂ v₂ z₂) i)) +
+    (∑ i : Fin 8, g (slice1 8 (join3 8 u₁ v₁ z₁) i) (slice1 8 (join3 8 u₂ v₂ z₂) i)) +
+    (∑ i : Fin 8, g (slice2 8 (join3 8 u₁ v₁ z₁) i) (slice2 8 (join3 8 u₂ v₂ z₂) i)) = _
+  simp
 
 private lemma join3_dotProduct (u₁ v₁ z₁ u₂ v₂ z₂ : Fin 8 → ZMod 2) :
-    dotProduct (join3 u₁ v₁ z₁) (join3 u₂ v₂ z₂) =
+    dotProduct (join3 8 u₁ v₁ z₁) (join3 8 u₂ v₂ z₂) =
       dotProduct u₁ u₂ + dotProduct v₁ v₂ + dotProduct z₁ z₂ :=
   sum_fin24_join3 u₁ v₁ z₁ u₂ v₂ z₂ (· * ·)
 
 private lemma join3_weight (u v z : Fin 8 → ZMod 2) :
-    codeWordWeight (join3 u v z) =
+    codeWordWeight (join3 8 u v z) =
       codeWordWeight u + codeWordWeight v + codeWordWeight z := by
   unfold codeWordWeight
   simp_rw [Finset.card_filter]
   exact sum_fin24_join3 u v z u v z (fun a _ => if a ≠ 0 then 1 else 0)
 
 private def turynEncode (t : Fin 12 → ZMod 2) : Fin 24 → ZMod 2 :=
-  join3
-    (hamMap g1Bin (fun j => t ⟨j.val, by omega⟩) +
-      hamMap g2Bin (fun j => t ⟨8 + j.val, by omega⟩))
-    (hamMap g1Bin (fun j => t ⟨4 + j.val, by omega⟩) +
-      hamMap g2Bin (fun j => t ⟨8 + j.val, by omega⟩))
-    (hamMap g1Bin (fun j => t ⟨j.val, by omega⟩) +
-      hamMap g1Bin (fun j => t ⟨4 + j.val, by omega⟩) +
-      hamMap g2Bin (fun j => t ⟨8 + j.val, by omega⟩))
+  join3 8
+    (hamMap g1Bin (slice0 4 t) + hamMap g2Bin (slice2 4 t))
+    (hamMap g1Bin (slice1 4 t) + hamMap g2Bin (slice2 4 t))
+    (hamMap g1Bin (slice0 4 t) + hamMap g1Bin (slice1 4 t) + hamMap g2Bin (slice2 4 t))
 
 private def turynMap : (Fin 12 → ZMod 2) →ₗ[ZMod 2] (Fin 24 → ZMod 2) where
   toFun := turynEncode
   map_add' t₁ t₂ := by
-    have hA : (fun j : Fin 4 => (t₁ + t₂) ⟨j.val, by omega⟩) =
-        (fun j => t₁ ⟨j.val, by omega⟩) + (fun j => t₂ ⟨j.val, by omega⟩) := rfl
-    have hB : (fun j : Fin 4 => (t₁ + t₂) ⟨4 + j.val, by omega⟩) =
-        (fun j => t₁ ⟨4 + j.val, by omega⟩) + (fun j => t₂ ⟨4 + j.val, by omega⟩) := rfl
-    have hC : (fun j : Fin 4 => (t₁ + t₂) ⟨8 + j.val, by omega⟩) =
-        (fun j => t₁ ⟨8 + j.val, by omega⟩) + (fun j => t₂ ⟨8 + j.val, by omega⟩) := rfl
-    dsimp only [turynEncode]
-    rw [hA, hB, hC, map_add, map_add, map_add]
+    change join3 8
+      (hamMap g1Bin (slice0 4 t₁ + slice0 4 t₂) + hamMap g2Bin (slice2 4 t₁ + slice2 4 t₂))
+      (hamMap g1Bin (slice1 4 t₁ + slice1 4 t₂) + hamMap g2Bin (slice2 4 t₁ + slice2 4 t₂))
+      (hamMap g1Bin (slice0 4 t₁ + slice0 4 t₂) + hamMap g1Bin (slice1 4 t₁ + slice1 4 t₂) +
+        hamMap g2Bin (slice2 4 t₁ + slice2 4 t₂)) = _
+    simp only [map_add]
     funext i
-    simp only [Pi.add_apply, join3]
+    simp only [Pi.add_apply, turynEncode, join3]
     split_ifs <;> ring
   map_smul' r t := by
-    have hA : (fun j : Fin 4 => (r • t) ⟨j.val, by omega⟩) =
-        r • (fun j => t ⟨j.val, by omega⟩) := rfl
-    have hB : (fun j : Fin 4 => (r • t) ⟨4 + j.val, by omega⟩) =
-        r • (fun j => t ⟨4 + j.val, by omega⟩) := rfl
-    have hC : (fun j : Fin 4 => (r • t) ⟨8 + j.val, by omega⟩) =
-        r • (fun j => t ⟨8 + j.val, by omega⟩) := rfl
-    dsimp only [turynEncode]
-    rw [hA, hB, hC, map_smul, map_smul, map_smul]
+    change join3 8
+      (hamMap g1Bin (r • slice0 4 t) + hamMap g2Bin (r • slice2 4 t))
+      (hamMap g1Bin (r • slice1 4 t) + hamMap g2Bin (r • slice2 4 t))
+      (hamMap g1Bin (r • slice0 4 t) + hamMap g1Bin (r • slice1 4 t) +
+        hamMap g2Bin (r • slice2 4 t)) = _
+    simp only [map_smul]
     funext i
-    simp only [Pi.smul_apply, Pi.add_apply, smul_eq_mul, RingHom.id_apply, join3]
+    simp only [Pi.smul_apply, Pi.add_apply, smul_eq_mul, RingHom.id_apply, turynEncode, join3]
     split_ifs <;> ring
 
-private lemma zmod2_turyn_inv1 (u v z : Fin 8 → ZMod 2) : (v + z) + (u + v + z) = u := by
-  funext i
-  simp only [Pi.add_apply]
-  calc (v i + z i) + (u i + v i + z i) = u i + (v i + v i) + (z i + z i) := by ring
-    _ = u i := by simp [CharTwo.add_self_eq_zero]
+private lemma zmod2_turyn_inv1 (u v z : Fin 8 → ZMod 2) : (v + z) + (u + v + z) = u :=
+  funext fun i => (by decide : ∀ a b c : ZMod 2, (b + c) + (a + b + c) = a) (u i) (v i) (z i)
 
-private lemma zmod2_turyn_inv2 (u v z : Fin 8 → ZMod 2) : (u + z) + (u + v + z) = v := by
-  funext i
-  simp only [Pi.add_apply]
-  calc (u i + z i) + (u i + v i + z i) = v i + (u i + u i) + (z i + z i) := by ring
-    _ = v i := by simp [CharTwo.add_self_eq_zero]
+private lemma zmod2_turyn_inv2 (u v z : Fin 8 → ZMod 2) : (u + z) + (u + v + z) = v :=
+  funext fun i => (by decide : ∀ a b c : ZMod 2, (a + c) + (a + b + c) = b) (u i) (v i) (z i)
 
-private lemma zmod2_turyn_inv3 (u v z : Fin 8 → ZMod 2) : (u + z) + (v + z) + (u + v + z) = z := by
-  funext i
-  simp only [Pi.add_apply]
-  calc (u i + z i) + (v i + z i) + (u i + v i + z i)
-      = z i + (u i + u i) + (v i + v i) + (z i + z i) := by ring
-    _ = z i := by simp [CharTwo.add_self_eq_zero]
+private lemma zmod2_turyn_inv3 (u v z : Fin 8 → ZMod 2) : (u + z) + (v + z) + (u + v + z) = z :=
+  funext fun i => (by decide : ∀ a b c : ZMod 2, (a + c) + (b + c) + (a + b + c) = c)
+    (u i) (v i) (z i)
 
 private lemma turynMap_injective : Function.Injective turynMap := by
   intro t₁ t₂ h
-  have hs := congr_arg slice0 h
-  have hs1 := congr_arg slice1 h
-  have hs2 := congr_arg slice2 h
-  simp only [turynMap, turynEncode, LinearMap.coe_mk, AddHom.coe_mk, slice_join3] at hs hs1 hs2
-  set a₁ := hamMap g1Bin (fun j => t₁ ⟨j.val, by omega⟩)
-  set b₁ := hamMap g1Bin (fun j => t₁ ⟨4 + j.val, by omega⟩)
-  set x₁ := hamMap g2Bin (fun j => t₁ ⟨8 + j.val, by omega⟩)
-  set a₂ := hamMap g1Bin (fun j => t₂ ⟨j.val, by omega⟩)
-  set b₂ := hamMap g1Bin (fun j => t₂ ⟨4 + j.val, by omega⟩)
-  set x₂ := hamMap g2Bin (fun j => t₂ ⟨8 + j.val, by omega⟩)
-  have ha : a₁ = a₂ := by
-    rw [← zmod2_turyn_inv1 a₁ b₁ x₁, hs1, hs2, zmod2_turyn_inv1]
-  have hb : b₁ = b₂ := by
-    rw [← zmod2_turyn_inv2 a₁ b₁ x₁, hs, hs2, zmod2_turyn_inv2]
-  have hx : x₁ = x₂ := by
-    rw [← zmod2_turyn_inv3 a₁ b₁ x₁, hs, hs1, hs2, zmod2_turyn_inv3]
-  have ha' := hamMap_injective g1Bin rfl ha
-  have hb' := hamMap_injective g1Bin rfl hb
-  have hx' := hamMap_injective g2Bin rfl hx
-  funext i
-  by_cases h1 : i.val < 4
-  · simpa using congr_fun ha' ⟨i.val, h1⟩
-  · by_cases h2 : i.val < 8
-    · have hbi := congr_fun hb' ⟨i.val - 4, by omega⟩
-      have hi : (⟨4 + (i.val - 4), by omega⟩ : Fin 12) = i := by
-        ext
-        dsimp
-        omega
-      simpa [hi] using hbi
-    · have hxi := congr_fun hx' ⟨i.val - 8, by omega⟩
-      have hi : (⟨8 + (i.val - 8), by omega⟩ : Fin 12) = i := by
-        ext
-        dsimp
-        omega
-      simpa [hi] using hxi
+  have hs0 : slice0 8 (turynMap t₁) = slice0 8 (turynMap t₂) := congr_arg (slice0 8) h
+  have hs1 : slice1 8 (turynMap t₁) = slice1 8 (turynMap t₂) := congr_arg (slice1 8) h
+  have hs2 : slice2 8 (turynMap t₁) = slice2 8 (turynMap t₂) := congr_arg (slice2 8) h
+  simp only [turynMap, turynEncode, LinearMap.coe_mk, AddHom.coe_mk, slice0_join3, slice1_join3,
+    slice2_join3] at hs0 hs1 hs2
+  have ha : slice0 4 t₁ = slice0 4 t₂ := hamMap_injective g1Bin rfl (by
+    rw [← zmod2_turyn_inv1 (hamMap g1Bin (slice0 4 t₁)) (hamMap g1Bin (slice1 4 t₁))
+      (hamMap g2Bin (slice2 4 t₁)), hs1, hs2, zmod2_turyn_inv1])
+  have hb : slice1 4 t₁ = slice1 4 t₂ := hamMap_injective g1Bin rfl (by
+    rw [← zmod2_turyn_inv2 (hamMap g1Bin (slice0 4 t₁)) (hamMap g1Bin (slice1 4 t₁))
+      (hamMap g2Bin (slice2 4 t₁)), hs0, hs2, zmod2_turyn_inv2])
+  have hx : slice2 4 t₁ = slice2 4 t₂ := hamMap_injective g2Bin rfl (by
+    rw [← zmod2_turyn_inv3 (hamMap g1Bin (slice0 4 t₁)) (hamMap g1Bin (slice1 4 t₁))
+      (hamMap g2Bin (slice2 4 t₁)), hs0, hs1, hs2, zmod2_turyn_inv3])
+  rw [← join3_slice 4 t₁, ← join3_slice 4 t₂, ha, hb, hx]
 
 private lemma range_turynMap : LinearMap.range turynMap = extBinaryGolay24 := by
   ext w
   constructor
-  · -- Every Turyn image satisfies the three defining `H₁`/`H₂` slice constraints.
-    rintro ⟨t, rfl⟩
-    change slice1 (turynMap t) + slice2 (turynMap t) ∈ extCyclicHamming8 g1Bin ∧
-      slice0 (turynMap t) + slice2 (turynMap t) ∈ extCyclicHamming8 g1Bin ∧
-      slice0 (turynMap t) + slice1 (turynMap t) + slice2 (turynMap t) ∈ extCyclicHamming8 g2Bin
-    set a := hamMap g1Bin (fun j => t ⟨j.val, by omega⟩)
-    set b := hamMap g1Bin (fun j => t ⟨4 + j.val, by omega⟩)
-    set x := hamMap g2Bin (fun j => t ⟨8 + j.val, by omega⟩)
-    have hs := slice_join3 (a + x) (b + x) (a + b + x)
-    refine ⟨?_, ?_, ?_⟩
-    · change slice1 (join3 (a + x) (b + x) (a + b + x)) +
-        slice2 (join3 (a + x) (b + x) (a + b + x)) ∈ extCyclicHamming8 g1Bin
-      rw [hs.right.left, hs.right.right, zmod2_turyn_inv1, ← range_hamMap]
-      exact ⟨_, rfl⟩
-    · change slice0 (join3 (a + x) (b + x) (a + b + x)) +
-        slice2 (join3 (a + x) (b + x) (a + b + x)) ∈ extCyclicHamming8 g1Bin
-      rw [hs.left, hs.right.right, zmod2_turyn_inv2, ← range_hamMap]
-      exact ⟨_, rfl⟩
-    · change slice0 (join3 (a + x) (b + x) (a + b + x)) +
-        slice1 (join3 (a + x) (b + x) (a + b + x)) +
-        slice2 (join3 (a + x) (b + x) (a + b + x)) ∈ extCyclicHamming8 g2Bin
-      rw [hs.left, hs.right.left, hs.right.right, zmod2_turyn_inv3, ← range_hamMap]
-      exact ⟨_, rfl⟩
-  · -- Conversely, invert the slice constraints via `zmod2_turyn_inv1..3`.
-    intro hw
-    rcases hw with ⟨ha, hb, hx⟩
-    change slice1 w + slice2 w ∈ extCyclicHamming8 g1Bin at ha
-    change slice0 w + slice2 w ∈ extCyclicHamming8 g1Bin at hb
-    change slice0 w + slice1 w + slice2 w ∈ extCyclicHamming8 g2Bin at hx
+  · rintro ⟨t, rfl⟩
+    change slice1 8 (turynEncode t) + slice2 8 (turynEncode t) ∈ extCyclicHamming8 g1Bin ∧
+      slice0 8 (turynEncode t) + slice2 8 (turynEncode t) ∈ extCyclicHamming8 g1Bin ∧
+      slice0 8 (turynEncode t) + slice1 8 (turynEncode t) + slice2 8 (turynEncode t) ∈
+        extCyclicHamming8 g2Bin
+    simp only [turynEncode, slice0_join3, slice1_join3, slice2_join3, zmod2_turyn_inv1,
+      zmod2_turyn_inv2, zmod2_turyn_inv3, ← range_hamMap]
+    exact ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩
+  · rintro ⟨ha, hb, hx⟩
+    change slice1 8 w + slice2 8 w ∈ extCyclicHamming8 g1Bin at ha
+    change slice0 8 w + slice2 8 w ∈ extCyclicHamming8 g1Bin at hb
+    change slice0 8 w + slice1 8 w + slice2 8 w ∈ extCyclicHamming8 g2Bin at hx
     rw [← range_hamMap] at ha hb hx
     obtain ⟨ta, hta⟩ := ha
     obtain ⟨tb, htb⟩ := hb
     obtain ⟨tx, htx⟩ := hx
-    let t : Fin 12 → ZMod 2 := fun i =>
-      if h1 : i.val < 4 then ta ⟨i.val, h1⟩
-      else if h2 : i.val < 8 then tb ⟨i.val - 4, by omega⟩
-      else tx ⟨i.val - 8, by omega⟩
-    refine ⟨t, ?_⟩
-    have hta' : (fun j : Fin 4 => t ⟨j.val, by omega⟩) = ta := by
-      funext j
-      simp [t, j.isLt]
-    have htb' : (fun j : Fin 4 => t ⟨4 + j.val, by omega⟩) = tb := by
-      funext j
-      have h1 : ¬ (4 + j.val < 4) := by omega
-      have h2 : 4 + j.val < 8 := by omega
-      simp [t, h1, h2]
-    have htx' : (fun j : Fin 4 => t ⟨8 + j.val, by omega⟩) = tx := by
-      funext j
-      have h1 : ¬ (8 + j.val < 4) := by omega
-      have h2 : ¬ (8 + j.val < 8) := by omega
-      simp [t, h1, h2]
-    change join3 (hamMap g1Bin (fun j => t ⟨j.val, by omega⟩) +
-      hamMap g2Bin (fun j => t ⟨8 + j.val, by omega⟩))
-      (hamMap g1Bin (fun j => t ⟨4 + j.val, by omega⟩) +
-        hamMap g2Bin (fun j => t ⟨8 + j.val, by omega⟩))
-      (hamMap g1Bin (fun j => t ⟨j.val, by omega⟩) +
-        hamMap g1Bin (fun j => t ⟨4 + j.val, by omega⟩) +
-        hamMap g2Bin (fun j => t ⟨8 + j.val, by omega⟩)) = w
-    rw [hta', htb', htx', hta, htb, htx]
-    conv_rhs => rw [← join3_slice w]
-    congr 1
-    · exact zmod2_turyn_inv1 (slice0 w) (slice1 w) (slice2 w)
-    · exact zmod2_turyn_inv2 (slice0 w) (slice1 w) (slice2 w)
-    · rw [add_comm (slice1 w + slice2 w) (slice0 w + slice2 w)]
-      exact zmod2_turyn_inv3 (slice0 w) (slice1 w) (slice2 w)
+    refine ⟨join3 4 ta tb tx, ?_⟩
+    change join3 8
+      (hamMap g1Bin (slice0 4 (join3 4 ta tb tx)) + hamMap g2Bin (slice2 4 (join3 4 ta tb tx)))
+      (hamMap g1Bin (slice1 4 (join3 4 ta tb tx)) + hamMap g2Bin (slice2 4 (join3 4 ta tb tx)))
+      (hamMap g1Bin (slice0 4 (join3 4 ta tb tx)) + hamMap g1Bin (slice1 4 (join3 4 ta tb tx)) +
+        hamMap g2Bin (slice2 4 (join3 4 ta tb tx))) = w
+    simp only [slice0_join3, slice1_join3, slice2_join3, hta, htb, htx]
+    conv_rhs => rw [← join3_slice 8 w]
+    rw [zmod2_turyn_inv1, zmod2_turyn_inv2, add_comm (slice1 8 w + slice2 8 w), zmod2_turyn_inv3]
 
 private lemma zmod2_two_mul (s : ZMod 2) : 2 * s = 0 := by
   rcases ZMod.eq_zero_or_one s with rfl | rfl <;> decide
@@ -647,26 +480,20 @@ private lemma turynMap_decomp (t : Fin 12 → ZMod 2) :
     ∃ a b x : Fin 8 → ZMod 2,
       a ∈ extCyclicHamming8 g1Bin ∧ b ∈ extCyclicHamming8 g1Bin ∧
       x ∈ extCyclicHamming8 g2Bin ∧
-      turynMap t = join3 (a + x) (b + x) (a + b + x) := by
-  refine ⟨hamMap g1Bin (fun j => t ⟨j.val, by omega⟩),
-    hamMap g1Bin (fun j => t ⟨4 + j.val, by omega⟩),
-    hamMap g2Bin (fun j => t ⟨8 + j.val, by omega⟩), ?_, ?_, ?_, rfl⟩
-  · rw [← range_hamMap]
-    exact ⟨_, rfl⟩
-  · rw [← range_hamMap]
-    exact ⟨_, rfl⟩
-  · rw [← range_hamMap]
-    exact ⟨_, rfl⟩
+      turynMap t = join3 8 (a + x) (b + x) (a + b + x) :=
+  ⟨hamMap g1Bin (slice0 4 t), hamMap g1Bin (slice1 4 t), hamMap g2Bin (slice2 4 t),
+    range_hamMap g1Bin ▸ ⟨_, rfl⟩, range_hamMap g1Bin ▸ ⟨_, rfl⟩,
+    range_hamMap g2Bin ▸ ⟨_, rfl⟩, rfl⟩
 
 private lemma join3_mem_extBinaryGolay24 {u v z : Fin 8 → ZMod 2}
     (h1 : v + z ∈ extCyclicHamming8 g1Bin) (h2 : u + z ∈ extCyclicHamming8 g1Bin)
     (h3 : u + v + z ∈ extCyclicHamming8 g2Bin) :
-    join3 u v z ∈ extBinaryGolay24 := by
-  change slice1 (join3 u v z) + slice2 (join3 u v z) ∈ extCyclicHamming8 g1Bin ∧
-    slice0 (join3 u v z) + slice2 (join3 u v z) ∈ extCyclicHamming8 g1Bin ∧
-    slice0 (join3 u v z) + slice1 (join3 u v z) + slice2 (join3 u v z) ∈
+    join3 8 u v z ∈ extBinaryGolay24 := by
+  change slice1 8 (join3 8 u v z) + slice2 8 (join3 8 u v z) ∈ extCyclicHamming8 g1Bin ∧
+    slice0 8 (join3 8 u v z) + slice2 8 (join3 8 u v z) ∈ extCyclicHamming8 g1Bin ∧
+    slice0 8 (join3 8 u v z) + slice1 8 (join3 8 u v z) + slice2 8 (join3 8 u v z) ∈
       extCyclicHamming8 g2Bin
-  simpa [slice_join3] using ⟨h1, h2, h3⟩
+  simpa using ⟨h1, h2, h3⟩
 
 end TurynDecomposition
 
@@ -689,81 +516,55 @@ private lemma extBinaryGolay24_finrank_and_dual :
   have hfr : Module.finrank (ZMod 2) extBinaryGolay24 = 12 := by
     rw [← range_turynMap, LinearMap.finrank_range_of_inj turynMap_injective,
       Module.finrank_fin_fun]
-  have hH1 := extCyclicHamming8_g1_props
-  have hH2 := extCyclicHamming8_g2_props
   have horth_t : ∀ t₁ t₂ : Fin 12 → ZMod 2, dotProduct (turynMap t₁) (turynMap t₂) = 0 := by
     intro t₁ t₂
     obtain ⟨a₁, b₁, x₁, ha₁, hb₁, hx₁, ht₁⟩ := turynMap_decomp t₁
     obtain ⟨a₂, b₂, x₂, ha₂, hb₂, hx₂, ht₂⟩ := turynMap_decomp t₂
-    rw [ht₁, ht₂, join3_dotProduct, zmod2_turyn_dot_eq, hH1.dot_eq_zero a₁ ha₁ b₂ hb₂,
-      hH1.dot_eq_zero b₁ hb₁ a₂ ha₂, hH2.dot_eq_zero x₁ hx₁ x₂ hx₂, add_zero, add_zero]
-  have hdual : ∀ y : Fin 24 → ZMod 2,
-      (∀ c ∈ extBinaryGolay24, dotProduct c y = 0) ↔ y ∈ extBinaryGolay24 := by
-    rw [← range_turynMap]
-    exact selfDual_of_range_injective turynMap turynMap_injective rfl horth_t
-  exact ⟨hfr, hdual⟩
+    rw [ht₁, ht₂, join3_dotProduct, zmod2_turyn_dot_eq,
+      extCyclicHamming8_g1_props.dot_eq_zero a₁ ha₁ b₂ hb₂,
+      extCyclicHamming8_g1_props.dot_eq_zero b₁ hb₁ a₂ ha₂,
+      extCyclicHamming8_g2_props.dot_eq_zero x₁ hx₁ x₂ hx₂, add_zero, add_zero]
+  exact ⟨hfr, range_turynMap ▸ selfDual_of_range_injective turynMap turynMap_injective rfl horth_t⟩
 
 private lemma extBinaryGolay24_wt4 : ∀ c ∈ extBinaryGolay24, 4 ∣ codeWordWeight c := by
   have hH1 := extCyclicHamming8_g1_props
   have hH2 := extCyclicHamming8_g2_props
-  have hdual := extBinaryGolay24_finrank_and_dual.right
   intro c hc
   rw [← range_turynMap] at hc
   obtain ⟨t, rfl⟩ := hc
   obtain ⟨a, b, x, ha, hb, hx, ht⟩ := turynMap_decomp t
-  -- Decompose `turynMap t` into three pairwise-orthogonal doubly-even codewords.
-  have hsplit : turynMap t = join3 a 0 a + join3 0 b b + join3 x x x := by
+  have hsplit : turynMap t = join3 8 a 0 a + join3 8 0 b b + join3 8 x x x := by
     rw [ht]
     funext i
-    simp only [Pi.add_apply]
-    unfold join3
+    simp only [Pi.add_apply, join3]
     split_ifs <;> simp
-  have hw1 : 4 ∣ codeWordWeight (join3 a 0 a) := by
-    rw [join3_weight, codeWordWeight_zero, add_zero]
-    have ha4 := hH1.dvd_four_weight a ha
+  have hw1 : 4 ∣ codeWordWeight (join3 8 a 0 a) := by
+    have := hH1.dvd_four_weight a ha
+    rw [join3_weight, codeWordWeight_zero]
     omega
-  have hw2 : 4 ∣ codeWordWeight (join3 0 b b) := by
-    rw [join3_weight, codeWordWeight_zero, zero_add]
-    have hb4 := hH1.dvd_four_weight b hb
+  have hw2 : 4 ∣ codeWordWeight (join3 8 0 b b) := by
+    have := hH1.dvd_four_weight b hb
+    rw [join3_weight, codeWordWeight_zero]
     omega
-  have hw3 : 4 ∣ codeWordWeight (join3 x x x) := by
+  have hw3 : 4 ∣ codeWordWeight (join3 8 x x x) := by
+    have := hH2.dvd_four_weight x hx
     rw [join3_weight]
-    have hx4 := hH2.dvd_four_weight x hx
     omega
-  have ho12 : dotProduct (join3 a 0 a) (join3 0 b b) = 0 := by
+  have ho12 : dotProduct (join3 8 a 0 a) (join3 8 0 b b) = 0 := by
     rw [join3_dotProduct, dotProduct_zero, zero_dotProduct, zero_add, zero_add]
     exact hH1.dot_eq_zero a ha b hb
-  have hmem12 : join3 a 0 a + join3 0 b b ∈ extBinaryGolay24 :=
+  have hmem12 : join3 8 a 0 a + join3 8 0 b b ∈ extBinaryGolay24 :=
     extBinaryGolay24.add_mem
       (join3_mem_extBinaryGolay24 (by simpa using ha)
         (by simp [CharTwo.add_self_eq_zero]) (by simp [CharTwo.add_self_eq_zero]))
       (join3_mem_extBinaryGolay24 (by simp [CharTwo.add_self_eq_zero])
         (by simpa using hb) (by simp [CharTwo.add_self_eq_zero]))
-  have hmem3 : join3 x x x ∈ extBinaryGolay24 :=
+  have hmem3 : join3 8 x x x ∈ extBinaryGolay24 :=
     join3_mem_extBinaryGolay24 (by simp [CharTwo.add_self_eq_zero])
-      (by simp [CharTwo.add_self_eq_zero])
-      (by simpa [CharTwo.add_self_eq_zero] using hx)
-  have ho123 : dotProduct (join3 a 0 a + join3 0 b b) (join3 x x x) = 0 :=
-    (hdual _).mpr hmem3 _ hmem12
+      (by simp [CharTwo.add_self_eq_zero]) (by simpa [CharTwo.add_self_eq_zero] using hx)
   rw [hsplit]
-  exact four_dvd_codeWordWeight_add (four_dvd_codeWordWeight_add hw1 hw2 ho12) hw3 ho123
-
-private lemma nat_triple_even_sum4 {a b c : ℕ} (hsum : a + b + c = 4)
-    (ha : a % 2 = 0) (hb : b % 2 = 0) (hc : c % 2 = 0) :
-    (a = 4 ∧ b = 0 ∧ c = 0) ∨ (a = 0 ∧ b = 4 ∧ c = 0) ∨ (a = 0 ∧ b = 0 ∧ c = 4) ∨
-    (a = 2 ∧ b = 2 ∧ c = 0) ∨ (a = 2 ∧ b = 0 ∧ c = 2) ∨ (a = 0 ∧ b = 2 ∧ c = 2) := by
-  have ha' : a = 0 ∨ a = 2 ∨ a = 4 := by omega
-  have hb' : b = 0 ∨ b = 2 ∨ b = 4 := by omega
-  rcases ha' with rfl | rfl | rfl <;> rcases hb' with rfl | rfl | rfl
-  · exact Or.inr (Or.inr (Or.inl (by omega)))
-  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (by omega)))))
-  · exact Or.inr (Or.inl (by omega))
-  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (by omega)))))
-  · exact Or.inr (Or.inr (Or.inr (Or.inl (by omega))))
-  · omega
-  · exact Or.inl (by omega)
-  · omega
-  · omega
+  exact four_dvd_codeWordWeight_add (four_dvd_codeWordWeight_add hw1 hw2 ho12) hw3
+    ((extBinaryGolay24_finrank_and_dual.right _).mpr hmem3 _ hmem12)
 
 private lemma hamming8_inter_weight_ne_four {w : Fin 8 → ZMod 2}
     (h1 : w ∈ extCyclicHamming8 g1Bin) (h2 : w ∈ extCyclicHamming8 g2Bin)
@@ -776,69 +577,63 @@ private lemma hamming8_inter_weight_ne_four {w : Fin 8 → ZMod 2}
 
 private lemma extBinaryGolay24_min8 :
     ∀ c ∈ extBinaryGolay24, c ≠ 0 → 8 ≤ codeWordWeight c := by
-  have hH1 := extCyclicHamming8_g1_props
-  have hH2 := extCyclicHamming8_g2_props
   intro c hc hne
   have h4 := extBinaryGolay24_wt4 c hc
   have hpos : 0 < codeWordWeight c := Nat.pos_of_ne_zero (mt codeWordWeight_eq_zero.mp hne)
   by_contra hlt
-  have hwc4 : codeWordWeight c = 4 := by omega
-  set u := slice0 c
-  set v := slice1 c
-  set z := slice2 c
-  have hcs : c = join3 u v z := (join3_slice c).symm
-  have hsum : codeWordWeight u + codeWordWeight v + codeWordWeight z = 4 := by
-    rw [← join3_weight, ← hcs, hwc4]
+  have hsum : codeWordWeight (slice0 8 c) + codeWordWeight (slice1 8 c) +
+      codeWordWeight (slice2 8 c) = 4 := by
+    rw [← join3_weight, join3_slice]
+    omega
   rcases hc with ⟨hvz, huz, huvz⟩
-  change v + z ∈ extCyclicHamming8 g1Bin at hvz
-  change u + z ∈ extCyclicHamming8 g1Bin at huz
-  change u + v + z ∈ extCyclicHamming8 g2Bin at huvz
-  have h4vz : 4 ∣ codeWordWeight (v + z) := hH1.dvd_four_weight _ hvz
-  have h4uz : 4 ∣ codeWordWeight (u + z) := hH1.dvd_four_weight _ huz
-  have h4uvz : 4 ∣ codeWordWeight (u + v + z) := hH2.dvd_four_weight _ huvz
+  change slice1 8 c + slice2 8 c ∈ extCyclicHamming8 g1Bin at hvz
+  change slice0 8 c + slice2 8 c ∈ extCyclicHamming8 g1Bin at huz
+  change slice0 8 c + slice1 8 c + slice2 8 c ∈ extCyclicHamming8 g2Bin at huvz
+  generalize slice0 8 c = u, slice1 8 c = v, slice2 8 c = z at hsum hvz huz huvz
+  clear h4 hpos hlt c hne
+  have h4vz := extCyclicHamming8_g1_props.dvd_four_weight _ hvz
+  have h4uz := extCyclicHamming8_g1_props.dvd_four_weight _ huz
+  have h4uvz := extCyclicHamming8_g2_props.dvd_four_weight _ huvz
   have hp1 := even_codeWordWeight_add_zmod2 v z
   have hp2 := even_codeWordWeight_add_zmod2 u z
   have hp3 := even_codeWordWeight_add_zmod2 (u + v) z
   have hp4 := even_codeWordWeight_add_zmod2 u v
-  have heu : codeWordWeight u % 2 = 0 := by omega
-  have hev : codeWordWeight v % 2 = 0 := by omega
-  have hez : codeWordWeight z % 2 = 0 := by omega
-  have hcases := nat_triple_even_sum4 hsum heu hev hez
-  rcases hcases with ⟨hu4, hv0, hz0⟩ | ⟨hu0, hv4, hz0⟩ | ⟨hu0, hv0, hz4⟩ |
-      ⟨hu2, hv2, hz0⟩ | ⟨hu2, hv0, hz2⟩ | ⟨hu0, hv2, hz2⟩
-  · rw [codeWordWeight_eq_zero.mp hz0, add_zero] at huz
-    rw [codeWordWeight_eq_zero.mp hv0, codeWordWeight_eq_zero.mp hz0, add_zero, add_zero] at huvz
-    exact hamming8_inter_weight_ne_four huz huvz hu4
-  · rw [codeWordWeight_eq_zero.mp hz0, add_zero] at hvz
-    rw [codeWordWeight_eq_zero.mp hu0, codeWordWeight_eq_zero.mp hz0, zero_add, add_zero] at huvz
-    exact hamming8_inter_weight_ne_four hvz huvz hv4
-  · rw [codeWordWeight_eq_zero.mp hv0, zero_add] at hvz
-    rw [codeWordWeight_eq_zero.mp hu0, codeWordWeight_eq_zero.mp hv0, zero_add, zero_add] at huvz
-    exact hamming8_inter_weight_ne_four hvz huvz hz4
-  · rw [codeWordWeight_eq_zero.mp hz0, add_zero] at h4vz
+  have hpar : codeWordWeight u % 2 = 0 ∧ codeWordWeight v % 2 = 0 ∧ codeWordWeight z % 2 = 0 := by
     omega
-  · rw [codeWordWeight_eq_zero.mp hv0, zero_add] at h4vz
-    omega
-  · rw [codeWordWeight_eq_zero.mp hu0, zero_add] at h4uz
-    omega
+  have hcases : (codeWordWeight u = 4 ∧ v = 0 ∧ z = 0) ∨
+      (u = 0 ∧ codeWordWeight v = 4 ∧ z = 0) ∨ (u = 0 ∧ v = 0 ∧ codeWordWeight z = 4) ∨
+      (codeWordWeight v = 2 ∧ z = 0) ∨ (v = 0 ∧ codeWordWeight z = 2) ∨
+      (u = 0 ∧ codeWordWeight z = 2) := by
+    clear hp1 hp2 hp3 hp4 h4uvz h4vz h4uz
+    simp only [← codeWordWeight_eq_zero]
+    rcases (by omega : codeWordWeight u = 0 ∨ codeWordWeight u = 2 ∨ codeWordWeight u = 4) with
+        ha | ha | ha <;>
+      rcases (by omega : codeWordWeight v = 0 ∨ codeWordWeight v = 2 ∨ codeWordWeight v = 4) with
+        hb | hb | hb <;>
+      omega
+  rcases hcases with ⟨hu4, rfl, rfl⟩ | ⟨rfl, hv4, rfl⟩ | ⟨rfl, rfl, hz4⟩ |
+      ⟨hv2, rfl⟩ | ⟨rfl, hz2⟩ | ⟨rfl, hz2⟩
+  · exact hamming8_inter_weight_ne_four
+      (add_zero u ▸ huz) (add_zero u ▸ add_zero (u + 0) ▸ huvz) hu4
+  · exact hamming8_inter_weight_ne_four
+      (add_zero v ▸ hvz) (zero_add v ▸ add_zero (0 + v) ▸ huvz) hv4
+  · exact hamming8_inter_weight_ne_four (zero_add z ▸ hvz)
+      (zero_add z ▸ zero_add (0 : Fin 8 → ZMod 2) ▸ huvz) hz4
+  · exact absurd (add_zero v ▸ h4vz) (by omega)
+  · exact absurd (zero_add z ▸ h4vz) (by omega)
+  · exact absurd (zero_add z ▸ h4uz) (by omega)
 
 private lemma extBinaryGolay24_core : ExtBinaryGolayCore := by
   have hones : (fun _ : Fin 24 => (1 : ZMod 2)) ∈ extBinaryGolay24 := by
-    change slice1 (fun _ => 1) + slice2 (fun _ => 1) ∈ extCyclicHamming8 g1Bin ∧
-      slice0 (fun _ => 1) + slice2 (fun _ => 1) ∈ extCyclicHamming8 g1Bin ∧
-      slice0 (fun _ => 1) + slice1 (fun _ => 1) + slice2 (fun _ => 1) ∈ extCyclicHamming8 g2Bin
-    have h11 : (fun _ : Fin 8 => (1 : ZMod 2)) + (fun _ => 1) = 0 := CharTwo.add_self_eq_zero _
-    refine ⟨?_, ?_, ?_⟩
-    · change (fun _ : Fin 8 => (1 : ZMod 2)) + (fun _ => 1) ∈ extCyclicHamming8 g1Bin
-      rw [h11]
-      exact (extCyclicHamming8 g1Bin).zero_mem
-    · change (fun _ : Fin 8 => (1 : ZMod 2)) + (fun _ => 1) ∈ extCyclicHamming8 g1Bin
-      rw [h11]
-      exact (extCyclicHamming8 g1Bin).zero_mem
-    · change (fun _ : Fin 8 => (1 : ZMod 2)) + (fun _ => 1) + (fun _ => 1) ∈
-        extCyclicHamming8 g2Bin
-      rw [h11, zero_add]
-      exact allOnes8_mem_g2
+    have heq : (fun _ : Fin 24 => (1 : ZMod 2)) =
+        join3 8 (fun _ => 1) (fun _ => 1) (fun _ => 1) := by
+      funext i
+      simp only [join3]
+      split_ifs <;> rfl
+    rw [heq]
+    exact join3_mem_extBinaryGolay24
+      (by simp [CharTwo.add_self_eq_zero]) (by simp [CharTwo.add_self_eq_zero])
+      (by simpa [CharTwo.add_self_eq_zero] using allOnes8_mem_g2)
   exact ⟨extBinaryGolay24_finrank_and_dual.left, extBinaryGolay24_finrank_and_dual.right,
     extBinaryGolay24_wt4, extBinaryGolay24_min8, hones⟩
 
@@ -877,11 +672,7 @@ theorem mem_binaryGolayOctads_iff [DecidablePred (· ∈ extBinaryGolay24)] {B :
       ∃ c ∈ extBinaryGolay24, codeWordWeight c = 8 ∧
         (univ.filter fun i : Fin 24 => c i ≠ 0) = B := by
   simp only [binaryGolayOctads, Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
-  constructor
-  · rintro ⟨c, hc, rfl⟩
-    exact ⟨c, hc.left, hc.right, rfl⟩
-  · rintro ⟨c, hcG, hwt, rfl⟩
-    exact ⟨c, ⟨hcG, hwt⟩, rfl⟩
+  exact ⟨fun ⟨c, ⟨hc, hw⟩, h⟩ => ⟨c, hc, hw, h⟩, fun ⟨c, hc, hw, h⟩ => ⟨c, ⟨hc, hw⟩, h⟩⟩
 
 /-- The `759` octads of `extBinaryGolay24` form the Steiner system `S(5, 8, 24)`. -/
 theorem octads_isSteinerSystem [DecidablePred (· ∈ extBinaryGolay24)] :
@@ -900,31 +691,23 @@ theorem octads_isSteinerSystem [DecidablePred (· ∈ extBinaryGolay24)] :
           ext i
           simp only [mem_filter, mem_univ, true_and, mem_erase, z]
           by_cases h : p.succAbove i ∈ T <;> simp [h]
-        change (univ.filter fun i : Fin 23 => z i ≠ 0).card = 4
-        rw [hfilt, card_filter_succAbove_mem p (T.erase p) (Finset.notMem_erase p T),
+        rw [codeWordWeight, hfilt,
+          card_filter_succAbove_mem p (T.erase p) (Finset.notMem_erase p T),
           Finset.card_erase_of_mem hpT, hTcard]
       obtain ⟨c, hcG, hdist, hc_ne, hfc_le7, hwp⟩ := exists_puncture_closest_codeword
         extBinaryGolay24 p (binaryGolay23_at p).isPerfectCode (by omega : 3 < codeWordWeight z)
       have hc_ge8 : 8 ≤ codeWordWeight c := hcore.minWeight_ge c hcG hc_ne
       set f := punctureLin (ZMod 2) p
-      have hcp : c p ≠ 0 := by
-        intro h0
-        simp only [h0, ne_eq, not_true_eq_false, ite_false, add_zero] at hwp
-        omega
-      have hwc8 : codeWordWeight c = 8 := by
-        simp only [hcp, ne_eq, not_false_eq_true, ite_true] at hwp
-        omega
-      have hwfc7 : codeWordWeight (f c) = 7 := by
-        simp only [hcp, ne_eq, not_false_eq_true, ite_true] at hwp
-        omega
-      refine ⟨c, hcG, hwc8, ?_⟩
+      have hcp : c p ≠ 0 := by split_ifs at hwp with h <;> first | exact h | omega
+      have hwc8 : codeWordWeight c = 8 ∧ codeWordWeight (f c) = 7 := by split_ifs at hwp <;> omega
+      refine ⟨c, hcG, hwc8.1, ?_⟩
       have hadd := codeWordWeight_add_zmod2 z (f c)
       have hdz := codeWordDist_zmod2_eq_weight_add z (f c)
       have hinter_eq :
           (univ.filter fun i : Fin 23 => z i ≠ 0 ∧ f c i ≠ 0) =
             (univ.filter fun i : Fin 23 => z i ≠ 0) :=
         Finset.eq_of_subset_of_card_le
-          (fun i hi => Finset.mem_filter.mpr ⟨mem_univ i, (Finset.mem_filter.mp hi).right.left⟩)
+          (fun _ h => Finset.mem_filter.mpr ⟨mem_univ _, (Finset.mem_filter.mp h).2.1⟩)
           (by
             change codeWordWeight z ≤ _
             omega)
@@ -934,33 +717,20 @@ theorem octads_isSteinerSystem [DecidablePred (· ∈ extBinaryGolay24)] :
       · exact hqp ▸ hcp
       · obtain ⟨i, rfl⟩ := Fin.exists_succAbove_eq hqp
         have hi : i ∈ univ.filter fun k : Fin 23 => z k ≠ 0 := by simp [z, hqT]
-        rw [← hinter_eq] at hi
-        exact (Finset.mem_filter.mp hi).right.right
+        exact (Finset.mem_filter.mp (hinter_eq ▸ hi)).2.2
     · -- Uniqueness: two distinct octads sharing `≥ 5` coordinates would have sum weight `< 8`.
       intro T hTcard c₂ c hc₂G hwc₂8 hcG hwc8 hTB hTsub
       by_contra hne
       have hcne : c₂ ≠ c := fun heq => hne (by rw [heq])
-      have hdiff_ne : c₂ + c ≠ 0 := by
-        intro h0
-        apply hcne
-        funext i
-        have hi : c₂ i + c i = 0 := congr_fun h0 i
-        rcases ZMod.eq_zero_or_one (c₂ i) with ha | ha <;>
-          rcases ZMod.eq_zero_or_one (c i) with hb | hb
-        · rw [ha, hb]
-        · rw [ha, hb] at hi
-          exact absurd hi (by decide)
-        · rw [ha, hb] at hi
-          exact absurd hi (by decide)
-        · rw [ha, hb]
       have hdiff8 : 8 ≤ codeWordWeight (c₂ + c) :=
-        hcore.minWeight_ge (c₂ + c) (extBinaryGolay24.add_mem hc₂G hcG) hdiff_ne
+        hcore.minWeight_ge (c₂ + c) (extBinaryGolay24.add_mem hc₂G hcG)
+          (mt CharTwo.add_eq_zero.mp hcne)
       have hadd := codeWordWeight_add_zmod2 c₂ c
       have h5 : 5 ≤ (univ.filter fun i : Fin 24 => c₂ i ≠ 0 ∧ c i ≠ 0).card := by
         rw [← hTcard]
-        exact Finset.card_le_card fun i hi =>
-          Finset.mem_filter.mpr ⟨mem_univ i,
-            (Finset.mem_filter.mp (hTB hi)).right, (Finset.mem_filter.mp (hTsub hi)).right⟩
+        exact Finset.card_le_card fun i hi => Finset.mem_filter.mpr
+          ⟨mem_univ i, (Finset.mem_filter.mp (hTB hi)).right,
+            (Finset.mem_filter.mp (hTsub hi)).right⟩
       omega
   exact ⟨card_of_isSteinerSystem_eq hS (by decide) (by decide), hS⟩
 
@@ -969,10 +739,6 @@ theorem exists_steinerSystem_5_8_24 :
     ∃ ℬ : Finset (Finset (Fin 24)), ℬ.card = 759 ∧ IsSteinerSystem 5 8 24 ℬ := by
   classical
   exact ⟨binaryGolayOctads, octads_isSteinerSystem⟩
-
-private lemma zmod2_one_add_ind (x : ZMod 2) :
-    (if x + 1 ≠ 0 then 1 else 0) + (if x ≠ 0 then 1 else 0) = 1 := by
-  rcases ZMod.eq_zero_or_one x with rfl | rfl <;> decide
 
 /-- Extended binary Golay `[24, 12, 8]_2` properties: dimension `12`, self-duality, doubly-even
 weights, minimum weight `8`, and exact weight distribution `(1, 759, 2576, 759, 1)`. -/
@@ -992,85 +758,60 @@ theorem extBinaryGolay24_properties [DecidablePred (· ∈ extBinaryGolay24)] :
       c ∈ extBinaryGolay24 ∧ codeWordWeight c = 24).card = 1 := by
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have hcore := extBinaryGolay24_core
-  -- Count weight-`8` codewords via the injective support map onto the `759` octads.
   have hA8 : (univ.filter fun c : Fin 24 → ZMod 2 =>
       c ∈ extBinaryGolay24 ∧ codeWordWeight c = 8).card = 759 := by
-    have ho := octads_isSteinerSystem.left
-    unfold binaryGolayOctads at ho
-    rw [Finset.card_image_of_injOn] at ho
+    have ho := octads_isSteinerSystem.1
+    rw [binaryGolayOctads, Finset.card_image_of_injOn] at ho
     · exact ho
     · intro c₁ _ c₂ _ heq
       funext i
-      have hiff : c₁ i ≠ 0 ↔ c₂ i ≠ 0 := by
-        have h := Finset.ext_iff.mp heq i
-        simpa using h
-      rcases ZMod.eq_zero_or_one (c₁ i) with ha | ha <;>
-        rcases ZMod.eq_zero_or_one (c₂ i) with hb | hb <;>
-        simp [ha, hb] at hiff ⊢
-  -- Complementing by the all-ones codeword pairs weight `w` with weight `24 - w`.
+      have hiff := Finset.ext_iff.mp heq i
+      simp only [mem_filter, mem_univ, true_and, Cslib.ForMathlib.ZMod.ne_zero_iff_eq_one] at hiff
+      rcases ZMod.eq_zero_or_one (c₁ i) with h1 | h1 <;>
+        rcases ZMod.eq_zero_or_one (c₂ i) with h2 | h2 <;> simp_all
   let ones : Fin 24 → ZMod 2 := fun _ => 1
   have hones : ones ∈ extBinaryGolay24 := hcore.allOnes_mem
-  have hones_add : ones + ones = 0 := CharTwo.add_self_eq_zero ones
-  have hwt_add_ones : ∀ c : Fin 24 → ZMod 2, codeWordWeight (c + ones) = 24 - codeWordWeight c := by
-    intro c
-    have hsum : codeWordWeight (c + ones) + codeWordWeight c = 24 := by
-      unfold codeWordWeight
-      simp_rw [Finset.card_filter]
-      rw [← Finset.sum_add_distrib]
-      have h1 : ∀ i : Fin 24,
-          (if (c + ones) i ≠ 0 then 1 else 0) + (if c i ≠ 0 then 1 else 0) = 1 :=
-        fun i => zmod2_one_add_ind (c i)
-      rw [Finset.sum_congr rfl fun i _ => h1 i]
-      simp
+  have hwt_add_ones : ∀ c : Fin 24 → ZMod 2,
+      codeWordWeight (c + ones) = 24 - codeWordWeight c := fun c => by
+    have hadd := codeWordWeight_add_zmod2 c ones
+    have hone : codeWordWeight ones = 24 := by simp [ones, codeWordWeight]
+    have hinter : (univ.filter fun i : Fin 24 => c i ≠ 0 ∧ ones i ≠ 0).card = codeWordWeight c := by
+      simp [ones, codeWordWeight]
     omega
-  have hsymm : ∀ w : ℕ, w ≤ 24 →
+  have hsymm : ∀ w ≤ 24,
       (univ.filter fun c : Fin 24 → ZMod 2 =>
         c ∈ extBinaryGolay24 ∧ codeWordWeight c = 24 - w).card =
-      (univ.filter fun c : Fin 24 → ZMod 2 =>
-        c ∈ extBinaryGolay24 ∧ codeWordWeight c = w).card := by
-    intro w hw
-    refine Finset.card_bij (fun c _ => c + ones) ?_ ?_ ?_
-    · intro c hc
-      rcases (Finset.mem_filter.mp hc).right with ⟨hcG, hwc⟩
-      exact Finset.mem_filter.mpr ⟨mem_univ _, extBinaryGolay24.add_mem hcG hones, by
-        rw [hwt_add_ones, hwc]
-        omega⟩
-    · intro c₁ _ c₂ _ heq
-      have h := congr_arg (· + ones) heq
-      simpa [add_assoc, hones_add] using h
-    · intro c hc
-      rcases (Finset.mem_filter.mp hc).right with ⟨hcG, hwc⟩
-      refine ⟨c + ones, Finset.mem_filter.mpr ⟨mem_univ _, extBinaryGolay24.add_mem hcG hones, by
-        rw [hwt_add_ones, hwc]⟩, ?_⟩
-      simp [add_assoc, hones_add]
+      (univ.filter fun c : Fin 24 → ZMod 2 => c ∈ extBinaryGolay24 ∧ codeWordWeight c = w).card :=
+    fun w hw => Finset.card_bij (fun c _ => c + ones)
+      (fun c hc => by
+        rcases (Finset.mem_filter.mp hc).2 with ⟨hcG, hwc⟩
+        exact Finset.mem_filter.mpr ⟨mem_univ _, extBinaryGolay24.add_mem hcG hones, by
+          rw [hwt_add_ones, hwc, Nat.sub_sub_self hw]⟩)
+      (fun _ _ _ _ h => add_right_cancel h)
+      (fun c hc => by
+        rcases (Finset.mem_filter.mp hc).2 with ⟨hcG, hwc⟩
+        exact ⟨c + ones, Finset.mem_filter.mpr ⟨mem_univ _, extBinaryGolay24.add_mem hcG hones, by
+          rw [hwt_add_ones, hwc]⟩, by simp [add_assoc, CharTwo.add_self_eq_zero]⟩)
   have hA0 := card_submodule_weight_zero extBinaryGolay24
-  have hA24 : (univ.filter fun c : Fin 24 → ZMod 2 =>
-      c ∈ extBinaryGolay24 ∧ codeWordWeight c = 24).card = 1 := by
-    simpa using (hsymm 0 (by omega)).trans hA0
-  have hA16 : (univ.filter fun c : Fin 24 → ZMod 2 =>
-      c ∈ extBinaryGolay24 ∧ codeWordWeight c = 16).card = 759 := by
-    simpa using (hsymm 8 (by omega)).trans hA8
-  -- Deduce the weight-`12` count `2576` from total cardinality `2^12 = 4096`.
+  have hA24 := (hsymm 0 (by omega)).trans hA0
+  have hA16 := (hsymm 8 (by omega)).trans hA8
   have hA12 : (univ.filter fun c : Fin 24 → ZMod 2 =>
       c ∈ extBinaryGolay24 ∧ codeWordWeight c = 12).card = 2576 := by
     have htot : (univ.filter fun c : Fin 24 → ZMod 2 => c ∈ extBinaryGolay24).card = 4096 := by
       rw [card_finset_of_submodule, hcore.finrank_eq, ZMod.card]
       rfl
-    have hws : ∀ c ∈ extBinaryGolay24, codeWordWeight c ∈ ({0, 8, 12, 16, 24} : Finset ℕ) := by
-      intro c hcG
+    have hws : ∀ c ∈ extBinaryGolay24,
+        codeWordWeight c ∈ ({0, 8, 12, 16, 24} : Finset ℕ) := fun c hcG => by
       have h4 := hcore.dvd_four_weight c hcG
       have hle24 : codeWordWeight c ≤ 24 := codeWordDist_le_length c 0
       have hge8 := weight_zero_or_ge_of_minWeight (hcore.minWeight_ge c hcG)
-      have hge8' := weight_zero_or_ge_of_minWeight
+      have hge8' := hwt_add_ones c ▸ weight_zero_or_ge_of_minWeight
         (hcore.minWeight_ge (c + ones) (extBinaryGolay24.add_mem hcG hones))
-      rw [hwt_add_ones] at hge8'
       simp only [mem_insert, mem_singleton]
       omega
     have hcard_eq := card_filter_mem_eq_sum_weightCount extBinaryGolay24 {0, 8, 12, 16, 24} hws
-    have hsum5 : ∀ f : ℕ → ℕ,
-        ∑ w ∈ ({0, 8, 12, 16, 24} : Finset ℕ), f w = f 0 + f 8 + f 12 + f 16 + f 24 :=
-      fun _ => by simp [add_assoc]
-    rw [htot, hsum5, hA0, hA8, hA16, hA24] at hcard_eq
+    simp only [Finset.sum_insert, Finset.mem_insert, Finset.mem_singleton, Finset.sum_singleton,
+      Nat.reduceEqDiff, or_self, not_false_eq_true, htot, hA0, hA8, hA16, hA24] at hcard_eq
     omega
   exact ⟨hcore.finrank_eq, hcore.selfDual, hcore.dvd_four_weight, hcore.minWeight_ge,
     hA8, hA12, hA16, hA24⟩
