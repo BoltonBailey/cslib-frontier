@@ -100,20 +100,17 @@ private lemma posDiscrTerm_nonneg {u v : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) :
 private lemma posDiscrTerm_le_max_sub {u v : ℝ} (hv : 0 ≤ v) :
     posDiscrTerm u v ≤ max 0 (u - v) := by
   unfold posDiscrTerm
-  by_cases h : u ≤ v
+  rcases le_or_gt u v with h | h
   · simp [max_eq_left (sub_nonpos.mpr h)]
-  · push Not at h
-    rw [max_eq_right (sub_nonneg.mpr h.le), sq, mul_div_assoc]
-    have hfrac : (u - v) / (u + v) ≤ 1 := (div_le_one (by linarith)).mpr (by linarith)
-    nlinarith
+  · rw [max_eq_right (sub_nonneg.mpr h.le), sq, mul_div_assoc]
+    exact mul_le_of_le_one_right (by linarith) ((div_le_one (by linarith)).mpr (by linarith))
 
 private lemma posDiscrTerm_eq_ite (u v : ℝ) :
     posDiscrTerm u v = if v < u then (u - v) ^ 2 / (u + v) else 0 := by
   unfold posDiscrTerm
   split_ifs with h
   · rw [max_eq_right (sub_nonneg.mpr h.le)]
-  · push Not at h
-    simp [max_eq_left (sub_nonpos.mpr h)]
+  · simp [max_eq_left (sub_nonpos.mpr (not_lt.mp h))]
 
 private lemma posDiscrTerm_smul {c u v : ℝ} (hc : 0 ≤ c) :
     posDiscrTerm (c * u) (c * v) = c * posDiscrTerm u v := by
@@ -122,12 +119,7 @@ private lemma posDiscrTerm_smul {c u v : ℝ} (hc : 0 ≤ c) :
   · simp
   · have hmax : max 0 (c * u - c * v) = c * max 0 (u - v) := by
       simpa only [mul_zero, mul_sub] using (mul_max_of_nonneg 0 (u - v) hc).symm
-    rw [hmax]
-    by_cases huv : u + v = 0
-    · have hcu : c * u + c * v = 0 := by linear_combination c * huv
-      simp [huv, hcu]
-    · have hcu : c * u + c * v = c * (u + v) := by ring
-      rw [hcu, mul_pow, sq c, mul_assoc, mul_div_mul_left _ _ hcpos.ne', mul_div_assoc]
+    rw [hmax, ← mul_add, mul_pow, sq c, mul_assoc, mul_div_mul_left _ _ hcpos.ne', mul_div_assoc]
 
 private lemma posDiscrTerm_add_le {u₁ v₁ u₂ v₂ : ℝ}
     (hu₁ : 0 ≤ u₁) (hv₁ : 0 ≤ v₁) (hu₂ : 0 ≤ u₂) (hv₂ : 0 ≤ v₂) :
@@ -136,53 +128,41 @@ private lemma posDiscrTerm_add_le {u₁ v₁ u₂ v₂ : ℝ}
     max_le (add_nonneg (le_max_left _ _) (le_max_left _ _))
       (by linarith [le_max_right 0 (u₁ - v₁), le_max_right 0 (u₂ - v₂)])
   unfold posDiscrTerm
-  by_cases hd₁ : u₁ + v₁ = 0
+  rcases (add_nonneg hu₁ hv₁).eq_or_lt with hd₁ | hp₁
   · simp [show u₁ = 0 by linarith, show v₁ = 0 by linarith]
-  · by_cases hd₂ : u₂ + v₂ = 0
-    · simp [show u₂ = 0 by linarith, show v₂ = 0 by linarith]
-    · have hp₁ : 0 < u₁ + v₁ := lt_of_le_of_ne (add_nonneg hu₁ hv₁) (Ne.symm hd₁)
-      have hp₂ : 0 < u₂ + v₂ := lt_of_le_of_ne (add_nonneg hu₂ hv₂) (Ne.symm hd₂)
-      have hsq := pow_le_pow_left₀ (le_max_left _ _) hle 2
-      calc
-        max 0 (u₁ + u₂ - (v₁ + v₂)) ^ 2 / (u₁ + u₂ + (v₁ + v₂))
-            ≤ (max 0 (u₁ - v₁) + max 0 (u₂ - v₂)) ^ 2 / ((u₁ + v₁) + (u₂ + v₂)) := by
-              rw [show u₁ + u₂ + (v₁ + v₂) = (u₁ + v₁) + (u₂ + v₂) by ring]
-              exact div_le_div_of_nonneg_right hsq (by positivity)
-        _ ≤ max 0 (u₁ - v₁) ^ 2 / (u₁ + v₁) + max 0 (u₂ - v₂) ^ 2 / (u₂ + v₂) := by
-              rw [div_add_div _ _ hp₁.ne' hp₂.ne', div_le_div_iff₀ (by positivity) (by positivity)]
-              nlinarith [sq_nonneg (max 0 (u₁ - v₁) * (u₂ + v₂) - max 0 (u₂ - v₂) * (u₁ + v₁))]
+  rcases (add_nonneg hu₂ hv₂).eq_or_lt with hd₂ | hp₂
+  · simp [show u₂ = 0 by linarith, show v₂ = 0 by linarith]
+  calc max 0 (u₁ + u₂ - (v₁ + v₂)) ^ 2 / (u₁ + u₂ + (v₁ + v₂))
+      ≤ (max 0 (u₁ - v₁) + max 0 (u₂ - v₂)) ^ 2 / ((u₁ + v₁) + (u₂ + v₂)) := by
+        rw [show u₁ + u₂ + (v₁ + v₂) = (u₁ + v₁) + (u₂ + v₂) by ring]
+        exact div_le_div_of_nonneg_right (pow_le_pow_left₀ (le_max_left _ _) hle 2) (by positivity)
+    _ ≤ max 0 (u₁ - v₁) ^ 2 / (u₁ + v₁) + max 0 (u₂ - v₂) ^ 2 / (u₂ + v₂) := by
+        rw [div_add_div _ _ hp₁.ne' hp₂.ne', div_le_div_iff₀ (by positivity) (by positivity)]
+        nlinarith [sq_nonneg (max 0 (u₁ - v₁) * (u₂ + v₂) - max 0 (u₂ - v₂) * (u₁ + v₁))]
 
 private lemma isFDivGen_posTriangularGen :
     IsFDivGen (fun t => max 0 (t - 1) ^ 2 / (t + 1)) 1 := by
-  have h1 : (1 : ℝ≥0∞) = ENNReal.ofReal 1 := ENNReal.ofReal_one.symm
-  rw [h1]
+  rw [show (1 : ℝ≥0∞) = ENNReal.ofReal 1 from ENNReal.ofReal_one.symm]
   refine IsFDivGen.of_sub_le zero_le_one ⟨convex_Ici 0, fun x hx y hy a b ha hb hab => ?_⟩
     (fun t ht => div_nonneg (sq_nonneg _) (by linarith)) fun t h ht hh => ?_
   · simp only [smul_eq_mul]
     calc max 0 (a * x + b * y - 1) ^ 2 / (a * x + b * y + 1)
-        = posDiscrTerm (a * x + b * y) (a * 1 + b * 1) := by
-          rw [mul_one, mul_one, hab]; rfl
+        = posDiscrTerm (a * x + b * y) (a * 1 + b * 1) := by rw [mul_one, mul_one, hab]; rfl
       _ ≤ posDiscrTerm (a * x) (a * 1) + posDiscrTerm (b * y) (b * 1) :=
-          posDiscrTerm_add_le (mul_nonneg ha hx) (mul_nonneg ha zero_le_one)
-            (mul_nonneg hb hy) (mul_nonneg hb zero_le_one)
+          posDiscrTerm_add_le (mul_nonneg ha hx) (by positivity) (mul_nonneg hb hy) (by positivity)
       _ = a * (max 0 (x - 1) ^ 2 / (x + 1)) + b * (max 0 (y - 1) ^ 2 / (y + 1)) := by
           rw [posDiscrTerm_smul ha, posDiscrTerm_smul hb]; rfl
-  · by_cases hth : t + h ≤ 1
+  · rcases le_or_gt (t + h) 1 with hth | hth
     · rw [max_eq_left (sub_nonpos.mpr hth), zero_pow two_ne_zero, zero_div]
       exact add_nonneg (div_nonneg (sq_nonneg _) (by linarith)) (by linarith)
-    · push Not at hth
-      rw [max_eq_right (sub_nonneg.mpr hth.le)]
+    · rw [max_eq_right (sub_nonneg.mpr hth.le), one_mul]
       rcases le_or_gt t 1 with ht1 | ht1
-      · rw [max_eq_left (sub_nonpos.mpr ht1), zero_pow two_ne_zero, zero_div, zero_add, one_mul]
-        rw [div_le_iff₀ (by linarith)]
+      · rw [max_eq_left (sub_nonpos.mpr ht1), zero_pow two_ne_zero, zero_div, zero_add,
+          div_le_iff₀ (by linarith)]
         nlinarith
-      · rw [max_eq_right (sub_nonneg.mpr ht1.le), one_mul]
-        have hdecomp (u : ℝ) (hu : 0 < u + 1) : (u - 1) ^ 2 / (u + 1) = u - 3 + 4 / (u + 1) := by
-          field_simp [hu.ne']; ring
-        rw [hdecomp (t + h) (by linarith), hdecomp t (by linarith)]
-        have hdiv : 4 / (t + h + 1) ≤ 4 / (t + 1) :=
-          div_le_div_of_nonneg_left (by norm_num) (by linarith) (by linarith)
-        linarith
+      · rw [max_eq_right (sub_nonneg.mpr ht1.le), ← sub_le_iff_le_add',
+          div_sub_div _ _ (by linarith) (by linarith), div_le_iff₀ (by positivity)]
+        nlinarith
 
 private lemma sq_sub_mul_div_add_le {u v f M : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v)
     (hf0 : 0 ≤ f) (hfM : f ≤ M) :
@@ -196,16 +176,35 @@ private lemma sq_sub_mul_div_add_le {u v f M : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v
         rw [posDiscrTerm, max_eq_right (sub_nonneg.mpr hle), div_mul_eq_mul_div]
         exact div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left hfM (sq_nonneg _)) hden.le
       linarith [mul_nonneg hv hf0]
-    · have h2 : (u - v) ^ 2 * f / (u + v) ≤ v * f := by
-        have hsq : (u - v) ^ 2 ≤ v * (u + v) := by nlinarith
-        exact (div_le_iff₀ hden).mpr (by nlinarith)
+    · have hsq : (u - v) ^ 2 ≤ v * (u + v) := by nlinarith
+      have h2 : (u - v) ^ 2 * f / (u + v) ≤ v * f :=
+        (div_le_iff₀ hden).mpr (by nlinarith [mul_le_mul_of_nonneg_right hsq hf0])
       linarith [mul_nonneg (posDiscrTerm_nonneg hu hv) hM]
+
+private lemma sum_abs_mul_sq_le_sum_div_mul {ι : Type*} (s : Finset ι) (a b d : ι → ℝ)
+    (hb : ∀ x ∈ s, 0 ≤ b x) (hd : ∀ x ∈ s, 0 ≤ d x) (hz : ∀ x ∈ s, d x = 0 → a x = 0) :
+    (∑ x ∈ s, |a x| * b x) ^ 2 ≤
+      (∑ x ∈ s, a x ^ 2 * b x / d x) * ∑ x ∈ s, d x * b x := by
+  have hrew (x : ι) (hx : x ∈ s) :
+      |a x| * b x = Real.sqrt (a x ^ 2 * b x / d x) * Real.sqrt (d x * b x) := by
+    rcases (hd x hx).eq_or_lt with h0 | hpos
+    · simp [← h0, hz x hx h0.symm]
+    · rw [← Real.sqrt_mul (div_nonneg (mul_nonneg (sq_nonneg _) (hb x hx)) hpos.le),
+        show a x ^ 2 * b x / d x * (d x * b x) = (a x * b x) ^ 2 by field_simp [hpos.ne'],
+        Real.sqrt_sq_eq_abs, abs_mul, abs_of_nonneg (hb x hx)]
+  calc (∑ x ∈ s, |a x| * b x) ^ 2
+      = (∑ x ∈ s, Real.sqrt (a x ^ 2 * b x / d x) * Real.sqrt (d x * b x)) ^ 2 := by
+        rw [Finset.sum_congr rfl hrew]
+    _ ≤ (∑ x ∈ s, Real.sqrt (a x ^ 2 * b x / d x) ^ 2) * ∑ x ∈ s, Real.sqrt (d x * b x) ^ 2 :=
+        Finset.sum_mul_sq_le_sq_mul_sq s _ _
+    _ = _ := by
+        congr 1 <;> exact Finset.sum_congr rfl fun x hx =>
+          Real.sq_sqrt (by have := hb x hx; have := hd x hx; positivity)
 
 private lemma le_add_two_mul_of_sq_le {η a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b)
     (h : η ^ 2 ≤ a * (b + η)) : η ≤ a + 2 * b := by
-  have hsqrt := Real.sqrt_le_sqrt (show (η - a / 2) ^ 2 ≤ (a / 2 + 2 * b) ^ 2 by nlinarith)
-  rw [Real.sqrt_sq_eq_abs, Real.sqrt_sq (by positivity)] at hsqrt
-  linarith [le_abs_self (η - a / 2)]
+  by_contra! hlt
+  nlinarith
 
 end Pointwise
 
@@ -287,29 +286,20 @@ theorem ofReal_posTriangularDiscr_eq_efDiv (μ ν : PMF α) :
       (summable_posDiscrTerm μ ν),
     efDiv_eq_tsum]
   refine tsum_congr fun x => ?_
-  unfold posDiscrTerm
   rcases eq_or_ne (ν x) 0 with hν | hν
-  · simp only [hν, ENNReal.toReal_zero, sub_zero, add_zero, efDivTerm_zero_right, one_mul,
-      max_eq_right (ENNReal.toReal_nonneg (a := μ x))]
+  · simp only [posDiscrTerm, hν, ENNReal.toReal_zero, sub_zero, add_zero, efDivTerm_zero_right,
+      one_mul, max_eq_right (ENNReal.toReal_nonneg (a := μ x))]
     rcases eq_or_ne (μ x) 0 with hμ | hμ
     · simp [hμ]
-    · have hμpos : 0 < (μ x).toReal := ENNReal.toReal_pos hμ (μ.apply_ne_top x)
-      rw [sq, mul_div_cancel_right₀ _ hμpos.ne', ENNReal.ofReal_toReal (μ.apply_ne_top x)]
-  · rw [efDivTerm_of_ne_zero _ _ hν]
-    have hνpos : 0 < (ν x).toReal := ENNReal.toReal_pos hν (ν.apply_ne_top x)
+    · rw [sq, mul_div_cancel_right₀ _ (ENNReal.toReal_pos hμ (μ.apply_ne_top x)).ne',
+        ENNReal.ofReal_toReal (μ.apply_ne_top x)]
+  · have hνpos : 0 < (ν x).toReal := ENNReal.toReal_pos hν (ν.apply_ne_top x)
+    rw [efDivTerm_of_ne_zero _ _ hν]
     conv_rhs => arg 1; rw [← ENNReal.ofReal_toReal (ν.apply_ne_top x)]
     rw [← ENNReal.ofReal_mul hνpos.le]
     congr 1
-    have hsub : (ν x).toReal * max 0 ((μ x).toReal / (ν x).toReal - 1) =
-        max 0 ((μ x).toReal - (ν x).toReal) := by
-      have hm := mul_max_of_nonneg 0 ((μ x).toReal / (ν x).toReal - 1) hνpos.le
-      rw [mul_zero, mul_sub, mul_div_cancel₀ _ hνpos.ne', mul_one] at hm
-      exact hm
-    have hden : (ν x).toReal * ((μ x).toReal / (ν x).toReal + 1) = (μ x).toReal + (ν x).toReal := by
-      rw [mul_add, mul_div_cancel₀ _ hνpos.ne', mul_one]
-    have hden_pos : 0 < (μ x).toReal / (ν x).toReal + 1 := by positivity
-    rw [← hsub, ← hden, mul_pow]
-    field_simp [hνpos.ne', hden_pos.ne']
+    simpa only [posDiscrTerm, mul_div_cancel₀ _ hνpos.ne', mul_one] using
+      posDiscrTerm_smul (u := (μ x).toReal / (ν x).toReal) (v := 1) hνpos.le
 
 /-! ### Total-Variation Sandwich Bounds (`dist` and `tvDist`) -/
 
@@ -331,58 +321,41 @@ private lemma posTriangularDiscr_le_tsum_max_sub (μ ν : PMF α) :
 
 private lemma tsum_max_sub_sq_div_two_le_posTriangularDiscr (μ ν : PMF α) :
     (∑' x, max 0 ((μ x).toReal - (ν x).toReal)) ^ 2 / 2 ≤ posTriangularDiscr μ ν := by
-  have hfin_bound (s : Finset α) :
+  have hfin (s : Finset α) :
       ∑ x ∈ s, max 0 ((μ x).toReal - (ν x).toReal) ≤ Real.sqrt (2 * posTriangularDiscr μ ν) := by
-    have hrew (x : α) : max 0 ((μ x).toReal - (ν x).toReal) =
-        Real.sqrt (posDiscrTerm (μ x).toReal (ν x).toReal) *
-          Real.sqrt ((μ x).toReal + (ν x).toReal) := by
-      unfold posDiscrTerm
-      have hμ0 : 0 ≤ (μ x).toReal := ENNReal.toReal_nonneg
-      have hν0 : 0 ≤ (ν x).toReal := ENNReal.toReal_nonneg
-      by_cases hd : (μ x).toReal + (ν x).toReal = 0
-      · simp [show (μ x).toReal = 0 by linarith, show (ν x).toReal = 0 by linarith]
-      · rw [Real.sqrt_div (sq_nonneg _), Real.sqrt_sq (le_max_left _ _), div_mul_cancel₀ _
-          (Real.sqrt_ne_zero'.mpr (lt_of_le_of_ne (add_nonneg hμ0 hν0) (Ne.symm hd)))]
+    have hcs := sum_abs_mul_sq_le_sum_div_mul s
+      (fun x => max 0 ((μ x).toReal - (ν x).toReal)) (fun _ => 1)
+      (fun x => (μ x).toReal + (ν x).toReal) (fun _ _ => zero_le_one)
+      (fun _ _ => add_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
+      fun x _ h0 => by
+        have hμ0 : 0 ≤ (μ x).toReal := ENNReal.toReal_nonneg
+        have hν0 : 0 ≤ (ν x).toReal := ENNReal.toReal_nonneg
+        simp [show (μ x).toReal = 0 by linarith, show (ν x).toReal = 0 by linarith]
+    simp only [abs_of_nonneg (le_max_left (0 : ℝ) _), mul_one] at hcs
     have hpd : ∑ x ∈ s, posDiscrTerm (μ x).toReal (ν x).toReal ≤ posTriangularDiscr μ ν :=
       Summable.sum_le_tsum s
         (fun _ _ ↦ posDiscrTerm_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
         (summable_posDiscrTerm μ ν)
-    have hsum_le_two : ∑ x ∈ s, ((μ x).toReal + (ν x).toReal) ≤ 2 := by
-      calc ∑ x ∈ s, ((μ x).toReal + (ν x).toReal)
-          ≤ ∑' x, ((μ x).toReal + (ν x).toReal) :=
-            Summable.sum_le_tsum s
-              (fun _ _ ↦ add_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-              ((summable_toReal μ).add (summable_toReal ν))
-        _ = 2 := by
-            rw [Summable.tsum_add (summable_toReal μ) (summable_toReal ν),
-              tsum_toReal μ, tsum_toReal ν]
-            norm_num
-    refine Real.le_sqrt_of_sq_le ?_
-    simp_rw [hrew]
-    calc (∑ x ∈ s, Real.sqrt (posDiscrTerm (μ x).toReal (ν x).toReal) *
-            Real.sqrt ((μ x).toReal + (ν x).toReal)) ^ 2
-        ≤ (∑ x ∈ s, Real.sqrt (posDiscrTerm (μ x).toReal (ν x).toReal) ^ 2) *
-            ∑ x ∈ s, Real.sqrt ((μ x).toReal + (ν x).toReal) ^ 2 :=
-          Finset.sum_mul_sq_le_sq_mul_sq s _ _
-      _ = (∑ x ∈ s, posDiscrTerm (μ x).toReal (ν x).toReal) *
-            ∑ x ∈ s, ((μ x).toReal + (ν x).toReal) := by
-          congr 1 <;> refine Finset.sum_congr rfl fun x _ ↦ Real.sq_sqrt ?_
-          · exact posDiscrTerm_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg
-          · exact add_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg
-      _ ≤ posTriangularDiscr μ ν * 2 :=
-          mul_le_mul hpd hsum_le_two
-            (Finset.sum_nonneg fun _ _ ↦ add_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-            (posTriangularDiscr_nonneg μ ν)
-      _ = 2 * posTriangularDiscr μ ν := mul_comm _ _
-  have htsum := Summable.tsum_le_of_sum_le (summable_max_sub μ ν) hfin_bound
-  have hsq := pow_le_pow_left₀ (tsum_nonneg fun _ ↦ le_max_left _ _) htsum 2
+    have h2 : ∑ x ∈ s, ((μ x).toReal + (ν x).toReal) ≤ 2 := by
+      refine (Summable.sum_le_tsum s
+        (fun _ _ => add_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
+        ((summable_toReal μ).add (summable_toReal ν))).trans_eq ?_
+      rw [Summable.tsum_add (summable_toReal μ) (summable_toReal ν), tsum_toReal μ, tsum_toReal ν]
+      norm_num
+    refine Real.le_sqrt_of_sq_le (hcs.trans ?_)
+    dsimp only [posDiscrTerm] at hpd
+    nlinarith [posTriangularDiscr_nonneg μ ν,
+      Finset.sum_nonneg (s := s) fun x _ => add_nonneg (ENNReal.toReal_nonneg (a := μ x))
+        (ENNReal.toReal_nonneg (a := ν x))]
+  have hsq := pow_le_pow_left₀ (tsum_nonneg fun _ ↦ le_max_left _ _)
+    (Summable.tsum_le_of_sum_le (summable_max_sub μ ν) hfin) 2
   rw [Real.sq_sqrt (mul_nonneg zero_le_two (posTriangularDiscr_nonneg μ ν))] at hsq
   linarith
 
 private lemma tsum_max_sub_eq_dist [Fintype α] (μ ν : PMF α) :
-    (∑' x, max 0 ((μ x).toReal - (ν x).toReal)) = dist μ ν := by
-  have h := (ofReal_tsum_max_sub_eq_tsum_tsub μ ν).trans (ofReal_dist μ ν).symm
-  exact (ENNReal.ofReal_eq_ofReal_iff (tsum_nonneg fun _ => le_max_left _ _) dist_nonneg).mp h
+    (∑' x, max 0 ((μ x).toReal - (ν x).toReal)) = dist μ ν :=
+  (ENNReal.ofReal_eq_ofReal_iff (tsum_nonneg fun _ => le_max_left _ _) dist_nonneg).mp
+    ((ofReal_tsum_max_sub_eq_tsum_tsub μ ν).trans (ofReal_dist μ ν).symm)
 
 private lemma tsum_max_sub_eq_tvDist_div_two [MeasurableSpace α] [MeasurableSingletonClass α]
     (μ ν : PMF α) :
@@ -394,14 +367,11 @@ private lemma tsum_max_sub_eq_tvDist_div_two [MeasurableSpace α] [MeasurableSin
   ring
 
 /-- Upper bound $\Lambda(\mu, \nu) \le 1$ on any type `α`. -/
-theorem posTriangularDiscr_le_one (μ ν : PMF α) : posTriangularDiscr μ ν ≤ 1 := by
-  have hle : ∑' x, max 0 ((μ x).toReal - (ν x).toReal) ≤ 1 := by
-    calc ∑' x, max 0 ((μ x).toReal - (ν x).toReal)
-        ≤ ∑' x, (μ x).toReal := Summable.tsum_le_tsum
-          (fun x ↦ max_le ENNReal.toReal_nonneg (by linarith [ENNReal.toReal_nonneg (a := ν x)]))
-          (summable_max_sub μ ν) (summable_toReal μ)
-      _ = 1 := tsum_toReal μ
-  exact (posTriangularDiscr_le_tsum_max_sub μ ν).trans hle
+theorem posTriangularDiscr_le_one (μ ν : PMF α) : posTriangularDiscr μ ν ≤ 1 :=
+  (posTriangularDiscr_le_tsum_max_sub μ ν).trans <|
+    (Summable.tsum_le_tsum
+      (fun x ↦ max_le ENNReal.toReal_nonneg (by linarith [ENNReal.toReal_nonneg (a := ν x)]))
+      (summable_max_sub μ ν) (summable_toReal μ)).trans_eq (tsum_toReal μ)
 
 /-- Upper bound in terms of half-`L¹` statistical distance:
 $\Lambda(\mu, \nu) \le \mathrm{dist}(\mu, \nu)$. -/
@@ -413,11 +383,8 @@ theorem posTriangularDiscr_le_dist [Fintype α] (μ ν : PMF α) :
 $\Delta(\mu, \nu) \le 2\,\mathrm{dist}(\mu, \nu)$. -/
 theorem triangularDiscr_le_two_mul_dist [Fintype α] (μ ν : PMF α) :
     triangularDiscr μ ν ≤ 2 * dist μ ν := by
-  have h1 := posTriangularDiscr_le_dist μ ν
-  have h2 := posTriangularDiscr_le_dist ν μ
-  rw [dist_comm ν μ] at h2
   unfold triangularDiscr
-  linarith
+  linarith [posTriangularDiscr_le_dist μ ν, posTriangularDiscr_le_dist ν μ, dist_comm ν μ]
 
 /-- Cauchy–Schwarz lower bound in terms of half-`L¹` statistical distance:
 $\mathrm{dist}(\mu, \nu)^2 / 2 \le \Lambda(\mu, \nu)$. -/
@@ -456,11 +423,9 @@ total variation distance on an arbitrary type: $\Delta(\mu, \nu) \le \mathrm{tvD
 theorem triangularDiscr_le_tvDist [MeasurableSpace α] [MeasurableSingletonClass α]
     (μ ν : PMF α) :
     triangularDiscr μ ν ≤ MeasureTheory.tvDist μ.toMeasure ν.toMeasure := by
-  have h1 := posTriangularDiscr_le_tvDist_div_two μ ν
-  have h2 := posTriangularDiscr_le_tvDist_div_two ν μ
-  rw [MeasureTheory.tvDist_comm] at h2
   unfold triangularDiscr
-  linarith
+  linarith [posTriangularDiscr_le_tvDist_div_two μ ν, posTriangularDiscr_le_tvDist_div_two ν μ,
+    MeasureTheory.tvDist_comm μ.toMeasure ν.toMeasure]
 
 /-! ### Expectation Transfer Inequality -/
 
@@ -474,52 +439,30 @@ theorem expect_le_posTriangularDiscr_mul_add_six_mul [Fintype α] (μ ν : PMF �
   have hM : 0 ≤ M := (hf0 x₀).trans (hfM x₀)
   set η : ℝ := expect μ f - expect ν f
   have hEν : 0 ≤ expect ν f := sum_toReal_mul_nonneg ν fun x _ ↦ hf0 x
-  let termA (x : α) : ℝ := ((μ x).toReal - (ν x).toReal) ^ 2 * f x / ((μ x).toReal + (ν x).toReal)
+  have hEμ : 0 ≤ expect μ f := sum_toReal_mul_nonneg μ fun x _ ↦ hf0 x
   have habs_le : |η| ≤ ∑ x, |(μ x).toReal - (ν x).toReal| * f x := by
     have hdiff : η = ∑ x, ((μ x).toReal - (ν x).toReal) * f x := by
       simp only [η, expect, sub_mul, Finset.sum_sub_distrib]
     exact hdiff ▸ (Finset.abs_sum_le_sum_abs _ _).trans <| Finset.sum_le_sum fun x _ ↦ by
       rw [abs_mul, abs_of_nonneg (hf0 x)]
-  have hrew (x : α) : |(μ x).toReal - (ν x).toReal| * f x =
-      Real.sqrt (termA x) * Real.sqrt (((μ x).toReal + (ν x).toReal) * f x) := by
-    have hμ0 : 0 ≤ (μ x).toReal := ENNReal.toReal_nonneg
-    have hν0 : 0 ≤ (ν x).toReal := ENNReal.toReal_nonneg
-    dsimp [termA]
-    by_cases hd : (μ x).toReal + (ν x).toReal = 0
-    · simp [show (μ x).toReal = 0 by linarith, show (ν x).toReal = 0 by linarith]
-    · have hden : 0 < (μ x).toReal + (ν x).toReal := lt_of_le_of_ne (by linarith) (Ne.symm hd)
-      rw [Real.sqrt_div (mul_nonneg (sq_nonneg _) (hf0 x)), Real.sqrt_mul (sq_nonneg _),
-        Real.sqrt_sq_eq_abs, Real.sqrt_mul hden.le]
-      field_simp [(Real.sqrt_ne_zero'.mpr hden)]
-      rw [Real.sq_sqrt (hf0 x)]
-  have hsumA : ∑ x, termA x ≤ posTriangularDiscr μ ν * M + expect ν f := by
-    calc ∑ x, termA x
-        ≤ ∑ x, (posDiscrTerm (μ x).toReal (ν x).toReal * M + (ν x).toReal * f x) :=
-          Finset.sum_le_sum fun x _ ↦
-            sq_sub_mul_div_add_le ENNReal.toReal_nonneg ENNReal.toReal_nonneg (hf0 x) (hfM x)
-      _ = posTriangularDiscr μ ν * M + expect ν f := by
-          rw [Finset.sum_add_distrib, ← Finset.sum_mul, posTriangularDiscr_eq_sum]; rfl
+  have hcs := sum_abs_mul_sq_le_sum_div_mul Finset.univ
+    (fun x => (μ x).toReal - (ν x).toReal) f (fun x => (μ x).toReal + (ν x).toReal)
+    (fun x _ => hf0 x) (fun _ _ => add_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
+    fun x _ h0 => by linarith [ENNReal.toReal_nonneg (a := μ x), ENNReal.toReal_nonneg (a := ν x)]
+  have hsumA : ∑ x, ((μ x).toReal - (ν x).toReal) ^ 2 * f x / ((μ x).toReal + (ν x).toReal) ≤
+      posTriangularDiscr μ ν * M + expect ν f := by
+    refine (Finset.sum_le_sum fun x _ ↦
+      sq_sub_mul_div_add_le ENNReal.toReal_nonneg ENNReal.toReal_nonneg (hf0 x) (hfM x)).trans_eq ?_
+    rw [Finset.sum_add_distrib, ← Finset.sum_mul, posTriangularDiscr_eq_sum]; rfl
   have hsumB : ∑ x, ((μ x).toReal + (ν x).toReal) * f x = 2 * expect ν f + η := by
     simp only [η, expect, add_mul, Finset.sum_add_distrib]; ring
   have hη_sq : η ^ 2 ≤ (posTriangularDiscr μ ν * M + expect ν f) * (2 * expect ν f + η) := by
     calc η ^ 2 = |η| ^ 2 := (sq_abs η).symm
       _ ≤ (∑ x, |(μ x).toReal - (ν x).toReal| * f x) ^ 2 :=
           pow_le_pow_left₀ (abs_nonneg η) habs_le 2
-      _ ≤ (∑ x, Real.sqrt (termA x) ^ 2) *
-            ∑ x, Real.sqrt (((μ x).toReal + (ν x).toReal) * f x) ^ 2 := by
-          simp_rw [hrew]; exact Finset.sum_mul_sq_le_sq_mul_sq Finset.univ _ _
-      _ = (∑ x, termA x) * ∑ x, ((μ x).toReal + (ν x).toReal) * f x := by
-          congr 1 <;> refine Finset.sum_congr rfl fun x _ ↦ Real.sq_sqrt ?_
-          · exact div_nonneg (mul_nonneg (sq_nonneg _) (hf0 x))
-              (add_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-          · exact mul_nonneg (add_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg) (hf0 x)
-      _ ≤ _ := by
-          rw [hsumB]
-          exact mul_le_mul_of_nonneg_right hsumA (by
-            have hEμ : 0 ≤ expect μ f := sum_toReal_mul_nonneg μ fun x _ ↦ hf0 x; linarith)
-  have htrick := le_add_two_mul_of_sq_le
-    (add_nonneg (mul_nonneg (posTriangularDiscr_nonneg μ ν) hM) hEν) (by positivity) hη_sq
-  linarith
+      _ ≤ _ := hcs.trans (by rw [hsumB]; exact mul_le_mul_of_nonneg_right hsumA (by linarith))
+  linarith [le_add_two_mul_of_sq_le
+    (add_nonneg (mul_nonneg (posTriangularDiscr_nonneg μ ν) hM) hEν) (by positivity) hη_sq]
 
 /-- Expectation transfer inequality in `sup'` form on a nonempty finite type:
 $\mathbb{E}_\mu[f] \le \Lambda(\mu, \nu) \cdot \max_{x} f(x) + 6\,\mathbb{E}_\nu[f]$. -/
@@ -578,12 +521,11 @@ private example :
 private example :
     posTriangularDiscr (uniformOfFintype Bool) (PMF.pure true) = 1 / 2 ∧
       posTriangularDiscr (PMF.pure true) (uniformOfFintype Bool) = 1 / 6 := by
-  constructor
+  constructor <;>
   · rw [posTriangularDiscr_eq_sum, Fintype.sum_bool]
-    simp [uniformOfFintype_apply, PMF.pure_apply]
-    norm_num
-  · rw [posTriangularDiscr_eq_sum, Fintype.sum_bool]
-    simp [uniformOfFintype_apply, PMF.pure_apply]
+    simp only [uniformOfFintype_apply, PMF.pure_apply, Fintype.card_bool, Nat.cast_ofNat,
+      ENNReal.toReal_inv, ENNReal.toReal_ofNat, ↓reduceIte, Bool.false_eq_true,
+      ENNReal.toReal_one, ENNReal.toReal_zero]
     norm_num
 
 end Definitions

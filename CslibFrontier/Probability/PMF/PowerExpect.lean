@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import CslibFrontier.Probability.IID
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Tactic.Linarith
@@ -85,13 +86,12 @@ theorem pow_four_pow_tsum_le {α : Type*} (μ : PMF α) (r : ℕ) {g : α → �
 private theorem pow_four_pow_tsum_le_add {α : Type*} (μ : PMF α) (k : ℕ) {f g : α → ℝ} {c : ℝ}
     (hf0 : ∀ x, 0 ≤ f x) (hf1 : ∀ x, f x ≤ 1) (hg0 : ∀ x, 0 ≤ g x) (hg1 : ∀ x, g x ≤ 1)
     (h : ∀ x ∈ μ.support, f x ^ (4 ^ k) ≤ g x + c) :
-    (∑' x, (μ x).toReal * f x) ^ (4 ^ k) ≤ (∑' x, (μ x).toReal * g x) + c := by
-  have hS := tsum_toReal_mul_le_affine_of_unit μ (fun x => pow_nonneg (hf0 x) _)
-    (fun x => pow_le_one₀ (hf0 x) (hf1 x)) hg0 hg1 fun x hx => by
-      rw [one_mul, add_comm c]
-      exact h x hx
-  rw [one_mul, add_comm c] at hS
-  exact (pow_four_pow_tsum_le μ k hf0 hf1).trans hS
+    (∑' x, (μ x).toReal * f x) ^ (4 ^ k) ≤ (∑' x, (μ x).toReal * g x) + c :=
+  (pow_four_pow_tsum_le μ k hf0 hf1).trans <| by
+    simpa only [one_mul, add_comm c] using tsum_toReal_mul_le_affine_of_unit μ (a := c) (b := 1)
+      (f := fun x => f x ^ (4 ^ k)) (g := g)
+      (fun x => pow_nonneg (hf0 x) _) (fun x => pow_le_one₀ (hf0 x) (hf1 x)) hg0 hg1
+      fun x hx => by simpa only [one_mul, add_comm c] using h x hx
 
 /-- Iterated `4 ^ k` Jensen bound for `PMF.bind` expectations over `PMF Bool` branches. -/
 theorem pow_four_pow_bind_bool_le {α : Type*} (μ : PMF α) (k : ℕ)
@@ -122,66 +122,51 @@ theorem pow_four_pow_bind_bool_le_expect {α : Type*} (μ : PMF α) (k : ℕ)
     (((μ.bind f) true).toReal) ^ (4 ^ k) ≤
       ((μ.bind g) true).toReal + ∑' x, (μ x).toReal * c x := by
   rw [bind_apply_toReal_tsum, bind_apply_toReal_tsum]
-  have hf := summable_toReal_mul_unit μ (f := fun x => ((f x) true).toReal ^ (4 ^ k))
-    (fun _ _ => pow_nonneg ENNReal.toReal_nonneg _)
-    fun _ _ => pow_le_one₀ ENNReal.toReal_nonneg (toReal_apply_le_one _ true)
   have hg := summable_toReal_mul_unit μ (f := fun x => ((g x) true).toReal)
     (fun _ _ => ENNReal.toReal_nonneg) fun _ _ => toReal_apply_le_one _ true
   have hc := summable_toReal_mul_unit μ hc0 hc1
   refine (pow_four_pow_tsum_le μ k (fun _ => ENNReal.toReal_nonneg)
-    (fun _ => toReal_apply_le_one _ true)).trans ((tsum_toReal_mul_mono_support μ hf
+    (fun _ => toReal_apply_le_one _ true)).trans ((tsum_toReal_mul_mono_support μ
+      (summable_toReal_mul_unit μ (fun _ _ => pow_nonneg ENNReal.toReal_nonneg _)
+        fun _ _ => pow_le_one₀ ENNReal.toReal_nonneg (toReal_apply_le_one _ true))
       (by simpa only [mul_add] using hg.add hc) h).trans_eq ?_)
-  rw [← hg.tsum_add hc]
-  exact tsum_congr fun x => mul_add _ _ _
+  simpa only [mul_add] using hg.tsum_add hc
 
 /-- Probability that two independent Boolean experiments both output `true`. -/
 theorem toReal_bind_bool_and (μ ν : PMF Bool) :
     ((μ.bind fun a => ν.bind fun b => PMF.pure (a && b)) true).toReal =
       (μ true).toReal * (ν true).toReal := by
-  rw [bind_apply_toReal_tsum]
-  have hinner (a : Bool) : ((ν.bind fun b => PMF.pure (a && b)) true).toReal =
-      (if a then (1 : ℝ) else 0) * (ν true).toReal := by
-    cases a <;> simp [PMF.bind_pure]
-  simp_rw [hinner, ← mul_assoc, tsum_mul_right]
-  rw [show (∑' a : Bool, (μ a).toReal * if a then (1 : ℝ) else 0) = (μ true).toReal by simp]
+  simpa only [id_eq, PMF.map_id, ENNReal.toReal_mul] using
+    congrArg ENNReal.toReal (bind_and_apply_true μ ν id id)
 
 /-- Probability that four independent Boolean experiments all output `true`. -/
 theorem toReal_bind_and4 (b0 b1 b2 b3 : PMF Bool) :
     ((b0.bind fun x0 => b1.bind fun x1 => b2.bind fun x2 =>
       b3.bind fun x3 => PMF.pure (x0 && x1 && x2 && x3)) true).toReal =
       (b0 true).toReal * (b1 true).toReal * (b2 true).toReal * (b3 true).toReal := by
-  have h : ∀ (u v : PMF Bool) (k : Bool → PMF Bool),
-      (u.bind fun a => v.bind fun b => k (a && b)) =
-        (u.bind fun a => v.bind fun b => PMF.pure (a && b)).bind k := fun u v k => by
-    simp only [PMF.bind_bind, PMF.pure_bind]
-  rw [h b0 b1 (fun a => b2.bind fun x2 => b3.bind fun x3 => PMF.pure (a && x2 && x3)),
-    h _ b2 (fun a => b3.bind fun x3 => PMF.pure (a && x3))]
-  simp only [toReal_bind_bool_and]
+  rw [← toReal_bind_bool_and b0 b1, ← toReal_bind_bool_and _ b2, ← toReal_bind_bool_and _ b3]
+  simp only [PMF.bind_bind, PMF.pure_bind]
 
 private theorem prod4_sub_le {a b : Fin 4 → ℝ} {e : ℝ} (he : 0 ≤ e)
     (ha0 : ∀ i, 0 ≤ a i) (ha1 : ∀ i, a i ≤ 1)
     (hb0 : ∀ i, 0 ≤ b i) (hb1 : ∀ i, b i ≤ 1) (h : ∀ i, a i ≤ b i + e) :
     (∏ i : Fin 4, a i) ≤ (∏ i : Fin 4, b i) + 4 * e := by
-  have m1 : ∀ {x y : ℝ}, x ≤ 1 → 0 ≤ y → y ≤ 1 → x * y ≤ 1 :=
-    fun {_ _} hx hy0 hy1 => (mul_le_of_le_one_left hy0 hx).trans hy1
-  have h2 : ∀ {x y u v s t : ℝ}, 0 ≤ s → 0 ≤ t → 0 ≤ y → y ≤ 1 → 0 ≤ u → u ≤ 1 →
-      x ≤ u + s → y ≤ v + t → x * y ≤ u * v + (s + t) :=
-    fun {_ _ _ _ _ _} hs _ hy0 hy1 hu0 _ h1 h2 => by nlinarith
-  have h01 := h2 he he (ha0 1) (ha1 1) (hb0 0) (hb1 0) (h 0) (h 1)
-  have h012 := h2 (by linarith) he (ha0 2) (ha1 2)
-    (mul_nonneg (hb0 0) (hb0 1)) (m1 (hb1 0) (hb0 1) (hb1 1)) h01 (h 2)
-  have h0123 := h2 (by linarith) he (ha0 3) (ha1 3)
-    (mul_nonneg (mul_nonneg (hb0 0) (hb0 1)) (hb0 2))
-    (m1 (m1 (hb1 0) (hb0 1) (hb1 1)) (hb0 2) (hb1 2)) h012 (h 3)
-  rw [Fin.prod_univ_four, Fin.prod_univ_four]
-  exact h0123.trans_eq (by ring)
-
-private theorem sum_pmf_prod4 {α : Type*} [Fintype α] (μ : PMF α) (g : α → ℝ) :
-    (∑ a : α, (μ a).toReal * g a) ^ 4 =
-      ∑ f : Fin 4 → α, ((iid μ 4) f).toReal * ∏ i : Fin 4, g (f i) := by
-  rw [Finset.sum_pow', Fintype.piFinset_univ]
-  refine Finset.sum_congr rfl fun f _ => ?_
-  simp only [iid_apply, ENNReal.toReal_prod, Finset.prod_mul_distrib]
+  suffices ∀ s : Finset (Fin 4), (∏ i ∈ s, a i) ≤ (∏ i ∈ s, b i) + s.card * e by
+    simpa using this Finset.univ
+  intro s
+  induction s using Finset.induction_on with
+  | empty => simp
+  | insert x s hx ih =>
+    rw [Finset.prod_insert hx, Finset.prod_insert hx, Finset.card_insert_of_notMem hx]
+    push_cast
+    have hpa0 : 0 ≤ ∏ i ∈ s, a i := Finset.prod_nonneg fun i _ => ha0 i
+    have hpa1 : ∏ i ∈ s, a i ≤ 1 := Finset.prod_le_one₀ (fun i _ => ha0 i) (fun i _ => ha1 i)
+    calc a x * ∏ i ∈ s, a i ≤ (b x + e) * ∏ i ∈ s, a i := mul_le_mul_of_nonneg_right (h x) hpa0
+      _ = b x * ∏ i ∈ s, a i + e * ∏ i ∈ s, a i := add_mul _ _ _
+      _ ≤ b x * (∏ i ∈ s, b i + s.card * e) + e * 1 :=
+          add_le_add (mul_le_mul_of_nonneg_left ih (hb0 x)) (mul_le_mul_of_nonneg_left hpa1 he)
+      _ ≤ b x * ∏ i ∈ s, b i + (s.card + 1) * e := by
+          nlinarith [hb1 x, mul_nonneg (Nat.cast_nonneg (α := ℝ) s.card) he]
 
 private theorem sum_pow_four_pow_succ_le_iid {α : Type*} [Fintype α] (μ : PMF α) (r : ℕ) {errR : ℝ}
     (herrR : 0 ≤ errR) {brRun brTree : α → ℝ}
@@ -190,16 +175,17 @@ private theorem sum_pow_four_pow_succ_le_iid {α : Type*} [Fintype α] (μ : PMF
     (hbranch : ∀ x, brRun x ^ (4 ^ r) ≤ brTree x + errR) :
     (∑ x : α, (μ x).toReal * brRun x) ^ (4 ^ (r + 1)) ≤
       (∑ f : Fin 4 → α, ((iid μ 4) f).toReal * ∏ i : Fin 4, brTree (f i)) + 4 * errR := by
-  have hsum0 : 0 ≤ ∑ x : α, (μ x).toReal * brRun x :=
-    Finset.sum_nonneg fun x _ => mul_nonneg ENNReal.toReal_nonneg (hbr0 x)
   have hJ : (∑ x : α, (μ x).toReal * brRun x) ^ (4 ^ r) ≤
       ∑ x : α, (μ x).toReal * brRun x ^ (4 ^ r) := by
-    simpa [tsum_fintype] using pow_four_pow_tsum_le μ r hbr0 hbr1
+    simpa only [tsum_fintype] using pow_four_pow_tsum_le μ r hbr0 hbr1
   have hstep1 : (∑ x : α, (μ x).toReal * brRun x) ^ (4 ^ (r + 1)) ≤
       ∑ f : Fin 4 → α, ((iid μ 4) f).toReal * ∏ i, brRun (f i) ^ (4 ^ r) := by
-    rw [show (4 : ℕ) ^ (r + 1) = 4 ^ r * 4 by ring, pow_mul,
-      ← sum_pmf_prod4 μ fun x => brRun x ^ (4 ^ r)]
-    exact pow_le_pow_left₀ (pow_nonneg hsum0 _) hJ 4
+    rw [show (4 : ℕ) ^ (r + 1) = 4 ^ r * 4 by ring, pow_mul]
+    refine (pow_le_pow_left₀ (pow_nonneg (Finset.sum_nonneg fun x _ =>
+      mul_nonneg ENNReal.toReal_nonneg (hbr0 x)) _) hJ 4).trans_eq ?_
+    rw [Finset.sum_pow', Fintype.piFinset_univ]
+    exact Finset.sum_congr rfl fun f _ => by
+      simp only [iid_apply, ENNReal.toReal_prod, Finset.prod_mul_distrib]
   refine hstep1.trans ((Finset.sum_le_sum fun f _ => mul_le_mul_of_nonneg_left
     (prod4_sub_le herrR (fun i => pow_nonneg (hbr0 (f i)) _)
       (fun i => pow_le_one₀ (hbr0 (f i)) (hbr1 (f i))) (fun i => hbt0 (f i))

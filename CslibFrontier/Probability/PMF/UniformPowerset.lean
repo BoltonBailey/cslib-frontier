@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Data.Finset.Powerset
-import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Foundations.Combinatorics.SmallSubsets
+import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Probability.PMF.UniformSubset
 
 /-!
@@ -56,44 +57,27 @@ noncomputable def uniformErase (U : Finset α) : PMF (Finset α) :=
   else
     PMF.pure ∅
 
-private theorem uniformErase_apply_of_card {U V : Finset α} {t : ℕ} (ht : 1 ≤ t)
-    (hcard : U.card = t) :
-    uniformErase U V =
-      if ∃ e ∈ U, U.erase e = V then (t : ℝ≥0∞)⁻¹ else 0 := by
-  have hU : U.Nonempty := Finset.card_pos.mp (by omega)
-  rw [uniformErase, dite_eq_left hU]
-  split_ifs with hex
-  · rcases hex with ⟨e₀, he₀U, he₀V⟩
-    rw [map_apply_eq_of_unique _ he₀V fun e he heV => ?_, uniformOfFinset_apply,
-      ite_eq_left he₀U, hcard]
-    have heU : e ∈ U := (mem_support_uniformOfFinset_iff hU e).mp he
-    have h := (Finset.insert_erase heU).trans (Finset.insert_erase he₀U).symm
-    rw [heV, he₀V] at h
-    exact (Finset.insert_inj (heV ▸ Finset.notMem_erase e U)).1 h
-  · exact map_apply_eq_zero_of_forall_ne _ fun e he heV =>
-      hex ⟨e, (mem_support_uniformOfFinset_iff hU e).mp he, heV⟩
-
-/-- Characterization of the `t`-subsets `U` of `S` from which erasing one element yields a given
-`(t - 1)`-subset `V ⊆ S`: they are precisely `insert e V` for `e ∈ S \ V`. -/
-private theorem filter_powersetCard_exists_erase_eq {S V : Finset α} {t : ℕ}
-    (hVS : V ⊆ S) (hVcard : V.card = t - 1) (ht : 1 ≤ t) :
-    (S.powersetCard t).filter (fun U => ∃ e ∈ U, U.erase e = V) =
-      (S \ V).image (fun e => insert e V) := by
-  ext U
-  simp only [Finset.mem_filter, Finset.mem_powersetCard, Finset.mem_image, Finset.mem_sdiff]
+private theorem uniformErase_eq_uniformOfFinset {U : Finset α} (hU : U.Nonempty) :
+    uniformErase U = uniformOfFinset (U.powersetCard (U.card - 1))
+      (Finset.powersetCard_nonempty.mpr (Nat.sub_le _ _)) := by
+  have hinj : Set.InjOn (fun e => U.erase e) U := fun e₁ _ e₂ he₂ heq => by
+    dsimp only at heq
+    by_contra hne
+    exact Finset.notMem_erase e₂ U (by rw [← heq]; exact Finset.mem_erase.mpr ⟨Ne.symm hne, he₂⟩)
+  rw [uniformErase, dite_eq_left hU, map_uniformOfFinset_of_injOn U hU hinj]
+  congr 1
+  ext V
+  simp only [Finset.mem_image, Finset.mem_powersetCard]
   constructor
-  · rintro ⟨⟨hUS, _⟩, e, heU, rfl⟩
-    exact ⟨e, ⟨hUS heU, Finset.notMem_erase e U⟩, Finset.insert_erase heU⟩
-  · rintro ⟨e, ⟨heS, heV⟩, rfl⟩
-    refine ⟨⟨Finset.insert_subset heS hVS, ?_⟩, e, Finset.mem_insert_self e V,
-      Finset.erase_insert heV⟩
-    rw [Finset.card_insert_of_notMem heV, hVcard]
-    omega
-
-private theorem card_image_insert_sdiff {S V : Finset α} (hVS : V ⊆ S) :
-    ((S \ V).image (fun e => insert e V)).card = S.card - V.card := by
-  rw [Finset.card_image_of_injOn, Finset.card_sdiff_of_subset hVS]
-  exact fun e₁ he₁ e₂ _ hins => (Finset.insert_inj (Finset.mem_sdiff.mp he₁).2).1 hins
+  · rintro ⟨e, he, rfl⟩
+    exact ⟨Finset.erase_subset e U, Finset.card_erase_of_mem he⟩
+  · rintro ⟨hVU, hVcard⟩
+    obtain ⟨e, he⟩ := Finset.card_pos.mp
+      (by rw [Finset.card_sdiff_of_subset hVU]; have := hU.card_pos; omega)
+    have heU := (Finset.mem_sdiff.mp he).1
+    have heV := (Finset.mem_sdiff.mp he).2
+    refine ⟨e, heU, (Finset.eq_of_subset_of_card_le (Finset.subset_erase.mpr ⟨hVU, heV⟩) ?_).symm⟩
+    rw [Finset.card_erase_of_mem heU, hVcard]
 
 omit [DecidableEq α] in
 private theorem uniformBind_apply {β : Type*} {A : Finset α} (hA : A.Nonempty)
@@ -110,17 +94,23 @@ private theorem sum_uniformErase (S V : Finset α) {t : ℕ} (ht : 1 ≤ t) :
     ∑ U ∈ S.powersetCard t, uniformErase U V =
       if V ∈ S.powersetCard (t - 1) then
         ((S.card - (t - 1) : ℕ) : ℝ≥0∞) * (t : ℝ≥0∞)⁻¹ else 0 := by
-  rw [Finset.sum_congr rfl fun U hU =>
-    uniformErase_apply_of_card ht (Finset.mem_powersetCard.mp hU).2, ← Finset.sum_filter]
+  have hterm (U : Finset α) (hU : U ∈ S.powersetCard t) :
+      uniformErase U V = if V ⊆ U ∧ V.card = t - 1 then (t : ℝ≥0∞)⁻¹ else 0 := by
+    have hcard := (Finset.mem_powersetCard.mp hU).2
+    simp only [uniformErase_eq_uniformOfFinset (Finset.card_pos.mp (hcard ▸ ht)),
+      uniformOfFinset_apply, Finset.mem_powersetCard, Finset.card_powersetCard, hcard,
+      Nat.choose_symm ht, Nat.choose_one_right]
+  rw [Finset.sum_congr rfl hterm, ← Finset.sum_filter]
   split_ifs with hV
   · obtain ⟨hVS, hVcard⟩ := Finset.mem_powersetCard.mp hV
-    rw [Finset.sum_const, filter_powersetCard_exists_erase_eq hVS hVcard ht,
-      card_image_insert_sdiff hVS, hVcard, nsmul_eq_mul]
+    have hfilt : (S.powersetCard t).filter (fun U => V ⊆ U ∧ V.card = t - 1) =
+        (S.powersetCard t).filter (V ⊆ ·) := Finset.filter_congr fun _ _ => by simp [hVcard]
+    rw [hfilt, Finset.sum_const, Finset.card_powersetCard_filter_subset hVS (by omega), hVcard,
+      show t - (t - 1) = 1 by omega, Nat.choose_one_right, nsmul_eq_mul]
   · refine Finset.sum_eq_zero fun U hU => ?_
-    obtain ⟨hU', e, he, rfl⟩ := Finset.mem_filter.mp hU
-    obtain ⟨hUS, hUcard⟩ := Finset.mem_powersetCard.mp hU'
-    exact (hV (Finset.mem_powersetCard.mpr ⟨(Finset.erase_subset e U).trans hUS,
-      hUcard ▸ Finset.card_erase_of_mem he⟩)).elim
+    obtain ⟨hU', hVU, hVc⟩ := Finset.mem_filter.mp hU
+    exact (hV (Finset.mem_powersetCard.mpr
+      ⟨hVU.trans (Finset.mem_powersetCard.mp hU').1, hVc⟩)).elim
 
 private theorem filter_powersetCard_notMem (S : Finset α) (p : α) (t : ℕ) :
     (S.powersetCard t).filter (p ∉ ·) = (S.erase p).powersetCard t := by
@@ -149,15 +139,9 @@ theorem uniformOfFinset_powersetCard_sub_one {S : Finset α} {k : ℕ}
     (uniformOfFinset S (Finset.card_pos.mp (hS ▸ hk))).map (fun e => S.erase e) =
       uniformOfFinset (S.powersetCard (k - 1))
         (Finset.powersetCard_nonempty.mpr (by omega)) := by
-  have hpure :
-      uniformOfFinset (S.powersetCard k) (Finset.powersetCard_nonempty.mpr (by omega)) =
-        PMF.pure S := by
-    ext U
-    have hself : S.powersetCard k = {S} := hS ▸ Finset.powersetCard_self S
-    by_cases hUS : U = S <;> simp [hself, uniformOfFinset_apply, hUS, PMF.pure_apply]
-  have herase := uniformOfFinset_powersetCard_erase (S := S) (t := k) hk (by omega)
-  rw [hpure, PMF.pure_bind, uniformErase, dite_eq_left (Finset.card_pos.mp (hS ▸ hk))] at herase
-  exact herase
+  have h := uniformErase_eq_uniformOfFinset (Finset.card_pos.mp (hS ▸ hk))
+  rw [uniformErase, dite_eq_left (Finset.card_pos.mp (hS ▸ hk))] at h
+  simpa only [hS] using h
 
 /-- For `p ∈ S` and `1 ≤ t ≤ |S|`, drawing a uniform `t`-subset `U` of `S` and returning
 `U.erase p` when `p ∈ U` or `uniformErase U` when `p ∉ U` yields the uniform distribution on
@@ -173,44 +157,38 @@ theorem uniformOfFinset_powersetCard_hitOrErase {S : Finset α} {p : α} {t : �
     (c := ((S.powersetCard t).card : ℝ≥0∞)⁻¹ *
       (1 + ((((S.erase p).card - (t - 1) : ℕ) : ℝ≥0∞) * (t : ℝ≥0∞)⁻¹))) fun V => ?_
   rw [uniformBind_apply, ← Finset.sum_filter_add_sum_filter_not (S.powersetCard t) (p ∈ ·)]
-  have hhit :
-      ∑ U ∈ (S.powersetCard t).filter (p ∈ ·),
-        (if p ∈ U then PMF.pure (U.erase p) else uniformErase U) V =
-      ∑ U ∈ ((S.powersetCard t).filter (p ∈ ·)).filter (fun U => V = U.erase p), 1 := by
-    rw [Finset.sum_filter (s := (S.powersetCard t).filter (p ∈ ·))]
-    exact Finset.sum_congr rfl fun U hU => by
-      rw [ite_eq_left (Finset.mem_filter.mp hU).2, PMF.pure_apply]
-      by_cases hUV : V = U.erase p <;> simp [hUV]
   have hmiss :
       ∑ U ∈ (S.powersetCard t).filter (fun U => ¬p ∈ U),
         (if p ∈ U then PMF.pure (U.erase p) else uniformErase U) V =
       ∑ U ∈ (S.erase p).powersetCard t, uniformErase U V := by
     rw [← filter_powersetCard_notMem]
     exact Finset.sum_congr rfl fun U hU => by rw [ite_eq_right (Finset.mem_filter.mp hU).2]
+  have hhit :
+      ∑ U ∈ (S.powersetCard t).filter (p ∈ ·),
+        (if p ∈ U then PMF.pure (U.erase p) else uniformErase U) V =
+      if V ∈ (S.erase p).powersetCard (t - 1) then 1 else 0 := by
+    split_ifs with hV
+    · obtain ⟨hVsub, hVcard⟩ := Finset.mem_powersetCard.mp hV
+      have hpV : p ∉ V := fun hp => Finset.notMem_erase p S (hVsub hp)
+      rw [Finset.sum_eq_single (insert p V)]
+      · simp [Finset.erase_insert hpV]
+      · intro U hU hne
+        obtain ⟨_, hpU⟩ := Finset.mem_filter.mp hU
+        rw [ite_eq_left hpU, PMF.pure_apply,
+          ite_eq_right fun (h : V = U.erase p) => hne (h ▸ (Finset.insert_erase hpU).symm)]
+      · intro hnot
+        exact (hnot (Finset.mem_filter.mpr ⟨Finset.mem_powersetCard.mpr
+          ⟨Finset.insert_subset hpS (hVsub.trans (Finset.erase_subset p S)),
+            by rw [Finset.card_insert_of_notMem hpV, hVcard]; omega⟩,
+          Finset.mem_insert_self p V⟩)).elim
+    · refine Finset.sum_eq_zero fun U hU => ?_
+      obtain ⟨hU', hpU⟩ := Finset.mem_filter.mp hU
+      obtain ⟨hUS, hUcard⟩ := Finset.mem_powersetCard.mp hU'
+      rw [ite_eq_left hpU, PMF.pure_apply,
+        ite_eq_right fun (h : V = U.erase p) => hV (h ▸ Finset.mem_powersetCard.mpr
+          ⟨Finset.erase_subset_erase p hUS, hUcard ▸ Finset.card_erase_of_mem hpU⟩)]
   rw [hhit, hmiss, sum_uniformErase _ _ ht]
-  split_ifs with hV
-  · obtain ⟨hVsub, hVcard⟩ := Finset.mem_powersetCard.mp hV
-    have hpV : p ∉ V := fun hp => Finset.notMem_erase p S (hVsub hp)
-    have hhits : ((S.powersetCard t).filter (p ∈ ·)).filter (fun U => V = U.erase p) =
-        {insert p V} := by
-      ext U
-      simp only [Finset.mem_filter, Finset.mem_powersetCard, Finset.mem_singleton]
-      constructor
-      · rintro ⟨⟨⟨_, _⟩, hpU⟩, rfl⟩
-        exact (Finset.insert_erase hpU).symm
-      · rintro rfl
-        refine ⟨⟨⟨Finset.insert_subset hpS (hVsub.trans (Finset.erase_subset p S)), ?_⟩,
-          Finset.mem_insert_self p V⟩, (Finset.erase_insert hpV).symm⟩
-        rw [Finset.card_insert_of_notMem hpV, hVcard]
-        lia
-    rw [hhits, Finset.sum_singleton]
-  · suffices ∑ U ∈ ((S.powersetCard t).filter (p ∈ ·)).filter (fun U => V = U.erase p),
-        (1 : ℝ≥0∞) = 0 by simp [this]
-    refine Finset.sum_eq_zero fun U hU => ?_
-    obtain ⟨⟨hU', hpU⟩, rfl⟩ := by simpa only [Finset.mem_filter] using hU
-    obtain ⟨hUS, hUcard⟩ := Finset.mem_powersetCard.mp hU'
-    exact (hV (Finset.mem_powersetCard.mpr ⟨Finset.erase_subset_erase p hUS,
-      hUcard ▸ Finset.card_erase_of_mem hpU⟩)).elim
+  split_ifs <;> simp
 
 end WithDecidableEq
 

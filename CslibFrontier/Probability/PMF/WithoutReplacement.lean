@@ -82,17 +82,14 @@ private noncomputable def withoutReplKernel {V : Type*} [Fintype V] [DecidableEq
 
 private theorem withoutReplKernel_nonneg {V : Type*} [Fintype V] [DecidableEq V]
     (t : ℕ) (R : Finset V) (w : Fin t → V) : 0 ≤ withoutReplKernel t R w := by
-  unfold withoutReplKernel
-  split_ifs
-  · positivity
-  · exact le_rfl
+  unfold withoutReplKernel; split_ifs <;> positivity
 
 private theorem withoutReplKernel_perm {V : Type*} [Fintype V] [DecidableEq V]
     (t : ℕ) (π : Equiv.Perm V) {R₁ R₂ : Finset V} (hπ : R₁.map π.toEmbedding = R₂)
     (w : Fin t → V) :
     withoutReplKernel t R₂ (π ∘ w) = withoutReplKernel t R₁ w := by
   have himg : (univ : Finset (Fin t)).image (π ∘ w) = (univ.image w).map π.toEmbedding := by
-    rw [Finset.map_eq_image, ← Finset.image_image]
+    rw [Finset.map_eq_image, Finset.image_image]
     rfl
   unfold withoutReplKernel
   simp only [himg, ← hπ, Finset.map_subset_map, Finset.card_map]
@@ -111,37 +108,30 @@ private theorem withoutReplKernel_col_sum {V : Type*} [Fintype V] [DecidableEq V
   rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul,
     Finset.card_powersetCard_filter_subset (Finset.subset_univ (univ.image w)) hk_le,
     Finset.card_univ]
-  have hNt_ne : ((Fintype.card V : ℝ) ^ t) ≠ 0 := by positivity
-  field_simp [hdenom_pos.ne', hNt_ne]
+  field_simp [hdenom_pos.ne', show ((Fintype.card V : ℝ) ^ t) ≠ 0 by positivity]
 
 private theorem withoutReplKernel_row_sum {V : Type*} [Fintype V] [DecidableEq V]
     {t : ℕ} (ht0 : 0 < t) (ht : t ≤ Fintype.card V) {R : Finset V}
     (hR : R ∈ (univ : Finset V).powersetCard t) :
     ∑ w : Fin t → V, withoutReplKernel t R w = 1 := by
   have hN_pos : 0 < Fintype.card V := lt_of_lt_of_le ht0 ht
-  have hchoose_pos : 0 < ((Fintype.card V).choose t : ℝ) :=
-    Nat.cast_pos.mpr (Nat.choose_pos ht)
-  have hcardR : R.card = t := (Finset.mem_powersetCard.mp hR).2
+  have hchoose_pos : 0 < ((Fintype.card V).choose t : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos ht)
   have hrow_eq (R' : Finset V) (hR' : R' ∈ (univ : Finset V).powersetCard t) :
       ∑ w : Fin t → V, withoutReplKernel t R' w = ∑ w : Fin t → V, withoutReplKernel t R w := by
     obtain ⟨π, hπ, -⟩ := Equiv.Perm.exists_map_disjoint_eq (s₁ := R') (t₁ := ∅) (s₂ := R) (t₂ := ∅)
-      ((Finset.mem_powersetCard.mp hR').2.trans hcardR.symm) rfl
+      ((Finset.mem_powersetCard.mp hR').2.trans (Finset.mem_powersetCard.mp hR).2.symm) rfl
       (Finset.disjoint_empty_right R') (Finset.disjoint_empty_right R)
-    refine Fintype.sum_equiv (Equiv.arrowCongr (Equiv.refl (Fin t)) π) _ _ fun w => ?_
-    exact (withoutReplKernel_perm t π hπ w).symm
+    exact Fintype.sum_equiv (Equiv.arrowCongr (Equiv.refl (Fin t)) π) _ _
+      fun w => (withoutReplKernel_perm t π hπ w).symm
   have htot :
       ∑ R' ∈ (univ : Finset V).powersetCard t, ∑ w : Fin t → V, withoutReplKernel t R' w =
         ((Fintype.card V).choose t : ℝ) := by
     rw [Finset.sum_comm]
     simp only [withoutReplKernel_col_sum ht0 ht, Finset.sum_const, Finset.card_univ,
       Fintype.card_fun, Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow]
-    have hNt_ne : ((Fintype.card V : ℝ) ^ t) ≠ 0 := by positivity
-    field_simp [hNt_ne]
-  have hconst :
-      ∑ R' ∈ (univ : Finset V).powersetCard t, ∑ w : Fin t → V, withoutReplKernel t R' w =
-        ((Fintype.card V).choose t : ℝ) * ∑ w : Fin t → V, withoutReplKernel t R w := by
-    rw [Finset.sum_congr rfl hrow_eq, Finset.sum_const, Finset.card_powersetCard,
-      Finset.card_univ, nsmul_eq_mul]
+    field_simp [show ((Fintype.card V : ℝ) ^ t) ≠ 0 by positivity]
+  rw [Finset.sum_congr rfl hrow_eq, Finset.sum_const, Finset.card_powersetCard,
+    Finset.card_univ, nsmul_eq_mul] at htot
   nlinarith
 
 private theorem withoutReplKernel_mean {V : Type*} [Fintype V] [DecidableEq V]
@@ -153,19 +143,16 @@ private theorem withoutReplKernel_mean {V : Type*} [Fintype V] [DecidableEq V]
   have hmarg (i : Fin t) (x y : V) (hx : x ∈ R) (hy : y ∈ R) :
       ∑ w : Fin t → V, (if w i = x then withoutReplKernel t R w else 0) =
         ∑ w : Fin t → V, (if w i = y then withoutReplKernel t R w else 0) := by
-    obtain ⟨π, hπx, hπe⟩ := Equiv.Perm.exists_map_disjoint_eq
-      (s₁ := {x}) (t₁ := R.erase x) (s₂ := {y}) (t₂ := R.erase y) rfl
-      (by rw [Finset.card_erase_of_mem hx, Finset.card_erase_of_mem hy])
-      (Finset.disjoint_singleton_left.mpr (Finset.notMem_erase x R))
-      (Finset.disjoint_singleton_left.mpr (Finset.notMem_erase y R))
-    have hπxy : π x = y := by simpa using hπx
+    let π : Equiv.Perm V := Equiv.swap x y
     have hR_inv : R.map π.toEmbedding = R := by
-      conv_lhs => rw [← Finset.insert_erase hx]
-      rw [Finset.map_insert, Equiv.coe_toEmbedding, hπxy, hπe, Finset.insert_erase hy]
+      ext z
+      simp only [Finset.mem_map_equiv, π, Equiv.symm_swap, Equiv.swap_apply_def]
+      split_ifs <;> simp_all
     refine Fintype.sum_equiv (Equiv.arrowCongr (Equiv.refl (Fin t)) π) _ _ fun w => ?_
     change (if w i = x then withoutReplKernel t R w else 0) =
       (if π (w i) = y then withoutReplKernel t R (π ∘ w) else 0)
-    simp only [withoutReplKernel_perm t π hR_inv w, ← hπxy, π.injective.eq_iff]
+    simp only [withoutReplKernel_perm t π hR_inv w, show π (w i) = y ↔ w i = x from
+      by rw [← Equiv.swap_apply_left x y]; exact π.injective.eq_iff]
   have hmarg_val (i : Fin t) (x : V) (hx : x ∈ R) :
       ∑ w : Fin t → V, (if w i = x then withoutReplKernel t R w else 0) = (t : ℝ)⁻¹ := by
     have hsum_R : ∑ y ∈ R, ∑ w : Fin t → V,
@@ -178,13 +165,13 @@ private theorem withoutReplKernel_mean {V : Type*} [Fintype V] [DecidableEq V]
   calc ∑ w : Fin t → V, withoutReplKernel t R w * ∑ i : Fin t, F (w i)
       = ∑ i : Fin t, ∑ w : Fin t → V, withoutReplKernel t R w * F (w i) := by
         simp_rw [Finset.mul_sum]; exact Finset.sum_comm
-    _ = ∑ i : Fin t, ∑ x ∈ R,
-          (∑ w : Fin t → V, if w i = x then withoutReplKernel t R w else 0) * F x :=
-        Finset.sum_congr rfl fun i _ => by
-          simp_rw [Finset.sum_mul, ite_mul, zero_mul]; rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun w _ => by by_cases hwi : w i ∈ R <;> simp [hwi, hzero w i]
     _ = ∑ _i : Fin t, ∑ x ∈ R, (t : ℝ)⁻¹ * F x :=
-        Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun x hx => by rw [hmarg_val i x hx]
+        Finset.sum_congr rfl fun i _ => by
+          trans ∑ x ∈ R, (∑ w : Fin t → V, if w i = x then withoutReplKernel t R w else 0) * F x
+          · simp_rw [Finset.sum_mul, ite_mul, zero_mul]; rw [Finset.sum_comm]
+            exact Finset.sum_congr rfl fun w _ => by
+              by_cases hwi : w i ∈ R <;> simp [hwi, hzero w i]
+          · exact Finset.sum_congr rfl fun x hx => by rw [hmarg_val i x hx]
     _ = ∑ x ∈ R, F x := by
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
           ← Finset.mul_sum, ← mul_assoc, mul_inv_cancel₀ (Nat.cast_ne_zero.mpr ht0.ne'), one_mul]
@@ -229,16 +216,12 @@ theorem hoeffding_without_replacement_expect {V : Type*} [Fintype V] [Nonempty V
   classical
   have h1 := hoeffding_without_replacement_convex F (convexOn_id convex_univ) ht
   have h2 := hoeffding_without_replacement_convex (fun x => -F x) (convexOn_id convex_univ) ht
-  have havg :
-      (∑ w : Fin t → V, ∑ i : Fin t, F (w i)) / (Fintype.card V : ℝ) ^ t =
-        (𝔼 x : V, F x) * t := by
-    have h := sum_pi_mul_sum (fun _ : Fin t => uniformOfFintype V) (fun _ => F)
-    simp_rw [pi_uniformOfFintype, sum_uniformOfFintype_toReal_mul, Finset.sum_const,
-      Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at h
-    rw [Fintype.expect_eq_sum_div_card, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow] at h
-    linarith
+  have havg := sum_pi_mul_sum (fun _ : Fin t => uniformOfFintype V) (fun _ => F)
+  simp_rw [pi_uniformOfFintype, sum_uniformOfFintype_toReal_mul, Finset.sum_const,
+    Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, Fintype.expect_eq_sum_div_card,
+    Fintype.card_fun, Fintype.card_fin, Nat.cast_pow] at havg
   simp only [id_eq, Finset.sum_neg_distrib, neg_div] at h1 h2
-  rw [havg] at h1 h2
+  rw [Fintype.expect_eq_sum_div_card]
   linarith
 
 private theorem mgf_without_replacement_le {V : Type*} [Fintype V] [Nonempty V]
@@ -247,47 +230,34 @@ private theorem mgf_without_replacement_le {V : Type*} [Fintype V] [Nonempty V]
     (∑ R ∈ (univ : Finset V).powersetCard t, Real.exp (s * ∑ x ∈ R, F x)) /
         ((Fintype.card V).choose t : ℝ) ≤
       Real.exp (((𝔼 x : V, F x) * t) * (Real.exp s - 1)) := by
-  have hconv : ConvexOn ℝ Set.univ (fun z : ℝ => Real.exp (s * z)) := by
-    refine ⟨convex_univ, fun x _ y _ a b ha hb hab => ?_⟩
-    have h := convexOn_exp.2 (Set.mem_univ (s * x)) (Set.mem_univ (s * y)) ha hb hab
-    simpa [smul_eq_mul, mul_add, mul_left_comm] using h
+  have hconv : ConvexOn ℝ Set.univ (fun z : ℝ => Real.exp (s * z)) :=
+    ⟨convex_univ, fun x _ y _ a b ha hb hab => by
+      simpa [smul_eq_mul, mul_add, mul_left_comm] using
+        convexOn_exp.2 (Set.mem_univ (s * x)) (Set.mem_univ (s * y)) ha hb hab⟩
   refine (hoeffding_without_replacement_convex F hconv ht).trans ?_
   have hfactor :
       (∑ w : Fin t → V, Real.exp (s * ∑ i : Fin t, F (w i))) / (Fintype.card V : ℝ) ^ t =
         ((∑ x : V, Real.exp (s * F x)) / Fintype.card V) ^ t := by
-    have hprod :
-        ∑ w : Fin t → V, Real.exp (s * ∑ i : Fin t, F (w i)) =
-          (∑ x : V, Real.exp (s * F x)) ^ t := by
-      simp_rw [Finset.mul_sum, Real.exp_sum]
-      rw [← Fintype.prod_sum (fun (_ : Fin t) (x : V) => Real.exp (s * F x)),
-        Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-    rw [hprod, div_pow]
-  rw [hfactor]
-  have h1coord :
-      (∑ x : V, Real.exp (s * F x)) / Fintype.card V ≤
-        Real.exp ((𝔼 x : V, F x) * (Real.exp s - 1)) := by
-    have hcard_pos : (0 : ℝ) < Fintype.card V := Nat.cast_pos.mpr Fintype.card_pos
+    simp_rw [Finset.mul_sum, Real.exp_sum]
+    rw [← Fintype.prod_sum (fun (_ : Fin t) (x : V) => Real.exp (s * F x)),
+      Finset.prod_const, Finset.card_univ, Fintype.card_fin, div_pow]
+  have hcard_pos : (0 : ℝ) < Fintype.card V := Nat.cast_pos.mpr Fintype.card_pos
+  have h1coord : (∑ x : V, Real.exp (s * F x)) / Fintype.card V ≤
+      1 + (𝔼 x : V, F x) * (Real.exp s - 1) := by
     have hchord (x : V) : Real.exp (s * F x) ≤ 1 + F x * (Real.exp s - 1) := by
       have h := convexOn_exp.2 (Set.mem_univ 0) (Set.mem_univ s)
         (sub_nonneg.mpr (hF x).2) (hF x).1 (sub_add_cancel 1 (F x))
       simp only [smul_eq_mul, mul_zero, zero_add, Real.exp_zero, mul_one, mul_comm (F x) s] at h
       linarith
-    calc (∑ x : V, Real.exp (s * F x)) / Fintype.card V
-        ≤ (∑ x : V, (1 + F x * (Real.exp s - 1))) / Fintype.card V :=
-          div_le_div_of_nonneg_right (Finset.sum_le_sum fun x _ => hchord x) hcard_pos.le
-      _ = 1 + (𝔼 x : V, F x) * (Real.exp s - 1) := by
-          rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one,
-            ← Finset.sum_mul, add_div, div_self hcard_pos.ne', mul_div_right_comm,
-            Fintype.expect_eq_sum_div_card]
-      _ ≤ Real.exp ((𝔼 x : V, F x) * (Real.exp s - 1)) := by
-          linarith [Real.add_one_le_exp ((𝔼 x : V, F x) * (Real.exp s - 1))]
-  calc ((∑ x : V, Real.exp (s * F x)) / Fintype.card V) ^ t
-      ≤ (Real.exp ((𝔼 x : V, F x) * (Real.exp s - 1))) ^ t :=
-        pow_le_pow_left₀ (by positivity) h1coord t
-    _ = Real.exp (((𝔼 x : V, F x) * t) * (Real.exp s - 1)) := by
-        rw [← Real.exp_natCast_mul]
-        congr 1
-        ring
+    refine (div_le_div_of_nonneg_right
+      (Finset.sum_le_sum fun x _ => hchord x) hcard_pos.le).trans_eq ?_
+    rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one,
+      ← Finset.sum_mul, add_div, div_self hcard_pos.ne', mul_div_right_comm,
+      Fintype.expect_eq_sum_div_card]
+  rw [hfactor]
+  refine (pow_le_pow_left₀ (by positivity) h1coord t).trans
+    ((Real.one_add_pow_le_exp (le_trans (by positivity) h1coord) t).trans_eq ?_)
+  congr 1; ring
 
 private theorem powersetCard_exp_markov {V : Type*} [Fintype V] [Nonempty V]
     (F : V → ℝ) (hF : ∀ x, F x ∈ Set.Icc (0 : ℝ) 1) {t : ℕ} (ht : t ≤ Fintype.card V)
@@ -297,13 +267,13 @@ private theorem powersetCard_exp_markov {V : Type*} [Fintype V] [Nonempty V]
       {R | P R}).toReal ≤
       Real.exp (-c + ((𝔼 x : V, F x) * t) * (Real.exp s - 1)) := by
   classical
-  have hchoose_pos : 0 < ((Fintype.card V).choose t : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos ht)
   rw [toOuterMeasure_uniformOfFinset_toReal, Finset.card_powersetCard, Finset.card_univ,
     Real.exp_add]
   refine le_trans ?_ (mul_le_mul_of_nonneg_left
     (mgf_without_replacement_le F hF ht s) (Real.exp_pos _).le)
   rw [Finset.card_filter, Nat.cast_sum, mul_div_assoc', Finset.mul_sum]
-  refine div_le_div_of_nonneg_right (Finset.sum_le_sum fun R _ => ?_) hchoose_pos.le
+  refine div_le_div_of_nonneg_right (Finset.sum_le_sum fun R _ => ?_)
+    (Nat.cast_nonneg _)
   split_ifs with hR
   · rw [Nat.cast_one, ← Real.exp_add]; exact Real.one_le_exp (by linarith [hP R hR])
   · rw [Nat.cast_zero]; positivity
@@ -320,22 +290,20 @@ theorem hoeffding_without_replacement_ge {V : Type*} [Fintype V] [Nonempty V]
       {R | (1 + γ) * μ ≤ ∑ x ∈ R, F x}).toReal ≤
       Real.exp (-(γ ^ 2 * μ / (2 + γ))) := by
   intro μ
-  set s := Real.log (1 + γ)
-  have h1γ : 0 < 1 + γ := by linarith
-  have hs : 0 ≤ s := Real.log_nonneg (by linarith)
   have hμ0 : 0 ≤ μ := mul_nonneg (Finset.expect_nonneg fun x _ => (hF x).1) (Nat.cast_nonneg t)
-  refine (powersetCard_exp_markov F hF ht (fun R => (1 + γ) * μ ≤ ∑ x ∈ R, F x) s
-    (s * ((1 + γ) * μ)) fun R hR => mul_le_mul_of_nonneg_left hR hs).trans ?_
-  rw [Real.exp_log h1γ]
+  refine (powersetCard_exp_markov F hF ht (fun R => (1 + γ) * μ ≤ ∑ x ∈ R, F x)
+    (Real.log (1 + γ)) (Real.log (1 + γ) * ((1 + γ) * μ))
+    fun R hR => mul_le_mul_of_nonneg_left hR (Real.log_nonneg (by linarith))).trans ?_
+  rw [Real.exp_log (by linarith)]
   apply Real.exp_le_exp.mpr
-  calc -(s * ((1 + γ) * μ)) + μ * (1 + γ - 1)
-      = μ * (γ - (1 + γ) * Real.log (1 + γ)) := by dsimp only [s]; ring
-    _ ≤ μ * (γ - (1 + γ) * (2 * γ / (γ + 2))) :=
-        mul_le_mul_of_nonneg_left (sub_le_sub_left
-          (mul_le_mul_of_nonneg_left (Real.le_log_one_add_of_nonneg hγ) (by linarith)) γ) hμ0
-    _ = -(γ ^ 2 * μ / (2 + γ)) := by
-        have h2γ : (0 : ℝ) < 2 + γ := by linarith
-        field_simp [h2γ.ne']; ring
+  have hlog := Real.le_log_one_add_of_nonneg hγ
+  have h2γ : (0 : ℝ) < 2 + γ := by linarith
+  have hmul : (1 + γ) * (2 * γ / (γ + 2)) ≤ (1 + γ) * Real.log (1 + γ) :=
+    mul_le_mul_of_nonneg_left hlog (by linarith)
+  have halg : -(γ ^ 2 / (2 + γ)) = γ - (1 + γ) * (2 * γ / (γ + 2)) := by
+    field_simp [h2γ.ne', show γ + 2 ≠ 0 by linarith]; ring
+  nlinarith [mul_le_mul_of_nonneg_left hmul hμ0, show -(γ ^ 2 * μ / (2 + γ)) =
+    μ * -(γ ^ 2 / (2 + γ)) by ring]
 
 /-- Multiplicative Chernoff lower tail for sampling without replacement from a finite set `V`
 ([Hoeffding1963], Theorem 4; [MitzenmacherUpfal2017], Section 4.2):
@@ -352,9 +320,7 @@ theorem hoeffding_without_replacement_le {V : Type*} [Fintype V] [Nonempty V]
   have hμ0 : 0 ≤ μ := mul_nonneg (Finset.expect_nonneg fun x _ => (hF x).1) (Nat.cast_nonneg t)
   refine (powersetCard_exp_markov F hF ht (fun R => ∑ x ∈ R, F x ≤ (1 - γ) * μ) (-γ)
     ((-γ) * ((1 - γ) * μ)) fun R hR => mul_le_mul_of_nonpos_left hR (neg_nonpos.mpr hγ)).trans ?_
-  apply Real.exp_le_exp.mpr
-  have hexp := Real.exp_neg_le_one_sub_add_sq_div_two hγ
-  nlinarith
+  exact Real.exp_le_exp.mpr (by nlinarith [Real.exp_neg_le_one_sub_add_sq_div_two hγ])
 
 /-- Two-sided multiplicative concentration bound for sampling without replacement from a finite set
 `V` ([Hoeffding1963], Theorem 4; [MitzenmacherUpfal2017], Section 4.2): for `F : V → [0, 1]`,
@@ -369,25 +335,21 @@ theorem hoeffding_without_replacement_abs_sub_ge {V : Type*} [Fintype V]
       {R | γ * μ ≤ |∑ x ∈ R, F x - μ|}).toReal ≤
       2 * Real.exp (-(γ ^ 2 * μ / 3)) := by
   intro μ
-  have hμ0 : 0 ≤ μ :=
-    mul_nonneg (Finset.expect_nonneg fun x _ => (hF x).1) (Nat.cast_nonneg t)
+  have hμ0 : 0 ≤ μ := mul_nonneg (Finset.expect_nonneg fun x _ => (hF x).1) (Nat.cast_nonneg t)
   set P := uniformOfFinset ((univ : Finset V).powersetCard t)
     (Finset.powersetCard_nonempty.mpr (ht.trans_eq Finset.card_univ.symm))
   have hunion := toOuterMeasure_abs_sub_ge_toReal_le P (fun R => ∑ x ∈ R, F x) μ (γ * μ)
-  simp only [show μ + γ * μ = (1 + γ) * μ by ring,
-    show μ - γ * μ = (1 - γ) * μ by ring] at hunion
-  have hup :
-      (P.toOuterMeasure {R | (1 + γ) * μ ≤ ∑ x ∈ R, F x}).toReal ≤
-        Real.exp (-(γ ^ 2 * μ / 3)) := by
-    refine (hoeffding_without_replacement_ge F hF ht hγ0).trans (Real.exp_le_exp.mpr ?_)
-    rw [neg_le_neg_iff]
-    exact div_le_div_of_nonneg_left (by positivity) (by linarith) (by linarith)
-  have hlo :
-      (P.toOuterMeasure {R | ∑ x ∈ R, F x ≤ (1 - γ) * μ}).toReal ≤
-        Real.exp (-(γ ^ 2 * μ / 3)) := by
-    refine (hoeffding_without_replacement_le F hF ht hγ0).trans (Real.exp_le_exp.mpr ?_)
-    rw [neg_le_neg_iff]
-    exact div_le_div_of_nonneg_left (by positivity) (by norm_num) (by norm_num)
+  simp only [show μ + γ * μ = (1 + γ) * μ by ring, show μ - γ * μ = (1 - γ) * μ by ring] at hunion
+  have hup : (P.toOuterMeasure {R | (1 + γ) * μ ≤ ∑ x ∈ R, F x}).toReal ≤
+      Real.exp (-(γ ^ 2 * μ / 3)) :=
+    (hoeffding_without_replacement_ge F hF ht hγ0).trans
+      (Real.exp_le_exp.mpr (neg_le_neg (div_le_div_of_nonneg_left (by positivity)
+        (by linarith) (by linarith))))
+  have hlo : (P.toOuterMeasure {R | ∑ x ∈ R, F x ≤ (1 - γ) * μ}).toReal ≤
+      Real.exp (-(γ ^ 2 * μ / 3)) :=
+    (hoeffding_without_replacement_le F hF ht hγ0).trans
+      (Real.exp_le_exp.mpr (neg_le_neg (div_le_div_of_nonneg_left (by positivity)
+        (by norm_num) (by norm_num))))
   linarith
 
 private example :
@@ -398,14 +360,11 @@ private example :
       Real.exp (-(1 / 3 : ℝ)) < 1 := by
   intro F
   have hmean : (𝔼 x : Fin 4, F x) * (2 : ℕ) = 1 := by
-    rw [Fintype.expect_eq_sum_div_card, Fin.sum_univ_four]
-    simp [F]
-    norm_num
+    rw [Fintype.expect_eq_sum_div_card, Fin.sum_univ_four]; simp [F]; norm_num
   have h := hoeffding_without_replacement_ge F (fun x => by dsimp [F]; split_ifs <;> norm_num)
     (t := 2) (by decide) (γ := 1) zero_le_one
   dsimp only at h
   rw [hmean] at h
-  refine ⟨?_, Real.exp_lt_one_iff.mpr (by norm_num)⟩
-  convert h using 2 <;> norm_num
+  exact ⟨by convert h using 2 <;> norm_num, Real.exp_lt_one_iff.mpr (by norm_num)⟩
 
 end Cslib.Probability.PMF

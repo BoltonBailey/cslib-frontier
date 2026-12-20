@@ -78,12 +78,12 @@ variable {α : Type u}
 
 /-- Hoeffding reduction for majority-bad events on an arbitrary type `α`: pushing `p` forward
 along `bad : α → Bool` reduces to `Bool`-valued i.i.d. trials so `[Finite α]` is not needed. If
-the single-trial bad event has probability at most `q ≤ 1 / 2` and every outcome in `E` has at
-least `ξ / 2` bad trials, then `E` has probability at most `exp (-2 * ξ * (1 / 2 - q) ^ 2)`. -/
+the single-trial bad event has probability at most `q ≤ 1 / 2` and a strict majority of non-bad
+trials excludes `E`, then `E` has probability at most `exp (-2 * ξ * (1 / 2 - q) ^ 2)`. -/
 private theorem iid_of_half_bad_le {ξ : ℕ} (p : PMF α) (bad : α → Prop)
     [DecidablePred bad] {q : ℝ} (hfail : (p.toOuterMeasure {x | bad x}).toReal ≤ q) (hq : q ≤ 1 / 2)
     {E : Set (Fin ξ → α)}
-    (hE : ∀ ω ∈ E, ξ ≤ 2 * (Finset.univ.filter fun i : Fin ξ => bad (ω i)).card) :
+    (hgood : ∀ ω, ξ < 2 * (Finset.univ.filter fun i : Fin ξ => ¬bad (ω i)).card → ω ∉ E) :
     ((iid p ξ).toOuterMeasure E).toReal ≤
       Real.exp (-2 * (ξ : ℝ) * (1 / 2 - q) ^ 2) := by
   let b : α → Bool := fun x => decide (bad x)
@@ -95,29 +95,30 @@ private theorem iid_of_half_bad_le {ξ : ℕ} (p : PMF α) (bad : α → Prop)
   let Ebool : Set (Fin ξ → Bool) :=
     {v | (∑ _i : Fin ξ, ∑ x : Bool, (p.map b x).toReal * score x) +
       (Fintype.card (Fin ξ) : ℝ) * (1 / 2 - q) ≤ ∑ i : Fin ξ, score (v i)}
-  have hsub : E ⊆ (fun ω i => b (ω i)) ⁻¹' Ebool := by
-    intro ω hω
-    simp only [Ebool, Set.mem_preimage, Set.mem_ofPred_eq, Finset.sum_const, Finset.card_univ,
-      Fintype.card_fin, nsmul_eq_mul]
+  have hsub : E ⊆ (fun ω i => b (ω i)) ⁻¹' Ebool := fun ω hω => by
+    have hsplit := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin ξ)))
+      (fun i => bad (ω i))
+    have hbad : ξ ≤ 2 * (Finset.univ.filter fun i : Fin ξ => bad (ω i)).card := by
+      rw [Finset.card_univ, Fintype.card_fin] at hsplit
+      by_contra hlt
+      exact hgood ω (by omega) hω
     have hcard : (ξ : ℝ) ≤ 2 * ((Finset.univ.filter fun i : Fin ξ => bad (ω i)).card : ℝ) := by
-      exact_mod_cast hE ω hω
+      exact_mod_cast hbad
     have hsum_eq : ∑ i : Fin ξ, score (b (ω i)) =
         ((Finset.univ.filter fun i : Fin ξ => bad (ω i)).card : ℝ) := by
       simp [score, b, Finset.sum_boole]
-    have hmean_le : (ξ : ℝ) * ∑ x : Bool, (p.map b x).toReal * score x ≤ (ξ : ℝ) * q :=
-      mul_le_mul_of_nonneg_left hscore_mean (Nat.cast_nonneg ξ)
-    linarith
-  have hhoeff := pi_sum_ge_mean_add_card_mul (fun _ : Fin ξ => p.map b) (fun _ x => score x)
-    (fun _ x _ => by cases x <;> simp [score]) (sub_nonneg.mpr hq)
+    simp only [Ebool, Set.mem_preimage, Set.mem_ofPred_eq, Finset.sum_const, Finset.card_univ,
+      Fintype.card_fin, nsmul_eq_mul, hsum_eq]
+    nlinarith [mul_le_mul_of_nonneg_left hscore_mean (Nat.cast_nonneg ξ)]
   calc ((iid p ξ).toOuterMeasure E).toReal
       ≤ ((iid p ξ).toOuterMeasure ((fun ω i => b (ω i)) ⁻¹' Ebool)).toReal :=
         toOuterMeasure_toReal_mono _ hsub
-    _ = ((iid (p.map b) ξ).toOuterMeasure Ebool).toReal := by
-        rw [iid_map, _root_.PMF.toOuterMeasure_map_apply]
     _ = ((pi fun _ : Fin ξ => p.map b).toOuterMeasure Ebool).toReal := by
-        rw [iid_eq_pi]
+        rw [← iid_eq_pi, iid_map, _root_.PMF.toOuterMeasure_map_apply]
     _ ≤ Real.exp (-2 * (ξ : ℝ) * (1 / 2 - q) ^ 2) := by
-        simpa only [Ebool, Fintype.card_fin] using hhoeff
+        simpa only [Ebool, Fintype.card_fin] using
+          pi_sum_ge_mean_add_card_mul (fun _ : Fin ξ => p.map b) (fun _ x => score x)
+            (fun _ x _ => by cases x <;> simp [score]) (sub_nonneg.mpr hq)
 
 /-- **Median-of-means concentration inequality** (Hoeffding bound for arbitrary batch count):
 if `β > 0`, `ε > 0`, and `2 * σ² ≤ ε² * β`, then for any batch count `γ : ℕ`, the median-of-means
@@ -131,41 +132,24 @@ theorem pmf_medianOfMeans_le [Fintype α] {β γ : ℕ} (hβ : 0 < β) (p : PMF 
         Real.exp (-((γ : ℝ) / 2) * (1 - 2 * variance p f / (ε ^ 2 * β)) ^ 2) := by
   classical
   set μ := expect p f
-  set σ2 := variance p f
-  set q : PMF (Fin β → α) := iid p β
   let mean (u : Fin β → α) : ℝ := 𝔼 j : Fin β, f (u j)
-  have hq_bad : (q.toOuterMeasure {u | ε ≤ |mean u - μ|}).toReal ≤ σ2 / (ε ^ 2 * β) := by
-    have hc := toOuterMeasure_abs_sub_expect_ge_le q mean hε
+  have hq_bad : ((iid p β).toOuterMeasure {u | ε ≤ |mean u - μ|}).toReal ≤
+      variance p f / (ε ^ 2 * β) := by
+    have hc := toOuterMeasure_abs_sub_expect_ge_le (iid p β) mean hε
     rwa [expect_iid_expect p hβ f, variance_iid_expect p hβ f, div_div, mul_comm (β : ℝ)] at hc
-  have hq_half : σ2 / (ε ^ 2 * β) ≤ 1 / 2 := by
-    rw [div_le_div_iff₀ (by positivity) two_pos]
-    linarith
-  have hmaj : ∀ ω ∈ {ω : Fin γ → Fin β → α | ε ≤ |Cslib.Probability.medianOfMeans f ω - μ|},
-      γ ≤ 2 * (Finset.univ.filter fun i : Fin γ => ε ≤ |mean (ω i) - μ|).card := by
-    intro ω hω
-    by_contra hlt
-    let good := Finset.univ.filter fun i : Fin γ => |mean (ω i) - μ| < ε
-    have hgood_card : γ < 2 * good.card := by
-      have hdisj := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin γ)))
-        (fun i => ε ≤ |mean (ω i) - μ|)
-      have hcompl : (Finset.univ.filter fun i : Fin γ => ¬ε ≤ |mean (ω i) - μ|) = good := by
-        ext i; simp [good, not_le]
-      rw [hcompl, Finset.card_univ, Fintype.card_fin] at hdisj
-      omega
-    obtain ⟨i₀, hi₀, hmax⟩ :=
-      Finset.exists_max_image good (fun i => |mean (ω i) - μ|) (Finset.card_pos.mp (by omega))
-    have hge : Fintype.card (Fin γ) <
-        2 * (Finset.univ.filter fun i : Fin γ => |mean (ω i) - μ| ≤ |mean (ω i₀) - μ|).card := by
-      rw [Fintype.card_fin]
-      have hle_c := Finset.card_le_card (s := good)
-        (t := Finset.univ.filter fun i : Fin γ => |mean (ω i) - μ| ≤ |mean (ω i₀) - μ|)
-        fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ i, hmax i hi⟩
-      omega
-    exact not_lt_of_ge ((Set.mem_ofPred.mp hω).trans (Cslib.abs_median_sub_le hge))
-      (Finset.mem_filter.mp hi₀).2
-  refine (iid_of_half_bad_le q (fun u => ε ≤ |mean u - μ|) hq_bad hq_half hmaj).trans_eq ?_
-  congr 1
-  ring
+  have hq_half : variance p f / (ε ^ 2 * β) ≤ 1 / 2 :=
+    (div_le_div_iff₀ (by positivity) two_pos).mpr (by linarith)
+  refine (iid_of_half_bad_le (iid p β) (fun u => ε ≤ |mean u - μ|) hq_bad hq_half
+      fun ω hgood hω => ?_).trans_eq (by congr 1; ring)
+  obtain ⟨i₀, hi₀, hmax⟩ := Finset.exists_max_image
+    (Finset.univ.filter fun i : Fin γ => ¬ε ≤ |mean (ω i) - μ|)
+    (fun i => |mean (ω i) - μ|) (Finset.card_pos.mp (by omega))
+  have hle_c := Finset.card_le_card
+    (t := Finset.univ.filter fun i : Fin γ => |mean (ω i) - μ| ≤ |mean (ω i₀) - μ|)
+    fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ i, hmax i hi⟩
+  have hmed := Cslib.abs_median_sub_le (v := fun i => mean (ω i)) (μ := μ)
+    (t := |mean (ω i₀) - μ|) (by rw [Fintype.card_fin]; omega)
+  exact (Finset.mem_filter.mp hi₀).2 ((Set.mem_ofPred.mp hω).trans hmed)
 
 /-- **General Hoeffding median amplification bound**: on any outcome type `α`, if each of `ξ`
 independent trials leaves `[a, b]` with probability at most `q ≤ 1 / 2`, then the median of the `ξ`
@@ -177,32 +161,19 @@ theorem pmf_median_amplification_le_of_le {ξ : ℕ} (p : PMF α) (f : α → �
         b < Cslib.median (fun i : Fin ξ => f (ω i))}).toReal ≤
         Real.exp (-2 * (ξ : ℝ) * (1 / 2 - q) ^ 2) := by
   classical
-  refine iid_of_half_bad_le p (fun x => f x < a ∨ b < f x) hfail hq fun ω hω => ?_
-  by_contra hlt
-  have hgood : ξ < 2 * (Finset.univ.filter fun i : Fin ξ => a ≤ f (ω i) ∧ f (ω i) ≤ b).card := by
-    have hdisj := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin ξ)))
-      (fun i => f (ω i) < a ∨ b < f (ω i))
-    have hcompl : (Finset.univ.filter fun i : Fin ξ => ¬(f (ω i) < a ∨ b < f (ω i))) =
-        Finset.univ.filter fun i : Fin ξ => a ≤ f (ω i) ∧ f (ω i) ≤ b := by
-      ext i; simp [not_or, not_lt]
-    rw [hcompl, Finset.card_univ, Fintype.card_fin] at hdisj
-    omega
-  have hlo : Fintype.card (Fin ξ) < 2 * (Finset.univ.filter fun i : Fin ξ => a ≤ f (ω i)).card := by
-    rw [Fintype.card_fin]
-    have hle := Finset.card_le_card
-      (s := Finset.univ.filter fun i : Fin ξ => a ≤ f (ω i) ∧ f (ω i) ≤ b)
-      (t := Finset.univ.filter fun i : Fin ξ => a ≤ f (ω i))
-      fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ i, (Finset.mem_filter.mp hi).2.1⟩
-    omega
-  have hhi : Fintype.card (Fin ξ) < 2 * (Finset.univ.filter fun i : Fin ξ => f (ω i) ≤ b).card := by
-    rw [Fintype.card_fin]
-    have hle := Finset.card_le_card
-      (s := Finset.univ.filter fun i : Fin ξ => a ≤ f (ω i) ∧ f (ω i) ≤ b)
-      (t := Finset.univ.filter fun i : Fin ξ => f (ω i) ≤ b)
-      fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ i, (Finset.mem_filter.mp hi).2.2⟩
-    omega
-  have h1 := Cslib.le_median hlo
-  have h2 := Cslib.median_le hhi
+  refine iid_of_half_bad_le p (fun x => f x < a ∨ b < f x) hfail hq fun ω hgood hω => ?_
+  have hlo := Finset.card_le_card (t := Finset.univ.filter fun i : Fin ξ => a ≤ f (ω i))
+    (s := Finset.univ.filter fun i : Fin ξ => ¬(f (ω i) < a ∨ b < f (ω i)))
+    fun i hi => Finset.mem_filter.mpr
+      ⟨Finset.mem_univ i, not_lt.mp fun h => (Finset.mem_filter.mp hi).2 (.inl h)⟩
+  have hhi := Finset.card_le_card (t := Finset.univ.filter fun i : Fin ξ => f (ω i) ≤ b)
+    (s := Finset.univ.filter fun i : Fin ξ => ¬(f (ω i) < a ∨ b < f (ω i)))
+    fun i hi => Finset.mem_filter.mpr
+      ⟨Finset.mem_univ i, not_lt.mp fun h => (Finset.mem_filter.mp hi).2 (.inr h)⟩
+  have h1 := Cslib.le_median (v := fun i : Fin ξ => f (ω i)) (a := a)
+    (by rw [Fintype.card_fin]; omega)
+  have h2 := Cslib.median_le (v := fun i : Fin ξ => f (ω i)) (b := b)
+    (by rw [Fintype.card_fin]; omega)
   rcases Set.mem_ofPred.mp hω with hlt_a | hgt_b <;> linarith
 
 /-- **Median amplification bound**: on any outcome type `α`, if each of `ξ` independent trials
@@ -214,10 +185,8 @@ theorem pmf_median_amplification_le {ξ : ℕ} (p : PMF α) (f : α → ℝ) (a 
     ((iid p ξ).toOuterMeasure
       {ω | Cslib.median (fun i : Fin ξ => f (ω i)) < a ∨
         b < Cslib.median (fun i : Fin ξ => f (ω i))}).toReal ≤
-        Real.exp (-((ξ : ℝ) / 8)) := by
-  refine (pmf_median_amplification_le_of_le p f a b hfail (by norm_num)).trans_eq ?_
-  congr 1
-  ring
+        Real.exp (-((ξ : ℝ) / 8)) :=
+  (pmf_median_amplification_le_of_le p f a b hfail (by norm_num)).trans_eq (by congr 1; ring)
 
 private example :
     ((iid (iid (PMF.uniformOfFintype Bool) 4) 3).toOuterMeasure

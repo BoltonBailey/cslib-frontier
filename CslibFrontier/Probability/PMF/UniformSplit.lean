@@ -11,7 +11,9 @@ public import CslibFrontier.Probability.PMF.Coin
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Data.Finset.Powerset
 
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.UniformImage
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
 
 /-!
@@ -61,14 +63,11 @@ theorem one_sub_natRatioI {a b : ℕ} (hab : a ≤ b) (hb : 0 < b) :
 private theorem ofReal_div_mul_inv_eq {a b d n : ℕ} (hb : 0 < b) (hd : 0 < d) (hn : 0 < n)
     (h : n * a = b * d) :
     ENNReal.ofReal ((a : ℝ) / b) * (d : ℝ≥0∞)⁻¹ = (n : ℝ≥0∞)⁻¹ := by
-  rw [ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr hb), ENNReal.ofReal_natCast,
-    ENNReal.ofReal_natCast, div_eq_mul_inv, mul_assoc,
-    ← ENNReal.mul_inv (Or.inr (ENNReal.natCast_ne_top _)) (Or.inl (ENNReal.natCast_ne_top _)),
-    ← div_eq_mul_inv, ← one_div, ENNReal.div_eq_div_iff (Nat.cast_ne_zero.mpr hn.ne')
-      (ENNReal.natCast_ne_top _) (mul_ne_zero (Nat.cast_ne_zero.mpr hb.ne')
-        (Nat.cast_ne_zero.mpr hd.ne')) (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (ENNReal.natCast_ne_top _)), mul_one]
-  exact_mod_cast h
+  have hd0 : (d : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hd.ne'
+  have hn0 : (n : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hn.ne'
+  ennreal_to_real
+  field_simp [Nat.cast_ne_zero.mpr hb.ne', Nat.cast_ne_zero.mpr hd.ne', Nat.cast_ne_zero.mpr hn.ne']
+  exact_mod_cast (Nat.mul_comm a n).trans h
 
 variable {α : Type*} [DecidableEq α]
 
@@ -79,16 +78,13 @@ private theorem mem_image_insert_powersetCard_erase {U : Finset α} {x : α} (hx
     S ∈ ((U.erase x).powersetCard (c - 1)).image (insert x) ↔
       S ∈ U.powersetCard c ∧ x ∈ S := by
   simp only [Finset.mem_image, Finset.mem_powersetCard]
-  constructor
-  · rintro ⟨T, ⟨hTU, hTc⟩, rfl⟩
-    have hxT : x ∉ T := fun h => Finset.notMem_erase x U (hTU h)
-    refine ⟨⟨Finset.insert_subset hx (hTU.trans (Finset.erase_subset x U)), ?_⟩,
-      Finset.mem_insert_self x T⟩
-    rw [Finset.card_insert_of_notMem hxT, hTc]
-    omega
-  · rintro ⟨⟨hSU, hSc⟩, hxS⟩
-    exact ⟨S.erase x, ⟨Finset.erase_subset_erase x hSU, by rw [Finset.card_erase_of_mem hxS, hSc]⟩,
-      Finset.insert_erase hxS⟩
+  refine ⟨?_, fun ⟨⟨hSU, hSc⟩, hxS⟩ =>
+    ⟨S.erase x, ⟨Finset.erase_subset_erase x hSU, by rw [Finset.card_erase_of_mem hxS, hSc]⟩,
+      Finset.insert_erase hxS⟩⟩
+  rintro ⟨T, ⟨hTU, hTc⟩, rfl⟩
+  have hxT : x ∉ T := fun h => Finset.notMem_erase x U (hTU h)
+  exact ⟨⟨Finset.insert_subset hx (hTU.trans (Finset.erase_subset x U)),
+    by rw [Finset.card_insert_of_notMem hxT, hTc]; omega⟩, Finset.mem_insert_self x T⟩
 
 /-- **Uniform subset splitting.** Drawing a uniform `c`-subset `S ⊆ U` (`x ∈ U`, `1 ≤ c ≤ |U|`)
 is the same as flipping `coin (c / |U|)` for whether `x ∈ S` and drawing the remainder uniformly
@@ -108,45 +104,43 @@ theorem uniformPowersetCard_split (U : Finset α) {x : α} (hx : x ∈ U) {c : �
           PMF.pure ∅ := by
   have hU : 0 < U.card := by omega
   have hcard : (U.erase x).card = U.card - 1 := Finset.card_erase_of_mem hx
-  have hinj : Set.InjOn (insert x) ((U.erase x).powersetCard (c - 1) : Set (Finset α)) :=
-    fun A hA B hB h => by
-      have hxA : x ∉ A := fun h' => Finset.notMem_erase x U ((Finset.mem_powersetCard.mp hA).1 h')
-      have hxB : x ∉ B := fun h' => Finset.notMem_erase x U ((Finset.mem_powersetCard.mp hB).1 h')
-      rw [← Finset.erase_insert hxA, h, Finset.erase_insert hxB]
+  have hinj : Set.InjOn (insert x) ((U.erase x).powersetCard (c - 1) : Set (Finset α)) := by
+    intro A hA B hB h
+    have hAx : x ∉ A := fun h' => Finset.notMem_erase x U ((Finset.mem_powersetCard.mp hA).1 h')
+    have hBx : x ∉ B := fun h' => Finset.notMem_erase x U ((Finset.mem_powersetCard.mp hB).1 h')
+    rw [← Finset.erase_insert hAx, h, Finset.erase_insert hBx]
   ext S
-  rw [PMF.bind_apply, tsum_bool]
-  simp only [coin_apply, Bool.false_eq_true, ↓reduceIte]
-  rw [map_uniformOfFinset_of_injOn _ _ hinj, uniformOfFinset_apply, uniformOfFinset_apply,
-    Finset.card_image_of_injOn hinj, one_sub_natRatioI hcU hU]
+  rw [bind_bool_apply, coin_apply, coin_apply, ite_eq_left rfl, ite_eq_right Bool.false_ne_true,
+    ite_eq_left rfl, ite_eq_right Bool.false_ne_true, map_uniformOfFinset_of_injOn _ _ hinj,
+    uniformOfFinset_apply, uniformOfFinset_apply, Finset.card_image_of_injOn hinj,
+    one_sub_natRatioI hcU hU]
   simp only [mem_image_insert_powersetCard_erase hx hc1, Finset.card_powersetCard]
-  change _ = _ + ENNReal.ofReal ((c : ℝ) / U.card) * _
+  change _ = ENNReal.ofReal ((c : ℝ) / U.card) * _ + _
   obtain ⟨u, hu⟩ : ∃ u, U.card = u + 1 := ⟨U.card - 1, by omega⟩
   by_cases hS : S ∈ U.powersetCard c
   · have hSc := Finset.mem_powersetCard.mp hS
     by_cases hxS : x ∈ S
     · have hnm : S ∉ (U.erase x).powersetCard c := fun hm =>
         Finset.notMem_erase x U ((Finset.mem_powersetCard.mp hm).1 hxS)
-      have hS0 : S ≠ ∅ := Finset.ne_empty_of_mem hxS
       rw [ite_eq_left hS, ite_eq_left ⟨hS, hxS⟩, ofReal_div_mul_inv_eq hU
         (Nat.choose_pos (show c - 1 ≤ (U.erase x).card by omega)) (Nat.choose_pos hcU)]
-      · split_ifs <;> simp [uniformOfFinset_apply, hnm, hS0]
+      · split_ifs <;> simp [uniformOfFinset_apply, hnm, Finset.ne_empty_of_mem hxS]
       · obtain ⟨k, rfl⟩ : ∃ k, c = k + 1 := ⟨c - 1, by omega⟩
         rw [hcard, hu, Nat.add_sub_cancel, Nat.add_sub_cancel]
         exact (Nat.add_one_mul_choose_eq u k).symm
     · have hSub : S ⊆ U.erase x := Finset.subset_erase.mpr ⟨hSc.1, hxS⟩
       have hle : c ≤ (U.erase x).card := hSc.2 ▸ Finset.card_le_card hSub
-      have hmem : S ∈ (U.erase x).powersetCard c := Finset.mem_powersetCard.mpr ⟨hSub, hSc.2⟩
-      rw [ite_eq_left hS, ite_eq_right (fun h => hxS h.2), mul_zero, add_zero, dite_eq_left hle,
-        uniformOfFinset_apply, ite_eq_left hmem, Finset.card_powersetCard,
+      rw [ite_eq_left hS, ite_eq_right (fun h => hxS h.2), mul_zero, zero_add, dite_eq_left hle,
+        uniformOfFinset_apply, ite_eq_left (Finset.mem_powersetCard.mpr ⟨hSub, hSc.2⟩),
+        Finset.card_powersetCard,
         ofReal_div_mul_inv_eq hU (Nat.choose_pos hle) (Nat.choose_pos hcU)]
       rw [hcard, hu, Nat.add_sub_cancel, ← Nat.choose_mul_succ_eq, Nat.mul_comm]
-  · rw [ite_eq_right hS, ite_eq_right (fun h => hS h.1), mul_zero, add_zero]
+  · rw [ite_eq_right hS, ite_eq_right (fun h => hS h.1), mul_zero, zero_add]
     split_ifs with hle
     · rw [uniformOfFinset_apply, ite_eq_right fun hm => hS (Finset.mem_powersetCard.mpr
         ⟨(Finset.mem_powersetCard.mp hm).1.trans (Finset.erase_subset x U),
           (Finset.mem_powersetCard.mp hm).2⟩), mul_zero]
-    · rw [show U.card - c = 0 by omega]
-      simp
+    · simp [show U.card - c = 0 by omega]
 
 /-- **Uniform splitting along a subset.** A uniform draw from `U` is a coin of bias
 `|U \ S| / |U|` choosing between uniform draws from `U \ S` and from `S` (both nonempty). -/
@@ -158,17 +152,18 @@ theorem uniformOfFinset_split_subset {U S : Finset α} (hSU : S ⊆ U) (hS : S.N
   have hU : 0 < U.card := (hS.mono hSU).card_pos
   have hUS' : (U \ S).card = U.card - S.card := Finset.card_sdiff_of_subset hSU
   ext y
-  rw [PMF.bind_apply, tsum_bool]
-  simp only [coin_apply, Bool.false_eq_true, ↓reduceIte, uniformOfFinset_apply, hUS']
-  rw [one_sub_natRatioI (Nat.sub_le _ _) hU, Nat.sub_sub_self (Finset.card_le_card hSU)]
-  change _ = _ + ENNReal.ofReal (((U.card - S.card : ℕ) : ℝ) / U.card) * _
+  rw [bind_bool_apply, coin_apply, coin_apply, ite_eq_left rfl, ite_eq_right Bool.false_ne_true,
+    ite_eq_left rfl, ite_eq_right Bool.false_ne_true, one_sub_natRatioI (Nat.sub_le _ _) hU,
+    Nat.sub_sub_self (Finset.card_le_card hSU)]
+  simp only [uniformOfFinset_apply, hUS']
+  change _ = ENNReal.ofReal (((U.card - S.card : ℕ) : ℝ) / U.card) * _ + _
   by_cases hyS : y ∈ S
   · rw [ite_eq_left (hSU hyS), ite_eq_left hyS,
-      ite_eq_right fun hm => (Finset.mem_sdiff.mp hm).2 hyS, mul_zero, add_zero,
+      ite_eq_right fun hm => (Finset.mem_sdiff.mp hm).2 hyS, mul_zero, zero_add,
       ofReal_div_mul_inv_eq hU hS.card_pos hU rfl]
   · by_cases hyU : y ∈ U
     · rw [ite_eq_left hyU, ite_eq_right hyS, ite_eq_left (Finset.mem_sdiff.mpr ⟨hyU, hyS⟩),
-        mul_zero, zero_add, ofReal_div_mul_inv_eq hU (hUS' ▸ hUS.card_pos) hU rfl]
+        mul_zero, add_zero, ofReal_div_mul_inv_eq hU (hUS' ▸ hUS.card_pos) hU rfl]
     · simp [hyU, hyS]
 
 omit [DecidableEq α] in
@@ -179,12 +174,6 @@ theorem uniformPowersetCard_one_eq_map_singleton (U : Finset α) (hU : U.Nonempt
   classical
   rw [map_uniformOfFinset_of_injOn U hU (fun _ _ _ _ h => Finset.singleton_injective h)]
   congr 1
-  ext S
-  simp only [Finset.mem_powersetCard, Finset.card_eq_one, Finset.mem_image]
-  constructor
-  · rintro ⟨hS, a, ha⟩
-    exact ⟨a, hS (ha ▸ Finset.mem_singleton_self a), ha.symm⟩
-  · rintro ⟨a, ha, rfl⟩
-    exact ⟨Finset.singleton_subset_iff.mpr ha, a, rfl⟩
+  simp [Finset.powersetCard_one, Finset.map_eq_image]
 
 end Cslib.Probability.PMF

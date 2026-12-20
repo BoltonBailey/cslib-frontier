@@ -87,11 +87,11 @@ noncomputable def loopStep (cond : α → Prop) (μ_body : α → PMF α) (x : �
 
 theorem loopStep_of_holds {x : α} (hc : cond x) : loopStep cond μ_body x = μ_body x := by
   classical
-  simp [loopStep, hc]
+  simp only [loopStep, hc, ↓reduceIte]
 
 theorem loopStep_of_not_holds {x : α} (hc : ¬cond x) : loopStep cond μ_body x = PMF.pure x := by
   classical
-  simp [loopStep, hc]
+  simp only [loopStep, hc, ↓reduceIte]
 
 /-- `K`-step iterate of `loopStep`. -/
 noncomputable def loopIter (cond : α → Prop) (μ_body : α → PMF α) : ℕ → α → PMF α
@@ -121,19 +121,13 @@ private theorem loopIter_succ_right (cond : α → Prop) (μ_body : α → PMF �
     rw [loopIter_succ (K := K), PMF.bind_bind]
     exact congrArg ((loopStep cond μ_body x).bind ·) (funext ih)
 
-private theorem loopIter_mono_of_not_holds (cond : α → Prop) (μ_body : α → PMF α) (x : α) {y : α}
-    (hy : ¬cond y) :
-    Monotone fun K => loopIter cond μ_body K x y := by
-  refine monotone_nat_of_le_succ fun K => ?_
-  rw [loopIter_succ_right, PMF.bind_apply]
-  simpa [loopStep_of_not_holds hy] using
-    le_tsum (f := fun z => loopIter cond μ_body K x z * loopStep cond μ_body z y) y
-
 theorem loopIter_indicator_mono (cond : α → Prop) (μ_body : α → PMF α) (x y : α) :
     Monotone fun K => Set.indicator {z | ¬cond z} (loopIter cond μ_body K x) y := by
-  intro K₁ K₂ hK
+  refine monotone_nat_of_le_succ fun K => ?_
   by_cases hy : y ∈ {z | ¬cond z}
-  · simpa only [Set.indicator_of_mem hy] using loopIter_mono_of_not_holds cond μ_body x hy hK
+  · rw [Set.indicator_of_mem hy, Set.indicator_of_mem hy, loopIter_succ_right, PMF.bind_apply]
+    simpa [loopStep_of_not_holds hy] using
+      le_tsum (f := fun z => loopIter cond μ_body K x z * loopStep cond μ_body z y) y
   · simp [Set.indicator_of_notMem hy]
 
 /-- Combined loop state invariant: either active (`cond x ∧ I x`) or exited (`¬cond x ∧ Q x`). -/
@@ -149,13 +143,16 @@ theorem loopIter_support_of_preserves {S : α → Prop}
   induction K generalizing x with
   | zero => simp [loopIter_zero, hSx]
   | succ K ih =>
-    rw [loopIter_succ, forall_mem_support_bind]
-    intro z hz
-    rcases hx with ⟨hcx, hIx⟩ | ⟨hcx, hQx⟩
-    · rw [loopStep_of_holds hcx] at hz
-      exact ih (hinv x hIx hcx z hz) (hS x hIx hcx hSx z hz)
-    · rw [loopStep_of_not_holds hcx, PMF.support_pure, Set.mem_singleton_iff] at hz
-      exact ih (hz ▸ Or.inr ⟨hcx, hQx⟩) (hz ▸ hSx)
+    rcases hx with ⟨hcx, hIx⟩ | ⟨hcx, _⟩
+    · rw [loopIter_succ, loopStep_of_holds hcx, forall_mem_support_bind]
+      exact fun z hz => ih (hinv x hIx hcx z hz) (hS x hIx hcx hSx z hz)
+    · simp [loopIter_of_not_holds hcx, hSx]
+
+private theorem loopIter_support_inv
+    (hinv : ∀ x, I x → cond x → ∀ y ∈ (μ_body x).support, LoopStateInv cond I Q y)
+    (K : ℕ) {x : α} (hx : LoopStateInv cond I Q x) :
+    ∀ y ∈ (loopIter cond μ_body K x).support, LoopStateInv cond I Q y :=
+  loopIter_support_of_preserves hinv (fun u hIu hcu _ => hinv u hIu hcu) K hx hx
 
 /-- One-step geometric drift bound under a uniform exit-probability lower bound `p_exit`. -/
 theorem loopStep_drift_bound (μ : PMF α) (cond : α → Prop) [DecidablePred cond]
@@ -173,8 +170,7 @@ theorem loopStep_drift_bound (μ : PMF α) (cond : α → Prop) [DecidablePred c
         rw [hact, add_mul, mul_comm p_exit, ENNReal.div_mul_cancel hp_pos.ne' hp_top]
     _ ≤ (μ.toOuterMeasure {y | cond y}ᶜ + μ.toOuterMeasure {y | cond y}) * (C / p_exit) :=
         mul_le_mul_left (add_le_add hp_exit le_rfl) _
-    _ = C / p_exit := by
-        rw [add_comm, toOuterMeasure_add_compl_ennreal, one_mul]
+    _ = C / p_exit := by rw [add_comm, toOuterMeasure_add_compl_ennreal, one_mul]
 
 private noncomputable def loopActiveSteps (cond : α → Prop) (μ_body : α → PMF α)
     (N : ℕ) (x : α) : ℝ≥0∞ :=
@@ -198,9 +194,7 @@ private theorem loopActiveSteps_le [DecidablePred cond] {p_exit : ℝ≥0∞}
       exact (add_le_add le_rfl (tsum_mul_mono_support (μ_body x) fun z hz =>
         ih (hinv x hIx hcx z hz))).trans
         (loopStep_drift_bound (μ_body x) cond hp_pos (hp_exit x hIx hcx))
-    · simp only [hcx, ↓reduceIte, nonpos_iff_eq_zero, loopActiveSteps]
-      exact Finset.sum_eq_zero fun K _ => by
-        simp [loopIter_of_not_holds hcx, PMF.toOuterMeasure_pure_apply, hcx]
+    · simp [hcx, loopActiveSteps, loopIter_of_not_holds hcx, PMF.toOuterMeasure_pure_apply]
 
 /-- Total limiting exit probability equals `1` when every active step exits with probability at
 least `p_exit > 0`. -/
@@ -218,13 +212,11 @@ theorem hasSum_loopExitDensity {p_exit : ℝ≥0∞}
   refine le_antisymm (iSup_le fun _ => toOuterMeasure_le_one _ _)
     (tsub_eq_zero_iff_le.mp <| by_contra fun hne => ?_)
   have hN (N : ℕ) : (N : ℝ≥0∞) * (1 - b) ≤ 1 / p_exit := by
-    have hsum : (N : ℝ≥0∞) * (1 - b) ≤ loopActiveSteps cond μ_body N x := by
-      rw [loopActiveSteps]
-      conv_lhs => rw [← Finset.card_range N, ← nsmul_eq_mul, ← Finset.sum_const]
-      exact Finset.sum_le_sum fun K _ => one_sub_le_toOuterMeasure_of_compl_le _ _ <|
-        le_iSup (fun J => (loopIter cond μ_body J x).toOuterMeasure {z | ¬cond z}) K
-    exact hsum.trans <| (loopActiveSteps_le hp_pos hinv hp_exit N hx).trans
-      (by split_ifs <;> simp)
+    calc (N : ℝ≥0∞) * (1 - b) = ∑ _K ∈ Finset.range N, (1 - b) := by simp
+      _ ≤ loopActiveSteps cond μ_body N x := Finset.sum_le_sum fun K _ =>
+          one_sub_le_toOuterMeasure_of_compl_le _ _ <|
+            le_iSup (fun J => (loopIter cond μ_body J x).toOuterMeasure {z | ¬cond z}) K
+      _ ≤ 1 / p_exit := (loopActiveSteps_le hp_pos hinv hp_exit N hx).trans (by split_ifs <;> simp)
   exact ENNReal.div_ne_top ENNReal.one_ne_top hp_pos.ne' <| top_le_iff.mp <| by
     rw [← ENNReal.top_mul hne, ← ENNReal.iSup_natCast, ENNReal.iSup_mul]
     exact iSup_le hN
@@ -250,11 +242,10 @@ theorem loopExit_apply_of_hasSum {x : α}
 theorem loopExit_of_not_holds {x : α} (hc : ¬cond x) : loopExit cond μ_body x = PMF.pure x := by
   have hfun : (fun y => ⨆ K : ℕ, Set.indicator {z | ¬cond z} (loopIter cond μ_body K x) y) =
       PMF.pure x := funext fun y => by
-    suffices ∀ K, Set.indicator {z | ¬cond z} (loopIter cond μ_body K x) y = PMF.pure x y by
-      simp [this]
-    intro K
-    rw [loopIter_of_not_holds hc]
-    by_cases hyx : y = x <;> simp [hyx, hc, PMF.pure_apply]
+    have hk (K : ℕ) : Set.indicator {z | ¬cond z} (loopIter cond μ_body K x) y = PMF.pure x y := by
+      rw [loopIter_of_not_holds hc]
+      by_cases hyx : y = x <;> simp [hyx, hc, PMF.pure_apply]
+    simp [hk]
   ext y
   rw [loopExit_apply_of_hasSum (hfun ▸ (PMF.pure x).property), congrFun hfun y]
 
@@ -287,12 +278,11 @@ theorem mem_support_loopExit {p_exit : ℝ≥0∞} (hp_pos : 0 < p_exit)
     (¬cond y ∧ Q y) ∧ ∃ K, y ∈ (loopIter cond μ_body K x).support := by
   rw [PMF.mem_support_iff,
     loopExit_apply_of_hasSum (hasSum_loopExitDensity hp_pos hinv hp_exit hx)] at hy
-  have ⟨K, hK⟩ : ∃ K, Set.indicator {z | ¬cond z} (loopIter cond μ_body K x) y ≠ 0 := by
+  obtain ⟨K, hK⟩ : ∃ K, Set.indicator {z | ¬cond z} (loopIter cond μ_body K x) y ≠ 0 := by
     by_contra! hzero
     exact hy (nonpos_iff_eq_zero.mp (iSup_le fun K => (hzero K).le))
   rw [Set.indicator_apply_ne_zero] at hK
-  rcases loopIter_support_of_preserves hinv
-      (fun u hIu hcu _ => hinv u hIu hcu) K hx hx y hK.2 with ⟨hcy, _⟩ | ⟨_, hQy⟩
+  rcases loopIter_support_inv hinv K hx y hK.2 with ⟨hcy, _⟩ | ⟨_, hQy⟩
   · exact absurd hcy hK.1
   · exact ⟨⟨hK.1, hQy⟩, K, hK.2⟩
 
@@ -311,33 +301,30 @@ theorem loopExit_bellman_le {F : ℕ → α → ℝ≥0∞} {K_cont : α → ℝ
     {x : α} (hx : LoopStateInv cond I Q x) :
     F N x ≤ C / p_exit + D + ∑' y, loopExit cond μ_body x y * K_cont y := by
   classical
-  set M := C / p_exit
   have hmain : ∀ n ≤ N, ∀ z, LoopStateInv cond I Q z →
-      F n z ≤ (if cond z then M else 0) + D + ∑' y, loopExit cond μ_body z y * K_cont y := by
+      F n z ≤ (if cond z then C / p_exit else 0) + D +
+        ∑' y, loopExit cond μ_body z y * K_cont y := by
     intro n
     induction n with
-    | zero =>
-      intro _ z _
-      simp [hzero z]
+    | zero => intro _ z _; simp [hzero z]
     | succ n ih =>
       intro hn z hz
       rcases hz with ⟨hcz, hIz⟩ | ⟨hcz, hQz⟩
       · simp only [hcz, ↓reduceIte]
         have hih : (∑' u, μ_body z u * F n u) ≤
-            (∑' u, μ_body z u * (if cond u then M else 0)) + D +
+            (∑' u, μ_body z u * (if cond u then C / p_exit else 0)) + D +
               ∑' y, loopExit cond μ_body z y * K_cont y :=
           (tsum_mul_mono_support (μ_body z) fun u hu =>
             ih (Nat.le_of_succ_le hn) u (hinv z hIz hcz u hu)).trans_eq <| by
             simp_rw [mul_add, tsum_add, tsum_mul_const,
               loopExit_of_holds hp_pos hinv hp_exit hIz hcz, tsum_bind_mul]
-        have hdrift := loopStep_drift_bound (μ_body z) cond (C := C) hp_pos (hp_exit z hIz hcz)
-        calc F (n + 1) z
-            ≤ C + ∑' u, μ_body z u * F n u := hstep n hn z hIz hcz
-          _ ≤ (C + ∑' u, μ_body z u * (if cond u then M else 0)) + D +
+        calc F (n + 1) z ≤ C + ∑' u, μ_body z u * F n u := hstep n hn z hIz hcz
+          _ ≤ (C + ∑' u, μ_body z u * (if cond u then C / p_exit else 0)) + D +
                 ∑' y, loopExit cond μ_body z y * K_cont y :=
               (add_le_add le_rfl hih).trans_eq (by ac_rfl)
-          _ ≤ M + D + ∑' y, loopExit cond μ_body z y * K_cont y :=
-              add_le_add (add_le_add hdrift le_rfl) le_rfl
+          _ ≤ C / p_exit + D + ∑' y, loopExit cond μ_body z y * K_cont y :=
+              add_le_add (add_le_add
+                (loopStep_drift_bound (μ_body z) cond hp_pos (hp_exit z hIz hcz)) le_rfl) le_rfl
       · simp only [hcz, ↓reduceIte, zero_add, loopExit_of_not_holds hcz, tsum_pure_mul]
         exact hexit n hn z hcz hQz
   exact (hmain N le_rfl x hx).trans (add_le_add (add_le_add (by split_ifs <;> simp) le_rfl) le_rfl)
@@ -357,12 +344,9 @@ theorem tsum_loopExit_mul_le {H_loop H_exit : α → ℝ≥0∞} {p_exit : ℝ�
       (∑' y, loopIter cond μ_body K z y * H_loop y) ≤ H_loop z := by
     intro K
     induction K with
-    | zero =>
-      intro z _
-      simp
+    | zero => intro z _; simp
     | succ K ih =>
-      intro z hz
-      rcases hz with ⟨hcz, hIz⟩ | ⟨hcz, _⟩
+      rintro z (⟨hcz, hIz⟩ | ⟨hcz, _⟩)
       · rw [loopIter_succ, loopStep_of_holds hcz, tsum_bind_mul]
         exact (tsum_mul_mono_support (μ_body z) fun u hu =>
           ih u (hinv z hIz hcz u hu)).trans (hstep z hIz hcz)
@@ -373,16 +357,12 @@ theorem tsum_loopExit_mul_le {H_loop H_exit : α → ℝ≥0∞} {p_exit : ℝ�
     mul_le_mul_left (loopIter_indicator_mono cond μ_body x y hK) (H_exit y)]
   refine iSup_le fun K => (tsum_le_tsum fun y => ?_).trans (hiter_le K x hx)
   dsimp only
-  by_cases hcy : ¬cond y
-  · by_cases hy : y ∈ (loopIter cond μ_body K x).support
-    · rcases loopIter_support_of_preserves hinv (fun u hIu hcu _ => hinv u hIu hcu) K hx hx y hy
-        with ⟨hc, _⟩ | ⟨_, hQy⟩
-      · exact absurd hc hcy
-      · rw [Set.indicator_of_mem hcy]
-        exact mul_le_mul_right (hexit y hcy hQy) _
-    · simp [Set.indicator_of_mem (show y ∈ {z | ¬cond z} from hcy),
-        (PMF.apply_eq_zero_iff _ _).mpr hy]
-  · simp [Set.indicator_of_notMem, hcy]
+  by_cases hy : y ∈ (loopIter cond μ_body K x).support
+  · rcases loopIter_support_inv hinv K hx y hy with ⟨hc, _⟩ | ⟨hcy, hQy⟩
+    · simp [Set.indicator_of_notMem, hc]
+    · rw [Set.indicator_of_mem (show y ∈ {z | ¬cond z} from hcy)]
+      exact mul_le_mul_right (hexit y hcy hQy) _
+  · simp [(PMF.apply_eq_zero_iff _ _).mpr hy]
 
 /-- Strong-induction horizon safety propagation across a geometric `while` loop, threading exit
 predicate `E` on `(loopExit cond μ_body x).support` through active body steps. -/
@@ -397,21 +377,24 @@ theorem loopExit_safe_within {P : ℕ → α → Prop} {E : α → Prop} {p_exit
     {x : α} (hx : LoopStateInv cond I Q x)
     (hcont : ∀ y ∈ (loopExit cond μ_body x).support, E y) :
     ∀ n ≤ N, P n x := by
-  have hmain : ∀ n ≤ N, ∀ z, LoopStateInv cond I Q z →
-      (∀ y ∈ (loopExit cond μ_body z).support, E y) → P n z := by
-    intro n
-    induction n using Nat.strong_induction_on with
-    | _ n ih =>
-      intro hn z hz hcz_cont
-      rcases hz with ⟨hcz, hIz⟩ | ⟨hcz, hQz⟩
-      · refine hstep n hn z hIz hcz fun m hm u hu =>
-          ih m hm (hm.le.trans hn) u (hinv z hIz hcz u hu) fun y hy => hcz_cont y ?_
-        rw [loopExit_of_holds hp_pos hinv hp_exit hIz hcz, PMF.mem_support_bind_iff]
-        exact ⟨u, hu, hy⟩
-      · exact hexit n hn z hcz hQz (hcz_cont z (by simp [loopExit_of_not_holds hcz]))
-  exact fun n hn => hmain n hn x hx hcont
+  suffices ∀ n ≤ N, ∀ z, LoopStateInv cond I Q z →
+      (∀ y ∈ (loopExit cond μ_body z).support, E y) → P n z from
+    fun n hn => this n hn x hx hcont
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    rintro hn z (⟨hcz, hIz⟩ | ⟨hcz, hQz⟩) hcz_cont
+    · refine hstep n hn z hIz hcz fun m hm u hu =>
+        ih m hm (hm.le.trans hn) u (hinv z hIz hcz u hu) fun y hy => hcz_cont y ?_
+      rw [loopExit_of_holds hp_pos hinv hp_exit hIz hcz, PMF.mem_support_bind_iff]
+      exact ⟨u, hu, hy⟩
+    · exact hexit n hn z hcz hQz (hcz_cont z (by simp [loopExit_of_not_holds hcz]))
 
 end
+
+private theorem loopStateInv_true {α : Type u} {cond : α → Prop} (x : α) :
+    LoopStateInv cond (fun _ => True) (fun _ => True) x :=
+  (em (cond x)).imp (⟨·, trivial⟩) (⟨·, trivial⟩)
 
 private theorem loopIter_map_inv {α : Type u} {β : Type v} {cond : α → Prop} {cond' : β → Prop}
     {I Q : α → Prop} {g : α → β} {μ_body : α → PMF α} {μ_body' : β → PMF β}
@@ -427,9 +410,8 @@ private theorem loopIter_map_inv {α : Type u} {β : Type v} {cond : α → Prop
     · rw [loopIter_succ, loopStep_of_holds ((hcond u (Or.inl ⟨hcu, hIu⟩)).mpr hcu),
         hμ u hIu hcu, loopIter_succ, loopStep_of_holds hcu, PMF.bind_map, PMF.map_bind]
       exact bind_congr_on_support _ _ _ fun v hv => ih (hinv u hIu hcu v hv)
-    · rw [loopIter_succ, loopStep_of_not_holds (mt (hcond u (Or.inr ⟨hcu, hQu⟩)).mp hcu),
-        loopIter_succ, loopStep_of_not_holds hcu, PMF.pure_bind, PMF.pure_bind,
-        ih (Or.inr ⟨hcu, hQu⟩)]
+    · rw [loopIter_of_not_holds (mt (hcond u (Or.inr ⟨hcu, hQu⟩)).mp hcu),
+        loopIter_of_not_holds hcu, PMF.pure_map]
 
 /-- Pushing `loopIter` forward along a state map `g` that preserves the loop guard and commutes
 with the body transition kernel on active states. -/
@@ -437,16 +419,8 @@ theorem loopIter_map {α : Type u} {β : Type v} {cond : α → Prop} {cond' : �
     (hcond : ∀ u, cond' (g u) ↔ cond u) {μ_body : α → PMF α} {μ_body' : β → PMF β}
     (hμ : ∀ u, cond u → μ_body' (g u) = (μ_body u).map g) (K : ℕ) (u : α) :
     loopIter cond' μ_body' K (g u) = (loopIter cond μ_body K u).map g :=
-  loopIter_map_inv (I := fun _ => True) (Q := fun _ => True)
-    (fun _ _ _ v _ => by
-      by_cases hv : cond v
-      · exact Or.inl ⟨hv, trivial⟩
-      · exact Or.inr ⟨hv, trivial⟩)
-    (fun v _ => hcond v) (fun v _ hc => hμ v hc) K
-    (by
-      by_cases hu : cond u
-      · exact Or.inl ⟨hu, trivial⟩
-      · exact Or.inr ⟨hu, trivial⟩)
+  loopIter_map_inv (fun _ _ _ v _ => loopStateInv_true v) (fun v _ => hcond v)
+    (fun v _ hc => hμ v hc) K (loopStateInv_true u)
 
 /-- Pushing `loopExit` forward along a (possibly non-injective) state map `g` that preserves the
 loop guard and commutes with the body transition kernel on states satisfying `LoopStateInv`. -/
@@ -462,38 +436,23 @@ theorem loopExit_map_inv {α : Type u} {β : Type v} {cond : α → Prop} {cond'
   let d' : β → ℝ≥0∞ :=
     fun y' => ⨆ K : ℕ, Set.indicator {z | ¬cond' z} (loopIter cond' μ_body' K (g a)) y'
   have hd' (y' : β) : d' y' = ∑' y, if y' = g y then d y else 0 := by
-    have hite (y : α) : (if y' = g y then d y else 0) = ⨆ K : ℕ,
-        if y' = g y then Set.indicator {z | ¬cond z} (loopIter cond μ_body K a) y else 0 := by
-      split_ifs <;> simp [d]
-    simp_rw [hite]
-    rw [ENNReal.tsum_iSup_of_monotone (f := fun K y =>
-      if y' = g y then Set.indicator {z | ¬cond z} (loopIter cond μ_body K a) y else 0)
-      (fun y _ _ hK => by
-        split_ifs
-        · exact loopIter_indicator_mono cond μ_body a y hK
-        · exact le_rfl)]
+    simp_rw [show ∀ y, (if y' = g y then d y else 0) = ⨆ K : ℕ,
+        if y' = g y then Set.indicator {z | ¬cond z} (loopIter cond μ_body K a) y else 0 from
+      fun y => by split_ifs <;> simp [d]]
+    rw [ENNReal.tsum_iSup_of_monotone fun y _ _ hK => by
+      split_ifs
+      · exact loopIter_indicator_mono cond μ_body a y hK
+      · exact le_rfl]
     refine iSup_congr fun K => ?_
-    have hsupK : ∀ y ∈ (loopIter cond μ_body K a).support, LoopStateInv cond I Q y :=
-      loopIter_support_of_preserves hinv (fun u hIu hcu _ => hinv u hIu hcu) K ha ha
-    rw [loopIter_map_inv hinv hcond hμ K ha]
-    by_cases hy' : ¬cond' y'
-    · rw [Set.indicator_of_mem hy', PMF.map_apply]
-      refine tsum_congr fun y => ?_
-      split_ifs with heq
-      · subst heq
-        by_cases hys : y ∈ (loopIter cond μ_body K a).support
-        · rw [Set.indicator_of_mem (mt (hcond y (hsupK y hys)).mpr hy')]
-        · simp [Set.indicator, (PMF.apply_eq_zero_iff _ _).mpr hys]
-      · rfl
-    · rw [Set.indicator_of_notMem hy']
-      symm
-      refine tsum_eq_zero_iff.mpr fun y => ?_
-      split_ifs with heq
-      · subst heq
-        by_cases hys : y ∈ (loopIter cond μ_body K a).support
-        · exact Set.indicator_of_notMem (fun hnc => hy' (mt (hcond y (hsupK y hys)).mp hnc)) _
-        · simp [Set.indicator, (PMF.apply_eq_zero_iff _ _).mpr hys]
-      · rfl
+    rw [loopIter_map_inv hinv hcond hμ K ha, Set.indicator_apply, PMF.map_apply]
+    trans ∑' y, if y' ∈ {z | ¬cond' z} then
+        (if y' = g y then loopIter cond μ_body K a y else 0) else 0
+    · split_ifs <;> simp
+    · refine tsum_congr fun y => ?_
+      by_cases hys : y ∈ (loopIter cond μ_body K a).support
+      · by_cases heq : y' = g y <;>
+          simp [heq, Set.indicator_apply, hcond y (loopIter_support_inv hinv K ha y hys)]
+      · simp [Set.indicator_apply, (PMF.apply_eq_zero_iff _ _).mpr hys]
   have hsum : HasSum d' 1 ↔ HasSum d 1 := by
     simp_rw [CompleteLattice.summable.hasSum_iff, hd']
     rw [tsum_comm]
@@ -504,13 +463,8 @@ theorem loopExit_map_inv {α : Type u} {β : Type v} {cond : α → Prop} {cond'
     change d' y' = _
     rw [hd', PMF.map_apply]
     exact tsum_congr fun y => by split_ifs <;> simp [loopExit_apply_of_hasSum h, d]
-  · have heq' : loopExit cond' μ_body' (g a) = PMF.pure (g a) := by
-      unfold loopExit
-      exact dite_eq_right fun h1 => absurd h1 (hsum.not.mpr h)
-    have heq : loopExit cond μ_body a = PMF.pure a := by
-      unfold loopExit
-      exact dite_eq_right fun h1 => absurd h1 h
-    rw [heq', heq, PMF.pure_map]
+  · dsimp only [d, d'] at hsum h
+    simp only [loopExit, hsum.not.mpr h, h, ↓reduceDIte, PMF.pure_map]
 
 /-- Pushing `loopExit` forward along a state map `g` that preserves the loop guard and commutes
 with the body transition kernel on active states. -/
@@ -518,15 +472,7 @@ theorem loopExit_map {α : Type u} {β : Type v} {cond : α → Prop} {cond' : �
     (hcond : ∀ u, cond' (g u) ↔ cond u) {μ_body : α → PMF α} {μ_body' : β → PMF β}
     (hμ : ∀ u, cond u → μ_body' (g u) = (μ_body u).map g) (a : α) :
     loopExit cond' μ_body' (g a) = (loopExit cond μ_body a).map g :=
-  loopExit_map_inv (I := fun _ => True) (Q := fun _ => True)
-    (fun _ _ _ v _ => by
-      by_cases hv : cond v
-      · exact Or.inl ⟨hv, trivial⟩
-      · exact Or.inr ⟨hv, trivial⟩)
-    (fun v _ => hcond v) (fun v _ hc => hμ v hc)
-    (by
-      by_cases ha : cond a
-      · exact Or.inl ⟨ha, trivial⟩
-      · exact Or.inr ⟨ha, trivial⟩)
+  loopExit_map_inv (fun _ _ _ v _ => loopStateInv_true v) (fun v _ => hcond v)
+    (fun v _ hc => hμ v hc) (loopStateInv_true a)
 
 end Cslib.Probability.PMF
