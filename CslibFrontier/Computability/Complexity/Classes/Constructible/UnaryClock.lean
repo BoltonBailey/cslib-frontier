@@ -8,16 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Constructible
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
+public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
-import CslibFrontier.Foundations.Data.Nat.Doubling
-import Mathlib.Algebra.Order.Ring.GeomSum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Foundations.Data.Nat.Doubling
+import Mathlib.Algebra.Order.Ring.GeomSum
 
 /-!
 # Unary clocks of linear length from time-constructible bounds

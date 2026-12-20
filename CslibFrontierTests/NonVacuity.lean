@@ -14,10 +14,7 @@ import Mathlib.FieldTheory.Finite.GaloisField
 import CslibFrontier.Computability.Circuit.Boolean.TC0
 import CslibFrontier.Computability.Circuit.Boolean.TopDown
 import CslibFrontier.Computability.Circuit.Monotone.Clique.Asymptotic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyZeroSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardTester
 import CslibFrontier.Probability.ApproximateCounting.Relative
 import CslibFrontier.Probability.PairwiseIndependentHash.Toeplitz
@@ -70,10 +67,8 @@ example :
     ComputableInO id encBits encBits List.length (fun _ => 0) ∧
     ¬ ComputableInOWithOutput id encBits encBits List.length (fun _ => 0) := by
   constructor
-  · have h := (computableTidilyInTimeAndSpace_id (enc := encBits)).computableInTimeAndSpace
-    refine ⟨4, h.mono (fun w => ?_) (fun _ => Nat.zero_le _)⟩
-    change 2 * w.length + 4 ≤ 4 * (w.length + 1)
-    omega
+  · exact ⟨1, (computableInTimeAndSpace_id (enc := encBits)).mono
+      (fun w => by simp) (fun _ => Nat.zero_le _)⟩
   · rintro ⟨k, _, h⟩
     have bad : (List.replicate (k + 1) false).length ≤ k * (0 + 1) :=
       h (List.replicate (k + 1) false)
@@ -83,20 +78,20 @@ example :
 def constTM (b : Bool) : MultiTapeTM 0 Bool Unit :=
   ofTr () fun _ _ _ => ⟨0, Fin.elim0, some b, none⟩
 
-theorem computesTidily_constTM (b : Bool) (w : List Bool) :
-    (constTM b).ComputesTidilyInTimeAndSpace w [b] 1 0 := by
-  rw [computesTidily_iff]
-  refine ⟨.ofDeterministic (constTM b) (wordsCfg w (some (constTM b).q₀) (fun _ => []) []) 1, rfl,
-    ?_, le_rfl, by simp [MultiTapeNTM.RunPath.space]⟩
-  rw [MultiTapeNTM.RunPath.last_ofDeterministic, runFrom_one, step_of_state (q := ()) rfl]
-  simp only [constTM, tr_ofTr, wordsCfg, Action.apply, moveInputPos_zero]
-  congr <;> funext i <;> exact i.elim0
+theorem computesInTimeAndSpace_constTM (b : Bool) (w : List Bool) :
+    (constTM b).ComputesInTimeAndSpace w [b] 1 0 := by
+  have hrun : (constTM b).runFrom ((constTM b).initCfg w) 1 =
+      { (constTM b).initCfg w with state := none, output := [b] } := by
+    rw [runFrom_one, step_of_state (q := ()) rfl]
+    simp only [constTM, tr_ofTr, Action.apply, moveInputPos_zero]
+    congr <;> funext i <;> exact i.elim0
+  have hhalt : ((constTM b).runFrom ((constTM b).initCfg w) 1).Halted := by rw [hrun]
+  exact ⟨⟨1, hhalt, by rw [hrun]⟩, runsInTime_iff_halted.mpr hhalt, fun _ => Nat.zero_le _⟩
 
 theorem polyTime_const {α : Type} (enc : α ↪ List Bool) (b : Bool) :
     ComputableInPolyTime (fun _ : α => b) enc encBool :=
   ⟨fun _ => 1, fun _ => 0, .const 1, .const 0,
-    0, Unit, inferInstance, constTM b,
-    fun a => (computesTidily_constTM b (enc a)).computesInTimeAndSpace⟩
+    0, Unit, inferInstance, constTM b, fun a => computesInTimeAndSpace_constTM b (enc a)⟩
 
 example :
     (∅ : Set (List Bool)) ∈ Cslib.Complexity.P encBits ∧
@@ -179,12 +174,14 @@ example : (Cslib.Circuits.Circuit.oneGate (σ := Unbounded.signature) (n := 1) .
       1 := by
   decide
 
-/-- The tidy normal form applies to upstream's machine for the identity on `encBits`, which is not
-tidy: it leaves its input head at the end of the input. -/
+/-- Upstream's machine for the identity on `encBits` computes `id` in linear time and zero space,
+and therefore in polynomial time. -/
 example :
-    ∃ c, ComputableTidilyInTimeAndSpace (id : List Bool → List Bool) encBits encBits
-      (fun a => 2 * ((encBits a).length + 1) + 3 * 0 + c) (fun _ => c * (0 + 1)) :=
-  computableInTimeAndSpace_id.exists_computableTidilyInTimeAndSpace
+    ComputableInTimeAndSpace (id : List Bool → List Bool) encBits encBits
+      (fun a => (encBits a).length + 1) (fun _ => 0) ∧
+    ComputableInPolyTime (id : List Bool → List Bool) encBits encBits :=
+  ⟨computableInTimeAndSpace_id,
+    ⟨fun n => n + 1, fun _ => 0, .add .id (.const 1), .const 0, computableInTimeAndSpace_id⟩⟩
 
 /-- The Fourier analysis of the cube applies to any finite index type: on the cube `Bool → Bool`,
 the character of a nonempty set sums to zero. -/

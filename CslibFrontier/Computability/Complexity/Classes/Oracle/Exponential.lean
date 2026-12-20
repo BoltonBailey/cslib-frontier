@@ -20,8 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.RunsWords
+import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -321,21 +320,17 @@ theorem EXP_subset_EXPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) 
     EXP enc ⊆ EXPWithOracle A enc := by
   intro L hL
   obtain ⟨e, he⟩ := mem_EXP_iff.mp hL
-  have hO := computableInO_indicator_of_mem_DTIME he
-  obtain ⟨C, ⟨km, State, hfin, tm, htm⟩, -⟩ := Internal.NormalForm.inO hO
-  let ptm : MultiTapePTM km Bool State Unit := MultiTapePTM.ofDeterministic tm
-  refine ⟨indicator L, ⟨fun a => pure (indicator L a),
-    ⟨inferInstance, km, State, hfin, ptm, 2 * C, 1, e, fun a _ oracle s => ?_⟩,
+  obtain ⟨C, hcomp, -⟩ := computableInO_indicator_of_mem_DTIME he
+  obtain ⟨hops, km, State, hfin, ptm, hptm⟩ :=
+    (hcomp.computesOracleInTimeOn (Operation := Unit)).mono fun a =>
+      show C * (2 ^ (enc a).length ^ e + 1) ≤ (2 * C) * 2 ^ (1 * (enc a).length ^ e) by
+        have h1 : 1 ≤ 2 ^ (enc a).length ^ e := Nat.one_le_two_pow
+        rw [one_mul]
+        nlinarith
+  exact ⟨indicator L, ⟨fun a => pure (indicator L a),
+    ⟨hops, km, State, hfin, ptm, 2 * C, 1, e, fun a _ oracle s => by
+      simpa only [OracleComp.interpret_pure] using (hptm a _ oracle s).1⟩,
     fun _ => rfl⟩, fun a => by simp [indicator]⟩
-  have htidy : ptm.ComputesTidily (enc a) (C * (2 ^ (enc a).length ^ e + 1))
-      (pure (encBool (indicator L a))) :=
-    MultiTapePTM.ComputesTidily.of_deterministic (htm a)
-  have hle : C * (2 ^ (enc a).length ^ e + 1) ≤ (2 * C) * 2 ^ (1 * (enc a).length ^ e) := by
-    have h1 : 1 ≤ 2 ^ (enc a).length ^ e := Nat.one_le_two_pow
-    rw [one_mul]
-    nlinarith
-  simpa only [OracleComp.interpret_pure, map_pure] using
-    ((htidy.mono hle).runOracle oracle s).symm
 
 /-- `V` verifies `L` with exponential-length certificates of length `2 ^ (p.eval |enc a|)`. -/
 def IsExpVerifier (enc : α ↪ List Bool) (p : Polynomial ℕ) (V : α × List Bool → Bool)

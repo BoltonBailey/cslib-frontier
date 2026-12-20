@@ -9,12 +9,13 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.Game
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.GuessVerify
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputFromTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputFromTape
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Fin.Embedding
 import CslibFrontier.Tactic.PolyTime
@@ -171,54 +172,58 @@ open _root_.Turing _root_.Turing.MultiTapeTM
 variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 
 /-- **The guess-then-verify machine decides a game within the time of its phases.** Suppose that
-`Tg` writes the frame of `L a` bits `true` followed by `enc a` within `tg a` steps, and that `Tv`
-computes `W (z, a)` from the frame of any `L a` moves `z` followed by `enc a` within `tv a` steps.
-Then the guess-then-verify machine decides, within `tg a + ℓ + 4 * L a + tv a + 9` steps for the
-length `ℓ` of the prepared word, the problem won by the existential player in the game of `L a`
-alternate moves with winning condition `W`. -/
+the preparation phase writes the frame of `L a` bits `true` followed by `enc a` within `tg a`
+steps, and that the verifier computes `W (z, a)` from the frame of any `L a` moves `z` followed by
+`enc a` within `tvBound a` steps. Then the guess-then-verify machine decides, within
+`O(tg a + |enc a| + L a + tvBound a + 1)` steps, the problem won by the existential player in the
+game of `L a` alternate moves with winning condition `W`. -/
 private theorem decidableInTime_guessVerify {L : α → ℕ} {W : List Bool × α → Bool}
-    {k₁ k₂ : ℕ} {S₁ S₂ : Type} [Finite S₁] [Finite S₂] {Tg : MultiTapeTM k₁ Bool S₁}
-    {Tv : MultiTapeTM k₂ Bool S₂} {tg tv : α → ℕ}
-    (hTg : ∀ a, ∃ s, Tg.ComputesTidilyInTimeAndSpace (enc a)
-      (encBits (delimit (List.replicate (L a) true) ++ enc a)) (tg a) s)
-    (hTv : ∀ a (z : List Bool), z.length = L a →
-      ∃ s, Tv.ComputesTidilyInTimeAndSpace (encProd encBits enc (z, a)) (encBool (W (z, a)))
-        (tv a) s)
+    {tg sg : α → ℕ} {tv sv : List Bool × α → ℕ} {tvBound : α → ℕ}
+    (hTg : ComputableInTimeAndSpace (fun a => delimit (List.replicate (L a) true) ++ enc a)
+      enc encBits tg sg)
+    (hTv : ComputableInTimeAndSpace W (encProd encBits enc) encBool tv sv)
+    (htv : ∀ a (z : List Bool), z.length = L a → tv (z, a) ≤ tvBound a)
     (hA : ∀ a, a ∈ A ↔ Alternation true (List.replicate (L a) 1) fun z => W (z, a) = true) :
-    MultiTapeATM.DecidableInTime A enc fun a =>
-      tg a + (delimit (List.replicate (L a) true) ++ enc a).length + 2 +
-        (4 * L a + 3 + (tv a + 4)) := by
+    ∃ C, MultiTapeATM.DecidableInTime A enc fun a =>
+      C * (tg a + (enc a).length + L a + tvBound a + 1) := by
+  obtain ⟨cg, _, k₁, S₁, _, Tg, hTg⟩ := Internal.NormalForm.exactBounds hTg
+  obtain ⟨cv, _, k₂, S₂, _, Tv, hTv⟩ := Internal.NormalForm.exactBounds hTv
   have hk₁ : k₁ + 1 ≤ k₁ + 1 + (k₂ + 2) := by omega
   have hk₂ : k₂ + 2 ≤ k₁ + 1 + (k₂ + 2) := by omega
   let B : Fin (k₁ + 1 + (k₂ + 2)) := ⟨0, by omega⟩
   let prep := Tg.outputToWord.extendTapes (Fin.embeddingAt hk₁ (Fin.last k₁) B)
   let verify := (Tv.inputFromWord true).extendTapes (Fin.embeddingAt hk₂ (Fin.natAdd k₂ 0) B)
   have hprep (a : α) : prep.runFrom (Cfg.init prep.q₀ (enc a))
-      (tg a + (delimit (List.replicate (L a) true) ++ enc a).length + 2) =
+      (cg * (tg a + 1) + (delimit (List.replicate (L a) true) ++ enc a).length + 2) =
       wordsCfg (enc a) none (Function.update (fun _ => []) B
         (delimit (List.replicate (L a) true) ++ enc a)) [] := by
-    obtain ⟨_, hs⟩ := hTg a
     obtain ⟨_, _, hrun, ⟨rfl, rfl⟩, -⟩ := transformsTapes_iff_runFrom.mp
-      (hs.outputToWord_onTape (Fin.embeddingAt_source hk₁ (Fin.last k₁) B))
+      ((hTg a).outputToWord_onTape (Fin.embeddingAt_source hk₁ (Fin.last k₁) B))
       (enc a) (fun _ => []) [] ⟨rfl, rfl⟩
     exact Cfg.init_eq_wordsCfg .. ▸ hrun
   have hverify (a : α) (z : List Bool) (hz : z.length = L a) :
       (verify.runFrom (wordsCfg (enc a) (some verify.q₀)
-        (Function.update (fun _ => []) B (delimit z ++ enc a)) []) (tv a + 4)).state = none ∧
+        (Function.update (fun _ => []) B (delimit z ++ enc a)) [])
+        (cv * (tvBound a + 1) + 4)).state = none ∧
       (verify.runFrom (wordsCfg (enc a) (some verify.q₀)
-        (Function.update (fun _ => []) B (delimit z ++ enc a)) []) (tv a + 4)).output =
-        [W (z, a)] := by
-    obtain ⟨_, hs⟩ := hTv a z hz
+        (Function.update (fun _ => []) B (delimit z ++ enc a)) [])
+        (cv * (tvBound a + 1) + 4)).output = [W (z, a)] := by
+    have hs := (hTv (z, a)).mono (Nat.mul_le_mul_left cv (Nat.add_le_add_right (htv a z hz) 1))
+      le_rfl
     obtain ⟨_, _, hrun, ⟨rfl, rfl⟩, -⟩ := transformsTapes_iff_runFrom.mp
       (hs.inputFromWord_extendTapes true (Fin.embeddingAt_source hk₂ (Fin.natAdd k₂ 0) B))
       (enc a) _ [] rfl
     exact ⟨congrArg Cfg.state hrun, congrArg Cfg.output hrun⟩
-  refine ⟨k₁ + 1 + (k₂ + 2), _, inferInstance, MultiTapeATM.guessVerify B prep verify,
-    fun a => ?_⟩
+  refine ⟨cg + cv + 10, k₁ + 1 + (k₂ + 2), _, inferInstance,
+    MultiTapeATM.guessVerify B prep verify, fun a => ?_⟩
   obtain ⟨T, hT, hhalt, hacc⟩ := MultiTapeATM.guessVerify_spec (hprep a) (hverify a)
   have hrun : (MultiTapeATM.guessVerify B prep verify).toPTM.toNTM.RunsInTime (enc a) T :=
     MultiTapeATM.runsInTime_iff_haltsWithin.mpr hhalt
-  refine ⟨hrun.mono hT, ?_⟩
+  have hTle : T ≤ (cg + cv + 10) * (tg a + (enc a).length + L a + tvBound a + 1) := by
+    simp only [List.length_append, length_delimit, List.length_replicate] at hT
+    nlinarith [Nat.zero_le (cg * ((enc a).length + L a + tvBound a)),
+      Nat.zero_le (cv * (tg a + (enc a).length + L a))]
+  refine ⟨hrun.mono hTle, ?_⟩
   rw [hA a, MultiTapeATM.accepts_iff_acceptsWithin hrun, hacc]
 
 /-- **Games of polynomially many moves are in `AP`** [Chandra, Kozen and
@@ -238,19 +243,14 @@ theorem IsGameVerifier.mem_AP {p : Polynomial ℕ} {V : α × List Bool → Bool
   have hgl : PolyBounded (fun a => (enc a).length) fun a => (g a).length := by growth_poly
   have hV' : ComputableInPolyTime (fun x : List Bool × α => V (x.2, x.1))
       (encProd encBits enc) encBool := by polytime
-  obtain ⟨cg, dg, k₁, S₁, _, Tg, hTg⟩ := Internal.NormalForm.polyTime hg
-  obtain ⟨cv, dv, k₂, S₂, _, Tv, hTv⟩ := Internal.NormalForm.polyTime hV'
-  -- the time bounds of the two deterministic phases
-  have htg : PolyBounded (fun a => (enc a).length) fun a => cg * ((enc a).length + 1) ^ dg := by
-    growth_poly
-  have htv : PolyBounded (fun a => (enc a).length) fun a => cv * ((g a).length + 1) ^ dv :=
-    (PolyBounded.of_forall_le (size := id) cv dv fun _ => le_rfl).comp hgl
-  have hdec := decidableInTime_guessVerify (A := A) (L := L) (W := fun x => V (x.2, x.1))
-    (tg := fun a => cg * ((enc a).length + 1) ^ dg) (tv := fun a => cv * ((g a).length + 1) ^ dv)
-    (fun a => ⟨_, hTg a⟩)
-    (fun a z hz => ⟨_, (hTv (z, a)).mono (le_of_eq (by simp [hg_def, hz])) le_rfl⟩) h
-  exact ⟨_, ((htg.add hgl).add (.const 2)).add ((((PolyBounded.const 4).mul hLb).add
-    (.const 3)).add (htv.add (.const 4))), hdec⟩
+  obtain ⟨tg, sg, htg, -, hTg⟩ := hg
+  obtain ⟨tv, sv, htv, -, hTv⟩ := hV'
+  obtain ⟨cv, dv, htvLe⟩ := polynomiallyBounded_iff_le.mp htv
+  obtain ⟨C, hdec⟩ := decidableInTime_guessVerify (A := A) (L := L) (W := fun x => V (x.2, x.1))
+    (tvBound := fun a => cv * ((g a).length + 1) ^ dv) hTg hTv
+    (fun a z hz => (htvLe _).trans (le_of_eq (by simp [hg_def, hz]))) h
+  exact ⟨_, by growth_poly [PolyBounded.of_polynomiallyBounded _ htg,
+    (PolyBounded.of_forall_le (size := id) cv dv fun _ => le_rfl).comp hgl], hdec⟩
 
 /-- **Games of `O(t n)` moves with an `O(t n)`-time verifier are in `ATIME t`** [Chandra, Kozen
 and Stockmeyer][ChandraKozenStockmeyer1981] [Arora and Barak, Section 5.3][AroraBarak09]:
@@ -273,37 +273,29 @@ theorem mem_ATIME_of_alternation {L : α → ℕ} {V : α × List Bool → Bool}
     (hTL : ∀ a, (enc a).length + L a + TL a ≤ C * t (enc a).length + C)
     (hTV : ∀ a z, z.length = L a → TV (a, z) ≤ C * t (enc a).length + C) :
     A ∈ ATIME enc t := by
-  have hg : ComputableInOWithOutput (fun a => (L a, a)) enc (encProd encUnary enc)
-      (fun a => TL a + (enc a).length) (fun a => SL a + (enc a).length) :=
-    hL.prod ComputableInOWithOutput.id'
-  have hV' :
-    ComputableInOWithOutput (fun x : List Bool × α => V (x.2, x.1)) (encProd encBits enc) encBool
-      (fun x => (encProd encBits enc x).length + (encProd encBits enc x).length + TV (x.2, x.1))
-      (fun x => (encProd encBits enc x).length + (encProd encBits enc x).length +
-        SV (x.2, x.1)) :=
-    hV.comp'
-      ((ComputableInOWithOutput.snd encBits enc).prod (ComputableInOWithOutput.fst encBits enc))
-  obtain ⟨cg, k₁, S₁, _, Tg, hTg⟩ := Internal.NormalForm.bigO hg.computableInO
-  obtain ⟨cv, k₂, S₂, _, Tv, hTv⟩ := Internal.NormalForm.bigO hV'.computableInO
-  obtain ⟨k, State, hfin, atm, hatm⟩ :=
+  obtain ⟨cg, hTg, -⟩ := (hL.prod ComputableInOWithOutput.id').of_enc_eq
+    (g := fun a => delimit (List.replicate (L a) true) ++ enc a) (encC := encBits) fun _ => rfl
+  obtain ⟨cv, hTv, -⟩ := hV.comp'
+    ((ComputableInOWithOutput.snd encBits enc).prod (ComputableInOWithOutput.fst encBits enc))
+  obtain ⟨K, k, State, hfin, atm, hatm⟩ :=
     decidableInTime_guessVerify (A := A) (L := L) (W := fun x => V (x.2, x.1))
-      (tg := fun a => cg * (TL a + (enc a).length + 1))
-      (tv := fun a => cv * (2 * (2 * L a + 1 + (enc a).length) + (C * t (enc a).length + C) + 1))
-      (fun a => ⟨_, hTg a⟩) (fun a z hz => ⟨_, (hTv (z, a)).mono (Nat.mul_le_mul_left cv (by
+      (tvBound := fun a =>
+        cv * (2 * (2 * L a + 1 + (enc a).length) + (C * t (enc a).length + C) + 1))
+      hTg hTv (fun a z hz => Nat.mul_le_mul_left cv (by
         have hlen := length_encProd (enc₁ := encBits) (enc₂ := enc) (z, a)
         have hT := hTV a z hz
         simp only [encBits_apply] at hlen
         dsimp only
-        omega)) le_rfl⟩) hA
-  refine ⟨(cg + 5 * cv + 11) * C, (cg + 5 * cv + 11) * C + (cg + 5 * cv + 11), k, State, hfin,
-    atm, hatm.mono fun a => ?_⟩
+        omega)) hA
+  refine ⟨K * (cg + 5 * cv + 2) * C, K * (cg + 5 * cv + 2) * C + K * (cg + 5 * cv + 2),
+    k, State, hfin, atm, hatm.mono fun a => ?_⟩
   have h₁ := hTL a
   have e₁ : cg * (TL a + (enc a).length + 1) ≤ cg * (C * t (enc a).length + C + 1) :=
     Nat.mul_le_mul_left cg (by omega)
   have e₂ : cv * (2 * (2 * L a + 1 + (enc a).length) + (C * t (enc a).length + C) + 1) ≤
       cv * (5 * (C * t (enc a).length + C + 1)) :=
     Nat.mul_le_mul_left cv (by omega)
-  simp only [List.length_append, length_delimit, List.length_replicate]
-  nlinarith [e₁, e₂, Nat.zero_le (C * t (enc a).length)]
+  nlinarith [e₁, e₂, Nat.zero_le (C * t (enc a).length),
+    Nat.zero_le (K * (C * t (enc a).length + C + 1))]
 
 end Cslib.Complexity

@@ -23,7 +23,7 @@ are absorbed by the strict inequalities. The proofs use the existing native mult
 
 For a fixed positive integer degree, linear output length is equivalent to charging the target
 clock at the same degree, provided construction fits that clock. The existing machine-layer
-`Turing.MultiTapeTM.ComputableTidilyInTimeAndSpace.comp` accounts for the exact intermediate-copy
+`Turing.MultiTapeTM.ComputesTidilyInTimeAndSpace.comp` accounts for the exact intermediate-copy
 cost of `4m + 9` transitions for `m` emitted bits. The class-level transfer uses the plain
 `Turing.MultiTapeTM.ComputableInOWithOutput.comp` interface via `preimage_mem_DTIME`.
 

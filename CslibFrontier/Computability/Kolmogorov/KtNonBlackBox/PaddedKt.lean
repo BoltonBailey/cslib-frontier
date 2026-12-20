@@ -525,23 +525,20 @@ theorem exists_padded_distinguisher_of_polyTime
       (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (le_max_left _ _)))
   refine ⟨prog, T_prog, hprog_len, hT_le, fun y => ?_⟩
   let a : (List Bool × ℕ) × List Bool := ((BoundedHalting.lenWord θ, padExp), List.ofFn y)
-  have htm₁ : prep.table.toTM.ComputesTidilyInTimeAndSpace (List.ofFn y) (encIn a)
-      ((param.length + 1) + (2 * m + 4)) 0 := by
-    simpa only [prep, Internal.NativeCompiler.append, Internal.NativeCompiler.const,
+  have hcomp := (((prep.computes (List.ofFn y)).comp (htm₂ a) false).mono (t' := T_prog) (by
+    have hlen : (encIn a).length = L_in := by
+      simp [encIn, a, L_in, BoundedHalting.length_lenWord, encNat_apply, Nat.size_eq_bits_len]
+    have hlen' : (encIn a).length = param.length + m := by simp [encIn, a, param]
+    have hcat : (param ++ List.ofFn y).length = param.length + m := by simp
+    simp only [prep, Internal.NativeCompiler.append, Internal.NativeCompiler.const,
       Internal.NativeCompiler.identity, encBits_apply, Function.const_apply, id_eq, Nat.max_self,
-      Nat.mul_zero, Nat.add_zero, List.length_ofFn, show param ++ List.ofFn y = encIn a from rfl]
-      using prep.computes (List.ofFn y)
-  have htm₂' : tm₂.ComputesTidilyInTimeAndSpace (encIn a) [evalSlice a (2 ^ padExp)] T_body
-      (c_nf * (C_H * 2 ^ (D_H * padExp) * (L_in + 1) ^ D_H + 1)) := by
-    have hlen : (encIn a).length = L_in := by simp [encIn, a, L_in, BoundedHalting.length_lenWord,
-      encNat_apply, Nat.size_eq_bits_len]
-    simpa only [hlen, a, List.length_ofFn, min_eq_right hpadExp, encBool_apply] using htm₂ a
-  have hcomp := ((htm₁.comp htm₂' false).mono (t' := T_prog) (by
-    have : (encIn a).length = param.length + m := by simp [encIn, a, param]
-    dsimp only [T_prog, T_body]
+      Nat.mul_zero, Nat.add_zero, List.length_ofFn, hlen, hcat, a, min_eq_right hpadExp,
+      T_prog, T_body] at hlen' ⊢
     omega) le_rfl).computesInTimeAndSpace
   have hmem : [evalSlice a (2 ^ padExp)] ∈ tm_prog.runFor (List.ofFn y) T_prog :=
-    mem_ofMultiTapeTM_runFor_iff.mpr ⟨hcomp.2.1, hcomp.1⟩
+    mem_ofMultiTapeTM_runFor_iff.mpr (by
+      simpa only [a, List.length_ofFn, min_eq_right hpadExp, encBool_apply, encBits_apply] using
+        And.intro hcomp.2.1 hcomp.1)
   rw [universalTMRunFor_delimit_eDesc_append]
   simpa only [evalSlice, a, PaddedKt.encode_eq, List.length_ofFn] using hmem
 

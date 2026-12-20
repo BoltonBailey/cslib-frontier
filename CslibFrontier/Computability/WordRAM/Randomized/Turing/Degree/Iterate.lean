@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Randomized.Turing.Degree.FiniteCfg
 public import CslibFrontier.Computability.Probabilistic.Time
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IterateWhile
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
@@ -19,7 +19,7 @@ import CslibFrontier.Tactic.SuppCases
 
 Builds the clocked `MultiTapePTM.iterateWhile` loop that realizes `runRandSim` from plain
 `ComputableInDegree` certificates for the step bit-length and one-step loop-word transition,
-normalizing them privately via `Combinators.TidyNormalForm` and composing with
+normalizing them privately via `Internal.NormalForm` and composing with
 `Turing.MultiTapePTM.tidySampleList`.
 
 ## Main definitions
@@ -400,14 +400,12 @@ theorem runRandSim_loop_computesInTimeOn {D e : ℕ} (hD : 3 ≤ D) (p : Program
       ∃ c : ℕ, ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : Turing.MultiTapeTM k Bool State),
         ∀ a, tm.ComputesTidilyInTimeAndSpace (encIn a) (encMid (f a))
           (c * ((encIn a).length + 1) ^ d) (c * ((encIn a).length + 1) ^ d) := by
-    intro α β encIn encMid f d e ⟨⟨t, s, ⟨ct, ht⟩, ⟨cs, hs⟩, hcomp⟩, _⟩
-    obtain ⟨c, k, State, hfin, tm, htm⟩ := hcomp.exists_computableTidilyInTimeAndSpace
-    refine ⟨2 * ct + 3 * cs + c + c * (cs + 1), k, State, hfin, tm, fun a => ?_⟩
-    have hN : 1 ≤ ((encIn a).length + 1) ^ d := Nat.one_le_pow d _ (Nat.succ_pos _)
-    have hta := ht a
-    have hsa := hs a
-    exact (htm a).mono (by nlinarith) (by nlinarith)
-  obtain ⟨cF, kF, SF, _, tmF, hF⟩ := mkTidy
+    intro α β encIn encMid f d e h
+    obtain ⟨t, s, ⟨ct, ht⟩, ⟨cs, hs⟩, k, State, hfin, tm, htm⟩ := Internal.NormalForm.degree h
+    exact ⟨ct + cs, k, State, hfin, tm, fun a => (htm a).mono
+      ((ht a).trans (Nat.mul_le_mul_right _ (Nat.le_add_right ct cs)))
+      ((hs a).trans (Nat.mul_le_mul_right _ (Nat.le_add_left cs ct)))⟩
+  obtain ⟨cF, kF, SF, _, tmF, hF⟩ := Internal.NormalForm.linear
     (ComputableInDegree.of_delimit (f := delimit) (encIn := encBits) (encMid := encBits)
       fun _ => rfl)
   obtain ⟨cLen, kLen, SLen, _, tmLen, htmLen⟩ := mkTidy hLen
@@ -417,7 +415,7 @@ theorem runRandSim_loop_computesInTimeOn {D e : ℕ} (hD : 3 ≤ D) (p : Program
   refine ⟨(cF + 5 * cLen + 21 + cNext * 2 ^ D + 17) + 40,
     _, _, inferInstance, stepM.iterateWhile true, fun ⟨⟨T, w, prec, cfg₀⟩, hcfg₀⟩ => ?_⟩
   have htidy := runRandSim_iterate_aux (prec := prec) (T := T) hD p
-    (fun x => by simpa only [encBits_apply, pow_one] using hF x)
+    (fun x => by simpa only [encBits_apply] using hF x)
     htmLen (fun q => by simpa only [encBits_apply] using htmNext q) hcfg₀
   dsimp only [Function.Embedding.trans_apply, Function.Embedding.coe_subtype]
   refine ⟨?_, htidy.closed_halted⟩
