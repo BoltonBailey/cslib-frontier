@@ -38,6 +38,11 @@ GIT_ENV = {
     "PATH": os.environ.get("PATH", ""),
     "GIT_CONFIG_NOSYSTEM": "1",
     "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_COUNT": "2",
+    "GIT_CONFIG_KEY_0": "gc.auto",
+    "GIT_CONFIG_VALUE_0": "0",
+    "GIT_CONFIG_KEY_1": "maintenance.auto",
+    "GIT_CONFIG_VALUE_1": "false",
     "GIT_AUTHOR_NAME": "Test",
     "GIT_AUTHOR_EMAIL": "test@example.com",
     "GIT_COMMITTER_NAME": "Test",
@@ -46,7 +51,10 @@ GIT_ENV = {
 
 
 def _git(repo: Path, *args: str) -> str:
-    r = subprocess.run(["git", *args], cwd=repo, env=GIT_ENV, capture_output=True, text=True, check=True)
+    r = subprocess.run(
+        ["git", "-c", "gc.auto=0", "-c", "maintenance.auto=false", *args],
+        cwd=repo, env=GIT_ENV, capture_output=True, text=True, check=True,
+    )
     return r.stdout.strip()
 
 
@@ -1258,6 +1266,23 @@ class TestEndToEndCLI(unittest.TestCase):
             rp.verify_checkout_head(co2, head_sha)
             self.assertFalse((co2 / "untracked.tmp").exists())
             self.assertEqual((co2 / "a.txt").read_text(encoding="utf-8"), "v2\n")
+
+    def test_git_envs_disable_background_maintenance(self) -> None:
+        """Regression test (#18876): disable Git auto-maintenance/auto-gc so detached
+        `git maintenance run --auto --detach` children cannot race TemporaryDirectory teardown."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for label, env in (("GIT_ENV", GIT_ENV), ("_clean_git_env", rp._clean_git_env())):
+                with self.subTest(env=label):
+                    gc = subprocess.run(
+                        ["git", "config", "--get", "gc.auto"],
+                        cwd=tmp, env=env, capture_output=True, text=True, check=True,
+                    ).stdout.strip()
+                    maint = subprocess.run(
+                        ["git", "config", "--get", "maintenance.auto"],
+                        cwd=tmp, env=env, capture_output=True, text=True, check=True,
+                    ).stdout.strip()
+                    self.assertEqual(gc, "0")
+                    self.assertEqual(maint, "false")
 
 
 if __name__ == "__main__":
