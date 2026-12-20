@@ -11,11 +11,18 @@ public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Classes.Space
 import CslibFrontier.Computability.Complexity.Classes.Constructible.TwoPow
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Nondeterministic
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicExponentialTime
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Time
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Space.Closure
+import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Complexity.Problems.BoundedHalting
+import CslibFrontier.Computability.Complexity.Problems.NEXPBoundedAcceptance
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Separations of linear exponential time
@@ -46,6 +53,8 @@ inclusions between `E` and `NP` or `PSPACE`, which are open.
 * `Cslib.Complexity.E_ne_of_polyTimeReducible_mem`: `E` differs from every class closed under
   these reductions.
 * `Cslib.Complexity.E_ne_NP`, `Cslib.Complexity.E_ne_PSPACE`: `E` is neither `NP` nor `PSPACE`.
+* `Cslib.Complexity.NEXP_not_subset_coNP`: `NEXP` is not contained in `coNP` on bit words.
+* `Cslib.Complexity.NE_ssubset_NEXP`: `NE` is strictly contained in `NEXP` on bit words.
 
 ## References
 
@@ -124,5 +133,88 @@ theorem E_ne_NP : E encBits ≠ NP encBits :=
 the other is open. -/
 theorem E_ne_PSPACE : E encBits ≠ PSPACE encBits :=
   E_ne_of_polyTimeReducible_mem fun _ _ h hB => h.mem_PSPACE hB
+
+/-! ### Nondeterministic exponential separations: `NEXP ⊄ coNP` and `NE ⊊ NEXP` -/
+
+/-- **`NEXP` is not contained in `coNP`**, for problems on bit words: if `NEXP ⊆ coNP`, then
+`NP ⊆ NEXP ⊆ coNP`, so `coNP ⊆ NP` by taking complements, giving `NEXP ⊆ NP` and contradicting
+`Cslib.Complexity.not_NEXP_subset_NP`. -/
+theorem NEXP_not_subset_coNP : ¬ (NEXP encBits ⊆ coNP encBits) := by
+  intro hsub
+  have hNP_coNP : NP encBits ⊆ coNP encBits := NP_subset_NEXP.trans hsub
+  have hcoNP_NP : coNP encBits ⊆ NP encBits := fun A hA =>
+    compl_compl A ▸ hNP_coNP hA
+  exact not_NEXP_subset_NP (hsub.trans hcoNP_NP)
+
+private theorem preimage_append_mem_NTIME_two_pow {U : Set (List Bool)} {K : ℕ} (pre : List Bool)
+    (hU : U ∈ NTIME encBits fun n => 2 ^ (K * n)) :
+    (fun x : List Bool => pre ++ x) ⁻¹' U ∈ NTIME encBits fun n => 2 ^ ((2 * K + 1) * n) := by
+  obtain ⟨V, c, hV, hc⟩ := exists_verifier_of_mem_NTIME hU
+  let E₀ : ℕ := K * pre.length + c + 2
+  have hL (x : List Bool) : c * 2 ^ (K * (pre ++ x).length) + c ≤ 2 ^ (K * x.length + E₀) := by
+    have h2c : 2 * c ≤ 2 ^ (c + 1) := by
+      have := Nat.lt_two_pow_self (n := c)
+      rw [pow_succ']
+      omega
+    have hpow1 : 1 ≤ 2 ^ (K * (pre ++ x).length) := Nat.one_le_two_pow
+    calc c * 2 ^ (K * (pre ++ x).length) + c
+        ≤ 2 * c * 2 ^ (K * (pre ++ x).length) := by nlinarith
+      _ ≤ 2 ^ (c + 1) * 2 ^ (K * (pre ++ x).length) := Nat.mul_le_mul_right _ h2c
+      _ = 2 ^ (c + 1 + K * (pre.length + x.length)) := by rw [← pow_add, List.length_append]
+      _ ≤ 2 ^ (K * x.length + E₀) := Nat.pow_le_pow_right two_pos (by dsimp only [E₀]; nlinarith)
+  have hset : (fun x : List Bool => pre ++ x) ⁻¹' U =
+      {x : List Bool | ∃ w : List Bool, w.length = 2 ^ (K * x.length + E₀) ∧
+        V (pre ++ x, w) = true} :=
+    Set.ext fun x => hc (pre ++ x) (2 ^ (K * x.length + E₀)) (hL x)
+  obtain ⟨Cℓ, hℓ⟩ := (by polytime : ComputableInPolyTime
+    (fun x : List Bool => K * x.length + E₀) encBits encUnary).exists_computableInO_unary_two_pow
+  have hmap :=
+    (ComputableInOWithOutput.bitsAppend'
+      (ComputableInOWithOutput.const (encIn := encProd encBits encBits) (encMid := encBits) pre)
+      (ComputableInOWithOutput.fst encBits encBits)).prod
+      (ComputableInOWithOutput.snd encBits encBits)
+  rw [hset]
+  refine setOf_exists_mem_NTIME hℓ (hV.comp hmap)
+    (C := Cℓ + 4 ^ E₀ + 4 * 2 ^ E₀ + 2 * pre.length + 13) fun x w hw => ?_
+  set n := x.length with hn
+  set M := 2 ^ ((2 * K + 1) * n) with hM
+  have h1M : 1 ≤ M := Nat.one_le_two_pow
+  have h2n : 2 ^ n ≤ M := Nat.pow_le_pow_right two_pos (by nlinarith)
+  have hnM : n ≤ M := Nat.lt_two_pow_self.le.trans h2n
+  have h4Kn : 4 ^ (K * n + E₀) ≤ 4 ^ E₀ * M := by
+    calc 4 ^ (K * n + E₀)
+        = 4 ^ E₀ * (2 ^ 2) ^ (K * n) := by rw [pow_add, mul_comm]; rfl
+      _ = 4 ^ E₀ * 2 ^ (2 * (K * n)) := by rw [← pow_mul]
+      _ ≤ 4 ^ E₀ * M := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos (by nlinarith))
+  have h2Kn : 2 ^ (K * n + E₀) ≤ 2 ^ E₀ * M := by
+    rw [pow_add, mul_comm (2 ^ (K * n))]
+    exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos (by nlinarith))
+  have hpreM : pre.length ≤ pre.length * M := Nat.le_mul_of_pos_right _ h1M
+  have hCℓ : Cℓ * 2 ^ n ≤ Cℓ * M := Nat.mul_le_mul_left Cℓ h2n
+  dsimp only [Function.comp_apply, encBits_apply] at hw ⊢
+  simp only [length_encProd, encBits_apply, List.length_append, hw, ← hn, ← hM]
+  calc n + (Cℓ * 2 ^ n + 4 ^ (K * n + E₀)) +
+        (2 * n + 1 + 2 ^ (K * n + E₀) + (2 * n + 1 + 2 ^ (K * n + E₀)) +
+          (2 * n + 1 + 2 ^ (K * n + E₀)) +
+          (2 * (pre.length + n) + 1 + 2 ^ (K * n + E₀)))
+      ≤ M + (Cℓ * M + 4 ^ E₀ * M) +
+        (2 * M + M + 2 ^ E₀ * M + (2 * M + M + 2 ^ E₀ * M) +
+          (2 * M + M + 2 ^ E₀ * M) + (2 * (pre.length * M + M) + M + 2 ^ E₀ * M)) := by omega
+    _ = (Cℓ + 4 ^ E₀ + 4 * 2 ^ E₀ + 2 * pre.length + 13) * M := by ring
+    _ ≤ _ := Nat.le_add_right _ _
+
+/-- **Nondeterministic linear exponential time is strictly within nondeterministic exponential
+time**, for problems on bit words (`NE ⊊ NEXP`). If `NEXP ⊆ NE`, then the universal `NEXP`
+language `Cslib.Complexity.NEXPBoundedAcceptance.univNE` lies in `NTIME (2 ^ (K * n))` for one
+fixed `K`, pulling `expLazyDiagonal (2 * K + 1)` down to `NTIME (2 ^ ((2 * K + 1) * n))` and
+contradicting `Cslib.Complexity.expLazyDiagonal_notMem_NTIME`. -/
+theorem NE_ssubset_NEXP : NE encBits ⊂ NEXP encBits := by
+  refine NE_subset_NEXP.ssubset_of_ne fun h => ?_
+  obtain ⟨K, hK⟩ := mem_NE_iff.mp (h.symm.subset NEXPBoundedAcceptance.univNE_mem_NEXP)
+  obtain ⟨pre, hpre⟩ := NEXPBoundedAcceptance.exists_prefix_univNE_of_mem_NTIME
+    (expLazyDiagonal_mem_NTIME (2 * K + 1))
+  have heq : expLazyDiagonal (2 * K + 1) =
+      (fun x : List Bool => pre ++ x) ⁻¹' NEXPBoundedAcceptance.univNE := Set.ext hpre
+  exact expLazyDiagonal_notMem_NTIME (2 * K + 1) (heq ▸ preimage_append_mem_NTIME_two_pow pre hK)
 
 end Cslib.Complexity

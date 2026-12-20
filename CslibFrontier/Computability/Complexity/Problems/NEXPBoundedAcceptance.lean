@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Bits
 
 /-!
@@ -68,15 +69,23 @@ that some certificate `c : List Bool` of length `|c| ≤ T` makes the machine de
 * `Cslib.Complexity.NEXPBoundedAcceptance`: the language `{⟨α, x, T⟩ | ∃ c, |c| ≤ T ∧ Accepts c}`.
 * `Cslib.Complexity.NEXPBoundedAcceptance.verifier`: polynomial-time verifier on framed certificates
   with step budget `min |w| T`.
+* `Cslib.Complexity.NEXPBoundedAcceptance.univNE`: universal `NEXP` language embedding every
+  `NTIME (2 ^ (k * n))` language via a fixed prefix.
 
 ## Main results
 
 * `Cslib.Complexity.NEXPBoundedAcceptanceInstance.accepts_desc_iff`: acceptance on the description
   of a machine.
 * `Cslib.Complexity.NEXPBoundedAcceptance.mem_NE`,
-  `Cslib.Complexity.NEXPBoundedAcceptance.mem_NEXP`: membership in `NE` and `NEXP`.
-* `Cslib.Complexity.NEXPBoundedAcceptance.exists_instance_of_mem_NTIME`: a language in
-  `NTIME enc (fun n => 2 ^ p n)` is decided by a fixed description and constant.
+  `Cslib.Complexity.NEXPBoundedAcceptance.mem_NEXP`,
+  `Cslib.Complexity.NEXPBoundedAcceptance.preimage_mem_NEXP`: membership in `NE` and `NEXP`, and
+  polynomial-time preimage closure into `NEXP`.
+* `Cslib.Complexity.NEXPBoundedAcceptance.exists_desc_of_mem_NTIME`,
+  `Cslib.Complexity.NEXPBoundedAcceptance.exists_instance_of_mem_NTIME`: a language in `NTIME` is
+  decided by a fixed description and constant at every sufficient step bound.
+* `Cslib.Complexity.NEXPBoundedAcceptance.univNE_mem_NEXP`,
+  `Cslib.Complexity.NEXPBoundedAcceptance.exists_prefix_univNE_of_mem_NTIME`: membership of
+  `univNE` in `NEXP` and fixed-prefix embedding of every `NTIME (2 ^ (k * n))` language.
 * `Cslib.Complexity.NEXPBoundedAcceptance.polyTimeReducible`: reduction from
   `NTIME enc (fun n => 2 ^ p n)` for polynomial-time `p`.
 * `Cslib.Complexity.NEXPBoundedAcceptance.polyTimeHard_NE`,
@@ -243,49 +252,130 @@ theorem steps_lt_two_pow_length (a : NEXPBoundedAcceptanceInstance) :
   (Nat.size_eq_bits_len a.steps ▸ Nat.lt_size_self a.steps).trans_le
     (Nat.pow_le_pow_right (by omega) (encNEXPBoundedAcceptanceInstance_steps_length_le a))
 
-/-- **`NEXPBoundedAcceptance` is in `NE`.** -/
-theorem mem_NE : NEXPBoundedAcceptance ∈ NE encNEXPBoundedAcceptanceInstance := by
-  rw [NE, Set.mem_iUnion]
-  obtain ⟨dC, _, hcert_deg⟩ := (by fun_prop : ComputableInPolyTime
-    (fun a : NEXPBoundedAcceptanceInstance => 2 * a.steps + 1)
-    encNEXPBoundedAcceptanceInstance encNat).exists_degree
+/-- Shared guess-and-verify membership bound: for a polynomial-time map
+`g : α → NEXPBoundedAcceptanceInstance` whose input and output encoding lengths are bounded by
+`Q (enc a).length`, `g ⁻¹' NEXPBoundedAcceptance` lies in `NTIME (2 ^ (k * Q n))` for some `k`. -/
+private theorem preimage_mem_NTIME {α : Type} {enc : α ↪ List Bool}
+    {g : α → NEXPBoundedAcceptanceInstance}
+    (hg : ComputableInPolyTime g enc encNEXPBoundedAcceptanceInstance)
+    (Q : ℕ → ℕ) (hQ_in : ∀ n, n ≤ Q n)
+    (hQ_out : ∀ a, (encNEXPBoundedAcceptanceInstance (g a)).length ≤ Q (enc a).length) :
+    ∃ k, g ⁻¹' NEXPBoundedAcceptance ∈ NTIME enc fun n => 2 ^ (k * Q n) := by
+  have hcert : ComputableInPolyTime (fun a => 2 * (g a).steps + 1) enc encNat := by polytime
+  obtain ⟨dC, _, hcert_deg⟩ := hcert.exists_degree
   have hℓ := ComputableInOWithOutput.comp ComputableInOWithOutput.natToUnary hcert_deg.inO
-  obtain ⟨dV, _, hV_deg⟩ := computableInPolyTime_verifier.exists_degree
+  have hVp : ComputableInPolyTime (fun q : α × List Bool => verifier (g q.1, q.2))
+      (encProd enc encBits) encBool :=
+    computableInPolyTime_verifier.comp (by polytime)
+  obtain ⟨dV, _, hV_deg⟩ := hVp.exists_degree
   let k := dC + dV + 1
-  rw [Set.ext (b := {a | ∃ w, w.length = 2 * a.steps + 1 ∧ verifier (a, w) = true})
-    mem_iff_exists_verifier]
-  refine ⟨k, setOf_exists_mem_NTIME (t := fun n => 2 ^ (k * n)) hℓ hV_deg.inO (C := 5 + 4 ^ dV)
+  rw [show g ⁻¹' NEXPBoundedAcceptance =
+      {a | ∃ w, w.length = 2 * (g a).steps + 1 ∧ verifier (g a, w) = true} from
+    Set.ext fun a => mem_iff_exists_verifier (g a)]
+  refine ⟨k, setOf_exists_mem_NTIME (t := fun n => 2 ^ (k * Q n)) hℓ hV_deg.inO (C := 5 + 4 ^ dV)
     fun a w hw => ?_⟩
-  set n := (encNEXPBoundedAcceptanceInstance a).length
-  have hsteps : a.steps < 2 ^ n := steps_lt_two_pow_length a
-  have hn1 : n + 1 ≤ 2 ^ n := Nat.lt_two_pow_self
-  have hk1 : 2 ^ n ≤ 2 ^ (k * n) :=
-    Nat.pow_le_pow_right (by omega) (by dsimp [k]; nlinarith)
-  have hdC : (n + 1) ^ dC ≤ 2 ^ (k * n) := by
-    have : n * dC ≤ k * n := by dsimp [k]; nlinarith
+  have hw' : w.length = 2 * (g a).steps + 1 := hw
+  set n := (enc a).length
+  have hsteps : (g a).steps < 2 ^ Q n :=
+    (steps_lt_two_pow_length (g a)).trans_le (Nat.pow_le_pow_right two_pos (hQ_out a))
+  have hn1 : n + 1 ≤ 2 ^ Q n :=
+    Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (hQ_in n))
+  have hk1 : 2 ^ Q n ≤ 2 ^ (k * Q n) :=
+    Nat.pow_le_pow_right two_pos (by dsimp only [k]; nlinarith)
+  have hdC : (n + 1) ^ dC ≤ 2 ^ (k * Q n) := by
+    have : Q n * dC ≤ k * Q n := by dsimp only [k]; nlinarith
     nat_log
-  have hpair_le : (encProd encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1 ≤
-      4 * 2 ^ n := by enc_len [hw]
-  have hdV : ((encProd encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1) ^ dV ≤
-      4 ^ dV * 2 ^ (k * n) := by
-    have : n * dV ≤ k * n := by dsimp [k]; nlinarith
-    have : ((encProd encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1) ^ dV ≤
-        (4 * 2 ^ n) ^ dV := Nat.pow_le_pow_left hpair_le dV
-    rw [Nat.mul_pow] at this
-    exact this.trans (Nat.mul_le_mul_left _ (by nat_log))
-  calc n + ((n + 1) ^ dC + (2 * a.steps + 1)) +
-      ((encProd encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1) ^ dV
-    _ ≤ 2 ^ (k * n) + (2 ^ (k * n) + 2 * 2 ^ (k * n)) + 4 ^ dV * 2 ^ (k * n) :=
+  have hpair_le : (encProd enc encBits (a, w)).length + 1 ≤ 4 * 2 ^ Q n := by enc_len [hw']
+  have hdV : ((encProd enc encBits (a, w)).length + 1) ^ dV ≤ 4 ^ dV * 2 ^ (k * Q n) := by
+    have : Q n * dV ≤ k * Q n := by dsimp only [k]; nlinarith
+    have hpow : ((encProd enc encBits (a, w)).length + 1) ^ dV ≤ (4 * 2 ^ Q n) ^ dV :=
+      Nat.pow_le_pow_left hpair_le dV
+    rw [Nat.mul_pow] at hpow
+    exact hpow.trans (Nat.mul_le_mul_left _ (by nat_log))
+  calc n + ((n + 1) ^ dC + (2 * (g a).steps + 1)) +
+      ((encProd enc encBits (a, w)).length + 1) ^ dV
+    _ ≤ 2 ^ (k * Q n) + (2 ^ (k * Q n) + 2 * 2 ^ (k * Q n)) + 4 ^ dV * 2 ^ (k * Q n) :=
       Nat.add_le_add (by omega) hdV
-    _ = (4 + 4 ^ dV) * 2 ^ (k * n) := by ring
-    _ ≤ (5 + 4 ^ dV) * 2 ^ (k * n) := Nat.mul_le_mul_right _ (by omega)
-    _ ≤ (5 + 4 ^ dV) * 2 ^ (k * n) + (5 + 4 ^ dV) := Nat.le_add_right _ _
+    _ = (4 + 4 ^ dV) * 2 ^ (k * Q n) := by ring
+    _ ≤ (5 + 4 ^ dV) * 2 ^ (k * Q n) := Nat.mul_le_mul_right _ (by omega)
+    _ ≤ (5 + 4 ^ dV) * 2 ^ (k * Q n) + (5 + 4 ^ dV) := Nat.le_add_right _ _
+
+/-- **`NEXPBoundedAcceptance` is in `NE`.** -/
+theorem mem_NE : NEXPBoundedAcceptance ∈ NE encNEXPBoundedAcceptanceInstance :=
+  Set.mem_iUnion.mpr <| preimage_mem_NTIME .id' id (fun _ => le_rfl) (fun _ => le_rfl)
 
 /-- **`NEXPBoundedAcceptance` is in `NEXP`.** -/
 theorem mem_NEXP : NEXPBoundedAcceptance ∈ NEXP encNEXPBoundedAcceptanceInstance :=
   NE_subset_NEXP mem_NE
 
+/-- **Preimages of `NEXPBoundedAcceptance` under polynomial-time maps are in `NEXP`.** The
+certificate of `g a ∈ NEXPBoundedAcceptance` is guessed in a framed word of length
+`2 * (g a).steps + 1` and checked by `verifier`, as in `mem_NE`; the polynomial-time map only
+changes the exponent. -/
+theorem preimage_mem_NEXP {α : Type} {enc : α ↪ List Bool}
+    {g : α → NEXPBoundedAcceptanceInstance}
+    (hg : ComputableInPolyTime g enc encNEXPBoundedAcceptanceInstance) :
+    g ⁻¹' NEXPBoundedAcceptance ∈ NEXP enc := by
+  obtain ⟨cP, dP, hlen⟩ := hg.polyBounded_length.exists_le
+  obtain ⟨k, hNT⟩ := preimage_mem_NTIME hg (fun n => n + cP * (n + 1) ^ dP)
+    (fun _ => Nat.le_add_right _ _) (fun a => (hlen a).trans (Nat.le_add_left _ _))
+  exact NTIME_two_pow_subset_NEXP (h := fun n => k * (n + cP * (n + 1) ^ dP)) (by fun_prop) hNT
+
 /-! ### Hardness and completeness for `NE` and `NEXP` -/
+
+/-- **A fixed machine description and constant decide a language in `NTIME enc t` at every
+sufficient step bound.** For `A ∈ NTIME enc t` there are a description `m` and a constant `C`,
+depending on `A` only, such that `a ∈ A` iff `⟨m, enc a, T⟩ ∈ NEXPBoundedAcceptance` whenever
+`C * (t (enc a).length + (enc a).length + 1) ≤ T`. -/
+theorem exists_desc_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {A : Set α} {t : ℕ → ℕ}
+    (hA : A ∈ NTIME enc t) :
+    ∃ (m : Desc) (C : ℕ), ∀ (a : α) (T : ℕ),
+      C * (t (enc a).length + (enc a).length + 1) ≤ T →
+      (a ∈ A ↔ (⟨m, enc a, T⟩ : NEXPBoundedAcceptanceInstance) ∈ NEXPBoundedAcceptance) := by
+  obtain ⟨c₁, c₂, k, State, hfinite, ntm, hdec⟩ := hA
+  have := Fintype.ofFinite State
+  obtain ⟨cV, ⟨kV, StateV, hfinV, tm, htm⟩, -⟩ :=
+    MultiTapePTM.computableInO_decide_runClosedCoins ntm.choiceTable
+  have := Fintype.ofFinite StateV
+  let eSV : StateV ↪ ℕ := (Fintype.equivFin StateV).toEmbedding.trans Fin.valEmbedding
+  let M := Nat.card (Turing.Action k Bool State)
+  let C := (cV + 1) * (M + 1) * (c₁ + c₂ + 4)
+  let tV (q : List Bool × List Bool) : ℕ := cV * ((encProd encBits encBits q).length + 1)
+  refine ⟨desc eSV eBit tm, C, fun a T hT => ?_⟩
+  rw [NEXPBoundedAcceptance.mem_iff]
+  constructor
+  · intro ha
+    obtain ⟨c, hc_len, hc_acc⟩ :=
+      (hdec.mem_iff_exists_checkChoices (a := a)
+        (L := M * (c₁ * t (enc a).length + c₂)) le_rfl).mp ha
+    set E := t (enc a).length + (enc a).length + 1
+    have h1 : c₁ * t (enc a).length + c₂ ≤ (c₁ + c₂) * E := by
+      rw [add_mul]
+      exact Nat.add_le_add (Nat.mul_le_mul_left _ (by omega)) (Nat.le_mul_of_pos_right _ (by omega))
+    have hE : (enc a).length + 1 ≤ E := by omega
+    have hbound : c.length + 2 * (enc a).length + 2 ≤ (M + 1) * (c₁ + c₂ + 4) * E := by
+      rw [hc_len]
+      linarith [Nat.mul_le_mul_left M h1, Nat.zero_le (M * E), Nat.zero_le (c₁ * E),
+        Nat.zero_le (c₂ * E)]
+    have hCE : (cV + 1) * ((M + 1) * (c₁ + c₂ + 4) * E) ≤ T := by
+      simpa only [C, mul_assoc] using hT
+    have hc_step : c.length ≤ T := (Nat.le_add_right _ _).trans <|
+      (Nat.le_add_right _ _).trans <| hbound.trans <|
+        (Nat.le_mul_of_pos_left _ (Nat.succ_pos cV)).trans hCE
+    have htV_step : tV (enc a, c) ≤ T := by
+      refine (Nat.mul_le_mul (Nat.le_succ cV) ?_).trans hCE
+      enc_len
+    obtain ⟨hhalt, hout⟩ := (htm (enc a, c)).runFrom_of_le htV_step
+    exact ⟨c, hc_step, (NEXPBoundedAcceptanceInstance.accepts_desc_iff eSV tm (enc a) T c).mpr
+      ⟨hhalt, hout.trans (congrArg List.singleton hc_acc)⟩⟩
+  · rintro ⟨c, -, hacc⟩
+    obtain ⟨hhalt, hout⟩ := (NEXPBoundedAcceptanceInstance.accepts_desc_iff _ _ _ _ _).mp hacc
+    have hrun_eq := tm.runFrom_eq_of_halt _ (Nat.le_max_left T (tV (enc a, c))) hhalt
+    obtain ⟨-, hout'⟩ := (htm (enc a, c)).runFrom_of_le (Nat.le_max_right T _)
+    have hout_eq : [true] = [ntm.checkChoices encBits (enc a, c)] :=
+      hout.symm.trans ((congrArg Cfg.output hrun_eq).symm.trans hout')
+    exact (hdec a).2.mpr (ntm.accepts_of_runClosedCoins_choiceTable
+      (of_decide_eq_true (List.singleton_injective hout_eq).symm))
 
 /-- **A fixed machine description and constant decide a language in `NTIME (2 ^ p n)`.**
 For `A ∈ NTIME enc (fun n => 2 ^ p n)` there are a description `m` and a constant `C`, depending
@@ -297,56 +387,16 @@ theorem exists_instance_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {A : S
     ∃ (m : Desc) (C : ℕ), ∀ a, a ∈ A ↔
       (⟨m, enc a, 2 ^ (p (enc a).length + (enc a).length + C)⟩ :
         NEXPBoundedAcceptanceInstance) ∈ NEXPBoundedAcceptance := by
-  obtain ⟨c₁, c₂, k, State, hfinite, ntm, hdec⟩ := hA
-  have := Fintype.ofFinite State
-  obtain ⟨cV, ⟨kV, StateV, hfinV, tm, htm⟩, -⟩ :=
-    MultiTapePTM.computableInO_decide_runClosedCoins ntm.choiceTable
-  have := Fintype.ofFinite StateV
-  let eSV : StateV ↪ ℕ := (Fintype.equivFin StateV).toEmbedding.trans Fin.valEmbedding
-  let M := Nat.card (Turing.Action k Bool State)
-  let C := (cV + 1) * (M + 1) * (c₁ + c₂ + 4)
-  let stepBound (a : α) : ℕ := 2 ^ (p (enc a).length + (enc a).length + C)
-  let tV (q : List Bool × List Bool) : ℕ := cV * ((encProd encBits encBits q).length + 1)
-  refine ⟨desc eSV eBit tm, C, fun a => ?_⟩
-  rw [NEXPBoundedAcceptance.mem_iff]
-  constructor
-  · intro ha
-    obtain ⟨c, hc_len, hc_acc⟩ :=
-      (hdec.mem_iff_exists_checkChoices (a := a)
-        (L := M * (c₁ * 2 ^ p (enc a).length + c₂)) le_rfl).mp ha
-    set E := 2 ^ (p (enc a).length + (enc a).length) with hE
-    have hE1 : 1 ≤ E := Nat.one_le_two_pow
-    have hnE : (enc a).length ≤ E := by nat_log
-    -- `|c| + 2 n + 2 ≤ (M + 1) (c₁ + c₂ + 4) E` and `(cV + 1)` times this is below the clock.
-    have h1 : c₁ * 2 ^ p (enc a).length + c₂ ≤ (c₁ + c₂) * E :=
-      (Nat.add_le_add
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos (Nat.le_add_right _ _)))
-        (Nat.le_mul_of_pos_right _ hE1)).trans_eq (add_mul ..).symm
-    have hbound : c.length + 2 * (enc a).length + 2 ≤ (M + 1) * (c₁ + c₂ + 4) * E := by
-      rw [hc_len]
-      linarith [Nat.mul_le_mul_left M h1, Nat.zero_le (M * E), Nat.zero_le (c₁ * E),
-        Nat.zero_le (c₂ * E)]
-    have hstep_eq : stepBound a = 2 ^ C * E := by rw [hE, ← Nat.pow_add, Nat.add_comm C]
-    have hCE : (cV + 1) * ((M + 1) * (c₁ + c₂ + 4) * E) ≤ stepBound a := by
-      rw [hstep_eq, ← mul_assoc, ← mul_assoc]
-      exact Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
-    have hc_step : c.length ≤ stepBound a := (Nat.le_add_right _ _).trans <|
-      (Nat.le_add_right _ _).trans <| hbound.trans <|
-        (Nat.le_mul_of_pos_left _ (Nat.succ_pos cV)).trans hCE
-    have htV_step : tV (enc a, c) ≤ stepBound a := by
-      refine (Nat.mul_le_mul (Nat.le_succ cV) ?_).trans hCE
-      enc_len
-    obtain ⟨hhalt, hout⟩ := (htm (enc a, c)).runFrom_of_le htV_step
-    exact ⟨c, hc_step, (NEXPBoundedAcceptanceInstance.accepts_desc_iff eSV tm (enc a)
-      (stepBound a) c).mpr ⟨hhalt, hout.trans (congrArg List.singleton hc_acc)⟩⟩
-  · rintro ⟨c, -, hacc⟩
-    obtain ⟨hhalt, hout⟩ := (NEXPBoundedAcceptanceInstance.accepts_desc_iff _ _ _ _ _).mp hacc
-    have hrun_eq := tm.runFrom_eq_of_halt _ (Nat.le_max_left (stepBound a) (tV (enc a, c))) hhalt
-    obtain ⟨-, hout'⟩ := (htm (enc a, c)).runFrom_of_le (Nat.le_max_right (stepBound a) _)
-    have hout_eq : [true] = [ntm.checkChoices encBits (enc a, c)] :=
-      hout.symm.trans ((congrArg Cfg.output hrun_eq).symm.trans hout')
-    exact (hdec a).2.mpr (ntm.accepts_of_runClosedCoins_choiceTable
-      (of_decide_eq_true (List.singleton_injective hout_eq).symm))
+  obtain ⟨m, C, h⟩ := exists_desc_of_mem_NTIME hA
+  refine ⟨m, C + 2, fun a => h a _ ?_⟩
+  set E := 2 ^ (p (enc a).length + (enc a).length)
+  have h1 : 2 ^ p (enc a).length ≤ E := Nat.pow_le_pow_right two_pos (Nat.le_add_right _ _)
+  have h2 : (enc a).length ≤ E := by nat_log
+  have h3 : 1 ≤ E := Nat.one_le_two_pow
+  calc C * (2 ^ p (enc a).length + (enc a).length + 1)
+      ≤ 2 ^ C * (4 * E) := Nat.mul_le_mul Nat.lt_two_pow_self.le (by omega)
+    _ = 2 ^ (p (enc a).length + (enc a).length + (C + 2)) := by
+      rw [show (4 : ℕ) = 2 ^ 2 by rfl, ← mul_assoc, ← pow_add, ← pow_add, add_comm (C + 2)]
 
 /-- **Nondeterministic exponential-time problems reduce to `NEXPBoundedAcceptance`.**
 Every language in `NTIME enc (fun n => 2 ^ p n)` for a polynomial-time unary function `p` reduces
@@ -404,6 +454,51 @@ theorem NEXP_eq_EXP_iff :
       NEXPBoundedAcceptance ∈ EXP encNEXPBoundedAcceptanceInstance :=
   ⟨fun h => h encNEXPBoundedAcceptanceInstance ▸ mem_NEXP,
     fun h _ enc => NEXP_eq_EXP_of_mem_EXP h enc⟩
+
+/-! ### Universal language in `NEXP` for `NE` -/
+
+private abbrev encUnivNE : ((Desc × ℕ) × ℕ) × List Bool ↪ List Bool :=
+  encProd (encProd (encProd eDesc encUnary) encUnary) encBits
+
+private def univNEDecoder : Decoder encUnivNE :=
+  Decoder.pair (Decoder.pair (Decoder.pair descDecoder .unary) .unary) .bits
+
+private def univNEInstance (z : List Bool) : NEXPBoundedAcceptanceInstance :=
+  match univNEDecoder.decode z with
+  | (((m, C), k), w) => ⟨m, w, 2 ^ (k * w.length + w.length + C)⟩
+
+/-- **Universal language in `NEXP` for `NE`.** A word `pre ++ w`, where `pre` frames a machine
+description `m`, unary constant `C`, and unary factor `k`, belongs to `univNE` when
+`⟨m, w, 2 ^ (k |w| + |w| + C)⟩ ∈ NEXPBoundedAcceptance`. -/
+def univNE : Set (List Bool) :=
+  univNEInstance ⁻¹' NEXPBoundedAcceptance
+
+/-- **The universal language `univNE` lies in `NEXP`.** -/
+theorem univNE_mem_NEXP : univNE ∈ NEXP encBits := by
+  have hq : ComputableInPolyTime univNEDecoder.decode encBits encUnivNE :=
+    univNEDecoder.computableInPolyTime
+  have hm : ComputableInPolyTime (fun z => (univNEDecoder.decode z).1.1.1) encBits eDesc := by
+    polytime
+  have hw : ComputableInPolyTime (fun z => (univNEDecoder.decode z).2) encBits encBits := by
+    polytime
+  have hexp : ComputableInPolyTime (fun z => (univNEDecoder.decode z).1.2 *
+      (univNEDecoder.decode z).2.length + (univNEDecoder.decode z).2.length +
+        (univNEDecoder.decode z).1.1.2) encBits encUnary := by
+    polytime
+  exact preimage_mem_NEXP <| encNEXPBoundedAcceptanceInstance_mk_polyTime hm hw
+    (ComputableInPolyTime.binary_two_pow.comp hexp)
+
+/-- Every language `L ∈ NTIME (2 ^ (k * n))` embeds into `univNE` by prepending a fixed prefix:
+there is a word `pre` such that `x ∈ L ↔ pre ++ x ∈ univNE` for all `x`. -/
+theorem exists_prefix_univNE_of_mem_NTIME {L : Set (List Bool)} {k : ℕ}
+    (hL : L ∈ NTIME encBits (fun n => 2 ^ (k * n))) :
+    ∃ pre : List Bool, ∀ x, x ∈ L ↔ pre ++ x ∈ univNE := by
+  obtain ⟨m, C, h⟩ := exists_instance_of_mem_NTIME (p := fun n => k * n) hL
+  refine ⟨encUnivNE (((m, C), k), []), fun x => ?_⟩
+  have hz : encUnivNE (((m, C), k), []) ++ x = encUnivNE (((m, C), k), x) := by
+    simp only [encUnivNE, encProd_apply, encBits_apply, List.append_nil]
+  rw [hz, univNE, Set.mem_preimage, univNEInstance, univNEDecoder.decode_enc]
+  exact h x
 
 end NEXPBoundedAcceptance
 

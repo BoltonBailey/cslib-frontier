@@ -33,6 +33,7 @@ union and reduction closure are immediate duals of the DP results.
 ## Main results
 
 * `Cslib.Complexity.mem_DP_iff_diff`: differences of NP languages.
+* `Cslib.Complexity.NP_subset_DP`, `Cslib.Complexity.coNP_subset_DP`: `NP ⊆ DP` and `coNP ⊆ DP`.
 * `Cslib.Complexity.mem_coDP_iff_union`: coDP consists of unions of an NP and a coNP language.
 * `Cslib.Complexity.inter_mem_DP`, `Cslib.Complexity.PolyTimeReducible.mem_DP`.
 * `Cslib.Complexity.NPComplete.dpComplete_prod`: the product of any NP-complete language and
@@ -73,6 +74,16 @@ theorem mem_DP_iff_diff : A ∈ DP enc ↔ ∃ B ∈ NP enc, ∃ C ∈ NP enc, A
   exists_congr fun _ => and_congr_right fun _ =>
     ⟨fun ⟨C, hC, h⟩ => ⟨Cᶜ, hC, by simpa using h⟩,
       fun ⟨C, hC, h⟩ => ⟨Cᶜ, by simpa [mem_coNP] using hC, h⟩⟩
+
+/-- **`NP ⊆ DP`**: every `NP` language `A` is the difference `A \ ∅` of two `NP` languages
+[Papadimitriou][Papadimitriou94]. -/
+theorem NP_subset_DP : NP enc ⊆ DP enc := fun A hA =>
+  mem_DP_iff_diff.mpr ⟨A, hA, ∅, empty_mem_NP, (Set.sdiff_empty (s := A)).symm⟩
+
+/-- **`coNP ⊆ DP`**: every `coNP` language `A` is the intersection `Set.univ ∩ A` of an `NP`
+language and a `coNP` language [Papadimitriou][Papadimitriou94]. -/
+theorem coNP_subset_DP : coNP enc ⊆ DP enc := fun A hA =>
+  ⟨Set.univ, univ_mem_NP, A, hA, (Set.univ_inter A).symm⟩
 
 /-- DP is closed under intersection. -/
 theorem inter_mem_DP (hA : A ∈ DP enc) (hB : B ∈ DP enc) : A ∩ B ∈ DP enc := by

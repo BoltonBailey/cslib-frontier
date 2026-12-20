@@ -29,8 +29,10 @@ NP and level two is DP. This is the difference-hierarchy presentation of the Boo
 
 ## Main results
 
-* `BH_one`, `BH_two`, `coBH_one`, `coBH_two`: the first two levels of `BH` and `coBH` are
-  `NP`/`DP` and `coNP`/`coDP`.
+* `BH_one`, `BH_two`, `coBH_one`, `coBH_two`: the first two levels of `BH` and
+  `coBH` are `NP`/`DP` and `coNP`/`coDP`.
+* `DP_subset_BooleanHierarchy`, `coNP_subset_BooleanHierarchy`: `DP ⊆ BooleanHierarchy` and
+  `coNP ⊆ BooleanHierarchy`.
 * `BH_mono`, `coBH_mono`, `BH_subset_coBH_succ`, `coBH_subset_BH_succ`,
   `iUnion_coBH_eq_BooleanHierarchy`: monotonicity, alternation between `BH` and `coBH`, and
   equality of their unions.
@@ -237,6 +239,16 @@ theorem BH_two : BH enc 2 = DP enc := by
   ext A
   change (∃ B ∈ NP enc, ∃ D ∈ differenceHierarchy (NP enc) 1, A = B \ D) ↔ _
   rw [differenceHierarchy_one, mem_DP_iff_diff]
+
+/-- **`DP ⊆ BooleanHierarchy`**: `DP` is the second level of the Boolean hierarchy
+[Cai et al.][CaiEtAl1988]. -/
+theorem DP_subset_BooleanHierarchy : DP enc ⊆ BooleanHierarchy enc :=
+  BH_two (enc := enc) ▸ BH_subset_BooleanHierarchy 2
+
+/-- **`coNP ⊆ BooleanHierarchy`**: `coNP` is contained in `DP = BH 2` and hence in the full
+Boolean hierarchy [Cai et al.][CaiEtAl1988]. -/
+theorem coNP_subset_BooleanHierarchy : coNP enc ⊆ BooleanHierarchy enc :=
+  coNP_subset_DP.trans DP_subset_BooleanHierarchy
 
 /-- The second dual level is precisely coDP. -/
 theorem coBH_two : coBH enc 2 = coDP enc := by

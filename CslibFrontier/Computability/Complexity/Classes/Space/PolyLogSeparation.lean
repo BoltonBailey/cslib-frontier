@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
+public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.Space.PolyLog
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue
@@ -20,6 +21,7 @@ import CslibFrontier.Computability.Circuit.Encoding.Check
 import CslibFrontier.Computability.Circuit.Encoding.PartialDecoder
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.NisanSpace
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Savitch
 import CslibFrontier.Computability.Complexity.Classes.Padding.Language
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
@@ -76,6 +78,8 @@ space (`Cslib.Complexity.PolyL`) and `L`-uniform `NC` (`Cslib.Circuits.Boolean.L
 ## Main results
 
 * `Cslib.Complexity.NL_ssubset_PolyL`: `NL ⊂ PolyL`.
+* `Cslib.Complexity.BPL_ssubset_PolyL`: `BPL ⊂ PolyL` via Nisan's theorem and the space hierarchy
+  theorem.
 * `Cslib.Complexity.compl_mem_PolyL`: `PolyL` is closed under complement.
 * `Cslib.Complexity.LogSpaceReducible.mem_DSPACE_log2_pow`,
   `Cslib.Complexity.LogSpaceReducible.mem_PolyL`: logspace reduction closure of `DSPACE(log^k n)`
@@ -105,6 +109,7 @@ space (`Cslib.Complexity.PolyL`) and `L`-uniform `NC` (`Cslib.Circuits.Boolean.L
 * [R. V. Book, *Comparing complexity classes*][Book1974]
 * [R. V. Book, *Translational lemmas, polynomial time, and $(\log n)^j$-space*][Book1976]
 * [R. E. Ladner, *The circuit value problem is log space complete for P*][Ladner1975]
+* [N. Nisan, *Pseudorandom generators for space-bounded computation*][Nisan1992]
 * [C. H. Papadimitriou, *Computational Complexity*][Papadimitriou94]
 * [W. J. Savitch, *Relationships between nondeterministic and deterministic tape
   complexities*][Savitch1970]
@@ -1824,5 +1829,15 @@ theorem P_eq_LUniformNCAll_iff_circuitValueBits_mem :
   ⟨fun h => h.subset circuitValueBits_mem_P, fun h =>
     Set.Subset.antisymm (P_subset_LUniformNCAll_iff_circuitValueBits_mem.mpr h)
       LogspaceUniformNCAll_subset_P⟩
+
+/-! ### Additional separation around `PolyL`: `BPL ⊂ PolyL` -/
+
+/-- **Strict inclusion `BPL ⊂ PolyL`** from Nisan's theorem (`BPL ⊆ DSPACE(log₂² n)`) and the
+space hierarchy theorem (`DSPACE(log₂² n) ⊂ DSPACE(log₂³ n) ⊆ PolyL`) [Nisan1992],
+[Arora and Barak][AroraBarak09]. -/
+theorem BPL_ssubset_PolyL : BPL encBits ⊂ PolyL encBits :=
+  Set.ssubset_of_subset_of_ssubset BPL_subset_DSPACE_log2_sq <|
+    Set.ssubset_of_ssubset_of_subset (DSPACE_log2_pow_ssubset_DSPACE_log2_pow_succ 1)
+      (DSPACE_log2_pow_subset_PolyL 3)
 
 end Cslib.Complexity
