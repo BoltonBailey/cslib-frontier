@@ -150,9 +150,8 @@ theorem mem_support_piProd_iff [Finite X] [Finite Y] {k : ℕ} (μ : Fin k → P
     forall_const]
 
 theorem piProd_map_coord [Finite X] [Finite Y] {k : ℕ} (μ : Fin k → PMF (X × Y)) (i : Fin k) :
-    (piProd μ).map (fun xy => (xy.1 i, xy.2 i)) = μ i := by
-  rw [piProd, PMF.map_comp]
-  exact pi_map_eval μ i
+    (piProd μ).map (fun xy => (xy.1 i, xy.2 i)) = μ i :=
+  (PMF.map_comp ..).trans (pi_map_eval μ i)
 
 /-- The `k`-fold simultaneous search relation `R^k`: Alice holds `x : Fin k → X`, Bob holds
 `y : Fin k → Y`, and an output tuple `z : Fin k → Z` must satisfy `R (x i) (y i) (z i)` at every
@@ -230,8 +229,7 @@ theorem inputLaw_apply (P : FinitePrivateProtocol X Y Z) (μ : PMF (X × Y))
   have hlaw : P.inputLaw μ =
       (μ.bind fun xy => (P.rhoA.bind fun rA => P.rhoB.map (rA, ·)).map (xy, ·)).map
         (Equiv.prodProdProdComm X Y (Fin P.aliceCoins) (Fin P.bobCoins)) := by
-    simp only [inputLaw, PMF.map_bind, PMF.map_comp, Function.comp_def,
-      Equiv.prodProdProdComm_apply]
+    simp only [inputLaw, pmf_norm, Equiv.prodProdProdComm_apply]
   rw [hlaw, map_equiv_apply, bind_map_prodMk_apply, bind_map_prodMk_apply, mul_assoc]
   rfl
 
@@ -246,13 +244,8 @@ theorem transcriptLaw_eq (P : FinitePrivateProtocol X Y Z) (μ : PMF (X × Y)) :
 
 theorem map_transcriptLaw (P : FinitePrivateProtocol X Y Z) (μ : PMF (X × Y)) :
     (P.transcriptLaw μ).map (fun (x, y, _) => (x, y)) = μ := by
-  simp only [transcriptLaw, inputLaw, PMF.map_comp, PMF.map_bind, Function.comp_def]
-  have h1 (xy : X × Y) : (P.rhoA.bind fun _ => P.rhoB.map fun _ => xy) = PMF.pure xy := by
-    have h2 : (fun _ : Fin P.aliceCoins => P.rhoB.map fun _ => xy) = fun _ => PMF.pure xy :=
-      funext fun _ => PMF.map_const P.rhoB xy
-    rw [h2, PMF.bind_const]
-  simp_rw [h1]
-  exact PMF.bind_pure μ
+  simp only [transcriptLaw, inputLaw, pmf_norm, PMF.bind_const]
+  exact (congrArg μ.bind (funext fun x => PMF.map_const P.rhoB (x.1, x.2))).trans (PMF.bind_pure μ)
 
 /-- Error mass (in `ℝ≥0∞`) of `P` on inputs `(x, y)` relative to relation `R`. -/
 noncomputable def errorMass (P : FinitePrivateProtocol X Y Z) (R : X → Y → Z → Prop)
@@ -267,15 +260,8 @@ theorem errorMass_eq (P : FinitePrivateProtocol X Y Z) (R : X → Y → Z → Pr
   rw [errorMass]
 
 theorem errorMass_le_one (P : FinitePrivateProtocol X Y Z) (R : X → Y → Z → Prop)
-    (x : X) (y : Y) : P.errorMass R x y ≤ 1 := by
-  rw [errorMass]
-  have hle : (P.rhoA.bind fun rA => P.rhoB.map (rA, ·)).toOuterMeasure
-        {r | ¬ R x y (P.proto.run (x, r.1) (y, r.2))} ≤
-      (P.rhoA.bind fun rA => P.rhoB.map (rA, ·)).toOuterMeasure Set.univ :=
-    MeasureTheory.OuterMeasure.mono _ (Set.subset_univ _)
-  refine hle.trans_eq ?_
-  rw [PMF.toOuterMeasure_apply]
-  simpa only [Set.indicator_univ] using (P.rhoA.bind fun rA => P.rhoB.map (rA, ·)).tsum_coe
+    (x : X) (y : Y) : P.errorMass R x y ≤ 1 :=
+  toOuterMeasure_le_one _ _
 
 open Classical in
 theorem errorMass_eq_sum (P : FinitePrivateProtocol X Y Z) (R : X → Y → Z → Prop)
@@ -286,23 +272,17 @@ theorem errorMass_eq_sum (P : FinitePrivateProtocol X Y Z) (R : X → Y → Z �
   rw [errorMass, toOuterMeasure_eq_tsum_mul_indicator, tsum_fintype, Fintype.sum_prod_type]
   refine Finset.sum_congr rfl fun rA _ => Finset.sum_congr rfl fun rB _ => ?_
   rw [bind_map_prodMk_apply]
-  by_cases h : ¬ R x y (P.proto.run (x, rA) (y, rB))
-  · have hmem : (rA, rB) ∈ {r : Fin P.aliceCoins × Fin P.bobCoins |
-        ¬ R x y (P.proto.run (x, r.1) (y, r.2))} := h
-    rw [Set.indicator_of_mem hmem, Pi.one_apply, mul_one, ite_eq_left h]
-  · have hnot : (rA, rB) ∉ {r : Fin P.aliceCoins × Fin P.bobCoins |
-        ¬ R x y (P.proto.run (x, r.1) (y, r.2))} := h
-    rw [Set.indicator_of_notMem hnot, mul_zero, ite_eq_right h]
+  by_cases h : ¬ R x y (P.proto.run (x, rA) (y, rB)) <;> simp [h]
 
 open Classical in
 theorem errorMass_ofProtocol (p : Protocol X Y Z) (R : X → Y → Z → Prop) (x : X) (y : Y) :
     (ofProtocol p).errorMass R x y = if R x y (p.run x y) then 0 else 1 := by
-  rw [errorMass_eq_sum]
-  change ∑ rA : Fin 1, ∑ rB : Fin 1,
-      (if ¬ R x y ((p.comap Prod.fst Prod.fst).run (x, rA) (y, rB))
-        then PMF.pure (0 : Fin 1) rA * PMF.pure (0 : Fin 1) rB else 0) = _
-  simp only [Fin.sum_univ_one, PMF.pure_apply_self, one_mul, Protocol.run_comap]
-  by_cases h : R x y (p.run x y) <;> simp [h]
+  rw [errorMass, PMF.toOuterMeasure_apply]
+  simp only [ofProtocol, PMF.pure_bind, PMF.pure_map, Protocol.run_comap]
+  by_cases h : R x y (p.run x y)
+  · simp [h]
+  · simp only [h, not_false_eq_true, Set.ofPred_true, Set.indicator_univ, ↓reduceIte]
+    exact PMF.tsum_coe _
 
 private theorem infoCost_map_leaf_cast [Finite X] [Finite Y] {n m : ℕ} (h : n = m)
     (law : PMF (X × Y × Fin n)) :
@@ -310,14 +290,12 @@ private theorem infoCost_map_leaf_cast [Finite X] [Finite Y] {n m : ℕ} (h : n 
       Communication.internalInfoCost law ∧
     Communication.externalInfoCost (law.map fun (x, y, t) => (x, y, Fin.cast h t)) =
       Communication.externalInfoCost law := by
-  have hid : law = law.map fun q => (q.1, q.2.1, q.2.2) := (PMF.map_id _).symm
+  have hid : law.map (fun q => (q.1, q.2.1, q.2.2)) = law := PMF.map_id law
   constructor
-  · conv_rhs => rw [hid]
-    exact internalInfoCost_map_congr law (fun q => q.1) (fun q => q.2.1)
-      (Fin.cast_injective h) (fun _ _ => rfl)
-  · conv_rhs => rw [hid]
-    exact externalInfoCost_map_congr law (fun q => q.1) (fun q => q.2.1)
-      (Fin.cast_injective h) (fun _ _ => rfl)
+  · simpa only [hid] using internalInfoCost_map_congr law (fun q => q.1) (fun q => q.2.1)
+      (T := fun q => q.2.2) (Fin.cast_injective h) (fun _ _ => rfl)
+  · simpa only [hid] using externalInfoCost_map_congr law (fun q => q.1) (fun q => q.2.1)
+      (T := fun q => q.2.2) (Fin.cast_injective h) (fun _ _ => rfl)
 
 theorem transcriptLaw_ofProtocol (p : Protocol X Y Z) (μ : PMF (X × Y)) :
     (ofProtocol p).transcriptLaw μ =
@@ -325,27 +303,21 @@ theorem transcriptLaw_ofProtocol (p : Protocol X Y Z) (μ : PMF (X × Y)) :
         (x, y, Fin.cast (Protocol.leafCount_comap Prod.fst Prod.fst p).symm t) := by
   dsimp only [transcriptLaw, inputLaw, ofProtocol]
   rw [Protocol.transcriptLaw_eq]
-  simp only [PMF.map_bind, PMF.map_comp, PMF.pure_bind, Function.comp_def]
-  refine congrArg μ.bind (funext fun xy => ?_)
-  have hleaf : (p.comap Prod.fst Prod.fst).leaf (xy.1, (0 : Fin 1)) (xy.2, (0 : Fin 1)) =
-      Fin.cast (Protocol.leafCount_comap Prod.fst Prod.fst p).symm (p.leaf xy.1 xy.2) :=
-    Fin.ext (Protocol.leaf_comap_val Prod.fst Prod.fst p (xy.1, (0 : Fin 1)) (xy.2, (0 : Fin 1)))
-  rw [PMF.map, PMF.pure_bind]
-  exact congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl hleaf))
+  simp only [pmf_norm]
+  exact congrArg μ.bind (funext fun xy => congrArg PMF.pure
+    (Prod.ext rfl (Prod.ext rfl (Fin.ext (Protocol.leaf_comap_val _ _ p (xy.1, 0) (xy.2, 0))))))
 
 theorem internalInfoCost_ofProtocol [Finite X] [Finite Y] (p : Protocol X Y Z)
     (μ : PMF (X × Y)) :
     Communication.internalInfoCost ((ofProtocol p).transcriptLaw μ) =
-      Communication.internalInfoCost (p.transcriptLaw μ) := by
-  rw [transcriptLaw_ofProtocol]
-  exact (infoCost_map_leaf_cast _ _).1
+      Communication.internalInfoCost (p.transcriptLaw μ) :=
+  transcriptLaw_ofProtocol p μ ▸ (infoCost_map_leaf_cast _ _).1
 
 theorem externalInfoCost_ofProtocol [Finite X] [Finite Y] (p : Protocol X Y Z)
     (μ : PMF (X × Y)) :
     Communication.externalInfoCost ((ofProtocol p).transcriptLaw μ) =
-      Communication.externalInfoCost (p.transcriptLaw μ) := by
-  rw [transcriptLaw_ofProtocol]
-  exact (infoCost_map_leaf_cast _ _).2
+      Communication.externalInfoCost (p.transcriptLaw μ) :=
+  transcriptLaw_ofProtocol p μ ▸ (infoCost_map_leaf_cast _ _).2
 
 theorem errorMass_ofFinite {ΩA ΩB : Type*} [Finite ΩA] [Finite ΩB]
     (ρA : PMF ΩA) (ρB : PMF ΩB) (p : Protocol (X × ΩA) (Y × ΩB) Z)
@@ -358,15 +330,11 @@ theorem errorMass_ofFinite {ΩA ΩB : Type*} [Finite ΩA] [Finite ΩB]
   let eA := Fintype.equivFin ΩA
   let eB := Fintype.equivFin ΩB
   rw [errorMass, ofFinite]
-  have hlaw : ((ρA.map eA).bind fun rA => (ρB.map eB).map (rA, ·)) =
-      (ρA.bind fun rA => ρB.map (rA, ·)).map (Prod.map eA eB) := by
-    simp only [PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def, Prod.map_apply]
   dsimp only
-  rw [hlaw, PMF.toOuterMeasure_map_apply]
-  congr 1
-  ext ⟨rA, rB⟩
-  simp only [Set.mem_preimage, Set.mem_ofPred_eq, Prod.map_apply, Protocol.run_comap,
-    id_eq, eA, eB, Equiv.symm_apply_apply]
+  rw [show ((ρA.map eA).bind fun rA => (ρB.map eB).map (rA, ·)) =
+      (ρA.bind fun rA => ρB.map (rA, ·)).map (Prod.map eA eB) by
+    simp only [pmf_norm, Prod.map_apply], PMF.toOuterMeasure_map_apply]
+  exact congrArg _ (Set.ext fun ⟨_, _⟩ => by simp [Protocol.run_comap, eA, eB])
 
 private theorem transcriptLaw_ofFinite_eq {ΩA ΩB : Type*} [Finite ΩA] [Finite ΩB]
     (ρA : PMF ΩA) (ρB : PMF ΩB) (p : Protocol (X × ΩA) (Y × ΩB) Z) (μ : PMF (X × Y)) :
@@ -381,20 +349,13 @@ private theorem transcriptLaw_ofFinite_eq {ΩA ΩB : Type*} [Finite ΩA] [Finite
             (Protocol.leafCount_comap (Prod.map id eA.symm) (Prod.map id eB.symm) p).symm t)) := by
   let := Fintype.ofFinite ΩA
   let := Fintype.ofFinite ΩB
-  let eA := Fintype.equivFin ΩA
-  let eB := Fintype.equivFin ΩB
-  dsimp only
-  change ((μ.bind fun xy => (ρA.map eA).bind fun rA =>
-      (ρB.map eB).map fun rB => ((xy.1, rA), (xy.2, rB))).map
-    fun uv => (uv.1.1, uv.2.1,
-      (p.comap (Prod.map id eA.symm) (Prod.map id eB.symm)).leaf uv.1 uv.2)) = _
-  simp only [PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
+  simp only [ofFinite, transcriptLaw, inputLaw, pmf_norm]
   refine congrArg μ.bind (funext fun xy => congrArg ρA.bind (funext fun rA =>
-    congrArg (fun f => ρB.map f) (funext fun rB => ?_)))
-  refine Prod.ext rfl (Prod.ext rfl (Fin.ext ?_))
-  exact (Protocol.leaf_comap_val (Prod.map id eA.symm) (Prod.map id eB.symm) p
-    (xy.1, eA rA) (xy.2, eB rB)).trans
-    (by simp only [Prod.map_apply, id_eq, Equiv.symm_apply_apply]; rfl)
+    congrArg ρB.map (funext fun rB => Prod.ext rfl (Prod.ext rfl (Fin.ext ?_)))))
+  simpa only [Fin.val_cast, Prod.map_apply, id_eq, Equiv.symm_apply_apply] using
+    Protocol.leaf_comap_val (Prod.map id (Fintype.equivFin ΩA).symm)
+      (Prod.map id (Fintype.equivFin ΩB).symm) p (xy.1, Fintype.equivFin ΩA rA)
+      (xy.2, Fintype.equivFin ΩB rB)
 
 theorem internalInfoCost_ofFinite [Finite X] [Finite Y] {ΩA ΩB : Type*}
     [Finite ΩA] [Finite ΩB]
@@ -402,11 +363,8 @@ theorem internalInfoCost_ofFinite [Finite X] [Finite Y] {ΩA ΩB : Type*}
     Communication.internalInfoCost ((ofFinite ρA ρB p).transcriptLaw μ) =
       Communication.internalInfoCost
         (μ.bind fun xy => ρA.bind fun rA => ρB.map fun rB =>
-          (xy.1, xy.2, p.leaf (xy.1, rA) (xy.2, rB))) := by
-  have htr := transcriptLaw_ofFinite_eq ρA ρB p μ
-  dsimp only at htr
-  rw [htr]
-  exact (infoCost_map_leaf_cast _ _).1
+          (xy.1, xy.2, p.leaf (xy.1, rA) (xy.2, rB))) :=
+  transcriptLaw_ofFinite_eq ρA ρB p μ ▸ (infoCost_map_leaf_cast _ _).1
 
 theorem externalInfoCost_ofFinite [Finite X] [Finite Y] {ΩA ΩB : Type*}
     [Finite ΩA] [Finite ΩB]
@@ -414,20 +372,16 @@ theorem externalInfoCost_ofFinite [Finite X] [Finite Y] {ΩA ΩB : Type*}
     Communication.externalInfoCost ((ofFinite ρA ρB p).transcriptLaw μ) =
       Communication.externalInfoCost
         (μ.bind fun xy => ρA.bind fun rA => ρB.map fun rB =>
-          (xy.1, xy.2, p.leaf (xy.1, rA) (xy.2, rB))) := by
-  have htr := transcriptLaw_ofFinite_eq ρA ρB p μ
-  dsimp only at htr
-  rw [htr]
-  exact (infoCost_map_leaf_cast _ _).2
+          (xy.1, xy.2, p.leaf (xy.1, rA) (xy.2, rB))) :=
+  transcriptLaw_ofFinite_eq ρA ρB p μ ▸ (infoCost_map_leaf_cast _ _).2
 
 /-- The internal information cost of a finite-private-coin protocol is at most its external
 information cost. -/
 theorem internalInfoCost_le_externalInfoCost [Finite X] [Finite Y]
     (P : FinitePrivateProtocol X Y Z) (μ : PMF (X × Y)) :
     Communication.internalInfoCost (P.transcriptLaw μ) ≤
-      Communication.externalInfoCost (P.transcriptLaw μ) := by
-  rw [transcriptLaw_eq]
-  exact Protocol.internalInfoCost_le_externalInfoCost_of_productForm Prod.fst Prod.fst
+      Communication.externalInfoCost (P.transcriptLaw μ) :=
+  Protocol.internalInfoCost_le_externalInfoCost_of_productForm Prod.fst Prod.fst
     P.proto (P.inputLaw μ) (fun x y => μ (x, y)) (fun u => P.rhoA u.2) (fun v => P.rhoB v.2)
     fun ⟨x, rA⟩ ⟨y, rB⟩ => P.inputLaw_apply μ x rA y rB
 
@@ -525,16 +479,10 @@ theorem errorProb_ofPublicCoin (π : PublicCoin X Y Z) (R : X → Y → Z → Pr
     (x : X) (y : Y) :
     (ofPublicCoin π).errorProb R x y = π.errorProb R x y := by
   classical
-  rw [errorProb, ofPublicCoin, tsum_map_mul]
+  rw [errorProb, ofPublicCoin, tsum_map_mul, PublicCoin.errorProb, PMF.errorProb,
+    toOuterMeasure_eq_tsum_mul_indicator]
   simp_rw [FinitePrivateProtocol.errorMass_ofProtocol]
-  rw [PublicCoin.errorProb, PMF.errorProb, toOuterMeasure_eq_tsum_mul_indicator]
-  congr 1
-  refine tsum_congr fun p => ?_
-  by_cases h : R x y (p.run x y)
-  · have hnot : p ∉ {q : Protocol X Y Z | ¬ R x y (q.run x y)} := by simp [h]
-    rw [ite_eq_left h, mul_zero, Set.indicator_of_notMem hnot, mul_zero]
-  · have hmem : p ∈ {q : Protocol X Y Z | ¬ R x y (q.run x y)} := h
-    rw [ite_eq_right h, mul_one, Set.indicator_of_mem hmem, Pi.one_apply, mul_one]
+  exact congrArg ENNReal.toReal (tsum_congr fun p => by by_cases h : R x y (p.run x y) <;> simp [h])
 
 theorem solves_ofPublicCoin {π : PublicCoin X Y Z} {ε : ℝ} {R : X → Y → Z → Prop}
     {A : Set X} {B : Set Y} (h : π.Solves ε R A B) : (ofPublicCoin π).Solves ε R A B :=
@@ -626,16 +574,13 @@ private theorem spliceCoord_lt {k : ℕ} {α : Type*} {i j : Fin k} (h : j < i)
 private theorem spliceCoord_gt {k : ℕ} {α : Type*} {i j : Fin k} (h : i < j)
     (pre : {j : Fin k // j < i} → α) (mid : α) (suf : {j : Fin k // i < j} → α) :
     spliceCoord i pre mid suf j = suf ⟨j, h⟩ := by
-  have hnot : ¬ j < i := not_lt_of_gt h
-  simp [spliceCoord, hnot, h]
+  simp [spliceCoord, not_lt_of_gt h, h]
 
 private theorem spliceCoord_prefix_suffix {k : ℕ} {α : Type*} (i : Fin k) (x : Fin k → α) :
     spliceCoord i (prefixAt i x) (x i) (suffixAt i x) = x := by
   funext j
-  rcases lt_trichotomy j i with hlt | rfl | hgt
-  · exact spliceCoord_lt hlt _ _ _
-  · exact spliceCoord_self j _ _ _
-  · exact spliceCoord_gt hgt _ _ _
+  dsimp only [spliceCoord, prefixAt, suffixAt]
+  split_ifs <;> grind
 
 /-- Equivalence splitting `(X, Y)` at coordinate `i` into public context `W_i = (X_{<i}, Y_{>i})`
 and remaining coordinates `((X_i, Y_i), X_{>i}, Y_{<i})`. -/
@@ -702,67 +647,46 @@ private theorem piProd_map_splitPairEquiv [Finite X] [Finite Y] {k : ℕ}
     bind_map_prodMk_apply, publicPrefixSuffixLaw, bind_map_prodMk_apply,
     aliceSuffixDist, bobPrefixDist, pi_apply, pi_apply, pi_apply, pi_apply, piProd_apply]
   dsimp only [splitPairEquiv, Equiv.coe_fn_symm_mk]
-  have hsplit : ∀ f : Fin k → ℝ≥0∞,
-      ∏ j : Fin k, f j =
-        (∏ j : {j : Fin k // j < i}, f j.val) * f i * (∏ j : {j : Fin k // i < j}, f j.val) := by
-    intro f
-    have hge : (∏ j : {j : Fin k // ¬ j < i}, f j.val) =
-        f i * ∏ j : {j : Fin k // i < j}, f j.val := by
-      rw [← Fintype.prod_subtype_mul_prod_subtype (fun j : {j : Fin k // ¬ j < i} => j.val = i)]
-      have heq1 : (∏ j : {j : {j : Fin k // ¬ j < i} // j.val = i}, f j.val.val) = f i := by
-        refine Finset.prod_eq_single (⟨⟨i, lt_irrefl i⟩, rfl⟩ :
-            {j : {j : Fin k // ¬ j < i} // j.val = i}) ?_ ?_
-        · rintro ⟨⟨_, _⟩, hji⟩ _ hne
-          exact absurd (Subtype.ext (Subtype.ext hji)) hne
-        · intro h
-          exact absurd (Finset.mem_univ _) h
-      let eGt : {j : {j : Fin k // ¬ j < i} // j.val ≠ i} ≃ {j : Fin k // i < j} :=
-        { toFun := fun j => ⟨j.val.val, lt_of_le_of_ne (not_lt.mp j.val.property) j.property.symm⟩
-          invFun := fun j => ⟨⟨j.val, not_lt_of_gt j.property⟩, ne_of_gt j.property⟩
-          left_inv := fun _ => rfl
-          right_inv := fun _ => rfl }
-      rw [heq1, Fintype.prod_equiv eGt (fun j => f j.val.val) (fun j => f j.val) (fun _ => rfl)]
-    rw [← Fintype.prod_subtype_mul_prod_subtype (· < i) f, hge, mul_assoc]
+  have hsplit (f : Fin k → ℝ≥0∞) : ∏ j : Fin k, f j =
+      (∏ j : {j : Fin k // j < i}, f j.val) * f i * (∏ j : {j : Fin k // i < j}, f j.val) := by
+    rw [← mul_prod_erase univ f (mem_univ i),
+      ← prod_filter_mul_prod_filter_not (univ.erase i) (· < i) f,
+      ← prod_subtype ((univ.erase i).filter (· < i))
+        (fun j => by simp only [mem_filter, mem_erase, mem_univ, and_true]; grind),
+      ← prod_subtype ((univ.erase i).filter (¬ · < i))
+        (fun j => by simp only [mem_filter, mem_erase, mem_univ, and_true]; grind)]
+    ring
   rw [hsplit, spliceCoord_self, spliceCoord_self]
-  have hpre : (∏ j : {j : Fin k // j < i}, ((μ j.val).map Prod.fst) (w.1 j)) *
-      (∏ j : {j : Fin k // j < i}, conditionalSnd (μ j.val) (w.1 j) (ypre j)) =
-      ∏ j : {j : Fin k // j < i},
-        μ j.val (spliceCoord i w.1 xy.1 xsuf j.val, spliceCoord i ypre xy.2 w.2 j.val) := by
-    rw [← Finset.prod_mul_distrib]
-    refine Finset.prod_congr rfl fun j _ => ?_
+  have hpre (j : {j : Fin k // j < i}) :
+      μ j.val (spliceCoord i w.1 xy.1 xsuf j.val, spliceCoord i ypre xy.2 w.2 j.val) =
+        (μ j.val).map Prod.fst (w.1 j) * conditionalSnd (μ j.val) (w.1 j) (ypre j) := by
     rw [spliceCoord_lt j.property, spliceCoord_lt j.property, marginal_mul_conditionalSnd]
-  have hsuf : (∏ j : {j : Fin k // i < j}, ((μ j.val).map Prod.snd) (w.2 j)) *
-      (∏ j : {j : Fin k // i < j},
-        conditionalSnd ((μ j.val).map Prod.swap) (w.2 j) (xsuf j)) =
-      ∏ j : {j : Fin k // i < j},
-        μ j.val (spliceCoord i w.1 xy.1 xsuf j.val, spliceCoord i ypre xy.2 w.2 j.val) := by
-    rw [← Finset.prod_mul_distrib]
-    refine Finset.prod_congr rfl fun j _ => ?_
-    have hfst_swap : ((μ j.val).map Prod.swap).map Prod.fst = (μ j.val).map Prod.snd := by
-      rw [PMF.map_comp]
-      rfl
-    rw [spliceCoord_gt j.property, spliceCoord_gt j.property, ← hfst_swap,
+  have hsuf (j : {j : Fin k // i < j}) :
+      μ j.val (spliceCoord i w.1 xy.1 xsuf j.val, spliceCoord i ypre xy.2 w.2 j.val) =
+        (μ j.val).map Prod.snd (w.2 j) *
+          conditionalSnd ((μ j.val).map Prod.swap) (w.2 j) (xsuf j) := by
+    rw [spliceCoord_gt j.property, spliceCoord_gt j.property,
+      show (μ j.val).map Prod.snd = ((μ j.val).map Prod.swap).map Prod.fst from
+        (PMF.map_comp Prod.swap (μ j.val) Prod.fst).symm,
       marginal_mul_conditionalSnd, show (w.2 j, xsuf j) = Prod.swap (xsuf j, w.2 j) from rfl,
       map_apply_of_injective _ Prod.swap_injective]
-  rw [← hpre, ← hsuf]
+  simp_rw [hpre, hsuf, Finset.prod_mul_distrib]
   ring
 
 private theorem piProd_map_prefixSuffix_eq_bind [Finite X] [Finite Y] {k : ℕ}
     (μ : Fin k → PMF (X × Y)) (i : Fin k) :
     (piProd μ).map (fun xy => ((prefixAt i xy.1, suffixAt i xy.2), xy)) =
       (publicPrefixSuffixLaw μ i).bind fun w => (embedInputLaw μ i w).map (w, ·) := by
-  have h := congrArg (PMF.map fun t => (t.1, (splitPairEquiv X Y i).symm t))
-    (piProd_map_splitPairEquiv μ i)
-  simp only [embedInputLaw, PMF.map_comp, PMF.map_bind, Function.comp_def,
-    Equiv.symm_apply_apply] at h ⊢
-  exact h
+  simpa only [embedInputLaw, splitPairEquiv, Equiv.coe_fn_mk, Equiv.coe_fn_symm_mk,
+    spliceCoord_prefix_suffix, pmf_norm] using
+    congrArg (PMF.map fun t => (t.1, (splitPairEquiv X Y i).symm t))
+      (piProd_map_splitPairEquiv μ i)
 
 private theorem publicPrefixSuffixLaw_eq_map [Finite X] [Finite Y] {k : ℕ}
     (μ : Fin k → PMF (X × Y)) (i : Fin k) :
     publicPrefixSuffixLaw μ i = (piProd μ).map fun xy => (prefixAt i xy.1, suffixAt i xy.2) := by
-  have h := congrArg (PMF.map Prod.fst) (piProd_map_prefixSuffix_eq_bind μ i)
-  rw [map_fst_bind_pair, PMF.map_comp] at h
-  exact h.symm
+  simpa only [map_fst_bind_pair, PMF.map_comp, Function.comp_def] using
+    (congrArg (PMF.map Prod.fst) (piProd_map_prefixSuffix_eq_bind μ i)).symm
 
 /-- Coordinate-`i` marginal transcript law of a deterministic protocol `p` on `piProd μ`. -/
 noncomputable def coordMarginalLaw [Finite X] [Finite Y] {k : ℕ}
@@ -802,108 +726,77 @@ theorem sum_externalInfoCost_coordMarginal_le [Finite X] [Finite Y] {k : ℕ}
     ∑ i : Fin k, Communication.externalInfoCost (coordMarginalLaw p μ i) ≤
       Communication.externalInfoCost (p.transcriptLaw (piProd μ)) := by
   let law := p.transcriptLaw (piProd μ)
-  let W : (Fin k → X) × (Fin k → Y) × Fin p.leafCount → (Fin k → X × Y) :=
-    fun q i => (q.1 i, q.2.1 i)
   let eAP := Equiv.arrowProdEquivProdArrow (Fin k) (fun _ => X) (fun _ => Y)
+  let W (q : (Fin k → X) × (Fin k → Y) × Fin p.leafCount) := eAP.symm (q.1, q.2.1)
   have hW : law.map W = PMF.pi μ := by
-    have hfst : law.map (fun q => (q.1, q.2.1)) = piProd μ := p.map_transcriptLaw (piProd μ)
-    have hcomp : law.map W = (law.map fun q => (q.1, q.2.1)).map eAP.symm := by
-      rw [PMF.map_comp]
-      rfl
-    rw [hcomp, hfst, piProd, PMF.map_comp]
+    rw [show law.map W = (law.map fun q => (q.1, q.2.1)).map eAP.symm from (PMF.map_comp ..).symm,
+      p.map_transcriptLaw (piProd μ), piProd, PMF.map_comp]
     exact PMF.map_id _
-  have h := MutualInformation.mutualInfo_pi_ge_sum law W (fun q => q.2.2) μ hW
-  have hlhs : ∑ i : Fin k, Communication.externalInfoCost (coordMarginalLaw p μ i) =
-      ∑ i : Fin k, mutualInfo (law.map fun q => (W q i, q.2.2)) :=
-    Finset.sum_congr rfl fun i _ => by rw [coordMarginalLaw, externalInfoCost_map]
-  have hrhs : Communication.externalInfoCost law = mutualInfo (law.map fun q => (W q, q.2.2)) := by
-    have hid : law = law.map fun q => (q.1, q.2.1, q.2.2) := (PMF.map_id _).symm
-    conv_lhs => rw [hid]
-    rw [externalInfoCost_map, mutualInfo_map, mutualInfo_map,
-      entropy_map_eq_of_comp law (F := fun q => (q.1, q.2.1)) (G := W)
-        (e := eAP.symm) eAP.symm.injective (fun _ _ => rfl),
-      entropy_map_eq_of_comp law (F := fun q => ((q.1, q.2.1), q.2.2))
-        (G := fun q => (W q, q.2.2)) (e := Prod.map eAP.symm id)
-        (eAP.symm.injective.prodMap Function.injective_id) (fun _ _ => rfl)]
-  rw [hlhs, hrhs]
-  exact h
+  conv_rhs => rw [← PMF.map_id (p.transcriptLaw (piProd μ)),
+    show id = fun q : (Fin k → X) × (Fin k → Y) × Fin p.leafCount => (q.1, q.2.1, q.2.2) from rfl,
+    externalInfoCost_map, ← mutualInfo_map_prodMap _ eAP.symm.injective Function.injective_id,
+    PMF.map_comp]
+  simpa only [coordMarginalLaw, externalInfoCost_map, W, eAP, Function.comp_def, Prod.map_apply,
+    id_eq, Equiv.arrowProdEquivProdArrow_symm_apply] using
+    MutualInformation.mutualInfo_pi_ge_sum law W (fun q => q.2.2) μ hW
 
 /-- Conditional independence `X_i ⊥ Y_{<i} | (X_{<i}, Y_{>i}, Y_i)` under `piProd μ`. -/
 private theorem piProd_condIndep_alice [Finite X] [Finite Y] {k : ℕ}
     (μ : Fin k → PMF (X × Y)) (i : Fin k) :
     MutualInformation.CondIndep (piProd μ) (fun xy => xy.1 i) (fun xy => prefixAt i xy.2)
       (fun xy => ((prefixAt i xy.1, suffixAt i xy.2), xy.2 i)) := by
-  let eOut :
-      (({j : Fin k // j < i} → X) × ({j : Fin k // i < j} → Y)) ×
-        ((X × Y) × ({j : Fin k // j < i} → Y)) ≃
-      ((({j : Fin k // j < i} → X) × ({j : Fin k // i < j} → Y)) × Y) ×
-        X × ({j : Fin k // j < i} → Y) :=
-    { toFun := fun t => ((t.1, t.2.1.2), t.2.1.1, t.2.2)
-      invFun := fun q => (q.1.1, (q.2.1, q.1.2), q.2.2)
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-  have hlaw : ((piProd μ).map fun xy =>
-      (((prefixAt i xy.1, suffixAt i xy.2), xy.2 i), xy.1 i, prefixAt i xy.2)) =
-      ((publicPrefixSuffixLaw μ i).bind fun w =>
-        ((μ i).bind fun xy => (bobPrefixDist μ i w.1).map (xy, ·)).map (w, ·)).map eOut := by
-    have h := congrArg (PMF.map fun t => eOut (t.1, t.2.1, t.2.2.2))
-      (piProd_map_splitPairEquiv μ i)
-    simp only [PMF.map_comp, PMF.map_bind, embedInputRest, Function.comp_def] at h ⊢
-    refine h.trans (congrArg _ (funext fun w => congrArg _ (funext fun xy => ?_)))
-    exact PMF.bind_const _ _
-  rw [MutualInformation.condIndep_iff, hlaw]
+  let eOut := Equiv.mk
+    (fun t : (({j : Fin k // j < i} → X) × ({j : Fin k // i < j} → Y)) ×
+        ((X × Y) × ({j : Fin k // j < i} → Y)) => ((t.1, t.2.1.2), t.2.1.1, t.2.2))
+    (fun q => (q.1.1, (q.2.1, q.1.2), q.2.2)) (fun _ => rfl) (fun _ => rfl)
+  rw [MutualInformation.condIndep_iff,
+    show ((piProd μ).map fun xy =>
+        (((prefixAt i xy.1, suffixAt i xy.2), xy.2 i), xy.1 i, prefixAt i xy.2)) =
+        ((publicPrefixSuffixLaw μ i).bind fun w =>
+          ((μ i).bind fun xy => (bobPrefixDist μ i w.1).map (xy, ·)).map (w, ·)).map eOut by
+      simpa only [embedInputRest, splitPairEquiv, eOut, Equiv.coe_fn_mk, pmf_norm,
+        PMF.bind_const] using
+        congrArg (PMF.map fun t => eOut (t.1, t.2.1, t.2.2.2)) (piProd_map_splitPairEquiv μ i)]
   refine condMutualInfo_eq_zero_of_apply_eq_mul _
     (fun c xi => publicPrefixSuffixLaw μ i c.1 * μ i (xi, c.2))
     (fun c ypre => bobPrefixDist μ i c.1.1 ypre) fun ⟨w, yi⟩ xi ypre => ?_
   rw [map_equiv_apply, bind_map_prodMk_apply, bind_map_prodMk_apply, mul_assoc]
   rfl
 
-/-- First half of internal information superadditivity on an arbitrary joint law `ν` whose `(X, Y)`
-marginal is `piProd μ`: `∑ i, I(X_i; T | (X_{<i}, Y_{>i}), Y_i) ≤ I(X; T | Y)`. -/
+/-- First half of internal information superadditivity on an arbitrary transcript law `law` whose
+`(X, Y)` marginal is `piProd μ`: `∑ i, I(X_i; T | (X_{<i}, Y_{>i}), Y_i) ≤ I(X; T | Y)`. -/
 private theorem sum_condMutualInfo_alice_le {k : ℕ} {τ : Type*} [Finite X] [Finite Y] [Finite τ]
-    (μ : Fin k → PMF (X × Y)) (ν : PMF (((Fin k → X) × (Fin k → Y)) × τ))
-    (hfst : ν.map Prod.fst = piProd μ) :
+    (μ : Fin k → PMF (X × Y)) (law : PMF ((Fin k → X) × (Fin k → Y) × τ))
+    (hmarg : law.map (fun q => (q.1, q.2.1)) = piProd μ) :
     ∑ i : Fin k, condMutualInfo
-        (ν.map fun q => (((prefixAt i q.1.1, suffixAt i q.1.2), q.1.2 i), q.1.1 i, q.2)) ≤
-      condMutualInfo (ν.map fun q => (q.1.2, q.1.1, q.2)) := by
-  rw [← MutualInformation.sum_condMutualInfo_maskedPrefix ν (fun q => q.1.2) (fun q => q.1.1)
-    Prod.snd]
+        (law.map fun q => (((prefixAt i q.1, suffixAt i q.2.1), q.2.1 i), q.1 i, q.2.2)) ≤
+      condMutualInfo (law.map fun q => (q.2.1, q.1, q.2.2)) := by
+  rw [← MutualInformation.sum_condMutualInfo_maskedPrefix law (fun q => q.2.1) (fun q => q.1)
+    (fun q => q.2.2)]
   refine Finset.sum_le_sum fun i _ => ?_
-  let eMask : ((Fin k → Y) × ({j : Fin k // j < i} → X)) →
-      ((Fin k → Y) × (Fin k → Option X)) :=
-    Prod.map id fun f j => if h : j < i then some (f ⟨j, h⟩) else none
-  have heMask : Function.Injective eMask :=
-    Function.injective_id.prodMap fun f₁ f₂ h => funext fun j => by
-      have := congrFun h j.val
-      simpa only [j.property, ↓reduceDIte, Option.some.injEq] using this
-  have hmask : condMutualInfo (ν.map fun q =>
-      ((q.1.2, MutualInformation.maskedPrefix q.1.1 i), q.1.1 i, q.2)) =
-      condMutualInfo (ν.map fun q => ((q.1.2, prefixAt i q.1.1), q.1.1 i, q.2)) :=
-    condMutualInfo_map_congr_cond ν (fun q => q.1.1 i) Prod.snd heMask fun q _ =>
-      Prod.ext rfl (funext fun j => by
-        dsimp only [MutualInformation.maskedPrefix, prefixAt, eMask, Prod.map_apply]
-        split_ifs <;> rfl)
-  let eCond : (Fin k → Y) × ({j : Fin k // j < i} → X) ≃
-      ((({j : Fin k // j < i} → X) × ({j : Fin k // i < j} → Y)) × Y) ×
-        ({j : Fin k // j < i} → Y) :=
-    { toFun := fun p => (((p.2, suffixAt i p.1), p.1 i), prefixAt i p.1)
-      invFun := fun q => (spliceCoord i q.2 q.1.2 q.1.1.2, q.1.1.1)
-      left_inv := fun p => Prod.ext (spliceCoord_prefix_suffix i p.1) rfl
-      right_inv := fun q => Prod.ext (Prod.ext (Prod.ext rfl
-        (funext fun j => spliceCoord_gt j.property _ _ _)) (spliceCoord_self i _ _ _))
-        (funext fun j => spliceCoord_lt j.property _ _ _) }
-  rw [hmask, ← condMutualInfo_map_congr_cond ν (fun q => q.1.1 i) Prod.snd
-    (e := eCond) eCond.injective (fun _ _ => rfl)]
-  refine MutualInformation.condMutualInfo_le_of_condIndep_left ν
-    (fun q => q.1.1 i) Prod.snd (fun q => ((prefixAt i q.1.1, suffixAt i q.1.2), q.1.2 i))
-    (fun q => prefixAt i q.1.2) ?_
-  have hlaw : (ν.map fun q =>
-      (((prefixAt i q.1.1, suffixAt i q.1.2), q.1.2 i), q.1.1 i, prefixAt i q.1.2)) =
-      (piProd μ).map fun xy =>
-        (((prefixAt i xy.1, suffixAt i xy.2), xy.2 i), xy.1 i, prefixAt i xy.2) := by
-    rw [← hfst, PMF.map_comp]
-    rfl
-  rw [MutualInformation.condIndep_iff, hlaw]
+  let fCond : (((({j : Fin k // j < i} → X) × ({j : Fin k // i < j} → Y)) × Y) ×
+      ({j : Fin k // j < i} → Y)) → (Fin k → Y) × (Fin k → Option X) := fun q =>
+    (spliceCoord i q.2 q.1.2 q.1.1.2, fun j => if h : j < i then some (q.1.1.1 ⟨j, h⟩) else none)
+  have hfCond : Function.Injective fCond := fun q₁ q₂ h => Prod.ext (Prod.ext (Prod.ext
+    (funext fun ⟨j, hj⟩ => by
+      simpa only [fCond, hj, ↓reduceDIte, Option.some.injEq] using congrFun (congrArg Prod.snd h) j)
+    (funext fun ⟨j, hj⟩ => by
+      simpa only [fCond, spliceCoord_gt hj] using congrFun (congrArg Prod.fst h) j))
+    (by simpa only [fCond, spliceCoord_self] using congrFun (congrArg Prod.fst h) i))
+    (funext fun ⟨j, hj⟩ => by
+      simpa only [fCond, spliceCoord_lt hj] using congrFun (congrArg Prod.fst h) j)
+  rw [condMutualInfo_map_congr_cond law (fun q => q.1 i) (fun q => q.2.2) hfCond
+      (C := fun q => (((prefixAt i q.1, suffixAt i q.2.1), q.2.1 i), prefixAt i q.2.1))
+      (C' := fun q => (q.2.1, MutualInformation.maskedPrefix q.1 i)) fun q _ =>
+      Prod.ext (spliceCoord_prefix_suffix i q.2.1).symm rfl]
+  refine MutualInformation.condMutualInfo_le_of_condIndep_left law
+    (fun q => q.1 i) (fun q => q.2.2) (fun q => ((prefixAt i q.1, suffixAt i q.2.1), q.2.1 i))
+    (fun q => prefixAt i q.2.1) ?_
+  rw [MutualInformation.condIndep_iff, show (law.map fun q =>
+      (((prefixAt i q.1, suffixAt i q.2.1), q.2.1 i), q.1 i, prefixAt i q.2.1)) =
+      (piProd μ).map (fun xy =>
+        (((prefixAt i xy.1, suffixAt i xy.2), xy.2 i), xy.1 i, prefixAt i xy.2)) from by
+        rw [← hmarg, PMF.map_comp]; rfl]
   exact (MutualInformation.condIndep_iff ..).mp (piProd_condIndep_alice μ i)
 
 /-- General internal information superadditivity on any transcript law `law` over
@@ -918,62 +811,54 @@ private theorem sum_internalInfoCost_prefixSuffix_le_of_transcriptLaw {k : ℕ} 
         condMutualInfo
           (law.map fun q => (((prefixAt i q.1, suffixAt i q.2.1), q.1 i), q.2.1 i, q.2.2))) ≤
       Communication.internalInfoCost law := by
-  let ν : PMF (((Fin k → X) × (Fin k → Y)) × τ) := law.map fun q => ((q.1, q.2.1), q.2.2)
-  have hfst : ν.map Prod.fst = piProd μ := (PMF.map_comp ..).trans hmarg
-  conv_rhs => rw [← show ν.map (fun q => (q.1.1, q.1.2, q.2)) = law from
-    (PMF.map_comp ..).trans (PMF.map_id _)]
-  rw [Finset.sum_add_distrib, internalInfoCost_map]
-  refine add_le_add (by
-      simpa only [ν, PMF.map_comp, Function.comp_def] using sum_condMutualInfo_alice_le μ ν hfst) ?_
-  let fRev : (Fin k → X) × (Fin k → Y) → (Fin k → Y) × (Fin k → X) :=
-    fun xy => (xy.2 ∘ Fin.rev, xy.1 ∘ Fin.rev)
-  let revSwap := fun q : ((Fin k → X) × (Fin k → Y)) × τ => (fRev q.1, q.2)
+  conv_rhs => rw [← PMF.map_id law, show id = fun q : (Fin k → X) × (Fin k → Y) × τ =>
+    (q.1, q.2.1, q.2.2) from rfl, internalInfoCost_map]
+  rw [Finset.sum_add_distrib]
+  refine add_le_add (sum_condMutualInfo_alice_le μ law hmarg) ?_
+  let eRev : (Fin k → X) × (Fin k → Y) ≃ (Fin k → Y) × (Fin k → X) :=
+    Equiv.mk (fun xy => (xy.2 ∘ Fin.rev, xy.1 ∘ Fin.rev))
+      (fun yx => (yx.2 ∘ Fin.rev, yx.1 ∘ Fin.rev))
+      (fun _ => by ext <;> simp) (fun _ => by ext <;> simp)
+  let revLaw := law.map fun q => (q.2.1 ∘ Fin.rev, q.1 ∘ Fin.rev, q.2.2)
   let μ' : Fin k → PMF (Y × X) := fun j => (μ j.rev).map Prod.swap
-  have hfst' : (ν.map revSwap).map Prod.fst = piProd μ' := by
-    have hfRev : Function.Injective fRev := fun _ _ h =>
-      Prod.ext (Fin.rev_surjective.injective_comp_right (congrArg Prod.snd h))
-        (Fin.rev_surjective.injective_comp_right (congrArg Prod.fst h))
-    rw [(PMF.map_comp revSwap ν Prod.fst).trans
-      ((PMF.map_comp Prod.fst ν fRev).symm.trans (congrArg (PMF.map fRev) hfst))]
+  have hmarg' : revLaw.map (fun q => (q.1, q.2.1)) = piProd μ' := by
+    rw [PMF.map_comp, show (fun q : (Fin k → Y) × (Fin k → X) × τ => (q.1, q.2.1)) ∘
+        (fun q : (Fin k → X) × (Fin k → Y) × τ => (q.2.1 ∘ Fin.rev, q.1 ∘ Fin.rev, q.2.2)) =
+        eRev ∘ fun q => (q.1, q.2.1) from rfl, ← PMF.map_comp, hmarg]
     ext ⟨y, x⟩
-    conv_lhs => rw [show (y, x) = fRev (x ∘ Fin.rev, y ∘ Fin.rev) from
-      Prod.ext (funext fun j => by simp [fRev]) (funext fun j => by simp [fRev])]
-    rw [map_apply_of_injective _ hfRev, piProd_apply, piProd_apply, ← Equiv.prod_comp Fin.revPerm]
+    rw [map_equiv_apply, piProd_apply, piProd_apply, ← Equiv.prod_comp Fin.revPerm]
     refine Finset.prod_congr rfl fun j _ => ?_
-    rw [show (y j, x j) = Prod.swap (x j, y j) from rfl,
-      map_apply_of_injective _ Prod.swap_injective]
-    simp [Function.comp_apply]
-  have hrhs : condMutualInfo ((ν.map revSwap).map fun q => (q.1.2, q.1.1, q.2)) =
-      condMutualInfo (ν.map fun q => (q.1.1, q.1.2, q.2)) := by
-    rw [PMF.map_comp]
-    change condMutualInfo (ν.map fun q => (q.1.1 ∘ Fin.rev, q.1.2 ∘ Fin.rev, q.2)) = _
-    rw [condMutualInfo_map_congr_cond ν (fun q => q.1.2 ∘ Fin.rev) Prod.snd
-        Fin.rev_surjective.injective_comp_right (fun _ _ => rfl),
-      condMutualInfo_map_swap,
-      condMutualInfo_map_congr ν (fun q => q.1.1) Prod.snd
-        Fin.rev_surjective.injective_comp_right (fun _ _ => rfl),
-      condMutualInfo_map_swap]
-  refine (le_of_eq ?_).trans (hrhs ▸ sum_condMutualInfo_alice_le μ' (ν.map revSwap) hfst')
+    simpa only [μ', eRev, Equiv.coe_fn_symm_mk, Fin.revPerm_apply, Function.comp_apply,
+      Fin.rev_rev, Prod.swap_prod_mk] using
+      (map_apply_of_injective (μ j.rev) Prod.swap_injective (x j, y j)).symm
+  have hrhs : condMutualInfo (revLaw.map fun q => (q.2.1, q.1, q.2.2)) =
+      condMutualInfo (law.map fun q => (q.1, q.2.1, q.2.2)) :=
+    (congrArg condMutualInfo (PMF.map_comp ..)).trans <|
+      (condMutualInfo_map_congr_cond law (fun q => q.2.1 ∘ Fin.rev) (fun q => q.2.2)
+          Fin.rev_surjective.injective_comp_right fun _ _ => rfl).trans <|
+        (condMutualInfo_map_swap ..).trans <|
+          (condMutualInfo_map_congr law (fun q => q.1) (fun q => q.2.2)
+              Fin.rev_surjective.injective_comp_right fun _ _ => rfl).trans
+            (condMutualInfo_map_swap ..)
+  refine (le_of_eq ?_).trans (hrhs ▸ sum_condMutualInfo_alice_le μ' revLaw hmarg')
   conv_rhs => rw [← Equiv.sum_comp Fin.revPerm]
   refine Finset.sum_congr rfl fun i _ => ?_
-  let fW : (({j : Fin k // j < i} → X) × ({j : Fin k // i < j} → Y)) × X →
+  let eW : (({j : Fin k // j < i} → X) × ({j : Fin k // i < j} → Y)) × X ≃
       (({j : Fin k // j < i.rev} → Y) × ({j : Fin k // i.rev < j} → X)) × X :=
-    fun p => ((fun ⟨j, hj⟩ => p.1.2 ⟨j.rev, Fin.rev_lt_rev.mp (by simpa using hj)⟩,
-      fun ⟨j, hj⟩ => p.1.1 ⟨j.rev, Fin.rev_lt_rev.mp (by simpa using hj)⟩), p.2)
-  have hfW : Function.Injective fW := fun _ _ h => Prod.ext (Prod.ext
-    (funext fun ⟨_, hj⟩ => by
-      simpa [fW] using congrFun (congrArg (·.1.2) h) ⟨_, Fin.rev_lt_rev.mpr hj⟩)
-    (funext fun ⟨_, hj⟩ => by
-      simpa [fW] using congrFun (congrArg (·.1.1) h) ⟨_, Fin.rev_lt_rev.mpr hj⟩))
-    (by simpa [fW] using congrArg Prod.snd h)
-  change _ = condMutualInfo (((ν.map revSwap).map
-    fun q => (((prefixAt i.rev q.1.1, suffixAt i.rev q.1.2), q.1.2 i.rev), q.1.1 i.rev, q.2)))
-  simpa only [ν, revSwap, fRev, PMF.map_comp, Function.comp_def, Fin.rev_rev] using
-    (condMutualInfo_map_congr_cond ν (fun q => q.1.2 i) Prod.snd hfW
-      (C := fun q => ((prefixAt i q.1.1, suffixAt i q.1.2), q.1.1 i))
-      (C' := fun q => ((prefixAt i.rev (q.1.2 ∘ Fin.rev), suffixAt i.rev (q.1.1 ∘ Fin.rev)),
-        q.1.1 i.rev.rev)) fun _ _ =>
-      Prod.ext (Prod.ext (funext fun _ => rfl) (funext fun _ => rfl)) (by rw [Fin.rev_rev])).symm
+    Equiv.mk
+      (fun p => ((fun ⟨j, hj⟩ => p.1.2 ⟨j.rev, Fin.rev_lt_rev.mp (by simpa using hj)⟩,
+        fun ⟨j, hj⟩ => p.1.1 ⟨j.rev, Fin.rev_lt_rev.mp (by simpa using hj)⟩), p.2))
+      (fun p => ((fun ⟨j, hj⟩ => p.1.2 ⟨j.rev, Fin.rev_lt_rev.mpr hj⟩,
+        fun ⟨j, hj⟩ => p.1.1 ⟨j.rev, Fin.rev_lt_rev.mpr hj⟩), p.2))
+      (fun _ => by ext <;> simp) (fun _ => by ext <;> simp)
+  change _ = condMutualInfo (revLaw.map
+    fun q => (((prefixAt i.rev q.1, suffixAt i.rev q.2.1), q.2.1 i.rev), q.1 i.rev, q.2.2))
+  simpa only [revLaw, pmf_norm, Fin.rev_rev] using
+    (condMutualInfo_map_congr_cond law (fun q => q.2.1 i) (fun q => q.2.2) eW.injective
+      (C := fun q => ((prefixAt i q.1, suffixAt i q.2.1), q.1 i))
+      (C' := fun q => ((prefixAt i.rev (q.2.1 ∘ Fin.rev), suffixAt i.rev (q.1 ∘ Fin.rev)),
+        q.1 i.rev.rev)) fun q _ => Prod.ext (Prod.ext (funext fun _ => rfl) (funext fun _ => rfl))
+          (congrArg q.1 (Fin.rev_rev i))).symm
 
 /-- **Internal information cost superadditivity:** for any independent-coordinate distribution
 `piProd μ` (with arbitrary per-coordinate correlation), summing
@@ -1033,9 +918,7 @@ private theorem transcriptLaw_map_prefixSuffix [Finite X] [Finite Y] {k : ℕ}
     (μ : Fin k → PMF (X × Y)) (i : Fin k) :
     (P.transcriptLaw (piProd μ)).map (fun q => (prefixAt i q.1, suffixAt i q.2.1)) =
       publicPrefixSuffixLaw μ i := by
-  rw [publicPrefixSuffixLaw_eq_map]
-  conv_rhs => rw [← P.map_transcriptLaw (piProd μ)]
-  rw [PMF.map_comp]
+  conv_rhs => rw [publicPrefixSuffixLaw_eq_map, ← P.map_transcriptLaw (piProd μ), PMF.map_comp]
   rfl
 
 private theorem embedFinite_transcriptLaw_internalInfoCost [Finite X] [Finite Y] {k : ℕ}
@@ -1058,15 +941,15 @@ private theorem embedFinite_transcriptLaw_internalInfoCost [Finite X] [Finite Y]
       (spliceCoord i w.1 u.1 u.2.1, u.2.2))
     (fun v : Y × (({j : Fin k // j < i} → Y) × Fin P.bobCoins) =>
       (spliceCoord i v.2.1 v.1 w.2, v.2.2))).map fun z => z i
-  trans Communication.internalInfoCost
-      (νW.map fun t => (t.1.1, t.1.2, pEmb.leaf (t.1.1, t.2.1) (t.1.2, t.2.2)))
-  · exact congrArg Communication.internalInfoCost (by simp only [νW, pEmb, pmf_norm])
-  rw [internalInfoCost_map_congr νW (fun t => t.1.1) (fun t => t.1.2)
-    (T := fun t => P.proto.leaf (spliceCoord i w.1 t.1.1 t.2.1.1, t.2.1.2)
-      (spliceCoord i t.2.2.1 t.1.2 w.2, t.2.2.2))
-    (e := Fin.cast ((Protocol.leafCount_map ..).trans (Protocol.leafCount_comap ..)).symm)
-    (Fin.cast_injective _) fun _ _ =>
-      Fin.ext ((Protocol.leaf_map_val ..).trans (Protocol.leaf_comap_val ..))]
+  rw [show ((μ i).bind fun xy => _) =
+      νW.map fun t => (t.1.1, t.1.2, pEmb.leaf (t.1.1, t.2.1) (t.1.2, t.2.2)) by
+      simp only [νW, pEmb, pmf_norm],
+    internalInfoCost_map_congr νW (fun t => t.1.1) (fun t => t.1.2)
+      (T := fun t => P.proto.leaf (spliceCoord i w.1 t.1.1 t.2.1.1, t.2.1.2)
+        (spliceCoord i t.2.2.1 t.1.2 w.2, t.2.2.2))
+      (e := Fin.cast ((Protocol.leafCount_map ..).trans (Protocol.leafCount_comap ..)).symm)
+      (Fin.cast_injective _) fun _ _ =>
+        Fin.ext ((Protocol.leaf_map_val ..).trans (Protocol.leaf_comap_val ..))]
   congr 1
   simp only [νW, FinitePrivateProtocol.transcriptLaw, FinitePrivateProtocol.inputLaw,
     embedInputLaw, embedInputRest, pmf_norm, spliceCoord_self]
@@ -1083,18 +966,17 @@ private theorem errorMass_embedFinite [Finite X] [Finite Y] {k : ℕ}
           (P.rhoA.bind fun rA => P.rhoB.map (rA, ·)).toOuterMeasure
             {r | ¬ R a b ((P.proto.run
               (spliceCoord i w.1 a xsuf, r.1) (spliceCoord i ypre b w.2, r.2)) i)} := by
-  rw [embedFinite, FinitePrivateProtocol.errorMass_ofFinite]
-  have hlaw : (((aliceSuffixDist μ i w.2).bind fun xsuf => P.rhoA.map (xsuf, ·)).bind fun rA' =>
-        ((bobPrefixDist μ i w.1).bind fun ypre => P.rhoB.map (ypre, ·)).map (rA', ·)) =
-      (aliceSuffixDist μ i w.2).bind fun xsuf =>
-        (bobPrefixDist μ i w.1).bind fun ypre =>
-          (P.rhoA.bind fun rA => P.rhoB.map (rA, ·)).map fun r => ((xsuf, r.1), (ypre, r.2)) := by
-    pmf_swap
-  rw [hlaw, PMF.toOuterMeasure_bind_apply]
-  refine tsum_congr fun xsuf => congrArg _ ((PMF.toOuterMeasure_bind_apply ..).trans
-    (tsum_congr fun ypre => congrArg _ ((PMF.toOuterMeasure_map_apply ..).trans (congrArg _ ?_))))
-  ext ⟨rA, rB⟩
-  simp only [Set.mem_preimage, Set.mem_ofPred_eq, Protocol.run_map, Protocol.run_comap]
+  rw [embedFinite, FinitePrivateProtocol.errorMass_ofFinite,
+    show (((aliceSuffixDist μ i w.2).bind fun xsuf => P.rhoA.map (xsuf, ·)).bind fun rA' =>
+          ((bobPrefixDist μ i w.1).bind fun ypre => P.rhoB.map (ypre, ·)).map (rA', ·)) =
+        (aliceSuffixDist μ i w.2).bind fun xsuf => (bobPrefixDist μ i w.1).bind fun ypre =>
+          (P.rhoA.bind fun rA => P.rhoB.map (rA, ·)).map
+            (fun r => ((xsuf, r.1), (ypre, r.2))) by pmf_swap,
+    PMF.toOuterMeasure_bind_apply]
+  exact tsum_congr fun xsuf => congrArg _ ((PMF.toOuterMeasure_bind_apply ..).trans
+    (tsum_congr fun ypre => congrArg _ ((PMF.toOuterMeasure_map_apply ..).trans
+      (congrArg _ (Set.ext fun ⟨_, _⟩ => by
+        simp only [Set.mem_preimage, Set.mem_ofPred_eq, Protocol.run_map, Protocol.run_comap])))))
 
 private theorem spliceCoord_mem_of_support [Finite X] [Finite Y] {k : ℕ}
     {A : Fin k → Set X} {B : Fin k → Set Y}
@@ -1112,14 +994,13 @@ private theorem spliceCoord_mem_of_support [Finite X] [Finite Y] {k : ℕ}
     rw [map_equiv_apply, bind_map_prodMk_apply, embedInputRest, bind_map_prodMk_apply,
       bind_map_prodMk_apply] at heq
     exact ne_of_eq_of_ne heq (mul_ne_zero hw (mul_ne_zero hq₀ (mul_ne_zero hxsuf hypre)))
-  have hall := (mem_support_piProd_iff μ _ _).mp hpi
-  refine ⟨fun j => ?_, fun j => ?_⟩ <;> rcases lt_trichotomy j i with hlt | rfl | hgt
-  · simpa only [spliceCoord_lt hlt] using (hμ j _ (hall j)).1
-  · simpa only [spliceCoord_self] using ha
-  · simpa only [spliceCoord_gt hgt] using (hμ j _ (hall j)).1
-  · simpa only [spliceCoord_lt hlt] using (hμ j _ (hall j)).2
-  · simpa only [spliceCoord_self] using hb
-  · simpa only [spliceCoord_gt hgt] using (hμ j _ (hall j)).2
+  have hne (j : Fin k) (hj : j ≠ i) :
+      spliceCoord i w.1 a xsuf j ∈ A j ∧ spliceCoord i ypre b w.2 j ∈ B j := by
+    rcases lt_or_gt_of_ne hj with h | h <;>
+      simpa only [spliceCoord_lt, spliceCoord_gt, h] using
+        hμ j _ ((mem_support_piProd_iff μ _ _).mp hpi j)
+  exact ⟨fun j => if h : j = i then by simpa only [h, spliceCoord_self] using ha else (hne j h).1,
+    fun j => if h : j = i then by simpa only [h, spliceCoord_self] using hb else (hne j h).2⟩
 
 /-- Soundness of the coordinate-embedded protocol `embedMixed π μ i`: if `π` solves the indexed
 product relation `fun x y z => ∀ j, R j (x j) (y j) (z j)` on `{x | ∀ j, x j ∈ A j} ×
@@ -1133,11 +1014,10 @@ private theorem solves_embedMixed [Finite X] [Finite Y] {k : ℕ}
     (μ : Fin k → PMF (X × Y)) (hμ : ∀ j, ∀ q ∈ (μ j).support, q.1 ∈ A j ∧ q.2 ∈ B j)
     (i : Fin k) : (embedMixed π μ i).Solves ε (R i) (A i) (B i) := by
   intro a ha b hb
-  have hε0 : 0 ≤ ε := by
-    choose q₀ hq₀ using fun j : Fin k => (μ j).support_nonempty
-    exact ENNReal.toReal_nonneg.trans
-      (hπ (fun j => (q₀ j).1) (fun j => (hμ j _ (hq₀ j)).1)
-        (fun j => (q₀ j).2) (fun j => (hμ j _ (hq₀ j)).2))
+  choose q₀ hq₀ using fun j : Fin k => (μ j).support_nonempty
+  have hε0 : 0 ≤ ε := ENNReal.toReal_nonneg.trans
+    (hπ (fun j => (q₀ j).1) (fun j => (hμ j _ (hq₀ j)).1)
+      (fun j => (q₀ j).2) (fun j => (hμ j _ (hq₀ j)).2))
   rw [MixedProtocol.errorProb, embedMixed]
   refine ENNReal.toReal_le_of_le_ofReal hε0 ?_
   rw [tsum_bind_mul]
@@ -1153,8 +1033,8 @@ private theorem solves_embedMixed [Finite X] [Finite Y] {k : ℕ}
   refine tsum_mul_le_of_support _ fun ypre hypre => ?_
   obtain ⟨hxA, hyB⟩ := spliceCoord_mem_of_support μ hμ i ha hb hw hxsuf hypre
   refine le_trans ?_ ((ENNReal.le_ofReal_iff_toReal_le
-      (ne_top_of_le_ne_top ENNReal.one_ne_top
-        (tsum_mul_le_of_support π fun P _ => P.errorMass_le_one ..)) hε0).mpr (hπ _ hxA _ hyB))
+    (ne_top_of_le_ne_top ENNReal.one_ne_top
+      (tsum_mul_le_of_support π fun P _ => P.errorMass_le_one ..)) hε0).mpr (hπ _ hxA _ hyB))
   exact tsum_le_tsum fun P => mul_le_mul_of_nonneg_left
     (MeasureTheory.OuterMeasure.mono _ fun _ hr hall =>
       hr (by simpa only [spliceCoord_self] using hall i)) zero_le
@@ -1169,46 +1049,34 @@ private theorem sum_internalInfoCost_embedMixed_le [Finite X] [Finite Y] {k : �
   classical
   let := Fintype.ofFinite X
   let := Fintype.ofFinite Y
-  have hcoord (i : Fin k) :
-      (embedMixed π μ i).internalInfoCost (μ i) =
-        ∑' P, π P * ENNReal.ofReal
-          (condMutualInfo ((P.transcriptLaw (piProd μ)).map
-              fun q => (((prefixAt i q.1, suffixAt i q.2.1), q.2.1 i), q.1 i, q.2.2)) +
-            condMutualInfo ((P.transcriptLaw (piProd μ)).map
-              fun q => (((prefixAt i q.1, suffixAt i q.2.1), q.1 i), q.2.1 i, q.2.2))) := by
-    rw [MixedProtocol.internalInfoCost, embedMixed, tsum_bind_mul]
-    refine tsum_congr fun P => congrArg _ ?_
-    rw [tsum_map_mul, tsum_fintype]
-    trans ∑ w, ENNReal.ofReal ((publicPrefixSuffixLaw μ i w).toReal *
-        Communication.internalInfoCost
-          ((conditionalSnd ((P.transcriptLaw (piProd μ)).map
-              fun q => ((prefixAt i q.1, suffixAt i q.2.1), q)) w).map
-            fun q => (q.1 i, q.2.1 i, q.2.2)))
-    · refine Finset.sum_congr rfl fun w _ => ?_
-      by_cases hw : w ∈ (publicPrefixSuffixLaw μ i).support
-      · rw [embedFinite_transcriptLaw_internalInfoCost P μ i w hw,
-          ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
-      · simp [(PMF.apply_eq_zero_iff _ _).mpr hw]
-    rw [← ENNReal.ofReal_sum_of_nonneg (fun w _ =>
-      mul_nonneg ENNReal.toReal_nonneg (internalInfoCost_nonneg _))]
-    congr 1
-    simp_rw [internalInfoCost_map, mul_add, Finset.sum_add_distrib,
-      ← transcriptLaw_map_prefixSuffix P μ i]
-    rw [← MutualInformation.condMutualInfo_eq_sum_condMutualInfo (P.transcriptLaw (piProd μ))
-        (fun q => (prefixAt i q.1, suffixAt i q.2.1)) (fun q => q.2.1 i) (fun q => q.1 i)
-        (fun q => q.2.2),
-      ← MutualInformation.condMutualInfo_eq_sum_condMutualInfo (P.transcriptLaw (piProd μ))
-        (fun q => (prefixAt i q.1, suffixAt i q.2.1)) (fun q => q.1 i) (fun q => q.2.1 i)
-        (fun q => q.2.2)]
-  simp_rw [hcoord]
-  rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable),
-    MixedProtocol.internalInfoCost]
+  simp_rw [MixedProtocol.internalInfoCost, embedMixed, tsum_bind_mul]
+  rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
   refine tsum_le_tsum fun P => ?_
-  rw [← Finset.mul_sum, ← ENNReal.ofReal_sum_of_nonneg (fun i _ =>
-    add_nonneg (condMutualInfo_nonneg _) (condMutualInfo_nonneg _))]
-  exact mul_le_mul_of_nonneg_left (ENNReal.ofReal_le_ofReal
-    (sum_internalInfoCost_prefixSuffix_le_of_transcriptLaw μ (P.transcriptLaw (piProd μ))
-      (P.map_transcriptLaw (piProd μ)))) zero_le
+  rw [← Finset.mul_sum]
+  refine mul_le_mul_of_nonneg_left ?_ zero_le
+  calc ∑ i : Fin k, ∑' P', ((publicPrefixSuffixLaw μ i).map (embedFinite P μ i)) P' *
+          ENNReal.ofReal (Communication.internalInfoCost (P'.transcriptLaw (μ i)))
+      = ∑ i : Fin k, ENNReal.ofReal (condMutualInfo ((P.transcriptLaw (piProd μ)).map
+            fun q => (((prefixAt i q.1, suffixAt i q.2.1), q.2.1 i), q.1 i, q.2.2)) +
+          condMutualInfo ((P.transcriptLaw (piProd μ)).map
+            fun q => (((prefixAt i q.1, suffixAt i q.2.1), q.1 i), q.2.1 i, q.2.2))) := by
+        refine Finset.sum_congr rfl fun i _ => ?_
+        rw [tsum_map_mul, tsum_mul_congr_support _ fun w hw =>
+            congrArg ENNReal.ofReal (embedFinite_transcriptLaw_internalInfoCost P μ i w hw),
+          tsum_fintype, Finset.sum_congr rfl fun w _ => by
+            rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top (publicPrefixSuffixLaw μ i) w),
+              ← ENNReal.ofReal_mul ENNReal.toReal_nonneg],
+          ← ENNReal.ofReal_sum_of_nonneg fun w _ =>
+            mul_nonneg ENNReal.toReal_nonneg (internalInfoCost_nonneg _)]
+        congr 1
+        simp_rw [internalInfoCost_map, mul_add, Finset.sum_add_distrib,
+          ← transcriptLaw_map_prefixSuffix P μ i,
+          ← MutualInformation.condMutualInfo_eq_sum_condMutualInfo]
+    _ ≤ ENNReal.ofReal (Communication.internalInfoCost (P.transcriptLaw (piProd μ))) := by
+        rw [← ENNReal.ofReal_sum_of_nonneg fun i _ =>
+          add_nonneg (condMutualInfo_nonneg _) (condMutualInfo_nonneg _)]
+        exact ENNReal.ofReal_le_ofReal (sum_internalInfoCost_prefixSuffix_le_of_transcriptLaw μ
+          (P.transcriptLaw (piProd μ)) (P.map_transcriptLaw (piProd μ)))
 
 /-- **Indexed Internal Information-Cost Direct Sum Theorem** (simultaneous worst-case error on
 `A i × B i`, without tracking `CC(τ) = CC(π)` on `MixedProtocol`; prefix/suffix embedding of
@@ -1225,14 +1093,11 @@ theorem sum_mixedInfoComplexity_le_piProd [Finite X] [Finite Y] {k : ℕ}
     ∑ i : Fin k, MixedProtocol.infoComplexity ε (R i) (A i) (B i) (μ i) ≤
       MixedProtocol.infoComplexity ε
         (fun (x : Fin k → X) (y : Fin k → Y) (z : Fin k → Z) => ∀ i, R i (x i) (y i) (z i))
-        {x | ∀ i, x i ∈ A i} {y | ∀ i, y i ∈ B i} (piProd μ) := by
-  refine MixedProtocol.le_infoComplexity_iff.mpr fun π hπ => ?_
-  calc ∑ i : Fin k, MixedProtocol.infoComplexity ε (R i) (A i) (B i) (μ i)
-      ≤ ∑ i : Fin k, (embedMixed π μ i).internalInfoCost (μ i) :=
-        Finset.sum_le_sum fun i _ =>
-          MixedProtocol.infoComplexity_le_internalInfoCost (solves_embedMixed hπ μ hμ i) (μ i)
-    _ ≤ π.internalInfoCost (piProd μ) :=
-        sum_internalInfoCost_embedMixed_le π μ
+        {x | ∀ i, x i ∈ A i} {y | ∀ i, y i ∈ B i} (piProd μ) :=
+  MixedProtocol.le_infoComplexity_iff.mpr fun π hπ =>
+    (Finset.sum_le_sum fun i _ =>
+      MixedProtocol.infoComplexity_le_internalInfoCost (solves_embedMixed hπ μ hμ i) (μ i)).trans
+      (sum_internalInfoCost_embedMixed_le π μ)
 
 /-- **Internal Information-Cost Direct Sum Theorem** (simultaneous worst-case error on `A × B`,
 without tracking `CC(τ) = CC(π)` on `MixedProtocol`; prefix/suffix embedding of
@@ -1247,10 +1112,10 @@ theorem directSum_mixedInfoComplexity [Finite X] [Finite Y] {k : ℕ}
     (k : ℝ≥0∞) * MixedProtocol.infoComplexity ε R A B μ ≤
       MixedProtocol.infoComplexity ε (SimulRel R k)
         {x | ∀ i, x i ∈ A} {y | ∀ i, y i ∈ B} (piProd fun _ => μ) := by
-  have h := sum_mixedInfoComplexity_le_piProd ε (fun _ : Fin k => R) (fun _ => A) (fun _ => B)
-    (fun _ => μ) (fun _ => hμ)
   unfold SimulRel
-  simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] using h
+  simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] using
+    sum_mixedInfoComplexity_le_piProd ε (fun _ : Fin k => R) (fun _ => A) (fun _ => B)
+      (fun _ => μ) (fun _ => hμ)
 
 /-- **Communication Direct-Sum Corollary (`k * IC^{mix}_{μ, ε}(R) ≤ CC^{pub}_ε(R^k)`):**
 solving `k` simultaneous instances of `R` with worst-case error `≤ ε` requires public-coin
@@ -1274,9 +1139,9 @@ theorem MixedProtocol.directSum_externalInfoComplexity [Finite X] [Finite Y] {k 
     (ε : ℝ) (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) (μ : PMF (X × Y))
     (hμ : ∀ q ∈ μ.support, q.1 ∈ A ∧ q.2 ∈ B) (hind : mutualInfo μ = 0) :
     (k : ℝ≥0∞) * MixedProtocol.externalInfoComplexity ε R A B μ ≤
-      PublicCoin.ecomplexity ε (SimulRel R k) {x | ∀ i, x i ∈ A} {y | ∀ i, y i ∈ B} := by
-  rw [MixedProtocol.externalInfoComplexity_eq_infoComplexity ε R A B μ hind]
-  exact mul_mixedInfoComplexity_le_ecomplexity_simul ε R A B μ hμ
+      PublicCoin.ecomplexity ε (SimulRel R k) {x | ∀ i, x i ∈ A} {y | ∀ i, y i ∈ B} :=
+  MixedProtocol.externalInfoComplexity_eq_infoComplexity ε R A B μ hind ▸
+    mul_mixedInfoComplexity_le_ecomplexity_simul ε R A B μ hμ
 
 end DirectSum
 

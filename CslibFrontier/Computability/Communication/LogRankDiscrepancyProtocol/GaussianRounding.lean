@@ -15,17 +15,10 @@ import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol.Spec
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
-import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
-import Mathlib.MeasureTheory.Constructions.Pi
-import Mathlib.MeasureTheory.Integral.Bochner.Basic
-import Mathlib.MeasureTheory.Integral.Bochner.Set
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -81,15 +74,8 @@ theorem card_filter_false_add_card_filter_true {X Y : Type*} (f : X → Y → Bo
     #((S ×ˢ T).filter fun q => f q.1 q.2 = false) +
       #((S ×ˢ T).filter fun q => f q.1 q.2 = true) = #S * #T := by
   classical
-  have hdisj : Disjoint ((S ×ˢ T).filter fun q => f q.1 q.2 = false)
-      ((S ×ˢ T).filter fun q => f q.1 q.2 = true) :=
-    Finset.disjoint_filter.mpr fun _ _ h0 h1 => by simp [h0] at h1
-  have hunion : ((S ×ˢ T).filter fun q => f q.1 q.2 = false) ∪
-      ((S ×ˢ T).filter fun q => f q.1 q.2 = true) = S ×ˢ T := by
-    ext q
-    simp only [Finset.mem_union, Finset.mem_filter]
-    cases f q.1 q.2 <;> simp
-  rw [← Finset.card_union_of_disjoint hdisj, hunion, Finset.card_product]
+  simpa only [Bool.not_eq_false, Finset.card_product] using
+    Finset.card_filter_add_card_filter_not (s := S ×ˢ T) (p := fun q => f q.1 q.2 = false)
 
 /-- Number of independent Gaussian hyperplanes `⌈3 π (ln 2) L²⌉` used to halve minority density. -/
 private noncomputable def hyperplaneCount (L2 : ℝ) : ℕ :=
@@ -111,76 +97,39 @@ private theorem measureReal_stdGaussian_nonneg_neg_eq {ι : Type*} [Fintype ι]
   set μ := stdGaussian (EuclideanSpace ℝ ι)
   let S₁ : Set (EuclideanSpace ℝ ι) := {g | 0 ≤ ⟪u, g⟫ ∧ ⟪v, g⟫ < 0}
   let S₂ : Set (EuclideanSpace ℝ ι) := {g | ⟪u, g⟫ < 0 ∧ 0 ≤ ⟪v, g⟫}
-  have hmeas_u : Measurable (fun g : EuclideanSpace ℝ ι => ⟪u, g⟫) := by fun_prop
-  have hmeas_v : Measurable (fun g : EuclideanSpace ℝ ι => ⟪v, g⟫) := by fun_prop
+  have hmeas (w : EuclideanSpace ℝ ι) : Measurable (fun g => ⟪w, g⟫) := by fun_prop
   have hS₁ : MeasurableSet S₁ :=
-    (measurableSet_le measurable_const hmeas_u).inter (measurableSet_lt hmeas_v measurable_const)
+    (measurableSet_le measurable_const (hmeas u)).inter
+      (measurableSet_lt (hmeas v) measurable_const)
   have hS₂ : MeasurableSet S₂ :=
-    (measurableSet_lt hmeas_u measurable_const).inter (measurableSet_le measurable_const hmeas_v)
+    (measurableSet_lt (hmeas u) measurable_const).inter
+      (measurableSet_le measurable_const (hmeas v))
   have hdisj : Disjoint S₁ S₂ := Set.disjoint_left.mpr fun _ h1 h2 => not_lt.mpr h1.1 h2.1
-  have hunion : S₁ ∪ S₂ = {g | (0 : ℝ) ∈ Ι ⟪u, g⟫ ⟪v, g⟫} := by
-    ext g
-    simp only [Set.mem_union, Set.mem_ofPred_eq, S₁, S₂, Set.mem_uIoc]
-    tauto
   have hsum : μ.real S₁ + μ.real S₂ = Real.arccos ⟪u, v⟫ / Real.pi := by
-    rw [← measureReal_union hdisj hS₂, hunion]
-    exact measureReal_stdGaussian_zero_mem_uIoc_eq_arccos hu hv
-  -- Negation invariance maps `S₁` to an a.e.-equal copy of `S₂`, halving the two-sided formula.
-  have hu_ne : u ≠ 0 := norm_ne_zero_iff.mp (by simp [hu])
-  have hv_ne : v ≠ 0 := norm_ne_zero_iff.mp (by simp [hv])
-  have hnull_u : μ {g | ⟪u, g⟫ = 0} = 0 := nonpos_iff_eq_zero.mp <| by
-    simpa using stdGaussian_inner_mem_le hu_ne (measurableSet_singleton (0 : ℝ))
-  have hnull_v : μ {g | ⟪v, g⟫ = 0} = 0 := nonpos_iff_eq_zero.mp <| by
-    simpa using stdGaussian_inner_mem_le hv_ne (measurableSet_singleton (0 : ℝ))
-  have hmp_neg : MeasurePreserving (Neg.neg : EuclideanSpace ℝ ι → _) μ μ :=
-    ⟨measurable_neg, by
-      simpa using ProbabilityTheory.stdGaussian_map
-        (LinearIsometryEquiv.neg ℝ : EuclideanSpace ℝ ι ≃ₗᵢ[ℝ] EuclideanSpace ℝ ι)⟩
-  have hneg_eq : μ.real S₁ = μ.real {g | ⟪u, g⟫ ≤ 0 ∧ 0 < ⟪v, g⟫} := by
-    have hpre : Neg.neg ⁻¹' S₁ = {g | ⟪u, g⟫ ≤ 0 ∧ 0 < ⟪v, g⟫} := by
+    rw [← measureReal_union hdisj hS₂, show S₁ ∪ S₂ = {g | (0 : ℝ) ∈ Ι ⟪u, g⟫ ⟪v, g⟫} by
       ext g
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq, S₁]
-      simp only [inner_neg_right, Left.nonneg_neg_iff, neg_lt_zero]
-    rw [← hpre, hmp_neg.measureReal_preimage hS₁.nullMeasurableSet]
-  have hae : ({g | ⟪u, g⟫ ≤ 0 ∧ 0 < ⟪v, g⟫} : Set _) =ᵐ[μ] S₂ := by
-    have hnull : μ ({g | ⟪u, g⟫ = 0} ∪ {g | ⟪v, g⟫ = 0}) = 0 :=
-      measure_union_null hnull_u hnull_v
-    filter_upwards [compl_mem_ae_iff.mpr hnull] with g hg
-    simp only [Set.mem_compl_iff, Set.mem_union, Set.mem_ofPred_eq, not_or] at hg
-    simp only [Set.mem_ofPred_eq, S₂]
-    constructor
-    · rintro ⟨h1, h2⟩
-      exact ⟨lt_of_le_of_ne h1 hg.1, h2.le⟩
-    · rintro ⟨h1, h2⟩
-      exact ⟨h1.le, lt_of_le_of_ne h2 (Ne.symm hg.2)⟩
+      simp only [Set.mem_union, Set.mem_ofPred_eq, S₁, S₂, Set.mem_uIoc]
+      tauto]
+    exact measureReal_stdGaussian_zero_mem_uIoc_eq_arccos hu hv
+  have hnull (w : EuclideanSpace ℝ ι) (hw : ‖w‖ = 1) : μ {g | ⟪w, g⟫ = 0} = 0 :=
+    nonpos_iff_eq_zero.mp <| by
+      simpa using stdGaussian_inner_mem_le (norm_ne_zero_iff.mp (by simp [hw]))
+        (measurableSet_singleton (0 : ℝ))
   have hsym : μ.real S₁ = μ.real S₂ := by
-    rw [hneg_eq, measureReal_def, measureReal_def, measure_congr hae]
+    have hmp : MeasurePreserving (Neg.neg : EuclideanSpace ℝ ι → _) μ μ :=
+      ⟨measurable_neg, by
+        simpa using ProbabilityTheory.stdGaussian_map
+          (LinearIsometryEquiv.neg ℝ : EuclideanSpace ℝ ι ≃ₗᵢ[ℝ] EuclideanSpace ℝ ι)⟩
+    rw [← hmp.measureReal_preimage hS₁.nullMeasurableSet, measureReal_def, measureReal_def]
+    refine congrArg ENNReal.toReal <| measure_congr ?_
+    filter_upwards [compl_mem_ae_iff.mpr (measure_union_null (hnull u hu) (hnull v hv))] with g hg
+    simp only [Set.mem_compl_iff, Set.mem_union, Set.mem_ofPred_eq, not_or] at hg
+    simp only [Set.mem_preimage, Set.mem_ofPred_eq, S₁, S₂, inner_neg_right, Left.nonneg_neg_iff,
+      neg_lt_zero]
+    grind
   change μ.real S₁ = Real.arccos ⟪u, v⟫ / (2 * Real.pi)
-  have hdiv : Real.arccos ⟪u, v⟫ / (2 * Real.pi) = (Real.arccos ⟪u, v⟫ / Real.pi) / 2 := by ring
+  rw [mul_comm 2, ← div_div]
   linarith
-
-/-- On `0 ≤ ρ ≤ 1`, `arccos ρ / (2 * π) ≤ (1 / 4) * exp (-2 * ρ / π)`. -/
-private theorem arccos_div_two_pi_le_exp {ρ : ℝ} (h0 : 0 ≤ ρ) (h1 : ρ ≤ 1) :
-    Real.arccos ρ / (2 * Real.pi) ≤ (1 / 4) * Real.exp (-2 * ρ / Real.pi) := by
-  have hsin : ρ ≤ Real.arcsin ρ := by
-    have h := Real.sin_le (Real.arcsin_nonneg.mpr h0)
-    rwa [Real.sin_arcsin (by linarith) h1] at h
-  have harccos : Real.arccos ρ ≤ Real.pi / 2 - ρ := by
-    rw [Real.arccos_eq_pi_div_two_sub_arcsin]
-    linarith
-  have hpi : (0 : ℝ) < Real.pi := Real.pi_pos
-  have hlin : Real.arccos ρ / (2 * Real.pi) ≤ (1 / 4) * (1 - 2 * ρ / Real.pi) := by
-    have hdiv : Real.arccos ρ / (2 * Real.pi) ≤ (Real.pi / 2 - ρ) / (2 * Real.pi) :=
-      div_le_div_of_nonneg_right harccos (by positivity)
-    have heq : (Real.pi / 2 - ρ) / (2 * Real.pi) = (1 / 4) * (1 - 2 * ρ / Real.pi) := by
-      field_simp
-      ring
-    linarith
-  have hexp : 1 - 2 * ρ / Real.pi ≤ Real.exp (-2 * ρ / Real.pi) := by
-    have h := Real.add_one_le_exp (-2 * ρ / Real.pi)
-    have hneg : 1 - 2 * ρ / Real.pi = -2 * ρ / Real.pi + 1 := by ring
-    linarith
-  exact hlin.trans (mul_le_mul_of_nonneg_left hexp (by norm_num))
 
 /-- Markov's inequality on a finite type: at least `3 / 4` of elements have `g x ≤ 4 * μ`. -/
 private theorem three_quarters_card_le_filter {α : Type*} [Fintype α]
@@ -188,42 +137,15 @@ private theorem three_quarters_card_le_filter {α : Type*} [Fintype α]
     (hsum : ∑ x : α, g x ≤ (Fintype.card α : ℝ) * μ) :
     (3 / 4 : ℝ) * (Fintype.card α : ℝ) ≤ (#(Finset.univ.filter fun x => g x ≤ 4 * μ) : ℝ) := by
   classical
-  let S : Finset α := Finset.univ.filter fun x => g x ≤ 4 * μ
+  set S : Finset α := Finset.univ.filter fun x => g x ≤ 4 * μ
   have hbad : (#(Finset.univ \ S) : ℝ) * (4 * μ) ≤ ∑ x : α, g x := by
-    calc
-      (#(Finset.univ \ S) : ℝ) * (4 * μ)
-          = ∑ _x ∈ Finset.univ \ S, (4 * μ) := by rw [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ ∑ x ∈ Finset.univ \ S, g x := Finset.sum_le_sum fun x hx => by
-          have hx' := (Finset.mem_sdiff.mp hx).2
-          simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, not_le] at hx'
-          exact hx'.le
-      _ ≤ ∑ x : α, g x := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
-          fun x _ _ => hg x
-  have hbad_le : (#(Finset.univ \ S) : ℝ) ≤ (1 / 4 : ℝ) * (Fintype.card α : ℝ) := by
-    nlinarith [hbad.trans hsum]
+    rw [← nsmul_eq_mul, ← Finset.sum_const]
+    exact (Finset.sum_le_sum fun x hx => le_of_lt (by simpa [S] using hx)).trans
+      (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun x _ _ => hg x)
   have hadd : (#(Finset.univ \ S) : ℝ) + (#S : ℝ) = (Fintype.card α : ℝ) := by
-    have h := Finset.card_sdiff_add_card_eq_card (Finset.subset_univ S)
-    rw [Finset.card_univ] at h
-    exact_mod_cast h
-  linarith
-
-/-- Norm-one helper for orthogonally padded vectors in `EuclideanSpace`. -/
-private theorem sum_div_sq_add_pad_eq_one {P Q : Type*} [Fintype P] [Fintype Q] [DecidableEq Q]
-    (w : P → ℝ) (q₀ : Q) {L L2 : ℝ} (hL2 : 0 < L2) (hL_sq : L ^ 2 = L2)
-    (hle : ∑ k : P, w k ^ 2 ≤ L2) :
-    (∑ k : P, (w k / L) ^ 2) +
-      ∑ q : Q, (if q = q₀ then √(L2 - ∑ k : P, w k ^ 2) / L else 0) ^ 2 = 1 := by
-  have h1 : ∑ q : Q, (if q = q₀ then √(L2 - ∑ k : P, w k ^ 2) / L else 0) ^ 2 =
-      (L2 - ∑ k : P, w k ^ 2) / L2 := by
-    rw [Finset.sum_eq_single q₀]
-    · simp only [↓reduceIte, div_pow, Real.sq_sqrt (sub_nonneg.mpr hle), hL_sq]
-    · intro q _ hne
-      simp [hne]
-    · intro h
-      exact (h (Finset.mem_univ q₀)).elim
-  have h2 : ∑ k : P, (w k / L) ^ 2 = (∑ k : P, w k ^ 2) / L2 := by
-    simp only [div_pow, hL_sq, ← Finset.sum_div]
-  rw [h1, h2, ← add_div, add_sub_cancel, div_self hL2.ne']
+    exact_mod_cast (Finset.card_univ (α := α) ▸
+      Finset.card_sdiff_add_card_eq_card (Finset.subset_univ S))
+  nlinarith
 
 /-- Average squared-norm bound for SVD-scaled singular vectors `√(σ k) * s * w k z`. -/
 private theorem sum_svd_scaled_sq_le {α ι : Type*} [Fintype α] {P : Finset ι} {σ : ι → ℝ}
@@ -234,20 +156,12 @@ private theorem sum_svd_scaled_sq_le {α ι : Type*} [Fintype α] {P : Finset ι
   have hsum : ∑ x : α, ∑ k : P, (√(σ k.val) * s * w k.val x) ^ 2 = s ^ 2 * ∑ k ∈ P, σ k := by
     rw [Finset.sum_comm, ← Finset.sum_coe_sort P, Finset.mul_sum]
     refine Finset.sum_congr rfl fun k _ => ?_
-    have hterm : ∀ x : α, (√(σ k.val) * s * w k.val x) ^ 2 = s ^ 2 * σ k.val * w k.val x ^ 2 :=
-      fun x => by
-        rw [mul_pow, mul_pow, Real.sq_sqrt (hσ k.val k.property).le]
-        ring
-    simp_rw [hterm, ← Finset.mul_sum, hw k.val k.property, mul_one]
+    simp_rw [mul_pow, Real.sq_sqrt (hσ k.val k.property).le, ← Finset.mul_sum,
+      hw k.val k.property, mul_one, mul_comm]
   rw [hsum, hs]
-  calc
-    √(n1 / n2) * ∑ k ∈ P, σ k
-        ≤ √(n1 / n2) * √(p * R * n1 * n2) := mul_le_mul_of_nonneg_left hsum_σ (Real.sqrt_nonneg _)
-    _ = √((n1 / n2) * (p * R * n1 * n2)) := (Real.sqrt_mul (by positivity) _).symm
-    _ = √(n1 ^ 2 * (p * R)) := by
-        congr 1
-        field_simp
-    _ = n1 * √(p * R) := by rw [Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq hn1.le]
+  refine (mul_le_mul_of_nonneg_left hsum_σ (Real.sqrt_nonneg _)).trans_eq ?_
+  rw [← Real.sqrt_mul (by positivity), show n1 / n2 * (p * R * n1 * n2) = n1 ^ 2 * (p * R) by
+    field_simp, Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq hn1.le]
 
 /-- Balanced SVD embedding of `f` after Markov truncation onto `3 / 4`-sized row/column subsets. -/
 structure BalancedEmbedding {X Y : Type*} [Fintype X] [Fintype Y]
@@ -288,68 +202,52 @@ theorem exists_balanced_embedding {X Y : Type*} [Fintype X] [Fintype Y]
   have hnx : 0 < nx := Nat.cast_pos.mpr Fintype.card_pos
   have hny : 0 < ny := Nat.cast_pos.mpr Fintype.card_pos
   set N1 : ℝ := (#{q : X × Y | f q.1 q.2 = true} : ℝ)
-  have hp_pos : 0 < p := by
-    rw [hp]
-    exact div_pos hp0 (mul_pos hnx hny)
+  have hp_pos : 0 < p := hp ▸ div_pos hp0 (mul_pos hnx hny)
   have hR_pos : 0 < (R : ℝ) := Nat.cast_pos.mpr <| Nat.pos_of_ne_zero fun hR0 => by
-    have hM0 : M = 0 := Matrix.rank_eq_zero_iff.mp (Nat.eq_zero_of_le_zero (hR0 ▸ hR))
     obtain ⟨q, hq⟩ := Finset.card_pos.mp (Nat.cast_pos.mp hp0)
-    have h0 := congrFun (congrFun hM0 q.1) q.2
-    simp [M, (Finset.mem_filter.mp hq).2] at h0
-  -- Phase 1: Bound the nuclear norm `∑ σ_k ≤ √(p * R * nx * ny)` from `realSVD M`.
+    exact absurd
+      (congrFun (congrFun (Matrix.rank_eq_zero_iff.mp (Nat.eq_zero_of_le_zero (hR0 ▸ hR))) q.1) q.2)
+      (by simp [M, (Finset.mem_filter.mp hq).2])
   let svd := realSVD M
-  have hFrob : ∑ x, ∑ y, M x y ^ 2 = N1 := by
-    calc
-      ∑ x, ∑ y, M x y ^ 2
-          = ∑ q : X × Y, if f q.1 q.2 = true then (1 : ℝ) else 0 := by
-            rw [Fintype.sum_prod_type]
-            refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-            simp only [M, communicationMatrix_apply]
-            cases f x y <;> norm_num
-      _ = N1 := by rw [Finset.sum_boole]
-  have hsum_σ' : ∑ k ∈ svd.indices, svd.singularValue k ≤ √(p * R * nx * ny) := by
-    refine (Real.le_sqrt_of_sq_le svd.sq_sum_le_rank_mul_frob).trans (Real.sqrt_le_sqrt ?_)
-    rw [hFrob]
-    have hRle : (M.rank : ℝ) ≤ R := by exact_mod_cast hR
-    calc
-      (M.rank : ℝ) * N1 ≤ (R : ℝ) * N1 := mul_le_mul_of_nonneg_right hRle hp0.le
-      _ = p * (R : ℝ) * nx * ny := by
-          rw [hp]
-          field_simp [hnx.ne', hny.ne']
-  -- Phase 2: Balance row and column scalings by `c = (nx / ny) ^ (1 / 4)` and truncate via Markov.
+  have hsum_σ' : ∑ k ∈ svd.indices, svd.singularValue k ≤ √(p * R * nx * ny) :=
+    (Real.le_sqrt_of_sq_le svd.sq_sum_le_rank_mul_frob).trans <| Real.sqrt_le_sqrt <| by
+      rw [show ∑ x, ∑ y, M x y ^ 2 = (#{q : X × Y | f q.1 q.2 = true} : ℝ) by
+        rw [← Fintype.sum_prod_type', ← Finset.sum_boole]
+        exact Finset.sum_congr rfl fun q _ => by cases h : f q.1 q.2 <;> simp [M, h],
+        hp, show N1 / (nx * ny) * R * nx * ny = R * N1 by field_simp]
+      exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hR) hp0.le
   set c : ℝ := √(√(nx / ny))
-  have hc_pos : 0 < c := Real.sqrt_pos.mpr (Real.sqrt_pos.mpr (div_pos hnx hny))
   have hc_sq : c ^ 2 = √(nx / ny) := Real.sq_sqrt (Real.sqrt_nonneg _)
   let a : X → svd.indices → ℝ := fun x k => √(svd.singularValue k.val) * c * svd.leftVec k.val x
   let b : Y → svd.indices → ℝ := fun y k => √(svd.singularValue k.val) * c⁻¹ * svd.rightVec k.val y
-  have hab_dot : ∀ x y, ∑ k : svd.indices, a x k * b y k = M x y := fun x y => by
-    rw [svd.reconstruct x y, ← Finset.sum_coe_sort svd.indices]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    calc
-      a x k * b y k
-          = (√(svd.singularValue k.val) * √(svd.singularValue k.val)) * (c * c⁻¹) *
-              svd.leftVec k.val x * svd.rightVec k.val y := by ring
-      _ = svd.singularValue k.val * svd.leftVec k.val x * svd.rightVec k.val y := by
-          rw [Real.mul_self_sqrt (svd.singularValue_pos k.val k.property).le,
-            mul_inv_cancel₀ hc_pos.ne', mul_one]
-  have ha_avg : ∑ x : X, ∑ k : svd.indices, a x k ^ 2 ≤ nx * √(p * R) :=
-    sum_svd_scaled_sq_le svd.singularValue_pos svd.leftVec_norm_sq hnx hny hc_sq hsum_σ'
-  have hsum_σ_comm : ∑ k ∈ svd.indices, svd.singularValue k ≤ √(p * (R : ℝ) * ny * nx) := by
-    have hcomm : p * (R : ℝ) * ny * nx = p * (R : ℝ) * nx * ny := by ring
-    rw [hcomm]
-    exact hsum_σ'
-  have hb_avg : ∑ y : Y, ∑ k : svd.indices, b y k ^ 2 ≤ ny * √(p * R) :=
-    sum_svd_scaled_sq_le svd.singularValue_pos svd.rightVec_norm_sq hny hnx
-      (by rw [inv_pow, hc_sq, ← Real.sqrt_inv, inv_div]) hsum_σ_comm
-  let X₁ : Finset X := Finset.univ.filter fun x => ∑ k : svd.indices, a x k ^ 2 ≤ 4 * √(p * R)
-  let Y₁ : Finset Y := Finset.univ.filter fun y => ∑ k : svd.indices, b y k ^ 2 ≤ 4 * √(p * R)
-  have hsqrt_pos : 0 < √(p * R) := Real.sqrt_pos.mpr (mul_pos hp_pos hR_pos)
-  exact ⟨⟨svd.indices, a, b, X₁, Y₁, hab_dot,
-    three_quarters_card_le_filter _ (fun _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)
-      hsqrt_pos ha_avg,
-    three_quarters_card_le_filter _ (fun _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)
-      hsqrt_pos hb_avg,
+  have hsqrt_pos : 0 < √(p * R) := by positivity
+  refine ⟨⟨svd.indices, a, b,
+    Finset.univ.filter fun x => ∑ k : svd.indices, a x k ^ 2 ≤ 4 * √(p * R),
+    Finset.univ.filter fun y => ∑ k : svd.indices, b y k ^ 2 ≤ 4 * √(p * R),
+    fun x y => ?_,
+    three_quarters_card_le_filter _ (fun _ => Finset.sum_nonneg fun _ _ => sq_nonneg _) hsqrt_pos
+      (sum_svd_scaled_sq_le svd.singularValue_pos svd.leftVec_norm_sq hnx hny hc_sq hsum_σ'),
+    three_quarters_card_le_filter _ (fun _ => Finset.sum_nonneg fun _ _ => sq_nonneg _) hsqrt_pos
+      (sum_svd_scaled_sq_le svd.singularValue_pos svd.rightVec_norm_sq hny hnx
+        (by rw [inv_pow, hc_sq, ← Real.sqrt_inv, inv_div]) (by rwa [mul_right_comm])),
     fun _ hx => (Finset.mem_filter.mp hx).2, fun _ hy => (Finset.mem_filter.mp hy).2⟩⟩
+  change ∑ k, a x k * b y k = M x y
+  rw [svd.reconstruct x y, ← Finset.sum_coe_sort svd.indices]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  dsimp only [a, b]
+  linear_combination svd.leftVec k.val x * svd.rightVec k.val y *
+    (c * c⁻¹ * Real.mul_self_sqrt (svd.singularValue_pos k.val k.property).le +
+      svd.singularValue k.val * mul_inv_cancel₀ (show (0 : ℝ) < c by positivity).ne')
+
+/-- Norm-one helper for orthogonally padded vectors in `EuclideanSpace`. -/
+private theorem sum_div_sq_add_pad_eq_one {P Q : Type*} [Fintype P] [Fintype Q] [DecidableEq Q]
+    (w : P → ℝ) (q₀ : Q) {L L2 : ℝ} (hL2 : 0 < L2) (hL_sq : L ^ 2 = L2)
+    (hle : ∑ k : P, w k ^ 2 ≤ L2) :
+    (∑ k : P, (w k / L) ^ 2) +
+      ∑ q : Q, (if q = q₀ then √(L2 - ∑ k : P, w k ^ 2) / L else 0) ^ 2 = 1 := by
+  simp only [apply_ite (· ^ 2), zero_pow two_ne_zero, Finset.sum_ite_eq', Finset.mem_univ,
+    ↓reduceIte, div_pow, Real.sq_sqrt (sub_nonneg.mpr hle), hL_sq, ← Finset.sum_div,
+    ← add_div, add_sub_cancel, div_self hL2.ne']
 
 /-- Orthogonal norm padding of bounded-norm vectors to unit vectors in
 `EuclideanSpace ℝ (P ⊕ X ⊕ Y)` preserving inner products up to `L2⁻¹`. -/
@@ -376,78 +274,33 @@ private theorem exists_unit_padded_vectors {X Y P : Type*} [Fintype X] [Fintype 
     | Sum.inr (Sum.inl _) => 0
     | Sum.inr (Sum.inr y') => if y' = y then √(L2 - ∑ k : P, b y k ^ 2) / L else 0
   refine ⟨uhat, vhat, fun x hx => ?_, fun y hy => ?_, fun x y => ?_⟩
-  · rw [← sq_eq_sq₀ (norm_nonneg _) zero_le_one, one_pow, EuclideanSpace.norm_sq_eq]
-    simp only [Real.norm_eq_abs, sq_abs, uhat]
-    rw [Fintype.sum_sum_type, Fintype.sum_sum_type]
-    simp only [zero_pow two_ne_zero, Finset.sum_const_zero, add_zero]
-    exact sum_div_sq_add_pad_eq_one (a x) x hL2 hL_sq (ha x hx)
-  · rw [← sq_eq_sq₀ (norm_nonneg _) zero_le_one, one_pow, EuclideanSpace.norm_sq_eq]
-    simp only [Real.norm_eq_abs, sq_abs, vhat]
-    rw [Fintype.sum_sum_type, Fintype.sum_sum_type]
-    simp only [zero_pow two_ne_zero, Finset.sum_const_zero, zero_add]
-    exact sum_div_sq_add_pad_eq_one (b y) y hL2 hL_sq (hb y hy)
-  · rw [EuclideanSpace.inner_eq_star_dotProduct]
-    simp only [star_trivial, dotProduct, uhat, vhat]
-    rw [Fintype.sum_sum_type, Fintype.sum_sum_type]
-    simp only [mul_zero, zero_mul, Finset.sum_const_zero, add_zero]
-    calc
-      ∑ k : P, b y k / L * (a x k / L)
-          = (∑ k : P, a x k * b y k) / L ^ 2 := by
-            rw [Finset.sum_div]
-            exact Finset.sum_congr rfl fun _ _ => by ring
-      _ = M x y / L2 := by rw [hab x y, hL_sq]
+  · rw [← sq_eq_sq₀ (norm_nonneg _) zero_le_one, one_pow, EuclideanSpace.real_norm_sq_eq]
+    simpa only [uhat, Fintype.sum_sum_type, zero_pow two_ne_zero, Finset.sum_const_zero,
+      add_zero] using sum_div_sq_add_pad_eq_one (a x) x hL2 hL_sq (ha x hx)
+  · rw [← sq_eq_sq₀ (norm_nonneg _) zero_le_one, one_pow, EuclideanSpace.real_norm_sq_eq]
+    simpa only [vhat, Fintype.sum_sum_type, zero_pow two_ne_zero, Finset.sum_const_zero,
+      zero_add] using sum_div_sq_add_pad_eq_one (b y) y hL2 hL_sq (hb y hy)
+  · rw [real_inner_comm, EuclideanSpace.inner_eq_star_dotProduct, ← hab x y, ← hL_sq, sum_div]
+    simp only [star_trivial, dotProduct, uhat, vhat, Fintype.sum_sum_type, mul_zero, zero_mul,
+      Finset.sum_const_zero, add_zero, div_mul_div_comm, ← sq]
 
-/-- Exponential decay bound for `hyperplaneCount L2` Gaussian hyperplanes. -/
-private theorem exp_neg_two_mul_ceil_le {L2 : ℝ} (hL2 : 0 < L2) :
-    Real.exp (-2 * (hyperplaneCount L2 : ℝ) / (Real.pi * L2)) ≤ 1 / 64 := by
-  have hTge : 3 * Real.pi * Real.log 2 * L2 ≤ (hyperplaneCount L2 : ℝ) := Nat.le_ceil _
-  have hle : -2 * (hyperplaneCount L2 : ℝ) / (Real.pi * L2) ≤ -(6 * Real.log 2) := by
-    rw [div_le_iff₀ (mul_pos Real.pi_pos hL2)]
-    nlinarith
-  calc
-    Real.exp (-2 * (hyperplaneCount L2 : ℝ) / (Real.pi * L2))
-        ≤ Real.exp (-(6 * Real.log 2)) := Real.exp_le_exp.mpr hle
-    _ = (Real.exp (((6 : ℕ) : ℝ) * Real.log 2))⁻¹ := by
-        rw [Real.exp_neg]
-        norm_num
-    _ = 1 / 64 := by
-        rw [Real.exp_natCast_mul, Real.exp_log (by norm_num)]
-        norm_num
-
-/-- Probabilistic averaging over a probability measure. -/
-private theorem exists_ge_of_le_integral {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
-    [IsProbabilityMeasure μ] {W : Ω → ℝ} (hint : Integrable W μ) {target : ℝ}
-    (hle : target ≤ ∫ ω, W ω ∂μ) :
-    ∃ ω : Ω, target ≤ W ω := by
-  by_contra hnone
-  push Not at hnone
-  have hpos_int : 0 < ∫ ω, (target - W ω) ∂μ := by
-    rw [integral_pos_iff_support_of_nonneg (fun ω => sub_nonneg.mpr (hnone ω).le)
-      ((integrable_const target).sub hint)]
-    have hsupp : Function.support (fun ω => target - W ω) = Set.univ := by
-      ext ω
-      simp only [Function.mem_support, Set.mem_univ, iff_true]
-      linarith [hnone ω]
-    rw [hsupp, measure_univ]
-    exact zero_lt_one
-  have hsub_int : ∫ ω, (target - W ω) ∂μ = target - ∫ ω, W ω ∂μ := by
-    rw [integral_sub (integrable_const target) hint, integral_const, probReal_univ, one_smul]
-  linarith
-
-/-- Upper bound on the `hyperplaneCount L2`-fold hyperplane survival probability for a `1`-entry. -/
+/-- Combined exponential decay bound for `hyperplaneCount L2` independent Gaussian hyperplanes. -/
 private theorem arccos_inv_div_two_pi_pow_le {L2 : ℝ} (hL2_ge : 1 ≤ L2) :
     (Real.arccos (1 / L2) / (2 * Real.pi)) ^ hyperplaneCount L2 ≤
       (1 / 4 : ℝ) ^ hyperplaneCount L2 * (1 / 64 : ℝ) := by
-  have hL2_pos : 0 < L2 := lt_of_lt_of_le zero_lt_one hL2_ge
-  set T : ℕ := hyperplaneCount L2
-  have hstep := arccos_div_two_pi_le_exp (by positivity) (div_le_one_of_le₀ hL2_ge hL2_pos.le)
-  refine (pow_le_pow_left₀ (div_nonneg (Real.arccos_nonneg _) (by positivity)) hstep T).trans ?_
-  rw [mul_pow, ← Real.exp_natCast_mul]
-  refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-  have hexp_eq : (T : ℝ) * (-2 * (1 / L2) / Real.pi) = -2 * (T : ℝ) / (Real.pi * L2) := by
-    field_simp
-  rw [hexp_eq]
-  exact exp_neg_two_mul_ceil_le hL2_pos
+  have hsin := Real.sin_le (Real.arcsin_nonneg.mpr (by positivity : (0 : ℝ) ≤ 1 / L2))
+  rw [Real.sin_arcsin (by linarith [show (0 : ℝ) < 1 / L2 by positivity])
+    (div_le_one_of_le₀ hL2_ge (by positivity))] at hsin
+  have hstep : Real.arccos (1 / L2) / (2 * Real.pi) ≤ (1 / 4) * Real.exp (-2 / (Real.pi * L2)) :=
+    (div_le_div_of_nonneg_right
+      (by linarith [Real.arccos_eq_pi_div_two_sub_arcsin (1 / L2)]) (by positivity)).trans <|
+      (show (Real.pi / 2 - 1 / L2) / (2 * Real.pi) = (1 / 4) * (-2 / (Real.pi * L2) + 1) by
+        field_simp
+        ring) ▸ mul_le_mul_of_nonneg_left (Real.add_one_le_exp _) (by norm_num)
+  refine (pow_le_pow_left₀ (div_nonneg (Real.arccos_nonneg _) (by positivity)) hstep _).trans ?_
+  have hTge : 3 * Real.pi * Real.log 2 * L2 ≤ (hyperplaneCount L2 : ℝ) := Nat.le_ceil _
+  have := Real.pi_pos
+  real_log [hTge]
 
 /-- Expectation lower bound for the `hyperplaneCount L2`-hyperplane witness `Z₀ - (2 / p) * Z₁`. -/
 private theorem exists_hyperplane_witness {X Y ι : Type*} [Fintype X] [Fintype Y] [Fintype ι]
@@ -473,64 +326,58 @@ private theorem exists_hyperplane_witness {X Y ι : Type*} [Fintype X] [Fintype 
   let Ev := hyperplaneEvent (T := T) uhat vhat
   let μT : Measure (Fin T → EuclideanSpace ℝ ι) :=
     Measure.pi fun _ : Fin T => stdGaussian (EuclideanSpace ℝ ι)
-  have hEv_meas : ∀ q : X × Y, MeasurableSet (Ev q) := fun q => by
-    have hmu : Measurable (fun g : EuclideanSpace ℝ ι => ⟪uhat q.1, g⟫) := by fun_prop
-    have hmv : Measurable (fun g : EuclideanSpace ℝ ι => ⟪vhat q.2, g⟫) := by fun_prop
-    exact MeasurableSet.univ_pi fun _ =>
-      (measurableSet_le measurable_const hmu).inter (measurableSet_lt hmv measurable_const)
-  have hEv_prob : ∀ q : X × Y, q.1 ∈ X₁ → q.2 ∈ Y₁ →
-      μT.real (Ev q) = (Real.arccos (communicationMatrix ℝ f q.1 q.2 / L2) / (2 * Real.pi)) ^ T :=
-    fun q hqx hqy => by
-      dsimp only [Ev, hyperplaneEvent, μT]
-      rw [measureReal_def, Measure.pi_pi, Finset.prod_const, Finset.card_univ, Fintype.card_fin,
-        ENNReal.toReal_pow, ← measureReal_def,
-        measureReal_stdGaussian_nonneg_neg_eq (hu q.1 hqx) (hv q.2 hqy), huv q.1 q.2]
+  have hEv_meas (q : X × Y) : MeasurableSet (Ev q) := MeasurableSet.univ_pi fun _ =>
+    (measurableSet_le measurable_const (by fun_prop : Measurable fun g => ⟪uhat q.1, g⟫)).inter
+      (measurableSet_lt (by fun_prop : Measurable fun g => ⟪vhat q.2, g⟫) measurable_const)
+  have hEv_prob (q : X × Y) (hqx : q.1 ∈ X₁) (hqy : q.2 ∈ Y₁) :
+      μT.real (Ev q) =
+        (Real.arccos (communicationMatrix ℝ f q.1 q.2 / L2) / (2 * Real.pi)) ^ T := by
+    dsimp only [Ev, hyperplaneEvent, μT]
+    rw [measureReal_def, Measure.pi_pi, Finset.prod_const, Finset.card_univ, Fintype.card_fin,
+      ENNReal.toReal_pow, ← measureReal_def,
+      measureReal_stdGaussian_nonneg_neg_eq (hu q.1 hqx) (hv q.2 hqy), huv q.1 q.2]
   let S₀ := (X₁ ×ˢ Y₁).filter fun q => f q.1 q.2 = false
   let S₁ := (X₁ ×ˢ Y₁).filter fun q => f q.1 q.2 = true
-  have hint_sum : ∀ S : Finset (X × Y),
-      Integrable (fun ω => ∑ q ∈ S, (Ev q).indicator (fun _ => (1 : ℝ)) ω) μT := fun S =>
+  have hint_sum (S : Finset (X × Y)) :
+      Integrable (fun ω => ∑ q ∈ S, (Ev q).indicator (fun _ => (1 : ℝ)) ω) μT :=
     integrable_finsetSum S fun q _ => (integrable_const (1 : ℝ)).indicator (hEv_meas q)
-  have hint_sum_eq : ∀ S : Finset (X × Y),
-      ∫ ω, (∑ q ∈ S, (Ev q).indicator (fun _ => (1 : ℝ)) ω) ∂μT = ∑ q ∈ S, μT.real (Ev q) :=
-    fun S => by
-      rw [integral_finsetSum S fun q _ => (integrable_const (1 : ℝ)).indicator (hEv_meas q)]
-      refine Finset.sum_congr rfl fun q _ => ?_
+  have hint_sum_eq (S : Finset (X × Y)) :
+      ∫ ω, (∑ q ∈ S, (Ev q).indicator (fun _ => (1 : ℝ)) ω) ∂μT = ∑ q ∈ S, μT.real (Ev q) := by
+    rw [integral_finsetSum S fun q _ => (integrable_const (1 : ℝ)).indicator (hEv_meas q)]
+    exact Finset.sum_congr rfl fun q _ => by
       rw [integral_indicator_const _ (hEv_meas q), smul_eq_mul, mul_one]
-  -- Compute exact expectation on `0`-entries and exponentially damped upper bound on `1`-entries.
   have hZ₀_exp : ∑ q ∈ S₀, μT.real (Ev q) = (#S₀ : ℝ) * (1 / 4 : ℝ) ^ T := by
-    rw [← nsmul_eq_mul, ← Finset.sum_const]
-    refine Finset.sum_congr rfl fun q hq => ?_
-    rcases Finset.mem_filter.mp hq with ⟨hmem, hfq⟩
-    rcases Finset.mem_product.mp hmem with ⟨hqx, hqy⟩
+    refine (Finset.sum_congr rfl fun q hq => ?_).trans (by rw [Finset.sum_const, nsmul_eq_mul])
+    obtain ⟨⟨hqx, hqy⟩, hfq⟩ := (Finset.mem_filter.mp hq).imp_left Finset.mem_product.mp
     rw [hEv_prob q hqx hqy]
-    simp only [communicationMatrix_apply, hfq, Bool.false_eq_true, ↓reduceIte, zero_div]
-    rw [Real.arccos_zero]
-    congr 1
-    field_simp
-    ring
-  have hZ₁_exp : ∑ q ∈ S₁, μT.real (Ev q) ≤ (#S₁ : ℝ) * ((1 / 4 : ℝ) ^ T * (1 / 64 : ℝ)) := by
-    refine (Finset.sum_le_sum fun q hq => ?_).trans_eq (by rw [Finset.sum_const, nsmul_eq_mul])
-    rcases Finset.mem_filter.mp hq with ⟨hmem, hfq⟩
-    rcases Finset.mem_product.mp hmem with ⟨hqx, hqy⟩
-    rw [hEv_prob q hqx hqy]
-    simp only [communicationMatrix_apply, hfq, ↓reduceIte]
-    exact arccos_inv_div_two_pi_pow_le hL2_ge
-  refine exists_ge_of_le_integral ((hint_sum S₀).sub ((hint_sum S₁).const_mul (2 / p))) ?_
-  dsimp only [Pi.sub_apply]
-  rw [integral_sub (hint_sum S₀) ((hint_sum S₁).const_mul (2 / p)), integral_const_mul,
-    hint_sum_eq S₀, hint_sum_eq S₁, hZ₀_exp]
-  have hZ₁_le : (2 / p) * ∑ q ∈ S₁, μT.real (Ev q) ≤
-      (1 / 32 : ℝ) * ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) * (1 / 4 : ℝ) ^ T := by
-    calc
-      (2 / p) * ∑ q ∈ S₁, μT.real (Ev q)
-          ≤ (2 / p) * (p * ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) *
-              ((1 / 4 : ℝ) ^ T * (1 / 64 : ℝ))) :=
-            mul_le_mul_of_nonneg_left
-              (hZ₁_exp.trans (mul_le_mul_of_nonneg_right hS₁ (by positivity))) (by positivity)
-      _ = (1 / 32 : ℝ) * ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) * (1 / 4 : ℝ) ^ T := by
-          field_simp
-          ring
-  have hZ₀_ge := mul_le_mul_of_nonneg_right hS₀ (show (0 : ℝ) ≤ (1 / 4 : ℝ) ^ T by positivity)
+    simp only [communicationMatrix_apply, hfq, Bool.false_eq_true, ↓reduceIte, zero_div,
+      Real.arccos_zero, (show Real.pi / 2 / (2 * Real.pi) = 1 / 4 by real_log [Real.pi_pos])]
+  have hZ₁_exp : ∑ q ∈ S₁, μT.real (Ev q) ≤ (#S₁ : ℝ) * ((1 / 4 : ℝ) ^ T * (1 / 64 : ℝ)) :=
+    (Finset.sum_le_sum fun q hq => by
+      obtain ⟨⟨hqx, hqy⟩, hfq⟩ := (Finset.mem_filter.mp hq).imp_left Finset.mem_product.mp
+      simpa only [hEv_prob q hqx hqy, communicationMatrix_apply, hfq, ↓reduceIte] using
+        arccos_inv_div_two_pi_pow_le hL2_ge).trans_eq (by rw [Finset.sum_const, nsmul_eq_mul])
+  set target : ℝ := (1 / 32 : ℝ) * ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) * (1 / 4 : ℝ) ^ T
+  let W : (Fin T → EuclideanSpace ℝ ι) → ℝ := fun ω =>
+    (∑ q ∈ S₀, (Ev q).indicator (fun _ => (1 : ℝ)) ω) -
+    (2 / p) * (∑ q ∈ S₁, (Ev q).indicator (fun _ => (1 : ℝ)) ω)
+  have hintW : Integrable W μT := (hint_sum S₀).sub ((hint_sum S₁).const_mul (2 / p))
+  have hle_int : target ≤ ∫ ω, W ω ∂μT := by
+    rw [integral_sub (hint_sum S₀) ((hint_sum S₁).const_mul (2 / p)), integral_const_mul,
+      hint_sum_eq S₀, hint_sum_eq S₁, hZ₀_exp]
+    have h1 := mul_le_mul_of_nonneg_left
+      (hZ₁_exp.trans (mul_le_mul_of_nonneg_right hS₁ (by positivity)))
+      (by positivity : (0 : ℝ) ≤ 2 / p)
+    rw [← mul_assoc, ← mul_assoc, ← mul_assoc, div_mul_cancel₀ _ hp_pos.ne'] at h1
+    dsimp only [S₀, target] at h1 ⊢
+    nlinarith [hS₀, show (0 : ℝ) ≤ (1 / 4 : ℝ) ^ T by positivity]
+  by_contra hnone
+  push Not at hnone
+  have hpos : 0 < ∫ ω, (target - W ω) ∂μT :=
+    (integral_pos_iff_support_of_nonneg (fun ω => sub_nonneg.mpr (hnone ω).le)
+      ((integrable_const target).sub hintW)).mpr <| by
+      simp [Function.support, fun ω => sub_ne_zero.mpr (hnone ω).ne']
+  rw [integral_sub (integrable_const target) hintW, integral_const, probReal_univ, one_smul] at hpos
   linarith
 
 /-- Converting a hyperplane witness into a dense subrectangle with `1`-density `< p / 2`. -/
@@ -550,57 +397,38 @@ private theorem subrectangle_of_hyperplane_witness {X Y ι : Type*} [Fintype X] 
   classical
   let A : Finset X := X₁.filter fun x => ∀ t : Fin T, 0 ≤ ⟪uhat x, ω t⟫
   let B : Finset Y := Y₁.filter fun y => ∀ t : Fin T, ⟪vhat y, ω t⟫ < 0
-  have hZ_eq : ∀ b : Bool,
+  have hZ_eq (b : Bool) :
       ∑ q ∈ (X₁ ×ˢ Y₁).filter (fun q => f q.1 q.2 = b),
           (hyperplaneEvent uhat vhat q).indicator (fun _ => (1 : ℝ)) ω =
-        (#((A ×ˢ B).filter (fun q => f q.1 q.2 = b)) : ℝ) := fun b => by
-    have hfilt : ((X₁ ×ˢ Y₁).filter (fun q => f q.1 q.2 = b)).filter
-          (fun q => ω ∈ hyperplaneEvent uhat vhat q) =
-        (A ×ˢ B).filter (fun q => f q.1 q.2 = b) := by
-      ext q
-      simp only [Finset.mem_filter, Finset.mem_product, hyperplaneEvent, Set.mem_univ_pi]
-      simp only [Set.mem_ofPred_eq, A, B, Finset.mem_filter, forall_and]
-      tauto
-    rw [← hfilt, Finset.card_filter, Nat.cast_sum]
-    refine Finset.sum_congr rfl fun q _ => ?_
-    by_cases h : ω ∈ hyperplaneEvent uhat vhat q <;> simp [Set.indicator, h]
+        (#((A ×ˢ B).filter (fun q => f q.1 q.2 = b)) : ℝ) := by
+    simp only [Set.indicator_apply, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one]
+    congr 2
+    ext q
+    simp only [Finset.mem_filter, Finset.mem_product, hyperplaneEvent, Set.mem_univ_pi,
+      Set.mem_ofPred_eq, A, B, forall_and]
+    tauto
   set target : ℝ := (1 / 32 : ℝ) * ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) * (1 / 4 : ℝ) ^ T
-  have htarget_pos : 0 < target := by
-    have hX : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr Fintype.card_pos
-    have hY : (0 : ℝ) < Fintype.card Y := Nat.cast_pos.mpr Fintype.card_pos
-    positivity
+  have hXY : (0 : ℝ) < (Fintype.card X : ℝ) * (Fintype.card Y : ℝ) := by
+    exact_mod_cast Nat.mul_pos Fintype.card_pos Fintype.card_pos
+  have htarget_pos : 0 < target := by positivity
   have hW_val : target ≤ (#((A ×ˢ B).filter fun q => f q.1 q.2 = false) : ℝ) -
       (2 / p) * (#((A ×ˢ B).filter fun q => f q.1 q.2 = true) : ℝ) := by
     simpa only [hZ_eq false, hZ_eq true] using hω
   have hAB_sum : (#((A ×ˢ B).filter fun q => f q.1 q.2 = false) : ℝ) +
       (#((A ×ˢ B).filter fun q => f q.1 q.2 = true) : ℝ) = (#A : ℝ) * (#B : ℝ) := by
     exact_mod_cast card_filter_false_add_card_filter_true f A B
-  have hZ1_nn : (0 : ℝ) ≤ (#((A ×ˢ B).filter fun q => f q.1 q.2 = true) : ℝ) := Nat.cast_nonneg _
   have h2p_nn : 0 ≤ (2 / p) * (#((A ×ˢ B).filter fun q => f q.1 q.2 = true) : ℝ) := by positivity
-  have hAB_pos : 0 < (#A : ℝ) * (#B : ℝ) := by linarith
-  have hAB_nat : 0 < #A * #B := by exact_mod_cast hAB_pos
+  have hAB_nat : 0 < #A * #B := by exact_mod_cast (show (0 : ℝ) < (#A : ℝ) * #B by linarith)
   refine ⟨A, B, Finset.card_pos.mp (Nat.pos_of_mul_pos_right hAB_nat),
     Finset.card_pos.mp (Nat.pos_of_mul_pos_left hAB_nat), ?_, ?_⟩
-  · have hpow : (1 / 32 : ℝ) * (1 / 4 : ℝ) ^ T * (2 : ℝ) ^ (2 * T + 5) = 1 := by
-      have h14 : (1 / 4 : ℝ) ^ T * ((2 : ℝ) ^ 2) ^ T = 1 := by
-        rw [← mul_pow]
-        norm_num
-      rw [pow_add, pow_mul]
-      linear_combination (1 / 32 : ℝ) * (2 : ℝ) ^ 5 * h14
-    calc
-      ((Fintype.card X * Fintype.card Y : ℕ) : ℝ)
-          = target * (2 : ℝ) ^ (2 * T + 5) := by
-            dsimp only [target]
-            rw [Nat.cast_mul]
-            linear_combination -((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) * hpow
-      _ ≤ (#A : ℝ) * (#B : ℝ) * (2 : ℝ) ^ (2 * T + 5) :=
-          mul_le_mul_of_nonneg_right (by linarith) (by positivity)
-  · have hlt : (2 / p) * (#((A ×ˢ B).filter fun q => f q.1 q.2 = true) : ℝ) <
-        (#A : ℝ) * (#B : ℝ) := by linarith
-    have hmul := mul_lt_mul_of_pos_left hlt (div_pos hp_pos zero_lt_two)
-    have hcancel : (p / 2) * ((2 / p) * (#((A ×ˢ B).filter fun q => f q.1 q.2 = true) : ℝ)) =
-        (#((A ×ˢ B).filter fun q => f q.1 q.2 = true) : ℝ) := by field_simp
-    exact hcancel ▸ hmul
+  · exact (show ((Fintype.card X * Fintype.card Y : ℕ) : ℝ) = target * (2 : ℝ) ^ (2 * T + 5) by
+      rw [Nat.cast_mul]
+      dsimp only [target]
+      real_log) ▸ mul_le_mul_of_nonneg_right (by linarith) (by positivity)
+  · have hlt : (2 / p) * (#((A ×ˢ B).filter fun q => f q.1 q.2 = true) : ℝ) < (#A : ℝ) * #B := by
+      linarith
+    rw [div_mul_eq_mul_div, div_lt_iff₀ hp_pos] at hlt
+    linarith
 
 /-- Single density-halving step via SVD, Markov truncation, orthogonal norm padding, and
 `⌈3 π (ln 2) * 4 √(p * R)⌉` independent standard Gaussian hyperplanes [Lovett2016]. -/
@@ -619,36 +447,25 @@ theorem exists_subrectangle_density_halved {X Y : Type*} [Fintype X] [Fintype Y]
           (2 : ℝ) ^ (2 * Nat.ceil (3 * Real.pi * Real.log 2 * (4 * √(p * R))) + 5) ∧
       (#((A ×ˢ B).filter fun q => f q.1 q.2 = true) : ℝ) < (p / 2) * (#A * #B : ℝ) := by
   classical
-  set nx : ℝ := (Fintype.card X : ℝ)
-  set ny : ℝ := (Fintype.card Y : ℝ)
-  have hxy_pos : 0 < nx * ny := mul_pos (Nat.cast_pos.mpr Fintype.card_pos)
-    (Nat.cast_pos.mpr Fintype.card_pos)
+  have hxy_pos : (0 : ℝ) < (Fintype.card X : ℝ) * Fintype.card Y := by
+    exact_mod_cast Nat.mul_pos Fintype.card_pos Fintype.card_pos
   have hp_pos : 0 < p := hp ▸ div_pos hp0 hxy_pos
   obtain ⟨emb⟩ := exists_balanced_embedding f R hp hR hp0
   obtain ⟨uhat, vhat, hu_norm, hv_norm, huv_inner⟩ := exists_unit_padded_vectors
     (lt_of_lt_of_le zero_lt_one hL2) emb.dot_eq emb.left_norm_le emb.right_norm_le
   have hS₁_le : (#((emb.rows ×ˢ emb.cols).filter fun q => f q.1 q.2 = true) : ℝ) ≤
       (#{q : X × Y | f q.1 q.2 = true} : ℝ) := by
-    exact_mod_cast Finset.card_le_card (fun q hq => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hq ⊢
-      exact hq.2)
-  have hS₀_ge :
-      (1 / 16 : ℝ) * (nx * ny) ≤
-        (#((emb.rows ×ˢ emb.cols).filter fun q => f q.1 q.2 = false) : ℝ) := by
+    exact_mod_cast Finset.card_le_card (Finset.filter_subset_filter _ (Finset.subset_univ _))
+  have hS₀_ge : (1 / 16 : ℝ) * ((Fintype.card X : ℝ) * Fintype.card Y) ≤
+      (#((emb.rows ×ˢ emb.cols).filter fun q => f q.1 q.2 = false) : ℝ) := by
     have hprod : (#((emb.rows ×ˢ emb.cols).filter fun q => f q.1 q.2 = false) : ℝ) +
         (#((emb.rows ×ˢ emb.cols).filter fun q => f q.1 q.2 = true) : ℝ) =
         (#emb.rows : ℝ) * (#emb.cols : ℝ) := by
       exact_mod_cast card_filter_false_add_card_filter_true f emb.rows emb.cols
-    have hN1_le : (#{q : X × Y | f q.1 q.2 = true} : ℝ) ≤ (1 / 2 : ℝ) * (nx * ny) :=
-      (div_le_iff₀ hxy_pos).mp (hp ▸ hp_half)
-    nlinarith [mul_le_mul emb.card_rows emb.card_cols (by positivity) (by positivity)]
-  have hS₁_card : (#((emb.rows ×ˢ emb.cols).filter fun q => f q.1 q.2 = true) : ℝ) ≤
-      p * (nx * ny) := by
-    have hp_mul : p * (nx * ny) = (#{q : X × Y | f q.1 q.2 = true} : ℝ) := by
-      rw [hp, div_mul_cancel₀ _ hxy_pos.ne']
-    exact hp_mul.symm ▸ hS₁_le
-  obtain ⟨ω, hω⟩ :=
-    exists_hyperplane_witness f hp_pos hL2 hu_norm hv_norm huv_inner hS₀_ge hS₁_card
+    nlinarith [mul_le_mul emb.card_rows emb.card_cols (by positivity) (by positivity),
+      (div_le_iff₀ hxy_pos).mp (hp ▸ hp_half)]
+  obtain ⟨ω, hω⟩ := exists_hyperplane_witness f hp_pos hL2 hu_norm hv_norm huv_inner hS₀_ge
+    (hS₁_le.trans_eq (by rw [hp, div_mul_cancel₀ _ hxy_pos.ne']))
   exact subrectangle_of_hyperplane_witness f hp_pos ω hω
 
 end RealGaussianRounding

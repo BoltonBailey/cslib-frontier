@@ -12,9 +12,7 @@ import CslibFrontier.Computability.Communication.Asymmetric.RoundElim
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Unconditional asymmetric communication and static cell-probe Predecessor lower bounds
@@ -94,10 +92,8 @@ private theorem predBobEmbed_hasZero {m' rB kB n' : ℕ} (hkB : kB ≤ 2 ^ rB) (
     (hsent : ∀ j, HasZeroSentinel (S j)) :
     HasZeroSentinel (predBobEmbedY hkB hn' S) := by
   obtain ⟨r0, hr0⟩ := hsent ⟨0, hkB_pos⟩
-  refine ⟨⟨r0.val, lt_of_lt_of_le r0.isLt (Nat.le_mul_of_pos_left n' hkB_pos)⟩, ?_⟩
-  have hdiv : r0.val / n' = 0 := Nat.div_eq_of_lt r0.isLt
-  have hmod : r0.val % n' = r0.val := Nat.mod_eq_of_lt r0.isLt
-  simp [predBobEmbedY, predBobEmbedX, hdiv, hmod, hr0]
+  exact ⟨⟨r0.val, lt_of_lt_of_le r0.isLt (Nat.le_mul_of_pos_left n' hkB_pos)⟩, by
+    simp [predBobEmbedY, predBobEmbedX, Nat.div_eq_of_lt r0.isLt, Nat.mod_eq_of_lt r0.isLt, hr0]⟩
 
 /-- Generic order-embedding transfer for `colorPred`: if `lift` is an order embedding on keys and
 `emb` embeds every entry of `SSmall` into `SBig` preserving `≤ x` and colors, while every
@@ -123,177 +119,100 @@ private theorem colorPred_eq_of_orderEmbed {mBig nBig mSmall nSmall : ℕ}
   set candsBig := univ.filter fun idx : Fin nBig => (SBig idx).1 ≤ xBig
   set candsSmall := univ.filter fun r : Fin nSmall => (SSmall r).1 ≤ xSmall
   by_cases hsmall : candsSmall.Nonempty
-  · have hmem_emb (r : Fin nSmall) (hr : r ∈ candsSmall) : emb r ∈ candsBig := by
-      simp only [candsBig, mem_filter, mem_univ, true_and, hemb_val]
-      exact (hemb_le r).mpr (mem_filter.mp hr).2
+  · have hmem_emb {r} (hr : r ∈ candsSmall) : emb r ∈ candsBig := by
+      simpa only [candsBig, mem_filter, mem_univ, true_and, hemb_val, hemb_le] using
+        (mem_filter.mp hr).2
     have hkmax : (candsBig.sup fun idx => (SBig idx).1) =
         lift (candsSmall.sup fun r => (SSmall r).1) := by
-      apply le_antisymm
-      · refine Finset.sup_le fun idx hidx => ?_
-        rcases hdom idx (mem_filter.mp hidx).2 with ⟨r, hr, hkey, _⟩ | h
-        · rw [hkey]
-          exact hlift.mpr (Finset.le_sup (f := fun r => (SSmall r).1)
+      refine le_antisymm (Finset.sup_le fun idx hidx => ?_) ?_
+      · rcases hdom idx (mem_filter.mp hidx).2 with ⟨r, hr, hkey, _⟩ | h
+        · exact hkey ▸ hlift.mpr (Finset.le_sup (f := fun r => (SSmall r).1)
             (mem_filter.mpr ⟨mem_univ r, hr⟩))
         · exact (h _).1
       · obtain ⟨r, hr, hrmax⟩ := Finset.exists_max_image candsSmall (fun r => (SSmall r).1) hsmall
-        have heq : (SSmall r).1 = candsSmall.sup fun r => (SSmall r).1 :=
-          le_antisymm (Finset.le_sup (f := fun r => (SSmall r).1) hr)
-            (Finset.sup_le fun r' hr' => hrmax r' hr')
-        rw [← heq]
-        have hle := Finset.le_sup (f := fun idx => (SBig idx).1) (hmem_emb r hr)
-        rwa [hemb_val] at hle
-    constructor
-    · rintro ⟨idx, hidx, hkey, hcol⟩
-      rw [hkmax] at hkey
-      rcases hdom idx (mem_filter.mp hidx).2 with ⟨r, hr, hkeq, hceq⟩ | h
-      · have heq : lift (SSmall r).1 = lift (candsSmall.sup fun r => (SSmall r).1) :=
-          hkeq.symm.trans hkey
-        exact ⟨r, mem_filter.mpr ⟨mem_univ r, hr⟩,
-          le_antisymm (hlift.mp heq.le) (hlift.mp heq.ge), hceq ▸ hcol⟩
-      · exact absurd hkey (ne_of_lt ((h _).2 hcol))
-    · rintro ⟨r, hr, hkey, hcol⟩
-      refine ⟨emb r, hmem_emb r hr, by rw [hemb_val, hkmax, hkey], ?_⟩
-      rw [hemb_val]
-      exact hcol
-  · constructor
-    · rintro ⟨idx, hidx, -, -⟩
-      obtain ⟨r, hr⟩ := hne ⟨idx, (mem_filter.mp hidx).2⟩
-      exact absurd ⟨r, mem_filter.mpr ⟨mem_univ r, hr⟩⟩ hsmall
-    · rintro ⟨r, hr, -, -⟩
-      exact absurd ⟨r, hr⟩ hsmall
+        simpa only [le_antisymm (Finset.le_sup (f := fun r => (SSmall r).1) hr)
+          (Finset.sup_le hrmax), hemb_val] using
+          Finset.le_sup (f := fun idx => (SBig idx).1) (hmem_emb hr)
+    refine ⟨fun ⟨idx, hidx, hkey, hcol⟩ => ?_, fun ⟨r, hr, hkey, hcol⟩ =>
+      ⟨emb r, hmem_emb hr, by rw [hemb_val, hkmax, hkey],
+        (congrArg Prod.snd (hemb_val r)).trans hcol⟩⟩
+    rcases hdom idx (mem_filter.mp hidx).2 with ⟨r, hr, hkeq, hceq⟩ | h
+    · have heq := hkeq.symm.trans (hkmax ▸ hkey)
+      exact ⟨r, mem_filter.mpr ⟨mem_univ r, hr⟩,
+        le_antisymm (hlift.mp heq.le) (hlift.mp heq.ge), hceq ▸ hcol⟩
+    · exact absurd (hkmax ▸ hkey) (ne_of_lt ((h _).2 hcol))
+  · exact ⟨fun ⟨idx, hidx, _, _⟩ => let ⟨r, hr⟩ := hne ⟨idx, (mem_filter.mp hidx).2⟩
+      absurd ⟨r, mem_filter.mpr ⟨mem_univ r, hr⟩⟩ hsmall,
+      fun ⟨r, hr, _, _⟩ => absurd ⟨r, hr⟩ hsmall⟩
 
 private theorem colorPred_bobEmbed {m' rB kB n' : ℕ} (hkB : kB ≤ 2 ^ rB) (hn' : 0 < n')
     (j : Fin kB) (x' : Fin (2 ^ m')) {S : Fin kB → (Fin n' → Fin (2 ^ m') × Bool)}
     (hsent : HasZeroSentinel (S j)) :
     colorPred (m' + rB) (kB * n') (predBobEmbedX hkB (j, x')) (predBobEmbedY hkB hn' S) =
       colorPred m' n' x' (S j) := by
-  let lift (v : Fin (2 ^ m')) : Fin (2 ^ (m' + rB)) := predBobEmbedX hkB (j, v)
-  have hlift : ∀ {u v : Fin (2 ^ m')}, lift u ≤ lift v ↔ u ≤ v := by
-    intro u v
-    simp only [lift, predBobEmbedX, Fin.le_def]
-    omega
+  let lift (v : Fin (2 ^ m')) := predBobEmbedX hkB (j, v)
+  have hlift : ∀ {u v : Fin (2 ^ m')}, lift u ≤ lift v ↔ u ≤ v := fun {_ _} =>
+    add_le_add_iff_left (j.val * 2 ^ m')
   let mkIdx (r : Fin n') : Fin (kB * n') :=
-    ⟨j.val * n' + r.val, by
-      have h1 : (j.val + 1) * n' ≤ kB * n' := Nat.mul_le_mul_right n' j.isLt
-      rw [Nat.add_mul, one_mul] at h1
-      omega⟩
-  have hmkIdx_val (r : Fin n') :
-      predBobEmbedY hkB hn' S (mkIdx r) = (lift (S j r).1, (S j r).2) := by
-    have hdiv : (mkIdx r).val / n' = j.val := by
-      simp only [mkIdx]
-      rw [Nat.add_comm, Nat.add_mul_div_right _ _ hn', Nat.div_eq_of_lt r.isLt, zero_add]
-    have hmod : (mkIdx r).val % n' = r.val := by
-      simp only [mkIdx]
-      rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt r.isLt]
-    simp only [predBobEmbedY, lift, hdiv, hmod, Fin.eta]
-  refine colorPred_eq_of_orderEmbed lift hlift mkIdx hmkIdx_val (fun _ => hlift) ?_ ?_
-  · intro idx hle
-    set j' : Fin kB := ⟨idx.val / n', Nat.div_lt_of_lt_mul (mul_comm kB n' ▸ idx.isLt)⟩
-    set r' : Fin n' := ⟨idx.val % n', Nat.mod_lt idx.val hn'⟩
-    change j'.val * 2 ^ m' + (S j' r').1.val ≤ j.val * 2 ^ m' + x'.val at hle
-    by_cases hlt : j'.val < j.val
-    · right
-      intro v
-      have hmul : (j'.val + 1) * 2 ^ m' ≤ j.val * 2 ^ m' := Nat.mul_le_mul_right _ hlt
-      have hlt_key := (S j' r').1.isLt
-      rw [Nat.add_mul, one_mul] at hmul
-      change j'.val * 2 ^ m' + (S j' r').1.val ≤ j.val * 2 ^ m' + v.val ∧
-        (_ → j'.val * 2 ^ m' + (S j' r').1.val < j.val * 2 ^ m' + v.val)
-      exact ⟨by omega, fun _ => by omega⟩
-    · have hjj : j' = j := Fin.ext (by
-        by_contra hne
-        have hmul : (j.val + 1) * 2 ^ m' ≤ j'.val * 2 ^ m' := Nat.mul_le_mul_right _ (by omega)
-        have hlt_x := x'.isLt
-        rw [Nat.add_mul, one_mul] at hmul
-        omega)
-      subst hjj
-      refine Or.inl ⟨r', ?_, rfl, rfl⟩
-      change (S j' r').1.val ≤ x'.val
-      omega
-  · intro _
-    obtain ⟨r0, hr0⟩ := hsent
-    refine ⟨r0, ?_⟩
-    change (S j r0).1.val ≤ x'.val
-    omega
+    ⟨j.val * n' + r.val, by nlinarith [j.isLt, r.isLt]⟩
+  refine colorPred_eq_of_orderEmbed lift hlift mkIdx (fun r => by
+      simp [predBobEmbedY, lift, mkIdx, Nat.add_comm (j.val * n'),
+        Nat.add_mul_div_right _ _ hn', Nat.add_mul_mod_self_right,
+        Nat.div_eq_of_lt r.isLt, Nat.mod_eq_of_lt r.isLt])
+    (fun _ => hlift) ?_ (fun _ =>
+      let ⟨r0, hr0⟩ := hsent; ⟨r0, Fin.le_def.mpr (hr0.symm ▸ Nat.zero_le _)⟩)
+  intro idx hle
+  set j' : Fin kB := ⟨idx.val / n', Nat.div_lt_of_lt_mul (mul_comm kB n' ▸ idx.isLt)⟩
+  set r' : Fin n' := ⟨idx.val % n', Nat.mod_lt idx.val hn'⟩
+  change j'.val * 2 ^ m' + (S j' r').1.val ≤ j.val * 2 ^ m' + x'.val at hle
+  rcases lt_or_eq_of_le (show j'.val ≤ j.val by nlinarith [(S j' r').1.isLt, x'.isLt]) with
+    hlt | heq
+  · have hlt' : j'.val * 2 ^ m' + (S j' r').1.val < j.val * 2 ^ m' := by
+      nlinarith [(S j' r').1.isLt]
+    exact Or.inr fun v => ⟨Nat.le_trans hlt'.le (Nat.le_add_right _ _),
+      fun _ => Nat.lt_of_lt_of_le hlt' (Nat.le_add_right _ _)⟩
+  · obtain rfl : j' = j := Fin.ext heq
+    exact Or.inl ⟨r', Nat.le_of_add_le_add_left hle, rfl, rfl⟩
 
 /-- Base-`2 ^ m'` big-endian block encoding of `x : Fin kA → Fin (2 ^ m')`
 into `Fin (2 ^ (kA * m'))`. -/
-private def encodeBlocks {kA m' : ℕ} (x : Fin kA → Fin (2 ^ m')) : Fin (2 ^ (kA * m')) :=
-  ⟨∑ j : Fin kA, (x j).val * (2 ^ m') ^ (kA - 1 - j.val), by
-    have hlt : ∀ (r : ℕ) (f : Fin r → Fin (2 ^ m')),
-        ∑ j : Fin r, (f j).val * (2 ^ m') ^ (r - 1 - j.val) < (2 ^ m') ^ r := by
-      intro r
-      induction r with
-      | zero =>
-          intro _
-          simp
-      | succ r ih =>
-          intro f
-          rw [Fin.sum_univ_succ]
-          simp only [Fin.val_zero, Nat.succ_sub_one, Nat.sub_zero, Fin.val_succ]
-          have hsub : ∀ j : Fin r, r - (j.val + 1) = r - 1 - j.val := fun _ => by omega
-          simp_rw [hsub]
-          have htail := ih (fun j => f j.succ)
-          have hhead : (f 0).val + 1 ≤ 2 ^ m' := (f 0).isLt
-          have hmul : ((f 0).val + 1) * (2 ^ m') ^ r ≤ (2 ^ m') ^ (r + 1) := by
-            rw [pow_succ']
-            exact Nat.mul_le_mul_right _ hhead
-          rw [Nat.add_mul, one_mul] at hmul
-          omega
-    rw [mul_comm, pow_mul]
-    exact hlt kA x⟩
+private def encodeBlocks {m' : ℕ} : {kA : ℕ} → (Fin kA → Fin (2 ^ m')) → Fin (2 ^ (kA * m'))
+  | 0, _ => ⟨0, by simp⟩
+  | kA + 1, x =>
+      ⟨(x 0).val * 2 ^ (kA * m') + (encodeBlocks (Fin.tail x)).val, by
+        rw [Nat.add_mul, one_mul, pow_add]
+        nlinarith [(x 0).isLt, (encodeBlocks (Fin.tail x)).isLt]⟩
 
 /-- Place `x` in blocks `< i`, `v` in block `i`, and `0` in blocks `> i`. -/
 private def embedBlock {kA m' : ℕ} (x : Fin kA → Fin (2 ^ m')) (i : Fin kA) (v : Fin (2 ^ m')) :
     Fin (2 ^ (kA * m')) :=
   encodeBlocks fun j : Fin kA =>
-    if j < i then x j else if j = i then v else ⟨0, Nat.two_pow_pos m'⟩
+    if _ : j < i then x j else if j = i then v else ⟨0, Nat.two_pow_pos m'⟩
 
-/-- Split the big-endian block sum `encodeBlocks f` at coordinate `i` into `< i`, `i`, and `> i`. -/
-private theorem encodeBlocks_split_at {kA m' : ℕ} (f : Fin kA → Fin (2 ^ m')) (i : Fin kA) :
-    (encodeBlocks f).val =
-      (∑ j ∈ univ.filter (· < i), (f j).val * (2 ^ m') ^ (kA - 1 - j.val)) +
-      (f i).val * (2 ^ m') ^ (kA - 1 - i.val) +
-      (∑ j ∈ univ.filter (i < ·), (f j).val * (2 ^ m') ^ (kA - 1 - j.val)) := by
-  change ∑ j : Fin kA, _ = _
-  rw [← Finset.sum_filter_add_sum_filter_not univ (· ≤ i)]
-  have hgt : univ.filter (fun j : Fin kA => ¬ j ≤ i) = univ.filter (i < ·) := by
-    ext j
-    simp
-  have hle : univ.filter (· ≤ i) = insert i (univ.filter (· < i)) := by
-    ext j
-    simp [le_iff_lt_or_eq, or_comm]
-  rw [hgt, hle, Finset.sum_insert (by simp), add_comm ((f i).val * _)]
-
-private theorem embedBlock_val {kA m' : ℕ} (x : Fin kA → Fin (2 ^ m')) (i : Fin kA)
-    (v : Fin (2 ^ m')) :
-    (embedBlock x i v).val =
-      (∑ j ∈ univ.filter (· < i), (x j).val * (2 ^ m') ^ (kA - 1 - j.val)) +
-      v.val * (2 ^ m') ^ (kA - 1 - i.val) := by
-  rw [embedBlock, encodeBlocks_split_at _ i]
-  have hpref : ∑ j ∈ univ.filter (· < i),
-      ((if j < i then x j else if j = i then v else ⟨0, Nat.two_pow_pos m'⟩).val *
-        (2 ^ m') ^ (kA - 1 - j.val)) =
-      ∑ j ∈ univ.filter (· < i), (x j).val * (2 ^ m') ^ (kA - 1 - j.val) :=
-    Finset.sum_congr rfl fun j hj => by simp [(mem_filter.mp hj).2]
-  have hsuf : ∑ j ∈ univ.filter (i < ·),
-      ((if j < i then x j else if j = i then v else ⟨0, Nat.two_pow_pos m'⟩).val *
-        (2 ^ m') ^ (kA - 1 - j.val)) = 0 :=
-    Finset.sum_eq_zero fun j hj => by
-      have hgt : i < j := (mem_filter.mp hj).2
-      simp [not_lt.mpr hgt.le, hgt.ne']
-  rw [hpref, hsuf, add_zero]
-  simp
-
-private theorem embedBlock_le_iff {kA m' : ℕ} (x : Fin kA → Fin (2 ^ m')) (i : Fin kA)
-    {v₁ v₂ : Fin (2 ^ m')} :
-    embedBlock x i v₁ ≤ embedBlock x i v₂ ↔ v₁ ≤ v₂ := by
-  change (embedBlock x i v₁).val ≤ (embedBlock x i v₂).val ↔ v₁.val ≤ v₂.val
-  rw [embedBlock_val, embedBlock_val]
-  have hB : 0 < (2 ^ m') ^ (kA - 1 - i.val) := pow_pos (Nat.two_pow_pos m') _
-  refine ⟨fun h => Nat.le_of_mul_le_mul_right (by omega) hB, fun h => ?_⟩
-  have := Nat.mul_le_mul_right ((2 ^ m') ^ (kA - 1 - i.val)) h
-  omega
+/-- Lexicographic comparison of big-endian block encodings agreeing on all blocks `< i` and with
+zeros after `i` on the left-hand side. -/
+private theorem encodeBlocks_le_of_prefix {m' : ℕ} :
+    ∀ {kA : ℕ} {x y : Fin kA → Fin (2 ^ m')} (i : Fin kA),
+      (∀ j < i, x j = y j) → (∀ j, i < j → (x j).val = 0) →
+      (encodeBlocks x ≤ encodeBlocks y ↔ x i ≤ y i)
+  | 0, _, _, i, _, _ => i.elim0
+  | kA + 1, x, y, i, hpre, hsuf => by
+      cases i using Fin.cases with
+      | zero =>
+          let rec h0 : ∀ {r} (z : Fin r → Fin (2 ^ m')),
+              (∀ j, (z j).val = 0) → (encodeBlocks z).val = 0
+            | 0, _, _ => rfl
+            | _ + 1, z, hz => by simp [encodeBlocks, hz 0, h0 (Fin.tail z) fun j => hz j.succ]
+          have h0x := h0 (Fin.tail x) fun j => hsuf j.succ (Fin.succ_pos j)
+          change (x 0).val * 2 ^ (kA * m') + (encodeBlocks (Fin.tail x)).val ≤
+              (y 0).val * 2 ^ (kA * m') + (encodeBlocks (Fin.tail y)).val ↔ (x 0).val ≤ (y 0).val
+          exact ⟨fun h => by nlinarith [(encodeBlocks (Fin.tail y)).isLt], fun h =>
+            (h0x ▸ (add_zero _).le).trans ((Nat.mul_le_mul_right _ h).trans (Nat.le_add_right _ _))⟩
+      | succ i' =>
+          simpa only [encodeBlocks, Fin.le_def, Fin.tail, hpre 0 (Fin.succ_pos i'),
+            add_le_add_iff_left] using encodeBlocks_le_of_prefix (x := Fin.tail x) (y := Fin.tail y)
+              i' (fun j hj => hpre j.succ (Fin.succ_lt_succ_iff.mpr hj))
+              (fun j hj => hsuf j.succ (Fin.succ_lt_succ_iff.mpr hj))
 
 /-- Embed Bob's input `⟨i, prev, S'⟩` of `aliceElimPrefix kA (colorPred m' n')` into
 `Fin (n' + 1) → Fin (2 ^ (kA * m')) × Bool`, placing `prev` in blocks `< i`, `S'` in block `i`,
@@ -315,83 +234,32 @@ private theorem predAliceEmbedY_hasZero {kA m' n' : ℕ}
   rcases byIn with ⟨i, prev, S'⟩
   exact ⟨Fin.last n', by simp [predAliceEmbedY]⟩
 
-/-- Lexicographic comparison of big-endian block encodings agreeing on all blocks `< i` and with
-zeros after `i` on the left-hand side. -/
-private theorem encodeBlocks_le_iff {kA m' : ℕ} (x : Fin kA → Fin (2 ^ m')) (i : Fin kA)
-    (v : Fin (2 ^ m')) :
-    embedBlock x i v ≤ encodeBlocks x ↔ v ≤ x i := by
-  have hsuf_x_lt :
-      ∑ j ∈ univ.filter (i < ·), (x j).val * (2 ^ m') ^ (kA - 1 - j.val) <
-        (2 ^ m') ^ (kA - 1 - i.val) := by
-    set rem := kA - 1 - i.val
-    let tailX : Fin rem → Fin (2 ^ m') := fun r => x ⟨i.val + 1 + r.val, by omega⟩
-    have hsum_eq :
-        ∑ j ∈ univ.filter (i < ·), (x j).val * (2 ^ m') ^ (kA - 1 - j.val) =
-          (encodeBlocks tailX).val := by
-      change _ = ∑ r : Fin rem, (tailX r).val * (2 ^ m') ^ (rem - 1 - r.val)
-      refine Finset.sum_bij (fun j hj => ⟨j.val - (i.val + 1), by
-          have : i.val < j.val := (mem_filter.mp hj).2
-          omega⟩)
-        (fun _ _ => mem_univ _)
-        (fun a ha b hb h => by
-          have ha' : i.val < a.val := (mem_filter.mp ha).2
-          have hb' : i.val < b.val := (mem_filter.mp hb).2
-          have hv : a.val - (i.val + 1) = b.val - (i.val + 1) := congrArg Fin.val h
-          exact Fin.ext (by omega))
-        (fun r _ => ⟨⟨i.val + 1 + r.val, by omega⟩,
-          mem_filter.mpr ⟨mem_univ _, show i.val < i.val + 1 + r.val by omega⟩,
-          Fin.ext (by
-            dsimp only
-            omega)⟩)
-        (fun j hj => by
-          have hj' : i.val < j.val := (mem_filter.mp hj).2
-          have h1 : (⟨i.val + 1 + (j.val - (i.val + 1)), by omega⟩ : Fin kA) = j :=
-            Fin.ext (by
-              dsimp only
-              omega)
-          have h2 : rem - 1 - (j.val - (i.val + 1)) = kA - 1 - j.val := by omega
-          simp only [tailX, h1, h2])
-    rw [hsum_eq]
-    calc (encodeBlocks tailX).val < 2 ^ (rem * m') := (encodeBlocks tailX).isLt
-      _ = (2 ^ m') ^ rem := by rw [mul_comm, pow_mul]
-  change (embedBlock x i v).val ≤ (encodeBlocks x).val ↔ v.val ≤ (x i).val
-  rw [embedBlock_val, encodeBlocks_split_at x i]
-  set B := (2 ^ m') ^ (kA - 1 - i.val)
-  constructor
-  · intro hle
-    by_contra hgt
-    have h2 : ((x i).val + 1) * B ≤ v.val * B := Nat.mul_le_mul_right B (by omega)
-    rw [Nat.add_mul, one_mul] at h2
-    omega
-  · intro hle
-    have h2 : v.val * B ≤ (x i).val * B := Nat.mul_le_mul_right B hle
-    omega
-
 private theorem colorPred_aliceEmbed {kA m' n' : ℕ} (x : Fin kA → Fin (2 ^ m')) (i : Fin kA)
     {S' : Fin n' → Fin (2 ^ m') × Bool} (hsent : HasZeroSentinel S') :
     colorPred (kA * m') (n' + 1) (encodeBlocks x) (predAliceEmbedY ⟨i, fun j _ => x j, S'⟩) =
       colorPred m' n' (x i) S' := by
   have hcast (r : Fin n') :
       predAliceEmbedY ⟨i, fun j _ => x j, S'⟩ r.castSucc = (embedBlock x i (S' r).1, (S' r).2) := by
-    simp only [predAliceEmbedY, Fin.lastCases_castSucc, embedBlock]
-    congr 2
-  refine colorPred_eq_of_orderEmbed (embedBlock x i) (embedBlock_le_iff x i) Fin.castSucc
-    hcast (fun r => encodeBlocks_le_iff x i (S' r).1) ?_ ?_
-  · intro idx hle
-    induction idx using Fin.lastCases with
-    | last =>
-        right
-        intro v
-        simp only [predAliceEmbedY, Fin.lastCases_last]
-        exact ⟨Fin.zero_le _, by simp⟩
-    | cast r =>
-        rw [hcast] at hle ⊢
-        exact Or.inl ⟨r, (encodeBlocks_le_iff x i (S' r).1).mp hle, rfl, rfl⟩
-  · intro _
-    obtain ⟨r0, hr0⟩ := hsent
-    refine ⟨r0, ?_⟩
-    change (S' r0).1.val ≤ (x i).val
-    omega
+    simp [predAliceEmbedY, embedBlock]
+  have hle {y : Fin kA → Fin (2 ^ m')} (hy : ∀ j < i, x j = y j) (v : Fin (2 ^ m')) :
+      embedBlock x i v ≤ encodeBlocks y ↔ v ≤ y i := by
+    rw [embedBlock, encodeBlocks_le_of_prefix i
+      (fun j hj => by simp [hj, hy j hj]) (fun j hj => by simp [not_lt.mpr hj.le, hj.ne'])]
+    simp
+  refine colorPred_eq_of_orderEmbed (embedBlock x i) (fun {u v} => by
+      change embedBlock x i u ≤ encodeBlocks _ ↔ u ≤ v
+      rw [hle (fun j hj => by simp [hj]) u]
+      simp)
+    Fin.castSucc hcast (fun r => hle (fun _ _ => rfl) (S' r).1) ?_
+    (fun _ =>
+      let ⟨r0, hr0⟩ := hsent
+      ⟨r0, Fin.le_def.mpr (hr0.symm ▸ Nat.zero_le _)⟩)
+  intro idx hle_idx
+  induction idx using Fin.lastCases with
+  | last => exact Or.inr fun _ => by simp [predAliceEmbedY]
+  | cast r =>
+      rw [hcast] at hle_idx ⊢
+      exact Or.inl ⟨r, (hle (fun _ _ => rfl) (S' r).1).mp hle_idx, rfl, rfl⟩
 
 /-- Inductive hard-instance dimensions `(m_r, n_r)` for `r` probe pairs with fanouts `(kA, kB)`
 (`rB = Nat.clog 2 kB`):
@@ -411,26 +279,17 @@ private theorem predHardN_pos {kB : ℕ} : ∀ r, 1 ≤ predHardN kB r
 
 private theorem predHardM_le {kA rB : ℕ} (hkA : 2 ≤ kA) :
     ∀ r, predHardM kA rB r + 2 * rB ≤ (2 * rB + 1) * kA ^ r
-  | 0 => by
-      simp [predHardM]
-      omega
+  | 0 => by rw [predHardM, pow_zero, mul_one, add_comm]
   | r + 1 => by
-      have ih := predHardM_le (rB := rB) hkA r
       simp only [predHardM, pow_succ]
-      have h1 : 2 * rB ≤ kA * rB := Nat.mul_le_mul_right rB hkA
-      nlinarith
+      nlinarith [predHardM_le (rB := rB) hkA r]
 
 private theorem predHardN_add_one_le {kB : ℕ} (hkB : 2 ≤ kB) :
     ∀ r, predHardN kB r + 1 ≤ 2 * kB ^ r
   | 0 => by simp [predHardN]
   | r + 1 => by
-      have ih := predHardN_add_one_le hkB r
       simp only [predHardN, pow_succ]
-      nlinarith
-
-private theorem predHardN_le {kB : ℕ} (hkB : 2 ≤ kB) (r : ℕ) :
-    predHardN kB r ≤ 2 * kB ^ r :=
-  Nat.le_of_succ_le (predHardN_add_one_le hkB r)
+      nlinarith [predHardN_add_one_le hkB r]
 
 /-- Inductive hard distribution on `Fin (2 ^ predHardM kA rB r) × (Fin (predHardN kB r) → ...)`
 matching the exact Alice-prefix and Bob-bucket self-reductions of `colorPred`, supported strictly
@@ -471,18 +330,16 @@ private theorem colorPred_hardDist_error_ge {a b kA kB : ℕ} (hkA : 0 < kA) (hk
           (colorPred (predHardM kA (Nat.clog 2 kB) r) (predHardN kB r)) +
         (r : ℝ) * (Real.sqrt ((a : ℝ) * Real.log 2 / (2 * (kA : ℝ))) +
           Real.sqrt ((b : ℝ) * Real.log 2 / (2 * (kB : ℝ))))
-  | 0, P => by
-      cases P with
-      | output z =>
-          simp only [Nat.cast_zero, zero_mul, add_zero, AsymProto.distError, AsymProto.run_output,
-            predHardDist]
-          rw [PMF.sum_map_mul]
-          have hval (c : Bool) :
-              colorPred 1 1 ⟨0, Nat.two_pow_pos 1⟩ (fun _ => (⟨0, Nat.two_pow_pos 1⟩, c)) = c := by
-            cases c <;> decide
-          simp only [predHardM, predHardN, hval, PMF.uniformOfFintype_bool_apply_toReal,
-            Fintype.sum_bool]
-          cases z <;> norm_num
+  | 0, .output z => by
+      have hval : ∀ c : Bool,
+          colorPred 1 1 ⟨0, Nat.two_pow_pos 1⟩ (fun _ => (⟨0, Nat.two_pow_pos 1⟩, c)) = c := by
+        decide
+      simp only [Nat.cast_zero, zero_mul, add_zero, AsymProto.distError, AsymProto.run_output,
+        predHardDist]
+      rw [PMF.sum_map_mul]
+      simp only [predHardM, predHardN, hval, PMF.uniformOfFintype_bool_apply_toReal,
+        Fintype.sum_bool]
+      cases z <;> norm_num
   | r + 1, P => by
       dsimp only [predHardM, predHardN] at P ⊢
       let rB := Nat.clog 2 kB
@@ -490,57 +347,28 @@ private theorem colorPred_hardDist_error_ge {a b kA kB : ℕ} (hkA : 0 < kA) (hk
       let νr := predHardDist kA kB hkA hkB r
       let νBob := (bobElimDist kB hkB νr).map fun q =>
         (predBobEmbedX hkBle q.1, predBobEmbedY hkBle (predHardN_pos r) q.2)
-      -- Step 1: Pull `P` back along Alice-prefix embedding to `aliceElimPrefix kA`.
-      let P_alice := P.comap encodeBlocks predAliceEmbedY
-      have hP_alice_err :
-          P_alice.distError (aliceElimDist kA hkA νBob)
-            (aliceElimPrefix kA (colorPred (predHardM kA rB r + rB) (kB * predHardN kB r))) =
-          P.distError (predHardDist kA kB hkA hkB (r + 1))
-            (colorPred (kA * (predHardM kA rB r + rB)) (kB * predHardN kB r + 1)) := by
-        refine AsymProto.distError_comap_of_support encodeBlocks predAliceEmbedY P _ _ _ ?_
-        rintro ⟨x, ⟨i, prev, S⟩⟩ hq
-        obtain ⟨rfl, hS_bob⟩ := mem_support_aliceElimDist hkA νBob hq
-        supp_cases hS_bob [νBob] with ⟨_, ⟨⟨⟨j, x'⟩, Svec⟩, hqb, rfl⟩, rfl⟩
-        have hsent_all : ∀ j' : Fin kB, HasZeroSentinel (Svec j') := fun j' => by
-          rcases (PMF.mem_support_map_iff _ _ _).mp (mem_support_bobElimDist hkB νr hqb j') with
-            ⟨xyr, hxyr, hxyr_eq⟩
-          exact hxyr_eq ▸ predHardDist_hasZero kA kB hkA hkB r xyr hxyr
-        exact colorPred_aliceEmbed x i (predBobEmbed_hasZero hkBle hkB (predHardN_pos r) hsent_all)
-      -- Step 2: Eliminate Alice's first `a`-bit message.
-      obtain ⟨P_bob, hP_bob⟩ := dist_round_elim_alice_prefix hkA νBob
-        (colorPred (predHardM kA rB r + rB) (kB * predHardN kB r)) P_alice hP_alice_err.le
-      -- Step 3: Pull `P_bob` back along Bob-bucket embedding to `bobElim kB`.
-      let P_bob' := P_bob.comap (predBobEmbedX hkBle) (predBobEmbedY hkBle (predHardN_pos r))
-      have hP_bob'_err :
-          P_bob'.distError (bobElimDist kB hkB νr)
-            (bobElim kB (colorPred (predHardM kA rB r) (predHardN kB r))) =
-          P_bob.distError νBob (colorPred (predHardM kA rB r + rB) (kB * predHardN kB r)) := by
-        refine AsymProto.distError_comap_of_support (predBobEmbedX hkBle)
-          (predBobEmbedY hkBle (predHardN_pos r)) P_bob _ _ _ ?_
-        rintro ⟨⟨j, x'⟩, Svec⟩ hqb
-        dsimp only
-        rcases (PMF.mem_support_map_iff _ _ _).mp (mem_support_bobElimDist hkB νr hqb j) with
-          ⟨xyr, hxyr, hxyr_eq⟩
-        exact colorPred_bobEmbed hkBle (predHardN_pos r) j x'
-          (hxyr_eq ▸ predHardDist_hasZero kA kB hkA hkB r xyr hxyr)
-      -- Step 4: Eliminate Bob's `b`-bit message.
-      obtain ⟨P_next, hP_next⟩ := dist_round_elim_bob hkB νr
-        (colorPred (predHardM kA rB r) (predHardN kB r)) P_bob' (hP_bob'_err.le.trans hP_bob)
-      have ih := colorPred_hardDist_error_ge hkA hkB r P_next
-      have hfinal :
-          P.distError (predHardDist kA kB hkA hkB (r + 1))
-            (colorPred (kA * (predHardM kA rB r + rB)) (kB * predHardN kB r + 1)) +
-            Real.sqrt ((a : ℝ) * Real.log 2 / (2 * (kA : ℝ))) +
-            Real.sqrt ((b : ℝ) * Real.log 2 / (2 * (kB : ℝ))) +
-            (r : ℝ) * (Real.sqrt ((a : ℝ) * Real.log 2 / (2 * (kA : ℝ))) +
-              Real.sqrt ((b : ℝ) * Real.log 2 / (2 * (kB : ℝ)))) =
-          P.distError (predHardDist kA kB hkA hkB (r + 1))
-            (colorPred (kA * (predHardM kA rB r + rB)) (kB * predHardN kB r + 1)) +
-            ((r + 1 : ℕ) : ℝ) * (Real.sqrt ((a : ℝ) * Real.log 2 / (2 * (kA : ℝ))) +
-              Real.sqrt ((b : ℝ) * Real.log 2 / (2 * (kB : ℝ)))) := by
-        push_cast
-        ring
-      exact ih.trans ((add_le_add hP_next le_rfl).trans (le_of_eq hfinal))
+      have hsent_bob {j x' Svec} (hqb : ((j, x'), Svec) ∈ (bobElimDist kB hkB νr).support)
+          (j' : Fin kB) : HasZeroSentinel (Svec j') :=
+        let ⟨xyr, hxyr, hxyr_eq⟩ :=
+          (PMF.mem_support_map_iff _ _ _).mp (mem_support_bobElimDist hkB νr hqb j')
+        hxyr_eq ▸ predHardDist_hasZero kA kB hkA hkB r xyr hxyr
+      obtain ⟨P_bob, hP_bob⟩ := dist_round_elim_alice_prefix hkA νBob (colorPred _ _)
+        (P.comap encodeBlocks predAliceEmbedY)
+        (AsymProto.distError_comap_of_support _ _ P (aliceElimDist kA hkA νBob) (colorPred _ _) _
+          fun ⟨x, ⟨i, prev, S⟩⟩ hq => by
+            obtain ⟨rfl, hS_bob⟩ := mem_support_aliceElimDist hkA νBob hq
+            supp_cases hS_bob [νBob] with ⟨_, ⟨⟨⟨j, x'⟩, Svec⟩, hqb, rfl⟩, rfl⟩
+            exact colorPred_aliceEmbed x i
+              (predBobEmbed_hasZero hkBle hkB (predHardN_pos r) (hsent_bob hqb))).le
+      obtain ⟨P_next, hP_next⟩ := dist_round_elim_bob hkB νr (colorPred _ _)
+        (P_bob.comap (predBobEmbedX hkBle) (predBobEmbedY hkBle (predHardN_pos r)))
+        ((AsymProto.distError_comap_of_support _ _ P_bob (bobElimDist kB hkB νr) _ _
+          fun ⟨⟨j, x'⟩, Svec⟩ hqb =>
+            colorPred_bobEmbed hkBle (predHardN_pos r) j x' (hsent_bob hqb j)).le.trans hP_bob)
+      refine (colorPred_hardDist_error_ge hkA hkB r P_next).trans
+        ((add_le_add hP_next le_rfl).trans_eq ?_)
+      rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul]
+      ac_rfl
 
 /-- Zero-extending keys from `Fin (2 ^ m₀)` to `Fin (2 ^ m)` (`m₀ ≤ m`). -/
 private def predMonoEmbedX {m₀ m : ℕ} (hm : m₀ ≤ m) (x : Fin (2 ^ m₀)) : Fin (2 ^ m) :=
@@ -557,15 +385,13 @@ private def predMonoEmbedY {m₀ n₀ m n : ℕ} (hm : m₀ ≤ m) (hn₀ : 0 < 
 by zero-extending keys and repeating slot `0` in extra slots. -/
 private theorem colorPred_mono_embed {m₀ n₀ m n : ℕ} (hm : m₀ ≤ m) (hn₀ : 0 < n₀) (hn : n₀ ≤ n)
     (x : Fin (2 ^ m₀)) (S : Fin n₀ → Fin (2 ^ m₀) × Bool) :
-    colorPred m n (predMonoEmbedX hm x) (predMonoEmbedY hm hn₀ S) = colorPred m₀ n₀ x S := by
+    colorPred m n (predMonoEmbedX hm x) (predMonoEmbedY hm hn₀ S) = colorPred m₀ n₀ x S :=
   let idxOf (idx : Fin n) : Fin n₀ := if h : idx.val < n₀ then ⟨idx.val, h⟩ else ⟨0, hn₀⟩
-  refine colorPred_eq_of_orderEmbed (predMonoEmbedX hm) (fun {_ _} => Iff.rfl)
+  colorPred_eq_of_orderEmbed (predMonoEmbedX hm) (fun {_ _} => Iff.rfl)
     (fun r => ⟨r.val, lt_of_lt_of_le r.isLt hn⟩)
-    (fun r => by simp [predMonoEmbedY, r.isLt]) (fun _ => Iff.rfl) ?_ ?_
-  · intro idx hle
-    exact Or.inl ⟨idxOf idx, hle, rfl, rfl⟩
-  · rintro ⟨idx, hle⟩
-    exact ⟨idxOf idx, hle⟩
+    (fun r => by simp [predMonoEmbedY, r.isLt]) (fun _ => Iff.rfl)
+    (fun idx hle => Or.inl ⟨idxOf idx, hle, rfl, rfl⟩)
+    (fun ⟨idx, hle⟩ => ⟨idxOf idx, hle⟩)
 
 /-- **Unconditional randomized asymmetric communication lower bound for Predecessor**
 ([Sen and Venkatesh, Section 5, Theorem 1][SenVenkatesh2008]; cf.
@@ -585,54 +411,30 @@ theorem colorPred_publicCoin_lower_bound {m n a b r : ℕ}
   set kA := 72 * a * r ^ 2
   set kB := 72 * b * r ^ 2
   set rB := Nat.clog 2 kB
-  have hr2 : 1 ≤ r ^ 2 := Nat.one_le_pow 2 r (by omega)
-  have hkA_ge2 : 2 ≤ kA := by
-    have hpos := Nat.mul_pos ha hr2
-    dsimp only [kA]
-    rw [mul_assoc]
-    omega
-  have hkB_ge2 : 2 ≤ kB := by
-    have hpos := Nat.mul_pos hb hr2
-    dsimp only [kB]
-    rw [mul_assoc]
-    omega
-  by_contra hnot
-  push Not at hnot
-  obtain ⟨hm_ge, hn_ge⟩ := hnot
+  have hge2 (c : ℕ) (hc : 1 ≤ c) : 2 ≤ 72 * c * r ^ 2 := by nlinarith
+  by_contra! ⟨hm_ge, hn_ge⟩
   have hm0_le : predHardM kA rB r ≤ m :=
-    (Nat.le_add_right _ _).trans ((predHardM_le hkA_ge2 r).trans hm_ge)
-  have hn0_le : predHardN kB r ≤ n := (predHardN_le hkB_ge2 r).trans hn_ge
-  let ν0 := predHardDist kA kB (by omega) (by omega) r
+    (Nat.le_add_right _ _).trans ((predHardM_le (hge2 a ha) r).trans hm_ge)
+  have hn0_le : predHardN kB r ≤ n :=
+    (Nat.le_of_succ_le (predHardN_add_one_le (hge2 b hb) r)).trans hn_ge
+  let ν0 := predHardDist kA kB (by positivity) (by positivity) r
   let embX := predMonoEmbedX hm0_le
   let embY := predMonoEmbedY (n := n) hm0_le (predHardN_pos (kB := kB) r)
   obtain ⟨P, hP⟩ := hsol.exists_distError_le (ν0.map fun xy => (embX xy.1, embY xy.2))
-  have hP0_err :
-      (P.comap embX embY).distError ν0
-        (colorPred (predHardM kA rB r) (predHardN kB r)) ≤ 1 / 6 := by
-    rw [AsymProto.distError_comap_of_support embX embY P ν0 (colorPred m n) _
-      (fun q _ => colorPred_mono_embed hm0_le (predHardN_pos r) hn0_le q.1 q.2)]
-    exact hP
-  have hlb := colorPred_hardDist_error_ge (a := a) (b := b) (by omega : 0 < kA) (by omega : 0 < kB)
-    r (P.comap embX embY)
-  have hlog2_lt : Real.log 2 < 1 :=
-    (Real.log_lt_iff_lt_exp (by norm_num)).mpr
-      (by linarith [Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)])
+  rw [← AsymProto.distError_comap_of_support embX embY P ν0 (colorPred m n)
+    (colorPred (predHardM kA rB r) (predHardN kB r))
+    fun q _ => colorPred_mono_embed hm0_le (predHardN_pos r) hn0_le q.1 q.2] at hP
+  have hlb := colorPred_hardDist_error_ge (a := a) (b := b) (by positivity) (by positivity) r
+    (P.comap embX embY)
   have hsqrt (c : ℕ) (hc : 1 ≤ c) :
       (r : ℝ) * Real.sqrt ((c : ℝ) * Real.log 2 / (2 * ((72 * c * r ^ 2 : ℕ) : ℝ))) < 1 / 12 := by
-    have hr_pos : (0 : ℝ) < (r : ℝ) := by exact_mod_cast hr
-    have hc_pos : (0 : ℝ) < (c : ℝ) := by exact_mod_cast hc
-    have hsq : Real.sqrt ((c : ℝ) * Real.log 2 / (2 * ((72 * c * r ^ 2 : ℕ) : ℝ))) <
-        1 / (12 * (r : ℝ)) := by
-      rw [Real.sqrt_lt' (by positivity), div_pow, one_pow, mul_pow]
-      have hden : 2 * ((72 * c * r ^ 2 : ℕ) : ℝ) = (c : ℝ) * (12 ^ 2 * (r : ℝ) ^ 2) := by
-        push_cast
-        ring
-      rw [hden, mul_div_mul_left _ _ hc_pos.ne']
-      exact div_lt_div_of_pos_right hlog2_lt (by positivity)
-    have hmul := mul_lt_mul_of_pos_left hsq hr_pos
-    have hcancel : (r : ℝ) * (1 / (12 * (r : ℝ))) = 1 / 12 := by field_simp [hr_pos.ne']
-    linarith
-  rw [mul_add] at hlb
+    have hr_pos : (0 : ℝ) < r := Nat.cast_pos.mpr hr
+    have hc_pos : (0 : ℝ) < c := Nat.cast_pos.mpr hc
+    rw [← lt_div_iff₀' hr_pos, Real.sqrt_lt' (by positivity), div_pow,
+      div_lt_div_iff₀ (by positivity) (by positivity)]
+    push_cast
+    nlinarith [Real.log_lt_sub_one_of_pos (by norm_num : (0 : ℝ) < 2) (by norm_num),
+      mul_pos hc_pos (sq_pos_of_pos hr_pos)]
   linarith [hsqrt a ha, hsqrt b hb]
 
 /-- **Unconditional static cell-probe lower bound for Predecessor**
@@ -651,20 +453,11 @@ theorem colorPred_staticCellProbe_lower_bound {m n S w r : ℕ}
     let kA := 72 * a * (r + 1) ^ 2
     let kB := 72 * w * (r + 1) ^ 2
     m < (2 * Nat.clog 2 kB + 1) * kA ^ (r + 1) ∨ n < 2 * kB ^ (r + 1) := by
-  dsimp only
-  let P : AsymProto (Fin (2 ^ m)) (Fin n → Fin (2 ^ m) × Bool) Bool
-      (max (Nat.clog 2 S) 1) w (2 * (r + 1)) true :=
-    (ds.toAsymProto hS r).padRound
-  let μP : PublicCoinAsym (Fin (2 ^ m)) (Fin n → Fin (2 ^ m) × Bool) Bool
-      (max (Nat.clog 2 S) 1) w (2 * (r + 1)) true := PMF.pure P
-  have hsol : μP.Solves (1 / 6) (colorPred m n) := by
-    intro x T
-    have hrunP : P.run x T = colorPred m n x T := by
-      rw [AsymProto.run_padRound, ds.run_toAsymProto hS hrun x T, hds x T]
-    change PMF.errorProb _ (PMF.pure P) (x, T) ≤ 1 / 6
-    rw [PMF.errorProb_pure]
-    simp [hrunP]
-  exact colorPred_publicCoin_lower_bound (r := r + 1) (by omega) (le_max_right _ _) hw μP hsol
+  refine colorPred_publicCoin_lower_bound (r := r + 1) (by omega) (le_max_right _ _) hw
+    (PMF.pure (ds.toAsymProto hS r).padRound) fun x T => ?_
+  rw [PublicCoinAsym.errorProb, PMF.errorProb_pure, AsymProto.run_padRound,
+    ds.run_toAsymProto hS hrun, hds]
+  simp
 
 /-- **Exact zero-error deterministic round-elimination lower bound for Predecessor**:
 for any `1 ≤ a`, `1 ≤ b`, `r : ℕ`, if a deterministic `2 * r`-round `[a, b]`-bit Alice-first
@@ -674,73 +467,54 @@ theorem colorPred_det_lower_bound {m n a b r : ℕ} (ha : 1 ≤ a) (hb : 1 ≤ b
     (P : AsymProto (Fin (2 ^ m)) (Fin n → Fin (2 ^ m) × Bool) Bool a b (2 * r) true)
     (hP : ∀ x S, P.run x S = colorPred m n x S) :
     m < (2 * b + 1) * (2 ^ a) ^ r ∨ n < 2 * (2 ^ b) ^ r := by
-  classical
   set kA := 2 ^ a
   set kB := 2 ^ b
   have hkA_ge2 : 2 ≤ kA := by simpa using Nat.pow_le_pow_right (by omega : 1 ≤ 2) ha
   have hkB_ge2 : 2 ≤ kB := by simpa using Nat.pow_le_pow_right (by omega : 1 ≤ 2) hb
-  by_contra hnot
-  push Not at hnot
-  obtain ⟨hm_ge, hn_ge⟩ := hnot
+  by_contra! ⟨hm_ge, hn_ge⟩
   have hm0_le : predHardM kA b r ≤ m :=
     (Nat.le_add_right _ _).trans ((predHardM_le hkA_ge2 r).trans hm_ge)
-  have hn0_le : predHardN kB r ≤ n := (predHardN_le hkB_ge2 r).trans hn_ge
+  have hn0_le : predHardN kB r ≤ n :=
+    (Nat.le_of_succ_le (predHardN_add_one_le hkB_ge2 r)).trans hn_ge
   let Sent (m' n' : ℕ) := {S : Fin n' → Fin (2 ^ m') × Bool // HasZeroSentinel S}
-  have himp : ∀ (r' : ℕ)
+  suffices ∀ (r' : ℕ)
       (Q : AsymProto (Fin (2 ^ predHardM kA b r')) (Sent (predHardM kA b r') (predHardN kB r'))
         Bool a b (2 * r') true),
-      (∀ x S, Q.run x S = colorPred (predHardM kA b r') (predHardN kB r') x S.val) → False := by
-    intro r'
-    induction r' with
-    | zero =>
-        intro Q hQ
-        cases Q with
-        | output z =>
-            have hf := hQ ⟨0, Nat.two_pow_pos 1⟩
-              ⟨fun _ => (⟨0, Nat.two_pow_pos 1⟩, false), ⟨⟨0, by simp [predHardN]⟩, rfl⟩⟩
-            have ht := hQ ⟨0, Nat.two_pow_pos 1⟩
-              ⟨fun _ => (⟨0, Nat.two_pow_pos 1⟩, true), ⟨⟨0, by simp [predHardN]⟩, rfl⟩⟩
-            simp only [AsymProto.run_output, predHardM, predHardN] at hf ht
-            have h0 : colorPred 1 1 ⟨0, Nat.two_pow_pos 1⟩
-                (fun _ => (⟨0, Nat.two_pow_pos 1⟩, false)) = false := by decide
-            have h1 : colorPred 1 1 ⟨0, Nat.two_pow_pos 1⟩
-                (fun _ => (⟨0, Nat.two_pow_pos 1⟩, true)) = true := by decide
-            rw [h0] at hf
-            rw [h1] at ht
-            cases hf.symm.trans ht
-    | succ r' ih =>
-        intro Q hQ
-        dsimp only [predHardM, predHardN] at Q hQ
-        let Q_alice := Q.comap encodeBlocks
-          fun (⟨i, prev, S⟩ : PrefixBobInput kA (Fin (2 ^ (predHardM kA b r' + b)))
-            (Sent (predHardM kA b r' + b) (kB * predHardN kB r'))) =>
-            ⟨predAliceEmbedY ⟨i, prev, S.val⟩, predAliceEmbedY_hasZero _⟩
-        obtain ⟨Q_bob, hQ_bob⟩ := det_round_elim_alice_prefix (le_rfl : 2 ^ a ≤ kA)
-          (fun x (S : Sent (predHardM kA b r' + b) (kB * predHardN kB r')) =>
-            colorPred (predHardM kA b r' + b) (kB * predHardN kB r') x S.val)
-          Q_alice (fun x i S => by
-            dsimp only [Q_alice]
-            rw [AsymProto.run_comap, hQ]
-            exact colorPred_aliceEmbed x i S.property)
-        have : Nonempty (Sent (predHardM kA b r') (predHardN kB r')) :=
-          ⟨⟨fun _ => (⟨0, Nat.two_pow_pos _⟩, false), ⟨⟨0, predHardN_pos r'⟩, rfl⟩⟩⟩
-        let Q_bob' := Q_bob.comap (predBobEmbedX le_rfl)
-          fun (Svec : Fin kB → Sent (predHardM kA b r') (predHardN kB r')) =>
-            ⟨predBobEmbedY le_rfl (predHardN_pos r') (fun j => (Svec j).val),
-              predBobEmbed_hasZero le_rfl (by omega) (predHardN_pos r')
-                (fun j => (Svec j).property)⟩
-        obtain ⟨Q_next, hQ_next⟩ := det_round_elim_bob (le_rfl : 2 ^ b ≤ kB)
-          (fun x (S : Sent (predHardM kA b r') (predHardN kB r')) =>
-            colorPred (predHardM kA b r') (predHardN kB r') x S.val)
-          Q_bob' (fun j x Svec => by
-            dsimp only [Q_bob']
-            rw [AsymProto.run_comap, hQ_bob]
-            exact colorPred_bobEmbed le_rfl (predHardN_pos r') j x (Svec j).property)
-        exact ih Q_next hQ_next
-  exact himp r
-    (P.comap (predMonoEmbedX hm0_le) fun S => predMonoEmbedY hm0_le (predHardN_pos r) S.val)
-    fun x S => by
-      rw [AsymProto.run_comap, hP]
-      exact colorPred_mono_embed hm0_le (predHardN_pos r) hn0_le x S.val
+      (∀ x S, Q.run x S = colorPred (predHardM kA b r') (predHardN kB r') x S.val) → False from
+    this r (P.comap (predMonoEmbedX hm0_le) fun S => predMonoEmbedY hm0_le (predHardN_pos r) S.val)
+      fun x S => by
+        rw [AsymProto.run_comap, hP]
+        exact colorPred_mono_embed hm0_le (predHardN_pos r) hn0_le x S.val
+  intro r'
+  induction r' with
+  | zero =>
+      rintro ⟨z⟩ hQ
+      dsimp only [predHardM, predHardN] at hQ
+      have h (c : Bool) : z = c := (hQ 0 ⟨fun _ => (0, c), ⟨0, rfl⟩⟩).trans
+        (show colorPred 1 1 0 (fun _ => (0, c)) = c by cases c <;> decide)
+      exact Bool.noConfusion ((h false).symm.trans (h true))
+  | succ r' ih =>
+      intro Q hQ
+      dsimp only [predHardM, predHardN] at Q hQ
+      obtain ⟨Q_bob, hQ_bob⟩ := det_round_elim_alice_prefix (le_rfl : 2 ^ a ≤ kA)
+        (fun x (S : Sent _ _) => colorPred _ _ x S.val)
+        (Q.comap encodeBlocks fun ⟨i, prev, S⟩ =>
+          ⟨predAliceEmbedY ⟨i, prev, S.val⟩, predAliceEmbedY_hasZero _⟩)
+        fun x i S => by
+          rw [AsymProto.run_comap, hQ]
+          exact colorPred_aliceEmbed x i S.prop
+      have : Nonempty (Sent (predHardM kA b r') (predHardN kB r')) :=
+        ⟨⟨fun _ => (0, false), ⟨⟨0, predHardN_pos r'⟩, rfl⟩⟩⟩
+      obtain ⟨Q_next, hQ_next⟩ := det_round_elim_bob (le_rfl : 2 ^ b ≤ kB)
+        (fun x (S : Sent _ _) => colorPred _ _ x S.val)
+        (Q_bob.comap (predBobEmbedX le_rfl) fun Svec =>
+          ⟨predBobEmbedY le_rfl (predHardN_pos r') (fun j => (Svec j).val),
+            predBobEmbed_hasZero le_rfl (Nat.two_pow_pos b) (predHardN_pos r')
+              fun j => (Svec j).prop⟩)
+        fun j x Svec => by
+          rw [AsymProto.run_comap, hQ_bob]
+          exact colorPred_bobEmbed (S := fun j => (Svec j).val) le_rfl (predHardN_pos r') j x
+            (Svec j).prop
+      exact ih Q_next hQ_next
 
 end Cslib.Communication
