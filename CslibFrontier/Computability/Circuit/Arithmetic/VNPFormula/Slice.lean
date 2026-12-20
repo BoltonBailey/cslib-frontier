@@ -13,7 +13,6 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Ring
 
 /-!
@@ -42,7 +41,7 @@ an algebraic bilinear recurrence.
 Proofs work with the `ℕ`-indexed functions `SliceCfg.l`, `SliceCfg.r`, `SliceCfg.Wint` and
 `SliceCfg.Wleaf` rather than the `Fin`-offset fields: `SliceCfg.ofFun` builds a configuration
 from such functions and `SliceCfg.Agrees` records agreement on a sub-interval. The main identity
-expands the root indicator over root splits `m₀`. By `interval_split_unique_decomp`, nonzero
+expands the root indicator over root splits `m₀`. By `splits_of_intervalTreeWeight_ne_zero`, nonzero
 contributions at root split `m₀` come from configurations split at `m₀` (`SliceCfg.SplitsAt`),
 and those split configurations are in bijection via `SliceCfg.glue` with pairs of child
 configurations on `[a, m₀]` and `[m₀ + 1, b]`.
@@ -57,54 +56,6 @@ open Finset
 section ParseTreeSlice
 
 variable {K : Type*} [CommRing K]
-
-/-- Unique-decomposition lemma for interval-split binary trees: if every internal split `m` in
-`[a, b)` satisfies `l m ≤ m < r m` and has valid left/right child splits whenever its left/right
-sub-interval has length `≥ 2`, and some `m₀ ∈ [a, b)` spans `[a, b]`, then every `m ∈ [a, b)`
-stays inside `[a, b]`, every `m < m₀` has `r m ≤ m₀`, and every `m > m₀` has `m₀ + 1 ≤ l m`. -/
-private theorem interval_split_unique_decomp (l r : ℕ → ℕ) :
-    ∀ (len a b : ℕ), b - a = len → a < b →
-      (∀ m, a ≤ m → m < b → l m ≤ m ∧ m < r m) →
-      (∀ m, a ≤ m → m < b → l m < m →
-        ∃ mL, l m ≤ mL ∧ mL < m ∧ l mL = l m ∧ r mL = m) →
-      (∀ m, a ≤ m → m < b → m + 1 < r m →
-        ∃ mR, m + 1 ≤ mR ∧ mR < r m ∧ l mR = m + 1 ∧ r mR = r m) →
-      ∀ m₀, a ≤ m₀ → m₀ < b → l m₀ = a → r m₀ = b →
-        (∀ m, a ≤ m → m < b → a ≤ l m ∧ r m ≤ b) ∧
-        (∀ m, a ≤ m → m < m₀ → a ≤ l m ∧ r m ≤ m₀) ∧
-        (∀ m, m₀ + 1 ≤ m → m < b → m₀ + 1 ≤ l m ∧ r m ≤ b) := by
-  intro len
-  induction len using Nat.strongRecOn with
-  | ind len ih =>
-    intro a b hlen hab hbounds hL hR m₀ ham₀ hm₀b hlm₀ hrm₀
-    have hLeft : ∀ m, a ≤ m → m < m₀ → a ≤ l m ∧ r m ≤ m₀ := by
-      by_cases hlt : a < m₀
-      · obtain ⟨mL, hmLa, hmLm, hlL, hrL⟩ := hL m₀ ham₀ hm₀b (by omega)
-        rw [hlm₀] at hmLa hlL
-        have hsub := ih (m₀ - a) (by omega) a m₀ rfl hlt
-          (fun m h1 h2 => hbounds m h1 (by omega))
-          (fun m h1 h2 => hL m h1 (by omega))
-          (fun m h1 h2 => hR m h1 (by omega))
-          mL hmLa hmLm hlL hrL
-        exact hsub.1
-      · intro m h1 h2; omega
-    have hRight : ∀ m, m₀ + 1 ≤ m → m < b → m₀ + 1 ≤ l m ∧ r m ≤ b := by
-      by_cases hlt : m₀ + 1 < b
-      · obtain ⟨mR, hmRm, hmRb, hlR, hrR⟩ := hR m₀ ham₀ hm₀b (by omega)
-        rw [hrm₀] at hmRb hrR
-        have hsub := ih (b - (m₀ + 1)) (by omega) (m₀ + 1) b rfl hlt
-          (fun m h1 h2 => hbounds m (by omega) h2)
-          (fun m h1 h2 => hL m (by omega) h2)
-          (fun m h1 h2 => hR m (by omega) h2)
-          mR hmRm hmRb hlR hrR
-        exact hsub.1
-      · intro m h1 h2; omega
-    refine ⟨?_, hLeft, hRight⟩
-    intro m h1 h2
-    rcases lt_trichotomy m m₀ with hlt | rfl | hgt
-    · have h := hLeft m h1 hlt; omega
-    · omega
-    · have h := hRight m (by omega) h2; omega
 
 /-- Root-interval indicator on `[a, b]` inside a slice `(l, r, Wint, Wleaf)`. -/
 @[expose] noncomputable def intervalRootInd {W : Type*} [DecidableEq W]
@@ -133,29 +84,6 @@ theorem intervalRootInd_of_ne {W : Type*} [DecidableEq W]
       ∑ m ∈ Finset.Ico a b, if l m = a ∧ r m = b ∧ Wint m = w then 1 else 0 := by
   simp [intervalRootInd, hab]
 
-/-- A nonzero root indicator on a nondegenerate interval `[x, y]` exhibits a split spanning it. -/
-private theorem exists_split_of_intervalRootInd_ne_zero {W : Type*} [DecidableEq W]
-    {l r : ℕ → ℕ} {Wint Wleaf : ℕ → W} {x y : ℕ} {u : W}
-    (h : intervalRootInd (K := K) l r Wint Wleaf x y u ≠ 0) (hxy : x ≠ y) :
-    ∃ k, x ≤ k ∧ k < y ∧ l k = x ∧ r k = y := by
-  rw [intervalRootInd_of_ne _ _ _ _ hxy] at h
-  obtain ⟨k, hk, hne⟩ := Finset.exists_ne_zero_of_sum_ne_zero h
-  split_ifs at hne with hk'
-  · exact ⟨k, (mem_Ico.1 hk).1, (mem_Ico.1 hk).2, hk'.1, hk'.2.1⟩
-  · exact absurd rfl hne
-
-/-- A nonzero node weight at `m` exhibits a left child spanning `[l m, m]` and a right child
-spanning `[m + 1, r m]` whenever these intervals are nondegenerate. -/
-private theorem children_of_intervalNodeWeight_ne_zero {W : Type*} [Fintype W] [DecidableEq W]
-    {β : W → ℕ → ℕ → W → W → K} {l r : ℕ → ℕ} {Wint Wleaf : ℕ → W} {m : ℕ}
-    (h : intervalNodeWeight β l r Wint Wleaf m ≠ 0) :
-    (l m ≠ m → ∃ mL, l m ≤ mL ∧ mL < m ∧ l mL = l m ∧ r mL = m) ∧
-      (m + 1 ≠ r m → ∃ mR, m + 1 ≤ mR ∧ mR < r m ∧ l mR = m + 1 ∧ r mR = r m) := by
-  obtain ⟨u, -, hu⟩ := Finset.exists_ne_zero_of_sum_ne_zero h
-  obtain ⟨v, -, hv⟩ := Finset.exists_ne_zero_of_sum_ne_zero hu
-  exact ⟨exists_split_of_intervalRootInd_ne_zero (right_ne_zero_of_mul (left_ne_zero_of_mul hv)),
-    exists_split_of_intervalRootInd_ne_zero (right_ne_zero_of_mul hv)⟩
-
 /-- The root indicator on `[x, y]` only reads splits in `[x, y)` and the leaf `x`. -/
 private theorem intervalRootInd_congr {W : Type*} [DecidableEq W]
     {l r l' r' : ℕ → ℕ} {Wint Wleaf Wint' Wleaf' : ℕ → W} {x y : ℕ} (u : W)
@@ -174,14 +102,12 @@ private theorem intervalNodeWeight_congr {W : Type*} [Fintype W] [DecidableEq W]
     (hw : Set.EqOn Wint Wint' (Set.Ico lo hi)) (hleaf : Set.EqOn Wleaf Wleaf' (Set.Icc lo hi))
     (hm : m ∈ Set.Ico lo hi) (hlm : l m ∈ Set.Icc lo hi) (hrm : r m ≤ hi) :
     intervalNodeWeight β l r Wint Wleaf m = intervalNodeWeight β l' r' Wint' Wleaf' m := by
-  obtain ⟨⟨h1, h2⟩, ⟨h3, h4⟩⟩ := And.intro hm hlm
-  have hL := Set.Ico_subset_Ico h3 h2.le
-  have hR := Set.Ico_subset_Ico (show lo ≤ m + 1 by omega) hrm
-  unfold intervalNodeWeight
-  rw [← hl hm, ← hr hm, ← hw hm]
-  refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => ?_
-  rw [intervalRootInd_congr u (hl.mono hL) (hr.mono hL) (hw.mono hL) (hleaf hlm),
-    intervalRootInd_congr v (hl.mono hR) (hr.mono hR) (hw.mono hR) (hleaf ⟨by omega, by omega⟩)]
+  have hL := Set.Ico_subset_Ico hlm.1 hm.2.le
+  have hR := Set.Ico_subset_Ico (by grind : lo ≤ m + 1) hrm
+  simp only [intervalNodeWeight, ← hl hm, ← hr hm, ← hw hm]
+  exact Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by
+    rw [intervalRootInd_congr u (hl.mono hL) (hr.mono hL) (hw.mono hL) (hleaf hlm),
+      intervalRootInd_congr v (hl.mono hR) (hr.mono hR) (hw.mono hR) (hleaf (by grind))]
 
 /-- Weight of an interval parse tree on `[a, b]` without its root indicator: the node-weight and
 leaf-value products when every split of `[a, b)` is in bounds, and zero otherwise. -/
@@ -210,29 +136,10 @@ private theorem intervalTreeWeight_congr {l r l' r' : ℕ → ℕ} {Wint Wleaf W
       ∀ m, a ≤ m → m < b → l' m ≤ m ∧ m < r' m :=
     forall_congr' fun m => imp_congr_right fun h1 => imp_congr_right fun h2 => by
       rw [hl ⟨h1, h2⟩, hr ⟨h1, h2⟩]
-  simp only [intervalTreeWeight, hB, Finset.prod_congr rfl fun m hm =>
-      intervalNodeWeight_congr β hl hr hw hleaf (mem_Ico.1 hm) (hbd m (mem_Ico.1 hm)).1
-        (hbd m (mem_Ico.1 hm)).2,
+  simp only [intervalTreeWeight, hB,
+    Finset.prod_congr rfl fun m hm => intervalNodeWeight_congr β hl hr hw hleaf (mem_Ico.1 hm)
+      (hbd m (mem_Ico.1 hm)).1 (hbd m (mem_Ico.1 hm)).2,
     Finset.prod_congr rfl fun i hi => congrArg (H · 1) (hleaf (mem_Icc.1 hi))]
-
-/-- If the tree weight on `[a, b]` is nonzero and the split `m₀` spans `[a, b]`, then every split
-of `[a, m₀)` has endpoints `≤ m₀` and every split of `(m₀, b)` has endpoints `> m₀`. -/
-private theorem splits_of_intervalTreeWeight_ne_zero {l r : ℕ → ℕ} {Wint Wleaf : ℕ → W}
-    {a b m₀ : ℕ} (h : intervalTreeWeight H β l r Wint Wleaf a b ≠ 0) (hm₀ : m₀ ∈ Ico a b)
-    (hl : l m₀ = a) (hr : r m₀ = b) :
-    (∀ m, a ≤ m → m < m₀ → l m ≤ m₀ ∧ r m ≤ m₀) ∧
-      (∀ m, m₀ < m → m < b → m₀ < l m ∧ m₀ < r m) := by
-  obtain ⟨ha, hb⟩ := mem_Ico.1 hm₀
-  unfold intervalTreeWeight at h
-  split_ifs at h with hB
-  · have hch (m) (h1 : a ≤ m) (h2 : m < b) := children_of_intervalNodeWeight_ne_zero
-      fun h0 => h (by rw [Finset.prod_eq_zero (mem_Ico.2 ⟨h1, h2⟩) h0, map_zero, zero_mul])
-    obtain ⟨-, hL, hR⟩ := interval_split_unique_decomp l r (b - a) a b rfl (ha.trans_lt hb) hB
-      (fun m h1 h2 hlt => (hch m h1 h2).1 hlt.ne) (fun m h1 h2 hlt => (hch m h1 h2).2 hlt.ne)
-      m₀ ha hb hl hr
-    exact ⟨fun m h1 h2 => by have := hL m h1 h2; have := hB m h1 (by omega); omega,
-      fun m h1 h2 => by have := hR m h1 h2; have := hB m (by omega) h2; omega⟩
-  · exact absurd rfl h
 
 /-- Factorisation of a tree weight at a root split `m₀` spanning `[a, b]`. -/
 private theorem intervalTreeWeight_eq_sum_of_root {l r : ℕ → ℕ} {Wint Wleaf : ℕ → W}
@@ -247,24 +154,44 @@ private theorem intervalTreeWeight_eq_sum_of_root {l r : ℕ → ℕ} {Wint Wlea
   obtain ⟨h1, h2⟩ := mem_Ico.1 hm₀
   have hB : (∀ m, a ≤ m → m < b → l m ≤ m ∧ m < r m) ↔
       (∀ m, a ≤ m → m < m₀ → l m ≤ m ∧ m < r m) ∧
-        ∀ m, m₀ + 1 ≤ m → m < b → l m ≤ m ∧ m < r m :=
-    ⟨fun h => ⟨fun m h₁ h₂ => h m h₁ (by omega), fun m h₁ h₂ => h m (by omega) h₂⟩,
-      fun ⟨hL, hR⟩ m h₁ h₂ => by
-        rcases lt_trichotomy m m₀ with h | rfl | h
-        exacts [hL m h₁ h, by omega, hR m h h₂]⟩
-  have hnw : intervalNodeWeight β l r Wint Wleaf m₀ = ∑ u : W, ∑ v : W,
-      β w (b - a + 1) (m₀ - a + 1) u v * intervalRootInd l r Wint Wleaf a m₀ u *
-        intervalRootInd l r Wint Wleaf (m₀ + 1) b v := by
-    simp only [intervalNodeWeight, hl, hr, hw]
+        ∀ m, m₀ + 1 ≤ m → m < b → l m ≤ m ∧ m < r m := by grind
   unfold intervalTreeWeight
-  rw [← Finset.prod_Ico_consecutive _ h1 h2.le, Finset.prod_eq_prod_Ico_succ_bot h2, hnw,
+  rw [← Finset.prod_Ico_consecutive _ h1 h2.le, Finset.prod_eq_prod_Ico_succ_bot h2,
     ← Finset.Ico_add_one_right_eq_Icc a b,
     ← Finset.prod_Ico_consecutive _ (show a ≤ m₀ + 1 by omega) (show m₀ + 1 ≤ b + 1 by omega),
     Finset.Ico_add_one_right_eq_Icc, Finset.Ico_add_one_right_eq_Icc]
-  simp only [hB, ite_and]
+  simp only [intervalNodeWeight, hl, hr, hw, hB, ite_and]
   split_ifs <;> simp only [map_mul, map_sum, mul_zero, zero_mul, Finset.sum_const_zero,
     Finset.sum_mul, Finset.mul_sum]
   exact Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by ring
+
+/-- If the tree weight on `[a, b]` is nonzero and the split `m₀` spans `[a, b]`, then every split
+of `[a, m₀)` has endpoints `≤ m₀` and every split of `(m₀, b)` has endpoints `> m₀`. -/
+private theorem splits_of_intervalTreeWeight_ne_zero {l r : ℕ → ℕ} {Wint Wleaf : ℕ → W}
+    {a b m₀ : ℕ} (h : intervalTreeWeight H β l r Wint Wleaf a b ≠ 0) (hm₀ : m₀ ∈ Ico a b)
+    (hl : l m₀ = a) (hr : r m₀ = b) :
+    ∀ m, a ≤ m → m < b → (a ≤ l m ∧ r m ≤ b) ∧ (m < m₀ → l m ≤ m₀ ∧ r m ≤ m₀) ∧
+      (m₀ < m → m₀ < l m ∧ m₀ < r m) := by
+  induction hlen : b - a using Nat.strongRecOn generalizing a b m₀ with | ind len ih =>
+  intro m h1 h2
+  obtain ⟨ha, hb⟩ := mem_Ico.1 hm₀
+  have hB : l m ≤ m ∧ m < r m := Classical.byContradiction fun h0 =>
+    h (ite_eq_right_iff.mpr fun h' => absurd (h' m h1 h2) h0)
+  rw [intervalTreeWeight_eq_sum_of_root H β hm₀ hl hr rfl] at h
+  obtain ⟨u, -, hu⟩ := Finset.exists_ne_zero_of_sum_ne_zero h
+  obtain ⟨v, -, hv⟩ := Finset.exists_ne_zero_of_sum_ne_zero hu
+  have hsub {x y : ℕ} {z : W} (hlen' : y - x < len) (hx : x ≤ m) (hy : m < y)
+      (hroot : intervalRootInd (K := K) l r Wint Wleaf x y z ≠ 0)
+      (htree : intervalTreeWeight H β l r Wint Wleaf x y ≠ 0) : x ≤ l m ∧ r m ≤ y := by
+    rw [intervalRootInd_of_ne _ _ _ _ (by omega)] at hroot
+    obtain ⟨k, hk, hkne⟩ := Finset.exists_ne_zero_of_sum_ne_zero hroot
+    split_ifs at hkne with hk'
+    exacts [(ih (y - x) hlen' htree hk hk'.1 hk'.2.1 rfl m hx hy).1, absurd rfl hkne]
+  have hL : m < m₀ → a ≤ l m ∧ r m ≤ m₀ := fun hlt =>
+    hsub (z := u) (by omega) h1 hlt (fun h0 => hv (by simp [h0])) (fun h0 => hv (by simp [h0]))
+  have hR : m₀ < m → m₀ + 1 ≤ l m ∧ r m ≤ b := fun hgt =>
+    hsub (z := v) (by omega) hgt h2 (fun h0 => hv (by simp [h0])) (fun h0 => hv (by simp [h0]))
+  grind
 
 end TreeWeight
 
@@ -357,24 +284,13 @@ variable {W : Type*} {a b : ℕ}
 /-- Induced endpoints of splits in `[a, b)` lie in `[a, b]`. -/
 private theorem l_r_mem (c : SliceCfg W a b) {m : ℕ} (hm : m ∈ Set.Ico a b) :
     c.l m ∈ Set.Icc a b ∧ c.r m ∈ Set.Icc a b := by
-  obtain ⟨h1, h2⟩ := hm
-  have := (c.lOff ⟨m - a, by omega⟩).isLt
-  have := (c.rOff ⟨m - a, by omega⟩).isLt
-  rw [c.l_apply_of_mem h1 h2, c.r_apply_of_mem h1 h2, Set.mem_Icc, Set.mem_Icc]
-  omega
+  grind [SliceCfg.l, SliceCfg.r]
 
 /-- `inBounds` stated through the induced endpoint functions. -/
 private theorem inBounds_iff (c : SliceCfg W a b) :
-    c.inBounds ↔ ∀ m, a ≤ m → m < b → c.l m ≤ m ∧ m < c.r m := by
-  refine ⟨fun h m h1 h2 => ?_, fun h j => ?_⟩
-  · have := h ⟨m - a, by omega⟩
-    rw [c.l_apply_of_mem h1 h2, c.r_apply_of_mem h1 h2]
-    dsimp only at this
-    omega
-  · have := h (a + j) (by omega) (by omega)
-    rw [c.l_apply_of_mem (by omega) (by omega), c.r_apply_of_mem (by omega) (by omega)] at this
-    simp only [Nat.add_sub_cancel_left, Fin.eta] at this
-    omega
+    c.inBounds ↔ ∀ m, a ≤ m → m < b → c.l m ≤ m ∧ m < c.r m :=
+  ⟨fun h m h1 h2 => by grind [h ⟨m - a, by omega⟩, SliceCfg.l, SliceCfg.r],
+   fun h j => by grind [h (a + j) (by omega) (by omega), SliceCfg.l, SliceCfg.r]⟩
 
 /-- The slice configuration on `[a, b]` reading endpoints and labels from `ℕ`-indexed data, with
 endpoints clamped into `[a, b]`. -/
@@ -409,38 +325,17 @@ private theorem Agrees.symm {a' b' : ℕ} {c : SliceCfg W a b} {c' : SliceCfg W 
 private theorem eq_of_agrees {c c' : SliceCfg W a b} (hab : a ≤ b)
     (h : c.Agrees c'.l c'.r c'.Wint c'.Wleaf a b) : c = c' := by
   ext j
-  · have := h.l (x := a + j) ⟨by omega, by omega⟩
-    rw [c.l_apply_of_mem (by omega) (by omega), c'.l_apply_of_mem (by omega) (by omega)] at this
-    simpa only [Nat.add_sub_cancel_left, Fin.eta, Nat.add_left_cancel_iff] using this
-  · have := h.r (x := a + j) ⟨by omega, by omega⟩
-    rw [c.r_apply_of_mem (by omega) (by omega), c'.r_apply_of_mem (by omega) (by omega)] at this
-    simpa only [Nat.add_sub_cancel_left, Fin.eta, Nat.add_left_cancel_iff] using this
-  · have := h.wint (x := a + j) ⟨by omega, by omega⟩
-    rw [c.Wint_apply_of_mem (by omega) (by omega),
-      c'.Wint_apply_of_mem (by omega) (by omega)] at this
-    simpa only [Nat.add_sub_cancel_left, Fin.eta] using this
-  · have := h.wleaf (x := a + j) ⟨by omega, by omega⟩
-    rw [c.Wleaf_apply_of_mem (by omega) (by omega),
-      c'.Wleaf_apply_of_mem (by omega) (by omega)] at this
-    simpa only [Nat.add_sub_cancel_left, Fin.eta] using this
+  · grind [SliceCfg.l, h.l (x := a + j) ⟨by omega, by omega⟩]
+  · grind [SliceCfg.r, h.r (x := a + j) ⟨by omega, by omega⟩]
+  · grind [SliceCfg.Wint, h.wint (x := a + j) ⟨by omega, by omega⟩]
+  · grind [SliceCfg.Wleaf, h.wleaf (x := a + j) ⟨by omega, by omega⟩]
 
 /-- `ofFun` induces the given functions wherever their endpoints already lie in `[a, b]`. -/
 private theorem agrees_ofFun {l r : ℕ → ℕ} {Wint Wleaf : ℕ → W}
     (hbd : ∀ m ∈ Set.Ico a b, l m ∈ Set.Icc a b ∧ r m ∈ Set.Icc a b) :
     (ofFun a b l r Wint Wleaf).Agrees l r Wint Wleaf a b := by
-  refine ⟨fun m hm => ?_, fun m hm => ?_, fun m hm => ?_, fun i hi => ?_⟩
-  · have := hbd m hm
-    rw [l_apply_of_mem _ hm.1 hm.2]
-    simp only [ofFun, Nat.add_sub_cancel' hm.1, Set.mem_Icc] at this ⊢
-    omega
-  · have := hbd m hm
-    rw [r_apply_of_mem _ hm.1 hm.2]
-    simp only [ofFun, Nat.add_sub_cancel' hm.1, Set.mem_Icc] at this ⊢
-    omega
-  · rw [Wint_apply_of_mem _ hm.1 hm.2]
-    simp only [ofFun, Nat.add_sub_cancel' hm.1]
-  · rw [Wleaf_apply_of_mem _ hi.1 hi.2]
-    simp only [ofFun, Nat.add_sub_cancel' hi.1]
+  refine ⟨fun _ _ => ?_, fun _ _ => ?_, fun _ _ => ?_, fun _ _ => ?_⟩ <;>
+    grind [SliceCfg.l, SliceCfg.r, SliceCfg.Wint, SliceCfg.Wleaf, ofFun]
 
 section Weight
 
@@ -452,9 +347,9 @@ private theorem weight_eq_of_agrees (u : W) {c : SliceCfg W a b} {l r : ℕ → 
     {Wint Wleaf : ℕ → W} (hab : a ≤ b) (h : c.Agrees l r Wint Wleaf a b) :
     c.weight H β u = algebraMap K P (intervalRootInd l r Wint Wleaf a b u) *
       intervalTreeWeight H β l r Wint Wleaf a b := by
-  have hroot := intervalRootInd_congr (K := K) u h.l h.r h.wint (h.wleaf ⟨le_rfl, hab⟩)
-  rw [← hroot, ← intervalTreeWeight_congr H β h.l h.r h.wint h.wleaf fun m hm =>
-    ⟨(c.l_r_mem hm).1, (c.l_r_mem hm).2.2⟩]
+  rw [← intervalRootInd_congr (K := K) u h.l h.r h.wint (h.wleaf ⟨le_rfl, hab⟩),
+    ← intervalTreeWeight_congr H β h.l h.r h.wint h.wleaf fun m hm =>
+      ⟨(c.l_r_mem hm).1, (c.l_r_mem hm).2.2⟩]
   simp only [weight, intervalTreeWeight, c.inBounds_iff]
   split_ifs
   exacts [by rw [map_mul, mul_assoc], (mul_zero _).symm]
@@ -470,61 +365,26 @@ private structure SplitsAt (c : SliceCfg W a b) (m₀ : ℕ) (w : W) : Prop wher
 private theorem agrees_ofFun_left {m₀ : ℕ} {w : W} {c : SliceCfg W a b} (hc : c.SplitsAt m₀ w)
     (hm₀ : m₀ < b) :
     (ofFun a m₀ c.l c.r c.Wint c.Wleaf).Agrees c.l c.r c.Wint c.Wleaf a m₀ :=
-  agrees_ofFun fun m hm => by
-    have := c.l_r_mem (m := m) ⟨hm.1, hm.2.trans hm₀⟩
-    have := hc.left m hm.1 hm.2
-    simp only [Set.mem_Icc] at *
-    omega
+  agrees_ofFun fun m hm => by grind [c.l_r_mem (m := m) ⟨hm.1, hm.2.trans hm₀⟩, hc.left m hm.1 hm.2]
 
 private theorem agrees_ofFun_right {m₀ : ℕ} {w : W} {c : SliceCfg W a b} (hc : c.SplitsAt m₀ w)
     (hm₀ : a ≤ m₀) :
     (ofFun (m₀ + 1) b c.l c.r c.Wint c.Wleaf).Agrees c.l c.r c.Wint c.Wleaf (m₀ + 1) b :=
   agrees_ofFun fun m hm => by
-    have := hm.1
-    have := c.l_r_mem (m := m) ⟨by omega, hm.2⟩
-    have := hc.right m hm.1 hm.2
-    simp only [Set.mem_Icc] at *
-    omega
-
-omit [Nonempty W] in
-private theorem eqOn_Ico_of_split {α : Type*} {f g : ℕ → α} {m₀ : ℕ} (hf : f m₀ = g m₀)
-    (hL : Set.EqOn f g (Set.Ico a m₀)) (hR : Set.EqOn f g (Set.Ico (m₀ + 1) b)) :
-    Set.EqOn f g (Set.Ico a b) := fun m hm => by
-  rcases lt_trichotomy m m₀ with h | rfl | h
-  exacts [hL ⟨hm.1, h⟩, hf, hR ⟨h, hm.2⟩]
+    grind [c.l_r_mem (m := m) ⟨(hm₀.trans_lt hm.1).le, hm.2⟩, hc.right m hm.1 hm.2]
 
 /-- Two configurations with the same root split `m₀` agreeing on both sides of `m₀` are equal. -/
 private theorem eq_of_splitsAt {m₀ : ℕ} {w : W} {c c' : SliceCfg W a b} (hab : a ≤ b)
     (hc : c.SplitsAt m₀ w) (hc' : c'.SplitsAt m₀ w) (hL : c.Agrees c'.l c'.r c'.Wint c'.Wleaf a m₀)
     (hR : c.Agrees c'.l c'.r c'.Wint c'.Wleaf (m₀ + 1) b) : c = c' := by
-  refine eq_of_agrees hab ⟨eqOn_Ico_of_split (hc.root.1.trans hc'.root.1.symm) hL.l hR.l,
-    eqOn_Ico_of_split (hc.root.2.1.trans hc'.root.2.1.symm) hL.r hR.r, eqOn_Ico_of_split
-    (hc.root.2.2.trans hc'.root.2.2.symm) hL.wint hR.wint, fun i hi => ?_⟩
-  rcases le_or_gt i m₀ with h | h
-  exacts [hL.wleaf ⟨hi.1, h⟩, hR.wleaf ⟨h, hi.2⟩]
+  have ⟨hlL, hrL, hwiL, hwlL⟩ := hL
+  have ⟨hlR, hrR, hwiR, hwlR⟩ := hR
+  refine eq_of_agrees hab ⟨fun _ _ => ?_, fun _ _ => ?_, fun _ _ => ?_, fun _ _ => ?_⟩ <;>
+    grind [hc.root, hc'.root, Set.EqOn]
 
 /-- The function equal to `f` below `m₀`, to `x` at `m₀` and to `g` above `m₀`. -/
 private def pieceAt {α : Type*} (m₀ : ℕ) (f : ℕ → α) (x : α) (g : ℕ → α) (m : ℕ) : α :=
   if m < m₀ then f m else if m = m₀ then x else g m
-
-omit [Nonempty W] in
-private theorem pieceAt_of_lt {α : Type*} {m₀ m : ℕ} {f g : ℕ → α} {x : α} (h : m < m₀) :
-    pieceAt m₀ f x g m = f m := ite_eq_left h
-
-omit [Nonempty W] in
-private theorem pieceAt_self {α : Type*} {m₀ : ℕ} {f g : ℕ → α} {x : α} :
-    pieceAt m₀ f x g m₀ = x := by simp [pieceAt]
-
-omit [Nonempty W] in
-private theorem pieceAt_of_le {α : Type*} {m₀ m : ℕ} {f g : ℕ → α} (h : m ≤ m₀) :
-    pieceAt m₀ f (f m₀) g m = f m := by
-  rcases h.lt_or_eq with h | rfl
-  exacts [pieceAt_of_lt h, pieceAt_self]
-
-omit [Nonempty W] in
-private theorem pieceAt_of_gt {α : Type*} {m₀ m : ℕ} {f g : ℕ → α} {x : α} (h : m₀ < m) :
-    pieceAt m₀ f x g m = g m := by
-  simp [pieceAt, h.not_gt, h.ne']
 
 /-- Glue configurations on `[a, m₀]` and `[m₀ + 1, b]` under a root split `m₀` labelled `w`. -/
 private noncomputable def glue (m₀ : ℕ) (w : W) (cL : SliceCfg W a m₀)
@@ -539,31 +399,19 @@ private theorem glue_spec {m₀ : ℕ} (w : W) (cL : SliceCfg W a m₀) (cR : Sl
       (glue m₀ w cL cR).Agrees cL.l cL.r cL.Wint cL.Wleaf a m₀ ∧
       (glue m₀ w cL cR).Agrees cR.l cR.r cR.Wint cR.Wleaf (m₀ + 1) b := by
   obtain ⟨h1, h2⟩ := hm₀
-  have hA : (glue m₀ w cL cR).Agrees _ _ _ _ a b := agrees_ofFun fun m hm => by
-    rcases lt_trichotomy m m₀ with h | rfl | h
-    · have := cL.l_r_mem ⟨hm.1, h⟩
-      simp only [pieceAt_of_lt h, Set.mem_Icc] at this ⊢
-      omega
-    · simp only [pieceAt_self, Set.mem_Icc]
-      omega
-    · have := cR.l_r_mem ⟨h, hm.2⟩
-      simp only [pieceAt_of_gt h, Set.mem_Icc] at this ⊢
-      omega
-  refine ⟨⟨⟨(hA.l ⟨h1, h2⟩).trans pieceAt_self, (hA.r ⟨h1, h2⟩).trans pieceAt_self,
-      (hA.wint ⟨h1, h2⟩).trans pieceAt_self⟩, fun m h₁ h₂ => ?_, fun m h₁ h₂ => ?_⟩,
-    ⟨fun m hm => (hA.l ⟨hm.1, hm.2.trans h2⟩).trans (pieceAt_of_lt hm.2),
-      fun m hm => (hA.r ⟨hm.1, hm.2.trans h2⟩).trans (pieceAt_of_lt hm.2),
-      fun m hm => (hA.wint ⟨hm.1, hm.2.trans h2⟩).trans (pieceAt_of_lt hm.2),
-      fun i hi => (hA.wleaf ⟨hi.1, hi.2.trans h2.le⟩).trans (pieceAt_of_le hi.2)⟩,
-    ⟨fun m hm => (hA.l ⟨(h1.trans_lt hm.1).le, hm.2⟩).trans (pieceAt_of_gt hm.1),
-      fun m hm => (hA.r ⟨(h1.trans_lt hm.1).le, hm.2⟩).trans (pieceAt_of_gt hm.1),
-      fun m hm => (hA.wint ⟨(h1.trans_lt hm.1).le, hm.2⟩).trans (pieceAt_of_gt hm.1),
-      fun i hi => (hA.wleaf ⟨(h1.trans_lt hi.1).le, hi.2⟩).trans (pieceAt_of_gt hi.1)⟩⟩
-  · rw [hA.l ⟨h₁, h₂.trans h2⟩, hA.r ⟨h₁, h₂.trans h2⟩, pieceAt_of_lt h₂, pieceAt_of_lt h₂]
-    exact ⟨(cL.l_r_mem ⟨h₁, h₂⟩).1.2, (cL.l_r_mem ⟨h₁, h₂⟩).2.2⟩
-  · rw [hA.l ⟨(h1.trans_lt h₁).le, h₂⟩, hA.r ⟨(h1.trans_lt h₁).le, h₂⟩, pieceAt_of_gt h₁,
-      pieceAt_of_gt h₁]
-    exact ⟨(cR.l_r_mem ⟨h₁, h₂⟩).1.1, (cR.l_r_mem ⟨h₁, h₂⟩).2.1⟩
+  have hglue : (glue m₀ w cL cR).Agrees _ _ _ _ a b :=
+    agrees_ofFun fun m hm => by
+      rcases lt_trichotomy m m₀ with hlt | rfl | hgt
+      · grind [pieceAt, cL.l_r_mem ⟨hm.1, hlt⟩]
+      · grind [pieceAt]
+      · grind [pieceAt, cR.l_r_mem ⟨hgt, hm.2⟩]
+  have ⟨hl, hr, hwi, hwl⟩ := hglue
+  refine ⟨⟨⟨?_, ?_, ?_⟩,
+    fun m h₁ h₂ => by grind [pieceAt, Set.EqOn, cL.l_r_mem ⟨h₁, h₂⟩],
+    fun m h₁ h₂ => by grind [pieceAt, Set.EqOn, cR.l_r_mem ⟨h₁, h₂⟩]⟩,
+    ⟨fun _ _ => ?_, fun _ _ => ?_, fun _ _ => ?_, fun _ _ => ?_⟩,
+    ⟨fun _ _ => ?_, fun _ _ => ?_, fun _ _ => ?_, fun _ _ => ?_⟩⟩ <;>
+    grind [pieceAt, Set.EqOn]
 
 variable [Fintype W] [DecidableEq W] {P : Type*} [CommRing P] [Algebra K P]
   (H : W → ℕ → P) (β : W → ℕ → ℕ → W → W → K)
@@ -579,28 +427,28 @@ private theorem sum_rootAt_eq {m₀ : ℕ} (w : W) (hm₀ : m₀ ∈ Ico a b) :
       algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) * p.1.weight H β u * p.2.weight H β v := by
   classical
   obtain ⟨h1, h2⟩ := mem_Ico.1 hm₀
-  -- Only configurations split at `m₀` contribute.
-  rw [← Finset.sum_filter_of_ne (p := (·.SplitsAt m₀ w)) fun c _ hc => ?_]
-  · refine (Finset.sum_nbij' (fun p => glue m₀ w p.1 p.2)
-      (fun c => (ofFun a m₀ c.l c.r c.Wint c.Wleaf, ofFun (m₀ + 1) b c.l c.r c.Wint c.Wleaf))
-      (fun p _ => mem_filter.2 ⟨mem_univ _, (glue_spec w p.1 p.2 ⟨h1, h2⟩).1⟩)
-      (fun _ _ => mem_univ _) (fun p _ => ?_) (fun c hc => ?_) (fun p _ => ?_)).symm
-    · obtain ⟨hg, hL, hR⟩ := glue_spec w p.1 p.2 ⟨h1, h2⟩
-      exact Prod.ext (eq_of_agrees h1 ((agrees_ofFun_left hg h2).trans hL))
-        (eq_of_agrees h2 ((agrees_ofFun_right hg h1).trans hR))
-    · have hc := (mem_filter.1 hc).2
-      obtain ⟨hg, hL, hR⟩ := glue_spec w (ofFun a m₀ c.l c.r c.Wint c.Wleaf)
-        (ofFun (m₀ + 1) b c.l c.r c.Wint c.Wleaf) ⟨h1, h2⟩
-      exact eq_of_splitsAt (h1.trans h2.le) hg hc (hL.trans (agrees_ofFun_left hc h2))
-        (hR.trans (agrees_ofFun_right hc h1))
-    · obtain ⟨hg, hL, hR⟩ := glue_spec w p.1 p.2 ⟨h1, h2⟩
-      simp only [hg.root, and_self, ↓reduceIte,
-        intervalTreeWeight_eq_sum_of_root H β hm₀ hg.root.1 hg.root.2.1 hg.root.2.2,
-        weight_eq_of_agrees H β _ h1 hL.symm, weight_eq_of_agrees H β _ h2 hR.symm]
-  · split_ifs at hc with hroot
-    · obtain ⟨hL, hR⟩ := splits_of_intervalTreeWeight_ne_zero H β hc hm₀ hroot.1 hroot.2.1
-      exact ⟨hroot, hL, hR⟩
-    · exact absurd rfl hc
+  rw [← Finset.sum_filter_of_ne (p := (·.SplitsAt m₀ w)) fun c _ hc => by
+    split_ifs at hc with hroot
+    · have hs := splits_of_intervalTreeWeight_ne_zero H β hc hm₀ hroot.1 hroot.2.1
+      exact ⟨hroot, fun m h₁ h₂ => (hs m h₁ (h₂.trans h2)).2.1 h₂,
+        fun m h₁ h₂ => (hs m (h1.trans h₁.le) h₂).2.2 h₁⟩
+    · exact absurd rfl hc]
+  refine (Finset.sum_nbij' (fun p => glue m₀ w p.1 p.2)
+    (fun c => (ofFun a m₀ c.l c.r c.Wint c.Wleaf, ofFun (m₀ + 1) b c.l c.r c.Wint c.Wleaf))
+    (fun p _ => mem_filter.2 ⟨mem_univ _, (glue_spec w p.1 p.2 ⟨h1, h2⟩).1⟩)
+    (fun _ _ => mem_univ _) (fun p _ => ?_) (fun c hc => ?_) (fun p _ => ?_)).symm
+  · obtain ⟨hg, hL, hR⟩ := glue_spec w p.1 p.2 ⟨h1, h2⟩
+    exact Prod.ext (eq_of_agrees h1 ((agrees_ofFun_left hg h2).trans hL))
+      (eq_of_agrees h2 ((agrees_ofFun_right hg h1).trans hR))
+  · have hc := (mem_filter.1 hc).2
+    obtain ⟨hg, hL, hR⟩ := glue_spec w (ofFun a m₀ c.l c.r c.Wint c.Wleaf)
+      (ofFun (m₀ + 1) b c.l c.r c.Wint c.Wleaf) ⟨h1, h2⟩
+    exact eq_of_splitsAt (h1.trans h2.le) hg hc (hL.trans (agrees_ofFun_left hc h2))
+      (hR.trans (agrees_ofFun_right hc h1))
+  · obtain ⟨hg, hL, hR⟩ := glue_spec w p.1 p.2 ⟨h1, h2⟩
+    simp only [hg.root, and_self, ↓reduceIte,
+      intervalTreeWeight_eq_sum_of_root H β hm₀ hg.root.1 hg.root.2.1 hg.root.2.2,
+      weight_eq_of_agrees H β _ h1 hL.symm, weight_eq_of_agrees H β _ h2 hR.symm]
 
 end SliceCfg
 
@@ -617,46 +465,37 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
   classical
   induction hlen : b - a using Nat.strongRecOn generalizing a b w with | ind len ih => ?_
   subst hlen
-  have hweight (c : SliceCfg W a b) (u : W) := SliceCfg.weight_eq_of_agrees H β u hab
-    (c := c) ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
   rcases hab.eq_or_lt with rfl | hab'
-  · -- A single leaf: only the configuration whose leaf is labelled `w` contributes.
-    let c₀ : SliceCfg W a a := .ofFun a a id id (fun _ => w) fun _ => w
-    have hc₀ : c₀.Wleaf a = w := (SliceCfg.agrees_ofFun fun _ hm => absurd hm.2 hm.1.not_gt).wleaf
-      ⟨le_rfl, le_rfl⟩
-    have hT (c : SliceCfg W a a) : intervalTreeWeight H β c.l c.r c.Wint c.Wleaf a a =
-        H (c.Wleaf a) 1 := by
-      rw [intervalTreeWeight, ite_eq_left fun m h1 h2 => absurd h2 h1.not_gt]
-      simp
+  · let c₀ : SliceCfg W a a := ⟨fun j => absurd j.isLt (by omega),
+      fun j => absurd j.isLt (by omega), fun j => absurd j.isLt (by omega), fun _ => w⟩
     rw [Nat.sub_self, Finset.sum_eq_single c₀ (fun c _ hc => ?_) (by simp)]
-    · simp [hweight, hT, intervalRootInd_self, hc₀]
-    · have hne : c.Wleaf a ≠ w := fun h => hc <| SliceCfg.eq_of_agrees le_rfl
-        ⟨fun _ hm => absurd hm.2 hm.1.not_gt, fun _ hm => absurd hm.2 hm.1.not_gt,
-          fun _ hm => absurd hm.2 hm.1.not_gt, fun i hi => by
-            rw [le_antisymm hi.2 hi.1, h, hc₀]⟩
-      simp [hweight, intervalRootInd_self, hne]
-  -- Expand the root indicator over the root split `m₀`, then split the configuration there.
+    · simp [SliceCfg.weight, SliceCfg.inBounds, intervalRootInd_self, SliceCfg.Wleaf, c₀]
+    · have hne : c.wLeaf 0 ≠ w := fun h => hc <| by
+        ext j <;> first
+          | exact absurd j.isLt (by omega)
+          | simpa [show j = 0 from Fin.ext (by omega)] using h
+      simp [SliceCfg.weight, intervalRootInd_self, SliceCfg.Wleaf, hne]
   calc ∑ c : SliceCfg W a b, c.weight H β w
       = ∑ m₀ ∈ Ico a b, ∑ c : SliceCfg W a b,
           if c.l m₀ = a ∧ c.r m₀ = b ∧ c.Wint m₀ = w then
             intervalTreeWeight H β c.l c.r c.Wint c.Wleaf a b else 0 := by
         rw [Finset.sum_comm]
         refine Finset.sum_congr rfl fun c _ => ?_
-        rw [hweight, intervalRootInd_of_ne _ _ _ _ hab'.ne, map_sum, Finset.sum_mul]
+        rw [SliceCfg.weight_eq_of_agrees H β w hab'.le ⟨fun _ _ => rfl, fun _ _ => rfl,
+          fun _ _ => rfl, fun _ _ => rfl⟩, intervalRootInd_of_ne _ _ _ _ hab'.ne,
+          map_sum, Finset.sum_mul]
         exact Finset.sum_congr rfl fun m₀ _ => by split_ifs <;> simp
     _ = ∑ m₀ ∈ Ico a b, ∑ u : W, ∑ v : W,
-          algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) * H u (m₀ - a + 1) * H v (b - m₀) := by
-        refine Finset.sum_congr rfl fun m₀ hm₀ => ?_
-        obtain ⟨h1, h2⟩ := mem_Ico.1 hm₀
-        rw [SliceCfg.sum_rootAt_eq H β w hm₀, show b - m₀ = b - (m₀ + 1) + 1 by omega]
-        have hL (u : W) := (ih (m₀ - a) (by omega) h1 u rfl).symm
-        have hR (v : W) := (ih (b - (m₀ + 1)) (by omega) h2 v rfl).symm
-        sum_ring [Fintype.sum_prod_type, hL, hR]
+          algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) * H u (m₀ - a + 1) * H v (b - m₀) :=
+        Finset.sum_congr rfl fun m₀ hm₀ => by
+          obtain ⟨h1, h2⟩ := mem_Ico.1 hm₀
+          rw [SliceCfg.sum_rootAt_eq H β w hm₀, show b - m₀ = b - (m₀ + 1) + 1 by omega]
+          sum_ring [Fintype.sum_prod_type, fun u => (ih (m₀ - a) (by omega) h1 u rfl).symm,
+            fun v => (ih (b - (m₀ + 1)) (by omega) h2 v rfl).symm]
     _ = H w (b - a + 1) := by
         rw [hrec w (by omega)]
-        refine Finset.sum_nbij' (· - a + 1) (· + a - 1) ?_ ?_ ?_ ?_ ?_ <;>
-          intro m hm <;> simp only [mem_Ico] at hm ⊢ <;> try omega
-        rw [show b - a + 1 - (m - a + 1) = b - m by omega]
+        exact Finset.sum_nbij' (· - a + 1) (· + a - 1) (by grind) (by grind) (by grind) (by grind)
+          fun m hm => by rw [show b - a + 1 - (m - a + 1) = b - m by grind]
 
 end ParseTreeSlice
 

@@ -102,64 +102,13 @@ with `(i, k)` entry `(p k).comp (C (ω ^ i) * X)`. -/
 private theorem coeff_comp_C_mul_X (p : F[X]) (c : F) (n : ℕ) :
     (p.comp (Polynomial.C c * Polynomial.X)).coeff n = p.coeff n * c ^ n := by
   induction p using Polynomial.induction_on' with
-  | add p q hp hq =>
-    rw [Polynomial.add_comp, Polynomial.coeff_add, Polynomial.coeff_add, hp, hq, add_mul]
+  | add p q hp hq => simp [Polynomial.add_comp, hp, hq, add_mul]
   | monomial k a =>
     rw [Polynomial.monomial_comp, mul_pow, ← Polynomial.C_pow, ← mul_assoc, ← Polynomial.C_mul,
       Polynomial.coeff_C_mul_X_pow, Polynomial.coeff_monomial]
-    by_cases h : k = n
-    · subst h; simp
-    · simp [Ne.symm h]
-
-private theorem natDegree_comp_C_mul_X_le (p : F[X]) (c : F) :
-    (p.comp (Polynomial.C c * Polynomial.X)).natDegree ≤ p.natDegree := by
-  refine Polynomial.natDegree_le_iff_coeff_eq_zero.2 fun n hn => ?_
-  rw [coeff_comp_C_mul_X, Polynomial.coeff_eq_zero_of_natDegree_lt hn, zero_mul]
-
-private theorem natDegree_lt_of_coeff_eq_zero {p : F[X]} {N : ℕ}
-    (hp : p ≠ 0) (h : ∀ d, N ≤ d → p.coeff d = 0) : p.natDegree < N := by
-  by_contra hle
-  push Not at hle
-  exact Polynomial.leadingCoeff_ne_zero.2 hp (h p.natDegree hle)
+    split_ifs <;> grind
 
 /-! ### Folded Wronskian non-vanishing and rank condensation -/
-
-private theorem linearIndependent_update_sub_smul {m : ℕ} {p : Fin m → F[X]}
-    (hp : LinearIndependent F p) {j k : Fin m} (hjk : j ≠ k) (c : F) :
-    LinearIndependent F (Function.update p k (p k - c • p j)) := by
-  classical
-  rw [Fintype.linearIndependent_iff] at hp ⊢
-  intro g hg
-  have hsum : ∑ i : Fin m, (g i - if i = j then g k * c else 0) • p i =
-      ∑ i : Fin m, g i • Function.update p k (p k - c • p j) i := by
-    rw [Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ k) (fun i x => g i • x)]
-    simp only [sub_smul, Finset.sum_sub_distrib, ite_smul, zero_smul, Finset.sum_ite_eq',
-      Finset.mem_univ, ↓reduceIte, smul_sub, mul_smul]
-    abel
-  have h0 := hp _ (hsum.trans hg)
-  have hk0 : g k = 0 := by simpa [hjk.symm] using h0 k
-  intro i
-  simpa [hk0] using h0 i
-
-private theorem det_foldedWronskianPolyMatrix_update_sub (ω : F) {m : ℕ} (p : Fin m → F[X])
-    {j k : Fin m} (hjk : j ≠ k) (c : F) :
-    (foldedWronskianPolyMatrix ω (Function.update p k (p k - c • p j))).det =
-      (foldedWronskianPolyMatrix ω p).det := by
-  classical
-  have hcol : foldedWronskianPolyMatrix ω (Function.update p k (p k - c • p j)) =
-      (foldedWronskianPolyMatrix ω p).updateCol k fun i =>
-        foldedWronskianPolyMatrix ω p i k +
-          (-Polynomial.C c) • foldedWronskianPolyMatrix ω p i j := by
-    refine Matrix.ext fun i l => ?_
-    by_cases hlk : l = k
-    · subst hlk
-      simp only [foldedWronskianPolyMatrix, Matrix.of_apply, Matrix.updateCol_self,
-        Function.update_self, Polynomial.sub_comp, Polynomial.smul_eq_C_mul, Polynomial.mul_comp,
-        Polynomial.C_comp, smul_eq_mul]
-      rw [sub_eq_add_neg, neg_mul]
-    · simp [foldedWronskianPolyMatrix, hlk]
-  rw [hcol]
-  exact Matrix.det_updateCol_add_smul_self _ hjk.symm (-Polynomial.C c)
 
 private theorem det_foldedWronskianPolyMatrix_ne_zero_of_distinct_deg {N m : ℕ} {ω : F}
     (hω : Function.Injective (fun j : Fin N => ω ^ (j : ℕ)))
@@ -167,45 +116,28 @@ private theorem det_foldedWronskianPolyMatrix_ne_zero_of_distinct_deg {N m : ℕ
     (hp_inj : Function.Injective fun k => (p k).natDegree) :
     (foldedWronskianPolyMatrix ω p).det ≠ 0 := by
   let d : Fin m → ℕ := fun k => (p k).natDegree
-  set S := ∑ k : Fin m, d k
-  have hcoeff :
-      (foldedWronskianPolyMatrix ω p).det.coeff S =
-        (∏ k : Fin m, (p k).leadingCoeff) *
-          (Matrix.vandermonde (fun k : Fin m => ω ^ d k))ᵀ.det := by
-    rw [Matrix.det_apply, Polynomial.finsetSum_coeff]
-    have hterm : ∀ σ : Equiv.Perm (Fin m),
-        (Equiv.Perm.sign σ • ∏ k : Fin m, foldedWronskianPolyMatrix ω p (σ k) k).coeff S =
-          (∏ k : Fin m, (p k).leadingCoeff) *
-            (Equiv.Perm.sign σ • ∏ k : Fin m, (ω ^ d k) ^ (σ k : ℕ)) := by
-      intro σ
-      rw [Units.smul_def, Units.smul_def, zsmul_eq_mul, zsmul_eq_mul,
-        ← Polynomial.C_eq_intCast, Polynomial.coeff_C_mul,
-        coeff_prod_sum_of_natDegree_le Finset.univ
-          (fun k => foldedWronskianPolyMatrix ω p (σ k) k) d
-          (fun k _ => natDegree_comp_C_mul_X_le (p k) (ω ^ (σ k : ℕ)))]
-      have hprod :
-          ∏ k : Fin m, (foldedWronskianPolyMatrix ω p (σ k) k).coeff (d k) =
-            (∏ k : Fin m, (p k).leadingCoeff) * ∏ k : Fin m, (ω ^ d k) ^ (σ k : ℕ) := by
-        rw [← Finset.prod_mul_distrib]
-        refine Finset.prod_congr rfl fun k _ => ?_
-        simp only [foldedWronskianPolyMatrix, Matrix.of_apply, coeff_comp_C_mul_X,
-          Polynomial.leadingCoeff, d]
-        rw [← pow_mul, ← pow_mul, mul_comm (σ k : ℕ)]
-      rw [hprod]
-      ring
-    simp_rw [hterm, ← Finset.mul_sum]
-    congr 1
-    rw [Matrix.det_apply]
-    refine Finset.sum_congr rfl fun σ _ => ?_
-    congr 1
-  have hvan_ne : (Matrix.vandermonde (fun k : Fin m => ω ^ d k))ᵀ.det ≠ 0 := by
-    rw [Matrix.det_transpose, Matrix.det_vandermonde_ne_zero_iff]
-    intro i j heq
-    exact hp_inj (congrArg Fin.val (hω (a₁ := ⟨d i, hp_deg i⟩) (a₂ := ⟨d j, hp_deg j⟩) heq))
-  have hlc_prod_ne : (∏ k : Fin m, (p k).leadingCoeff) ≠ 0 :=
-    Finset.prod_ne_zero_iff.2 fun k _ => Polynomial.leadingCoeff_ne_zero.2 (hp_ne k)
-  intro h0
-  exact mul_ne_zero hlc_prod_ne hvan_ne (by rw [← hcoeff, h0, Polynomial.coeff_zero])
+  have hcoeff : (foldedWronskianPolyMatrix ω p).det.coeff (∑ k, d k) =
+      (∏ k, (p k).leadingCoeff) * (Matrix.vandermonde (fun k => ω ^ d k))ᵀ.det := by
+    rw [Matrix.det_apply', Polynomial.finsetSum_coeff]
+    have hterm (σ : Equiv.Perm (Fin m)) :
+        (∏ k, foldedWronskianPolyMatrix ω p (σ k) k).coeff (∑ k, d k) =
+          (∏ k, (p k).leadingCoeff) * ∏ k, (ω ^ d k) ^ (σ k : ℕ) := by
+      rw [coeff_prod_sum_of_natDegree_le univ _ d fun k _ => by
+        simpa [foldedWronskianPolyMatrix, Polynomial.natDegree_comp] using
+          Nat.mul_le_mul_left (d k)
+            ((Polynomial.natDegree_C_mul_le (ω ^ (σ k : ℕ)) (Polynomial.X : F[X])).trans
+              Polynomial.natDegree_X_le)]
+      simp only [foldedWronskianPolyMatrix, Matrix.of_apply, coeff_comp_C_mul_X, d,
+        Polynomial.leadingCoeff, ← pow_mul, mul_comm (σ _ : ℕ), prod_mul_distrib]
+    simp_rw [Polynomial.coeff_intCast_mul, hterm]
+    sum_ring [Matrix.det_apply', Matrix.transpose_apply, Matrix.vandermonde_apply]
+  exact fun h0 => mul_ne_zero
+    (prod_ne_zero_iff.2 fun k _ => Polynomial.leadingCoeff_ne_zero.2 (hp_ne k))
+    (show (Matrix.vandermonde (fun k => ω ^ d k))ᵀ.det ≠ 0 by
+      rw [Matrix.det_transpose, Matrix.det_vandermonde_ne_zero_iff]
+      exact fun i j h => hp_inj
+        (congrArg Fin.val (hω (a₁ := ⟨d i, hp_deg i⟩) (a₂ := ⟨d j, hp_deg j⟩) h)))
+    (by rw [← hcoeff, h0, Polynomial.coeff_zero])
 
 /-- **Folded Wronskian determinant non-vanishing** (after [ForbesShpilka2012, ForbesShpilka2013]
 and [ForbesGuruswami2015]). Over any field `F` of arbitrary characteristic, if `ω : F` has pairwise
@@ -218,48 +150,43 @@ theorem det_foldedWronskianPolyMatrix_ne_zero {N m : ℕ} {ω : F}
     (hp_deg : ∀ k, (p k).natDegree < N) :
     (foldedWronskianPolyMatrix ω p).det ≠ 0 := by
   classical
-  suffices h : ∀ S : ℕ, ∀ p : Fin m → F[X], (∑ k, (p k).natDegree) = S →
-      LinearIndependent F p → (∀ k, (p k).natDegree < N) →
-      (foldedWronskianPolyMatrix ω p).det ≠ 0 from h _ p rfl hp_li hp_deg
-  intro S
-  induction S using Nat.strongRecOn with
+  induction hS : ∑ k, (p k).natDegree using Nat.strong_induction_on generalizing p with
   | ind S ih =>
-    intro p hS hli hdeg
     by_cases hinj : Function.Injective fun k => (p k).natDegree
-    · exact det_foldedWronskianPolyMatrix_ne_zero_of_distinct_deg hω hli.ne_zero hdeg hinj
-    · unfold Function.Injective at hinj
-      push Not at hinj
-      obtain ⟨j, k, hdeq, hjk⟩ := hinj
+    · exact det_foldedWronskianPolyMatrix_ne_zero_of_distinct_deg hω hp_li.ne_zero hp_deg hinj
+    · obtain ⟨j, k, hdeq, hjk⟩ : ∃ j k, (p j).natDegree = (p k).natDegree ∧ j ≠ k := by
+        simpa [Function.Injective] using hinj
       let c : F := (p k).leadingCoeff / (p j).leadingCoeff
       let p' : Fin m → F[X] := Function.update p k (p k - c • p j)
-      have hli' : LinearIndependent F p' := linearIndependent_update_sub_smul hli hjk c
-      have hlj : (p j).leadingCoeff ≠ 0 := Polynomial.leadingCoeff_ne_zero.2 (hli.ne_zero j)
-      have hc0 : c ≠ 0 := div_ne_zero (Polynomial.leadingCoeff_ne_zero.2 (hli.ne_zero k)) hlj
-      have hpk'_lt : (p' k).natDegree < (p k).natDegree := by
-        have hdeg_eq : (p k).degree = (c • p j).degree := by
-          rw [Polynomial.smul_eq_C_mul, Polynomial.degree_C_mul hc0,
-            Polynomial.degree_eq_natDegree (hli.ne_zero k),
-            Polynomial.degree_eq_natDegree (hli.ne_zero j), hdeq]
-        have hlc_eq : (p k).leadingCoeff = (c • p j).leadingCoeff := by
-          rw [Polynomial.smul_eq_C_mul, Polynomial.leadingCoeff_mul, Polynomial.leadingCoeff_C,
-            div_mul_cancel₀ _ hlj]
-        simpa only [p', Function.update_self] using
-          Polynomial.natDegree_lt_natDegree (by simpa [p'] using hli'.ne_zero k)
-            (Polynomial.degree_sub_lt_left hdeg_eq (hli.ne_zero k) hlc_eq)
-      have hS' : (∑ i, (p' i).natDegree) < S := by
-        rw [← hS, ← Finset.add_sum_erase _ (fun i => (p' i).natDegree) (Finset.mem_univ k),
-          ← Finset.add_sum_erase _ (fun i => (p i).natDegree) (Finset.mem_univ k)]
-        have hrest : ∑ i ∈ Finset.univ.erase k, (p' i).natDegree =
-            ∑ i ∈ Finset.univ.erase k, (p i).natDegree :=
-          Finset.sum_congr rfl fun i hi => by simp [p', Finset.ne_of_mem_erase hi]
-        rw [hrest]
-        omega
-      have hdeg' : ∀ i, (p' i).natDegree < N := fun i => by
-        by_cases hik : i = k
-        · subst hik; exact hpk'_lt.trans (hdeg i)
-        · simp [p', hik, hdeg i]
-      rw [← det_foldedWronskianPolyMatrix_update_sub ω p hjk c]
-      exact ih _ hS' p' rfl hli' hdeg'
+      have hli' : LinearIndependent F p' := Fintype.linearIndependent_iff.2 fun g hg => by
+        have h0 := Fintype.linearIndependent_iff.1 hp_li
+          (fun i => g i - if i = j then g k * c else 0) <| by
+          rw [← hg, Finset.sum_apply_update_eq_add_sub_of_mem (mem_univ k) (fun i x => g i • x)]
+          simp only [sub_smul, sum_sub_distrib, ite_smul, zero_smul, sum_ite_eq', mem_univ,
+            ↓reduceIte, smul_sub, mul_smul]
+          abel
+        exact fun i => by simpa [show g k = 0 by simpa [hjk.symm] using h0 k] using h0 i
+      have hpk : (p' k).natDegree < (p k).natDegree := lt_of_le_of_ne
+        (by
+          simpa only [p', Function.update_self] using (Polynomial.natDegree_sub_le _ _).trans
+            (max_le le_rfl ((Polynomial.natDegree_smul_le _ _).trans hdeq.le)))
+        fun heq => Polynomial.leadingCoeff_ne_zero.2 (hli'.ne_zero k) <| by
+          rw [Polynomial.leadingCoeff, heq, show p' k = p k - c • p j from Function.update_self ..,
+            Polynomial.coeff_sub, Polynomial.coeff_natDegree, ← hdeq]
+          simp [Polynomial.smul_eq_C_mul, c,
+            div_mul_cancel₀ _ (Polynomial.leadingCoeff_ne_zero.2 (hp_li.ne_zero j))]
+      have hdet : (foldedWronskianPolyMatrix ω p').det = (foldedWronskianPolyMatrix ω p).det := by
+        rw [← Matrix.det_updateCol_add_smul_self (foldedWronskianPolyMatrix ω p) hjk.symm
+          (-Polynomial.C c)]
+        refine congrArg Matrix.det <| Matrix.ext fun i l => ?_
+        rcases eq_or_ne l k with rfl | hlk
+        · simp [foldedWronskianPolyMatrix, p', Polynomial.smul_eq_C_mul, sub_eq_add_neg, add_comm]
+        · simp [foldedWronskianPolyMatrix, p', hlk]
+      exact hdet ▸ ih _ (hS ▸ sum_lt_sum
+        (fun i _ => by rcases eq_or_ne i k with rfl | h <;> [exact hpk.le; simp [p', h]])
+        ⟨k, mem_univ k, hpk⟩) hli' (fun i => by
+        rcases eq_or_ne i k with rfl | h <;> [exact hpk.trans (hp_deg i); simp [p', h, hp_deg i]])
+        rfl
 
 /-- Multiplication of a submatrix of `foldedWronskianMatrix` with `M.map C` equals
 `foldedWronskianPolyMatrix` applied to the column polynomials of `M`. -/
@@ -270,49 +197,29 @@ theorem foldedWronskianMatrix_submatrix_mul (ω : F) {r N m : ℕ} (hm : m ≤ r
         (fun k => ∑ j : Fin N, Polynomial.C (M j k) * Polynomial.X ^ (j : ℕ)) := by
   refine Matrix.ext fun i k => ?_
   simp only [Matrix.mul_apply, Matrix.submatrix_apply, id_eq, Matrix.map_apply,
-    foldedWronskianMatrix, foldedWronskianPolyMatrix, Matrix.of_apply]
-  rw [← Polynomial.coe_compRingHom_apply, map_sum]
-  simp_rw [Polynomial.coe_compRingHom_apply]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [Polynomial.mul_comp, Polynomial.C_comp, Polynomial.pow_comp, Polynomial.X_comp,
-    mul_pow, ← Polynomial.C_pow, ← pow_mul]
-  simp only [Fin.val_castLE]
-  ring
+    foldedWronskianMatrix, foldedWronskianPolyMatrix, Matrix.of_apply,
+    ← Polynomial.coe_compRingHom_apply, map_sum]
+  exact Finset.sum_congr rfl fun j _ => by
+    simp only [Polynomial.coe_compRingHom_apply, Polynomial.mul_comp, Polynomial.C_comp,
+      Polynomial.pow_comp, Polynomial.X_comp, mul_pow, map_pow, pow_mul, Fin.val_castLE]
+    ring
 
 /-- **The folded Wronskian matrix is a lossless rank condenser across all characteristics**
 (after [ForbesShpilka2012, ForbesShpilka2013] and [ForbesGuruswami2015]). -/
 theorem isLosslessRankCondenser_foldedWronskianMatrix {r N : ℕ} {ω : F}
     (hω : Function.Injective (fun j : Fin N => ω ^ (j : ℕ))) :
-    IsLosslessRankCondenser (foldedWronskianMatrix ω r N) := by
-  intro m hm M hM
+    IsLosslessRankCondenser (foldedWronskianMatrix ω r N) := fun hm M hM => by
   refine ⟨Fin.castLEEmb hm, ?_⟩
-  change ((foldedWronskianMatrix ω r N).submatrix (Fin.castLE hm) id * M.map Polynomial.C).det ≠ 0
-  rw [foldedWronskianMatrix_submatrix_mul ω hm M]
-  let p : Fin m → F[X] := fun k => ∑ j : Fin N, Polynomial.C (M j k) * Polynomial.X ^ (j : ℕ)
-  have hp_coeff : ∀ (k : Fin m) (j : Fin N), (p k).coeff (j : ℕ) = M j k := by
-    intro k j
-    rw [Polynomial.finsetSum_coeff, Finset.sum_eq_single j]
-    · simp
-    · intro j' _ hj'
-      have hval : (j' : ℕ) ≠ (j : ℕ) := fun h => hj' (Fin.ext h)
-      simp [hval.symm]
-    · intro h; exact absurd (Finset.mem_univ j) h
-  have hp_li : LinearIndependent F p := by
-    rw [Fintype.linearIndependent_iff]
-    intro g hg
-    refine (Fintype.linearIndependent_iff.1 hM) g (funext fun j => ?_)
-    have h0 := congrArg (fun q : F[X] => q.coeff (j : ℕ)) hg
-    rw [Polynomial.finsetSum_coeff, Polynomial.coeff_zero] at h0
-    simp only [Polynomial.smul_eq_C_mul, Polynomial.coeff_C_mul, hp_coeff] at h0
-    simpa [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] using h0
-  have hp_deg : ∀ k : Fin m, (p k).natDegree < N := by
-    intro k
-    refine natDegree_lt_of_coeff_eq_zero (hp_li.ne_zero k) fun d hd => ?_
-    rw [Polynomial.finsetSum_coeff]
-    exact Finset.sum_eq_zero fun j _ => by
-      have hne : d ≠ (j : ℕ) := ne_of_gt (j.isLt.trans_le hd)
-      simp [hne]
-  exact det_foldedWronskianPolyMatrix_ne_zero hω hp_li hp_deg
+  rw [Fin.coe_castLEEmb, foldedWronskianMatrix_submatrix_mul ω hm M]
+  let p : Fin _ → F[X] := fun k => ∑ j : Fin N, Polynomial.C (M j k) * Polynomial.X ^ (j : ℕ)
+  have hp_li : LinearIndependent F p := Fintype.linearIndependent_iff.2 fun g hg =>
+    Fintype.linearIndependent_iff.1 hM g (funext fun j => by
+      simpa [p, Fin.val_inj, Polynomial.smul_eq_C_mul] using
+        congrArg (fun q : F[X] => q.coeff (j : ℕ)) hg)
+  exact det_foldedWronskianPolyMatrix_ne_zero hω hp_li fun k => not_le.1 fun h =>
+    Polynomial.leadingCoeff_ne_zero.2 (hp_li.ne_zero k) <| by
+      rw [Polynomial.leadingCoeff]
+      simp [p, show ∀ j : Fin N, (p k).natDegree ≠ j from fun j => ne_of_gt (j.isLt.trans_le h)]
 
 /-! ### Span preservation under transcendental folded-Wronskian evaluations -/
 
@@ -330,68 +237,32 @@ private theorem exists_basis_poly_decomp {ι : Type*} [Finite ι] {N : ℕ}
   intro V
   let B := Module.finBasis F V
   let m := Module.finrank F V
-  let c : ℕ → Fin m → F := fun e k =>
-    B.repr ⟨fun a => (P a).coeff e, Submodule.subset_span ⟨e, rfl⟩⟩ k
-  have hc_repr (e : ℕ) (a : ι) : (P a).coeff e = ∑ k : Fin m, c e k * (B k : ι → F) a := by
-    have hval := congrArg (fun x : V => (x : ι → F) a)
-      (B.sum_repr ⟨fun a => (P a).coeff e, Submodule.subset_span ⟨e, rfl⟩⟩)
-    simp only [Submodule.coe_sum, SetLike.val_smul, Finset.sum_apply, Pi.smul_apply,
-      smul_eq_mul] at hval
-    exact hval.symm
-  let p : Fin m → F[X] := fun k => ∑ e ∈ Finset.range N, Polynomial.C (c e k) * Polynomial.X ^ e
-  have hp_coeff (k : Fin m) (e : ℕ) (he : e < N) : (p k).coeff e = c e k := by
-    rw [Polynomial.finsetSum_coeff, Finset.sum_eq_single e]
-    · simp
-    · intro e' _ he'
-      simp [he'.symm]
-    · intro h
-      exact absurd (Finset.mem_range.2 he) h
-  have hp_coeff_ge (k : Fin m) (e : ℕ) (he : N ≤ e) : (p k).coeff e = 0 := by
-    rw [Polynomial.finsetSum_coeff]
-    exact Finset.sum_eq_zero fun e' he' => by
-      have hne : e ≠ e' := ne_of_gt ((Finset.mem_range.1 he').trans_le he)
-      simp [hne]
-  have hp_li : LinearIndependent F p := by
-    rw [Fintype.linearIndependent_iff]
-    intro g hg
-    let φ : V →ₗ[F] F := B.constr F g
-    have hφ_zero : ∀ x (hx : x ∈ V), φ ⟨x, hx⟩ = 0 := fun x hx =>
-      Submodule.span_induction (p := fun y hy => φ ⟨y, hy⟩ = 0)
-        (by
-          rintro _ ⟨e, rfl⟩
-          by_cases he : e < N
-          · have hrepr := B.sum_repr ⟨fun a => (P a).coeff e, Submodule.subset_span ⟨e, rfl⟩⟩
-            rw [← hrepr, map_sum]
-            have h0 := congrArg (fun q : F[X] => q.coeff e) hg
-            rw [Polynomial.finsetSum_coeff, Polynomial.coeff_zero] at h0
-            simp only [Polynomial.smul_eq_C_mul, Polynomial.coeff_C_mul, hp_coeff _ e he] at h0
-            simpa [φ, c, mul_comm] using h0
-          · push Not at he
-            have hzero : (⟨fun a => (P a).coeff e, Submodule.subset_span ⟨e, rfl⟩⟩ : V) = 0 := by
-              ext a
-              exact Polynomial.coeff_eq_zero_of_natDegree_lt ((hP a).trans_le he)
-            rw [hzero, map_zero])
-        (map_zero φ)
-        (fun y z hy hz h1 h2 => by
-          change φ (⟨y, hy⟩ + ⟨z, hz⟩) = 0
-          rw [map_add, h1, h2, add_zero])
-        (fun s y hy h1 => by
-          change φ (s • ⟨y, hy⟩) = 0
-          rw [map_smul, h1, smul_zero]) hx
-    intro k
-    simpa [φ] using hφ_zero (B k : ι → F) (B k).property
-  refine ⟨p, hp_li, fun k => natDegree_lt_of_coeff_eq_zero (hp_li.ne_zero k) (hp_coeff_ge k),
-    fun a => ?_⟩
-  ext e
-  rw [Polynomial.finsetSum_coeff]
-  by_cases he : e < N
-  · rw [hc_repr e a]
-    exact Finset.sum_congr rfl fun k _ => by
-      rw [Polynomial.smul_eq_C_mul, Polynomial.coeff_C_mul, hp_coeff k e he, mul_comm]
-  · push Not at he
-    rw [Polynomial.coeff_eq_zero_of_natDegree_lt ((hP a).trans_le he)]
-    exact (Finset.sum_eq_zero fun k _ => by
-      rw [Polynomial.smul_eq_C_mul, Polynomial.coeff_C_mul, hp_coeff_ge k e he, mul_zero]).symm
+  let v : ℕ → V := fun e => ⟨fun a => (P a).coeff e, Submodule.subset_span ⟨e, rfl⟩⟩
+  let p : Fin m → F[X] :=
+    fun k => ∑ e ∈ Finset.range N, Polynomial.C (B.repr (v e) k) * Polynomial.X ^ e
+  have hp_coeff (k : Fin m) (e : ℕ) : (p k).coeff e = B.repr (v e) k := by
+    by_cases he : e < N
+    · simp [p, he]
+    · have hz : v e = 0 := Subtype.ext <| funext fun a =>
+        Polynomial.coeff_eq_zero_of_natDegree_lt ((hP a).trans_le (not_lt.1 he))
+      simp [p, he, hz]
+  have hp_li : LinearIndependent F p := Fintype.linearIndependent_iff.2 fun g hg k => by
+    have hker : V ≤ (LinearMap.ker (B.constr F g)).map V.subtype := Submodule.span_le.2 <| by
+      rintro _ ⟨e, rfl⟩
+      refine ⟨v e, ?_, rfl⟩
+      change B.constr F g (v e) = 0
+      rw [← B.sum_repr (v e), map_sum]
+      simpa [Polynomial.smul_eq_C_mul, hp_coeff, mul_comm] using
+        congrArg (fun q : F[X] => q.coeff e) hg
+    obtain ⟨_, hy, hy'⟩ := hker (B k).property
+    simpa [Subtype.ext hy'] using hy
+  refine ⟨p, hp_li, fun k => not_le.1 fun h =>
+    Polynomial.leadingCoeff_ne_zero.2 (hp_li.ne_zero k) <| by
+      rw [Polynomial.leadingCoeff]
+      simp [p, not_lt.2 h], fun a => by
+    ext e
+    simpa [-Module.Basis.sum_repr, Polynomial.smul_eq_C_mul, hp_coeff, mul_comm,
+      Finset.sum_apply] using (congrArg (fun x : V => (x : ι → F) a) (B.sum_repr (v e))).symm⟩
 
 /-- Over any field extension `emb : F →+* K` with an element `t : K` transcendental over `emb`,
 evaluating a tuple of polynomials `P : ι → F[X]` (with `|ι| ≤ r` and every `(P a).natDegree < N`)
@@ -406,95 +277,60 @@ theorem span_eval_foldedWronskian_eq {K : Type*} [Field K] {ι : Type*} [Fintype
         fun a : ι => Polynomial.eval₂ emb (emb (ω ^ (j : ℕ)) * t) (P a)) =
       Submodule.span K (Set.range fun e : ℕ => fun a : ι => emb ((P a).coeff e)) := by
   classical
-  have hle :
-      Submodule.span K (Set.range fun j : Fin r =>
-          fun a : ι => Polynomial.eval₂ emb (emb (ω ^ (j : ℕ)) * t) (P a)) ≤
-        Submodule.span K (Set.range fun e : ℕ => fun a : ι => emb ((P a).coeff e)) := by
-    rw [Submodule.span_le]
-    rintro _ ⟨j, rfl⟩
-    have heq : (fun a : ι => Polynomial.eval₂ emb (emb (ω ^ (j : ℕ)) * t) (P a)) =
-        ∑ e ∈ Finset.range N, ((emb (ω ^ (j : ℕ)) * t) ^ e) •
-          (fun a : ι => emb ((P a).coeff e)) := by
-      ext a
-      rw [Polynomial.eval₂_eq_sum_range' emb (hP a)]
-      simp [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, mul_comm]
-    change (fun a : ι => Polynomial.eval₂ emb (emb (ω ^ (j : ℕ)) * t) (P a)) ∈ _
-    rw [heq]
-    exact Submodule.sum_mem _ fun e _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨e, rfl⟩)
-  refine le_antisymm hle ?_
-  let V : Submodule F (ι → F) :=
-    Submodule.span F (Set.range fun e : ℕ => fun a : ι => (P a).coeff e)
-  let B := Module.finBasis F V
-  let m := Module.finrank F V
-  have hm_le : m ≤ r := by
-    have h1 : Module.finrank F V ≤ Module.finrank F (ι → F) := Submodule.finrank_le V
-    rw [Module.finrank_pi] at h1
-    exact h1.trans hr
-  obtain ⟨p, hp_li, hp_deg, hP_decomp⟩ := exists_basis_poly_decomp P hP
-  let ev : F[X] →+* K := Polynomial.eval₂RingHom emb t
-  let A : Matrix (Fin m) (Fin m) K := (foldedWronskianPolyMatrix ω p).map ev
-  have hA_det : A.det ≠ 0 := by
-    have hmap : A.det = ev (foldedWronskianPolyMatrix ω p).det :=
-      (RingHom.map_det ev (foldedWronskianPolyMatrix ω p)).symm
-    rw [hmap]
-    exact ht _ (det_foldedWronskianPolyMatrix_ne_zero hω hp_li hp_deg)
-  have hA_inv : A⁻¹ * A = 1 := Matrix.nonsing_inv_mul A (isUnit_iff_ne_zero.2 hA_det)
-  have hA_entry (i k : Fin m) :
-      A i k = Polynomial.eval₂ emb (emb (ω ^ (i : ℕ)) * t) (p k) := by
-    simp only [A, Matrix.map_apply, foldedWronskianPolyMatrix, Matrix.of_apply, ev,
-      Polynomial.coe_eval₂RingHom, Polynomial.eval₂_comp, Polynomial.eval₂_mul,
-      Polynomial.eval₂_C, Polynomial.eval₂_X]
-  have hB_mem : ∀ k : Fin m, (fun a : ι => emb ((B k : ι → F) a)) ∈
-      Submodule.span K (Set.range fun j : Fin r =>
-        fun a : ι => Polynomial.eval₂ emb (emb (ω ^ (j : ℕ)) * t) (P a)) := fun k => by
-    have hrecover : (fun a : ι => emb ((B k : ι → F) a)) = ∑ i : Fin m, A⁻¹ k i •
-        (fun a : ι => Polynomial.eval₂ emb (emb (ω ^ (Fin.castLE hm_le i : ℕ)) * t) (P a)) := by
-      ext a
-      simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-      have heval_P (i : Fin m) :
-          Polynomial.eval₂ emb (emb (ω ^ (Fin.castLE hm_le i : ℕ)) * t) (P a) =
-            ∑ l : Fin m, A i l * emb ((B l : ι → F) a) := by
-        rw [hP_decomp a]
-        change Polynomial.eval₂RingHom emb (emb (ω ^ (Fin.castLE hm_le i : ℕ)) * t)
-            (∑ l : Fin m, ((B l : ι → F) a) • p l) = _
-        rw [map_sum]
-        exact Finset.sum_congr rfl fun l _ => by
-          simp only [Polynomial.coe_eval₂RingHom, Polynomial.smul_eq_C_mul, Polynomial.eval₂_mul,
-            Polynomial.eval₂_C, Fin.val_castLE, hA_entry, mul_comm]
-      trans ∑ l : Fin m, (A⁻¹ * A) k l * emb ((B l : ι → F) a)
-      · simp [hA_inv, Matrix.one_apply]
-      · sum_ring [heval_P, Matrix.mul_apply]
-    rw [hrecover]
-    exact Submodule.sum_mem _ fun i _ =>
-      Submodule.smul_mem _ _ (Submodule.subset_span ⟨Fin.castLE hm_le i, rfl⟩)
-  rw [Submodule.span_le]
-  rintro _ ⟨e, rfl⟩
-  let c : Fin m → F := B.repr ⟨fun a => (P a).coeff e, Submodule.subset_span ⟨e, rfl⟩⟩
-  have hgen : (fun a : ι => emb ((P a).coeff e)) =
-      ∑ k : Fin m, emb (c k) • (fun a : ι => emb ((B k : ι → F) a)) := by
-    ext a
-    have hval := congrArg (fun x : V => (x : ι → F) a)
-      (B.sum_repr ⟨fun a => (P a).coeff e, Submodule.subset_span ⟨e, rfl⟩⟩)
-    simp only [Submodule.coe_sum, SetLike.val_smul, Finset.sum_apply, Pi.smul_apply,
-      smul_eq_mul] at hval
-    rw [← hval, map_sum]
-    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, map_mul, c]
-    rfl
-  change (fun a : ι => emb ((P a).coeff e)) ∈ _
-  rw [hgen]
-  exact Submodule.sum_mem _ fun k _ => Submodule.smul_mem _ _ (hB_mem k)
+  let evP : Fin r → ι → K := fun j a => Polynomial.eval₂ emb (emb (ω ^ (j : ℕ)) * t) (P a)
+  refine le_antisymm (Submodule.span_le.2 ?_) ?_
+  · rintro _ ⟨j, rfl⟩
+    exact show evP j ∈ _ from (funext fun a => by
+      simpa [evP, Finset.sum_apply, mul_comm] using
+        Polynomial.eval₂_eq_sum_range' emb (hP a) (emb (ω ^ (j : ℕ)) * t) : evP j =
+        ∑ e ∈ Finset.range N, ((emb (ω ^ (j : ℕ)) * t) ^ e) • (fun a : ι => emb ((P a).coeff e))) ▸
+      Submodule.sum_mem _ fun e _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨e, rfl⟩)
+  · let V : Submodule F (ι → F) :=
+      Submodule.span F (Set.range fun e : ℕ => fun a : ι => (P a).coeff e)
+    let B := Module.finBasis F V
+    let m := Module.finrank F V
+    have hm_le : m ≤ r := ((Submodule.finrank_le V).trans_eq (Module.finrank_pi F)).trans hr
+    obtain ⟨p, hp_li, hp_deg, hP_decomp⟩ := exists_basis_poly_decomp P hP
+    let A : Matrix (Fin m) (Fin m) K :=
+      (foldedWronskianPolyMatrix ω p).map (Polynomial.eval₂RingHom emb t)
+    have hA_inv : A⁻¹ * A = 1 := Matrix.nonsing_inv_mul A <| isUnit_iff_ne_zero.2 <|
+      (RingHom.map_det (Polynomial.eval₂RingHom emb t) (foldedWronskianPolyMatrix ω p)).symm ▸
+        ht _ (det_foldedWronskianPolyMatrix_ne_zero hω hp_li hp_deg)
+    have heval (i : Fin m) (a : ι) :
+        evP (Fin.castLE hm_le i) a = ∑ l : Fin m, A i l * emb ((B l : ι → F) a) := by
+      dsimp only [evP]
+      rw [hP_decomp a, ← Polynomial.coe_eval₂RingHom, map_sum]
+      exact Finset.sum_congr rfl fun l _ => by
+        simp only [A, B, V, Matrix.map_apply, foldedWronskianPolyMatrix, Matrix.of_apply,
+          Polynomial.coe_eval₂RingHom, Polynomial.smul_eq_C_mul, Polynomial.eval₂_comp,
+          Polynomial.eval₂_mul, Polynomial.eval₂_C, Polynomial.eval₂_X, Fin.val_castLE]
+        exact mul_comm _ _
+    have hB (k : Fin m) : (fun a => emb ((B k : ι → F) a)) ∈ Submodule.span K (Set.range evP) :=
+      (funext fun a => by
+        trans ∑ l : Fin m, (A⁻¹ * A) k l * emb ((B l : ι → F) a)
+        · simp [hA_inv, Matrix.one_apply]
+        · sum_ring [heval, Matrix.mul_apply, Finset.sum_apply, Pi.smul_apply, smul_eq_mul] :
+          (fun a : ι => emb ((B k : ι → F) a)) =
+            ∑ i : Fin m, A⁻¹ k i • evP (Fin.castLE hm_le i)) ▸
+        Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨_, rfl⟩)
+    refine Submodule.span_le.2 <| by
+      rintro _ ⟨e, rfl⟩
+      exact show (fun a => emb ((P a).coeff e)) ∈ _ from (funext fun a => by
+        simp only [hP_decomp a, Polynomial.finsetSum_coeff, Polynomial.smul_eq_C_mul,
+          Polynomial.coeff_C_mul, map_sum, map_mul, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
+        exact Finset.sum_congr rfl fun _ _ => mul_comm _ _ :
+          (fun a => emb ((P a).coeff e)) =
+            ∑ k, emb ((p k).coeff e) • (fun a => emb ((B k : ι → F) a))) ▸
+        Submodule.sum_mem _ fun k _ => Submodule.smul_mem _ _ (hB k)
 
 /-! ### Existence of high-order elements across all characteristics -/
 
 /-- Over any field of characteristic zero, `ω = 2` has pairwise distinct powers on `Fin N` for
 every `N : ℕ`. -/
 theorem injective_two_pow_of_charZero [CharZero F] (N : ℕ) :
-    Function.Injective (fun j : Fin N => (2 : F) ^ (j : ℕ)) := by
-  intro a b hab
-  have hnat : ((2 ^ (a : ℕ) : ℕ) : F) = ((2 ^ (b : ℕ) : ℕ) : F) := by
-    simpa [Nat.cast_pow, Nat.cast_ofNat] using hab
-  have hpow : (2 : ℕ) ^ (a : ℕ) = (2 : ℕ) ^ (b : ℕ) := Nat.cast_injective hnat
-  exact Fin.ext (Nat.pow_right_injective (by norm_num : 2 ≤ 2) hpow)
+    Function.Injective (fun j : Fin N => (2 : F) ^ (j : ℕ)) :=
+  fun _ _ hab => Fin.ext <|
+    Nat.pow_right_injective le_rfl (Nat.cast_injective (R := F) (by simpa using hab))
 
 /-- Over any finite field `F` of arbitrary characteristic with `N < |F|`, a generator of `Fˣ`
 has pairwise distinct powers on `Fin N`. -/
@@ -502,17 +338,11 @@ theorem exists_injective_pow_of_finite [Fintype F] {N : ℕ} (hN : N < Fintype.c
     ∃ ω : F, Function.Injective (fun j : Fin N => ω ^ (j : ℕ)) := by
   classical
   obtain ⟨g, hg⟩ := IsCyclic.exists_generator (α := Fˣ)
-  refine ⟨(g : F), fun a b hab => ?_⟩
   have hord : orderOf g = Fintype.card F - 1 := by
-    have h1 := orderOf_eq_card_of_forall_mem_zpowers hg
-    rw [Nat.card_eq_fintype_card, Fintype.card_units F] at h1
-    exact h1
-  have ha_lt : (a : ℕ) < orderOf g := by omega
-  have hb_lt : (b : ℕ) < orderOf g := by omega
-  have hg_pow : g ^ (a : ℕ) = g ^ (b : ℕ) := Units.ext (by simpa using hab)
-  have hmod : (a : ℕ) % orderOf g = (b : ℕ) % orderOf g :=
-    (pow_eq_pow_iff_modEq.1 hg_pow)
-  rw [Nat.mod_eq_of_lt ha_lt, Nat.mod_eq_of_lt hb_lt] at hmod
-  exact Fin.ext hmod
+    simpa [Nat.card_eq_fintype_card, Fintype.card_units] using
+      orderOf_eq_card_of_forall_mem_zpowers hg
+  refine ⟨g, fun a b hab => Fin.ext ?_⟩
+  have hmod := pow_eq_pow_iff_modEq.1 (Units.ext (by simpa using hab) : g ^ (a : ℕ) = g ^ (b : ℕ))
+  rwa [Nat.ModEq, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hmod
 
 end Cslib.Circuits.Arithmetic

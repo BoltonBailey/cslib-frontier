@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinear
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.MvPolynomial.Eval
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Syntactically set-multilinear arithmetic DAG circuits
@@ -119,17 +116,14 @@ for `Prod.fst : Fin d × Fin t → Fin d`. -/
   MvPolynomial.blockMonomial (Prod.fst : Fin d × Fin t → Fin d) S (blockChoiceOfAssign S α)
 
 theorem blockMon_injective {d t : ℕ} (S : Finset (Fin d)) :
-    Function.Injective (blockMon (t := t) S) := by
-  intro α β h
-  have hbc := MvPolynomial.blockMonomial_injective (Prod.fst : Fin d × Fin t → Fin d) S h
-  funext b
-  exact congrArg (fun p => p.val.2) (congrFun hbc b)
+    Function.Injective (blockMon (t := t) S) := fun _ _ h =>
+  funext fun b => congrArg (fun p => p.val.2)
+    (congrFun (MvPolynomial.blockMonomial_injective (Prod.fst : Fin d × Fin t → Fin d) S h) b)
 
 theorem blockChoice_eq_ofAssign {d t : ℕ} {S : Finset (Fin d)}
     (x : MvPolynomial.BlockChoice (Prod.fst : Fin d × Fin t → Fin d) S) :
-    x = blockChoiceOfAssign S (fun b => let ⟨⟨_, v⟩, _⟩ := x b; v) := by
-  funext b
-  exact Subtype.ext (Prod.ext (x b).property rfl)
+    x = blockChoiceOfAssign S (fun b => let ⟨⟨_, v⟩, _⟩ := x b; v) :=
+  funext fun b => Subtype.ext (Prod.ext (x b).property rfl)
 
 /-- Indicator evaluation point picking coordinate `α b` in each block `b ∈ S` and `0` elsewhere. -/
 @[expose] def indicatorAssign {R : Type*} [Zero R] [One R] {d t : ℕ}
@@ -144,70 +138,31 @@ theorem eval_indicator_of_isSetMultilinear {R : Type*} [CommSemiring R] {d t : �
     MvPolynomial.eval (fun p => indicatorAssign (R := R) S α p.1 p.2) f =
       f.coeff (blockMon S α) := by
   classical
-  have heval_mon : ∀ β : (b : S) → Fin t,
-      (∏ p : Fin d × Fin t, (indicatorAssign (R := R) S α p.1 p.2) ^ (blockMon S β) p) =
+  have heval_mon (β : (b : S) → Fin t) :
+      ∏ p ∈ (blockMon S β).support, indicatorAssign (R := R) S α p.1 p.2 ^ blockMon S β p =
         if β = α then 1 else 0 := by
-    intro β
-    have hprod :
-        (∏ p : Fin d × Fin t, (indicatorAssign (R := R) S α p.1 p.2) ^ (blockMon S β) p) =
-          ∏ b : S, indicatorAssign (R := R) S α b.val (β b) := by
-      rw [← Finsupp.prod_fintype (blockMon S β)
-        (fun p e => (indicatorAssign (R := R) S α p.1 p.2) ^ e) (fun _ => pow_zero _)]
-      have hsub : (blockMon S β).support ⊆ Finset.univ.image (fun b : S => (b.val, β b)) := by
-        intro p hp
-        rw [Finsupp.mem_support_iff, blockMon, MvPolynomial.blockMonomial_apply] at hp
-        split_ifs at hp with hS hpeq
-        · exact Finset.mem_image.mpr ⟨⟨p.1, hS⟩, Finset.mem_univ _, hpeq⟩
-        · exact absurd rfl hp
-        · exact absurd rfl hp
-      rw [Finsupp.prod_of_support_subset _ hsub _ (fun _ _ => pow_zero _)]
-      rw [Finset.prod_image (fun a _ b _ hab => Subtype.ext (congrArg Prod.fst hab))]
-      refine Finset.prod_congr rfl fun b _ => ?_
-      have hval : blockMon S β (b.val, β b) = 1 := by
-        rw [blockMon, MvPolynomial.blockMonomial_apply_of_eq (blockChoiceOfAssign S β)
-          (i := b) (v := (b.val, β b)) rfl]
-        simp [blockChoiceOfAssign]
-      rw [hval, pow_one]
-    rw [hprod]
+    change (blockMon S β).prod (fun p e => indicatorAssign (R := R) S α p.1 p.2 ^ e) = _
+    rw [← one_mul ((blockMon S β).prod _), ← MvPolynomial.eval_monomial, blockMon,
+      MvPolynomial.blockMonomial, MvPolynomial.monomial_sum_one, map_prod]
+    simp only [blockChoiceOfAssign, MvPolynomial.eval_monomial, one_mul]
     by_cases hba : β = α
     · subst hba
-      rw [ite_eq_left rfl]
-      exact Finset.prod_eq_one fun b _ => by simp [indicatorAssign, b.property]
-    · rw [ite_eq_right hba]
-      have ⟨b, hb⟩ : ∃ b : S, β b ≠ α b := by
-        by_contra hall
-        push Not at hall
-        exact hba (funext hall)
-      exact Finset.prod_eq_zero (Finset.mem_univ b) (by simp [indicatorAssign, b.property, hb])
-  rw [MvPolynomial.eval_eq']
-  by_cases hmem : blockMon S α ∈ f.support
-  · rw [Finset.sum_eq_single (blockMon S α)]
-    · rw [heval_mon α, ite_eq_left rfl, mul_one]
-    · intro m hm hne
-      obtain ⟨x, rfl⟩ := hf m hm
-      rw [blockChoice_eq_ofAssign x] at hne ⊢
-      let β : (b : S) → Fin t := fun b => (x b).val.2
-      have hne' : β ≠ α := fun heq => hne (by simp [blockMon, β, heq])
-      have hv : (∏ p : Fin d × Fin t,
-          indicatorAssign (R := R) S α p.1 p.2 ^ blockMon S β p) = 0 := by
-        rw [heval_mon β, ite_eq_right hne']
-      exact mul_eq_zero_of_right _ hv
-    · intro habs; exact absurd hmem habs
-  · have hc0 : f.coeff (blockMon S α) = 0 := by
-      rwa [MvPolynomial.mem_support_iff, not_not] at hmem
-    rw [hc0]
-    refine Finset.sum_eq_zero fun m hm => ?_
+      simp [indicatorAssign]
+    · obtain ⟨b, hb⟩ := Function.ne_iff.mp hba
+      rw [ite_eq_right hba]
+      exact Finset.prod_eq_zero (mem_univ b) (by simp [indicatorAssign, b.property, hb])
+  rw [MvPolynomial.eval_eq]
+  trans ∑ m ∈ f.support, if m = blockMon S α then f.coeff m else 0
+  · refine Finset.sum_congr rfl fun m hm => ?_
     obtain ⟨x, rfl⟩ := hf m hm
-    rw [blockChoice_eq_ofAssign x] at hm ⊢
-    let β : (b : S) → Fin t := fun b => (x b).val.2
-    have hne' : β ≠ α := by
-      intro heq
-      rw [MvPolynomial.mem_support_iff] at hm
-      exact hm (by change f.coeff (blockMon S β) = 0; rwa [heq])
-    have hv : (∏ p : Fin d × Fin t,
-        indicatorAssign (R := R) S α p.1 p.2 ^ blockMon S β p) = 0 := by
-      rw [heval_mon β, ite_eq_right hne']
-    exact mul_eq_zero_of_right _ hv
+    rw [blockChoice_eq_ofAssign x]
+    set β : (b : S) → Fin t := fun b => let ⟨⟨_, v⟩, _⟩ := x b; v
+    change f.coeff (blockMon S β) *
+        ∏ p ∈ (blockMon S β).support, indicatorAssign (R := R) S α p.1 p.2 ^ blockMon S β p =
+      if blockMon S β = blockMon S α then f.coeff (blockMon S β) else 0
+    simp [heval_mon, (blockMon_injective S).eq_iff]
+  · rw [Finset.sum_ite_eq', ite_eq_left_iff]
+    exact fun h => (MvPolynomial.notMem_support_iff.mp h).symm
 
 /-- Two evaluation maps agreeing on all blocks of `S` give the same value on a set-multilinear
 polynomial on `S`. -/
@@ -216,30 +171,21 @@ theorem eval_congr_on_blocks {R : Type*} [CommSemiring R] {d t : ℕ}
     (hf : MvPolynomial.IsSetMultilinear Prod.fst S f)
     {x y : Fin d × Fin t → R} (hxy : ∀ p, p.1 ∈ S → x p = y p) :
     MvPolynomial.eval x f = MvPolynomial.eval y f := by
-  classical
-  rw [MvPolynomial.eval_eq', MvPolynomial.eval_eq']
-  refine Finset.sum_congr rfl fun m hm => ?_
-  congr 1
-  refine Finset.prod_congr rfl fun p _ => ?_
-  by_cases hpS : p.1 ∈ S
-  · rw [hxy p hpS]
-  · rw [hf.apply_eq_zero hm hpS, pow_zero, pow_zero]
+  simp only [MvPolynomial.eval_eq]
+  exact Finset.sum_congr rfl fun m hm => congrArg _ <| Finsupp.prod_congr fun p hp => by
+    rw [hxy p (by_contra fun h => Finsupp.mem_support_iff.1 hp (hf.apply_eq_zero hm h))]
 
 /-- A set-multilinear polynomial on `S` is `0` iff all its `blockMon S α` coefficients vanish. -/
 theorem eq_zero_iff_forall_coeff_blockMon {R : Type*} [CommSemiring R] {d t : ℕ}
     {S : Finset (Fin d)} {f : MvPolynomial (Fin d × Fin t) R}
     (hf : MvPolynomial.IsSetMultilinear Prod.fst S f) :
-    f = 0 ↔ ∀ α : (b : S) → Fin t, f.coeff (blockMon S α) = 0 := by
-  constructor
-  · rintro rfl _; simp
-  · intro h
-    ext m
-    rw [AddMonoidAlgebra.coeff_zero]
+    f = 0 ↔ ∀ α : (b : S) → Fin t, f.coeff (blockMon S α) = 0 :=
+  ⟨fun h _ => by simp [h], fun h => MvPolynomial.ext _ _ fun m => by
     by_cases hm : m ∈ f.support
     · obtain ⟨x, rfl⟩ := hf m hm
-      rw [blockChoice_eq_ofAssign x]
-      exact h (fun b => (x b).val.2)
-    · rwa [MvPolynomial.mem_support_iff, not_not] at hm
+      rw [blockChoice_eq_ofAssign x, AddMonoidAlgebra.coeff_zero]
+      exact h _
+    · simp [MvPolynomial.notMem_support_iff.mp hm]⟩
 
 /-- Splitting `blockMon (S ∪ T) α` into `blockMon S` plus `blockMon T` on disjoint sets. -/
 theorem blockMon_union {d t : ℕ} {S T : Finset (Fin d)} (hST : Disjoint S T)
@@ -248,17 +194,14 @@ theorem blockMon_union {d t : ℕ} {S T : Finset (Fin d)} (hST : Disjoint S T)
       blockMon S (fun b => α ⟨b.val, mem_union_left T b.property⟩) +
       blockMon T (fun b => α ⟨b.val, mem_union_right S b.property⟩) := by
   ext p
-  rw [add_apply, blockMon, blockMon, blockMon,
-    MvPolynomial.blockMonomial_apply, MvPolynomial.blockMonomial_apply,
-    MvPolynomial.blockMonomial_apply]
+  simp only [add_apply, blockMon, MvPolynomial.blockMonomial_apply, blockChoiceOfAssign]
   by_cases hS : p.1 ∈ S
-  · have hT : p.1 ∉ T := disjoint_left.mp hST hS
-    simp only [blockChoiceOfAssign, hS, hT, Finset.mem_union, or_false, ↓reduceDIte, add_zero]
+  · simp only [hS, disjoint_left.mp hST hS, mem_union, or_false, ↓reduceDIte, add_zero]
     rfl
   · by_cases hT : p.1 ∈ T
-    · simp only [blockChoiceOfAssign, hS, hT, Finset.mem_union, false_or, ↓reduceDIte, zero_add]
+    · simp only [hS, hT, mem_union, false_or, ↓reduceDIte, zero_add]
       rfl
-    · simp only [hS, hT, Finset.mem_union, or_self, ↓reduceDIte, add_zero]
+    · simp [hS, hT]
 
 /-- Exact product rule for `blockMon` coefficients on disjoint block sets. -/
 theorem coeff_mul_blockMon_disjoint {R : Type*} [CommSemiring R] {d t : ℕ}
@@ -270,16 +213,11 @@ theorem coeff_mul_blockMon_disjoint {R : Type*} [CommSemiring R] {d t : ℕ}
     (f * g).coeff (blockMon (S ∪ T) α) =
       f.coeff (blockMon S (fun b => α ⟨b.val, mem_union_left T b.property⟩)) *
       g.coeff (blockMon T (fun b => α ⟨b.val, mem_union_right S b.property⟩)) := by
-  have h1 := eval_indicator_of_isSetMultilinear (hf.mul hg hST) α
-  rw [map_mul] at h1
-  rw [← h1, ← eval_indicator_of_isSetMultilinear hf (fun b => α ⟨b.val,
-      mem_union_left T b.property⟩),
-    ← eval_indicator_of_isSetMultilinear hg (fun b => α ⟨b.val, mem_union_right S b.property⟩)]
-  congr 1
-  · exact eval_congr_on_blocks hf fun p hp => by
-      simp [indicatorAssign, hp, mem_union_left T hp]
-  · exact eval_congr_on_blocks hg fun p hp => by
-      simp [indicatorAssign, hp, mem_union_right S hp]
+  rw [← eval_indicator_of_isSetMultilinear (hf.mul hg hST), map_mul,
+    ← eval_indicator_of_isSetMultilinear hf, ← eval_indicator_of_isSetMultilinear hg]
+  exact congrArg₂ (· * ·)
+    (eval_congr_on_blocks hf fun p hp => by simp [indicatorAssign, hp, mem_union_left T hp])
+    (eval_congr_on_blocks hg fun p hp => by simp [indicatorAssign, hp, mem_union_right S hp])
 
 /-- Any coefficient of a set-multilinear polynomial product `f * g` on disjoint block sets is either
 `0` (outside `blockMon (S ∪ T)`) or splits as `f.coeff * g.coeff`. -/
@@ -293,12 +231,10 @@ theorem coeff_mul_eq_zero_or_split {R : Type*} [CommSemiring R] {d t : ℕ}
       ∃ m₁ m₂, (f * g).coeff m = f.coeff m₁ * g.coeff m₂ := by
   classical
   by_cases hm : m ∈ (f * g).support
-  · right
-    obtain ⟨x, rfl⟩ := (hf.mul hg hST) m hm
+  · obtain ⟨x, rfl⟩ := (hf.mul hg hST) m hm
     rw [blockChoice_eq_ofAssign x]
-    exact ⟨_, _, coeff_mul_blockMon_disjoint hST hf hg _⟩
-  · left
-    rwa [MvPolynomial.mem_support_iff, not_not] at hm
+    exact Or.inr ⟨_, _, coeff_mul_blockMon_disjoint hST hf hg _⟩
+  · exact Or.inl (MvPolynomial.notMem_support_iff.mp hm)
 
 /-- Canonical bijection between `Fin d → Fin t` and assignments on `Finset.univ : Finset (Fin d)`.
 -/
@@ -307,11 +243,8 @@ theorem coeff_mul_eq_zero_or_split {R : Type*} [CommSemiring R] {d t : ℕ}
   blockMon Finset.univ (fun b => α b.val)
 
 theorem fullBlockMon_injective {d t : ℕ} :
-    Function.Injective (fullBlockMon (d := d) (t := t)) := by
-  intro α β h
-  have h' := blockMon_injective (t := t) (Finset.univ : Finset (Fin d)) h
-  funext b
-  exact congrFun h' ⟨b, Finset.mem_univ b⟩
+    Function.Injective (fullBlockMon (d := d) (t := t)) := fun _ _ h =>
+  funext fun b => congrFun (blockMon_injective (t := t) Finset.univ h) ⟨b, mem_univ b⟩
 
 /-! ### Depth, evaluation, polynomial semantics, and ring homomorphisms -/
 
@@ -345,22 +278,13 @@ theorem depthAt_eq (C : SMCircuit R d t) (i : Fin C.size) :
 
 theorem depthAt_le_val (C : SMCircuit R d t) (i : Fin C.size) : C.depthAt i ≤ i.val := by
   rw [depthAt_eq]
-  cases h : C.gates i with
-  | var _ _ _ => exact Nat.zero_le _
-  | zero _ => exact Nat.zero_le _
-  | scale g _ =>
-    dsimp only
-    exact Nat.succ_le_of_lt (lt_of_le_of_lt (C.depthAt_le_val (liftChild g)) g.isLt)
-  | add g₁ g₂ =>
-    dsimp only
+  cases C.gates i with
+  | var _ _ _ | zero _ => exact Nat.zero_le _
+  | scale g _ => exact Nat.succ_le_of_lt ((C.depthAt_le_val (liftChild g)).trans_lt g.isLt)
+  | add g₁ g₂ | mul g₁ g₂ =>
     exact Nat.succ_le_of_lt (max_lt
-      (lt_of_le_of_lt (C.depthAt_le_val (liftChild g₁)) g₁.isLt)
-      (lt_of_le_of_lt (C.depthAt_le_val (liftChild g₂)) g₂.isLt))
-  | mul g₁ g₂ =>
-    dsimp only
-    exact Nat.succ_le_of_lt (max_lt
-      (lt_of_le_of_lt (C.depthAt_le_val (liftChild g₁)) g₁.isLt)
-      (lt_of_le_of_lt (C.depthAt_le_val (liftChild g₂)) g₂.isLt))
+      ((C.depthAt_le_val (liftChild g₁)).trans_lt g₁.isLt)
+      ((C.depthAt_le_val (liftChild g₂)).trans_lt g₂.isLt))
 termination_by i.val
 decreasing_by all_goals first | exact g.isLt | exact g₁.isLt | exact g₂.isLt
 
@@ -429,18 +353,10 @@ theorem eval_polyAt [CommSemiring R] (C : SMCircuit R d t) (x : Fin d → Fin t 
     (i : Fin C.size) :
     MvPolynomial.eval (fun p => x p.1 p.2) (C.polyAt i) = C.evalAt x i := by
   rw [polyAt_eq, evalAt_eq]
-  cases h : C.gates i with
-  | var _ _ _ => simp
-  | zero _ => simp
-  | scale g c =>
-    dsimp only
-    rw [map_mul, MvPolynomial.eval_C, C.eval_polyAt x (liftChild g)]
-  | add g₁ g₂ =>
-    dsimp only
-    rw [map_add, C.eval_polyAt x (liftChild g₁), C.eval_polyAt x (liftChild g₂)]
-  | mul g₁ g₂ =>
-    dsimp only
-    rw [map_mul, C.eval_polyAt x (liftChild g₁), C.eval_polyAt x (liftChild g₂)]
+  cases C.gates i with
+  | var _ _ _ | zero _ => simp
+  | scale g _ => simp [C.eval_polyAt x (liftChild g)]
+  | add g₁ g₂ | mul g₁ g₂ => simp [C.eval_polyAt x (liftChild g₁), C.eval_polyAt x (liftChild g₂)]
 termination_by i.val
 decreasing_by all_goals first | exact g.isLt | exact g₁.isLt | exact g₂.isLt
 
@@ -450,24 +366,20 @@ theorem isSetMultilinear_polyAt [CommSemiring R] (C : SMCircuit R d t) (i : Fin 
     MvPolynomial.IsSetMultilinear Prod.fst (C.blocks i) (C.polyAt i) := by
   have ht := C.typed i
   rw [polyAt_eq]
-  cases h : C.gates i with
+  generalize C.gates i = g at ht ⊢
+  cases g with
   | var j v c =>
-    rw [h] at ht; rw [ht]; dsimp only; rw [MvPolynomial.C_mul']
-    exact (MvPolynomial.isSetMultilinear_X Prod.fst (j, v)).smul c
+    simpa only [ht, MvPolynomial.C_mul'] using
+      (MvPolynomial.isSetMultilinear_X Prod.fst (j, v)).smul c
   | zero _ => exact MvPolynomial.IsSetMultilinear.zero
   | scale g c =>
-    rw [h] at ht; rw [ht]; dsimp only; rw [MvPolynomial.C_mul']
-    exact (C.isSetMultilinear_polyAt (liftChild g)).smul c
+    simpa only [ht, MvPolynomial.C_mul'] using (C.isSetMultilinear_polyAt (liftChild g)).smul c
   | add g₁ g₂ =>
-    rw [h] at ht; rcases ht with ⟨h1, h2⟩; dsimp only
-    rw [h1]
-    exact (C.isSetMultilinear_polyAt (liftChild g₁)).add
-      (h2 ▸ C.isSetMultilinear_polyAt (liftChild g₂))
+    exact ht.1 ▸ (C.isSetMultilinear_polyAt (liftChild g₁)).add
+      (ht.2 ▸ C.isSetMultilinear_polyAt (liftChild g₂))
   | mul g₁ g₂ =>
-    rw [h] at ht; rcases ht with ⟨hdisj, hunion⟩; dsimp only
-    rw [hunion]
-    exact (C.isSetMultilinear_polyAt (liftChild g₁)).mul
-      (C.isSetMultilinear_polyAt (liftChild g₂)) hdisj
+    exact ht.2 ▸ (C.isSetMultilinear_polyAt (liftChild g₁)).mul
+      (C.isSetMultilinear_polyAt (liftChild g₂)) ht.1
 termination_by i.val
 decreasing_by all_goals first | exact g.isLt | exact g₁.isLt | exact g₂.isLt
 
@@ -480,28 +392,23 @@ theorem isSetMultilinear_poly [CommSemiring R] (C : SMCircuit R d t) :
 produces the exact coefficient of `blockMon (C.blocks i) α` in `C.polyAt i`. -/
 theorem evalAt_indicator_eq_coeff [CommSemiring R] (C : SMCircuit R d t) (i : Fin C.size)
     (α : (b : C.blocks i) → Fin t) :
-    C.evalAt (indicatorAssign (C.blocks i) α) i = (C.polyAt i).coeff (blockMon (C.blocks i) α) := by
-  rw [← C.eval_polyAt]
-  exact eval_indicator_of_isSetMultilinear (C.isSetMultilinear_polyAt i) α
+    C.evalAt (indicatorAssign (C.blocks i) α) i = (C.polyAt i).coeff (blockMon (C.blocks i) α) :=
+  (C.eval_polyAt _ i).symm.trans
+    (eval_indicator_of_isSetMultilinear (C.isSetMultilinear_polyAt i) α)
 
 /-- Special case `t = 1`: evaluating `C` at the all-ones vector gives the unique monomial
 coefficient of `C.poly`. -/
 theorem eval_allOnes_eq_coeff_t_one [CommSemiring R] (C : SMCircuit R d 1) :
     C.eval (fun _ _ => 1) = C.poly.coeff (blockMon (C.blocks C.root) (fun _ => 0)) := by
   rw [eval, ← C.eval_polyAt, ← eval_indicator_of_isSetMultilinear C.isSetMultilinear_poly]
-  refine eval_congr_on_blocks C.isSetMultilinear_poly fun p hp => ?_
-  have hp2 : p.2 = 0 := Subsingleton.elim _ _
-  simp [indicatorAssign, hp, hp2]
+  exact eval_congr_on_blocks C.isSetMultilinear_poly fun p hp => by
+    simp [indicatorAssign, hp, Subsingleton.elim p.2 0]
 
 /-- Over any commutative semiring, when `t = 1`, `C.poly = 0` iff `C.eval (fun _ _ => 1) = 0`. -/
 theorem poly_eq_zero_iff_eval_allOnes_t_one [CommSemiring R] (C : SMCircuit R d 1) :
     C.poly = 0 ↔ C.eval (fun _ _ => 1) = 0 := by
   rw [eq_zero_iff_forall_coeff_blockMon C.isSetMultilinear_poly, eval_allOnes_eq_coeff_t_one]
-  constructor
-  · intro h; exact h _
-  · intro h α
-    have hα : α = fun _ => (0 : Fin 1) := funext fun _ => Subsingleton.elim _ _
-    rwa [hα]
+  exact ⟨fun h => h _, fun h α => Subsingleton.elim α (fun _ => 0) ▸ h⟩
 
 /-- Any size-1 syntactically set-multilinear circuit with root block count at least `2` computes
 the zero polynomial. -/
@@ -509,14 +416,13 @@ theorem poly_eq_zero_of_size_one [CommSemiring R] (C : SMCircuit R d t)
     (hs : C.size = 1) (hd : 2 ≤ (C.blocks C.root).card) : C.poly = 0 := by
   have hroot : C.root.val = 0 := by omega
   have ht := C.typed C.root
-  rw [poly, polyAt]
-  split
-  · rename_i j v c h
-    rw [h] at ht; rw [ht, card_singleton] at hd; omega
-  · rfl
-  · rename_i g _ _; exact absurd g.isLt (by omega)
-  · rename_i g₁ _ _; exact absurd g₁.isLt (by omega)
-  · rename_i g₁ _ _; exact absurd g₁.isLt (by omega)
+  rw [poly, polyAt_eq]
+  generalize C.gates C.root = g at ht ⊢
+  cases g with
+  | var _ _ _ => simp only [ht, card_singleton] at hd; omega
+  | zero _ => rfl
+  | scale g _ => exact absurd g.isLt (by omega)
+  | add g₁ _ | mul g₁ _ => exact absurd g₁.isLt (by omega)
 
 /-- Map every scalar constant of a gate through a function `f : R → S`. -/
 @[expose] def mapGate {S : Type*} (f : R → S) {i : ℕ} : SMGate R d t i → SMGate S d t i
@@ -540,17 +446,12 @@ depth. -/
 
 theorem depthAt_mapConsts {S : Type*} (f : R → S) (C : SMCircuit R d t) (i : Fin C.size) :
     (C.mapConsts f).depthAt i = C.depthAt i := by
-  rw [depthAt_eq (C.mapConsts f) i, depthAt_eq C i]
-  have hgate : (C.mapConsts f).gates i = mapGate f (C.gates i) := rfl
-  rw [hgate]
-  cases h : C.gates i with
-  | var _ _ _ => rfl
-  | zero _ => rfl
+  rw [depthAt_eq (C.mapConsts f) i, depthAt_eq C i,
+    show (C.mapConsts f).gates i = mapGate f (C.gates i) from rfl]
+  cases C.gates i with
+  | var _ _ _ | zero _ => rfl
   | scale g _ => exact congrArg (· + 1) (C.depthAt_mapConsts f (liftChild g))
-  | add g₁ g₂ =>
-    exact congrArg (· + 1) (congrArg₂ max
-      (C.depthAt_mapConsts f (liftChild g₁)) (C.depthAt_mapConsts f (liftChild g₂)))
-  | mul g₁ g₂ =>
+  | add g₁ g₂ | mul g₁ g₂ =>
     exact congrArg (· + 1) (congrArg₂ max
       (C.depthAt_mapConsts f (liftChild g₁)) (C.depthAt_mapConsts f (liftChild g₂)))
 termination_by i.val
@@ -559,26 +460,19 @@ decreasing_by all_goals first | exact g.isLt | exact g₁.isLt | exact g₂.isLt
 theorem polyAt_mapConsts {S : Type*} [CommSemiring R] [CommSemiring S] (φ : R →+* S)
     (C : SMCircuit R d t) (i : Fin C.size) :
     (C.mapConsts φ).polyAt i = MvPolynomial.map φ (C.polyAt i) := by
-  rw [polyAt_eq (C.mapConsts φ) i, polyAt_eq C i]
-  have hgate : (C.mapConsts φ).gates i = mapGate φ (C.gates i) := rfl
-  rw [hgate]
-  cases h : C.gates i with
-  | var j v c => simp [mapGate]
-  | zero _ => simp [mapGate]
-  | scale g c =>
-    dsimp only [mapGate]
-    rw [map_mul, MvPolynomial.map_C]
-    exact congrArg (MvPolynomial.C (φ c) * ·) (C.polyAt_mapConsts φ (liftChild g))
+  rw [polyAt_eq (C.mapConsts φ) i, polyAt_eq C i,
+    show (C.mapConsts φ).gates i = mapGate φ (C.gates i) from rfl]
+  cases C.gates i with
+  | var _ _ _ | zero _ => simp [mapGate]
+  | scale g _ =>
+    simp only [mapGate, map_mul, MvPolynomial.map_C]
+    exact C.polyAt_mapConsts φ (liftChild g) ▸ rfl
   | add g₁ g₂ =>
-    dsimp only [mapGate]
-    rw [map_add]
-    exact congrArg₂ (· + ·)
-      (C.polyAt_mapConsts φ (liftChild g₁)) (C.polyAt_mapConsts φ (liftChild g₂))
+    simp only [mapGate, map_add]
+    exact C.polyAt_mapConsts φ (liftChild g₁) ▸ C.polyAt_mapConsts φ (liftChild g₂) ▸ rfl
   | mul g₁ g₂ =>
-    dsimp only [mapGate]
-    rw [map_mul]
-    exact congrArg₂ (· * ·)
-      (C.polyAt_mapConsts φ (liftChild g₁)) (C.polyAt_mapConsts φ (liftChild g₂))
+    simp only [mapGate, map_mul]
+    exact C.polyAt_mapConsts φ (liftChild g₁) ▸ C.polyAt_mapConsts φ (liftChild g₂) ▸ rfl
 termination_by i.val
 decreasing_by all_goals first | exact g.isLt | exact g₁.isLt | exact g₂.isLt
 
@@ -696,25 +590,18 @@ private theorem polyAt_eq_constVal [CommSemiring R] (C : DegZeroCircuit R d t) (
     C.polyAt i = MvPolynomial.C (C.constVal i) := by
   have ht := C.typed i
   rw [polyAt_eq, constVal_eq, ite_eq_left he]
-  cases hg : C.gates i with
-  | const c => rfl
-  | var j _ _ =>
-    rw [hg, he] at ht
-    exact absurd ht.symm (Finset.singleton_nonempty j).ne_empty
+  generalize C.gates i = g at ht ⊢
+  cases g with
+  | const _ => rfl
+  | var j _ _ => exact absurd (he ▸ ht).symm (Finset.singleton_nonempty j).ne_empty
   | zero _ => simp
-  | scale g c =>
-    rw [hg] at ht; dsimp only
-    rw [C.polyAt_eq_constVal (liftChild g) (ht.symm.trans he), map_mul]
+  | scale g _ => simp [C.polyAt_eq_constVal (liftChild g) (ht.symm.trans he)]
   | add g₁ g₂ =>
-    rw [hg] at ht; rcases ht with ⟨h1, h2⟩; dsimp only
-    rw [C.polyAt_eq_constVal (liftChild g₁) (h1.symm.trans he),
-      C.polyAt_eq_constVal (liftChild g₂) (h2.symm.trans (h1.symm.trans he)), map_add]
+    simp [C.polyAt_eq_constVal (liftChild g₁) (ht.1.symm.trans he),
+      C.polyAt_eq_constVal (liftChild g₂) (ht.2.symm.trans (ht.1.symm.trans he))]
   | mul g₁ g₂ =>
-    rw [hg] at ht; rcases ht with ⟨_, hu⟩; dsimp only
-    have h12 : C.blocks (liftChild g₁) = ∅ ∧ C.blocks (liftChild g₂) = ∅ :=
-      Finset.union_eq_empty.mp (hu.symm.trans he)
-    rw [C.polyAt_eq_constVal (liftChild g₁) h12.1,
-      C.polyAt_eq_constVal (liftChild g₂) h12.2, map_mul]
+    have h12 := Finset.union_eq_empty.mp (ht.2.symm.trans he)
+    simp [C.polyAt_eq_constVal (liftChild g₁) h12.1, C.polyAt_eq_constVal (liftChild g₂) h12.2]
 termination_by i.val
 decreasing_by all_goals first | exact g.isLt | exact g₁.isLt | exact g₂.isLt
 
@@ -773,44 +660,34 @@ private theorem polyAt_foldDegZero [CommSemiring R] (C : DegZeroCircuit R d t) (
     (hne : (C.blocks i).Nonempty) :
     C.foldDegZero.polyAt i = C.polyAt i := by
   have ht := C.typed i
-  have hgate : C.foldDegZero.gates i =
-      match C.gates i with
-      | .const _ => .zero (C.blocks i)
-      | .var j v c => .var j v c
-      | .zero B => .zero B
-      | .scale g c => .scale g c
-      | .add g₁ g₂ => .add g₁ g₂
-      | .mul g₁ g₂ =>
-        if C.blocks (liftChild g₁) = ∅ then .scale g₂ (C.constVal (liftChild g₁))
-        else if C.blocks (liftChild g₂) = ∅ then .scale g₁ (C.constVal (liftChild g₂))
-        else .mul g₁ g₂ := by
-    change (if (C.blocks i).Nonempty then _ else _) = _
-    exact ite_eq_left hne
-  rw [SMCircuit.polyAt_eq C.foldDegZero i, polyAt_eq C i, hgate]
-  cases hg : C.gates i with
-  | const _ => rw [hg] at ht; rw [ht] at hne; exact absurd hne not_nonempty_empty
-  | var _ _ _ => rfl
-  | zero _ => rfl
+  rw [SMCircuit.polyAt_eq C.foldDegZero i, polyAt_eq C i]
+  generalize hg : C.gates i = g at ht ⊢
+  cases g with
+  | const _ => exact absurd (ht ▸ hne) Finset.not_nonempty_empty
+  | var _ _ _ | zero _ => simp [foldDegZero, hne, hg]
   | scale g c =>
-    rw [hg] at ht; dsimp only
+    rw [show C.foldDegZero.gates i = .scale g c by simp [foldDegZero, hne, hg]]
     exact congrArg (MvPolynomial.C c * ·) (C.polyAt_foldDegZero (liftChild g) (ht ▸ hne))
   | add g₁ g₂ =>
-    rw [hg] at ht; rcases ht with ⟨h1, h2⟩; dsimp only
-    exact congrArg₂ (· + ·)
-      (C.polyAt_foldDegZero (liftChild g₁) (h1 ▸ hne))
-      (C.polyAt_foldDegZero (liftChild g₂) (h2 ▸ h1 ▸ hne))
+    rw [show C.foldDegZero.gates i = .add g₁ g₂ by simp [foldDegZero, hne, hg]]
+    exact congrArg₂ (· + ·) (C.polyAt_foldDegZero (liftChild g₁) (ht.1 ▸ hne))
+      (C.polyAt_foldDegZero (liftChild g₂) (ht.2 ▸ ht.1 ▸ hne))
   | mul g₁ g₂ =>
-    rw [hg] at ht; rcases ht with ⟨_, hu⟩; dsimp only
-    split_ifs with he1 he2
-    · have hne2 : (C.blocks (liftChild g₂)).Nonempty := by rwa [hu, he1, empty_union] at hne
-      rw [C.polyAt_eq_constVal (liftChild g₁) he1]
-      exact congrArg (MvPolynomial.C _ * ·) (C.polyAt_foldDegZero (liftChild g₂) hne2)
-    · have hne1 : (C.blocks (liftChild g₁)).Nonempty := by rwa [hu, he2, union_empty] at hne
-      rw [C.polyAt_eq_constVal (liftChild g₂) he2, mul_comm]
-      exact congrArg (MvPolynomial.C _ * ·) (C.polyAt_foldDegZero (liftChild g₁) hne1)
-    · exact congrArg₂ (· * ·)
-        (C.polyAt_foldDegZero (liftChild g₁) (Finset.ne_empty_iff_nonempty.mp he1))
-        (C.polyAt_foldDegZero (liftChild g₂) (Finset.ne_empty_iff_nonempty.mp he2))
+    by_cases he1 : C.blocks (liftChild g₁) = ∅
+    · rw [show C.foldDegZero.gates i = .scale g₂ (C.constVal (liftChild g₁)) by
+        simp [foldDegZero, hne, hg, he1]]
+      exact congrArg₂ (· * ·) (C.polyAt_eq_constVal (liftChild g₁) he1).symm
+        (C.polyAt_foldDegZero (liftChild g₂) (by rwa [ht.2, he1, empty_union] at hne))
+    · by_cases he2 : C.blocks (liftChild g₂) = ∅
+      · rw [show C.foldDegZero.gates i = .scale g₁ (C.constVal (liftChild g₂)) by
+          simp [foldDegZero, hne, hg, he1, he2]]
+        exact (mul_comm _ _).trans <| congrArg₂ (· * ·)
+          (C.polyAt_foldDegZero (liftChild g₁) (by rwa [ht.2, he2, union_empty] at hne))
+          (C.polyAt_eq_constVal (liftChild g₂) he2).symm
+      · rw [show C.foldDegZero.gates i = .mul g₁ g₂ by simp [foldDegZero, hne, hg, he1, he2]]
+        exact congrArg₂ (· * ·)
+          (C.polyAt_foldDegZero (liftChild g₁) (Finset.ne_empty_iff_nonempty.mp he1))
+          (C.polyAt_foldDegZero (liftChild g₂) (Finset.ne_empty_iff_nonempty.mp he2))
 termination_by i.val
 decreasing_by all_goals first | exact g.isLt | exact g₁.isLt | exact g₂.isLt
 
@@ -846,32 +723,18 @@ private theorem polyAt_mapConsts {S : Type*} [CommSemiring R] [CommSemiring S] (
     (C : DegZeroCircuit R d t) (i : Fin C.size) :
     (C.mapConsts φ).polyAt i = MvPolynomial.map φ (C.polyAt i) := by
   rw [polyAt_eq (C.mapConsts φ) i, polyAt_eq C i]
-  have hgate : (C.mapConsts φ).gates i = match C.gates i with
-    | .const c => .const (φ c)
-    | .var j v c => .var j v (φ c)
-    | .zero B => .zero B
-    | .scale g c => .scale g (φ c)
-    | .add g₁ g₂ => .add g₁ g₂
-    | .mul g₁ g₂ => .mul g₁ g₂ := rfl
-  rw [hgate]
   cases h : C.gates i with
-  | const c => simp
-  | var j v c => simp
-  | zero _ => simp
+  | const _ | var _ _ _ | zero _ => simp [mapConsts, h]
   | scale g c =>
-    dsimp only
-    rw [map_mul, MvPolynomial.map_C]
-    exact congrArg (MvPolynomial.C (φ c) * ·) (C.polyAt_mapConsts φ (liftChild g))
+    simp only [show (C.mapConsts φ).gates i = .scale g (φ c) by simp [mapConsts, h],
+      map_mul, MvPolynomial.map_C]
+    exact C.polyAt_mapConsts φ (liftChild g) ▸ rfl
   | add g₁ g₂ =>
-    dsimp only
-    rw [map_add]
-    exact congrArg₂ (· + ·)
-      (C.polyAt_mapConsts φ (liftChild g₁)) (C.polyAt_mapConsts φ (liftChild g₂))
+    simp only [show (C.mapConsts φ).gates i = .add g₁ g₂ by simp [mapConsts, h], map_add]
+    exact C.polyAt_mapConsts φ (liftChild g₁) ▸ C.polyAt_mapConsts φ (liftChild g₂) ▸ rfl
   | mul g₁ g₂ =>
-    dsimp only
-    rw [map_mul]
-    exact congrArg₂ (· * ·)
-      (C.polyAt_mapConsts φ (liftChild g₁)) (C.polyAt_mapConsts φ (liftChild g₂))
+    simp only [show (C.mapConsts φ).gates i = .mul g₁ g₂ by simp [mapConsts, h], map_mul]
+    exact C.polyAt_mapConsts φ (liftChild g₁) ▸ C.polyAt_mapConsts φ (liftChild g₂) ▸ rfl
 termination_by i.val
 decreasing_by all_goals first | exact g.isLt | exact g₁.isLt | exact g₂.isLt
 

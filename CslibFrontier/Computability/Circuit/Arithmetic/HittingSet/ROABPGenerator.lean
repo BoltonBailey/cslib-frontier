@@ -136,101 +136,54 @@ def genROABPHittingSet (n w δ : ℕ) : List (List ℕ) :=
 
 private theorem computeROABPPrime_eq_roabpPrime (n w δ : ℕ) :
     computeROABPPrime n w δ = roabpPrime n w δ := by
-  unfold computeROABPPrime
-  set b := roabpPrimeBound n w δ
-  set pred : ℕ → Bool := fun q => decide (b ≤ q) && decide q.Prime
-  have hmem : roabpPrime n w δ ∈ List.range (2 * b + 1) :=
-    List.mem_range.2 (Nat.lt_succ_of_le (roabpPrime_le n w δ))
-  have hpred : pred (roabpPrime n w δ) = true := by
-    simp only [pred, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨lt_roabpPrime n w δ, roabpPrime_prime n w δ⟩
-  rcases hfind : (List.range (2 * b + 1)).find? pred with _ | q
-  · exact absurd (List.find?_eq_none.1 hfind _ hmem) (by simp [hpred])
-  · dsimp only
-    rw [hfind]
-    simp only [Option.getD_some]
-    have hq_pred := List.find?_some hfind
-    simp only [pred, Bool.and_eq_true, decide_eq_true_eq] at hq_pred
-    have hle1 : roabpPrime n w δ ≤ q := roabpPrime_le_of_prime hq_pred.2 hq_pred.1
-    have hle2 : q ≤ roabpPrime n w δ := by
-      by_contra hgt
-      obtain ⟨_, i, hi, hqi, hmin⟩ := List.find?_eq_some_iff_getElem.1 hfind
-      simp only [List.length_range] at hi
-      simp only [List.getElem_range] at hqi
-      have hfalse := hmin (roabpPrime n w δ) (by omega)
-      simp only [List.getElem_range] at hfalse
-      exact absurd hfalse (by simp [hpred])
-    omega
+  have hpred : (decide (roabpPrimeBound n w δ ≤ roabpPrime n w δ) &&
+      decide (roabpPrime n w δ).Prime) = true := by
+    simp [roabpPrimeBound, lt_roabpPrime, roabpPrime_prime]
+  rcases hfind : (List.range (2 * roabpPrimeBound n w δ + 1)).find?
+      (fun q => decide (roabpPrimeBound n w δ ≤ q) && decide q.Prime) with _ | q
+  · exact absurd (List.find?_eq_none.1 hfind _
+      (List.mem_range.2 (Nat.lt_succ_of_le (roabpPrime_le n w δ)))) (by simp [hpred])
+  · obtain ⟨hq, i, hi, rfl, hmin⟩ := List.find?_eq_some_iff_getElem.1 hfind
+    simp only [computeROABPPrime, hfind, Option.getD_some, List.getElem_range,
+      Bool.and_eq_true, decide_eq_true_eq] at hq hmin ⊢
+    exact le_antisymm (not_lt.1 fun hlt => absurd (hmin _ hlt) (by simp [hpred]))
+      (roabpPrime_le_of_prime hq.2 hq.1)
 
 private theorem mem_levelListsStep {p : ℕ} {acc : List (List ℕ)} {a : List ℕ} :
     a ∈ levelListsStep p acc ↔ a = [] ∨ ∃ x < p, ∃ as ∈ acc, a = x :: as := by
-  simp only [levelListsStep, List.mem_cons, List.mem_flatMap, List.mem_range, List.mem_map]
-  constructor
-  · rintro (rfl | ⟨x, hx, as, has, rfl⟩)
-    · exact Or.inl rfl
-    · exact Or.inr ⟨x, hx, as, has, rfl⟩
-  · rintro (rfl | ⟨x, hx, as, has, rfl⟩)
-    · exact Or.inl rfl
-    · exact Or.inr ⟨x, hx, as, has, rfl⟩
+  simp [levelListsStep, eq_comm]
 
 private theorem mem_levelListsList {p L : ℕ} {a : List ℕ} :
     a ∈ levelListsList p L ↔ a.length ≤ L ∧ ∀ x ∈ a, x < p := by
   induction L generalizing a with
-  | zero =>
-    simp only [levelListsList, Function.iterate_zero, id_eq, List.mem_singleton, Nat.le_zero,
-      List.length_eq_zero_iff]
-    exact ⟨fun h => ⟨h, by simp [h]⟩, fun h => h.1⟩
+  | zero => simp [levelListsList]; grind
   | succ L ih =>
     rw [levelListsList, Function.iterate_succ_apply', ← levelListsList, mem_levelListsStep]
-    cases a with
-    | nil => simp
-    | cons x as =>
-      simp only [reduceCtorEq, List.cons.injEq, false_or, List.length_cons,
-        Nat.add_le_add_iff_right, List.mem_cons, forall_eq_or_imp, ih]
-      refine ⟨fun ⟨y, hy, bs, ⟨hlen, hbs⟩, hxy, has⟩ => ?_,
-        fun ⟨hlen, hx, has⟩ => ⟨x, hx, as, ⟨hlen, has⟩, rfl, rfl⟩⟩
-      subst hxy
-      subst has
-      exact ⟨hlen, hy, hbs⟩
+    cases a <;> simp [ih, and_left_comm]
 
-private theorem length_levelListsStep (p : ℕ) (acc : List (List ℕ)) :
-    (levelListsStep p acc).length = 1 + p * acc.length := by
-  simp [levelListsStep, List.length_flatMap, List.sum_replicate, Nat.add_comm]
+private theorem length_levelListsList_le_max (p : ℕ) :
+    ∀ L, (levelListsList p L).length ≤ (L + 1) * max 1 p ^ L
+  | 0 => by simp [levelListsList]
+  | L + 1 => by
+    have hstep : (levelListsList p (L + 1)).length = p * (levelListsList p L).length + 1 := by
+      simp [levelListsList, Function.iterate_succ_apply', levelListsStep, List.length_flatMap,
+        List.sum_replicate]
+    rw [hstep, pow_succ']
+    nlinarith [le_max_left 1 p, Nat.one_le_pow L (max 1 p) (le_max_left 1 p),
+      Nat.mul_le_mul (le_max_right 1 p) (length_levelListsList_le_max p L)]
 
-private theorem length_levelListsList_le_max (p L : ℕ) :
-    (levelListsList p L).length ≤ (L + 1) * max 1 p ^ L := by
-  induction L with
-  | zero => simp [levelListsList]
-  | succ L ih =>
-    rw [levelListsList, Function.iterate_succ_apply', ← levelListsList, length_levelListsStep]
-    have hm : 1 ≤ max 1 p := le_max_left 1 p
-    have hp : p ≤ max 1 p := le_max_right 1 p
-    have hpow : 1 ≤ max 1 p ^ (L + 1) := Nat.one_le_pow _ _ hm
-    calc 1 + p * (levelListsList p L).length
-        ≤ 1 + max 1 p * ((L + 1) * max 1 p ^ L) :=
-          Nat.add_le_add_left (Nat.mul_le_mul hp ih) 1
-      _ = 1 + (L + 1) * max 1 p ^ (L + 1) := by
-          rw [pow_succ']
-          ring
-      _ ≤ max 1 p ^ (L + 1) + (L + 1) * max 1 p ^ (L + 1) := Nat.add_le_add_right hpow _
-      _ = (L + 2) * max 1 p ^ (L + 1) := by ring
-
-private theorem evalLevelWeight_eq_levelWeight {n p B : ℕ} (hp : p ≠ 0) (a : List ℕ) (i : Fin n) :
-    evalLevelWeight p B a i.val = levelWeight p B a i := by
-  induction a with
-  | nil => simp [evalLevelWeight]
-  | cons x xs ih =>
-    unfold evalLevelWeight at ih ⊢
-    simp only [List.reverse_cons, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      levelWeight_cons]
-    rw [ih]
-    simp only [hp, ↓reduceIte]
+private theorem evalLevelWeight_eq_levelWeight {n p B : ℕ} (hp : p ≠ 0) :
+    ∀ (a : List ℕ) (i : Fin n), evalLevelWeight p B a i.val = levelWeight p B a i
+  | [], _ => by simp [evalLevelWeight]
+  | x :: xs, i => by
+    simpa [evalLevelWeight, hp] using
+      congrArg (B * · + x ^ (i.val + 1) % p) (evalLevelWeight_eq_levelWeight hp xs i)
 
 /-- Every point in `genROABPHittingSet n w δ` has length `n`. -/
 theorem length_eq_of_mem_genROABPHittingSet {n w δ : ℕ} {pt : List ℕ}
     (hpt : pt ∈ genROABPHittingSet n w δ) : pt.length = n := by
   simp only [genROABPHittingSet, List.mem_flatMap, List.mem_map, List.mem_range] at hpt
-  rcases hpt with ⟨a, -, τ, -, rfl⟩
+  obtain ⟨_, -, _, -, rfl⟩ := hpt
   simp [genROABPPoint]
 
 /-- Quasipolynomial upper bound on the number of generated points in `genROABPHittingSet n w δ`. -/
@@ -240,22 +193,15 @@ theorem length_genROABPHittingSet_le (n w δ : ℕ) :
         (n * δ * (n * δ * roabpPrime n w δ + 1 + roabpPrime n w δ) ^ Nat.clog 2 n + 1) := by
   simp only [genROABPHittingSet, computeROABPPrime_eq_roabpPrime, List.length_flatMap,
     List.length_map, List.length_range, List.map_const', List.sum_replicate, smul_eq_mul]
-  have hlen : (levelListsList (roabpPrime n w δ) (Nat.clog 2 n)).length ≤
-      (Nat.clog 2 n + 1) * roabpPrime n w δ ^ Nat.clog 2 n := by
+  exact Nat.mul_le_mul_right _ <| by
     simpa [max_eq_right (Nat.succ_le_of_lt (roabpPrime_prime n w δ).pos)] using
       length_levelListsList_le_max (roabpPrime n w δ) (Nat.clog 2 n)
-  exact Nat.mul_le_mul_right _ hlen
 
 private theorem pointToVec_genROABPPoint {F : Type*} [Semiring F] {n p B : ℕ} (hp : p ≠ 0)
     (a : List ℕ) (τ : ℕ) :
-    pointToVec F n (genROABPPoint n p B a τ) = fun i => (τ : F) ^ levelWeight p B a i := by
-  funext i
-  have hi : i.val < (genROABPPoint n p B a τ).length := by
-    simp [genROABPPoint]
-  simp only [pointToVec, List.getD_eq_getElem?_getD]
-  rw [List.getElem?_eq_getElem hi]
-  simp only [Option.getD_some, genROABPPoint, List.getElem_map, List.getElem_range,
-    evalLevelWeight_eq_levelWeight hp, Nat.cast_pow]
+    pointToVec F n (genROABPPoint n p B a τ) = fun i => (τ : F) ^ levelWeight p B a i :=
+  funext fun _ => by simp [pointToVec, genROABPPoint, List.getD_eq_getElem?_getD,
+    evalLevelWeight_eq_levelWeight hp]
 
 /-- Exact membership equivalence between `roabpHittingSet F n w δ` and the points produced by
 `genROABPHittingSet n w δ` cast into any field `F`. -/
@@ -264,15 +210,12 @@ theorem mem_roabpHittingSet_iff_exists_mem_genROABPHittingSet {F : Type*} [Field
     v ∈ roabpHittingSet F n w δ ↔
       ∃ pt ∈ genROABPHittingSet n w δ, pointToVec F n pt = v := by
   have hp : roabpPrime n w δ ≠ 0 := (roabpPrime_prime n w δ).ne_zero
-  rw [mem_roabpHittingSet]
-  simp only [genROABPHittingSet, computeROABPPrime_eq_roabpPrime, List.mem_flatMap, List.mem_map,
-    List.mem_range, mem_levelListsList]
-  constructor
-  · rintro ⟨a, hlen, ha, τ, hτ, rfl⟩
-    exact ⟨genROABPPoint n (roabpPrime n w δ) (n * δ * roabpPrime n w δ + 1) a τ,
-      ⟨a, ⟨hlen, ha⟩, τ, hτ, rfl⟩, pointToVec_genROABPPoint hp a τ⟩
-  · rintro ⟨pt, ⟨a, ⟨hlen, ha⟩, τ, hτ, rfl⟩, rfl⟩
-    exact ⟨a, hlen, ha, τ, hτ, pointToVec_genROABPPoint hp a τ⟩
+  simp only [mem_roabpHittingSet, genROABPHittingSet, computeROABPPrime_eq_roabpPrime,
+    List.mem_flatMap, List.mem_map, List.mem_range, mem_levelListsList]
+  exact ⟨fun ⟨a, hlen, ha, τ, hτ, hv⟩ =>
+      ⟨_, ⟨a, ⟨hlen, ha⟩, τ, hτ, rfl⟩, hv ▸ pointToVec_genROABPPoint hp a τ⟩,
+    fun ⟨_, ⟨a, ⟨hlen, ha⟩, τ, hτ, rfl⟩, hv⟩ =>
+      ⟨a, hlen, ha, τ, hτ, hv ▸ pointToVec_genROABPPoint hp a τ⟩⟩
 
 /-- Over any field `F`, casting `genROABPHittingSet n w δ` into `Fin n → F` reproduces
 `roabpHittingSet F n w δ` exactly. -/
@@ -288,9 +231,8 @@ ROABPs in `n` variables with layer degrees at most `δ`. -/
 theorem isHittingSet_genROABPHittingSet (F : Type*) [Field F] [CharZero F] (n w δ : ℕ)
     [DecidableEq (Fin n → F)] :
     IsHittingSet (((genROABPHittingSet n w δ).map (pointToVec F n)).toFinset)
-      {f | IsROABP w δ f} := by
-  rw [toFinset_map_genROABPHittingSet]
-  exact isHittingSet_roabpHittingSet
+      {f | IsROABP w δ f} :=
+  toFinset_map_genROABPHittingSet F n w δ ▸ isHittingSet_roabpHittingSet
 
 /-- Explicit point-witness form of `isHittingSet_genROABPHittingSet`: for every nonzero polynomial
 `f` with `IsROABP w δ f` over a characteristic-zero field `F`, some `n`-entry point generated by
@@ -310,12 +252,10 @@ private theorem computableInPolyTime_computeROABPPrime {α : Type} {encIn : α �
     {n w δ : α → ℕ} (hn : ComputableInPolyTime n encIn encUnary)
     (hw : ComputableInPolyTime w encIn encUnary) (hδ : ComputableInPolyTime δ encIn encUnary) :
     ComputableInPolyTime (fun x => computeROABPPrime (n x) (w x) (δ x)) encIn encUnary := by
-  have hb : ComputableInPolyTime (fun x => roabpPrimeBound (n x) (w x) (δ x)) encIn encUnary := by
-    polytime [roabpPrimeBound]
-  have hprime : ComputableInPolyTime (fun p : α × ℕ => decide p.2.Prime)
+  have : ComputableInPolyTime (fun p : α × ℕ => decide p.2.Prime)
       (encProd encIn encUnary) encBool :=
     ComputableInPolyTime.unary_decide_prime.comp (.snd _ _)
-  polytime [computeROABPPrime]
+  polytime [computeROABPPrime, roabpPrimeBound]
 
 /-- Capped extension round for `levelListsList`: keeps at most `N` lists so every intermediate
 iterate has polynomially bounded encoded size in `(p, N)`. -/
@@ -354,41 +294,30 @@ private theorem levelListsStepPadded_eq_of_le {p L N : ℕ}
   | 0, _ => rfl
   | i + 1, hi => by
     rw [Function.iterate_succ_apply', Function.iterate_succ_apply',
-      levelListsStepPadded_eq_of_le hN i (by omega), levelListsStepPadded,
-      List.take_of_length_le]
-    have hlen : ((levelListsStep p)^[i + 1] [[]]).length ≤ N :=
-      (length_levelListsList_le_max p (i + 1)).trans ((Nat.mul_le_mul (by omega)
-        (Nat.pow_le_pow_right (le_max_left 1 p) hi)).trans hN)
-    simpa [Function.iterate_succ_apply'] using hlen
+      levelListsStepPadded_eq_of_le hN i (by omega), levelListsStepPadded, List.take_of_length_le]
+    simpa [levelListsList, Function.iterate_succ_apply'] using
+      (length_levelListsList_le_max p (i + 1)).trans
+        ((Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right (le_max_left 1 p) hi)).trans hN)
 
 private theorem computableInPolyTime_levelListsPadded :
     ComputableInPolyTime
       (fun q : LevelListsIn => (levelListsStepPadded q.p q.N)^[q.L] [[]])
-      encLevelListsIn encNatPointList := by
-  have hmap : ComputableInPolyTime (fun u : List (List ℕ) × ℕ => u.1.map (u.2 :: ·))
-      (encProd encNatPointList encUnary) encNatPointList :=
-    ComputableInPolyTime.mapWith
-      (by polytime : ComputableInPolyTime (fun v : ℕ × List ℕ => v.1 :: v.2)
-        (encProd encUnary (encList encNat)) (encList encNat))
-      (.snd _ _) (.fst _ _)
-  have hstep : ComputableInPolyTime
-      (fun r : LevelListsIn × List (List ℕ) => levelListsStepPadded r.1.p r.1.N r.2)
-      (encProd encLevelListsIn encNatPointList) encNatPointList :=
-    ComputableInPolyTime.listTakeWithInput
-      (ComputableInPolyTime.cons' (.const [])
-        (ComputableInPolyTime.flatMapWith hmap (.snd _ _) (by polytime)))
-      (by polytime)
-  refine ComputableInPolyTime.iterateWith (encState := encNatPointList)
+      encLevelListsIn encNatPointList :=
+  ComputableInPolyTime.iterateWith (encState := encNatPointList)
     (step := fun q acc => levelListsStepPadded q.p q.N acc) (count := LevelListsIn.L)
-    .id' (by polytime) (.const [[]]) hstep
+    .id' (by polytime) (.const [[]])
+    (.listTakeWithInput (.cons' (.const [])
+      (.flatMapWith (.mapWith (by polytime : ComputableInPolyTime (fun v : ℕ × List ℕ => v.1 :: v.2)
+          (encProd encUnary (encList encNat)) (encList encNat))
+        (.snd _ _) (.fst _ _)) (.snd _ _) (by polytime))) (by polytime))
     (ComputableInPolyTime.polyBounded
       (f := fun q : LevelListsIn => (q.N + 1) * (2 * (q.L * (2 * q.p + 1)) + 1)) (by polytime))
-    fun q i hi => ?_
-  obtain ⟨hlen, hmem⟩ := levelListsStepPadded_inv q.p q.N i
-  refine length_encList_le_mul (encList encNat) hlen fun a ha => ?_
-  obtain ⟨hal, hax⟩ := hmem a ha
-  refine length_encList_le_mul encNat (hal.trans hi) fun x hx => ?_
-  simpa only [encNat_apply, Nat.size_eq_bits_len] using (Nat.size_le_self x).trans (hax x hx).le
+    fun q i hi => length_encList_le_mul (encList encNat) (levelListsStepPadded_inv q.p q.N i).1
+      fun a ha => length_encList_le_mul encNat
+        (((levelListsStepPadded_inv q.p q.N i).2 a ha).1.trans hi)
+        fun x hx => by
+          simpa only [encNat_apply, Nat.size_eq_bits_len] using
+            (Nat.size_le_self x).trans (((levelListsStepPadded_inv q.p q.N i).2 a ha).2 x hx).le
 
 /-- Binary parameters `(p, B, i)` for `evalLevelWeight`. -/
 private structure EvalWeightPar where
@@ -409,15 +338,14 @@ private theorem evalLevelWeight_fold_le (p B i : ℕ) (l : List ℕ) :
   induction l using List.reverseRecOn with
   | nil => simp
   | append_singleton l x ih =>
-    rw [List.foldl_append, List.foldl_cons, List.foldl_nil, List.length_append,
+    simp only [List.foldl_append, List.foldl_cons, List.foldl_nil, List.length_append,
       List.length_singleton, pow_succ']
     have hpm : powMod p x (i + 1) ≤ max 1 p := by
-      unfold powMod
-      split_ifs with hp0
-      · exact le_max_left 1 p
-      · exact (Nat.mod_lt _ (Nat.pos_of_ne_zero hp0)).le.trans (le_max_right 1 p)
-    have hpow : 1 ≤ (B + max 1 p + 1) ^ l.length := Nat.one_le_pow _ _ (by omega)
-    nlinarith
+      by_cases hp0 : p = 0
+      · simp [powMod, hp0]
+      · simp only [powMod, hp0, ↓reduceIte]
+        exact le_max_of_le_right (Nat.mod_lt _ (Nat.pos_of_ne_zero hp0)).le
+    nlinarith [Nat.one_le_pow l.length (B + max 1 p + 1) (by omega)]
 
 @[local fun_prop]
 private theorem computableInPolyTime_evalLevelWeight {α : Type} {encIn : α ↪ List Bool}
@@ -425,33 +353,24 @@ private theorem computableInPolyTime_evalLevelWeight {α : Type} {encIn : α ↪
     (hp : ComputableInPolyTime p encIn encNat) (hB : ComputableInPolyTime B encIn encNat)
     (ha : ComputableInPolyTime a encIn (encList encNat))
     (hi : ComputableInPolyTime i encIn encNat) :
-    ComputableInPolyTime (fun x => evalLevelWeight (p x) (B x) (a x) (i x)) encIn encNat := by
-  have hstep : ComputableInPolyTime
-      (fun r : (EvalWeightPar × ℕ) × ℕ =>
-        r.1.1.B * r.1.2 + powMod r.1.1.p r.2 (r.1.1.i + 1))
-      (encProd (encProd encEvalWeightPar encNat) encNat) encNat :=
-    ComputableInPolyTime.binary_add' (by polytime)
-      (computableInPolyTime_powMod (by polytime) (by polytime) (by polytime))
-  refine (ComputableInPolyTime.foldlWith (encA := encNat) (encB := encNat)
+    ComputableInPolyTime (fun x => evalLevelWeight (p x) (B x) (a x) (i x)) encIn encNat :=
+  (ComputableInPolyTime.foldlWith (encA := encNat) (encB := encNat)
     (encL := encList encNat) (encP := encEvalWeightPar)
     (step := fun par acc x => par.B * acc + powMod par.p x (par.i + 1))
-    (by polytime : ComputableInPolyTime (fun x => EvalWeightPar.mk (p x) (B x) (i x))
-      encIn encEvalWeightPar)
-    (by polytime : ComputableInPolyTime (fun x => (a x).reverse) encIn (encList encNat))
-    (.const 1) hstep
+    (par := fun x => EvalWeightPar.mk (p x) (B x) (i x)) (list := fun x => (a x).reverse)
+    (by polytime) (by polytime) (.const 1)
+    (.binary_add' (by polytime)
+      (computableInPolyTime_powMod (by polytime) (by polytime) (by polytime)))
     (ComputableInPolyTime.polyBounded
       (f := fun x => (a x).length * ((B x).size + (p x).size + 4) + 1) (by polytime))
-    fun x j _ => ?_).of_enc_eq fun _ => rfl
-  simp only [encNat_apply, Nat.size_eq_bits_len]
-  have hbase : (B x + max 1 (p x) + 1).size ≤ (B x).size + (p x).size + 4 := by
-    have h1 := Nat.size_le_size (show B x + max 1 (p x) + 1 ≤ B x + (p x + 2) by omega)
-    have h2 := Nat.size_add_le (B x) (p x + 2)
-    have h3 := Nat.size_add_le (p x) 2
-    have h4 : (2 : ℕ).size = 2 := by decide
-    omega
-  have hlen : ((a x).reverse.take j).length ≤ (a x).length := by simp [List.length_take]
-  exact ((Nat.size_le_size (evalLevelWeight_fold_le (p x) (B x) (i x) _)).trans
-    (Nat.size_pow_le _ _)).trans (by gcongr)
+    fun x j _ => by
+      simp only [encNat_apply, Nat.size_eq_bits_len]
+      have hbase : (B x + max 1 (p x) + 1).size ≤ (B x).size + (p x).size + 4 :=
+        ((Nat.size_le_size (by omega : _ ≤ B x + (p x + 2))).trans (Nat.size_add_le ..)).trans
+          (by linarith [Nat.size_add_le (p x) 2, show (2 : ℕ).size = 2 by decide])
+      exact ((Nat.size_le_size (evalLevelWeight_fold_le (p x) (B x) (i x) _)).trans
+        (Nat.size_pow_le _ _)).trans (Nat.add_le_add_right
+          (Nat.mul_le_mul (by simp [List.length_take]) hbase) 1)).of_enc_eq fun _ => rfl
 
 /-- Padded polynomial-time version of `genROABPHittingSet`: caps the intermediate level-list count,
 the `τ`-range bound `(B + p) ^ L`, and each exponent `evalLevelWeight p B a i` by the unary
@@ -501,98 +420,69 @@ private theorem computableInPolyTime_roabpPadExp :
     ComputableInPolyTime roabpPadExp encROABPParams encUnary := by
   polytime [roabpPadExp]
 
-private theorem genROABPHittingSetPadded_eq (q : ℕ × ℕ × ℕ) :
+private theorem genROABPHittingSetPadded_eq : ∀ q : ℕ × ℕ × ℕ,
     genROABPHittingSetPadded (q, 2 ^ roabpPadExp q) =
-      let (n, w, δ) := q; genROABPHittingSet n w δ := by
-  rcases q with ⟨n, w, δ⟩
-  dsimp only [genROABPHittingSetPadded, genROABPHittingSet, roabpPadExp]
-  set p := computeROABPPrime n w δ
-  set B := n * δ * p + 1
-  set L := Nat.clog 2 n
-  set N := 2 ^ ((L + 1) * ((B + p).size + 1))
-  have hp_pos : 0 < p := by
-    rw [show p = roabpPrime n w δ from computeROABPPrime_eq_roabpPrime n w δ]
-    exact (roabpPrime_prime n w δ).pos
-  have hM_le : (B + p) ^ L ≤ N := by
-    calc (B + p) ^ L ≤ (2 ^ (B + p).size) ^ L := Nat.pow_le_pow_left (Nat.lt_size_self _).le L
-      _ = 2 ^ (L * (B + p).size) := by rw [← pow_mul, Nat.mul_comm]
-      _ ≤ N := Nat.pow_le_pow_right (by decide) (by gcongr <;> omega)
-  have hL_le : (L + 1) * max 1 p ^ L ≤ N := by
-    have hmax : max 1 p ≤ 2 ^ (B + p).size :=
-      (max_le (by omega) (Nat.le_add_left p B)).trans (Nat.lt_size_self _).le
-    have hL2 : L + 1 ≤ 2 ^ L := Nat.lt_two_pow_self
-    calc (L + 1) * max 1 p ^ L ≤ 2 ^ L * (2 ^ (B + p).size) ^ L := by gcongr
-      _ = 2 ^ (L * ((B + p).size + 1)) := by
-          rw [← pow_mul, ← pow_add, show L + (B + p).size * L = L * ((B + p).size + 1) by ring]
-      _ ≤ N := Nat.pow_le_pow_right (by decide) (by gcongr; omega)
-  rw [levelListsStepPadded_eq_of_le hL_le L le_rfl, Nat.min_eq_right hM_le]
-  refine congrArg List.flatten (List.map_congr_left fun a ha => List.map_congr_left fun τ _ =>
-    List.map_congr_left fun i hi => ?_)
-  have he : evalLevelWeight p B a i ≤ N := by
-    rw [evalLevelWeight_eq_levelWeight (n := n) hp_pos.ne' a ⟨i, List.mem_range.1 hi⟩]
-    exact (levelWeight_le hp_pos (Nat.succ_pos _) a _).trans
-      ((Nat.pow_le_pow_right (by omega) (mem_levelListsList.1 ha).1).trans hM_le)
-  rw [Nat.min_eq_right he]
+      let (n, w, δ) := q; genROABPHittingSet n w δ
+  | ⟨n, w, δ⟩ => by
+    dsimp only [genROABPHittingSetPadded, genROABPHittingSet, roabpPadExp]
+    set p := computeROABPPrime n w δ
+    set B := n * δ * p + 1
+    set L := Nat.clog 2 n
+    have hp_pos : 0 < p := show 0 < computeROABPPrime n w δ from
+      computeROABPPrime_eq_roabpPrime n w δ ▸ (roabpPrime_prime n w δ).pos
+    have hN : (L + 1) * (B + p) ^ L ≤ 2 ^ ((L + 1) * ((B + p).size + 1)) :=
+      ((Nat.mul_le_mul Nat.lt_two_pow_self ((Nat.pow_le_pow_left (Nat.lt_size_self _).le L).trans_eq
+          (by rw [← pow_mul, mul_comm]))).trans_eq
+        (by rw [← pow_add, show L + L * (B + p).size = L * ((B + p).size + 1) by ring])).trans
+        (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (Nat.le_succ L)))
+    have hM_le := (Nat.le_mul_of_pos_left _ (Nat.succ_pos L)).trans hN
+    rw [levelListsStepPadded_eq_of_le ((Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
+      (max_le (by omega) (Nat.le_add_left p B)) L)).trans hN) L le_rfl, Nat.min_eq_right hM_le]
+    refine congrArg List.flatten <| List.map_congr_left fun a ha => List.map_congr_left fun τ _ =>
+      List.map_congr_left fun i hi => congrArg (τ ^ ·) <| Nat.min_eq_right <| by
+        rw [evalLevelWeight_eq_levelWeight (n := n) hp_pos.ne' a ⟨i, List.mem_range.1 hi⟩]
+        exact (levelWeight_le hp_pos (Nat.succ_pos _) a _).trans
+          ((Nat.pow_le_pow_right (by omega) (mem_levelListsList.1 ha).1).trans hM_le)
 
 private theorem computableInPolyTime_genROABPHittingSetPadded :
     ComputableInPolyTime genROABPHittingSetPadded
-      (encProd encROABPParams encUnary) encNatPointList := by
-  let enc0 := encProd encROABPParams encUnary
-  let p (q : ℕ × ℕ × ℕ) : ℕ := computeROABPPrime q.1 q.2.1 q.2.2
-  have hlists0 : ComputableInPolyTime
-      (fun q : (ℕ × ℕ × ℕ) × ℕ => (levelListsStepPadded (p q.1) q.2)^[Nat.clog 2 q.1.1] [[]])
-      enc0 encNatPointList :=
-    computableInPolyTime_levelListsPadded.comp (by polytime : ComputableInPolyTime
-      (fun q : (ℕ × ℕ × ℕ) × ℕ => LevelListsIn.mk (p q.1) (Nat.clog 2 q.1.1) q.2)
-      enc0 encLevelListsIn)
-  have hctx0 : ComputableInPolyTime
-      (fun q : (ℕ × ℕ × ℕ) × ℕ =>
-        ROABPGenCtx.mk q.1.1 (p q.1) (q.1.1 * q.1.2.2 * p q.1 + 1)
-          (q.1.1 * q.1.2.2 *
-            min q.2 ((q.1.1 * q.1.2.2 * p q.1 + 1 + p q.1) ^ Nat.clog 2 q.1.1) + 1) q.2)
-      enc0 encROABPGenCtx := by
-    polytime
-  have hlevel : ComputableInPolyTime
-      (fun x : ROABPGenCtx × List ℕ =>
-        (List.range x.1.T).map fun τ =>
-          (List.range x.1.n).map fun i =>
-            τ ^ min x.1.N (evalLevelWeight x.1.p x.1.B x.2 i))
-      (encProd encROABPGenCtx (encList encNat)) encNatPointList := by
-    polytime
-  exact (ComputableInPolyTime.flatMapWith hlevel hctx0 hlists0).of_enc_eq fun ⟨⟨_, _, _⟩, _⟩ => rfl
+      (encProd encROABPParams encUnary) encNatPointList :=
+  (ComputableInPolyTime.flatMapWith (encA := encList encNat) (encB := encList encNat)
+    (encP := encROABPGenCtx)
+    (f := fun x : ROABPGenCtx × List ℕ =>
+      (List.range x.1.T).map fun τ => (List.range x.1.n).map fun i =>
+        τ ^ min x.1.N (evalLevelWeight x.1.p x.1.B x.2 i))
+    (par := fun q : (ℕ × ℕ × ℕ) × ℕ =>
+      let p := computeROABPPrime q.1.1 q.1.2.1 q.1.2.2
+      ROABPGenCtx.mk q.1.1 p (q.1.1 * q.1.2.2 * p + 1)
+        (q.1.1 * q.1.2.2 * min q.2 ((q.1.1 * q.1.2.2 * p + 1 + p) ^ Nat.clog 2 q.1.1) + 1) q.2)
+    (by polytime) (by polytime)
+    (computableInPolyTime_levelListsPadded.comp (g := fun q : (ℕ × ℕ × ℕ) × ℕ =>
+      LevelListsIn.mk (computeROABPPrime q.1.1 q.1.2.1 q.1.2.2) (Nat.clog 2 q.1.1) q.2)
+      (by polytime))).of_enc_eq fun ⟨⟨_, _, _⟩, _⟩ => rfl
 
 private theorem two_pow_roabpPadExp_le (n w δ : ℕ) :
-    2 ^ roabpPadExp (n, w, δ) ≤ (n + w + δ + 2) ^ (19 * (Nat.clog 2 n + 1)) := by
+    2 ^ roabpPadExp (n, w, δ) ≤ (n + w + δ + 2) ^ (18 * (Nat.clog 2 n + 1)) := by
   dsimp only [roabpPadExp]
   set p := computeROABPPrime n w δ
-  have hp : p ≤ 2 * roabpPrimeBound n w δ := by
-    simpa only [p, computeROABPPrime_eq_roabpPrime, roabpPrimeBound] using roabpPrime_le n w δ
   generalize hQ : n + w + δ + 2 = Q
-  have hQ2 : 2 ≤ Q := by omega
-  have hpb : roabpPrimeBound n w δ ≤ Q ^ 12 := by
-    unfold roabpPrimeBound
-    have hw8 : (w ^ 2) ^ 4 ≤ Q ^ 8 := (pow_mul w 2 4).symm ▸ Nat.pow_le_pow_left (by omega) 8
-    have h1 : 2 * n * (w ^ 2) ^ 4 * n ≤ Q ^ 11 :=
-      (show 2 * n * (w ^ 2) ^ 4 * n ≤ Q * Q * Q ^ 8 * Q by gcongr <;> omega).trans_eq (by ring)
-    have h2 : δ + 1 ≤ Q ^ 11 := (by omega : δ + 1 ≤ Q).trans (Nat.le_self_pow (by decide) Q)
-    exact ((show 2 * n * (w ^ 2) ^ 4 * n + δ + 1 ≤ 2 * Q ^ 11 by omega).trans
-      (Nat.mul_le_mul_right _ hQ2)).trans_eq (by ring)
-  have hpQ : p ≤ Q ^ 13 :=
-    ((hp.trans (Nat.mul_le_mul_left 2 hpb)).trans (Nat.mul_le_mul_right _ hQ2)).trans_eq (by ring)
-  have hndp : n * δ * p ≤ Q ^ 15 :=
-    (show n * δ * p ≤ Q * Q * Q ^ 13 by gcongr <;> omega).trans_eq (by ring)
-  have hp15 : p ≤ Q ^ 15 := hpQ.trans (Nat.pow_le_pow_right (by omega) (by decide))
-  have h115 : 1 ≤ Q ^ 15 := Nat.one_le_pow 15 Q (by omega)
-  have h2sz : 2 ^ ((n * δ * p + 1 + p).size + 1) ≤ Q ^ 19 := by
-    have hsz := Nat.two_pow_size_le (n * δ * p + 1 + p)
-    have h16 : 16 ≤ Q ^ 4 := Nat.pow_le_pow_left hQ2 4
-    calc 2 ^ ((n * δ * p + 1 + p).size + 1) = 2 * 2 ^ (n * δ * p + 1 + p).size := pow_succ' 2 _
-      _ ≤ 2 * (2 * (n * δ * p + 1 + p) + 1) := by gcongr
-      _ ≤ 16 * Q ^ 15 := by omega
-      _ ≤ Q ^ 4 * Q ^ 15 := Nat.mul_le_mul_right _ h16
-      _ = Q ^ 19 := by ring
+  have hp : p ≤ Q ^ 13 := by
+    have h1 : p ≤ 2 * (2 * n * (w ^ 2) ^ 4 * n + δ + 1) := by
+      simpa only [p, computeROABPPrime_eq_roabpPrime] using roabpPrime_le n w δ
+    have h2 : 2 * n * (w ^ 2) ^ 4 * n ≤ Q ^ 11 :=
+      (show _ ≤ Q * Q * (Q ^ 2) ^ 4 * Q by gcongr <;> omega).trans_eq (by ring)
+    nlinarith [Nat.le_self_pow (by decide : 11 ≠ 0) Q,
+      show Q ^ 13 = Q ^ 2 * Q ^ 11 by ring, show 4 ≤ Q ^ 2 by nlinarith]
+  have hsz : 2 ^ ((n * δ * p + 1 + p).size + 1) ≤ Q ^ 18 := by
+    have hnd : n * δ * p + 1 + p ≤ Q ^ 15 := by
+      nlinarith [Nat.mul_le_mul_left (n * δ) hp, Nat.one_le_pow 13 Q (by omega),
+        show Q ^ 15 = Q ^ 2 * Q ^ 13 by ring, show n * δ + 2 ≤ Q ^ 2 by nlinarith]
+    rw [pow_succ']
+    nlinarith [Nat.two_pow_size_le (n * δ * p + 1 + p), Nat.one_le_pow 15 Q (by omega),
+      show Q ^ 18 = Q ^ 3 * Q ^ 15 by ring,
+      (by decide : 6 ≤ 2 ^ 3).trans (Nat.pow_le_pow_left (by omega : 2 ≤ Q) 3)]
   rw [Nat.mul_comm (Nat.clog 2 n + 1), pow_mul]
-  exact (Nat.pow_le_pow_left h2sz _).trans_eq (by rw [← pow_mul])
+  exact (Nat.pow_le_pow_left hsz _).trans_eq (by rw [← pow_mul])
 
 /-- **Native multi-tape quasipolynomial time, workspace, and output-length certificate for
 `genROABPHittingSet`:** on unary `(n, w, δ)`, `genROABPHittingSet n w δ` (with binary-encoded
@@ -607,29 +497,28 @@ theorem exists_computableInO_genROABPHittingSet :
   obtain ⟨C₀, D, hpad⟩ :=
     computableInPolyTime_genROABPHittingSetPadded.exists_computableInO_pad
       computableInPolyTime_roabpPadExp
-  have hgen :=
-    hpad.of_enc_eq fun q => congrArg encNatPointList (genROABPHittingSetPadded_eq q).symm
-  refine ⟨21 * D, hgen.mono (C₀ + 1) (fun q => ?_) (fun q => ?_)⟩
-  all_goals
-    rcases q with ⟨n, w, δ⟩
+  have hbound : ∀ q : ℕ × ℕ × ℕ,
+      C₀ * 2 ^ (D * roabpPadExp q) * ((encROABPParams q).length + 1) ^ D ≤
+        (C₀ + 1) * ((q.1 + q.2.1 + q.2.2 + 2) ^ (20 * D * (Nat.clog 2 q.1 + 1)) + 1) := by
+    rintro ⟨n, w, δ⟩
     set Q := n + w + δ + 2
-    set L1 := Nat.clog 2 n + 1
-    have hQ2 : 2 ≤ Q := by omega
-    have h1 : 2 ^ (D * roabpPadExp (n, w, δ)) ≤ Q ^ (19 * D * L1) := by
+    have h1 : 2 ^ (D * roabpPadExp (n, w, δ)) ≤ Q ^ (18 * D * (Nat.clog 2 n + 1)) := by
       rw [Nat.mul_comm D, pow_mul]
       exact (Nat.pow_le_pow_left (two_pow_roabpPadExp_le n w δ) D).trans_eq
-        (by rw [← pow_mul, show 19 * L1 * D = 19 * D * L1 by ring])
-    have hlen : (encROABPParams (n, w, δ)).length + 1 ≤ Q ^ 2 := by
-      have h2Q : (encROABPParams (n, w, δ)).length + 1 ≤ 2 * Q := by enc_len [encROABPParams]
-      nlinarith
-    have h2 : ((encROABPParams (n, w, δ)).length + 1) ^ D ≤ Q ^ (2 * D * L1) :=
-      ((Nat.pow_le_pow_left hlen D).trans_eq (by rw [← pow_mul])).trans
+        (by rw [← pow_mul, show 18 * (Nat.clog 2 n + 1) * D = 18 * D * (Nat.clog 2 n + 1) by ring])
+    have h2 : ((encROABPParams (n, w, δ)).length + 1) ^ D ≤ Q ^ (2 * D * (Nat.clog 2 n + 1)) := by
+      have : (encROABPParams (n, w, δ)).length + 1 ≤ 2 * Q := by enc_len [encROABPParams]
+      exact ((Nat.pow_le_pow_left (by nlinarith [show 2 ≤ Q by omega] : _ ≤ Q ^ 2) D).trans_eq
+        (by rw [← pow_mul])).trans
         (Nat.pow_le_pow_right (by omega) (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)))
-    calc C₀ * 2 ^ (D * roabpPadExp (n, w, δ)) * ((encROABPParams (n, w, δ)).length + 1) ^ D
-        ≤ C₀ * Q ^ (19 * D * L1) * Q ^ (2 * D * L1) := by gcongr
-      _ = C₀ * Q ^ (21 * D * L1) := by
-          rw [Nat.mul_assoc, ← pow_add, show 19 * D * L1 + 2 * D * L1 = 21 * D * L1 by ring]
-      _ ≤ (C₀ + 1) * (Q ^ (21 * D * L1) + 1) := by gcongr <;> omega
+    exact ((Nat.mul_le_mul (Nat.mul_le_mul_left C₀ h1) h2).trans_eq (by
+      rw [Nat.mul_assoc, ← pow_add,
+        show 18 * D * (Nat.clog 2 n + 1) + 2 * D * (Nat.clog 2 n + 1) =
+          20 * D * (Nat.clog 2 n + 1) by ring])).trans
+      (Nat.mul_le_mul (Nat.le_succ _) (Nat.le_succ _))
+  exact ⟨20 * D,
+    (hpad.of_enc_eq fun q => congrArg encNatPointList (genROABPHittingSetPadded_eq q).symm).mono
+      (C₀ + 1) hbound hbound⟩
 
 /-- On positive parameters `1 ≤ n`, `1 ≤ w`, `1 ≤ δ`, the additive quasipolynomial bound
 `(n + w + δ + 2) ^ (C * (Nat.clog 2 n + 1))` is bounded by the multiplicative form
@@ -638,20 +527,16 @@ theorem additive_quasipoly_le_mul {n w δ C : ℕ} (hn : 1 ≤ n) (hw : 1 ≤ w)
     (n + w + δ + 2) ^ (C * (Nat.clog 2 n + 1)) ≤
       (n * w * δ + 2) ^ (2 * C * (Nat.clog 2 n + 1)) := by
   have hbase : n + w + δ + 2 ≤ (n * w * δ + 2) ^ 2 := by
-    have h1 : n ≤ n * w * δ := (Nat.le_mul_of_pos_right n hw).trans (Nat.le_mul_of_pos_right _ hδ)
-    have h2 : w ≤ n * w * δ := (Nat.le_mul_of_pos_left w hn).trans (Nat.le_mul_of_pos_right _ hδ)
-    have h3 : δ ≤ n * w * δ := Nat.le_mul_of_pos_left δ (Nat.mul_pos hn hw)
-    nlinarith
-  exact (Nat.pow_le_pow_left hbase _).trans_eq
-    (by rw [← pow_mul, show 2 * (C * (Nat.clog 2 n + 1)) = 2 * C * (Nat.clog 2 n + 1) by ring])
+    nlinarith [Nat.le_mul_of_pos_right n hw, Nat.le_mul_of_pos_right (n * w) hδ,
+      Nat.le_mul_of_pos_left w hn, Nat.le_mul_of_pos_left δ (Nat.mul_pos hn hw)]
+  exact (Nat.pow_le_pow_left hbase _).trans_eq (by rw [← pow_mul, ← mul_assoc])
 
 /-! ### Boundary and non-vacuity checks -/
 
 -- Boundary check (`n = 0`): for zero variables, `Nat.clog 2 0 = 0`, `T = 1`, and the generator
 -- emits the single empty point `[[]]`.
 private example (w δ : ℕ) : genROABPHittingSet 0 w δ = [[]] := by
-  dsimp only [genROABPHittingSet, levelListsList, genROABPPoint]
-  simp
+  simp [genROABPHittingSet, levelListsList, genROABPPoint]
 
 -- Non-vacuity check (`n = 1, w = 1, δ = 1` over `ℚ`): `genROABPHittingSet 1 1 1` hits the
 -- nonzero width-1 degree-1 ROABP polynomial `X 0 - 1` (showing that the generated set contains
@@ -660,17 +545,11 @@ private example :
     ∃ pt ∈ genROABPHittingSet 1 1 1,
       pt.length = 1 ∧
         MvPolynomial.eval (pointToVec ℚ 1 pt)
-          ((MvPolynomial.X 0 : MvPolynomial (Fin 1) ℚ) - 1) ≠ 0 := by
-  have hroabp : IsROABP (F := ℚ) (n := 1) 1 1 ((MvPolynomial.X 0) - 1) := by
-    refine ⟨[0], fun _ _ _ => Polynomial.X - 1, 0, 0, by simp, fun _ _ _ => ?_, ?_⟩
-    · rw [← Polynomial.C_1, Polynomial.natDegree_X_sub_C]
-    · simp only [roabpProd, List.map_singleton, List.prod_singleton]
-      change MvPolynomial.X 0 - 1 = Polynomial.aeval (MvPolynomial.X 0) (Polynomial.X - 1)
-      simp
-  have hne : ((MvPolynomial.X 0 : MvPolynomial (Fin 1) ℚ) - 1) ≠ 0 := by
-    intro h
-    have h0 := congrArg (MvPolynomial.eval (fun _ : Fin 1 => (0 : ℚ))) h
-    norm_num at h0
-  exact exists_mem_genROABPHittingSet_eval_ne_zero hroabp hne
+          ((MvPolynomial.X 0 : MvPolynomial (Fin 1) ℚ) - 1) ≠ 0 :=
+  exists_mem_genROABPHittingSet_eval_ne_zero
+    ⟨[0], fun _ _ _ => Polynomial.X - 1, 0, 0, by simp,
+      fun _ _ _ => by rw [← Polynomial.C_1, Polynomial.natDegree_X_sub_C],
+      by simp [roabpProd, Matrix.map]⟩
+    fun h => by simpa using congrArg (MvPolynomial.eval (0 : Fin 1 → ℚ)) h
 
 end Cslib.Circuits.Arithmetic

@@ -89,14 +89,10 @@ theorem WeaklyEquivalent.symm {f g : FreeAlgebra K X} (h : WeaklyEquivalent f g)
 
 theorem WeaklyEquivalent.trans {f g h : FreeAlgebra K X} (h₁ : WeaklyEquivalent f g)
     (h₂ : WeaklyEquivalent g h) : WeaklyEquivalent f h :=
-  ⟨fun w hw => by
-    obtain ⟨w', hp, hc⟩ := h₁.1 w hw
-    obtain ⟨w'', hp', hc'⟩ := h₂.1 w' hc
-    exact ⟨w'', hp.trans hp', hc'⟩,
-  fun w hw => by
-    obtain ⟨w', hp, hc⟩ := h₂.2 w hw
-    obtain ⟨w'', hp', hc'⟩ := h₁.2 w' hc
-    exact ⟨w'', hp.trans hp', hc'⟩⟩
+  ⟨fun w hw => (h₁.1 w hw).elim fun _ ⟨hp, hc⟩ =>
+    (h₂.1 _ hc).elim fun w'' ⟨hp', hc'⟩ => ⟨w'', hp.trans hp', hc'⟩,
+   fun w hw => (h₂.2 w hw).elim fun _ ⟨hp, hc⟩ =>
+    (h₁.2 _ hc).elim fun w'' ⟨hp', hc'⟩ => ⟨w'', hp.trans hp', hc'⟩⟩
 
 end WeaklyEquivalent
 
@@ -141,8 +137,7 @@ private noncomputable def signChar (K : Type*) [CommRing K] (n : ℕ) : Perm (Fi
 
 private theorem rowMonomial_eq_lift (σ : Perm (Fin n)) :
     rowMonomial K σ = FreeMonoid.lift (ι K) (FreeMonoid.ofFn (pairWord σ)) := by
-  simp only [rowMonomial, FreeMonoid.ofFn, FreeMonoid.lift_ofList, List.map_ofFn]
-  rfl
+  simp [rowMonomial, FreeMonoid.ofFn, List.map_ofFn, Function.comp_def]
 
 private theorem coeff_charPoly (χ : Perm (Fin n) →* Kˣ) (w : FreeMonoid (Fin n × Fin n)) :
     coeff w (charPoly K χ) =
@@ -155,11 +150,8 @@ private theorem ofFn_pairWord_injective :
 
 private theorem coeff_charPoly_pairWord (χ : Perm (Fin n) →* Kˣ) (σ : Perm (Fin n)) :
     coeff (FreeMonoid.ofFn (pairWord σ)) (charPoly K χ) = χ σ := by
-  rw [coeff_charPoly, Finset.sum_eq_single σ]
-  · simp
-  · intro τ _ hτ
-    simp [ofFn_pairWord_injective.ne hτ]
-  · simp
+  classical
+  simp [coeff_charPoly, Finsupp.single_apply, ofFn_pairWord_injective.eq_iff]
 
 private theorem coeff_charPoly_of_forall_ne (χ : Perm (Fin n) →* Kˣ)
     {w : FreeMonoid (Fin n × Fin n)} (hw : ∀ σ, FreeMonoid.ofFn (pairWord σ) ≠ w) :
@@ -185,14 +177,10 @@ private theorem append_eq_pairWord_iff {k m : ℕ} (a : Fin k → Fin (k + m) ×
     (b : Fin m → Fin (k + m) × Fin (k + m)) (σ : Perm (Fin (k + m))) :
     Fin.append a b = pairWord σ ↔
       (∀ i, a i = (Fin.castAdd m i, σ (Fin.castAdd m i))) ∧
-        ∀ j, b j = (Fin.natAdd k j, σ (Fin.natAdd k j)) := by
-  constructor
-  · intro h
-    exact ⟨fun i => by simpa using congrFun h (Fin.castAdd m i),
-      fun j => by simpa using congrFun h (Fin.natAdd k j)⟩
-  · rintro ⟨ha, hb⟩
-    funext x
-    refine Fin.addCases (fun i => ?_) (fun j => ?_) x <;> simp [ha, hb]
+        ∀ j, b j = (Fin.natAdd k j, σ (Fin.natAdd k j)) :=
+  ⟨fun h => ⟨fun i => by simpa using congrFun h (Fin.castAdd m i),
+    fun j => by simpa using congrFun h (Fin.natAdd k j)⟩,
+   fun ⟨ha, hb⟩ => funext fun x => Fin.addCases (fun i => by simp [ha]) (fun j => by simp [hb]) x⟩
 
 open scoped Classical in
 private theorem nisanMatrix_charPoly_apply {k m : ℕ} (χ : Perm (Fin (k + m)) →* Kˣ)
@@ -200,53 +188,11 @@ private theorem nisanMatrix_charPoly_apply {k m : ℕ} (χ : Perm (Fin (k + m)) 
     nisanMatrix k m (charPoly K χ) a b =
       ∑ σ : Perm (Fin (k + m)), if Fin.append a b = pairWord σ then (χ σ : K) else 0 := by
   rw [nisanMatrix_apply, coeff_charPoly, FreeMonoid.ofFn_mul_ofFn]
-  refine Finset.sum_congr rfl fun σ _ => ?_
-  have h : (FreeMonoid.ofFn (Fin.append a b) = FreeMonoid.ofFn (pairWord σ)) ↔
-      Fin.append a b = pairWord σ := by
-    rw [FreeMonoid.ofFn_inj]
-  simp only [Finsupp.single_apply, h]
-  split_ifs <;> simp
-
-/-- A row whose first letters are not in rows `0, …, k - 1` is zero. -/
-private theorem nisanMatrix_charPoly_eq_zero_of_not_good {k m : ℕ} (χ : Perm (Fin (k + m)) →* Kˣ)
-    {a : Fin k → Fin (k + m) × Fin (k + m)} (ha : ¬∀ i, (a i).1 = Fin.castAdd m i)
-    (b : Fin m → Fin (k + m) × Fin (k + m)) : nisanMatrix k m (charPoly K χ) a b = 0 := by
-  classical
-  rw [nisanMatrix_charPoly_apply]
-  refine Finset.sum_eq_zero fun σ _ => ?_
-  by_cases h : Fin.append a b = pairWord σ
-  · exact absurd (show ∀ i, (a i).1 = Fin.castAdd m i from fun i => by
-      simpa using congrArg Prod.fst (((append_eq_pairWord_iff a b σ).1 h).1 i)) ha
-  · simp [h]
-
-/-- A row with a repeated column is zero. -/
-private theorem nisanMatrix_charPoly_eq_zero_of_not_injective {k m : ℕ}
-    (χ : Perm (Fin (k + m)) →* Kˣ) {a : Fin k → Fin (k + m) × Fin (k + m)}
-    (ha : ¬Function.Injective fun i => (a i).2) (b : Fin m → Fin (k + m) × Fin (k + m)) :
-    nisanMatrix k m (charPoly K χ) a b = 0 := by
-  classical
-  rw [nisanMatrix_charPoly_apply]
-  refine Finset.sum_eq_zero fun σ _ => ?_
-  by_cases h : Fin.append a b = pairWord σ
-  · refine absurd (fun i j hij => ?_) ha
-    have hi := congrArg Prod.snd (((append_eq_pairWord_iff a b σ).1 h).1 i)
-    have hj := congrArg Prod.snd (((append_eq_pairWord_iff a b σ).1 h).1 j)
-    simp only at hi hj hij
-    rw [hi, hj] at hij
-    exact Fin.castAdd_injective _ _ (σ.injective hij)
-  · simp [h]
+  simp [Finsupp.single_apply, FreeMonoid.ofFn_inj]
 
 /-- The permutation of `Fin (k + m)` that permutes the first `k` positions by `θ`. -/
 private def extPerm {k : ℕ} (m : ℕ) (θ : Perm (Fin k)) : Perm (Fin (k + m)) :=
   finSumFinEquiv.permCongr (Perm.sumCongr θ (1 : Perm (Fin m)))
-
-private theorem extPerm_castAdd {k m : ℕ} (θ : Perm (Fin k)) (i : Fin k) :
-    extPerm m θ (Fin.castAdd m i) = Fin.castAdd m (θ i) := by
-  simp [extPerm]
-
-private theorem extPerm_natAdd {k m : ℕ} (θ : Perm (Fin k)) (j : Fin m) :
-    extPerm m θ (Fin.natAdd k j) = Fin.natAdd k j := by
-  simp [extPerm]
 
 open scoped Classical in
 /-- Two rows whose columns differ by a permutation `θ` of the `k` positions are proportional, with
@@ -258,18 +204,14 @@ private theorem nisanMatrix_charPoly_row_perm {k m : ℕ} (χ : Perm (Fin (k + m
     nisanMatrix k m (charPoly K χ) a' b =
       (χ (extPerm m θ) : K) * nisanMatrix k m (charPoly K χ) a b := by
   rw [nisanMatrix_charPoly_apply, nisanMatrix_charPoly_apply, Finset.mul_sum,
-    ← Equiv.sum_comp (Equiv.mulRight (extPerm m θ))
-      (fun σ => if Fin.append a' b = pairWord σ then (χ σ : K) else 0)]
+    ← Equiv.sum_comp (Equiv.mulRight (extPerm m θ))]
   refine Finset.sum_congr rfl fun τ _ => ?_
   have key : Fin.append a' b = pairWord (τ * extPerm m θ) ↔ Fin.append a b = pairWord τ := by
-    rw [append_eq_pairWord_iff, append_eq_pairWord_iff]
-    simp only [Perm.mul_apply, extPerm_castAdd, extPerm_natAdd, ha, ha', Prod.mk.injEq, true_and]
-    exact Iff.and (θ.surjective.forall (p := fun i => α i = τ (Fin.castAdd m i))).symm Iff.rfl
-  by_cases h : Fin.append a b = pairWord τ
-  · have h1 : Fin.append a' b = pairWord (Equiv.mulRight (extPerm m θ) τ) := key.2 h
-    simp [h, h1, mul_comm]
-  · have h1 : ¬Fin.append a' b = pairWord (τ * extPerm m θ) := mt key.1 h
-    simp [h, h1]
+    have hca (i : Fin k) : extPerm m θ (Fin.castAdd m i) = Fin.castAdd m (θ i) := by simp [extPerm]
+    have hna (j : Fin m) : extPerm m θ (Fin.natAdd k j) = Fin.natAdd k j := by simp [extPerm]
+    simp only [append_eq_pairWord_iff, Perm.mul_apply, hca, hna, ha, ha', Prod.mk.injEq, true_and]
+    exact and_congr_left' (θ.surjective.forall (p := fun i => α i = τ (Fin.castAdd m i))).symm
+  simp [key, mul_comm]
 
 /-- **Upper bound on the Nisan ranks of the permutation polynomials.** The Nisan matrix `M_{k,m}` of
 `∑_σ χ σ · x_{0,σ 0} ⋯ x_{n-1,σ(n-1)}`, `n = k + m`, for a character `χ` of the symmetric group,
@@ -278,51 +220,40 @@ columns. -/
 private theorem rank_nisanMatrix_charPoly_le {k m : ℕ} (χ : Perm (Fin (k + m)) →* Kˣ) :
     (nisanMatrix k m (charPoly K χ)).rank ≤ (k + m).choose k := by
   classical
-  set M := nisanMatrix k m (charPoly K χ) with hM
-  let ρ : (Fin k → Fin (k + m) × Fin (k + m)) → Finset (Fin (k + m)) := fun a =>
-    Finset.univ.image fun i => (a i).2
-  let P : (Fin k → Fin (k + m) × Fin (k + m)) → Prop := fun a =>
+  set M := nisanMatrix k m (charPoly K χ)
+  let ρ (a : Fin k → Fin (k + m) × Fin (k + m)) := Finset.univ.image fun i => (a i).2
+  let P (a : Fin k → Fin (k + m) × Fin (k + m)) :=
     (∀ i, (a i).1 = Fin.castAdd m i) ∧ Function.Injective fun i => (a i).2
-  let rep : (Finset.powersetCard k (Finset.univ : Finset (Fin (k + m)))) →
-      (Fin m → Fin (k + m) × Fin (k + m)) → K := fun A =>
+  let rep (A : Finset.powersetCard k (Finset.univ : Finset (Fin (k + m)))) :=
     if h : ∃ a, P a ∧ ρ a = A.val then M.row h.choose else 0
-  have hcard : ∀ a, P a → ρ a ∈ Finset.powersetCard k (Finset.univ : Finset (Fin (k + m))) :=
-    fun a ha => by
-      rw [Finset.mem_powersetCard]
-      exact ⟨Finset.subset_univ _, by simp [ρ, Finset.card_image_of_injective _ ha.2]⟩
   have hsub : Set.range M.row ⊆ (Submodule.span K (Set.range rep) : Set _) := by
     rintro _ ⟨a, rfl⟩
     by_cases hP : P a
     · have h : ∃ a', P a' ∧ ρ a' = ρ a := ⟨a, hP, rfl⟩
-      have hrep : rep ⟨ρ a, hcard a hP⟩ = M.row h.choose := by simp [rep, h]
+      have hcard : ρ a ∈ Finset.powersetCard k Finset.univ :=
+        Finset.mem_powersetCard.2
+          ⟨Finset.subset_univ _, by simp [ρ, Finset.card_image_of_injective _ hP.2]⟩
       obtain ⟨hP0, hρ⟩ := h.choose_spec
-      obtain ⟨θ, hθ⟩ := Perm.exists_comp_eq_of_range_subset (f := fun i => (h.choose i).2) hP.2
-        (by
-          rintro _ ⟨i, rfl⟩
-          have hx : (a i).2 ∈ ρ h.choose := by
-            rw [hρ]
-            exact Finset.mem_image_of_mem (fun j => (a j).2) (Finset.mem_univ i)
-          simpa only [ρ, Finset.mem_image, Finset.mem_univ, true_and, Set.mem_range] using hx)
-      have hprop : M.row a = (χ (extPerm m θ) : K) • M.row h.choose := by
-        funext b
-        exact nisanMatrix_charPoly_row_perm χ θ (α := fun i => (h.choose i).2)
-          (fun i => Prod.ext (hP0.1 i) rfl) (fun i => Prod.ext (hP.1 i) (congrFun hθ i).symm) b
-      rw [hprop, ← hrep]
-      exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨_, rfl⟩)
-    · have hz : M.row a = 0 := by
-        funext b
-        by_cases hg : ∀ i, (a i).1 = Fin.castAdd m i
-        · exact nisanMatrix_charPoly_eq_zero_of_not_injective χ (fun hi => hP ⟨hg, hi⟩) b
-        · exact nisanMatrix_charPoly_eq_zero_of_not_good χ hg b
-      rw [hz]
-      exact Submodule.zero_mem _
-  calc M.rank = Module.finrank K (Submodule.span K (Set.range M.row)) :=
-        (Matrix.finrank_span_range_row M).symm
-    _ ≤ Module.finrank K (Submodule.span K (Set.range rep)) :=
-        Submodule.finrank_mono (Submodule.span_le.2 hsub)
-    _ ≤ Fintype.card (Finset.powersetCard k (Finset.univ : Finset (Fin (k + m)))) :=
-        finrank_range_le_card _
-    _ = (k + m).choose k := by simp
+      obtain ⟨θ, hθ⟩ :=
+        Perm.exists_comp_eq_of_range_subset (f := fun i => (h.choose i).2) hP.2 <| by
+        simpa only [← Set.image_univ, ← Finset.coe_univ, ← Finset.coe_image] using
+          Finset.coe_subset.2 hρ.symm.subset
+      refine (funext fun b => by
+        simpa [M, rep, h, -nisanMatrix_apply] using nisanMatrix_charPoly_row_perm χ θ
+          (α := fun i => (h.choose i).2) (fun i => Prod.ext (hP0.1 i) rfl)
+          (fun i => Prod.ext (hP.1 i) (congrFun hθ i).symm) b :
+        M.row a = (χ (extPerm m θ) : K) • rep ⟨ρ a, hcard⟩) ▸
+        Submodule.smul_mem _ _ (Submodule.subset_span ⟨_, rfl⟩)
+    · refine (funext fun b => ?_ : M.row a = 0) ▸ Submodule.zero_mem _
+      dsimp only [M, Matrix.row_apply]
+      rw [nisanMatrix_charPoly_apply]
+      exact Finset.sum_eq_zero fun σ _ => ite_eq_right fun h => hP <|
+        let h1 := ((append_eq_pairWord_iff a b σ).1 h).1
+        ⟨fun i => by simp [h1], fun i j hij =>
+          Fin.castAdd_injective _ _ (σ.injective (by simpa [h1] using hij))⟩
+  rw [← Matrix.finrank_span_range_row]
+  exact (Submodule.finrank_mono (Submodule.span_le.2 hsub)).trans <|
+    (finrank_range_le_card rep).trans_eq (by simp)
 
 
 end Rank
@@ -344,33 +275,20 @@ column of each variable is the image of its row under `σ`. -/
 private theorem bijective_fst_of_perm {N : ℕ} {g : Fin N → Fin N × Fin N} {σ : Perm (Fin N)}
     (h : (List.ofFn g).Perm (List.ofFn (pairWord σ))) :
     Function.Bijective (fun x => (g x).1) ∧ ∀ x, (g x).2 = σ (g x).1 := by
-  have hinj : Function.Injective fun x => (g x).1 := by
-    have hn : ((List.ofFn g).map Prod.fst).Nodup :=
-      (h.map Prod.fst).nodup_iff.2 (by
-        simpa [List.map_ofFn, Function.comp_def] using
-          List.nodup_ofFn.2 (fun (_ _ : Fin N) h => h))
-    rw [List.map_ofFn] at hn
-    exact List.nodup_ofFn.1 hn
-  refine ⟨Finite.injective_iff_bijective.1 hinj, fun x => ?_⟩
+  have hnd : ((List.ofFn (pairWord σ)).map Prod.fst).Nodup := by
+    simpa [List.map_ofFn, Function.comp_def] using List.nodup_ofFn.2 fun (_ _ : Fin N) h => h
+  refine ⟨Finite.injective_iff_bijective.1 <| List.nodup_ofFn.1 <| by
+      simpa [List.map_ofFn, Function.comp_def] using (h.map Prod.fst).nodup_iff.2 hnd, fun x => ?_⟩
   obtain ⟨i, hi⟩ := List.mem_ofFn.1 (h.subset (List.mem_ofFn.2 ⟨x, rfl⟩))
-  rw [← hi]
-  simp
+  simp [← hi]
 
 private theorem image_natAdd_eq_compl {h : Fin (k + m) → Fin (k + m)} (hb : Function.Bijective h) :
     Finset.univ.image (fun j : Fin m => h (Fin.natAdd k j)) =
       (Finset.univ.image fun i : Fin k => h (Fin.castAdd m i))ᶜ := by
   ext x
-  simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_compl, not_exists]
   obtain ⟨y, rfl⟩ := hb.2 x
-  constructor
-  · rintro ⟨j, hj⟩ i hi
-    have h' := hb.1 (hj.trans hi.symm)
-    simp only [Fin.ext_iff, Fin.val_natAdd, Fin.val_castAdd] at h'
-    omega
-  · intro hn
-    induction y using Fin.addCases with
-    | left i => exact absurd rfl (hn i)
-    | right j => exact ⟨j, rfl⟩
+  simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_compl, hb.1.eq_iff]
+  refine y.addCases (fun i => ?_) (fun j => ?_) <;> simp [Fin.ext_iff] <;> omega
 
 /-- A tuple of `k + m` variables that is a rearrangement of the word of a permutation splits into
 two halves whose rows, and whose columns, are complementary. -/
@@ -382,17 +300,12 @@ private theorem split_of_perm {g : Fin (k + m) → Fin (k + m) × Fin (k + m)}
     colSet (fun i : Fin k => g (Fin.castAdd m i)) =
       (rowSet fun i : Fin k => g (Fin.castAdd m i)).image σ := by
   obtain ⟨hb, hs⟩ := bijective_fst_of_perm h
-  have hb2 : Function.Bijective fun x => (g x).2 := by
-    have : (fun x => (g x).2) = σ ∘ fun x => (g x).1 := funext hs
-    rw [this]
-    exact σ.bijective.comp hb
-  refine ⟨image_natAdd_eq_compl hb, image_natAdd_eq_compl hb2, ?_, ?_⟩
-  · simp only [rowSet]
-    rw [Finset.card_image_of_injective _
-      (f := fun i : Fin k => (g (Fin.castAdd m i)).1)
-      (fun i j hij => Fin.castAdd_injective _ _ (hb.1 hij))]
-    simp
-  · simp only [rowSet, colSet, Finset.image_image, Function.comp_def, hs]
+  exact ⟨image_natAdd_eq_compl hb,
+    image_natAdd_eq_compl (h := fun x => (g x).2)
+      (by simpa [Function.comp_def, hs] using σ.bijective.comp hb),
+    by simpa [rowSet, Function.comp_def] using Finset.card_image_of_injective Finset.univ
+        (hb.1.comp (Fin.castAdd_injective k m)),
+    by simp [rowSet, colSet, Finset.image_image, Function.comp_def, hs]⟩
 
 /-- The entry of a Nisan matrix of a polynomial supported on rearrangements of permutation words
 vanishes unless the two halves have complementary rows and columns. -/
@@ -401,8 +314,7 @@ private theorem compl_of_entry [CommSemiring K] {f : FreeAlgebra K (Fin (k + m) 
     {u : Fin k → Fin (k + m) × Fin (k + m)} {v : Fin m → Fin (k + m) × Fin (k + m)}
     (h : coeff (FreeMonoid.ofFn u * FreeMonoid.ofFn v) f ≠ 0) :
     rowSet v = (rowSet u)ᶜ ∧ colSet v = (colSet u)ᶜ := by
-  rw [FreeMonoid.ofFn_mul_ofFn] at h
-  obtain ⟨σ, hσ⟩ := h1 _ h
+  obtain ⟨σ, hσ⟩ := h1 _ (FreeMonoid.ofFn_mul_ofFn u v ▸ h)
   have := split_of_perm (g := Fin.append u v) (σ := σ) hσ
   simpa only [Fin.append_left, Fin.append_right] using And.intro this.1 this.2.1
 
@@ -415,69 +327,49 @@ private theorem choose_le_rank_of_support [Field K] {f : FreeAlgebra K (Fin (k +
     (h2 : ∀ σ : Perm (Fin (k + m)),
       ∃ w, w.toList.Perm (List.ofFn (pairWord σ)) ∧ coeff w f ≠ 0) :
     (k + m).choose k ≤ (nisanMatrix k m f).rank := by
-  -- one word with a nonzero coefficient for every permutation
   have h2' : ∀ σ : Perm (Fin (k + m)), ∃ g : Fin (k + m) → Fin (k + m) × Fin (k + m),
-      (List.ofFn g).Perm (List.ofFn (pairWord σ)) ∧ coeff (FreeMonoid.ofFn g) f ≠ 0 := by
-    intro σ
+      (List.ofFn g).Perm (List.ofFn (pairWord σ)) ∧ coeff (FreeMonoid.ofFn g) f ≠ 0 := fun σ => by
     obtain ⟨w, hw, hc⟩ := h2 σ
     obtain ⟨g, rfl⟩ := FreeMonoid.exists_ofFn_eq (k := k + m) w (hw.length_eq.trans (by simp))
     exact ⟨g, hw, hc⟩
   choose g hg hgc using h2'
-  -- the block of the first half of that word
   let κ : Perm (Fin (k + m)) → Finset (Fin (k + m)) × Finset (Fin (k + m)) := fun σ =>
-    (rowSet fun i : Fin k => g σ (Fin.castAdd m i), colSet fun i : Fin k => g σ (Fin.castAdd m i))
-  let T : Finset (Finset (Fin (k + m)) × Finset (Fin (k + m))) := Finset.univ.image κ
-  have hT : ∀ b : T, ∃ σ, κ σ = b.val := fun b => by
-    obtain ⟨σ, -, hσ⟩ := Finset.mem_image.1 b.property
-    exact ⟨σ, hσ⟩
-  choose s hs using hT
-  set M := nisanMatrix k m f with hM
-  let r : T → Fin k → Fin (k + m) × Fin (k + m) := fun b i => g (s b) (Fin.castAdd m i)
-  let c : T → Fin m → Fin (k + m) × Fin (k + m) := fun b j => g (s b) (Fin.natAdd k j)
-  have hdiag : ∀ b : T, M (r b) (c b) ≠ 0 := fun b => by
-    simp only [hM, nisanMatrix_apply, r, c, FreeMonoid.ofFn_mul_ofFn, Fin.append_castAdd_natAdd]
-    exact hgc (s b)
-  have hoff : ∀ b b' : T, M (r b) (c b') ≠ 0 → b = b' := by
-    intro b b' hne
-    have e1 := compl_of_entry h1 (by simpa [hM] using hne)
-    have e2 := compl_of_entry h1 (by simpa [hM] using hdiag b')
-    apply Subtype.ext
-    rw [← hs b, ← hs b']
-    exact Prod.ext (compl_injective (e1.1.symm.trans e2.1))
-      (compl_injective (e1.2.symm.trans e2.2))
+    (rowSet (g σ ∘ Fin.castAdd m), colSet (g σ ∘ Fin.castAdd m))
+  let T := Finset.univ.image κ
+  choose s hs using fun b : T =>
+    show ∃ σ, κ σ = b.val by
+      simpa only [T, Finset.mem_image, Finset.mem_univ, true_and] using b.property
+  set M := nisanMatrix k m f
+  let r : T → Fin k → Fin (k + m) × Fin (k + m) := fun b => g (s b) ∘ Fin.castAdd m
+  let c : T → Fin m → Fin (k + m) × Fin (k + m) := fun b => g (s b) ∘ Fin.natAdd k
+  have hdiag (b : T) : M (r b) (c b) ≠ 0 := by
+    simpa [M, r, c, Function.comp_def, FreeMonoid.ofFn_mul_ofFn, Fin.append_castAdd_natAdd] using
+      hgc (s b)
   have hrank : T.card ≤ M.rank := by
     simpa using Matrix.card_le_rank_of_submatrix_eq_diagonal M r c hdiag
-      (Matrix.IsDiag.diagonal_diag (A := M.submatrix r c)
-        fun b b' h => by_contra fun hne => h (hoff b b' hne)).symm
-  -- counting: every block carries at most `k! m!` permutations
-  have hfiber : ∀ b ∈ T, (Finset.univ.filter fun σ => κ σ = b).card ≤
-      k.factorial * m.factorial := by
-    intro b hb
-    obtain ⟨σ₁, -, rfl⟩ := Finset.mem_image.1 hb
-    have hk : (κ σ₁).1.card = k := (split_of_perm (hg σ₁)).2.2.1
-    calc _ ≤ (Finset.univ.filter fun σ : Perm (Fin (k + m)) =>
-            (κ σ₁).1.image σ = (κ σ₁).2).card := by
-          refine Finset.card_le_card fun σ hσ => ?_
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hσ ⊢
-          rw [← hσ, ← (split_of_perm (hg σ)).2.2.2]
-      _ ≤ (κ σ₁).1.card.factorial * (k + m - (κ σ₁).1.card).factorial := by
-          rw [Perm.card_filter_image_eq, Fintype.card_fin]
-          split_ifs <;> simp
-      _ = k.factorial * m.factorial := by rw [hk, Nat.add_sub_cancel_left]
-  have hcount : (k + m).factorial ≤ T.card * (k.factorial * m.factorial) :=
-    calc (k + m).factorial = (Finset.univ : Finset (Perm (Fin (k + m)))).card := by
-          simp [Fintype.card_perm]
-      _ = ∑ b ∈ T, (Finset.univ.filter fun σ => κ σ = b).card :=
-          Finset.card_eq_sum_card_fiberwise fun σ _ =>
-            Finset.mem_image_of_mem κ (Finset.mem_univ σ)
-      _ ≤ ∑ _b ∈ T, k.factorial * m.factorial := Finset.sum_le_sum hfiber
-      _ = T.card * (k.factorial * m.factorial) := by simp
-  have hchoose : (k + m).choose k * (k.factorial * m.factorial) = (k + m).factorial := by
-    have := Nat.choose_mul_factorial_mul_factorial (Nat.le_add_right k m)
-    rw [Nat.add_sub_cancel_left] at this
-    rw [← this]
-    ring
-  exact (Nat.le_of_mul_le_mul_right (hchoose.trans_le hcount) (by positivity)).trans hrank
+      (Matrix.IsDiag.diagonal_diag (A := M.submatrix r c) fun b b' h => by_contra fun hne => h <| by
+        have e1 := compl_of_entry h1 (by simpa [M] using hne)
+        have e2 := compl_of_entry h1 (by simpa [M] using hdiag b')
+        exact Subtype.ext <| (hs b).symm.trans <|
+          (Prod.ext (compl_injective (e1.1.symm.trans e2.1))
+            (compl_injective (e1.2.symm.trans e2.2))).trans (hs b')).symm
+  have hcount :
+      (Finset.univ : Finset (Perm (Fin (k + m)))).card ≤ k.factorial * m.factorial * T.card :=
+    Finset.card_le_mul_card_image Finset.univ (k.factorial * m.factorial) fun b hb => by
+      obtain ⟨σ₁, -, rfl⟩ := Finset.mem_image.1 hb
+      refine (Finset.card_le_card (t := Finset.univ.filter fun σ : Perm (Fin (k + m)) =>
+          (κ σ₁).1.image σ = (κ σ₁).2) fun σ hσ => by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hσ ⊢
+        exact hσ ▸ (split_of_perm (hg σ)).2.2.2.symm).trans ?_
+      rw [Perm.card_filter_image_eq, Fintype.card_fin,
+        show (κ σ₁).1.card = k from (split_of_perm (hg σ₁)).2.2.1, Nat.add_sub_cancel_left]
+      split_ifs <;> simp
+  refine (Nat.le_of_mul_le_mul_right (c := k.factorial * m.factorial) ?_
+    (by positivity)).trans hrank
+  rw [show (k + m).choose k * (k.factorial * m.factorial) = (k + m).factorial by
+    simpa [Nat.add_sub_cancel_left, mul_assoc] using
+      Nat.choose_mul_factorial_mul_factorial (Nat.le_add_right k m), mul_comm]
+  simpa [Fintype.card_perm] using hcount
 
 end Lemma3
 
@@ -505,51 +397,42 @@ private theorem coeff_toPair (w : FreeMonoid (Fin (n * n))) (a : FreeAlgebra K (
 
 private theorem map_permWord (σ : Perm (Fin n)) :
     FreeMonoid.map finProdFinEquiv.symm (FreeMonoid.ofFn (permWord σ)) =
-      FreeMonoid.ofFn (pairWord σ) := by
-  rw [FreeMonoid.map_ofFn]
-  congr 1
-  funext i
-  simp [permWord]
+      FreeMonoid.ofFn (pairWord σ) :=
+  (FreeMonoid.map_ofFn _ _).trans <| congrArg FreeMonoid.ofFn <| funext fun i => by simp [permWord]
 
 private theorem toPair_monomial (σ : Perm (Fin n)) :
-    toPair K n (FreeMonoid.lift (ι K) (FreeMonoid.ofFn (permWord σ))) = rowMonomial K σ := by
-  rw [rowMonomial_eq_lift, ← map_permWord]
-  exact lift_map_monomial _ _
+    toPair K n (FreeMonoid.lift (ι K) (FreeMonoid.ofFn (permWord σ))) = rowMonomial K σ :=
+  (lift_map_monomial _ _).trans (by rw [map_permWord, rowMonomial_eq_lift])
 
 private theorem toPair_noncommPermanent :
     toPair K n (noncommPermanent K n) = charPoly K (1 : Perm (Fin n) →* Kˣ) := by
-  rw [noncommPermanent, map_sum]
-  simp only [charPoly, MonoidHom.one_apply, Units.val_one, one_smul]
-  exact Finset.sum_congr rfl fun σ _ => toPair_monomial σ
+  simpa [noncommPermanent, charPoly] using
+    Finset.sum_congr rfl fun σ _ => toPair_monomial (K := K) σ
 
 private theorem toPair_cayleyDeterminant :
     toPair K n (cayleyDeterminant K n) = charPoly K (signChar K n) := by
-  rw [cayleyDeterminant, map_sum]
-  refine Finset.sum_congr rfl fun σ _ => ?_
-  rw [map_zsmul, toPair_monomial, ← Int.cast_smul_eq_zsmul K]
-  simp [signChar]
+  simp [cayleyDeterminant, charPoly, signChar, toPair_monomial, ← Int.cast_smul_eq_zsmul K]
 
 private theorem coeff_permWord_of_toPair {Q : FreeAlgebra K (Fin (n * n))}
     {χ : Perm (Fin n) →* Kˣ} (h : toPair K n Q = charPoly K χ) (σ : Perm (Fin n)) :
     coeff (FreeMonoid.ofFn (permWord σ)) Q = χ σ := by
-  have := coeff_toPair (K := K) (FreeMonoid.ofFn (permWord σ)) Q
-  rw [h, map_permWord, coeff_charPoly_pairWord] at this
-  exact this.symm
+  rw [← coeff_toPair, h, map_permWord, coeff_charPoly_pairWord]
 
 private theorem coeff_eq_zero_of_toPair {Q : FreeAlgebra K (Fin (n * n))}
     {χ : Perm (Fin n) →* Kˣ} (h : toPair K n Q = charPoly K χ) {w : FreeMonoid (Fin (n * n))}
-    (hw : ∀ σ, FreeMonoid.ofFn (permWord σ) ≠ w) : coeff w Q = 0 := by
-  have := coeff_toPair (K := K) w Q
-  rw [h] at this
-  rw [← this]
-  refine coeff_charPoly_of_forall_ne χ fun σ hσ => hw σ ?_
-  rw [← map_permWord] at hσ
-  simpa using congrArg (FreeMonoid.map (finProdFinEquiv : Fin n × Fin n → Fin (n * n))) hσ
+    (hw : ∀ σ, FreeMonoid.ofFn (permWord σ) ≠ w) : coeff w Q = 0 :=
+  (coeff_toPair w Q).symm.trans <| h ▸ coeff_charPoly_of_forall_ne χ fun σ hσ =>
+    hw σ (by simpa [← map_permWord] using congrArg (FreeMonoid.map finProdFinEquiv) hσ)
 
 private theorem isHomogeneous_of_toPair {Q : FreeAlgebra K (Fin (n * n))}
     {χ : Perm (Fin n) →* Kˣ} (h : toPair K n Q = charPoly K χ) : Q.IsHomogeneous n :=
-  (isHomogeneous_lift_ι_equiv finProdFinEquiv.symm).1
-    (show (toPair K n Q).IsHomogeneous n from h ▸ isHomogeneous_charPoly χ)
+  (isHomogeneous_lift_ι_equiv finProdFinEquiv.symm).1 (h ▸ isHomogeneous_charPoly χ)
+
+private theorem coeff_ne_zero_iff_of_toPair [Nontrivial K] {Q : FreeAlgebra K (Fin (n * n))}
+    {χ : Perm (Fin n) →* Kˣ} (h : toPair K n Q = charPoly K χ) {w : FreeMonoid (Fin (n * n))} :
+    coeff w Q ≠ 0 ↔ ∃ σ, FreeMonoid.ofFn (permWord σ) = w :=
+  ⟨fun hne => by_contra fun hne' => hne (coeff_eq_zero_of_toPair h (not_exists.1 hne')),
+   fun ⟨σ, hw⟩ => hw ▸ (coeff_permWord_of_toPair h σ).symm ▸ (χ σ).ne_zero⟩
 
 /-- The coefficient of the word of `σ` in the non-commutative permanent is `1`. -/
 theorem coeff_noncommPermanent_permWord (σ : Perm (Fin n)) :
@@ -583,61 +466,33 @@ theorem isHomogeneous_cayleyDeterminant : (cayleyDeterminant K n).IsHomogeneous 
   isHomogeneous_of_toPair toPair_cayleyDeterminant
 
 /-- The non-commutative permanent is nonzero. -/
-theorem noncommPermanent_ne_zero [Nontrivial K] : noncommPermanent K n ≠ 0 := fun h => by
-  have := coeff_noncommPermanent_permWord (K := K) (1 : Perm (Fin n))
-  simp [h] at this
+theorem noncommPermanent_ne_zero [Nontrivial K] : noncommPermanent K n ≠ 0 :=
+  fun h => (coeff_ne_zero_iff_of_toPair toPair_noncommPermanent).2 ⟨1, rfl⟩ (by rw [h, map_zero])
 
 /-- The non-commutative determinant is nonzero. -/
-theorem cayleyDeterminant_ne_zero [Nontrivial K] : cayleyDeterminant K n ≠ 0 := fun h => by
-  have := coeff_cayleyDeterminant_permWord (K := K) (1 : Perm (Fin n))
-  simp [h] at this
-
-/-- The words with a nonzero coefficient in the non-commutative permanent are those of the
-permutations. -/
-private theorem coeff_noncommPermanent_ne_zero_iff [Nontrivial K] {w : FreeMonoid (Fin (n * n))} :
-    coeff w (noncommPermanent K n) ≠ 0 ↔ ∃ σ, FreeMonoid.ofFn (permWord σ) = w := by
-  constructor
-  · intro h
-    by_contra hne
-    exact h (coeff_noncommPermanent_of_forall_ne (not_exists.1 hne))
-  · rintro ⟨σ, rfl⟩
-    rw [coeff_noncommPermanent_permWord]
-    exact one_ne_zero
-
-/-- The words with a nonzero coefficient in the non-commutative determinant are those of the
-permutations. -/
-private theorem coeff_cayleyDeterminant_ne_zero_iff [Nontrivial K]
-    {w : FreeMonoid (Fin (n * n))} :
-    coeff w (cayleyDeterminant K n) ≠ 0 ↔ ∃ σ, FreeMonoid.ofFn (permWord σ) = w := by
-  constructor
-  · intro h
-    by_contra hne
-    exact h (coeff_cayleyDeterminant_of_forall_ne (not_exists.1 hne))
-  · rintro ⟨σ, rfl⟩
-    rw [coeff_cayleyDeterminant_permWord]
-    rcases Int.units_eq_one_or (Perm.sign σ) with h | h <;> simp [h]
+theorem cayleyDeterminant_ne_zero [Nontrivial K] : cayleyDeterminant K n ≠ 0 :=
+  fun h => (coeff_ne_zero_iff_of_toPair toPair_cayleyDeterminant).2 ⟨1, rfl⟩ (by rw [h, map_zero])
 
 /-- The non-commutative determinant and permanent are weakly equivalent: the same words have a
 nonzero coefficient in both. -/
 theorem weaklyEquivalent_cayleyDeterminant_noncommPermanent [Nontrivial K] :
     WeaklyEquivalent (cayleyDeterminant K n) (noncommPermanent K n) :=
-  ⟨fun w hw => ⟨w, List.Perm.refl _, coeff_noncommPermanent_ne_zero_iff.2
-      (coeff_cayleyDeterminant_ne_zero_iff.1 hw)⟩,
-    fun w hw => ⟨w, List.Perm.refl _, coeff_cayleyDeterminant_ne_zero_iff.2
-      (coeff_noncommPermanent_ne_zero_iff.1 hw)⟩⟩
+  ⟨fun w hw => ⟨w, List.Perm.refl _, (coeff_ne_zero_iff_of_toPair toPair_noncommPermanent).2
+      ((coeff_ne_zero_iff_of_toPair toPair_cayleyDeterminant).1 hw)⟩,
+    fun w hw => ⟨w, List.Perm.refl _, (coeff_ne_zero_iff_of_toPair toPair_cayleyDeterminant).2
+      ((coeff_ne_zero_iff_of_toPair toPair_noncommPermanent).1 hw)⟩⟩
 
 /-- A polynomial weakly equivalent to the permanent is homogeneous of degree `n`. -/
 theorem isHomogeneous_of_weaklyEquivalent [Nontrivial K] {f : FreeAlgebra K (Fin (n * n))}
     (hf : WeaklyEquivalent f (noncommPermanent K n)) : f.IsHomogeneous n := fun w hw => by
   obtain ⟨w', hp, hc⟩ := hf.1 w hw
-  obtain ⟨σ, rfl⟩ := coeff_noncommPermanent_ne_zero_iff.1 hc
+  obtain ⟨σ, rfl⟩ := (coeff_ne_zero_iff_of_toPair toPair_noncommPermanent).1 hc
   simpa using hp.length_eq
 
 /-- A polynomial weakly equivalent to the permanent is nonzero. -/
 theorem ne_zero_of_weaklyEquivalent [Nontrivial K] {f : FreeAlgebra K (Fin (n * n))}
     (hf : WeaklyEquivalent f (noncommPermanent K n)) : f ≠ 0 := fun h0 => by
-  obtain ⟨w, -, hc⟩ := hf.2 (FreeMonoid.ofFn (permWord (1 : Perm (Fin n))))
-    (coeff_noncommPermanent_ne_zero_iff.2 ⟨1, rfl⟩)
+  obtain ⟨w, -, hc⟩ := hf.2 _ ((coeff_ne_zero_iff_of_toPair toPair_noncommPermanent).2 ⟨1, rfl⟩)
   simp [h0] at hc
 
 end Transport
@@ -648,11 +503,9 @@ variable [Field K]
 
 private theorem rank_le_of_toPair {k m : ℕ} {Q : FreeAlgebra K (Fin ((k + m) * (k + m)))}
     {χ : Perm (Fin (k + m)) →* Kˣ} (h : toPair K (k + m) Q = charPoly K χ) :
-    (nisanMatrix k m Q).rank ≤ (k + m).choose k :=
-  calc (nisanMatrix k m Q).rank = (nisanMatrix k m (toPair K (k + m) Q)).rank :=
-        (rank_nisanMatrix_lift_ι_equiv finProdFinEquiv.symm k m Q).symm
-    _ = (nisanMatrix k m (charPoly K χ)).rank := by rw [h]
-    _ ≤ (k + m).choose k := rank_nisanMatrix_charPoly_le χ
+    (nisanMatrix k m Q).rank ≤ (k + m).choose k := by
+  rw [← rank_nisanMatrix_lift_ι_equiv finProdFinEquiv.symm, h]
+  exact rank_nisanMatrix_charPoly_le χ
 
 /-- The Nisan matrix `M_{k,m}` of the non-commutative permanent has rank at most
 `(k + m).choose k`: the upper half of [Nisan1991NonCommutative], Lemma 2, p. 5. -/
@@ -666,65 +519,46 @@ theorem rank_nisanMatrix_cayleyDeterminant_le (k m : ℕ) :
     (nisanMatrix k m (cayleyDeterminant K (k + m))).rank ≤ (k + m).choose k :=
   rank_le_of_toPair toPair_cayleyDeterminant
 
-/-- The rank bound from the support, on `Fin (n * n)`: if `Q` has exactly the words of the
-permutations in its support, and `f` is weakly equivalent to `Q`, then `M_k(f)` has rank at least
-`n.choose k`. -/
-private theorem choose_le_rank_aux {Q f : FreeAlgebra K (Fin (n * n))}
-    (hQ1 : ∀ w, coeff w Q ≠ 0 → ∃ σ, FreeMonoid.ofFn (permWord σ) = w)
-    (hQ2 : ∀ σ : Perm (Fin n), coeff (FreeMonoid.ofFn (permWord σ)) Q ≠ 0)
-    (hf : WeaklyEquivalent f Q) {k : ℕ} (hk : k ≤ n) :
-    n.choose k ≤ (nisanMatrix k (n - k) f).rank := by
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hk
-  rw [Nat.add_sub_cancel_left,
-    ← rank_nisanMatrix_lift_ι_equiv finProdFinEquiv.symm k m f]
-  have hmap : ∀ σ : Perm (Fin (k + m)), List.ofFn (pairWord σ) =
-      (List.ofFn (permWord σ)).map finProdFinEquiv.symm := fun σ => by
-    rw [List.map_ofFn]
-    congr 1
-    funext i
-    simp [permWord]
-  refine choose_le_rank_of_support (f := toPair K (k + m) f) (fun w' hw' => ?_) fun σ => ?_
-  · obtain ⟨w, rfl⟩ : ∃ w, FreeMonoid.map finProdFinEquiv.symm w = w' :=
-      ⟨FreeMonoid.map finProdFinEquiv w', by simp⟩
-    obtain ⟨w'', hp, hc⟩ := hf.1 w (by rwa [coeff_toPair] at hw')
-    obtain ⟨σ, rfl⟩ := hQ1 w'' hc
-    refine ⟨σ, ?_⟩
-    rw [hmap, FreeMonoid.toList_map]
-    exact hp.map _
-  · obtain ⟨w, hp, hc⟩ := hf.2 (FreeMonoid.ofFn (permWord σ)) (hQ2 σ)
-    refine ⟨FreeMonoid.map finProdFinEquiv.symm w, ?_, by rwa [coeff_toPair]⟩
-    rw [hmap, FreeMonoid.toList_map]
-    exact hp.symm.map _
-
 /-- **Lemma 3** of [Nisan1991NonCommutative] (p. 6): if `f` is weakly equivalent to the
 non-commutative permanent, then `M_{k,n-k}(f)` has rank at least `n.choose k`. -/
 theorem choose_le_rank_nisanMatrix_of_weaklyEquivalent {f : FreeAlgebra K (Fin (n * n))}
     (hf : WeaklyEquivalent f (noncommPermanent K n)) {k : ℕ} (hk : k ≤ n) :
-    n.choose k ≤ (nisanMatrix k (n - k) f).rank :=
-  choose_le_rank_aux (fun _ h => coeff_noncommPermanent_ne_zero_iff.1 h)
-    (fun σ => coeff_noncommPermanent_ne_zero_iff.2 ⟨σ, rfl⟩) hf hk
+    n.choose k ≤ (nisanMatrix k (n - k) f).rank := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hk
+  rw [Nat.add_sub_cancel_left, ← rank_nisanMatrix_lift_ι_equiv finProdFinEquiv.symm k m f]
+  have hpm (σ : Perm (Fin (k + m))) :
+      (FreeMonoid.ofFn (permWord σ)).toList.map finProdFinEquiv.symm = List.ofFn (pairWord σ) :=
+    (FreeMonoid.toList_map _ _).symm.trans (congrArg FreeMonoid.toList (map_permWord σ))
+  refine choose_le_rank_of_support (f := toPair K (k + m) f) (fun w' hw' => ?_) fun σ => ?_
+  · obtain ⟨w'', hp, hc⟩ := hf.1 (FreeMonoid.map finProdFinEquiv w')
+      (by
+        rwa [← coeff_toPair (K := K), FreeMonoid.map_map, Equiv.symm_comp_self, FreeMonoid.map_id])
+    obtain ⟨σ, rfl⟩ := (coeff_ne_zero_iff_of_toPair toPair_noncommPermanent).1 hc
+    exact ⟨σ, by simpa [hpm] using hp.map finProdFinEquiv.symm⟩
+  · obtain ⟨w, hp, hc⟩ := hf.2 _ ((coeff_ne_zero_iff_of_toPair toPair_noncommPermanent).2 ⟨σ, rfl⟩)
+    exact ⟨FreeMonoid.map finProdFinEquiv.symm w,
+      by simpa [FreeMonoid.toList_map, hpm] using hp.symm.map finProdFinEquiv.symm,
+      by rwa [coeff_toPair]⟩
 
 /-- **Lemma 2** of [Nisan1991NonCommutative] (p. 5) for the permanent: the Nisan matrix
 `M_{k,n-k}` of the non-commutative permanent has rank exactly `n.choose k`. -/
 theorem rank_nisanMatrix_noncommPermanent {k : ℕ} (hk : k ≤ n) :
     (nisanMatrix k (n - k) (noncommPermanent K n)).rank = n.choose k := by
   obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hk
-  rw [Nat.add_sub_cancel_left]
-  refine le_antisymm (rank_nisanMatrix_noncommPermanent_le k m) ?_
-  have := choose_le_rank_nisanMatrix_of_weaklyEquivalent
+  have h := choose_le_rank_nisanMatrix_of_weaklyEquivalent
     (WeaklyEquivalent.refl (noncommPermanent K (k + m))) hk
-  rwa [Nat.add_sub_cancel_left] at this
+  rw [Nat.add_sub_cancel_left] at h ⊢
+  exact le_antisymm (rank_nisanMatrix_noncommPermanent_le k m) h
 
 /-- **Lemma 2** of [Nisan1991NonCommutative] (p. 5) for the determinant: the Nisan matrix
 `M_{k,n-k}` of the non-commutative determinant has rank exactly `n.choose k`. -/
 theorem rank_nisanMatrix_cayleyDeterminant {k : ℕ} (hk : k ≤ n) :
     (nisanMatrix k (n - k) (cayleyDeterminant K n)).rank = n.choose k := by
   obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hk
-  rw [Nat.add_sub_cancel_left]
-  refine le_antisymm (rank_nisanMatrix_cayleyDeterminant_le k m) ?_
-  have := choose_le_rank_nisanMatrix_of_weaklyEquivalent
+  have h := choose_le_rank_nisanMatrix_of_weaklyEquivalent
     (weaklyEquivalent_cayleyDeterminant_noncommPermanent (K := K) (n := k + m)) hk
-  rwa [Nat.add_sub_cancel_left] at this
+  rw [Nat.add_sub_cancel_left] at h ⊢
+  exact le_antisymm (rank_nisanMatrix_cayleyDeterminant_le k m) h
 
 end Ranks
 

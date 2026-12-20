@@ -12,8 +12,8 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
 public import CslibFrontier.Foundations.Data.MvPolynomial.TruncateTotalDegree
 public import Mathlib.Algebra.Polynomial.HasseDeriv
 import CslibFrontier.Computability.Circuit.Simps
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.LowDegreeRoot
-import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Unbounded-Fan-In Circuit Combinators, Interpolation, and Formula Translations
@@ -92,62 +92,31 @@ theorem wireCount_eq_cost_arity (C : SPCircuit K n) :
     C.wireCount = C.program.cost SigmaPiOp.arity :=
   (C.program.cost_eq_sum SigmaPiOp.arity).symm
 
-private theorem arity_line_le_wireCount (C : SPCircuit K n) (k : Fin C.size) :
-    SigmaPiOp.arity (C.program.lines k).op ≤ C.wireCount :=
-  single_le_sum (f := fun j : Fin C.size => (C.program.lines j).op.arity)
-    (fun _ _ => Nat.zero_le _) (mem_univ k)
-
 /-- **Total-degree bound for `SPCircuit`s.** Every wire of `C` computes a polynomial of total
 degree at most `C.wireSize ^ C.productDepth`, without requiring `SPCircuit.IsSimple`. -/
 theorem totalDegree_polynomial_le_wireSize_pow_productDepth [CommSemiring K]
     (C : SPCircuit K n) :
     C.polynomial.totalDegree ≤ C.wireSize ^ C.productDepth := by
-  set p := C.program
-  set I := sigmaPiInterpretationWith K (MvPolynomial.C : K → MvPolynomial (Fin n) K)
-  set d := p.wireDepthsWith SigmaPiOp.mulCost
-  have hwpos : 1 ≤ C.wireSize := C.wireSize_pos
-  have hwire : ∀ w : Wire n C.size,
-      (p.trace I X w).totalDegree ≤ C.wireSize ^ d w := by
-    refine p.wire_induction (fun i => ?_) (fun k ih => ?_)
-    · simpa [d] using totalDegree_X_le i
-    · rw [p.trace_gate]
-      have hdk : ∀ a, d ((p.lines k).wires a) + SigmaPiOp.mulCost (p.lines k).op ≤ d (.gate k) :=
-        fun a => p.wireDepthsWith_lines_add_le SigmaPiOp.mulCost k a
-      have harity : SigmaPiOp.arity (p.lines k).op ≤ C.wireSize :=
-        (arity_line_le_wireCount C k).trans (by unfold wireSize; omega)
-      generalize hL : p.lines k = line at ih hdk harity
-      obtain ⟨op, wires⟩ := line
-      dsimp only at ih hdk harity ⊢
-      cases op with
-      | const a =>
-        exact (totalDegree_C a).le.trans (Nat.zero_le _)
-      | add r c =>
-        refine totalDegree_finsetSum_le fun j _ => ?_
-        have hj : (p.trace I X (wires j)).totalDegree ≤ C.wireSize ^ d (.gate k) :=
-          (ih j).trans (Nat.pow_le_pow_right hwpos (by simpa using hdk j))
-        total_degree
-      | mul r =>
-        rcases Nat.eq_zero_or_pos r with rfl | hrpos
-        · simp [I]
-        · have hd1 : 1 ≤ d (.gate k) := by
-            have := hdk ⟨0, hrpos⟩
-            simp only [SigmaPiOp.mulCost_mul] at this
-            omega
-          refine (totalDegree_finsetProd _ _).trans ?_
-          calc ∑ j : Fin r, (p.trace I X (wires j)).totalDegree
-              ≤ ∑ j : Fin r, C.wireSize ^ (d (.gate k) - 1) := by
-                refine sum_le_sum fun j _ => (ih j).trans (Nat.pow_le_pow_right hwpos ?_)
-                have := hdk j
-                simp only [SigmaPiOp.mulCost_mul] at this
-                omega
-            _ = r * C.wireSize ^ (d (.gate k) - 1) := by
-                rw [sum_const, card_fin, smul_eq_mul]
-            _ ≤ C.wireSize * C.wireSize ^ (d (.gate k) - 1) :=
-                Nat.mul_le_mul_right _ harity
-            _ = C.wireSize ^ d (.gate k) := by
-                conv_rhs => rw [← Nat.sub_add_cancel hd1, pow_succ']
-  exact (hwire (C.outputs 0)).trans
-    (Nat.pow_le_pow_right hwpos (C.wireDepthsWith_outputs_le_depthWith SigmaPiOp.mulCost 0))
+  refine (C.program.wire_induction
+    (P := fun w => (C.program.trace (sigmaPiInterpretationWith K MvPolynomial.C) X w).totalDegree ≤
+      C.wireSize ^ C.program.wireDepthsWith SigmaPiOp.mulCost w)
+    (fun i => by simpa using totalDegree_X_le i) (fun k ih => ?_) (C.outputs 0)).trans
+    (Nat.pow_le_pow_right C.wireSize_pos (C.wireDepthsWith_outputs_le_depthWith _ 0))
+  have hdk := C.program.wireDepthsWith_lines_add_le SigmaPiOp.mulCost k
+  have harity : (C.program.lines k).op.arity ≤ C.wireSize :=
+    (single_le_sum (f := fun j : Fin C.size => (C.program.lines j).op.arity)
+      (fun _ _ => Nat.zero_le _) (mem_univ k)).trans (by simp only [wireSize, wireCount]; omega)
+  rw [Program.trace_gate]
+  generalize C.program.lines k = line at ih hdk harity
+  rcases line with ⟨⟨r, c⟩ | (_ | r) | a, wires⟩
+  · exact totalDegree_finsetSum_le fun j _ => (totalDegree_C_mul_le _ _).trans <|
+      (ih j).trans <| Nat.pow_le_pow_right C.wireSize_pos (by simpa using hdk j)
+  · simp [sigmaPiInterpretationWith]
+  · refine (totalDegree_finsetProd_le_card_mul fun j _ => (ih j).trans <|
+      Nat.pow_le_pow_right C.wireSize_pos (Nat.le_sub_one_of_lt (hdk j))).trans ?_
+    simpa using (Nat.mul_le_mul_right _ harity).trans_eq <|
+      mul_pow_sub_one (Nat.ne_of_gt <| (Nat.zero_le _).trans_lt (hdk 0)) _
+  · simp [sigmaPiInterpretationWith]
 
 /-- Single-gate constant `SPCircuit`. -/
 def const (a : K) : SPCircuit K n :=
@@ -208,35 +177,21 @@ def affineInput [One K] (ρ : Fin n → Fin m) (a b : Fin n → K) (i : Fin n) :
 theorem polynomial_sumOn [CommSemiring K] {ι : Type*} (s : Finset ι) (c : ι → K)
     (G : ι → SPCircuit K n) :
     (sumOn s c G).polynomial = ∑ i ∈ s, C (c i) * (G i).polynomial := by
-  rw [sumOn, polynomial_add, ← sum_coe_sort s]
-  exact s.equivFin.symm.sum_comp fun i : s => C (c i) * (G i).polynomial
+  simpa only [sumOn, polynomial_add, ← sum_coe_sort s] using
+    s.equivFin.symm.sum_comp fun i : s => C (c i) * (G i).polynomial
 
 theorem polynomial_prodOn [CommSemiring K] {ι : Type*} (s : Finset ι)
     (G : ι → SPCircuit K n) :
     (prodOn s G).polynomial = ∏ i ∈ s, (G i).polynomial := by
-  rw [prodOn, polynomial_mul, ← prod_coe_sort s]
-  exact s.equivFin.symm.prod_comp fun i : s => (G i).polynomial
-
-private theorem aeval_polynomial [CommSemiring K] {R : Type*} [CommSemiring R]
-    [Algebra K R] (C : SPCircuit K n) (x : Fin n → R) :
-    aeval x C.polynomial = C.eval (sigmaPiInterpretationWith K (algebraMap K R)) x 0 := by
-  let h : Homomorphism (sigmaPiInterpretationWith K (MvPolynomial.C : K → MvPolynomial (Fin n) K))
-      (sigmaPiInterpretationWith K (algebraMap K R)) :=
-    ⟨aeval x, fun op args => by cases op <;> simp [sigmaPiInterpretationWith]⟩
-  exact (congrFun (C.map_eval h X) 0).trans (congrArg (fun y => C.eval _ y 0) (funext (aeval_X x)))
+  simpa only [prodOn, polynomial_mul, ← prod_coe_sort s] using
+    s.equivFin.symm.prod_comp fun i : s => (G i).polynomial
 
 theorem polynomial_substCircuit [CommSemiring K] (G : Fin n → SPCircuit K m)
     (C : SPCircuit K n) :
     (substCircuit G C).polynomial = aeval (fun i => (G i).polynomial) C.polynomial := by
-  rw [aeval_polynomial, algebraMap_eq, substCircuit, SPCircuit.polynomial,
-    Circuit.eval_comp, Circuit.eval_pi]
-  rfl
-
-@[simp] private theorem polynomial_constInput [CommSemiring K] (ρ : Fin n → Fin m ⊕ K)
-    (i : Fin n) :
-    (constInput ρ i).polynomial = (ρ i).elim X C := by
-  rw [constInput]
-  cases ρ i <;> rfl
+  simpa [substCircuit, SPCircuit.polynomial, circuit_simps, Function.comp_def] using
+    (congrFun (C.map_eval ⟨aeval fun i => (G i).polynomial,
+      fun op _ => by cases op <;> simp [sigmaPiInterpretationWith]⟩ X) 0).symm
 
 @[simp] theorem polynomial_affineInput [CommSemiring K] (ρ : Fin n → Fin m)
     (a b : Fin n → K) (i : Fin n) :
@@ -253,15 +208,16 @@ theorem polynomial_substCircuit [CommSemiring K] (G : Fin n → SPCircuit K m)
 
 theorem productDepth_add_le {r Δ : ℕ} (c : Fin r → K) (G : Fin r → SPCircuit K n)
     (hG : ∀ j, (G j).productDepth ≤ Δ) :
-    (add c G).productDepth ≤ Δ := by
-  simp only [SPCircuit.productDepth] at hG
-  circuit_bound [add, SPCircuit.productDepth, SigmaPiOp.mulCost_add]
+    (add c G).productDepth ≤ Δ :=
+  (Circuit.depthWith_comp_le _ _ _).trans <| by
+    simpa [Circuit.depthWith_oneGate] using Circuit.depthWith_pi_le _ G hG
 
 theorem productDepth_mul_le {r Δ : ℕ} (G : Fin r → SPCircuit K n)
     (hG : ∀ j, (G j).productDepth ≤ Δ) :
-    (mul G).productDepth ≤ Δ + 1 := by
-  simp only [SPCircuit.productDepth] at hG
-  circuit_bound [mul, SPCircuit.productDepth, SigmaPiOp.mulCost_mul]
+    (mul G).productDepth ≤ Δ + 1 :=
+  (Circuit.depthWith_comp_le _ _ _).trans <| by
+    simpa [Circuit.depthWith_oneGate, Nat.add_comm] using
+      Nat.add_le_add_left (Circuit.depthWith_pi_le _ G hG) 1
 
 theorem productDepth_sumOn_le {ι : Type*} {s : Finset ι} (c : ι → K)
     {G : ι → SPCircuit K n} {Δ : ℕ} (hG : ∀ i ∈ s, (G i).productDepth ≤ Δ) :
@@ -275,14 +231,8 @@ theorem productDepth_prodOn_le {ι : Type*} {s : Finset ι}
 
 theorem productDepth_substCircuit_le {G : Fin n → SPCircuit K m} {B : ℕ}
     (hG : ∀ i, (G i).productDepth ≤ B) (C : SPCircuit K n) :
-    (substCircuit G C).productDepth ≤ C.productDepth + B := by
-  simp only [SPCircuit.productDepth] at hG ⊢
-  have hC : Circuit.depthWith SigmaPiOp.mulCost C ≤ Circuit.depthWith SigmaPiOp.mulCost C := le_rfl
-  circuit_bound [substCircuit]
-
-@[simp] private theorem productDepth_constInput (ρ : Fin n → Fin m ⊕ K) (i : Fin n) :
-    (constInput ρ i).productDepth = 0 := by
-  cases h : ρ i <;> simp [constInput, h]
+    (substCircuit G C).productDepth ≤ C.productDepth + B :=
+  (C.depthWith_comp_le _ _).trans <| Nat.add_le_add_left (Circuit.depthWith_pi_le _ G hG) _
 
 @[simp] theorem productDepth_affineInput [One K] (ρ : Fin n → Fin m) (a b : Fin n → K)
     (i : Fin n) : (affineInput ρ a b i).productDepth = 0 :=
@@ -317,110 +267,57 @@ theorem depth_substCircuit_le {G : Fin n → SPCircuit K m} {D : ℕ}
     (substCircuit G C).depth ≤ C.depth + D := by
   circuit_bound [substCircuit]
 
-private theorem depth_constInput_le (ρ : Fin n → Fin m ⊕ K) (i : Fin n) :
-    (constInput ρ i).depth ≤ 1 := by
-  cases h : ρ i <;> simp [constInput, h, depth_input, depth_const]
-
 theorem depth_affineInput_le [One K] (ρ : Fin n → Fin m) (a b : Fin n → K) (i : Fin n) :
     (affineInput ρ a b i).depth ≤ 2 :=
   depth_add_le _ _ fun j => by fin_cases j <;> simp [depth_input, depth_const]
 
 theorem wireSize_const (a : K) : (const a : SPCircuit K n).wireSize = n + 1 := by
-  rw [wireSize, wireCount_eq_cost_arity]
-  unfold const
-  rw [Circuit.cost_program_oneGate (σ := sigmaPiSignature K) (n := n) (.const a) Fin.elim0
-      SigmaPiOp.arity,
-    Circuit.size_oneGate]
-  dsimp only [SigmaPiOp.arity]
-  omega
+  simp only [wireSize, wireCount_eq_cost_arity, const, circuit_simps, SigmaPiOp.arity]; omega
 
 theorem wireSize_input (i : Fin n) : (input i : SPCircuit K n).wireSize = n := by
-  rw [wireSize, wireCount_eq_cost_arity]
-  unfold input
-  rw [Circuit.cost_program_wiring, Circuit.size_wiring]
-  omega
+  simp only [wireSize, wireCount_eq_cost_arity, input, circuit_simps]; omega
 
 theorem wireSize_add_le {r : ℕ} (c : Fin r → K) (G : Fin r → SPCircuit K n) :
     (add c G).wireSize ≤ (∑ j, (G j).wireSize) + r + n + 1 := by
-  simp only [wireSize, wireCount_eq_cost_arity]
-  unfold add
-  rw [Circuit.cost_program_comp, Circuit.cost_program_pi,
-    Circuit.cost_program_oneGate (σ := sigmaPiSignature K) (n := r) (.add r c) id SigmaPiOp.arity,
-    Circuit.size_comp, Circuit.size_pi, Circuit.size_oneGate]
-  dsimp only [sigmaPiSignature, SigmaPiOp.arity]
-  have hsum : ∑ j : Fin r, ((G j).size + (G j).program.cost SigmaPiOp.arity) ≤
-      ∑ j : Fin r, ((G j).size + (G j).program.cost SigmaPiOp.arity + n) :=
-    sum_le_sum fun j _ => Nat.le_add_right _ _
-  rw [sum_add_distrib] at hsum
+  simp only [wireSize, wireCount_eq_cost_arity, add, circuit_simps, SigmaPiOp.arity,
+    sum_add_distrib]
   omega
 
 theorem wireSize_mul_le {r : ℕ} (G : Fin r → SPCircuit K n) :
     (mul G).wireSize ≤ (∑ j, (G j).wireSize) + r + n + 1 := by
-  simp only [wireSize, wireCount_eq_cost_arity]
-  unfold mul
-  rw [Circuit.cost_program_comp, Circuit.cost_program_pi,
-    Circuit.cost_program_oneGate (σ := sigmaPiSignature K) (n := r) (.mul r) id SigmaPiOp.arity,
-    Circuit.size_comp, Circuit.size_pi, Circuit.size_oneGate]
-  dsimp only [sigmaPiSignature, SigmaPiOp.arity]
-  have hsum : ∑ j : Fin r, ((G j).size + (G j).program.cost SigmaPiOp.arity) ≤
-      ∑ j : Fin r, ((G j).size + (G j).program.cost SigmaPiOp.arity + n) :=
-    sum_le_sum fun j _ => Nat.le_add_right _ _
-  rw [sum_add_distrib] at hsum
+  simp only [wireSize, wireCount_eq_cost_arity, mul, circuit_simps, SigmaPiOp.arity,
+    sum_add_distrib]
   omega
 
 theorem wireSize_sumOn_le {ι : Type*} (s : Finset ι) (c : ι → K)
     (G : ι → SPCircuit K n) :
     (sumOn s c G).wireSize ≤ (∑ i ∈ s, (G i).wireSize) + #s + n + 1 := by
-  refine (wireSize_add_le _ _).trans ?_
-  have hsum : ∑ j : Fin #s, (G (s.equivFin.symm j)).wireSize = ∑ i ∈ s, (G i).wireSize := by
-    rw [← sum_coe_sort s]
-    exact s.equivFin.symm.sum_comp fun i : s => (G i).wireSize
-  omega
+  simpa only [sumOn, ← sum_coe_sort s, s.equivFin.symm.sum_comp (fun i : s => (G i).wireSize)] using
+    wireSize_add_le (fun j => c (s.equivFin.symm j)) fun j => G (s.equivFin.symm j)
 
 theorem wireSize_prodOn_le {ι : Type*} (s : Finset ι) (G : ι → SPCircuit K n) :
     (prodOn s G).wireSize ≤ (∑ i ∈ s, (G i).wireSize) + #s + n + 1 := by
-  refine (wireSize_mul_le _).trans ?_
-  have hsum : ∑ j : Fin #s, (G (s.equivFin.symm j)).wireSize = ∑ i ∈ s, (G i).wireSize := by
-    rw [← sum_coe_sort s]
-    exact s.equivFin.symm.sum_comp fun i : s => (G i).wireSize
-  omega
+  simpa only [prodOn, ← sum_coe_sort s,
+    s.equivFin.symm.sum_comp (fun i : s => (G i).wireSize)] using
+    wireSize_mul_le fun j => G (s.equivFin.symm j)
 
 theorem wireSize_substCircuit_le (G : Fin n → SPCircuit K m) (C : SPCircuit K n) :
     (substCircuit G C).wireSize ≤ (∑ i, (G i).wireSize) + C.wireSize + m := by
-  simp only [wireSize, wireCount_eq_cost_arity]
-  unfold substCircuit
-  rw [Circuit.cost_program_comp, Circuit.cost_program_pi, Circuit.size_comp, Circuit.size_pi]
-  have hsum : ∑ i : Fin n, ((G i).size + (G i).program.cost SigmaPiOp.arity) ≤
-      ∑ i : Fin n, ((G i).size + (G i).program.cost SigmaPiOp.arity + m) :=
-    sum_le_sum fun i _ => Nat.le_add_right _ _
-  rw [sum_add_distrib] at hsum
-  omega
-
-private theorem wireSize_constInput_le (ρ : Fin n → Fin m ⊕ K) (i : Fin n) :
-    (constInput ρ i).wireSize ≤ m + 1 := by
-  cases h : ρ i <;> simp [constInput, h, wireSize_input, wireSize_const]
+  simp only [wireSize, wireCount_eq_cost_arity, substCircuit, circuit_simps, sum_add_distrib]; omega
 
 theorem wireSize_affineInput_le [One K] (ρ : Fin n → Fin m) (a b : Fin n → K)
-    (i : Fin n) : (affineInput ρ a b i).wireSize ≤ 3 * m + 4 := by
-  refine (wireSize_add_le _ _).trans ?_
-  simp [Fin.sum_univ_two, wireSize_input, wireSize_const]
-  omega
+    (i : Fin n) : (affineInput ρ a b i).wireSize ≤ 3 * m + 4 :=
+  (wireSize_add_le _ _).trans (by simp [Fin.sum_univ_two, wireSize_input, wireSize_const]; omega)
 
 theorem wireSize_toCircuit_le (F : SPFormula K n) :
     SPCircuit.wireSize F.toCircuit ≤ 2 * F.nodeCount + n := by
   have hc : F.cost SigmaPiOp.arity + 1 = F.nodeCount := by
     induction F with
     | input _ => simp
-    | gate op args ih =>
-      rw [Formula.cost_gate, Formula.nodeCount_gate]
-      have hsum : ∑ j, (args j).nodeCount =
-          (∑ j, (args j).cost SigmaPiOp.arity) + (sigmaPiSignature K).Arity op := by
-        simp_rw [← ih, sum_add_distrib, sum_const, card_fin, smul_eq_mul, mul_one]
-      have har : (sigmaPiSignature K).Arity op = SigmaPiOp.arity op := rfl
+    | gate _ _ ih =>
+      simp only [Formula.nodeCount_gate, ← ih, sum_add_distrib, circuit_simps, sigmaPiSignature]
       omega
-  have hs : F.size ≤ F.nodeCount := Nat.le_add_right _ _
-  rw [wireSize, wireCount_eq_cost_arity, Formula.cost_toCircuit, Formula.size_toCircuit]
-  omega
+  simp only [wireSize, wireCount_eq_cost_arity, circuit_simps, Formula.nodeCount] at hc ⊢; omega
 
 end Combinators
 
@@ -444,13 +341,9 @@ theorem polynomial_interpScalar (nodes : Fin (D + 1) ↪ K) (i : ℕ)
     (hQdeg : Q.natDegree ≤ D)
     (heval : ∀ j : Fin (D + 1), (evalAt j).polynomial = Q.eval (C (nodes j))) :
     (interpScalar nodes i evalAt).polynomial = Q.coeff i := by
-  have hlt : Q.natDegree < #(univ : Finset (Fin (D + 1))) := by
-    rw [card_univ, Fintype.card_fin]
-    exact Nat.lt_succ_of_le hQdeg
-  rw [interpScalar, polynomial_sumOn,
-    Lagrange.coeff_eq_sum_coeff_basis_smul_eval nodes.injective.injOn hlt i]
-  refine sum_congr rfl fun j _ => ?_
-  rw [heval, smul_eq_C_mul, algebraMap_eq]
+  rw [interpScalar, polynomial_sumOn, Lagrange.coeff_eq_sum_coeff_basis_smul_eval (s := univ)
+    nodes.injective.injOn (by simpa [Nat.lt_succ_iff] using hQdeg) i]
+  exact sum_congr rfl fun j _ => by simp [heval, smul_eq_C_mul]
 
 theorem productDepth_interpScalar_le (nodes : Fin (D + 1) ↪ K) (i : ℕ)
     {evalAt : Fin (D + 1) → SPCircuit K n} {Δ : ℕ}
@@ -468,12 +361,8 @@ theorem wireSize_interpScalar_le (nodes : Fin (D + 1) ↪ K) (i : ℕ)
     {evalAt : Fin (D + 1) → SPCircuit K n} {S : ℕ}
     (hS : ∀ j : Fin (D + 1), (evalAt j).wireSize ≤ S) :
     (interpScalar nodes i evalAt).wireSize ≤ (D + 1) * S + (D + 1) + n + 1 := by
-  refine (wireSize_sumOn_le _ _ _).trans ?_
-  have hsum : ∑ j ∈ (univ : Finset (Fin (D + 1))), (evalAt j).wireSize ≤ (D + 1) * S := by
-    calc _ ≤ ∑ _j ∈ (univ : Finset (Fin (D + 1))), S := sum_le_sum fun j _ => hS j
-      _ = (D + 1) * S := by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-  rw [card_univ, Fintype.card_fin]
-  omega
+  have hsum := sum_le_card_nsmul (univ : Finset (Fin (D + 1))) _ S fun j _ => hS j
+  exact (wireSize_sumOn_le _ _ _).trans (by simp only [circuit_simps] at hsum ⊢; omega)
 
 /-- Extract the coefficient of `y ^ i` in the last variable of an `SPCircuit` using pairwise
 distinct evaluation nodes `nodes : Fin (r + 1) ↪ K`. -/
@@ -483,37 +372,35 @@ noncomputable def coeffLastNodes (nodes : Fin (r + 1) ↪ K) (i : ℕ)
 
 theorem polynomial_coeffLastNodes (nodes : Fin (r + 1) ↪ K) {C : SPCircuit K (n + 1)}
     (hr : C.polynomial.degreeOf (Fin.last n) ≤ r) (i : ℕ) :
-    (coeffLastNodes nodes i C).polynomial = (lastVariableEquiv K n C.polynomial).coeff i := by
-  refine polynomial_interpScalar nodes i (Q := lastVariableEquiv K n C.polynomial)
-    (by rwa [natDegree_lastVariableEquiv]) fun j => ?_
-  rw [polynomial_substCircuit, eval_lastVariableEquiv]
-  congr 1
-  ext k
-  exact Fin.lastCases (by simp) (fun _ => by simp) k
+    (coeffLastNodes nodes i C).polynomial = (lastVariableEquiv K n C.polynomial).coeff i :=
+  polynomial_interpScalar nodes i (Q := lastVariableEquiv K n C.polynomial)
+    (by rwa [natDegree_lastVariableEquiv]) fun j => (polynomial_substCircuit _ C).trans <|
+      (congrArg (aeval · C.polynomial) <| funext <|
+        Fin.lastCases (by simp [constInput]) fun _ => by simp [constInput]).trans
+      (eval_lastVariableEquiv _ _).symm
 
 theorem productDepth_coeffLastNodes_le (nodes : Fin (r + 1) ↪ K) (i : ℕ)
     (C : SPCircuit K (n + 1)) :
     (coeffLastNodes nodes i C).productDepth ≤ C.productDepth :=
-  productDepth_interpScalar_le nodes i fun _ =>
-    (productDepth_substCircuit_le (B := 0) (fun k => (productDepth_constInput _ k).le) C).trans_eq
-      (add_zero _)
+  productDepth_interpScalar_le nodes i fun _ => (productDepth_substCircuit_le (B := 0)
+    (Fin.lastCases (by simp [constInput]) fun _ => by simp [constInput]) C).trans_eq (add_zero _)
 
 theorem depth_coeffLastNodes_le (nodes : Fin (r + 1) ↪ K) (i : ℕ)
     (C : SPCircuit K (n + 1)) :
     (coeffLastNodes nodes i C).depth ≤ C.depth + 2 :=
-  (depth_interpScalar_le nodes i fun _ =>
-    depth_substCircuit_le (fun k => depth_constInput_le _ k) C).trans (by omega)
+  depth_interpScalar_le nodes i fun _ => depth_substCircuit_le (D := 1)
+    (Fin.lastCases (by simp [constInput, depth_const]) fun _ => by simp [constInput, depth_input]) C
 
 theorem wireSize_coeffLastNodes_le (nodes : Fin (r + 1) ↪ K) (i : ℕ)
     (C : SPCircuit K (n + 1)) :
     (coeffLastNodes nodes i C).wireSize ≤
       (r + 1) * (C.wireSize + (n + 1) ^ 2 + n) + (r + 1) + n + 1 := by
   refine wireSize_interpScalar_le nodes i fun j => (wireSize_substCircuit_le _ C).trans ?_
-  have hc : ∑ k : Fin (n + 1),
-      (constInput (Fin.lastCases (.inr (nodes j)) .inl) k).wireSize ≤ (n + 1) ^ 2 := by
-    calc _ ≤ ∑ _k : Fin (n + 1), (n + 1) := sum_le_sum fun k _ => wireSize_constInput_le _ k
-      _ = (n + 1) ^ 2 := by rw [sum_const, card_fin, smul_eq_mul, sq]
-  omega
+  have hc := sum_le_card_nsmul (univ : Finset (Fin (n + 1)))
+    (fun k => (constInput (Fin.lastCases (.inr (nodes j)) .inl) k).wireSize) (n + 1)
+    fun k _ => Fin.lastCases (by simp [constInput, wireSize_const])
+      (fun _ => by simp [constInput, wireSize_input]) k
+  simp only [circuit_simps] at hc; nlinarith
 
 /-- Input substitution `(x, y) ↦ (x, y + z)` for Hasse differentiation on `SPCircuit`. -/
 private def addLastVar : Fin (n + 1) → SPCircuit K (n + 2) :=
@@ -534,60 +421,45 @@ theorem lastVariableEquiv_hasseDerivLastNodes (nodes : Fin (r + 1) ↪ K) (j : �
     lastVariableEquiv K n (hasseDerivLastNodes nodes j C).polynomial =
       Polynomial.hasseDeriv j (lastVariableEquiv K n C.polynomial) := by
   have hlast : (addLastVar (K := K) (n := n) (Fin.last n)).polynomial =
-      X (Fin.last n).castSucc + X (Fin.last (n + 1)) := by
-    simp [addLastVar, Fin.sum_univ_two]
+      X (Fin.last n).castSucc + X (Fin.last (n + 1)) := by simp [addLastVar, Fin.sum_univ_two]
   have hcast : ∀ k : Fin n, (addLastVar (K := K) (n := n) k.castSucc).polynomial =
       X k.castSucc.castSucc := fun _ => by simp [addLastVar]
-  rw [hasseDerivLastNodes, polynomial_coeffLastNodes nodes (by
-      rw [polynomial_substCircuit]
-      exact (degreeOf_last_aeval_addLast_le hlast hcast C.polynomial).trans hr) j,
+  rw [hasseDerivLastNodes, polynomial_coeffLastNodes nodes (polynomial_substCircuit addLastVar C ▸
+      (degreeOf_last_aeval_addLast_le hlast hcast C.polynomial).trans hr),
     polynomial_substCircuit]
   exact lastVariableEquiv_coeff_of_addLast hlast hcast j C.polynomial
 
 theorem productDepth_hasseDerivLastNodes_le (nodes : Fin (r + 1) ↪ K) (j : ℕ)
     (C : SPCircuit K (n + 1)) :
     (hasseDerivLastNodes nodes j C).productDepth ≤ C.productDepth := by
-  refine (productDepth_coeffLastNodes_le nodes j _).trans ?_
-  refine (productDepth_substCircuit_le (B := 0) (fun i => ?_) C).trans_eq (add_zero _)
-  refine Fin.lastCases ?_ (fun _ => by simp [addLastVar]) i
+  refine (productDepth_coeffLastNodes_le nodes j _).trans <|
+    (productDepth_substCircuit_le (B := 0) (fun i => Fin.lastCases ?_
+      (fun _ => by simp [addLastVar]) i) C).trans_eq (add_zero _)
   rw [addLastVar, Fin.lastCases_last]
   exact productDepth_add_le _ _ fun a => by fin_cases a <;> simp
 
 theorem depth_hasseDerivLastNodes_le (nodes : Fin (r + 1) ↪ K) (j : ℕ)
     (C : SPCircuit K (n + 1)) :
     (hasseDerivLastNodes nodes j C).depth ≤ C.depth + 3 := by
-  refine (depth_coeffLastNodes_le nodes j _).trans ?_
-  have hsub : (substCircuit addLastVar C).depth ≤ C.depth + 1 := by
-    refine depth_substCircuit_le (fun i => ?_) C
-    refine Fin.lastCases ?_ (fun _ => by simp [addLastVar, depth_input]) i
-    rw [addLastVar, Fin.lastCases_last]
-    exact depth_add_le _ _ fun a => by fin_cases a <;> simp [depth_input]
-  omega
+  refine (depth_coeffLastNodes_le nodes j _).trans <| Nat.add_le_add_right
+    (depth_substCircuit_le (D := 1) (fun i => Fin.lastCases ?_
+      (fun _ => by simp [addLastVar, depth_input]) i) C) 2
+  rw [addLastVar, Fin.lastCases_last]
+  exact depth_add_le _ _ fun a => by fin_cases a <;> simp [depth_input]
 
 theorem wireSize_hasseDerivLastNodes_le (nodes : Fin (r + 1) ↪ K) (j : ℕ)
     (C : SPCircuit K (n + 1)) :
     (hasseDerivLastNodes nodes j C).wireSize ≤
       (r + 1) * (C.wireSize + 6 * (n + 2) ^ 2) + (r + 1) + n + 2 := by
   refine (wireSize_coeffLastNodes_le nodes j _).trans ?_
-  have hsub : (substCircuit addLastVar C).wireSize ≤ C.wireSize + 4 * (n + 2) ^ 2 := by
-    refine (wireSize_substCircuit_le _ C).trans ?_
-    have hadd : ∑ k : Fin (n + 1), (addLastVar (K := K) k).wireSize ≤
-        (n + 1) * (3 * n + 9) := by
-      calc _ ≤ ∑ _k : Fin (n + 1), (3 * n + 9) := by
-            refine sum_le_sum fun k _ => ?_
-            refine Fin.lastCases ?_ (fun i => ?_) k
-            · rw [addLastVar, Fin.lastCases_last]
-              refine (wireSize_add_le _ _).trans ?_
-              simp [Fin.sum_univ_two, wireSize_input]
-              omega
-            · simp [addLastVar, wireSize_input]
-              omega
-        _ = (n + 1) * (3 * n + 9) := by rw [sum_const, card_fin, smul_eq_mul]
-    nlinarith
-  have hstep : (substCircuit addLastVar C).wireSize + (n + 1 + 1) ^ 2 + (n + 1) ≤
-      C.wireSize + 6 * (n + 2) ^ 2 := by nlinarith
-  have hmul := Nat.mul_le_mul_left (r + 1) hstep
-  omega
+  have hadd := sum_le_card_nsmul (univ : Finset (Fin (n + 1)))
+    (fun k => (addLastVar (K := K) k).wireSize) (3 * n + 9) fun k _ => by
+      refine Fin.lastCases ?_ (fun _ => by simp [addLastVar, wireSize_input]; omega) k
+      rw [addLastVar, Fin.lastCases_last]
+      exact (wireSize_add_le _ _).trans (by simp [Fin.sum_univ_two, wireSize_input]; omega)
+  simp only [circuit_simps] at hadd
+  nlinarith [show (substCircuit addLastVar C).wireSize + (n + 1 + 1) ^ 2 + (n + 1) ≤
+    C.wireSize + 6 * (n + 2) ^ 2 by nlinarith [wireSize_substCircuit_le (addLastVar (K := K)) C]]
 
 /-- Extract the monomials of `S`-degree at most `d` from an `SPCircuit` of `S`-degree at most `r`,
 using distinct scaling nodes `nodes : Fin (r + 1) ↪ K`. -/
@@ -600,48 +472,31 @@ theorem polynomial_subsetLowPartNodes (nodes : Fin (r + 1) ↪ K) (S : Finset (F
     {C : SPCircuit K n} (hr : ∀ s ∈ C.polynomial.support, subsetDegree S s ≤ r) (d : ℕ) :
     (subsetLowPartNodes nodes S d C).polynomial = subsetLowPart S d C.polynomial := by
   rw [subsetLowPartNodes, polynomial_sumOn, subsetLowPart_eq_sum_lagrange_scale nodes S hr d]
-  refine sum_congr rfl fun j _ => ?_
-  simp [polynomial_substCircuit, polynomial_affineInput]
+  exact sum_congr rfl fun j _ => by simp [polynomial_substCircuit, polynomial_affineInput]
 
 theorem productDepth_subsetLowPartNodes_le (nodes : Fin (r + 1) ↪ K) (S : Finset (Fin n))
     (d : ℕ) (C : SPCircuit K n) :
     (subsetLowPartNodes nodes S d C).productDepth ≤ C.productDepth :=
-  productDepth_sumOn_le _ fun _ _ =>
-    (productDepth_substCircuit_le (B := 0)
-      (fun k => (productDepth_affineInput _ _ _ k).le) C).trans_eq (add_zero _)
+  productDepth_sumOn_le _ fun _ _ => (productDepth_substCircuit_le (B := 0)
+    (fun k => (productDepth_affineInput _ _ _ k).le) C).trans_eq (add_zero _)
 
 theorem depth_subsetLowPartNodes_le (nodes : Fin (r + 1) ↪ K) (S : Finset (Fin n))
     (d : ℕ) (C : SPCircuit K n) :
     (subsetLowPartNodes nodes S d C).depth ≤ C.depth + 3 :=
-  (depth_sumOn_le _ fun _ _ =>
-    depth_substCircuit_le (fun k => depth_affineInput_le _ _ _ k) C).trans (by omega)
+  depth_sumOn_le _ fun _ _ => depth_substCircuit_le (fun k => depth_affineInput_le _ _ _ k) C
 
 theorem wireSize_subsetLowPartNodes_le (nodes : Fin (r + 1) ↪ K)
     (S : Finset (Fin n)) (d : ℕ) (C : SPCircuit K n) :
     (subsetLowPartNodes nodes S d C).wireSize ≤
       (r + 1) * (C.wireSize + 4 * (n + 1) ^ 2) + (r + 1) + n + 1 := by
   refine (wireSize_sumOn_le _ _ _).trans ?_
-  have hsub : ∀ j : Fin (r + 1),
-      (substCircuit (affineInput id (fun k => if k ∈ S then nodes j else 1) 0) C).wireSize ≤
-        C.wireSize + 4 * (n + 1) ^ 2 := by
-    intro j
-    refine (wireSize_substCircuit_le _ C).trans ?_
-    have haff : ∑ k : Fin n,
-        (affineInput id (fun k => if k ∈ S then nodes j else 1) (0 : Fin n → K) k).wireSize ≤
-          n * (3 * n + 4) := by
-      calc _ ≤ ∑ _k : Fin n, (3 * n + 4) :=
-            sum_le_sum fun k _ => wireSize_affineInput_le _ _ _ k
-        _ = n * (3 * n + 4) := by rw [sum_const, card_fin, smul_eq_mul]
-    nlinarith
-  have hsum : ∑ j ∈ (univ : Finset (Fin (r + 1))),
-      (substCircuit (affineInput id (fun k => if k ∈ S then nodes j else 1) 0) C).wireSize ≤
-      (r + 1) * (C.wireSize + 4 * (n + 1) ^ 2) := by
-    calc _ ≤ ∑ _j ∈ (univ : Finset (Fin (r + 1))), (C.wireSize + 4 * (n + 1) ^ 2) :=
-          sum_le_sum fun j _ => hsub j
-      _ = (r + 1) * (C.wireSize + 4 * (n + 1) ^ 2) := by
-          rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-  rw [card_univ, Fintype.card_fin]
-  omega
+  have hsum := sum_le_card_nsmul (univ : Finset (Fin (r + 1)))
+    (fun j => (substCircuit (affineInput id (fun k => if k ∈ S then nodes j else 1) 0) C).wireSize)
+    (C.wireSize + 4 * (n + 1) ^ 2) fun j _ => (wireSize_substCircuit_le _ C).trans <| by
+      have haff := sum_le_card_nsmul (univ : Finset (Fin n)) _ (3 * n + 4) fun k _ =>
+        wireSize_affineInput_le id (fun k => if k ∈ S then nodes j else 1) 0 k
+      simp only [circuit_simps] at haff; nlinarith
+  simp only [circuit_simps] at hsum ⊢; omega
 
 end Interpolation
 
@@ -664,22 +519,15 @@ def arithFormulaToSPFormula [One K] : Formula (arithSignature K) n → SPFormula
 theorem polynomial_arithFormulaToSPFormula [CommSemiring K] (F : Formula (arithSignature K) n) :
     (arithFormulaToSPFormula F).polynomial = F.arithPoly := by
   induction F with
-  | input i => rfl
-  | gate op args ih =>
-    cases op with
-    | add =>
-      simp [arithFormulaToSPFormula, Fin.sum_univ_two, ih]
-    | mul =>
-      simp [arithFormulaToSPFormula, Fin.prod_univ_two, ih]
-    | const a =>
-      rfl
+  | input _ => rfl
+  | gate op _ ih =>
+    cases op <;> simp [arithFormulaToSPFormula, Fin.sum_univ_two, Fin.prod_univ_two, ih]
 
 theorem nodeCount_arithFormulaToSPFormula [One K] (F : Formula (arithSignature K) n) :
     (arithFormulaToSPFormula F).nodeCount = F.nodeCount := by
   induction F with
   | input _ => rfl
-  | gate op args ih =>
-    cases op <;> simp [arithFormulaToSPFormula, Formula.nodeCount_gate, ih]
+  | gate op _ ih => cases op <;> simp [arithFormulaToSPFormula, Formula.nodeCount_gate, ih]
 
 /-- Compile an unbounded-fan-in `SPFormula` into a binary-gate `Formula (arithSignature K)` with
 at most `5 * F.nodeCount` nodes (independent of depth). -/
@@ -697,104 +545,49 @@ def spFormulaToArithFormula [Zero K] [One K] : SPFormula K n → Formula (arithS
         (fun acc j => .gate .mul ![acc, spFormulaToArithFormula (args j)])
         (.gate (.const 1) Fin.elim0)
 
-private theorem eval_foldl_add [CommSemiring K] (r : ℕ) (c : Fin r → K)
-    (G : Fin r → Formula (arithSignature K) n) (init : Formula (arithSignature K) n) :
-    (Fin.foldl r
-        (fun acc j => .gate .add ![acc, .gate .mul ![.gate (.const (c j)) Fin.elim0, G j]])
-        init).arithPoly =
-      init.arithPoly + ∑ j, C (c j) * (G j).arithPoly := by
-  induction r generalizing init with
-  | zero => simp
-  | succ r ih =>
-    rw [Fin.foldl_succ_last, Fin.sum_univ_castSucc, Formula.arithPoly_add]
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Formula.arithPoly_mul,
-      Formula.arithPoly_const, ih]
-    ring
-
-private theorem eval_foldl_mul [CommSemiring K] (r : ℕ)
-    (G : Fin r → Formula (arithSignature K) n) (init : Formula (arithSignature K) n) :
-    (Fin.foldl r (fun acc j => .gate .mul ![acc, G j]) init).arithPoly =
-      init.arithPoly * ∏ j, (G j).arithPoly := by
-  induction r generalizing init with
-  | zero => simp
-  | succ r ih =>
-    rw [Fin.foldl_succ_last, Fin.prod_univ_castSucc, Formula.arithPoly_mul]
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, ih]
-    ring
-
 theorem arithPoly_spFormulaToArithFormula [CommSemiring K] (F : SPFormula K n) :
     (spFormulaToArithFormula F).arithPoly = F.polynomial := by
+  have hadd {r} (c : Fin r → K) (G : Fin r → Formula (arithSignature K) n)
+      (init : Formula (arithSignature K) n) :
+      (Fin.foldl r (fun a j => .gate .add ![a, .gate .mul ![.gate (.const (c j)) Fin.elim0, G j]])
+        init).arithPoly = init.arithPoly + ∑ j, C (c j) * (G j).arithPoly := by
+    induction r generalizing init with
+    | zero => simp
+    | succ r ih => simp [Fin.foldl_succ_last, Fin.sum_univ_castSucc, ih]; ring
+  have hmul {r} (G : Fin r → Formula (arithSignature K) n) (init : Formula (arithSignature K) n) :
+      (Fin.foldl r (fun a j => .gate .mul ![a, G j]) init).arithPoly =
+        init.arithPoly * ∏ j, (G j).arithPoly := by
+    induction r generalizing init with
+    | zero => simp
+    | succ r ih => simp [Fin.foldl_succ_last, Fin.prod_univ_castSucc, ih]; ring
   induction F with
-  | input i => simp [spFormulaToArithFormula, SPFormula.polynomial]
-  | gate op args ih =>
-    cases op with
-    | const a => simp [spFormulaToArithFormula, SPFormula.polynomial]
-    | add r c =>
-      rw [spFormulaToArithFormula, eval_foldl_add, Formula.arithPoly_const]
-      simp [SPFormula.polynomial, ih]
-    | mul r =>
-      rw [spFormulaToArithFormula, eval_foldl_mul, Formula.arithPoly_const]
-      simp [SPFormula.polynomial, ih]
+  | input _ => rfl
+  | gate op _ ih =>
+    cases op <;> simp [spFormulaToArithFormula, SPFormula.polynomial, hadd, hmul, ih]
 
-private theorem nodeCount_foldl_add (r : ℕ) (c : Fin r → K)
-    (G : Fin r → Formula (arithSignature K) n) (init : Formula (arithSignature K) n) :
-    (Fin.foldl r
-      (fun acc j => .gate .add ![acc, .gate .mul ![.gate (.const (c j)) Fin.elim0, G j]])
-      init).nodeCount =
-      init.nodeCount + ∑ j, ((G j).nodeCount + 3) := by
-  induction r generalizing init with
-  | zero => simp
-  | succ r ih =>
-    rw [Fin.foldl_succ_last, Fin.sum_univ_castSucc]
-    simp only [Formula.nodeCount_gate, Fin.sum_univ_two, Fin.sum_univ_zero,
-      Matrix.cons_val_zero, Matrix.cons_val_one]
-    rw [ih]
-    omega
-
-private theorem nodeCount_foldl_mul (r : ℕ)
-    (G : Fin r → Formula (arithSignature K) n) (init : Formula (arithSignature K) n) :
-    (Fin.foldl r (fun acc j => .gate .mul ![acc, G j]) init).nodeCount =
-      init.nodeCount + ∑ j, ((G j).nodeCount + 1) := by
-  induction r generalizing init with
-  | zero => simp
-  | succ r ih =>
-    rw [Fin.foldl_succ_last, Fin.sum_univ_castSucc]
-    simp only [Formula.nodeCount_gate, Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one]
-    rw [ih]
-    omega
-
-private theorem nodeCount_spFormulaToArithFormula_add_four_le [Zero K] [One K]
-    (F : SPFormula K n) :
-    (spFormulaToArithFormula F).nodeCount + 4 ≤ 5 * F.nodeCount := by
-  have hsum_step : ∀ {r : ℕ} (k : ℕ) (hk : k ≤ 4) (f g : Fin r → ℕ),
-      (∀ j, f j + 4 ≤ 5 * g j) →
-      1 + (∑ j : Fin r, (f j + k)) + 4 ≤ 5 * ((∑ j : Fin r, g j) + 1) := by
-    intro r k hk f g hfg
-    have hle : ∑ j : Fin r, (f j + k) ≤ ∑ j : Fin r, 5 * g j :=
-      sum_le_sum fun j _ => by
-        have := hfg j
-        omega
-    rw [← mul_sum] at hle
-    omega
+theorem nodeCount_spFormulaToArithFormula_le [Zero K] [One K] (F : SPFormula K n) :
+    (spFormulaToArithFormula F).nodeCount ≤ 5 * F.nodeCount := by
+  have hfold {r} (step : Formula (arithSignature K) n → Fin r → Formula (arithSignature K) n)
+      (g : Fin r → ℕ) (init : Formula (arithSignature K) n)
+      (hstep : ∀ acc j, (step acc j).nodeCount ≤ acc.nodeCount + 5 * g j) :
+      (Fin.foldl r step init).nodeCount ≤ init.nodeCount + 5 * ∑ j, g j := by
+    induction r generalizing init with
+    | zero => simp
+    | succ r ih =>
+      simp only [Fin.foldl_succ_last, Fin.sum_univ_castSucc]
+      linarith [ih (step · ·.castSucc) (g ·.castSucc) init fun a j => hstep a j.castSucc,
+        hstep (Fin.foldl r (step · ·.castSucc) init) (Fin.last r)]
+  suffices (spFormulaToArithFormula F).nodeCount + 4 ≤ 5 * F.nodeCount by omega
   induction F with
   | input _ => simp [spFormulaToArithFormula]
   | gate op args ih =>
-    cases op with
-    | const a => simp [spFormulaToArithFormula]
-    | add r c =>
-      rw [spFormulaToArithFormula, nodeCount_foldl_add, Formula.nodeCount_gate]
-      simp only [Formula.nodeCount_gate, Fin.sum_univ_zero, zero_add]
-      exact hsum_step 3 (by omega) (fun j => (spFormulaToArithFormula (args j)).nodeCount)
-        (fun j => (args j).nodeCount) ih
-    | mul r =>
-      rw [spFormulaToArithFormula, nodeCount_foldl_mul, Formula.nodeCount_gate]
-      simp only [Formula.nodeCount_gate, Fin.sum_univ_zero, zero_add]
-      exact hsum_step 1 (by omega) (fun j => (spFormulaToArithFormula (args j)).nodeCount)
-        (fun j => (args j).nodeCount) ih
-
-theorem nodeCount_spFormulaToArithFormula_le [Zero K] [One K] (F : SPFormula K n) :
-    (spFormulaToArithFormula F).nodeCount ≤ 5 * F.nodeCount :=
-  (Nat.le_add_right _ 4).trans (nodeCount_spFormulaToArithFormula_add_four_le F)
+    cases op <;> simp only [spFormulaToArithFormula, Formula.nodeCount_gate, circuit_simps,
+      sigmaPiSignature, SigmaPiOp.arity]
+    case const => omega
+    all_goals
+      refine (Nat.add_le_add_right (hfold _ (fun j => (args j).nodeCount) _ fun _ j => by
+        simp only [Formula.nodeCount_gate, circuit_simps]; linarith [ih j]) 4).trans ?_
+      simp only [Formula.nodeCount_gate, circuit_simps, sigmaPiSignature, SigmaPiOp.arity]; omega
 
 end FormulaTranslation
 
@@ -811,14 +604,11 @@ private example (nodes : Fin 2 ↪ ℚ) :
       SPCircuit.mul ![SPCircuit.input 0, SPCircuit.input 0, SPCircuit.input 1]
     lastVariableEquiv ℚ 1 (SPCircuit.hasseDerivLastNodes nodes 1 C).polynomial =
       Polynomial.hasseDeriv 1 (lastVariableEquiv ℚ 1 C.polynomial) := by
-  intro C
   refine SPCircuit.lastVariableEquiv_hasseDerivLastNodes nodes 1 ?_
-  have hC : C.polynomial = X 0 * X 0 * X 1 := by
-    simp [C, Fin.prod_univ_three, mul_assoc]
+  have hC : (SPCircuit.mul ![SPCircuit.input 0, SPCircuit.input 0, SPCircuit.input 1] :
+      SPCircuit ℚ 2).polynomial = X 0 * X 0 * X 1 := by simp [Fin.prod_univ_three, mul_assoc]
   rw [hC]
-  exact (degreeOf_mul_le _ _ _).trans (by
-    rw [degreeOf_X]
-    exact Nat.add_le_add
-      ((degreeOf_mul_le _ _ _).trans (by simp [degreeOf_X])) le_rfl)
+  exact (degreeOf_mul_le _ _ _).trans <| Nat.add_le_add (b := 0) (d := 1)
+    ((degreeOf_mul_le _ _ _).trans (by simp [degreeOf_X])) (by simp)
 
 end Cslib.Circuits.Arithmetic

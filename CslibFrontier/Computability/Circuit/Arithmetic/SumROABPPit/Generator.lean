@@ -17,8 +17,9 @@ public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.RingTheory.Localization.FractionRing
 import CslibFrontier.Foundations.Data.MvPolynomial.SplitRank
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
+import Mathlib.Algebra.Polynomial.SpecificDegree
 import Mathlib.Data.Nat.Choose.Bounds
+import Mathlib.Data.Sym.Card
 import Mathlib.Tactic.ComputeDegree
 
 /-!
@@ -79,22 +80,19 @@ when `n = 1`). -/
 
 theorem lagrangeBasis_eval_self {E : Type*} [CommRing E] {n : ℕ} (α : Fin n → E) (i : Fin n) :
     (lagrangeBasis α i).eval (α i) = lagrangeScale α i := by
-  simp only [lagrangeBasis, lagrangeScale, Polynomial.eval_prod, Polynomial.eval_sub,
-    Polynomial.eval_X, Polynomial.eval_C]
+  simp [lagrangeBasis, lagrangeScale, Polynomial.eval_prod]
 
 theorem lagrangeBasis_eval_ne {E : Type*} [CommRing E] {n : ℕ}
     (α : Fin n → E) {i j : Fin n} (hij : j ≠ i) :
     (lagrangeBasis α i).eval (α j) = 0 := by
   rw [lagrangeBasis, Polynomial.eval_prod]
-  refine Finset.prod_eq_zero (Finset.mem_erase.2 ⟨hij, Finset.mem_univ j⟩) ?_
-  simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_self]
+  exact Finset.prod_eq_zero (Finset.mem_erase.2 ⟨hij, Finset.mem_univ j⟩) (by simp)
 
 theorem lagrangeScale_ne_zero {E : Type*} [CommRing E] [IsDomain E] {n : ℕ}
     {α : Fin n → E} (hα : Function.Injective α) (i : Fin n) :
     lagrangeScale α i ≠ 0 := by
   rw [lagrangeScale, Finset.prod_ne_zero_iff]
-  intro r hr
-  exact sub_ne_zero.2 fun h => (Finset.mem_erase.1 hr).1 (hα h.symm)
+  exact fun r hr => sub_ne_zero.2 fun h => (Finset.mem_erase.1 hr).1 (hα h.symm)
 
 theorem natDegree_lagrangeBasis_le {E : Type*} [CommRing E] {n : ℕ} (α : Fin n → E) (i : Fin n) :
     (lagrangeBasis α i).natDegree ≤ n - 1 := by
@@ -116,26 +114,17 @@ theorem natDegree_lagrangeBasis_le {E : Type*} [CommRing E] {n : ℕ} (α : Fin 
     (α : Fin n → E) (K : ℕ) (i : Fin n) :
     FractionRing (MvPolynomial (Fin K ⊕ Fin K) E) := algebraMap _ _ (svGen α K i)
 
-private theorem eval_svGen {E : Type*} [CommRing E] {n K : ℕ}
-    (α : Fin n → E) (y z : Fin K → E) (i : Fin n) :
-    MvPolynomial.eval (Sum.elim y z) (svGen α K i) = svGenEval α K y z i := by
-  simp only [svGen, svGenEval, map_sum, map_mul, eval_X, Sum.elim_inr]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  congr 1
-  rw [Polynomial.aeval_def, Polynomial.hom_eval₂]
-  have hC : (MvPolynomial.eval (Sum.elim y z)).comp (algebraMap E (MvPolynomial (Fin K ⊕ Fin K) E))
-      = RingHom.id E := RingHom.ext fun r => by simp [algebraMap_eq]
-  rw [hC, eval_X, Sum.elim_inl, Polynomial.eval₂_id]
-
 theorem eval_aeval_svGen {F E : Type*} [Field F] [Field E] [Algebra F E] {n K : ℕ}
     (α : Fin n → E) (y z : Fin K → E) (f : MvPolynomial (Fin n) F) :
     MvPolynomial.eval (Sum.elim y z) (MvPolynomial.aeval (svGen α K)
       (MvPolynomial.map (algebraMap F E) f)) =
       MvPolynomial.eval (svGenEval α K y z) (MvPolynomial.map (algebraMap F E) f) := by
-  induction f using MvPolynomial.induction_on with
-  | C r => simp
-  | add p q hp hq => simp only [map_add, hp, hq]
-  | mul_X p i hp => simp only [map_mul, map_X, aeval_X, eval_X, hp, eval_svGen]
+  change ((MvPolynomial.aeval (R := E) (Sum.elim y z)).comp (MvPolynomial.aeval (svGen α K))) _ =
+    MvPolynomial.aeval (R := E) (svGenEval α K y z) _
+  congr 1
+  ext i
+  simp only [AlgHom.comp_apply, aeval_X, svGen, svGenEval, map_sum, map_mul,
+    ← Polynomial.aeval_algHom_apply, Sum.elim_inl, Sum.elim_inr, Polynomial.coe_aeval_eq_eval]
 
 /-- The `K`-dimensional discrete simplex `{e : Fin K → ℕ | ∑ j, e j ≤ D}`. -/
 @[expose] def simplexFinset (K D : ℕ) : Finset (Fin K → ℕ) :=
@@ -146,57 +135,40 @@ theorem mem_simplexFinset_iff {K D : ℕ} {e : Fin K → ℕ} :
   simp only [simplexFinset, Finset.mem_filter, Fintype.mem_piFinset, Finset.mem_range,
     and_iff_right_iff_imp]
   intro h j
-  have hj : e j ≤ ∑ i : Fin K, e i :=
-    Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)
-  omega
+  exact Nat.lt_succ_of_le ((Finset.single_le_sum (fun _ _ => Nat.zero_le _) (mem_univ j)).trans h)
 
 /-- Exact cardinality of the discrete simplex: `(simplexFinset K D).card = Nat.choose (D + K) K`. -/
 theorem card_simplexFinset (K D : ℕ) : (simplexFinset K D).card = Nat.choose (D + K) K := by
-  induction K generalizing D with
-  | zero =>
-    have h : simplexFinset 0 D = {Fin.elim0} := Finset.ext fun e => by
-      simp only [mem_simplexFinset_iff, Finset.univ_eq_empty, Finset.sum_empty, Nat.zero_le,
-        Finset.mem_singleton, true_iff]
-      exact funext fun i => i.elim0
-    rw [h, Finset.card_singleton, Nat.choose_zero_right]
-  | succ K ih =>
-    have hpart : simplexFinset (K + 1) D = (Finset.range (D + 1)).biUnion fun m =>
-          (simplexFinset K (D - m)).image fun e' => Fin.snoc (α := fun _ => ℕ) e' m := by
-      ext e
-      simp only [mem_simplexFinset_iff, Finset.mem_biUnion, Finset.mem_range, Finset.mem_image]
-      constructor
-      · intro he
-        rw [Fin.sum_univ_castSucc] at he
-        exact ⟨e (Fin.last K), by omega, Fin.init e, by
-          change ∑ j : Fin K, e j.castSucc ≤ D - e (Fin.last K)
-          omega, Fin.snoc_init_self e⟩
-      · rintro ⟨m, _, e', he', rfl⟩
-        rw [Fin.sum_univ_castSucc]
-        simp only [Fin.snoc_castSucc, Fin.snoc_last]
-        omega
-    rw [hpart, Finset.card_biUnion]
-    · have hsum : ∑ m ∈ Finset.range (D + 1),
-            ((simplexFinset K (D - m)).image fun e' => Fin.snoc (α := fun _ => ℕ) e' m).card =
-          ∑ r ∈ Finset.range (D + 1), Nat.choose (r + K) K := by
-        refine (Finset.sum_congr rfl fun m _ => ?_).trans
-          (Finset.sum_range_reflect (fun r => Nat.choose (r + K) K) (D + 1))
-        rw [Finset.card_image_of_injective _ fun e₁ e₂ h => funext fun j => by
-          simpa only [Fin.snoc_castSucc] using congrFun h j.castSucc, ih]
-        congr 1
-      rw [hsum]
-      clear hpart hsum
-      induction D with
-      | zero => simp
-      | succ d ihd =>
-        rw [Finset.sum_range_succ, ihd, show d + (K + 1) = d + K + 1 by omega,
-          show d + 1 + K = d + K + 1 by omega, show d + 1 + (K + 1) = d + K + 1 + 1 by omega,
-          add_comm]
-        exact (Nat.choose_succ_succ (d + K + 1) K).symm
-    · intro m₁ _ m₂ _ hne
-      refine Finset.disjoint_left.mpr fun e h1 h2 => ?_
-      obtain ⟨_, _, rfl⟩ := Finset.mem_image.1 h1
-      obtain ⟨_, _, heq⟩ := Finset.mem_image.1 h2
-      exact hne (by simpa only [Fin.snoc_last] using (congrFun heq (Fin.last K)).symm)
+  have hsum (m : Sym (Fin (K + 1)) D) :
+      ∑ j : Fin K, m.val.count j.castSucc + m.val.count (Fin.last K) = D := by
+    have h := m.property
+    rw [← Multiset.sum_count_eq_card (s := Finset.univ) (fun _ _ => mem_univ _),
+      Fin.sum_univ_castSucc] at h
+    exact h
+  have hcard : (simplexFinset K D).card = Fintype.card (Sym (Fin (K + 1)) D) := by
+    rw [← Fintype.card_coe]
+    refine Fintype.card_congr
+      { toFun := fun e =>
+          ⟨∑ j : Fin K, Multiset.replicate (e.val j) j.castSucc +
+            Multiset.replicate (D - ∑ j : Fin K, e.val j) (Fin.last K),
+            by simp [Nat.add_sub_cancel' (mem_simplexFinset_iff.1 e.property)]⟩
+        invFun := fun m => ⟨fun j => m.val.count j.castSucc,
+          mem_simplexFinset_iff.2 (Nat.le_of_add_right_le (hsum m).le)⟩
+        left_inv := fun e => Subtype.ext <| funext fun i => by
+          simp [Multiset.count_sum', Multiset.count_replicate, (Fin.castSucc_ne_last _).symm,
+            Fin.castSucc_inj]
+        right_inv := fun m => Subtype.ext <| Multiset.ext.2 fun i => by
+          cases i using Fin.lastCases with
+          | last =>
+            have := hsum m
+            simp only [Multiset.count_add, Multiset.count_sum', Multiset.count_replicate,
+              Fin.castSucc_ne_last, ↓reduceIte, Finset.sum_const_zero, zero_add]
+            omega
+          | cast i =>
+            simp [Multiset.count_sum', Multiset.count_replicate, (Fin.castSucc_ne_last _).symm,
+              Fin.castSucc_inj] }
+  rw [hcard, Sym.card_sym_eq_choose, Fintype.card_fin,
+    show K + 1 + D - 1 = D + K by omega, Nat.choose_symm_add]
 
 open scoped Classical in
 /-- Explicit finite Shpilka–Volkovich simplex hitting set
@@ -211,9 +183,9 @@ theorem card_svHittingSet_le {E : Type*} [CommRing E] {n : ℕ}
     (α : Fin n → E) (K D : ℕ) (A : Finset E) (b : ℕ → E) :
     (svHittingSet α K D A b).card ≤ A.card ^ K * Nat.choose (D + K) K := by
   classical
-  refine Finset.card_image_le.trans ?_
-  rw [Finset.card_product, Fintype.card_piFinset, Finset.prod_const, Finset.card_univ,
-    Fintype.card_fin, card_simplexFinset]
+  simpa [svHittingSet, card_simplexFinset] using
+    Finset.card_image_le (s := (Fintype.piFinset fun _ : Fin K => A) ×ˢ simplexFinset K D)
+      (f := fun p => svGenEval α K p.fst (fun j => b (p.snd j)))
 
 /-- Explicit polynomial cardinality bound `2^K * n^(3K) * d^(2K)` when `A.card ≤ D * (n - 1) + 1`,
 `D ≤ n * d`, `1 ≤ n`, and `1 ≤ d`. -/
@@ -223,23 +195,16 @@ theorem card_svHittingSet_poly_bound {E : Type*} [CommRing E] {n K D d : ℕ}
     (svHittingSet α K D A b).card ≤ 2 ^ K * n ^ (3 * K) * d ^ (2 * K) := by
   have hnd : 1 ≤ n * d := Nat.mul_pos hn hd
   have h1 : A.card ≤ n ^ 2 * d := by
-    have hsub : D * (n - 1) ≤ n * d * (n - 1) := Nat.mul_le_mul_right _ hD
+    have := Nat.mul_le_mul_right (n - 1) hD
     have hmul : n * d * (n - 1) + n * d = n ^ 2 * d := by
-      calc
-        n * d * (n - 1) + n * d = n * d * (n - 1 + 1) := by ring
-        _ = n * d * n := by rw [Nat.sub_add_cancel hn]
-        _ = n ^ 2 * d := by ring
+      rw [← mul_add_one, Nat.sub_add_cancel hn]
+      ring
     omega
-  have h2 : D + 1 ≤ 2 * n * d := by
-    calc
-      D + 1 ≤ n * d + n * d := Nat.add_le_add hD hnd
-      _ = 2 * n * d := by ring
-  calc
-    (svHittingSet α K D A b).card
-        ≤ A.card ^ K * Nat.choose (D + K) K := card_svHittingSet_le α K D A b
-    _ ≤ (n ^ 2 * d) ^ K * (D + 1) ^ K :=
-          Nat.mul_le_mul (Nat.pow_le_pow_left h1 K) (Nat.choose_add_le_add_one_pow D K)
-    _ ≤ (n ^ 2 * d) ^ K * (2 * n * d) ^ K := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h2 K)
+  have h2 : D + 1 ≤ 2 * n * d := by simp only [mul_assoc]; omega
+  calc (svHittingSet α K D A b).card
+      ≤ A.card ^ K * Nat.choose (D + K) K := card_svHittingSet_le α K D A b
+    _ ≤ (n ^ 2 * d) ^ K * (2 * n * d) ^ K := Nat.mul_le_mul (Nat.pow_le_pow_left h1 K)
+        ((Nat.choose_add_le_add_one_pow D K).trans (Nat.pow_le_pow_left h2 K))
     _ = 2 ^ K * n ^ (3 * K) * d ^ (2 * K) := by ring
 
 /-- Extract `(α, A, b)` for `svHittingSet` from any injection `Fin (minFieldSize n D) → E`. -/
@@ -248,24 +213,20 @@ theorem exists_grid_params_of_injective {E : Type*} [Field E] {n D : ℕ}
     ∃ (α : Fin n → E) (A : Finset E) (b : ℕ → E), Function.Injective α ∧ A.card = D * (n - 1) + 1 ∧
       Set.InjOn b (Finset.range (D + 1)) := by
   classical
-  have hn : n ≤ minFieldSize n D := le_max_left _ _
-  have hDz : D + 1 ≤ minFieldSize n D := (le_max_left _ _).trans (le_max_right _ _)
-  have hDy : D * (n - 1) + 1 ≤ minFieldSize n D := (le_max_right _ _).trans (le_max_right _ _)
-  let α : Fin n → E := fun i => enum ⟨i.val, lt_of_lt_of_le i.isLt hn⟩
-  let A : Finset E := (Finset.univ : Finset (Fin (D * (n - 1) + 1))).image
-    fun i => enum ⟨i.val, lt_of_lt_of_le i.isLt hDy⟩
-  let b : ℕ → E := fun k => if hk : k < minFieldSize n D then enum ⟨k, hk⟩ else 0
-  refine ⟨α, A, b, ?_, ?_, ?_⟩
-  · intro i j hij
-    exact Fin.ext (by simpa only [Fin.mk.injEq] using henum hij)
-  · rw [Finset.card_image_of_injective _ fun i j hij =>
-      Fin.ext (by simpa only [Fin.mk.injEq] using henum hij)]
-    simp only [Finset.card_univ, Fintype.card_fin]
-  · intro i hi j hj hij
-    have hi' : i < minFieldSize n D := lt_of_lt_of_le (Finset.mem_range.1 hi) hDz
-    have hj' : j < minFieldSize n D := lt_of_lt_of_le (Finset.mem_range.1 hj) hDz
-    simp only [b, dite_eq_left hi', dite_eq_left hj'] at hij
-    simpa only [Fin.mk.injEq] using henum hij
+  refine ⟨fun i => enum ⟨i, by simp only [minFieldSize]; omega⟩,
+    Finset.univ.image fun i : Fin (D * (n - 1) + 1) => enum ⟨i, by simp only [minFieldSize]; omega⟩,
+    fun k => if hk : k < minFieldSize n D then enum ⟨k, hk⟩ else 0,
+    fun _ _ h => Fin.ext (by simpa only [Fin.mk.injEq] using henum h),
+    by
+      rw [Finset.card_image_of_injective _ fun _ _ h =>
+        Fin.ext (by simpa only [Fin.mk.injEq] using henum h)]
+      simp,
+    fun i hi j hj h => ?_⟩
+  have hi' : i < minFieldSize n D := by
+    simp only [Finset.mem_coe, Finset.mem_range, minFieldSize] at hi ⊢; omega
+  have hj' : j < minFieldSize n D := by
+    simp only [Finset.mem_coe, Finset.mem_range, minFieldSize] at hj ⊢; omega
+  exact congrArg Fin.val (henum (by simpa only [dite_eq_left hi', dite_eq_left hj'] using h))
 
 /-- Embedding of the leading `K₁` spikes into `Fin (K₁ + K₂) ⊕ Fin (K₁ + K₂)`. -/
 @[expose] def svLeftVar (K₁ K₂ : ℕ) : Fin K₁ ⊕ Fin K₁ → Fin (K₁ + K₂) ⊕ Fin (K₁ + K₂)
@@ -281,20 +242,7 @@ theorem exists_grid_params_of_injective {E : Type*} [Field E] {n D : ℕ}
 theorem svGen_add {E : Type*} [CommRing E] {n : ℕ} (α : Fin n → E) (K₁ K₂ : ℕ) (i : Fin n) :
     svGen α (K₁ + K₂) i = MvPolynomial.rename (svLeftVar K₁ K₂) (svGen α K₁ i) +
         MvPolynomial.rename (svRightVar K₁ K₂) (svGen α K₂ i) := by
-  rw [svGen, Fin.sum_univ_add, svGen, svGen, map_sum, map_sum]
-  congr 1
-  · refine Finset.sum_congr rfl fun j _ => ?_
-    rw [map_mul, rename_X]
-    congr 1
-    rw [Polynomial.aeval_def, Polynomial.aeval_def, Polynomial.eval₂_eq_sum_range,
-      Polynomial.eval₂_eq_sum_range, map_sum]
-    refine Finset.sum_congr rfl fun k _ => by simp [algebraMap_eq, svLeftVar]
-  · refine Finset.sum_congr rfl fun j _ => ?_
-    rw [map_mul, rename_X]
-    congr 1
-    rw [Polynomial.aeval_def, Polynomial.aeval_def, Polynomial.eval₂_eq_sum_range,
-      Polynomial.eval₂_eq_sum_range, map_sum]
-    refine Finset.sum_congr rfl fun k _ => by simp [algebraMap_eq, svRightVar]
+  simp [svGen, Fin.sum_univ_add, ← Polynomial.aeval_algHom_apply, svLeftVar, svRightVar]
 
 /-- Spike-zeroing projection `svGen (K₁ + K₂) ↦ svGen K₁`. -/
 theorem aeval_dropRight_svGen {E : Type*} [CommRing E] {n : ℕ} (α : Fin n → E)
@@ -308,27 +256,7 @@ theorem aeval_dropRight_svGen {E : Type*} [CommRing E] {n : ℕ} (α : Fin n →
           if hj : j.val < K₁ then (X (Sum.inr ⟨j.val, hj⟩) : MvPolynomial (Fin K₁ ⊕ Fin K₁) E)
           else 0)
       (svGen α (K₁ + K₂) i) = svGen α K₁ i := by
-  set φ : Fin (K₁ + K₂) ⊕ Fin (K₁ + K₂) → MvPolynomial (Fin K₁ ⊕ Fin K₁) E := fun v =>
-    match v with
-    | Sum.inl j => if hj : j.val < K₁ then X (Sum.inl ⟨j.val, hj⟩) else 0
-    | Sum.inr j => if hj : j.val < K₁ then X (Sum.inr ⟨j.val, hj⟩) else 0
-  rw [svGen, map_sum, Fin.sum_univ_add]
-  have hright : ∑ j : Fin K₂, MvPolynomial.aeval (R := E) φ (X (Sum.inr (Fin.natAdd K₁ j)) *
-        Polynomial.aeval (X (Sum.inl (Fin.natAdd K₁ j))) (lagrangeBasis α i)) = 0 :=
-    Finset.sum_eq_zero fun j _ => by
-      rw [map_mul, aeval_X]
-      have hn : ¬ (Fin.natAdd K₁ j).val < K₁ := by simp
-      simp only [φ, dite_eq_right hn, zero_mul]
-  rw [hright, add_zero, svGen]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [map_mul, aeval_X]
-  simp only [φ, Fin.val_castAdd, dite_eq_left j.isLt, Fin.eta]
-  congr 1
-  rw [Polynomial.aeval_def, Polynomial.aeval_def, Polynomial.eval₂_eq_sum_range,
-    Polynomial.eval₂_eq_sum_range, map_sum]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  simp only [map_mul, map_pow, algebraMap_eq, aeval_C, aeval_X, Fin.val_castAdd,
-    dite_eq_left j.isLt, Fin.eta]
+  simp [svGen, Fin.sum_univ_add, ← Polynomial.aeval_algHom_apply]
 
 /-- Shared monomial-restriction coefficient helper: setting variables outside `S` to `0`
 preserves coefficients of monomials supported in `S`. -/
@@ -344,19 +272,15 @@ theorem coeff_kill_outside {R : Type*} [CommRing R] {n : ℕ}
 private theorem lagrange_spike_eval {E K : Type*} [Field E] [Field K] [Algebra E K] {n : ℕ}
     {α : Fin n → E} (hα : Function.Injective α) (x i : Fin n) :
     (C (algebraMap E K (lagrangeScale α x)⁻¹) * X x : MvPolynomial (Fin n) K) *
-      C (algebraMap E K ((lagrangeBasis α i).eval (α x))) =
+      Polynomial.aeval (Algebra.ofId E (MvPolynomial (Fin n) K) (α x)) (lagrangeBasis α i) =
       if x = i then X i else 0 := by
-  by_cases hxi : x = i
-  · subst hxi
-    rw [ite_eq_left rfl, lagrangeBasis_eval_self]
-    calc
-      C (algebraMap E K (lagrangeScale α x)⁻¹) * X x * C (algebraMap E K (lagrangeScale α x))
-          = C (algebraMap E K ((lagrangeScale α x)⁻¹ * lagrangeScale α x)) * X x := by
-            rw [map_mul, map_mul]
-            ring
-      _ = X x := by
-            rw [inv_mul_cancel₀ (lagrangeScale_ne_zero hα x), map_one, map_one, one_mul]
-  · rw [ite_eq_right hxi, lagrangeBasis_eval_ne α hxi, map_zero, map_zero, mul_zero]
+  rw [Polynomial.aeval_algHom_apply, Polynomial.coe_aeval_eq_eval, Algebra.ofId_apply,
+    IsScalarTower.algebraMap_apply E K (MvPolynomial (Fin n) K), algebraMap_eq]
+  split_ifs with h
+  · subst h
+    rw [lagrangeBasis_eval_self, mul_right_comm, ← map_mul, ← map_mul,
+      inv_mul_cancel₀ (lagrangeScale_ne_zero hα x), map_one, map_one, one_mul]
+  · simp [lagrangeBasis_eval_ne α h]
 
 /-- Specialize the `2`-spike generator `svGen α 2` into
 `MvPolynomial (Fin n) (FractionRing (MvPolynomial (Fin 1 ⊕ Fin 1) E))`, keeping spike `0` as
@@ -370,61 +294,24 @@ theorem exists_algHom_svGen_two_spike {E : Type*} [Field E] {n : ℕ}
         C (svGenFrac α 1 u) + if u ∈ S then X u else 0 := by
   classical
   let F1 := FractionRing (MvPolynomial (Fin 1 ⊕ Fin 1) E)
-  let ψ : MvPolynomial (Fin 2 ⊕ Fin 2) E →ₐ[E] MvPolynomial (Fin n) F1 :=
-    MvPolynomial.aeval fun v =>
-      match v with
-      | Sum.inl k =>
-          if k.val = 0 then C (algebraMap (MvPolynomial (Fin 1 ⊕ Fin 1) E) F1 (X (Sum.inl 0)))
-          else if hne : S.Nonempty then C (algebraMap E F1 (α hne.choose))
-          else 0
-      | Sum.inr k =>
-          if k.val = 0 then C (algebraMap (MvPolynomial (Fin 1 ⊕ Fin 1) E) F1 (X (Sum.inr 0)))
-          else if hne : S.Nonempty then
-            C (algebraMap E F1 (lagrangeScale α hne.choose)⁻¹) * X hne.choose
-          else 0
-  refine ⟨ψ, fun u => ?_⟩
-  rw [svGen, map_sum, Fin.sum_univ_two]
-  congr 1
-  · change ψ (X (Sum.inr 0) * Polynomial.aeval (X (Sum.inl 0)) (lagrangeBasis α u)) =
-      C (algebraMap (MvPolynomial (Fin 1 ⊕ Fin 1) E) F1 (svGen α 1 u))
-    rw [svGen, Fin.sum_univ_one, map_mul, map_mul, map_mul]
-    refine congrArg₂ (· * ·) (by simp [ψ]) ?_
-    let ι₁ : MvPolynomial (Fin 1 ⊕ Fin 1) E →ₐ[E] MvPolynomial (Fin n) F1 :=
-      (IsScalarTower.toAlgHom E F1 (MvPolynomial (Fin n) F1)).comp
-        (IsScalarTower.toAlgHom E (MvPolynomial (Fin 1 ⊕ Fin 1) E) F1)
-    change ψ (Polynomial.aeval (X (Sum.inl 0)) (lagrangeBasis α u)) =
-      ι₁ (Polynomial.aeval (X (Sum.inl 0)) (lagrangeBasis α u))
-    rw [← Polynomial.aeval_algHom_apply, ← Polynomial.aeval_algHom_apply]
-    congr 1
-    simp [ψ, ι₁]
-  · by_cases hne : S.Nonempty
-    · set v₀ := hne.choose
-      have hv₀ : v₀ ∈ S := hne.choose_spec
-      have hsing : ∀ w, w ∈ S ↔ w = v₀ := fun w =>
-        ⟨fun hw => by_contra fun hne_w => by
-          have := Finset.card_le_card
-            (Finset.insert_subset hw (Finset.singleton_subset_iff.mpr hv₀))
-          rw [Finset.card_pair hne_w] at this
-          omega, fun h => h ▸ hv₀⟩
-      have hpe : ψ (Polynomial.aeval (X (Sum.inl 1)) (lagrangeBasis α u)) =
-          C (algebraMap E F1 ((lagrangeBasis α u).eval (α v₀))) := by
-        let ιE : E →ₐ[E] MvPolynomial (Fin n) F1 := Algebra.ofId E _
-        change ψ (Polynomial.aeval (X (Sum.inl 1)) (lagrangeBasis α u)) =
-          ιE ((lagrangeBasis α u).eval (α v₀))
-        rw [← Polynomial.aeval_algHom_apply, ← Polynomial.coe_aeval_eq_eval,
-          ← Polynomial.aeval_algHom_apply ιE]
-        congr 1
-        dsimp only [ψ, ιE]
-        rw [aeval_X, Algebra.ofId_apply,
-          IsScalarTower.algebraMap_apply E F1 (MvPolynomial (Fin n) F1), algebraMap_eq]
-        simp [hne, v₀]
-      rw [map_mul, show ψ (X (Sum.inr 1)) = C (algebraMap E F1 (lagrangeScale α v₀)⁻¹) * X v₀ by
-        simp [ψ, hne, v₀], hpe,
-        show (if u ∈ S then (X u : MvPolynomial (Fin n) F1) else 0) =
-          if v₀ = u then X u else 0 by by_cases h : u = v₀ <;> simp [hsing, h, Ne.symm]]
-      exact lagrange_spike_eval hα v₀ u
-    · rw [ite_eq_right (fun hu => hne ⟨u, hu⟩), map_mul, show ψ (X (Sum.inr 1)) = 0 by
-        simp [ψ, hne], zero_mul]
+  let ι₁ : MvPolynomial (Fin 1 ⊕ Fin 1) E →ₐ[E] MvPolynomial (Fin n) F1 :=
+    (IsScalarTower.toAlgHom E F1 _).comp (IsScalarTower.toAlgHom E _ F1)
+  let mkψ (a b : MvPolynomial (Fin n) F1) :
+      MvPolynomial (Fin 2 ⊕ Fin 2) E →ₐ[E] MvPolynomial (Fin n) F1 :=
+    MvPolynomial.aeval (Sum.elim ![ι₁ (X (Sum.inl 0)), a] ![ι₁ (X (Sum.inr 0)), b])
+  have hmk : ∀ a b u, mkψ a b (svGen α 2 u) =
+      C (svGenFrac α 1 u) + b * Polynomial.aeval a (lagrangeBasis α u) := fun a b u => by
+    change mkψ a b (svGen α 2 u) = ι₁ (svGen α 1 u) + b * Polynomial.aeval a (lagrangeBasis α u)
+    simp [svGen, Fin.sum_univ_two, ← Polynomial.aeval_algHom_apply, mkψ]
+  rcases Finset.eq_empty_or_nonempty S with rfl | ⟨v₀, hv₀⟩
+  · exact ⟨mkψ 0 0, fun u => by simp [hmk]⟩
+  · have hS_eq : S = {v₀} := Finset.eq_singleton_iff_unique_mem.2
+      ⟨hv₀, fun w hw => Finset.card_le_one.1 hS w hw v₀ hv₀⟩
+    subst hS_eq
+    refine ⟨mkψ (Algebra.ofId E _ (α v₀))
+      (C (algebraMap E F1 (lagrangeScale α v₀)⁻¹) * X v₀), fun u => ?_⟩
+    rw [hmk, lagrange_spike_eval hα v₀ u]
+    simp only [Finset.mem_singleton, @eq_comm _ u v₀]
 
 /-- Spike-hitting property: any polynomial `h : MvPolynomial (Fin n) K` over a field extension `K`
 of `E` having a nonzero monomial `m` with `m.support.card ≤ L` remains nonzero on `svGen α L`. -/
@@ -434,77 +321,36 @@ theorem aeval_svGen_ne_zero_of_low_support {E K : Type*} [Field E] [Field K] [Al
     (hm : h.coeff m ≠ 0) (hsupp : m.support.card ≤ L) :
     MvPolynomial.aeval (fun i => MvPolynomial.map (algebraMap E K) (svGen α L i)) h ≠ 0 := by
   classical
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hsupp
   set S : Finset (Fin n) := m.support
   let e : Fin S.card ≃ S := (Fintype.equivFinOfCardEq (Fintype.card_coe S)).symm
-  let σ : Fin L ⊕ Fin L → MvPolynomial (Fin n) K := fun v =>
-    match v with
-    | Sum.inl j =>
-        if hj : j.val < S.card then C (algebraMap E K (α (e ⟨j.val, hj⟩).val)) else 0
-    | Sum.inr j =>
-        if hj : j.val < S.card then
-          C (algebraMap E K (lagrangeScale α (e ⟨j.val, hj⟩).val)⁻¹) * X (e ⟨j.val, hj⟩).val
-        else 0
-  have hcoord : ∀ i : Fin n,
-      MvPolynomial.aeval σ (MvPolynomial.map (algebraMap E K) (svGen α L i)) =
+  let σ : Fin (S.card + d) ⊕ Fin (S.card + d) → MvPolynomial (Fin n) K := Sum.elim
+    (Fin.addCases (motive := fun _ => MvPolynomial (Fin n) K)
+      (fun j => Algebra.ofId E _ (α (e j).val)) (fun _ => 0))
+    (Fin.addCases (motive := fun _ => MvPolynomial (Fin n) K)
+      (fun j => C (algebraMap E K (lagrangeScale α (e j).val)⁻¹) * X (e j).val) (fun _ => 0))
+  have hcoord (i : Fin n) :
+      MvPolynomial.aeval σ (MvPolynomial.map (algebraMap E K) (svGen α (S.card + d) i)) =
         if i ∈ S then X i else 0 := by
-    intro i
-    simp only [svGen, map_sum, map_mul, map_X, aeval_X]
-    have hterm : ∀ j : Fin L,
-        σ (Sum.inr j) * MvPolynomial.aeval σ (MvPolynomial.map (algebraMap E K)
-          (Polynomial.aeval (X (Sum.inl j)) (lagrangeBasis α i))) =
-          if hj : j.val < S.card then if (e ⟨j.val, hj⟩).val = i then X i else 0 else 0 := by
-      intro j
-      by_cases hj : j.val < S.card
-      · rw [dite_eq_left hj]
-        set x : Fin n := (e ⟨j.val, hj⟩).val
-        have hpeval : MvPolynomial.aeval σ (MvPolynomial.map (algebraMap E K)
-            (Polynomial.aeval (X (Sum.inl j)) (lagrangeBasis α i))) =
-            C (algebraMap E K ((lagrangeBasis α i).eval (α x))) := by
-          rw [Polynomial.aeval_def, Polynomial.eval₂_eq_sum_range, Polynomial.eval_eq_sum_range,
-            map_sum, map_sum, map_sum, map_sum]
-          refine Finset.sum_congr rfl fun k _ => ?_
-          simp only [map_mul, map_pow, algebraMap_eq, map_C, map_X, aeval_C,
-            aeval_X, σ, dite_eq_left hj, x]
-        rw [hpeval]
-        simp only [σ, dite_eq_left hj]
-        exact lagrange_spike_eval hα x i
-      · simp only [σ, dite_eq_right hj, zero_mul]
-    simp_rw [hterm]
-    by_cases hi : i ∈ S
-    · rw [ite_eq_left hi]
-      let k₀ : Fin S.card := e.symm ⟨i, hi⟩
-      let j₀ : Fin L := ⟨k₀.val, lt_of_lt_of_le k₀.isLt hsupp⟩
-      rw [Finset.sum_eq_single j₀]
-      · simp [j₀, k₀]
-      · intro j _ hjne
-        by_cases hj : j.val < S.card
-        · rw [dite_eq_left hj, ite_eq_right]
-          intro heq
-          apply hjne
-          ext
-          have hkeq : (⟨j.val, hj⟩ : Fin S.card) = k₀ :=
-            e.injective (Subtype.ext (by simpa only [k₀, Equiv.apply_symm_apply] using heq))
-          exact congrArg (fun x : Fin S.card => x.val) hkeq
-        · rw [dite_eq_right hj]
-      · intro habs
-        exact absurd (Finset.mem_univ j₀) habs
-    · rw [ite_eq_right hi]
-      refine Finset.sum_eq_zero fun j _ => ?_
-      split_ifs with hj heq
-      · exact absurd (heq ▸ (e ⟨j.val, hj⟩).property) hi
-      · rfl
-      · rfl
+    let ψ : MvPolynomial (Fin (S.card + d) ⊕ Fin (S.card + d)) E →ₐ[E] MvPolynomial (Fin n) K :=
+      ((MvPolynomial.aeval σ).restrictScalars E).comp (MvPolynomial.mapAlgHom (Algebra.ofId E K))
+    change ψ (svGen α (S.card + d) i) = if i ∈ S then X i else 0
+    rw [svGen, map_sum, Fin.sum_univ_add]
+    simp only [map_mul, ← Polynomial.aeval_algHom_apply, ψ, AlgHom.comp_apply,
+      AlgHom.coe_restrictScalars', mapAlgHom_apply, map_X, aeval_X, σ, Sum.elim_inl, Sum.elim_inr,
+      Fin.addCases_left, Fin.addCases_right, zero_mul, Finset.sum_const_zero, add_zero,
+      lagrange_spike_eval hα]
+    rw [Equiv.sum_comp e (fun x : S => if x.val = i then (X i : MvPolynomial (Fin n) K) else 0),
+      Finset.sum_coe_sort S (fun x => if x = i then (X i : MvPolynomial (Fin n) K) else 0),
+      Finset.sum_ite_eq']
   intro hzero
-  have hcomp : MvPolynomial.aeval σ
-      (MvPolynomial.aeval (fun i => MvPolynomial.map (algebraMap E K) (svGen α L i)) h) =
-      MvPolynomial.aeval (fun i : Fin n => if i ∈ S then (X i : MvPolynomial (Fin n) K) else 0) h :=
-    by
-      rw [← AlgHom.comp_apply]
-      congr 1
-      ext i
-      simp only [AlgHom.comp_apply, aeval_X, hcoord]
-  have hc := coeff_kill_outside S h (Subset.refl S)
-  rw [← hcomp, hzero, map_zero] at hc
+  have hc := coeff_kill_outside S h Subset.rfl
+  have hcomp : ((MvPolynomial.aeval σ).comp
+      (MvPolynomial.aeval fun i => MvPolynomial.map (algebraMap E K) (svGen α (S.card + d) i))) h =
+      MvPolynomial.aeval (fun i => if i ∈ S then (X i : MvPolynomial (Fin n) K) else 0) h :=
+    AlgHom.congr_fun (MvPolynomial.algHom_ext fun i => by simp [hcoord]) h
+  rw [AlgHom.comp_apply, hzero, map_zero] at hcomp
+  rw [← hcomp] at hc
   exact hm hc.symm
 
 /-! ### Explicit Irreducible Quadratic over `ZMod 2` -/
@@ -517,41 +363,9 @@ theorem irreducible_f2Quad : Irreducible f2Quad := by
   have hdeg : f2Quad.natDegree = 2 := by
     unfold f2Quad
     compute_degree!
-  have hne : f2Quad ≠ 0 := fun h => by
-    rw [h, Polynomial.natDegree_zero] at hdeg
-    omega
-  have hroot : ∀ a : ZMod 2, f2Quad.eval a ≠ 0 := fun a => by
-    simp only [f2Quad, Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_X,
-      Polynomial.eval_one]
-    fin_cases a <;> decide
-  have hunit : ∀ r : (ZMod 2)[X], r ≠ 0 → r.natDegree = 0 → IsUnit r := fun r hr h0 => by
-    rw [Polynomial.eq_C_of_natDegree_eq_zero h0]
-    exact Polynomial.isUnit_C.mpr (isUnit_iff_ne_zero.mpr fun h =>
-      hr (by rw [Polynomial.eq_C_of_natDegree_eq_zero h0, h, map_zero]))
-  refine ⟨fun hu => by have := Polynomial.natDegree_eq_zero_of_isUnit hu; omega, ?_⟩
-  intro p q hpq
-  have hpne : p ≠ 0 := fun h => hne (by rw [hpq, h, zero_mul])
-  have hqne : q ≠ 0 := fun h => hne (by rw [hpq, h, mul_zero])
-  have hsum : p.natDegree + q.natDegree = 2 := by
-    rw [← Polynomial.natDegree_mul hpne hqne, ← hpq, hdeg]
-  by_cases hp0 : p.natDegree = 0
-  · exact Or.inl (hunit p hpne hp0)
-  · by_cases hq0 : q.natDegree = 0
-    · exact Or.inr (hunit q hqne hq0)
-    · have hp1 : p.natDegree = 1 := by omega
-      have hlc : p.coeff 1 ≠ 0 := by
-        rw [← hp1]
-        exact Polynomial.leadingCoeff_ne_zero.mpr hpne
-      refine absurd (a := f2Quad.eval (-(p.coeff 0) * (p.coeff 1)⁻¹) = 0) ?_ (hroot _)
-      rw [hpq, Polynomial.eval_mul]
-      conv_lhs =>
-        arg 1
-        arg 2
-        rw [Polynomial.eq_X_add_C_of_natDegree_le_one hp1.le]
-      simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
-      have hz : p.coeff 1 * (-(p.coeff 0) * (p.coeff 1)⁻¹) + p.coeff 0 = 0 := by
-        rw [neg_mul, mul_neg, mul_comm (p.coeff 0), ← mul_assoc, mul_inv_cancel₀ hlc, one_mul,
-          neg_add_cancel]
-      rw [hz, zero_mul]
+  refine Polynomial.irreducible_of_degree_le_three_of_not_isRoot (by simp [hdeg]) fun a => ?_
+  simp only [Polynomial.IsRoot, f2Quad, Polynomial.eval_add, Polynomial.eval_pow,
+    Polynomial.eval_X, Polynomial.eval_one]
+  fin_cases a <;> decide
 
 end Cslib.Circuits.Arithmetic.SumROABPPit

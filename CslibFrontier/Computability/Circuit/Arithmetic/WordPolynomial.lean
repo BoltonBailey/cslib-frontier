@@ -103,12 +103,6 @@ open MvPolynomial
 
 section Strings
 
-/-- A number below `2 ^ a` and a multiple of `2 ^ a` determine their sum. -/
-private theorem add_two_pow_mul_inj {a x x' y y' : ℕ} (hx : x < 2 ^ a) (hx' : x' < 2 ^ a)
-    (h : x + 2 ^ a * y = x' + 2 ^ a * y') : x = x' ∧ y = y' :=
-  ⟨by rw [← Nat.add_mul_mod_of_lt y hx, h, Nat.add_mul_mod_of_lt y' hx'],
-   by rw [← Nat.add_mul_div_left_of_lt y hx, h, Nat.add_mul_div_left_of_lt y' hx']⟩
-
 /-- The comparison of two bit strings. A bit string of length `a` is encoded as a number below
 `2 ^ a`, its first bit least significant: the concatenation of `A` (length `a`) and `B` is
 `A + 2 ^ a * B`, the prefix of length `b` of `A` is `A % 2 ^ b`, and the rest is `A / 2 ^ b`.
@@ -119,52 +113,38 @@ def prefixRest (A a B b : ℕ) : Option ℕ :=
   if b ≤ a then if A % 2 ^ b = B then some (A / 2 ^ b) else none
   else if B % 2 ^ a = A then some (B / 2 ^ a) else none
 
-/-- When `a ≤ b`, `prefixRest` compares `A` with the prefix of `B`; for `a = b` both forms
-agree. -/
-private theorem prefixRest_of_le {A a B b : ℕ} (hA : A < 2 ^ a) (hB : B < 2 ^ b) (hab : a ≤ b) :
-    prefixRest A a B b = if B % 2 ^ a = A then some (B / 2 ^ a) else none := by
-  rcases hab.lt_or_eq with hab | rfl
-  · rw [prefixRest, ite_eq_right (by omega)]
-  · rw [prefixRest, ite_eq_left le_rfl, Nat.mod_eq_of_lt hA, Nat.div_eq_of_lt hA,
-      Nat.mod_eq_of_lt hB, Nat.div_eq_of_lt hB]
-    by_cases h : A = B
-    · simp [h]
-    · simp [h, Ne.symm h]
+/-- Characterization of `prefixRest` when the first string is at least as long. -/
+private theorem prefixRest_eq_some_of_ge {A a B b s : ℕ} (hB : B < 2 ^ b) (hba : b ≤ a) :
+    prefixRest A a B b = some s ↔ A = B + 2 ^ b * s := by
+  rw [prefixRest, ite_eq_left hba]
+  split_ifs with h
+  · exact ⟨fun h' => by rw [← Option.some.inj h', ← h, Nat.mod_add_div],
+      fun h' => by rw [h', Nat.add_mul_div_left_of_lt s hB]⟩
+  · exact ⟨by simp, fun h' => absurd (by rw [h', Nat.add_mul_mod_of_lt s hB]) h⟩
+
+/-- Characterization of `prefixRest` when the first string is strictly shorter. -/
+private theorem prefixRest_eq_some_of_lt {A a B b s : ℕ} (hA : A < 2 ^ a) (hab : a < b) :
+    prefixRest A a B b = some s ↔ B = A + 2 ^ a * s := by
+  rw [prefixRest, ite_eq_right (not_le.mpr hab)]
+  simpa [prefixRest, hab.le] using prefixRest_eq_some_of_ge (A := B) (a := b) (s := s) hA hab.le
 
 /-- `prefixRest` is symmetric in its two strings. -/
 private theorem prefixRest_comm {A a B b : ℕ} (hA : A < 2 ^ a) (hB : B < 2 ^ b) :
     prefixRest A a B b = prefixRest B b A a := by
-  rcases le_total a b with h | h
-  · rw [prefixRest_of_le hA hB h, prefixRest, ite_eq_left h]
-  · rw [prefixRest_of_le hB hA h, prefixRest, ite_eq_left h]
+  by_cases h : a = b
+  · subst h
+    simp [prefixRest, Nat.mod_eq_of_lt hA, Nat.div_eq_of_lt hA, Nat.mod_eq_of_lt hB,
+      Nat.div_eq_of_lt hB, eq_comm]
+  · by_cases h1 : b ≤ a <;> simp [prefixRest, h1, show a ≤ b ↔ ¬ b ≤ a by omega]
 
 /-- The rest of the longer string has length `|a - b|`. -/
 private theorem prefixRest_lt {A a B b s : ℕ} (hA : A < 2 ^ a) (hB : B < 2 ^ b)
     (h : prefixRest A a B b = some s) : s < 2 ^ ((a : ℤ) - b).natAbs := by
   unfold prefixRest at h
-  split_ifs at h with hab h'
-  · obtain rfl := Option.some.inj h
-    rw [show ((a : ℤ) - b).natAbs = a - b by omega, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos b),
-      ← pow_add, Nat.sub_add_cancel hab]
-    exact hA
-  · obtain rfl := Option.some.inj h
-    rw [show ((a : ℤ) - b).natAbs = b - a by omega, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos a),
-      ← pow_add, Nat.sub_add_cancel (by omega)]
-    exact hB
-
-/-- A string `x` followed by `t`, compared with `y` when `y` is no longer: the rest is `t` exactly
-when `y = x`. -/
-private theorem prefixRest_add_left {a b x y t : ℕ} (hx : x < 2 ^ b) (hba : b ≤ a) :
-    prefixRest (x + 2 ^ b * t) a y b = if x = y then some t else none := by
-  rw [prefixRest, ite_eq_left hba, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx,
-    Nat.add_mul_div_left _ _ (Nat.two_pow_pos b), Nat.div_eq_of_lt hx, zero_add]
-
-/-- A string `y` compared with `x` followed by `t`, when `y` is shorter: the rest is `t` exactly
-when `y = x`. -/
-private theorem prefixRest_add_right {a b x y t : ℕ} (hx : x < 2 ^ a) (hab : a < b) :
-    prefixRest y a (x + 2 ^ a * t) b = if x = y then some t else none := by
-  rw [prefixRest, ite_eq_right (by omega), Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx,
-    Nat.add_mul_div_left _ _ (Nat.two_pow_pos a), Nat.div_eq_of_lt hx, zero_add]
+  split_ifs at h with hab <;> obtain rfl := Option.some.inj h <;>
+    rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← pow_add]
+  · rwa [show ((a : ℤ) - b).natAbs + b = a by omega]
+  · rwa [show ((a : ℤ) - b).natAbs + a = b by omega]
 
 /-- One step of the branching program for word polynomials. The state is the unmatched rest `s`
 of the longer string read so far, `e` is the signed excess (the length of the positive string
@@ -200,56 +180,41 @@ private theorem prefixRest_append {A a B b β k : ℕ} (hA : A < 2 ^ a) (hB : B 
       (prefixRest A a B b).bind fun s => wordStep ((a : ℤ) - b) s k β := by
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · obtain rfl : β = 0 := by simpa using hβ
-    simp only [mul_zero, add_zero, wordStep, Nat.cast_zero, le_refl, ite_true]
-    cases prefixRest A a B b <;> rfl
+    cases prefixRest A a B b <;> simp [wordStep]
   rcases le_or_gt b a with hba | hab
   · have hpow : 2 ^ a = 2 ^ b * 2 ^ (a - b) := by rw [← pow_add, Nat.add_sub_cancel' hba]
-    have hstep (s : ℕ) : wordStep ((a : ℤ) - b) s k β = some (s + 2 ^ (a - b) * β) := by
-      rw [wordStep, ite_eq_left (mul_nonneg (by omega) (by omega)),
-        show ((a : ℤ) - b).natAbs = a - b by omega]
-    rw [prefixRest, ite_eq_left (by omega), prefixRest, ite_eq_left hba, hpow, mul_assoc,
+    simp only [prefixRest, ite_eq_left (by omega : b ≤ a + k), ite_eq_left hba, wordStep,
+      ite_eq_left (show (0 : ℤ) ≤ ((a : ℤ) - b) * k from mul_nonneg (by omega) (by omega)),
+      show ((a : ℤ) - b).natAbs = a - b by omega, hpow, mul_assoc,
       Nat.add_mul_mod_self_left, Nat.add_mul_div_left _ _ (Nat.two_pow_pos b)]
-    split_ifs <;> simp [hstep]
-  · have hneg : ¬ 0 ≤ ((a : ℤ) - b) * k :=
-      not_le.mpr (mul_neg_of_neg_of_pos (by omega) (by omega))
-    have he : ((a : ℤ) - b).natAbs = b - a := by omega
-    have hk' : ((k : ℤ)).natAbs = k := Int.natAbs_natCast k
-    have hpre : prefixRest A a B b = if B % 2 ^ a = A then some (B / 2 ^ a) else none := by
-      rw [prefixRest, ite_eq_right (by omega)]
-    rw [hpre]
+    split_ifs <;> rfl
+  · have hstep (s : ℕ) : wordStep ((a : ℤ) - b) s k β = prefixRest s (b - a) β k := by
+      simp only [wordStep, ite_eq_right (not_le.mpr (mul_neg_of_neg_of_pos (a := (a : ℤ) - b)
+        (b := k) (by omega) (by omega))), show ((a : ℤ) - b).natAbs = b - a by omega,
+        Int.natAbs_natCast, prefixRest]
+    simp only [hstep]
     rcases le_or_gt k (b - a) with hkb | hkb
-    · have hstep (s : ℕ) : wordStep ((a : ℤ) - b) s k β =
-          if s % 2 ^ k = β then some (s / 2 ^ k) else none := by
-        rw [wordStep, ite_eq_right hneg, he, hk', ite_eq_left hkb]
-      rw [prefixRest_of_le (Nat.add_two_pow_mul_lt hA hβ) hB (by omega), pow_add, Nat.mod_mul,
-        ← Nat.div_div_eq_div_mul]
-      have key : B % 2 ^ a + 2 ^ a * (B / 2 ^ a % 2 ^ k) = A + 2 ^ a * β ↔
-          B % 2 ^ a = A ∧ B / 2 ^ a % 2 ^ k = β :=
-        ⟨fun h => add_two_pow_mul_inj (Nat.mod_lt _ (Nat.two_pow_pos a)) hA h,
-          fun ⟨h₁, h₂⟩ => by rw [h₁, h₂]⟩
-      simp only [key]
-      by_cases h₁ : B % 2 ^ a = A <;> by_cases h₂ : B / 2 ^ a % 2 ^ k = β <;>
-        simp [h₁, h₂, hstep]
-    · have hstep (s : ℕ) : wordStep ((a : ℤ) - b) s k β =
-          if β % 2 ^ (b - a) = s then some (β / 2 ^ (b - a)) else none := by
-        rw [wordStep, ite_eq_right hneg, he, hk', ite_eq_right (by omega)]
-      have hpow : 2 ^ b = 2 ^ a * 2 ^ (b - a) := by
-        rw [← pow_add, Nat.add_sub_cancel' hab.le]
-      have hq : (A + 2 ^ a * β) / 2 ^ a = β := by
-        rw [Nat.add_mul_div_left _ _ (Nat.two_pow_pos a), Nat.div_eq_of_lt hA, zero_add]
-      have hr : (A + 2 ^ a * β) % 2 ^ a = A := by
-        rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hA]
-      rw [prefixRest, ite_eq_left (by omega), hpow, Nat.mod_mul, ← Nat.div_div_eq_div_mul, hq, hr]
-      have key : A + 2 ^ a * (β % 2 ^ (b - a)) = B ↔
-          B % 2 ^ a = A ∧ β % 2 ^ (b - a) = B / 2 ^ a := by
-        conv_lhs => rw [← Nat.mod_add_div B (2 ^ a)]
-        exact ⟨fun h => by
-            obtain ⟨h₁, h₂⟩ := add_two_pow_mul_inj hA (Nat.mod_lt _ (Nat.two_pow_pos a)) h
-            exact ⟨h₁.symm, h₂⟩,
-          fun ⟨h₁, h₂⟩ => by rw [h₁, h₂]⟩
-      simp only [key]
-      by_cases h₁ : B % 2 ^ a = A <;> by_cases h₂ : β % 2 ^ (b - a) = B / 2 ^ a <;>
-        simp [h₁, h₂, hstep]
+    · ext t
+      simp [Option.bind_eq_some_iff, prefixRest_comm (Nat.add_two_pow_mul_lt hA hβ) hB,
+        prefixRest_eq_some_of_ge (Nat.add_two_pow_mul_lt hA hβ) (by omega : a + k ≤ b),
+        prefixRest_eq_some_of_lt hA hab, prefixRest_eq_some_of_ge hβ hkb,
+        pow_add, mul_add, mul_assoc, add_assoc]
+    · have hlt : A + 2 ^ a * (β % 2 ^ (b - a)) < 2 ^ b := by
+        simpa [Nat.add_sub_cancel' hab.le] using
+          Nat.add_two_pow_mul_lt hA (Nat.mod_lt β (Nat.two_pow_pos (b - a)))
+      have hsp : A + 2 ^ a * β = A + 2 ^ a * (β % 2 ^ (b - a)) + 2 ^ b * (β / 2 ^ (b - a)) := by
+        rw [show 2 ^ b = 2 ^ a * 2 ^ (b - a) by rw [← pow_add, Nat.add_sub_cancel' hab.le],
+          add_assoc, mul_assoc, ← mul_add, Nat.mod_add_div]
+      simp only [prefixRest, ite_eq_left (by omega : b ≤ a + k), ite_eq_right (not_le.mpr hab),
+        ite_eq_right (not_le.mpr hkb), hsp,
+        Nat.add_mul_mod_of_lt _ hlt, Nat.add_mul_div_left_of_lt _ hlt]
+      by_cases h2 : B % 2 ^ a = A
+      · simp only [h2, ↓reduceIte, Option.bind_some]
+        conv_lhs => rw [← Nat.mod_add_div B (2 ^ a), h2]
+        simp
+      · have hne : A + 2 ^ a * (β % 2 ^ (b - a)) ≠ B :=
+          fun h => h2 (by rw [← h, Nat.add_mul_mod_of_lt _ hA])
+        simp [h2, hne]
 
 /-- **Appending a negative block**: comparing after appending `β` (length `k`) to the second
 string is one `wordStep`, with signed length `-k`, after comparing before. -/
@@ -259,8 +224,7 @@ private theorem prefixRest_append_right {A a B b β k : ℕ} (hA : A < 2 ^ a) (h
       (prefixRest A a B b).bind fun s => wordStep ((a : ℤ) - b) s (-(k : ℤ)) β := by
   rw [prefixRest_comm hA (Nat.add_two_pow_mul_lt hB hβ), prefixRest_append hB hA hβ,
     prefixRest_comm hB hA]
-  congr 1 with s : 1
-  rw [← wordStep_neg, neg_sub]
+  simp only [← wordStep_neg, neg_sub]
 
 end Strings
 
@@ -308,19 +272,14 @@ private theorem wordStringVal_lt (hD : ∀ j, D j < 2 ^ (W j).natAbs) (i : ℕ) 
   | zero => simp [wordStringVal, wordStringLen]
   | succ i ih =>
     rw [wordStringVal_succ, wordStringLen_succ]
-    split_ifs
-    · exact Nat.add_two_pow_mul_lt ih (hD i)
-    · simpa using ih
+    split_ifs <;> [exact Nat.add_two_pow_mul_lt ih (hD i); simpa using ih]
 
 /-- The signed excess of the positive string over the negative string is the prefix sum. -/
 private theorem wordStringLen_sub (i : ℕ) :
     (wordStringLen (0 ≤ ·) W i : ℤ) - wordStringLen (· < 0) W i = wordPrefixSum W i := by
-  induction i with
-  | zero => simp [wordStringLen, wordPrefixSum]
-  | succ i ih =>
-    rw [wordStringLen_succ, wordStringLen_succ, wordPrefixSum, Finset.sum_range_succ,
-      ← wordPrefixSum, ← ih]
-    split_ifs <;> omega
+  simp only [wordStringLen, wordPrefixSum, Nat.cast_sum, ← Finset.sum_sub_distrib]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  split_ifs <;> omega
 
 @[simp]
 private theorem wordRestAt_zero : wordRestAt W D 0 = some 0 := by
@@ -331,33 +290,24 @@ one `wordStep` after comparing those of the first `i`. -/
 private theorem wordRestAt_succ (hD : ∀ j, D j < 2 ^ (W j).natAbs) (i : ℕ) :
     wordRestAt W D (i + 1) =
       (wordRestAt W D i).bind fun s => wordStep (wordPrefixSum W i) s (W i) (D i) := by
-  have hP := wordStringVal_lt (p := (0 ≤ ·)) hD i
-  have hN := wordStringVal_lt (p := (· < 0)) hD i
   rw [wordRestAt, wordStringVal_succ, wordStringVal_succ, wordStringLen_succ, wordStringLen_succ,
     wordRestAt, ← wordStringLen_sub]
   by_cases h : 0 ≤ W i
-  · simp only [ite_eq_left h, ite_eq_right (not_lt.mpr h), add_zero]
-    rw [prefixRest_append hP hN (hD i)]
-    congr 1 with s : 1
-    rw [Int.natAbs_of_nonneg h]
-  · simp only [ite_eq_right h, ite_eq_left (not_le.mp h), add_zero]
-    rw [prefixRest_append_right hP hN (hD i)]
-    congr 1 with s : 1
-    congr 1
-    omega
+  · simp [h, not_lt.mpr h, prefixRest_append (wordStringVal_lt hD i) (wordStringVal_lt hD i) (hD i),
+      Int.natAbs_of_nonneg h]
+  · simp [h, not_le.mp h,
+      prefixRest_append_right (wordStringVal_lt hD i) (wordStringVal_lt hD i) (hD i),
+      Int.ofNat_natAbs_of_nonpos (le_of_not_ge h)]
 
 /-- The rest after the first `i` blocks has length `|∑ j < i, W j|`. -/
 private theorem wordRestAt_lt (hD : ∀ j, D j < 2 ^ (W j).natAbs) {i s : ℕ}
-    (h : wordRestAt W D i = some s) : s < 2 ^ (wordPrefixSum W i).natAbs := by
-  rw [← wordStringLen_sub]
-  exact prefixRest_lt (wordStringVal_lt hD i) (wordStringVal_lt hD i) h
+    (h : wordRestAt W D i = some s) : s < 2 ^ (wordPrefixSum W i).natAbs :=
+  wordStringLen_sub i ▸ prefixRest_lt (wordStringVal_lt hD i) (wordStringVal_lt hD i) h
 
 /-- Once the strings disagree, they disagree on every longer prefix. -/
 private theorem wordRestAt_eq_none (hD : ∀ j, D j < 2 ^ (W j).natAbs) {i j : ℕ}
-    (h : wordRestAt W D i = none) (hij : i ≤ j) : wordRestAt W D j = none := by
-  induction j, hij using Nat.le_induction with
-  | base => exact h
-  | succ j _ ih => rw [wordRestAt_succ hD, ih, Option.bind_none]
+    (h : wordRestAt W D i = none) (hij : i ≤ j) : wordRestAt W D j = none :=
+  Nat.le_induction h (fun _ _ ih => by rw [wordRestAt_succ hD, ih, Option.bind_none]) j hij
 
 end Prefixes
 
@@ -381,10 +331,8 @@ def WordChoice.digits (x : WordChoice w) (j : ℕ) : ℕ :=
 
 theorem WordChoice.digits_lt (x : WordChoice w) (j : ℕ) :
     x.digits j < 2 ^ (wordSeq w j).natAbs := by
-  unfold WordChoice.digits wordSeq
-  split_ifs
-  · exact (x _).isLt
-  · simp
+  dsimp only [WordChoice.digits, wordSeq]
+  split_ifs <;> simp
 
 @[simp]
 theorem WordChoice.digits_val (x : WordChoice w) (i : Fin d) : x.digits i = x i := by
@@ -414,25 +362,15 @@ noncomputable def wordMono (x : WordChoice w) : WordVar w →₀ ℕ :=
 theorem wordMono_apply (x : WordChoice w) (j : Fin d) (β : Fin (2 ^ (w j).natAbs)) :
     wordMono x ⟨j, β⟩ = if x j = β then 1 else 0 := by
   classical
-  rw [wordMono, sum_apply, Finset.sum_eq_single j]
-  · simp [Finsupp.single_apply, eq_comm]
-  · intro i _ hij
-    rw [Finsupp.single_apply, ite_eq_right fun h => hij (congrArg Sigma.fst h.symm)]
-  · simp
+  rw [wordMono, sum_apply, Finset.sum_eq_single j (fun _ _ hij => by simp [hij.symm]) (by simp)]
+  simp [Finsupp.single_apply, eq_comm]
 
-theorem wordMono_injective : Function.Injective (wordMono (w := w)) := by
-  intro x y h
-  funext i
-  have := congrArg (· ⟨i, x i⟩) h
-  rw [wordMono_apply, wordMono_apply, ite_eq_left rfl] at this
-  by_contra h'
-  rw [ite_eq_right (Ne.symm h')] at this
-  exact one_ne_zero this
+theorem wordMono_injective : Function.Injective (wordMono (w := w)) := fun x y h => funext fun i =>
+  by_contra fun hne => by simpa [wordMono_apply, Ne.symm hne] using congrArg (· ⟨i, x i⟩) h
 
 theorem prod_X_eq_monomial {K : Type*} [CommSemiring K] (x : WordChoice w) :
-    ∏ i, (X ⟨i, x i⟩ : MvPolynomial (WordVar w) K) = monomial (wordMono x) 1 := by
-  rw [wordMono, monomial_sum_one]
-  rfl
+    ∏ i, (X ⟨i, x i⟩ : MvPolynomial (WordVar w) K) = monomial (wordMono x) 1 :=
+  (monomial_sum_one Finset.univ _).symm
 
 variable {K : Type*} [CommSemiring K]
 
@@ -441,11 +379,10 @@ its strings are prefix-related with rest `τ`, and `0` otherwise. -/
 theorem coeff_wordPoly (τ : ℕ) (y : WordChoice w) :
     (wordPoly K w τ).coeff (wordMono y) = if wordRest w y = some τ then 1 else 0 := by
   classical
-  rw [wordPoly, coeff_sum, Finset.sum_eq_single y]
-  · split_ifs <;> simp [prod_X_eq_monomial]
-  · intro x _ hxy
-    split_ifs <;> simp [prod_X_eq_monomial, coeff_monomial, wordMono_injective.ne hxy.symm]
-  · simp
+  rw [wordPoly, coeff_sum, Finset.sum_eq_single y (fun _ _ hxy => by
+    split_ifs <;>
+      simp [prod_X_eq_monomial, coeff_monomial, wordMono_injective.ne hxy.symm]) (by simp)]
+  split_ifs <;> simp [prod_X_eq_monomial]
 
 /-- A product of one variable from each block of `s` is set-multilinear on `s`. -/
 theorem isSetMultilinear_prod_X (x : WordChoice w) (s : Finset (Fin d)) :
@@ -453,19 +390,15 @@ theorem isSetMultilinear_prod_X (x : WordChoice w) (s : Finset (Fin d)) :
   induction s using Finset.induction_on with
   | empty => simpa using isSetMultilinear_C (K := K) (Sigma.fst : WordVar w → Fin d) 1
   | insert a s ha ih =>
-    have h := (isSetMultilinear_X (K := K) (Sigma.fst : WordVar w → Fin d) ⟨a, x a⟩).mul ih
-      (Finset.disjoint_singleton_left.mpr ha)
     rw [Finset.prod_insert ha, Finset.insert_eq]
-    exact h
+    exact (isSetMultilinear_X (K := K) (Sigma.fst : WordVar w → Fin d) ⟨a, x a⟩).mul ih
+      (Finset.disjoint_singleton_left.mpr ha)
 
 /-- The word polynomial is set-multilinear on all blocks of `X(w)`. -/
 theorem isSetMultilinear_wordPoly (τ : ℕ) :
-    IsSetMultilinear Sigma.fst Finset.univ (wordPoly K w τ) := by
-  refine Finset.sum_induction _ _ (fun _ _ => IsSetMultilinear.add) IsSetMultilinear.zero
-    fun x _ => ?_
-  split_ifs
-  · exact isSetMultilinear_prod_X x _
-  · exact IsSetMultilinear.zero
+    IsSetMultilinear Sigma.fst Finset.univ (wordPoly K w τ) :=
+  Finset.sum_induction _ _ (fun _ _ => IsSetMultilinear.add) IsSetMultilinear.zero fun x _ => by
+    split_ifs <;> [exact isSetMultilinear_prod_X x _; exact IsSetMultilinear.zero]
 
 /-- **LST's word polynomial** `P_w` (LST §2.2): the sum of the set-multilinear monomials of `X(w)`
 whose positive and negative strings are prefix-related. -/
@@ -476,9 +409,7 @@ noncomputable def wordPolyAllSinks (K : Type*) [CommSemiring K] (w : Fin d → �
 /-- The rest of a monomial's strings has length `|∑ i, w i|`. -/
 theorem wordRest_lt {x : WordChoice w} {τ : ℕ} (h : wordRest w x = some τ) :
     τ < 2 ^ (∑ i, w i).natAbs := by
-  have := wordRestAt_lt x.digits_lt h
-  rwa [wordPrefixSum, ← Fin.sum_univ_eq_sum_range, Finset.sum_congr rfl fun i _ => wordSeq_val w i]
-    at this
+  simpa [wordPrefixSum, ← Fin.sum_univ_eq_sum_range] using wordRestAt_lt x.digits_lt h
 
 /-- LST's word polynomial `P_w` is the sum of the word polynomials with the sinks of length
 `|∑ i, w i|`. -/
@@ -486,10 +417,8 @@ theorem sum_wordPoly :
     ∑ τ ∈ Finset.range (2 ^ (∑ i, w i).natAbs), wordPoly K w τ = wordPolyAllSinks K w := by
   simp only [wordPoly]
   rw [Finset.sum_comm, wordPolyAllSinks]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  rcases h : wordRest w x with _ | s
-  · simp
-  · simp [wordRest_lt h]
+  exact Finset.sum_congr rfl fun x _ => by
+    rcases h : wordRest w x with _ | s <;> [simp; simp [wordRest_lt h]]
 
 /-! ### Full rank -/
 
@@ -503,9 +432,8 @@ private def blockDigit {S : Finset (Fin d)} (r : BlockChoice (Sigma.fst : WordVa
 @[simp]
 private theorem blockDigit_spec {S : Finset (Fin d)}
     (r : BlockChoice (Sigma.fst : WordVar w → Fin d) S) (j : Fin d) (h : j ∈ S) :
-    (r ⟨j, h⟩ : WordVar w) = ⟨j, blockDigit r j h⟩ := by
-  conv_lhs => rw [← (Equiv.sigmaSubtype j).symm_apply_apply (r ⟨j, h⟩)]
-  rfl
+    (r ⟨j, h⟩ : WordVar w) = ⟨j, blockDigit r j h⟩ :=
+  congrArg Subtype.val ((Equiv.sigmaSubtype j).symm_apply_apply (r ⟨j, h⟩)).symm
 
 /-- The choice on all blocks made of a choice `r` on the positive and `c` on the negative
 blocks. -/
@@ -520,16 +448,9 @@ private theorem blockMonomial_add_blockMonomial (r : BlockChoice (Sigma.fst : Wo
       wordMono (wordMerge r c) := by
   classical
   ext ⟨j, β⟩
-  rw [add_apply, blockMonomial_apply, blockMonomial_apply, wordMono_apply]
-  by_cases h : 0 ≤ w j
-  · have hP : j ∈ wordPos w := mem_wordBlocks.mpr h
-    have hN : j ∉ wordNeg w := fun h' => (not_lt.mpr h) (mem_wordBlocks.mp h')
-    rw [dite_eq_left hP, dite_eq_right hN, add_zero, wordMerge, dite_eq_left h, blockDigit_spec]
-    simp
-  · have hP : j ∉ wordPos w := fun h' => h (mem_wordBlocks.mp h')
-    have hN : j ∈ wordNeg w := mem_wordBlocks.mpr (not_le.mp h)
-    rw [dite_eq_right hP, dite_eq_left hN, zero_add, wordMerge, dite_eq_right h, blockDigit_spec]
-    simp
+  by_cases h : 0 ≤ w j <;>
+    simp [add_apply, blockMonomial_apply, wordMono_apply, wordMerge, mem_wordBlocks,
+      lt_iff_not_ge, h]
 
 variable (w) in
 /-- The size `2 ^ |w j|` of block `j` if its signed length satisfies `p`, and `1` otherwise. -/
@@ -538,9 +459,8 @@ private def sideSize (p : ℤ → Prop) [DecidablePred p] (j : Fin d) : ℕ :=
 
 private theorem prod_sideSize (p : ℤ → Prop) [DecidablePred p] :
     ∏ j, sideSize w p j = 2 ^ wordStringLen p (wordSeq w) d := by
-  simp only [sideSize]
-  rw [Finset.prod_pow_eq_pow_sum, wordStringLen, ← Fin.sum_univ_eq_sum_range]
-  simp
+  simp only [sideSize, Finset.prod_pow_eq_pow_sum]
+  simp [wordStringLen, ← Fin.sum_univ_eq_sum_range]
 
 /-- The labels of a choice `x` in the blocks whose signed length satisfies `p`, and `0`
 elsewhere. -/
@@ -557,14 +477,12 @@ private theorem finPiFinEquiv_sideDigits (p : ℤ → Prop) [DecidablePred p] (x
     (finPiFinEquiv (sideDigits p x) : ℕ) = wordStringVal p (wordSeq w) x.digits d := by
   rw [finPiFinEquiv_apply, wordStringVal, ← Fin.sum_univ_eq_sum_range]
   refine Finset.sum_congr rfl fun i _ => ?_
-  have hlen : ∏ j : Fin i, sideSize w p (Fin.castLE i.is_lt.le j) =
-      2 ^ wordStringLen p (wordSeq w) i := by
-    simp only [sideSize]
-    rw [Finset.prod_pow_eq_pow_sum, wordStringLen, ← Fin.sum_univ_eq_sum_range]
-    congr 1
-    refine Finset.sum_congr rfl fun j _ => ?_
-    have : wordSeq w j = w (Fin.castLE i.is_lt.le j) := wordSeq_val w (Fin.castLE i.is_lt.le j)
-    rw [this]
+  have hlen :
+      ∏ j : Fin i, sideSize w p (Fin.castLE i.is_lt.le j) =
+        2 ^ wordStringLen p (wordSeq w) i := by
+    simp only [sideSize, Finset.prod_pow_eq_pow_sum, wordStringLen, ← Fin.sum_univ_eq_sum_range]
+    exact congrArg (2 ^ ·)
+      (Finset.sum_congr rfl fun j _ => by simp [← wordSeq_val w (Fin.castLE i.is_lt.le j)])
   rw [hlen, sideDigits, wordSeq_val, WordChoice.digits_val]
   split_ifs <;> simp [mul_comm]
 
@@ -581,74 +499,48 @@ private def choiceDigits (p : ℤ → Prop) [DecidablePred p]
   else ⟨0, by simp [sideSize, h]⟩
 
 private theorem choiceDigits_injective (p : ℤ → Prop) [DecidablePred p] :
-    Function.Injective (choiceDigits (w := w) p) := by
-  intro r r' h
-  funext ⟨j, hj⟩
-  have hp : p (w j) := mem_wordBlocks.mp hj
+    Function.Injective (choiceDigits (w := w) p) := fun r r' h => funext fun ⟨j, hj⟩ => by
   have := congrArg (fun y => (y j : ℕ)) h
-  simp only [choiceDigits, dite_eq_left hp] at this
-  apply Subtype.ext
-  rw [blockDigit_spec r j hj, blockDigit_spec r' j hj, Fin.ext this]
+  simp only [choiceDigits, dite_eq_left (mem_wordBlocks.mp hj)] at this
+  exact Subtype.ext <| by rw [blockDigit_spec, blockDigit_spec, Fin.ext this]
 
 private theorem choiceDigits_surjective (p : ℤ → Prop) [DecidablePred p] :
-    Function.Surjective (choiceDigits (w := w) p) := by
-  intro y
-  refine ⟨fun j => (Equiv.sigmaSubtype (j : Fin d)).symm
-    ⟨y j, by simpa [sideSize, mem_wordBlocks.mp j.property] using (y j).isLt⟩, ?_⟩
-  funext j
-  by_cases h : p (w j)
-  · ext
-    simp [choiceDigits, h, blockDigit]
-  · have : (y j : ℕ) = 0 := by simpa [sideSize, h] using (y j).isLt
-    ext
-    simp [choiceDigits, h, this]
+    Function.Surjective (choiceDigits (w := w) p) := fun y =>
+  ⟨fun j => (Equiv.sigmaSubtype (j : Fin d)).symm
+      ⟨y j, by simpa [sideSize, mem_wordBlocks.mp j.property] using (y j).isLt⟩,
+    funext fun j => Fin.ext <| by
+      by_cases h : p (w j)
+      · simp [choiceDigits, h, blockDigit]
+      · have : (y j : ℕ) = 0 := by simpa [sideSize, h] using (y j).isLt
+        simp [choiceDigits, h, this]⟩
 
 private theorem sideDigits_wordMerge_pos
     (r : BlockChoice (Sigma.fst : WordVar w → Fin d) (wordPos w))
     (c : BlockChoice (Sigma.fst : WordVar w → Fin d) (wordNeg w)) :
-    sideDigits (0 ≤ ·) (wordMerge r c) = choiceDigits (0 ≤ ·) r := by
-  funext j
-  ext
-  by_cases h : 0 ≤ w j
-  · simp [sideDigits, choiceDigits, wordMerge, h]
-  · simp [sideDigits, choiceDigits, h]
+    sideDigits (0 ≤ ·) (wordMerge r c) = choiceDigits (0 ≤ ·) r :=
+  funext fun j => Fin.ext <| by
+    by_cases h : 0 ≤ w j <;> simp [sideDigits, choiceDigits, wordMerge, h]
 
 private theorem sideDigits_wordMerge_neg
     (r : BlockChoice (Sigma.fst : WordVar w → Fin d) (wordPos w))
     (c : BlockChoice (Sigma.fst : WordVar w → Fin d) (wordNeg w)) :
-    sideDigits (· < 0) (wordMerge r c) = choiceDigits (· < 0) c := by
-  funext j
-  ext
-  by_cases h : 0 ≤ w j
-  · simp [sideDigits, choiceDigits, not_lt.mpr h]
-  · simp [sideDigits, choiceDigits, wordMerge, h, not_le.mp h]
+    sideDigits (· < 0) (wordMerge r c) = choiceDigits (· < 0) c :=
+  funext fun j => Fin.ext <| by
+    by_cases h : 0 ≤ w j
+    · simp [sideDigits, choiceDigits, not_lt.mpr h]
+    · simp [sideDigits, choiceDigits, wordMerge, h, not_le.mp h]
 
-/-- The number encoding the string chosen by `r` on the blocks satisfying `p`. -/
-private def choiceValue (p : ℤ → Prop) [DecidablePred p]
-    (r : BlockChoice (Sigma.fst : WordVar w → Fin d) (wordBlocks w p)) : ℕ :=
-  finPiFinEquiv (choiceDigits p r)
-
-private theorem choiceValue_lt (p : ℤ → Prop) [DecidablePred p]
-    (r : BlockChoice (Sigma.fst : WordVar w → Fin d) (wordBlocks w p)) :
-    choiceValue p r < 2 ^ wordStringLen p (wordSeq w) d :=
-  prod_sideSize (w := w) p ▸ (finPiFinEquiv (choiceDigits p r)).isLt
-
-private theorem choiceValue_injective (p : ℤ → Prop) [DecidablePred p] :
-    Function.Injective (choiceValue (w := w) p) :=
-  fun _ _ h => choiceDigits_injective p (finPiFinEquiv.injective (Fin.ext h))
-
-private theorem exists_choiceValue_eq (p : ℤ → Prop) [DecidablePred p] {v : ℕ}
-    (hv : v < 2 ^ wordStringLen p (wordSeq w) d) : ∃ r, choiceValue (w := w) p r = v := by
-  obtain ⟨r, hr⟩ := choiceDigits_surjective (w := w) p
-    (finPiFinEquiv.symm ⟨v, (prod_sideSize (w := w) p).symm ▸ hv⟩)
-  exact ⟨r, by rw [choiceValue, hr, Equiv.apply_symm_apply]⟩
+/-- The bijection encoding the string chosen by `r` on the blocks satisfying `p`. -/
+private noncomputable def choiceEquiv (p : ℤ → Prop) [DecidablePred p] :
+    BlockChoice (Sigma.fst : WordVar w → Fin d) (wordBlocks w p) ≃
+      Fin (2 ^ wordStringLen p (wordSeq w) d) :=
+  (Equiv.ofBijective (choiceDigits p) ⟨choiceDigits_injective p, choiceDigits_surjective p⟩).trans
+    (finPiFinEquiv.trans (finCongr (prod_sideSize p)))
 
 private theorem card_blockChoice_wordBlocks (p : ℤ → Prop) [DecidablePred p] :
     Fintype.card (BlockChoice (Sigma.fst : WordVar w → Fin d) (wordBlocks w p)) =
-      2 ^ wordStringLen p (wordSeq w) d := by
-  rw [Fintype.card_of_bijective ⟨choiceDigits_injective (w := w) p,
-    choiceDigits_surjective p⟩, Fintype.card_pi]
-  simp [prod_sideSize]
+      2 ^ wordStringLen p (wordSeq w) d :=
+  (Fintype.card_congr (choiceEquiv p)).trans (Fintype.card_fin _)
 
 /-- The relative-rank matrix of the word polynomial: the entry for the choices `r` on the positive
 and `c` on the negative blocks is `1` when their strings are prefix-related with rest `τ`. -/
@@ -656,8 +548,8 @@ private theorem relMatrix_wordPoly_apply (τ : ℕ)
     (r : BlockChoice (Sigma.fst : WordVar w → Fin d) (wordPos w))
     (c : BlockChoice (Sigma.fst : WordVar w → Fin d) (wordNeg w)) :
     relMatrix Sigma.fst (wordPos w) (wordNeg w) (wordPoly K w τ) r c =
-      if prefixRest (choiceValue (0 ≤ ·) r) (wordStringLen (0 ≤ ·) (wordSeq w) d)
-          (choiceValue (· < 0) c) (wordStringLen (· < 0) (wordSeq w) d) = some τ then 1 else 0 := by
+      if prefixRest (choiceEquiv (0 ≤ ·) r) (wordStringLen (0 ≤ ·) (wordSeq w) d)
+          (choiceEquiv (· < 0) c) (wordStringLen (· < 0) (wordSeq w) d) = some τ then 1 else 0 := by
   rw [relMatrix_apply, blockMonomial_add_blockMonomial, coeff_wordPoly, wordRest, wordRestAt,
     ← finPiFinEquiv_sideDigits, ← finPiFinEquiv_sideDigits, sideDigits_wordMerge_pos,
     sideDigits_wordMerge_neg]
@@ -665,8 +557,7 @@ private theorem relMatrix_wordPoly_apply (τ : ℕ)
 
 private theorem sum_eq_wordStringLen_sub : (∑ i, w i) =
     (wordStringLen (0 ≤ ·) (wordSeq w) d : ℤ) - wordStringLen (· < 0) (wordSeq w) d := by
-  rw [wordStringLen_sub, wordPrefixSum, ← Fin.sum_univ_eq_sum_range]
-  simp
+  simp [wordStringLen_sub, wordPrefixSum, ← Fin.sum_univ_eq_sum_range]
 
 /-- **Full rank** (LST §2.2): the relative-rank matrix of the word polynomial with sink `τ` has
 rank equal to the smaller of its numbers of rows and columns, for every sink `τ` of the right
@@ -679,45 +570,37 @@ theorem rank_relMatrix_wordPoly {K : Type*} [Field K] {τ : ℕ}
   rw [sum_eq_wordStringLen_sub] at hτ
   set a := wordStringLen (0 ≤ ·) (wordSeq w) d
   set b := wordStringLen (· < 0) (wordSeq w) d
+  have hle (p q : ℤ → Prop) [DecidablePred p] [DecidablePred q]
+      (hqp : wordStringLen q (wordSeq w) d ≤ wordStringLen p (wordSeq w) d)
+      (hτ' : τ < 2 ^ (wordStringLen p (wordSeq w) d - wordStringLen q (wordSeq w) d)) :
+      Fintype.card (BlockChoice (Sigma.fst : WordVar w → Fin d) (wordBlocks w q)) ≤
+        (Matrix.of fun r c =>
+          if prefixRest (choiceEquiv (w := w) p r) (wordStringLen p (wordSeq w) d)
+              (choiceEquiv (w := w) q c) (wordStringLen q (wordSeq w) d) = some τ then
+            (1 : K) else 0).rank :=
+    Matrix.card_le_rank_of_submatrix_eq_diagonal _
+      (fun c => (choiceEquiv p).symm
+        ⟨(choiceEquiv q c : ℕ) + 2 ^ wordStringLen q (wordSeq w) d * τ, by
+          simpa [Nat.add_sub_cancel' hqp] using
+            Nat.add_two_pow_mul_lt (choiceEquiv (w := w) q c).isLt hτ'⟩)
+      id (d := 1) (fun _ => one_ne_zero) <| Matrix.ext fun c c' => by
+        simp [prefixRest_eq_some_of_ge (s := τ) (choiceEquiv q c').isLt hqp, Fin.val_inj,
+          Matrix.diagonal_apply]
+  refine le_antisymm (le_min (Matrix.rank_le_card_height _) (Matrix.rank_le_card_width _)) ?_
   rw [card_blockChoice_wordBlocks, card_blockChoice_wordBlocks]
-  refine le_antisymm (le_min ((Matrix.rank_le_card_height _).trans
-    (card_blockChoice_wordBlocks _).le) ((Matrix.rank_le_card_width _).trans
-    (card_blockChoice_wordBlocks _).le)) ?_
-  rcases le_or_gt b a with hba | hab
-  · rw [min_eq_right (Nat.pow_le_pow_right two_pos hba), ← card_blockChoice_wordBlocks]
-    have hτ' : τ < 2 ^ (a - b) := by rwa [show ((a : ℤ) - b).natAbs = a - b by omega] at hτ
-    have hrow (c : BlockChoice (Sigma.fst : WordVar w → Fin d) (wordNeg w)) :
-        ∃ r : BlockChoice (Sigma.fst : WordVar w → Fin d) (wordPos w),
-          choiceValue (0 ≤ ·) r = choiceValue (· < 0) c + 2 ^ b * τ := by
-      have hlt : choiceValue (w := w) (· < 0) c + 2 ^ b * τ < 2 ^ (b + (a - b)) :=
-        Nat.add_two_pow_mul_lt (choiceValue_lt _ c) hτ'
-      rw [Nat.add_sub_cancel' hba] at hlt
-      exact exists_choiceValue_eq (w := w) _ hlt
-    choose g hg using hrow
-    refine Matrix.card_le_rank_of_submatrix_eq_diagonal _ g id (d := 1) (fun _ => one_ne_zero) ?_
-    ext c c'
-    rw [Matrix.submatrix_apply, relMatrix_wordPoly_apply, hg, id,
-      prefixRest_add_left (choiceValue_lt _ c) hba, Matrix.diagonal_apply, Pi.one_apply]
-    by_cases h : c = c'
-    · simp [h]
-    · simp [h, (choiceValue_injective _).ne h]
-  · rw [min_eq_left (Nat.pow_le_pow_right two_pos hab.le), ← card_blockChoice_wordBlocks]
-    have hτ' : τ < 2 ^ (b - a) := by rwa [show ((a : ℤ) - b).natAbs = b - a by omega] at hτ
-    have hcol (r : BlockChoice (Sigma.fst : WordVar w → Fin d) (wordPos w)) :
-        ∃ c : BlockChoice (Sigma.fst : WordVar w → Fin d) (wordNeg w),
-          choiceValue (· < 0) c = choiceValue (0 ≤ ·) r + 2 ^ a * τ := by
-      have hlt : choiceValue (w := w) (0 ≤ ·) r + 2 ^ a * τ < 2 ^ (a + (b - a)) :=
-        Nat.add_two_pow_mul_lt (choiceValue_lt _ r) hτ'
-      rw [Nat.add_sub_cancel' hab.le] at hlt
-      exact exists_choiceValue_eq (w := w) _ hlt
-    choose g hg using hcol
-    refine Matrix.card_le_rank_of_submatrix_eq_diagonal _ id g (d := 1) (fun _ => one_ne_zero) ?_
-    ext r r'
-    rw [Matrix.submatrix_apply, relMatrix_wordPoly_apply, hg, id,
-      prefixRest_add_right (choiceValue_lt _ r') hab, Matrix.diagonal_apply, Pi.one_apply]
-    by_cases h : r = r'
-    · simp [h]
-    · simp [h, (choiceValue_injective _).ne (Ne.symm h)]
+  rcases le_total b a with h | h
+  · rw [min_eq_right (Nat.pow_le_pow_right two_pos h), ← card_blockChoice_wordBlocks]
+    convert hle (0 ≤ ·) (· < 0) h
+      (by rwa [show ((a : ℤ) - b).natAbs = a - b by omega] at hτ) using 2
+    exact Matrix.ext fun r c => relMatrix_wordPoly_apply τ r c
+  · rw [min_eq_left (Nat.pow_le_pow_right two_pos h), ← card_blockChoice_wordBlocks,
+      ← Matrix.rank_transpose]
+    convert hle (· < 0) (0 ≤ ·) h
+      (by rwa [show ((a : ℤ) - b).natAbs = b - a by omega] at hτ) using 2
+    exact Matrix.ext fun c r => by
+      rw [Matrix.transpose_apply, relMatrix_wordPoly_apply,
+        prefixRest_comm (choiceEquiv (0 ≤ ·) r).isLt (choiceEquiv (· < 0) c).isLt]
+      rfl
 
 /-- **Relative rank of the word polynomial** (LST §2.2): it is `2 ^ (-|∑ i, w i| / 2)`, the
 largest value the imbalance bound allows. -/
@@ -728,17 +611,13 @@ theorem relRank_wordPoly {K : Type*} [Field K] {τ : ℕ} (hτ : τ < 2 ^ (∑ i
     card_blockChoice_wordBlocks, sum_eq_wordStringLen_sub]
   set a := wordStringLen (0 ≤ ·) (wordSeq w) d
   set b := wordStringLen (· < 0) (wordSeq w) d
-  have hsqrt : √(((2 ^ a * 2 ^ b : ℕ) : ℝ)) = (2 : ℝ) ^ (((a : ℝ) + b) / 2) := by
-    push_cast
-    real_log
-  rw [hsqrt]
-  rcases le_total b a with h | h
-  · rw [min_eq_right (Nat.pow_le_pow_right two_pos h), show ((a : ℤ) - b).natAbs = a - b by omega,
-      Nat.cast_sub h]
-    real_log
-  · rw [min_eq_left (Nat.pow_le_pow_right two_pos h), show ((a : ℤ) - b).natAbs = b - a by omega,
-      Nat.cast_sub h]
-    real_log
+  rcases le_total b a with h | h <;>
+    [rw [min_eq_right (Nat.pow_le_pow_right two_pos h),
+       show ((a : ℤ) - b).natAbs = a - b by omega];
+     rw [min_eq_left (Nat.pow_le_pow_right two_pos h),
+       show ((a : ℤ) - b).natAbs = b - a by omega]] <;>
+    · push_cast [Nat.cast_sub h]
+      real_log
 
 end Rank
 
@@ -778,16 +657,10 @@ section Projection
 
 private theorem wordPrefixSum_wordSeq {t : ℕ} (ht : t ≤ d) :
     wordPrefixSum (wordSeq w) t = ∑ i : Fin d with i.val < t, w i := by
-  have h : ∑ i : Fin d, (if i.val < t then w i else 0) =
-      ∑ i : Fin d, (fun j : ℕ => if j < t then wordSeq w j else 0) i :=
-    Finset.sum_congr rfl fun i _ => by simp
-  rw [Finset.sum_filter, h,
-    Fin.sum_univ_eq_sum_range (fun j => if j < t then wordSeq w j else 0), ← Finset.sum_filter,
-    wordPrefixSum]
-  congr 1
-  ext j
-  simp only [Finset.mem_range, Finset.mem_filter]
-  omega
+  rw [wordPrefixSum, show Finset.range t = (Finset.range d).filter (· < t) from
+    Finset.ext fun _ => by simp only [Finset.mem_range, Finset.mem_filter]; omega,
+    Finset.sum_filter, ← Fin.sum_univ_eq_sum_range, Finset.sum_filter]
+  simp
 
 /-- The rest after one more block, for a word indexed by `Fin d`. -/
 private theorem wordRestAt_castSucc (x : WordChoice w) (i : Fin d) :
@@ -815,15 +688,14 @@ noncomputable def wordSubst (w : Fin d → ℤ) (τ n : ℕ) (K : Type*) [Zero K
 becomes a variable of block `i` of `X(w)`. -/
 theorem wordSubst_eq_inl {τ n : ℕ} {i : Fin d} {a c : Fin n} {v : WordVar w}
     (h : wordSubst w τ n K (i, a, c) = Sum.inl v) : v.1 = i := by
-  rw [wordSubst] at h
+  dsimp only [wordSubst] at h
   split_ifs at h
-  obtain rfl := Sum.inl.inj h
-  rfl
+  exact congrArg Sigma.fst (Sum.inl.inj h).symm
 
 /-- The substitution of Lemma 8 substitutes no constant but `0`. -/
 theorem wordSubst_eq_inr {τ n : ℕ} {i : Fin d} {a c : Fin n} {k : K}
     (h : wordSubst w τ n K (i, a, c) = Sum.inr k) : k = 0 := by
-  rw [wordSubst] at h
+  dsimp only [wordSubst] at h
   split_ifs at h
   exact (Sum.inr.inj h).symm
 
@@ -836,13 +708,10 @@ private theorem elim_wordSubst (τ : ℕ) {n : ℕ} (i : Fin d) (a c : Fin n) :
           (X ⟨i, β⟩ : MvPolynomial (WordVar w) K) else 0 := by
   rw [wordSubst]
   split_ifs with h
-  · rw [Sum.elim_inl, Finset.sum_eq_single h.choose, ite_eq_left h.choose_spec]
-    · intro β _ hβ
-      exact ite_eq_right fun h' => hβ (Fin.ext (wordStep_inj h' h.choose_spec))
-    · simp
-  · push Not at h
-    rw [Sum.elim_inr, map_zero]
-    exact (Finset.sum_eq_zero fun β _ => ite_eq_right (h β)).symm
+  · rw [Finset.sum_eq_single h.choose
+      (fun _ _ hβ => ite_eq_right fun h' => hβ (Fin.ext (wordStep_inj h' h.choose_spec))) (by simp)]
+    simp [h.choose_spec]
+  · simp [not_exists.mp h]
 
 variable {n : ℕ} [NeZero n]
 
@@ -854,75 +723,49 @@ private def IsWordPath (τ : ℕ) (x : WordChoice w) (p : Fin (d + 1) → Fin n)
       some (wordTarget τ i (p i.succ))
 
 private theorem IsWordPath.wordRestAt_eq {τ : ℕ} {x : WordChoice w} {p : Fin (d + 1) → Fin n}
-    (hp : IsWordPath τ x p) :
-    ∀ (i : ℕ) (hi : i < d), wordRestAt (wordSeq w) x.digits i = some (p ⟨i, by omega⟩).val
+    (hp : IsWordPath τ x p) (hτ : τ < 2 ^ (∑ i, w i).natAbs) :
+    ∀ (i : ℕ) (hi : i ≤ d),
+      wordRestAt (wordSeq w) x.digits i = some (if i = d then τ else (p ⟨i, by omega⟩).val)
   | 0, _ => by
-    rw [wordRestAt_zero, show (⟨0, _⟩ : Fin (d + 1)) = 0 from rfl, hp.1.1, Fin.val_zero]
+    split_ifs with h
+    · subst h
+      simp [show τ = 0 by simpa using hτ]
+    · simp [show (⟨0, _⟩ : Fin (d + 1)) = 0 from rfl, hp.1.1]
   | i + 1, hi => by
-    have h := hp.2 ⟨i, by omega⟩
-    rw [wordTarget, ite_eq_right (show ¬(i + 1 = d) by omega)] at h
-    rw [wordRestAt_castSucc x ⟨i, by omega⟩, IsWordPath.wordRestAt_eq hp i (by omega),
-      Option.bind_some]
-    exact h
-
-private theorem IsWordPath.wordRest {τ : ℕ} {x : WordChoice w} {p : Fin (d + 1) → Fin n}
-    (hp : IsWordPath τ x p) (hτ : τ < 2 ^ (∑ i, w i).natAbs) : wordRest w x = some τ := by
-  rcases Nat.eq_zero_or_pos d with hd | hd
-  · subst hd
-    simp only [Finset.univ_eq_empty, Finset.sum_empty, Int.natAbs_zero, pow_zero,
-      Nat.lt_one_iff] at hτ
-    rw [hτ, wordRest, wordRestAt_zero]
-  · obtain ⟨d, rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
-    have h := hp.2 (Fin.last d)
-    rw [wordTarget, ite_eq_left (by simp)] at h
-    have := wordRestAt_castSucc x (Fin.last d)
-    rw [Fin.val_last] at this
-    rw [wordRest, this, hp.wordRestAt_eq d (by omega), Option.bind_some]
-    exact h
+    rw [wordRestAt_castSucc x ⟨i, by omega⟩, IsWordPath.wordRestAt_eq hp hτ i (by omega),
+      ite_eq_right (by omega), Option.bind_some]
+    exact hp.2 ⟨i, by omega⟩
 
 private theorem IsWordPath.unique {τ : ℕ} {x : WordChoice w} {p q : Fin (d + 1) → Fin n}
-    (hp : IsWordPath τ x p) (hq : IsWordPath τ x q) : p = q := by
-  funext j
-  by_cases hj : (j : ℕ) = d
-  · obtain rfl : j = Fin.last d := Fin.ext hj
-    exact hp.1.2.trans hq.1.2.symm
-  · have h := (hp.wordRestAt_eq j (by omega)).symm.trans (hq.wordRestAt_eq j (by omega))
-    exact Fin.ext (Option.some.inj h)
+    (hτ : τ < 2 ^ (∑ i, w i).natAbs) (hp : IsWordPath τ x p) (hq : IsWordPath τ x q) : p = q :=
+  funext fun j => by
+    by_cases hj : (j : ℕ) = d
+    · obtain rfl : j = Fin.last d := Fin.ext hj
+      exact hp.1.2.trans hq.1.2.symm
+    · simpa [ite_eq_right hj, Fin.ext_iff] using
+        (hp.wordRestAt_eq hτ j (by omega)).symm.trans (hq.wordRestAt_eq hτ j (by omega))
 
 /-- When the strings of `x` are prefix-related with rest `τ`, the states of the branching program
 form a path through the indices of `IMM_{n,d}`. -/
 private theorem exists_isWordPath {b : ℕ} (hw : IsUnbiased w b) (hn : 2 ^ b ≤ n) {τ : ℕ}
     {x : WordChoice w} (hx : wordRest w x = some τ) : ∃ p : Fin (d + 1) → Fin n,
       IsWordPath τ x p := by
-  have hsome (i : ℕ) (hi : i ≤ d) : ∃ s, wordRestAt (wordSeq w) x.digits i = some s := by
-    rcases h : wordRestAt (wordSeq w) x.digits i with _ | s
-    · rw [wordRest, wordRestAt_eq_none x.digits_lt h hi] at hx
-      exact absurd hx (by simp)
-    · exact ⟨s, rfl⟩
-  have hlt (i : ℕ) (hi : i ≤ d) : (wordRestAt (wordSeq w) x.digits i).getD 0 < n := by
-    obtain ⟨s, hs⟩ := hsome i hi
-    rw [hs, Option.getD_some]
-    refine (wordRestAt_lt x.digits_lt hs).trans_le (le_trans ?_ hn)
-    refine Nat.pow_le_pow_right two_pos ?_
-    rw [wordPrefixSum_wordSeq hi]
-    exact hw i hi
-  refine ⟨fun j => if (j : ℕ) = d then 0 else
-    ⟨(wordRestAt (wordSeq w) x.digits j).getD 0, hlt j (by omega)⟩, ⟨⟨?_, by simp⟩, ?_⟩⟩
+  have hsome (i : ℕ) (hi : i ≤ d) : (wordRestAt (wordSeq w) x.digits i).isSome :=
+    Option.isSome_iff_ne_none.mpr fun h => by
+      simp [wordRest, wordRestAt_eq_none x.digits_lt h hi] at hx
+  have hlt (i : ℕ) (hi : i ≤ d) : (wordRestAt (wordSeq w) x.digits i).get (hsome i hi) < n :=
+    (wordRestAt_lt x.digits_lt (Option.some_get (hsome i hi)).symm).trans_le <|
+      (Nat.pow_le_pow_right two_pos (wordPrefixSum_wordSeq hi ▸ hw i hi)).trans hn
+  refine ⟨fun j => if (j : ℕ) = d then 0 else ⟨_, hlt j (by omega)⟩, ⟨⟨?_, by simp⟩, fun i => ?_⟩⟩
   · ext
     dsimp only
     split_ifs <;> simp
-  · intro i
-    obtain ⟨s, hs⟩ := hsome i (by omega)
-    have hstep := wordRestAt_castSucc x i
-    rw [hs, Option.bind_some] at hstep
-    simp only [Fin.val_castSucc, Fin.val_succ, Nat.ne_of_lt i.isLt, ↓reduceIte, hs,
-      Option.getD_some]
-    rw [← hstep, wordTarget]
+  · have hstep := wordRestAt_castSucc x i
+    rw [← Option.some_get (hsome i i.isLt.le), Option.bind_some] at hstep
+    simp only [Fin.val_castSucc, Fin.val_succ, i.isLt.ne, ↓reduceIte, wordTarget, ← hstep]
     split_ifs with h
-    · rw [h]
-      exact hx
-    · obtain ⟨s', hs'⟩ := hsome (i + 1) (by omega)
-      simp only [hs', Option.getD_some]
+    · rwa [h]
+    · exact (Option.some_get (hsome (i + 1) i.isLt)).symm
 
 /-- **LST Lemma 8, fixed-sink form** (the substitution): substituting `wordSubst` into
 `IMM_{n,d}` gives the word polynomial with sink `τ`, for a `b`-unbiased word and `2 ^ b ≤ n`. -/
@@ -931,19 +774,18 @@ theorem projection_wordSubst_imm {b : ℕ} (hw : IsUnbiased w b) (hn : 2 ^ b ≤
     projection (wordSubst w τ n K) (imm K n d) = wordPoly K w τ := by
   rw [projection_imm]
   simp only [elim_wordSubst, Finset.prod_univ_sum, Fintype.piFinset_univ, Fintype.prod_ite_zero,
-    Finset.ite_sum_zero]
+    Finset.ite_sum_zero, ← ite_and]
   rw [Finset.sum_comm, wordPoly]
   refine Finset.sum_congr rfl fun x _ => ?_
   by_cases hx : wordRest w x = some τ
   · obtain ⟨p₀, hp₀⟩ := exists_isWordPath hw hn hx
-    rw [ite_eq_left hx, Finset.sum_eq_single p₀, ite_eq_left hp₀.1, ite_eq_left hp₀.2]
-    · intro p _ hp
-      split_ifs with h₁ h₂ <;> first | rfl | exact absurd (IsWordPath.unique ⟨h₁, h₂⟩ hp₀) hp
+    rw [ite_eq_left hx, Finset.sum_eq_single p₀]
+    · simp [hp₀.1, hp₀.2]
+    · exact fun p _ hp => ite_eq_right fun h => hp (IsWordPath.unique hτ h hp₀)
     · simp
   · rw [ite_eq_right hx]
-    refine Finset.sum_eq_zero fun p _ => ?_
-    split_ifs with h₁ h₂ <;>
-      first | rfl | exact absurd (IsWordPath.wordRest (p := p) ⟨h₁, h₂⟩ hτ) hx
+    exact Finset.sum_eq_zero fun p _ => ite_eq_right fun h =>
+      hx (by simpa [wordRest] using IsWordPath.wordRestAt_eq h hτ d le_rfl)
 
 /-- **LST Lemma 8, fixed-sink form**: the word polynomial with sink `τ` of a `b`-unbiased word is
 a projection of `IMM_{n,d}` for every `n ≥ 2 ^ b`. The substitution `wordSubst` maps each variable

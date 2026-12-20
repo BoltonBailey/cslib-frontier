@@ -18,10 +18,7 @@ public import Mathlib.LinearAlgebra.Projection
 public import Mathlib.RingTheory.Ideal.Maps
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fintype.Perm
-import Mathlib.Data.Fintype.Prod
-import Mathlib.LinearAlgebra.Finsupp.Span
 
 /-!
 # Finite-group Reynolds averaging and equivariant `IPS` / `IPS_LIN` symmetry reduction
@@ -116,30 +113,6 @@ open Finset MvPolynomial
 
 /-! ### General finite-group Reynolds averaging operator -/
 
-private theorem inv_unit_mul_self {R : Type*} [CommRing R] {a : R} (ha : IsUnit a) :
-    ((ha.unit⁻¹ : Rˣ) : R) * a = 1 := by
-  simpa only [ha.unit_spec] using ha.unit.inv_mul
-
-private theorem sum_orbit_left {G M : Type*} [Group G] [Fintype G] [AddCommMonoid M]
-    (act : G → M → M) (hmul : ∀ g h x, act g (act h x) = act (g * h) x) (g : G) (x : M) :
-    (∑ h : G, act g (act h x)) = ∑ h : G, act h x :=
-  (Finset.sum_congr rfl fun h _ => hmul g h x).trans
-    (Function.Bijective.sum_comp (Group.mulLeft_bijective g) fun k : G => act k x)
-
-private theorem sum_orbit_right {G M : Type*} [Group G] [Fintype G] [AddCommMonoid M]
-    (act : G → M → M) (hmul : ∀ g h x, act g (act h x) = act (g * h) x) (g : G) (x : M) :
-    (∑ h : G, act h (act g x)) = ∑ h : G, act h x :=
-  (Finset.sum_congr rfl fun h _ => hmul h g x).trans
-    (Function.Bijective.sum_comp (Group.mulRight_bijective g) fun k : G => act k x)
-
-private theorem sum_fixed_eq_card_smul {G R M : Type*} [Fintype G] [CommRing R] [AddCommGroup M]
-    [Module R M] {f : G → M} {x : M} (hf : ∀ g : G, f g = x) :
-    (∑ g : G, f g) = (Fintype.card G : R) • x := by
-  calc
-    (∑ g : G, f g) = ∑ _ : G, x := Finset.sum_congr rfl fun g _ => hf g
-    _ = Fintype.card G • x := by rw [Finset.sum_const, Finset.card_univ]
-    _ = (Fintype.card G : R) • x := (Nat.cast_smul_eq_nsmul R (Fintype.card G) x).symm
-
 section ModuleReynolds
 
 variable (G : Type*) [Group G] (R : Type*) [CommRing R] (M : Type*) [AddCommGroup M] [Module R M]
@@ -185,15 +158,15 @@ theorem reynoldsLinearMap_apply (hG : IsUnit (Fintype.card G : R)) (x : M) :
 @[simp]
 theorem reynoldsLinearMap_smul_left (hG : IsUnit (Fintype.card G : R)) (g : G) (x : M) :
     g • reynoldsLinearMap G hG x = reynoldsLinearMap G hG x := by
-  rw [reynoldsLinearMap_apply, smul_comm, Finset.smul_sum]
-  exact congrArg _ (sum_orbit_left (· • ·) (fun a b y => (mul_smul a b y).symm) g x)
+  simpa [reynoldsLinearMap_apply, smul_comm g, Finset.smul_sum, ← mul_smul] using
+    congrArg (((hG.unit⁻¹ : Rˣ) : R) • ·) (Equiv.sum_comp (Equiv.mulLeft g) (· • x))
 
 /-- The Reynolds operator is constant on `G`-orbits. -/
 @[simp]
 theorem reynoldsLinearMap_smul_right (hG : IsUnit (Fintype.card G : R)) (g : G) (x : M) :
     reynoldsLinearMap G hG (g • x) = reynoldsLinearMap G hG x := by
-  rw [reynoldsLinearMap_apply, reynoldsLinearMap_apply]
-  exact congrArg _ (sum_orbit_right (· • ·) (fun a b y => (mul_smul a b y).symm) g x)
+  simpa [reynoldsLinearMap_apply, ← mul_smul] using
+    congrArg (((hG.unit⁻¹ : Rˣ) : R) • ·) (Equiv.sum_comp (Equiv.mulRight g) (· • x))
 
 /-- The Reynolds operator lands in `fixedSubmodule G R M`. -/
 theorem reynoldsLinearMap_mem_fixedSubmodule (hG : IsUnit (Fintype.card G : R)) (x : M) :
@@ -203,8 +176,8 @@ theorem reynoldsLinearMap_mem_fixedSubmodule (hG : IsUnit (Fintype.card G : R)) 
 /-- The Reynolds operator acts as the identity on `G`-fixed vectors. -/
 theorem reynoldsLinearMap_eq_self_of_fixed (hG : IsUnit (Fintype.card G : R)) {x : M}
     (hx : ∀ g : G, g • x = x) : reynoldsLinearMap G hG x = x := by
-  rw [reynoldsLinearMap_apply, sum_fixed_eq_card_smul (R := R) hx, smul_smul, inv_unit_mul_self hG,
-    one_smul]
+  simp only [reynoldsLinearMap_apply, hx, Finset.sum_const, Finset.card_univ,
+    ← Nat.cast_smul_eq_nsmul R, smul_smul, hG.unit_spec ▸ hG.unit.inv_mul, one_smul]
 
 /-- The Reynolds operator is idempotent. -/
 @[simp]
@@ -222,8 +195,7 @@ theorem map_reynoldsLinearMap {N : Type*} [AddCommGroup N] [Module R N] [Distrib
     [SMulCommClass G R N] (hG : IsUnit (Fintype.card G : R)) (φ : M →ₗ[R] N)
     (hφ : ∀ (g : G) (x : M), φ (g • x) = g • φ x) (x : M) :
     φ (reynoldsLinearMap G hG x) = reynoldsLinearMap G hG (φ x) := by
-  rw [reynoldsLinearMap_apply, reynoldsLinearMap_apply, map_smul, map_sum]
-  exact congrArg _ (Finset.sum_congr rfl fun g _ => hφ g x)
+  simp [reynoldsLinearMap_apply, map_sum, hφ]
 
 end ModuleReynolds
 
@@ -237,9 +209,7 @@ operator on the left. -/
 theorem reynoldsLinearMap_mul_left_of_fixed (hG : IsUnit (Fintype.card G : R)) {a : A}
     (ha : ∀ g : G, g • a = a) (b : A) :
     reynoldsLinearMap G hG (a * b) = a * reynoldsLinearMap G hG b := by
-  rw [reynoldsLinearMap_apply, reynoldsLinearMap_apply, Algebra.mul_smul_comm, Finset.mul_sum]
-  refine congrArg _ (Finset.sum_congr rfl fun g _ => ?_)
-  rw [smul_mul', ha g]
+  simp [reynoldsLinearMap_apply, Algebra.mul_smul_comm, Finset.mul_sum, smul_mul', ha]
 
 /-- **Right Reynolds `A^G`-module identity**: `G`-invariant factors pull out of the Reynolds
 operator on the right. -/
@@ -255,30 +225,20 @@ theorem ideal_comap_map_fixedSubalgebra_eq_self (hG : IsUnit (Fintype.card G : R
     (I : Ideal (FixedPoints.subalgebra R A G)) :
     (I.map (FixedPoints.subalgebra R A G).val.toRingHom).comap
         (FixedPoints.subalgebra R A G).val.toRingHom = I := by
-  apply le_antisymm _ Ideal.le_comap_map
-  intro x hx
-  have hspan : (x : A) ∈ Submodule.span A ((FixedPoints.subalgebra R A G).val.toRingHom '' I) := hx
-  obtain ⟨l, hl, hlin⟩ := (Finsupp.mem_span_image_iff_linearCombination A).1 hspan
-  have hsum : ∑ a ∈ l.support, l a * (a : A) = (x : A) := by
-    simpa only [Finsupp.linearCombination_apply, Finsupp.sum, smul_eq_mul,
-      AlgHom.toRingHom_eq_coe, RingHom.coe_coe, Subalgebra.coe_val] using hlin
-  have hrey : ∑ a ∈ l.support, reynoldsLinearMap G hG (l a) * (a : A) = (x : A) := by
-    calc
-      ∑ a ∈ l.support, reynoldsLinearMap G hG (l a) * (a : A)
-          = ∑ a ∈ l.support, reynoldsLinearMap G hG (l a * (a : A)) :=
-              Finset.sum_congr rfl fun a _ =>
-                (reynoldsLinearMap_mul_right_of_fixed hG (l a) a.property).symm
-      _ = reynoldsLinearMap G hG (∑ a ∈ l.support, l a * (a : A)) := (map_sum _ _ _).symm
-      _ = reynoldsLinearMap G hG (x : A) := by rw [hsum]
-      _ = (x : A) := reynoldsLinearMap_eq_self_of_fixed hG x.property
-  have hx_eq : x = ∑ a ∈ l.support,
-      (⟨reynoldsLinearMap G hG (l a), reynoldsLinearMap_mem_fixedSubmodule hG (l a)⟩ :
-        FixedPoints.subalgebra R A G) * a := by
-    apply Subtype.ext
-    rw [← Subalgebra.coe_val, map_sum]
-    simpa only [Subalgebra.coe_val, MulMemClass.coe_mul] using hrey.symm
-  rw [hx_eq]
-  exact I.sum_mem fun a ha => I.mul_mem_left _ (hl (Finset.mem_coe.2 ha))
+  refine le_antisymm (fun x hx => ?_) Ideal.le_comap_map
+  let r (y : A) : FixedPoints.subalgebra R A G :=
+    ⟨reynoldsLinearMap G hG y, reynoldsLinearMap_mem_fixedSubmodule hG y⟩
+  have h : ∀ c : A, r (c * x) ∈ I := Submodule.span_induction
+    (s := (FixedPoints.subalgebra R A G).val.toRingHom '' I) (p := fun y _ => ∀ c, r (c * y) ∈ I)
+    (fun | _, ⟨a, ha, rfl⟩ => fun c =>
+      (Subtype.ext (reynoldsLinearMap_mul_right_of_fixed hG c a.property) :
+      r (c * a) = r c * a) ▸ I.mul_mem_left _ ha)
+    (fun c => (Subtype.ext (by simp [r]) : r (c * 0) = 0) ▸ I.zero_mem)
+    (fun y z _ _ hy hz c => (Subtype.ext (by simp [r, mul_add]) :
+      r (c * (y + z)) = r (c * y) + r (c * z)) ▸ I.add_mem (hy c) (hz c))
+    (fun d _ _ hy c => by simpa [smul_eq_mul, mul_assoc] using hy (c * d)) hx
+  exact (Subtype.ext (by simp [r, reynoldsLinearMap_eq_self_of_fixed hG x.property]) :
+    r (1 * x) = x) ▸ h 1
 
 end AlgebraReynolds
 
@@ -299,34 +259,32 @@ theorem renameReynolds_apply (act : G →* Equiv.Perm V) (hG : IsUnit (Fintype.c
     renameReynolds act hG P = C ((hG.unit⁻¹ : Rˣ) : R) * ∑ g : G, rename (act g) P := by
   rfl
 
-omit [Fintype G] in
-private theorem rename_comp_act (act : G →* Equiv.Perm V) (g h : G) (P : MvPolynomial V R) :
-    rename (act g) (rename (act h) P) = rename (act (g * h)) P := by
-  rw [rename_rename, map_mul]
-  rfl
-
 /-- Every polynomial produced by `renameReynolds` is fixed under every `act g`. -/
 @[simp]
 theorem rename_renameReynolds (act : G →* Equiv.Perm V) (hG : IsUnit (Fintype.card G : R))
     (g : G) (P : MvPolynomial V R) :
     rename (act g) (renameReynolds act hG P) = renameReynolds act hG P := by
   rw [renameReynolds_apply, map_mul, rename_C, map_sum]
-  exact congrArg _ (sum_orbit_left (fun k => rename (act k)) (rename_comp_act act) g P)
+  simpa [rename_rename, ← Equiv.Perm.coe_mul, ← map_mul] using
+    congrArg (C ((hG.unit⁻¹ : Rˣ) : R) * ·)
+      (Equiv.sum_comp (Equiv.mulLeft g) fun k => rename (act k) P)
 
 /-- `renameReynolds` is constant on `G`-orbits. -/
 @[simp]
 theorem renameReynolds_rename (act : G →* Equiv.Perm V) (hG : IsUnit (Fintype.card G : R))
     (g : G) (P : MvPolynomial V R) :
     renameReynolds act hG (rename (act g) P) = renameReynolds act hG P := by
-  rw [renameReynolds_apply, renameReynolds_apply]
-  exact congrArg _ (sum_orbit_right (fun k => rename (act k)) (rename_comp_act act) g P)
+  simpa [renameReynolds_apply, rename_rename, ← Equiv.Perm.coe_mul, ← map_mul] using
+    congrArg (C ((hG.unit⁻¹ : Rˣ) : R) * ·)
+      (Equiv.sum_comp (Equiv.mulRight g) fun k => rename (act k) P)
 
 /-- `renameReynolds` fixes every `G`-invariant polynomial. -/
 theorem renameReynolds_eq_self_of_fixed (act : G →* Equiv.Perm V)
     (hG : IsUnit (Fintype.card G : R)) {P : MvPolynomial V R}
     (hP : ∀ g : G, rename (act g) P = P) : renameReynolds act hG P = P := by
-  rw [renameReynolds_apply, sum_fixed_eq_card_smul (R := R) hP, smul_eq_C_mul, ← mul_assoc,
-    ← map_mul, inv_unit_mul_self hG, map_one, one_mul]
+  simp only [renameReynolds_apply, hP, Finset.sum_const, Finset.card_univ,
+    ← Nat.cast_smul_eq_nsmul R, smul_eq_C_mul, ← mul_assoc, ← map_mul,
+    hG.unit_spec ▸ hG.unit.inv_mul, map_one, one_mul]
 
 /-- `renameReynolds` does not increase `totalDegree`. -/
 theorem totalDegree_renameReynolds_le (act : G →* Equiv.Perm V)
@@ -339,11 +297,8 @@ theorem IsHomogeneous.renameReynolds (act : G →* Equiv.Perm V)
     (hG : IsUnit (Fintype.card G : R)) {P : MvPolynomial V R} {d : ℕ}
     (hP : P.IsHomogeneous d) :
     (Cslib.Circuits.Arithmetic.renameReynolds act hG P).IsHomogeneous d := by
-  rw [renameReynolds_apply]
-  have hsum : (∑ g : G, MvPolynomial.rename (act g) P).IsHomogeneous d :=
-    IsHomogeneous.sum _ _ _ fun g _ =>
-      MvPolynomial.IsHomogeneous.rename_isHomogeneous (f := act g) hP
-  simpa only [zero_add] using (isHomogeneous_C V ((hG.unit⁻¹ : Rˣ) : R)).mul hsum
+  simpa only [renameReynolds_apply, zero_add] using (isHomogeneous_C V ((hG.unit⁻¹ : Rˣ) : R)).mul
+    (IsHomogeneous.sum _ _ _ fun g _ => hP.rename_isHomogeneous (f := act g))
 
 /-- **Circuit-size bound for Reynolds averaging**: if `P` is computed within `s` arithmetic
 circuit nodes, its `G`-average `renameReynolds act hG P` is computed within
@@ -352,13 +307,10 @@ theorem ComputedWithin.renameReynolds (act : G →* Equiv.Perm V)
     (hG : IsUnit (Fintype.card G : R)) {P : MvPolynomial V R} {s : ℕ}
     (hP : ComputedWithin P s) :
     ComputedWithin (Cslib.Circuits.Arithmetic.renameReynolds act hG P)
-      (Fintype.card G * (s + 1) + 3) := by
-  rw [renameReynolds_apply]
-  have hsum :
-      ComputedWithin (∑ g : G, MvPolynomial.rename (act g) P) (Fintype.card G * (s + 1) + 1) := by
-    simpa only [Finset.card_univ] using
-      ComputedWithin.sum (Finset.univ : Finset G) (fun g _ => hP.rename (act g))
-  exact ((computedWithin_C ((hG.unit⁻¹ : Rˣ) : R)).mul hsum).mono (by omega)
+      (Fintype.card G * (s + 1) + 3) :=
+  ((computedWithin_C ((hG.unit⁻¹ : Rˣ) : R)).mul <| by
+    simpa only [Finset.card_univ] using ComputedWithin.sum univ fun g _ => hP.rename (act g)).mono
+    (by omega)
 
 end RenameReynolds
 
@@ -426,7 +378,7 @@ private theorem ofNodupFun_comp {F : List (MvPolynomial V R)} (hF : F.Nodup)
     ofNodupFun varAct hclosed g (ofNodupFun varAct hclosed h i) =
       ofNodupFun varAct hclosed (g * h) i :=
   (List.Nodup.get_inj_iff hF).1 <| by
-    rw [ofNodupFun_spec, ofNodupFun_spec, ofNodupFun_spec, rename_rename, map_mul]
+    simp only [ofNodupFun_spec, rename_rename, map_mul]
     rfl
 
 private theorem ofNodupFun_one {F : List (MvPolynomial V R)} (hF : F.Nodup)
@@ -434,8 +386,7 @@ private theorem ofNodupFun_one {F : List (MvPolynomial V R)} (hF : F.Nodup)
     (hclosed : ∀ (g : G) (p : MvPolynomial V R), p ∈ F → rename (varAct g) p ∈ F)
     (i : Fin F.length) : ofNodupFun varAct hclosed 1 i = i :=
   (List.Nodup.get_inj_iff hF).1 <| by
-    rw [ofNodupFun_spec, map_one]
-    exact AlgHom.congr_fun rename_id (F.get i)
+    simp only [ofNodupFun_spec, map_one, Equiv.Perm.coe_one, rename_id, AlgHom.id_apply]
 
 /-- Automatic `AxiomSymmetry` constructor for any duplicate-free (`F.Nodup`) list of polynomials
 closed setwise under `rename (varAct g)`. -/
@@ -459,57 +410,31 @@ noncomputable def AxiomSymmetry.ofNodup {F : List (MvPolynomial V R)} (hF : F.No
 /-- `substZero` is `G`-equivariant with respect to any `AxiomSymmetry G F`. -/
 theorem AxiomSymmetry.substZero_rename {F : List (MvPolynomial V R)} (S : AxiomSymmetry G F)
     (g : G) (P : MvPolynomial (V ⊕ Fin F.length) R) :
-    substZero (rename (S.certAct g) P) = rename (S.varAct g) (substZero P) := by
-  induction P using MvPolynomial.induction_on with
-  | C a => simp [substZero]
-  | add p q ihp ihq =>
-    simp only [substZero, map_add] at ihp ihq ⊢
-    rw [ihp, ihq]
-  | mul_X p u ih =>
-    simp only [substZero, map_mul, rename_X, aeval_X] at ih ⊢
-    rw [ih]
-    cases u <;> simp
+    substZero (rename (S.certAct g) P) = rename (S.varAct g) (substZero P) :=
+  AlgHom.congr_fun (MvPolynomial.algHom_ext
+    (f := (aeval (Sum.elim X 0)).comp (rename (S.certAct g)))
+    (g := (rename (S.varAct g)).comp (aeval (Sum.elim X 0))) fun u => by cases u <;> simp) P
 
 /-- `substAxioms F` is `G`-equivariant with respect to any `AxiomSymmetry G F`. -/
 theorem AxiomSymmetry.substAxioms_rename {F : List (MvPolynomial V R)} (S : AxiomSymmetry G F)
     (g : G) (P : MvPolynomial (V ⊕ Fin F.length) R) :
-    substAxioms F (rename (S.certAct g) P) = rename (S.varAct g) (substAxioms F P) := by
-  induction P using MvPolynomial.induction_on with
-  | C a => simp [substAxioms]
-  | add p q ihp ihq =>
-    simp only [substAxioms, map_add] at ihp ihq ⊢
-    rw [ihp, ihq]
-  | mul_X p u ih =>
-    simp only [substAxioms, map_mul, rename_X, aeval_X] at ih ⊢
-    rw [ih]
-    cases u with
-    | inl v => simp
-    | inr i => simp only [AxiomSymmetry.certAct_inr, Sum.elim_inr, S.rename_get g i]
+    substAxioms F (rename (S.certAct g) P) = rename (S.varAct g) (substAxioms F P) :=
+  AlgHom.congr_fun (MvPolynomial.algHom_ext
+    (f := (aeval (Sum.elim X F.get)).comp (rename (S.certAct g)))
+    (g := (rename (S.varAct g)).comp (aeval (Sum.elim X F.get))) fun u => by
+      cases u <;> simp only [AlgHom.comp_apply, rename_X, certAct_inl, certAct_inr, aeval_X,
+        Sum.elim_inl, Sum.elim_inr, S.rename_get]) P
 
 /-- Permuting certificate variables along `S.certAct g` preserves `IsLinearInAxioms`. -/
 theorem AxiomSymmetry.isLinearInAxioms_rename {F : List (MvPolynomial V R)}
     (S : AxiomSymmetry G F) (g : G) {P : MvPolynomial (V ⊕ Fin F.length) R}
     (hP : IsLinearInAxioms P) : IsLinearInAxioms (rename (S.certAct g) P) := by
-  classical
   intro d hd
-  have hcoeff : (rename (S.certAct g) P).coeff d ≠ 0 := mem_support_iff.1 hd
-  rw [P.as_sum, map_sum, coeff_sum] at hcoeff
-  obtain ⟨e, he, hne⟩ := Finset.exists_ne_zero_of_sum_ne_zero hcoeff
-  rw [rename_monomial, coeff_monomial] at hne
-  split_ifs at hne with hed
-  · subst hed
-    have hsum : (∑ i : Fin F.length, Finsupp.mapDomain (S.certAct g) e (Sum.inr i)) =
-        ∑ i : Fin F.length, e (Sum.inr ((S.axAct g).symm i)) := by
-      refine Finset.sum_congr rfl fun i _ => ?_
-      have harg : (Sum.inr i : V ⊕ Fin F.length) = S.certAct g (Sum.inr ((S.axAct g).symm i)) := by
-        simp
-      rw [harg]
-      exact Finsupp.mapDomain_apply_of_injective (S.certAct g).injective e
-        (Sum.inr ((S.axAct g).symm i))
-    rw [hsum, Function.Bijective.sum_comp (S.axAct g).symm.bijective
-      (fun j : Fin F.length => e (Sum.inr j))]
-    exact hP e he
-  · exact absurd rfl hne
+  have he : d.equivMapDomain (S.certAct g).symm ∈ P.support := mem_support_iff.2 <| by
+    rw [← coeff_rename_mapDomain (S.certAct g) (S.certAct g).injective,
+      ← Finsupp.equivMapDomain_eq_mapDomain]
+    simpa [← Finsupp.equivMapDomain_trans] using mem_support_iff.1 hd
+  simpa [Equiv.sum_comp (S.axAct g) fun i => d (Sum.inr i)] using hP _ he
 
 section FiniteSymmetry
 
@@ -520,10 +445,8 @@ theorem AxiomSymmetry.substZero_renameReynolds {F : List (MvPolynomial V R)}
     (S : AxiomSymmetry G F) (hG : IsUnit (Fintype.card G : R))
     (P : MvPolynomial (V ⊕ Fin F.length) R) :
     substZero (renameReynolds S.certAct hG P) = renameReynolds S.varAct hG (substZero P) := by
-  rw [renameReynolds_apply, renameReynolds_apply, substZero, map_mul, aeval_C, algebraMap_eq,
-    map_sum]
-  congr 1
-  exact Finset.sum_congr rfl fun g _ => S.substZero_rename g P
+  simp only [renameReynolds_apply, substZero, map_mul, aeval_C, algebraMap_eq, map_sum]
+  exact congrArg _ <| Finset.sum_congr rfl fun g _ => S.substZero_rename g P
 
 /-- `substAxioms F` commutes with `renameReynolds S.certAct hG`. -/
 theorem AxiomSymmetry.substAxioms_renameReynolds {F : List (MvPolynomial V R)}
@@ -531,19 +454,15 @@ theorem AxiomSymmetry.substAxioms_renameReynolds {F : List (MvPolynomial V R)}
     (P : MvPolynomial (V ⊕ Fin F.length) R) :
     substAxioms F (renameReynolds S.certAct hG P) =
       renameReynolds S.varAct hG (substAxioms F P) := by
-  rw [renameReynolds_apply, renameReynolds_apply, substAxioms, map_mul, aeval_C, algebraMap_eq,
-    map_sum]
-  congr 1
-  exact Finset.sum_congr rfl fun g _ => S.substAxioms_rename g P
+  simp only [renameReynolds_apply, substAxioms, map_mul, aeval_C, algebraMap_eq, map_sum]
+  exact congrArg _ <| Finset.sum_congr rfl fun g _ => S.substAxioms_rename g P
 
 /-- Reynolds averaging along `S.certAct` preserves `IsLinearInAxioms` (`IPS_LIN`). -/
 theorem AxiomSymmetry.isLinearInAxioms_renameReynolds {F : List (MvPolynomial V R)}
     (S : AxiomSymmetry G F) (hG : IsUnit (Fintype.card G : R))
     {P : MvPolynomial (V ⊕ Fin F.length) R} (hP : IsLinearInAxioms P) :
-    IsLinearInAxioms (renameReynolds S.certAct hG P) := by
-  rw [renameReynolds_apply]
-  refine IsLinearInAxioms.C_mul _ ?_
-  exact Finset.sum_induction _ IsLinearInAxioms (fun _ _ => IsLinearInAxioms.add)
+    IsLinearInAxioms (renameReynolds S.certAct hG P) :=
+  IsLinearInAxioms.C_mul _ <| Finset.sum_induction _ _ (fun _ _ => IsLinearInAxioms.add)
     isLinearInAxioms_zero fun g _ => S.isLinearInAxioms_rename g hP
 
 /-- **Equivariant `IPS` proof reduction**: if `C` is an `IPS` proof of a `G`-invariant target `q`
@@ -559,20 +478,14 @@ theorem AxiomSymmetry.exists_invariant_ips_proof {F : List (MvPolynomial V R)}
       (∀ g : G, rename (S.certAct g) C'.poly = C'.poly) ∧
       C'.degree ≤ C.degree ∧
       C'.size ≤ Fintype.card G * (C.size + 1) + 3 := by
-  have hcw : ComputedWithin C.poly C.size :=
-    (exists_certificate_iff_computedWithin C.poly C.size).1 ⟨C, rfl, le_rfl⟩
-  obtain ⟨C', hC'poly, hC'size⟩ :=
-    (exists_certificate_iff_computedWithin (renameReynolds S.certAct hG C.poly)
-      (Fintype.card G * (C.size + 1) + 3)).2 (hcw.renameReynolds S.certAct hG)
-  refine ⟨C', ⟨?_, ?_⟩, hC'poly, fun g => ?_, ?_, hC'size⟩
-  · rw [hC'poly, S.substZero_renameReynolds hG, hC.1,
-      renameReynolds_eq_self_of_fixed S.varAct hG (fun g => map_zero _)]
-  · rw [hC'poly, S.substAxioms_renameReynolds hG, hC.2,
-      renameReynolds_eq_self_of_fixed S.varAct hG hq]
-  · rw [hC'poly, rename_renameReynolds]
-  · change C'.poly.totalDegree ≤ C.poly.totalDegree
-    rw [hC'poly]
-    exact totalDegree_renameReynolds_le S.certAct hG C.poly
+  obtain ⟨C', hC'poly, hC'size⟩ := (exists_certificate_iff_computedWithin _ _).2 <|
+    ((exists_certificate_iff_computedWithin _ _).1 ⟨C, rfl, le_rfl⟩).renameReynolds S.certAct hG
+  refine ⟨C', ⟨?_, ?_⟩, hC'poly, fun g => by simp [hC'poly],
+    show C'.poly.totalDegree ≤ C.poly.totalDegree from
+      hC'poly.symm ▸ totalDegree_renameReynolds_le S.certAct hG C.poly, hC'size⟩
+  · simp [hC'poly, S.substZero_renameReynolds, hC.1,
+      renameReynolds_eq_self_of_fixed S.varAct hG fun _ => map_zero _]
+  · simp [hC'poly, S.substAxioms_renameReynolds, hC.2, renameReynolds_eq_self_of_fixed _ _ hq]
 
 /-- **Equivariant `IPS` refutation reduction**: every `IPS` refutation `C` of a `G`-symmetric
 system `F` averages (when `(|G| : R)` is invertible) to a `G`-invariant `IPS` refutation `C'` of
@@ -601,108 +514,7 @@ theorem AxiomSymmetry.exists_invariant_ips_linearRefutation {F : List (MvPolynom
       C'.degree ≤ C.degree ∧
       C'.size ≤ Fintype.card G * (C.size + 1) + 3 := by
   obtain ⟨C', href, hpoly, hinv, hdeg, hsize⟩ := S.exists_invariant_ips_refutation hG hC.1
-  refine ⟨C', ⟨href, ?_⟩, hpoly, hinv, hdeg, hsize⟩
-  rw [hpoly]
-  exact S.isLinearInAxioms_renameReynolds hG hC.2
-
-private noncomputable def nsAvg {F : List (MvPolynomial V R)} (S : AxiomSymmetry G F)
-    (hG : IsUnit (Fintype.card G : R)) (P : Fin F.length → MvPolynomial V R) (i : Fin F.length) :
-    MvPolynomial V R :=
-  C ((hG.unit⁻¹ : Rˣ) : R) * ∑ g : G, rename (S.varAct g) (P ((S.axAct g).symm i))
-
-private theorem isProof_nsAvg {F : List (MvPolynomial V R)} (S : AxiomSymmetry G F)
-    (hG : IsUnit (Fintype.card G : R)) {P : Fin F.length → MvPolynomial V R}
-    {q : MvPolynomial V R} (hP : NS.IsProof F P q) (hq : ∀ g : G, rename (S.varAct g) q = q) :
-    NS.IsProof F (nsAvg S hG P) q := by
-  change (∑ i : Fin F.length, F.get i * nsAvg S hG P i) = q
-  have hstep :
-      (∑ i : Fin F.length, F.get i * nsAvg S hG P i) =
-        C ((hG.unit⁻¹ : Rˣ) : R) *
-          ∑ g : G, ∑ i : Fin F.length,
-            F.get i * rename (S.varAct g) (P ((S.axAct g).symm i)) := by
-    simp only [nsAvg, mul_left_comm (F.get _), ← Finset.mul_sum]
-    congr 1
-    simp only [Finset.mul_sum]
-    exact Finset.sum_comm
-  have hinner : ∀ g : G,
-      (∑ i : Fin F.length, F.get i * rename (S.varAct g) (P ((S.axAct g).symm i))) = q := by
-    intro g
-    rw [← Function.Bijective.sum_comp (S.axAct g).bijective
-      (fun i => F.get i * rename (S.varAct g) (P ((S.axAct g).symm i)))]
-    have hterm :
-        (∑ j : Fin F.length, F.get (S.axAct g j) * rename (S.varAct g) (P j)) =
-          rename (S.varAct g) (∑ j : Fin F.length, F.get j * P j) := by
-      rw [map_sum]
-      exact Finset.sum_congr rfl fun j _ => by rw [map_mul, S.rename_get g j]
-    simp only [Equiv.symm_apply_apply]
-    rw [hterm, hP, hq g]
-  have hsum :
-      (∑ g : G, ∑ i : Fin F.length, F.get i * rename (S.varAct g) (P ((S.axAct g).symm i))) =
-        C (Fintype.card G : R) * q := by
-    calc
-      _ = ∑ _ : G, q := Finset.sum_congr rfl fun g _ => hinner g
-      _ = Fintype.card G • q := by rw [Finset.sum_const, Finset.card_univ]
-      _ = (Fintype.card G : R) • q := (Nat.cast_smul_eq_nsmul R (Fintype.card G) q).symm
-      _ = C (Fintype.card G : R) * q := smul_eq_C_mul q _
-  have hinv : ((hG.unit⁻¹ : Rˣ) : R) * (Fintype.card G : R) = 1 := by
-    simpa only [hG.unit_spec] using hG.unit.inv_mul
-  rw [hstep, hsum, ← mul_assoc, ← map_mul, hinv, map_one, one_mul]
-
-private theorem nsAvg_equivariant {F : List (MvPolynomial V R)} (S : AxiomSymmetry G F)
-    (hG : IsUnit (Fintype.card G : R)) (P : Fin F.length → MvPolynomial V R) (g : G)
-    (i : Fin F.length) :
-    nsAvg S hG P (S.axAct g i) = rename (S.varAct g) (nsAvg S hG P i) := by
-  simp only [nsAvg, map_mul, rename_C, map_sum]
-  congr 1
-  symm
-  have hrew :
-      (∑ h : G, rename (S.varAct g) (rename (S.varAct h) (P ((S.axAct h).symm i)))) =
-        ∑ h : G, rename (S.varAct (g * h)) (P ((S.axAct (g * h)).symm (S.axAct g i))) := by
-    refine Finset.sum_congr rfl fun h _ => ?_
-    rw [rename_rename, map_mul, map_mul]
-    have hidx : (S.axAct g * S.axAct h).symm (S.axAct g i) = (S.axAct h).symm i := by
-      rw [← Equiv.Perm.inv_def, mul_inv_rev, Equiv.Perm.coe_mul, Function.comp_apply]
-      simp only [Equiv.Perm.inv_def, Equiv.symm_apply_apply]
-    rw [hidx]
-    rfl
-  rw [hrew]
-  exact Function.Bijective.sum_comp (Group.mulLeft_bijective g)
-    (fun k : G => rename (S.varAct k) (P ((S.axAct k).symm (S.axAct g i))))
-
-private theorem degree_nsAvg_le {F : List (MvPolynomial V R)} (S : AxiomSymmetry G F)
-    (hG : IsUnit (Fintype.card G : R)) (P : Fin F.length → MvPolynomial V R) :
-    NS.degree F (nsAvg S hG P) ≤ NS.degree F P := by
-  rw [NS.degree_le_iff]
-  intro i hi
-  have hdeg_i : (nsAvg S hG P i).totalDegree ≤
-      Finset.univ.sup fun g : G => (P ((S.axAct g).symm i)).totalDegree := by
-    total_degree [nsAvg]
-    exact Finset.le_sup (f := fun g : G => (P ((S.axAct g).symm i)).totalDegree) (Finset.mem_univ _)
-  have hne : ∃ g : G, P ((S.axAct g).symm i) ≠ 0 := by
-    by_contra! hall
-    exact hi (by simp only [nsAvg, hall, map_zero, Finset.sum_const_zero, mul_zero])
-  have hdeg_term : ∀ g : G, P ((S.axAct g).symm i) ≠ 0 →
-      (F.get i).totalDegree + (P ((S.axAct g).symm i)).totalDegree ≤ NS.degree F P := by
-    intro g hg
-    have hFdeg : (F.get i).totalDegree ≤ (F.get ((S.axAct g).symm i)).totalDegree := by
-      have heq : F.get i = rename (S.varAct g) (F.get ((S.axAct g).symm i)) := by
-        rw [S.rename_get, Equiv.apply_symm_apply]
-      total_degree [heq]
-    exact (Nat.add_le_add_right hFdeg _).trans
-      (NS.degree_le_iff.1 le_rfl ((S.axAct g).symm i) hg)
-  have hbound : (Finset.univ.sup fun g : G => (P ((S.axAct g).symm i)).totalDegree) ≤
-      NS.degree F P - (F.get i).totalDegree := by
-    refine Finset.sup_le fun g _ => ?_
-    by_cases hg : P ((S.axAct g).symm i) = 0
-    · simp [hg]
-    · have h := hdeg_term g hg
-      omega
-  obtain ⟨g₀, hg₀⟩ := hne
-  have hle := hdeg_term g₀ hg₀
-  have hsum_le : (F.get i).totalDegree + (nsAvg S hG P i).totalDegree ≤
-      (F.get i).totalDegree + (NS.degree F P - (F.get i).totalDegree) :=
-    Nat.add_le_add_left (hdeg_i.trans hbound) _
-  omega
+  exact ⟨C', ⟨href, hpoly ▸ S.isLinearInAxioms_renameReynolds hG hC.2⟩, hpoly, hinv, hdeg, hsize⟩
 
 /-- **Equivariant Nullstellensatz multiplier reduction**: any Nullstellensatz proof
 `∑ i, F.get i * P i = q` of a `G`-invariant target `q` averages (when `(|G| : R)` is invertible)
@@ -715,8 +527,34 @@ theorem AxiomSymmetry.exists_equivariant_ns_proof {F : List (MvPolynomial V R)}
     ∃ P' : Fin F.length → MvPolynomial V R,
       NS.IsProof F P' q ∧
       (∀ (g : G) (i : Fin F.length), P' (S.axAct g i) = rename (S.varAct g) (P' i)) ∧
-      NS.degree F P' ≤ NS.degree F P :=
-  ⟨nsAvg S hG P, isProof_nsAvg S hG hP hq, nsAvg_equivariant S hG P, degree_nsAvg_le S hG P⟩
+      NS.degree F P' ≤ NS.degree F P := by
+  let P' i := C ((hG.unit⁻¹ : Rˣ) : R) * ∑ g : G, rename (S.varAct g) (P ((S.axAct g).symm i))
+  refine ⟨P', ?_, ?_, ?_⟩
+  · rw [← renameReynolds_eq_self_of_fixed S.varAct hG hq, renameReynolds_apply]
+    simp only [NS.IsProof, P', mul_left_comm (F.get _), ← Finset.mul_sum]
+    refine congrArg _ <| (Finset.sum_congr rfl fun i _ => Finset.mul_sum _ _ _).trans <|
+      Finset.sum_comm.trans <| Finset.sum_congr rfl fun g _ =>
+        (Equiv.sum_comp (S.axAct g) _).symm.trans <| by
+          simpa only [Equiv.symm_apply_apply, ← S.rename_get, ← map_mul, ← map_sum] using
+            congrArg (rename (S.varAct g)) hP
+  · intro g i
+    simp only [P', map_mul, rename_C, map_sum, rename_rename]
+    refine congrArg _ <| (Equiv.sum_comp (Equiv.mulLeft g) fun k =>
+      rename (S.varAct k) (P ((S.axAct k).symm (S.axAct g i)))).symm.trans <|
+      Finset.sum_congr rfl fun h _ => by simp [Equiv.Perm.mul_def]
+  · refine NS.degree_le_iff.2 fun i hi => ?_
+    have hterm (g : G) (hg : P ((S.axAct g).symm i) ≠ 0) :
+        (F.get i).totalDegree + (P ((S.axAct g).symm i)).totalDegree ≤ NS.degree F P :=
+      (Nat.add_le_add_right (by simpa only [S.rename_get, Equiv.apply_symm_apply] using
+            totalDegree_rename_le (S.varAct g) (F.get ((S.axAct g).symm i))) _).trans
+        (NS.degree_le_iff.1 le_rfl _ hg)
+    obtain ⟨g₀, hg₀⟩ := Classical.not_forall.1 fun h : ∀ g, P ((S.axAct g).symm i) = 0 =>
+      hi (by simp [P', h])
+    refine (Nat.add_le_add_left ?_ _).trans_eq
+      (Nat.add_sub_of_le <| (Nat.le_add_right _ _).trans (hterm g₀ hg₀))
+    total_degree
+    exact (Classical.em _).elim (fun hg => by simp [hg])
+      fun hg => Nat.le_sub_of_add_le' (hterm _ hg)
 
 end FiniteSymmetry
 
@@ -734,33 +572,22 @@ private def algFPHPVarAct (m n : ℕ) :
   map_one' := by ext p <;> rfl
   map_mul' g h := by ext p <;> rfl
 
-private theorem rename_algPHPPigeonPoly (σ : Equiv.Perm (Fin m)) (τ : Equiv.Perm (Fin n))
-    (i : Fin m) :
-    rename (Equiv.prodCongr σ τ) (algPHPPigeonPoly (R := R) i) =
-      algPHPPigeonPoly (R := R) (σ i) := by
-  simp only [algPHPPigeonPoly, sumEqOnePoly, map_sub, map_one, map_sum, rename_X,
-    Equiv.prodCongr_apply]
-  congr 1
-  exact Function.Bijective.sum_comp τ.bijective (fun j : Fin n => X (σ i, j))
-
 private theorem algFPHP_closed_under_symm (g : Equiv.Perm (Fin m) × Equiv.Perm (Fin n))
     {p : MvPolynomial (Fin m × Fin n) R} (hp : p ∈ algFPHP m n R) :
     rename (algFPHPVarAct m n g) p ∈ algFPHP m n R := by
-  rcases mem_algFPHP.1 hp with h | ⟨v, rfl⟩
-  · rcases mem_algFPHPConstraints.1 h with ⟨i, rfl⟩ | ⟨i, j, j', hjj', rfl⟩ |
-        ⟨i, i', j, hii', rfl⟩
-    · rw [algFPHPVarAct, MonoidHom.coe_mk, OneHom.coe_mk, rename_algPHPPigeonPoly]
-      exact algPHP_sublist_algFPHP.subset (algPHPPigeonPoly_mem_algPHP (g.1 i))
-    · simp only [algFPHPVarAct, MonoidHom.coe_mk, OneHom.coe_mk, map_mul, rename_X,
-        Equiv.prodCongr_apply]
-      exact algPHPFunctionalityAxiom_mem_algFPHP (g.1 i) (g.2.injective.ne hjj'.ne)
-    · simp only [algFPHPVarAct, MonoidHom.coe_mk, OneHom.coe_mk, map_mul, rename_X,
-        Equiv.prodCongr_apply]
-      exact algPHP_sublist_algFPHP.subset (algPHPHoleAxiom_mem_algPHP (g.1.injective.ne hii'.ne)
-        (g.2 j))
-  · simp only [boolAxiom, algFPHPVarAct, MonoidHom.coe_mk, OneHom.coe_mk, map_sub, map_pow,
-      rename_X, Equiv.prodCongr_apply]
-    exact algPHP_sublist_algFPHP.subset (boolAxiom_mem_algPHP (g.1 v.1, g.2 v.2))
+  rcases mem_algFPHP.1 hp with h | ⟨⟨i, j⟩, rfl⟩
+  · rcases mem_algFPHPConstraints.1 h with ⟨i, rfl⟩ | ⟨i, j, j', hjj', rfl⟩ | ⟨i, i', j, hii', rfl⟩
+    · refine (?_ : rename (algFPHPVarAct m n g) (algPHPPigeonPoly (R := R) i) =
+          algPHPPigeonPoly (g.1 i)) ▸
+        algPHP_sublist_algFPHP.subset (algPHPPigeonPoly_mem_algPHP _)
+      simpa [algFPHPVarAct, algPHPPigeonPoly, sumEqOnePoly, map_sum] using
+        Equiv.sum_comp g.2 fun j : Fin n => (X (g.1 i, j) : MvPolynomial (Fin m × Fin n) R)
+    · simpa [algFPHPVarAct] using
+        algPHPFunctionalityAxiom_mem_algFPHP (R := R) (g.1 i) (g.2.injective.ne hjj'.ne)
+    · simpa [algFPHPVarAct] using algPHP_sublist_algFPHP.subset
+        (algPHPHoleAxiom_mem_algPHP (R := R) (g.1.injective.ne hii'.ne) (g.2 j))
+  · simpa [algFPHPVarAct, boolAxiom] using
+      algPHP_sublist_algFPHP.subset (boolAxiom_mem_algPHP (R := R) (g.1 i, g.2 j))
 
 /-- Canonical `S_m × S_n` symmetry of `algFPHP m n R` over every commutative ring `R` and all
 `m, n : ℕ`. -/
@@ -797,13 +624,8 @@ noncomputable def algFPHPSymmetry (m n : ℕ) (R : Type*) [CommRing R] :
 theorem algFPHPSymmetry_varAct_apply (m n : ℕ) (R : Type*) [CommRing R]
     (g : Equiv.Perm (Fin m) × Equiv.Perm (Fin n)) (p : Fin m × Fin n) :
     (algFPHPSymmetry m n R).varAct g p = (g.1 p.1, g.2 p.2) := by
-  classical
-  unfold algFPHPSymmetry
+  dsimp only [algFPHPSymmetry]
   split_ifs <;> rfl
-
-private theorem card_perm_prod (m n : ℕ) :
-    Fintype.card (Equiv.Perm (Fin m) × Equiv.Perm (Fin n)) = m.factorial * n.factorial := by
-  rw [Fintype.card_prod, Fintype.card_perm, Fintype.card_perm, Fintype.card_fin, Fintype.card_fin]
 
 /-- **`S_m × S_n`-invariant `IPS` refutation reduction for `algFPHP m n R`**: whenever
 `((m.factorial * n.factorial : ℕ) : R)` is invertible (e.g., over any field of characteristic `0`
@@ -819,10 +641,9 @@ theorem exists_symm_invariant_ips_refutation_algFPHP
         rename ((algFPHPSymmetry m n R).certAct g) C'.poly = C'.poly) ∧
       C'.degree ≤ C.degree ∧
       C'.size ≤ m.factorial * n.factorial * (C.size + 1) + 3 := by
-  have hcard := card_perm_prod m n
-  obtain ⟨C', href, _, hinv, hdeg, hsize⟩ :=
-    (algFPHPSymmetry m n R).exists_invariant_ips_refutation (hcard ▸ hunit) hC
-  exact ⟨C', href, hinv, hdeg, hcard ▸ hsize⟩
+  obtain ⟨C', href, _, hinv, hdeg, hsize⟩ := (algFPHPSymmetry m n R).exists_invariant_ips_refutation
+    (by simpa [Fintype.card_perm] using hunit) hC
+  exact ⟨C', href, hinv, hdeg, by simpa [Fintype.card_perm] using hsize⟩
 
 /-- **`S_m × S_n`-invariant `IPS_LIN` refutation reduction for `algFPHP m n R`**: linear-in-axioms
 variant of `exists_symm_invariant_ips_refutation_algFPHP`. -/
@@ -836,10 +657,10 @@ theorem exists_symm_invariant_ips_linearRefutation_algFPHP
         rename ((algFPHPSymmetry m n R).certAct g) C'.poly = C'.poly) ∧
       C'.degree ≤ C.degree ∧
       C'.size ≤ m.factorial * n.factorial * (C.size + 1) + 3 := by
-  have hcard := card_perm_prod m n
   obtain ⟨C', href, _, hinv, hdeg, hsize⟩ :=
-    (algFPHPSymmetry m n R).exists_invariant_ips_linearRefutation (hcard ▸ hunit) hC
-  exact ⟨C', href, hinv, hdeg, hcard ▸ hsize⟩
+    (algFPHPSymmetry m n R).exists_invariant_ips_linearRefutation
+    (by simpa [Fintype.card_perm] using hunit) hC
+  exact ⟨C', href, hinv, hdeg, by simpa [Fintype.card_perm] using hsize⟩
 
 end AlgFPHPSymmetry
 
