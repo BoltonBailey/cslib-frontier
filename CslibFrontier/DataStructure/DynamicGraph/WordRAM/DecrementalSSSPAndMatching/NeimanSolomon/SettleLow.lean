@@ -11,7 +11,6 @@ public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAn
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
-import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
@@ -53,6 +52,14 @@ open scoped Cslib.WordRAM
 
 /-! ### Markov Low-Degree Mate Lemma and Matching Transitions -/
 
+/-- Local `simp` equation peeling a single `base + a.val` memory update queried at `base + b.val`
+without invoking `omega` on surrounding Word-RAM state. -/
+@[local simp]
+private theorem update_add_finVal {n : ℕ} {f : ℕ → ℕ} {base : ℕ}
+    {a b : Fin n} {v : ℕ} :
+    Function.update f (base + a.val) v (base + b.val) = if b = a then v else f (base + b.val) := by
+  simp [Function.update_apply, Fin.val_inj]
+
 /-- Markov/pigeonhole lemma on vertex degrees: if `mCur ≤ 2 * mEpoch`, `delta = √(2 * mEpoch) + 1`,
 `deg(u) > 2 * delta`, and every neighbor `a` of `u` is matched (`mate a = some b`), then within the
 first `2 * delta + 1` entries of `adjLists u` there is a neighbor `a` with `deg(mate a) < delta`. -/
@@ -82,32 +89,23 @@ theorem nsMarkov_low_deg {n mCap base : ℕ}
     | none => u
     | some e => if h.val % 2 = 0 then e.hi else e.lo
   let bOf (h : Fin (2 * mCap)) : Fin n := (mate (tgt h)).getD u
+  have hmate_of {h} (hm : h ∈ L) : ∃ e w b, handles ⟨h.val / 2, by omega⟩ = some e ∧
+      w = (if h.val % 2 = 0 then e.hi else e.lo) ∧ mate w = some b ∧ bOf h = b := by
+    have hm' := List.mem_of_mem_take hm
+    obtain ⟨e, w, hopt, hw, _, _, _, _⟩ := nsHeTo_of_adjOwner hG ((hDll.mem_iff u h).mp hm')
+    obtain ⟨b, hmw⟩ := Option.isSome_iff_exists.mp (hall_m h hm' e w hopt hw)
+    exact ⟨e, w, b, hopt, hw, hmw, by simp [bOf, tgt, hopt, ← hw, hmw]⟩
   -- Distinct half-edges in `L` yield distinct neighbors and hence distinct mates.
   have hb_inj : ∀ h₁ ∈ L, ∀ h₂ ∈ L, bOf h₁ = bOf h₂ → h₁ = h₂ := by
     intro h₁ hm₁ h₂ hm₂ heq
-    have ho1 : nsAdjOwner handles h₁ = some u := (hDll.mem_iff u h₁).mp (List.mem_of_mem_take hm₁)
-    have ho2 : nsAdjOwner handles h₂ = some u := (hDll.mem_iff u h₂).mp (List.mem_of_mem_take hm₂)
-    obtain ⟨e₁, w₁, hopt1, hw1, _, _, _, _⟩ := nsHeTo_of_adjOwner hG ho1
-    obtain ⟨e₂, w₂, hopt2, hw2, _, _, _, _⟩ := nsHeTo_of_adjOwner hG ho2
-    have hm1 := hall_m h₁ (List.mem_of_mem_take hm₁) e₁ w₁ hopt1 hw1
-    have hm2 := hall_m h₂ (List.mem_of_mem_take hm₂) e₂ w₂ hopt2 hw2
-    cases hmw1 : mate w₁ with
-    | none => simp [hmw1] at hm1
-    | some b₁ =>
-      cases hmw2 : mate w₂ with
-      | none => simp [hmw2] at hm2
-      | some b₂ =>
-        have hb1 : bOf h₁ = b₁ := by simp [bOf, tgt, hopt1, ← hw1, hmw1]
-        have hb2 : bOf h₂ = b₂ := by simp [bOf, tgt, hopt2, ← hw2, hmw2]
-        rw [hb1, hb2] at heq
-        subst heq
-        have hw_eq : w₁ = w₂ := by
-          have s1 := hM.mate_symm w₁ b₁ hmw1
-          have s2 := hM.mate_symm w₂ b₁ hmw2
-          rw [s1, Option.some.injEq] at s2
-          exact s2
-        exact nsAdjHalfEdge_tgt_inj hG hDll (List.mem_of_mem_take hm₁) (List.mem_of_mem_take hm₂)
-          (by simp [hopt1, hopt2, ← hw1, ← hw2, hw_eq])
+    obtain ⟨e₁, w₁, b₁, hopt1, hw1, hmw1, hb1⟩ := hmate_of hm₁
+    obtain ⟨e₂, w₂, b₂, hopt2, hw2, hmw2, hb2⟩ := hmate_of hm₂
+    rw [hb1, hb2] at heq
+    subst heq
+    have hw_eq : w₁ = w₂ := Option.some.inj
+      ((hM.mate_symm w₁ b₁ hmw1).symm.trans (hM.mate_symm w₂ b₁ hmw2))
+    exact nsAdjHalfEdge_tgt_inj hG hDll (List.mem_of_mem_take hm₁) (List.mem_of_mem_take hm₂)
+      (by simp [hopt1, hopt2, ← hw1, ← hw2, hw_eq])
   by_contra hno
   push Not at hno
   let B : Finset (Fin n) := L.toFinset.image bOf
@@ -118,16 +116,9 @@ theorem nsMarkov_low_deg {n mCap base : ℕ}
   have hBdeg : ∀ b ∈ B, x.regs nsDelta ≤ nsDegOf n base x b := by
     intro b hb
     obtain ⟨h, hm, rfl⟩ := Finset.mem_image.mp hb
-    have hmL : h ∈ L := List.mem_toFinset.mp hm
-    have ho : nsAdjOwner handles h = some u := (hDll.mem_iff u h).mp (List.mem_of_mem_take hmL)
-    obtain ⟨e, w, hopt, hw, _, _, _, _⟩ := nsHeTo_of_adjOwner hG ho
-    have hms := hall_m h (List.mem_of_mem_take hmL) e w hopt hw
-    cases hmw : mate w with
-    | none => simp [hmw] at hms
-    | some b₀ =>
-      have : bOf h = b₀ := by simp [bOf, tgt, hopt, ← hw, hmw]
-      rw [this]
-      exact hno h hmL e w b₀ hopt hw hmw
+    obtain ⟨e, w, b₀, hopt, hw, hmw, hb0⟩ := hmate_of (List.mem_toFinset.mp hm)
+    rw [hb0]
+    exact hno h (List.mem_toFinset.mp hm) e w b₀ hopt hw hmw
   have hsum_ge : k * x.regs nsDelta ≤ ∑ v : Fin n, nsDegOf n base x v := by
     calc k * x.regs nsDelta
         = ∑ _b ∈ B, x.regs nsDelta := by rw [Finset.sum_const, hBcard, smul_eq_mul]
@@ -151,57 +142,34 @@ theorem nsUnmatch_mateInv {n mCap base : ℕ}
   have hba := hM.mate_symm a b hab
   have hab_ne : a ≠ b := fun e => hM.mate_irrefl a (e ▸ hab)
   let m' := Function.update (Function.update mate a none) b none
+  have hm'_some {u v} (huv : m' u = some v) : u ≠ a ∧ u ≠ b ∧ mate u = some v := by
+    rcases eq_or_ne u b with rfl | hub
+    · simp [m'] at huv
+    · rcases eq_or_ne u a with rfl | hua
+      · simp [m', hub] at huv
+      · exact ⟨hua, hub, by simpa [m', hub, hua] using huv⟩
   refine ⟨nsMateOf_update_pair hM.mate_eq hma hmb hmo, ?_, ?_, ?_, ?_⟩
   · have hrestore : Function.update (Function.update m' a (some b)) b (some a) = mate := by
-      funext u
-      by_cases h1 : u = b
-      · subst h1
-        simp [hba]
-      · by_cases h2 : u = a
-        · subst h2
-          simp [h1, hab]
-        · simp [m', h1, h2]
+      dsimp only [m']
+      rw [Function.update_comm hab_ne.symm, Function.update_idem, Function.update_idem,
+        ← hab, Function.update_eq_self, ← hba, Function.update_eq_self]
     have hfilt := hrestore ▸ filter_isSome_update_pair m' (some b) (some a) rfl rfl
     have hna : a ∉ Finset.univ.filter fun u : Fin n => (m' u).isSome := by simp [m', hab_ne]
     have hnb : b ∉ Finset.univ.filter fun u : Fin n => (m' u).isSome := by simp [m']
     have hm0 := hM.matchCnt_eq
-    rw [hfilt] at hm0
+    rw [hfilt, Finset.card_insert_of_notMem (by simp [hab_ne.symm, hnb]),
+      Finset.card_insert_of_notMem hna] at hm0
     change 2 * y.regs nsMatchCnt = (Finset.univ.filter fun u : Fin n => (m' u).isSome).card
-    finset_card
+    rw [hmc, Nat.mul_sub, hm0]
+    exact Nat.add_sub_cancel _ 2
   · intro u v huv
-    by_cases h1 : u = b
-    · subst h1
-      simp at huv
-    · by_cases h2 : u = a
-      · subst h2
-        simp [h1] at huv
-      · simp only [Function.update_of_ne h1, Function.update_of_ne h2] at huv
-        have hvu := hM.mate_symm u v huv
-        have hv1 : v ≠ b := fun e => by
-          rw [e, hba, Option.some.injEq] at hvu
-          exact h2 hvu.symm
-        have hv2 : v ≠ a := fun e => by
-          rw [e, hab, Option.some.injEq] at hvu
-          exact h1 hvu.symm
-        simp [hv1, hv2, hvu]
-  · intro u hu
-    by_cases h1 : u = b
-    · subst h1
-      simp at hu
-    · by_cases h2 : u = a
-      · subst h2
-        simp [h1] at hu
-      · simp only [Function.update_of_ne h1, Function.update_of_ne h2] at hu
-        exact hM.mate_irrefl u hu
-  · intro u v hlt huv
-    by_cases h1 : u = b
-    · subst h1
-      simp at huv
-    · by_cases h2 : u = a
-      · subst h2
-        simp [h1] at huv
-      · simp only [Function.update_of_ne h1, Function.update_of_ne h2] at huv
-        exact hM.mate_mem u v hlt huv
+    obtain ⟨hua, hub, huv'⟩ := hm'_some huv
+    have hvu := hM.mate_symm u v huv'
+    have hv1 : v ≠ b := fun e => hua (Option.some.inj ((e ▸ hvu).symm.trans hba))
+    have hv2 : v ≠ a := fun e => hub (Option.some.inj ((e ▸ hvu).symm.trans hab))
+    update_simp using hvu
+  · exact fun u hu => hM.mate_irrefl u (hm'_some hu).2.2
+  · exact fun u v hlt huv => hM.mate_mem u v hlt (hm'_some huv).2.2
 
 theorem nsSwap_mateInv {n mCap base : ℕ}
     {handles : Fin mCap → Option (UndirectedEdge n)} {mate : Fin n → Option (Fin n)}
@@ -215,10 +183,7 @@ theorem nsSwap_mateInv {n mCap base : ℕ}
     (Function.update (Function.update (Function.update mate u (some a)) a (some u)) b none) y := by
   have hba := hM.mate_symm a b hab
   have hab_ne : a ≠ b := fun e => hM.mate_irrefl a (e ▸ hab)
-  have hub_ne : u ≠ b := fun e => by
-    subst e
-    rw [hba] at hu
-    cases hu
+  have hub_ne : u ≠ b := fun e => by simp [e, hba] at hu
   have hmt_pos : 0 < x.regs nsMatchCnt := by
     have hmem : a ∈ Finset.univ.filter fun v : Fin n => (mate v).isSome := by simp [hab]
     have := Finset.card_pos.mpr ⟨a, hmem⟩
@@ -227,18 +192,12 @@ theorem nsSwap_mateInv {n mCap base : ℕ}
   -- Factor the swap as unmatching `(a, b)` followed by matching `(u, a)`.
   let xm : Data rNS :=
     ((x.write (base + a.val) 0).write (base + b.val) 0).set nsMatchCnt (x.regs nsMatchCnt - 1)
-  have hMm : NSMateInv n mCap base handles (Function.update (Function.update mate a none) b none)
-    xm := nsUnmatch_mateInv hab hM (by simp [xm])
-      (by
-        have := Fin.val_ne_of_ne hab_ne
-        simp [xm, Data.write_mem,
-          Function.update_of_ne (by omega : base + a.val ≠ base + b.val)])
-      (by simp [xm, Data.write_mem])
-      (fun v hva hvb => by
-        have := Fin.val_ne_of_ne hva
-        have := Fin.val_ne_of_ne hvb
-        update_simp [xm, Data.write_mem])
-  have hM2 := nsMatchPair_mateInv hua (by simp [hub_ne, hua, hu]) (by simp [hab_ne]) he1 hMm
+  have hMm := nsUnmatch_mateInv (y := xm) hab hM (by simp [xm])
+    (by simp [xm, Data.write_mem, hab_ne])
+    (by simp [xm, Data.write_mem])
+    (fun v hva hvb => by simp [xm, Data.write_mem, hva, hvb])
+  have hM2 := nsMatchPair_mateInv (y := y) hua (by simp [hub_ne, hua, hu]) (by simp [hab_ne]) he1
+    hMm
     (by
       simp only [xm, Data.set_regs_self]
       omega)
@@ -246,24 +205,10 @@ theorem nsSwap_mateInv {n mCap base : ℕ}
       by_cases hvb : v = b
       · subst hvb
         simp [xm, Data.write_mem, hmb]
-      · have := Fin.val_ne_of_ne hva
-        have := Fin.val_ne_of_ne hvb
-        update_simp [xm, Data.write_mem] using hmo v hvu hva hvb)
-  have hfeq : Function.update
-    (Function.update (Function.update (Function.update mate a none) b none) u (some a)) a (some u) =
-      Function.update (Function.update (Function.update mate u (some a)) a (some u)) b none := by
-    funext v
-    by_cases h1 : v = a
-    · subst h1
-      simp [hab_ne]
-    · by_cases h2 : v = u
-      · subst h2
-        simp [h1, hub_ne]
-      · by_cases h3 : v = b
-        · subst h3
-          simp [h1, h2]
-        · simp [h1, h2, h3]
-  exact hfeq ▸ hM2
+      · simp [xm, Data.write_mem, hva, hvb, hmo v hvu hva hvb])
+  rw [Function.update_comm hub_ne.symm, Function.update_comm hab_ne.symm,
+    Function.update_comm hua.symm, Function.update_idem] at hM2
+  exact hM2
 
 private theorem nsAugment_mateInv {n mCap base : ℕ}
     {handles : Fin mCap → Option (UndirectedEdge n)} {mate : Fin n → Option (Fin n)}
@@ -281,68 +226,27 @@ private theorem nsAugment_mateInv {n mCap base : ℕ}
     u (some a)) a (some u)) b (some fb)) fb (some b)) y := by
   have hba := hM.mate_symm a b hab
   have hab_ne : a ≠ b := fun e => hM.mate_irrefl a (e ▸ hab)
-  have hub_ne : u ≠ b := fun e => by
-    subst e
-    rw [hba] at hu
-    cases hu
-  have haf_ne : a ≠ fb := fun e => by
-    subst e
-    rw [hab] at hfb
-    cases hfb
+  have hub_ne : u ≠ b := fun e => by simp [e, hba] at hu
+  have haf_ne : a ≠ fb := fun e => by simp [← e, hab] at hfb
   let xm : Data rNS :=
     ((x.write (base + u.val) (a.val + 1)).write (base + a.val) (u.val + 1)).write (base + b.val) 0
   have hMs := nsSwap_mateInv (y := xm) hua hu hab he1 hM rfl
-    (by
-      have := Fin.val_ne_of_ne hua
-      have := Fin.val_ne_of_ne hub_ne
-      dsimp only [xm]
-      wram_simp)
-    (by
-      have := Fin.val_ne_of_ne hab_ne
-      dsimp only [xm]
-      wram_simp)
-    (by
-      dsimp only [xm]
-      wram_simp)
-    (fun v hvu hva hvb => by
-      have := Fin.val_ne_of_ne hvu
-      have := Fin.val_ne_of_ne hva
-      have := Fin.val_ne_of_ne hvb
-      dsimp only [xm]
-      wram_simp)
+    (by simp [xm, Data.write_mem, hua, hub_ne])
+    (by simp [xm, Data.write_mem, hab_ne])
+    (by simp [xm, Data.write_mem])
+    (fun v hvu hva hvb => by simp [xm, Data.write_mem, hvu, hva, hvb])
   have hM2 := nsMatchPair_mateInv (y := y) hbf
     (by simp) (by simp [hbf.symm, haf_ne.symm, huf.symm, hfb]) he2 hMs
     hmc hmb hmf (fun v hvb hvf => by
       by_cases hva : v = a
       · subst hva
-        have := Fin.val_ne_of_ne hab_ne
-        dsimp only [xm]
-        wram_simp [hma]
+        simp [xm, Data.write_mem, hab_ne, hma]
       · by_cases hvu : v = u
         · subst hvu
-          have := Fin.val_ne_of_ne hua
-          have := Fin.val_ne_of_ne hub_ne
-          dsimp only [xm]
-          wram_simp [hmu]
-        · have := Fin.val_ne_of_ne hvu
-          have := Fin.val_ne_of_ne hva
-          have := Fin.val_ne_of_ne hvb
-          dsimp only [xm]
-          wram_simp [hmo v hvu hva hvb hvf])
-  have hfeq : Function.update
-    (Function.update (Function.update (Function.update (Function.update mate
-      u (some a)) a (some u)) b none) b (some fb)) fb (some b) =
-      Function.update (Function.update (Function.update (Function.update mate
-      u (some a)) a (some u)) b (some fb)) fb (some b) := by
-    funext v
-    by_cases h1 : v = fb
-    · subst h1
-      simp
-    · by_cases h2 : v = b
-      · subst h2
-        simp [h1]
-      · simp [h1, h2]
-  exact hfeq ▸ hM2
+          simp [xm, Data.write_mem, hua, hub_ne, hmu]
+        · simp [xm, Data.write_mem, hvu, hva, hvb, hmo v hvu hva hvb hvf])
+  rw [Function.update_idem] at hM2
+  exact hM2
 
 theorem nsActive_no_len3_of_zero_free {n mCap : ℕ}
     {handles : Fin mCap → Option (UndirectedEdge n)} {vfree : Fin n → Bool}
@@ -357,6 +261,41 @@ theorem nsActive_no_len3_of_zero_free {n mCap : ℕ}
   rw [UndirectedEdge.mkUnordered_eq_minmax hne h1]
   exact hm1
 
+/-- Matching a pair `(a, b)` where at least one endpoint has no `vfree`-neighbor cannot introduce a
+length-3 augmenting path among `vfree` vertices. -/
+private theorem nsActive_no_len3_update_pair {n mCap : ℕ}
+    {handles : Fin mCap → Option (UndirectedEdge n)} {mate : Fin n → Option (Fin n)}
+    {vfree : Fin n → Bool} {a b : Fin n}
+    (hno3 : ∀ c d, mate c = some d → ∀ fu fv, fu ≠ fv → vfree fu = true → vfree fv = true →
+      ∀ h1 : min fu c < max fu c, (∃ eid, handles eid = some ⟨min fu c, max fu c, h1⟩) →
+      ∀ h2 : min fv d < max fv d, ¬∃ eid, handles eid = some ⟨min fv d, max fv d, h2⟩)
+    (h0 : (∀ (f : Fin n) (hne : f ≠ a), vfree f = true →
+        ¬∃ eid, handles eid = some (UndirectedEdge.mkUnordered f a hne)) ∨
+      (∀ (f : Fin n) (hne : f ≠ b), vfree f = true →
+        ¬∃ eid, handles eid = some (UndirectedEdge.mkUnordered f b hne)))
+    (c d : Fin n)
+    (hcd : Function.update (Function.update mate a (some b)) b (some a) c = some d)
+    (fu fv : Fin n) (hne : fu ≠ fv) (hfu : vfree fu = true) (hfv : vfree fv = true)
+    (h1 : min fu c < max fu c) (hm1 : ∃ eid, handles eid = some ⟨min fu c, max fu c, h1⟩)
+    (h2 : min fv d < max fv d) : ¬∃ eid, handles eid = some ⟨min fv d, max fv d, h2⟩ := by
+  intro hm2
+  by_cases hcb : c = b
+  · subst hcb
+    simp only [Function.update_self, Option.some.injEq] at hcd
+    subst hcd
+    rcases h0 with ha0 | hb0
+    · exact nsActive_no_len3_of_zero_free ha0 c fv fu hfv h2 hm2
+    · exact nsActive_no_len3_of_zero_free hb0 a fu fv hfu h1 hm1
+  · by_cases hca : c = a
+    · subst hca
+      simp only [Function.update_of_ne hcb, Function.update_self, Option.some.injEq] at hcd
+      subst hcd
+      rcases h0 with ha0 | hb0
+      · exact nsActive_no_len3_of_zero_free ha0 b fu fv hfu h1 hm1
+      · exact nsActive_no_len3_of_zero_free hb0 c fv fu hfv h2 hm2
+    · update_simp at hcd
+      exact hno3 c d hcd fu fv hne hfu hfv h1 hm1 h2 hm2
+
 private theorem nsActive_mem_adjLists_of_edge {n mCap base : ℕ}
     {handles : Fin mCap → Option (UndirectedEdge n)}
     {adjLists : Fin n → List (Fin (2 * mCap))} {x : Data rNS}
@@ -368,25 +307,16 @@ private theorem nsActive_mem_adjLists_of_edge {n mCap base : ℕ}
     a = (if h.val % 2 = 0 then (UndirectedEdge.mkUnordered u a hne).hi
     else (UndirectedEdge.mkUnordered u a hne).lo) := by
   by_cases hlt : u < a
-  · refine ⟨⟨2 * eid.val, by omega⟩, (hDll.mem_iff u _).mpr ?_, ?_, ?_⟩
-    · simp [nsAdjOwner, heid, UndirectedEdge.mkUnordered, hlt]
-    · have hdiv : (⟨(2 * eid.val) / 2, by omega⟩ : Fin mCap) = eid := Fin.ext (by
-        dsimp
-        omega)
-      rw [hdiv]
-      exact heid
-    · simp [UndirectedEdge.mkUnordered, hlt]
-  · refine ⟨⟨2 * eid.val + 1, by omega⟩, (hDll.mem_iff u _).mpr ?_, ?_, ?_⟩
-    · have hdiv : (⟨(2 * eid.val + 1) / 2, by omega⟩ : Fin mCap) = eid := Fin.ext (by
-        dsimp
-        omega)
-      simp [nsAdjOwner, hdiv, heid, UndirectedEdge.mkUnordered, hlt]
-    · have hdiv : (⟨(2 * eid.val + 1) / 2, by omega⟩ : Fin mCap) = eid := Fin.ext (by
-        dsimp
-        omega)
-      rw [hdiv]
-      exact heid
-    · simp [UndirectedEdge.mkUnordered, hlt]
+  · have hdiv : (⟨(2 * eid.val) / 2, by omega⟩ : Fin mCap) = eid := Fin.ext (by simp)
+    exact ⟨⟨2 * eid.val, by omega⟩, (hDll.mem_iff u _).mpr (by
+      simp [nsAdjOwner, heid, UndirectedEdge.mkUnordered, hlt]),
+      hdiv ▸ heid, by simp [UndirectedEdge.mkUnordered, hlt]⟩
+  · have hdiv : (⟨(2 * eid.val + 1) / 2, by omega⟩ : Fin mCap) = eid := Fin.ext (by
+      change (2 * eid.val + 1) / 2 = eid.val
+      omega)
+    exact ⟨⟨2 * eid.val + 1, by omega⟩, (hDll.mem_iff u _).mpr (by
+      simp [nsAdjOwner, hdiv, heid, UndirectedEdge.mkUnordered, hlt]),
+      hdiv ▸ heid, by simp [UndirectedEdge.mkUnordered, hlt]⟩
 
 /-! ### Direct Free-Neighbor Match and Low-Degree Adjacency Scan -/
 
@@ -407,36 +337,18 @@ private theorem NSActiveInv.matchWithFree {n mCap w base : ℕ}
   refine nsActiveInv_mk hby hbr hdel hle1 hreg hGy hMy (fun v => ?_) (fun p hp => ?_)
     (fun a b hab ha hb =>
       hlen1 a b hab (nsUpdate_false_true ha).left (nsUpdate_false_true hb).left)
-    (fun a b hab fu fv hne hfu hfv h1 hm1 h2 hm2 => ?_)
-  · by_cases hvw : v = w₀
-    · subst hvw
-      simp
-    · by_cases hvu : v = u
-      · subst hvu
-        simp [hvw, hu_vf]
-      · simp only [Function.update_of_ne hvw, Function.update_of_ne hvu]
-        rw [hvf v]
-        simp [hvu]
+    (nsActive_no_len3_update_pair
+      (fun c d hcd fu fv hne hfu hfv =>
+        hlen3 c d hcd fu fv hne (nsUpdate_false_true hfu).left (nsUpdate_false_true hfv).left)
+      (Or.inr fun f hne hf => hlen1 f w₀ hne (nsUpdate_false_true hf).left hvf_w))
+  · rcases eq_or_ne v w₀ with rfl | hvw
+    · simp
+    · rcases eq_or_ne v u with rfl | hvu
+      · simp [hvw, hu_vf]
+      · simp [hvw, hvu, hvf v]
   · have hpu : p ≠ u := fun e => hun (e ▸ hp)
-    have hpw : p ≠ w₀ := fun e => by
-      subst e
-      exact ((hvf p).mp hvf_w).right (Finset.mem_insert_of_mem hp)
+    have hpw : p ≠ w₀ := fun e => ((hvf w₀).mp hvf_w).right (Finset.mem_insert_of_mem (e ▸ hp))
     simp [hpw, hpu, hpm p (Finset.mem_insert_of_mem hp)]
-  · obtain ⟨hf1, _⟩ := nsUpdate_false_true hfu
-    obtain ⟨hf2, _⟩ := nsUpdate_false_true hfv
-    have hw0 : ∀ (f : Fin n) (hne' : f ≠ w₀), vfree f = true →
-        ¬∃ eid, handles eid = some (UndirectedEdge.mkUnordered f w₀ hne') :=
-      fun f hne' hf => hlen1 f w₀ hne' hf hvf_w
-    by_cases ha1 : a = w₀
-    · subst ha1
-      exact nsActive_no_len3_of_zero_free hw0 b fu fv hf1 h1 hm1
-    · by_cases ha2 : a = u
-      · subst ha2
-        simp only [Function.update_of_ne ha1, Function.update_self, Option.some.injEq] at hab
-        subst hab
-        exact nsActive_no_len3_of_zero_free hw0 a fv fu hf2 h2 hm2
-      · simp only [Function.update_of_ne ha1, Function.update_of_ne ha2] at hab
-        exact hlen3 a b hab fu fv hne hf1 hf2 h1 hm1 h2 hm2
 
 theorem nsSettleLow_posFree_exec {n mCap w base degB : ℕ}
     (hSpace : Fits w (base + neimanSolomonSpace n mCap)) (hVal : Fits w (4 * n + 4 * mCap + 32))
@@ -535,29 +447,15 @@ private theorem NSActiveInv.matchPending {n mCap w base : ℕ}
   obtain ⟨_, hu_vf⟩ := nsActiveInv_insert_head hA
   obtain ⟨_, hbr, hdel, hle1, _, _, hvf, hpm, hlen1, hlen3⟩ := hA
   refine nsActiveInv_mk hby hbr hdel hle1 hreg hGy hMy (fun v => ?_) (fun p hp => ?_) hlen1
-    (fun c d hcd fu fv hne hfu hfv h1 hm1 h2 hm2 => ?_)
-  · by_cases hv1 : v = a₀
-    · subst hv1
-      simp [ha0_vf]
-    · by_cases hv2 : v = u
-      · subst hv2
-        simp [hv1, hu_vf]
-      · simp only [Function.update_of_ne hv1, Function.update_of_ne hv2]
-        rw [hvf v]
-        simp [hv1, hv2]
+    (nsActive_no_len3_update_pair hlen3 (Or.inl hu_no_free))
+  · rcases eq_or_ne v a₀ with rfl | hv1
+    · simp [ha0_vf]
+    · rcases eq_or_ne v u with rfl | hv2
+      · simp [hv1, hu_vf]
+      · simp [hv1, hv2, hvf v]
   · have hp1 : p ≠ a₀ := (Finset.mem_erase.mp hp).left
     have hp2 : p ≠ u := fun e => hun (e ▸ (Finset.mem_erase.mp hp).right)
     simp [hp1, hp2, hpm p (Finset.mem_insert_of_mem (Finset.mem_erase.mp hp).right)]
-  · by_cases hc1 : c = a₀
-    · subst hc1
-      simp only [Function.update_self, Option.some.injEq] at hcd
-      subst hcd
-      exact nsActive_no_len3_of_zero_free hu_no_free c fv fu hfv h2 hm2
-    · by_cases hc2 : c = u
-      · subst hc2
-        exact nsActive_no_len3_of_zero_free hu_no_free d fu fv hfu h1 hm1
-      · simp only [Function.update_of_ne hc1, Function.update_of_ne hc2] at hcd
-        exact hlen3 c d hcd fu fv hne hfu hfv h1 hm1 h2 hm2
 
 theorem NSMateInv.mem_ne_zero_of_some {n mCap base : ℕ}
     {handles : Fin mCap → Option (UndirectedEdge n)} {mate : Fin n → Option (Fin n)}
@@ -634,10 +532,7 @@ private theorem nsSettleLowBody_matchPend_step {n mCap w base : ℕ}
   have hh0_lt := h₀.isLt
   have ha0_lt := a₀.isLt
   have hma0_m : z.mem (base + a₀.val) = 0 := by
-    rw [hS.mem]
-    have := hM.mate_eq a₀
-    rw [hma0] at this
-    exact this
+    simpa [nsMateOf, hma0, hS.mem] using hM.mate_eq a₀
   refine WP.exists_execWithin (WP.bounded hS.bnd ?_)
   wram_exec [nsSettleLowBody, hbrz.regs_oneP, hbrz.regs_heToBase, hbrz.regs_mateBase,
     hbrz.regs_zeroP, ht1_eq, show z.mem (base + 5 * n + 2 * mCap + h₀.val) = a₀.val from
@@ -652,9 +547,8 @@ private theorem nsSettleLowBody_matchPend_step {n mCap w base : ℕ}
       subst hz₁
       simp (disch := first | decide | omega) only [nsSet_regs_of_gt]
       exact hS.regs i hi
-    have hm1_x : z₁.mem = x.mem := (by
-      rw [hz₁]
-      wram_simp : z₁.mem = z.mem).trans hS.mem
+    have hm1_x : z₁.mem = x.mem := by
+      simp only [hz₁, Data.set_mem, hS.mem]
     have hbr1 : NSBaseRegs n mCap base z₁ := nsBaseRegs_of_eq hbr (fun i hi => hreg1 i (by omega))
     have hM1 : NSMateInv n mCap base handles mate z₁ :=
       nsMateInv_of_mem (hreg1 nsMatchCnt (by decide)) (fun a _ _ => congrFun hm1_x a) hM
@@ -706,116 +600,31 @@ private theorem NSActiveInv.augmentLen3 {n mCap w base : ℕ}
       (Function.update vfree fb false) restP y := by
   obtain ⟨_, hu_vf⟩ := nsActiveInv_insert_head hA
   obtain ⟨_, hbr, hdel, hle1, _, hM, hvf, hpm, hlen1, hlen3⟩ := hA
-  let vf' := Function.update vfree fb false
-  have hsub_vf : ∀ f, vf' f = true → vfree f = true ∧ f ≠ fb := fun f hf => by
-    by_cases hff : f = fb
-    · subst hff
-      simp [vf'] at hf
-    · simp only [vf', Function.update_of_ne hff] at hf
-      exact ⟨hf, hff⟩
-  refine nsActiveInv_mk hby hbr hdel hle1 hreg hGy hMy (fun v => ?_) (fun p hp => ?_)
-    (fun c d hcd hc hd => hlen1 c d hcd (hsub_vf c hc).left (hsub_vf d hd).left)
-    (fun c d hcd fu fv hne hfu hfv h1 hm1 h2 hm2 => ?_)
-  · have hba0 := hM.mate_symm a₀ b₀ hma0
-    by_cases hv1 : v = fb
-    · subst hv1
-      simp
-    · by_cases hv2 : v = b₀
-      · subst hv2
-        have : vfree v = false := by
-          cases hv : vfree v with
-          | false => rfl
-          | true =>
-            have := ((hvf v).mp hv).left
-            rw [hba0] at this
-            cases this
-        simp [hv1, this]
-      · by_cases hv3 : v = a₀
-        · subst hv3
-          simp [hv1, hv2, ha0_vf]
-        · by_cases hv4 : v = u
-          · subst hv4
-            simp [hv1, hv2, hv3, hu_vf]
-          · update_simp
-            rw [hvf v]
-            simp [hv4]
-  · have hpu : p ≠ u := fun e => hun (e ▸ hp)
-    have hpm0 : mate p = none := hpm p (Finset.mem_insert_of_mem hp)
-    have hpa : p ≠ a₀ := fun e => by
-      rw [e, hma0] at hpm0
-      cases hpm0
-    have hpb : p ≠ b₀ := fun e => by
-      rw [e, hM.mate_symm a₀ b₀ hma0] at hpm0
-      cases hpm0
-    have hpf : p ≠ fb := fun e => by
-      subst e
-      exact ((hvf p).mp hvf_fb).right (Finset.mem_insert_of_mem hp)
-    simp [hpf, hpb, hpa, hpu, hpm0]
-  · obtain ⟨hf1, _⟩ := hsub_vf fu hfu
-    obtain ⟨hf2, _⟩ := hsub_vf fv hfv
-    have hfb0 : ∀ (f : Fin n) (hne' : f ≠ fb), vfree f = true →
-        ¬∃ eid, handles eid = some (UndirectedEdge.mkUnordered f fb hne') :=
-      fun f hne' hf => hlen1 f fb hne' hf hvf_fb
-    by_cases hc1 : c = fb
-    · subst hc1
-      exact nsActive_no_len3_of_zero_free hfb0 d fu fv hf1 h1 hm1
-    · by_cases hc2 : c = b₀
-      · subst hc2
-        simp only [Function.update_of_ne hc1, Function.update_self, Option.some.injEq] at hcd
-        subst hcd
-        exact nsActive_no_len3_of_zero_free hfb0 c fv fu hf2 h2 hm2
-      · by_cases hc3 : c = a₀
-        · subst hc3
-          rw [Function.update_of_ne hc1, Function.update_of_ne hc2, Function.update_self,
-            Option.some.injEq] at hcd
-          subst hcd
-          exact nsActive_no_len3_of_zero_free hu_no_free c fv fu hf2 h2 hm2
-        · by_cases hc4 : c = u
-          · subst hc4
-            exact nsActive_no_len3_of_zero_free hu_no_free d fu fv hf1 h1 hm1
-          · update_simp at hcd
-            exact hlen3 c d hcd fu fv hne hf1 hf2 h1 hm1 h2 hm2
-
-private theorem nsSettleLow_augment_vals_ne {n mCap base : ℕ}
-    {handles : Fin mCap → Option (UndirectedEdge n)} {mate : Fin n → Option (Fin n)}
-    {u a₀ b₀ fb : Fin n} {x : Data rNS} (hM : NSMateInv n mCap base handles mate x)
-    (ha0_ne : a₀ ≠ u) (hfb_ne : fb ≠ b₀) (huf_ne : u ≠ fb)
-    (hu_mate : mate u = none) (hma0 : mate a₀ = some b₀) (hfb_mate : mate fb = none) :
-    a₀.val ≠ u.val ∧ fb.val ≠ b₀.val ∧ u.val ≠ fb.val ∧ a₀.val ≠ b₀.val ∧ u.val ≠ b₀.val ∧
-      a₀.val ≠ fb.val := by
   have hba0 := hM.mate_symm a₀ b₀ hma0
-  refine ⟨Fin.val_ne_of_ne ha0_ne, Fin.val_ne_of_ne hfb_ne, Fin.val_ne_of_ne huf_ne,
-    Fin.val_ne_of_ne (fun e => hM.mate_irrefl a₀ (e ▸ hma0)),
-    Fin.val_ne_of_ne (fun e => by
-      subst e
-      rw [hba0] at hu_mate
-      cases hu_mate),
-    Fin.val_ne_of_ne (fun e => by
-      subst e
-      rw [hma0] at hfb_mate
-      cases hfb_mate)⟩
-
-private theorem nsSettleLow_augment_mateInv {n mCap base : ℕ}
-    {handles : Fin mCap → Option (UndirectedEdge n)} {mate : Fin n → Option (Fin n)}
-    {u a₀ b₀ fb : Fin n} {x z₁ : Data rNS}
-    (ha0_ne : a₀ ≠ u) (hfb_ne : fb ≠ b₀) (huf_ne : u ≠ fb)
-    (hu_mate : mate u = none) (hma0 : mate a₀ = some b₀) (hfb_mate : mate fb = none)
-    (hedge_ua : ∃ eid, handles eid = some (UndirectedEdge.mkUnordered u a₀ ha0_ne.symm))
-    (hedge_bf : ∃ eid, handles eid = some (UndirectedEdge.mkUnordered fb b₀ hfb_ne))
-    (hM : NSMateInv n mCap base handles mate x)
-    (hmt : z₁.regs nsMatchCnt = x.regs nsMatchCnt + 1)
-    (hmu : z₁.mem (base + u.val) = a₀.val + 1)
-    (hma : z₁.mem (base + a₀.val) = u.val + 1)
-    (hmb : z₁.mem (base + b₀.val) = fb.val + 1)
-    (hmf : z₁.mem (base + fb.val) = b₀.val + 1)
-    (hm_other : ∀ v : Fin n, v ≠ u → v ≠ a₀ → v ≠ b₀ → v ≠ fb →
-      z₁.mem (base + v.val) = x.mem (base + v.val)) :
-    NSMateInv n mCap base handles
-      (Function.update (Function.update (Function.update (Function.update mate
-        u (some a₀)) a₀ (some u)) b₀ (some fb)) fb (some b₀)) z₁ :=
-  nsAugment_mateInv ha0_ne.symm hfb_ne.symm huf_ne hu_mate hma0 hfb_mate hedge_ua
-    ((UndirectedEdge.mkUnordered_symm hfb_ne.symm).symm ▸ hedge_bf)
-    hM hmt hmu hma hmb hmf hm_other
+  refine nsActiveInv_mk hby hbr hdel hle1 hreg hGy hMy (fun v => ?_) (fun p hp => ?_)
+    (fun c d hcd hc hd =>
+      hlen1 c d hcd (nsUpdate_false_true hc).left (nsUpdate_false_true hd).left)
+    (nsActive_no_len3_update_pair
+      (nsActive_no_len3_update_pair
+        (fun c d hcd fu fv hne hfu hfv =>
+          hlen3 c d hcd fu fv hne (nsUpdate_false_true hfu).left (nsUpdate_false_true hfv).left)
+        (Or.inl fun f hne hf => hu_no_free f hne (nsUpdate_false_true hf).left))
+      (Or.inr fun f hne hf => hlen1 f fb hne (nsUpdate_false_true hf).left hvf_fb))
+  · rcases eq_or_ne v fb with rfl | h1
+    · simp
+    · rcases eq_or_ne v b₀ with rfl | h2
+      · simpa [h1, hba0] using hvf v
+      · rcases eq_or_ne v a₀ with rfl | h3
+        · simp [h1, h2, ha0_vf]
+        · rcases eq_or_ne v u with rfl | h4
+          · simp [h1, h2, h3, hu_vf]
+          · simp [h1, h2, h3, h4, hvf v]
+  · have hpm0 : mate p = none := hpm p (Finset.mem_insert_of_mem hp)
+    have hpu : p ≠ u := fun e => hun (e ▸ hp)
+    have hpa : p ≠ a₀ := fun e => by simp [e, hma0] at hpm0
+    have hpb : p ≠ b₀ := fun e => by simp [e, hba0] at hpm0
+    have hpf : p ≠ fb := fun e => ((hvf fb).mp hvf_fb).right (Finset.mem_insert_of_mem (e ▸ hp))
+    simp [hpf, hpb, hpa, hpu, hpm0]
 
 private theorem nsSettleLowBody_augment_step {n mCap w base degB : ℕ}
     (hSpace : Fits w (base + neimanSolomonSpace n mCap)) (hVal : Fits w (4 * n + 4 * mCap + 32))
@@ -847,18 +656,14 @@ private theorem nsSettleLowBody_augment_step {n mCap w base degB : ℕ}
   have ⟨hh0_lt, ha0_lt, hb0_lt, hfb_lt, hhf_lt, hu_lt⟩ : _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ :=
     ⟨h₀.isLt, a₀.isLt, b₀.isLt, fb.isLt, hf.isLt, u.isLt⟩
   have hfb_mate : mate fb = none := ((hvf fb).mp hvf_fb).left
-  have huf_ne : u ≠ fb := fun e => by
-    subst e
-    rw [hu_vf] at hvf_fb
-    cases hvf_fb
+  have huf_ne : u ≠ fb := fun e => by simp [← e, hu_vf] at hvf_fb
   have hmt_le : x.regs nsMatchCnt ≤ n := by
     have := hM.matchCnt_eq
     have : (Finset.univ.filter fun v : Fin n => (mate v).isSome).card ≤ n :=
       (Finset.card_le_univ _).trans (by simp)
     omega
   have hma0_m : z.mem (base + a₀.val) = b₀.val + 1 := by
-    rw [hS.mem]
-    simpa [nsMateOf, hma0] using hM.mate_eq a₀
+    simpa [nsMateOf, hma0, hS.mem] using hM.mate_eq a₀
   have hz_mt : z.regs nsMatchCnt = x.regs nsMatchCnt := hS.regs nsMatchCnt (by decide)
   refine WP.exists_execWithin (WP.bounded hS.bnd ?_)
   wram_exec [nsSettleLowBody, hbrz.regs_oneP, hbrz.regs_heToBase, hbrz.regs_mateBase,
@@ -880,41 +685,34 @@ private theorem nsSettleLowBody_augment_step {n mCap w base degB : ℕ}
       exact hS.regs i hi
     have hbr1 : NSBaseRegs n mCap base z₁ :=
       nsBaseRegs_of_eq hbr (fun i hi => hreg1 i (by omega) (nsReg_ne hi (by decide)))
-    have hm1_hi (a : ℕ) (ha : base + n ≤ a) : z₁.mem a = x.mem a := by
-      subst hz₁
-      wram_simp [hS.mem]
-    have hG1 : NSGraphInv n mCap base handles vfree z₁ :=
-      nsGraphInv_of_mem (hreg1 nsMCur (by decide) (by decide)) (fun a h1 _ => hm1_hi a h1) hG
-    have hne_all := nsSettleLow_augment_vals_ne hM ha0_ne hfb_ne huf_ne hu_mate hma0 hfb_mate
-    have hM1 := nsSettleLow_augment_mateInv (z₁ := z₁) ha0_ne hfb_ne huf_ne hu_mate hma0 hfb_mate
-      hedge_ua hedge_bf hM
-      (by
-        rw [hz₁]
-        wram_simp [hz_mt])
-      (by
-        rw [hz₁]
-        wram_simp [hne_all])
-      (by
-        rw [hz₁]
-        wram_simp [hne_all])
-      (by
-        rw [hz₁]
-        wram_simp [hne_all])
-      (by
-        rw [hz₁]
-        wram_simp [hne_all])
-      (fun v hv1 hv2 hv3 hv4 => by
-        have h1 := Fin.val_ne_of_ne hv1
-        have h2 := Fin.val_ne_of_ne hv2
-        have h3 := Fin.val_ne_of_ne hv3
-        have h4 := Fin.val_ne_of_ne hv4
-        subst hz₁
-        wram_simp [hS.mem, h1, h2, h3, h4])
+    have hz₁_m : z₁.mem = Function.update (Function.update (Function.update (Function.update
+        x.mem (base + u.val) (a₀.val + 1)) (base + a₀.val) (u.val + 1))
+        (base + b₀.val) (fb.val + 1)) (base + fb.val) (b₀.val + 1) := by
+      simp only [hz₁, Data.set_mem, Data.write_mem, hS.mem]
+    have hmt_1 : z₁.regs nsMatchCnt = x.regs nsMatchCnt + 1 := by
+      simp only [hz₁, Data.set_regs_self, hz_mt]
     have ht0_1 : z₁.regs nsT0 = u.val := hz₁.symm ▸ by wram_simp [hS.t0]
+    have ht1_1 : z₁.regs nsT1 = fb.val := hz₁.symm ▸ by wram_simp
+    clear hz₁
+    have hm1_out (a : ℕ) (ha : a < base ∨ base + n ≤ a) : z₁.mem a = x.mem a := by
+      rcases ha with h1 | h2 <;> update_simp [hz₁_m]
+    have hG1 : NSGraphInv n mCap base handles vfree z₁ :=
+      nsGraphInv_of_mem (hreg1 nsMCur (by decide) (by decide))
+        (fun a h1 _ => hm1_out a (Or.inr h1)) hG
+    have hba0 := hM.mate_symm a₀ b₀ hma0
+    have hab_ne : a₀ ≠ b₀ := fun e => hM.mate_irrefl a₀ (e ▸ hma0)
+    have hub_ne : u ≠ b₀ := fun e => by simp [e, hba0] at hu_mate
+    have haf_ne : a₀ ≠ fb := fun e => by simp [← e, hma0] at hfb_mate
+    have hM1 := nsAugment_mateInv (y := z₁) ha0_ne.symm hfb_ne.symm huf_ne hu_mate hma0 hfb_mate
+      hedge_ua ((UndirectedEdge.mkUnordered_symm hfb_ne.symm).symm ▸ hedge_bf) hM hmt_1
+      (by simp [hz₁_m, ha0_ne.symm, hub_ne, huf_ne])
+      (by simp [hz₁_m, hab_ne, haf_ne])
+      (by simp [hz₁_m, hfb_ne.symm])
+      (by simp [hz₁_m])
+      (fun v hv1 hv2 hv3 hv4 => by simp [hz₁_m, hv1, hv2, hv3, hv4])
     -- Remove `fb` from its neighbors' free lists after augmenting along `u - a₀ - b₀ - fb`.
     obtain ⟨z₂, h2_ex, hb2, h2_r, h2_m, h2_G⟩ :=
-      nsFreeToggle_exec false nsT1 (Or.inr rfl) hSpace hVal (u := fb) hbz1 hbr1
-        (hz₁.symm ▸ by wram_simp) hG1 hvf_fb
+      nsFreeToggle_exec false nsT1 (Or.inr rfl) hSpace hVal (u := fb) hbz1 hbr1 ht1_1 hG1 hvf_fb
     have hbr2 : NSBaseRegs n mCap base z₂ :=
       nsBaseRegs_of_eq hbr1 (fun i hi => h2_r i (Or.inl (by omega)))
     obtain ⟨h0_ex, hby, hreg_y⟩ := nsSetT1Zero_exec hb2 hbr2 fun i hi hne =>
@@ -926,7 +724,7 @@ private theorem nsSettleLowBody_augment_step {n mCap w base degB : ℕ}
       ((Data.set_regs_of_ne (by decide) _).trans (h2_r nsMatchCnt (Or.inl (by decide))))
       (fun a _ h2 => h2_m a (Or.inl (by omega))) hM1
     have hdeg_fb : nsDegOf n base z₁ fb ≤ degB :=
-      (hm1_hi _ (by omega)).trans_le (hFreeDeg fb hvf_fb)
+      (hm1_out _ (Or.inr (by omega))).trans_le (hFreeDeg fb hvf_fb)
     exact ⟨by omega, by wram_simp,
       (Data.set_regs_of_ne (by decide) _).trans ((h2_r nsT0 (Or.inr (Or.inl rfl))).trans ht0_1),
       nsBaseRegs_of_eq hbr (fun i hi => hreg_y i (by omega) (nsReg_ne hi (by decide))),
@@ -935,12 +733,11 @@ private theorem nsSettleLowBody_augment_step {n mCap w base degB : ℕ}
       NSFrame.of_reg_mem hreg_y
         (fun v => (h2_m _ (Or.inl (by
           have := v.isLt
-          omega))).trans (hm1_hi _ (by omega)))
-        (fun a h1 h2 => (h2_m a (Or.inr (Or.inl (by omega)))).trans (hm1_hi a (by omega)))
-        (esModifies_trans (fun a ha => by
-          subst hz₁
+          omega))).trans (hm1_out _ (Or.inr (by omega))))
+        (fun a h1 h2 => (h2_m a (Or.inr (Or.inl (by omega)))).trans (hm1_out a (Or.inr (by omega))))
+        (esModifies_trans (fun a ha => hm1_out a (by
           simp only [Block.mem_footprint, Block.Owns, neimanSolomonSpace] at ha
-          wram_simp [hS.mem]) (nsMod_free h2_m))⟩
+          omega)) (nsMod_free h2_m))⟩
 
 private theorem nsSettleLowBody_advance_step {n mCap w base : ℕ}
     (hSpace : Fits w (base + neimanSolomonSpace n mCap))
@@ -962,10 +759,7 @@ private theorem nsSettleLowBody_advance_step {n mCap w base : ℕ}
   have ha0_lt := a₀.isLt
   have hb0_lt := b₀.isLt
   have hma0_m : z.mem (base + a₀.val) = b₀.val + 1 := by
-    rw [hS.mem]
-    have := hM.mate_eq a₀
-    rw [hma0] at this
-    exact this
+    simpa [nsMateOf, hma0, hS.mem] using hM.mate_eq a₀
   refine WP.exists_execWithin (WP.bounded hS.bnd ?_)
   wram_exec [nsSettleLowBody, hbrz.regs_oneP, hbrz.regs_heToBase, hbrz.regs_mateBase,
     hbrz.regs_zeroP, hbrz.regs_freeHeadBase, hbrz.regs_adjNextBase, ht1_eq,
@@ -982,11 +776,9 @@ private theorem nsSettleLowBody_advance_step {n mCap w base : ℕ}
       fun h hh hnr e a hopt ha => ?_⟩
     by_cases hhe : h = h₀
     · subst hhe
-      rw [hopt0, Option.some.injEq] at hopt
+      simp only [hopt0, Option.some.injEq] at hopt
       subst hopt
-      rw [← ha0_def] at ha
-      subst ha
-      exact ⟨b₀, hma0, hfb0⟩
+      exact ⟨b₀, ha ▸ ha0_def ▸ hma0, hfb0⟩
     · exact hS.done h hh (by simp [hhe, hnr]) e a hopt ha
 
 private theorem nsSettleLow_loop_exec {n mCap w base degB : ℕ}
@@ -1042,10 +834,7 @@ private theorem nsSettleLow_loop_exec {n mCap w base degB : ℕ}
       cases hv : vfree a₀ with
       | false => rfl
       | true =>
-        exfalso
-        refine hu_no_free a₀ ha0_ne hv ?_
-        rw [UndirectedEdge.mkUnordered_symm ha0_ne]
-        exact hedge_ua
+        exact absurd (UndirectedEdge.mkUnordered_symm ha0_ne ▸ hedge_ua) (hu_no_free a₀ ha0_ne hv)
     cases hma0 : mate a₀ with
     | none =>
       obtain ⟨y, hy_ex, hyt1, hyt0, hbry, hAy, hFr⟩ :=
@@ -1066,12 +855,9 @@ private theorem nsSettleLow_loop_exec {n mCap w base degB : ℕ}
         have hexit : ExecWithin w (.loop (.lt nsZeroP nsT1) nsSettleLowBody) y y 2 :=
           .loop_exit (by simp [Cond.holds_lt, hbry.regs_zeroP, hyt1])
         have huf_ne : u ≠ fb := fun e => by
-          subst e
-          rw [(nsActiveInv_insert_head hA).right] at hvf_fb
-          cases hvf_fb
+          simp [← e, (nsActiveInv_insert_head hA).right] at hvf_fb
         have hub_ne : u ≠ b₀ := fun e => by
-          rw [e, hM.mate_symm a₀ b₀ hma0] at hu_mate
-          cases hu_mate
+          simp [e, hM.mate_symm a₀ b₀ hma0] at hu_mate
         exact ⟨y,
           (ExecWithin.loop_iter hcond hy_ex hexit).mono (by
             simp only [List.length_cons]
@@ -1108,53 +894,39 @@ private theorem NSActiveInv.markFree {n mCap w base : ℕ}
   refine nsActiveInv_mk hyb hbr hdel hle1 hreg hyG hMy (fun v => ?_)
     (fun p hp => hpm p (Finset.mem_insert_of_mem hp))
     (fun a b hab ha hb => ?_) (fun a b hab fu fv hne hfu hfv h1 hm1 h2 hm2 => ?_)
-  · by_cases hv : v = u
-    · subst hv
-      simp [hu_mate, hun]
-    · simp only [Function.update_of_ne hv]
-      rw [hvf v]
-      simp [hv]
-  · by_cases ha_u : a = u
-    · subst ha_u
-      simp only [Function.update_of_ne hab.symm] at hb
-      rw [UndirectedEdge.mkUnordered_symm hab]
-      exact hu_no_free b hab.symm hb
-    · by_cases hb_u : b = u
-      · subst hb_u
-        simp only [Function.update_of_ne ha_u] at ha
+  · rcases eq_or_ne v u with rfl | hv
+    · simp [hu_mate, hun]
+    · simp [hv, hvf v]
+  · rcases eq_or_ne a u with rfl | hau
+    · update_simp at hb
+      exact fun h => hu_no_free b hab.symm hb (UndirectedEdge.mkUnordered_symm hab ▸ h)
+    · rcases eq_or_ne b u with rfl | hbu
+      · update_simp at ha
         exact hu_no_free a hab ha
-      · simp only [Function.update_of_ne ha_u, Function.update_of_ne hb_u] at ha hb
+      · update_simp at ha hb
         exact hlen1 a b hab ha hb
   · -- Any potential length-3 path with `u` as a free endpoint contradicts `hall_done`.
     have hno3 : ∀ (a' b' f : Fin n), mate a' = some b' → vfree f = true →
         ∀ (hu' : min u a' < max u a'), (∃ eid, handles eid = some ⟨min u a', max u a', hu'⟩) →
         ∀ (hf' : min f b' < max f b'), ¬∃ eid, handles eid = some ⟨min f b', max f b', hf'⟩ := by
       intro a' b' f hma' hff hu' hmu' hf' hmf'
-      have hua : u ≠ a' := fun e => by
-        subst e
-        simp at hu'
-      obtain ⟨eid, heid⟩ : ∃ eid, handles eid = some (UndirectedEdge.mkUnordered u a' hua) := by
-        rw [UndirectedEdge.mkUnordered_eq_minmax hua hu']
-        exact hmu'
+      have hua : u ≠ a' := fun e => by simp [e] at hu'
+      obtain ⟨eid, heid⟩ : ∃ eid, handles eid = some (UndirectedEdge.mkUnordered u a' hua) :=
+        (UndirectedEdge.mkUnordered_eq_minmax hua hu').symm ▸ hmu'
       obtain ⟨h, hh, hopt, ha_def⟩ := nsActive_mem_adjLists_of_edge hAdjDll hua heid
       obtain ⟨b'', hmb'', hfb0⟩ := hall_done h hh _ a' hopt ha_def
-      rw [hma', Option.some.injEq] at hmb''
-      subst hmb''
-      have hfb : f ≠ b' := fun e => by
-        subst e
-        simp at hf'
-      refine (nsFreeHead_zero_iff hG b').mp hfb0 f hfb hff ?_
-      rw [UndirectedEdge.mkUnordered_eq_minmax hfb hf']
-      exact hmf'
-    by_cases hfu_u : fu = u
-    · subst hfu_u
-      simp only [Function.update_of_ne hne.symm] at hfv
+      have hb_eq : b'' = b' := Option.some.inj (hmb''.symm.trans hma')
+      subst hb_eq
+      have hfb : f ≠ b'' := fun e => by simp [e] at hf'
+      exact (nsFreeHead_zero_iff hG b'').mp hfb0 f hfb hff
+        ((UndirectedEdge.mkUnordered_eq_minmax hfb hf').symm ▸ hmf')
+    rcases eq_or_ne fu u with rfl | hfu_u
+    · update_simp at hfv
       exact hno3 a b fv hab hfv h1 hm1 h2 hm2
-    · by_cases hfv_u : fv = u
-      · subst hfv_u
-        simp only [Function.update_of_ne hfu_u] at hfu
+    · rcases eq_or_ne fv u with rfl | hfv_u
+      · update_simp at hfu
         exact hno3 b a fu (hM.mate_symm a b hab) hfu h2 hm2 h1 hm1
-      · simp only [Function.update_of_ne hfu_u, Function.update_of_ne hfv_u] at hfu hfv
+      · update_simp at hfu hfv
         exact hlen3 a b hab fu fv hne hfu hfv h1 hm1 h2 hm2
 
 theorem nsSettleLowCode_exec {n mCap w base degB : ℕ}
@@ -1211,19 +983,15 @@ theorem nsSettleLowCode_exec {n mCap w base degB : ℕ}
         have hbr1 : NSBaseRegs n mCap base z₁ :=
           nsBaseRegs_of_eq hbr (fun i hi => hz1r i (by omega))
         have hmu0 : z₁.mem (base + u.val) = 0 := by
-          rw [hz1m]
-          have := hM.mate_eq u
-          rw [hu_mate] at this
-          exact this
+          simpa [nsMateOf, hu_mate, hz1m] using hM.mate_eq u
         wram_exec [hbr1.regs_mateBase, hbr1.regs_zeroP, hz1t0, hmu0]
         · refine WP.name fun z₂ hz₂ => ?_
           have hbz2 : z₂.Bounded w := by
             subst hz₂
             wram_bounded
             all_goals wram_omega
-          have hm2 : z₂.mem = x.mem := (by
-            rw [hz₂]
-            wram_simp : z₂.mem = z₁.mem).trans hz1m
+          have hm2 : z₂.mem = x.mem := by
+            simp only [hz₂, Data.set_mem, hz1m]
           have hreg2 (i : Fin rNS) (hi : i.val ≤ 27) : z₂.regs i = x.regs i := by
             subst hz₂
             simp (disch := first | decide | omega) only [nsSet_regs_of_gt]
