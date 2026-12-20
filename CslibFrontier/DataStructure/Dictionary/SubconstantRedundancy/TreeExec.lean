@@ -294,20 +294,14 @@ theorem execInsert_of_full_no_sentinels (fuel : ℕ)
     (v : Fin P.valBound) :
     st.execInsert fuel scheme u v = pure (some st) := by
   obtain ⟨d, sl, hm, hwfp⟩ := hwf
-  have hmem : ¬ (d (P.embedReal u)).isSome := by
-    intro h
-    have hsome : (dict u).isSome := by
-      rw [← hm.real_eq u, Option.isSome_map]
-      exact h
-    exact hu (Dictionary.mem_dom_iff_isSome.mpr hsome)
-  have hcard_eq := P.card_paddedDom_eq hm
-  have hhi := hm.card_hi
-  have hnot_lt : ¬ #(P.paddedDom d) < P.cap := by omega
-  have hsc0 : ¬ (0 < st.sentCount ∧ st.sentCount ≤ P.cap) := by omega
+  have hmem : ¬ (d (P.embedReal u)).isSome := fun h =>
+    hu (Dictionary.mem_dom_iff_isSome.mpr (by rwa [← hm.real_eq u, Option.isSome_map]))
+  have := P.card_paddedDom_eq hm
+  have := hm.card_hi
   unfold TreeState.execInsert
   rw [show st.rawQuery scheme = d from funext (st.rawQuery_eq hwfp)]
   dsimp only
-  rw [ite_eq_right hmem, ite_eq_right hnot_lt, dite_eq_right hsc0]
+  rw [ite_eq_right hmem, ite_eq_right (by omega), dite_eq_right (by omega)]
 
 end TreeState
 
@@ -335,16 +329,14 @@ end TreeState
 theorem execInit_fuel_zero (P : TreeSchedule)
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)) :
     P.execInit 0 scheme = pure none := by
-  dsimp only [execInit]
-  rw [P.execInitSeeds_fuel_zero, pure_bind, Option.elim_none]
+  simp [execInit, P.execInitSeeds_fuel_zero]
 
 /-- With zero retry fuel, `execHistory` immediately aborts with `pure none`. -/
 theorem execHistory_fuel_zero (P : TreeSchedule)
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (ops : List (Dynamic.Op P.univ)) :
     P.execHistory 0 scheme ops = pure none := by
-  dsimp only [execHistory]
-  rw [P.execInit_fuel_zero, pure_bind, Option.elim_none]
+  simp [execHistory, P.execInit_fuel_zero]
 
 /-! ## Section 2: Unified Coupling (`CostCoupled` / `DomCoupled`) to Idealized Envelopes -/
 
@@ -390,11 +382,10 @@ private theorem stepIdealTrunc_of_allGoodSeeds {seeds : P.SeedAssignment}
     ∀ (ℓ : ℕ) (hℓ : ℓ ≤ P.depth + 1),
       P.stepIdealTrunc ℓ hℓ S' (P.truncOfSeeds ℓ seeds) =
         pure ⟨P.truncOfSeeds ℓ seeds, fun _ _ => false⟩
-  | 0, _ => by
-    dsimp only [stepIdealTrunc]
-    refine congrArg pure (StepTruncResult.ext ?_ (funext fun h => absurd h (Nat.not_lt_zero _)))
-    ext j hj
-    exact absurd hj (Nat.not_lt_zero _)
+  | 0, _ =>
+    congrArg pure (StepTruncResult.ext
+      (TruncSeeds.ext (funext fun _ => funext fun hj => absurd hj (Nat.not_lt_zero _)))
+      (funext fun h => absurd h (Nat.not_lt_zero _)))
   | ℓ + 1, hℓ1 => by
     classical
     have hℓ : ℓ ≤ P.depth := Nat.le_of_succ_le_succ hℓ1
@@ -405,23 +396,18 @@ private theorem stepIdealTrunc_of_allGoodSeeds {seeds : P.SeedAssignment}
         ((⟨P.truncOfSeeds ℓ seeds, fun _ _ => false⟩ : P.StepTruncResult ℓ).parentRehashed v ||
           !decide (P.IsGoodNodeSeed ℓ ((P.truncOfSeeds (ℓ + 1) seeds).lastRow hℓ v)
             ((P.truncOfSeeds ℓ seeds).toFull.primSetAt S' ℓ hℓ v))) = false := by
-      have hp : (⟨P.truncOfSeeds ℓ seeds, fun _ _ => false⟩ :
-          P.StepTruncResult ℓ).parentRehashed v = false := by cases ℓ <;> rfl
-      have hprim : (P.truncOfSeeds ℓ seeds).toFull.primSetAt S' ℓ hℓ v =
-          seeds.primSetAt S' ℓ hℓ v :=
-        SeedAssignment.primSetAt_congr_ancestors S' hℓ v fun i hi =>
-          (P.truncOfSeeds ℓ seeds).toFull_seed hi (hi.le.trans hℓ) _
-      have hgv : P.IsGoodNodeSeed ℓ ((P.truncOfSeeds (ℓ + 1) seeds).lastRow hℓ v)
-          (seeds.primSetAt S' ℓ hℓ v) := hgood.2 ℓ hℓ v
-      rw [hp, Bool.false_or, hprim, decide_eq_true_iff.mpr hgv, Bool.not_true]
-    simp only [hneed, Bool.false_eq_true, ↓reduceIte]
-    rw [pi_pure, map_pure]
+      rw [show (⟨P.truncOfSeeds ℓ seeds, fun _ _ => false⟩ :
+            P.StepTruncResult ℓ).parentRehashed v = false by cases ℓ <;> rfl,
+        Bool.false_or, SeedAssignment.primSetAt_congr_ancestors S' hℓ v fun i hi =>
+          (P.truncOfSeeds ℓ seeds).toFull_seed hi (hi.le.trans hℓ) _,
+        show (P.truncOfSeeds (ℓ + 1) seeds).lastRow hℓ v = seeds.seed ℓ hℓ v from rfl,
+        decide_eq_true (hgood.2 ℓ hℓ v), Bool.not_true]
+    simp only [hneed, Bool.false_eq_true, ↓reduceIte, pi_pure, map_pure]
     refine congrArg pure (StepTruncResult.ext ?_ rfl)
     ext j hj hjd u
-    by_cases hjℓ : j < ℓ
+    rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp hj) with hjℓ | rfl
     · exact (P.truncOfSeeds ℓ seeds).extend_seed_lt _ hjℓ hjd u
-    · obtain rfl : j = ℓ := by omega
-      exact (P.truncOfSeeds j seeds).extend_seed_eq hjd _ u
+    · exact (P.truncOfSeeds j seeds).extend_seed_eq hjd _ u
 
 private theorem ChainSteps.append {S : Finset (Fin P.paddedUniv)} {sts₁ sts₂ : List P.PaddedStep}
     (h₁ : ChainSteps S sts₁)
@@ -470,43 +456,33 @@ private theorem CostCoupled.pure_none (post : β → Prop) (tsOf : β → P.Trun
 private theorem CostCoupled.pure (tsOf : β → P.TruncSeeds (P.depth + 1)) {b : β} (hb : post b) :
     CostCoupled post tsOf (Pure.pure (some b)) (Pure.pure (tsOf b)) where
   support _ hmem := Option.some.inj (eq_of_mem_supportWith_pure hmem) ▸ hb
-  dom _ := by
-    rw [map_pure]
-    exact DomPartial.pure _ _ _ _ 2 (tsOf b)
+  dom _ := map_pure (f := OracleComp P.seedDrawSpec) (Option.map tsOf) (some b) ▸
+    DomPartial.pure _ _ _ _ 2 (tsOf b)
 
 private theorem CostCoupled.map (f : β → γ) (h : CostCoupled post₁ tsOf₁ pt ps)
     (hpost : ∀ b, post₁ b → post₂ (f b)) (hts : ∀ b, tsOf₂ (f b) = tsOf₁ b) :
     CostCoupled post₂ tsOf₂ (Option.map f <$> pt) ps where
   support c hc := by
-    obtain ⟨o, ho, hmap⟩ := mem_supportWith_map_iff.mp hc
-    cases o with
-    | none => simp at hmap
-    | some b => exact Option.some.inj hmap ▸ hpost b (h.support b ho)
+    obtain ⟨_ | b, ho, hmap⟩ := mem_supportWith_map_iff.mp hc
+    · simp at hmap
+    · exact Option.some.inj hmap ▸ hpost b (h.support b ho)
   dom hcr := by
     rw [Functor.map_map]
-    have hcomp : (fun a => Option.map tsOf₂ (Option.map f a)) = Option.map tsOf₁ := funext fun
-      | none => rfl
-      | some b => congrArg some (hts b)
-    exact hcomp.symm ▸ h.dom hcr
+    exact (funext fun | none => rfl | some b => congrArg some (hts b) :
+      (fun a => Option.map tsOf₂ (Option.map f a)) = Option.map tsOf₁).symm ▸ h.dom hcr
 
 private theorem CostCoupled.tsum_some_mul_le (h : CostCoupled post tsOf pt ps)
     (hcr : P.ConcentrationReady) (f : β → ℝ≥0∞) (g : P.TruncSeeds (P.depth + 1) → ℝ≥0∞)
     (hfg : ∀ b, post b → f b ≤ g (tsOf b)) :
     ∑' b, evalWith P.seedDrawLaw pt (some b) * f b ≤
       ∑' ts, evalWith (P.goodSeedLaw hcr) ps ts * g ts := by
-  calc ∑' b, evalWith P.seedDrawLaw pt (some b) * f b
-      ≤ ∑' b, evalWith P.seedDrawLaw pt (some b) * g (tsOf b) :=
-        tsum_le_tsum fun b => by
-          rcases eq_or_ne (evalWith P.seedDrawLaw pt (some b)) 0 with h0 | h0
-          · rw [h0, zero_mul]
-            exact zero_le
-          · exact mul_le_mul_of_nonneg_left (hfg b (h.support b
-              (mem_support_of_mem_support_evalWith ((PMF.mem_support_iff _ _).mpr h0)))) zero_le
-    _ = ∑' ts, evalWith P.seedDrawLaw (Option.map tsOf <$> pt) (some ts) * g ts := by
-        rw [evalWith_map]
-        exact PMF.tsum_some_mul_eq_map _ tsOf g
-    _ ≤ ∑' ts, evalWith (P.goodSeedLaw hcr) ps ts * g ts :=
-        tsum_le_tsum fun ts => mul_le_mul_of_nonneg_right ((h.dom hcr).eval_some_le ts) zero_le
+  refine (tsum_le_tsum fun b => ?_).trans
+    ((evalWith_map P.seedDrawLaw (Option.map tsOf) pt ▸ PMF.tsum_some_mul_eq_map _ tsOf g).trans_le
+      (tsum_le_tsum fun ts => mul_le_mul_of_nonneg_right ((h.dom hcr).eval_some_le ts) zero_le))
+  rcases eq_or_ne (evalWith P.seedDrawLaw pt (some b)) 0 with h0 | h0
+  · simp [h0]
+  · exact mul_le_mul_of_nonneg_left (hfg b (h.support b
+      (mem_support_of_mem_support_evalWith ((PMF.mem_support_iff _ _).mpr h0)))) zero_le
 
 private theorem CostCoupled.bind {kt : β → OracleComp P.seedDrawSpec (Option γ)}
     {ks : P.TruncSeeds (P.depth + 1) → OracleComp P.goodSeedSpec (P.TruncSeeds (P.depth + 1))}
@@ -514,10 +490,9 @@ private theorem CostCoupled.bind {kt : β → OracleComp P.seedDrawSpec (Option 
     (h₂ : ∀ b, post₁ b → CostCoupled post₂ tsOf₂ (kt b) (ks (tsOf₁ b))) :
     CostCoupled post₂ tsOf₂ (pt₁ >>= fun o => o.elim (Pure.pure none) kt) (ps₁ >>= ks) where
   support c hc := by
-    obtain ⟨o, ho, hcont⟩ := mem_supportWith_bind_iff.mp hc
-    cases o with
-    | none => simp at hcont
-    | some b => exact (h₂ b (h₁.support b ho)).support c hcont
+    obtain ⟨_ | b, ho, hcont⟩ := mem_supportWith_bind_iff.mp hc
+    · simp at hcont
+    · exact (h₂ b (h₁.support b ho)).support c hcont
   dom hcr :=
     { eval_some_le := fun ts₂ => by
         rw [map_bind, evalWith_bind, evalWith_bind, PMF.bind_apply, PMF.bind_apply, tsum_option_eq]
@@ -526,13 +501,13 @@ private theorem CostCoupled.bind {kt : β → OracleComp P.seedDrawSpec (Option 
         exact h₁.tsum_some_mul_le hcr _ _ fun b hb => ((h₂ b hb).dom hcr).eval_some_le ts₂
       cost_le := by
         rw [expectedCost_map, expectedCost_bind, expectedCost_bind, mul_add, tsum_option_eq]
-        simp only [Option.elim_none, Option.elim_some, expectedCost_pure, mul_zero, zero_add]
-        refine add_le_add (by simpa only [expectedCost_map] using (h₁.dom hcr).cost_le) ?_
-        rw [← ENNReal.tsum_mul_left]
-        refine (h₁.tsum_some_mul_le hcr _ (fun ts =>
-          2 * expectedCost (P.goodSeedLaw hcr) P.idealLevelWeight (ks ts)) fun b hb => by
-          simpa only [expectedCost_map] using ((h₂ b hb).dom hcr).cost_le).trans_eq ?_
-        exact tsum_congr fun ts => by rw [mul_left_comm] }
+        simp only [Option.elim_none, Option.elim_some, expectedCost_pure, mul_zero, zero_add,
+          ← ENNReal.tsum_mul_left]
+        refine add_le_add (by simpa only [expectedCost_map] using (h₁.dom hcr).cost_le)
+          ((h₁.tsum_some_mul_le hcr _ (fun ts =>
+              2 * expectedCost (P.goodSeedLaw hcr) P.idealLevelWeight (ks ts)) fun b hb => by
+            simpa only [expectedCost_map] using ((h₂ b hb).dom hcr).cost_le).trans_eq
+            (tsum_congr fun _ => mul_left_comm ..)) }
 
 private theorem DomCoupled.mono_K (h : DomCoupled post tsOf fuel K₁ pt ps) (hK : K₁ ≤ K₂) :
     DomCoupled post tsOf fuel K₂ pt ps where
@@ -601,20 +576,15 @@ private theorem domCoupled_of_seedBuild {post : P.TreeState → Prop} {fuel : �
   have hcost_eq : expectedCost P.seedDrawLaw P.seedDrawLevelWeight (pSeeds >>= k) =
       expectedCost P.seedDrawLaw P.seedDrawLevelWeight pSeeds := by
     rw [expectedCost_bind]
-    have hz : ∀ os, expectedCost P.seedDrawLaw P.seedDrawLevelWeight (k os) = 0 := by
-      rintro (_ | s)
-      · simp [k]
-      · dsimp only [k, Option.elim_some]
-        split_ifs <;> simp
-    simp only [hz, mul_zero, tsum_zero, add_zero]
+    simp [show ∀ os, expectedCost P.seedDrawLaw P.seedDrawLevelWeight (k os) = 0 from fun
+      | none => by simp [k]
+      | some _ => by dsimp only [k, Option.elim_some]; split_ifs <;> simp]
   exact
     { toCost :=
         { support := fun st hst => by
-            obtain ⟨os, _, hcont⟩ := mem_supportWith_bind_iff.mp hst
-            cases os with
-            | none => simp at hcont
-            | some s =>
-              dsimp only [k, Option.elim_some] at hcont
+            obtain ⟨_ | s, _, hcont⟩ := mem_supportWith_bind_iff.mp hst
+            · simp at hcont
+            · dsimp only [k, Option.elim_some] at hcont
               split_ifs at hcont with hg
               · exact Option.some.inj (eq_of_mem_supportWith_pure hcont) ▸ hbuild_post s hg
               · simp at hcont
@@ -625,8 +595,8 @@ private theorem domCoupled_of_seedBuild {post : P.TreeState → Prop} {fuel : �
                 simpa only [expectedCost_map] using (hdom hcr).cost_le } }
       none_le := fun hcr => by
         have h := heval_eq none
-        rw [evalWith_map_option_none, evalWith_map_option_none] at h
-        rw [h, one_mul]
+        simp only [evalWith_map_option_none] at h
+        rw [h, Nat.one_mul]
         exact hnone hcr }
 
 private theorem domPartial_map_truncOfSeeds {hcr : P.ConcentrationReady}
@@ -638,9 +608,8 @@ private theorem domPartial_map_truncOfSeeds {hcr : P.ConcentrationReady}
       (Option.map (P.truncOfSeeds (P.depth + 1)) <$> p) (f <$> q) := by
   have hm := h.map (P.truncOfSeeds (P.depth + 1))
   rw [Functor.map_map] at hm
-  have hcomp : (fun a => P.truncOfSeeds (P.depth + 1) (f a).toFull) = f :=
-    funext fun a => truncOfSeeds_toFull (f a)
-  exact hcomp ▸ hm
+  exact (funext fun a => truncOfSeeds_toFull (f a) :
+    (fun a => P.truncOfSeeds (P.depth + 1) (f a).toFull) = f) ▸ hm
 
 variable (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
 
@@ -709,11 +678,9 @@ private theorem domCoupled_rawBranch {scheme} {fuel : ℕ}
   by_cases hgood' : st.seeds.AllGoodSeeds S'
   · rw [dite_eq_left hgood', stepIdealTrunc_of_allGoodSeeds hgood', map_pure]
     have ⟨hok, hsd⟩ := hnorm hgood'
-    have hpure := DomCoupled.pure (P := P) (post := RawStepPost scheme st d' S' key sc)
-      fullTrunc fuel ⟨hok, Or.inl hsd⟩
-    dsimp only [fullTrunc] at hpure ⊢
-    rw [hsd] at hpure
-    exact hpure.mono_K (Nat.zero_le 1)
+    simpa only [fullTrunc, hsd] using
+      (DomCoupled.pure (P := P) (post := RawStepPost scheme st d' S' key sc)
+        fullTrunc fuel ⟨hok, Or.inl hsd⟩).mono_K (Nat.zero_le 1)
   · rw [dite_eq_right hgood']
     dsimp only [execSplice]
     have h_bad := TreeState.exists_hasBadSeedOn_of_not_allGoodSeeds hcard' hgood'
@@ -726,24 +693,23 @@ private theorem domCoupled_rawBranch {scheme} {fuel : ℕ}
           ¬ P.InSubtree (Nat.find h_bad) u₀ j w → s.seed j hj w = st.seeds.seed j hj w)
       (fun s hres => splice hℓ₀ s hres.2 hres.1)
       (fun s hres => (hsp_fn hℓ₀ s hres.2 hres.1).seeds)
-      (fun s hres => by
-        have hsp := hsp_fn hℓ₀ s hres.2 hres.1
-        refine ⟨⟨hsp.sentCount.trans hst.1, hsp.wellFormedPadded⟩,
-          Or.inr ⟨Nat.find h_bad, hℓ₀, ?_⟩⟩
-        exact
-          { bad_at_key := hbad_at
-            outside_seeds := fun j hj w hnot => by
-              rw [hsp.seeds]
-              exact hres.2 j hj w hnot
-            untouched_roots := hsp.untouched_roots
-            untouched_inner := hsp.untouched_inner
-            untouched_leaves := hsp.untouched_leaves })
+      (fun s hres =>
+        let hsp := hsp_fn hℓ₀ s hres.2 hres.1
+        ⟨⟨hsp.sentCount.trans hst.1, hsp.wellFormedPadded⟩,
+          Or.inr ⟨Nat.find h_bad, hℓ₀,
+            ⟨hbad_at, fun j hj w hnot => (congrArg (·.seed j hj w) hsp.seeds).trans
+              (hres.2 j hj w hnot),
+              hsp.untouched_roots, hsp.untouched_inner, hsp.untouched_leaves⟩⟩⟩)
       (fun _ hs => P.mem_support_execRehashSubtreeSeeds hcard' hoff hs)
       (fun hcr => P.evalWith_execRehashSubtreeSeeds_none_le hcr fuel hcard' hℓ₀ fun j hj =>
         hoff j (hj.le.trans hℓ₀) (P.ancestorAt hj.le u₀) fun ⟨hge, _⟩ => by omega)
       (fun hcr => domPartial_map_truncOfSeeds (f := StepTruncResult.seeds)
         (P.domPartial_execRehashSubtreeSeeds_stepIdealTrunc hcr fuel P.seedDrawLevelWeight
           hcard' hℓ₀ hbad_at hoff))
+
+private theorem PaddedStateOk.rawQuery_eq {scheme} {d : P.PaddedDict} {sc : ℕ} {st : P.TreeState}
+    (hst : PaddedStateOk scheme d sc st) : st.rawQuery scheme = d :=
+  funext (st.rawQuery_eq hst.2.choose_spec)
 
 private theorem domCoupled_execRawInsertFresh {scheme} {fuel : ℕ}
     {st : P.TreeState} {d : P.PaddedDict} {sc : ℕ} (hst : PaddedStateOk scheme d sc st)
@@ -759,7 +725,7 @@ private theorem domCoupled_execRawInsertFresh {scheme} {fuel : ℕ}
         #(Insert.insert x (P.paddedDom d)) ≤ P.nHigh 0) :=
     ⟨hst.2.choose, hst.2.choose_spec, hx_fresh, hcard'⟩
   unfold TreeState.execRawInsertFresh
-  rw [show st.rawQuery scheme = d from funext (st.rawQuery_eq hst.2.choose_spec)]
+  rw [hst.rawQuery_eq]
   dsimp only
   rw [dite_eq_left h_wf]
   have ⟨hwf₀, hx₀, _⟩ := Classical.choose_spec h_wf
@@ -784,16 +750,16 @@ private theorem domCoupled_execRawDeleteMem {scheme} {fuel : ℕ}
       (P.nLow 0 ≤ #((P.paddedDom d).erase z) ∧ #((P.paddedDom d).erase z) ≤ P.nHigh 0) :=
     ⟨hst.2.choose, hst.2.choose_spec, hz, hcard'⟩
   unfold TreeState.execRawDeleteMem
-  rw [show st.rawQuery scheme = d from funext (st.rawQuery_eq hst.2.choose_spec)]
+  rw [hst.rawQuery_eq]
   dsimp only
   rw [dite_eq_left h_wf]
   have ⟨hwf₀, hz₀, _⟩ := Classical.choose_spec h_wf
   exact domCoupled_rawBranch (fuel := fuel) hst hcard'
     (fun y => if hyz : y = z then Or.inr hyz else Or.inl (by simp [Finset.mem_erase, hyz]))
     (fun _ => st.normalDeleteMem scheme z)
-    (fun hg => by
-      obtain ⟨hsc, hsd, sl', hwf'⟩ := TreeState.wellFormedPadded_normalDeleteMem hwf₀ hz₀ hg
-      exact ⟨⟨hsc.trans hst.1, sl', hwf'⟩, hsd⟩)
+    (fun hg =>
+      let ⟨hsc, hsd, sl', hwf'⟩ := TreeState.wellFormedPadded_normalDeleteMem hwf₀ hz₀ hg
+      ⟨⟨hsc.trans hst.1, sl', hwf'⟩, hsd⟩)
     _ (fun hℓ₀ s hout hg' => st.rehashSubtreeDelete_spec hwf₀ z hz₀ hℓ₀ _ rfl s hout hg')
 
 private theorem exists_domCoupled_insertFull (fuel : ℕ) {d : P.PaddedDict} {sc : ℕ}
@@ -805,33 +771,25 @@ private theorem exists_domCoupled_insertFull (fuel : ℕ) {d : P.PaddedDict} {sc
       CouplesSteps scheme fuel d d' sc sc' sts (fun st => st.execInsert fuel scheme u v) := by
   let x := P.embedReal u
   have hx_fresh : x ∉ P.paddedDom d := mt (P.mem_paddedDom_iff d x).mp hmem
-  have hcard_d : #(P.paddedDom d) = P.cap := by
-    have hhi := hm.card_hi
-    omega
-  have hsc_pos : 0 < sc := by
-    have hcard_eq := P.card_paddedDom_eq hm
-    omega
-  have hsc_ok : 0 < sc ∧ sc ≤ P.cap := ⟨hsc_pos, hm.sentCount_le⟩
+  have hcard_d : #(P.paddedDom d) = P.cap := le_antisymm hm.card_hi (Nat.le_of_not_lt hlt_pad)
+  have := P.card_paddedDom_eq hm
+  have hsc_ok : 0 < sc ∧ sc ≤ P.cap := ⟨by omega, hm.sentCount_le⟩
   let s_last := P.sentinelKey ⟨sc - 1, by omega⟩
   have hs_mem : s_last ∈ P.paddedDom d :=
-    (hm.sentinelKey_mem_paddedDom_iff ⟨sc - 1, by omega⟩).mpr (Nat.sub_lt hsc_pos Nat.one_pos)
+    (hm.sentinelKey_mem_paddedDom_iff ⟨sc - 1, by omega⟩).mpr (Nat.sub_lt hsc_ok.1 Nat.one_pos)
   have hcard₁ := card_erase_bounds_of_eq_cap hs_mem hcard_d
   let d₁ := Function.update d s_last none
-  have hdom₁ : P.paddedDom d₁ = (P.paddedDom d).erase s_last := P.paddedDom_update_none d s_last
+  have hdom₁ := P.paddedDom_update_none d s_last
   have hx_fresh₁ : x ∉ P.paddedDom d₁ := hdom₁ ▸ Finset.notMem_mono (erase_subset _ _) hx_fresh
   have hcard₂ := card_insert_bounds_of_eq_pred_cap hx_fresh₁
-    (by rw [hdom₁, card_erase_of_mem hs_mem, hcard_d])
-  let st₁ := P.mkDeleteStep (P.paddedDom d) s_last hcard₁
-  let st₂ := P.mkInsertStep (P.paddedDom d₁) x hcard₂
-  refine ⟨Function.update d₁ x (some v), sc - 1, [st₁, st₂],
+    (hdom₁.symm ▸ (card_erase_of_mem hs_mem).trans (congrArg (· - 1) hcard_d))
+  refine ⟨Function.update d₁ x (some v), sc - 1,
+    [P.mkDeleteStep (P.paddedDom d) s_last hcard₁, P.mkInsertStep (P.paddedDom d₁) x hcard₂],
     hm.insert_fresh_full hx_fresh hlt_pad hsc_ok v, by simp,
     ⟨rfl, hdom₁, trivial⟩, (P.paddedDom_update_some d₁ x v).symm, fun st hst => ?_⟩
-  dsimp only
-  unfold TreeState.execInsert
-  rw [show st.rawQuery scheme = d from funext (st.rawQuery_eq hst.2.choose_spec), hst.1]
-  dsimp only
-  rw [ite_eq_right hmem, ite_eq_right hlt_pad, dite_eq_left hsc_ok,
-    show [st₁, st₂] = [st₁] ++ [st₂] from rfl, idealRun_append]
+  simp only [TreeState.execInsert, hst.rawQuery_eq, hst.1,
+    ite_eq_right hmem, ite_eq_right hlt_pad, dite_eq_left hsc_ok]
+  rw [show [_ , _] = [_] ++ [_] from rfl, idealRun_append]
   exact ((domCoupled_execRawDeleteMem hst hs_mem hcard₁).mono_post fun _ h => h.1).bind
     fun st_mid hmid => by
       simpa only [fullTrunc, st_mid.seeds_withSentCount (sc - 1)] using
@@ -846,41 +804,27 @@ private theorem exists_domCoupled_execInsert (fuel : ℕ) {d : P.PaddedDict} {sc
       P.MatchesExternal d' sc' (Function.update dict u (some v.val)) ∧ sts.length ≤ 2 ∧
       CouplesSteps scheme fuel d d' sc sc' sts (fun st => st.execInsert fuel scheme u v) := by
   let x := P.embedReal u
-  have hreal_iff : (d x).isSome ↔ u ∈ Dictionary.dom dict := by
-    simp only [Dictionary.dom, mem_filter, Finset.mem_univ, true_and, ← hm.real_eq u,
-      Option.isSome_map, x]
-  by_cases hmem : (d x).isSome
-  · refine ⟨Function.update d x (some v), sc, [], hm.overwrite hmem v, by simp, trivial, ?_,
-      fun st hst => ?_⟩
-    · rw [List.map_nil, List.getLastD_nil, P.paddedDom_update_some,
-        insert_eq_of_mem ((P.mem_paddedDom_iff d x).mpr hmem)]
-    · dsimp only
-      unfold TreeState.execInsert
-      rw [show st.rawQuery scheme = d from funext (st.rawQuery_eq hst.2.choose_spec)]
-      dsimp only
-      rw [ite_eq_left hmem]
-      have hok : PaddedStateOk scheme (Function.update d x (some v)) sc
-          (st.rawOverwrite scheme x v) :=
-        ⟨(st.sentCount_rawOverwrite scheme x v).trans hst.1, _,
+  by_cases hmem : (d (P.embedReal u)).isSome
+  · refine ⟨Function.update d x (some v), sc, [], hm.overwrite hmem v, by simp, trivial,
+      by rw [List.map_nil, List.getLastD_nil, P.paddedDom_update_some,
+          insert_eq_of_mem ((P.mem_paddedDom_iff d x).mpr hmem)], fun st hst => ?_⟩
+    simp only [TreeState.execInsert, hst.rawQuery_eq, ite_eq_left hmem]
+    simpa only [List.length_nil, fullTrunc, st.seeds_rawOverwrite scheme x v, idealRun,
+      runIdealTruncSteps, List.foldlM_nil] using
+      DomCoupled.pure (P := P) (post := PaddedStateOk scheme (Function.update d x (some v)) sc)
+        fullTrunc fuel ⟨(st.sentCount_rawOverwrite scheme x v).trans hst.1, _,
           st.wellFormedPadded_rawOverwrite hst.2.choose_spec ((P.mem_paddedDom_iff d x).mpr hmem) v⟩
-      simpa only [List.length_nil, fullTrunc, st.seeds_rawOverwrite scheme x v, idealRun,
-        runIdealTruncSteps, List.foldlM_nil] using
-        DomCoupled.pure (P := P) (post := PaddedStateOk scheme (Function.update d x (some v)) sc)
-          fullTrunc fuel hok
   · have hlt_cap : (Dictionary.dom dict).card < P.cap :=
-      hcap.resolve_left (mt hreal_iff.mpr hmem)
+      hcap.resolve_left fun hu => hmem (by
+        simpa only [Dictionary.mem_dom_iff_isSome, ← hm.real_eq u, Option.isSome_map] using hu)
     have hx_fresh : x ∉ P.paddedDom d := mt (P.mem_paddedDom_iff d x).mp hmem
     by_cases hlt_pad : #(P.paddedDom d) < P.cap
-    · have hcard_lo := hm.card_lo
-      have hcard' := card_insert_bounds_of_eq_pred_cap hx_fresh (by omega)
+    · have hcard' := card_insert_bounds_of_eq_pred_cap hx_fresh
+        (le_antisymm (Nat.le_sub_one_of_lt hlt_pad) hm.card_lo)
       refine ⟨Function.update d x (some v), sc, [P.mkInsertStep (P.paddedDom d) x hcard'],
         hm.insert_fresh_lt hx_fresh hlt_pad v, by simp, ⟨rfl, trivial⟩,
         (P.paddedDom_update_some d x v).symm, fun st hst => ?_⟩
-      dsimp only
-      unfold TreeState.execInsert
-      rw [show st.rawQuery scheme = d from funext (st.rawQuery_eq hst.2.choose_spec)]
-      dsimp only
-      rw [ite_eq_right hmem, ite_eq_left hlt_pad]
+      simp only [TreeState.execInsert, hst.rawQuery_eq, ite_eq_right hmem, ite_eq_left hlt_pad]
       exact (domCoupled_execRawInsertFresh hst hx_fresh v hcard').mono_post fun _ h => h.1
     · exact exists_domCoupled_insertFull scheme fuel hm u v hmem hlt_cap hlt_pad
 
@@ -892,38 +836,29 @@ private theorem exists_domCoupled_deleteLt (fuel : ℕ) {d : P.PaddedDict} {sc :
       CouplesSteps scheme fuel d d' sc sc' sts (fun st => st.execDelete fuel scheme u) := by
   let x := P.embedReal u
   have hx_dom : x ∈ P.paddedDom d := (P.mem_paddedDom_iff d x).mpr hmem
-  have hdom_pos : 1 ≤ (Dictionary.dom dict).card := Finset.card_pos.mpr ⟨u, by
-    simpa [Dictionary.dom, ← hm.real_eq u] using hmem⟩
-  have hcard_d : #(P.paddedDom d) = P.cap - 1 := by
-    have hlo := hm.card_lo
-    omega
+  have hcard_d : #(P.paddedDom d) = P.cap - 1 :=
+    le_antisymm (Nat.le_sub_one_of_lt (Nat.lt_of_not_ge hge_cap)) hm.card_lo
   have hsc_lt : sc < P.cap := by
-    have hcard_eq := P.card_paddedDom_eq hm
+    have := P.card_paddedDom_eq hm
+    have := P.two_le_cap
     omega
   let s_new := P.sentinelKey ⟨sc, hsc_lt⟩
   have hs_fresh : s_new ∉ P.paddedDom d :=
     mt (hm.sentinelKey_mem_paddedDom_iff ⟨sc, hsc_lt⟩).mp (Nat.lt_irrefl sc)
   have hcard₁ := card_insert_bounds_of_eq_pred_cap hs_fresh hcard_d
   let d₁ := Function.update d s_new (some ⟨0, P.val_pos⟩)
-  have hdom₁ : P.paddedDom d₁ = Insert.insert s_new (P.paddedDom d) :=
-    P.paddedDom_update_some d s_new _
+  have hdom₁ := P.paddedDom_update_some d s_new ⟨0, P.val_pos⟩
   have hx_dom₁ : x ∈ P.paddedDom d₁ := hdom₁ ▸ mem_insert_of_mem hx_dom
-  have hcard₁' : #(P.paddedDom d₁) = P.cap := by
-    rw [hdom₁, card_insert_of_notMem hs_fresh, hcard_d]
-    have h2 := P.two_le_cap
-    omega
-  have hcard₂ := card_erase_bounds_of_eq_cap hx_dom₁ hcard₁'
-  let st₁ := P.mkInsertStep (P.paddedDom d) s_new hcard₁
-  let st₂ := P.mkDeleteStep (P.paddedDom d₁) x hcard₂
-  refine ⟨Function.update d₁ x none, sc + 1, [st₁, st₂],
+  have hcard₂ := card_erase_bounds_of_eq_cap hx_dom₁
+    (hdom₁.symm ▸ (card_insert_of_notMem hs_fresh).trans
+      (hcard_d ▸ Nat.sub_add_cancel (Nat.one_le_of_lt P.two_le_cap)))
+  refine ⟨Function.update d₁ x none, sc + 1,
+    [P.mkInsertStep (P.paddedDom d) s_new hcard₁, P.mkDeleteStep (P.paddedDom d₁) x hcard₂],
     hm.delete_lt hx_dom hge_cap hsc_lt, by simp,
     ⟨rfl, hdom₁, trivial⟩, (P.paddedDom_update_none d₁ x).symm, fun st hst => ?_⟩
-  dsimp only
-  unfold TreeState.execDelete
-  rw [show st.rawQuery scheme = d from funext (st.rawQuery_eq hst.2.choose_spec), hst.1]
-  dsimp only
-  rw [ite_eq_right (by simp [hmem]), ite_eq_right hge_cap, dite_eq_left hsc_lt,
-    show [st₁, st₂] = [st₁] ++ [st₂] from rfl, idealRun_append]
+  simp only [TreeState.execDelete, hst.rawQuery_eq, hst.1,
+    hmem, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ite_eq_right hge_cap, dite_eq_left hsc_lt]
+  rw [show [_, _] = [_] ++ [_] from rfl, idealRun_append]
   exact ((domCoupled_execRawInsertFresh hst hs_fresh ⟨0, P.val_pos⟩ hcard₁).mono_post
     fun _ h => h.1).bind fun st_mid hmid => by
       simpa only [fullTrunc, st_mid.seeds_withSentCount (sc + 1)] using
@@ -939,30 +874,22 @@ private theorem exists_domCoupled_execDelete (fuel : ℕ) {d : P.PaddedDict} {sc
   by_cases hmem : (d (P.embedReal u)).isSome
   · have hx_dom : P.embedReal u ∈ P.paddedDom d := (P.mem_paddedDom_iff d _).mpr hmem
     by_cases hge_cap : P.cap ≤ #(P.paddedDom d)
-    · have hhi := hm.card_hi
-      have hcard' := card_erase_bounds_of_eq_cap hx_dom (by omega)
+    · have hcard' := card_erase_bounds_of_eq_cap hx_dom (le_antisymm hm.card_hi hge_cap)
       refine ⟨Function.update d (P.embedReal u) none, sc,
         [P.mkDeleteStep (P.paddedDom d) (P.embedReal u) hcard'],
         hm.delete_ge hx_dom hge_cap, by simp, ⟨rfl, trivial⟩,
         (P.paddedDom_update_none d _).symm, fun st hst => ?_⟩
-      dsimp only
-      unfold TreeState.execDelete
-      rw [show st.rawQuery scheme = d from funext (st.rawQuery_eq hst.2.choose_spec)]
-      dsimp only
-      rw [ite_eq_right (by simp [hmem]), ite_eq_left hge_cap]
+      simp only [TreeState.execDelete, hst.rawQuery_eq,
+        hmem, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ite_eq_left hge_cap]
       exact (domCoupled_execRawDeleteMem hst hx_dom hcard').mono_post fun _ h => h.1
     · exact exists_domCoupled_deleteLt scheme fuel hm u hmem hge_cap
-  · have hdict_eq : Function.update dict u none = dict :=
-      Function.update_eq_self_iff.mpr
-        (by rw [← hm.real_eq u, Option.not_isSome_iff_eq_none.mp hmem, Option.map_none])
-    refine ⟨d, sc, [], hdict_eq.symm ▸ hm, by simp, trivial, rfl, fun st hst => ?_⟩
-    dsimp only
-    unfold TreeState.execDelete
-    rw [show st.rawQuery scheme = d from funext (st.rawQuery_eq hst.2.choose_spec)]
-    dsimp only
-    rw [ite_eq_left (by simp [hmem])]
-    simpa only [List.length_nil, idealRun, runIdealTruncSteps, List.foldlM_nil] using
-      DomCoupled.pure (P := P) (post := PaddedStateOk scheme d sc) fullTrunc fuel hst
+  · have hnone := Option.not_isSome_iff_eq_none.mp hmem
+    refine ⟨d, sc, [], ((Function.update_eq_self_iff (f := dict) (a := u) (b := none)).mpr
+        (by rw [← hm.real_eq u, hnone, Option.map_none])).symm ▸ hm,
+      by simp, trivial, rfl, fun st hst => ?_⟩
+    simp only [TreeState.execDelete, hst.rawQuery_eq,
+      hnone, Option.isSome_none, Bool.not_false, ↓reduceIte]
+    exact DomCoupled.pure (P := P) (post := PaddedStateOk scheme d sc) fullTrunc fuel hst
 
 private theorem exists_domCoupled_execOp (fuel : ℕ) {d : P.PaddedDict} {sc : ℕ}
     {dict : Dictionary.State P.univ} (hm : P.MatchesExternal d sc dict) (o : Dynamic.Op P.univ)
@@ -979,28 +906,24 @@ private theorem exists_domCoupled_execOp (fuel : ℕ) {d : P.PaddedDict} {sc : �
   cases o with
   | query u =>
     refine ⟨d, sc, [], hm, by simp, trivial, rfl, fun st hst => ?_⟩
-    have hq : st.query scheme u = dict u :=
-      TreeState.query_eq_apply ⟨d, hst.2.choose, hst.1 ▸ hm, hst.2.choose_spec⟩ u
-    simpa only [List.length_nil, TreeState.execOp, idealRun, runIdealTruncSteps,
-      List.foldlM_nil] using
-      DomCoupled.pure (P := P)
-        (post := fun p : P.TreeState × Option ℕ => PaddedStateOk scheme d sc p.1 ∧ p.2 = dict u)
-        fullTrunc₁ fuel ⟨hst, hq⟩
+    exact DomCoupled.pure (P := P)
+      (post := fun p : P.TreeState × Option ℕ => PaddedStateOk scheme d sc p.1 ∧ p.2 = dict u)
+      fullTrunc₁ fuel
+      ⟨hst, TreeState.query_eq_apply ⟨d, hst.2.choose, hst.1 ▸ hm, hst.2.choose_spec⟩ u⟩
   | insert u v =>
     obtain ⟨hcap_raw, hv⟩ := hval
-    have hcap : u ∈ Dictionary.dom dict ∨ (Dictionary.dom dict).card < P.cap :=
-      hcap_raw.symm.imp Dictionary.mem_dom_iff_isSome.mpr id
     obtain ⟨d', sc', sts, hm', hlen, hch, hlast, hc⟩ :=
-      exists_domCoupled_execInsert scheme fuel hm u ⟨v, hv⟩ hcap
-    refine ⟨d', sc', sts, hm', hlen, hch, hlast, fun st hst => ?_⟩
-    dsimp only [TreeState.execOp]
-    rw [dite_eq_left hv]
-    exact (hc st hst).map (·, ()) (fun _ h => ⟨h, rfl⟩) (fun _ => rfl)
+      exists_domCoupled_execInsert scheme fuel hm u ⟨v, hv⟩
+        (hcap_raw.symm.imp Dictionary.mem_dom_iff_isSome.mpr id)
+    exact ⟨d', sc', sts, hm', hlen, hch, hlast, fun st hst => by
+      dsimp only [TreeState.execOp]
+      rw [dite_eq_left hv]
+      exact (hc st hst).map (·, ()) (fun _ h => ⟨h, rfl⟩) (fun _ => rfl)⟩
   | delete u =>
     obtain ⟨d', sc', sts, hm', hlen, hch, hlast, hc⟩ :=
       exists_domCoupled_execDelete scheme fuel hm u
-    refine ⟨d', sc', sts, hm', hlen, hch, hlast, fun st hst => ?_⟩
-    exact (hc st hst).map (·, ()) (fun _ h => ⟨h, rfl⟩) (fun _ => rfl)
+    exact ⟨d', sc', sts, hm', hlen, hch, hlast, fun st hst =>
+      (hc st hst).map (·, ()) (fun _ h => ⟨h, rfl⟩) (fun _ => rfl)⟩
 
 private theorem exists_domCoupled_execSteps (fuel : ℕ) :
     ∀ (ops : List (Dynamic.Op P.univ)) {d : P.PaddedDict} {sc : ℕ}
@@ -1068,61 +991,36 @@ private theorem exists_costCoupled_execSteps_uncond (fuel : ℕ) :
   | [], _, _, _, _ =>
     ⟨[], by simp, trivial, fun _ _ => CostCoupled.pure fullTrunc₁ trivial⟩
   | o :: ops, d, sc, dict, hm => by
-    have hstep_cost :
-        (∃ (d₁ : P.PaddedDict) (sc₁ : ℕ) (dict₁ : Dictionary.State P.univ)
-            (sts₁ : List P.PaddedStep),
-          P.MatchesExternal d₁ sc₁ dict₁ ∧
-          sts₁.length ≤ (if o.isUpdate then 2 else 0) ∧
-          ChainSteps (P.paddedDom d) sts₁ ∧
-          (sts₁.map PaddedStep.postSet).getLastD (P.paddedDom d) = P.paddedDom d₁ ∧
-          ∀ st, PaddedStateOk scheme d sc st →
-            CostCoupled (fun p : P.TreeState × o.Result => PaddedStateOk scheme d₁ sc₁ p.1)
-              fullTrunc₁ (st.execOp fuel scheme o) (idealRun sts₁ (fullTrunc st))) ∨
-        (∀ st, PaddedStateOk scheme d sc st → st.execOp fuel scheme o = pure none) := by
-      cases o with
-      | query u =>
-        obtain ⟨d₁, sc₁, sts₁, hm₁, hlen₁, hch₁, hlast₁, hc₁⟩ :=
-          exists_domCoupled_execOp scheme fuel hm (.query u) trivial
-        exact Or.inl ⟨d₁, sc₁, _, sts₁, hm₁, hlen₁, hch₁, hlast₁, fun st hst =>
-          (hc₁ st hst).toCost.mono_post fun _ h => h.1⟩
-      | delete u =>
-        obtain ⟨d₁, sc₁, sts₁, hm₁, hlen₁, hch₁, hlast₁, hc₁⟩ :=
-          exists_domCoupled_execOp scheme fuel hm (.delete u) trivial
-        exact Or.inl ⟨d₁, sc₁, _, sts₁, hm₁, hlen₁, hch₁, hlast₁, fun st hst =>
-          (hc₁ st hst).toCost.mono_post fun _ h => h.1⟩
-      | insert u v =>
-        by_cases hv : v < P.valBound
-        · by_cases hcap : u ∈ Dictionary.dom dict ∨ (Dictionary.dom dict).card < P.cap
-          · obtain ⟨d₁, sc₁, sts₁, hm₁, hlen₁, hch₁, hlast₁, hc₁⟩ :=
-              exists_domCoupled_execInsert scheme fuel hm u ⟨v, hv⟩ hcap
-            refine Or.inl ⟨d₁, sc₁, _, sts₁, hm₁, hlen₁, hch₁, hlast₁, fun st hst => ?_⟩
-            dsimp only [TreeState.execOp]
-            rw [dite_eq_left hv]
-            exact (hc₁ st hst).toCost.map (·, ()) (fun _ h => h) (fun _ => rfl)
-          · push Not at hcap
-            refine Or.inl ⟨d, sc, dict, [], hm, by simp, trivial, rfl, fun st hst => ?_⟩
-            have hwf : st.WellFormed scheme dict := ⟨d, hst.2.choose, hst.1 ▸ hm, hst.2.choose_spec⟩
-            dsimp only [TreeState.execOp]
-            rw [dite_eq_left hv, st.execInsert_of_full_no_sentinels fuel hwf hcap.1 hcap.2,
-              map_pure, Option.map_some]
-            simpa only [idealRun, runIdealTruncSteps, List.foldlM_nil] using
-              CostCoupled.pure (P := P) (post := fun p : P.TreeState × Unit =>
-                PaddedStateOk scheme d sc p.1) fullTrunc₁ hst
-        · exact Or.inr fun _ _ => dite_eq_right hv
-    rcases hstep_cost with ⟨d₁, sc₁, dict₁, sts₁, hm₁, hlen₁, hch₁, hlast₁, hc₁⟩ | hnone
-    · obtain ⟨sts₂, hlen₂, hch₂, hc₂⟩ := exists_costCoupled_execSteps_uncond fuel ops hm₁
+    by_cases hval : (Dynamic.spec P.univ P.valBound P.cap).valid dict o
+    · obtain ⟨d₁, sc₁, sts₁, hm₁, hlen₁, hch₁, hlast₁, hc₁⟩ :=
+        exists_domCoupled_execOp scheme fuel hm o hval
+      obtain ⟨sts₂, hlen₂, hch₂, hc₂⟩ := exists_costCoupled_execSteps_uncond fuel ops hm₁
       refine ⟨sts₁ ++ sts₂, ?_, hch₁.append (hlast₁.symm ▸ hch₂), fun st hst => ?_⟩
       · rw [List.length_append, List.countP_cons]
         cases o <;> simp only [Dynamic.Op.isUpdate, ↓reduceIte, Bool.false_eq_true,
           Nat.add_zero] at hlen₁ ⊢ <;> omega
       · rw [idealRun_append]
-        exact (hc₁ st hst).bind fun p₁ hp₁ =>
+        exact ((hc₁ st hst).toCost.mono_post fun _ h => h.1).bind fun p₁ hp₁ =>
           (hc₂ p₁.1 hp₁).map (fun p₂ => (p₂.1, ⟨o, p₁.2⟩ :: p₂.2))
             (fun _ _ => trivial) (fun _ => rfl)
-    · refine ⟨[], Nat.zero_le _, trivial, fun st hst => ?_⟩
-      dsimp only [execSteps]
-      rw [hnone st hst, pure_bind, Option.elim_none]
-      exact CostCoupled.pure_none _ _ _
+    · cases o with
+      | query _ | delete _ => exact absurd trivial hval
+      | insert u v =>
+        by_cases hv : v < P.valBound
+        · obtain ⟨sts₂, hlen₂, hch₂, hc₂⟩ := exists_costCoupled_execSteps_uncond fuel ops hm
+          refine ⟨sts₂, hlen₂.trans (by simp [List.countP_cons]), hch₂, fun st hst => ?_⟩
+          have hwf : st.WellFormed scheme dict := ⟨d, hst.2.choose, hst.1 ▸ hm, hst.2.choose_spec⟩
+          simp only [execSteps, TreeState.execOp, dite_eq_left hv,
+            st.execInsert_of_full_no_sentinels fuel hwf
+              (fun hu => hval ⟨Or.inr (Dictionary.mem_dom_iff_isSome.mp hu), hv⟩)
+              (Nat.le_of_not_lt fun hlt => hval ⟨Or.inl hlt, hv⟩),
+            map_pure, Option.map_some, pure_bind, Option.elim_some]
+          exact (hc₂ st hst).map (post₂ := fun _ => True) (tsOf₂ := fullTrunc₁)
+            (fun p₂ => (p₂.1, ⟨Dynamic.Op.insert u v, ()⟩ :: p₂.2))
+            (fun _ _ => trivial) (fun _ => rfl)
+        · exact ⟨[], Nat.zero_le _, trivial, fun _ _ => by
+            simp only [execSteps, TreeState.execOp, dite_eq_right hv, pure_bind, Option.elim_none]
+            exact CostCoupled.pure_none _ _ _⟩
 
 end Coupling
 
@@ -1346,10 +1244,10 @@ private theorem sum_inv_nFloor_le_two_div_ennreal {k : ℕ} (hk : k ≤ P.depth)
   rw [ENNReal.ofReal_sum_of_nonneg (fun _ _ => by positivity),
     ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr (P.nFloor_pos k hk)), ENNReal.ofReal_ofNat,
     ENNReal.ofReal_natCast] at hle
-  refine (Finset.sum_congr rfl fun j hj => ?_).symm.trans_le hle
-  rw [one_div, ENNReal.ofReal_inv_of_pos (Nat.cast_pos.mpr
-    (P.nFloor_pos j ((Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)).trans hk))),
-    ENNReal.ofReal_natCast]
+  exact (Finset.sum_congr rfl fun j hj => by
+    rw [one_div, ENNReal.ofReal_inv_of_pos (Nat.cast_pos.mpr
+      (P.nFloor_pos j ((Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)).trans hk))),
+      ENNReal.ofReal_natCast]).symm.trans_le hle
 
 private theorem expectedCost_execIdealSeedSteps_weighted_le (hcr : P.ConcentrationReady)
     {S₀ : Finset (Fin P.paddedUniv)} (hS₀ : P.nLow 0 ≤ #S₀ ∧ #S₀ ≤ P.nHigh 0)
@@ -1360,38 +1258,20 @@ private theorem expectedCost_execIdealSeedSteps_weighted_le (hcr : P.Concentrati
   have hcost_eq : P.idealLevelWeight =
       ∑ ℓ ∈ Finset.range (P.depth + 1), fun q => (P.nFloor ℓ : ℝ≥0∞) * P.levelQueryCost ℓ q := by
     funext q
-    rw [Finset.sum_apply, Finset.sum_eq_single q.lvl]
-    · simp [idealLevelWeight, seedDrawLevelWeight, levelQueryCost, seedDrawLevelCost]
-    · intro ℓ _ hne
-      simp [levelQueryCost, seedDrawLevelCost, hne.symm]
-    · intro hnot
-      exact absurd (Finset.mem_range.mpr (Nat.lt_succ_of_le q.lvl_le)) hnot
-  rw [hcost_eq, expectedCost_sum]
-  calc ∑ ℓ ∈ Finset.range (P.depth + 1),
-        expectedCost (P.goodSeedLaw hcr)
-          (fun q => (P.nFloor ℓ : ℝ≥0∞) * P.levelQueryCost ℓ q) (P.execIdealSeedSteps S₀ sts)
-      = ∑ ℓ ∈ Finset.range (P.depth + 1),
-          (P.nFloor ℓ : ℝ≥0∞) *
-            expectedCost (P.goodSeedLaw hcr) (P.levelQueryCost ℓ) (P.execIdealSeedSteps S₀ sts) :=
-        Finset.sum_congr rfl fun ℓ _ => expectedCost_const_mul _ _ _ _
-    _ ≤ ∑ ℓ ∈ Finset.range (P.depth + 1),
-          ((P.cap : ℝ≥0∞) + 40 * (sts.length : ℝ≥0∞) / (P.nFloor ℓ : ℝ≥0∞)) :=
-        Finset.sum_le_sum fun ℓ hℓ =>
-          P.expectedCost_execIdealSeedSteps_le hcr (Nat.le_of_lt_succ (Finset.mem_range.mp hℓ))
-            hS₀ hchain
-    _ = ((P.depth + 1 : ℕ) : ℝ≥0∞) * (P.cap : ℝ≥0∞) +
-          40 * (sts.length : ℝ≥0∞) * ∑ ℓ ∈ Finset.range (P.depth + 1), (P.nFloor ℓ : ℝ≥0∞)⁻¹ := by
-        rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, nsmul_eq_mul,
-          Finset.mul_sum]
-        simp only [div_eq_mul_inv]
-    _ ≤ ((P.depth + 1 : ℕ) : ℝ≥0∞) * (P.cap : ℝ≥0∞) +
-          40 * (sts.length : ℝ≥0∞) * (2 / (P.nFloor P.depth : ℝ≥0∞)) :=
-        add_le_add le_rfl (mul_le_mul_of_nonneg_left
-          (sum_inv_nFloor_le_two_div_ennreal (P := P) le_rfl) zero_le)
-    _ = ((P.depth + 1 : ℕ) : ℝ≥0∞) * (P.cap : ℝ≥0∞) +
-          80 * (sts.length : ℝ≥0∞) / (P.nFloor P.depth : ℝ≥0∞) := by
-        rw [div_eq_mul_inv, div_eq_mul_inv, ← mul_assoc, mul_right_comm _ _ (2 : ℝ≥0∞),
-          show (40 : ℝ≥0∞) * 2 = 80 by norm_num]
+    rw [Finset.sum_apply, Finset.sum_eq_single q.lvl
+      (fun _ _ hne => by simp [levelQueryCost, seedDrawLevelCost, hne.symm])
+      (fun hnot => absurd (Finset.mem_range.mpr (Nat.lt_succ_of_le q.lvl_le)) hnot)]
+    simp [idealLevelWeight, seedDrawLevelWeight, levelQueryCost, seedDrawLevelCost]
+  rw [hcost_eq, expectedCost_sum,
+    Finset.sum_congr rfl fun _ _ => expectedCost_const_mul _ _ _ _]
+  refine (Finset.sum_le_sum fun ℓ hℓ => P.expectedCost_execIdealSeedSteps_le hcr
+    (Nat.le_of_lt_succ (Finset.mem_range.mp hℓ)) hS₀ hchain).trans ?_
+  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+  simp only [div_eq_mul_inv, ← Finset.mul_sum]
+  refine add_le_add le_rfl ((mul_le_mul_of_nonneg_left
+    (sum_inv_nFloor_le_two_div_ennreal (P := P) le_rfl) zero_le).trans_eq ?_)
+  rw [div_eq_mul_inv, ← mul_assoc, mul_right_comm _ _ (2 : ℝ≥0∞),
+    show (40 : ℝ≥0∞) * 2 = 80 by norm_num]
 
 private theorem expectedCost_execHistory_le_execIdealSeedSteps (hcr : P.ConcentrationReady)
     (fuel : ℕ) (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
@@ -1404,11 +1284,9 @@ private theorem expectedCost_execHistory_le_execIdealSeedSteps (hcr : P.Concentr
           (P.execIdealSeedSteps (P.paddedDom P.initPaddedDict) sts) := by
   obtain ⟨sts, hlen, hch, hc_steps⟩ :=
     exists_costCoupled_execSteps_uncond scheme fuel ops P.matchesExternal_initPaddedDict
-  have hc := (domCoupled_execInit scheme fuel).toCost.bind hc_steps
-  refine ⟨sts, hlen, hch, ?_⟩
-  have hcost := (hc.dom hcr).cost_le
-  rw [expectedCost_map] at hcost
-  simpa only [execHistory, execIdealSeedSteps, execIdealTruncHistory, expectedCost_map] using hcost
+  exact ⟨sts, hlen, hch, by
+    simpa only [execHistory, execIdealSeedSteps, execIdealTruncHistory, expectedCost_map] using
+      (((domCoupled_execInit scheme fuel).toCost.bind hc_steps).dom hcr).cost_le⟩
 
 /-- Intermediate synthetic `nFloor`-weighted expected seed-draw query bound toward `#5349` (not
 `Lemma 5.3` and not a Word-RAM running-time bound; local tree operations carry zero cost and
@@ -1424,15 +1302,14 @@ theorem expectedCost_execHistory_le (hcr : P.ConcentrationReady) (fuel : ℕ)
         320 * (ops.countP Dynamic.Op.isUpdate : ℝ≥0∞) / (P.nFloor P.depth : ℝ≥0∞) := by
   obtain ⟨sts, hlen, hch, hdom⟩ :=
     P.expectedCost_execHistory_le_execIdealSeedSteps hcr fuel scheme ops
-  have hwork := P.expectedCost_execIdealSeedSteps_weighted_le hcr P.initPaddedDict_rootBounds hch
-  refine hdom.trans ((mul_le_mul_of_nonneg_left hwork zero_le).trans ?_)
+  refine hdom.trans ((mul_le_mul_of_nonneg_left
+    (P.expectedCost_execIdealSeedSteps_weighted_le hcr P.initPaddedDict_rootBounds hch)
+    zero_le).trans ?_)
   rw [mul_add, ← mul_assoc]
   refine add_le_add le_rfl ?_
   rw [div_eq_mul_inv, div_eq_mul_inv, ← mul_assoc, ← mul_assoc,
     show (2 : ℝ≥0∞) * 80 = 160 by norm_num]
-  refine mul_le_mul_of_nonneg_right ?_ zero_le
-  have hnat : 160 * sts.length ≤ 320 * ops.countP Dynamic.Op.isUpdate := by omega
-  exact_mod_cast hnat
+  exact mul_le_mul_of_nonneg_right (by exact_mod_cast (by omega : 160 * sts.length ≤ _)) zero_le
 
 /-- Intermediate synthetic `nFloor`-weighted expected seed-draw query bound for `execInit` toward
 `#5349` (query weight only; no Word-RAM running-time claim): at most
@@ -1442,12 +1319,11 @@ theorem expectedCost_execInit_le (hcr : P.ConcentrationReady) (fuel : ℕ)
     expectedCost P.seedDrawLaw P.seedDrawLevelWeight (P.execInit fuel scheme) ≤
       2 * ((P.depth + 1 : ℕ) : ℝ≥0∞) * (P.cap : ℝ≥0∞) := by
   have hdom := ((domCoupled_execInit scheme fuel).toCost.dom hcr).cost_le
-  rw [expectedCost_map] at hdom
   have hwork := P.expectedCost_execIdealSeedSteps_weighted_le hcr
     P.initPaddedDict_rootBounds (sts := []) trivial
   have hrun0 : P.runIdealTruncSteps (P.depth + 1) le_rfl [] = pure := funext fun _ => rfl
   simp only [execIdealSeedSteps, execIdealTruncHistory, hrun0, bind_pure, expectedCost_map,
-    List.length_nil, Nat.cast_zero, mul_zero, ENNReal.zero_div, add_zero] at hwork
+    List.length_nil, Nat.cast_zero, mul_zero, ENNReal.zero_div, add_zero] at hwork hdom
   rw [mul_assoc]
   exact hdom.trans (mul_le_mul_of_nonneg_left hwork zero_le)
 
@@ -1474,34 +1350,15 @@ theorem canonicalSchedule_expectedCost_execHistory_le
       6 * (n : ℝ≥0∞) * (Nat.logStar n : ℝ≥0∞) +
         54 * (ops.countP Dynamic.Op.isUpdate : ℝ≥0∞) := by
   have hcr := canonicalSchedule_concentrationReady h
-  have hgen := (canonicalSchedule h).expectedCost_execHistory_le hcr fuel scheme ops
-  refine hgen.trans (add_le_add ?_ ?_)
+  refine ((canonicalSchedule h).expectedCost_execHistory_le hcr fuel scheme ops).trans
+    (add_le_add ?_ ?_)
   · rw [canonicalSchedule_depth h, canonicalSchedule_cap h]
-    have hnat : 2 * (treeDepth U (redundancyRatio n R) + 1) * n ≤ 6 * n * Nat.logStar n := by
-      have hd := h.treeDepth_add_one_le_three_mul_logStar
-      calc 2 * (treeDepth U (redundancyRatio n R) + 1) * n
-          ≤ 2 * (3 * Nat.logStar n) * n :=
-            Nat.mul_le_mul_right n (Nat.mul_le_mul_left 2 hd)
-        _ = 6 * n * Nat.logStar n := by
-            rw [Nat.mul_right_comm, ← Nat.mul_assoc, Nat.mul_right_comm 2 3]
-    have hcast : ((2 * (treeDepth U (redundancyRatio n R) + 1) * n : ℕ) : ℝ≥0∞) ≤
-        ((6 * n * Nat.logStar n : ℕ) : ℝ≥0∞) := by exact_mod_cast hnat
-    simpa only [Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat] using hcast
-  · have h6 : 6 ≤ (canonicalSchedule h).nFloor (canonicalSchedule h).depth :=
-      hcr.six_le_nFloor (canonicalSchedule h).depth le_rfl
-    have hne0 : ((canonicalSchedule h).nFloor (canonicalSchedule h).depth : ℝ≥0∞) ≠ 0 :=
-      Nat.cast_ne_zero.mpr (by omega)
-    rw [ENNReal.div_le_iff hne0 (ENNReal.natCast_ne_top _)]
-    let M := ops.countP Dynamic.Op.isUpdate
-    have hnat : 320 * M ≤ 54 * M * (canonicalSchedule h).nFloor (canonicalSchedule h).depth := by
-      calc 320 * M
-          ≤ 324 * M := Nat.mul_le_mul_right _ (by decide)
-        _ = 54 * M * 6 := by rw [Nat.mul_right_comm 54 M 6]
-        _ ≤ 54 * M * (canonicalSchedule h).nFloor (canonicalSchedule h).depth :=
-            Nat.mul_le_mul_left _ h6
-    have hcast : ((320 * M : ℕ) : ℝ≥0∞) ≤
-        ((54 * M * (canonicalSchedule h).nFloor (canonicalSchedule h).depth : ℕ) : ℝ≥0∞) := by
-      exact_mod_cast hnat
-    simpa only [Nat.cast_mul, Nat.cast_ofNat, M] using hcast
+    exact_mod_cast (Nat.mul_le_mul_right n (Nat.mul_le_mul_left 2
+      h.treeDepth_add_one_le_three_mul_logStar)).trans_eq
+      (by rw [Nat.mul_right_comm, ← Nat.mul_assoc, Nat.mul_right_comm 2 3])
+  · have h6 := hcr.six_le_nFloor (canonicalSchedule h).depth le_rfl
+    rw [ENNReal.div_le_iff (Nat.cast_ne_zero.mpr (by omega)) (ENNReal.natCast_ne_top _)]
+    exact_mod_cast (Nat.mul_le_mul_right _ (by decide : 320 ≤ 54 * 6)).trans
+      ((Nat.mul_right_comm 54 6 _).trans_le (Nat.mul_le_mul_left _ h6))
 
 end Cslib.DataStructure.Dictionary.SubconstantRedundancy

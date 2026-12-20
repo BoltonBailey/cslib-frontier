@@ -13,7 +13,6 @@ public import CslibFrontier.Languages.Probabilistic.Retry
 import CslibFrontier.Foundations.Analysis.ENNRealGeomSum
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Pointwise
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -160,15 +159,10 @@ private theorem toOuterMeasure_seedDrawLaw_not_isGoodNodeSeed_le (hcr : P.Concen
       {g : P.NodeSeed ℓ | ¬ P.IsGoodNodeSeed ℓ g s} ≤ 2⁻¹ := by
   rw [OracleComp.evalWith_query]
   dsimp only [seedDrawLaw]
-  have hdens : (dens {g : P.NodeSeed ℓ | ¬ P.IsGoodNodeSeed ℓ g s} : ℝ) ≤ 1 / 2 :=
-    (P.dens_not_isGoodNodeSeed_lt_half hcr hℓ s hb.1 hb.2).le
-  have hsub : {g : P.NodeSeed ℓ | ¬ P.IsGoodNodeSeed ℓ g s} ⊆
-      (({g : P.NodeSeed ℓ | ¬ P.IsGoodNodeSeed ℓ g s} : Finset (P.NodeSeed ℓ)) :
-        Set (P.NodeSeed ℓ)) := fun g hg => by
-    simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and]
-    exact hg
-  refine (Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_dens_le _ _ hsub
-    hdens).trans_eq ?_
+  refine (Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_dens_le _
+    ({g : P.NodeSeed ℓ | ¬ P.IsGoodNodeSeed ℓ g s} : Finset (P.NodeSeed ℓ))
+    (fun g hg => Finset.mem_coe.mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ g, hg⟩))
+    (P.dens_not_isGoodNodeSeed_lt_half hcr hℓ s hb.1 hb.2).le).trans_eq ?_
   rw [one_div, ENNReal.ofReal_inv_of_pos (by norm_num : (0 : ℝ) < 2), ENNReal.ofReal_ofNat]
 
 /-- Geometric failure decay: under `P.ConcentrationReady`, `ℓ ≤ P.depth`, and
@@ -190,10 +184,10 @@ theorem expectedCost_sampleGoodNodeSeed_le (hcr : P.ConcentrationReady)
     (fuel : ℕ) {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) {s : Finset (P.PrimId ℓ)} (hb : P.validPrimBounds ℓ s) :
     OracleComp.expectedCost P.seedDrawLaw (fun _ => 1) (P.sampleGoodNodeSeed fuel ℓ s) ≤ 2 := by
   classical
-  refine (OracleComp.expectedCost_retry_le_two_mul (fun g => P.IsGoodNodeSeed ℓ g s)
-    (OracleComp.query (spec := P.seedDrawSpec) ℓ) P.seedDrawLaw (fun _ => 1)
-    (P.toOuterMeasure_seedDrawLaw_not_isGoodNodeSeed_le hcr hℓ hb) fuel).trans_eq ?_
-  rw [OracleComp.expectedCost_query, mul_one]
+  simpa only [sampleGoodNodeSeed, OracleComp.expectedCost_query, mul_one] using
+    OracleComp.expectedCost_retry_le_two_mul (fun g => P.IsGoodNodeSeed ℓ g s)
+      (OracleComp.query (spec := P.seedDrawSpec) ℓ) P.seedDrawLaw (fun _ => 1)
+      (P.toOuterMeasure_seedDrawLaw_not_isGoodNodeSeed_le hcr hℓ hb) fuel
 
 variable (P)
 
@@ -235,10 +229,7 @@ theorem goodSeedLaw_apply (hcr : P.ConcentrationReady) (q : P.GoodSeedQuery)
     P.goodSeedLaw hcr q a =
       (#(Finset.univ.filter fun g : P.NodeSeed q.lvl =>
         P.IsGoodNodeSeed q.lvl g q.primSet) : ℝ≥0∞)⁻¹ := by
-  dsimp only [goodSeedLaw]
-  rw [PMF.uniformOfFintype_apply]
-  congr 2
-  simpa using Fintype.card_subtype (fun g : P.NodeSeed q.lvl => P.IsGoodNodeSeed q.lvl g q.primSet)
+  simp [goodSeedLaw, PMF.uniformOfFintype_apply, Fintype.card_subtype]
 
 /-- Query `goodSeedSpec` when `s` satisfies `validPrimBounds`, or return `default`. -/
 @[expose]
@@ -255,10 +246,9 @@ private theorem isQueryBounded_queryGoodOrArb (L : ℕ) (hL : L ≤ P.depth)
     OracleComp.IsQueryBounded (P.queryGoodOrArb L hL s) 1 := by
   dsimp only [queryGoodOrArb]
   split_ifs with hb
-  · have hq := OracleComp.IsCostBounded.query (spec := P.goodSeedSpec)
-      (cost := fun _ => 1) (⟨L, hL, s, hb⟩ : P.GoodSeedQuery)
-    simpa using hq.bind fun r =>
-      OracleComp.IsCostBounded.pure (spec := P.goodSeedSpec) (cost := fun _ => 1) r.val 0
+  · simpa using (OracleComp.IsCostBounded.query (spec := P.goodSeedSpec) (cost := fun _ => 1)
+      (⟨L, hL, s, hb⟩ : P.GoodSeedQuery)).bind fun r =>
+        OracleComp.IsCostBounded.pure (spec := P.goodSeedSpec) (cost := fun _ => 1) r.val 0
   · exact OracleComp.IsCostBounded.pure (spec := P.goodSeedSpec) (cost := fun _ => 1) default 1
 
 variable {P}
@@ -271,8 +261,7 @@ theorem isGoodNodeSeed_of_mem_supportWith_queryGoodOrArb
     {g : P.NodeSeed L}
     (hg : g ∈ OracleComp.supportWith possible (P.queryGoodOrArb L hL s)) :
     P.IsGoodNodeSeed L g s := by
-  dsimp only [queryGoodOrArb] at hg
-  rw [dite_eq_left hb, OracleComp.mem_supportWith_bind_iff] at hg
+  simp only [queryGoodOrArb, dite_eq_left hb, OracleComp.mem_supportWith_bind_iff] at hg
   obtain ⟨r, _, hgr⟩ := hg
   exact OracleComp.eq_of_mem_supportWith_pure hgr ▸ r.property
 
@@ -287,49 +276,35 @@ theorem evalWith_sampleGoodNodeSeed_some_le (hcr : P.ConcentrationReady)
   dsimp only [sampleGoodNodeSeed, queryGoodOrArb]
   rw [dite_eq_left hb, OracleComp.evalWith_retry_some (fun g => P.IsGoodNodeSeed ℓ g s)
     (OracleComp.query (spec := P.seedDrawSpec) ℓ) P.seedDrawLaw fuel a]
-  by_cases ha : P.IsGoodNodeSeed ℓ a s
-  · rw [ite_eq_left ha, OracleComp.evalWith_query]
+  split_ifs with ha
+  · rw [OracleComp.evalWith_query, OracleComp.evalWith_bind,
+      Probability.PMF.bind_apply_eq_of_unique _ (a₀ := ⟨a, ha⟩) fun r _ hr => by
+        simp [OracleComp.evalWith_pure, PMF.pure_apply,
+          show a ≠ r.val from fun h => hr (Subtype.ext h.symm)],
+      OracleComp.evalWith_query, OracleComp.evalWith_pure, PMF.pure_apply_self, mul_one,
+      P.goodSeedLaw_apply hcr, P.seedDrawLaw_apply ℓ a]
     let C := Fintype.card (P.NodeSeed ℓ)
     let G₀ := Finset.univ.filter fun g : P.NodeSeed ℓ => P.IsGoodNodeSeed ℓ g s
-    let B₀ := Finset.univ.filter fun g : P.NodeSeed ℓ => ¬ P.IsGoodNodeSeed ℓ g s
-    have hgood_a : OracleComp.evalWith (P.goodSeedLaw hcr)
-        (OracleComp.query (spec := P.goodSeedSpec) ⟨ℓ, hℓ, s, hb⟩ >>= fun r => pure r.val) a =
-        (#G₀ : ℝ≥0∞)⁻¹ := by
-      rw [OracleComp.evalWith_bind, Probability.PMF.bind_apply_eq_of_unique _ (a₀ := ⟨a, ha⟩)
-        fun r _ hr => by simp [OracleComp.evalWith_pure, PMF.pure_apply,
-          show a ≠ r.val from fun h => hr (Subtype.ext h.symm)],
-        OracleComp.evalWith_query, OracleComp.evalWith_pure, PMF.pure_apply_self, mul_one,
-        P.goodSeedLaw_apply hcr]
-    rw [P.seedDrawLaw_apply ℓ a, hgood_a]
     set q : ℝ≥0∞ := (P.seedDrawLaw ℓ).toOuterMeasure {g : P.NodeSeed ℓ | ¬ P.IsGoodNodeSeed ℓ g s}
     let p : ℝ≥0∞ := (#G₀ : ℝ≥0∞) * (C : ℝ≥0∞)⁻¹
-    have hpart : #G₀ + #B₀ = C := by
-      simpa only [G₀, B₀, C, Finset.card_univ] using
-        Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (P.NodeSeed ℓ)))
-          (p := fun g : P.NodeSeed ℓ => P.IsGoodNodeSeed ℓ g s)
-    have hq_eq : q = (#B₀ : ℝ≥0∞) * (C : ℝ≥0∞)⁻¹ :=
-      Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype _
     have hpq : p + q = 1 := by
-      rw [hq_eq]
-      dsimp only [p]
+      have hpart := (Finset.card_filter_add_card_filter_not
+        (s := (Finset.univ : Finset (P.NodeSeed ℓ)))
+        (p := fun g : P.NodeSeed ℓ => P.IsGoodNodeSeed ℓ g s)).trans Finset.card_univ
+      rw [show q = _ from Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype _]
+      simp only [p, G₀, C, Set.mem_ofPred_eq]
       rw [← add_mul, ← Nat.cast_add, hpart, ENNReal.mul_inv_cancel
         (Nat.cast_ne_zero.mpr Fintype.card_pos.ne') (ENNReal.natCast_ne_top C)]
     have hq_le : q ≤ 1 := le_add_self.trans_eq hpq
-    have hp_sum_le : (#G₀ : ℝ≥0∞) * ((C : ℝ≥0∞)⁻¹ * ∑ i ∈ Finset.range fuel, q ^ i) ≤ 1 := by
-      rw [← mul_assoc]
-      change p * ∑ i ∈ Finset.range fuel, q ^ i ≤ 1
-      rw [ENNReal.eq_sub_of_add_eq (ne_top_of_le_ne_top ENNReal.one_ne_top hq_le) hpq,
-        ENNReal.one_sub_mul_geom_sum hq_le fuel]
-      exact tsub_le_self
-    have hG₀_ne : (#G₀ : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr
-      (Finset.card_pos.mpr ⟨a, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ha⟩⟩).ne'
-    calc (C : ℝ≥0∞)⁻¹ * ∑ i ∈ Finset.range fuel, q ^ i
-        = (#G₀ : ℝ≥0∞)⁻¹ * ((#G₀ : ℝ≥0∞) * ((C : ℝ≥0∞)⁻¹ * ∑ i ∈ Finset.range fuel, q ^ i)) := by
-          rw [← mul_assoc, ENNReal.inv_mul_cancel hG₀_ne (ENNReal.natCast_ne_top _), one_mul]
-      _ ≤ (#G₀ : ℝ≥0∞)⁻¹ * 1 := by gcongr
-      _ = (#G₀ : ℝ≥0∞)⁻¹ := mul_one _
-  · rw [ite_eq_right ha, zero_mul]
-    exact zero_le
+    change (C : ℝ≥0∞)⁻¹ * ∑ i ∈ Finset.range fuel, q ^ i ≤ (#G₀ : ℝ≥0∞)⁻¹
+    rw [← one_div (#G₀ : ℝ≥0∞), ENNReal.le_div_iff_mul_le
+      (Or.inl (Nat.cast_ne_zero.mpr (Finset.card_pos.mpr ⟨a, mem_filter.mpr ⟨mem_univ _, ha⟩⟩).ne'))
+      (Or.inl (ENNReal.natCast_ne_top _)), mul_comm, ← mul_assoc]
+    change p * ∑ i ∈ Finset.range fuel, q ^ i ≤ 1
+    rw [ENNReal.eq_sub_of_add_eq (ne_top_of_le_ne_top ENNReal.one_ne_top hq_le) hpq,
+      ENNReal.one_sub_mul_geom_sum hq_le fuel]
+    exact tsub_le_self
+  · simp
 
 variable (P)
 
@@ -353,10 +328,9 @@ private theorem isQueryBounded_singleNodeStep (L : ℕ) (hL : L ≤ P.depth)
     OracleComp.IsQueryBounded (P.singleNodeStep L hL ev g) 1 := by
   classical
   dsimp only [singleNodeStep]
-  split_ifs
-  · exact P.isQueryBounded_queryGoodOrArb L hL ev.val
-  · exact OracleComp.IsCostBounded.pure _ 1
-  · exact P.isQueryBounded_queryGoodOrArb L hL ev.val
+  split_ifs <;> first
+    | exact P.isQueryBounded_queryGoodOrArb L hL ev.val
+    | exact OracleComp.IsCostBounded.pure _ 1
 
 private noncomputable def singleNodeRem (L : ℕ) (hL : L ≤ P.depth)
     (evs : List (ResetStep (Finset (P.PrimId L)))) (g : P.NodeSeed L) :
@@ -437,29 +411,23 @@ theorem isGoodNodeSeed_of_mem_support_evalWith_singleNodeFresh (hcr : P.Concentr
   classical
   cases evs using List.reverseRecOn with
   | nil =>
-    rw [P.singleNodeFresh_nil] at hg
     exact isGoodNodeSeed_of_mem_supportWith_queryGoodOrArb hL hfinal
-      (OracleComp.support_evalWith _ _ ▸ hg)
+      (OracleComp.support_evalWith _ _ ▸ P.singleNodeFresh_nil L hL s₀ ▸ hg)
   | append_singleton pfx ev =>
-    rcases ev with ⟨s₁, b⟩
-    rw [List.map_append, List.map_singleton, List.getLastD_concat] at hfinal ⊢
-    cases b with
-    | true =>
-      rw [P.singleNodeFresh_append_reset L hL s₀ s₁ pfx [], P.singleNodeFresh_nil,
+    simp only [List.map_append, List.map_singleton, List.getLastD_concat] at hfinal ⊢
+    rcases ev with ⟨s₁, _ | _⟩
+    · rw [P.singleNodeFresh_append_false, OracleComp.evalWith_bind, PMF.mem_support_bind_iff] at hg
+      obtain ⟨cur, _, hgs⟩ := hg
+      split_ifs at hgs with hgood
+      · exact (Set.mem_singleton_iff.mp (PMF.support_pure _ ▸ OracleComp.evalWith_pure .. ▸ hgs)) ▸
+          hgood
+      · exact isGoodNodeSeed_of_mem_supportWith_queryGoodOrArb hL hfinal
+          (OracleComp.support_evalWith _ _ ▸ hgs)
+    · rw [P.singleNodeFresh_append_reset L hL s₀ s₁ pfx [], P.singleNodeFresh_nil,
         OracleComp.evalWith_bind, PMF.mem_support_bind_iff] at hg
       obtain ⟨_, _, hgs⟩ := hg
       exact isGoodNodeSeed_of_mem_supportWith_queryGoodOrArb hL hfinal
         (OracleComp.support_evalWith _ _ ▸ hgs)
-    | false =>
-      rw [P.singleNodeFresh_append_false, OracleComp.evalWith_bind,
-        PMF.mem_support_bind_iff] at hg
-      obtain ⟨cur, _, hgs⟩ := hg
-      by_cases hgood : P.IsGoodNodeSeed L cur s₁
-      · rw [ite_eq_left hgood, OracleComp.evalWith_pure, PMF.mem_support_pure_iff] at hgs
-        exact hgs ▸ hgood
-      · rw [ite_eq_right hgood] at hgs
-        exact isGoodNodeSeed_of_mem_supportWith_queryGoodOrArb hL hfinal
-          (OracleComp.support_evalWith _ _ ▸ hgs)
 
 /-- Non-triviality lower bound: under valid `s₀`, `singleNodeFresh` makes at least one good-seed
 query in expectation. -/
@@ -478,9 +446,8 @@ private theorem unresetChanges_of_all_false {α : Type*} [DecidableEq α] :
   | [], _, _ => rfl
   | ⟨a, b⟩ :: rest, s₀, hall => by
     obtain rfl : b = false := hall ⟨a, b⟩ List.mem_cons_self
-    dsimp only [unresetChanges]
-    rw [List.map_cons, listChanges_cons, unresetChanges_of_all_false rest a fun p hp =>
-      hall p (List.mem_cons_of_mem _ hp)]
+    simp only [unresetChanges, List.map_cons, listChanges_cons,
+      unresetChanges_of_all_false rest a fun p hp => hall p (List.mem_cons_of_mem _ hp)]
 
 private theorem unresetChanges_append_true {α : Type*} [DecidableEq α]
     (s_r : α) (sfx : List (ResetStep α)) :
@@ -490,9 +457,9 @@ private theorem unresetChanges_append_true {α : Type*} [DecidableEq α]
   | [], _, _ => by simp [unresetChanges]
   | ⟨s₁, b⟩ :: pfx, s₀, hall => by
     obtain rfl : b = false := hall ⟨s₁, b⟩ List.mem_cons_self
-    dsimp only [List.cons_append, unresetChanges]
-    rw [unresetChanges_append_true s_r sfx pfx s₁ fun p hp =>
-      hall p (List.mem_cons_of_mem _ hp), Nat.add_assoc]
+    simp only [List.cons_append, unresetChanges,
+      unresetChanges_append_true s_r sfx pfx s₁ fun p hp => hall p (List.mem_cons_of_mem _ hp),
+      Nat.add_assoc]
 
 open scoped Classical in
 private theorem expectedCost_queryGoodOrArb_bind (hcr : P.ConcentrationReady)
@@ -513,19 +480,16 @@ private theorem expectedCost_queryGoodOrArb_bind (hcr : P.ConcentrationReady)
   let q₀ : P.GoodSeedQuery := ⟨L, hL, s₀, hs₀⟩
   let G₀ := Finset.univ.filter fun g : P.NodeSeed L => P.IsGoodNodeSeed L g s₀
   obtain ⟨g_wit, hg_wit⟩ := P.exists_isGoodNodeSeed hcr hL s₀ hs₀.1 hs₀.2
-  have hG₀_pos : 0 < #G₀ := Finset.card_pos.mpr ⟨g_wit, mem_filter.mpr ⟨mem_univ _, hg_wit⟩⟩
+  have hG₀_real : (0 : ℝ) < #G₀ :=
+    Nat.cast_pos.mpr (Finset.card_pos.mpr ⟨g_wit, mem_filter.mpr ⟨mem_univ _, hg_wit⟩⟩)
   rw [tsum_fintype,
-    Finset.sum_congr rfl fun (a : P.goodSeedSpec q₀) _ => by
-      rw [P.goodSeedLaw_apply hcr q₀ a, hf a.val],
-    ← Finset.mul_sum]
-  have hsum_sub : (∑ a : P.goodSeedSpec q₀, ENNReal.ofReal (gVal a.val)) =
-      ∑ g ∈ G₀, ENNReal.ofReal (gVal g) :=
-    (Finset.sum_subtype G₀ (fun _ => by simp [G₀, q₀]) (fun g => ENNReal.ofReal (gVal g))).symm
-  have hsum_nn : 0 ≤ ∑ g ∈ G₀, gVal g := Finset.sum_nonneg fun g _ => hnn g
-  have hG₀_real : (0 : ℝ) < #G₀ := Nat.cast_pos.mpr hG₀_pos
-  rw [hsum_sub, ← ENNReal.ofReal_sum_of_nonneg fun g _ => hnn g,
-    ENNReal.ofReal_add zero_le_one (div_nonneg hsum_nn hG₀_real.le), ENNReal.ofReal_one,
-    ENNReal.ofReal_div_of_pos hG₀_real, ENNReal.ofReal_natCast, ENNReal.div_eq_inv_mul]
+    Finset.sum_congr rfl fun (a : P.goodSeedSpec q₀) _ => by rw [P.goodSeedLaw_apply hcr q₀ a, hf],
+    ← Finset.mul_sum,
+    ← Finset.sum_subtype G₀ (fun _ => by simp [G₀]) (fun g => ENNReal.ofReal (gVal g)),
+    ← ENNReal.ofReal_sum_of_nonneg fun g _ => hnn g,
+    ENNReal.ofReal_add zero_le_one (div_nonneg (Finset.sum_nonneg fun g _ => hnn g) hG₀_real.le),
+    ENNReal.ofReal_one, ENNReal.ofReal_div_of_pos hG₀_real, ENNReal.ofReal_natCast,
+    ENNReal.div_eq_inv_mul]
 
 private theorem expectedCost_singleNodeRem_noResets (hcr : P.ConcentrationReady)
     {L : ℕ} (hL : L ≤ P.depth) :
@@ -535,22 +499,19 @@ private theorem expectedCost_singleNodeRem_noResets (hcr : P.ConcentrationReady)
         OracleComp.expectedCost (P.goodSeedLaw hcr) (fun _ => 1)
             (P.singleNodeRem L hL evs g) =
           ENNReal.ofReal (P.expectedRemRehashes L (evs.map ResetStep.val) g)
-  | [], _, g => by
-    change OracleComp.expectedCost _ _ (pure g) = ENNReal.ofReal (P.expectedRemRehashes L [] g)
-    rw [OracleComp.expectedCost_pure, P.expectedRemRehashes_nil, ENNReal.ofReal_zero]
+  | [], _, g => by simp [singleNodeRem]
   | ⟨s₁, b⟩ :: rest, hall, g => by
     classical
     obtain ⟨hs₁, rfl⟩ := hall ⟨s₁, b⟩ List.mem_cons_self
     have ih := expectedCost_singleNodeRem_noResets hcr hL rest
       fun p hp => hall p (List.mem_cons_of_mem _ hp)
-    rw [singleNodeRem, List.foldlM_cons, List.map_cons, P.expectedRemRehashes_cons]
-    dsimp only [singleNodeStep]
-    rw [ite_eq_right Bool.false_ne_true]
-    by_cases hg1 : P.IsGoodNodeSeed L g s₁
-    · rw [ite_eq_left hg1, ite_eq_left hg1, pure_bind]
-      exact ih g
-    · rw [ite_eq_right hg1, ite_eq_right hg1]
-      exact P.expectedCost_queryGoodOrArb_bind hcr hL hs₁ _ _
+    rw [List.map_cons, P.expectedRemRehashes_cons]
+    change OracleComp.expectedCost (P.goodSeedLaw hcr) (fun _ => 1)
+      ((if P.IsGoodNodeSeed L g s₁ then pure g else P.queryGoodOrArb L hL s₁) >>=
+        P.singleNodeRem L hL rest) = _
+    split_ifs with hg1
+    · simpa only [pure_bind] using ih g
+    · exact P.expectedCost_queryGoodOrArb_bind hcr hL hs₁ _ _
         (fun g' => P.expectedRemRehashes_nonneg L _ g') ih
 
 private theorem expectedCost_singleNodeFresh_noResets_le (hcr : P.ConcentrationReady)
@@ -560,18 +521,17 @@ private theorem expectedCost_singleNodeFresh_noResets_le (hcr : P.ConcentrationR
     OracleComp.expectedCost (P.goodSeedLaw hcr) (fun _ => 1)
         (P.singleNodeFresh L hL s₀ evs) ≤
       ENNReal.ofReal (1 + 20 * (unresetChanges s₀ evs : ℝ) / (P.nFloor L : ℝ) ^ 2) := by
-  have heq : OracleComp.expectedCost (P.goodSeedLaw hcr) (fun _ => 1)
-        (P.singleNodeFresh L hL s₀ evs) =
-      ENNReal.ofReal (P.expectedSubseqSuccesses L s₀ (evs.map ResetStep.val)) := by
-    dsimp only [singleNodeFresh]
-    exact P.expectedCost_queryGoodOrArb_bind hcr hL hs₀ _ _
-      (fun g => P.expectedRemRehashes_nonneg L _ g)
-      (expectedCost_singleNodeRem_noResets hcr hL evs fun p hp => ⟨hevs p hp, hfalse p hp⟩)
-  rw [heq, unresetChanges_of_all_false evs s₀ hfalse]
+  rw [show OracleComp.expectedCost (P.goodSeedLaw hcr) (fun _ => 1)
+      (P.singleNodeFresh L hL s₀ evs) =
+        ENNReal.ofReal (P.expectedSubseqSuccesses L s₀ (evs.map ResetStep.val)) from
+      P.expectedCost_queryGoodOrArb_bind hcr hL hs₀ _ _
+        (fun g => P.expectedRemRehashes_nonneg L _ g)
+        (expectedCost_singleNodeRem_noResets hcr hL evs fun p hp => ⟨hevs p hp, hfalse p hp⟩),
+    unresetChanges_of_all_false evs s₀ hfalse]
   exact ENNReal.ofReal_le_ofReal
-    (P.expectedSubseqSuccesses_le hcr hL s₀ (evs.map ResetStep.val) hs₀ fun s hs => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hs
-      exact hevs p hp)
+    (P.expectedSubseqSuccesses_le hcr hL s₀ (evs.map ResetStep.val) hs₀ fun s hs =>
+      let ⟨p, hp, hpe⟩ := List.mem_map.mp hs
+      hpe ▸ hevs p hp)
 
 /-- Expected good-seed query bound for `singleNodeFresh` across arbitrary forced-reset traces:
 at most `(1 + evs.countP ResetStep.reset) + 20 * unresetChanges s₀ evs / (nFloor L) ^ 2`. -/
@@ -592,20 +552,13 @@ theorem expectedCost_singleNodeFresh_le (hcr : P.ConcentrationReady) {L : ℕ} (
   | nil =>
     rw [hrest, List.append_nil] at hsplit
     have hall : ∀ p ∈ evs, p.reset = false := fun p hp => hpfx_false p (hsplit ▸ hp)
-    have hcr0 : evs.countP ResetStep.reset = 0 := List.countP_eq_zero.mpr fun p hp => by
-      simp [hall p hp]
-    rw [hcr0, Nat.cast_zero, add_zero]
+    rw [List.countP_eq_zero.mpr fun p hp => by simp [hall p hp], Nat.cast_zero, add_zero]
     exact expectedCost_singleNodeFresh_noResets_le hcr hL s₀ evs hs₀ hevs hall
   | cons hd sfx =>
     have hhd_true : hd.reset = true := by
-      have hne : evs.dropWhile (fun p => !p.reset) ≠ [] := by
-        change rest ≠ []
-        rw [hrest]
-        exact List.cons_ne_nil _ _
-      have hnot := List.head_dropWhile_not (fun p : ResetStep (Finset (P.PrimId L)) => !p.reset)
-        (l := evs) hne
-      simpa [rest, hrest] using hnot
-    rcases hd with ⟨s_r, b⟩
+      simpa [rest, hrest] using List.head_dropWhile_not
+        (fun p : ResetStep (Finset (P.PrimId L)) => !p.reset) (l := evs) (by simp [rest, hrest])
+    rcases hd with ⟨s_r, _⟩
     cases hhd_true
     rw [hrest] at hsplit
     have hsfx_lt : sfx.length < evs.length := by
@@ -613,22 +566,19 @@ theorem expectedCost_singleNodeFresh_le (hcr : P.ConcentrationReady) {L : ℕ} (
       omega
     rw [hsplit, P.singleNodeFresh_append_reset L hL s₀ s_r pfx sfx, OracleComp.expectedCost_bind]
     simp only [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    have hb_pfx := expectedCost_singleNodeFresh_noResets_le hcr hL s₀ pfx hs₀
-      (fun p hp => hevs p (hsplit ▸ List.mem_append_left _ hp)) hpfx_false
-    have hb_sfx := expectedCost_singleNodeFresh_le hcr hL s_r sfx
-      (hevs ⟨s_r, true⟩ (hsplit ▸ List.mem_append_right _ List.mem_cons_self))
-      (fun p hp => hevs p (hsplit ▸ List.mem_append_right _ (List.mem_cons_of_mem _ hp)))
-    have hres_eq : (pfx ++ ⟨s_r, true⟩ :: sfx).countP ResetStep.reset =
-        1 + sfx.countP ResetStep.reset := by
-      have hpfx0 : pfx.countP ResetStep.reset = 0 := List.countP_eq_zero.mpr fun p hp => by
-        simp [hpfx_false p hp]
-      rw [List.countP_append, hpfx0, Nat.zero_add, List.countP_cons, ite_eq_left rfl, Nat.add_comm]
-    have hsq_pos : (0 : ℝ) < (P.nFloor L : ℝ) ^ 2 :=
-      sq_pos_of_pos (Nat.cast_pos.mpr (P.nFloor_pos L hL))
-    refine (add_le_add hb_pfx hb_sfx).trans ?_
-    rw [← ENNReal.ofReal_add (add_nonneg zero_le_one (div_nonneg (by positivity) hsq_pos.le))
-      (add_nonneg (by positivity) (div_nonneg (by positivity) hsq_pos.le)),
-      hres_eq, unresetChanges_append_true s_r sfx pfx s₀ hpfx_false]
+    refine (add_le_add
+      (expectedCost_singleNodeFresh_noResets_le hcr hL s₀ pfx hs₀
+        (fun p hp => hevs p (hsplit ▸ List.mem_append_left _ hp)) hpfx_false)
+      (expectedCost_singleNodeFresh_le hcr hL s_r sfx
+        (hevs ⟨s_r, true⟩ (hsplit ▸ List.mem_append_right _ List.mem_cons_self))
+        (fun p hp => hevs p (hsplit ▸ List.mem_append_right _ (List.mem_cons_of_mem _ hp))))
+      ).trans ?_
+    rw [← ENNReal.ofReal_add (by positivity) (by positivity),
+      show (pfx ++ ⟨s_r, true⟩ :: sfx).countP ResetStep.reset = 1 + sfx.countP ResetStep.reset by
+        rw [List.countP_append, (List.countP_eq_zero (l := pfx) (p := ResetStep.reset)).mpr
+            fun p hp => by simp [hpfx_false p hp],
+          Nat.zero_add, List.countP_cons_of_pos rfl, Nat.add_comm],
+      unresetChanges_append_true s_r sfx pfx s₀ hpfx_false]
     refine ENNReal.ofReal_le_ofReal (le_of_eq ?_)
     push_cast
     ring

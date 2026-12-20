@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.SeedTruncExec
 import CslibFrontier.Languages.Probabilistic.QueryCount.PiChain
 import CslibFrontier.Languages.Probabilistic.SupportEval
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.FieldSimp
@@ -172,9 +171,7 @@ theorem mem_support_execIdealSeedSteps {S₀ : Finset (Fin P.paddedUniv)}
   supp_cases hs [execIdealSeedSteps, execIdealTruncHistory] with ⟨ts, ⟨_, hts₀, hrun⟩, rfl⟩
   have hg := mem_support_runIdealTruncSteps (P.depth + 1) le_rfl sts
     (mem_support_initIdealTrunc (P.depth + 1) le_rfl hS₀ hts₀) hrun
-  exact ⟨hg.1, fun j hj u => by
-    rw [ts.toFull_seed (Nat.lt_succ_of_le hj) hj u]
-    exact hg.2 j (Nat.lt_succ_of_le hj) hj u⟩
+  exact ⟨hg.1, fun j hj u => ts.toFull_seed (Nat.lt_succ_of_le hj) hj u ▸ hg.2 j _ hj u⟩
 
 /-! ## Section 2: Ancestor Traces, Single-Node Fold, and Schedule Arithmetic -/
 
@@ -214,11 +211,9 @@ private theorem stepIdealTrunc_seeds_succ {m : ℕ} (hm1 : m + 1 ≤ P.depth + 1
   rw [Functor.map_map]
   refine congrArg (_ <$> ·) (congrArg pi (funext fun v => ?_))
   dsimp only [singleNodeStep]
-  by_cases hp : res.parentRehashed v = true
-  · simp [hp]
-  · by_cases hg : P.IsGoodNodeSeed m (ts.lastRow (Nat.le_of_succ_le_succ hm1) v)
-        (res.seeds.toFull.primSetAt S' m (Nat.le_of_succ_le_succ hm1) v) <;>
-      simp [hp, hg]
+  by_cases hp : res.parentRehashed v = true <;>
+    by_cases hg : P.IsGoodNodeSeed m (ts.lastRow (Nat.le_of_succ_le_succ hm1) v)
+      (res.seeds.toFull.primSetAt S' m (Nat.le_of_succ_le_succ hm1) v) <;> simp [hp, hg]
 
 private theorem sum_range_seedDrawLevelCost_mul (f : ℕ → ℝ≥0∞) (k ℓ : ℕ) :
     ∑ j ∈ range k, seedDrawLevelCost ℓ j * f j = if ℓ < k then f ℓ else 0 := by
@@ -235,9 +230,8 @@ private theorem expectedCost_queryGoodOrArb_congr {L : ℕ} (hL : L ≤ P.depth)
     (hc : ∀ q, q.lvl = L → c₁ q = c₂ q) :
     expectedCost h c₁ (P.queryGoodOrArb L hL s) = expectedCost h c₂ (P.queryGoodOrArb L hL s) := by
   dsimp only [queryGoodOrArb]
-  split_ifs
-  · rw [expectedCost_query_bind, expectedCost_query_bind, hc _ rfl]
-    simp
+  split_ifs with hb
+  · simp [hc ⟨L, hL, s, hb⟩ rfl]
   · simp
 
 private theorem expectedCost_singleNodeStep_congr {L : ℕ} (hL : L ≤ P.depth)
@@ -246,10 +240,7 @@ private theorem expectedCost_singleNodeStep_congr {L : ℕ} (hL : L ≤ P.depth)
     expectedCost h c₁ (P.singleNodeStep L hL ev g) =
       expectedCost h c₂ (P.singleNodeStep L hL ev g) := by
   dsimp only [singleNodeStep]
-  split_ifs
-  · exact expectedCost_queryGoodOrArb_congr h hL ev.val hc
-  · simp
-  · exact expectedCost_queryGoodOrArb_congr h hL ev.val hc
+  split_ifs <;> first | exact expectedCost_queryGoodOrArb_congr h hL ev.val hc | simp
 
 private theorem expectedCost_singleNodeFresh_level {L : ℕ} (hL : L ≤ P.depth)
     (s₀ : Finset (P.PrimId L)) (evs : List (ResetStep (Finset (P.PrimId L)))) :
@@ -268,28 +259,25 @@ private theorem expectedCost_stepIdealTrunc_zero {c : P.GoodSeedQuery → ℝ≥
       (S' : Finset (Fin P.paddedUniv)) (ts : P.TruncSeeds k),
       expectedCost h c (P.stepIdealTrunc k hk S' ts) = 0
   | 0, _, _, _, _ => by simp [stepIdealTrunc]
-  | k + 1, hk1, hc, S', ts => by
-    dsimp only [stepIdealTrunc]
-    refine expectedCost_bind_of_zero h c _ _
+  | k + 1, hk1, hc, S', ts =>
+    expectedCost_bind_of_zero h c _ _
       (expectedCost_stepIdealTrunc_zero (Nat.le_of_succ_le hk1)
-        (fun q hq => hc q (Nat.lt_succ_of_lt hq)) S' ts.restrict) fun _ _ => ?_
-    rw [expectedCost_map, expectedCost_pi]
-    refine sum_eq_zero fun _ _ => ?_
-    split_ifs
-    · exact (expectedCost_queryGoodOrArb_congr h (Nat.le_of_succ_le_succ hk1) _ (c₂ := 0)
-        fun q hq => hc q (hq ▸ Nat.lt_succ_self k)).trans (expectedCost_zero h _)
-    · simp
+        (fun q hq => hc q (Nat.lt_succ_of_lt hq)) S' ts.restrict) fun _ _ => by
+      rw [expectedCost_map, expectedCost_pi]
+      refine sum_eq_zero fun _ _ => ?_
+      split_ifs <;> first
+        | exact (expectedCost_queryGoodOrArb_congr h (Nat.le_of_succ_le_succ hk1) _ (c₂ := 0)
+            fun q hq => hc q (hq ▸ Nat.lt_succ_self k)).trans (expectedCost_zero h _)
+        | simp
 
 private theorem expectedCost_ancTrace_zero {k : ℕ} (hk : k ≤ P.depth + 1)
     {c : P.GoodSeedQuery → ℝ≥0∞} (hc : ∀ q, q.lvl < k → c q = 0) :
     ∀ (sts : List P.PaddedStep) (a : P.TruncSeeds k), expectedCost h c (ancTrace k hk sts a) = 0
   | [], _ => by simp [ancTrace]
-  | st :: sts, a => by
-    dsimp only [ancTrace]
-    refine expectedCost_bind_of_zero h c _ _
-      (expectedCost_stepIdealTrunc_zero h hk hc st.postSet a) fun res _ => ?_
-    exact expectedCost_bind_of_zero h c _ _ (expectedCost_ancTrace_zero hk hc sts res.seeds)
-      fun _ _ => expectedCost_pure h c _
+  | st :: sts, a =>
+    expectedCost_bind_of_zero h c _ _ (expectedCost_stepIdealTrunc_zero h hk hc st.postSet a)
+      fun res _ => expectedCost_bind_of_zero h c _ _
+        (expectedCost_ancTrace_zero hk hc sts res.seeds) fun _ _ => expectedCost_pure h c _
 
 private theorem expectedCost_runIdealTruncSteps_succ_of_cost_zero {cost : P.GoodSeedQuery → ℝ≥0∞}
     {m : ℕ} (hm1 : m + 1 ≤ P.depth + 1) (hc : ∀ q : P.GoodSeedQuery, q.lvl = m → cost q = 0) :
@@ -302,13 +290,12 @@ private theorem expectedCost_runIdealTruncSteps_succ_of_cost_zero {cost : P.Good
       bind_assoc, ← bind_pure_comp, bind_assoc]
     refine expectedCost_bind_congr h cost _ fun res _ => ?_
     rw [← bind_pure_comp, bind_assoc]
-    refine expectedCost_bind_of_zero h cost _ _ ?_ fun row _ => ?_
-    · rw [expectedCost_pi]
-      exact sum_eq_zero fun _ _ =>
-        (expectedCost_singleNodeStep_congr h _ _ _ (c₂ := 0) hc).trans (expectedCost_zero h _)
-    · rw [pure_bind, pure_bind]
-      simpa only [res.seeds.restrict_extend row] using
-        expectedCost_runIdealTruncSteps_succ_of_cost_zero hm1 hc sts (res.seeds.extend row)
+    refine expectedCost_bind_of_zero h cost _ _
+      (expectedCost_pi .. ▸ sum_eq_zero fun _ _ =>
+        (expectedCost_singleNodeStep_congr h _ _ _ (c₂ := 0) hc).trans (expectedCost_zero h _))
+      fun row _ => by
+        simpa only [pure_bind, res.seeds.restrict_extend row] using
+          expectedCost_runIdealTruncSteps_succ_of_cost_zero hm1 hc sts (res.seeds.extend row)
 
 private theorem expectedCost_level_execIdealTrunc_desc {ℓ : ℕ} (hℓ : ℓ ≤ P.depth)
     (S₀ : Finset (Fin P.paddedUniv)) (sts : List P.PaddedStep) :
@@ -327,13 +314,12 @@ private theorem expectedCost_level_execIdealTrunc_desc {ℓ : ℕ} (hℓ : ℓ �
       rw [bind_assoc]
       refine expectedCost_bind_congr h (P.levelQueryCost ℓ) _ fun anc _ => ?_
       rw [← bind_pure_comp, bind_assoc]
-      refine expectedCost_bind_of_zero h (P.levelQueryCost ℓ) _ _ ?_ fun row _ => ?_
-      · rw [expectedCost_pi]
-        exact sum_eq_zero fun _ _ =>
-          (expectedCost_queryGoodOrArb_congr h _ _ (c₂ := 0) hne).trans (expectedCost_zero h _)
-      · rw [pure_bind]
-        simpa only [anc.restrict_extend row] using
-          expectedCost_runIdealTruncSteps_succ_of_cost_zero h hk1 hne sts (anc.extend row)
+      refine expectedCost_bind_of_zero h (P.levelQueryCost ℓ) _ _
+        (expectedCost_pi .. ▸ sum_eq_zero fun _ _ =>
+          (expectedCost_queryGoodOrArb_congr h _ _ (c₂ := 0) hne).trans (expectedCost_zero h _))
+        fun row _ => by
+          simpa only [pure_bind, anc.restrict_extend row] using
+            expectedCost_runIdealTruncSteps_succ_of_cost_zero h hk1 hne sts (anc.extend row)
     · obtain rfl : k = ℓ := by omega
       rfl
 
@@ -352,15 +338,10 @@ theorem expectedCost_initIdealTrunc_eq_sum (w : ℕ → ℝ≥0∞)
       sum_range_succ]
     refine congrArg (_ + ·) (PMF.tsum_mul_eq_const_of_support _ fun anc hanc => ?_)
     have hg := mem_support_initIdealTrunc k _ hS₀ (mem_support_of_mem_support_evalWith hanc)
-    rw [expectedCost_map, expectedCost_pi]
-    have hq (v : Fin (P.numNodes k)) : expectedCost h (fun q => w q.lvl)
-        (P.queryGoodOrArb k (Nat.le_of_succ_le_succ hk1)
-          (anc.toFull.primSetAt S₀ k (Nat.le_of_succ_le_succ hk1) v)) = w k := by
-      dsimp only [queryGoodOrArb]
-      rw [dite_eq_left (hg.validPrimBounds _ v), expectedCost_query_bind]
-      simp
-    simp_rw [hq]
-    rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_comm]
+    rw [expectedCost_map, expectedCost_pi,
+      sum_congr rfl (g := fun _ => w k) fun v _ => by
+        simp [queryGoodOrArb, dite_eq_left (hg.validPrimBounds _ v)],
+      sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_comm]
 
 private theorem expectedCost_initIdealTrunc_le_sum (w : ℕ → ℝ≥0∞) :
     ∀ (k : ℕ) (hk : k ≤ P.depth + 1) (S₀ : Finset (Fin P.paddedUniv)),
@@ -375,11 +356,7 @@ private theorem expectedCost_initIdealTrunc_le_sum (w : ℕ → ℝ≥0∞) :
     rw [expectedCost_map, expectedCost_pi]
     refine (sum_le_sum (g := fun _ => w k) fun _ _ => by
       dsimp only [queryGoodOrArb]
-      split_ifs
-      · rw [expectedCost_query_bind]
-        simp
-      · simp).trans_eq ?_
-    rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_comm]
+      split_ifs <;> simp).trans_eq (by simp [mul_comm])
 
 /-- Exact per-level initialization query count: for every oracle law `h`, `ℓ < k ≤ P.depth + 1`,
 and valid root set `S₀`, `initIdealTrunc k hk S₀` makes exactly `P.numNodes ℓ` level-`ℓ` queries. -/
@@ -397,13 +374,11 @@ theorem expectedCost_initIdealTrunc_le (ℓ : ℕ) {k : ℕ} (hk : k ≤ P.depth
       (P.cap : ℝ≥0∞) := by
   have hle := (expectedCost_initIdealTrunc_le_sum h (seedDrawLevelCost ℓ) k hk S₀).trans_eq
     (sum_range_seedDrawLevelCost_mul _ k ℓ)
-  by_cases hℓk : ℓ < k
-  · rw [ite_eq_left hℓk] at hle
-    calc _ ≤ (P.nFloor ℓ : ℝ≥0∞) * (P.numNodes ℓ : ℝ≥0∞) := mul_le_mul_of_nonneg_left hle zero_le
-      _ = ((P.numNodes ℓ * P.nFloor ℓ : ℕ) : ℝ≥0∞) := by rw [Nat.cast_mul, mul_comm]
-      _ ≤ (P.cap : ℝ≥0∞) := by exact_mod_cast P.numNodes_mul_nFloor_le_cap (by omega)
-  · rw [ite_eq_right hℓk] at hle
-    rw [le_antisymm hle zero_le, mul_zero]
+  split_ifs at hle with hℓk
+  · refine (mul_le_mul_of_nonneg_left hle zero_le).trans ?_
+    rw [mul_comm, ← Nat.cast_mul]
+    exact_mod_cast P.numNodes_mul_nFloor_le_cap (by omega)
+  · rw [le_antisymm hle zero_le, mul_zero]
     exact zero_le
 
 private theorem expectedCost_stepIdealTrunc_self {ℓ : ℕ} (hℓ : ℓ ≤ P.depth)
@@ -423,19 +398,16 @@ private theorem expectedCost_stepIdealTrunc_self {ℓ : ℕ} (hℓ : ℓ ≤ P.d
     (mem_support_of_mem_support_evalWith hres)).1
   let rmask v := res.parentRehashed v ||
     !decide (P.IsGoodNodeSeed ℓ (ts.lastRow hℓ v) (res.seeds.toFull.primSetAt S' ℓ hℓ v))
-  let pRow := pi fun v => if rmask v then P.queryGoodOrArb ℓ hℓ
-    (res.seeds.toFull.primSetAt S' ℓ hℓ v) else pure (ts.lastRow hℓ v)
-  let cRow : ℝ≥0∞ := ((∑ p : Fin (P.numNodes ℓ), if rmask p then 1 else 0 : ℕ) : ℝ≥0∞)
   rw [expectedCost_map, expectedCost_pi, evalWith_map, PMF.tsum_map_mul]
-  refine Eq.trans ?_ (PMF.tsum_mul_const (evalWith h pRow) cRow).symm
-  dsimp only [cRow]
+  refine Eq.trans ?_ (PMF.tsum_mul_const
+    (evalWith h (pi fun v => if rmask v then
+      P.queryGoodOrArb ℓ hℓ (res.seeds.toFull.primSetAt S' ℓ hℓ v) else pure (ts.lastRow hℓ v)))
+    ((∑ p : Fin (P.numNodes ℓ), if rmask p then 1 else 0 : ℕ) : ℝ≥0∞)).symm
   rw [Nat.cast_sum]
   refine sum_congr rfl fun v _ => ?_
   dsimp only [rmask]
   split_ifs
-  · dsimp only [queryGoodOrArb]
-    rw [dite_eq_left (hg.validPrimBounds hℓ v), expectedCost_query_bind]
-    simp [seedDrawLevelCost]
+  · simp [queryGoodOrArb, dite_eq_left (hg.validPrimBounds hℓ v), seedDrawLevelCost]
   · simp
 
 private theorem expectedCost_runIdealTruncSteps_eq_trace {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) :
@@ -445,17 +417,16 @@ private theorem expectedCost_runIdealTruncSteps_eq_trace {ℓ : ℕ} (hℓ : ℓ
         ∑' tr, evalWith h (ancTrace (ℓ + 1) (Nat.succ_le_succ hℓ) sts a) tr *
           (traceMaskCount tr : ℝ≥0∞)
   | [], _ => by
-    simp only [runIdealTruncSteps, List.foldlM_nil, expectedCost_pure, ancTrace, evalWith_pure,
-      PMF.tsum_pure_mul, traceMaskCount, List.map_nil, List.sum_nil, Nat.cast_zero]
+    simp [runIdealTruncSteps, ancTrace, traceMaskCount]
   | st :: sts, a => by
     rw [runIdealTruncSteps_cons, expectedCost_bind, expectedCost_map, evalWith_map,
       PMF.tsum_map_mul, expectedCost_stepIdealTrunc_self h hℓ st.post_bounds a]
     dsimp only [ancTrace]
     rw [evalWith_bind, PMF.tsum_bind_mul, ← tsum_add]
     refine tsum_congr fun res => ?_
-    rw [← mul_add, expectedCost_runIdealTruncSteps_eq_trace hℓ sts res.seeds]
-    refine congrArg (_ * ·) ?_
-    rw [evalWith_bind, PMF.tsum_bind_mul]
+    rw [← mul_add, expectedCost_runIdealTruncSteps_eq_trace hℓ sts res.seeds,
+      evalWith_bind, PMF.tsum_bind_mul]
+    congr 1
     simp_rw [evalWith_pure, PMF.tsum_pure_mul, traceMaskCount, List.map_cons, List.sum_cons,
       Nat.cast_add, mul_add, tsum_add, PMF.tsum_mul_const]
 
@@ -492,43 +463,36 @@ private theorem expectedCost_execIdealTruncHistory_eq_trace_cond {ℓ : ℕ} (h�
         (ancTrace ℓ (Nat.le_of_succ_le hℓ1) ss anc >>= fun tr => runPiChain stepC tr row) := by
     intro ss
     induction ss with
-    | nil =>
-      intro anc row
-      simp [runIdealTruncSteps, ancTrace, runPiChain]
+    | nil => intro _ _; simp [runIdealTruncSteps, ancTrace, runPiChain]
     | cons st ss ih =>
       intro anc row
-      rw [runIdealTruncSteps_cons, stepIdealTrunc_seeds_succ, anc.restrict_extend row, bind_assoc]
-      dsimp only [ancTrace]
-      rw [bind_assoc]
+      rw [runIdealTruncSteps_cons, stepIdealTrunc_seeds_succ, anc.restrict_extend row,
+        bind_assoc, ancTrace, bind_assoc]
       refine expectedCost_bind_congr h c _ fun res _ => ?_
-      have hpi : (pi fun v => P.singleNodeStep ℓ hℓ
+      rw [show (pi fun v => P.singleNodeStep ℓ hℓ
             ⟨res.seeds.toFull.primSetAt st.postSet ℓ hℓ v, res.parentRehashed v⟩
-            ((anc.extend row).lastRow hℓ v)) =
-          pi fun v => stepC ⟨st, res⟩ v (row v) :=
-        congrArg pi (funext fun v => by rw [TruncSeeds.lastRow, anc.extend_seed_eq hℓ row v])
-      rw [hpi, ← bind_pure_comp, bind_assoc]
+            ((anc.extend row).lastRow hℓ v)) = pi fun v => stepC ⟨st, res⟩ v (row v) from
+          congrArg pi (funext fun v => by rw [TruncSeeds.lastRow, anc.extend_seed_eq hℓ row v]),
+        ← bind_pure_comp, bind_assoc]
       simp_rw [pure_bind]
       rw [expectedCost_bind_congr h c _ (fun row' _ => ih res.seeds row'),
         expectedCost_comm_independent]
       simp_rw [bind_assoc, pure_bind, runPiChain, List.foldlM_cons]
       rfl
-  have hinit0 : expectedCost h c (P.initIdealTrunc ℓ (Nat.le_of_succ_le hℓ1) S₀) = 0 :=
-    le_antisymm ((expectedCost_initIdealTrunc_le_sum h (seedDrawLevelCost ℓ) ℓ _ S₀).trans_eq
-      (by rw [sum_range_seedDrawLevelCost_mul, ite_eq_right (Nat.lt_irrefl ℓ)])) zero_le
   dsimp only [execIdealTruncHistory, initIdealTrunc]
-  rw [bind_assoc, expectedCost_bind, hinit0, zero_add]
+  rw [bind_assoc, expectedCost_bind,
+    le_antisymm ((expectedCost_initIdealTrunc_le_sum h (seedDrawLevelCost ℓ) ℓ _ S₀).trans_eq
+      (by rw [sum_range_seedDrawLevelCost_mul, ite_eq_right (Nat.lt_irrefl ℓ)])) zero_le, zero_add]
   refine tsum_congr fun a₀ => congrArg (_ * ·) ?_
   rw [← bind_pure_comp, bind_assoc]
   simp_rw [pure_bind]
   rw [expectedCost_bind_congr h c _ (fun b₀ _ => hrun_eq sts a₀ b₀), expectedCost_comm_independent,
     expectedCost_bind,
     expectedCost_ancTrace_zero h (c := c) _ (fun _ hq => ite_eq_right (by omega)) sts a₀, zero_add]
-  refine tsum_congr fun tr => congrArg (_ * ·) ?_
-  rw [expectedCost_pi_bind_runPiChain]
-  refine sum_congr rfl fun v _ => ?_
-  rw [P.singleNodeFresh_eq_foldlM ℓ hℓ]
-  exact congrArg (expectedCost h c) (congrArg _ (funext fun _ =>
-    (List.foldlM_map (g := fun cur ev => P.singleNodeStep ℓ hℓ ev cur)).symm))
+  refine tsum_congr fun tr => congrArg (_ * ·) (expectedCost_pi_bind_runPiChain .. ▸
+    sum_congr rfl fun v _ => congrArg (expectedCost h c) <| by
+      rw [P.singleNodeFresh_eq_foldlM]
+      exact congrArg (_ >>= ·) (funext fun g => by rw [traceEvs, List.foldlM_map]))
 
 end OracleLaw
 
@@ -566,10 +530,9 @@ theorem expectedCost_execIdealTruncHistory_zero_le (hcr : P.ConcentrationReady)
         (P.execIdealTruncHistory 1 (Nat.succ_le_succ (Nat.zero_le _)) S₀ sts) ≤
       ENNReal.ofReal (1 + 20 * (sts.length : ℝ) / (P.nFloor 0 : ℝ) ^ 2) := by
   let B (n : ℕ) : ℝ≥0∞ := ENNReal.ofReal (1 + 20 * (n : ℝ) / (P.nFloor 0 : ℝ) ^ 2)
-  have hB_succ (n : ℕ) : B n ≤ B (n + 1) := by
-    refine ENNReal.ofReal_le_ofReal ?_
+  have hB_succ (n : ℕ) : B n ≤ B (n + 1) := ENNReal.ofReal_le_ofReal (by
     gcongr
-    exact_mod_cast Nat.le_succ n
+    exact_mod_cast Nat.le_succ n)
   have hfresh (s : Finset (P.PrimId 0)) (hs : P.validPrimBounds 0 s)
       (evs : List (ResetStep (Finset (P.PrimId 0))))
       (hevs : ∀ p ∈ evs, P.validPrimBounds 0 p.val ∧ p.reset = false) :
@@ -578,12 +541,9 @@ theorem expectedCost_execIdealTruncHistory_zero_le (hcr : P.ConcentrationReady)
     rw [expectedCost_singleNodeFresh_level]
     refine (P.expectedCost_singleNodeFresh_le hcr (Nat.zero_le _) s evs hs
       (fun p hp => (hevs p hp).1)).trans (ENNReal.ofReal_le_ofReal ?_)
-    have hcr0 : evs.countP ResetStep.reset = 0 :=
-      List.countP_eq_zero.mpr fun p hp => by simp [(hevs p hp).2]
-    have hchg : (unresetChanges s evs : ℝ) ≤ (evs.length : ℝ) := by
-      exact_mod_cast unresetChanges_le_length evs s
-    rw [hcr0, Nat.cast_zero, add_zero]
+    rw [List.countP_eq_zero.mpr fun p hp => by simp [(hevs p hp).2], Nat.cast_zero, add_zero]
     gcongr
+    exact_mod_cast unresetChanges_le_length evs s
   have hfold (evs : List (ResetStep (Finset (P.PrimId 0))))
       (hall : ∀ p ∈ evs, P.validPrimBounds 0 p.val ∧ p.reset = false) (g : P.NodeSeed 0) :
       expectedCost (P.goodSeedLaw hcr) (P.levelQueryCost 0)
@@ -593,35 +553,31 @@ theorem expectedCost_execIdealTruncHistory_zero_le (hcr : P.ConcentrationReady)
     induction evs with
     | nil => simp
     | cons ev rest ih =>
-      obtain ⟨hs₁, hb⟩ := hall ev List.mem_cons_self
-      have hrest := fun p hp => hall p (List.mem_cons_of_mem _ hp)
+      have ⟨hs₁, hb⟩ := hall ev List.mem_cons_self
+      have hrest p hp := hall p (List.mem_cons_of_mem _ hp)
       rw [List.foldlM_cons]
       by_cases hg : P.IsGoodNodeSeed 0 g ev.val
-      · rw [show P.singleNodeStep 0 (Nat.zero_le _) ev g = pure g by
-          simp [singleNodeStep, hb, hg], pure_bind]
-        exact (ih hrest).trans (hB_succ rest.length)
-      · rw [show P.singleNodeStep 0 (Nat.zero_le _) ev g = P.queryGoodOrArb 0 (Nat.zero_le _) ev.val
-          by simp [singleNodeStep, hb, hg], ← P.singleNodeFresh_eq_foldlM 0 (Nat.zero_le _) ev.val]
+      · simpa [singleNodeStep, hb, hg] using (ih hrest).trans (hB_succ rest.length)
+      · rw [show P.singleNodeStep 0 (Nat.zero_le _) ev g =
+            P.queryGoodOrArb 0 (Nat.zero_le _) ev.val by simp [singleNodeStep, hb, hg],
+          ← P.singleNodeFresh_eq_foldlM 0 (Nat.zero_le _) ev.val]
         exact (hfresh ev.val hs₁ rest hrest).trans (hB_succ rest.length)
   let u0 : Fin (P.numNodes 0) := ⟨0, P.numNodes_pos 0⟩
-  let sAt (S : Finset (Fin P.paddedUniv)) :=
-    TruncSeeds.empty.toFull.primSetAt S 0 (Nat.zero_le _) u0
+  let sAt S := TruncSeeds.empty.toFull.primSetAt S 0 (Nat.zero_le _) u0
   let evs0 : List (ResetStep (Finset (P.PrimId 0))) := sts.map fun st => ⟨sAt st.postSet, false⟩
+  have hevs : ∀ p ∈ evs0, P.validPrimBounds 0 p.val ∧ p.reset = false := fun p hp =>
+    let ⟨st, _, hst⟩ := List.mem_map.mp hp
+    hst ▸ ⟨GoodTrunc.validPrimBounds (Nat.zero_le _)
+      ⟨st.post_bounds, fun _ h => absurd h (Nat.not_lt_zero _)⟩ u0, rfl⟩
   rw [expectedCost_execIdealTruncHistory_eq_trace_cond (P.goodSeedLaw hcr) (Nat.zero_le _) S₀ sts]
   simp only [initIdealTrunc, ancTrace_zero, evalWith_pure, PMF.tsum_pure_mul,
     sum_eq_single u0 (fun u _ hne => absurd (Subsingleton.elim u u0) hne)
       (fun h => absurd (mem_univ _) h), traceEvs, List.map_map, Function.comp_def,
     StepTruncResult.parentRehashed]
-  have hevs : ∀ p ∈ evs0, P.validPrimBounds 0 p.val ∧ p.reset = false := fun p hp => by
-    obtain ⟨st, _, rfl⟩ := List.mem_map.mp hp
-    exact ⟨GoodTrunc.validPrimBounds (Nat.zero_le _)
-      ⟨st.post_bounds, fun _ h => absurd h (Nat.not_lt_zero _)⟩ u0, rfl⟩
   rw [← List.length_map (f := fun st : P.PaddedStep => ResetStep.mk (sAt st.postSet) false)]
   by_cases hs₀ : P.validPrimBounds 0 (sAt S₀)
   · exact hfresh (sAt S₀) hs₀ evs0 hevs
-  · rw [P.singleNodeFresh_eq_foldlM 0 (Nat.zero_le _)]
-    dsimp only [queryGoodOrArb]
-    rw [dite_eq_right hs₀, pure_bind]
+  · rw [P.singleNodeFresh_eq_foldlM 0 (Nat.zero_le _), queryGoodOrArb, dite_eq_right hs₀, pure_bind]
     exact hfold evs0 hevs default
 
 private def ValidAncTrace (ℓ : ℕ) (hℓ : ℓ ≤ P.depth) :
@@ -678,43 +634,32 @@ private theorem sum_unresetChanges_le {ℓ : ℕ} (hℓ1 : ℓ + 1 ≤ P.depth) 
         stepChg v + unresetChanges (pPost v) (traceEvs hℓ1 rest v) := by
       dsimp only [stepChg, pPre, pPost, traceEvs]
       rw [List.map_cons]
-      cases item.res.parentRehashed v with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        rfl
-      | true =>
-        simp only [↓reduceIte, zero_add]
-        rfl
+      cases item.res.parentRehashed v <;> simp [unresetChanges]
     change (∑ v, unresetChanges (pPre v) (traceEvs hℓ1 (item :: rest) v)) ≤ _
     simp_rw [hsplit]
     rw [sum_add_distrib, List.length_cons]
     let v_key := item.res.seeds.toFull.nodeAt (ℓ + 1) hℓ1 item.step.key
-    have hzero_off (v : Fin (P.numNodes (ℓ + 1))) (hne : v ≠ v_key) : stepChg v = 0 := by
-      dsimp only [stepChg]
-      cases hm : item.res.parentRehashed v with
-      | true => rfl
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        have hpre_eq : item.res.seeds.toFull.primSetAt S (ℓ + 1) hℓ1 v = pPre v :=
-          SeedAssignment.primSetAt_congr_ancestors S hℓ1 v fun j hj => by
-            have hjℓ : j ≤ ℓ := Nat.le_of_lt_succ hj
-            rw [item.res.seeds.toFull_seed hj, a.toFull_seed hj, P.ancestorAt_succ hjℓ v]
-            exact hfix (P.parentNode ℓ v) hm j hjℓ
-        have hact_eq : item.res.seeds.toFull.activeAt item.step.postSet (ℓ + 1) hℓ1 v =
-            item.res.seeds.toFull.activeAt S (ℓ + 1) hℓ1 v := by
-          ext y
-          simp only [SeedAssignment.mem_activeAt_iff]
-          rcases item.step.diff_key y with hiff | rfl
-          · rw [hiff, hpre]
-          · exact ⟨fun ⟨_, hn⟩ => absurd hn.symm hne, fun ⟨_, hn⟩ => absurd hn.symm hne⟩
-        rw [show pPost v = item.res.seeds.toFull.primSetAt S (ℓ + 1) hℓ1 v by
-          dsimp only [pPost, SeedAssignment.primSetAt]
-          rw [hact_eq], hpre_eq, ite_eq_left rfl]
     have hsum_step : ∑ v : Fin (P.numNodes (ℓ + 1)), stepChg v ≤ 1 := by
-      rw [sum_eq_single v_key (fun v _ hv => hzero_off v hv) (fun h => absurd (mem_univ _) h)]
+      rw [sum_eq_single v_key (fun v _ hne => by
+          dsimp only [stepChg]
+          cases hm : item.res.parentRehashed v with
+          | true => rfl
+          | false =>
+            have hp_eq : pPost v = pPre v := by
+              rw [show pPost v = item.res.seeds.toFull.primSetAt S (ℓ + 1) hℓ1 v from
+                congrArg (Finset.image _) (Finset.ext fun y => by
+                  have := item.step.diff_key y
+                  simp only [SeedAssignment.mem_activeAt_iff]
+                  grind)]
+              exact SeedAssignment.primSetAt_congr_ancestors S hℓ1 v fun j hj => by
+                have hjℓ : j ≤ ℓ := Nat.le_of_lt_succ hj
+                rw [item.res.seeds.toFull_seed hj, a.toFull_seed hj, P.ancestorAt_succ hjℓ v]
+                exact hfix (P.parentNode ℓ v) hm j hjℓ
+            simp [hp_eq]) (by simp)]
       dsimp only [stepChg]
       split_ifs <;> omega
-    have hih : (∑ v, unresetChanges (pPost v) (traceEvs hℓ1 rest v)) ≤ rest.length :=
+    have hih : ∑ v : Fin (P.numNodes (ℓ + 1)),
+        unresetChanges (pPost v) (traceEvs hℓ1 rest v) ≤ rest.length :=
       sum_unresetChanges_le hℓ1 rest item.step.postSet item.res.seeds hval_rest
     omega
 
@@ -728,24 +673,19 @@ private theorem sum_countP_reset_children_eq {ℓ : ℕ} (hℓ1 : ℓ + 1 ≤ P.
     induction tr with
     | nil => rfl
     | cons item rest ih =>
-      dsimp only [traceEvs] at ih ⊢
-      rw [List.map_cons, List.countP_cons, List.map_cons, List.sum_cons, ih]
+      simp only [traceEvs, List.map_cons, List.countP_cons, List.sum_cons, ih]
       cases hm : item.res.rehashed (Nat.succ_pos ℓ) (P.parentNode ℓ v) <;>
         simp [StepTruncResult.parentRehashed, hm, Nat.add_comm]
   simp_rw [hcr_eq]
-  clear hcr_eq
   rw [← Equiv.sum_comp (P.childNodeEquiv ℓ), Fintype.sum_prod_type]
   simp only [parentNode_childNodeEquiv, sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-  rw [← mul_sum, show P.branchFactor ℓ = 2 ^ P.branchBits ℓ from rfl, mul_comm (2 ^ P.branchBits ℓ)]
-  refine congrArg (· * 2 ^ P.branchBits ℓ) ?_
-  rw [sum_add_distrib, sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
-  refine congrArg (P.numNodes ℓ + ·) ?_
+  rw [← mul_sum, show P.branchFactor ℓ = 2 ^ P.branchBits ℓ from rfl, mul_comm (2 ^ P.branchBits ℓ),
+    sum_add_distrib, sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
+  congr 2
+  clear hcr_eq
   induction tr with
   | nil => simp [traceMaskCount]
-  | cons item rest ih =>
-    simp only [traceMaskCount, List.map_cons, List.sum_cons]
-    rw [sum_add_distrib, ih]
-    rfl
+  | cons item rest ih => simp [traceMaskCount, sum_add_distrib, ih]
 
 /-- Intermediate parent-to-child (`ℓ → ℓ + 1`) recurrence step toward
 [LiLiangYuZhou2024, Section 5.5, Lemma 5.3] (tracked by `#5349`), not `Lemma 5.3` itself: under
@@ -776,32 +716,23 @@ theorem expectedCost_execIdealTruncHistory_succ_le (hcr : P.ConcentrationReady) 
       validAncTrace_of_mem_support ℓ hlt.le hg_a0 hchain (mem_support_of_mem_support_evalWith htr)
     have hsq_pos : (0 : ℝ) < (P.nFloor (ℓ + 1) : ℝ) ^ 2 :=
       sq_pos_of_pos (Nat.cast_pos.mpr (P.nFloor_pos (ℓ + 1) hlt))
-    let p₀ v := a₀.toFull.primSetAt S₀ (ℓ + 1) hlt v
-    let rst v := (traceEvs hlt tr v).countP ResetStep.reset
-    let chg v := unresetChanges (p₀ v) (traceEvs hlt tr v)
-    let denom : ℝ := (P.nFloor (ℓ + 1) : ℝ) ^ 2
-    refine (sum_le_sum (g := fun v => ENNReal.ofReal ((1 + (rst v : ℝ)) + 20 * (chg v : ℝ) / denom))
-      fun v _ => by
-        rw [expectedCost_singleNodeFresh_level]
-        exact P.expectedCost_singleNodeFresh_le hcr hlt _ _
-          (hg_a0.validPrimBounds hlt v) (hval_tr.validPrimBounds_succ hlt v)).trans ?_
+    refine (sum_le_sum fun v _ => expectedCost_singleNodeFresh_level h hlt _ _ ▸
+      P.expectedCost_singleNodeFresh_le hcr hlt _ _ (hg_a0.validPrimBounds hlt v)
+        (hval_tr.validPrimBounds_succ hlt v)).trans ?_
     rw [← ENNReal.ofReal_sum_of_nonneg fun _ _ =>
       add_nonneg (by positivity) (div_nonneg (by positivity) hsq_pos.le)]
-    have hsum_real : (∑ v : Fin (P.numNodes (ℓ + 1)),
-          ((1 + (rst v : ℝ)) + 20 * (chg v : ℝ) / denom)) ≤
-        (((P.numNodes ℓ + traceMaskCount tr) * P.branchFactor ℓ : ℕ) : ℝ) +
-          20 * (sts.length : ℝ) / denom := by
-      rw [sum_add_distrib, ← sum_div, ← mul_sum]
-      have h1 : (∑ v : Fin (P.numNodes (ℓ + 1)), (1 + (rst v : ℝ))) =
-          (((P.numNodes ℓ + traceMaskCount tr) * P.branchFactor ℓ : ℕ) : ℝ) := by
-        exact_mod_cast sum_countP_reset_children_eq hlt tr
-      have h2 : (∑ v : Fin (P.numNodes (ℓ + 1)), (chg v : ℝ)) ≤ (sts.length : ℝ) := by
-        exact_mod_cast (sum_unresetChanges_le hlt tr S₀ a₀ hval_tr).trans hlen_tr.le
-      rw [h1]
+    refine (ENNReal.ofReal_le_ofReal
+      (q := (((P.numNodes ℓ + traceMaskCount tr) * P.branchFactor ℓ : ℕ) : ℝ) +
+        20 * (sts.length : ℝ) / (P.nFloor (ℓ + 1) : ℝ) ^ 2) ?_).trans_eq ?_
+    · rw [sum_add_distrib, ← sum_div, ← mul_sum,
+        show (∑ v : Fin (P.numNodes (ℓ + 1)),
+            (1 + ((traceEvs hlt tr v).countP ResetStep.reset : ℝ))) =
+          (((P.numNodes ℓ + traceMaskCount tr) * P.branchFactor ℓ : ℕ) : ℝ) by
+          exact_mod_cast sum_countP_reset_children_eq hlt tr]
       gcongr
-    refine (ENNReal.ofReal_le_ofReal hsum_real).trans_eq ?_
-    rw [ENNReal.ofReal_add (Nat.cast_nonneg _) (div_nonneg (by positivity) hsq_pos.le),
-      ENNReal.ofReal_natCast, Nat.cast_mul]
+      exact_mod_cast (sum_unresetChanges_le hlt tr S₀ a₀ hval_tr).trans hlen_tr.le
+    · rw [ENNReal.ofReal_add (Nat.cast_nonneg _) (div_nonneg (by positivity) hsq_pos.le),
+        ENNReal.ofReal_natCast, Nat.cast_mul]
   · rw [expectedCost_execIdealTruncHistory_eq_trace h hlt.le hS₀ sts]
     dsimp only [boundFn]
     simp_rw [mul_add, tsum_add, PMF.tsum_mul_const, ← mul_assoc, ENNReal.tsum_mul_right]
@@ -814,22 +745,20 @@ theorem expectedCost_execIdealTruncHistory_succ_le (hcr : P.ConcentrationReady) 
 theorem sum_inv_nFloor_le_two_div :
     ∀ {ℓ : ℕ}, ℓ ≤ P.depth → ∑ j ∈ range (ℓ + 1), (1 : ℝ) / (P.nFloor j : ℝ) ≤ 2 / (P.nFloor ℓ : ℝ)
   | 0, _ => by
-    have hn0 : (0 : ℝ) < P.nFloor 0 := Nat.cast_pos.mpr (P.nFloor_pos 0 (Nat.zero_le _))
-    rw [Nat.zero_add, range_one, sum_singleton, div_le_div_iff_of_pos_right hn0]
+    simp only [Nat.zero_add, range_one, sum_singleton]
+    gcongr
     norm_num
   | m + 1, hℓ => by
     have hm : m < P.depth := Nat.lt_of_succ_le hℓ
-    have h2 : (2 : ℝ) * P.nFloor (m + 1) ≤ P.nFloor m := by
-      exact_mod_cast (Nat.mul_le_mul_right _ ((show 2 = 2 ^ 1 by decide) ▸
-        Nat.pow_le_pow_right Nat.two_pos (P.branchBits_pos m hm))).trans (P.nFloor_step_le m hm)
     have hdiv : 2 / (P.nFloor m : ℝ) ≤ 1 / (P.nFloor (m + 1) : ℝ) := by
       rw [div_le_div_iff₀ (Nat.cast_pos.mpr (P.nFloor_pos m hm.le))
         (Nat.cast_pos.mpr (P.nFloor_pos (m + 1) hℓ)), one_mul]
-      exact h2
-    have h11 : (1 : ℝ) / (P.nFloor (m + 1) : ℝ) + 1 / (P.nFloor (m + 1) : ℝ) =
-        2 / (P.nFloor (m + 1) : ℝ) := by ring
+      exact_mod_cast (Nat.mul_le_mul_right _ ((show 2 = 2 ^ 1 by decide) ▸
+        Nat.pow_le_pow_right Nat.two_pos (P.branchBits_pos m hm))).trans (P.nFloor_step_le m hm)
     rw [sum_range_succ]
-    linarith [sum_inv_nFloor_le_two_div hm.le]
+    linarith [sum_inv_nFloor_le_two_div hm.le,
+      show (1 : ℝ) / (P.nFloor (m + 1) : ℝ) + 1 / (P.nFloor (m + 1) : ℝ) =
+        2 / (P.nFloor (m + 1) : ℝ) by ring]
 
 private theorem expectedCost_runIdealTruncSteps_tele (hcr : P.ConcentrationReady)
     {S₀ : Finset (Fin P.paddedUniv)} (hS₀ : P.nLow 0 ≤ #S₀ ∧ #S₀ ≤ P.nHigh 0)
@@ -849,13 +778,12 @@ private theorem expectedCost_runIdealTruncSteps_tele (hcr : P.ConcentrationReady
       expectedCost h (P.levelQueryCost j)
         (P.execIdealTruncHistory (j + 1) (Nat.succ_le_succ hj) S₀ sts) := by
     rw [← expectedCost_level_execIdealTrunc_desc h hj S₀ sts (P.depth + 1)
-        (Nat.lt_succ_of_le hj) le_rfl]
-    dsimp only [execIdealTruncHistory]
-    rw [expectedCost_bind, expectedCost_initIdealTrunc_eq h (Nat.lt_succ_of_le hj) le_rfl hS₀]
+        (Nat.lt_succ_of_le hj) le_rfl, execIdealTruncHistory, expectedCost_bind,
+      expectedCost_initIdealTrunc_eq h (Nat.lt_succ_of_le hj) le_rfl hS₀]
   have hscale (k : ℕ) (hk : k ≤ P.depth) : (P.nFloor k : ℝ≥0∞) *
         ENNReal.ofReal (20 * (sts.length : ℝ) / (P.nFloor k : ℝ) ^ 2) =
       ENNReal.ofReal (20 * (sts.length : ℝ) * ((1 : ℝ) / (P.nFloor k : ℝ))) := by
-    have hk_pos : (0 : ℝ) < P.nFloor k := Nat.cast_pos.mpr (P.nFloor_pos k hk)
+    have : (0 : ℝ) < P.nFloor k := Nat.cast_pos.mpr (P.nFloor_pos k hk)
     rw [← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
     congr 1
     field_simp
@@ -866,28 +794,27 @@ private theorem expectedCost_runIdealTruncSteps_tele (hcr : P.ConcentrationReady
     have h0 := expectedCost_execIdealTruncHistory_zero_le hcr S₀ sts
     rw [← hdecomp 0 (Nat.zero_le _), P.numNodes_zero, Nat.cast_one,
       ENNReal.ofReal_add zero_le_one (by positivity), ENNReal.ofReal_one] at h0
-    refine (mul_le_mul_of_nonneg_left
-      ((ENNReal.add_le_add_iff_left ENNReal.one_ne_top).mp h0) zero_le).trans_eq ?_
-    rw [hscale 0 (Nat.zero_le _)]
-    simp only [Nat.zero_add, range_one, sum_singleton]
+    simpa [hscale 0 (Nat.zero_le _)] using mul_le_mul_of_nonneg_left
+      ((ENNReal.add_le_add_iff_left ENNReal.one_ne_top).mp h0)
+      (a := (P.nFloor 0 : ℝ≥0∞)) zero_le
   | succ m ih =>
     intro hm1
     have hm : m < P.depth := Nat.lt_of_succ_le hm1
     have hrec := expectedCost_execIdealTruncHistory_succ_le hcr hm hS₀ hchain
     rw [← hdecomp (m + 1) hm1, ← hdecomp m hm.le, add_mul, add_assoc, ← Nat.cast_mul,
       ← P.numNodes_succ m] at hrec
-    have hstep : (P.nFloor (m + 1) : ℝ≥0∞) * postRaw (m + 1) ≤
+    have hbf : (P.nFloor (m + 1) : ℝ≥0∞) * (P.branchFactor m : ℝ≥0∞) ≤ (P.nFloor m : ℝ≥0∞) := by
+      rw [mul_comm, ← Nat.cast_mul]
+      exact_mod_cast P.nFloor_step_le m hm
+    have hmul : (P.nFloor (m + 1) : ℝ≥0∞) * postRaw (m + 1) ≤
         (P.nFloor (m + 1) : ℝ≥0∞) * (P.branchFactor m : ℝ≥0∞) * postRaw m +
           ENNReal.ofReal (20 * (sts.length : ℝ) * ((1 : ℝ) / (P.nFloor (m + 1) : ℝ))) := by
       rw [← hscale (m + 1) hm1]
       simpa [mul_add, mul_assoc, mul_left_comm, mul_comm] using mul_le_mul_of_nonneg_left
         ((ENNReal.add_le_add_iff_left (ENNReal.natCast_ne_top _)).mp hrec)
         (a := (P.nFloor (m + 1) : ℝ≥0∞)) zero_le
-    have hbf : (P.nFloor (m + 1) : ℝ≥0∞) * (P.branchFactor m : ℝ≥0∞) ≤ (P.nFloor m : ℝ≥0∞) := by
-      rw [mul_comm, ← Nat.cast_mul]
-      exact_mod_cast P.nFloor_step_le m hm
-    refine hstep.trans ((add_le_add
-      ((mul_le_mul_of_nonneg_right hbf zero_le).trans (ih hm.le)) le_rfl).trans_eq ?_)
+    refine ((hmul.trans (add_le_add (mul_le_mul_of_nonneg_right hbf zero_le) le_rfl)).trans
+      (add_le_add (ih hm.le) le_rfl)).trans_eq ?_
     rw [← ENNReal.ofReal_add (by positivity) (by positivity)]
     simp only [sum_range_succ (n := m + 1), mul_add]
 
@@ -904,25 +831,17 @@ theorem expectedCost_runIdealTruncSteps_le (hcr : P.ConcentrationReady) (ℓ : �
             (P.runIdealTruncSteps (P.depth + 1) le_rfl sts ts₀)) ≤
       40 * (sts.length : ℝ≥0∞) := by
   by_cases hℓ : ℓ ≤ P.depth
-  · have htele := expectedCost_runIdealTruncSteps_tele hcr hS₀ hchain hℓ
+  · have hn_pos : (0 : ℝ) < P.nFloor ℓ := Nat.cast_pos.mpr (P.nFloor_pos ℓ hℓ)
     have hinv := sum_inv_nFloor_le_two_div (P := P) hℓ
-    have hn_pos : (0 : ℝ) < P.nFloor ℓ := Nat.cast_pos.mpr (P.nFloor_pos ℓ hℓ)
-    calc (P.nFloor ℓ : ℝ≥0∞) ^ 2 * _
-        = (P.nFloor ℓ : ℝ≥0∞) * ((P.nFloor ℓ : ℝ≥0∞) * _) := by rw [sq, mul_assoc]
-      _ ≤ (P.nFloor ℓ : ℝ≥0∞) *
-            ENNReal.ofReal
-              (20 * (sts.length : ℝ) * ∑ j ∈ range (ℓ + 1), (1 : ℝ) / (P.nFloor j : ℝ)) :=
-          mul_le_mul_of_nonneg_left htele zero_le
-      _ ≤ (P.nFloor ℓ : ℝ≥0∞) *
-            ENNReal.ofReal (20 * (sts.length : ℝ) * (2 / (P.nFloor ℓ : ℝ))) :=
-          mul_le_mul_of_nonneg_left (ENNReal.ofReal_le_ofReal (by gcongr)) zero_le
-      _ = 40 * (sts.length : ℝ≥0∞) := by
-          rw [← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
-          have h40 : (P.nFloor ℓ : ℝ) * (20 * (sts.length : ℝ) * (2 / (P.nFloor ℓ : ℝ))) =
-              40 * (sts.length : ℝ) := by
-            field_simp
-            ring
-          rw [h40, ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_ofNat, ENNReal.ofReal_natCast]
+    rw [sq, mul_assoc]
+    refine (mul_le_mul_of_nonneg_left
+      ((expectedCost_runIdealTruncSteps_tele hcr hS₀ hchain hℓ).trans
+        (ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_left hinv (by positivity))))
+      zero_le).trans_eq ?_
+    rw [← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg _),
+      show (P.nFloor ℓ : ℝ) * (20 * (sts.length : ℝ) * (2 / (P.nFloor ℓ : ℝ))) =
+        40 * (sts.length : ℝ) by field_simp; ring,
+      ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_ofNat, ENNReal.ofReal_natCast]
   · suffices ∀ ts₀, expectedCost (P.goodSeedLaw hcr) (P.levelQueryCost ℓ)
         (P.runIdealTruncSteps (P.depth + 1) le_rfl sts ts₀) = 0 by simp [this]
     exact fun ts₀ => (expectedCost_foldlM_congr _ (c₂ := 0) sts ts₀ fun cur st _ => by

@@ -175,11 +175,10 @@ theorem card_routerSeed (ℓ : ℕ) :
     Fintype.card (P.RouterSeed ℓ) = 2 ^ P.routerSeedBits ℓ := by
   dsimp only [routerSeedBits]
   split_ifs with h
-  · rw [← Fintype.card_congr (P.routerSeedDoubleTabEquiv h)]
-    exact FeistelPerm.card_childRouterSeed _ _ _ _
+  · exact (Fintype.card_congr (P.routerSeedDoubleTabEquiv h)).symm.trans
+      (FeistelPerm.card_childRouterSeed _ _ _ _)
   · rw [← Fintype.card_congr (P.routerSeedTrinomialEquiv h)]
-    simp only [SmallRouterSeed, Fintype.card_fun, Fintype.card_fin, ← Nat.pow_mul]
-    exact congrArg (2 ^ ·) (by ring)
+    simp only [SmallRouterSeed, Fintype.card_fun, Fintype.card_fin, ← Nat.pow_mul, mul_comm]
 
 /-- Below `childRouterThreshold`, the trinomial child-router polynomial degree is bounded by the
 capacity-independent constant `smallRouterMaxDegree P.epsInv P.alphaInv`. -/
@@ -265,29 +264,24 @@ theorem routerRound_trinomial_eq_padded (hcr : P.ConcentrationReady) {ℓ : ℕ}
         (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ))
         (smallRouterMaxDegree P.epsInv P.alphaInv)
         (P.routerRightUniv ℓ) (P.branchBits ℓ) (P.padSmallRouterSeed ℓ seed) x := by
-  have hkM := P.smallRouterDegree_le hcr hℓ hsmall
-  let t := trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ)
-  let k := 2 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)
-  let M := smallRouterMaxDegree P.epsInv P.alphaInv
   apply Fin.ext
   rw [routerRound_trinomial]
   dsimp only [trinomialPolyHash, trinomialPolyEval, polynomialHash, SmallRouterSeed,
     trinomialDeg] at seed ⊢
-  refine congrArg (fun z => (TrinomialField.equivFin t z).val % 2 ^ P.branchBits ℓ) ?_
-  rw [← Finset.sum_filter_add_sum_filter_not (s := (Finset.univ : Finset (Fin M)))
-    (p := fun i : Fin M => i.val < k)]
-  have htail : ∑ i ∈ Finset.univ.filter (fun i : Fin M => ¬ i.val < k),
-      (TrinomialField.equivFin t).symm (P.padSmallRouterSeed ℓ seed i) *
-        AdjoinRoot.mk (trinomial t) (polyOfCode x.val) ^ (i : ℕ) = 0 := by
-    refine Finset.sum_eq_zero fun i hi => ?_
-    dsimp only [padSmallRouterSeed, trinomialDeg]
-    rw [dite_eq_right (mem_filter.mp hi).2, TrinomialField.equivFin_symm_eq_mk_polyOfCode]
-    simp
-  rw [htail, add_zero]
-  rw [Finset.sum_subtype (p := fun i : Fin M => i.val < k) _
-    (fun _ => by simp only [mem_filter, mem_univ, true_and])]
-  refine Fintype.sum_equiv (Fin.castLEquiv hkM) _ _ fun j => ?_
-  simp only [Fin.castLEquiv_apply, Fin.val_castLE, padSmallRouterSeed, j.isLt, ↓reduceDIte]
+  refine congrArg (fun z => (TrinomialField.equivFin _ z).val % 2 ^ P.branchBits ℓ) ?_
+  rw [← Finset.sum_filter_add_sum_filter_not (s := Finset.univ)
+    (p := fun i : Fin (smallRouterMaxDegree P.epsInv P.alphaInv) =>
+      i.val < 2 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ))]
+  have hkM := P.smallRouterDegree_le hcr hℓ hsmall
+  refine (Finset.sum_bij (fun j _ => Fin.castLE hkM j)
+    (fun j _ => mem_filter.mpr ⟨mem_univ _, j.isLt⟩)
+    (fun _ _ _ _ h => Fin.castLE_injective hkM h)
+    (fun b hb => ⟨⟨b.val, (mem_filter.mp hb).2⟩, mem_univ _, rfl⟩)
+    fun j _ => by simp only [padSmallRouterSeed, Fin.val_castLE, j.isLt, ↓reduceDIte]).trans
+      ((add_zero _).symm.trans (congrArg (_ + ·) (Finset.sum_eq_zero fun i hi => by
+        dsimp only [padSmallRouterSeed, trinomialDeg]
+        rw [dite_eq_right (mem_filter.mp hi).2, TrinomialField.equivFin_symm_eq_mk_polyOfCode]
+        simp).symm))
 
 /-- Regime-switched child-router Feistel involution on
 `Fin (2 ^ branchBits ℓ) × Fin (routerRightUniv ℓ)`. -/
@@ -312,25 +306,24 @@ private theorem nFloor_le_two_mul_of_nLow_le (hcr : P.ConcentrationReady) {ℓ m
     (hℓ : ℓ ≤ P.depth) (hlo : P.nLow ℓ ≤ m) :
     P.nFloor ℓ ≤ 2 * m := by
   rcases Nat.eq_zero_or_pos ℓ with rfl | hpos
-  · simp only [nLow, ↓reduceIte] at hlo
-    have := hcr.six_le_nFloor 0 (Nat.zero_le _)
+  · have := hcr.six_le_nFloor 0 (Nat.zero_le _)
     have := P.nFloor_zero
+    simp only [nLow, ↓reduceIte] at hlo
     omega
-  · simp only [nLow, hpos.ne', ↓reduceIte] at hlo
-    have := hcr.two_mul_delta_le_nFloor ℓ hpos hℓ
+  · have := hcr.two_mul_delta_le_nFloor ℓ hpos hℓ
+    simp only [nLow, hpos.ne', ↓reduceIte] at hlo
     omega
 
 private theorem nLow_le_routerDom {ℓ : ℕ} (hℓ : ℓ < P.depth) :
     P.nLow ℓ ≤ 2 ^ P.branchBits ℓ * P.routerRightUniv ℓ := by
   rcases Nat.eq_zero_or_pos ℓ with rfl | hpos
-  · simp only [nLow, ↓reduceIte, routerRightUniv]
-    exact (Nat.sub_le _ _).trans
+  · exact (Nat.sub_le _ _).trans
       ((Nat.le_add_left _ _).trans (P.univ_le_padded.trans_eq (Nat.mul_assoc _ _ _)))
   · simp only [nLow, routerRightUniv, hpos.ne', ↓reduceIte]
-    have hid := P.idBits_step_le ℓ hpos hℓ
-    have hnh := P.nHigh_le_two_pow_idBits ℓ hpos hℓ.le
+    have := P.idBits_step_le ℓ hpos hℓ
     rw [← Nat.pow_add, Nat.add_sub_of_le (by omega)]
-    exact (Nat.sub_le _ _).trans ((Nat.le_add_right _ _).trans hnh)
+    exact (Nat.sub_le _ _).trans
+      ((Nat.le_add_right _ _).trans (P.nHigh_le_two_pow_idBits ℓ hpos hℓ.le))
 
 private theorem trinomial_conc_params {P : TreeSchedule} {ℓ : ℕ}
     (S : Finset (Fin (2 ^ P.branchBits ℓ) × Fin (P.routerRightUniv ℓ)))
@@ -340,38 +333,28 @@ private theorem trinomial_conc_params {P : TreeSchedule} {ℓ : ℕ}
     let a : ℝ := ((1 : ℝ) / 5) * μ ^ ((2 : ℝ) / 3)
     1 ≤ m_hi ∧ 2 * (m_hi : ℝ) ≤ 3 * μ ∧ 0 < a ∧ 3 * (m_hi : ℝ) * μ / a ^ 2 ≤ (1 : ℝ) / 2 := by
   intro m_hi μ a
-  let s := P.branchBits ℓ
-  have hm_eq : m_hi = 3 * Nat.clog 2 (max (P.nHigh ℓ) 2) + 4 :=
-    FeistelPerm.childRouterHalfInd_eq (P.nHigh ℓ)
-  have hm1 : 1 ≤ m_hi := by omega
-  have hS_pos : 0 < #S := (by positivity : 0 < 2 ^ s * (150 * m_hi) ^ 3).trans_le hconc_hi
-  have hμ_pos : 0 < μ := div_pos (Nat.cast_pos.mpr hS_pos) (pow_pos two_pos s)
+  have hm1 : 1 ≤ m_hi :=
+    (Nat.succ_le_succ (Nat.zero_le _)).trans_eq (FeistelPerm.childRouterHalfInd_eq (P.nHigh ℓ)).symm
+  have hμ_pos : 0 < μ := div_pos (Nat.cast_pos.mpr
+    ((by positivity : 0 < 2 ^ P.branchBits ℓ * (150 * m_hi) ^ 3).trans_le hconc_hi)) (by positivity)
   let u : ℝ := μ ^ ((1 : ℝ) / 3)
   have hu_pos : 0 < u := Real.rpow_pos_of_pos hμ_pos _
   have hu_pow (k : ℕ) : μ ^ ((k : ℝ) / 3) = u ^ k := by
     rw [← Real.rpow_natCast, ← Real.rpow_mul hμ_pos.le]
     exact congrArg (μ ^ ·) (by ring)
-  have hu3 : u ^ 3 = μ := by
-    rw [← hu_pow]
-    norm_num
-  have h150 : 150 * (m_hi : ℝ) ≤ u := by
-    refine (pow_le_pow_iff_left₀ (by positivity) hu_pos.le (Nat.succ_ne_zero 2)).mp ?_
-    rw [hu3, le_div_iff₀ (pow_pos two_pos s), mul_comm]
-    exact_mod_cast hconc_hi
-  have ha_pos : 0 < a := mul_pos (by norm_num) (Real.rpow_pos_of_pos hμ_pos _)
-  have hmμ : 2 * (m_hi : ℝ) ≤ 3 * μ := by
-    rw [← hu3]
-    have hm1R : (1 : ℝ) ≤ m_hi := Nat.one_le_cast.mpr hm1
-    have hu1 : (1 : ℝ) ≤ u := by linarith only [h150, hm1R]
-    linarith only [h150, le_self_pow₀ hu1 (by decide : 3 ≠ 0)]
-  have hrat : 3 * (m_hi : ℝ) * μ / a ^ 2 ≤ (1 : ℝ) / 2 := by
-    have ha2 : a ^ 2 = ((1 : ℝ) / 25) * u ^ 4 := by
-      dsimp only [a]
-      rw [show (2 : ℝ) / 3 = ((2 : ℕ) : ℝ) / 3 by norm_num, hu_pow]
-      ring
-    rw [div_le_iff₀ (pow_pos ha_pos 2), ha2, ← hu3]
+  have hu3 : u ^ 3 = μ := by simpa [show ((3 : ℕ) : ℝ) / 3 = 1 by norm_num] using (hu_pow 3).symm
+  have h150 : 150 * (m_hi : ℝ) ≤ u :=
+    (pow_le_pow_iff_left₀ (by positivity) hu_pos.le (by decide : 3 ≠ 0)).mp <| by
+      rw [hu3, le_div_iff₀ (by positivity), mul_comm]
+      exact_mod_cast hconc_hi
+  have ha2 : a ^ 2 = ((1 : ℝ) / 25) * u ^ 4 := by
+    rw [show a = ((1 : ℝ) / 5) * μ ^ (((2 : ℕ) : ℝ) / 3) by norm_num [a], hu_pow]
+    ring
+  refine ⟨hm1, ?_, by positivity, (div_le_iff₀ (by positivity)).mpr ?_⟩
+  · have hu1 : (1 : ℝ) ≤ u := by linarith only [h150, (by exact_mod_cast hm1 : (1 : ℝ) ≤ m_hi)]
+    linarith only [h150, hu3, le_self_pow₀ hu1 (by decide : 3 ≠ 0)]
+  · rw [ha2, ← hu3]
     linarith [mul_le_mul_of_nonneg_right h150 (pow_nonneg hu_pos.le 3)]
-  exact ⟨hm1, hmμ, ha_pos, hrat⟩
 
 open scoped Classical in
 private theorem dens_routerRound_trinomial_outside_bounds_le {P : TreeSchedule} {ℓ : ℕ}
@@ -395,55 +378,44 @@ private theorem dens_routerRound_trinomial_outside_bounds_le {P : TreeSchedule} 
         P.nLow (ℓ + 1) ≤ FeistelPerm.bucketLoad (P.routerRound ℓ θ) S b ∧
           FeistelPerm.bucketLoad (P.routerRound ℓ θ) S b ≤ P.nHigh (ℓ + 1)} : ℝ) ≤
       1 / (P.nFloor ℓ : ℝ) ^ 2 := by
-  let s := P.branchBits ℓ
-  let T := P.routerRightUniv ℓ
-  let μ : ℝ := (#S : ℝ) / (2 ^ s : ℝ)
-  let a : ℝ := ((1 : ℝ) / 5) * μ ^ ((2 : ℝ) / 3)
   let m_hi := FeistelPerm.childRouterHalfInd (P.nHigh ℓ)
   let L_hi := Nat.clog 2 (max (P.nHigh ℓ) 2)
   have hm_eq : m_hi = 3 * L_hi + 4 := FeistelPerm.childRouterHalfInd_eq (P.nHigh ℓ)
   obtain ⟨hm1, hmμ, ha_pos, hrat⟩ := trinomial_conc_params S hconc_hi
   have hnF_pos : (0 : ℝ) < (P.nFloor ℓ : ℝ) := Nat.cast_pos.mpr (P.nFloor_pos ℓ hℓ.le)
-  have hkw : IsKWiseIndependentHash (2 * m_hi)
-      (trinomialPolyHash (trinomialStep T s) (2 * m_hi) T s) :=
-    isKWiseIndependentHash_trinomialPolyHash (le_two_pow_trinomialDeg T s) (le_trinomialDeg T s)
-  have h2s_le : 2 ^ s ≤ 2 ^ L_hi :=
-    calc 2 ^ s ≤ 2 ^ s * (150 * m_hi) ^ 3 := Nat.le_mul_of_pos_right _ (by positivity)
-      _ ≤ #S := hconc_hi
-      _ ≤ max (P.nHigh ℓ) 2 := hhi.trans (le_max_left _ 2)
-      _ ≤ 2 ^ L_hi := Nat.le_pow_clog Nat.one_lt_two _
-  have hnF_le : P.nFloor ℓ ≤ 2 ^ L_hi := by
-    have hnF_hi : P.nFloor ℓ ≤ P.nHigh ℓ := by
-      dsimp only [nHigh]
-      rcases Nat.eq_zero_or_pos ℓ with rfl | hpos
-      · simp [P.nFloor_zero]
-      · rw [ite_eq_right hpos.ne']
-        omega
-    exact (hnF_hi.trans (le_max_left _ 2)).trans (Nat.le_pow_clog Nat.one_lt_two _)
-  have hpow_nat : 2 ^ (s + 1) * (P.nFloor ℓ) ^ 2 ≤ 2 ^ m_hi :=
-    calc 2 ^ (s + 1) * (P.nFloor ℓ) ^ 2
-        ≤ 2 * 2 ^ L_hi * (2 ^ L_hi) ^ 2 := by
-          rw [Nat.pow_succ']
-          gcongr
-      _ = 2 ^ (3 * L_hi + 1) := by
-          rw [← Nat.pow_mul, ← Nat.pow_succ', ← Nat.pow_add]
-          congr 1
-          omega
-      _ ≤ 2 ^ m_hi := Nat.pow_le_pow_right Nat.two_pos (by omega)
-  have hpow_real : (2 ^ (s + 1) : ℝ) * ((1 : ℝ) / 2) ^ m_hi ≤ 1 / (P.nFloor ℓ : ℝ) ^ 2 := by
-    rw [one_div_pow, mul_one_div, div_le_div_iff₀ (pow_pos two_pos m_hi) (sq_pos_of_pos hnF_pos),
-      one_mul]
-    exact_mod_cast hpow_nat
+  have h2s_le : 2 ^ P.branchBits ℓ ≤ 2 ^ L_hi :=
+    ((Nat.le_mul_of_pos_right _ (by positivity)).trans hconc_hi).trans
+      ((hhi.trans (le_max_left _ 2)).trans (Nat.le_pow_clog Nat.one_lt_two _))
+  have hnF_le : P.nFloor ℓ ≤ 2 ^ L_hi :=
+    ((show P.nFloor ℓ ≤ P.nHigh ℓ by
+        rcases Nat.eq_zero_or_pos ℓ with rfl | hpos
+        · simp [nHigh, P.nFloor_zero]
+        · simp [nHigh, hpos.ne']).trans
+      (le_max_left _ 2)).trans (Nat.le_pow_clog Nat.one_lt_two _)
+  have hpow_real :
+      (2 ^ (P.branchBits ℓ + 1) : ℝ) * ((1 : ℝ) / 2) ^ m_hi ≤ 1 / (P.nFloor ℓ : ℝ) ^ 2 := by
+    rw [one_div_pow, mul_one_div, div_le_div_iff₀ (by positivity) (sq_pos_of_pos hnF_pos), one_mul]
+    exact_mod_cast show 2 ^ (P.branchBits ℓ + 1) * (P.nFloor ℓ) ^ 2 ≤ 2 ^ m_hi by
+      calc 2 ^ (P.branchBits ℓ + 1) * (P.nFloor ℓ) ^ 2
+          ≤ 2 * 2 ^ L_hi * (2 ^ L_hi) ^ 2 :=
+            Nat.mul_le_mul ((Nat.pow_succ' (m := 2) (n := P.branchBits ℓ)).symm ▸
+              Nat.mul_le_mul_left 2 h2s_le) (Nat.pow_le_pow_left hnF_le 2)
+        _ = 2 ^ (3 * L_hi + 1) := by
+            rw [← Nat.pow_mul, ← Nat.pow_succ', ← Nat.pow_add]
+            exact congrArg (2 ^ ·) (by omega)
+        _ ≤ 2 ^ m_hi := Nat.pow_le_pow_right Nat.two_pos (by omega)
   rw [← Fintype.dens_filter_comp_equiv (P.routerSeedTrinomialEquiv hdt)]
   refine (NNRat.cast_le.mpr (dens_le_dens fun seed hseed => ?_)).trans
-    (((FeistelPerm.dens_exists_bucketLoad_sub_ge_le hm1 hkw S hmμ ha_pos).trans
+    (((FeistelPerm.dens_exists_bucketLoad_sub_ge_le hm1
+        (isKWiseIndependentHash_trinomialPolyHash (k := 2 * m_hi)
+          (le_two_pow_trinomialDeg (P.routerRightUniv ℓ) (P.branchBits ℓ))
+          (le_trinomialDeg (P.routerRightUniv ℓ) (P.branchBits ℓ))) S hmμ ha_pos).trans
       (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hrat m_hi)
-        (pow_nonneg (by norm_num) _))).trans hpow_real)
+        (by positivity))).trans hpow_real)
   simp only [mem_filter, Finset.mem_univ, true_and, routerSeedTrinomialEquiv_apply] at hseed
   rw [funext (P.routerRound_trinomial ℓ hdt seed)] at hseed
   refine mem_filter.mpr ⟨mem_univ _, ?_⟩
   by_contra! hno
-  dsimp only [μ, a, s, T, m_hi] at hno
   exact hseed (hwin_imp _ fun b => ⟨by linarith only [(abs_lt.mp (hno b)).1],
     by linarith only [(abs_lt.mp (hno b)).2]⟩)
 
@@ -469,28 +441,20 @@ private theorem dens_routerRound_outside_bounds_core (hcr : P.ConcentrationReady
         P.nLow (ℓ + 1) ≤ FeistelPerm.bucketLoad (P.routerRound ℓ θ) S b ∧
           FeistelPerm.bucketLoad (P.routerRound ℓ θ) S b ≤ P.nHigh (ℓ + 1)} : ℝ) ≤
       1 / (P.nFloor ℓ : ℝ) ^ 2 := by
-  let s := P.branchBits ℓ
-  let T := P.routerRightUniv ℓ
-  have hnF_pos : (0 : ℝ) < (P.nFloor ℓ : ℝ) :=
-    Nat.cast_pos.mpr (P.nFloor_pos ℓ hℓ.le)
   by_cases hdt : P.usesDoubleTabRouter ℓ
   · rw [← Fintype.dens_filter_comp_equiv (P.routerSeedDoubleTabEquiv hdt)]
-    have hthresh : FeistelPerm.childRouterThreshold P.epsInv P.alphaInv ≤ 2 ^ s * T :=
-      hdt.trans (P.nLow_le_routerDom hℓ)
-    have hm_mono : FeistelPerm.childRouterHalfInd #S ≤
-        FeistelPerm.childRouterHalfInd (P.nHigh ℓ) := by
+    have hm_mono :
+        FeistelPerm.childRouterHalfInd #S ≤ FeistelPerm.childRouterHalfInd (P.nHigh ℓ) := by
+      have := Nat.clog_mono_right 2 (max_le_max_right 2 hhi)
       rw [FeistelPerm.childRouterHalfInd_eq, FeistelPerm.childRouterHalfInd_eq]
-      have hc := Nat.clog_mono_right 2 (max_le_max_right 2 hhi)
       omega
-    have hconc : 2 ^ s * (150 * FeistelPerm.childRouterHalfInd #S) ^ 3 ≤ #S :=
-      calc _ ≤ 2 ^ s * (150 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)) ^ 3 := by gcongr
-        _ ≤ #S := hconc_hi
     have h4S : (P.nFloor ℓ : ℝ) ^ 2 ≤ 4 * (#S : ℝ) ^ 2 := by
-      have h : (P.nFloor ℓ : ℝ) ≤ 2 * (#S : ℝ) := by exact_mod_cast h2m
-      nlinarith only [h, hnF_pos]
+      exact_mod_cast (show P.nFloor ℓ ^ 2 ≤ 4 * #S ^ 2 by nlinarith)
     refine (NNRat.cast_le.mpr (dens_le_dens fun seed hseed => ?_)).trans
       ((FeistelPerm.dens_childRouter_bucketLoad_outside_le_of_domain_threshold (hcr.gap_bound ℓ hℓ)
-        S hthresh hconc).trans (one_div_le_one_div_of_le (sq_pos_of_pos hnF_pos) h4S))
+        S (hdt.trans (P.nLow_le_routerDom hℓ)) ((by gcongr : _ ≤ 2 ^ P.branchBits ℓ *
+          (150 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)) ^ 3).trans hconc_hi)).trans
+        (one_div_le_one_div_of_le (sq_pos_of_pos (Nat.cast_pos.mpr (P.nFloor_pos ℓ hℓ.le))) h4S))
     simp only [mem_filter, Finset.mem_univ, true_and, routerSeedDoubleTabEquiv_apply] at hseed ⊢
     rw [funext (P.routerRound_doubleTab ℓ hdt seed)] at hseed
     exact fun hgood => hseed (hwin_imp _ hgood)
@@ -700,8 +664,7 @@ private theorem dens_not_isGoodNodeSeed_succ_core (hcr : P.ConcentrationReady) {
         1 / (P.nFloor (j + 1) : ℝ) ^ 2) :
     (dens {g : P.NodeSeed (j + 1) | ¬ P.IsGoodNodeSeed (j + 1) g S} : ℝ) ≤
       3 / (P.nFloor (j + 1) : ℝ) ^ 2 := by
-  let S0 : Finset (Fin (2 ^ P.idBits (j + 1)) × Fin (P.idCompRightUniv (j + 1))) := S
-  have hid_le := FeistelPerm.dens_not_injOn_idCompressorHead_le_two_div_sq S0 hhi
+  have hid_le := FeistelPerm.dens_not_injOn_idCompressorHead_le_two_div_sq S hhi
     (P.nFloor_pos (j + 1) hℓ) (hcr.id_collision_bound (j + 1) (by omega) hℓ)
   by_cases hlt : j + 1 < P.depth
   · rw [← Fintype.dens_filter_comp_equiv (P.nodeSeedInnerEquiv hlt)]
@@ -712,20 +675,14 @@ private theorem dens_not_isGoodNodeSeed_succ_core (hcr : P.ConcentrationReady) {
       (fun p => ¬ P.IsGoodNodeSeed (j + 1) (.inner hlt p.1 p.2) S)
       (p := 1 / (P.nFloor (j + 1) : ℝ) ^ 2) hid_le (by positivity) fun idS hinj => ?_).trans_eq
       (by ring)
-    let S_id := (S0.image
-      (FeistelPerm.idCompressorHead (P.idBits (j + 1)) (P.idCompRightUniv (j + 1)) idS)).map
-      (FeistelPerm.bitDomainEquiv hsL).toEmbedding
-    have hcard_id : #S_id = #S := (card_map _).trans (card_image_of_injOn hinj)
-    refine (NNRat.cast_le.mpr (dens_le_dens fun r hr => ?_)).trans
-      (hrouter hlt S_id hcard_id)
-    simp only [mem_filter, Finset.mem_univ, true_and, IsGoodNodeSeed] at hr ⊢
-    exact fun hall => hr ⟨hinj, hall⟩
+    refine (NNRat.cast_le.mpr (dens_le_dens fun r hr => by
+      simp only [mem_filter, Finset.mem_univ, true_and, IsGoodNodeSeed] at hr ⊢
+      exact fun hall => hr ⟨hinj, hall⟩)).trans
+      (hrouter hlt _ ((card_map _).trans (card_image_of_injOn hinj)))
   · rw [← Fintype.dens_filter_comp_equiv (P.nodeSeedLeafEquiv hlt)]
-    have hle2 : 2 / (P.nFloor (j + 1) : ℝ) ^ 2 ≤ 3 / (P.nFloor (j + 1) : ℝ) ^ 2 := by
-      gcongr
-      norm_num
     exact (NNRat.cast_le.mpr (dens_le_dens fun θ hθ =>
-      by simpa [IsGoodNodeSeed] using hθ)).trans (hid_le.trans hle2)
+      by simpa [IsGoodNodeSeed] using hθ)).trans
+      (hid_le.trans (div_le_div_of_nonneg_right (by norm_num) (sq_nonneg _)))
 
 open scoped Classical in
 /-- **Unified `3 / n_ℓ ^ 2` single-set node-seed failure bound (`Section 5.5`)**:
@@ -740,16 +697,12 @@ theorem dens_not_isGoodNodeSeed_le (hcr : P.ConcentrationReady) {ℓ : ℕ} (h�
   cases ℓ with
   | zero =>
     rw [← Fintype.dens_filter_comp_equiv P.nodeSeedZeroEquiv]
-    have hle1 : 1 / (P.nFloor 0 : ℝ) ^ 2 ≤ 3 / (P.nFloor 0 : ℝ) ^ 2 := by
-      gcongr
-      norm_num
     exact (NNRat.cast_le.mpr (dens_le_dens fun θ hθ => by simpa [IsGoodNodeSeed] using hθ)).trans
-      ((P.dens_routerRound_outside_bounds_le hcr (by have := P.two_le_depth; omega) S hlo
-        hhi).trans hle1)
+      ((P.dens_routerRound_outside_bounds_le hcr (Nat.zero_lt_two.trans_le P.two_le_depth) S hlo
+        hhi).trans (div_le_div_of_nonneg_right (by norm_num) (sq_nonneg _)))
   | succ j =>
     exact P.dens_not_isGoodNodeSeed_succ_core hcr hℓ S hhi fun hlt S_id hcard_id =>
-      P.dens_routerRound_outside_bounds_le hcr hlt S_id (hcard_id.symm ▸ hlo)
-        (hcard_id.symm ▸ hhi)
+      P.dens_routerRound_outside_bounds_le hcr hlt S_id (hcard_id.symm ▸ hlo) (hcard_id.symm ▸ hhi)
 
 open scoped Classical in
 /-- Relaxed-window `3 / n_ℓ ^ 2` node-seed failure bound on
@@ -790,13 +743,10 @@ theorem card_isGoodNodeSeed_ge (hcr : P.ConcentrationReady) {ℓ : ℕ} (hℓ : 
     div_le_div_iff₀ (Nat.cast_pos.mpr Fintype.card_pos) (by positivity)] at hbad
   have hbad' : #{g : P.NodeSeed ℓ | ¬ P.IsGoodNodeSeed ℓ g S} * (P.nFloor ℓ) ^ 2 ≤
       3 * Fintype.card (P.NodeSeed ℓ) := by exact_mod_cast hbad
-  have hpart : (P.nFloor ℓ) ^ 2 * #{g : P.NodeSeed ℓ | P.IsGoodNodeSeed ℓ g S} +
-      #{g : P.NodeSeed ℓ | ¬ P.IsGoodNodeSeed ℓ g S} * (P.nFloor ℓ) ^ 2 =
-      (P.nFloor ℓ) ^ 2 * Fintype.card (P.NodeSeed ℓ) := by
-    rw [Nat.mul_comm _ ((P.nFloor ℓ) ^ 2), ← Nat.mul_add, card_filter_add_card_filter_not,
-      card_univ]
+  have hpart := (card_filter_add_card_filter_not (s := (Finset.univ : Finset (P.NodeSeed ℓ)))
+    (p := fun g => P.IsGoodNodeSeed ℓ g S)).trans (card_univ)
   rw [Nat.sub_mul]
-  omega
+  exact Nat.sub_le_iff_le_add.mpr (by nlinarith)
 
 open scoped Classical in
 theorem dens_not_isGoodNodeSeed_lt_half (hcr : P.ConcentrationReady) {ℓ : ℕ}

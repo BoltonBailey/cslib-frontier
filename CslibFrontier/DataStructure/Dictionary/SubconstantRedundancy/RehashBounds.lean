@@ -13,7 +13,6 @@ public import Mathlib.Data.List.Destutter
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.NNRat.BigOperators
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Static Look-Ahead Seed Survival Ratio and Online Subsequence Rehash Bounds
@@ -96,11 +95,8 @@ theorem listChanges_cons {α : Type*} [DecidableEq α] (s₀ s₁ : α) (ss : Li
   by_cases h : s₁ = s₀
   · subst h
     rw [ite_eq_left rfl, Nat.zero_add, List.destutter'_cons_neg ss (not_not.mpr rfl)]
-  · have hne : s₀ ≠ s₁ := Ne.symm h
-    have hne_nil : ss.destutter' (· ≠ ·) s₁ ≠ [] := List.destutter'_ne_nil ss (· ≠ ·)
-    rw [ite_eq_right h, List.destutter'_cons_pos ss hne, List.tail_cons,
-      ← Nat.sub_add_cancel (List.length_pos_of_ne_nil hne_nil),
-      ← List.length_tail, Nat.add_comm]
+  · rw [ite_eq_right h, List.destutter'_cons_pos ss (Ne.symm h), List.tail_cons, List.length_tail,
+      Nat.add_sub_of_le (List.length_pos_of_ne_nil (List.destutter'_ne_nil ss (· ≠ ·)))]
 
 private theorem head_destutter' {α : Type*} [DecidableEq α] :
     ∀ (s₀ : α) (ss : List α),
@@ -108,9 +104,8 @@ private theorem head_destutter' {α : Type*} [DecidableEq α] :
   | _, [] => rfl
   | s₀, s₁ :: ss => by
     by_cases h : s₀ ≠ s₁
-    · simp only [List.destutter'_cons_pos ss h, List.head_cons]
-    · simp only [List.destutter'_cons_neg ss h]
-      exact head_destutter' s₀ ss
+    · simp [List.destutter'_cons_pos ss h]
+    · simp [List.destutter'_cons_neg ss h, head_destutter']
 
 namespace TreeSchedule
 
@@ -137,54 +132,46 @@ private theorem card_goodNodeSeed_fails_after_le (hcr : P.ConcentrationReady) {�
   intro G₀ B
   let D : Finset (P.PrimId ℓ) → Finset (P.NodeSeed ℓ) := fun s =>
     Finset.univ.filter fun g : P.NodeSeed ℓ => ¬ P.IsGoodNodeSeed ℓ g s
-  have hB_sub : B ⊆ ms.toFinset.biUnion D := fun g hg => by
-    obtain ⟨_, s, hs, hbad⟩ := mem_filter.mp hg
-    exact mem_biUnion.mpr ⟨s, List.mem_toFinset.mpr hs, mem_filter.mpr ⟨mem_univ g, hbad⟩⟩
-  have hN_pos : 0 < (P.nFloor ℓ) ^ 2 := sq_pos_of_pos (P.nFloor_pos ℓ hℓ)
-  have hC_pos : 0 < Fintype.card (P.NodeSeed ℓ) := Fintype.card_pos
-  have hdens_B : (dens B : ℝ) ≤ (ms.length : ℝ) * (3 / (P.nFloor ℓ : ℝ) ^ 2) := by
-    have hbi : (dens B : ℝ) ≤ ∑ s ∈ ms.toFinset, (dens (D s) : ℝ) := by
-      simpa only [NNRat.cast_sum] using
-        (NNRat.cast_le (K := ℝ)).2 ((dens_le_dens hB_sub).trans dens_biUnion_le)
+  have hdens_B : (dens B : ℝ) ≤ (ms.length : ℝ) * (3 / (P.nFloor ℓ : ℝ) ^ 2) :=
     calc (dens B : ℝ)
-        ≤ ∑ s ∈ ms.toFinset, (3 / (P.nFloor ℓ : ℝ) ^ 2) :=
-          hbi.trans (sum_le_sum fun s hs =>
-            have h := hms s (List.mem_toFinset.mp hs)
-            P.dens_not_isGoodNodeSeed_le hcr hℓ s h.1 h.2)
-      _ = (#ms.toFinset : ℝ) * (3 / (P.nFloor ℓ : ℝ) ^ 2) := by
-          rw [sum_const, nsmul_eq_mul]
+        ≤ ∑ s ∈ ms.toFinset, (dens (D s) : ℝ) := by
+          simpa only [NNRat.cast_sum] using (NNRat.cast_le (K := ℝ)).2
+            ((dens_le_dens (t := ms.toFinset.biUnion D) fun g hg => by
+              obtain ⟨_, s, hs, hbad⟩ := mem_filter.mp hg
+              exact mem_biUnion.mpr ⟨s, List.mem_toFinset.mpr hs,
+                mem_filter.mpr ⟨mem_univ g, hbad⟩⟩).trans dens_biUnion_le)
+      _ ≤ ∑ _s ∈ ms.toFinset, (3 / (P.nFloor ℓ : ℝ) ^ 2) := sum_le_sum fun s hs =>
+          let h := hms s (List.mem_toFinset.mp hs)
+          P.dens_not_isGoodNodeSeed_le hcr hℓ s h.1 h.2
       _ ≤ (ms.length : ℝ) * (3 / (P.nFloor ℓ : ℝ) ^ 2) := by
+          rw [sum_const, nsmul_eq_mul]
           gcongr
           exact_mod_cast List.toFinset_card_le ms
   have hNB : (P.nFloor ℓ) ^ 2 * #B ≤ 3 * ms.length * Fintype.card (P.NodeSeed ℓ) := by
     rw [dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast,
-      mul_div_assoc', div_le_div_iff₀ (Nat.cast_pos.mpr hC_pos)
+      mul_div_assoc', div_le_div_iff₀ (Nat.cast_pos.mpr (Fintype.card_pos (α := P.NodeSeed ℓ)))
         (sq_pos_of_pos (Nat.cast_pos.mpr (P.nFloor_pos ℓ hℓ)))] at hdens_B
-    have hnat : #B * (P.nFloor ℓ) ^ 2 ≤ ms.length * 3 * Fintype.card (P.NodeSeed ℓ) := by
-      exact_mod_cast hdens_B
-    linarith
-  have hG₀_ge := P.card_isGoodNodeSeed_ge hcr hℓ s₀ h0.1 h0.2
-  have hmul : ((P.nFloor ℓ) ^ 2 * Fintype.card (P.NodeSeed ℓ)) * (((P.nFloor ℓ) ^ 2 - 3) * #B) ≤
-      ((P.nFloor ℓ) ^ 2 * Fintype.card (P.NodeSeed ℓ)) * (3 * ms.length * #G₀) := by
-    calc ((P.nFloor ℓ) ^ 2 * Fintype.card (P.NodeSeed ℓ)) * (((P.nFloor ℓ) ^ 2 - 3) * #B)
-        = ((P.nFloor ℓ) ^ 2 - 3) * Fintype.card (P.NodeSeed ℓ) * ((P.nFloor ℓ) ^ 2 * #B) := by
-          ring
-      _ ≤ ((P.nFloor ℓ) ^ 2 * #G₀) * (3 * ms.length * Fintype.card (P.NodeSeed ℓ)) :=
-          Nat.mul_le_mul hG₀_ge hNB
-      _ = ((P.nFloor ℓ) ^ 2 * Fintype.card (P.NodeSeed ℓ)) * (3 * ms.length * #G₀) := by ring
-  exact Nat.le_of_mul_le_mul_left hmul (Nat.mul_pos hN_pos hC_pos)
+    linarith [(by exact_mod_cast hdens_B :
+      #B * (P.nFloor ℓ) ^ 2 ≤ ms.length * 3 * Fintype.card (P.NodeSeed ℓ))]
+  exact Nat.le_of_mul_le_mul_left
+    (show ((P.nFloor ℓ) ^ 2 * Fintype.card (P.NodeSeed ℓ)) * (((P.nFloor ℓ) ^ 2 - 3) * #B) ≤
+        ((P.nFloor ℓ) ^ 2 * Fintype.card (P.NodeSeed ℓ)) * (3 * ms.length * #G₀) by
+      nlinarith [Nat.mul_le_mul (P.card_isGoodNodeSeed_ge hcr hℓ s₀ h0.1 h0.2) hNB])
+    (Nat.mul_pos (sq_pos_of_pos (P.nFloor_pos ℓ hℓ)) Fintype.card_pos)
 
-private theorem two_mul_le_of_sub_three_mul_le {N b g m : ℕ} (h36 : 36 ≤ N)
-    (hNB : (N - 3) * b ≤ 3 * m * g) (h6m : 6 * m ≤ N - 3) :
-    2 * b ≤ g := by
-  have hpos : 0 < N - 3 := by omega
-  have hmul : (N - 3) * (2 * b) ≤ (N - 3) * g := by
-    calc (N - 3) * (2 * b)
-        = 2 * ((N - 3) * b) := by ring
-      _ ≤ 2 * (3 * m * g) := Nat.mul_le_mul_left 2 hNB
-      _ = (6 * m) * g := by ring
-      _ ≤ (N - 3) * g := Nat.mul_le_mul_right g h6m
-  exact Nat.le_of_mul_le_mul_left hmul hpos
+open scoped Classical in
+private theorem two_mul_card_fails_le_of_le_window (hcr : P.ConcentrationReady) {ℓ : ℕ}
+    (hℓ : ℓ ≤ P.depth) {s₀ : Finset (P.PrimId ℓ)} {ms : List (Finset (P.PrimId ℓ))}
+    (h0 : P.validPrimBounds ℓ s₀) (hms : ∀ s ∈ ms, P.validPrimBounds ℓ s)
+    (hlen : ms.length ≤ P.rehashWindow ℓ) :
+    let G₀ := Finset.univ.filter fun g : P.NodeSeed ℓ => P.IsGoodNodeSeed ℓ g s₀
+    2 * #(G₀.filter fun g => ∃ s ∈ ms, ¬ P.IsGoodNodeSeed ℓ g s) ≤ #G₀ := by
+  have h36 : 36 ≤ (P.nFloor ℓ) ^ 2 := by nlinarith [hcr.six_le_nFloor ℓ hℓ]
+  have hNB := P.card_goodNodeSeed_fails_after_le hcr hℓ h0 hms
+  have h6 : 6 * ms.length ≤ (P.nFloor ℓ) ^ 2 - 3 := by
+    dsimp only [rehashWindow] at hlen
+    omega
+  exact Nat.le_of_mul_le_mul_left (c := (P.nFloor ℓ) ^ 2 - 3) (by nlinarith) (by omega)
 
 open scoped Classical in
 /-- Intermediate static cardinality-ratio step toward [LiLiangYuZhou2024, Section 5.5, Claim 5.4]
@@ -209,40 +196,27 @@ theorem goodNodeSeed_survives_treeWindow_ratio_ge_half (hcr : P.ConcentrationRea
       ∀ i : Fin (k + 1), P.IsGoodNodeSeed ℓ g ((seeds 0).primSetAt (S i) ℓ hℓ u)
     (1 : ℝ) / 2 ≤ (#G_all : ℝ) / (#G₀ : ℝ) := by
   intro G₀ G_all
-  have hvalid0 : ∀ i : Fin (k + 1), P.validPrimBounds ℓ ((seeds 0).primSetAt (S i) ℓ hℓ u) := by
-    intro i
-    rw [← SeedAssignment.primSetAt_congr_ancestors (S i) hℓ u (hanc_eq i)]
-    exact (seeds i).card_primSetAt_bounds_of_ancestorsGood (hroot i) hℓ u (hanc_good i)
+  have hvalid0 (i : Fin (k + 1)) : P.validPrimBounds ℓ ((seeds 0).primSetAt (S i) ℓ hℓ u) :=
+    SeedAssignment.primSetAt_congr_ancestors (S i) hℓ u (hanc_eq i) ▸
+      (seeds i).card_primSetAt_bounds_of_ancestorsGood (hroot i) hℓ u (hanc_good i)
   let ms : List (Finset (P.PrimId ℓ)) :=
     (List.finRange k).map fun j => (seeds 0).primSetAt (S j.succ) ℓ hℓ u
-  have hms : ∀ s ∈ ms, P.validPrimBounds ℓ s := by
-    intro s hs
-    obtain ⟨j, _, rfl⟩ := List.mem_map.mp hs
-    exact hvalid0 j.succ
-  have hnF6 := hcr.six_le_nFloor ℓ hℓ
-  have h36 : 36 ≤ (P.nFloor ℓ) ^ 2 := by nlinarith
+  have h2B := P.two_mul_card_fails_le_of_le_window hcr hℓ (ms := ms) (hvalid0 0)
+    (fun s hs => let ⟨j, _, hj⟩ := List.mem_map.mp hs; hj ▸ hvalid0 j.succ) (by simpa [ms] using hk)
   obtain ⟨g₀, hg₀⟩ := P.exists_isGoodNodeSeed hcr hℓ _ (hvalid0 0).1 (hvalid0 0).2
   have hG₀_pos : 0 < #G₀ := card_pos.mpr ⟨g₀, mem_filter.mpr ⟨Finset.mem_univ g₀, hg₀⟩⟩
-  let B := G₀.filter fun g => ∃ s ∈ ms, ¬ P.IsGoodNodeSeed ℓ g s
-  have hNB := P.card_goodNodeSeed_fails_after_le hcr hℓ (hvalid0 0) hms
-  have hlen : ms.length = k := by simp [ms]
-  rw [hlen] at hNB
-  have h6k : 6 * k ≤ (P.nFloor ℓ) ^ 2 - 3 := by
-    dsimp only [rehashWindow] at hk
-    omega
-  have h2B : 2 * #B ≤ #G₀ := two_mul_le_of_sub_three_mul_le h36 hNB h6k
-  have hpart : #G_all + #(G₀.filter fun g =>
-      ¬ ∀ i : Fin (k + 1), P.IsGoodNodeSeed ℓ g ((seeds 0).primSetAt (S i) ℓ hℓ u)) = #G₀ :=
-    card_filter_add_card_filter_not _
-  have hB_eq : (G₀.filter fun g =>
-      ¬ ∀ i : Fin (k + 1), P.IsGoodNodeSeed ℓ g ((seeds 0).primSetAt (S i) ℓ hℓ u)) = B := by
-    ext g
-    simp only [G₀, B, ms, mem_filter, Finset.mem_univ, true_and, not_forall, List.mem_map,
-      List.mem_finRange, true_and, exists_exists_eq_and]
-    refine and_congr_right fun hg0 => ⟨?_, fun ⟨j, hj⟩ => ⟨j.succ, hj⟩⟩
-    rintro ⟨i, hi⟩
-    refine Fin.cases (fun h => False.elim (h hg0)) (fun j h => ⟨j, h⟩) i hi
-  rw [hB_eq] at hpart
+  have hpart := card_filter_add_card_filter_not (s := G₀)
+    (p := fun g => ∀ i : Fin (k + 1), P.IsGoodNodeSeed ℓ g ((seeds 0).primSetAt (S i) ℓ hℓ u))
+  rw [show (G₀.filter fun g =>
+      ¬ ∀ i : Fin (k + 1), P.IsGoodNodeSeed ℓ g ((seeds 0).primSetAt (S i) ℓ hℓ u)) =
+      G₀.filter fun g => ∃ s ∈ ms, ¬ P.IsGoodNodeSeed ℓ g s from Finset.ext fun g => by
+    simp only [G₀, ms, mem_filter, Finset.mem_univ, true_and, not_forall, List.mem_map,
+      List.mem_finRange, exists_exists_eq_and]
+    exact and_congr_right fun hg0 =>
+      ⟨fun ⟨i, hi⟩ => Fin.cases (fun h => absurd hg0 h) (fun j h => ⟨j, h⟩) i hi,
+        fun ⟨j, hj⟩ => ⟨j.succ, hj⟩⟩] at hpart
+  change #G_all + #(G₀.filter fun g => ∃ s ∈ ms, ¬ P.IsGoodNodeSeed ℓ g s) = #G₀ at hpart
+  change 2 * #(G₀.filter fun g => ∃ s ∈ ms, ¬ P.IsGoodNodeSeed ℓ g s) ≤ #G₀ at h2B
   rw [le_div_iff₀ (Nat.cast_pos.mpr hG₀_pos)]
   cast_linarith [show #G₀ ≤ 2 * #G_all by omega]
 
@@ -302,25 +276,18 @@ theorem expectedRemRehashes_nonneg (ℓ : ℕ) :
     rw [P.expectedRemRehashes_cons]
     split_ifs
     · exact expectedRemRehashes_nonneg ℓ tail g
-    · dsimp only [expectedSubseqSuccesses]
-      exact add_nonneg zero_le_one
-        (div_nonneg (sum_nonneg fun g' _ => expectedRemRehashes_nonneg ℓ tail g')
-          (Nat.cast_nonneg _))
+    · exact add_nonneg zero_le_one
+        (div_nonneg (sum_nonneg fun _ _ => expectedRemRehashes_nonneg ℓ tail _) (Nat.cast_nonneg _))
 
 private theorem sum_le_of_filter_bounds {α : Type*}
     (G : Finset α) (p : α → Prop) [DecidablePred p] (f : α → ℝ) (hi lo : ℝ)
     (hhi : ∀ g ∈ G, p g → f g ≤ hi) (hlo : ∀ g ∈ G, ¬ p g → f g ≤ lo) :
     ∑ g ∈ G, f g ≤ #(G.filter p) * hi + ((#G : ℝ) - #(G.filter p)) * lo := by
-  calc ∑ g ∈ G, f g
-      ≤ ∑ g ∈ G, if p g then hi else lo := sum_le_sum fun g hg => by
-        split_ifs with hp
-        · exact hhi g hg hp
-        · exact hlo g hg hp
-    _ = #(G.filter p) * hi + #(G.filter fun g => ¬ p g) * lo := by
-        rw [sum_ite, sum_const, sum_const, nsmul_eq_mul, nsmul_eq_mul]
-    _ = #(G.filter p) * hi + ((#G : ℝ) - #(G.filter p)) * lo := by
-        rw [show (#(G.filter fun g => ¬ p g) : ℝ) = #G - #(G.filter p) by
-          cast_linarith [card_filter_add_card_filter_not (s := G) (p := p)]]
+  have hcomp : (#(G.filter fun g => ¬ p g) : ℝ) = #G - #(G.filter p) := by
+    cast_linarith [card_filter_add_card_filter_not (s := G) (p := p)]
+  refine (sum_le_sum (g := fun g => if p g then hi else lo) fun g hg => by
+    split_ifs <;> first | exact hhi g hg ‹_› | exact hlo g hg ‹_›).trans_eq ?_
+  rw [sum_ite, sum_const, sum_const, nsmul_eq_mul, nsmul_eq_mul, hcomp]
 
 private theorem expectedRemRehashes_le_of_survive {ℓ : ℕ} (hN_pos : 0 < (P.nFloor ℓ : ℝ) ^ 2)
     (g : P.NodeSeed ℓ) :
@@ -334,38 +301,30 @@ private theorem expectedRemRehashes_le_of_survive {ℓ : ℕ} (hN_pos : 0 < (P.n
       (P.nFloor ℓ : ℝ) ^ 2 * P.expectedRemRehashes ℓ ls g ≤
         if k = ls.length then 0 else (P.nFloor ℓ : ℝ) ^ 2 + 20 * ((ls.length - (k + 1) : ℕ) : ℝ)
   | [], k, hk, _, _, _ => by
-    have hk0 : k = 0 := by
-      simp only [List.length_nil] at hk
-      omega
-    subst hk0
+    obtain rfl : k = 0 := by simpa using hk
     simp
   | s₁ :: tail, 0, _, _, hls, hih => by
     classical
     rw [P.expectedRemRehashes_cons, List.length_cons,
       ite_eq_right (Nat.zero_ne_add_one tail.length), Nat.add_sub_cancel]
-    have htl_valid : ∀ s ∈ tail, P.validPrimBounds ℓ s := fun s hs =>
-      hls s (List.mem_cons_of_mem s₁ hs)
-    by_cases hg1 : P.IsGoodNodeSeed ℓ g s₁
-    · rw [ite_eq_left hg1]
-      have hrec := expectedRemRehashes_le_of_survive hN_pos g tail 0 (Nat.zero_le _)
-        (by simp) htl_valid (fun s' t' ht' => hih s' t' (Nat.lt_trans ht' (Nat.lt_succ_self _)))
+    have htl : ∀ s ∈ tail, P.validPrimBounds ℓ s := fun s hs => hls s (List.mem_cons_of_mem s₁ hs)
+    split_ifs with hg1
+    · have hrec := expectedRemRehashes_le_of_survive hN_pos g tail 0 (Nat.zero_le _)
+        (by simp) htl (fun s' t' ht' => hih s' t' (ht'.trans (Nat.lt_succ_self _)))
       split_ifs at hrec
       · exact hrec.trans (by positivity)
       · cast_linarith [Nat.sub_le tail.length 1]
-    · rw [ite_eq_right hg1]
-      have hbound := hih s₁ tail (Nat.lt_succ_self _) (hls s₁ List.mem_cons_self) htl_valid
-      have hmul := mul_le_mul_of_nonneg_left hbound hN_pos.le
+    · have hmul := mul_le_mul_of_nonneg_left
+        (hih s₁ tail (Nat.lt_succ_self _) (hls s₁ List.mem_cons_self) htl) hN_pos.le
       rwa [mul_add, mul_one, mul_div_cancel₀ _ hN_pos.ne'] at hmul
   | s₁ :: tail, k + 1, hk, hsurv, hls, hih => by
     classical
-    have hg1 : P.IsGoodNodeSeed ℓ g s₁ := hsurv s₁ (by simp)
-    rw [P.expectedRemRehashes_cons, ite_eq_left hg1]
-    have hrec := expectedRemRehashes_le_of_survive hN_pos g tail k
-      (Nat.le_of_succ_le_succ hk)
-      (fun s hs => hsurv s (by simp [hs]))
-      (fun s hs => hls s (List.mem_cons_of_mem s₁ hs))
-      (fun s' t' ht' => hih s' t' (Nat.lt_trans ht' (Nat.lt_succ_self _)))
-    simpa only [List.length_cons, Nat.add_right_cancel_iff, Nat.add_sub_add_right] using hrec
+    rw [P.expectedRemRehashes_cons, ite_eq_left (hsurv s₁ (by simp))]
+    simpa only [List.length_cons, Nat.add_right_cancel_iff, Nat.add_sub_add_right] using
+      expectedRemRehashes_le_of_survive hN_pos g tail k (Nat.le_of_succ_le_succ hk)
+        (fun s hs => hsurv s (by simp [hs]))
+        (fun s hs => hls s (List.mem_cons_of_mem s₁ hs))
+        (fun s' t' ht' => hih s' t' (ht'.trans (Nat.lt_succ_self _)))
 
 private theorem sum_expectedRemRehashes_le_of_ih (hcr : P.ConcentrationReady) {ℓ : ℕ}
     (hℓ : ℓ ≤ P.depth) {s₀ : Finset (P.PrimId ℓ)} {ss : List (Finset (P.PrimId ℓ))}
@@ -380,29 +339,26 @@ private theorem sum_expectedRemRehashes_le_of_ih (hcr : P.ConcentrationReady) {�
   classical
   intro G₀
   set W := P.rehashWindow ℓ
-  have hnF6 := hcr.six_le_nFloor ℓ hℓ
-  have hN36_nat : 36 ≤ (P.nFloor ℓ) ^ 2 := by nlinarith
+  have hN36_nat : 36 ≤ (P.nFloor ℓ) ^ 2 := by nlinarith [hcr.six_le_nFloor ℓ hℓ]
   obtain ⟨hW_lo_nat, hW_hi_nat⟩ : (P.nFloor ℓ) ^ 2 ≤ 10 * W ∧ 10 * W ≤ (P.nFloor ℓ) ^ 2 + 9 := by
     dsimp only [W, rehashWindow]
     omega
   set N : ℝ := (P.nFloor ℓ : ℝ) ^ 2 with hN
   have hN_pos : 0 < N := by cast_linarith
+  have hb0 (g : P.NodeSeed ℓ) : N * P.expectedRemRehashes ℓ ss g ≤ N + 20 * (ss.length : ℝ) := by
+    have hb := P.expectedRemRehashes_le_of_survive hN_pos g ss 0 (Nat.zero_le _) (by simp) hss hih
+    split_ifs at hb
+    · linarith
+    · cast_linarith [Nat.sub_le ss.length 1]
   by_cases hTW : ss.length ≤ W
   · let p : P.NodeSeed ℓ → Prop := fun g => ∃ s ∈ ss, ¬ P.IsGoodNodeSeed ℓ g s
     have hNB_r : (N - 3) * (#(G₀.filter p) : ℝ) ≤ 3 * (ss.length : ℝ) * (#G₀ : ℝ) := by
-      have hcast : (((P.nFloor ℓ) ^ 2 - 3 : ℕ) : ℝ) * (#(G₀.filter p) : ℝ) ≤
-          3 * (ss.length : ℝ) * (#G₀ : ℝ) := by
-        exact_mod_cast P.card_goodNodeSeed_fails_after_le hcr hℓ h0 hss
-      rwa [Nat.cast_sub (by omega : 3 ≤ (P.nFloor ℓ) ^ 2), Nat.cast_pow,
-        Nat.cast_ofNat] at hcast
-    have hsum := sum_le_of_filter_bounds G₀ p (fun g => N * P.expectedRemRehashes ℓ ss g)
-      (4 * N) 0
-      (fun g _ _ => by
-        have hb := P.expectedRemRehashes_le_of_survive hN_pos g ss 0 (Nat.zero_le _)
-          (by simp) hss hih
-        split_ifs at hb
-        · linarith
-        · cast_linarith [show ss.length - 1 ≤ W by omega])
+      simpa only [Nat.cast_sub (by omega : 3 ≤ (P.nFloor ℓ) ^ 2), Nat.cast_pow, Nat.cast_ofNat]
+        using (show (((P.nFloor ℓ) ^ 2 - 3 : ℕ) : ℝ) * (#(G₀.filter p) : ℝ) ≤
+            3 * (ss.length : ℝ) * (#G₀ : ℝ) by
+          exact_mod_cast P.card_goodNodeSeed_fails_after_le hcr hℓ h0 hss)
+    have hsum := sum_le_of_filter_bounds G₀ p (fun g => N * P.expectedRemRehashes ℓ ss g) (4 * N) 0
+      (fun g _ _ => (hb0 g).trans (by cast_linarith))
       (fun g _ hnp => by
         have hb := P.expectedRemRehashes_le_of_survive hN_pos g ss ss.length le_rfl
           (fun s hs => by_contra fun hb => hnp ⟨s, List.mem_of_mem_take hs, hb⟩) hss hih
@@ -410,18 +366,11 @@ private theorem sum_expectedRemRehashes_le_of_ih (hcr : P.ConcentrationReady) {�
     cast_nlinarith
   · have hW_lt : W + 1 ≤ ss.length := by omega
     let p : P.NodeSeed ℓ → Prop := fun g => ∃ s ∈ ss.take W, ¬ P.IsGoodNodeSeed ℓ g s
-    have hNB := P.card_goodNodeSeed_fails_after_le hcr hℓ (ms := ss.take W) h0
-      (fun s hs => hss s (List.mem_of_mem_take hs))
-    rw [List.length_take, Nat.min_eq_left (by omega : W ≤ ss.length)] at hNB
     have h2BW : 2 * (#(G₀.filter p) : ℝ) ≤ (#G₀ : ℝ) := by
-      exact_mod_cast two_mul_le_of_sub_three_mul_le hN36_nat hNB (by omega)
+      exact_mod_cast P.two_mul_card_fails_le_of_le_window hcr hℓ h0
+        (fun s hs => hss s (List.mem_of_mem_take hs)) (List.length_take_le W ss)
     have hsum := sum_le_of_filter_bounds G₀ p (fun g => N * P.expectedRemRehashes ℓ ss g)
-      (N + 20 * (ss.length : ℝ)) (20 * (ss.length : ℝ) - N)
-      (fun g _ _ => by
-        have hb := P.expectedRemRehashes_le_of_survive hN_pos g ss 0 (Nat.zero_le _)
-          (by simp) hss hih
-        rw [ite_eq_right (by omega : 0 ≠ ss.length)] at hb
-        cast_linarith [Nat.sub_le ss.length 1])
+      (N + 20 * (ss.length : ℝ)) (20 * (ss.length : ℝ) - N) (fun g _ _ => hb0 g)
       (fun g _ hnp => by
         have hb := P.expectedRemRehashes_le_of_survive hN_pos g ss W (by omega)
           (fun s hs => by_contra fun hb => hnp ⟨s, hs, hb⟩) hss hih
@@ -441,21 +390,17 @@ private theorem expectedSubseqSuccesses_le_length (hcr : P.ConcentrationReady) {
   intro n
   induction n using Nat.strong_induction_on with
   | ind n ih =>
-    intro s₀ ss hlen h0 hss
-    subst hlen
+    rintro s₀ ss rfl h0 hss
     dsimp only [expectedSubseqSuccesses]
-    let G₀ := Finset.univ.filter fun g : P.NodeSeed ℓ => P.IsGoodNodeSeed ℓ g s₀
     obtain ⟨g₀, hg₀⟩ := P.exists_isGoodNodeSeed hcr hℓ s₀ h0.1 h0.2
-    have hG₀_real : (0 : ℝ) < (#G₀ : ℝ) :=
+    have hG₀_real : (0 : ℝ) < (#(Finset.univ.filter fun g : P.NodeSeed ℓ =>
+        P.IsGoodNodeSeed ℓ g s₀) : ℝ) :=
       Nat.cast_pos.mpr (card_pos.mpr ⟨g₀, mem_filter.mpr ⟨Finset.mem_univ g₀, hg₀⟩⟩)
     have hsum_goal := P.sum_expectedRemRehashes_le_of_ih hcr hℓ h0 hss
       fun s₁ tail ht => ih tail.length ht s₁ tail rfl
     dsimp only at hsum_goal
     rw [← Finset.mul_sum] at hsum_goal
-    have hdiv : (∑ g ∈ G₀, P.expectedRemRehashes ℓ ss g) / (#G₀ : ℝ) ≤
-        20 * (ss.length : ℝ) / (P.nFloor ℓ : ℝ) ^ 2 :=
-      (div_le_div_iff₀ hG₀_real hN_pos).mpr (by linarith)
-    linarith
+    exact add_le_add le_rfl ((div_le_div_iff₀ hG₀_real hN_pos).mpr (by linarith))
 
 private theorem expectedRemRehashes_destutter'_tail (ℓ : ℕ) :
     ∀ (ss : List (Finset (P.PrimId ℓ))) (s₀ : Finset (P.PrimId ℓ)) (g : P.NodeSeed ℓ),
@@ -473,15 +418,12 @@ private theorem expectedRemRehashes_destutter'_tail (ℓ : ℕ) :
     · have hd_eq : ((s₁ :: tail).destutter' (· ≠ ·) s₀).tail =
           s₁ :: (tail.destutter' (· ≠ ·) s₁).tail := by
         rw [List.destutter'_cons_pos tail h10, List.tail_cons]
-        conv_lhs =>
-          rw [← List.cons_head_tail (List.destutter'_ne_nil tail (· ≠ ·))]
-        rw [head_destutter']
+        simpa only [head_destutter'] using
+          (List.cons_head_tail (List.destutter'_ne_nil tail (· ≠ ·))).symm
       rw [hd_eq, P.expectedRemRehashes_cons, P.expectedRemRehashes_cons]
-      by_cases hg1 : P.IsGoodNodeSeed ℓ g s₁
-      · rw [ite_eq_left hg1, ite_eq_left hg1]
-        exact expectedRemRehashes_destutter'_tail ℓ tail s₁ g hg1
-      · rw [ite_eq_right hg1, ite_eq_right hg1]
-        dsimp only [expectedSubseqSuccesses]
+      split_ifs with hg1
+      · exact expectedRemRehashes_destutter'_tail ℓ tail s₁ g hg1
+      · dsimp only [expectedSubseqSuccesses]
         congr 2
         exact Finset.sum_congr rfl fun g' hg' =>
           expectedRemRehashes_destutter'_tail ℓ tail s₁ g' (mem_filter.mp hg').2
@@ -494,19 +436,17 @@ theorem expectedSubseqSuccesses_le (hcr : P.ConcentrationReady) {ℓ : ℕ}
     (h0 : P.validPrimBounds ℓ s₀) (hss : ∀ s ∈ ss, P.validPrimBounds ℓ s) :
     P.expectedSubseqSuccesses ℓ s₀ ss ≤
       1 + 20 * (listChanges s₀ ss : ℝ) / (P.nFloor ℓ : ℝ) ^ 2 := by
+  classical
   have heq : P.expectedSubseqSuccesses ℓ s₀ ss =
       P.expectedSubseqSuccesses ℓ s₀ (ss.destutter' (· ≠ ·) s₀).tail := by
-    classical
     dsimp only [expectedSubseqSuccesses]
     congr 2
     exact Finset.sum_congr rfl fun g hg =>
       P.expectedRemRehashes_destutter'_tail ℓ ss s₀ g (mem_filter.mp hg).2
   rw [heq]
-  exact P.expectedSubseqSuccesses_le_length hcr hℓ _ s₀ _ rfl h0 fun s hs => by
-    have hmem := (List.destutter'_sublist ss (· ≠ ·) s₀).subset (List.mem_of_mem_tail hs)
-    rcases List.mem_cons.mp hmem with rfl | hs'
-    · exact h0
-    · exact hss s hs'
+  exact P.expectedSubseqSuccesses_le_length hcr hℓ _ s₀ _ rfl h0 fun s hs =>
+    (List.mem_cons.mp ((List.destutter'_sublist ss (· ≠ ·) s₀).subset
+      (List.mem_of_mem_tail hs))).elim (fun h => h ▸ h0) (hss s)
 
 end TreeSchedule
 
