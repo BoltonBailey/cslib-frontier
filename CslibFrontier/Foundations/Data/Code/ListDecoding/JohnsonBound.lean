@@ -15,8 +15,6 @@ public import Mathlib.Order.Filter.AtTopBot.Defs
 public import Mathlib.Topology.Defs.Filter
 import CslibFrontier.Foundations.Data.Code.Johnson
 import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Data.ENat.Basic
-import Mathlib.Data.Set.Card
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -105,7 +103,8 @@ noncomputable def johnsonRadiusLimit (δ : ℝ) : ℝ :=
 @[simp]
 theorem johnsonRadius_two (δ : ℝ) :
     johnsonRadius 2 δ = (1 - Real.sqrt (1 - 2 * δ)) / 2 := by
-  simp only [johnsonRadius]; ring_nf
+  rw [johnsonRadius]
+  ring_nf
 
 @[simp]
 theorem johnsonRadius_zero_right (q : ℝ) : johnsonRadius q 0 = 0 := by
@@ -118,21 +117,19 @@ theorem johnsonRadiusLimit_zero : johnsonRadiusLimit 0 = 0 := by
 /-- Rewrites `J_q(δ)` as `θ - √(θ ^ 2 - θ * δ)` where `θ = 1 - 1 / q > 0`. -/
 private theorem johnsonRadius_eq_sub_sqrt {q : ℝ} (hq : 1 < q) (δ : ℝ) :
     johnsonRadius q δ = (1 - 1 / q) - Real.sqrt ((1 - 1 / q) ^ 2 - (1 - 1 / q) * δ) := by
-  have hθ : 0 < 1 - 1 / q := sub_pos.2 (div_lt_one (zero_lt_one.trans hq) |>.2 hq)
-  have hmul : (1 - 1 / q) ^ 2 * (1 - q * δ / (q - 1)) =
-      (1 - 1 / q) ^ 2 - (1 - 1 / q) * δ := by
-    have hq0 : q ≠ 0 := (zero_lt_one.trans hq).ne'
-    have hq1 : q - 1 ≠ 0 := sub_ne_zero.2 hq.ne'
-    field_simp
+  have hθ : 0 ≤ 1 - 1 / q := sub_nonneg.2 ((div_le_one (by linarith)).2 hq.le)
   rw [johnsonRadius, mul_sub, mul_one]
-  nth_rw 2 [← Real.sqrt_sq hθ.le]
-  rw [← Real.sqrt_mul (sq_nonneg _), hmul]
+  nth_rw 2 [← Real.sqrt_sq hθ]
+  rw [← Real.sqrt_mul (sq_nonneg _)]
+  congr 2
+  have : 0 < q - 1 := sub_pos.2 hq
+  field_simp
 
 theorem johnsonRadius_nonneg {q δ : ℝ} (hq : 1 < q) (hδ : 0 ≤ δ) :
-    0 ≤ johnsonRadius q δ := by
-  have hnn : 0 ≤ q * δ / (q - 1) := div_nonneg (mul_nonneg (by linarith) hδ) (sub_nonneg.2 hq.le)
-  exact mul_nonneg (sub_nonneg.2 ((div_le_one (zero_lt_one.trans hq)).2 hq.le))
-    (sub_nonneg.2 (Real.sqrt_le_one.2 (by linarith)))
+    0 ≤ johnsonRadius q δ :=
+  mul_nonneg (sub_nonneg.2 ((div_le_one (zero_lt_one.trans hq)).2 hq.le))
+    (sub_nonneg.2 (Real.sqrt_le_one.2 (sub_le_self 1
+      (div_nonneg (mul_nonneg (by linarith) hδ) (sub_nonneg.2 hq.le)))))
 
 theorem johnsonRadius_le_one_sub_inv {q δ : ℝ} (hq : 1 < q) :
     johnsonRadius q δ ≤ 1 - 1 / q :=
@@ -141,36 +138,27 @@ theorem johnsonRadius_le_one_sub_inv {q δ : ℝ} (hq : 1 < q) :
 
 theorem johnsonRadius_mono_right {q δ₁ δ₂ : ℝ} (hq : 1 < q) (hδ : δ₁ ≤ δ₂) :
     johnsonRadius q δ₁ ≤ johnsonRadius q δ₂ := by
-  have hθ : 0 ≤ 1 - 1 / q := sub_nonneg.2 ((div_le_one (zero_lt_one.trans hq)).2 hq.le)
-  have hq0 : 0 ≤ q := (zero_lt_one.trans hq).le
-  have hq1 : 0 < q - 1 := sub_pos.2 hq
-  exact mul_le_mul_of_nonneg_left (sub_le_sub_left (Real.sqrt_le_sqrt (by gcongr)) 1) hθ
+  have hθ : 0 ≤ 1 - 1 / q := sub_nonneg.2 ((div_le_one (by linarith)).2 hq.le)
+  have : 0 < q - 1 := sub_pos.2 hq
+  unfold johnsonRadius
+  gcongr
 
 /-- For `0 ≤ δ ≤ 1 - 1 / q₁`, the `q`-ary Johnson radius `J_q(δ)` is antitone in `q ≥ q₁`. -/
 theorem johnsonRadius_antitone {q₁ q₂ δ : ℝ} (hq₁ : 1 < q₁) (hq : q₁ ≤ q₂)
     (hδ0 : 0 ≤ δ) (hδ : δ ≤ 1 - 1 / q₁) : johnsonRadius q₂ δ ≤ johnsonRadius q₁ δ := by
-  have hq₂ : 1 < q₂ := hq₁.trans_le hq
+  rw [johnsonRadius_eq_sub_sqrt hq₁, johnsonRadius_eq_sub_sqrt (hq₁.trans_le hq)]
   set θ₁ : ℝ := 1 - 1 / q₁
   set θ₂ : ℝ := 1 - 1 / q₂
-  have hθ₁ : 0 < θ₁ := sub_pos.2 ((div_lt_one (zero_lt_one.trans hq₁)).2 hq₁)
-  have hθ₁₂ : θ₁ ≤ θ₂ := sub_le_sub_left (one_div_le_one_div_of_le (zero_lt_one.trans hq₁) hq) 1
-  have hrad₁ : 0 ≤ θ₁ ^ 2 - θ₁ * δ := by nlinarith
+  have hθ₁ : 0 < θ₁ := sub_pos.2 ((div_lt_one (by linarith)).2 hq₁)
+  have hθ₁₂ : θ₁ ≤ θ₂ := sub_le_sub_left (one_div_le_one_div_of_le (by linarith) hq) 1
   set s₁ : ℝ := Real.sqrt (θ₁ ^ 2 - θ₁ * δ)
-  have hs₁0 : 0 ≤ s₁ := Real.sqrt_nonneg _
-  have hs₁sq : s₁ ^ 2 = θ₁ ^ 2 - θ₁ * δ := Real.sq_sqrt hrad₁
-  have hs₁le : s₁ ≤ θ₁ := Real.sqrt_le_iff.2 ⟨hθ₁.le, by nlinarith⟩
-  have hkey : δ ≤ 2 * (θ₁ - s₁) := by
-    have hprod : (θ₁ + s₁) * (θ₁ - s₁) = θ₁ * δ := by nlinarith [hs₁sq]
-    nlinarith [mul_le_mul_of_nonneg_right (by linarith : θ₁ + s₁ ≤ 2 * θ₁)
-      (sub_nonneg.2 hs₁le)]
-  have hsq : ((θ₂ - θ₁) + s₁) ^ 2 ≤ θ₂ ^ 2 - θ₂ * δ := by
-    have hu : 0 ≤ θ₂ - θ₁ := sub_nonneg.2 hθ₁₂
-    nlinarith [hs₁sq, mul_nonneg hu (sub_nonneg.2 hkey)]
-  have hsqrt : (θ₂ - θ₁) + s₁ ≤ Real.sqrt (θ₂ ^ 2 - θ₂ * δ) :=
-    (Real.le_sqrt_of_sq_le le_rfl).trans (Real.sqrt_le_sqrt hsq)
-  rw [johnsonRadius_eq_sub_sqrt hq₁, johnsonRadius_eq_sub_sqrt hq₂]
-  change θ₂ - Real.sqrt (θ₂ ^ 2 - θ₂ * δ) ≤ θ₁ - s₁
-  linarith
+  have hs₁sq : s₁ ^ 2 = θ₁ ^ 2 - θ₁ * δ := Real.sq_sqrt (by nlinarith only [hθ₁, hδ])
+  have hs₁le : s₁ ≤ θ₁ := Real.sqrt_le_iff.2 ⟨hθ₁.le, by nlinarith only [hθ₁, hδ0]⟩
+  have hsq : (θ₂ - θ₁ + s₁) ^ 2 ≤ θ₂ ^ 2 - θ₂ * δ := by
+    have : δ ≤ 2 * (θ₁ - s₁) := by
+      nlinarith only [hθ₁, hs₁sq, hs₁le, Real.sqrt_nonneg (θ₁ ^ 2 - θ₁ * δ)]
+    nlinarith only [hθ₁₂, hs₁sq, this]
+  linarith only [Real.le_sqrt_of_sq_le hsq]
 
 /-- As the alphabet size `q → ∞`, `J_q(δ)` converges to `1 - √(1 - δ)`. -/
 theorem tendsto_johnsonRadius_atTop (δ : ℝ) :
@@ -179,16 +167,14 @@ theorem tendsto_johnsonRadius_atTop (δ : ℝ) :
     simpa only [sub_zero, id_eq] using
       (tendsto_const_nhds (x := (1 : ℝ))).sub
         ((tendsto_const_nhds (x := (1 : ℝ))).div_atTop tendsto_id)
-  have hqsub : Tendsto (fun q : ℝ => q / (q - 1)) atTop (nhds 1) := by
-    refine ((hθ.inv₀ one_ne_zero).congr' ?_).trans (by simp)
-    filter_upwards [eventually_gt_atTop (1 : ℝ)] with q hq
-    rw [one_sub_div (zero_lt_one.trans hq).ne', inv_div]
-  have hinner : Tendsto (fun q : ℝ => 1 - q * δ / (q - 1)) atTop (nhds (1 - δ)) := by
-    simpa only [div_mul_eq_mul_div, one_mul] using
-      (tendsto_const_nhds (x := (1 : ℝ))).sub (hqsub.mul_const δ)
-  simpa only [johnsonRadius, johnsonRadiusLimit, one_mul, Function.comp_def] using
+  have hqsub : Tendsto (fun q : ℝ => q / (q - 1)) atTop (nhds 1) :=
+    ((hθ.inv₀ one_ne_zero).congr' ((eventually_gt_atTop (1 : ℝ)).mono fun q hq => by
+      rw [one_sub_div (zero_lt_one.trans hq).ne', inv_div])).trans (by simp)
+  simpa only [johnsonRadius, johnsonRadiusLimit, div_mul_eq_mul_div, one_mul,
+      Function.comp_def] using
     hθ.mul ((tendsto_const_nhds (x := (1 : ℝ))).sub
-      ((Real.continuous_sqrt.tendsto (1 - δ)).comp hinner))
+      ((Real.continuous_sqrt.tendsto (1 - 1 * δ)).comp
+        ((tendsto_const_nhds (x := (1 : ℝ))).sub (hqsub.mul_const δ))))
 
 /-- For any `1 < q` and `0 ≤ δ ≤ 1 - 1 / q`, the alphabet-free radius `1 - √(1 - δ)` is at most
 `J_q(δ)`. -/
@@ -219,35 +205,19 @@ private theorem qary_johnson_denom_ge {q n d e : ℕ} (hq : 2 ≤ q) (hn : 0 < n
   set θ : ℝ := 1 - 1 / (q : ℝ)
   set δ : ℝ := (d : ℝ) / n
   set x : ℝ := (e : ℝ) / n
-  have hxρ : x ≤ ρ := (div_le_iff₀ hnR).2 heρ
-  set s : ℝ := Real.sqrt (θ ^ 2 - θ * δ)
-  have hs0 : 0 ≤ s := Real.sqrt_nonneg _
-  have hs_le : θ ^ 2 - θ * δ ≤ s ^ 2 :=
-    (le_total (θ ^ 2 - θ * δ) 0).elim (fun h => h.trans (sq_nonneg s)) fun h => (Real.sq_sqrt h).ge
-  have hθx : s + ε ≤ θ - x := by linarith [johnsonRadius_eq_sub_sqrt hqR δ]
   have hdiff : ε ^ 2 ≤ (θ - x) ^ 2 - (θ ^ 2 - θ * δ) := by
-    nlinarith [pow_le_pow_left₀ (by positivity) hθx 2, mul_nonneg hs0 hε.le]
-  have hq0 : (q : ℝ) ≠ 0 := by positivity
-  have hinner_id :
-      ((q : ℝ) - 1) * (1 - x) ^ 2 + x ^ 2 - ((q : ℝ) - 1) * (1 - δ) =
-        (q : ℝ) * ((θ - x) ^ 2 - (θ ^ 2 - θ * δ)) := by
-    dsimp only [θ]
+    have hxρ : x ≤ ρ := (div_le_iff₀ hnR).2 heρ
+    have hθx : Real.sqrt (θ ^ 2 - θ * δ) + ε ≤ θ - x := by
+      linarith [johnsonRadius_eq_sub_sqrt hqR δ]
+    have hs_le : θ ^ 2 - θ * δ ≤ Real.sqrt (θ ^ 2 - θ * δ) ^ 2 :=
+      (le_total _ 0).elim (fun h => h.trans (sq_nonneg _)) fun h => (Real.sq_sqrt h).ge
+    nlinarith only [hs_le, pow_le_pow_left₀ (by positivity) hθx 2,
+      mul_nonneg (Real.sqrt_nonneg (θ ^ 2 - θ * δ)) hε.le]
+  rw [show ((q : ℝ) - 1) * ((n : ℝ) - e) ^ 2 + (e : ℝ) ^ 2 - ((q : ℝ) - 1) * n * ((n : ℝ) - d) =
+      (n : ℝ) ^ 2 * (q : ℝ) * ((θ - x) ^ 2 - (θ ^ 2 - θ * δ)) by
+    dsimp only [θ, δ, x]
     field_simp
-    ring
-  have hid :
-      ((q : ℝ) - 1) * ((n : ℝ) - e) ^ 2 + (e : ℝ) ^ 2 -
-          ((q : ℝ) - 1) * n * ((n : ℝ) - d) =
-        (n : ℝ) ^ 2 * (q : ℝ) * ((θ - x) ^ 2 - (θ ^ 2 - θ * δ)) := by
-    have he_eq : (e : ℝ) = x * n := by dsimp only [x]; field_simp
-    have hd_eq : (d : ℝ) = δ * n := by dsimp only [δ]; field_simp
-    rw [he_eq, hd_eq]
-    calc ((q : ℝ) - 1) * ((n : ℝ) - x * n) ^ 2 + (x * n) ^ 2 -
-            ((q : ℝ) - 1) * n * ((n : ℝ) - δ * n)
-          = (n : ℝ) ^ 2 *
-              (((q : ℝ) - 1) * (1 - x) ^ 2 + x ^ 2 - ((q : ℝ) - 1) * (1 - δ)) := by ring
-      _ = (n : ℝ) ^ 2 * (q : ℝ) * ((θ - x) ^ 2 - (θ ^ 2 - θ * δ)) := by
-          rw [hinner_id, mul_assoc]
-  rw [hid]
+    ring]
   exact mul_le_mul_of_nonneg_left hdiff (by positivity)
 
 /-- Bridge from the strict real `q`-ary Johnson radius condition `e / n < J_q(d / n)` (with
@@ -261,53 +231,65 @@ theorem mul_le_sub_one_mul_and_lt_of_lt_johnsonRadius {q n d e : ℕ} (hq : 2 �
       (q - 1) * n * (n - d) < (q - 1) * (n - e) ^ 2 + e ^ 2 := by
   have hnR : (0 : ℝ) < n := Nat.cast_pos.2 hn
   have hqR : (1 : ℝ) < q := by exact_mod_cast (by omega : 1 < q)
-  have he_lt : (e : ℝ) < (1 - 1 / (q : ℝ)) * n :=
-    (div_lt_iff₀ hnR).1 (he.trans_le (johnsonRadius_le_one_sub_inv hqR))
   have hqe : q * e ≤ (q - 1) * n := by
-    have hlt : ((q * e : ℕ) : ℝ) < (((q - 1) * n : ℕ) : ℝ) := by
+    have he_lt : (e : ℝ) < (1 - 1 / (q : ℝ)) * n :=
+      (div_lt_iff₀ hnR).1 (he.trans_le (johnsonRadius_le_one_sub_inv hqR))
+    exact_mod_cast (show ((q * e : ℕ) : ℝ) ≤ (((q - 1) * n : ℕ) : ℝ) by
       push_cast [Nat.cast_sub (by omega : 1 ≤ q)]
-      calc (q : ℝ) * e < q * ((1 - 1 / (q : ℝ)) * n) :=
-            mul_lt_mul_of_pos_left he_lt (by positivity)
-        _ = ((q : ℝ) - 1) * n := by field_simp
-    exact_mod_cast hlt.le
+      have hmul : (q : ℝ) * ((1 - 1 / (q : ℝ)) * n) = ((q : ℝ) - 1) * n := by field_simp
+      nlinarith only [hqR, he_lt, hmul])
   have hen : e ≤ n :=
     Nat.le_of_mul_le_mul_left (hqe.trans (Nat.mul_le_mul_right n (Nat.sub_le q 1))) (by omega)
-  set ε : ℝ := johnsonRadius q ((d : ℝ) / n) - (e : ℝ) / n
-  have hε : 0 < ε := sub_pos.2 he
+  have hε := sub_pos.2 he
   have hdenom := qary_johnson_denom_ge hq hn hε (ρ := (e : ℝ) / n)
     (by rw [sub_sub_cancel]) (by rw [div_mul_cancel₀ _ hnR.ne'])
-  have hpos : (0 : ℝ) < (n : ℝ) ^ 2 * q * ε ^ 2 := by positivity
-  have hltR :
-      (((q - 1) * n * (n - d) : ℕ) : ℝ) < (((q - 1) * (n - e) ^ 2 + e ^ 2 : ℕ) : ℝ) := by
+  have hpos : (0 : ℝ) < (n : ℝ) ^ 2 * q * (johnsonRadius q ((d : ℝ) / n) - (e : ℝ) / n) ^ 2 := by
+    positivity
+  refine ⟨hqe, ?_⟩
+  exact_mod_cast (show (((q - 1) * n * (n - d) : ℕ) : ℝ) <
+      (((q - 1) * (n - e) ^ 2 + e ^ 2 : ℕ) : ℝ) by
     push_cast [Nat.cast_sub (by omega : 1 ≤ q), Nat.cast_sub hdn, Nat.cast_sub hen]
-    linarith only [hdenom, hpos]
-  exact ⟨hqe, by exact_mod_cast hltR⟩
+    linarith only [hdenom, hpos])
 
-private theorem isListDecodable_of_neg [Nonempty ι] {C : Set (ι → α)} {ρ : ℝ} {L : ℕ}
-    (hρ : ρ < 0) : IsListDecodable C ρ L := fun w => by
-  refine (Set.encard_eq_zero.2 (Set.eq_empty_iff_forall_notMem.2 fun c hc => ?_)).trans_le zero_le
-  linarith [hc.2, mul_neg_of_neg_of_pos hρ (Nat.cast_pos.2 (Fintype.card_pos (α := ι))),
-    Nat.cast_nonneg (α := ℝ) (hammingDist c w)]
-
-private theorem subsingleton_of_card_lt_of_le_minDist {C : Set (ι → α)} {d : ℕ}
-    (hd : (d : ℕ∞) ≤ minDist C) (hnd : Fintype.card ι < d) : C.Subsingleton := by
-  by_contra hnontriv
-  exact hnd.not_ge
-    (Nat.cast_le.1 (hd.trans (minDist_le_card (Set.not_subsingleton_iff.1 hnontriv))))
-
-private theorem isListDecodable_of_subsingleton {C : Set (ι → α)} {ρ : ℝ} {L : ℕ}
-    (hC : C.Subsingleton) (hL : 1 ≤ L) : IsListDecodable C ρ L := fun w =>
-  have henc : {c ∈ C | (hammingDist c w : ℝ) ≤ ρ * Fintype.card ι}.encard ≤ 1 :=
-    Set.encard_le_one_iff.2 fun _ _ ha hb => hC ha.1 hb.1
-  henc.trans (by exact_mod_cast hL)
-
-private theorem filter_hammingDist_le_floor_eq_self {C : Set (ι → α)} {w : ι → α} {ρ : ℝ}
-    {B : Finset (ι → α)}
-    (hB : (B : Set (ι → α)) ⊆ {c ∈ C | (hammingDist c w : ℝ) ≤ ρ * Fintype.card ι}) :
-    {c ∈ B | hammingDist c w ≤ ⌊ρ * Fintype.card ι⌋₊} = B := by
-  ext c
-  simp only [Finset.mem_filter, and_iff_left_iff_imp]
-  exact fun hc => Nat.le_floor (hB hc).2
+/-- Shared reduction for real Johnson-radius list-decodability bounds of the form
+`L = ⌊c * (d / n) / den⌋₊`: handles negative radii, degenerate codes `n < d`, and the finset
+scaling from `(#B) * (n ^ 2 * den) ≤ c * n * d` to `#B ≤ ⌊c * (d / n) / den⌋₊`. -/
+private theorem isListDecodable_floor_of_le_minDist [Nonempty ι] {C : Set (ι → α)} {d : ℕ}
+    (hd : (d : ℕ∞) ≤ minDist C) {ρ c den : ℝ} (hc : 0 ≤ c) (hden : 0 < den)
+    (hsub : 0 ≤ ρ → den ≤ c)
+    (hmain : d ≤ Fintype.card ι → ∀ w (B : Finset (ι → α)),
+      (d : ℕ∞) ≤ minDist (B : Set (ι → α)) →
+      {c ∈ B | hammingDist c w ≤ ⌊ρ * Fintype.card ι⌋₊} = B →
+      (⌊ρ * Fintype.card ι⌋₊ : ℝ) ≤ ρ * Fintype.card ι →
+      (#B : ℝ) * ((Fintype.card ι : ℝ) ^ 2 * den) ≤ c * Fintype.card ι * d) :
+    IsListDecodable C ρ ⌊c * ((d : ℝ) / Fintype.card ι) / den⌋₊ := by
+  have hnR : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 Fintype.card_pos
+  by_cases hneg : ρ < 0
+  · intro w
+    refine (Set.encard_eq_zero.2 (Set.eq_empty_iff_forall_notMem.2 fun x hx => ?_)).trans_le zero_le
+    linarith [hx.2, mul_neg_of_neg_of_pos hneg hnR, Nat.cast_nonneg (α := ℝ) (hammingDist x w)]
+  push Not at hneg
+  rcases lt_or_ge (Fintype.card ι) d with hnd | hdn
+  · have hC : C.Subsingleton := by_contra fun h =>
+      hnd.not_ge (Nat.cast_le.1 (hd.trans (minDist_le_card (Set.not_subsingleton_iff.1 h))))
+    have hL : 1 ≤ ⌊c * ((d : ℝ) / Fintype.card ι) / den⌋₊ :=
+      Nat.floor_pos.2 ((one_le_div hden).2
+        ((hsub hneg).trans
+          (le_mul_of_one_le_right hc ((one_le_div hnR).2 (by exact_mod_cast hnd.le)))))
+    intro w
+    refine le_trans (b := 1) ?_ (by exact_mod_cast hL)
+    exact Set.encard_le_one_iff.2 fun _ _ ha hb => hC ha.1 hb.1
+  · refine isListDecodable_iff_forall_finset.2 fun w B hB => ?_
+    have hfilt : {x ∈ B | hammingDist x w ≤ ⌊ρ * Fintype.card ι⌋₊} = B := by
+      ext x
+      simp only [Finset.mem_filter, and_iff_left_iff_imp]
+      exact fun hx => Nat.le_floor (hB hx).2
+    have hbound := hmain hdn w B (hd.trans (minDist_anti (hB.trans (Set.sep_subset _ _))))
+      hfilt (Nat.floor_le (by positivity))
+    have hdn_eq : c * ((d : ℝ) / Fintype.card ι) * (Fintype.card ι : ℝ) ^ 2 =
+        c * Fintype.card ι * d := by field_simp
+    exact Nat.le_floor ((le_div_iff₀ hden).2
+      (le_of_mul_le_mul_right (by linarith only [hbound, hdn_eq]) (sq_pos_of_pos hnR)))
 
 /-- **The real-valued `q`-ary Johnson bound** [Johnson1962] (locator unverified),
 [GuruswamiRudraSudan2019] (locator unverified): over an alphabet of `q ≥ 2` letters, a code `C` of
@@ -324,55 +306,34 @@ theorem isListDecodable_of_le_johnsonRadius [Nonempty ι] [Fintype α]
     IsListDecodable C ρ
       ⌊((Fintype.card α : ℝ) - 1) * ((d : ℝ) / Fintype.card ι) /
           (Fintype.card α * ε ^ 2)⌋₊ := by
-  by_cases hneg : ρ < 0
-  · exact isListDecodable_of_neg hneg
-  push Not at hneg
   set n : ℕ := Fintype.card ι
   set q : ℕ := Fintype.card α
   have hn0 : 0 < n := Fintype.card_pos
   have hnR : (0 : ℝ) < n := Nat.cast_pos.2 hn0
   have hqR : (1 : ℝ) < q := by exact_mod_cast (by omega : 1 < q)
-  set δ : ℝ := (d : ℝ) / n
-  rcases lt_or_ge n d with hnd | hdn
-  · refine isListDecodable_of_subsingleton (subsingleton_of_card_lt_of_le_minDist hd hnd)
-      (Nat.floor_pos.2 ?_)
-    have hδ1 : 1 ≤ δ := (one_le_div hnR).2 (by exact_mod_cast hnd.le)
+  refine isListDecodable_floor_of_le_minDist hd (by linarith) (by positivity) ?_ ?_
+  · intro hneg
     have hε_le : ε ≤ 1 - 1 / (q : ℝ) := by
-      linarith [johnsonRadius_le_one_sub_inv (δ := δ) hqR]
-    have hq0 : (0 : ℝ) < q := by positivity
+      linarith [johnsonRadius_le_one_sub_inv (δ := (d : ℝ) / n) hqR]
     have hθq : (1 - 1 / (q : ℝ)) * q = q - 1 := by field_simp
-    have hden : ε ^ 2 ≤ 1 - 1 / (q : ℝ) := by
-      rw [sq]
-      exact (mul_le_of_le_one_left hε.le (hε_le.trans (sub_le_self 1 (by positivity)))).trans hε_le
-    rw [le_div_iff₀ (by positivity), one_mul]
-    nlinarith [mul_le_mul_of_nonneg_left hden hq0.le,
-      mul_le_mul_of_nonneg_left hδ1 (sub_pos.2 hqR).le]
-  -- Non-degenerate regime `d ≤ n`: apply `Code.card_filter_hammingDist_le_mul_le_of_mul_le`.
-  have : Nonempty α := Fintype.card_pos_iff.1 (by omega)
-  refine isListDecodable_iff_forall_finset.2 fun w B hB => ?_
-  set e : ℕ := ⌊ρ * n⌋₊
-  have heρ : (e : ℝ) ≤ ρ * n := Nat.floor_le (mul_nonneg hneg hnR.le)
-  have he_lt : (e : ℝ) / n < johnsonRadius q ((d : ℝ) / n) :=
-    ((div_le_iff₀ hnR).2 heρ).trans_lt (hρ.trans_lt (sub_lt_self _ hε))
-  have hhyp := mul_le_sub_one_mul_and_lt_of_lt_johnsonRadius hq hn0 hdn he_lt
-  have hdB : (d : ℕ∞) ≤ minDist (B : Set (ι → α)) :=
-    hd.trans (minDist_anti (hB.trans (Set.sep_subset _ _)))
-  have hjohn := card_filter_hammingDist_le_mul_le_of_mul_le hdB w hhyp.1
-  rw [filter_hammingDist_le_floor_eq_self hB] at hjohn
-  have hen : e ≤ n :=
-    Nat.le_of_mul_le_mul_left (hhyp.1.trans (Nat.mul_le_mul_right n (Nat.sub_le q 1))) (by omega)
-  have hdenom := qary_johnson_denom_ge hq hn0 hε hρ heρ
-  have hjohnR : (#B : ℝ) * ((n : ℝ) ^ 2 * q * ε ^ 2) ≤ ((q : ℝ) - 1) * n * d := by
+    have hε1 : ε ≤ 1 := hε_le.trans (sub_le_self 1 (by positivity))
+    have hε_sq : ε ^ 2 ≤ 1 - 1 / (q : ℝ) := (by nlinarith only [hε, hε1] : ε ^ 2 ≤ ε).trans hε_le
+    nlinarith only [hqR, hθq, hε_sq]
+  · intro (hdn : d ≤ n) w B hdB hfilt heρ
+    have : Nonempty α := Fintype.card_pos_iff.1 (by omega)
+    set e : ℕ := ⌊ρ * n⌋₊
+    have hhyp := mul_le_sub_one_mul_and_lt_of_lt_johnsonRadius hq hn0 hdn
+      (((div_le_iff₀ hnR).2 heρ).trans_lt (hρ.trans_lt (sub_lt_self _ hε)))
+    have hjohn := card_filter_hammingDist_le_mul_le_of_mul_le hdB w hhyp.1
+    rw [hfilt] at hjohn
+    have hen : e ≤ n :=
+      Nat.le_of_mul_le_mul_left (hhyp.1.trans (Nat.mul_le_mul_right n (Nat.sub_le q 1))) (by omega)
     have h1 : ((#B * ((q - 1) * (n - e) ^ 2 + e ^ 2 - (q - 1) * n * (n - d)) : ℕ) : ℝ) ≤
         (((q - 1) * n * d : ℕ) : ℝ) := by exact_mod_cast hjohn
     push_cast [Nat.cast_sub hhyp.2.le, Nat.cast_sub (by omega : 1 ≤ q),
       Nat.cast_sub hdn, Nat.cast_sub hen] at h1
-    exact (mul_le_mul_of_nonneg_left hdenom (Nat.cast_nonneg _)).trans h1
-  have hdn_eq : ((q : ℝ) - 1) * δ * n ^ 2 = ((q : ℝ) - 1) * n * d := by
-    dsimp only [δ]
-    field_simp
-  exact Nat.le_floor ((le_div_iff₀ (by positivity)).2
-    (le_of_mul_le_mul_right (by linarith [hjohnR]) (sq_pos_of_pos hnR)))
+    simpa only [mul_assoc] using (mul_le_mul_of_nonneg_left
+      (qary_johnson_denom_ge hq hn0 hε hρ heρ) (Nat.cast_nonneg _)).trans h1
 
 /-- **The alphabet-free (`q → ∞`) real Johnson bound** [Johnson1962] (locator unverified),
 [GuruswamiRudraSudan2019] (locator unverified): whatever the alphabet `α`, a code `C : Set (ι → α)`
@@ -382,58 +343,35 @@ theorem isListDecodable_of_le_johnsonRadiusLimit [Nonempty ι] {C : Set (ι → 
     (hd : (d : ℕ∞) ≤ minDist C) {ε ρ : ℝ} (hε : 0 < ε)
     (hρ : ρ ≤ johnsonRadiusLimit ((d : ℝ) / Fintype.card ι) - ε) :
     IsListDecodable C ρ ⌊((d : ℝ) / Fintype.card ι) / ε ^ 2⌋₊ := by
-  by_cases hneg : ρ < 0
-  · exact isListDecodable_of_neg hneg
-  push Not at hneg
   set n : ℕ := Fintype.card ι
   have hnR : (0 : ℝ) < n := Nat.cast_pos.2 Fintype.card_pos
-  set δ : ℝ := (d : ℝ) / n
-  have hJL : johnsonRadiusLimit δ ≤ 1 := sub_le_self 1 (Real.sqrt_nonneg _)
-  rcases lt_or_ge n d with hnd | hdn
-  · refine isListDecodable_of_subsingleton (subsingleton_of_card_lt_of_le_minDist hd hnd)
-      (Nat.floor_pos.2 ?_)
-    have hδ1 : 1 ≤ δ := (one_le_div hnR).2 (by exact_mod_cast hnd.le)
-    have hε1 : ε ≤ 1 := by linarith
-    rw [le_div_iff₀ (sq_pos_of_pos hε), one_mul]
-    exact (pow_le_one₀ hε.le hε1).trans hδ1
-  refine isListDecodable_iff_forall_finset.2 fun w B hB => ?_
-  set e : ℕ := ⌊ρ * n⌋₊
-  have heρ : (e : ℝ) ≤ ρ * n := Nat.floor_le (mul_nonneg hneg hnR.le)
-  have hen : e ≤ n := Nat.cast_le.1 (heρ.trans (by nlinarith))
-  set x : ℝ := (e : ℝ) / n
-  have hxρ : x ≤ ρ := (div_le_iff₀ hnR).2 heρ
-  set s : ℝ := Real.sqrt (1 - δ)
-  have hs0 : 0 ≤ s := Real.sqrt_nonneg _
-  have h1δ : 1 - δ = s ^ 2 := (Real.sq_sqrt (sub_nonneg.2 ((div_le_one hnR).2
-    (by exact_mod_cast hdn)))).symm
-  dsimp only [johnsonRadiusLimit] at hρ
-  have h1x : s + ε ≤ 1 - x := by linarith
-  have hdenom : (n : ℝ) ^ 2 * ε ^ 2 ≤ ((n : ℝ) - e) ^ 2 - (n : ℝ) * ((n : ℝ) - d) := by
-    have hsq := pow_le_pow_left₀ (by positivity) h1x 2
-    have he_eq : (e : ℝ) = x * n := by dsimp only [x]; field_simp
-    have hd_eq : (d : ℝ) = δ * n := by dsimp only [δ]; field_simp
-    rw [he_eq, hd_eq]
-    have hid : ((n : ℝ) - x * n) ^ 2 - (n : ℝ) * ((n : ℝ) - δ * n) =
-        (n : ℝ) ^ 2 * ((1 - x) ^ 2 - (1 - δ)) := by ring
-    rw [hid, h1δ]
-    nlinarith [sq_pos_of_pos hnR, mul_nonneg hs0 hε.le]
-  have hdB : (d : ℕ∞) ≤ minDist (B : Set (ι → α)) :=
-    hd.trans (minDist_anti (hB.trans (Set.sep_subset _ _)))
-  have hjohn := card_filter_hammingDist_le_mul_le hdB w e
-  rw [filter_hammingDist_le_floor_eq_self hB] at hjohn
-  have hpos : (0 : ℝ) < (n : ℝ) ^ 2 * ε ^ 2 := by positivity
-  have hle_N : n * (n - d) ≤ (n - e) ^ 2 := by
-    exact_mod_cast (show ((n * (n - d) : ℕ) : ℝ) ≤ ((n - e) ^ 2 : ℕ) by
-      push_cast [Nat.cast_sub hen, Nat.cast_sub hdn]; linarith)
-  have hjohnR : (#B : ℝ) * ((n : ℝ) ^ 2 * ε ^ 2) ≤ (n : ℝ) * d := by
-    have h1 : ((#B * ((n - e) ^ 2 - n * (n - d)) : ℕ) : ℝ) ≤ ((n * (d - e) : ℕ) : ℝ) := by
-      exact_mod_cast hjohn
-    push_cast [Nat.cast_sub hle_N, Nat.cast_sub hen, Nat.cast_sub hdn] at h1
-    exact ((mul_le_mul_of_nonneg_left hdenom (Nat.cast_nonneg _)).trans h1).trans
-      (mul_le_mul_of_nonneg_left (Nat.cast_le.2 (Nat.sub_le d e)) hnR.le)
-  refine Nat.le_floor ((le_div_iff₀ (sq_pos_of_pos hε)).2 ?_)
-  have hdn_eq : δ * (n : ℝ) ^ 2 = (n : ℝ) * d := by dsimp only [δ]; field_simp
-  nlinarith [sq_pos_of_pos hnR]
+  have hJL : johnsonRadiusLimit ((d : ℝ) / n) ≤ 1 := sub_le_self 1 (Real.sqrt_nonneg _)
+  simpa only [one_mul] using
+    isListDecodable_floor_of_le_minDist hd zero_le_one (sq_pos_of_pos hε)
+      (fun hneg => pow_le_one₀ hε.le (by linarith)) fun (hdn : d ≤ n) w B hdB hfilt heρ => by
+        set e : ℕ := ⌊ρ * n⌋₊
+        have hen : e ≤ n := Nat.cast_le.1 (heρ.trans (by nlinarith only [hnR, hJL, hρ, hε]))
+        have hdenom : (n : ℝ) ^ 2 * ε ^ 2 ≤ ((n : ℝ) - e) ^ 2 - (n : ℝ) * ((n : ℝ) - d) := by
+          set s : ℝ := Real.sqrt (1 - (d : ℝ) / n)
+          have hs : (n : ℝ) ^ 2 * s ^ 2 = (n : ℝ) * ((n : ℝ) - d) := by
+            rw [Real.sq_sqrt (sub_nonneg.2 ((div_le_one hnR).2 (by exact_mod_cast hdn)))]
+            field_simp
+          have hne : (n : ℝ) * (s + ε) ≤ (n : ℝ) - e := by
+            have : ρ ≤ 1 - s - ε := hρ
+            nlinarith only [hnR, heρ, this]
+          have hcross : (0 : ℝ) ≤ (n : ℝ) ^ 2 * s * ε := by positivity
+          nlinarith only [hs, pow_le_pow_left₀ (by positivity) hne 2, hcross]
+        have hjohn := card_filter_hammingDist_le_mul_le hdB w e
+        rw [hfilt] at hjohn
+        have hle_N : n * (n - d) ≤ (n - e) ^ 2 := by
+          have hpos : (0 : ℝ) < (n : ℝ) ^ 2 * ε ^ 2 := by positivity
+          exact_mod_cast (show ((n * (n - d) : ℕ) : ℝ) ≤ ((n - e) ^ 2 : ℕ) by
+            push_cast [Nat.cast_sub hen, Nat.cast_sub hdn]
+            linarith only [hdenom, hpos])
+        have h1 : ((#B * ((n - e) ^ 2 - n * (n - d)) : ℕ) : ℝ) ≤ ((n * d : ℕ) : ℝ) := by
+          exact_mod_cast hjohn.trans (Nat.mul_le_mul_left n (Nat.sub_le d e))
+        push_cast [Nat.cast_sub hle_N, Nat.cast_sub hen, Nat.cast_sub hdn] at h1
+        simpa only [one_mul] using (mul_le_mul_of_nonneg_left hdenom (Nat.cast_nonneg _)).trans h1
 
 /-- **Combinatorial list-decodability of Reed–Solomon codes up to the Johnson radius**
 [GuruswamiSudan1999] (locator unverified), [GuruswamiRudraSudan2019] (locator unverified): with
@@ -453,10 +391,9 @@ theorem isListDecodable_reedSolomon [Nonempty ι] {F : Type*} [Field F] [Decidab
     IsListDecodable (reedSolomon α k : Set (ι → F)) ρ
       ⌊(1 - ((k - 1 : ℕ) : ℝ) / Fintype.card ι) / ε ^ 2⌋₊ := by
   set n : ℕ := Fintype.card ι
-  have hnR : (0 : ℝ) < n := Nat.cast_pos.2 Fintype.card_pos
-  have hsub : n - k + 1 = n - (k - 1) := by omega
   have hd_eq : ((n - k + 1 : ℕ) : ℝ) / n = 1 - ((k - 1 : ℕ) : ℝ) / n := by
-    rw [hsub, Nat.cast_sub (by omega), sub_div, div_self hnR.ne']
+    rw [show n - k + 1 = n - (k - 1) by omega, Nat.cast_sub (by omega), sub_div,
+      div_self (Nat.cast_ne_zero.2 Fintype.card_ne_zero)]
   simpa only [← hd_eq] using isListDecodable_of_le_johnsonRadiusLimit
     (le_minDist_reedSolomon hα k) hε (by rwa [johnsonRadiusLimit, hd_eq, sub_sub_cancel])
 

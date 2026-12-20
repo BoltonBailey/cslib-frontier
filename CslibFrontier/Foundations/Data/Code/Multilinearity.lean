@@ -124,49 +124,43 @@ instance [Fintype F] [DecidableEq F] : DecidablePred (IsAffineFun (F := F)) :=
   fun g => inferInstanceAs (Decidable (∃ a b : F, ∀ t, g t = a * t + b))
 
 /-- An affine function is determined by its values at `0` and `1`. -/
-theorem isAffineFun_iff {g : F → F} : IsAffineFun g ↔ ∀ t, g t = (g 1 - g 0) * t + g 0 := by
-  refine ⟨fun ⟨a, b, h⟩ t => ?_, fun h => ⟨_, _, h⟩⟩
-  rw [h t, h 1, h 0]; ring
+theorem isAffineFun_iff {g : F → F} : IsAffineFun g ↔ ∀ t, g t = (g 1 - g 0) * t + g 0 :=
+  ⟨fun ⟨_, _, h⟩ t => by linear_combination h t - t * h 1 + (t - 1) * h 0, fun h => ⟨_, _, h⟩⟩
 
 /-- Affine functions of one variable are the underlying functions of Mathlib's affine maps. -/
 theorem isAffineFun_iff_exists_affineMap {g : F → F} :
-    IsAffineFun g ↔ ∃ φ : F →ᵃ[F] F, ⇑φ = g := by
-  refine ⟨fun ⟨a, b, h⟩ =>
-    ⟨a • AffineMap.id F F + AffineMap.const F F b, funext fun t => by simp [h t]⟩, ?_⟩
-  rintro ⟨φ, rfl⟩
-  refine ⟨φ.linear 1, φ 0, fun t => ?_⟩
-  have hl : φ.linear t = φ.linear 1 * t := by simpa [mul_comm] using φ.linear.map_smul t (1 : F)
-  exact hl ▸ congrFun φ.decomp t
+    IsAffineFun g ↔ ∃ φ : F →ᵃ[F] F, ⇑φ = g :=
+  ⟨fun ⟨a, b, h⟩ => ⟨a • AffineMap.id F F + AffineMap.const F F b, funext fun t => by simp [h t]⟩,
+    fun ⟨φ, hφ⟩ => ⟨φ.linear 1, φ 0, fun t => by
+      have hl : φ.linear t = φ.linear 1 * t := by simpa [mul_comm] using φ.linear.map_smul t (1 : F)
+      exact hφ ▸ hl ▸ congrFun φ.decomp t⟩⟩
 
 /-- A constant function is affine. -/
 theorem isAffineFun_const (c : F) : IsAffineFun fun _ : F => c :=
-  ⟨0, c, fun t => by ring⟩
+  ⟨0, c, fun _ => by ring⟩
 
 /-- The identity is affine. -/
 theorem isAffineFun_id : IsAffineFun fun t : F => t :=
-  ⟨1, 0, fun t => by ring⟩
+  ⟨1, 0, fun _ => by ring⟩
 
 /-- `t ↦ 1 - t` is affine. -/
 theorem isAffineFun_one_sub : IsAffineFun fun t : F => 1 - t :=
-  ⟨-1, 1, fun t => by ring⟩
+  ⟨-1, 1, fun _ => by ring⟩
 
 /-- The sum of affine functions is affine. -/
 theorem IsAffineFun.add {g h : F → F} (hg : IsAffineFun g) (hh : IsAffineFun h) :
-    IsAffineFun fun t => g t + h t := by
-  rcases hg, hh with ⟨⟨a, b, hg⟩, ⟨c, d, hh⟩⟩
-  exact ⟨a + c, b + d, fun t => by simp only [hg, hh]; ring⟩
+    IsAffineFun fun t => g t + h t :=
+  isAffineFun_iff.2 fun t => by linear_combination isAffineFun_iff.1 hg t + isAffineFun_iff.1 hh t
 
 /-- The difference of affine functions is affine. -/
 theorem IsAffineFun.sub {g h : F → F} (hg : IsAffineFun g) (hh : IsAffineFun h) :
-    IsAffineFun fun t => g t - h t := by
-  rcases hg, hh with ⟨⟨a, b, hg⟩, ⟨c, d, hh⟩⟩
-  exact ⟨a - c, b - d, fun t => by simp only [hg, hh]; ring⟩
+    IsAffineFun fun t => g t - h t :=
+  isAffineFun_iff.2 fun t => by linear_combination isAffineFun_iff.1 hg t - isAffineFun_iff.1 hh t
 
 /-- A constant multiple of an affine function is affine. -/
 theorem IsAffineFun.const_mul {g : F → F} (hg : IsAffineFun g) (c : F) :
-    IsAffineFun fun t => c * g t := by
-  obtain ⟨a, b, hg⟩ := hg
-  exact ⟨c * a, c * b, fun t => by simp only [hg]; ring⟩
+    IsAffineFun fun t => c * g t :=
+  isAffineFun_iff.mpr fun t => by linear_combination c * isAffineFun_iff.mp hg t
 
 /-- An affine function times a constant is affine. -/
 theorem IsAffineFun.mul_const {g : F → F} (hg : IsAffineFun g) (c : F) :
@@ -176,24 +170,19 @@ theorem IsAffineFun.mul_const {g : F → F} (hg : IsAffineFun g) (c : F) :
 /-- A finite sum of affine functions is affine. -/
 theorem isAffineFun_sum {κ : Type*} (s : Finset κ) {g : κ → F → F}
     (hg : ∀ k ∈ s, IsAffineFun (g k)) :
-    IsAffineFun fun t => ∑ k ∈ s, g k t := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simpa using isAffineFun_const (0 : F)
-  | insert k s hk ih =>
-    simp only [Finset.sum_insert hk]
-    exact (hg k (mem_insert_self k s)).add (ih fun k' hk' => hg k' (mem_insert_of_mem hk'))
+    IsAffineFun fun t => ∑ k ∈ s, g k t :=
+  isAffineFun_iff.mpr fun t => by
+    rw [← sum_sub_distrib, sum_mul, ← sum_add_distrib]
+    exact sum_congr rfl fun k hk => isAffineFun_iff.mp (hg k hk) t
 
 /-- **Affine functions agreeing at two points are equal.** -/
 theorem IsAffineFun.eq_of_eq_of_eq {g h : F → F} (hg : IsAffineFun g) (hh : IsAffineFun h) {s u : F}
     (hsu : s ≠ u) (hs : g s = h s) (hu : g u = h u) : g = h := by
   rcases hg, hh with ⟨⟨a, b, hg⟩, ⟨c, d, hh⟩⟩
-  rw [hg, hh] at hs hu
-  obtain rfl : a = c := sub_eq_zero.mp
-    ((mul_eq_zero.mp (by linear_combination hs - hu : (a - c) * (s - u) = 0)).resolve_right
+  have hac : a = c := sub_eq_zero.mp ((mul_eq_zero.mp (by
+    linear_combination hs - hu - hg s + hh s + hg u - hh u : (a - c) * (s - u) = 0)).resolve_right
       (sub_ne_zero.mpr hsu))
-  obtain rfl : b = d := by linear_combination hs
-  exact funext fun t => (hg t).trans (hh t).symm
+  exact funext fun t => by linear_combination hg t - hh t + (t - s) * hac + (hs - hg s + hh s)
 
 /-! ### Multilinear functions -/
 
@@ -223,85 +212,57 @@ theorem IsMultilinear.sub {f g : (ι → F) → F} (hf : IsMultilinear f) (hg : 
     IsMultilinear (f - g) :=
   fun x i => (hf x i).sub (hg x i)
 
-open Classical in
-/-- A function vanishing at every point all of whose coordinates are `0` or `1`, and multilinear,
-vanishes at every point: induction on the number of coordinates that are not `0` or `1`. -/
-private theorem IsMultilinear.eq_zero_aux [Fintype ι] {h : (ι → F) → F} (hh : IsMultilinear h)
-    (h0 : ∀ x : ι → F, (∀ i, x i = 0 ∨ x i = 1) → h x = 0) (k : ℕ) :
-    ∀ x : ι → F, #{i | x i ≠ 0 ∧ x i ≠ 1} ≤ k → h x = 0 := by
-  induction k with
-  | zero =>
-    intro x hx
-    refine h0 x fun i => Classical.or_iff_not_imp_left.2 fun h0i => by_contra fun h1i => ?_
-    exact Nat.not_lt_zero _ ((card_pos.2 ⟨i, by simp [h0i, h1i]⟩).trans_le hx)
-  | succ k ih =>
-    intro x hx
-    by_cases hb : ∃ i, x i ≠ 0 ∧ x i ≠ 1
-    · obtain ⟨i, hi⟩ := hb
-      have hc (c : F) (hc : c = 0 ∨ c = 1) : h (update x i c) = 0 := by
-        refine ih _ ?_
-        have hsub : ({j | update x i c j ≠ 0 ∧ update x i c j ≠ 1} : Finset ι) ⊆
-            ({j | x j ≠ 0 ∧ x j ≠ 1} : Finset ι).erase i := fun j hj => by
-          simp only [mem_filter, mem_univ, true_and] at hj
-          rcases eq_or_ne j i with rfl | hji
-          · rcases hc with rfl | rfl <;> simp at hj
-          · simpa [hji] using hj
-        have := (card_le_card hsub).trans_eq (card_erase_of_mem (by simp [hi]))
-        omega
-      have hline := (hh x i).eq_of_eq_of_eq (isAffineFun_const 0) zero_ne_one
-        (hc 0 (Or.inl rfl)) (hc 1 (Or.inr rfl))
-      simpa using congrFun hline (x i)
-    · push Not at hb
-      exact h0 x fun i => if h0i : x i = 0 then Or.inl h0i else Or.inr (hb i h0i)
-
 /-- **Uniqueness**: a multilinear function vanishing on the cube `{0, 1} ^ ι` vanishes. -/
 theorem IsMultilinear.eq_zero_of_forall_bitPoint [Finite ι] {h : (ι → F) → F}
     (hh : IsMultilinear h) (h0 : ∀ b : ι → Bool, h (bitPoint b) = 0) : h = 0 := by
   classical
   have := Fintype.ofFinite ι
   funext x
-  refine hh.eq_zero_aux (fun y hy => ?_) _ x le_rfl
-  exact (congrArg h (funext fun i => by
-    rcases hy i with hi | hi <;> simp [hi, bitPoint, bitVal])).trans
-    (h0 fun i => decide (y i = 1))
+  induction hn : #{i | x i ≠ 0 ∧ x i ≠ 1} generalizing x with
+  | zero =>
+    rw [card_eq_zero, filter_eq_empty_iff] at hn
+    rw [Pi.zero_apply, show x = bitPoint fun i => decide (x i = 1) from funext fun i => by
+      have : x i = 0 ∨ x i = 1 := by simpa [or_iff_not_imp_left] using hn (mem_univ i)
+      rcases this with h | h <;> simp [h, bitPoint, bitVal], h0]
+  | succ n ih =>
+    obtain ⟨i, hi⟩ := card_pos.1 (by omega : 0 < #{i | x i ≠ 0 ∧ x i ≠ 1})
+    have hc (c : F) (hc : c = 0 ∨ c = 1) : h (update x i c) = 0 :=
+      ih _ (by
+        rw [show ({j | update x i c j ≠ 0 ∧ update x i c j ≠ 1} : Finset ι) =
+            ({j | x j ≠ 0 ∧ x j ≠ 1} : Finset ι).erase i from ext fun j => by
+              rcases eq_or_ne j i with rfl | hji
+              · rcases hc with rfl | rfl <;> simp
+              · simp [hji],
+          card_erase_of_mem hi, hn, Nat.add_sub_cancel])
+    simpa [lineRestrict, hc 0 (Or.inl rfl), hc 1 (Or.inr rfl)] using
+      isAffineFun_iff.mp (hh x i) (x i)
+
+/-- The evaluation of a polynomial of degree at most one in each variable is multilinear. -/
+theorem isMultilinear_eval_of_mem_restrictDegree [Finite ι] {P : MvPolynomial ι F}
+    (hP : P ∈ restrictDegree ι F 1) : IsMultilinear fun x => eval x P := fun x i => by
+  have := Fintype.ofFinite ι
+  unfold lineRestrict
+  simp only [eval_eq']
+  refine isAffineFun_sum _ fun s hs => ?_
+  simp only [prod_apply_update_of_mem (mem_univ i) (fun j (y : F) => y ^ s j) x]
+  refine (IsAffineFun.mul_const ?_ _).const_mul _
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp ((mem_restrictDegree ι P 1).mp hP s hs i) with h | h
+  · simpa [h] using isAffineFun_const (1 : F)
+  · simpa [h] using isAffineFun_id
 
 /-- The multilinear extension of a function on the cube is multilinear. -/
 theorem isMultilinear_eval_multilinearExtension [Fintype ι] (g : (ι → Bool) → F) :
-    IsMultilinear fun x => eval x (multilinearExtension g) := by
-  intro x i
-  have key (a : ι → Bool) (t : F) :
-      (∏ j, if a j then update x i t j else 1 - update x i t j) =
-        (if a i then t else 1 - t) * ∏ j ∈ univ.erase i, if a j then x j else 1 - x j :=
-    prod_apply_update_of_mem (mem_univ i) (fun j (s : F) => if a j then s else 1 - s) x t
-  unfold lineRestrict
-  simp only [eval_multilinearExtension_eq_sum, eval_indicatorPoly_apply, key]
-  refine isAffineFun_sum _ fun a _ => (IsAffineFun.mul_const ?_ _).const_mul (g a)
-  split_ifs
-  exacts [isAffineFun_id, isAffineFun_one_sub]
+    IsMultilinear fun x => eval x (multilinearExtension g) :=
+  isMultilinear_eval_of_mem_restrictDegree (multilinearExtension_mem_restrictDegree g)
 
 /-- **Multilinear functions are multilinear extensions**: a function on `F ^ ι` is multilinear
 exactly when it evaluates the multilinear extension of its values on the cube. -/
 theorem isMultilinear_iff_eq_eval_multilinearExtension [Fintype ι] {f : (ι → F) → F} :
-    IsMultilinear f ↔ f = fun x => eval x (multilinearExtension fun b => f (bitPoint b)) := by
-  refine ⟨fun hf => funext fun x => sub_eq_zero.mp ?_,
+    IsMultilinear f ↔ f = fun x => eval x (multilinearExtension fun b => f (bitPoint b)) :=
+  ⟨fun hf => sub_eq_zero.mp (IsMultilinear.eq_zero_of_forall_bitPoint
+      (hf.sub (isMultilinear_eval_multilinearExtension _))
+      fun b => by simp [eval_multilinearExtension]),
     fun h => h ▸ isMultilinear_eval_multilinearExtension _⟩
-  exact congrFun (IsMultilinear.eq_zero_of_forall_bitPoint
-    (hf.sub (isMultilinear_eval_multilinearExtension _))
-    fun b => by simp [eval_multilinearExtension]) x
-
-/-- The evaluation of a polynomial of degree at most one in each variable is multilinear. -/
-theorem isMultilinear_eval_of_mem_restrictDegree [Finite ι] {P : MvPolynomial ι F}
-    (hP : P ∈ restrictDegree ι F 1) : IsMultilinear fun x => eval x P := by
-  have := Fintype.ofFinite ι
-  intro x i
-  unfold lineRestrict
-  simp only [eval_eq']
-  refine isAffineFun_sum _ fun s hs => IsAffineFun.const_mul ?_ _
-  simp only [prod_apply_update_of_mem (mem_univ i) (fun j (y : F) => y ^ s j) x]
-  refine IsAffineFun.mul_const ?_ _
-  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp ((mem_restrictDegree ι P 1).mp hP s hs i) with h | h
-  · simpa [h] using isAffineFun_const (1 : F)
-  · simpa [h] using isAffineFun_id
 
 /-- **Multilinear functions are polynomials of degree at most one in each variable.** -/
 theorem isMultilinear_iff_exists_mem_restrictDegree [Finite ι] {f : (ι → F) → F} :
@@ -334,9 +295,9 @@ noncomputable def multilinearityTestRejection (f : (ι → F) → F) : ℝ :=
 /-- The rejection probability averages, over the directions, the proportion of wrong points. -/
 theorem multilinearityTestRejection_eq (f : (ι → F) → F) :
     multilinearityTestRejection f =
-      𝔼 i, (#(wrongPoints f i) : ℝ) / Fintype.card (ι → F) := by
-  refine expect_congr rfl fun i _ => ?_
-  simp [Fintype.expect_eq_sum_div_card, wrongPoints, Finset.natCast_card_filter, ite_not]
+      𝔼 i, (#(wrongPoints f i) : ℝ) / Fintype.card (ι → F) :=
+  expect_congr rfl fun _ _ => by
+    simp [Fintype.expect_eq_sum_div_card, wrongPoints, Finset.natCast_card_filter, ite_not]
 
 /-- The rejection probability is nonnegative. -/
 theorem multilinearityTestRejection_nonneg (f : (ι → F) → F) :
@@ -347,12 +308,9 @@ theorem multilinearityTestRejection_nonneg (f : (ι → F) → F) :
 probability zero exactly when `f` is multilinear. -/
 theorem multilinearityTestRejection_eq_zero_iff {f : (ι → F) → F} :
     multilinearityTestRejection f = 0 ↔ IsMultilinear f := by
-  have h01 (x : ι → F) (i : ι) : 0 ≤ (if IsAffineFun (lineRestrict f x i) then (0 : ℝ) else 1) := by
-    split_ifs <;> norm_num
-  rw [multilinearityTestRejection, expect_eq_zero_iff_of_nonneg fun i _ =>
-    expect_nonneg fun x _ => h01 x i]
-  simp only [expect_eq_zero_iff_of_nonneg fun x _ => h01 x _, mem_univ, true_implies,
-    ite_eq_left_iff, one_ne_zero, imp_false, not_not]
+  rw [multilinearityTestRejection_eq, expect_eq_zero_iff_of_nonneg fun _ _ => by positivity]
+  simp only [mem_univ, true_implies, div_eq_zero_iff, Nat.cast_eq_zero, card_eq_zero,
+    Fintype.card_ne_zero, or_false, wrongPoints, filter_eq_empty_iff, not_not]
   exact forall_comm
 
 /-- **Completeness of the multilinearity test**: a multilinear function is never rejected. -/
@@ -386,18 +344,14 @@ theorem isMultilinear_sliceInterpolant {n : ℕ} (t₁ t₂ : F) {g₁ g₂ : (F
     IsMultilinear (sliceInterpolant t₁ t₂ g₁ g₂) := by
   classical
   intro x i
-  induction i using Fin.cases with
-  | zero =>
-    rw [lineRestrict_sliceInterpolant_zero]
-    exact ⟨(g₂ (Fin.tail x) - g₁ (Fin.tail x)) / (t₂ - t₁),
-      g₁ (Fin.tail x) - t₁ * ((g₂ (Fin.tail x) - g₁ (Fin.tail x)) / (t₂ - t₁)),
-      fun t => by ring⟩
-  | succ j =>
-    unfold lineRestrict
-    simpa only [sliceInterpolant, lineRestrict, Fin.tail_update_succ,
-      update_of_ne (Fin.succ_ne_zero j).symm] using
-      (hg₁ (Fin.tail x) j).add (((hg₂ (Fin.tail x) j).sub (hg₁ (Fin.tail x) j)).const_mul
-        ((x 0 - t₁) / (t₂ - t₁)))
+  refine Fin.cases
+    (isAffineFun_iff.2 fun t => by simp only [lineRestrict_sliceInterpolant_zero]; ring)
+    (fun j => by
+      unfold lineRestrict
+      simpa only [sliceInterpolant, lineRestrict, Fin.tail_update_succ,
+        update_of_ne (Fin.succ_ne_zero j).symm] using
+        (hg₁ (Fin.tail x) j).add (((hg₂ (Fin.tail x) j).sub (hg₁ (Fin.tail x) j)).const_mul
+          ((x 0 - t₁) / (t₂ - t₁)))) i
 
 section Soundness
 
@@ -425,22 +379,18 @@ private theorem exists_two_mul_le_sum (D : F → ℕ) :
     ∃ t₁ t₂, t₁ ≠ t₂ ∧ Fintype.card F * (D t₁ + D t₂) ≤ 2 * ∑ t, D t := by
   classical
   obtain ⟨t₁, h₁⟩ := Finite.exists_min D
-  have hne : (univ.erase t₁).Nonempty := ⟨if t₁ = 0 then 1 else 0, by
-    split_ifs with h <;> simp [h, eq_comm]⟩
-  obtain ⟨t₂, ht₂, h₂⟩ := exists_min_image _ D hne
+  have hq : 1 < Fintype.card F := Fintype.one_lt_card
+  obtain ⟨t₂, ht₂, h₂⟩ := exists_min_image (univ.erase t₁) D (card_pos.1 (by
+    rw [card_erase_of_mem (mem_univ t₁), card_univ]
+    omega))
   refine ⟨t₁, t₂, (ne_of_mem_erase ht₂).symm, ?_⟩
   have hsum : D t₁ + (Fintype.card F - 1) * D t₂ ≤ ∑ t, D t := by
     rw [← add_sum_erase _ _ (mem_univ t₁)]
     exact Nat.add_le_add_left
       (by simpa [card_erase_of_mem (mem_univ t₁)] using card_nsmul_le_sum _ D (D t₂) h₂) _
-  obtain ⟨m, hm⟩ := Nat.exists_eq_add_of_le' (Fintype.one_lt_card (α := F))
-  rw [hm] at hsum ⊢
   have h12 : D t₁ ≤ D t₂ := h₁ t₂
-  calc (m + 2) * (D t₁ + D t₂)
-      = 2 * D t₁ + m * D t₁ + (m + 2) * D t₂ := by ring
-    _ ≤ 2 * D t₁ + m * D t₂ + (m + 2) * D t₂ := by gcongr
-    _ = 2 * (D t₁ + (m + 1) * D t₂) := by ring
-    _ ≤ 2 * ∑ t, D t := Nat.mul_le_mul_left 2 hsum
+  zify [hq.le] at hsum h12 hq ⊢
+  nlinarith
 
 /-- General slice-interpolation Hamming bound: if outside a point set `W` and slice sets `B₁`,
 `B₂`, every `x` lies on an affine direction-`0` line agreeing with `f` at `x 0` and with `g₁`,
@@ -453,33 +403,22 @@ theorem hammingDist_sliceInterpolant_le (f : (Fin (n + 1) → F) → F) {t₁ t�
       ∃ l : F → F, IsAffineFun l ∧ l (x 0) = f x ∧
         l t₁ = g₁ (Fin.tail x) ∧ l t₂ = g₂ (Fin.tail x)) :
     hammingDist f (sliceInterpolant t₁ t₂ g₁ g₂) ≤ #W + Fintype.card F * (#B₁ + #B₂) := by
-  have hd : t₂ - t₁ ≠ 0 := sub_ne_zero.mpr h12.symm
   let g := sliceInterpolant t₁ t₂ g₁ g₂
-  have hg0 := lineRestrict_sliceInterpolant_zero t₁ t₂ g₁ g₂
-  let lift (B : Finset (Fin n → F)) : Finset (Fin (n + 1) → F) := {x | Fin.tail x ∈ B}
-  have hsub : ({x | f x ≠ g x} : Finset (Fin (n + 1) → F)) ⊆ W ∪ (lift B₁ ∪ lift B₂) := by
+  have hsub : ({x | f x ≠ g x} : Finset (Fin (n + 1) → F)) ⊆
+      W ∪ ({x | Fin.tail x ∈ B₁ ∪ B₂} : Finset (Fin (n + 1) → F)) := by
     intro x hx
-    simp only [lift, mem_filter, mem_univ, true_and, mem_union] at hx ⊢
+    simp only [mem_filter, mem_univ, true_and, mem_union] at hx ⊢
     by_contra! hc
-    obtain ⟨hW, h1, h2⟩ := hc
-    obtain ⟨l, hl, hfx, ht1, ht2⟩ := hline x hW h1 h2
-    have hg0_aff : IsAffineFun (lineRestrict g x 0) := by
-      rw [hg0]
-      exact ⟨(g₂ (Fin.tail x) - g₁ (Fin.tail x)) / (t₂ - t₁),
-        g₁ (Fin.tail x) - t₁ * ((g₂ (Fin.tail x) - g₁ (Fin.tail x)) / (t₂ - t₁)),
-        fun t => by ring⟩
-    have hlineEq := hl.eq_of_eq_of_eq hg0_aff h12
-      (by rw [hg0, ht1]; simp only [sub_self, zero_div, zero_mul, add_zero])
-      (by rw [hg0, ht2]; simp only [div_self hd, one_mul, add_sub_cancel])
+    obtain ⟨l, hl, hfx, ht1, ht2⟩ := hline x hc.1 hc.2.1 hc.2.2
+    have hlineEq := hl.eq_of_eq_of_eq (h := lineRestrict g x 0)
+      (isAffineFun_iff.2 fun t => by simp only [g, lineRestrict_sliceInterpolant_zero]; ring) h12
+      (by simp [g, lineRestrict_sliceInterpolant_zero, ht1])
+      (by simp [g, lineRestrict_sliceInterpolant_zero, ht2, div_self (sub_ne_zero.mpr h12.symm)])
     exact hx (hfx.symm.trans (by simpa using congrFun hlineEq (x 0)))
-  have hcard (B : Finset (Fin n → F)) : #(lift B) = Fintype.card F * #B := by
-    rw [Fin.card_filter_zero_tail (fun _ y => y ∈ B), sum_const, card_univ, smul_eq_mul]
-    simp
-  calc hammingDist f g = #({x | f x ≠ g x} : Finset (Fin (n + 1) → F)) := rfl
-    _ ≤ #W + (#(lift B₁) + #(lift B₂)) :=
-      (card_le_card hsub).trans ((card_union_le _ _).trans
-        (Nat.add_le_add_left (card_union_le _ _) _))
-    _ = #W + Fintype.card F * (#B₁ + #B₂) := by rw [hcard, hcard, mul_add]
+  exact (card_le_card hsub).trans ((card_union_le _ _).trans (Nat.add_le_add_left (by
+    rw [Fin.card_filter_zero_tail (fun _ y => y ∈ B₁ ∪ B₂), sum_const, card_univ, smul_eq_mul,
+      filter_mem_eq_inter, univ_inter]
+    exact Nat.mul_le_mul_left _ (card_union_le _ _)) _))
 
 /-- **Interpolating two slices**: if `g₁` and `g₂` are multilinear functions on `F ^ n` and
 `t₁ ≠ t₂`, then interpolating them in the first coordinate gives a multilinear function on
@@ -516,17 +455,11 @@ theorem exists_isMultilinear_hammingDist_le (f : (Fin n → F) → F) :
     obtain ⟨t₁, t₂, h12, hD⟩ :=
       exists_two_mul_le_sum fun t => hammingDist (fun y => f (Fin.cons t y)) (gs t)
     obtain ⟨g, hg, hfg⟩ := exists_isMultilinear_hammingDist_le_of_slices f h12 (hgs t₁) (hgs t₂)
-    refine ⟨g, hg, ?_⟩
-    calc hammingDist f g ≤ #(wrongPoints f 0) +
-          2 * ∑ t, hammingDist (fun y => f (Fin.cons t y)) (gs t) :=
-        hfg.trans (Nat.add_le_add_left hD _)
-      _ ≤ #(wrongPoints f 0) + 2 * ∑ t, ∑ j : Fin n,
-            2 ^ (j : ℕ) * #(wrongPoints (fun y => f (Fin.cons t y)) j) :=
-        Nat.add_le_add_left (Nat.mul_le_mul_left _ (sum_le_sum fun t _ => hdist t)) _
-      _ = ∑ i : Fin (n + 1), 2 ^ (i : ℕ) * #(wrongPoints f i) := by
-        rw [Fin.sum_univ_succ, sum_comm]
-        simp only [card_wrongPoints_succ, mul_sum, Fin.val_zero, pow_zero, one_mul,
-          Fin.val_succ, pow_succ', mul_assoc]
+    refine ⟨g, hg, hfg.trans ((Nat.add_le_add_left (hD.trans
+      (Nat.mul_le_mul_left 2 (sum_le_sum fun t _ => hdist t))) _).trans_eq ?_)⟩
+    rw [Fin.sum_univ_succ, sum_comm]
+    simp only [card_wrongPoints_succ, mul_sum, Fin.val_zero, pow_zero, one_mul,
+      Fin.val_succ, pow_succ', mul_assoc]
 
 /-- **Quantitative soundness of the multilinearity test**, as a probability: some multilinear `g`
 is within relative distance `n * 2 ^ (n - 1) * ρ` of `f`, where `ρ` is the rejection probability
@@ -538,20 +471,17 @@ theorem exists_isMultilinear_hammingDist_div_le (f : (Fin n → F) → F) :
       n * 2 ^ (n - 1) * multilinearityTestRejection f := by
   obtain ⟨g, hg, hdist⟩ := exists_isMultilinear_hammingDist_le f
   refine ⟨g, hg, ?_⟩
-  have hcard : (0 : ℝ) < Fintype.card (Fin n → F) := by exact_mod_cast Fintype.card_pos
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · have h0 : hammingDist f g = 0 := by simpa [Finset.univ_eq_empty] using hdist
-    simp [h0]
+  · simp [show hammingDist f g = 0 by simpa [Finset.univ_eq_empty] using hdist]
+  have hcard : (0 : ℝ) < Fintype.card (Fin n → F) := by exact_mod_cast Fintype.card_pos
   rw [multilinearityTestRejection_eq, Fintype.expect_eq_sum_div_card, Fintype.card_fin,
     ← sum_div, div_le_iff₀ hcard]
-  calc (hammingDist f g : ℝ)
-      ≤ ∑ i : Fin n, (2 : ℝ) ^ (i : ℕ) * #(wrongPoints f i) := by exact_mod_cast hdist
-    _ ≤ ∑ i : Fin n, (2 : ℝ) ^ (n - 1) * #(wrongPoints f i) :=
-        sum_le_sum fun i _ => mul_le_mul_of_nonneg_right
-          (pow_le_pow_right₀ (by norm_num) (by omega)) (by positivity)
-    _ = 2 ^ (n - 1) * ∑ i : Fin n, (#(wrongPoints f i) : ℝ) := by rw [mul_sum]
-    _ = n * 2 ^ (n - 1) * ((∑ i : Fin n, (#(wrongPoints f i) : ℝ)) /
-          Fintype.card (Fin n → F) / n) * Fintype.card (Fin n → F) := by field_simp
+  refine ((by exact_mod_cast hdist : (hammingDist f g : ℝ) ≤
+      ∑ i : Fin n, (2 : ℝ) ^ (i : ℕ) * #(wrongPoints f i)).trans
+    (sum_le_sum fun i _ => mul_le_mul_of_nonneg_right
+      (pow_le_pow_right₀ (n := n - 1) (by norm_num) (by omega)) (by positivity))).trans_eq ?_
+  rw [← mul_sum]
+  field_simp
 
 end Soundness
 

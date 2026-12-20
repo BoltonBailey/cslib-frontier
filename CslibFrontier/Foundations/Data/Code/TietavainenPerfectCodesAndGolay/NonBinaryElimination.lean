@@ -20,7 +20,6 @@ import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -75,145 +74,68 @@ private lemma var_ineq_of_root_ratio {q n e r t : ℕ} (hq : 2 ≤ q) (he : 2 �
   set x0 : ℚ := (x ⟨0, by omega⟩ : ℚ)
   set xe : ℚ := (x ⟨e - 1, by omega⟩ : ℚ)
   have he_pos : (0 : ℚ) < (e : ℚ) := by positivity
-  have hq_pos : (0 : ℚ) < (q : ℚ) := by positivity
+  have h0_lt : (⟨0, by omega⟩ : Fin e) < ⟨e - 1, by omega⟩ := by
+    change 0 < e - 1
+    omega
   -- Bound `(r - t) * μ < r * (xe - x0)` and compare `(xe - x0)^2` to `2 * ∑ (x_i - μ)^2`.
   have hmu_lt : μ < xe := by
-    have hsum_lt : ∑ i : Fin e, (x i : ℚ) < (e : ℚ) * xe := by
-      have hle : ∀ i : Fin e, (x i : ℚ) ≤ xe := fun i => by
-        have hi_le : i ≤ (⟨e - 1, by omega⟩ : Fin e) := by
-          change i.val ≤ e - 1
-          omega
-        have h1 : x i ≤ x ⟨e - 1, by omega⟩ := hx_mono.monotone hi_le
-        change (x i : ℚ) ≤ (x ⟨e - 1, by omega⟩ : ℚ)
-        exact_mod_cast h1
-      have hlt0 : x0 < xe := by
-        have h0_lt : (⟨0, by omega⟩ : Fin e) < (⟨e - 1, by omega⟩ : Fin e) := by
-          change 0 < e - 1
-          omega
-        have h1 : x ⟨0, by omega⟩ < x ⟨e - 1, by omega⟩ := hx_mono h0_lt
-        change (x ⟨0, by omega⟩ : ℚ) < (x ⟨e - 1, by omega⟩ : ℚ)
-        exact_mod_cast h1
-      have hstr : ∑ i : Fin e, (x i : ℚ) < ∑ _i : Fin e, xe :=
-        Finset.sum_lt_sum (fun i _ => hle i) ⟨⟨0, by omega⟩, mem_univ _, hlt0⟩
-      simpa [Finset.sum_const, nsmul_eq_mul] using hstr
+    have hstr : ∑ i : Fin e, (x i : ℚ) < ∑ _i : Fin e, xe :=
+      sum_lt_sum (fun i _ => Nat.cast_le.mpr (fin_strictMono_ends hx_mono i).2)
+        ⟨⟨0, by omega⟩, mem_univ _, Nat.cast_lt.mpr (hx_mono h0_lt)⟩
     rw [div_lt_iff₀ he_pos]
-    linarith
-  have hrt_q : ((r - t : ℕ) : ℚ) = (r : ℚ) - (t : ℚ) := Nat.cast_sub htr.le
-  have hrt1 : 1 ≤ r - t := by omega
-  have hpos_rt : (0 : ℚ) < ((r - t : ℕ) : ℚ) := by positivity
-  have hgap : ((r - t : ℕ) : ℚ) * μ < (r : ℚ) * (xe - x0) := by
+    simpa [mul_comm] using hstr
+  have hgap : ((r : ℚ) - (t : ℚ)) * μ < (r : ℚ) * (xe - x0) := by
     have hrat_q : (r : ℚ) * x0 ≤ (t : ℚ) * xe := by
-      simpa [x0, xe] using (show ((r * x ⟨0, by omega⟩ : ℕ) : ℚ) ≤
-        ((t * x ⟨e - 1, by omega⟩ : ℕ) : ℚ) by exact_mod_cast hratio)
-    rw [hrt_q] at hpos_rt ⊢
+      dsimp only [x0, xe]
+      exact_mod_cast hratio
+    have hrt : (t : ℚ) < (r : ℚ) := Nat.cast_lt.mpr htr
     nlinarith
   have hcs : (xe - x0) ^ 2 ≤ 2 * ∑ i : Fin e, ((x i : ℚ) - μ) ^ 2 := by
-    have hne0e : (⟨0, by omega⟩ : Fin e) ≠ ⟨e - 1, by omega⟩ := by
-      intro h
-      have hval := congr_arg Fin.val h
-      dsimp at hval
-      omega
-    have hsub : ({⟨0, by omega⟩, ⟨e - 1, by omega⟩} : Finset (Fin e)) ⊆ univ := subset_univ _
-    have h2sum : ((x0 - μ) ^ 2 + (xe - μ) ^ 2) ≤ ∑ i : Fin e, ((x i : ℚ) - μ) ^ 2 := by
-      have hle := Finset.sum_le_sum_of_subset_of_nonneg hsub
+    have h2sum : (x0 - μ) ^ 2 + (xe - μ) ^ 2 ≤ ∑ i : Fin e, ((x i : ℚ) - μ) ^ 2 := by
+      have hle := sum_le_sum_of_subset_of_nonneg
+        (subset_univ ({⟨0, by omega⟩, ⟨e - 1, by omega⟩} : Finset (Fin e)))
         (fun i _ _ => sq_nonneg ((x i : ℚ) - μ))
-      rwa [Finset.sum_pair hne0e] at hle
+      rwa [sum_pair h0_lt.ne] at hle
     nlinarith [sq_nonneg ((xe - μ) + (x0 - μ))]
   have hmu_pos : 0 < μ := by
-    have hA_nn : (0 : ℚ) ≤ (((n : ℚ) - (e : ℚ)) * ((q : ℚ) - 1)) := by
-      cast_nlinarith [hen, hq]
-    nlinarith [hv.left]
-  have hsq_lt : (((r - t : ℕ) : ℚ) * (2 * (q : ℚ) * μ)) ^ 2 <
-      (2 * (q : ℚ) * (r : ℚ) * (xe - x0)) ^ 2 := by
-    have h1 : 0 < ((r - t : ℕ) : ℚ) * (2 * (q : ℚ) * μ) := by positivity
-    have h2 : ((r - t : ℕ) : ℚ) * (2 * (q : ℚ) * μ) < 2 * (q : ℚ) * (r : ℚ) * (xe - x0) := by
-      nlinarith
-    nlinarith
-  -- Substitute the exact mean and variance formulas and cast the strict inequality back to `ℕ`.
-  have hq1 : 1 ≤ q := by omega
-  have hA_cast : (((n - e) * (q - 1) : ℕ) : ℚ) = ((n : ℚ) - (e : ℚ)) * ((q : ℚ) - 1) := by
-    rw [Nat.cast_mul, Nat.cast_sub hen, Nat.cast_sub hq1, Nat.cast_one]
-  have he2_cast : ((e ^ 2 - 1 : ℕ) : ℚ) = ((e : ℚ) - 1) * ((e : ℚ) + 1) := by
-    have h1 : 1 ≤ e ^ 2 := by nlinarith
-    rw [Nat.cast_sub h1, Nat.cast_pow, Nat.cast_one]
-    ring
+    have hA_nn : (0 : ℚ) ≤ ((n : ℚ) - (e : ℚ)) * ((q : ℚ) - 1) := by cast_nlinarith [hen, hq]
+    have hq_pos : (0 : ℚ) < (q : ℚ) := by positivity
+    nlinarith [hv.1]
+  have hsq : ((r : ℚ) - (t : ℚ)) ^ 2 * μ ^ 2 <
+      (r : ℚ) ^ 2 * (2 * ∑ i : Fin e, ((x i : ℚ) - μ) ^ 2) := by
+    have hrt : (0 : ℚ) < (r : ℚ) - (t : ℚ) := sub_pos.mpr (Nat.cast_lt.mpr htr)
+    have h1 : (((r : ℚ) - (t : ℚ)) * μ) ^ 2 < ((r : ℚ) * (xe - x0)) ^ 2 := by
+      nlinarith [mul_pos hrt hmu_pos]
+    nlinarith [mul_le_mul_of_nonneg_left hcs (sq_nonneg (r : ℚ))]
+  have hmul : 3 * ((r : ℚ) - (t : ℚ)) ^ 2 * (2 * (q : ℚ) * μ) ^ 2 <
+      2 * (r : ℚ) ^ 2 * (12 * (q : ℚ) ^ 2 * ∑ i : Fin e, ((x i : ℚ) - μ) ^ 2) := by
+    nlinarith [mul_lt_mul_of_pos_left hsq (by positivity : (0 : ℚ) < 12 * (q : ℚ) ^ 2)]
+  rw [hv.1, hv.2] at hmul
   have hq_ineq :
-      (3 : ℚ) * (((r - t : ℕ) : ℚ)) ^ 2 *
-        (2 * (((n - e) * (q - 1) : ℕ) : ℚ) + (q : ℚ) * ((e : ℚ) + 1)) ^ 2 <
-      (r : ℚ) ^ 2 *
-        (24 * (e : ℚ) * ((e : ℚ) - 1) * (((n - e) * (q - 1) : ℕ) : ℚ) +
-          2 * (e : ℚ) * ((e ^ 2 - 1 : ℕ) : ℚ) * (q : ℚ) ^ 2) := by
-    rw [hA_cast, he2_cast]
-    have hLHS : (3 : ℚ) * (((r - t : ℕ) : ℚ)) ^ 2 *
-        (2 * (((n : ℚ) - (e : ℚ)) * ((q : ℚ) - 1)) + (q : ℚ) * ((e : ℚ) + 1)) ^ 2 =
-        3 * (((r - t : ℕ) : ℚ) * (2 * (q : ℚ) * μ)) ^ 2 := by
-      rw [← hv.left]
-      ring
-    have hRHS : (r : ℚ) ^ 2 *
-        (24 * (e : ℚ) * ((e : ℚ) - 1) * (((n : ℚ) - (e : ℚ)) * ((q : ℚ) - 1)) +
-          2 * (e : ℚ) * (((e : ℚ) - 1) * ((e : ℚ) + 1)) * (q : ℚ) ^ 2) =
-        3 * (2 * (q : ℚ) * (r : ℚ)) ^ 2 * (2 * ∑ i : Fin e, ((x i : ℚ) - μ) ^ 2) := by
-      calc (r : ℚ) ^ 2 *
-            (24 * (e : ℚ) * ((e : ℚ) - 1) * (((n : ℚ) - (e : ℚ)) * ((q : ℚ) - 1)) +
-              2 * (e : ℚ) * (((e : ℚ) - 1) * ((e : ℚ) + 1)) * (q : ℚ) ^ 2)
-          = 2 * (r : ℚ) ^ 2 * ((e : ℚ) * ((e : ℚ) - 1) *
-              (12 * ((q : ℚ) - 1) * ((n : ℚ) - (e : ℚ)) + ((e : ℚ) + 1) * (q : ℚ) ^ 2)) := by ring
-        _ = 2 * (r : ℚ) ^ 2 * (12 * (q : ℚ) ^ 2 * ∑ i : Fin e, ((x i : ℚ) - μ) ^ 2) := by
-              rw [← hv.right]
-        _ = 3 * (2 * (q : ℚ) * (r : ℚ)) ^ 2 * (2 * ∑ i : Fin e, ((x i : ℚ) - μ) ^ 2) := by ring
-    rw [hLHS, hRHS]
-    have hle_mid : 3 * (2 * (q : ℚ) * (r : ℚ) * (xe - x0)) ^ 2 ≤
-        3 * (2 * (q : ℚ) * (r : ℚ)) ^ 2 * (2 * ∑ i : Fin e, ((x i : ℚ) - μ) ^ 2) := by
-      have hfac : 3 * (2 * (q : ℚ) * (r : ℚ) * (xe - x0)) ^ 2 =
-          (3 * (2 * (q : ℚ) * (r : ℚ)) ^ 2) * (xe - x0) ^ 2 := by ring
-      rw [hfac]
-      exact mul_le_mul_of_nonneg_left hcs (by positivity)
-    linarith
-  have he1 : 1 ≤ e := by omega
-  have hcast_back :
       ((3 * (r - t) ^ 2 * (2 * ((n - e) * (q - 1)) + q * (e + 1)) ^ 2 : ℕ) : ℚ) <
       ((r ^ 2 * (24 * e * (e - 1) * ((n - e) * (q - 1)) +
         2 * e * (e ^ 2 - 1) * q ^ 2) : ℕ) : ℚ) := by
-    have hL : ((3 * (r - t) ^ 2 * (2 * ((n - e) * (q - 1)) + q * (e + 1)) ^ 2 : ℕ) : ℚ) =
-        (3 : ℚ) * (((r - t : ℕ) : ℚ)) ^ 2 *
-          (2 * (((n - e) * (q - 1) : ℕ) : ℚ) + (q : ℚ) * ((e : ℚ) + 1)) ^ 2 := by
-      simp only [Nat.cast_mul, Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one]
-    have hR : ((r ^ 2 * (24 * e * (e - 1) * ((n - e) * (q - 1)) +
-          2 * e * (e ^ 2 - 1) * q ^ 2) : ℕ) : ℚ) =
-        (r : ℚ) ^ 2 *
-          (24 * (e : ℚ) * ((e : ℚ) - 1) * (((n - e) * (q - 1) : ℕ) : ℚ) +
-            2 * (e : ℚ) * ((e ^ 2 - 1 : ℕ) : ℚ) * (q : ℚ) ^ 2) := by
-      simp only [Nat.cast_mul, Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_sub he1,
-        Nat.cast_one]
-    rw [hL, hR]
-    exact hq_ineq
-  exact_mod_cast hcast_back
+    push_cast [Nat.cast_sub htr.le, Nat.cast_sub hen, Nat.cast_sub (show 1 ≤ q by omega),
+      Nat.cast_sub (show 1 ≤ e by omega), Nat.cast_sub (show 1 ≤ e ^ 2 by nlinarith)]
+    convert hmul using 1
+    ring
+  exact_mod_cast hq_ineq
 
 private lemma refute_var_of_S1_S2 {q e r t A : ℕ} (htr : t < r) (he : 2 ≤ e) (hq : 2 ≤ q)
     (hS1 : 2 * r ^ 2 * e * (e - 1) ≤ (r - t) ^ 2 * A)
     (hS2 : r ^ 2 * e * (e - 1) * q ≤ 6 * (r - t) ^ 2 * A)
     (hineq : 3 * (r - t) ^ 2 * (2 * A + q * (e + 1)) ^ 2 <
       r ^ 2 * (24 * e * (e - 1) * A + 2 * e * (e ^ 2 - 1) * q ^ 2)) : False := by
-  have h1 : 1 ≤ r - t := by omega
-  have h1z : (1 : ℤ) ≤ ((r - t : ℕ) : ℤ) := by exact_mod_cast h1
-  have hqz : (2 : ℤ) ≤ (q : ℤ) := by exact_mod_cast hq
-  have hez : (2 : ℤ) ≤ (e : ℤ) := by exact_mod_cast he
-  have hAz : (0 : ℤ) ≤ (A : ℤ) := Nat.cast_nonneg A
-  have he1 : 1 ≤ e := by omega
-  have he2 : 1 ≤ e ^ 2 := by nlinarith
-  zify [he1, he2] at hS1 hS2 hineq
-  have hterm1 : (24 : ℤ) * (r : ℤ) ^ 2 * (e : ℤ) * ((e : ℤ) - 1) * (A : ℤ) ≤
-      12 * ((r - t : ℕ) : ℤ) ^ 2 * (A : ℤ) ^ 2 := by nlinarith
-  have hterm2 : (2 : ℤ) * (r : ℤ) ^ 2 * (e : ℤ) * ((e : ℤ) ^ 2 - 1) * (q : ℤ) ^ 2 ≤
-      12 * ((r - t : ℕ) : ℤ) ^ 2 * (A : ℤ) * (q : ℤ) * ((e : ℤ) + 1) := by
-    have hfac : (2 : ℤ) * (r : ℤ) ^ 2 * (e : ℤ) * ((e : ℤ) ^ 2 - 1) * (q : ℤ) ^ 2 =
-        2 * ((r : ℤ) ^ 2 * (e : ℤ) * ((e : ℤ) - 1) * (q : ℤ)) * ((q : ℤ) * ((e : ℤ) + 1)) := by
-      ring
-    have hpos : (0 : ℤ) ≤ (q : ℤ) * ((e : ℤ) + 1) := by nlinarith
-    rw [hfac]
+  have hrt1 : (1 : ℤ) ≤ ((r - t : ℕ) : ℤ) := by exact_mod_cast (show 1 ≤ r - t by omega)
+  zify [show 1 ≤ e by omega, show 1 ≤ e ^ 2 by nlinarith] at hS1 hS2 hineq
+  have h1 : (24 : ℤ) * r ^ 2 * e * (e - 1) * A ≤ 12 * ((r - t : ℕ) : ℤ) ^ 2 * A ^ 2 := by
     nlinarith
-  have hterm3 : (0 : ℤ) < 3 * ((r - t : ℕ) : ℤ) ^ 2 * (q : ℤ) ^ 2 * ((e : ℤ) + 1) ^ 2 := by
-    positivity
+  have h2 : (2 : ℤ) * r ^ 2 * e * (e ^ 2 - 1) * q ^ 2 ≤
+      12 * ((r - t : ℕ) : ℤ) ^ 2 * A * q * (e + 1) := by
+    have : (0 : ℤ) ≤ q * (e + 1) := by positivity
+    nlinarith [show (2 : ℤ) * r ^ 2 * e * (e ^ 2 - 1) * q ^ 2 =
+      2 * (r ^ 2 * e * (e - 1) * q) * (q * (e + 1)) by ring]
+  have h3 : (0 : ℤ) < 3 * ((r - t : ℕ) : ℤ) ^ 2 * q ^ 2 * (e + 1) ^ 2 := by positivity
   nlinarith
 
 private lemma refute_var_of_exp_bound {q n e r t c M : ℕ}
@@ -224,23 +146,13 @@ private lemma refute_var_of_exp_bound {q n e r t c M : ℕ}
     (hineq : 3 * (r - t) ^ 2 * (2 * ((n - e) * (q - 1)) + q * (e + 1)) ^ 2 <
       r ^ 2 * (24 * e * (e - 1) * ((n - e) * (q - 1)) + 2 * e * (e ^ 2 - 1) * q ^ 2)) :
     False := by
-  have hA_ge : c * e * (e - 1) * q * (q - 1) ≤ (n - e) * (q - 1) := by
-    have hsub : c * e * (e - 1) * q ≤ M + 1 - e := Nat.le_sub_of_add_le (heb.trans (Nat.le_succ _))
-    exact (Nat.mul_le_mul_right (q - 1) hsub).trans
-      (Nat.mul_le_mul_right (q - 1) (Nat.sub_le_sub_right hn e))
-  have hS1 : 2 * r ^ 2 * e * (e - 1) ≤ (r - t) ^ 2 * ((n - e) * (q - 1)) := by
-    calc 2 * r ^ 2 * e * (e - 1)
-        = (2 * r ^ 2) * (e * (e - 1)) := by ring
-      _ ≤ ((r - t) ^ 2 * c * q * (q - 1)) * (e * (e - 1)) := Nat.mul_le_mul_right _ h1
-      _ = (r - t) ^ 2 * (c * e * (e - 1) * q * (q - 1)) := by ring
-      _ ≤ (r - t) ^ 2 * ((n - e) * (q - 1)) := Nat.mul_le_mul_left _ hA_ge
-  have hS2 : r ^ 2 * e * (e - 1) * q ≤ 6 * (r - t) ^ 2 * ((n - e) * (q - 1)) := by
-    calc r ^ 2 * e * (e - 1) * q
-        = r ^ 2 * (e * (e - 1) * q) := by ring
-      _ ≤ (6 * (r - t) ^ 2 * c * (q - 1)) * (e * (e - 1) * q) := Nat.mul_le_mul_right _ h2
-      _ = 6 * (r - t) ^ 2 * (c * e * (e - 1) * q * (q - 1)) := by ring
-      _ ≤ 6 * (r - t) ^ 2 * ((n - e) * (q - 1)) := Nat.mul_le_mul_left _ hA_ge
-  exact refute_var_of_S1_S2 htr he hq hS1 hS2 hineq
+  have hA : c * e * (e - 1) * q * (q - 1) ≤ (n - e) * (q - 1) :=
+    Nat.mul_le_mul_right _ (by omega)
+  have hS1_a := Nat.mul_le_mul_right (e * (e - 1)) h1
+  have hS1_b := Nat.mul_le_mul_left ((r - t) ^ 2) hA
+  have hS2_a := Nat.mul_le_mul_right (e * (e - 1) * q) h2
+  have hS2_b := Nat.mul_le_mul_left (6 * (r - t) ^ 2) hA
+  exact refute_var_of_S1_S2 htr he hq (by linarith) (by linarith) hineq
 
 end VarianceInequality
 
@@ -251,15 +163,15 @@ section ExponentialBounds
 private lemma quad_linear_step_le {A B x y c : ℕ}
     (h1 : x * (x - 1) ≤ y * (y - 1) * c) (h2 : x ≤ y * c) :
     A * x * (x - 1) + B * x ≤ (A * y * (y - 1) + B * y) * c := by
-  have hm1 : A * (x * (x - 1)) ≤ A * (y * (y - 1) * c) := Nat.mul_le_mul_left A h1
-  have hm2 : B * x ≤ B * (y * c) := Nat.mul_le_mul_left B h2
+  have := Nat.mul_le_mul_left A h1
+  have := Nat.mul_le_mul_left B h2
   linarith
 
 private lemma quad_linear_step_succ_le {a q c e : ℕ} (hc : 3 ≤ c) (he : 2 ≤ e) :
     a * (e + 1) * e * q + (e + 1) ≤ (a * e * (e - 1) * q + e) * c := by
   have h1 : (e + 1) * e ≤ e * (e - 1) * c := by
     zify [show 1 ≤ e by omega] at hc he ⊢
-    have hlin : (e : ℤ) + 1 ≤ ((e : ℤ) - 1) * (c : ℤ) := by nlinarith
+    have : (e : ℤ) + 1 ≤ ((e : ℤ) - 1) * (c : ℤ) := by nlinarith
     nlinarith
   have h := quad_linear_step_le (A := a * q) (B := 1) (x := e + 1) (y := e) (c := c)
     (by rwa [Nat.add_sub_cancel]) (by nlinarith)
@@ -267,176 +179,118 @@ private lemma quad_linear_step_succ_le {a q c e : ℕ} (hc : 3 ≤ c) (he : 2 �
 
 private lemma exp_bound_p2_f2 {e : ℕ} (he : 2 ≤ e) :
     8 * e * (e - 1) ≤ 3 * (2 ^ (e + 2) + 1 - e) := by
-  have hpow : ∀ k : ℕ, 2 ≤ k → 3 * k * (k - 1) + k ≤ 2 ^ (k + 2) := by
-    intro k hk
-    induction k with
-    | zero => omega
-    | succ k ih =>
-      by_cases hk2 : k = 1
-      · subst hk2
-        decide
-      · by_cases hk3 : k = 2
-        · subst hk3
-          decide
-        · have hk' : 3 ≤ k := by omega
-          have hih := ih (by omega)
-          have hk_add : k + 1 + 2 = (k + 2) + 1 := by omega
-          rw [hk_add, pow_succ]
-          have hstep : 3 * (k + 1) * k + (k + 1) ≤ (3 * k * (k - 1) + k) * 2 := by
-            have hk_quad : (k + 1) * ((k + 1) - 1) ≤ k * (k - 1) * 2 := by
-              rw [Nat.add_sub_cancel]
-              zify [show 1 ≤ k by omega]
-              nlinarith
-            simpa using quad_linear_step_le (A := 3) (B := 1) (x := k + 1) (y := k) (c := 2)
-              hk_quad (by omega)
-          exact hstep.trans (Nat.mul_le_mul_right 2 hih)
-  have hp := hpow e he
-  have h1 : 3 * e * (e - 1) ≤ 2 ^ (e + 2) + 1 - e := Nat.le_sub_of_add_le (hp.trans (Nat.le_succ _))
-  have h2 : 8 * e * (e - 1) ≤ 3 * (3 * e * (e - 1)) := by
-    calc 8 * e * (e - 1) = 8 * (e * (e - 1)) := by ring
-      _ ≤ 9 * (e * (e - 1)) := Nat.mul_le_mul_right _ (by decide)
-      _ = 3 * (3 * e * (e - 1)) := by ring
-  exact h2.trans (Nat.mul_le_mul_left 3 h1)
+  have hpow : 3 * e * (e - 1) + e ≤ 2 ^ (e + 2) := by
+    by_cases he2 : e = 2
+    · subst he2
+      decide
+    · have he3 : 3 ≤ e := by omega
+      clear he he2
+      induction e, he3 using Nat.le_induction with
+      | base => decide
+      | succ k hk ih =>
+        rw [show k + 1 + 2 = k + 2 + 1 by omega, pow_succ]
+        have hstep : 3 * (k + 1) * k + (k + 1) ≤ (3 * k * (k - 1) + k) * 2 := by
+          have hq : (k + 1) * (k + 1 - 1) ≤ k * (k - 1) * 2 := by
+            rw [Nat.add_sub_cancel]
+            zify [show 1 ≤ k by omega]
+            nlinarith
+          simpa using quad_linear_step_le (A := 3) (B := 1) (x := k + 1) (y := k) (c := 2)
+            hq (by omega)
+        exact hstep.trans (Nat.mul_le_mul_right 2 ih)
+  have h1 : 3 * e * (e - 1) ≤ 2 ^ (e + 2) + 1 - e := by omega
+  nlinarith
 
 private lemma exp_bound_p2_fge3 {f e : ℕ} (hf : 3 ≤ f) (he : 2 ≤ e) :
     2 * e * (e - 1) * 2 ^ f + e ≤ 2 ^ (e * (f - 1) + 2) := by
-  induction e with
-  | zero => omega
-  | succ e ih =>
-    by_cases he2 : e = 1
-    · subst he2
-      have h8 : 8 ≤ 2 ^ f :=
-        (by decide : 8 = 2 ^ 3).le.trans (Nat.pow_le_pow_right (by decide) hf)
-      have hexp : 2 * (f - 1) + 2 = 2 * f := by omega
-      rw [hexp, mul_comm 2 f, pow_mul]
-      nlinarith
-    · have he' : 2 ≤ e := by omega
-      have hih := ih he'
-      have h4 : 4 ≤ 2 ^ (f - 1) :=
-        (by decide : 4 = 2 ^ 2).le.trans (Nat.pow_le_pow_right (by decide) (by omega))
-      have hexp : (e + 1) * (f - 1) + 2 = (e * (f - 1) + 2) + (f - 1) := by ring
-      rw [hexp, pow_add]
-      exact (quad_linear_step_succ_le (by decide) he').trans
-        ((Nat.mul_le_mul_right 4 hih).trans (Nat.mul_le_mul_left _ h4))
+  induction e, he using Nat.le_induction with
+  | base =>
+    have h8 : 2 ^ 3 ≤ 2 ^ f := Nat.pow_le_pow_right (by decide) hf
+    rw [show 2 * (f - 1) + 2 = f * 2 by omega, pow_mul]
+    nlinarith
+  | succ k hk ih =>
+    have h4 : 2 ^ 2 ≤ 2 ^ (f - 1) := Nat.pow_le_pow_right (by decide) (by omega)
+    rw [show (k + 1) * (f - 1) + 2 = k * (f - 1) + 2 + (f - 1) by ring, pow_add]
+    exact (quad_linear_step_succ_le (by decide) hk).trans
+      ((Nat.mul_le_mul_right 4 ih).trans (Nat.mul_le_mul_left _ h4))
 
 private lemma exp_bound_p3_fge2 {f e : ℕ} (hf : 2 ≤ f) (he : 2 ≤ e) :
     3 * e * (e - 1) * 3 ^ f + e ≤ 3 ^ (e * f - (e - 2) / 2) := by
-  have h9 : 9 ≤ 3 ^ f :=
-    (by decide : 9 = 3 ^ 2).le.trans (Nat.pow_le_pow_right (by decide) hf)
-  induction e with
-  | zero => omega
-  | succ e ih =>
-    by_cases he2 : e = 1
-    · subst he2
-      have hexp : 2 * f - (2 - 2) / 2 = f * 2 := by omega
-      rw [hexp, pow_mul]
-      nlinarith
-    · have he' : 2 ≤ e := by omega
-      have hih := ih he'
-      have hsub : (e + 1) * f - (e + 1 - 2) / 2 ≥ (e * f - (e - 2) / 2) + 1 := by
-        have h1 : (e + 1 - 2) / 2 ≤ (e - 2) / 2 + 1 := by omega
-        have h2 : (e - 2) / 2 ≤ e * f := by
-          have hef : e ≤ e * f := Nat.le_mul_of_pos_right e (by omega)
-          omega
-        have h3 : (e + 1) * f = e * f + f := by ring
-        omega
-      have hpow : 3 ^ (e * f - (e - 2) / 2) * 3 ≤ 3 ^ ((e + 1) * f - (e + 1 - 2) / 2) := by
-        rw [← pow_succ]
-        exact Nat.pow_le_pow_right (by decide) hsub
-      exact (quad_linear_step_succ_le le_rfl he').trans ((Nat.mul_le_mul_right 3 hih).trans hpow)
+  have h9 : 3 ^ 2 ≤ 3 ^ f := Nat.pow_le_pow_right (by decide) hf
+  induction e, he using Nat.le_induction with
+  | base =>
+    rw [show 2 * f - (2 - 2) / 2 = f * 2 by omega, pow_mul]
+    nlinarith
+  | succ k hk ih =>
+    have hsub : k * f - (k - 2) / 2 + 1 ≤ (k + 1) * f - (k + 1 - 2) / 2 := by
+      have hkf : k ≤ k * f := Nat.le_mul_of_pos_right k (by omega)
+      have hadd : (k + 1) * f = k * f + f := by ring
+      omega
+    exact (quad_linear_step_succ_le le_rfl hk).trans <|
+      (Nat.mul_le_mul_right 3 ih).trans (pow_succ 3 _ ▸ Nat.pow_le_pow_right (by decide) hsub)
 
 private lemma exp_bound_p3_f1_ge5 {e : ℕ} (he : 5 ≤ e) :
     9 * e * (e - 1) ≤ 4 * (3 ^ (e - (e - 2) / 2) + 1 - e) := by
-  have hmain : ∀ k : ℕ, 5 ≤ k → 9 * k * (k - 1) + 4 * k ≤ 4 * 3 ^ (k - (k - 2) / 2) := by
+  have hmain : ∀ k, 5 ≤ k → 9 * k * (k - 1) + 4 * k ≤ 4 * 3 ^ (k - (k - 2) / 2) := by
     intro k hk
     induction k using Nat.strong_induction_on with
     | ind k ih =>
-      by_cases hk5 : k = 5
-      · subst hk5
-        decide
-      · by_cases hk6 : k = 6
-        · subst hk6
-          decide
-        · have hk' : 5 ≤ k - 2 := by omega
-          have hih := ih (k - 2) (by omega) hk'
-          have hexp : k - (k - 2) / 2 = (k - 2 - (k - 2 - 2) / 2) + 1 := by omega
-          rw [hexp, pow_succ]
-          have hstep : 9 * k * (k - 1) + 4 * k ≤
-              (9 * (k - 2) * (k - 2 - 1) + 4 * (k - 2)) * 3 :=
-            quad_linear_step_le (A := 9) (B := 4) (x := k) (y := k - 2) (c := 3)
-              (by
-                have hk7 : 7 ≤ k := by omega
-                rw [Nat.sub_sub]
-                zify [show 1 ≤ k by omega, show 2 ≤ k by omega, show 3 ≤ k by omega] at hk7 ⊢
-                nlinarith)
-              (by omega)
-          calc 9 * k * (k - 1) + 4 * k
-              ≤ (9 * (k - 2) * (k - 2 - 1) + 4 * (k - 2)) * 3 := hstep
-            _ ≤ (4 * 3 ^ (k - 2 - (k - 2 - 2) / 2)) * 3 := Nat.mul_le_mul_right 3 hih
-            _ = 4 * (3 ^ (k - 2 - (k - 2 - 2) / 2) * 3) := by ring
-  have hm := hmain e he
+      by_cases hk6 : k ≤ 6
+      · interval_cases k <;> decide
+      · have hih := ih (k - 2) (by omega) (by omega)
+        rw [show k - (k - 2) / 2 = (k - 2 - (k - 2 - 2) / 2) + 1 by omega, pow_succ]
+        have hstep : 9 * k * (k - 1) + 4 * k ≤
+            (9 * (k - 2) * (k - 2 - 1) + 4 * (k - 2)) * 3 :=
+          quad_linear_step_le (A := 9) (B := 4) (x := k) (y := k - 2) (c := 3)
+            (by
+              rw [Nat.sub_sub]
+              zify [show 1 ≤ k by omega, show 2 ≤ k by omega, show 3 ≤ k by omega]
+              nlinarith [show (7 : ℤ) ≤ k by omega])
+            (by omega)
+        linarith [Nat.mul_le_mul_right 3 hih]
+  have := hmain e he
   omega
 
 private lemma exp_bound_pge5 {p f e : ℕ} (hp : 5 ≤ p) (hf : 1 ≤ f) (he : 2 ≤ e) :
     2 * e * (e - 1) * p ^ f + e ≤ p ^ (e * f - (e - 2) / (p - 1)) := by
-  have hq5 : 5 ≤ p ^ f := by
-    calc 5 ≤ p := hp
-      _ = p ^ 1 := (pow_one p).symm
-      _ ≤ p ^ f := Nat.pow_le_pow_right (by omega) hf
+  have hq5 : 5 ≤ p ^ f := hp.trans ((pow_one p).symm.le.trans (Nat.pow_le_pow_right (by omega) hf))
   induction e using Nat.strong_induction_on with
   | ind e ih =>
-    by_cases hle5 : e ≤ 5
-    · have hdiv0 : (e - 2) / (p - 1) = 0 := Nat.div_eq_of_lt (by omega)
-      rw [hdiv0, Nat.sub_zero, mul_comm e f, pow_mul]
-      have h25 : 25 ≤ (p ^ f) ^ 2 :=
-        (by decide : 25 = 5 ^ 2).le.trans (Nat.pow_le_pow_left hq5 2)
-      have h125 : 125 ≤ (p ^ f) ^ 3 :=
-        (by decide : 125 = 5 ^ 3).le.trans (Nat.pow_le_pow_left hq5 3)
-      have h625 : 625 ≤ (p ^ f) ^ 4 :=
-        (by decide : 625 = 5 ^ 4).le.trans (Nat.pow_le_pow_left hq5 4)
+    by_cases hle4 : e ≤ 4
+    · rw [Nat.div_eq_of_lt (by omega : e - 2 < p - 1), Nat.sub_zero, mul_comm e f, pow_mul]
+      have h25 : 5 ^ 2 ≤ (p ^ f) ^ 2 := Nat.pow_le_pow_left hq5 2
+      have h125 : 5 ^ 3 ≤ (p ^ f) ^ 3 := Nat.pow_le_pow_left hq5 3
       interval_cases e
       · nlinarith
       · rw [pow_succ]
         nlinarith
       · rw [pow_succ]
         nlinarith
-      · rw [pow_succ]
-        nlinarith
-    · have he4 : 2 ≤ e - 4 := by omega
-      have hih := ih (e - 4) (by omega) he4
-      have hdiv_step : (e - 2) / (p - 1) ≤ (e - 4 - 2) / (p - 1) + 1 := by
-        have hp1 : 0 < p - 1 := by omega
-        have h1 : (e - 2) / (p - 1) ≤ ((e - 6) + (p - 1)) / (p - 1) :=
+    · have hih := ih (e - 2) (by omega) (by omega)
+      have hdiv_step : (e - 2) / (p - 1) ≤ (e - 2 - 2) / (p - 1) + 1 := by
+        have h1 : (e - 2) / (p - 1) ≤ (e - 4 + (p - 1)) / (p - 1) :=
           Nat.div_le_div_right (by omega)
-        rw [Nat.add_div_right (e - 6) hp1] at h1
-        have h6 : e - 4 - 2 = e - 6 := by omega
-        rw [h6]
+        rw [Nat.add_div_right _ (by omega), show e - 4 = e - 2 - 2 by omega] at h1
         exact h1
-      have hsub_ge : (e - 4) * f - (e - 4 - 2) / (p - 1) + 3 ≤ e * f - (e - 2) / (p - 1) := by
-        have hmul : e * f = (e - 4) * f + 4 * f := by
+      have hsub_ge : (e - 2) * f - (e - 2 - 2) / (p - 1) + 1 ≤ e * f - (e - 2) / (p - 1) := by
+        have hmul : e * f = (e - 2) * f + 2 * f := by
           rw [← Nat.add_mul, Nat.sub_add_cancel (by omega)]
-        have hbound1 : e - 4 ≤ (e - 4) * f := Nat.le_mul_of_pos_right _ hf
-        have hbound2 : (e - 4 - 2) / (p - 1) ≤ e - 4 - 2 := Nat.div_le_self _ _
+        have hb1 : e - 2 ≤ (e - 2) * f := Nat.le_mul_of_pos_right _ hf
+        have hb2 : (e - 2 - 2) / (p - 1) ≤ e - 2 - 2 := Nat.div_le_self _ _
         omega
-      have h125 : 125 ≤ p ^ 3 :=
-        (by decide : 125 = 5 ^ 3).le.trans (Nat.pow_le_pow_left hp 3)
-      have hpow : p ^ ((e - 4) * f - (e - 4 - 2) / (p - 1)) * 125 ≤
-          p ^ (e * f - (e - 2) / (p - 1)) := by
-        calc p ^ ((e - 4) * f - (e - 4 - 2) / (p - 1)) * 125
-            ≤ p ^ ((e - 4) * f - (e - 4 - 2) / (p - 1)) * p ^ 3 := Nat.mul_le_mul_left _ h125
-          _ = p ^ ((e - 4) * f - (e - 4 - 2) / (p - 1) + 3) := (pow_add _ _ _).symm
-          _ ≤ p ^ (e * f - (e - 2) / (p - 1)) := Nat.pow_le_pow_right (by omega) hsub_ge
+      have hpow : p ^ ((e - 2) * f - (e - 2 - 2) / (p - 1)) * 5 ≤
+          p ^ (e * f - (e - 2) / (p - 1)) :=
+        (Nat.mul_le_mul_left _ hp).trans <|
+          pow_succ p _ ▸ Nat.pow_le_pow_right (by omega) hsub_ge
       have hstep : 2 * e * (e - 1) * p ^ f + e ≤
-          (2 * (e - 4) * (e - 4 - 1) * p ^ f + (e - 4)) * 125 := by
-        have h := quad_linear_step_le (A := 2 * p ^ f) (B := 1) (x := e) (y := e - 4) (c := 125)
+          (2 * (e - 2) * (e - 2 - 1) * p ^ f + (e - 2)) * 5 := by
+        have h := quad_linear_step_le (A := 2 * p ^ f) (B := 1) (x := e) (y := e - 2) (c := 5)
           (by
-            have he6 : 6 ≤ e := by omega
             rw [Nat.sub_sub]
-            zify [show 1 ≤ e by omega, show 4 ≤ e by omega, show 5 ≤ e by omega] at he6 ⊢
-            nlinarith)
+            zify [show 1 ≤ e by omega, show 2 ≤ e by omega, show 3 ≤ e by omega]
+            nlinarith [show (5 : ℤ) ≤ e by omega, sq_nonneg ((e : ℤ) - 5)])
           (by omega)
         simpa [mul_assoc, mul_left_comm, mul_comm] using h
-      exact hstep.trans ((Nat.mul_le_mul_right 125 hih).trans hpow)
+      exact hstep.trans ((Nat.mul_le_mul_right 5 hih).trans hpow)
 
 end ExponentialBounds
 
@@ -451,22 +305,8 @@ private lemma ternary_e2_eq_11 {α : Type u} [Fintype α] [DecidableEq α]
   obtain ⟨s, _, hvol, _⟩ := sphereVol_eq_prime_pow_of_isPerfectCode Nat.prime_three hq hC
   have hpt1 : primeToPartAux 3 (sphereVol 3 n 2) = 1 := by
     rw [pow_one] at hvol
-    rw [hvol]
-    exact (padicVal_pow_self (Nat.le_succ 2)).left
-  have hvol_f : sphereVol 3 n 2 = 2 * n ^ 2 + 1 := by
-    unfold sphereVol
-    rw [Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_one]
-    simp only [Nat.choose_zero_right, pow_zero, mul_one, Nat.choose_one_right, pow_one,
-      Nat.choose_two_right]
-    have h2 : n * (n - 1) / 2 * 4 = 2 * (n * (n - 1)) := by
-      have hev : 2 ∣ n * (n - 1) := (Nat.even_mul_pred_self n).two_dvd
-      have hd := Nat.div_mul_cancel hev
-      omega
-    have h1n : 1 ≤ n := by omega
-    zify [h1n] at h2 ⊢
-    nlinarith
+    exact hvol ▸ (padicVal_pow_self (Nat.le_succ 2)).1
   have hn11 : n = 11 := by
-    rw [hvol_f] at hpt1
     interval_cases n
     · exact absurd hpt1 (primeToPart_ne_one_of_factor (Nat.le_succ 2) (a := 67) (v := 1)
         (by decide) (by decide) (by decide))
@@ -495,38 +335,33 @@ private lemma elim_p2_f_ge2 {f n e : ℕ} (hf2 : 2 ≤ f) (he : 2 ≤ e) (hn : 2
         ∏ i : Fin e, (Polynomial.X - Polynomial.C (x i : ℚ))) :
     False := by
   set q := 2 ^ f
-  have hq2 : 2 ≤ q := (by norm_num : 2 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right (by omega) hf2)
+  have hq2 : 2 ≤ q := (by decide : 2 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right (by decide) hf2)
   have hineq := var_ineq_of_root_ratio hq2 he (by omega) (by omega : 1 < 2)
     hx_mono (by simpa using hrat) hsplit
   have hE : e * f - (e - 2) / (2 - 1) = e * (f - 1) + 2 := by
-    have h1 : (e - 2) / (2 - 1) = e - 2 := by simp
-    have h2 : e * f = e * (f - 1) + e := by
+    have hmul : e * f = e * (f - 1) + e := by
       rw [← Nat.mul_add_one, Nat.sub_add_cancel (by omega : 1 ≤ f)]
+    simp only [Nat.reduceSub, Nat.div_one]
     omega
   have hn_lb : 2 ^ (e * (f - 1) + 2) + 1 ≤ n := hE ▸ hn_raw
   by_cases hf2eq : f = 2
   · subst hf2eq
-    have hn_lb2 : 2 ^ (e + 2) + 1 ≤ n := by
-      have he1 : e * (2 - 1) + 2 = e + 2 := by omega
-      rwa [he1] at hn_lb
-    have hA_ge : 3 * (2 ^ (e + 2) + 1 - e) ≤ (n - e) * (q - 1) := by
-      have hsub := Nat.mul_le_mul_right 3 (Nat.sub_le_sub_right hn_lb2 e)
-      have hq3 : q - 1 = 3 := by norm_num [q]
-      rw [hq3]
-      linarith
-    have h8 : 8 * e * (e - 1) ≤ (n - e) * (q - 1) := (exp_bound_p2_f2 he).trans hA_ge
-    have hS2 : 2 ^ 2 * e * (e - 1) * q ≤ 6 * (2 - 1) ^ 2 * ((n - e) * (q - 1)) := by
-      have hq4 : q = 4 := rfl
-      rw [hq4]
-      calc 2 ^ 2 * e * (e - 1) * 4 = 2 * (8 * e * (e - 1)) := by ring
-        _ ≤ 6 * (8 * e * (e - 1)) := Nat.mul_le_mul_right _ (by omega)
-        _ ≤ 6 * (2 - 1) ^ 2 * ((n - e) * (q - 1)) := by
-            simpa using Nat.mul_le_mul_left 6 h8
+    have h8 : 8 * e * (e - 1) ≤ (n - e) * (q - 1) :=
+      (exp_bound_p2_f2 he).trans (by
+        have hsub : 2 ^ (e + 2) + 1 - e ≤ n - e := by
+          have : 2 ^ (e + 2) + 1 ≤ n := by simpa using hn_lb
+          omega
+        change 3 * (2 ^ (e + 2) + 1 - e) ≤ (n - e) * 3
+        linarith)
     exact refute_var_of_S1_S2 (q := q) (e := e) (r := 2) (t := 1) (A := (n - e) * (q - 1))
-      (by omega) he hq2 (by simpa using h8) hS2 hineq
+      (by omega) he hq2 (by simpa using h8)
+      (by
+        change 4 * e * (e - 1) * 4 ≤ 6 * 1 * ((n - e) * (q - 1))
+        have h16 : 4 * e * (e - 1) * 4 = 2 * (8 * e * (e - 1)) := by ring
+        omega)
+      hineq
   · have hf3 : 3 ≤ f := by omega
-    have hq8 : 8 ≤ q :=
-      (by norm_num : 8 ≤ 2 ^ 3).trans (Nat.pow_le_pow_right (by omega) hf3)
+    have hq8 : 8 ≤ q := (by decide : 8 ≤ 2 ^ 3).trans (Nat.pow_le_pow_right (by decide) hf3)
     have hq7 : 7 ≤ q - 1 := by omega
     exact refute_var_of_exp_bound (by omega : 1 < 2) he hq2 hn_lb (exp_bound_p2_fge3 hf3 he)
       (by nlinarith) (by omega) hineq
@@ -540,52 +375,23 @@ private lemma elim_p3_f1_e_ge3 {n e : ℕ} (he3 : 3 ≤ e) (hn : 2 * e + 1 ≤ n
       Polynomial.C (((3 ^ 1 : ℕ) : ℚ) ^ e) *
         ∏ i : Fin e, (Polynomial.X - Polynomial.C (x i : ℚ))) :
     False := by
-  have he : 2 ≤ e := by omega
-  have hq3 : 2 ≤ 3 ^ 1 := by norm_num
-  have hineq := var_ineq_of_root_ratio (q := 3 ^ 1) hq3 he (by omega)
+  have hineq := var_ineq_of_root_ratio (q := 3 ^ 1) (by decide) (by omega) (by omega)
     (by omega : 1 < 3) hx_mono (by simpa using hrat) hsplit
-  set A := (n - e) * (3 ^ 1 - 1)
-  by_cases he3eq : e = 3
-  · subst he3eq
-    have hn28 : 28 ≤ n := by
-      norm_num at hn_raw
-      exact hn_raw
-    have hA50 : 50 ≤ A := by omega
-    exact refute_var_of_S1_S2 (q := 3 ^ 1) (e := 3) (r := 3) (t := 1) (A := A) (by omega)
-      (by omega) hq3
-      (by
-        norm_num
-        omega)
-      (by
-        norm_num
-        omega)
-      hineq
-  · by_cases he4eq : e = 4
-    · subst he4eq
-      have hn28 : 28 ≤ n := by
-        norm_num at hn_raw
-        exact hn_raw
-      have hA48 : 48 ≤ A := by omega
-      change 3 * (3 - 1) ^ 2 * (2 * A + 3 ^ 1 * (4 + 1)) ^ 2 <
-        3 ^ 2 * (24 * 4 * (4 - 1) * A + 2 * 4 * (4 ^ 2 - 1) * (3 ^ 1) ^ 2) at hineq
-      norm_num at hineq
-      nlinarith only [hineq, hA48]
-    · have he5 : 5 ≤ e := by omega
-      have hn_lb : 3 ^ (e - (e - 2) / 2) + 1 ≤ n := by simpa using hn_raw
-      have hA_ge : 2 * (3 ^ (e - (e - 2) / 2) + 1 - e) ≤ A := by omega
-      have h9 : 9 * e * (e - 1) ≤ 2 * A := by
-        have heb := exp_bound_p3_f1_ge5 he5
-        omega
-      have hS1 : 2 * 3 ^ 2 * e * (e - 1) ≤ (3 - 1) ^ 2 * A := by
-        calc 2 * 3 ^ 2 * e * (e - 1) = 2 * (9 * e * (e - 1)) := by ring
-          _ ≤ 2 * (2 * A) := Nat.mul_le_mul_left 2 h9
-          _ = (3 - 1) ^ 2 * A := by ring
-      have hS2 : 3 ^ 2 * e * (e - 1) * 3 ^ 1 ≤ 6 * (3 - 1) ^ 2 * A := by
-        calc 3 ^ 2 * e * (e - 1) * 3 ^ 1 = 3 * (9 * e * (e - 1)) := by ring
-          _ ≤ 3 * (2 * A) := Nat.mul_le_mul_left 3 h9
-          _ ≤ 6 * (3 - 1) ^ 2 * A := by omega
-      exact refute_var_of_S1_S2 (q := 3 ^ 1) (e := e) (r := 3) (t := 1) (A := A) (by omega)
-        he hq3 hS1 hS2 hineq
+  by_cases he4 : e ≤ 4
+  · interval_cases e
+    · norm_num at hn_raw hineq
+      zify [show 3 ≤ n by omega] at hn_raw hineq
+      nlinarith
+    · norm_num at hn_raw hineq
+      zify [show 4 ≤ n by omega] at hn_raw hineq
+      nlinarith
+  · have heb := exp_bound_p3_f1_ge5 (by omega : 5 ≤ e)
+    have hA : 2 * (3 ^ (e - (e - 2) / 2) + 1 - e) ≤ (n - e) * (3 ^ 1 - 1) := by
+      have : 3 ^ (e - (e - 2) / 2) + 1 ≤ n := by simpa using hn_raw
+      omega
+    exact refute_var_of_S1_S2 (q := 3 ^ 1) (e := e) (r := 3) (t := 1)
+      (A := (n - e) * (3 ^ 1 - 1)) (by omega) (by omega) (by decide)
+      (by linarith) (by linarith) hineq
 
 /-- Complete non-binary prime-power classification for `e ≥ 2`: over any finite alphabet of size
 `q = p^f ≥ 3`, every `e`-perfect code with `e ≥ 2` and `n ≥ 2e + 1` has ternary Golay parameters
@@ -595,11 +401,7 @@ lemma primePow_q_ge3_e_ge2_classification {α : Type u} [Fintype α] [DecidableE
     (hq3 : 3 ≤ p ^ f) (he : 2 ≤ e) (hn : 2 * e + 1 ≤ n)
     {C : Finset (Fin n → α)} (hC : IsPerfectCode e C) :
     n = 11 ∧ p ^ f = 3 ∧ e = 2 ∧ C.card = 3 ^ 6 := by
-  have hf : 1 ≤ f := by
-    by_contra hlt
-    have hf0 : f = 0 := by omega
-    rw [hf0, pow_zero] at hq3
-    omega
+  have hf : 1 ≤ f := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hq3
   have hq2 : 2 ≤ p ^ f := by omega
   obtain ⟨x, hx_mono, _, _, hsplit⟩ := lloyd_theorem (by omega) (by omega) (by omega) hC
   rw [hq] at hsplit
@@ -612,8 +414,8 @@ lemma primePow_q_ge3_e_ge2_classification {α : Type u} [Fintype α] [DecidableE
     subst hp2
     have hf2 : 2 ≤ f := by
       by_contra hlt
-      have hf1 : f = 1 := by omega
-      subst hf1
+      have : f = 1 := by omega
+      subst this
       norm_num at hq3
     exact elim_p2_f_ge2 hf2 he hn hlen hx_mono (hrat.ratio_p2 rfl) hsplit
   · by_cases hp3 : p = 3
@@ -626,20 +428,15 @@ lemma primePow_q_ge3_e_ge2_classification {α : Type u} [Fintype α] [DecidableE
           have hineq := var_ineq_of_root_ratio hq2 (by omega) (by omega)
             (by omega : 2 < 3) hx_mono (hrat.ratio_odd (by omega)) hsplit
           have hn_ge10 : 10 ≤ n := by
-            have h := hlen
-            norm_num at h
-            exact h
+            norm_num at hlen
+            exact hlen
           have hn_le16 : n ≤ 16 := by
-            have hA_eq : (n - 2) * (3 ^ 1 - 1) = 2 * (n - 2) := by omega
-            rw [hA_eq] at hineq
-            have h2n : 2 ≤ n := by omega
             norm_num at hineq
-            zify [h2n] at hineq ⊢
-            nlinarith only [hineq]
+            zify [show 2 ≤ n by omega] at hineq ⊢
+            nlinarith
           obtain ⟨hn11, hC6⟩ := ternary_e2_eq_11 hq hn_ge10 hn_le16 hC
           exact ⟨hn11, rfl, rfl, hC6⟩
-        · exfalso
-          exact elim_p3_f1_e_ge3 (by omega) hn hlen hx_mono
+        · exact False.elim <| elim_p3_f1_e_ge3 (by omega) hn hlen hx_mono
             (hrat.ratio_p3_ge3 rfl (by omega)) hsplit
       · exfalso
         have hf2 : 2 ≤ f := by omega
@@ -652,10 +449,8 @@ lemma primePow_q_ge3_e_ge2_classification {α : Type u} [Fintype α] [DecidableE
           (exp_bound_p3_fge2 hf2 he) (by nlinarith) (by omega) hineq
     · exfalso
       have hp5 : 5 ≤ p := by
-        have h2 := hp.two_le
-        have hp4 : p ≠ 4 := fun h4 => by
-          rw [h4] at hp
-          exact absurd hp (by decide)
+        have := hp.two_le
+        have : p ≠ 4 := fun h => absurd (h ▸ hp) (by decide)
         omega
       have hineq := var_ineq_of_root_ratio hq2 he (by omega)
         (by omega : 2 < 3) hx_mono (hrat.ratio_odd (by omega)) hsplit

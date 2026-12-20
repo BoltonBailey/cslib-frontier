@@ -16,9 +16,7 @@ import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Binar
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.HammingAndRepetition
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Lloyd
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.LloydRoots
-import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.Fintype.BigOperators
@@ -26,7 +24,6 @@ import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -67,160 +64,70 @@ universe u
 
 section OddPartPigeonhole
 
-private lemma list_count_map_finRange {e : ℕ} (f : Fin e → ℕ) (v : ℕ) :
-    ((List.finRange e).map f).count v = (univ.filter fun i : Fin e => f i = v).card := by
-  induction e with
-  | zero => simp
-  | succ e ih =>
-    rw [List.finRange_succ, List.map_cons, List.count_cons, List.map_map,
-      Finset.card_filter, Fin.sum_univ_succ, ← Finset.card_filter, ih (f ∘ Fin.succ)]
-    by_cases h0 : f 0 = v
-    · simp [h0, add_comm]
-    · simp [h0]
-
 private lemma binary_oddPart_pigeonhole {e k : ℕ} (he : 2 ≤ e) (hk : 1 ≤ k)
     {x : Fin e → ℕ} (hx_mono : StrictMono x) (hx_pos : ∀ i : Fin e, 1 ≤ x i)
     (hprod : (∏ i : Fin e, primeToPartAux 2 (x i)) = primeToPartAux 2 e.factorial)
     (hlt : primeToPartAux 2 e.factorial < ∏ i ∈ range e, (2 * (i / k) + 1)) :
     2 ^ k * x ⟨0, by omega⟩ ≤ x ⟨e - 1, by omega⟩ := by
   let a : Fin e → ℕ := fun i => primeToPartAux 2 (x i)
-  have hx_ne0 : ∀ i : Fin e, x i ≠ 0 := by
-    intro i
-    have hxi := hx_pos i
-    omega
-  have ha_odd : ∀ i : Fin e, 1 ≤ a i ∧ ¬ 2 ∣ a i := fun i =>
-    ⟨primeToPart_pos (hx_ne0 i), not_dvd_primeToPart (by omega) (hx_ne0 i)⟩
-  -- Sorting the odd parts `a i` shows some fiber has cardinality at least `k + 1`.
+  have ha_odd : ∀ i : Fin e, ¬ 2 ∣ a i := fun i =>
+    not_dvd_primeToPart (by omega) (Nat.ne_of_gt (hx_pos i))
+  -- Peeling off the maximum odd part shows some fiber has cardinality at least `k + 1`.
   have hex_fiber : ∃ v : ℕ, k + 1 ≤ (univ.filter fun i : Fin e => a i = v).card := by
     by_contra hall
     push Not at hall
-    let L : List ℕ := ((List.finRange e).map a).mergeSort (fun u v => decide (u ≤ v))
-    have hL_len : L.length = e := by simp [L]
-    have hL_perm : L.Perm ((List.finRange e).map a) := List.mergeSort_perm _ _
-    have hL_sorted_b : L.Pairwise (fun u v => decide (u ≤ v) = true) :=
-      List.pairwise_mergeSort (le := fun u v => decide (u ≤ v))
-        (fun u v w h1 h2 => by
-          rw [decide_eq_true_eq] at h1 h2 ⊢
-          exact le_trans h1 h2)
-        (fun u v => by
-          rw [Bool.or_eq_true]
-          rcases le_total u v with h | h
-          · exact Or.inl (decide_eq_true h)
-          · exact Or.inr (decide_eq_true h)) _
-    have hL_sorted : L.Pairwise (· ≤ ·) := hL_sorted_b.imp fun h => decide_eq_true_eq.mp h
-    have hL_prod : L.prod = primeToPartAux 2 e.factorial := by
-      rw [hL_perm.prod_eq, ← Fin.prod_univ_def, hprod]
-    let b : Fin e → ℕ := fun i => L[i.val]'(by omega)
-    have hL_eq_b : L = (List.finRange e).map b := by
-      apply List.ext_getElem (by simp [hL_len])
-      intro idx h1 h2
-      simp [b]
-    have hb_mono : Monotone b := by
-      intro i j hij
-      rcases lt_or_eq_of_le hij with hlt' | rfl
-      · exact List.pairwise_iff_getElem.mp hL_sorted i.val j.val (by omega) (by omega) hlt'
-      · exact le_rfl
-    have hb_odd : ∀ i : Fin e, 1 ≤ b i ∧ ¬ 2 ∣ b i := by
-      intro i
-      have hm : b i ∈ L := List.getElem_mem _
-      rw [hL_perm.mem_iff, List.mem_map] at hm
-      obtain ⟨j, _, hj⟩ := hm
-      exact hj ▸ ha_odd j
-    have hb_count : ∀ v : ℕ, (univ.filter fun i : Fin e => b i = v).card ≤ k := by
-      intro v
-      rw [← list_count_map_finRange b v, ← hL_eq_b, hL_perm.count_eq, list_count_map_finRange a v]
-      have hv := hall v
+    suffices ∀ (m : ℕ) (s : Finset (Fin e)), s.card = m →
+        ∏ j ∈ range m, (2 * (j / k) + 1) ≤ ∏ i ∈ s, a i by
+      have := this e univ (by simp)
+      rw [hprod] at this
       omega
-    have hb_ge : ∀ i : Fin e, 2 * (i.val / k) + 1 ≤ b i := by
-      intro i
-      induction hn : i.val using Nat.strong_induction_on generalizing i with
-      | ind m ih =>
-        by_cases hmk : m < k
-        · rw [Nat.div_eq_of_lt hmk]
-          have h1 := (hb_odd i).left
-          omega
-        · let ip : Fin e := ⟨m - k, by omega⟩
-          have hprev := ih (m - k) (by omega) ip rfl
-          have hlt_b : b ip < b i := by
-            by_contra hge
-            have heq_b : b ip = b i := le_antisymm (hb_mono (show ip ≤ i by
-              change m - k ≤ i.val
-              omega)) (not_lt.mp hge)
-            let seg : Finset (Fin e) :=
-              univ.filter fun j => m - k ≤ j.val ∧ j.val < m + 1
-            have hseg_sub : seg ⊆ univ.filter fun j : Fin e => b j = b i := by
-              intro j hj
-              rcases (Finset.mem_filter.mp hj).right with ⟨h1, h2⟩
-              have hip_le : ip ≤ j := by
-                change m - k ≤ j.val
-                omega
-              have hj_le : j ≤ i := by
-                change j.val ≤ i.val
-                omega
-              have hle1 : b ip ≤ b j := hb_mono hip_le
-              have hle2 : b j ≤ b i := hb_mono hj_le
-              exact Finset.mem_filter.mpr ⟨mem_univ j, by omega⟩
-            have hseg_card : seg.card = k + 1 := by
-              have h1 := Fin.card_filter_val_Ico (n := e) (a := m - k) (b := m + 1) (by omega)
-              change seg.card = m + 1 - (m - k) at h1
-              omega
-            have hle_k := (Finset.card_le_card hseg_sub).trans (hb_count (b i))
-            omega
-          have hodd1 := (hb_odd ip).right
-          have hodd2 := (hb_odd i).right
-          have hm_eq : m = (m - k) + k := by omega
-          have hdiv : m / k = (m - k) / k + 1 := by
-            conv_lhs => rw [hm_eq, Nat.add_div_right _ hk]
-          omega
-    have hprod_ge : ∏ i ∈ range e, (2 * (i / k) + 1) ≤ primeToPartAux 2 e.factorial := by
-      rw [← hL_prod, hL_eq_b, ← Fin.prod_univ_def,
-        ← Fin.prod_univ_eq_prod_range (fun i => 2 * (i / k) + 1) e]
-      exact Finset.prod_le_prod fun i _ => hb_ge i
-    omega
+    intro m
+    induction m with
+    | zero => exact fun s hs => by simp [Finset.card_eq_zero.mp hs]
+    | succ m ih =>
+      intro s hs
+      obtain ⟨i₀, hi₀, hmax⟩ := Finset.exists_max_image s a (Finset.card_pos.mp (by omega))
+      have hsum_le : s.card ≤ (a i₀ / 2 + 1) * k := calc
+        s.card = ∑ t ∈ range (a i₀ / 2 + 1), (s.filter fun i => a i / 2 = t).card :=
+          Finset.card_eq_sum_card_fiberwise (f := fun i => a i / 2) fun i hi =>
+            Finset.mem_range.mpr (Nat.lt_succ_of_le (Nat.div_le_div_right (hmax i hi)))
+        _ ≤ ∑ _t ∈ range (a i₀ / 2 + 1), k := Finset.sum_le_sum fun t _ =>
+          Nat.le_of_lt_succ <| (Finset.card_le_card fun i hi => by
+            have := ha_odd i
+            simp only [mem_filter, mem_univ, true_and] at hi ⊢
+            omega).trans_lt (hall (2 * t + 1))
+        _ = (a i₀ / 2 + 1) * k := by simp
+      have hM : 2 * (m / k) + 1 ≤ a i₀ := by
+        have := (Nat.div_lt_iff_lt_mul hk).mpr (show m < (a i₀ / 2 + 1) * k by omega)
+        have := ha_odd i₀
+        omega
+      rw [Finset.prod_range_succ, ← Finset.mul_prod_erase s a hi₀, mul_comm (a i₀)]
+      exact Nat.mul_le_mul
+        (ih (s.erase i₀) (by rw [Finset.card_erase_of_mem hi₀, hs, Nat.add_sub_cancel])) hM
   -- Within a fiber of size `≥ k + 1`, the `2`-adic valuations span at least `k`.
-  obtain ⟨v, hv_card⟩ := hex_fiber
-  let F : Finset (Fin e) := univ.filter fun i => a i = v
-  have hFcard : k + 1 ≤ F.card := hv_card
+  obtain ⟨v, hv⟩ := hex_fiber
+  set F : Finset (Fin e) := univ.filter fun i => a i = v
   let vals : Finset ℕ := F.image fun i => padicValAux 2 (x i)
-  have hvals_card : vals.card = F.card := by
-    apply Finset.card_image_of_injOn
-    intro i hi j hj heq
-    dsimp only at heq
-    have hi_a : primeToPartAux 2 (x i) = v := (Finset.mem_filter.mp hi).right
-    have hj_a : primeToPartAux 2 (x j) = v := (Finset.mem_filter.mp hj).right
-    have hxi := primeToPart_mul_pow_padicVal 2 (x i)
-    have hxj := primeToPart_mul_pow_padicVal 2 (x j)
-    apply hx_mono.injective
-    rw [← hxi, ← hxj, hi_a, hj_a, heq]
-  have hvals_ne : vals.Nonempty := Finset.card_pos.mp (by omega)
-  let vmin := vals.min' hvals_ne
-  let vmax := vals.max' hvals_ne
-  have hdiff_v : k ≤ vmax - vmin := by
-    have hsub : vals ⊆ Icc vmin vmax := fun t ht =>
-      Finset.mem_Icc.mpr ⟨Finset.min'_le vals t ht, Finset.le_max' vals t ht⟩
-    have hle := Finset.card_le_card hsub
-    rw [Nat.card_Icc, hvals_card] at hle
-    omega
-  obtain ⟨imin, himinF, himin_v⟩ := Finset.mem_image.mp (Finset.min'_mem vals hvals_ne)
-  obtain ⟨imax, himaxF, himax_v⟩ := Finset.mem_image.mp (Finset.max'_mem vals hvals_ne)
-  have hmin_eq : x imin = v * 2 ^ vmin := by
-    have ha : primeToPartAux 2 (x imin) = v := (Finset.mem_filter.mp himinF).right
-    rw [← primeToPart_mul_pow_padicVal 2 (x imin), ha, himin_v]
-  have hmax_eq : x imax = v * 2 ^ vmax := by
-    have ha : primeToPartAux 2 (x imax) = v := (Finset.mem_filter.mp himaxF).right
-    rw [← primeToPart_mul_pow_padicVal 2 (x imax), ha, himax_v]
-  have hpow : 2 ^ k * 2 ^ vmin ≤ 2 ^ vmax := by
-    rw [← pow_add]
-    exact Nat.pow_le_pow_right (by decide) (by
-      have hle : vmin ≤ vmax := Finset.min'_le vals vmax (Finset.max'_mem vals hvals_ne)
-      omega)
+  have hfac (i : Fin e) : a i * 2 ^ padicValAux 2 (x i) = x i :=
+    primeToPart_mul_pow_padicVal 2 (x i)
+  have hvals_card : vals.card = F.card :=
+    Finset.card_image_of_injOn fun i hi j hj heq => hx_mono.injective <| by
+      rw [← hfac i, ← hfac j, (Finset.mem_filter.mp hi).2, (Finset.mem_filter.mp hj).2, heq]
+  have hne : vals.Nonempty := Finset.card_pos.mp (by omega)
+  obtain ⟨imin, himinF, himin⟩ := Finset.mem_image.mp (Finset.min'_mem vals hne)
+  obtain ⟨imax, himaxF, himax⟩ := Finset.mem_image.mp (Finset.max'_mem vals hne)
+  have hle_Icc : F.card ≤ vals.max' hne + 1 - vals.min' hne := by
+    rw [← hvals_card, ← Nat.card_Icc]
+    exact Finset.card_le_card fun t ht =>
+      Finset.mem_Icc.mpr ⟨Finset.min'_le _ _ ht, Finset.le_max' _ _ ht⟩
   have hmul : 2 ^ k * x imin ≤ x imax := by
-    rw [hmin_eq, hmax_eq]
-    calc 2 ^ k * (v * 2 ^ vmin) = v * (2 ^ k * 2 ^ vmin) := by ring
-      _ ≤ v * 2 ^ vmax := Nat.mul_le_mul_left v hpow
-  have h0_le := (fin_strictMono_ends hx_mono imin).left
-  have hmax_le := (fin_strictMono_ends hx_mono imax).right
-  exact (Nat.mul_le_mul_left (2 ^ k) h0_le).trans (hmul.trans hmax_le)
+    rw [← hfac imin, ← hfac imax, (Finset.mem_filter.mp himinF).2,
+      (Finset.mem_filter.mp himaxF).2, ← mul_left_comm, ← pow_add]
+    exact Nat.mul_le_mul_left v (Nat.pow_le_pow_right (by decide) (by
+      have := Finset.min'_le vals _ (Finset.max'_mem vals hne)
+      omega))
+  exact (Nat.mul_le_mul_left _ (fin_strictMono_ends hx_mono imin).1).trans
+    (hmul.trans (fin_strictMono_ends hx_mono imax).2)
 
 /-! ### Odd-Part Factorial Bounds for `k = 3` -/
 
@@ -228,136 +135,78 @@ private lemma primeToPart2_double_fac (m : ℕ) :
     primeToPartAux 2 (2 * m).factorial =
       (∏ j ∈ range m, (2 * j + 1)) * primeToPartAux 2 m.factorial := by
   induction m with
-  | zero =>
-    rw [mul_zero, Nat.factorial_zero, Finset.prod_range_zero, one_mul]
+  | zero => simp
   | succ m ih =>
-    have h2m_eq : 2 * (m + 1) = (2 * m + 1) + 1 := by omega
-    have h2m : (2 * (m + 1)).factorial = (2 * m + 2) * ((2 * m + 1) * (2 * m).factorial) := by
-      rw [h2m_eq, Nat.factorial_succ, Nat.factorial_succ]
-    rw [h2m, (padicVal_mul Nat.prime_two (by omega)
-      (mul_ne_zero (by omega) (Nat.factorial_ne_zero _))).left,
-      (padicVal_mul Nat.prime_two (by omega) (Nat.factorial_ne_zero _)).left, ih]
     have hodd : primeToPartAux 2 (2 * m + 1) = 2 * m + 1 :=
-      (primeToPart_and_padicVal_unique (v := 0) le_rfl
-        (fun ⟨t, ht⟩ => by omega) (by ring)).left
-    have h2m2 : 2 * m + 2 = 2 * (m + 1) := by omega
-    have hpt2 : primeToPartAux 2 2 = 1 := by
-      simpa using (padicVal_pow_self (k := 1) le_rfl).left
+      (primeToPart_and_padicVal_unique (v := 0) le_rfl (by omega) (by ring)).1
     have heven : primeToPartAux 2 (2 * m + 2) = primeToPartAux 2 (m + 1) := by
-      rw [h2m2, (padicVal_mul Nat.prime_two (by decide) (by omega)).left, hpt2, one_mul]
-    rw [hodd, heven, Finset.prod_range_succ, Nat.factorial_succ,
-      (padicVal_mul Nat.prime_two (by omega) (Nat.factorial_ne_zero m)).left]
+      have h1 : primeToPartAux 2 2 = 1 := by
+        simpa using (padicVal_pow_self (p := 2) (k := 1) le_rfl).1
+      rw [show 2 * m + 2 = 2 * (m + 1) by omega,
+        (padicVal_mul Nat.prime_two (by decide) (by omega)).1, h1, one_mul]
+    rw [show 2 * (m + 1) = (2 * m + 1) + 1 by omega, Nat.factorial_succ, Nat.factorial_succ,
+      (padicVal_mul Nat.prime_two (by omega)
+        (mul_ne_zero (by omega) (Nat.factorial_ne_zero _))).1,
+      (padicVal_mul Nat.prime_two (by omega) (Nat.factorial_ne_zero _)).1, ih, hodd, heven,
+      Finset.prod_range_succ, Nat.factorial_succ,
+      (padicVal_mul Nat.prime_two (by omega) (Nat.factorial_ne_zero m)).1]
     ring
 
-private lemma prod_odd_div3_shift (m r : ℕ) :
-    (∏ j ∈ range (r + 1), (2 * ((m + 1 + j) / 3) + 1)) * (2 * (m / 3) + 1) =
-    (∏ j ∈ range r, (2 * ((m + j) / 3) + 1)) *
-      ((2 * ((m + r) / 3) + 1) * (2 * ((m + r + 1) / 3) + 1)) := by
-  have h1 : ∏ j ∈ range (r + 1), (2 * ((m + j) / 3) + 1) =
-      (∏ j ∈ range r, (2 * ((m + j) / 3) + 1)) * (2 * ((m + r) / 3) + 1) :=
-    Finset.prod_range_succ _ r
-  have hmr : m + (r + 1) = m + r + 1 := by omega
-  have h2 : ∏ j ∈ range (r + 2), (2 * ((m + j) / 3) + 1) =
-      (∏ j ∈ range (r + 1), (2 * ((m + j) / 3) + 1)) * (2 * ((m + r + 1) / 3) + 1) := by
-    rw [Finset.prod_range_succ, hmr]
-  have h3 : ∏ j ∈ range (r + 2), (2 * ((m + j) / 3) + 1) =
-      (2 * (m / 3) + 1) * ∏ j ∈ range (r + 1), (2 * ((m + 1 + j) / 3) + 1) := by
-    rw [Finset.prod_range_succ']
-    simp only [add_zero, mul_comm]
-    congr 1
-    refine Finset.prod_congr rfl fun j _ => by
-      congr 2
-      omega
-  calc
-    (∏ j ∈ range (r + 1), (2 * ((m + 1 + j) / 3) + 1)) * (2 * (m / 3) + 1)
-        = ∏ j ∈ range (r + 2), (2 * ((m + j) / 3) + 1) := by rw [mul_comm, ← h3]
-    _ = (∏ j ∈ range r, (2 * ((m + j) / 3) + 1)) *
-          ((2 * ((m + r) / 3) + 1) * (2 * ((m + r + 1) / 3) + 1)) := by
-        rw [h2, h1]
-        ring
+private lemma prod_shift_step (f : ℕ → ℕ) (m r : ℕ) :
+    (∏ j ∈ range (r + 1), f (m + 1 + j)) * f m =
+    (∏ j ∈ range r, f (m + j)) * (f (m + r) * f (m + r + 1)) := by
+  have h := Finset.prod_range_succ' (fun j => f (m + j)) (r + 1)
+  have hcongr : ∏ j ∈ range (r + 1), f (m + (j + 1)) = ∏ j ∈ range (r + 1), f (m + 1 + j) :=
+    Finset.prod_congr rfl fun j _ => congrArg f (by omega)
+  rw [add_zero, hcongr] at h
+  rw [← h, Finset.prod_range_succ, Finset.prod_range_succ, mul_assoc,
+    show m + (r + 1) = m + r + 1 by omega]
 
 private lemma oddProd_le_div3_even (m : ℕ) :
     ∏ j ∈ range m, (2 * j + 1) ≤ ∏ j ∈ range m, (2 * ((m + j) / 3) + 1) := by
   induction m with
   | zero => simp
   | succ m ih =>
-    have hR : (∏ j ∈ range (m + 1), (2 * ((m + 1 + j) / 3) + 1)) * (2 * (m / 3) + 1) =
-        (∏ j ∈ range m, (2 * ((m + j) / 3) + 1)) *
-          ((2 * ((2 * m) / 3) + 1) * (2 * ((2 * m + 1) / 3) + 1)) := by
-      simpa [show m + m = 2 * m by omega] using prod_odd_div3_shift m m
     have hq : (2 * m + 1) * (2 * (m / 3) + 1) ≤
         (2 * ((2 * m) / 3) + 1) * (2 * ((2 * m + 1) / 3) + 1) := by
-      set k := m / 3
-      set r := m % 3
-      have hmr : m = 3 * k + r := (Nat.div_add_mod m 3).symm
-      have hr3 : r < 3 := Nat.mod_lt m (by decide)
-      interval_cases r
-      · have h1 : (2 * m) / 3 = 2 * k := by omega
-        have h2 : (2 * m + 1) / 3 = 2 * k := by omega
-        rw [h1, h2]
-        nlinarith
-      · have h1 : (2 * m) / 3 = 2 * k := by omega
-        have h2 : (2 * m + 1) / 3 = 2 * k + 1 := by omega
-        rw [h1, h2]
-        nlinarith
-      · have h1 : (2 * m) / 3 = 2 * k + 1 := by omega
-        have h2 : (2 * m + 1) / 3 = 2 * k + 1 := by omega
-        rw [h1, h2]
-        nlinarith
-    have hpos : 0 < 2 * (m / 3) + 1 := by omega
-    apply Nat.le_of_mul_le_mul_right _ hpos
+      by_cases hm7 : m < 7
+      · interval_cases m <;> decide
+      · have h1 : 3 * (m / 3) ≤ m := by omega
+        have h2 : 2 * m ≤ 3 * ((2 * m) / 3) + 2 := by omega
+        have h3 : 2 * m + 1 ≤ 3 * ((2 * m + 1) / 3) + 2 := by omega
+        zify at h1 h2 h3 ⊢
+        nlinarith [show (7 : ℤ) ≤ m by omega]
+    refine Nat.le_of_mul_le_mul_right ?_ (show 0 < 2 * (m / 3) + 1 by omega)
+    have hR := prod_shift_step (fun t => 2 * (t / 3) + 1) m m
+    rw [show m + m = 2 * m by omega] at hR
     rw [Finset.prod_range_succ, mul_assoc, hR]
     exact Nat.mul_le_mul ih hq
 
 private lemma oddProd_le_div3_odd {m : ℕ} (hm : 6 ≤ m) :
     (2 * m + 1) * ∏ j ∈ range m, (2 * j + 1) ≤
       ∏ j ∈ range (m + 1), (2 * ((m + j) / 3) + 1) := by
-  induction m with
-  | zero => omega
-  | succ m ih =>
-    by_cases hm6 : m = 5
-    · subst hm6
-      decide
-    · have hm' : 6 ≤ m := by omega
-      have hih := ih hm'
-      have hR : (∏ j ∈ range (m + 2), (2 * ((m + 1 + j) / 3) + 1)) * (2 * (m / 3) + 1) =
-          (∏ j ∈ range (m + 1), (2 * ((m + j) / 3) + 1)) *
-            ((2 * ((2 * m + 1) / 3) + 1) * (2 * ((2 * m + 2) / 3) + 1)) := by
-        simpa [show m + (m + 1) = 2 * m + 1 by omega] using prod_odd_div3_shift m (m + 1)
-      have hq : (2 * m + 3) * (2 * (m / 3) + 1) ≤
-          (2 * ((2 * m + 1) / 3) + 1) * (2 * ((2 * m + 2) / 3) + 1) := by
-        set k := m / 3
-        set r := m % 3
-        have hmr : m = 3 * k + r := (Nat.div_add_mod m 3).symm
-        have hk2 : 2 ≤ k := by omega
-        have hr3 : r < 3 := Nat.mod_lt m (by decide)
-        interval_cases r
-        · have h1 : (2 * m + 1) / 3 = 2 * k := by omega
-          have h2 : (2 * m + 2) / 3 = 2 * k := by omega
-          rw [h1, h2]
-          nlinarith
-        · have h1 : (2 * m + 1) / 3 = 2 * k + 1 := by omega
-          have h2 : (2 * m + 2) / 3 = 2 * k + 1 := by omega
-          rw [h1, h2]
-          nlinarith
-        · have h1 : (2 * m + 1) / 3 = 2 * k + 1 := by omega
-          have h2 : (2 * m + 2) / 3 = 2 * k + 2 := by omega
-          rw [h1, h2]
-          nlinarith
-      have hpos : 0 < 2 * (m / 3) + 1 := by omega
-      apply Nat.le_of_mul_le_mul_right _ hpos
-      rw [Finset.prod_range_succ, hR]
-      have hL : (2 * (m + 1) + 1) * ((∏ j ∈ range m, (2 * j + 1)) * (2 * m + 1)) *
-          (2 * (m / 3) + 1) =
-          ((2 * m + 1) * ∏ j ∈ range m, (2 * j + 1)) *
-            ((2 * m + 3) * (2 * (m / 3) + 1)) := by ring
-      rw [hL]
-      exact Nat.mul_le_mul hih hq
+  induction m, hm using Nat.le_induction with
+  | base => decide
+  | succ m hm ih =>
+    have hq : (2 * m + 3) * (2 * (m / 3) + 1) ≤
+        (2 * ((2 * m + 1) / 3) + 1) * (2 * ((2 * m + 2) / 3) + 1) := by
+      have h1 : 3 * (m / 3) ≤ m := by omega
+      have h2 : 2 * m + 1 ≤ 3 * ((2 * m + 1) / 3) + 2 := by omega
+      have h3 : 2 * m + 2 ≤ 3 * ((2 * m + 2) / 3) + 2 := by omega
+      zify at h1 h2 h3 ⊢
+      nlinarith
+    refine Nat.le_of_mul_le_mul_right ?_ (show 0 < 2 * (m / 3) + 1 by omega)
+    have hR := prod_shift_step (fun t => 2 * (t / 3) + 1) m (m + 1)
+    rw [show m + (m + 1) = 2 * m + 1 by omega] at hR
+    rw [Finset.prod_range_succ, hR]
+    calc (2 * (m + 1) + 1) * ((∏ j ∈ range m, (2 * j + 1)) * (2 * m + 1)) * (2 * (m / 3) + 1)
+        = ((2 * m + 1) * ∏ j ∈ range m, (2 * j + 1)) * ((2 * m + 3) * (2 * (m / 3) + 1)) := by ring
+      _ ≤ _ := Nat.mul_le_mul ih hq
 
 private lemma primeToPart2_fac_lt_of_factor {k a v B : ℕ}
     (hfac : k.factorial = a * 2 ^ v) (hodd : ¬ 2 ∣ a) (hlt : a < B) :
     primeToPartAux 2 k.factorial < B := by
-  have huniq := (primeToPart_and_padicVal_unique le_rfl hodd hfac.symm).left
+  have huniq := (primeToPart_and_padicVal_unique le_rfl hodd hfac.symm).1
   omega
 
 private lemma primeToPart2_fac_lt_div3 {e : ℕ} (he : 8 ≤ e) :
@@ -365,50 +214,34 @@ private lemma primeToPart2_fac_lt_div3 {e : ℕ} (he : 8 ≤ e) :
   induction e using Nat.strong_induction_on with
   | ind e ih =>
     by_cases hlt16 : e < 16
-    · interval_cases e
-      · exact primeToPart2_fac_lt_of_factor (a := 315) (v := 7) (by decide) (by decide) (by decide)
-      · exact primeToPart2_fac_lt_of_factor (a := 2835) (v := 7) (by decide) (by decide)
-          (by decide)
-      · exact primeToPart2_fac_lt_of_factor (a := 14175) (v := 8) (by decide) (by decide)
-          (by decide)
-      · exact primeToPart2_fac_lt_of_factor (a := 155925) (v := 8) (by decide) (by decide)
-          (by decide)
-      · exact primeToPart2_fac_lt_of_factor (a := 467775) (v := 10) (by decide) (by decide)
-          (by decide)
-      · exact primeToPart2_fac_lt_of_factor (a := 6081075) (v := 10) (by decide) (by decide)
-          (by decide)
-      · exact primeToPart2_fac_lt_of_factor (a := 42567525) (v := 11) (by decide) (by decide)
-          (by decide)
-      · exact primeToPart2_fac_lt_of_factor (a := 638512875) (v := 11) (by decide) (by decide)
-          (by decide)
-    · set m := e / 2
-      have hm8 : 8 ≤ m := by omega
-      have hih := ih m (by omega) hm8
-      rcases Nat.even_or_odd' e with ⟨k, hek | hek⟩
-      · have he_eq : e = 2 * m := by omega
-        have h2m : 2 * m = m + m := by omega
-        rw [he_eq, primeToPart2_double_fac m, h2m, Finset.prod_range_add,
+    · have hok : ∀ i : Fin 8,
+          let p : ℕ × ℕ := match i with
+            | 0 => (315, 7) | 1 => (2835, 7) | 2 => (14175, 8) | 3 => (155925, 8)
+            | 4 => (467775, 10) | 5 => (6081075, 10) | 6 => (42567525, 11)
+            | 7 => (638512875, 11)
+          (i.val + 8).factorial = p.1 * 2 ^ p.2 ∧ ¬ 2 ∣ p.1 ∧
+            p.1 < ∏ j ∈ range (i.val + 8), (2 * (j / 3) + 1) := by decide
+      obtain ⟨h1, h2, h3⟩ := hok ⟨e - 8, by omega⟩
+      rw [show e - 8 + 8 = e by omega] at h1 h3
+      exact primeToPart2_fac_lt_of_factor h1 h2 h3
+    · let m := e / 2
+      have hih := ih m (by omega) (by omega)
+      have hpos : 0 < ∏ j ∈ range m, (2 * j + 1) :=
+        Nat.pos_of_ne_zero (Finset.prod_ne_zero_iff.mpr fun j _ => by omega)
+      rcases (by omega : e = 2 * m ∨ e = 2 * m + 1) with heq | heq
+      · rw [heq, primeToPart2_double_fac, show 2 * m = m + m by omega, Finset.prod_range_add,
           mul_comm (∏ j ∈ range m, (2 * j + 1))]
-        have hpos : 0 < ∏ j ∈ range m, (2 * j + 1) :=
-          Nat.pos_of_ne_zero (Finset.prod_ne_zero_iff.mpr fun j _ => by omega)
         exact Nat.mul_lt_mul_of_lt_of_le' hih (oddProd_le_div3_even m) hpos
-      · have he_eq : e = 2 * m + 1 := by omega
-        rw [he_eq, Nat.factorial_succ,
-          (padicVal_mul Nat.prime_two (by omega) (Nat.factorial_ne_zero _)).left,
-          primeToPart2_double_fac m]
-        have hodd : primeToPartAux 2 (2 * m + 1) = 2 * m + 1 :=
-          (primeToPart_and_padicVal_unique (v := 0) le_rfl
-            (fun ⟨t, ht⟩ => by omega) (by ring)).left
-        rw [hodd]
-        have h2m1 : 2 * m + 1 = m + (m + 1) := by omega
-        conv_rhs => rw [h2m1, Finset.prod_range_add]
-        have hL : (2 * m + 1) * ((∏ j ∈ range m, (2 * j + 1)) * primeToPartAux 2 m.factorial) =
-            primeToPartAux 2 m.factorial * ((2 * m + 1) * ∏ j ∈ range m, (2 * j + 1)) := by ring
-        rw [hL]
-        have hpos : 0 < (2 * m + 1) * ∏ j ∈ range m, (2 * j + 1) :=
-          Nat.mul_pos (by omega)
-            (Nat.pos_of_ne_zero (Finset.prod_ne_zero_iff.mpr fun j _ => by omega))
-        exact Nat.mul_lt_mul_of_lt_of_le' hih (oddProd_le_div3_odd (by omega)) hpos
+      · have hodd : primeToPartAux 2 (2 * m + 1) = 2 * m + 1 :=
+          (primeToPart_and_padicVal_unique (v := 0) le_rfl (by omega) (by ring)).1
+        rw [heq, Nat.factorial_succ,
+          (padicVal_mul Nat.prime_two (by omega) (Nat.factorial_ne_zero _)).1,
+          primeToPart2_double_fac, hodd]
+        conv_rhs => rw [show 2 * m + 1 = m + (m + 1) by omega, Finset.prod_range_add]
+        calc (2 * m + 1) * ((∏ j ∈ range m, (2 * j + 1)) * primeToPartAux 2 m.factorial)
+            = primeToPartAux 2 m.factorial * ((2 * m + 1) * ∏ j ∈ range m, (2 * j + 1)) := by ring
+          _ < _ := Nat.mul_lt_mul_of_lt_of_le' hih (oddProd_le_div3_odd (by omega))
+              (Nat.mul_pos (by omega) hpos)
 
 end OddPartPigeonhole
 
@@ -431,22 +264,17 @@ private lemma binary_e4_to_7_impossible {n e : ℕ} (he4 : 4 ≤ e) (he7 : e ≤
     (hn_ge : 6 * e + 5 ≤ n) (hdvd : e + 1 ∣ n + 1)
     (hquad : 9 * (n + 1) ^ 2 < 100 * (e - 1) * (n + 1 - e))
     (hpt1 : primeToPartAux 2 (sphereVol 2 n e) = 1) : False := by
-  have hkill : ∀ {n₀ e₀ a v : ℕ}, n = n₀ → e = e₀ → sphereVol 2 n₀ e₀ = a * 2 ^ v →
-      ¬ 2 ∣ a → 2 ≤ a → False := by
-    rintro n₀ e₀ a v rfl rfl hfac hodd ha2
-    exact primeToPart_ne_one_of_factor le_rfl hfac hodd ha2 hpt1
+  have hkill {n₀ e₀ a v : ℕ} (hn : n = n₀) (he : e = e₀) (hfac : sphereVol 2 n₀ e₀ = a * 2 ^ v)
+      (hodd : ¬ 2 ∣ a) (ha2 : 2 ≤ a) : False :=
+    primeToPart_ne_one_of_factor le_rfl (hn ▸ he ▸ hfac) hodd ha2 hpt1
   zify [show 1 ≤ e by omega, show e ≤ n + 1 by omega] at hquad hn_ge
-  interval_cases e
-  · norm_num at hquad hn_ge
-    nlinarith
-  · norm_num at hquad hn_ge
-    have hn39 : (n : ℤ) ≤ 39 := by nlinarith
+  interval_cases e <;> norm_num at hquad hn_ge
+  · nlinarith
+  · have : (n : ℤ) ≤ 39 := by nlinarith
     exact hkill (by omega : n = 35) rfl (a := 48021) (v := 3) (by decide) (by decide) (by decide)
-  · norm_num at hquad hn_ge
-    have hn47 : (n : ℤ) ≤ 47 := by nlinarith
+  · have : (n : ℤ) ≤ 47 := by nlinarith
     exact hkill (by omega : n = 41) rfl (a := 2679289) (v := 1) (by decide) (by decide) (by decide)
-  · norm_num at hquad hn_ge
-    have hn58 : (n : ℤ) ≤ 58 := by nlinarith
+  · have : (n : ℤ) ≤ 58 := by nlinarith
     rcases (by omega : n = 47 ∨ n = 55) with h | h
     · exact hkill h rfl (a := 147185) (v := 9) (by decide) (by decide) (by decide)
     · exact hkill h rfl (a := 920957) (v := 8) (by decide) (by decide) (by decide)
@@ -459,36 +287,21 @@ private lemma binary_n_quad_of_var {n e : ℕ} (he : 2 ≤ e) (hen : e ≤ n)
       Polynomial.C ((2 : ℚ) ^ e) * ∏ i : Fin e, (Polynomial.X - Polynomial.C (x i : ℚ))) :
     2 * ((n : ℚ) + 1) ^ 2 ≤
       3 * (e : ℚ) * ((e : ℚ) - 1) * (3 * ((n : ℚ) - (e : ℚ)) + ((e : ℚ) + 1)) := by
-  have hrat := (root_ratio_primePow Nat.prime_two he hx_mono hprod).ratio_p2 rfl
-  have hv := (lloyd_roots_vieta_and_var (by omega : 1 ≤ 2) (by omega) (by omega) hsplit).right
-  set x0 : ℚ := (x ⟨0, by omega⟩ : ℚ)
-  set xe : ℚ := (x ⟨e - 1, by omega⟩ : ℚ)
-  set μ : ℚ := (∑ i : Fin e, (x i : ℚ)) / (e : ℚ)
-  have hsym_q : x0 + xe = (n : ℚ) + 1 := by
-    dsimp only [x0, xe]
+  have hrat : (2 : ℚ) * (x ⟨0, by omega⟩ : ℚ) ≤ (x ⟨e - 1, by omega⟩ : ℚ) := by
+    exact_mod_cast (root_ratio_primePow Nat.prime_two he hx_mono hprod).ratio_p2 rfl
+  have hsym_q : (x ⟨0, by omega⟩ : ℚ) + (x ⟨e - 1, by omega⟩ : ℚ) = (n : ℚ) + 1 := by
     exact_mod_cast hsym
-  have hrat_q : 2 * x0 ≤ xe := by
-    dsimp only [x0, xe]
-    exact_mod_cast hrat
-  have hdiff : (n : ℚ) + 1 ≤ 3 * (xe - x0) := by linarith
-  have hsq : ((n : ℚ) + 1) ^ 2 ≤ 9 * (xe - x0) ^ 2 := by
-    have hnn : (0 : ℚ) ≤ (n : ℚ) + 1 := by positivity
-    nlinarith
-  have hcs : (xe - x0) ^ 2 / 2 ≤ ∑ i : Fin e, ((x i : ℚ) - μ) ^ 2 := by
-    have hsub : ({⟨0, by omega⟩, ⟨e - 1, by omega⟩} : Finset (Fin e)) ⊆ univ := subset_univ _
-    have hle := Finset.sum_le_sum_of_subset_of_nonneg hsub
-      (fun i _ _ => sq_nonneg ((x i : ℚ) - μ))
-    have hne0e : (⟨0, by omega⟩ : Fin e) ≠ ⟨e - 1, by omega⟩ := by
-      intro h
-      have hval := congr_arg Fin.val h
-      dsimp only at hval
-      omega
-    rw [Finset.sum_pair hne0e] at hle
-    nlinarith [sq_nonneg ((xe - μ) + (x0 - μ))]
+  have hv := (lloyd_roots_vieta_and_var (by omega : 1 ≤ 2) (by omega) (by omega) hsplit).2
+  set μ : ℚ := (∑ i : Fin e, (x i : ℚ)) / (e : ℚ)
+  have hle := Finset.sum_le_sum_of_subset_of_nonneg
+    (subset_univ ({⟨0, by omega⟩, ⟨e - 1, by omega⟩} : Finset (Fin e)))
+    fun i _ _ => sq_nonneg ((x i : ℚ) - μ)
+  rw [Finset.sum_pair (Fin.ne_of_val_ne (show (0 : ℕ) ≠ e - 1 by omega))] at hle
   have hvar48 : 48 * ∑ i : Fin e, ((x i : ℚ) - μ) ^ 2 =
       4 * (e : ℚ) * ((e : ℚ) - 1) * (3 * ((n : ℚ) - (e : ℚ)) + ((e : ℚ) + 1)) := by
     cast_linarith [hv]
-  linarith
+  nlinarith [sq_nonneg (((x ⟨e - 1, by omega⟩ : ℚ) - μ) + ((x ⟨0, by omega⟩ : ℚ) - μ)),
+    show (0 : ℚ) ≤ (n : ℚ) + 1 by positivity]
 
 private lemma binary_quad_of_oddPart_lt {n e k : ℕ} (he : 2 ≤ e) (hk : 1 ≤ k)
     {x : Fin e → ℕ} (hx_mono : StrictMono x) (hx_pos : ∀ i : Fin e, 1 ≤ x i)
@@ -498,35 +311,21 @@ private lemma binary_quad_of_oddPart_lt {n e k : ℕ} (he : 2 ≤ e) (hk : 1 ≤
       ((e - 1 : ℕ) : ℚ) * ((n + 1 - e : ℕ) : ℚ))
     (hodd_lt : primeToPartAux 2 e.factorial < ∏ i ∈ range e, (2 * (i / k) + 1)) :
     (2 ^ k - 1) ^ 2 * (n + 1) ^ 2 < 4 * (2 ^ k + 1) ^ 2 * (e - 1) * (n + 1 - e) := by
-  have hrat := binary_oddPart_pigeonhole he hk hx_mono hx_pos hprod hodd_lt
   have hrat_q : ((2 ^ k : ℕ) : ℚ) * (x ⟨0, by omega⟩ : ℚ) ≤ (x ⟨e - 1, by omega⟩ : ℚ) := by
-    exact_mod_cast hrat
+    exact_mod_cast binary_oddPart_pigeonhole he hk hx_mono hx_pos hprod hodd_lt
   have hsym_q : (x ⟨0, by omega⟩ : ℚ) + (x ⟨e - 1, by omega⟩ : ℚ) = ((n + 1 : ℕ) : ℚ) := by
     exact_mod_cast hsym
   have h1r : 1 ≤ 2 ^ k := Nat.one_le_pow k 2 (by decide)
   set r : ℚ := ((2 ^ k : ℕ) : ℚ)
   set s : ℚ := (x ⟨e - 1, by omega⟩ : ℚ) - ((n + 1 : ℕ) : ℚ) / 2
+  have hr1 : (1 : ℚ) ≤ r := Nat.one_le_cast.mpr h1r
   have hs_ge : (r - 1) * ((n + 1 : ℕ) : ℚ) ≤ 2 * (r + 1) * s := by
-    have hrm : r * (x ⟨0, by omega⟩ : ℚ) + r * (x ⟨e - 1, by omega⟩ : ℚ) =
-        r * ((n + 1 : ℕ) : ℚ) := by
-      rw [← mul_add, hsym_q]
-    simp only [s]
-    linarith
-  have hr1_nn : (0 : ℚ) ≤ r - 1 := by
-    have h1 : (1 : ℚ) ≤ r := by
-      dsimp only [r]
-      exact_mod_cast h1r
-    linarith
-  have hsq : ((r - 1) * ((n + 1 : ℕ) : ℚ)) ^ 2 ≤ (2 * (r + 1) * s) ^ 2 := by
-    have hnn : (0 : ℚ) ≤ (r - 1) * ((n + 1 : ℕ) : ℚ) := by positivity
+    dsimp only [s]
     nlinarith
   have hq_lt : (r - 1) ^ 2 * ((n + 1 : ℕ) : ℚ) ^ 2 <
       4 * (r + 1) ^ 2 * ((e - 1 : ℕ) : ℚ) * ((n + 1 - e : ℕ) : ℚ) := by
-    have hrp : (0 : ℚ) < 4 * (r + 1) ^ 2 := by positivity
-    have hmul : 4 * (r + 1) ^ 2 * s ^ 2 <
-        4 * (r + 1) ^ 2 * (((e - 1 : ℕ) : ℚ) * ((n + 1 - e : ℕ) : ℚ)) :=
-      mul_lt_mul_of_pos_left hcent hrp
-    linarith
+    have hmul := mul_lt_mul_of_pos_left hcent (show (0 : ℚ) < 4 * (r + 1) ^ 2 by positivity)
+    nlinarith [show (0 : ℚ) ≤ (r - 1) * ((n + 1 : ℕ) : ℚ) by positivity]
   have hcast : (((2 ^ k - 1) ^ 2 * (n + 1) ^ 2 : ℕ) : ℚ) <
       (((4 * (2 ^ k + 1) ^ 2 * (e - 1) * (n + 1 - e) : ℕ) : ℚ)) := by
     push_cast [Nat.cast_sub h1r]
@@ -542,7 +341,7 @@ lemma binary_perfectCode_classification {α : Type u} [Fintype α] [DecidableEq 
   have hq2 : 2 ≤ Fintype.card α := by omega
   obtain ⟨x, hx_mono, hx_rng, _, hsplit⟩ := lloyd_theorem hq2 (by omega) (by omega) hC
   rw [hq] at hsplit
-  have hx_pos : ∀ i : Fin e, 1 ≤ x i := fun i => (hx_rng i).left
+  have hx_pos : ∀ i : Fin e, 1 ≤ x i := fun i => (hx_rng i).1
   have hprod := primePow_lloyd_prod_primeToPart Nat.prime_two (f := 1) (by simpa using hq)
     hC (by simpa using hsplit)
   have hsym := binary_lloyd_roots_symm (by omega) (by omega) hx_mono hsplit
@@ -551,8 +350,7 @@ lemma binary_perfectCode_classification {α : Type u} [Fintype α] [DecidableEq 
     (by simpa using hq) hC
   have hpt1 : primeToPartAux 2 (sphereVol 2 n e) = 1 := by
     rw [pow_one] at hvol
-    rw [hvol]
-    exact (padicVal_pow_self le_rfl).left
+    simpa [hvol] using (padicVal_pow_self (p := 2) (k := s) le_rfl).1
   -- Dispatch by radius `e = 2`, `e = 3`, `4 ≤ e ≤ 7`, and `e ≥ 8`.
   by_cases he2 : e = 2
   · exfalso
@@ -565,35 +363,31 @@ lemma binary_perfectCode_classification {α : Type u} [Fintype α] [DecidableEq 
       have hq_var := binary_n_quad_of_var (by omega) (by omega) hx_mono hprod hsym hsplit
       have hn_le23 : n ≤ 23 := by
         norm_num at hq_var
-        have hq_le : (n : ℚ) ≤ 23 := by nlinarith
-        exact_mod_cast hq_le
+        exact_mod_cast (by nlinarith : (n : ℚ) ≤ 23)
       have hn23 : n = 23 := binary_e3_eq_23 (by omega) hn_le23 hdvd hpt1
       subst hn23
       exact ⟨rfl, rfl, card_of_perfectCode_sphereVol_pow (q := 2) (s := 11) (k := 12)
         hq hC (by decide) rfl⟩
     · exfalso
       have he4 : 4 ≤ e := by omega
-      have hn_ge : 6 * e + 5 ≤ n :=
-        binary_roots_gaps_and_n_ge he4 hn hx_mono hsplit
+      have hn_ge : 6 * e + 5 ≤ n := binary_roots_gaps_and_n_ge he4 hn hx_mono hsplit
       have hcent := binary_root_centered_bound (by omega) (by omega) hx_mono hsplit
       by_cases he_le7 : e ≤ 7
       · have hodd_lt : primeToPartAux 2 e.factorial < ∏ i ∈ range e, (2 * (i / 2) + 1) := by
-          interval_cases e
-          · exact primeToPart2_fac_lt_of_factor (a := 3) (v := 3)
-              (by decide) (by decide) (by decide)
-          · exact primeToPart2_fac_lt_of_factor (a := 15) (v := 3)
-              (by decide) (by decide) (by decide)
-          · exact primeToPart2_fac_lt_of_factor (a := 45) (v := 4)
-              (by decide) (by decide) (by decide)
-          · exact primeToPart2_fac_lt_of_factor (a := 315) (v := 4)
-              (by decide) (by decide) (by decide)
+          have hok : ∀ i : Fin 4,
+              let p : ℕ × ℕ := match i with
+                | 0 => (3, 3) | 1 => (15, 3) | 2 => (45, 4) | 3 => (315, 4)
+              (i.val + 4).factorial = p.1 * 2 ^ p.2 ∧ ¬ 2 ∣ p.1 ∧
+                p.1 < ∏ j ∈ range (i.val + 4), (2 * (j / 2) + 1) := by decide
+          obtain ⟨h1, h2, h3⟩ := hok ⟨e - 4, by omega⟩
+          rw [show e - 4 + 4 = e by omega] at h1 h3
+          exact primeToPart2_fac_lt_of_factor h1 h2 h3
         have hquad := binary_quad_of_oddPart_lt (k := 2) (by omega) (by omega) hx_mono
           hx_pos hprod hsym hcent hodd_lt
         norm_num at hquad
         exact binary_e4_to_7_impossible he4 he_le7 hn_ge hdvd hquad hpt1
-      · have he8 : 8 ≤ e := by omega
-        have hquad := binary_quad_of_oddPart_lt (k := 3) (by omega) (by omega) hx_mono
-          hx_pos hprod hsym hcent (primeToPart2_fac_lt_div3 he8)
+      · have hquad := binary_quad_of_oddPart_lt (k := 3) (by omega) (by omega) hx_mono
+          hx_pos hprod hsym hcent (primeToPart2_fac_lt_div3 (by omega))
         norm_num at hquad
         obtain ⟨d, rfl⟩ : ∃ d, n = 6 * e + 5 + d := ⟨n - (6 * e + 5), by omega⟩
         zify [show 1 ≤ e by omega, show e ≤ 6 * e + 5 + d + 1 by omega] at hquad

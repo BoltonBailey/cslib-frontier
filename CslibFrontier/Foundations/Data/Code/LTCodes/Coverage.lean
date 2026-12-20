@@ -75,77 +75,61 @@ private theorem rippleRunFrom_complete_of_full_ripple {K N : ℕ} (τ : Fin N �
     {fin : RippleState K} (hfin : fin ∈ (rippleRunFrom τ t m st).support)
     {s : Fin K} (hs : t ≤ s.val) : (fin.histRipple s).Nonempty := by
   induction m generalizing t st with
-  | zero =>
-    have := s.isLt
-    omega
+  | zero => omega
   | succ m ih =>
-    rw [rippleRunFrom, PMF.mem_support_bind_iff] at hfin
-    obtain ⟨st₁, hst₁, hfin₁⟩ := hfin
-    have hUcard : (Finset.univ \ st.processed).card = m + 1 := by
+    obtain ⟨st₁, hst₁, hfin₁⟩ := (PMF.mem_support_bind_iff _ _ _).mp hfin
+    have hUne : (Finset.univ \ st.processed).Nonempty := Finset.card_pos.mp (by
       rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, Fintype.card_fin]
-      omega
-    have hUne : (Finset.univ \ st.processed).Nonempty := Finset.card_pos.mp (by omega)
-    unfold rippleStepPMF at hst₁
-    simp only [hUne, ↓reduceDIte, PMF.mem_support_map_iff] at hst₁
+      omega)
+    simp only [rippleStepPMF, hUne, ↓reduceDIte, PMF.mem_support_map_iff] at hst₁
     obtain ⟨y, hy, rfl⟩ := hst₁
     set arr := (Finset.univ.filter fun j : Fin N => (τ j).val = t).image y
-    have harrU : arr ⊆ Finset.univ \ st.processed := fun z hz => by
-      obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp hz
-      exact (mem_support_uniformOfFinset_iff _ _).mp
+    have harrU : arr ⊆ Finset.univ \ st.processed := Finset.image_subset_iff.mpr fun j _ =>
+      (mem_support_uniformOfFinset_iff _ _).mp
         ((Cslib.Probability.PMF.mem_support_pi_iff _ y).mp hy j)
     have hR_eq : st.ripplePre ∪ arr = Finset.univ \ st.processed := by
-      rw [hfull]
-      exact Finset.union_eq_left.mpr harrU
+      rwa [hfull, Finset.union_eq_left]
     rcases eq_or_lt_of_le hs with hts | hts
     · rw [rippleRunFrom_preserves_hist τ (t + 1) m _ (s₀ := s) (by omega) hfin₁,
         rippleUpdate_histRipple_eq, show s = ⟨t, by omega⟩ from Fin.ext hts.symm]
       simp [show t < K by omega, hR_eq, hUne]
-    · have hst₁_Pc : (rippleUpdate t st arr).processed.card = t + 1 :=
+    · exact ih (t + 1) _ (by omega)
         (rippleUpdate_inv_of_subset t st arr hPc (hfull ▸ Finset.Subset.rfl) hUne harrU).1
-      have hst₁_full : (rippleUpdate t st arr).ripplePre =
-          Finset.univ \ (rippleUpdate t st arr).processed := by
-        rw [rippleUpdate_processed_eq, rippleUpdate_ripplePre_eq]
-        have hRne : (st.ripplePre ∪ arr).Nonempty := hR_eq ▸ hUne
-        simp only [hRne, ↓reduceDIte]
-        have hx : (st.ripplePre ∪ arr).min' hRne = (Finset.univ \ st.processed).min' hUne := by
-          simp only [hR_eq]
-        rw [hx, hR_eq]
-        ext z
-        simp only [Finset.mem_erase, Finset.mem_sdiff, Finset.mem_univ, Finset.mem_insert,
-          true_and]
-        tauto
-      exact ih (t + 1) _ (by omega) hst₁_Pc hst₁_full hfin₁ (by omega)
+        (by simp [rippleUpdate_processed_eq, rippleUpdate_ripplePre_eq, hR_eq, hUne,
+          Finset.sdiff_insert])
+        hfin₁ (by omega)
 
-/-- Coverage monotonicity: once `i ∈ st.processed ∨ i ∈ st.ripplePre`, it stays covered forever. -/
-private theorem rippleRunFrom_covered_mono {K N : ℕ} (τ : Fin N → Fin K) (t m : ℕ)
-    (st : RippleState K) {i : Fin K} (hcov : i ∈ st.processed ∨ i ∈ st.ripplePre)
-    {fin : RippleState K} (hfin : fin ∈ (rippleRunFrom τ t m st).support) :
-    i ∈ fin.processed ∨ i ∈ fin.ripplePre := by
+/-- Single-step coverage preservation: any element in `processed`, `ripplePre`, or `arr` remains
+covered after `rippleUpdate`. -/
+private theorem covered_rippleUpdate {K : ℕ} (t : ℕ) (st : RippleState K) (arr : Finset (Fin K))
+    {i : Fin K} (hi : i ∈ st.processed ∨ i ∈ st.ripplePre ∪ arr) :
+    i ∈ (rippleUpdate t st arr).processed ∨ i ∈ (rippleUpdate t st arr).ripplePre := by
+  rw [rippleUpdate_processed_eq, rippleUpdate_ripplePre_eq]
+  split_ifs with hR hU
+  · simp only [Finset.mem_insert, Finset.mem_erase]
+    tauto
+  · exact Or.inl (Finset.mem_insert_of_mem (hi.resolve_right fun hr => hR ⟨i, hr⟩))
+  · exact Or.inl (hi.resolve_right fun hr => hR ⟨i, hr⟩)
+
+/-- Coverage monotonicity: once `i ∈ st.processed ∨ i ∈ st.ripplePre`, the probability that `i`
+is uncovered after `m` steps is zero. -/
+private theorem rippleRunFrom_uncovered_eq_zero {K N : ℕ} (τ : Fin N → Fin K) (t m : ℕ)
+    (st : RippleState K) {i : Fin K} (hcov : i ∈ st.processed ∨ i ∈ st.ripplePre) :
+    (rippleRunFrom τ t m st).toOuterMeasure {st' | i ∉ st'.processed ∧ i ∉ st'.ripplePre} = 0 := by
+  refine Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+    fun fin hfin h => ?_
+  suffices i ∈ fin.processed ∨ i ∈ fin.ripplePre from this.elim h.1 h.2
   induction m generalizing t st with
   | zero =>
     simp only [rippleRunFrom, PMF.mem_support_pure_iff] at hfin
     rwa [hfin]
   | succ m ih =>
-    rw [rippleRunFrom, PMF.mem_support_bind_iff] at hfin
-    obtain ⟨st₁, hst₁, hfin₁⟩ := hfin
+    obtain ⟨st₁, hst₁, hfin₁⟩ := (PMF.mem_support_bind_iff _ _ _).mp hfin
     refine ih (t + 1) st₁ ?_ hfin₁
-    unfold rippleStepPMF at hst₁
-    split_ifs at hst₁ with hU
-    · rw [PMF.mem_support_map_iff] at hst₁
-      obtain ⟨y, _, rfl⟩ := hst₁
-      set arr := (Finset.univ.filter fun j : Fin N => (τ j).val = t).image y
-      rw [rippleUpdate_processed_eq, rippleUpdate_ripplePre_eq]
-      by_cases hR : (st.ripplePre ∪ arr).Nonempty
-      · simp only [hR, ↓reduceDIte]
-        rcases hcov with hp | hr
-        · exact Or.inl (Finset.mem_insert_of_mem hp)
-        · by_cases hx : i = (st.ripplePre ∪ arr).min' hR
-          · exact Or.inl (hx ▸ Finset.mem_insert_self _ _)
-          · exact Or.inr (Finset.mem_erase.mpr ⟨hx, Finset.mem_union_left _ hr⟩)
-      · simp only [hR, hU, ↓reduceDIte]
-        rcases hcov with hp | hr
-        · exact Or.inl (Finset.mem_insert_of_mem hp)
-        · exact absurd ⟨i, Finset.mem_union_left _ hr⟩ hR
+    simp only [rippleStepPMF] at hst₁
+    split_ifs at hst₁
+    · obtain ⟨y, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hst₁
+      exact covered_rippleUpdate t st _ (hcov.imp_right (Finset.mem_union_left _))
     · rw [PMF.mem_support_pure_iff] at hst₁
       rwa [hst₁]
 
@@ -156,68 +140,22 @@ private theorem prob_avoid_target_step {K N : ℕ} (τ : Fin N → Fin K) (t : �
       {y | ∀ j : Fin N, (τ j).val = t → y j ≠ i}).toReal =
       ∏ j : Fin N, if (τ j).val = t then 1 - (1 : ℝ) / (U.card : ℝ) else 1 := by
   classical
-  have hind (y : Fin N → Fin K) :
+  rw [Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
+  simp_rw [show ∀ y : Fin N → Fin K,
       (if y ∈ {y : Fin N → Fin K | ∀ j : Fin N, (τ j).val = t → y j ≠ i} then (1 : ℝ) else 0) =
-        ∏ j : Fin N, if (τ j).val = t → y j ≠ i then (1 : ℝ) else 0 := by
+        ∏ j : Fin N, if (τ j).val = t → y j ≠ i then (1 : ℝ) else 0 from fun y => by
     rw [Fintype.prod_boole]
     simp only [Set.mem_ofPred_eq]
-    by_cases h : ∀ j : Fin N, (τ j).val = t → y j ≠ i <;> simp [h]
-  rw [Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
-  simp_rw [hind]
+    by_cases h : ∀ j : Fin N, (τ j).val = t → y j ≠ i <;> simp [h]]
   rw [Cslib.Probability.PMF.sum_pi_mul_prod
     (f := fun j yj => if (τ j).val = t → yj ≠ i then (1 : ℝ) else 0)]
   refine Finset.prod_congr rfl fun j _ => ?_
   by_cases hjt : (τ j).val = t
-  · simp only [hjt, true_imp_iff, ↓reduceIte]
-    have hne : (∑ a : Fin K, (uniformOfFinset U hU a).toReal * if a ≠ i then (1 : ℝ) else 0) =
-        1 - (uniformOfFinset U hU i).toReal := by
-      have htot := Cslib.Probability.PMF.sum_toReal (uniformOfFinset U hU)
-      have hsplit : ∑ a : Fin K, (uniformOfFinset U hU a).toReal =
-          (uniformOfFinset U hU i).toReal +
-            ∑ a ∈ Finset.univ.erase i, (uniformOfFinset U hU a).toReal :=
-        (Finset.add_sum_erase _ _ (Finset.mem_univ i)).symm
-      have hfilt : ∑ a : Fin K, (uniformOfFinset U hU a).toReal * (if a ≠ i then (1 : ℝ) else 0) =
-          ∑ a ∈ Finset.univ.erase i, (uniformOfFinset U hU a).toReal := by
-        simp_rw [mul_ite, mul_one, mul_zero]
-        rw [← Finset.sum_filter]
-        exact Finset.sum_congr (by
-          ext a
-          simp [Finset.mem_erase]) fun _ _ => rfl
-      linarith
-    rw [hne, uniformOfFinset_apply]
-    simp only [hiU, ↓reduceIte, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast, one_div]
+  · simp only [hjt, true_imp_iff, ↓reduceIte, mul_ite, mul_one, mul_zero]
+    rw [← Finset.sum_filter, Finset.filter_ne', Finset.sum_erase_eq_sub (Finset.mem_univ i),
+      Cslib.Probability.PMF.sum_toReal, uniformOfFinset_apply]
+    simp only [hiU, ↓reduceIte, ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]
   · simp only [hjt, false_implies, ↓reduceIte, mul_one, Cslib.Probability.PMF.sum_toReal]
-
-/-- Helper: hitting `i` in `arr` guarantees `i` is covered after `rippleUpdate`. -/
-private theorem covered_after_hit {K : ℕ} (t : ℕ) (st : RippleState K) {arr : Finset (Fin K)}
-    {i : Fin K} (hi : i ∈ arr) :
-    i ∈ (rippleUpdate t st arr).processed ∨ i ∈ (rippleUpdate t st arr).ripplePre := by
-  rw [rippleUpdate_processed_eq, rippleUpdate_ripplePre_eq]
-  have hR : (st.ripplePre ∪ arr).Nonempty := ⟨i, Finset.mem_union_right _ hi⟩
-  simp only [hR, ↓reduceDIte]
-  by_cases hx : i = (st.ripplePre ∪ arr).min' hR
-  · exact Or.inl (hx ▸ Finset.mem_insert_self _ _)
-  · exact Or.inr (Finset.mem_erase.mpr ⟨hx, Finset.mem_union_right _ hi⟩)
-
-/-- Helper: combining step-`t` avoidance with the inductive bound over `[t + 1, t + 1 + m)`. -/
-private theorem prod_avoid_step_combine {K N : ℕ} (τ : Fin N → Fin K) (t m : ℕ) :
-    (∏ j : Fin N, if (τ j).val = t then 1 - (1 : ℝ) / ((K - t : ℕ) : ℝ) else 1) *
-      (∏ j : Fin N, if t + 1 ≤ (τ j).val ∧ (τ j).val < t + 1 + m then
-        1 - (1 : ℝ) / ((K - (τ j).val : ℕ) : ℝ) else 1) =
-      ∏ j : Fin N, if t ≤ (τ j).val ∧ (τ j).val < t + (m + 1) then
-        1 - (1 : ℝ) / ((K - (τ j).val : ℕ) : ℝ) else 1 := by
-  rw [← Finset.prod_mul_distrib]
-  refine Finset.prod_congr rfl fun j _ => ?_
-  by_cases hjt : (τ j).val = t
-  · have h1 : ¬ (t + 1 ≤ t ∧ t < t + 1 + m) := by omega
-    have h2 : t ≤ t ∧ t < t + (m + 1) := by omega
-    simp only [hjt, h1, h2, and_self, ↓reduceIte, mul_one]
-  · by_cases hlt : t + 1 ≤ (τ j).val ∧ (τ j).val < t + 1 + m
-    · have h2 : t ≤ (τ j).val ∧ (τ j).val < t + (m + 1) := by omega
-      simp only [hjt, hlt, h2, ↓reduceIte, one_mul]
-    · have h2 : ¬ (t ≤ (τ j).val ∧ (τ j).val < t + (m + 1)) := by omega
-      simp only [hjt, hlt, h2, ↓reduceIte, one_mul]
 
 /-- Conditioned on `τ`, the probability that input `i` remains uncovered after `m` steps starting at
 `t` is at most `∏_{j : t ≤ τ j < t + m} (1 - 1 / (K - τ j))`. -/
@@ -235,59 +173,42 @@ private theorem rippleRunFrom_uncovered_le {K N : ℕ} (τ : Fin N → Fin K) (t
     exact Cslib.Probability.PMF.toOuterMeasure_toReal_le_one _ _
   | succ m ih =>
     by_cases hcov : i ∈ st.processed ∨ i ∈ st.ripplePre
-    · rw [Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun fin hfin
-        (h : i ∉ fin.processed ∧ i ∉ fin.ripplePre) =>
-        (rippleRunFrom_covered_mono τ t (m + 1) st hcov hfin).elim h.1 h.2, ENNReal.toReal_zero]
-      exact Finset.prod_nonneg fun j _ => by
-        split_ifs
-        · exact sub_nonneg.mpr ((div_le_one (by
-            exact_mod_cast (by
-              have := (τ j).isLt
-              omega : 0 < K - (τ j).val))).mpr
-            (by
-              exact_mod_cast (by
-                have := (τ j).isLt
-                omega : 1 ≤ K - (τ j).val)))
-        · norm_num
+    · rw [rippleRunFrom_uncovered_eq_zero τ t (m + 1) st hcov, ENNReal.toReal_zero]
+      refine Finset.prod_nonneg fun j _ => ?_
+      split_ifs
+      · exact sub_nonneg.mpr (div_le_one_of_le₀
+          (by exact_mod_cast Nat.sub_pos_of_lt (τ j).isLt) (Nat.cast_nonneg _))
+      · exact zero_le_one
     · push Not at hcov
       have hUcard : (Finset.univ \ st.processed).card = K - t := by
         rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, Fintype.card_fin]
         omega
       have hUne : (Finset.univ \ st.processed).Nonempty := Finset.card_pos.mp (by omega)
       have hiU : i ∈ Finset.univ \ st.processed := Finset.mem_sdiff.mpr ⟨Finset.mem_univ i, hcov.1⟩
-      rw [rippleRunFrom, rippleStepPMF]
-      simp only [hUne, ↓reduceDIte, PMF.bind_map]
-      refine (toOuterMeasure_bind_toReal_le _ _ _ (fun y =>
-          (if y ∈ {y : Fin N → Fin K | ∀ j : Fin N, (τ j).val = t → y j ≠ i}
-            then (1 : ℝ) else 0) * ∏ j : Fin N,
-              if t + 1 ≤ (τ j).val ∧ (τ j).val < t + 1 + m then
-                1 - (1 : ℝ) / ((K - (τ j).val : ℕ) : ℝ) else 1) fun y hy => ?_).trans
-        (le_of_eq ?_)
+      set E : Set (Fin N → Fin K) := {y | ∀ j : Fin N, (τ j).val = t → y j ≠ i}
+      set Q : ℝ := ∏ j : Fin N, if t + 1 ≤ (τ j).val ∧ (τ j).val < t + 1 + m then
+        1 - (1 : ℝ) / ((K - (τ j).val : ℕ) : ℝ) else 1
+      simp only [rippleRunFrom, rippleStepPMF, hUne, ↓reduceDIte, PMF.bind_map]
+      refine (toOuterMeasure_bind_toReal_le _ _ _ (fun y => (if y ∈ E then (1 : ℝ) else 0) * Q)
+        fun y hy => ?_).trans (le_of_eq ?_)
       · set arr := (Finset.univ.filter fun j : Fin N => (τ j).val = t).image y
-        have harrU : arr ⊆ Finset.univ \ st.processed := fun z hz => by
-          obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp hz
-          exact (mem_support_uniformOfFinset_iff _ _).mp
+        have harrU : arr ⊆ Finset.univ \ st.processed := Finset.image_subset_iff.mpr fun j _ =>
+          (mem_support_uniformOfFinset_iff _ _).mp
             ((Cslib.Probability.PMF.mem_support_pi_iff _ y).mp hy j)
         split_ifs with hav
-        · rw [one_mul]
-          have hinv := rippleUpdate_inv_of_subset t st arr hPc hRU hUne harrU
-          exact ih (t + 1) _ (by omega) hinv.1 hinv.2
-        · rw [zero_mul]
-          simp only [Set.mem_ofPred_eq, not_forall, not_not] at hav
-          obtain ⟨j, hjt, hjy⟩ := hav
-          have hi_cov₁ := covered_after_hit t st (arr := arr)
-            (Finset.mem_image.mpr ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ j, hjt⟩, hjy⟩)
-          dsimp only [Function.comp_apply]
-          rw [Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun fin hfin
-            (h : i ∉ fin.processed ∧ i ∉ fin.ripplePre) =>
-            (rippleRunFrom_covered_mono τ (t + 1) m _ hi_cov₁ hfin).elim h.1 h.2,
+        · have hinv := rippleUpdate_inv_of_subset t st arr hPc hRU hUne harrU
+          simpa only [one_mul, Function.comp_apply] using ih (t + 1) _ (by omega) hinv.1 hinv.2
+        · obtain ⟨j, hjt, hjy⟩ := by
+            simpa only [E, Set.mem_ofPred_eq, not_forall, not_not] using hav
+          rw [zero_mul, Function.comp_apply,
+            rippleRunFrom_uncovered_eq_zero τ (t + 1) m _ (covered_rippleUpdate t st arr (Or.inr
+              (Finset.mem_union_right _
+                (Finset.mem_image.mpr ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ j, hjt⟩, hjy⟩)))),
             ENNReal.toReal_zero]
       · simp_rw [← mul_assoc]
-        rw [← Finset.sum_mul,
-          ← Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite _
-            {y : Fin N → Fin K | ∀ j : Fin N, (τ j).val = t → y j ≠ i},
-          prob_avoid_target_step τ t hUne hiU, hUcard]
-        exact prod_avoid_step_combine τ t m
+        rw [← Finset.sum_mul, ← Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite,
+          prob_avoid_target_step τ t hUne hiU, hUcard, ← Finset.prod_mul_distrib]
+        exact Finset.prod_congr rfl fun j _ => by split_ifs <;> (first | omega | simp_all)
 
 /-- Exact equality relating the `releaseTimePMF` coverage expectation to `ltCoverageProb`. -/
 private theorem sum_releaseTimePMF_cov_eq {K L : ℕ} (hK : 1 ≤ K) (hL : 1 ≤ L) (hLK : L ≤ K)
@@ -296,99 +217,79 @@ private theorem sum_releaseTimePMF_cov_eq {K L : ℕ} (hK : 1 ≤ K) (hL : 1 ≤
       if r.val < K - L + 1 then 1 - (1 : ℝ) / ((K - r.val : ℕ) : ℝ) else 1) =
       1 - ltCoverageProb K
         (fun d => if h : d ∈ Finset.Icc 1 K then (μ ⟨d, h⟩).toReal else 0) L := by
-  set w : ℕ → ℝ := fun d => if h : d ∈ Finset.Icc 1 K then (μ ⟨d, h⟩).toReal else 0
   have h1 : (∑ r : Fin K, (releaseTimePMF hK μ r).toReal *
       if r.val < K - L + 1 then 1 - (1 : ℝ) / ((K - r.val : ℕ) : ℝ) else 1) =
       1 - ∑ r : Fin K, if r.val < K - L + 1 then
         (releaseTimePMF hK μ r).toReal / ((K - r.val : ℕ) : ℝ) else 0 := by
     conv_rhs => rw [← Cslib.Probability.PMF.sum_toReal (releaseTimePMF hK μ),
       ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun r _ => ?_
-    split_ifs <;> ring
-  rw [h1, ltCoverageProb_eq_sum_release w hL hLK]
+    exact Finset.sum_congr rfl fun r _ => by split_ifs <;> ring
+  rw [h1, ltCoverageProb_eq_sum_release _ hL hLK]
   congr 1
-  have hsplit : (∑ r : Fin K, if r.val < K - L + 1 then
-        (releaseTimePMF hK μ r).toReal / ((K - r.val : ℕ) : ℝ) else 0) =
-      (releaseTimePMF hK μ ⟨0, hK⟩).toReal / (K : ℝ) +
-        ∑ r ∈ Finset.univ.erase (⟨0, hK⟩ : Fin K), if r.val < K - L + 1 then
-          (releaseTimePMF hK μ r).toReal / ((K - r.val : ℕ) : ℝ) else 0 := by
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (⟨0, hK⟩ : Fin K))]
-    simp [show 0 < K - L + 1 by omega]
-  rw [hsplit, releaseTimePMF_zero_toReal hK μ]
-  have hw1 : w 1 = (μ ⟨1, Finset.mem_Icc.mpr ⟨le_rfl, hK⟩⟩).toReal := by
-    simp [w, Finset.mem_Icc, hK]
-  rw [hw1]
+  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (⟨0, hK⟩ : Fin K)),
+    dite_eq_left (Finset.mem_Icc.mpr ⟨le_rfl, hK⟩)]
+  simp only [show 0 < K - L + 1 by omega, ↓reduceIte, Nat.sub_zero,
+    releaseTimePMF_zero_toReal hK μ]
   congr 1
   rw [← Finset.sum_filter]
-  refine Finset.sum_bij (fun r _ => K - r.val) ?_ ?_ ?_ ?_
-  · intro r hr
-    simp only [Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, and_true] at hr
-    have hpos : 1 ≤ r.val := Nat.pos_of_ne_zero fun h => hr.1 (Fin.ext h)
-    exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩
-  · intro r₁ _ r₂ _ heq
-    have := r₁.isLt
-    have := r₂.isLt
-    exact Fin.ext (by omega)
-  · intro m hm
-    have hm' := Finset.mem_Icc.mp hm
-    refine ⟨⟨K - m, by omega⟩, ?_, by
-      dsimp
-      omega⟩
+  have hmem (r : Fin K) :
+      r ∈ (Finset.univ.erase ⟨0, hK⟩).filter (fun r : Fin K => r.val < K - L + 1) ↔
+        1 ≤ r.val ∧ r.val < K - L + 1 := by
     simp only [Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, and_true, ne_eq, Fin.ext_iff]
     omega
-  · intro r hr
-    simp only [Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, and_true] at hr
-    have hpos : 1 ≤ r.val := Nat.pos_of_ne_zero fun h => hr.1 (Fin.ext h)
-    rw [releaseTimePMF_succ_toReal hK μ hpos]
+  refine Finset.sum_bij (fun r _ => K - r.val)
+    (fun r hr => by
+      have := (hmem r).mp hr
+      exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩)
+    (fun r₁ _ r₂ _ h => Fin.ext (by omega))
+    (fun m hm => by
+      have := Finset.mem_Icc.mp hm
+      let r : Fin K := ⟨K - m, by omega⟩
+      have hr : r.val = K - m := rfl
+      exact ⟨r, (hmem r).mpr ⟨by omega, by omega⟩, by omega⟩)
+    (fun r hr => by rw [releaseTimePMF_succ_toReal hK μ ((hmem r).mp hr).1])
 
 /-- Per-schedule late-failure bound via union bound over uncovered indices at step `K - L + 1`. -/
 private theorem late_fail_per_tau_le {K N L : ℕ} (hL : 1 ≤ L) (hLK : L ≤ K) (τ : Fin N → Fin K) :
     ((rippleRunFrom τ 0 K (rippleInit K)).toOuterMeasure
       {fin | ∃ s : Fin K, K - L < s.val ∧ ¬ (fin.histRipple s).Nonempty}).toReal ≤
-      ∑ _i : Fin K, ∏ j : Fin N,
+      (K : ℝ) * ∏ j : Fin N,
         if (τ j).val < K - L + 1 then 1 - (1 : ℝ) / ((K - (τ j).val : ℕ) : ℝ) else 1 := by
   set m := K - L + 1
   have hmK : m ≤ K := by omega
-  have hsplit : rippleRunFrom τ 0 K (rippleInit K) =
-      (rippleRunFrom τ 0 m (rippleInit K)).bind (rippleRunFrom τ m (K - m)) := by
-    have h := rippleRunFrom_add τ 0 m (K - m) (rippleInit K)
-    rw [Nat.add_sub_cancel' hmK, zero_add] at h
-    exact h
+  have hsplit := rippleRunFrom_add τ 0 m (K - m) (rippleInit K)
+  rw [Nat.add_sub_cancel' hmK, zero_add] at hsplit
   rw [hsplit]
-  have hstep1 : (((rippleRunFrom τ 0 m (rippleInit K)).bind
-        (rippleRunFrom τ m (K - m))).toOuterMeasure
-        {fin | ∃ s : Fin K, K - L < s.val ∧ ¬ (fin.histRipple s).Nonempty}).toReal ≤
-      ((rippleRunFrom τ 0 m (rippleInit K)).toOuterMeasure
-        {st | ∃ i : Fin K, i ∉ st.processed ∧ i ∉ st.ripplePre}).toReal := by
-    refine ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _) ?_
-    simpa only [mul_one] using Cslib.Probability.PMF.toOuterMeasure_bind_le_mul_ennreal
-      (rippleRunFrom τ 0 m (rippleInit K)) (rippleRunFrom τ m (K - m))
-      {st | ∃ i : Fin K, i ∉ st.processed ∧ i ∉ st.ripplePre}
-      {fin | ∃ s : Fin K, K - L < s.val ∧ ¬ (fin.histRipple s).Nonempty}
-      le_rfl (fun _ _ _ => Cslib.Probability.PMF.toOuterMeasure_le_one _ _)
-      fun st hst hnot => by
-        have hinv := rippleRunFrom_support_inv τ 0 m (rippleInit K) (by omega) Finset.card_empty
-          (by simp [rippleInit]) hst
-        have hfull : st.ripplePre = Finset.univ \ st.processed := by
-          refine Finset.Subset.antisymm hinv.2 fun i hi => ?_
-          by_contra hnr
-          exact hnot ⟨i, (Finset.mem_sdiff.mp hi).2, hnr⟩
-        exact Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
-          fun fin hfin ⟨s, hs, hne⟩ =>
-            hne (rippleRunFrom_complete_of_full_ripple τ m (K - m) st (Nat.add_sub_cancel' hmK)
-              (by simpa using hinv.1) hfull hfin (by omega))
-  have hunion : {st : RippleState K | ∃ i : Fin K, i ∉ st.processed ∧ i ∉ st.ripplePre} =
-      ⋃ i ∈ (Finset.univ : Finset (Fin K)),
-        {st : RippleState K | i ∉ st.processed ∧ i ∉ st.ripplePre} := by
-    ext st
-    simp
-  refine hstep1.trans ?_
-  rw [hunion]
-  refine (Cslib.Probability.PMF.toOuterMeasure_toReal_biUnion_finset_le _ _ _).trans ?_
-  refine Finset.sum_le_sum fun i _ => ?_
-  have hunc := rippleRunFrom_uncovered_le τ 0 m (rippleInit K) (by omega) Finset.card_empty
-    (by simp [rippleInit]) i
-  simpa [Nat.zero_le, zero_add] using hunc
+  calc (((rippleRunFrom τ 0 m (rippleInit K)).bind (rippleRunFrom τ m (K - m))).toOuterMeasure
+        {fin | ∃ s : Fin K, K - L < s.val ∧ ¬ (fin.histRipple s).Nonempty}).toReal
+      ≤ ((rippleRunFrom τ 0 m (rippleInit K)).toOuterMeasure
+          {st | ∃ i : Fin K, i ∉ st.processed ∧ i ∉ st.ripplePre}).toReal := by
+        refine ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _) ?_
+        simpa only [mul_one] using Cslib.Probability.PMF.toOuterMeasure_bind_le_mul_ennreal
+          (rippleRunFrom τ 0 m (rippleInit K)) (rippleRunFrom τ m (K - m))
+          {st | ∃ i : Fin K, i ∉ st.processed ∧ i ∉ st.ripplePre}
+          {fin | ∃ s : Fin K, K - L < s.val ∧ ¬ (fin.histRipple s).Nonempty}
+          le_rfl (fun _ _ _ => Cslib.Probability.PMF.toOuterMeasure_le_one _ _)
+          fun st hst hnot => by
+            have hinv := rippleRunFrom_support_inv τ 0 m (rippleInit K) (by omega) Finset.card_empty
+              (by simp [rippleInit]) hst
+            have hfull : st.ripplePre = Finset.univ \ st.processed :=
+              Finset.Subset.antisymm hinv.2 fun i hi => by_contra fun hnr =>
+                hnot ⟨i, (Finset.mem_sdiff.mp hi).2, hnr⟩
+            exact Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+              fun fin hfin ⟨s, hs, hne⟩ =>
+                hne (rippleRunFrom_complete_of_full_ripple τ m (K - m) st (Nat.add_sub_cancel' hmK)
+                  (by simpa using hinv.1) hfull hfin (by omega))
+    _ ≤ _ := by
+        simpa only [Finset.card_univ, Fintype.card_fin] using
+          Cslib.Probability.PMF.toOuterMeasure_toReal_le_card_mul
+            (rippleRunFrom τ 0 m (rippleInit K)) (Finset.univ : Finset (Fin K))
+            (fun i => {st | i ∉ st.processed ∧ i ∉ st.ripplePre})
+            (E := {st | ∃ i : Fin K, i ∉ st.processed ∧ i ∉ st.ripplePre})
+            (fun _ ⟨i, hi⟩ => ⟨i, Finset.mem_univ i, hi⟩) fun i _ => by
+              simpa [Nat.zero_le, zero_add] using
+                rippleRunFrom_uncovered_le τ 0 m (rippleInit K) (by omega) Finset.card_empty
+                  (by simp [rippleInit]) i
 
 /-- **Phase 2 Exponential Late-Step Failure Bound**: the probability that `abstractRipplePMF` has
 an empty ripple after step `K - L` (`1 ≤ L ≤ K`) is at most
@@ -403,39 +304,23 @@ theorem abstractRippleFail_late_le_exp {K N L : ℕ} (hK : 1 ≤ K) (hL : 1 ≤ 
   set m := K - L + 1
   rw [abstractRipplePMF]
   refine (toOuterMeasure_bind_toReal_le _ _ _ _ fun τ _ => late_fail_per_tau_le hL hLK τ).trans ?_
-  have hswap : (∑ τ : Fin N → Fin K,
-        (Cslib.Probability.PMF.pi (fun _ : Fin N => releaseTimePMF hK μ) τ).toReal *
-          ∑ _i : Fin K, ∏ j : Fin N,
-            if (τ j).val < m then 1 - (1 : ℝ) / ((K - (τ j).val : ℕ) : ℝ) else 1) =
-      (K : ℝ) * (1 - ltCoverageProb K w L) ^ N := by
-    simp_rw [Finset.mul_sum]
-    rw [Finset.sum_comm]
-    have hconst : (∑ τ : Fin N → Fin K,
-          (Cslib.Probability.PMF.pi (fun _ : Fin N => releaseTimePMF hK μ) τ).toReal *
-            ∏ j : Fin N, if (τ j).val < m then 1 - (1 : ℝ) / ((K - (τ j).val : ℕ) : ℝ) else 1) =
-        (1 - ltCoverageProb K w L) ^ N := by
-      rw [Cslib.Probability.PMF.sum_pi_mul_prod
-          (f := fun (_ : Fin N) (r : Fin K) =>
-            if r.val < m then 1 - (1 : ℝ) / ((K - r.val : ℕ) : ℝ) else 1),
-        Finset.prod_const, Finset.card_univ, Fintype.card_fin,
-        sum_releaseTimePMF_cov_eq hK hL hLK μ]
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, hconst]
-  rw [hswap]
+  simp_rw [mul_left_comm _ (K : ℝ)]
+  rw [← Finset.mul_sum, Cslib.Probability.PMF.sum_pi_mul_prod
+      (f := fun (_ : Fin N) (r : Fin K) =>
+        if r.val < m then 1 - (1 : ℝ) / ((K - r.val : ℕ) : ℝ) else 1),
+    Finset.prod_const, Finset.card_univ, Fintype.card_fin, sum_releaseTimePMF_cov_eq hK hL hLK μ]
   have hcov_le1 : ltCoverageProb K w L ≤ 1 := by
-    have hnn : 0 ≤ ∑ r : Fin K, (releaseTimePMF hK μ r).toReal *
+    have : 0 ≤ ∑ r : Fin K, (releaseTimePMF hK μ r).toReal *
         if r.val < m then 1 - (1 : ℝ) / ((K - r.val : ℕ) : ℝ) else 1 :=
       Finset.sum_nonneg fun r _ => mul_nonneg ENNReal.toReal_nonneg (by
         split_ifs
-        · have hpos : (1 : ℝ) ≤ ((K - r.val : ℕ) : ℝ) := by
-            exact_mod_cast (by
-              have := r.isLt
-              omega : 1 ≤ K - r.val)
-          linarith [(div_le_one (by linarith : (0 : ℝ) < ((K - r.val : ℕ) : ℝ))).mpr hpos]
-        · norm_num)
+        · exact sub_nonneg.mpr (div_le_one_of_le₀
+            (by exact_mod_cast Nat.sub_pos_of_lt r.isLt) (Nat.cast_nonneg _))
+        · exact zero_le_one)
     linarith [sum_releaseTimePMF_cov_eq hK hL hLK μ]
-  have hexp : (1 - ltCoverageProb K w L) ^ N ≤ Real.exp (-(N : ℝ) * ltCoverageProb K w L) := by
-    simpa [neg_mul] using Real.one_sub_pow_le_exp (R := N) hcov_le1 le_rfl
-  exact mul_le_mul_of_nonneg_left hexp (Nat.cast_nonneg K)
+  exact mul_le_mul_of_nonneg_left
+    (by simpa only [neg_mul] using Real.one_sub_pow_le_exp (R := N) hcov_le1 le_rfl)
+    (Nat.cast_nonneg K)
 
 /-- Helper: numeric exponential bound `K * exp (-N * cov) ≤ δ / 4` from the Phase 2 coverage
 lower bound. -/
@@ -445,28 +330,24 @@ private theorem late_exp_le_quarter_delta {K L N : ℕ} {R δ : ℝ}
     (hN_cov : Real.log ((K : ℝ) / (L : ℝ)) + Real.log (R / δ) - 3 / 4 ≤
       (N : ℝ) * ltCoverageProb K (robustSoliton K R δ) L) :
     (K : ℝ) * Real.exp (-(N : ℝ) * ltCoverageProb K (robustSoliton K R δ) L) ≤ δ / 4 := by
-  have hK0 : (0 : ℝ) < (K : ℝ) := Nat.cast_pos.mpr hK
-  have hL0 : (0 : ℝ) < (L : ℝ) := Nat.cast_pos.mpr hL
-  have hexp34 : Real.exp (3 / 4 : ℝ) ≤ 4 := by
-    have h1 : (1 / 4 : ℝ) ≤ (Real.exp (3 / 4 : ℝ))⁻¹ := by
-      rw [← Real.exp_neg]
-      linarith [Real.add_one_le_exp (-(3 / 4 : ℝ))]
-    have h2 := mul_le_mul_of_nonneg_right h1 (Real.exp_pos (3 / 4 : ℝ)).le
-    rw [inv_mul_cancel₀ (Real.exp_pos _).ne'] at h2
-    linarith
-  have hLR : (L : ℝ) / R ≤ 1 / 32 := by
-    rw [div_le_iff₀ hR0]
-    exact hL_hi.trans ((div_le_iff₀ (by positivity)).mpr (by nlinarith))
-  calc (K : ℝ) * Real.exp (-(N : ℝ) * ltCoverageProb K (robustSoliton K R δ) L)
-      ≤ (K : ℝ) * Real.exp (3 / 4 - Real.log ((K : ℝ) / (L : ℝ)) - Real.log (R / δ)) :=
-        mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr (by linarith)) hK0.le
-    _ = (K : ℝ) * (Real.exp (3 / 4) * ((L : ℝ) / (K : ℝ)) * (δ / R)) := by
-        rw [sub_eq_add_neg, sub_eq_add_neg, Real.exp_add, Real.exp_add, Real.exp_neg, Real.exp_neg,
-          Real.exp_log (by positivity), Real.exp_log (by positivity), inv_div, inv_div]
-    _ = Real.exp (3 / 4) * ((L : ℝ) / R) * δ := by field_simp [hK0.ne', hR0.ne']
-    _ ≤ 4 * (1 / 32) * δ :=
-        mul_le_mul_of_nonneg_right (mul_le_mul hexp34 hLR (by positivity) (by norm_num)) hδ.le
-    _ ≤ δ / 4 := by linarith
+  have hK0 : (0 : ℝ) < K := Nat.cast_pos.mpr hK
+  have hL0 : (0 : ℝ) < L := Nat.cast_pos.mpr hL
+  have hRL : 32 * (L : ℝ) ≤ R := by
+    have := (le_div_iff₀ (by positivity : 0 < 4 * Real.log (R / δ))).mp hL_hi
+    nlinarith
+  have h8 : 8 * ((K : ℝ) / (δ / 4)) ≤ ((K : ℝ) / (L : ℝ)) * (R / δ) := by
+    rw [show 8 * ((K : ℝ) / (δ / 4)) = ((K : ℝ) / (L : ℝ)) * ((32 * (L : ℝ)) / δ) by
+      field_simp
+      ring]
+    gcongr
+  have hlog_le : Real.log ((K : ℝ) / (δ / 4)) ≤
+      (N : ℝ) * ltCoverageProb K (robustSoliton K R δ) L := by
+    have h1 := Real.log_le_log (by positivity) h8
+    rw [Real.log_mul (by norm_num) (by positivity), Real.log_mul (by positivity) (by positivity),
+      show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num, Real.log_pow] at h1
+    linarith [Real.log_two_gt_d9]
+  rw [neg_mul, ← le_div_iff₀' hK0]
+  exact Real.exp_neg_le_div_of_log hK0 (by positivity) hlog_le
 
 /-- **Phase 2 Robust Soliton Late-Step Bound (`≤ δ / 4`)**: for `L_final = ⌊R / (4 log (R/δ))⌋₊`
 under `8 ≤ log (R / δ)`, `4 * log (R / δ) ≤ R`, `R * log (R / δ) ≤ K / 4`, and `N ≥ β * K`,
@@ -482,7 +363,6 @@ theorem abstractRippleFail_late_le {K N : ℕ} {R δ : ℝ}
       δ / 4 := by
   intro L_final
   have hR0 : 0 < R := by linarith
-  have hK1 : (1 : ℝ) ≤ (K : ℝ) := by exact_mod_cast hK
   have hRK : R ≤ (K : ℝ) := by nlinarith
   have hL1 : 1 ≤ L_final :=
     Nat.le_floor (by simpa only [Nat.cast_one] using (one_le_div (by positivity)).mpr hR_log)
@@ -491,23 +371,19 @@ theorem abstractRippleFail_late_le {K N : ℕ} {R δ : ℝ}
     exact_mod_cast ((hL_hi.trans (div_le_self hR0.le (by linarith))).trans hRK)
   have hexp_le := abstractRippleFail_late_le_exp (N := N) hK hL1 hLK (robustSolitonPMF hK hδ hδR)
   dsimp only at hexp_le
-  have hw_eq : ltCoverageProb K (fun d => if h : d ∈ Finset.Icc 1 K then
+  rw [show ltCoverageProb K (fun d => if h : d ∈ Finset.Icc 1 K then
         (robustSolitonPMF hK hδ hδR ⟨d, h⟩).toReal else 0) L_final =
-      ltCoverageProb K (robustSoliton K R δ) L_final := by
-    refine Finset.sum_congr rfl fun d hd => ?_
-    have hd' := Finset.mem_Icc.mp hd
-    have hmem : d ∈ Finset.Icc 1 K := Finset.mem_Icc.mpr ⟨hd'.1, by omega⟩
-    simp only [hmem, ↓reduceDIte, robustSolitonPMF_toReal]
-  rw [hw_eq] at hexp_le
+      ltCoverageProb K (robustSoliton K R δ) L_final from
+    Finset.sum_congr rfl fun d hd => by
+      have hd' := Finset.mem_Icc.mp hd
+      have hmem : d ∈ Finset.Icc 1 K := Finset.mem_Icc.mpr ⟨hd'.1, by omega⟩
+      simp only [hmem, ↓reduceDIte, robustSolitonPMF_toReal]] at hexp_le
   have hcov_nn : 0 ≤ ltCoverageProb K (robustSoliton K R δ) L_final :=
     Finset.sum_nonneg fun d _ => mul_nonneg (robustSoliton_nonneg hδ hδR d) (by positivity)
-  have hcov_ge := robustSoliton_cov_sum_ge hL1 hδ hlog hRK_log hL_hi
   have hN_cov : Real.log ((K : ℝ) / (L_final : ℝ)) + Real.log (R / δ) - 3 / 4 ≤
       (N : ℝ) * ltCoverageProb K (robustSoliton K R δ) L_final := by
-    have hmul := mul_le_mul_of_nonneg_right hN hcov_nn
-    linarith [show (K : ℝ) * robustSolitonNorm K R δ * ltCoverageProb K (robustSoliton K R δ)
-      L_final = robustSolitonNorm K R δ * (K : ℝ) * ltCoverageProb K (robustSoliton K R δ)
-      L_final by ring]
+    have := mul_le_mul_of_nonneg_right (mul_comm (K : ℝ) (robustSolitonNorm K R δ) ▸ hN) hcov_nn
+    linarith [robustSoliton_cov_sum_ge hL1 hδ hlog hRK_log hL_hi]
   exact hexp_le.trans (late_exp_le_quarter_delta hK hL1 hδ hR0 hlog hL_hi hN_cov)
 
 -- Non-vacuous parameter witness showing `K = 2 ^ 46`, `R = 2 ^ 34`, `δ = 1 / 4`,
@@ -525,39 +401,24 @@ private example :
   intro K R δ N
   have hlog2_lo : (1 / 2 : ℝ) ≤ Real.log 2 := by linarith [Real.log_two_gt_d9]
   have hlog2_hi : Real.log 2 ≤ 1 := by linarith [Real.log_two_lt_d9]
-  have hK : 1 ≤ K := by norm_num [K]
-  have hδ : 0 < δ := by norm_num [δ]
-  have hδR : δ < R := by norm_num [δ, R]
   have hlogRδ : Real.log (R / δ) = 36 * Real.log 2 := by
-    rw [show R / δ = (2 : ℝ) ^ (36 : ℕ) by norm_num [R, δ], Real.log_pow]
-    norm_num
+    simp [show R / δ = (2 : ℝ) ^ (36 : ℕ) by norm_num [R, δ]]
   have hlogKR : Real.log ((K : ℝ) / R) = 12 * Real.log 2 := by
-    rw [show (K : ℝ) / R = (2 : ℝ) ^ (12 : ℕ) by norm_num [K, R], Real.log_pow]
-    norm_num
-  have hlog : 8 ≤ Real.log (R / δ) := by
-    rw [hlogRδ]
-    linarith
-  have hRK_log : R * Real.log (R / δ) ≤ (K : ℝ) / 4 := by
-    rw [hlogRδ]
-    dsimp [K, R]
-    nlinarith
-  have hR_log : 4 * Real.log (R / δ) ≤ R := by
-    rw [hlogRδ]
-    dsimp [R]
-    nlinarith
+    simp [show (K : ℝ) / R = (2 : ℝ) ^ (12 : ℕ) by norm_num [K, R]]
   have hN : robustSolitonNorm K R δ * (K : ℝ) ≤ (N : ℝ) := by
-    have hov := robustSoliton_overhead_le hδ hδR (by norm_num [K, R] : R ≤ (K : ℝ))
+    have hov := robustSoliton_overhead_le (K := K) (R := R) (δ := δ)
+      (by norm_num [δ]) (by norm_num [δ, R]) (by norm_num [K, R] : R ≤ (K : ℝ))
     rw [hlogKR, hlogRδ] at hov
-    have hK0 : (0 : ℝ) < (K : ℝ) := by norm_num [K]
-    have hmul := mul_le_mul_of_nonneg_right hov hK0.le
-    have hsimp : (1 + R / (K : ℝ) * (1 + 12 * Real.log 2 + 36 * Real.log 2)) * (K : ℝ) =
-        (K : ℝ) + R * (1 + 48 * Real.log 2) := by
-          field_simp [hK0.ne']
-          ring
-    rw [hsimp] at hmul
-    dsimp [K, R, N] at hmul ⊢
-    nlinarith
-  exact ⟨hK, hδ, hδR, (abstractRippleFail_late_le hK hδ hδR hlog hRK_log hR_log hN).trans
-    (by norm_num [δ])⟩
+    have hmul := mul_le_mul_of_nonneg_right hov (by norm_num [K] : (0 : ℝ) ≤ K)
+    dsimp only [K, R, N] at hmul ⊢
+    norm_num at hmul ⊢
+    linarith
+  refine ⟨by norm_num [K], by norm_num [δ], by norm_num [δ, R],
+    (abstractRippleFail_late_le (by norm_num [K]) (by norm_num [δ]) (by norm_num [δ, R])
+      (by linarith) ?_ ?_ hN).trans (by norm_num [δ])⟩
+  · dsimp only [K, R]
+    linarith
+  · dsimp only [R]
+    linarith
 
 end Cslib.Code.LTCodes

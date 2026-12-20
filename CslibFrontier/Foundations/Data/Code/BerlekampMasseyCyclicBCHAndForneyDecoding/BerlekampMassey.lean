@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Rank
 
-import Mathlib.Tactic.Ring
-
 /-!
 # Berlekamp–Massey LFSR Synthesis and Hankel Matrix Rank
 
@@ -103,21 +101,16 @@ variable {F : Type u} [Semiring F]
 /-- Padding the summation range of `lfsrDiscrepancy` to any `K ≥ R.len` leaves the discrepancy
 unchanged because `R.conn j = 0` for `j > R.len`. -/
 theorem lfsrDiscrepancy_eq_sum_of_le (R : LFSRConfig F) (s : ℕ → F) (m K : ℕ) (hK : R.len ≤ K) :
-    lfsrDiscrepancy R s m = ∑ j ∈ Finset.range (K + 1), R.conn j * s (m - j) := by
-  unfold lfsrDiscrepancy
-  refine Finset.sum_subset (Finset.range_mono (Nat.succ_le_succ hK)) fun j _ hnot => ?_
-  have hgt : R.len < j := by
-    rw [Finset.mem_range] at hnot
-    omega
-  rw [R.conn_eq_zero_of_gt j hgt, zero_mul]
+    lfsrDiscrepancy R s m = ∑ j ∈ Finset.range (K + 1), R.conn j * s (m - j) :=
+  Finset.sum_subset (Finset.range_mono (Nat.succ_le_succ hK)) fun j _ hnot => by
+    rw [R.conn_eq_zero_of_gt j (Nat.not_lt.mp (Finset.mem_range.not.mp hnot)), zero_mul]
 
 end Semiring
 
 private theorem sum_range_shift_of_zero_lt {M : Type u} [AddCommMonoid M]
     {L r : ℕ} (hr : r ≤ L) (f : ℕ → M) (hzero : ∀ u < r, f u = 0) :
     (∑ u ∈ Finset.range (L + 1), f u) = ∑ i ∈ Finset.range (L - r + 1), f (i + r) := by
-  have hlen : L + 1 = r + (L - r + 1) := by omega
-  rw [hlen, Finset.sum_range_add,
+  rw [show L + 1 = r + (L - r + 1) by omega, Finset.sum_range_add,
     Finset.sum_eq_zero fun u hu => hzero u (Finset.mem_range.mp hu), zero_add]
   exact Finset.sum_congr rfl fun i _ => by rw [Nat.add_comm]
 
@@ -133,43 +126,31 @@ theorem massey_length_lower_bound (R R' : LFSRConfig F) (s : ℕ → F) (m : ℕ
     (hdisc : lfsrDiscrepancy R s m ≠ 0) (hgen' : GeneratesSeqPrefix R' s (m + 1)) :
     m + 1 - R.len ≤ R'.len := by
   by_contra hlt
-  have hsum_le : R.len + R'.len ≤ m := by omega
   -- Evaluate the double convolution sum row-by-row using `hgen'` to obtain `0`.
   have hS0 :
       (∑ i ∈ Finset.range (R.len + 1),
-        ∑ j ∈ Finset.range (R'.len + 1), R.conn i * R'.conn j * s (m - i - j)) = 0 := by
-    refine Finset.sum_eq_zero fun i hi => ?_
-    have hi_le : i ≤ R.len := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)
-    have hinner :
-        (∑ j ∈ Finset.range (R'.len + 1), R.conn i * R'.conn j * s (m - i - j)) =
-          R.conn i * lfsrDiscrepancy R' s (m - i) := by
-      unfold lfsrDiscrepancy
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun j _ => by ring
-    rw [hinner, hgen' (m - i) (by omega) (by omega), mul_zero]
+        ∑ j ∈ Finset.range (R'.len + 1), R.conn i * R'.conn j * s (m - i - j)) = 0 :=
+    Finset.sum_eq_zero fun i hi => by
+      have hi_le : i ≤ R.len := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)
+      calc (∑ j ∈ Finset.range (R'.len + 1), R.conn i * R'.conn j * s (m - i - j))
+          = R.conn i * lfsrDiscrepancy R' s (m - i) := by
+            simp only [lfsrDiscrepancy, Finset.mul_sum, mul_assoc]
+        _ = 0 := by rw [hgen' (m - i) (by omega) (by omega), mul_zero]
   -- Evaluate the same double sum column-by-column using `hgen` to isolate `Δ_m`.
   have hS1 :
       (∑ i ∈ Finset.range (R.len + 1),
         ∑ j ∈ Finset.range (R'.len + 1), R.conn i * R'.conn j * s (m - i - j)) =
         lfsrDiscrepancy R s m := by
-    rw [Finset.sum_comm]
-    have hswap :
-        (∑ j ∈ Finset.range (R'.len + 1),
-          ∑ i ∈ Finset.range (R.len + 1), R.conn i * R'.conn j * s (m - i - j)) =
-          ∑ j ∈ Finset.range (R'.len + 1), R'.conn j * lfsrDiscrepancy R s (m - j) := by
-      refine Finset.sum_congr rfl fun j _ => ?_
-      unfold lfsrDiscrepancy
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Nat.sub_right_comm]
-      ring
-    rw [hswap, Finset.sum_range_succ']
-    have hrest :
-        (∑ k ∈ Finset.range R'.len, R'.conn (k + 1) * lfsrDiscrepancy R s (m - (k + 1))) = 0 := by
-      refine Finset.sum_eq_zero fun k hk => ?_
-      have hk_lt : k < R'.len := Finset.mem_range.mp hk
-      rw [hgen (m - (k + 1)) (by omega) (by omega), mul_zero]
-    rw [hrest, zero_add, R'.conn_zero, one_mul, Nat.sub_zero]
+    rw [Finset.sum_comm, Finset.sum_congr rfl fun j _ => show
+          (∑ i ∈ Finset.range (R.len + 1), R.conn i * R'.conn j * s (m - i - j)) =
+            R'.conn j * lfsrDiscrepancy R s (m - j) by
+          rw [lfsrDiscrepancy, Finset.mul_sum]
+          exact Finset.sum_congr rfl fun i _ => by
+            rw [Nat.sub_right_comm, mul_comm (R.conn i), mul_assoc],
+      Finset.sum_range_succ', Finset.sum_eq_zero fun k hk => by
+        have hk_lt : k < R'.len := Finset.mem_range.mp hk
+        rw [hgen (m - (k + 1)) (by omega) (by omega), mul_zero],
+      zero_add, R'.conn_zero, one_mul, Nat.sub_zero]
   exact hdisc (hS1.symm.trans hS0)
 
 private theorem lfsrDiscrepancy_linear_comb
@@ -180,34 +161,17 @@ private theorem lfsrDiscrepancy_linear_comb
         cur.conn j - (if shift ≤ j then scale * prev.conn (j - shift) else 0)) (k : ℕ) :
     lfsrDiscrepancy nextCfg s k =
       lfsrDiscrepancy cur s k - scale * lfsrDiscrepancy prev s (k - shift) := by
-  change (∑ j ∈ Finset.range (nextCfg.len + 1), nextCfg.conn j * s (k - j)) = _
-  have hsub :
-      (∑ j ∈ Finset.range (nextCfg.len + 1), nextCfg.conn j * s (k - j)) =
-        (∑ j ∈ Finset.range (nextCfg.len + 1), cur.conn j * s (k - j)) -
-          ∑ j ∈ Finset.range (nextCfg.len + 1),
-            (if shift ≤ j then scale * prev.conn (j - shift) else 0) * s (k - j) := by
-    rw [← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun j hj => ?_
-    rw [hconn j (Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)), sub_mul]
-  rw [hsub, ← lfsrDiscrepancy_eq_sum_of_le cur s k nextCfg.len hcur_le]
+  rw [lfsrDiscrepancy, Finset.sum_congr rfl fun j hj => by
+      rw [hconn j (Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)), sub_mul],
+    Finset.sum_sub_distrib, ← lfsrDiscrepancy_eq_sum_of_le cur s k nextCfg.len hcur_le]
   congr 1
-  have hshift_sum :
-      (∑ j ∈ Finset.range (nextCfg.len + 1),
-          (if shift ≤ j then scale * prev.conn (j - shift) else 0) * s (k - j)) =
-        ∑ r ∈ Finset.range (nextCfg.len - shift + 1),
-          scale * prev.conn r * s (k - shift - r) := by
-    rw [sum_range_shift_of_zero_lt (by omega : shift ≤ nextCfg.len) _ fun u hu => by
-      rw [ite_eq_right (Nat.not_le_of_gt hu), zero_mul]]
-    refine Finset.sum_congr rfl fun r _ => ?_
+  rw [sum_range_shift_of_zero_lt (by omega : shift ≤ nextCfg.len) _ fun u hu => by
+      rw [ite_eq_right (Nat.not_le_of_gt hu), zero_mul],
+    lfsrDiscrepancy_eq_sum_of_le prev s (k - shift) (nextCfg.len - shift) (by omega),
+    Finset.mul_sum]
+  exact Finset.sum_congr rfl fun r _ => by
     rw [ite_eq_left (Nat.le_add_left shift r), Nat.add_sub_cancel, Nat.add_comm r shift,
-      ← Nat.sub_sub]
-  rw [hshift_sum]
-  have hfac :
-      (∑ r ∈ Finset.range (nextCfg.len - shift + 1), scale * prev.conn r * s (k - shift - r)) =
-        scale * ∑ r ∈ Finset.range (nextCfg.len - shift + 1), prev.conn r * s (k - shift - r) := by
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun r _ => by ring
-  rw [hfac, ← lfsrDiscrepancy_eq_sum_of_le prev s (k - shift) (nextCfg.len - shift) (by omega)]
+      ← Nat.sub_sub, mul_assoc]
 
 end CommRing
 
@@ -305,10 +269,7 @@ theorem bmStep_len_eq [DecidableEq F] (s : ℕ → F) (m : ℕ) :
   unfold berlekampMasseyLFSR
   rw [berlekampMasseyRun, bmStep]
   dsimp only
-  by_cases hd : lfsrDiscrepancy (berlekampMasseyRun s m).cur s m = 0
-  · rw [ite_eq_left hd, ite_eq_left hd]
-  · rw [ite_eq_right hd, ite_eq_right hd]
-    split_ifs <;> rfl
+  split_ifs <;> rfl
 
 /-- Pre-jump invariant before any nonzero term of `s` has been seen. -/
 private structure BMNoJumpInv (s : ℕ → F) (m : ℕ) (st : BMState F) : Prop where
@@ -336,11 +297,9 @@ private structure BMInv (s : ℕ → F) (m : ℕ) (st : BMState F) : Prop where
 private theorem BMInv.length_balance {s : ℕ → F} {m : ℕ} {st : BMState F} (h : BMInv s m st) :
     st.cur.len + st.prev.len + st.shift = m + 1 := by
   cases hj : st.hadJump
-  · have h0 := h.noJump hj
-    rw [h0.cur_len_zero, h0.prev_len_zero, h0.shift_eq, zero_add, zero_add]
-  · have h1 := h.hasJump hj
-    rw [h1.len_sum]
-    have := h1.shift_le
+  · obtain ⟨h1, h2, h3, _⟩ := h.noJump hj
+    omega
+  · obtain ⟨h1, _, _, _, h2⟩ := h.hasJump hj
     omega
 
 private theorem BMHasJumpInv.step_shift {s : ℕ → F} {m : ℕ} {st st' : BMState F}
@@ -349,12 +308,9 @@ private theorem BMHasJumpInv.step_shift {s : ℕ → F} {m : ℕ} {st st' : BMSt
     (hdisc : st'.prevDisc = st.prevDisc) :
     BMHasJumpInv s (m + 1) st' := by
   have hsub : m + 1 - st'.shift = m - st.shift := by rw [hsh, Nat.succ_sub_succ]
-  exact
-    { shift_le := hsh ▸ Nat.succ_le_succ h.shift_le
-      prev_len_le := hprev ▸ hsub ▸ h.prev_len_le
-      prev_gen := hprev ▸ hsub ▸ h.prev_gen
-      prev_disc_eq := hprev ▸ hsub ▸ hdisc ▸ h.prev_disc_eq
-      len_sum := hlen ▸ hprev ▸ hsub ▸ h.len_sum }
+  exact ⟨hsh ▸ Nat.succ_le_succ h.shift_le, hprev ▸ hsub ▸ h.prev_len_le,
+    hprev ▸ hsub ▸ h.prev_gen, hprev ▸ hsub ▸ hdisc ▸ h.prev_disc_eq,
+    hlen ▸ hprev ▸ hsub ▸ h.len_sum⟩
 
 private theorem bmStep_zero_inv [DecidableEq F] {s : ℕ → F} {m : ℕ} {st : BMState F}
     (ih : BMInv s m st) (hd : lfsrDiscrepancy st.cur s m = 0) :
@@ -362,31 +318,16 @@ private theorem bmStep_zero_inv [DecidableEq F] {s : ℕ → F} {m : ℕ} {st : 
   unfold bmStep
   dsimp only
   rw [ite_eq_left hd]
-  refine
-    { len_le := Nat.le_succ_of_le ih.len_le
-      gen := fun k hk_ge hk_lt => by
-        rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hk_lt) with hlt | rfl
-        · exact ih.gen k hk_ge hlt
-        · exact hd
-      prevDisc_ne := ih.prevDisc_ne
-      noJump := fun hnj => by
-        have h := ih.noJump hnj
-        refine
-          { cur_len_zero := h.cur_len_zero
-            prev_len_zero := h.prev_len_zero
-            shift_eq := by
-              have hsh := h.shift_eq
-              dsimp only
-              omega
-            prefix_zero := fun k hk => by
-              rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hk) with hlt | hkm
-              · exact h.prefix_zero k hlt
-              · rw [hkm]
-                have hd0 : lfsrDiscrepancy st.cur s m = s m := by
-                  unfold lfsrDiscrepancy
-                  rw [h.cur_len_zero, Finset.sum_range_one, st.cur.conn_zero, one_mul, Nat.sub_zero]
-                exact hd0.symm.trans hd }
-      hasJump := fun hhj => (ih.hasJump hhj).step_shift rfl rfl rfl rfl }
+  refine ⟨Nat.le_succ_of_le ih.len_le,
+    fun k hk_ge hk_lt =>
+      (Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hk_lt)).elim (ih.gen k hk_ge) (· ▸ hd),
+    ih.prevDisc_ne, fun hnj => ?_, fun hhj => (ih.hasJump hhj).step_shift rfl rfl rfl rfl⟩
+  have h := ih.noJump hnj
+  exact ⟨h.cur_len_zero, h.prev_len_zero, congrArg (· + 1) h.shift_eq, fun k hk =>
+    (Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hk)).elim (h.prefix_zero k) fun hkm => by
+      rw [hkm]
+      simpa only [lfsrDiscrepancy, h.cur_len_zero, Nat.zero_add, Finset.sum_range_one,
+        st.cur.conn_zero, one_mul, Nat.sub_zero] using hd⟩
 
 private theorem bmStep_nonzero_inv [DecidableEq F] {s : ℕ → F} {m : ℕ} {st : BMState F}
     (ih : BMInv s m st) (hd : lfsrDiscrepancy st.cur s m ≠ 0) :
@@ -394,99 +335,55 @@ private theorem bmStep_nonzero_inv [DecidableEq F] {s : ℕ → F} {m : ℕ} {st
   unfold bmStep
   extract_lets d newLen scale coeffs newConn nextCfg
   rw [ite_eq_right hd]
-  -- Verify that `nextCfg` accommodates the shifted previous LFSR and cancels the discrepancy.
-  have hprev_le : st.prev.len + st.shift ≤ newLen := by
-    have := ih.length_balance
-    have : m + 1 - st.cur.len ≤ newLen := le_max_right _ _
+  have hbal := ih.length_balance
+  have hlen_le := ih.len_le
+  have hnew_le : newLen ≤ m + 1 := by omega
+  have hprev_le : st.prev.len + st.shift ≤ nextCfg.len := by
+    have : m + 1 - st.cur.len ≤ nextCfg.len := le_max_right _ _
     omega
-  have hnext_disc : ∀ k : ℕ,
-      lfsrDiscrepancy nextCfg s k =
-        lfsrDiscrepancy st.cur s k - scale * lfsrDiscrepancy st.prev s (k - st.shift) := by
-    intro k
-    refine lfsrDiscrepancy_linear_comb st.cur st.prev nextCfg s st.shift scale
-      (le_max_left _ _) hprev_le (fun j hj => ?_) k
-    have hj_lt : j < coeffs.size := by
-      rw [Array.size_ofFn]
-      exact Nat.lt_succ_of_le hj
-    dsimp only [nextCfg, newConn]
-    rw [dite_eq_left hj_lt]
-    dsimp only [coeffs]
-    rw [Array.getElem_ofFn]
+  have hnext_disc : ∀ k, lfsrDiscrepancy nextCfg s k =
+      lfsrDiscrepancy st.cur s k - scale * lfsrDiscrepancy st.prev s (k - st.shift) :=
+    lfsrDiscrepancy_linear_comb st.cur st.prev nextCfg s st.shift scale
+      (le_max_left _ _) hprev_le fun j hj => by
+        simp only [nextCfg, newConn, coeffs, Array.size_ofFn, Nat.lt_succ_of_le hj, ↓reduceDIte,
+          Array.getElem_ofFn]
   have hnext_gen : GeneratesSeqPrefix nextCfg s (m + 1) := by
     intro k hk_ge hk_lt
+    change newLen ≤ k at hk_ge
     cases hbj : st.hadJump
-    · have h := ih.noJump hbj
-      have hnew : newLen = m + 1 := by simp [newLen, h.cur_len_zero]
-      change newLen ≤ k at hk_ge
+    · have := (ih.noJump hbj).cur_len_zero
       omega
-    · have h := ih.hasJump hbj
+    · obtain ⟨hsh, _, hpgen, hpdisc, hsum⟩ := ih.hasJump hbj
       rw [hnext_disc k]
-      have hk_ge' : newLen ≤ k := hk_ge
-      have hcur_le_k : st.cur.len ≤ k := le_trans (le_max_left _ _) hk_ge'
-      have hprev_le_ksub : st.prev.len ≤ k - st.shift := by
-        have hle : m + 1 - st.cur.len ≤ newLen := le_max_right _ _
-        have hsh := h.shift_le
-        have hsum := h.len_sum
-        omega
       rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hk_lt) with hlt | rfl
-      · have hsh_pos := st.shift_pos
-        rw [ih.gen k hcur_le_k hlt,
-          h.prev_gen (k - st.shift) hprev_le_ksub (by omega), mul_zero, sub_zero]
-      · rw [h.prev_disc_eq]
-        dsimp only [scale, d]
-        rw [mul_assoc, inv_mul_cancel₀ ih.prevDisc_ne, mul_one, sub_self]
-  -- Split on whether the register length strictly increases (`2 * L ≤ m`).
+      · have := st.shift_pos
+        rw [ih.gen k (le_trans (le_max_left _ _) hk_ge) hlt,
+          hpgen (k - st.shift) (by omega) (by omega), mul_zero, sub_zero]
+      · simp only [hpdisc, scale, d, mul_assoc, inv_mul_cancel₀ ih.prevDisc_ne, mul_one, sub_self]
   by_cases hjump : 2 * st.cur.len ≤ m
   · rw [ite_eq_left hjump]
-    have hnew_eq : newLen = m + 1 - st.cur.len := max_eq_right (by omega)
-    refine
-      { len_le := by
-          change newLen ≤ m + 1
-          omega
-        gen := hnext_gen
-        prevDisc_ne := hd
-        noJump := fun h => Bool.noConfusion h
-        hasJump := fun _ =>
-          { shift_le := Nat.le_add_left 1 m
-            prev_len_le := (Nat.add_sub_cancel m 1).symm ▸ ih.len_le
-            prev_gen := (Nat.add_sub_cancel m 1).symm ▸ ih.gen
-            prev_disc_eq := congrArg (lfsrDiscrepancy st.cur s) (Nat.add_sub_cancel m 1)
-            len_sum := by
-              change newLen + st.cur.len = m + 1 - 1 + 1
-              have hlen_le := ih.len_le
-              omega } }
+    exact ⟨hnew_le, hnext_gen, hd, fun h => Bool.noConfusion h, fun _ =>
+      ⟨Nat.le_add_left 1 m, (Nat.add_sub_cancel m 1).symm ▸ hlen_le,
+        (Nat.add_sub_cancel m 1).symm ▸ ih.gen,
+        congrArg (lfsrDiscrepancy st.cur s) (Nat.add_sub_cancel m 1), by
+          change newLen + st.cur.len = m + 1 - 1 + 1
+          omega⟩⟩
   · rw [ite_eq_right hjump]
-    have hnew_eq : newLen = st.cur.len := max_eq_left (by omega)
     have hhj : st.hadJump = true := by
       cases hbj : st.hadJump
-      · have hcur0 := (ih.noJump hbj).cur_len_zero
-        omega
+      · exact absurd (ih.noJump hbj).cur_len_zero (by omega)
       · rfl
-    exact
-      { len_le := by
-          change newLen ≤ m + 1
-          have hlen_le := ih.len_le
-          omega
-        gen := hnext_gen
-        prevDisc_ne := ih.prevDisc_ne
-        noJump := fun hfalse => Bool.noConfusion (hhj.symm.trans hfalse)
-        hasJump := fun _ => (ih.hasJump hhj).step_shift hnew_eq rfl rfl rfl }
+    exact ⟨hnew_le, hnext_gen, ih.prevDisc_ne, fun h => Bool.noConfusion (hhj.symm.trans h),
+      fun _ => (ih.hasJump hhj).step_shift (max_eq_left (by omega)) rfl rfl rfl⟩
 
 private theorem berlekampMasseyRun_inv [DecidableEq F] (s : ℕ → F) :
     ∀ m : ℕ, BMInv s m (berlekampMasseyRun s m)
   | 0 =>
-      { len_le := Nat.le_refl 0
-        gen := fun k _ hk => absurd hk (Nat.not_lt_zero k)
-        prevDisc_ne := one_ne_zero
-        noJump := fun _ =>
-          { cur_len_zero := rfl
-            prev_len_zero := rfl
-            shift_eq := rfl
-            prefix_zero := fun k hk => absurd hk (Nat.not_lt_zero k) }
-        hasJump := fun h => absurd h Bool.false_ne_true }
+      ⟨Nat.le_refl 0, fun _ _ hk => absurd hk (Nat.not_lt_zero _), one_ne_zero,
+        fun _ => ⟨rfl, rfl, rfl, fun _ hk => absurd hk (Nat.not_lt_zero _)⟩,
+        fun h => absurd h Bool.false_ne_true⟩
   | m + 1 => by
       have ih := berlekampMasseyRun_inv s m
-      change BMInv s (m + 1) (bmStep (berlekampMasseyRun s m) s m)
       by_cases hd : lfsrDiscrepancy (berlekampMasseyRun s m).cur s m = 0
       · exact bmStep_zero_inv ih hd
       · exact bmStep_nonzero_inv ih hd
@@ -509,20 +406,14 @@ theorem berlekampMasseyLFSR_generates_and_minimal [DecidableEq F] (s : ℕ → F
   have hinv := berlekampMasseyRun_inv s N
   refine ⟨hinv.len_le, hinv.gen, fun R' hR' => ?_⟩
   cases hbj : (berlekampMasseyRun s N).hadJump
-  · have hcur0 := (hinv.noJump hbj).cur_len_zero
-    unfold berlekampMasseyLFSR
-    rw [hcur0]
+  · rw [berlekampMasseyLFSR, (hinv.noJump hbj).cur_len_zero]
     exact Nat.zero_le _
-  · have h := hinv.hasJump hbj
-    set mp := N - (berlekampMasseyRun s N).shift
+  · obtain ⟨hsh, hplen, hpgen, hpdisc, hsum⟩ := hinv.hasJump hbj
     have hpos := (berlekampMasseyRun s N).shift_pos
-    have hsh := h.shift_le
-    have hsum := h.len_sum
-    have hR'_mp : GeneratesSeqPrefix R' s (mp + 1) :=
+    have hlb := massey_length_lower_bound (berlekampMasseyRun s N).prev R' s
+      (N - (berlekampMasseyRun s N).shift) hplen hpgen (hpdisc.symm ▸ hinv.prevDisc_ne)
       fun k hk1 hk2 => hR' k hk1 (by omega)
-    have hlb := massey_length_lower_bound (berlekampMasseyRun s N).prev R' s mp
-      h.prev_len_le h.prev_gen (h.prev_disc_eq.symm ▸ hinv.prevDisc_ne) hR'_mp
-    unfold berlekampMasseyLFSR
+    change (berlekampMasseyRun s N).cur.len ≤ R'.len
     omega
 
 /-! ### Uniqueness dichotomy and Hankel matrix rank -/
@@ -532,29 +423,17 @@ private theorem bmLen_ge_sub_of_generates_prefix [DecidableEq F]
     (hlt : R'.len < (berlekampMasseyLFSR s N).len) (hgen : GeneratesSeqPrefix R' s M) :
     M + 1 - R'.len ≤ (berlekampMasseyLFSR s N).len := by
   obtain ⟨_, hBM_gen, hBM_min⟩ := berlekampMasseyLFSR_generates_and_minimal s N
-  have hnot_gen : ¬ GeneratesSeqPrefix R' s N := fun h =>
-    not_le_of_gt hlt (hBM_min R' h)
-  have hfail_ne : Set.Nonempty
-      {k : ℕ | R'.len ≤ k ∧ k < N ∧ lfsrDiscrepancy R' s k ≠ 0} := by
-    by_contra hempty
-    apply hnot_gen
-    intro k hk1 hk2
-    by_contra hd0
-    exact hempty ⟨k, hk1, hk2, hd0⟩
-  let k₀ := WellFounded.min Nat.lt_wfRel.wf _ hfail_ne
-  obtain ⟨hk₀_ge, hk₀_lt, hk₀_disc⟩ := WellFounded.min_mem Nat.lt_wfRel.wf _ hfail_ne
-  have hk₀_gen : GeneratesSeqPrefix R' s k₀ := fun k hk1 hk2 => by
-    by_contra hd0
-    exact WellFounded.not_lt_min Nat.lt_wfRel.wf
-      {u : ℕ | R'.len ≤ u ∧ u < N ∧ lfsrDiscrepancy R' s u ≠ 0}
-      ⟨hk1, lt_trans hk2 hk₀_lt, hd0⟩ hk2
-  have hk₀_ge_M : M ≤ k₀ := by
-    by_contra hltM
-    exact hk₀_disc (hgen k₀ hk₀_ge (by omega))
-  have hR_gen_k₀ : GeneratesSeqPrefix (berlekampMasseyLFSR s N) s (k₀ + 1) :=
-    fun k hk1 hk2 => hBM_gen k hk1 (by omega)
+  have hex : ∃ k, R'.len ≤ k ∧ k < N ∧ lfsrDiscrepancy R' s k ≠ 0 := by
+    by_contra h
+    push Not at h
+    exact not_le_of_gt hlt (hBM_min R' h)
+  let k₀ := Nat.find hex
+  obtain ⟨hk₀_ge, hk₀_lt, hk₀_disc⟩ := Nat.find_spec hex
+  have hk₀_gen : GeneratesSeqPrefix R' s k₀ := fun k hk1 hk2 =>
+    by_contra fun hd0 => Nat.find_min hex hk2 ⟨hk1, lt_trans hk2 hk₀_lt, hd0⟩
+  have hk₀_ge_M : M ≤ k₀ := by_contra fun hltM => hk₀_disc (hgen k₀ hk₀_ge (by omega))
   have hlb := massey_length_lower_bound R' (berlekampMasseyLFSR s N) s k₀ hk₀_ge hk₀_gen
-    hk₀_disc hR_gen_k₀
+    hk₀_disc fun k hk1 hk2 => hBM_gen k hk1 (by omega)
   omega
 
 /-- When `N < 2 * L`, shifting the saved reference LFSR yields a second distinct minimal-length
@@ -564,56 +443,37 @@ private theorem exists_distinct_minimal_lfsr_of_gt [DecidableEq F]
     ∃ R' : LFSRConfig F, R'.len = (berlekampMasseyLFSR s N).len ∧
       GeneratesSeqPrefix R' s N ∧
       ∃ j : ℕ, R'.conn j ≠ (berlekampMasseyLFSR s N).conn j := by
+  dsimp only [berlekampMasseyLFSR] at hgt ⊢
   set st := berlekampMasseyRun s N
-  set R := berlekampMasseyLFSR s N
-  have hinv := berlekampMasseyRun_inv s N
-  obtain ⟨_, hBM_gen, _⟩ := berlekampMasseyLFSR_generates_and_minimal s N
-  have hL_pos : 1 ≤ R.len := by omega
+  have hinv : BMInv s N st := berlekampMasseyRun_inv s N
   have hhj : st.hadJump = true := by
     cases hbj : st.hadJump
-    · have hlen0 : R.len = 0 := (hinv.noJump hbj).cur_len_zero
+    · have := (hinv.noJump hbj).cur_len_zero
       omega
     · rfl
-  have h := hinv.hasJump hhj
-  have hsh : st.shift ≤ N := h.shift_le
-  have hsum : st.cur.len + st.prev.len = N - st.shift + 1 := h.len_sum
+  obtain ⟨hsh, _, hpgen, _, hsum⟩ := hinv.hasJump hhj
   have hpos := st.shift_pos
-  have hprev_sh : st.prev.len + st.shift ≤ R.len := by
-    have hgt' : ¬ 2 * st.cur.len ≤ N := hgt
-    change st.prev.len + st.shift ≤ st.cur.len
-    omega
-  -- Perturb `R` by adding `X ^ st.shift * st.prev`.
+  have hprev_sh : st.prev.len + st.shift ≤ st.cur.len := by omega
+  -- Perturb `st.cur` by adding `X ^ st.shift * st.prev`.
   let R' : LFSRConfig F :=
-    { len := R.len
+    { len := st.cur.len
       conn := fun j =>
-        if R.len < j then 0
-        else R.conn j - (if st.shift ≤ j then (-1 : F) * st.prev.conn (j - st.shift) else 0)
+        if st.cur.len < j then 0
+        else st.cur.conn j - (if st.shift ≤ j then (-1 : F) * st.prev.conn (j - st.shift) else 0)
       conn_zero := by
-        rw [ite_eq_right (Nat.not_lt_zero R.len),
-          ite_eq_right (Nat.not_le_of_gt st.shift_pos), R.conn_zero, sub_zero]
+        rw [ite_eq_right (Nat.not_lt_zero st.cur.len),
+          ite_eq_right (Nat.not_le_of_gt st.shift_pos), st.cur.conn_zero, sub_zero]
       conn_eq_zero_of_gt := fun _ hj => ite_eq_left hj }
-  have hR'_gen : GeneratesSeqPrefix R' s N := by
-    intro k hk_ge hk_lt
-    have hdisc := lfsrDiscrepancy_linear_comb R st.prev R' s st.shift (-1 : F)
-      (le_refl R.len) hprev_sh (fun j hj => ite_eq_right (Nat.not_lt.mpr hj)) k
-    have hk_ge' : R.len ≤ k := hk_ge
-    have hprev_k : st.prev.len ≤ k - st.shift := by omega
-    have hk_sh_lt : k - st.shift < N - st.shift := by omega
-    rw [hdisc, hBM_gen k hk_ge' hk_lt, h.prev_gen (k - st.shift) hprev_k hk_sh_lt,
-      mul_zero, sub_zero]
-  have hsh_le : st.shift ≤ R.len := by omega
-  have hR'_sh : R'.conn st.shift = R.conn st.shift + 1 := by
-    dsimp only [R']
-    rw [ite_eq_right (Nat.not_lt.mpr hsh_le), ite_eq_left (le_refl st.shift),
-      Nat.sub_self, st.prev.conn_zero]
-    ring
-  refine ⟨R', rfl, hR'_gen, st.shift, fun heq => ?_⟩
-  rw [hR'_sh] at heq
-  have h10 : (1 : F) = 0 := by
-    have := congrArg (fun x => x - R.conn st.shift) heq
-    simp only [add_sub_cancel_left, sub_self] at this
-    exact this
-  exact one_ne_zero h10
+  have hR'_gen : GeneratesSeqPrefix R' s N := fun k hk_ge hk_lt => by
+    change st.cur.len ≤ k at hk_ge
+    rw [lfsrDiscrepancy_linear_comb st.cur st.prev R' s st.shift (-1) le_rfl hprev_sh
+        (fun j hj => ite_eq_right (Nat.not_lt.mpr hj)) k,
+      hinv.gen k hk_ge hk_lt, hpgen (k - st.shift) (by omega) (by omega), mul_zero, sub_zero]
+  refine ⟨R', rfl, hR'_gen, st.shift, fun heq => one_ne_zero (α := F) ?_⟩
+  have hsh_le : st.shift ≤ st.cur.len := by omega
+  simp only [R', ite_eq_right (Nat.not_lt.mpr hsh_le), ite_eq_left le_rfl, Nat.sub_self,
+    st.prev.conn_zero, mul_one, sub_neg_eq_add, add_eq_left] at heq
+  exact heq
 
 /-- When `2 * L ≤ N`, any minimal-length LFSR generating `(s 0, …, s (N - 1))` agrees with
 `berlekampMasseyLFSR s N` at every coefficient. -/
@@ -622,78 +482,45 @@ private theorem conn_eq_of_two_mul_len_le [DecidableEq F] (s : ℕ → F) (N : �
     (hlen' : R'.len = (berlekampMasseyLFSR s N).len) (hgen' : GeneratesSeqPrefix R' s N)
     (j : ℕ) : R'.conn j = (berlekampMasseyLFSR s N).conn j := by
   set R := berlekampMasseyLFSR s N
-  obtain ⟨_, hBM_gen, _⟩ := berlekampMasseyLFSR_generates_and_minimal s N
+  have hBM_gen : GeneratesSeqPrefix R s N := (berlekampMasseyLFSR_generates_and_minimal s N).2.1
   by_contra hne
   -- Take the least index `r ≥ 1` where `R'.conn r ≠ R.conn r`.
-  have hne_set : Set.Nonempty {r : ℕ | R'.conn r ≠ R.conn r} := ⟨j, hne⟩
-  let r := WellFounded.min Nat.lt_wfRel.wf _ hne_set
-  have hr_ne : R'.conn r ≠ R.conn r := WellFounded.min_mem Nat.lt_wfRel.wf _ hne_set
-  have hr_min : ∀ i < r, R'.conn i = R.conn i := fun i hi => by
-    by_contra h
-    exact WellFounded.not_lt_min Nat.lt_wfRel.wf {u : ℕ | R'.conn u ≠ R.conn u} h hi
-  have hr_pos : 1 ≤ r := by
-    by_contra h0
-    have hr0 : r = 0 := by omega
-    rw [hr0, R'.conn_zero, R.conn_zero] at hr_ne
-    exact hr_ne rfl
-  have hr_le : r ≤ R.len := by
-    by_contra hgt
-    have hgt' : R.len < r := by omega
-    rw [R'.conn_eq_zero_of_gt r (hlen'.symm ▸ hgt'), R.conn_eq_zero_of_gt r hgt'] at hr_ne
-    exact hr_ne rfl
+  have hex : ∃ r, R'.conn r ≠ R.conn r := ⟨j, hne⟩
+  let r := Nat.find hex
+  have hr_ne : R'.conn r ≠ R.conn r := Nat.find_spec hex
+  have hr_min : ∀ i < r, R'.conn i = R.conn i := fun i hi =>
+    not_ne_iff.mp (Nat.find_min hex hi)
+  have hr_pos : 1 ≤ r := Nat.pos_of_ne_zero fun h0 =>
+    hr_ne (by rw [h0, R'.conn_zero, R.conn_zero])
+  have hr_le : r ≤ R.len := not_lt.mp fun hgt =>
+    hr_ne (by rw [R'.conn_eq_zero_of_gt r (hlen'.symm ▸ hgt), R.conn_eq_zero_of_gt r hgt])
   -- Normalize the shifted difference `(R' - R) / X ^ r` into a shorter LFSR of length `L - r`.
   set a := R'.conn r - R.conn r
-  have ha_ne : a ≠ 0 := sub_ne_zero.mpr hr_ne
   let R'' : LFSRConfig F :=
     { len := R.len - r
       conn := fun i => a⁻¹ * (R'.conn (i + r) - R.conn (i + r))
-      conn_zero := by
-        rw [zero_add]
-        exact inv_mul_cancel₀ ha_ne
+      conn_zero := by rw [zero_add, inv_mul_cancel₀ (sub_ne_zero.mpr hr_ne)]
       conn_eq_zero_of_gt := fun i hi => by
-        have hgt' : R.len < i + r := by omega
-        rw [R'.conn_eq_zero_of_gt (i + r) (hlen'.symm ▸ hgt'),
-          R.conn_eq_zero_of_gt (i + r) hgt', sub_self, mul_zero] }
-  have hR''_gen : GeneratesSeqPrefix R'' s (N - r) := by
-    intro k hk_ge hk_lt
-    have hk_ge' : R.len - r ≤ k := hk_ge
-    have hm_ge : R.len ≤ k + r := by omega
-    have hm_lt : k + r < N := by omega
-    have hd1 : lfsrDiscrepancy R' s (k + r) = 0 := hgen' (k + r) (hlen'.symm ▸ hm_ge) hm_lt
-    have hd2 : lfsrDiscrepancy R s (k + r) = 0 := hBM_gen (k + r) hm_ge hm_lt
+        rw [R'.conn_eq_zero_of_gt (i + r) (by omega), R.conn_eq_zero_of_gt (i + r) (by omega),
+          sub_self, mul_zero] }
+  have hR''_gen : GeneratesSeqPrefix R'' s (N - r) := fun k hk_ge hk_lt => by
+    change R.len - r ≤ k at hk_ge
     have hdiff :
         (∑ u ∈ Finset.range (R.len + 1), (R'.conn u - R.conn u) * s (k + r - u)) = 0 := by
-      have h1 : lfsrDiscrepancy R' s (k + r) =
-          ∑ u ∈ Finset.range (R.len + 1), R'.conn u * s (k + r - u) := by
-        unfold lfsrDiscrepancy
-        rw [hlen']
-      have hsub : (∑ u ∈ Finset.range (R.len + 1), (R'.conn u - R.conn u) * s (k + r - u)) =
-          lfsrDiscrepancy R' s (k + r) - lfsrDiscrepancy R s (k + r) := by
-        rw [h1]
-        unfold lfsrDiscrepancy
-        rw [← Finset.sum_sub_distrib]
-        exact Finset.sum_congr rfl fun u _ => sub_mul _ _ _
-      rw [hsub, hd1, hd2, sub_self]
-    have hshift :
-        (∑ i ∈ Finset.range (R.len - r + 1),
-            (R'.conn (i + r) - R.conn (i + r)) * s (k - i)) =
-          ∑ u ∈ Finset.range (R.len + 1), (R'.conn u - R.conn u) * s (k + r - u) := by
-      rw [sum_range_shift_of_zero_lt hr_le _ fun u hu => by rw [hr_min u hu, sub_self, zero_mul]]
-      exact Finset.sum_congr rfl fun i _ => by rw [Nat.add_sub_add_right]
-    unfold lfsrDiscrepancy
-    dsimp only [R'']
-    have hfac :
-        (∑ i ∈ Finset.range (R.len - r + 1),
-            a⁻¹ * (R'.conn (i + r) - R.conn (i + r)) * s (k - i)) =
-          a⁻¹ * ∑ i ∈ Finset.range (R.len - r + 1),
-            (R'.conn (i + r) - R.conn (i + r)) * s (k - i) := by
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun i _ => by ring
-    rw [hfac, hshift, hdiff, mul_zero]
-  have hlb := bmLen_ge_sub_of_generates_prefix s N (N - r) R''
-    (by
-      change R.len - r < R.len
-      omega) hR''_gen
+      rw [Finset.sum_congr rfl fun u _ => sub_mul _ _ _, Finset.sum_sub_distrib,
+        ← lfsrDiscrepancy_eq_sum_of_le R' s (k + r) R.len hlen'.le,
+        ← lfsrDiscrepancy, hgen' (k + r) (by omega) (by omega),
+        hBM_gen (k + r) (by omega) (by omega), sub_self]
+    calc lfsrDiscrepancy R'' s k
+        = a⁻¹ * ∑ i ∈ Finset.range (R.len - r + 1),
+            (R'.conn (i + r) - R.conn (i + r)) * s (k + r - (i + r)) := by
+          simp only [lfsrDiscrepancy, R'', Finset.mul_sum, mul_assoc, Nat.add_sub_add_right]
+      _ = a⁻¹ * ∑ u ∈ Finset.range (R.len + 1), (R'.conn u - R.conn u) * s (k + r - u) := by
+          rw [sum_range_shift_of_zero_lt hr_le _ fun u hu => by
+            rw [hr_min u hu, sub_self, zero_mul]]
+      _ = 0 := by rw [hdiff, mul_zero]
+  have hlb := bmLen_ge_sub_of_generates_prefix s N (N - r) R'' (Nat.sub_lt (by omega) hr_pos)
+    hR''_gen
   change N - r + 1 - (R.len - r) ≤ R.len at hlb
   omega
 
@@ -730,42 +557,30 @@ private theorem seqHankelMatrix_row_mem_span_first
           seqHankelMatrix s m (N + 1 - m) ⟨k.val, lt_of_lt_of_le k.isLt hm₁⟩ j) := by
   set R := berlekampMasseyLFSR s N
   set L := R.len
-  set c := N + 1 - m
-  let row : Fin m → (Fin c → F) := fun r j => seqHankelMatrix s m c r j
-  let S : Submodule F (Fin c → F) :=
+  let row : Fin m → (Fin (N + 1 - m) → F) := seqHankelMatrix s m (N + 1 - m)
+  let S : Submodule F (Fin (N + 1 - m) → F) :=
     Submodule.span F (Set.range fun k : Fin L => row ⟨k.val, lt_of_lt_of_le k.isLt hm₁⟩)
-  obtain ⟨_, hBM_gen, _⟩ := berlekampMasseyLFSR_generates_and_minimal s N
+  have hBM_gen : GeneratesSeqPrefix R s N := (berlekampMasseyLFSR_generates_and_minimal s N).2.1
   change row i ∈ S
   induction hval : i.val using Nat.strong_induction_on generalizing i with
   | ind d ih =>
     by_cases hd : d < L
     · exact Submodule.subset_span ⟨⟨d, hd⟩, congrArg row (Fin.ext hval.symm)⟩
-    · have hd_ge : L ≤ d := Nat.le_of_not_lt hd
-      have hcomb :
+    · have hcomb :
           row i = - ∑ r : Fin L, R.conn (r.val + 1) • row ⟨d - (r.val + 1), by omega⟩ := by
         ext j
-        have hij_ge : L ≤ d + j.val := by omega
-        have hij_lt : d + j.val < N := by omega
-        have hzero := hBM_gen (d + j.val) hij_ge hij_lt
-        unfold lfsrDiscrepancy at hzero
-        rw [Finset.sum_range_succ', R.conn_zero, one_mul, Nat.sub_zero] at hzero
-        have hsum_eq :
-            (∑ r : Fin L, R.conn (r.val + 1) * s (d - (r.val + 1) + j.val)) =
-              ∑ r ∈ Finset.range L, R.conn (r + 1) * s (d + j.val - (r + 1)) := by
-          rw [Fin.sum_univ_eq_sum_range (fun r => R.conn (r + 1) * s (d - (r + 1) + j.val))]
-          refine Finset.sum_congr rfl fun r hr => ?_
-          have hr_lt : r < L := Finset.mem_range.mp hr
-          congr 2
-          omega
-        have hs_eq : s (d + j.val) =
-            - ∑ r : Fin L, R.conn (r.val + 1) * s (d - (r.val + 1) + j.val) := by
-          rw [hsum_eq]
-          exact eq_neg_of_add_eq_zero_right hzero
-        simpa [row, seqHankelMatrix, hval] using hs_eq
+        have hzero := hBM_gen (d + j.val) (by omega) (by omega)
+        rw [lfsrDiscrepancy, Finset.sum_range_succ', R.conn_zero, one_mul, Nat.sub_zero,
+          ← Fin.sum_univ_eq_sum_range] at hzero
+        have hsum : (∑ r : Fin L, R.conn (r.val + 1) * s (d + j.val - (r.val + 1))) =
+            ∑ r : Fin L, R.conn (r.val + 1) * s (d - (r.val + 1) + j.val) :=
+          Finset.sum_congr rfl fun r _ => by rw [Nat.sub_add_comm (by omega : r.val + 1 ≤ d)]
+        rw [hsum] at hzero
+        simpa only [row, seqHankelMatrix, Pi.neg_apply, Finset.sum_apply, Pi.smul_apply,
+          smul_eq_mul, hval] using eq_neg_of_add_eq_zero_right hzero
       rw [hcomb]
-      refine Submodule.neg_mem S (Submodule.sum_mem S fun r _ => ?_)
-      exact Submodule.smul_mem S _
-        (ih (d - (r.val + 1)) (by omega) ⟨d - (r.val + 1), by omega⟩ rfl)
+      exact Submodule.neg_mem S (Submodule.sum_mem S fun r _ =>
+        Submodule.smul_mem S _ (ih (d - (r.val + 1)) (by omega) ⟨d - (r.val + 1), by omega⟩ rfl))
 
 /-- The first `L` rows of the `m × (N + 1 - m)` Hankel matrix are linearly independent whenever
 `L ≤ m` and `L + m ≤ N + 1`. -/
@@ -780,79 +595,51 @@ private theorem seqHankelMatrix_firstRows_linearIndependent
   rw [Fintype.linearIndependent_iff]
   intro a ha
   by_contra hne
-  -- Locate the highest index `t < L` with `a t ≠ 0` in the nontrivial linear dependence.
-  have hex : ∃ k : Fin L, a k ≠ 0 := by
-    by_contra hall
-    exact hne fun k => by_contra fun hk => hall ⟨k, hk⟩
   have hfilt_ne : (Finset.univ.filter fun k : Fin L => a k ≠ 0).Nonempty := by
-    rcases hex with ⟨k, hk⟩
+    obtain ⟨k, hk⟩ := not_forall.mp hne
     exact ⟨k, Finset.mem_filter.mpr ⟨Finset.mem_univ k, hk⟩⟩
   let kmax := (Finset.univ.filter fun k : Fin L => a k ≠ 0).max' hfilt_ne
-  have hkmax_mem := Finset.max'_mem _ hfilt_ne
-  have hkmax_ne : a kmax ≠ 0 := (Finset.mem_filter.mp hkmax_mem).right
-  have hkmax_top : ∀ k : Fin L, kmax < k → a k = 0 := fun k hk => by
-    by_contra hne'
-    have hle := Finset.le_max' (Finset.univ.filter fun u : Fin L => a u ≠ 0) k
-      (Finset.mem_filter.mpr ⟨Finset.mem_univ k, hne'⟩)
-    exact not_lt_of_ge hle hk
-  set t := kmax.val
-  have ht_lt_L : t < L := kmax.isLt
-  set ctop := a kmax
-  -- Reverse and normalize `a` into a length-`t` LFSR generating `s` up to `t + c`.
+  have hkmax_ne : a kmax ≠ 0 := (Finset.mem_filter.mp (Finset.max'_mem _ hfilt_ne)).2
+  have hkmax_top : ∀ k : Fin L, kmax < k → a k = 0 := fun k hk =>
+    by_contra fun h =>
+      (Finset.le_max' _ k (Finset.mem_filter.mpr ⟨Finset.mem_univ k, h⟩)).not_gt hk
+  -- Reverse and normalize `a` into a length-`kmax` LFSR generating `s` up to `kmax + c`.
   let R' : LFSRConfig F :=
-    { len := t
-      conn := fun r => if hr : r ≤ t then ctop⁻¹ * a ⟨t - r, by omega⟩ else 0
+    { len := kmax.val
+      conn := fun r => if hr : r ≤ kmax.val then (a kmax)⁻¹ * a ⟨kmax.val - r, by omega⟩ else 0
       conn_zero := by
-        rw [dite_eq_left (Nat.zero_le t)]
-        have hfin : (⟨t - 0, by omega⟩ : Fin L) = kmax := Fin.ext (Nat.sub_zero t)
-        rw [hfin]
-        exact inv_mul_cancel₀ hkmax_ne
-      conn_eq_zero_of_gt := fun r hr => dite_eq_right (Nat.not_le_of_gt hr) }
-  have hR'_gen : GeneratesSeqPrefix R' s (t + c) := by
-    intro k hk_ge hk_lt
-    have hk_ge' : t ≤ k := hk_ge
-    set j : Fin c := ⟨k - t, by omega⟩
-    have hj_eq : (∑ u : Fin L, a u * s (u.val + j.val)) = 0 := by
-      have h0 := congrFun ha j
-      simpa [seqHankelMatrix] using h0
-    have htrunc :
-        (∑ u ∈ Finset.range (t + 1),
-            if h : u < L then a ⟨u, h⟩ * s (u + j.val) else 0) =
-          ∑ u : Fin L, a u * s (u.val + j.val) := by
-      have h1 : (∑ u : Fin L, a u * s (u.val + j.val)) =
-          ∑ u ∈ Finset.range L, if h : u < L then a ⟨u, h⟩ * s (u + j.val) else 0 := by
-        rw [← Fin.sum_univ_eq_sum_range]
-        exact Finset.sum_congr rfl fun u _ => by rw [dite_eq_left u.isLt]
-      rw [h1]
-      refine Finset.sum_subset (Finset.range_mono (Nat.succ_le_of_lt ht_lt_L))
-        fun u hu hnot => ?_
-      have hu_lt : u < L := Finset.mem_range.mp hu
-      rw [dite_eq_left hu_lt]
-      have hu_gt : kmax < ⟨u, hu_lt⟩ := by
-        rw [Finset.mem_range] at hnot
-        change t < u
-        omega
-      rw [hkmax_top ⟨u, hu_lt⟩ hu_gt, zero_mul]
-    unfold lfsrDiscrepancy
-    dsimp only [R']
-    have hrev :
-        (∑ r ∈ Finset.range (t + 1),
-            (if hr : r ≤ t then ctop⁻¹ * a ⟨t - r, by omega⟩ else 0) * s (k - r)) =
-          ctop⁻¹ * ∑ u ∈ Finset.range (t + 1),
-            if h : u < L then a ⟨u, h⟩ * s (u + j.val) else 0 := by
-      rw [Finset.mul_sum, ← Finset.sum_range_reflect (fun u =>
-        ctop⁻¹ * if h : u < L then a ⟨u, h⟩ * s (u + j.val) else 0) (t + 1)]
-      refine Finset.sum_congr rfl fun r hr => ?_
-      have hr_le : r ≤ t := Nat.lt_succ_iff.mp (Finset.mem_range.mp hr)
-      have htr_lt : t - r < L := by omega
-      have hidx : k - r = t - r + j.val := by
-        dsimp only [j]
-        omega
-      rw [Nat.add_sub_cancel, dite_eq_left hr_le, dite_eq_left htr_lt, hidx]
-      ring
-    rw [hrev, htrunc, hj_eq, mul_zero]
-  have hlb := bmLen_ge_sub_of_generates_prefix s N (t + c) R' ht_lt_L hR'_gen
-  change t + c + 1 - t ≤ L at hlb
+        simpa only [dite_eq_left (Nat.zero_le _), Nat.sub_zero, Fin.eta] using
+          inv_mul_cancel₀ hkmax_ne
+      conn_eq_zero_of_gt := fun _ hr => dite_eq_right (Nat.not_le_of_gt hr) }
+  have hR'_gen : GeneratesSeqPrefix R' s (kmax.val + c) := fun k hk_ge hk_lt => by
+    change kmax.val ≤ k at hk_ge
+    let g (u : ℕ) : F := if h : u < L then a ⟨u, h⟩ * s (u + (k - kmax.val)) else 0
+    have hj_eq : (∑ u : Fin L, a u * s (u.val + (k - kmax.val))) = 0 := by
+      simpa only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply,
+        seqHankelMatrix] using congrFun ha ⟨k - kmax.val, by omega⟩
+    calc lfsrDiscrepancy R' s k
+        = (a kmax)⁻¹ * ∑ r ∈ Finset.range (kmax.val + 1), g (kmax.val - r) := by
+          rw [lfsrDiscrepancy, Finset.mul_sum]
+          refine Finset.sum_congr rfl fun r hr => ?_
+          have hr_le : r ≤ kmax.val := Nat.lt_succ_iff.mp (Finset.mem_range.mp hr)
+          have hidx : k - r = kmax.val - r + (k - kmax.val) := by omega
+          simp only [R', g, dite_eq_left hr_le,
+            dite_eq_left (Nat.lt_of_le_of_lt (Nat.sub_le _ _) kmax.isLt),
+            hidx, mul_assoc]
+      _ = (a kmax)⁻¹ * ∑ u ∈ Finset.range (kmax.val + 1), g u := by
+          rw [← Finset.sum_range_reflect g (kmax.val + 1)]
+          simp only [Nat.add_sub_cancel]
+      _ = (a kmax)⁻¹ * ∑ u ∈ Finset.range L, g u := by
+          congr 1
+          refine Finset.sum_subset (Finset.range_mono kmax.isLt) fun u hu hnot => ?_
+          have hu_lt : u < L := Finset.mem_range.mp hu
+          have hu_gt : kmax < ⟨u, hu_lt⟩ := Nat.not_lt.mp (Finset.mem_range.not.mp hnot)
+          simp only [g, dite_eq_left hu_lt, hkmax_top ⟨u, hu_lt⟩ hu_gt, zero_mul]
+      _ = 0 := by
+          rw [← Fin.sum_univ_eq_sum_range, Finset.sum_congr rfl fun u _ => dite_eq_left u.isLt,
+            hj_eq, mul_zero]
+  have hlb := bmLen_ge_sub_of_generates_prefix s N (kmax.val + c) R' kmax.isLt hR'_gen
+  change kmax.val + c + 1 - kmax.val ≤ L at hlb
   omega
 
 /-- **Kronecker–Massey Hankel rank theorem:** whenever `L = (berlekampMasseyLFSR s N).len`
@@ -863,29 +650,20 @@ theorem seqHankelMatrix_rank_eq_bmLen
     (hm₂ : (berlekampMasseyLFSR s N).len + m ≤ N + 1) :
     (seqHankelMatrix s m (N + 1 - m)).rank = (berlekampMasseyLFSR s N).len := by
   set L := (berlekampMasseyLFSR s N).len
-  set c := N + 1 - m
-  set H := seqHankelMatrix s m c
-  let row : Fin m → (Fin c → F) := fun i j => H i j
-  let firstRows : Fin L → (Fin c → F) := fun k => row ⟨k.val, lt_of_lt_of_le k.isLt hm₁⟩
-  let S : Submodule F (Fin c → F) := Submodule.span F (Set.range firstRows)
-  have hrange_eq : LinearMap.range H.transpose.mulVecLin = S := by
-    apply le_antisymm
-    · rintro _ ⟨v, rfl⟩
-      have hv : H.transpose.mulVecLin v = ∑ i : Fin m, v i • row i := by
-        ext j
-        simp [Matrix.vecMul, dotProduct, row]
-      rw [hv]
-      exact Submodule.sum_mem S fun i _ =>
-        Submodule.smul_mem S (v i) (seqHankelMatrix_row_mem_span_first s N m hm₁ i)
-    · rw [Submodule.span_le]
-      rintro _ ⟨k, rfl⟩
-      refine ⟨Pi.single ⟨k.val, lt_of_lt_of_le k.isLt hm₁⟩ 1, ?_⟩
-      ext j
-      simp [Matrix.vecMul, dotProduct, firstRows, row, Pi.single_apply]
-  have hli : LinearIndependent F firstRows :=
-    seqHankelMatrix_firstRows_linearIndependent s N m hm₁ hm₂
+  set H := seqHankelMatrix s m (N + 1 - m)
+  let firstRows : Fin L → (Fin (N + 1 - m) → F) :=
+    fun k => H ⟨k.val, lt_of_lt_of_le k.isLt hm₁⟩
+  have hrange_eq :
+      LinearMap.range H.transpose.mulVecLin = Submodule.span F (Set.range firstRows) := by
+    rw [Matrix.range_mulVecLin]
+    exact le_antisymm
+      (Submodule.span_le.mpr
+        (Set.range_subset_iff.mpr (seqHankelMatrix_row_mem_span_first s N m hm₁)))
+      (Submodule.span_mono
+        (Set.range_subset_iff.mpr fun k => ⟨⟨k.val, lt_of_lt_of_le k.isLt hm₁⟩, rfl⟩))
   rw [← Matrix.rank_transpose, ← Matrix.finrank_range_mulVecLin, hrange_eq,
-    finrank_span_eq_card hli, Fintype.card_fin]
+    finrank_span_eq_card (seqHankelMatrix_firstRows_linearIndependent s N m hm₁ hm₂),
+    Fintype.card_fin]
 
 end Hankel
 
