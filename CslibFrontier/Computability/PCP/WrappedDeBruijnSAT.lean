@@ -61,9 +61,7 @@ theorem exists_wrappedDeBruijnCNF_of_SAT (φ : CNF ℕ) :
       clauses.length ≤ 128 * labels * layers + 8 ∧
         ((wrappedDeBruijnCNFOfClauses clauses).Satisfiable ↔ φ ∈ SAT) := by
   intro labels w layers
-  have hrequest : 2 ≤ layers := by
-    dsimp only [layers]
-    omega
+  have hrequest : 2 ≤ layers := Nat.le_add_left 2 _
   obtain ⟨_, _, g, _, _, horder, hlo, hhi, _⟩ := wrappedDeBruijnClockTail_spec layers
   rw [horder, max_eq_left hrequest] at hlo hhi
   have hroute : (w + 2) ^ 2 + 1 ≤ wrappedDeBruijnClockOrder layers := Nat.le_of_succ_le_succ hlo
@@ -111,9 +109,10 @@ private theorem computableInPolyTime_wrappedDeBruijnSATCounts :
 open Turing.MultiTapeTM ComputableInPolyTime in
 /-- Compute the SAT label width, excluding the two port bits, with unary output. -/
 theorem computableInPolyTime_wrappedDeBruijnSATLabelWidth :
-    ComputableInPolyTime wrappedDeBruijnSATLabelWidth encCNF encUnary :=
-  computableInPolyTime_wrappedDeBruijnCopyChainWidth.comp
-    computableInPolyTime_wrappedDeBruijnSATCounts
+    ComputableInPolyTime wrappedDeBruijnSATLabelWidth encCNF encUnary := by
+  refine (computableInPolyTime_wrappedDeBruijnCopyChainWidth.comp
+    computableInPolyTime_wrappedDeBruijnSATCounts).of_enc_eq fun φ => ?_
+  dsimp only [Function.comp_apply, wrappedDeBruijnSATLabelWidth]
 
 open Turing.MultiTapeTM ComputableInPolyTime in
 /-- Compute the SAT routing layer request with unary output. -/
@@ -164,7 +163,7 @@ theorem wrappedDeBruijnSATRequestedVertices_le (φ : CNF ℕ) :
     change max ((width + 2) ^ 2 + 2) 2 ≤ _
     have hsquare := Nat.pow_le_pow_left (show width + 2 ≤ 6 * (size.size + 1) by omega) 2
     rw [mul_pow] at hsquare
-    have hpos : 0 < (size.size + 1) ^ 2 := by positivity
+    have hpos : 0 < (size.size + 1) ^ 2 := Nat.pow_pos (Nat.succ_pos _)
     exact max_le (by omega) (by omega)
   exact (Nat.mul_le_mul hwords hdepth).trans_eq (by ring)
 
@@ -204,9 +203,7 @@ private theorem wrappedDeBruijnSATClock_bounds (φ : CNF ℕ) :
     layers ≤ wrappedDeBruijnClockOrder layers + 1 ∧
       wrappedDeBruijnClockOrder layers + 1 < 2 * layers := by
   intro layers
-  have hmin : 2 ≤ layers := by
-    dsimp only [layers, wrappedDeBruijnSATLayerRequest]
-    omega
+  have hmin : 2 ≤ layers := Nat.le_add_left 2 _
   obtain ⟨_, _, _, _, _, horder, hlo, hhi, _⟩ := wrappedDeBruijnClockTail_spec layers
   rw [horder, max_eq_left hmin] at hlo hhi
   exact ⟨hlo, hhi⟩

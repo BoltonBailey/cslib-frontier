@@ -12,14 +12,13 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomOracle
 public import CslibFrontier.Computability.PolyTime.BinaryField
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.PolyTime.SubspacePolynomial
 import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fin.Tuple.Take
 
 /-!
@@ -122,10 +121,8 @@ private theorem proofAddressCoordinates_injective :
     cases b <;> simp only [proofAddressCoordinates, Prod.mk.injEq, List.cons.injEq,
       Sum.inl.injEq, Sum.inr.injEq, reduceCtorEq, false_and] at h
     obtain ⟨⟨hl, hp⟩, hc⟩ := h
-    have hlabel : label = _ := Subtype.ext hl
-    subst label
-    congr 1
-    exact ih (Prod.ext hp hc)
+    cases Subtype.ext hl
+    exact congrArg _ (ih (Prod.ext hp hc))
 
 private noncomputable def proofAddressBits (B : Basis (Fin n) (ZMod 2) F)
     (a : AdditiveReedSolomonProofAddress bases L) : List Bool :=
@@ -150,14 +147,14 @@ theorem ReedSolomonBasisProof.exists_wordReplies {k : ℕ}
     (reedSolomonProofCellRequest B a.1 a.2.val.1 a.2.val.2).2
   have hquery : Function.Injective query := by
     rintro ⟨p, c⟩ ⟨q, d⟩ h
-    have heq : (p, c.val) = (q, d.val) := proofCellPayload_injective B h
-    obtain ⟨rfl, hc⟩ := Prod.mk.inj heq
-    rw [show c = d from Subtype.ext hc]
+    obtain ⟨rfl, hc⟩ := Prod.mk.inj (proofCellPayload_injective B h)
+    cases Subtype.ext hc
+    rfl
   let values (a : Σ path, reedSolomonBasisProofCells basis path) := fieldBits B (proof a.1 a.2)
   refine ⟨Function.extend query values (fun _ => []), fun path cell => ?_⟩
-  change BinaryField.fieldOfBits B (Function.extend query values (fun _ => [])
-    (query ⟨path, cell⟩)) = _
-  rw [hquery.extend_apply values (fun _ => []) ⟨path, cell⟩]
+  change BinaryField.fieldOfBits B
+    (Function.extend query values (fun _ => []) (query ⟨path, cell⟩)) = proof path cell
+  rw [hquery.extend_apply]
   exact BinaryField.fieldOfBits_fieldBits B (proof path cell)
 
 private noncomputable def encodeRequest (B : Basis (Fin n) (ZMod 2) F) :
@@ -218,9 +215,12 @@ theorem computableInPolyTime_reedSolomonTableRequest {γ : Type} {input : γ ↪
     (hgraphY : ComputableInPolyTime graphY input encBits) :
     ComputableInPolyTime (fun a => reedSolomonTableRequest (pivots a) (x a) (y a) (graphY a))
       input (encProd encBool encBits) := by
-  have := BinaryField.computableInPolyTime_boolToNatVector
-  have := computableInPolyTime_inSpanBool
-  polytime [reedSolomonTableRequest, proofCellBits]
+  open ComputableInPolyTime in
+  have hinSpan := computableInPolyTime_inSpanBool.comp
+    (((const 2).prod hpivots).prod (BinaryField.computableInPolyTime_boolToNatVector.comp hx))
+  exact ite' (bool_and' hinSpan (hy.decide_eq' hgraphY))
+    ((const false).prod hx)
+    ((const true).prod (bitsAppend (const [false, false]) (bitsAppend hx hy)))
 
 private theorem tableSource_map_eq_tableRequest (B : Basis (Fin n) (ZMod 2) F)
     (split : ReedSolomonSplit F) (pivots : PivotBasis) (hpivots : IsPivotBasis 2 n pivots)
@@ -247,8 +247,11 @@ private theorem computableInPolyTime_verticalWord
     (hparent : ComputableInPolyTime parent input (encList encBits))
     (hx : ComputableInPolyTime x input encBits) :
     ComputableInPolyTime (fun a => verticalWord (table a) (parent a) (x a)) input encBits := by
-  have := @BinaryField.computableInPolyTime_subspaceEvalWords
-  polytime [verticalWord]
+  open ComputableInPolyTime in
+  have hprefix := listTakeWithInput hparent ((unary_div_const 2).comp hparent.length_list')
+  have heval := BinaryField.computableInPolyTime_subspaceEvalWords htable hprefix
+    ((cons encBits).comp (hx.prod (const [])))
+  exact (headD (encA := encBits) (encL := encList encBits) []).comp heval
 
 private theorem verticalWord_eq_fieldBits (B : Basis (Fin n) (ZMod 2) F)
     {table : List (List (List Bool))} (htable : BinaryField.IsMulTable B table)
@@ -256,13 +259,12 @@ private theorem verticalWord_eq_fieldBits (B : Basis (Fin n) (ZMod 2) F)
     let parent := List.ofFn fun i => fieldBits B (b i).val
     verticalWord table parent (fieldBits B x) =
       fieldBits B ((reedSolomonSplitOfBasis (Subtype.val ∘ b) hk).vertical.eval x) := by
-  let parent := List.ofFn fun i => fieldBits B (b i).val
+  intro parent
   let lower : Fin (k / 2) → F := fun i => (b (Fin.castLE (Nat.div_le_self k 2) i)).val
   have hprefix : parent.take (parent.length / 2) = List.ofFn (fieldBits B ∘ lower) := by
     rw [show parent.length = k from List.length_ofFn]
     exact (Fin.ofFn_take_eq_take_ofFn (Nat.div_le_self k 2)
       (fun i => fieldBits B (b i).val)).symm
-  change verticalWord table parent (fieldBits B x) = _
   unfold verticalWord
   rw [hprefix]
   exact congrArg (·.headD []) (BinaryField.subspaceEvalWords_of_basis htable lower [x])
@@ -300,8 +302,10 @@ theorem reedSolomonTableRequestOfBasis_eq_tableSource (B : Basis (Fin n) (ZMod 2
       some (reedSolomonTableRequestOfBasis table parent (List.ofFn (BinaryField.basisEquivBits B x))
         (List.ofFn (BinaryField.basisEquivBits B y))) := by
   obtain ⟨hpivots, hspan⟩ := BinaryField.pivotBasisOfWords_of_basis B b
-  let parent := List.ofFn fun i => fieldBits B (b i).val
-  change _ = some (reedSolomonTableRequestOfBasis table parent (fieldBits B x) (fieldBits B y))
+  intro split parent
+  change (split.tableSource L x y).map (split.encodeTableSource B) =
+    some (reedSolomonTableRequestOfBasis table (List.ofFn fun i => fieldBits B (b i).val)
+      (fieldBits B x) (fieldBits B y))
   rw [reedSolomonTableRequestOfBasis, verticalWord_eq_fieldBits B htable b hk x]
   exact tableSource_map_eq_tableRequest B _ _ hpivots hspan x y hcell
 
@@ -398,9 +402,15 @@ theorem computableInPolyTime_reedSolomonPullbackRequest
     ComputableInPolyTime
       (fun a => reedSolomonPullbackRequest (table a) (parent a) (row a) (choice a) (request a))
       input (encProd encBool encBits) := by
-  have := @computableInPolyTime_reedSolomonTableRequestOfBasis
-  have := @computableInPolyTime_verticalWord
-  polytime [reedSolomonPullbackRequest, proofBranchBits]
+  open ComputableInPolyTime in
+  have htag : ComputableInPolyTime (fun a => [!row a, row a]) input encBits :=
+    (of_finite (fun r : Bool => [!r, r])).comp hrow
+  exact ite' hrequest.fst'
+    ((const true).prod (bitsAppend htag (bitsAppend hchoice hrequest.snd')))
+    (ite' hrow
+      (computableInPolyTime_reedSolomonTableRequestOfBasis htable hparent hrequest.snd'
+        (computableInPolyTime_verticalWord htable hparent hchoice))
+      (computableInPolyTime_reedSolomonTableRequestOfBasis htable hparent hchoice hrequest.snd'))
 
 /-- For the current ordered basis, a row's input request reads its cell in the parent
 table, with the parent source selected by the typed router. -/
@@ -569,13 +579,8 @@ private theorem length_verticalWord_le (table : List (List (List Bool)))
   | nil => exact Nat.zero_le _
   | cons word words =>
     simp only [List.headD_cons]
-    apply BinaryField.length_le_of_mem_subspaceEvalWords table
-      (parent.take (parent.length / 2)) [point]
-    · intro p hp
-      rw [List.mem_singleton] at hp
-      exact hp ▸ le_rfl
-    · rw [h]
-      exact List.mem_cons_self ..
+    exact BinaryField.length_le_of_mem_subspaceEvalWords _ _ _
+      (fun p hp => (List.mem_singleton.mp hp) ▸ le_rfl) (h ▸ List.mem_cons_self ..)
 
 private theorem length_reedSolomonPullbackRequest_le (table : List (List (List Bool)))
     (frame : ReedSolomonPathFrame) (request : Bool × List Bool) :
@@ -601,20 +606,27 @@ theorem computableInPolyTime_reedSolomonPathRequest {γ : Type} {input : γ ↪ 
     ComputableInPolyTime (fun a => reedSolomonPathRequest (table a) (frames a) (point a))
       input (encProd encBool encBits) := by
   let encRequest := encProd encBool encBits
-  have := @computableInPolyTime_reedSolomonPullbackRequest
   have hwidth := ((length_list (encList encBits)).comp htable).polyBounded
   have hgrowth := (hframes.polyBounded_length.add hwidth).add (PolyBounded.const 2)
-  unfold reedSolomonPathRequest
-  simp only [List.foldr_eq_foldl_reverse]
-  refine foldlWith_of_bounded_growth (encA := ReedSolomonPathFrame.enc) (encB := encRequest)
+  have hstep := computableInPolyTime_reedSolomonPullbackRequest
+    (fst' (fst' (id' (encIn := encProd (encProd BinaryField.encTable encRequest)
+      ReedSolomonPathFrame.enc))))
+    (ReedSolomonPathFrame.enc_parent_polyTime (snd' id'))
+    (ReedSolomonPathFrame.enc_row_polyTime (snd' id'))
+    (ReedSolomonPathFrame.enc_choice_polyTime (snd' id')) (snd' (fst' id'))
+  refine (foldlWith_of_bounded_growth (encA := ReedSolomonPathFrame.enc) (encB := encRequest)
     (step := fun table request frame =>
       reedSolomonPullbackRequest table frame.parent frame.row frame.choice request)
-    htable (by polytime) (by polytime) (by polytime) hgrowth ?_
-  intro a request frame hmem
+    htable ((listReverse ReedSolomonPathFrame.enc).comp hframes) ((const false).prod hpoint)
+    hstep hgrowth fun a request frame hmem => ?_).of_enc_eq fun a => by
+      simp only [reedSolomonPathRequest, List.foldr_eq_foldl_reverse, Function.comp_apply,
+        encRequest]
   have hchoice := (ReedSolomonPathFrame.enc_choice_length_le frame).trans
     (length_le_encList_of_mem _ (List.mem_reverse.mp hmem))
   have hstepSize := length_reedSolomonPullbackRequest_le (table a) frame request
-  enc_len [encRequest, Function.comp_apply] at hchoice ⊢
+  simp only [encRequest, length_encProd, encBool_apply, encBits_apply, Function.comp_apply,
+    List.length_singleton] at hchoice ⊢
+  omega
 
 /-- With no routing frames, a leaf point is requested from the input word. -/
 theorem reedSolomonPathRequest_nil (table : List (List (List Bool))) (point : List Bool) :
@@ -655,10 +667,7 @@ theorem reedSolomonPathRequest_eq_encodeQuery (B : Basis (Fin n) (ZMod 2) F)
       (source.bind route).map encodeParent = some (step child) := by
     cases source with
     | none => contradiction
-    | some a =>
-      have heq := Option.some.inj hchild
-      change (route a).map encodeParent = _
-      rw [hroute, heq]
+    | some a => exact (hroute a).trans (congrArg (some ∘ step) (Option.some.inj hchild))
   induction path with
   | leaf hsmall => rfl
   | row h label path ih =>
@@ -693,20 +702,13 @@ private theorem proofAddressBits_length_le (B : Basis (Fin n) (ZMod 2) F)
     simp only [proofAddressBits, proofAddressCoordinates, reedSolomonProofCellRequest,
       List.foldr_nil, List.foldr_cons, Sum.elim_inl, Sum.elim_inr, Function.comp_apply,
       proofCellBits, proofBranchBits, List.length_cons, List.length_append, length_fieldBits] at *
-  case value L h a =>
-    have hb := step h (Nat.zero_le _)
-    omega
+  case value L h a => have := step h (Nat.zero_le _); omega
   case row L h label a ih =>
-    obtain ⟨_, _, _, _, hrows, _⟩ := reedSolomon_row_column_domains_of_submodule bases L h
-    have hb := step h (hrows label).le
+    have := step h ((reedSolomon_row_column_domains_of_submodule bases L h).2.2.2.2.1 label).le
     omega
   case column L h x a ih =>
-    obtain ⟨_, _, _, _, _, hcolumns⟩ := reedSolomon_row_column_domains_of_submodule bases L h
-    have hdim : finrank (ZMod 2) (reedSolomonSplitOfSubmodule bases L h).columnSpace ≤
-        finrank (ZMod 2) L / 2 + 3 := by
-      rw [hcolumns]
-      omega
-    have hb := step h hdim
+    have hcol := (reedSolomon_row_column_domains_of_submodule bases L h).2.2.2.2.2
+    have := step h (show finrank (ZMod 2) _ ≤ _ by rw [hcol]; omega)
     omega
 
 /-- At input dimension `k`, a request payload uses at most `(n + 2) * clog₂(k - 5) + n` bits.
@@ -716,10 +718,8 @@ theorem length_reedSolomonOracleCodec_encodeQuery_le (B : Basis (Fin n) (ZMod 2)
     ((reedSolomonOracleCodec B bases L).encodeQuery q).2.length ≤
       (n + 2) * Nat.clog 2 (finrank (ZMod 2) L - 5) + n := by
   cases q with
-  | inl x =>
-    change (fieldBits B x).length ≤ _
-    rw [length_fieldBits]
-    exact Nat.le_add_left _ _
+  | inl x => simpa only [reedSolomonOracleCodec, encodeRequest, length_fieldBits] using
+      Nat.le_add_left n _
   | inr a => exact proofAddressBits_length_le B a
 
 /-- Across all external calls, charge the request payload and the full `n`-bit reply cap
@@ -751,16 +751,13 @@ theorem run_reedSolomonFunctionOracleCheck (B : Basis (Fin n) (ZMod 2) F)
         (fun a => BinaryField.fieldOfBits B
           (reply ((reedSolomonOracleCodec B bases L).encodeQuery a)))
         path.queryPlan.oracleCheck)) := by
-  unfold reedSolomonFunctionOracleCheck OracleCodec.toWord
+  unfold reedSolomonFunctionOracleCheck OracleCodec.toWord reedSolomonRandomOracleCheck
   rw [ProbOracleComp.run_simulate]
   simp only [OracleCodec.queryWord, ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure,
-    BinaryField.fieldOfBits_take]
-  unfold reedSolomonRandomOracleCheck
-  simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample]
-  apply bind_congr
-  intro path
-  rw [ProbOracleComp.run, OracleComp.interpret_sumHandler_liftRight,
-    OracleComp.interpret_pure_eq_evalPure]
+    BinaryField.fieldOfBits_take, ProbOracleComp.run_bind, ProbOracleComp.run_sample]
+  exact bind_congr fun path => by
+    rw [ProbOracleComp.run, OracleComp.interpret_sumHandler_liftRight,
+      OracleComp.interpret_pure_eq_evalPure]
 
 /-- For fixed bit-list replies, the codec-backed verifier at a nonterminal root chooses
 a branch fairly and its label uniformly, then runs the child verifier with pulled-back
@@ -817,14 +814,14 @@ theorem eval_run_reedSolomonFunctionOracleCheck_of_large (B : Basis (Fin n) (ZMo
             (reply (lift ((reedSolomonOracleCodec B bases S).encodeQuery q))) := by
       change ((route q).map ((BinaryField.fieldOfBits B ∘ reply) ∘
         (reedSolomonOracleCodec B bases L).encodeQuery)).getD 0 = _
-      rw [← Option.map_map, hroute, Option.map_some, Option.getD_some]
+      rw [← Option.map_map, hroute]
       rfl
     simp only [hreplies]
     rfl
   rw [evalResult, AdditiveReedSolomonPath.sample_of_large bases L hlarge, PMF.bind_bind]
   congr 1
   funext row
-  cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true, pmf_norm] <;>
+  cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true, PMF.bind_bind, PMF.bind_map] <;>
     congr 1 <;> funext label <;> rw [evalResult] <;> congr 1 <;> funext path <;>
     apply congrArg PMF.pure
   · exact pullback path (AdditiveReedSolomonPath.routeColumn hlarge label) _
@@ -905,35 +902,23 @@ theorem exists_proofTable_reedSolomonFunctionOracleCheck (B : Basis (Fin n) (ZMo
     | inl x => exact ⟨x, rfl⟩
     | inr a => exact Finset.mem_image_of_mem encodeCell hq
   refine ⟨cells, Nat.mul_le_mul_right n (Finset.card_image_le.trans hcard),
-    hallowed.mono ?_, ?_⟩
-  · rintro ⟨b, payload⟩ hb hh
-    cases hh
-    exact hb
-  · intro tree
-    let table (p : cells) : BitString n :=
-      BinaryField.basisEquivBits B
-        (((codec.decodeQuery (true, p.val)).map (Sum.elim (fun _ => 0) tree.read)).getD 0)
-    refine ⟨table, fun word => ?_⟩
-    rw [← eval_run_reedSolomonFunctionOracleCheck B tree word]
-    refine ProbOracleComp.QueriesSatisfy.eval_run_congr hallowed ?_
-    rintro ⟨b, payload⟩ hq
-    cases b
-    · obtain ⟨x, hx⟩ := hq
-      have hd := (codec.decodeQuery_eq_some_iff (false, payload) (.inl x)).mpr
-        (Prod.ext rfl hx)
-      change ProbComp.eval (codec.functionOracle _ (false, payload)) =
-        ProbComp.eval (codec.functionOracle _ (false, payload))
-      simp [OracleCodec.functionOracle, hd]
-    · change payload ∈ cells at hq
-      obtain ⟨a, _, ha⟩ := Finset.mem_image.mp hq
-      have hd := (codec.decodeQuery_eq_some_iff (true, payload) (.inr a)).mpr
-        (Prod.ext rfl ha)
-      change ProbComp.eval (pure (if h : payload ∈ cells then
-        List.ofFn (table ⟨payload, h⟩) else [])) =
-        ProbComp.eval (codec.functionOracle _ (true, payload))
-      simp only [dite_eq_left hq, table, OracleCodec.functionOracle, hd, Option.map_some,
-        Option.getD_some, Sum.elim_inr, map_pure]
-      rfl
+    hallowed.mono (fun ⟨_, _⟩ hb h => by subst h; exact hb), fun tree => ?_⟩
+  let table (p : cells) : BitString n :=
+    BinaryField.basisEquivBits B
+      (((codec.decodeQuery (true, p.val)).map (Sum.elim (fun _ => 0) tree.read)).getD 0)
+  refine ⟨table, fun word => ?_⟩
+  rw [← eval_run_reedSolomonFunctionOracleCheck B tree word]
+  refine ProbOracleComp.QueriesSatisfy.eval_run_congr hallowed ?_
+  rintro ⟨false | true, payload⟩ hq
+  · obtain ⟨x, hx⟩ := hq
+    have hd := (codec.decodeQuery_eq_some_iff (false, payload) (.inl x)).mpr (Prod.ext rfl hx)
+    simp [reedSolomonWordProofOracle, OracleCodec.functionOracle, codec, hd]
+  · have hmem : payload ∈ cells := hq
+    obtain ⟨a, _, ha⟩ := Finset.mem_image.mp hmem
+    have hd := (codec.decodeQuery_eq_some_iff (true, payload) (.inr a)).mpr (Prod.ext rfl ha)
+    simp only [reedSolomonWordProofOracle, dite_eq_left hmem, table, OracleCodec.functionOracle,
+      codec, hd, Option.map_some, Option.getD_some, Sum.elim_inr, map_pure]
+    rfl
 
 /-- Every supplied proof table determines a recursive tree that gives the same distribution
 for every input word. Missing replies enter the tree as zero field elements. -/
@@ -960,27 +945,20 @@ theorem exists_proofTree_of_reedSolomonWordProofOracle (B : Basis (Fin n) (ZMod 
     simp only [OracleCodec.queryWord, ProbOracleComp.run_map, ProbOracleComp.run_query]
     cases q with
     | inl x =>
-      change BinaryField.fieldOfBits B <$> (List.take n <$> codec.functionOracle
-        (fun q => pure (Sum.elim word (fun _ => 0) q)) (codec.encodeQuery (.inl x))) =
-          pure (word x)
-      rw [codec.functionOracle_encodeQuery]
+      rw [show oracle (codec.encodeQuery (.inl x)) = codec.functionOracle
+          (fun q => pure (Sum.elim word (fun _ => 0) q)) (codec.encodeQuery (.inl x)) from rfl,
+        codec.functionOracle_encodeQuery]
       simp only [map_pure, Sum.elim_inl]
       exact congrArg pure ((hdecode _).trans (AddEquiv.symm_apply_apply _ _))
     | inr a =>
-      change BinaryField.fieldOfBits B <$> (List.take n <$> pure
-        (if h : proofAddressBits B a ∈ cells then
-          List.ofFn (table ⟨proofAddressBits B a, h⟩) else [])) =
-            pure ((AdditiveReedSolomonProofTree.ofReplies reply).read a)
-      rw [AdditiveReedSolomonProofTree.read_ofReplies]
-      simp only [map_pure, reply]
+      simp only [oracle, reedSolomonWordProofOracle, codec, reedSolomonOracleCodec, encodeRequest,
+        Sum.elim_inr, tree, AdditiveReedSolomonProofTree.read_ofReplies, reply, map_pure]
       split
       · rw [hdecode]
       · rw [List.take_nil, BinaryField.fieldOfBits_nil]
-  change ProbComp.eval
-    ((codec.toWord (fun _ => n) (fun _ => BinaryField.fieldOfBits B)
-      (reedSolomonRandomOracleCheck bases L)).run oracle) = tree.randomCheck word
-  rw [OracleCodec.toWord, ProbOracleComp.run_simulate]
-  simp_rw [hrun]
+  rw [reedSolomonFunctionOracleCheck, OracleCodec.toWord, ProbOracleComp.run_simulate]
+  rw [show (fun q => (codec.queryWord (fun _ => n) (fun _ => BinaryField.fieldOfBits B) q).run
+      oracle) = (fun q => pure (Sum.elim word tree.read q)) from funext hrun]
   rw [ProbOracleComp.eval_run_eq_evalWith]
   simpa only [ProbComp.eval_pure] using evalWith_reedSolomonRandomOracleCheck tree word
 

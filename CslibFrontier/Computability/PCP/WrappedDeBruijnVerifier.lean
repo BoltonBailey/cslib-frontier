@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.BinaryAffineReedSolomon
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.Nat.Clog
@@ -63,9 +62,8 @@ theorem isCostBounded_wrappedDeBruijnCompiledAffineVerifier {A : Type}
       (reedSolomonTapeBudget (prepare a).modulusTail.length * coinCost 1 + 277 * queryCost) := by
   intro prepare
   have hslots : (prepare a).slots.length = 18 := by
-    dsimp only [prepare]
-    rw [wrappedDeBruijnCompiledAffineInput_eq_affineInput, wrappedDeBruijnAffineInput,
-      List.length_ofFn]
+    simp only [prepare, wrappedDeBruijnCompiledAffineInput_eq_affineInput,
+      wrappedDeBruijnAffineInput, List.length_ofFn]
   simpa only [hslots, Nat.reduceAdd] using
     isCostBounded_binaryAffineCanonicalPairedReedSolomonRandomCheck
       prepare (fun x => (alphabet x).length) a coinCost queryCost
@@ -75,13 +73,10 @@ private theorem packedSize_selectedClock_le (layers k : ℕ) :
       (2 ^ (k + 1) * max layers 2) * 4 := by
   let width := (wrappedDeBruijnClockTail layers).length
   obtain ⟨_, _, g, _, hfull, _, _, hlt, _⟩ := wrappedDeBruijnClockTail_spec layers
-  have hpad : 2 ^ width ≤ 2 * max layers 2 := by
-    rw [show 2 ^ width = orderOf g + 1 from hfull.symm]
-    exact hlt.le
+  have hpad : 2 ^ width ≤ 2 * max layers 2 := hfull.symm ▸ hlt.le
   calc
-    _ = 2 ^ width * (2 ^ (k + 1) * 2) := by
-      rw [← pow_succ, ← pow_add]
-      congr 1
+    2 ^ (width + k + 2) = 2 ^ width * (2 ^ (k + 1) * 2) := by
+      rw [show width + k + 2 = width + (k + 1) + 1 by omega, pow_succ, pow_add, Nat.mul_assoc]
     _ ≤ (2 * max layers 2) * (2 ^ (k + 1) * 2) := Nat.mul_le_mul_right _ hpad
     _ = _ := by ring
 
@@ -120,15 +115,16 @@ theorem isCostBounded_wrappedDeBruijnCompiledAffineVerifier_selectedClock {A : T
       (binaryAffineCanonicalPairedReedSolomonRandomCheck prepare (fun x => (alphabet x).length) a)
       (5 * (Nat.log 2 thresholdBound + 1) * coinCost 1 + 277 * queryCost) := by
   intro prepare vertices thresholdBound
-  refine (isCostBounded_wrappedDeBruijnCompiledAffineVerifier (wrappedDeBruijnClockTail ∘ layers)
-    k (wrappedDeBruijnClockOrder ∘ layers) alphabet accepts a labelingWidth quotientWidth
+  refine (isCostBounded_wrappedDeBruijnCompiledAffineVerifier
+    (fun x => wrappedDeBruijnClockTail (layers x)) k
+    (fun x => wrappedDeBruijnClockOrder (layers x)) alphabet accepts a labelingWidth quotientWidth
     coinCost queryCost).mono (Nat.add_le_add_right (Nat.mul_le_mul_right _ ?_) _)
   let rank := (prepare a).modulusTail.length
-  change reedSolomonTapeBudget rank ≤ 5 * (Nat.log 2 thresholdBound + 1)
   have hclog := (Nat.clog_le_self 2 (rank - 5)).trans (Nat.sub_le rank 5)
   have hrank : rank ≤ Nat.log 2 thresholdBound + 1 :=
     length_wrappedDeBruijnCompiledAffineInput_modulusTail_le_selectedClock
       (layers a) (k a) (alphabet a) (accepts a) labelingWidth quotientWidth
+  dsimp only [rank, prepare] at hclog hrank ⊢
   unfold reedSolomonTapeBudget
   omega
 
@@ -181,8 +177,8 @@ theorem isOraclePPTOn_wrappedDeBruijnCompiledAffineVerifier_selectedClock {A : T
       (fun x => (alphabet x).length)) := by
   refine isOraclePPTOn_wrappedDeBruijnCompiledAffineVerifier
     (computableInPolyTime_wrappedDeBruijnClockTail.comp hlayers) hk
-    (computableInPolyTime_wrappedDeBruijnClockOrder.comp hlayers) halphabet ?_ haccepts
-  growth_poly [fun x => packedSize_selectedClock_le (layers x) (k x)]
+    (computableInPolyTime_wrappedDeBruijnClockOrder.comp hlayers) halphabet
+    ((hsize.mul (.const 4)).mono fun x => packedSize_selectedClock_le (layers x) (k x)) haccepts
 
 private theorem eval_rootWords_iff_affineConstraintEval (p : BinaryAffineVerifierInput)
     [Fact (Irreducible (polyOfBits (p.modulusTail ++ [true])))] :
@@ -261,7 +257,7 @@ theorem wrappedDeBruijnCompiledAffineVerifier_correct {α : Type} {clockTail : L
     have : Finite (AdjoinRoot (polyOfBits (clockTail ++ [true]))) :=
       Nat.finite_of_card_ne_zero (by
         rw [natCard_adjoinRoot_append_true]
-        positivity)
+        exact (Nat.pow_pos (by decide)).ne')
     apply irreducible_of_orderOf_root
     · rw [natDegree_polyOfBits_append_true, ← Nat.pow_lt_pow_iff_right (by decide : 1 < 2),
         pow_zero, ← horder]
@@ -290,14 +286,11 @@ theorem wrappedDeBruijnCompiledAffineVerifier_correct {α : Type} {clockTail : L
     (List.toFinset_card_of_nodup hnodup).trans (List.length_map _)
   have hcount : input.roots.length = 2 ^ (clockTail.length + k + 2) := by
     rw [hinput, wrappedDeBruijnAffineInput, BitString.length_enumList]
-  have hnonempty : H.Nonempty := by
-    rw [← Finset.card_pos, hcard, hcount]
-    positivity
-  have hfield := wrappedDeBruijnAffineInput_verifierField clockTail k alphabet.length terms
-    labelingWidth quotientWidth
-  dsimp only at hfield
-  rw [← hinput] at hfield
-  obtain ⟨hwidth, hmod, hfield, hlabel, hquotient⟩ := hfield
+  have hnonempty : H.Nonempty :=
+    Finset.card_pos.mp ((hcard.trans hcount) ▸ Nat.pow_pos (by decide))
+  obtain ⟨hwidth, hmod, hfield, hlabel, hquotient⟩ := by
+    simpa only [← hinput] using wrappedDeBruijnAffineInput_verifierField clockTail k alphabet.length
+      terms labelingWidth quotientWidth
   obtain ⟨constraint, hrename, hlast, hanswer⟩ :=
     exists_wrappedDeBruijnCompiledAffineInput_constraint clockTail k (orderOf g) alphabet
       accepts labelingWidth quotientWidth
@@ -309,18 +302,14 @@ theorem wrappedDeBruijnCompiledAffineVerifier_correct {α : Type} {clockTail : L
     simp only [hslots, List.getElem_ofFn]
     exact mk_polyOfBits_wrappedDeBruijnAffineSlot_scale_ne_zero clockTail input.modulusTail k
       _ (by omega)
-  have hstrong := eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff g hg horder
-    alphabet accepts labelingWidth quotientWidth hdistinct
-  have hpolynomial := exists_wrappedDeBruijnCompiledAffineInput_polynomial_iff g hg horder
-    alphabet accepts labelingWidth quotientWidth hdistinct
   rw [← hcard] at hlast
-  have hverifier : verifier = binaryAffineCanonicalPairedReedSolomonRandomCheck
-      (fun _ : Unit => input) (fun _ => alphabet.length) () :=
-    binaryAffineCanonicalPairedReedSolomonRandomCheck_congr hprepare hdegree
-  rw [hverifier]
+  dsimp only [verifier]
+  rw [binaryAffineCanonicalPairedReedSolomonRandomCheck_congr (prepare' := fun _ : Unit => input)
+    (answerDegree' := fun _ => alphabet.length) (b := ()) hprepare hdegree]
   constructor
   · intro hs
-    obtain ⟨p, hp, hzero⟩ := hpolynomial.mpr hs
+    obtain ⟨p, hp, hzero⟩ := (exists_wrappedDeBruijnCompiledAffineInput_polynomial_iff g hg horder
+      alphabet accepts labelingWidth quotientWidth hdistinct).mpr hs
     exact binaryAffineCanonicalPairedReedSolomonRandomCheck_complete
       (fun _ : Unit => input) (fun _ => alphabet.length) () hmod constraint hrename hnodup p
       hnonempty (natDegree_le_pred_of_degree_lt (hp.trans_le (by exact_mod_cast hclockSize)))
@@ -329,10 +318,10 @@ theorem wrappedDeBruijnCompiledAffineVerifier_correct {α : Type} {clockTail : L
   · intro hs reply
     refine binaryAffineCanonicalPairedReedSolomonRandomCheck_rejection_ge
       (fun _ : Unit => input) (fun _ => alphabet.length) () (by omega) hmod constraint hrename
-      hnodup reply hscale hlast hanswer (hcard.symm ▸ hfield) ?_
-    intro p _
+      hnodup reply hscale hlast hanswer (hcard.symm ▸ hfield) fun p _ => ?_
     by_contra! hzero
-    obtain ⟨color, hcolor⟩ := (hstrong p.eval).mp
+    obtain ⟨color, hcolor⟩ := (eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff g hg horder
+      alphabet accepts labelingWidth quotientWidth hdistinct p.eval).mp
       ((eval_rootWords_iff_affineConstraintEval input constraint hrename p.eval).mpr hzero)
     exact hs ⟨color, fun v => (hcolor v).2⟩
 
@@ -351,16 +340,12 @@ theorem wrappedDeBruijnCompiledAffineInput_rejectionBound_le (clockTail : List B
   dsimp only
   simp only [wrappedDeBruijnCompiledAffineInput_eq_affineInput, wrappedDeBruijnAffineInput,
     List.length_ofFn, BitString.length_enumList]
-  let points := 2 ^ (clockTail.length + k + 2)
-  have hpoints : 1 < points := Nat.one_lt_two_pow (by omega)
   have hwidth := length_wrappedDeBruijnVerifierModulusTail (queries := 18)
-    (degree := alphabet.length) hpoints
-  apply ENNReal.div_le_div_left
-  have hfactor := reedSolomonEncoded_rejectionFactor_le
-    (wrappedDeBruijnVerifierModulusTail 18 alphabet.length points).length
-  rw [hwidth] at hfactor
+    (degree := alphabet.length) (Nat.one_lt_two_pow (n := clockTail.length + k + 2) (by omega))
+  refine ENNReal.div_le_div_left ?_ 1
   rw [show ((200 + 10 * 18 : ℕ) : ℝ≥0∞) = 380 by norm_num, hwidth]
-  exact mul_le_mul_right hfactor (380 : ℝ≥0∞)
+  exact mul_le_mul_right (by simpa only [hwidth] using reedSolomonEncoded_rejectionFactor_le _)
+    (380 : ℝ≥0∞)
 
 /-- For the clock selected from a layer request, a satisfiable wrapped coloring has a fixed reply
 function under which the verifier accepts with probability one. For an unsatisfiable coloring,
@@ -395,12 +380,10 @@ theorem wrappedDeBruijnCompiledAffineVerifier_selectedClock_correct {A : Type}
           (ProbComp.eval (verifier.run (fun x => pure (reply x)))) false) := by
   intro prepare input q symbol coloring verifier Reply points threshold hdistinct
   obtain ⟨hlen, _, g, hg, hfull, horder, _, _⟩ := wrappedDeBruijnClockTail_spec (layers a)
-  have hprepare : prepare a = wrappedDeBruijnCompiledAffineInput
-      (wrappedDeBruijnClockTail (layers a)) (k a) (orderOf g) (alphabet a) (accepts a)
-      labelingWidth quotientWidth := by
-    simp only [prepare, horder]
-  have hc := wrappedDeBruijnCompiledAffineVerifier_correct prepare (fun x => (alphabet x).length)
-    a g hg hfull (alphabet a) (accepts a) hprepare rfl
+  have hc := wrappedDeBruijnCompiledAffineVerifier_correct (k := k a)
+    (labelingWidth := labelingWidth) (quotientWidth := quotientWidth)
+    prepare (fun x => (alphabet x).length) a g hg hfull (alphabet a) (accepts a)
+    (by simp only [prepare, horder]) rfl
   rw [horder] at hc
   obtain ⟨hcomplete, hreject⟩ := hc hdistinct
   refine ⟨hcomplete, fun hbad reply => ?_⟩

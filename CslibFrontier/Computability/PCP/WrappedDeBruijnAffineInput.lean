@@ -10,10 +10,8 @@ module
 
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput.Basic
 import CslibFrontier.Foundations.Data.List.GetD
-import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Algebra.MvPolynomial.Variables
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.FinCases
 
 /-!
 # Affine verifier inputs for wrapped coloring
@@ -90,37 +88,42 @@ private theorem mk_polyOfBits_taggedVertex {clockTail : List Bool}
   cases tag <;> simp [polyOfBits_cons, polyOfBits_nil, BitString.bitEquiv_symm_false,
     BitString.bitEquiv_symm_true]
 
-private theorem wrappedDeBruijnAffineInput_decodedRoots_injOn (clockTail : List Bool)
-    (k answerDegree : ℕ) (terms : List PolynomialTerm) (labelingWidth quotientWidth : ℕ) :
-    let input := wrappedDeBruijnAffineInput clockTail k answerDegree terms labelingWidth
-      quotientWidth
-    Set.InjOn (fieldOfBits (modulusBasis input.modulusTail)) {word | word ∈ input.roots} := by
-  intro input u hu v hv heq
-  let B := modulusBasis input.modulusTail
+private theorem enumList_decoded_injOn {modulusTail : List Bool} {n : ℕ}
+    (hle : n ≤ modulusTail.length) :
+    Set.InjOn (fieldOfBits (modulusBasis modulusTail)) {word | word ∈ BitString.enumList n} := by
+  intro u hu v hv heq
+  let B := modulusBasis modulusTail
   have hlu := BitString.length_of_mem_enumList hu
   have hlv := BitString.length_of_mem_enumList hv
-  have hle := (wrappedDeBruijnAffineInput_rootWord clockTail k answerDegree terms
-    labelingWidth quotientWidth _ hu).1
   apply List.ext_getElem (hlu.trans hlv.symm)
   intro b hbu hbv
-  have hbit := congrArg (fun x => B.repr x ⟨b, hbu.trans_le hle⟩) heq
+  have hbit := congrArg (fun x => B.repr x ⟨b, hbu.trans_le (hlu ▸ hle)⟩) heq
   exact BitString.bitEquiv.symm.injective (by
     simpa only [B, repr_fieldOfBits, Fin.val_mk, List.getD_eq_getElem _ _ hbu,
       List.getD_eq_getElem _ _ hbv] using hbit)
 
-private theorem wrappedDeBruijnAffineInput_decodedRoots_injective (clockTail : List Bool)
-    (k answerDegree : ℕ) (terms : List PolynomialTerm) (labelingWidth quotientWidth : ℕ) :
-    let input := wrappedDeBruijnAffineInput clockTail k answerDegree terms labelingWidth
-      quotientWidth
-    Function.Injective fun j : Fin input.roots.length =>
-      fieldOfBits (modulusBasis input.modulusTail) (input.roots.getD j []) := by
-  intro input i j heq
-  have hword : input.roots.getD i [] = input.roots.getD j [] :=
-    wrappedDeBruijnAffineInput_decodedRoots_injOn clockTail k answerDegree terms
-      labelingWidth quotientWidth (List.getD_mem [] i.isLt) (List.getD_mem [] j.isLt) heq
-  apply List.nodup_iff_injective_getElem.mp (BitString.nodup_enumList (clockTail.length + k + 2))
-  change input.roots[i.val] = input.roots[j.val]
+private theorem enumList_decoded_injective {modulusTail : List Bool} {n : ℕ}
+    (hle : n ≤ modulusTail.length) :
+    Function.Injective fun j : Fin (BitString.enumList n).length =>
+      fieldOfBits (modulusBasis modulusTail) ((BitString.enumList n).getD j []) := by
+  intro i j heq
+  have hword := enumList_decoded_injOn hle (List.getD_mem [] i.isLt) (List.getD_mem [] j.isLt) heq
+  apply List.nodup_iff_injective_getElem.mp (BitString.nodup_enumList n)
   simpa only [List.getD_eq_getElem _ _ i.isLt, List.getD_eq_getElem _ _ j.isLt] using hword
+
+private theorem compiled_fields (clockTail : List Bool) (k order : ℕ)
+    (alphabet : List (List Bool)) (accepts : ℕ → List Bool → (Fin 3 → ℕ) → Bool)
+    (labelingWidth quotientWidth : ℕ) :
+    let input := wrappedDeBruijnCompiledAffineInput clockTail k order alphabet accepts
+      labelingWidth quotientWidth
+    clockTail.length + k + 2 < input.modulusTail.length ∧
+      input.roots = BitString.enumList (clockTail.length + k + 2) ∧
+      input.slots = List.ofFn (wrappedDeBruijnAffineSlot clockTail k) ∧
+      input.terms = wrappedDeBruijnConstraintTerms clockTail input.modulusTail order alphabet
+        input.roots accepts := by
+  dsimp only [wrappedDeBruijnCompiledAffineInput]
+  refine ⟨(wrappedDeBruijnAffineInput_verifierField clockTail k alphabet.length [] labelingWidth
+    quotientWidth).1, ?_, ?_, rfl⟩ <;> dsimp only [wrappedDeBruijnAffineInput]
 
 private theorem taggedVertex_mem_enumList (clockTail : List Bool) {k : ℕ} (i : ℕ)
     (w : Fin (k + 1) → ZMod 2) (tag : Bool) :
@@ -173,23 +176,26 @@ theorem eval_wrappedDeBruijnCompiledAffineInput_vertex {clockTail : List Bool}
           (∀ j, f (embed (neighbors j)) = fieldOfBits B (alphabet.getD (colors j) [])) →
           evaluate false = if accepts i.val payload (fun j => (colors j).val) then 0 else 1) := by
   intro input q hq B payload packed vertex embed neighbors f args evaluate
-  have hslots : input.slots.length = 18 := List.length_ofFn
-  have hmem (tag : Bool) : packed ++ [tag] ∈ input.roots := by
-    exact taggedVertex_mem_enumList clockTail i.val w tag
+  obtain ⟨hwidth, hroots, hslotsEq, hterms⟩ :=
+    compiled_fields clockTail k (orderOf g) alphabet accepts labelingWidth quotientWidth
+  have hslots : input.slots.length = 18 := hslotsEq ▸ List.length_ofFn
+  have hmem (tag : Bool) : packed ++ [tag] ∈ input.roots :=
+    hroots ▸ taggedVertex_mem_enumList clockTail i.val w tag
   have hpoint (tag : Bool) : args tag 18 = fieldOfBits B (packed ++ [tag]) := by
     simp only [args, List.getD_append_singleton, List.length_map, hslots,
       lt_irrefl, ite_false, ite_true]
-    exact (wrappedDeBruijnAffineInput_rootWord clockTail k alphabet.length [] labelingWidth
-      quotientWidth (packed ++ [tag]) (hmem tag)).2.symm
+    exact (fieldOfBits_modulusBasis_of_length_le input.modulusTail _
+      ((BitString.length_of_mem_enumList (hroots ▸ hmem tag)).le.trans hwidth.le)).symm
   have hslice (tag : Bool) :
       evaluate tag = MvPolynomial.eval (args tag) (polynomialOfTerms B
         (if tag then alphabetMembershipTerms input.modulusTail alphabet 1
         else wrappedDeBruijnVertexTerms clockTail input.modulusTail (orderOf g)
-          alphabet packed accepts)) :=
-    eval_wrappedDeBruijnConstraintTerms clockTail input.modulusTail (orderOf g) alphabet
+          alphabet packed accepts)) := by
+    dsimp only [evaluate]
+    rw [hterms]
+    exact eval_wrappedDeBruijnConstraintTerms clockTail input.modulusTail (orderOf g) alphabet
       input.roots accepts packed tag (hmem tag) (args tag)
-      (wrappedDeBruijnAffineInput_decodedRoots_injective clockTail k alphabet.length []
-        labelingWidth quotientWidth) (hpoint tag)
+      (hroots ▸ enumList_decoded_injective hwidth.le) (hpoint tag)
   have hquery (tag : Bool) (j : Fin 18) :
       let point := AdjoinRoot.mk q (polyOfBits (packed ++ [tag]))
       args tag j.val = f (match wrappedDeBruijnQueryIndex.symm j with
@@ -197,10 +203,11 @@ theorem eval_wrappedDeBruijnCompiledAffineInput_vertex {clockTail : List Bool}
         | .inr (.inl ()) => point + AdjoinRoot.root q ^ (clockTail.length + k + 1)
         | .inr (.inr c) => AdjoinRoot.root q * point +
           wrappedDeBruijnShift (polyOfBits (clockTail ++ [true])) q k c) := by
-    simp only [args, input, wrappedDeBruijnCompiledAffineInput, wrappedDeBruijnAffineInput,
-      List.map_ofFn]
-    rw [List.getD_append _ _ _ _ (by simpa only [List.length_ofFn] using j.isLt),
-      List.getD_ofFn, Function.comp_apply]
+    dsimp only [args]
+    rw [hslotsEq, List.map_ofFn,
+      List.getD_append _ _ _ _ (by simpa only [List.length_ofFn] using j.isLt),
+      List.getD_eq_getElem _ _ (by simpa only [List.length_ofFn] using j.isLt),
+      List.getElem_ofFn, Function.comp_apply]
     exact congrArg f
       (mk_polyOfBits_wrappedDeBruijnAffineSlot_address clockTail input.modulusTail k j _)
   have htranslate : args true 1 = f (embed vertex) := by
@@ -238,10 +245,8 @@ theorem eval_wrappedDeBruijnCompiledAffineInput_vertex {clockTail : List Bool}
       dsimp only at h
       rw [Equiv.symm_apply_apply, hvertex] at h
       exact h.trans (congrArg f (wrappedDeBruijnEmbedding_step g hg w i edge).symm)
-    fin_cases j
-    · exact hself
-    · exact hsuccessor 0
-    · exact hsuccessor 1
+    exact Fin.cases hself
+      (Fin.cases (hsuccessor 0) (Fin.cases (hsuccessor 1) fun i => i.elim0)) j
 
 /-- For a full-order clock and distinct decoded alphabet symbols, the compiled constraint
 vanishes on every root word exactly when the labeling agrees on the original vertices with
@@ -277,10 +282,12 @@ theorem eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff {clockTail : L
             ∀ v, f (embed v) = symbol (color v) ∧ I.Valid color v := by
   classical
   intro input q hq B symbol V payload I embed hdistinct f evaluate
+  obtain ⟨hwidth, hroots, _, _⟩ :=
+    compiled_fields clockTail k (orderOf g) alphabet accepts labelingWidth quotientWidth
   let tagged := fun (v : V) (tag : Bool) =>
     wrappedDeBruijnVertexWord clockTail v.layer.val (payload v) ++ [tag]
   have hmem (v : V) (tag : Bool) : tagged v tag ∈ input.roots :=
-    taggedVertex_mem_enumList clockTail v.layer.val v.word tag
+    hroots ▸ taggedVertex_mem_enumList clockTail v.layer.val v.word tag
   have hvertex (v : V) :=
     eval_wrappedDeBruijnCompiledAffineInput_vertex g hg alphabet accepts labelingWidth
       quotientWidth v.word v.layer f
@@ -288,19 +295,17 @@ theorem eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff {clockTail : L
       (v : V) : evaluate (tagged v false) = 0 ↔ I.Valid color v := by
     let colors := ![color v, color (wrappedDeBruijnSuccessor 0 v),
       color (wrappedDeBruijnSuccessor 1 v)]
-    have hlabels (j : Fin 3) :
+    have hlabels : ∀ j : Fin 3,
         f (embed (![v, wrappedDeBruijnSuccessor 0 v, wrappedDeBruijnSuccessor 1 v] j)) =
-          symbol (colors j) := by
-      fin_cases j
-      · exact hcolor v
-      · exact hcolor (wrappedDeBruijnSuccessor 0 v)
-      · exact hcolor (wrappedDeBruijnSuccessor 1 v)
+          symbol (colors j) :=
+      Fin.cases (hcolor v) (Fin.cases (hcolor (wrappedDeBruijnSuccessor 0 v))
+        (Fin.cases (hcolor (wrappedDeBruijnSuccessor 1 v)) fun i => i.elim0))
     have h : evaluate (tagged v false) =
         if accepts v.layer.val (payload v) (fun j => (colors j).val) then 0 else 1 :=
       (hvertex v).2 hdistinct colors hlabels
     change _ ↔ accepts v.layer.val (payload v) (fun j => (colors j).val) = true
     rw [h]
-    split <;> simp_all
+    cases accepts v.layer.val (payload v) (fun j => (colors j).val) <;> simp
   constructor
   · intro hzero
     have hsymbols (v : V) : ∃ j : Fin alphabet.length, f (embed v) = symbol j := by
@@ -315,35 +320,30 @@ theorem eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff {clockTail : L
   · rintro ⟨color, hcolor⟩ word hword
     have hdecode (w : List Bool) (hw : w ∈ input.roots) :
         fieldOfBits B w = AdjoinRoot.mk q (polyOfBits w) :=
-      (wrappedDeBruijnAffineInput_rootWord clockTail k alphabet.length [] labelingWidth
-        quotientWidth w hw).2
+      fieldOfBits_modulusBasis_of_length_le input.modulusTail w
+        ((BitString.length_of_mem_enumList (hroots ▸ hw)).le.trans hwidth.le)
     have hd : {x | x ∈ input.roots.map (AdjoinRoot.mk q ∘ polyOfBits)} =
         Set.range embed ∪
-          Set.range (fun v => embed v + AdjoinRoot.root q ^ (clockTail.length + k + 1)) :=
-      (wrappedDeBruijnAffineInput_domain clockTail alphabet.length [] labelingWidth
-        quotientWidth g (k := k) horder).2.2.2
-    have hr : AdjoinRoot.mk q (polyOfBits word) ∈ Set.range embed ∪
-        Set.range (fun v => embed v + AdjoinRoot.root q ^ (clockTail.length + k + 1)) := by
-      rw [← hd]
-      exact List.mem_map.mpr ⟨word, hword, rfl⟩
+          Set.range (fun v => embed v + AdjoinRoot.root q ^ (clockTail.length + k + 1)) := by
+      rw [hroots]
+      simpa only [embed, natDegree_polyOfBits_append_true] using
+        (wrappedDeBruijnEmbedding_evaluationDomain_enumList (q := q) (k := k) g
+          (by simpa only [natDegree_polyOfBits_append_true] using horder)
+          (by simpa only [q, natDegree_polyOfBits_append_true] using
+            (Nat.lt_succ_self _).trans hwidth)).2
     have heq (v : V) (tag : Bool) (h : AdjoinRoot.mk q (polyOfBits (tagged v tag)) =
-        AdjoinRoot.mk q (polyOfBits word)) : tagged v tag = word := by
-      apply wrappedDeBruijnAffineInput_decodedRoots_injOn clockTail k alphabet.length []
-        labelingWidth quotientWidth (hmem v tag) hword
-      exact (hdecode _ (hmem v tag)).trans (h.trans (hdecode word hword).symm)
-    rcases hr with ⟨v, hv⟩ | ⟨v, hv⟩
-    · have ht : AdjoinRoot.mk q (polyOfBits (tagged v false)) = embed v := by
+        AdjoinRoot.mk q (polyOfBits word)) : tagged v tag = word :=
+      enumList_decoded_injOn hwidth.le (hroots ▸ hmem v tag) (hroots ▸ hword)
+        ((hdecode _ (hmem v tag)).trans (h.trans (hdecode word hword).symm))
+    rcases hd.subset (List.mem_map.mpr ⟨word, hword, rfl⟩) with ⟨v, hv⟩ | ⟨v, hv⟩
+    · rw [← heq v false (Eq.trans (by
         simpa only [tagged, payload, embed, Bool.false_eq_true, ite_false, add_zero] using
-          mk_polyOfBits_taggedVertex g hg (q := q) v.word v.layer false
-      rw [← heq v false (ht.trans hv)]
+          mk_polyOfBits_taggedVertex g hg (q := q) v.word v.layer false) hv)]
       exact (hlocal color (fun u => (hcolor u).1) v).mpr (hcolor v).2
-    · have ht : AdjoinRoot.mk q (polyOfBits (tagged v true)) =
-          embed v + AdjoinRoot.root q ^ (clockTail.length + k + 1) := by
+    · rw [← heq v true (Eq.trans (by
         simpa only [tagged, payload, embed, ite_true] using
-          mk_polyOfBits_taggedVertex g hg (q := q) v.word v.layer true
-      rw [← heq v true (ht.trans hv)]
-      apply (hvertex v).1.mpr
-      rw [(hcolor v).1]
+          mk_polyOfBits_taggedVertex g hg (q := q) v.word v.layer true) hv)]
+      rw [(hvertex v).1, (hcolor v).1]
       exact List.mem_map.mpr ⟨alphabet.getD (color v) [], List.getD_mem [] (color v).isLt, rfl⟩
 
 /-- The compiled affine constraint from [BenSassonSudan2008], §5.2, p. 583, has a labeling
@@ -404,21 +404,23 @@ theorem exists_wrappedDeBruijnCompiledAffineInput_constraint (clockTail : List B
       constraint.degreeOf (Fin.last input.slots.length) ≤ input.roots.length - 1 ∧
       ∀ i : Fin input.slots.length, constraint.degreeOf i.castSucc ≤ alphabet.length := by
   intro input q hq B
+  obtain ⟨_, _, hslotsEq, hterms⟩ :=
+    compiled_fields clockTail k order alphabet accepts labelingWidth quotientWidth
   let p := polynomialOfTerms B input.terms
-  have hslots : input.slots.length = 18 := List.length_ofFn
+  have hslots : input.slots.length = 18 := hslotsEq ▸ List.length_ofFn
   have hdegree (j : ℕ) :
       p.degreeOf j ≤ if j = 18 then input.roots.length - 1
-        else if j < 18 then alphabet.length else 0 :=
-    degreeOf_wrappedDeBruijnConstraintTerms_le clockTail input.modulusTail order alphabet
+        else if j < 18 then alphabet.length else 0 := by
+    dsimp only [p]
+    rw [hterms]
+    exact degreeOf_wrappedDeBruijnConstraintTerms_le clockTail input.modulusTail order alphabet
       input.roots accepts j
   have hvars : ↑p.vars ⊆ Set.range (Fin.val : Fin (input.slots.length + 1) → ℕ) := by
     intro j hj
-    have hjdegree : p.degreeOf j ≠ 0 := MvPolynomial.mem_vars_iff_degreeOf_ne_zero.mp hj
     have hjlt : j < input.slots.length + 1 := by
       by_contra! h
-      have hgt : 18 < j := by omega
-      exact hjdegree (Nat.eq_zero_of_le_zero (by
-        simpa only [hgt.ne', not_lt_of_ge hgt.le, ite_false] using hdegree j))
+      exact MvPolynomial.mem_vars_iff_degreeOf_ne_zero.mp hj (Nat.eq_zero_of_le_zero (by
+        simpa only [show j ≠ 18 by omega, show ¬ j < 18 by omega, ite_false] using hdegree j))
     exact ⟨⟨j, hjlt⟩, rfl⟩
   obtain ⟨constraint, heq⟩ := p.exists_rename_eq_of_vars_subset_range _ Fin.val_injective hvars
   have htyped (i : Fin (input.slots.length + 1)) : p.degreeOf i.val = constraint.degreeOf i := by
@@ -439,17 +441,18 @@ theorem injective_wrappedDeBruijnCNFAlphabet {modulusTail : List Bool}
       fieldOfBits (modulusBasis modulusTail) (([[false], [true]]).getD j []) := by
   have hfalse : fieldOfBits (modulusBasis modulusTail) [false] = 0 := by
     rw [fieldOfBits_modulusBasis]
-    cases modulusTail.length with
-    | zero => simp [polyOfBits_nil, map_zero]
-    | succ n =>
-      rw [List.take_of_length_le (by simp : [false].length ≤ n + 1)]
-      simp [polyOfBits_cons, polyOfBits_nil, BitString.bitEquiv_symm_false, map_zero]
+    cases modulusTail with
+    | nil => simp [polyOfBits_nil]
+    | cons _ _ => simp [polyOfBits_cons, polyOfBits_nil, BitString.bitEquiv_symm_false]
   intro a b hab
-  fin_cases a <;> fin_cases b
+  rcases Fin.eq_zero_or_eq_succ a with rfl | ⟨a, rfl⟩ <;>
+    rcases Fin.eq_zero_or_eq_succ b with rfl | ⟨b, rfl⟩
   · rfl
-  · exact absurd (hfalse.symm.trans (hab.trans (fieldOfBits_modulusBasis_one _))) zero_ne_one
-  · exact absurd ((fieldOfBits_modulusBasis_one _).symm.trans (hab.trans hfalse)) one_ne_zero
-  · rfl
+  · exact absurd (hfalse.symm.trans ((Fin.eq_zero b ▸ hab).trans (fieldOfBits_modulusBasis_one _)))
+      zero_ne_one
+  · exact absurd ((fieldOfBits_modulusBasis_one _).symm.trans ((Fin.eq_zero a ▸ hab).trans hfalse))
+      one_ne_zero
+  · rw [Fin.eq_zero a, Fin.eq_zero b]
 
 /-- Local clauses on the wrapped graph, read with alphabet symbol `0` as `false` and symbol `1`
 as `true`, have a labeling polynomial of degree below the vertex count that makes every compiled
@@ -481,13 +484,9 @@ theorem exists_wrappedDeBruijnCNFCompiledAffineInput_polynomial_iff {clockTail :
     (∃ witness : (AdjoinRoot q)[X], witness.degree < Fintype.card V ∧ vanishes witness.eval) ↔
       (wrappedDeBruijnCNFOfClauses cls).Satisfiable := by
   intro alphabet accepts input q hq B V vanishes
-  have : Fact (Irreducible (polyOfBits (input.modulusTail ++ [true]))) := hq
-  have hinj : Function.Injective fun j : Fin alphabet.length =>
-      fieldOfBits B (alphabet.getD j []) := by
-    simpa [B, alphabet] using
-      injective_wrappedDeBruijnCNFAlphabet (modulusTail := input.modulusTail)
   exact (exists_wrappedDeBruijnCompiledAffineInput_polynomial_iff g hg horder alphabet accepts
-      labelingWidth quotientWidth hinj).trans
+      labelingWidth quotientWidth
+      (injective_wrappedDeBruijnCNFAlphabet (modulusTail := input.modulusTail))).trans
     (satisfiable_wrappedDeBruijnCNFAccepts_iff cls)
 
 end Cslib.PCP

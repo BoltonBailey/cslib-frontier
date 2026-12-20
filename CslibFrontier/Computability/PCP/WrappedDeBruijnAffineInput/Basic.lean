@@ -59,32 +59,20 @@ def wrappedDeBruijnAffineInput (clockTail : List Bool) (k answerDegree : ℕ)
   let tail := wrappedDeBruijnVerifierModulusTail slots.length answerDegree roots.length
   ⟨tail, roots, slots, terms, labelingWidth, quotientWidth, tail.length⟩
 
-private theorem one_lt_wrappedDeBruijnRootCount (clockTail : List Bool) (k : ℕ) :
-    1 < (BitString.enumList (clockTail.length + k + 2)).length := by
-  rw [BitString.length_enumList]
-  exact Nat.one_lt_two_pow (by omega)
-
 private theorem wrappedDeBruijnAffineInput_field (clockTail : List Bool) (k answerDegree : ℕ)
     (terms : List PolynomialTerm) (labelingWidth quotientWidth : ℕ) :
     let input :=
       wrappedDeBruijnAffineInput clockTail k answerDegree terms labelingWidth quotientWidth
     Irreducible (polyOfBits (input.modulusTail ++ [true])) ∧
       clockTail.length + k + 2 < input.modulusTail.length := by
-  intro input
-  let rank := clockTail.length + k + 2
-  let points := (BitString.enumList rank).length
-  have hpoints : 1 < points := one_lt_wrappedDeBruijnRootCount clockTail k
+  dsimp only [wrappedDeBruijnAffineInput]
+  rw [List.length_ofFn, BitString.length_enumList]
+  have hpoints : 1 < 2 ^ (clockTail.length + k + 2) := Nat.one_lt_two_pow (by omega)
   obtain ⟨hmodulus, hcapacity⟩ :=
     wrappedDeBruijnVerifierModulusTail_spec (queries := 18) (degree := answerDegree) hpoints
-  have hq : polyOfBits (input.modulusTail ++ [true]) =
-      polyOfCode (wrappedDeBruijnVerifierFieldCode 18 answerDegree points) := by
-    simpa only [input, wrappedDeBruijnAffineInput, List.length_ofFn] using hmodulus
-  rw [hq]
-  have hirr :=
-    (wrappedDeBruijnVerifierFieldCode_spec (queries := 18) (degree := answerDegree) hpoints).1
-  refine ⟨hirr, (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp ?_⟩
-  simpa only [input, wrappedDeBruijnAffineInput, List.length_ofFn, points,
-    BitString.length_enumList] using hcapacity
+  rw [hmodulus]
+  exact ⟨(wrappedDeBruijnVerifierFieldCode_spec (queries := 18) (degree := answerDegree) hpoints).1,
+    (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp hcapacity⟩
 
 /-- The wrapped verifier preparation selects the canonical modulus with room for
 the packed roots. The field meets the consistency bound and both Reed–Solomon degree
@@ -101,26 +89,23 @@ theorem wrappedDeBruijnAffineInput_verifierField (clockTail : List Bool)
       input.modulusTail ++ [true] = BinaryField.modulusBits input.modulusTail.length ∧
       100 * ((d + 1) * (points - 1)) < Nat.card (AdjoinRoot q) ∧
       points ≤ Nat.card (AdjoinRoot q) / 8 ∧ d * (points - 1) ≤ Nat.card (AdjoinRoot q) / 8 := by
-  intro input q points d
-  have hpoints : 1 < points := one_lt_wrappedDeBruijnRootCount clockTail k
-  have hq : q = polyOfCode (wrappedDeBruijnVerifierFieldCode input.slots.length
-      answerDegree points) := (wrappedDeBruijnVerifierModulusTail_spec hpoints).1
-  have hsize : 100 * ((d + 1) * (points - 1)) < Nat.card (AdjoinRoot q) := by
-    rw [hq, ← Nat.mul_assoc]
-    exact (wrappedDeBruijnVerifierFieldCode_spec hpoints).2.2.2.1
-  have hprod : points - 1 ≤ (d + 1) * (points - 1) :=
+  dsimp only [wrappedDeBruijnAffineInput]
+  rw [List.length_ofFn, BitString.length_enumList]
+  set points := 2 ^ (clockTail.length + k + 2)
+  have hpoints : 1 < points := Nat.one_lt_two_pow (by omega)
+  obtain ⟨hmodulus, hcapacity⟩ :=
+    wrappedDeBruijnVerifierModulusTail_spec (queries := 18) (degree := answerDegree) hpoints
+  have hsize := (wrappedDeBruijnVerifierFieldCode_spec (queries := 18)
+    (degree := answerDegree) hpoints).2.2.2.1
+  rw [← hmodulus, Nat.mul_assoc] at hsize
+  have hprod : points - 1 ≤ (18 * answerDegree + 1) * (points - 1) :=
     Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-  have hquotient : d * (points - 1) ≤ (d + 1) * (points - 1) :=
+  have hquotient : 18 * answerDegree * (points - 1) ≤ (18 * answerDegree + 1) * (points - 1) :=
     Nat.mul_le_mul_right _ (Nat.le_succ _)
-  have hcanonical :
-      input.modulusTail ++ [true] = BinaryField.modulusBits input.modulusTail.length :=
-    wrappedDeBruijnVerifierModulusTail_canonical hpoints
-  have hwidth :=
-    (wrappedDeBruijnAffineInput_field clockTail k answerDegree terms labelingWidth quotientWidth).2
-  refine ⟨hwidth, hcanonical, hsize,
-    (Nat.le_div_iff_mul_le (by decide)).mpr ?_, (Nat.le_div_iff_mul_le (by decide)).mpr ?_⟩
-  · omega
-  · omega
+  exact ⟨(Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp hcapacity,
+    wrappedDeBruijnVerifierModulusTail_canonical hpoints, hsize,
+    (Nat.le_div_iff_mul_le (by decide)).mpr (by omega),
+    (Nat.le_div_iff_mul_le (by decide)).mpr (by omega)⟩
 
 /-- Every prepared root word fits the modulus width. On these words the interpolation decoder
 agrees with the full polynomial residue used for the vanishing test. -/
@@ -134,9 +119,8 @@ theorem wrappedDeBruijnAffineInput_rootWord (clockTail : List Bool) (k answerDeg
   intro input hword
   have hwidth :=
     (wrappedDeBruijnAffineInput_field clockTail k answerDegree terms labelingWidth quotientWidth).2
-  have hwordWidth : word.length = clockTail.length + k + 2 :=
-    BitString.length_of_mem_enumList hword
-  have hle : word.length ≤ input.modulusTail.length := hwordWidth.le.trans hwidth.le
+  have hle : word.length ≤ input.modulusTail.length :=
+    (BitString.length_of_mem_enumList hword).le.trans hwidth.le
   exact ⟨hle, fieldOfBits_modulusBasis_of_length_le _ _ hle⟩
 
 /-- The point prefix has the width of the selected field. With a full clock, the decoded
@@ -154,19 +138,17 @@ theorem wrappedDeBruijnAffineInput_domain (clockTail : List Bool)
     Irreducible q ∧ input.pointWidth = q.natDegree ∧ roots.Nodup ∧
       {x | x ∈ roots} = Set.range e ∪
         Set.range (fun v => e v + AdjoinRoot.root q ^ (clockTail.length + k + 1)) := by
-  intro input q e roots
   obtain ⟨hirr, hcapacity⟩ :=
     wrappedDeBruijnAffineInput_field clockTail k answerDegree terms labelingWidth quotientWidth
-  have hwidth : q.natDegree = input.pointWidth := natDegree_polyOfBits_append_true _
-  have hfit : clockTail.length + k + 1 < q.natDegree := by
-    rw [hwidth]
-    change clockTail.length + k + 1 < input.modulusTail.length
-    exact (Nat.lt_succ_self _).trans hcapacity
+  dsimp only [wrappedDeBruijnAffineInput] at hirr hcapacity ⊢
+  generalize wrappedDeBruijnVerifierModulusTail _ _ _ = tail at hirr hcapacity ⊢
+  have hwidth : (polyOfBits (tail ++ [true])).natDegree = tail.length :=
+    natDegree_polyOfBits_append_true tail
   refine ⟨hirr, hwidth.symm, ?_⟩
-  simpa only [input, wrappedDeBruijnAffineInput, e, roots, natDegree_polyOfBits_append_true] using
-    wrappedDeBruijnEmbedding_evaluationDomain_enumList (q := q) (k := k) g
+  simpa only [natDegree_polyOfBits_append_true] using
+    wrappedDeBruijnEmbedding_evaluationDomain_enumList (q := polyOfBits (tail ++ [true])) (k := k) g
       (by simpa only [natDegree_polyOfBits_append_true] using horder)
-      (by simpa only [natDegree_polyOfBits_append_true] using hfit)
+      (by rw [natDegree_polyOfBits_append_true, hwidth]; exact (Nat.lt_succ_self _).trans hcapacity)
 
 /-- The input preparation is polynomial-time in the certified parameters and supplied terms
 when the number of wrapped vanishing points is polynomially bounded. The width parameters are
@@ -256,6 +238,7 @@ theorem irreducible_wrappedDeBruijnCompiledAffineInput (clockTail : List Bool) (
     let input := wrappedDeBruijnCompiledAffineInput clockTail k order alphabet accepts
       labelingWidth quotientWidth
     Irreducible (polyOfBits (input.modulusTail ++ [true])) := by
+  dsimp only [wrappedDeBruijnCompiledAffineInput]
   exact (wrappedDeBruijnAffineInput_field clockTail k alphabet.length []
     labelingWidth quotientWidth).1
 

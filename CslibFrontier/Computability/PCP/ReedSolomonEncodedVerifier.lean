@@ -22,8 +22,6 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The assembled encoded additive Reed–Solomon verifier
@@ -316,8 +314,7 @@ theorem run_reedSolomonEncodedOracleCheck_eq_functionOracleCheck_of_small {w : �
   have hleaf := run_reedSolomonLeafOracleCheck_ofPathFrames hw htab
     (AdditiveReedSolomonPath.leaf (bases := bases) hsmall) (bases L) reply
   dsimp only at hleaf
-  rw [AdditiveReedSolomonPath.requestFrames_leaf] at hleaf
-  exact hleaf
+  rwa [AdditiveReedSolomonPath.requestFrames_leaf] at hleaf
 
 /-- At a nonterminal root, the decision law is one sampled descent followed by a fresh
 encoded check on that child. The child oracle routes each request through the sampled frame.
@@ -334,10 +331,7 @@ theorem eval_run_reedSolomonEncodedOracleCheck_of_large (width : ℕ)
   simp only [reedSolomonEncodedOracleCheck, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
     ProbComp.eval_bind, eval_sampleReedSolomonEncodedPath_of_large _ _ _ hlarge,
     PMF.bind_bind, PMF.bind_map]
-  congr 1
-  funext step
-  congr 1
-  funext path
+  refine congrArg _ (funext fun step => congrArg _ (funext fun path => ?_))
   exact congrArg ProbComp.eval
     (run_reedSolomonLeafOracleCheck_ofPathFrames_cons width table step.frame
       path.frames path.basis reply)
@@ -369,21 +363,17 @@ private theorem eval_run_reedSolomonEncodedOracleCheck_of_split
                 (encode label.val) q)))) := by
   intro split encode parent
   let : Finite F := Module.finite_of_finite (ZMod 2)
-  have hlarge : 6 < parent.length := by
-    simpa only [parent, List.length_ofFn] using (show 6 < k by omega)
+  have hlarge : 6 < parent.length :=
+    (List.length_ofFn (f := encode ∘ Subtype.val ∘ b)).symm ▸ hk
   have hv := b.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
   rw [eval_run_reedSolomonEncodedOracleCheck_of_large _ _ _ hlarge,
     show ProbComp.eval (sampleReedSolomonPathStep w table parent) = _
       from eval_sampleReedSolomonPathStep_of_basis B htable _ hv hk,
     PMF.bind_bind, ProbComp.eval_uniform]
-  congr 1
-  funext row
-  have uniformLabel {S : Submodule (ZMod 2) F} {d : ℕ} (basis : Basis (Fin d) (ZMod 2) S) :
-      ProbComp.eval (AdditiveReedSolomonPath.uniformBasisBits basis) =
-        @Probability.PMF.uniformOfFintype S (Fintype.ofFinite S) inferInstance :=
-    @AdditiveReedSolomonPath.eval_uniformBasisBits _ _ _ _ (Fintype.ofFinite S) _ basis
+  refine congrArg _ (funext fun row => ?_)
   cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true,
-    uniformLabel, PMF.bind_map] <;> rfl
+    @AdditiveReedSolomonPath.eval_uniformBasisBits _ _ _ _ (Fintype.ofFinite _) _,
+    PMF.bind_map] <;> rfl
 
 private theorem isOraclePPTOn_checkEncodedPath {γ : Type} {input : γ ↪ List Bool}
     {width : γ → ℕ} {table : γ → List (List (List Bool))} {path : γ → ReedSolomonEncodedPath}
@@ -404,12 +394,10 @@ theorem isOraclePPTOn_reedSolomonEncodedOracleCheck {γ : Type} {input : γ ↪ 
     (htable : ComputableInPolyTime table input BinaryField.encTable)
     (hparent : ComputableInPolyTime parent input (encList encBits)) :
     IsOraclePPTOn input encBool
-      (fun x => reedSolomonEncodedOracleCheck (width x) (table x) (parent x)) := by
-  have _ := isPPTOn_sampleReedSolomonEncodedPath hwidth htable hparent
-  have _ : IsOraclePPTOn (encProd input ReedSolomonEncodedPath.enc) encBool
-      (fun p => checkEncodedPath (width p.1) (table p.1) p.2) :=
-    isOraclePPTOn_checkEncodedPath (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  realize_ppt [reedSolomonEncodedOracleCheck]
+      (fun x => reedSolomonEncodedOracleCheck (width x) (table x) (parent x)) :=
+  (isPPTOn_sampleReedSolomonEncodedPath hwidth htable hparent).isOraclePPTOn.bind_with
+    (isOraclePPTOn_checkEncodedPath (hwidth.comp (ComputableInPolyTime.fst _ _))
+      (htable.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _))
 
 /-- The fixed-tape verifier is strict oracle PPT in the prepared unary width, table, framed
 root basis and tape. The certificate permits arbitrary encodings and tape lengths. -/
@@ -437,13 +425,20 @@ private theorem isOraclePPTOn_checkEncodedOnTapeWithTransform {Op γ : Type}
       (encProd (encProd input encBits) encBits) encBits) :
     IsOraclePPTOn input encBool (fun x => checkEncodedOnTapeWithTransform
       inputChannel proofChannel (width x) (table x) (parent x) (tape x) (transform x)) := by
-  have hread' : IsOraclePPTOn (encProd input (encProd encBool encBits)) encBits (fun p =>
-      routedReedSolomonReply inputChannel proofChannel (width p.1) (transform p.1) p.2) := by
-    realize_ppt [routedReedSolomonReply]
-  have hprogram := isOraclePPTOn_reedSolomonEncodedOracleCheckOnTape hwidth htable hparent htape
-  exact hprogram.isOraclePPTOn_simulate (operationEncoding := encBool)
+  open ComputableInPolyTime in
+  have hreq := snd' (snd' (id' (encIn := encProd input (encProd encBool encBits))))
+  have hlim := hwidth.comp (fst input (encProd encBool encBits))
+  have htr : ComputableInPolyTime (fun pair : (γ × Bool × List Bool) × List Bool =>
+      transform pair.1.1 pair.1.2.2 pair.2)
+      (encProd (encProd input (encProd encBool encBits)) encBits) encBits :=
+    htransform.comp (((fst' (fst' id')).prod (snd' (snd' (fst' id')))).prod (snd' id'))
+  exact (isOraclePPTOn_reedSolomonEncodedOracleCheckOnTape hwidth htable hparent
+    htape).isOraclePPTOn_simulate (operationEncoding := encBool)
     (handler := fun x => routedReedSolomonReply inputChannel proofChannel (width x) (transform x))
-    (prepare := id) .id' hread'
+    (prepare := id) .id'
+    (IsOraclePPTOn.cond (fst' (snd' id')) (IsOraclePPTOn.query_take proofChannel hreq hlim)
+      ((IsOraclePPTOn.query_take inputChannel hreq hlim).map_with
+        (f := fun p r => transform p.1 p.2.2 r) htr))
 
 /-- Bounded routing to named channels preserves the strict oracle-PPT certificate. -/
 theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeWithChannels {Op γ : Type}
@@ -472,16 +467,13 @@ theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeShifted {Op γ : Type}
     (hexponent : ComputableInPolyTime exponent input encNat) :
     IsOraclePPTOn input encBool (fun x => reedSolomonEncodedOracleCheckOnTapeShifted
       inputChannel proofChannel (width x) (table x) (parent x) (tape x) (exponent x)) := by
-  have _ : ComputableInPolyTime (fun p : List (List (List Bool)) × List Bool × ℕ =>
-      BinaryField.powerWordBinary p.1 p.2.1 p.2.2)
-      (encProd BinaryField.encTable (encProd encBits encNat)) encBits :=
-    BinaryField.powerWordBinary_polyTime (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have _ : ComputableInPolyTime (fun p : List (List (List Bool)) × List Bool × List Bool =>
-      BinaryField.fieldMul p.1 p.2.1 p.2.2)
-      (encProd BinaryField.encTable (encProd encBits encBits)) encBits :=
-    BinaryField.computableInPolyTime_fieldMul' (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  open ComputableInPolyTime in
+  have h1 := fst' (fst' (id' (encIn := encProd (encProd input encBits) encBits)))
+  have htab := htable.comp h1
+  have hpow := BinaryField.powerWordBinary_polyTime htab (snd' (fst' id')) (hexponent.comp h1)
+  have hmul := BinaryField.computableInPolyTime_fieldMul' htab hpow (snd' id')
   exact isOraclePPTOn_checkEncodedOnTapeWithTransform inputChannel proofChannel
-    hwidth htable hparent htape (by realize_ppt [powerShiftWord])
+    hwidth htable hparent htape (bitsTakeWithInput hmul (hwidth.comp h1))
 
 /-- The paired checker is strict oracle PPT in the same prepared inputs as the shifted check. -/
 theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapePaired {Op γ : Type}
@@ -495,12 +487,13 @@ theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapePaired {Op γ : Type}
     (htape : ComputableInPolyTime tape input encBits)
     (hexponent : ComputableInPolyTime exponent input encNat) :
     IsOraclePPTOn input encBool (fun x => reedSolomonEncodedOracleCheckOnTapePaired inputChannel
-      proofChannel shiftedProofChannel (width x) (table x) (parent x) (tape x) (exponent x)) := by
-  have _ := isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeWithChannels inputChannel proofChannel
-    hwidth htable hparent htape
-  have _ := isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeShifted inputChannel
-    shiftedProofChannel hwidth htable hparent htape hexponent
-  realize_ppt [reedSolomonEncodedOracleCheckOnTapePaired]
+      proofChannel shiftedProofChannel (width x) (table x) (parent x) (tape x) (exponent x)) :=
+  (isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeWithChannels inputChannel proofChannel
+    hwidth htable hparent htape).bind_with
+    (IsOraclePPTOn.cond (ComputableInPolyTime.snd _ _)
+      ((isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeShifted inputChannel shiftedProofChannel
+        hwidth htable hparent htape hexponent).preprocess (ComputableInPolyTime.fst _ _))
+      (ComputableInPolyTime.const false).isOraclePPTOn)
 
 /-- Explicit binary modulus coefficients and ordered evaluation-domain basis words. -/
 structure ReedSolomonModulusInput where
@@ -530,9 +523,12 @@ theorem verify_modulusBits {w : ℕ} (hw : w ≠ 0) (basisWords : List (List Boo
 /-- The verifier is strict oracle PPT on binary modulus and basis words. The
 machine computes the power-basis table directly from the explicit coefficients. -/
 theorem isOraclePPTOn_verify : IsOraclePPTOn enc encBool verify := by
-  have _ := BinaryField.computableInPolyTime_powerMulTable
-  exact isOraclePPTOn_reedSolomonEncodedOracleCheck (by realize_ppt) (by realize_ppt)
-    (by realize_ppt)
+  have hmod := enc_modulus_polyTime (ComputableInPolyTime.id' (encIn := enc))
+  exact isOraclePPTOn_reedSolomonEncodedOracleCheck
+    (ComputableInPolyTime.unary_sub' (ComputableInPolyTime.length_bits_comp hmod)
+      (ComputableInPolyTime.const 1))
+    (BinaryField.computableInPolyTime_powerMulTable.comp hmod)
+    (enc_basisWords_polyTime ComputableInPolyTime.id')
 
 end ReedSolomonModulusInput
 
@@ -600,8 +596,11 @@ private theorem length_enc_add_one_le (input : ReedSolomonModulusInput) {w : ℕ
   have hsize := length_encList_le_mul encBits hrank
     (fun word hw => by simpa only [encBits_apply] using hwords word hw)
   change (encProd encBits (encList encBits) (input.modulus, input.basisWords)).length + 1 ≤ _
-  rw [length_encProd, encBits_apply, hmodulus]
-  nlinarith
+  rw [length_encProd, encBits_apply, hmodulus, sq]
+  dsimp only
+  rw [Nat.mul_add, Nat.mul_one, Nat.mul_left_comm] at hsize
+  simp only [Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul]
+  omega
 
 /-- One intrinsically halting machine realizes the verifier. The verifier program
 has a bound of 64 external queries. If the modulus has `w + 1` coefficients and the
@@ -672,10 +671,7 @@ private theorem run_encodedOracleCheck_congr (width : ℕ) (table : List (List (
     (reedSolomonEncodedOracleCheck width table parent).run (fun q => pure (left q)) =
       (reedSolomonEncodedOracleCheck width table parent).run (fun q => pure (right q)) := by
   simp only [reedSolomonEncodedOracleCheck, ProbOracleComp.run_bind, ProbOracleComp.run_sample]
-  congr 1
-  funext path
-  apply run_reedSolomonLeafOracleCheck_congr
-  intro q _
+  refine congrArg _ (funext fun path => run_reedSolomonLeafOracleCheck_congr _ _ fun q _ => ?_)
   rw [ReedSolomonLeafRequestPlan.width_ofPathFrames]
   exact h q
 
@@ -709,20 +705,13 @@ theorem exists_proofTable_reedSolomonEncodedOracleCheck (width : ℕ)
       program.run (fun q => pure (reply q)) = program.run (fun q => pure (normalize reply q)) :=
     run_encodedOracleCheck_congr width multiplication parent
       (fun q => (BitString.ofList_ofFn _).symm)
-  change program.run _ = program.run _
-  conv_lhs => rw [hnormalize]
-  conv_rhs => rw [hnormalize]
-  unfold ProbOracleComp.run
+  rw [hnormalize, hnormalize (fun q => if q.1 then
+    if h : q.2 ∈ cells then List.ofFn (table ⟨q.2, h⟩) else [] else inputReply q.2)]
   apply OracleComp.QueriesSatisfy.interpret_congr hcover
-  intro q hq
-  cases q with
-  | inl _ => rfl
-  | inr q =>
-    rcases q with ⟨b, address⟩
-    cases b
-    · rfl
-    · have hmem : address ∈ cells := hq rfl
-      simp [OracleComp.sumHandler, normalize, table, hmem]
+  rintro (_ | ⟨false | true, address⟩) hq
+  · rfl
+  · rfl
+  · simp [OracleComp.sumHandler, normalize, table, hq rfl]
 
 open Module
 open scoped ENNReal
@@ -761,12 +750,8 @@ private theorem eval_run_reedSolomonEncodedOracleCheck_eq_basisRandomCheck {w k 
         (run_reedSolomonEncodedOracleCheck_of_small hw hsmall htable basis reply)).trans
         (ProbComp.eval_pure _)
     have hk : 7 ≤ k := by omega
-    have hsplit : 5 ≤ k := by omega
-    let split := reedSolomonSplitOfBasis (Subtype.val ∘ basis) hsplit
-    let combined := split.combinedTable (L := L) (decodeWord reply)
-      (fun a => decodeProof reply [] a.val.1 a.val.2)
+    let split := reedSolomonSplitOfBasis (Subtype.val ∘ basis) (by omega)
     have hcombined := split.combinedTableOfReply_eq_proofCells B L reply
-    change split.combinedTableOfReply B L reply = combined at hcombined
     let pulled := fun row label =>
       reply ∘ reedSolomonPullbackRequest table parent row (encode label)
     have child {d : ℕ} {S : Submodule (ZMod 2) (BinaryField w)} {b : Basis (Fin d) (ZMod 2) S}
@@ -778,29 +763,26 @@ private theorem eval_run_reedSolomonEncodedOracleCheck_eq_basisRandomCheck {w k 
           reedSolomonBasisRandomCheck b slice
             (fun path => decodeProof reply ((if row then .inl label else .inr label) :: path)) := by
       rw [hb]
-      refine (ih d hd b (pulled row label)).trans ?_
-      apply congrArg₂ (reedSolomonBasisRandomCheck b) hword
-      funext path x y
-      exact congrArg (BinaryField.fieldOfBits B ∘ reply)
-        (reedSolomonPullbackRequest_proofCell B table parent row label path x y)
+      refine (ih d hd b (pulled row label)).trans (congrArg₂ (reedSolomonBasisRandomCheck b) hword
+        (funext fun path => funext fun x => funext fun y =>
+          congrArg (BinaryField.fieldOfBits B ∘ reply)
+            (reedSolomonPullbackRequest_proofCell B table parent row label path x y)))
     have hv := basis.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
     rw [show ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
       (fun q => pure (reply q))) = _
         from eval_run_reedSolomonEncodedOracleCheck_of_split B htable basis hk reply,
       reedSolomonBasisRandomCheck_of_large basis hk]
-    congr 1
-    funext row
-    cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true] <;> congr 1 <;> funext label
+    refine congrArg _ (funext fun row => ?_)
+    cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true] <;>
+      refine congrArg _ (funext fun label => ?_)
     · refine child (d := k - k / 2) (by omega) false label.val
-        (reedSolomonColumnBasisWords_of_basis B htable _ hv hsplit) _ ?_
-      change _ = (fun z : split.columnSpace => combined label z)
-      rw [← hcombined]
-      exact fieldOfBits_reedSolomonPullbackRequest_column B htable basis hsplit reply label
+        (reedSolomonColumnBasisWords_of_basis B htable _ hv (by omega)) _ ?_
+      exact (fieldOfBits_reedSolomonPullbackRequest_column B htable basis (by omega) reply
+        label).trans (by rw [hcombined])
     · refine child (d := k / 2 + 3) (by omega) true label.val
-        (reedSolomonRowBasisWords_of_basis B _ hv hsplit label.val) _ ?_
-      change _ = (fun z : split.rowSpace label => combined z (split.vertical.eval label))
-      rw [← hcombined]
-      exact fieldOfBits_reedSolomonPullbackRequest_row B htable basis hsplit reply label
+        (reedSolomonRowBasisWords_of_basis B _ hv (by omega) label.val) _ ?_
+      exact (fieldOfBits_reedSolomonPullbackRequest_row B htable basis (by omega) reply
+        label).trans (by rw [hcombined])
 
 /-- At a root of dimension at most seven, the assembled encoded verifier and the
 codec-backed verifier have the same decision distribution for all fixed replies.
@@ -827,7 +809,6 @@ theorem eval_run_reedSolomonEncodedOracleCheck_eq_functionOracleCheck_of_finrank
       (run_reedSolomonEncodedOracleCheck_eq_functionOracleCheck_of_small hw htable bases L hroot
           reply)
   have hk : 7 ≤ k := by omega
-  have hk' : 5 ≤ k := by omega
   let split := reedSolomonSplitOfSubmodule bases L hk
   have hv := (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
   have terminal {d : ℕ} {S : Submodule (ZMod 2) (BinaryField w)} (hd : d ≤ 6)
@@ -838,24 +819,23 @@ theorem eval_run_reedSolomonEncodedOracleCheck_eq_functionOracleCheck_of_finrank
         ProbComp.eval
             ((reedSolomonFunctionOracleCheck B bases S).run (fun q => pure (answer q))) := by
     rw [hbasis]
-    have hS : finrank (ZMod 2) S ≤ 6 := by
-      rwa [finrank_eq_card_basis basis, Fintype.card_fin]
-    apply congrArg ProbComp.eval
-    exact (run_reedSolomonEncodedOracleCheck_of_small hw hd htable basis answer).trans
-      ((run_reedSolomonEncodedOracleCheck_of_small hw hS htable (bases S) answer).symm.trans
-        (run_reedSolomonEncodedOracleCheck_eq_functionOracleCheck_of_small hw htable bases S hS
-            answer))
+    have hS : finrank (ZMod 2) S ≤ 6 := by rwa [finrank_eq_card_basis basis, Fintype.card_fin]
+    exact congrArg ProbComp.eval
+      ((run_reedSolomonEncodedOracleCheck_of_small hw hd htable basis answer).trans
+        ((run_reedSolomonEncodedOracleCheck_of_small hw hS htable (bases S) answer).symm.trans
+          (run_reedSolomonEncodedOracleCheck_eq_functionOracleCheck_of_small hw htable bases S hS
+            answer)))
   rw [show ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
     (fun q => pure (reply q))) = _
       from eval_run_reedSolomonEncodedOracleCheck_of_split B htable (bases L) hk reply,
     eval_run_reedSolomonFunctionOracleCheck_of_large B htable bases L hk reply]
-  congr 1
-  funext row
-  cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true] <;> congr 1 <;> funext label
+  refine congrArg _ (funext fun row => ?_)
+  cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true] <;>
+    refine congrArg _ (funext fun label => ?_)
   · exact terminal (S := split.columnSpace) (d := k - k / 2) (by omega) _
-      (reedSolomonColumnBasisWords_of_basis B htable _ hv hk')
+      (reedSolomonColumnBasisWords_of_basis B htable _ hv (by omega))
   · exact terminal (S := split.rowSpace label) (d := k / 2 + 3) (by omega) _
-      (reedSolomonRowBasisWords_of_basis B _ hv hk' label.val)
+      (reedSolomonRowBasisWords_of_basis B _ hv (by omega) label.val)
 
 /-- Reading each legal proof cell and each input coordinate as a field symbol gives
 the structured proof and word with the same decision distribution as the encoded verifier. -/
@@ -890,11 +870,10 @@ private theorem exists_proofReplies_eval_eq_structuredRandomCheck {w k : ℕ} (h
         proof.randomCheck (fun z => BinaryField.fieldOfBits B (input (encode z.val))) := by
   intro B encode parent
   obtain ⟨reply, hreply⟩ := proof.exists_wordReplies B
-  refine ⟨reply, fun input => ?_⟩
-  rw [eval_run_reedSolomonEncodedOracleCheck_eq_structuredRandomCheck hw htable basis]
-  congr 1
-  funext path cell
-  simpa only [reedSolomonProofCellRequest_tag, ite_true] using hreply path cell
+  refine ⟨reply, fun input => by
+    simpa only [parent, encode, B, reedSolomonProofCellRequest_tag, Bool.false_eq_true, ite_true,
+      ite_false, hreply] using eval_run_reedSolomonEncodedOracleCheck_eq_structuredRandomCheck hw
+      htable basis fun q => if q.1 then reply q.2 else input q.2⟩
 
 /-- For an input codeword, a fixed proof makes the encoded verifier accept with
 probability one. The proof works for every input reply function that decodes to the
@@ -928,17 +907,13 @@ private theorem eval_checkOnTape_eq_pure_true_of_eval_check_eq_pure_true (w : �
   obtain ⟨accept, haccept⟩ := exists_run_reedSolomonEncodedOracleCheckOnTape_eq_pure
     w table parent tape reply
   have hpoint : ProbComp.eval ((reedSolomonEncodedOracleCheckOnTape w table parent tape).run
-      (fun q => pure (reply q))) = PMF.pure accept := by
-    rw [haccept, ProbComp.eval_pure]
+      (fun q => pure (reply q))) = PMF.pure accept := (congrArg ProbComp.eval haccept).trans
+    (ProbComp.eval_pure accept)
   rw [eval_run_reedSolomonEncodedOracleCheck_eq_onTape] at h
-  have hmem := (PMF.mem_support_bind_iff (BitString.uniformList
-    (reedSolomonTapeBudget parent.length)) (fun tape =>
-      ProbComp.eval ((reedSolomonEncodedOracleCheckOnTape w table parent tape).run
-        (fun q => pure (reply q)))) accept).mpr
-    ⟨tape, BitString.mem_support_uniformList_iff.mpr htape, by simp only [hpoint,
-      PMF.mem_support_pure_iff]⟩
-  supp_cases hmem [h]
-  exact hpoint
+  have hmem : accept ∈ (PMF.pure true).support := by
+    rw [← h, PMF.mem_support_bind_iff]
+    exact ⟨tape, BitString.mem_support_uniformList_iff.mpr htape, by rw [hpoint]; simp⟩
+  rwa [← (PMF.mem_support_pure_iff _ _).mp hmem]
 
 private theorem exists_paired_proofs_of_mem {Op : Type} {w k : ℕ}
     (hw : 2 ≤ w) {table : List (List (List Bool))}
@@ -978,25 +953,23 @@ private theorem exists_paired_proofs_of_mem {Op : Type} {w k : ℕ}
   have hfirst : ProbComp.eval ((reedSolomonEncodedOracleCheckOnTapeWithChannels dataChannel
       proofChannel w table parent tape).run (fun q => pure (reply q))) = PMF.pure true := by
     rw [run_reedSolomonEncodedOracleCheckOnTapeWithChannels]
-    apply eval_checkOnTape_eq_pure_true_of_eval_check_eq_pure_true _ _ _ _ _ htape'
-    have hroute (q : Bool × List Bool) : reply (if q.1 then proofChannel else dataChannel, q.2) =
-        if q.1 then original q.2 else reply (dataChannel, q.2) := by
-      cases q.1 <;> simp [hp]
-    simp only [hroute]
+    refine eval_checkOnTape_eq_pure_true_of_eval_check_eq_pure_true _ _ _ _ _ htape' ?_
+    rw [show (fun q : Bool × List Bool =>
+        (pure (reply (if q.1 then proofChannel else dataChannel, q.2)) : ProbComp (List Bool))) =
+        fun q => pure (if q.1 then original q.2 else reply (dataChannel, q.2)) from
+      funext fun q => by cases q.1 <;> simp [hp]]
     exact horiginalProof (fun addr => reply (dataChannel, addr)) hwordReply
   simp only [reedSolomonEncodedOracleCheckOnTapePaired, ProbOracleComp.run_bind,
     ProbComp.eval_bind, hfirst, PMF.pure_bind, ite_true]
   rw [run_reedSolomonEncodedOracleCheckOnTapeShifted htable
     (BinaryField.fieldOfBits_one (by omega : w ≠ 0))]
-  apply eval_checkOnTape_eq_pure_true_of_eval_check_eq_pure_true _ _ _ _ _ htape'
-  let input (addr : List Bool) := encode (BinaryField.fieldOfBits B addr ^ exponent *
-    BinaryField.fieldOfBits B (reply (dataChannel, addr)))
-  have hin (z : L) : BinaryField.fieldOfBits B (input (encode z.val)) =
-      z.val ^ exponent * word z := by
-    dsimp only [input, encode]
-    rw [BinaryField.fieldOfBits_fieldBits, BinaryField.fieldOfBits_fieldBits, hwordReply]
+  refine eval_checkOnTape_eq_pure_true_of_eval_check_eq_pure_true _ _ _ _ _ htape' ?_
   simp only [hs]
-  exact hshiftedProof input hin
+  exact hshiftedProof (fun addr => encode (BinaryField.fieldOfBits B addr ^ exponent *
+      BinaryField.fieldOfBits B (reply (dataChannel, addr)))) fun z => by
+    change BinaryField.fieldOfBits B (encode (BinaryField.fieldOfBits B (encode z.val) ^ exponent *
+      BinaryField.fieldOfBits B (reply (dataChannel, encode z.val)))) = _
+    simp only [encode, BinaryField.fieldOfBits_fieldBits, hwordReply]
 
 /-- For every fixed reply function, rejection by the encoded verifier bounds the
 decoded input's relative symbol distance to the Reed–Solomon code, up to
@@ -1069,16 +1042,18 @@ private theorem exists_reedSolomon_close_of_shifted_rejection {Op : Type} {w k :
     encode (BinaryField.fieldOfBits B q.2 ^ exponent *
       BinaryField.fieldOfBits B (reply (inputChannel, q.2)))
   have h := exists_reedSolomon_close_of_encoded_rejection hw htable b shifted
-  change ∃ codeword ∈ Code.reedSolomon Subtype.val (Nat.card L / 8),
-    (Nat.card {z : L | BinaryField.fieldOfBits B (shifted (false, encode z.val)) ≠ codeword z} :
-      ℝ≥0∞) / Nat.card L ≤ (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5) *
-        ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
-          (fun q => pure (shifted q))) false at h
-  have hlength : parent.length = k := List.length_ofFn
-  rw [eval_run_reedSolomonEncodedOracleCheck_eq_onTape, hlength] at h
-  simpa only [rejection, run_reedSolomonEncodedOracleCheckOnTapeShifted htable
-    (BinaryField.fieldOfBits_one (by omega : w ≠ 0)), shifted, Bool.false_eq_true, ite_false,
-    encode, BinaryField.fieldOfBits_fieldBits, word] using h
+  dsimp only at h
+  rw [eval_run_reedSolomonEncodedOracleCheck_eq_onTape, List.length_ofFn] at h
+  have hword : (fun z : L => BinaryField.fieldOfBits B (shifted (false, encode z.val))) = word :=
+    funext fun z => by
+      simp only [shifted, Bool.false_eq_true, ite_false, encode, BinaryField.fieldOfBits_fieldBits,
+        word]
+  have hrej : ((BitString.uniformList (reedSolomonTapeBudget k)).bind fun tape =>
+      ProbComp.eval ((reedSolomonEncodedOracleCheckOnTape w table parent tape).run
+        (fun q => pure (shifted q)))) false = rejection := by
+    simp only [rejection, run_reedSolomonEncodedOracleCheckOnTapeShifted htable
+      (BinaryField.fieldOfBits_one (by omega : w ≠ 0)), shifted, B, encode]
+  exact hword ▸ hrej ▸ h
 
 private theorem le_paired_rejection (p q : PMF Bool) :
     let r := (p.bind fun b => if b then q else PMF.pure false) false
@@ -1126,18 +1101,15 @@ theorem exists_reedSolomon_close_of_paired_rejection {Op : Type} {w k : ℕ} (hw
     inputChannel proofChannel shiftedProofChannel w table parent tape exponent
   let law (check : List Bool → FunctionOracleComp Op Bool) (tape : List Bool) :=
     ProbComp.eval ((check tape).run (fun q => pure (reply q)))
-  have hpairEval (tape : List Bool) : law paired tape =
-      (law original tape).bind (fun b => if b then law shifted tape else PMF.pure false) := by
-    simp only [law, paired, original, reedSolomonEncodedOracleCheckOnTapePaired,
-      ProbOracleComp.run_bind, ProbComp.eval_bind]
-    congr 1
-    funext b
-    cases b <;> simp [shifted]
   have hpointwise (tape : List Bool) :
       law original tape false ≤ law paired tape false ∧
         law shifted tape false ≤ law paired tape false := by
-    rw [hpairEval]
-    exact le_paired_rejection _ _
+    have hpair : law paired tape =
+        (law original tape).bind (fun b => if b then law shifted tape else PMF.pure false) := by
+      simp only [law, paired, original, reedSolomonEncodedOracleCheckOnTapePaired,
+        ProbOracleComp.run_bind, ProbComp.eval_bind]
+      exact congrArg _ (funext fun b => by cases b <;> simp [shifted])
+    exact hpair ▸ le_paired_rejection _ _
   have horig : factor * rejection original < ((errors + 1 : ℕ) : ℝ≥0∞) / Nat.card L :=
     (mul_le_mul_of_nonneg_left (Probability.PMF.bind_apply_mono_on_support coins false
       (fun tape _ => (hpointwise tape).1)) zero_le).trans_lt hpaired
@@ -1146,16 +1118,13 @@ theorem exists_reedSolomon_close_of_paired_rejection {Op : Type} {w k : ℕ} (hw
       (fun tape _ => (hpointwise tape).2)) zero_le).trans_lt hpaired
   let answer (q : Bool × List Bool) := reply (if q.1 then proofChannel else inputChannel, q.2)
   obtain ⟨u, hu, hdist⟩ := exists_reedSolomon_close_of_encoded_rejection hw htable basis answer
-  change (Nat.card {z : L | word z ≠ u z} : ℝ≥0∞) / Nat.card L ≤
-    factor * ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
-      (fun q => pure (answer q))) false at hdist
-  have hlength : parent.length = k := List.length_ofFn
-  rw [eval_run_reedSolomonEncodedOracleCheck_eq_onTape, hlength] at hdist
+  rw [eval_run_reedSolomonEncodedOracleCheck_eq_onTape, List.length_ofFn] at hdist
   have huError : (Nat.card {z : L | word z ≠ u z} : ℝ≥0∞) / Nat.card L <
       ((errors + 1 : ℕ) : ℝ≥0∞) / Nat.card L := by
-    refine hdist.trans_lt ?_
-    simpa only [rejection, coins, original, run_reedSolomonEncodedOracleCheckOnTapeWithChannels,
-      answer] using horig
+    simp only [answer, Bool.false_eq_true, ite_false] at hdist
+    simp only [rejection, coins, original,
+      run_reedSolomonEncodedOracleCheckOnTapeWithChannels] at horig
+    exact hdist.trans_lt horig
   obtain ⟨v, hv, hshiftDist⟩ := exists_reedSolomon_close_of_shifted_rejection hw htable basis
     inputChannel shiftedProofChannel exponent reply
   let shiftedWord := fun z : L => z.val ^ exponent * word z
@@ -1362,10 +1331,10 @@ theorem exists_polynomial_close_of_canonicalPairedRejection {Op : Type} {tail : 
   let errors := (n - 1) / denominator
   have herrors : denominator * errors ≤ n - 1 := Nat.mul_div_le _ _
   have hround : n ≤ denominator * (errors + 1) := by
-    rw [Nat.mul_add, Nat.mul_one]
     have hdiv := Nat.div_add_mod (n - 1) denominator
-    change denominator * errors + (n - 1) % denominator = n - 1 at hdiv
     have hmodlt := Nat.mod_lt (n - 1) hd
+    dsimp only [errors]
+    rw [Nat.mul_add, Nat.mul_one]
     omega
   have hbudget : 2 * errors + (n / 8 + (n / 8 - cutoff)) ≤ n := by
     have hb := (Nat.mul_le_mul_right errors hdenom).trans herrors
@@ -1381,14 +1350,14 @@ theorem exists_polynomial_close_of_canonicalPairedRejection {Op : Type} {tail : 
   let factor := (880 : ℝ≥0∞) ^ Nat.clog 2 (w - 5)
   have hscaled : factor * rejection < (1 : ℝ≥0∞) / denominator := by
     refine (ENNReal.lt_div_iff_mul_lt (Or.inl hd0) (Or.inl (ENNReal.natCast_ne_top _))).mpr ?_
-    simpa only [factor, mul_comm, mul_left_comm, mul_assoc] using ENNReal.mul_lt_of_lt_div hreject
+    rw [mul_comm factor, mul_assoc, mul_comm factor]
+    exact ENNReal.mul_lt_of_lt_div hreject
   obtain ⟨p, hp, hdist⟩ := exists_polynomial_close_of_canonicalPairedRejection_of_error_budget
     hw hmod dataChannel proofChannel shiftedProofChannel (n / 8 - cutoff) reply hbudget
     (hscaled.trans_le hrelative)
-  refine ⟨p, ?_, (Nat.mul_le_mul_left denominator hdist).trans_lt (herrors.trans_lt ?_)⟩
-  · exact hp.trans_le (by exact_mod_cast
-      (show n / 8 - (n / 8 - cutoff) ≤ min cutoff (n / 8) by omega))
-  · omega
+  exact ⟨p, hp.trans_le (by exact_mod_cast
+      (show n / 8 - (n / 8 - cutoff) ≤ min cutoff (n / 8) by omega)),
+    (Nat.mul_le_mul_left denominator hdist).trans_lt (herrors.trans_lt (by omega))⟩
 
 namespace ReedSolomonModulusInput
 
@@ -1456,20 +1425,17 @@ theorem exists_canonicalVerifier_bounds :
     simpa only [id_eq, Nat.mul_one, Nat.mul_zero, Nat.add_zero, instanceInput, List.length_ofFn]
       using isCostBounded_reedSolomonEncodedOracleCheck id 0 w
         (BinaryField.fieldTable w) instanceInput.basisWords
-  · intro proof
-    dsimp only [verdict]
-    rw [hverify]
-    exact exists_proofReplies_eval_eq_structuredRandomCheck hw htable proof
+  · exact fun proof => by
+      simpa only [verdict, hverify] using
+        exists_proofReplies_eval_eq_structuredRandomCheck hw htable proof
   · intro word hword
-    dsimp only [verdict]
-    rw [hverify]
     obtain ⟨reply, hreply⟩ :=
       exists_proof_reedSolomonEncodedOracleCheck_of_mem hw htable basis hword
-    exact ⟨reply, fun input hinput => hreply input (congrFun hinput)⟩
-  · intro reply
-    dsimp only [verdict]
-    rw [hverify]
-    exact exists_reedSolomon_close_of_encoded_rejection hw htable basis reply
+    exact ⟨reply, fun input hinput => by
+      simpa only [verdict, hverify] using hreply input (congrFun hinput)⟩
+  · exact fun reply => by
+      simpa only [verdict, hverify] using
+        exists_reedSolomon_close_of_encoded_rejection hw htable basis reply
 
 end ReedSolomonModulusInput
 

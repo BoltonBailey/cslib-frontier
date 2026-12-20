@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.AffineProximityWordCheck
 public import CslibFrontier.Computability.PCP.BinaryAffineVerifier
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.PCP.BinaryAffineAgreement
 import CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
@@ -18,10 +19,6 @@ import CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Foundations.Data.Code.VanishingReedSolomon
 import CslibFrontier.Foundations.Data.Hamming
-import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.NatDegree
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # A binary affine verifier with encoded Reed–Solomon subchecks
@@ -97,8 +94,12 @@ private theorem isOraclePPTOn_reedSolomonSubcheck {α : Type} {input : α ↪ Li
     IsOraclePPTOn (encProd input encBits) encBool
       (reedSolomonSubcheck prepare basisWords (fun _ =>
         reedSolomonEncodedOracleCheckOnTapeWithChannels dataChannel proofChannel)) := by
+  have htail := BinaryAffineVerifierInput.enc_modulusTail_polyTime
+    (hprepare.comp (fst input encBits))
   exact isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeWithChannels dataChannel proofChannel
-    (by polytime) (by polytime) (by polytime) (by polytime)
+    (length_bits_comp htail)
+    (BinaryField.computableInPolyTime_powerMulTable.comp (bitsAppend htail (const [true])))
+    (hbasis.comp (fst input encBits)) (snd input encBits)
 
 /-- The assembled shared-tape checker is strict oracle PPT given certificates for the affine
 preparation and the framed basis words. Reply handling is bounded on all five channels. -/
@@ -153,12 +154,17 @@ private theorem isOraclePPTOn_binaryAffinePairedReedSolomonRandomCheck
     (hquotient : ComputableInPolyTime quotientExponent input encNat) :
     IsOraclePPTOn input encBool (binaryAffinePairedReedSolomonRandomCheck prepare basisWords
       labelingExponent quotientExponent) := by
+  have htail := BinaryAffineVerifierInput.enc_modulusTail_polyTime
+    (hprepare.comp (fst input encBits))
+  have htable := BinaryField.computableInPolyTime_powerMulTable.comp
+    (bitsAppend htail (const [true]))
   have hcheck (data original shifted : AffineProximityWordOp Bool Bool) {exponent : α → ℕ}
       (h : ComputableInPolyTime exponent input encNat) :
       IsOraclePPTOn (encProd input encBits) encBool
         (pairedReedSolomonSubcheck prepare basisWords data original shifted exponent) :=
     isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapePaired data original shifted
-      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
+      (length_bits_comp htail) htable (hbasis.comp (fst input encBits)) (snd input encBits)
+      (h.comp (fst input encBits))
   exact isOraclePPTOn_binaryAffineRandomCheck _ _ _ _ _ _ hprepare
     (hcheck _ _ _ hlabeling) (hcheck _ _ _ hquotient)
 
@@ -169,7 +175,14 @@ private def canonicalPreparation (input : BinaryAffineVerifierInput) : BinaryAff
 
 private theorem canonicalPreparation_polyTime : ComputableInPolyTime canonicalPreparation
     BinaryAffineVerifierInput.enc BinaryAffineVerifierInput.enc := by
-  polytime [canonicalPreparation]
+  have htail := BinaryAffineVerifierInput.enc_modulusTail_polyTime
+    (ComputableInPolyTime.id' (encIn := BinaryAffineVerifierInput.enc))
+  have hwidth := length_bits_comp htail
+  have hcoins := computableInPolyTime_reedSolomonTapeBudget.comp hwidth
+  exact BinaryAffineVerifierInput.enc_mk_polyTime htail
+    (BinaryAffineVerifierInput.enc_roots_polyTime ComputableInPolyTime.id')
+    (BinaryAffineVerifierInput.enc_slots_polyTime ComputableInPolyTime.id')
+    (BinaryAffineVerifierInput.enc_terms_polyTime ComputableInPolyTime.id') hcoins hcoins hwidth
 
 private def nativeCutoff (p : BinaryAffineVerifierInput) : ℕ :=
   2 ^ p.modulusTail.length / 8
@@ -252,19 +265,17 @@ theorem isCostBounded_binaryAffineCanonicalPairedReedSolomonRandomCheck {α : Ty
       (reedSolomonTapeBudget p.modulusTail.length * coinCost 1 +
         (p.slots.length + 259) * queryCost) := by
   intro p
-  unfold binaryAffineCanonicalPairedReedSolomonRandomCheck binaryAffinePairedReedSolomonRandomCheck
   refine (isCostBounded_binaryAffineRandomCheck _ _ _ (canonicalPreparation ∘ prepare) _ _
     a coinCost queryCost 128 128
     (fun tape => isCostBounded_reedSolomonEncodedOracleCheckOnTapePaired
       coinCost queryCost _ _ _ _ _ _ tape _)
     (fun tape => isCostBounded_reedSolomonEncodedOracleCheckOnTapePaired
       coinCost queryCost _ _ _ _ _ _ tape _)).mono ?_
-  have hwidth : p.modulusTail.length ≤ reedSolomonTapeBudget p.modulusTail.length :=
-    Nat.le_add_right _ _
-  dsimp only [p] at hwidth ⊢
-  simp only [Function.comp_apply, canonicalPreparation, max_eq_left hwidth, max_self]
-  ring_nf
-  exact Nat.le_refl _
+  have hwidth : (prepare a).modulusTail.length ≤
+      reedSolomonTapeBudget (prepare a).modulusTail.length := Nat.le_add_right _ _
+  simp only [p, Function.comp_apply, canonicalPreparation, max_eq_left hwidth, max_self,
+    Nat.add_mul]
+  omega
 
 /-- The full-field verifier is strict oracle PPT in the encoded affine data and binary answer
 degree bound. The field-size power is kept in binary when computing the shifts. -/
@@ -275,11 +286,17 @@ theorem isOraclePPTOn_binaryAffineCanonicalPairedReedSolomonRandomCheck
     (hdegree : ComputableInPolyTime answerDegree input encNat) :
     IsOraclePPTOn input encBool (binaryAffineCanonicalPairedReedSolomonRandomCheck
       prepare answerDegree) := by
-  have := canonicalPreparation_polyTime
+  have hwidth := length_bits_comp (BinaryAffineVerifierInput.enc_modulusTail_polyTime hprepare)
+  have hcutoff := binary_div' (binary_two_pow.comp hwidth) (const 8)
+  have hroots := unary_to_binary.comp
+    (BinaryAffineVerifierInput.enc_roots_polyTime hprepare).length_list'
+  have hslots := unary_to_binary.comp
+    (BinaryAffineVerifierInput.enc_slots_polyTime hprepare).length_list'
   exact isOraclePPTOn_binaryAffinePairedReedSolomonRandomCheck
-    (by polytime) (by polytime [canonicalBasisWords])
-    (by polytime [canonicalLabelingExponent, nativeCutoff])
-    (by polytime [canonicalQuotientExponent, nativeCutoff])
+    (canonicalPreparation_polyTime.comp hprepare) (bitsSingles.comp hwidth)
+    (binary_sub' hcutoff hroots)
+    (binary_sub' hcutoff (binary_mul' (binary_mul' hslots hdegree)
+      (binary_sub' hroots (const 1))))
 
 private theorem listSingles_eq_basisWords {F : Type*} [AddCommMonoid F] [Module (ZMod 2) F]
     {w : ℕ} (B : Module.Basis (Fin w) (ZMod 2) F) :
@@ -327,16 +344,15 @@ private theorem exists_affinePairedSubcheck_accept {p : BinaryAffineVerifierInpu
       data original shifted w (BinaryField.powerMulTable (p.modulusTail ++ [true]))
       (List.ofFn (BinaryField.fieldBits B ∘ B)) tape (n / 8 - cutoff) reply
     exact ⟨b, (congrArg ProbComp.eval hb).trans (ProbComp.eval_pure _)⟩
-  let accept : List Bool → Bool := fun tape => (hdet tape).choose
-  have haccept : verdict = PMF.pure ∘ accept := funext fun tape => (hdet tape).choose_spec
-  refine ⟨accept, fun tape => (hdet tape).choose_spec, fun hfar => ?_⟩
-  rw [show {seed | accept seed = false} = accept ⁻¹' ({false} : Set Bool) from rfl,
-    ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton, PMF.map, ← haccept]
+  refine ⟨fun tape => (hdet tape).choose, fun tape => (hdet tape).choose_spec, fun hfar => ?_⟩
+  rw [show {seed | (hdet seed).choose = false} =
+        (fun tape => (hdet tape).choose) ⁻¹' {false} from rfl,
+    ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton, PMF.map,
+    ← show verdict = PMF.pure ∘ _ from funext fun tape => (hdet tape).choose_spec]
   refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
   by_contra! hsmall
-  have hdenom : 3 ≤ denominator := by dsimp [denominator]; omega
   obtain ⟨f, hf, herror⟩ := exists_polynomial_close_of_canonicalPairedRejection hw hmod
-    data original shifted reply hdenom hsmall
+    data original shifted reply (by dsimp [denominator]; omega) hsmall
   exact (not_lt_of_ge (hfar f (hf.trans_le (by exact_mod_cast min_le_left cutoff (n / 8))))) herror
 
 private theorem exists_affineComparisonAndQuotient {K : Type*} [Field K] {k d : ℕ}
@@ -349,21 +365,20 @@ private theorem exists_affineComparisonAndQuotient {K : Type*} [Field K] {k d : 
       (∀ x, comparison.eval x = affineConstraintEval constraint scale offset labeling.eval x) ∧
       ∀ x, comparison.eval x = (Lagrange.nodal H id).eval x * quotient.eval x := by
   classical
-  let quotientDegree := k * d * (H.card - 1)
-  have hs : ∑ i : Fin k, constraint.degreeOf i.castSucc ≤ k * d := by
-    simpa using Finset.sum_le_sum (fun i (_ : i ∈ Finset.univ) => hanswer i)
   obtain ⟨comparison, hdegree, heval⟩ :=
     exists_affineConstraintComposition constraint labeling scale offset
-  have hcomparison : comparison.degree < (quotientDegree + H.card : ℕ) := by
-    have := Nat.mul_le_mul hs hlabel
-    have := hH.card_pos
-    nat_degree
-  have hvanishing : comparison.eval ∈ Code.vanishingReedSolomon id H (quotientDegree + H.card) :=
-    Code.mem_vanishingReedSolomon.mpr
-      ⟨comparison, hcomparison, fun x hx => (heval x).trans (hzero x hx), rfl⟩
+  have hvanishing :
+      comparison.eval ∈ Code.vanishingReedSolomon id H (k * d * (H.card - 1) + H.card) :=
+    Code.mem_vanishingReedSolomon.mpr ⟨comparison,
+      Polynomial.degree_le_natDegree.trans_lt (Nat.cast_lt.mpr (by
+        have hs : ∑ i : Fin k, constraint.degreeOf i.castSucc ≤ k * d := by
+          simpa using Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hanswer i
+        have := Nat.mul_le_mul hs hlabel
+        have := hH.card_pos
+        omega)),
+      fun x hx => (heval x).trans (hzero x hx), rfl⟩
   obtain ⟨word, hword, heq⟩ := Code.mem_vanishingReedSolomon_iff_quotient.mp hvanishing
-  rw [Nat.add_sub_cancel] at hword
-  obtain ⟨quotient, hquotient, rfl⟩ := Code.mem_reedSolomon.mp hword
+  obtain ⟨quotient, hquotient, rfl⟩ := Code.mem_reedSolomon.mp (Nat.add_sub_cancel _ _ ▸ hword)
   exact ⟨comparison, quotient, hquotient, heval, fun x => (congrFun heq x).symm⟩
 
 section
@@ -430,32 +445,28 @@ theorem binaryAffineCanonicalPairedReedSolomonRandomCheck_complete
         (fun q => pure (reply q))) = PMF.pure true := by
   intro k H scale offset hH hlabel haddress hanswer hlabelCutoff hquotientCutoff hzero
   classical
-  let quotientDegree := k * answerBound * (H.card - 1)
-  have hHpos := hH.card_pos
-  have hlabelDegree : labeling.degree < (H.card : ℕ) := by nat_degree
+  have hlabelDegree : labeling.degree < (H.card : ℕ) :=
+    Polynomial.degree_le_natDegree.trans_lt (Nat.cast_lt.mpr (by have := hH.card_pos; omega))
   obtain ⟨comparison, quotient, hquotientDegree, heval, hproduct⟩ :=
     exists_affineComparisonAndQuotient constraint scale offset H hH labeling hlabel
       haddress hanswer hzero
   have hw : 2 ≤ (p).modulusTail.length := by
-    rw [BinaryField.natCard_adjoinRoot_append_true (p).modulusTail] at hlabelCutoff
+    rw [BinaryField.natCard_adjoinRoot_append_true] at hlabelCutoff
     by_contra! hwidth
-    have hsmall := Nat.pow_le_pow_right (by decide : 0 < 2)
-      (show (p).modulusTail.length ≤ 1 by omega)
+    have := Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.le_of_lt_succ hwidth)
+    have := hH.card_pos
     omega
-  let labelChannel : PairedChannel := .inl (.inl ())
-  let comparisonChannel : PairedChannel := .inr (.inl ())
-  let quotientChannel : PairedChannel := .inr (.inr (.inl ()))
   let answer (f : F[X]) (addr : List Bool) :=
     BinaryField.fieldBits B (f.eval (BinaryField.fieldOfBits B addr))
   have hanswerEval (f : F[X]) (x : F) :
       BinaryField.fieldOfBits B (answer f (BinaryField.fieldBits B x)) = f.eval x := by
     simp only [answer, BinaryField.fieldOfBits_fieldBits]
   obtain ⟨labelReply, hlabelData, hlabelProof⟩ := exists_proofs_canonicalPairedCheck_of_degree_lt
-    hw hmod labelChannel (.inl (.inr false)) (.inl (.inr true))
+    hw hmod (.inl (.inl ()) : PairedChannel) (.inl (.inr false)) (.inl (.inr true))
     (by decide) (by decide) (by decide) hlabelCutoff labeling hlabelDegree
     (answer labeling) (hanswerEval labeling)
   obtain ⟨quotientReply, hquotientData, hquotientProof⟩ :=
-    exists_proofs_canonicalPairedCheck_of_degree_lt hw hmod quotientChannel
+    exists_proofs_canonicalPairedCheck_of_degree_lt hw hmod (.inr (.inr (.inl ())) : PairedChannel)
       (.inr (.inr (.inr false))) (.inr (.inr (.inr true))) (by decide) (by decide) (by decide)
       hquotientCutoff quotient hquotientDegree (answer quotient) (hanswerEval quotient)
   let reply : PairedChannel × List Bool → List Bool := fun
@@ -466,37 +477,26 @@ theorem binaryAffineCanonicalPairedReedSolomonRandomCheck_complete
     | (.inr (.inr (.inr bit)), addr) => quotientReply (.inr (.inr (.inr bit)), addr)
   let prepared := canonicalPreparation p
   let _ : Fact (Irreducible (polyOfBits (prepared.modulusTail ++ [true]))) := fieldFact
-  let labelCheck := canonicalPairedSubcheck p labelChannel (.inl (.inr false)) (.inl (.inr true))
-    H.card
-  let quotientCheck := canonicalPairedSubcheck p quotientChannel (.inr (.inr (.inr false)))
-    (.inr (.inr (.inr true))) quotientDegree
-  have hlabelLaw (tape : List Bool) (htape : tape.length = prepared.labelingWidth) :
-      ProbComp.eval ((labelCheck ((), tape)).run (fun q => pure (reply q))) = PMF.pure true :=
-    hlabelProof reply (fun addr => (hlabelData addr).symm) (fun _ => rfl) (fun _ => rfl) tape htape
-  have hquotientLaw (tape : List Bool) (htape : tape.length = prepared.quotientWidth) :
-      ProbComp.eval ((quotientCheck ((), tape)).run (fun q => pure (reply q))) = PMF.pure true :=
-    hquotientProof reply (fun addr => (hquotientData addr).symm) (fun _ => rfl) (fun _ => rfl)
-      tape htape
   refine ⟨reply, ?_⟩
   rw [run_canonicalPairedVerifier_eq prepare answerDegree a reply hroots]
-  refine (eval_run_binaryAffineRandomCheck_of_subcheck_agreement labelChannel comparisonChannel
-    quotientChannel (fun _ : Unit => prepared) labelCheck quotientCheck () constraint hconstraint
-    hroots reply (fun _ => true) (fun _ => true) hlabelLaw hquotientLaw).trans ?_
-  let coins := BitString.uniformList
-    (max prepared.labelingWidth (max prepared.quotientWidth prepared.pointWidth))
-  refine Eq.trans ?_ (PMF.map_const coins true)
-  apply congrArg (coins.map ·)
-  funext seed
-  let point : F := decodeBinaryEvaluationPoint g (p).modulusTail.length seed
-  simp only [prepared, canonicalPreparation, reply, labelChannel, comparisonChannel,
-    quotientChannel, Function.const_apply, affineProximityCheck, vanishingReedSolomonCheck,
-    Bool.true_and, id_eq]
-  rw [Bool.and_eq_true]
+  refine (eval_run_binaryAffineRandomCheck_of_subcheck_agreement (.inl (.inl ())) (.inr (.inl ()))
+    (.inr (.inr (.inl ()))) (fun _ : Unit => prepared)
+    (canonicalPairedSubcheck p (.inl (.inl ())) (.inl (.inr false)) (.inl (.inr true)) H.card)
+    (canonicalPairedSubcheck p (.inr (.inr (.inl ()))) (.inr (.inr (.inr false)))
+      (.inr (.inr (.inr true))) (k * answerBound * (H.card - 1))) () constraint hconstraint hroots
+    reply (fun _ => true) (fun _ => true)
+    (fun tape htape => hlabelProof reply (fun addr => (hlabelData addr).symm)
+      (fun _ => rfl) (fun _ => rfl) tape htape)
+    (fun tape htape => hquotientProof reply (fun addr => (hquotientData addr).symm)
+      (fun _ => rfl) (fun _ => rfl) tape htape)).trans ?_
+  refine (congrArg (PMF.map · _) (funext fun seed => ?_)).trans (PMF.map_const _ true)
+  simp only [prepared, canonicalPreparation, reply, Function.const_apply, affineProximityCheck,
+    vanishingReedSolomonCheck, Bool.true_and, id_eq, Bool.and_eq_true]
   refine ⟨decide_eq_true ?_, decide_eq_true ?_⟩
   · erw [hanswerEval, hanswerEval]
-    exact hproduct point
+    exact hproduct _
   · erw [hanswerEval, funext (hanswerEval labeling)]
-    exact heval point
+    exact heval _
 
 /-- For the canonical modulus and the full power basis, the paired affine verifier rejects
 an unsatisfiable constraint system with probability at least
@@ -532,63 +532,48 @@ theorem binaryAffineCanonicalPairedReedSolomonRandomCheck_rejection_ge
   classical
   let _ : Finite F := Finite.of_equiv _ (B).equivFun.toEquiv.symm
   let fieldFintype : Fintype F := Fintype.ofFinite F
-  have hfield' : 100 * ((k * answerBound + 1) * (H.card - 1)) < Fintype.card F := by
-    simpa only [Nat.card_eq_fintype_card] using hfield
   let prepared := canonicalPreparation p
   let _ : Fact (Irreducible (polyOfBits (prepared.modulusTail ++ [true]))) := fieldFact
   rw [run_canonicalPairedVerifier_eq prepare answerDegree a reply hroots]
-  let labelChannel : PairedChannel := .inl (.inl ())
-  let quotientChannel : PairedChannel := .inr (.inr (.inl ()))
-  let labelCheck := canonicalPairedSubcheck p labelChannel (.inl (.inr false)) (.inl (.inr true))
-    H.card
-  let quotientCheck := canonicalPairedSubcheck p quotientChannel (.inr (.inr (.inr false)))
-    (.inr (.inr (.inr true))) (k * answerBound * (H.card - 1))
   obtain ⟨labelAccept, hlabelLaw, hlabelBound⟩ := exists_affinePairedSubcheck_accept
-    hw hmod labelChannel (.inl (.inr false)) (.inl (.inr true)) reply H.card
+    hw hmod (.inl (.inl ())) (.inl (.inr false)) (.inl (.inr true)) reply H.card
   obtain ⟨quotientAccept, hquotientLaw, hquotientBound⟩ := exists_affinePairedSubcheck_accept
-    hw hmod quotientChannel (.inr (.inr (.inr false))) (.inr (.inr (.inr true))) reply
+    hw hmod (.inr (.inr (.inl ()))) (.inr (.inr (.inr false))) (.inr (.inr (.inr true))) reply
     (k * answerBound * (H.card - 1))
-  let word (data : PairedChannel) (x : F) :=
-    BinaryField.fieldOfBits B (reply (data, BinaryField.fieldBits B x))
   have hmain := @binaryAffineRandomCheck_rejection_ge_of_subcheck_agreement _ Unit
-    labelChannel (.inr (.inl ())) quotientChannel (fun _ => prepared)
-    labelCheck quotientCheck () fieldFact fieldFintype answerBound bound.toReal bound.toReal
-    constraint hconstraint hroots le_rfl reply
+    (.inl (.inl ())) (.inr (.inl ())) (.inr (.inr (.inl ()))) (fun _ => prepared)
+    (canonicalPairedSubcheck p (.inl (.inl ())) (.inl (.inr false)) (.inl (.inr true)) H.card)
+    (canonicalPairedSubcheck p (.inr (.inr (.inl ()))) (.inr (.inr (.inr false)))
+      (.inr (.inr (.inr true))) (k * answerBound * (H.card - 1))) () fieldFact fieldFintype
+    answerBound bound.toReal bound.toReal constraint hconstraint hroots le_rfl reply
     labelAccept quotientAccept (fun tape _ => hlabelLaw tape) (fun tape _ => hquotientLaw tape)
-    hscale haddress hanswer hfield' hunsat
+    hscale haddress hanswer (Nat.card_eq_fintype_card (α := F) ▸ hfield) hunsat
+  have hboundLe : bound ≤ (1 : ℝ≥0∞) / 200 := ENNReal.div_le_div_left
+    ((show (200 : ℝ≥0∞) ≤ ((200 + 10 * k : ℕ) : ℝ≥0∞) by
+        exact_mod_cast Nat.le_add_right 200 _).trans
+      (le_mul_of_one_le_right zero_le (one_le_pow₀ (by norm_num)))) 1
   have hbound : bound.toReal ≤ (1 / 200 : ℝ) := by
-    dsimp only [bound]
-    ennreal_to_real
-    apply one_div_le_one_div_of_le (by norm_num)
-    have hdenom : (200 : ℝ) ≤ ((200 + 10 * k : ℕ) : ℝ) := by exact_mod_cast (by omega :
-      200 ≤ 200 + 10 * k)
-    exact hdenom.trans (le_mul_of_one_le_right (by positivity) (one_le_pow₀ (by norm_num)))
+    simpa only [ENNReal.toReal_div, ENNReal.toReal_one, ENNReal.toReal_ofNat] using
+      ENNReal.toReal_mono (ENNReal.div_ne_top ENNReal.one_ne_top (by norm_num)) hboundLe
   rw [min_eq_left hbound, min_self] at hmain
-  have hrej := hmain ?_ ?_
-  · rw [Set.ofPred_eq_eq_singleton, PMF.toOuterMeasure_apply_singleton] at hrej
-    dsimp only [bound] at hrej
-    ennreal_to_real at hrej ⊢
-    exact hrej
-  · intro hfar
-    apply hlabelBound
-    intro f hf
-    change Nat.card F ≤ (200 + 10 * k) * Nat.card {x : F | word labelChannel x ≠ f.eval x}
-    erw [natCard_ne_eq_hammingDist (word labelChannel) f.eval, Nat.card_eq_fintype_card]
-    refine (hfar f.eval (Code.eval_mem_reedSolomon id hf)).le.trans ?_
-    rw [← Nat.mul_assoc]
-    exact Nat.mul_le_mul_right _ (show 10 * k ≤ 200 + 10 * k by omega)
-  · intro hfar
-    apply hquotientBound
-    intro f hf
-    change Nat.card F ≤ (200 + 10 * k) * Nat.card {x : F | word quotientChannel x ≠ f.eval x}
-    erw [natCard_ne_eq_hammingDist (word quotientChannel) f.eval, Nat.card_eq_fintype_card]
-    have hf' := hfar f.eval (Code.eval_mem_reedSolomon id hf)
-    change (1 / 200 : ℝ) ≤ (hammingDist (word quotientChannel) f.eval : ℝ) / Fintype.card F at hf'
-    have hpos : (0 : ℝ) < Fintype.card F := Nat.cast_pos.mpr Fintype.card_pos
-    rw [le_div_iff₀ hpos] at hf'
-    have hq : Fintype.card F ≤ 200 * hammingDist (word quotientChannel) f.eval := by
-      cast_linarith only [hf']
-    exact hq.trans (Nat.mul_le_mul_right _ (by omega))
+  have hrej := hmain
+    (fun hfar => hlabelBound fun f hf => by
+      rw [natCard_ne_eq_hammingDist, Nat.card_eq_fintype_card]
+      exact (hfar f.eval (Code.eval_mem_reedSolomon id hf)).le.trans
+        (by rw [← Nat.mul_assoc]; exact Nat.mul_le_mul_right _ (Nat.le_add_left _ _)))
+    (fun hfar => hquotientBound fun f hf => by
+      rw [natCard_ne_eq_hammingDist, Nat.card_eq_fintype_card]
+      have hf' : (1 / 200 : ℝ) ≤ (hammingDist _ f.eval : ℝ) / Fintype.card F :=
+        hfar f.eval (Code.eval_mem_reedSolomon id hf)
+      rw [le_div_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)] at hf'
+      have hq : Fintype.card F ≤ 200 * hammingDist _ f.eval := Nat.cast_le (α := ℝ).mp (by
+        rw [Nat.cast_mul, Nat.cast_ofNat]
+        simpa [← mul_assoc] using mul_le_mul_of_nonneg_left hf' (by norm_num : (0 : ℝ) ≤ 200))
+      exact hq.trans (Nat.mul_le_mul_right _ (Nat.le_add_right _ _)))
+  rw [Set.ofPred_eq_eq_singleton, PMF.toOuterMeasure_apply_singleton] at hrej
+  exact (ENNReal.toReal_le_toReal
+    (ne_top_of_le_ne_top (ENNReal.div_ne_top ENNReal.one_ne_top (by norm_num)) hboundLe)
+    (PMF.apply_ne_top _ _)).mp hrej
 
 end
 
