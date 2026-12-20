@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Computability.ContextFreeGrammar
 import Mathlib.Tactic.IntervalCases
+import CslibFrontier.Computability.Languages.ContextFreePumping
 
 /-!
 # Parallel rules: Indian parallel and Russian parallel grammars
@@ -59,6 +60,11 @@ This module formalizes parallel rewriting regimes—kept separate from rule-sequ
   the two-rule grammar `S → S S`, `S → a` generates `{a^(2^n) | n : ℕ}` under Indian parallel
   semantics (witnessing `IsIndianParallel`, hence `IsRussianParallel`) versus `{a^k | k ≥ 1}`
   under unconstrained context-free semantics.
+* `Cslib.Language.copyGrammar_indianParallelLanguage`, `Cslib.Language.isIndianParallel_copy`:
+  Example 2.11 of [DassowPaunSalomaa1997], the copy language `{ww | w ∈ Γ⁺}` (the Handbook's
+  `w ∈ {a, b}*` should read `w ∈ {a, b}⁺`).
+* `Cslib.Language.exists_isIndianParallel_not_isContextFree`: some Indian parallel language is
+  not context-free (one half of Theorem 2.9 ii) in [DassowPaunSalomaa1997]).
 
 ## References
 
@@ -159,6 +165,26 @@ end ReplaceAll
 
 @[simp] theorem nonterminalCount_nonterminal (A : N) :
     nonterminalCount ([Symbol.nonterminal A] : List (Symbol T N)) = 1 := rfl
+
+@[simp] theorem nonterminalCount_cons_terminal (a : T) (u : List (Symbol T N)) :
+    nonterminalCount (.terminal a :: u) = nonterminalCount u := by
+  simp [nonterminalCount]
+
+@[simp] theorem nonterminalCount_cons_nonterminal (A : N) (u : List (Symbol T N)) :
+    nonterminalCount (.nonterminal A :: u) = nonterminalCount u + 1 := by
+  simp [nonterminalCount]
+
+@[simp] theorem nonterminalCount_replicate_terminal (n : ℕ) (a : T) :
+    nonterminalCount (List.replicate n (Symbol.terminal a : Symbol T N)) = 0 := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [List.replicate_succ, nonterminalCount_cons_terminal, ih]
+
+@[simp] theorem nonterminalCount_map_terminal (w : List T) :
+    nonterminalCount (w.map (Symbol.terminal : T → Symbol T N)) = 0 := by
+  induction w with
+  | nil => rfl
+  | cons a w ih => rw [List.map_cons, nonterminalCount_cons_terminal, ih]
 
 end Cslib.Language
 
@@ -506,5 +532,121 @@ private example : [true, true, true] ∈ (powerOfTwoGrammar true).language ∧
     have : 2 ^ 3 ≤ 2 ^ n := Nat.pow_le_pow_right (by omega) (by omega)
     omega
   interval_cases n <;> simp at hlen
+
+/-- **Indian parallel languages need not be context-free** ([Dassow, Păun, and Salomaa,
+Theorem 2.9 ii)][DassowPaunSalomaa1997], one half of the incomparability): over any alphabet,
+`{a^(2^n) | n : ℕ}` is Indian parallel but not context-free. -/
+theorem exists_isIndianParallel_not_isContextFree (a : T) :
+    ∃ L : _root_.Language T, IsIndianParallel L ∧ ¬ L.IsContextFree :=
+  ⟨_, isIndianParallel_powerOfTwo a, not_isContextFree_pow2 a⟩
+
+/-! ### The copy language `{ww}` (Example 2.11 of Dassow, Păun, and Salomaa) -/
+
+open Classical in
+/-- The Indian parallel grammar of [Dassow, Păun, and Salomaa, Example 2.11][DassowPaunSalomaa1997]
+over a finite set `Γ` of letters: nonterminals `S = false` and `A = true`, and rules `S → AA`,
+`A → cA`, and `A → c` for each `c ∈ Γ`. -/
+noncomputable abbrev copyGrammar (Γ : Finset T) : ContextFreeGrammar T where
+  NT := Bool
+  initial := false
+  rules := insert ⟨false, [.nonterminal true, .nonterminal true]⟩
+    (Γ.image (fun c => ⟨true, [.terminal c, .nonterminal true]⟩) ∪
+      Γ.image (fun c => ⟨true, [.terminal c]⟩))
+
+private lemma mem_copyGrammar_rules {Γ : Finset T} {r : ContextFreeRule T Bool} :
+    r ∈ (copyGrammar Γ).rules ↔ r = ⟨false, [.nonterminal true, .nonterminal true]⟩ ∨
+      (∃ c ∈ Γ, r = ⟨true, [.terminal c, .nonterminal true]⟩) ∨
+      ∃ c ∈ Γ, r = ⟨true, [.terminal c]⟩ := by
+  simp only [copyGrammar, Finset.mem_insert, Finset.mem_union, Finset.mem_image, eq_comm]
+
+private lemma flatMap_map_terminal [DecidableEq (Symbol T Bool)] (u : List T) (n : Bool)
+    (w : List (Symbol T Bool)) :
+    (u.map Symbol.terminal).flatMap (fun x => if x = .nonterminal n then w else [x]) =
+      u.map Symbol.terminal := by
+  induction u with
+  | nil => rfl
+  | cons c u ih => simp [ih]
+
+private lemma copyGrammar_inv {Γ : Finset T} {x : List (Symbol T Bool)}
+    (hder : (copyGrammar Γ).IndianParallelDerives [.nonterminal false] x) :
+    x = [.nonterminal false] ∨
+      (∃ u : List T, (∀ c ∈ u, c ∈ Γ) ∧
+        x = u.map .terminal ++ .nonterminal true :: (u.map .terminal ++ [.nonterminal true])) ∨
+      ∃ u : List T, u ≠ [] ∧ (∀ c ∈ u, c ∈ Γ) ∧ x = u.map .terminal ++ u.map .terminal := by
+  classical
+  induction hder with
+  | refl => exact Or.inl rfl
+  | @tail y z _ hstep ih =>
+    obtain ⟨r, hr, hmem, hrep⟩ := hstep
+    rw [ReplaceAll.iff_eq_flatMap] at hrep
+    subst hrep
+    rcases mem_copyGrammar_rules.mp hr with rfl | ⟨c, hc, rfl⟩ | ⟨c, hc, rfl⟩ <;>
+      rcases ih with rfl | ⟨u, hu, rfl⟩ | ⟨u, hne, hu, rfl⟩ <;>
+      simp only [List.mem_append, List.mem_cons, List.mem_map, reduceCtorEq, and_false,
+        exists_false, false_or, or_false, Symbol.nonterminal.injEq, Bool.false_eq_true,
+        Bool.true_eq_false, List.not_mem_nil, or_self] at hmem
+    · exact Or.inr (Or.inl ⟨[], by simp, by simp⟩)
+    · refine Or.inr (Or.inl ⟨u ++ [c], ?_, ?_⟩)
+      · intro x hx
+        rcases List.mem_append.mp hx with hx | hx
+        exacts [hu x hx, by simpa [List.mem_singleton.mp hx] using hc]
+      · simp [List.flatMap_append, flatMap_map_terminal]
+    · refine Or.inr (Or.inr ⟨u ++ [c], by simp, ?_, ?_⟩)
+      · intro x hx
+        rcases List.mem_append.mp hx with hx | hx
+        exacts [hu x hx, by simpa [List.mem_singleton.mp hx] using hc]
+      · simp [List.flatMap_append, flatMap_map_terminal]
+
+/-- **The copy language is Indian parallel** ([Dassow, Păun, and Salomaa,
+Example 2.11][DassowPaunSalomaa1997]): `copyGrammar Γ` generates `{ww | w ∈ Γ⁺}` under Indian
+parallel derivations. The Handbook writes `{ww | w ∈ {a, b}*}`, but the empty word is not
+generated, because the nonterminal `A` has no erasing rule. -/
+theorem copyGrammar_indianParallelLanguage (Γ : Finset T) :
+    (copyGrammar Γ).indianParallelLanguage =
+      {w | ∃ u : List T, u ≠ [] ∧ (∀ c ∈ u, c ∈ Γ) ∧ w = u ++ u} := by
+  classical
+  ext w
+  change (copyGrammar Γ).IndianParallelDerives _ _ ↔ _
+  constructor
+  · intro hder
+    rcases copyGrammar_inv hder with h | ⟨u, _, h⟩ | ⟨u, hne, hu, h⟩
+    · rcases w with _ | ⟨c, w⟩ <;> simp at h
+    · have hA : Symbol.nonterminal (T := T) true ∈ w.map Symbol.terminal := by
+        rw [h]; simp
+      simp at hA
+    · refine ⟨u, hne, hu, List.map_injective_iff.mpr
+        (fun _ _ h => Symbol.terminal.inj (N := Bool) h) ?_⟩
+      simpa using h
+  · rintro ⟨u, hne, hu, rfl⟩
+    have hpre : ∀ v : List T, (∀ c ∈ v, c ∈ Γ) → (copyGrammar Γ).IndianParallelDerives
+        [.nonterminal false]
+        (v.map .terminal ++ .nonterminal true :: (v.map .terminal ++ [.nonterminal true])) := by
+      intro v
+      induction v using List.reverseRecOn with
+      | nil =>
+        intro _
+        refine Relation.ReflTransGen.single ⟨⟨false, [.nonterminal true, .nonterminal true]⟩,
+          mem_copyGrammar_rules.mpr (Or.inl rfl), by simp, ?_⟩
+        rw [ReplaceAll.iff_eq_flatMap]
+        simp
+      | append_singleton v c ih =>
+        intro hv
+        refine (ih fun x hx => hv x (by simp [hx])).tail
+          ⟨⟨true, [.terminal c, .nonterminal true]⟩,
+            mem_copyGrammar_rules.mpr (Or.inr (Or.inl ⟨c, hv c (by simp), rfl⟩)), by simp, ?_⟩
+        rw [ReplaceAll.iff_eq_flatMap]
+        simp [List.flatMap_append, flatMap_map_terminal]
+    obtain ⟨v, c, rfl⟩ : ∃ v c, u = v ++ [c] :=
+      ⟨u.dropLast, u.getLast hne, (List.dropLast_append_getLast hne).symm⟩
+    refine (hpre v fun x hx => hu x (by simp [hx])).tail
+      ⟨⟨true, [.terminal c]⟩,
+        mem_copyGrammar_rules.mpr (Or.inr (Or.inr ⟨c, hu c (by simp), rfl⟩)), by simp, ?_⟩
+    rw [ReplaceAll.iff_eq_flatMap]
+    simp [List.flatMap_append, flatMap_map_terminal]
+
+/-- The copy language `{ww | w ∈ Γ⁺}` is Indian parallel. -/
+theorem isIndianParallel_copy (Γ : Finset T) :
+    IsIndianParallel {w : List T | ∃ u : List T, u ≠ [] ∧ (∀ c ∈ u, c ∈ Γ) ∧ w = u ++ u} :=
+  ⟨copyGrammar Γ, copyGrammar_indianParallelLanguage Γ⟩
 
 end Cslib.Language

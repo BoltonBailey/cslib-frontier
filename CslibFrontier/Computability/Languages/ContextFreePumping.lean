@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Computability.ContextFreeGrammar
+import CslibFrontier.Computability.Languages.ContextFreeLanguage
 import CslibFrontier.Foundations.Computability.ContextFreeGrammar
 import Mathlib.Tactic.Linarith
 
@@ -633,5 +634,30 @@ theorem not_isContextFree_aba {a b : T} (hab : a ≠ b) : ¬ (aba a b).IsContext
     simp only [List.append_assoc]
     rw [List.getElem_append_left (by omega)]
   exact hab (hget_u.symm.trans (hget_0'.symm.trans hget_0))
+
+/-- When the middle letter differs from both outer letters, the language
+`{aⁿbⁿcⁿ | n ≥ 1}` is not context-free. -/
+theorem not_isContextFree_anbncn {a b c : T} (hab : a ≠ b) (hbc : b ≠ c) :
+    ¬ Language.IsContextFree ({w | ∃ n, w = List.replicate (n + 1) a ++
+      List.replicate (n + 1) b ++ List.replicate (n + 1) c} : _root_.Language T) := by
+  classical
+  intro h
+  let f (x : T) : Bool := decide (x = b)
+  have hmap := _root_.Language.IsContextFree.map f h
+  have mapped : _root_.Language.map f ({w | ∃ n, w = List.replicate (n + 1) a ++
+      List.replicate (n + 1) b ++ List.replicate (n + 1) c} : _root_.Language T) =
+      aba false true := by
+    ext w
+    change (∃ u, (∃ n, u = List.replicate (n + 1) a ++ List.replicate (n + 1) b ++
+      List.replicate (n + 1) c) ∧ u.map f = w) ↔ _
+    constructor
+    · rintro ⟨_, ⟨n, rfl⟩, rfl⟩
+      exact ⟨n + 1, by omega, by simp [f, hab, hbc.symm]⟩
+    · rintro ⟨n, hn, rfl⟩
+      obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hn
+      refine ⟨_, ⟨m, rfl⟩, ?_⟩
+      simp [f, hab, hbc.symm, Nat.add_comm]
+  rw [mapped] at hmap
+  exact not_isContextFree_aba Bool.false_ne_true hmap
 
 end Cslib.Language
