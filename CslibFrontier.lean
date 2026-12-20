@@ -12572,6 +12572,7 @@ public import CslibFrontier.Crypto.Computational.ShamirIBS.Concrete
 public import CslibFrontier.Computability.WordRAM.Trace.RectangularWireGather
 public import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
 public import CslibFrontier.Crypto.Protocols.MPC.BarIlanBeaver
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordGuess
 public import CslibFrontier.MachineLearning.LossMinimization.Basic
 public import CslibFrontier.Computability.Pebbling.Words
 public import CslibFrontier.Foundations.Computability.ComputablePred
