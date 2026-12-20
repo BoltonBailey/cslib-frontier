@@ -2345,6 +2345,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Layout
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ArgumentPermutation
 public import CslibFrontier.Foundations.Probability.LaurentMassart
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.PolyThrBatchSpec
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzPacking
 public import CslibFrontier.Crypto.Computational.Pairing.BDN
 public import CslibFrontier.DataStructure.Memory.Triple
@@ -12025,6 +12026,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Mov
 public import CslibFrontier.Foundations.Analysis.Complex.ConjugateProduct
 public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Mod3Tseitin
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CycleSpace
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.PolyThrBatchEval
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.RootLabelWitness
 public import CslibFrontier.Logics.Propositional.LineProof.SemanticDerivation
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.PrimeCycles
