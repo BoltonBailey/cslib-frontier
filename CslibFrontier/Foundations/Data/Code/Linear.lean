@@ -8,16 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.Basic
+public import CslibFrontier.Foundations.Data.Code.CoordinateErasures
 public import Mathlib.Algebra.Module.Submodule.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Pi
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.BitString.Parity.Complete
+import CslibFrontier.Foundations.Data.Code.ErasureDistance
 import CslibFrontier.Foundations.Data.Hamming
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.SetTheory.Cardinal.Finite
 
 /-!
@@ -66,8 +66,10 @@ code, `A(n, 2 t + 1) = A(n + 1, 2 t + 2)`
   `min (2 d₁) d₂`.
 * `Cslib.Code.card_linearCode_eq_pow_finrank`, `Cslib.Code.rate_linearCode_eq_finrank_div_card`:
   cardinality and rate of linear codes over finite fields.
-* `Cslib.Code.hammingNorm_extend`, `Cslib.Code.le_minDist_shorten`: shortening preserves Hamming
-  weights and cannot decrease minimum distance.
+* `Cslib.Code.disagreementsOutside_extend`, `Cslib.Code.hammingDist_extend`,
+  `Cslib.Code.hammingNorm_extend`: extending by zero transports the unerased error positions
+  and preserves distance and weight.
+* `Cslib.Code.le_minDist_shorten`: shortening cannot decrease minimum distance.
 * `Cslib.Code.minDist_le_minDist_puncture_add`: puncturing lowers the minimum distance by at most
   the number of deleted coordinates.
 * `Cslib.Code.exists_card_eq_and_two_mul_add_one_le_minDist_iff`: binary codes of odd minimum
@@ -232,23 +234,6 @@ end KerBounds
 
 section ExtendAndShorten
 
-/-- Extending a word `z : κ → M` by zero outside the image of an embedding `emb : κ ↪ ι`. -/
-noncomputable def extend {κ ι M : Type*} [Zero M]
-    (emb : κ ↪ ι) (z : κ → M) : ι → M :=
-  Function.extend emb z 0
-
-/-- Extension agrees with `z` on the retained coordinates. -/
-@[simp]
-theorem extend_emb {κ ι M : Type*} [Zero M]
-    (emb : κ ↪ ι) (z : κ → M) (j : κ) : extend emb z (emb j) = z j :=
-  emb.injective.extend_apply z 0 j
-
-/-- Extension vanishes outside the image of `emb`. -/
-theorem extend_of_notMem {κ ι M : Type*} [Zero M]
-    (emb : κ ↪ ι) (z : κ → M) {i : ι} (hi : ∀ j, emb j ≠ i) : extend emb z i = 0 :=
-  by simpa only [extend, Pi.zero_apply] using
-    Function.extend_apply' (f := emb) z 0 i (not_exists.2 hi)
-
 /-- Finite-sum representation of `extend emb z` as an indicator sum over `emb`. -/
 theorem extend_eq_sum {κ ι M : Type*} [Fintype κ] [DecidableEq ι] [AddCommMonoid M]
     (emb : κ ↪ ι) (z : κ → M) (i : ι) :
@@ -261,11 +246,6 @@ theorem extend_eq_sum {κ ι M : Type*} [Fintype κ] [DecidableEq ι] [AddCommMo
   · push Not at h
     simp [extend_of_notMem emb z h, h]
 
-/-- Zero-extension along an embedding is injective. -/
-theorem extend_injective {κ ι M : Type*} [Zero M]
-    (emb : κ ↪ ι) : Function.Injective (extend (M := M) emb) := fun z₁ z₂ h =>
-  funext fun j => by simpa only [extend_emb] using congrFun h (emb j)
-
 /-- Zero-extension as an `R`-linear map `(κ → M) →ₗ[R] (ι → M)`. -/
 noncomputable def extendLinearMap {κ ι : Type*} (R M : Type*)
     [Semiring R] [AddCommMonoid M] [Module R M] (emb : κ ↪ ι) : (κ → M) →ₗ[R] (ι → M) :=
@@ -276,29 +256,24 @@ noncomputable def extendLinearMap {κ ι : Type*} (R M : Type*)
 theorem extendLinearMap_apply {κ ι : Type*} (R M : Type*)
     [Semiring R] [AddCommMonoid M] [Module R M] (emb : κ ↪ ι) (z : κ → M) :
     extendLinearMap R M emb z = extend emb z := by
+  rw [extend_eq]
   ext i
   exact Function.ExtendByZero.linearMap_apply R M emb z i
+
+/-- Zero-extension preserves Hamming distance for any pointed alphabet. -/
+theorem hammingDist_extend {κ ι M : Type*} [Fintype κ] [Fintype ι]
+    [Zero M] [DecidableEq M] (emb : κ ↪ ι) (z₁ z₂ : κ → M) :
+    hammingDist (extend emb z₁) (extend emb z₂) = hammingDist z₁ z₂ := by
+  classical
+  simpa only [Finset.map_empty, Finset.card_map, card_disagreementsOutside_empty] using
+    congrArg Finset.card (disagreementsOutside_extend emb ∅ z₁ z₂)
 
 /-- Zero-extension preserves Hamming weight. -/
 theorem hammingNorm_extend {κ ι M : Type*} [Fintype κ] [Fintype ι]
     [Zero M] [DecidableEq M] (emb : κ ↪ ι) (z : κ → M) :
     hammingNorm (extend emb z) = hammingNorm z := by
-  simp only [hammingNorm]
-  refine (Finset.card_bij (fun j _ => emb j) (fun j hj => ?_) (fun _ _ _ _ h => emb.injective h)
-    fun i hi => ?_).symm
-  · simpa only [Finset.mem_filter, Finset.mem_univ, true_and, extend_emb] using hj
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-    by_contra! hne
-    exact hi (extend_of_notMem emb z fun j hj => hne j (by rwa [← hj, extend_emb] at hi) hj)
-
-/-- Zero-extension preserves Hamming distance. -/
-theorem hammingDist_extend {κ ι M : Type*} [Fintype κ] [Fintype ι]
-    [AddCommGroup M] [DecidableEq M] (emb : κ ↪ ι) (z₁ z₂ : κ → M) :
-    hammingDist (extend emb z₁) (extend emb z₂) = hammingDist z₁ z₂ := by
-  rw [hammingDist_eq_hammingNorm, hammingDist_eq_hammingNorm,
-    ← extendLinearMap_apply ℤ M emb z₁, ← extendLinearMap_apply ℤ M emb z₂,
-    ← (extendLinearMap ℤ M emb).map_neg, ← (extendLinearMap ℤ M emb).map_add]
-  exact hammingNorm_extend emb (-z₁ + z₂)
+  have hz : extend emb (0 : κ → M) = 0 := by simp [extend_eq]
+  simpa only [hz, hammingDist_zero_right] using hammingDist_extend emb z 0
 
 /-- Puncturing a code `C` along coordinate map `emb : κ → ι`: restricting words to `emb`. -/
 def puncture {κ ι : Type*} {α : Type*} (C : Set (ι → α)) (emb : κ → ι) : Set (κ → α) :=
@@ -399,7 +374,7 @@ theorem coe_shortenLinear {κ ι R M : Type*} [Semiring R]
 
 /-- Shortening cannot decrease minimum distance. -/
 theorem le_minDist_shorten {κ ι M : Type*} [Fintype κ] [Fintype ι]
-    [AddCommGroup M] [DecidableEq M] (C : Set (ι → M)) (emb : κ ↪ ι) :
+    [Zero M] [DecidableEq M] (C : Set (ι → M)) (emb : κ ↪ ι) :
     minDist C ≤ minDist (shorten C emb) := by
   refine le_minDist_iff.2 fun z₁ hz₁ z₂ hz₂ hne => ?_
   rw [← hammingDist_extend emb z₁ z₂]

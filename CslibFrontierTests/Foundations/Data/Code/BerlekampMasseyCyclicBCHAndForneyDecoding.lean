@@ -37,7 +37,8 @@ Strict `module` client tests verifying:
   `bch_key_equation_unique_up_to_unit`, `sugiyamaKeySolve_eq_locator_evaluator`, and
   `bmForneyDecode_eq_of_weight_le` over 𝔽₈ (`CharP E 2` / `2 = 0`), `ZMod 7`, and `ℚ`;
 * a `2`-error instance of `bmForneyDecode_eq_of_mem_cyclicCodeOfGen` for the length-`6` code of
-  multiples of the polynomial of `cwF7` over `ZMod 7`.
+  multiples of the polynomial of `cwF7` over `ZMod 7`;
+* recovery of `cwF7` after shortening and puncturing, with an error and an erasure.
 -/
 
 assert_not_exists Real
@@ -707,5 +708,25 @@ theorem zmod7_erasure_decode_witness :
     erasureBMDecode locF7 1 4 {0, 1} (cwF7 + errF7) = cwF7 :=
   erasureBMDecode_eq (by decide) (by decide)
     (fun j hj => zmod7_two_error_decode_witness.1 ⟨j, hj⟩) (by decide)
+
+open Cslib.Code Finset in
+/-- Puncture index 5 and shorten at the zero at index 3. The transmitted word is
+`[2, 4, 3, 5]`. Erase the second symbol and corrupt the third, using all four checks. -/
+example :
+    let kept := Fin.castLEEmb (by decide : 5 ≤ 6)
+    let sent := Fin.succAboveEmb (3 : Fin 5)
+    let rx : Fin 4 → ZMod 7 := ![2, 0, 5, 5]
+    erasureBMDecode locF7 1 4 ((univ.map kept)ᶜ ∪ ({1} : Finset (Fin 4)).map (sent.trans kept))
+      (extend kept (extend sent rx)) = cwF7 := by
+  intro kept sent rx
+  let x := cwF7 ∘ kept ∘ sent
+  have hr : extend sent x = cwF7 ∘ kept := by
+    funext i
+    refine Fin.succAboveCases (3 : Fin 5) ?_ (fun j => ?_) i
+    · rw [extend_of_notMem sent x (by decide +kernel)]
+      decide +kernel
+    · exact extend_emb sent x j
+  exact erasureBMDecode_eq_of_shorten (by decide +kernel) (by decide +kernel) kept sent
+    (fun j hj => zmod7_two_error_decode_witness.1 ⟨j, hj⟩) hr (by decide +kernel)
 
 end CslibFrontierTests.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ErasureBerlekampMassey
-public import CslibFrontier.Foundations.Data.Code.ErrorsAndErasures
+public import CslibFrontier.Foundations.Data.Code.CoordinateErasures
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.Tactic.Ring
 
@@ -34,6 +34,9 @@ the locator of the erasures together with the errors.
   that union.
 * `Cslib.Code.BerlekampMasseyBCHForney.erasureBMDecode_eq`: under the same bound,
   `Cslib.Code.BerlekampMasseyBCHForney.erasureBMDecode` returns the codeword.
+* `Cslib.Code.BerlekampMasseyBCHForney.erasureBMDecode_eq_of_shorten`: an original application
+  to shortened and punctured words. Each puncture costs one check. Restoring a known
+  zero costs none.
 
 ## Differences from the sources
 
@@ -234,5 +237,21 @@ theorem erasureBMDecode_eq (hne : ∀ i, loc i ≠ 0) (hinj : Function.Injective
       sub_sub_cancel]
   rw [ite_eq_right hi]
   exact not_ne_iff.mp fun h => hi (mem_union_disagreementsOutside_of_ne E i h)
+
+/-- Direct mixed decoding after restoring shortened zeros and designating punctured
+positions as erasures. Only the redundancy remaining after puncturing is available. -/
+theorem erasureBMDecode_eq_of_shorten {m l : ℕ}
+    (hne : ∀ i, loc i ≠ 0) (hinj : Function.Injective loc)
+    (kept : Fin m ↪ Fin n) (sent : Fin l ↪ Fin m) {E : Finset (Fin l)}
+    {c : Fin n → F} (hc : ∀ j < r, ∑ i, c i * loc i ^ (b + j) = 0)
+    {x rx : Fin l → F} (restore : extend sent x = c ∘ kept)
+    (budget : 2 * (disagreementsOutside E rx x).card + E.card + (n - m) ≤ r) :
+    erasureBMDecode loc b r ((univ.map kept)ᶜ ∪ E.map (sent.trans kept))
+      (extend kept (extend sent rx)) = c := by
+  apply erasureBMDecode_eq hne hinj hc
+  rw [← map_map, card_erasures_puncture, disagreementsOutside_puncture]
+  simp only [extend_emb, ← Function.comp_def (f := c) (g := kept), ← restore,
+    disagreementsOutside_extend, card_map, Fintype.card_fin]
+  omega
 
 end Cslib.Code.BerlekampMasseyBCHForney

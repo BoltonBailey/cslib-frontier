@@ -13929,6 +13929,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Input
 public import CslibFrontier.Foundations.FieldTheory.Finite.ExponentSplittingField
 public import CslibFrontier.Crypto.Protocols.NIZK.CRS
+public import CslibFrontier.Foundations.Data.Code.CoordinateErasures
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.Concrete
 public import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
