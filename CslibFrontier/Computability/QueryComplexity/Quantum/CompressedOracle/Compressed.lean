@@ -314,7 +314,7 @@ theorem J_allPlus (ψ : EuclideanSpace ℂ D) :
     have h := congrArg WithLp.ofLp (FAll_uniformTable (V := V))
     simpa only [Matrix.toLpLin_apply, WithLp.ofLp_toLp] using h
   ext ⟨d, b⟩
-  rw [J_eq_kronecker, Matrix.ofLp_toLpLin, one_kronecker_mulVec_apply,
+  rw [J_eq_kronecker, Matrix.ofLp_toLpLin, Cslib.ForMathlib.Matrix.one_kronecker_mulVec_apply,
     prodState_apply]
   change ((FAll V * embedSome V) *ᵥ (ψ.ofLp d • fun T : Table V =>
       ∏ x, (PurifiedOracle.plus V x).ofLp (T x))) b = ψ.ofLp d * (initDB V).ofLp b

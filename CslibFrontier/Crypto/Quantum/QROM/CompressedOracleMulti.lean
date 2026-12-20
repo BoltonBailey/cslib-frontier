@@ -302,7 +302,7 @@ private theorem decompSlot_eq_onRegister [DecidableEq W] (x : ι) (ψ : JointSta
   ext ⟨a, D⟩
   rw [decompSlot_apply, ← Cslib.Quantum.CompressedOracle.F_toEuclideanLin,
     Cslib.Quantum.TableRegister.onRegister, Matrix.ofLp_toLpLin, Matrix.ofLp_toLpLin,
-    Matrix.one_kronecker_mulVec_apply, Cslib.Quantum.TableRegister.tableOp_mulVec]
+    Cslib.ForMathlib.Matrix.one_kronecker_mulVec_apply, Cslib.Quantum.TableRegister.tableOp_mulVec]
   rfl
 
 private theorem decompSlot_involutive (x : ι) (ψ : JointState ι Y W) :

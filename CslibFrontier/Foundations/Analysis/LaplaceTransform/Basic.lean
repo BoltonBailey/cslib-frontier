@@ -17,11 +17,12 @@ import Mathlib.MeasureTheory.SpecificCodomains.Pi
 # The one-sided Laplace transform
 
 For `f : ℝ → E` with values in a complex normed space, the one-sided **Laplace transform** is
-`laplace f s = ∫ t in Ioi 0, exp (-s t) • f t` for `s : ℂ` (`laplace`). It converges at `s`
-(`LaplaceConvergent f s`) when this integrand is integrable on `(0, ∞)`, i.e. when the integral
-converges absolutely; at other `s` the Bochner integral, and so `laplace f s`, is `0`. Only the
-values of `f` on `(0, ∞)` are used; the value `f 0` plays a role only in the derivative rule
-(`CslibFrontier/Foundations/Analysis/LaplaceTransform/Deriv.lean`).
+`laplace f s = ∫ t in Ioi 0, exp (-s t) • f t` for `s : ℂ`
+(`Cslib.ForMathlib.LaplaceTransform.laplace`). It converges at `s`
+(`Cslib.ForMathlib.LaplaceTransform.LaplaceConvergent f s`) when this integrand is integrable on
+`(0, ∞)`, i.e. when the integral converges absolutely; at other `s` the Bochner integral, and so
+`laplace f s`, is `0`. Only the values of `f` on `(0, ∞)` are used; the value `f 0` plays a role
+only in the derivative rule (`CslibFrontier/Foundations/Analysis/LaplaceTransform/Deriv.lean`).
 
 The names and statement shapes follow the open Mathlib PR mathlib4#40582 (`laplace`,
 `LaplaceConvergent`, `laplaceConvergent_of_isBigO_exp`, `laplace_cexp_smul`), so that these
@@ -35,9 +36,10 @@ open half-plane `re s > σ` (`laplaceConvergent_of_norm_le_exp`) and is holomorp
 (`differentiableOn_laplace`), with derivative `-laplace (t • f)` (`hasDerivAt_laplace`).
 
 `laplace f` is the transform of the measure `f · volume`
-(`MeasureTheory.Measure.laplace_volume`), and these results are the case `μ = volume` of the
-holomorphy theorem for measures, `MeasureTheory.Measure.hasDerivAt_laplace`, applied at a point
-`σ < c < re s` where the exponential-order bound gives convergence. That theorem differentiates
+(`Cslib.ForMathlib.MeasureTheory.Measure.laplace_volume`), and these results are the case
+`μ = volume` of the holomorphy theorem for measures,
+`Cslib.ForMathlib.MeasureTheory.Measure.hasDerivAt_laplace`, applied at a point `σ < c < re s`
+where the exponential-order bound gives convergence. That theorem differentiates
 under the integral sign with Mathlib's `hasDerivAt_integral_of_dominated_loc_of_deriv_le`,
 dominating `t exp (-z t) f t` for `z` near `s` by a multiple of `exp (-c t) ‖f t‖`. Two
 alternatives were rejected. The substitution
@@ -51,26 +53,32 @@ order here, so it does not apply.
 
 ## Main definitions
 
-* `LaplaceConvergent f s`: `t ↦ exp (-s t) • f t` is integrable on `(0, ∞)`.
-* `laplace f s = ∫ t in Ioi 0, exp (-s t) • f t`.
+* `Cslib.ForMathlib.LaplaceTransform.LaplaceConvergent f s`: `t ↦ exp (-s t) • f t` is integrable
+  on `(0, ∞)`.
+* `Cslib.ForMathlib.LaplaceTransform.laplace f s = ∫ t in Ioi 0, exp (-s t) • f t`.
 
 ## Main results
 
-* `MeasureTheory.Measure.laplace_volume`, `MeasureTheory.Measure.laplaceConvergent_volume_iff`:
-  `laplace f` is the transform of the measure `f · volume`.
-* Linearity: `laplace_add`, `laplace_sub`, `laplace_neg`, `laplace_const_smul`,
-  `laplace_const_mul`, `laplace_mul_const`, `laplace_sum`,
-  `ContinuousLinearMap.laplace_comp`, `laplace_apply`.
-* `LaplaceConvergent.of_re_le`: convergence at `s` gives convergence on `re s' ≥ re s`.
-* `laplaceConvergent_of_norm_le_exp`, `laplaceConvergent_of_isBigO_exp`: convergence for
-  exponential order `σ` on `re s > σ`; `tendsto_cexp_smul_of_norm_le_exp`: the damped integrand
-  tends to `0`; `norm_laplace_le_of_norm_le_exp`: the bound `‖laplace f s‖ ≤ M / (re s - σ)`.
-* `hasDerivAt_laplace`, `differentiableOn_laplace`: holomorphy on `re s > σ`, with
-  `deriv (laplace f) s = -laplace (t • f) s`; `laplaceConvergent_ofReal_smul_of_norm_le_exp`:
-  the transform of `t • f` converges there.
-* `laplace_cexp_smul`: the frequency-shift rule `laplace (exp (a t) • f) s = laplace f (s - a)`.
-* `laplace_cexp`, `laplace_mul_cexp`: `laplace (exp (a t)) s = 1 / (s - a)` and
-  `laplace (t exp (a t)) s = 1 / (s - a) ^ 2` for `re s > re a`.
+* `Cslib.ForMathlib.MeasureTheory.Measure.laplace_volume`,
+  `Cslib.ForMathlib.MeasureTheory.Measure.laplaceConvergent_volume_iff`: `laplace f` is the
+  transform of the measure `f · volume`.
+* Linearity: `Cslib.ForMathlib.LaplaceTransform.laplace_add`, `laplace_sub`, `laplace_neg`,
+  `laplace_const_smul`, `laplace_const_mul`, `laplace_mul_const`, `laplace_sum`,
+  `Cslib.ForMathlib.ContinuousLinearMap.laplace_comp`, `laplace_apply`.
+* `Cslib.ForMathlib.LaplaceTransform.LaplaceConvergent.of_re_le`: convergence at `s` gives
+  convergence on `re s' ≥ re s`.
+* `Cslib.ForMathlib.LaplaceTransform.laplaceConvergent_of_norm_le_exp`,
+  `laplaceConvergent_of_isBigO_exp`: convergence for exponential order `σ` on `re s > σ`;
+  `tendsto_cexp_smul_of_norm_le_exp`: the damped integrand tends to `0`;
+  `norm_laplace_le_of_norm_le_exp`: the bound `‖laplace f s‖ ≤ M / (re s - σ)`.
+* `Cslib.ForMathlib.LaplaceTransform.hasDerivAt_laplace`, `differentiableOn_laplace`: holomorphy
+  on `re s > σ`, with `deriv (laplace f) s = -laplace (t • f) s`;
+  `laplaceConvergent_ofReal_smul_of_norm_le_exp`: the transform of `t • f` converges there.
+* `Cslib.ForMathlib.LaplaceTransform.laplace_cexp_smul`: the frequency-shift rule
+  `laplace (exp (a t) • f) s = laplace f (s - a)`.
+* `Cslib.ForMathlib.LaplaceTransform.laplace_cexp`, `laplace_mul_cexp`:
+  `laplace (exp (a t)) s = 1 / (s - a)` and `laplace (t exp (a t)) s = 1 / (s - a) ^ 2` for
+  `re s > re a`.
 
 ## References
 
@@ -109,6 +117,8 @@ noncomputable section
 variable {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℂ E] [NormedAddCommGroup F]
   [NormedSpace ℂ F]
 
+namespace Cslib.ForMathlib.LaplaceTransform
+
 /-- The one-sided Laplace transform of `f` **converges** at `s : ℂ`: the integrand
 `t ↦ exp (-s t) • f t` is integrable on `(0, ∞)`. -/
 @[expose] def LaplaceConvergent (f : ℝ → E) (s : ℂ) : Prop :=
@@ -119,7 +129,11 @@ integral does not converge (`LaplaceConvergent`). -/
 @[expose] def laplace (f : ℝ → E) (s : ℂ) : E :=
   ∫ t : ℝ in Ioi 0, Complex.exp (-s * t) • f t
 
+end Cslib.ForMathlib.LaplaceTransform
+
 variable {f g : ℝ → E} {s : ℂ}
+
+namespace Cslib.ForMathlib.LaplaceTransform
 
 /-- The Laplace transform depends only on the values of `f` on `(0, ∞)`. -/
 theorem laplace_congr (h : EqOn f g (Ioi 0)) : laplace f s = laplace g s :=
@@ -130,15 +144,23 @@ theorem LaplaceConvergent.congr (hf : LaplaceConvergent f s) (h : EqOn f g (Ioi 
     LaplaceConvergent g s :=
   hf.congr_fun (fun t ht => by simp [h ht]) measurableSet_Ioi
 
+end Cslib.ForMathlib.LaplaceTransform
+
+namespace Cslib.ForMathlib.MeasureTheory.Measure
+
 /-- **The function transform is the transform of the measure `f · volume`.** Lebesgue measure
 does not see the endpoint `0`, so integrating over `[0, ∞)` or `(0, ∞)` is the same. -/
-theorem MeasureTheory.Measure.laplace_volume : volume.laplace f s = _root_.laplace f s :=
+theorem laplace_volume : laplace volume f s = LaplaceTransform.laplace f s :=
   integral_Ici_eq_integral_Ioi
 
 /-- Convergence of the function transform is convergence of the transform of `f · volume`. -/
-theorem MeasureTheory.Measure.laplaceConvergent_volume_iff :
-    volume.LaplaceConvergent f s ↔ _root_.LaplaceConvergent f s :=
+theorem laplaceConvergent_volume_iff :
+    LaplaceConvergent volume f s ↔ LaplaceTransform.LaplaceConvergent f s :=
   integrableOn_Ici_iff_integrableOn_Ioi
+
+end Cslib.ForMathlib.MeasureTheory.Measure
+
+namespace Cslib.ForMathlib.LaplaceTransform
 
 /-! ### Linearity -/
 
@@ -216,31 +238,43 @@ theorem laplace_sum {ι : Type*} {f : ι → ℝ → E} {u : Finset ι}
   simp_rw [Finset.smul_sum]
   exact integral_finsetSum u hf
 
+end Cslib.ForMathlib.LaplaceTransform
+
+namespace Cslib.ForMathlib.ContinuousLinearMap
+
 /-- A continuous linear map commutes with the Laplace transform where it converges. -/
-theorem ContinuousLinearMap.laplaceConvergent_comp (L : E →L[ℂ] F) (hf : LaplaceConvergent f s) :
-    LaplaceConvergent (fun t => L (f t)) s := by
+theorem laplaceConvergent_comp (L : E →L[ℂ] F) (hf : LaplaceTransform.LaplaceConvergent f s) :
+    LaplaceTransform.LaplaceConvergent (fun t => L (f t)) s := by
   have h := L.integrable_comp hf
   simp only [map_smul] at h
   exact h
 
 /-- A continuous linear map commutes with the Laplace transform where it converges. -/
-theorem ContinuousLinearMap.laplace_comp [CompleteSpace E] [CompleteSpace F] (L : E →L[ℂ] F)
-    (hf : LaplaceConvergent f s) : laplace (fun t => L (f t)) s = L (laplace f s) := by
+theorem laplace_comp [CompleteSpace E] [CompleteSpace F] (L : E →L[ℂ] F)
+    (hf : LaplaceTransform.LaplaceConvergent f s) :
+    LaplaceTransform.laplace (fun t => L (f t)) s = L (LaplaceTransform.laplace f s) := by
   have h := L.integral_comp_comm hf
   simp only [map_smul] at h
-  unfold laplace
+  unfold LaplaceTransform.laplace
   exact h
+
+end Cslib.ForMathlib.ContinuousLinearMap
+
+namespace Cslib.ForMathlib.LaplaceTransform
+
+open Cslib.ForMathlib.ContinuousLinearMap (laplace_comp laplaceConvergent_comp)
+open Cslib.ForMathlib.MeasureTheory.Measure (laplace_volume laplaceConvergent_volume_iff)
 
 /-- The Laplace transform of a function with values in a finite product is computed
 coordinatewise. -/
 theorem laplace_apply {ι : Type*} [Fintype ι] [CompleteSpace E] {f : ℝ → ι → E}
     (hf : LaplaceConvergent f s) (i : ι) : laplace f s i = laplace (fun t => f t i) s :=
-  ((ContinuousLinearMap.proj (R := ℂ) (φ := fun _ : ι => E) i).laplace_comp hf).symm
+  (laplace_comp (_root_.ContinuousLinearMap.proj (R := ℂ) (φ := fun _ : ι => E) i) hf).symm
 
 /-- Coordinates of a convergent Laplace transform converge. -/
 theorem LaplaceConvergent.apply {ι : Type*} [Fintype ι] {f : ℝ → ι → E}
     (hf : LaplaceConvergent f s) (i : ι) : LaplaceConvergent (fun t => f t i) s :=
-  (ContinuousLinearMap.proj (R := ℂ) (φ := fun _ : ι => E) i).laplaceConvergent_comp hf
+  laplaceConvergent_comp (_root_.ContinuousLinearMap.proj (R := ℂ) (φ := fun _ : ι => E) i) hf
 
 /-- A function into a finite product converges iff all its coordinates do. -/
 theorem laplaceConvergent_pi_iff {ι : Type*} [Fintype ι] {f : ℝ → ι → E} :
@@ -252,14 +286,14 @@ theorem laplaceConvergent_pi_iff {ι : Type*} [Fintype ι] {f : ℝ → ι → E
 /-- Measurability of `f` on `(0, ∞)` follows from convergence at one point. -/
 theorem LaplaceConvergent.aestronglyMeasurable (hf : LaplaceConvergent f s) :
     AEStronglyMeasurable f (volume.restrict (Ioi 0)) :=
-  (Measure.laplaceConvergent_volume_iff.2 hf).aestronglyMeasurable.mono_measure
+  (laplaceConvergent_volume_iff.2 hf).aestronglyMeasurable.mono_measure
     (Measure.restrict_mono Ioi_subset_Ici_self le_rfl)
 
 /-- **Convergence on a half-plane.** If the Laplace transform of `f` converges at `s`, it
 converges at every `s'` with `re s ≤ re s'`. -/
 theorem LaplaceConvergent.of_re_le (hf : LaplaceConvergent f s) {s' : ℂ} (h : s.re ≤ s'.re) :
     LaplaceConvergent f s' :=
-  Measure.laplaceConvergent_volume_iff.1 ((Measure.laplaceConvergent_volume_iff.2 hf).of_re_le h)
+  laplaceConvergent_volume_iff.1 ((laplaceConvergent_volume_iff.2 hf).of_re_le h)
 
 /-- The damped integrand inherits an exponential bound: if `‖f t‖ ≤ M exp (σ t)` at `t`, then
 `‖exp (-s t) • f t‖ ≤ M exp ((σ - re s) t)`. -/
@@ -339,8 +373,8 @@ real `c > σ`. -/
 private theorem laplaceConvergent_volume_ofReal {M σ c : ℝ}
     (hf : AEStronglyMeasurable f (volume.restrict (Ioi 0)))
     (hM : ∀ t ∈ Ioi (0 : ℝ), ‖f t‖ ≤ M * Real.exp (σ * t)) (hc : σ < c) :
-    volume.LaplaceConvergent f (c : ℂ) :=
-  Measure.laplaceConvergent_volume_iff.2 (laplaceConvergent_of_norm_le_exp hf hM (by simpa))
+    ForMathlib.MeasureTheory.Measure.LaplaceConvergent volume f (c : ℂ) :=
+  laplaceConvergent_volume_iff.2 (laplaceConvergent_of_norm_le_exp hf hM (by simpa))
 
 /-- **Convergence of the transform of `t • f`.** If `f` is a.e.-strongly measurable on `(0, ∞)`
 and `‖f t‖ ≤ M exp (σ t)` for `t > 0`, the Laplace transform of `fun t => (t : ℂ) • f t`
@@ -350,7 +384,7 @@ theorem laplaceConvergent_ofReal_smul_of_norm_le_exp {M σ : ℝ}
     (hM : ∀ t ∈ Ioi (0 : ℝ), ‖f t‖ ≤ M * Real.exp (σ * t)) (hs : σ < s.re) :
     LaplaceConvergent (fun t => (t : ℂ) • f t) s := by
   obtain ⟨c, hc1, hc2⟩ := exists_between hs
-  exact Measure.laplaceConvergent_volume_iff.1
+  exact laplaceConvergent_volume_iff.1
     ((laplaceConvergent_volume_ofReal hf hM hc1).ofReal_smul (by simpa))
 
 /-- **The Laplace transform is holomorphic on the half-plane of exponential order**, with
@@ -363,10 +397,10 @@ theorem hasDerivAt_laplace {M σ : ℝ}
     (hM : ∀ t ∈ Ioi (0 : ℝ), ‖f t‖ ≤ M * Real.exp (σ * t)) (hs : σ < s.re) :
     HasDerivAt (laplace f) (-laplace (fun t => (t : ℂ) • f t) s) s := by
   obtain ⟨c, hc1, hc2⟩ := exists_between hs
-  have h := Measure.hasDerivAt_laplace (laplaceConvergent_volume_ofReal hf hM hc1)
-    (s := s) (by simpa)
-  rw [show volume.laplace f = laplace f from funext fun _ => Measure.laplace_volume,
-    Measure.laplace_volume] at h
+  have h := ForMathlib.MeasureTheory.Measure.hasDerivAt_laplace
+    (laplaceConvergent_volume_ofReal hf hM hc1) (s := s) (by simpa)
+  rw [show ForMathlib.MeasureTheory.Measure.laplace volume f = laplace f from
+      funext fun _ => laplace_volume, laplace_volume] at h
   exact h
 
 /-- **The Laplace transform is holomorphic on the half-plane of exponential order.** If `f` is
@@ -462,5 +496,7 @@ theorem laplace_mul_cexp {a : ℂ} (hs : a.re < s.re) :
   simp only [smul_eq_mul] at h3
   rw [neg_div] at h3
   exact neg_injective h3
+
+end Cslib.ForMathlib.LaplaceTransform
 
 end

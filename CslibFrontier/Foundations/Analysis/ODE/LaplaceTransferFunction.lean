@@ -100,7 +100,9 @@ theorem `eqOn_of_laplace_eq`), and so the same zero-state output for every conti
 
 public section
 
-open Set Matrix NormedSpace MeasureTheory
+open Set Matrix NormedSpace MeasureTheory Cslib.ForMathlib.LaplaceTransform
+open Cslib.ForMathlib.Matrix (laplaceConvergent_exp_smul_apply
+  isUnit_smul_one_sub_of_norm_exp_le laplace_exp_smul_apply)
 
 namespace Matrix
 

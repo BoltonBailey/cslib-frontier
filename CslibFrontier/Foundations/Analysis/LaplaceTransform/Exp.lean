@@ -30,14 +30,20 @@ half-plane `re s > ‖a‖` (`laplace_exp_smul_of_norm_lt`).
 For square complex matrices, with no norm chosen, the hypothesis is an entrywise bound
 `‖exp (t • A) i j‖ ≤ M exp (ω t)` and the conclusion is entrywise:
 `laplace (fun t => exp ((t : ℂ) • A) i j) s = (s • 1 - A)⁻¹ i j` on `re s > ω`
-(`Matrix.isUnit_smul_one_sub_of_norm_exp_le`, `Matrix.laplace_exp_smul_apply`).
+(`Cslib.ForMathlib.Matrix.isUnit_smul_one_sub_of_norm_exp_le`,
+`Cslib.ForMathlib.Matrix.laplace_exp_smul_apply`).
 
 ## Main results
 
-* `laplaceConvergent_exp_smul`, `isUnit_algebraMap_sub_of_norm_exp_le`, `laplace_exp_smul`.
-* `norm_exp_smul_le`, `isUnit_algebraMap_sub_of_norm_lt`, `laplace_exp_smul_of_norm_lt`.
-* `Matrix.laplaceConvergent_exp_smul_apply`, `Matrix.isUnit_smul_one_sub_of_norm_exp_le`,
-  `Matrix.laplace_exp_smul_apply`.
+* `Cslib.ForMathlib.LaplaceTransform.laplaceConvergent_exp_smul`,
+  `Cslib.ForMathlib.LaplaceTransform.isUnit_algebraMap_sub_of_norm_exp_le`,
+  `Cslib.ForMathlib.LaplaceTransform.laplace_exp_smul`.
+* `Cslib.ForMathlib.LaplaceTransform.norm_exp_smul_le`,
+  `Cslib.ForMathlib.LaplaceTransform.isUnit_algebraMap_sub_of_norm_lt`,
+  `Cslib.ForMathlib.LaplaceTransform.laplace_exp_smul_of_norm_lt`.
+* `Cslib.ForMathlib.Matrix.laplaceConvergent_exp_smul_apply`,
+  `Cslib.ForMathlib.Matrix.isUnit_smul_one_sub_of_norm_exp_le`,
+  `Cslib.ForMathlib.Matrix.laplace_exp_smul_apply`.
 
 ## References
 
@@ -58,6 +64,8 @@ public section
 open MeasureTheory Set Filter Topology NormedSpace
 
 noncomputable section
+
+namespace Cslib.ForMathlib.LaplaceTransform
 
 section Algebra
 
@@ -175,11 +183,15 @@ theorem laplace_exp_smul_of_norm_lt [NormOneClass 𝔸] (hs : ‖a‖ < s.re) :
 
 end Algebra
 
-namespace Matrix
+end Cslib.ForMathlib.LaplaceTransform
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix Cslib.ForMathlib.LaplaceTransform
 
 variable {n : Type*} [Fintype n] [DecidableEq n] {A : Matrix n n ℂ} {s : ℂ} {M ω : ℝ}
 
-open scoped Matrix.Norms.Operator in
+open scoped _root_.Matrix.Norms.Operator in
 /-- An entrywise bound gives a bound in the `L∞` operator norm. -/
 private theorem norm_le_card_mul {X : Matrix n n ℂ} {K : ℝ} (h : ∀ i j, ‖X i j‖ ≤ K) :
     ‖X‖ ≤ Fintype.card n * K := by
@@ -196,13 +208,13 @@ private theorem norm_le_card_mul {X : Matrix n n ℂ} {K : ℝ} (h : ∀ i j, �
         _ = _ := by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]; rfl
     exact NNReal.coe_le_coe.2 hs
 
-open scoped Matrix.Norms.Operator in
+open scoped _root_.Matrix.Norms.Operator in
 private theorem norm_exp_le_of_apply_le
     (hM : ∀ t ∈ Ioi (0 : ℝ), ∀ i j, ‖exp ((t : ℂ) • A) i j‖ ≤ M * Real.exp (ω * t)) :
     ∀ t ∈ Ioi (0 : ℝ), ‖exp ((t : ℂ) • A)‖ ≤ (Fintype.card n * M) * Real.exp (ω * t) :=
   fun t ht => (norm_le_card_mul (hM t ht)).trans_eq (by ring)
 
-open scoped Matrix.Norms.Operator in
+open scoped _root_.Matrix.Norms.Operator in
 /-- The entry map of a matrix as a continuous linear map. -/
 private noncomputable def entryCLM (i j : n) : Matrix n n ℂ →L[ℂ] ℂ :=
   LinearMap.toContinuousLinearMap (entryLinearMap ℂ ℂ i j : Matrix n n ℂ →ₗ[ℂ] ℂ)
@@ -212,8 +224,8 @@ bound `‖exp (t • A) i j‖ ≤ M exp (ω t)` for `t > 0`. -/
 theorem laplaceConvergent_exp_smul_apply
     (hM : ∀ t ∈ Ioi (0 : ℝ), ∀ i j, ‖exp ((t : ℂ) • A) i j‖ ≤ M * Real.exp (ω * t))
     (hs : ω < s.re) (i j : n) : LaplaceConvergent (fun t : ℝ => exp ((t : ℂ) • A) i j) s := by
-  open scoped Matrix.Norms.Operator in
-  exact (entryCLM i j).laplaceConvergent_comp
+  open scoped _root_.Matrix.Norms.Operator in
+  exact Cslib.ForMathlib.ContinuousLinearMap.laplaceConvergent_comp (entryCLM i j)
     (laplaceConvergent_exp_smul (norm_exp_le_of_apply_le hM) hs)
 
 /-- **`s I - A` is invertible on the half-plane of growth of the flow.** If every entry of
@@ -222,7 +234,7 @@ invertible for every `s` with `ω < re s`. -/
 theorem isUnit_smul_one_sub_of_norm_exp_le
     (hM : ∀ t ∈ Ioi (0 : ℝ), ∀ i j, ‖exp ((t : ℂ) • A) i j‖ ≤ M * Real.exp (ω * t))
     (hs : ω < s.re) : IsUnit (s • (1 : Matrix n n ℂ) - A) := by
-  open scoped Matrix.Norms.Operator in
+  open scoped _root_.Matrix.Norms.Operator in
   have h := isUnit_algebraMap_sub_of_norm_exp_le (norm_exp_le_of_apply_le hM) hs
   rwa [Algebra.algebraMap_eq_smul_one] at h
 
@@ -230,18 +242,18 @@ theorem isUnit_smul_one_sub_of_norm_exp_le
 `exp (t • A)` satisfies `‖exp (t • A) i j‖ ≤ M exp (ω t)` for `t > 0`, then for every `s` with
 `ω < re s` and all `i j`,
 `laplace (fun t => exp (t • A) i j) s = (s • 1 - A)⁻¹ i j`, where `s • 1 - A` is invertible by
-`Matrix.isUnit_smul_one_sub_of_norm_exp_le`. -/
+`Cslib.ForMathlib.Matrix.isUnit_smul_one_sub_of_norm_exp_le`. -/
 theorem laplace_exp_smul_apply
     (hM : ∀ t ∈ Ioi (0 : ℝ), ∀ i j, ‖exp ((t : ℂ) • A) i j‖ ≤ M * Real.exp (ω * t))
     (hs : ω < s.re) (i j : n) :
     laplace (fun t : ℝ => exp ((t : ℂ) • A) i j) s = (s • (1 : Matrix n n ℂ) - A)⁻¹ i j := by
-  open scoped Matrix.Norms.Operator in
+  open scoped _root_.Matrix.Norms.Operator in
   have hL := laplaceConvergent_exp_smul (norm_exp_le_of_apply_le hM) hs
-  open scoped Matrix.Norms.Operator in
+  open scoped _root_.Matrix.Norms.Operator in
   have h := laplace_exp_smul (norm_exp_le_of_apply_le hM) hs
   rw [Algebra.algebraMap_eq_smul_one, ← nonsing_inv_eq_ringInverse] at h
   rw [← h]
-  open scoped Matrix.Norms.Operator in
-  exact (entryCLM i j).laplace_comp hL
+  open scoped _root_.Matrix.Norms.Operator in
+  exact Cslib.ForMathlib.ContinuousLinearMap.laplace_comp (entryCLM i j) hL
 
-end Matrix
+end Cslib.ForMathlib.Matrix

@@ -20,7 +20,7 @@ A pure state of a bipartite system with computational bases `ι` and `κ` is a v
   form of the tensor product `ℂ^ι ⊗ ℂ^κ ≅ ℂ^{ι × κ}`, with `⟪ψ ⊗ φ, ψ' ⊗ φ'⟫ = ⟪ψ, ψ'⟫ ⟪φ, φ'⟫`;
 * the action of Kronecker products `A ⊗ₖ B` on product states (for the action of `A ⊗ₖ 1` and
   `1 ⊗ₖ B` on any state, see `Matrix.kronecker_one_mulVec_apply` and
-  `Matrix.one_kronecker_mulVec_apply`);
+  `Cslib.ForMathlib.Matrix.one_kronecker_mulVec_apply`);
 * measuring the first system in the computational basis: for outcome `i` the second system is
   left in the conditional state `(⟨i| ⊗ 1) Ψ` (`Cslib.Quantum.condState`), of squared norm the
   probability of `i` (`Cslib.Quantum.measure_map_fst_apply`), which normalizes to the

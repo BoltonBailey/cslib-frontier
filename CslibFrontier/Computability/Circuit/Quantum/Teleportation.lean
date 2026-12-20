@@ -269,7 +269,7 @@ theorem teleportCorrection_condState_entangled [Fintype ι] [DecidableEq ι]
         (condState (a, b) (teleportEntangledState Ψ)) =
       (1 / 2 : ℂ) • Ψ := by
   ext ⟨r, c⟩
-  rw [unitaryEquiv_apply, coe_onSecond, one_kronecker_mulVec_apply]
+  rw [unitaryEquiv_apply, coe_onSecond, Cslib.ForMathlib.Matrix.one_kronecker_mulVec_apply]
   dsimp only
   rw [teleportCorrection_mulVec, condState_apply, teleportEntangledState_apply]
   cases a <;> cases b <;> cases c <;> simp

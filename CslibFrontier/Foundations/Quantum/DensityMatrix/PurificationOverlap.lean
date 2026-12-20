@@ -90,7 +90,7 @@ theorem coefficients_one_kronecker (U : Matrix κ κ ℂ) (ψ : EuclideanSpace �
       coefficients ψ * Uᵀ := by
   ext i k
   change (((1 : Matrix ι ι ℂ) ⊗ₖ U) *ᵥ ψ.ofLp) (i, k) = _
-  rw [one_kronecker_mulVec_apply]
+  rw [Cslib.ForMathlib.Matrix.one_kronecker_mulVec_apply]
   simp only [mulVec, dotProduct, Matrix.mul_apply, coefficients, transpose_apply, mul_comm]
 
 omit [DecidableEq ι] [DecidableEq κ] in

@@ -27,8 +27,10 @@ there; `f 0` enters through right-continuity at `0`: it is the right limit `f (0
 
 ## Main results
 
-* `laplaceConvergent_deriv`: the transform of `f'` converges on `re s > σ'`.
-* `laplace_deriv`: `laplace f' s = s • laplace f s - f 0` on `re s > max σ σ'`.
+* `Cslib.ForMathlib.LaplaceTransform.laplaceConvergent_deriv`: the transform of `f'` converges on
+  `re s > σ'`.
+* `Cslib.ForMathlib.LaplaceTransform.laplace_deriv`: `laplace f' s = s • laplace f s - f 0` on
+  `re s > max σ σ'`.
 
 ## References
 
@@ -49,6 +51,8 @@ there; `f 0` enters through right-continuity at `0`: it is the right limit `f (0
 public section
 
 open MeasureTheory Set Filter Topology
+
+namespace Cslib.ForMathlib.LaplaceTransform
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℂ E] {f f' : ℝ → E} {s : ℂ}
 
@@ -107,3 +111,5 @@ theorem laplace_deriv [CompleteSpace E] {M M' σ σ' : ℝ} (hf0 : ContinuousWit
   rw [neg_smul] at h
   rw [sub_eq_neg_add, ← h]
   abel
+
+end Cslib.ForMathlib.LaplaceTransform

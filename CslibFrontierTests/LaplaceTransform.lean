@@ -31,7 +31,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.LaplaceTransform
 
 open Set Matrix NormedSpace LTISystem CslibFrontierTests.TransferFunction Filter Topology
-  MeasureTheory
+  MeasureTheory Cslib.ForMathlib.LaplaceTransform
 
 private theorem laplace_exp_neg {s : ℂ} (hs : -1 < s.re) :
     laplace (fun t : ℝ => Complex.exp (-t)) s = 1 / (s + 1) := by
@@ -140,14 +140,16 @@ private theorem measure_unitStep : unitStep.measure = Measure.dirac 0 := by
     · simp [ha, hb]
 
 example (s : ℂ) :
-    unitStep.measure.laplace (1 : ℝ → ℂ) s = 1 ∧
+    Cslib.ForMathlib.MeasureTheory.Measure.laplace unitStep.measure (1 : ℝ → ℂ) s = 1 ∧
     Tendsto (fun R : ℝ => ∫ t in Icc 0 R, Complex.exp (-s * t) • (1 : ℝ → ℂ) t
       ∂unitStep.measure) atTop (𝓝 1) := by
-  have e : unitStep.measure.laplace (1 : ℝ → ℂ) s = 1 := by
-    rw [measure_unitStep, Measure.laplace_dirac_zero]; rfl
+  have e : Cslib.ForMathlib.MeasureTheory.Measure.laplace unitStep.measure (1 : ℝ → ℂ) s = 1 := by
+    rw [measure_unitStep, Cslib.ForMathlib.MeasureTheory.Measure.laplace_dirac_zero]; rfl
   refine ⟨e, ?_⟩
-  have h := (measure_unitStep ▸ Measure.laplaceConvergent_dirac 0 (1 : ℝ → ℂ) s :
-    unitStep.measure.LaplaceConvergent (1 : ℝ → ℂ) s).tendsto_setIntegral_Icc
+  have h := (measure_unitStep ▸
+      Cslib.ForMathlib.MeasureTheory.Measure.laplaceConvergent_dirac 0 (1 : ℝ → ℂ) s :
+    Cslib.ForMathlib.MeasureTheory.Measure.LaplaceConvergent unitStep.measure (1 : ℝ → ℂ) s
+      ).tendsto_setIntegral_Icc
   rwa [e] at h
 
 private noncomputable abbrev gain : LTISystem (Fin 1) (Fin 1) (Fin 1) := ⟨0, 0, 0, !![2]⟩
@@ -158,7 +160,8 @@ private theorem abs_exp_smul_gain_le : ∀ t ∈ Ioi (0 : ℝ), ∀ i j,
 
 -- Measure transform captures `D = 2` while function kernel transform misses the impulse (`0`).
 example {s : ℂ} (hs : 0 < s.re) :
-    (Measure.dirac (0 : ℝ) + volume).laplace (fun t => (gain.impulseResponse t 0 0 : ℂ)) s = 2 ∧
+    Cslib.ForMathlib.MeasureTheory.Measure.laplace (Measure.dirac (0 : ℝ) + volume)
+      (fun t => (gain.impulseResponse t 0 0 : ℂ)) s = 2 ∧
     laplace (fun t => (gain.responseKernel t 0 0 : ℂ)) s = 0 :=
   ⟨by rw [laplace_impulseResponse gain abs_exp_smul_gain_le hs]; simp [transferFunction],
    by rw [laplace_responseKernel_eq_transferFunction_sub gain abs_exp_smul_gain_le hs]

@@ -29,6 +29,7 @@ public section
 namespace Cslib.Quantum.Parallelization.Internal
 
 open Finset Matrix
+open Cslib.ForMathlib.Matrix (one_kronecker_mulVec_apply)
 open scoped Kronecker InnerProductSpace
 
 /-! ### Message-count arithmetic and predicates -/
@@ -179,7 +180,7 @@ theorem unitaryEquiv_unitaryRight_one_permUnitary_apply (σ : τ ≃ τ)
     (ψ : EuclideanSpace ℂ ((ι × κ) × τ)) (vm : ι × κ) (p : τ) :
     (unitaryEquiv (unitaryRight (ι := ι) (kronUnitary (1 : unitaryGroup κ ℂ) (permUnitary σ)))
         ψ).ofLp (vm, p) = ψ.ofLp (vm, σ.symm p) := by
-  have h := Matrix.one_kronecker_mulVec_apply (permUnitary σ : Matrix _ _ ℂ) ψ.ofLp (vm, p)
+  have h := one_kronecker_mulVec_apply (permUnitary σ : Matrix _ _ ℂ) ψ.ofLp (vm, p)
   have hperm := unitaryEquiv_permUnitary_apply σ (WithLp.toLp 2 fun x => ψ.ofLp (vm, x)) p
   simp only [unitaryEquiv_apply] at hperm
   simpa only [unitaryEquiv_apply, unitaryRight_kronUnitary_one, kronUnitary_coe,
@@ -307,7 +308,7 @@ theorem measureProb_kronUnitary_one_left (U : unitaryGroup κ ℂ)
     ext k
     have hfun : (condState i ψ).ofLp = fun k' => ψ.ofLp (i, k') := funext (condState_apply i ψ)
     simpa only [condState_apply, unitaryEquiv_apply, kronUnitary_coe, OneMemClass.coe_one,
-      hfun] using Matrix.one_kronecker_mulVec_apply (U : Matrix κ κ ℂ) ψ.ofLp (i, k)
+      hfun] using one_kronecker_mulVec_apply (U : Matrix κ κ ℂ) ψ.ofLp (i, k)
   rw [hsum, hsum]
   exact sum_congr rfl fun i _ => by rw [hslice i, LinearIsometryEquiv.norm_map]
 

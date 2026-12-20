@@ -40,16 +40,18 @@ stronger statement with the shorter proof.
 
 ## Main results
 
-* `ae_eq_zero_of_laplace_add_nat_mul_eq_zero`: if `laplace f` converges absolutely at `s₀` and
-  `laplace f (s₀ + n l) = 0` for all `n : ℕ`, with `l > 0`, then `f = 0` a.e. on `(0, ∞)`.
-* `ae_eq_of_laplace_eq`: if `laplace f` and `laplace g` converge absolutely at `σ : ℝ` and agree
-  at every
-  real `s > σ`, then `f = g` a.e. on `(0, ∞)`.
-* `eqOn_of_laplace_eq`, `eqOn_of_laplace_eq_of_norm_le_exp`: for functions continuous on
-  `[0, ∞)` (and of exponential order, in the second form), the same hypotheses give `f = g` on
+* `Cslib.ForMathlib.LaplaceTransform.ae_eq_zero_of_laplace_add_nat_mul_eq_zero`: if `laplace f`
+  converges absolutely at `s₀` and `laplace f (s₀ + n l) = 0` for all `n : ℕ`, with `l > 0`, then
+  `f = 0` a.e. on `(0, ∞)`.
+* `Cslib.ForMathlib.LaplaceTransform.ae_eq_of_laplace_eq`: if `laplace f` and `laplace g` converge
+  absolutely at `σ : ℝ` and agree at every real `s > σ`, then `f = g` a.e. on `(0, ∞)`.
+* `Cslib.ForMathlib.LaplaceTransform.eqOn_of_laplace_eq`,
+  `Cslib.ForMathlib.LaplaceTransform.eqOn_of_laplace_eq_of_norm_le_exp`: for functions continuous
+  on `[0, ∞)` (and of exponential order, in the second form), the same hypotheses give `f = g` on
   `[0, ∞)`.
-* `tendsto_laplace_ofReal_atTop`: for `‖f t‖ ≤ M exp (σ t)`, `laplace f s → 0` as `s → ∞`
-  along the reals (used to recover the feedthrough from a transfer function).
+* `Cslib.ForMathlib.LaplaceTransform.tendsto_laplace_ofReal_atTop`: for `‖f t‖ ≤ M exp (σ t)`,
+  `laplace f s → 0` as `s → ∞` along the reals (used to recover the feedthrough from a transfer
+  function).
 
 ## References
 
@@ -94,6 +96,8 @@ public section
 open MeasureTheory Set Filter Topology Polynomial
 
 noncomputable section
+
+namespace Cslib.ForMathlib.LaplaceTransform
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℂ E] {f g : ℝ → E} {l : ℝ}
 
@@ -272,5 +276,7 @@ theorem tendsto_laplace_ofReal_atTop {M σ : ℝ}
   filter_upwards [eventually_gt_atTop σ] with s hs
   have hb := norm_laplace_le_of_norm_le_exp hM (s := s) (by simpa using hs)
   rwa [Complex.ofReal_re, sub_eq_add_neg] at hb
+
+end Cslib.ForMathlib.LaplaceTransform
 
 end

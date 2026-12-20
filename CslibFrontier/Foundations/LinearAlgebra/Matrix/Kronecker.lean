@@ -24,7 +24,7 @@ Over a commutative semiring, a Kronecker product acts on vectors indexed by pair
 `(A ⊗ₖ B) v` is computed by applying `A` to the first index and `B` to the second
 (`Cslib.ForMathlib.Matrix.kronecker_mulVec_mul` for a product vector `v (i, k) = x i * y k`). With
 an identity factor, `A ⊗ₖ 1` acts as `A` on the first index (`Matrix.kronecker_one_mulVec_apply`)
-and `1 ⊗ₖ B` as `B` on the second (`Matrix.one_kronecker_mulVec_apply`).
+and `1 ⊗ₖ B` as `B` on the second (`Cslib.ForMathlib.Matrix.one_kronecker_mulVec_apply`).
 
 Over a field, a matrix of rank `r` factors through `r`-dimensional space
 (`Matrix.exists_eq_mul_rank`). Applying this to both factors of a Kronecker product and using
@@ -37,8 +37,8 @@ Over a field, a matrix of rank `r` factors through `r`-dimensional space
 * `Matrix.sub_kronecker`, `Matrix.kronecker_sub`: distributivity of `⊗ₖ` over subtraction on
   either side.
 * `Cslib.ForMathlib.Matrix.kronecker_mulVec_mul`: `(A ⊗ₖ B)(x ⊗ y) = Ax ⊗ By`.
-* `Matrix.kronecker_one_mulVec_apply`, `Matrix.one_kronecker_mulVec_apply`: the action of `A ⊗ₖ 1`
-  and `1 ⊗ₖ B`.
+* `Matrix.kronecker_one_mulVec_apply`, `Cslib.ForMathlib.Matrix.one_kronecker_mulVec_apply`: the
+  action of `A ⊗ₖ 1` and `1 ⊗ₖ B`.
 * `Matrix.rank_kronecker_le`: `(A ⊗ₖ B).rank ≤ A.rank * B.rank`.
 
 ## References
@@ -105,6 +105,14 @@ theorem kronecker_mulVec_mul [CommSemiring R] [Fintype m] [Fintype p] (A : Matri
   simp only [mulVec, dotProduct, kroneckerMap_apply, Fintype.sum_prod_type, Finset.sum_mul_sum]
   exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun k _ => by ring
 
+/-- `1 ⊗ₖ B` acts as `B` on the second index. -/
+theorem one_kronecker_mulVec_apply [NonAssocSemiring R] [Fintype m] [Fintype p] [DecidableEq m]
+    (B : Matrix n p R) (v : m × p → R) (q : m × n) :
+    (((1 : Matrix m m R) ⊗ₖ B) *ᵥ v) q = (B *ᵥ fun k => v (q.1, k)) q.2 := by
+  rw [mulVec, dotProduct, Fintype.sum_prod_type,
+    Finset.sum_eq_single q.1 (fun i _ hi => by simp [Ne.symm hi]) (by simp)]
+  simp [mulVec, dotProduct]
+
 end Cslib.ForMathlib.Matrix
 
 namespace Matrix
@@ -123,14 +131,6 @@ theorem kronecker_one_mulVec_apply [NonAssocSemiring R] [Fintype m] [Fintype n] 
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [Finset.sum_eq_single q.2 (fun k _ hk => by simp [Ne.symm hk]) (by simp)]
   simp
-
-/-- `1 ⊗ₖ B` acts as `B` on the second index. -/
-theorem one_kronecker_mulVec_apply [NonAssocSemiring R] [Fintype m] [Fintype p] [DecidableEq m]
-    (B : Matrix n p R) (v : m × p → R) (q : m × n) :
-    (((1 : Matrix m m R) ⊗ₖ B) *ᵥ v) q = (B *ᵥ fun k => v (q.1, k)) q.2 := by
-  rw [mulVec, dotProduct, Fintype.sum_prod_type,
-    Finset.sum_eq_single q.1 (fun i _ hi => by simp [Ne.symm hi]) (by simp)]
-  simp [mulVec, dotProduct]
 
 end MulVec
 

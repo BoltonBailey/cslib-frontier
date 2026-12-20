@@ -120,8 +120,8 @@ theorem abs_mul_prob_forall_mulVec_eq_sub_one_le_of_smallBias
         N *ᵥ (fun j => bit (x (t, j)))} := by
     ext x
     simp only [Set.mem_ofPred_eq, funext_iff, Prod.forall, A,
-      one_kronecker_mulVec_apply, Pi.zero_apply, sub_mulVec, Pi.sub_apply, sub_eq_zero,
-      bit_eq_bitEquiv_symm]
+      Cslib.ForMathlib.Matrix.one_kronecker_mulVec_apply, Pi.zero_apply, sub_mulVec,
+      Pi.sub_apply, sub_eq_zero, bit_eq_bitEquiv_symm]
   have hrank : A.rank = Fintype.card κ * (M - N).rank := by
     simp only [A, rank_kronecker, rank_one]
   simpa only [hevent, hrank] using
