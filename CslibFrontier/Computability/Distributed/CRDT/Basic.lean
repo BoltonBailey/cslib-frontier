@@ -33,10 +33,13 @@ Types** and **Strong Eventual Consistency (`SEC`)** (after Shapiro, Preguiça, B
 ## Model scope relative to primary sources
 
 [ShapiroPreguicaBaqueroZawirski2011] (§5) and [ShapiroPreguicaBaqueroZawirski2011R] (§§3.2, 3.4–3.5,
-4) additionally study `LWW-Register`, `MV-Register`, graph and sequence CRDTs (`2P2P-Graph`,
-monotonic DAGs, `RGA`/`Treedoc`), and Wuu–Bernstein vector-clock garbage collection, which remain
-open under #7502. Concrete counter and set data types (`GCounter`, `PNCounter`, `TwoPhaseSet`,
-`ORSet`) are developed in `CslibFrontier.Computability.Distributed.CRDT.DataTypes`.
+4) additionally study registers, sets, graphs, sequences, and garbage collection: concrete counter
+and set data types (`GCounter`, `PNCounter`, `TwoPhaseSet`, `ORSet`) are developed in
+`CslibFrontier.Computability.Distributed.CRDT.DataTypes`, `LWW-Register`, `LWW-Element-Set`, and
+`MV-Register` in `CslibFrontier.Computability.Distributed.CRDT.Registers`, `δ`-CRDTs in
+`CslibFrontier.Computability.Distributed.CRDT.DeltaCRDT`, and `RGA` in
+`CslibFrontier.Computability.Distributed.CRDT.RGA`, while graph CRDTs (`2P2P-Graph`, monotonic
+DAGs), `Treedoc`, and Wuu–Bernstein vector-clock garbage collection remain open under #7502.
 
 ## Main definitions
 

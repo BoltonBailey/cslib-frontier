@@ -429,6 +429,16 @@ Checked against that version on 2026-11-14 (SHA-256 `a5ed0be5587f26b6849657bd571
 `CslibFrontier.Crypto.Computational.SIS.MLKEM.Correctness` formalizes the exact deterministic inclusion and probability bridge for the library's current uniform-matrix and centered-binomial samplers.
 It does not formalize the source's heuristic replacement of the vector-compression error by an independent uniform term, finite numerical failure estimates, the seeded FIPS matrix sampler, MLWE reductions, IND-CCA security, the quantum random-oracle model or resource bounds.
 
+<a id="almeidashokerbaquero2018"></a>
+## almeidashokerbaquero2018
+
+Paulo Sérgio Almeida, Ali Shoker, and Carlos Baquero.
+"Delta state replicated data types."
+*Journal of Parallel and Distributed Computing* 111, 162–173, 2018 (bibliography key `AlmeidaShokerBaquero2018`). https://doi.org/10.1016/j.jpdc.2017.08.003 ; open preprint arXiv:1603.01529v1, https://arxiv.org/pdf/1603.01529v1.pdf (SHA-256 `66bb3f347363ce3a8d3b29dfe3c788fdb3903284184639c4b9868dc2faa1998e`).
+Checked firsthand against arXiv:1603.01529v1 on 2026-12-19 UTC: §4 (Definitions 1–3, §4.1 delta-state decomposition `m(X) = X ⊔ m_delta(X)`, §4.2 Figure 2 `GCounter` delta-mutator), §5 (Proposition 1 convergence and Algorithm 1 basic anti-entropy), §6 (Definitions 4–6 delta-intervals and causal delta-merging condition, Proposition 2 CRDT/δ-CRDT correspondence, Corollary 1 causal consistency, and Algorithm 2), and §7.4 (Figure 12 dot-store causal lattice and Figure 14 `MVRegister`).
+Journal pagination comes from Crossref DOI metadata; internal section and definition locators follow arXiv:1603.01529v1.
+Cited in [CRDT/DeltaCRDT.lean](../CslibFrontier/Computability/Distributed/CRDT/DeltaCRDT.lean) and [CRDT/Registers.lean](../CslibFrontier/Computability/Distributed/CRDT/Registers.lean).
+
 <a id="alon2000"></a>
 ## alon2000
 
@@ -1041,6 +1051,14 @@ Hagit Attiya, Amotz Bar-Noy and Danny Dolev.
 "Sharing Memory Robustly in Message-Passing Systems."
 *Journal of the ACM* 42(1), 124–142, 1995. https://doi.org/10.1145/200836.200869 ; author PDF https://groups.csail.mit.edu/tds/papers/Attiya/JACM95.pdf . Inspected on 2026-11-22 UTC for §1 (p. 127, split-partition / message-suspension motivation for majority resilience), §2.1–2.2 (pp. 128–129, complete-network asynchronous crash-fault message passing and single-writer multi-reader atomic register specification), §3 (pp. 130–131, Lemma 3.1 majority-acknowledgment `communicate` primitive), §4 (pp. 131–134, Figure 2, Lemmas 4.3–4.6, Propositions 4.7–4.8 and Theorem 4.9 on p. 134: unbounded SWMR atomic register emulator tolerating `⌊(n - 1)/2⌋` processor failures using one `communicate` phase for writes, two `communicate` phases with read write-back for reads, `O(n)` messages and `O(1)` time per operation), and §7 (pp. 140–141, obtaining multi-writer multi-reader atomic registers by composition over the SWMR emulator; §§5–6 bounded-timestamp and dynamic-link emulators are not formalized).
 In [ABD/Basic.lean](../CslibFrontier/Computability/Distributed/ABD/Basic.lean), [ABD/Protocol.lean](../CslibFrontier/Computability/Distributed/ABD/Protocol.lean) and [ABD/Impossibility.lean](../CslibFrontier/Computability/Distributed/ABD/Impossibility.lean), the asynchronous envelope model (`Fair F` delivering eventually to recipients outside `F`, without §3's ping-pong channel discipline or message/time cost bounds) and linearizability specification support the independent `(n - t)`-cardinality quorum envelope MWMR `(seq, writer)` specialization `abdProtocol` (after [lynchshvartsman1997](#lynchshvartsman1997), §4.1–4.2) together with Lean's quantified `2 ≤ n ≤ 2t` partition impossibility (`not_implementsAtomicRegister_of_partition`, `not_implementsAtomicRegister`, motivated by §1, p. 127) and `n ≤ 1 ∨ 2t < n` resilience characterization (`exists_linearizableRegister_iff`).
+
+<a id="attiyaburckhardtgotsmanmorrisonyangzawirski2016"></a>
+## attiyaburckhardtgotsmanmorrisonyangzawirski2016
+
+Hagit Attiya, Sebastian Burckhardt, Alexey Gotsman, Adam Morrison, Hongseok Yang, and Marek Zawirski.
+"Specification and Complexity of Collaborative Text Editing."
+*Proceedings of the 2016 ACM Symposium on Principles of Distributed Computing (PODC '16)*, 259–268, ACM, 2016 (bibliography key `AttiyaBurckhardtGotsmanMorrisonYangZawirski2016`). https://doi.org/10.1145/2933057.2933090 . Bibliographic metadata verified via Crossref DOI lookup on 2026-12-19 UTC; the paywalled ACM proceedings PDF was not inspected locally in this pass and no internal theorem or page locators are attributed here.
+Cited in [CRDT/RGA.lean](../CslibFrontier/Computability/Distributed/CRDT/RGA.lean) for collaborative list-editing semantics of `RGA`.
 
 <a id="autonne1915"></a>
 ## autonne1915
@@ -11431,6 +11449,14 @@ Algorithmic Aspects of Tree-Width."
 *Journal of Algorithms* 7(3), 309–322, 1986 (bibliography key `RobertsonSeymour1986`). https://doi.org/10.1016/0196-6774(86)90023-4 . The paywalled journal article was not inspected directly, so internal statement numbers (such as `(2.5)`) are not attributed here; tree-decomposition edge-induced separation is verified in [diestel25](#diestel25) (Section 12.3, Lemma 12.3.1, p. 368).
 Cited in [HypergraphMultiCut.lean](../CslibFrontier/Foundations/Combinatorics/HypergraphMultiCut.lean) and [Inseparable.lean](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/TreeDecomposition/Inseparable.lean).
 
+<a id="rohjeonkimlee2011"></a>
+## rohjeonkimlee2011
+
+Hyun-Gul Roh, Myeongjae Jeon, Jin-Soo Kim, and Joonwon Lee.
+"Replicated abstract data types: Building blocks for collaborative applications."
+*Journal of Parallel and Distributed Computing* 71(3), 354–368, 2011 (bibliography key `RohJeonKimLee2011`). https://doi.org/10.1016/j.jpdc.2010.12.006 . Bibliographic metadata verified via Crossref DOI lookup on 2026-12-19 UTC; the paywalled journal PDF was not inspected locally in this pass and no internal theorem or page locators are attributed here (the `RGA` specification was checked directly in [shapiropreguicabaquerozawirski2011r](#shapiropreguicabaquerozawirski2011r), §3.5.1, Specification 19, pp. 34–35).
+Cited in [CRDT/RGA.lean](../CslibFrontier/Computability/Distributed/CRDT/RGA.lean).
+
 <a id="rompel90"></a>
 ## rompel90
 
@@ -12108,8 +12134,8 @@ LNCS pagination comes from Springer DOI metadata; internal page locators follow 
 
 Marc Shapiro, Nuno Preguiça, Carlos Baquero, and Marek Zawirski.
 *A comprehensive study of Convergent and Commutative Replicated Data Types*.
-INRIA Research Report RR-7506 (`inria-00555588v1`), 50 pp., January 2011. https://inria.hal.science/inria-00555588/document . Checked against that report PDF (51 PDF pp. / 50 report pp., SHA-256 `483279817b1413599a1ce6ef7b721b1a1999b537b4899d4f37af3820b0314716`) on 2026-11-22 UTC: Sections 2.2–2.4 (report pp. 5–13, Propositions 2.1–2.2 and Specifications 3–4 for `CvRDT`/`CmRDT` convergence and mutual emulation), Section 3.1 (pp. 14–16, naive `max`-merge counter anomaly, Specification 6 `G-Counter`, and Specification 7 `PN-Counter`), and Section 3.3 (pp. 21–27, Figure 11 non-commuting untagged `add`/`remove`, Specification 11 `G-Set`, Specification 12 `2P-Set` tombstone permanence, and Specification 15 & Figure 14 Observed-Remove Set `OR-Set` with unique tags and concurrent add-wins semantics).
-Formalized as steps toward [#7502](https://github.com/cslib-community/cslib-frontier/issues/7502) in [CRDT/Basic.lean](../CslibFrontier/Computability/Distributed/CRDT/Basic.lean) and [CRDT/DataTypes.lean](../CslibFrontier/Computability/Distributed/CRDT/DataTypes.lean), while `LWW-Element-Set`, graph CRDTs, and `RGA` / Treedoc continuous sequences (Sections 3.3.3–3.3.4, 3.4, and 3.5) remain open in [#7502](https://github.com/cslib-community/cslib-frontier/issues/7502).
+INRIA Research Report RR-7506 (`inria-00555588v1`), 50 pp., January 2011. https://inria.hal.science/inria-00555588/document . Checked against that report PDF (51 PDF pp. / 50 report pp., SHA-256 `483279817b1413599a1ce6ef7b721b1a1999b537b4899d4f37af3820b0314716`) on 2026-11-22 UTC and 2026-12-19 UTC: Sections 2.2–2.4 (report pp. 5–13, Propositions 2.1–2.2 and Specifications 3–4 for `CvRDT`/`CmRDT` convergence and mutual emulation), Section 3.1 (pp. 14–16, naive `max`-merge counter anomaly, Specification 6 `G-Counter`, and Specification 7 `PN-Counter`), Section 3.2 (pp. 17–20, Specification 8 `LWW-Register` and Specification 10 `MV-Register`), Section 3.3 (pp. 21–27, Figure 11 non-commuting untagged `add`/`remove`, Specification 11 `G-Set`, Specification 12 `2P-Set` tombstone permanence, Section 3.3.3 Figure 12 `LWW-Element-Set`, and Specification 15 & Figure 14 Observed-Remove Set `OR-Set` with unique tags and concurrent add-wins semantics), and Section 3.5.1 (pp. 34–35, Specification 19 `RGA`).
+Formalized as steps toward [#7502](https://github.com/cslib-community/cslib-frontier/issues/7502) and [#18800](https://github.com/cslib-community/cslib-frontier/issues/18800) in [CRDT/Basic.lean](../CslibFrontier/Computability/Distributed/CRDT/Basic.lean), [CRDT/DataTypes.lean](../CslibFrontier/Computability/Distributed/CRDT/DataTypes.lean), [CRDT/Registers.lean](../CslibFrontier/Computability/Distributed/CRDT/Registers.lean), and [CRDT/RGA.lean](../CslibFrontier/Computability/Distributed/CRDT/RGA.lean), while `PN-Set`, graph CRDTs, and Treedoc continuous sequences (Sections 3.3.4, 3.4, and 3.5.2) remain open in [#7502](https://github.com/cslib-community/cslib-frontier/issues/7502).
 
 <a id="shapley73"></a>
 ## shapley73

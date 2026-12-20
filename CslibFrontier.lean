@@ -72,6 +72,7 @@ public import CslibFrontier.Foundations.Computability.RecursiveInJoin
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Counting
 public import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.EvenShiloach.Notify
+public import CslibFrontier.Computability.Distributed.CRDT.RGA
 public import CslibFrontier.Computability.Distributed.RingElection.ChangRoberts.Safety
 public import CslibFrontier.Probability.FDivergence.Limits
 public import CslibFrontier.Probability.PMF.Coupling
@@ -7919,6 +7920,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS
 public import CslibFrontier.Computability.Distributed.DijkstraScholten.Invariants
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Counterexamples
+public import CslibFrontier.Computability.Distributed.CRDT.Registers
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Output
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChaikenMatrixTreeAndPrufer.Prufer
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.ParityCorrection
@@ -8190,6 +8192,7 @@ public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Probability
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.CutMass
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation.ExtPermsCard
+public import CslibFrontier.Computability.Distributed.CRDT.DeltaCRDT
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Universal
 public import CslibFrontier.Foundations.Data.List.OfFnInsertNth
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.CHSH
