@@ -13,9 +13,6 @@ public import Mathlib.Data.Fintype.Sum
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Unconditional Resolution Time–Space Tradeoffs via XOR-Pebbling on Layered Expander DAGs
@@ -85,57 +82,43 @@ private theorem four_pow_mul_card_badExpanderA_le {m a : ℕ} (ha1 : 1 ≤ a) (h
     4 ^ a * (Cslib.Bipartite.badMaps m m 20 a (6 * a)).card ≤ m ^ (20 * m) := by
   have hc1 := Nat.choose_mul_pow_le_three_mul_pow m a
   have hc2 := Nat.choose_mul_pow_le_three_mul_pow m (6 * a)
-  have h6a_pos : 0 < (6 * a) ^ (7 * a) := pow_pos (by omega) (7 * a)
-  have hconst : 6 * 4 * 3 ^ 7 * 6 ^ 13 ≤ 100 ^ 13 := by decide
-  have h13 : 6 * 4 * 3 ^ 7 * (6 * a) ^ 13 ≤ m ^ 13 := by
-    calc 6 * 4 * 3 ^ 7 * (6 * a) ^ 13
-        = (6 * 4 * 3 ^ 7 * 6 ^ 13) * a ^ 13 := by rw [mul_pow]; ring
-      _ ≤ 100 ^ 13 * a ^ 13 := Nat.mul_le_mul_right _ hconst
-      _ = (100 * a) ^ 13 := by rw [mul_pow]
-      _ ≤ m ^ 13 := Nat.pow_le_pow_left ha100 13
+  have h13 : 6 * 4 * 3 ^ 7 * (6 * a) ^ 13 ≤ m ^ 13 := calc
+    6 * 4 * 3 ^ 7 * (6 * a) ^ 13 = (6 * 4 * 3 ^ 7 * 6 ^ 13) * a ^ 13 := by rw [mul_pow]; ring
+    _ ≤ 100 ^ 13 * a ^ 13 := Nat.mul_le_mul_right _ (by decide)
+    _ = (100 * a) ^ 13 := (mul_pow 100 a 13).symm
+    _ ≤ m ^ 13 := Nat.pow_le_pow_left ha100 13
   have hbig :
       (4 ^ a * (m.choose a * m.choose (6 * a) * (6 * a) ^ (20 * a))) * (6 * a) ^ (7 * a) ≤
-        m ^ (20 * a) * (6 * a) ^ (7 * a) := by
-    calc (4 ^ a * (m.choose a * m.choose (6 * a) * (6 * a) ^ (20 * a))) * (6 * a) ^ (7 * a)
+        m ^ (20 * a) * (6 * a) ^ (7 * a) := calc
+    (4 ^ a * (m.choose a * m.choose (6 * a) * (6 * a) ^ (20 * a))) * (6 * a) ^ (7 * a)
         = 4 ^ a * 6 ^ a * (m.choose a * a ^ a) *
             (m.choose (6 * a) * (6 * a) ^ (6 * a)) * (6 * a) ^ (20 * a) := by
-          have hexp : (6 * a) ^ (7 * a) = 6 ^ a * a ^ a * (6 * a) ^ (6 * a) := by
-            rw [show 7 * a = a + 6 * a by omega, pow_add, mul_pow]
-          rw [hexp]
-          ring
-      _ ≤ 4 ^ a * 6 ^ a * (3 * m) ^ a * (3 * m) ^ (6 * a) * (6 * a) ^ (20 * a) := by
-          gcongr
-      _ = (6 * 4 * 3 ^ 7 * (6 * a) ^ 13) ^ a * m ^ (7 * a) * (6 * a) ^ (7 * a) := by
-          have h20 : (6 * a) ^ (20 * a) = (6 * a) ^ (13 * a) * (6 * a) ^ (7 * a) := by
-            rw [← pow_add]
-            congr 1
-            omega
-          rw [h20, show 4 ^ a * 6 ^ a * (3 * m) ^ a * (3 * m) ^ (6 * a) *
-              ((6 * a) ^ (13 * a) * (6 * a) ^ (7 * a)) =
-              (6 * 4 * (3 ^ 1 * 3 ^ 6) * (6 * a) ^ 13) ^ a * m ^ (a + 6 * a) *
-                (6 * a) ^ (7 * a) by
-            simp only [mul_pow, ← pow_mul, pow_add]
-            ring]
-          norm_num
-          congr 2
-          omega
-      _ ≤ (m ^ 13) ^ a * m ^ (7 * a) * (6 * a) ^ (7 * a) := by
-          gcongr
-      _ = m ^ (20 * a) * (6 * a) ^ (7 * a) := by
+          rw [show 7 * a = a + 6 * a by omega, pow_add, mul_pow]; ring
+    _ ≤ 4 ^ a * 6 ^ a * (3 * m) ^ a * (3 * m) ^ (6 * a) * (6 * a) ^ (20 * a) := by gcongr
+    _ = (6 * 4 * 3 ^ 7 * (6 * a) ^ 13) ^ a * m ^ (7 * a) * (6 * a) ^ (7 * a) := by
+          rw [show (6 * a) ^ (20 * a) = (6 * a) ^ (13 * a) * (6 * a) ^ (7 * a) by
+            rw [← pow_add, show 13 * a + 7 * a = 20 * a by omega]]
+          rw [show 7 * a = a + 6 * a by omega, show (3 : ℕ) ^ 7 = 3 ^ 1 * 3 ^ 6 by decide]
+          simp only [mul_pow, ← pow_mul, pow_add]; ring
+    _ ≤ (m ^ 13) ^ a * m ^ (7 * a) * (6 * a) ^ (7 * a) := by gcongr
+    _ = m ^ (20 * a) * (6 * a) ^ (7 * a) := by
           rw [← pow_mul, ← pow_add, show 13 * a + 7 * a = 20 * a by omega]
-  have hcore : 4 ^ a * (m.choose a * m.choose (6 * a) * (6 * a) ^ (20 * a)) ≤ m ^ (20 * a) :=
-    Nat.le_of_mul_le_mul_right hbig h6a_pos
+  have hcore := Nat.le_of_mul_le_mul_right hbig (pow_pos (by omega : 0 < 6 * a) (7 * a))
   calc 4 ^ a * (Cslib.Bipartite.badMaps m m 20 a (6 * a)).card
       ≤ 4 ^ a * (m.choose a * m.choose (6 * a) * ((6 * a) ^ (20 * a) * m ^ (20 * (m - a)))) :=
         Nat.mul_le_mul_left _ (Cslib.Bipartite.card_badMaps_le m m 20 a (6 * a))
-    _ = (4 ^ a * (m.choose a * m.choose (6 * a) * (6 * a) ^ (20 * a))) *
-          m ^ (20 * (m - a)) := by
+    _ = (4 ^ a * (m.choose a * m.choose (6 * a) * (6 * a) ^ (20 * a))) * m ^ (20 * (m - a)) := by
         ring
     _ ≤ m ^ (20 * a) * m ^ (20 * (m - a)) := Nat.mul_le_mul_right _ hcore
-    _ = m ^ (20 * m) := by
-        rw [← pow_add]
-        congr 1
-        omega
+    _ = m ^ (20 * m) := by rw [← pow_add, show 20 * a + 20 * (m - a) = 20 * m by omega]
+
+private theorem isLeftBounded_of_fun {m : ℕ} (f : Fin m → Fin 20 → Fin m) :
+    Cslib.Bipartite.IsLeftBounded (fun u v => ∃ j, f u j = v) 20 := fun u => by
+  have hsub : Finset.bipartiteAbove (fun u v => ∃ j : Fin 20, f u j = v) Finset.univ u ⊆
+      Finset.univ.image (f u) := fun v hv => by
+    obtain ⟨_, j, rfl⟩ := Finset.mem_filter.1 hv
+    exact Finset.mem_image_of_mem _ (Finset.mem_univ j)
+  exact (Finset.card_le_card hsub).trans (Finset.card_image_le.trans (by simp))
 
 /-- Existence of a `20`-left-bounded bipartite `(m / 100, 6)`-vertex expander over `Fin m`. -/
 theorem exists_bipartite_vertex_expander (m : ℕ) :
@@ -144,58 +127,37 @@ theorem exists_bipartite_vertex_expander (m : ℕ) :
       Cslib.Bipartite.IsLeftBounded B 20 ∧ Cslib.Bipartite.IsVertexExpander B (m / 100) 6 := by
   classical
   by_cases hm : m < 100
-  · refine ⟨fun u _ => u, fun u => ?_, fun S hS => ?_⟩
-    · have hsub : Finset.bipartiteAbove (fun u v => ∃ j : Fin 20, u = v) Finset.univ u ⊆
-          ({u} : Finset (Fin m)) := fun v hv => by
-        obtain ⟨_, j, rfl⟩ := Finset.mem_filter.1 hv
-        exact Finset.mem_singleton_self _
-      exact (Finset.card_le_card hsub).trans (by simp)
-    · have h0 : m / 100 = 0 := Nat.div_eq_of_lt hm
-      have hSc : S.card = 0 := by omega
-      simp [hSc]
+  · refine ⟨fun u _ => u, isLeftBounded_of_fun _, fun S hS => ?_⟩
+    have hSc : S.card = 0 := by omega
+    simp [hSc]
   · push Not at hm
     let allBad : Finset (Fin m → Fin 20 → Fin m) :=
       (Finset.Ico 1 (m / 100 + 1)).biUnion fun a => Cslib.Bipartite.badMaps m m 20 a (6 * a)
-    have hM_pos : 0 < m ^ (20 * m) := pow_pos (by omega) (20 * m)
     have hallBad_lt : allBad.card < (Finset.univ : Finset (Fin m → Fin 20 → Fin m)).card := by
       have hcard_univ : (Finset.univ : Finset (Fin m → Fin 20 → Fin m)).card = m ^ (20 * m) := by
-        simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_fin]
-        rw [← pow_mul]
+        simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_fin, ← pow_mul]
       rw [hcard_univ]
       refine Finset.card_biUnion_le.trans_lt
-        (Nat.sum_Ico_lt_of_four_pow_mul_le (m / 100) _ hM_pos _ fun a ha => ?_)
-      have ha1 : 1 ≤ a := (Finset.mem_Ico.1 ha).1
-      have har : a ≤ m / 100 := by
-        have := (Finset.mem_Ico.1 ha).2
-        omega
+        (Nat.sum_Ico_lt_of_four_pow_mul_le (m / 100) _ (pow_pos (by omega) _) _ fun a ha => ?_)
+      obtain ⟨ha1, ha2⟩ := Finset.mem_Ico.1 ha
       exact four_pow_mul_card_badExpanderA_le ha1 (by omega)
     obtain ⟨f, _, hf_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hallBad_lt
-    refine ⟨f, fun u => ?_, fun S hS => ?_⟩
-    · have hsub : Finset.bipartiteAbove (fun u v => ∃ j : Fin 20, f u j = v) Finset.univ u ⊆
-          Finset.univ.image (f u) := fun v hv => by
-        obtain ⟨_, j, rfl⟩ := Finset.mem_filter.1 hv
-        exact Finset.mem_image_of_mem _ (Finset.mem_univ j)
-      exact (Finset.card_le_card hsub).trans (Finset.card_image_le.trans (by simp))
-    · by_cases hSe : S.card = 0
-      · simp [hSe]
-      · have hS1 : 1 ≤ S.card := Nat.one_le_iff_ne_zero.2 hSe
-        by_contra hlt
-        have hlt_nat : (Cslib.Bipartite.neighbors (fun u v => ∃ j : Fin 20, f u j = v) S).card <
-            6 * S.card := by
-          by_contra hge
-          push Not at hge
-          exact hlt (by exact_mod_cast hge)
-        have h6m : 6 * S.card ≤ (Finset.univ : Finset (Fin m)).card := by
-          rw [Finset.card_univ, Fintype.card_fin]
-          omega
-        obtain ⟨T, hsubT, hcardT⟩ := Finset.exists_superset_card_eq (Nat.le_of_lt hlt_nat) h6m
-        have hf_badA : f ∈ Cslib.Bipartite.badMaps m m 20 S.card (6 * S.card) :=
-          Cslib.Bipartite.mem_badMaps.2 ⟨S, rfl, T, hcardT, fun u hu j => hsubT (by
-            dsimp only [Cslib.Bipartite.neighbors]
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-            exact ⟨u, hu, j, rfl⟩)⟩
-        exact hf_not (Finset.mem_biUnion.2
-          ⟨S.card, Finset.mem_Ico.2 ⟨hS1, by omega⟩, hf_badA⟩)
+    refine ⟨f, isLeftBounded_of_fun f, fun S hS => ?_⟩
+    by_cases hSe : S.card = 0
+    · simp [hSe]
+    · by_contra hlt
+      have hlt_nat : (Cslib.Bipartite.neighbors (fun u v => ∃ j : Fin 20, f u j = v) S).card <
+          6 * S.card := by
+        by_contra! hge
+        exact hlt (by exact_mod_cast hge)
+      obtain ⟨T, hsubT, hcardT⟩ := Finset.exists_superset_card_eq hlt_nat.le
+        (by rw [Fintype.card_fin]; omega)
+      have hf_badA : f ∈ Cslib.Bipartite.badMaps m m 20 S.card (6 * S.card) :=
+        Cslib.Bipartite.mem_badMaps.2 ⟨S, rfl, T, hcardT, fun u hu j => hsubT (by
+          dsimp only [Cslib.Bipartite.neighbors]
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+          exact ⟨u, hu, j, rfl⟩)⟩
+      exact hf_not (Finset.mem_biUnion.2 ⟨S.card, Finset.mem_Ico.2 ⟨by omega, by omega⟩, hf_badA⟩)
 
 end ExpanderExistence
 
@@ -208,28 +170,6 @@ inductive LayeredVertex (k m c : ℕ) where
   | gadget (i : Fin k) (u : Fin m) (h : Fin c) (hh : 2 ≤ h.val)
   | topTree (x : Fin m) (hx : 1 ≤ x.val)
   deriving DecidableEq
-
-/-- Equivalence decomposing `LayeredVertex k m c` into primary, gadget, and top-tree vertices. -/
-private def layeredVertexEquiv (k m c : ℕ) :
-    LayeredVertex k m c ≃ (Fin (k + 1) × Fin m) ⊕ (Fin k × Fin m × Fin (c - 2)) ⊕ Fin (m - 1) where
-  toFun
-    | .primary i u => Sum.inl (i, u)
-    | .gadget i u h hh => Sum.inr (Sum.inl (i, u, ⟨h.val - 2, by omega⟩))
-    | .topTree x hx => Sum.inr (Sum.inr ⟨x.val - 1, by omega⟩)
-  invFun
-    | Sum.inl (i, u) => .primary i u
-    | Sum.inr (Sum.inl (i, u, y)) =>
-        .gadget i u ⟨y.val + 2, by have := y.isLt; omega⟩ (Nat.le_add_left 2 y.val)
-    | Sum.inr (Sum.inr y) => .topTree ⟨y.val + 1,
-        by have := y.isLt; omega⟩ (Nat.le_add_left 1 y.val)
-  left_inv
-    | .primary _ _ => rfl
-    | .gadget i u h hh => by simp only [Nat.sub_add_cancel hh]
-    | .topTree x hx => by simp only [Nat.sub_add_cancel hx]
-  right_inv
-    | Sum.inl _ => rfl
-    | Sum.inr (Sum.inl (i, u, y)) => by simp only [Nat.add_sub_cancel]
-    | Sum.inr (Sum.inr y) => by simp only [Nat.add_sub_cancel]
 
 /-- Fintype instance on `LayeredVertex k m c`. -/
 instance instFintypeLayeredVertex (k m c : ℕ) : Fintype (LayeredVertex k m c) :=
@@ -256,9 +196,9 @@ instance instFintypeLayeredVertex (k m c : ℕ) : Fintype (LayeredVertex k m c) 
 /-- Exact vertex count of `LayeredVertex k m c`. -/
 theorem card_layeredVertex (k m c : ℕ) :
     Fintype.card (LayeredVertex k m c) = (k + 1) * m + k * m * (c - 2) + (m - 1) := by
-  rw [Fintype.card_congr (layeredVertexEquiv k m c)]
-  simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_fin]
-  ring
+  change (Finset.map _ _).card = _
+  simp only [Finset.card_map, Finset.card_univ, Fintype.card_sum, Fintype.card_prod,
+    Fintype.card_fin, Nat.mul_assoc, Nat.add_assoc]
 
 private def gadgetNode {k m : ℕ} (f : Fin m → Fin 20 → Fin m)
     (i : Fin k) (u : Fin m) (idx : ℕ) : LayeredVertex k m 20 :=
@@ -301,70 +241,25 @@ private def vertexRank {k m : ℕ} : LayeredVertex k m 20 → ℕ
   | .topTree x _ => k * 5 + (Nat.clog 2 m - Nat.log2 x.val)
 
 private theorem log2_lt_five (h : Fin 20) : Nat.log2 h.val < 5 := by
-  rcases h with ⟨v, hv⟩
-  have hv1 : v < 2 ^ 5 := by omega
-  by_cases hv0 : v = 0
-  · subst hv0; dsimp only; rw [Nat.log2_zero]; decide
-  · have hpow := Nat.log2_self_le hv0
-    have hlt : 2 ^ Nat.log2 v < 2 ^ 5 := by omega
-    exact (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).1 hlt
+  by_cases hv0 : h.val = 0
+  · rw [hv0, Nat.log2_zero]; decide
+  · exact (Nat.log2_lt hv0).2 (by have := h.isLt; omega)
 
-private theorem log2_two_mul_ge {x : ℕ} (hx : 1 ≤ x) : Nat.log2 x + 1 = Nat.log2 (2 * x) := by
+private theorem log2_two_mul_add_bit {x b : ℕ} (hx : 1 ≤ x) (hb : b ≤ 1) :
+    Nat.log2 (2 * x + b) = Nat.log2 x + 1 := by
   have h1 : 2 ^ Nat.log2 x ≤ x := Nat.log2_self_le (by omega)
   have h2 : x < 2 ^ (Nat.log2 x + 1) := Nat.lt_log2_self
-  have hlo : 2 ^ (Nat.log2 x + 1) ≤ 2 * x := by rw [pow_succ']; omega
-  have hhi : 2 * x < 2 ^ (Nat.log2 x + 1 + 1) := by rw [pow_succ']; omega
-  exact le_antisymm
-    (by
-      by_contra hlt
-      have hlt2 : 2 * x < 2 ^ (Nat.log2 (2 * x) + 1) := Nat.lt_log2_self
-      have hpow : 2 ^ (Nat.log2 (2 * x) + 1) ≤ 2 ^ (Nat.log2 x + 1) :=
-        Nat.pow_le_pow_right (by decide) (by omega)
-      omega)
-    (by
-      by_contra hlt
-      have hge := Nat.log2_self_le (by omega : 2 * x ≠ 0)
-      have hpow : 2 ^ (Nat.log2 x + 1 + 1) ≤ 2 ^ Nat.log2 (2 * x) :=
-        Nat.pow_le_pow_right (by decide) (by omega)
-      omega)
-
-private theorem log2_two_mul_add_one_eq {x : ℕ} (hx : 1 ≤ x) :
-    Nat.log2 x + 1 = Nat.log2 (2 * x + 1) := by
-  have h1 : 2 ^ Nat.log2 x ≤ x := Nat.log2_self_le (by omega)
-  have h2 : x < 2 ^ (Nat.log2 x + 1) := Nat.lt_log2_self
-  have hlo : 2 ^ (Nat.log2 x + 1) ≤ 2 * x + 1 := by rw [pow_succ']; omega
-  have hhi : 2 * x + 1 < 2 ^ (Nat.log2 x + 1 + 1) := by rw [pow_succ']; omega
-  exact le_antisymm
-    (by
-      by_contra hlt
-      have hlt2 : 2 * x + 1 < 2 ^ (Nat.log2 (2 * x + 1) + 1) := Nat.lt_log2_self
-      have hpow : 2 ^ (Nat.log2 (2 * x + 1) + 1) ≤ 2 ^ (Nat.log2 x + 1) :=
-        Nat.pow_le_pow_right (by decide) (by omega)
-      omega)
-    (by
-      by_contra hlt
-      have hge := Nat.log2_self_le (by omega : 2 * x + 1 ≠ 0)
-      have hpow : 2 ^ (Nat.log2 x + 1 + 1) ≤ 2 ^ Nat.log2 (2 * x + 1) :=
-        Nat.pow_le_pow_right (by decide) (by omega)
-      omega)
-
-private theorem log2_lt_two_mul_fin20 (h : Fin 20) (hh : 2 ≤ h.val) (_h2 : 2 * h.val < 20) :
-    Nat.log2 h.val < Nat.log2 (2 * h.val) := by
-  have := log2_two_mul_ge (by omega : 1 ≤ h.val); omega
-
-private theorem log2_lt_two_mul_add_one_fin20 (h : Fin 20) (hh : 2 ≤ h.val)
-    (_h2 : 2 * h.val + 1 < 20) : Nat.log2 h.val < Nat.log2 (2 * h.val + 1) := by
-  have := log2_two_mul_add_one_eq (by omega : 1 ≤ h.val); omega
+  have hlo : Nat.log2 x + 1 ≤ Nat.log2 (2 * x + b) :=
+    (Nat.le_log2 (by omega)).2 (by rw [pow_succ']; omega)
+  have hhi : Nat.log2 (2 * x + b) < Nat.log2 x + 2 :=
+    (Nat.log2_lt (by omega)).2 (by rw [pow_succ']; omega)
+  omega
 
 private theorem log2_lt_clog_of_lt {m x : ℕ} (hm : 2 ≤ m) (hx : x < m) :
     Nat.log2 x < Nat.clog 2 m := by
   by_cases hx0 : x = 0
-  · subst hx0; rw [Nat.log2_zero]
-    exact Nat.clog_pos (by decide) hm
-  · have h1 : 2 ^ Nat.log2 x ≤ x := Nat.log2_self_le hx0
-    have h2 : m ≤ 2 ^ Nat.clog 2 m := Nat.le_pow_clog (by decide) m
-    have hlt : 2 ^ Nat.log2 x < 2 ^ Nat.clog 2 m := by omega
-    exact (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).1 hlt
+  · subst hx0; rw [Nat.log2_zero]; exact Nat.clog_pos (by decide) hm
+  · exact (Nat.log2_lt hx0).2 (hx.trans_le (Nat.le_pow_clog (by decide) m))
 
 private theorem vertexRank_lt_of_adj {k m : ℕ} (hm : 1 ≤ m) (f : Fin m → Fin 20 → Fin m)
     {u v : LayeredVertex k m 20} (h : (layeredExpanderDAG k m hm f).Adj u v) :
@@ -379,56 +274,37 @@ private theorem vertexRank_lt_of_adj {k m : ℕ} (hm : 1 ≤ m) (f : Fin m → F
       rcases h with rfl | rfl <;>
         · dsimp only [gadgetNode, vertexRank]
           simp only [show ¬ (2 ≤ 1) by decide, show ¬ (3 ≤ 1) by decide, ↓reduceDIte,
-            show (2 : ℕ) < 20 by decide, show (3 : ℕ) < 20 by decide]
-          have h5 : Nat.log2 2 = 1 := by decide
-          have h5' : Nat.log2 3 = 1 := by decide
-          simp only [h5, h5']
+            show (2 : ℕ) < 20 by decide, show (3 : ℕ) < 20 by decide,
+            show Nat.log2 2 = 1 by decide, show Nat.log2 3 = 1 by decide]
           omega
   | gadget i iv gh ghh =>
-    dsimp only [layeredExpanderChildren] at h
-    rcases List.mem_cons.1 h with rfl | h'
-    · dsimp only [gadgetNode, vertexRank]
-      have hgt1 : ¬ (2 * gh.val ≤ 1) := by omega
-      simp only [hgt1, ↓reduceDIte]
-      split_ifs with hlt
-      · dsimp only [vertexRank]
-        have hl1 := log2_lt_five ⟨2 * gh.val, hlt⟩
-        have hl2 := log2_lt_two_mul_fin20 gh ghh hlt
-        dsimp only at hl1 hl2
-        omega
-      · dsimp only [vertexRank]
-        have hl := log2_lt_five gh
-        simp only [Fin.val_castSucc]; omega
-    · rw [List.mem_singleton.1 h']
+    have hgadget (b : ℕ) (hb : b ≤ 1) :
+        vertexRank (gadgetNode f i iv (2 * gh.val + b)) < vertexRank (.gadget i iv gh ghh) := by
       dsimp only [gadgetNode, vertexRank]
-      have hgt1 : ¬ (2 * gh.val + 1 ≤ 1) := by omega
-      simp only [hgt1, ↓reduceDIte]
+      rw [dite_eq_right (by omega)]
       split_ifs with hlt
-      · dsimp only [vertexRank]
-        have hl1 := log2_lt_five ⟨2 * gh.val + 1, hlt⟩
-        have hl2 := log2_lt_two_mul_add_one_fin20 gh ghh hlt
-        dsimp only at hl1 hl2
-        omega
-      · dsimp only [vertexRank]
-        have hl := log2_lt_five gh
-        simp only [Fin.val_castSucc]; omega
+      · have hl1 := log2_lt_five ⟨2 * gh.val + b, hlt⟩
+        have hl2 := log2_two_mul_add_bit (by omega : 1 ≤ gh.val) hb
+        dsimp only [vertexRank] at hl1 ⊢; omega
+      · have hl := log2_lt_five gh
+        dsimp only [vertexRank, Fin.val_castSucc]; omega
+    rcases List.mem_cons.1 h with rfl | h'
+    · exact hgadget 0 (by omega)
+    · rw [List.mem_singleton.1 h']; exact hgadget 1 le_rfl
   | topTree x hx =>
-    dsimp only [layeredExpanderChildren] at h
-    have htop (y : ℕ) (hstep : Nat.log2 x.val + 1 = Nat.log2 y) :
-        vertexRank (topNode (k := k) hm y) < vertexRank (k := k) (.topTree x hx) := by
+    have htop (b : ℕ) (hb : b ≤ 1) :
+        vertexRank (topNode (k := k) hm (2 * x.val + b)) < vertexRank (k := k) (.topTree x hx) := by
+      have hm2 : 2 ≤ m := by have := x.isLt; omega
+      have hlt1 := log2_lt_clog_of_lt hm2 x.isLt
+      have hstep := log2_two_mul_add_bit hx hb
       dsimp only [topNode, vertexRank]
       split_ifs with hlt
-      · dsimp only [vertexRank]
-        have hlt1 := log2_lt_clog_of_lt (by have := x.isLt; omega : 2 ≤ m) x.isLt
-        have hlt2 := log2_lt_clog_of_lt (by have := x.isLt; omega : 2 ≤ m) hlt.2
-        omega
-      · dsimp only [vertexRank]
-        have hlt1 := log2_lt_clog_of_lt (by have := x.isLt; omega : 2 ≤ m) x.isLt
-        omega
+      · have hlt2 := log2_lt_clog_of_lt hm2 hlt.2
+        dsimp only [vertexRank]; omega
+      · dsimp only [vertexRank]; omega
     rcases List.mem_cons.1 h with rfl | h'
-    · exact htop (2 * x.val) (log2_two_mul_ge hx)
-    · rw [List.mem_singleton.1 h']
-      exact htop (2 * x.val + 1) (log2_two_mul_add_one_eq hx)
+    · exact htop 0 (by omega)
+    · rw [List.mem_singleton.1 h']; exact htop 1 le_rfl
 
 /-- Every `layeredExpanderDAG` is acyclic (`WellFounded`). -/
 theorem layeredExpanderDAG_wellFounded (k m : ℕ) (hm : 1 ≤ m) (f : Fin m → Fin 20 → Fin m) :
@@ -563,10 +439,9 @@ private theorem mem_activeVerts {V : Type*} [DecidableEq V] {ms : List (BWMove V
   constructor
   · rintro ⟨m, ⟨hm, ha⟩, rfl⟩
     cases m with
-    | placeBlack w => exact Or.inl hm
-    | removeWhite w => exact Or.inr hm
-    | removeBlack _ => simp only [isActiveMove, Bool.false_eq_true] at ha
-    | placeWhite _ => simp only [isActiveMove, Bool.false_eq_true] at ha
+    | placeBlack _ => exact Or.inl hm
+    | removeWhite _ => exact Or.inr hm
+    | _ => cases ha
   · rintro (h | h)
     · exact ⟨.placeBlack v, ⟨h, rfl⟩, rfl⟩
     · exact ⟨.removeWhite v, ⟨h, rfl⟩, rfl⟩
@@ -574,6 +449,20 @@ private theorem mem_activeVerts {V : Type*} [DecidableEq V] {ms : List (BWMove V
 private theorem activeVerts_append {V : Type*} [DecidableEq V] (ms₁ ms₂ : List (BWMove V)) :
     activeVerts (ms₁ ++ ms₂) = activeVerts ms₁ ∪ activeVerts ms₂ := by
   ext v; simp only [Finset.mem_union, mem_activeVerts, List.mem_append]; tauto
+
+private theorem card_activeVerts_append_inter {V : Type*} [DecidableEq V]
+    (ms₁ ms₂ : List (BWMove V)) (A : Finset V) :
+    (activeVerts (ms₁ ++ ms₂) ∩ A).card =
+      (activeVerts ms₁ ∩ A).card + (activeVerts ms₂ ∩ (A \ activeVerts ms₁)).card := by
+  have heq : activeVerts (ms₁ ++ ms₂) ∩ A =
+      (activeVerts ms₁ ∩ A) ∪ (activeVerts ms₂ ∩ (A \ activeVerts ms₁)) := by
+    ext v
+    simp only [activeVerts_append, Finset.mem_inter, Finset.mem_union, Finset.mem_sdiff]
+    tauto
+  have hdisj : Disjoint (activeVerts ms₁ ∩ A) (activeVerts ms₂ ∩ (A \ activeVerts ms₁)) :=
+    Finset.disjoint_left.2 fun _ h1 h2 =>
+      (Finset.mem_sdiff.1 (Finset.mem_inter.1 h2).2).2 (Finset.mem_inter.1 h1).1
+  rw [heq, Finset.card_union_of_disjoint hdisj]
 
 private theorem activeVerts_subset_of_support {V : Type*} [DecidableEq V] {ms : List (BWMove V)}
     {S : Finset V} (h : ∀ m ∈ ms, m.vertex ∈ S) : activeVerts ms ⊆ S := fun v hv => by
@@ -621,77 +510,46 @@ private theorem active_pred_of_active {V : Type*} [DecidableEq V] {G : Digraph V
   have h1' : u ∉ C₁.pebbles := fun h' => hnot (Finset.mem_union_right _ h')
   exact mem_activeVerts.2 (active_of_visited h1 h2 huD h0 h1')
 
-private theorem topNode_active_lt {k m K : ℕ} (hm : 1 ≤ m) (f : Fin m → Fin 20 → Fin m)
-    {ms : List (BWMove (LayeredVertex k m 20))}
-    (hrun : (blackWhitePebbleGame (layeredExpanderDAG k m hm f) K).MTr .empty ms .empty)
-    (hsink : layeredExpanderDAGSink k m hm ∈ activeVerts ms) :
-    ∀ x : ℕ, 1 ≤ x → x < m → topNode hm x ∈ activeVerts ms := by
+/-- Generic binary-heap active-vertex descent: if `node 1` is active and every `2 ≤ x < hi` is
+an unpebbled predecessor of `node (x / 2)`, then every `node x` (`1 ≤ x < hi`) is active. -/
+private theorem heap_active_of_root {V : Type*} [DecidableEq V] {G : Digraph V} {K hi : ℕ}
+    {C₀ C₁ : BWConfig V} {ms : List (BWMove V)}
+    (hrun : (blackWhitePebbleGame G K).MTr C₀ ms C₁) (node : ℕ → V)
+    (hroot : node 1 ∈ activeVerts ms)
+    (hadj : ∀ x, 2 ≤ x → x < hi → G.Adj (node x) (node (x / 2)))
+    (hnot : ∀ x, 2 ≤ x → x < hi → node x ∉ C₀.pebbles ∪ C₁.pebbles) :
+    ∀ x, 1 ≤ x → x < hi → node x ∈ activeVerts ms := by
   intro x
   induction x using Nat.strong_induction_on with
   | _ x ih =>
-    intro hx1 hxm
-    by_cases hx_one : x = 1
-    · subst hx_one
-      exact hsink
-    · let p := x / 2
-      have hp1 : 1 ≤ p := by omega
-      have hpx : p < x := by omega
-      have hpm : p < m := by omega
-      have hp_act : topNode (k := k) hm p ∈ activeVerts ms := ih p hpx hp1 hpm
-      have htp : topNode (k := k) hm p = .topTree ⟨p, hpm⟩ hp1 := by
-        dsimp only [topNode]
-        simp only [hp1, hpm, and_self, ↓reduceDIte]
-      have hadj : (layeredExpanderDAG k m hm f).Adj (topNode hm x) (topNode hm p) := by
-        change topNode hm x ∈ layeredExpanderChildren hm f (topNode hm p)
-        rw [htp]
-        dsimp only [layeredExpanderChildren]
-        have hcase : 2 * p = x ∨ 2 * p + 1 = x := by omega
-        rcases hcase with hc | hc
-        · rw [hc]
-          exact List.mem_cons_self
-        · rw [hc]
-          exact List.mem_cons_of_mem _ List.mem_cons_self
-      exact active_pred_of_active hrun hp_act hadj (by simp [BWConfig.pebbles, BWConfig.empty])
+    intro hx1 hxhi
+    by_cases hx1' : x = 1
+    · exact hx1' ▸ hroot
+    · exact active_pred_of_active hrun (ih (x / 2) (by omega) (by omega) (by omega))
+        (hadj x (by omega) hxhi) (hnot x (by omega) hxhi)
+
+private theorem topNode_adj {k m : ℕ} (hm : 1 ≤ m) (f : Fin m → Fin 20 → Fin m)
+    {x : ℕ} (hx2 : 2 ≤ x) (hx2m : x < 2 * m) :
+    (layeredExpanderDAG k m hm f).Adj (topNode hm x) (topNode hm (x / 2)) := by
+  have hp : 1 ≤ x / 2 ∧ x / 2 < m := by omega
+  change topNode hm x ∈ layeredExpanderChildren hm f (topNode hm (x / 2))
+  rw [topNode, dite_eq_left hp]
+  dsimp only [layeredExpanderChildren]
+  rcases (show 2 * (x / 2) = x ∨ 2 * (x / 2) + 1 = x by omega) with hc | hc <;> simp [hc]
 
 private theorem topNode_active_of_sink {k m K : ℕ} (hm : 1 ≤ m) (f : Fin m → Fin 20 → Fin m)
     {ms : List (BWMove (LayeredVertex k m 20))}
     (hrun : (blackWhitePebbleGame (layeredExpanderDAG k m hm f) K).MTr .empty ms .empty)
     (hsink : layeredExpanderDAGSink k m hm ∈ activeVerts ms) :
     ∀ u : Fin m, LayeredVertex.primary ⟨k, Nat.lt_succ_self k⟩ u ∈ activeVerts ms := by
+  have hall := heap_active_of_root hrun (topNode (k := k) hm) hsink
+    (fun _ hx2 hx2m => topNode_adj hm f hx2 hx2m)
+    (fun _ _ _ => by simp [BWConfig.pebbles, BWConfig.empty])
   intro u
-  by_cases hm1 : m = 1
-  · subst hm1
-    have hu : u = ⟨0, by decide⟩ := Subsingleton.elim u ⟨0, by decide⟩
-    subst hu
-    simpa only [layeredExpanderDAGSink, topNode, show ¬ (1 < (1 : ℕ)) by decide,
-      and_false, ↓reduceDIte, Nat.sub_self, Nat.zero_mod] using hsink
-  · have hm2 : 2 ≤ m := by omega
-    let p := (m + u.val) / 2
-    have hp1 : 1 ≤ p := by omega
-    have hpm : p < m := by omega
-    have hp_act := topNode_active_lt hm f hrun hsink p hp1 hpm
-    have htp : topNode (k := k) hm p = .topTree ⟨p, hpm⟩ hp1 := by
-      dsimp only [topNode]
-      simp only [hp1, hpm, and_self, ↓reduceDIte]
-    have hnode : topNode hm (m + u.val) = .primary ⟨k, Nat.lt_succ_self k⟩ u := by
-      dsimp only [topNode]
-      have hnot : ¬ (1 ≤ m + u.val ∧ m + u.val < m) := by omega
-      simp only [hnot, ↓reduceDIte, Nat.add_sub_cancel_left]
-      congr 1
-      ext
-      exact Nat.mod_eq_of_lt u.isLt
-    have hadj : (layeredExpanderDAG k m hm f).Adj (.primary ⟨k, Nat.lt_succ_self k⟩ u)
-        (topNode hm p) := by
-      change .primary ⟨k, Nat.lt_succ_self k⟩ u ∈ layeredExpanderChildren hm f (topNode hm p)
-      rw [htp]
-      dsimp only [layeredExpanderChildren]
-      have hcase : 2 * p = m + u.val ∨ 2 * p + 1 = m + u.val := by omega
-      rcases hcase with hc | hc
-      · rw [hc, hnode]
-        exact List.mem_cons_self
-      · rw [hc, hnode]
-        exact List.mem_cons_of_mem _ List.mem_cons_self
-    exact active_pred_of_active hrun hp_act hadj (by simp [BWConfig.pebbles, BWConfig.empty])
+  have hnode : topNode (k := k) hm (m + u.val) = .primary ⟨k, Nat.lt_succ_self k⟩ u := by
+    rw [topNode, dite_eq_right (by omega)]
+    congr 1; ext; simp [Nat.mod_eq_of_lt u.isLt]
+  exact hnode ▸ hall (m + u.val) (by omega) (by have := u.isLt; omega)
 
 private def inGadgetScope {k m : ℕ} (i : Fin k) (u : Fin m) : LayeredVertex k m 20 → Bool
   | .primary i' u' => decide (i' = i.succ ∧ u' = u)
@@ -724,64 +582,20 @@ private theorem gadgetScope_disjoint_prev {k m : ℕ} (i : Fin k) (u : Fin m) :
   refine Finset.disjoint_left.2 fun x hx hx' => ?_
   obtain ⟨w, _, rfl⟩ := Finset.mem_image.1 hx'
   rw [mem_gadgetScope] at hx
-  have hlt : i.castSucc ≠ i.succ := fun h => by
-    have := congrArg Fin.val h; simp only [Fin.val_castSucc, Fin.val_succ] at this; omega
-  exact hlt hx.1
+  exact absurd (congrArg Fin.val hx.1) (by simp)
 
-private theorem gadgetNode_active_of_root {k m K : ℕ} (hm : 1 ≤ m) (f : Fin m → Fin 20 → Fin m)
-    {C₀ C₁ : BWConfig (LayeredVertex k m 20)}
-    {ms : List (BWMove (LayeredVertex k m 20))}
-    (hrun : (blackWhitePebbleGame (layeredExpanderDAG k m hm f) K).MTr C₀ ms C₁)
-    {i : Fin k} {u : Fin m}
-    (hdisj : Disjoint (C₀.pebbles ∪ C₁.pebbles) (gadgetScope i u))
-    (hu : LayeredVertex.primary i.succ u ∈ activeVerts ms) :
-    ∀ x : ℕ, 1 ≤ x → x < 20 → gadgetNode f i u x ∈ activeVerts ms := by
-  have hnode_mem : ∀ x : ℕ, 1 ≤ x → x < 20 → gadgetNode f i u x ∈ gadgetScope i u := by
-    intro x hx1 hx2
-    rw [mem_gadgetScope]
-    dsimp only [gadgetNode]
-    split_ifs
-    · exact ⟨rfl, rfl⟩
-    · exact ⟨rfl, rfl⟩
-  intro x
-  induction x using Nat.strong_induction_on with
-  | _ x ih =>
-    intro hx1 hx2
-    by_cases hx_one : x = 1
-    · subst hx_one
-      simpa only [gadgetNode, show (1 : ℕ) ≤ 1 by decide, ↓reduceDIte] using hu
-    · let p := x / 2
-      have hp1 : 1 ≤ p := by omega
-      have hpx : p < x := by omega
-      have hp20 : p < 20 := by omega
-      have hp_act := ih p hpx hp1 hp20
-      have hadj : (layeredExpanderDAG k m hm f).Adj (gadgetNode f i u x)
-          (gadgetNode f i u p) := by
-        change gadgetNode f i u x ∈ layeredExpanderChildren hm f (gadgetNode f i u p)
-        by_cases hp_one : p = 1
-        · have hgp : gadgetNode f i u p = .primary i.succ u := by
-            simp only [gadgetNode, hp_one, show (1 : ℕ) ≤ 1 by decide, ↓reduceDIte]
-          rw [hgp]
-          dsimp only [layeredExpanderChildren]
-          simp only [Fin.val_succ, Nat.add_sub_cancel]
-          have hx_pair : x = 2 ∨ x = 3 := by omega
-          rcases hx_pair with rfl | rfl
-          · exact List.mem_cons_self
-          · exact List.mem_cons_of_mem _ List.mem_cons_self
-        · have hgt1 : ¬ (p ≤ 1) := by omega
-          have hgp : gadgetNode f i u p = .gadget i u ⟨p, hp20⟩ (by dsimp; omega) := by
-            simp only [gadgetNode, hgt1, ↓reduceDIte, hp20]
-          rw [hgp]
-          dsimp only [layeredExpanderChildren]
-          have hcase : 2 * p = x ∨ 2 * p + 1 = x := by omega
-          rcases hcase with hc | hc
-          · rw [hc]
-            exact List.mem_cons_self
-          · rw [hc]
-            exact List.mem_cons_of_mem _ List.mem_cons_self
-      have hnot : gadgetNode f i u x ∉ C₀.pebbles ∪ C₁.pebbles :=
-        Finset.disjoint_right.1 hdisj (hnode_mem x hx1 hx2)
-      exact active_pred_of_active hrun hp_act hadj hnot
+private theorem gadgetNode_adj {k m : ℕ} (hm : 1 ≤ m) (f : Fin m → Fin 20 → Fin m)
+    (i : Fin k) (u : Fin m) {x : ℕ} (hx2 : 2 ≤ x) (hx40 : x < 40) :
+    (layeredExpanderDAG k m hm f).Adj (gadgetNode f i u x) (gadgetNode f i u (x / 2)) := by
+  change gadgetNode f i u x ∈ layeredExpanderChildren hm f (gadgetNode f i u (x / 2))
+  by_cases hp1 : x / 2 = 1
+  · rw [gadgetNode, dite_eq_left (by omega)]
+    dsimp only [layeredExpanderChildren]
+    simp only [Fin.val_succ, Nat.add_sub_cancel]
+    rcases (show x = 2 ∨ x = 3 by omega) with rfl | rfl <;> simp
+  · rw [gadgetNode, dite_eq_right (by omega), dite_eq_left (by omega)]
+    dsimp only [layeredExpanderChildren]
+    rcases (show 2 * (x / 2) = x ∨ 2 * (x / 2) + 1 = x by omega) with hc | hc <;> simp [hc]
 
 private theorem gadget_pred_active {k m K : ℕ} (hm : 1 ≤ m) (f : Fin m → Fin 20 → Fin m)
     {C₀ C₁ : BWConfig (LayeredVertex k m 20)}
@@ -793,34 +607,23 @@ private theorem gadget_pred_active {k m K : ℕ} (hm : 1 ≤ m) (f : Fin m → F
     ∀ j : Fin 20,
       LayeredVertex.primary i.castSucc (f u j) ∉ C₀.pebbles ∪ C₁.pebbles →
       LayeredVertex.primary i.castSucc (f u j) ∈ activeVerts ms := by
+  have hall := heap_active_of_root (hi := 20) hrun (gadgetNode f i u)
+    (by simpa [gadgetNode] using hu)
+    (fun _ hx2 hx20 => gadgetNode_adj hm f i u hx2 (by omega))
+    (fun x _ hx20 => Finset.disjoint_right.1 hdisj <| by
+      rw [mem_gadgetScope]; dsimp only [gadgetNode]; split_ifs <;> exact ⟨rfl, rfl⟩)
   intro j hnot
-  let p := (20 + j.val) / 2
-  have hp1 : 1 ≤ p := by omega
-  have hp20 : p < 20 := by omega
-  have hp2 : 2 ≤ p := by omega
-  have hp_act := gadgetNode_active_of_root hm f hrun hdisj hu p hp1 hp20
-  have hgp : gadgetNode f i u p = .gadget i u ⟨p, hp20⟩ hp2 := by
-    simp only [gadgetNode, show ¬ (p ≤ 1) by omega, ↓reduceDIte, hp20]
   have hleaf : gadgetNode f i u (20 + j.val) = .primary i.castSucc (f u j) := by
-    dsimp only [gadgetNode]
-    have h1 : ¬ (20 + j.val ≤ 1) := by omega
-    have h2 : ¬ (20 + j.val < 20) := by omega
-    simp only [h1, h2, ↓reduceDIte, Nat.add_sub_cancel_left]
-    congr 2
-    ext
-    exact Nat.mod_eq_of_lt j.isLt
-  have hadj : (layeredExpanderDAG k m hm f).Adj (.primary i.castSucc (f u j))
-      (gadgetNode f i u p) := by
-    change .primary i.castSucc (f u j) ∈ layeredExpanderChildren hm f (gadgetNode f i u p)
-    rw [hgp]
-    dsimp only [layeredExpanderChildren]
-    have hcase : 2 * p = 20 + j.val ∨ 2 * p + 1 = 20 + j.val := by omega
-    rcases hcase with hc | hc
-    · rw [hc, hleaf]
-      exact List.mem_cons_self
-    · rw [hc, hleaf]
-      exact List.mem_cons_of_mem _ List.mem_cons_self
-  exact active_pred_of_active hrun hp_act hadj hnot
+    rw [gadgetNode, dite_eq_right (by omega), dite_eq_right (by omega)]
+    congr 2; ext; simp [Nat.mod_eq_of_lt j.isLt]
+  exact hleaf ▸ active_pred_of_active hrun
+    (hall ((20 + j.val) / 2) (by omega) (by omega))
+    (gadgetNode_adj hm f i u (by omega) (by have := j.isLt; omega))
+    (hleaf.symm ▸ hnot)
+
+private theorem primary_injective {k m c : ℕ} (i : Fin (k + 1)) :
+    Function.Injective (LayeredVertex.primary (k := k) (m := m) (c := c) i) :=
+  fun _ _ h => by cases h; rfl
 
 private def layerSet (k m : ℕ) (i : Fin (k + 1)) : Finset (LayeredVertex k m 20) :=
   Finset.univ.image (LayeredVertex.primary i)
@@ -884,20 +687,13 @@ private theorem expand_active_layer {k m K : ℕ} (hm : 1 ≤ m) {f : Fin m → 
   let actNext := Finset.univ.filter fun u : Fin m =>
     LayeredVertex.primary i.succ u ∈ activeVerts ms
   have hactNext_card : 8 * K ≤ actNext.card := by
-    have hinj : Function.Injective (LayeredVertex.primary (k := k) (m := m) (c := 20) i.succ) :=
-      fun a b h => by cases h; rfl
     have heq :
         actNext.image (LayeredVertex.primary i.succ) = activeVerts ms ∩ layerSet k m i.succ := by
       ext x
       simp only [Finset.mem_image, Finset.mem_inter, Finset.mem_filter, Finset.mem_univ, true_and,
         actNext, layerSet]
-      constructor
-      · rintro ⟨u, hu, rfl⟩
-        exact ⟨hu, u, rfl⟩
-      · rintro ⟨hx, u, rfl⟩
-        exact ⟨u, hx, rfl⟩
-    rw [← heq, Finset.card_image_of_injective _ hinj] at hact
-    exact hact
+      exact ⟨fun ⟨u, hu, hx⟩ => hx ▸ ⟨hu, u, rfl⟩, fun ⟨hx, u, h⟩ => ⟨u, h ▸ hx, h⟩⟩
+    rwa [← heq, Finset.card_image_of_injective _ (primary_injective i.succ)] at hact
   obtain ⟨S, hS_sub, hS_card⟩ := Finset.exists_subset_card_eq hactNext_card
   let Bdy_g := Bdy.filter fun x => ∃ u : Fin m, x ∈ gadgetScope i u
   let Bdy_p := Bdy ∩ layerSet k m i.castSucc
@@ -909,21 +705,17 @@ private theorem expand_active_layer {k m K : ℕ} (hm : 1 ≤ m) {f : Fin m → 
       Finset.union_subset (Finset.filter_subset _ _) Finset.inter_subset_left
     finset_card [hgp_disj, hsub, hBdy_card]
   let S_clean := S.filter fun u => Disjoint Bdy (gadgetScope i u)
-  let S_dirty := S \ S_clean
-  have hdirty_le : S_dirty.card ≤ Bdy_g.card := card_dirty_le_bdy_g i S Bdy
-  have hS_split : S_clean.card + S_dirty.card = S.card := by
-    have hsub : S_clean ⊆ S := Finset.filter_subset _ _
-    dsimp only [S_dirty]
-    finset_card [hsub]
-  have hSclean_le : S_clean.card ≤ m / 100 := by omega
+  have hdirty_le : (S \ S_clean).card ≤ Bdy_g.card := card_dirty_le_bdy_g i S Bdy
+  have hS_split : S_clean.card + (S \ S_clean).card = S.card := by
+    finset_card [Finset.filter_subset (fun u => Disjoint Bdy (gadgetScope i u)) S]
   have hexp_nat : 6 * S_clean.card ≤
       (Cslib.Bipartite.neighbors (fun u v => ∃ j, f u j = v) S_clean).card := by
-    exact_mod_cast hexp S_clean hSclean_le
+    exact_mod_cast hexp S_clean (by omega)
   let N_prim := (Cslib.Bipartite.neighbors (fun u v => ∃ j, f u j = v) S_clean).image
     (LayeredVertex.primary (k := k) (m := m) (c := 20) i.castSucc)
   have hNprim_card : N_prim.card =
       (Cslib.Bipartite.neighbors (fun u v => ∃ j, f u j = v) S_clean).card :=
-    Finset.card_image_of_injective _ fun a b h => by cases h; rfl
+    Finset.card_image_of_injective _ (primary_injective i.castSucc)
   have hsub_act : N_prim \ Bdy_p ⊆ activeVerts ms ∩ layerSet k m i.castSucc :=
     clean_neighbors_subset_active hm hrun i fun u hu => (Finset.mem_filter.1 (hS_sub hu)).2
   have hfinal : N_prim.card ≤ (activeVerts ms ∩ layerSet k m i.castSucc).card + Bdy_p.card := by
@@ -948,51 +740,23 @@ private theorem peel_active_prefix {V : Type*} [DecidableEq V] {G : Digraph V} {
     simp only [List.flatten_nil, activeVerts_nil, Finset.empty_inter, Finset.card_empty] at hle
     omega
   | ch :: rest, C₀, C₁, A, T, hT, hrun, hsupp, hle => by
-    have hsupp_ch : ∃ S : Finset V, S.card ≤ K' ∧ ∀ mv ∈ ch, mv.vertex ∈ S :=
-      hsupp ch List.mem_cons_self
-    obtain ⟨S_ch, hS_card, hS_mv⟩ := hsupp_ch
-    have hch_card : (activeVerts ch ∩ A).card ≤ K := by
-      have h1 : activeVerts ch ∩ A ⊆ S_ch :=
-        Finset.inter_subset_left.trans (activeVerts_subset_of_support hS_mv)
-      exact (Finset.card_le_card h1).trans (hS_card.trans hKK)
+    obtain ⟨S_ch, hS_card, hS_mv⟩ := hsupp ch List.mem_cons_self
+    have hch_card : (activeVerts ch ∩ A).card ≤ K :=
+      (Finset.card_le_card (Finset.inter_subset_left.trans
+        (activeVerts_subset_of_support hS_mv))).trans (hS_card.trans hKK)
     rw [List.flatten_cons] at hrun hle
     obtain ⟨C_step, h1, h2⟩ := (LTS.MTr.append_iff _).1 hrun
     by_cases hch_ge : T ≤ (activeVerts ch ∩ A).card
-    · refine ⟨[ch], rest, C_step, rfl, by simp, ?_, h2, ?_, ?_⟩
-      · simpa only [List.flatten_cons, List.flatten_nil, List.append_nil] using h1
-      · simpa only [List.flatten_cons, List.flatten_nil, List.append_nil] using hch_ge
-      · simpa only [List.flatten_cons, List.flatten_nil, List.append_nil] using
-          hch_card.trans (Nat.le_add_left K T)
-    · let B := A \ activeVerts ch
-      let T' := T - (activeVerts ch ∩ A).card
-      have hT' : 1 ≤ T' := by omega
-      have hsplit_eq : activeVerts (ch ++ rest.flatten) ∩ A =
-          (activeVerts ch ∩ A) ∪ (activeVerts rest.flatten ∩ B) := by
-        ext v
-        simp only [activeVerts_append, Finset.mem_inter, Finset.mem_union, B, Finset.mem_sdiff]
-        tauto
-      have hdisj_ab : Disjoint (activeVerts ch ∩ A) (activeVerts rest.flatten ∩ B) :=
-        Finset.disjoint_left.2 fun v hv1 hv2 =>
-          (Finset.mem_sdiff.1 (Finset.mem_inter.1 hv2).2).2 (Finset.mem_inter.1 hv1).1
-      rw [hsplit_eq, Finset.card_union_of_disjoint hdisj_ab] at hle
-      have hle' : T' ≤ (activeVerts rest.flatten ∩ B).card := by omega
+    · exact ⟨[ch], rest, C_step, rfl, by simp, by simpa using h1, h2, by simpa using hch_ge,
+        by simpa using hch_card.trans (Nat.le_add_left K T)⟩
+    · rw [card_activeVerts_append_inter] at hle
       obtain ⟨pre', suf, C_mid, hps, _, h1', h2', hlow', hhigh'⟩ :=
-        peel_active_prefix hKK rest C_step C₁ B T' hT' h2
-          (fun x hx => hsupp x (List.mem_cons_of_mem _ hx)) hle'
-      have hcard_pre : (activeVerts (ch :: pre').flatten ∩ A).card =
-          (activeVerts ch ∩ A).card + (activeVerts pre'.flatten ∩ B).card := by
-        have heq_pre : activeVerts (ch :: pre').flatten ∩ A =
-            (activeVerts ch ∩ A) ∪ (activeVerts pre'.flatten ∩ B) := by
-          ext v
-          simp only [List.flatten_cons, activeVerts_append, Finset.mem_inter, Finset.mem_union,
-            B, Finset.mem_sdiff]
-          tauto
-        have hd_pre : Disjoint (activeVerts ch ∩ A) (activeVerts pre'.flatten ∩ B) :=
-          Finset.disjoint_left.2 fun v hv1 hv2 =>
-            (Finset.mem_sdiff.1 (Finset.mem_inter.1 hv2).2).2 (Finset.mem_inter.1 hv1).1
-        rw [heq_pre, Finset.card_union_of_disjoint hd_pre]
+        peel_active_prefix hKK rest C_step C₁ (A \ activeVerts ch) (T - (activeVerts ch ∩ A).card)
+          (by omega) h2 (fun x hx => hsupp x (List.mem_cons_of_mem _ hx)) (by omega)
+      have hcard_pre := card_activeVerts_append_inter ch pre'.flatten A
       refine ⟨ch :: pre', suf, C_mid, by rw [← hps]; rfl, by simp,
-        by rw [List.flatten_cons]; exact LTS.MTr.comp _ h1 h1', h2', by omega, by omega⟩
+        by rw [List.flatten_cons]; exact LTS.MTr.comp _ h1 h1', h2',
+        by rw [List.flatten_cons]; omega, by rw [List.flatten_cons]; omega⟩
 
 private theorem peel_layer_step {k m K K' r : ℕ} (hm : 1 ≤ m) {f : Fin m → Fin 20 → Fin m}
     (hK1 : 1 ≤ K) (hKK : K' ≤ K) {j : Fin (k + 1)}
@@ -1021,12 +785,9 @@ private theorem peel_layer_step {k m K K' r : ℕ} (hm : 1 ≤ m) {f : Fin m →
   have hCm : Cm.card ≤ K := card_le_of_blackWhitePebbleGame_mTr hrun_c hCs
   have hlen_c := ih c Cs Cm hrun_c hCs hCm
     (fun ch hch => hfsupp ch (hsp ▸ List.mem_append_left suf hch)) hlow
-  have hsplit : activeVerts full.flatten ∩ layerSet k m j ⊆
-      (activeVerts c.flatten ∩ layerSet k m j) ∪
-        (activeVerts suf.flatten ∩ layerSet k m j) := fun x hx => by
-    rw [← hsp, List.flatten_append, activeVerts_append] at hx
-    simp only [Finset.mem_inter, Finset.mem_union] at hx ⊢
-    exact hx.1.elim (fun hc => Or.inl ⟨hc, hx.2⟩) (fun hs => Or.inr ⟨hs, hx.2⟩)
+  have hsplit : activeVerts full.flatten ∩ layerSet k m j =
+      (activeVerts c.flatten ∩ layerSet k m j) ∪ (activeVerts suf.flatten ∩ layerSet k m j) := by
+    rw [← hsp, List.flatten_append, activeVerts_append, Finset.union_inter_distrib_right]
   refine ⟨suf, Cm, by rw [← hsp, List.length_append]; omega, hCm, hrun_s,
     fun ch hch => hfsupp ch (hsp ▸ List.mem_append_right c hch), ?_⟩
   have hmul : (d + 9) * K = d * K + 9 * K := by ring
@@ -1106,13 +867,9 @@ theorem le_length_of_chunkedBWPebbling_layeredExpanderDAG {k m K K' len : ℕ}
       obtain ⟨u, _, rfl⟩ := Finset.mem_image.1 hx
       exact Finset.mem_inter.2 ⟨htop_act u, hx⟩
     have hcard_top : (layerSet k m ⟨k, Nat.lt_succ_self k⟩).card = m := by
-      have hinj : Function.Injective
-          (LayeredVertex.primary (k := k) (m := m) (c := 20) ⟨k, Nat.lt_succ_self k⟩) :=
-        fun a b h => by cases h; rfl
-      rw [layerSet, Finset.card_image_of_injective _ hinj, Finset.card_univ, Fintype.card_fin]
-    have h100 : m / 100 ≤ m := Nat.div_le_self m 100
-    have hle_top : m ≤ (layerSet k m ⟨k, Nat.lt_succ_self k⟩).card := by rw [hcard_top]
-    exact (hmK.trans h100).trans (hle_top.trans (Finset.card_le_card hsub))
+      rw [layerSet, Finset.card_image_of_injective _ (primary_injective _),
+        Finset.card_univ, Fintype.card_fin]
+    exact (hmK.trans (Nat.div_le_self m 100)).trans (hcard_top.ge.trans (Finset.card_le_card hsub))
   exact (layer_active_length_ge hm hexp hK1 hKK hmK k ⟨k, Nat.lt_succ_self k⟩ le_rfl chunks
     .empty .empty hrun_full (by simp) (by simp) hsupp hlayer_top).trans hlen
 

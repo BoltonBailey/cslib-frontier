@@ -572,6 +572,28 @@ private theorem LinEq.lit_injective {V R : Type*} [CommRing R] [Nontrivial R]
     cases b <;> cases b' <;> simp [LinEq.lit] at hconst ⊢
   exact ⟨hvw, hbb⟩
 
+private theorem LinEq.lit_ne_iff {V R : Type*} [CommRing R] [Nontrivial R]
+    {w v : V} {b b' : Bool} :
+    (LinEq.lit w b : LinEq V R) ≠ LinEq.lit v b' ↔ (w, b) ≠ (v, b') :=
+  not_congr ⟨fun h => Prod.ext (LinEq.lit_injective h).1 (LinEq.lit_injective h).2,
+    fun h => by rcases Prod.mk.inj h with ⟨rfl, rfl⟩; rfl⟩
+
+private theorem clauseToLinClause_resolvent {V R : Type*} [DecidableEq V] [CommRing R]
+    [DecidableEq R] [Nontrivial R] (c₁ c₂ : Clause V) (v : V) :
+    (clauseToLinClause (R := R) c₁).erase (LinEq.lit v true) ∪
+      (clauseToLinClause (R := R) c₂).erase (LinEq.lit v false) =
+      clauseToLinClause (R := R) (c₁.resolvent c₂ v) := by
+  ext e
+  simp only [Finset.mem_union, Finset.mem_erase, clauseToLinClause, List.mem_toFinset,
+    List.mem_map, Clause.mem_resolvent]
+  constructor
+  · rintro (⟨hne, ⟨⟨w, b⟩, hw, rfl⟩⟩ | ⟨hne, ⟨⟨w, b⟩, hw, rfl⟩⟩)
+    · exact ⟨(w, b), Or.inl ⟨hw, LinEq.lit_ne_iff.1 hne⟩, rfl⟩
+    · exact ⟨(w, b), Or.inr ⟨hw, LinEq.lit_ne_iff.1 hne⟩, rfl⟩
+  · rintro ⟨⟨w, b⟩, (⟨hw, hne⟩ | ⟨hw, hne⟩), rfl⟩
+    · exact Or.inl ⟨LinEq.lit_ne_iff.2 hne, ⟨(w, b), hw, rfl⟩⟩
+    · exact Or.inr ⟨LinEq.lit_ne_iff.2 hne, ⟨(w, b), hw, rfl⟩⟩
+
 /-- **Resolution simulation in `Res(lin_R)`** [RazTzameret2008]: every `s`-line Resolution
 refutation of `φ` compiles into a `2 * s`-line `Res(lin_R)` refutation over any nontrivial
 commutative ring `R`. -/
@@ -585,64 +607,39 @@ theorem toResLin_of_resolution {V R : Type*} [DecidableEq V] [CommRing R] [Decid
         (∀ c ∈ ls, clauseToLinClause (R := R) c ∈ ls') ∧ ls'.length ≤ 2 * ls.length := by
     intro ls hls
     induction hls with
-    | nil => exact ⟨[], .nil, fun _ h => by { cases h }, le_rfl⟩
+    | nil => exact ⟨[], .nil, by simp, le_rfl⟩
     | mem _ hc ih =>
       obtain ⟨ls', hls', hmem, hlen'⟩ := ih
-      refine ⟨clauseToLinClause _ :: ls', hls'.hyp ⟨_, hc, rfl⟩, fun c hc' => ?_, ?_⟩
-      · rcases List.mem_cons.mp hc' with rfl | hm
-        · exact List.mem_cons_self
-        · exact List.mem_cons_of_mem _ (hmem c hm)
-      · simp only [List.length_cons]
-        omega
+      exact ⟨clauseToLinClause _ :: ls', hls'.hyp ⟨_, hc, rfl⟩,
+        List.forall_mem_cons.2 ⟨List.mem_cons_self, fun c hm => List.mem_cons_of_mem _ (hmem c hm)⟩,
+        by simp only [List.length_cons]; omega⟩
     | @resolvent ls₀ c₁ c₂ v _ hc₁ hc₂ hv₁ hv₂ ih =>
       obtain ⟨ls', hls', hmem, hlen'⟩ := ih
       let C₁ := (clauseToLinClause (R := R) c₁).erase (LinEq.lit v true)
       let C₂ := (clauseToLinClause (R := R) c₂).erase (LinEq.lit v false)
-      have hv1 : LinEq.lit v true ∈ (clauseToLinClause (R := R) c₁) :=
-        List.mem_toFinset.mpr (List.mem_map.mpr ⟨(v, true), hv₁, rfl⟩)
-      have hv2 : LinEq.lit v false ∈ (clauseToLinClause (R := R) c₂) :=
-        List.mem_toFinset.mpr (List.mem_map.mpr ⟨(v, false), hv₂, rfl⟩)
+      have hv1 : LinEq.lit v true ∈ clauseToLinClause (R := R) c₁ :=
+        List.mem_toFinset.2 (List.mem_map.2 ⟨(v, true), hv₁, rfl⟩)
+      have hv2 : LinEq.lit v false ∈ clauseToLinClause (R := R) c₂ :=
+        List.mem_toFinset.2 (List.mem_map.2 ⟨(v, false), hv₂, rfl⟩)
+      have hcomb_eq : (1 : R) • (LinEq.lit v true : LinEq V R) +
+          (-1 : R) • LinEq.lit v false = LinEq.ofConst (-1) := by
+        ext x <;> simp [LinEq.lit, LinEq.ofConst]
       have h1 : insert (LinEq.lit v true) C₁ ∈ ls' :=
         (Finset.insert_erase hv1).symm ▸ hmem c₁ hc₁
       have h2 : insert (LinEq.lit v false) C₂ ∈ ls' :=
         (Finset.insert_erase hv2).symm ▸ hmem c₂ hc₂
-      have hcomb_eq : (1 : R) • (LinEq.lit v true : LinEq V R) +
-          (-1 : R) • (LinEq.lit v false) = LinEq.ofConst (-1) := by
-        ext x
-        · simp [LinEq.lit, LinEq.ofConst]
-        · simp [LinEq.lit, LinEq.ofConst]
       have hStep1 : IsProof (cnfToLinClauses φ)
           (insert (LinEq.ofConst (-1 : R)) (C₁ ∪ C₂) :: ls') := by
         simpa [hcomb_eq] using hls'.linComb (1 : R) (-1 : R) h1 h2
-      have hne : (-1 : R) ≠ 0 := neg_ne_zero.mpr one_ne_zero
-      have hStep2 : IsProof (cnfToLinClauses φ)
-          ((C₁ ∪ C₂) :: insert (LinEq.ofConst (-1 : R)) (C₁ ∪ C₂) :: ls') :=
-        hStep1.simplify hne List.mem_cons_self
-      have hsub : C₁ ∪ C₂ = clauseToLinClause (R := R) (c₁.resolvent c₂ v) := by
-        ext e
-        simp only [C₁, C₂, Finset.mem_union, Finset.mem_erase, clauseToLinClause,
-          List.mem_toFinset, List.mem_map, Clause.mem_resolvent]
-        constructor
-        · rintro (⟨hne', ⟨⟨w, b⟩, hw, rfl⟩⟩ | ⟨hne', ⟨⟨w, b⟩, hw, rfl⟩⟩)
-          · exact ⟨(w, b), Or.inl ⟨hw, fun heq => hne' (congrArg (fun l => LinEq.lit l.1 l.2) heq)⟩,
-              rfl⟩
-          · exact ⟨(w, b), Or.inr ⟨hw, fun heq => hne' (congrArg (fun l => LinEq.lit l.1 l.2) heq)⟩,
-              rfl⟩
-        · rintro ⟨⟨w, b⟩, (⟨hw, hne'⟩ | ⟨hw, hne'⟩), rfl⟩
-          · exact Or.inl ⟨fun heq => hne' (Prod.ext (LinEq.lit_injective heq).1
-              (LinEq.lit_injective heq).2), ⟨(w, b), hw, rfl⟩⟩
-          · exact Or.inr ⟨fun heq => hne' (Prod.ext (LinEq.lit_injective heq).1
-              (LinEq.lit_injective heq).2), ⟨(w, b), hw, rfl⟩⟩
-      rw [hsub] at hStep2
-      refine ⟨_, hStep2, fun c hc => ?_, ?_⟩
-      · rcases List.mem_cons.mp hc with rfl | hm
-        · exact List.mem_cons_self
-        · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (hmem c hm))
-      · simp only [List.length_cons]
-        omega
+      have hStep2 := hStep1.simplify (neg_ne_zero.2 one_ne_zero) List.mem_cons_self
+      rw [clauseToLinClause_resolvent] at hStep2
+      exact ⟨_, hStep2,
+        List.forall_mem_cons.2 ⟨List.mem_cons_self,
+          fun c hm => List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (hmem c hm))⟩,
+        by simp only [List.length_cons]; omega⟩
   obtain ⟨ls', hls', hmem, hlen'⟩ := hsim ls hls
-  refine ⟨ls', hls', ?_, hlen'.trans (Nat.mul_le_mul_left 2 hlen)⟩
-  simpa [clauseToLinClause] using hmem [] hbot
+  exact ⟨ls', hls', by simpa [clauseToLinClause] using hmem [] hbot,
+    hlen'.trans (Nat.mul_le_mul_left 2 hlen)⟩
 
 /-! ### Part 2: Polynomial-size `Res(⊕)` refutations of Tseitin formulas -/
 
@@ -716,6 +713,7 @@ private theorem isProof_linComb_absorb {E : Type*} [DecidableEq E]
     simp
   rwa [hu] at h
 
+@[local simp]
 private theorem linEqXorSymbols_zero {E : Type*} :
     linEqXorSymbols (0 : LinEq E (ZMod 2)) = 1 := by
   simp [linEqXorSymbols]
@@ -805,77 +803,58 @@ private theorem resXor_parityOnEq_step {E : Type*} [DecidableEq E]
       ∀ C ∈ ls, linClauseXorSymbols C ≤ 2 * ((insert a S).card + K.card) + 5 := by
   let K₀ := insert (LinEq.lit a true) K
   let K₁ := insert (LinEq.lit a false) K
-  let lsBase := boolAxiom a :: (ls₀ ++ ls₁)
-  have hBase : IsProof Γ lsBase := (hls₀.append hls₁).boolAx a
-  have hB_mem : insert (LinEq.lit a false) {LinEq.lit a true} ∈ lsBase := List.mem_cons_self
-  have h0_mem : insert (parityLinEq S b) K₀ ∈ lsBase :=
-    List.mem_cons_of_mem _ (List.mem_append_left _ hm₀)
-  have hStep0 : IsProof Γ (insert (parityLinEq (insert a S) b) K₀ :: lsBase) :=
-    isProof_linComb_absorb hBase hB_mem h0_mem (parityLinEq_insert ha b)
-  have hB_mem' :
-      insert (LinEq.lit a true : LinEq E (ZMod 2)) ({LinEq.lit a false} : LinClause E (ZMod 2)) ∈
-      insert (parityLinEq (insert a S) b) K₀ :: lsBase := by
-    have hcomm :
-        insert (LinEq.lit a true : LinEq E (ZMod 2))
-          ({LinEq.lit a false} : LinClause E (ZMod 2)) =
-          boolAxiom a := by
-      ext e
-      simp [boolAxiom, or_comm]
-    rw [hcomm]
-    exact List.mem_cons_of_mem _ List.mem_cons_self
-  have h1_mem : insert (parityLinEq S (!b)) K₁ ∈
-      insert (parityLinEq (insert a S) b) K₀ :: lsBase :=
-    List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_append_right _ hm₁))
-  have hStep1 : IsProof Γ (insert (parityLinEq (insert a S) b) K₁ ::
-      insert (parityLinEq (insert a S) b) K₀ :: lsBase) :=
-    isProof_linComb_absorb hStep0 hB_mem' h1_mem (parityLinEq_insert_true ha b)
   let P := parityLinEq (insert a S) b
-  have hP0 : insert (LinEq.lit a true) (insert P K) ∈
-      insert P K₁ :: insert P K₀ :: lsBase := by
-    have heq : insert (LinEq.lit a true) (insert P K) = insert P K₀ := by
-      ext e
-      simp [K₀, or_left_comm]
-    rw [heq]
-    exact List.mem_cons_of_mem _ List.mem_cons_self
-  have hP1 : insert (LinEq.lit a false) (insert P K) ∈
-      insert P K₁ :: insert P K₀ :: lsBase := by
-    have heq : insert (LinEq.lit a false) (insert P K) = insert P K₁ := by
-      ext e
-      simp [K₁, or_left_comm]
-    rw [heq]
-    exact List.mem_cons_self
+  let lsBase := boolAxiom a :: (ls₀ ++ ls₁)
+  have hStep0 : IsProof Γ (insert P K₀ :: lsBase) :=
+    isProof_linComb_absorb ((hls₀.append hls₁).boolAx a) List.mem_cons_self
+      (List.mem_cons_of_mem _ (List.mem_append_left _ hm₀)) (parityLinEq_insert ha b)
+  have hB' : insert (LinEq.lit a true : LinEq E (ZMod 2)) {LinEq.lit a false} ∈
+      insert P K₀ :: lsBase :=
+    (Finset.pair_comm (LinEq.lit a false : LinEq E (ZMod 2)) (LinEq.lit a true)) ▸
+      List.mem_cons_of_mem _ List.mem_cons_self
+  have hStep1 : IsProof Γ (insert P K₁ :: insert P K₀ :: lsBase) :=
+    isProof_linComb_absorb hStep0 hB'
+      (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_append_right _ hm₁)))
+      (parityLinEq_insert_true ha b)
   have hSumLit : (1 : ZMod 2) • (LinEq.lit a true : LinEq E (ZMod 2)) +
-      (1 : ZMod 2) • (LinEq.lit a false) = LinEq.ofConst 1 := by
+      (1 : ZMod 2) • LinEq.lit a false = LinEq.ofConst 1 := by
     ext e
     · simp [LinEq.lit, LinEq.ofConst, CharTwo.add_self_eq_zero]
     · simp [LinEq.lit, LinEq.ofConst]
+  have hP0 : insert (LinEq.lit a true) (insert P K) ∈ insert P K₁ :: insert P K₀ :: lsBase :=
+    Finset.insert_comm P (LinEq.lit a true) K ▸ List.mem_cons_of_mem _ List.mem_cons_self
+  have hP1 : insert (LinEq.lit a false) (insert P K) ∈ insert P K₁ :: insert P K₀ :: lsBase :=
+    Finset.insert_comm P (LinEq.lit a false) K ▸ List.mem_cons_self
   have hStep2 : IsProof Γ (insert (LinEq.ofConst (1 : ZMod 2)) (insert P K) ::
       insert P K₁ :: insert P K₀ :: lsBase) := by
-    have h := hStep1.linComb (1 : ZMod 2) (1 : ZMod 2) hP0 hP1
-    simpa [hSumLit] using h
-  refine ⟨_, hStep2.simplify zmod2_one_ne_zero List.mem_cons_self, List.mem_cons_self, ?_, ?_⟩
-  · simp only [lsBase, List.length_cons, List.length_append]
-  · intro C hC
-    have hP_sz : linEqXorSymbols P ≤ 1 + (insert a S).card :=
-      linEqXorSymbols_parityLinEq_le (insert a S) b
-    have hK_sz : linClauseXorSymbols K ≤ 1 + 2 * K.card := linClauseXorSymbols_le_of_le_two hKsz
-    have hcard_ins : (insert a S).card = S.card + 1 := Finset.card_insert_of_notMem ha
-    have hPK_sz : linClauseXorSymbols (insert P K) ≤ 2 + (insert a S).card + 2 * K.card := by
-      have := linClauseXorSymbols_insert_le P K; omega
-    simp only [lsBase, List.mem_cons, List.mem_append] at hC
-    rcases hC with rfl | rfl | rfl | rfl | rfl | h0 | h1
-    · omega
-    · have := linClauseXorSymbols_insert_le (LinEq.ofConst (1 : ZMod 2)) (insert P K)
-      rw [linEqXorSymbols_ofConst] at this; omega
-    · have h1 := linClauseXorSymbols_insert_le P K₁
-      have h2 := linClauseXorSymbols_insert_le (LinEq.lit a false) K
-      rw [linEqXorSymbols_lit] at h2; dsimp only [K₁] at h1 ⊢; omega
-    · have h1 := linClauseXorSymbols_insert_le P K₀
-      have h2 := linClauseXorSymbols_insert_le (LinEq.lit a true) K
-      rw [linEqXorSymbols_lit] at h2; dsimp only [K₀] at h1 ⊢; omega
-    · exact (linClauseXorSymbols_boolAxiom_le a).trans (by omega)
-    · exact (hsz₀ C h0).trans (by rw [hcard_ins]; omega)
-    · exact (hsz₁ C h1).trans (by rw [hcard_ins]; omega)
+    simpa [hSumLit] using hStep1.linComb (1 : ZMod 2) (1 : ZMod 2) hP0 hP1
+  refine ⟨_, hStep2.simplify zmod2_one_ne_zero List.mem_cons_self, List.mem_cons_self,
+    by simp only [lsBase, List.length_cons, List.length_append], fun C hC => ?_⟩
+  have hP_sz : linEqXorSymbols P ≤ 1 + (insert a S).card :=
+    linEqXorSymbols_parityLinEq_le (insert a S) b
+  have hK_sz := linClauseXorSymbols_le_of_le_two hKsz
+  have hcard_ins := Finset.card_insert_of_notMem ha
+  have hPK_sz : linClauseXorSymbols (insert P K) ≤ 2 + (insert a S).card + 2 * K.card := by
+    have := linClauseXorSymbols_insert_le P K
+    omega
+  have hPK_lit (pol : Bool) :
+      linClauseXorSymbols (insert P (insert (LinEq.lit a pol) K)) ≤
+        2 * ((insert a S).card + K.card) + 5 := by
+    have h1 := linClauseXorSymbols_insert_le P (insert (LinEq.lit a pol) K)
+    have h2 := linClauseXorSymbols_insert_le (LinEq.lit a pol) K
+    simp only [linEqXorSymbols_lit] at h2
+    omega
+  simp only [lsBase, List.mem_cons, List.mem_append] at hC
+  rcases hC with rfl | rfl | rfl | rfl | rfl | h0 | h1
+  · omega
+  · have := linClauseXorSymbols_insert_le (LinEq.ofConst (1 : ZMod 2)) (insert P K)
+    simp only [linEqXorSymbols_ofConst] at this
+    omega
+  · exact hPK_lit false
+  · exact hPK_lit true
+  · exact (linClauseXorSymbols_boolAxiom_le a).trans (by omega)
+  · exact (hsz₀ C h0).trans (by rw [hcard_ins]; omega)
+  · exact (hsz₁ C h1).trans (by rw [hcard_ins]; omega)
 
 /-- From any context `K` (of width-2 literal equations) and a `Res(⊕)` derivation where every wrong
 assignment `τ` on `S` yields `K ∪ (Clause.exclude S τ).toLinClause ∈ Γ`, derive
@@ -897,73 +876,65 @@ private theorem resXor_derive_parityOnEq {E : Type*} [DecidableEq E]
     cases b
     · have hz : parityLinEq (∅ : Finset E) false = 0 := by ext <;> simp [parityLinEq]
       refine ⟨[insert (0 : LinEq E (ZMod 2)) K, {(0 : LinEq E (ZMod 2))}],
-        (IsProof.nil.tautZero).weaken List.mem_cons_self
-          (Finset.singleton_subset_iff.mpr (Finset.mem_insert_self _ _)),
-        by rw [hz]; exact List.mem_cons_self, by simp, ?_⟩
-      intro C hC
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hC
-      rcases hC with rfl | rfl
+        IsProof.nil.tautZero.weaken List.mem_cons_self
+          (Finset.singleton_subset_iff.2 (Finset.mem_insert_self _ _)),
+        hz ▸ List.mem_cons_self, by simp, fun C hC => ?_⟩
+      rcases List.mem_cons.1 hC with rfl | hC
       · have h1 := linClauseXorSymbols_insert_le (0 : LinEq E (ZMod 2)) K
-        rw [linEqXorSymbols_zero] at h1; simp only [Finset.card_empty, zero_add]; omega
-      · simp [linClauseXorSymbols, linEqXorSymbols_zero]
+        simp only [linEqXorSymbols_zero, Finset.card_empty, zero_add] at h1 ⊢
+        omega
+      · simp [List.mem_singleton.1 hC, linClauseXorSymbols]
     · have hmem : K ∈ Γ := by
-        have h1 := hK ∅ (Finset.empty_subset _) (by simp [parityOn])
-        simpa [clauseToLinClause, Clause.exclude] using h1
+        simpa [clauseToLinClause, Clause.exclude] using
+          hK ∅ (Finset.empty_subset _) (by simp [parityOn])
       refine ⟨[insert (parityLinEq ∅ true) K, K],
         (IsProof.nil.hyp hmem).weaken List.mem_cons_self (Finset.subset_insert _ _),
-        List.mem_cons_self, by simp, ?_⟩
-      intro C hC
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hC
-      rcases hC with rfl | rfl
+        List.mem_cons_self, by simp, fun C hC => ?_⟩
+      rcases List.mem_cons.1 hC with rfl | hC
       · have h1 := linClauseXorSymbols_insert_le (parityLinEq (∅ : Finset E) true) K
         have h2 := linEqXorSymbols_parityLinEq_le (∅ : Finset E) true
-        simp only [Finset.card_empty, zero_add] at h2 ⊢; omega
-      · simp only [Finset.card_empty, zero_add]; omega
+        simp only [Finset.card_empty, zero_add] at h2 ⊢
+        omega
+      · rw [List.mem_singleton.1 hC]
+        simp only [Finset.card_empty, zero_add]
+        omega
   | @insert a S ha ih =>
     intro b K hKsz hK
-    have hK₀ : ∀ A ⊆ S, parityOn S (fun i => decide (i ∈ A)) ≠ b →
-        insert (LinEq.lit a true) K ∪
+    have hK_branch (pol : Bool) : ∀ A ⊆ S,
+        parityOn S (fun i => decide (i ∈ A)) ≠ (if pol then b else !b) →
+        insert (LinEq.lit a pol) K ∪
           clauseToLinClause (Clause.exclude S fun i => decide (i ∈ A)) ∈ Γ := by
       intro A hAS hpar
+      let A' : Finset E := if pol then A else insert a A
       have haA : a ∉ A := fun h => ha (hAS h)
-      have hpar' : parityOn (insert a S) (fun i => decide (i ∈ A)) ≠ b := by
-        rw [parityOn_insert ha]
-        simp [haA, hpar]
-      have hmem := hK A (hAS.trans (Finset.subset_insert a S)) hpar'
-      have heq := insert_lit_union_exclude (a := a) (S := S) (fun i => decide (i ∈ A)) K
-      rw [← heq] at hmem
-      simpa [haA] using hmem
-    have hK₁ : ∀ A ⊆ S, parityOn S (fun i => decide (i ∈ A)) ≠ !b →
-        insert (LinEq.lit a false) K ∪
-          clauseToLinClause (Clause.exclude S fun i => decide (i ∈ A)) ∈ Γ := by
-      intro A hAS hpar
-      have hfg : ∀ i ∈ S, decide (i ∈ insert a A) = decide (i ∈ A) := fun i hi => by
-        have hia : i ≠ a := fun h => ha (h ▸ hi)
-        simp [hia]
-      have hpar' : parityOn (insert a S) (fun i => decide (i ∈ insert a A)) ≠ b := by
-        rw [parityOn_insert ha, parityOn_congr hfg]
-        simp only [Finset.mem_insert_self, decide_true, Bool.true_xor]
-        cases b <;> cases h : parityOn S (fun i => decide (i ∈ A)) <;> simp_all
-      have hmem := hK (insert a A) (Finset.insert_subset_insert a hAS) hpar'
-      have hcongr := clauseToLinClause_exclude_congr (R := ZMod 2) S hfg
-      have heq := insert_lit_union_exclude (a := a) (S := S) (fun i => decide (i ∈ insert a A)) K
-      rw [← heq, hcongr] at hmem
-      simpa using hmem
-    have hKsz_ins : ∀ pol : Bool, ∀ e ∈ insert (LinEq.lit a pol : LinEq E (ZMod 2)) K,
-        linEqXorSymbols e ≤ 2 := fun pol e he => by
-      rcases Finset.mem_insert.mp he with rfl | heK
-      · rw [linEqXorSymbols_lit]
-      · exact hKsz e heK
+      have hA' : A' ⊆ insert a S := by
+        cases pol
+        · exact Finset.insert_subset_insert a hAS
+        · exact hAS.trans (Finset.subset_insert a S)
+      have hfg : ∀ i ∈ S, decide (i ∈ A') = decide (i ∈ A) := fun i hi => by
+        have hia : i ≠ a := ne_of_mem_of_not_mem hi ha
+        cases pol <;> simp [A', hia]
+      have ha' : decide (a ∈ A') = !pol := by cases pol <;> simp [A', haA]
+      have hpar' : parityOn (insert a S) (fun i => decide (i ∈ A')) ≠ b := by
+        rw [parityOn_insert ha, parityOn_congr hfg, ha']
+        revert hpar
+        cases pol <;> cases b <;> cases parityOn S (fun i => decide (i ∈ A)) <;> decide
+      have hmem := hK A' hA' hpar'
+      rw [← insert_lit_union_exclude (a := a) (S := S) (fun i => decide (i ∈ A')) K,
+        clauseToLinClause_exclude_congr (R := ZMod 2) S hfg, ha', Bool.not_not] at hmem
+      exact hmem
+    have hKsz_ins (pol : Bool) : ∀ e ∈ insert (LinEq.lit a pol : LinEq E (ZMod 2)) K,
+        linEqXorSymbols e ≤ 2 := fun e he =>
+      (Finset.mem_insert.1 he).elim (fun h => h ▸ (linEqXorSymbols_lit a pol).le) (hKsz e)
     obtain ⟨ls₀, hls₀, hm₀, hlen₀, hsz₀⟩ :=
-      ih b (insert (LinEq.lit a true) K) (hKsz_ins true) hK₀
+      ih b (insert (LinEq.lit a true) K) (hKsz_ins true) (hK_branch true)
     obtain ⟨ls₁, hls₁, hm₁, hlen₁, hsz₁⟩ :=
-      ih (!b) (insert (LinEq.lit a false) K) (hKsz_ins false) hK₁
-    have hsz₀' : ∀ C ∈ ls₀, linClauseXorSymbols C ≤ 2 * (S.card + K.card + 1) + 5 := fun C hC =>
-      (hsz₀ C hC).trans (by have := Finset.card_insert_le (LinEq.lit a true) K; omega)
-    have hsz₁' : ∀ C ∈ ls₁, linClauseXorSymbols C ≤ 2 * (S.card + K.card + 1) + 5 := fun C hC =>
-      (hsz₁ C hC).trans (by have := Finset.card_insert_le (LinEq.lit a false) K; omega)
-    obtain ⟨ls, hls, hm, hlen, hsz⟩ :=
-      resXor_parityOnEq_step ha b K hKsz hls₀ hls₁ hm₀ hm₁ hsz₀' hsz₁'
+      ih (!b) (insert (LinEq.lit a false) K) (hKsz_ins false) (hK_branch false)
+    have hcard_ins (pol : Bool) : (insert (LinEq.lit a pol) K).card ≤ K.card + 1 :=
+      Finset.card_insert_le _ _
+    obtain ⟨ls, hls, hm, hlen, hsz⟩ := resXor_parityOnEq_step ha b K hKsz hls₀ hls₁ hm₀ hm₁
+      (fun C hC => (hsz₀ C hC).trans (by have := hcard_ins true; omega))
+      (fun C hC => (hsz₁ C hC).trans (by have := hcard_ins false; omega))
     refine ⟨ls, hls, hm, ?_, hsz⟩
     have hpos : 1 ≤ 2 ^ S.card := Nat.one_le_two_pow
     rw [hlen, Finset.card_insert_of_notMem ha, pow_succ]
@@ -1015,6 +986,81 @@ private theorem sum_incidence_eq_ofConst_one {V E : Type*} [Fintype V] [Decidabl
         cases χ v <;> cases parityOn T χ <;> decide
     rw [hpar_zmod, hodd]; rfl
 
+private noncomputable def tseitinSumEq {V E : Type*} [DecidableEq V] [Fintype E]
+    (ends : E → Sym2 V) (χ : V → Bool) (S : Finset V) : LinEq E (ZMod 2) :=
+  ⟨∑ v ∈ S, ∑ e ∈ Multigraph.incidence ends v, Finsupp.single e 1,
+    ∑ v ∈ S, if χ v then (1 : ZMod 2) else 0⟩
+
+private theorem tseitinSumEq_xorSymbols_le {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E]
+    (ends : E → Sym2 V) (χ : V → Bool) {Δ : ℕ}
+    (hdeg : ∀ v : V, (Multigraph.incidence ends v).card ≤ Δ) (S : Finset V) :
+    linEqXorSymbols (tseitinSumEq ends χ S) ≤ 1 + Fintype.card V * Δ := by
+  classical
+  unfold linEqXorSymbols tseitinSumEq
+  have hsub :
+      (∑ v ∈ S, ∑ e ∈ Multigraph.incidence ends v, Finsupp.single e (1 : ZMod 2)).support ⊆
+        S.biUnion (Multigraph.incidence ends) := fun x hx => by
+    obtain ⟨v, hv, hxv⟩ := Finset.mem_biUnion.1 (support_finset_sum_subset S _ hx)
+    exact Finset.mem_biUnion.2 ⟨v, hv, support_sum_single_subset _ hxv⟩
+  have hcard : (S.biUnion (Multigraph.incidence ends)).card ≤ Fintype.card V * Δ :=
+    Finset.card_biUnion_le.trans ((Finset.sum_le_sum fun v _ => hdeg v).trans
+      (by simpa using Nat.mul_le_mul_right Δ (Finset.card_le_univ S)))
+  exact Nat.add_le_add_left ((Finset.card_le_card hsub).trans hcard) 1
+
+private theorem resXor_fold_tseitinSumEq {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E]
+    [DecidableEq E] (ends : E → Sym2 V) (χ : V → Bool) {Δ : ℕ}
+    (hdeg : ∀ v : V, (Multigraph.incidence ends v).card ≤ Δ) (S : Finset V) :
+    ∃ ls : List (LinClause E (ZMod 2)),
+      IsProof (cnfToLinClauses (CNF.tseitinFormula ends χ)) ls ∧
+      {tseitinSumEq ends χ S} ∈ ls ∧ ls.length ≤ S.card * (7 * 2 ^ Δ + 2) + 1 ∧
+      ∀ C ∈ ls, linClauseXorSymbols C ≤ (Fintype.card V + 2) * Δ + 5 := by
+  let Γ : Set (LinClause E (ZMod 2)) := cnfToLinClauses (CNF.tseitinFormula ends χ)
+  let B : ℕ := (Fintype.card V + 2) * Δ + 5
+  have hVert (v : V) : ∃ ls : List (LinClause E (ZMod 2)),
+      IsProof Γ ls ∧ {parityLinEq (Multigraph.incidence ends v) (χ v)} ∈ ls ∧
+      ls.length ≤ 7 * 2 ^ Δ ∧ ∀ C ∈ ls, linClauseXorSymbols C ≤ B := by
+    obtain ⟨ls, hls, hm, hlen, hsz⟩ := resXor_derive_parityOnEq Γ (Multigraph.incidence ends v)
+      (χ v) ∅ (fun _ h => nomatch h) fun A hA hpar =>
+        ⟨Clause.exclude (Multigraph.incidence ends v) fun i => decide (i ∈ A),
+          List.mem_flatMap.2 ⟨v, Finset.mem_toList.2 (Finset.mem_univ v),
+            List.mem_map.2 ⟨A, Finset.mem_toList.2
+              (Finset.mem_filter.2 ⟨Finset.mem_powerset.2 hA, hpar⟩), rfl⟩⟩, by simp⟩
+    refine ⟨ls, hls, by simpa using hm,
+      (hlen.trans (Nat.sub_le _ _)).trans
+        (Nat.mul_le_mul_left 7 (Nat.pow_le_pow_right (by omega) (hdeg v))),
+      fun C hC => (hsz C hC).trans ?_⟩
+    have hv := hdeg v
+    simp only [Finset.card_empty, add_zero, B]
+    nlinarith
+  induction S using Finset.induction_on with
+  | empty =>
+    have hz : tseitinSumEq ends χ ∅ = 0 := by ext <;> simp [tseitinSumEq]
+    refine ⟨[{(0 : LinEq E (ZMod 2))}], IsProof.nil.tautZero, hz ▸ List.mem_cons_self, by simp,
+      fun C hC => ?_⟩
+    rw [List.mem_singleton.1 hC]
+    simp only [linClauseXorSymbols, Finset.sum_singleton, linEqXorSymbols_zero]
+    omega
+  | @insert v S hv ih =>
+    obtain ⟨lsS, hlsS, hmS, hlenS, hszS⟩ := ih
+    obtain ⟨lsV, hlsV, hmV, hlenV, hszV⟩ := hVert v
+    have hSumEq : (1 : ZMod 2) • parityLinEq (Multigraph.incidence ends v) (χ v) +
+        (1 : ZMod 2) • tseitinSumEq ends χ S = tseitinSumEq ends χ (insert v S) := by
+      ext e <;> simp [parityLinEq, tseitinSumEq, Finset.sum_insert hv]
+    have hComb := (hlsS.append hlsV).linComb (1 : ZMod 2) (1 : ZMod 2)
+      (C₁ := ∅) (C₂ := ∅) (List.mem_append_right _ hmV) (List.mem_append_left _ hmS)
+    rw [hSumEq, Finset.union_empty] at hComb
+    refine ⟨_, hComb, List.mem_cons_self, ?_, fun C hC => ?_⟩
+    · rw [List.length_cons, List.length_append, Finset.card_insert_of_notMem hv, Nat.succ_mul]
+      omega
+    · simp only [List.mem_cons, List.mem_append] at hC
+      rcases hC with rfl | hS | hV
+      · simp only [linClauseXorSymbols, Finset.sum_insert (Finset.notMem_empty _),
+          Finset.sum_empty, add_zero]
+        have := tseitinSumEq_xorSymbols_le ends χ hdeg (insert v S)
+        nlinarith
+      · exact hszS C hS
+      · exact hszV C hV
+
 /-- **Symbol bound for odd-charge Tseitin in `Res(⊕)`, polynomial for fixed degree**
 (cf. [PartTzameret2020] Theorem 16 for the stronger
 tree-like mod-`p` upper bound and [ItsyksonSokolov2020] for semantic-weakening `Res(⊕)`): for any
@@ -1027,92 +1073,22 @@ theorem refutableInSymbols_resXor_tseitin {V E : Type*} [Fintype V] [DecidableEq
     (hodd : parityOn (Finset.univ : Finset V) χ = true) :
     ResXorRefutableInSymbols (CNF.tseitinFormula ends χ)
       ((Fintype.card V * (7 * 2 ^ Δ + 2) + 2) * ((Fintype.card V + 2) * Δ + 5)) := by
-  let Γ : Set (LinClause E (ZMod 2)) := cnfToLinClauses (CNF.tseitinFormula ends χ)
   let B : ℕ := (Fintype.card V + 2) * Δ + 5
-  have hVert : ∀ v : V, ∃ ls : List (LinClause E (ZMod 2)),
-      IsProof Γ ls ∧ {parityLinEq (Multigraph.incidence ends v) (χ v)} ∈ ls ∧
-      ls.length ≤ 7 * 2 ^ Δ ∧ ∀ C ∈ ls, linClauseXorSymbols C ≤ B := by
-    intro v
-    obtain ⟨ls, hls, hm, hlen, hsz⟩ := resXor_derive_parityOnEq Γ (Multigraph.incidence ends v)
-      (χ v) ∅ (fun _ h => nomatch h) fun A hA hpar => by
-        refine ⟨Clause.exclude (Multigraph.incidence ends v) fun i => decide (i ∈ A), ?_, by simp⟩
-        rw [CNF.tseitinFormula, List.mem_flatMap]
-        refine ⟨v, Finset.mem_toList.mpr (Finset.mem_univ v), ?_⟩
-        rw [CNF.parityOnEq, List.mem_map]
-        exact ⟨A, Finset.mem_toList.mpr (Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr hA, hpar⟩),
-          rfl⟩
-    refine ⟨ls, hls, by simpa using hm,
-      (hlen.trans (Nat.sub_le _ _)).trans
-        (Nat.mul_le_mul_left 7 (Nat.pow_le_pow_right (by omega) (hdeg v))),
-      fun C hC => (hsz C hC).trans ?_⟩
-    have hv := hdeg v
-    simp only [Finset.card_empty, add_zero, B]
-    nlinarith
-  let sumEq (S : Finset V) : LinEq E (ZMod 2) :=
-    ⟨∑ v ∈ S, ∑ e ∈ Multigraph.incidence ends v, Finsupp.single e 1,
-      ∑ v ∈ S, if χ v then (1 : ZMod 2) else 0⟩
-  have hSumEqSz : ∀ S : Finset V, linEqXorSymbols (sumEq S) ≤ 1 + Fintype.card V * Δ := fun S => by
-    unfold linEqXorSymbols sumEq
-    have hsub :
-        (∑ v ∈ S, ∑ e ∈ Multigraph.incidence ends v, Finsupp.single e (1 : ZMod 2)).support ⊆
-          S.biUnion (Multigraph.incidence ends) := by
-      intro x hx
-      obtain ⟨v, hv, hxv⟩ := Finset.mem_biUnion.mp (support_finset_sum_subset S _ hx)
-      exact Finset.mem_biUnion.mpr ⟨v, hv, support_sum_single_subset _ hxv⟩
-    have hcard : (S.biUnion (Multigraph.incidence ends)).card ≤ Fintype.card V * Δ := by
-      calc (S.biUnion (Multigraph.incidence ends)).card
-          ≤ ∑ v ∈ S, (Multigraph.incidence ends v).card := Finset.card_biUnion_le
-        _ ≤ ∑ _v ∈ S, Δ := Finset.sum_le_sum fun v _ => hdeg v
-        _ = S.card * Δ := by simp
-        _ ≤ Fintype.card V * Δ := Nat.mul_le_mul_right Δ (Finset.card_le_univ S)
-    exact Nat.add_le_add_left ((Finset.card_le_card hsub).trans hcard) 1
-  have hFold : ∀ S : Finset V, ∃ ls : List (LinClause E (ZMod 2)),
-      IsProof Γ ls ∧ {sumEq S} ∈ ls ∧ ls.length ≤ S.card * (7 * 2 ^ Δ + 2) + 1 ∧
-      ∀ C ∈ ls, linClauseXorSymbols C ≤ B := by
-    intro S
-    induction S using Finset.induction_on with
-    | empty =>
-      refine ⟨[{(0 : LinEq E (ZMod 2))}], IsProof.nil.tautZero, ?_, by simp, ?_⟩
-      · have : sumEq ∅ = 0 := by ext <;> simp [sumEq]
-        rw [this]; exact List.mem_cons_self
-      · intro C hC
-        simp only [List.mem_singleton] at hC; subst hC
-        simp only [linClauseXorSymbols, Finset.sum_singleton, linEqXorSymbols_zero, B]; omega
-    | @insert v S hv ih =>
-      obtain ⟨lsS, hlsS, hmS, hlenS, hszS⟩ := ih
-      obtain ⟨lsV, hlsV, hmV, hlenV, hszV⟩ := hVert v
-      have hApp := hlsS.append hlsV
-      have hSumEq : (1 : ZMod 2) • parityLinEq (Multigraph.incidence ends v) (χ v) +
-          (1 : ZMod 2) • sumEq S = sumEq (insert v S) := by
-        ext e <;> simp [parityLinEq, sumEq, Finset.sum_insert hv]
-      have hComb := hApp.linComb (1 : ZMod 2) (1 : ZMod 2)
-        (C₁ := ∅) (C₂ := ∅) (List.mem_append_right _ hmV) (List.mem_append_left _ hmS)
-      rw [hSumEq, Finset.union_empty] at hComb
-      refine ⟨_, hComb, List.mem_cons_self, ?_, ?_⟩
-      · rw [List.length_cons, List.length_append, Finset.card_insert_of_notMem hv, Nat.succ_mul]
-        omega
-      · intro C hC
-        simp only [List.mem_cons, List.mem_append] at hC
-        rcases hC with rfl | hS | hV
-        · simp only [linClauseXorSymbols, Finset.sum_insert (Finset.notMem_empty _),
-            Finset.sum_empty, add_zero, B]
-          have := hSumEqSz (insert v S); nlinarith
-        · exact hszS C hS
-        · exact hszV C hV
-  obtain ⟨lsAll, hlsAll, hmAll, hlenAll, hszAll⟩ := hFold Finset.univ
-  have hFinalEq : sumEq Finset.univ = LinEq.ofConst (1 : ZMod 2) :=
+  obtain ⟨lsAll, hlsAll, hmAll, hlenAll, hszAll⟩ :=
+    resXor_fold_tseitinSumEq ends χ hdeg Finset.univ
+  have hFinalEq : tseitinSumEq ends χ Finset.univ = LinEq.ofConst (1 : ZMod 2) :=
     sum_incidence_eq_ofConst_one ends χ hodd
   rw [hFinalEq] at hmAll
   have hRef := hlsAll.simplify zmod2_one_ne_zero (C := ∅) (by simpa using hmAll)
   refine ⟨∅ :: lsAll, hRef, List.mem_cons_self, ?_⟩
-  have hszRef : ∀ C ∈ (∅ : LinClause E (ZMod 2)) :: lsAll, linClauseXorSymbols C ≤ B := by
-    intro C hC
-    rcases List.mem_cons.mp hC with rfl | hC'
-    · simp only [linClauseXorSymbols, Finset.sum_empty, add_zero, B]; omega
-    · exact hszAll C hC'
+  have hszRef : ∀ C ∈ (∅ : LinClause E (ZMod 2)) :: lsAll, linClauseXorSymbols C ≤ B :=
+    List.forall_mem_cons.2 ⟨by
+      simp only [linClauseXorSymbols, Finset.sum_empty, add_zero, B]
+      omega, hszAll⟩
   have hlenRef : ((∅ : LinClause E (ZMod 2)) :: lsAll).length ≤
       Fintype.card V * (7 * 2 ^ Δ + 2) + 2 := by
-    simp only [List.length_cons, Finset.card_univ] at hlenAll ⊢; omega
+    simp only [List.length_cons, Finset.card_univ] at hlenAll ⊢
+    omega
   exact (proofXorSymbols_le_length_mul hszRef).trans (Nat.mul_le_mul_right B hlenRef)
 
 /-- **Polynomial symbol-count `Res(⊕)` refutation of the 3-CNF subdivided grid Tseitin
@@ -1336,82 +1312,56 @@ private theorem clearVec_cast_eq {n : ℕ} (e : LinEq (Fin n) ℚ) (k : Option (
   cases k with
   | none =>
     simp only [clearVec, ratVec, eqDenom, Int.cast_mul, Int.cast_natCast, Nat.cast_mul]
-    have hd : (e.const.den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr e.const.den_nz
-    have hq : (e.const.den : ℚ) * e.const = (e.const.num : ℚ) := by
-      conv_lhs => arg 2; rw [← Rat.num_div_den e.const]
-      exact mul_div_cancel₀ _ hd
-    calc (e.const.num : ℚ) * (∏ i ∈ e.coeff.support, (e.coeff i).den : ℕ)
-        = ((e.const.den : ℚ) * e.const) * (∏ i ∈ e.coeff.support, (e.coeff i).den : ℕ) := by
-          rw [hq]
-      _ = (e.const.den : ℚ) * (∏ i ∈ e.coeff.support, (e.coeff i).den : ℕ) * e.const := by ring
+    rw [← Rat.mul_den_eq_num e.const]
+    ring
   | some i =>
     simp only [clearVec, ratVec, eqDenom]
     by_cases hi : i ∈ e.coeff.support
     · simp only [hi, ↓reduceIte]
-      have hprod : ∏ j ∈ e.coeff.support, (e.coeff j).den =
-          (e.coeff i).den * ∏ j ∈ e.coeff.support.erase i, (e.coeff j).den :=
-        (Finset.mul_prod_erase e.coeff.support (fun j => (e.coeff j).den) hi).symm
-      rw [hprod]
-      have hd : ((e.coeff i).den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (e.coeff i).den_nz
-      have hq : ((e.coeff i).den : ℚ) * e.coeff i = ((e.coeff i).num : ℚ) := by
-        conv_lhs => arg 2; rw [← Rat.num_div_den (e.coeff i)]
-        exact mul_div_cancel₀ _ hd
+      rw [← Finset.mul_prod_erase e.coeff.support (fun j => (e.coeff j).den) hi]
       push_cast
-      calc ((e.coeff i).num : ℚ) *
-            ((e.const.den : ℚ) * ∏ j ∈ e.coeff.support.erase i, ((e.coeff j).den : ℚ))
-          = (((e.coeff i).den : ℚ) * e.coeff i) *
-              ((e.const.den : ℚ) * ∏ j ∈ e.coeff.support.erase i, ((e.coeff j).den : ℚ)) := by
-            rw [hq]
-        _ = (e.const.den : ℚ) * (((e.coeff i).den : ℚ) *
-              ∏ j ∈ e.coeff.support.erase i, ((e.coeff j).den : ℚ)) * e.coeff i := by ring
-    · simp only [hi, ↓reduceIte]
-      have h0 : e.coeff i = 0 := Finsupp.notMem_support_iff.mp hi
-      simp [h0]
+      rw [← Rat.mul_den_eq_num (e.coeff i)]
+      ring
+    · simp [hi, Finsupp.notMem_support_iff.1 hi]
+
+private theorem clearVec_zero {n : ℕ} (k : Option (Fin n)) :
+    clearVec (0 : LinEq (Fin n) ℚ) k = 0 := by
+  have h := clearVec_cast_eq (0 : LinEq (Fin n) ℚ) k
+  have hq : (clearVec (0 : LinEq (Fin n) ℚ) k : ℚ) = 0 := by
+    cases k <;> simpa [ratVec] using h
+  exact_mod_cast hq
+
+private theorem prod_den_le_two_pow_sum {ι : Type*} (S : Finset ι) (f : ι → ℚ) :
+    ∏ i ∈ S, (f i).den ≤ 2 ^ (∑ i ∈ S, ratMagnitudeBits (f i)) := by
+  rw [← Finset.prod_pow_eq_pow_sum]
+  exact Finset.prod_le_prod fun i _ => (den_lt_two_pow_ratMagnitudeBits (f i)).le
 
 /-- Every cleared integer entry satisfies `|clearVec e k| < 2 ^ linEqBitSize e`. -/
 private theorem clearVec_natAbs_lt {n : ℕ} (e : LinEq (Fin n) ℚ) (k : Option (Fin n)) :
     (clearVec e k).natAbs < 2 ^ linEqBitSize e := by
   cases k with
   | none =>
-    simp only [clearVec, Int.natAbs_mul, Int.natAbs_natCast, linEqBitSize]
-    rw [pow_add]
-    have h1 : e.const.num.natAbs < 2 ^ ratMagnitudeBits e.const :=
-      num_lt_two_pow_ratMagnitudeBits e.const
-    have h2 : ∏ i ∈ e.coeff.support, (e.coeff i).den ≤
-        2 ^ (∑ i ∈ e.coeff.support, ratMagnitudeBits (e.coeff i)) := by
-      rw [← Finset.prod_pow_eq_pow_sum]
-      exact Finset.prod_le_prod fun i _ => (den_lt_two_pow_ratMagnitudeBits _).le
-    exact Nat.mul_lt_mul_of_lt_of_le' h1 h2 (Finset.prod_pos fun i _ => (e.coeff i).pos)
+    simp only [clearVec, Int.natAbs_mul, Int.natAbs_natCast, linEqBitSize, pow_add]
+    exact Nat.mul_lt_mul_of_lt_of_le' (num_lt_two_pow_ratMagnitudeBits e.const)
+      (prod_den_le_two_pow_sum e.coeff.support e.coeff)
+      (Finset.prod_pos fun i _ => (e.coeff i).pos)
   | some i =>
     simp only [clearVec]
     by_cases hi : i ∈ e.coeff.support
     · simp only [hi, ↓reduceIte, Int.natAbs_mul, Int.natAbs_natCast]
-      have h1 : (e.coeff i).num.natAbs < 2 ^ ratMagnitudeBits (e.coeff i) :=
-        num_lt_two_pow_ratMagnitudeBits (e.coeff i)
-      have h2 : e.const.den ≤ 2 ^ ratMagnitudeBits e.const :=
-        (den_lt_two_pow_ratMagnitudeBits e.const).le
-      have h3 : ∏ j ∈ e.coeff.support.erase i, (e.coeff j).den ≤
-          2 ^ (∑ j ∈ e.coeff.support.erase i, ratMagnitudeBits (e.coeff j)) := by
-        rw [← Finset.prod_pow_eq_pow_sum]
-        exact Finset.prod_le_prod fun j _ => (den_lt_two_pow_ratMagnitudeBits _).le
-      have hsum : ratMagnitudeBits (e.coeff i) +
-          ∑ j ∈ e.coeff.support.erase i, ratMagnitudeBits (e.coeff j) =
-          ∑ j ∈ e.coeff.support, ratMagnitudeBits (e.coeff j) :=
-        Finset.add_sum_erase e.coeff.support (fun j => ratMagnitudeBits (e.coeff j)) hi
-      have hmul : (e.coeff i).num.natAbs *
-            (e.const.den * ∏ j ∈ e.coeff.support.erase i, (e.coeff j).den) <
-          2 ^ ratMagnitudeBits (e.coeff i) * (2 ^ ratMagnitudeBits e.const *
-            2 ^ (∑ j ∈ e.coeff.support.erase i, ratMagnitudeBits (e.coeff j))) :=
-        Nat.mul_lt_mul_of_lt_of_le' h1 (Nat.mul_le_mul h2 h3)
-          (Nat.mul_pos e.const.pos (Finset.prod_pos fun j _ => (e.coeff j).pos))
-      calc (e.coeff i).num.natAbs *
-            (e.const.den * ∏ j ∈ e.coeff.support.erase i, (e.coeff j).den)
-          < 2 ^ ratMagnitudeBits (e.coeff i) * (2 ^ ratMagnitudeBits e.const *
-              2 ^ (∑ j ∈ e.coeff.support.erase i, ratMagnitudeBits (e.coeff j))) := hmul
-        _ = 2 ^ (ratMagnitudeBits e.const + (ratMagnitudeBits (e.coeff i) +
-              ∑ j ∈ e.coeff.support.erase i, ratMagnitudeBits (e.coeff j))) := by
-            rw [← pow_add, ← pow_add]; congr 1; ring
-        _ = 2 ^ linEqBitSize e := by rw [hsum, linEqBitSize]
+      have hmul := Nat.mul_lt_mul_of_lt_of_le' (num_lt_two_pow_ratMagnitudeBits (e.coeff i))
+        (Nat.mul_le_mul (den_lt_two_pow_ratMagnitudeBits e.const).le
+          (prod_den_le_two_pow_sum (e.coeff.support.erase i) e.coeff))
+        (Nat.mul_pos e.const.pos (Finset.prod_pos fun j _ => (e.coeff j).pos))
+      have hpow : 2 ^ ratMagnitudeBits (e.coeff i) * (2 ^ ratMagnitudeBits e.const *
+            2 ^ (∑ j ∈ e.coeff.support.erase i, ratMagnitudeBits (e.coeff j))) =
+          2 ^ linEqBitSize e := by
+        rw [← pow_add, ← pow_add, linEqBitSize]
+        congr 1
+        have hsum := Finset.add_sum_erase e.coeff.support
+          (fun j => ratMagnitudeBits (e.coeff j)) hi
+        omega
+      exact hpow ▸ hmul
     · simp only [hi, ↓reduceIte, Int.natAbs_zero]
       exact Nat.pow_pos (by omega)
 
@@ -1510,6 +1460,22 @@ private theorem evalIntModP_eq_zero_of_scale {n p : ℕ} [Fact p.Prime] {c₁ c�
   evalIntModP_eq_zero_of_linComb (Δ := c₁) (c₁ := c₂) (c₂ := 0) (u₁ := u) (u₂ := u)
     (fun k => by rw [hint k, zero_mul, add_zero]) hnd hu hu
 
+private theorem exists_pivot_of_proportional {n : ℕ} {e : LinEq (Fin n) ℚ}
+    {v : Option (Fin n) → ℤ} {i : Option (Fin n)} {E : ℕ}
+    (hu : clearVec e i ≠ 0) (hle : linEqBitSize e ≤ E)
+    (hQ : ∀ k : Option (Fin n),
+      (clearVec e i : ℚ) * (v k : ℚ) = (v i : ℚ) * (clearVec e k : ℚ)) :
+    ∃ d : ℕ, 0 < d ∧ d < 2 ^ E ∧
+      ∀ (p : ℕ) [Fact p.Prime], ¬ (p ∣ d) → ∀ (σ : Fin n → Bool),
+        evalIntModP p σ (clearVec e) = 0 → evalIntModP p σ v = 0 :=
+  ⟨(clearVec e i).natAbs, Int.natAbs_pos.2 hu,
+    (clearVec_natAbs_lt e i).trans_le (Nat.pow_le_pow_right (by omega) hle),
+    fun _ _ hnd _ h => evalIntModP_eq_zero_of_scale (fun k => by
+      have hQk : ((clearVec e i * v k : ℤ) : ℚ) = ((v i * clearVec e k : ℤ) : ℚ) := by
+        push_cast
+        exact hQ k
+      exact_mod_cast hQk) hnd h⟩
+
 /-- **Exact Cramer `2 × 2` integer-combination lemma:** if `e = α • e₁ + β • e₂` over `ℚ`, then
 there exists a positive integer pivot `d < 2 ^ (1 + linEqBitSize e₁ + linEqBitSize e₂)` such that
 for every prime `p` with `¬ (p ∣ d)`, if `clearVec e₁` and `clearVec e₂` vanish mod `p` at `α`,
@@ -1524,9 +1490,9 @@ private theorem exists_cramer_pivot {n : ℕ} {e₁ e₂ : LinEq (Fin n) ℚ} (�
   let v := clearVec (α • e₁ + β • e₂)
   let a : ℚ := (eqDenom (α • e₁ + β • e₂) : ℚ) * α / (eqDenom e₁ : ℚ)
   let b : ℚ := (eqDenom (α • e₁ + β • e₂) : ℚ) * β / (eqDenom e₂ : ℚ)
-  have hrel : ∀ k : Option (Fin n), (v k : ℚ) = a * (u₁ k : ℚ) + b * (u₂ k : ℚ) := fun k => by
-    have hd1 : (eqDenom e₁ : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (eqDenom_pos e₁).ne'
-    have hd2 : (eqDenom e₂ : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (eqDenom_pos e₂).ne'
+  have hrel (k : Option (Fin n)) : (v k : ℚ) = a * (u₁ k : ℚ) + b * (u₂ k : ℚ) := by
+    have hd1 : (eqDenom e₁ : ℚ) ≠ 0 := Nat.cast_ne_zero.2 (eqDenom_pos e₁).ne'
+    have hd2 : (eqDenom e₂ : ℚ) ≠ 0 := Nat.cast_ne_zero.2 (eqDenom_pos e₂).ne'
     have hrat : ratVec (α • e₁ + β • e₂) k = α * ratVec e₁ k + β * ratVec e₂ k := by
       cases k <;> simp [ratVec]
     dsimp only [v, u₁, u₂, a, b]
@@ -1537,18 +1503,17 @@ private theorem exists_cramer_pivot {n : ℕ} {e₁ e₂ : LinEq (Fin n) ℚ} (�
     let Δ : ℤ := u₁ i * u₂ j - u₁ j * u₂ i
     let c₁ : ℤ := v i * u₂ j - v j * u₂ i
     let c₂ : ℤ := u₁ i * v j - u₁ j * v i
-    have hint_id : ∀ k : Option (Fin n), Δ * v k = c₁ * u₁ k + c₂ * u₂ k := fun k => by
+    have hint_id (k : Option (Fin n)) : Δ * v k = c₁ * u₁ k + c₂ * u₂ k := by
       have hQ : ((Δ * v k : ℤ) : ℚ) = ((c₁ * u₁ k + c₂ * u₂ k : ℤ) : ℚ) := by
         dsimp only [Δ, c₁, c₂]
         push_cast
         rw [hrel i, hrel j, hrel k]
         ring
       exact_mod_cast hQ
-    refine ⟨Δ.natAbs, Int.natAbs_pos.mpr hΔ, ?_,
+    refine ⟨Δ.natAbs, Int.natAbs_pos.2 hΔ, ?_,
       fun p _ hnd σ h1 h2 => evalIntModP_eq_zero_of_linComb hint_id hnd h1 h2⟩
     have htri : Δ.natAbs ≤ (u₁ i).natAbs * (u₂ j).natAbs + (u₁ j).natAbs * (u₂ i).natAbs := by
-      have hsub : Δ = u₁ i * u₂ j + -(u₁ j * u₂ i) := sub_eq_add_neg _ _
-      rw [hsub]
+      rw [show Δ = u₁ i * u₂ j + -(u₁ j * u₂ i) from sub_eq_add_neg _ _]
       simpa only [Int.natAbs_mul, Int.natAbs_neg] using
         Int.natAbs_add_le (u₁ i * u₂ j) (-(u₁ j * u₂ i))
     dsimp only [u₁, u₂] at htri
@@ -1559,43 +1524,34 @@ private theorem exists_cramer_pivot {n : ℕ} {e₁ e₂ : LinEq (Fin n) ℚ} (�
       rw [pow_add, pow_add, pow_one, mul_assoc]
     omega
   · push Not at hminor
-    have mkPivot {e : LinEq (Fin n) ℚ} {i : Option (Fin n)} (hu : clearVec e i ≠ 0)
-        (hle : linEqBitSize e ≤ 1 + linEqBitSize e₁ + linEqBitSize e₂)
-        (hQ : ∀ k : Option (Fin n),
-          ((clearVec e i : ℚ) * (v k : ℚ)) = ((v i : ℚ) * (clearVec e k : ℚ))) :
-        ∃ d : ℕ, 0 < d ∧ d < 2 ^ (1 + linEqBitSize e₁ + linEqBitSize e₂) ∧
-          ∀ (p : ℕ) [Fact p.Prime], ¬ (p ∣ d) → ∀ (σ : Fin n → Bool),
-            evalIntModP p σ (clearVec e) = 0 → evalIntModP p σ v = 0 :=
-      ⟨(clearVec e i).natAbs, Int.natAbs_pos.mpr hu,
-        (clearVec_natAbs_lt e i).trans_le (Nat.pow_le_pow_right (by omega) hle),
-        fun _ _ hnd _ h => evalIntModP_eq_zero_of_scale (fun k => by
-          have hQk : ((clearVec e i * v k : ℤ) : ℚ) = ((v i * clearVec e k : ℤ) : ℚ) := by
-            push_cast
-            exact hQ k
-          exact_mod_cast hQk) hnd h⟩
     by_cases hu1 : ∃ i : Option (Fin n), u₁ i ≠ 0
     · obtain ⟨i, hi⟩ := hu1
-      obtain ⟨d, hpos, hlt, hd⟩ := mkPivot (e := e₁) hi (by omega) fun k => by
-        rw [hrel k, hrel i]
-        have hdep : (u₁ i : ℚ) * (u₂ k : ℚ) = (u₁ k : ℚ) * (u₂ i : ℚ) :=
-          sub_eq_zero.1 (by exact_mod_cast hminor i k)
-        calc (u₁ i : ℚ) * (a * u₁ k + b * u₂ k)
-            = a * (u₁ i : ℚ) * u₁ k + b * ((u₁ i : ℚ) * u₂ k) := by ring
-          _ = a * (u₁ i : ℚ) * u₁ k + b * ((u₁ k : ℚ) * u₂ i) := by rw [hdep]
-          _ = (a * u₁ i + b * u₂ i) * u₁ k := by ring
+      obtain ⟨d, hpos, hlt, hd⟩ := exists_pivot_of_proportional (e := e₁) (v := v)
+        (E := 1 + linEqBitSize e₁ + linEqBitSize e₂) hi (by omega)
+        fun k => by
+          rw [hrel k, hrel i]
+          have hdep : (u₁ i : ℚ) * (u₂ k : ℚ) = (u₁ k : ℚ) * (u₂ i : ℚ) :=
+            sub_eq_zero.1 (by exact_mod_cast hminor i k)
+          calc (u₁ i : ℚ) * (a * u₁ k + b * u₂ k)
+              = a * (u₁ i : ℚ) * u₁ k + b * ((u₁ i : ℚ) * u₂ k) := by ring
+            _ = a * (u₁ i : ℚ) * u₁ k + b * ((u₁ k : ℚ) * u₂ i) := by rw [hdep]
+            _ = (a * u₁ i + b * u₂ i) * u₁ k := by ring
       exact ⟨d, hpos, hlt, fun p _ hnd σ h1 _ => hd p hnd σ h1⟩
     · push Not at hu1
       by_cases hu2 : ∃ j : Option (Fin n), u₂ j ≠ 0
       · obtain ⟨j, hj⟩ := hu2
-        obtain ⟨d, hpos, hlt, hd⟩ := mkPivot (e := e₂) hj (by omega) fun k => by
-          rw [hrel k, hrel j, hu1 k, hu1 j]
-          dsimp only [u₂]
-          simp only [Int.cast_zero, mul_zero, zero_add]
-          ring
+        obtain ⟨d, hpos, hlt, hd⟩ := exists_pivot_of_proportional (e := e₂) (v := v)
+          (E := 1 + linEqBitSize e₁ + linEqBitSize e₂) hj (by omega)
+          fun k => by
+            rw [hrel k, hrel j, hu1 k, hu1 j]
+            simp only [Int.cast_zero, mul_zero, zero_add]
+            ring
         exact ⟨d, hpos, hlt, fun p _ hnd σ _ h2 => hd p hnd σ h2⟩
       · push Not at hu2
-        have hv0 : ∀ k, clearVec (α • e₁ + β • e₂) k = 0 := fun k => by
-          have hQ : (v k : ℚ) = 0 := by rw [hrel k, hu1 k, hu2 k]; simp
+        have hv0 (k : Option (Fin n)) : clearVec (α • e₁ + β • e₂) k = 0 := by
+          have hQ : (v k : ℚ) = 0 := by
+            rw [hrel k, hu1 k, hu2 k]
+            simp
           exact_mod_cast hQ
         exact ⟨1, Nat.zero_lt_one, Nat.one_lt_pow (by omega) (by omega),
           fun p _ _ σ _ _ => by simp [evalIntModP, hv0]⟩
@@ -1605,36 +1561,26 @@ private theorem exists_scale_pivot {n : ℕ} {e : LinEq (Fin n) ℚ} {γ : ℚ} 
     ∃ d : ℕ, 0 < d ∧ d < 2 ^ linEqBitSize (γ • e) ∧
       ∀ (p : ℕ) [Fact p.Prime], ¬ (p ∣ d) → ∀ (σ : Fin n → Bool),
         evalIntModP p σ (clearVec (γ • e)) = 0 → evalIntModP p σ (clearVec e) = 0 := by
-  let u := clearVec e
-  let w := clearVec (γ • e)
-  by_cases hw : ∃ i : Option (Fin n), w i ≠ 0
+  by_cases hw : ∃ i : Option (Fin n), clearVec (γ • e) i ≠ 0
   · obtain ⟨i, hi⟩ := hw
-    have hint_id : ∀ k : Option (Fin n), w i * u k = u i * w k := by
-      intro k
-      have hQ : ((w i * u k : ℤ) : ℚ) = ((u i * w k : ℤ) : ℚ) := by
-        push_cast
-        have hri : ratVec (γ • e) i = γ * ratVec e i := by cases i <;> simp [ratVec]
-        have hrk : ratVec (γ • e) k = γ * ratVec e k := by cases k <;> simp [ratVec]
-        dsimp only [w, u]
-        rw [clearVec_cast_eq, clearVec_cast_eq, clearVec_cast_eq, clearVec_cast_eq, hri, hrk]
-        ring
-      exact_mod_cast hQ
-    exact ⟨(w i).natAbs, Int.natAbs_pos.mpr hi, clearVec_natAbs_lt (γ • e) i,
-      fun p _ hnd σ hw0 => evalIntModP_eq_zero_of_scale hint_id hnd hw0⟩
+    refine exists_pivot_of_proportional (e := γ • e) (v := clearVec e) hi le_rfl fun k => ?_
+    have hri : ratVec (γ • e) i = γ * ratVec e i := by cases i <;> simp [ratVec]
+    have hrk : ratVec (γ • e) k = γ * ratVec e k := by cases k <;> simp [ratVec]
+    rw [clearVec_cast_eq, clearVec_cast_eq, clearVec_cast_eq, clearVec_cast_eq, hri, hrk]
+    ring
   · push Not at hw
-    have hu0 : ∀ k, clearVec e k = 0 := fun k => by
-      have hwk : (w k : ℚ) = 0 := by exact_mod_cast hw k
-      rw [clearVec_cast_eq] at hwk
-      have hd : (eqDenom (γ • e) : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (eqDenom_pos _).ne'
+    have hu0 (k : Option (Fin n)) : clearVec e k = 0 := by
+      have hwk : (clearVec (γ • e) k : ℚ) = 0 := by exact_mod_cast hw k
       have hrk : ratVec (γ • e) k = γ * ratVec e k := by cases k <;> simp [ratVec]
-      rw [hrk] at hwk
-      have hrat0 : ratVec e k = 0 :=
-        (mul_eq_zero.mp ((mul_eq_zero.mp hwk).resolve_left hd)).resolve_left hγ
-      have huk : (clearVec e k : ℚ) = 0 := by rw [clearVec_cast_eq, hrat0, mul_zero]
-      exact_mod_cast huk
-    refine ⟨1, Nat.zero_lt_one, ?_, fun p _ _ σ _ => by simp [evalIntModP, hu0]⟩
-    have hpos : 1 ≤ linEqBitSize (γ • e) := by unfold linEqBitSize ratMagnitudeBits; omega
-    exact Nat.one_lt_pow (by omega) (by omega)
+      rw [clearVec_cast_eq, hrk] at hwk
+      have hd : (eqDenom (γ • e) : ℚ) ≠ 0 := Nat.cast_ne_zero.2 (eqDenom_pos _).ne'
+      have hrat0 := (mul_eq_zero.1 ((mul_eq_zero.1 hwk).resolve_left hd)).resolve_left hγ
+      exact_mod_cast (show (clearVec e k : ℚ) = 0 by rw [clearVec_cast_eq, hrat0, mul_zero])
+    have hpos : 1 ≤ linEqBitSize (γ • e) := by
+      unfold linEqBitSize ratMagnitudeBits
+      omega
+    exact ⟨1, Nat.zero_lt_one, Nat.one_lt_pow (by omega) (by omega),
+      fun _ _ _ _ _ => by simp [evalIntModP, hu0]⟩
 
 private theorem evalIntModP_clearVec_lit {n p : ℕ} (v : Fin n) (σ : Fin n → Bool) :
     evalIntModP p σ (clearVec (LinEq.lit v (σ v) : LinEq (Fin n) ℚ)) = 0 := by
@@ -1679,49 +1625,40 @@ private theorem linEqBitSize_le_proofBitSize {n : ℕ} {ls : List (LinClause (Fi
     omega
   omega
 
-private theorem badProd_step_lt {B k S : ℕ} (hB : B < 2 ^ (k * (1 + 2 * S) + 1)) :
-    B < 2 ^ ((k + 1) * (1 + 2 * S) + 1) :=
-  hB.trans_le (Nat.pow_le_pow_right (by omega)
-    (Nat.add_le_add_right (Nat.mul_le_mul_right _ (Nat.le_succ _)) 1))
+private def ModPSoundAt (n p : ℕ) (C : LinClause (Fin n) ℚ) : Prop :=
+  ∃ e ∈ C, evalIntModP p (bvpModPAssign n p) (clearVec e) = 0
+
+private def HasBadProd (n S : ℕ) (ls : List (LinClause (Fin n) ℚ)) : Prop :=
+  ∃ B : ℕ, 0 < B ∧ B < 2 ^ (ls.length * (1 + 2 * S) + 1) ∧
+    ∀ (p : ℕ) [Fact p.Prime], p ≤ 2 ^ n → ¬ (p ∣ B) → ∀ C ∈ ls, ModPSoundAt n p C
 
 private theorem badProd_mul_lt {B d k S : ℕ}
     (hB : B < 2 ^ (k * (1 + 2 * S) + 1)) (hd : d < 2 ^ (1 + 2 * S)) :
     B * d < 2 ^ ((k + 1) * (1 + 2 * S) + 1) := by
-  have hmul : B * d < 2 ^ (k * (1 + 2 * S) + 1) * 2 ^ (1 + 2 * S) :=
-    Nat.mul_lt_mul'' hB hd
+  have hmul := Nat.mul_lt_mul'' hB hd
   rw [← pow_add] at hmul
   rwa [show k * (1 + 2 * S) + 1 + (1 + 2 * S) = (k + 1) * (1 + 2 * S) + 1 by ring] at hmul
 
 private theorem badProd_cons_mul {n S B d : ℕ} {ls₀ : List (LinClause (Fin n) ℚ)}
     {Cnew : LinClause (Fin n) ℚ}
     (hBpos : 0 < B) (hBlt : B < 2 ^ (ls₀.length * (1 + 2 * S) + 1))
-    (hB : ∀ (p : ℕ) [Fact p.Prime], p ≤ 2 ^ n → ¬ (p ∣ B) →
-      ∀ C ∈ ls₀, ∃ e ∈ C, evalIntModP p (bvpModPAssign n p) (clearVec e) = 0)
+    (hB : ∀ (p : ℕ) [Fact p.Prime], p ≤ 2 ^ n → ¬ (p ∣ B) → ∀ C ∈ ls₀, ModPSoundAt n p C)
     (hdpos : 0 < d) (hdlt : d < 2 ^ (1 + 2 * S))
-    (hnew : ∀ (p : ℕ) [Fact p.Prime], p ≤ 2 ^ n → ¬ (p ∣ B) → ¬ (p ∣ d) →
-      ∃ e ∈ Cnew, evalIntModP p (bvpModPAssign n p) (clearVec e) = 0) :
-    ∃ B' : ℕ, 0 < B' ∧ B' < 2 ^ ((Cnew :: ls₀).length * (1 + 2 * S) + 1) ∧
-      ∀ (p : ℕ) [Fact p.Prime], p ≤ 2 ^ n → ¬ (p ∣ B') →
-        ∀ C ∈ Cnew :: ls₀, ∃ e ∈ C, evalIntModP p (bvpModPAssign n p) (clearVec e) = 0 := by
-  refine ⟨B * d, Nat.mul_pos hBpos hdpos, badProd_mul_lt hBlt hdlt, fun p _ hple hnd D hD => ?_⟩
+    (hnew : ∀ (p : ℕ) [Fact p.Prime], p ≤ 2 ^ n → ¬ (p ∣ B) → ¬ (p ∣ d) → ModPSoundAt n p Cnew) :
+    HasBadProd n S (Cnew :: ls₀) := by
+  refine ⟨B * d, Nat.mul_pos hBpos hdpos, badProd_mul_lt hBlt hdlt, fun p _ hple hnd => ?_⟩
   have hndB : ¬ (p ∣ B) := fun h => hnd (dvd_mul_of_dvd_left h d)
   have hndd : ¬ (p ∣ d) := fun h => hnd (dvd_mul_of_dvd_right h B)
-  rcases List.mem_cons.mp hD with rfl | hD'
-  · exact hnew p hple hndB hndd
-  · exact hB p hple hndB D hD'
+  exact List.forall_mem_cons.2 ⟨hnew p hple hndB hndd, hB p hple hndB⟩
 
 private theorem badProd_cons_same {n S B : ℕ} {ls₀ : List (LinClause (Fin n) ℚ)}
     {Cnew : LinClause (Fin n) ℚ}
     (hBpos : 0 < B) (hBlt : B < 2 ^ (ls₀.length * (1 + 2 * S) + 1))
-    (hB : ∀ (p : ℕ) [Fact p.Prime], p ≤ 2 ^ n → ¬ (p ∣ B) →
-      ∀ C ∈ ls₀, ∃ e ∈ C, evalIntModP p (bvpModPAssign n p) (clearVec e) = 0)
-    (hnew : ∀ (p : ℕ) [Fact p.Prime], p ≤ 2 ^ n → ¬ (p ∣ B) →
-      ∃ e ∈ Cnew, evalIntModP p (bvpModPAssign n p) (clearVec e) = 0) :
-    ∃ B' : ℕ, 0 < B' ∧ B' < 2 ^ ((Cnew :: ls₀).length * (1 + 2 * S) + 1) ∧
-      ∀ (p : ℕ) [Fact p.Prime], p ≤ 2 ^ n → ¬ (p ∣ B') →
-        ∀ C ∈ Cnew :: ls₀, ∃ e ∈ C, evalIntModP p (bvpModPAssign n p) (clearVec e) = 0 :=
-  ⟨B, hBpos, badProd_step_lt hBlt, fun p _ hple hnd D hD =>
-    (List.mem_cons.mp hD).elim (fun h => h ▸ hnew p hple hnd) (hB p hple hnd D)⟩
+    (hB : ∀ (p : ℕ) [Fact p.Prime], p ≤ 2 ^ n → ¬ (p ∣ B) → ∀ C ∈ ls₀, ModPSoundAt n p C)
+    (hnew : ∀ (p : ℕ) [Fact p.Prime], p ≤ 2 ^ n → ¬ (p ∣ B) → ModPSoundAt n p Cnew) :
+    HasBadProd n S (Cnew :: ls₀) :=
+  badProd_cons_mul hBpos hBlt hB Nat.zero_lt_one (Nat.one_lt_pow (by omega) (by omega))
+    fun p _ hple hndB _ => hnew p hple hndB
 
 private theorem proofBitSize_tail_le {n : ℕ} {C : LinClause (Fin n) ℚ}
     {ls : List (LinClause (Fin n) ℚ)} {S : ℕ} (hS : proofBitSize (C :: ls) ≤ S) :
@@ -1735,47 +1672,35 @@ not dividing `B`, every clause `C ∈ ls` has an equation whose cleared integer 
 modulo `p` at `bvpModPAssign n p`! -/
 private theorem exists_badProd_unannotated {n : ℕ} {ls : List (LinClause (Fin n) ℚ)}
     (hls : IsProof (bvpClauses n) ls) :
-    ∃ B : ℕ, 0 < B ∧ B < 2 ^ (ls.length * (1 + 2 * proofBitSize ls) + 1) ∧
-      ∀ (p : ℕ) [Fact p.Prime], p ≤ 2 ^ n → ¬ (p ∣ B) →
-        ∀ C ∈ ls, ∃ e ∈ C, evalIntModP p (bvpModPAssign n p) (clearVec e) = 0 := by
-  suffices hgen : ∀ (S : ℕ), proofBitSize ls ≤ S →
-      ∃ B : ℕ, 0 < B ∧ B < 2 ^ (ls.length * (1 + 2 * S) + 1) ∧
-        ∀ (p : ℕ) [Fact p.Prime], p ≤ 2 ^ n → ¬ (p ∣ B) →
-          ∀ C ∈ ls, ∃ e ∈ C, evalIntModP p (bvpModPAssign n p) (clearVec e) = 0 from
+    HasBadProd n (proofBitSize ls) ls := by
+  suffices hgen : ∀ (S : ℕ), proofBitSize ls ≤ S → HasBadProd n S ls from
     hgen (proofBitSize ls) le_rfl
   intro S
   induction hls with
   | nil =>
     intro _
-    exact ⟨1, Nat.zero_lt_one, Nat.one_lt_pow (by omega) (by omega),
-      fun _ _ _ _ _ hm => by cases hm⟩
+    exact ⟨1, Nat.zero_lt_one, Nat.one_lt_pow (by omega) (by omega), by simp⟩
   | @hyp ls₀ C hls₀ hC ih =>
     intro hS
     obtain ⟨B, hBpos, hBlt, hB⟩ := ih (proofBitSize_tail_le hS)
-    refine badProd_cons_same hBpos hBlt hB fun p _ hple _ => ?_
     rcases hC with rfl
-    exact ⟨bvpEq n, Finset.mem_singleton_self _,
-      bvpEq_evalIntModP_eq_zero (Fact.out (p := p.Prime)).one_lt.le hple⟩
+    exact badProd_cons_same hBpos hBlt hB fun p _ hple _ =>
+      ⟨bvpEq n, Finset.mem_singleton_self _,
+        bvpEq_evalIntModP_eq_zero (Fact.out (p := p.Prime)).one_lt.le hple⟩
   | @boolAx ls₀ v hls₀ ih =>
     intro hS
     obtain ⟨B, hBpos, hBlt, hB⟩ := ih (proofBitSize_tail_le hS)
     exact badProd_cons_same hBpos hBlt hB fun p _ _ _ =>
-      ⟨LinEq.lit v (bvpModPAssign n p v),
-        by cases bvpModPAssign n p v <;> simp [boolAxiom],
+      ⟨LinEq.lit v (bvpModPAssign n p v), by cases bvpModPAssign n p v <;> simp [boolAxiom],
         evalIntModP_clearVec_lit v (bvpModPAssign n p)⟩
   | @tautZero ls₀ hls₀ ih =>
     intro hS
     obtain ⟨B, hBpos, hBlt, hB⟩ := ih (proofBitSize_tail_le hS)
-    refine badProd_cons_same hBpos hBlt hB fun p _ _ _ => ⟨0, Finset.mem_singleton_self 0, ?_⟩
-    have h0 : ∀ k, clearVec (0 : LinEq (Fin n) ℚ) k = 0 := fun k => by
-      have := clearVec_cast_eq (0 : LinEq (Fin n) ℚ) k
-      have hq : (clearVec (0 : LinEq (Fin n) ℚ) k : ℚ) = 0 := by
-        cases k <;> simpa [ratVec] using this
-      exact_mod_cast hq
-    simp [evalIntModP, h0]
+    exact badProd_cons_same hBpos hBlt hB fun _ _ _ _ =>
+      ⟨0, Finset.mem_singleton_self 0, by simp [evalIntModP, clearVec_zero]⟩
   | @linComb ls₀ α β C₁ C₂ e₁ e₂ hls₀ h1 h2 ih =>
     intro hS
-    have hS₀ : proofBitSize ls₀ ≤ S := proofBitSize_tail_le hS
+    have hS₀ := proofBitSize_tail_le hS
     obtain ⟨B, hBpos, hBlt, hB⟩ := ih hS₀
     obtain ⟨d, hdpos, hdlt, hd⟩ := exists_cramer_pivot (e₁ := e₁) (e₂ := e₂) α β
     have he1_le := (linEqBitSize_le_proofBitSize h1 (Finset.mem_insert_self e₁ C₁)).trans hS₀
@@ -1784,42 +1709,37 @@ private theorem exists_badProd_unannotated {n : ℕ} {ls : List (LinClause (Fin 
       (hdlt.trans_le (Nat.pow_le_pow_right (by omega) (by omega))) fun p _ hple hndB hndd => ?_
     obtain ⟨a₁, ha₁, hha₁⟩ := hB p hple hndB _ h1
     obtain ⟨a₂, ha₂, hha₂⟩ := hB p hple hndB _ h2
-    rcases Finset.mem_insert.mp ha₁ with rfl | hC₁
-    · rcases Finset.mem_insert.mp ha₂ with rfl | hC₂
-      · exact ⟨α • a₁ + β • a₂, Finset.mem_insert_self _ _,
-          hd p hndd (bvpModPAssign n p) hha₁ hha₂⟩
+    rcases Finset.mem_insert.1 ha₁ with rfl | hC₁
+    · rcases Finset.mem_insert.1 ha₂ with rfl | hC₂
+      · exact ⟨α • a₁ + β • a₂, Finset.mem_insert_self _ _, hd p hndd _ hha₁ hha₂⟩
       · exact ⟨a₂, Finset.mem_insert_of_mem (Finset.mem_union_right C₁ hC₂), hha₂⟩
     · exact ⟨a₁, Finset.mem_insert_of_mem (Finset.mem_union_left C₂ hC₁), hha₁⟩
   | @simplify ls₀ C c hc hls₀ hmem ih =>
     intro hS
-    have hS₀ : proofBitSize ls₀ ≤ S := proofBitSize_tail_le hS
+    have hS₀ := proofBitSize_tail_le hS
     obtain ⟨B, hBpos, hBlt, hB⟩ := ih hS₀
     have hc_le : ratMagnitudeBits c ≤ S := by
       have he := (linEqBitSize_le_proofBitSize hmem (Finset.mem_insert_self _ C)).trans hS₀
-      have hrc : ratMagnitudeBits c ≤ linEqBitSize (LinEq.ofConst c : LinEq (Fin n) ℚ) := by
-        simp [linEqBitSize, LinEq.ofConst]
-      omega
-    refine badProd_cons_mul hBpos hBlt hB (Int.natAbs_pos.mpr (Rat.num_ne_zero.mpr hc))
+      simpa [linEqBitSize, LinEq.ofConst] using he
+    refine badProd_cons_mul hBpos hBlt hB (Int.natAbs_pos.2 (Rat.num_ne_zero.2 hc))
       ((num_lt_two_pow_ratMagnitudeBits c).trans_le (Nat.pow_le_pow_right (by omega) (by omega)))
       fun p _ hple hndB hndc => ?_
     obtain ⟨a, ha, hha⟩ := hB p hple hndB _ hmem
-    rcases Finset.mem_insert.mp ha with rfl | hC
-    · exfalso
-      have hev : evalIntModP p (bvpModPAssign n p)
-          (clearVec (LinEq.ofConst c : LinEq (Fin n) ℚ)) = (c.num : ZMod p) := by
-        simp [evalIntModP, clearVec, LinEq.ofConst]
-      rw [hev] at hha
-      exact hndc (Int.ofNat_dvd_left.mp ((ZMod.intCast_zmod_eq_zero_iff_dvd c.num p).mp hha))
+    rcases Finset.mem_insert.1 ha with rfl | hC
+    · simp only [evalIntModP, clearVec, LinEq.ofConst, Finsupp.support_zero, Finset.prod_empty,
+        Nat.cast_one, mul_one, Finset.notMem_empty, ↓reduceIte, Int.cast_zero, zero_mul,
+        Finset.sum_const_zero, add_zero] at hha
+      exact absurd (Int.ofNat_dvd_left.1 ((ZMod.intCast_zmod_eq_zero_iff_dvd c.num p).1 hha)) hndc
     · exact ⟨a, hC, hha⟩
   | @weaken ls₀ C D' hls₀ hmem hsub ih =>
     intro hS
     obtain ⟨B, hBpos, hBlt, hB⟩ := ih (proofBitSize_tail_le hS)
-    refine badProd_cons_same hBpos hBlt hB fun p _ hple hnd => ?_
-    obtain ⟨e, he, hhe⟩ := hB p hple hnd C hmem
-    exact ⟨e, hsub he, hhe⟩
+    exact badProd_cons_same hBpos hBlt hB fun p _ hple hnd =>
+      let ⟨e, he, hhe⟩ := hB p hple hnd C hmem
+      ⟨e, hsub he, hhe⟩
   | @scaleContract ls₀ C e γ hγ hls₀ hmem ih =>
     intro hS
-    have hS₀ : proofBitSize ls₀ ≤ S := proofBitSize_tail_le hS
+    have hS₀ := proofBitSize_tail_le hS
     obtain ⟨B, hBpos, hBlt, hB⟩ := ih hS₀
     obtain ⟨d, hdpos, hdlt, hd⟩ := exists_scale_pivot (e := e) (γ := γ)
       (fun h0 => one_ne_zero (hγ 1 (by simp [h0])))
@@ -1827,8 +1747,8 @@ private theorem exists_badProd_unannotated {n : ℕ} {ls : List (LinClause (Fin 
     refine badProd_cons_mul hBpos hBlt hB hdpos
       (hdlt.trans_le (Nat.pow_le_pow_right (by omega) (by omega))) fun p _ hple hndB hndd => ?_
     obtain ⟨a, ha, hha⟩ := hB p hple hndB _ hmem
-    rcases Finset.mem_insert.mp ha with rfl | hC
-    · exact ⟨e, Finset.mem_insert_self _ _, hd p hndd (bvpModPAssign n p) hha⟩
+    rcases Finset.mem_insert.1 ha with rfl | hC
+    · exact ⟨e, Finset.mem_insert_self _ _, hd p hndd _ hha⟩
     · exact ⟨a, Finset.mem_insert_of_mem hC, hha⟩
 
 /-- Elementary primorial lower bound via `Nat.two_pow_sub_one_le_three_mul_card_primes`
@@ -1917,91 +1837,81 @@ theorem two_pow_le_encodedLength_sq_bvp {n : ℕ} (hn : 2 ≤ n) {ls : List (Lin
 @[expose] noncomputable def bvpIneqs (n : ℕ) : Set (Ineq (Fin n)) :=
   {bvpNegIneq n, bvpPosIneq n}
 
+private noncomputable def bvpPartIneq (n k : ℕ) : Ineq (Fin n) :=
+  ⟨Finsupp.equivFunOnFinite.symm fun i : Fin n => if i.val < k then 0 else -((2 : ℤ) ^ i.val), 1⟩
+
+private theorem bvpPartIneq_maxWeight_le (n k : ℕ) : (bvpPartIneq n k).maxWeight ≤ 2 ^ n := by
+  rw [Ineq.maxWeight_le_iff]
+  refine ⟨fun i => ?_, by simpa [bvpPartIneq] using Nat.one_le_two_pow⟩
+  simp only [bvpPartIneq, Finsupp.equivFunOnFinite_symm_apply_apply]
+  split_ifs
+  · simp
+  · simp only [Int.natAbs_neg, Int.natAbs_pow, show (2 : ℤ).natAbs = 2 by rfl]
+    exact Nat.pow_le_pow_right (by omega) i.isLt.le
+
+private theorem bvpPartIneq_add_nonneg {n k : ℕ} (hk : k < n) :
+    bvpPartIneq n k + (2 ^ k) • Ineq.nonneg (⟨k, hk⟩ : Fin n) = bvpPartIneq n (k + 1) := by
+  ext i
+  · simp only [bvpPartIneq, Ineq.coeff_add, Ineq.coeff_nsmul, Ineq.coeff_nonneg,
+      add_apply, smul_apply, nsmul_eq_mul, Finsupp.equivFunOnFinite_symm_apply_apply,
+      Finsupp.single_apply]
+    by_cases hik : i.val < k
+    · have hne : i ≠ ⟨k, hk⟩ := fun h => by
+        have : i.val = k := congrArg Fin.val h
+        omega
+      simp [hik, show i.val < k + 1 by omega, hne]
+    · by_cases heq : i = ⟨k, hk⟩
+      · subst heq
+        simp
+      · have hnot : ¬ i.val < k + 1 := by
+          have : i.val ≠ k := fun h => heq (Fin.ext h)
+          omega
+        simp [hik, hnot, heq]
+  · simp [bvpPartIneq]
+
 /-- **Explicit Cutting Planes refutation of `BVP_0(n)` with cubic coefficient cost:**
 encoding `1 + ∑_{i < n} 2^i x_i = 0` as the two inequalities `∑ 2^i x_i ≥ -1` and
 `-∑ 2^i x_i ≥ 1` (`bvpIneqs n`), adding `2^i * (x_i ≥ 0)` for `i = 0, …, n - 1` cancels every
 variable and yields `0 ≥ 1` (`Ineq.contra`) in `3 * n + 1` lines at cost `O(n ^ 3)`. -/
 theorem refutableInBitSize_bvp (n : ℕ) :
     CuttingPlanes.RefutableInBitSize (bvpIneqs n) ((3 * n + 1) * ((n + 1) * (n + 2))) := by
-  let partIneq (k : ℕ) : Ineq (Fin n) :=
-    ⟨Finsupp.equivFunOnFinite.symm fun i : Fin n => if i.val < k then 0 else -((2 : ℤ) ^ i.val), 1⟩
   have hbuild : ∀ (k : ℕ), k ≤ n →
       ∃ ls : List (Ineq (Fin n)),
-        CuttingPlanes.IsProof (bvpIneqs n) ls ∧ partIneq k ∈ ls ∧ ls.length ≤ 3 * k + 1 ∧
+        CuttingPlanes.IsProof (bvpIneqs n) ls ∧ bvpPartIneq n k ∈ ls ∧ ls.length ≤ 3 * k + 1 ∧
         CuttingPlanes.maxWeight ls ≤ 2 ^ n := by
     intro k
     induction k with
     | zero =>
       intro _
-      have heq : partIneq 0 = bvpNegIneq n := by
-        ext i <;> simp [partIneq, bvpNegIneq, Finsupp.equivFunOnFinite]
-      have hW : (bvpNegIneq n).maxWeight ≤ 2 ^ n := by
-        rw [Ineq.maxWeight_le_iff]
-        refine ⟨fun i => ?_, by simpa [bvpNegIneq] using Nat.one_le_two_pow⟩
-        simp only [bvpNegIneq, Finsupp.equivFunOnFinite_symm_apply_apply, Int.natAbs_neg,
-          Int.natAbs_pow, show (2 : ℤ).natAbs = 2 by rfl]
-        exact Nat.pow_le_pow_right (by omega) i.isLt.le
-      refine ⟨[bvpNegIneq n], CuttingPlanes.IsProof.nil.hyp (by simp [bvpIneqs]),
-        by rw [heq]; exact List.mem_cons_self, le_rfl, ?_⟩
-      simpa using hW
+      have heq : bvpPartIneq n 0 = bvpNegIneq n := by
+        ext i <;> simp [bvpPartIneq, bvpNegIneq, Finsupp.equivFunOnFinite]
+      exact ⟨[bvpNegIneq n], CuttingPlanes.IsProof.nil.hyp (by simp [bvpIneqs]),
+        heq ▸ List.mem_cons_self, le_rfl, by simpa [← heq] using bvpPartIneq_maxWeight_le n 0⟩
     | succ k ih =>
       intro hk
       obtain ⟨ls, hls, hm, hlen, hW⟩ := ih (by omega)
       let i₀ : Fin n := ⟨k, by omega⟩
-      have h1 := hls.nonneg i₀
-      have h2 := h1.smul (2 ^ k) (Nat.pow_pos (by omega)) List.mem_cons_self
-      have h3 := h2.add (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hm)) List.mem_cons_self
-      have hadd : partIneq k + (2 ^ k) • Ineq.nonneg i₀ = partIneq (k + 1) := by
-        ext i
-        · simp only [partIneq, Ineq.coeff_add, Ineq.coeff_nsmul, Ineq.coeff_nonneg,
-            add_apply, smul_apply, nsmul_eq_mul,
-            Finsupp.equivFunOnFinite_symm_apply_apply, Finsupp.single_apply]
-          by_cases hik : i.val < k
-          · have hne : i₀ ≠ i := fun h => by subst h; simp [i₀] at hik
-            simp [hik, hne.symm, show i.val < k + 1 by omega]
-          · by_cases heq : i = i₀
-            · subst heq; simp [i₀]
-            · have hne : i₀ ≠ i := fun h => heq h.symm
-              have hnot : ¬ i.val < k + 1 := by
-                have : i.val ≠ k := fun h => heq (Fin.ext h)
-                omega
-              simp [hik, hne.symm, hnot]
-        · simp [partIneq]
-      rw [hadd] at h3
+      have h3 := ((hls.nonneg i₀).smul (2 ^ k) (Nat.pow_pos (by omega)) List.mem_cons_self).add
+        (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hm)) List.mem_cons_self
+      rw [bvpPartIneq_add_nonneg] at h3
+      have hnn_w : (Ineq.nonneg i₀).maxWeight = 1 := by
+        rw [Ineq.maxWeight, Ineq.bound_nonneg]
+        simp [Ineq.maxCoeff, Ineq.coeff_nonneg]
+      have hW_s : ((2 ^ k) • Ineq.nonneg i₀).maxWeight ≤ 2 ^ n := by
+        rw [Ineq.maxWeight_nsmul, hnn_w, mul_one]
+        exact Nat.pow_le_pow_right (by omega) (by omega)
       refine ⟨_, h3, List.mem_cons_self, by simp only [List.length_cons]; omega, ?_⟩
       rw [CuttingPlanes.maxWeight_cons, CuttingPlanes.maxWeight_cons, CuttingPlanes.maxWeight_cons]
-      have hW_p : (partIneq (k + 1)).maxWeight ≤ 2 ^ n := by
-        rw [Ineq.maxWeight_le_iff]
-        refine ⟨fun i => ?_, by simpa [partIneq] using Nat.one_le_two_pow⟩
-        simp only [partIneq, Finsupp.equivFunOnFinite_symm_apply_apply]
-        split_ifs
-        · simp
-        · simp only [Int.natAbs_neg, Int.natAbs_pow, show (2 : ℤ).natAbs = 2 by rfl]
-          exact Nat.pow_le_pow_right (by omega) i.isLt.le
-      have hW_s : ((2 ^ k) • Ineq.nonneg i₀).maxWeight ≤ 2 ^ n := by
-        rw [Ineq.maxWeight_nsmul]
-        have : (Ineq.nonneg i₀).maxWeight = 1 := by
-          rw [Ineq.maxWeight, Ineq.bound_nonneg]; simp [Ineq.maxCoeff, Ineq.coeff_nonneg]
-        rw [this, mul_one]
-        exact Nat.pow_le_pow_right (by omega) (by omega)
-      have hW_nn : (Ineq.nonneg i₀).maxWeight ≤ 2 ^ n := by
-        rw [Ineq.maxWeight_le_iff]
-        refine ⟨fun i => ?_, by simp⟩
-        rw [Ineq.coeff_nonneg, Finsupp.single_apply]
-        split_ifs
-        · simpa using Nat.one_le_two_pow
-        · simp
-      exact max_le hW_p (max_le hW_s (max_le hW_nn hW))
+      exact max_le (bvpPartIneq_maxWeight_le n (k + 1))
+        (max_le hW_s (max_le (hnn_w ▸ Nat.one_le_two_pow) hW))
   obtain ⟨ls, hls, hm, hlen, hW⟩ := hbuild n le_rfl
-  have hcontra : partIneq n = Ineq.contra := by
+  have hcontra : bvpPartIneq n n = Ineq.contra := by
     ext i
-    · simp [partIneq]
+    · simp [bvpPartIneq]
     · rfl
-  rw [hcontra] at hm
-  refine ⟨ls, hls, hm, ?_⟩
   have hbs := CuttingPlanes.bitSize_le_of_bounds (CuttingPlanes.maxSupport_le_fintype ls) hW
   rw [Fintype.card_fin, Nat.log_pow (by omega : 1 < 2)] at hbs
-  exact hbs.trans (Nat.mul_le_mul_right _ hlen)
+  exact ⟨ls, hls, hcontra ▸ hm, hbs.trans (Nat.mul_le_mul_right _ hlen)⟩
 
 /-- **Unconditional Coefficient-Cost Non-Simulation `CP ≰ Res(lin_ℚ)` on `BVP_0(n)`:**
 Cutting Planes refutes `BVP_0(n)` at coefficient cost `O(n ^ 3)` (`refutableInBitSize_bvp`). Every

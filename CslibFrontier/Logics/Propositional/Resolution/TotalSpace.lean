@@ -13,7 +13,6 @@ public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Logics.Propositional.Resolution.PigeonholeSpace
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -187,34 +186,17 @@ theorem varSpace_le_totalSpace (M : Finset (Clause V)) : varSpace M ≤ totalSpa
 
 /-- Clause count is at most `totalSpace M + 1` (since only the empty clause has width `0`). -/
 theorem card_le_totalSpace_add_one (M : Finset (Clause V)) : M.card ≤ totalSpace M + 1 := by
-  let nz : Finset (Clause V) := M.filter fun c : Clause V => c ≠ []
-  have hle : M.card ≤ nz.card + 1 := by
-    by_cases hnil : [] ∈ M
-    · have hun : M = insert [] nz := by
-        ext c
-        simp only [nz, Finset.mem_insert, Finset.mem_filter]
-        constructor
-        · intro hc
-          by_cases h : c = []
-          · exact Or.inl h
-          · exact Or.inr ⟨hc, h⟩
-        · rintro (rfl | ⟨hc, -⟩) <;> assumption
-      rw [hun]
-      exact Finset.card_insert_le _ _
-    · have heq : M = nz := by
-        ext c
-        simp only [nz, Finset.mem_filter]
-        exact ⟨fun hc => ⟨hc, fun h => hnil (h ▸ hc)⟩, And.left⟩
-      rw [heq]
-      exact Nat.le_succ _
-  have hnz : nz.card ≤ totalSpace M := by
-    calc nz.card = ∑ _ ∈ nz, 1 := by simp
-      _ ≤ ∑ c ∈ nz, Clause.width c := Finset.sum_le_sum fun c hc => by
-        obtain ⟨_, hne⟩ := Finset.mem_filter.1 hc
-        obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil c hne
-        exact Finset.one_le_card.2 ⟨l, List.mem_toFinset.2 hl⟩
-      _ ≤ ∑ c ∈ M, Clause.width c := Finset.sum_le_sum_of_subset (Finset.filter_subset _ M)
-  omega
+  let nz : Finset (Clause V) := M.filter (· ≠ [])
+  have hsub : M ⊆ insert [] nz := fun c hc => by
+    simp only [nz, Finset.mem_insert, Finset.mem_filter]
+    grind
+  have hnz : nz.card ≤ totalSpace M := calc
+    nz.card = ∑ _ ∈ nz, 1 := by simp
+    _ ≤ ∑ c ∈ nz, Clause.width c := Finset.sum_le_sum fun c hc => by
+      obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil c (Finset.mem_filter.1 hc).2
+      exact Finset.one_le_card.2 ⟨l, List.mem_toFinset.2 hl⟩
+    _ ≤ totalSpace M := Finset.sum_le_sum_of_subset (Finset.filter_subset _ M)
+  finset_card [hsub, hnz]
 
 /-- Configuration-style resolution from `φ` in variable space at most `s`. -/
 def varConfigLTS (φ : CNF V) (s : ℕ) : LTS (Finset (Clause V)) (ConfigMove V) where
@@ -324,28 +306,26 @@ theorem RefutableInTotalSpace.refutableInWideSpace (h : φ.RefutableInTotalSpace
       _ ≤ totalSpace A := Finset.sum_le_sum_of_subset (Finset.filter_subset _ A)
   exact (Nat.le_div_iff_mul_le (Nat.succ_pos m)).2 (by rw [mul_comm]; exact hmul.trans hA)
 
-/-- Helper: replaying a proof `ls` reaches `ls.toFinset` while preserving variable-space and
-total-space bounds `varSpace ls.toFinset` and `totalSpace ls.toFinset`. -/
+/-- Helper: replaying a proof `ls` reaches `ls.toFinset` while preserving total-space bound
+`totalSpace ls.toFinset`. -/
 private theorem exists_totalConfigLTS_mTr_toFinset {ls : List (Clause V)} (h : φ.IsProof ls) :
     ∃ ms, (φ.totalConfigLTS (totalSpace ls.toFinset)).MTr ∅ ms ls.toFinset := by
+  have lift {ms : List (ConfigMove V)} {ls' : List (Clause V)} {c : Clause V} {mv : ConfigMove V}
+      (hms : (φ.totalConfigLTS (totalSpace ls'.toFinset)).MTr ∅ ms ls'.toFinset)
+      (hstep : φ.ConfigStep ls'.toFinset mv (insert c ls'.toFinset)) :
+      ∃ ms', (φ.totalConfigLTS (totalSpace (c :: ls').toFinset)).MTr ∅ ms' (c :: ls').toFinset :=
+    ⟨ms ++ [mv],
+      (configStep_mTr_mono (fun _ hA => hA.trans <| totalSpace_mono <|
+        List.toFinset_cons (a := c) ▸ Finset.subset_insert c ls'.toFinset) hms).stepR _
+        ⟨List.toFinset_cons (a := c) ▸ hstep, le_rfl⟩⟩
   induction h with
   | nil => exact ⟨[], .refl⟩
-  | @mem ls' c _ hc ih =>
-    obtain ⟨ms, hms⟩ := ih
-    have hmono := configStep_mTr_mono (Q := fun A => totalSpace A ≤ totalSpace (c :: ls').toFinset)
-      (fun _ hA => hA.trans (totalSpace_mono (by
-        rw [List.toFinset_cons]; exact Finset.subset_insert _ _))) hms
-    exact ⟨ms ++ [.download c], hmono.stepR _
-      ⟨List.toFinset_cons (a := c) ▸ ConfigStep.download hc, le_rfl⟩⟩
-  | @resolvent ls' c₁ c₂ v _ h₁ h₂ hv₁ hv₂ ih =>
-    obtain ⟨ms, hms⟩ := ih
-    have hmono := configStep_mTr_mono
-      (Q := fun A => totalSpace A ≤ totalSpace (c₁.resolvent c₂ v :: ls').toFinset)
-      (fun _ hA => hA.trans (totalSpace_mono (by
-        rw [List.toFinset_cons]; exact Finset.subset_insert _ _))) hms
-    exact ⟨ms ++ [.infer c₁ c₂ v], hmono.stepR _
-      ⟨List.toFinset_cons (a := c₁.resolvent c₂ v) ▸
-        ConfigStep.infer v (List.mem_toFinset.2 h₁) (List.mem_toFinset.2 h₂) hv₁ hv₂, le_rfl⟩⟩
+  | mem _ hc ih =>
+    obtain ⟨_, hms⟩ := ih
+    exact lift hms (ConfigStep.download hc)
+  | resolvent v _ h₁ h₂ hv₁ hv₂ ih =>
+    obtain ⟨_, hms⟩ := ih
+    exact lift hms (ConfigStep.infer v (List.mem_toFinset.2 h₁) (List.mem_toFinset.2 h₂) hv₁ hv₂)
 
 /-- **Completeness of total space**: every unsatisfiable formula is refutable in some total space
 (bounded by `w * s` for any width-`w`, size-`s` refutation). -/
@@ -387,6 +367,27 @@ equivalently `c.eval σ = true` for `c ∈ M`. -/
 private def AllEvalTrue (σ : V → Bool) (M : Finset (Clause V)) : Prop :=
   ∀ c ∈ M, c.eval σ = true
 
+private theorem configVars_insert (c : Clause V) (A : Finset (Clause V)) :
+    configVars (insert c A) = clauseVars c ∪ configVars A := by
+  simp [configVars]
+
+private theorem configVars_insert_resolvent {A : Finset (Clause V)} {c₁ c₂ : Clause V} {v : V}
+    (h₁ : c₁ ∈ A) (h₂ : c₂ ∈ A) :
+    configVars (insert (c₁.resolvent c₂ v) A) = configVars A :=
+  Finset.Subset.antisymm
+    (by
+      rw [configVars_insert]
+      exact Finset.union_subset ((clauseVars_resolvent_subset c₁ c₂ v).trans
+        (Finset.union_subset (clauseVars_subset_configVars h₁) (clauseVars_subset_configVars h₂)))
+        subset_rfl)
+    (Finset.biUnion_subset_biUnion_of_subset_left _ (Finset.subset_insert _ _))
+
+private theorem eval_eq_true_of_not_falsifies {σ : V → Bool} {d : Finset V} {c : Clause V}
+    (hsub : clauseVars c ⊆ d) (h : ¬ Falsifies σ d c) : c.eval σ = true := by
+  simp only [Falsifies, not_forall, not_and, not_not] at h
+  obtain ⟨l, hl, hσl⟩ := h
+  exact (Clause.eval_eq_true_iff σ c).2 ⟨l, hl, hσl (hsub (fst_mem_clauseVars hl))⟩
+
 /-- **Duplicator strategies give variable-space lower bounds**: if Duplicator wins the
 `p`-pebble game on `φ` and `φ` is refutable in variable space `s`, then `p + 1 ≤ s`. This holds
 for arbitrary CNFs without any clause-width restriction. -/
@@ -409,9 +410,7 @@ theorem DuplicatorStrategy.add_one_le_of_refutableInVarSpace {p s : ℕ}
       | download hc =>
         rename_i c
         have hexp : configVars (insert c A) = configVars A ∪ (clauseVars c \ configVars A) := by
-          ext v
-          simp only [configVars, Finset.biUnion_insert, Finset.mem_union, Finset.mem_sdiff]
-          tauto
+          rw [configVars_insert, Finset.union_comm, Finset.union_sdiff_self_eq_union]
         have hdisj : #(configVars A) + #(clauseVars c \ configVars A) ≤ p := by
           dsimp only [varSpace] at hvs
           finset_card
@@ -419,33 +418,21 @@ theorem DuplicatorStrategy.add_one_le_of_refutableInVarSpace {p s : ℕ}
         rw [← hexp] at hτ
         refine ⟨τ, hτ, fun d hd => ?_⟩
         rcases Finset.mem_insert.1 hd with rfl | hd
-        · by_contra hf
-          have hbf : d.eval τ = false := Bool.eq_false_iff.2 hf
-          refine S.not_falsifies hτ d hc fun l hl => ⟨clauseVars_subset_configVars
-            (Finset.mem_insert_self d A) (fst_mem_clauseVars hl), fun he => ?_⟩
-          exact Bool.noConfusion (hbf.symm.trans ((Clause.eval_eq_true_iff τ d).2 ⟨l, hl, he⟩))
+        · exact eval_eq_true_of_not_falsifies
+            (clauseVars_subset_configVars (Finset.mem_insert_self d A)) (S.not_falsifies hτ d hc)
         · obtain ⟨l, hl, htl⟩ := (Clause.eval_eq_true_iff σ d).1 (hsat d hd)
           exact (Clause.eval_eq_true_iff τ d).2
             ⟨l, hl, (hag l.1 (clauseVars_subset_configVars hd (fst_mem_clauseVars hl))).trans htl⟩
       | infer v h₁ h₂ _hv₁ _hv₂ =>
         rename_i c₁ c₂
-        have heq : configVars (insert (c₁.resolvent c₂ v) A) = configVars A := by
-          apply Finset.Subset.antisymm
-          · refine Finset.biUnion_subset.2 fun d hd => ?_
-            rcases Finset.mem_insert.1 hd with rfl | hd
-            · exact (clauseVars_resolvent_subset c₁ c₂ v).trans (Finset.union_subset
-                (clauseVars_subset_configVars h₁) (clauseVars_subset_configVars h₂))
-            · exact clauseVars_subset_configVars hd
-          · exact Finset.biUnion_subset_biUnion_of_subset_left _ (Finset.subset_insert _ _)
-        refine ⟨σ, by rwa [heq], fun d hd => ?_⟩
+        refine ⟨σ, by rwa [configVars_insert_resolvent h₁ h₂], fun d hd => ?_⟩
         rcases Finset.mem_insert.1 hd with rfl | hd
         · exact Clause.eval_resolvent v (hsat c₁ h₁) (hsat c₂ h₂)
         · exact hsat d hd
       | erase c =>
-        have hsub : configVars (A.erase c) ⊆ configVars A :=
-          Finset.biUnion_subset_biUnion_of_subset_left _ (Finset.erase_subset _ _)
-        exact ⟨σ, S.restrict hσ hsub, fun d hd => hsat d (Finset.mem_of_mem_erase hd)⟩
-  obtain ⟨σ₀, d₀, hσ₀⟩ := S.nonempty
+        exact ⟨σ, S.restrict hσ (Finset.biUnion_subset_biUnion_of_subset_left _
+          (Finset.erase_subset _ _)), fun d hd => hsat d (Finset.mem_of_mem_erase hd)⟩
+  obtain ⟨σ₀, _, hσ₀⟩ := S.nonempty
   obtain ⟨σ, -, hsat⟩ := hinv hM
     ⟨σ₀, by simpa [configVars] using S.restrict hσ₀ (Finset.empty_subset _), by simp [AllEvalTrue]⟩
   simpa using hsat [] hnil
@@ -467,16 +454,10 @@ private theorem RefutableInVarSpace.one_le (hφ : [] ∉ φ) {s : ℕ}
           rcases Finset.mem_insert.1 hA' with rfl | hcA
           exacts [absurd hc hφ, absurd hcA hA]
         | infer v h₁ _h₂ hv₁ _hv₂ =>
-          rename_i c₁ c₂
-          rcases Finset.mem_insert.1 hA' with heq | hcA
-          · have hv_mem : v ∈ configVars A :=
-              clauseVars_subset_configVars h₁ (fst_mem_clauseVars hv₁)
-            have hA1 : 1 ≤ varSpace A := Finset.one_le_card.2 ⟨v, hv_mem⟩
-            have hsub : configVars A ⊆ configVars (insert (c₁.resolvent c₂ v) A) :=
-              Finset.biUnion_subset_biUnion_of_subset_left _ (Finset.subset_insert _ _)
-            have hle : varSpace A ≤ varSpace (insert (c₁.resolvent c₂ v) A) :=
-              Finset.card_le_card hsub
-            exact (hA1.trans hle).trans htr_step.2
+          rcases Finset.mem_insert.1 hA' with _ | hcA
+          · have hA1 : 1 ≤ varSpace A :=
+              Finset.one_le_card.2 ⟨v, clauseVars_subset_configVars h₁ (fst_mem_clauseVars hv₁)⟩
+            exact (hA1.trans (varSpace_mono (Finset.subset_insert _ _))).trans htr_step.2
           · exact absurd hcA hA
         | erase _ => exact absurd (Finset.mem_of_mem_erase hA') hA
       · exact ih hA' hB
@@ -536,6 +517,31 @@ private def bigClauses (M : Finset (Clause V)) (m : ℕ) : Finset (Clause V) :=
 private def smallClauses (M : Finset (Clause V)) (m : ℕ) : Finset (Clause V) :=
   M.filter fun c => c.width ≤ m
 
+@[local simp, local grind =]
+private theorem mem_bigClauses {M : Finset (Clause V)} {m : ℕ} {c : Clause V} :
+    c ∈ bigClauses M m ↔ c ∈ M ∧ m < c.width :=
+  Finset.mem_filter
+
+@[local simp]
+private theorem mem_smallClauses {M : Finset (Clause V)} {m : ℕ} {c : Clause V} :
+    c ∈ smallClauses M m ↔ c ∈ M ∧ c.width ≤ m :=
+  Finset.mem_filter
+
+private theorem bigClauses_insert_of_gt {M : Finset (Clause V)} {m : ℕ} {c : Clause V}
+    (hm : m < c.width) : bigClauses (insert c M) m = insert c (bigClauses M m) := by
+  ext B
+  grind
+
+private theorem bigClauses_insert_of_le {M : Finset (Clause V)} {m : ℕ} {c : Clause V}
+    (hm : c.width ≤ m) : bigClauses (insert c M) m = bigClauses M m := by
+  ext B
+  grind
+
+private theorem bigClauses_erase_subset (M : Finset (Clause V)) (m : ℕ) (c : Clause V) :
+    bigClauses (M.erase c) m ⊆ bigClauses M m := by
+  intro B
+  grind
+
 /-- Convert an LTS run into an indexed sequence of configurations. -/
 private theorem mTr_to_path {State Label : Type*} {L : LTS State Label}
     {a b : State} {ms : List Label} (h : L.MTr a ms b) :
@@ -545,18 +551,10 @@ private theorem mTr_to_path {State Label : Type*} {L : LTS State Label}
   | refl => exact ⟨0, fun _ => _, rfl, rfl, fun i => Fin.elim0 i⟩
   | @stepL a m a' ms b hstep _ ih =>
     obtain ⟨T, cs, h0, hlast, htr⟩ := ih
-    refine ⟨T + 1, Fin.cons a cs, rfl, ?_, fun i => ?_⟩
-    · have hfl : Fin.last (T + 1) = (Fin.last T).succ := Fin.ext rfl
-      rw [hfl, Fin.cons_succ, hlast]
-    · refine Fin.cases ?_ ?_ i
-      · refine ⟨m, ?_⟩
-        have h0c : (0 : Fin (T + 1)).castSucc = 0 := Fin.ext rfl
-        rw [h0c, Fin.cons_zero, Fin.cons_succ, h0]
-        exact hstep
-      · intro j
-        have hcs : j.succ.castSucc = j.castSucc.succ := Fin.ext rfl
-        rw [hcs, Fin.cons_succ, Fin.cons_succ]
-        exact htr j
+    refine ⟨T + 1, Fin.cons a cs, rfl, by simpa [← Fin.succ_last] using hlast, fun i => ?_⟩
+    refine Fin.cases ⟨m, ?_⟩ (fun j => ?_) i
+    · simpa [h0] using hstep
+    · simpa [Fin.castSucc_succ] using htr j
 
 /-- Case split on `ConfigStep` preserving arbitrary configuration expressions without dependent
 elimination on indices. -/
@@ -590,23 +588,29 @@ private def WideFwdInv {φ : CNF V} {p T : ℕ} (S : DuplicatorStrategy φ p)
     d = clauseVars c₀ ∪ W ∧
     ∀ B ∈ bigClauses (cs ⟨i, Nat.lt_succ_of_le hi⟩) m, Satisfies σ d B
 
-/-- Extend `(σ', d')` by a variable set `e` covering a narrow clause `a ∈ cs k.castSucc`: either
-`a` becomes falsified (`WideBad` at `k`), or the extension satisfies some literal of `a`. -/
-private theorem wideSpace_check_small {φ : CNF V} {p m T : ℕ}
+/-- Witness a satisfied literal of `a ∈ cs k.castSucc` from `(σ', d')` extending `(σ, d)`:
+if `a` is narrow (`a.width ≤ m`), extend `(σ', d')` by `e` (failing only if `WideBad` holds at `k`);
+if `a` is wide (`m < a.width`), reuse the forward invariant `hsatBig` directly. -/
+private theorem wideSpace_witness_clause {φ : CNF V} {p m T : ℕ}
     {S : DuplicatorStrategy φ p} {cs : Fin (T + 1) → Finset (Clause V)}
-    {k : Fin T} {a : Clause V} (haM : a ∈ cs k.castSucc) (haw : a.width ≤ m)
-    {σ' : V → Bool} {d' e : Finset V} (hσ' : S.Mem σ' d')
-    (hsub : clauseVars a ⊆ d' ∪ e) (hbud : d'.card + e.card ≤ p) :
+    {k : Fin T} {a : Clause V} (haM : a ∈ cs k.castSucc)
+    {σ σ' : V → Bool} {d d' e : Finset V} (hσ' : S.Mem σ' d') (hext_σd' : Extends σ d σ' d')
+    (hsatBig : ∀ B ∈ bigClauses (cs k.castSucc) m, Satisfies σ d B)
+    (hsub : clauseVars a ⊆ d' ∪ e) (hbud : a.width ≤ m → d'.card + e.card ≤ p) :
     WideBad S cs m k.val ∨
-    ∃ τ : V → Bool, S.Mem τ (d' ∪ e) ∧ Extends σ' d' τ (d' ∪ e) ∧
-      ∃ l ∈ a, l.1 ∈ d' ∪ e ∧ τ l.1 = l.2 := by
-  obtain ⟨τ, hτ, hag⟩ := S.exists_extend_union hσ' e hbud
-  by_cases hfal : Falsifies τ (clauseVars a) a
-  · exact Or.inl ⟨k.isLt.le, a, Finset.mem_filter.2 ⟨haM, haw⟩, τ, S.restrict hτ hsub, hfal⟩
-  · simp only [Falsifies, not_forall, not_and, not_not] at hfal
-    obtain ⟨l, hl, hτl⟩ := hfal
-    have hl_var : l.1 ∈ clauseVars a := fst_mem_clauseVars hl
-    exact Or.inr ⟨τ, hτ, ⟨Finset.subset_union_left, hag⟩, l, hl, hsub hl_var, hτl hl_var⟩
+    ∃ (τ : V → Bool) (e' : Finset V), S.Mem τ e' ∧ Extends σ' d' τ e' ∧
+      ∃ l ∈ a, l.1 ∈ e' ∧ τ l.1 = l.2 := by
+  by_cases haw : a.width ≤ m
+  · obtain ⟨τ, hτ, hag⟩ := S.exists_extend_union hσ' e (hbud haw)
+    by_cases hfal : Falsifies τ (clauseVars a) a
+    · exact Or.inl ⟨k.isLt.le, a, mem_smallClauses.2 ⟨haM, haw⟩, τ, S.restrict hτ hsub, hfal⟩
+    · simp only [Falsifies, not_forall, not_and, not_not] at hfal
+      obtain ⟨l, hl, hτl⟩ := hfal
+      exact Or.inr ⟨τ, d' ∪ e, hτ, ⟨Finset.subset_union_left, hag⟩,
+        l, hl, hsub (fst_mem_clauseVars hl), hτl (fst_mem_clauseVars hl)⟩
+  · obtain ⟨l, hl, hld', hσ'l⟩ :=
+      (hsatBig a (mem_bigClauses.2 ⟨haM, not_le.1 haw⟩)).mono hext_σd'
+    exact Or.inr ⟨σ', d', hσ', Extends.refl _ _, l, hl, hld', hσ'l⟩
 
 /-- Forward step across an inference introducing a new wide resolvent `R = a₁.resolvent a₂ v`. -/
 private theorem wideSpace_step_big_infer {φ : CNF V} {p m s T : ℕ}
@@ -623,22 +627,12 @@ private theorem wideSpace_step_big_infer {φ : CNF V} {p m s T : ℕ}
   let R := a₁.resolvent a₂ v
   have hki : k.castSucc = ⟨k.val, Nat.lt_succ_of_le hiT⟩ := Fin.ext rfl
   have hks : k.succ = ⟨k.val + 1, Nat.lt_succ_of_le k.isLt⟩ := Fin.ext rfl
-  have hbig_ins : bigClauses (cs k.succ) m = insert R (bigClauses (cs k.castSucc) m) := by
-    ext B
-    dsimp only [R]
-    simp only [bigClauses, heq', Finset.mem_filter, Finset.mem_insert]
-    constructor
-    · rintro ⟨(rfl | hB), hBm⟩
-      · exact Or.inl rfl
-      · exact Or.inr ⟨hB, hBm⟩
-    · rintro (rfl | ⟨hB, hBm⟩)
-      · exact ⟨Or.inl rfl, hRbig.1⟩
-      · exact ⟨Or.inr hB, hBm⟩
-  have hRnmem : R ∉ bigClauses (cs k.castSucc) m := fun hR => hRbig.2 (Finset.mem_filter.1 hR).1
+  have hbig_ins : bigClauses (cs k.succ) m = insert R (bigClauses (cs k.castSucc) m) :=
+    heq' ▸ bigClauses_insert_of_gt hRbig.1
+  have hRnmem : R ∉ bigClauses (cs k.castSucc) m := fun hR => hRbig.2 (mem_bigClauses.1 hR).1
   have hbig_card : (bigClauses (cs k.castSucc) m).card + 1 ≤ s := by
     rwa [hbig_ins, Finset.card_insert_of_notMem hRnmem] at hwide_succ
-  have hd_budget : d.card ≤ m + (s - 1) := by
-    finset_card [card_clauseVars_le_width c₀, hki ▸ hW]
+  have hd_budget : d.card ≤ m + (s - 1) := by finset_card [card_clauseVars_le_width c₀, hki ▸ hW]
   have finish_with_lit : ∀ {τ : V → Bool} {e : Finset V},
       S.Mem τ e → Extends σ d τ e → ∀ {l : Literal V}, l ∈ R → l.1 ∈ e → τ l.1 = l.2 →
         WideFwdInv S cs m c₀ σ₀ (k.val + 1) := by
@@ -649,72 +643,41 @@ private theorem wideSpace_step_big_infer {φ : CNF V} {p m s T : ℕ}
     refine ⟨k.isLt, τ, clauseVars c₀ ∪ W', W',
       S.restrict hτ (Finset.union_subset (hext.1.trans hext_τ.1) hW'_sub),
       ⟨Finset.subset_union_left, fun x hx => (hext_τ.2 x (hext.1 hx)).trans (hext.2 x hx)⟩,
-      ?_, rfl, fun B hB => ?_⟩
-    · rw [← hks]
-      finset_card [hki ▸ hW]
-    · rw [← hks, hbig_ins, Finset.mem_insert] at hB
-      rcases hB with rfl | hB
-      · exact ⟨l, hlR, Finset.mem_union_right _ (Finset.mem_insert_self _ _), hτl⟩
-      · exact (hsatBig B (hki ▸ hB)).mono
-          ⟨hd_eq ▸ Finset.union_subset_union_right (Finset.subset_insert _ _), fun x hx =>
-            hext_τ.2 x hx⟩
-  -- Shared second-premise step once `τ₁ v = true` is witnessed on `d₁` with `d₁.card ≤ m + s`.
-  have resolve_second : ∀ {τ₁ : V → Bool} {d₁ : Finset V},
-      S.Mem τ₁ d₁ → Extends σ d τ₁ d₁ → v ∈ d₁ → τ₁ v = true → d₁.card ≤ m + s →
-        WideBad S cs m k.val ∨ WideFwdInv S cs m c₀ σ₀ (k.val + 1) := by
-    intro τ₁ d₁ hτ₁' hext_σd₁ hvd₁ hτ₁v hd₁_card
-    by_cases ha₂w : a₂.width ≤ m
-    · let rest := (clauseVars a₂).erase v
-      have hsub₂ : clauseVars a₂ ⊆ d₁ ∪ rest := fun x hx => by
-        by_cases hxv : x = v
-        · exact hxv ▸ Finset.mem_union_left _ hvd₁
-        · exact Finset.mem_union_right _ (Finset.mem_erase.2 ⟨hxv, hx⟩)
-      have hrest_card : rest.card + 1 ≤ m := by
-        have h1 : rest.card + 1 = (clauseVars a₂).card :=
-          Finset.card_erase_add_one (fst_mem_clauseVars hav₂)
-        exact h1.le.trans ((card_clauseVars_le_width a₂).trans ha₂w)
-      obtain hbad | ⟨τ₂, hτ₂, hext₂, l₂, hl₂, hl₂e, hτ₂l⟩ :=
-        wideSpace_check_small ha₂ ha₂w hτ₁' hsub₂ (by omega)
-      · exact Or.inl hbad
-      have hl₂_ne : l₂ ≠ (v, false) := by
-        rintro rfl
-        have htv : τ₂ v = τ₁ v := hext₂.2 v hvd₁
-        rw [hτ₁v] at htv
-        exact Bool.noConfusion (htv.symm.trans hτ₂l : true = false)
-      exact Or.inr (finish_with_lit hτ₂ (hext_σd₁.trans hext₂)
-        (Clause.mem_resolvent.2 (.inr ⟨hl₂, hl₂_ne⟩)) hl₂e hτ₂l)
-    · obtain ⟨l₂, hl₂, hl₂d, hσl₂⟩ :=
-        hsatBig a₂ (hki ▸ Finset.mem_filter.2 ⟨ha₂, not_le.1 ha₂w⟩)
-      have hl₂_ne : l₂ ≠ (v, false) := by
-        rintro rfl
-        have htv : τ₁ v = σ v := hext_σd₁.2 v hl₂d
-        rw [hτ₁v] at htv
-        dsimp only at hσl₂
-        exact Bool.noConfusion (htv.trans hσl₂ : true = false)
-      exact Or.inr (finish_with_lit hσ (Extends.refl σ d)
-        (Clause.mem_resolvent.2 (.inr ⟨hl₂, hl₂_ne⟩)) hl₂d hσl₂)
-  by_cases ha₁w : a₁.width ≤ m
-  · obtain hbad | ⟨τ₁, hτ₁, hext₁, l₁, hl₁, hl₁e, hτ₁l⟩ :=
-      wideSpace_check_small ha₁ ha₁w hσ Finset.subset_union_right
-        ((Nat.add_le_add hd_budget (card_clauseVars_le_width a₁)).trans (by omega))
+      by rw [← hks]; finset_card [hki ▸ hW], rfl, fun B hB => ?_⟩
+    rw [← hks, hbig_ins, Finset.mem_insert] at hB
+    rcases hB with rfl | hB
+    · exact ⟨l, hlR, Finset.mem_union_right _ (Finset.mem_insert_self _ _), hτl⟩
+    · exact (hsatBig B (hki ▸ hB)).mono
+        ⟨hd_eq ▸ Finset.union_subset_union_right (Finset.subset_insert _ _), fun x hx =>
+          hext_τ.2 x hx⟩
+  obtain hbad | ⟨τ₁, e₁, hτ₁, hext₁, l₁, hl₁, hl₁e, hτ₁l⟩ :=
+    wideSpace_witness_clause ha₁ hσ (Extends.refl σ d) (hki ▸ hsatBig) Finset.subset_union_right
+      fun ha₁w => (Nat.add_le_add hd_budget (card_clauseVars_le_width a₁)).trans (by omega)
+  · exact Or.inl hbad
+  by_cases hl₁v : l₁ = (v, true)
+  · subst hl₁v
+    let d₁ : Finset V := insert v d
+    have hτ₁' : S.Mem τ₁ d₁ := S.restrict hτ₁ (Finset.insert_subset hl₁e hext₁.1)
+    have hext_σd₁ : Extends σ d τ₁ d₁ := ⟨Finset.subset_insert _ _, fun x hx => hext₁.2 x hx⟩
+    have hsub₂ : clauseVars a₂ ⊆ d₁ ∪ (clauseVars a₂).erase v := by
+      intro x hx; by_cases hxv : x = v <;> simp [d₁, hxv, hx]
+    obtain hbad | ⟨τ₂, e₂, hτ₂, hext₂, l₂, hl₂, hl₂e, hτ₂l⟩ :=
+      wideSpace_witness_clause ha₂ hτ₁' hext_σd₁ (hki ▸ hsatBig) hsub₂ fun ha₂w => by
+        have h1 : ((clauseVars a₂).erase v).card + 1 ≤ m :=
+          (Finset.card_erase_add_one (fst_mem_clauseVars hav₂)).le.trans
+            ((card_clauseVars_le_width a₂).trans ha₂w)
+        have h2 : d₁.card ≤ d.card + 1 := Finset.card_insert_le _ _
+        omega
     · exact Or.inl hbad
-    by_cases hl₁v : l₁ = (v, true)
-    · subst hl₁v
-      let d₁ : Finset V := insert v d
-      have hd₁_sub : d₁ ⊆ d ∪ clauseVars a₁ :=
-        Finset.insert_subset (Finset.mem_union_right _ (fst_mem_clauseVars hl₁))
-          Finset.subset_union_left
-      exact resolve_second (S.restrict hτ₁ hd₁_sub)
-        ⟨Finset.subset_insert _ _, fun x hx => hext₁.2 x hx⟩
-        (Finset.mem_insert_self _ _) hτ₁l ((Finset.card_insert_le _ _).trans (by omega))
-    · exact Or.inr (finish_with_lit hτ₁ hext₁
-        (Clause.mem_resolvent.2 (.inl ⟨hl₁, hl₁v⟩)) hl₁e hτ₁l)
-  · obtain ⟨l₁, hl₁, hl₁d, hσl₁⟩ := hsatBig a₁ (hki ▸ Finset.mem_filter.2 ⟨ha₁, not_le.1 ha₁w⟩)
-    by_cases hl₁v : l₁ = (v, true)
-    · subst hl₁v
-      exact resolve_second hσ (Extends.refl σ d) hl₁d hσl₁ (by omega)
-    · exact Or.inr (finish_with_lit hσ (Extends.refl σ d)
-        (Clause.mem_resolvent.2 (.inl ⟨hl₁, hl₁v⟩)) hl₁d hσl₁)
+    have hl₂_ne : l₂ ≠ (v, false) := by
+      rintro rfl
+      have htv : τ₂ v = τ₁ v := hext₂.2 v (Finset.mem_insert_self _ _)
+      rw [hτ₁l] at htv
+      exact Bool.noConfusion (htv.symm.trans hτ₂l)
+    exact Or.inr (finish_with_lit hτ₂ (hext_σd₁.trans hext₂)
+      (Clause.mem_resolvent.2 (.inr ⟨hl₂, hl₂_ne⟩)) hl₂e hτ₂l)
+  · exact Or.inr (finish_with_lit hτ₁ hext₁
+      (Clause.mem_resolvent.2 (.inl ⟨hl₁, hl₁v⟩)) hl₁e hτ₁l)
 
 /-- Advance `WideFwdInv` across a single transition `cs k.castSucc → cs k.succ`. -/
 private theorem wideSpace_fwd_step {φ : CNF V} {p m s T : ℕ}
@@ -731,45 +694,50 @@ private theorem wideSpace_fwd_step {φ : CNF V} {p m s T : ℕ}
     obtain ⟨hiT, σ, d, W, hσ, hext, hW, hd_eq, hsatBig⟩ := hinv
     have hki : k.castSucc = ⟨k.val, Nat.lt_succ_of_le hiT⟩ := Fin.ext rfl
     have hks : k.succ = ⟨k.val + 1, Nat.lt_succ_of_le k.isLt⟩ := Fin.ext rfl
-    refine ⟨k.isLt, σ, d, W, hσ, hext, ?_, hd_eq, fun B hB => ?_⟩
-    · rw [← hks, hbig_eq, hki]
-      exact hW
-    · rw [← hks, hbig_eq, hki] at hB
-      exact hsatBig B hB
+    exact ⟨k.isLt, σ, d, W, hσ, hext, by rwa [← hks, hbig_eq, hki], hd_eq,
+      fun B hB => hsatBig B (by rwa [← hks, hbig_eq, hki] at hB)⟩
   rcases configStep_cases hstep' with
-    ⟨A, hA, heq'⟩ | ⟨a₁, ha₁, a₂, ha₂, v, _hav₁, hav₂, heq'⟩ | ⟨_B_er, heq'⟩
-  · refine Or.inr (preserve ?_)
-    ext B
-    simp only [bigClauses, heq', Finset.mem_filter, Finset.mem_insert]
-    exact ⟨fun ⟨hB, hBm⟩ => ⟨hB.resolve_left fun h => absurd (hm B (h ▸ hA)) (not_le.2 hBm), hBm⟩,
-      fun ⟨hB, hBm⟩ => ⟨Or.inr hB, hBm⟩⟩
+    ⟨A, hA, heq'⟩ | ⟨a₁, ha₁, a₂, ha₂, v, _hav₁, hav₂, heq'⟩ | ⟨B_er, heq'⟩
+  · exact Or.inr (preserve (heq' ▸ bigClauses_insert_of_le (hm A hA)))
   · by_cases hRbig : m < (a₁.resolvent a₂ v).width ∧ a₁.resolvent a₂ v ∉ cs k.castSucc
     · exact wideSpace_step_big_infer hp hc₀w hwide' ha₁ ha₂ hav₂ heq' hRbig hinv
     · refine Or.inr (preserve ?_)
-      ext B
-      simp only [bigClauses, heq', Finset.mem_filter, Finset.mem_insert]
-      exact ⟨fun ⟨hB, hBm⟩ => ⟨hB.elim (fun h => of_not_not fun hn => hRbig ⟨h ▸ hBm, h ▸ hn⟩) id,
-        hBm⟩, fun ⟨hB, hBm⟩ => ⟨Or.inr hB, hBm⟩⟩
-  · obtain ⟨hiT, σ, d, W, hσ, hext, hW, hd_eq, hsatBig⟩ := hinv
+      rcases not_and_or.1 hRbig with hw | hmem
+      · exact heq' ▸ bigClauses_insert_of_le (not_lt.1 hw)
+      · rw [heq', Finset.insert_eq_of_mem (not_not.1 hmem)]
+  · obtain ⟨hiT, σ, d, W, hσ, hext, -, -, hsatBig⟩ := hinv
     have hki : k.castSucc = ⟨k.val, Nat.lt_succ_of_le hiT⟩ := Fin.ext rfl
     have hks : k.succ = ⟨k.val + 1, Nat.lt_succ_of_le k.isLt⟩ := Fin.ext rfl
-    have hsub_big : bigClauses (cs k.succ) m ⊆ bigClauses (cs k.castSucc) m := fun B hB => by
-      simp only [bigClauses, heq', Finset.mem_filter] at hB ⊢
-      exact ⟨Finset.mem_of_mem_erase hB.1, hB.2⟩
     have hsat' : ∀ B ∈ bigClauses (cs k.succ) m, Satisfies σ d B :=
-      fun B hB => hsatBig B (hki ▸ hsub_big hB)
+      fun B hB => hsatBig B (hki ▸ (heq' ▸ bigClauses_erase_subset _ m B_er) hB)
     choose l hlB hl_in hl_eq using fun B : {B // B ∈ bigClauses (cs k.succ) m} =>
       hsat' B.val B.property
     let W' : Finset V := (bigClauses (cs k.succ) m).attach.image fun B => (l B).1
-    have hW'_sub : W' ⊆ d := Finset.image_subset_iff.2 fun B _ => hl_in B
-    have hW'_card : W'.card ≤ (bigClauses (cs k.succ) m).card :=
-      Finset.card_image_le.trans_eq Finset.card_attach
     refine Or.inr ⟨k.isLt, σ, clauseVars c₀ ∪ W', W',
-      S.restrict hσ (Finset.union_subset hext.1 hW'_sub),
-      ⟨Finset.subset_union_left, fun x hx => hext.2 x hx⟩, hks ▸ hW'_card, rfl, fun B hB => ?_⟩
+      S.restrict hσ (Finset.union_subset hext.1 (Finset.image_subset_iff.2 fun B _ => hl_in B)),
+      ⟨Finset.subset_union_left, fun x hx => hext.2 x hx⟩,
+      hks ▸ (Finset.card_image_le.trans_eq Finset.card_attach), rfl, fun B hB => ?_⟩
     let B' : {B // B ∈ bigClauses (cs k.succ) m} := ⟨B, hks.symm ▸ hB⟩
     exact ⟨l B', hlB B', Finset.mem_union_right _
       (Finset.mem_image_of_mem _ (Finset.mem_attach _ B')), hl_eq B'⟩
+
+/-- Iterate `wideSpace_fwd_step` from step `0` up to `n ≤ T`: either `WideBad` occurs strictly
+before `n`, or `WideFwdInv` holds at `n`. -/
+private theorem wideSpace_fwd_run {φ : CNF V} {p m s T : ℕ}
+    {S : DuplicatorStrategy φ p} {cs : Fin (T + 1) → Finset (Clause V)}
+    {c₀ : Clause V} {σ₀ : V → Bool} (hm : ∀ c ∈ φ, c.width ≤ m)
+    (hp : 2 * m + s < p) (hcs0 : cs 0 = ∅) (hc₀w : c₀.width ≤ m) (hσ₀ : S.Mem σ₀ (clauseVars c₀))
+    (htr : ∀ i : Fin T, ∃ mv, (wideClauseConfigLTS φ m s).Tr (cs i.castSucc) mv (cs i.succ)) :
+    ∀ n ≤ T, (∃ i' < n, WideBad S cs m i') ∨ WideFwdInv S cs m c₀ σ₀ n
+  | 0, _ => Or.inr ⟨Nat.zero_le T, σ₀, clauseVars c₀, ∅, hσ₀, Extends.refl _ _,
+      by simp, by simp, fun B hB => by simp [hcs0] at hB⟩
+  | n + 1, hn => by
+    obtain hbad | hinv := wideSpace_fwd_run hm hp hcs0 hc₀w hσ₀ htr n (by omega)
+    · obtain ⟨i', hi', hbi'⟩ := hbad
+      exact Or.inl ⟨i', by omega, hbi'⟩
+    · obtain hbad | hinv' := wideSpace_fwd_step hm hp hc₀w htr ⟨n, by omega⟩ hinv
+      · exact Or.inl ⟨n, Nat.lt_succ_self n, hbad⟩
+      · exact Or.inr hinv'
 
 /-- Backward descent step: a falsified narrow clause at step `j > 0` forces one at some `j' < j`. -/
 private theorem wideSpace_step_down {φ : CNF V} {p m s T : ℕ}
@@ -780,46 +748,26 @@ private theorem wideSpace_step_down {φ : CNF V} {p m s T : ℕ}
     {j : ℕ} (hjpos : 0 < j) (hbad : WideBad S cs m j) :
     ∃ j' < j, WideBad S cs m j' := by
   obtain ⟨hjT, c₀, hc₀, σ₀, hσ₀, hfal₀⟩ := hbad
-  have hc₀M : c₀ ∈ cs ⟨j, Nat.lt_succ_of_le hjT⟩ := (Finset.mem_filter.1 hc₀).1
-  have hc₀w : c₀.width ≤ m := (Finset.mem_filter.1 hc₀).2
+  obtain ⟨hc₀M, hc₀w⟩ := mem_smallClauses.1 hc₀
   let idxPrev : Fin T := ⟨j - 1, by omega⟩
   let iPrev : Fin (T + 1) := idxPrev.castSucc
   have hcur_eq : idxPrev.succ = ⟨j, Nat.lt_succ_of_le hjT⟩ :=
     Fin.ext (by simp [idxPrev]; omega)
   by_cases hprev_mem : c₀ ∈ cs iPrev
-  · exact ⟨j - 1, by omega, by omega, c₀, Finset.mem_filter.2 ⟨hprev_mem, hc₀w⟩, σ₀, hσ₀, hfal₀⟩
+  · exact ⟨j - 1, by omega, by omega, c₀, mem_smallClauses.2 ⟨hprev_mem, hc₀w⟩, σ₀, hσ₀, hfal₀⟩
   obtain ⟨mv, htr_last⟩ := htr idxPrev
-  have hstep_last := (wideClauseConfigLTS_tr.1 htr_last).1
-  change φ.ConfigStep (cs iPrev) mv (cs idxPrev.succ) at hstep_last
-  rw [hcur_eq] at hstep_last
+  have hstep_last : φ.ConfigStep (cs iPrev) mv (cs ⟨j, Nat.lt_succ_of_le hjT⟩) :=
+    hcur_eq ▸ (wideClauseConfigLTS_tr.1 htr_last).1
   rcases configStep_cases hstep_last with
     ⟨A, hA, heq_last⟩ | ⟨c₁, hp₁, c₂, hp₂, pv, _hpv₁, _hpv₂, heq_last⟩ | ⟨_, heq_last⟩
   · rw [heq_last] at hc₀M
     rcases Finset.mem_insert.1 hc₀M with rfl | hc₀A
-    · exact absurd hfal₀ (S.not_falsifies hσ₀ _ hA)
-    · exact absurd hc₀A hprev_mem
+    exacts [absurd hfal₀ (S.not_falsifies hσ₀ _ hA), absurd hc₀A hprev_mem]
   · rw [heq_last] at hc₀M
     rcases Finset.mem_insert.1 hc₀M with hres | hc₀A
-    · have hfwd : ∀ i ≤ j - 1,
-          (∃ i' < j, WideBad S cs m i') ∨ WideFwdInv S cs m c₀ σ₀ i := by
-        intro i
-        induction i with
-        | zero =>
-          intro _
-          refine Or.inr ⟨Nat.zero_le T, σ₀, clauseVars c₀, ∅, hσ₀, Extends.refl _ _,
-            by simp, by simp, fun B hB => ?_⟩
-          have : B ∈ cs 0 := (Finset.mem_filter.1 hB).1
-          rw [hcs0] at this
-          simp at this
-        | succ i ih =>
-          intro hi
-          obtain hbad' | hinv := ih (by omega)
-          · exact Or.inl hbad'
-          obtain hbad' | hinv' := wideSpace_fwd_step hm hp hc₀w htr ⟨i, by omega⟩ hinv
-          · exact Or.inl ⟨i, by omega, hbad'⟩
-          · exact Or.inr hinv'
-      obtain hbad' | ⟨hiT, σ, d, W, hσ, hext, hW, hd_eq, hsatBig⟩ := hfwd (j - 1) le_rfl
-      · exact hbad'
+    · obtain ⟨i', hi', hbi'⟩ | ⟨hiT, σ, d, W, hσ, hext, hW, hd_eq, hsatBig⟩ :=
+        wideSpace_fwd_run hm hp hcs0 hc₀w hσ₀ htr (j - 1) (by omega)
+      · exact ⟨i', by omega, hbi'⟩
       have hd_lt : d.card < p := by
         finset_card [card_clauseVars_le_width c₀, hwide ⟨j - 1, Nat.lt_succ_of_le hiT⟩]
       obtain ⟨τ, hag, hτ⟩ := S.extend hσ hd_lt pv
@@ -829,33 +777,24 @@ private theorem wideSpace_step_down {φ : CNF V} {p m s T : ℕ}
         fun B hB => (hsatBig B hB).mono ⟨Finset.subset_insert _ _, hag⟩
       have hstep_branch {a : Clause V} (haM : a ∈ cs iPrev) (b : Bool) (hτb : τ pv = !b)
           (hmem : ∀ l ∈ a, l ≠ (pv, b) → l ∈ c₀) : WideBad S cs m (j - 1) := by
+        have hfalse_lit : ∀ l ∈ a, τ l.1 ≠ l.2 := fun l hl => by
+          by_cases hlpv : l = (pv, b)
+          · subst hlpv; cases b <;> simp [hτb]
+          · have hlc₀ := hmem l hl hlpv
+            rw [hext_τ.2 l.1 (fst_mem_clauseVars hlc₀)]
+            exact (hfal₀ l hlc₀).2
         have haw : a.width ≤ m := by
           by_contra! hbig
-          obtain ⟨l, hl, _, hτl⟩ := hsat_big_τ a (Finset.mem_filter.2 ⟨haM, hbig⟩)
-          by_cases hlpv : l = (pv, b)
-          · subst hlpv
-            rw [hτb] at hτl
-            cases b <;> simp at hτl
-          · have hlc₀ := hmem l hl hlpv
-            have hfal_l := (hfal₀ l hlc₀).2
-            rw [← hext_τ.2 l.1 (fst_mem_clauseVars hlc₀)] at hfal_l
-            exact hfal_l hτl
+          obtain ⟨l, hl, _, hτl⟩ := hsat_big_τ a (mem_bigClauses.2 ⟨haM, hbig⟩)
+          exact hfalse_lit l hl hτl
         have hsub_a : clauseVars a ⊆ insert pv d := fun x hx => by
           obtain ⟨l, hl, rfl⟩ := Finset.mem_image.1 hx
           by_cases hlpv : l = (pv, b)
-          · subst hlpv
-            exact Finset.mem_insert_self _ _
+          · subst hlpv; exact Finset.mem_insert_self _ _
           · exact Finset.mem_insert_of_mem
               (hext.1 (fst_mem_clauseVars (hmem l (List.mem_toFinset.1 hl) hlpv)))
-        refine ⟨by omega, a, Finset.mem_filter.2 ⟨haM, haw⟩, τ, S.restrict hτ hsub_a,
-          fun l hl => ⟨fst_mem_clauseVars hl, ?_⟩⟩
-        by_cases hlpv : l = (pv, b)
-        · subst hlpv
-          simp [hτb]
-        · have hlc₀ := hmem l hl hlpv
-          have hfal_l := (hfal₀ l hlc₀).2
-          rwa [← hext.2 l.1 (fst_mem_clauseVars hlc₀),
-            ← hag l.1 (hext.1 (fst_mem_clauseVars hlc₀))] at hfal_l
+        exact ⟨by omega, a, mem_smallClauses.2 ⟨haM, haw⟩, τ, S.restrict hτ hsub_a,
+          fun l hl => ⟨fst_mem_clauseVars hl, hfalse_lit l hl⟩⟩
       cases hτpv : τ pv
       · exact ⟨j - 1, by omega, hstep_branch hp₁ true hτpv fun l hl hne =>
           hres ▸ Clause.mem_resolvent.2 (.inl ⟨hl, hne⟩)⟩
@@ -876,25 +815,19 @@ theorem DuplicatorStrategy.le_two_mul_add_of_refutableInWideSpace {p m s : ℕ}
   by_contra! hp
   obtain ⟨ms, M, hM, hnil⟩ := h
   obtain ⟨T, cs, hcs0, hcsLast, htr⟩ := mTr_to_path hM
-  have hwide : ∀ i : Fin (T + 1), (bigClauses (cs i) m).card ≤ s := fun i => by
-    refine Fin.cases ?_ ?_ i
-    · rw [hcs0, bigClauses, Finset.filter_empty]
-      simp
-    · intro k
-      obtain ⟨_, hstep⟩ := htr k
-      exact (wideClauseConfigLTS_tr.1 hstep).2
+  have hwide : ∀ i : Fin (T + 1), (bigClauses (cs i) m).card ≤ s := fun i =>
+    Fin.cases (by simp [hcs0, bigClauses])
+      (fun k => (wideClauseConfigLTS_tr.1 (htr k).choose_spec).2) i
   have hno_bad : ∀ j : ℕ, WideBad S cs m j → False := fun j =>
     Nat.strong_induction_on j fun j ih hbad => by
       obtain _ | j' := j
       · obtain ⟨_, c₀, hc₀, -⟩ := hbad
-        have hc₀0 : c₀ ∈ cs 0 := (Finset.mem_filter.1 hc₀).1
-        rw [hcs0] at hc₀0
-        simp at hc₀0
+        simp [hcs0] at hc₀
       · obtain ⟨k', hk', hbad'⟩ :=
           wideSpace_step_down hm hp hcs0 htr hwide (Nat.succ_pos j') hbad
         exact ih k' hk' hbad'
-  obtain ⟨σ_init, d_init, hσ_init⟩ := S.nonempty
-  refine hno_bad T ⟨le_rfl, [], Finset.mem_filter.2 ⟨hcsLast ▸ hnil, by simp⟩,
+  obtain ⟨σ_init, _, hσ_init⟩ := S.nonempty
+  refine hno_bad T ⟨le_rfl, [], mem_smallClauses.2 ⟨hcsLast ▸ hnil, by simp⟩,
     σ_init, by simpa [clauseVars] using S.restrict hσ_init (Finset.empty_subset _),
     falsifies_nil _ _⟩
 
@@ -905,13 +838,35 @@ refutation of width at most `2 * m + s`. -/
 theorem RefutableInWideSpace.refutableInWidth {k m s : ℕ} (hk : ∀ c ∈ φ, c.width ≤ k)
     (hkm : k ≤ m) (h : φ.RefutableInWideSpace m s) : φ.RefutableInWidth (2 * m + s) := by
   by_contra hw
-  have hnow : ∀ c ∈ φ, c.width ≠ 2 * m + s + 1 := fun c hc => by
-    have hcw := hk c hc
-    omega
-  have hstrat := DuplicatorStrategy.ofNotRefutableInWidth hnow hw
-  have hle := hstrat.le_two_mul_add_of_refutableInWideSpace
+  have hle := (DuplicatorStrategy.ofNotRefutableInWidth
+    (fun c hc => by have := hk c hc; omega) hw).le_two_mul_add_of_refutableInWideSpace
     (fun c hc => (hk c hc).trans hkm) h
   omega
+
+/-- Arithmetic core for Bonacina's quadratic total-space bound: writing `n = 4 * q + r` with
+`r < 4` gives `n ^ 2 ≤ 8 * ((q + 1) * (2 * q + r))`. -/
+private theorem sq_le_eight_mul_div_four {n : ℕ} :
+    n ^ 2 ≤ 8 * ((n / 4 + 1) * (2 * (n / 4) + n % 4)) := by
+  let q := n / 4
+  let r := n % 4
+  have hr : r * r ≤ 8 * r := Nat.mul_le_mul_right r (by omega)
+  have hdiv : n = 4 * q + r := by omega
+  calc n ^ 2 = 16 * q ^ 2 + 8 * q * r + r * r := by rw [hdiv]; ring
+    _ ≤ 16 * q ^ 2 + 8 * q * r + 16 * q + 8 * r := by omega
+    _ = 8 * ((q + 1) * (2 * q + r)) := by ring
+
+/-- Shared Markov-counting specialization of GKT Theorem 3.4 at width cutoff `m`. -/
+private theorem DuplicatorStrategy.sq_le_eight_mul_of_cutoff {k p t m n : ℕ}
+    (S : DuplicatorStrategy φ p) (hk : ∀ c ∈ φ, c.width ≤ k)
+    (h : φ.RefutableInTotalSpace t) (hkm : k ≤ m) (hqm : n / 4 ≤ m)
+    (hnp : 2 * (n / 4) + n % 4 ≤ p - 2 * m) : n ^ 2 ≤ 8 * t := by
+  have hwide := S.le_two_mul_add_of_refutableInWideSpace
+    (fun c hc => (hk c hc).trans hkm) (h.refutableInWideSpace m)
+  have hmul : (m + 1) * (p - 2 * m) ≤ t := by
+    have := (Nat.le_div_iff_mul_le (Nat.succ_pos m)).1 (Nat.sub_le_iff_le_add'.2 hwide)
+    rwa [mul_comm] at this
+  exact sq_le_eight_mul_div_four.trans
+    (Nat.mul_le_mul_left 8 ((Nat.mul_le_mul (by omega) hnp).trans hmul))
 
 /-- **Bonacina's quadratic total-space lower bound (Duplicator strategy form)** [Bonacina2016]
 [Galesi, Kołodziejczyk and Thapen, Corollary 3.5][GalesiKolodziejczykThapen2025]:
@@ -919,58 +874,15 @@ for every `k`-CNF `φ` with a `p`-pebble Duplicator strategy and every resolutio
 `φ` in total space `t`, `(p - 2 * k) ^ 2 ≤ 8 * t`. -/
 theorem DuplicatorStrategy.sub_two_mul_sq_le_eight_mul_totalSpace {k p t : ℕ}
     (S : DuplicatorStrategy φ p) (hk : ∀ c ∈ φ, c.width ≤ k)
-    (h : φ.RefutableInTotalSpace t) : (p - 2 * k) ^ 2 ≤ 8 * t := by
-  by_cases hle : p ≤ 2 * k
-  · have : p - 2 * k = 0 := Nat.sub_eq_zero_of_le hle
-    simp [this]
-  have hrem_pos : 0 < p - 2 * k := by omega
-  let q := (p - 2 * k) / 4
-  let r := (p - 2 * k) % 4
-  have hqr : p - 2 * k = 4 * q + r := by omega
-  have hr : r < 4 := Nat.mod_lt _ (by omega)
-  let m := k + q
-  have hwide := S.le_two_mul_add_of_refutableInWideSpace
-    (fun c hc => (hk c hc).trans (Nat.le_add_right k q)) (h.refutableInWideSpace m)
-  have hdiv : p - 2 * m ≤ t / (m + 1) := by
-    have : 2 * m + t / (m + 1) = 2 * k + 2 * q + t / (m + 1) := by omega
-    omega
-  have hmul : (m + 1) * (p - 2 * m) ≤ t := by
-    have := (Nat.le_div_iff_mul_le (Nat.succ_pos m)).1 hdiv
-    rw [mul_comm] at this
-    exact this
-  have hqm : q + 1 ≤ m + 1 := by omega
-  have hpm : p - 2 * m = 2 * q + r := by omega
-  have hprod : (q + 1) * (2 * q + r) ≤ t :=
-    (Nat.mul_le_mul_right _ hqm).trans (hpm ▸ hmul)
-  have hr_cases : (p - 2 * k) ^ 2 ≤ 8 * ((q + 1) * (2 * q + r)) := by
-    rw [hqr]
-    rcases (show r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 by omega) with h | h | h | h <;>
-      · rw [h]; nlinarith
-  exact hr_cases.trans (Nat.mul_le_mul_left 8 hprod)
+    (h : φ.RefutableInTotalSpace t) : (p - 2 * k) ^ 2 ≤ 8 * t :=
+  S.sq_le_eight_mul_of_cutoff hk h (Nat.le_add_right k _) (Nat.le_add_left _ k) (by omega)
 
 /-- **Bonacina's quadratic total-space lower bound (`p ^ 2 ≤ 8 * t` for `4 * k ≤ p`)**
 [Bonacina2016] [Galesi, Kołodziejczyk and Thapen, Corollary 3.5][GalesiKolodziejczykThapen2025]. -/
 theorem DuplicatorStrategy.sq_le_eight_mul_totalSpace {k p t : ℕ}
     (S : DuplicatorStrategy φ p) (hk : ∀ c ∈ φ, c.width ≤ k) (hpk : 4 * k ≤ p)
-    (h : φ.RefutableInTotalSpace t) : p ^ 2 ≤ 8 * t := by
-  let q := p / 4
-  let r := p % 4
-  have hqr : p = 4 * q + r := by omega
-  have hr : r < 4 := Nat.mod_lt _ (by omega)
-  have hkq : k ≤ q := by omega
-  have hwide := S.le_two_mul_add_of_refutableInWideSpace
-    (fun c hc => (hk c hc).trans hkq) (h.refutableInWideSpace q)
-  have hmul : (q + 1) * (p - 2 * q) ≤ t := by
-    have := (Nat.le_div_iff_mul_le (Nat.succ_pos q)).1 (by omega : p - 2 * q ≤ t / (q + 1))
-    rw [mul_comm] at this
-    exact this
-  have hr_cases : p ^ 2 ≤ 8 * ((q + 1) * (2 * q + r)) := by
-    rw [hqr]
-    rcases (show r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 by omega) with h | h | h | h <;>
-      · rw [h]; nlinarith
-  have hpm : p - 2 * q = 2 * q + r := by omega
-  rw [← hpm] at hr_cases
-  exact hr_cases.trans (Nat.mul_le_mul_left 8 hmul)
+    (h : φ.RefutableInTotalSpace t) : p ^ 2 ≤ 8 * t :=
+  S.sq_le_eight_mul_of_cutoff hk h (by omega) le_rfl (by omega)
 
 /-- **Total space bounds resolution width (`Ω(w²)` total space)** [Bonacina][Bonacina2016]
 [Galesi, Kołodziejczyk and Thapen, Corollary 3.5][GalesiKolodziejczykThapen2025]: a `k`-CNF
@@ -978,13 +890,9 @@ refutable in total space `t` is refutable in width at most `2 * k + Nat.sqrt (8 
 theorem RefutableInTotalSpace.refutableInWidth {k t : ℕ} (hk : ∀ c ∈ φ, c.width ≤ k)
     (h : φ.RefutableInTotalSpace t) : φ.RefutableInWidth (2 * k + Nat.sqrt (8 * t)) := by
   by_contra hw
-  have hnow : ∀ c ∈ φ, c.width ≠ 2 * k + Nat.sqrt (8 * t) + 1 := fun c hc => by
-    have hcw := hk c hc
-    omega
-  have hstrat := DuplicatorStrategy.ofNotRefutableInWidth hnow hw
-  have hsq := hstrat.sub_two_mul_sq_le_eight_mul_totalSpace hk h
-  have heq : 2 * k + Nat.sqrt (8 * t) + 1 - 2 * k = Nat.sqrt (8 * t) + 1 := by omega
-  rw [heq] at hsq
+  have hsq := (DuplicatorStrategy.ofNotRefutableInWidth
+    (fun c hc => by have := hk c hc; omega) hw).sub_two_mul_sq_le_eight_mul_totalSpace hk h
+  rw [show 2 * k + Nat.sqrt (8 * t) + 1 - 2 * k = Nat.sqrt (8 * t) + 1 by omega] at hsq
   have hlt := Nat.lt_succ_sqrt' (8 * t)
   rw [Nat.succ_eq_add_one] at hlt
   omega
@@ -994,11 +902,9 @@ theorem RefutableInTotalSpace.refutableInWidth {k t : ℕ} (hk : ∀ c ∈ φ, c
 `4 * k ≤ w + 1`, any total-space-`t` refutation satisfies `(w + 1) ^ 2 ≤ 8 * t`. -/
 theorem RefutableInTotalSpace.sq_le_eight_mul_of_not_refutableInWidth {k w t : ℕ}
     (hk : ∀ c ∈ φ, c.width ≤ k) (hwk : 4 * k ≤ w + 1) (hw : ¬ φ.RefutableInWidth w)
-    (h : φ.RefutableInTotalSpace t) : (w + 1) ^ 2 ≤ 8 * t := by
-  have hnow : ∀ c ∈ φ, c.width ≠ w + 1 := fun c hc => by
-    have hcw := hk c hc
-    omega
-  exact (DuplicatorStrategy.ofNotRefutableInWidth hnow hw).sq_le_eight_mul_totalSpace hk hwk h
+    (h : φ.RefutableInTotalSpace t) : (w + 1) ^ 2 ≤ 8 * t :=
+  (DuplicatorStrategy.ofNotRefutableInWidth
+    (fun c hc => by have := hk c hc; omega) hw).sq_le_eight_mul_totalSpace hk hwk h
 
 end TotalSpaceLowerBounds
 

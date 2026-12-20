@@ -17,7 +17,6 @@ public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Logics.Propositional.DNF.ModelCount
 import CslibFrontier.Logics.Propositional.Frege.MatchingTree
 import Mathlib.Algebra.Order.Ring.Pow
-import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -249,37 +248,18 @@ theorem IsProof.termWidth_le {k : ℕ} {φ : CNF V} {ls : List (DNF V)} (h : IsP
     ∀ F ∈ ls, DNF.termWidth F ≤ k := by
   induction h with
   | nil => simp
-  | axiom_ _ _ hax ih =>
-    intro F hF
-    rcases List.mem_cons.1 hF with rfl | hF
-    · exact hax
-    · exact ih F hF
-  | taut _ _ hk ih =>
-    intro F hF
-    rcases List.mem_cons.1 hF with rfl | hF
-    · simp [hk]
-    · exact ih F hF
-  | weaken _ _ _ hF ih =>
-    intro G hG
-    rcases List.mem_cons.1 hG with rfl | hG
-    · exact hF
-    · exact ih G hG
+  | axiom_ _ _ hax ih => exact List.forall_mem_cons.2 ⟨hax, ih⟩
+  | taut _ _ hk ih => exact List.forall_mem_cons.2 ⟨by simp [hk], ih⟩
+  | weaken _ _ _ hF ih => exact List.forall_mem_cons.2 ⟨hF, ih⟩
   | andIntro _ h₁ h₂ hlen ih =>
-    intro F hF
-    rcases List.mem_cons.1 hF with rfl | hF
-    · have hA : _ ≤ k := (max_le_iff.1 (ih _ h₁)).2
-      have hB : _ ≤ k := (max_le_iff.1 (ih _ h₂)).2
-      rw [DNF.termWidth_cons, DNF.termWidth_append]
-      exact max_le hlen (max_le hA hB)
-    · exact ih F hF
+    refine List.forall_mem_cons.2 ⟨?_, ih⟩
+    rw [DNF.termWidth_cons, DNF.termWidth_append]
+    exact max_le hlen (max_le (max_le_iff.1 (ih _ h₁)).2 (max_le_iff.1 (ih _ h₂)).2)
   | cut _ h₁ h₂ ih =>
-    intro F hF
-    rcases List.mem_cons.1 hF with rfl | hF
-    · have hA : _ ≤ k := (max_le_iff.1 (ih _ h₁)).2
-      have hB : _ ≤ k := (max_le_iff.1 (by simpa [DNF.termWidth_append] using ih _ h₂)).2
-      rw [DNF.termWidth_append]
-      exact max_le hA hB
-    · exact ih F hF
+    refine List.forall_mem_cons.2 ⟨?_, ih⟩
+    rw [DNF.termWidth_append]
+    exact max_le (max_le_iff.1 (ih _ h₁)).2
+      (max_le_iff.1 (by simpa [DNF.termWidth_append] using ih _ h₂)).2
 
 /-- Soundness of `Res(k)`: every line in a `Res(k)` proof from `φ` is satisfied by every
 assignment satisfying `φ`. -/
@@ -289,31 +269,16 @@ theorem IsProof.sound {k : ℕ} {φ : CNF V} {ls : List (DNF V)} (h : IsProof k 
   induction h with
   | nil => simp
   | axiom_ _ hc _ ih =>
-    intro F hF
-    rcases List.mem_cons.1 hF with rfl | hF
-    · rw [DNF.eval_map_singleton]
-      exact (CNF.eval_eq_true_iff σ φ).1 hσ _ hc
-    · exact ih F hF
-  | taut _ v _ ih =>
-    intro F hF
-    rcases List.mem_cons.1 hF with rfl | hF
-    · exact DNF.eval_taut σ v
-    · exact ih F hF
+    refine List.forall_mem_cons.2 ⟨?_, ih⟩
+    rw [DNF.eval_map_singleton]
+    exact (CNF.eval_eq_true_iff σ φ).1 hσ _ hc
+  | taut _ v _ ih => exact List.forall_mem_cons.2 ⟨DNF.eval_taut σ v, ih⟩
   | weaken _ hA hsub _ ih =>
-    intro G hG
-    rcases List.mem_cons.1 hG with rfl | hG
-    · exact DNF.eval_weaken_true hsub (ih _ hA)
-    · exact ih G hG
+    exact List.forall_mem_cons.2 ⟨DNF.eval_weaken_true hsub (ih _ hA), ih⟩
   | andIntro _ h₁ h₂ _ ih =>
-    intro F hF
-    rcases List.mem_cons.1 hF with rfl | hF
-    · exact DNF.eval_andIntro_true (ih _ h₁) (ih _ h₂)
-    · exact ih F hF
+    exact List.forall_mem_cons.2 ⟨DNF.eval_andIntro_true (ih _ h₁) (ih _ h₂), ih⟩
   | cut _ h₁ h₂ ih =>
-    intro F hF
-    rcases List.mem_cons.1 hF with rfl | hF
-    · exact DNF.eval_cut_true (ih _ h₁) (ih _ h₂)
-    · exact ih F hF
+    exact List.forall_mem_cons.2 ⟨DNF.eval_cut_true (ih _ h₁) (ih _ h₂), ih⟩
 
 /-- Monotonicity of `Res(k)` proofs in the conjunction bound `k`. -/
 theorem IsProof.mono_k {k₁ k₂ : ℕ} (hk : k₁ ≤ k₂) {φ : CNF V} {ls : List (DNF V)}
@@ -475,6 +440,25 @@ section ResOneConverse
 
 private def dnfToClause (F : DNF V) : Clause V := F.filterMap List.head?
 
+omit [DecidableEq V] in
+@[local simp]
+private theorem dnfToClause_cons_cons (l : Literal V) (r : Term V) (F : DNF V) :
+    dnfToClause ((l :: r) :: F) = l :: dnfToClause F := rfl
+
+omit [DecidableEq V] in
+private theorem dnfToClause_append (F G : DNF V) :
+    dnfToClause (F ++ G) = dnfToClause F ++ dnfToClause G :=
+  List.filterMap_append
+
+private def DnfCov (ls_res : List (Clause V)) (F : DNF V) : Prop :=
+  (∃ σ : V → Bool, F.eval σ = false) → ∃ c ∈ ls_res, ∀ l ∈ c, l ∈ dnfToClause F
+
+omit [DecidableEq V] in
+private theorem DnfCov.mono {ls₁ ls₂ : List (Clause V)} {F : DNF V}
+    (hsub : ∀ c ∈ ls₁, c ∈ ls₂) (h : DnfCov ls₁ F) : DnfCov ls₂ F := fun hnt =>
+  let ⟨c, hc, hs⟩ := h hnt
+  ⟨c, hsub c hc, hs⟩
+
 private theorem eq_of_mem_of_card_le_one {t : Term V} (hw : t.toFinset.card ≤ 1)
     {l₁ l₂ : Literal V} (h₁ : l₁ ∈ t) (h₂ : l₂ ∈ t) : l₁ = l₂ := by
   by_contra hne
@@ -490,11 +474,8 @@ private theorem eq_of_mem_of_card_le_one {t : Term V} (hw : t.toFinset.card ≤ 
 
 omit [DecidableEq V] in
 private theorem notMem_nil_of_eval_false {F : DNF V} {σ : V → Bool} (h : F.eval σ = false) :
-    [] ∉ F := by
-  intro hnil
-  have ht : F.eval σ = true := (DNF.eval_eq_true_iff σ F).2 ⟨[], hnil, rfl⟩
-  rw [h] at ht
-  exact Bool.noConfusion ht
+    [] ∉ F := fun hnil =>
+  Bool.noConfusion (h.symm.trans ((DNF.eval_eq_true_iff σ F).2 ⟨[], hnil, rfl⟩))
 
 private theorem term_eval_eq_head_of_card_le_one {l : Literal V} {rest : Term V}
     (hw : (l :: rest).toFinset.card ≤ 1) (σ : V → Bool) :
@@ -513,21 +494,16 @@ private theorem eval_dnfToClause_of_termWidth_le_one {F : DNF V} (hw : DNF.termW
     | nil => exact absurd List.mem_cons_self hnil
     | cons l rest =>
       rw [DNF.termWidth_cons] at hw
-      have htw : (l :: rest).toFinset.card ≤ 1 := (max_le_iff.1 hw).1
-      have hFw : DNF.termWidth F ≤ 1 := (max_le_iff.1 hw).2
-      have hnil' : [] ∉ F := fun h => hnil (List.mem_cons_of_mem _ h)
-      simp only [dnfToClause, List.filterMap_cons, List.head?_cons, Clause.eval_cons,
-        DNF.eval_cons, term_eval_eq_head_of_card_le_one htw]
-      rw [← dnfToClause, ih hFw hnil']
+      simp only [dnfToClause_cons_cons, Clause.eval_cons, DNF.eval_cons,
+        term_eval_eq_head_of_card_le_one (max_le_iff.1 hw).1,
+        ih (max_le_iff.1 hw).2 (fun h => hnil (List.mem_cons_of_mem _ h))]
 
 omit [DecidableEq V] in
 private theorem dnfToClause_map_singleton (c : Clause V) :
     dnfToClause (c.map fun l => [l]) = c := by
   induction c with
   | nil => rfl
-  | cons l c ih =>
-    simp only [dnfToClause, List.map_cons, List.filterMap_cons, List.head?_cons]
-    exact congrArg (l :: ·) ih
+  | cons l c ih => simpa using congrArg (l :: ·) ih
 
 omit [DecidableEq V] in
 private theorem exists_eval_false_cons_of_notMem {C : Clause V} {v : V} {b : Bool}
@@ -538,38 +514,24 @@ private theorem exists_eval_false_cons_of_notMem {C : Clause V} {v : V} {b : Boo
   obtain ⟨x, hx⟩ := hx
   refine ⟨Function.update x v (!b), ?_⟩
   rw [Clause.eval_cons, Bool.or_eq_false_iff]
-  refine ⟨by simp [Literal.eval], ?_⟩
-  rw [Bool.eq_false_iff]
-  intro hctrue
-  obtain ⟨l, hl, hle⟩ := (Clause.eval_eq_true_iff _ C).1 hctrue
-  have hne : l.1 ≠ v := by
-    intro heq
-    rcases l with ⟨u, a⟩
-    dsimp only at heq
-    subst heq
+  refine ⟨by simp [Literal.eval], Bool.eq_false_iff.2 fun hctrue => ?_⟩
+  obtain ⟨⟨u, a⟩, hl, hle⟩ := (Clause.eval_eq_true_iff _ C).1 hctrue
+  have hne : u ≠ v := by
+    rintro rfl
     cases a
     · exact h2 hl
     · exact h1 hl
   rw [Function.update_of_ne hne] at hle
-  have htrue : C.eval x = true := (Clause.eval_eq_true_iff x C).2 ⟨l, hl, hle⟩
-  rw [hx] at htrue
-  exact Bool.noConfusion htrue
+  exact Bool.noConfusion (hx.symm.trans ((Clause.eval_eq_true_iff x C).2 ⟨(u, a), hl, hle⟩))
 
 private theorem cnf_subclauses_weaken {φ : CNF V} {ls₁ : List (DNF V)} {ls_res : List (Clause V)}
     {A F : DNF V} (hprev : ResK.IsProof 1 φ ls₁) (hA : A ∈ ls₁)
     (hsub : ∀ t ∈ A, ∃ t' ∈ F, ∀ l ∈ t', l ∈ t)
-    (hcov : ∀ G ∈ ls₁, (∃ σ : V → Bool, G.eval σ = false) →
-      ∃ c ∈ ls_res, ∀ l ∈ c, l ∈ dnfToClause G)
+    (hcov : ∀ G ∈ ls₁, DnfCov ls_res G)
     {σ : V → Bool} (hσ : F.eval σ = false) :
     ∃ c ∈ ls_res, ∀ l ∈ c, l ∈ dnfToClause F := by
-  have hA_false : A.eval σ = false := by
-    rw [Bool.eq_false_iff]
-    intro hAt
-    obtain ⟨t, ht, hte⟩ := (DNF.eval_eq_true_iff σ A).1 hAt
-    obtain ⟨t', ht'F, hsub_t⟩ := hsub t ht
-    have hFt := (DNF.eval_eq_true_iff σ F).2 ⟨t', ht'F, Term.eval_of_subset hsub_t hte⟩
-    rw [hσ] at hFt
-    exact Bool.noConfusion hFt
+  have hA_false : A.eval σ = false := Bool.eq_false_iff.2 fun hAt =>
+    Bool.noConfusion (hσ.symm.trans (DNF.eval_weaken_true hsub hAt))
   have hF_nonil : [] ∉ F := notMem_nil_of_eval_false hσ
   have hAw : DNF.termWidth A ≤ 1 := hprev.termWidth_le A hA
   obtain ⟨c', hc', hc'sub⟩ := hcov A hA ⟨σ, hA_false⟩
@@ -584,17 +546,15 @@ private theorem cnf_subclauses_weaken {φ : CNF V} {ls₁ : List (DNF V)} {ls_re
     cases t' with
     | nil => exact absurd ht'F hF_nonil
     | cons l₁ rest' =>
-      have htw : (l :: rest).toFinset.card ≤ 1 := DNF.termWidth_le_iff.1 hAw _ htA
-      have heq : l₁ = l :=
-        eq_of_mem_of_card_le_one htw (ht'sub l₁ List.mem_cons_self) List.mem_cons_self
+      have heq := eq_of_mem_of_card_le_one (DNF.termWidth_le_iff.1 hAw _ htA)
+        (ht'sub l₁ List.mem_cons_self) List.mem_cons_self
       subst heq
       exact List.mem_filterMap.2 ⟨l₁ :: rest', ht'F, rfl⟩
 
 private theorem cnf_subclauses_andIntro {ls₁ : List (DNF V)} {ls_res : List (Clause V)}
     {t₁ t₂ : Term V} {A B : DNF V} (h₁ : (t₁ :: A) ∈ ls₁) (h₂ : (t₂ :: B) ∈ ls₁)
     (hlen_t : (t₁ ++ t₂).toFinset.card ≤ 1)
-    (hcov : ∀ G ∈ ls₁, (∃ σ : V → Bool, G.eval σ = false) →
-      ∃ c ∈ ls_res, ∀ l ∈ c, l ∈ dnfToClause G)
+    (hcov : ∀ G ∈ ls₁, DnfCov ls_res G)
     {σ : V → Bool} (hσ : DNF.eval σ ((t₁ ++ t₂) :: (A ++ B)) = false) :
     ∃ c ∈ ls_res, ∀ l ∈ c, l ∈ dnfToClause ((t₁ ++ t₂) :: (A ++ B)) := by
   simp only [DNF.eval_cons, DNF.eval_append, Term.eval_append, Bool.or_eq_false_iff,
@@ -603,38 +563,30 @@ private theorem cnf_subclauses_andIntro {ls₁ : List (DNF V)} {ls_res : List (C
   · cases t₁ with
     | nil => simp at ht₁f
     | cons l₁ r₁ =>
-      have h₁_false : DNF.eval σ ((l₁ :: r₁) :: A) = false := by
-        simp [DNF.eval_cons, ht₁f, hAf]
-      obtain ⟨c', hc', hc'sub⟩ := hcov _ h₁ ⟨σ, h₁_false⟩
+      obtain ⟨c', hc', hc'sub⟩ := hcov _ h₁ ⟨σ, by simp [DNF.eval_cons, ht₁f, hAf]⟩
       refine ⟨c', hc', fun l hl => ?_⟩
       have hmem := hc'sub l hl
-      simp only [dnfToClause, List.filterMap_cons, List.head?_cons, List.cons_append,
-        List.filterMap_append, List.mem_cons, List.mem_append] at hmem ⊢
-      rcases hmem with rfl | hA_mem
-      · exact Or.inl rfl
-      · exact Or.inr (Or.inl hA_mem)
+      simp only [List.cons_append, dnfToClause_cons_cons, dnfToClause_append, List.mem_cons,
+        List.mem_append] at hmem ⊢
+      grind
   · cases t₂ with
     | nil => simp at ht₂f
     | cons l₂ r₂ =>
-      have h₂_false : DNF.eval σ ((l₂ :: r₂) :: B) = false := by
-        simp [DNF.eval_cons, ht₂f, hBf]
-      obtain ⟨c', hc', hc'sub⟩ := hcov _ h₂ ⟨σ, h₂_false⟩
-      refine ⟨c', hc', fun l hl => ?_⟩
-      have hmem := hc'sub l hl
+      obtain ⟨c', hc', hc'sub⟩ := hcov _ h₂ ⟨σ, by simp [DNF.eval_cons, ht₂f, hBf]⟩
       have hhead : (t₁ ++ l₂ :: r₂).head? = some l₂ := by
         cases t₁ with
         | nil => rfl
         | cons l₁ r₁ =>
-          have heq : l₁ = l₂ := eq_of_mem_of_card_le_one hlen_t
+          have heq := eq_of_mem_of_card_le_one hlen_t
             (List.mem_append_left _ List.mem_cons_self)
             (List.mem_append_right _ List.mem_cons_self)
           simp [heq]
-      simp only [dnfToClause, List.filterMap_cons, List.head?_cons, List.mem_cons] at hmem
+      refine ⟨c', hc', fun l hl => ?_⟩
+      have hmem := hc'sub l hl
+      simp only [dnfToClause_cons_cons, List.mem_cons] at hmem
       simp only [dnfToClause, List.filterMap_cons, hhead, List.filterMap_append,
         List.mem_cons, List.mem_append]
-      rcases hmem with rfl | hB_mem
-      · exact Or.inl rfl
-      · exact Or.inr (Or.inr hB_mem)
+      exact hmem.imp_right Or.inr
 
 private theorem cnf_subclauses_cut_resolve {φ : CNF V} {ls_res : List (Clause V)}
     {A B : DNF V} {v : V} {b : Bool} {c₁ c₂ : Clause V}
@@ -650,45 +602,31 @@ private theorem cnf_subclauses_cut_resolve {φ : CNF V} {ls_res : List (Clause V
         cases b
         · exact hpf.resolvent v hc₂ hc₁ (by simpa using hc₂v) hc₁v
         · exact hpf.resolvent v hc₁ hc₂ hc₁v (by simpa using hc₂v)
-      have hres_sub : ∀ l ∈ c_res, l ∈ dnfToClause (A ++ B) := by
-        intro l hl
-        have hmem_of (l : Literal V) :
+      have hres_sub : ∀ l ∈ c_res, l ∈ dnfToClause (A ++ B) := fun l hl => by
+        have hmem_of :
             (l ∈ c₁ ∧ l ≠ (v, b)) ∨ (l ∈ c₂ ∧ l ≠ (v, !b)) → l ∈ dnfToClause (A ++ B) := by
           rintro (⟨hl₁, hne⟩ | ⟨hl₂, hne⟩)
-          · rcases hc₁sub l hl₁ with rfl | hm
-            · exact absurd rfl hne
-            · simp only [dnfToClause, List.filterMap_append, List.mem_append]
-              exact Or.inl hm
-          · rcases hc₂sub l hl₂ with rfl | hm
-            · exact absurd rfl hne
-            · simp only [dnfToClause, List.filterMap_append, List.mem_append]
-              exact Or.inr hm
+          · exact dnfToClause_append A B ▸ List.mem_append_left _ ((hc₁sub l hl₁).resolve_left hne)
+          · exact dnfToClause_append A B ▸ List.mem_append_right _ ((hc₂sub l hl₂).resolve_left hne)
         cases b
         · simp only [c_res, Bool.false_eq_true, ↓reduceIte] at hl
-          exact hmem_of l (Clause.mem_resolvent.1 hl).symm
+          exact hmem_of (Clause.mem_resolvent.1 hl).symm
         · simp only [c_res, ↓reduceIte] at hl
-          exact hmem_of l (Clause.mem_resolvent.1 hl)
-      exact ⟨c_res :: ls_res, hpf_res, le_rfl, fun _ hc => List.mem_cons_of_mem _ hc,
+          exact hmem_of (Clause.mem_resolvent.1 hl)
+      exact ⟨c_res :: ls_res, hpf_res, le_rfl, fun _ => List.mem_cons_of_mem _,
         c_res, List.mem_cons_self, hres_sub⟩
-    · refine ⟨ls_res, hpf, Nat.le_succ _, fun _ h => h, c₂, hc₂, fun l hl => ?_⟩
-      rcases hc₂sub l hl with rfl | hm
-      · exact absurd hl hc₂v
-      · simp only [dnfToClause, List.filterMap_append, List.mem_append]
-        exact Or.inr hm
-  · refine ⟨ls_res, hpf, Nat.le_succ _, fun _ h => h, c₁, hc₁, fun l hl => ?_⟩
-    rcases hc₁sub l hl with rfl | hm
-    · exact absurd hl hc₁v
-    · simp only [dnfToClause, List.filterMap_append, List.mem_append]
-      exact Or.inl hm
+    · exact ⟨ls_res, hpf, Nat.le_succ _, fun _ h => h, c₂, hc₂, fun l hl =>
+        dnfToClause_append A B ▸ List.mem_append_right _
+          ((hc₂sub l hl).resolve_left fun h => hc₂v (h ▸ hl))⟩
+  · exact ⟨ls_res, hpf, Nat.le_succ _, fun _ h => h, c₁, hc₁, fun l hl =>
+      dnfToClause_append A B ▸ List.mem_append_left _
+        ((hc₁sub l hl).resolve_left fun h => hc₁v (h ▸ hl))⟩
 
 omit [DecidableEq V] in
 private theorem literal_eval_false_of_mem_clause_false {σ : V → Bool} {C : Clause V}
-    {l : Literal V} (hl : l ∈ C) (hC : C.eval σ = false) : Literal.eval σ l = false := by
-  rw [Bool.eq_false_iff]
-  intro ht
-  have hct := (Clause.eval_eq_true_iff σ C).2 ⟨l, hl, beq_iff_eq.1 ht⟩
-  rw [hC] at hct
-  exact Bool.noConfusion hct
+    {l : Literal V} (hl : l ∈ C) (hC : C.eval σ = false) : Literal.eval σ l = false :=
+  Bool.eq_false_iff.2 fun ht =>
+    Bool.noConfusion (hC.symm.trans ((Clause.eval_eq_true_iff σ C).2 ⟨l, hl, beq_iff_eq.1 ht⟩))
 
 private theorem cnf_subclauses_cut_lift {φ : CNF V} {ls_res : List (Clause V)} {A B : DNF V}
     {c : Clause V} {l₀ : Literal V} (hpf : φ.IsProof ls_res) (hc : c ∈ ls_res)
@@ -699,39 +637,33 @@ private theorem cnf_subclauses_cut_lift {φ : CNF V} {ls_res : List (Clause V)} 
   ⟨ls_res, hpf, Nat.le_succ _, fun _ h => h, c, hc, fun l hl => by
     rcases hsub l hl with rfl | hm | hm
     · exact hl₀
-    · simp only [dnfToClause, List.filterMap_append, List.mem_append]
-      exact Or.inl hm
-    · simp only [dnfToClause, List.filterMap_append, List.mem_append]
-      exact Or.inr hm⟩
+    · exact dnfToClause_append A B ▸ List.mem_append_left _ hm
+    · exact dnfToClause_append A B ▸ List.mem_append_right _ hm⟩
 
 private theorem cnf_subclauses_cut_cons {φ : CNF V} {ls₁ : List (DNF V)} {ls_res : List (Clause V)}
     {v : V} {b : Bool} {rest : Term V} {A B : DNF V}
     (hprev : ResK.IsProof 1 φ ls₁) (h₁ : (((v, b) :: rest) :: A) ∈ ls₁)
     (h₂ : ((Term.negate ((v, b) :: rest)).map (fun x => [x]) ++ B) ∈ ls₁)
     (hpf : φ.IsProof ls_res)
-    (hcov : ∀ G ∈ ls₁, (∃ σ : V → Bool, G.eval σ = false) →
-      ∃ c ∈ ls_res, ∀ l ∈ c, l ∈ dnfToClause G)
+    (hcov : ∀ G ∈ ls₁, DnfCov ls_res G)
     {σ₀ : V → Bool} (hσ₀ : (A ++ B).eval σ₀ = false) :
     ∃ ls_new : List (Clause V), φ.IsProof ls_new ∧ ls_new.length ≤ ls_res.length + 1 ∧
       (∀ c ∈ ls_res, c ∈ ls_new) ∧ ∃ c ∈ ls_new, ∀ l ∈ c, l ∈ dnfToClause (A ++ B) := by
-  have htA_w : DNF.termWidth (((v, b) :: rest) :: A) ≤ 1 := hprev.termWidth_le _ h₁
+  have htA_w := hprev.termWidth_le _ h₁
   have ht_w : ((v, b) :: rest).toFinset.card ≤ 1 := (max_le_iff.1 htA_w).1
   have hB_w : DNF.termWidth B ≤ 1 :=
     (max_le_iff.1 (by simpa [DNF.termWidth_append] using hprev.termWidth_le _ h₂)).2
   have hAB_w : DNF.termWidth (A ++ B) ≤ 1 := by
     rw [DNF.termWidth_append]
     exact max_le (max_le_iff.1 htA_w).2 hB_w
-  have hC_eval : ∀ τ : V → Bool, (dnfToClause (A ++ B)).eval τ = (A ++ B).eval τ :=
-    eval_dnfToClause_of_termWidth_le_one hAB_w (notMem_nil_of_eval_false hσ₀)
+  have hC_eval := eval_dnfToClause_of_termWidth_le_one hAB_w (notMem_nil_of_eval_false hσ₀)
   have h₁_sub_h {c₁ : Clause V} (hc₁ : ∀ l ∈ c₁, l ∈ dnfToClause (((v, b) :: rest) :: A)) :
-      ∀ l ∈ c₁, l = (v, b) ∨ l ∈ dnfToClause A := fun l hl => by simpa [dnfToClause] using hc₁ l hl
+      ∀ l ∈ c₁, l = (v, b) ∨ l ∈ dnfToClause A := fun l hl => by simpa using hc₁ l hl
   have h₂_sub_h {c₂ : Clause V}
       (hc₂ : ∀ l ∈ c₂, l ∈ dnfToClause ((Term.negate ((v, b) :: rest)).map (fun x => [x]) ++ B)) :
       ∀ l ∈ c₂, l = (v, !b) ∨ l ∈ dnfToClause B := fun l hl => by
-    have hm := hc₂ l hl
-    simp only [dnfToClause, List.filterMap_append, List.mem_append] at hm
-    rcases hm with hm | hm
-    · rw [← dnfToClause, dnfToClause_map_singleton] at hm
+    rcases List.mem_append.1 (dnfToClause_append _ _ ▸ hc₂ l hl) with hm | hm
+    · rw [dnfToClause_map_singleton] at hm
       obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hm
       exact Or.inl (by simp [eq_of_mem_of_card_le_one ht_w hx List.mem_cons_self])
     · exact Or.inr hm
@@ -759,8 +691,8 @@ private theorem cnf_subclauses_cut_cons {φ : CNF V} {ls₁ : List (DNF V)} {ls_
           hσ₀_split.2⟩
       exact cnf_subclauses_cut_lift hpf hc₂ hvnb_mem fun l hl =>
         (h₂_sub_h hc₂sub l hl).imp_right Or.inr
-    · have hvT : (v, true) ∉ dnfToClause (A ++ B) := by cases b <;> simpa using ‹_›
-      have hvF : (v, false) ∉ dnfToClause (A ++ B) := by cases b <;> simpa using ‹_›
+    · have hvT : (v, true) ∉ dnfToClause (A ++ B) := by cases b <;> assumption
+      have hvF : (v, false) ∉ dnfToClause (A ++ B) := by cases b <;> assumption
       have hC_nt : ∃ σ, (dnfToClause (A ++ B)).eval σ = false := ⟨σ₀, (hC_eval σ₀).trans hσ₀⟩
       obtain ⟨σ₁, hσ₁⟩ := exists_eval_false_cons_of_notMem (b := b) hC_nt hvT hvF
       obtain ⟨σ₂, hσ₂⟩ := exists_eval_false_cons_of_notMem (b := !b) hC_nt hvT hvF
@@ -773,64 +705,45 @@ private theorem cnf_subclauses_cut_cons {φ : CNF V} {ls₁ : List (DNF V)} {ls_
 private theorem ResK.IsProof.exists_cnf_subclauses {φ : CNF V} {ls : List (DNF V)}
     (h : ResK.IsProof 1 φ ls) :
     ∃ ls_res : List (Clause V), φ.IsProof ls_res ∧ ls_res.length ≤ ls.length ∧
-      ∀ F ∈ ls, (∃ σ : V → Bool, F.eval σ = false) →
-        ∃ c ∈ ls_res, ∀ l ∈ c, l ∈ dnfToClause F := by
+      ∀ F ∈ ls, DnfCov ls_res F := by
   induction h with
   | nil => exact ⟨[], .nil, le_rfl, by simp⟩
   | @axiom_ ls₁ d _ hd _ ih =>
     obtain ⟨ls_res, hpf, hlen, hcov⟩ := ih
-    refine ⟨d :: ls_res, hpf.mem hd, by simp only [List.length_cons]; omega, fun F hF hnt => ?_⟩
-    rcases List.mem_cons.1 hF with rfl | hF
-    · exact ⟨d, List.mem_cons_self, fun l hl => by simpa [dnfToClause_map_singleton] using hl⟩
-    · obtain ⟨c', hc', hsub⟩ := hcov F hF hnt
-      exact ⟨c', List.mem_cons_of_mem _ hc', hsub⟩
+    refine ⟨d :: ls_res, hpf.mem hd, by simp only [List.length_cons]; omega,
+      List.forall_mem_cons.2 ⟨fun _ => ⟨d, List.mem_cons_self,
+        fun _ hl => by simpa [dnfToClause_map_singleton] using hl⟩,
+        fun F hF => (hcov F hF).mono fun _ => List.mem_cons_of_mem _⟩⟩
   | @taut ls₁ _ _ _ ih =>
     obtain ⟨ls_res, hpf, hlen, hcov⟩ := ih
-    refine ⟨ls_res, hpf, by simp only [List.length_cons]; omega, fun F hF ⟨σ, hσ⟩ => ?_⟩
-    rcases List.mem_cons.1 hF with rfl | hF
-    · rw [DNF.eval_taut] at hσ
-      exact Bool.noConfusion hσ
-    · exact hcov F hF ⟨σ, hσ⟩
+    exact ⟨ls_res, hpf, by simp only [List.length_cons]; omega, List.forall_mem_cons.2
+      ⟨fun ⟨_, hσ⟩ => Bool.noConfusion (hσ.symm.trans (DNF.eval_taut _ _)), hcov⟩⟩
   | @weaken ls₁ A F hprev hA hsub _ ih =>
     obtain ⟨ls_res, hpf, hlen, hcov⟩ := ih
-    refine ⟨ls_res, hpf, by simp only [List.length_cons]; omega, fun G hG ⟨σ, hσ⟩ => ?_⟩
-    rcases List.mem_cons.1 hG with rfl | hG
-    · exact cnf_subclauses_weaken hprev hA hsub hcov hσ
-    · exact hcov G hG ⟨σ, hσ⟩
+    exact ⟨ls_res, hpf, by simp only [List.length_cons]; omega, List.forall_mem_cons.2
+      ⟨fun ⟨_, hσ⟩ => cnf_subclauses_weaken hprev hA hsub hcov hσ, hcov⟩⟩
   | @andIntro ls₁ t₁ t₂ A B _ h₁ h₂ hlen_t ih =>
     obtain ⟨ls_res, hpf, hlen, hcov⟩ := ih
-    refine ⟨ls_res, hpf, by simp only [List.length_cons]; omega, fun G hG ⟨σ, hσ⟩ => ?_⟩
-    rcases List.mem_cons.1 hG with rfl | hG
-    · exact cnf_subclauses_andIntro h₁ h₂ hlen_t hcov hσ
-    · exact hcov G hG ⟨σ, hσ⟩
+    exact ⟨ls_res, hpf, by simp only [List.length_cons]; omega, List.forall_mem_cons.2
+      ⟨fun ⟨_, hσ⟩ => cnf_subclauses_andIntro h₁ h₂ hlen_t hcov hσ, hcov⟩⟩
   | @cut ls₁ t A B hprev h₁ h₂ ih =>
     obtain ⟨ls_res, hpf, hlen, hcov⟩ := ih
     by_cases hAB_nt : ∃ σ : V → Bool, (A ++ B).eval σ = false
     · obtain ⟨σ₀, hσ₀⟩ := hAB_nt
       cases t with
       | nil =>
-        have hBf : B.eval σ₀ = false := by
-          simp only [DNF.eval_append, Bool.or_eq_false_iff] at hσ₀
-          exact hσ₀.2
+        have hBf : B.eval σ₀ = false := (Bool.or_eq_false_iff.1 (DNF.eval_append σ₀ A B ▸ hσ₀)).2
         obtain ⟨c', hc', hc'sub⟩ := hcov B (by simpa [Term.negate] using h₂) ⟨σ₀, hBf⟩
-        refine ⟨ls_res, hpf, by simp only [List.length_cons]; omega, fun G hG hnt => ?_⟩
-        rcases List.mem_cons.1 hG with rfl | hG
-        · refine ⟨c', hc', fun l hl => ?_⟩
-          simp only [dnfToClause, List.filterMap_append, List.mem_append]
-          exact Or.inr (hc'sub l hl)
-        · exact hcov G hG hnt
+        exact ⟨ls_res, hpf, by simp only [List.length_cons]; omega, List.forall_mem_cons.2
+          ⟨fun _ => ⟨c', hc', fun l hl =>
+            dnfToClause_append A B ▸ List.mem_append_right _ (hc'sub l hl)⟩, hcov⟩⟩
       | cons lv rest =>
         obtain ⟨ls_new, hpf_new, hlen_new, hsub_new, c, hc, hcsub⟩ :=
           cnf_subclauses_cut_cons hprev h₁ h₂ hpf hcov hσ₀
-        refine ⟨ls_new, hpf_new, by simp only [List.length_cons]; omega, fun G hG hnt => ?_⟩
-        rcases List.mem_cons.1 hG with rfl | hG
-        · exact ⟨c, hc, hcsub⟩
-        · obtain ⟨d, hd, hdsub⟩ := hcov G hG hnt
-          exact ⟨d, hsub_new d hd, hdsub⟩
-    · refine ⟨ls_res, hpf, by simp only [List.length_cons]; omega, fun G hG hnt => ?_⟩
-      rcases List.mem_cons.1 hG with rfl | hG
-      · exact absurd hnt hAB_nt
-      · exact hcov G hG hnt
+        exact ⟨ls_new, hpf_new, by simp only [List.length_cons]; omega, List.forall_mem_cons.2
+          ⟨fun _ => ⟨c, hc, hcsub⟩, fun G hG => (hcov G hG).mono hsub_new⟩⟩
+    · exact ⟨ls_res, hpf, by simp only [List.length_cons]; omega,
+        List.forall_mem_cons.2 ⟨fun hnt => absurd hnt hAB_nt, hcov⟩⟩
 
 /-- **Converse `Res(1)` → canonical resolution refutation bridge:** every `Res(1)` refutation of `φ`
 converts to a canonical `CNF.IsProof` refutation of `φ` with **no line-count increase**
@@ -870,6 +783,31 @@ private def dtFalseClauses : DecisionTree V Bool → List (Clause V)
   | .node v t₀ t₁ =>
     (dtFalseClauses t₀).map ((v, true) :: ·) ++ (dtFalseClauses t₁).map ((v, false) :: ·)
 
+private def ClauseCov (ls : List (Clause V)) (C : Clause V) : Prop :=
+  (∃ x : V → Bool, C.eval x = false) → ∃ c' ∈ ls, ∀ l ∈ c', l ∈ C
+
+omit [DecidableEq V] in
+private theorem ClauseCov.mono {ls₁ ls₂ : List (Clause V)} {C : Clause V}
+    (hsub : ∀ c ∈ ls₁, c ∈ ls₂) (h : ClauseCov ls₁ C) : ClauseCov ls₂ C := fun hnt =>
+  let ⟨c', hc', hs⟩ := h hnt
+  ⟨c', hsub c' hc', hs⟩
+
+private def TreeCov (h : ℕ) (ρ : BitString.PartialAssignment V) (ls : List (Clause V))
+    (F : DNF V) : Prop :=
+  ∃ T : DecisionTree V Bool, T.depth ≤ h ∧ T.Computes (fun x => F.eval (ρ.fill x)) ∧
+    ∀ C ∈ dtFalseClauses T, ClauseCov ls C
+
+omit [DecidableEq V] in
+private theorem TreeCov.mono {h : ℕ} {ρ : BitString.PartialAssignment V}
+    {ls₁ ls₂ : List (Clause V)} {F : DNF V} (hsub : ∀ c ∈ ls₁, c ∈ ls₂)
+    (ht : TreeCov h ρ ls₁ F) : TreeCov h ρ ls₂ F :=
+  let ⟨T, hTd, hTc, hcov⟩ := ht
+  ⟨T, hTd, hTc, fun C hC => (hcov C hC).mono hsub⟩
+
+private def WidthExt (ψ : CNF V) (W : ℕ) (ls : List (Clause V)) (E : Clause V) : Prop :=
+  ∃ ls', ψ.IsProof ls' ∧ (∀ c ∈ ls, c ∈ ls') ∧ (∀ c ∈ ls', c.width ≤ W) ∧
+    ∃ c' ∈ ls', ∀ l ∈ c', l ∈ E
+
 private theorem dtFalseClauses_width_le {T : DecisionTree V Bool} {C : Clause V}
     (hC : C ∈ dtFalseClauses T) : C.width ≤ T.depth := by
   induction T generalizing C with
@@ -880,16 +818,16 @@ private theorem dtFalseClauses_width_le {T : DecisionTree V Bool} {C : Clause V}
       simp
     · simp [dtFalseClauses] at hC
   | node v t₀ t₁ ih₀ ih₁ =>
+    have hcons (l : Literal V) (D : Clause V) : Clause.width (l :: D) ≤ D.width + 1 :=
+      Clause.width_le_width_add_one (x := l) fun _ hl => (List.mem_cons.1 hl).symm
     simp only [dtFalseClauses, List.mem_append, List.mem_map] at hC
     rcases hC with ⟨C₀, hC₀, rfl⟩ | ⟨C₁, hC₁, rfl⟩
-    · have h1 := Clause.width_le_width_add_one (c := (v, true) :: C₀) (d := C₀) (x := (v, true))
-        (fun l hl => (List.mem_cons.1 hl).elim (fun h => Or.inr h) fun h => Or.inl h)
-      have h2 := ih₀ hC₀
+    · have := hcons (v, true) C₀
+      have := ih₀ hC₀
       simp only [DecisionTree.depth_node]
       omega
-    · have h1 := Clause.width_le_width_add_one (c := (v, false) :: C₁) (d := C₁) (x := (v, false))
-        (fun l hl => (List.mem_cons.1 hl).elim (fun h => Or.inr h) fun h => Or.inl h)
-      have h2 := ih₁ hC₁
+    · have := hcons (v, false) C₁
+      have := ih₁ hC₁
       simp only [DecisionTree.depth_node]
       omega
 
@@ -906,33 +844,34 @@ private theorem eval_eq_false_of_mem_dtFalseClauses {T : DecisionTree V Bool} {C
     simp only [dtFalseClauses, List.mem_append, List.mem_map] at hC
     rcases hC with ⟨C₀, hC₀, rfl⟩ | ⟨C₁, hC₁, rfl⟩
     · simp only [Clause.eval_cons, Bool.or_eq_false_iff, Literal.eval, beq_eq_false_iff_ne] at hx
-      have hxv : x v = false := Bool.eq_false_iff.2 hx.1
-      simp only [DecisionTree.eval_node, hxv, Bool.cond_false]
+      simp only [DecisionTree.eval_node, Bool.eq_false_iff.2 hx.1, Bool.cond_false]
       exact ih₀ hC₀ hx.2
     · simp only [Clause.eval_cons, Bool.or_eq_false_iff, Literal.eval, beq_eq_false_iff_ne] at hx
-      have hxv : x v = true := Bool.eq_true_of_not_eq_false hx.1
-      simp only [DecisionTree.eval_node, hxv, Bool.cond_true]
+      simp only [DecisionTree.eval_node, Bool.eq_true_of_not_eq_false hx.1, Bool.cond_true]
       exact ih₁ hC₁ hx.2
+
+omit [DecidableEq V] in
+private theorem TreeCov.of_eval_true {h : ℕ} {ρ : BitString.PartialAssignment V}
+    {ls : List (Clause V)} {F : DNF V} {T : DecisionTree V Bool}
+    (hTd : T.depth ≤ h) (hTc : T.Computes fun x => F.eval (ρ.fill x))
+    (htrue : ∀ x, F.eval (ρ.fill x) = true) : TreeCov h ρ ls F :=
+  ⟨T, hTd, hTc, fun _ hC ⟨x, hx⟩ =>
+    Bool.noConfusion ((eval_eq_false_of_mem_dtFalseClauses hC hx).symm.trans
+      ((hTc x).trans (htrue x)))⟩
 
 omit [DecidableEq V] in
 private theorem dtFalseClauses_child_cov {ls : List (Clause V)} {v : V}
     {t₀ t₁ : DecisionTree V Bool} {acc : Clause V}
-    (hcov : ∀ C ∈ dtFalseClauses (.node v t₀ t₁), (∃ x, Clause.eval x (C ++ acc) = false) →
-      ∃ c' ∈ ls, ∀ l ∈ c', l ∈ C ++ acc) (b : Bool) :
-    ∀ C ∈ dtFalseClauses (if b then t₀ else t₁),
-      (∃ x, Clause.eval x (C ++ (v, b) :: acc) = false) →
-      ∃ c' ∈ ls, ∀ l ∈ c', l ∈ C ++ (v, b) :: acc := by
-  intro C hC hnt'
+    (hcov : ∀ C ∈ dtFalseClauses (.node v t₀ t₁), ClauseCov ls (C ++ acc)) (b : Bool) :
+    ∀ C ∈ dtFalseClauses (if b then t₀ else t₁), ClauseCov ls (C ++ (v, b) :: acc) := by
+  intro C hC ⟨x, hx⟩
   have hmem : ((v, b) :: C) ∈ dtFalseClauses (.node v t₀ t₁) := by
     cases b
     · simp only [Bool.false_eq_true, ↓reduceIte] at hC
-      simp only [dtFalseClauses, List.mem_append, List.mem_map]
-      exact Or.inr ⟨C, hC, rfl⟩
+      exact List.mem_append_right _ (List.mem_map.2 ⟨C, hC, rfl⟩)
     · simp only [↓reduceIte] at hC
-      simp only [dtFalseClauses, List.mem_append, List.mem_map]
-      exact Or.inl ⟨C, hC, rfl⟩
-  have hnt'' : ∃ x, Clause.eval x (((v, b) :: C) ++ acc) = false := by
-    obtain ⟨x, hx⟩ := hnt'
+      exact List.mem_append_left _ (List.mem_map.2 ⟨C, hC, rfl⟩)
+  have hnt'' : ∃ y, Clause.eval y (((v, b) :: C) ++ acc) = false := by
     refine ⟨x, ?_⟩
     simp only [Clause.eval, List.any_append, List.any_cons, Bool.or_eq_false_iff] at hx ⊢
     exact ⟨⟨hx.2.1, hx.1⟩, hx.2.2⟩
@@ -940,10 +879,7 @@ private theorem dtFalseClauses_child_cov {ls : List (Clause V)} {v : V}
   refine ⟨c', hc', fun l hl => ?_⟩
   have h := hsub l hl
   simp only [List.mem_append, List.mem_cons] at h ⊢
-  rcases h with (rfl | hC') | hacc
-  · exact Or.inr (Or.inl rfl)
-  · exact Or.inl hC'
-  · exact Or.inr (Or.inr hacc)
+  grind
 
 omit [DecidableEq V] in
 private theorem tree_child_imp {v : V} {t₀ t₁ : DecisionTree V Bool} {D acc : Clause V}
@@ -968,16 +904,12 @@ private theorem tree_resolve_children {ψ : CNF V} {W : ℕ} {v : V} {D acc c₀
     (hc₀ : c₀ ∈ ls₁) (hc₁ : c₁ ∈ ls₂)
     (hsubc₀ : ∀ l ∈ c₀, l ∈ D ++ (v, true) :: acc)
     (hsubc₁ : ∀ l ∈ c₁, l ∈ D ++ (v, false) :: acc) :
-    ∃ ls', ψ.IsProof ls' ∧ (∀ c ∈ ls, c ∈ ls') ∧ (∀ c ∈ ls', c.width ≤ W) ∧
-      ∃ c' ∈ ls', ∀ l ∈ c', l ∈ D ++ acc := by
+    WidthExt ψ W ls (D ++ acc) := by
   have strip {c : Clause V} {b : Bool} (hsub : ∀ l ∈ c, l ∈ D ++ (v, b) :: acc)
       {l : Literal V} (hl : l ∈ c) (hne : l ≠ (v, b)) : l ∈ D ++ acc := by
     have h := hsub l hl
-    simp only [List.mem_append, List.mem_cons] at h
-    rcases h with hD | rfl | hacc
-    · exact List.mem_append_left _ hD
-    · exact absurd rfl hne
-    · exact List.mem_append_right _ hacc
+    simp only [List.mem_append, List.mem_cons] at h ⊢
+    grind
   by_cases h0v : (v, true) ∈ c₀
   · by_cases h1v : (v, false) ∈ c₁
     · have hres_sub : ∀ l ∈ c₀.resolvent c₁ v, l ∈ D ++ acc := fun l hl =>
@@ -1003,20 +935,13 @@ private theorem tree_branch_prep_mem {W B : ℕ} {v : V} {t₀ t₁ : DecisionTr
     (∃ x : V → Bool, Clause.eval x (D ++ (v, b) :: acc) = false) ∧
     Clause.width (D ++ (v, b) :: acc) + (if b then t₀ else t₁).depth + B ≤ W := by
   have hsub : ∀ l ∈ D ++ (v, b) :: acc, l ∈ D ++ acc := fun l hl => by
-    simp only [List.mem_append, List.mem_cons] at hl
-    rcases hl with hD | rfl | hacc
-    · exact List.mem_append_left _ hD
-    · exact hmem
-    · exact List.mem_append_right _ hacc
+    simp only [List.mem_append, List.mem_cons] at hl ⊢
+    grind
   refine ⟨hsub, ?_, ?_⟩
   · obtain ⟨x, hx⟩ := hnt
-    refine ⟨x, ?_⟩
-    rw [Bool.eq_false_iff]
-    intro ht
+    refine ⟨x, Bool.eq_false_iff.2 fun ht => ?_⟩
     obtain ⟨l, hl, hle⟩ := (Clause.eval_eq_true_iff x _).1 ht
-    have hct := (Clause.eval_eq_true_iff x _).2 ⟨l, hsub l hl, hle⟩
-    rw [hx] at hct
-    exact Bool.noConfusion hct
+    exact Bool.noConfusion (hx.symm.trans ((Clause.eval_eq_true_iff x _).2 ⟨l, hsub l hl, hle⟩))
   · have hsubw := Clause.width_le_width hsub
     simp only [DecisionTree.depth_node] at hwid
     cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
@@ -1034,11 +959,8 @@ private theorem tree_branch_prep_notMem {W B : ℕ} {v : V} {t₀ t₁ : Decisio
     exact ⟨hx.2.1, hx.1, hx.2.2⟩
   · have hsubw : Clause.width (D ++ (v, b) :: acc) ≤ Clause.width (D ++ acc) + 1 :=
       Clause.width_le_width_add_one (x := (v, b)) fun l hl => by
-        simp only [List.mem_append, List.mem_cons] at hl
-        rcases hl with hD | rfl | hacc
-        · exact Or.inl (List.mem_append_left _ hD)
-        · exact Or.inr rfl
-        · exact Or.inl (List.mem_append_right _ hacc)
+        simp only [List.mem_append, List.mem_cons] at hl ⊢
+        grind
     simp only [DecisionTree.depth_node] at hwid
     cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
 
@@ -1048,119 +970,94 @@ rule; taking `B = T₂.depth` and `P = fun x => T₂.eval x = false` yields the 
 private theorem exists_subclause_of_tree_gen {ψ : CNF V} {W B : ℕ} {P : (V → Bool) → Prop}
     (hbase : ∀ (ls : List (Clause V)) (E : Clause V), ψ.IsProof ls → (∀ c ∈ ls, c.width ≤ W) →
       (∃ x, Clause.eval x E = false) → (∀ x, Clause.eval x E = false → P x) →
-      Clause.width E + B ≤ W →
-      ∃ ls', ψ.IsProof ls' ∧ (∀ c ∈ ls, c ∈ ls') ∧ (∀ c ∈ ls', c.width ≤ W) ∧
-        ∃ c' ∈ ls', ∀ l ∈ c', l ∈ E) :
+      Clause.width E + B ≤ W → WidthExt ψ W ls E) :
     ∀ (T : DecisionTree V Bool) {ls : List (Clause V)}, ψ.IsProof ls →
       (∀ c ∈ ls, c.width ≤ W) → ∀ (D acc : Clause V),
-      (∀ C ∈ dtFalseClauses T, (∃ x, Clause.eval x (C ++ acc) = false) →
-        ∃ c' ∈ ls, ∀ l ∈ c', l ∈ C ++ acc) →
+      (∀ C ∈ dtFalseClauses T, ClauseCov ls (C ++ acc)) →
       (∃ x : V → Bool, Clause.eval x (D ++ acc) = false) →
       (∀ x : V → Bool, Clause.eval x (D ++ acc) = false → T.eval x = true → P x) →
       Clause.width (D ++ acc) + T.depth + B ≤ W →
-      ∃ ls', ψ.IsProof ls' ∧ (∀ c ∈ ls, c ∈ ls') ∧ (∀ c ∈ ls', c.width ≤ W) ∧
-        ∃ c' ∈ ls', ∀ l ∈ c', l ∈ D ++ acc
+      WidthExt ψ W ls (D ++ acc)
   | .leaf true, ls, hpf, hW, D, acc, _, hnt, himp, hwid =>
     hbase ls (D ++ acc) hpf hW hnt (fun x hx => himp x hx rfl) (by simpa using hwid)
-  | .leaf false, ls, hpf, hW, D, acc, hcov, hnt, _, _ => by
-    have hnt_acc : ∃ x, Clause.eval x ([] ++ acc) = false := by
-      obtain ⟨x, hx⟩ := hnt
-      refine ⟨x, ?_⟩
+  | .leaf false, ls, hpf, hW, D, acc, hcov, ⟨x, hx⟩, _, _ => by
+    have hnt_acc : ∃ y, Clause.eval y ([] ++ acc) = false := by
       simp only [Clause.eval, List.any_append, Bool.or_eq_false_iff] at hx
-      simpa [Clause.eval] using hx.2
+      exact ⟨x, by simpa [Clause.eval] using hx.2⟩
     obtain ⟨c', hc', hsub⟩ := hcov [] (by simp [dtFalseClauses]) hnt_acc
     exact ⟨ls, hpf, fun _ h => h, hW, c', hc', fun l hl =>
       List.mem_append_right D (by simpa using hsub l hl)⟩
   | .node v t₀ t₁, ls, hpf, hW, D, acc, hcov, hnt, himp, hwid => by
-    by_cases hvT : (v, true) ∈ D ++ acc
-    · obtain ⟨hsub, hnt_b, hwid_b⟩ := tree_branch_prep_mem hvT hnt hwid
+    have goChild (b : Bool) {ls₀ : List (Clause V)} (hpf₀ : ψ.IsProof ls₀)
+        (hW₀ : ∀ c ∈ ls₀, c.width ≤ W)
+        (hcov₀ : ∀ C ∈ dtFalseClauses (if b then t₀ else t₁), ClauseCov ls₀ (C ++ (v, b) :: acc))
+        (hnt₀ : ∃ x, Clause.eval x (D ++ (v, b) :: acc) = false)
+        (hwid₀ : Clause.width (D ++ (v, b) :: acc) + (if b then t₀ else t₁).depth + B ≤ W) :
+        WidthExt ψ W ls₀ (D ++ (v, b) :: acc) := by
+      cases b
+      · exact exists_subclause_of_tree_gen hbase t₁ hpf₀ hW₀ D ((v, false) :: acc) hcov₀ hnt₀
+          (tree_child_imp himp false) hwid₀
+      · exact exists_subclause_of_tree_gen hbase t₀ hpf₀ hW₀ D ((v, true) :: acc) hcov₀ hnt₀
+          (tree_child_imp himp true) hwid₀
+    have branchMem (b : Bool) (hmem : (v, b) ∈ D ++ acc) : WidthExt ψ W ls (D ++ acc) := by
+      obtain ⟨hsub, hnt_b, hwid_b⟩ := tree_branch_prep_mem hmem hnt hwid
       obtain ⟨ls', hpf', hsub_ls, hW', c', hc', hsubc⟩ :=
-        exists_subclause_of_tree_gen hbase t₀ hpf hW D ((v, true) :: acc)
-          (by simpa using dtFalseClauses_child_cov hcov true) hnt_b
-          (by simpa using tree_child_imp himp true) (by simpa using hwid_b)
+        goChild b hpf hW (dtFalseClauses_child_cov hcov b) hnt_b hwid_b
       exact ⟨ls', hpf', hsub_ls, hW', c', hc', fun l hl => hsub l (hsubc l hl)⟩
+    by_cases hvT : (v, true) ∈ D ++ acc
+    · exact branchMem true hvT
     · by_cases hvF : (v, false) ∈ D ++ acc
-      · obtain ⟨hsub, hnt_b, hwid_b⟩ := tree_branch_prep_mem hvF hnt hwid
-        obtain ⟨ls', hpf', hsub_ls, hW', c', hc', hsubc⟩ :=
-          exists_subclause_of_tree_gen hbase t₁ hpf hW D ((v, false) :: acc)
-            (by simpa using dtFalseClauses_child_cov hcov false) hnt_b
-            (by simpa using tree_child_imp himp false) (by simpa using hwid_b)
-        exact ⟨ls', hpf', hsub_ls, hW', c', hc', fun l hl => hsub l (hsubc l hl)⟩
+      · exact branchMem false hvF
       · obtain ⟨hnt₀, hwid₀⟩ := tree_branch_prep_notMem hnt hvT hvF hwid true
         obtain ⟨hnt₁, hwid₁⟩ := tree_branch_prep_notMem hnt hvT hvF hwid false
         obtain ⟨ls₁, hpf₁, hsub₁, hW₁, c₀, hc₀, hsubc₀⟩ :=
-          exists_subclause_of_tree_gen hbase t₀ hpf hW D ((v, true) :: acc)
-            (by simpa using dtFalseClauses_child_cov hcov true) hnt₀
-            (by simpa using tree_child_imp himp true) (by simpa using hwid₀)
-        have hcov₁ : ∀ C ∈ dtFalseClauses t₁,
-            (∃ x, Clause.eval x (C ++ (v, false) :: acc) = false) →
-            ∃ c' ∈ ls₁, ∀ l ∈ c', l ∈ C ++ (v, false) :: acc := fun C hC hnt' => by
-          obtain ⟨c', hc', hsub⟩ := dtFalseClauses_child_cov hcov false C hC hnt'
-          exact ⟨c', hsub₁ c' hc', hsub⟩
+          goChild true hpf hW (dtFalseClauses_child_cov hcov true) hnt₀ hwid₀
         obtain ⟨ls₂, hpf₂, hsub₂, hW₂, c₁, hc₁, hsubc₁⟩ :=
-          exists_subclause_of_tree_gen hbase t₁ hpf₁ hW₁ D ((v, false) :: acc)
-            hcov₁ hnt₁ (by simpa using tree_child_imp himp false) (by simpa using hwid₁)
+          goChild false hpf₁ hW₁
+            (fun C hC => (dtFalseClauses_child_cov hcov false C hC).mono hsub₁) hnt₁ hwid₁
         exact tree_resolve_children hpf₂ hsub₁ hsub₂ hW₂ (by omega) hc₀ hc₁ hsubc₀ hsubc₁
 
 private theorem exists_subclause_of_tree {ψ : CNF V} {W : ℕ}
     (T : DecisionTree V Bool) {ls : List (Clause V)} (hpf : ψ.IsProof ls)
     (hW : ∀ c ∈ ls, c.width ≤ W) (D : Clause V)
-    (hcov : ∀ C ∈ dtFalseClauses T, (∃ x, C.eval x = false) → ∃ c' ∈ ls, ∀ l ∈ c', l ∈ C)
+    (hcov : ∀ C ∈ dtFalseClauses T, ClauseCov ls C)
     (hnt : ∃ x : V → Bool, D.eval x = false)
     (himp : ∀ x : V → Bool, D.eval x = false → T.eval x = false)
     (hwid : D.width + T.depth ≤ W) :
-    ∃ ls', ψ.IsProof ls' ∧ (∀ c ∈ ls, c ∈ ls') ∧ (∀ c ∈ ls', c.width ≤ W) ∧
-      ∃ c' ∈ ls', ∀ l ∈ c', l ∈ D := by
+    WidthExt ψ W ls D := by
   have hbase : ∀ (ls₀ : List (Clause V)) (E : Clause V), ψ.IsProof ls₀ →
       (∀ c ∈ ls₀, c.width ≤ W) → (∃ x, Clause.eval x E = false) →
-      (∀ x, Clause.eval x E = false → False) → Clause.width E + 0 ≤ W →
-      ∃ ls', ψ.IsProof ls' ∧ (∀ c ∈ ls₀, c ∈ ls') ∧ (∀ c ∈ ls', c.width ≤ W) ∧
-        ∃ c' ∈ ls', ∀ l ∈ c', l ∈ E :=
+      (∀ x, Clause.eval x E = false → False) → Clause.width E + 0 ≤ W → WidthExt ψ W ls₀ E :=
     fun _ _ _ _ ⟨x, hx⟩ hf _ => (hf x hx).elim
-  have hcov' : ∀ C ∈ dtFalseClauses T, (∃ x, Clause.eval x (C ++ []) = false) →
-      ∃ c' ∈ ls, ∀ l ∈ c', l ∈ C ++ [] := fun C hC hnt' => by
-    obtain ⟨c', hc', hsub⟩ := hcov C hC (by simpa using hnt')
-    exact ⟨c', hc', fun l hl => by simpa using hsub l hl⟩
   obtain ⟨ls', hpf', hsub, hW', c', hc', hsubc⟩ :=
-    exists_subclause_of_tree_gen hbase T hpf hW D [] hcov' (by simpa using hnt)
-      (fun x hx ht => by
-        have hf := himp x (by simpa using hx)
-        rw [hf] at ht
-        exact Bool.noConfusion ht)
+    exists_subclause_of_tree_gen hbase T hpf hW D []
+      (fun C hC => by simpa [ClauseCov] using hcov C hC) (by simpa using hnt)
+      (fun x hx ht => Bool.noConfusion ((himp x (by simpa using hx)).symm.trans ht))
       (by simpa using hwid)
   exact ⟨ls', hpf', hsub, hW', c', hc', fun l hl => by simpa using hsubc l hl⟩
 
 private theorem exists_subclause_of_two_trees {ψ : CNF V} {W : ℕ}
     (T₁ T₂ : DecisionTree V Bool) {ls : List (Clause V)} (hpf : ψ.IsProof ls)
     (hW : ∀ c ∈ ls, c.width ≤ W) (D : Clause V)
-    (hcov₁ : ∀ C ∈ dtFalseClauses T₁, (∃ x, C.eval x = false) → ∃ c' ∈ ls, ∀ l ∈ c', l ∈ C)
-    (hcov₂ : ∀ C ∈ dtFalseClauses T₂, (∃ x, C.eval x = false) → ∃ c' ∈ ls, ∀ l ∈ c', l ∈ C)
+    (hcov₁ : ∀ C ∈ dtFalseClauses T₁, ClauseCov ls C)
+    (hcov₂ : ∀ C ∈ dtFalseClauses T₂, ClauseCov ls C)
     (hnt : ∃ x : V → Bool, D.eval x = false)
     (himp : ∀ x : V → Bool, D.eval x = false → T₁.eval x = true → T₂.eval x = false)
     (hwid : D.width + T₁.depth + T₂.depth ≤ W) :
-    ∃ ls', ψ.IsProof ls' ∧ (∀ c ∈ ls, c ∈ ls') ∧ (∀ c ∈ ls', c.width ≤ W) ∧
-      ∃ c' ∈ ls', ∀ l ∈ c', l ∈ D := by
-  have hcov₁' : ∀ C ∈ dtFalseClauses T₁, (∃ x, Clause.eval x (C ++ []) = false) →
-      ∃ c' ∈ ls, ∀ l ∈ c', l ∈ C ++ [] := fun C hC hnt' => by
-    obtain ⟨c', hc', hsub⟩ := hcov₁ C hC (by simpa using hnt')
-    exact ⟨c', hc', fun l hl => by simpa using hsub l hl⟩
+    WidthExt ψ W ls D := by
   have hstep_base : ∀ (ls₀ : List (Clause V)) (E : Clause V), ψ.IsProof ls₀ →
       (∀ c ∈ ls₀, c.width ≤ W) → (∃ x, Clause.eval x E = false) →
       (∀ x, Clause.eval x E = false → T₂.eval x = false) → Clause.width E + T₂.depth ≤ W →
-      ∃ ls', ψ.IsProof ls' ∧ (∀ c ∈ ls₀, c ∈ ls') ∧ (∀ c ∈ ls', c.width ≤ W) ∧
-        ∃ c' ∈ ls', ∀ l ∈ c', l ∈ E := by
-    intro ls₀ E hpf₀ hW₀ hnt₀ himp₀ hwid₀
-    have hW_join : ∀ c ∈ ls ++ ls₀, c.width ≤ W := fun c hc =>
-      (List.mem_append.1 hc).elim (hW c) (hW₀ c)
+      WidthExt ψ W ls₀ E := fun ls₀ E hpf₀ hW₀ hnt₀ himp₀ hwid₀ => by
     obtain ⟨ls', hpf', hsub', hW', c', hc', hsubc⟩ :=
-      exists_subclause_of_tree T₂ (hpf.append hpf₀) hW_join E
-        (fun C hC hntC => by
-          obtain ⟨c', hc', hs⟩ := hcov₂ C hC hntC
-          exact ⟨c', List.mem_append_left ls₀ hc', hs⟩)
+      exists_subclause_of_tree T₂ (hpf.append hpf₀)
+        (fun c hc => (List.mem_append.1 hc).elim (hW c) (hW₀ c)) E
+        (fun C hC => (hcov₂ C hC).mono fun _ => List.mem_append_left ls₀)
         hnt₀ himp₀ hwid₀
     exact ⟨ls', hpf', fun c hc => hsub' c (List.mem_append_right ls hc), hW', c', hc', hsubc⟩
   obtain ⟨ls', hpf', hsub, hW', c', hc', hsubc⟩ :=
-    exists_subclause_of_tree_gen hstep_base T₁ hpf hW D [] hcov₁' (by simpa using hnt)
+    exists_subclause_of_tree_gen hstep_base T₁ hpf hW D []
+      (fun C hC => by simpa [ClauseCov] using hcov₁ C hC) (by simpa using hnt)
       (fun x hx ht₁ => himp x (by simpa using hx) ht₁) (by simpa using hwid)
   exact ⟨ls', hpf', hsub, hW', c', hc', fun l hl => by simpa using hsubc l hl⟩
 
@@ -1168,16 +1065,16 @@ private theorem extend_proof_two_premise {ψ : CNF V} {W h : ℕ}
     {ls_res : List (Clause V)} (hres_pf : ψ.IsProof ls_res) (hres_W : ∀ c ∈ ls_res, c.width ≤ W)
     {T₁ T₂ TF : DecisionTree V Bool} (hT₁d : T₁.depth ≤ h) (hT₂d : T₂.depth ≤ h)
     (hTFd : TF.depth ≤ h) (hW3 : 3 * h ≤ W)
-    (hcov₁ : ∀ C ∈ dtFalseClauses T₁, (∃ x, C.eval x = false) → ∃ c' ∈ ls_res, ∀ l ∈ c', l ∈ C)
-    (hcov₂ : ∀ C ∈ dtFalseClauses T₂, (∃ x, C.eval x = false) → ∃ c' ∈ ls_res, ∀ l ∈ c', l ∈ C)
+    (hcov₁ : ∀ C ∈ dtFalseClauses T₁, ClauseCov ls_res C)
+    (hcov₂ : ∀ C ∈ dtFalseClauses T₂, ClauseCov ls_res C)
     (hsem : ∀ x, T₁.eval x = true → T₂.eval x = true → TF.eval x = true) :
     ∃ ls_new, ψ.IsProof ls_new ∧ (∀ c ∈ ls_res, c ∈ ls_new) ∧ (∀ c ∈ ls_new, c.width ≤ W) ∧
-      ∀ C ∈ dtFalseClauses TF, (∃ x, C.eval x = false) → ∃ c' ∈ ls_new, ∀ l ∈ c', l ∈ C := by
+      ∀ C ∈ dtFalseClauses TF, ClauseCov ls_new C := by
   have hloop : ∀ (Cs : List (Clause V)), (∀ C ∈ Cs, C ∈ dtFalseClauses TF) →
       ∀ (ls_cur : List (Clause V)), ψ.IsProof ls_cur → (∀ c ∈ ls_cur, c.width ≤ W) →
         (∀ c ∈ ls_res, c ∈ ls_cur) →
       ∃ ls', ψ.IsProof ls' ∧ (∀ c ∈ ls_cur, c ∈ ls') ∧ (∀ c ∈ ls', c.width ≤ W) ∧
-        ∀ C ∈ Cs, (∃ x, C.eval x = false) → ∃ c' ∈ ls', ∀ l ∈ c', l ∈ C := by
+        ∀ C ∈ Cs, ClauseCov ls' C := by
     intro Cs
     induction Cs with
     | nil =>
@@ -1188,36 +1085,22 @@ private theorem extend_proof_two_premise {ψ : CNF V} {W h : ℕ}
       obtain ⟨ls₁', hpf₁', hsub₁', hW₁', hcovCs⟩ :=
         ihCs (fun D hD => hCs D (List.mem_cons_of_mem _ hD)) ls_cur hcur_pf hcur_W hsub_cur
       by_cases hnt : ∃ x, C.eval x = false
-      · have hcov₁' : ∀ D ∈ dtFalseClauses T₁, (∃ x, D.eval x = false) →
-            ∃ c' ∈ ls₁', ∀ l ∈ c', l ∈ D := fun D hD hntD => by
-          obtain ⟨c', hc', hsubc⟩ := hcov₁ D hD hntD
-          exact ⟨c', hsub₁' c' (hsub_cur c' hc'), hsubc⟩
-        have hcov₂' : ∀ D ∈ dtFalseClauses T₂, (∃ x, D.eval x = false) →
-            ∃ c' ∈ ls₁', ∀ l ∈ c', l ∈ D := fun D hD hntD => by
-          obtain ⟨c', hc', hsubc⟩ := hcov₂ D hD hntD
-          exact ⟨c', hsub₁' c' (hsub_cur c' hc'), hsubc⟩
-        have himp : ∀ x, C.eval x = false → T₁.eval x = true → T₂.eval x = false := by
-          intro x hx e₁
-          rw [Bool.eq_false_iff]
-          intro e₂
-          have hTFt := hsem x e₁ e₂
-          have hTFf := eval_eq_false_of_mem_dtFalseClauses (hCs C List.mem_cons_self) hx
-          rw [hTFf] at hTFt
-          exact Bool.noConfusion hTFt
-        have hwid : C.width + T₁.depth + T₂.depth ≤ W := by
-          have hCw := dtFalseClauses_width_le (hCs C List.mem_cons_self)
-          omega
+      · have hCmem := hCs C List.mem_cons_self
+        have himp : ∀ x, C.eval x = false → T₁.eval x = true → T₂.eval x = false :=
+          fun x hx e₁ => Bool.eq_false_iff.2 fun e₂ =>
+            Bool.noConfusion
+              ((eval_eq_false_of_mem_dtFalseClauses hCmem hx).symm.trans (hsem x e₁ e₂))
+        have hCw := dtFalseClauses_width_le hCmem
         obtain ⟨ls₂', hpf₂', hsub₂', hW₂', c', hc', hsubc⟩ :=
-          exists_subclause_of_two_trees T₁ T₂ hpf₁' hW₁' C hcov₁' hcov₂' hnt himp hwid
-        refine ⟨ls₂', hpf₂', fun c hc => hsub₂' c (hsub₁' c hc), hW₂', fun D hD hntD => ?_⟩
-        rcases List.mem_cons.1 hD with rfl | hD
-        · exact ⟨c', hc', hsubc⟩
-        · obtain ⟨d', hd', hsubd⟩ := hcovCs D hD hntD
-          exact ⟨d', hsub₂' d' hd', hsubd⟩
-      · refine ⟨ls₁', hpf₁', hsub₁', hW₁', fun D hD hntD => ?_⟩
-        rcases List.mem_cons.1 hD with rfl | hD
-        · exact absurd hntD hnt
-        · exact hcovCs D hD hntD
+          exists_subclause_of_two_trees T₁ T₂ hpf₁' hW₁' C
+            (fun D hD => (hcov₁ D hD).mono fun c hc => hsub₁' c (hsub_cur c hc))
+            (fun D hD => (hcov₂ D hD).mono fun c hc => hsub₁' c (hsub_cur c hc))
+            hnt himp (by omega)
+        exact ⟨ls₂', hpf₂', fun c hc => hsub₂' c (hsub₁' c hc), hW₂',
+          List.forall_mem_cons.2 ⟨fun _ => ⟨c', hc', hsubc⟩,
+            fun D hD => (hcovCs D hD).mono hsub₂'⟩⟩
+      · exact ⟨ls₁', hpf₁', hsub₁', hW₁',
+          List.forall_mem_cons.2 ⟨fun hnt' => absurd hnt' hnt, hcovCs⟩⟩
   exact hloop (dtFalseClauses TF) (fun _ h => h) ls_res hres_pf hres_W (fun _ h => h)
 
 omit [DecidableEq V] in
@@ -1230,37 +1113,25 @@ private theorem bottleneck_axiom_unsat {ρ : BitString.PartialAssignment V} {c C
   intro l hl
   obtain ⟨hlc, hlfree⟩ := List.mem_filter.1 hl
   have hρl : ρ l.1 = none := of_decide_eq_true hlfree
+  have hcontra (y : V → Bool) (hyC : C.eval y = false) (hyl : y l.1 = l.2) : False := by
+    have hTfalse := eval_eq_false_of_mem_dtFalseClauses hC hyC
+    have h1 := hTc y
+    dsimp only at h1
+    rw [DNF.eval_map_singleton] at h1
+    have hctrue : c.eval (ρ.fill y) = true := (Clause.eval_eq_true_iff _ c).2
+      ⟨l, hlc, by simp [BitString.PartialAssignment.fill_of_eq_none hρl, hyl]⟩
+    exact Bool.noConfusion ((h1.symm.trans hTfalse).symm.trans hctrue)
   by_contra hlnotC
   obtain ⟨x, hx⟩ := hnt
-  have hnot_neg : (l.1, !l.2) ∉ C := by
-    intro hneg
-    have hTfalse : T.eval x = false := eval_eq_false_of_mem_dtFalseClauses hC hx
-    have hcfalse : c.eval (ρ.fill x) = false := by
-      have h1 := hTc x
-      dsimp only at h1
-      rw [DNF.eval_map_singleton] at h1
-      exact h1.symm.trans hTfalse
-    have hxl : x l.1 = l.2 := by
-      have hf : Literal.eval x (l.1, !l.2) = false := by
-        rw [Bool.eq_false_iff]
-        intro ht
-        have hct := (Clause.eval_eq_true_iff x C).2 ⟨(l.1, !l.2), hneg, beq_iff_eq.1 ht⟩
-        rw [hx] at hct
-        exact Bool.noConfusion hct
-      simp only [Literal.eval, beq_eq_false_iff_ne] at hf
-      cases hxv : x l.1 <;> cases hl2 : l.2 <;> simp_all
-    have hctrue : c.eval (ρ.fill x) = true :=
-      (Clause.eval_eq_true_iff _ c).2
-        ⟨l, hlc, by simp [BitString.PartialAssignment.fill_of_eq_none hρl, hxl]⟩
-    rw [hcfalse] at hctrue
-    exact Bool.noConfusion hctrue
+  have hnot_neg : (l.1, !l.2) ∉ C := fun hneg => by
+    refine hcontra x hx ?_
+    have hf := literal_eval_false_of_mem_clause_false hneg hx
+    simp only [Literal.eval, beq_eq_false_iff_ne] at hf
+    cases h1 : x l.1 <;> cases h2 : l.2 <;> simp_all
   let x' := Function.update x l.1 l.2
-  have hx'C : C.eval x' = false := by
-    rw [Bool.eq_false_iff]
-    intro hctrue
+  have hx'C : C.eval x' = false := Bool.eq_false_iff.2 fun hctrue => by
     obtain ⟨l', hl', hl'e⟩ := (Clause.eval_eq_true_iff x' C).1 hctrue
-    have hne : l'.1 ≠ l.1 := by
-      intro heq
+    have hne : l'.1 ≠ l.1 := fun heq => by
       rcases l with ⟨v, b⟩
       rcases l' with ⟨u, a⟩
       dsimp only at heq hlnotC hnot_neg
@@ -1268,91 +1139,54 @@ private theorem bottleneck_axiom_unsat {ρ : BitString.PartialAssignment V} {c C
       cases b <;> cases a <;> first | exact hlnotC hl' | exact hnot_neg hl'
     dsimp only [x'] at hl'e
     rw [Function.update_of_ne hne] at hl'e
-    have hct := (Clause.eval_eq_true_iff x C).2 ⟨l', hl', hl'e⟩
-    rw [hx] at hct
-    exact Bool.noConfusion hct
-  have hTfalse : T.eval x' = false := eval_eq_false_of_mem_dtFalseClauses hC hx'C
-  have hcfalse : c.eval (ρ.fill x') = false := by
-    have h1 := hTc x'
-    dsimp only at h1
-    rw [DNF.eval_map_singleton] at h1
-    exact h1.symm.trans hTfalse
-  have hctrue : c.eval (ρ.fill x') = true :=
-    (Clause.eval_eq_true_iff _ c).2
-      ⟨l, hlc, by simp [BitString.PartialAssignment.fill_of_eq_none hρl, x']⟩
-  rw [hcfalse] at hctrue
-  exact Bool.noConfusion hctrue
+    exact Bool.noConfusion (hx.symm.trans ((Clause.eval_eq_true_iff x C).2 ⟨l', hl', hl'e⟩))
+  exact hcontra x' hx'C (Function.update_self l.1 l.2 x)
 
 private theorem bottleneck_extend_step {ψ : CNF V} {W h : ℕ} {ρ : BitString.PartialAssignment V}
     {ls₁ : List (DNF V)} {ls_res : List (Clause V)} {F : DNF V}
     {T₁ T₂ TF : DecisionTree V Bool}
     (hres_pf : ψ.IsProof ls_res) (hres_W : ∀ c ∈ ls_res, c.width ≤ W)
-    (hcov_prev : ∀ G ∈ ls₁, ∃ T : DecisionTree V Bool,
-      T.depth ≤ h ∧ T.Computes (fun x => G.eval (ρ.fill x)) ∧
-      ∀ C ∈ dtFalseClauses T, (∃ x, C.eval x = false) → ∃ c' ∈ ls_res, ∀ l ∈ c', l ∈ C)
+    (hcov_prev : ∀ G ∈ ls₁, TreeCov h ρ ls_res G)
     (hT₁d : T₁.depth ≤ h) (hT₂d : T₂.depth ≤ h) (hTFd : TF.depth ≤ h)
     (hTFc : TF.Computes fun x => F.eval (ρ.fill x)) (hW3 : 3 * h ≤ W)
-    (hcov₁ : ∀ C ∈ dtFalseClauses T₁, (∃ x, C.eval x = false) → ∃ c' ∈ ls_res, ∀ l ∈ c', l ∈ C)
-    (hcov₂ : ∀ C ∈ dtFalseClauses T₂, (∃ x, C.eval x = false) → ∃ c' ∈ ls_res, ∀ l ∈ c', l ∈ C)
+    (hcov₁ : ∀ C ∈ dtFalseClauses T₁, ClauseCov ls_res C)
+    (hcov₂ : ∀ C ∈ dtFalseClauses T₂, ClauseCov ls_res C)
     (hsem : ∀ x, T₁.eval x = true → T₂.eval x = true → TF.eval x = true) :
     ∃ ls_new : List (Clause V), ψ.IsProof ls_new ∧ (∀ c ∈ ls_new, c.width ≤ W) ∧
-      ∀ G ∈ F :: ls₁, ∃ T : DecisionTree V Bool,
-        T.depth ≤ h ∧ T.Computes (fun x => G.eval (ρ.fill x)) ∧
-        ∀ C ∈ dtFalseClauses T, (∃ x, C.eval x = false) → ∃ c' ∈ ls_new, ∀ l ∈ c', l ∈ C := by
+      ∀ G ∈ F :: ls₁, TreeCov h ρ ls_new G := by
   obtain ⟨ls_new, hnew_pf, hsub_new, hnew_W, hcovF⟩ :=
     extend_proof_two_premise hres_pf hres_W hT₁d hT₂d hTFd hW3 hcov₁ hcov₂ hsem
-  refine ⟨ls_new, hnew_pf, hnew_W, fun G hG => ?_⟩
-  rcases List.mem_cons.1 hG with rfl | hG
-  · exact ⟨TF, hTFd, hTFc, hcovF⟩
-  · obtain ⟨TG, hTGd, hTGc, hcovG⟩ := hcov_prev G hG
-    exact ⟨TG, hTGd, hTGc, fun C hC hnt => by
-      obtain ⟨d', hd', hsubd⟩ := hcovG C hC hnt
-      exact ⟨d', hsub_new d' hd', hsubd⟩⟩
+  exact ⟨ls_new, hnew_pf, hnew_W,
+    List.forall_mem_cons.2 ⟨⟨TF, hTFd, hTFc, hcovF⟩, fun G hG => (hcov_prev G hG).mono hsub_new⟩⟩
 
 private theorem bottleneck_axiom_step {φ : CNF V} {h w : ℕ} {ρ : BitString.PartialAssignment V}
     {ls₁ : List (DNF V)} {c : Clause V} {ls_res : List (Clause V)}
     (hc : c ∈ φ) (hw : ∀ d ∈ φ.restrictBy ρ, d.width ≤ w)
     (hres_pf : (φ.restrictBy ρ).IsProof ls_res)
     (hres_W : ∀ d ∈ ls_res, d.width ≤ max w (3 * h))
-    (hcov_prev : ∀ G ∈ ls₁, ∃ T : DecisionTree V Bool,
-      T.depth ≤ h ∧ T.Computes (fun x => G.eval (ρ.fill x)) ∧
-      ∀ C ∈ dtFalseClauses T, (∃ x, C.eval x = false) → ∃ c' ∈ ls_res, ∀ l ∈ c', l ∈ C)
+    (hcov_prev : ∀ G ∈ ls₁, TreeCov h ρ ls_res G)
     {T : DecisionTree V Bool} (hTd : T.depth ≤ h)
     (hTc : T.Computes fun x => DNF.eval (ρ.fill x) (c.map fun l => [l])) :
     ∃ ls_new : List (Clause V), (φ.restrictBy ρ).IsProof ls_new ∧
       (∀ d ∈ ls_new, d.width ≤ max w (3 * h)) ∧
-      ∀ F ∈ (c.map fun l => [l]) :: ls₁, ∃ T' : DecisionTree V Bool,
-        T'.depth ≤ h ∧ T'.Computes (fun x => DNF.eval (ρ.fill x) F) ∧
-        ∀ C ∈ dtFalseClauses T', (∃ x, C.eval x = false) → ∃ c' ∈ ls_new, ∀ l ∈ c', l ∈ C := by
+      ∀ F ∈ (c.map fun l => [l]) :: ls₁, TreeCov h ρ ls_new F := by
   by_cases hsat : ∀ l ∈ c, ρ l.1 ≠ some l.2
   · let c_ρ : Clause V := c.filter fun l => decide (ρ l.1 = none)
     have hc_ρ_mem : c_ρ ∈ φ.restrictBy ρ := CNF.mem_restrictBy.2 ⟨c, hc, hsat, rfl⟩
     have hc_ρ_W : c_ρ.width ≤ max w (3 * h) := (hw c_ρ hc_ρ_mem).trans (le_max_left _ _)
-    refine ⟨c_ρ :: ls_res, hres_pf.mem hc_ρ_mem,
-      fun d hd => (List.mem_cons.1 hd).elim (fun h => h ▸ hc_ρ_W) (hres_W d), fun F hF => ?_⟩
-    rcases List.mem_cons.1 hF with rfl | hF
-    · exact ⟨T, hTd, hTc, fun C hC hnt =>
-        ⟨c_ρ, List.mem_cons_self, bottleneck_axiom_unsat hTc hC hnt⟩⟩
-    · obtain ⟨T', hTd', hTc', hcov'⟩ := hcov_prev F hF
-      exact ⟨T', hTd', hTc', fun C hC hnt => by
-        obtain ⟨d', hd', hsubd⟩ := hcov' C hC hnt
-        exact ⟨d', List.mem_cons_of_mem _ hd', hsubd⟩⟩
+    exact ⟨c_ρ :: ls_res, hres_pf.mem hc_ρ_mem,
+      List.forall_mem_cons.2 ⟨hc_ρ_W, hres_W⟩,
+      List.forall_mem_cons.2 ⟨⟨T, hTd, hTc, fun _ hC hnt =>
+          ⟨c_ρ, List.mem_cons_self, bottleneck_axiom_unsat hTc hC hnt⟩⟩,
+        fun F hF => (hcov_prev F hF).mono fun _ => List.mem_cons_of_mem _⟩⟩
   · push Not at hsat
     obtain ⟨l, hlc, hρl⟩ := hsat
-    refine ⟨ls_res, hres_pf, hres_W, fun F hF => ?_⟩
-    rcases List.mem_cons.1 hF with rfl | hF
-    · refine ⟨T, hTd, hTc, fun C hC ⟨x, hx⟩ => ?_⟩
-      have hTfalse := eval_eq_false_of_mem_dtFalseClauses hC hx
-      have hctrue : c.eval (ρ.fill x) = true :=
-        (Clause.eval_eq_true_iff _ c).2
-          ⟨l, hlc, by simp [BitString.PartialAssignment.fill_of_eq_some hρl]⟩
-      have hTtrue : T.eval x = true := by
-        have h1 := hTc x
-        dsimp only at h1
-        rw [h1, DNF.eval_map_singleton, hctrue]
-      rw [hTfalse] at hTtrue
-      exact Bool.noConfusion hTtrue
-    · exact hcov_prev F hF
+    exact ⟨ls_res, hres_pf, hres_W,
+      List.forall_mem_cons.2 ⟨TreeCov.of_eval_true hTd hTc fun x => by
+          rw [DNF.eval_map_singleton]
+          exact (Clause.eval_eq_true_iff _ c).2
+            ⟨l, hlc, by simp [BitString.PartialAssignment.fill_of_eq_some hρl]⟩,
+        hcov_prev⟩⟩
 
 private theorem bottleneck_build {k h w : ℕ} {φ : CNF V} {ρ : BitString.PartialAssignment V}
     (hw : ∀ c ∈ φ.restrictBy ρ, c.width ≤ w) :
@@ -1361,10 +1195,7 @@ private theorem bottleneck_build {k h w : ℕ} {φ : CNF V} {ρ : BitString.Part
         T.depth ≤ h ∧ T.Computes (fun x => F.eval (ρ.fill x))) →
       ∃ ls_res : List (Clause V), (φ.restrictBy ρ).IsProof ls_res ∧
         (∀ c ∈ ls_res, c.width ≤ max w (3 * h)) ∧
-        ∀ F ∈ ls₀, ∃ T : DecisionTree V Bool,
-          T.depth ≤ h ∧ T.Computes (fun x => F.eval (ρ.fill x)) ∧
-          ∀ C ∈ dtFalseClauses T, (∃ x, C.eval x = false) →
-            ∃ c' ∈ ls_res, ∀ l ∈ c', l ∈ C := by
+        ∀ F ∈ ls₀, TreeCov h ρ ls_res F := by
   intro ls₀ hpf₀
   induction hpf₀ with
   | nil =>
@@ -1381,17 +1212,8 @@ private theorem bottleneck_build {k h w : ℕ} {φ : CNF V} {ρ : BitString.Part
     obtain ⟨ls_res, hres_pf, hres_W, hcov_prev⟩ :=
       ih fun G hG => hdt₁ G (List.mem_cons_of_mem _ hG)
     obtain ⟨T, hTd, hTc⟩ := hdt₁ _ List.mem_cons_self
-    refine ⟨ls_res, hres_pf, hres_W, fun F hF => ?_⟩
-    rcases List.mem_cons.1 hF with rfl | hF
-    · refine ⟨T, hTd, hTc, fun C hC ⟨x, hx⟩ => ?_⟩
-      have hTfalse := eval_eq_false_of_mem_dtFalseClauses hC hx
-      have hTtrue : T.eval x = true := by
-        have h1 := hTc x
-        dsimp only at h1
-        rw [h1, DNF.eval_taut]
-      rw [hTfalse] at hTtrue
-      exact Bool.noConfusion hTtrue
-    · exact hcov_prev F hF
+    exact ⟨ls_res, hres_pf, hres_W,
+      List.forall_mem_cons.2 ⟨TreeCov.of_eval_true hTd hTc fun x => DNF.eval_taut _ _, hcov_prev⟩⟩
   | @weaken ls₁ A F _ hA hsub _ ih =>
     intro hdt₁
     obtain ⟨ls_res, hres_pf, hres_W, hcov_prev⟩ :=
@@ -1678,7 +1500,7 @@ private theorem egm_bernoulli_step {k : ℕ} (hk : 1 ≤ k) :
     ring
   linarith
 
-private theorem egm_combine_bernoulli {k r r₁ r₂ : ℕ} (hk : 1 ≤ k) (hr : 1 ≤ r)
+private theorem egm_combine_bernoulli {k r r₁ r₂ : ℕ} (hk : 1 ≤ k) (_hr : 1 ≤ r)
     (hr₁ : r - k ≤ r₁) (hr₂ : r - 1 ≤ r₂) {a b : ℝ}
     (ha : (((k : ℝ) + 1) / (k : ℝ)) ^ r₂ ≤ a)
     (hb : (((k : ℝ) + 1) / (k : ℝ)) ^ r₁ ≤ b) :
@@ -1686,41 +1508,27 @@ private theorem egm_combine_bernoulli {k r r₁ r₂ : ℕ} (hk : 1 ≤ k) (hr :
   have hk_pos : (0 : ℝ) < (k : ℝ) := by exact_mod_cast hk
   set q : ℝ := ((k : ℝ) + 1) / (k : ℝ)
   set invq : ℝ := (k : ℝ) / ((k : ℝ) + 1)
-  have hq_ge : (1 : ℝ) ≤ q := by
-    rw [one_le_div hk_pos]
-    linarith
+  have hq_ge : (1 : ℝ) ≤ q := (one_le_div hk_pos).2 (by linarith)
   have hq_inv : invq * q = 1 := by
     dsimp only [q, invq]
     field_simp
-  have h1 : invq * q ^ r ≤ q ^ r₂ := by
-    have hpow : q ^ (r - 1) ≤ q ^ r₂ := pow_le_pow_right₀ hq_ge hr₂
-    have heq : invq * q ^ r = q ^ (r - 1) := by
-      have hr' : r = (r - 1) + 1 := by omega
-      conv_lhs => rw [hr', pow_succ, mul_comm (q ^ (r - 1)) q, ← mul_assoc, hq_inv, one_mul]
-    rw [heq]
-    exact hpow
-  have hk' : invq ^ k * q ^ r ≤ q ^ r₁ := by
-    by_cases hrk : k ≤ r
-    · have hpow : q ^ (r - k) ≤ q ^ r₁ := pow_le_pow_right₀ hq_ge hr₁
-      have heq : invq ^ k * q ^ r = q ^ (r - k) := by
-        have hr' : r = (r - k) + k := by omega
-        conv_lhs =>
-          rw [hr', pow_add, mul_left_comm, ← mul_pow, hq_inv, one_pow, mul_one]
-      rw [heq]
-      exact hpow
-    · have h1le : (1 : ℝ) ≤ q ^ r₁ := one_le_pow₀ hq_ge
-      have hle1 : invq ^ k * q ^ r ≤ 1 := by
-        have hk'' : k = (k - r) + r := by omega
-        conv_lhs => rw [hk'', pow_add, mul_assoc, ← mul_pow, hq_inv, one_pow, mul_one]
-        exact pow_le_one₀ (by positivity)
-          (by
-            dsimp only [invq]
-            rw [div_le_one (by positivity)]
-            linarith)
-      exact hle1.trans h1le
-  have hbern : (1 : ℝ) ≤ invq ^ k + invq := egm_bernoulli_step hk
-  have hpow_nonneg : (0 : ℝ) ≤ q ^ r := by positivity
-  have hsum := mul_le_mul_of_nonneg_right hbern hpow_nonneg
+  have hstep (m r' : ℕ) (hm : r - m ≤ r') : invq ^ m * q ^ r ≤ q ^ r' := by
+    by_cases hmr : m ≤ r
+    · have heq : invq ^ m * q ^ r = q ^ (r - m) := by
+        have hr' : r = (r - m) + m := by omega
+        conv_lhs => rw [hr', pow_add, mul_left_comm, ← mul_pow, hq_inv, one_pow, mul_one]
+      exact heq.le.trans (pow_le_pow_right₀ hq_ge hm)
+    · have hle1 : invq ^ m * q ^ r ≤ 1 := by
+        have hm' : m = (m - r) + r := by omega
+        conv_lhs => rw [hm', pow_add, mul_assoc, ← mul_pow, hq_inv, one_pow, mul_one]
+        exact pow_le_one₀ (by positivity) (by
+          dsimp only [invq]
+          rw [div_le_one (by positivity)]
+          linarith)
+      exact hle1.trans (one_le_pow₀ hq_ge)
+  have h1 : invq * q ^ r ≤ q ^ r₂ := by simpa only [pow_one] using hstep 1 r₂ hr₂
+  have hk' : invq ^ k * q ^ r ≤ q ^ r₁ := hstep k r₁ hr₁
+  have hsum := mul_le_mul_of_nonneg_right (egm_bernoulli_step hk) (by positivity : (0 : ℝ) ≤ q ^ r)
   simp only [one_mul, add_mul] at hsum
   linarith
 
@@ -1782,37 +1590,28 @@ private theorem egm_axiom_contradiction {k m n : ℕ} (hk : 1 ≤ k) (hnm : n < 
     {ρ : PartialMatching (bipartiteGraph m n)} (hsmall : ¬ n - k ≤ ρ.size)
     (hF : AllFullExtFalsify ρ (c.map fun l => [l])) : False := by
   rcases CNF.mem_pigeonhole.1 hc with ⟨i, rfl⟩ | ⟨i, i', j, hii', rfl⟩
-  · cases hi : ρ.toFun (toLex (Sum.inl i)) with
-    | some v =>
-      obtain ⟨j, rfl⟩ := bipartiteGraph_adj_inl_iff.1 (ρ.adj hi)
-      obtain ⟨M, hMext, hMsz⟩ := exists_full_extension hnm.le ρ
-      have htrue : (CNF.pigeonClause n i).eval (matchingAssign M) = true :=
-        (CNF.eval_pigeonClause (matchingAssign M) i).2
-          ⟨j, by simp [matchingAssign, hMext _ _ hi]⟩
-      have hfalse := hF M hMext hMsz
-      rw [DNF.eval_map_singleton, htrue] at hfalse
-      exact Bool.noConfusion hfalse
-    | none =>
-      have hfh_pos : 0 < ρ.freeRight.card := by
-        have := ρ.card_freeRight_add_size
-        omega
-      obtain ⟨j, hj⟩ := Finset.card_pos.1 hfh_pos
-      have hj_free := PartialMatching.mem_freeRight_iff.1 hj
-      have hadj := bipartiteGraph_adj_inl_inr i j
-      let ρ' := ρ.insertEdge _ _ hadj hi hj_free
-      obtain ⟨M, hMext, hMsz⟩ := exists_full_extension hnm.le ρ'
-      have hMext' : M.Extends ρ :=
-        hMext.trans (PartialMatching.extends_insertEdge hadj hi hj_free)
-      have hMij : M.toFun (toLex (Sum.inl i)) = some (toLex (Sum.inr j)) :=
-        hMext _ _ (PartialMatching.insertEdge_toFun_left ρ hadj hi hj_free)
-      have htrue : (CNF.pigeonClause n i).eval (matchingAssign M) = true :=
-        (CNF.eval_pigeonClause (matchingAssign M) i).2 ⟨j, by simp [matchingAssign, hMij]⟩
-      have hfalse := hF M hMext' hMsz
-      rw [DNF.eval_map_singleton, htrue] at hfalse
-      exact Bool.noConfusion hfalse
+  · have hpig : ∃ (M : PartialMatching (bipartiteGraph m n)) (j : Fin n),
+        M.Extends ρ ∧ M.size = n ∧ M.toFun (toLex (Sum.inl i)) = some (toLex (Sum.inr j)) := by
+      cases hi : ρ.toFun (toLex (Sum.inl i)) with
+      | some v =>
+        obtain ⟨j, rfl⟩ := bipartiteGraph_adj_inl_iff.1 (ρ.adj hi)
+        obtain ⟨M, hMext, hMsz⟩ := exists_full_extension hnm.le ρ
+        exact ⟨M, j, hMext, hMsz, hMext _ _ hi⟩
+      | none =>
+        have hfh_pos : 0 < ρ.freeRight.card := by
+          have := ρ.card_freeRight_add_size
+          omega
+        obtain ⟨j, hj⟩ := Finset.card_pos.1 hfh_pos
+        have hj_free := PartialMatching.mem_freeRight_iff.1 hj
+        have hadj := bipartiteGraph_adj_inl_inr i j
+        obtain ⟨M, hMext, hMsz⟩ := exists_full_extension hnm.le (ρ.insertEdge _ _ hadj hi hj_free)
+        exact ⟨M, j, hMext.trans (PartialMatching.extends_insertEdge hadj hi hj_free), hMsz,
+          hMext _ _ (PartialMatching.insertEdge_toFun_left ρ hadj hi hj_free)⟩
+    obtain ⟨M, j, hMext, hMsz, hMij⟩ := hpig
+    have htrue : (CNF.pigeonClause n i).eval (matchingAssign M) = true :=
+      (CNF.eval_pigeonClause (matchingAssign M) i).2 ⟨j, by simp [matchingAssign, hMij]⟩
+    exact Bool.noConfusion ((DNF.eval_map_singleton _ _ ▸ hF M hMext hMsz).symm.trans htrue)
   · obtain ⟨M, hMext, hMsz⟩ := exists_full_extension hnm.le ρ
-    have hfalse := hF M hMext hMsz
-    rw [DNF.eval_map_singleton] at hfalse
     have htrue : (CNF.holeClause i i' j).eval (matchingAssign M) = true := by
       rw [CNF.eval_holeClause]
       by_cases h1 : M.toFun (toLex (Sum.inl i)) = some (toLex (Sum.inr j))
@@ -1822,8 +1621,7 @@ private theorem egm_axiom_contradiction {k m n : ℕ} (hk : 1 ≤ k) (hnm : n < 
         simp [matchingAssign, h2]
       · left
         simp [matchingAssign, h1]
-    rw [htrue] at hfalse
-    exact Bool.noConfusion hfalse
+    exact Bool.noConfusion ((DNF.eval_map_singleton _ _ ▸ hF M hMext hMsz).symm.trans htrue)
 
 private theorem egm_potential_le_leafCount {k m n : ℕ} (hk : 1 ≤ k) (hnm : n < m)
     {F : DNF (Fin m × Fin n)} (d : TreeDerivation k (CNF.pigeonhole m n) F) :
@@ -1839,19 +1637,11 @@ private theorem egm_potential_le_leafCount {k m n : ℕ} (hk : 1 ≤ k) (hnm : n
   | taut _ _ =>
     intro ρ hF
     obtain ⟨M, hMext, hMsz⟩ := exists_full_extension hnm.le ρ
-    have hfalse := hF M hMext hMsz
-    rw [DNF.eval_taut] at hfalse
-    exact Bool.noConfusion hfalse
+    exact Bool.noConfusion ((hF M hMext hMsz).symm.trans (DNF.eval_taut _ _))
   | weaken _ hsub _ ih =>
     intro ρ hF
-    refine ih ρ fun M hMext hMsz => ?_
-    rw [Bool.eq_false_iff]
-    intro hAt
-    obtain ⟨t, ht, hte⟩ := (DNF.eval_eq_true_iff _ _).1 hAt
-    obtain ⟨t', ht'F, hsub_t⟩ := hsub t ht
-    have hFt := (DNF.eval_eq_true_iff _ _).2 ⟨t', ht'F, Term.eval_of_subset hsub_t hte⟩
-    rw [hF M hMext hMsz] at hFt
-    exact Bool.noConfusion hFt
+    exact ih ρ fun M hMext hMsz => Bool.eq_false_iff.2 fun hAt =>
+      Bool.noConfusion ((hF M hMext hMsz).symm.trans (DNF.eval_weaken_true hsub hAt))
   | @andIntro t₁ t₂ A B d₁ d₂ hlen ih₁ ih₂ =>
     intro ρ hF
     have ht₁_le : t₁.toFinset.card ≤ k :=

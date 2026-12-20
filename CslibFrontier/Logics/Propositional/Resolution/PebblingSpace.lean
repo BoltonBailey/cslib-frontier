@@ -15,8 +15,6 @@ import CslibFrontier.Foundations.Relation.TopologicalOrder
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.Hall.Finite
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Resolution clause space vs. width via XOR-pebbling contradictions
@@ -227,6 +225,16 @@ theorem mem_xorPebbling_of_mem_xorFan [Fintype V] (G : Digraph V) [DecidableRel 
     | false => List.mem_append_left _ hc
     | true => List.mem_append_right _ hc⟩)
 
+private theorem mem_xorTrueClause_fst {u : V} {a : Bool} {l : Literal (V × Bool)}
+    (hl : l ∈ xorTrueClause u a) : l.1.1 = u := by
+  simp only [xorTrueClause, List.mem_cons, List.not_mem_nil, or_false] at hl
+  rcases hl with rfl | rfl <;> rfl
+
+private theorem mem_xorFalseClause_fst {v : V} {b : Bool} {l : Literal (V × Bool)}
+    (hl : l ∈ xorFalseClause v b) : l.1.1 = v := by
+  simp only [xorFalseClause, List.mem_cons, List.not_mem_nil, or_false] at hl
+  rcases hl with rfl | rfl <;> rfl
+
 private theorem eval_xorTrueClause_both {σ : V × Bool → Bool} {u : V} :
     ((xorTrueClause u false).eval σ = true ∧ (xorTrueClause u true).eval σ = true) ↔
       xorVal σ u = false := by
@@ -244,25 +252,15 @@ private theorem eval_xorFalseClause_both {σ : V × Bool → Bool} {v : V} :
 private theorem eval_xorTrueClause_of_false {σ : V × Bool → Bool} {u : V} (a : Bool)
     (h : xorVal σ u = false) : (xorTrueClause u a).eval σ = true := by
   have hb := eval_xorTrueClause_both.2 h
-  cases a
-  · exact hb.1
-  · exact hb.2
+  cases a <;> simp [hb]
 
 private theorem exists_eval_xorTrueClause_false {σ : V × Bool → Bool} {u : V}
     (h : xorVal σ u = true) : ∃ a : Bool, (xorTrueClause u a).eval σ = false := by
-  by_contra hall
-  push Not at hall
-  have h0 : (xorTrueClause u false).eval σ = true := by
-    cases h' : (xorTrueClause u false).eval σ
-    · exact absurd h' (hall false)
-    · rfl
-  have h1 : (xorTrueClause u true).eval σ = true := by
-    cases h' : (xorTrueClause u true).eval σ
-    · exact absurd h' (hall true)
-    · rfl
-  have := eval_xorTrueClause_both.1 ⟨h0, h1⟩
-  rw [h] at this
-  exact Bool.noConfusion this
+  cases h0 : (xorTrueClause u false).eval σ
+  · exact ⟨false, h0⟩
+  · cases h1 : (xorTrueClause u true).eval σ
+    · exact ⟨true, h1⟩
+    · exact absurd (eval_xorTrueClause_both.1 ⟨h0, h1⟩) (by rw [h]; decide)
 
 private theorem eval_xorFan_eq_true_iff {σ : V × Bool → Bool} :
     ∀ (us : List V) (tail : Clause (V × Bool)),
@@ -270,49 +268,31 @@ private theorem eval_xorFan_eq_true_iff {σ : V × Bool → Bool} :
         ((∀ u ∈ us, xorVal σ u = true) → tail.eval σ = true)
   | [], tail => by simp [xorFan, CNF.eval]
   | u :: us, tail => by
-    rw [xorFan, CNF.eval_eq_true_iff]
+    rw [xorFan, CNF.eval_append, Bool.and_eq_true, eval_xorFan_eq_true_iff, eval_xorFan_eq_true_iff]
     constructor
-    · intro hall hprev
-      have hu : xorVal σ u = true := hprev u List.mem_cons_self
-      obtain ⟨a, ha⟩ := exists_eval_xorTrueClause_false hu
-      have hsub : ∀ c ∈ xorFan us (xorTrueClause u a ++ tail), c.eval σ = true := fun c hc =>
-        hall c (by cases a <;> simp [hc])
-      have hfan := (eval_xorFan_eq_true_iff us (xorTrueClause u a ++ tail)).1
-        ((CNF.eval_eq_true_iff σ _).2 hsub)
-        (fun w hw => hprev w (List.mem_cons_of_mem _ hw))
-      rw [Clause.eval_append, ha, Bool.false_or] at hfan
-      exact hfan
-    · intro himp c hc
-      have hbranch (a : Bool) (ha : c ∈ xorFan us (xorTrueClause u a ++ tail)) :
-          c.eval σ = true := by
-        refine (CNF.eval_eq_true_iff σ _).1 ((eval_xorFan_eq_true_iff us _).2 ?_) c ha
-        intro hus
+    · rintro ⟨hf, ht⟩ hprev
+      obtain ⟨a, ha⟩ := exists_eval_xorTrueClause_false (hprev u List.mem_cons_self)
+      have hus := fun w hw => hprev w (List.mem_cons_of_mem _ hw)
+      have hfan : (xorTrueClause u a ++ tail).eval σ = true := by
+        cases a
+        · exact hf hus
+        · exact ht hus
+      simpa [Clause.eval_append, ha] using hfan
+    · intro himp
+      have hbranch (a : Bool) (hus : ∀ w ∈ us, xorVal σ w = true) :
+          (xorTrueClause u a ++ tail).eval σ = true := by
         rw [Clause.eval_append]
-        by_cases hu : xorVal σ u = true
+        cases hu : xorVal σ u
+        · rw [eval_xorTrueClause_of_false a hu, Bool.true_or]
         · rw [himp (List.forall_mem_cons.2 ⟨hu, hus⟩), Bool.or_true]
-        · have huf : xorVal σ u = false := by cases h' : xorVal σ u <;> simp_all
-          rw [eval_xorTrueClause_of_false a huf, Bool.true_or]
-      rcases List.mem_append.1 hc with h0 | h1
-      · exact hbranch false h0
-      · exact hbranch true h1
+      exact ⟨hbranch false, hbranch true⟩
 
 private theorem eval_vertexClauses_eq_true_iff {σ : V × Bool → Bool} (us : List V) (v : V) :
     (vertexClauses us v).eval σ = true ↔
       ((∀ u ∈ us, xorVal σ u = true) → xorVal σ v = true) := by
-  rw [vertexClauses, CNF.eval_eq_true_iff]
-  constructor
-  · intro hall hus
-    have h0 := (eval_xorFan_eq_true_iff us (xorFalseClause v false)).1
-      ((CNF.eval_eq_true_iff σ _).2 fun c hc => hall c (List.mem_append_left _ hc)) hus
-    have h1 := (eval_xorFan_eq_true_iff us (xorFalseClause v true)).1
-      ((CNF.eval_eq_true_iff σ _).2 fun c hc => hall c (List.mem_append_right _ hc)) hus
-    exact eval_xorFalseClause_both.1 ⟨h0, h1⟩
-  · intro himp c hc
-    rcases List.mem_append.1 hc with h0 | h1
-    · refine (CNF.eval_eq_true_iff σ _).1 ((eval_xorFan_eq_true_iff us _).2 fun hus =>
-        (eval_xorFalseClause_both.2 (himp hus)).1) c h0
-    · refine (CNF.eval_eq_true_iff σ _).1 ((eval_xorFan_eq_true_iff us _).2 fun hus =>
-        (eval_xorFalseClause_both.2 (himp hus)).2) c h1
+  rw [vertexClauses, CNF.eval_append, Bool.and_eq_true, eval_xorFan_eq_true_iff,
+    eval_xorFan_eq_true_iff, ← eval_xorFalseClause_both]
+  grind
 
 /-- **Exact semantics of `xorPebbling G t`**: an assignment `σ` satisfies `xorPebbling G t` iff
 `xorVal σ t = false` and `xorVal σ` is upward-closed along edges of `G`. -/
@@ -320,38 +300,32 @@ theorem eval_xorPebbling_eq_true_iff [Fintype V] (G : Digraph V) [DecidableRel G
     (σ : V × Bool → Bool) :
     (xorPebbling G t).eval σ = true ↔
       xorVal σ t = false ∧ ∀ v, (∀ u, G.Adj u v → xorVal σ u = true) → xorVal σ v = true := by
-  rw [xorPebbling, CNF.eval_eq_true_iff]
+  rw [xorPebbling, CNF.eval_append, Bool.and_eq_true]
+  have hsink : (sinkClauses t).eval σ = true ↔ xorVal σ t = false := by
+    simp [sinkClauses, CNF.eval, eval_xorTrueClause_both]
+  rw [hsink, CNF.eval_eq_true_iff]
   constructor
-  · intro hall
-    refine ⟨eval_xorTrueClause_both.1 ⟨hall _ (by simp [sinkClauses]),
-        hall _ (by simp [sinkClauses])⟩, fun v hv => ?_⟩
-    have hvc : (vertexClauses (Finset.univ.filter (G.Adj · v)).toList v).eval σ = true := by
-      refine (CNF.eval_eq_true_iff σ _).2 fun c hc => hall c (List.mem_append_right _ ?_)
-      exact List.mem_flatMap.2 ⟨v, Finset.mem_toList.2 (Finset.mem_univ v), hc⟩
-    refine (eval_vertexClauses_eq_true_iff _ v).1 hvc fun u hu => hv u ?_
-    exact (Finset.mem_filter.1 (Finset.mem_toList.1 hu)).2
-  · rintro ⟨ht, hprop⟩ c hc
-    rcases List.mem_append.1 hc with hs | hp
-    · rcases List.mem_cons.1 hs with rfl | hs'
-      · exact (eval_xorTrueClause_both.2 ht).1
-      · rcases List.mem_singleton.1 hs' with rfl
-        exact (eval_xorTrueClause_both.2 ht).2
-    · obtain ⟨v, _, hcv⟩ := List.mem_flatMap.1 hp
-      have hvc := (eval_vertexClauses_eq_true_iff (Finset.univ.filter (G.Adj · v)).toList v).2
-        fun hus => hprop v fun u huv =>
-          hus u (Finset.mem_toList.2 (Finset.mem_filter.2 ⟨Finset.mem_univ u, huv⟩))
-      exact (CNF.eval_eq_true_iff σ _).1 hvc c hcv
+  · rintro ⟨ht, hall⟩
+    refine ⟨ht, fun v hv =>
+      (eval_vertexClauses_eq_true_iff (Finset.univ.filter (G.Adj · v)).toList v).1 ?_ fun u hu =>
+        hv u (Finset.mem_filter.1 (Finset.mem_toList.1 hu)).2⟩
+    exact (CNF.eval_eq_true_iff σ _).2 fun c hc =>
+      hall c (List.mem_flatMap.2 ⟨v, Finset.mem_toList.2 (Finset.mem_univ v), hc⟩)
+  · rintro ⟨ht, hprop⟩
+    refine ⟨ht, fun c hc => ?_⟩
+    obtain ⟨v, _, hcv⟩ := List.mem_flatMap.1 hc
+    have hvc := (eval_vertexClauses_eq_true_iff (Finset.univ.filter (G.Adj · v)).toList v).2
+      fun hus => hprop v fun u huv =>
+        hus u (Finset.mem_toList.2 (Finset.mem_filter.2 ⟨Finset.mem_univ u, huv⟩))
+    exact (CNF.eval_eq_true_iff σ _).1 hvc c hcv
 
 /-- On every finite well-founded digraph (every finite DAG), `xorPebbling G t` is unsatisfiable. -/
 theorem not_satisfiable_xorPebbling [Fintype V] {G : Digraph V} [DecidableRel G.Adj]
     (hwf : WellFounded G.Adj) (t : V) : ¬ (xorPebbling G t).Satisfiable := by
   rintro ⟨σ, hσ⟩
   obtain ⟨ht, hprop⟩ := (eval_xorPebbling_eq_true_iff G t σ).1 hσ
-  have hall : ∀ v, xorVal σ v = true := fun v =>
-    hwf.induction v fun w ih => hprop w ih
-  have := hall t
-  rw [ht] at this
-  exact Bool.noConfusion this
+  have hall : ∀ v, xorVal σ v = true := fun v => hwf.induction v fun w ih => hprop w ih
+  exact Bool.noConfusion ((hall t).symm.trans ht)
 
 private theorem length_le_of_mem_xorFan :
     ∀ (us : List V) (tail c : Clause (V × Bool)),
@@ -359,13 +333,10 @@ private theorem length_le_of_mem_xorFan :
   | [], tail, c, hc => by
     simp only [xorFan, List.mem_singleton] at hc; subst hc; simp
   | u :: us, tail, c, hc => by
-    rcases List.mem_append.1 hc with h0 | h1
-    · have := length_le_of_mem_xorFan us (xorTrueClause u false ++ tail) c h0
-      simp only [xorTrueClause, List.length_append, List.length_cons, List.length_nil] at this ⊢
-      omega
-    · have := length_le_of_mem_xorFan us (xorTrueClause u true ++ tail) c h1
-      simp only [xorTrueClause, List.length_append, List.length_cons, List.length_nil] at this ⊢
-      omega
+    rcases List.mem_append.1 hc with h | h <;>
+      · have := length_le_of_mem_xorFan us _ c h
+        simp only [xorTrueClause, List.length_append, List.length_cons, List.length_nil] at this ⊢
+        omega
 
 /-- Every clause of `xorPebbling G t` has width at most `2 * (d + 1)` when every vertex of `G` has
 in-degree at most `d`. -/
@@ -375,17 +346,14 @@ theorem width_le_of_mem_xorPebbling [Fintype V] [DecidableEq V] {G : Digraph V}
     c.width ≤ 2 * (d + 1) := by
   have hlen : c.length ≤ 2 * (d + 1) := by
     rcases List.mem_append.1 hc with hs | hp
-    · rcases List.mem_cons.1 hs with rfl | hs'
-      · simp [xorTrueClause]
-      · rcases List.mem_singleton.1 hs' with rfl; simp [xorTrueClause]
+    · simp only [sinkClauses, List.mem_cons, List.not_mem_nil, or_false] at hs
+      rcases hs with rfl | rfl <;> simp [xorTrueClause]
     · obtain ⟨v, _, hcv⟩ := List.mem_flatMap.1 hp
       have hcard : (Finset.univ.filter (G.Adj · v)).toList.length ≤ d := by
         rw [Finset.length_toList]; exact hd v
-      rcases List.mem_append.1 hcv with h0 | h1
-      · have := length_le_of_mem_xorFan _ (xorFalseClause v false) c h0
-        simp only [xorFalseClause, List.length_cons, List.length_nil] at this; omega
-      · have := length_le_of_mem_xorFan _ (xorFalseClause v true) c h1
-        simp only [xorFalseClause, List.length_cons, List.length_nil] at this; omega
+      rcases List.mem_append.1 hcv with h | h <;>
+        · have := length_le_of_mem_xorFan _ _ c h
+          simp only [xorFalseClause, List.length_cons, List.length_nil] at this; omega
   exact (List.toFinset_card_le c).trans hlen
 
 end Definition
@@ -421,41 +389,19 @@ private theorem resolve_xor_pair_specs {u : V} {tail c_f c_t c₀ c₁ : Clause 
   have h2a : ((u, false), true) ∈ c₀ := (hc₀ _).2 (by simp [xorFalseClause])
   have h2b : ((u, false), false) ∈ c_t := (hct _).2 (by simp [xorTrueClause])
   have hr₁ : ∀ l, l ∈ r₁ ↔ l = ((u, true), false) ∨ l ∈ tail := fun l => by
+    have := hu l
     simp only [r₁, Clause.mem_resolvent, hcf, hc₁, xorTrueClause, xorFalseClause,
       List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
-    constructor
-    · rintro (⟨(rfl | rfl) | hl, hne⟩ | ⟨rfl | rfl, hne⟩)
-      · exact absurd rfl hne
-      · exact Or.inl rfl
-      · exact Or.inr hl
-      · exact absurd rfl hne
-      · exact Or.inl rfl
-    · rintro (rfl | hl)
-      · exact Or.inr ⟨Or.inr rfl, by simp⟩
-      · exact Or.inl ⟨Or.inr hl, fun h => hu l hl (by rw [h])⟩
+    grind
   have hr₂ : ∀ l, l ∈ r₂ ↔ l = ((u, true), true) ∨ l ∈ tail := fun l => by
+    have := hu l
     simp only [r₂, Clause.mem_resolvent, hc₀, hct, xorTrueClause, xorFalseClause,
       List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
-    constructor
-    · rintro (⟨rfl | rfl, hne⟩ | ⟨(rfl | rfl) | hl, hne⟩)
-      · exact absurd rfl hne
-      · exact Or.inl rfl
-      · exact absurd rfl hne
-      · exact Or.inl rfl
-      · exact Or.inr hl
-    · rintro (rfl | hl)
-      · exact Or.inl ⟨Or.inr rfl, by simp⟩
-      · exact Or.inr ⟨Or.inr hl, fun h => hu l hl (by rw [h])⟩
+    grind
   have hr₃ : ∀ l, l ∈ r₃ ↔ l ∈ tail := fun l => by
+    have := hu l
     simp only [r₃, Clause.mem_resolvent, hr₂, hr₁]
-    constructor
-    · rintro (⟨rfl | hl, hne⟩ | ⟨rfl | hl, hne⟩)
-      · exact absurd rfl hne
-      · exact hl
-      · exact absurd rfl hne
-      · exact hl
-    · intro hl
-      exact Or.inl ⟨Or.inr hl, fun h => hu l hl (by rw [h])⟩
+    grind
   exact ⟨h1a, h1b, h2a, h2b, (hr₂ _).2 (Or.inl rfl), (hr₁ _).2 (Or.inl rfl), hr₁, hr₂, hr₃⟩
 
 private theorem resolve_xor_pair {φ : CNF (V × Bool)} {ls : List (Clause (V × Bool))}
@@ -488,13 +434,10 @@ private theorem resolve_xor_pair {φ : CNF (V × Bool)} {ls : List (Clause (V ×
 
 private theorem width_xorTrueClause_append_le (u : V) (a : Bool) (tail : Clause (V × Bool)) :
     (xorTrueClause u a ++ tail).width ≤ 2 + tail.width := by
-  have h1 : (xorTrueClause u a ++ tail).toFinset ⊆
-      (xorTrueClause u a).toFinset ∪ tail.toFinset := by
-    intro x hx
-    simp only [List.mem_toFinset, List.mem_append, Finset.mem_union] at hx ⊢
-    exact hx
   have h2 : (xorTrueClause u a).toFinset.card ≤ 2 :=
     (List.toFinset_card_le _).trans (by simp [xorTrueClause])
+  have h1 : (xorTrueClause u a ++ tail).toFinset = (xorTrueClause u a).toFinset ∪ tail.toFinset :=
+    List.toFinset_append
   change (xorTrueClause u a ++ tail).toFinset.card ≤ 2 + tail.toFinset.card
   finset_card [h1, h2]
 
@@ -510,24 +453,15 @@ private theorem peel_xorFan {φ : CNF (V × Bool)} :
       ∃ M c, φ.IsProof (M ++ ls) ∧ c ∈ M ++ ls ∧ (∀ l, l ∈ c ↔ l ∈ tail) ∧
         M.length ≤ 4 * 2 ^ us.length - 3 ∧
         ∀ d ∈ M, d.width ≤ 2 * us.length + tail.width
-  | [], tail, ls, hls, _, _, hsub, _ => by
-    have hmem : tail ∈ φ := hsub tail (by simp [xorFan])
-    refine ⟨[tail], tail, hls.mem hmem, List.mem_cons_self, fun _ => Iff.rfl, by simp, ?_⟩
-    intro d hd
-    simp only [List.mem_singleton] at hd
-    subst hd
-    simp
+  | [], tail, ls, hls, _, _, hsub, _ =>
+    ⟨[tail], tail, hls.mem (hsub tail (by simp [xorFan])), List.mem_cons_self, fun _ => Iff.rfl,
+      by simp, fun d hd => by simp [List.mem_singleton.1 hd]⟩
   | u :: us, tail, ls, hls, hnd, hdisj, hsub, hpre => by
     obtain ⟨hu_not, hnd_us⟩ := List.nodup_cons.1 hnd
-    have hdisj' : ∀ a : Bool, ∀ w ∈ us, ∀ l ∈ xorTrueClause u a ++ tail, l.1.1 ≠ w := by
-      intro a w hw l hl
-      rcases List.mem_append.1 hl with hl' | hl'
-      · simp only [xorTrueClause, List.mem_cons, List.not_mem_nil, or_false] at hl'
-        rcases hl' with rfl | rfl <;> exact fun heq => by
-          dsimp only at heq
-          subst heq
-          exact hu_not hw
-      · exact hdisj w (List.mem_cons_of_mem _ hw) l hl'
+    have hdisj' : ∀ a : Bool, ∀ w ∈ us, ∀ l ∈ xorTrueClause u a ++ tail, l.1.1 ≠ w :=
+      fun a w hw l hl => (List.mem_append.1 hl).elim
+        (fun h heq => hu_not ((heq.symm.trans (mem_xorTrueClause_fst h)) ▸ hw))
+        (hdisj w (List.mem_cons_of_mem _ hw) l)
     obtain ⟨M₁, c_f, hM₁, hcf_in, hcf_eq, hM₁_len, hM₁_w⟩ :=
       peel_xorFan us (xorTrueClause u false ++ tail) hls hnd_us (hdisj' false)
         (fun c hc => hsub c (List.mem_append_left _ hc))
@@ -556,11 +490,11 @@ private theorem peel_xorFan {φ : CNF (V × Bool)} :
       · omega
       · omega
       · omega
-      · have h1 := hM₂_w d hd₂
-        have h2 := width_xorTrueClause_append_le u true tail
+      · have := hM₂_w d hd₂
+        have := width_xorTrueClause_append_le u true tail
         omega
-      · have h1 := hM₁_w d hd₁
-        have h2 := width_xorTrueClause_append_le u false tail
+      · have := hM₁_w d hd₁
+        have := width_xorTrueClause_append_le u false tail
         omega
 
 private theorem build_xor_pairs_step [Fintype V] {G : Digraph V} [DecidableRel G.Adj]
@@ -586,27 +520,18 @@ private theorem build_xor_pairs_step [Fintype V] {G : Digraph V} [DecidableRel G
   have hus_sub : ∀ u ∈ us, u ∈ S.erase v := fun u hu => by
     have huv : G.Adj u v := (Finset.mem_filter.1 (Finset.mem_toList.1 hu)).2
     exact Finset.mem_erase.2 ⟨fun heq => hirrefl v (heq ▸ huv), hcl u v huv hvS⟩
-  have hdisj : ∀ b : Bool, ∀ u ∈ us, ∀ l ∈ xorFalseClause v b, l.1.1 ≠ u := fun b u hu l hl => by
-    have huv : G.Adj u v := (Finset.mem_filter.1 (Finset.mem_toList.1 hu)).2
-    simp only [xorFalseClause, List.mem_cons, List.not_mem_nil, or_false] at hl
-    rcases hl with rfl | rfl <;> exact fun heq => by
-      dsimp only at heq
-      subst heq
-      exact hirrefl v huv
-  have hsub_fan : ∀ b : Bool, ∀ c ∈ xorFan us (xorFalseClause v b), c ∈ xorPebbling G t := by
-    intro b c hc
-    refine List.mem_append_right _
-      (List.mem_flatMap.2 ⟨v, Finset.mem_toList.2 (Finset.mem_univ v), ?_⟩)
-    cases b
-    · exact List.mem_append_left _ hc
-    · exact List.mem_append_right _ hc
+  have hdisj : ∀ b : Bool, ∀ u ∈ us, ∀ l ∈ xorFalseClause v b, l.1.1 ≠ u := fun b u hu l hl h =>
+    hirrefl v ((h.symm.trans (mem_xorFalseClause_fst hl)) ▸
+      (Finset.mem_filter.1 (Finset.mem_toList.1 hu)).2)
   have hwf_clause : ∀ b : Bool, (xorFalseClause v b).width ≤ 2 := fun b =>
     (List.toFinset_card_le _).trans (by simp [xorFalseClause])
   obtain ⟨M₀, c₀, hM₀, hc₀_in, hc₀_eq, hM₀_len, hM₀_w⟩ :=
-    peel_xorFan us (xorFalseClause v false) hls hus_nd (hdisj false) (hsub_fan false)
+    peel_xorFan us (xorFalseClause v false) hls hus_nd (hdisj false)
+      (fun _ hc => mem_xorPebbling_of_mem_xorFan G t v false hc)
       (fun u hu => hpre_S u (hus_sub u hu))
   obtain ⟨M₁, c₁, hM₁, hc₁_in, hc₁_eq, hM₁_len, hM₁_w⟩ :=
-    peel_xorFan us (xorFalseClause v true) hM₀ hus_nd (hdisj true) (hsub_fan true)
+    peel_xorFan us (xorFalseClause v true) hM₀ hus_nd (hdisj true)
+      (fun _ hc => mem_xorPebbling_of_mem_xorFan G t v true hc)
       (fun u hu => by
         obtain ⟨a₀, ha₀, a₁, ha₁, ea₀, ea₁⟩ := hpre_S u (hus_sub u hu)
         exact ⟨a₀, List.mem_append_right M₀ ha₀, a₁, List.mem_append_right M₀ ha₁, ea₀, ea₁⟩)
@@ -620,20 +545,18 @@ private theorem build_xor_pairs_step [Fintype V] {G : Digraph V} [DecidableRel G
   · have hpow : 2 ^ us.length ≤ 2 ^ d := Nat.pow_le_pow_right (by omega) hus_len
     have hpos : 1 ≤ 2 ^ d := Nat.one_le_two_pow
     have hpos' : 1 ≤ 2 ^ us.length := Nat.one_le_two_pow
-    simp only [List.length_append]
-    have hmul : (8 * 2 ^ d - 6) * (n + 1) = (8 * 2 ^ d - 6) * n + (8 * 2 ^ d - 6) := by
-      rw [Nat.mul_add, mul_one]
+    simp only [List.length_append, Nat.mul_add, mul_one]
     omega
   · intro c hc
-    rcases List.mem_append.1 hc with h1 | hrest
-    · have hw1 := hM₁_w c h1
-      have hwc := hwf_clause true
+    simp only [List.mem_append] at hc
+    rcases hc with h1 | h0 | hl
+    · have := hM₁_w c h1
+      have := hwf_clause true
       omega
-    · rcases List.mem_append.1 hrest with h0 | hl
-      · have hw0 := hM₀_w c h0
-        have hwc := hwf_clause false
-        omega
-      · exact hls_w c hl
+    · have := hM₀_w c h0
+      have := hwf_clause false
+      omega
+    · exact hls_w c hl
 
 private theorem build_xor_pairs_closed [Fintype V] {G : Digraph V} [DecidableRel G.Adj]
     (hwf : WellFounded G.Adj) {d : ℕ} (hd : ∀ v, (Finset.univ.filter (G.Adj · v)).card ≤ d)
@@ -672,10 +595,8 @@ theorem exists_refutation_xorPebbling [Fintype V] {G : Digraph V} [DecidableRel 
     build_xor_pairs_closed hwf hd t (Fintype.card V) Finset.univ Finset.card_univ
       (fun u _ _ _ => Finset.mem_univ u)
   obtain ⟨c₀, hc₀_in, c₁, hc₁_in, hc₀_eq, hc₁_eq⟩ := hall t (Finset.mem_univ t)
-  have hs0 : xorTrueClause t false ∈ xorPebbling G t :=
-    List.mem_append_left _ List.mem_cons_self
-  have hs1 : xorTrueClause t true ∈ xorPebbling G t :=
-    List.mem_append_left _ (List.mem_cons_of_mem _ List.mem_cons_self)
+  have hs0 := xorTrueClause_mem_xorPebbling G t false
+  have hs1 := xorTrueClause_mem_xorPebbling G t true
   have hls' : (xorPebbling G t).IsProof (xorTrueClause t true :: xorTrueClause t false :: ls) :=
     (hls.mem hs0).mem hs1
   obtain ⟨r₁, r₂, r₃, hp3, hr₃, hw1, hw2, hw3⟩ :=
@@ -690,12 +611,9 @@ theorem exists_refutation_xorPebbling [Fintype V] {G : Digraph V} [DecidableRel 
     hr₃_nil ▸ List.mem_cons_self, by simp only [List.length_cons]; omega, fun c hc => ?_⟩
   simp only [List.mem_cons] at hc
   rcases hc with rfl | rfl | rfl | rfl | rfl | hcl
-  · simp only [Clause.width_nil] at hw3
-    omega
-  · simp only [Clause.width_nil] at hw2
-    omega
-  · simp only [Clause.width_nil] at hw1
-    omega
+  · simp only [Clause.width_nil] at hw3; omega
+  · simp only [Clause.width_nil] at hw2; omega
+  · simp only [Clause.width_nil] at hw1; omega
   · exact width_le_of_mem_xorPebbling hd t hs1
   · exact width_le_of_mem_xorPebbling hd t hs0
   · exact hls_w c hcl
@@ -720,46 +638,15 @@ end UpperBound
 
 section BlackPebblingUpperBound
 
-private theorem list_len_le_two_cases {α : Type*} :
-    ∀ (xs : List α), xs.length ≤ 2 → xs = [] ∨ (∃ a, xs = [a]) ∨ ∃ a b, xs = [a, b]
-  | [], _ => Or.inl rfl
-  | [a], _ => Or.inr (Or.inl ⟨a, rfl⟩)
-  | [a, b], _ => Or.inr (Or.inr ⟨a, b, rfl⟩)
-  | _ :: _ :: _ :: _, h => by simp at h
+private def HasXorPair {V : Type*} (M : Finset (Clause (V × Bool))) (v : V) : Prop :=
+  ∃ c₀ ∈ M, ∃ c₁ ∈ M,
+    (∀ l, l ∈ c₀ ↔ l ∈ xorFalseClause v false) ∧
+    (∀ l, l ∈ c₁ ↔ l ∈ xorFalseClause v true)
 
-private theorem xorPebbling_mem_sink {V : Type*} [Fintype V] (G : Digraph V) [DecidableRel G.Adj]
-    (t : V) (b : Bool) : xorTrueClause t b ∈ xorPebbling G t := by
-  unfold xorPebbling sinkClauses
-  refine List.mem_append_left _ ?_
-  cases b
-  · exact List.mem_cons_self
-  · exact List.mem_cons_of_mem _ List.mem_cons_self
-
-private theorem mem_xorFan_cons {V : Type*} (u : V) (us : List V) (tail : Clause (V × Bool))
-    (a : Bool) {c : Clause (V × Bool)} (hc : c ∈ xorFan us (xorTrueClause u a ++ tail)) :
-    c ∈ xorFan (u :: us) tail := by
-  cases a
-  · exact List.mem_append_left _ hc
-  · exact List.mem_append_right _ hc
-
-private theorem xorPebbling_mem_deg0 {V : Type*} [Fintype V] (G : Digraph V) [DecidableRel G.Adj]
-    (t v : V) (hv : (Finset.univ.filter (G.Adj · v)).toList = []) (b : Bool) :
-    xorFalseClause v b ∈ xorPebbling G t :=
-  mem_xorPebbling_of_mem_xorFan G t v b (by rw [hv]; exact List.mem_singleton.2 rfl)
-
-private theorem xorPebbling_mem_deg1 {V : Type*} [Fintype V] (G : Digraph V) [DecidableRel G.Adj]
-    (t v u : V) (hv : (Finset.univ.filter (G.Adj · v)).toList = [u]) (a b : Bool) :
-    xorTrueClause u a ++ xorFalseClause v b ∈ xorPebbling G t :=
-  mem_xorPebbling_of_mem_xorFan G t v b
-    (by rw [hv]; exact mem_xorFan_cons u [] _ a (List.mem_singleton.2 rfl))
-
-private theorem xorPebbling_mem_deg2 {V : Type*} [Fintype V] (G : Digraph V) [DecidableRel G.Adj]
-    (t v u₁ u₂ : V) (hv : (Finset.univ.filter (G.Adj · v)).toList = [u₁, u₂])
-    (a₁ a₂ b : Bool) :
-    xorTrueClause u₂ a₂ ++ (xorTrueClause u₁ a₁ ++ xorFalseClause v b) ∈ xorPebbling G t :=
-  mem_xorPebbling_of_mem_xorFan G t v b (by
-    rw [hv]
-    exact mem_xorFan_cons u₁ [u₂] _ a₁ (mem_xorFan_cons u₂ [] _ a₂ (List.mem_singleton.2 rfl)))
+private theorem HasXorPair.mono {V : Type*} {M M' : Finset (Clause (V × Bool))} {v : V}
+    (hsub : M ⊆ M') (h : HasXorPair M v) : HasXorPair M' v :=
+  let ⟨c₀, h0, c₁, h1, e0, e1⟩ := h
+  ⟨c₀, hsub h0, c₁, hsub h1, e0, e1⟩
 
 private theorem resolveXorPairInSpace {V : Type*} [DecidableEq V] (φ : CNF (V × Bool))
     {cap : ℕ} {M : Finset (Clause (V × Bool))} (hM : M.card + 3 ≤ cap)
@@ -780,15 +667,9 @@ private theorem resolveXorPairInSpace {V : Type*} [DecidableEq V] (φ : CNF (V �
   let M₁ := insert r₁ M
   let M₂ := insert r₂ M₁
   let M₃ := insert r₃ M₂
-  have hc₁_le : M₁.card ≤ cap := by
-    dsimp only [M₁]
-    finset_card [hM]
-  have hc₂_le : M₂.card ≤ cap := by
-    dsimp only [M₂, M₁]
-    finset_card [hM]
-  have hc₃_le : M₃.card ≤ cap := by
-    dsimp only [M₃, M₂, M₁]
-    finset_card [hM]
+  have hc₁_le : M₁.card ≤ cap := by dsimp only [M₁]; finset_card [hM]
+  have hc₂_le : M₂.card ≤ cap := by dsimp only [M₂, M₁]; finset_card [hM]
+  have hc₃_le : M₃.card ≤ cap := by dsimp only [M₃, M₂, M₁]; finset_card [hM]
   have hrun₁ : (φ.configLTS cap).MTr M
       [.infer c_f c₁ (u, false), .infer c₀ c_t (u, false), .infer r₂ r₁ (u, true)] M₃ :=
     .stepL ⟨ConfigStep.infer (u, false) hcf_in hc₁_in h1a h1b, hc₁_le⟩
@@ -796,112 +677,60 @@ private theorem resolveXorPairInSpace {V : Type*} [DecidableEq V] (φ : CNF (V �
           (Finset.mem_insert_of_mem hct_in) h2a h2b, hc₂_le⟩
         (.stepL ⟨ConfigStep.infer (u, true) (Finset.mem_insert_self _ _)
             (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)) h3a h3b, hc₃_le⟩ .refl))
-  have hsub : insert r₃ M ⊆ M₃ := Finset.insert_subset_insert r₃ fun x hx =>
+  have hsub : insert r₃ M ⊆ M₃ := Finset.insert_subset_insert r₃ fun _ hx =>
     Finset.mem_insert_of_mem (Finset.mem_insert_of_mem hx)
-  obtain ⟨ms_er, hms_er⟩ := CNF.exists_configLTS_mTr_of_subset (φ := φ) hsub hc₃_le
+  obtain ⟨_, hms_er⟩ := CNF.exists_configLTS_mTr_of_subset (φ := φ) hsub hc₃_le
   exact ⟨r₃, _, LTS.MTr.comp _ hrun₁ hms_er, hr₃⟩
 
-private theorem peelOneXorInSpace {V : Type*} [DecidableEq V] (φ : CNF (V × Bool))
-    {M : Finset (Clause (V × Bool))} {cap : ℕ} (hM : M.card + 5 ≤ cap)
-    {u : V} {tail c₀ c₁ : Clause (V × Bool)} (hu : ∀ l ∈ tail, l.1.1 ≠ u)
-    (hc₀_in : c₀ ∈ M) (hc₁_in : c₁ ∈ M)
-    (hc₀ : ∀ l, l ∈ c₀ ↔ l ∈ xorFalseClause u false)
-    (hc₁ : ∀ l, l ∈ c₁ ↔ l ∈ xorFalseClause u true)
-    (hax₀ : xorTrueClause u false ++ tail ∈ φ) (hax₁ : xorTrueClause u true ++ tail ∈ φ) :
-    ∃ (res : Clause (V × Bool)) (ms : List (ConfigMove (V × Bool))),
-      (φ.configLTS cap).MTr M ms (insert res M) ∧ (∀ l, l ∈ res ↔ l ∈ tail) := by
-  classical
-  let ax₀ := xorTrueClause u false ++ tail
-  let ax₁ := xorTrueClause u true ++ tail
-  let M₁ := insert ax₀ M
-  let M₂ := insert ax₁ M₁
-  have hM₁ : M₁.card ≤ cap := by
-    dsimp only [M₁]
-    finset_card [hM]
-  have hM₂ : M₂.card + 3 ≤ cap := by
-    dsimp only [M₂, M₁]
-    finset_card [hM]
-  have hM₂_cap : M₂.card ≤ cap := by omega
-  have hdl : (φ.configLTS cap).MTr M [.download ax₀, .download ax₁] M₂ :=
-    .stepL ⟨ConfigStep.download hax₀, hM₁⟩ (.stepL ⟨ConfigStep.download hax₁, hM₂_cap⟩ .refl)
-  obtain ⟨res, ms_res, hres, hres_eq⟩ := resolveXorPairInSpace φ hM₂ hu
-    (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)) (Finset.mem_insert_self _ _)
-    (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem hc₀_in))
-    (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem hc₁_in))
-    (fun _ => Iff.rfl) (fun _ => Iff.rfl) hc₀ hc₁
-  let M₃ := insert res M₂
-  have hM₃ : M₃.card ≤ cap := by
-    dsimp only [M₃]
-    finset_card [hM₂]
-  have hsub : insert res M ⊆ M₃ := Finset.insert_subset_insert res fun x hx =>
-    Finset.mem_insert_of_mem (Finset.mem_insert_of_mem hx)
-  obtain ⟨ms_er, hms_er⟩ := CNF.exists_configLTS_mTr_of_subset (φ := φ) hsub hM₃
-  exact ⟨res, _, LTS.MTr.comp _ hdl (LTS.MTr.comp _ hres hms_er), hres_eq⟩
-
-private def HasXorPair {V : Type*} (M : Finset (Clause (V × Bool))) (v : V) : Prop :=
-  ∃ c₀ ∈ M, ∃ c₁ ∈ M,
-    (∀ l, l ∈ c₀ ↔ l ∈ xorFalseClause v false) ∧
-    (∀ l, l ∈ c₁ ↔ l ∈ xorFalseClause v true)
-
-private theorem deriveXfDeg2_two_preds {V : Type*} [Fintype V] [DecidableEq V] {G : Digraph V}
-    [DecidableRel G.Adj] (hirrefl : ∀ v, ¬ G.Adj v v) (t v u₁ u₂ : V)
-    (h2 : (Finset.univ.filter (G.Adj · v)).toList = [u₁, u₂])
-    {M : Finset (Clause (V × Bool))} {cap : ℕ} (hM : M.card + 6 ≤ cap)
-    (hpre : ∀ u, G.Adj u v → HasXorPair M u) (b : Bool) :
-    ∃ (res : Clause (V × Bool)) (ms : List (ConfigMove (V × Bool))),
-      ((xorPebbling G t).configLTS cap).MTr M ms (insert res M) ∧
-        (∀ l, l ∈ res ↔ l ∈ xorFalseClause v b) := by
-  classical
-  have hm₁ : u₁ ∈ (Finset.univ.filter (G.Adj · v)).toList := h2 ▸ List.mem_cons_self
-  have hm₂ : u₂ ∈ (Finset.univ.filter (G.Adj · v)).toList :=
-    h2 ▸ List.mem_cons_of_mem _ List.mem_cons_self
-  have hu₁ : G.Adj u₁ v := (Finset.mem_filter.1 (Finset.mem_toList.1 hm₁)).2
-  have hu₂ : G.Adj u₂ v := (Finset.mem_filter.1 (Finset.mem_toList.1 hm₂)).2
-  have hnd : ([u₁, u₂] : List V).Nodup := h2 ▸ Finset.nodup_toList _
-  have hu₁₂ : u₁ ≠ u₂ := fun h => (List.nodup_cons.1 hnd).1 (List.mem_singleton.2 h)
-  have hne₁ : u₁ ≠ v := fun e => hirrefl v (e ▸ hu₁)
-  have hne₂ : u₂ ≠ v := fun e => hirrefl v (e ▸ hu₂)
-  have hdisj₂ : ∀ a : Bool, ∀ l ∈ xorTrueClause u₁ a ++ xorFalseClause v b, l.1.1 ≠ u₂ :=
-    fun a l hl => by
-      rcases List.mem_append.1 hl with hl' | hl'
-      · simp only [xorTrueClause, List.mem_cons, List.not_mem_nil, or_false] at hl'
-        rcases hl' with rfl | rfl <;> exact hu₁₂
-      · simp only [xorFalseClause, List.mem_cons, List.not_mem_nil, or_false] at hl'
-        rcases hl' with rfl | rfl <;> exact hne₂.symm
-  have hdisj₁ : ∀ l ∈ xorFalseClause v b, l.1.1 ≠ u₁ := fun l hl => by
-    simp only [xorFalseClause, List.mem_cons, List.not_mem_nil, or_false] at hl
-    rcases hl with rfl | rfl <;> exact hne₁.symm
-  obtain ⟨c₂₀, hc₂₀_in, c₂₁, hc₂₁_in, hc₂₀, hc₂₁⟩ := hpre u₂ hu₂
-  obtain ⟨c₁₀, hc₁₀_in, c₁₁, hc₁₁_in, hc₁₀, hc₁₁⟩ := hpre u₁ hu₁
-  obtain ⟨rf, ms_f, hms_f, hrf⟩ := peelOneXorInSpace (xorPebbling G t) (M := M) (cap := cap)
-    (by omega) (hdisj₂ false) hc₂₀_in hc₂₁_in hc₂₀ hc₂₁
-    (xorPebbling_mem_deg2 G t v u₁ u₂ h2 false false b)
-    (xorPebbling_mem_deg2 G t v u₁ u₂ h2 false true b)
-  let M₁ := insert rf M
-  have hM₁ : M₁.card + 5 ≤ cap := by
-    dsimp only [M₁]
-    finset_card [hM]
-  obtain ⟨rt, ms_t, hms_t, hrt⟩ := peelOneXorInSpace (xorPebbling G t) hM₁
-    (hdisj₂ true) (Finset.mem_insert_of_mem hc₂₀_in) (Finset.mem_insert_of_mem hc₂₁_in)
-    hc₂₀ hc₂₁ (xorPebbling_mem_deg2 G t v u₁ u₂ h2 true false b)
-    (xorPebbling_mem_deg2 G t v u₁ u₂ h2 true true b)
-  let M₂ := insert rt M₁
-  have hM₂ : M₂.card + 3 ≤ cap := by
-    dsimp only [M₂]
-    finset_card [hM₁]
-  obtain ⟨res, ms_r, hms_r, hres⟩ := resolveXorPairInSpace (xorPebbling G t) hM₂ hdisj₁
-    (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)) (Finset.mem_insert_self _ _)
-    (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem hc₁₀_in))
-    (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem hc₁₁_in))
-    hrf hrt hc₁₀ hc₁₁
-  let M₃ := insert res M₂
-  have hM₃ : M₃.card ≤ cap := by
-    dsimp only [M₃]
-    finset_card [hM₂]
-  have hsub : insert res M ⊆ M₃ := Finset.insert_subset_insert res fun x hx =>
-    Finset.mem_insert_of_mem (Finset.mem_insert_of_mem hx)
-  obtain ⟨ms_er, hms_er⟩ := CNF.exists_configLTS_mTr_of_subset (φ := xorPebbling G t) hsub hM₃
-  exact ⟨res, _, LTS.MTr.comp _ hms_f (LTS.MTr.comp _ hms_t (LTS.MTr.comp _ hms_r hms_er)), hres⟩
+/-- Inductive space-bounded peeling of `xorFan us tail`: given `HasXorPair M u` for every
+`u ∈ us`, derives a clause equivalent to `tail` in clause space `M.card + 1` (`us = []`) or
+`M.card + us.length + 4` (`us ≠ []`), unifying degree-0/1/2 propagation and the sink step. -/
+private theorem peelXorFanInSpace {V : Type*} [DecidableEq V] (φ : CNF (V × Bool)) :
+    ∀ (us : List V) (tail : Clause (V × Bool)) {M : Finset (Clause (V × Bool))} {cap : ℕ},
+      M.card + (if us = [] then 1 else us.length + 4) ≤ cap →
+      us.Nodup → (∀ u ∈ us, ∀ l ∈ tail, l.1.1 ≠ u) →
+      (∀ c ∈ xorFan us tail, c ∈ φ) →
+      (∀ u ∈ us, HasXorPair M u) →
+      ∃ (res : Clause (V × Bool)) (ms : List (ConfigMove (V × Bool))),
+        (φ.configLTS cap).MTr M ms (insert res M) ∧ (∀ l, l ∈ res ↔ l ∈ tail)
+  | [], tail, M, cap, hM, _, _, hfan, _ => by
+    simp only [↓reduceIte] at hM
+    exact ⟨tail, [.download tail],
+      .stepL ⟨ConfigStep.download (hfan tail (by simp [xorFan])), by finset_card [hM]⟩ .refl,
+      fun _ => Iff.rfl⟩
+  | u :: us, tail, M, cap, hM, hnd, hdisj, hfan, hpre => by
+    simp only [List.cons_ne_nil, ↓reduceIte, List.length_cons] at hM
+    obtain ⟨hu_not, hnd_us⟩ := List.nodup_cons.1 hnd
+    have hdisj' : ∀ a : Bool, ∀ w ∈ us, ∀ l ∈ xorTrueClause u a ++ tail, l.1.1 ≠ w :=
+      fun a w hw l hl => (List.mem_append.1 hl).elim
+        (fun h heq => hu_not ((heq.symm.trans (mem_xorTrueClause_fst h)) ▸ hw))
+        (hdisj w (List.mem_cons_of_mem _ hw) l)
+    have hbud₀ : M.card + (if us = [] then 1 else us.length + 4) ≤ cap := by split_ifs <;> omega
+    obtain ⟨rf, _, hms_f, hrf⟩ := peelXorFanInSpace φ us (xorTrueClause u false ++ tail) hbud₀
+      hnd_us (hdisj' false) (fun c hc => hfan c (List.mem_append_left _ hc))
+      (fun w hw => hpre w (List.mem_cons_of_mem _ hw))
+    let M₁ := insert rf M
+    have hM₁_card : M₁.card ≤ M.card + 1 := Finset.card_insert_le _ _
+    have hbud₁ : M₁.card + (if us = [] then 1 else us.length + 4) ≤ cap := by split_ifs <;> omega
+    obtain ⟨rt, _, hms_t, hrt⟩ := peelXorFanInSpace φ us (xorTrueClause u true ++ tail) hbud₁
+      hnd_us (hdisj' true) (fun c hc => hfan c (List.mem_append_right _ hc))
+      (fun w hw => (hpre w (List.mem_cons_of_mem _ hw)).mono (Finset.subset_insert _ _))
+    let M₂ := insert rt M₁
+    have hM₂ : M₂.card + 3 ≤ cap := by
+      dsimp only [M₂, M₁]
+      finset_card [hM]
+    obtain ⟨c₀, hc₀_in, c₁, hc₁_in, hc₀, hc₁⟩ := hpre u List.mem_cons_self
+    obtain ⟨res, _, hms_r, hres⟩ := resolveXorPairInSpace φ hM₂ (hdisj u List.mem_cons_self)
+      (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)) (Finset.mem_insert_self _ _)
+      (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem hc₀_in))
+      (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem hc₁_in))
+      hrf hrt hc₀ hc₁
+    let M₃ := insert res M₂
+    have hM₃ : M₃.card ≤ cap := by dsimp only [M₃]; finset_card [hM₂]
+    have hsub : insert res M ⊆ M₃ := Finset.insert_subset_insert res fun _ hx =>
+      Finset.mem_insert_of_mem (Finset.mem_insert_of_mem hx)
+    obtain ⟨_, hms_er⟩ := CNF.exists_configLTS_mTr_of_subset (φ := φ) hsub hM₃
+    exact ⟨res, _, LTS.MTr.comp _ hms_f (LTS.MTr.comp _ hms_t (LTS.MTr.comp _ hms_r hms_er)), hres⟩
 
 private theorem deriveXfDeg2 {V : Type*} [Fintype V] [DecidableEq V] {G : Digraph V}
     [DecidableRel G.Adj] (hirrefl : ∀ v, ¬ G.Adj v v)
@@ -911,24 +740,14 @@ private theorem deriveXfDeg2 {V : Type*} [Fintype V] [DecidableEq V] {G : Digrap
     ∃ (res : Clause (V × Bool)) (ms : List (ConfigMove (V × Bool))),
       ((xorPebbling G t).configLTS cap).MTr M ms (insert res M) ∧
         (∀ l, l ∈ res ↔ l ∈ xorFalseClause v b) := by
-  classical
-  have hlen : (Finset.univ.filter (G.Adj · v)).toList.length ≤ 2 := by
-    rw [Finset.length_toList]
-    exact hd v
-  rcases list_len_le_two_cases _ hlen with h0 | ⟨u, h1⟩ | ⟨u₁, u₂, h2⟩
-  · have hdl : xorFalseClause v b ∈ xorPebbling G t := xorPebbling_mem_deg0 G t v h0 b
-    exact ⟨xorFalseClause v b, [.download (xorFalseClause v b)],
-      .stepL ⟨ConfigStep.download hdl, by finset_card [hM]⟩ .refl, fun _ => Iff.rfl⟩
-  · have hm : u ∈ (Finset.univ.filter (G.Adj · v)).toList := h1 ▸ List.mem_cons_self
-    have huv : G.Adj u v := (Finset.mem_filter.1 (Finset.mem_toList.1 hm)).2
-    have hne : u ≠ v := fun e => hirrefl v (e ▸ huv)
-    have hdisj : ∀ l ∈ xorFalseClause v b, l.1.1 ≠ u := fun l hl => by
-      simp only [xorFalseClause, List.mem_cons, List.not_mem_nil, or_false] at hl
-      rcases hl with rfl | rfl <;> exact hne.symm
-    obtain ⟨c₀, hc₀_in, c₁, hc₁_in, hc₀, hc₁⟩ := hpre u huv
-    exact peelOneXorInSpace (xorPebbling G t) (by omega) hdisj hc₀_in hc₁_in hc₀ hc₁
-      (xorPebbling_mem_deg1 G t v u h1 false b) (xorPebbling_mem_deg1 G t v u h1 true b)
-  · exact deriveXfDeg2_two_preds hirrefl t v u₁ u₂ h2 hM hpre b
+  let us := (Finset.univ.filter (G.Adj · v)).toList
+  have hlen : us.length ≤ 2 := by rw [Finset.length_toList]; exact hd v
+  exact peelXorFanInSpace (xorPebbling G t) us (xorFalseClause v b)
+    (by split_ifs <;> omega) (Finset.nodup_toList _)
+    (fun u hu l hl h => hirrefl v ((h.symm.trans (mem_xorFalseClause_fst hl)) ▸
+      (Finset.mem_filter.1 (Finset.mem_toList.1 hu)).2))
+    (fun _ hc => mem_xorPebbling_of_mem_xorFan G t v b hc)
+    (fun u hu => hpre u (Finset.mem_filter.1 (Finset.mem_toList.1 hu)).2)
 
 private theorem prune_xor_pairs {V : Type*}
     {C : Finset V} {M : Finset (Clause (V × Bool))} (hMp : ∀ w ∈ C, HasXorPair M w) :
@@ -966,30 +785,22 @@ private theorem sim_blackPebble_place {V : Type*} [Fintype V] [DecidableEq V] {G
   · have heq : insert v C₁ = C₁ := Finset.insert_eq_of_mem hvC
     exact ⟨M, by rw [heq]; exact hMc, fun w hw => hMp w (heq ▸ hw), [], .refl⟩
   · have hC₁_ins : (insert v C₁).card = C₁.card + 1 := Finset.card_insert_of_notMem hvC
-    have hM_le : M.card + 6 ≤ 2 * p + 6 := by omega
-    obtain ⟨r₀, ms₀, hms₀, hr₀⟩ := deriveXfDeg2 hirrefl hd t v hM_le
+    obtain ⟨r₀, _, hms₀, hr₀⟩ := deriveXfDeg2 hirrefl hd t v (cap := 2 * p + 6) (by omega)
       (fun u hu => hMp u (hv u hu)) false
     let M₁ := insert r₀ M
-    have hM₁_le : M₁.card + 6 ≤ 2 * p + 6 := by
-      dsimp only [M₁]
-      finset_card [hMc, hC₁_ins, hC₂]
-    obtain ⟨r₁, ms₁, hms₁, hr₁⟩ := deriveXfDeg2 hirrefl hd t v hM₁_le
-      (fun u hu => by
-        obtain ⟨c₀, h0, c₁, h1, e0, e1⟩ := hMp u (hv u hu)
-        exact ⟨c₀, Finset.mem_insert_of_mem h0, c₁, Finset.mem_insert_of_mem h1, e0, e1⟩) true
+    have hM₁_le : M₁.card + 6 ≤ 2 * p + 6 := by dsimp only [M₁]; finset_card [hMc, hC₁_ins, hC₂]
+    obtain ⟨r₁, _, hms₁, hr₁⟩ := deriveXfDeg2 hirrefl hd t v hM₁_le
+      (fun u hu => (hMp u (hv u hu)).mono (Finset.subset_insert _ _)) true
     let M₂ := insert r₁ M₁
-    have hMp₂ : ∀ w ∈ insert v C₁, HasXorPair M₂ w := fun w hw => by
-      rcases Finset.mem_insert.1 hw with rfl | hw'
-      · exact ⟨r₀, Finset.mem_insert_of_mem (Finset.mem_insert_self _ _), r₁,
-          Finset.mem_insert_self _ _, hr₀, hr₁⟩
-      · obtain ⟨c₀, h0, c₁, h1, e0, e1⟩ := hMp w hw'
-        exact ⟨c₀, Finset.mem_insert_of_mem (Finset.mem_insert_of_mem h0),
-          c₁, Finset.mem_insert_of_mem (Finset.mem_insert_of_mem h1), e0, e1⟩
+    have hMp₂ : ∀ w ∈ insert v C₁, HasXorPair M₂ w := fun w hw =>
+      (Finset.mem_insert.1 hw).elim
+        (fun h => h ▸ ⟨r₀, Finset.mem_insert_of_mem (Finset.mem_insert_self _ _), r₁,
+          Finset.mem_insert_self _ _, hr₀, hr₁⟩)
+        (fun hw' => (hMp w hw').mono
+          ((Finset.subset_insert _ _).trans (Finset.subset_insert _ _)))
     obtain ⟨keep, hkeep_sub, hkeep_card, hkp⟩ := prune_xor_pairs hMp₂
-    have hM₂_cap : M₂.card ≤ 2 * p + 6 := by
-      dsimp only [M₂]
-      finset_card [hM₁_le]
-    obtain ⟨ms_er, hms_er⟩ :=
+    have hM₂_cap : M₂.card ≤ 2 * p + 6 := by dsimp only [M₂]; finset_card [hM₁_le]
+    obtain ⟨_, hms_er⟩ :=
       CNF.exists_configLTS_mTr_of_subset (φ := xorPebbling G t) hkeep_sub hM₂_cap
     exact ⟨keep, hkeep_card, hkp, _, LTS.MTr.comp _ hms₀ (LTS.MTr.comp _ hms₁ hms_er)⟩
 
@@ -1029,36 +840,30 @@ theorem refutableInSpace_xorPebbling_of_blackPebblable {V : Type*} [Fintype V] [
     (h : BlackPebblable G p t) : (xorPebbling G t).RefutableInSpace (2 * p + 6) := by
   classical
   have hp : 1 ≤ p := h.one_le
-  obtain ⟨ms_peb, C_end, hrun, ht_end⟩ := h
-  obtain ⟨M_end, hMe_card, hMe_p, ms_to_end, hms_to_end⟩ :=
-    sim_blackPebble_mTr hirrefl hd t hrun (by simp) (M := ∅) (by simp)
-      (fun _ h => absurd h (Finset.notMem_empty _))
+  obtain ⟨_, C_end, hrun, ht_end⟩ := h
+  obtain ⟨M_end, hMe_card, hMe_p, _, hms_to_end⟩ :=
+    sim_blackPebble_mTr hirrefl hd t hrun (by simp) (M := ∅) (by simp) (by simp)
   obtain ⟨c₀, hc₀_in, c₁, hc₁_in, hc₀, hc₁⟩ := hMe_p t ht_end
   let M_pair : Finset (Clause (V × Bool)) := {c₀, c₁}
-  have hMp_sub : M_pair ⊆ M_end := fun x hx => by
-    rcases Finset.mem_insert.1 hx with rfl | hx'
-    · exact hc₀_in
-    · rw [Finset.mem_singleton.1 hx']
-      exact hc₁_in
+  have hMp_sub : M_pair ⊆ M_end :=
+    Finset.insert_subset hc₀_in (Finset.singleton_subset_iff.2 hc₁_in)
   have hMe_cap : M_end.card ≤ 2 * p + 6 := by
-    have := card_le_of_blackPebbleGame_mTr hrun (by simp)
-    omega
-  obtain ⟨ms_er, hms_er⟩ :=
-    CNF.exists_configLTS_mTr_of_subset (φ := xorPebbling G t) hMp_sub hMe_cap
-  have hMp_card : M_pair.card + 5 ≤ 2 * p + 6 := by
-    have htwo : M_pair.card ≤ 2 := Finset.card_le_two
-    omega
-  obtain ⟨nil_c, ms_bot, hbot, hnil_eq⟩ := peelOneXorInSpace (xorPebbling G t) hMp_card
-    (u := t) (tail := []) (by simp)
-    (Finset.mem_insert_self _ _) (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
-    hc₀ hc₁ (by simpa [xorTrueClause] using xorPebbling_mem_sink G t false)
-    (by simpa [xorTrueClause] using xorPebbling_mem_sink G t true)
+    have := card_le_of_blackPebbleGame_mTr hrun (by simp); omega
+  obtain ⟨_, hms_er⟩ := CNF.exists_configLTS_mTr_of_subset (φ := xorPebbling G t) hMp_sub hMe_cap
+  have htwo : M_pair.card ≤ 2 := Finset.card_le_two
+  obtain ⟨nil_c, _, hbot, hnil_eq⟩ := peelXorFanInSpace (xorPebbling G t) [t] []
+    (M := M_pair) (cap := 2 * p + 6) (by simp; omega) (List.nodup_singleton t) (by simp)
+    (fun c hc => by
+      simp only [xorFan, List.append_nil, List.mem_append, List.mem_singleton] at hc
+      rcases hc with rfl | rfl <;> exact xorTrueClause_mem_xorPebbling G t _)
+    (fun _ hu => by
+      rw [List.mem_singleton.1 hu]
+      exact ⟨c₀, Finset.mem_insert_self _ _, c₁,
+        Finset.mem_insert_of_mem (Finset.mem_singleton_self _), hc₀, hc₁⟩)
   have hnil : nil_c = [] := List.eq_nil_iff_forall_not_mem.2 fun l hl => by
     simpa using (hnil_eq l).1 hl
-  refine ⟨ms_to_end ++ (ms_er ++ ms_bot), insert nil_c M_pair,
-    LTS.MTr.comp _ hms_to_end (LTS.MTr.comp _ hms_er hbot), ?_⟩
-  rw [← hnil]
-  exact Finset.mem_insert_self _ _
+  exact ⟨_, insert nil_c M_pair, LTS.MTr.comp _ hms_to_end (LTS.MTr.comp _ hms_er hbot),
+    hnil ▸ Finset.mem_insert_self _ _⟩
 
 end BlackPebblingUpperBound
 
@@ -1099,25 +904,31 @@ private noncomputable def excessCore (M : Finset (Clause (V × Bool))) :
 private noncomputable def supportVars (M : Finset (Clause (V × Bool))) : Finset V :=
   (excessCore M).biUnion clauseVerts
 
-private theorem excessCore_subset (M : Finset (Clause (V × Bool))) : excessCore M ⊆ M := by
+/-- A vertex XOR profile `β` is realized by an assignment satisfying every clause in `M`. -/
+private def Realizes (M : Finset (Clause (V × Bool))) (β : V → Bool) : Prop :=
+  ∃ σ : V × Bool → Bool, xorVal σ = β ∧ ∀ C ∈ M, C.eval σ = true
+
+private theorem excessCore_spec (M : Finset (Clause (V × Bool))) :
+    excessCore M ⊆ M ∧
+      ∀ T ⊆ M, (T.card : ℤ) - ((T.biUnion clauseVerts).card : ℤ) ≤
+        ((excessCore M).card : ℤ) - ((supportVars M).card : ℤ) := by
   classical
   let score : Finset (Clause (V × Bool)) → ℤ := fun S =>
     (S.card : ℤ) - ((S.biUnion clauseVerts).card : ℤ)
-  exact Finset.mem_powerset.1
-    (Finset.exists_max_image M.powerset score ⟨∅, Finset.empty_mem_powerset M⟩).choose_spec.1
+  have hspec :=
+    (Finset.exists_max_image M.powerset score ⟨∅, Finset.empty_mem_powerset M⟩).choose_spec
+  exact ⟨Finset.mem_powerset.1 hspec.1, fun T hT => hspec.2 T (Finset.mem_powerset.2 hT)⟩
+
+private theorem excessCore_subset (M : Finset (Clause (V × Bool))) : excessCore M ⊆ M :=
+  (excessCore_spec M).1
 
 /-- **Hall-support variable-space bound**: for any clause configuration `M` over `V × Bool`,
 `(supportVars M).card ≤ M.card`. -/
 private theorem supportVars_card_le (M : Finset (Clause (V × Bool))) :
     (supportVars M).card ≤ M.card := by
-  classical
-  let score : Finset (Clause (V × Bool)) → ℤ := fun S =>
-    (S.card : ℤ) - ((S.biUnion clauseVerts).card : ℤ)
-  have hmax :=
-    (Finset.exists_max_image M.powerset score ⟨∅, Finset.empty_mem_powerset M⟩).choose_spec.2
-  have hge := hmax ∅ (Finset.empty_mem_powerset M)
+  have hge := (excessCore_spec M).2 ∅ (Finset.empty_subset M)
   have hSc : (excessCore M).card ≤ M.card := Finset.card_le_card (excessCore_subset M)
-  change 0 ≤ ((excessCore M).card : ℤ) - ((supportVars M).card : ℤ) at hge
+  simp only [Finset.card_empty, Finset.biUnion_empty, sub_self] at hge
   omega
 
 private theorem excessCore_hall_cond (M : Finset (Clause (V × Bool))) :
@@ -1128,18 +939,14 @@ private theorem excessCore_hall_cond (M : Finset (Clause (V × Bool))) :
   let S := excessCore M
   let U := supportVars M
   let t : { C // C ∈ M \ S } → Finset V := fun C => clauseVerts C.val \ U
-  let score : Finset (Clause (V × Bool)) → ℤ := fun T =>
-    (T.card : ℤ) - ((T.biUnion clauseVerts).card : ℤ)
-  have hSmax : ∀ T ∈ M.powerset, score T ≤ score S :=
-    (Finset.exists_max_image M.powerset score ⟨∅, Finset.empty_mem_powerset M⟩).choose_spec.2
   let T : Finset (Clause (V × Bool)) := A.image Subtype.val
   have hTdisj : Disjoint S T := Finset.disjoint_right.2 fun C hC => by
-    obtain ⟨⟨C', hC'⟩, _, rfl⟩ := Finset.mem_image.1 hC
+    obtain ⟨⟨_, hC'⟩, _, rfl⟩ := Finset.mem_image.1 hC
     exact (Finset.mem_sdiff.1 hC').2
   have hSTsub : S ∪ T ⊆ M := Finset.union_subset (excessCore_subset M) fun C hC => by
-    obtain ⟨⟨C', hC'⟩, _, rfl⟩ := Finset.mem_image.1 hC
+    obtain ⟨⟨_, hC'⟩, _, rfl⟩ := Finset.mem_image.1 hC
     exact (Finset.mem_sdiff.1 hC').1
-  have hsc := hSmax (S ∪ T) (Finset.mem_powerset.2 hSTsub)
+  have hsc := (excessCore_spec M).2 (S ∪ T) hSTsub
   have hcard_union : (S ∪ T).card = S.card + A.card := by
     rw [Finset.card_union_of_disjoint hTdisj,
       Finset.card_image_of_injective _ Subtype.coe_injective]
@@ -1147,31 +954,23 @@ private theorem excessCore_hall_cond (M : Finset (Clause (V × Bool))) :
     ext v
     simp only [U, supportVars, S, T, t, Finset.mem_biUnion, Finset.mem_union, Finset.mem_sdiff,
       Finset.mem_image, Subtype.exists]
-    constructor
-    · rintro ⟨C, hCS | ⟨C', hC'rem, hC'A, rfl⟩, hvC⟩
-      · exact Or.inl ⟨C, hCS, hvC⟩
-      · by_cases hvU : ∃ C ∈ S, v ∈ clauseVerts C
-        · exact Or.inl hvU
-        · exact Or.inr ⟨C', hC'rem, hC'A, hvC, hvU⟩
-    · rintro (⟨C, hCS, hvC⟩ | ⟨C', hC'rem, hC'A, hvC, _⟩)
-      · exact ⟨C, Or.inl hCS, hvC⟩
-      · exact ⟨C', Or.inr ⟨C', hC'rem, hC'A, rfl⟩, hvC⟩
-  have hdisj_U : Disjoint U (A.biUnion t) := Finset.disjoint_right.2 fun v hv => by
-    obtain ⟨C, _, hvC⟩ := Finset.mem_biUnion.1 hv
+    grind
+  have hdisj_U : Disjoint U (A.biUnion t) := Finset.disjoint_right.2 fun _ hv => by
+    obtain ⟨_, _, hvC⟩ := Finset.mem_biUnion.1 hv
     exact (Finset.mem_sdiff.1 hvC).2
   have hcard_U : ((S ∪ T).biUnion clauseVerts).card = U.card + (A.biUnion t).card := by
     rw [hbi_eq, Finset.card_union_of_disjoint hdisj_U]
-  dsimp only [score] at hsc
   rw [hcard_union, hcard_U] at hsc
   change ((S.card + A.card : ℕ) : ℤ) - ((U.card + (A.biUnion t).card : ℕ) : ℤ) ≤
     (S.card : ℤ) - (U.card : ℤ) at hsc
+  push_cast at hsc
   change A.card ≤ (A.biUnion t).card
   omega
 
 /-- **Cylinder realization theorem**: `β : V → Bool` is realized by an assignment satisfying `M`
 iff some assignment agreeing with `β` on `supportVars M` satisfies `excessCore M`. -/
 private theorem realizes_iff_core (M : Finset (Clause (V × Bool))) (β : V → Bool) :
-    (∃ σ : V × Bool → Bool, xorVal σ = β ∧ ∀ C ∈ M, C.eval σ = true) ↔
+    Realizes M β ↔
       ∃ σ₀ : V × Bool → Bool,
         (∀ u ∈ supportVars M, xorVal σ₀ u = β u) ∧ ∀ C ∈ excessCore M, C.eval σ₀ = true := by
   classical
@@ -1185,10 +984,8 @@ private theorem realizes_iff_core (M : Finset (Clause (V × Bool))) (β : V → 
     let t : { C // C ∈ rem } → Finset V := fun C => clauseVerts C.val \ U
     obtain ⟨f, hfinj, hft⟩ :=
       (Finset.all_card_le_biUnion_card_iff_existsInjective' t).1 (excessCore_hall_cond M)
-    have hpair : ∀ C : { C // C ∈ rem }, ∃ x₀ x₁ : Bool, xor x₀ x₁ = β (f C) ∧
-        ∀ τ : V × Bool → Bool, τ (f C, false) = x₀ → τ (f C, true) = x₁ → C.val.eval τ = true :=
-      fun C => exists_xor_pair_satisfies (Finset.mem_sdiff.1 (hft C)).1 _
-    choose px₀ px₁ hpxor hpsat using hpair
+    choose px₀ px₁ hpxor hpsat using fun C : { C // C ∈ rem } =>
+      exists_xor_pair_satisfies (Finset.mem_sdiff.1 (hft C)).1 (β (f C))
     let σ' : V × Bool → Bool := fun p =>
       if hp : p.1 ∈ U then σ₀ p
       else if hex : ∃ C : { C // C ∈ rem }, f C = p.1 then
@@ -1214,11 +1011,9 @@ private theorem realizes_iff_core (M : Finset (Clause (V × Bool))) (β : V → 
       · let Cr : { C // C ∈ rem } := ⟨C, Finset.mem_sdiff.2 ⟨hC, hCS⟩⟩
         have hfnot : f Cr ∉ U := (Finset.mem_sdiff.1 (hft Cr)).2
         have hex : ∃ C' : { C // C ∈ rem }, f C' = f Cr := ⟨Cr, rfl⟩
-        refine hpsat Cr σ' ?_ ?_
-        · simp only [σ', hfnot, ↓reduceDIte, hex, Bool.false_eq_true, ↓reduceIte]
-          rw [hfinj hex.choose_spec]
-        · simp only [σ', hfnot, ↓reduceDIte, hex, ↓reduceIte]
-          rw [hfinj hex.choose_spec]
+        refine hpsat Cr σ' ?_ ?_ <;>
+          simp only [σ', hfnot, ↓reduceDIte, hex, Bool.false_eq_true, ↓reduceIte,
+            hfinj hex.choose_spec]
 
 end HallProjection
 
@@ -1243,6 +1038,16 @@ private def HornClause.NonTaut (hc : HornClause V) : Prop :=
 /-- Vertices occurring in a Horn clause. -/
 private def HornClause.verts (hc : HornClause V) : Finset V :=
   match hc.1 with | none => hc.2 | some v => insert v hc.2
+
+private theorem HornClause.snd_subset_verts (hc : HornClause V) : hc.2 ⊆ hc.verts := by
+  rcases hc with ⟨_ | v, W⟩
+  · exact le_rfl
+  · exact Finset.subset_insert v W
+
+/-- A non-tautological Horn set `H` supported in `supportVars M` whose models realize `M`. -/
+private def HornModel (M : Finset (Clause (V × Bool))) (H : Finset (HornClause V)) : Prop :=
+  (∀ hc ∈ H, hc.NonTaut) ∧ (∀ hc ∈ H, hc.verts ⊆ supportVars M) ∧
+    (∀ β : V → Bool, (∀ hc ∈ H, hc.eval β) → Realizes M β)
 
 /-- Three-rule non-tautological Horn derivation bounded within vertex set `S`. -/
 private inductive HornDerives (S : Finset V) (H : Finset (HornClause V)) :
@@ -1271,27 +1076,15 @@ private theorem hornDerives_cut_finset {S : Finset V} {H : Finset (HornClause V)
       fun v hv hmem => hnt v hv (by simpa [Finset.union_comm] using hmem)
   | @insert u B_rem hu ih =>
     intro A hBu hA hder hcut hnt
-    have huS : u ∈ S := hBu (Finset.mem_insert_self u B_rem)
-    have hBsub : B_rem ⊆ S := fun x hx => hBu (Finset.mem_insert_of_mem hx)
-    have hder' : HornDerives S H h (insert u (B_rem ∪ A)) := by
-      simpa [Finset.insert_union] using hder
     have hstep : HornDerives S H h (W_D ∪ (B_rem ∪ A)) :=
-      .cut huS (hcut u (Finset.mem_insert_self u B_rem)) hder' fun v hv hmem => by
-        refine hnt v hv ?_
-        simp only [Finset.mem_union, Finset.mem_insert] at hmem ⊢
-        tauto
-    have hstep' : HornDerives S H h (B_rem ∪ (W_D ∪ A)) := by
-      have heq : W_D ∪ (B_rem ∪ A) = B_rem ∪ (W_D ∪ A) := by
-        ext x; simp only [Finset.mem_union]; tauto
-      rwa [← heq]
-    have hfin := ih (W_D ∪ A) hBsub (Finset.union_subset hW_D hA) hstep'
-      (fun w hw => hcut w (Finset.mem_insert_of_mem hw)) fun v hv hmem => by
-        refine hnt v hv ?_
-        simp only [Finset.mem_union, Finset.mem_insert] at hmem ⊢
-        tauto
-    have heq2 : W_D ∪ (W_D ∪ A) = W_D ∪ A := by
-      ext x; simp only [Finset.mem_union]; tauto
-    rwa [heq2] at hfin
+      .cut (hBu (Finset.mem_insert_self u B_rem)) (hcut u (Finset.mem_insert_self u B_rem))
+        (by simpa [Finset.insert_union] using hder) fun v hv hmem =>
+          hnt v hv (by simp only [Finset.mem_union, Finset.mem_insert] at hmem ⊢; grind)
+    have hfin := ih (W_D ∪ A) (fun _ hx => hBu (Finset.mem_insert_of_mem hx))
+      (Finset.union_subset hW_D hA) (by rwa [Finset.union_left_comm] at hstep)
+      (fun w hw => hcut w (Finset.mem_insert_of_mem hw)) fun v hv hmem =>
+        hnt v hv (by simp only [Finset.mem_union, Finset.mem_insert] at hmem ⊢; grind)
+    rwa [← Finset.union_assoc, Finset.union_self] at hfin
 
 /-- **Completeness of three-rule non-tautological `HornDerives`**: if a non-tautological Horn set
 `H` (with all vertices in `S`) semantically entails a non-tautological clause `(W_D → ⋁ H_D)` with
@@ -1311,47 +1104,28 @@ private theorem hornDerives_of_entails_clause {S : Finset V} {H : Finset (HornCl
       rintro ⟨h', W'⟩ hmem hW'
       let A := W' ∩ W_D
       let B := W' \ W_D
-      have hW'_sub : W' ⊆ S := fun x hx => by
-        have hsub := hH_S (h', W') hmem
-        cases h' <;> simp only [HornClause.verts] at hsub
-        · exact hsub hx
-        · exact hsub (Finset.mem_insert_of_mem hx)
-      have hBA : B ∪ A = W' := by
-        ext x; simp only [A, B, Finset.mem_union, Finset.mem_sdiff, Finset.mem_inter]; tauto
-      have hBcut : ∀ u ∈ B, HornDerives S H (some u) W_D := fun u hu => by
-        obtain ⟨huW', huWD⟩ := Finset.mem_sdiff.1 hu
-        have := of_decide_eq_true (hW' u huW')
-        exact this.resolve_left huWD
+      have hW'_sub : W' ⊆ S := (HornClause.snd_subset_verts (h', W')).trans (hH_S (h', W') hmem)
+      have hBA : B ∪ A = W' := Finset.sdiff_union_inter W' W_D
+      have hBcut : ∀ u ∈ B, HornDerives S H (some u) W_D := fun u hu =>
+        (of_decide_eq_true (hW' u (Finset.mem_sdiff.1 hu).1)).resolve_left (Finset.mem_sdiff.1 hu).2
       have hWDA : W_D ∪ A = W_D := Finset.union_eq_left.2 Finset.inter_subset_right
+      have hcut_of (hnt : ∀ v, h' = some v → v ∉ B ∪ A ∪ W_D) : HornDerives S H h' W_D :=
+        hWDA ▸ hornDerives_cut_finset hW_S B A (Finset.sdiff_subset.trans hW'_sub)
+          (Finset.inter_subset_left.trans hW'_sub) (hBA.symm ▸ .mem hmem) hBcut hnt
       cases h' with
-      | none =>
-        have hmem_ba : HornDerives S H none (B ∪ A) := by rw [hBA]; exact .mem hmem
-        have hd := hornDerives_cut_finset hW_S B A (Finset.sdiff_subset.trans hW'_sub)
-          (Finset.inter_subset_left.trans hW'_sub) hmem_ba hBcut (by simp)
-        rw [hWDA] at hd
-        exact hbot hd
+      | none => exact hbot (hcut_of (by simp))
       | some v' =>
         by_cases hv'W : v' ∈ W_D
         · exact decide_eq_true (Or.inl hv'W)
-        · have hv'_notW' : v' ∉ W' := hH_nt (some v', W') hmem v' rfl
-          have hmem_ba : HornDerives S H (some v') (B ∪ A) := by rw [hBA]; exact .mem hmem
-          have hd := hornDerives_cut_finset hW_S B A (Finset.sdiff_subset.trans hW'_sub)
-            (Finset.inter_subset_left.trans hW'_sub) hmem_ba hBcut fun v hv hmem' => by
-              cases hv
-              rw [hBA] at hmem'
-              rcases Finset.mem_union.1 hmem' with h1 | h2
-              · exact hv'_notW' h1
-              · exact hv'W h2
-          rw [hWDA] at hd
-          exact decide_eq_true (Or.inr hd)
+        · exact decide_eq_true (Or.inr (hcut_of fun v hv hmem' => by
+            cases hv; rw [hBA] at hmem'
+            exact (Finset.mem_union.1 hmem').elim (hH_nt _ hmem v' rfl) hv'W))
     obtain ⟨v, hvH, hvβ⟩ := hent β hβ_H (fun w hw => decide_eq_true (Or.inl hw))
-    have hvnot : v ∉ W_D := Finset.disjoint_right.1 hdisj hvH
-    exact ⟨v, hvH, (of_decide_eq_true hvβ).resolve_left hvnot⟩
+    exact ⟨v, hvH, (of_decide_eq_true hvβ).resolve_left (Finset.disjoint_right.1 hdisj hvH)⟩
 
 private theorem realizes_of_eval_satPairs {H : Finset (HornClause V)}
     (M' : Finset (Clause (V × Bool)))
-    (hent : ∀ β : V → Bool, (∀ hc ∈ H, hc.eval β) →
-      ∃ σ : V × Bool → Bool, xorVal σ = β ∧ ∀ C ∈ M', C.eval σ = true)
+    (hent : ∀ β : V → Bool, (∀ hc ∈ H, hc.eval β) → Realizes M' β)
     (satPairs : Finset (Finset V × Finset V))
     (hsat : ∀ p, p ∈ satPairs ↔ p.1 ⊆ supportVars M' ∧ p.2 ⊆ supportVars M' ∧ Disjoint p.1 p.2 ∧
       ∀ β : V → Bool, (∀ hc ∈ H, hc.eval β) → (∀ w ∈ p.1, β w = true) → ∃ v ∈ p.2, β v = true)
@@ -1360,42 +1134,33 @@ private theorem realizes_of_eval_satPairs {H : Finset (HornClause V)}
     (β : V → Bool)
     (hβ : ∀ hc ∈ satPairs.attach.image (fun p => (f p.val p.property, p.val.1)),
       HornClause.eval β hc) :
-    ∃ σ : V × Bool → Bool, xorVal σ = β ∧ ∀ C ∈ M', C.eval σ = true := by
+    Realizes M' β := by
   classical
   let U := supportVars M'
   by_contra hno
   let W_D := U.filter fun u => β u
   let H_D := U.filter fun u => !β u
   have hdisj : Disjoint W_D H_D := Finset.disjoint_left.2 fun v hv1 hv2 => by
-    have b1 := (Finset.mem_filter.1 hv1).2
-    have b2 := (Finset.mem_filter.1 hv2).2
-    rw [b1] at b2
-    exact Bool.noConfusion b2
+    simp only [W_D, H_D, Finset.mem_filter] at hv1 hv2; grind
   have hpair_in : (W_D, H_D) ∈ satPairs := by
     refine (hsat _).2 ⟨Finset.filter_subset _ _, Finset.filter_subset _ _, hdisj,
       fun γ hγ hγW => ?_⟩
-    by_contra hnoγ
-    push Not at hnoγ
+    by_contra! hnoγ
     have hagree : ∀ u ∈ U, γ u = β u := fun u hu => by
       cases hbu : β u
-      · have huH : u ∈ H_D := Finset.mem_filter.2 ⟨hu, by simp [hbu]⟩
-        exact Bool.eq_false_iff.2 (hnoγ u huH)
+      · exact Bool.eq_false_iff.2 (hnoγ u (Finset.mem_filter.2 ⟨hu, by simp [hbu]⟩))
       · exact hγW u (Finset.mem_filter.2 ⟨hu, hbu⟩)
     obtain ⟨σ, rfl, hσ⟩ := hent γ hγ
     exact hno ((realizes_iff_core M' β).2
       ⟨σ, hagree, fun C hC => hσ C (excessCore_subset M' hC)⟩)
-  have hhc_in : (f (W_D, H_D) hpair_in, W_D) ∈
-      satPairs.attach.image (fun p => (f p.val p.property, p.val.1)) :=
-    Finset.mem_image.2 ⟨⟨(W_D, H_D), hpair_in⟩, Finset.mem_attach _ _, rfl⟩
-  have hev := hβ _ hhc_in fun w hw => (Finset.mem_filter.1 hw).2
+  have hev := hβ _ (Finset.mem_image.2 ⟨⟨(W_D, H_D), hpair_in⟩, Finset.mem_attach _ _, rfl⟩)
+    fun _ hw => (Finset.mem_filter.1 hw).2
   dsimp only at hev
   rcases hf_spec (W_D, H_D) hpair_in with h0 | ⟨v, hvH, hv_eq⟩
-  · rw [h0] at hev
-    exact hev.elim
+  · rw [h0] at hev; exact hev.elim
   · rw [hv_eq] at hev
     have hbf := (Finset.mem_filter.1 hvH).2
-    rw [hev] at hbf
-    exact Bool.noConfusion hbf
+    rw [hev] at hbf; exact Bool.noConfusion hbf
 
 /-- Extract a non-tautological Horn set `H'` over `supportVars M'` from a Horn set `H` over `S`
 whenever every `β` satisfying `H` lies in `Sat(M')`. -/
@@ -1403,14 +1168,9 @@ private theorem exists_horn_of_entails_sat {S : Finset V} {H : Finset (HornClaus
     (hH_nt : ∀ hc ∈ H, hc.NonTaut) (hH_S : ∀ hc ∈ H, hc.verts ⊆ S)
     (M' : Finset (Clause (V × Bool)))
     (hS_sub : supportVars M' ⊆ S)
-    (hent : ∀ β : V → Bool, (∀ hc ∈ H, hc.eval β) →
-      ∃ σ : V × Bool → Bool, xorVal σ = β ∧ ∀ C ∈ M', C.eval σ = true) :
+    (hent : ∀ β : V → Bool, (∀ hc ∈ H, hc.eval β) → Realizes M' β) :
     ∃ H' : Finset (HornClause V),
-      (∀ hc ∈ H', hc.NonTaut) ∧
-      (∀ hc ∈ H', hc.verts ⊆ supportVars M') ∧
-      (∀ hc ∈ H', HornDerives S H hc.1 hc.2) ∧
-      (∀ β : V → Bool, (∀ hc ∈ H', hc.eval β) →
-        ∃ σ : V × Bool → Bool, xorVal σ = β ∧ ∀ C ∈ M', C.eval σ = true) := by
+      HornModel M' H' ∧ ∀ hc ∈ H', HornDerives S H hc.1 hc.2 := by
   classical
   let U := supportVars M'
   let satPairs := (U.powerset ×ˢ U.powerset).filter fun p =>
@@ -1428,26 +1188,21 @@ private theorem exists_horn_of_entails_sat {S : Finset V} {H : Finset (HornClaus
   let H' : Finset (HornClause V) := satPairs.attach.image fun p => (f p.val p.property, p.val.1)
   have hsat_mem : ∀ p, p ∈ satPairs ↔ p.1 ⊆ U ∧ p.2 ⊆ U ∧ Disjoint p.1 p.2 ∧
       ∀ β : V → Bool, (∀ hc ∈ H, hc.eval β) → (∀ w ∈ p.1, β w = true) → ∃ v ∈ p.2, β v = true :=
-    fun p => by
+    fun _ => by
       simp only [satPairs, Finset.mem_filter, Finset.mem_product, Finset.mem_powerset, and_assoc]
-  refine ⟨H', ?_, ?_, ?_, fun β hβ =>
-    realizes_of_eval_satPairs M' hent satPairs hsat_mem f hf_spec β hβ⟩
-  · intro hc hcmem
+  refine ⟨H', ⟨?_, ?_, fun β hβ =>
+      realizes_of_eval_satPairs M' hent satPairs hsat_mem f hf_spec β hβ⟩, ?_⟩
+  · intro hc hcmem v hv
     obtain ⟨⟨⟨W_D, H_D⟩, hp⟩, _, rfl⟩ := Finset.mem_image.1 hcmem
-    obtain ⟨_, hdisj, _⟩ := Finset.mem_filter.1 hp
-    intro v hv
-    dsimp only at hv
     rcases hf_spec (W_D, H_D) hp with h0 | ⟨w, hw, hw_eq⟩
-    · rw [h0] at hv
+    · simp only [h0] at hv
       cases hv
-    · rw [hw_eq] at hv
+    · simp only [hw_eq] at hv
       cases hv
-      exact Finset.disjoint_right.1 hdisj hw
+      exact Finset.disjoint_right.1 (Finset.mem_filter.1 hp).2.1 hw
   · intro hc hcmem
     obtain ⟨⟨⟨W_D, H_D⟩, hp⟩, _, rfl⟩ := Finset.mem_image.1 hcmem
-    obtain ⟨hp_all, _, _⟩ := Finset.mem_filter.1 hp
-    have hp1 : W_D ⊆ U := Finset.mem_powerset.1 (Finset.mem_product.1 hp_all).1
-    have hp2 : H_D ⊆ U := Finset.mem_powerset.1 (Finset.mem_product.1 hp_all).2
+    obtain ⟨hp1, hp2, -, -⟩ := (hsat_mem (W_D, H_D)).1 hp
     rcases hf_spec (W_D, H_D) hp with h0 | ⟨w, hw, hw_eq⟩
     · simp only [HornClause.verts, h0]
       exact hp1
@@ -1467,6 +1222,23 @@ private def activeHeads (A : Finset (HornClause V)) : Finset V :=
 private def activeSupports (A : Finset (HornClause V)) : Finset V :=
   A.biUnion Prod.snd
 
+@[local simp, local grind =]
+private theorem mem_activeHeads {A : Finset (HornClause V)} {x : V} :
+    x ∈ activeHeads A ↔ ∃ W, (some x, W) ∈ A := by
+  simp only [activeHeads, Finset.mem_biUnion, Prod.exists]
+  constructor
+  · rintro ⟨h, W, hmem, hx⟩
+    cases h with
+    | none => simp at hx
+    | some v => rw [Finset.mem_singleton.1 hx]; exact ⟨W, hmem⟩
+  · rintro ⟨W, hmem⟩
+    exact ⟨some x, W, hmem, Finset.mem_singleton_self x⟩
+
+@[local simp, local grind =]
+private theorem mem_activeSupports {A : Finset (HornClause V)} {x : V} :
+    x ∈ activeSupports A ↔ ∃ h W, (h, W) ∈ A ∧ x ∈ W := by
+  simp only [activeSupports, Finset.mem_biUnion, Prod.exists]
+
 /-- The disjoint black-white pebble configuration associated with an active Horn set `A`. -/
 private def bwOf (A : Finset (HornClause V)) : BWConfig V :=
   ⟨activeSupports A \ activeHeads A, activeHeads A⟩
@@ -1479,30 +1251,18 @@ private theorem bwOf_pebbles (A : Finset (HornClause V)) :
 
 private theorem bwOf_card_eq (A : Finset (HornClause V)) :
     (bwOf A).card = (activeSupports A ∪ activeHeads A).card := by
-  have hdisj : Disjoint (activeSupports A \ activeHeads A) (activeHeads A) := Finset.sdiff_disjoint
-  rw [bwOf, BWConfig.card, ← Finset.card_union_of_disjoint hdisj]
-  have heq : (activeSupports A \ activeHeads A) ∪ activeHeads A =
-      activeSupports A ∪ activeHeads A := by
-    ext x; simp only [Finset.mem_union, Finset.mem_sdiff]; tauto
-  rw [heq]
+  rw [bwOf, BWConfig.card, ← Finset.card_union_of_disjoint Finset.sdiff_disjoint,
+    Finset.sdiff_union_self_eq_union]
 
 private theorem bwOf_pebbles_subset {A : Finset (HornClause V)} {S : Finset V}
     (hA : ∀ hc ∈ A, hc.verts ⊆ S) : (bwOf A).pebbles ⊆ S := by
   rw [bwOf_pebbles]
   intro x hx
   rcases Finset.mem_union.1 hx with hs | hh
-  · obtain ⟨⟨h, W⟩, hmem, hxW⟩ := Finset.mem_biUnion.1 hs
-    have hsub := hA (h, W) hmem
-    cases h <;> simp only [HornClause.verts] at hsub
-    · exact hsub hxW
-    · exact hsub (Finset.mem_insert_of_mem hxW)
-  · obtain ⟨⟨h, W⟩, hmem, hxh⟩ := Finset.mem_biUnion.1 hh
-    have hsub := hA (h, W) hmem
-    cases h with
-    | none => simp at hxh
-    | some v =>
-      rw [Finset.mem_singleton.1 hxh]
-      exact hsub (Finset.mem_insert_self v W)
+  · obtain ⟨h, W, hmem, hxW⟩ := mem_activeSupports.1 hs
+    exact hA (h, W) hmem (HornClause.snd_subset_verts (h, W) hxW)
+  · obtain ⟨W, hmem⟩ := mem_activeHeads.1 hh
+    exact hA (some x, W) hmem (Finset.mem_insert_self x W)
 
 private theorem bwOf_card_le {A : Finset (HornClause V)} {S : Finset V}
     (hA : ∀ hc ∈ A, hc.verts ⊆ S) : (bwOf A).card ≤ S.card := by
@@ -1534,9 +1294,7 @@ private theorem exists_mTr_removeBlack_subset {G : Digraph V} {S : Finset V} {K 
       ((Finset.erase_subset x B).trans hBS) hcard'
       (by rw [Finset.erase_sdiff_comm, Finset.card_erase_of_mem hx, h]; rfl)
     refine ⟨.removeBlack x :: ms, .stepL ⟨.removeBlack, hcard'⟩ hms, fun mv hmv' => ?_⟩
-    rcases List.mem_cons.1 hmv' with rfl | hmv''
-    · exact hBS hxB
-    · exact hmv mv hmv''
+    exact (List.mem_cons.1 hmv').elim (fun h => h ▸ hBS hxB) (hmv mv)
 
 private theorem bwOf_removeBlack_of_heads_eq {G : Digraph V} {S : Finset V} {K : ℕ}
     (hSK : S.card ≤ K) {A A' : Finset (HornClause V)} (hAS : ∀ hc ∈ A, hc.verts ⊆ S)
@@ -1547,8 +1305,7 @@ private theorem bwOf_removeBlack_of_heads_eq {G : Digraph V} {S : Finset V} {K :
   have hB_sub : (bwOf A').black ⊆ (bwOf A).black := by
     simp only [bwOf, hheads_eq]
     exact Finset.sdiff_subset_sdiff hsup_sub le_rfl
-  have hBS : (bwOf A).black ⊆ S := fun x hx =>
-    bwOf_pebbles_subset hAS (Finset.mem_union_left _ hx)
+  have hBS : (bwOf A).black ⊆ S := fun _ hx => bwOf_pebbles_subset hAS (Finset.mem_union_left _ hx)
   obtain ⟨ms, hms, hmv⟩ := exists_mTr_removeBlack_subset (G := G) hB_sub hBS
     ((bwOf_card_le hAS).trans (hSK.trans (Nat.le_succ K)))
   have heq : (⟨(bwOf A').black, (bwOf A).white⟩ : BWConfig V) = bwOf A' := by
@@ -1564,37 +1321,27 @@ private theorem bw_step_weaken_setup {G : Digraph V} {S : Finset V} {K : ℕ} (h
     ∃ ms, (blackWhitePebbleGame G (K + 1)).MTr (bwOf A) ms (bwOf A₁) ∧
       ∀ mv ∈ ms, mv.vertex ∈ S := by
   intro A₁
-  have hA₁_S : ∀ hc ∈ A₁, hc.verts ⊆ S := fun hc hhc => by
+  have hA₁_S : ∀ hc ∈ A₁, hc.verts ⊆ S := by
+    intro hc hhc
+    dsimp only [A₁] at hhc
     rcases Finset.mem_insert.1 hhc with rfl | hhc'
-    · cases h with
-      | none => exact hWW'.trans hW'S
-      | some v =>
-        exact Finset.insert_subset
+    · rcases h with _ | v
+      · exact hWW'.trans hW'S
+      · exact Finset.insert_subset
           (hAS (some v, W') hin (Finset.mem_insert_self v W')) (hWW'.trans hW'S)
     · exact hAS hc (Finset.mem_of_mem_erase hhc')
   have hheads_eq : activeHeads A₁ = activeHeads A := by
     ext x
-    simp only [A₁, activeHeads, Finset.mem_biUnion, Finset.mem_insert, Finset.mem_erase]
-    constructor
-    · rintro ⟨hc, rfl | ⟨_, hhcA⟩, hx⟩
-      · exact ⟨(h, W'), hin, hx⟩
-      · exact ⟨hc, hhcA, hx⟩
-    · rintro ⟨hc, hhcA, hx⟩
-      by_cases heq : hc = (h, W')
-      · subst heq
-        exact ⟨(h, W), Or.inl rfl, hx⟩
-      · exact ⟨hc, Or.inr ⟨heq, hhcA⟩, hx⟩
+    grind
   have hsup_sub : activeSupports A₁ ⊆ activeSupports A := fun x hx => by
-    obtain ⟨hc, hhc, hxW⟩ := Finset.mem_biUnion.1 hx
-    rcases Finset.mem_insert.1 hhc with rfl | hhc'
-    · exact Finset.mem_biUnion.2 ⟨(h, W'), hin, hWW' hxW⟩
-    · exact Finset.mem_biUnion.2 ⟨hc, Finset.mem_of_mem_erase hhc', hxW⟩
-  have hnone₁ : (∃ W₀, (none, W₀) ∈ A) → ∃ W₀, (none, W₀) ∈ A₁ := by
-    rintro ⟨W₀, hW₀⟩
-    by_cases heq : (none, W₀) = (h, W')
-    · cases heq
-      exact ⟨W, Finset.mem_insert_self _ _⟩
-    · exact ⟨W₀, Finset.mem_insert_of_mem (Finset.mem_erase.2 ⟨heq, hW₀⟩)⟩
+    simp only [A₁, mem_activeSupports, Finset.mem_insert, Finset.mem_erase] at hx ⊢
+    rcases hx with ⟨h', W'', (h'eq | ⟨_, hmem⟩), hxW⟩
+    · cases h'eq
+      exact ⟨h, W', hin, hWW' hxW⟩
+    · exact ⟨h', W'', hmem, hxW⟩
+  have hnone₁ : (∃ W₀, (none, W₀) ∈ A) → ∃ W₀, (none, W₀) ∈ A₁ := fun ⟨W₀, hW₀⟩ => by
+    simp only [A₁, Finset.mem_insert, Finset.mem_erase]
+    grind
   exact ⟨hA₁_S, hnone₁, bwOf_removeBlack_of_heads_eq (G := G) hSK hAS hheads_eq hsup_sub⟩
 
 private theorem bw_step_cut_activeSets {u : V} {h : Option V} {W₁ W₂ : Finset V}
@@ -1605,35 +1352,9 @@ private theorem bw_step_cut_activeSets {u : V} {h : Option V} {W₁ W₂ : Finse
   intro A₁
   refine ⟨?_, ?_⟩
   · ext x
-    simp only [A₁, activeHeads, Finset.mem_biUnion, Finset.mem_insert, Finset.mem_erase]
-    constructor
-    · rintro ⟨hc, rfl | rfl | ⟨_, hhcA⟩, hx⟩
-      · exact Or.inl (Finset.mem_singleton.1 hx)
-      · exact Or.inr ⟨(h, W₁ ∪ W₂), hin, hx⟩
-      · exact Or.inr ⟨hc, hhcA, hx⟩
-    · rintro (hxu | ⟨hc, hhcA, hx⟩)
-      · exact ⟨(some u, W₁), Or.inl rfl, Finset.mem_singleton.2 hxu⟩
-      · by_cases heq : hc = (h, W₁ ∪ W₂)
-        · subst heq
-          exact ⟨(h, insert u W₂), Or.inr (Or.inl rfl), hx⟩
-        · exact ⟨hc, Or.inr (Or.inr ⟨heq, hhcA⟩), hx⟩
+    grind
   · ext x
-    simp only [A₁, activeSupports, Finset.mem_biUnion, Finset.mem_insert, Finset.mem_erase]
-    constructor
-    · rintro ⟨hc, rfl | rfl | ⟨_, hhcA⟩, hx⟩
-      · exact Or.inr ⟨(h, W₁ ∪ W₂), hin, Finset.mem_union_left _ hx⟩
-      · rcases Finset.mem_insert.1 hx with hxu | hx2
-        · exact Or.inl hxu
-        · exact Or.inr ⟨(h, W₁ ∪ W₂), hin, Finset.mem_union_right _ hx2⟩
-      · exact Or.inr ⟨hc, hhcA, hx⟩
-    · rintro (hxu | ⟨hc, hhcA, hx⟩)
-      · exact ⟨(h, insert u W₂), Or.inr (Or.inl rfl), hxu ▸ Finset.mem_insert_self u W₂⟩
-      · by_cases heq : hc = (h, W₁ ∪ W₂)
-        · subst heq
-          rcases Finset.mem_union.1 hx with hx1 | hx2
-          · exact ⟨(some u, W₁), Or.inl rfl, hx1⟩
-          · exact ⟨(h, insert u W₂), Or.inr (Or.inl rfl), Finset.mem_insert_of_mem hx2⟩
-        · exact ⟨hc, Or.inr (Or.inr ⟨heq, hhcA⟩), hx⟩
+    grind
 
 private theorem bw_step_cut_setup {G : Digraph V} {S : Finset V} {K : ℕ} (hSK : S.card ≤ K)
     {u : V} {h : Option V} {W₁ W₂ : Finset V} (huS : u ∈ S)
@@ -1643,39 +1364,31 @@ private theorem bw_step_cut_setup {G : Digraph V} {S : Finset V} {K : ℕ} (hSK 
     ((∃ W₀, (none, W₀) ∈ A) → ∃ W₀, (none, W₀) ∈ A₁) ∧
     (blackWhitePebbleGame G (K + 1)).MTr (bwOf A) [.placeWhite u, .removeBlack u] (bwOf A₁) := by
   intro A₁
-  have hA₁_S : ∀ hc ∈ A₁, hc.verts ⊆ S := fun hc hhc => by
-    have hW12 : W₁ ∪ W₂ ⊆ S := fun x hx => by
-      have hsub := hAS (h, W₁ ∪ W₂) hin
-      cases h <;> simp only [HornClause.verts] at hsub
-      · exact hsub hx
-      · exact hsub (Finset.mem_insert_of_mem hx)
+  have hW12 : W₁ ∪ W₂ ⊆ S := (HornClause.snd_subset_verts (h, W₁ ∪ W₂)).trans (hAS _ hin)
+  have hA₁_S : ∀ hc ∈ A₁, hc.verts ⊆ S := by
+    intro hc hhc
+    dsimp only [A₁] at hhc
     rcases Finset.mem_insert.1 hhc with rfl | hhc'
     · exact Finset.insert_subset huS (Finset.subset_union_left.trans hW12)
     · rcases Finset.mem_insert.1 hhc' with rfl | hhc''
-      · cases h with
-        | none => exact Finset.insert_subset huS (Finset.subset_union_right.trans hW12)
-        | some v =>
-          exact Finset.insert_subset (hAS (some v, W₁ ∪ W₂) hin (Finset.mem_insert_self v _))
+      · rcases h with _ | v
+        · exact Finset.insert_subset huS (Finset.subset_union_right.trans hW12)
+        · exact Finset.insert_subset
+            (hAS (some v, W₁ ∪ W₂) hin (Finset.mem_insert_self v _))
             (Finset.insert_subset huS (Finset.subset_union_right.trans hW12))
       · exact hAS hc (Finset.mem_of_mem_erase hhc'')
   obtain ⟨hheads₁, hsup₁⟩ := bw_step_cut_activeSets (u := u) hin
   have hcardA : (bwOf A).card ≤ K := (bwOf_card_le hAS).trans hSK
   have hmid_card : (⟨(bwOf A).black, insert u (bwOf A).white⟩ : BWConfig V).card ≤ K + 1 := by
     have := Finset.card_insert_le u (bwOf A).white
-    simp only [BWConfig.card] at hcardA ⊢
-    omega
+    simp only [BWConfig.card] at hcardA ⊢; omega
   have hfin_eq : (⟨(bwOf A).black.erase u, insert u (bwOf A).white⟩ : BWConfig V) = bwOf A₁ := by
     ext x
     · simp only [A₁, bwOf, hheads₁, hsup₁, Finset.mem_erase, Finset.mem_sdiff, Finset.mem_insert]
       tauto
-    · simp only [A₁, bwOf, hheads₁, Finset.mem_insert]
-  have hnone₁ : (∃ W₀, (none, W₀) ∈ A) → ∃ W₀, (none, W₀) ∈ A₁ := by
-    rintro ⟨W₀, hW₀⟩
-    by_cases heq : (none, W₀) = (h, W₁ ∪ W₂)
-    · cases heq
-      exact ⟨insert u W₂, Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)⟩
-    · exact ⟨W₀, Finset.mem_insert_of_mem
-        (Finset.mem_insert_of_mem (Finset.mem_erase.2 ⟨heq, hW₀⟩))⟩
+    · simp only [A₁, bwOf, hheads₁]
+  have hnone₁ : (∃ W₀, (none, W₀) ∈ A) → ∃ W₀, (none, W₀) ∈ A₁ := fun ⟨W₀, hW₀⟩ => by
+    simp only [A₁, Finset.mem_insert, Finset.mem_erase]; grind
   exact ⟨hA₁_S, hnone₁, .stepL ⟨.placeWhite, hmid_card⟩
     (.stepL ⟨hfin_eq ▸ .removeBlack, (bwOf_card_le hA₁_S).trans (hSK.trans (Nat.le_succ K))⟩ .refl)⟩
 
@@ -1846,37 +1559,20 @@ private theorem bw_erase_prop_axiom [Fintype V] {G : Digraph V} [DecidableRel G.
   have hvS : v ∈ S := hAS e hin (Finset.mem_insert_self v _)
   have hpred : ∀ u, G.Adj u v → u ∈ (bwOf A).pebbles := fun u huv => by
     rw [bwOf_pebbles]
-    exact Finset.mem_union_left _ (Finset.mem_biUnion.2
-      ⟨e, hin, Finset.mem_filter.2 ⟨Finset.mem_univ u, huv⟩⟩)
-  have hcardA : (bwOf A).card ≤ K := (bwOf_card_le hAS).trans hSK
+    exact Finset.mem_union_left _ (mem_activeSupports.2
+      ⟨some v, _, hin, Finset.mem_filter.2 ⟨Finset.mem_univ u, huv⟩⟩)
   have hsup_sub : activeSupports A' ⊆ activeSupports A :=
     Finset.biUnion_subset_biUnion_of_subset_left _ (Finset.erase_subset e A)
-  have hheads_sub : activeHeads A' ⊆ activeHeads A :=
-    Finset.biUnion_subset_biUnion_of_subset_left _ (Finset.erase_subset e A)
-  have hheads_diff : ∀ x ∈ activeHeads A, x ∉ activeHeads A' → x = v := fun x hx hx' => by
-    obtain ⟨hc, hhcA, hxh⟩ := Finset.mem_biUnion.1 hx
-    by_cases hce : hc = e
-    · subst hce
-      exact Finset.mem_singleton.1 hxh
-    · exact absurd (Finset.mem_biUnion.2 ⟨hc, Finset.mem_erase.2 ⟨hce, hhcA⟩, hxh⟩) hx'
-  have hBS : (bwOf A).black ⊆ S := fun x hx =>
-    bwOf_pebbles_subset hAS (Finset.mem_union_left _ hx)
   by_cases hvH : v ∈ activeHeads A'
-  · have hheads_eq : activeHeads A' = activeHeads A :=
-      Finset.Subset.antisymm hheads_sub fun x hx => by
-        by_contra hx'
-        exact hx' (hheads_diff x hx hx' ▸ hvH)
+  · have hheads_eq : activeHeads A' = activeHeads A := by
+      ext x
+      grind
     exact bwOf_removeBlack_of_heads_eq (G := G) hSK hAS hheads_eq hsup_sub
   · have hheads_eq : activeHeads A' = (activeHeads A).erase v := by
       ext x
-      simp only [Finset.mem_erase]
-      constructor
-      · intro hx
-        exact ⟨fun h => hvH (h ▸ hx), hheads_sub hx⟩
-      · rintro ⟨hxv, hx⟩
-        by_contra hx'
-        exact hxv (hheads_diff x hx hx')
-    exact bw_erase_prop_notMem_heads v hvS hpred hcardA hsup_sub hBS hheads_eq
+      grind
+    exact bw_erase_prop_notMem_heads v hvS hpred ((bwOf_card_le hAS).trans hSK) hsup_sub
+      (fun _ hx => bwOf_pebbles_subset hAS (Finset.mem_union_left _ hx)) hheads_eq
 
 /-- Removing the sink axiom `(none, {t})` from an active set `A`: `t` is already pebbled in
 `bwOf A`, and erasing `(none, {t})` removes at most black pebbles within `S`. -/
@@ -1885,25 +1581,14 @@ private theorem bw_erase_sink_axiom {G : Digraph V} {S : Finset V} {K : ℕ}
     (hAS : ∀ hc ∈ A, hc.verts ⊆ S) (hin : (none, {t}) ∈ A) :
     t ∈ (bwOf A).pebbles ∧
       ∃ ms, (blackWhitePebbleGame G (K + 1)).MTr (bwOf A) ms (bwOf (A.erase (none, {t}))) ∧
-        ∀ mv ∈ ms, mv.vertex ∈ S := by
-  have ht : t ∈ (bwOf A).pebbles := by
-    rw [bwOf_pebbles]
-    exact Finset.mem_union_left _
-      (Finset.mem_biUnion.2 ⟨(none, {t}), hin, Finset.mem_singleton_self t⟩)
-  let A' := A.erase (none, {t})
-  have hheads_eq : activeHeads A' = activeHeads A := by
-    ext x
-    simp only [A', activeHeads, Finset.mem_biUnion, Finset.mem_erase]
-    constructor
-    · rintro ⟨hc, ⟨_, hhc⟩, hx⟩
-      exact ⟨hc, hhc, hx⟩
-    · rintro ⟨hc, hhc, hx⟩
-      refine ⟨hc, ⟨?_, hhc⟩, hx⟩
-      rintro rfl
-      simp at hx
-  have hsup_sub : activeSupports A' ⊆ activeSupports A :=
-    Finset.biUnion_subset_biUnion_of_subset_left _ (Finset.erase_subset _ A)
-  exact ⟨ht, bwOf_removeBlack_of_heads_eq (G := G) hSK hAS hheads_eq hsup_sub⟩
+        ∀ mv ∈ ms, mv.vertex ∈ S :=
+  ⟨bwOf_pebbles A ▸ Finset.mem_union_left _
+      (mem_activeSupports.2 ⟨none, {t}, hin, Finset.mem_singleton_self t⟩),
+    bwOf_removeBlack_of_heads_eq (G := G) hSK hAS
+      (by
+        ext x
+        grind)
+      (Finset.biUnion_subset_biUnion_of_subset_left _ (Finset.erase_subset _ A))⟩
 
 private abbrev BWStepResult (G : Digraph V) (K : ℕ) (t : V)
     (H A₂ : Finset (HornClause V)) (S : Finset V) : Prop :=
@@ -1917,38 +1602,38 @@ private abbrev BWStepResult (G : Digraph V) (K : ℕ) (t : V)
       ∃ ms₀, (blackWhitePebbleGame G (K + 1)).MTr (bwOf A₂) ms₀ (bwOf A₁) ∧
         ∀ mv ∈ ms₀, mv.vertex ∈ S)
 
+private abbrev BWChunksResult (G : Digraph V) (K : ℕ) (t : V)
+    (H A' : Finset (HornClause V)) (chunks : List (List (BWMove V))) : Prop :=
+  (∃ ms₁ ms₂ C, ms₁ ++ ms₂ = chunks.flatten ∧
+      (blackWhitePebbleGame G (K + 1)).MTr (bwOf A') ms₁ C ∧ t ∈ C.pebbles ∧
+      ∃ A : Finset (HornClause V), A ⊆ H ∧
+        (blackWhitePebbleGame G (K + 1)).MTr C ms₂ (bwOf A)) ∨
+  (∃ A : Finset (HornClause V), A ⊆ H ∧
+      ((∃ W₀, (none, W₀) ∈ A') → (∃ W₀, (none, W₀) ∈ A)) ∧
+      (blackWhitePebbleGame G (K + 1)).MTr (bwOf A') chunks.flatten (bwOf A))
+
 private theorem space_step_pure_to_bw {G : Digraph V} {d s : ℕ} (t : V)
     {M₁ M₂ : Finset (Clause (V × Bool))} (hM₁card : M₁.card ≤ s) (hM₂card : M₂.card ≤ s)
     (hM₂_ent : ∀ σ : V × Bool → Bool, (∀ C ∈ M₁, C.eval σ = true) → ∀ C ∈ M₂, C.eval σ = true)
-    (H : Finset (HornClause V)) (hH_nt : ∀ hc ∈ H, hc.NonTaut)
-    (hH_sub : ∀ hc ∈ H, hc.verts ⊆ supportVars M₁)
-    (hH_sat : ∀ β : V → Bool, (∀ hc ∈ H, hc.eval β) →
-      ∃ σ : V × Bool → Bool, xorVal σ = β ∧ ∀ C ∈ M₁, C.eval σ = true) :
-    ∃ H₂ : Finset (HornClause V),
-      (∀ hc ∈ H₂, hc.NonTaut) ∧
-      (∀ hc ∈ H₂, hc.verts ⊆ supportVars M₂) ∧
-      (∀ β : V → Bool, (∀ hc ∈ H₂, hc.eval β) →
-        ∃ σ : V × Bool → Bool, xorVal σ = β ∧ ∀ C ∈ M₂, C.eval σ = true) ∧
+    (H : Finset (HornClause V)) (hH : HornModel M₁ H) :
+    ∃ H₂ : Finset (HornClause V), HornModel M₂ H₂ ∧
       ∀ A₂ : Finset (HornClause V), A₂ ⊆ H₂ →
         ∃ S : Finset V, S.card ≤ 2 * s + d + 1 ∧ BWStepResult G (2 * s + d + 1) t H A₂ S := by
   let K := 2 * s + d + 1
   let S := supportVars M₁ ∪ supportVars M₂
   have hSK : S.card ≤ K := by
-    have h1 := supportVars_card_le M₁
-    have h2 := supportVars_card_le M₂
-    dsimp only [S, K]
-    finset_card [h1, h2, hM₁card, hM₂card]
-  have hH_S : ∀ hc ∈ H, hc.verts ⊆ S := fun hc hhc =>
-    (hH_sub hc hhc).trans Finset.subset_union_left
-  obtain ⟨H₂, hH₂_nt, hH₂_sub, hH₂_der, hH₂_sat⟩ := exists_horn_of_entails_sat
-    hH_nt hH_S M₂ Finset.subset_union_right fun β hβ => by
-      obtain ⟨σ, rfl, hσ⟩ := hH_sat β hβ
+    have h1 := supportVars_card_le M₁; have h2 := supportVars_card_le M₂
+    dsimp only [S, K]; finset_card [h1, h2, hM₁card, hM₂card]
+  obtain ⟨H₂, hH₂, hH₂_der⟩ := exists_horn_of_entails_sat hH.1
+    (fun hc hhc => (hH.2.1 hc hhc).trans Finset.subset_union_left)
+    M₂ Finset.subset_union_right fun β hβ => by
+      obtain ⟨σ, rfl, hσ⟩ := hH.2.2 β hβ
       exact ⟨σ, rfl, hM₂_ent σ hσ⟩
-  refine ⟨H₂, hH₂_nt, hH₂_sub, hH₂_sat, fun A₂ hA₂ => ⟨S, hSK, ?_⟩⟩
-  have hA₂_S : ∀ hc ∈ A₂, hc.verts ⊆ S := fun hc hhc =>
-    (hH₂_sub hc (hA₂ hhc)).trans Finset.subset_union_right
+  refine ⟨H₂, hH₂, fun A₂ hA₂ => ⟨S, hSK, ?_⟩⟩
   obtain ⟨A₁, hA₁_sub, hA₁_none, ms₁, hms₁, hmv₁⟩ := bw_step_all_le (G := G) hSK
-    (A₂ \ H).card A₂ le_rfl hA₂_S (fun hc hhc => hH₂_der hc (hA₂ hhc))
+    (A₂ \ H).card A₂ le_rfl
+    (fun hc hhc => (hH₂.2.1 hc (hA₂ hhc)).trans Finset.subset_union_right)
+    (fun hc hhc => hH₂_der hc (hA₂ hhc))
   exact Or.inr ⟨A₁, hA₁_sub, hA₁_none, ms₁, hms₁, hmv₁⟩
 
 omit [DecidableEq V] in
@@ -1959,10 +1644,8 @@ private theorem mem_xorPebbling_horn [Fintype V] {G : Digraph V} [DecidableRel G
         c.eval σ = true) := by
   rcases List.mem_append.1 hc with hs | hp
   · refine Or.inl ⟨hs, fun σ hst => ?_⟩
-    rcases List.mem_cons.1 hs with rfl | hs'
-    · exact (eval_xorTrueClause_both.2 hst).1
-    · rcases List.mem_singleton.1 hs' with rfl
-      exact (eval_xorTrueClause_both.2 hst).2
+    simp only [sinkClauses, List.mem_cons, List.not_mem_nil, or_false] at hs
+    rcases hs with rfl | rfl <;> exact eval_xorTrueClause_of_false _ hst
   · obtain ⟨v, _, hcv⟩ := List.mem_flatMap.1 hp
     refine Or.inr ⟨v, fun σ hprop => ?_⟩
     have hvc := (eval_vertexClauses_eq_true_iff
@@ -1974,10 +1657,7 @@ private theorem mem_xorPebbling_horn [Fintype V] {G : Digraph V} [DecidableRel G
 private theorem space_step_download_to_bw {G : Digraph V} {d s : ℕ} (t : V)
     {M₁ : Finset (Clause (V × Bool))} {c : Clause (V × Bool)}
     (hM₁card : M₁.card ≤ s) (hM₂card : (insert c M₁).card ≤ s)
-    (H : Finset (HornClause V)) (hH_nt : ∀ hc ∈ H, hc.NonTaut)
-    (hH_sub : ∀ hc ∈ H, hc.verts ⊆ supportVars M₁)
-    (hH_sat : ∀ β : V → Bool, (∀ hc ∈ H, hc.eval β) →
-      ∃ σ : V × Bool → Bool, xorVal σ = β ∧ ∀ C ∈ M₁, C.eval σ = true)
+    (H : Finset (HornClause V)) (hH : HornModel M₁ H)
     (hax : HornClause V) (hax_nt : hax.NonTaut) (hax_card : hax.verts.card ≤ d + 1)
     (hax_ent : ∀ σ : V × Bool → Bool, hax.eval (xorVal σ) → c.eval σ = true)
     (hax_erase : ∀ (S : Finset V), S.card ≤ 2 * s + d + 1 →
@@ -1986,36 +1666,30 @@ private theorem space_step_download_to_bw {G : Digraph V} {d s : ℕ} (t : V)
       ((∃ W₀, (none, W₀) ∈ A₂) → (∃ W₀, (none, W₀) ∈ A₁')) →
       ∀ ms₁, (blackWhitePebbleGame G (2 * s + d + 2)).MTr (bwOf A₂) ms₁ (bwOf A₁') →
       (∀ mv ∈ ms₁, mv.vertex ∈ S) → BWStepResult G (2 * s + d + 1) t H A₂ S) :
-    ∃ H₂ : Finset (HornClause V),
-      (∀ hc ∈ H₂, hc.NonTaut) ∧ (∀ hc ∈ H₂, hc.verts ⊆ supportVars (insert c M₁)) ∧
-      (∀ β : V → Bool, (∀ hc ∈ H₂, hc.eval β) →
-        ∃ σ : V × Bool → Bool, xorVal σ = β ∧ ∀ C ∈ insert c M₁, C.eval σ = true) ∧
+    ∃ H₂ : Finset (HornClause V), HornModel (insert c M₁) H₂ ∧
       ∀ A₂ : Finset (HornClause V), A₂ ⊆ H₂ →
         ∃ S : Finset V, S.card ≤ 2 * s + d + 1 ∧ BWStepResult G (2 * s + d + 1) t H A₂ S := by
   let K := 2 * s + d + 1
   let H₁' := insert hax H
   let S := supportVars M₁ ∪ supportVars (insert c M₁) ∪ hax.verts
   have hSK : S.card ≤ K := by
-    have h1 := supportVars_card_le M₁
-    have h2 := supportVars_card_le (insert c M₁)
-    dsimp only [S, K]
-    finset_card [h1, h2, hM₁card, hM₂card, hax_card]
-  have hH₁'_nt : ∀ hc ∈ H₁', hc.NonTaut := fun hc hhc =>
-    (Finset.mem_insert.1 hhc).elim (fun h => h ▸ hax_nt) (hH_nt hc)
+    have h1 := supportVars_card_le M₁; have h2 := supportVars_card_le (insert c M₁)
+    dsimp only [S, K]; finset_card [h1, h2, hM₁card, hM₂card, hax_card]
   have hH₁'_S : ∀ hc ∈ H₁', hc.verts ⊆ S := fun hc hhc =>
     (Finset.mem_insert.1 hhc).elim (fun h => h ▸ Finset.subset_union_right)
-      (fun h => (hH_sub hc h).trans (Finset.subset_union_left.trans Finset.subset_union_left))
-  obtain ⟨H₂, hH₂_nt, hH₂_sub, hH₂_der, hH₂_sat⟩ := exists_horn_of_entails_sat
-    hH₁'_nt hH₁'_S (insert c M₁)
-    (Finset.subset_union_right.trans Finset.subset_union_left) fun β hβ => by
-      obtain ⟨σ, rfl, hσ⟩ := hH_sat β fun hc hhc => hβ hc (Finset.mem_insert_of_mem hhc)
+      (fun h => (hH.2.1 hc h).trans (Finset.subset_union_left.trans Finset.subset_union_left))
+  obtain ⟨H₂, hH₂, hH₂_der⟩ := exists_horn_of_entails_sat
+    (fun hc hhc => (Finset.mem_insert.1 hhc).elim (fun h => h ▸ hax_nt) (hH.1 hc))
+    hH₁'_S (insert c M₁) (Finset.subset_union_right.trans Finset.subset_union_left) fun β hβ => by
+      obtain ⟨σ, rfl, hσ⟩ := hH.2.2 β fun hc hhc => hβ hc (Finset.mem_insert_of_mem hhc)
       exact ⟨σ, rfl, fun C hC => (Finset.mem_insert.1 hC).elim
         (fun h => h ▸ hax_ent σ (hβ hax (Finset.mem_insert_self _ _))) (hσ C)⟩
-  refine ⟨H₂, hH₂_nt, hH₂_sub, hH₂_sat, fun A₂ hA₂ => ⟨S, hSK, ?_⟩⟩
-  have hA₂_S : ∀ hc ∈ A₂, hc.verts ⊆ S := fun hc hhc =>
-    (hH₂_sub hc (hA₂ hhc)).trans (Finset.subset_union_right.trans Finset.subset_union_left)
+  refine ⟨H₂, hH₂, fun A₂ hA₂ => ⟨S, hSK, ?_⟩⟩
   obtain ⟨A₁', hA₁'_sub, hA₁'_none, ms₁, hms₁, hmv₁⟩ := bw_step_all_le (G := G) hSK
-    (A₂ \ H₁').card A₂ le_rfl hA₂_S (fun hc hhc => hH₂_der hc (hA₂ hhc))
+    (A₂ \ H₁').card A₂ le_rfl
+    (fun hc hhc => (hH₂.2.1 hc (hA₂ hhc)).trans
+      (Finset.subset_union_right.trans Finset.subset_union_left))
+    (fun hc hhc => hH₂_der hc (hA₂ hhc))
   by_cases hhax : hax ∈ A₁'
   · exact hax_erase S hSK A₂ A₁'
       (fun hc hhc => (Finset.mem_insert.1 (hA₁'_sub (Finset.mem_erase.1 hhc).2)).resolve_left
@@ -2031,31 +1705,24 @@ private theorem space_step_to_bw [Fintype V] {G : Digraph V} [DecidableRel G.Adj
     {d s : ℕ} (hd : ∀ v, (Finset.univ.filter (G.Adj · v)).card ≤ d) (t : V)
     {M₁ M₂ : Finset (Clause (V × Bool))} {m : ConfigMove (V × Bool)}
     (htr : ((xorPebbling G t).configLTS s).Tr M₁ m M₂) (hM₁card : M₁.card ≤ s)
-    (H : Finset (HornClause V)) (hH_nt : ∀ hc ∈ H, hc.NonTaut)
-    (hH_sub : ∀ hc ∈ H, hc.verts ⊆ supportVars M₁)
-    (hH_sat : ∀ β : V → Bool, (∀ hc ∈ H, hc.eval β) →
-      ∃ σ : V × Bool → Bool, xorVal σ = β ∧ ∀ C ∈ M₁, C.eval σ = true) :
-    ∃ H₂ : Finset (HornClause V),
-      (∀ hc ∈ H₂, hc.NonTaut) ∧
-      (∀ hc ∈ H₂, hc.verts ⊆ supportVars M₂) ∧
-      (∀ β : V → Bool, (∀ hc ∈ H₂, hc.eval β) →
-        ∃ σ : V × Bool → Bool, xorVal σ = β ∧ ∀ C ∈ M₂, C.eval σ = true) ∧
+    (H : Finset (HornClause V)) (hH : HornModel M₁ H) :
+    ∃ H₂ : Finset (HornClause V), HornModel M₂ H₂ ∧
       ∀ A₂ : Finset (HornClause V), A₂ ⊆ H₂ →
         ∃ S : Finset V, S.card ≤ 2 * s + d + 1 ∧ BWStepResult G (2 * s + d + 1) t H A₂ S := by
   obtain ⟨hstep, hM₂card⟩ := htr
   cases hstep with
   | @download c hc =>
     rcases mem_xorPebbling_horn hc with ⟨_, hc_sink⟩ | ⟨v, hc_prop⟩
-    · refine space_step_download_to_bw t hM₁card hM₂card H hH_nt hH_sub hH_sat
+    · refine space_step_download_to_bw t hM₁card hM₂card H hH
         (none, {t}) (fun _ h => by cases h) (by simp [HornClause.verts])
         (fun σ hax => hc_sink σ (by
           cases ht : xorVal σ t
           · rfl
-          · exact (hax fun w hw => by rw [Finset.mem_singleton.1 hw]; exact ht).elim))
+          · exact (hax fun _ hw => by rw [Finset.mem_singleton.1 hw]; exact ht).elim))
         (fun S hSK A₂ A₁' hsubH hA₁'_S hhax _ ms₁ hms₁ hmv₁ => ?_)
       obtain ⟨ht_peb, ms₂, hms₂, hmv₂⟩ := bw_erase_sink_axiom (G := G) hSK t A₁' hA₁'_S hhax
       exact Or.inl ⟨ms₁, ms₂, bwOf A₁', hms₁, ht_peb, hmv₁, A₁'.erase _, hsubH, hms₂, hmv₂⟩
-    · refine space_step_download_to_bw t hM₁card hM₂card H hH_nt hH_sub hH_sat
+    · refine space_step_download_to_bw t hM₁card hM₂card H hH
         (some v, Finset.univ.filter (G.Adj · v))
         (fun w hw hmem => by cases hw; exact hirrefl v (Finset.mem_filter.1 hmem).2)
         (by have := Finset.card_insert_le v (Finset.univ.filter (G.Adj · v)); have := hd v
@@ -2066,16 +1733,44 @@ private theorem space_step_to_bw [Fintype V] {G : Digraph V} [DecidableRel G.Adj
       have hnone' : (∃ W₀, (none, W₀) ∈ A₂) →
           ∃ W₀, (none, W₀) ∈ A₁'.erase (some v, Finset.univ.filter (G.Adj · v)) := fun hn₂ => by
         obtain ⟨W₀, hW₀⟩ := hA₁'_none hn₂
-        exact ⟨W₀, Finset.mem_erase.2 ⟨(fun heq => by cases congrArg Prod.fst heq), hW₀⟩⟩
+        exact ⟨W₀, Finset.mem_erase.2 ⟨fun heq => (by cases congrArg Prod.fst heq), hW₀⟩⟩
       exact Or.inr ⟨A₁'.erase _, hsubH, hnone', ms₁ ++ ms₂, LTS.MTr.comp _ hms₁ hms₂,
         fun mv hmv => (List.mem_append.1 hmv).elim (hmv₁ mv) (hmv₂ mv)⟩
   | @infer c₁ c₂ v h₁ h₂ _ _ =>
     exact space_step_pure_to_bw t hM₁card hM₂card (fun σ hσ C hC =>
       (Finset.mem_insert.1 hC).elim (fun h => h ▸ Clause.eval_resolvent v (hσ c₁ h₁) (hσ c₂ h₂))
-        (hσ C)) H hH_nt hH_sub hH_sat
+        (hσ C)) H hH
   | erase c =>
     exact space_step_pure_to_bw t hM₁card hM₂card
-      (fun σ hσ C hC => hσ C (Finset.mem_of_mem_erase hC)) H hH_nt hH_sub hH_sat
+      (fun σ hσ C hC => hσ C (Finset.mem_of_mem_erase hC)) H hH
+
+/-- Compose an existing chunk sequence `chunks₂` (`A₃ ⇝ A₂ ⊆ H₂`) with one backward step
+`H₂ ⇝ H₁` of support `S₁`. -/
+private theorem bwChunks_append_step {G : Digraph V} {K : ℕ} {t : V}
+    {H₁ H₂ A₃ : Finset (HornClause V)} {chunks₂ : List (List (BWMove V))}
+    (hres₂ : BWChunksResult G K t H₂ A₃ chunks₂)
+    (hback₁ : ∀ A₂ ⊆ H₂, ∃ S₁ : Finset V, S₁.card ≤ K ∧ BWStepResult G K t H₁ A₂ S₁) :
+    ∃ (ch₁ : List (BWMove V)) (S₁ : Finset V), S₁.card ≤ K ∧
+      (∀ mv ∈ ch₁, mv.vertex ∈ S₁) ∧ BWChunksResult G K t H₁ A₃ (chunks₂ ++ [ch₁]) := by
+  have hflat (ch₁ : List (BWMove V)) : (chunks₂ ++ [ch₁]).flatten = chunks₂.flatten ++ ch₁ := by
+    simp
+  rcases hres₂ with ⟨ms₁, ms₂, C, hflat₂, h1, htC, A₂, hA₂, h2⟩ | ⟨A₂, hA₂, hn₂, h0⟩
+  · obtain ⟨S₁, hS₁, hstep₁⟩ := hback₁ A₂ hA₂
+    rcases hstep₁ with
+      ⟨ms₃, ms₄, _, h3, _, hmv₃, A₁, hA₁, h4, hmv₄⟩ | ⟨A₁, hA₁, _, ms₃, h3, hmv₃⟩
+    · exact ⟨ms₃ ++ ms₄, S₁, hS₁, fun mv hmv => (List.mem_append.1 hmv).elim (hmv₃ mv) (hmv₄ mv),
+        Or.inl ⟨ms₁, ms₂ ++ (ms₃ ++ ms₄), C, by rw [hflat, ← hflat₂, List.append_assoc],
+          h1, htC, A₁, hA₁, LTS.MTr.comp _ h2 (LTS.MTr.comp _ h3 h4)⟩⟩
+    · exact ⟨ms₃, S₁, hS₁, hmv₃, Or.inl ⟨ms₁, ms₂ ++ ms₃, C,
+        by rw [hflat, ← hflat₂, List.append_assoc], h1, htC, A₁, hA₁, LTS.MTr.comp _ h2 h3⟩⟩
+  · obtain ⟨S₁, hS₁, hstep₁⟩ := hback₁ A₂ hA₂
+    rcases hstep₁ with
+      ⟨ms₁, ms₂, C, h1, htC, hmv₁, A₁, hA₁, h2, hmv₂⟩ | ⟨A₁, hA₁, hn₁, ms₁, h1, hmv₁⟩
+    · exact ⟨ms₁ ++ ms₂, S₁, hS₁, fun mv hmv => (List.mem_append.1 hmv).elim (hmv₁ mv) (hmv₂ mv),
+        Or.inl ⟨chunks₂.flatten ++ ms₁, ms₂, C, by rw [hflat, List.append_assoc],
+          LTS.MTr.comp _ h0 h1, htC, A₁, hA₁, h2⟩⟩
+    · exact ⟨ms₁, S₁, hS₁, hmv₁,
+        Or.inr ⟨A₁, hA₁, fun hn₃ => hn₁ (hn₂ hn₃), by rw [hflat]; exact LTS.MTr.comp _ h0 h1⟩⟩
 
 /-- **Main inductive footprint-bounded space-to-pebbling simulation** along any run of
 `(xorPebbling G t).configLTS s`. -/
@@ -2084,74 +1779,26 @@ private theorem space_mTr_to_bw [Fintype V] {G : Digraph V} [DecidableRel G.Adj]
     {d s : ℕ} (hd : ∀ v, (Finset.univ.filter (G.Adj · v)).card ≤ d) (t : V)
     {M M' : Finset (Clause (V × Bool))} {ms : List (ConfigMove (V × Bool))}
     (hrun : ((xorPebbling G t).configLTS s).MTr M ms M') (hMcard : M.card ≤ s)
-    (H : Finset (HornClause V)) (hH_nt : ∀ hc ∈ H, hc.NonTaut)
-    (hH_sub : ∀ hc ∈ H, hc.verts ⊆ supportVars M)
-    (hH_sat : ∀ β : V → Bool, (∀ hc ∈ H, hc.eval β) →
-      ∃ σ : V × Bool → Bool, xorVal σ = β ∧ ∀ C ∈ M, C.eval σ = true) :
-    ∃ H' : Finset (HornClause V),
-      (∀ hc ∈ H', hc.NonTaut) ∧
-      (∀ hc ∈ H', hc.verts ⊆ supportVars M') ∧
-      (∀ β : V → Bool, (∀ hc ∈ H', hc.eval β) →
-        ∃ σ : V × Bool → Bool, xorVal σ = β ∧ ∀ C ∈ M', C.eval σ = true) ∧
+    (H : Finset (HornClause V)) (hH : HornModel M H) :
+    ∃ H' : Finset (HornClause V), HornModel M' H' ∧
       ∀ A' : Finset (HornClause V), A' ⊆ H' →
         ∃ chunks : List (List (BWMove V)),
           chunks.length ≤ ms.length ∧
-          (∀ ch ∈ chunks, ∃ S : Finset V, S.card ≤ 2 * s + d + 1 ∧
-            ∀ mv ∈ ch, mv.vertex ∈ S) ∧
-          ((∃ ms₁ ms₂ C, ms₁ ++ ms₂ = chunks.flatten ∧
-              (blackWhitePebbleGame G (2 * s + d + 2)).MTr (bwOf A') ms₁ C ∧
-              t ∈ C.pebbles ∧
-              ∃ A : Finset (HornClause V), A ⊆ H ∧
-                (blackWhitePebbleGame G (2 * s + d + 2)).MTr C ms₂ (bwOf A)) ∨
-          (∃ A : Finset (HornClause V), A ⊆ H ∧
-              ((∃ W₀, (none, W₀) ∈ A') → (∃ W₀, (none, W₀) ∈ A)) ∧
-              (blackWhitePebbleGame G (2 * s + d + 2)).MTr (bwOf A') chunks.flatten (bwOf A))) := by
+          (∀ ch ∈ chunks, ∃ S : Finset V, S.card ≤ 2 * s + d + 1 ∧ ∀ mv ∈ ch, mv.vertex ∈ S) ∧
+          BWChunksResult G (2 * s + d + 1) t H A' chunks := by
   induction hrun generalizing H with
   | refl =>
-    exact ⟨H, hH_nt, hH_sub, hH_sat, fun A' hA' => ⟨[], by simp, by simp,
-      Or.inr ⟨A', hA', id, .refl⟩⟩⟩
+    exact ⟨H, hH, fun A' hA' => ⟨[], by simp, by simp, Or.inr ⟨A', hA', id, .refl⟩⟩⟩
   | @stepL M₁ m M₂ ms M₃ htr hrest ih =>
-    obtain ⟨H₂, hH₂_nt, hH₂_sub, hH₂_sat, hback₁⟩ :=
-      space_step_to_bw hirrefl hd t htr hMcard H hH_nt hH_sub hH_sat
-    obtain ⟨H₃, hH₃_nt, hH₃_sub, hH₃_sat, hback₂⟩ := ih htr.2 H₂ hH₂_nt hH₂_sub hH₂_sat
-    refine ⟨H₃, hH₃_nt, hH₃_sub, hH₃_sat, fun A₃ hA₃ => ?_⟩
+    obtain ⟨H₂, hH₂, hback₁⟩ := space_step_to_bw hirrefl hd t htr hMcard H hH
+    obtain ⟨H₃, hH₃, hback₂⟩ := ih htr.2 H₂ hH₂
+    refine ⟨H₃, hH₃, fun A₃ hA₃ => ?_⟩
     obtain ⟨chunks₂, hlen₂, hsupp₂, hres₂⟩ := hback₂ A₃ hA₃
-    have hcons (S₁ : Finset V) (hS₁ : S₁.card ≤ 2 * s + d + 1) (ch₁ : List (BWMove V))
-        (hch₁ : ∀ mv ∈ ch₁, mv.vertex ∈ S₁) :
-        (chunks₂ ++ [ch₁]).length ≤ (m :: ms).length ∧
-          ∀ ch ∈ chunks₂ ++ [ch₁], ∃ S : Finset V, S.card ≤ 2 * s + d + 1 ∧
-            ∀ mv ∈ ch, mv.vertex ∈ S :=
-      ⟨by simp only [List.length_append, List.length_cons, List.length_nil]; omega,
-        fun ch hch => (List.mem_append.1 hch).elim (hsupp₂ ch) fun h =>
-          ⟨S₁, hS₁, List.mem_singleton.1 h ▸ hch₁⟩⟩
-    rcases hres₂ with ⟨ms₁, ms₂, C, hflat₂, h1, htC, A₂, hA₂, h2⟩ | ⟨A₂, hA₂, hn₂, h0⟩
-    · obtain ⟨S₁, hS₁_card, hstep₁⟩ := hback₁ A₂ hA₂
-      rcases hstep₁ with
-        ⟨ms₃, ms₄, _, h3, _, hmv₃, A₁, hA₁, h4, hmv₄⟩ | ⟨A₁, hA₁, _, ms₃, h3, hmv₃⟩
-      · obtain ⟨hl, hs⟩ := hcons S₁ hS₁_card (ms₃ ++ ms₄)
-          (fun mv hmv => (List.mem_append.1 hmv).elim (hmv₃ mv) (hmv₄ mv))
-        refine ⟨chunks₂ ++ [ms₃ ++ ms₄], hl, hs, Or.inl ⟨ms₁, ms₂ ++ (ms₃ ++ ms₄), C, ?_,
-          h1, htC, A₁, hA₁, LTS.MTr.comp _ h2 (LTS.MTr.comp _ h3 h4)⟩⟩
-        simp only [List.flatten_append, List.flatten_cons, List.flatten_nil, List.append_nil,
-          ← hflat₂, List.append_assoc]
-      · obtain ⟨hl, hs⟩ := hcons S₁ hS₁_card ms₃ hmv₃
-        refine ⟨chunks₂ ++ [ms₃], hl, hs, Or.inl ⟨ms₁, ms₂ ++ ms₃, C, ?_,
-          h1, htC, A₁, hA₁, LTS.MTr.comp _ h2 h3⟩⟩
-        simp only [List.flatten_append, List.flatten_cons, List.flatten_nil, List.append_nil,
-          ← hflat₂, List.append_assoc]
-    · obtain ⟨S₁, hS₁_card, hstep₁⟩ := hback₁ A₂ hA₂
-      rcases hstep₁ with
-        ⟨ms₁, ms₂, C, h1, htC, hmv₁, A₁, hA₁, h2, hmv₂⟩ | ⟨A₁, hA₁, hn₁, ms₁, h1, hmv₁⟩
-      · obtain ⟨hl, hs⟩ := hcons S₁ hS₁_card (ms₁ ++ ms₂)
-          (fun mv hmv => (List.mem_append.1 hmv).elim (hmv₁ mv) (hmv₂ mv))
-        refine ⟨chunks₂ ++ [ms₁ ++ ms₂], hl, hs, Or.inl ⟨chunks₂.flatten ++ ms₁, ms₂, C, ?_,
-          LTS.MTr.comp _ h0 h1, htC, A₁, hA₁, h2⟩⟩
-        simp only [List.flatten_append, List.flatten_cons, List.flatten_nil, List.append_nil,
-          List.append_assoc]
-      · obtain ⟨hl, hs⟩ := hcons S₁ hS₁_card ms₁ hmv₁
-        refine ⟨chunks₂ ++ [ms₁], hl, hs, Or.inr ⟨A₁, hA₁, fun hn₃ => hn₁ (hn₂ hn₃), ?_⟩⟩
-        simp only [List.flatten_append, List.flatten_cons, List.flatten_nil, List.append_nil]
-        exact LTS.MTr.comp _ h0 h1
+    obtain ⟨ch₁, S₁, hS₁, hch₁, hres⟩ := bwChunks_append_step hres₂ hback₁
+    refine ⟨chunks₂ ++ [ch₁], ?_, fun ch hch => (List.mem_append.1 hch).elim (hsupp₂ ch)
+      fun h => ⟨S₁, hS₁, List.mem_singleton.1 h ▸ hch₁⟩, hres⟩
+    simp only [List.length_append, List.length_cons, List.length_nil]
+    omega
 
 /-- Shared chunked black-white pebbling simulation from any clause-space-`s` Resolution refutation
 run of `xorPebbling G t` on a loopless digraph of maximum in-degree `≤ d`. -/
@@ -2161,9 +1808,9 @@ private theorem chunked_bw_of_mTr [Fintype V] {G : Digraph V} [DecidableRel G.Ad
     {ms : List (ConfigMove (V × Bool))} {M : Finset (Clause (V × Bool))}
     (hrun : ((xorPebbling G t).configLTS s).MTr ∅ ms M) (hnil : [] ∈ M) :
     ChunkedBWPebbling G (2 * s + d + 2) (2 * s + d + 1) (ms.length + 1) t := by
-  obtain ⟨H', hH'_nt, hH'_sub, hH'_sat, hback⟩ :=
-    space_mTr_to_bw hirrefl hd t hrun (by simp) ∅ (by simp) (by simp) fun β _ =>
-      ⟨fun p => if p.2 then β p.1 else false, funext fun v => by simp [xorVal], by simp⟩
+  obtain ⟨H', hH', hback⟩ := space_mTr_to_bw hirrefl hd t hrun (by simp) ∅
+    ⟨by simp, by simp, fun β _ =>
+      ⟨fun p => if p.2 then β p.1 else false, funext fun v => by simp [xorVal], by simp⟩⟩
   let S := supportVars M
   have hMcard : M.card ≤ s := by
     have hgen : ∀ {A B : Finset (Clause (V × Bool))} {ms' : List (ConfigMove (V × Bool))},
@@ -2171,42 +1818,33 @@ private theorem chunked_bw_of_mTr [Fintype V] {G : Digraph V} [DecidableRel G.Ad
       intro A B ms' htr
       induction htr with
       | refl => exact id
-      | stepL hstep _ ih => intro _; exact ih hstep.2
+      | stepL hstep _ ih => exact fun _ => ih hstep.2
     exact hgen hrun (by simp)
-  have hS_le : S.card ≤ 2 * s + d + 1 := by
-    have := supportVars_card_le M
-    dsimp only [S]
-    omega
+  have hS_le : S.card ≤ 2 * s + d + 1 := by have := supportVars_card_le M; dsimp only [S]; omega
   have hder_bot : HornDerives S H' none ∅ := by
-    rcases hornDerives_of_entails_clause hH'_nt hH'_sub (W_D := ∅) (H_D := ∅)
+    rcases hornDerives_of_entails_clause hH'.1 hH'.2.1 (W_D := ∅) (H_D := ∅)
         (by simp) (Finset.empty_subset _) fun β hβ _ => by
-      obtain ⟨σ, _, hσ⟩ := hH'_sat β hβ
-      have := hσ [] hnil
-      simp at this with hbot | ⟨_, hmem, _⟩
+      obtain ⟨σ, _, hσ⟩ := hH'.2.2 β hβ
+      simpa using hσ [] hnil with hbot | ⟨_, hmem, _⟩
     · exact hbot
     · simp at hmem
   have hinit_bw : bwOf ({(none, ∅)} : Finset (HornClause V)) = .empty := by
-    ext x <;> simp [bwOf, activeSupports, activeHeads]
+    ext x <;> simp [bwOf]
   obtain ⟨A', hA'_sub, hA'_none, ms₀, hms₀, hmv₀⟩ := bw_step_all_le (G := G) hS_le
     ({(none, ∅)} \ H').card {(none, ∅)} le_rfl
     (fun hc hhc => by rw [Finset.mem_singleton.1 hhc]; simp [HornClause.verts])
     (fun hc hhc => by rw [Finset.mem_singleton.1 hhc]; exact hder_bot)
   rw [hinit_bw] at hms₀
-  have hnA' : ∃ W₀, (none, W₀) ∈ A' := hA'_none ⟨∅, Finset.mem_singleton_self _⟩
   obtain ⟨chunks, hclen, hcsupp, hres⟩ := hback A' hA'_sub
   rcases hres with ⟨ms₁, ms₂, C, hflat, h1, htC, A₀, hA₀, h2⟩ | ⟨A₀, hA₀, hn₀, _⟩
-  · have hA₀_emp : A₀ = ∅ := Finset.subset_empty.1 hA₀
-    have hbw₀ : bwOf A₀ = .empty := by
-      subst hA₀_emp
-      ext x <;> simp [bwOf, activeSupports, activeHeads]
+  · have hbw₀ : bwOf A₀ = .empty := by
+      rw [Finset.subset_empty.1 hA₀]; ext x <;> simp [bwOf]
     rw [hbw₀] at h2
-    refine ⟨ms₀ :: chunks, by simp only [List.length_cons]; omega, fun ch hch => ?_, ?_⟩
-    · rcases List.mem_cons.1 hch with rfl | hch'
-      · exact ⟨S, hS_le, hmv₀⟩
-      · exact hcsupp ch hch'
-    · refine ⟨ms₀ ++ ms₁, ms₂, C, ?_, LTS.MTr.comp _ hms₀ h1, htC, h2⟩
-      simp only [List.flatten_cons, List.append_assoc, ← hflat]
-  · obtain ⟨W₀, hW₀⟩ := hn₀ hnA'
+    exact ⟨ms₀ :: chunks, by simp only [List.length_cons]; omega,
+      fun ch hch => (List.mem_cons.1 hch).elim (fun h => h ▸ ⟨S, hS_le, hmv₀⟩) (hcsupp ch),
+      ms₀ ++ ms₁, ms₂, C, by simp only [List.flatten_cons, List.append_assoc, ← hflat],
+      LTS.MTr.comp _ hms₀ h1, htC, h2⟩
+  · obtain ⟨W₀, hW₀⟩ := hn₀ (hA'_none ⟨∅, Finset.mem_singleton_self _⟩)
     exact absurd (hA₀ hW₀) (Finset.notMem_empty _)
 
 /-- **Footprint-bounded black-white simulation of space-and-time Resolution**: on any finite
@@ -2286,6 +1924,14 @@ theorem refutableInWidth_xorPebbling_pyramid (h : ℕ) :
   refutableInWidth_xorPebbling (pyramid_wellFounded h) (pyramid_inDeg_le_two h)
     (PyramidVertex.top h)
 
+private theorem card_pyramidVertex_prod_bool (h : ℕ) :
+    Fintype.card (PyramidVertex h × Bool) = (h + 1) * (h + 2) := by
+  rw [Fintype.card_prod, PyramidVertex.card h, Fintype.card_bool]
+  obtain ⟨m, hm⟩ := Nat.even_mul_succ_self (h + 1)
+  have hm' : (h + 1) * (h + 2) = 2 * m := by
+    rw [show h + 2 = h + 1 + 1 by omega, hm, Nat.two_mul]
+  rw [hm', Nat.mul_div_cancel_left m (by decide), Nat.mul_comm]
+
 /-- `xorPebbling (pyramid h) (PyramidVertex.top h)` has a linear-size Resolution refutation of at
 most `13 * (h + 1) * (h + 2) + 5` lines (`13 * N + 5`, where `N = (h + 1) * (h + 2)` is the number
 of propositional variables). -/
@@ -2294,12 +1940,9 @@ theorem refutableInSize_xorPebbling_pyramid (h : ℕ) :
       (13 * (h + 1) * (h + 2) + 5) := by
   have h1 := refutableInSize_xorPebbling (pyramid_wellFounded h) (pyramid_inDeg_le_two h)
     (PyramidVertex.top h)
-  refine h1.mono ?_
-  rw [PyramidVertex.card h]
-  obtain ⟨m, hm⟩ := Nat.even_mul_succ_self (h + 1)
-  have hm' : (h + 1) * (h + 2) = 2 * m := by rw [show h + 2 = h + 1 + 1 by omega, hm, Nat.two_mul]
-  rw [Nat.mul_assoc 13, hm', Nat.mul_div_cancel_left m (by decide)]
-  omega
+  have hN := card_pyramidVertex_prod_bool h
+  rw [Fintype.card_prod, Fintype.card_bool] at hN
+  exact h1.mono (by rw [Nat.mul_assoc 13, ← hN]; omega)
 
 /-- **Pyramid clause-space lower bound** (Ben-Sasson–Nordström + Klawe): for every `h ≥ 1`, any
 Resolution refutation of `xorPebbling (pyramid h) (PyramidVertex.top h)` in clause space `s`
@@ -2328,13 +1971,7 @@ theorem exists_resolution_width_size_space_separation (h : ℕ) (hh : h ≠ 0) :
     (∀ c ∈ φ, c.width ≤ 6) ∧
     (∃ ls, φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 13 * N + 5 ∧ ∀ c ∈ ls, c.width ≤ 6) ∧
     ∀ s, φ.RefutableInSpace s → h ≤ 4 * s + 4 ∧ N ≤ (4 * s + 6) ^ 2 := by
-  have hN : Fintype.card (PyramidVertex h × Bool) = (h + 1) * (h + 2) := by
-    rw [Fintype.card_prod, PyramidVertex.card h, Fintype.card_bool]
-    obtain ⟨m, hm⟩ := Nat.even_mul_succ_self (h + 1)
-    have hm' : (h + 1) * (h + 2) = 2 * m := by
-      rw [show h + 2 = h + 1 + 1 by omega, hm, Nat.two_mul]
-    rw [hm', Nat.mul_div_cancel_left m (by decide)]
-    ring
+  have hN := card_pyramidVertex_prod_bool h
   refine ⟨hN, fun c hc => width_le_six_xorPebbling_pyramid h hc, ?_, fun s hsp => ?_⟩
   · obtain ⟨ls, hls, hnil, hlen, hw⟩ :=
       exists_refutation_xorPebbling (pyramid_wellFounded h) (pyramid_inDeg_le_two h)
@@ -2345,8 +1982,8 @@ theorem exists_resolution_width_size_space_separation (h : ℕ) (hh : h ≠ 0) :
   · have h1 := le_clauseSpace_xorPebbling_pyramid hh hsp
     have hh_le : h ≤ 4 * s + 4 := by omega
     refine ⟨hh_le, ?_⟩
-    rw [hN]
-    nlinarith
+    rw [hN, sq]
+    exact Nat.mul_le_mul (by omega) (by omega)
 
 end PyramidSeparation
 

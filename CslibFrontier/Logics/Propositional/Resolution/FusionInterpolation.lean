@@ -16,10 +16,6 @@ public import CslibFrontier.Logics.Propositional.Resolution.Interpolation
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
 import CslibFrontier.Computability.Circuit.Fusion.Encoding
 import CslibFrontier.Computability.Circuit.Fusion.Pullback
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -227,28 +223,15 @@ theorem PairCover.separates_toCircuit {V : Type*} {k : ℕ}
     (Monotone.eval_set_iff_computesFrom cover.toCircuit (sepSources U_yes V_no sources)
       (fun _ => sepTarget U_yes V_no)).mp cover.eval_toCircuit
   have hsrc (x : ↥(U_yes ∪ V_no)) :
-      (fun i => (sepSources U_yes V_no sources i).boolIndicator x) = sources x.val := by
-    funext i
-    by_cases h : sources x.val i = true
-    · have hmem : x ∈ sepSources U_yes V_no sources i := h
-      exact ((Set.mem_iff_boolIndicator _ _).mp hmem).trans h.symm
-    · have hmem : x ∉ sepSources U_yes V_no sources i := h
-      have hbf : (sepSources U_yes V_no sources i).boolIndicator x = false :=
-        Bool.eq_false_iff.mpr fun ht => hmem ((Set.mem_iff_boolIndicator _ _).mpr ht)
-      exact hbf.trans (Bool.eq_false_iff.mpr h).symm
-  refine ⟨fun u hu => ?_, fun v hv => ?_⟩
-  · let x : ↥(U_yes ∪ V_no) := ⟨u, Or.inl hu⟩
-    have hx := congrFun (hcomp x) 0
-    dsimp only at hx
-    rw [hsrc x] at hx
-    exact hx.trans ((Set.mem_iff_boolIndicator _ _).mp hu)
-  · let x : ↥(U_yes ∪ V_no) := ⟨v, Or.inr hv⟩
-    have hx := congrFun (hcomp x) 0
-    dsimp only at hx
-    rw [hsrc x] at hx
-    have hnot : x ∉ sepTarget U_yes V_no := Set.disjoint_right.mp hdisj hv
-    exact hx.trans
-      (Bool.eq_false_iff.mpr fun ht => hnot ((Set.mem_iff_boolIndicator _ _).mpr ht))
+      (fun i => (sepSources U_yes V_no sources i).boolIndicator x) = sources x.val :=
+    funext fun i => Bool.eq_iff_iff.2 (Set.mem_iff_boolIndicator _ _).symm
+  have heval (x : ↥(U_yes ∪ V_no)) :
+      cover.toCircuit.eval Monotone.interpretation (sources x.val) 0 =
+        (sepTarget U_yes V_no).boolIndicator x := by
+    simpa only [hsrc x] using congrFun (hcomp x) 0
+  refine ⟨fun u hu => (heval ⟨u, Or.inl hu⟩).trans ((Set.mem_iff_boolIndicator _ _).1 hu),
+    fun v hv => (heval ⟨v, Or.inr hv⟩).trans (Bool.eq_false_iff.2 fun ht =>
+      Set.disjoint_right.1 hdisj hv ((Set.mem_iff_boolIndicator _ _).2 ht))⟩
 
 end Cslib.Circuits.Fusion
 
@@ -302,28 +285,23 @@ private theorem mux_eq_and_or (x f₁ f₂ : Bool) :
     ((!x && f₁) || (x && f₂)) = ((!x || f₂) && (x || f₁)) := by
   cases x <;> cases f₁ <;> cases f₂ <;> rfl
 
-private theorem appendConstGate_step {n k g : ℕ} {Y Z : Type*}
+private theorem appendGate_step {n k g : ℕ} {Y Z : Type*}
     {sources : BitString n → Fin k → Bool}
     {Inv : Clause (Fin n ⊕ (Y ⊕ Z)) → (BitString n → Bool) → Prop}
     {ls : List (Clause (Fin n ⊕ (Y ⊕ Z)))} {p : Program Monotone.signature k g}
-    (b : Bool) (hcost : p.cost Monotone.andCost ≤ ls.length)
+    (line : Line Monotone.signature k g) (hadd : Monotone.andCost line.op ≤ 1)
+    (hcost : p.cost Monotone.andCost ≤ ls.length)
     (hinv : ∀ c ∈ ls, ∃ w : Wire k g,
       Inv c (fun a => p.trace Monotone.interpretation (sources a) w))
-    {c : Clause (Fin n ⊕ (Y ⊕ Z))} (hc : Inv c (fun _ => b)) :
+    {c : Clause (Fin n ⊕ (Y ⊕ Z))} {f : BitString n → Bool}
+    (hev : ∀ a, (p.gate line).trace Monotone.interpretation (sources a) (.gate (Fin.last g)) = f a)
+    (hc : Inv c f) :
     ∃ (g' : ℕ) (p' : Program Monotone.signature k g'),
       p'.cost Monotone.andCost ≤ (c :: ls).length ∧
       ∀ e ∈ c :: ls, ∃ w : Wire k g',
-        Inv e (fun a => p'.trace Monotone.interpretation (sources a) w) := by
-  let line : Line Monotone.signature k g := ⟨.const b, Fin.elim0⟩
-  refine ⟨g + 1, p.gate line, ?_, exists_wire_gate_of_forall line hinv ?_⟩
-  · simp only [Program.cost_gate, line, Monotone.andCost_const, add_zero, List.length_cons]
-    omega
-  · have hev : (fun a => (p.gate line).trace Monotone.interpretation (sources a)
-        (.gate (Fin.last g))) = (fun _ => b) := by
-      funext a
-      rw [Program.trace_gate_last]
-      rfl
-    rwa [hev]
+        Inv e (fun a => p'.trace Monotone.interpretation (sources a) w) :=
+  ⟨g + 1, p.gate line, by simp only [Program.cost_gate, List.length_cons]; omega,
+    exists_wire_gate_of_forall line hinv ((funext hev).symm ▸ hc)⟩
 
 private theorem isProof_exists_monotone_andCost_program {n k : ℕ} {Y Z : Type*}
     [DecidableEq Y] [DecidableEq Z]
@@ -354,55 +332,30 @@ private theorem isProof_exists_monotone_andCost_program {n k : ℕ} {Y Z : Type*
       ∀ c ∈ ls, ∃ w : Wire k g,
         Inv c (fun a => p.trace Monotone.interpretation (sources a) w) := by
   induction h with
-  | nil =>
-    exact ⟨0, Program.empty, by simp only [Program.cost_empty, List.length_nil, le_refl],
-      fun _ hc => absurd hc List.not_mem_nil⟩
+  | nil => exact ⟨0, Program.empty, by simp, by simp⟩
   | @mem ls c _ hc ih =>
     obtain ⟨g, p, hcost, hinv⟩ := ih
-    rcases List.mem_append.mp hc with hcA | hcB
-    · obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hcA
-      exact appendConstGate_step false hcost hinv (hA d hd)
-    · obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hcB
-      exact appendConstGate_step true hcost hinv (hB d hd)
+    rcases List.mem_append.1 hc with hcA | hcB
+    · obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hcA
+      exact appendGate_step ⟨.const false, Fin.elim0⟩ (by simp) hcost hinv
+        (fun _ => Program.trace_gate_last _ _ _ _) (hA d hd)
+    · obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hcB
+      exact appendGate_step ⟨.const true, Fin.elim0⟩ (by simp) hcost hinv
+        (fun _ => Program.trace_gate_last _ _ _ _) (hB d hd)
   | @resolvent ls c₁ c₂ v _ h₁ h₂ _ _ ih =>
     obtain ⟨g, p, hcost, hinv⟩ := ih
     obtain ⟨w₁, hw₁⟩ := hinv c₁ h₁
     obtain ⟨w₂, hw₂⟩ := hinv c₂ h₂
     rcases v with i | (j | m)
     · obtain ⟨g', p', w, hcost', hpres, hw⟩ := hShared p i w₁ w₂ hw₁ hw₂
-      refine ⟨g', p', ?_, fun c hc => ?_⟩
-      · simp only [List.length_cons]
-        omega
-      · rcases List.mem_cons.mp hc with rfl | hmem
-        · exact ⟨w, hw⟩
-        · obtain ⟨u, hu⟩ := hinv c hmem
-          exact hpres c u hu
-    · let line : Line Monotone.signature k g := ⟨.or, ![w₁, w₂]⟩
-      refine ⟨g + 1, p.gate line, ?_, exists_wire_gate_of_forall line hinv ?_⟩
-      · simp only [Program.cost_gate, line, Monotone.andCost_or, add_zero, List.length_cons]
-        omega
-      · have hev : (fun a => (p.gate line).trace Monotone.interpretation (sources a)
-            (.gate (Fin.last g))) =
-          (fun a => p.trace Monotone.interpretation (sources a) w₁ ||
-            p.trace Monotone.interpretation (sources a) w₂) := by
-          funext a
-          rw [Program.trace_gate_last]
-          rfl
-        rw [hev]
-        exact hOr j hw₁ hw₂
-    · let line : Line Monotone.signature k g := ⟨.and, ![w₁, w₂]⟩
-      refine ⟨g + 1, p.gate line, ?_, exists_wire_gate_of_forall line hinv ?_⟩
-      · simp only [Program.cost_gate, line, Monotone.andCost_and, List.length_cons]
-        omega
-      · have hev : (fun a => (p.gate line).trace Monotone.interpretation (sources a)
-            (.gate (Fin.last g))) =
-          (fun a => p.trace Monotone.interpretation (sources a) w₁ &&
-            p.trace Monotone.interpretation (sources a) w₂) := by
-          funext a
-          rw [Program.trace_gate_last]
-          rfl
-        rw [hev]
-        exact hAnd m hw₁ hw₂
+      exact ⟨g', p', by simp only [List.length_cons]; omega,
+        List.forall_mem_cons.2 ⟨⟨w, hw⟩, fun c hmem =>
+          let ⟨u, hu⟩ := hinv c hmem
+          hpres c u hu⟩⟩
+    · exact appendGate_step ⟨.or, ![w₁, w₂]⟩ (by simp) hcost hinv
+        (fun _ => Program.trace_gate_last _ _ _ _) (hOr j hw₁ hw₂)
+    · exact appendGate_step ⟨.and, ![w₁, w₂]⟩ (by simp) hcost hinv
+        (fun _ => Program.trace_gate_last _ _ _ _) (hAnd m hw₁ hw₂)
 
 private theorem twoGate_andCost_step {n g : ℕ} {Y Z : Type*}
     {Inv : Clause (Fin n ⊕ (Y ⊕ Z)) → (BitString n → Bool) → Prop}
@@ -520,40 +473,22 @@ private theorem conjunctiveMux_step {n g : ℕ} {Y Z : Type*} [DecidableEq Y] [D
     ⟨.or, ![.input (Fin.castAdd n i), w₁.castSucc]⟩
   let p₂ := p₁.gate l₂
   let l₃ : Line Monotone.signature (n + n) (g + 2) :=
-    ⟨.and, ![.gate (Fin.last g).castSucc, .gate (Fin.last (g + 1))]⟩
+    ⟨.and, ![Wire.castSucc (.gate (Fin.last g)), .gate (Fin.last (g + 1))]⟩
   let p₃ := p₂.gate l₃
   refine ⟨g + 3, p₃, .gate (Fin.last (g + 2)), ?_, ?_, ?_⟩
   · simp only [p₃, p₂, p₁, Program.cost_gate, l₁, l₂, l₃, Monotone.andCost_or,
       Monotone.andCost_and, add_zero, le_refl]
-  · intro c u hu
-    refine ⟨u.castSucc.castSucc.castSucc, ?_⟩
-    simpa only [p₃, p₂, p₁, Program.trace_gate_castSucc] using hu
+  · exact fun _ u hu => ⟨u.castSucc.castSucc.castSucc,
+      by simpa only [p₃, p₂, p₁, Program.trace_gate_castSucc] using hu⟩
   · have hev : (fun a => p₃.trace Monotone.interpretation (Boolean.AltFormula.literals a)
           (.gate (Fin.last (g + 2)))) =
         (fun a => (!a i && p.trace Monotone.interpretation (Boolean.AltFormula.literals a) w₁)
           || (a i && p.trace Monotone.interpretation (Boolean.AltFormula.literals a) w₂)) := by
       funext a
-      have hposLit : Boolean.AltFormula.literals a (Fin.castAdd n i) = a i := by
-        simp only [Boolean.AltFormula.literals, Fin.append_left]
-      have hnegLit : Boolean.AltFormula.literals a (Fin.natAdd n i) = !a i := by
-        simp only [Boolean.AltFormula.literals, Fin.append_right]
-      have hg1 : p₂.trace Monotone.interpretation (Boolean.AltFormula.literals a)
-          (.gate (Fin.last g).castSucc) =
-          (!a i || p.trace Monotone.interpretation (Boolean.AltFormula.literals a) w₂) := by
-        change p₂.trace Monotone.interpretation (Boolean.AltFormula.literals a)
-          (Wire.castSucc (.gate (Fin.last g))) = _
-        rw [Program.trace_gate_castSucc]
-        simp only [p₁, Program.trace_gate_last, l₁, Monotone.interpretation_or,
-          Matrix.cons_val_zero, Matrix.cons_val_one, Program.trace_input, hnegLit]
-      have hg2 : p₂.trace Monotone.interpretation (Boolean.AltFormula.literals a)
-          (.gate (Fin.last (g + 1))) =
-          (a i || p.trace Monotone.interpretation (Boolean.AltFormula.literals a) w₁) := by
-        simp only [p₂, p₁, Program.trace_gate_last, l₂, Monotone.interpretation_or,
-          Matrix.cons_val_zero, Matrix.cons_val_one, Program.trace_gate_castSucc,
-          Program.trace_input, hposLit]
-      simp only [p₃, Program.trace_gate_last, l₃, Monotone.interpretation_and,
-        Matrix.cons_val_zero, Matrix.cons_val_one]
-      rw [hg1, hg2, ← mux_eq_and_or]
+      simp only [p₃, p₂, p₁, Program.trace_gate_last, Program.trace_gate_castSucc,
+        Program.trace_input, l₁, l₂, l₃, Monotone.interpretation_and, Monotone.interpretation_or,
+        Matrix.cons_val_zero, Matrix.cons_val_one, Boolean.AltFormula.literals,
+        Fin.append_left, Fin.append_right, ← mux_eq_and_or]
     rw [hev]
     exact CNF.IsInterpolantAt.resolvent_inl i hw₁ hw₂
 
@@ -924,16 +859,12 @@ private theorem length_wireSublevelPairs_le {n L : ℕ} {Val : Type*} [Preorder 
       if (D.gates t).isBin then L ^ 2 else 0 := by
   unfold wireSublevelPairs
   cases hg : D.gates t with
-  | const _ =>
-      simp only [MonRealGate.isBin, Bool.false_eq_true, ↓reduceIte, List.length_nil, le_refl]
-  | var _ _ _ _ =>
-      simp only [MonRealGate.isBin, Bool.false_eq_true, ↓reduceIte, List.length_nil, le_refl]
-  | unary _ _ _ =>
-      simp only [MonRealGate.isBin, Bool.false_eq_true, ↓reduceIte, List.length_nil, le_refl]
+  | const _ | var _ _ _ _ | unary _ _ _ =>
+    simp only [MonRealGate.isBin, Bool.false_eq_true, ↓reduceIte, List.length_nil, le_refl]
   | bin i j g hm =>
-      simp only [MonRealGate.isBin, ↓reduceIte, List.length_flatMap, List.length_map,
-        Finset.length_toList, List.map_const', List.sum_replicate, smul_eq_mul, pow_two]
-      exact Nat.mul_le_mul (hcard _) (hcard _)
+    simp only [MonRealGate.isBin, ↓reduceIte, List.length_flatMap, List.length_map,
+      Finset.length_toList, List.map_const', List.sum_replicate, smul_eq_mul, pow_two]
+    exact Nat.mul_le_mul (hcard _) (hcard _)
 
 private theorem sum_ite_isBin_eq_binCount_mul {α : Type*} (l : List α) (p : α → Bool) (c : ℕ) :
     (l.map fun x => if p x then c else 0).sum = l.countP p * c := by
@@ -1018,35 +949,22 @@ private theorem binWeightNat_div_mod_two {n : ℕ} (x : BitString n) (i : Fin n)
     rw [Fin.sum_univ_castSucc]
     change (binWeightNat (fun j : Fin m => x j.castSucc) +
       (if x (Fin.last m) then 2 ^ m else 0)) / 2 ^ i.val % 2 = _
-    have hlt : binWeightNat (fun j : Fin m => x j.castSucc) < 2 ^ m := binWeightNat_lt_two_pow _
-    refine Fin.lastCases ?_ (fun j => ?_) i
-    · simp only [Fin.val_last]
-      have hdvd : 2 ^ m ∣ (if x (Fin.last m) = true then 2 ^ m else 0) := by
-        cases hlast : x (Fin.last m) <;>
-          simp only [↓reduceIte, Bool.false_eq_true, dvd_refl, dvd_zero]
-      rw [Nat.add_div_of_dvd_left hdvd, Nat.div_eq_of_lt hlt, zero_add]
-      cases hlast : x (Fin.last m)
-      · simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_div, Nat.zero_mod]
-      · simp only [↓reduceIte, Nat.div_self (Nat.two_pow_pos m)]
-    · simp only [Fin.val_castSucc]
-      have hdvd : 2 ^ j.val ∣ 2 ^ m := Nat.pow_dvd_pow 2 (Nat.le_of_lt j.isLt)
-      have hterm : 2 ^ j.val ∣ (if x (Fin.last m) = true then 2 ^ m else 0) := by
-        cases hlast : x (Fin.last m) <;>
-          simp only [↓reduceIte, Bool.false_eq_true, hdvd, dvd_zero]
-      rw [Nat.add_div_of_dvd_left hterm]
-      have heven : ((if x (Fin.last m) = true then 2 ^ m else 0) / 2 ^ j.val) % 2 = 0 := by
-        cases hlast : x (Fin.last m)
-        · simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_div, Nat.zero_mod]
-        · simp only [↓reduceIte]
-          rw [Nat.pow_div (Nat.le_of_lt j.isLt) (by omega)]
-          have hpos : 1 ≤ m - j.val := by omega
-          have h2 : 2 ∣ 2 ^ (m - j.val) := by
-            obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le' hpos
-            rw [hk, pow_succ]
-            exact dvd_mul_left 2 _
-          exact Nat.mod_eq_zero_of_dvd h2
-      rw [Nat.add_mod, heven, add_zero, Nat.mod_mod]
-      exact ih (fun k => x k.castSucc) j
+    have hlt := binWeightNat_lt_two_pow (fun j : Fin m => x j.castSucc)
+    cases hlast : x (Fin.last m)
+    · simp only [Bool.false_eq_true, ↓reduceIte, add_zero]
+      refine Fin.lastCases ?_ (fun j => ih (fun k => x k.castSucc) j) i
+      simp only [Fin.val_last, hlast, Bool.false_eq_true, ↓reduceIte, Nat.div_eq_of_lt hlt,
+        Nat.zero_mod]
+    · simp only [↓reduceIte]
+      refine Fin.lastCases ?_ (fun j => ?_) i
+      · simp only [Fin.val_last, hlast, ↓reduceIte, Nat.add_div_of_dvd_left dvd_rfl,
+          Nat.div_eq_of_lt hlt, zero_add, Nat.div_self (Nat.two_pow_pos m)]
+      · simp only [Fin.val_castSucc]
+        rw [Nat.add_div_of_dvd_left (Nat.pow_dvd_pow 2 j.isLt.le),
+          Nat.pow_div j.isLt.le (by omega),
+          show m - j.val = (m - j.val - 1) + 1 by omega, pow_succ',
+          Nat.add_mul_mod_self_left]
+        exact ih (fun k => x k.castSucc) j
 
 private def rosenbloomSliceGate (n s : ℕ) (S : BitString n → Bool) (a b : ℤ) : ℤ :=
   if a + b < (s : ℤ) * (2 : ℤ) ^ n then 0
@@ -1110,9 +1028,7 @@ def rosenbloomSliceDAG (n : ℕ) (hn : 1 ≤ n) (s : ℕ) (S : BitString n → B
 private theorem countP_finRange_le (m k : ℕ) (hk : k ≤ m) :
     ((List.finRange m).countP fun t : Fin m => decide (k ≤ t.val)) = m - k := by
   induction m with
-  | zero =>
-    simp only [List.finRange_zero, List.countP_nil]
-    omega
+  | zero => simp only [List.finRange_zero, List.countP_nil]; omega
   | succ m ih =>
     rw [List.finRange_succ_last, List.countP_append, List.countP_map, List.countP_singleton]
     change ((List.finRange m).countP fun t : Fin m => decide (k ≤ t.val)) +
@@ -1121,13 +1037,9 @@ private theorem countP_finRange_le (m k : ℕ) (hk : k ≤ m) :
     · rw [ih hkm, decide_eq_true hkm]
       simp only [↓reduceIte]
       omega
-    · have hkeq : k = m + 1 := by omega
-      subst hkeq
-      have hz : ((List.finRange m).countP fun t : Fin m => decide (m + 1 ≤ t.val)) = 0 :=
-        List.countP_eq_zero.mpr fun t _ => by
-          simp only [decide_eq_true_eq]
-          omega
-      rw [hz, decide_eq_false (by omega)]
+    · have hz : ((List.finRange m).countP fun t : Fin m => decide (k ≤ t.val)) = 0 :=
+        List.countP_eq_zero.2 fun t _ => by simp only [decide_eq_true_eq]; omega
+      rw [hz, decide_eq_false hkm]
       simp only [Bool.false_eq_true, ↓reduceIte]
       omega
 
@@ -1319,43 +1231,16 @@ private theorem rosenbloomSliceGate_ge_one_iff {n s : ℕ} (S : BitString n → 
     funext i
     rw [Int.toNat_natCast, binWeightNat_div_mod_two x i]
     cases x i <;> decide
-  have hpowPos : (0 : ℤ) < (2 : ℤ) ^ n := by positivity
+  have hlt_iff (a c : ℕ) : (a : ℤ) * (2 : ℤ) ^ n < (c : ℤ) * (2 : ℤ) ^ n ↔ a < c := by
+    rw [mul_lt_mul_iff_left₀ (by positivity : (0 : ℤ) < (2 : ℤ) ^ n), Int.ofNat_lt]
   unfold rosenbloomSliceGate
   rw [hsum, hdec]
-  set wt := (Finset.univ.filter fun i => x i = true).card
-  by_cases hlt : wt < s
-  · have h1 : (wt : ℤ) * (2 : ℤ) ^ n < (s : ℤ) * (2 : ℤ) ^ n :=
-      mul_lt_mul_of_pos_right (Int.ofNat_lt.mpr hlt) hpowPos
-    simp only [h1, ↓reduceIte]
-    constructor
-    · intro h0
-      omega
-    · rintro (h | ⟨h, _⟩) <;> omega
-  · have h1 : ¬ (wt : ℤ) * (2 : ℤ) ^ n < (s : ℤ) * (2 : ℤ) ^ n :=
-      not_lt.mpr (mul_le_mul_of_nonneg_right (Int.ofNat_le.mpr (by omega)) hpowPos.le)
-    simp only [h1, ↓reduceIte]
-    by_cases hgt : s < wt
-    · have h2 : (s : ℤ) * (2 : ℤ) ^ n < (wt : ℤ) * (2 : ℤ) ^ n :=
-        mul_lt_mul_of_pos_right (Int.ofNat_lt.mpr hgt) hpowPos
-      simp only [h2, ↓reduceIte]
-      exact ⟨fun _ => Or.inl hgt, fun _ => le_rfl⟩
-    · have heq : wt = s := by omega
-      have h2 : ¬ (s : ℤ) * (2 : ℤ) ^ n < (wt : ℤ) * (2 : ℤ) ^ n := by
-        rw [heq]
-        exact lt_irrefl _
-      simp only [h2, ↓reduceIte]
-      cases hSx : S x with
-      | true =>
-        simp only [↓reduceIte, le_refl, true_iff]
-        exact Or.inr ⟨heq, trivial⟩
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        constructor
-        · intro h0
-          omega
-        · rintro (h | ⟨_, h⟩)
-          · omega
-          · exact h.elim
+  simp only [hlt_iff]
+  split_ifs with h1 h2 h3
+  · exact ⟨fun h => absurd h (by decide), fun h => h.elim (by omega) fun ⟨h, _⟩ => by omega⟩
+  · exact ⟨fun _ => Or.inl h2, fun _ => le_rfl⟩
+  · exact ⟨fun _ => Or.inr ⟨by omega, h3⟩, fun _ => le_rfl⟩
+  · exact ⟨fun h => absurd h (by decide), fun h => h.elim (by omega) fun ⟨_, h⟩ => (h3 h).elim⟩
 
 /-- Evaluation of `rosenbloomSliceDAG n hn s S`: the output is at least `1` iff the Hamming weight
 exceeds `s`, or equals `s` and `S x = true`. -/
@@ -1423,26 +1308,19 @@ private theorem sliceFn_monotone {n : ℕ} (s : ℕ) (T : Finset (BitString n)) 
       ((Finset.univ.filter fun i => x i = true).card = s ∧ x ∈ T)
   · rw [decide_eq_true hx]
     have hsub : (Finset.univ.filter fun i => x i = true) ⊆
-        (Finset.univ.filter fun i => y i = true) := by
-      intro i hi
+        (Finset.univ.filter fun i => y i = true) := fun i hi => by
       simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-      have hle := hxy i
-      rw [hi] at hle
-      exact Bool.eq_true_of_true_le hle
-    have hcard : (Finset.univ.filter fun i => x i = true).card ≤
-        (Finset.univ.filter fun i => y i = true).card := Finset.card_le_card hsub
+      exact Bool.eq_true_of_true_le (hi ▸ hxy i)
+    have hcard := Finset.card_le_card hsub
     suffices hy : s < (Finset.univ.filter fun i => y i = true).card ∨
         ((Finset.univ.filter fun i => y i = true).card = s ∧ y ∈ T) by
       rw [decide_eq_true hy]
     rcases hx with hgt | ⟨heq, hxT⟩
     · exact Or.inl (lt_of_lt_of_le hgt hcard)
-    · by_cases hlt : (Finset.univ.filter fun i => x i = true).card <
-          (Finset.univ.filter fun i => y i = true).card
-      · exact Or.inl (by omega)
-      · have hxyeq : x = y :=
-          bitString_eq_of_filter_eq (Finset.eq_of_subset_of_card_le hsub (by omega))
-        subst hxyeq
-        exact Or.inr ⟨heq, hxT⟩
+    · rcases lt_or_eq_of_le hcard with hlt | hceq
+      · exact Or.inl (heq ▸ hlt)
+      · exact bitString_eq_of_filter_eq (Finset.eq_of_subset_of_card_le hsub hceq.ge) ▸
+          Or.inr ⟨heq, hxT⟩
   · rw [decide_eq_false hx]
     exact Bool.false_le _
 
@@ -1467,11 +1345,9 @@ theorem exists_monotone_slice_monRealDAG_linear_and_lt_pairCoverComplexity {n t 
   let sliceSet : Finset (BitString n) → Set (BitString n) := fun T =>
     {x | decide (n / 2 < (Finset.univ.filter fun i => x i = true).card ∨
       ((Finset.univ.filter fun i => x i = true).card = n / 2 ∧ x ∈ T)) = true}
-  have hsubOfEq : ∀ {T₁ T₂ : Finset (BitString n)},
-      T₁ ⊆ SL → sliceSet T₁ = sliceSet T₂ → T₁ ⊆ T₂ := by
-    intro T₁ T₂ hsub₁ hEq x hx₁
-    have hxSL : (Finset.univ.filter fun i => x i = true).card = n / 2 :=
-      (Finset.mem_filter.mp (hsub₁ hx₁)).right
+  have hsubOfEq {T₁ T₂ : Finset (BitString n)} (hsub₁ : T₁ ⊆ SL)
+      (hEq : sliceSet T₁ = sliceSet T₂) : T₁ ⊆ T₂ := fun x hx₁ => by
+    have hxSL := (Finset.mem_filter.1 (hsub₁ hx₁)).2
     have hmem : x ∈ sliceSet T₁ := by
       simp only [sliceSet, Set.mem_ofPred_eq, decide_eq_true_eq]
       exact Or.inr ⟨hxSL, hx₁⟩
@@ -1482,35 +1358,27 @@ theorem exists_monotone_slice_monRealDAG_linear_and_lt_pairCoverComplexity {n t 
     · exact hx₂
   have hinj : Set.InjOn sliceSet (SL.powerset : Set (Finset (BitString n))) :=
     fun _ hT₁ _ hT₂ hEq =>
-      Finset.Subset.antisymm (hsubOfEq (Finset.mem_powerset.mp hT₁) hEq)
-        (hsubOfEq (Finset.mem_powerset.mp hT₂) hEq.symm)
+      Finset.Subset.antisymm (hsubOfEq (Finset.mem_powerset.1 hT₁) hEq)
+        (hsubOfEq (Finset.mem_powerset.1 hT₂) hEq.symm)
   let litInput : Fin (n + n) → Set (BitString n) :=
     fun i => {x | Cslib.Circuits.Boolean.AltFormula.literals x i = true}
   let small : Finset (Set (BitString n)) :=
     Finset.univ.filter fun target => pairCoverComplexity target litInput ≤ t
   have hsmall : small.card ≤ 2 ^ ((2 * t + 1) * (2 * n + t + 1)) := by
-    have h := card_small_covers_le litInput t
-    simpa only [two_mul] using h
+    simpa only [two_mul] using card_small_covers_le litInput t
   have hbig : (SL.powerset.image sliceSet).card = 2 ^ (n.choose (n / 2)) := by
     rw [Finset.card_image_of_injOn hinj, Finset.card_powerset, card_middle_slice n]
-  have hlt : small.card < (SL.powerset.image sliceSet).card := by
-    rw [hbig]
-    exact lt_of_le_of_lt hsmall (Nat.pow_lt_pow_right (by omega) hcount)
-  obtain ⟨target, htargetMem, htargetNotSmall⟩ :=
-    Finset.exists_mem_notMem_of_card_lt_card hlt
-  obtain ⟨T, _, rfl⟩ := Finset.mem_image.mp htargetMem
+  obtain ⟨target, htargetMem, htargetNotSmall⟩ := Finset.exists_mem_notMem_of_card_lt_card
+    (hbig ▸ lt_of_le_of_lt hsmall (Nat.pow_lt_pow_right (by omega) hcount))
+  obtain ⟨T, _, rfl⟩ := Finset.mem_image.1 htargetMem
   let f : BitString n → Bool := fun x =>
     decide (n / 2 < (Finset.univ.filter fun i => x i = true).card ∨
       ((Finset.univ.filter fun i => x i = true).card = n / 2 ∧ x ∈ T))
-  let D : MonRealDAG n ℤ := rosenbloomSliceDAG n hn (n / 2) (fun x => decide (x ∈ T))
-  refine ⟨f, D, sliceFn_monotone (n / 2) T, rosenbloomSliceDAG_binCount n hn (n / 2) _, ?_, ?_⟩
-  · intro x
-    rw [rosenbloomSliceDAG_eval n hn (n / 2) (fun x => decide (x ∈ T)) x]
-    simp only [f, decide_eq_true_eq]
-  · have hnotle : ¬ pairCoverComplexity {x | f x = true} litInput ≤ t := by
-      intro hle
-      exact htargetNotSmall (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hle⟩)
-    exact lt_of_not_ge hnotle
+  refine ⟨f, rosenbloomSliceDAG n hn (n / 2) (fun x => decide (x ∈ T)),
+    sliceFn_monotone (n / 2) T, rosenbloomSliceDAG_binCount n hn (n / 2) _, fun x => ?_,
+    lt_of_not_ge fun hle => htargetNotSmall (Finset.mem_filter.2 ⟨Finset.mem_univ _, hle⟩)⟩
+  rw [rosenbloomSliceDAG_eval]
+  simp only [f, decide_eq_true_eq]
 
 end CuttingPlanes
 
