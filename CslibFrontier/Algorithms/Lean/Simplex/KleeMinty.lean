@@ -192,19 +192,14 @@ theorem pair_var (k : Fin n) (b : Bool) : pair (var k b) = k := by
   cases b <;> simp [-Fin.natAdd_eq_addNat, var, pair_castAdd, pair_natAdd]
 
 theorem isX_var (k : Fin n) (b : Bool) : isX (var k b) = b := by
-  cases b
-  · rw [var, ite_eq_right Bool.false_ne_true, isX_natAdd]
-  · rw [var, ite_eq_left rfl, isX_castAdd]
+  cases b <;> simp [-Fin.natAdd_eq_addNat, var, isX_castAdd, isX_natAdd]
 
 private theorem eq_var_iff {v : Fin (n + n)} {k : Fin n} {b : Bool} :
     v = var k b ↔ pair v = k ∧ isX v = b := by
-  constructor
-  · rintro rfl
-    exact ⟨pair_var k b, isX_var k b⟩
-  · rintro ⟨rfl, rfl⟩
-    induction v using Fin.addCases with
-    | left i => rw [pair_castAdd, isX_castAdd, var, ite_eq_left rfl]
-    | right i => rw [pair_natAdd, isX_natAdd, var, ite_eq_right Bool.false_ne_true]
+  refine ⟨fun h => h ▸ ⟨pair_var k b, isX_var k b⟩, ?_⟩
+  rintro ⟨rfl, rfl⟩
+  induction v using Fin.addCases <;>
+    simp [-Fin.natAdd_eq_addNat, var, pair_castAdd, pair_natAdd, isX_castAdd, isX_natAdd]
 
 theorem basic_var_self (N : ℕ) (j : Fin n) : Basic N (var j (flipped N j)) := by
   simp [Basic, isX_var, pair_var]
@@ -303,25 +298,40 @@ section Toggle
 
 variable {α β}
 
-private theorem bitSign_toggle (N j l : ℕ) :
-    (bitSign (toggle N j) l : K) = if l ≤ j then -bitSign N l else bitSign N l := by
-  unfold bitSign
-  rw [testBit_toggle]
-  by_cases hlj : l ≤ j <;> cases N.testBit l <;> simp [hlj]
+private theorem rowCoeff_self (N k : ℕ) : rowCoeff α N k k = -1 := by
+  rw [rowCoeff, ite_eq_right (lt_irrefl k), ite_eq_left rfl]
+
+private theorem rowCoeff_of_lt {N k p : ℕ} (h : p < k) :
+    rowCoeff α N k p = -2 * α ^ (k - p) * bitSign N p * bitSign N k := by
+  rw [rowCoeff, ite_eq_left h]
+
+private theorem rowCoeff_of_gt {N k p : ℕ} (h : k < p) : rowCoeff α N k p = 0 := by
+  rw [rowCoeff, ite_eq_right (Nat.not_lt.mpr h.le), ite_eq_right h.ne']
+
+private theorem bitSign_toggle_of_le {N j l : ℕ} (h : l ≤ j) :
+    (bitSign (toggle N j) l : K) = -bitSign N l := by
+  simp only [bitSign, testBit_toggle, h, ↓reduceIte]
+  cases N.testBit l <;> simp
+
+private theorem bitSign_toggle_of_gt {N j l : ℕ} (h : j < l) :
+    (bitSign (toggle N j) l : K) = bitSign N l := by
+  rw [bitSign, bitSign, testBit_toggle, ite_eq_right (Nat.not_le.mpr h)]
 
 /-- Toggling bits `0..j` of `N` flips pair `j` and preserves all other pairs. -/
 theorem flipped_toggle (N j k : ℕ) :
     flipped (toggle N j) k = if k = j then !flipped N k else flipped N k := by
-  unfold flipped
-  rw [testBit_toggle, testBit_toggle]
-  split_ifs <;> first | omega | (cases N.testBit k <;> cases N.testBit (k + 1) <;> rfl)
+  rcases lt_trichotomy k j with h | rfl | h
+  · simp [flipped, testBit_toggle, h.le, Nat.succ_le_of_lt h, h.ne]
+  · simp [flipped, testBit_toggle, Nat.not_le.mpr (Nat.lt_succ_self k)]
+  · simp [flipped, testBit_toggle, Nat.not_le.mpr h, Nat.not_le.mpr (Nat.lt_succ_of_lt h), h.ne']
 
 private theorem zVal_toggle_of_le (N j : ℕ) {k : ℕ} (hk : k ≤ j) :
     zVal α β (toggle N j) k = zVal α β N k := by
   induction k with
   | zero => rfl
   | succ k ih =>
-    rw [zVal, zVal, flipped_toggle, ite_eq_right (show k ≠ j by omega), ih (by omega)]
+    rw [zVal, zVal, flipped_toggle, ite_eq_right (Nat.lt_of_succ_le hk).ne,
+      ih (Nat.le_of_succ_le hk)]
 
 private theorem zVal_toggle_of_gt {N j : ℕ} (hj : N.testBit j = false) {m : ℕ} (hm : j ≤ m) :
     zVal α β (toggle N j) (m + 1) =
@@ -331,86 +341,79 @@ private theorem zVal_toggle_of_gt {N j : ℕ} (hj : N.testBit j = false) {m : �
     rw [zVal, zVal, flipped_toggle, ite_eq_left (rfl : j = j), zVal_toggle_of_le N j le_rfl,
       KleeMinty.bitSign_succ, KleeMinty.bitSign_of_testBit_false hj, Nat.sub_self, pow_zero,
       rowConst]
-    cases flipped N j <;> simp <;> ring
+    cases flipped N j <;>
+      simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte] <;> ring
   | succ m hm ih =>
     conv_lhs => rw [zVal]
     conv_rhs => rw [zVal]
-    rw [flipped_toggle, ite_eq_right (show m + 1 ≠ j by omega), ih,
-      KleeMinty.bitSign_succ N (m + 1), show m + 1 - j = m - j + 1 by omega, pow_succ]
-    cases flipped N (m + 1) <;> simp <;> ring
+    rw [flipped_toggle, ite_eq_right (Nat.lt_succ_of_le hm).ne', ih,
+      KleeMinty.bitSign_succ N (m + 1), Nat.succ_sub hm, Nat.succ_eq_add_one, pow_succ α]
+    cases flipped N (m + 1) <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> ring
 
 private theorem rowConst_toggle {N j P : ℕ} (hj : N.testBit j = false) :
     rowConst α β (toggle N j) P =
       if P = j then rowConst α β N P
       else rowConst α β N P + rowCoeff α N P j * rowConst α β N j := by
-  split_ifs with hPj
-  · subst hPj
-    rw [rowConst, rowConst, zVal_toggle_of_le N P le_rfl]
-  · rcases lt_or_gt_of_ne hPj with h | h
-    · rw [rowCoeff, ite_eq_right (show ¬j < P by omega), ite_eq_right (show j ≠ P by omega),
-        zero_mul, add_zero, rowConst, rowConst, zVal_toggle_of_le N j h.le]
-    · obtain ⟨m, rfl⟩ : ∃ m, P = m + 1 := ⟨P - 1, by omega⟩
-      rw [rowConst, rowConst, zVal_toggle_of_gt (K := K) hj (by omega : j ≤ m),
-        rowCoeff, ite_eq_left h, KleeMinty.bitSign_of_testBit_false hj,
-        show m + 1 - j = m - j + 1 by omega, pow_succ]
-      ring
+  rcases lt_trichotomy P j with h | rfl | h
+  · simp only [h.ne, ↓reduceIte, rowCoeff_of_gt h, zero_mul, add_zero, rowConst,
+      zVal_toggle_of_le N j h.le]
+  · simp only [↓reduceIte, rowConst, zVal_toggle_of_le N P le_rfl]
+  · obtain ⟨m, rfl⟩ : ∃ m, P = m + 1 := ⟨P - 1, by omega⟩
+    have hjm : j ≤ m := Nat.le_of_lt_succ h
+    simp only [h.ne', ↓reduceIte, rowConst, zVal_toggle_of_gt (K := K) hj hjm,
+      rowCoeff_of_lt h, KleeMinty.bitSign_of_testBit_false hj, Nat.succ_sub hjm, pow_succ]
+    ring
 
-private theorem rowCoeff_toggle_all {N j P p : ℕ} (hj : N.testBit j = false)
+private theorem pow_mul_bitSign_toggle {N j k p : ℕ} (hj : N.testBit j = false)
+    (hjk : j ≤ k) (hp : p ≠ j) :
+    α ^ (k - p) * bitSign (toggle N j) p =
+      α ^ (k - p) * bitSign N p + α ^ (k - j) * bitSign N j * rowCoeff α N j p := by
+  rcases lt_or_gt_of_ne hp with h | h
+  · rw [bitSign_toggle_of_le h.le, rowCoeff_of_lt h, KleeMinty.bitSign_of_testBit_false hj,
+      ← Nat.sub_add_sub_cancel hjk h.le, pow_add]
+    ring
+  · rw [bitSign_toggle_of_gt h, rowCoeff_of_gt h, mul_zero, add_zero]
+
+private theorem rowCoeff_toggle_row {N j p : ℕ} (hp : p ≠ j) :
+    rowCoeff α (toggle N j) j p = rowCoeff α N j p := by
+  rcases lt_or_gt_of_ne hp with h | h
+  · simp only [rowCoeff_of_lt h, bitSign_toggle_of_le h.le, bitSign_toggle_of_le le_rfl]
+    ring
+  · simp only [rowCoeff_of_gt h]
+
+private theorem rowCoeff_toggle_col {N j P : ℕ} (hP : P ≠ j) :
+    rowCoeff α (toggle N j) P j = -rowCoeff α N P j := by
+  rcases lt_or_gt_of_ne hP with h | h
+  · simp only [rowCoeff_of_gt h, neg_zero]
+  · simp only [rowCoeff_of_lt h, bitSign_toggle_of_le le_rfl, bitSign_toggle_of_gt h]
+    ring
+
+private theorem rowCoeff_toggle_other {N j P p : ℕ} (hj : N.testBit j = false)
     (hP : P ≠ j) (hp : p ≠ j) :
-    rowCoeff α (toggle N j) j j = -1 ∧
-    rowCoeff α (toggle N j) j p = rowCoeff α N j p ∧
-    rowCoeff α (toggle N j) P j = -rowCoeff α N P j ∧
-    rowCoeff α (toggle N j) P p = rowCoeff α N P p + rowCoeff α N P j * rowCoeff α N j p := by
-  refine ⟨by simp [rowCoeff], ?_, ?_, ?_⟩
-  · rcases lt_or_gt_of_ne hp with h | h
-    · simp only [rowCoeff, h, ↓reduceIte, bitSign_toggle, le_rfl, h.le]
+    rowCoeff α (toggle N j) P p =
+      rowCoeff α N P p + rowCoeff α N P j * rowCoeff α N j p := by
+  by_cases hpP : p < P
+  · rcases lt_or_gt_of_ne hP with hPj | hPj
+    · simp only [rowCoeff_of_lt hpP, rowCoeff_of_gt hPj, zero_mul, add_zero,
+        bitSign_toggle_of_le (hpP.le.trans hPj.le), bitSign_toggle_of_le hPj.le]
       ring
-    · simp [rowCoeff, show ¬p < j by omega, hp]
-  · rcases lt_or_gt_of_ne hP with h | h
-    · simp [rowCoeff, show ¬j < P by omega, h.ne']
-    · simp only [rowCoeff, h, ↓reduceIte, bitSign_toggle, le_rfl, show ¬P ≤ j by omega]
+    · simp only [rowCoeff_of_lt hpP, rowCoeff_of_lt hPj, bitSign_toggle_of_gt hPj]
+      rw [mul_assoc (-2 : K), pow_mul_bitSign_toggle hj hPj.le hp]
       ring
-  · rcases lt_trichotomy p P with hpP | rfl | hpP
-    · rcases lt_or_gt_of_ne hP with hPj | hPj
-      · rw [rowCoeff, ite_eq_left hpP, rowCoeff, ite_eq_left hpP, rowCoeff,
-          ite_eq_right (show ¬j < P by omega), ite_eq_right hPj.ne', zero_mul, add_zero,
-          bitSign_toggle, ite_eq_left (hpP.le.trans hPj.le), bitSign_toggle, ite_eq_left hPj.le]
-        ring
-      · rcases lt_or_gt_of_ne hp with hpj | hpj
-        · rw [rowCoeff, ite_eq_left hpP, rowCoeff, ite_eq_left hpP, rowCoeff, ite_eq_left hPj,
-            rowCoeff, ite_eq_left hpj, bitSign_toggle, ite_eq_left hpj.le, bitSign_toggle,
-            ite_eq_right (show ¬P ≤ j by omega), KleeMinty.bitSign_of_testBit_false hj,
-            show P - p = (P - j) + (j - p) by omega, pow_add]
-          ring
-        · rw [rowCoeff, ite_eq_left hpP, rowCoeff, ite_eq_left hpP, rowCoeff, ite_eq_left hPj,
-            rowCoeff, ite_eq_right (show ¬p < j by omega), ite_eq_right hpj.ne',
-            mul_zero, add_zero, bitSign_toggle, ite_eq_right (show ¬p ≤ j by omega),
-            bitSign_toggle, ite_eq_right (show ¬P ≤ j by omega)]
-    · rcases lt_or_gt_of_ne hP with h | h
-      · simp [rowCoeff, show ¬j < p by omega, h.ne']
-      · simp [rowCoeff, h, h.ne', show ¬p < j by omega]
-    · rcases lt_or_gt_of_ne hP with h | h
-      · simp [rowCoeff, show ¬p < P by omega, hpP.ne', show ¬j < P by omega, h.ne']
-      · simp [rowCoeff, show ¬p < P by omega, hpP.ne', show ¬p < j by omega,
-          show p ≠ j by omega]
+  · rw [rowCoeff, rowCoeff, ite_eq_right hpP, ite_eq_right hpP]
+    rcases lt_or_gt_of_ne hP with hPj | hPj
+    · rw [rowCoeff_of_gt hPj, zero_mul, add_zero]
+    · rw [rowCoeff_of_gt (hPj.trans_le (not_lt.mp hpP)), mul_zero, add_zero]
 
 private theorem cost_toggle {N j p : ℕ} (hj : N.testBit j = false) (hjn : j < n) :
     cost α n (toggle N j) p =
       if p = j then -cost α n N p else cost α n N p + cost α n N j * rowCoeff α N j p := by
+  simp only [cost, bitSign_toggle_of_gt hjn]
   split_ifs with hp
-  · subst hp
-    rw [cost, cost, bitSign_toggle, ite_eq_left le_rfl, bitSign_toggle,
-      ite_eq_right (show ¬n ≤ p by omega)]
+  · rw [hp, bitSign_toggle_of_le le_rfl]
     ring
-  · rcases lt_or_gt_of_ne hp with h | h
-    · rw [cost, cost, cost, rowCoeff, ite_eq_left h, bitSign_toggle, ite_eq_left h.le,
-        bitSign_toggle, ite_eq_right (show ¬n ≤ j by omega),
-        KleeMinty.bitSign_of_testBit_false hj,
-        show n - 1 - p = (n - 1 - j) + (j - p) by omega, pow_add]
-      ring
-    · rw [rowCoeff, ite_eq_right (by omega), ite_eq_right hp, mul_zero, add_zero,
-        cost, cost, bitSign_toggle, ite_eq_right (by omega),
-        bitSign_toggle, ite_eq_right (show ¬n ≤ j by omega)]
+  · rw [pow_mul_bitSign_toggle hj (Nat.le_sub_one_of_lt hjn) hp]
+    ring
 
 theorem zVal_toggle_top {N j : ℕ} (hj : N.testBit j = false) (hjn : j < n) :
     zVal α β (toggle N j) n = zVal α β N n + cost α n N j * rowConst α β N j := by
@@ -419,58 +422,62 @@ theorem zVal_toggle_top {N j : ℕ} (hj : N.testBit j = false) (hjn : j < n) :
     KleeMinty.bitSign_of_testBit_false hj, show m + 1 - 1 - j = m - j by omega]
   ring
 
-private theorem basic_toggle_iff (N : ℕ) (j : Fin n) (v : Fin (n + n)) :
-    Basic (toggle N j) v ↔ (Basic N v ↔ pair v ≠ j) := by
-  unfold Basic
-  rw [flipped_toggle]
+private theorem basic_toggle_eq_pivot (N : ℕ) (j : Fin n) (v : Fin (n + n)) :
+    Basic (toggle N j) v ↔ v = var j (!flipped N j) ∨ Basic N v ∧ v ≠ var j (flipped N j) := by
+  simp only [Basic, flipped_toggle, ne_eq, KleeMinty.eq_var_self_iff, KleeMinty.eq_var_not_iff]
   by_cases h : pair v = j
-  · simp only [h, ↓reduceIte, ne_eq, not_true_eq_false, iff_false]
-    cases isX v <;> cases flipped N j <;> simp
+  · simp only [h, ↓reduceIte, true_and]
+    cases isX v <;> cases flipped N j <;> decide
   · simp [h, Fin.val_ne_of_ne h]
 
-private theorem var_cases_of_pair (N : ℕ) (j : Fin n) (v : Fin (n + n)) :
-    v = var j (flipped N j) ∨ v = var j (!flipped N j) ∨
-      (pair v ≠ j ∧ v ≠ var j (flipped N j) ∧ v ≠ var j (!flipped N j)) := by
-  by_cases h : pair v = j
-  · exact (em (Basic N v)).imp (fun hb => KleeMinty.eq_var_self_iff.2 ⟨h, hb⟩)
-      fun hb => .inl (KleeMinty.eq_var_not_iff.2 ⟨h, hb⟩)
-  · exact .inr (.inr ⟨h, fun e => h (e ▸ pair_var j _), fun e => h (e ▸ pair_var j _)⟩)
+private theorem pair_ne_of_basic_ne {N : ℕ} {j : Fin n} {v : Fin (n + n)}
+    (hb : Basic N v) (hne : v ≠ var j (flipped N j)) :
+    (pair v : ℕ) ≠ j ∧ v ≠ var j (!flipped N j) :=
+  ⟨fun e => hne (KleeMinty.eq_var_self_iff.2 ⟨Fin.ext e, hb⟩),
+    fun h => not_basic_var_not N j (h ▸ hb)⟩
 
-private theorem pivot_dict_toggle_coeff {N : ℕ} {j : Fin n} (hj : N.testBit j = false)
-    {r s : Fin (n + n)} (hpr : pair r = j) (hps : pair s = j)
-    (hrb : Basic N r) (hsb : ¬Basic N s) (hrs : r ≠ s)
-    (hr1 : ¬Basic (toggle N j) r) (hs1 : Basic (toggle N j) s)
-    (hcrs : (dict α β n N : Dictionary (Fin (n + n)) K).coeff r s = -1)
-    (hcases : ∀ v, v = r ∨ v = s ∨ (pair v ≠ j ∧ v ≠ r ∧ v ≠ s)) :
-    ((dict α β n N : Dictionary (Fin (n + n)) K).pivot r s).coeff =
+private theorem not_basic_and_pair_ne_of_not_toggle {N : ℕ} {j : Fin n} {u : Fin (n + n)}
+    (hu : ¬Basic (toggle N j) u) (hur : u ≠ var j (flipped N j)) :
+    ¬Basic N u ∧ (pair u : ℕ) ≠ j := by
+  have h := (basic_toggle_eq_pivot N j u).not.1 hu
+  have hbu : ¬Basic N u := fun hb => h (.inr ⟨hb, hur⟩)
+  exact ⟨hbu, fun e => h (.inl (KleeMinty.eq_var_not_iff.2 ⟨Fin.ext e, hbu⟩))⟩
+
+private theorem dict_coeff_pivot_var (N : ℕ) (j : Fin n) :
+    (dict α β n N : Dictionary (Fin (n + n)) K).coeff
+      (var j (flipped N j)) (var j (!flipped N j)) = -1 := by
+  rw [dict_coeff α β N (basic_var_self N j) (not_basic_var_not N j), pair_var, pair_var,
+    rowCoeff_self]
+
+private theorem pivot_dict_toggle_coeff {N : ℕ} {j : Fin n} (hj : N.testBit j = false) :
+    ((dict α β n N : Dictionary (Fin (n + n)) K).pivot
+        (var j (flipped N j)) (var j (!flipped N j))).coeff =
       (dict α β n (toggle N j) : Dictionary (Fin (n + n)) K).coeff := by
-  have hne : ∀ v : Fin (n + n), pair v ≠ j → (pair v : ℕ) ≠ j := fun v h e => h (Fin.ext e)
-  have hb1 (v) (h : pair v ≠ j) : Basic (toggle N j) v ↔ Basic N v := by
-    simp [basic_toggle_iff, h]
+  have hbas := basic_toggle_eq_pivot (n := n) N j
+  have hcrs := dict_coeff_pivot_var (α := α) (β := β) N j
   funext v u
-  simp only [Dictionary.pivot, hcrs]
-  rcases hcases u with rfl | rfl | ⟨hu, hur, hus⟩
-  · rcases hcases v with rfl | rfl | ⟨h, hvr, hvs⟩
-    · simp [dict, hr1, hrs]
-    · simp [dict, hs1, hr1, hrs, hps, hpr, rowCoeff]
-    · by_cases hb : Basic N v
-      · have hrc := (rowCoeff_toggle_all (α := α) (p := (j : ℕ) + 1) hj
-          (hne v h) (by omega)).2.2.1
-        simp [dict, hvr, hvs, hb, hb1 v h, hsb, hr1, hrs, hps, hpr, hrc, div_neg]
-      · simp [dict, hvr, hvs, hb, hb1 v h, hr1, hrs]
-  · simp [dict, hs1]
-  · by_cases hbu : Basic N u
-    · simp [dict, hus, hur, hbu, hb1 u hu]
-    · rcases hcases v with rfl | rfl | ⟨h, hvr, hvs⟩
-      · simp [dict, hr1, hrs, hus, hur, hbu, hb1 u hu]
-      · have hrc := (rowCoeff_toggle_all (α := α) (P := (j : ℕ) + 1) (p := pair u) hj
-          (by omega) (hne u hu)).2.1
-        simp [dict, hs1, hus, hur, hbu, hb1 u hu, hrb, hps, hpr, hrc, div_neg]
-      · by_cases hb : Basic N v
-        · have hrc := (rowCoeff_toggle_all (α := α) hj (hne v h) (hne u hu)).2.2.2
-          simp [dict, hvr, hvs, hb, hb1 v h, hus, hur, hbu, hb1 u hu, hsb, hrb, hps, hpr,
-            hrc, div_neg, sub_neg_eq_add]
-        · simp [dict, hvr, hvs, hb, hb1 v h, hus, hur, hbu, hb1 u hu]
+  simp only [Dictionary.pivot, hcrs, mem_dict_basis, ← hbas]
+  by_cases hu : Basic (toggle N j) u
+  · simp only [dict, hu, ↓reduceIte, not_true_eq_false, and_false]
+  · by_cases hv : Basic (toggle N j) v
+    · rw [ite_eq_right hu, dict_coeff α β (toggle N j) hv hu]
+      rcases (hbas v).1 hv with rfl | ⟨hvb, hvr⟩
+      · by_cases hur : u = var j (flipped N j)
+        · simp only [hur, ↓reduceIte, pair_var, rowCoeff_self, div_neg, div_one]
+        · obtain ⟨hbu, hpu⟩ := not_basic_and_pair_ne_of_not_toggle hu hur
+          rw [ite_eq_left rfl, ite_eq_right hur, dict_coeff α β N (basic_var_self N j) hbu,
+            pair_var, pair_var, rowCoeff_toggle_row hpu, div_neg, div_one, neg_neg]
+      · obtain ⟨hpv, hvs⟩ := pair_ne_of_basic_ne hvb hvr
+        rw [ite_eq_right hvs, ite_eq_left ⟨hvb, hvr⟩]
+        by_cases hur : u = var j (flipped N j)
+        · rw [ite_eq_left hur, hur, dict_coeff α β N hvb (not_basic_var_not N j),
+            pair_var, pair_var, rowCoeff_toggle_col hpv, div_neg, div_one]
+        · obtain ⟨hbu, hpu⟩ := not_basic_and_pair_ne_of_not_toggle hu hur
+          rw [ite_eq_right hur, dict_coeff α β N hvb hbu,
+            dict_coeff α β N hvb (not_basic_var_not N j),
+            dict_coeff α β N (basic_var_self N j) hbu, pair_var, pair_var,
+            rowCoeff_toggle_other hj hpv hpu, div_neg, div_one, sub_neg_eq_add]
+    · simp only [dict, hu, hv, ↓reduceIte, false_and, not_or.1 ((hbas v).not.1 hv)]
 
 /-- Pivoting `dict α β n N` on pair `j` (when bit `j` of `N` is `0`) produces
 `dict α β n (toggle N j)`. -/
@@ -478,59 +485,44 @@ theorem pivot_dict_toggle {N : ℕ} {j : Fin n} (hj : N.testBit j = false) :
     (dict α β n N : Dictionary (Fin (n + n)) K).pivot
         (var j (flipped N j)) (var j (!flipped N j)) =
       dict α β n (toggle N j) := by
-  have hrb := basic_var_self (n := n) N j
-  have hsb := not_basic_var_not (n := n) N j
-  have hcrs : (dict α β n N : Dictionary (Fin (n + n)) K).coeff
-      (var j (flipped N j)) (var j (!flipped N j)) = -1 := by
-    rw [dict_coeff α β N hrb hsb, pair_var, pair_var]
-    simp [rowCoeff]
+  have hbas := basic_toggle_eq_pivot (n := n) N j
+  have hcrs := dict_coeff_pivot_var (α := α) (β := β) N j
   have hrr : (dict α β n N : Dictionary (Fin (n + n)) K).rhs (var j (flipped N j)) =
       rowConst α β N j := by
-    rw [dict_rhs α β N hrb, pair_var]
+    rw [dict_rhs α β N (basic_var_self N j), pair_var]
   have hcs : (dict α β n N : Dictionary (Fin (n + n)) K).objCoeff (var j (!flipped N j)) =
       cost α n N j := by
-    rw [dict_objCoeff α β N hsb, pair_var]
-  have hcases := var_cases_of_pair (n := n) N j
-  generalize hr : var j (flipped N j) = r at hrb hcrs hrr hcases
-  generalize hs : var j (!flipped N j) = s at hsb hcrs hcs hcases
-  have hpr : pair r = j := hr ▸ pair_var _ _
-  have hps : pair s = j := hs ▸ pair_var _ _
-  have hrs : r ≠ s := fun h => hsb (h ▸ hrb)
-  have hr1 : ¬Basic (toggle N j) r := by
-    rw [basic_toggle_iff, hpr]
-    simp [hrb]
-  have hs1 : Basic (toggle N j) s := by
-    rw [basic_toggle_iff, hps]
-    simp [hsb]
-  have hne : ∀ v : Fin (n + n), pair v ≠ j → (pair v : ℕ) ≠ j := fun v h e => h (Fin.ext e)
-  have hb1 (v) (h : pair v ≠ j) : Basic (toggle N j) v ↔ Basic N v := by
-    simp [basic_toggle_iff, h]
+    rw [dict_objCoeff α β N (not_basic_var_not N j), pair_var]
   apply Dictionary.ext
   · ext v
-    simp only [Dictionary.mem_pivot_basis, mem_dict_basis]
-    rcases hcases v with rfl | rfl | ⟨h, hvr, hvs⟩
-    · simp [hr1, hrs]
-    · simp [hs1]
-    · simp [hvr, hvs, hb1 v h]
+    simp only [Dictionary.mem_pivot_basis, mem_dict_basis, hbas]
   · funext v
-    simp only [Dictionary.pivot, hcrs, hrr]
-    rcases hcases v with rfl | rfl | ⟨h, hvr, hvs⟩
-    · simp [dict, hr1, hrs]
-    · simp [dict, hs1, hps, rowConst_toggle (K := K) hj]
-    · by_cases hb : Basic N v <;>
-        simp [dict, hvr, hvs, hb, hb1 v h, hsb, hps, rowConst_toggle (K := K) hj, hne v h,
-          div_neg, sub_neg_eq_add]
-  · exact pivot_dict_toggle_coeff hj hpr hps hrb hsb hrs hr1 hs1 hcrs hcases
-  · simp only [Dictionary.pivot, hcs, hrr, hcrs]
-    simp [dict, zVal_toggle_top (K := K) hj j.isLt, div_neg, sub_neg_eq_add]
+    simp only [Dictionary.pivot, hcrs, hrr, mem_dict_basis]
+    by_cases hv : Basic (toggle N j) v
+    · rw [dict_rhs α β (toggle N j) hv]
+      rcases (hbas v).1 hv with rfl | ⟨hvb, hvr⟩
+      · rw [ite_eq_left rfl, pair_var, rowConst_toggle (K := K) hj, ite_eq_left rfl,
+          div_neg, div_one, neg_neg]
+      · obtain ⟨hpv, hvs⟩ := pair_ne_of_basic_ne hvb hvr
+        rw [ite_eq_right hvs, ite_eq_left ⟨hvb, hvr⟩, dict_rhs α β N hvb,
+          dict_coeff α β N hvb (not_basic_var_not N j), pair_var,
+          rowConst_toggle (K := K) hj, ite_eq_right hpv, div_neg, div_one, sub_neg_eq_add]
+    · simp only [dict, hv, ↓reduceIte, not_or.1 ((hbas v).not.1 hv)]
+  · exact pivot_dict_toggle_coeff hj
+  · simp only [Dictionary.pivot, hcs, hrr, hcrs, dict_objConst,
+      zVal_toggle_top (K := K) hj j.isLt, div_neg, div_one, sub_neg_eq_add]
   · funext u
-    simp only [Dictionary.pivot, hcs, hcrs]
-    rcases hcases u with rfl | rfl | ⟨hu, hur, hus⟩
-    · simp [dict, hr1, hrs, hpr, cost_toggle (K := K) hj j.isLt, div_neg]
-    · simp [dict, hs1]
-    · by_cases hbu : Basic N u <;>
-        simp [dict, hus, hur, hbu, hb1 u hu, hrb, hpr,
-          cost_toggle (K := K) hj j.isLt, hne u hu, div_neg, sub_neg_eq_add]
+    simp only [Dictionary.pivot, hcs, hcrs, mem_dict_basis, ← hbas]
+    by_cases hu : Basic (toggle N j) u
+    · simp only [dict, hu, ↓reduceIte]
+    · rw [ite_eq_right hu, dict_objCoeff α β (toggle N j) hu]
+      by_cases hur : u = var j (flipped N j)
+      · rw [ite_eq_left hur, hur, pair_var, cost_toggle (K := K) hj j.isLt, ite_eq_left rfl,
+          div_neg, div_one]
+      · obtain ⟨hbu, hpu⟩ := not_basic_and_pair_ne_of_not_toggle hu hur
+        rw [ite_eq_right hur, dict_objCoeff α β N hbu, dict_coeff α β N (basic_var_self N j) hbu,
+          pair_var, cost_toggle (K := K) hj j.isLt, ite_eq_right hpu,
+          div_neg, div_one, sub_neg_eq_add]
 
 end Toggle
 
@@ -579,13 +571,13 @@ theorem rowConst_pos (hα : 0 < α) (hβ : 2 * α < β) (N k : ℕ) :
 
 theorem cost_pos_iff (hα : 0 < α) {N : ℕ} (hN : N < 2 ^ n) (p : Fin n) :
     0 < cost α n N p ↔ N.testBit p = false := by
-  have htop : (bitSign N n : K) = 1 := KleeMinty.bitSign_top hN
   have hpow : 0 < α ^ (n - 1 - (p : ℕ)) := pow_pos hα _
-  rw [cost, htop, mul_one]
+  rw [cost, KleeMinty.bitSign_top hN, mul_one]
   cases h : N.testBit p
-  · simp [KleeMinty.bitSign_of_testBit_false h, hpow]
-  · simp [KleeMinty.bitSign_of_testBit_true h]
-    linarith
+  · simp only [KleeMinty.bitSign_of_testBit_false h, mul_one, hpow]
+  · simp only [KleeMinty.bitSign_of_testBit_true h, mul_neg_one, Bool.true_eq_false, iff_false,
+      not_lt]
+    exact (neg_neg_of_pos hpow).le
 
 /-- At any vertex `N` with bit `j` equal to `0`, the ratio test uniquely selects the basic
 variable of pair `j` to leave when `var j (!flipped N j)` enters: positivity of
@@ -598,9 +590,7 @@ theorem blandLeaving_dict (hα : 0 < α) (hβ : 2 * α < β) {N : ℕ} {j : Fin 
   let s := var j (!flipped N j)
   have hrb := basic_var_self (n := n) N j
   have hsb := not_basic_var_not (n := n) N j
-  have hcrs : (dict α β n N : Dictionary (Fin (n + n)) K).coeff r s = -1 := by
-    rw [dict_coeff α β N hrb hsb, pair_var, pair_var]
-    simp [rowCoeff]
+  have hcrs := dict_coeff_pivot_var (α := α) (β := β) N j
   have hratio : (dict α β n N : Dictionary (Fin (n + n)) K).ratio s r = rowConst α β N j := by
     rw [Dictionary.ratio, hcrs, dict_rhs α β N hrb, pair_var, neg_neg, div_one]
   have hlt : ∀ i, Basic N i → i ≠ r →
@@ -608,13 +598,11 @@ theorem blandLeaving_dict (hα : 0 < α) (hβ : 2 * α < β) {N : ℕ} {j : Fin 
       (dict α β n N : Dictionary (Fin (n + n)) K).ratio s r <
         (dict α β n N : Dictionary (Fin (n + n)) K).ratio s i := by
     intro i hi hir hneg
-    have hpi : pair i ≠ j := fun h => hir (KleeMinty.eq_var_self_iff.2 ⟨h, hi⟩)
-    have hpi' : (pair i : ℕ) ≠ j := fun e => hpi (Fin.ext e)
     rw [dict_coeff α β N hi hsb, pair_var] at hneg
-    rw [hratio, Dictionary.ratio, dict_rhs α β N hi, dict_coeff α β N hi hsb, pair_var]
-    rw [lt_div_iff₀ (neg_pos.mpr hneg)]
+    rw [hratio, Dictionary.ratio, dict_rhs α β N hi, dict_coeff α β N hi hsb, pair_var,
+      lt_div_iff₀ (neg_pos.mpr hneg)]
     have hpos := rowConst_pos (K := K) hα hβ (toggle N j) (pair i)
-    rw [rowConst_toggle (K := K) hj, ite_eq_right hpi'] at hpos
+    rw [rowConst_toggle (K := K) hj, ite_eq_right (pair_ne_of_basic_ne hi hir).1] at hpos
     linarith
   rw [Dictionary.blandLeaving_eq_some_iff, mem_dict_basis α β N]
   refine ⟨hrb, by rw [hcrs]; norm_num, fun i hi hneg => ?_, fun i hi hneg heq => ?_⟩
@@ -670,37 +658,38 @@ theorem slackDictionary_avisChvatal (n : ℕ) :
     slackDictionary (avisChvatalMatrix α n) (avisChvatalRhs β n) (avisChvatalObj α n) =
       (dict α β n 0 : Dictionary (Fin (n + n)) K) := by
   have hb : ∀ v : Fin (n + n), Basic 0 v ↔ isX v = false := fun v => by
-    simp [Basic, flipped]
+    simp only [Basic, flipped, Nat.zero_testBit, Bool.xor_false]
   have hs : ∀ k, (bitSign 0 k : K) = 1 := fun k =>
     KleeMinty.bitSign_of_testBit_false (Nat.zero_testBit k)
   apply Dictionary.ext
   · ext v
-    rw [mem_dict_basis, hb, mem_slackDictionary_basis]
-    induction v using Fin.addCases with
-    | left i => simp [isX_castAdd, i.isLt]
-    | right i => simp [-Fin.natAdd_eq_addNat, isX_natAdd]
+    rw [mem_dict_basis, hb]
+    induction v using Fin.addCases <;>
+      simp only [castAdd_notMem_slackDictionary_basis, natAdd_mem_slackDictionary_basis,
+        isX_castAdd, isX_natAdd, Bool.true_eq_false]
   · funext v
-    induction v using Fin.addCases with
-    | left i => simp [slackDictionary, dict, hb, isX_castAdd]
-    | right i =>
-      simp [-Fin.natAdd_eq_addNat, pair_natAdd, isX_natAdd, slackDictionary, dict, hb,
-        avisChvatalRhs, rowConst, zVal_zero_left]
+    induction v using Fin.addCases <;>
+      simp only [slackDictionary, dict, hb, Fin.append_left, Fin.append_right, Pi.zero_apply,
+        isX_castAdd, isX_natAdd, pair_natAdd, Bool.true_eq_false, ↓reduceIte, avisChvatalRhs,
+        rowConst, zVal_zero_left, mul_zero, sub_zero]
   · funext v u
     induction v using Fin.addCases with
-    | left i => simp [slackDictionary, dict, hb, isX_castAdd]
+    | left i =>
+      simp only [slackDictionary, dict, hb, Fin.append_left, Pi.zero_apply, isX_castAdd,
+        Bool.true_eq_false, false_and, ↓reduceIte]
     | right i =>
-      induction u using Fin.addCases with
-      | left k =>
-        simp only [slackDictionary, dict, hb, Fin.append_right, Fin.append_left, isX_natAdd,
-          isX_castAdd, pair_natAdd, pair_castAdd, avisChvatalMatrix, Matrix.of_apply, rowCoeff, hs]
-        split_ifs <;> simp_all
-      | right k => simp [-Fin.natAdd_eq_addNat, isX_natAdd, slackDictionary, dict, hb]
-  · simp [slackDictionary, dict, zVal_zero_left]
+      induction u using Fin.addCases <;>
+        simp only [slackDictionary, dict, hb, Fin.append_right, Fin.append_left, Pi.zero_apply,
+          isX_natAdd, isX_castAdd, pair_natAdd, pair_castAdd, Bool.true_eq_false,
+          not_false_eq_true, not_true_eq_false, and_self, and_false, ↓reduceIte,
+          avisChvatalMatrix, Matrix.of_apply, rowCoeff, hs, mul_one]
+      split_ifs <;> simp only [neg_mul, neg_zero]
+  · simp only [slackDictionary, dict, zVal_zero_left]
   · funext u
-    induction u using Fin.addCases with
-    | left k =>
-      simp [slackDictionary, dict, hb, isX_castAdd, pair_castAdd, avisChvatalObj, cost, hs]
-    | right k => simp [-Fin.natAdd_eq_addNat, isX_natAdd, slackDictionary, dict, hb]
+    induction u using Fin.addCases <;>
+      simp only [slackDictionary, dict, hb, Fin.append_left, Fin.append_right, Pi.zero_apply,
+        isX_castAdd, isX_natAdd, pair_castAdd, Bool.true_eq_false, ↓reduceIte, avisChvatalObj,
+        cost, hs, mul_one]
 
 private theorem zVal_top_succ (n : ℕ) :
     (zVal α β (2 ^ (n + 1) - 1) (n + 1) : K) = β ^ n := by
@@ -709,11 +698,12 @@ private theorem zVal_top_succ (n : ℕ) :
     induction k with
     | zero => rfl
     | succ k ih =>
-      rw [zVal, ih (by omega)]
-      simp [flipped, Nat.testBit_two_pow_sub_one, show k < n + 1 by omega,
-        show k + 1 < n + 1 by omega]
-  rw [zVal, h0 n le_rfl]
-  simp [flipped, Nat.testBit_two_pow_sub_one]
+      have hk1 : k < n := Nat.lt_of_succ_le hk
+      simp only [zVal, flipped, Nat.testBit_two_pow_sub_one, Nat.lt_succ_of_lt hk1,
+        Nat.lt_succ_of_le hk, decide_true, Bool.xor_self, Bool.false_eq_true, ↓reduceIte,
+        ih hk1.le, mul_zero]
+  simp only [zVal, h0 n le_rfl, flipped, Nat.testBit_two_pow_sub_one, Nat.lt_succ_self,
+    lt_irrefl, decide_true, decide_false, Bool.xor_false, ↓reduceIte, mul_zero, sub_zero]
 
 /-- Objective value of the final dictionary at vertex `2 ^ (n + 1) - 1`. -/
 theorem objConst_dict_top (n : ℕ) :
@@ -804,12 +794,8 @@ theorem dantzigEntering_dict {N : ℕ} (hN : N < 2 ^ n) {j : Fin n} (hj : N.test
     rcases lt_or_gt_of_ne (fun e => hpj (Fin.ext e)) with h | h
     · rw [bitSign_of_testBit_true (hlow _ h), mul_neg_one]
       exact (neg_neg_of_pos (by positivity)).trans (by positivity)
-    · have h0 : (0 : K) ≤ 10 ^ (n - 1 - (pair u : ℕ)) := by positivity
-      calc (10 : K) ^ (n - 1 - (pair u : ℕ)) * bitSign N (pair u)
-          ≤ 10 ^ (n - 1 - (pair u : ℕ)) * 1 := mul_le_mul_of_nonneg_left (bitSign_le_one _ _) h0
-        _ < 10 ^ (n - 1 - (j : ℕ)) := by
-          rw [mul_one]
-          exact pow_lt_pow_right₀ (by norm_num) (by omega)
+    · exact (mul_le_of_le_one_right (by positivity) (bitSign_le_one _ _)).trans_lt
+        (pow_lt_pow_right₀ (by norm_num) (by omega))
   rw [Dictionary.dantzigEntering_eq_some_iff, mem_dict_basis]
   refine ⟨hsb, by rw [hcs]; positivity, fun u hu => ?_, fun u hu heq => ?_⟩
   · rcases eq_or_ne u (var j (!flipped N j)) with rfl | hus
@@ -841,9 +827,8 @@ theorem dantzigStep_dict_top :
   rw [Dictionary.dantzigStep_eq_optimal_iff, Dictionary.dantzigEntering_eq_none_iff]
   intro u hu
   rw [dict_objCoeff (mem_dict_basis.not.mp hu), cost, AvisChvatal.cost,
-    bitSign_of_testBit_true (by simp), bitSign_of_testBit_false (by simp)]
-  have : (0 : K) ≤ 10 ^ (n - 1 - (pair u : ℕ)) := by positivity
-  linarith
+    bitSign_of_testBit_true (by simp), bitSign_of_testBit_false (by simp), mul_neg_one, mul_one]
+  exact neg_nonpos.mpr (by positivity)
 
 /-- **The run of Dantzig's rule from vertex `N`**: after `f` pivots it is at vertex `N + f`, and
 it stops at the last vertex `2 ^ n - 1`. -/
