@@ -109,21 +109,13 @@ open Turing.MultiTapeTM
 /-- For any non-empty word `x`, `globalPredWord x` has rank exactly `rankDecode x - 1`. -/
 theorem rankDecode_globalPredWord {x : List Bool} (hx : x ≠ []) :
     BitString.rankDecode (globalPredWord x) + 1 = BitString.rankDecode x := by
-  have hlen : 1 ≤ x.length := List.length_pos_of_ne_nil hx
-  unfold globalPredWord
-  split_ifs with h0
-  · have hv0 : BitString.binaryValue x = 0 := of_decide_eq_true h0
-    have hpow : 2 ^ x.length = 2 ^ (x.length - 1) + 2 ^ (x.length - 1) := by
-      conv_lhs => rw [← Nat.sub_add_cancel hlen, pow_succ]
-      omega
-    have h1 := BitString.binaryValue_replicate_true (x.length - 1)
-    have h2 : 1 ≤ 2 ^ (x.length - 1) := Nat.one_le_two_pow
-    simp only [BitString.rankDecode, List.length_replicate, hv0]
-    omega
-  · have hv : BitString.binaryValue x ≠ 0 := by simpa using h0
-    have h1 : 1 ≤ 2 ^ x.length := Nat.one_le_two_pow
-    simp only [BitString.rankDecode, BitString.length_predWord, BitString.binaryValue_predWord]
-    omega
+  have := BitString.binaryValue_replicate_true (x.length - 1)
+  have : 1 ≤ 2 ^ (x.length - 1) := Nat.one_le_two_pow
+  have : 2 ^ x.length = 2 * 2 ^ (x.length - 1) := by
+    rw [← pow_succ', Nat.sub_add_cancel (List.length_pos_of_ne_nil hx)]
+  by_cases h0 : BitString.binaryValue x = 0 <;>
+    simp [globalPredWord, BitString.rankDecode, BitString.length_predWord,
+      BitString.binaryValue_predWord, h0] <;> omega
 
 /-- The global length-lexicographic predecessor is computable in polynomial time. -/
 theorem globalPredWord_polyTime : ComputableInPolyTime globalPredWord encBits encBits := by
@@ -143,20 +135,12 @@ length-lexicographic order [Arora and Barak, Definition 15.2 & eq. (4)][AroraBar
 theorem globalCdf_eq_globalCdfLo_add (μ : PMF (List Bool)) (x : List Bool) :
     globalCdf μ x = globalCdfLo μ x + μ x := by
   have hset : {y : List Bool | BitString.rankDecode y ≤ BitString.rankDecode x} =
-      {y | BitString.rankDecode y < BitString.rankDecode x} ∪ {x} := by
-    ext y
-    simp only [Set.mem_ofPred_eq, Set.mem_union, Set.mem_singleton_iff]
-    constructor
-    · intro hle
-      rcases lt_or_eq_of_le hle with hlt | heq
-      · exact Or.inl hlt
-      · exact Or.inr (BitString.rankEquiv.symm.injective heq)
-    · rintro (hlt | rfl)
-      · exact hlt.le
-      · exact le_rfl
-  have hdisj : Disjoint {y : List Bool | BitString.rankDecode y < BitString.rankDecode x} {x} :=
-    Set.disjoint_singleton_right.mpr (by simp)
-  rw [globalCdf, globalCdfLo, hset, Probability.PMF.toOuterMeasure_union_of_disjoint _ hdisj,
+      {y | BitString.rankDecode y < BitString.rankDecode x} ∪ {x} :=
+    Set.ext fun y => by
+      simp [le_iff_lt_or_eq, Function.Injective.eq_iff (f := BitString.rankDecode)
+        BitString.rankEquiv.symm.injective, or_comm]
+  rw [globalCdf, globalCdfLo, hset,
+    Probability.PMF.toOuterMeasure_union_of_disjoint _ (Set.disjoint_singleton_right.mpr (by simp)),
     PMF.toOuterMeasure_apply_singleton]
 
 /-- Nothing precedes the empty word `[]` in length-lexicographic order. -/
@@ -167,28 +151,20 @@ theorem globalCdf_eq_globalCdfLo_add (μ : PMF (List Bool)) (x : List Bool) :
 `globalPredWord x`. -/
 theorem globalCdfLo_eq_globalCdf_globalPredWord (μ : PMF (List Bool)) {x : List Bool}
     (hx : x ≠ []) : globalCdfLo μ x = globalCdf μ (globalPredWord x) := by
-  rw [globalCdfLo, globalCdf]
-  congr 1
-  ext y
-  have hpred := rankDecode_globalPredWord hx
-  simp only [Set.mem_ofPred_eq]
-  omega
+  have := rankDecode_globalPredWord hx
+  exact congrArg μ.toOuterMeasure (Set.ext fun y => by simp only [Set.mem_ofPred_eq]; omega)
 
 /-- If `x < x'` in length-lexicographic order, `globalCdf μ x ≤ globalCdfLo μ x'`. -/
 theorem globalCdf_le_globalCdfLo (μ : PMF (List Bool)) {x x' : List Bool}
     (h : BitString.rankDecode x < BitString.rankDecode x') :
-    globalCdf μ x ≤ globalCdfLo μ x' := by
-  refine PMF.toOuterMeasure_mono _ fun y hy => ?_
-  simp only [Set.mem_inter_iff, Set.mem_ofPred_eq] at hy ⊢
-  omega
+    globalCdf μ x ≤ globalCdfLo μ x' :=
+  PMF.toOuterMeasure_mono _ fun _ hy => lt_of_le_of_lt hy.1 h
 
 /-- `globalCdf μ` is monotone in length-lexicographic order. -/
 theorem globalCdf_mono (μ : PMF (List Bool)) {x x' : List Bool}
     (h : BitString.rankDecode x ≤ BitString.rankDecode x') :
-    globalCdf μ x ≤ globalCdf μ x' := by
-  refine PMF.toOuterMeasure_mono _ fun y hy => ?_
-  simp only [Set.mem_inter_iff, Set.mem_ofPred_eq] at hy ⊢
-  omega
+    globalCdf μ x ≤ globalCdf μ x' :=
+  PMF.toOuterMeasure_mono _ fun _ hy => le_trans hy.1 h
 
 /-- Every global cumulative distribution value is at most `1`. -/
 theorem globalCdf_le_one (μ : PMF (List Bool)) (x : List Bool) : globalCdf μ x ≤ 1 :=
@@ -215,122 +191,97 @@ takes the non-terminating `...111...` expansion at every dyadic rational and at 
 @[expose] noncomputable def upperBinaryBit (b : ℝ) (i : ℕ) : Bool :=
   Nat.testBit (⌈b * (2 : ℝ) ^ (i + 1)⌉₊ - 1) 0
 
-private theorem floor_two_pow_succ_div_two {a : ℝ} (ha : 0 ≤ a) (k : ℕ) :
-    ⌊a * (2 : ℝ) ^ (k + 1)⌋₊ / 2 = ⌊a * (2 : ℝ) ^ k⌋₊ := by
-  symm
-  rw [Nat.floor_eq_iff (by positivity)]
-  set m := ⌊a * (2 : ℝ) ^ (k + 1)⌋₊
-  have hm1 : (m : ℝ) ≤ a * (2 : ℝ) ^ (k + 1) := Nat.floor_le (by positivity)
-  have hm2 : a * (2 : ℝ) ^ (k + 1) < (m : ℝ) + 1 := Nat.lt_floor_add_one _
-  have hdiv : 2 * (m / 2) ≤ m ∧ m < 2 * (m / 2) + 2 := ⟨Nat.mul_div_le m 2, by omega⟩
-  rw [pow_succ, ← mul_assoc] at hm1 hm2
-  constructor <;> cast_linarith [hdiv.1, hdiv.2]
-
-private theorem ceil_sub_one_two_pow_succ_div_two {b : ℝ} (hb : 0 < b) (k : ℕ) :
-    (⌈b * (2 : ℝ) ^ (k + 1)⌉₊ - 1) / 2 = ⌈b * (2 : ℝ) ^ k⌉₊ - 1 := by
-  have hpos : 0 < ⌈b * (2 : ℝ) ^ (k + 1)⌉₊ := Nat.ceil_pos.mpr (by positivity)
-  set m := ⌈b * (2 : ℝ) ^ (k + 1)⌉₊ - 1
-  have hcast : (m : ℝ) + 1 = (⌈b * (2 : ℝ) ^ (k + 1)⌉₊ : ℝ) := by
-    rw [← Nat.cast_one, ← Nat.cast_add, Nat.sub_add_cancel hpos]
-  have hm1 : (m : ℝ) < b * (2 : ℝ) ^ (k + 1) := by
-    linarith [Nat.ceil_lt_add_one (a := b * (2 : ℝ) ^ (k + 1)) (by positivity)]
-  have hm2 : b * (2 : ℝ) ^ (k + 1) ≤ (m : ℝ) + 1 := by
-    linarith [Nat.le_ceil (b * (2 : ℝ) ^ (k + 1))]
-  have hdiv : 2 * (m / 2) ≤ m ∧ m + 1 ≤ 2 * (m / 2) + 2 := ⟨Nat.mul_div_le m 2, by omega⟩
-  rw [pow_succ, ← mul_assoc] at hm1 hm2
-  have hceil : ⌈b * (2 : ℝ) ^ k⌉₊ = m / 2 + 1 := by
-    rw [Nat.ceil_eq_iff (Nat.succ_ne_zero _), Nat.succ_sub_one]
-    constructor <;> cast_linarith [hdiv.1, hdiv.2]
-  rw [hceil, Nat.add_sub_cancel]
-
-private theorem testBit_zero_toNat (n : ℕ) : (n.testBit 0).toNat = n % 2 := by
-  rw [Nat.testBit_zero]
-  rcases Nat.mod_two_eq_zero_or_one n with h | h <;> simp [h]
+private theorem binaryValue_ofFn_testBit_zero (F : ℕ → ℕ) (h0 : F 0 = 0)
+    (hstep : ∀ k, F (k + 1) / 2 = F k) (k : ℕ) :
+    BitString.binaryValue (List.ofFn fun i : Fin k => (F (i.val + 1)).testBit 0) = F k := by
+  induction k with
+  | zero => simpa [BitString.binaryValue] using h0.symm
+  | succ k ih =>
+    rw [List.ofFn_succ', List.concat_eq_append, BitString.binaryValue_snoc]
+    simp only [Fin.val_castSucc, Fin.val_last]
+    rw [ih, ← hstep k, Nat.toNat_testBit, pow_zero, Nat.div_one, Nat.div_add_mod]
 
 /-- The first `k` bits of `lowerBinaryBit a` encode `⌊a · 2^k⌋₊` for `a ∈ [0, 1)`. -/
 theorem binaryValue_lowerBinaryPrefix {a : ℝ} (ha0 : 0 ≤ a) (ha1 : a < 1) (k : ℕ) :
     BitString.binaryValue (List.ofFn fun i : Fin k => lowerBinaryBit a i.val) =
-      ⌊a * (2 : ℝ) ^ k⌋₊ := by
-  induction k with
-  | zero =>
-    simp only [List.ofFn_zero, BitString.binaryValue, List.foldl_nil, pow_zero, mul_one]
-    exact (Nat.floor_eq_zero.mpr ha1).symm
-  | succ k ih =>
-    rw [List.ofFn_succ', List.concat_eq_append, BitString.binaryValue_snoc]
-    simp only [Fin.val_castSucc, Fin.val_last]
-    rw [ih, lowerBinaryBit, testBit_zero_toNat, ← floor_two_pow_succ_div_two ha0 k, Nat.div_add_mod]
+      ⌊a * (2 : ℝ) ^ k⌋₊ :=
+  binaryValue_ofFn_testBit_zero (fun k => ⌊a * (2 : ℝ) ^ k⌋₊)
+    (by simpa using Nat.floor_eq_zero.mpr ha1) (fun k => by
+      set m := ⌊a * (2 : ℝ) ^ (k + 1)⌋₊
+      have hm1 : (m : ℝ) ≤ a * (2 : ℝ) ^ (k + 1) := Nat.floor_le (by positivity)
+      have hm2 : a * (2 : ℝ) ^ (k + 1) < (m : ℝ) + 1 := Nat.lt_floor_add_one _
+      rw [pow_succ, ← mul_assoc] at hm1 hm2
+      exact ((Nat.floor_eq_iff (by positivity)).mpr
+        ⟨by cast_linarith [Nat.mul_div_le m 2],
+          by cast_linarith [show m < 2 * (m / 2) + 2 by omega]⟩).symm) k
 
 /-- The first `k` bits of `upperBinaryBit b` encode `⌈b · 2^k⌉₊ - 1` for `b ∈ (0, 1]`. -/
 theorem binaryValue_upperBinaryPrefix {b : ℝ} (hb0 : 0 < b) (hb1 : b ≤ 1) (k : ℕ) :
     BitString.binaryValue (List.ofFn fun i : Fin k => upperBinaryBit b i.val) =
-      ⌈b * (2 : ℝ) ^ k⌉₊ - 1 := by
-  induction k with
-  | zero =>
-    have hceil : ⌈b⌉₊ = 1 := (Nat.ceil_eq_iff one_ne_zero).mpr (by simpa using ⟨hb0, hb1⟩)
-    simp [BitString.binaryValue, hceil]
-  | succ k ih =>
-    rw [List.ofFn_succ', List.concat_eq_append, BitString.binaryValue_snoc]
-    simp only [Fin.val_castSucc, Fin.val_last]
-    rw [ih, upperBinaryBit, testBit_zero_toNat, ← ceil_sub_one_two_pow_succ_div_two hb0 k,
-      Nat.div_add_mod]
+      ⌈b * (2 : ℝ) ^ k⌉₊ - 1 :=
+  binaryValue_ofFn_testBit_zero (fun k => ⌈b * (2 : ℝ) ^ k⌉₊ - 1)
+    (by simp [(Nat.ceil_eq_iff one_ne_zero).mpr (by simpa using ⟨hb0, hb1⟩)]) (fun k => by
+      have hpos : 0 < ⌈b * (2 : ℝ) ^ (k + 1)⌉₊ := Nat.ceil_pos.mpr (by positivity)
+      set m := ⌈b * (2 : ℝ) ^ (k + 1)⌉₊ - 1
+      have hm1 : (m : ℝ) < b * (2 : ℝ) ^ (k + 1) := by
+        cast_linarith [Nat.sub_add_cancel hpos,
+          Nat.ceil_lt_add_one (a := b * (2 : ℝ) ^ (k + 1)) (by positivity)]
+      have hm2 : b * (2 : ℝ) ^ (k + 1) ≤ (m : ℝ) + 1 := by
+        cast_linarith [Nat.sub_add_cancel hpos, Nat.le_ceil (b * (2 : ℝ) ^ (k + 1))]
+      rw [pow_succ, ← mul_assoc] at hm1 hm2
+      have hceil : ⌈b * (2 : ℝ) ^ k⌉₊ = m / 2 + 1 := by
+        rw [Nat.ceil_eq_iff (Nat.succ_ne_zero _), Nat.succ_sub_one]
+        exact ⟨by cast_linarith [Nat.mul_div_le m 2],
+          by cast_linarith [show m + 1 ≤ 2 * (m / 2) + 2 by omega]⟩
+      omega) k
 
-private theorem sum_binaryExpansion_range (f : ℕ → Bool) (k : ℕ) :
-    ∑ i ∈ Finset.range k, (if f i then (2 : ℝ)⁻¹ ^ (i + 1) else 0) =
+private theorem hasSum_binaryExpansion {f : ℕ → Bool} {x : ℝ}
+    (h : ∀ k, x * (2 : ℝ) ^ k - 1 ≤
+        (BitString.binaryValue (List.ofFn fun i : Fin k => f i.val) : ℝ) ∧
+      (BitString.binaryValue (List.ofFn fun i : Fin k => f i.val) : ℝ) ≤ x * (2 : ℝ) ^ k) :
+    HasSum (fun i => if f i then (2 : ℝ)⁻¹ ^ (i + 1) else 0) x := by
+  have hsum (k : ℕ) : ∑ i ∈ Finset.range k, (if f i then (2 : ℝ)⁻¹ ^ (i + 1) else 0) =
       (BitString.binaryValue (List.ofFn fun i : Fin k => f i.val) : ℝ) / (2 : ℝ) ^ k := by
-  induction k with
-  | zero => simp [BitString.binaryValue]
-  | succ k ih =>
-    rw [Finset.sum_range_succ, ih, List.ofFn_succ', List.concat_eq_append,
-      BitString.binaryValue_snoc]
-    simp only [Fin.val_castSucc, Fin.val_last]
-    cases f k
-    · simp only [Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, add_zero, pow_succ]
-      push_cast
-      field_simp
-    · simp only [↓reduceIte, Bool.toNat_true, inv_pow, pow_succ]
-      push_cast
-      field_simp
+    induction k with
+    | zero => simp [BitString.binaryValue]
+    | succ k ih =>
+      rw [Finset.sum_range_succ, ih, List.ofFn_succ', List.concat_eq_append,
+        BitString.binaryValue_snoc, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
+      simp only [Fin.val_castSucc, Fin.val_last]
+      cases f k <;> simp only [Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, Bool.toNat_true,
+        Nat.cast_zero, Nat.cast_one, add_zero, inv_pow, pow_succ] <;> field_simp
+  rw [hasSum_iff_tendsto_nat_of_nonneg fun i => by split_ifs <;> positivity]
+  exact tendsto_of_tendsto_of_tendsto_of_le_of_le
+    (by
+      simpa only [sub_zero] using tendsto_const_nhds.sub
+        (tendsto_pow_atTop_nhds_zero_of_lt_one (r := (2 : ℝ)⁻¹) (by norm_num) (by norm_num)))
+    tendsto_const_nhds
+    (fun k => (hsum k).symm ▸ (le_div_iff₀ (by positivity)).mpr
+      (by simpa only [inv_pow, sub_mul, inv_mul_cancel₀ (by positivity : (2 : ℝ) ^ k ≠ 0)] using
+        (h k).1))
+    (fun k => (hsum k).symm ▸ (div_le_iff₀ (by positivity)).mpr (h k).2)
 
 /-- `lowerBinaryBit a` is an exact binary expansion of `a ∈ [0, 1)`. -/
 theorem hasSum_lowerBinaryBit {a : ℝ} (ha0 : 0 ≤ a) (ha1 : a < 1) :
-    HasSum (fun i => if lowerBinaryBit a i then (2 : ℝ)⁻¹ ^ (i + 1) else 0) a := by
-  rw [hasSum_iff_tendsto_nat_of_nonneg fun i => by split_ifs <;> positivity]
-  have hsub : Filter.Tendsto (fun k : ℕ => a - (2 : ℝ)⁻¹ ^ k) Filter.atTop (nhds a) := by
-    simpa only [sub_zero] using tendsto_const_nhds.sub
-      (tendsto_pow_atTop_nhds_zero_of_lt_one (r := (2 : ℝ)⁻¹) (by norm_num) (by norm_num))
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le hsub tendsto_const_nhds
-    (fun k => ?_) (fun k => ?_)
-  · rw [sum_binaryExpansion_range, binaryValue_lowerBinaryPrefix ha0 ha1, inv_pow,
-      le_div_iff₀ (by positivity), sub_mul, inv_mul_cancel₀ (by positivity)]
-    linarith [Nat.lt_floor_add_one (a * (2 : ℝ) ^ k)]
-  · rw [sum_binaryExpansion_range, binaryValue_lowerBinaryPrefix ha0 ha1,
-      div_le_iff₀ (by positivity)]
-    exact Nat.floor_le (by positivity)
+    HasSum (fun i => if lowerBinaryBit a i then (2 : ℝ)⁻¹ ^ (i + 1) else 0) a :=
+  hasSum_binaryExpansion fun k => by
+    rw [binaryValue_lowerBinaryPrefix ha0 ha1]
+    exact ⟨by linarith [Nat.lt_floor_add_one (a * (2 : ℝ) ^ k)], Nat.floor_le (by positivity)⟩
 
 /-- `upperBinaryBit b` is an exact binary expansion of `b ∈ (0, 1]`. -/
 theorem hasSum_upperBinaryBit {b : ℝ} (hb0 : 0 < b) (hb1 : b ≤ 1) :
-    HasSum (fun i => if upperBinaryBit b i then (2 : ℝ)⁻¹ ^ (i + 1) else 0) b := by
-  rw [hasSum_iff_tendsto_nat_of_nonneg fun i => by split_ifs <;> positivity]
-  have hsub : Filter.Tendsto (fun k : ℕ => b - (2 : ℝ)⁻¹ ^ k) Filter.atTop (nhds b) := by
-    simpa only [sub_zero] using tendsto_const_nhds.sub
-      (tendsto_pow_atTop_nhds_zero_of_lt_one (r := (2 : ℝ)⁻¹) (by norm_num) (by norm_num))
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le hsub tendsto_const_nhds
-    (fun k => ?_) (fun k => ?_)
-  · have hpos : 1 ≤ ⌈b * (2 : ℝ) ^ k⌉₊ := Nat.ceil_pos.mpr (by positivity)
-    rw [sum_binaryExpansion_range, binaryValue_upperBinaryPrefix hb0 hb1, inv_pow,
-      le_div_iff₀ (by positivity), sub_mul, inv_mul_cancel₀ (by positivity),
-      Nat.cast_sub hpos, Nat.cast_one]
-    linarith [Nat.le_ceil (b * (2 : ℝ) ^ k)]
-  · have hpos : 1 ≤ ⌈b * (2 : ℝ) ^ k⌉₊ := Nat.ceil_pos.mpr (by positivity)
-    rw [sum_binaryExpansion_range, binaryValue_upperBinaryPrefix hb0 hb1,
-      div_le_iff₀ (by positivity), Nat.cast_sub hpos, Nat.cast_one]
-    linarith [Nat.ceil_lt_add_one (a := b * (2 : ℝ) ^ k) (by positivity)]
+    HasSum (fun i => if upperBinaryBit b i then (2 : ℝ)⁻¹ ^ (i + 1) else 0) b :=
+  hasSum_binaryExpansion fun k => by
+    rw [binaryValue_upperBinaryPrefix hb0 hb1,
+      Nat.cast_sub (Nat.ceil_pos.mpr (by positivity)), Nat.cast_one]
+    exact ⟨by linarith [Nat.le_ceil (b * (2 : ℝ) ^ k)],
+      by linarith [Nat.ceil_lt_add_one (a := b * (2 : ℝ) ^ k) (by positivity)]⟩
 
 private theorem dyadic_mul_two_pow_succ {p k i : ℕ} (hi : k ≤ i) :
     ((p : ℝ) / (2 : ℝ) ^ k) * (2 : ℝ) ^ (i + 1) = ((2 * (p * 2 ^ (i - k)) : ℕ) : ℝ) := by
-  have hpow : (2 : ℝ) ^ (i + 1) = (2 : ℝ) ^ k * ((2 : ℝ) * (2 : ℝ) ^ (i - k)) := by
-    rw [← pow_succ', ← pow_add, show k + (i - k + 1) = i + 1 by omega]
-  rw [hpow, ← mul_assoc, div_mul_cancel₀ _ (by positivity)]
+  rw [show (2 : ℝ) ^ (i + 1) = (2 : ℝ) ^ k * (2 * (2 : ℝ) ^ (i - k)) by
+      rw [← pow_succ', ← pow_add, show k + (i - k + 1) = i + 1 by omega],
+    ← mul_assoc, div_mul_cancel₀ _ (by positivity)]
   push_cast
   ring
 
@@ -400,20 +351,20 @@ distribution is. -/
 theorem heavy_polyTime {num den : List Bool → ℕ}
     (hnum : ComputableInPolyTime num encBits encNat)
     (hden : ComputableInPolyTime den encBits encNat) :
-    ComputableInPolyTime (heavy num den) encBits encBool := by
-  have _ := hnum.comp globalPredWord_polyTime
-  have _ := hden.comp globalPredWord_polyTime
-  exact Compression.intervalHeavy_polyTime (by polytime [loNum]) (by polytime [loDen]) hnum hden
+    ComputableInPolyTime (heavy num den) encBits encBool :=
+  Compression.intervalHeavy_polyTime
+    (.ite' (by polytime) (.const 0) (hnum.comp globalPredWord_polyTime))
+    (.ite' (by polytime) (.const 1) (hden.comp globalPredWord_polyTime)) hnum hden
 
 /-- **Lemma 15.9, running time.** The global peak-elimination code is computable in polynomial
 time when the global cumulative distribution is. -/
 theorem compress_polyTime {num den : List Bool → ℕ}
     (hnum : ComputableInPolyTime num encBits encNat)
     (hden : ComputableInPolyTime den encBits encNat) :
-    ComputableInPolyTime (compress num den) encBits encBits := by
-  have _ := hnum.comp globalPredWord_polyTime
-  have _ := hden.comp globalPredWord_polyTime
-  exact Compression.intervalCompress_polyTime (by polytime [loNum]) (by polytime [loDen]) hnum hden
+    ComputableInPolyTime (compress num den) encBits encBits :=
+  Compression.intervalCompress_polyTime
+    (.ite' (by polytime) (.const 0) (hnum.comp globalPredWord_polyTime))
+    (.ite' (by polytime) (.const 1) (hden.comp globalPredWord_polyTime)) hnum hden
 
 section Spec
 
@@ -436,15 +387,13 @@ theorem globalCdfLo_eq (x : List Bool) : globalCdfLo μ x = ENNReal.ofReal (aR n
 
 omit hcdf hden in
 /-- `aR num den x` is nonnegative. -/
-theorem aR_nonneg (x : List Bool) : 0 ≤ aR num den x := by
-  unfold aR
-  positivity
+theorem aR_nonneg (x : List Bool) : 0 ≤ aR num den x :=
+  div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)
 
 omit hcdf hden in
 /-- `bR num den x` is nonnegative. -/
-theorem bR_nonneg (x : List Bool) : 0 ≤ bR num den x := by
-  unfold bR
-  positivity
+theorem bR_nonneg (x : List Bool) : 0 ≤ bR num den x :=
+  div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)
 
 /-- `bR num den x` is at most `1`. -/
 theorem bR_le_one (x : List Bool) : bR num den x ≤ 1 :=
@@ -452,10 +401,8 @@ theorem bR_le_one (x : List Bool) : bR num den x ≤ 1 :=
 
 /-- `μ x = bR x - aR x`. -/
 theorem dist_eq (x : List Bool) : μ x = ENNReal.ofReal (bR num den x - aR num den x) := by
-  have h := globalCdf_eq_globalCdfLo_add μ x
-  rw [globalCdf_eq hcdf hden, globalCdfLo_eq hcdf hden] at h
-  rw [ENNReal.ofReal_sub _ (aR_nonneg x), h, add_comm,
-    ENNReal.add_sub_cancel_right ENNReal.ofReal_ne_top]
+  rw [ENNReal.ofReal_sub _ (aR_nonneg x), ← globalCdf_eq hcdf hden, globalCdf_eq_globalCdfLo_add,
+    globalCdfLo_eq hcdf hden, add_comm, ENNReal.add_sub_cancel_right ENNReal.ofReal_ne_top]
 
 /-- Strict length-lexicographic order separates the real cumulative intervals: `bR x ≤ aR x'`. -/
 theorem bR_le_aR_of_rankDecode_lt {x x' : List Bool}
@@ -472,15 +419,11 @@ theorem bR_mono_of_rankDecode_le {x x' : List Bool}
 
 /-- The empty word is never heavy (`μ [] ≤ 1 = 2^0`), so `compress num den [] = [false]`. -/
 theorem compress_nil : compress num den [] = [false] := by
-  have hb1 : bR num den [] ≤ 1 := bR_le_one hcdf hden []
-  have hnot : heavy num den [] = false := by
-    rw [Bool.eq_false_iff, ne_eq, heavy,
-      Compression.intervalHeavy_iff (loDen_ne_zero hden []) (hden [])]
-    change ¬ (aR num den [] * 2 ^ 0 + 1 < bR num den [] * 2 ^ 0)
-    have ha0 : 0 ≤ aR num den [] := aR_nonneg []
-    linarith
-  rw [heavy] at hnot
-  simp [compress, Compression.intervalCompress, hnot]
+  suffices Compression.intervalHeavy (loNum num) (loDen den) num den [] = false by
+    simp [compress, Compression.intervalCompress, this]
+  rw [Bool.eq_false_iff, ne_eq, Compression.intervalHeavy_iff (loDen_ne_zero hden []) (hden [])]
+  have ⟨h1, h2⟩ : bR num den [] ≤ 1 ∧ 0 ≤ aR num den [] := ⟨bR_le_one hcdf hden [], aR_nonneg []⟩
+  simp only [aR, bR, List.length_nil, pow_zero, mul_one] at *; linarith
 
 /-- For a heavy word, the payload's dyadic split point lies strictly inside `(a(x), b(x))`. -/
 theorem dyadicMidpoint_payload {x : List Bool} (hh : heavy num den x = true) :
@@ -496,13 +439,10 @@ private theorem binaryValue_ofFn_prefix (f : ℕ → Bool) {n k : ℕ} (hk : k �
   set u := List.ofFn fun i : Fin n => f i.val
   have htake : u.take k = List.ofFn fun i : Fin k => f i.val :=
     List.ext_getElem (by simp [u, hk]) fun _ _ _ => by simp [u]
-  have hP : 0 < 2 ^ (n - k) := Nat.two_pow_pos _
-  have hv : BitString.binaryValue (u.drop k) < 2 ^ (n - k) := by
-    simpa [u] using BitString.binaryValue_lt_two_pow (u.drop k)
-  have hsplit : BitString.binaryValue u = BitString.binaryValue (u.take k ++ u.drop k) :=
-    congrArg BitString.binaryValue (List.take_append_drop k u).symm
-  rw [← htake, hsplit, BitString.binaryValue_append, List.length_drop,
-    show u.length = n by simp [u], mul_comm, Nat.mul_add_div hP, Nat.div_eq_of_lt hv, add_zero]
+  rw [← htake, ← congrArg BitString.binaryValue (List.take_append_drop k u),
+    BitString.binaryValue_append, List.length_drop, show u.length = n by simp [u], mul_comm,
+    Nat.mul_add_div (Nat.two_pow_pos _),
+    Nat.div_eq_of_lt (by simpa [u] using BitString.binaryValue_lt_two_pow (u.drop k)), add_zero]
 
 /-- **Exact longest common prefix of the infinite binary expansions.** For every heavy word `x`,
 `z = payload num den x` agrees with both `lowerBinaryBit (aR x)` and `upperBinaryBit (bR x)` at
@@ -515,27 +455,21 @@ theorem heavy_longestCommonPrefix {x : List Bool} (hh : heavy num den x = true) 
     lowerBinaryBit (aR num den x) (payload num den x).length = false ∧
     upperBinaryBit (bR num den x) (payload num den x).length = true := by
   have hlo := loDen_ne_zero hden x
-  have hhi := hden x
   have hb1 := bR_le_one hcdf hden x
-  obtain ⟨hA, hA'⟩ := Compression.intervalA_bounds (loN := loNum num) hlo hhi
+  obtain ⟨hA, hA'⟩ := Compression.intervalA_bounds (loN := loNum num) hlo (hden x)
   obtain ⟨hB, hB'⟩ :=
-    Compression.intervalB_bounds hlo hhi (Compression.hiN_ne_zero_of_intervalHeavy hh)
-  obtain ⟨hs1, hsn, hZ, -, -, -⟩ := Compression.intervalHeavy_spec hlo hhi hb1 hh
+    Compression.intervalB_bounds hlo (hden x) (Compression.hiN_ne_zero_of_intervalHeavy hh)
+  obtain ⟨hs1, hsn, hZ, -, -, -⟩ := Compression.intervalHeavy_spec hlo (hden x) hb1 hh
   set A := Compression.intervalA (loNum num) (loDen den) den x
   set B := Compression.intervalB (loDen den) num den x
   set s := Compression.intervalS (loNum num) (loDen den) num den x
   have hgap : aR num den x * 2 ^ x.length + 1 < bR num den x * 2 ^ x.length :=
-    (Compression.intervalHeavy_iff hlo hhi).mp hh
-  have h2ge : (1 : ℝ) ≤ (2 : ℝ) ^ x.length := by exact_mod_cast Nat.one_le_two_pow
-  have ha0 : 0 ≤ aR num den x := aR_nonneg x
-  have ha1 : aR num den x < 1 := by nlinarith
-  have hb0 : 0 < bR num den x := by nlinarith
-  have hAB : A < B := by
-    unfold aR bR at hgap
-    exact_mod_cast (show (A : ℝ) < B by linarith)
-  obtain ⟨-, hdivEq, hM1, hM2⟩ := Nat.lt_commonPrefix_mid_le hAB
+    (Compression.intervalHeavy_iff hlo (hden x)).mp hh
+  have ha0 := aR_nonneg (num := num) (den := den) x
+  have : (1 : ℝ) ≤ 2 ^ x.length := one_le_pow₀ one_le_two
+  obtain ⟨-, hdivEq, hM1, hM2⟩ := Nat.lt_commonPrefix_mid_le (show A < B by
+    dsimp only [aR, bR] at hgap; cast_linarith)
   have hlenZ : (payload num den x).length = x.length - s := BitString.length_binaryWord hZ
-  have hpow : 2 ^ s = 2 ^ (s - 1) * 2 := by rw [← pow_succ, Nat.sub_add_cancel hs1]
   have hside {f : ℕ → Bool} {V : ℕ} {b : Bool}
       (hf : BitString.binaryValue (List.ofFn fun i : Fin x.length => f i.val) = V)
       (hV : V / 2 ^ s = A / 2 ^ s)
@@ -547,31 +481,25 @@ theorem heavy_longestCommonPrefix {x : List Bool} (hh : heavy num den x = true) 
       BitString.binaryValue_injective_of_length_eq (by simp [hlenZ]) (by
         rw [binaryValue_ofFn_prefix f (Nat.sub_le _ _), hf, Nat.sub_sub_self hsn, hV, payload,
           Compression.intervalPayload, BitString.binaryValue_binaryWord])
-    refine ⟨fun i hi => by
-        simpa [hi, hlenZ ▸ hi] using congrArg (fun l : List Bool => l[i]?) heq, ?_⟩
-    have hq : V / 2 ^ (s - 1) / 2 = A / 2 ^ s := by rw [Nat.div_div_eq_div_mul, ← hpow, hV]
-    have hdiv : V / 2 ^ (s - 1) = 2 * (A / 2 ^ s) + b.toNat := by
-      cases b <;> simp only [↓reduceIte, Bool.false_eq_true, Bool.toNat_false,
-        Bool.toNat_true] at hb ⊢ <;> omega
     have hstep := binaryValue_ofFn_prefix f (n := x.length) (k := x.length - s + 1) (by omega)
     rw [hf, List.ofFn_succ', List.concat_eq_append, BitString.binaryValue_snoc] at hstep
-    simp only [Fin.val_castSucc, Fin.val_last] at hstep
-    rw [heq, payload, Compression.intervalPayload, BitString.binaryValue_binaryWord,
-      show x.length - (x.length - s + 1) = s - 1 by omega, hdiv] at hstep
-    have htoNat : (f (x.length - s)).toNat = b.toNat := Nat.add_left_cancel hstep
+    simp only [Fin.val_castSucc, Fin.val_last, binaryValue_ofFn_prefix f (Nat.sub_le _ _), hf,
+      Nat.sub_sub_self hsn, hV, show x.length - (x.length - s + 1) = s - 1 by omega] at hstep
+    refine ⟨fun i hi => by
+        simpa [hi, hlenZ ▸ hi] using congrArg (fun l : List Bool => l[i]?) heq, ?_⟩
     rw [hlenZ]
     cases hfb : f (x.length - s) <;> cases b <;> simp_all
-  have hloS := hside (b := false)
-    ((binaryValue_lowerBinaryPrefix ha0 ha1 _).trans
-      ((Nat.floor_eq_iff (by positivity)).mpr ⟨hA, hA'⟩)) rfl
-    ((Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)).mpr hM1)
-  have hhiS := hside (b := true) (by
-      rw [binaryValue_upperBinaryPrefix hb0 hb1,
+  obtain ⟨hlo1, hlo2⟩ := hside (b := false)
+    ((binaryValue_lowerBinaryPrefix ha0 (by nlinarith) _).trans
+      ((Nat.floor_eq_iff (by positivity)).mpr ⟨hA, hA'⟩))
+    rfl ((Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)).mpr hM1)
+  obtain ⟨hhi1, hhi2⟩ := hside (b := true) (by
+      rw [binaryValue_upperBinaryPrefix (by nlinarith) hb1,
         (Nat.ceil_eq_iff (Nat.succ_ne_zero B)).mpr
           ⟨(Nat.succ_sub_one B).symm ▸ hB, (Nat.cast_succ (R := ℝ) B).symm ▸ hB'⟩,
         Nat.succ_sub_one])
     hdivEq.symm ((Nat.le_div_iff_mul_le (Nat.two_pow_pos _)).mpr hM2)
-  exact ⟨fun i hi => ⟨hloS.1 i hi, hhiS.1 i hi⟩, hloS.2, hhiS.2⟩
+  exact ⟨fun i hi => ⟨hlo1 i hi, hhi1 i hi⟩, hlo2, hhi2⟩
 
 /-- **Lemma 15.9, global injectivity** [Arora and Barak, Lemma 15.9][AroraBarak07]:
 `compress num den` is injective on all of `{0, 1}^*` (across all lengths and outside the support
@@ -608,12 +536,9 @@ theorem map_compress_le (y : List Bool) :
       ENNReal.le_div_iff_mul_le (Or.inl (pow_ne_zero _ two_ne_zero)) (Or.inl (by finiteness)),
       mul_comm]
     exact two_pow_length_compress_mul_le hcdf hden x
-  · have hzero : μ.map (compress num den) y = 0 := by
-      rw [PMF.map_apply, tsum_eq_zero_iff]
-      intro x
-      exact ite_eq_right fun h => hy ⟨x, h.symm⟩
-    rw [hzero]
-    exact zero_le
+  · refine le_trans (le_of_eq ?_) zero_le
+    rw [PMF.map_apply, tsum_eq_zero_iff]
+    exact fun x => ite_eq_right fun h => hy ⟨x, h.symm⟩
 
 end Spec
 
@@ -658,9 +583,8 @@ end Inverse
 /-- `midpointLtCdf num den z w = true` iff `dyadicMidpoint z < bR num den w`. -/
 private theorem midpointLtCdf_iff {num den : List Bool → ℕ} {z w : List Bool} (hden : den w ≠ 0) :
     midpointLtCdf num den z w = true ↔ Compression.dyadicMidpoint z < bR num den w := by
-  have hd : (0 : ℝ) < den w := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hden)
-  have h2 : (0 : ℝ) < (2 : ℝ) ^ (z.length + 1) := by positivity
-  rw [midpointLtCdf, decide_eq_true_iff, Compression.dyadicMidpoint, bR, div_lt_div_iff₀ h2 hd,
+  rw [midpointLtCdf, decide_eq_true_iff, Compression.dyadicMidpoint, bR,
+    div_lt_div_iff₀ (by positivity) (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hden)),
     ← Nat.cast_lt (α := ℝ)]
   push_cast
   rfl
@@ -672,134 +596,68 @@ private theorem blockSearch_iterate_eq {num den : List Bool → ℕ} {z x : List
   | 0, _ => rfl
   | i + 1, hi => by
     rw [Function.iterate_succ_apply', blockSearch_iterate_eq hspec i (Nat.le_of_succ_le hi),
-      blockSearchStep, List.length_take_of_le (Nat.le_of_succ_le hi)]
-    set probe := x.take i ++ false :: List.replicate (x.length - 1 - i) true
-    have hplen : probe.length = x.length := by
-      simp only [probe, List.length_append, List.length_cons, List.length_replicate,
-        List.length_take_of_le (Nat.le_of_succ_le hi)]
-      omega
-    have hxi : i < x.length := hi
-    have hsplit : x = x.take i ++ x[i] :: x.drop (i + 1) := by
-      conv_lhs => rw [← List.take_append_drop i x, List.drop_eq_getElem_cons hxi]
-    have hbit : (!midpointLtCdf num den z probe) = x[i] := by
-      have hiff := hspec probe hplen
-      have hrem : (x.drop (i + 1)).length = x.length - 1 - i := by
-        rw [List.length_drop]
-        omega
-      have hdropLt : BitString.binaryValue (x.drop (i + 1)) < 2 ^ (x.length - 1 - i) :=
-        hrem ▸ BitString.binaryValue_lt_two_pow (x.drop (i + 1))
-      have hones : BitString.binaryValue (List.replicate (x.length - 1 - i) true) + 1 =
-          2 ^ (x.length - 1 - i) := BitString.binaryValue_replicate_true _
-      have hxVal : BitString.binaryValue x =
-          BitString.binaryValue (x.take i) * 2 ^ (x.length - 1 - i + 1) +
-            (x[i].toNat * 2 ^ (x.length - 1 - i) + BitString.binaryValue (x.drop (i + 1))) := by
-        conv_lhs => rw [hsplit]
-        rw [BitString.binaryValue_append, BitString.binaryValue_cons, List.length_cons, hrem]
-      have hpVal : BitString.binaryValue probe =
-          BitString.binaryValue (x.take i) * 2 ^ (x.length - 1 - i + 1) +
-            BitString.binaryValue (List.replicate (x.length - 1 - i) true) := by
-        simp only [probe, BitString.binaryValue_append, BitString.binaryValue_cons,
-          List.length_cons, List.length_replicate, Bool.toNat_false, zero_mul, zero_add]
-      have hcmp : BitString.binaryValue x ≤ BitString.binaryValue probe ↔ x[i] = false := by
-        cases hxb : x[i] <;> simp only [hxVal, hpVal, hxb, Bool.toNat_false, Bool.toNat_true,
-          zero_mul, zero_add, one_mul, Bool.true_eq_false, iff_true, iff_false] <;> omega
-      cases hm : midpointLtCdf num den z probe
-      · have hnot : ¬ x[i] = false := fun hf => by
-          have := hiff.mpr (hcmp.mpr hf)
-          simp [hm] at this
-        cases hxb : x[i]
-        · exact (hnot hxb).elim
-        · rfl
-      · exact (hcmp.mp (hiff.mp hm)).symm
-    rw [hbit, List.take_succ_eq_append_getElem hxi]
+      blockSearchStep, List.length_take_of_le (Nat.le_of_succ_le hi),
+      List.take_succ_eq_append_getElem hi]
+    congr 2
+    rw [Bool.not_eq_eq_eq_not, Bool.eq_iff_iff,
+      hspec _ (by simp [Nat.le_of_succ_le hi]; omega), Bool.not_eq_true']
+    have hrem : (x.drop (i + 1)).length = x.length - 1 - i := by simp; omega
+    have := hrem ▸ BitString.binaryValue_lt_two_pow (x.drop (i + 1))
+    have := BitString.binaryValue_replicate_true (x.length - 1 - i)
+    rw [show BitString.binaryValue x =
+        BitString.binaryValue (x.take i ++ x[i] :: x.drop (i + 1)) by
+      rw [← List.drop_eq_getElem_cons hi, List.take_append_drop]]
+    simp only [BitString.binaryValue_append, BitString.binaryValue_cons, List.length_cons,
+      List.length_replicate, hrem, Bool.toNat_false, zero_mul, zero_add]
+    cases x[i] <;> simp only [Bool.toNat_false, Bool.toNat_true, zero_mul, zero_add, one_mul,
+      Bool.true_eq_false, iff_true, iff_false] <;> omega
 
 /-- Binary search within block `|x|` recovers `x` whenever `dyadicMidpoint z ∈ [a(x), b(x))`. -/
 theorem blockSearch_eq {μ : PMF (List Bool)} {num den : List Bool → ℕ}
     (hcdf : ∀ w, globalCdf μ w = (num w : ℝ≥0∞) / den w) (hden : ∀ w, den w ≠ 0)
     {z x : List Bool} (hlo : aR num den x ≤ Compression.dyadicMidpoint z)
     (hhi : Compression.dyadicMidpoint z < bR num den x) :
-    blockSearch num den z x.length = x := by
-  have hspec : ∀ w : List Bool, w.length = x.length →
-      (midpointLtCdf num den z w = true ↔ BitString.binaryValue x ≤ BitString.binaryValue w) := by
-    intro w hw
-    rw [midpointLtCdf_iff (hden w)]
-    constructor
-    · intro hlt
-      by_contra hnot
-      have hwx : BitString.rankDecode w < BitString.rankDecode x :=
-        (BitString.rankDecode_lt_iff_length_binaryValue w x).mpr
-          (Or.inr ⟨hw, Nat.lt_of_not_ge hnot⟩)
-      have hba := bR_le_aR_of_rankDecode_lt hcdf hden hwx
-      linarith
-    · intro hle
-      have hxw : BitString.rankDecode x ≤ BitString.rankDecode w := by
-        rcases eq_or_lt_of_le hle with heq | hlt
-        · rw [BitString.binaryValue_injective_of_length_eq hw.symm heq]
-        · exact ((BitString.rankDecode_lt_iff_length_binaryValue x w).mpr
-            (Or.inr ⟨hw.symm, hlt⟩)).le
-      exact hhi.trans_le (bR_mono_of_rankDecode_le hcdf hden hxw)
-  simpa only [blockSearch, List.take_length] using
-    blockSearch_iterate_eq hspec x.length le_rfl
+    blockSearch num den z x.length = x :=
+  (blockSearch_iterate_eq (fun w hw =>
+    (midpointLtCdf_iff (hden w)).trans
+      ⟨fun hlt => by_contra fun hnot =>
+        (bR_le_aR_of_rankDecode_lt hcdf hden
+          ((BitString.rankDecode_lt_iff_length_binaryValue w x).mpr
+            (Or.inr ⟨hw, Nat.lt_of_not_ge hnot⟩))).not_gt (hlo.trans_lt hlt),
+      fun hle => hhi.trans_le (bR_mono_of_rankDecode_le hcdf hden
+        (by simp only [BitString.rankDecode, hw]; omega))⟩) x.length le_rfl).trans List.take_length
 
 private theorem midpointLtCdf_polyTime {num den : List Bool → ℕ}
     (hnum : ComputableInPolyTime num encBits encNat)
     (hden : ComputableInPolyTime den encBits encNat) :
     ComputableInPolyTime (fun p : List Bool × List Bool => midpointLtCdf num den p.1 p.2)
-      (encProd encBits encBits) encBool := by
-  have _ : ComputableInPolyTime (fun p : List Bool × List Bool => num p.2)
-      (encProd encBits encBits) encNat := hnum.comp (by polytime)
-  have _ : ComputableInPolyTime (fun p : List Bool × List Bool => den p.2)
-      (encProd encBits encBits) encNat := hden.comp (by polytime)
-  have h2 : ComputableInPolyTime (fun p : List Bool × List Bool => 2 ^ (p.1.length + 1))
-      (encProd encBits encBits) encNat :=
-    ComputableInPolyTime.binary_two_pow.comp (by polytime)
-  have hlhs : ComputableInPolyTime
-      (fun p : List Bool × List Bool => (2 * BitString.binaryValue p.1 + 1) * den p.2)
-      (encProd encBits encBits) encNat := by
-    have _ : ComputableInPolyTime (fun p : List Bool × List Bool => BitString.binaryValue p.1)
-        (encProd encBits encBits) encNat :=
-      ComputableInPolyTime.bitsBinaryValue.comp (by polytime)
-    polytime
-  have hrhs : ComputableInPolyTime
-      (fun p : List Bool × List Bool => num p.2 * 2 ^ (p.1.length + 1))
-      (encProd encBits encBits) encNat :=
-    ComputableInPolyTime.binary_mul' (by polytime) h2
-  simpa only [midpointLtCdf] using ComputableInPolyTime.binary_lt' hlhs hrhs
+      (encProd encBits encBits) encBool :=
+  .binary_lt'
+    (.binary_mul'
+      (.binary_add'
+        (.binary_mul' (.const 2) (ComputableInPolyTime.bitsBinaryValue.comp (by polytime)))
+        (.const 1))
+      (hden.comp (by polytime)))
+    (.binary_mul' (hnum.comp (by polytime))
+      (ComputableInPolyTime.binary_two_pow.comp (by polytime)))
 
 /-- `blockSearch` is computable in polynomial time in `(z, n)` with `n` in unary. -/
 theorem blockSearch_polyTime {num den : List Bool → ℕ}
     (hnum : ComputableInPolyTime num encBits encNat)
     (hden : ComputableInPolyTime den encBits encNat) :
     ComputableInPolyTime (fun q : List Bool × ℕ => blockSearch num den q.1 q.2)
-      (encProd encBits encUnary) encBits := by
-  have hmid := midpointLtCdf_polyTime hnum hden
-  have hstep : ComputableInPolyTime
-      (fun r : (List Bool × ℕ) × List Bool => blockSearchStep num den r.1.1 r.1.2 r.2)
-      (encProd (encProd encBits encUnary) encBits) encBits := by
-    have hprobe : ComputableInPolyTime
-        (fun r : (List Bool × ℕ) × List Bool =>
-          r.2 ++ false :: List.replicate (r.1.2 - 1 - r.2.length) true)
-        (encProd (encProd encBits encUnary) encBits) encBits := by
-      polytime
-    have hbit : ComputableInPolyTime
-        (fun r : (List Bool × ℕ) × List Bool =>
-          !midpointLtCdf num den r.1.1
-            (r.2 ++ false :: List.replicate (r.1.2 - 1 - r.2.length) true))
-        (encProd (encProd encBits encUnary) encBits) encBool :=
-      ComputableInPolyTime.bool_not.comp
-        (hmid.comp ((ComputableInPolyTime.fst encBits encUnary |>.comp (by polytime)).prod hprobe))
-    have hsing : ComputableInPolyTime
-        (fun r : (List Bool × ℕ) × List Bool =>
-          [!midpointLtCdf num den r.1.1
-            (r.2 ++ false :: List.replicate (r.1.2 - 1 - r.2.length) true)])
-        (encProd (encProd encBits encUnary) encBits) encBits :=
-      ComputableInPolyTime.bitsCons hbit (ComputableInPolyTime.const [])
-    exact ComputableInPolyTime.bitsAppend (by polytime) hsing
-  exact ComputableInPolyTime.iterateWithInput_of_bounded_growth
+      (encProd encBits encUnary) encBits :=
+  ComputableInPolyTime.iterateWithInput_of_bounded_growth
     (count := Prod.snd) (init := fun _ => [])
     (step := fun q p => blockSearchStep num den q.1 q.2 p)
-    (by polytime) (ComputableInPolyTime.const []) hstep
-    (growth := fun _ => 1) ⟨PolyBounded.const 1, fun q p => by simp [blockSearchStep]⟩
+    (by polytime) (.const [])
+    (.bitsAppend (by polytime) (.bitsCons
+      (ComputableInPolyTime.bool_not.comp
+        ((midpointLtCdf_polyTime hnum hden).comp
+          (g := fun r : (List Bool × ℕ) × List Bool =>
+            (r.1.1, r.2 ++ false :: List.replicate (r.1.2 - 1 - r.2.length) true))
+          (by polytime))) (.const [])))
+    (growth := fun _ => 1) ⟨.const 1, fun _ _ => by simp [blockSearchStep]⟩
 
 /-- `decodeStage` is computable in polynomial time in `(y, n)` with `n` in unary. -/
 theorem decodeStage_polyTime {num den : List Bool → ℕ}
@@ -807,40 +665,24 @@ theorem decodeStage_polyTime {num den : List Bool → ℕ}
     (hden : ComputableInPolyTime den encBits encNat) :
     ComputableInPolyTime (fun q : List Bool × ℕ => decodeStage num den q.1 q.2)
       (encProd encBits encUnary) (encSilentOption encBits) := by
-  suffices ComputableInPolyTime
-      (fun q : List Bool × ℕ =>
-        if decide (q.1.length = 0) then none
-        else if decide (q.1.take 1 = [true]) then
-          if midpointLtCdf num den (q.1.drop 1) (List.replicate q.2 true) &&
-              decide (compress num den (blockSearch num den (q.1.drop 1) q.2) = q.1) then
-            some (blockSearch num den (q.1.drop 1) q.2)
-          else none
-        else if !heavy num den (q.1.drop 1) then some (q.1.drop 1) else none)
-      (encProd encBits encUnary) (encSilentOption encBits) by
-    convert this using 1
-    funext ⟨y, n⟩
-    cases y with
-    | nil => simp [decodeStage]
-    | cons b t => cases b <;> simp [decodeStage, Bool.and_eq_true, ite_and]
-  have hsearch : ComputableInPolyTime
-      (fun q : List Bool × ℕ => blockSearch num den (q.1.drop 1) q.2)
-      (encProd encBits encUnary) encBits :=
-    (blockSearch_polyTime hnum hden).comp
-      (g := fun q : List Bool × ℕ => (q.1.drop 1, q.2)) (by polytime)
-  have hmid : ComputableInPolyTime
-      (fun q : List Bool × ℕ => midpointLtCdf num den (q.1.drop 1) (List.replicate q.2 true))
-      (encProd encBits encUnary) encBool :=
-    (midpointLtCdf_polyTime hnum hden).comp
-      (g := fun q : List Bool × ℕ => (q.1.drop 1, List.replicate q.2 true)) (by polytime)
-  refine .ite' (by polytime) (.const none) (.ite'
-    (.decide_eq' (encB := encBits) (by polytime) (.const [true]))
-    (.ite'
-      (.bool_and' hmid (.decide_eq' ((compress_polyTime hnum hden).comp hsearch) (by polytime)))
-      ((ComputableInPolyTime.optionSome encBits).comp hsearch) (.const none))
-    (.ite' (ComputableInPolyTime.bool_not.comp ((heavy_polyTime hnum hden).comp
-        (g := fun q : List Bool × ℕ => q.1.drop 1) (by polytime)))
-      ((ComputableInPolyTime.optionSome encBits).comp
-        (g := fun q : List Bool × ℕ => q.1.drop 1) (by polytime)) (.const none)))
+  have hdrop : ComputableInPolyTime (fun q : List Bool × ℕ => q.1.drop 1)
+      (encProd encBits encUnary) encBits := by polytime
+  have hsearch := (blockSearch_polyTime hnum hden).comp (hdrop.prod (.snd encBits encUnary))
+  have hmid := (midpointLtCdf_polyTime hnum hden).comp
+    (g := fun q : List Bool × ℕ => (q.1.drop 1, List.replicate q.2 true)) (by polytime)
+  refine (ComputableInPolyTime.ite' (encMid := encSilentOption encBits)
+    (by polytime : ComputableInPolyTime (fun q : List Bool × ℕ => decide (q.1.length = 0)) _ _)
+    (.const none)
+    (.ite' (.decide_eq' (encB := encBits)
+        (by polytime : ComputableInPolyTime (fun q : List Bool × ℕ => q.1.take 1) _ _)
+        (.const [true]))
+      (.ite' (.bool_and' hmid (.decide_eq' ((compress_polyTime hnum hden).comp hsearch)
+        (.fst encBits encUnary)))
+        ((ComputableInPolyTime.optionSome encBits).comp hsearch) (.const none))
+      (.ite' (ComputableInPolyTime.bool_not.comp ((heavy_polyTime hnum hden).comp hdrop))
+        ((ComputableInPolyTime.optionSome encBits).comp hdrop) (.const none)))).of_enc_eq
+    fun ⟨y, n⟩ => congrArg (encSilentOption encBits) ?_
+  rcases y with _ | ⟨_ | _, t⟩ <;> simp [decodeStage, Bool.and_eq_true, ite_and]
 
 section InverseSpec
 
@@ -850,26 +692,26 @@ variable {μ : PMF (List Bool)} {num den : List Bool → ℕ}
 /-- Any output `some x` returned by `decodeStage` re-encodes to the input code `y`. -/
 theorem eq_compress_of_decodeStage_eq_some {y x : List Bool} {n : ℕ}
     (h : decodeStage num den y n = some x) : compress num den x = y := by
-  cases y with
-  | nil => simp [decodeStage] at h
-  | cons b t =>
-    cases b
-    · simp only [decodeStage] at h
-      split_ifs at h with hnot
-      · obtain rfl := Option.some.inj h
-        have hf : heavy num den t = false := by simpa using hnot
-        rw [heavy] at hf
-        simp [compress, Compression.intervalCompress, hf]
-    · simp only [decodeStage] at h
-      split_ifs at h with _ hrec
-      · obtain rfl := Option.some.inj h
-        exact of_decide_eq_true hrec
+  rcases y with _ | ⟨_ | _, t⟩ <;> simp only [decodeStage] at h
+  · cases h
+  · split_ifs at h with hnot
+    exact (Option.some.inj h) ▸ by simp [compress, Compression.intervalCompress,
+      show Compression.intervalHeavy (loNum num) (loDen den) num den t = false by
+        simpa [heavy] using hnot]
+  · split_ifs at h with _ hrec
+    exact (Option.some.inj h) ▸ of_decide_eq_true hrec
 
 /-- On a light code `compress num den x`, stage `0` immediately returns `some x`. -/
 theorem decodeStage_compress_light {x : List Bool} (hl : heavy num den x = false) :
     decodeStage num den (compress num den x) 0 = some x := by
-  have hli : Compression.intervalHeavy (loNum num) (loDen den) num den x = false := hl
-  simp [compress, Compression.intervalCompress, hli, decodeStage, hl]
+  simp [compress, Compression.intervalCompress,
+    show Compression.intervalHeavy (loNum num) (loDen den) num den x = false from hl,
+    decodeStage, hl]
+
+private theorem compress_of_heavy {x : List Bool} (hh : heavy num den x = true) :
+    compress num den x = true :: payload num den x := by
+  simp [compress, Compression.intervalCompress, payload,
+    show Compression.intervalHeavy (loNum num) (loDen den) num den x = true from hh]
 
 include hcdf hden
 
@@ -877,31 +719,19 @@ include hcdf hden
 theorem decodeStage_compress_heavy_lt {x : List Bool} (hh : heavy num den x = true)
     {s : ℕ} (hs : s < x.length) :
     decodeStage num den (compress num den x) s = none := by
-  obtain ⟨hlo, -⟩ := dyadicMidpoint_payload hcdf hden hh
-  have hrep : bR num den (List.replicate s true) ≤ aR num den x :=
-    bR_le_aR_of_rankDecode_lt hcdf hden (BitString.rankDecode_replicate_true_lt hs)
-  have hfalse : midpointLtCdf num den (payload num den x) (List.replicate s true) = false := by
-    rw [Bool.eq_false_iff, ne_eq, midpointLtCdf_iff (hden _)]
-    linarith
-  have hcomp : compress num den x = true :: payload num den x := by
-    rw [heavy] at hh
-    simp [compress, Compression.intervalCompress, hh, payload]
-  simp [hcomp, decodeStage, hfalse]
+  have hfalse : midpointLtCdf num den (payload num den x) (List.replicate s true) = false :=
+    Bool.eq_false_iff.mpr fun h =>
+      ((bR_le_aR_of_rankDecode_lt hcdf hden (BitString.rankDecode_replicate_true_lt hs)).trans_lt
+        (dyadicMidpoint_payload hcdf hden hh).1).not_gt ((midpointLtCdf_iff (hden _)).mp h)
+  simp [compress_of_heavy hh, decodeStage, hfalse]
 
 /-- On a heavy code `compress num den x`, stage `x.length` returns `some x`. -/
 theorem decodeStage_compress_heavy_eq {x : List Bool} (hh : heavy num den x = true) :
     decodeStage num den (compress num den x) x.length = some x := by
   obtain ⟨hlo, hhi⟩ := dyadicMidpoint_payload hcdf hden hh
-  have hrep : bR num den x ≤ bR num den (List.replicate x.length true) :=
-    bR_mono_of_rankDecode_le hcdf hden (BitString.rankDecode_le_replicate_true x)
-  have htrue : midpointLtCdf num den (payload num den x) (List.replicate x.length true) = true :=
-    (midpointLtCdf_iff (hden _)).mpr (hhi.trans_le hrep)
-  have hsearch : blockSearch num den (payload num den x) x.length = x :=
-    blockSearch_eq hcdf hden hlo.le hhi
-  have hcomp : compress num den x = true :: payload num den x := by
-    rw [heavy] at hh
-    simp [compress, Compression.intervalCompress, hh, payload]
-  simp [hcomp, decodeStage, htrue, hsearch]
+  simp [compress_of_heavy hh, decodeStage, (midpointLtCdf_iff (hden _)).mpr
+    (hhi.trans_le (bR_mono_of_rankDecode_le hcdf hden (BitString.rankDecode_le_replicate_true x))),
+    blockSearch_eq hcdf hden hlo.le hhi]
 
 /-- **Arora–Barak Chapter 15, Exercise 5 (explicit CDF version).**
 For a polynomial-time computable global CDF `num / den` of `μ : PMF (List Bool)`, there is one
@@ -919,35 +749,25 @@ theorem exists_compress_inverter
       (∀ y : List Bool, tm.Halts y ↔ y ∈ Set.range (compress num den)) := by
   obtain ⟨k, State, hfin, tm, c, d, hterm, hhalts⟩ :=
     exists_unboundedSearch (decodeStage_polyTime hnum hdenP)
-  have hstage (x : List Bool) :
-      ∃ n ≤ x.length,
-        (∀ s < n, decodeStage num den (compress num den x) s = none) ∧
-        decodeStage num den (compress num den x) n = some x := by
+  have hstage (x : List Bool) : ∃ n ≤ x.length,
+      (∀ s < n, decodeStage num den (compress num den x) s = none) ∧
+      decodeStage num den (compress num den x) n = some x := by
     cases hh : heavy num den x
-    · exact ⟨0, Nat.zero_le _, fun _ hs => (Nat.not_lt_zero _ hs).elim,
-        decodeStage_compress_light hh⟩
-    · exact ⟨x.length, le_rfl, fun _ hs => decodeStage_compress_heavy_lt hcdf hden hh hs,
+    · exact ⟨0, Nat.zero_le _, fun _ => (Nat.not_lt_zero _).elim, decodeStage_compress_light hh⟩
+    · exact ⟨x.length, le_rfl, fun _ => decodeStage_compress_heavy_lt hcdf hden hh,
         decodeStage_compress_heavy_eq hcdf hden hh⟩
   refine ⟨k, State, hfin, tm, c * 3 ^ d, d, fun x => ?_, fun y => ?_⟩
   · obtain ⟨n, hn, hlt, heq⟩ := hstage x
     have hlen := length_compress_le hcdf hden x
-    have hrun := hterm (compress num den x) n x hlt heq
-    simp only [encBits_apply] at hrun
-    have hbound : c * (n + (compress num den x).length + 1) ^ d ≤
-        c * 3 ^ d * (x.length + 1) ^ d := by
-      rw [mul_assoc, ← Nat.mul_pow]
-      exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
-    exact ⟨hrun.1, hrun.2.1.mono hbound, hrun.2.2.mono hbound⟩
-  · have hhy := hhalts y
-    simp only [encBits_apply] at hhy
-    rw [hhy]
-    constructor
-    · rintro ⟨t, ht⟩
-      obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp ht
-      exact ⟨x, eq_compress_of_decodeStage_eq_some hx⟩
-    · rintro ⟨x, rfl⟩
-      obtain ⟨n, -, -, heq⟩ := hstage x
-      exact ⟨n, by simp [heq]⟩
+    obtain ⟨h1, h2, h3⟩ := hterm (compress num den x) n x hlt heq
+    have hbound : c * (n + (compress num den x).length + 1) ^ d ≤ c * 3 ^ d * (x.length + 1) ^ d :=
+      (mul_assoc c _ _).symm ▸ (Nat.mul_pow 3 _ d).symm ▸
+        Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
+    exact ⟨h1, h2.mono hbound, h3.mono hbound⟩
+  · rw [show tm.Halts y ↔ ∃ t, (decodeStage num den y t).isSome = true by simpa using hhalts y]
+    exact ⟨fun ⟨_, ht⟩ => (Option.isSome_iff_exists.mp ht).elim fun x hx =>
+        ⟨x, eq_compress_of_decodeStage_eq_some hx⟩,
+      fun ⟨x, hx⟩ => (hstage x).elim fun n h => ⟨n, by simp [← hx, h.2.2]⟩⟩
 
 end InverseSpec
 
@@ -1030,29 +850,6 @@ private example :
     decodeStage num den [true, true] 2 = some [false, true] := by
   decide
 
-private theorem computableInPolyTime_rankDecode_lt (w : List Bool) :
-    ComputableInPolyTime
-      (fun x : List Bool => decide (BitString.rankDecode x < BitString.rankDecode w))
-      encBits encBool := by
-  have h1 : ComputableInPolyTime (fun x : List Bool => decide (x.length < w.length))
-      encBits encBool := by
-    polytime
-  have h2 : ComputableInPolyTime (fun x : List Bool => decide (x.length = w.length))
-      encBits encBool := by
-    polytime
-  have h3 : ComputableInPolyTime
-      (fun x : List Bool => decide (BitString.binaryValue x < BitString.binaryValue w))
-      encBits encBool :=
-    ComputableInPolyTime.binary_lt' ComputableInPolyTime.bitsBinaryValue (.const _)
-  have heq : (fun x : List Bool => decide (BitString.rankDecode x < BitString.rankDecode w)) =
-      fun x => decide (x.length < w.length) ||
-        (decide (x.length = w.length) &&
-          decide (BitString.binaryValue x < BitString.binaryValue w)) := by
-    funext x
-    simp [BitString.rankDecode_lt_iff_length_binaryValue]
-  rw [heq]
-  exact ComputableInPolyTime.bool_or' h1 (ComputableInPolyTime.bool_and' h2 h3)
-
 -- Short code decoding to a longer word with dyadic boundaries and empty word:
 -- mass `1/4` on `[]` (light, `b([]) = 1/4`) and mass `3/4` on `w = [true, false, true, false]`
 -- (length `4`, rank `25`, interval `(1/4, 1]`). The 4-bit word compresses to the 1-bit code
@@ -1080,10 +877,19 @@ private example :
   set num : List Bool → ℕ := fun x =>
     if BitString.rankDecode x < BitString.rankDecode w then 1 else 4
   set den : List Bool → ℕ := fun _ => 4
+  have hltP : ComputableInPolyTime
+      (fun x : List Bool => decide (BitString.rankDecode x < BitString.rankDecode w))
+      encBits encBool :=
+    (ComputableInPolyTime.bool_or'
+      (left := fun x : List Bool => decide (x.length < w.length)) (by polytime)
+      (ComputableInPolyTime.bool_and'
+        (left := fun x : List Bool => decide (x.length = w.length)) (by polytime)
+        (ComputableInPolyTime.binary_lt' ComputableInPolyTime.bitsBinaryValue
+          (.const (BitString.binaryValue w))))).of_enc_eq
+      fun x => congrArg encBool (by simp [BitString.rankDecode_lt_iff_length_binaryValue])
   have hnumP : ComputableInPolyTime num encBits encNat := by
     simpa only [num, decide_eq_true_eq] using
-      ComputableInPolyTime.ite' (encMid := encNat)
-        (computableInPolyTime_rankDecode_lt w) (.const 1) (.const 4)
+      ComputableInPolyTime.ite' (encMid := encNat) hltP (.const 1) (.const 4)
   have hcdf : ∀ x, globalCdf μ x = (num x : ℝ≥0∞) / den x := by
     classical
     intro x
@@ -1091,21 +897,17 @@ private example :
     rw [globalCdf, PMF.toOuterMeasure_map_apply, Probability.PMF.toOuterMeasure_uniformOfFintype]
     simp only [Set.mem_preimage, Set.mem_ofPred_eq]
     by_cases hx : BitString.rankDecode x < BitString.rankDecode w
-    · have hnot : ¬ BitString.rankDecode w ≤ BitString.rankDecode x := by omega
-      have hset : (Finset.univ.filter fun i : Fin 4 =>
+    · have hset : (Finset.univ.filter fun i : Fin 4 =>
           BitString.rankDecode (if i = 0 then [] else w) ≤ BitString.rankDecode x) = {0} := by
         ext i
-        fin_cases i <;> simp [h0, hnot]
-      rw [hset]
-      simp [num, den, hx, div_eq_mul_inv]
-    · have hle : BitString.rankDecode w ≤ BitString.rankDecode x := by omega
-      have hset : (Finset.univ.filter fun i : Fin 4 =>
+        fin_cases i <;> simp [h0, show ¬ BitString.rankDecode w ≤ BitString.rankDecode x by omega]
+      simp [hset, num, den, hx, div_eq_mul_inv]
+    · have hset : (Finset.univ.filter fun i : Fin 4 =>
           BitString.rankDecode (if i = 0 then [] else w) ≤ BitString.rankDecode x) =
-          Finset.univ := by
+        Finset.univ := by
         ext i
-        fin_cases i <;> simp [h0, hle]
-      rw [hset]
-      simp [num, den, hx, div_eq_mul_inv]
+        fin_cases i <;> simp [h0, show BitString.rankDecode w ≤ BitString.rankDecode x by omega]
+      simp [hset, num, den, hx, div_eq_mul_inv]
   exact ⟨⟨num, den, hnumP, .const 4, fun _ => by decide, hcdf⟩,
     by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
 

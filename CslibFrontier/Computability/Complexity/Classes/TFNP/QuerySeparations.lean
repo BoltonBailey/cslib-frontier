@@ -246,18 +246,6 @@ and `0` otherwise. -/
   if tgt ≠ (u, j) ∧ PFunctor.FreeM.eval oracle (portTarget tgt.1 tgt.2) = (u, j) ∧
       PFunctor.FreeM.eval oracle (portWeight tgt.1 tgt.2) = -c then c else 0
 
-private theorem ppa3ActiveWeight_eq {Q R : Type*} {numVerts : ℕ}
-    {pt : Fin numVerts → Fin 3 → (PFunctor.monomial Q R).FreeM (Fin numVerts × Fin 3)}
-    {pw : Fin numVerts → Fin 3 → (PFunctor.monomial Q R).FreeM (ZMod 3)}
-    {oracle : Q → R} {u u' : Fin numVerts} {j j' : Fin 3} {c : ZMod 3}
-    (htgt : PFunctor.FreeM.eval oracle (pt u j) = (u', j'))
-    (hwt : PFunctor.FreeM.eval oracle (pw u j) = c)
-    (hne : (u', j') ≠ (u, j))
-    (hbt : PFunctor.FreeM.eval oracle (pt u' j') = (u, j))
-    (hbw : PFunctor.FreeM.eval oracle (pw u' j') = -c) :
-    ppa3ActiveWeight pt pw oracle u j = c := by
-  dsimp only [ppa3ActiveWeight]; rw [htgt, hwt, hbt, hbw, ite_eq_left ⟨hne, rfl, rfl⟩]
-
 /-- A **black-box `PPA_3` reduction** of query depth at most `d` solving `Problem`: a canonical
 degree-`3` (`Fin 3` ports per vertex) `ZMod 3`-weighted multigraph on `Fin numVerts` where every
 vertex whose net active `ZMod 3` divergence differs from `if v = 0 then 1 else 0` decodes to a
@@ -297,70 +285,28 @@ theorem sum_activeWeight_eq_zero {Q R Sol : Type*} {Problem : (Q → R) → Sol 
       ppa3ActiveWeight red.portTarget red.portWeight oracle u j = 0 := by
   let tgt (p : Fin red.numVerts × Fin 3) := PFunctor.FreeM.eval oracle (red.portTarget p.1 p.2)
   let wt (p : Fin red.numVerts × Fin 3) := PFunctor.FreeM.eval oracle (red.portWeight p.1 p.2)
-  let act (p : Fin red.numVerts × Fin 3) : Prop :=
-    tgt p ≠ p ∧ tgt (tgt p) = p ∧ wt (tgt p) = -wt p
+  let act (p : Fin red.numVerts × Fin 3) := tgt p ≠ p ∧ tgt (tgt p) = p ∧ wt (tgt p) = -wt p
   let inv (p : Fin red.numVerts × Fin 3) := if act p then tgt p else p
-  have hact_tgt : ∀ {p}, act p → act (tgt p) := fun {p} ⟨hne, hback, hwt⟩ =>
-    ⟨hback.symm ▸ hne.symm, by rw [hback], by rw [hback, hwt, neg_neg]⟩
-  have hinv_invol : Function.Involutive inv := fun p => by
-    dsimp only [inv]
-    split_ifs with hp htp
-    · rcases hp with ⟨_, hback, _⟩; exact hback
-    · exact absurd (hact_tgt hp) htp
-    · rfl
-  have hw_inv : ∀ p, ppa3ActiveWeight red.portTarget red.portWeight oracle (inv p).1 (inv p).2 =
-      -ppa3ActiveWeight red.portTarget red.portWeight oracle p.1 p.2 := fun p => by
-    dsimp only [inv, ppa3ActiveWeight]
-    change (if act (if act p then tgt p else p) then wt (if act p then tgt p else p) else 0) =
-      -(if act p then wt p else 0)
-    split_ifs with hp htp
-    · rcases hp with ⟨_, _, hwt⟩; exact hwt
-    · exact absurd (hact_tgt hp) htp
-    · simp
-  have hsum_neg : (∑ p : Fin red.numVerts × Fin 3,
-        ppa3ActiveWeight red.portTarget red.portWeight oracle p.1 p.2) =
-      -(∑ p : Fin red.numVerts × Fin 3,
-        ppa3ActiveWeight red.portTarget red.portWeight oracle p.1 p.2) := by
-    calc ∑ p : Fin red.numVerts × Fin 3,
-          ppa3ActiveWeight red.portTarget red.portWeight oracle p.1 p.2
-        = ∑ p : Fin red.numVerts × Fin 3,
-            ppa3ActiveWeight red.portTarget red.portWeight oracle (inv p).1 (inv p).2 :=
-          (Equiv.sum_comp hinv_invol.toPerm fun p =>
-            ppa3ActiveWeight red.portTarget red.portWeight oracle p.1 p.2).symm
-      _ = ∑ p : Fin red.numVerts × Fin 3,
-            -ppa3ActiveWeight red.portTarget red.portWeight oracle p.1 p.2 :=
-          Finset.sum_congr rfl fun p _ => hw_inv p
-      _ = -(∑ p : Fin red.numVerts × Fin 3,
-            ppa3ActiveWeight red.portTarget red.portWeight oracle p.1 p.2) := by
-          rw [Finset.sum_neg_distrib]
+  have hact {p} (h : act p) : act (tgt p) :=
+    ⟨h.2.1.symm ▸ h.1.symm, by rw [h.2.1], by rw [h.2.1, h.2.2, neg_neg]⟩
+  have hinv : Function.Involutive inv := fun p =>
+    if hp : act p then by simp [inv, hp, hact hp, hp.2.1] else by simp [inv, hp]
   rw [← Fintype.sum_prod_type']
-  have h3 : (3 : ZMod 3) = 0 := rfl
-  linear_combination
-    (∑ p : Fin red.numVerts × Fin 3,
-      ppa3ActiveWeight red.portTarget red.portWeight oracle p.1 p.2) * h3 - hsum_neg
+  exact (by decide : ∀ x : ZMod 3, x = -x → x = 0) _
+    ((Equiv.sum_comp hinv.toPerm _).symm.trans <|
+      (Finset.sum_congr rfl fun p _ => by
+        change (if act (inv p) then wt (inv p) else 0) = -(if act p then wt p else 0)
+        by_cases hp : act p
+        · simp [inv, hp, hact hp, hp.2.2]
+        · simp [inv, hp]).trans (Finset.sum_neg_distrib _))
 
 /-- **Totality of `BlackBoxPPA3Reduction`**: for every oracle, the net `ZMod 3` divergence sums to
 `0 ≠ 1`, so some vertex has unexpected divergence and decodes to a valid solution of `Problem`. -/
 theorem exists_solution {Q R Sol : Type*} {Problem : (Q → R) → Sol → Prop} {d : ℕ} [Fintype R]
     (red : BlackBoxPPA3Reduction Q R Sol Problem d) (oracle : Q → R) :
-    ∃ v : Fin red.numVerts, Problem oracle (PFunctor.FreeM.eval oracle (red.decode v)) := by
-  let v₀ : Fin red.numVerts := ⟨0, red.numVerts_pos⟩
-  have hne : ∃ v : Fin red.numVerts,
-      (∑ j : Fin 3, ppa3ActiveWeight red.portTarget red.portWeight oracle v j) ≠
-        (if v = v₀ then 1 else 0) := by
-    by_contra hall
-    push Not at hall
-    have h01 : (0 : ZMod 3) = 1 := by
-      calc (0 : ZMod 3)
-          = ∑ u : Fin red.numVerts, ∑ j : Fin 3,
-              ppa3ActiveWeight red.portTarget red.portWeight oracle u j :=
-            (red.sum_activeWeight_eq_zero oracle).symm
-        _ = ∑ u : Fin red.numVerts, (if u = v₀ then (1 : ZMod 3) else 0) :=
-            Finset.sum_congr rfl fun u _ => hall u
-        _ = 1 := by simp
-    exact zero_ne_one h01
-  obtain ⟨v, hv⟩ := hne
-  exact ⟨v, red.sound oracle v hv⟩
+    ∃ v : Fin red.numVerts, Problem oracle (PFunctor.FreeM.eval oracle (red.decode v)) :=
+  by_contra fun hall => absurd ((red.sum_activeWeight_eq_zero oracle).symm.trans <|
+    Finset.sum_congr rfl fun v _ => by_contra fun h => hall ⟨v, red.sound oracle v h⟩) (by simp)
 
 end BlackBoxPPA3Reduction
 
@@ -400,55 +346,31 @@ private theorem HasNS.mono {F : List (MvPolynomial V K)} {d d' : ℕ} {p : MvPol
     (h : HasNS F d p) (hle : d ≤ d') : HasNS F d' p :=
   let ⟨P, hP, hPd⟩ := h; ⟨P, hP, hPd.trans hle⟩
 
-private theorem HasNS.add {F : List (MvPolynomial V K)} {d : ℕ} {p q : MvPolynomial V K}
-    (hp : HasNS F d p) (hq : HasNS F d q) : HasNS F d (p + q) := by
-  obtain ⟨P, hP, hPd⟩ := hp; obtain ⟨Q, hQ, hQd⟩ := hq
-  exact ⟨fun i => P i + Q i, hP.add hQ, (NS.degree_add_le F P Q).trans (max_le hPd hQd)⟩
+private theorem HasNS.add {F : List (MvPolynomial V K)} {d : ℕ} {p q : MvPolynomial V K} :
+    HasNS F d p → HasNS F d q → HasNS F d (p + q) :=
+  fun ⟨P, hP, hPd⟩ ⟨Q, hQ, hQd⟩ =>
+    ⟨fun i => P i + Q i, hP.add hQ, (NS.degree_add_le F P Q).trans (max_le hPd hQd)⟩
 
 private theorem HasNS.mul_left {F : List (MvPolynomial V K)} {d d' : ℕ} {p : MvPolynomial V K}
-    (q : MvPolynomial V K) (hp : HasNS F d p) (hle : d + q.totalDegree ≤ d') :
-    HasNS F d' (q * p) := by
-  obtain ⟨P, hP, hPd⟩ := hp
-  exact ⟨fun i => q * P i, hP.mul_left q,
-    (NS.degree_mul_left_le F q P).trans ((Nat.add_le_add_right hPd _).trans hle)⟩
+    (q : MvPolynomial V K) : HasNS F d p → d + q.totalDegree ≤ d' → HasNS F d' (q * p) :=
+  fun ⟨P, hP, hPd⟩ hle =>
+    ⟨fun i => q * P i, hP.mul_left q,
+      (NS.degree_mul_left_le F q P).trans ((Nat.add_le_add_right hPd _).trans hle)⟩
 
 private theorem HasNS.sum {ι : Type*} {F : List (MvPolynomial V K)} {d : ℕ} (s : Finset ι)
     {p : ι → MvPolynomial V K} (h : ∀ t ∈ s, HasNS F d (p t)) : HasNS F d (∑ t ∈ s, p t) := by
   classical
   choose P hP hPd using fun t : s => h t.val t.property
-  refine ⟨fun i => ∑ t ∈ s.attach, P t i, ?_, NS.degree_sum_le F s.attach P fun t _ => hPd t⟩
-  exact (NS.IsProof.sum s.attach fun t _ => hP t).trans (Finset.sum_attach s p)
+  exact ⟨fun i => ∑ t ∈ s.attach, P t i,
+    (NS.IsProof.sum s.attach fun t _ => hP t).trans (Finset.sum_attach s p),
+    NS.degree_sum_le F s.attach P fun t _ => hPd t⟩
 
-private theorem exists_mul_eq_prod_of_nodup_subset {α : Type*} (f : α → MvPolynomial V K)
-    (hf : ∀ a, (f a).totalDegree ≤ 1) :
-    ∀ (L₁ L₂ : List α), L₁.Nodup → (∀ a ∈ L₁, a ∈ L₂) →
-      ∃ q : MvPolynomial V K, q.totalDegree + L₁.length ≤ L₂.length ∧
-        (L₂.map f).prod = (L₁.map f).prod * q := by
-  intro L₁
-  induction L₁ with
-  | nil =>
-    intro L₂ _ _
-    refine ⟨(L₂.map f).prod, ?_, by simp⟩
-    have hsum : ∀ L : List α, ((L.map f).map MvPolynomial.totalDegree).sum ≤ L.length := fun L => by
-      induction L with
-      | nil => simp
-      | cons a L ih => simpa [Nat.add_comm] using Nat.add_le_add (hf a) ih
-    simpa using (MvPolynomial.totalDegree_list_prod (L₂.map f)).trans (hsum L₂)
-  | cons a L₁ ih =>
-    intro L₂ hnd hsub
-    rw [List.nodup_cons] at hnd
-    obtain ⟨pre, post, rfl⟩ := List.append_of_mem (hsub a (List.mem_cons_self ..))
-    have hsub' : ∀ b ∈ L₁, b ∈ pre ++ post := fun b hb => by
-      have hb₂ := hsub b (List.mem_cons_of_mem a hb)
-      simp only [List.mem_append, List.mem_cons] at hb₂ ⊢
-      rcases hb₂ with hpre | rfl | hpost
-      · exact Or.inl hpre
-      · exact absurd hb hnd.1
-      · exact Or.inr hpost
-    obtain ⟨q, hqdeg, hqeq⟩ := ih (pre ++ post) hnd.2 hsub'
-    refine ⟨q, by simp only [List.length_append, List.length_cons] at hqdeg ⊢; omega, ?_⟩
-    simp only [List.map_append, List.map_cons, List.prod_append, List.prod_cons] at hqeq ⊢
-    rw [mul_left_comm (pre.map f).prod (f a), hqeq, ← mul_assoc]
+private theorem HasNS.of_mem {F : List (MvPolynomial V K)} {d : ℕ} {p : MvPolynomial V K}
+    (hmem : p ∈ F) (hdeg : p.totalDegree ≤ d) : HasNS F d p :=
+  let ⟨idx, hidx⟩ := List.get_of_mem hmem
+  ⟨Pi.single idx 1, hidx ▸ NS.IsProof.single F idx,
+    (NS.degree_single_le _ idx 1).trans
+      (by simpa only [hidx, MvPolynomial.totalDegree_one, add_zero] using hdeg)⟩
 
 private theorem HasNS.of_nodup_subset_mem {α : Type*} {F : List (MvPolynomial V K)}
     (f : α → MvPolynomial V K) (hf : ∀ a, (f a).totalDegree ≤ 1)
@@ -456,14 +378,25 @@ private theorem HasNS.of_nodup_subset_mem {α : Type*} {F : List (MvPolynomial V
     {ax : MvPolynomial V K} (hmem : ax ∈ F) (c : K) (heq : (L₁.map f).prod = C c * ax)
     (hdeg : ax.totalDegree ≤ L₁.length) :
     HasNS F L₂.length (L₂.map f).prod := by
-  obtain ⟨q, hqdeg, hqeq⟩ := exists_mul_eq_prod_of_nodup_subset f hf L₁ L₂ hnd hsub
-  obtain ⟨idx, hidx⟩ := List.get_of_mem hmem
-  refine ⟨Pi.single idx (C c * q), ?_, (NS.degree_single_le _ idx _).trans ?_⟩
-  · rw [hqeq, heq, mul_assoc, mul_left_comm]
-    exact hidx ▸ NS.IsProof.single_mul F idx (C c * q)
-  · rw [hidx]
-    have hcq := MvPolynomial.totalDegree_C_mul_le c q
-    omega
+  obtain ⟨S, hS⟩ := Multiset.le_iff_exists_add.mp
+    ((Multiset.le_iff_subset (Multiset.coe_nodup.mpr hnd)).mpr hsub : (L₁ : Multiset α) ≤ L₂)
+  have hprod : (L₂.map f).prod = (C c * (S.map f).prod) * ax := by
+    rw [← Multiset.prod_coe, ← Multiset.map_coe, hS, Multiset.map_add, Multiset.prod_add,
+      Multiset.map_coe, Multiset.prod_coe, heq]
+    ring
+  have hqdeg : (S.map f).prod.totalDegree ≤ S.card :=
+    (MvPolynomial.totalDegree_multiset_prod _).trans <|
+      (Multiset.sum_le_card_nsmul _ 1 fun _ hd => by
+        obtain ⟨a, -, rfl⟩ := Multiset.mem_map.mp (by simpa [Multiset.map_map] using hd)
+        exact hf a).trans (by simp)
+  have hcard : L₂.length = L₁.length + S.card := by simpa using congrArg Multiset.card hS
+  have := MvPolynomial.totalDegree_C_mul_le c (S.map f).prod
+  exact hprod ▸ (HasNS.of_mem hmem hdeg).mul_left (C c * (S.map f).prod) (by omega)
+
+private theorem depth_bind_le {α β : Type*}
+    {t : (PFunctor.monomial Q R).FreeM α} {k : α → (PFunctor.monomial Q R).FreeM β} {d₁ d₂ : ℕ}
+    (h₁ : depth t ≤ d₁) (h₂ : ∀ x, depth (k x) ≤ d₂) : depth (t.bind k) ≤ d₁ + d₂ :=
+  (depth_freeMBind_le t k h₂).trans (Nat.add_le_add_right h₁ d₂)
 
 /-- Degree-`≤ 1` branch-factor encoding of a query alphabet `(Q, R)` into `MvPolynomial V K`. -/
 private structure QueryBranchEncoding (Q R V K : Type*) [Fintype R] [CommRing K] where
@@ -486,21 +419,18 @@ private theorem indicatorPoly_bind {γ₁ γ₂ : Type*} [Fintype γ₁] [Decida
     indicatorPoly enc (t.bind k) c =
       ∑ a : γ₁, indicatorPoly enc t a * indicatorPoly enc (k a) c := by
   induction t using PFunctor.FreeM.recOn with
-  | pure out =>
-    simp only [PFunctor.FreeM.bind, indicatorPoly, ite_mul, one_mul, zero_mul,
-      Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+  | pure out => simp [PFunctor.FreeM.bind, indicatorPoly]
   | liftBind q next ih =>
-    simp only [PFunctor.FreeM.bind, indicatorPoly, ih, Finset.mul_sum, Finset.sum_mul]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun a _ => by ring
+    simp only [PFunctor.FreeM.bind, indicatorPoly, ih, Finset.mul_sum, Finset.sum_mul, mul_assoc]
+    exact Finset.sum_comm
 
-private theorem indicatorPoly_map_decide {γ : Type*} [Finite γ] [DecidableEq γ]
+private theorem indicatorPoly_map_decide {γ : Type} [Finite γ] [DecidableEq γ]
     (enc : QueryBranchEncoding Q R V K) (t : (PFunctor.monomial Q R).FreeM γ) (x : γ) :
-    indicatorPoly enc (t.map fun y => decide (y = x)) true = indicatorPoly enc t x := by
+    indicatorPoly enc ((fun y => decide (y = x)) <$> t) true = indicatorPoly enc t x := by
   let _ := Fintype.ofFinite γ
+  change indicatorPoly enc (t.map fun y => decide (y = x)) true = indicatorPoly enc t x
   rw [← PFunctor.FreeM.bind_pure_comp, indicatorPoly_bind]
-  simp only [Function.comp_apply, indicatorPoly_pure, decide_eq_true_eq, mul_ite, mul_one, mul_zero,
-    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  simp [indicatorPoly_pure]
 
 private theorem indicatorPoly_map_pair_left {γ₁ γ₂ : Type*} [DecidableEq γ₁] [DecidableEq γ₂]
     (enc : QueryBranchEncoding Q R V K) (t : (PFunctor.monomial Q R).FreeM γ₂) (b b' : γ₁)
@@ -512,23 +442,18 @@ private theorem indicatorPoly_map_pair_left {γ₁ γ₂ : Type*} [DecidableEq �
     by_cases hb : b = b' <;> by_cases ho : out = y <;>
       simp [PFunctor.FreeM.map, indicatorPoly_pure, hb, ho]
   | liftBind q next ih =>
-    simp only [PFunctor.FreeM.map, indicatorPoly, ih, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun r _ => by ring
+    simp only [PFunctor.FreeM.map, indicatorPoly, ih, Finset.mul_sum, mul_left_comm]
 
 private theorem totalDegree_indicatorPoly_le {γ : Type*} [DecidableEq γ]
     (enc : QueryBranchEncoding Q R V K) (t : (PFunctor.monomial Q R).FreeM γ) (y : γ) :
     (indicatorPoly enc t y).totalDegree ≤ depth t := by
   induction t using PFunctor.FreeM.recOn with
-  | pure out =>
-    simp only [indicatorPoly, depth]
-    split_ifs <;> simp
+  | pure out => by_cases h : out = y <;> simp [indicatorPoly, depth, h]
   | liftBind q next ih =>
-    refine MvPolynomial.totalDegree_finsetSum_le fun r _ => ?_
-    have hm := MvPolynomial.totalDegree_mul (enc.factor q r) (indicatorPoly enc (next r) y)
-    have hf := enc.totalDegree_factor_le q r
-    have hih := ih r
-    have hlt := depth_cont_lt (P := PFunctor.monomial Q R) q next r
-    omega
+    exact MvPolynomial.totalDegree_finsetSum_le fun r _ =>
+      (MvPolynomial.totalDegree_mul ..).trans <|
+        (Nat.add_le_add (enc.totalDegree_factor_le q r) (ih r)).trans
+          (Nat.add_comm 1 _ ▸ depth_cont_lt (P := PFunctor.monomial Q R) q next r)
 
 private theorem one_sub_sum_indicatorPoly_ns {γ : Type*} [Fintype γ] [DecidableEq γ]
     (enc : QueryBranchEncoding Q R V K) {F : List (MvPolynomial V K)}
@@ -538,19 +463,17 @@ private theorem one_sub_sum_indicatorPoly_ns {γ : Type*} [Fintype γ] [Decidabl
   induction t using PFunctor.FreeM.recOn with
   | pure out => simpa [indicatorPoly_pure] using HasNS.zero F 0
   | liftBind q next ih =>
-    have hsum_eq : 1 - ∑ y : γ, indicatorPoly enc (.liftBind q next) y =
+    rw [show 1 - ∑ y : γ, indicatorPoly enc (.liftBind q next) y =
         (1 - ∑ r : R, enc.factor q r) +
-          ∑ r : R, enc.factor q r * (1 - ∑ y : γ, indicatorPoly enc (next r) y) := by
+          ∑ r : R, enc.factor q r * (1 - ∑ y : γ, indicatorPoly enc (next r) y) by
       simp only [indicatorPoly]
       rw [Finset.sum_comm]
       simp_rw [← Finset.mul_sum, mul_sub, mul_one, Finset.sum_sub_distrib]
-      ring
-    rw [hsum_eq]
-    refine (hstep q).mono (by simp [depth]) |>.add (HasNS.sum Finset.univ fun r _ =>
-      (ih r).mul_left (enc.factor q r) ?_)
-    have hf := enc.totalDegree_factor_le q r
-    have hlt := depth_cont_lt (P := PFunctor.monomial Q R) q next r
-    omega
+      ring]
+    exact ((hstep q).mono (by simp [depth])).add <| HasNS.sum Finset.univ fun r _ =>
+      (ih r).mul_left (enc.factor q r) <|
+        (Nat.add_le_add_left (enc.totalDegree_factor_le q r) _).trans
+          (depth_cont_lt (P := PFunctor.monomial Q R) q next r)
 
 private theorem sum_indicatorPoly_eq_one {γ : Type*} [Fintype γ] [DecidableEq γ]
     (enc : QueryBranchEncoding Q R V K) (hsum : ∀ q, ∑ r : R, enc.factor q r = 1)
@@ -563,34 +486,26 @@ private theorem sum_indicatorPoly_eq_one {γ : Type*} [Fintype γ] [DecidableEq 
     rw [Finset.sum_comm]
     simp_rw [← Finset.mul_sum, ih, mul_one, hsum]
 
-private theorem indicatorPoly_eq_zero_of_notMem_leaves {γ : Type*} [DecidableEq γ]
-    (enc : QueryBranchEncoding Q R V K) (t : (PFunctor.monomial Q R).FreeM γ) (c : γ)
-    (hc : c ∉ leaves t) : indicatorPoly enc t c = 0 := by
-  induction t using PFunctor.FreeM.recOn with
-  | pure out =>
-    have hne : out ≠ c := fun h => hc (by simp [leaves, h])
-    simp [indicatorPoly_pure, hne]
-  | liftBind q next ih =>
-    exact Finset.sum_eq_zero fun r _ => by
-      rw [ih r fun h => hc (Finset.mem_biUnion.mpr ⟨r, Finset.mem_univ r, h⟩), mul_zero]
-
 private theorem sum_leaves_indicatorPoly_eq_one {γ : Type*} [DecidableEq γ]
     (enc : QueryBranchEncoding Q R V K) (hsum : ∀ q, ∑ r : R, enc.factor q r = 1)
     (t : (PFunctor.monomial Q R).FreeM γ) :
     ∑ c ∈ leaves t, indicatorPoly enc t c = 1 := by
+  have hzero (t : (PFunctor.monomial Q R).FreeM γ) (c : γ) (hc : c ∉ leaves t) :
+      indicatorPoly enc t c = 0 := by
+    induction t using PFunctor.FreeM.recOn with
+    | pure out => simp [indicatorPoly_pure, show out ≠ c from fun h => hc (by simp [leaves, h])]
+    | liftBind q next ih =>
+      exact Finset.sum_eq_zero fun r _ => by
+        rw [ih r fun h => hc (Finset.mem_biUnion.mpr ⟨r, Finset.mem_univ r, h⟩), mul_zero]
   induction t using PFunctor.FreeM.recOn with
   | pure out => simp [leaves, indicatorPoly_pure]
   | liftBind q next ih =>
-    have hsub : ∀ r : R, ∑ c ∈ leaves (PFunctor.FreeM.liftBind (P := PFunctor.monomial Q R) q next),
-        indicatorPoly enc (next r) c = 1 := fun r => by
-      rw [← ih r, leaves_liftBind]
-      symm
-      exact Finset.sum_subset (Finset.subset_biUnion_of_mem (fun r' => leaves (next r'))
-        (Finset.mem_univ r)) fun c _ hc =>
-        indicatorPoly_eq_zero_of_notMem_leaves enc (next r) c hc
     simp only [indicatorPoly]
     rw [Finset.sum_comm]
-    simp_rw [← Finset.mul_sum, hsub, mul_one, hsum]
+    refine (Finset.sum_congr rfl fun r _ => ?_).trans (hsum q)
+    rw [← Finset.mul_sum, ← Finset.sum_subset (leaves_liftBind (P := PFunctor.monomial Q R) q next ▸
+      Finset.subset_biUnion_of_mem (fun r' => leaves (next r')) (Finset.mem_univ r))
+      fun c _ => hzero (next r) c, ih r, mul_one]
 
 private theorem exists_ns_prod_mul_indicatorPoly {γ : Type*} [DecidableEq γ]
     (enc : QueryBranchEncoding Q R V K) {F : List (MvPolynomial V K)}
@@ -608,20 +523,19 @@ private theorem exists_ns_prod_mul_indicatorPoly {γ : Type*} [DecidableEq γ]
   | pure out =>
     intro S hlen hsound
     by_cases hout : out = y
-    · subst hout
-      simp only [indicatorPoly, ↓reduceIte, mul_one, depth, add_zero] at hlen ⊢
-      exact hleaf S hlen fun f hf => hsound f hf rfl
+    · simpa [indicatorPoly, hout] using
+        hleaf S (by simpa [depth] using hlen) fun f hf => hsound f hf hout
     · simpa [indicatorPoly_pure, hout] using HasNS.zero F (S.length + 0)
   | liftBind q next ih =>
     intro S hlen hsound
     rw [indicatorPoly, Finset.mul_sum]
     refine HasNS.sum Finset.univ fun r _ => ?_
     have hlt := depth_cont_lt (P := PFunctor.monomial Q R) q next r
-    have hbr := ih r ((q, r) :: S) (by simp only [List.length_cons]; omega)
-      fun f hf hev => hsound f (fun p hp => hf p (List.mem_cons_of_mem _ hp))
-        (by rw [PFunctor.FreeM.eval_liftBind, hf (q, r) (List.mem_cons_self ..)]; exact hev)
-    refine (hbr.mono (by simp only [List.length_cons]; omega)).imp fun P ⟨hP, hPd⟩ => ⟨?_, hPd⟩
-    simpa only [List.map_cons, List.prod_cons, mul_assoc, mul_left_comm] using hP
+    simpa only [List.map_cons, List.prod_cons, mul_assoc, mul_left_comm] using
+      (ih r ((q, r) :: S) (by simp only [List.length_cons]; omega) fun f hf hev =>
+        hsound f (fun p hp => hf p (List.mem_cons_of_mem _ hp))
+          (by rwa [PFunctor.FreeM.eval_liftBind, hf (q, r) List.mem_cons_self])).mono
+        (by simp only [List.length_cons]; omega)
 
 end IndicatorInfrastructure
 
@@ -658,36 +572,21 @@ private theorem depth_ppadHasInTree_le {Sol : Type} {Problem : (Q → R) → Sol
   dsimp only [ppadHasInTree]
   split_ifs
   · simp [depth]
-  · have hp := red.pred_depth v
-    have hb := depth_freeMBind_le (red.pred v)
-      (fun u => if u = v then .pure false else (red.succ u).map fun w => decide (w = v))
-      (d₂ := d) fun u => by split_ifs <;> simp [depth, red.succ_depth]
-    omega
+  · exact Nat.two_mul d ▸ depth_bind_le (red.pred_depth v) fun _ => by
+      split_ifs <;> simp [depth, red.succ_depth]
 
 private theorem depth_ppadHasOutTree_le {Sol : Type} {Problem : (Q → R) → Sol → Prop} {d : ℕ}
     (red : BlackBoxPPADReduction Q R Sol Problem d) (v : Fin red.numVerts) :
-    depth (ppadHasOutTree red v) ≤ 2 * d := by
-  have hs := red.succ_depth v
-  have hb := depth_freeMBind_le (red.succ v)
-    (fun w => if w = v ∨ w = ⟨0, red.numVerts_pos⟩ then .pure false
-      else (red.pred w).map fun u => decide (u = v))
-    (d₂ := d) fun w => by split_ifs <;> simp [depth, red.pred_depth]
-  dsimp only [ppadHasOutTree]
-  omega
+    depth (ppadHasOutTree red v) ≤ 2 * d :=
+  Nat.two_mul d ▸ depth_bind_le (red.succ_depth v) fun _ => by
+    split_ifs <;> simp [depth, red.pred_depth]
 
 private theorem depth_ppadJointTree_le {Sol : Type} {Problem : (Q → R) → Sol → Prop} {d : ℕ}
     (red : BlackBoxPPADReduction Q R Sol Problem d) (v : Fin red.numVerts) :
-    depth (ppadJointTree red v) ≤ 5 * d := by
-  have h1 := depth_ppadHasInTree_le red v
-  have h2 := depth_ppadHasOutTree_le red v
-  have h4 := depth_freeMBind_le (ppadHasInTree red v)
-    (fun bi => (ppadHasOutTree red v).bind fun bo => (red.decode v).map fun s => ((bi, bo), s))
-    (d₂ := 3 * d) fun bi =>
-      (depth_freeMBind_le (ppadHasOutTree red v)
-        (fun bo => (red.decode v).map fun s => ((bi, bo), s))
-        (d₂ := d) fun _ => by simp [red.decode_depth]).trans (by omega)
-  dsimp only [ppadJointTree]
-  omega
+    depth (ppadJointTree red v) ≤ 5 * d :=
+  (depth_bind_le (depth_ppadHasInTree_le red v) fun _ =>
+    depth_bind_le (depth_ppadHasOutTree_le red v) fun _ =>
+      (depth_freeMMap ..).le.trans (red.decode_depth v)).trans (by omega)
 
 private theorem ppadJointTree_sound {Sol : Type} {Problem : (Q → R) → Sol → Prop} {d : ℕ}
     (red : BlackBoxPPADReduction Q R Sol Problem d) (v : Fin red.numVerts) (bi bo : Bool)
@@ -696,39 +595,25 @@ private theorem ppadJointTree_sound {Sol : Type} {Problem : (Q → R) → Sol �
       (v ≠ ⟨0, red.numVerts_pos⟩ ∧ bi ≠ bo))
     (f : Q → R) (hev : PFunctor.FreeM.eval f (ppadJointTree red v) = ((bi, bo), a)) :
     Problem f a := by
-  let v₀ : Fin red.numVerts := ⟨0, red.numVerts_pos⟩
   simp only [ppadJointTree, PFunctor.FreeM.eval_freeMBind, PFunctor.FreeM.eval_freeMMap,
     Prod.mk.injEq] at hev
-  obtain ⟨⟨hbi, hbo⟩, ha_eq⟩ := hev
-  rw [← ha_eq]
-  refine red.sound f v ?_
-  have hin_iff : PFunctor.FreeM.eval f (ppadHasInTree red v) = true ↔
-      v ≠ v₀ ∧ PFunctor.FreeM.eval f (red.pred v) ≠ v ∧
+  obtain ⟨⟨hbi, hbo⟩, rfl⟩ := hev
+  have hin : PFunctor.FreeM.eval f (ppadHasInTree red v) = true ↔
+      v ≠ ⟨0, red.numVerts_pos⟩ ∧ PFunctor.FreeM.eval f (red.pred v) ≠ v ∧
         PFunctor.FreeM.eval f (red.succ (PFunctor.FreeM.eval f (red.pred v))) = v := by
-    dsimp only [ppadHasInTree]
-    split_ifs with hv
-    · simp [v₀, hv]
-    · simp only [v₀, hv, PFunctor.FreeM.eval_freeMBind, ne_eq, not_false_eq_true, true_and]
-      by_cases hp : PFunctor.FreeM.eval f (red.pred v) = v <;> simp [hp]
-  have hout_iff : PFunctor.FreeM.eval f (ppadHasOutTree red v) = true ↔
-      PFunctor.FreeM.eval f (red.succ v) ≠ v ∧ PFunctor.FreeM.eval f (red.succ v) ≠ v₀ ∧
+    by_cases hv : v = ⟨0, red.numVerts_pos⟩ <;>
+      by_cases hp : PFunctor.FreeM.eval f (red.pred v) = v <;> simp [ppadHasInTree, hv, hp]
+  have hout : PFunctor.FreeM.eval f (ppadHasOutTree red v) = true ↔
+      PFunctor.FreeM.eval f (red.succ v) ≠ v ∧
+        PFunctor.FreeM.eval f (red.succ v) ≠ ⟨0, red.numVerts_pos⟩ ∧
         PFunctor.FreeM.eval f (red.pred (PFunctor.FreeM.eval f (red.succ v))) = v := by
-    dsimp only [ppadHasOutTree]
-    simp only [PFunctor.FreeM.eval_freeMBind]
-    by_cases hs : PFunctor.FreeM.eval f (red.succ v) = v ∨ PFunctor.FreeM.eval f (red.succ v) = v₀
-    · rcases hs with h | h <;> simp [v₀, h]
-    · push Not at hs
-      simp [v₀, hs.1, hs.2]
-  rcases hcond with ⟨hv, rfl, rfl⟩ | ⟨hv, hne⟩
-  · exact Or.inl ⟨hv, fun hout => Bool.false_ne_true (hbo ▸ hout_iff.mpr hout)⟩
-  · refine Or.inr ⟨hv, fun heq => hne ?_⟩
-    rw [← hbi, ← hbo]
-    cases h1 : PFunctor.FreeM.eval f (ppadHasInTree red v) <;>
-      cases h2 : PFunctor.FreeM.eval f (ppadHasOutTree red v)
-    · rfl
-    · exact absurd (hin_iff.mpr (heq.mpr (hout_iff.mp h2))) (by simp [h1])
-    · exact absurd (hout_iff.mpr (heq.mp (hin_iff.mp h1))) (by simp [h2])
-    · rfl
+    by_cases h1 : PFunctor.FreeM.eval f (red.succ v) = v <;>
+      by_cases h2 : PFunctor.FreeM.eval f (red.succ v) = ⟨0, red.numVerts_pos⟩ <;>
+      simp [ppadHasOutTree, h1, h2]
+  refine red.sound f v ?_
+  dsimp only
+  rw [← hin, ← hout, hbi, hbo]
+  cases bi <;> cases bo <;> simp_all
 
 /-- Flow-telescoping reduction: if every end-of-line solution leaf `((bi, bo), a)` of the
 depth-`≤ 5d` joint tree `ppadJointTree red v` has a degree-`≤ 5d` NS proof from `F`, then `F` has a
@@ -746,87 +631,61 @@ private theorem ppad_ns_refutation_of_joint_leaves {Sol : Type} [Finite Sol] [De
   classical
   let _ := Fintype.ofFinite Sol
   let v₀ : Fin red.numVerts := ⟨0, red.numVerts_pos⟩
-  let E' (a b : Fin red.numVerts) : MvPolynomial V K :=
-    if a ≠ b ∧ b ≠ v₀ then
-      indicatorPoly enc (red.succ a) b * indicatorPoly enc (red.pred b) a
-    else 0
-  let defect (v : Fin red.numVerts) : MvPolynomial V K :=
-    (if v = v₀ then 1 else 0) + ∑ u : Fin red.numVerts, E' u v - ∑ w : Fin red.numVerts, E' v w
-  have hsum_defect : ∑ v : Fin red.numVerts, defect v = 1 := by
+  let I {γ : Type} [DecidableEq γ] := indicatorPoly enc (γ := γ)
+  let E' a b : MvPolynomial V K :=
+    if a ≠ b ∧ b ≠ v₀ then I (red.succ a) b * I (red.pred b) a else 0
+  let defect v : MvPolynomial V K := (if v = v₀ then 1 else 0) + ∑ u, E' u v - ∑ w, E' v w
+  rw [NS.RefutableInDegree, ← show ∑ v, defect v = 1 by
     simp only [defect, Finset.sum_sub_distrib, Finset.sum_add_distrib, Finset.sum_ite_eq',
       Finset.mem_univ, ↓reduceIte]
-    rw [Finset.sum_comm (f := fun v u => E' u v), add_sub_cancel_right]
-  rw [NS.RefutableInDegree, ← hsum_defect]
+    rw [Finset.sum_comm (f := fun v u => E' u v), add_sub_cancel_right]]
   refine HasNS.sum Finset.univ fun v _ => ?_
-  let inT := ppadHasInTree red v
-  let outT := ppadHasOutTree red v
-  have hind_out : indicatorPoly enc outT true = ∑ w : Fin red.numVerts, E' v w := by
-    dsimp only [outT, ppadHasOutTree]
-    rw [indicatorPoly_bind]
-    refine Finset.sum_congr rfl fun w _ => ?_
-    dsimp only [E', v₀]
-    by_cases hw : w = v ∨ w = ⟨0, red.numVerts_pos⟩
-    · rw [ite_eq_left hw, ite_eq_right (show ¬ (v ≠ w ∧ w ≠ ⟨0, red.numVerts_pos⟩) by tauto)]
-      simp [indicatorPoly_pure]
-    · rw [ite_eq_right hw, ite_eq_left (show v ≠ w ∧ w ≠ ⟨0, red.numVerts_pos⟩ by tauto),
-        indicatorPoly_map_decide]
-  have hind_in : indicatorPoly enc inT true = ∑ u : Fin red.numVerts, E' u v := by
-    dsimp only [inT, ppadHasInTree]
-    by_cases hv : v = v₀
+  let pI := I (ppadHasInTree red v)
+  let pO := I (ppadHasOutTree red v)
+  have hind_out : pO true = ∑ w, E' v w :=
+    (indicatorPoly_bind ..).trans <| Finset.sum_congr rfl fun w _ => by
+      by_cases h1 : w = v <;> by_cases h2 : w = v₀ <;>
+        simp [E', I, v₀, h1, h2, Ne.symm, indicatorPoly_pure, indicatorPoly_map_decide]
+  have hind_in : pI true = ∑ u, E' u v := by
+    dsimp only [pI, I, ppadHasInTree]
+    split_ifs with hv
     · simp [E', hv, v₀, indicatorPoly_pure]
-    · rw [ite_eq_right hv, indicatorPoly_bind]
-      refine Finset.sum_congr rfl fun u _ => ?_
-      by_cases hu : u = v
-      · simp [E', hu, indicatorPoly_pure]
-      · simp only [E', hu, hv, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
-        rw [indicatorPoly_map_decide, mul_comm]
-  have hjoint (bi bo : Bool) (a : Sol) :
-      indicatorPoly enc (ppadJointTree red v) ((bi, bo), a) =
-        indicatorPoly enc inT bi * indicatorPoly enc outT bo *
-          indicatorPoly enc (red.decode v) a := by
-    simp only [ppadJointTree, inT, outT, indicatorPoly_bind, indicatorPoly_map_pair_left,
+    · exact (indicatorPoly_bind ..).trans <| Finset.sum_congr rfl fun u _ => by
+        by_cases hu : u = v <;>
+          simp [E', I, hu, hv, v₀, indicatorPoly_pure, indicatorPoly_map_decide, mul_comm]
+  have hjoint bi bo a : I (ppadJointTree red v) ((bi, bo), a) =
+      pI bi * pO bo * I (red.decode v) a := by
+    simp only [ppadJointTree, pI, pO, I, indicatorPoly_bind, indicatorPoly_map_pair_left,
       Prod.mk.injEq, Fintype.sum_bool]
     cases bi <;> cases bo <;> simp [mul_assoc]
-  have hPs := (one_sub_sum_indicatorPoly_ns enc hstep (red.decode v)).mono (red.decode_depth v)
-  have hPi := (one_sub_sum_indicatorPoly_ns enc hstep inT).mono (depth_ppadHasInTree_le red v)
-  have hPo := (one_sub_sum_indicatorPoly_ns enc hstep outT).mono (depth_ppadHasOutTree_le red v)
-  have hpair (bi bo : Bool)
-      (hc : (v = v₀ ∧ bi = false ∧ bo = false) ∨ (v ≠ v₀ ∧ bi ≠ bo)) :
-      HasNS F (5 * d) (indicatorPoly enc inT bi * indicatorPoly enc outT bo) := by
-    let c := indicatorPoly enc inT bi * indicatorPoly enc outT bo
-    have hcdeg : c.totalDegree ≤ 4 * d := (MvPolynomial.totalDegree_mul _ _).trans <|
-      (Nat.add_le_add
-        ((totalDegree_indicatorPoly_le enc inT bi).trans (depth_ppadHasInTree_le red v))
-        ((totalDegree_indicatorPoly_le enc outT bo).trans (depth_ppadHasOutTree_le red v))).trans
-        (by omega)
-    have hid : c = c * (1 - ∑ a : Sol, indicatorPoly enc (red.decode v) a) +
-        ∑ a : Sol, indicatorPoly enc (ppadJointTree red v) ((bi, bo), a) := by
-      simp_rw [hjoint, ← Finset.mul_sum]; ring
-    change HasNS F (5 * d) c
-    rw [hid]
-    exact (hPs.mul_left c (by omega)).add (HasNS.sum Finset.univ fun a _ => hleaf v bi bo a hc)
+  have hPo := (one_sub_sum_indicatorPoly_ns enc hstep _).mono (depth_ppadHasOutTree_le red v)
+  have hdegI b := (totalDegree_indicatorPoly_le enc _ b).trans (depth_ppadHasInTree_le red v)
+  have hdegO b := (totalDegree_indicatorPoly_le enc _ b).trans (depth_ppadHasOutTree_le red v)
+  have hpair bi bo (hc : (v = v₀ ∧ bi = false ∧ bo = false) ∨ (v ≠ v₀ ∧ bi ≠ bo)) :
+      HasNS F (5 * d) (pI bi * pO bo) := by
+    rw [show pI bi * pO bo = (pI bi * pO bo) * (1 - ∑ a : Sol, I (red.decode v) a) +
+        ∑ a : Sol, I (ppadJointTree red v) ((bi, bo), a) by
+      simp_rw [hjoint, ← Finset.mul_sum]
+      ring]
+    have := (totalDegree_mul (pI bi) (pO bo)).trans (Nat.add_le_add (hdegI bi) (hdegO bo))
+    exact (((one_sub_sum_indicatorPoly_ns enc hstep _).mono (red.decode_depth v)).mul_left
+      (pI bi * pO bo) (by omega)).add (HasNS.sum Finset.univ fun a _ => hleaf v bi bo a hc)
   by_cases hv : v = v₀
-  · have hin0 : indicatorPoly enc inT false = 1 := by
-      simp [inT, ppadHasInTree, hv, v₀, indicatorPoly_pure]
-    have hdef : defect v = (1 - ∑ b : Bool, indicatorPoly enc outT b) +
-        indicatorPoly enc inT false * indicatorPoly enc outT false := by
+  · rw [show defect v = (1 - ∑ b : Bool, pO b) + pI false * pO false by
       simp only [defect, hv, ↓reduceIte, hind_out, E', ne_eq, not_true_eq_false, and_false,
-        Finset.sum_const_zero, add_zero, Fintype.sum_bool, hin0, one_mul]; ring
-    rw [hdef]
+        Finset.sum_const_zero, add_zero, Fintype.sum_bool, pI, I, ppadHasInTree, v₀,
+        indicatorPoly, one_mul]
+      ring]
     exact (hPo.mono (by omega)).add (hpair false false (Or.inl ⟨hv, rfl, rfl⟩))
-  · let it := indicatorPoly enc inT true
-    let ot := indicatorPoly enc outT true
-    have hdef : defect v = it * (1 - ∑ b : Bool, indicatorPoly enc outT b) +
-        (-ot) * (1 - ∑ b : Bool, indicatorPoly enc inT b) +
-        (it * indicatorPoly enc outT false + (-1) * (indicatorPoly enc inT false * ot)) := by
-      simp only [defect, hv, ↓reduceIte, zero_add, hind_in, hind_out, Fintype.sum_bool, it, ot]
-      ring
-    have dit : it.totalDegree ≤ 2 * d :=
-      (totalDegree_indicatorPoly_le enc inT true).trans (depth_ppadHasInTree_le red v)
-    have dot : (-ot).totalDegree ≤ 2 * d := (MvPolynomial.totalDegree_neg ot).le.trans
-      ((totalDegree_indicatorPoly_le enc outT true).trans (depth_ppadHasOutTree_le red v))
-    rw [hdef]
-    exact ((hPo.mul_left it (by omega)).add (hPi.mul_left (-ot) (by omega))).add
+  · rw [show defect v = pI true * (1 - ∑ b : Bool, pO b) + (-pO true) * (1 - ∑ b : Bool, pI b) +
+        (pI true * pO false + (-1) * (pI false * pO true)) by
+      simp only [defect, hv, ↓reduceIte, zero_add, hind_in, hind_out, Fintype.sum_bool]
+      ring]
+    have : (-pO true).totalDegree ≤ 2 * d := (totalDegree_neg _).le.trans (hdegO true)
+    have : (pI true).totalDegree ≤ 2 * d := hdegI true
+    exact ((hPo.mul_left (pI true) (by omega)).add
+      (((one_sub_sum_indicatorPoly_ns enc hstep (ppadHasInTree red v)).mono
+        (depth_ppadHasInTree_le red v)).mul_left (-pO true) (by omega))).add
       ((hpair true false (Or.inr ⟨hv, by decide⟩)).add
         ((hpair false true (Or.inr ⟨hv, by decide⟩)).mul_left (-1) (by simp)))
 
@@ -849,17 +708,16 @@ private noncomputable def lonelyBranchEncoding (m : ℕ) (R : Type*) [CommRing R
 private theorem one_sub_sum_lonelyBranchEncoding (u : Fin (2 * m + 1)) :
     1 - ∑ r : Fin (2 * m + 1), (lonelyBranchEncoding m R).factor u r = lonelyVertexPoly u := by
   classical
-  rw [lonelyVertexPoly]; congr 1
-  rw [← Finset.sum_erase_add _ _ (Finset.mem_univ u)]
+  rw [lonelyVertexPoly]
+  refine congrArg (1 - ·) ((Finset.sum_erase_add _ _ (Finset.mem_univ u)).symm.trans ?_)
   simp only [lonelyBranchEncoding, ↓reduceDIte, add_zero]
-  refine Finset.sum_bij (fun r hr => lonelyEdge u r (Finset.mem_erase.mp hr).1.symm)
-    (fun r hr => lonelyEdge_mem_incidentEdges (Finset.mem_erase.mp hr).1.symm)
-    (fun r₁ _ r₂ h₂ heq => (Sym2.eq_iff.mp (congrArg Subtype.val heq)).elim (fun h => h.2)
-      (fun h => absurd h.1 (Finset.mem_erase.mp h₂).1.symm))
+  exact Finset.sum_bij (fun r hr => lonelyEdge u r (Finset.mem_erase.mp hr).1.symm)
+    (fun _ hr => lonelyEdge_mem_incidentEdges (Finset.mem_erase.mp hr).1.symm)
+    (fun _ _ _ _ heq => Sym2.congr_right.mp (congrArg Subtype.val heq))
     (fun e he => let hu := mem_incidentEdges.mp he
       ⟨hu.other, Finset.mem_erase.mpr ⟨Sym2.other_ne e.property hu, Finset.mem_univ _⟩,
         Subtype.ext (Sym2.other_spec hu)⟩)
-    (fun r hr => by simp [(Finset.mem_erase.mp hr).1.symm])
+    (fun _ hr => by simp [(Finset.mem_erase.mp hr).1.symm])
 
 /-- Convert a matching `M` on $K_{2m+1}$ into a total involution partner oracle. -/
 private noncomputable def matchingInvolution (M : Finset (LonelyVar m)) :
@@ -874,22 +732,9 @@ private theorem matchingInvolution_edge {M : Finset (LonelyVar m)} (hM : IsMatch
   have hex : ∃ e' ∈ M, u ∈ e'.val := ⟨e, he, hu⟩
   simp only [matchingInvolution, hex, ↓reduceDIte]
   have heq : hex.choose = e := hM hex.choose hex.choose_spec.1 e he u hex.choose_spec.2 hu
-  have hs1 : s(u, (hex.choose_spec.2).other) = e.val := heq ▸ Sym2.other_spec hex.choose_spec.2
-  have hpair : s(u, (hex.choose_spec.2).other) = s(u, hu.other) :=
-    hs1.trans (Sym2.other_spec hu).symm
-  exact (Sym2.eq_iff.mp hpair).elim (fun h => h.2)
-    (fun h => absurd h.1.symm (Sym2.other_ne e.property hu))
-
-private theorem matchingInvolution_not_lonely {M : Finset (LonelyVar m)} (hM : IsMatching M)
-    {a : Fin (2 * m + 1)} (ha : a ∈ coveredVerts M) :
-    ¬ lonelyQueryProblem m (matchingInvolution M) a := by
-  obtain ⟨e, he, hae⟩ := mem_coveredVerts.mp ha
-  have hfa : matchingInvolution M a = hae.other := matchingInvolution_edge hM he hae
-  have hffa : matchingInvolution M hae.other = a := by
-    rw [matchingInvolution_edge hM he (Sym2.other_mem hae), Sym2.other_invol hae]
-  rintro (h1 | h2)
-  · exact Sym2.other_ne e.property hae (hfa.symm.trans h1)
-  · exact h2 (by rw [hfa, hffa])
+  exact Sym2.congr_right.mp
+    ((show s(u, (hex.choose_spec.2).other) = e.val from
+      heq ▸ Sym2.other_spec hex.choose_spec.2).trans (Sym2.other_spec hu).symm)
 
 private theorem exists_matching_extend_cover {M : Finset (LonelyVar m)} (hM : IsMatching M)
     (hcard : M.card < m) (a : Fin (2 * m + 1)) :
@@ -899,16 +744,14 @@ private theorem exists_matching_extend_cover {M : Finset (LonelyVar m)} (hM : Is
   · exact ⟨M, hM, Finset.Subset.refl M, ha⟩
   · have hfree : ((Finset.univ \ coveredVerts M).erase a).card = 2 * (m - M.card) := by
       finset_card [card_coveredVerts_of_isMatching hM]
-    obtain ⟨b, hb⟩ := Finset.card_pos.mp (show 0 < ((Finset.univ \ coveredVerts M).erase a).card by
-      omega)
-    have hba : b ≠ a := (Finset.mem_erase.mp hb).1
-    have hb_not : b ∉ coveredVerts M := (Finset.mem_sdiff.mp (Finset.mem_erase.mp hb).2).2
-    let e : LonelyVar m := lonelyEdge a b hba.symm
-    have heu : a ∈ e.val := Sym2.mem_mk_left a b
-    have hoth : heu.other = b :=
-      (Sym2.eq_iff.mp (Sym2.other_spec heu)).elim (fun h => h.2) (fun h => absurd h.1 hba.symm)
-    exact ⟨insert e M, (isMatching_insert_iff hM ha heu).mpr (hoth ▸ hb_not),
-      Finset.subset_insert _ _, mem_coveredVerts.mpr ⟨e, Finset.mem_insert_self _ _, heu⟩⟩
+    obtain ⟨b, hb⟩ :=
+      Finset.card_pos.mp (by omega : 0 < ((Finset.univ \ coveredVerts M).erase a).card)
+    obtain ⟨hba, hb_sdiff⟩ := Finset.mem_erase.mp hb
+    have heu : a ∈ (lonelyEdge a b hba.symm).val := Sym2.mem_mk_left a b
+    exact ⟨insert (lonelyEdge a b hba.symm) M,
+      (isMatching_insert_iff hM ha heu).mpr
+        ((Sym2.congr_right.mp (Sym2.other_spec heu)).symm ▸ (Finset.mem_sdiff.mp hb_sdiff).2),
+      Finset.subset_insert _ _, mem_coveredVerts.mpr ⟨_, Finset.mem_insert_self _ _, heu⟩⟩
 
 private theorem lonely_leaf_ns (hm : 0 < m) (a : Fin (2 * m + 1))
     (S : List (Fin (2 * m + 1) × Fin (2 * m + 1))) (hlen : S.length ≤ m - 1)
@@ -916,43 +759,37 @@ private theorem lonely_leaf_ns (hm : 0 < m) (a : Fin (2 * m + 1))
     HasNS (lonelyPolys m R) S.length
       ((S.map fun p => (lonelyBranchEncoding m R).factor p.1 p.2).prod) := by
   classical
-  let enc := lonelyBranchEncoding m R
   by_cases hdiag : ∃ p ∈ S, p.1 = p.2
   · obtain ⟨p, hp, hpeq⟩ := hdiag
     rw [List.prod_eq_zero (List.mem_map.mpr ⟨p, hp, by simp [lonelyBranchEncoding, hpeq]⟩)]
     exact HasNS.zero _ _
   · push Not at hdiag
-    let toEdge (p : {q // q ∈ S}) : LonelyVar m :=
-      lonelyEdge p.val.1 p.val.2 (hdiag p.val p.property)
+    let toEdge (p : {q // q ∈ S}) := lonelyEdge p.val.1 p.val.2 (hdiag p.val p.property)
     let M : Finset (LonelyVar m) := S.attach.toFinset.image toEdge
     by_cases hM : IsMatching M
     · exfalso
-      have hcard : M.card < m := by
-        have h1 : M.card ≤ S.attach.toFinset.card := Finset.card_image_le
-        have h2 : S.attach.toFinset.card ≤ S.length := by
-          simpa using List.toFinset_card_le S.attach
-        omega
-      obtain ⟨M', hM', hsub, ha'⟩ := exists_matching_extend_cover hM hcard a
-      refine matchingInvolution_not_lonely hM' ha' (hsound (matchingInvolution M') fun p hp => ?_)
-      have heM' : toEdge ⟨p, hp⟩ ∈ M' :=
-        hsub (Finset.mem_image.mpr ⟨⟨p, hp⟩, List.mem_toFinset.mpr (List.mem_attach S _), rfl⟩)
-      have hmem : p.1 ∈ (toEdge ⟨p, hp⟩).val := Sym2.mem_mk_left p.1 p.2
-      rw [matchingInvolution_edge hM' heM' hmem]
-      exact (Sym2.eq_iff.mp (Sym2.other_spec hmem)).elim (fun h => h.2)
-        (fun h => absurd h.1 (hdiag p hp))
-    · unfold IsMatching at hM; push Not at hM
-      obtain ⟨e₁, he₁, e₂, he₂, u, hu₁, hu₂, hne⟩ := hM
-      obtain ⟨⟨p₁, hp₁⟩, _, rfl⟩ := Finset.mem_image.mp he₁
-      obtain ⟨⟨p₂, hp₂⟩, _, rfl⟩ := Finset.mem_image.mp he₂
-      have hpne : p₁ ≠ p₂ := fun h => hne (by subst h; rfl)
-      exact HasNS.of_nodup_subset_mem
-        (fun p : Fin (2 * m + 1) × Fin (2 * m + 1) => enc.factor p.1 p.2)
-        (fun p => enc.totalDegree_factor_le p.1 p.2) (L₁ := [p₁, p₂]) (by simp [hpne])
-        (by intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-            rcases hp with rfl | rfl <;> assumption)
+      obtain ⟨M', hM', hsub, ha'⟩ := exists_matching_extend_cover hM
+        (((Finset.card_image_le.trans (List.toFinset_card_le _)).trans_eq
+          List.length_attach).trans_lt (by omega)) a
+      obtain ⟨e, he, hae⟩ := mem_coveredVerts.mp ha'
+      have hfa := matchingInvolution_edge hM' he hae
+      exact (hsound (matchingInvolution M') fun p hp =>
+        (matchingInvolution_edge hM' (e := toEdge ⟨p, hp⟩)
+          (hsub (Finset.mem_image.mpr ⟨⟨p, hp⟩, by simp, rfl⟩)) (Sym2.mem_mk_left p.1 p.2)).trans
+          (Sym2.congr_right.mp (Sym2.other_spec (Sym2.mem_mk_left p.1 p.2)))).elim
+        (fun h1 => Sym2.other_ne e.property hae (hfa.symm.trans h1)) fun h2 =>
+        h2 (by rw [hfa, matchingInvolution_edge hM' he (Sym2.other_mem hae), Sym2.other_invol hae])
+    · unfold IsMatching at hM
+      push Not at hM
+      obtain ⟨_, he₁, _, he₂, u, hu₁, hu₂, hne⟩ := hM
+      obtain ⟨⟨p₁, hp₁⟩, -, rfl⟩ := Finset.mem_image.mp he₁
+      obtain ⟨⟨p₂, hp₂⟩, -, rfl⟩ := Finset.mem_image.mp he₂
+      exact HasNS.of_nodup_subset_mem (fun p => (lonelyBranchEncoding m R).factor p.1 p.2)
+        (fun p => (lonelyBranchEncoding m R).totalDegree_factor_le p.1 p.2) (L₁ := [p₁, p₂])
+        (by simp [show p₁ ≠ p₂ from fun h => hne (by subst h; rfl)])
+        (fun _ hp => (List.mem_pair.mp hp).elim (· ▸ hp₁) (· ▸ hp₂))
         (lonelyConflict_mem_lonelyPolys (R := R) hne hu₁ hu₂) 1
-        (by simp [enc, lonelyBranchEncoding, toEdge, hdiag p₁ hp₁, hdiag p₂ hp₂])
-        (by total_degree)
+        (by simp [lonelyBranchEncoding, toEdge, hdiag p₁ hp₁, hdiag p₂ hp₂]) (by total_degree)
 
 /-- **Black-box `PPAD^{dt}` to `NS` simulation for `Lonely_{2m+1}`** (following the flow-telescoping
 principle of [GoosKamathRobereSokolov2019, §4.2, Remark 9]): over every commutative ring `R`, any
@@ -963,23 +800,15 @@ theorem ns_refutableInDegree_lonelyPolys_of_ppad {m d : ℕ} (R : Type*) [CommRi
       (lonelyQueryProblem m) d) :
     NS.RefutableInDegree (lonelyPolys m R) (5 * d + 1) := by
   by_cases hsmall : 5 * d < m
-  · have hstep : ∀ u : Fin (2 * m + 1), HasNS (lonelyPolys m R) 1
-        (1 - ∑ r : Fin (2 * m + 1), (lonelyBranchEncoding m R).factor u r) := fun u => by
-      obtain ⟨idx, hidx⟩ := List.get_of_mem (lonelyVertexPoly_mem_lonelyPolys (m := m) (R := R) u)
-      refine ⟨Pi.single idx 1,
-        one_sub_sum_lonelyBranchEncoding (R := R) u ▸ hidx ▸
-          NS.IsProof.single (lonelyPolys m R) idx,
-        (NS.degree_single_le _ idx 1).trans ?_⟩
-      rw [hidx, MvPolynomial.totalDegree_one, add_zero]
-      exact totalDegree_lonelyVertexPoly_le u
-    have h5d : NS.RefutableInDegree (lonelyPolys m R) (5 * d) := by
-      refine ppad_ns_refutation_of_joint_leaves (lonelyBranchEncoding m R) hstep red
-        fun v bi bo a hcond => ?_
-      have hdepth := depth_ppadJointTree_le red v
-      simpa using (exists_ns_prod_mul_indicatorPoly (lonelyBranchEncoding m R)
-        (lonely_leaf_ns (by omega) a) (ppadJointTree red v) [] (by simp; omega)
-        (fun f _ hev => ppadJointTree_sound red v bi bo a hcond f hev)).mono (by simpa using hdepth)
-    exact h5d.mono (List.Subset.refl _) (by omega)
+  · exact (ppad_ns_refutation_of_joint_leaves (lonelyBranchEncoding m R)
+      (fun u => one_sub_sum_lonelyBranchEncoding (R := R) u ▸
+        HasNS.of_mem (lonelyVertexPoly_mem_lonelyPolys u) (totalDegree_lonelyVertexPoly_le u))
+      red fun v bi bo a hcond => by
+        simpa using (exists_ns_prod_mul_indicatorPoly (lonelyBranchEncoding m R)
+          (lonely_leaf_ns (by omega) a) (ppadJointTree red v) []
+          (by simpa using (depth_ppadJointTree_le red v).trans (by omega))
+          (fun f _ hev => ppadJointTree_sound red v bi bo a hcond f hev)).mono
+          (by simpa using depth_ppadJointTree_le red v)).mono (List.Subset.refl _) (by omega)
   · exact (NS.refutableInDegree_lonelyPolys m R).mono (List.Subset.refl _) (by omega)
 
 /-- **Linear `PPAD^{dt}` lower bound for `Lonely_{2m+1}`**: every black-box `PPAD` reduction of
@@ -989,13 +818,11 @@ witnesses `PPA^{dt} ⊄ PPAD^{dt}` together with `exists_blackBoxPPAReduction_lo
 [BeameEtAl1998, §3.1, Theorem 3] for the type-2 non-reducibility of `LONELY` to `PIGEON`). -/
 theorem lonely_ppad_depth_lower_bound {m d : ℕ}
     (red : BlackBoxPPADReduction (Fin (2 * m + 1)) (Fin (2 * m + 1)) (Fin (2 * m + 1))
-      (lonelyQueryProblem m) d) : m ≤ 5 * d := by
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · exact Nat.zero_le _
-  · have href := ns_refutableInDegree_lonelyPolys_of_ppad ℚ red
-    have hfac : ((2 ^ m * m.factorial : ℕ) : ℚ) ≠ 0 := by positivity
-    have hge := (NS.refutableInDegree_lonelyPolys_iff hm hfac).mp href
-    omega
+      (lonelyQueryProblem m) d) : m ≤ 5 * d :=
+  (Nat.eq_zero_or_pos m).elim (· ▸ Nat.zero_le _) fun hm =>
+    Nat.le_of_succ_le_succ <| (NS.refutableInDegree_lonelyPolys_iff hm
+      (by positivity : ((2 ^ m * m.factorial : ℕ) : ℚ) ≠ 0)).mp
+      (ns_refutableInDegree_lonelyPolys_of_ppad ℚ red)
 
 /-- **Depth-`1` black-box `PPA` upper bound for `Lonely_{2m+1}`**: `lonelyQueryProblem m` admits a
 depth-`1` black-box `PPA` reduction on `2 * (2 * m + 1)` vertices, witnessing `PPA^{dt} ⊄ PPAD^{dt}`
@@ -1003,84 +830,44 @@ together with `lonely_ppad_depth_lower_bound`. -/
 theorem exists_blackBoxPPAReduction_lonely (m : ℕ) :
     ∃ red : BlackBoxPPAReduction (Fin (2 * m + 1)) (Fin (2 * m + 1)) (Fin (2 * m + 1))
       (lonelyQueryProblem m) 1, red.numVerts = 2 * (2 * m + 1) := by
-  let flipPair (u : Fin (2 * m + 1)) : Fin (2 * m + 1) :=
-    if h : u.val = 0 then u else ⟨2 * m + 1 - u.val, by omega⟩
-  have hflip_invol (u : Fin (2 * m + 1)) : flipPair (flipPair u) = u := by
-    by_cases h : u.val = 0
-    · simp only [flipPair, h, ↓reduceDIte]
-    · have hu := u.isLt
-      have h' : 2 * m + 1 - u.val ≠ 0 := by omega
-      ext
-      simp only [flipPair, h, h', ↓reduceDIte]
-      omega
-  have hflip_eq_iff (u : Fin (2 * m + 1)) : flipPair u = u ↔ u = 0 := by
-    have hu := u.isLt
-    dsimp only [flipPair]
-    split_ifs with h0
-    · exact ⟨fun _ => Fin.ext h0, fun _ => rfl⟩
-    · exact ⟨fun h => by have := congrArg Fin.val h; dsimp at this; omega,
-        fun h => absurd (congrArg Fin.val h) h0⟩
+  have hneg_eq (u : Fin (2 * m + 1)) : -u = u ↔ u = 0 := by
+    simp only [Fin.ext_iff, Fin.val_neg, Fin.val_zero]
+    split_ifs <;> omega
   let e : Fin 2 × Fin (2 * m + 1) ≃ Fin (2 * (2 * m + 1)) := finProdFinEquiv
-  let nbr₁ (v : Fin (2 * (2 * m + 1))) :
-      (PFunctor.monomial (Fin (2 * m + 1)) (Fin (2 * m + 1))).FreeM (Fin (2 * (2 * m + 1))) :=
+  let nbr₁ v : (PFunctor.monomial (Fin (2 * m + 1)) (Fin (2 * m + 1))).FreeM _ :=
     match e.symm v with
-    | (0, u) => .pure (e (0, flipPair u))
+    | (0, u) => .pure (e (0, -u))
     | (1, u) => .liftBind u fun w => .pure (e (1, w))
-  let nbr₂ (v : Fin (2 * (2 * m + 1))) :
-      (PFunctor.monomial (Fin (2 * m + 1)) (Fin (2 * m + 1))).FreeM (Fin (2 * (2 * m + 1))) :=
-    let (b, u) := e.symm v
-    .pure (e (if b = 0 then 1 else 0, u))
-  let decode (v : Fin (2 * (2 * m + 1))) :
-      (PFunctor.monomial (Fin (2 * m + 1)) (Fin (2 * m + 1))).FreeM (Fin (2 * m + 1)) :=
-    .pure (e.symm v).2
-  refine ⟨⟨2 * (2 * m + 1), by omega, nbr₁, nbr₂, decode, ?_,
-    fun _ => by simp [nbr₂, depth],
-    fun _ => by simp [decode, depth], ?_⟩, rfl⟩
+  let nbr₂ v : (PFunctor.monomial (Fin (2 * m + 1)) (Fin (2 * m + 1))).FreeM _ :=
+    .pure (e (if (e.symm v).1 = 0 then 1 else 0, (e.symm v).2))
+  refine ⟨⟨2 * (2 * m + 1), by omega, nbr₁, nbr₂, fun v => .pure (e.symm v).2, ?_,
+    fun _ => by simp [nbr₂, depth], fun _ => by simp [depth], ?_⟩, rfl⟩
   · intro v
     rcases e.surjective v with ⟨⟨b, u⟩, rfl⟩
-    have hb : b = 0 ∨ b = 1 := by fin_cases b <;> simp
-    rcases hb with rfl | rfl
+    fin_cases b
     · simp [nbr₁]
-    · dsimp only [nbr₁]
-      rw [Equiv.symm_apply_apply]
-      exact depth_liftBind_le (d := 0) fun _ => le_rfl
+    · exact (show nbr₁ (e (1, u)) = .liftBind u fun w => .pure (e (1, w)) by simp [nbr₁]) ▸
+        depth_liftBind_le (d := 0) fun _ => le_rfl
   · intro f v hleaf
-    set v₀ : Fin (2 * (2 * m + 1)) := ⟨0, by omega⟩
-    have hv₀ : v₀ = e (0, 0) := Fin.ext (by simp [v₀, e, finProdFinEquiv])
-    have he2 : ppaEdge nbr₁ nbr₂ f v (PFunctor.FreeM.eval f (nbr₂ v)) = true ∧
-        PFunctor.FreeM.eval f (nbr₂ v) ≠ PFunctor.FreeM.eval f (nbr₁ v) := by
-      rcases e.surjective v with ⟨⟨b, u⟩, rfl⟩
-      fin_cases b <;> simp [ppaEdge, nbr₁, nbr₂, PFunctor.FreeM.eval]
-    dsimp only [ppaOddDeg] at hleaf
-    rw [he2.1, decide_eq_true he2.2, Bool.and_true, Bool.bne_true] at hleaf
     rcases e.surjective v with ⟨⟨b, u⟩, rfl⟩
-    have hb : b = 0 ∨ b = 1 := by fin_cases b <;> simp
-    rcases hb with rfl | rfl
-    · have hn1 : PFunctor.FreeM.eval f (nbr₁ (e (0, u))) = e (0, flipPair u) := by simp [nbr₁]
-      have hback : PFunctor.FreeM.eval f (nbr₁ (PFunctor.FreeM.eval f (nbr₁ (e (0, u))))) =
-          e (0, u) := by simp [nbr₁, hflip_invol]
-      have hne_iff : e (0, u) ≠ PFunctor.FreeM.eval f (nbr₁ (e (0, u))) ↔ e (0, u) ≠ v₀ := by
-        simp only [hn1, hv₀, ne_eq, e.injective.eq_iff, Prod.mk.injEq, true_and, eq_comm (a := u),
-          hflip_eq_iff]
-      have he1 : ppaEdge nbr₁ nbr₂ f (e (0, u)) (PFunctor.FreeM.eval f (nbr₁ (e (0, u)))) =
-          decide (e (0, u) ≠ v₀) := by simp only [ppaEdge, hback, true_or, and_true, hne_iff]
-      rw [he1] at hleaf
-      cases decide (e (0, u) ≠ v₀) <;> simp at hleaf
-    · have hne0 : e (1, u) ≠ v₀ := by simp [hv₀]
-      simp only [hne0, ne_eq, not_false_eq_true, decide_true, beq_true, Bool.not_eq_true'] at hleaf
-      change lonelyQueryProblem m f ((e.symm (e (1, u))).2)
-      rw [Equiv.symm_apply_apply]
-      dsimp only
+    have hv₀ : (⟨0, by omega⟩ : Fin (2 * (2 * m + 1))) = e (0, 0) :=
+      Fin.ext (by simp [e, finProdFinEquiv])
+    have he2 : ppaEdge nbr₁ nbr₂ f (e (b, u)) (PFunctor.FreeM.eval f (nbr₂ (e (b, u)))) = true ∧
+        PFunctor.FreeM.eval f (nbr₂ (e (b, u))) ≠ PFunctor.FreeM.eval f (nbr₁ (e (b, u))) := by
+      fin_cases b <;> simp [ppaEdge, nbr₁, nbr₂, PFunctor.FreeM.eval]
+    simp only [ppaOddDeg, he2.1, decide_eq_true he2.2, Bool.and_true, Bool.bne_true] at hleaf
+    rcases (by fin_cases b <;> simp : b = 0 ∨ b = 1) with rfl | rfl
+    · simp [ppaEdge, nbr₁, hv₀, e.injective.eq_iff, eq_comm (a := u), hneg_eq] at hleaf
+    · have hne0 : e (1, u) ≠ e (0, 0) := by simp
+      simp only [hv₀, hne0, ne_eq, not_false_eq_true, decide_true, beq_true,
+        Bool.not_eq_true'] at hleaf
+      simp only [PFunctor.FreeM.eval, Equiv.symm_apply_apply]
       by_contra hnot
-      unfold lonelyQueryProblem at hnot
-      push Not at hnot
-      have hn1 (w : Fin (2 * m + 1)) : PFunctor.FreeM.eval f (nbr₁ (e (1, w))) = e (1, f w) := by
-        dsimp only [nbr₁]
-        rw [Equiv.symm_apply_apply]
-        rfl
-      have ht : ppaEdge nbr₁ nbr₂ f (e (1, u)) (PFunctor.FreeM.eval f (nbr₁ (e (1, u)))) = true :=
-        by simp [ppaEdge, hn1, hnot.1.symm, hnot.2]
-      exact Bool.noConfusion (ht ▸ hleaf)
+      simp only [lonelyQueryProblem, not_or, not_ne_iff] at hnot
+      have hn1 w : PFunctor.FreeM.eval f (nbr₁ (e (1, w))) = e (1, f w) :=
+        (show nbr₁ (e (1, w)) = .liftBind w fun z => .pure (e (1, z)) by simp [nbr₁]) ▸ rfl
+      exact Bool.noConfusion ((by simp [ppaEdge, hn1, Ne.symm hnot.1, hnot.2] :
+        ppaEdge nbr₁ nbr₂ f (e (1, u)) (PFunctor.FreeM.eval f (nbr₁ (e (1, u)))) = true) ▸ hleaf)
 
 end LonelySeparation
 
@@ -1100,26 +887,22 @@ private theorem exists_noncolliding_extension (hn : 2 ≤ n) (S : List (Fin (n +
     (a b : Fin (n + 1)) :
     ∃ f : Fin (n + 1) → Fin n, (∀ p ∈ S, f p.1 = p.2) ∧ ¬ pigeonQueryProblem n f (a, b) := by
   classical
-  let h0 : Fin n := ⟨0, by omega⟩
-  let h1 : Fin n := ⟨1, by omega⟩
-  have h01 : h0 ≠ h1 := by intro h; simp [h0, h1, Fin.ext_iff] at h
-  let other (j : Fin n) : Fin n := if j = h0 then h1 else h0
-  have hother (j : Fin n) : other j ≠ j := by
-    dsimp only [other]; split_ifs with hj <;> [exact hj ▸ h01.symm; exact Ne.symm hj]
-  let val (i : Fin (n + 1)) : Option (Fin n) := if h : ∃ j, (i, j) ∈ S then some h.choose else none
+  let other (j : Fin n) : Fin n := if j = ⟨0, by omega⟩ then ⟨1, by omega⟩ else ⟨0, by omega⟩
+  have hother (j : Fin n) : other j ≠ j := by grind
+  let val (i : Fin (n + 1)) := if h : ∃ j, (i, j) ∈ S then some h.choose else none
   have hval_mem {i j} (h : val i = some j) : (i, j) ∈ S := by
-    dsimp only [val] at h; split_ifs at h with hex; cases h; exact hex.choose_spec
-  have hval_of_mem : ∀ p ∈ S, val p.1 = some p.2 := fun p hp => by
+    by_cases hex : ∃ k, (i, k) ∈ S
+    · simp only [val, hex, ↓reduceDIte, Option.some.injEq] at h
+      exact h ▸ hex.choose_spec
+    · simp [val, hex] at h
+  have hval_of_mem {p} (hp : p ∈ S) : val p.1 = some p.2 := by
     have hex : ∃ j, (p.1, j) ∈ S := ⟨p.2, hp⟩
-    simp only [val, hex, ↓reduceDIte, Option.some.injEq]
-    exact (hpinj _ hex.choose_spec p hp).1 rfl
-  let f (i : Fin (n + 1)) : Fin n :=
-    match val i with
-    | some j => j
-    | none => if i = a then (val b).elim h0 other else if i = b then (val a).elim h1 other else h0
-  refine ⟨f, fun p hp => by simp [f, hval_of_mem p hp], fun ⟨hab, hfab⟩ => ?_⟩
+    simpa only [val, hex, ↓reduceDIte, Option.some.injEq] using (hpinj _ hex.choose_spec p hp).1 rfl
+  let f i := (val i).getD (if i = a then (val b).elim ⟨0, by omega⟩ other
+    else if i = b then (val a).elim ⟨1, by omega⟩ other else ⟨0, by omega⟩)
+  refine ⟨f, fun p hp => by simp [f, hval_of_mem hp], fun ⟨hab, hfab⟩ => ?_⟩
   cases ha : val a <;> cases hb : val b
-  · exact h01 (by simpa [f, ha, hb, hab.symm] using hfab)
+  · simp [f, ha, hb, hab.symm] at hfab
   · exact hother _ (by simpa [f, ha, hb] using hfab)
   · exact hother _ (by simpa [f, ha, hb, hab.symm] using hfab.symm)
   · exact hab ((hpinj _ (hval_mem ha) _ (hval_mem hb)).2 (by simpa [f, ha, hb] using hfab))
@@ -1133,26 +916,17 @@ private theorem pigeon_leaf_ns (hn : 2 ≤ n) (solPair : Fin (n + 1) × Fin (n +
   classical
   by_cases hconf_ex : ∃ p ∈ S, ∃ q ∈ S, (p.1 = q.1 ∧ p.2 ≠ q.2) ∨ (p.1 ≠ q.1 ∧ p.2 = q.2)
   · obtain ⟨p, hp, q, hq, hconf⟩ := hconf_ex
-    have hpq_ne : p ≠ q := hconf.elim (fun ⟨_, h2⟩ h => h2 (congrArg Prod.snd h))
-      (fun ⟨h1, _⟩ h => h1 (congrArg Prod.fst h))
-    have hmem_ax : (X p * X q : MvPolynomial (Fin (n + 1) × Fin n) R) ∈ algFPHP (n + 1) n R := by
-      rcases hconf with ⟨h1, h2⟩ | ⟨h1, h2⟩
-      · rw [show q = (p.1, q.2) from Prod.ext h1.symm rfl]
-        exact algPHPFunctionalityAxiom_mem_algFPHP p.1 h2
-      · rw [show q = (q.1, p.2) from Prod.ext rfl h2.symm]
-        exact algPHP_sublist_algFPHP.subset (algPHPHoleAxiom_mem_algPHP h1 p.2)
     exact HasNS.of_nodup_subset_mem (fun r : Fin (n + 1) × Fin n => (X r : MvPolynomial _ R))
-      (fun r => MvPolynomial.totalDegree_X_le r) (L₁ := [p, q]) (by simp [hpq_ne])
-      (by intro r hr; simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-          rcases hr with rfl | rfl <;> assumption)
-      hmem_ax 1 (by simp) (by total_degree)
-  · exfalso
-    have hpinj : ∀ p ∈ S, ∀ q ∈ S, (p.1 = q.1 → p.2 = q.2) ∧ (p.2 = q.2 → p.1 = q.1) :=
-      fun p hp q hq =>
-        ⟨fun h1 => Classical.byContradiction fun h2 => hconf_ex ⟨p, hp, q, hq, Or.inl ⟨h1, h2⟩⟩,
-         fun h2 => Classical.byContradiction fun h1 => hconf_ex ⟨p, hp, q, hq, Or.inr ⟨h1, h2⟩⟩⟩
-    obtain ⟨f, hfS, hnot⟩ := exists_noncolliding_extension hn S hpinj solPair.1 solPair.2
-    exact hnot (hsound f hfS)
+      (fun r => MvPolynomial.totalDegree_X_le r) (L₁ := [p, q]) (by simp [show p ≠ q by grind])
+      (fun _ hr => (List.mem_pair.mp hr).elim (· ▸ hp) (· ▸ hq))
+      (show (X p * X q : MvPolynomial _ R) ∈ algFPHP (n + 1) n R from hconf.elim
+        (fun ⟨h1, h2⟩ => (show q = (p.1, q.2) from Prod.ext h1.symm rfl) ▸
+          algPHPFunctionalityAxiom_mem_algFPHP p.1 h2)
+        fun ⟨h1, h2⟩ => (show q = (q.1, p.2) from Prod.ext rfl h2.symm) ▸
+          algPHP_sublist_algFPHP.subset (algPHPHoleAxiom_mem_algPHP h1 p.2))
+      1 (by simp) (by total_degree)
+  · obtain ⟨f, hfS, hnot⟩ := exists_noncolliding_extension hn S (by grind) solPair.1 solPair.2
+    exact False.elim (hnot (hsound f hfS))
 
 /-- **Black-box `PPAD^{dt}` to `NS` simulation for `Pigeon(n + 1, n)`** (following the
 flow-telescoping principle of [GoosKamathRobereSokolov2019, §4.2, Remark 9]): for `2 ≤ n` and every
@@ -1161,24 +935,17 @@ induces a Nullstellensatz refutation of `algFPHP (n + 1) n R` of degree at most 
 theorem ns_refutableInDegree_algFPHP_of_ppad {n d : ℕ} (hn : 2 ≤ n) (R : Type*) [CommRing R]
     (red : BlackBoxPPADReduction (Fin (n + 1)) (Fin n) (Fin (n + 1) × Fin (n + 1))
       (pigeonQueryProblem n) d) :
-    NS.RefutableInDegree (algFPHP (n + 1) n R) (5 * d) := by
-  have hstep : ∀ i : Fin (n + 1), HasNS (algFPHP (n + 1) n R) 1
-      (1 - ∑ j : Fin n, (funcBranchEncoding (n + 1) n R).factor i j) := fun i => by
-    obtain ⟨idx, hidx⟩ := List.get_of_mem
-      (algPHP_sublist_algFPHP.subset (algPHPPigeonPoly_mem_algPHP (m := n + 1) (n := n) (R := R) i))
-    refine ⟨Pi.single idx 1, ?_, (NS.degree_single_le _ idx 1).trans ?_⟩
-    · change NS.IsProof (algFPHP (n + 1) n R) (Pi.single idx 1) (algPHPPigeonPoly i)
-      exact hidx ▸ NS.IsProof.single (algFPHP (n + 1) n R) idx
-    · rw [hidx, MvPolynomial.totalDegree_one, add_zero]
-      exact totalDegree_algPHPPigeonPoly_le i
-  refine ppad_ns_refutation_of_joint_leaves (funcBranchEncoding (n + 1) n R) hstep red
-    fun v bi bo solPair hcond => ?_
-  have hdepth := depth_ppadJointTree_le red v
-  simpa using (exists_ns_prod_mul_indicatorPoly (funcBranchEncoding (n + 1) n R)
-    (B := depth (ppadJointTree red v)) (fun S _ => pigeon_leaf_ns hn solPair S)
-    (ppadJointTree red v) [] (by simp)
-    (fun f _ hev => ppadJointTree_sound red v bi bo solPair hcond f hev)).mono
-    (by simpa using hdepth)
+    NS.RefutableInDegree (algFPHP (n + 1) n R) (5 * d) :=
+  ppad_ns_refutation_of_joint_leaves (funcBranchEncoding (n + 1) n R)
+    (fun i => HasNS.of_mem (algPHP_sublist_algFPHP.subset
+      (algPHPPigeonPoly_mem_algPHP (m := n + 1) (n := n) (R := R) i))
+      (totalDegree_algPHPPigeonPoly_le i))
+    red fun v bi bo solPair hcond => by
+      simpa using (exists_ns_prod_mul_indicatorPoly (funcBranchEncoding (n + 1) n R)
+        (B := depth (ppadJointTree red v)) (fun S _ => pigeon_leaf_ns hn solPair S)
+        (ppadJointTree red v) [] (by simp)
+        (fun f _ hev => ppadJointTree_sound red v bi bo solPair hcond f hev)).mono
+        (by simpa using depth_ppadJointTree_le red v)
 
 /-- **Linear `PPAD^{dt}` lower bound for `Pigeon(n + 1, n)`**: for `2 ≤ n`, every black-box `PPAD`
 reduction of depth `d` solving `pigeonQueryProblem n` satisfies `n + 1 ≤ 5 * d` (proved directly via
@@ -1189,25 +956,19 @@ theorem pigeon_ppad_depth_lower_bound {n d : ℕ} (hn : 2 ≤ n)
     (red : BlackBoxPPADReduction (Fin (n + 1)) (Fin n) (Fin (n + 1) × Fin (n + 1))
       (pigeonQueryProblem n) d) : n + 1 ≤ 5 * d := by
   by_contra hlt
-  have href := (ns_refutableInDegree_algFPHP_of_ppad hn ℚ red).mono (e := n) (List.Subset.refl _)
-    (by omega)
-  exact NS.not_refutableInDegree_algFPHP (by omega) (by positivity : (n.factorial : ℚ) ≠ 0) href
+  exact NS.not_refutableInDegree_algFPHP (by omega) (by positivity : (n.factorial : ℚ) ≠ 0)
+    ((ns_refutableInDegree_algFPHP_of_ppad hn ℚ red).mono (List.Subset.refl _) (by omega))
 
 /-- **Depth-`1` black-box `PPP` upper bound for `Pigeon(n + 1, n)`**: `pigeonQueryProblem n` admits
 a depth-`1` black-box `PPP` reduction on `n + 1` vertices, witnessing `PPP^{dt} ⊄ PPAD^{dt}`
 together with `pigeon_ppad_depth_lower_bound`. -/
 theorem exists_blackBoxPPPReduction_pigeon (n : ℕ) :
     ∃ red : BlackBoxPPPReduction (Fin (n + 1)) (Fin n) (Fin (n + 1) × Fin (n + 1))
-      (pigeonQueryProblem n) 1, red.numVerts = n + 1 := by
-  refine ⟨⟨n + 1, Nat.succ_pos n,
-    fun u => .liftBind u fun j => .pure j.succ,
-    fun u v => .pure (u, v),
-    fun _ => depth_liftBind_le fun _ => le_rfl,
-    fun _ _ => by simp [depth], ?_⟩, rfl⟩
-  intro f u v h
-  rcases h with h0 | ⟨hne, hcoll⟩
-  · exact absurd h0 (Fin.succ_ne_zero (f u))
-  · exact ⟨hne, Fin.succ_injective _ hcoll⟩
+      (pigeonQueryProblem n) 1, red.numVerts = n + 1 :=
+  ⟨⟨n + 1, Nat.succ_pos n, fun u => .liftBind u fun j => .pure j.succ, fun u v => .pure (u, v),
+    fun _ => depth_liftBind_le fun _ => le_rfl, fun _ _ => by simp [depth],
+    fun _ _ _ h => h.elim (fun h0 => absurd h0 (Fin.succ_ne_zero _))
+      fun ⟨hne, hc⟩ => ⟨hne, Fin.succ_injective _ hc⟩⟩, rfl⟩
 
 end PigeonSeparation
 
@@ -1236,8 +997,7 @@ private theorem clause_toBoolPoly_eq_prod_boolFactor (c : Clause σ) :
   induction c with
   | nil => simp
   | cons l c ih =>
-    rw [Clause.toBoolPoly_cons, List.map_cons, List.map_cons, List.prod_cons, ih]
-    congr 1; rcases l with ⟨v, b⟩; cases b <;> simp [Literal.truthPoly, boolBranchEncoding]
+    cases h : l.2 <;> simp [Clause.toBoolPoly_cons, ih, Literal.truthPoly, boolBranchEncoding, h]
 
 private theorem cnf_leaf_ns [Fintype σ] {K : Type*} [CommRing K]
     {φ : CNF σ} (hnd : ∀ cl ∈ φ, (cl.map Prod.fst).Nodup) (c : Clause σ) (S : List (σ × Bool))
@@ -1255,21 +1015,18 @@ private theorem cnf_leaf_ns [Fintype σ] {K : Type*} [CommRing K]
   · push Not at hinc
     let x₀ : σ → Bool := fun v => decide ((v, true) ∈ S)
     have hx₀ : ∀ p ∈ S, x₀ p.1 = p.2 := fun ⟨v, b⟩ hp => by
-      cases b <;> [exact decide_eq_false fun ht => hinc v ht hp; simp [x₀, hp]]
-    have hc_mem : c ∈ φ := (hsound x₀ hx₀).1
-    have hlits : ∀ l ∈ c, (l.1, !l.2) ∈ S := fun ⟨v, b⟩ hl => by
-      by_contra hnot
-      have hx₁ : ∀ p ∈ S, Function.update x₀ v b p.1 = p.2 := fun ⟨w, bw⟩ hp => by
-        by_cases hw : w = v
-        · subst hw
-          cases b <;> cases bw <;> simp_all
-        · simp [hw, hx₀ (w, bw) hp]
-      exact Bool.noConfusion (((Clause.eval_eq_true_iff (Function.update x₀ v b) c).mpr
-        ⟨(v, b), hl, by simp⟩).symm.trans (hsound _ hx₁).2)
+      cases b <;> simp only [x₀, decide_eq_true_eq, decide_eq_false_iff_not] <;> grind
+    have hc_mem := (hsound x₀ hx₀).1
+    have hlits : ∀ l ∈ c, (l.1, !l.2) ∈ S := fun ⟨v, b⟩ hl => by_contra fun hnot =>
+      Bool.noConfusion <| ((Clause.eval_eq_true_iff (Function.update x₀ v b) c).mpr
+        ⟨(v, b), hl, by simp⟩).symm.trans (hsound _ fun ⟨w, bw⟩ hp => by
+          rcases eq_or_ne w v with rfl | hw
+          · cases b <;> cases bw <;> simp_all
+          · simp [hw, hx₀ (w, bw) hp]).2
     exact HasNS.of_nodup_subset_mem (fun p : σ × Bool => enc.factor p.1 p.2)
       (fun p => enc.totalDegree_factor_le p.1 p.2) (L₁ := c.map fun l => (l.1, !l.2))
       (List.Nodup.of_map Prod.fst <| by simpa [Function.comp_def] using hnd c hc_mem)
-      (fun p hp => let ⟨l, hl, hEq⟩ := List.mem_map.mp hp; hEq ▸ hlits l hl)
+      (fun _ hp => let ⟨l, hl, hEq⟩ := List.mem_map.mp hp; hEq ▸ hlits l hl)
       (List.mem_append_left _ (List.mem_map.mpr ⟨c, hc_mem, rfl⟩)) 1
       (by rw [map_one, one_mul, clause_toBoolPoly_eq_prod_boolFactor])
       (by simpa only [List.length_map] using Clause.totalDegree_toBoolPoly_le (R := K) c)
@@ -1280,15 +1037,12 @@ private theorem ppa_sum_defect_eq_one {K : Type*} [CommRing K] (h2 : (2 : K) = 0
       ∑ u ∈ Finset.univ.filter (fun u => u ≠ w), L w u * L u w) = 1 := by
   classical
   let g (w u : Fin n) : MvPolynomial σ K := if w < u then L w u * L u w else 0
-  have hdouble : ∑ w : Fin n, ∑ u ∈ Finset.univ.filter (fun u => u ≠ w), L w u * L u w =
-      ∑ w : Fin n, ∑ u : Fin n, (g w u + g u w) :=
-    Finset.sum_congr rfl fun w _ => (Finset.sum_filter ..).trans <|
-      Finset.sum_congr rfl fun u _ => by
-        rcases lt_trichotomy w u with h | rfl | h
-        · simp [g, h, h.ne', not_lt.mpr h.le]
-        · simp [g]
-        · simp [g, h, h.ne, not_lt.mpr h.le, mul_comm]
-  rw [Finset.sum_add_distrib, hdouble]
+  rw [Finset.sum_add_distrib, Finset.sum_congr rfl fun w _ => (Finset.sum_filter ..).trans <|
+    Finset.sum_congr rfl fun u _ => show (if u ≠ w then L w u * L u w else 0) = g w u + g u w by
+      rcases lt_trichotomy w u with h | rfl | h
+      · simp [g, h, h.ne', not_lt.mpr h.le]
+      · simp [g]
+      · simp [g, h, h.ne, not_lt.mpr h.le, mul_comm]]
   simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, Finset.sum_add_distrib]
   rw [Finset.sum_comm (f := fun w u => g u w)]
   linear_combination (∑ x : Fin n, ∑ y : Fin n, g x y) * two_eq_zero_mvPoly (σ := σ) h2
@@ -1324,17 +1078,11 @@ private theorem depth_ppaLeafCheck_le {Sol : Type*} {Problem : (σ → Bool) →
         else ppaListsTree red u w) ≤ 2 * d := by
     split_ifs
     · simp [depth]
-    · exact (depth_freeMBind_le _ _ (d₂ := d) fun _ => by
-        split_ifs <;> simp [depth, red.nbr₂_depth]).trans
-        (by have := red.nbr₁_depth u; omega)
-  refine (depth_freeMBind_le _ _ (d₂ := 6 * d) fun v₁ =>
-    (depth_freeMBind_le _ _ (d₂ := 5 * d) fun v₂ =>
-      (depth_freeMBind_le _ _ (d₂ := 3 * d) fun _ =>
-        (depth_freeMBind_le _ _ (d₂ := d) fun _ => by
-          simpa [depth_freeMMap] using red.decode_depth w).trans
-          (by have : depth (ppaEdge2Tree red w v₁ v₂) ≤ 2 * d := hle v₂ _; omega)).trans
-        (by have : depth (ppaEdge1Tree red w v₁) ≤ 2 * d := hle v₁ _; omega)).trans
-      (by have := red.nbr₂_depth w; omega)).trans (by have := red.nbr₁_depth w; omega)
+    · exact Nat.two_mul d ▸ depth_bind_le (red.nbr₁_depth u) fun _ => by
+        split_ifs <;> simp [depth, red.nbr₂_depth]
+  exact (depth_bind_le (red.nbr₁_depth w) fun v₁ => depth_bind_le (red.nbr₂_depth w) fun v₂ =>
+    depth_bind_le (hle v₁ _) fun _ => depth_bind_le (hle v₂ _) fun _ =>
+      (depth_freeMMap ..).le.trans (red.decode_depth w)).trans (by omega)
 
 private theorem ppa_defect_eq_sum_leafCheck {K : Type*} [CommRing K] (h2 : (2 : K) = 0)
     {Sol : Type*} [DecidableEq Sol] {Problem : (σ → Bool) → Sol → Prop} {d : ℕ}
@@ -1347,38 +1095,32 @@ private theorem ppa_defect_eq_sum_leafCheck {K : Type*} [CommRing K] (h2 : (2 : 
       ∑ c ∈ leaves (red.decode w), indicatorPoly enc (ppaLeafCheck red w) (true, c) := by
   classical
   intro enc L
-  have hsum1 (t : (PFunctor.monomial σ Bool).FreeM (Fin red.numVerts)) :
-      ∑ y : Fin red.numVerts, indicatorPoly enc t y = 1 :=
+  have hsum1 {γ : Type} [Fintype γ] [DecidableEq γ] (t : (PFunctor.monomial σ Bool).FreeM γ) :=
     sum_indicatorPoly_eq_one enc (sum_boolBranchEncoding (σ := σ) (R := K)) t
+  have hbf (t : (PFunctor.monomial σ Bool).FreeM Bool) :
+      indicatorPoly enc t false = 1 - indicatorPoly enc t true :=
+    eq_sub_of_add_eq' (by simpa [Fintype.sum_bool] using hsum1 t)
+  have h2p : (2 : MvPolynomial σ K) = 0 := two_eq_zero_mvPoly h2
   have hxor (t₁ t₂ : (PFunctor.monomial σ Bool).FreeM Bool) (b₀ : Bool) :
-      (∑ e₁ : Bool, indicatorPoly enc t₁ e₁ *
-        ∑ e₂ : Bool, indicatorPoly enc t₂ e₂ *
-          (if ((e₁ != e₂) == b₀) = true then (1 : MvPolynomial σ K) else 0)) =
-        (if b₀ then 0 else 1) + indicatorPoly enc t₁ true + indicatorPoly enc t₂ true := by
-    have hbf (t : (PFunctor.monomial σ Bool).FreeM Bool) :
-        indicatorPoly enc t false = 1 - indicatorPoly enc t true :=
-      eq_sub_of_add_eq' (by
-        simpa [Fintype.sum_bool] using
-          sum_indicatorPoly_eq_one enc (sum_boolBranchEncoding (σ := σ) (R := K)) t)
+      (∑ e₁ : Bool, indicatorPoly enc t₁ e₁ * ∑ e₂ : Bool, indicatorPoly enc t₂ e₂ *
+        (if ((e₁ != e₂) == b₀) = true then (1 : MvPolynomial σ K) else 0)) =
+      (if b₀ then 0 else 1) + indicatorPoly enc t₁ true + indicatorPoly enc t₂ true := by
     cases b₀ <;> simp only [Fintype.sum_bool, hbf, bne_self_eq_false, Bool.true_bne, Bool.false_bne,
       Bool.not_true, Bool.not_false, beq_self_eq_true, Bool.true_beq, Bool.false_beq,
       Bool.false_eq_true, ↓reduceIte, mul_one, mul_zero, add_zero, zero_add]
     · linear_combination (indicatorPoly enc t₁ true * indicatorPoly enc t₂ true -
-        indicatorPoly enc t₁ true - indicatorPoly enc t₂ true) * two_eq_zero_mvPoly (σ := σ) h2
-    · linear_combination -(indicatorPoly enc t₁ true * indicatorPoly enc t₂ true) *
-        two_eq_zero_mvPoly (σ := σ) h2
+        indicatorPoly enc t₁ true - indicatorPoly enc t₂ true) * h2p
+    · linear_combination -(indicatorPoly enc t₁ true * indicatorPoly enc t₂ true) * h2p
   have hpart (v₁ v₂ : Fin red.numVerts) :
       indicatorPoly enc (ppaEdge1Tree red w v₁) true +
-        indicatorPoly enc (ppaEdge2Tree red w v₁ v₂) true =
-      ∑ u ∈ Finset.univ.filter (fun u => u ≠ w),
-        ((if v₁ = u then 1 else 0) +
-          (if v₂ = u then (if v₂ = v₁ then 0 else 1) else 0)) * L u w := by
+          indicatorPoly enc (ppaEdge2Tree red w v₁ v₂) true =
+        ∑ u ∈ Finset.univ.filter (fun u => u ≠ w),
+          ((if v₁ = u then 1 else 0) +
+            (if v₂ = u then (if v₂ = v₁ then 0 else 1) else 0)) * L u w := by
     simp only [add_mul, Finset.sum_add_distrib, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq,
       Finset.mem_filter, Finset.mem_univ, true_and]
-    congr 1
-    · by_cases h1 : v₁ = w <;> simp [h1, ppaEdge1Tree, indicatorPoly_pure, L]
-    · by_cases h2w : v₂ = w <;> by_cases h21 : v₂ = v₁ <;>
-        simp [h2w, h21, ppaEdge2Tree, indicatorPoly_pure, L]
+    by_cases h1 : v₁ = w <;> by_cases h2w : v₂ = w <;> by_cases h21 : v₂ = v₁ <;>
+      simp [h1, h2w, h21, ppaEdge1Tree, ppaEdge2Tree, indicatorPoly_pure, L]
   simp only [ppaLeafCheck, indicatorPoly_bind, indicatorPoly_map_pair_left, ← mul_assoc,
     ← Finset.sum_mul]
   rw [← Finset.mul_sum,
@@ -1387,23 +1129,15 @@ private theorem ppa_defect_eq_sum_leafCheck {K : Type*} [CommRing K] (h2 : (2 : 
   simp only [mul_add, Finset.sum_add_distrib, Finset.mul_sum]
   congr 1
   · simp only [← mul_assoc, ← Finset.sum_mul, ← Finset.mul_sum, hsum1, mul_one, one_mul]
-  · rw [Finset.sum_congr rfl fun v₁ _ => Finset.sum_comm, Finset.sum_comm]
+  · rw [Finset.sum_congr rfl fun _ _ => Finset.sum_comm, Finset.sum_comm]
     refine Finset.sum_congr rfl fun u _ => ?_
     simp_rw [← mul_assoc, ← Finset.sum_mul]
-    congr 1
-    dsimp only [L, ppaListsTree]
-    rw [indicatorPoly_bind]
-    refine Finset.sum_congr rfl fun v₁ _ => ?_
+    refine congrArg (· * L u w)
+      ((indicatorPoly_bind ..).trans <| Finset.sum_congr rfl fun v₁ _ => ?_)
     by_cases hv₁ : v₁ = u
-    · subst hv₁
-      simp only [↓reduceIte, indicatorPoly,
-        show ∀ v₂ : Fin red.numVerts,
-          (if v₂ = v₁ then (if v₂ = v₁ then (0 : MvPolynomial σ K) else 1) else 0) = 0 from
-          fun _ => by split_ifs <;> rfl,
-        add_zero, mul_one, ← Finset.mul_sum, hsum1]
-    · simp only [hv₁, ↓reduceIte, zero_add, indicatorPoly_map_decide]
-      rw [Finset.sum_eq_single u (fun v₂ _ h => by simp [h]) (by simp)]
-      simp [Ne.symm hv₁]
+    · simp [hv₁, mul_add, Finset.sum_add_distrib, mul_ite, Finset.sum_ite_eq', ← Finset.mul_sum,
+        hsum1]
+    · simp [hv₁, indicatorPoly_map_decide, mul_ite, Finset.sum_ite_eq', Ne.symm hv₁]
 
 /-- **General `PPA^{dt}` to `NS(char 2)` simulation** (formalizing the simulation direction of
 [GoosKamathRobereSokolov2019, §1.3, Theorem 4], p. 38:5; cf. [BeameEtAl1998, §3.3, Lemmas 7–9];
@@ -1420,33 +1154,28 @@ theorem ns_refutableInDegree_cnf_of_ppa [Fintype σ] {K : Type*} [CommRing K] (h
   let enc := boolBranchEncoding σ K
   rw [NS.RefutableInDegree, ← ppa_sum_defect_eq_one h2 red.numVerts_pos
     fun u z => indicatorPoly enc (ppaListsTree red u z) true]
-  refine HasNS.sum Finset.univ fun w _ => ?_
-  rw [ppa_defect_eq_sum_leafCheck h2 red w]
-  refine HasNS.sum (leaves (red.decode w)) fun c _ => ?_
-  have hsound : ∀ x : σ → Bool, (∀ p ∈ ([] : List (σ × Bool)), x p.1 = p.2) →
-      PFunctor.FreeM.eval x (ppaLeafCheck red w) = (true, c) → cnfQueryProblem φ x c := by
-    rintro x _ hev
-    simp only [ppaLeafCheck, PFunctor.FreeM.eval_freeMBind, PFunctor.FreeM.eval_freeMMap,
-      Prod.mk.injEq] at hev
-    obtain ⟨hpar, rfl⟩ := hev
-    refine red.sound x w ?_
-    have hlists (u z : Fin red.numVerts) : PFunctor.FreeM.eval x (ppaListsTree red u z) =
-        decide (PFunctor.FreeM.eval x (red.nbr₁ u) = z ∨
-          PFunctor.FreeM.eval x (red.nbr₂ u) = z) := by
-      by_cases h1 : PFunctor.FreeM.eval x (red.nbr₁ u) = z <;> simp [ppaListsTree, h1]
-    set v₁ := PFunctor.FreeM.eval x (red.nbr₁ w)
-    set v₂ := PFunctor.FreeM.eval x (red.nbr₂ w)
-    have he1 :
-        PFunctor.FreeM.eval x (ppaEdge1Tree red w v₁) = ppaEdge red.nbr₁ red.nbr₂ x w v₁ := by
-      by_cases h1 : v₁ = w <;> simp [ppaEdge1Tree, ppaEdge, h1, Ne.symm, hlists, v₁]
-    have he2 : PFunctor.FreeM.eval x (ppaEdge2Tree red w v₁ v₂) =
-        (ppaEdge red.nbr₁ red.nbr₂ x w v₂ && decide (v₂ ≠ v₁)) := by
-      by_cases h1 : v₂ = w <;> by_cases h2 : v₂ = v₁ <;>
-        simp [ppaEdge2Tree, ppaEdge, h1, h2, Ne.symm, hlists, v₂]
-    simpa [ppaOddDeg, he1, he2] using hpar
-  simpa using (exists_ns_prod_mul_indicatorPoly enc (B := depth (ppaLeafCheck red w))
-    (fun S _ => cnf_leaf_ns hnd c S) (ppaLeafCheck red w) [] (by simp) hsound).mono
-    (by simpa using depth_ppaLeafCheck_le red w)
+  refine HasNS.sum Finset.univ fun w _ => (ppa_defect_eq_sum_leafCheck h2 red w).symm ▸
+    HasNS.sum (leaves (red.decode w)) fun c _ => by
+      simpa using (exists_ns_prod_mul_indicatorPoly enc (B := depth (ppaLeafCheck red w))
+        (fun S _ => cnf_leaf_ns hnd c S) (ppaLeafCheck red w) [] (by simp) fun x _ hev => by
+          simp only [ppaLeafCheck, PFunctor.FreeM.eval_freeMBind, PFunctor.FreeM.eval_freeMMap,
+            Prod.mk.injEq] at hev
+          obtain ⟨hpar, rfl⟩ := hev
+          have hlists (u z) : PFunctor.FreeM.eval x (ppaListsTree red u z) =
+              decide (PFunctor.FreeM.eval x (red.nbr₁ u) = z ∨
+                PFunctor.FreeM.eval x (red.nbr₂ u) = z) := by
+            by_cases h1 : PFunctor.FreeM.eval x (red.nbr₁ u) = z <;> simp [ppaListsTree, h1]
+          set v₁ := PFunctor.FreeM.eval x (red.nbr₁ w)
+          set v₂ := PFunctor.FreeM.eval x (red.nbr₂ w)
+          have he1 : PFunctor.FreeM.eval x (ppaEdge1Tree red w v₁) =
+              ppaEdge red.nbr₁ red.nbr₂ x w v₁ := by
+            by_cases h1 : v₁ = w <;> simp [ppaEdge1Tree, ppaEdge, h1, Ne.symm, hlists, v₁]
+          have he2 : PFunctor.FreeM.eval x (ppaEdge2Tree red w v₁ v₂) =
+              (ppaEdge red.nbr₁ red.nbr₂ x w v₂ && decide (v₂ ≠ v₁)) := by
+            by_cases h1 : v₂ = w <;> by_cases h2 : v₂ = v₁ <;>
+              simp [ppaEdge2Tree, ppaEdge, h1, h2, Ne.symm, hlists, v₂]
+          exact red.sound x w (by simpa [ppaOddDeg, he1, he2] using hpar)).mono
+        (by simpa using depth_ppaLeafCheck_le red w)
 
 /-- **Cut-based `PPA^{dt}` lower bound for `Mod₃`-Tseitin formulas**: on any connected multigraph
 with at least `2` vertices and any `ZMod 3` charge `χ`, every black-box `PPA` reduction of depth
@@ -1460,12 +1189,10 @@ theorem mod3Tseitin_ppa_depth_lower_bound {V E : Type*} [Fintype V] [DecidableEq
       (cnfQueryProblem (CNF.mod3TseitinFormula ends χ)) d) :
     Multigraph.minBalancedCut ends ≤ 7 * d := by
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  have h2 : (2 : ZMod 2) = 0 := rfl
-  have h3 : (3 : ZMod 2) ≠ 0 := one_ne_zero
-  have hns := @ns_refutableInDegree_cnf_of_ppa (E × Fin 2) inferInstance (ZMod 2)
-    (inferInstance : Field (ZMod 2)).toCommRing h2 _
-    (fun c hc => CNF.nodup_vars_of_mem_mod3TseitinFormula hc) d red
-  exact Tseitin.minBalancedCut_le_of_mod3Tseitin_ns_refutableInDegree hG hV2 h3 hns
+  exact Tseitin.minBalancedCut_le_of_mod3Tseitin_ns_refutableInDegree hG hV2
+    (one_ne_zero : (3 : ZMod 2) ≠ 0)
+    (ns_refutableInDegree_cnf_of_ppa (K := ZMod 2) rfl
+      (fun _ => CNF.nodup_vars_of_mem_mod3TseitinFormula) red)
 
 /-- **Linear `PPA^{dt}` lower bound on constant-degree expanders**: for every `n ≥ 2`, there is a
 connected multigraph on `Fin n` with at most `120 * n` edges and max degree `≤ 120` whose
@@ -1480,12 +1207,10 @@ theorem exists_expander_mod3Tseitin_ppa_depth_lower_bound (n : ℕ) (hn : 2 ≤ 
             (fun v : Fin n => if v = ⟨0, by omega⟩ then 1 else 0))) d →
         n ≤ 126000 * d := by
   obtain ⟨m, hm, ends, hdeg, hconn, hcut⟩ := Multigraph.exists_expander n hn
-  refine ⟨m, hm, ends, hdeg, hconn, fun {d} red => ?_⟩
-  have hle := mod3Tseitin_ppa_depth_lower_bound hconn (by simpa using hn)
-    (fun v : Fin n => if v = ⟨0, by omega⟩ then 1 else 0) red
-  have hle' : (n : ℕ∞) ≤ (126000 * d : ℕ) :=
-    hcut.trans ((mul_le_mul_right hle 18000).trans_eq (by push_cast; ring))
-  exact Nat.cast_le.mp hle'
+  exact ⟨m, hm, ends, hdeg, hconn, fun {d} red => Nat.cast_le.mp <|
+    hcut.trans ((mul_le_mul_right
+      (mod3Tseitin_ppa_depth_lower_bound hconn (by simpa using hn) _ red) 18000).trans_eq
+      (by push_cast; ring))⟩
 
 /-- Query both Boolean variables `(e, 0)` and `(e, 1)` for every edge `e ∈ edges`, populating a
 partial assignment in `2 * edges.length` queries. -/
@@ -1501,9 +1226,8 @@ private theorem depth_queryEdgeAssign {E : Type*} [DecidableEq E] (edges : List 
   induction edges generalizing a with
   | nil => simp [queryEdgeAssign]
   | cons e rest ih =>
-    simp only [queryEdgeAssign, List.length_cons]
-    refine (depth_liftBind_le (d := 2 * rest.length + 1) fun _ =>
-      depth_liftBind_le (d := 2 * rest.length) fun _ => ih _).trans (by omega)
+    exact (depth_liftBind_le fun _ => depth_liftBind_le fun _ => ih _).trans
+      (by simp only [List.length_cons]; omega)
 
 private theorem eval_queryEdgeAssign {E : Type*} [DecidableEq E] (edges : List E)
     (a x : E × Fin 2 → Bool) (p : E × Fin 2) :
@@ -1511,14 +1235,9 @@ private theorem eval_queryEdgeAssign {E : Type*} [DecidableEq E] (edges : List E
   induction edges generalizing a with
   | nil => simp [queryEdgeAssign]
   | cons e rest ih =>
+    rcases p with ⟨e', i⟩
     simp only [queryEdgeAssign, PFunctor.FreeM.eval_liftBind, ih, List.mem_cons]
-    by_cases hr : p.1 ∈ rest
-    · simp [hr]
-    · simp only [hr, or_false, ↓reduceIte]
-      rcases p with ⟨e', i⟩
-      by_cases he : e' = e
-      · subst he; fin_cases i <;> simp
-      · simp [he]
+    fin_cases i <;> split_ifs <;> simp_all
 
 private noncomputable def mod3TseitinOtherEnd {n m : ℕ} (ends : Fin m → Sym2 (Fin n)) (v : Fin n)
     (ed : Fin m) : Fin n :=
@@ -1582,70 +1301,64 @@ private noncomputable def mod3PortWeight {n m M : ℕ} (ends : Fin m → Sym2 (F
         χ v - mod3PrefixSum ends v (t.val + 1) xL
     else .pure 0
 
+private noncomputable def mod3DecodePred {n m : ℕ} (ends : Fin m → Sym2 (Fin n)) (v : Fin n)
+    (xL : Fin m × Fin 2 → Bool) (c : Clause (Fin m × Fin 2)) : Bool :=
+  c.all (fun ⟨⟨ed, _⟩, _⟩ => decide (ed ∈ Multigraph.incidence ends v)) && !c.eval xL
+
 private noncomputable def mod3Decode {n m M : ℕ} (ends : Fin m → Sym2 (Fin n))
     (χ : Fin n → ZMod 3) (u : Fin (n * M)) :
     (PFunctor.monomial (Fin m × Fin 2) Bool).FreeM (Clause (Fin m × Fin 2)) :=
   let v := (finProdFinEquiv.symm u).1
   (queryEdgeAssign (Multigraph.incidence ends v).toList (fun _ => false)).map fun xL =>
-    ((CNF.mod3TseitinFormula ends χ).find? fun c =>
-      c.all (fun ⟨⟨ed, _⟩, _⟩ => decide (ed ∈ Multigraph.incidence ends v)) && !c.eval xL).getD []
+    ((CNF.mod3TseitinFormula ends χ).find? (mod3DecodePred ends v xL)).getD []
 
 private theorem mod3OtherEnd_spec {n m : ℕ} {ends : Fin m → Sym2 (Fin n)} {v : Fin n} {ed : Fin m}
     (he : ed ∈ Multigraph.incidence ends v) :
     mod3TseitinOtherEnd ends v ed ≠ v ∧
       ed ∈ Multigraph.incidence ends (mod3TseitinOtherEnd ends v ed) ∧
       mod3TseitinOtherEnd ends (mod3TseitinOtherEnd ends v ed) ed = v ∧
-      mod3TseitinOtherEnd ends v ed ∈ ends ed := by
+      modQIncSign 3 ends (mod3TseitinOtherEnd ends v ed) ed = -modQIncSign 3 ends v ed := by
   obtain ⟨hv, hnd⟩ := Multigraph.mem_incidence.mp he
-  have hoth_eq : mod3TseitinOtherEnd ends v ed = hv.other := by simp [mod3TseitinOtherEnd, hv]
   have hmem : hv.other ∈ ends ed := Sym2.other_mem hv
-  rw [hoth_eq]
-  exact ⟨Sym2.other_ne hnd hv, Multigraph.mem_incidence.mpr ⟨hmem, hnd⟩,
-    by simp only [mod3TseitinOtherEnd, hmem, ↓reduceDIte]; exact Sym2.other_invol hv hmem, hmem⟩
+  simp only [mod3TseitinOtherEnd, hv, ↓reduceDIte, hmem]
+  exact ⟨Sym2.other_ne hnd hv, Multigraph.mem_incidence.mpr ⟨hmem, hnd⟩, Sym2.other_invol hv hmem,
+    modQIncSign_other_eq_neg 3 (Sym2.other_ne hnd hv).symm hv hmem⟩
 
 private theorem mod3PrefixSum_eval_queryEdgeAssign {n m : ℕ} (ends : Fin m → Sym2 (Fin n))
     (v : Fin n) (r : ℕ) (x : Fin m × Fin 2 → Bool) :
     mod3PrefixSum ends v r
       (PFunctor.FreeM.eval x (queryEdgeAssign ((Multigraph.incidence ends v).toList.take r)
-        (fun _ => false))) = mod3PrefixSum ends v r x := by
-  dsimp only [mod3PrefixSum]
-  congr 1
-  exact List.map_congr_left fun ed hed => by simp [eval_queryEdgeAssign, hed]
+        (fun _ => false))) = mod3PrefixSum ends v r x :=
+  congrArg List.sum (List.map_congr_left fun _ hed => by simp [eval_queryEdgeAssign, hed])
 
 private theorem mod3PrefixSum_succ {n m : ℕ} (ends : Fin m → Sym2 (Fin n)) (v : Fin n) (r : ℕ)
     (x : Fin m × Fin 2 → Bool) :
     mod3PrefixSum ends v (r + 1) x = mod3PrefixSum ends v r x + mod3EdgeWt ends v r x := by
   dsimp only [mod3PrefixSum, mod3EdgeWt]
   rw [List.take_add_one]
-  by_cases hr : r < (Multigraph.incidence ends v).toList.length
-  · rw [List.getElem?_eq_getElem hr]
-    simp only [Option.toList_some, List.map_append, List.sum_append, List.map_singleton,
-      List.sum_singleton, hr, ↓reduceDIte]
-  · rw [List.getElem?_eq_none (by omega)]
-    simp only [Option.toList_none, List.append_nil, hr, ↓reduceDIte, add_zero]
+  split_ifs with hr
+  · simp only [List.getElem?_eq_getElem hr, Option.toList_some, List.map_append, List.sum_append,
+      List.map_singleton, List.sum_singleton]
+  · simp [List.getElem?_eq_none (Nat.le_of_not_lt hr)]
 
 private theorem depth_mod3PortWeight_le {n m M k : ℕ} {ends : Fin m → Sym2 (Fin n)}
     (hk : ∀ v, (Multigraph.incidence ends v).card ≤ k) (χ : Fin n → ZMod 3) (u : Fin (n * M))
     (j : Fin 3) : depth (mod3PortWeight (M := M) ends χ u j) ≤ 2 * k := by
   have hlen : (Multigraph.incidence ends (finProdFinEquiv.symm u).1).toList.length ≤ k := by
-    simpa using hk (finProdFinEquiv.symm u).1
-  fin_cases j <;> dsimp only [mod3PortWeight] <;> split_ifs with ht
-  · exact (depth_liftBind_le (d := 1) fun _ =>
-      depth_liftBind_le (d := 0) fun _ => le_rfl).trans (by omega)
-  · simp [depth]
-  · exact (depth_freeMMap _ _).le.trans
-      ((depth_queryEdgeAssign _ _).trans (by simp only [List.length_take]; omega))
-  · simp [depth]
-  · exact (depth_freeMMap _ _).le.trans
-      ((depth_queryEdgeAssign _ _).trans (by simp only [List.length_take]; omega))
-  · simp [depth]
+    simpa using hk _
+  fin_cases j <;> dsimp only [mod3PortWeight] <;> split_ifs with ht <;>
+    solve
+    | simp [depth]
+    | exact (depth_liftBind_le (d := 1) fun _ => depth_liftBind_le (d := 0) fun _ => le_rfl).trans
+        (by omega)
+    | exact (depth_freeMMap ..).le.trans
+        ((depth_queryEdgeAssign ..).trans (by simp only [List.length_take]; omega))
 
 private theorem depth_mod3Decode_le {n m M k : ℕ} {ends : Fin m → Sym2 (Fin n)}
     (hk : ∀ v, (Multigraph.incidence ends v).card ≤ k) (χ : Fin n → ZMod 3) (u : Fin (n * M)) :
-    depth (mod3Decode (M := M) ends χ u) ≤ 2 * k := by
-  have hlen : (Multigraph.incidence ends (finProdFinEquiv.symm u).1).toList.length ≤ k := by
-    simpa using hk (finProdFinEquiv.symm u).1
-  exact (depth_freeMMap _ _).le.trans ((depth_queryEdgeAssign _ _).trans (by omega))
+    depth (mod3Decode (M := M) ends χ u) ≤ 2 * k :=
+  (depth_freeMMap _ _).le.trans <|
+    (depth_queryEdgeAssign _ _).trans (Nat.mul_le_mul_left 2 (by simpa using hk _))
 
 /-- **Constant-depth canonical degree-`3` black-box `PPA_3` upper bound for `Mod₃`-Tseitin**: on
 any multigraph on `Fin n` (`n ≥ 1`) with max vertex degree at most `k` and unit charge at vertex
@@ -1661,119 +1374,63 @@ theorem exists_blackBoxPPA3Reduction_mod3Tseitin {n m k : ℕ} (hn : 1 ≤ n)
       red.numVerts = n * max 1 k := by
   classical
   let χ : Fin n → ZMod 3 := fun v => if v = ⟨0, by omega⟩ then 1 else 0
-  let M : ℕ := max 1 k
-  have hM_pos : 0 < M := by omega
-  have hnum_pos : 0 < n * M := Nat.mul_pos hn hM_pos
-  have hinc_len (v : Fin n) : (Multigraph.incidence ends v).toList.length ≤ k := by simpa using hk v
-  refine ⟨⟨n * M, hnum_pos, mod3PortTarget hM_pos ends, mod3PortWeight (M := M) ends χ,
-    mod3Decode (M := M) ends χ,
-    fun u j => by fin_cases j <;> dsimp only [mod3PortTarget] <;> split_ifs <;>
-      simp [depth],
-    depth_mod3PortWeight_le hk χ, depth_mod3Decode_le hk χ, ?_⟩, rfl⟩
-  intro x u hdiv
-  rcases finProdFinEquiv.surjective u with ⟨⟨v, t⟩, rfl⟩
-  let pt := mod3PortTarget hM_pos ends
+  let M := max 1 k
+  have hM : 0 < M := by omega
+  let e : Fin n × Fin M ≃ Fin (n * M) := finProdFinEquiv
+  let pt := mod3PortTarget hM ends
   let pw := mod3PortWeight (M := M) ends χ
-  have hchain (t₁ : Fin M) (hlt : t₁.val + 1 < M) :
-      let t₂ : Fin M := ⟨t₁.val + 1, hlt⟩
-      ppa3ActiveWeight pt pw x (finProdFinEquiv (v, t₁)) 2 = χ v - mod3PrefixSum ends v t₂.val x ∧
-      ppa3ActiveWeight pt pw x (finProdFinEquiv (v, t₂)) 1 =
-        -(χ v - mod3PrefixSum ends v t₂.val x) := by
-    intro t₂
-    have h1 :
-        PFunctor.FreeM.eval x (pt (finProdFinEquiv (v, t₁)) 2) = (finProdFinEquiv (v, t₂), 1) ∧
-        PFunctor.FreeM.eval x (pt (finProdFinEquiv (v, t₂)) 1) = (finProdFinEquiv (v, t₁), 2) :=
-      ⟨by simp [pt, mod3PortTarget, hlt, t₂], by simp [pt, mod3PortTarget, t₂]⟩
-    have h2 : PFunctor.FreeM.eval x (pw (finProdFinEquiv (v, t₁)) 2) =
-          χ v - mod3PrefixSum ends v t₂.val x ∧
-        PFunctor.FreeM.eval x (pw (finProdFinEquiv (v, t₂)) 1) =
-          -(χ v - mod3PrefixSum ends v t₂.val x) :=
-      ⟨by simp [pw, mod3PortWeight, hlt, t₂, mod3PrefixSum_eval_queryEdgeAssign],
-       by simp [pw, mod3PortWeight, t₂, mod3PrefixSum_eval_queryEdgeAssign]⟩
-    exact ⟨ppa3ActiveWeight_eq h1.1 h2.1 (by simp) h1.2 h2.2,
-      ppa3ActiveWeight_eq h1.2 h2.2 (by simp) h1.1 (by rw [neg_neg]; exact h2.1)⟩
-  have hpw0 (v' : Fin n) (t' : Fin M) :
-      PFunctor.FreeM.eval x (pw (finProdFinEquiv (v', t')) 0) = mod3EdgeWt ends v' t'.val x := by
-    dsimp only [pw, mod3PortWeight, mod3EdgeWt]
-    rw [Equiv.symm_apply_apply]
-    split_ifs <;> simp only [PFunctor.FreeM.eval]
-  have hact0 : ppa3ActiveWeight pt pw x (finProdFinEquiv (v, t)) 0 = mod3EdgeWt ends v t.val x := by
-    by_cases ht : t.val < (Multigraph.incidence ends v).toList.length
-    · set ed := (Multigraph.incidence ends v).toList[t.val]
-      have he_mem : ed ∈ Multigraph.incidence ends v := Finset.mem_toList.mp (List.getElem_mem ht)
-      obtain ⟨hne_wv, he_w, hback, hw_ends⟩ := mod3OtherEnd_spec he_mem
-      set w := mod3TseitinOtherEnd ends v ed
-      have hj'_lt := List.idxOf_lt_length_of_mem (Finset.mem_toList.mpr he_w)
-      let j' : Fin M := ⟨(Multigraph.incidence ends w).toList.idxOf ed,
-        hj'_lt.trans_le ((hinc_len w).trans (le_max_right 1 k))⟩
-      have hge : (Multigraph.incidence ends w).toList[j'.val]'hj'_lt = ed :=
-        List.getElem_idxOf hj'_lt
-      have ht_c : t.val < (Multigraph.incidence ends v).card := by simpa using ht
-      have hj'_c : j'.val < (Multigraph.incidence ends w).card := by simpa using hj'_lt
-      refine ppa3ActiveWeight_eq (u' := finProdFinEquiv (w, j')) (j' := 0)
-        (by simp [pt, mod3PortTarget, ht_c, j'.isLt, ed, w, j']) (hpw0 v t) (by simp [hne_wv])
-        (by simp [pt, mod3PortTarget, hj'_c, hge, hback,
-              show (Multigraph.incidence ends v).toList.idxOf ed = t.val from
-                (Finset.nodup_toList _).idxOf_getElem t.val ht, t.isLt, Fin.eta])
-        ((hpw0 w j').trans (by
-          simp [mod3EdgeWt, hj'_c, ht_c, hge, ed, modQIncSign_other_eq_neg 3 hne_wv.symm
-            (Multigraph.mem_incidence.mp he_mem).1 hw_ends]))
-    · simp [ppa3ActiveWeight, pt, mod3PortTarget, mod3EdgeWt,
-        show ¬ t.val < (Multigraph.incidence ends v).card by simpa using ht]
-  have hact1 : ppa3ActiveWeight pt pw x (finProdFinEquiv (v, t)) 1 =
-      if 0 < t.val then -(χ v - mod3PrefixSum ends v t.val x) else 0 := by
-    by_cases ht : 0 < t.val
-    · simpa [ht, Nat.sub_add_cancel ht,
-        show (⟨t.val - 1 + 1, by omega⟩ : Fin M) = t from Fin.ext (by dsimp; omega)]
-        using (hchain ⟨t.val - 1, by omega⟩ (by dsimp; omega)).2
-    · simp [ppa3ActiveWeight, pt, mod3PortTarget, ht]
-  have hact2 : ppa3ActiveWeight pt pw x (finProdFinEquiv (v, t)) 2 =
-      if t.val + 1 < M then χ v - mod3PrefixSum ends v (t.val + 1) x else 0 := by
-    by_cases ht : t.val + 1 < M
-    · simpa [ht] using (hchain t ht).1
-    · simp [ppa3ActiveWeight, pt, mod3PortTarget, ht]
-  change ∑ j : Fin 3, ppa3ActiveWeight pt pw x (finProdFinEquiv (v, t)) j ≠ _ at hdiv
-  rw [Fin.sum_univ_three, hact0, hact1, hact2] at hdiv
-  have hne_pref : mod3PrefixSum ends v M x ≠ χ v := by
-    intro heq
-    have hsucc := mod3PrefixSum_succ ends v t.val x
-    have hv0 : (⟨0, hnum_pos⟩ : Fin (n * M)) = finProdFinEquiv (⟨0, by omega⟩, ⟨0, hM_pos⟩) :=
-      Fin.ext (by simp [finProdFinEquiv])
-    have h1 : (if 0 < t.val then -(χ v - mod3PrefixSum ends v t.val x) else 0) =
-        mod3PrefixSum ends v t.val x - (if 0 < t.val then χ v else 0) := by
-      split_ifs <;> [ring; simp [mod3PrefixSum, show t.val = 0 by omega]]
-    have h2 : (if t.val + 1 < M then χ v - mod3PrefixSum ends v (t.val + 1) x else 0) =
-        χ v - mod3PrefixSum ends v (t.val + 1) x := by
-      split_ifs <;> [rfl; rw [show t.val + 1 = M by omega, heq, sub_self]]
-    have h0 : (if finProdFinEquiv (v, t) = ⟨0, hnum_pos⟩ then (1 : ZMod 3) else 0) =
-        if 0 < t.val then 0 else χ v := by
-      simp only [hv0, finProdFinEquiv.injective.eq_iff, Prod.mk.injEq, Fin.ext_iff, χ]
-      split_ifs <;> first | rfl | omega
-    rw [h1, h2, h0] at hdiv
-    exact hdiv (by split_ifs <;> linear_combination -hsucc)
-  obtain ⟨c₀, hc₀_mem, hc₀_loc, hc₀_eval⟩ :=
-    CNF.exists_local_falsified_clause_mod3TseitinFormula x v (by
-      convert hne_pref
-      dsimp only [mod3PrefixSum, mod3DecodeBits]
-      rw [List.take_of_length_le ((hinc_len v).trans (le_max_right 1 k)),
-        ← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]
-      rfl)
-  set xL := PFunctor.FreeM.eval x
-    (queryEdgeAssign (Multigraph.incidence ends v).toList fun _ => false)
-  let pred (c : Clause (Fin m × Fin 2)) : Bool :=
-    c.all (fun ⟨⟨ed, _⟩, _⟩ => decide (ed ∈ Multigraph.incidence ends v)) && !c.eval xL
-  have hpred (c : Clause (Fin m × Fin 2)) : pred c = true ↔
-      (∀ ed j pol, ((ed, j), pol) ∈ c → ed ∈ Multigraph.incidence ends v) ∧ c.eval x = false := by
-    simp only [pred, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Bool.not_eq_true',
-      Prod.forall]
-    exact and_congr_right fun hl => by
-      rw [Clause.eval_congr (σ := xL) (τ := x) (c := c) fun ⟨⟨ed, j⟩, pol⟩ h => by
-        simp [xL, eval_queryEdgeAssign, hl ed j pol h]]
-  rw [show PFunctor.FreeM.eval x (mod3Decode (M := M) ends χ (finProdFinEquiv (v, t))) =
-    ((CNF.mod3TseitinFormula ends χ).find? pred).getD [] by simp [mod3Decode, xL, pred]]
-  cases hf : (CNF.mod3TseitinFormula ends χ).find? pred with
-  | none =>
-    exact absurd ((hpred c₀).mpr ⟨hc₀_loc, hc₀_eval⟩) (List.find?_eq_none.mp hf c₀ hc₀_mem)
+  refine ⟨⟨n * M, Nat.mul_pos hn hM, pt, pw, mod3Decode (M := M) ends χ,
+    fun _ j => by fin_cases j <;> dsimp only [pt, mod3PortTarget] <;> split_ifs <;> simp [depth],
+    depth_mod3PortWeight_le hk χ, depth_mod3Decode_le hk χ, fun x u hdiv => ?_⟩, rfl⟩
+  rcases e.surjective u with ⟨⟨v, t⟩, rfl⟩
+  let inc u := Multigraph.incidence ends u
+  have hM' u : (inc u).toList.length ≤ M := (Finset.length_toList _ ▸ hk u).trans (le_max_right 1 k)
+  have h : mod3PrefixSum ends v M x ≠ χ v := fun heq => hdiv <| by
+    have hact0 : ppa3ActiveWeight pt pw x (e (v, t)) 0 = mod3EdgeWt ends v t.val x :=
+      if ht : t.val < (inc v).card then by
+        have hl : t.val < (inc v).toList.length := Finset.length_toList _ ▸ ht
+        set ed := (inc v).toList[t.val]
+        have he_mem : ed ∈ inc v := Finset.mem_toList.mp (List.getElem_mem hl)
+        obtain ⟨hne, he_w, hback, hsign⟩ := mod3OtherEnd_spec he_mem
+        set w := mod3TseitinOtherEnd ends v ed
+        have hj'_lt := List.idxOf_lt_length_of_mem (Finset.mem_toList.mpr he_w)
+        let j' : Fin M := ⟨_, hj'_lt.trans_le (hM' w)⟩
+        have hi : (inc v).toList.idxOf ed = t.val := (Finset.nodup_toList _).idxOf_getElem t.val hl
+        have hpt1 : PFunctor.FreeM.eval x (pt (e (v, t)) 0) = (e (w, j'), 0) := by
+          simp [pt, mod3PortTarget, ht, j'.isLt, ed, w, j', e, inc]
+        have hpt2 : PFunctor.FreeM.eval x (pt (e (w, j')) 0) = (e (v, t), 0) := by
+          simp [pt, mod3PortTarget, j', Finset.length_toList _ ▸ hj'_lt, List.getElem_idxOf hj'_lt,
+            hback, hi, t.isLt, Fin.eta, e, inc]
+        simp [ppa3ActiveWeight, hpt1, hpt2, pw, mod3PortWeight, mod3EdgeWt, ht, j', hne, ed,
+          Finset.length_toList _ ▸ hj'_lt, List.getElem_idxOf hj'_lt, hsign, e, inc,
+          PFunctor.FreeM.eval_lift (P := PFunctor.monomial _ _) x]
+      else by simp [ppa3ActiveWeight, pt, mod3PortTarget, mod3EdgeWt, ht, e, inc]
+    have hact1 : ppa3ActiveWeight pt pw x (e (v, t)) 1 =
+        mod3PrefixSum ends v t.val x - if 0 < t.val then χ v else 0 :=
+      if ht : 0 < t.val then by simp [ppa3ActiveWeight, pt, pw, mod3PortTarget, mod3PortWeight,
+        mod3PrefixSum_eval_queryEdgeAssign, ht, Nat.sub_add_cancel ht, Fin.eta, neg_sub, e]
+      else by simp [ppa3ActiveWeight, pt, mod3PortTarget, mod3PrefixSum, show t.val = 0 by omega, e]
+    have hact2 : ppa3ActiveWeight pt pw x (e (v, t)) 2 = χ v - mod3PrefixSum ends v (t.val + 1) x :=
+      if ht : t.val + 1 < M then by simp [ppa3ActiveWeight, pt, pw, mod3PortTarget,
+        mod3PortWeight, mod3PrefixSum_eval_queryEdgeAssign, ht, e]
+      else by simp [ppa3ActiveWeight, pt, mod3PortTarget, show t.val + 1 = M by omega, heq, e]
+    rw [Fin.sum_univ_three, hact0, hact1, hact2]
+    simp only [show (⟨0, Nat.mul_pos hn hM⟩ : Fin (n * M)) = e (⟨0, hn⟩, ⟨0, hM⟩) from
+      Fin.ext (by simp [e, finProdFinEquiv]), e.injective.eq_iff, Prod.mk.injEq, Fin.ext_iff, χ]
+    split_ifs <;> first | omega | linear_combination -mod3PrefixSum_succ ends v t.val x
+  rw [mod3PrefixSum, List.take_of_length_le (hM' v), ← Multiset.sum_coe, ← Multiset.map_coe,
+    Finset.coe_toList] at h
+  obtain ⟨c₀, hcm, hcl, hce⟩ := CNF.exists_local_falsified_clause_mod3TseitinFormula x v h
+  let xL := PFunctor.FreeM.eval x (queryEdgeAssign (inc v).toList fun _ => false)
+  have hpred c : mod3DecodePred ends v xL c = true ↔
+      (∀ ed j pol, ((ed, j), pol) ∈ c → ed ∈ inc v) ∧ c.eval x = false := by
+    simp only [mod3DecodePred, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq,
+      Bool.not_eq_true', Prod.forall]
+    exact and_congr_right fun hl => (Clause.eval_congr (σ := xL) (τ := x) (c := c) fun l h => by
+      simp [xL, inc, eval_queryEdgeAssign, hl l.1.1 l.1.2 l.2 h]) ▸ Iff.rfl
+  simp only [cnfQueryProblem, mod3Decode, PFunctor.FreeM.eval_freeMMap, Equiv.symm_apply_apply, e]
+  cases hf : (CNF.mod3TseitinFormula ends χ).find? (mod3DecodePred ends v xL) with
+  | none => exact absurd ((hpred c₀).mpr ⟨hcl, hce⟩) (List.find?_eq_none.mp hf c₀ hcm)
   | some c => exact ⟨List.mem_of_find?_eq_some hf, ((hpred c).mp (List.find?_some hf)).2⟩
 
 end Mod3Separation

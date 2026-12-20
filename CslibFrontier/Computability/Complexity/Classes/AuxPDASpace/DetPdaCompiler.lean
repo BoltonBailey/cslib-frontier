@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.PushdownPassCompiler
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -148,8 +147,7 @@ theorem run_add (M : DetPushdownQueryMachine σ) (input : List Bool)
     M.run input (m + n) s st = M.run input n (M.run input m s st).1 (M.run input m s st).2 := by
   induction m generalizing s st with
   | zero => simp [run]
-  | succ m ih =>
-    rw [Nat.succ_add, run, run, ih]
+  | succ m ih => rw [Nat.succ_add, run, run, ih]
 
 /-- `(s, st)` is reachable from `(start, [])` on `input` in finitely many steps. -/
 @[expose] def Reachable (M : DetPushdownQueryMachine σ) (input : List Bool)
@@ -164,18 +162,6 @@ structure ValidStep (M : DetPushdownQueryMachine σ) (input : List Bool)
   not_halted : M.halted s = false
   /-- If the transition requests `.pop`, the stack is non-empty. -/
   pop_nonempty : M.pdaOp (M.next (s, input[M.query s]?, st.head?)) = .pop → st ≠ []
-
-private theorem reachable_init (M : DetPushdownQueryMachine σ) (input : List Bool) (start : σ) :
-    M.Reachable input start start [] :=
-  ⟨0, rfl⟩
-
-private theorem reachable_step (M : DetPushdownQueryMachine σ) {input : List Bool}
-    {start s : σ} {st : List (Option Bool)} (hr : M.Reachable input start s st) :
-    M.Reachable input start (M.step input s st).1 (M.step input s st).2 := by
-  obtain ⟨n, hn⟩ := hr
-  refine ⟨n + 1, ?_⟩
-  rw [M.run_add, hn]
-  rfl
 
 end DetPushdownQueryMachine
 
@@ -244,11 +230,11 @@ private def detPdaMachine : AuxPDA k Bool (Option Bool) (DetPdaState SI SP SF) w
   Tr q inp work top act :=
     match q with
     | .init qI => act = detPdaRelabel detInitMap (I.tr qI inp work)
-    | .dispatch => act = ⟨⟨0, fun _ => (none, 0), none, some (.pass top (P top).q₀)⟩, .stay⟩
+    | .dispatch => act = detPdaMove C 0 (some (.pass top (P top).q₀)) .stay
     | .pass t qP => act = detPdaRelabel (detPassMap t) ((P t).tr qP inp work)
     | .check0 =>
       match work C with
-      | none => act = ⟨⟨0, fun _ => (none, 0), none, some (.finish F.q₀)⟩, .stay⟩
+      | none => act = detPdaMove C 0 (some (.finish F.q₀)) .stay
       | some b0 => act = detPdaMove C .pos (some (.check1 b0)) .stay
     | .check1 false =>
       match work C with
@@ -273,289 +259,140 @@ private def detPdaMachine : AuxPDA k Bool (Option Bool) (DetPdaState SI SP SF) w
 private theorem detPdaMachine_isDeterministic : (detPdaMachine I P F C).IsDeterministic := by
   intro q inp work top act₁ act₂ h₁ h₂
   cases q with
-  | init _ | dispatch | pass _ _ | back1 | back1Fail | finish _ => exact h₁.trans h₂.symm
-  | check0 | check2 =>
-    cases hw : work C <;> simp only [detPdaMachine, hw] at h₁ h₂ <;> exact h₁.trans h₂.symm
+  | check0 | check2 => cases hw : work C <;> simp_all [detPdaMachine]
   | check1 b0 =>
-    cases b0 <;> rcases hw : work C with _ | b1
-    · simp only [detPdaMachine, hw] at h₁ h₂
-      exact h₁.trans h₂.symm
-    · cases b1 <;> simp only [detPdaMachine, hw] at h₁ h₂
-      · exact h₁.trans h₂.symm
-      · split_ifs at h₁ h₂ <;> exact h₁.trans h₂.symm
-    · simp only [detPdaMachine, hw] at h₁ h₂
-      exact h₁.trans h₂.symm
-    · cases b1 <;> simp only [detPdaMachine, hw] at h₁ h₂ <;> exact h₁.trans h₂.symm
+    cases b0 <;> rcases hw : work C with _ | (_ | _) <;> simp only [detPdaMachine, hw] at h₁ h₂ <;>
+      (try split_ifs at h₁ h₂) <;> exact h₁.trans h₂.symm
+  | _ => exact h₁.trans h₂.symm
 
-private theorem detPda_lift_routine {S : Type} {input : List Bool} {st : List (Option Bool)}
-    {D : MultiTapeTM k Bool S} (φ : Option S → Option (DetPdaState SI SP SF))
-    (hstep : ∀ c : Turing.Cfg k Bool S input, ¬c.Halted →
-      (detPdaMachine I P F C).Step ⟨c.mapState φ, st⟩ ⟨(D.step c).mapState φ, st⟩)
-    (q : RelSeries (D.runningStepRel input)) :
-    ∃ p : (detPdaMachine I P F C).RunPath input,
-      p.head = ⟨q.head.mapState φ, st⟩ ∧ p.last = ⟨q.last.mapState φ, st⟩ ∧
-      ∀ c ∈ p, ∃ c₀ ∈ q, c.tapes.workTapePos = c₀.workTapePos := by
-  refine ⟨⟨q.length, fun i => ⟨(q i).mapState φ, st⟩, fun i => ?_⟩, rfl, rfl, fun c hc => ?_⟩
-  · have hs := q.step i
-    have hnext : q i.succ = D.step (q i.castSucc) := (MultiTapeTM.step_iff.mp hs.2).symm
-    rw [hnext]
-    exact hstep _ hs.1
-  · rcases hc with ⟨i, hi⟩
-    refine ⟨q i, ⟨i, rfl⟩, ?_⟩
-    rw [← hi]
-    rfl
+/-- Existence of a `detPdaMachine` run path from `c₁` to `c₂` keeping every work-tape head in
+`window W`. -/
+private def InWin {input : List Bool} (W : ℕ)
+    (c₁ c₂ : AuxPDA.Cfg k Bool (Option Bool) (DetPdaState SI SP SF) input) : Prop :=
+  ∃ p : (detPdaMachine I P F C).RunPath input,
+    p.head = c₁ ∧ p.last = c₂ ∧ ∀ c ∈ p, ∀ i, c.tapes.workTapePos i ∈ window W
 
-private theorem detPdaStep_init {input : List Bool} (c : Turing.Cfg k Bool SI input)
-    (h : ¬c.Halted) (st : List (Option Bool)) :
-    (detPdaMachine I P F C).Step ⟨c.mapState detInitMap, st⟩
-      ⟨(I.step c).mapState detInitMap, st⟩ := by
-  obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.mp h
-  simp only [AuxPDA.Step, detPdaMachine, Turing.Cfg.mapState, hq, detInitMap, Option.elim_some,
-    AuxPDA.Action.apply?_eq_some_iff]
-  refine ⟨detPdaRelabel detInitMap (I.tr q c.inputSymbol c.workTapeSymbols), rfl, st, rfl, ?_⟩
-  congr 1
-  rw [MultiTapeTM.step_of_state hq]
-  rfl
+private theorem InWin.trans {I : MultiTapeTM k Bool SI}
+    {P : (t : Option (Option Bool)) → MultiTapeTM k Bool (SP t)} {F : MultiTapeTM k Bool SF}
+    {C : Fin k} {input : List Bool} {W : ℕ}
+    {c₁ c₂ c₃ : AuxPDA.Cfg k Bool (Option Bool) (DetPdaState SI SP SF) input}
+    (h₁ : InWin I P F C W c₁ c₂) (h₂ : InWin I P F C W c₂ c₃) :
+    InWin I P F C W c₁ c₃ := by
+  obtain ⟨p₁, h₁h, h₁l, h₁w⟩ := h₁
+  obtain ⟨p₂, h₂h, h₂l, h₂w⟩ := h₂
+  refine ⟨p₁.smash p₂ (h₁l.trans h₂h.symm), by rw [RelSeries.head_smash, h₁h],
+    by rw [RelSeries.last_smash, h₂l], ?_⟩
+  rintro _ ⟨j, rfl⟩ i
+  refine j.addCases (m := p₁.length) (n := p₂.length + 1) (fun j₁ => ?_) (fun j₂ => ?_)
+  · simpa only [RelSeries.smash, Fin.addCases_left, Function.comp_apply] using
+      h₁w _ ⟨j₁.castSucc, rfl⟩ i
+  · simpa only [RelSeries.smash, Fin.addCases_right] using h₂w _ ⟨j₂, rfl⟩ i
 
-private theorem detPdaStep_pass {input : List Bool} (t : Option (Option Bool))
-    (c : Turing.Cfg k Bool (SP t) input) (h : ¬c.Halted) (st : List (Option Bool)) :
-    (detPdaMachine I P F C).Step ⟨c.mapState (detPassMap t), st⟩
-      ⟨((P t).step c).mapState (detPassMap t), st⟩ := by
-  obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.mp h
-  simp only [AuxPDA.Step, detPdaMachine, Turing.Cfg.mapState, hq, detPassMap, Option.elim_some,
-    AuxPDA.Action.apply?_eq_some_iff]
-  refine ⟨detPdaRelabel (detPassMap t) ((P t).tr q c.inputSymbol c.workTapeSymbols),
-    rfl, st, rfl, ?_⟩
-  congr 1
-  rw [MultiTapeTM.step_of_state hq]
-  rfl
-
-private theorem detPdaStep_finish {input : List Bool} (c : Turing.Cfg k Bool SF input)
-    (h : ¬c.Halted) (st : List (Option Bool)) :
-    (detPdaMachine I P F C).Step ⟨c.mapState detFinishMap, st⟩
-      ⟨(F.step c).mapState detFinishMap, st⟩ := by
-  obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.mp h
-  simp only [AuxPDA.Step, detPdaMachine, Turing.Cfg.mapState, hq, detFinishMap, Option.map_some,
-    AuxPDA.Action.apply?_eq_some_iff]
-  refine ⟨detPdaRelabel detFinishMap (F.tr q c.inputSymbol c.workTapeSymbols), rfl, st, rfl, ?_⟩
-  congr 1
-  rw [MultiTapeTM.step_of_state hq]
-  rfl
-
-private theorem detPdaStep_dispatch {input : List Bool} (ws : Fin k → List Bool) (out : List Bool)
-    (st : List (Option Bool)) :
-    (detPdaMachine I P F C).Step ⟨wordsCfg input (some .dispatch) ws out, st⟩
-      ⟨wordsCfg input (some (.pass st.head? (P st.head?).q₀)) ws out, st⟩ := by
-  simp only [AuxPDA.Step, detPdaMachine, AuxPDA.Cfg.topSym, wordsCfg,
-    AuxPDA.Action.apply?_eq_some_iff]
-  refine ⟨_, rfl, st, rfl, AuxPDA.Cfg.ext ?_ rfl⟩
-  tm_step []
+private theorem InWin.mono {I : MultiTapeTM k Bool SI}
+    {P : (t : Option (Option Bool)) → MultiTapeTM k Bool (SP t)} {F : MultiTapeTM k Bool SF}
+    {C : Fin k} {input : List Bool} {W₁ W₂ : ℕ} (hW : W₁ ≤ W₂)
+    {c₁ c₂ : AuxPDA.Cfg k Bool (Option Bool) (DetPdaState SI SP SF) input}
+    (h : InWin I P F C W₁ c₁ c₂) : InWin I P F C W₂ c₁ c₂ :=
+  let ⟨p, hh, hl, hw⟩ := h
+  ⟨p, hh, hl, fun c hc i =>
+    mem_window.mpr ((mem_window.mp (hw c hc i)).trans (by exact_mod_cast hW))⟩
 
 private def detPdaCfgAt {input : List Bool} (C : Fin k) (ws : Fin k → List Bool)
     (out : List Bool) (q : DetPdaState SI SP SF) (pos : ℤ) :
     Turing.Cfg k Bool (DetPdaState SI SP SF) input :=
   { wordsCfg input (some q) ws out with workTapePos := Function.update (fun _ => 0) C pos }
 
-private theorem detPdaCfgAt_state {input : List Bool} (C : Fin k) (ws : Fin k → List Bool)
-    (out : List Bool) (q : DetPdaState SI SP SF) (pos : ℤ) :
-    (detPdaCfgAt (SI := SI) (SP := SP) (SF := SF) (input := input) C ws out q pos).state =
-      some q := rfl
-
 private theorem detPdaCfgAt_zero {input : List Bool} (C : Fin k) (ws : Fin k → List Bool)
     (out : List Bool) (q : DetPdaState SI SP SF) :
     detPdaCfgAt (SI := SI) (SP := SP) (SF := SF) (input := input) C ws out q 0 =
-      wordsCfg input (some q) ws out := by
-  refine Turing.Cfg.ext rfl rfl rfl (funext fun j => ?_) rfl
-  simp only [detPdaCfgAt, wordsCfg]
-  by_cases hj : j = C <;> simp [hj]
+      wordsCfg input (some q) ws out :=
+  Turing.Cfg.ext rfl rfl rfl (funext fun j => by
+    by_cases hj : j = C <;> simp [detPdaCfgAt, wordsCfg, hj]) rfl
 
-private theorem detPdaMove_apply_cfgAt {input : List Bool} (C : Fin k) (ws : Fin k → List Bool)
-    (out : List Bool) (q q' : DetPdaState SI SP SF) (pos : ℤ) (mv : SignType)
-    (sop : AuxPDA.StackOp (Option Bool)) :
-    (detPdaMove (SI := SI) (SP := SP) (SF := SF) C mv (some q') sop).tape.apply
-        (detPdaCfgAt (input := input) C ws out q pos) =
-      detPdaCfgAt (input := input) C ws out q' (pos + mv) := by
-  refine Turing.Cfg.ext rfl rfl (funext fun j => ?_) (funext fun j => ?_)
-    (by simp [Turing.Action.apply, detPdaMove, detPdaCfgAt, wordsCfg])
-  · simp only [Turing.Action.apply, detPdaMove, detPdaCfgAt, wordsCfg]
-    by_cases hj : j = C <;> simp [hj]
-  · simp only [Turing.Action.apply, detPdaMove, detPdaCfgAt, wordsCfg]
-    by_cases hj : j = C <;> simp [hj]
-
-private theorem detPdaCfgAt_workTapePos_mem {input : List Bool} (C : Fin k)
-    (ws : Fin k → List Bool) (out : List Bool) (q : DetPdaState SI SP SF) {pos : ℤ}
-    (hp : pos.natAbs ≤ 2) (i : Fin k) :
-    (detPdaCfgAt (SI := SI) (SP := SP) (SF := SF) (input := input) C ws out q pos).workTapePos i ∈
-      window 2 := by
-  simp only [detPdaCfgAt, mem_window]
-  by_cases hi : i = C <;> simp [hi, hp]
-
-private theorem detPdaRun_check_twoStep {input : List Bool} (ws : Fin k → List Bool)
-    (out : List Bool) (st st' : List (Option Bool)) (b0 : Bool)
-    (hs1 : (detPdaMachine I P F C).Step
-      ⟨detPdaCfgAt (input := input) C ws out .check0 0, st⟩
-      ⟨detPdaCfgAt (input := input) C ws out (.check1 b0) 1, st⟩)
-    (hs2 : (detPdaMachine I P F C).Step
-      ⟨detPdaCfgAt (input := input) C ws out (.check1 b0) 1, st⟩
-      ⟨detPdaCfgAt (input := input) C ws out .dispatch 0, st'⟩) :
-    ∃ p : (detPdaMachine I P F C).RunPath input,
-      p.head = ⟨wordsCfg input (some .check0) ws out, st⟩ ∧
-      p.last = ⟨wordsCfg input (some .dispatch) ws out, st'⟩ ∧
-      ∀ c ∈ p, ∀ i, c.tapes.workTapePos i ∈ window 2 := by
-  refine ⟨⟨2, ![⟨detPdaCfgAt (input := input) C ws out .check0 0, st⟩,
-      ⟨detPdaCfgAt (input := input) C ws out (.check1 b0) 1, st⟩,
-      ⟨detPdaCfgAt (input := input) C ws out .dispatch 0, st'⟩],
-    fun i => by
-      fin_cases i
-      · exact hs1
-      · exact hs2⟩,
-    by simp [RelSeries.head, detPdaCfgAt_zero],
-    by simp [RelSeries.last, Fin.last, detPdaCfgAt_zero], fun c ⟨i, hi⟩ j => ?_⟩
-  rw [← hi]
-  fin_cases i <;> exact detPdaCfgAt_workTapePos_mem C ws out _ (by decide) j
-
-private theorem detPdaCfgAt_workTapeSymbols_C {input : List Bool} (ws : Fin k → List Bool)
-    (out : List Bool) (q : DetPdaState SI SP SF) (pos : ℤ) (hpos : 0 ≤ pos) (op : DetPdaOp)
-    (hC : ws C = detFlagWord op) :
-    (detPdaCfgAt (input := input) C ws out q pos).workTapeSymbols C =
-      (detFlagWord op)[pos.toNat]? := by
-  cases pos with
-  | ofNat n => simp [Cfg.workTapeSymbols, detPdaCfgAt, wordsCfg, tapeOfList, hC]
-  | negSucc _ => omega
-
-private theorem detPdaStep_check0 {input : List Bool} (ws : Fin k → List Bool) (out : List Bool)
-    (op : DetPdaOp) (hC : ws C = detFlagWord op) (b0 : Bool) (h0 : (detFlagWord op)[0]? = some b0)
-    (st : List (Option Bool)) :
-    (detPdaMachine I P F C).Step
-      ⟨detPdaCfgAt (input := input) C ws out .check0 0, st⟩
-      ⟨detPdaCfgAt (input := input) C ws out (.check1 b0) 1, st⟩ := by
-  simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state,
-    detPdaCfgAt_workTapeSymbols_C (input := input) C ws out .check0 0 le_rfl op hC,
-    Int.toNat_zero, h0, AuxPDA.Action.apply?_eq_some_iff]
-  exact ⟨_, rfl, st, rfl,
-    AuxPDA.Cfg.ext (detPdaMove_apply_cfgAt C ws out .check0 (.check1 b0) 0 .pos .stay).symm rfl⟩
-
-private theorem detPdaRun_check_pushBit {input : List Bool} (ws : Fin k → List Bool)
-    (out : List Bool) (st : List (Option Bool)) (op : DetPdaOp) (hC : ws C = detFlagWord op)
-    (b : Bool) (h0 : (detFlagWord op)[0]? = some true)
-    (h1 : (detFlagWord op)[1]? = some true) (h2 : (detFlagWord op)[2]? = some b) :
-    ∃ p : (detPdaMachine I P F C).RunPath input,
-      p.head = ⟨wordsCfg input (some .check0) ws out, st⟩ ∧
-      p.last = ⟨wordsCfg input (some .dispatch) ws out, some b :: st⟩ ∧
-      ∀ c ∈ p, ∀ i, c.tapes.workTapePos i ∈ window 2 := by
-  have hs1 := detPdaStep_check0 (input := input) I P F C ws out op hC true h0 st
-  have hs2 : (detPdaMachine I P F C).Step
-      ⟨detPdaCfgAt (input := input) C ws out (.check1 true) 1, st⟩
-      ⟨detPdaCfgAt (input := input) C ws out .check2 2, st⟩ := by
-    simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state,
-      detPdaCfgAt_workTapeSymbols_C (input := input) C ws out (.check1 true) 1 (by decide) op hC,
-      Int.toNat_one, h1, AuxPDA.Action.apply?_eq_some_iff]
-    exact ⟨_, rfl, st, rfl, AuxPDA.Cfg.ext
-      (by simpa using (detPdaMove_apply_cfgAt C ws out (.check1 true) .check2 1 .pos .stay).symm)
-      rfl⟩
-  have h2nat : (2 : ℤ).toNat = 2 := rfl
-  have hs3 : (detPdaMachine I P F C).Step
-      ⟨detPdaCfgAt (input := input) C ws out .check2 2, st⟩
-      ⟨detPdaCfgAt (input := input) C ws out .back1 1, some b :: st⟩ := by
-    simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state,
-      detPdaCfgAt_workTapeSymbols_C (input := input) C ws out .check2 2 (by decide) op hC,
-      h2nat, h2, AuxPDA.Action.apply?_eq_some_iff]
-    exact ⟨_, rfl, some b :: st, rfl, AuxPDA.Cfg.ext
-      (by simpa using
-        (detPdaMove_apply_cfgAt C ws out .check2 .back1 2 .neg (.push (some b))).symm) rfl⟩
-  have hs4 : (detPdaMachine I P F C).Step
-      ⟨detPdaCfgAt (input := input) C ws out .back1 1, some b :: st⟩
-      ⟨detPdaCfgAt (input := input) C ws out .dispatch 0, some b :: st⟩ := by
-    simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state, AuxPDA.Action.apply?_eq_some_iff]
-    exact ⟨_, rfl, some b :: st, rfl, AuxPDA.Cfg.ext
-      (by simpa using (detPdaMove_apply_cfgAt C ws out .back1 .dispatch 1 .neg .stay).symm) rfl⟩
-  refine ⟨⟨4, ![⟨detPdaCfgAt (input := input) C ws out .check0 0, st⟩,
-      ⟨detPdaCfgAt (input := input) C ws out (.check1 true) 1, st⟩,
-      ⟨detPdaCfgAt (input := input) C ws out .check2 2, st⟩,
-      ⟨detPdaCfgAt (input := input) C ws out .back1 1, some b :: st⟩,
-      ⟨detPdaCfgAt (input := input) C ws out .dispatch 0, some b :: st⟩],
-    fun i => by
-      fin_cases i
-      · exact hs1
-      · exact hs2
-      · exact hs3
-      · exact hs4⟩,
-    by simp [RelSeries.head, detPdaCfgAt_zero],
-    by simp [RelSeries.last, Fin.last, detPdaCfgAt_zero], fun c ⟨i, hi⟩ j => ?_⟩
-  rw [← hi]
-  fin_cases i <;> exact detPdaCfgAt_workTapePos_mem C ws out _ (by decide) j
+private theorem detPdaWin_move {input : List Bool} {ws : Fin k → List Bool} {out : List Bool}
+    (q q' : DetPdaState SI SP SF) (pos pos' : ℤ) (mv : SignType)
+    {st st' : List (Option Bool)} (sop : AuxPDA.StackOp (Option Bool))
+    (htr : (detPdaMachine I P F C).Tr q
+      (detPdaCfgAt (input := input) C ws out q pos).inputSymbol
+      (detPdaCfgAt (input := input) C ws out q pos).workTapeSymbols st.head?
+      (detPdaMove C mv (some q') sop))
+    (hsop : sop.apply? st = some st' := by rfl) (hpos : pos + mv = pos' := by decide)
+    (hp1 : pos.natAbs ≤ 2 := by decide) (hp2 : pos'.natAbs ≤ 2 := by decide) :
+    InWin I P F C 2
+      ⟨detPdaCfgAt (input := input) C ws out q pos, st⟩
+      ⟨detPdaCfgAt (input := input) C ws out q' pos', st'⟩ := by
+  have hs : (detPdaMachine I P F C).Step
+      ⟨detPdaCfgAt (input := input) C ws out q pos, st⟩
+      ⟨detPdaCfgAt (input := input) C ws out q' pos', st'⟩ := by
+    simp only [AuxPDA.Step, detPdaCfgAt, wordsCfg, AuxPDA.Action.apply?_eq_some_iff]
+    refine ⟨_, htr, st', hsop, AuxPDA.Cfg.ext ?_ rfl⟩
+    symm
+    exact Turing.Cfg.ext rfl rfl
+      (funext fun j => by by_cases hj : j = C <;> simp [Turing.Action.apply, detPdaMove, hj])
+      (funext fun j => by by_cases hj : j = C <;> simp [Turing.Action.apply, detPdaMove, hj, hpos])
+      (by simp [Turing.Action.apply, detPdaMove])
+  refine ⟨⟨1, ![⟨detPdaCfgAt (input := input) C ws out q pos, st⟩,
+      ⟨detPdaCfgAt (input := input) C ws out q' pos', st'⟩],
+    fun i => (Fin.eq_zero i).symm ▸ hs⟩, rfl, by simp [RelSeries.last, Fin.last], ?_⟩
+  rintro _ ⟨j, rfl⟩ i
+  fin_cases j <;> (by_cases hi : i = C <;> simp [detPdaCfgAt, mem_window, hi, hp1, hp2])
 
 private theorem detPdaRun_check {input : List Bool} (ws : Fin k → List Bool) (out : List Bool)
     (st : List (Option Bool)) (op : DetPdaOp) (hC : ws C = detFlagWord op)
     (hpop : op = .pop → st ≠ []) :
-    ∃ p : (detPdaMachine I P F C).RunPath input,
-      p.head = ⟨wordsCfg input (some .check0) ws out, st⟩ ∧
-      p.last = (if op = .halt then ⟨wordsCfg input (some (.finish F.q₀)) ws out, st⟩
-        else ⟨wordsCfg input (some .dispatch) ws out, detPdaApply op st⟩) ∧
-      ∀ c ∈ p, ∀ i, c.tapes.workTapePos i ∈ window 2 := by
+    InWin I P F C 2 ⟨wordsCfg input (some .check0) ws out, st⟩
+      (if op = .halt then ⟨wordsCfg input (some (.finish F.q₀)) ws out, st⟩
+       else ⟨wordsCfg input (some .dispatch) ws out, detPdaApply op st⟩) := by
+  have hsym : ∀ (q : DetPdaState SI SP SF) (pos : ℤ), 0 ≤ pos →
+      (detPdaCfgAt (input := input) C ws out q pos).workTapeSymbols C =
+        (detFlagWord op)[pos.toNat]? := fun _ pos h => by
+    cases pos with
+    | ofNat n => simp [Cfg.workTapeSymbols, detPdaCfgAt, wordsCfg, tapeOfList, hC]
+    | negSucc _ => omega
+  have hstep0 : ∀ b0, (detFlagWord op)[0]? = some b0 →
+      InWin I P F C 2 ⟨detPdaCfgAt (input := input) C ws out .check0 0, st⟩
+        ⟨detPdaCfgAt (input := input) C ws out (.check1 b0) 1, st⟩ := fun b0 h0 =>
+    detPdaWin_move I P F C .check0 (.check1 b0) 0 1 .pos .stay
+      (by simp [detPdaMachine, hsym .check0 0 le_rfl, h0])
+  have hpushBit : ∀ b, (detFlagWord op)[0]? = some true → (detFlagWord op)[1]? = some true →
+      (detFlagWord op)[2]? = some b →
+      InWin I P F C 2 ⟨detPdaCfgAt (input := input) C ws out .check0 0, st⟩
+        ⟨detPdaCfgAt (input := input) C ws out .dispatch 0, some b :: st⟩ := fun b h0 h1 h2 =>
+    ((hstep0 true h0).trans
+      (detPdaWin_move I P F C (.check1 true) .check2 1 2 .pos .stay
+        (by simp [detPdaMachine, hsym (.check1 true) 1 (by decide), h1]))).trans
+    ((detPdaWin_move I P F C .check2 .back1 2 1 .neg (.push (some b))
+        (by simp [detPdaMachine, hsym .check2 2 (by decide), h2])).trans
+      (detPdaWin_move I P F C .back1 .dispatch 1 0 .neg .stay rfl))
   -- Decode the 0-to-3-bit flag word on control tape `C` and apply the matching stack operation.
   cases op with
   | halt =>
-    have hs : (detPdaMachine I P F C).Step ⟨wordsCfg input (some .check0) ws out, st⟩
-        ⟨wordsCfg input (some (.finish F.q₀)) ws out, st⟩ := by
-      have hsym0' :
-          (wordsCfg input (some (.check0 : DetPdaState SI SP SF)) ws out).workTapeSymbols C =
-            none := by
-        rw [← detPdaCfgAt_zero C,
-          detPdaCfgAt_workTapeSymbols_C (input := input) C ws out .check0 0 le_rfl .halt hC]
-        rfl
-      have hst0 : (wordsCfg input (some (.check0 : DetPdaState SI SP SF)) ws out).state =
-          some .check0 := rfl
-      simp only [AuxPDA.Step, detPdaMachine, hst0, hsym0', AuxPDA.Action.apply?_eq_some_iff]
-      exact ⟨_, rfl, st, rfl, AuxPDA.Cfg.ext (by tm_step []) rfl⟩
-    refine ⟨⟨1, fun i => if i = 0 then ⟨wordsCfg input (some .check0) ws out, st⟩
-        else ⟨wordsCfg input (some (.finish F.q₀)) ws out, st⟩, fun i => by
-          fin_cases i
-          exact hs⟩,
-      rfl, rfl, fun c ⟨i, hi⟩ j => ?_⟩
-    rw [← hi]
-    fin_cases i <;> simp [wordsCfg, mem_window]
+    simpa only [↓reduceIte, ← detPdaCfgAt_zero C] using
+      detPdaWin_move I P F C (ws := ws) (out := out) (st := st) .check0 (.finish F.q₀) 0 0 0 .stay
+        (by simp [detPdaMachine, hsym .check0 0 le_rfl, detFlagWord])
   | stay =>
-    simpa [detPdaApply] using detPdaRun_check_twoStep I P F C ws out st st false
-      (detPdaStep_check0 (input := input) I P F C ws out .stay hC false rfl st) (by
-        simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state,
-          detPdaCfgAt_workTapeSymbols_C (input := input) C ws out (.check1 false) 1 (by decide)
-            .stay hC,
-          Int.toNat_one, detFlagWord, AuxPDA.Action.apply?_eq_some_iff]
-        exact ⟨_, rfl, st, rfl, AuxPDA.Cfg.ext
-          (by simpa using
-            (detPdaMove_apply_cfgAt C ws out (.check1 false) .dispatch 1 .neg .stay).symm) rfl⟩)
+    simpa only [reduceCtorEq, ↓reduceIte, detPdaApply, ← detPdaCfgAt_zero C] using
+      (hstep0 false rfl).trans
+        (detPdaWin_move I P F C (.check1 false) .dispatch 1 0 .neg .stay
+          (by simp [detPdaMachine, hsym (.check1 false) 1 (by decide), detFlagWord]))
   | pop =>
-    cases st with
-    | nil => exact absurd rfl (hpop rfl)
-    | cons sym tail =>
-      simpa [detPdaApply] using detPdaRun_check_twoStep I P F C ws out (sym :: tail) tail false
-        (detPdaStep_check0 (input := input) I P F C ws out .pop hC false rfl (sym :: tail)) (by
-          simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state,
-            detPdaCfgAt_workTapeSymbols_C (input := input) C ws out (.check1 false) 1 (by decide)
-              .pop hC,
-            Int.toNat_one, detFlagWord, AuxPDA.Cfg.topSym, List.head?_cons, Option.isSome_some,
-            ↓reduceIte, AuxPDA.Action.apply?_eq_some_iff]
-          exact ⟨_, rfl, tail, rfl, AuxPDA.Cfg.ext
-            (by simpa using
-              (detPdaMove_apply_cfgAt C ws out (.check1 false) .dispatch 1 .neg .pop).symm) rfl⟩)
+    rcases st with _ | ⟨sym, tail⟩
+    · exact absurd rfl (hpop rfl)
+    · simpa only [reduceCtorEq, ↓reduceIte, detPdaApply, List.tail_cons, ← detPdaCfgAt_zero C] using
+        (hstep0 false rfl).trans
+          (detPdaWin_move I P F C (.check1 false) .dispatch 1 0 .neg .pop
+            (by simp [detPdaMachine, hsym (.check1 false) 1 (by decide), detFlagWord]))
   | pushDelim =>
-    simpa [detPdaApply] using detPdaRun_check_twoStep I P F C ws out st (none :: st) true
-      (detPdaStep_check0 (input := input) I P F C ws out .pushDelim hC true rfl st) (by
-        simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state,
-          detPdaCfgAt_workTapeSymbols_C (input := input) C ws out (.check1 true) 1 (by decide)
-            .pushDelim hC,
-          Int.toNat_one, detFlagWord, AuxPDA.Action.apply?_eq_some_iff]
-        exact ⟨_, rfl, none :: st, rfl, AuxPDA.Cfg.ext
-          (by simpa using
-            (detPdaMove_apply_cfgAt C ws out (.check1 true) .dispatch 1 .neg (.push none)).symm)
-          rfl⟩)
+    simpa only [reduceCtorEq, ↓reduceIte, detPdaApply, ← detPdaCfgAt_zero C] using
+      (hstep0 true rfl).trans
+        (detPdaWin_move I P F C (.check1 true) .dispatch 1 0 .neg (.push none)
+          (by simp [detPdaMachine, hsym (.check1 true) 1 (by decide), detFlagWord]))
   | pushFalse =>
-    simpa [detPdaApply] using
-      detPdaRun_check_pushBit I P F C ws out st .pushFalse hC false rfl rfl rfl
+    simpa only [reduceCtorEq, ↓reduceIte, detPdaApply, ← detPdaCfgAt_zero C] using
+      hpushBit false rfl rfl rfl
   | pushTrue =>
-    simpa [detPdaApply] using
-      detPdaRun_check_pushBit I P F C ws out st .pushTrue hC true rfl rfl rfl
+    simpa only [reduceCtorEq, ↓reduceIte, detPdaApply, ← detPdaCfgAt_zero C] using
+      hpushBit true rfl rfl rfl
 
 end NativeDetPda
 
@@ -598,29 +435,6 @@ private def detPdaPassCfg {α σ : Type} {M : DetPushdownQueryMachine σ} {start
     AuxPDA.Cfg R.k Bool (Option Bool) (DetPdaState R.SI R.SP R.SF) (enc a) :=
   ⟨wordsCfg (enc a) (some q) (R.boundary r.1 (detFlagWord (M.pdaOp r.1))) [], r.2⟩
 
-private theorem detPda_smash_win {k : ℕ} {SI SF : Type} {SP : Option (Option Bool) → Type}
-    {I : MultiTapeTM k Bool SI} {P : (t : Option (Option Bool)) → MultiTapeTM k Bool (SP t)}
-    {F : MultiTapeTM k Bool SF} {C : Fin k} {input : List Bool} {W : ℕ}
-    (p₁ p₂ : (detPdaMachine I P F C).RunPath input) (heq : p₁.last = p₂.head)
-    (h₁ : ∀ c ∈ p₁, ∀ i, c.tapes.workTapePos i ∈ window W)
-    (h₂ : ∀ c ∈ p₂, ∀ i, c.tapes.workTapePos i ∈ window W) :
-    ∀ c ∈ p₁.smash p₂ heq, ∀ i, c.tapes.workTapePos i ∈ window W := by
-  intro c hc i
-  rcases hc with ⟨j, rfl⟩
-  refine j.addCases (m := p₁.length) (n := p₂.length + 1) ?_ ?_
-  · intro j₁
-    have he : (p₁.smash p₂ heq) (Fin.castAdd (p₂.length + 1) j₁) = p₁ j₁.castSucc := by
-      dsimp only [RelSeries.smash]
-      exact Fin.addCases_left j₁
-    rw [he]
-    exact h₁ _ ⟨j₁.castSucc, rfl⟩ i
-  · intro j₂
-    have he : (p₁.smash p₂ heq) (Fin.natAdd p₁.length j₂) = p₂ j₂ := by
-      dsimp only [RelSeries.smash]
-      exact Fin.addCases_right j₂
-    rw [he]
-    exact h₂ _ ⟨j₂, rfl⟩ i
-
 private theorem detPda_lift_transforms {k : ℕ} {SI SF S : Type} {SP : Option (Option Bool) → Type}
     {I : MultiTapeTM k Bool SI} {P : (t : Option (Option Bool)) → MultiTapeTM k Bool (SP t)}
     {F : MultiTapeTM k Bool SF} {C : Fin k} {D : MultiTapeTM k Bool S}
@@ -628,109 +442,74 @@ private theorem detPda_lift_transforms {k : ℕ} {SI SF S : Type} {SP : Option (
     {Pr : List Bool → (Fin k → List Bool) → Prop}
     {Q : List Bool → (Fin k → List Bool) → (Fin k → List Bool) → List Bool → Prop}
     (φ : Option S → Option (DetPdaState SI SP SF))
-    (hstep : ∀ c : Turing.Cfg k Bool S input, ¬c.Halted →
-      (detPdaMachine I P F C).Step ⟨c.mapState φ, st⟩ ⟨(D.step c).mapState φ, st⟩)
+    (hφ : ∀ (q : S) inp work, ∃ q', φ (some q) = some q' ∧
+      (detPdaMachine I P F C).Tr q' inp work st.head? (detPdaRelabel φ (D.tr q inp work)))
     (htr : TransformsTapes D Pr Q t s) (hpre : Pr input ws) (hsW : s ≤ W) :
-    ∃ (ws' : Fin k → List Bool) (e' : List Bool) (p : (detPdaMachine I P F C).RunPath input),
-      Q input ws ws' e' ∧
-      p.head = ⟨wordsCfg input (φ (some D.q₀)) ws [], st⟩ ∧
-      p.last = ⟨wordsCfg input (φ none) ws' e', st⟩ ∧
-      ∀ c ∈ p, ∀ i, c.tapes.workTapePos i ∈ window W := by
+    ∃ ws' e', Q input ws ws' e' ∧
+      InWin I P F C W ⟨wordsCfg input (φ (some D.q₀)) ws [], st⟩
+        ⟨wordsCfg input (φ none) ws' e', st⟩ := by
   obtain ⟨ws', e', hQ, q₀, hq₀h, hq₀l, -, hq₀s⟩ := htr input ws [] hpre
-  have hq₀_halted : q₀.last.Halted := by
-    rw [hq₀l]
+  obtain ⟨q, hqh, hql, -, hqmem⟩ := q₀.exists_running (hq₀l.symm ▸ rfl)
+  have hw := MultiTapeNTM.RunPath.inWindow_of_space_le (p := q₀) (by simp [hq₀h]) hq₀s
+  refine ⟨ws', e', hQ, ⟨q.length, fun i => ⟨(q i).mapState φ, st⟩, fun i => ?_⟩,
+    congrArg (AuxPDA.Cfg.mk · st)
+      ((congrArg (Turing.Cfg.mapState φ) (hqh.trans hq₀h)).trans (mapState_wordsCfg ..)),
+    congrArg (AuxPDA.Cfg.mk · st) ((congrArg (Turing.Cfg.mapState φ) (hql.trans hq₀l)).trans
+      (by rw [mapState_wordsCfg, List.nil_append])), ?_⟩
+  · obtain ⟨s, hs⟩ := Option.ne_none_iff_exists'.mp (q.step i).1
+    obtain ⟨q', hq', htr'⟩ := hφ s (q i.castSucc).inputSymbol (q i.castSucc).workTapeSymbols
+    have hnext : q i.succ = D.step (q i.castSucc) := (MultiTapeTM.step_iff.mp (q.step i).2).symm
+    change (detPdaMachine I P F C).Step _ _
+    simp only [AuxPDA.Step, Turing.Cfg.mapState, hs, hq', AuxPDA.Action.apply?_eq_some_iff]
+    refine ⟨_, htr', st, rfl, AuxPDA.Cfg.ext ?_ rfl⟩
+    rw [hnext, MultiTapeTM.step_of_state hs]
     rfl
-  obtain ⟨q, hqh, hql, -, hqmem⟩ := q₀.exists_running hq₀_halted
-  obtain ⟨p, hph, hpl, hppos⟩ := detPda_lift_routine I P F C φ hstep q
-  refine ⟨ws', e', p, hQ, ?_, ?_, ?_⟩
-  · rw [hph, hqh, hq₀h, mapState_wordsCfg]
-  · rw [hpl, hql, hq₀l, mapState_wordsCfg, List.nil_append]
-  · have hw := MultiTapeNTM.RunPath.inWindow_of_space_le (p := q₀) (by simp [hq₀h]) hq₀s
-    intro c hc i
-    obtain ⟨c₀, hc₀, hpos⟩ := hppos c hc
-    rw [hpos]
-    exact mem_window.mpr ((mem_window.mp (hw c₀ (hqmem c₀ hc₀) i)).trans (by exact_mod_cast hsW))
+  · rintro _ ⟨i, rfl⟩ j
+    exact mem_window.mpr ((mem_window.mp (hw (q i) (hqmem _ ⟨i, rfl⟩) j)).trans
+      (by exact_mod_cast hsW))
 
 private theorem detPda_run_one_pass {α σ : Type}
     {M : DetPushdownQueryMachine σ} {start : α → σ} {enc : α ↪ List Bool} {S : α → ℕ}
-    (R : DetPdaRoutines M start enc S) (a : α) (N m : ℕ) (_hm : m < N)
+    (R : DetPdaRoutines M start enc S) (a : α) (N m : ℕ)
     (hvp : M.ValidStep (enc a) (M.run (enc a) m (start a) []).1 (M.run (enc a) m (start a) []).2)
     (hnext_halt : m + 1 = N → M.halted (M.run (enc a) (m + 1) (start a) []).1 = true)
     (hnext_live : m + 1 ≠ N → M.halted (M.run (enc a) (m + 1) (start a) []).1 = false) :
-    ∃ p : (detPdaMachine R.I R.P R.F R.C).RunPath (enc a),
-      p.head = detPdaPassCfg R a .dispatch (M.run (enc a) m (start a) []) ∧
-      p.last = (if m + 1 = N then
+    InWin R.I R.P R.F R.C (max (R.c * S a) 2)
+      (detPdaPassCfg R a .dispatch (M.run (enc a) m (start a) []))
+      (if m + 1 = N then
           detPdaPassCfg R a (.finish R.F.q₀) (M.run (enc a) (m + 1) (start a) [])
         else
-          detPdaPassCfg R a .dispatch (M.run (enc a) (m + 1) (start a) [])) ∧
-      ∀ c ∈ p, ∀ i, c.tapes.workTapePos i ∈ window (max (R.c * S a) 2) := by
+          detPdaPassCfg R a .dispatch (M.run (enc a) (m + 1) (start a) [])) := by
   set rm := M.run (enc a) m (start a) []
   set rm1 := M.run (enc a) (m + 1) (start a) []
-  set W := max (R.c * S a) 2
-  -- Execute dispatch, the stack-top pass `R.P rm.2.head?`, and the flag-check gadget.
-  have hdisp := detPdaStep_dispatch R.I R.P R.F R.C (input := enc a)
-    (R.boundary rm.1 (detFlagWord (M.pdaOp rm.1))) [] rm.2
-  obtain ⟨tP, hP⟩ := R.pass_spec a rm.1 rm.2 ⟨m, rfl⟩ hvp.not_halted _ (detFlagWord_length_le _)
-  obtain ⟨wsP, eP, pP, ⟨hwsP, rfl⟩, hpPh, hpPl, hpP_win⟩ :=
-    detPda_lift_transforms (detPassMap rm.2.head?)
-      (fun c hc => detPdaStep_pass R.I R.P R.F R.C rm.2.head? c hc rm.2)
-      hP ⟨rfl, rfl⟩ (le_max_left _ _)
   set s' := M.next (rm.1, (enc a)[M.query rm.1]?, rm.2.head?)
   have hrm1 : rm1 = (s', detPdaApply (M.pdaOp s') rm.2) := by
     dsimp only [rm1]
     rw [M.run_add]
     simp [DetPushdownQueryMachine.run, DetPushdownQueryMachine.step, hvp.not_halted, rm, s']
-  obtain ⟨pChk, hpChkh, hpChkl, hpChkw⟩ := detPdaRun_check R.I R.P R.F R.C
+  -- Execute dispatch, the stack-top pass `R.P rm.2.head?`, and the flag-check gadget.
+  have hdisp : InWin R.I R.P R.F R.C 2 (detPdaPassCfg R a .dispatch rm)
+      ⟨wordsCfg (enc a) (some (.pass rm.2.head? (R.P rm.2.head?).q₀))
+        (R.boundary rm.1 (detFlagWord (M.pdaOp rm.1))) [], rm.2⟩ := by
+    simpa only [detPdaPassCfg, ← detPdaCfgAt_zero R.C] using
+      detPdaWin_move R.I R.P R.F R.C (st := rm.2) .dispatch
+        (.pass rm.2.head? (R.P rm.2.head?).q₀) 0 0 0 .stay rfl
+  obtain ⟨_, hP⟩ := R.pass_spec a rm.1 rm.2 ⟨m, rfl⟩ hvp.not_halted (detFlagWord (M.pdaOp rm.1))
+    (detFlagWord_length_le _)
+  obtain ⟨_, _, ⟨rfl, rfl⟩, hpP⟩ := detPda_lift_transforms (I := R.I) (P := R.P) (F := R.F)
+    (C := R.C) (st := rm.2) (detPassMap rm.2.head?) (fun q _ _ => ⟨.pass _ q, rfl, rfl⟩)
+    hP ⟨rfl, rfl⟩ (le_max_left (R.c * S a) 2)
+  have hpChk := (detPdaRun_check (input := enc a) R.I R.P R.F R.C
     (R.boundary s' (detFlagWord (M.pdaOp s'))) [] rm.2 (M.pdaOp s') (R.boundary_flag _ _)
-    hvp.pop_nonempty
-  have hpPh' : pP.head = ⟨wordsCfg (enc a) (some (.pass rm.2.head? (R.P rm.2.head?).q₀))
-      (R.boundary rm.1 (detFlagWord (M.pdaOp rm.1))) [], rm.2⟩ := by
-    simpa [detPassMap] using hpPh
-  have hpPl' : pP.last = pChk.head := by
-    rw [hpPl, hwsP, hpChkh]
-    rfl
-  -- Stitch the dispatch step, pass run, and flag-check run into one `RunPath`.
-  let pDisp : (detPdaMachine R.I R.P R.F R.C).RunPath (enc a) :=
-    ⟨1, ![detPdaPassCfg R a .dispatch rm, pP.head],
-      fun i => by
-        fin_cases i
-        exact hpPh' ▸ hdisp⟩
-  have hpDisp_win : ∀ c ∈ pDisp, ∀ i, c.tapes.workTapePos i ∈ window W := by
-    intro c ⟨j, hj⟩ i
-    rw [← hj]
-    fin_cases j
-    · simp [pDisp, detPdaPassCfg, wordsCfg, mem_window]
-    · exact hpP_win _ pP.head_mem i
-  have hlink : pDisp.last = pP.head := by simp [pDisp, RelSeries.last, Fin.last]
-  let pStep1 := pDisp.smash pP hlink
-  have hpStep1_win := detPda_smash_win pDisp pP hlink hpDisp_win hpP_win
-  have hlink2 : pStep1.last = pChk.head := by
-    dsimp only [pStep1]
-    rw [RelSeries.last_smash]
-    exact hpPl'
-  refine ⟨pStep1.smash pChk hlink2,
-    by
-      dsimp only [pStep1]
-      rw [RelSeries.head_smash, RelSeries.head_smash]
-      rfl,
-    ?_,
-    detPda_smash_win pStep1 pChk hlink2 hpStep1_win fun c hc i =>
-      mem_window.mpr ((mem_window.mp (hpChkw c hc i)).trans
-        (by exact_mod_cast le_max_right (R.c * S a) 2))⟩
-  rw [RelSeries.last_smash, hpChkl]
+    hvp.pop_nonempty).mono (le_max_right (R.c * S a) 2)
+  have hall := ((hdisp.mono (le_max_right _ _)).trans hpP).trans hpChk
   by_cases hdone : m + 1 = N
   · have hhalt' : M.pdaOp s' = .halt := by
-      have h := hnext_halt hdone
-      change M.halted rm1.1 = true at h
-      rw [hrm1] at h
-      simpa [DetPushdownQueryMachine.halted] using h
-    simp [hdone, hhalt', hrm1, detPdaPassCfg, detPdaApply]
+      simpa [DetPushdownQueryMachine.halted, rm1, hrm1] using hnext_halt hdone
+    simpa only [hdone, hhalt', ↓reduceIte, hrm1, detPdaPassCfg, detPdaApply] using hall
   · have hlive' : M.pdaOp s' ≠ .halt := by
-      have h := hnext_live hdone
-      change M.halted rm1.1 = false at h
-      rw [hrm1] at h
-      simpa [DetPushdownQueryMachine.halted] using h
-    simp [hdone, hlive', hrm1, detPdaPassCfg]
+      simpa [DetPushdownQueryMachine.halted, rm1, hrm1] using hnext_live hdone
+    simpa only [hdone, hlive', ↓reduceIte, hrm1, detPdaPassCfg] using hall
 
 private theorem detPdaRoutines_exists_haltingPath {α σ : Type}
     {M : DetPushdownQueryMachine σ} {start : α → σ} {enc : α ↪ List Bool} {S : α → ℕ}
@@ -742,96 +521,58 @@ private theorem detPdaRoutines_exists_haltingPath {α σ : Type}
     ∃ q : (detPdaMachine R.I R.P R.F R.C).ComputationPath (enc a),
       q.last.Halted ∧ q.space ≤ R.k * (2 * max (R.c * S a) 2 + 1) ∧
       q.last.tapes.output = [M.accept (M.run (enc a) N (start a) []).1] := by
-  let mach := detPdaMachine R.I R.P R.F R.C
   set W := max (R.c * S a) 2
   -- Phase 1: run initializer `R.I` and the initial `.stay` flag check.
-  obtain ⟨tI, hI⟩ := R.initial_spec a
-  obtain ⟨wsI, eI, pI, ⟨rfl, rfl⟩, hpIh, hpIl, hpI_win⟩ :=
-    detPda_lift_transforms detInitMap
-      (fun c hc => detPdaStep_init R.I R.P R.F R.C c hc []) hI ⟨rfl, rfl⟩ (le_max_left _ _)
-  have hinit_ne_pop : M.pdaOp (start a) = .pop → ([] : List (Option Bool)) ≠ [] := by
-    rw [hinit]
-    decide
-  obtain ⟨pChk0, hpChk0h, hpChk0l, hpChk0w⟩ := detPdaRun_check R.I R.P R.F R.C
-    (R.boundary (start a) (detFlagWord (M.pdaOp (start a)))) [] [] (M.pdaOp (start a))
-    (R.boundary_flag _ _) hinit_ne_pop
-  have hpIl_eq : pI.last = pChk0.head := by
-    rw [hpIl, hpChk0h]
-    rfl
-  have hpChk0l_eq : pChk0.last = detPdaPassCfg R a .dispatch (start a, []) := by
-    rw [hpChk0l]
-    simp [detPdaPassCfg, hinit, detPdaApply]
+  obtain ⟨_, hI⟩ := R.initial_spec a
+  obtain ⟨_, _, ⟨rfl, rfl⟩, hpI⟩ := detPda_lift_transforms (I := R.I) (P := R.P) (F := R.F)
+    (C := R.C) (st := []) detInitMap (fun q _ _ => ⟨.init q, rfl, rfl⟩) hI ⟨rfl, rfl⟩
+    (le_max_left (R.c * S a) 2)
+  have hpChk0 : InWin R.I R.P R.F R.C W (detPdaPassCfg R a .check0 (start a, []))
+      (detPdaPassCfg R a .dispatch (start a, [])) := by
+    simpa only [hinit, reduceCtorEq, ↓reduceIte, detPdaPassCfg, detPdaApply] using
+      (detPdaRun_check (input := enc a) R.I R.P R.F R.C
+        (R.boundary (start a) (detFlagWord (M.pdaOp (start a)))) [] [] (M.pdaOp (start a))
+        (R.boundary_flag _ _) (fun h => nomatch hinit.symm.trans h)).mono
+          (le_max_right (R.c * S a) 2)
   -- Phase 2: inductively chain `N` deterministic passes from `.dispatch` to `.finish`.
   have hpasses : ∀ m ≤ N,
-      ∃ p : mach.RunPath (enc a),
-        p.head = detPdaPassCfg R a .dispatch (start a, []) ∧
-        p.last = (if m = N then
-            detPdaPassCfg R a (.finish R.F.q₀) (M.run (enc a) m (start a) [])
-          else
-            detPdaPassCfg R a .dispatch (M.run (enc a) m (start a) [])) ∧
-        ∀ c ∈ p, ∀ i, c.tapes.workTapePos i ∈ window W := by
+      InWin R.I R.P R.F R.C W (detPdaPassCfg R a .dispatch (start a, []))
+        (if m = N then detPdaPassCfg R a (.finish R.F.q₀) (M.run (enc a) m (start a) [])
+         else detPdaPassCfg R a .dispatch (M.run (enc a) m (start a) [])) := by
     intro m
     induction m with
     | zero =>
       intro _
       by_cases h0N : 0 = N
       · subst h0N
-        have h1 : M.halted (start a) = true := hhalt
-        simp [DetPushdownQueryMachine.halted, hinit] at h1
-      · refine ⟨RelSeries.singleton _ _, rfl, ?_, fun c ⟨j, hj⟩ i => ?_⟩
-        · simp [h0N, DetPushdownQueryMachine.run, detPdaPassCfg]
-        · rw [← hj]
-          fin_cases j
-          simp [RelSeries.singleton, wordsCfg, mem_window]
+        simp [DetPushdownQueryMachine.halted, DetPushdownQueryMachine.run, hinit] at hhalt
+      · exact ⟨RelSeries.singleton _ _, rfl,
+          by simp [h0N, DetPushdownQueryMachine.run, detPdaPassCfg],
+          fun _ ⟨j, hj⟩ _ => hj ▸ by simp [RelSeries.singleton, wordsCfg, mem_window]⟩
     | succ m ihm =>
       intro hm
-      obtain ⟨pPre, hpPreh, hpPrel, hpPrew⟩ := ihm (by omega)
-      have hm_ne : m ≠ N := by omega
-      simp only [hm_ne, ↓reduceIte] at hpPrel
-      obtain ⟨pStep, hpSteph, hpStepl, hpStepw⟩ := detPda_run_one_pass R a N m (by omega)
-        (hvp m (by omega)) (fun h => h ▸ hhalt) (fun h => (hvp (m + 1) (by omega)).not_halted)
-      exact ⟨pPre.smash pStep (hpPrel.trans hpSteph.symm),
-        by rw [RelSeries.head_smash, hpPreh], by rw [RelSeries.last_smash, hpStepl],
-        detPda_smash_win pPre pStep _ hpPrew hpStepw⟩
-  obtain ⟨pMid, hpMidh, hpMidl, hpMidw⟩ := hpasses N le_rfl
-  simp only [↓reduceIte] at hpMidl
+      exact InWin.trans (by simpa only [show m ≠ N by omega, ↓reduceIte] using ihm (by omega))
+        (detPda_run_one_pass R a N m (hvp m (by omega))
+          (fun h => h ▸ hhalt) (fun h => (hvp (m + 1) (by omega)).not_halted))
   -- Phase 3: run finalizer `R.F`, stitch all segments, and bound total visited cells.
   set rN := M.run (enc a) N (start a) []
-  obtain ⟨tF, hF⟩ := R.final_spec a rN.1 rN.2 ⟨N, rfl⟩ _ (detFlagWord_length_le _)
-  obtain ⟨wsF, eF, pF, rfl, hpFh, hpFl, hpF_win⟩ :=
-    detPda_lift_transforms detFinishMap
-      (fun c hc => detPdaStep_finish R.I R.P R.F R.C c hc rN.2) hF ⟨rfl, rfl⟩ (le_max_left _ _)
-  let p01 := pI.smash pChk0 hpIl_eq
-  have h012 : p01.last = pMid.head := by simpa [p01, hpChk0l_eq] using hpMidh.symm
-  let p012 := p01.smash pMid h012
-  have hAll : p012.last = pF.head := by
-    simpa [p012, hpMidl, detPdaPassCfg, detFinishMap] using hpFh.symm
-  let pAll := p012.smash pF hAll
-  have hp01_win := detPda_smash_win pI pChk0 hpIl_eq hpI_win fun c hc i =>
-    mem_window.mpr ((mem_window.mp (hpChk0w c hc i)).trans
-      (by exact_mod_cast le_max_right (R.c * S a) 2))
-  have hpAll_win := detPda_smash_win p012 pF hAll
-    (detPda_smash_win p01 pMid h012 hp01_win hpMidw) hpF_win
-  have hpAll_head : pAll.head = mach.initCfg (enc a) := by
-    rw [RelSeries.head_smash, RelSeries.head_smash, RelSeries.head_smash, hpIh]
-    refine AuxPDA.Cfg.ext ?_ rfl
-    simp [mach, detPdaMachine, detInitMap, AuxPDA.initCfg, AuxPDA.Cfg.init, wordsCfg,
-      Turing.Cfg.init]
-  have hpAll_last : pAll.last = ⟨wordsCfg (enc a) none wsF [M.accept rN.1], rN.2⟩ := by
-    rw [RelSeries.last_smash, hpFl]
-    rfl
-  refine ⟨⟨pAll, hpAll_head⟩, ?_, ?_, ?_⟩
-  · rw [hpAll_last]
-    rfl
-  · calc (⟨pAll, hpAll_head⟩ : mach.ComputationPath (enc a)).space
-        = ∑ i : Fin R.k, (AuxPDA.RunPath.visitedByTapeHead pAll i).card := rfl
-      _ ≤ ∑ _ : Fin R.k, (window W).card := Finset.sum_le_sum fun i _ =>
-          Finset.card_le_card fun z hz => by
-            obtain ⟨c, hc, rfl⟩ := (AuxPDA.RunPath.mem_visitedByTapeHead pAll).mp hz
-            exact hpAll_win c hc i
-      _ = R.k * (2 * W + 1) := by simp [card_window]
-  · rw [hpAll_last]
-    rfl
+  obtain ⟨_, hF⟩ := R.final_spec a rN.1 rN.2 ⟨N, rfl⟩ _ (detFlagWord_length_le _)
+  obtain ⟨wsF, _, rfl, hpF⟩ := detPda_lift_transforms (I := R.I) (P := R.P) (F := R.F)
+    (C := R.C) (st := rN.2) detFinishMap (fun q _ _ => ⟨.finish q, rfl, rfl⟩) hF ⟨rfl, rfl⟩
+    (le_max_left (R.c * S a) 2)
+  obtain ⟨pAll, hpAll_head, hpAll_last, hpAll_win⟩ :=
+    ((hpI.trans hpChk0).trans (by
+      simpa only [↓reduceIte, detPdaPassCfg, detFinishMap, Option.map_some] using
+        hpasses N le_rfl)).trans hpF
+  have hhead : pAll.head = (detPdaMachine R.I R.P R.F R.C).initCfg (enc a) :=
+    hpAll_head.trans (AuxPDA.Cfg.ext
+      (by simp [detPdaMachine, detInitMap, AuxPDA.initCfg, AuxPDA.Cfg.init, wordsCfg,
+        Turing.Cfg.init]) rfl)
+  refine ⟨⟨pAll, hhead⟩, hpAll_last.symm ▸ rfl, ?_, hpAll_last.symm ▸ rfl⟩
+  exact (Finset.sum_le_sum (s := Finset.univ) fun (i : Fin R.k) _ =>
+    Finset.card_le_card fun z hz =>
+      let ⟨c, hc, hce⟩ := (AuxPDA.RunPath.mem_visitedByTapeHead pAll).mp hz
+      hce ▸ hpAll_win c hc i).trans_eq (by simp [card_window, W])
 
 /-- Compile a deterministic pushdown query machine via `PushdownPassCompiler`. -/
 private theorem exists_detPdaRoutines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
@@ -857,49 +598,36 @@ private theorem exists_detPdaRoutines {α σ : Type} {enc : α ↪ List Bool} {e
     budget_finite (encC := encBits) detFlagWord (by
       have := hpdaOp
       space)
-  let spec : Turing.QueryMachine.PassMachineSpec (Option (Option Bool)) enc encS start S := {
-    qm₀ := M.toQM none
-    qm := M.toQM
+  obtain ⟨C⟩ := Turing.QueryMachine.compile_pushdownPassTMs (ι := Option (Option Bool)) {
+    qm₀ := M.toQM none, qm := M.toQM, acc := M.accept, flagBound := 3, hflagBound := by decide
     nextState := fun a s top => M.next (s, (enc a)[M.query s]?, top)
     flagWord := fun s => detFlagWord (M.pdaOp s)
-    acc := M.accept
-    flagBound := 3
-    hflagBound := by decide
     hflag_len := fun s => detFlagWord_length_le (M.pdaOp s)
-    hqm₀_finish := fun _ => rfl
+    hqm₀_finish := fun _ => rfl, hflag, hstart
     hend := fun a s top hlive => by
-      have hlive' : M.halted s = false := by simpa [DetPushdownQueryMachine.toQM] using hlive
       rw [QueryMachine.Simulation.streamState_passNext_length]
-      simp [QueryMachine.Simulation.passEnd, QueryMachine.read, DetPushdownQueryMachine.toQM,
-        hlive']
+      simp_all [QueryMachine.Simulation.passEnd, QueryMachine.read, DetPushdownQueryMachine.toQM]
     hpassNext := QueryMachine.Simulation.passNext_inSpace (M' := M.toQM none) hquery
     hpassEnd := fun top =>
       QueryMachine.Simulation.passEnd_inSpace (M' := M.toQM top) (hnext top) hhalted
-    hflag
     hpassFinish := QueryMachine.Simulation.passFinish_inSpace (M' := M.toQM none)
-      (haccept.of_enc_eq fun _ => rfl)
-    hstart }
-  obtain ⟨C⟩ := Turing.QueryMachine.compile_pushdownPassTMs spec hlog cS
-  let : Finite C.SI := C.finiteI
-  let : ∀ t, Finite (C.SP t) := C.finiteP
-  let : Finite C.SF := C.finiteF
+      (haccept.of_enc_eq fun _ => rfl) } hlog cS
   exact ⟨{
     k := C.k, SI := C.SI, SP := C.SP, SF := C.SF
-    finiteI := inferInstance
-    finiteP := fun _ => inferInstance
-    finiteF := inferInstance
+    finiteI := C.finiteI, finiteP := C.finiteP, finiteF := C.finiteF
     I := C.I, P := C.P, F := C.F, C := C.C
     boundary := fun s fl =>
       passTapes C.V C.C (delimit (encPass encS (⟨s, 0, none⟩ : PassState σ))) fl
     boundary_flag := fun _ _ => by simp [passTapes]
     c := C.c
-    initial_spec := fun a => C.initial_spec a (hS a (start a) [] (M.reachable_init _ _))
-    pass_spec := fun a s st hr hlive fl hfl =>
+    initial_spec := fun a => C.initial_spec a (hS a (start a) [] ⟨0, rfl⟩)
+    pass_spec := fun a s st ⟨n, hn⟩ hlive fl hfl =>
       let s' := M.next (s, (enc a)[M.query s]?, st.head?)
-      have hstep : M.step (enc a) s st = (s', detPdaApply (M.pdaOp s') st) := by
-        simp only [DetPushdownQueryMachine.step, hlive, Bool.false_eq_true, ↓reduceIte, s']
-      C.pass_spec a s st.head? (hS a s st hr)
-        (hS a s' _ (by simpa [hstep] using M.reachable_step hr)) hlive fl hfl
+      C.pass_spec a s st.head? (hS a s st ⟨n, hn⟩)
+        (hS a s' (detPdaApply (M.pdaOp s') st) ⟨n + 1, by
+          rw [M.run_add, hn]
+          simp [DetPushdownQueryMachine.run, DetPushdownQueryMachine.step, hlive, s']⟩)
+        hlive fl hfl
     final_spec := fun a s st hr fl hfl => C.final_spec a s (hS a s st hr) fl hfl }⟩
 
 /-- Compile a halting, space-bounded `DetPushdownQueryMachine` into a deterministic native
@@ -936,22 +664,13 @@ theorem exists_detAuxPDA_decidesInSpace {α σ : Type} {enc : α ↪ List Bool}
     detPdaMachine R.I R.P R.F R.C, R.k * (2 * R.c + 5), hdet, fun a => ?_, fun a => ?_⟩
   · obtain ⟨N, hvp, hhalt, hacc⟩ := hrun a
     obtain ⟨q, hqH, hqSp, hqOut⟩ := detPdaRoutines_exists_haltingPath R a N (hinit a) hvp hhalt
-    have hsp := hdet.runsInSpace_of_haltingPath q hqH
-    have haccP := hdet.accepts_iff_of_haltingPath q hqH
     have hS1 : 1 ≤ S a := (Nat.le_add_left _ _).trans (hlog a)
     have hle : R.k * (2 * max (R.c * S a) 2 + 1) ≤ R.k * (2 * R.c + 5) * S a := by
-      have hm : 2 * max (R.c * S a) 2 + 1 ≤ (2 * R.c + 5) * S a := by
-        rcases le_total (R.c * S a) 2 with h | h
-        · rw [max_eq_right h]
-          nlinarith
-        · rw [max_eq_left h]
-          nlinarith
-      calc R.k * (2 * max (R.c * S a) 2 + 1) ≤ R.k * ((2 * R.c + 5) * S a) :=
-            Nat.mul_le_mul_left _ hm
-        _ = R.k * (2 * R.c + 5) * S a := by ring
-    refine ⟨hsp.mono (hqSp.trans hle), hacc.trans ?_⟩
-    rw [haccP, hqOut]
-    simp
+      rw [Nat.mul_assoc]
+      exact Nat.mul_le_mul_left _
+        (by rcases max_cases (R.c * S a) 2 with ⟨h, _⟩ | ⟨h, _⟩ <;> nlinarith)
+    exact ⟨(hdet.runsInSpace_of_haltingPath q hqH).mono (hqSp.trans hle),
+      hacc.trans (by simp [hdet.accepts_iff_of_haltingPath q hqH, hqOut])⟩
   · obtain ⟨N, hvp, hhalt, -⟩ := hrun a
     obtain ⟨q, hqH, -, -⟩ := detPdaRoutines_exists_haltingPath R a N (hinit a) hvp hhalt
     exact ⟨q.time, hdet.runsInTime_of_haltingPath q hqH⟩

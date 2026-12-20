@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.BQP.Amplification
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Foundations.Quantum.TensorPower
 import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
-import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
@@ -117,43 +116,25 @@ theorem mem_moveOutCodes {n p W k : ℕ} {g : GateCode} :
       ∃ j < k, ∃ i < p, g = ⟨false, i + p * j + n, [i + n + (j + 1) * W]⟩ := by
   simp only [moveOutCodes, List.mem_flatMap, List.mem_range, List.mem_map, eq_comm (a := g)]
 
-/-- Qubit `i` of block `j < k` of width `p` lies in the first `k p` qubits. -/
-private theorem add_mul_lt {p k i j : ℕ} (hj : j < k) (hi : i < p) : i + p * j < k * p := by
-  have := Nat.mul_le_mul_left p (show j + 1 ≤ k by omega)
-  rw [Nat.mul_add, Nat.mul_one] at this
-  rw [Nat.mul_comm k]
-  omega
-
-/-- Block `j + 1` of width `W` starts at or after qubit `W`. -/
-private theorem le_add_mul {W i j : ℕ} : W ≤ i + (j + 1) * W := by
-  have := Nat.le_mul_of_pos_left W (show 0 < j + 1 by omega)
-  omega
-
 /-- The gates of `moveInCodes` have distinct targets. -/
 theorem nodup_moveInCodes {n p W k : ℕ} (hW : n + p ≤ W) :
     ((moveInCodes n p W k).map target).Nodup := by
-  simp only [moveInCodes, List.map_flatMap, List.map_map, Function.comp_def]
-  refine List.nodup_flatMap.mpr ⟨fun j _ => (List.nodup_range).map fun i i' h => by
-    simpa using h, ?_⟩
-  refine (List.nodup_range).pairwise_of_forall_ne fun j _ j' _ hjj' => ?_
+  simp only [moveInCodes, List.map_flatMap, List.map_map, Function.comp_def, List.nodup_flatMap]
+  refine ⟨fun _ _ => List.nodup_range.map fun _ _ h => by omega,
+    List.nodup_range.pairwise_of_forall_ne fun j _ j' _ hne => ?_⟩
   simp only [List.Disjoint, List.mem_map, List.mem_range]
   rintro _ ⟨i, hi, rfl⟩ ⟨i', hi', h⟩
-  have h' := Nat.eq_of_add_mul_eq (W := W) (a := i' + n) (a' := i + n) (b := j' + 1)
-    (b' := j + 1) (by omega) (by omega) (by omega)
-  omega
+  rcases lt_or_gt_of_ne hne with _ | _ <;> nlinarith
 
 /-- The gates of `moveOutCodes` have distinct targets. -/
 theorem nodup_moveOutCodes {n p W k : ℕ} :
     ((moveOutCodes n p W k).map target).Nodup := by
-  simp only [moveOutCodes, List.map_flatMap, List.map_map, Function.comp_def]
-  refine List.nodup_flatMap.mpr ⟨fun j _ => (List.nodup_range).map fun i i' h => by
-    simpa using h, ?_⟩
-  refine (List.nodup_range).pairwise_of_forall_ne fun j _ j' _ hjj' => ?_
+  simp only [moveOutCodes, List.map_flatMap, List.map_map, Function.comp_def, List.nodup_flatMap]
+  refine ⟨fun _ _ => List.nodup_range.map fun _ _ h => by omega,
+    List.nodup_range.pairwise_of_forall_ne fun j _ j' _ hne => ?_⟩
   simp only [List.Disjoint, List.mem_map, List.mem_range]
   rintro _ ⟨i, hi, rfl⟩ ⟨i', hi', h⟩
-  have h' : i' + j' * p = i + j * p := by rw [Nat.mul_comm j', Nat.mul_comm j]; omega
-  have := Nat.eq_of_add_mul_eq hi' hi h'
-  omega
+  rcases lt_or_gt_of_ne hne with _ | _ <;> nlinarith
 
 /-! ### The registers of the amplified verifier -/
 
@@ -195,41 +176,27 @@ theorem readBit_classicalRun_moveInCodes_at {K T : ℕ} (hnp : n + p ≤ m) (hm 
     {j i : ℕ} (hj : j < K) (hi : i < p) :
     readBit (classicalRun (moveInCodes n p W K) (glue (blockEmb n (witBlock_le_at hW)) Z X))
       (i + n + (j + 1) * W) = Z (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) := by
-  have hslotN {j' i' : ℕ} (hj' : j' < K) (hi' : i' < p) :
-      i' + n + (j' + 1) * W < Amplify.width W K T := by
-    have := Amplify.block_le_width (w := W) (k := K) (t := T) hj'
-    omega
-  have hwitW {j' i' : ℕ} (hj' : j' < K) (hi' : i' < p) : i' + p * j' + n < n + K * p := by
-    have := add_mul_lt (k := K) hj' hi'
-    omega
-  have hinRead : ∀ g ∈ moveInCodes n p W K, ∀ g' ∈ moveInCodes n p W K,
-      g.target ∉ g'.controls := fun g hg g' hg' => by
-    obtain ⟨j₁, hj₁, i₁, hi₁, rfl⟩ := mem_moveInCodes.mp hg
-    obtain ⟨j₂, hj₂, i₂, hi₂, rfl⟩ := mem_moveInCodes.mp hg'
-    have := hwitW hj₂ hi₂
-    have := le_add_mul (W := W) (i := i₁ + n) (j := j₁)
-    simp only [List.mem_cons, List.not_mem_nil, or_false]
-    omega
-  have hg : (⟨false, i + n + (j + 1) * W, [i + p * j + n]⟩ : GateCode) ∈ moveInCodes n p W K :=
-    mem_moveInCodes.mpr ⟨j, hj, i, hi, rfl⟩
-  have hrun := readBit_classicalRun_of_mem (fun g hg => by
-      obtain ⟨j', hj', i', hi', rfl⟩ := mem_moveInCodes.mp hg
-      exact hslotN hj' hi')
-    (nodup_moveInCodes (by omega)) hinRead (glue (blockEmb n (witBlock_le_at hW)) Z X) hg
+  have hrun := readBit_classicalRun_of_mem (gs := moveInCodes n p W K)
+    (fun g hg => by
+      obtain ⟨_, hj', _, hi', rfl⟩ := mem_moveInCodes.mp hg
+      exact lt_of_lt_of_le (by dsimp only; omega)
+        (Amplify.block_le_width (w := W) (k := K) (t := T) hj'))
+    (nodup_moveInCodes (by omega))
+    (fun g hg g' hg' => by
+      obtain ⟨_, _, _, _, rfl⟩ := mem_moveInCodes.mp hg
+      obtain ⟨_, hj₂, _, hi₂, rfl⟩ := mem_moveInCodes.mp hg'
+      simp only [List.mem_singleton]
+      nlinarith)
+    (glue (blockEmb n (witBlock_le_at hW)) Z X) (mem_moveInCodes.mpr ⟨j, hj, i, hi, rfl⟩)
   simp only [List.all_cons, List.all_nil, Bool.and_true] at hrun
   have hGwit : readBit (glue (blockEmb n (witBlock_le_at hW)) Z X) (i + p * j + n) =
-      Z (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) := by
-    have := hwitW hj hi
-    rw [readBit_of_lt _ (lt_width_of_lt_at (by omega))]
-    exact glue_apply_emb _ Z X (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩))
-  have hle := le_add_mul (W := W) (i := i + n) (j := j)
-  have hGoff : readBit (glue (blockEmb n (witBlock_le_at hW)) Z X) (i + n + (j + 1) * W) =
-      readBit X (i + n + (j + 1) * W) :=
-    readBit_glue_of_forall_ne _ Z X fun q h => by
+      Z (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) :=
+    (readBit_of_lt _ (lt_width_of_lt_at (by nlinarith))).trans
+      (glue_apply_emb _ Z X (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)))
+  rw [hrun, hGwit, readBit_glue_of_forall_ne _ Z X fun q h => by
       simp only [blockEmb_apply_val] at h
-      have := q.isLt
-      omega
-  rw [hrun, hGwit, hGoff, hX _ (by omega), Bool.false_xor]
+      nlinarith [q.isLt],
+    hX _ (by nlinarith), Bool.false_xor]
 
 /-- **Moving `K` witness blocks into `K` copies**: `moveInCodes` followed by `moveOutCodes` routes
 the witness blocks `[n, n + K * p)` into the `K` copy witness slots whenever the witness block and
@@ -239,86 +206,61 @@ theorem classicalRun_moveCodes_at {K T : ℕ} (hnp : n + p ≤ m) (hm : m ≤ W)
     (hX : ∀ c, (n ≤ c ∧ c < n + K * p) ∨ W ≤ c → readBit X c = false) (Z : Fin (K * p) → Bool) :
     classicalRun (moveInCodes n p W K ++ moveOutCodes n p W K)
         (glue (blockEmb n (witBlock_le_at hW)) Z X) = glue (slotsEmbAt K T hnp hm) Z X := by
-  have hwitW {j i : ℕ} (hj : j < K) (hi : i < p) : i + p * j + n < n + K * p := by
-    have := add_mul_lt (k := K) hj hi
-    omega
-  have hGoff {c : ℕ} (hc : ∀ q : Fin (K * p), (q : ℕ) + n ≠ c) :
-      readBit (glue (blockEmb n (witBlock_le_at hW)) Z X) c = readBit X c :=
-    readBit_glue_of_forall_ne _ Z X hc
   have hSoff {c : ℕ} (hc : ∀ q : Fin K × Fin p, (q.2 : ℕ) + n + (q.1 + 1) * W ≠ c) :
-      readBit (glue (slotsEmbAt K T hnp hm) Z X) c = readBit X c := by
-    refine readBit_glue_of_forall_ne _ Z X fun q h => ?_
-    obtain ⟨q', rfl⟩ := finProdFinEquiv.surjective q
-    rw [slotsEmbAt_finProdFinEquiv, slotEmbAt_apply_val] at h
-    exact hc q' h
-  have houtRead : ∀ g ∈ moveOutCodes n p W K, ∀ g' ∈ moveOutCodes n p W K,
-      g.target ∉ g'.controls := fun g hg g' hg' => by
-    obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveOutCodes.mp hg
-    obtain ⟨j', hj', i', hi', rfl⟩ := mem_moveOutCodes.mp hg'
-    have := hwitW hj hi
-    have := le_add_mul (W := W) (i := i' + n) (j := j')
-    simp only [List.mem_cons, List.not_mem_nil, or_false]
-    omega
-  have hIn' {c : ℕ} (hc : ∀ j < K, ∀ i < p, i + n + (j + 1) * W ≠ c)
-      (Y : Fin (Amplify.width W K T) → Bool) :
-      readBit (classicalRun (moveInCodes n p W K) Y) c = readBit Y c :=
-    readBit_classicalRun_of_forall_ne (fun g hg => by
+      readBit (glue (slotsEmbAt K T hnp hm) Z X) c = readBit X c :=
+    readBit_glue_of_forall_ne _ Z X fun q h => by
+      obtain ⟨q', rfl⟩ := finProdFinEquiv.surjective q
+      exact hc q' (by simpa only [slotsEmbAt_finProdFinEquiv, slotEmbAt_apply_val] using h)
+  have hIn' {c} {Y : Fin (Amplify.width W K T) → Bool}
+      (hc : ∀ j < K, ∀ i < p, i + n + (j + 1) * W ≠ c) :=
+    readBit_classicalRun_of_forall_ne (gs := moveInCodes n p W K) (fun g hg => by
       obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveInCodes.mp hg
       exact hc j hj i hi) Y
-  have hOut' {c : ℕ} (hc : ∀ j < K, ∀ i < p, i + p * j + n ≠ c)
-      (Y : Fin (Amplify.width W K T) → Bool) :
-      readBit (classicalRun (moveOutCodes n p W K) Y) c = readBit Y c :=
-    readBit_classicalRun_of_forall_ne (fun g hg => by
+  have hOut' {c} {Y : Fin (Amplify.width W K T) → Bool}
+      (hc : ∀ j < K, ∀ i < p, i + p * j + n ≠ c) :=
+    readBit_classicalRun_of_forall_ne (gs := moveOutCodes n p W K) (fun g hg => by
       obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveOutCodes.mp hg
       exact hc j hj i hi) Y
-  have hXhi : ∀ c, W ≤ c → readBit X c = false := fun c hc => hX c (Or.inr hc)
   refine funext_readBit fun c => ?_
   rw [classicalRun_append]
   by_cases hA : ∃ j < K, ∃ i < p, i + n + (j + 1) * W = c
   · obtain ⟨j, hj, i, hi, rfl⟩ := hA
-    rw [hOut' (fun j' hj' i' hi' h => by
-        have := hwitW hj' hi'
-        have := le_add_mul (W := W) (i := i + n) (j := j)
-        omega), readBit_classicalRun_moveInCodes_at hnp hm hW X hXhi Z hj hi]
-    have hlt : i + n + (j + 1) * W < Amplify.width W K T := by
-      have := Amplify.block_le_width (w := W) (k := K) (t := T) hj
-      omega
-    rw [readBit_of_lt _ hlt]
-    have hemb : (⟨i + n + (j + 1) * W, hlt⟩ : Fin (Amplify.width W K T)) =
-        slotsEmbAt K T hnp hm (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) := by
-      rw [slotsEmbAt_finProdFinEquiv]
-      rfl
-    rw [hemb, glue_apply_emb]
+    have hlt : i + n + (j + 1) * W < Amplify.width W K T :=
+      lt_of_lt_of_le (by omega) (Amplify.block_le_width (w := W) (k := K) (t := T) hj)
+    rw [hOut' fun _ hj' _ hi' _ => by nlinarith,
+      readBit_classicalRun_moveInCodes_at hnp hm hW X (fun _ hc => hX _ (.inr hc)) Z hj hi,
+      readBit_of_lt _ hlt,
+      show (⟨i + n + (j + 1) * W, hlt⟩ : Fin (Amplify.width W K T)) =
+          slotsEmbAt K T hnp hm (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) by
+        rw [slotsEmbAt_finProdFinEquiv]; rfl,
+      glue_apply_emb]
   by_cases hB : ∃ j < K, ∃ i < p, i + p * j + n = c
   · obtain ⟨j, hj, i, hi, rfl⟩ := hB
-    have hg : (⟨false, i + p * j + n, [i + n + (j + 1) * W]⟩ : GateCode) ∈ moveOutCodes n p W K :=
-      mem_moveOutCodes.mpr ⟨j, hj, i, hi, rfl⟩
-    have hrun := readBit_classicalRun_of_mem (fun g hg => by
-        obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveOutCodes.mp hg
-        dsimp only
-        have := hwitW hj hi
-        exact lt_width_of_lt_at (K := K) (T := T) (by omega))
-      nodup_moveOutCodes houtRead
-      (classicalRun (moveInCodes n p W K) (glue (blockEmb n (witBlock_le_at hW)) Z X)) hg
+    have hrun := readBit_classicalRun_of_mem (m := Amplify.width W K T) (gs := moveOutCodes n p W K)
+      (fun g hg => by
+        obtain ⟨_, hj', _, hi', rfl⟩ := mem_moveOutCodes.mp hg
+        exact lt_width_of_lt_at (by dsimp only; nlinarith))
+      nodup_moveOutCodes
+      (fun g hg g' hg' => by
+        obtain ⟨_, hj₁, _, hi₁, rfl⟩ := mem_moveOutCodes.mp hg
+        obtain ⟨_, _, _, _, rfl⟩ := mem_moveOutCodes.mp hg'
+        simp only [List.mem_singleton]
+        nlinarith)
+      (classicalRun (moveInCodes n p W K) (glue (blockEmb n (witBlock_le_at hW)) Z X))
+      (mem_moveOutCodes.mpr ⟨j, hj, i, hi, rfl⟩)
     simp only [List.all_cons, List.all_nil, Bool.and_true] at hrun
-    have hw := hwitW hj hi
     have hGwit : readBit (glue (blockEmb n (witBlock_le_at hW)) Z X) (i + p * j + n) =
-        Z (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) := by
-      rw [readBit_of_lt _ (lt_width_of_lt_at (by omega))]
-      exact glue_apply_emb _ Z X (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩))
-    rw [hrun, readBit_classicalRun_moveInCodes_at hnp hm hW X hXhi Z hj hi,
-      hIn' (fun j' hj' i' hi' h => by
-        have := le_add_mul (W := W) (i := i' + n) (j := j')
-        omega),
-      hGwit, Bool.xor_self,
-      hSoff fun q h => by
-        have := le_add_mul (W := W) (i := (q.2 : ℕ) + n) (j := q.1)
-        omega,
-      hX _ (Or.inl ⟨by omega, hw⟩)]
+        Z (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) :=
+      (readBit_of_lt _ (lt_width_of_lt_at (by nlinarith))).trans
+        (glue_apply_emb _ Z X (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)))
+    rw [hrun, readBit_classicalRun_moveInCodes_at hnp hm hW X (fun _ hc => hX _ (.inr hc)) Z hj hi,
+      hIn' fun _ _ _ _ _ => by nlinarith, hGwit,
+      Bool.xor_self, hSoff fun _ _ => by nlinarith, hX _ (.inl ⟨by omega, by nlinarith⟩)]
   push Not at hA hB
-  rw [hOut' hB, hIn' hA, hGoff fun q h => ?_, hSoff fun q h => hA q.1 q.1.isLt q.2 q.2.isLt h]
-  obtain ⟨⟨j, i⟩, rfl⟩ := finProdFinEquiv.surjective q
-  exact hB j j.isLt i i.isLt h
+  rw [hOut' hB, hIn' hA, readBit_glue_of_forall_ne _ Z X fun q h => by
+      obtain ⟨⟨j, i⟩, rfl⟩ := finProdFinEquiv.surjective q
+      exact hB j j.isLt i i.isLt h,
+    hSoff fun q => hA q.1 q.1.isLt q.2 q.2.isLt]
 
 /-- Moving `K` witness blocks at threshold `T` is classical. -/
 theorem isClassical_moveCodes_at {K T : ℕ} (hW : n + K * p ≤ W) :
@@ -327,16 +269,10 @@ theorem isClassical_moveCodes_at {K T : ℕ} (hW : n + K * p ≤ W) :
   on_goal 1 => obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveInCodes.mp hg
   on_goal 2 => obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveOutCodes.mp hg
   all_goals
-    have := add_mul_lt (k := K) hj hi
+    have : i + n < W := by nlinarith
     have := Amplify.block_le_width (w := W) (k := K) (t := T) hj
-    have := le_add_mul (W := W) (i := i + n) (j := j)
-    have := lt_width_of_lt_at (K := K) (T := T) (show i + p * j + n < W by omega)
-    refine ⟨rfl, by simp, ?_, ?_⟩
-    · simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, List.nodup_nil,
-        not_false_eq_true, and_true]
-      omega
-    · simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-      omega
+    have := lt_width_of_lt_at (K := K) (T := T) (show i + p * j + n < W by nlinarith)
+    exact ⟨rfl, by simp, by simp; nlinarith, by simp; omega⟩
 
 /-- Restricting the `K`-copy routed witness state to copy `j` puts the `j`-th witness block on
 copy `j`'s witness qubits. -/
@@ -347,19 +283,20 @@ theorem glue_slotsEmbAt_comp_block {K T : ℕ} (hnp : n + p ≤ m) (hm : m ≤ W
   funext i
   by_cases hi : ∃ i', blockEmb n hnp i' = i
   · obtain ⟨i', rfl⟩ := hi
-    have hemb : Amplify.block (t := T) hm j (blockEmb n hnp i') =
-        slotsEmbAt K T hnp hm (finProdFinEquiv (j, i')) := by
-      rw [slotsEmbAt_finProdFinEquiv]; rfl
-    rw [Function.comp_apply, hemb, glue_apply_emb, glue_apply_emb]
+    rw [Function.comp_apply,
+      show Amplify.block (t := T) hm j (blockEmb n hnp i') =
+          slotsEmbAt K T hnp hm (finProdFinEquiv (j, i')) by
+        rw [slotsEmbAt_finProdFinEquiv]; rfl,
+      glue_apply_emb, glue_apply_emb]
   · push Not at hi
-    rw [Function.comp_apply, glue_of_not _ _ _ fun q h => ?_, glue_of_not _ _ _ hi]
-    · rfl
+    refine Eq.trans (glue_of_not (slotsEmbAt K T hnp hm) Z X fun q h => ?_)
+      (glue_of_not (blockEmb n hnp) _ (X ∘ Amplify.block hm j) hi).symm
     obtain ⟨⟨j', i'⟩, rfl⟩ := finProdFinEquiv.surjective q
     rw [slotsEmbAt_finProdFinEquiv] at h
     have h' : (i' : ℕ) + n + (j' + 1) * W = i + (j + 1) * W := congrArg Fin.val h
-    have := Nat.eq_of_add_mul_eq (lt_of_lt_of_le (show (i' : ℕ) + n < m by omega) hm)
-      (lt_of_lt_of_le i.isLt hm) h'
-    exact hi i' (Fin.ext (by simp; omega))
+    exact hi i' (Fin.ext (by
+      simp only [blockEmb_apply_val]
+      rcases lt_trichotomy (j' : ℕ) j with _ | _ | _ <;> nlinarith [i'.isLt, i.isLt]))
 
 /-- The witness qubits `n, …, n + p - 1` of all copies, indexed by the copy and the qubit. -/
 def slotEmb (hnp : n + p ≤ m) (hm : m ≤ W) :
@@ -417,14 +354,10 @@ theorem classicalRun_prep (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * R * p
     simp only [Amplify.copyCodes, List.mem_flatMap, List.mem_range, List.mem_map] at hg
     obtain ⟨j, hj, i, hi, rfl⟩ := hg
     obtain ⟨⟨j', i'⟩, rfl⟩ := finProdFinEquiv.surjective q
-    rw [slotsEmb_finProdFinEquiv, slotEmb_apply_val]
+    simp only [slotsEmb_finProdFinEquiv, slotEmb_apply_val, List.mem_singleton]
   · intro h
-    have := Nat.eq_of_add_mul_eq (W := W) (a := i' + n) (a' := i) (b := j' + 1) (b' := j + 1)
-      (by omega) (by omega) (by simpa only [Nat.add_assoc] using h)
-    omega
-  · have := le_add_mul (W := W) (i := (i' : ℕ) + n) (j := j')
-    simp only [List.mem_cons, List.not_mem_nil, or_false]
-    omega
+    rcases lt_trichotomy (j' : ℕ) j with _ | _ | _ <;> nlinarith [i'.isLt]
+  · nlinarith
 
 /-- The state after the classical preparation: the witness on the witness qubits of the copies. -/
 theorem eval_prep (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * R * p ≤ W)
@@ -481,71 +414,45 @@ theorem measureProb_codes (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * R * p
         (accepting (Amplify.width W (2 * R) R)) =
       ∑ u : Fin (2 * R) → Fin m → Bool with R < (univ.filter fun j => u j ∈ accepting m).card,
         ‖tensorPowerApply (amp hnp gs x) (Ψ.ofLp ∘ BitString.blocksEquiv.symm) u‖ ^ 2 := by
-  have hW0 : 0 < W := by omega
-  set X0 := inputState (Amplify.width W (2 * R) R) x with hX0def
-  have hX0high (c : ℕ) (hc : n ≤ c) : readBit X0 c = false := readBit_inputState_of_le (by omega)
-  set X1 := classicalRun (Amplify.copyCodes n W (2 * R)) X0 with hX1def
+  set X1 := classicalRun (Amplify.copyCodes n W (2 * R)) (inputState (Amplify.width W (2 * R) R) x)
+    with hX1
+  set T := tensorPowerApply (amp hnp gs x) (Ψ.ofLp ∘ BitString.blocksEquiv.symm)
   have hX1copy (j : Fin (2 * R)) : X1 ∘ Amplify.block (t := R) hm j = inputState m x :=
     Amplify.classicalRun_copyCodes_comp_block (by omega) hm hx.le j
-  have hX1high (c : ℕ) (hc : Amplify.base W (2 * R) ≤ c) : readBit X1 c = false :=
-    Amplify.readBit_classicalRun_copyCodes_of_base_le (by omega) hx.le hc
-  set T := tensorPowerApply (amp hnp gs x) (Ψ.ofLp ∘ BitString.blocksEquiv.symm) with hT
-  -- off the copies, writing the witness blocks changes nothing
-  have hoff (Z : Fin (2 * R * p) → Bool) (c : Fin (Amplify.width W (2 * R) R))
-      (hc : ∀ q, Amplify.blocks W (2 * R) R hm q ≠ c) : glue (slotsEmb hnp hm) Z X1 c = X1 c := by
-    refine glue_of_not _ _ _ fun q h => ?_
-    obtain ⟨⟨j, i⟩, rfl⟩ := finProdFinEquiv.surjective q
-    exact hc (j, blockEmb n hnp i) (by rw [← h, slotsEmb_finProdFinEquiv]; rfl)
-  have hmem (c : Fin (Amplify.width W (2 * R) R)) :
-      (∀ e ∈ (List.finRange (2 * R)).map (Amplify.block (t := R) hm), ∀ i, e i ≠ c) ↔
-        ∀ q, Amplify.blocks W (2 * R) R hm q ≠ c := by
-    simp only [List.mem_map, List.mem_finRange, true_and, forall_exists_index,
+  have hcond (Y Z) :
+      (∀ c, (∀ e ∈ (List.finRange (2 * R)).map (Amplify.block (t := R) hm), ∀ i, e i ≠ c) →
+        Y c = glue (slotsEmb hnp hm) Z X1 c) ↔ AgreeOff (Amplify.blocks W (2 * R) R hm) Y X1 := by
+    simp only [AgreeOff, List.mem_map, List.mem_finRange, true_and, forall_exists_index,
       forall_apply_eq_imp_iff, Amplify.block_apply, Prod.forall]
-  -- the amplitudes after the copies of the original circuit
+    refine forall_congr' fun c => forall_congr' fun hc => ?_
+    rw [glue_of_not _ _ _ fun q h => by
+      obtain ⟨⟨j, i⟩, rfl⟩ := finProdFinEquiv.surjective q
+      exact hc j (blockEmb n hnp i) (by rw [← h, slotsEmb_finProdFinEquiv]; rfl)]
   have hamp (Y : Fin (Amplify.width W (2 * R) R) → Bool) :
       (Circuit.eval (Circuit.ofCodes (Amplify.width W (2 * R) R) (Amplify.copiesCodes W (2 * R) gs))
         (embedState (slotsEmb hnp hm) X1 Ψ)).ofLp Y =
         if AgreeOff (Amplify.blocks W (2 * R) R hm) Y X1 then
           T (fun j => Y ∘ Amplify.block (t := R) hm j) else 0 := by
-    have hcond (Z : Fin (2 * R * p) → Bool) :
-        (∀ c, (∀ e ∈ (List.finRange (2 * R)).map (Amplify.block (t := R) hm), ∀ i, e i ≠ c) →
-          Y c = glue (slotsEmb hnp hm) Z X1 c) ↔ AgreeOff (Amplify.blocks W (2 * R) R hm) Y X1 := by
-      refine forall_congr' fun c => ?_
-      rw [hmem c]
-      exact ⟨fun h hc => (h hc).trans (hoff Z c hc), fun h hc => (h hc).trans (hoff Z c hc).symm⟩
     rw [embedState_eq_sum, map_sum, WithLp.ofLp_sum, Finset.sum_apply]
     simp only [map_smul, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, Circuit.eval_ket_apply,
       Amplify.ofCodes_copiesCodes hm hgs,
       Circuit.matrix_flatMap_mapWires _ _ (Amplify.pairwise_block hm), hcond]
-    by_cases hY : AgreeOff (Amplify.blocks W (2 * R) R hm) Y X1
-    · simp only [hY, ↓reduceIte, hT, tensorPowerApply]
-      refine Fintype.sum_equiv BitString.blocksEquiv _ _ fun Z => ?_
+    split_ifs with hY
+    · refine Fintype.sum_equiv BitString.blocksEquiv _ _ fun Z => ?_
       rw [List.map_map, ← Fin.prod_univ_def, Function.comp_apply, Equiv.symm_apply_apply]
       congr 1
       refine prod_congr rfl fun j _ => ?_
-      simp only [Function.comp_apply]
-      rw [glue_slotsEmb_comp_block, hX1copy, ← Circuit.eval_ket_apply]
+      simp only [Function.comp_apply, glue_slotsEmb_comp_block, hX1copy, ← Circuit.eval_ket_apply]
       rfl
-    · simp [hY]
-  -- the acceptance probability as a sum over the outcomes of the copies
-  have hsplit : Circuit.eval (Circuit.ofCodes (Amplify.width W (2 * R) R) (codes n p W R gs))
-      (embedState (blockEmb n (witBlock_le hW)) X0 Ψ) =
-      Circuit.eval (Circuit.ofCodes (Amplify.width W (2 * R) R)
-        (Counter.codes (Amplify.base W (2 * R)) (R + 1) (fun s => (s + 1) * W) (2 * R) ++
-          swapCodes (Amplify.answer W (2 * R) R)))
-      (Circuit.eval (Circuit.ofCodes (Amplify.width W (2 * R) R) (Amplify.copiesCodes W (2 * R) gs))
-        (embedState (slotsEmb hnp hm) X1 Ψ)) := by
-    rw [codes_eq, Circuit.ofCodes_append, Circuit.eval_append, eval_prep hnp hm hW X0 hX0high,
-      Circuit.ofCodes_append, Circuit.eval_append]
-  rw [hsplit, Circuit.measureProb_eval_ofCodes (Amplify.isClassical_counter_swap hW0)]
-  have hnorm (Y : Fin (Amplify.width W (2 * R) R) → Bool) :
-      ‖if AgreeOff (Amplify.blocks W (2 * R) R hm) Y X1 then
-        T (fun j => Y ∘ Amplify.block (t := R) hm j) else 0‖ ^ 2 =
-      if AgreeOff (Amplify.blocks W (2 * R) R hm) Y X1 then
-        ‖T (fun j => Y ∘ Amplify.block (t := R) hm j)‖ ^ 2 else 0 := by
-    split_ifs <;> simp
-  simp only [hamp, hnorm, mem_accepting hm0]
-  exact Amplify.sum_accepting_counter_swap hm hm0 hX1high fun u => ‖T u‖ ^ 2
+    · simp
+  rw [codes_eq, Circuit.ofCodes_append, Circuit.eval_append,
+    eval_prep hnp hm hW _ (fun _ _ => readBit_inputState_of_le (by omega)),
+    ← hX1, Circuit.ofCodes_append, Circuit.eval_append,
+    Circuit.measureProb_eval_ofCodes (Amplify.isClassical_counter_swap (by omega))]
+  simp only [hamp, apply_ite (fun z : ℂ => ‖z‖ ^ 2), norm_zero, zero_pow two_ne_zero,
+    mem_accepting hm0]
+  exact Amplify.sum_accepting_counter_swap hm hm0
+    (fun _ => Amplify.readBit_classicalRun_copyCodes_of_base_le (by omega) hx.le) fun u => ‖T u‖ ^ 2
 
 /-! ### The amplified verifier is constructed in polynomial time -/
 
@@ -560,16 +467,8 @@ theorem computableInPolyTime_codes {n p W R : γ → ℕ} {gs : γ → List Gate
     (hgs : ComputableInPolyTime gs enc (encList encGateCode)) :
     ComputableInPolyTime (fun c => codes (n c) (p c) (W c) (R c) (gs c)) enc
       (encList encGateCode) := by
-  have h₁ : ComputableInPolyTime (fun c => moveInCodes (n c) (p c) (W c) (2 * R c)) enc
-      (encList encGateCode) := by
-    unfold moveInCodes
-    fun_prop
-  have h₂ : ComputableInPolyTime (fun c => moveOutCodes (n c) (p c) (W c) (2 * R c)) enc
-      (encList encGateCode) := by
-    unfold moveOutCodes
-    fun_prop
-  have h₃ := Amplify.computableInPolyTime_codes hn hW (k := fun c => 2 * R c) (by fun_prop) hR hgs
-  unfold codes
+  have := Amplify.computableInPolyTime_codes hn hW (k := fun c => 2 * R c) (by fun_prop) hR hgs
+  unfold codes moveInCodes moveOutCodes
   fun_prop
 
 end PolyTime
@@ -682,17 +581,12 @@ squared norm. -/
 theorem acceptProb_le_mul_norm_sq {x : List Bool} {s : ℝ}
     (h : ∀ ψ : Qubits (V.witnessLength x.length), ‖ψ‖ = 1 → V.acceptProb x ψ ≤ s)
     (ψ : Qubits (V.witnessLength x.length)) : V.acceptProb x ψ ≤ s * ‖ψ‖ ^ 2 := by
-  by_cases hψ : ψ = 0
-  · have := V.acceptProb_le x ψ
-    rw [hψ, norm_zero] at this ⊢
-    nlinarith [V.acceptProb_nonneg x 0]
-  · have hn : ‖ψ‖ ≠ 0 := norm_ne_zero_iff.mpr hψ
-    have h1 := h _ (norm_smul_inv_norm (𝕜 := ℂ) hψ)
-    rw [acceptProb_smul, norm_inv, RCLike.norm_ofReal, abs_norm] at h1
-    have hpos : 0 < ‖ψ‖ ^ 2 := by positivity
-    have : (‖ψ‖⁻¹) ^ 2 * V.acceptProb x ψ * ‖ψ‖ ^ 2 = V.acceptProb x ψ := by
-      field_simp
-    nlinarith
+  rcases eq_or_ne ψ 0 with rfl | hψ
+  · simpa using V.acceptProb_le x 0
+  · have h1 := h _ (norm_smul_inv_norm (𝕜 := ℂ) hψ)
+    rw [acceptProb_smul, norm_inv, RCLike.norm_ofReal, abs_norm, inv_pow,
+      inv_mul_le_iff₀ (by positivity)] at h1
+    linarith
 
 /-- **Amplifying soundness** [Kitaev, Shen, Vyalyi][KitaevShenVyalyi2002], Section 14.2: if `V`
 accepts every unit witness with probability at most `1 / 3`, then the amplified family accepts
@@ -703,29 +597,19 @@ theorem acceptProb_amplify_le {r : ℕ → ℕ} (hr : ComputableInPolyTime r enc
     (hx : ∀ ψ : Qubits (V.witnessLength x.length), ‖ψ‖ = 1 → V.acceptProb x ψ ≤ 1 / 3)
     (Ψ : Qubits ((V.amplify r hr).witnessLength x.length)) :
     (V.amplify r hr).acceptProb x Ψ ≤ (8 / 9) ^ r x.length * ‖Ψ‖ ^ 2 := by
-  set R := r x.length
-  have hm0 := V.width_pos x.length
-  have hA' (φ : (Fin (V.witnessLength x.length) → Bool) → ℂ) :
-      ∑ u ∈ accepting (V.width x.length), ‖∑ w, V.amp x u w * φ w‖ ^ 2 ≤
-        1 / 3 * ∑ w, ‖φ w‖ ^ 2 := by
-    rw [V.sum_accepting_amp x φ]
-    refine (V.acceptProb_le_mul_norm_sq hx _).trans_eq ?_
-    rw [EuclideanSpace.norm_sq_eq]
   have hbound := sum_card_filter_ge_norm_tensorPowerApply_le (V.amp x)
-    (accepting (V.width x.length)) (1 / 3) hA' (V.amp_isometry x) (by norm_num) le_rfl
-    (r := R) (Ψ.ofLp ∘ BitString.blocksEquiv.symm)
-  rw [sum_norm_tensorPowerApply _ (V.amp_isometry x)] at hbound
-  have hΨ : ∑ w, ‖(Ψ.ofLp ∘ BitString.blocksEquiv.symm) w‖ ^ 2 =
-      ‖Ψ‖ ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq]
-    exact Fintype.sum_equiv BitString.blocksEquiv.symm _ _
-      fun w => rfl
-  rw [hΨ] at hbound
+    (accepting (V.width x.length)) (1 / 3)
+    (fun φ => by
+      rw [V.sum_accepting_amp, ← EuclideanSpace.norm_sq_eq (WithLp.toLp 2 φ)]
+      exact V.acceptProb_le_mul_norm_sq hx _)
+    (V.amp_isometry x) (by norm_num) le_rfl (r := r x.length) (Ψ.ofLp ∘ BitString.blocksEquiv.symm)
+  have hΨ : ∑ w, ‖(Ψ.ofLp ∘ BitString.blocksEquiv.symm) w‖ ^ 2 = ‖Ψ‖ ^ 2 :=
+    (Fintype.sum_equiv BitString.blocksEquiv.symm _ _ fun _ => rfl).trans
+      (EuclideanSpace.norm_sq_eq Ψ).symm
+  rw [sum_norm_tensorPowerApply _ (V.amp_isometry x), hΨ] at hbound
   rw [acceptProb_amplify]
-  refine le_trans (sum_le_sum_of_subset_of_nonneg (fun u hu => ?_)
-    fun u _ _ => by positivity) hbound
-  rw [mem_filter] at hu ⊢
-  exact ⟨mem_univ _, hu.2.le⟩
+  exact (sum_le_sum_of_subset_of_nonneg (fun _ hu => by simp_all [Nat.le_of_lt])
+    fun _ _ _ => by positivity).trans hbound
 
 /-- **Amplifying completeness** [Kitaev, Shen, Vyalyi][KitaevShenVyalyi2002], Section 14.2: if `V`
 accepts the unit witness `ψ` with probability at least `2 / 3`, then the amplified family accepts
@@ -738,41 +622,32 @@ theorem exists_one_sub_le_acceptProb_amplify {r : ℕ → ℕ}
       1 - (8 / 9) ^ r x.length ≤ (V.amplify r hr).acceptProb x Ψ := by
   let Ψ : Qubits ((V.amplify r hr).witnessLength x.length) := WithLp.toLp 2 fun Z =>
     ∏ j, ψ.ofLp (BitString.blocksEquiv Z j)
-  have hψsum : ∑ w, ‖ψ.ofLp w‖ ^ 2 = 1 := by
-    rw [← EuclideanSpace.norm_sq_eq, hψ, one_pow]
-  have hΨsq : ‖Ψ‖ ^ 2 = 1 := by
-    rw [EuclideanSpace.norm_sq_eq]
-    calc ∑ Z, ‖Ψ.ofLp Z‖ ^ 2
-        = ∑ u : Fin (2 * r x.length) → Fin (V.witnessLength x.length) → Bool,
-            ∏ j, ‖ψ.ofLp (u j)‖ ^ 2 :=
-          Fintype.sum_equiv BitString.blocksEquiv _ _
-            fun Z => by rw [prod_pow, ← norm_prod]
-      _ = 1 := by rw [← Fintype.sum_pow (fun w => ‖ψ.ofLp w‖ ^ 2), hψsum, one_pow]
+  have hψsum : ∑ w, ‖ψ.ofLp w‖ ^ 2 = 1 := by rw [← EuclideanSpace.norm_sq_eq, hψ, one_pow]
+  have hΨsq : ‖Ψ‖ ^ 2 = 1 :=
+    (EuclideanSpace.norm_sq_eq Ψ).trans <|
+      (Fintype.sum_equiv BitString.blocksEquiv _ (fun u => ∏ j, ‖ψ.ofLp (u j)‖ ^ 2)
+        fun _ => by rw [prod_pow, ← norm_prod]).trans <| by
+        rw [← Fintype.sum_pow (fun w => ‖ψ.ofLp w‖ ^ 2), hψsum, one_pow]
   refine ⟨Ψ, (pow_eq_one_iff_of_nonneg (norm_nonneg _) two_ne_zero).mp hΨsq, ?_⟩
   rw [acceptProb_amplify]
-  -- on the product witness, the copies are independent
   have hprod (u : Fin (2 * r x.length) → Fin (V.width x.length) → Bool) :
-      tensorPowerApply (V.amp x)
-        (Ψ.ofLp ∘ BitString.blocksEquiv.symm) u =
+      tensorPowerApply (V.amp x) (Ψ.ofLp ∘ BitString.blocksEquiv.symm) u =
         ∏ j, ∑ w, V.amp x (u j) w * ψ.ofLp w := by
     rw [tensorPowerApply, Fintype.prod_sum]
     refine sum_congr rfl fun w _ => ?_
     change (∏ j, ψ.ofLp (BitString.blocksEquiv (BitString.blocksEquiv.symm w) j)) * _ = _
     rw [Equiv.apply_symm_apply, ← prod_mul_distrib]
-    exact prod_congr rfl fun j _ => mul_comm _ _
+    exact prod_congr rfl fun _ _ => mul_comm _ _
   simp only [hprod, norm_prod, ← prod_pow]
-  have hq0 (v : Fin (V.width x.length) → Bool) : 0 ≤ ‖∑ w, V.amp x v w * ψ.ofLp w‖ ^ 2 := by
-    positivity
-  have hqsum := V.amp_isometry x ψ.ofLp
-  rw [hψsum] at hqsum
-  have hqacc := V.sum_accepting_amp x ψ.ofLp
-  rw [WithLp.toLp_ofLp] at hqacc
-  have hbad := sum_prod_le_of_card_filter_le (fun v => ‖∑ w, V.amp x v w * ψ.ofLp w‖ ^ 2) hq0
-    hqsum (accepting (V.width x.length)) (by rw [hqacc]; linarith) (r x.length)
-  have htotal := (Fintype.sum_pow (fun v => ‖∑ w, V.amp x v w * ψ.ofLp w‖ ^ 2)
-    (2 * r x.length)).symm
+  let q (v : Fin (V.width x.length) → Bool) : ℝ := ‖∑ w, V.amp x v w * ψ.ofLp w‖ ^ 2
+  have hqsum : ∑ v, q v = 1 := (V.amp_isometry x ψ.ofLp).trans hψsum
+  have hbad := sum_prod_le_of_card_filter_le q (fun _ => by positivity) hqsum
+    (accepting (V.width x.length))
+    (by rw [show ∑ v ∈ accepting _, q v = V.acceptProb x ψ from by
+      simpa [q] using V.sum_accepting_amp x ψ.ofLp]; linarith) (r x.length)
+  have htotal := (Fintype.sum_pow q (2 * r x.length)).symm
   rw [hqsum, one_pow, ← sum_filter_add_sum_filter_not univ
-    (fun u : Fin (2 * r x.length) → Fin (V.width x.length) → Bool =>
+    (fun u : Fin (2 * r x.length) → _ =>
       r x.length < (univ.filter fun j => u j ∈ accepting (V.width x.length)).card)] at htotal
   simp only [not_lt] at htotal
   linarith
@@ -799,10 +674,7 @@ theorem PromiseQMA_subset_errorExponent (q : Polynomial ℕ) :
   refine ⟨V.amplify _ hr, fun a => ⟨fun ha => ?_, fun ha Ψ hΨ => ?_⟩⟩
   · obtain ⟨ψ, hψ, h⟩ := (hV a).1 ha
     obtain ⟨Ψ, hΨ, h'⟩ := V.exists_one_sub_le_acceptProb_amplify hr hψ h
-    refine ⟨Ψ, hΨ, le_trans ?_ h'⟩
-    have := eight_ninths_pow_le (q.eval (enc a).length)
-    dsimp only
-    linarith
+    exact ⟨Ψ, hΨ, by dsimp only; linarith [eight_ninths_pow_le (q.eval (enc a).length)]⟩
   · have h := V.acceptProb_amplify_le hr ((hV a).2 ha) Ψ
     rw [hΨ, one_pow, mul_one] at h
     exact h.trans (eight_ninths_pow_le _)
@@ -812,10 +684,8 @@ theorem PromiseQMA_errorExponent_subset (q : Polynomial ℕ) (hq : ∀ n, 2 ≤ 
     PromiseQMAAt (fun n => 1 - ((2 : ℝ) ^ q.eval n)⁻¹) (fun n => ((2 : ℝ) ^ q.eval n)⁻¹) enc ⊆
       PromiseQMA enc := by
   have h (n : ℕ) : ((2 : ℝ) ^ q.eval n)⁻¹ ≤ 1 / 3 := by
-    have : (4 : ℝ) ≤ 2 ^ q.eval n :=
-      (by norm_num : (4 : ℝ) = 2 ^ 2).trans_le (pow_le_pow_right₀ (by norm_num) (hq n))
     rw [inv_le_comm₀ (by positivity) (by norm_num)]
-    linarith
+    linarith [pow_le_pow_right₀ (a := (2 : ℝ)) (by norm_num) (hq n)]
   exact PromiseQMAAt_mono (fun n => by linarith [h n]) h
 
 /-- **Error reduction for `QMA`**: a problem is in `QMA` exactly when, for every polynomial `q`, it

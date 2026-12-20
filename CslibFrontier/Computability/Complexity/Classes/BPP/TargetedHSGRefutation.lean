@@ -12,20 +12,17 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
 public import CslibFrontier.Computability.Complexity.Classes.RP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Complexity.Classes.BPP.Amplification
 import CslibFrontier.Computability.Complexity.Classes.Promise.Probabilistic
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Combinatorics.Lautemann
-import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Languages.Probabilistic.Concentration
+import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Targeted hitting-set generators, refutation, and PromiseBPP derandomization
@@ -185,18 +182,16 @@ private theorem suffixAcceptCount_nil (V : List Bool × List Bool → Bool) (ins
 
 private theorem suffixAcceptCount_zero (V : List Bool × List Bool → Bool) (inst pref : List Bool) :
     suffixAcceptCount V inst pref 0 = if V (inst, pref) = true then 1 else 0 := by
-  unfold suffixAcceptCount
-  rw [Finset.univ_unique, Finset.filter_singleton]
-  simp only [List.ofFn_zero, List.append_nil]
-  split_ifs with h₁ <;> simp_all
+  simp only [suffixAcceptCount, Finset.univ_unique, Finset.filter_singleton, List.ofFn_zero,
+    List.append_nil]
+  split_ifs <;> simp
 
 private theorem suffixAcceptCount_succ (V : List Bool × List Bool → Bool) (inst pref : List Bool)
     (d : ℕ) :
     suffixAcceptCount V inst pref (d + 1) =
       suffixAcceptCount V inst (pref ++ [true]) d +
         suffixAcceptCount V inst (pref ++ [false]) d := by
-  unfold suffixAcceptCount
-  simpa only [List.append_assoc, List.singleton_append] using
+  simpa only [suffixAcceptCount, List.append_assoc, List.singleton_append] using
     BitString.card_filter_ofFn_succ d (fun w => V (inst, pref ++ w) = true)
 
 /-- The **prefix-density promise problem** on standard bitstrings `encBits`: given an encoded
@@ -244,27 +239,18 @@ private theorem isPPTOn_prefixDensityTrial (p : Polynomial ℕ)
     {V : List Bool × List Bool → Bool}
     (hV : ComputableInPolyTime V (encProd encBits encBits) encBool) :
     IsPPTOn encBits encBool (prefixDensityTrial p V) := by
-  have _ := prefixDensityQueryDecoder.computableInPolyTime
-  have hcount : ComputableInPolyTime
-      (fun u => p.eval (prefixDensityQueryDecoder.decode u).inst.length -
-        (prefixDensityQueryDecoder.decode u).pref.length)
-      encBits encUnary := by polytime
-  have heval : ComputableInPolyTime
-      (fun x : List Bool × List Bool =>
-        V ((prefixDensityQueryDecoder.decode x.1).inst,
-          (prefixDensityQueryDecoder.decode x.1).pref ++ x.2))
-      (encProd encBits encBits) encBool := by polytime
-  exact IsPPTOn.of_seeded hcount heval
+  have := prefixDensityQueryDecoder.computableInPolyTime
+  exact IsPPTOn.of_seeded (f := fun x : List Bool × List Bool =>
+    V ((prefixDensityQueryDecoder.decode x.1).inst,
+      (prefixDensityQueryDecoder.decode x.1).pref ++ x.2)) (by polytime) (by polytime)
 
 private theorem eval_prefixDensityTrial_true_toReal (p : Polynomial ℕ)
     (V : List Bool × List Bool → Bool) (q : PrefixDensityQuery) :
     (ProbComp.eval (prefixDensityTrial p V (encPrefixDensityQuery q)) true).toReal =
       (suffixAcceptCount V q.inst q.pref (p.eval q.inst.length - q.pref.length) : ℝ) /
         2 ^ (p.eval q.inst.length - q.pref.length) := by
-  unfold prefixDensityTrial
-  rw [prefixDensityQueryDecoder.decode_enc]
-  simpa only [suffixAcceptCount, acceptCount] using
-    probability_sampleList_verifier
+  simpa only [prefixDensityTrial, prefixDensityQueryDecoder.decode_enc, suffixAcceptCount,
+    acceptCount] using probability_sampleList_verifier
       (V := fun x : PrefixDensityQuery × List Bool => V (x.1.inst, x.1.pref ++ x.2))
       q (p.eval q.inst.length - q.pref.length)
 
@@ -275,56 +261,22 @@ private theorem testProbabilityLT_outcome_le_quarter {p : ProbComp Bool}
       else (num : ℝ) / denom - 1 / invTol ≤ (ProbComp.eval p true).toReal) :
     (ProbComp.eval (OracleComp.testProbabilityLT ((2 + 1) * invTol ^ 2) num denom p) b).toReal ≤
       1 / 4 := by
-  have hconc := ProbComp.testProbabilityLT_error_pow 2 invTol num denom hinv hdenom p
-  have hsub : ({b} : Set Bool) ⊆
-      {below | ¬ if below then
-        (ProbComp.eval p true).toReal ≤ (num : ℝ) / denom + 1 / invTol
-        else (num : ℝ) / denom - 1 / invTol ≤ (ProbComp.eval p true).toReal} := by
-    intro x hx
-    simp only [Set.mem_singleton_iff] at hx
-    subst hx
-    exact hbad
-  have h1 := Probability.PMF.toOuterMeasure_toReal_mono
-    (ProbComp.eval (OracleComp.testProbabilityLT ((2 + 1) * invTol ^ 2) num denom p)) hsub
-  rw [PMF.toOuterMeasure_apply_singleton] at h1
-  calc (ProbComp.eval _ b).toReal
-      ≤ (1 / 2 : ℝ) ^ 2 := h1.trans hconc
-    _ = 1 / 4 := by norm_num
+  rw [← PMF.toOuterMeasure_apply_singleton]
+  refine (le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
+    (ProbComp.testProbabilityLT_error_pow 2 invTol num denom hinv hdenom p)).trans_eq (by norm_num)
+  exact Set.singleton_subset_iff.2 hbad
 
 private theorem prefixDensity_midpoint_gap {m step : ℕ} (hstep : step < m) :
     ((4 * m - 2 * step - 1 : ℕ) : ℝ) / (8 * m : ℕ) + 1 / (16 * m : ℕ) <
       ((2 * m - step : ℕ) : ℝ) / (4 * (m : ℝ)) ∧
     ((2 * m - (step + 1) : ℕ) : ℝ) / (4 * (m : ℝ)) <
       ((4 * m - 2 * step - 1 : ℕ) : ℝ) / (8 * m : ℕ) - 1 / (16 * m : ℕ) := by
-  have hm_pos : (0 : ℝ) < m := by exact_mod_cast (by omega : 0 < m)
-  have hnum : ((4 * m - 2 * step - 1 : ℕ) : ℝ) = 4 * (m : ℝ) - 2 * (step : ℝ) - 1 := by
-    have : 2 * step + 1 ≤ 4 * m := by omega
-    rw [Nat.sub_sub, Nat.cast_sub this]
-    cast_linarith
-  have h2m : ((2 * m - step : ℕ) : ℝ) = 2 * (m : ℝ) - (step : ℝ) := by
-    rw [Nat.cast_sub (by omega : step ≤ 2 * m)]
-    cast_linarith
-  have h2m1 : ((2 * m - (step + 1) : ℕ) : ℝ) = 2 * (m : ℝ) - (step : ℝ) - 1 := by
-    rw [Nat.cast_sub (by omega : step + 1 ≤ 2 * m)]
-    cast_linarith
-  have hpos : (0 : ℝ) < 1 / (16 * (m : ℝ)) := by positivity
-  rw [hnum, h2m, h2m1]
+  have hm : (0 : ℝ) < m := by exact_mod_cast (by omega : 0 < m)
+  rw [Nat.sub_sub, Nat.cast_sub (by omega : 2 * step + 1 ≤ 4 * m),
+    Nat.cast_sub (by omega : step ≤ 2 * m), Nat.cast_sub (by omega : step + 1 ≤ 2 * m)]
   push_cast
-  constructor
-  · have hdiff :
-        (2 * (m : ℝ) - (step : ℝ)) / (4 * (m : ℝ)) -
-          ((4 * (m : ℝ) - 2 * (step : ℝ) - 1) / (8 * (m : ℝ)) + 1 / (16 * (m : ℝ))) =
-        1 / (16 * (m : ℝ)) := by
-      field_simp
-      ring
-    linarith
-  · have hdiff :
-        ((4 * (m : ℝ) - 2 * (step : ℝ) - 1) / (8 * (m : ℝ)) - 1 / (16 * (m : ℝ))) -
-          (2 * (m : ℝ) - (step : ℝ) - 1) / (4 * (m : ℝ)) =
-        1 / (16 * (m : ℝ)) := by
-      field_simp
-      ring
-    linarith
+  constructor <;> field_simp
+  all_goals linarith
 
 /-- **Prefix-density estimation lies in `PromiseBPP encBits`**: independently sampling
 `3 * (16 * max 1 m) ^ 2` random suffixes of length `m - |pref|` and comparing the empirical
@@ -337,70 +289,48 @@ private theorem prefixDensityPromise_mem_PromiseBPP (p : Polynomial ℕ)
     prefixDensityPromise p V ∈ PromiseBPP encBits := by
   let dec := prefixDensityQueryDecoder.decode
   let mFn (u : List Bool) : ℕ := p.eval (dec u).inst.length
-  let invTol (u : List Bool) : ℕ := 16 * max 1 (mFn u)
-  let trials (u : List Bool) : ℕ := 3 * (invTol u) ^ 2
-  let num (u : List Bool) : ℕ := 4 * mFn u - 2 * (dec u).step - 1
-  let denom (u : List Bool) : ℕ := 8 * max 1 (mFn u)
   let test (u : List Bool) : ProbComp Bool :=
-    OracleComp.testProbabilityLT (trials u) (num u) (denom u) (prefixDensityTrial p V u)
-  let solver (u : List Bool) : ProbComp Bool := Bool.not <$> test u
-  have htrials : ComputableInPolyTime trials encBits encUnary := by
-    polytime [trials, invTol, mFn, dec]
-  have hnum : ComputableInPolyTime num encBits encUnary := by polytime [num, mFn, dec]
-  have hdenom : ComputableInPolyTime denom encBits encUnary := by polytime [denom, mFn, dec]
-  have hsolver_ppt : IsPPTOn encBits encBool solver :=
-    ((isPPTOn_prefixDensityTrial p hV).testProbabilityLT htrials hnum hdenom).map
-      ComputableInPolyTime.bool_not
-  refine mem_PromiseBPP_iff_exists_isPPTOn.2 ⟨solver, hsolver_ppt, ?_, ?_⟩
+    OracleComp.testProbabilityLT (3 * (16 * max 1 (mFn u)) ^ 2)
+      (4 * mFn u - 2 * (dec u).step - 1) (8 * max 1 (mFn u)) (prefixDensityTrial p V u)
+  have htest_eq (q : PrefixDensityQuery) (hm : 0 < p.eval q.inst.length) :
+      test (encPrefixDensityQuery q) =
+        OracleComp.testProbabilityLT ((2 + 1) * (16 * p.eval q.inst.length) ^ 2)
+          (4 * p.eval q.inst.length - 2 * q.step - 1) (8 * p.eval q.inst.length)
+          (prefixDensityTrial p V (encPrefixDensityQuery q)) := by
+    simp only [test, mFn, dec, prefixDensityQueryDecoder.decode_enc, Nat.max_eq_right hm]
+  refine mem_PromiseBPP_iff_exists_isPPTOn.2 ⟨fun u => Bool.not <$> test u,
+    ((isPPTOn_prefixDensityTrial p hV).testProbabilityLT (by polytime [mFn, dec])
+      (by polytime [mFn, dec]) (by polytime [mFn, dec])).map ComputableInPolyTime.bool_not,
+    ?_, ?_⟩
   · rintro _ ⟨q, rfl, _, hqstep, hge⟩
-    set m := p.eval q.inst.length with hm_def
+    have htr := eval_prefixDensityTrial_true_toReal p V q
+    set m := p.eval q.inst.length
     have hm_pos : 0 < m := by omega
-    have hμ_ge : ((2 * m - q.step : ℕ) : ℝ) / (4 * (m : ℝ)) ≤
-        (ProbComp.eval (prefixDensityTrial p V (encPrefixDensityQuery q)) true).toReal := by
-      rw [eval_prefixDensityTrial_true_toReal, div_le_div_iff₀ (by positivity) (by positivity)]
-      cast_linarith [hge]
-    have hlt := (prefixDensity_midpoint_gap hqstep).1.trans_le hμ_ge
-    have htest_eq : test (encPrefixDensityQuery q) =
-        OracleComp.testProbabilityLT ((2 + 1) * (16 * m) ^ 2) (4 * m - 2 * q.step - 1) (8 * m)
-          (prefixDensityTrial p V (encPrefixDensityQuery q)) := by
-      simp only [test, trials, invTol, num, denom, mFn, dec, prefixDensityQueryDecoder.decode_enc,
-        ← hm_def, Nat.max_eq_right hm_pos]
-    have htrue_le : Pr[test (encPrefixDensityQuery q)] ≤ 1 / 4 := by
-      rw [htest_eq]
-      exact testProbabilityLT_outcome_le_quarter (by positivity) (by positivity) true
-        (by simpa only [ite_true, not_le] using hlt)
+    have hμ_ge := htr.symm ▸ (div_le_div_iff₀ (a := ((2 * m - q.step : ℕ) : ℝ))
+      (by positivity : (0 : ℝ) < 4 * m) (by positivity)).2 (by cast_linarith [hge])
+    have htrue_le : Pr[test (encPrefixDensityQuery q)] ≤ 1 / 4 :=
+      htest_eq q hm_pos ▸ testProbabilityLT_outcome_le_quarter (by positivity) (by positivity)
+        true (by
+          simpa only [ite_true, not_le] using (prefixDensity_midpoint_gap hqstep).1.trans_le hμ_ge)
     change 2 / 3 ≤ Pr[Bool.not <$> test (encPrefixDensityQuery q)]
-    rw [ProbComp.probability_not]
-    linarith
+    linarith [ProbComp.probability_not (test (encPrefixDensityQuery q))]
   · rintro _ ⟨q, rfl, _, hqstep, hle⟩
-    set m := p.eval q.inst.length with hm_def
+    have htr := eval_prefixDensityTrial_true_toReal p V q
+    set m := p.eval q.inst.length
     have hm_pos : 0 < m := by omega
-    have hμ_le : (ProbComp.eval (prefixDensityTrial p V (encPrefixDensityQuery q)) true).toReal ≤
-        ((2 * m - (q.step + 1) : ℕ) : ℝ) / (4 * (m : ℝ)) := by
-      rw [eval_prefixDensityTrial_true_toReal, div_le_div_iff₀ (by positivity) (by positivity)]
-      cast_linarith [hle]
-    have hlt := hμ_le.trans_lt (prefixDensity_midpoint_gap hqstep).2
-    have htest_eq : test (encPrefixDensityQuery q) =
-        OracleComp.testProbabilityLT ((2 + 1) * (16 * m) ^ 2) (4 * m - 2 * q.step - 1) (8 * m)
-          (prefixDensityTrial p V (encPrefixDensityQuery q)) := by
-      simp only [test, trials, invTol, num, denom, mFn, dec, prefixDensityQueryDecoder.decode_enc,
-        ← hm_def, Nat.max_eq_right hm_pos]
-    have hfalse_le : (ProbComp.eval (test (encPrefixDensityQuery q)) false).toReal ≤ 1 / 4 := by
-      rw [htest_eq]
-      exact testProbabilityLT_outcome_le_quarter (by positivity) (by positivity) false
-        (by simpa only [Bool.false_eq_true, ite_false, not_le] using hlt)
-    have hnot_eq : Pr[Bool.not <$> solver (encPrefixDensityQuery q)] =
-        Pr[test (encPrefixDensityQuery q)] := by
-      change Pr[Bool.not <$> (Bool.not <$> test (encPrefixDensityQuery q))] = _
-      rw [Functor.map_map]
-      simp
+    have hμ_le := htr.symm ▸ (div_le_div_iff₀ (c := ((2 * m - (q.step + 1) : ℕ) : ℝ))
+      (by positivity) (by positivity : (0 : ℝ) < 4 * m)).2 (by cast_linarith [hle])
+    have hfalse_le : (ProbComp.eval (test (encPrefixDensityQuery q)) false).toReal ≤ 1 / 4 :=
+      htest_eq q hm_pos ▸ testProbabilityLT_outcome_le_quarter (by positivity) (by positivity)
+        false (by simpa only [Bool.false_eq_true, ite_false, not_le] using
+          hμ_le.trans_lt (prefixDensity_midpoint_gap hqstep).2)
     have hprob_false : Pr[Bool.not <$> test (encPrefixDensityQuery q)] =
         (ProbComp.eval (test (encPrefixDensityQuery q)) false).toReal := by
-      simp only [ProbComp.eval_map, PMF.map_apply]
-      rw [tsum_fintype, Fintype.sum_bool]
-      simp
-    rw [hnot_eq]
-    linarith [ProbComp.probability_not (test (encPrefixDensityQuery q))]
+      simp [ProbComp.eval_map, PMF.map_apply, tsum_fintype]
+    change 2 / 3 ≤ Pr[Bool.not <$> (Bool.not <$> test (encPrefixDensityQuery q))]
+    rw [Functor.map_map]
+    simpa using show (2 / 3 : ℝ) ≤ Pr[test (encPrefixDensityQuery q)] by
+      linarith [ProbComp.probability_not (test (encPrefixDensityQuery q))]
 
 /-! ### `PromiseBPP ⊆ PromiseP → SingleWitnessRefuterExists` -/
 
@@ -425,60 +355,34 @@ private theorem prefixSearchStep_invariant {p : Polynomial ℕ}
   set m := p.eval x.length with hm_def
   induction k with
   | zero =>
-    refine ⟨by simp, ?_⟩
     simp only [List.range_zero, List.foldl_nil, Nat.sub_zero, suffixAcceptCount_nil]
-    have hmul := Nat.mul_le_mul_left (2 * m) hx
-    linarith
+    exact ⟨rfl, by linarith [Nat.mul_le_mul_left (2 * m) hx]⟩
   | succ k ih =>
     obtain ⟨hlen, hdens⟩ := ih (by omega)
     set pref := (List.range k).foldl (prefixSearchStep D x) []
-    have hnext : (List.range (k + 1)).foldl (prefixSearchStep D x) [] =
-        prefixSearchStep D x pref k := by
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    rw [hnext]
+    rw [show (List.range (k + 1)).foldl (prefixSearchStep D x) [] = prefixSearchStep D x pref k by
+      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]]
     set d := m - (k + 1)
-    have hmk : m - k = d + 1 := by omega
-    have hsplit : suffixAcceptCount P_bad x pref (m - k) =
-        suffixAcceptCount P_bad x (pref ++ [true]) d +
-          suffixAcceptCount P_bad x (pref ++ [false]) d := by
-      rw [hmk, suffixAcceptCount_succ]
-    have hpow : 2 ^ (m - k) = 2 * 2 ^ d := by rw [hmk, pow_succ']
-    let q : PrefixDensityQuery := ⟨x, pref ++ [false], k⟩
-    have hq_pref : q.pref.length ≤ m := by
-      simp only [q, List.length_append, List.length_singleton, hlen]
-      omega
-    have hq_step : q.step < m := by
-      dsimp only [q]
-      omega
-    have hq_rem : p.eval q.inst.length - q.pref.length = d := by
-      simp only [q, List.length_append, List.length_singleton, hlen]
-      omega
+    have hq_pref : (pref ++ [false]).length ≤ m := by simp [hlen]; omega
+    have hq_rem : m - (pref ++ [false]).length = d := by simp [hlen]; omega
     unfold prefixSearchStep
-    cases hDq : D (encPrefixDensityQuery q) with
+    refine ⟨by split_ifs <;> simp [hlen], ?_⟩
+    cases hDq : D (encPrefixDensityQuery ⟨x, pref ++ [false], k⟩) with
     | true =>
-      simp only [q] at hDq
-      simp only [ite_true]
-      refine ⟨by simp [hlen], ?_⟩
+      simp only [↓reduceIte]
       by_contra hlt
-      push Not at hlt
-      have hfalse := hD_no _ ⟨q, rfl, hq_pref, hq_step, by simpa only [q, hq_rem] using hlt.le⟩
-      simp only [q] at hfalse
-      exact Bool.false_ne_true (hfalse.symm.trans hDq)
+      exact Bool.false_ne_true
+        ((hD_no _ ⟨⟨x, pref ++ [false], k⟩, rfl, hq_pref, show k < m by omega, by
+        simpa only [← hm_def, hq_rem, d] using (Nat.lt_of_not_ge hlt).le⟩).symm.trans hDq)
     | false =>
-      simp only [q] at hDq
-      simp only [Bool.false_eq_true, ite_false]
-      refine ⟨by simp [hlen], ?_⟩
-      have hnot_yes : encPrefixDensityQuery q ∉ (prefixDensityPromise p P_bad).yes :=
-        fun hyes => Bool.false_ne_true (hDq.symm.trans (hD_yes _ hyes))
+      simp only [Bool.false_eq_true, ↓reduceIte]
       have h0_lt : 4 * m * suffixAcceptCount P_bad x (pref ++ [false]) d <
           (2 * m - k) * 2 ^ d := by
         by_contra hge
-        push Not at hge
-        exact hnot_yes ⟨q, rfl, hq_pref, hq_step, by simpa only [q, hq_rem] using hge⟩
-      rw [hpow, hsplit] at hdens
-      have hmono : (2 * m - (k + 1)) * 2 ^ d ≤ (2 * m - k) * 2 ^ d :=
-        Nat.mul_le_mul_right _ (by omega)
-      linarith
+        exact Bool.false_ne_true (hDq.symm.trans (hD_yes _ ⟨⟨x, pref ++ [false], k⟩, rfl, hq_pref,
+          show k < m by omega, by simpa only [← hm_def, hq_rem] using Nat.le_of_not_lt hge⟩))
+      rw [show m - k = d + 1 by omega, pow_succ', suffixAcceptCount_succ] at hdens
+      linarith [Nat.mul_le_mul_right (2 ^ d) (show 2 * m - (k + 1) ≤ 2 * m - k by omega)]
 
 /-- **Deterministic refutation from `PromiseBPP ⊆ PromiseP`** [ChenTellWilliams2023]: if
 `PromiseBPP encBits ⊆ PromiseP encBits`, then every polynomial-time predicate `P_bad` admits a
@@ -489,40 +393,27 @@ theorem singleWitnessRefuterExists_of_PromiseBPP_subset_PromiseP
   intro p P_bad hP
   obtain ⟨D, hD_poly, hD_yes, hD_no⟩ :=
     mem_PromiseP_iff.1 (hDerand (prefixDensityPromise_mem_PromiseBPP p hP))
-  let R (x : List Bool) : List Bool :=
-    (List.range (p.eval x.length)).foldl (prefixSearchStep D x) []
-  have hstep_poly : ComputableInPolyTime
-      (fun q : (List Bool × List Bool) × ℕ =>
-        prefixSearchStep D (Prod.fst q.1) (Prod.snd q.1) q.2)
-      (encProd (encProd encBits encBits) encUnary) encBits := by
-    have _ : ComputableInPolyTime
-        (fun q : (List Bool × List Bool) × ℕ =>
-          encPrefixDensityQuery ⟨q.1.1, q.1.2 ++ [false], q.2⟩)
-        (encProd (encProd encBits encBits) encUnary) encBits :=
-      ComputableInPolyTime.encoding_comp (by polytime)
-    polytime [prefixSearchStep]
-  have hR_poly : ComputableInPolyTime R encBits encBits := by
-    refine ComputableInPolyTime.foldlWith_of_bounded_growth (encA := encUnary)
-      (encL := encList encUnary) (encB := encBits) (encP := encBits)
-      (par := id) (list := fun x => List.range (p.eval x.length)) (init := fun _ => [])
-      (step := prefixSearchStep D) (by polytime) (by polytime) (.const []) hstep_poly
-      (growth := fun _ => 1) (.const 1) fun x state k _ => by
+  let R (x : List Bool) := (List.range (p.eval x.length)).foldl (prefixSearchStep D x) []
+  have := ComputableInPolyTime.encoding_comp
+    (by polytime : ComputableInPolyTime
+      (fun q : (List Bool × List Bool) × ℕ => (⟨q.1.1, q.1.2 ++ [false], q.2⟩ : PrefixDensityQuery))
+      (encProd (encProd encBits encBits) encUnary) encPrefixDensityQuery)
+  refine ⟨R, ComputableInPolyTime.foldlWith_of_bounded_growth (encA := encUnary)
+      (encL := encList encUnary) (encB := encBits) (encP := encBits) (par := id)
+      (list := fun x => List.range (p.eval x.length)) (init := fun _ => [])
+      (step := prefixSearchStep D) (by polytime) (by polytime) (.const [])
+      (by polytime [prefixSearchStep])
+      (growth := fun _ => 1) (.const 1) fun _ _ _ _ => by
         simp only [prefixSearchStep, encBits_apply]
-        split_ifs <;> simp
-  refine ⟨R, hR_poly, fun x hx => ?_⟩
+        split_ifs <;> simp,
+    fun x hx => ?_⟩
   set m := p.eval x.length with hm_def
   rcases Nat.eq_zero_or_pos m with hm0 | hm_pos
-  · have hRx : R x = [] := by simp [R, ← hm_def, hm0]
-    rw [hm0, acceptCount_zero] at hx
-    split_ifs at hx with htrue
-    · exact ⟨by simp [hRx, hm0], by simpa [hRx] using htrue⟩
-    · simp at hx
+  · rw [hm0, acceptCount_zero] at hx
+    exact ⟨by simp [R, ← hm_def, hm0], by split_ifs at hx <;> simp_all [R, ← hm_def]⟩
   · obtain ⟨hlen, hdens⟩ := prefixSearchStep_invariant hD_yes hD_no x hx m le_rfl
     rw [Nat.sub_self, pow_zero, mul_one, suffixAcceptCount_zero] at hdens
-    refine ⟨hlen, ?_⟩
-    split_ifs at hdens with htrue
-    · exact htrue
-    · omega
+    exact ⟨hlen, by split_ifs at hdens with htrue <;> first | exact htrue | omega⟩
 
 /-! ### `SingleWitnessRefuterExists → TargetedHSGExists` and `PromiseRP` derandomization -/
 
@@ -532,19 +423,14 @@ theorem targetedHSGExists_of_singleWitnessRefuterExists
     (hRef : SingleWitnessRefuterExists) : TargetedHSGExists := by
   intro p V hV
   obtain ⟨R, hR_poly, hR_hit⟩ := hRef p V hV
-  let H (x : List Bool) : List (List Bool) :=
-    if (R x).length == p.eval x.length then [R x] else []
-  have hH_poly : ComputableInPolyTime H encBits (encList encBits) := by polytime
-  refine ⟨H, hH_poly, fun x r hr => ?_, fun x hx => ?_⟩
-  · dsimp only [H] at hr
+  refine ⟨fun x => if (R x).length == p.eval x.length then [R x] else [], by polytime,
+    fun x r hr => ?_, fun x hx => ?_⟩
+  · dsimp only at hr
     split_ifs at hr with hlen
-    · simp only [List.mem_singleton] at hr
-      subst hr
-      exact beq_iff_eq.1 hlen
+    · simpa only [List.mem_singleton.1 hr] using beq_iff_eq.1 hlen
     · simp at hr
   · obtain ⟨hlen, htrue⟩ := hR_hit x hx
-    refine ⟨R x, ?_, htrue⟩
-    simp [H, hlen]
+    exact ⟨R x, by simp [hlen], htrue⟩
 
 /-- **One-sided derandomization from targeted HSGs**: if targeted hitting-set generators exist,
 then `PromiseRP encBits ⊆ PromiseP encBits`. -/
@@ -554,36 +440,12 @@ theorem PromiseRP_subset_PromiseP_of_targetedHSGExists
   obtain ⟨p, V, hV, hsol⟩ := mem_PromiseRP_iff.1 hQ
   obtain ⟨H, hH_poly, hH_len, hH_hit⟩ := hHSG p V hV
   refine mem_PromiseP_iff.2 ⟨fun x => (H x).any fun r => V (x, r),
-    ComputableInPolyTime.anyWithInput hH_poly hV, fun x hx => ?_, fun x hx => ?_⟩
-  · rw [List.any_eq_true]
-    exact hH_hit x ((hsol x).1 hx)
-  · rw [List.any_eq_false]
-    intro r hr
-    rw [hsol.exists_certificate.2 x hx r (hH_len x r hr)]
-    decide
+    ComputableInPolyTime.anyWithInput hH_poly hV,
+    fun x hx => List.any_eq_true.2 (hH_hit x ((hsol x).1 hx)),
+    fun x hx => List.any_eq_false.2 fun r hr => by
+      simp [hsol.exists_certificate.2 x hx r (hH_len x r hr)]⟩
 
 /-! ### `TargetedHSGExists → PromiseBPP ⊆ PromiseP` via two-round Lautemann shifts -/
-
-private theorem polynomial_eval_mono (p : Polynomial ℕ) {a b : ℕ} (hab : a ≤ b) :
-    p.eval a ≤ p.eval b := by
-  induction p using Polynomial.induction_on' with
-  | add p₁ p₂ ih₁ ih₂ =>
-    simp only [Polynomial.eval_add]
-    exact Nat.add_le_add ih₁ ih₂
-  | monomial d c =>
-    simp only [Polynomial.eval_monomial]
-    exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left hab d)
-
-private theorem two_mul_le_two_pow {a : ℕ} (ha : 1 ≤ a) : 2 * a ≤ 2 ^ a := by
-  induction a with
-  | zero => omega
-  | succ n ih =>
-    cases n with
-    | zero => decide
-    | succ m =>
-      have h := ih (by omega)
-      rw [pow_succ']
-      omega
 
 /-- Total polynomial-time decoder for framed pairs of bitstrings. -/
 private def pairBitsDecoder : Decoder (encProd encBits encBits) :=
@@ -614,20 +476,11 @@ private theorem lautemannInnerVerifier_eq_true_iff (q p' : Polynomial ℕ)
         V' (x, List.ofFn (BitString.ofList (p'.eval x.length) r +
           BitString.block (BitString.ofList (q.eval x.length * p'.eval x.length) s) i)) =
             false := by
-  unfold lautemannInnerVerifier
-  rw [pairBitsDecoder.decode_enc]
-  simp only [Bool.not_eq_true', List.any_eq_false, List.mem_range, Bool.not_eq_true]
-  constructor
-  · intro h i
-    have hi := h i.val i.isLt
-    rw [BitString.listRow_zero, BitString.listRow_eq_ofFn (count := q.eval x.length) _ i,
-      ← BitString.ofFn_add] at hi
-    exact hi
-  · intro h i hi
-    have hi' := h ⟨i, hi⟩
-    rw [BitString.listRow_zero, BitString.listRow_eq_ofFn (count := q.eval x.length) _ ⟨i, hi⟩,
-      ← BitString.ofFn_add]
-    exact hi'
+  simp only [lautemannInnerVerifier, pairBitsDecoder.decode_enc, Bool.not_eq_true',
+    List.any_eq_false, List.mem_range, Bool.not_eq_true, Fin.forall_iff]
+  refine forall₂_congr fun i hi => ?_
+  rw [BitString.listRow_zero, BitString.listRow_eq_ofFn (count := q.eval x.length) _ ⟨i, hi⟩,
+    ← BitString.ofFn_add]
 
 private theorem acceptCount_lautemannInnerVerifier (q p' : Polynomial ℕ)
     (V' : List Bool × List Bool → Bool) (x s : List Bool) {L : ℕ}
@@ -642,21 +495,15 @@ private theorem acceptCount_lautemannInnerVerifier (q p' : Polynomial ℕ)
   set m := p'.eval x.length
   set k := q.eval x.length
   set shifts := BitString.block (BitString.ofList (k * m) s)
-  unfold acceptCount
-  have h1 : (Finset.univ.filter fun r : BitString L =>
-      lautemannInnerVerifier q p' V' (encProd encBits encBits (x, s), List.ofFn r) = true) =
-      Finset.univ.filter fun r : BitString L =>
-        ∀ i : Fin k,
-          V' (x, List.ofFn (BitString.ofList m ((List.ofFn r).take m) + shifts i)) = false := by
-    ext r
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and,
-      lautemannInnerVerifier_eq_true_iff, BitString.ofList_take]
-    rfl
-  rw [h1, BitString.card_filter_take hL (fun w =>
-    ∀ i : Fin k, V' (x, List.ofFn (BitString.ofList m w + shifts i)) = false)]
-  congr 2
-  ext r
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, BitString.ofList_ofFn]
+  rw [acceptCount,
+    Finset.filter_congr (q := fun r : BitString L =>
+      ∀ i : Fin k, V' (x, List.ofFn (BitString.ofList m ((List.ofFn r).take m) + shifts i)) = false)
+      fun r _ => by simpa only [BitString.ofList_take] using
+        lautemannInnerVerifier_eq_true_iff q p' V' x s (List.ofFn r),
+    BitString.card_filter_take hL
+      (fun w => ∀ i : Fin k, V' (x, List.ofFn (BitString.ofList m w + shifts i)) = false)]
+  exact congrArg (2 ^ (L - m) * Finset.card ·)
+    (Finset.filter_congr fun r _ => by simp only [BitString.ofList_ofFn])
 
 private theorem lautemann_yes_acceptCount_ge (q p' : Polynomial ℕ)
     (V' : List Bool × List Bool → Bool) (H₁ : List Bool → List (List Bool))
@@ -672,53 +519,35 @@ private theorem lautemann_yes_acceptCount_ge (q p' : Polynomial ℕ)
   set m := p'.eval x.length
   set k := q.eval x.length
   set S_err : Finset (BitString m) := Finset.univ.filter fun r => V' (x, List.ofFn r) = false
-  have hbad_flat :
-      2 * (Finset.univ.filter fun s : BitString (k * m) =>
-        ∃ r : BitString m, ∀ i : Fin k, r + BitString.block s i ∈ S_err).card ≤ 2 ^ (k * m) := by
-    have heq : (Finset.univ.filter fun s : BitString (k * m) =>
-        ∃ r : BitString m, ∀ i : Fin k, r + BitString.block s i ∈ S_err).card =
-        (Finset.univ.filter fun u : Fin k → BitString m =>
-          ∃ r : BitString m, ∀ i : Fin k, r + u i ∈ S_err).card :=
-      Finset.card_equiv BitString.blocksEquiv fun s => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, BitString.blocksEquiv_apply]
-    rw [heq]
-    exact BitString.two_mul_card_filter_exists_forall_add_mem_le S_err hS_err hm_lt
-  have hsum :
-      (Finset.univ.filter fun s : BitString (k * m) =>
-          ∃ r : BitString m, ∀ i : Fin k, r + BitString.block s i ∈ S_err).card +
-        (Finset.univ.filter fun s : BitString (k * m) =>
-          ¬ ∃ r : BitString m, ∀ i : Fin k, r + BitString.block s i ∈ S_err).card =
-        2 ^ (k * m) := by
-    rw [Finset.card_filter_add_card_filter_not, Finset.card_univ, Fintype.card_fun,
-      Fintype.card_bool, Fintype.card_fin]
-  have hgood_sub :
-      (Finset.univ.filter fun s : BitString (k * m) =>
-        ¬ ∃ r : BitString m, ∀ i : Fin k, r + BitString.block s i ∈ S_err) ⊆
-      Finset.univ.filter fun s : BitString (k * m) => U (x, List.ofFn s) = true := by
-    intro s hs
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_exists, not_forall] at hs ⊢
-    simp only [U, Bool.not_eq_true', List.any_eq_false]
-    intro r _
-    rw [Bool.not_eq_true]
-    by_contra hW_true
-    rw [Bool.not_eq_false] at hW_true
-    have hW_all := (lautemannInnerVerifier_eq_true_iff q p' V' x (List.ofFn s) r).1 hW_true
-    obtain ⟨i, hi⟩ := hs (BitString.ofList m r)
-    have hfalse := hW_all i
-    simp only [BitString.ofList_ofFn] at hfalse
-    exact hi (Finset.mem_filter.2 ⟨Finset.mem_univ _, hfalse⟩)
-  have hgood_le :
-      (Finset.univ.filter fun s : BitString (k * m) =>
-        ¬ ∃ r : BitString m, ∀ i : Fin k, r + BitString.block s i ∈ S_err).card ≤
-        acceptCount U x (k * m) :=
-    Finset.card_le_card hgood_sub
-  have hmul : (q * p').eval x.length = k * m := Polynomial.eval_mul
-  rw [hmul]
+  have hbad := BitString.two_mul_card_filter_exists_forall_add_mem_le S_err hS_err hm_lt
+  rw [← Finset.card_equiv BitString.blocksEquiv
+    (s := Finset.univ.filter fun s : BitString (k * m) =>
+      ∃ r : BitString m, ∀ i : Fin k, r + BitString.block s i ∈ S_err)
+    fun s => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, BitString.blocksEquiv_apply]] at hbad
+  have hsum := Finset.card_filter_add_card_filter_not
+    (s := (Finset.univ : Finset (BitString (k * m))))
+    (fun s => ∃ r : BitString m, ∀ i : Fin k, r + BitString.block s i ∈ S_err)
+  rw [Finset.card_univ, BitString.card] at hsum
+  have hgood_le : (Finset.univ.filter fun s : BitString (k * m) =>
+      ¬ ∃ r : BitString m, ∀ i : Fin k, r + BitString.block s i ∈ S_err).card ≤
+      acceptCount U x (k * m) :=
+    Finset.card_le_card fun s hs => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_exists, not_forall, U,
+        Bool.not_eq_true', List.any_eq_false, Bool.not_eq_true] at hs ⊢
+      intro r _
+      by_contra hW
+      obtain ⟨i, hi⟩ := hs (BitString.ofList m r)
+      exact hi (Finset.mem_filter.2 ⟨Finset.mem_univ _, by
+        simpa only [BitString.ofList_ofFn] using
+          (lautemannInnerVerifier_eq_true_iff q p' V' x (List.ofFn s) r).1
+            (Bool.eq_true_of_not_eq_false hW) i⟩)
+  rw [Polynomial.eval_mul]
+  change 2 ^ (k * m) ≤ 2 * acceptCount U x (k * m)
   omega
 
 private theorem lautemann_no_inner_acceptCount_ge (q p' : Polynomial ℕ)
     (V' : List Bool × List Bool → Bool) (x s : List Bool)
-    (hk_pos : 1 ≤ q.eval x.length)
     (hS_bad : 2 ^ q.eval x.length *
       (Finset.univ.filter fun r : BitString (p'.eval x.length) =>
         V' (x, List.ofFn r) = true).card ≤ 2 ^ p'.eval x.length) :
@@ -729,38 +558,27 @@ private theorem lautemann_no_inner_acceptCount_ge (q p' : Polynomial ℕ)
   set m := p'.eval x.length
   set k := q.eval x.length
   set L := p'.eval u.length
-  have hm_le_L : m ≤ L := polynomial_eval_mono p' (by
+  have hm_le_L : m ≤ L := Polynomial.eval_mono p' (by
     simpa only [u, encBits_apply] using length_le_encProd_left encBits encBits (x, s))
   set S_bad : Finset (BitString m) := Finset.univ.filter fun r => V' (x, List.ofFn r) = true
-  have hcover := BitString.two_mul_card_filter_exists_add_mem_le S_bad hS_bad
-    (two_mul_le_two_pow hk_pos) (BitString.block (BitString.ofList (k * m) s))
-  have hsum :
-      (Finset.univ.filter fun r : BitString m =>
-          ∃ i : Fin k, r + BitString.block (BitString.ofList (k * m) s) i ∈ S_bad).card +
-        (Finset.univ.filter fun r : BitString m =>
-          ¬ ∃ i : Fin k, r + BitString.block (BitString.ofList (k * m) s) i ∈ S_bad).card =
-        2 ^ m := by
-    rw [Finset.card_filter_add_card_filter_not, Finset.card_univ, Fintype.card_fun,
-      Fintype.card_bool, Fintype.card_fin]
-  have hgood_r_eq :
-      (Finset.univ.filter fun r : BitString m =>
-        ¬ ∃ i : Fin k, r + BitString.block (BitString.ofList (k * m) s) i ∈ S_bad) =
-      Finset.univ.filter fun r : BitString m =>
-        ∀ i : Fin k,
-          V' (x, List.ofFn (r + BitString.block (BitString.ofList (k * m) s) i)) = false := by
-    ext r
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_exists, S_bad, Bool.not_eq_true]
-  have hhalf_m :
-      2 ^ m ≤ 2 * (Finset.univ.filter fun r : BitString m =>
-        ∀ i : Fin k,
-          V' (x, List.ofFn (r + BitString.block (BitString.ofList (k * m) s) i)) = false).card := by
-    rw [← hgood_r_eq]
-    omega
-  rw [acceptCount_lautemannInnerVerifier q p' V' x s hm_le_L]
-  have hpow_split : 2 ^ L = 2 ^ (L - m) * 2 ^ m := by
-    rw [← pow_add, Nat.sub_add_cancel hm_le_L]
-  rw [hpow_split, Nat.mul_left_comm]
-  exact Nat.mul_le_mul_left (2 ^ (L - m)) hhalf_m
+  have h2k : 2 * k ≤ 2 ^ k := by
+    cases k with
+    | zero => omega
+    | succ n => exact (pow_succ' 2 n).symm ▸ Nat.mul_le_mul_left 2 Nat.lt_two_pow_self
+  have hcover := BitString.two_mul_card_filter_exists_add_mem_le S_bad hS_bad h2k
+    (BitString.block (BitString.ofList (k * m) s))
+  have hsum := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (BitString m)))
+    (fun r => ∃ i : Fin k, r + BitString.block (BitString.ofList (k * m) s) i ∈ S_bad)
+  rw [Finset.card_univ, BitString.card] at hsum
+  rw [acceptCount_lautemannInnerVerifier q p' V' x s hm_le_L,
+    show 2 ^ L = 2 ^ (L - m) * 2 ^ m by rw [← pow_add, Nat.sub_add_cancel hm_le_L],
+    Nat.mul_left_comm, ← Finset.filter_congr (p := fun r : BitString m =>
+      ¬ ∃ i : Fin k, r + BitString.block (BitString.ofList (k * m) s) i ∈ S_bad)
+      fun r _ => by
+        simp only [not_exists, S_bad, Finset.mem_filter, Finset.mem_univ, true_and,
+          Bool.not_eq_true]
+        rfl]
+  exact Nat.mul_le_mul_left (2 ^ (L - m)) (by omega)
 
 /-- **Full `PromiseBPP` derandomization from targeted HSGs** ([AndreevClementiRolim1998],
 [ChenTellWilliams2023]; via Lautemann's shift-covering argument [Lautemann1983], [AroraBarak09]):
@@ -771,41 +589,27 @@ theorem PromiseBPP_subset_PromiseP_of_targetedHSGExists
   obtain ⟨p₀, V₀, hV₀, hQ₀⟩ := mem_PromiseBPP_iff.1 hQ
   let q : Polynomial ℕ := 12 * p₀ + 1
   let p' : Polynomial ℕ := 12 * q * p₀
-  let V' : List Bool × List Bool → Bool := Complexity.repeatMajority encBits (6 * q) p₀ V₀
-  have hV'_poly : ComputableInPolyTime V' (encProd encBits encBits) encBool :=
-    computableInPolyTime_repeatMajority hV₀ (6 * q) p₀
-  have hQ' : Q.SolvesWithErrorExponent encBits q p' V' := hQ₀.repeatMajority q
+  let V' := Complexity.repeatMajority encBits (6 * q) p₀ V₀
+  have hQ' := hQ₀.repeatMajority q
   let W := lautemannInnerVerifier q p' V'
-  have hW_poly : ComputableInPolyTime W (encProd encBits encBits) encBool :=
-    computableInPolyTime_lautemannInnerVerifier q p' hV'_poly
+  have hW_poly := computableInPolyTime_lautemannInnerVerifier q p'
+    (computableInPolyTime_repeatMajority hV₀ (6 * q) p₀)
   obtain ⟨H₁, hH₁_poly, _, hH₁_hit⟩ := hHSG p' W hW_poly
   let U (xs : List Bool × List Bool) : Bool :=
     !(H₁ (encProd encBits encBits xs)).any fun r => W (encProd encBits encBits xs, r)
-  have hencProd : ComputableInPolyTime
-      (fun xs : List Bool × List Bool => encProd encBits encBits xs)
-      (encProd encBits encBits) encBits :=
-    ComputableInPolyTime.of_eq fun _ => rfl
+  have : ComputableInPolyTime (fun xs : List Bool × List Bool => encProd encBits encBits xs)
+      (encProd encBits encBits) encBits := .of_eq fun _ => rfl
   have hU_poly : ComputableInPolyTime U (encProd encBits encBits) encBool := by polytime
   obtain ⟨H₂, hH₂_poly, _, hH₂_hit⟩ := hHSG (q * p') U hU_poly
   refine mem_PromiseP_iff.2 ⟨fun x => (H₂ x).any fun s => U (x, s),
-    ComputableInPolyTime.anyWithInput hH₂_poly hU_poly, ?_, ?_⟩
-  · intro x hx
-    have hm_lt : p'.eval x.length < q.eval x.length * q.eval x.length := by
-      have hk_eq : q.eval x.length = 12 * p₀.eval x.length + 1 := by simp [q]
-      have hm_eq : p'.eval x.length = 12 * q.eval x.length * p₀.eval x.length := by simp [p']
-      rw [hm_eq, hk_eq]
-      nlinarith
-    rw [List.any_eq_true]
-    exact hH₂_hit x (lautemann_yes_acceptCount_ge q p' V' H₁ x hm_lt ((hQ' x).1 hx))
-  · intro x hx
-    have hk_pos : 1 ≤ q.eval x.length := by simp [q]
-    rw [List.any_eq_false]
-    intro s _
-    rw [Bool.not_eq_true]
-    obtain ⟨r, hr_mem, hr_hit⟩ := hH₁_hit (encProd encBits encBits (x, s))
-      (lautemann_no_inner_acceptCount_ge q p' V' x s hk_pos ((hQ' x).2 hx))
-    simp only [U, Bool.not_eq_false', List.any_eq_true]
-    exact ⟨r, hr_mem, hr_hit⟩
+    ComputableInPolyTime.anyWithInput hH₂_poly hU_poly,
+    fun x hx => List.any_eq_true.2 (hH₂_hit x (lautemann_yes_acceptCount_ge q p' V' H₁ x
+      (by simp only [p', q, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_ofNat,
+            Polynomial.eval_one]; nlinarith) ((hQ' x).1 hx))),
+    fun x hx => List.any_eq_false.2 fun s _ => by
+      simpa only [U, Bool.not_eq_true, Bool.not_eq_false', List.any_eq_true] using
+        hH₁_hit (encProd encBits encBits (x, s))
+          (lautemann_no_inner_acceptCount_ge q p' V' x s ((hQ' x).2 hx))⟩
 
 /-! ### Main 3-way equivalence and `BPP = P` corollary -/
 
@@ -815,22 +619,21 @@ of targeted hitting-set generators (`TargetedHSGExists`), and existence of deter
 single-witness refuters (`SingleWitnessRefuterExists`) are all equivalent. -/
 theorem PromiseBPP_subset_PromiseP_iff_targetedHSG_iff_refutation :
     (PromiseBPP encBits ⊆ PromiseP encBits ↔ TargetedHSGExists) ∧
-      (TargetedHSGExists ↔ SingleWitnessRefuterExists) := by
-  have h1 : PromiseBPP encBits ⊆ PromiseP encBits → SingleWitnessRefuterExists :=
-    singleWitnessRefuterExists_of_PromiseBPP_subset_PromiseP
-  have h2 : SingleWitnessRefuterExists → TargetedHSGExists :=
-    targetedHSGExists_of_singleWitnessRefuterExists
-  have h3 : TargetedHSGExists → PromiseBPP encBits ⊆ PromiseP encBits :=
-    PromiseBPP_subset_PromiseP_of_targetedHSGExists
-  exact ⟨⟨fun h => h2 (h1 h), h3⟩, ⟨fun h => h1 (h3 h), h2⟩⟩
+      (TargetedHSGExists ↔ SingleWitnessRefuterExists) :=
+  ⟨⟨fun h => targetedHSGExists_of_singleWitnessRefuterExists
+      (singleWitnessRefuterExists_of_PromiseBPP_subset_PromiseP h),
+    PromiseBPP_subset_PromiseP_of_targetedHSGExists⟩,
+   ⟨fun h => singleWitnessRefuterExists_of_PromiseBPP_subset_PromiseP
+      (PromiseBPP_subset_PromiseP_of_targetedHSGExists h),
+    targetedHSGExists_of_singleWitnessRefuterExists⟩⟩
 
 /-- **`BPP = P` from targeted HSGs**: if targeted hitting-set generators exist, then
 `BPP encBits = P encBits`. -/
 theorem BPP_eq_P_of_targetedHSGExists (hHSG : TargetedHSGExists) :
-    BPP encBits = P encBits := by
-  refine Set.Subset.antisymm (fun A hA => ?_) P_subset_BPP
-  exact ofSet_mem_PromiseP.1
-    (PromiseBPP_subset_PromiseP_of_targetedHSGExists hHSG (ofSet_mem_PromiseBPP.2 hA))
+    BPP encBits = P encBits :=
+  Set.Subset.antisymm (fun _ hA => ofSet_mem_PromiseP.1
+    (PromiseBPP_subset_PromiseP_of_targetedHSGExists hHSG (ofSet_mem_PromiseBPP.2 hA)))
+    P_subset_BPP
 
 /-! ### Infinitely-often (`i.o.`) targeted hitting-set generators -/
 
@@ -851,10 +654,8 @@ def IsFrequentlyTargetedHSG (p : Polynomial ℕ) (V : List Bool × List Bool →
 hitting-set generator. -/
 theorem IsTargetedHSG.isFrequentlyTargetedHSG {p : Polynomial ℕ}
     {V : List Bool × List Bool → Bool} {H : List Bool → List (List Bool)}
-    (hH : IsTargetedHSG p V H) : IsFrequentlyTargetedHSG p V H := by
-  obtain ⟨hpoly, hlen, hhit⟩ := hH
-  exact ⟨hpoly, hlen,
-    Filter.Eventually.frequently (Filter.Eventually.of_forall fun _ x _ hx => hhit x hx)⟩
+    (hH : IsTargetedHSG p V H) : IsFrequentlyTargetedHSG p V H :=
+  ⟨hH.1, hH.2.1, (Filter.Eventually.of_forall fun _ x _ hx => hH.2.2 x hx).frequently⟩
 
 /-- **Infinitely-often targeted hitting-set generators exist** for every polynomial-time verifier on
 standard bitstrings `encBits`. -/
@@ -878,16 +679,14 @@ theorem mem_InfinitelyOftenPromise_P_of_solvesWithOneSidedError_isFrequentlyTarg
     (hinh : ∀ᶠ N : ℕ in atTop, ∃ x : List Bool, (x ∈ Q.yes ∨ x ∈ Q.no) ∧ x.length = N) :
     Q ∈ InfinitelyOftenPromise encBits (P encBits) := by
   obtain ⟨hH_poly, hH_len, hH_freq⟩ := hH
-  let f : List Bool → Bool := fun x => (H x).any fun r => V (x, r)
-  refine ⟨{x | f x = true},
-    ⟨f, ComputableInPolyTime.anyWithInput hH_poly hV, fun _ => Iff.rfl⟩,
+  refine ⟨{x | ((H x).any fun r => V (x, r)) = true},
+    ⟨_, ComputableInPolyTime.anyWithInput hH_poly hV, fun _ => Iff.rfl⟩,
     (hH_freq.and_eventually hinh).mono fun N ⟨hN, hN_inh⟩ =>
-      ⟨by simpa only [encBits_apply] using hN_inh, fun x hx => ⟨fun hxy => ?_, fun hxn => ?_⟩⟩⟩
-  · simp only [Set.mem_ofPred_eq, f, List.any_eq_true]
-    exact hN x (by simpa only [encBits_apply] using hx) ((hQ x).1 hxy)
-  · simp only [Set.mem_ofPred_eq, f, Bool.not_eq_true, List.any_eq_false]
-    intro r hr
-    exact hQ.exists_certificate.2 x hxn r (hH_len x r hr)
+      ⟨hN_inh, fun x hx =>
+        ⟨fun hxy => List.any_eq_true.2 (hN x hx ((hQ x).1 hxy)),
+         fun hxn => by
+           simp only [Set.mem_ofPred_eq, Bool.not_eq_true, List.any_eq_false]
+           exact fun r hr => hQ.exists_certificate.2 x hxn r (hH_len x r hr)⟩⟩⟩
 
 /-- **Infinitely-often `PromiseRP` derandomization from infinitely-often targeted HSGs**: if every
 polynomial-time verifier admits an infinitely-often targeted hitting-set generator, then every

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Foundations.Data.List.RowMajor
-import Mathlib.Tactic.Ring
 
 /-!
 # Universal De Morgan Truth-Table Generator: Layout, Size Bounds, and Validity
@@ -70,42 +69,22 @@ open Cslib.Circuits Cslib.Circuits.Boolean
 /-- Gate-size budget `(2 * N) / (5 * (n + 1))` for `n`-input circuits encoded in `N` bits. -/
 @[expose] def rwGateBudget (n N : ℕ) : ℕ := (2 * N) / (5 * (n + 1))
 
-private theorem two_mul_two_pow_sub_one {n : ℕ} (hn : 1 ≤ n) : 2 * 2 ^ (n - 1) = 2 ^ n := by
-  rw [← pow_succ', Nat.sub_add_cancel hn]
-
-private theorem fifteen_mul_succ_le_two_pow {m : ℕ} (hm : 8 ≤ m) : 15 * (m + 1) ≤ 2 ^ m := by
-  refine Nat.le_induction (by decide) (fun k hk ih => ?_) m hm
-  rw [pow_succ]
-  omega
-
 theorem rwCompactBudgetLe {n : ℕ} (hn : 6 ≤ n) :
     n + rwGateBudget n (2 ^ (n - 1)) * (3 + 2 * n) ≤ 2 ^ (n - 1) := by
-  have h2pow : 2 * 2 ^ (n - 1) = 2 ^ n := two_mul_two_pow_sub_one (by omega)
-  unfold rwGateBudget
-  rw [h2pow]
+  have h2pow : 2 * 2 ^ (n - 1) = 2 ^ n := by rw [← pow_succ', Nat.sub_add_cancel (by omega)]
   set s := 2 ^ n / (5 * (n + 1))
-  have hsMul : s * (5 * (n + 1)) ≤ 2 ^ n := Nat.div_mul_le_self (2 ^ n) (5 * (n + 1))
-  by_cases h6 : n = 6
-  · subst h6
-    decide
-  · by_cases h7 : n = 7
-    · subst h7
-      decide
-    · have hn8 : 8 ≤ n := by omega
-      have hge15 : 15 * (n + 1) ≤ 2 ^ n := fifteen_mul_succ_le_two_pow hn8
-      have hs3 : 3 ≤ s := (Nat.le_div_iff_mul_le (by omega)).2 (by omega)
-      have h2nLe : 2 * n ≤ s * (n - 1) := by
-        have hmul := Nat.mul_le_mul_right (n - 1) hs3
-        omega
-      have hfive : (n - 1) + (4 * n + 6) = 5 * (n + 1) := by omega
-      have hdouble : 2 * (n + s * (3 + 2 * n)) ≤ 2 ^ n :=
-        calc
-          2 * (n + s * (3 + 2 * n)) = 2 * n + s * (4 * n + 6) := by ring
-          _ ≤ s * (n - 1) + s * (4 * n + 6) := Nat.add_le_add_right h2nLe _
-          _ = s * ((n - 1) + (4 * n + 6)) := (Nat.mul_add s _ _).symm
-          _ = s * (5 * (n + 1)) := by rw [hfive]
-          _ ≤ 2 ^ n := hsMul
-      omega
+  have hsMul : s * (5 * (n + 1)) ≤ 2 ^ n := Nat.div_mul_le_self _ _
+  rcases show n = 6 ∨ n = 7 ∨ 8 ≤ n by omega with rfl | rfl | hn8
+  · decide
+  · decide
+  · have hge15 : 15 * (n + 1) ≤ 2 ^ n :=
+      Nat.le_induction (by decide) (fun k _ ih => by simp only [pow_succ]; omega) n hn8
+    have hs3 := Nat.mul_le_mul_right (n - 1)
+      ((Nat.le_div_iff_mul_le (by omega)).2 (by omega) : 3 ≤ s)
+    have : s * (5 * (n + 1)) = s * (n - 1) + 2 * (s * (3 + 2 * n)) := by
+      rw [show 5 * (n + 1) = (n - 1) + 2 * (3 + 2 * n) by omega, Nat.mul_add, Nat.mul_left_comm]
+    rw [rwGateBudget, h2pow]
+    grind
 
 /-- Wire index of constant `false` in `rwGenCode`. -/
 @[expose] def rwConstFalse (N : ℕ) : ℕ := N
@@ -229,24 +208,12 @@ variable (n N : ℕ)
 /-- Bit offset of the left-argument wire-pointer slot for simulated gate `t`. -/
 theorem rwSlotBitBase_left (t : ℕ) :
     rwSlotBitBase n (1 + 2 * t) = n + t * (3 + 2 * n) + 3 := by
-  unfold rwSlotBitBase
-  have hne : 1 + 2 * t ≠ 0 := by omega
-  have hmod : (1 + 2 * t - 1) % 2 = 0 := by omega
-  have hdiv : (1 + 2 * t - 1) / 2 = t := by omega
-  rw [ite_eq_right hne]
-  dsimp only
-  rw [ite_eq_left hmod, hdiv]
+  grind [rwSlotBitBase]
 
 /-- Bit offset of the right-argument wire-pointer slot for simulated gate `t`. -/
 theorem rwSlotBitBase_right (t : ℕ) :
     rwSlotBitBase n (2 + 2 * t) = n + t * (3 + 2 * n) + 3 + n := by
-  unfold rwSlotBitBase
-  have hne : 2 + 2 * t ≠ 0 := by omega
-  have hmod : (2 + 2 * t - 1) % 2 ≠ 0 := by omega
-  have hdiv : (2 + 2 * t - 1) / 2 = t := by omega
-  rw [ite_eq_right hne]
-  dsimp only
-  rw [ite_eq_right hmod, hdiv]
+  grind [rwSlotBitBase]
 
 private theorem length_rwEqGates (start base u : ℕ) :
     (rwEqGates N n start base u).length = n := by
@@ -256,43 +223,27 @@ private theorem length_rwSelectGates (idx slot limit start : ℕ) :
     (rwSelectGates n N idx slot limit start).length = 2 * rwNumWires n N := by
   simp [rwSelectGates, List.length_flatMap, List.map_const', List.sum_replicate, Nat.mul_comm]
 
-private theorem length_rwOpGates (start op0 op1 op2 valA valB : ℕ) :
-    (rwOpGates start op0 op1 op2 valA valB).length = 15 := rfl
-
 private theorem length_rwSimGateGates (idx t : ℕ) :
     (rwSimGateGates n N idx t).length = rwGateBlockLen n N := by
-  unfold rwSimGateGates rwGateBlockLen
-  rw [List.length_append, List.length_append, length_rwSelectGates, length_rwSelectGates,
-    length_rwOpGates]
-  omega
+  simp [rwSimGateGates, rwGateBlockLen, length_rwSelectGates, rwOpGates, rwMuxGates]; omega
 
 private theorem length_rwIdxGates (idx : ℕ) :
     (rwIdxGates n N idx).length = rwIdxBlockLen n N := by
-  unfold rwIdxGates rwIdxBlockLen
-  simp [length_rwSimGateGates, length_rwSelectGates, List.length_flatMap, List.map_const',
-    List.sum_replicate, Nat.add_assoc]
-
-private theorem length_rwConstBlock : rwConstBlock.length = 2 := rfl
-
-private theorem length_rwNegBlock : (rwNegBlock N).length = N := by
-  simp [rwNegBlock]
+  simp [rwIdxGates, rwIdxBlockLen, length_rwSimGateGates, length_rwSelectGates,
+    List.length_flatMap, List.map_const', List.sum_replicate, Nat.add_assoc]
 
 private theorem length_rwEqBlock :
     (rwEqBlock n N).length = rwNumEqSlots n N * rwNumWires n N * n := by
   simp [rwEqBlock, List.length_flatMap, length_rwEqGates, List.map_const', List.sum_replicate,
     Nat.mul_assoc]
 
-private theorem length_rwEvalBlock :
-    (rwEvalBlock n N).length = 2 * N * rwIdxBlockLen n N := by
-  simp [rwEvalBlock, List.length_flatMap, length_rwIdxGates, List.map_const', List.sum_replicate]
-
 end Lengths
 
 private theorem length_rwGenCode_fst (n N : ℕ) :
     (rwGenCode n N).1.length =
       2 + N + rwNumEqSlots n N * rwNumWires n N * n + 2 * N * rwIdxBlockLen n N := by
-  simp [rwGenCode, rwConstBlock, rwNegBlock, length_rwEqBlock, length_rwEvalBlock]
-  ring
+  simp [rwGenCode, rwConstBlock, rwNegBlock, length_rwEqBlock, rwEvalBlock, List.length_flatMap,
+    length_rwIdxGates, List.map_const', List.sum_replicate]; grind
 
 theorem length_rwGenCode_snd (n N : ℕ) : (rwGenCode n N).2.length = 2 * N := by
   simp [rwGenCode]
@@ -300,42 +251,24 @@ theorem length_rwGenCode_snd (n N : ℕ) : (rwGenCode n N).2.length = 2 * N := b
 theorem length_rwGenCode_le {n : ℕ} (hn : 6 ≤ n) :
     (rwGenCode n (2 ^ (n - 1))).1.length ≤ 32 * (2 ^ n) ^ 3 := by
   set N := 2 ^ (n - 1)
-  have h2N : 2 * N = 2 ^ n := two_mul_two_pow_sub_one (by omega)
-  have hNpos : 1 ≤ N := Nat.one_le_two_pow
-  have hbud := rwCompactBudgetLe hn
-  set s := rwGateBudget n N
-  have hn_le : n ≤ N := by omega
-  have hs_le_N : s ≤ N := by
-    have hmul : s * 1 ≤ s * (3 + 2 * n) := Nat.mul_le_mul_left s (by omega)
-    omega
-  -- Bound each block size by a clean multiple of powers of `N`.
-  have hW : rwNumWires n N ≤ 2 * N := by
-    unfold rwNumWires
-    omega
-  have hEqSlots : rwNumEqSlots n N ≤ 3 * N := by
-    unfold rwNumEqSlots
-    omega
-  have hEqTot : rwNumEqSlots n N * rwNumWires n N * n ≤ 6 * N ^ 3 :=
-    (Nat.mul_le_mul (Nat.mul_le_mul hEqSlots hW) hn_le).trans_eq (by ring)
-  have hGB : rwGateBlockLen n N ≤ 23 * N := by
-    unfold rwGateBlockLen
-    omega
-  have hsGB : s * rwGateBlockLen n N ≤ 23 * N ^ 2 :=
-    (Nat.mul_le_mul hs_le_N hGB).trans_eq (by ring)
-  have hIdx : rwIdxBlockLen n N ≤ 28 * N ^ 2 := by
-    unfold rwIdxBlockLen
-    dsimp only [s] at hsGB
-    have hN2 : N ≤ N ^ 2 := Nat.le_self_pow two_ne_zero N
-    omega
+  have h2N : 2 * N = 2 ^ n := by rw [← pow_succ', Nat.sub_add_cancel (by omega)]
+  have hbud : n + rwGateBudget n N * (3 + 2 * n) ≤ N := rwCompactBudgetLe hn
+  have hsN : rwGateBudget n N ≤ N :=
+    (Nat.le_mul_of_pos_right (rwGateBudget n N) (by omega : 0 < 3 + 2 * n)).trans (by omega)
+  have hEq : rwNumEqSlots n N * rwNumWires n N * n ≤ 6 * N ^ 3 :=
+    (Nat.mul_le_mul (Nat.mul_le_mul (by grind [rwNumEqSlots] : rwNumEqSlots n N ≤ 3 * N)
+      (by grind [rwNumWires] : rwNumWires n N ≤ 2 * N)) (by omega : n ≤ N)).trans_eq (by grind)
+  have hsGB : rwGateBudget n N * rwGateBlockLen n N ≤ 23 * N ^ 2 :=
+    (Nat.mul_le_mul hsN (by grind [rwGateBlockLen, rwNumWires] :
+      rwGateBlockLen n N ≤ 23 * N)).trans_eq (by grind)
   have h2NIdx : 2 * N * rwIdxBlockLen n N ≤ 56 * N ^ 3 :=
-    (Nat.mul_le_mul_left (2 * N) hIdx).trans_eq (by ring)
-  -- Combine all four blocks against `32 * (2 * N) ^ 3 = 256 * N ^ 3`.
+    (Nat.mul_le_mul_left (2 * N) (by
+      have := Nat.le_self_pow two_ne_zero N
+      grind [rwIdxBlockLen, rwNumWires] : rwIdxBlockLen n N ≤ 28 * N ^ 2)).trans_eq (by grind)
+  have := Nat.le_self_pow (by decide : 3 ≠ 0) N
+  have := Nat.one_le_pow 3 N (Nat.one_le_two_pow (n := n - 1))
   rw [length_rwGenCode_fst, ← h2N]
-  have hN1 : N ≤ N ^ 3 := Nat.le_self_pow (by decide) N
-  have h1N3 : 1 ≤ N ^ 3 := Nat.one_le_pow 3 N hNpos
-  have hcube : (2 * N) ^ 3 = 8 * N ^ 3 := by ring
-  rw [hcube]
-  omega
+  grind
 
 section Lookup
 
@@ -354,14 +287,9 @@ theorem rwGenCode_getElem?_const1 :
 /-- Gate `2 + i` (`i < N`) of `rwGenCode` negates input wire `i`. -/
 theorem rwGenCode_getElem?_neg (i : ℕ) (hi : i < N) :
     (rwGenCode n N).1[2 + i]? = some (Op.not, [i]) := by
-  unfold rwGenCode
-  have h1 : 2 + i < (rwConstBlock ++ rwNegBlock N ++ rwEqBlock n N).length := by
-    simp [rwConstBlock, rwNegBlock]
-    omega
-  have h2 : 2 + i < (rwConstBlock ++ rwNegBlock N).length := by
-    simp [rwConstBlock, rwNegBlock]
-    omega
-  rw [List.getElem?_append_left h1, List.getElem?_append_left h2,
+  simp only [rwGenCode]
+  rw [List.getElem?_append_left (by simp [rwConstBlock, rwNegBlock]; omega),
+    List.getElem?_append_left (by simp [rwConstBlock, rwNegBlock]; omega),
     List.getElem?_append_right (by simp [rwConstBlock])]
   simp [rwConstBlock, rwNegBlock, hi]
 
@@ -373,71 +301,34 @@ theorem rwGenCode_getElem?_eq (slot u r : ℕ)
         else rwEqBase N + (slot * rwNumWires n N + u) * n + r - 1,
         rwInLit N (rwSlotBitBase n slot + r) (u.testBit r)]) := by
   set W := rwNumWires n N
-  have h1 : (slot * W + u) * n + r < rwNumEqSlots n N * rwNumWires n N * n := by
-    have ha : slot * W + u < rwNumEqSlots n N * W := by
-      have hmul := Nat.mul_le_mul_right W hslot
-      rw [Nat.add_one_mul] at hmul
-      omega
-    have hb := Nat.mul_le_mul_right n ha
-    rw [Nat.add_one_mul] at hb
-    dsimp only [W] at hb ⊢
-    omega
-  unfold rwGenCode
-  dsimp only
-  have hlt_pre : 2 + N + (slot * W + u) * n + r <
-      (rwConstBlock ++ rwNegBlock N ++ rwEqBlock n N).length := by
-    simp [rwConstBlock, rwNegBlock, length_rwEqBlock]
-    omega
-  have hge_neg : (rwConstBlock ++ rwNegBlock N).length ≤ 2 + N + (slot * W + u) * n + r := by
-    simp [rwConstBlock, rwNegBlock]
-    omega
-  rw [List.getElem?_append_left hlt_pre, List.getElem?_append_right hge_neg]
-  have hsub : 2 + N + (slot * W + u) * n + r - (rwConstBlock ++ rwNegBlock N).length =
-      slot * (W * n) + (u * n + r) := by
-    rw [List.length_append, length_rwConstBlock, length_rwNegBlock]
-    ring_nf
-    omega
-  rw [hsub]
-  have hinner_len (sl : ℕ) :
-      ((List.range W).flatMap fun u' =>
-        rwEqGates N n (rwEqBase N + (sl * W + u') * n) (rwSlotBitBase n sl) u').length = W * n := by
-    simp [List.length_flatMap, length_rwEqGates, List.map_const', List.sum_replicate]
-  have hu_rem : u * n + r < W * n := by
-    have hmul := Nat.mul_le_mul_right n hu
-    rw [Nat.add_one_mul] at hmul
-    omega
-  unfold rwEqBlock
-  rw [List.getElem?_flatMap_mul_add (List.range (rwNumEqSlots n N)) _ (W * n)
-    (fun sl _ => hinner_len sl) (by simpa using hslot) hu_rem]
-  simp only [List.getElem_range]
-  rw [List.getElem?_flatMap_mul_add (List.range W) _ n (fun _ _ => length_rwEqGates ..)
-    (by simpa using hu) hr]
-  simp [rwEqGates, hr]
+  have := Nat.mul_le_mul_right W hslot
+  have := Nat.mul_le_mul_right n hu
+  have := Nat.mul_le_mul_right n (by grind : slot * W + u < rwNumEqSlots n N * W)
+  simp only [rwGenCode]
+  rw [List.getElem?_append_left (by simp [rwConstBlock, rwNegBlock, length_rwEqBlock]; grind),
+    List.getElem?_append_right (by simp [rwConstBlock, rwNegBlock]; omega),
+    show 2 + N + (slot * W + u) * n + r - (rwConstBlock ++ rwNegBlock N).length =
+      slot * (W * n) + (u * n + r) by simp [rwConstBlock, rwNegBlock]; grind,
+    rwEqBlock, List.getElem?_flatMap_mul_add (List.range (rwNumEqSlots n N)) _ (W * n)
+      (fun _ _ => by
+        simp [List.length_flatMap, length_rwEqGates, List.map_const', List.sum_replicate, W])
+      (by simpa using hslot) (by grind),
+    List.getElem_range,
+    List.getElem?_flatMap_mul_add (List.range W) _ n (fun _ _ => length_rwEqGates ..)
+      (by simpa using hu) hr]
+  simp [rwEqGates, hr, W]
 
 private theorem rwGenCode_getElem?_eval (idx rem : ℕ)
     (hidx : idx < 2 * N) (hrem : rem < rwIdxBlockLen n N) :
     (rwGenCode n N).1[rwIdxStart n N idx - N + rem]? = (rwIdxGates n N idx)[rem]? := by
-  have hpre : (rwConstBlock ++ rwNegBlock N ++ rwEqBlock n N).length = rwEvalBase n N - N := by
-    simp [rwConstBlock, rwNegBlock, length_rwEqBlock, rwEvalBase, rwEqBase]
-    omega
-  unfold rwGenCode
-  dsimp only
-  have hge : (rwConstBlock ++ rwNegBlock N ++ rwEqBlock n N).length ≤
-      rwIdxStart n N idx - N + rem := by
-    rw [hpre]
-    unfold rwIdxStart rwEvalBase rwEqBase
-    omega
-  rw [List.getElem?_append_right hge]
-  have hsub : rwIdxStart n N idx - N + rem -
-      (rwConstBlock ++ rwNegBlock N ++ rwEqBlock n N).length =
-      idx * rwIdxBlockLen n N + rem := by
-    rw [hpre]
-    unfold rwIdxStart rwEvalBase rwEqBase
-    omega
-  rw [hsub]
-  unfold rwEvalBlock
-  rw [List.getElem?_flatMap_mul_add (List.range (2 * N)) _ (rwIdxBlockLen n N)
-    (fun _ _ => length_rwIdxGates n N _) (by simpa using hidx) hrem]
+  simp only [rwGenCode]
+  rw [List.getElem?_append_right (by
+      simp [rwConstBlock, rwNegBlock, length_rwEqBlock, rwIdxStart, rwEvalBase, rwEqBase]; omega),
+    show rwIdxStart n N idx - N + rem - (rwConstBlock ++ rwNegBlock N ++ rwEqBlock n N).length =
+      idx * rwIdxBlockLen n N + rem by
+      simp [rwConstBlock, rwNegBlock, length_rwEqBlock, rwIdxStart, rwEvalBase, rwEqBase]; omega,
+    rwEvalBlock, List.getElem?_flatMap_mul_add (List.range (2 * N)) _ (rwIdxBlockLen n N)
+      (fun _ _ => length_rwIdxGates n N _) (by simpa using hidx) hrem]
   simp
 
 /-- Even gate lookup in the one-hot wire selector `rwSelectGates`. -/
@@ -446,10 +337,9 @@ theorem rwSelectGates_getElem?_even (idx slot limit start u : ℕ)
     (rwSelectGates n N idx slot limit start)[2 * u]? =
       some (Op.and, [rwEqWire n N slot u,
         if u < limit then rwValWire n N idx u else rwConstFalse N]) := by
-  unfold rwSelectGates
-  have hidx : 2 * u = u * 2 + 0 := by omega
-  rw [hidx, List.getElem?_flatMap_mul_add (List.range (rwNumWires n N)) _ 2 (fun _ _ => rfl)
-    (by simpa using hu) (by omega)]
+  rw [rwSelectGates, show 2 * u = u * 2 + 0 by omega,
+    List.getElem?_flatMap_mul_add (List.range (rwNumWires n N)) _ 2 (fun _ _ => rfl)
+      (by simpa using hu) (by omega)]
   simp
 
 /-- Odd gate lookup in the one-hot wire selector `rwSelectGates`. -/
@@ -458,28 +348,16 @@ theorem rwSelectGates_getElem?_odd (idx slot limit start u : ℕ)
     (rwSelectGates n N idx slot limit start)[2 * u + 1]? =
       some (Op.or, [if u = 0 then rwConstFalse N else start + 2 * (u - 1) + 1,
         start + 2 * u]) := by
-  unfold rwSelectGates
-  have hidx : 2 * u + 1 = u * 2 + 1 := by omega
-  rw [hidx, List.getElem?_flatMap_mul_add (List.range (rwNumWires n N)) _ 2 (fun _ _ => rfl)
-    (by simpa using hu) (by omega)]
+  rw [rwSelectGates, show 2 * u + 1 = u * 2 + 1 by omega,
+    List.getElem?_flatMap_mul_add (List.range (rwNumWires n N)) _ 2 (fun _ _ => rfl)
+      (by simpa using hu) (by omega)]
   simp
 
 /-- Input-bit constant gate lookup in `rwGenCode` for input assignment `idx` and bit `u < n`. -/
 theorem rwGenCode_getElem?_idxInput (idx u : ℕ) (hidx : idx < 2 * N) (hu : u < n) :
     (rwGenCode n N).1[rwIdxStart n N idx - N + u]? = some (Op.const (idx.testBit u), []) := by
-  have hrem : u < rwIdxBlockLen n N := by
-    unfold rwIdxBlockLen
-    omega
-  rw [rwGenCode_getElem?_eval n N idx u hidx hrem]
-  unfold rwIdxGates
-  have hlen_i :
-      ((List.range n).map fun r => (Op.const (idx.testBit r), ([] : List ℕ))).length = n := by
-    simp
-  have hlt1 : u < (((List.range n).map fun r => (Op.const (idx.testBit r), ([] : List ℕ))) ++
-      ((List.range (rwGateBudget n N)).flatMap fun t => rwSimGateGates n N idx t)).length := by
-    rw [List.length_append, hlen_i]
-    omega
-  rw [List.getElem?_append_left hlt1, List.getElem?_append_left (hlen_i.symm ▸ hu)]
+  rw [rwGenCode_getElem?_eval n N idx u hidx (by grind [rwIdxBlockLen]), rwIdxGates,
+    List.getElem?_append_left (by simp; omega), List.getElem?_append_left (by simp; omega)]
   simp [hu]
 
 /-- Gate lookup inside simulated gate block `t` of `rwGenCode` for input assignment `idx`. -/
@@ -487,36 +365,16 @@ theorem rwGenCode_getElem?_simGate (idx t off : ℕ) (hidx : idx < 2 * N)
     (ht : t < rwGateBudget n N) (hoff : off < rwGateBlockLen n N) :
     (rwGenCode n N).1[rwIdxStart n N idx + n + t * rwGateBlockLen n N - N + off]? =
       (rwSimGateGates n N idx t)[off]? := by
-  have hmul : (t + 1) * rwGateBlockLen n N ≤ rwGateBudget n N * rwGateBlockLen n N :=
-    Nat.mul_le_mul_right _ (Nat.succ_le_of_lt ht)
-  rw [Nat.add_one_mul] at hmul
-  have hrem : n + t * rwGateBlockLen n N + off < rwIdxBlockLen n N := by
-    unfold rwIdxBlockLen
-    omega
-  have haddr : rwIdxStart n N idx + n + t * rwGateBlockLen n N - N + off =
-      rwIdxStart n N idx - N + (n + t * rwGateBlockLen n N + off) := by
-    unfold rwIdxStart rwEvalBase rwEqBase
-    omega
-  rw [haddr, rwGenCode_getElem?_eval n N idx (n + t * rwGateBlockLen n N + off) hidx hrem]
-  unfold rwIdxGates
-  have hlen_i :
-      ((List.range n).map fun r => (Op.const (idx.testBit r), ([] : List ℕ))).length = n := by
-    simp
-  have hlen_s : ((List.range (rwGateBudget n N)).flatMap fun t' =>
-      rwSimGateGates n N idx t').length = rwGateBudget n N * rwGateBlockLen n N := by
-    simp [List.length_flatMap, length_rwSimGateGates, List.map_const', List.sum_replicate]
-  have hsub : n + t * rwGateBlockLen n N + off - n = t * rwGateBlockLen n N + off := by omega
-  have hlt1 : n + t * rwGateBlockLen n N + off <
-      (((List.range n).map fun r => (Op.const (idx.testBit r), ([] : List ℕ))) ++
-        ((List.range (rwGateBudget n N)).flatMap fun t' => rwSimGateGates n N idx t')).length := by
-    rw [List.length_append, hlen_i, hlen_s]
-    omega
-  have hge_i :
-      ((List.range n).map fun r => (Op.const (idx.testBit r), ([] : List ℕ))).length ≤
-        n + t * rwGateBlockLen n N + off := by
-    rw [hlen_i]
-    omega
-  rw [List.getElem?_append_left hlt1, List.getElem?_append_right hge_i, hlen_i, hsub,
+  have := Nat.mul_le_mul_right (rwGateBlockLen n N) ht
+  rw [show rwIdxStart n N idx + n + t * rwGateBlockLen n N - N + off =
+      rwIdxStart n N idx - N + (n + t * rwGateBlockLen n N + off) by
+      grind [rwIdxStart, rwEvalBase, rwEqBase],
+    rwGenCode_getElem?_eval n N idx _ hidx (by grind [rwIdxBlockLen]), rwIdxGates,
+    List.getElem?_append_left (by
+      simp [List.length_flatMap, length_rwSimGateGates, List.map_const', List.sum_replicate]
+      grind),
+    List.getElem?_append_right (by simp; omega),
+    show n + t * rwGateBlockLen n N + off - _ = t * rwGateBlockLen n N + off by simp; omega,
     List.getElem?_flatMap_mul_add (List.range (rwGateBudget n N)) _ (rwGateBlockLen n N)
       (fun _ _ => length_rwSimGateGates n N idx _) (by simpa using ht) hoff]
   simp
@@ -528,64 +386,33 @@ theorem rwGenCode_getElem?_outSelect (idx off : ℕ) (hidx : idx < 2 * N)
         rwIdxStart n N idx + n + rwGateBudget n N * rwGateBlockLen n N - N + off]? =
       (rwSelectGates n N idx 0 (rwNumWires n N)
         (rwIdxStart n N idx + n + rwGateBudget n N * rwGateBlockLen n N))[off]? := by
-  have hrem : n + rwGateBudget n N * rwGateBlockLen n N + off < rwIdxBlockLen n N := by
-    unfold rwIdxBlockLen
-    omega
-  have haddr : rwIdxStart n N idx + n + rwGateBudget n N * rwGateBlockLen n N - N + off =
-      rwIdxStart n N idx - N + (n + rwGateBudget n N * rwGateBlockLen n N + off) := by
-    unfold rwIdxStart rwEvalBase rwEqBase
-    omega
-  rw [haddr, rwGenCode_getElem?_eval n N idx _ hidx hrem]
-  unfold rwIdxGates
-  have hlen_i :
-      ((List.range n).map fun r => (Op.const (idx.testBit r), ([] : List ℕ))).length = n := by
-    simp
-  have hlen_s : ((List.range (rwGateBudget n N)).flatMap fun t' =>
-      rwSimGateGates n N idx t').length = rwGateBudget n N * rwGateBlockLen n N := by
-    simp [List.length_flatMap, length_rwSimGateGates, List.map_const', List.sum_replicate]
-  have hsub :
-      n + rwGateBudget n N * rwGateBlockLen n N + off -
-        (n + rwGateBudget n N * rwGateBlockLen n N) = off := by omega
-  have hge_is :
-      (((List.range n).map fun r => (Op.const (idx.testBit r), ([] : List ℕ))) ++
-        ((List.range (rwGateBudget n N)).flatMap fun t' => rwSimGateGates n N idx t')).length ≤
-        n + rwGateBudget n N * rwGateBlockLen n N + off := by
-    rw [List.length_append, hlen_i, hlen_s]
-    omega
-  rw [List.getElem?_append_right hge_is, List.length_append, hlen_i, hlen_s, hsub]
+  rw [show rwIdxStart n N idx + n + rwGateBudget n N * rwGateBlockLen n N - N + off =
+      rwIdxStart n N idx - N + (n + rwGateBudget n N * rwGateBlockLen n N + off) by
+      grind [rwIdxStart, rwEvalBase, rwEqBase],
+    rwGenCode_getElem?_eval n N idx _ hidx (by grind [rwIdxBlockLen]), rwIdxGates,
+    List.getElem?_append_right (by
+      simp [List.length_flatMap, length_rwSimGateGates, List.map_const', List.sum_replicate]),
+    show n + rwGateBudget n N * rwGateBlockLen n N + off - _ = off by
+      simp [List.length_flatMap, length_rwSimGateGates, List.map_const', List.sum_replicate]]
 
 /-- Gate lookup inside the first argument selector of `rwSimGateGates`. -/
 theorem rwSimGateGates_getElem?_selA (idx t off : ℕ) (hoff : off < 2 * rwNumWires n N) :
     (rwSimGateGates n N idx t)[off]? =
       (rwSelectGates n N idx (1 + 2 * t) (n + t)
         (rwIdxStart n N idx + n + t * rwGateBlockLen n N))[off]? := by
-  unfold rwSimGateGates
-  dsimp only
-  set st := rwIdxStart n N idx + n + t * rwGateBlockLen n N
-  have h12 : off < (rwSelectGates n N idx (1 + 2 * t) (n + t) st ++
-      rwSelectGates n N idx (2 + 2 * t) (n + t) (st + 2 * rwNumWires n N)).length := by
-    rw [List.length_append, length_rwSelectGates, length_rwSelectGates]
-    omega
-  rw [List.getElem?_append_left h12,
-    List.getElem?_append_left ((length_rwSelectGates n N idx (1 + 2 * t) (n + t) st).symm ▸ hoff)]
+  rw [rwSimGateGates,
+    List.getElem?_append_left (by simp [length_rwSelectGates]; omega),
+    List.getElem?_append_left (by simp [length_rwSelectGates]; omega)]
 
 /-- Gate lookup inside the second argument selector of `rwSimGateGates`. -/
 theorem rwSimGateGates_getElem?_selB (idx t off : ℕ) (hoff : off < 2 * rwNumWires n N) :
     (rwSimGateGates n N idx t)[2 * rwNumWires n N + off]? =
       (rwSelectGates n N idx (2 + 2 * t) (n + t)
         (rwIdxStart n N idx + n + t * rwGateBlockLen n N + 2 * rwNumWires n N))[off]? := by
-  unfold rwSimGateGates
-  dsimp only
-  set st := rwIdxStart n N idx + n + t * rwGateBlockLen n N
-  have h12 : 2 * rwNumWires n N + off < (rwSelectGates n N idx (1 + 2 * t) (n + t) st ++
-      rwSelectGates n N idx (2 + 2 * t) (n + t) (st + 2 * rwNumWires n N)).length := by
-    rw [List.length_append, length_rwSelectGates, length_rwSelectGates]
-    omega
-  have hge1 : (rwSelectGates n N idx (1 + 2 * t) (n + t) st).length ≤ 2 * rwNumWires n N + off := by
-    rw [length_rwSelectGates]
-    omega
-  have hsub : 2 * rwNumWires n N + off - 2 * rwNumWires n N = off := by omega
-  rw [List.getElem?_append_left h12, List.getElem?_append_right hge1, length_rwSelectGates, hsub]
+  rw [rwSimGateGates,
+    List.getElem?_append_left (by simp [length_rwSelectGates]; omega),
+    List.getElem?_append_right (by simp [length_rwSelectGates]),
+    length_rwSelectGates, Nat.add_sub_cancel_left]
 
 /-- Gate lookup inside the opcode evaluator of `rwSimGateGates`. -/
 theorem rwSimGateGates_getElem?_op (idx t k : ℕ) :
@@ -594,21 +421,9 @@ theorem rwSimGateGates_getElem?_op (idx t k : ℕ) :
         (n + t * (3 + 2 * n)) (n + t * (3 + 2 * n) + 1) (n + t * (3 + 2 * n) + 2)
         (rwIdxStart n N idx + n + t * rwGateBlockLen n N + 2 * rwNumWires n N - 1)
         (rwIdxStart n N idx + n + t * rwGateBlockLen n N + 4 * rwNumWires n N - 1))[k]? := by
-  unfold rwSimGateGates
-  dsimp only
-  set st := rwIdxStart n N idx + n + t * rwGateBlockLen n N
-  have hlen12 : (rwSelectGates n N idx (1 + 2 * t) (n + t) st ++
-      rwSelectGates n N idx (2 + 2 * t) (n + t) (st + 2 * rwNumWires n N)).length =
-      4 * rwNumWires n N := by
-    rw [List.length_append, length_rwSelectGates, length_rwSelectGates]
-    omega
-  have hge12 : (rwSelectGates n N idx (1 + 2 * t) (n + t) st ++
-      rwSelectGates n N idx (2 + 2 * t) (n + t) (st + 2 * rwNumWires n N)).length ≤
-      4 * rwNumWires n N + k := by
-    rw [hlen12]
-    omega
-  have hsub : 4 * rwNumWires n N + k - 4 * rwNumWires n N = k := by omega
-  rw [List.getElem?_append_right hge12, hlen12, hsub]
+  rw [rwSimGateGates,
+    List.getElem?_append_right (by simp [length_rwSelectGates]; omega),
+    show 4 * rwNumWires n N + k - _ = k by simp [length_rwSelectGates]; omega]
 
 end Lookup
 
@@ -620,132 +435,62 @@ theorem rwSlotBitBase_add_le {n : ℕ} (hn : 6 ≤ n) {slot : ℕ}
     rwSlotBitBase n slot + n ≤ 2 ^ (n - 1) := by
   have hbud := rwCompactBudgetLe hn
   unfold rwSlotBitBase
-  unfold rwNumEqSlots at hslot
-  split_ifs with h0 h1
+  split_ifs
   · omega
-  · have ht : (slot - 1) / 2 + 1 ≤ rwGateBudget n (2 ^ (n - 1)) := by omega
-    have hm := Nat.mul_le_mul_right (3 + 2 * n) ht
-    rw [Nat.add_one_mul] at hm
-    dsimp only
-    omega
-  · have ht : (slot - 1) / 2 + 1 ≤ rwGateBudget n (2 ^ (n - 1)) := by omega
-    have hm := Nat.mul_le_mul_right (3 + 2 * n) ht
-    rw [Nat.add_one_mul] at hm
-    dsimp only
-    omega
-
-private theorem rwEqWire_lt_rwEvalBase {n N slot u : ℕ} (hn : 0 < n)
-    (hslot : slot < rwNumEqSlots n N) (hu : u < rwNumWires n N) :
-    rwEqWire n N slot u < rwEvalBase n N := by
-  unfold rwEqWire rwEvalBase
-  have ha : slot * rwNumWires n N + u < rwNumEqSlots n N * rwNumWires n N := by
-    have hmul := Nat.mul_le_mul_right (rwNumWires n N) hslot
-    rw [Nat.add_one_mul] at hmul
-    omega
-  have hb := Nat.mul_le_mul_right n ha
-  rw [Nat.add_one_mul] at hb
-  omega
+  all_goals
+    have := Nat.mul_le_mul_right (3 + 2 * n) (by grind [rwNumEqSlots] :
+      (slot - 1) / 2 + 1 ≤ rwGateBudget n (2 ^ (n - 1)))
+    grind
 
 private theorem isCodeFrom_map_range {N m k : ℕ} {f : ℕ → Op × List ℕ}
     (hok : ∀ i < m, (f i).2.length = signature.Arity (f i).1 ∧ ∀ w ∈ (f i).2, w < N + k + i) :
-    Program.IsCodeFrom signature N k ((List.range m).map f) := by
-  refine Program.isCodeFrom_of_getElem fun j hj => ?_
-  have hjm : j < m := by simpa using hj
-  simpa [List.getElem_map, List.getElem_range] using hok j hjm
-
-private theorem isCodeFrom_cons_const {N k : ℕ} {b : Bool} {rest : List (Op × List ℕ)}
-    (hrest : Program.IsCodeFrom signature N (k + 1) rest) :
-    Program.IsCodeFrom signature N k ((Op.const b, []) :: rest) :=
-  (Program.isCodeFrom_cons (σ := signature) k (Op.const b, []) rest).mpr ⟨⟨rfl, by simp⟩, hrest⟩
-
-private theorem isCodeFrom_cons_not {N k a : ℕ} {rest : List (Op × List ℕ)}
-    (ha : a < N + k) (hrest : Program.IsCodeFrom signature N (k + 1) rest) :
-    Program.IsCodeFrom signature N k ((Op.not, [a]) :: rest) :=
-  (Program.isCodeFrom_cons (σ := signature) k (Op.not, [a]) rest).mpr
-    ⟨⟨rfl, fun w hw => by
-      rw [List.mem_singleton.mp hw]
-      exact ha⟩, hrest⟩
-
-private theorem isCodeFrom_cons_bin {N k a b : ℕ} {op : Op} (hop : signature.Arity op = 2)
-    {rest : List (Op × List ℕ)} (ha : a < N + k) (hb : b < N + k)
-    (hrest : Program.IsCodeFrom signature N (k + 1) rest) :
-    Program.IsCodeFrom signature N k ((op, [a, b]) :: rest) :=
-  (Program.isCodeFrom_cons (σ := signature) k (op, [a, b]) rest).mpr
-    ⟨⟨hop.symm, fun w hw => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-      rcases hw with rfl | rfl
-      · exact ha
-      · exact hb⟩, hrest⟩
-
-private theorem isCodeFrom_rwEqGates {N n k start base u : ℕ}
-    (hstart : N + k = start) (hge : rwEqBase N ≤ start) (hbase : base + n ≤ N) :
-    Program.IsCodeFrom signature N k (rwEqGates N n start base u) := by
-  refine isCodeFrom_map_range fun r hr => ⟨rfl, fun w hw => ?_⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-  unfold rwEqBase at hge
-  rcases hw with rfl | rfl
-  · unfold rwConstTrue
-    split_ifs <;> omega
-  · unfold rwInLit
-    cases u.testBit r <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
+    Program.IsCodeFrom signature N k ((List.range m).map f) :=
+  Program.isCodeFrom_of_getElem fun j hj => by
+    simpa [List.getElem_map, List.getElem_range] using hok j (by simpa using hj)
 
 private theorem isCodeFrom_rwEqBlock {n : ℕ} (hn : 6 ≤ n) :
     Program.IsCodeFrom signature (2 ^ (n - 1)) (2 + 2 ^ (n - 1)) (rwEqBlock n (2 ^ (n - 1))) := by
   set N := 2 ^ (n - 1)
-  set W := rwNumWires n N
-  unfold rwEqBlock
-  refine Program.isCodeFrom_flatMap_range (K := W * n) (fun slot _ => ?_) (fun slot hslot => ?_)
-  · dsimp only [W]
-    simp [List.length_flatMap, length_rwEqGates, List.map_const', List.sum_replicate]
-  · refine Program.isCodeFrom_flatMap_range (K := n) (fun u _ => length_rwEqGates n N ..)
-      fun u _ => ?_
-    refine isCodeFrom_rwEqGates ?_ ?_ (rwSlotBitBase_add_le hn hslot)
-    · unfold rwEqBase
-      ring
-    · omega
+  refine Program.isCodeFrom_flatMap_range (K := rwNumWires n N * n)
+    (fun _ _ => by
+      simp [List.length_flatMap, length_rwEqGates, List.map_const', List.sum_replicate])
+    fun slot hslot => Program.isCodeFrom_flatMap_range (K := n)
+      (fun _ _ => length_rwEqGates n N ..) fun u _ =>
+      isCodeFrom_map_range fun r hr => ⟨rfl, fun w hw => by
+        have := rwSlotBitBase_add_le hn hslot
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+        grind [rwConstTrue, rwInLit, rwEqBase]⟩
 
 private theorem isCodeFrom_rwSelectGates {n N idx slot limit start k : ℕ}
     (hn : 0 < n) (hslot : slot < rwNumEqSlots n N)
     (hstart : N + k = start) (hst : rwEvalBase n N ≤ start)
     (hval : ∀ u < limit, rwValWire n N idx u < start) :
     Program.IsCodeFrom signature N k (rwSelectGates n N idx slot limit start) := by
-  unfold rwSelectGates
   refine Program.isCodeFrom_flatMap_range (K := 2) (fun _ _ => rfl) fun u hu => ?_
-  have heq_lt : rwEqWire n N slot u < start := (rwEqWire_lt_rwEvalBase hn hslot hu).trans_le hst
-  have hcf_lt : rwConstFalse N < start := by
-    unfold rwConstFalse rwEvalBase rwEqBase at *
-    omega
-  refine isCodeFrom_cons_bin rfl (by omega) ?_
-    (isCodeFrom_cons_bin rfl ?_ (by omega) (Program.isCodeFrom_nil _))
-  · split_ifs with hul
-    · have hv := hval u hul
-      omega
-    · omega
-  · split_ifs <;> omega
-
-private theorem isCodeFrom_rwMuxGates {N k start sel lo hi : ℕ}
-    (hstart : N + k = start) (hsel : sel < start) (hlo : lo < start) (hhi : hi < start) :
-    Program.IsCodeFrom signature N k (rwMuxGates start sel lo hi) :=
-  isCodeFrom_cons_not (by omega)
-    (isCodeFrom_cons_bin rfl (by omega) (by omega)
-      (isCodeFrom_cons_bin rfl (by omega) (by omega)
-        (isCodeFrom_cons_bin rfl (by omega) (by omega) (Program.isCodeFrom_nil _))))
+  have := Nat.mul_le_mul_right (rwNumWires n N) hslot
+  have := Nat.mul_le_mul_right n (by grind :
+    slot * rwNumWires n N + u < rwNumEqSlots n N * rwNumWires n N)
+  have := hval u
+  simp only [Program.IsCodeFrom, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
+    forall_eq, List.length_cons, List.length_nil, true_and, and_true]
+  grind [rwEqWire, rwEvalBase, rwConstFalse, rwEqBase]
 
 private theorem isCodeFrom_rwOpGates {N k start op0 op1 op2 valA valB : ℕ}
     (hstart : N + k = start) (h0 : op0 < start) (h1 : op1 < start) (h2 : op2 < start)
     (hvA : valA < start) (hvB : valB < start) :
     Program.IsCodeFrom signature N k (rwOpGates start op0 op1 op2 valA valB) := by
-  unfold rwOpGates
-  rw [Program.isCodeFrom_append, Program.isCodeFrom_append, Program.isCodeFrom_append]
-  have hhead : Program.IsCodeFrom signature N k
-      [(Op.not, [valA]), (Op.and, [valA, valB]), (Op.or, [valA, valB])] :=
-    isCodeFrom_cons_not (by omega)
-      (isCodeFrom_cons_bin rfl (by omega) (by omega)
-        (isCodeFrom_cons_bin rfl (by omega) (by omega) (Program.isCodeFrom_nil _)))
-  refine ⟨⟨⟨hhead, ?_⟩, ?_⟩, ?_⟩ <;>
-    · refine isCodeFrom_rwMuxGates ?_ (by omega) (by omega) (by omega)
-      simp only [rwMuxGates, List.length_append, List.length_cons, List.length_nil]
-      omega
+  simp only [rwOpGates, rwMuxGates, List.cons_append, List.nil_append, Program.IsCodeFrom,
+    List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, List.length_cons,
+    List.length_nil, true_and, and_true]
+  grind
+
+private theorem rwValWire_lt {n N idx t u : ℕ} (hu : u < n + t) :
+    rwValWire n N idx u < rwIdxStart n N idx + n + t * rwGateBlockLen n N := by
+  unfold rwValWire
+  split_ifs
+  · omega
+  · have := Nat.mul_le_mul_right (rwGateBlockLen n N) (by omega : u - n + 1 ≤ t)
+    grind [rwGateBlockLen]
 
 private theorem isCodeFrom_rwSimGateGates {n : ℕ} (hn : 6 ≤ n) (idx t k : ℕ)
     (ht : t < rwGateBudget n (2 ^ (n - 1)))
@@ -753,150 +498,56 @@ private theorem isCodeFrom_rwSimGateGates {n : ℕ} (hn : 6 ≤ n) (idx t k : �
       rwIdxStart n (2 ^ (n - 1)) idx + n + t * rwGateBlockLen n (2 ^ (n - 1))) :
     Program.IsCodeFrom signature (2 ^ (n - 1)) k (rwSimGateGates n (2 ^ (n - 1)) idx t) := by
   set N := 2 ^ (n - 1)
-  set W := rwNumWires n N
-  set st := rwIdxStart n N idx + n + t * rwGateBlockLen n N
-  have hWpos : 0 < W := by
-    dsimp only [W, rwNumWires]
-    omega
-  have hGBpos : 0 < rwGateBlockLen n N := by
-    unfold rwGateBlockLen
-    omega
-  have hval_lt : ∀ u < n + t, rwValWire n N idx u < st := by
-    intro u hu
-    unfold rwValWire
-    split_ifs with hun
-    · dsimp only [st]
-      omega
-    · have hmul := Nat.mul_le_mul_right (rwGateBlockLen n N) (by omega : u - n + 1 ≤ t)
-      rw [Nat.add_one_mul] at hmul
-      dsimp only [st]
-      omega
-  have hst_ge : rwEvalBase n N ≤ st := by
-    dsimp only [st, rwIdxStart]
-    omega
-  have hbud : n + rwGateBudget n N * (3 + 2 * n) ≤ N := rwCompactBudgetLe hn
-  have hbaseOp : n + t * (3 + 2 * n) + 2 < N := by
-    have hmul := Nat.mul_le_mul_right (3 + 2 * n) (Nat.succ_le_of_lt ht)
-    rw [Nat.add_one_mul] at hmul
-    omega
-  have hN_le : N ≤ st := by
-    dsimp only [st, rwIdxStart, rwEvalBase, rwEqBase]
-    omega
-  unfold rwSimGateGates
-  rw [Program.isCodeFrom_append, Program.isCodeFrom_append, List.length_append,
-    length_rwSelectGates, length_rwSelectGates]
-  have hslotA : 1 + 2 * t < rwNumEqSlots n N := by
-    unfold rwNumEqSlots
-    omega
-  have hslotB : 2 + 2 * t < rwNumEqSlots n N := by
-    unfold rwNumEqSlots
-    omega
-  refine ⟨⟨?_, ?_⟩, ?_⟩
-  · exact isCodeFrom_rwSelectGates (by omega) hslotA hk hst_ge hval_lt
-  · exact isCodeFrom_rwSelectGates (by omega) hslotB (by omega)
-      (hst_ge.trans (Nat.le_add_right _ _))
-      (fun u hu => (hval_lt u hu).trans_le (Nat.le_add_right _ _))
-  · exact isCodeFrom_rwOpGates (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+  have hbud := rwCompactBudgetLe hn
+  have := Nat.mul_le_mul_right (3 + 2 * n) ht
+  rw [rwSimGateGates, Program.isCodeFrom_append, Program.isCodeFrom_append,
+    List.length_append, length_rwSelectGates, length_rwSelectGates]
+  refine ⟨⟨isCodeFrom_rwSelectGates (by omega) (by grind [rwNumEqSlots]) hk
+      (by grind [rwIdxStart]) (fun u hu => rwValWire_lt hu),
+    isCodeFrom_rwSelectGates (by omega) (by grind [rwNumEqSlots]) (by omega)
+      (by grind [rwIdxStart]) (fun u hu => (rwValWire_lt hu).trans_le (Nat.le_add_right _ _))⟩,
+    isCodeFrom_rwOpGates (by omega) ?_ ?_ ?_ ?_ ?_⟩ <;>
+    grind [rwNumWires, rwIdxStart, rwEvalBase, rwEqBase]
 
 private theorem isCodeFrom_rwIdxGates {n : ℕ} (hn : 6 ≤ n) (idx k : ℕ)
     (hk : 2 ^ (n - 1) + k = rwIdxStart n (2 ^ (n - 1)) idx) :
     Program.IsCodeFrom signature (2 ^ (n - 1)) k (rwIdxGates n (2 ^ (n - 1)) idx) := by
-  set N := 2 ^ (n - 1)
-  set s := rwGateBudget n N
-  set W := rwNumWires n N
-  have hk' : N + k = rwIdxStart n N idx := hk
-  unfold rwIdxGates
-  rw [Program.isCodeFrom_append, Program.isCodeFrom_append]
-  have hlen_i :
-      ((List.range n).map fun r => (Op.const (idx.testBit r), ([] : List ℕ))).length = n := by
-    simp
-  have hlen_s : ((List.range s).flatMap fun t => rwSimGateGates n N idx t).length =
-      s * rwGateBlockLen n N := by
+  rw [rwIdxGates, Program.isCodeFrom_append, Program.isCodeFrom_append]
+  have hlen_s : ((List.range (rwGateBudget n (2 ^ (n - 1)))).flatMap fun t =>
+      rwSimGateGates n (2 ^ (n - 1)) idx t).length =
+      rwGateBudget n (2 ^ (n - 1)) * rwGateBlockLen n (2 ^ (n - 1)) := by
     simp [List.length_flatMap, length_rwSimGateGates, List.map_const', List.sum_replicate]
   refine ⟨⟨isCodeFrom_map_range fun _ _ => ⟨rfl, by simp⟩, ?_⟩, ?_⟩
-  · rw [hlen_i]
-    refine Program.isCodeFrom_flatMap_range (K := rwGateBlockLen n N)
-      (fun t _ => length_rwSimGateGates n N idx t) fun t ht => ?_
-    exact isCodeFrom_rwSimGateGates hn idx t (k + n + t * rwGateBlockLen n N) ht (by
-      dsimp only [N] at hk' ⊢
-      omega)
-  · rw [List.length_append, hlen_i, hlen_s]
-    have hval_lt :
-        ∀ u < W, rwValWire n N idx u < rwIdxStart n N idx + n + s * rwGateBlockLen n N := by
-      intro u hu
-      unfold rwValWire
-      split_ifs with hun
-      · omega
-      · have hu_le : u - n + 1 ≤ s := by
-          dsimp only [W, rwNumWires] at hu
-          omega
-        have hmul := Nat.mul_le_mul_right (rwGateBlockLen n N) hu_le
-        rw [Nat.add_one_mul] at hmul
-        have hpos : 0 < rwGateBlockLen n N := by
-          unfold rwGateBlockLen
-          omega
-        omega
-    have hslot0 : 0 < rwNumEqSlots n N := by
-      unfold rwNumEqSlots
-      omega
-    have hstartO : N + (k + (n + s * rwGateBlockLen n N)) =
-        rwIdxStart n N idx + n + rwGateBudget n N * rwGateBlockLen n N := by
-      dsimp only [s]
-      omega
-    have hstO_ge : rwEvalBase n N ≤
-        rwIdxStart n N idx + n + rwGateBudget n N * rwGateBlockLen n N := by
-      unfold rwIdxStart
-      omega
-    exact isCodeFrom_rwSelectGates (by omega) hslot0 hstartO hstO_ge hval_lt
+  · rw [List.length_map, List.length_range]
+    exact Program.isCodeFrom_flatMap_range (fun t _ => length_rwSimGateGates ..)
+      fun t ht => isCodeFrom_rwSimGateGates hn idx t _ ht (by omega)
+  · rw [List.length_append, List.length_map, List.length_range, hlen_s]
+    exact isCodeFrom_rwSelectGates (by omega) (by grind [rwNumEqSlots]) (by omega)
+      (by grind [rwIdxStart]) (fun u hu => rwValWire_lt hu)
 
 theorem isSome_ofCode_rwGenCode {n : ℕ} (hn : 6 ≤ n) :
     (Circuit.ofCode (σ := signature) (2 ^ (n - 1)) (2 ^ n)
       (rwGenCode n (2 ^ (n - 1)))).isSome := by
   set N := 2 ^ (n - 1)
-  have h2N : 2 * N = 2 ^ n := two_mul_two_pow_sub_one (by omega)
+  have h2N : 2 * N = 2 ^ n := by rw [← pow_succ', Nat.sub_add_cancel (by omega)]
   rw [Circuit.isSome_ofCode_iff]
-  refine ⟨?_, by rw [length_rwGenCode_snd, h2N], ?_⟩
-  · -- Verify `Program.IsCodeFrom` across the four concatenated gate blocks.
-    unfold rwGenCode
-    dsimp only
+  refine ⟨?_, by rw [length_rwGenCode_snd, h2N], fun o ho => ?_⟩
+  · dsimp only [rwGenCode]
     rw [Program.isCodeFrom_append, Program.isCodeFrom_append, Program.isCodeFrom_append]
-    have hconst : Program.IsCodeFrom signature N 0 rwConstBlock :=
-      isCodeFrom_cons_const (isCodeFrom_cons_const (Program.isCodeFrom_nil _))
-    have hneg : Program.IsCodeFrom signature N (0 + rwConstBlock.length) (rwNegBlock N) := by
-      refine isCodeFrom_map_range fun i hi => ⟨rfl, fun w hw => ?_⟩
-      rw [List.mem_singleton.mp hw]
-      omega
-    have heq : Program.IsCodeFrom signature N (0 + (rwConstBlock ++ rwNegBlock N).length)
-        (rwEqBlock n N) := by
-      have hlen : 0 + (rwConstBlock ++ rwNegBlock N).length = 2 + N := by
-        simp [rwConstBlock, rwNegBlock]
-        omega
-      rw [hlen]
+    refine ⟨⟨⟨by simp [rwConstBlock, Program.IsCodeFrom],
+      isCodeFrom_map_range fun i hi => ⟨rfl, by simp; omega⟩⟩, ?_⟩, ?_⟩
+    · rw [show 0 + (rwConstBlock ++ rwNegBlock N).length = 2 + N by
+        simp [rwConstBlock, rwNegBlock]; omega]
       exact isCodeFrom_rwEqBlock hn
-    have heval : Program.IsCodeFrom signature N
-        (0 + (rwConstBlock ++ rwNegBlock N ++ rwEqBlock n N).length) (rwEvalBlock n N) := by
-      unfold rwEvalBlock
-      refine Program.isCodeFrom_flatMap_range (K := rwIdxBlockLen n N)
-        (fun idx _ => length_rwIdxGates n N idx) fun idx _ => ?_
-      refine isCodeFrom_rwIdxGates hn idx _ ?_
-      dsimp only [N]
-      rw [List.length_append, List.length_append, length_rwConstBlock, length_rwNegBlock,
-        length_rwEqBlock]
-      unfold rwIdxStart rwEvalBase rwEqBase
-      omega
-    exact ⟨⟨⟨hconst, hneg⟩, heq⟩, heval⟩
-  · -- Verify every output wire lies strictly below `N + |(rwGenCode n N).1|`.
-    intro o ho
-    simp only [rwGenCode, List.mem_map, List.mem_range] at ho
+    · exact Program.isCodeFrom_flatMap_range (fun idx _ => length_rwIdxGates n N idx)
+        fun idx _ => isCodeFrom_rwIdxGates hn idx _ (by
+          simp [rwConstBlock, rwNegBlock, length_rwEqBlock, rwIdxStart, rwEvalBase, rwEqBase]
+          grind)
+  · simp only [rwGenCode, List.mem_map, List.mem_range] at ho
     obtain ⟨idx, hidx, rfl⟩ := ho
+    have := Nat.mul_le_mul_right (rwIdxBlockLen n N) hidx
     rw [length_rwGenCode_fst]
-    unfold rwOutWire rwIdxStart rwEvalBase rwEqBase
-    have hmul := Nat.mul_le_mul_right (rwIdxBlockLen n N) hidx
-    rw [Nat.add_one_mul] at hmul
-    have hpos : 0 < rwIdxBlockLen n N := by
-      unfold rwIdxBlockLen
-      omega
-    omega
+    grind [rwOutWire, rwIdxStart, rwEvalBase, rwEqBase, rwIdxBlockLen]
 
 /-- Universal De Morgan circuit generator mapping `2 ^ (n - 1)`-bit descriptions to `2 ^ n`-bit
 truth tables covering every circuit of size `≤ 2 ^ n / (5 * (n + 1))`. -/
@@ -910,7 +561,6 @@ def rwGenCircuit (n : ℕ) (hn : 6 ≤ n) : Circuit signature (2 ^ (n - 1)) (2 ^
 
 theorem size_rwGenCircuit_le {n : ℕ} (hn : 6 ≤ n) :
     (rwGenCircuit n hn).size ≤ 32 * (2 ^ n) ^ 3 := by
-  rw [← Circuit.length_code_fst, code_rwGenCircuit]
-  exact length_rwGenCode_le hn
+  simpa only [← Circuit.length_code_fst, code_rwGenCircuit] using length_rwGenCode_le hn
 
 end Cslib.Complexity.RenWilliams

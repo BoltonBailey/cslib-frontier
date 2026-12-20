@@ -19,10 +19,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.CanonicalReplay
 import CslibFrontier.Computability.Complexity.Classes.PH.OracleTranscript
 import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
 import CslibFrontier.Foundations.Combinatorics.Lautemann
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # The symmetric alternation class `S₂P`
@@ -98,22 +95,14 @@ and NO-witness length `q(|enc a|)`: members admit an irrefutable `y` (`V (a, y +
     ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsS2PVerifier enc p q V A}
 
 /-- `S₂P` is closed under complement: swap the YES and NO witness blocks and negate `V`. -/
-theorem compl_mem_S2P (hA : A ∈ S2P enc) : Aᶜ ∈ S2P enc := by
-  obtain ⟨p, q, V, hV, hS⟩ := hA
-  refine Set.mem_ofPred.2 ⟨q, p,
+theorem compl_mem_S2P (hA : A ∈ S2P enc) : Aᶜ ∈ S2P enc :=
+  let ⟨p, q, V, hV, hS⟩ := hA
+  ⟨q, p,
     fun x => !V (x.1, x.2.drop (q.eval (enc x.1).length) ++ x.2.take (q.eval (enc x.1).length)),
-    by polytime,
-    fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
-  · obtain ⟨z, hz, hVz⟩ := (hS a).2 ha
-    refine ⟨z, hz, fun y hy => ?_⟩
-    dsimp only
-    rw [← hz, List.drop_left, List.take_left, hVz y hy]
-    rfl
-  · obtain ⟨y, hy, hVy⟩ := (hS a).1 (not_not.1 ha)
-    refine ⟨y, hy, fun z hz => ?_⟩
-    dsimp only
-    rw [← hz, List.drop_left, List.take_left, hVy z hz]
-    rfl
+    by polytime, fun a =>
+      ⟨fun ha => ((hS a).2 ha).imp fun _ ⟨hz, hVz⟩ => ⟨hz, fun y hy => by simp [← hz, hVz y hy]⟩,
+       fun ha => ((hS a).1 (not_not.1 ha)).imp fun _ ⟨hy, hVy⟩ =>
+         ⟨hy, fun z hz => by simp [← hz, hVy z hz]⟩⟩⟩
 
 /-- `S₂P` equals its complement class `coS₂P`. -/
 theorem compl_mem_S2P_iff : Aᶜ ∈ S2P enc ↔ A ∈ S2P enc :=
@@ -127,45 +116,33 @@ theorem PolyTimeReducible.mem_S2P {encA : α ↪ List Bool} {encB : β ↪ List 
   obtain ⟨p, q, V, hV, hS⟩ := hB
   obtain ⟨P₁, T₁, hT₁, hP₁, hT₁e⟩ := exists_truncated_verifier hf p (.snd encB encBits)
   obtain ⟨P₂, T₂, hT₂, hP₂, hT₂e⟩ := exists_truncated_verifier hf q (.snd encB encBits)
-  let V' : α × List Bool → Bool := fun x =>
-    V (f x.1, T₁ x ++ T₂ (x.1, x.2.drop (P₁.eval (encA x.1).length)))
-  have hV' : ComputableInPolyTime V' (encProd encA encBits) encBool := by
-    polytime [V']
-  have hV'_append (a : α) {y z : List Bool} (hy : y.length = P₁.eval (encA a).length) :
-      V' (a, y ++ z) =
-        V (f a, y.take (p.eval (encB (f a)).length) ++ z.take (q.eval (encB (f a)).length)) := by
-    dsimp only [V']
-    rw [hT₁e a (y ++ z), List.take_append_of_le_length (hy ▸ hP₁ a), ← hy, List.drop_left, hT₂e a z]
-  refine Set.mem_ofPred.2 ⟨P₁, P₂, V', hV', fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
-  · obtain ⟨y₀, hy₀, hVy₀⟩ := (hS (f a)).1 ((hiff a).1 ha)
-    have hy : (y₀ ++ List.replicate (P₁.eval (encA a).length - y₀.length) false).length =
-        P₁.eval (encA a).length := by
-      simp only [List.length_append, List.length_replicate, hy₀]
-      exact Nat.add_sub_of_le (hP₁ a)
-    refine ⟨_, hy, fun z hz => ?_⟩
-    rw [hV'_append a hy, List.take_left' hy₀]
-    exact hVy₀ _ (by rw [List.length_take, hz]; exact Nat.min_eq_left (hP₂ a))
-  · obtain ⟨z₀, hz₀, hVz₀⟩ := (hS (f a)).2 fun h => ha ((hiff a).2 h)
-    have hz : (z₀ ++ List.replicate (P₂.eval (encA a).length - z₀.length) false).length =
-        P₂.eval (encA a).length := by
-      simp only [List.length_append, List.length_replicate, hz₀]
-      exact Nat.add_sub_of_le (hP₂ a)
-    refine ⟨_, hz, fun y hy => ?_⟩
-    rw [hV'_append a hy, List.take_left' hz₀]
-    exact hVz₀ _ (by rw [List.length_take, hy]; exact Nat.min_eq_left (hP₁ a))
+  let V' x := V (f x.1, T₁ x ++ T₂ (x.1, x.2.drop (P₁.eval (encA x.1).length)))
+  have hV'_append a {y z} (hy : y.length = P₁.eval (encA a).length) : V' (a, y ++ z) =
+      V (f a, y.take (p.eval (encB (f a)).length) ++ z.take (q.eval (encB (f a)).length)) := by
+    simp only [V', hT₁e, List.take_append_of_le_length (hy ▸ hP₁ a), ← hy, List.drop_left, hT₂e]
+  refine ⟨P₁, P₂, V', by polytime [V'], fun a =>
+    ⟨fun ha => ((hS (f a)).1 ((hiff a).1 ha)).elim fun y₀ ⟨hy₀, hVy₀⟩ =>
+      have hy : (y₀ ++ List.replicate (P₁.eval (encA a).length - y₀.length) false).length =
+          P₁.eval (encA a).length := by simp [hy₀, Nat.add_sub_of_le (hP₁ a)]
+      ⟨_, hy, fun z hz => by
+        simpa only [hV'_append a hy, List.take_left' hy₀] using
+          hVy₀ _ (by simp [hz, Nat.min_eq_left (hP₂ a)])⟩,
+     fun ha => ((hS (f a)).2 (mt (hiff a).2 ha)).elim fun z₀ ⟨hz₀, hVz₀⟩ =>
+      ⟨z₀ ++ List.replicate (P₂.eval (encA a).length - z₀.length) false,
+        by simp [hz₀, Nat.add_sub_of_le (hP₂ a)], fun y hy => by
+          simpa only [hV'_append a hy, List.take_left' hz₀] using
+            hVz₀ _ (by simp [hy, Nat.min_eq_left (hP₁ a)])⟩⟩⟩
 
 /-! ### Inclusions between `P`, `NP`, `coNP`, `S₂P`, and `Σ₂P ∩ Π₂P` -/
 
 /-- **`S₂P ⊆ Σ₂P`.** -/
-theorem S2P_subset_SigmaP_two : S2P enc ⊆ SigmaP 2 enc := by
-  rintro A ⟨p, q, V, hV, hS⟩
-  refine ⟨[p, q], V, rfl, hV, fun a => ?_⟩
-  simp only [List.map_cons, List.map_nil, alternation_true_cons, alternation_false_cons,
-    alternation_nil, List.append_nil]
-  exact ⟨(hS a).1, fun ⟨y, hy, hVy⟩ => by
-    by_contra ha
-    obtain ⟨z, hz, hVz⟩ := (hS a).2 ha
-    exact Bool.noConfusion ((hVy z hz).symm.trans (hVz y hy))⟩
+theorem S2P_subset_SigmaP_two : S2P enc ⊆ SigmaP 2 enc := fun _ ⟨p, q, V, hV, hS⟩ =>
+  ⟨[p, q], V, rfl, hV, fun a => by
+    simp only [List.map_cons, List.map_nil, alternation_true_cons, alternation_false_cons,
+      alternation_nil, List.append_nil]
+    exact ⟨(hS a).1, fun ⟨y, hy, hVy⟩ => by_contra fun ha =>
+      let ⟨z, hz, hVz⟩ := (hS a).2 ha
+      Bool.noConfusion ((hVy z hz).symm.trans (hVz y hy))⟩⟩
 
 /-- **`S₂P ⊆ Π₂P`.** -/
 theorem S2P_subset_PiP_two : S2P enc ⊆ PiP 2 enc := fun _ hA => by
@@ -176,19 +153,12 @@ theorem S2P_subset_SigmaP_two_inter_PiP_two : S2P enc ⊆ SigmaP 2 enc ∩ PiP 2
   fun _ hA => ⟨S2P_subset_SigmaP_two hA, S2P_subset_PiP_two hA⟩
 
 /-- **`NP ⊆ S₂P`.** -/
-theorem NP_subset_S2P : NP enc ⊆ S2P enc := by
-  intro A hA
-  obtain ⟨p, V, hV, hA⟩ := mem_NP.1 hA
-  refine ⟨p, 0, V, hV, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
-  · obtain ⟨y, hy, hVy⟩ := (hA a).1 ha
-    refine ⟨y, hy, fun z hz => ?_⟩
-    rw [Polynomial.eval_zero, List.length_eq_zero_iff] at hz
-    simpa only [hz, List.append_nil] using hVy
-  · refine ⟨[], by simp, fun y hy => ?_⟩
-    rw [List.append_nil]
-    cases hVy : V (a, y)
-    · rfl
-    · exact absurd ((hA a).2 ⟨y, hy, hVy⟩) ha
+theorem NP_subset_S2P : NP enc ⊆ S2P enc := fun _ hA =>
+  let ⟨p, V, hV, hA⟩ := mem_NP.1 hA
+  ⟨p, 0, V, hV, fun a =>
+    ⟨fun ha => ((hA a).1 ha).imp fun _ ⟨hy, hVy⟩ => ⟨hy, fun _ hz => by simp_all⟩,
+     fun ha => ⟨[], by simp, fun y hy =>
+       Bool.eq_false_iff.2 fun hVy => ha ((hA a).2 ⟨y, hy, by simpa using hVy⟩)⟩⟩⟩
 
 /-- **`coNP ⊆ S₂P`.** -/
 theorem coNP_subset_S2P : coNP enc ⊆ S2P enc := fun _ hA =>
@@ -199,27 +169,6 @@ theorem P_subset_S2P : P enc ⊆ S2P enc :=
   P_subset_NP.trans NP_subset_S2P
 
 /-! ### `P^NP ⊆ S₂P` -/
-
-private theorem take_eq_of_forall_getD_eq {u v : List Bool} {i : ℕ}
-    (hu : i ≤ u.length) (hv : i ≤ v.length)
-    (hagree : ∀ j < i, u.getD j false = v.getD j false) :
-    u.take i = v.take i := by
-  refine List.ext_getElem (by simp [hu, hv]) fun j hj _ => ?_
-  have hji : j < i := by simpa [hu] using hj
-  simpa only [List.getElem_take, List.getD_eq_getElem _ _ (hji.trans_le hu),
-    List.getD_eq_getElem _ _ (hji.trans_le hv)] using hagree j hji
-
-private theorem exists_first_diff {u v : List Bool} (hlen : u.length = v.length) (hne : u ≠ v) :
-    ∃ i < u.length, u.getD i false ≠ v.getD i false ∧
-      ∀ j < i, u.getD j false = v.getD j false := by
-  have hex : ∃ i, i < u.length ∧ u.getD i false ≠ v.getD i false := by
-    by_contra h
-    push Not at h
-    exact hne (List.ext_getElem hlen fun i hi _ => by
-      simpa only [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ (hlen ▸ hi)] using h i hi)
-  refine ⟨Nat.find hex, (Nat.find_spec hex).1, (Nat.find_spec hex).2, fun j hj => ?_⟩
-  by_contra hne'
-  exact Nat.find_min hex hj ⟨hj.trans (Nat.find_spec hex).1, hne'⟩
 
 /-- Side-check for `P^NP ⊆ S₂P`: checks that the `T(|enc a|)`-bit transcript prefix replays to
 `encBool want` and every `true` reply bit is a pending query certified by its `W_A(|enc a|)`-bit
@@ -239,30 +188,6 @@ private def oracleSideValid {t m : ℕ}
             (BitString.listRow (W_A.eval n) i wits).take
               (q_A.eval (machine.pendingRequest (machine.replayPrefix (enc a) tr i)).length)))
 
-private theorem computableInPolyTime_oracleSideValid {t m : ℕ}
-    (machine : _root_.Turing.MultiTapePTM t Bool (Fin m) Unit)
-    (enc : α ↪ List Bool) (T q_A W_A : Polynomial ℕ) {V_A : List Bool × List Bool → Bool}
-    (hV_A : ComputableInPolyTime V_A (encProd encBits encBits) encBool) (want : Bool) :
-    ComputableInPolyTime (fun x : α × List Bool =>
-      oracleSideValid machine enc T q_A W_A V_A want x.1 x.2)
-      (encProd enc encBits) encBool := by
-  have harg : ComputableInPolyTime
-      (fun p : (α × List Bool) × ℕ =>
-        ((enc p.1.1, p.1.2.take (T.eval (enc p.1.1).length)), p.2))
-      (encProd (encProd enc encBits) encUnary)
-      (encProd (encProd encBits encBits) encUnary) := by
-    polytime
-  have _ := machine.replayPrefix_isQuery_pt.comp harg
-  have hreq := machine.replayPrefix_pendingRequest_pt.comp harg
-  have _ := hV_A.comp (hreq.prod (by polytime : ComputableInPolyTime
-    (fun p : (α × List Bool) × ℕ =>
-      (BitString.listRow (W_A.eval (enc p.1.1).length) p.2
-        (p.1.2.drop (T.eval (enc p.1.1).length))).take
-        (q_A.eval (machine.pendingRequest (machine.replayPrefix (enc p.1.1)
-          (p.1.2.take (T.eval (enc p.1.1).length)) p.2)).length))
-    (encProd (encProd enc encBits) encUnary) encBits))
-  polytime [oracleSideValid]
-
 /-- The `S₂P` verifier simulating a deterministic polynomial-time oracle machine with an `NP`
 oracle. -/
 private def oracleS2PVerifier {t m : ℕ}
@@ -280,20 +205,6 @@ private def oracleS2PVerifier {t m : ℕ}
         (trY.getD i false && !trZ.getD i false) &&
           (List.range i).all fun j => trY.getD j false == trZ.getD j false)
 
-private theorem computableInPolyTime_oracleS2PVerifier {t m : ℕ}
-    (machine : _root_.Turing.MultiTapePTM t Bool (Fin m) Unit)
-    (enc : α ↪ List Bool) (T q_A W_A P_side : Polynomial ℕ)
-    {V_A : List Bool × List Bool → Bool}
-    (hV_A : ComputableInPolyTime V_A (encProd encBits encBits) encBool) :
-    ComputableInPolyTime (oracleS2PVerifier machine enc T q_A W_A P_side V_A)
-      (encProd enc encBits) encBool := by
-  have hvalid (want : Bool) :
-      ComputableInPolyTime (fun x : α × List Bool =>
-        oracleSideValid machine enc T q_A W_A V_A want x.1 x.2)
-        (encProd enc encBits) encBool :=
-    computableInPolyTime_oracleSideValid machine enc T q_A W_A hV_A want
-  polytime [oracleS2PVerifier]
-
 open Classical in
 private theorem oracleSideValid_canonical {t m : ℕ}
     (machine : _root_.Turing.MultiTapePTM t Bool (Fin m) Unit)
@@ -310,59 +221,39 @@ private theorem oracleSideValid_canonical {t m : ℕ}
       sideStar.take (T.eval (enc a).length) = trStar ∧
       oracleSideValid machine enc T q_A W_A V_A want a sideStar = true := by
   intro W_A trStar
-  set n := (enc a).length
-  have htrStar_len : trStar.length = T.eval n := machine.length_oracleReplies _ _ _
-  have hcanon :
-      (a, trStar) ∈ oracleTranscriptYes machine enc O ∩ oracleTranscriptNo machine enc O :=
-    mem_oracleTranscriptYes_inter_oracleTranscriptNo.2 (by rw [htrStar_len])
-  have htrStar_yes (i : ℕ) (hi : i < T.eval n) (hbit : trStar.getD i false = true) :=
+  have htrStar_len : trStar.length = T.eval (enc a).length := machine.length_oracleReplies _ _ _
+  have hcanon := (mem_oracleTranscriptYes_inter_oracleTranscriptNo (machine := machine) (enc := enc)
+    (A := O) (x := (a, trStar))).2 (by rw [htrStar_len])
+  have htrStar_yes {i : ℕ} (hi : i < T.eval (enc a).length) (hbit : trStar.getD i false = true) :=
     mem_oracleTranscriptYes.1 hcanon.1 i (htrStar_len.symm ▸ hi) hbit
-  have hreq_le (i : ℕ) (hi : i < T.eval n) :
-      q_A.eval (machine.pendingRequest (machine.replayPrefix (enc a) trStar i)).length ≤
-        W_A.eval n := by
-    have h1 := machine.length_pendingRequest_replayPrefix_le (enc a) trStar i
-    simp only [W_A, Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X]
-    exact q_A.eval_mono (by dsimp only [n] at *; omega)
-  let rowOf (i : Fin (T.eval n)) : List Bool :=
+  let rowOf (i : Fin (T.eval (enc a).length)) : List Bool :=
     if h : trStar.getD i.val false = true then
-      let w := Classical.choose ((hVer_A _).1 (htrStar_yes i.val i.isLt h).2)
-      w ++ List.replicate (W_A.eval n - w.length) false
-    else List.replicate (W_A.eval n) false
-  have hrowOf_len (i : Fin (T.eval n)) : (rowOf i).length = W_A.eval n := by
+      let w := Classical.choose ((hVer_A _).1 (htrStar_yes i.isLt h).2)
+      w ++ List.replicate (W_A.eval (enc a).length - w.length) false
+    else List.replicate (W_A.eval (enc a).length) false
+  have hrow_len (i : Fin (T.eval (enc a).length)) : (rowOf i).length = W_A.eval (enc a).length := by
     dsimp only [rowOf]
     split_ifs with h
-    · have hw := (Classical.choose_spec ((hVer_A _).1 (htrStar_yes i.val i.isLt h).2)).1
-      rw [List.length_append, List.length_replicate, hw]
-      exact Nat.add_sub_of_le (hreq_le i.val i.isLt)
+    · rw [List.length_append, List.length_replicate,
+        (Classical.choose_spec ((hVer_A _).1 (htrStar_yes i.isLt h).2)).1]
+      exact Nat.add_sub_of_le (by
+        simp only [W_A, Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X]
+        exact q_A.eval_mono
+          ((machine.length_pendingRequest_replayPrefix_le (enc a) trStar i.val).trans (by omega)))
     · simp
-  let witsStar : List Bool := (List.ofFn rowOf).flatten
-  have hwitsStar_len : witsStar.length = T.eval n * W_A.eval n := by
-    rw [List.length_flatten, List.map_ofFn]
-    simp [Function.comp_def, hrowOf_len]
-  refine ⟨trStar ++ witsStar, ?_, List.take_left' htrStar_len, ?_⟩
-  · simp only [List.length_append, htrStar_len, hwitsStar_len, Polynomial.eval_add,
-      Polynomial.eval_mul]
-  · unfold oracleSideValid
-    dsimp only
-    rw [List.take_left' htrStar_len, List.drop_left' htrStar_len, hout]
-    simp only [decide_true, Bool.true_and, List.all_eq_true, List.mem_range, Bool.or_eq_true,
-      Bool.not_eq_true', Bool.and_eq_true]
-    intro i hi
-    by_cases hbit : trStar.getD i false = true
-    · right
-      have hspec := Classical.choose_spec ((hVer_A _).1 (htrStar_yes i hi hbit).2)
-      refine ⟨(htrStar_yes i hi hbit).1, ?_⟩
-      rw [BitString.listRow_flatten_ofFn rowOf hrowOf_len ⟨i, hi⟩]
-      dsimp only [rowOf]
-      rw [dite_eq_left_of_eq_true (eq_true hbit)]
-      have htake : (Classical.choose ((hVer_A _).1 (htrStar_yes i hi hbit).2) ++
-          List.replicate (W_A.eval n -
-            (Classical.choose ((hVer_A _).1 (htrStar_yes i hi hbit).2)).length) false).take
-          (q_A.eval (machine.pendingRequest (machine.replayPrefix (enc a) trStar i)).length) = _ :=
-        List.take_left' hspec.1
-      rw [htake]
-      exact hspec.2
-    · exact Or.inl (Bool.eq_false_iff.2 hbit)
+  refine ⟨trStar ++ (List.ofFn rowOf).flatten,
+    by simp [htrStar_len, List.length_flatten, List.map_ofFn, Function.comp_def, hrow_len],
+    List.take_left' htrStar_len, ?_⟩
+  simp only [oracleSideValid, List.take_left' htrStar_len, List.drop_left' htrStar_len,
+    Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range, Bool.or_eq_true,
+    Bool.not_eq_true']
+  refine ⟨hout, fun i hi => (Bool.eq_false_or_eq_true _).symm.imp_right fun hbit => ?_⟩
+  have hspec := Classical.choose_spec ((hVer_A _).1 (htrStar_yes hi hbit).2)
+  have hlen_w : _ =
+      q_A.eval (machine.pendingRequest (machine.replayPrefix (enc a) trStar i)).length := hspec.1
+  exact ⟨(htrStar_yes hi hbit).1, by
+    simpa only [BitString.listRow_flatten_ofFn rowOf hrow_len ⟨i, hi⟩, rowOf, hbit,
+      ↓reduceDIte, List.take_left' hlen_w] using hspec.2⟩
 
 private theorem oracleSideValid_spec {t m : ℕ}
     (machine : _root_.Turing.MultiTapePTM t Bool (Fin m) Unit)
@@ -377,21 +268,15 @@ private theorem oracleSideValid_spec {t m : ℕ}
         (side.take (T.eval (enc a).length)) i)).isSome ∧
       machine.pendingRequest (machine.replayPrefix (enc a)
         (side.take (T.eval (enc a).length)) i) ∈ O := by
-  unfold oracleSideValid at hval
-  dsimp only at hval
-  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range,
-    Bool.or_eq_true, Bool.not_eq_true'] at hval
+  simp only [oracleSideValid, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
+    List.mem_range, Bool.or_eq_true, Bool.not_eq_true'] at hval
   refine ⟨hval.1, fun i hi hbit => ?_⟩
-  have hstep := hval.2 i hi
-  rw [hbit] at hstep
-  simp only [Bool.true_eq_false, false_or] at hstep
-  refine ⟨hstep.1, (hVer_A _).2 ⟨_, ?_, hstep.2⟩⟩
+  obtain ⟨hq, hV⟩ := (hval.2 i hi).resolve_left (hbit ▸ Bool.false_ne_true.symm)
+  refine ⟨hq, (hVer_A _).2 ⟨_, ?_, hV⟩⟩
   rw [List.length_take, BitString.length_listRow]
-  have h1 := machine.length_pendingRequest_replayPrefix_le (enc a)
-    (side.take (T.eval (enc a).length)) i
   exact Nat.min_eq_left (by
-    simp only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X]
-    exact q_A.eval_mono (by omega))
+    simpa only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X] using
+      q_A.eval_mono ((machine.length_pendingRequest_replayPrefix_le (enc a) _ i).trans (by omega)))
 
 open Classical in
 private theorem oracleTranscript_refute_first_diff {t m : ℕ}
@@ -408,106 +293,15 @@ private theorem oracleTranscript_refute_first_diff {t m : ℕ}
       machine.pendingRequest (machine.replayPrefix (enc a) tr i) ∈ O) : False := by
   set trStar := machine.oracleReplies (fun q => decide (q ∈ O)) (T.eval (enc a).length) (enc a)
   have htrStar_len : trStar.length = T.eval (enc a).length := machine.length_oracleReplies _ _ _
-  have hcanon :
-      (a, trStar) ∈ oracleTranscriptYes machine enc O ∩ oracleTranscriptNo machine enc O :=
-    mem_oracleTranscriptYes_inter_oracleTranscriptNo.2 (by rw [htrStar_len])
-  have hpref : machine.replayPrefix (enc a) tr i = machine.replayPrefix (enc a) trStar i := by
-    simp only [Turing.MultiTapePTM.replayPrefix,
-      take_eq_of_forall_getD_eq (htr_len ▸ hiT.le) (htrStar_len ▸ hiT.le) hagree]
-  exact mem_oracleTranscriptNo.1 hcanon.2 i (htrStar_len.symm ▸ hiT) hbStar
-    (hpref ▸ hmem.1) (hpref ▸ hmem.2)
-
-open Classical in
-private theorem oracleS2PVerifier_yes {t m : ℕ}
-    (machine : _root_.Turing.MultiTapePTM t Bool (Fin m) Unit)
-    {O : Set (List Bool)} {T q_A : Polynomial ℕ} {V_A : List Bool × List Bool → Bool}
-    (hVer_A : ∀ a, a ∈ O ↔ ∃ w : List Bool, w.length = q_A.eval (encBits a).length ∧
-      V_A (a, w) = true) (a : α)
-    (hout : machine.replayOutput (enc a)
-      (machine.oracleReplies (fun q => decide (q ∈ O)) (T.eval (enc a).length) (enc a)) =
-      encBool true) :
-    let W_A : Polynomial ℕ := q_A.comp (Polynomial.X + T)
-    let P_side : Polynomial ℕ := T + T * W_A
-    ∃ y : List Bool, y.length = P_side.eval (enc a).length ∧
-      ∀ z : List Bool, z.length = P_side.eval (enc a).length →
-        oracleS2PVerifier machine enc T q_A W_A P_side V_A (a, y ++ z) = true := by
-  intro W_A P_side
-  set n := (enc a).length
-  set trStar := machine.oracleReplies (fun q => decide (q ∈ O)) (T.eval n) (enc a)
-  have htrStar_len : trStar.length = T.eval n := machine.length_oracleReplies _ _ _
-  obtain ⟨sideStar, hsideStar_len, htakeStar, hsideStar_valid⟩ :=
-    oracleSideValid_canonical machine hVer_A a true hout
-  change sideStar.length = P_side.eval n at hsideStar_len
-  change sideStar.take (T.eval n) = trStar at htakeStar
-  change oracleSideValid machine enc T q_A W_A V_A true a sideStar = true at hsideStar_valid
-  refine ⟨sideStar, hsideStar_len, fun z hz => ?_⟩
-  unfold oracleS2PVerifier
-  dsimp only
-  rw [← hsideStar_len, List.take_left, List.drop_left, htakeStar]
-  simp only [hsideStar_valid, Bool.true_and, Bool.or_eq_true, Bool.not_eq_true']
-  by_cases hvalZ : oracleSideValid machine enc T q_A W_A V_A false a z = false
-  · exact Or.inl hvalZ
-  · right
-    obtain ⟨houtZ, hmemZ⟩ :=
-      oracleSideValid_spec machine hVer_A a false z (Bool.eq_true_of_not_eq_false hvalZ)
-    have htrZ_len : (z.take (T.eval n)).length = T.eval n := by
-      rw [List.length_take, hz]
-      exact Nat.min_eq_left (by simp [P_side])
-    have hne : trStar ≠ z.take (T.eval n) := fun heq =>
-      Bool.noConfusion (encBool.injective (hout.symm.trans (heq.symm ▸ houtZ)))
-    obtain ⟨i, hi, hdiff, hagree⟩ := exists_first_diff (htrStar_len.trans htrZ_len.symm) hne
-    have hiT : i < T.eval n := htrStar_len ▸ hi
-    have htrZ_false : (z.take (T.eval n)).getD i false = false :=
-      Bool.eq_false_iff.2 fun hbZ =>
-        oracleTranscript_refute_first_diff machine a htrZ_len hiT
-          (fun j hj => (hagree j hj).symm)
-          (Bool.eq_false_iff.2 fun hb => hdiff (hb.trans hbZ.symm)) (hmemZ i hiT hbZ)
-    simp only [List.any_eq_true, List.mem_range, Bool.and_eq_true, Bool.not_eq_true',
-      List.all_eq_true, beq_iff_eq]
-    exact ⟨i, hiT,
-      ⟨Bool.eq_true_of_not_eq_false fun h => hdiff (h.trans htrZ_false.symm), htrZ_false⟩,
-      hagree⟩
-
-open Classical in
-private theorem oracleS2PVerifier_no {t m : ℕ}
-    (machine : _root_.Turing.MultiTapePTM t Bool (Fin m) Unit)
-    {O : Set (List Bool)} {T q_A : Polynomial ℕ} {V_A : List Bool × List Bool → Bool}
-    (hVer_A : ∀ a, a ∈ O ↔ ∃ w : List Bool, w.length = q_A.eval (encBits a).length ∧
-      V_A (a, w) = true) (a : α)
-    (hout : machine.replayOutput (enc a)
-      (machine.oracleReplies (fun q => decide (q ∈ O)) (T.eval (enc a).length) (enc a)) =
-      encBool false) :
-    let W_A : Polynomial ℕ := q_A.comp (Polynomial.X + T)
-    let P_side : Polynomial ℕ := T + T * W_A
-    ∃ z : List Bool, z.length = P_side.eval (enc a).length ∧
-      ∀ y : List Bool, y.length = P_side.eval (enc a).length →
-        oracleS2PVerifier machine enc T q_A W_A P_side V_A (a, y ++ z) = false := by
-  intro W_A P_side
-  set n := (enc a).length
-  set trStar := machine.oracleReplies (fun q => decide (q ∈ O)) (T.eval n) (enc a)
-  obtain ⟨sideStar, hsideStar_len, htakeStar, hsideStar_valid⟩ :=
-    oracleSideValid_canonical machine hVer_A a false hout
-  change sideStar.length = P_side.eval n at hsideStar_len
-  change sideStar.take (T.eval n) = trStar at htakeStar
-  change oracleSideValid machine enc T q_A W_A V_A false a sideStar = true at hsideStar_valid
-  refine ⟨sideStar, hsideStar_len, fun y hy => ?_⟩
-  unfold oracleS2PVerifier
-  dsimp only
-  rw [← hy, List.take_left, List.drop_left, htakeStar]
-  by_cases hvalY : oracleSideValid machine enc T q_A W_A V_A true a y = false
-  · simp [hvalY]
-  · have hvalY' := Bool.eq_true_of_not_eq_false hvalY
-    obtain ⟨_, hmemY⟩ := oracleSideValid_spec machine hVer_A a true y hvalY'
-    rw [hvalY', hsideStar_valid]
-    simp only [Bool.true_and, Bool.not_true, Bool.false_or, Bool.eq_false_iff]
-    intro hany
-    simp only [List.any_eq_true, List.mem_range, Bool.and_eq_true, Bool.not_eq_true',
-      List.all_eq_true, beq_iff_eq] at hany
-    obtain ⟨i, hiT, ⟨hbY, hbStar⟩, hagree⟩ := hany
-    have htrY_len : (y.take (T.eval n)).length = T.eval n := by
-      rw [List.length_take, hy]
-      exact Nat.min_eq_left (by simp [P_side])
-    exact oracleTranscript_refute_first_diff machine a htrY_len hiT hagree hbStar (hmemY i hiT hbY)
+  have hpref : machine.replayPrefix (enc a) tr i = machine.replayPrefix (enc a) trStar i :=
+    congrArg (machine.replayConfig (enc a)) <|
+      List.ext_getElem (by simp [htr_len, htrStar_len, hiT.le]) fun j hj _ => by
+        have hji : j < i := by simpa [htr_len, hiT.le] using hj
+        simpa only [List.getElem_take, List.getD_eq_getElem _ _ (htr_len ▸ hji.trans hiT),
+          List.getD_eq_getElem _ _ (htrStar_len ▸ hji.trans hiT)] using hagree j hji
+  exact mem_oracleTranscriptNo.1 ((mem_oracleTranscriptYes_inter_oracleTranscriptNo
+    (machine := machine) (enc := enc) (A := O) (x := (a, trStar))).2 (by rw [htrStar_len])).2
+    i (htrStar_len.symm ▸ hiT) hbStar (hpref ▸ hmem.1) (hpref ▸ hmem.2)
 
 /-- **`P^O ⊆ S₂P` for every `O ∈ NP`** ([RussellSundaram1998], [Cai2007]). -/
 theorem PWithOracle_subset_S2P {O : Set (List Bool)} (hO : O ∈ NP encBits) :
@@ -516,13 +310,58 @@ theorem PWithOracle_subset_S2P {O : Set (List Bool)} (hO : O ∈ NP encBits) :
   obtain ⟨q_A, V_A, hV_A, hVer_A⟩ := mem_NP.1 hO
   rintro L ⟨f, hf, hL⟩
   obtain ⟨t, m, machine, T, hout⟩ := hf.exists_replayOutput
-  set W_A : Polynomial ℕ := q_A.comp (Polynomial.X + T)
-  set P_side : Polynomial ℕ := T + T * W_A
-  refine Set.mem_ofPred.2 ⟨P_side, P_side, oracleS2PVerifier machine enc T q_A W_A P_side V_A,
-    computableInPolyTime_oracleS2PVerifier machine enc T q_A W_A P_side hV_A, fun a =>
-      ⟨fun ha => oracleS2PVerifier_yes machine hVer_A a ((hL a).1 ha ▸ hout a),
-        fun ha => oracleS2PVerifier_no machine hVer_A a
-          ((Bool.eq_false_iff.2 fun h => ha ((hL a).2 h)) ▸ hout a)⟩⟩
+  let W_A : Polynomial ℕ := q_A.comp (Polynomial.X + T)
+  let P_side : Polynomial ℕ := T + T * W_A
+  have hvalid (want : Bool) : ComputableInPolyTime
+      (fun x : α × List Bool => oracleSideValid machine enc T q_A W_A V_A want x.1 x.2)
+      (encProd enc encBits) encBool := by
+    have harg : ComputableInPolyTime
+        (fun p : (α × List Bool) × ℕ => ((enc p.1.1, p.1.2.take (T.eval (enc p.1.1).length)), p.2))
+        (encProd (encProd enc encBits) encUnary) (encProd (encProd encBits encBits) encUnary) := by
+      polytime
+    have hq := machine.replayPrefix_isQuery_pt.comp harg
+    have hreq := machine.replayPrefix_pendingRequest_pt.comp harg
+    polytime [oracleSideValid]
+  refine ⟨P_side, P_side, oracleS2PVerifier machine enc T q_A W_A P_side V_A,
+    by polytime [oracleS2PVerifier], fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
+  · let trStar := machine.oracleReplies (fun q => decide (q ∈ O)) (T.eval (enc a).length) (enc a)
+    have htrStar_len : trStar.length = T.eval (enc a).length := machine.length_oracleReplies _ _ _
+    have houtT : machine.replayOutput (enc a) trStar = encBool true := (hL a).1 ha ▸ hout a
+    obtain ⟨sideStar, hlen, htake, hvalS⟩ := oracleSideValid_canonical machine hVer_A a true houtT
+    refine ⟨sideStar, hlen, fun z hz => ?_⟩
+    simp only [oracleS2PVerifier, P_side, W_A, ← hlen, List.take_left, List.drop_left, htake, hvalS,
+      Bool.true_and, Bool.or_eq_true, Bool.not_eq_true']
+    rcases Bool.eq_false_or_eq_true (oracleSideValid machine enc T q_A W_A V_A false a z) with
+      hvalZ | hvalZ
+    · right
+      obtain ⟨houtZ, hmemZ⟩ := oracleSideValid_spec machine hVer_A a false z hvalZ
+      set trZ := z.take (T.eval (enc a).length)
+      have htrZ_len : trZ.length = T.eval (enc a).length := by simp [trZ, hz, P_side]
+      have hex : ∃ i, i < T.eval (enc a).length ∧ trStar.getD i false ≠ trZ.getD i false :=
+        by_contra fun h => Bool.noConfusion <| encBool.injective <| houtT.symm.trans <|
+          (List.ext_getElem (htrStar_len.trans htrZ_len.symm) fun i hi _ => by
+            simpa only [List.getD_eq_getElem _ _ hi,
+              List.getD_eq_getElem _ _ ((htrStar_len.trans htrZ_len.symm) ▸ hi)] using
+              of_not_not fun hne => h ⟨i, htrStar_len ▸ hi, hne⟩).symm ▸ houtZ
+      obtain ⟨hiT, hdiff⟩ := Nat.find_spec hex
+      have hagree : ∀ j < Nat.find hex, trStar.getD j false = trZ.getD j false :=
+        fun j hj => by_contra fun hne => Nat.find_min hex hj ⟨hj.trans hiT, hne⟩
+      have htrZ_false : trZ.getD (Nat.find hex) false = false := Bool.eq_false_iff.2 fun hbZ =>
+        oracleTranscript_refute_first_diff machine a htrZ_len hiT
+          (fun j hj => (hagree j hj).symm) (by grind) (hmemZ _ hiT hbZ)
+      exact List.any_eq_true.2 ⟨Nat.find hex, List.mem_range.2 hiT, by
+        simpa only [Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true, List.mem_range,
+          beq_iff_eq] using ⟨⟨by grind, htrZ_false⟩, hagree⟩⟩
+    · exact Or.inl hvalZ
+  · obtain ⟨sideStar, hlen, htake, hvalS⟩ := oracleSideValid_canonical machine hVer_A a false
+      ((Bool.eq_false_iff.2 fun h => ha ((hL a).2 h)) ▸ hout a)
+    refine ⟨sideStar, hlen, fun y hy => Bool.eq_false_iff.2 fun h => ?_⟩
+    simp only [oracleS2PVerifier, P_side, W_A, ← hy, List.take_left, List.drop_left, htake, hvalS,
+      Bool.not_true, Bool.false_or, Bool.and_eq_true, List.any_eq_true, List.mem_range,
+      Bool.not_eq_true', List.all_eq_true, beq_iff_eq] at h
+    obtain ⟨hvalY, i, hiT, ⟨hbY, hbStar⟩, hagree⟩ := h
+    exact oracleTranscript_refute_first_diff machine a (by simp [hy, P_side]) hiT hagree
+      hbStar ((oracleSideValid_spec machine hVer_A a true y hvalY).2 i hiT hbY)
 
 /-- **`P^NP ⊆ S₂P`** ([RussellSundaram1998], [Cai2007]). -/
 theorem iUnion_PWithOracle_NP_subset_S2P (enc : α ↪ List Bool) :
@@ -530,18 +369,6 @@ theorem iUnion_PWithOracle_NP_subset_S2P (enc : α ↪ List Bool) :
   Set.iUnion₂_subset fun _ hO => PWithOracle_subset_S2P hO
 
 /-! ### Russell–Sundaram: `MA ⊆ S₂P` and `BPP ⊆ S₂P` -/
-
-private theorem two_mul_shifts_le_two_pow (m₀ : ℕ) :
-    2 * (12 * (m₀ + 12) * m₀ + 1) ≤ 2 ^ (m₀ + 12) := by
-  induction m₀ with
-  | zero => decide
-  | succ k ih =>
-    by_cases hk : k ≤ 2
-    · interval_cases k <;> decide
-    · calc 2 * (12 * (k + 1 + 12) * (k + 1) + 1)
-          ≤ 2 * (2 * (12 * (k + 12) * k + 1)) := by nlinarith
-        _ ≤ 2 * 2 ^ (k + 12) := Nat.mul_le_mul_left 2 ih
-        _ = 2 ^ (k + 1 + 12) := by rw [← pow_succ', show (k + 12) + 1 = k + 1 + 12 by omega]
 
 /-- The Russell–Sundaram `S₂P` verifier for an amplified `MA` verifier `V` with proof length `q`,
 random-string length `m`, `s` YES shifts, and `k` NO challenge strings. -/
@@ -559,155 +386,15 @@ private def maS2PVerifier (enc : α ↪ List Bool) (q pAmp sPoly kPoly : Polynom
       V (x.1, y₀ ++ List.zipWith Bool.xor (BitString.listRow m (s + j) rest)
         (BitString.listRow m i rest))
 
-private theorem computableInPolyTime_maS2PVerifier (enc : α ↪ List Bool)
-    (q pAmp sPoly kPoly : Polynomial ℕ) {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
-    ComputableInPolyTime (maS2PVerifier enc q pAmp sPoly kPoly V)
-      (encProd enc encBits) encBool := by
-  polytime [maS2PVerifier]
-
 private theorem listRow_append_blocks {m s k : ℕ} {u z : List Bool}
     (hu : u.length = s * m) (i : Fin s) (j : Fin k) :
     List.zipWith Bool.xor (BitString.listRow m (s + j.val) (u ++ z))
         (BitString.listRow m i.val (u ++ z)) =
       List.ofFn (BitString.block (BitString.ofList (k * m) z) j +
         BitString.block (BitString.ofList (s * m) u) i) := by
-  have hleft : BitString.listRow m (s + j.val) (u ++ z) =
-      List.ofFn (BitString.block (BitString.ofList (k * m) z) j) := by
-    rw [← BitString.listRow_eq_ofFn m j z]
-    simp only [BitString.listRow, Nat.add_mul, ← hu, ← List.drop_drop, List.drop_left]
-  have hright : BitString.listRow m i.val (u ++ z) =
-      List.ofFn (BitString.block (BitString.ofList (s * m) u) i) := by
-    rw [BitString.listRow_eq_ofFn (count := s) m i (u ++ z),
-      BitString.ofList_append_of_le (le_of_eq hu.symm)]
-  rw [hleft, hright, ← BitString.ofFn_add]
-
-/-- Combinatorial NO-soundness step for `MA ⊆ S₂P`: if every proof `y₀` is accepted on at most a
-`2 ^ (-E)` fraction of random strings and `2 * s ≤ 2 ^ E`, then `k > W + s * m` challenge strings
-simultaneously refute every proof–shift pair `(y₀, u)`. -/
-private theorem exists_refuting_challenges {W m E s k : ℕ}
-    {P : BitString W → BitString m → Prop} [∀ y, DecidablePred (P y)]
-    (hbound : ∀ y : BitString W, 2 ^ E * #(univ.filter fun r => P y r) ≤ 2 ^ m)
-    (h2s : 2 * s ≤ 2 ^ E) (hk : W + s * m < k) :
-    ∃ zVec : Fin k → BitString m,
-      ∀ (y₀ : BitString W) (u : Fin s → BitString m),
-        ∃ j : Fin k, ∀ i : Fin s, ¬ P y₀ (zVec j + u i) := by
-  let badZ (yu : BitString W × (Fin s → BitString m)) : Finset (Fin k → BitString m) :=
-    univ.filter fun z => ∀ j : Fin k, ∃ i : Fin s, P yu.1 (z j + yu.2 i)
-  have hbadZ_card (yu : BitString W × (Fin s → BitString m)) :
-      2 ^ k * #(badZ yu) ≤ (2 ^ m) ^ k := by
-    rcases yu with ⟨y₀, u⟩
-    let S : Finset (BitString m) := univ.filter fun r => P y₀ r
-    have hhit : 2 * #{r : BitString m | ∃ i, r + u i ∈ S} ≤ 2 ^ m :=
-      BitString.two_mul_card_filter_exists_add_mem_le S (hbound y₀) h2s u
-    have hbad_eq : #(badZ (y₀, u)) = (#{r : BitString m | ∃ i, r + u i ∈ S}) ^ k := by
-      rw [show badZ (y₀, u) = Fintype.piFinset fun _ : Fin k =>
-          {r : BitString m | ∃ i, r + u i ∈ S} by
-        ext z
-        simp [badZ, S, Fintype.mem_piFinset]]
-      simp [Fintype.card_piFinset]
-    rw [hbad_eq, ← mul_pow]
-    exact Nat.pow_le_pow_left hhit k
-  let unionBad : Finset (Fin k → BitString m) := univ.biUnion badZ
-  have hunion_lt : #unionBad < Fintype.card (Fin k → BitString m) := by
-    have hcard_yu : Fintype.card (BitString W × (Fin s → BitString m)) = 2 ^ (W + s * m) := by
-      simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
-      rw [← pow_mul, mul_comm m s, ← pow_add]
-    simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
-    refine Nat.lt_of_mul_lt_mul_left (a := 2 ^ k) ?_
-    calc 2 ^ k * #unionBad
-        ≤ ∑ yu : BitString W × (Fin s → BitString m), 2 ^ k * #(badZ yu) := by
-          rw [← Finset.mul_sum]
-          exact Nat.mul_le_mul_left _ card_biUnion_le
-      _ ≤ ∑ _yu : BitString W × (Fin s → BitString m), (2 ^ m) ^ k :=
-          Finset.sum_le_sum fun yu _ => hbadZ_card yu
-      _ = 2 ^ (W + s * m) * (2 ^ m) ^ k := by simp [hcard_yu]
-      _ < 2 ^ k * (2 ^ m) ^ k :=
-          Nat.mul_lt_mul_of_pos_right (Nat.pow_lt_pow_right one_lt_two hk) (by positivity)
-  obtain ⟨zVec, -, hzVec⟩ := exists_mem_notMem_of_card_lt_card
-    (s := unionBad) (t := univ) (by simpa [card_univ] using hunion_lt)
-  refine ⟨zVec, fun y₀ u => ?_⟩
-  by_contra h
-  push Not at h
-  exact hzVec (mem_biUnion.2 ⟨(y₀, u), mem_univ _, mem_filter.2 ⟨mem_univ _, h⟩⟩)
-
-private theorem maS2PVerifier_yes {e q pAmp sPoly kPoly : Polynomial ℕ}
-    {V : α × List Bool → Bool} {a : α}
-    (hy₀_ex : ∃ y₀ : BitString (q.eval (enc a).length),
-      ErrorExponentAt enc e pAmp (fun z => V (z.1, List.ofFn y₀ ++ z.2)) a true)
-    (hcover : pAmp.eval (enc a).length < e.eval (enc a).length * sPoly.eval (enc a).length) :
-    ∃ y : List Bool, y.length = (q + sPoly * pAmp).eval (enc a).length ∧
-      ∀ z : List Bool, z.length = (kPoly * pAmp).eval (enc a).length →
-        maS2PVerifier enc q pAmp sPoly kPoly V (a, y ++ z) = true := by
-  set n := (enc a).length
-  set W := q.eval n
-  set m := pAmp.eval n
-  set s := sPoly.eval n
-  set k := kPoly.eval n
-  obtain ⟨y₀, hy₀⟩ := hy₀_ex
-  let good : Finset (BitString m) :=
-    univ.filter fun r : BitString m => V (a, List.ofFn y₀ ++ List.ofFn r) = true
-  have hbad : 2 ^ e.eval n * #goodᶜ ≤ 2 ^ m := by
-    have hcompl : goodᶜ = univ.filter fun r : BitString m =>
-        V (a, List.ofFn y₀ ++ List.ofFn r) = false := by
-      ext r
-      simp [good]
-    simpa only [ErrorExponentAt, Bool.not_true, hcompl] using hy₀
-  obtain ⟨u, hu⟩ := BitString.exists_forall_exists_add_mem_of_two_pow_mul_card_compl_le
-    good hbad hcover
-  let uList : List Bool := List.ofFn (BitString.blocksEquiv.symm u)
-  have huList_len : uList.length = s * m := by simp [uList]
-  have hy₀_len : (List.ofFn y₀).length = W := by simp [W, n]
-  refine ⟨List.ofFn y₀ ++ uList, by simp [hy₀_len, huList_len, W, s, m], fun z _ => ?_⟩
-  unfold maS2PVerifier
-  dsimp only
-  rw [List.append_assoc, List.take_left' hy₀_len, List.drop_left' hy₀_len]
-  simp only [List.all_eq_true, List.mem_range, List.any_eq_true]
-  intro j hj
-  obtain ⟨i, hi⟩ := hu (BitString.block (BitString.ofList (k * m) z) ⟨j, hj⟩)
-  refine ⟨i.val, i.isLt, ?_⟩
-  rw [listRow_append_blocks huList_len i ⟨j, hj⟩]
-  simpa only [uList, BitString.ofList_ofFn, ← BitString.blocksEquiv_apply,
-    Equiv.apply_symm_apply] using (mem_filter.1 hi).2
-
-private theorem maS2PVerifier_no {e q pAmp sPoly kPoly : Polynomial ℕ}
-    {V : α × List Bool → Bool} {a : α}
-    (hno : ∀ y₀ : BitString (q.eval (enc a).length),
-      ErrorExponentAt enc e pAmp (fun z => V (z.1, List.ofFn y₀ ++ z.2)) a false)
-    (h2s : 2 * sPoly.eval (enc a).length ≤ 2 ^ e.eval (enc a).length)
-    (hk : q.eval (enc a).length + sPoly.eval (enc a).length * pAmp.eval (enc a).length <
-      kPoly.eval (enc a).length) :
-    ∃ z : List Bool, z.length = (kPoly * pAmp).eval (enc a).length ∧
-      ∀ y : List Bool, y.length = (q + sPoly * pAmp).eval (enc a).length →
-        maS2PVerifier enc q pAmp sPoly kPoly V (a, y ++ z) = false := by
-  set n := (enc a).length
-  set W := q.eval n
-  set m := pAmp.eval n
-  set s := sPoly.eval n
-  set k := kPoly.eval n
-  obtain ⟨zVec, hzVec⟩ := exists_refuting_challenges
-    (P := fun (y₀ : BitString W) (r : BitString m) =>
-      V (a, List.ofFn y₀ ++ List.ofFn r) = true)
-    (fun y₀ => by simpa only [ErrorExponentAt, Bool.not_false] using hno y₀) h2s hk
-  let z : List Bool := List.ofFn (BitString.blocksEquiv.symm zVec)
-  refine ⟨z, by simp [z, k, m], fun y hy => Bool.eq_false_iff.2 fun htrue => ?_⟩
-  unfold maS2PVerifier at htrue
-  dsimp only at htrue
-  have hy_eq : y.length = W + s * m := by simpa [W, s, m] using hy
-  have hyW : W ≤ y.length := by
-    rw [hy_eq]
-    exact Nat.le_add_right _ _
-  have hy₀_len : (y.take W).length = W := by simp [Nat.min_eq_left hyW]
-  have hu_len : (y.drop W).length = s * m := by simp [hy_eq]
-  rw [List.take_append_of_le_length hyW, List.drop_append_of_le_length hyW] at htrue
-  simp only [List.all_eq_true, List.mem_range, List.any_eq_true] at htrue
-  obtain ⟨j, hj⟩ := hzVec (BitString.ofList W (y.take W))
-    (BitString.block (BitString.ofList (s * m) (y.drop W)))
-  obtain ⟨i, hi, hVi⟩ := htrue j.val j.isLt
-  rw [listRow_append_blocks hu_len ⟨i, hi⟩ j] at hVi
-  exact hj ⟨i, hi⟩ (by
-    simpa only [z, BitString.ofList_ofFn, ← BitString.blocksEquiv_apply,
-      Equiv.apply_symm_apply, BitString.ofFn_ofList hy₀_len] using hVi)
+  rw [BitString.ofFn_add, ← BitString.listRow_eq_ofFn m j z,
+    BitString.listRow_eq_ofFn (count := s) m i (u ++ z), BitString.ofList_append_of_le hu.symm.le]
+  simp only [BitString.listRow, Nat.add_mul, ← hu, ← List.drop_drop, List.drop_left]
 
 /-- **Russell–Sundaram (`MA ⊆ S₂P`)** ([RussellSundaram1998], [Cai2007]): amplifying an `MA`
 verifier via `merlinArthurRepeat` yields a Lautemann shift cover on YES instances and refuting
@@ -716,29 +403,62 @@ theorem MA_subset_S2P : MA enc ⊆ S2P enc := by
   rintro A ⟨q, p₀, V₀, hV₀, hMA⟩
   set e : Polynomial ℕ := p₀ + Polynomial.C 12
   set pAmp : Polynomial ℕ := 12 * e * p₀
-  let V : α × List Bool → Bool := merlinArthurRepeat enc q (6 * e) p₀ V₀
-  have hV : ComputableInPolyTime V (encProd enc encBits) encBool :=
-    computableInPolyTime_merlinArthurRepeat hV₀ q (6 * e) p₀
-  have hAmp : IsMerlinArthurVerifierWithErrorExponent enc e q pAmp V A := hMA.repeatMajority e
   set sPoly : Polynomial ℕ := pAmp + 1
   set kPoly : Polynomial ℕ := q + sPoly * pAmp + 1
-  refine Set.mem_ofPred.2 ⟨q + sPoly * pAmp, kPoly * pAmp,
-    maS2PVerifier enc q pAmp sPoly kPoly V,
-    computableInPolyTime_maS2PVerifier enc q pAmp sPoly kPoly hV, fun a => ?_⟩
-  set n := (enc a).length
-  set m₀ := p₀.eval n
-  have hE_eq : e.eval n = m₀ + 12 := by simp [e, m₀]
-  have hm_eq : pAmp.eval n = 12 * e.eval n * m₀ := by simp [pAmp, m₀]
-  have hs_eq : sPoly.eval n = pAmp.eval n + 1 := by simp [sPoly]
-  have hk_eq : kPoly.eval (enc a).length =
-      q.eval (enc a).length + sPoly.eval (enc a).length * pAmp.eval (enc a).length + 1 := by
-    simp [kPoly]
-  refine ⟨fun ha => maS2PVerifier_yes ((hAmp a).1 ha) ?_,
-    fun ha => maS2PVerifier_no ((hAmp a).2 ha) ?_ (by omega)⟩
-  · exact lt_of_lt_of_le (by omega : pAmp.eval n < 1 * sPoly.eval n)
-      (Nat.mul_le_mul_right _ (by omega : 1 ≤ e.eval n))
-  · rw [hs_eq, hm_eq, hE_eq]
-    exact two_mul_shifts_le_two_pow m₀
+  let V := merlinArthurRepeat enc q (6 * e) p₀ V₀
+  have hV := computableInPolyTime_merlinArthurRepeat hV₀ q (6 * e) p₀
+  have hAmp : IsMerlinArthurVerifierWithErrorExponent enc e q pAmp V A := hMA.repeatMajority e
+  refine ⟨q + sPoly * pAmp, kPoly * pAmp, maS2PVerifier enc q pAmp sPoly kPoly V,
+    by polytime [maS2PVerifier], fun a => ?_⟩
+  let W := q.eval (enc a).length
+  let m := pAmp.eval (enc a).length
+  let s := sPoly.eval (enc a).length
+  let k := kPoly.eval (enc a).length
+  refine ⟨fun ha => ?_, fun ha => ?_⟩
+  · obtain ⟨y₀, hy₀⟩ := (hAmp a).1 ha
+    obtain ⟨u, hu⟩ := BitString.exists_forall_exists_add_mem_of_two_pow_mul_card_compl_le (k := s)
+      (univ.filter fun r : BitString m => V (a, List.ofFn y₀ ++ List.ofFn r) = true)
+      (by simpa [ErrorExponentAt, compl_filter] using hy₀)
+      (by simp [s, sPoly, m, e]; nlinarith)
+    refine ⟨List.ofFn y₀ ++ List.ofFn (BitString.blocksEquiv.symm u), by simp [s, m], fun z _ => ?_⟩
+    simp only [maS2PVerifier, List.append_assoc, List.take_left' List.length_ofFn,
+      List.drop_left' List.length_ofFn, List.all_eq_true, List.mem_range, List.any_eq_true]
+    exact fun j hj => (hu (BitString.block (BitString.ofList _ z) ⟨j, hj⟩)).elim fun i hi =>
+      ⟨i.val, i.isLt, by
+        rw [listRow_append_blocks List.length_ofFn i ⟨j, hj⟩]
+        simpa only [BitString.ofList_ofFn, ← BitString.blocksEquiv_apply,
+          Equiv.apply_symm_apply] using (mem_filter.1 hi).2⟩
+  · have h2s : 2 * s ≤ 2 ^ e.eval (enc a).length := by
+      have hsq (t : ℕ) : 24 * (t + 12) * (t + 12) ≤ 2 ^ (t + 12) := Nat.rec (by decide) (fun t ih =>
+        (by simp [Nat.succ_eq_add_one]; nlinarith : _ ≤ 2 * (24 * (t + 12) * (t + 12))).trans <|
+          (Nat.mul_le_mul_left 2 ih).trans_eq (Nat.add_right_comm t 1 12 ▸ (pow_succ' 2 _).symm)) t
+      simp [s, sPoly, pAmp, e]; nlinarith [hsq (p₀.eval (enc a).length)]
+    let B (yu : BitString W × (Fin s → BitString m)) := Fintype.piFinset fun _ : Fin k =>
+      univ.filter fun r => ∃ i, V (a, List.ofFn yu.1 ++ List.ofFn (r + yu.2 i)) = true
+    obtain ⟨zv, -, hzv⟩ := exists_mem_notMem_of_card_lt_card (s := univ.biUnion B) (t := univ) <|
+      Nat.lt_of_mul_lt_mul_left (a := 2 ^ k) <|
+        ((Nat.mul_le_mul_left (2 ^ k) card_biUnion_le).trans_eq (Finset.mul_sum ..)).trans_lt <|
+          (sum_le_sum (f := fun yu => 2 ^ k * #(B yu)) (g := fun _ => (2 ^ m) ^ k) fun yu _ => by
+            rw [Fintype.card_piFinset_const, ← mul_pow]
+            exact Nat.pow_le_pow_left (by
+              simpa using BitString.two_mul_card_filter_exists_add_mem_le
+                (univ.filter fun r => V (a, List.ofFn yu.1 ++ List.ofFn r) = true)
+                (by simpa [ErrorExponentAt] using (hAmp a).2 ha yu.1) h2s yu.2) k).trans_lt (by
+            simp only [sum_const, card_univ, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin,
+              Fintype.card_bool, smul_eq_mul, ← pow_mul, mul_comm m s, ← pow_add]
+            exact Nat.pow_lt_pow_right one_lt_two (by simp [k, kPoly, W, s, m]))
+    refine ⟨List.ofFn (BitString.blocksEquiv.symm zv), by simp [k, m],
+      fun y hy => Bool.eq_false_iff.2 fun htrue => ?_⟩
+    have hyW : q.eval (enc a).length ≤ y.length := by simp [hy]
+    simp only [maS2PVerifier, List.take_append_of_le_length hyW, List.drop_append_of_le_length hyW,
+      List.all_eq_true, List.mem_range, List.any_eq_true] at htrue
+    exact hzv (mem_biUnion.2 ⟨(BitString.ofList W (y.take W),
+      BitString.block (BitString.ofList (s * m) (y.drop W))), mem_univ _,
+      Fintype.mem_piFinset.2 fun j => mem_filter.2 ⟨mem_univ _,
+        (htrue j.val j.isLt).elim fun i ⟨hi, hv⟩ => ⟨⟨i, hi⟩, by
+          rw [listRow_append_blocks (by simp [hy]) ⟨i, hi⟩ j] at hv
+          simpa only [W, BitString.ofList_ofFn, ← BitString.blocksEquiv_apply,
+            Equiv.apply_symm_apply, BitString.ofFn_ofList (List.length_take_of_le hyW)] using hv⟩⟩⟩)
 
 /-- **`BPP ⊆ S₂P`** ([Canetti1996], [RussellSundaram1998]; sharpens Sipser–Lautemann
 `BPP ⊆ Σ₂P ∩ Π₂P`). -/
