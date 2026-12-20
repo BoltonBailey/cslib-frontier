@@ -26,7 +26,8 @@ prefix-interval utilities in `CslibFrontier/Foundations/Data/List/Lex.lean`). Su
 * `FineWilf`: closed-form unit-exact binary extremal counterexample (`fineWilfExtremalWord`,
   `fineWilfExtremalWord_spec_and_iff`) witnessing sharpness of Mathlib's Fine–Wilf periodicity
   theorem (`List.HasPeriod.gcd`).
-* `ThueMorse`: infinite-word slices and word powers (`wordSlice`, `IsInfWordFactor`, `wordPow`),
+* `ThueMorse`: infinite-word slices (`wordSlice`, `IsInfWordFactor`; finite word powers `wordPow`
+  come from `Words.Power`),
   the Prouhet–Thue–Morse binary word (`thueMorse`, `thueMorse_recurrence`,
   `prouhet_thueMorse_power_sums`, `thueMorse_overlapFree_and_cubeFree`), the binary
   unavoidable-square threshold (`binary_square_threshold_four`), and Thue's ternary square-free

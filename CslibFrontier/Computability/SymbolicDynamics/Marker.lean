@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.SymbolicDynamics.Basic
+public import CslibFrontier.Foundations.Combinatorics.Words.Primitive
 
 import CslibFrontier.Foundations.Data.List.Period
 import CslibFrontier.Foundations.Data.List.Lex
@@ -23,8 +24,9 @@ Three general symbolic-dynamics ingredients used in Krieger's embedding theorem
    subshift `X` containing no periodic points of period `< n`, there exists a finite-window clopen
    marker set `F ⊆ C` whose hits are pairwise separated by at least `n` and which meets every
    point of `C` within distance `< n`.
-2. **Lyndon Unbordered Rotations** (`exists_unbordered_rotation`): every primitive word has a
-   cyclic rotation that is completely unbordered (hence non-self-overlapping).
+2. **Lyndon Unbordered Rotations** (`exists_unbordered_rotation`): every primitive word
+   (`Cslib.Combinatorics.Words.IsPrimitive`) has a cyclic rotation that is completely unbordered
+   (hence non-self-overlapping).
 3. **Fine–Wilf Periodic Uniqueness** (`isPeriodic_eq_of_block_eq_add`): lifting
    Mathlib's `List.HasPeriod.gcd` to bi-infinite sequences, two periodic
    sequences of periods `p` and `q` that agree on any block of length `p + q` are equal.
@@ -33,7 +35,6 @@ Three general symbolic-dynamics ingredients used in Krieger's embedding theorem
 
 * `Cslib.SymbolicDynamics.HasWindowRadius`: finite-window (clopen) predicate on `ℤ → A`.
 * `Cslib.SymbolicDynamics.IsUnbordered`: a word has no nonempty proper prefix equal to a suffix.
-* `Cslib.SymbolicDynamics.IsPrimitive`: a nonempty word equals no nontrivial cyclic rotation.
 
 ## Main results
 
@@ -54,6 +55,8 @@ Three general symbolic-dynamics ingredients used in Krieger's embedding theorem
 public section
 
 namespace Cslib.SymbolicDynamics
+
+open Cslib.Combinatorics.Words (IsPrimitive)
 
 section WindowPredicates
 
@@ -310,10 +313,6 @@ variable {V : Type*}
 /-- A finite word `w` is unbordered if no nonempty proper prefix of `w` equals a suffix of `w`. -/
 @[expose] def IsUnbordered (w : List V) : Prop :=
   ∀ s : ℕ, 0 < s → s < w.length → w.take s ≠ w.drop (w.length - s)
-
-/-- A nonempty finite word `w` is primitive if no nontrivial cyclic rotation equals `w`. -/
-@[expose] def IsPrimitive (w : List V) : Prop :=
-  0 < w.length ∧ ∀ k : ℕ, 0 < k → k < w.length → w.rotate k ≠ w
 
 /-- Occurrences of an unbordered word in a two-sided sequence cannot overlap. -/
 theorem isUnbordered_no_overlap {m : List V} (hm : IsUnbordered m) {y : ℤ → V} {i j : ℤ}

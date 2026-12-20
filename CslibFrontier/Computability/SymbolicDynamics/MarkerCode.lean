@@ -61,6 +61,8 @@ public section
 
 namespace Cslib.SymbolicDynamics
 
+open Cslib.Combinatorics.Words (IsPrimitive)
+
 section RepeatAndWalks
 
 variable {V : Type*}

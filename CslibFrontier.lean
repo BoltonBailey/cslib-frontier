@@ -13016,6 +13016,7 @@ public import CslibFrontier.Foundations.Combinatorics.Additive.EllenbergGijswijt
 public import CslibFrontier.Crypto.Computational.Encryption.MessageRecovery
 public import CslibFrontier.Computability.PCP.KPlayerXOR.ParallelRepetition
 public import CslibFrontier.Foundations.Combinatorics.Additive.CombinatorialNullstellensatzDysonAndRegularSubgraph.AFKSharpness
+public import CslibFrontier.Foundations.Combinatorics.Words.Primitive
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ThreeSAT.Gadget
 public import CslibFrontier.Logics.FirstOrder.Encoding.PowerBound
@@ -14178,6 +14179,7 @@ public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Concre
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.BorderConstantDepth
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.GrossSubstitutes
 public import CslibFrontier.Crypto.Protocols.Hash.Blake3Encoding
+public import CslibFrontier.Foundations.Combinatorics.Words.Power
 public import CslibFrontier.DataStructure.SplayTree.Deque.DateColumns
 public import CslibFrontier.Crypto.Computational.DictionarySearch.Concrete
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.ElimVar

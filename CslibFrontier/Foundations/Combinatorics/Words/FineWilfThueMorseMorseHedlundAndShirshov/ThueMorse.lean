@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Combinatorics.Words.Power
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Bool.Basic
 public import Mathlib.Data.Finset.Card
@@ -33,8 +34,9 @@ import Mathlib.Tactic.Ring
 # Thue–Morse–Prouhet Word, Equal Power Sums, and Thue's Ternary Square-Free Word
 
 Strictly zero-`Real`, zero-`Complex`, and completely computable combinatorics on infinite words:
-basic slice and word-power infrastructure together with the classical theorems of E. Prouhet (1851),
-A. Thue (1906/1912), and M. Morse (1921).
+basic infinite-word slice infrastructure together with the classical theorems of E. Prouhet
+(1851), A. Thue (1906/1912), and M. Morse (1921). Finite word powers `wordPow` live in
+`CslibFrontier.Foundations.Combinatorics.Words.Power`.
 
 ## Main definitions
 
@@ -42,7 +44,6 @@ A. Thue (1906/1912), and M. Morse (1921).
   infinite word `w : ℕ → α`.
 * `Cslib.Combinatorics.Words.IsInfWordFactor`: predicate asserting that `u : List α` occurs as a
   contiguous factor of `w : ℕ → α`.
-* `Cslib.Combinatorics.Words.wordPow`: `p`-fold concatenation `u ^ p` of a finite word `u`.
 * `Cslib.Combinatorics.Words.thueMorse`: computable Prouhet–Thue–Morse infinite binary word
   defined via the parity of the binary popcount.
 * `Cslib.Combinatorics.Words.thueTernary`: computable Thue–Hall–Arshon infinite ternary
@@ -63,11 +64,10 @@ A. Thue (1906/1912), and M. Morse (1921).
 
 ## Implementation notes
 
-* Helper lemmas for `wordSlice` and `wordPow` (`wordSlice_length`, `wordSlice_getElem`,
-  `wordSlice_getElem?`, `wordSlice_take`, `wordSlice_drop`, `wordSlice_succ`, `wordSlice_two`,
-  `wordSlice_ext`, `isInfWordFactor_of_infix_wordSlice`, `wordPow_length`, `wordPow_map`,
-  `wordPow_flatMap`) are provided as clean normal forms reused across the Morse–Hedlund,
-  Fibonacci, and Shirshov sub-modules.
+* Helper lemmas for `wordSlice` (`wordSlice_length`, `wordSlice_getElem`, `wordSlice_getElem?`,
+  `wordSlice_take`, `wordSlice_drop`, `wordSlice_succ`, `wordSlice_two`, `wordSlice_ext`,
+  `isInfWordFactor_of_infix_wordSlice`) are provided as clean normal forms reused across the
+  Morse–Hedlund, Fibonacci, and Shirshov sub-modules.
 * In `thueMorse_no_overlap_step`, odd-period overlaps at either starting parity reduce by shifting
   odd starts by `+1` to a single even-start contradiction lemma (`thueMorse_no_odd_overlap_even`).
 
@@ -91,9 +91,9 @@ open scoped BigOperators
 
 universe u
 
-section WordSlicesAndPowers
+section WordSlices
 
-variable {α β : Type u}
+variable {α : Type u}
 
 /-- Contiguous factor `w[start .. start + len - 1]` of an infinite word `w : ℕ → α`. -/
 @[expose] def wordSlice (w : ℕ → α) (start len : ℕ) : List α :=
@@ -102,10 +102,6 @@ variable {α β : Type u}
 /-- Predicate asserting that `u : List α` occurs as a contiguous factor of `w : ℕ → α`. -/
 @[expose] def IsInfWordFactor (w : ℕ → α) (u : List α) : Prop :=
   ∃ start : ℕ, wordSlice w start u.length = u
-
-/-- `p`-fold concatenation `u ^ p = u ++ u ++ ⋯ ++ u` of a finite word `u : List α`. -/
-@[expose] def wordPow (u : List α) (p : ℕ) : List α :=
-  (List.replicate p u).flatten
 
 /-- Length of a contiguous slice of an infinite word. -/
 theorem wordSlice_length (w : ℕ → α) (start len : ℕ) :
@@ -181,54 +177,7 @@ theorem isInfWordFactor_of_infix_wordSlice {w : ℕ → α} {N : ℕ} {v : List 
   have hsub : s.length + j - s.length = j := Nat.add_sub_cancel_left _ _
   simp only [List.append_assoc, List.getElem_append_right hge, hsub, List.getElem_append_left hj₁]
 
-/-- Length of a finite word power. -/
-theorem wordPow_length (u : List α) (p : ℕ) : (wordPow u p).length = p * u.length := by
-  simp [wordPow]
-
-/-- Mapping a function across a finite word power. -/
-theorem wordPow_map (f : α → β) (u : List α) (p : ℕ) :
-    (wordPow u p).map f = wordPow (u.map f) p := by
-  simp [wordPow, List.map_flatten, List.map_replicate]
-
-/-- Flat-mapping a morphism across a finite word power. -/
-theorem wordPow_flatMap (f : α → List β) (u : List α) (p : ℕ) :
-    (wordPow u p).flatMap f = wordPow (u.flatMap f) p := by
-  induction p with
-  | zero => simp [wordPow]
-  | succ p ih =>
-    simp only [wordPow, List.replicate_succ, List.flatten_cons, List.flatMap_append] at ih ⊢
-    rw [ih]
-
-/-- A finite power of a singleton list equals `List.replicate`. -/
-theorem wordPow_singleton (a : α) (p : ℕ) : wordPow [a] p = List.replicate p a := by
-  induction p with
-  | zero => rfl
-  | succ m ih =>
-    simp only [wordPow, List.replicate_succ, List.flatten_cons, List.singleton_append] at ih ⊢
-    rw [ih]
-
-/-- Indexing into a finite word power reduces modulo the base word's length. -/
-theorem wordPow_getElem {u : List α} (hu : 0 < u.length) :
-    ∀ (m j : ℕ) (hj : j < (wordPow u m).length),
-      (wordPow u m)[j]'hj = u[j % u.length]'(Nat.mod_lt j hu)
-  | 0, j, hj => by simp [wordPow] at hj
-  | m + 1, j, hj => by
-    have hsplit : wordPow u (m + 1) = u ++ wordPow u m := by
-      simp [wordPow, List.replicate_succ]
-    have hj' : j < (u ++ wordPow u m).length := hsplit ▸ hj
-    have h1 : (wordPow u (m + 1))[j]'hj = (u ++ wordPow u m)[j]'hj' := by simp [hsplit]
-    rw [h1]
-    by_cases hlt : j < u.length
-    · rw [List.getElem_append_left hlt]
-      congr 1
-      exact (Nat.mod_eq_of_lt hlt).symm
-    · rw [List.getElem_append_right (Nat.le_of_not_lt hlt)]
-      rw [wordPow_getElem hu m (j - u.length) (by rw [List.length_append] at hj'; omega)]
-      congr 1
-      have heq : j = u.length + (j - u.length) := by omega
-      conv_rhs => rw [heq, Nat.add_mod_left]
-
-end WordSlicesAndPowers
+end WordSlices
 
 /-- Computable Prouhet–Thue–Morse infinite binary word: parity of the binary popcount of `n`. -/
 @[expose] def thueMorse (n : ℕ) : Bool :=
