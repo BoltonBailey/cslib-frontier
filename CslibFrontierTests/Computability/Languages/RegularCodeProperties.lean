@@ -8,9 +8,11 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Init
+import CslibFrontier.Computability.Languages.Code.RegularIntercode
 import CslibFrontier.Computability.Languages.Code.RegularOutfix
 import CslibFrontier.Computability.Languages.Code.RegularSemaphore
 import CslibFrontier.Computability.Languages.Code.RegularSolid
+meta import CslibFrontier.Computability.Languages.Code.RegularIntercode
 meta import CslibFrontier.Computability.Languages.Code.RegularOutfix
 meta import CslibFrontier.Computability.Languages.Code.RegularSemaphore
 meta import CslibFrontier.Computability.Languages.Code.RegularSolid
@@ -19,11 +21,13 @@ meta import CslibFrontier.Computability.Languages.Code.RegularSolid
 # Executable checks for the regular-language code-property decision procedures
 
 Runs the decision procedures of `CslibFrontier.Computability.Languages.Code.RegularOutfix`,
-`RegularSemaphore` and `RegularSolid` (Jürgensen–Konstantinidis, Table 9.1) on two small DFAs over
-`Bool`: one accepting `0*1`, a right semaphore code that is neither s-infix nor solid; one
-accepting `{1}`, which is solid and uniform but not a semaphore code; one accepting `10*`, a left
-semaphore code that is not p-infix; one accepting `{0, 01, 10}`, which is neither overlap-free
-nor a `4`-ps-code; and one accepting `{01, 10}`, which is infix-free but not comma-free.
+`RegularSemaphore`, `RegularSolid` and `RegularIntercode` (Jürgensen–Konstantinidis, Table 9.1) on
+small DFAs over `Bool`: one accepting `0*1`, a right semaphore code that is neither s-infix nor
+solid; one accepting `{1}`, which is solid and uniform but not a semaphore code; one accepting
+`10*`, a left semaphore code that is not p-infix; one accepting `{0, 01, 10}`, which is neither
+overlap-free nor a `4`-ps-code; one accepting `{01, 10}`, which is infix-free but not comma-free
+and not an intercode of any index (`(01)ⁿ⁺¹ = 0 (10)ⁿ 1`); and one accepting `{0, 1101011}`, an
+intercode of index `2` that is not comma-free.
 -/
 
 set_option linter.privateModule false
@@ -100,5 +104,27 @@ instance : DecidablePred (· ∈ oneTen.accept) :=
 
 #guard decide (IsInfixFree oneTen.accepts)
 #guard !decide (IsCommaFree oneTen.accepts)
+#guard !decide (IsIntercode 1 oneTen.accepts)
+#guard !decide (IsIntercode 2 oneTen.accepts)
+#guard !decide (IsIntercode 3 oneTen.accepts)
+
+#guard decide (IsIntercode 0 single.accepts)
+#guard decide (IsIntercode 2 single.accepts)
+#guard !decide (IsIntercode 0 zeroStarOne.accepts)
+
+/-- A DFA for `{0, 1101011}`: state `1` is `0`, states `2`–`8` read `1101011` (state `8`
+accepts), and `9` is a sink. -/
+def zeroOrWord : DFA Bool (Fin 10) :=
+  ⟨fun q b => match q.val, b with
+    | 0, false => 1 | 0, true => 2 | 2, true => 3 | 3, false => 4 | 4, true => 5
+    | 5, false => 6 | 6, true => 7 | 7, true => 8 | _, _ => 9, 0, {1, 8}⟩
+
+instance : DecidablePred (· ∈ zeroOrWord.accept) :=
+  fun q => inferInstanceAs (Decidable (q = 1 ∨ q = 8))
+
+#guard !decide (IsCommaFree zeroOrWord.accepts)
+#guard !decide (IsIntercode 1 zeroOrWord.accepts)
+#guard decide (IsIntercode 2 zeroOrWord.accepts)
+#guard decide (IsIntercode 3 zeroOrWord.accepts)
 
 end CslibFrontierTests.RegularCodeProperties

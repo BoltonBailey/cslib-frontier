@@ -39,8 +39,9 @@ register_result "regular-solid-comma-free-decidability" where
     overlap-free; comma-freeness goes through Cslib.Language.isCommaFree_iff_straddle \
     (comma-free iff infix code of nonempty words with no straddling occurrence) and a nested \
     reachability condition on M and M.inter M. Comma-free codes are the intercodes of index 1 \
-    (p. 554), so this is only the n = 1 case of the table's L_inter_n row; intercodes of index \
-    n > 1 and the undecidability entries for linear languages are not formalized. The table \
+    (p. 554), so this is only the n = 1 case of the table's L_inter_n row (every n is decided in \
+    the entry regular-intercode-decidability); the undecidability entries for linear languages \
+    are not formalized. The table \
     cites [64] and [125] and gives no procedure; these procedures are not taken from the source. \
     IsOverlapFree admits the empty word; IsSolid and IsCommaFree exclude it. The source assumes \
     an alphabet with |X| > 1 (p. 522); the results here hold for every finite alphabet."
