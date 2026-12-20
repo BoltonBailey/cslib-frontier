@@ -224,9 +224,9 @@ def extractLMSMerkleCollision (spec : LMOTSHashSpec) (params : LMSParams)
 
 /-- **LMS Merkle binding / collision extraction**: any forged leaf opening `(q, otsPK, path)` with
 `otsPK ≠ leaves q` that reconstructs `lmsTreeRoot` yields an explicit `spec.h` collision. -/
-theorem extractLMSMerkleCollision_spec (spec : LMOTSHashSpec) (params : LMSParams)
-    (ident : List Byte) (leaves : Fin (2 ^ params.h) → List Byte) (q : Fin (2 ^ params.h))
-    (otsPK : List Byte) (path : Fin params.h → List Byte)
+theorem extractLMSMerkleCollision_spec {spec : LMOTSHashSpec} {params : LMSParams}
+    {ident : List Byte} {leaves : Fin (2 ^ params.h) → List Byte} {q : Fin (2 ^ params.h)}
+    {otsPK : List Byte} {path : Fin params.h → List Byte}
     (hpath : ∀ l, (path l).length = spec.n)
     (hne : otsPK ≠ leaves q)
     (hroot : lmsRootFromLeaf spec params ident q otsPK path =
@@ -316,7 +316,7 @@ exhaustion), otherwise signs `msg` with leaf `q = sk.idx` and randomizer `C` and
     none
 
 /-- **LMS exhaustion guard**: signing fails (`none`) whenever `sk.idx ≥ 2 ^ params.h`. -/
-theorem lmsSign_exhausted (spec : LMOTSHashSpec) (params : LMSParams)
+theorem lmsSign_exhausted (spec : LMOTSHashSpec) {params : LMSParams}
     (hspec : spec.n = params.ots.n) (sk : LMSSecretKey params) (C : FixedBytes params.ots.n)
     (msg : List Byte) (hexh : 2 ^ params.h ≤ sk.idx) :
     lmsSign spec params hspec sk C msg = none := by
@@ -325,7 +325,7 @@ theorem lmsSign_exhausted (spec : LMOTSHashSpec) (params : LMSParams)
 
 /-- **LMS monotonic state update**: whenever `sk.idx < 2 ^ params.h`, signing succeeds at leaf
 `q = sk.idx` and advances the secret-key counter to `sk.idx + 1`. -/
-theorem lmsSign_idx_succ (spec : LMOTSHashSpec) (params : LMSParams)
+theorem lmsSign_idx_succ (spec : LMOTSHashSpec) {params : LMSParams}
     (hspec : spec.n = params.ots.n) (sk : LMSSecretKey params) (C : FixedBytes params.ots.n)
     (msg : List Byte) (hq : sk.idx < 2 ^ params.h) :
     ∃ sig sk', lmsSign spec params hspec sk C msg = some (sig, sk') ∧
@@ -356,7 +356,7 @@ theorem lmsSign_idx_succ (spec : LMOTSHashSpec) (params : LMSParams)
 /-- **LMS honest completeness**: for every secret key with `sk.idx < 2 ^ params.h`, randomizer `C`,
 and arbitrary message `msg`, `lmsSign` produces a signature accepted by `lmsVerify` under
 `lmsGenPK`. -/
-theorem lmsVerify_lmsSign (spec : LMOTSHashSpec) (params : LMSParams)
+theorem lmsVerify_lmsSign (spec : LMOTSHashSpec) {params : LMSParams}
     (hspec : spec.n = params.ots.n) (sk : LMSSecretKey params) (C : FixedBytes params.ots.n)
     (msg : List Byte) (hq : sk.idx < 2 ^ params.h) :
     ∃ sig sk', lmsSign spec params hspec sk C msg = some (sig, sk') ∧
@@ -446,7 +446,7 @@ threading mutated state. -/
 /-- **HSS multi-tree completeness (RFC 8554 Section 6)**: for any `(k + 1)`-level HSS key chain
 whose active keys are unexhausted, `hssSign` produces an `HSSSignature` accepted by `hssVerify`
 against the top-level root public key. -/
-theorem hssVerify_hssSign (spec : LMOTSHashSpec) (params : LMSParams)
+theorem hssVerify_hssSign (spec : LMOTSHashSpec) {params : LMSParams}
     (hspec : spec.n = params.ots.n) {k : ℕ}
     (keys : Fin (k + 1) → LMSSecretKey params) (Cs : Fin (k + 1) → FixedBytes params.ots.n)
     (msg : List Byte) (hvalid : ∀ j : Fin (k + 1), (keys j).idx < 2 ^ params.h) :
@@ -456,11 +456,11 @@ theorem hssVerify_hssSign (spec : LMOTSHashSpec) (params : LMSParams)
   induction k with
   | zero =>
     obtain ⟨sig, sk', hsign, _, hver⟩ :=
-      lmsVerify_lmsSign spec params hspec (keys 0) (Cs 0) msg (hvalid 0)
+      lmsVerify_lmsSign spec hspec (keys 0) (Cs 0) msg (hvalid 0)
     exact ⟨.leaf sig, by simp only [hssSign, hsign], hver⟩
   | succ k ih =>
     set childPK := lmsGenPK spec params (keys 1).ident.toList (keys 1).leafSKs
-    obtain ⟨topSig, _, htopSign, _, htopVer⟩ := lmsVerify_lmsSign spec params hspec (keys 0) (Cs 0)
+    obtain ⟨topSig, _, htopSign, _, htopVer⟩ := lmsVerify_lmsSign spec hspec (keys 0) (Cs 0)
       (encodeLMSPublicKey childPK) (hvalid 0)
     obtain ⟨restSig, hrestSign, hrestVer⟩ :=
       ih (fun j => keys j.succ) (fun j => Cs j.succ) (fun j => hvalid j.succ)
@@ -702,7 +702,7 @@ private theorem toByteListVec_update_lmotsGenPKFixed (spec : LMOTSHashSpec) (par
   · simp only [toByteListVec, Function.update_of_ne hv, lmsHonestLeaves, lmotsGenPKFixed]
     exact FixedBytes.toList_ofListExact _ _
 
-private theorem eval_lmotsGame_lmsOTSForgerAt (spec : LMOTSHashSpec) (params : LMSParams)
+private theorem eval_lmotsGame_lmsOTSForgerAt (spec : LMOTSHashSpec) {params : LMSParams}
     (hspec : spec.n = params.ots.n) (ident : List Byte) (q : ℕ) (hq : q ≤ 2 ^ params.h)
     (u : Fin (2 ^ params.h)) {State : Type} (A : LMSStatefulForger params State) :
     lmotsOneTimeEufCmaGame spec params.ots hspec ident
@@ -732,7 +732,7 @@ private theorem eval_lmotsGame_lmsOTSForgerAt (spec : LMOTSHashSpec) (params : L
             (leaves u) mStar sigStar.otsSig.toByteSig) := by
   conv_rhs =>
     rw [ProbComp.eval_bind, sampleLMSLeafSKs,
-      ← eval_sampleFixedBytesTable_update (2 ^ params.h) params.ots.chains params.ots.n u]
+      ← eval_sampleFixedBytesTable_update params.ots.chains params.ots.n u]
   simp only [lmotsOneTimeEufCmaGame, lmsOTSForgerAt, lmsOTSForgerPrefix, sampleLMSLeafSKs,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   refine PMF.bind_congr_on_support _ _ _ fun skU _ => ?_
@@ -792,7 +792,7 @@ private noncomputable def lmsLeafEvent (spec : LMOTSHashSpec) (params : LMSParam
       lmotsPKFromSig spec params.ots hspec ident q32 sigStar.otsSig.toByteSig mStar =
         leaves sigStar.q)
 
-private theorem lms_leaf_prob_le_ots (spec : LMOTSHashSpec) (params : LMSParams)
+private theorem lms_leaf_prob_le_ots (spec : LMOTSHashSpec) {params : LMSParams}
     (hspec : spec.n = params.ots.n) (ident : List Byte) (q : ℕ) (hq : q ≤ 2 ^ params.h)
     {State : Type} (A : LMSStatefulForger params State) (u : Fin (2 ^ params.h)) :
     ProbComp.eval (lmsLeafEvent spec params hspec ident q hq A u) true ≤
@@ -830,7 +830,7 @@ private theorem lms_leaf_prob_le_ots (spec : LMOTSHashSpec) (params : LMSParams)
 and `q ≤ 2 ^ h`, the forgery probability of any `q`-query adaptive stateful LMS adversary is
 bounded by the Merkle collision-resistance (`CR`) probability of `lmsCollisionFinder` plus the sum
 of the per-leaf one-time LM-OTS forgery probabilities of `lmsOTSForgerAt`. -/
-theorem lms_eufCma_bound (spec : LMOTSHashSpec) (params : LMSParams)
+theorem lms_eufCma_bound (spec : LMOTSHashSpec) {params : LMSParams}
     (hspec : spec.n = params.ots.n) (ident : List Byte) (q : ℕ) (hq : q ≤ 2 ^ params.h)
     {State : Type} (A : LMSStatefulForger params State) :
     Game.succProbability (lmsEufCmaGame spec params hspec ident q hq A) ≤
@@ -841,7 +841,7 @@ theorem lms_eufCma_bound (spec : LMOTSHashSpec) (params : LMSParams)
           ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
           (lmsOTSForgerAt spec params hspec ident q hq u A)) := by
   refine succProbability_le_add_sum (le_trans ?_ (add_le_add le_rfl (Finset.sum_le_sum fun u _ =>
-    lms_leaf_prob_le_ots spec params hspec ident q hq A u)))
+    lms_leaf_prob_le_ots spec hspec ident q hq A u)))
   simp only [lmsEufCmaGame, lmotsHashCollisionGame, lmsCollisionFinder, lmsLeafEvent,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   refine PMF.bind_apply_le_add_sum _ _ _ _ _ fun leafSKs =>
@@ -857,8 +857,7 @@ theorem lms_eufCma_bound (spec : LMOTSHashSpec) (params : LMSParams)
   · exact Or.inr ⟨sigStar.q, rfl, hwin.1, hpk⟩
   · have hv := of_decide_eq_true (by
         simpa only [lmsVerify, LMSFixedSig.toByteSig, sigStar.q.isLt, ↓reduceDIte] using hwin.2)
-    exact Or.inl (decide_eq_true (extractLMSMerkleCollision_spec spec params ident leaves sigStar.q
-      otsPK (toByteListVec sigStar.authPath)
+    exact Or.inl (decide_eq_true (extractLMSMerkleCollision_spec
       (fun _ => by simp only [toByteListVec, FixedBytes.length_toList, hspec]) hpk
       (hv.2.2.2.trans (FixedBytes.toList_ofListExact _ _))))
 
@@ -866,7 +865,7 @@ theorem lms_eufCma_bound (spec : LMOTSHashSpec) (params : LMSParams)
 `lmots_oneTime_eufCma_bound` bounds LMS forgery probability directly by Merkle hash collisions,
 per-leaf LM-OTS chain-step inversion (with factor `p * (2^w - 1)`), and per-leaf LM-OTS hash
 collisions. -/
-theorem lms_eufCma_concrete_bound (spec : LMOTSHashSpec) (params : LMSParams)
+theorem lms_eufCma_concrete_bound (spec : LMOTSHashSpec) {params : LMSParams}
     (hspec : spec.n = params.ots.n) (ident : List Byte) (q : ℕ) (hq : q ≤ 2 ^ params.h)
     {State : Type} (A : LMSStatefulForger params State) :
     Game.succProbability (lmsEufCmaGame spec params hspec ident q hq A) ≤
@@ -883,9 +882,9 @@ theorem lms_eufCma_concrete_bound (spec : LMOTSHashSpec) (params : LMSParams)
             (lmotsCollisionFinder spec params.ots hspec ident
               ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
               (lmsOTSForgerAt spec params hspec ident q hq u A)))) :=
-  (lms_eufCma_bound spec params hspec ident q hq A).trans
+  (lms_eufCma_bound spec hspec ident q hq A).trans
     (add_le_add le_rfl (Finset.sum_le_sum fun u _ =>
-      lmots_oneTime_eufCma_bound spec params.ots hspec ident
+      lmots_oneTime_eufCma_bound spec hspec ident
         ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
         (lmsOTSForgerAt spec params hspec ident q hq u A)))
 
@@ -900,7 +899,7 @@ private theorem computableInPolyTime_lmsFixedSig_mk (spec : LMOTSHashSpec) (para
   have := finite_lmotsFixedSig params.ots
   exact ComputableInPolyTime.of_finite _
 
-private theorem isPPTOn_runLMSRounds (spec : LMOTSHashSpec) (params : LMSParams)
+private theorem isPPTOn_runLMSRounds (spec : LMOTSHashSpec) {params : LMSParams}
     (hspec : spec.n = params.ots.n) (ident : List Byte)
     (hH : ComputableInPolyTime spec.h encByteString encByteString)
     {State : Type} {encState : State ↪ List Bool}
@@ -1003,7 +1002,7 @@ private theorem computableInPolyTime_lmsExtractCollision (spec : LMOTSHashSpec) 
 /-- **Fixed-parameter strict-PPT efficiency certificate for `lmsCollisionFinder`**: requires
 `spec.h` polytime on arbitrary `List Byte` inputs (`hH`) and `A.IsPPT`. For fixed `params`,
 fixed-size tree/leaf maps use `ComputableInPolyTime.of_finite` (non-uniform in `params`). -/
-theorem isPPTOn_lmsCollisionFinder (spec : LMOTSHashSpec) (params : LMSParams)
+theorem isPPTOn_lmsCollisionFinder (spec : LMOTSHashSpec) {params : LMSParams}
     (hspec : spec.n = params.ots.n) (ident : List Byte) (q : ℕ) (hq : q ≤ 2 ^ params.h)
     (hH : ComputableInPolyTime spec.h encByteString encByteString)
     {State : Type} {encState : State ↪ List Bool}
@@ -1015,7 +1014,7 @@ theorem isPPTOn_lmsCollisionFinder (spec : LMOTSHashSpec) (params : LMSParams)
   have := isPPTOn_sampleFixedBytesTable encUnit (2 ^ params.h) params.ots.chains params.ots.n
   have := hA.init
   have := hA.finish
-  have := isPPTOn_runLMSRounds spec params hspec ident hH hA 0 q (by omega)
+  have := isPPTOn_runLMSRounds spec hspec ident hH hA 0 q (by omega)
   have := computableInPolyTime_lmsExtractCollision spec params hspec ident hH
   have hlvEq : ∀ l : Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n,
       lmsHonestLeaves spec params ident l = toByteListVec fun u : Fin (2 ^ params.h) =>
@@ -1064,7 +1063,7 @@ private theorem computableInPolyTime_lmsUpdatedLeaves (spec : LMOTSHashSpec) (pa
       (encFixedBytesVec (2 ^ params.h) params.ots.n) :=
   ComputableInPolyTime.of_finite _
 
-private theorem isPPTOn_lmsOTSForgerPrefix (spec : LMOTSHashSpec) (params : LMSParams)
+private theorem isPPTOn_lmsOTSForgerPrefix (spec : LMOTSHashSpec) {params : LMSParams}
     (hspec : spec.n = params.ots.n) (ident : List Byte) (u : Fin (2 ^ params.h))
     (steps : ℕ) (hsteps : steps ≤ 2 ^ params.h)
     (hH : ComputableInPolyTime spec.h encByteString encByteString)
@@ -1075,7 +1074,7 @@ private theorem isPPTOn_lmsOTSForgerPrefix (spec : LMOTSHashSpec) (params : LMSP
   have := isPPTOn_sampleFixedBytesTable (encFixedBytes params.ots.n) (2 ^ params.h)
     params.ots.chains params.ots.n
   have := hA.init
-  have := isPPTOn_runLMSRounds spec params hspec ident hH hA 0 steps (by omega)
+  have := isPPTOn_runLMSRounds spec hspec ident hH hA 0 steps (by omega)
   have := computableInPolyTime_lmsUpdatedLeaves spec params hspec ident u
   have : ComputableInPolyTime
       (fun p : FixedBytes params.ots.n ×
@@ -1093,7 +1092,7 @@ private theorem isPPTOn_lmsOTSForgerPrefix (spec : LMOTSHashSpec) (params : LMSP
 /-- **Fixed-parameter strict-PPT efficiency certificate for `lmsOTSForgerAt`**: requires
 `spec.h` polytime on arbitrary `List Byte` inputs (`hH`) and `A.IsPPT`. For fixed `params`,
 fixed-size tree/leaf maps use `ComputableInPolyTime.of_finite` (non-uniform in `params`). -/
-theorem isPPT_lmsOTSForgerAt (spec : LMOTSHashSpec) (params : LMSParams)
+theorem isPPT_lmsOTSForgerAt (spec : LMOTSHashSpec) {params : LMSParams}
     (hspec : spec.n = params.ots.n) (ident : List Byte) (q : ℕ) (hq : q ≤ 2 ^ params.h)
     (u : Fin (2 ^ params.h)) (hH : ComputableInPolyTime spec.h encByteString encByteString)
     {State : Type} {encState : State ↪ List Bool}
@@ -1109,14 +1108,14 @@ theorem isPPT_lmsOTSForgerAt (spec : LMOTSHashSpec) (params : LMSParams)
       (encLMSFixedSig params) (encLMOTSFixedSig params.ots) := ComputableInPolyTime.of_finite _
   refine ⟨?_, ?_⟩
   · by_cases hu : u.val < q
-    · have := isPPTOn_lmsOTSForgerPrefix spec params hspec ident u u.val (by omega) hH hA
+    · have := isPPTOn_lmsOTSForgerPrefix spec hspec ident u u.val (by omega) hH hA
       simp only [lmsOTSForgerAt, hu, ↓reduceDIte]
       realize_ppt
-    · have := isPPTOn_lmsOTSForgerPrefix spec params hspec ident u q hq hH hA
+    · have := isPPTOn_lmsOTSForgerPrefix spec hspec ident u q hq hH hA
       simp only [lmsOTSForgerAt, hu, ↓reduceDIte]
       realize_ppt
   · by_cases hu : u.val < q
-    · have := isPPTOn_runLMSRounds spec params hspec ident hH hA (u.val + 1) (q - 1 - u.val)
+    · have := isPPTOn_runLMSRounds spec hspec ident hH hA (u.val + 1) (q - 1 - u.val)
         (by omega)
       have := computableInPolyTime_lmsFixedSig_mk spec params hspec ident u
       have := computableInPolyTime_lmsUpdatedLeaves spec params hspec ident u

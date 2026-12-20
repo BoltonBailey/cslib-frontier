@@ -28,7 +28,7 @@ fixed-parameter strict-PPT efficiency certificates:
    `lmsDLeaf`, `lmsDIntr`, and `(I, q, i, j)` chain-input injectivity (`lmotsChainInput_injective`).
 2. **Algorithms, completeness, and checksum incomparability:** `lmotsChecksum`, `lmotsGenPK`,
    `lmotsSign`, `lmotsPKFromSig`, `lmotsVerify`, honest completeness (`lmotsVerify_lmotsSign`),
-   and checksum incomparability (`lmots_msgWithChecksum_exists_gt`).
+   and checksum incomparability (`exists_lmotsMsgWithChecksum_lt`).
 3. **One-time `EUF-CMA` reduction:** explicit two-stage game (`lmotsOneTimeEufCmaGame`), explicit
    chain-inversion reduction (`lmotsChainInverter`), explicit hash-collision reduction
    (`lmotsCollisionFinder`), concrete bound (`lmots_oneTime_eufCma_bound`), and strict-PPT
@@ -272,7 +272,7 @@ theorem lmotsRawChecksum_lt (params : LMOTSParams) (d : Fin params.u → Fin par
   lmotsRawChecksum params (lmotsDigestDigits params Q hQ) * 2 ^ params.ls
 
 /-- The shifted LM-OTS checksum fits strictly inside 16 bits (`< 2 ^ 16`). -/
-theorem lmotsChecksum_lt (params : LMOTSParams) (Q : List Byte) (hQ : Q.length = params.n) :
+theorem lmotsChecksum_lt (params : LMOTSParams) {Q : List Byte} (hQ : Q.length = params.n) :
     lmotsChecksum params Q hQ < 2 ^ 16 := by
   unfold lmotsChecksum
   have hraw : lmotsRawChecksum params (lmotsDigestDigits params Q hQ) < 2 ^ (params.v * params.w) :=
@@ -284,7 +284,7 @@ theorem lmotsChecksum_lt (params : LMOTSParams) (Q : List Byte) (hQ : Q.length =
 /-- 2-byte big-endian encoding of the RFC 8554 LM-OTS checksum (`u16str(Cksm(Q))`). -/
 @[expose] def lmotsChecksumBytes (params : LMOTSParams) (Q : List Byte)
     (hQ : Q.length = params.n) : List Byte :=
-  u16Bytes ⟨lmotsChecksum params Q hQ, lmotsChecksum_lt params Q hQ⟩
+  u16Bytes ⟨lmotsChecksum params Q hQ, lmotsChecksum_lt params hQ⟩
 
 /-- Checksum digits extracted from `lmotsChecksumBytes` via `base2b`. -/
 @[expose] def lmotsChecksumDigits (params : LMOTSParams) (Q : List Byte)
@@ -297,7 +297,7 @@ theorem lmotsChecksum_lt (params : LMOTSParams) (Q : List Byte) (hQ : Q.length =
     omega)
 
 /-- The weighted base-`2^w` sum of `lmotsChecksumDigits` recovers `lmotsRawChecksum`. -/
-theorem sum_lmotsChecksumDigits (params : LMOTSParams) (Q : List Byte) (hQ : Q.length = params.n) :
+theorem sum_lmotsChecksumDigits (params : LMOTSParams) {Q : List Byte} (hQ : Q.length = params.n) :
     ∑ j : Fin params.v, (lmotsChecksumDigits params Q hQ j).val *
         params.base ^ (params.v - 1 - j.val) =
       lmotsRawChecksum params (lmotsDigestDigits params Q hQ) := by
@@ -317,24 +317,24 @@ theorem lmotsMsgWithChecksum_congr (params : LMOTSParams) {Q₁ Q₂ : List Byte
   subst heq; rfl
 
 private theorem lmotsMsgWithChecksum_ofListExact (params : LMOTSParams)
-    (Q : List Byte) (h₁ : Q.length = params.n)
+    {Q : List Byte} (h₁ : Q.length = params.n)
     (h₃ : (FixedBytes.ofListExact Q h₁).toList.length = params.n) :
     lmotsMsgWithChecksum params (FixedBytes.ofListExact Q h₁).toList h₃ =
       lmotsMsgWithChecksum params Q h₁ :=
   lmotsMsgWithChecksum_congr params h₃ h₁ (FixedBytes.toList_ofListExact Q h₁)
 
 /-- **LM-OTS checksum incomparability**: for any two distinct `n`-byte digests `Q₁ ≠ Q₂`, there
-exists a chain index `i : Fin params.chains` where `lmotsMsgWithChecksum` on `Q₁` strictly exceeds
-`lmotsMsgWithChecksum` on `Q₂`. -/
-theorem lmots_msgWithChecksum_exists_gt (params : LMOTSParams)
+exists a chain index `i : Fin params.chains` where `lmotsMsgWithChecksum` on `Q₂` is strictly
+smaller than `lmotsMsgWithChecksum` on `Q₁`. -/
+theorem exists_lmotsMsgWithChecksum_lt (params : LMOTSParams)
     {Q₁ Q₂ : List Byte} (h₁ : Q₁.length = params.n) (h₂ : Q₂.length = params.n) (hne : Q₁ ≠ Q₂) :
     ∃ i : Fin params.chains,
-      (lmotsMsgWithChecksum params Q₁ h₁ i).val > (lmotsMsgWithChecksum params Q₂ h₂ i).val := by
-  refine checksum_vectors_exists_gt ?_
-    (sum_lmotsChecksumDigits params Q₁ h₁) (sum_lmotsChecksumDigits params Q₂ h₂)
+      (lmotsMsgWithChecksum params Q₂ h₂ i).val < (lmotsMsgWithChecksum params Q₁ h₁ i).val := by
+  refine exists_append_lt_of_checksum ?_
+    (sum_lmotsChecksumDigits params h₁) (sum_lmotsChecksumDigits params h₂)
   intro h
   exact hne (base2b_injective_of_mul_eq (h₁.trans h₂.symm)
-    (by rw [params.u_mul_w, h₁]) _ _ h)
+    (by rw [params.u_mul_w, h₁]) h)
 
 /-- RFC 8554 Algorithm 3 randomized message hash
 `Q = H(I || u32str(q) || D_MESG || C || msg)`. -/
@@ -407,13 +407,13 @@ message digest `Q` (RFC 8554 Algorithm 4b). -/
 `FixedBytes.ofListExact`. -/
 theorem lmotsReconstructEndsOfDigest_ofListExact (spec : LMOTSHashSpec)
     (params : LMOTSParams) (ident : List Byte) (q : Fin (2 ^ 32))
-    (ys : Fin params.chains → List Byte) (Q : List Byte) (hQ : Q.length = params.n) :
+    (ys : Fin params.chains → List Byte) {Q : List Byte} (hQ : Q.length = params.n) :
     lmotsReconstructEndsOfDigest spec params ident q ys (FixedBytes.ofListExact Q hQ).toList
         (FixedBytes.length_toList _) =
       lmotsReconstructEndsOfDigest spec params ident q ys Q hQ := by
   funext i
   have hdig := congrArg (fun f => (f i).val)
-    (lmotsMsgWithChecksum_ofListExact params Q hQ (FixedBytes.length_toList _))
+    (lmotsMsgWithChecksum_ofListExact params hQ (FixedBytes.length_toList _))
   exact lmotsChain_congr_args spec ident q _ rfl hdig
     (congrArg (params.base - 1 - ·) hdig) _ _
 
@@ -752,10 +752,10 @@ private theorem fixedBytes_ofListExact_eq_iff {n : ℕ} {a b : List Byte}
   ⟨fun h => by simpa only [FixedBytes.toList_ofListExact] using congrArg FixedBytes.toList h,
    fun h => FixedBytes.toList_injective (by simp only [FixedBytes.toList_ofListExact, h])⟩
 
-private theorem lmotsExtractCollision_wins_of_collision_case (spec : LMOTSHashSpec)
-    (params : LMOTSParams) (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32))
-    (sk : Fin params.chains → FixedBytes params.n) (C₁ : FixedBytes params.n)
-    (m₁ mStar : List Byte) (σStar : LMOTSFixedSig params) (hne : mStar ≠ m₁)
+private theorem lmotsExtractCollision_wins_of_collision_case {spec : LMOTSHashSpec}
+    {params : LMOTSParams} {hspec : spec.n = params.n} {ident : List Byte} {q : Fin (2 ^ 32)}
+    {sk : Fin params.chains → FixedBytes params.n} (C₁ : FixedBytes params.n)
+    {m₁ mStar : List Byte} {σStar : LMOTSFixedSig params} (hne : mStar ≠ m₁)
     (hver : lmotsVerify spec params hspec ident q
       (lmotsGenPKFixed spec params hspec ident q sk).toList mStar σStar.toByteSig = true)
     (hcase :
@@ -823,10 +823,10 @@ private theorem lmotsExtractCollision_wins_of_collision_case (spec : LMOTSHashSp
         simp only [endsForged, endsHonest, lmotsReconstructEnds, lmotsReconstructEndsOfDigest,
           lmotsChainEnds, LMOTSFixedSig.toByteSig, toByteListVec, lmotsChain_eq_iterChain] at hEndI
         obtain ⟨t, xt, yt, hlo, hhi, hfc, _, _, hdiff, hstep⟩ :=
-          findIterChainCollision_spec step d₁ (params.base - 1 - d₁)
+          findIterChainCollision_spec
             (by simpa only [lmotsSignFixed, toList_lmotsChainFixed, lmotsChain_eq_iterChain]
               using hdiv)
-            (iterChain_same_end step (Nat.le_of_lt hlt) (by omega) hEndI)
+            (iterChain_same_end (Nat.le_of_lt hlt) (Nat.le_sub_one_of_lt hd₁_lt) hEndI)
         have ht8 : t < 2 ^ 8 := by have := params.base_le_256; omega
         have hEnds' : ¬ lmotsReconstructEndsOfDigest spec params ident q (toByteListVec σStar.y)
             (lmotsMessageHash spec ident q σStar.c.toList mStar)
@@ -856,7 +856,7 @@ private def lmotsInvHit (spec : LMOTSHashSpec) (params : LMOTSParams) (hspec : s
       (zeroFixedBytes params.n).toList = target)
 
 private theorem eval_lmotsChainInversionGame_lmotsChainInverter (spec : LMOTSHashSpec)
-    (params : LMOTSParams) (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32))
+    {params : LMOTSParams} (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32))
     {State : Type} (A : LMOTSOneTimeForger params State) :
     letI : Nonempty (Fin params.chains) := ⟨⟨0, params.chains_pos⟩⟩
     letI : Nonempty (Fin (params.base - 1)) := ⟨⟨0, params.base_sub_one_pos⟩⟩
@@ -887,7 +887,7 @@ private theorem eval_lmotsChainInversionGame_lmotsChainInverter (spec : LMOTSHas
   pmf_hoist (PMF.uniformOfFintype (Fin (params.base - 1)))
   pmf_hoist (PMF.uniformOfFintype (Fin params.chains))
   simp only [PMF.bind_bind]
-  refine eval_uniform_pair_sampleVec_update _ _ fun i k sk₀ otherSK => ?_
+  refine eval_uniform_pair_sampleVec_update fun i k sk₀ otherSK => ?_
   set sk := Function.update otherSK i sk₀
   set target := lmotsChainFixed spec params hspec ident q ⟨i.val, lt_trans i.isLt params.p_lt⟩
     sk₀ 0 (k.val + 1) (params.chain_bound (by omega))
@@ -934,7 +934,7 @@ private theorem eval_lmotsChainInversionGame_lmotsChainInverter (spec : LMOTSHas
 forging probability is bounded by `p * (2^w - 1)` times the chain-step inversion probability of
 `lmotsChainInverter A` plus the plain collision-resistance (`CR`) probability of
 `lmotsCollisionFinder A`. -/
-theorem lmots_oneTime_eufCma_bound (spec : LMOTSHashSpec) (params : LMOTSParams)
+theorem lmots_oneTime_eufCma_bound (spec : LMOTSHashSpec) {params : LMOTSParams}
     (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32)) {State : Type}
     (A : LMOTSOneTimeForger params State) :
     Game.succProbability (lmotsOneTimeEufCmaGame spec params hspec ident q A) ≤
@@ -959,15 +959,15 @@ theorem lmots_oneTime_eufCma_bound (spec : LMOTSHashSpec) (params : LMOTSParams)
   set Q₁ := lmotsMessageHash spec ident q C₁.toList m₁
   set QStar := lmotsMessageHash spec ident q σStar.c.toList mStar
   by_cases hQ : QStar = Q₁
-  · exact Or.inr (decide_eq_true (lmotsExtractCollision_wins_of_collision_case spec params hspec
-      ident q sk C₁ m₁ mStar σStar hwin.1 hwin.2 (Or.inl hQ)))
+  · exact Or.inr (decide_eq_true
+      (lmotsExtractCollision_wins_of_collision_case C₁ hwin.1 hwin.2 (Or.inl hQ)))
   · by_cases hEnds : lmotsReconstructEnds spec params hspec ident q σStar.toByteSig mStar ≠
         lmotsChainEnds spec params ident q (toByteListVec sk)
-    · exact Or.inr (decide_eq_true (lmotsExtractCollision_wins_of_collision_case spec params hspec
-        ident q sk C₁ m₁ mStar σStar hwin.1 hwin.2 (Or.inr (Or.inl hEnds))))
-    · obtain ⟨i₀, hfind, hlt₀⟩ := firstBackwardsDigit_isSome (lmots_msgWithChecksum_exists_gt
-        params ((lmotsMessageHash_length ..).trans hspec)
-        ((lmotsMessageHash_length ..).trans hspec) (Ne.symm hQ))
+    · exact Or.inr (decide_eq_true
+        (lmotsExtractCollision_wins_of_collision_case C₁ hwin.1 hwin.2 (Or.inr (Or.inl hEnds))))
+    · obtain ⟨i₀, hfind, hlt₀⟩ := exists_firstBackwardsDigit_eq_some
+        (exists_lmotsMsgWithChecksum_lt params ((lmotsMessageHash_length ..).trans hspec)
+          ((lmotsMessageHash_length ..).trans hspec) (Ne.symm hQ))
       set d₁ := (lmotsMsgWithChecksum params Q₁ ((lmotsMessageHash_length ..).trans hspec) i₀).val
       set dStar :=
         (lmotsMsgWithChecksum params QStar ((lmotsMessageHash_length ..).trans hspec) i₀).val
@@ -978,8 +978,7 @@ theorem lmots_oneTime_eufCma_bound (spec : LMOTSHashSpec) (params : LMOTSParams)
           (σStar.y i₀).toList dStar (d₁ - dStar) (params.chain_bound (by omega)) =
           ((lmotsSignFixed spec params hspec ident q sk C₁ m₁).y i₀).toList
       · refine Or.inl ⟨i₀, ⟨d₁ - 1, by omega⟩, by change d₁ = d₁ - 1 + 1; omega, ?_⟩
-        have hstep := iterChain_step_of_eq (extendStep (lmotsChainStep spec ident q
-          ⟨i₀.val, lt_trans i₀.isLt params.p_lt⟩)) hlt₀'
+        have hstep := iterChain_step_of_eq hlt₀'
           (by simpa only [lmotsChain_eq_iterChain, lmotsSignFixed, toList_lmotsChainFixed, d₁, Q₁]
             using heq)
         have hle : (lmotsMsgWithChecksum params (lmotsMessageHash spec ident q σStar.c.toList mStar)
@@ -987,8 +986,8 @@ theorem lmots_oneTime_eufCma_bound (spec : LMOTSHashSpec) (params : LMOTSParams)
         simp only [lmotsInvHit, hle, ↓reduceDIte, decide_eq_true_eq, lmotsChain_eq_iterChain]
         simpa only [d₁, dStar, Q₁, QStar,
           extendStep_of_lt _ (params.chain_bound (x := d₁ - 1) (by omega))] using hstep
-      · exact Or.inr (decide_eq_true (lmotsExtractCollision_wins_of_collision_case spec params hspec
-          ident q sk C₁ m₁ mStar σStar hwin.1 hwin.2 (Or.inr (Or.inr ⟨i₀, hfind, hlt₀, heq⟩))))
+      · exact Or.inr (decide_eq_true (lmotsExtractCollision_wins_of_collision_case C₁ hwin.1 hwin.2
+          (Or.inr (Or.inr ⟨i₀, hfind, hlt₀, heq⟩))))
 
 /-- `lmotsMessageHash` wrapped into `FixedBytes params.n` is polynomial-time computable in
 `(C, msg)` whenever `spec.h` is polynomial-time computable on arbitrary byte strings. -/
@@ -1049,14 +1048,14 @@ theorem computableInPolyTime_lmotsSignFixed (spec : LMOTSHashSpec) (params : LMO
       simp only [Function.comp_def, lmotsSignFixed]
       refine LMOTSFixedSig.ext rfl (funext fun i => ?_)
       have hdig := congrArg (fun f => (f i).val) (lmotsMsgWithChecksum_ofListExact params
-        (lmotsMessageHash spec ident q p.1.2.toList p.2)
-        ((lmotsMessageHash_length ..).trans hspec) (FixedBytes.length_toList _))
+        ((lmotsMessageHash_length spec ident q p.1.2.toList p.2).trans hspec)
+        (FixedBytes.length_toList _))
       exact lmotsChainFixed_congr_args spec params hspec ident q _ (p.1.1 i) rfl hdig.symm _ _)
 
 /-- **Fixed-parameter strict-PPT efficiency certificate for `lmotsChainInverter`**: requires
 `spec.h` polytime on arbitrary `List Byte` messages (`hH`) and `A.IsPPT`. For fixed `params`,
 fixed-size chain/public-key maps use `ComputableInPolyTime.of_finite` (non-uniform in `params`). -/
-theorem isPPTOn_lmotsChainInverter (spec : LMOTSHashSpec) (params : LMOTSParams)
+theorem isPPTOn_lmotsChainInverter (spec : LMOTSHashSpec) {params : LMOTSParams}
     (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32)) {State : Type}
     {encState : State ↪ List Bool}
     (hH : ComputableInPolyTime spec.h encByteString encByteString)
@@ -1121,7 +1120,7 @@ theorem isPPTOn_lmotsChainInverter (spec : LMOTSHashSpec) (params : LMOTSParams)
 `spec.h` polytime on arbitrary `List Byte` messages (`hH`) and `A.IsPPT`. For fixed `params`,
 fixed-size chain/public-key/extraction maps use `ComputableInPolyTime.of_finite` (non-uniform in
 `params`). -/
-theorem isPPTOn_lmotsCollisionFinder (spec : LMOTSHashSpec) (params : LMOTSParams)
+theorem isPPTOn_lmotsCollisionFinder (spec : LMOTSHashSpec) {params : LMOTSParams}
     (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32)) {State : Type}
     {encState : State ↪ List Bool}
     (hH : ComputableInPolyTime spec.h encByteString encByteString)

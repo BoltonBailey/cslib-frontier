@@ -28,8 +28,8 @@ fixed-parameter strict-PPT efficiency certificates, and a checked two-query key-
 1. **Parameters, checksum, and incomparability:** `WOTSParams` (general `n > 0`, `logW ∣ 8`,
    covering `w ∈ {4, 16}` as well as `w ∈ {2, 256}`), `wotsMsgDigits` (reusing
    `Cslib.Crypto.SLHDSA.base2b`), `wotsChecksum`, `wotsChecksumBytes`, `msgWithChecksum`, and
-   checksum incomparability (`wots_msgWithChecksum_exists_gt`,
-   `wots_msgBytesWithChecksum_exists_gt`).
+   checksum incomparability (`exists_msgWithChecksum_lt`,
+   `exists_msgBytesWithChecksum_lt`).
 2. **Keyed and bitmasked chaining and scheme completeness:** `WOTSHashSpec`, `chainStep` (reusing
    `Cslib.Crypto.xorBytes` and `encodeADRS`), `chain`, `wotsGenPK`,
    `wotsSign`, `wotsPKFromSig`, `wotsVerify`, and honest completeness (`wotsVerify_wotsSign`).
@@ -132,7 +132,8 @@ theorem w_sub_one_pos (p : WOTSParams) : 0 < p.w - 1 := by
 /-- Left-shift bit padding for the checksum (`8 * csumBytes - len₂ * logW`, RFC 8391 §3.1.4). -/
 @[expose] def csumShift (p : WOTSParams) : ℕ := 8 * p.csumBytes - p.len₂ * p.logW
 
-private theorem csumBits_eq (p : WOTSParams) : p.len₂ * p.logW + p.csumShift = 8 * p.csumBytes := by
+private theorem len₂_mul_logW_add_csumShift (p : WOTSParams) :
+    p.len₂ * p.logW + p.csumShift = 8 * p.csumBytes := by
   have hle : p.len₂ * p.logW ≤ 8 * p.csumBytes := by
     have h := (ceilDiv_le_iff_le_mul (by decide : 0 < 8)).mp (le_refl p.csumBytes)
     linarith
@@ -200,7 +201,7 @@ theorem sum_wotsChecksumDigits (params : WOTSParams) (d : Fin params.len₁ → 
   have hc : wotsChecksum params d < 2 ^ (params.len₂ * params.logW) := by
     rw [Nat.mul_comm, Nat.pow_mul]
     exact wotsChecksum_lt params d
-  exact sum_base2b_natToFixedBytesBE hc params.csumBits_eq _
+  exact sum_base2b_natToFixedBytesBE hc params.len₂_mul_logW_add_csumShift _
 
 /-- Full `len = len₁ + len₂` base-`w` digit vector `(msg || csum)` for a message digit vector
 `d`. -/
@@ -214,25 +215,25 @@ theorem sum_wotsChecksumDigits (params : WOTSParams) (d : Fin params.len₁ → 
   msgWithChecksum params (wotsMsgDigits params msg h)
 
 /-- **WOTS+ checksum incomparability (digit vectors)**: for any two distinct valid base-`w` message
-vectors `m₁ ≠ m₂`, there exists a chain position `i` where `msgWithChecksum` on `m₁` strictly
-exceeds `msgWithChecksum` on `m₂`. -/
-theorem wots_msgWithChecksum_exists_gt (params : WOTSParams)
+vectors `m₁ ≠ m₂`, there exists a chain position `i` where `msgWithChecksum` on `m₂` is strictly
+smaller than `msgWithChecksum` on `m₁`. -/
+theorem exists_msgWithChecksum_lt (params : WOTSParams)
     {m₁ m₂ : Fin params.len₁ → Fin params.w} (hne : m₁ ≠ m₂) :
     ∃ i : Fin params.len,
-      (msgWithChecksum params m₁ i).val > (msgWithChecksum params m₂ i).val :=
-  checksum_vectors_exists_gt hne
+      (msgWithChecksum params m₂ i).val < (msgWithChecksum params m₁ i).val :=
+  exists_append_lt_of_checksum hne
     (sum_wotsChecksumDigits params m₁) (sum_wotsChecksumDigits params m₂)
 
 /-- **WOTS+ checksum incomparability (byte messages)**: for any two distinct `n`-byte messages
-`m₁ ≠ m₂`, there exists a chain position `i` where `msgBytesWithChecksum` on `m₁` strictly exceeds
-`msgBytesWithChecksum` on `m₂`. -/
-theorem wots_msgBytesWithChecksum_exists_gt (params : WOTSParams)
+`m₁ ≠ m₂`, there exists a chain position `i` where `msgBytesWithChecksum` on `m₂` is strictly
+smaller than `msgBytesWithChecksum` on `m₁`. -/
+theorem exists_msgBytesWithChecksum_lt (params : WOTSParams)
     {m₁ m₂ : List Byte} (h₁ : m₁.length = params.n) (h₂ : m₂.length = params.n) (hne : m₁ ≠ m₂) :
     ∃ i : Fin params.len,
-      (msgBytesWithChecksum params m₁ h₁ i).val > (msgBytesWithChecksum params m₂ h₂ i).val := by
-  refine wots_msgWithChecksum_exists_gt params fun h => hne ?_
+      (msgBytesWithChecksum params m₂ h₂ i).val < (msgBytesWithChecksum params m₁ h₁ i).val := by
+  refine exists_msgWithChecksum_lt params fun h => hne ?_
   exact base2b_injective_of_mul_eq (h₁.trans h₂.symm)
-    (by rw [params.len₁_mul_logW, h₁]) _ _ h
+    (by rw [params.len₁_mul_logW, h₁]) h
 
 /-! ### 2. Keyed and bitmasked WOTS+ chaining, keygen, signing, verification, and completeness -/
 
@@ -379,7 +380,7 @@ theorem wotsPKFromSig_congr_msg (spec : WOTSHashSpec) (params : WOTSParams)
 /-- Reconstructing the WOTS+ public key from an honest `wotsSign` signature recovers `wotsGenPK`
 without requiring length side conditions on `seed` or `sk`. -/
 theorem wotsPKFromSig_wotsSign (spec : WOTSHashSpec) (params : WOTSParams)
-    (sk : Fin params.len → List Byte) (msg : List Byte) (hmsg : msg.length = params.n)
+    (sk : Fin params.len → List Byte) {msg : List Byte} (hmsg : msg.length = params.n)
     (seed : List Byte) (adrs : ADRS) :
     wotsPKFromSig spec params (wotsSign spec params sk msg hmsg seed adrs) msg hmsg seed adrs =
       wotsGenPK spec params sk seed adrs := by
@@ -413,7 +414,7 @@ theorem wotsVerify_wotsSign (spec : WOTSHashSpec) (params : WOTSParams) (hspec :
     (adrs : ADRS) :
     wotsVerify spec params (wotsGenPK spec params sk seed adrs) msg
       (wotsSign spec params sk msg hmsg seed adrs) seed adrs = true :=
-  wotsVerify_of_pkFromSig_eq (wotsPKFromSig_wotsSign spec params sk msg hmsg seed adrs)
+  wotsVerify_of_pkFromSig_eq (wotsPKFromSig_wotsSign spec params sk hmsg seed adrs)
     (wotsSign_length spec params hspec hsk hmsg hseed adrs)
 
 /-! ### 3. One-time EUF-CMA reduction for WOTS+ (explicit reductions + PPT witnesses) -/
@@ -657,9 +658,9 @@ queries `m₁` at height `ch.stepIdx + 1` and forges backwards on `ch.chainIdx`,
   let (mStar, σStar) ← A.forge pk seed st σ₁
   return wotsExtractTCR spec params hspec adrs seed sk m₁ mStar σStar
 
-private theorem wotsExtractTCR_wins_of_diverging (spec : WOTSHashSpec) (params : WOTSParams)
-    (hspec : spec.n = params.n) (adrs : ADRS) (seed m₁ mStar : FixedBytes params.n)
-    (sk σStar : Fin params.len → FixedBytes params.n)
+private theorem wotsExtractTCR_wins_of_diverging {spec : WOTSHashSpec} {params : WOTSParams}
+    {hspec : spec.n = params.n} {adrs : ADRS} {seed m₁ mStar : FixedBytes params.n}
+    {sk σStar : Fin params.len → FixedBytes params.n}
     (hver : wotsVerify spec params (toByteListVec (wotsGenPKFixed spec params hspec sk seed adrs))
       mStar.toList (toByteListVec σStar) seed.toList adrs = true)
     {i₀ : Fin params.len}
@@ -701,9 +702,9 @@ private theorem wotsExtractTCR_wins_of_diverging (spec : WOTSHashSpec) (params :
       iterChain step (sk i₀).toList 0 d₁ := by
     simp only [wotsSignFixed, toList_wotsChainFixed, chain_eq_iterChain, step, a, d₁]
   obtain ⟨t, xt, yt, hlo, hhi, hfc, hxt, hyt, hytNe, hytStep⟩ :=
-    findIterChainCollision_spec step d₁ (params.w - 1 - d₁)
+    findIterChainCollision_spec
       (by simpa only [chain_eq_iterChain, hxEq] using hdiv)
-      (iterChain_same_end step (Nat.le_of_lt hlt) (by omega) (by
+      (iterChain_same_end (Nat.le_of_lt hlt) (Nat.le_sub_one_of_lt hd₁_lt) (by
         simpa only [wotsPKFromSig, toByteListVec, wotsGenPKFixed, toList_wotsChainFixed,
           chain_eq_iterChain] using congrFun hver.2 i₀))
   have hytLen : yt.length = spec.n := hyt ▸
@@ -716,7 +717,7 @@ private theorem wotsExtractTCR_wins_of_diverging (spec : WOTSHashSpec) (params :
       ↓reduceDIte]
   rw [hxt, iterChain_zero_sub step _ hlo, ← chain_eq_iterChain (h := params.chain_bound (by omega))]
     at hytNe hytStep
-  simp only [step, extendStep_of_lt _ (params.chain_bound (x := t) (by omega))] at hytStep
+  simp only [extendStep_of_lt _ (params.chain_bound (x := t) (by omega))] at hytStep
   simpa only [hclaim, FixedBytes.toList_ofListExact] using ⟨hytNe, hytStep⟩
 
 private def wotsInvHit (spec : WOTSHashSpec) (params : WOTSParams) (adrs : ADRS)
@@ -738,7 +739,7 @@ private def wotsInvHit (spec : WOTSHashSpec) (params : WOTSParams) (adrs : ADRS)
         (params.chain_bound (by omega)))
 
 private theorem eval_wotsChainInversionGame_wotsChainInverter (spec : WOTSHashSpec)
-    (params : WOTSParams) (hspec : spec.n = params.n) (adrs : ADRS) {State : Type}
+    {params : WOTSParams} (hspec : spec.n = params.n) (adrs : ADRS) {State : Type}
     (A : WOTSOneTimeForger params State) :
     letI : Nonempty (Fin params.len) := ⟨⟨0, params.len_pos⟩⟩
     letI : Nonempty (Fin (params.w - 1)) := ⟨⟨0, params.w_sub_one_pos⟩⟩
@@ -768,7 +769,7 @@ private theorem eval_wotsChainInversionGame_wotsChainInverter (spec : WOTSHashSp
   pmf_hoist (PMF.uniformOfFintype (Fin (params.w - 1)))
   pmf_hoist (PMF.uniformOfFintype (Fin params.len))
   simp only [PMF.bind_bind]
-  refine eval_uniform_pair_sampleVec_update _ _ fun i k sk₀ otherSK => ?_
+  refine eval_uniform_pair_sampleVec_update fun i k sk₀ otherSK => ?_
   set sk := Function.update otherSK i sk₀
   set target := wotsChainFixed spec params hspec sk₀ 0 (k.val + 1) seed
     (wotsChainADRS params adrs i) (params.chain_bound (by omega))
@@ -804,7 +805,7 @@ private theorem eval_wotsChainInversionGame_wotsChainInverter (spec : WOTSHashSp
 the probability of forging a fresh WOTS+ signature is bounded by `len * (w - 1)` times the
 chain-step inversion probability of `wotsChainInverter A` plus the multi-target `TCR` probability
 of `wotsChainTCRFinder A`. -/
-theorem wotsPlus_oneTime_eufCma_bound (spec : WOTSHashSpec) (params : WOTSParams)
+theorem wotsPlus_oneTime_eufCma_bound (spec : WOTSHashSpec) {params : WOTSParams}
     (hspec : spec.n = params.n) (adrs : ADRS) {State : Type}
     (A : WOTSOneTimeForger params State) :
     Game.succProbability (wotsOneTimeEufCmaGame spec params hspec adrs A) ≤
@@ -826,8 +827,8 @@ theorem wotsPlus_oneTime_eufCma_bound (spec : WOTSHashSpec) (params : WOTSParams
   refine PMF.bind_pure_le_double_fin_guard_add (k := params.len) (m := params.w - 1) _ _ _ _ _ _
     fun ⟨mStar, σStar⟩ hwin => ?_
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hwin
-  obtain ⟨i₀, hfind, hlt₀⟩ := firstBackwardsDigit_isSome
-    (wots_msgBytesWithChecksum_exists_gt params (FixedBytes.length_toList m₁)
+  obtain ⟨i₀, hfind, hlt₀⟩ := exists_firstBackwardsDigit_eq_some
+    (exists_msgBytesWithChecksum_lt params (FixedBytes.length_toList m₁)
       (FixedBytes.length_toList mStar) fun h => hwin.1 (FixedBytes.toList_injective h.symm))
   set d₁ := (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).val
   set dStar := (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).val
@@ -838,17 +839,17 @@ theorem wotsPlus_oneTime_eufCma_bound (spec : WOTSHashSpec) (params : WOTSParams
   · refine Or.inl ⟨i₀, ⟨d₁ - 1, by omega⟩, by change d₁ = d₁ - 1 + 1; omega, ?_⟩
     simp only [wotsInvHit, dStar, show dStar ≤ d₁ - 1 by omega, ↓reduceDIte, decide_eq_true_eq,
       chain_eq_iterChain]
-    simpa only [d₁, dStar, extendStep_of_lt _ (params.chain_bound (x := d₁ - 1) (by omega))] using
-      iterChain_step_of_eq (extendStep (chainStep spec seed.toList (wotsChainADRS params adrs i₀)))
-        hlt₀ (by simpa only [chain_eq_iterChain, wotsSignFixed, toList_wotsChainFixed] using heq)
-  · exact Or.inr (decide_eq_true (wotsExtractTCR_wins_of_diverging spec params hspec adrs seed
-      m₁ mStar sk σStar hwin.2 hfind hlt₀ heq))
+    have hstep := iterChain_step_of_eq hlt₀
+      (by simpa only [chain_eq_iterChain, wotsSignFixed, toList_wotsChainFixed] using heq)
+    rw [extendStep_of_lt _ (params.chain_bound (by omega))] at hstep
+    simpa only [d₁, dStar] using hstep
+  · exact Or.inr (decide_eq_true (wotsExtractTCR_wins_of_diverging hwin.2 hfind hlt₀ heq))
 
 /-- **Fixed-parameter strict-PPT efficiency certificate for `wotsChainInverter`**.
 For fixed `params`, the finite-domain WOTS+ chaining, public-key, and signing maps are certified
 via `ComputableInPolyTime.of_finite` (lookup-table / non-uniform in `params`), combined with the
 adversary's uniform strict-PPT certificate `hA`. -/
-theorem isPPTOn_wotsChainInverter (spec : WOTSHashSpec) (params : WOTSParams)
+theorem isPPTOn_wotsChainInverter (spec : WOTSHashSpec) {params : WOTSParams}
     (hspec : spec.n = params.n) (adrs : ADRS) {State : Type} {encState : State ↪ List Bool}
     {A : WOTSOneTimeForger params State} (hA : A.IsPPT encState) :
     IsPPTOn (encWOTSInversionChallenge params) (encFixedBytes params.n)
@@ -902,7 +903,7 @@ theorem isPPTOn_wotsChainInverter (spec : WOTSHashSpec) (params : WOTSParams)
 For fixed `params`, the finite-domain WOTS+ keygen, signing, and collision-extraction maps are
 certified via `ComputableInPolyTime.of_finite` (non-uniform in `params`), combined with the
 adversary's uniform strict-PPT certificate `hA`. -/
-theorem isPPTOn_wotsChainTCRFinder (spec : WOTSHashSpec) (params : WOTSParams)
+theorem isPPTOn_wotsChainTCRFinder (spec : WOTSHashSpec) {params : WOTSParams}
     (hspec : spec.n = params.n) (adrs : ADRS) {State : Type} {encState : State ↪ List Bool}
     {A : WOTSOneTimeForger params State} (hA : A.IsPPT encState) :
     IsPPTOn (encProd (encFixedBytes params.n) (encFixedBytesVec params.len params.n))

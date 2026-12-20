@@ -253,8 +253,8 @@ private def findPairCollision (spec : XMSSHashSpec) (seed : List Byte) (adrs : A
       else findPairCollision spec seed adrs height (idx + 1) r₁ r₂
   | _, _ => ⟨false, adrs, [], [], [], []⟩
 
-private theorem findPairCollision_spec (spec : XMSSHashSpec) {seed : List Byte}
-    (adrs : ADRS) (height idx : ℕ) {xs ys : List (List Byte)}
+private theorem findPairCollision_spec {spec : XMSSHashSpec} {seed : List Byte}
+    {adrs : ADRS} {height idx : ℕ} {xs ys : List (List Byte)}
     (hlen : xs.length = ys.length)
     (hxs : ∀ x ∈ xs, x.length = spec.n) (hys : ∀ y ∈ ys, y.length = spec.n)
     (hne : xs ≠ ys)
@@ -284,7 +284,7 @@ private theorem findPairCollision_spec (spec : XMSSHashSpec) {seed : List Byte}
       subst hx; subst hy
       have hrne : r₁ ≠ r₂ := fun hr => hne (by rw [hr])
       have hrlen : r₁.length = r₂.length := by simp at hlen; omega
-      exact findPairCollision_spec spec adrs height (idx + 1) hrlen
+      exact findPairCollision_spec hrlen
         (fun w hw => hxs w (by simp [hw])) (fun w hw => hys w (by simp [hw])) hrne hsame.2
 
 private def findLTreeLoopCollision (spec : XMSSHashSpec) (seed : List Byte) (adrs : ADRS) :
@@ -296,8 +296,8 @@ private def findLTreeLoopCollision (spec : XMSSHashSpec) (seed : List Byte) (adr
       if nx = ny then findPairCollision spec seed adrs height 0 xs ys
       else findLTreeLoopCollision spec seed adrs (height + 1) fuel nx ny
 
-private theorem findLTreeLoopCollision_spec (spec : XMSSHashSpec) {seed : List Byte}
-    (hs : seed.length = spec.n) (adrs : ADRS) (height fuel : ℕ) {xs ys : List (List Byte)}
+private theorem findLTreeLoopCollision_spec {spec : XMSSHashSpec} {seed : List Byte}
+    (hs : seed.length = spec.n) {adrs : ADRS} {height fuel : ℕ} {xs ys : List (List Byte)}
     (hpos : 0 < xs.length) (hlen : xs.length = ys.length) (hfuel : xs.length ≤ fuel + 1)
     (hxs : ∀ x ∈ xs, x.length = spec.n) (hys : ∀ y ∈ ys, y.length = spec.n)
     (hne : xs ≠ ys)
@@ -322,9 +322,9 @@ private theorem findLTreeLoopCollision_spec (spec : XMSSHashSpec) {seed : List B
       by_cases hnx : ltreePairRow spec seed adrs height 0 xs =
           ltreePairRow spec seed adrs height 0 ys
       · simp only [hnx, ↓reduceIte]
-        exact findPairCollision_spec spec adrs height 0 hlen hxs hys hne hnx
+        exact findPairCollision_spec hlen hxs hys hne hnx
       · simp only [hnx, ↓reduceIte]
-        refine ih (height + 1) ?_ ?_ ?_ (ltreePairRow_mem_length spec hs adrs height 0 hxs)
+        refine ih ?_ ?_ ?_ (ltreePairRow_mem_length spec hs adrs height 0 hxs)
           (ltreePairRow_mem_length spec hs adrs height 0 hys) hnx hsame
         · rw [ltreePairRow_length]; omega
         · rw [ltreePairRow_length, ltreePairRow_length, hlen]
@@ -334,13 +334,13 @@ private def extractLTreeCollision (spec : XMSSHashSpec) (params : WOTSParams)
     (pk₁ pk₂ : Fin params.len → List Byte) (seed : List Byte) (adrs : ADRS) : XMSSCollision :=
   findLTreeLoopCollision spec seed adrs 0 params.len (List.ofFn pk₁) (List.ofFn pk₂)
 
-private theorem extractLTreeCollision_spec (spec : XMSSHashSpec) (params : WOTSParams)
+private theorem extractLTreeCollision_spec {spec : XMSSHashSpec} {params : WOTSParams}
     {pk₁ pk₂ : Fin params.len → List Byte} {seed : List Byte}
     (hpk₁ : ∀ i, (pk₁ i).length = spec.n) (hpk₂ : ∀ i, (pk₂ i).length = spec.n)
-    (hs : seed.length = spec.n) (adrs : ADRS) (hne : pk₁ ≠ pk₂)
+    (hs : seed.length = spec.n) {adrs : ADRS} (hne : pk₁ ≠ pk₂)
     (hsame : ltree spec params pk₁ seed adrs = ltree spec params pk₂ seed adrs) :
     (extractLTreeCollision spec params pk₁ pk₂ seed adrs).wins spec seed = true :=
-  findLTreeLoopCollision_spec spec hs adrs 0 params.len (by simp [params.len_pos])
+  findLTreeLoopCollision_spec hs (by simp [params.len_pos])
     (by simp) (by simp)
     (fun x hx => by obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hx; exact hpk₁ i)
     (fun y hy => by obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hy; exact hpk₂ i)
@@ -435,12 +435,12 @@ def extractXMSSNodeCollision (spec : XMSSHashSpec) (params : XMSSParams) (seed :
 /-- **XMSS L-tree + Merkle binding**: any distinct WOTS+ public key `candPK ≠ honestPKs idx` whose
 L-tree leaf and authentication path reconstruct `xmssTreeRoot` yields a valid `randHash`
 collision. -/
-theorem extractXMSSNodeCollision_spec (spec : XMSSHashSpec) (params : XMSSParams)
+theorem extractXMSSNodeCollision_spec {spec : XMSSHashSpec} {params : XMSSParams}
     {seed : List Byte} (hs : seed.length = spec.n)
-    (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
+    {layer : Fin (2 ^ 32)} {tree : Fin (2 ^ 64)}
     {honestPKs : Fin (2 ^ params.h) → Fin params.wots.len → List Byte}
     (hhon : ∀ u i, (honestPKs u i).length = spec.n)
-    (idx : Fin (2 ^ params.h)) {candPK : Fin params.wots.len → List Byte}
+    {idx : Fin (2 ^ params.h)} {candPK : Fin params.wots.len → List Byte}
     (hcand : ∀ i, (candPK i).length = spec.n)
     {path : Fin params.h → List Byte} (hpath : ∀ l, (path l).length = spec.n)
     (hne : candPK ≠ honestPKs idx)
@@ -457,7 +457,7 @@ theorem extractXMSSNodeCollision_spec (spec : XMSSHashSpec) (params : XMSSParams
   unfold extractXMSSNodeCollision
   dsimp only
   split_ifs with hleaf
-  · exact extractLTreeCollision_spec spec params.wots hcand (hhon idx) hs _ hne hleaf
+  · exact extractLTreeCollision_spec hcand (hhon idx) hs hne hleaf
   · have hsame := hroot.trans
       (merkleNode_congr_pos params.h _ _ params.h (Nat.div_eq_of_lt idx.isLt).symm _ _
         (div_two_pow_lt idx.isLt))
@@ -604,7 +604,7 @@ theorem xmssRootFromSig_xmssTreeSig (spec : XMSSHashSpec) (params : XMSSParams)
       (xmssHonestWotsPKs spec params seed layer tree leafSKs)) idx
 
 /-- Digest-equality congruence for `xmssRootFromSig`. -/
-theorem xmssRootFromSig_congr_digest (spec : XMSSHashSpec) (params : XMSSParams)
+theorem xmssRootFromSig_congr_digest (spec : XMSSHashSpec) {params : XMSSParams}
     (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64)) (idx : Fin (2 ^ params.h))
     {d₁ d₂ : List Byte} (h₁ : d₁.length = params.wots.n) (h₂ : d₂.length = params.wots.n)
     (heq : d₁ = d₂) (tsig : ReducedXMSSSig params) (seed : List Byte) :
@@ -678,7 +678,7 @@ and advances `idx ↦ idx + 1`. -/
     none
 
 /-- **XMSS exhaustion guard**: signing fails (`none`) whenever `sk.idx ≥ 2 ^ params.h`. -/
-theorem xmssSign_exhausted (spec : XMSSHashSpec) (params : XMSSParams)
+theorem xmssSign_exhausted (spec : XMSSHashSpec) {params : XMSSParams}
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     (sk : XMSSSecretKey params) (msg : List Byte) (hexh : 2 ^ params.h ≤ sk.idx) :
     xmssSign spec params hspec layer tree sk msg = none := by
@@ -687,7 +687,7 @@ theorem xmssSign_exhausted (spec : XMSSHashSpec) (params : XMSSParams)
 
 /-- **XMSS monotonic state update**: whenever `sk.idx < 2 ^ params.h`, signing succeeds at leaf
 `idx = sk.idx` and advances `idx ↦ sk.idx + 1`. -/
-theorem xmssSign_idx_succ (spec : XMSSHashSpec) (params : XMSSParams)
+theorem xmssSign_idx_succ (spec : XMSSHashSpec) {params : XMSSParams}
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     (sk : XMSSSecretKey params) (msg : List Byte) (hq : sk.idx < 2 ^ params.h) :
     ∃ sig sk', xmssSign spec params hspec layer tree sk msg = some (sig, sk') ∧
@@ -715,7 +715,7 @@ theorem xmssSign_idx_succ (spec : XMSSHashSpec) (params : XMSSParams)
 
 /-- **XMSS honest completeness**: for every secret key with `sk.idx < 2 ^ params.h` and arbitrary
 message `msg`, `xmssSign` returns a signature accepted by `xmssVerify` under `xmssGenPK`. -/
-theorem xmssVerify_xmssSign (spec : XMSSHashSpec) (params : XMSSParams)
+theorem xmssVerify_xmssSign (spec : XMSSHashSpec) {params : XMSSParams}
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     (sk : XMSSSecretKey params) (msg : List Byte) (hq : sk.idx < 2 ^ params.h) :
     ∃ sig sk', xmssSign spec params hspec layer tree sk msg = some (sig, sk') ∧
@@ -759,7 +759,7 @@ theorem xmssVerify_xmssSign (spec : XMSSHashSpec) (params : XMSSParams)
 
 /-- For any valid hypertree index `globalIdx < 2 ^ ((extraLayers + 1) * h)`, the top-layer tree
 address is fixed to `0` (RFC 8391 Section 4.2). -/
-theorem xmssmtTreeAddr_top (params : XMSSParams) (extraLayers globalIdx : ℕ)
+theorem xmssmtTreeAddr_top (params : XMSSParams) {extraLayers globalIdx : ℕ}
     (hidx : globalIdx < 2 ^ ((extraLayers + 1) * params.h)) :
     xmssmtTreeAddr params globalIdx ⟨extraLayers, Nat.lt_succ_self _⟩ = 0 := by
   simp only [xmssmtTreeAddr, Nat.div_eq_of_lt hidx]
@@ -863,7 +863,7 @@ from `globalIdx` (RFC 8391 Algorithm 16). -/
 `globalIdx < 2 ^ ((extraLayers + 1) * params.h)`, climbing all `extraLayers + 1` layers of
 `xmssmtSign` recovers the top-level root (`tree = 0`) and passes `xmssmtVerify`. -/
 theorem xmssmtVerify_xmssmtSign (spec : XMSSHashSpec) (params : XMSSParams)
-    (hspec : spec.n = params.wots.n) (extraLayers : ℕ) (seed r : FixedBytes params.wots.n)
+    (hspec : spec.n = params.wots.n) {extraLayers : ℕ} (seed r : FixedBytes params.wots.n)
     (globalIdx : ℕ) (hidx : globalIdx < 2 ^ ((extraLayers + 1) * params.h))
     (layerSKs : Fin (extraLayers + 1) → Fin (2 ^ params.h) → Fin params.wots.len →
       FixedBytes params.wots.n)
@@ -908,7 +908,7 @@ theorem xmssmtVerify_xmssmtSign (spec : XMSSHashSpec) (params : XMSSParams)
   simp only [xmssmtVerify, hidx, hlen, and_self, ↓reduceDIte]
   have htop := hclimb extraLayers (le_refl _) _
     ((xmssMessageDigest_length spec params hspec hlen.1 hlen.2.1 globalIdx msg).trans hspec) rfl
-  rw [xmssmtTreeAddr_top params extraLayers globalIdx hidx] at htop
+  rw [xmssmtTreeAddr_top params hidx] at htop
   rw [htop]
   refine decide_eq_true ⟨fun l i => ?_, fun l j => ?_, rfl⟩
   · simp only [xmssmtSign]

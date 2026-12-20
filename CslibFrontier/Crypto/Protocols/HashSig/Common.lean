@@ -37,7 +37,7 @@ Merkle indexing from `CslibFrontier.Crypto.Primitives.MerkleIndex`):
    mutators, `encodeADRS : ADRS → List Cslib.Crypto.Byte`, exact 32-byte length
    (`encodeADRS_length`), and full injectivity / domain separation (`encodeADRS_injective`).
 3. **Shared `base_w` injectivity, checksum range, and complement-checksum incomparability**
-   (`base2b_injective_of_mul_eq`, `sum_base2b_natToFixedBytesBE`, `checksum_vectors_exists_gt`,
+   (`base2b_injective_of_mul_eq`, `sum_base2b_natToFixedBytesBE`, `exists_append_lt_of_checksum`,
    `complementChecksum_lt`).
 4. **Uniform `FixedBytes` samplers, coordinate-update invariance, and strict-PPT certificates**
    (`sampleFixedBytes`, `sampleFixedBytesVec`, `sampleFixedBytesTable`,
@@ -46,7 +46,7 @@ Merkle indexing from `CslibFrontier.Crypto.Primitives.MerkleIndex`):
 5. **Generic finite hash-chain iteration, collision finding, and backwards-digit selection**
    (`extendStep`, `iterChain`, `iterChain_add`, `iterChain_same_end`, `iterChain_step_of_eq`,
    `findIterChainCollision`, `findIterChainCollision_spec`, `firstBackwardsDigit`,
-   `firstBackwardsDigit_isSome`).
+   `exists_firstBackwardsDigit_eq_some`).
 6. **Shared game-bound lifts, uniform-pair coordinate coupling, and sequential stateful signing
    loops** (`succProbability_le_natMul_add`, `succProbability_le_add_sum`,
    `eval_uniform_pair_sampleVec_update`, `runSeqRounds`, `eval_runSeqRounds_add`,
@@ -261,7 +261,7 @@ private theorem binaryValue_take_drop_mul (bits : List Bool) (b k : ℕ)
 `outLen * b = 8 * xs.length`. -/
 theorem base2b_injective_of_mul_eq {b outLen : ℕ} {xs ys : List Byte}
     (hlen : xs.length = ys.length) (hmul : outLen * b = 8 * xs.length)
-    (hx : SLHDSA.Base2bInput xs b outLen) (hy : SLHDSA.Base2bInput ys b outLen)
+    {hx : SLHDSA.Base2bInput xs b outLen} {hy : SLHDSA.Base2bInput ys b outLen}
     (heq : SLHDSA.base2b xs b outLen hx = SLHDSA.base2b ys b outLen hy) : xs = ys := by
   refine bytesToBitsBE_injective ?_
   refine binaryValue_injective_of_length_eq
@@ -321,16 +321,16 @@ theorem sum_base2b_natToFixedBytesBE {b k pad numBytes c : ℕ}
 
 /-- **Complement-checksum incomparability**: for any two distinct base-`w` message digit vectors
 `m₁ ≠ m₂` whose checksum digit vectors `c₁, c₂` represent `∑ (w - 1 - m_i)` in base `w`, there
-exists a combined coordinate `k : Fin (len₁ + len₂)` where the first vector strictly exceeds the
-second. -/
-theorem checksum_vectors_exists_gt {w len₁ len₂ : ℕ}
+exists a combined coordinate `k : Fin (len₁ + len₂)` where the second vector is strictly smaller
+than the first. -/
+theorem exists_append_lt_of_checksum {w len₁ len₂ : ℕ}
     {m₁ m₂ : Fin len₁ → Fin w} {c₁ c₂ : Fin len₂ → Fin w} (hne : m₁ ≠ m₂)
     (hc₁ : ∑ j : Fin len₂, (c₁ j).val * w ^ (len₂ - 1 - j.val) =
       ∑ i : Fin len₁, (w - 1 - (m₁ i).val))
     (hc₂ : ∑ j : Fin len₂, (c₂ j).val * w ^ (len₂ - 1 - j.val) =
       ∑ i : Fin len₁, (w - 1 - (m₂ i).val)) :
-    ∃ k : Fin (len₁ + len₂), (Fin.append m₁ c₁ k).val > (Fin.append m₂ c₂ k).val := by
-  by_cases hmsg : ∃ i : Fin len₁, (m₁ i).val > (m₂ i).val
+    ∃ k : Fin (len₁ + len₂), (Fin.append m₂ c₂ k).val < (Fin.append m₁ c₁ k).val := by
+  by_cases hmsg : ∃ i : Fin len₁, (m₂ i).val < (m₁ i).val
   · obtain ⟨i, hi⟩ := hmsg
     exact ⟨Fin.castAdd len₂ i, by simpa only [Fin.append_left] using hi⟩
   · push Not at hmsg
@@ -401,7 +401,7 @@ theorem computableInPolyTime_fixedBytes_toList (n : ℕ) :
   OracleComp.replicateFin k (sampleFixedBytes n)
 
 /-- Coordinate-update invariance specialized to `sampleFixedBytesVec`. -/
-theorem eval_sampleFixedBytesVec_update (k n : ℕ) (i : Fin k) :
+theorem eval_sampleFixedBytesVec_update {k : ℕ} (n : ℕ) (i : Fin k) :
     ProbComp.eval (do
       let middle ← sampleFixedBytes n
       let v ← sampleFixedBytesVec k n
@@ -450,7 +450,7 @@ abbrev encFixedBytesTable (m k n : ℕ) : (Fin m → Fin k → FixedBytes n) ↪
   OracleComp.replicateFin m (sampleFixedBytesVec k n)
 
 /-- Coordinate-update invariance specialized to `sampleFixedBytesTable`. -/
-theorem eval_sampleFixedBytesTable_update (m k n : ℕ) (u : Fin m) :
+theorem eval_sampleFixedBytesTable_update {m : ℕ} (k n : ℕ) (u : Fin m) :
     ProbComp.eval (do
       let skU ← sampleFixedBytesVec k n
       let other ← sampleFixedBytesTable m k n
@@ -544,7 +544,7 @@ private theorem iterChain_shift_one {α : Type*} (step : ℕ → α → α) (x :
 /-- Shared chain-splitting identity: if a forged chain starting at `dStar` reaches the same
 endpoint at `bound` as an honest chain starting at `0`, then advancing both to `d₁`
 (`dStar ≤ d₁ ≤ bound`) leaves two values whose remaining `bound - d₁` steps agree. -/
-theorem iterChain_same_end {α : Type*} (step : ℕ → α → α) {x y : α} {dStar d₁ bound : ℕ}
+theorem iterChain_same_end {α : Type*} {step : ℕ → α → α} {x y : α} {dStar d₁ bound : ℕ}
     (hlt : dStar ≤ d₁) (hd₁ : d₁ ≤ bound)
     (hend : iterChain step y dStar (bound - dStar) = iterChain step x 0 bound) :
     iterChain step (iterChain step y dStar (d₁ - dStar)) d₁ (bound - d₁) =
@@ -559,7 +559,7 @@ theorem iterChain_same_end {α : Type*} (step : ℕ → α → α) {x y : α} {d
 
 /-- Shared one-step inversion identity: if `y` at height `dStar < d₁` chains forward to `x` at
 height `d₁`, then advancing `y` to height `d₁ - 1` yields a preimage under `step (d₁ - 1)`. -/
-theorem iterChain_step_of_eq {α : Type*} (step : ℕ → α → α) {x y : α} {dStar d₁ : ℕ}
+theorem iterChain_step_of_eq {α : Type*} {step : ℕ → α → α} {x y : α} {dStar d₁ : ℕ}
     (hlt : dStar < d₁)
     (heq : iterChain step y dStar (d₁ - dStar) = iterChain step x 0 d₁) :
     step (d₁ - 1) (iterChain step y dStar (d₁ - 1 - dStar)) =
@@ -584,8 +584,8 @@ the same next node under `step t`. -/
 /-- Specification of `findIterChainCollision`: any two distinct starts reaching the same endpoint
 after `steps` steps contain a colliding step `(t, xt, yt)` where `xt` and `yt` are the intermediate
 nodes at step `t`, `yt ≠ xt`, and `step t yt = step t xt`. -/
-theorem findIterChainCollision_spec {α : Type*} [DecidableEq α] (step : ℕ → α → α)
-    {x y : α} (start steps : ℕ) (hne : y ≠ x)
+theorem findIterChainCollision_spec {α : Type*} [DecidableEq α] {step : ℕ → α → α}
+    {x y : α} {start steps : ℕ} (hne : y ≠ x)
     (heq : iterChain step y start steps = iterChain step x start steps) :
     ∃ t xt yt, start ≤ t ∧ t < start + steps ∧
       findIterChainCollision step x y start steps = some (t, xt, yt) ∧
@@ -602,7 +602,7 @@ theorem findIterChainCollision_spec {α : Type*} [DecidableEq α] (step : ℕ �
       have heqNext : iterChain step (step start y) (start + 1) s =
           iterChain step (step start x) (start + 1) s := by
         rwa [iterChain_shift_one, iterChain_shift_one]
-      obtain ⟨t, xt, yt, hlo, hhi, hfc, hxt, hyt, hdiff, hstep⟩ := ih (start + 1) hneNext heqNext
+      obtain ⟨t, xt, yt, hlo, hhi, hfc, hxt, hyt, hdiff, hstep⟩ := ih hneNext heqNext
       have hsub : t - start = (t - (start + 1)) + 1 := by omega
       refine ⟨t, xt, yt, by omega, by omega, by simp [hnow, hfc], ?_, ?_, hdiff, hstep⟩
       · simpa only [← hsub] using hxt.trans (iterChain_shift_one step x start (t - (start + 1)))
@@ -612,10 +612,10 @@ theorem findIterChainCollision_spec {α : Type*} [DecidableEq α] (step : ℕ �
 @[expose] def firstBackwardsDigit {k base : ℕ} (d₁ dStar : Fin k → Fin base) : Option (Fin k) :=
   (List.finRange k).find? fun i => decide ((dStar i).val < (d₁ i).val)
 
-/-- Whenever `d₁` strictly exceeds `dStar` at some coordinate, `firstBackwardsDigit d₁ dStar`
-returns some coordinate `i` with `(dStar i).val < (d₁ i).val`. -/
-theorem firstBackwardsDigit_isSome {k base : ℕ} {d₁ dStar : Fin k → Fin base}
-    (hex : ∃ i : Fin k, (d₁ i).val > (dStar i).val) :
+/-- Whenever `dStar` is strictly smaller than `d₁` at some coordinate,
+`firstBackwardsDigit d₁ dStar` returns some coordinate `i` with `(dStar i).val < (d₁ i).val`. -/
+theorem exists_firstBackwardsDigit_eq_some {k base : ℕ} {d₁ dStar : Fin k → Fin base}
+    (hex : ∃ i : Fin k, (dStar i).val < (d₁ i).val) :
     ∃ i : Fin k, firstBackwardsDigit d₁ dStar = some i ∧ (dStar i).val < (d₁ i).val := by
   obtain ⟨i₀, hi₀⟩ := hex
   cases hf : firstBackwardsDigit d₁ dStar with
@@ -653,8 +653,8 @@ theorem succProbability_le_add_sum {ι : Type*} [Fintype ι] {g₁ g₂ : Game} 
 `sampleFixedBytesVec k n`. -/
 theorem eval_uniform_pair_sampleVec_update {α : Type} {k m n : ℕ}
     [Nonempty (Fin k)] [Nonempty (Fin m)]
-    (f : Fin k → Fin m → FixedBytes n → (Fin k → FixedBytes n) → PMF α)
-    (g : (Fin k → FixedBytes n) → Fin k → Fin m → PMF α)
+    {f : Fin k → Fin m → FixedBytes n → (Fin k → FixedBytes n) → PMF α}
+    {g : (Fin k → FixedBytes n) → Fin k → Fin m → PMF α}
     (h : ∀ i k₀ sk₀ otherSK, f i k₀ sk₀ otherSK = g (Function.update otherSK i sk₀) i k₀) :
     ((PMF.uniformOfFintype (Fin k)).bind fun i =>
       (PMF.uniformOfFintype (Fin m)).bind fun k₀ =>
@@ -665,7 +665,7 @@ theorem eval_uniform_pair_sampleVec_update {α : Type} {k m n : ℕ}
           (ProbComp.eval (sampleFixedBytesVec k n)).bind fun sk => g sk i k₀) := by
   refine PMF.bind_congr_on_support _ _ _ fun i _ =>
     PMF.bind_congr_on_support _ _ _ fun k₀ _ => ?_
-  conv_rhs => rw [← eval_sampleFixedBytesVec_update k n i]
+  conv_rhs => rw [← eval_sampleFixedBytesVec_update n i]
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   exact PMF.bind_congr_on_support _ _ _ fun sk₀ _ =>
     PMF.bind_congr_on_support _ _ _ fun otherSK _ => h i k₀ sk₀ otherSK
@@ -702,7 +702,7 @@ theorem eval_runSeqRounds_add {N : ℕ} {State Msg Log : Type}
 /-- Split `q` sequential signing rounds starting at `0` around leaf `u < q`. -/
 theorem eval_runSeqRounds_split_at {N : ℕ} {State Msg Log : Type}
     (body : Fin N → State → ProbComp (State × Msg)) (upd : Fin N → Msg → Log → Log)
-    (q : ℕ) (hq : q ≤ N) (u : Fin N) (hu : u.val < q) (st₀ : State) (log₀ : Log) :
+    {q : ℕ} (hq : q ≤ N) {u : Fin N} (hu : u.val < q) (st₀ : State) (log₀ : Log) :
     ProbComp.eval (runSeqRounds body upd 0 q (by omega) st₀ log₀) =
       ProbComp.eval (do
         let (stU, logU) ← runSeqRounds body upd 0 u.val (by omega) st₀ log₀
@@ -804,7 +804,7 @@ theorem eval_runSeqRounds_le_leaf {N : ℕ} {State Msg Log Out : Type}
         (ProbComp.eval (finish p.1)).bind fun r => PMF.pure (HitUnq r)) true := by
   by_cases hu : u.val < q
   · simp only [hu, ↓reduceDIte]
-    rw [eval_runSeqRounds_split_at body upd q hq u hu st₀ log₀]
+    rw [eval_runSeqRounds_split_at body upd hq hu st₀ log₀]
     simp only [ProbComp.eval_bind, PMF.bind_bind]
     refine PMF.bind_apply_mono_on_support _ _ fun ⟨stU, logU⟩ _ =>
       PMF.bind_apply_mono_on_support _ _ fun ⟨stNext, msgU⟩ _ => ?_
