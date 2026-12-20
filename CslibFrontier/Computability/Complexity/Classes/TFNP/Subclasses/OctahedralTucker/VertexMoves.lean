@@ -155,28 +155,9 @@ coordinate and flipping existing signs when `posAlt = false`. -/
 theorem swapVertex_m (v : TuckerVertex n) {r : ℕ} (hr : r < v.m) :
     (swapVertex v hr).m = v.m := rfl
 
-private lemma swapVertex_perm_val (v : TuckerVertex n) {r : ℕ} (hr : r < v.m)
-    {i : ℕ} (hi1 : i < (swapVertex v hr).m + 1) (hi2 : i < v.m + 1) :
-    ((swapVertex v hr).perm ⟨i, hi1⟩).val =
-      (v.perm (Equiv.swap ⟨r, by omega⟩ ⟨r + 1, by omega⟩ ⟨i, hi2⟩)).val :=
-  rfl
-
 @[simp]
 theorem flipVertex_m (v : TuckerVertex n)
     (hne : v.perm (Fin.last v.m) ≠ Fin.last v.m) : (flipVertex v hne).m = v.m := rfl
-
-private lemma flipVertex_sgn_apply (v : TuckerVertex n)
-    (hne : v.perm (Fin.last v.m) ≠ Fin.last v.m)
-    {i : ℕ} (hi1 : i < (flipVertex v hne).m + 1) (hi2 : i < v.m + 1) :
-    (flipVertex v hne).sgn ⟨i, hi1⟩ =
-      if (⟨i, hi2⟩ : Fin (v.m + 1)) = v.perm (Fin.last v.m) then
-        !(v.sgn (v.perm (Fin.last v.m)))
-      else v.sgn ⟨i, hi2⟩ := by
-  change Function.update v.sgn (v.perm (Fin.last v.m)) (!(v.sgn (v.perm (Fin.last v.m))))
-      ⟨i, hi2⟩ = _
-  by_cases heq : (⟨i, hi2⟩ : Fin (v.m + 1)) = v.perm (Fin.last v.m)
-  · simp only [heq, Function.update_self, ↓reduceIte]
-  · simp only [Function.update_of_ne heq, heq, ↓reduceIte]
 
 @[simp]
 theorem downVertex_m (v : TuckerVertex n) (hm : 1 ≤ v.m)
@@ -270,30 +251,21 @@ private lemma upVertex_perm_symm_val (v : TuckerVertex n) (hlt : v.m + 1 < n)
 theorem swapVertex_swapVertex (v : TuckerVertex n) {r : ℕ} (hr : r < v.m) :
     swapVertex (swapVertex v hr) hr = v := by
   refine tuckerVertex_ext rfl (fun i hi1 _ => ?_) (fun _ _ _ => rfl)
-  have hi_v : i < v.m + 1 := hi1
   change (v.perm (Equiv.swap ⟨r, by omega⟩ ⟨r + 1, by omega⟩
-    (Equiv.swap ⟨r, by omega⟩ ⟨r + 1, by omega⟩ ⟨i, hi_v⟩))).val = (v.perm ⟨i, hi_v⟩).val
-  refine congrArg Fin.val (congrArg v.perm ?_)
-  by_cases h1 : (⟨i, hi_v⟩ : Fin (v.m + 1)) = ⟨r, by omega⟩
-  · rw [h1, Equiv.swap_apply_left, Equiv.swap_apply_right]
-  · by_cases h2 : (⟨i, hi_v⟩ : Fin (v.m + 1)) = ⟨r + 1, by omega⟩
-    · rw [h2, Equiv.swap_apply_right, Equiv.swap_apply_left]
-    · rw [Equiv.swap_apply_of_ne_of_ne h1 h2, Equiv.swap_apply_of_ne_of_ne h1 h2]
+    (Equiv.swap ⟨r, by omega⟩ ⟨r + 1, by omega⟩ ⟨i, hi1⟩))).val = (v.perm ⟨i, hi1⟩).val
+  rw [Equiv.swap_apply_self]
 
 theorem flipVertex_flipVertex (v : TuckerVertex n)
     (hne : v.perm (Fin.last v.m) ≠ Fin.last v.m) :
     flipVertex (flipVertex v hne) hne = v := by
   refine tuckerVertex_ext rfl (fun _ _ _ => rfl) (fun i hi1 _ => ?_)
-  have hi_v : i < v.m + 1 := hi1
   change Function.update
       (Function.update v.sgn (v.perm (Fin.last v.m)) (!(v.sgn (v.perm (Fin.last v.m)))))
       (v.perm (Fin.last v.m))
       (!(Function.update v.sgn (v.perm (Fin.last v.m)) (!(v.sgn (v.perm (Fin.last v.m))))
         (v.perm (Fin.last v.m))))
-      ⟨i, hi_v⟩ = v.sgn ⟨i, hi_v⟩
-  by_cases hic : (⟨i, hi_v⟩ : Fin (v.m + 1)) = v.perm (Fin.last v.m)
-  · rw [hic, Function.update_self, Function.update_self, Bool.not_not]
-  · rw [Function.update_of_ne hic, Function.update_of_ne hic]
+      ⟨i, hi1⟩ = v.sgn ⟨i, hi1⟩
+  rw [Function.update_self, Function.update_idem, Bool.not_not, Function.update_eq_self]
 
 theorem upVertex_downVertex (v : TuckerVertex n) (hm : 1 ≤ v.m)
     (hlast : v.perm (Fin.last v.m) = Fin.last v.m) :
@@ -312,8 +284,7 @@ theorem upVertex_downVertex (v : TuckerVertex n) (hm : 1 ≤ v.m)
     · simp only [hil, ↓reduceDIte]
       exact downVertex_perm_val v hm hlast hil hi2
     · have hieq : i = v.m := by
-        rw [upVertex_m, downVertex_m] at hi1
-        rw [downVertex_m] at hil
+        simp only [upVertex_m, downVertex_m] at hi1 hil
         omega
       subst hieq
       simp only [hil, ↓reduceDIte]
@@ -325,13 +296,9 @@ theorem upVertex_downVertex (v : TuckerVertex n) (hm : 1 ≤ v.m)
     by_cases hil : i < (downVertex v hm hlast).m + 1
     · simp only [hil, ↓reduceDIte]
       rw [downVertex_sgn_apply v hm hlast hil hi2]
-      by_cases hs : v.sgn ⟨v.m - 1, by omega⟩ = true
-      · simp only [hs, ↓reduceIte]
-      · have hsf : v.sgn ⟨v.m - 1, by omega⟩ = false := Bool.eq_false_iff.2 hs
-        simp only [hsf, Bool.false_eq_true, ↓reduceIte, Bool.not_not]
+      cases v.sgn ⟨v.m - 1, by omega⟩ <;> simp
     · have hieq : i = v.m := by
-        rw [upVertex_m, downVertex_m] at hi1
-        rw [downVertex_m] at hil
+        simp only [upVertex_m, downVertex_m] at hi1 hil
         omega
       subst hieq
       simp only [hil, ↓reduceDIte]
@@ -343,134 +310,93 @@ theorem downVertex_upVertex (v : TuckerVertex n) (hlt : v.m + 1 < n) (posAlt : B
         rw [upVertex_m]
         omega)
       (upVertex_perm_last v hlt posAlt) = v := by
-  refine tuckerVertex_ext (by dsimp [downVertex, upVertex])
-    (fun i hi1 hi2 => ?_) (fun i hi1 hi2 => ?_)
+  refine tuckerVertex_ext rfl (fun i hi1 hi2 => ?_) (fun i hi1 hi2 => ?_)
   · have hi_up : i < (upVertex v hlt posAlt).m + 1 := by
       rw [upVertex_m]
       omega
-    change ((upVertex v hlt posAlt).perm ⟨i, hi_up⟩).val = (v.perm ⟨i, hi2⟩).val
-    rw [upVertex_perm_val v hlt posAlt hi_up]
-    have him : i < v.m + 1 := hi2
-    simp only [him, ↓reduceDIte]
+    rw [downVertex_perm_val _ _ _ hi1 hi_up, upVertex_perm_val]
+    simp only [hi2, ↓reduceDIte]
   · have hi_up : i < (upVertex v hlt posAlt).m + 1 := by
       rw [upVertex_m]
       omega
-    have h_m_up : (upVertex v hlt posAlt).m - 1 < (upVertex v hlt posAlt).m + 1 := by
-      rw [upVertex_m]
-      omega
-    change (if (upVertex v hlt posAlt).sgn ⟨(upVertex v hlt posAlt).m - 1, h_m_up⟩ then
-        (upVertex v hlt posAlt).sgn ⟨i, hi_up⟩
-      else !((upVertex v hlt posAlt).sgn ⟨i, hi_up⟩)) = v.sgn ⟨i, hi2⟩
-    rw [upVertex_sgn_apply v hlt posAlt hi_up, upVertex_sgn_apply v hlt posAlt h_m_up]
-    have him : i < v.m + 1 := hi2
-    have h_m_eq : (upVertex v hlt posAlt).m - 1 = v.m := by dsimp [upVertex]
-    have hv_lt : (upVertex v hlt posAlt).m - 1 < v.m + 1 := by
-      rw [h_m_eq]
-      omega
-    simp only [hv_lt, him, ↓reduceDIte]
-    have hlast_s : v.sgn ⟨(upVertex v hlt posAlt).m - 1, hv_lt⟩ = true := by
-      simpa [Fin.last, h_m_eq] using v.hsgn
-    rw [hlast_s]
-    by_cases hpa : posAlt = true
-    · simp only [hpa, ↓reduceIte]
-    · have hpaf : posAlt = false := Bool.eq_false_iff.2 hpa
-      simp only [hpaf, Bool.false_eq_true, ↓reduceIte, Bool.not_true, Bool.not_not]
+    rw [downVertex_sgn_apply _ _ _ hi1 hi_up, upVertex_sgn_apply, upVertex_sgn_apply]
+    have hlast_s : v.sgn ⟨v.m, by omega⟩ = true := v.hsgn
+    simp only [upVertex_m, Nat.add_sub_cancel, lt_add_one, hi2, ↓reduceDIte, hlast_s]
+    cases posAlt <;> simp only [↓reduceIte, Bool.false_eq_true, Bool.not_true, Bool.not_not]
 
 /-! ### List-level move correspondence -/
 
 private lemma swapInList_psOfPerm (v : TuckerVertex n) {r : ℕ} (hr : r < v.m) :
     swapInList (psOfPerm n v.perm) r = psOfPerm n (swapVertex v hr).perm := by
-  refine List.ext_getElem (by simp [swapInList, psOfPerm]) fun i hi _ => ?_
-  simp only [swapInList, List.length_map, List.length_range, length_psOfPerm] at hi
+  refine List.ext_getElem
+    (by simp only [swapInList, List.length_map, List.length_range, length_psOfPerm])
+    fun i hi _ => ?_
+  have hi_n : i < n := by
+    simpa only [swapInList, List.length_map, List.length_range, length_psOfPerm] using hi
+  have hr_n : r < n := lt_of_lt_of_le (by omega) v.hm
+  have hr1_n : r + 1 < n := lt_of_lt_of_le (by omega) v.hm
   unfold swapInList
   simp only [length_psOfPerm, List.getElem_map, List.getElem_range, getD_psOfPerm]
-  simp only [psOfPerm, List.getElem_map, List.getElem_range]
-  by_cases hir : i = r
-  · subst hir
-    have hr1_n : i + 1 < n := by
-      have := v.hm
-      omega
-    have hr1_m : i + 1 < v.m + 1 := by omega
-    have hr_m : i < v.m + 1 := by omega
-    have hr_m' : i < (swapVertex v hr).m + 1 := hr_m
-    simp only [beq_self_eq_true, ↓reduceIte, hr1_n, hr1_m, hr_m', ↓reduceDIte]
-    rw [swapVertex_perm_val v hr hr_m' hr_m, Equiv.swap_apply_left]
-  · have hir_b : (i == r) = false := beq_false_of_ne hir
-    simp only [hir_b, Bool.false_eq_true, ↓reduceIte]
-    by_cases hir1 : i = r + 1
-    · subst hir1
-      have hr_n : r < n := by
-        have := v.hm
-        omega
-      have hr_m : r < v.m + 1 := by omega
-      have hr1_m : r + 1 < v.m + 1 := by omega
-      have hr1_m' : r + 1 < (swapVertex v hr).m + 1 := hr1_m
-      simp only [beq_self_eq_true, ↓reduceIte, hr_n, hr_m, hr1_m', ↓reduceDIte]
-      rw [swapVertex_perm_val v hr hr1_m' hr1_m, Equiv.swap_apply_right]
-    · have hir1_b : (i == r + 1) = false := beq_false_of_ne hir1
-      simp only [hir1_b, Bool.false_eq_true, ↓reduceIte, hi, ↓reduceDIte]
-      by_cases him : i < v.m + 1
-      · have him' : i < (swapVertex v hr).m + 1 := him
-        simp only [him, him', ↓reduceDIte]
-        rw [swapVertex_perm_val v hr him' him]
-        have hne1 : (⟨i, him⟩ : Fin (v.m + 1)) ≠ ⟨r, by omega⟩ := fun h => hir (congrArg Fin.val h)
-        have hne2 : (⟨i, him⟩ : Fin (v.m + 1)) ≠ ⟨r + 1, by omega⟩ := fun h =>
-          hir1 (congrArg Fin.val h)
-        rw [Equiv.swap_apply_of_ne_of_ne hne1 hne2]
-      · have hnot' : ¬ (i < (swapVertex v hr).m + 1) := him
-        simp only [him, hnot', ↓reduceDIte]
+  simp only [psOfPerm, List.getElem_map, List.getElem_range, beq_iff_eq]
+  change _ = if h : i < v.m + 1 then
+      (v.perm (Equiv.swap ⟨r, by omega⟩ ⟨r + 1, by omega⟩ ⟨i, h⟩)).val else 0
+  by_cases h1 : i = r
+  · subst h1
+    simp only [↓reduceIte, hr1_n, show i + 1 < v.m + 1 by omega, show i < v.m + 1 by omega,
+      ↓reduceDIte, Equiv.swap_apply_left]
+  · by_cases h2 : i = r + 1
+    · subst h2
+      simp only [h1, ↓reduceIte, hr_n, show r < v.m + 1 by omega, show r + 1 < v.m + 1 by omega,
+        ↓reduceDIte, Equiv.swap_apply_right]
+    · simp only [h1, h2, ↓reduceIte, hi_n, ↓reduceDIte]
+      split_ifs with him
+      · rw [Equiv.swap_apply_of_ne_of_ne
+          (fun h => h1 (congrArg Fin.val h)) (fun h => h2 (congrArg Fin.val h))]
+      · rfl
 
 private lemma flipBitAt_sgsOfSgn (v : TuckerVertex n)
     (hne : v.perm (Fin.last v.m) ≠ Fin.last v.m) :
     flipBitAt (sgsOfSgn n v.sgn) (min n (v.perm (Fin.last v.m)).val) =
       sgsOfSgn n (flipVertex v hne).sgn := by
-  have hmin : min n (v.perm (Fin.last v.m)).val = (v.perm (Fin.last v.m)).val :=
-    Nat.min_eq_right (le_trans (Nat.le_of_lt (v.perm _).isLt) v.hm)
-  rw [hmin]
-  refine List.ext_getElem (by simp [flipBitAt, sgsOfSgn]) fun i hi _ => ?_
-  simp only [flipBitAt, List.length_map, List.length_range, length_sgsOfSgn] at hi
+  have hpm : (v.perm (Fin.last v.m)).val < v.m + 1 := (v.perm _).isLt
+  have hpn : (v.perm (Fin.last v.m)).val < n := lt_of_lt_of_le hpm v.hm
+  rw [Nat.min_eq_right hpn.le]
+  refine List.ext_getElem
+    (by simp only [flipBitAt, List.length_map, List.length_range, length_sgsOfSgn]) fun i hi _ => ?_
+  have hi_n : i < n := by
+    simpa only [flipBitAt, List.length_map, List.length_range, length_sgsOfSgn] using hi
   unfold flipBitAt
   simp only [length_sgsOfSgn, List.getElem_map, List.getElem_range, getD_sgsOfSgn]
-  simp only [sgsOfSgn, List.getElem_map, List.getElem_range]
+  simp only [sgsOfSgn, List.getElem_map, List.getElem_range, beq_iff_eq]
+  change _ = if h : i < v.m + 1 then
+      Function.update v.sgn (v.perm (Fin.last v.m)) (!(v.sgn (v.perm (Fin.last v.m)))) ⟨i, h⟩
+    else false
   by_cases hieq : i = (v.perm (Fin.last v.m)).val
-  · have hpm : (v.perm (Fin.last v.m)).val < v.m + 1 := (v.perm _).isLt
-    have hpn : (v.perm (Fin.last v.m)).val < n := lt_of_lt_of_le hpm v.hm
-    have hbeq : (i == (v.perm (Fin.last v.m)).val) = true := beq_iff_eq.mpr hieq
-    have him : i < v.m + 1 := by omega
-    have him' : i < (flipVertex v hne).m + 1 := him
-    simp only [hbeq, ↓reduceIte, hpn, hpm, him', ↓reduceDIte, Fin.eta]
-    rw [flipVertex_sgn_apply v hne him' him]
-    have hfin : (⟨i, him⟩ : Fin (v.m + 1)) = v.perm (Fin.last v.m) := Fin.ext hieq
-    simp only [hfin, ↓reduceIte]
-  · have hbeq : (i == (v.perm (Fin.last v.m)).val) = false := beq_false_of_ne hieq
-    simp only [hbeq, Bool.false_eq_true, ↓reduceIte, hi, ↓reduceDIte]
-    by_cases him : i < v.m + 1
-    · have him' : i < (flipVertex v hne).m + 1 := him
-      simp only [him, him', ↓reduceDIte]
-      rw [flipVertex_sgn_apply v hne him' him]
-      have hne_i : (⟨i, him⟩ : Fin (v.m + 1)) ≠ v.perm (Fin.last v.m) := fun h =>
-        hieq (congrArg Fin.val h)
-      simp only [hne_i, ↓reduceIte]
-    · have hnot' : ¬ (i < (flipVertex v hne).m + 1) := him
-      simp only [him, hnot', ↓reduceDIte]
+  · simp only [hieq, ↓reduceIte, hpn, hpm, ↓reduceDIte, Fin.eta, Function.update_self]
+  · simp only [hieq, ↓reduceIte, hi_n, ↓reduceDIte]
+    split_ifs with him
+    · exact (Function.update_of_ne (fun h => hieq (congrArg Fin.val h)) _ _).symm
+    · rfl
 
 private lemma downPermList_psOfPerm (v : TuckerVertex n) (hm : 1 ≤ v.m)
     (hlast : v.perm (Fin.last v.m) = Fin.last v.m) :
     downPermList n (v.m + 1) (psOfPerm n v.perm) = psOfPerm n (downVertex v hm hlast).perm := by
-  refine List.ext_getElem (by simp [downPermList, psOfPerm]) fun i hi _ => ?_
-  simp only [downPermList, List.length_map, List.length_range] at hi
+  refine List.ext_getElem
+    (by simp only [downPermList, List.length_map, List.length_range, length_psOfPerm])
+    fun i hi _ => ?_
+  have hi_n : i < n := by
+    simpa only [downPermList, List.length_map, List.length_range] using hi
   unfold downPermList
   simp only [List.getElem_map, List.getElem_range, Nat.add_sub_cancel, getD_psOfPerm,
-    hi, ↓reduceDIte]
+    hi_n, ↓reduceDIte]
   simp only [psOfPerm, List.getElem_map, List.getElem_range]
   by_cases hlt : i < v.m
   · have hdm : i < (downVertex v hm hlast).m + 1 := by
       rw [downVertex_m_add_one]
       exact hlt
-    have hvm : i < v.m + 1 := by omega
-    simp only [hlt, decide_true, ↓reduceIte, hvm, hdm, ↓reduceDIte]
-    exact (downVertex_perm_val v hm hlast hdm hvm).symm
-  · have hnot : ¬ (i < (downVertex v hm hlast).m + 1) := by
+    simp only [hlt, decide_true, ↓reduceIte, show i < v.m + 1 by omega, hdm, ↓reduceDIte]
+    exact (downVertex_perm_val v hm hlast hdm (by omega)).symm
+  · have hnot : ¬ i < (downVertex v hm hlast).m + 1 := by
       rw [downVertex_m_add_one]
       exact hlt
     simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte, hnot, ↓reduceDIte]
@@ -478,30 +404,29 @@ private lemma downPermList_psOfPerm (v : TuckerVertex n) (hm : 1 ≤ v.m)
 private lemma downSignList_sgsOfSgn (v : TuckerVertex n) (hm : 1 ≤ v.m)
     (hlast : v.perm (Fin.last v.m) = Fin.last v.m) :
     downSignList n (v.m + 1) (sgsOfSgn n v.sgn) = sgsOfSgn n (downVertex v hm hlast).sgn := by
-  refine List.ext_getElem (by simp [downSignList, sgsOfSgn]) fun i hi _ => ?_
-  simp only [downSignList, List.length_map, List.length_range] at hi
-  have hvm1_n : v.m - 1 < n := by
-    have := v.hm
-    omega
+  refine List.ext_getElem
+    (by simp only [downSignList, List.length_map, List.length_range, length_sgsOfSgn])
+    fun i hi _ => ?_
+  have hi_n : i < n := by
+    simpa only [downSignList, List.length_map, List.length_range] using hi
   have hvm1_m : v.m - 1 < v.m + 1 := by omega
+  have hvm1_n : v.m - 1 < n := lt_of_lt_of_le hvm1_m v.hm
   have hfl : v.m + 1 - 2 = v.m - 1 := by omega
   unfold downSignList
   dsimp only
-  simp only [hfl, List.getElem_map, List.getElem_range, getD_sgsOfSgn, hvm1_n, hvm1_m, hi,
+  simp only [hfl, List.getElem_map, List.getElem_range, getD_sgsOfSgn, hvm1_n, hvm1_m, hi_n,
     ↓reduceDIte, Nat.add_sub_cancel]
   simp only [sgsOfSgn, List.getElem_map, List.getElem_range]
   by_cases hlt : i < v.m
   · have hdm : i < (downVertex v hm hlast).m + 1 := by
       rw [downVertex_m_add_one]
       exact hlt
-    have hvm : i < v.m + 1 := by omega
-    simp only [hlt, decide_true, ↓reduceIte, hdm, hvm, ↓reduceDIte]
-    rw [downVertex_sgn_apply v hm hlast hdm hvm]
+    simp only [hlt, decide_true, ↓reduceIte, show i < v.m + 1 by omega, hdm, ↓reduceDIte]
+    rw [downVertex_sgn_apply v hm hlast hdm (by omega)]
     by_cases hs : v.sgn ⟨v.m - 1, hvm1_m⟩ = true
-    · simp [hs]
-    · have hsf : v.sgn ⟨v.m - 1, hvm1_m⟩ = false := Bool.eq_false_iff.2 hs
-      simp [hsf]
-  · have hnot : ¬ (i < (downVertex v hm hlast).m + 1) := by
+    · simp only [hs, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    · simp only [Bool.eq_false_iff.2 hs, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
+  · have hnot : ¬ i < (downVertex v hm hlast).m + 1 := by
       rw [downVertex_m_add_one]
       exact hlt
     simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte, hnot, ↓reduceDIte]

@@ -246,60 +246,35 @@ private lemma mem_tuckerFlagPortsBits_iff
     · refine Or.inr ?_
       simp [hlt, hor]
 
-private lemma encodeTuckerVertex_ne_flipVertex_of_sgn_eq {n : ℕ} {v u : TuckerVertex n}
-    (hne : v.perm (Fin.last v.m) ≠ Fin.last v.m) (hm : u.m = v.m)
+private lemma ne_flipVertex_of_sgn_eq {n : ℕ} {v u : TuckerVertex n}
+    (hne : v.perm (Fin.last v.m) ≠ Fin.last v.m)
     (hsgn : ∀ i (hi1 : i < u.m + 1) (hi2 : i < v.m + 1), u.sgn ⟨i, hi1⟩ = v.sgn ⟨i, hi2⟩) :
-    encodeTuckerVertex u ≠ encodeTuckerVertex (flipVertex v hne) := by
-  intro heq
-  have hsgs := congrArg (flagSigns n) heq
-  rw [flagSigns_encodeTuckerVertex, flagSigns_encodeTuckerVertex] at hsgs
-  have hpn : (v.perm (Fin.last v.m)).val < n := lt_of_lt_of_le (v.perm _).isLt v.hm
-  have hpm : (v.perm (Fin.last v.m)).val < v.m + 1 := (v.perm _).isLt
-  have hpu : (v.perm (Fin.last v.m)).val < u.m + 1 := by omega
-  have h0 := congrArg (fun l => l.getD (v.perm (Fin.last v.m)).val false) hsgs
-  rw [getD_sgsOfSgn, getD_sgsOfSgn] at h0
-  simp only [flipVertex_m, hpn, hpm, hpu, ↓reduceDIte] at h0
-  rw [hsgn _ hpu hpm] at h0
-  dsimp [flipVertex] at h0
-  simp only [Function.update_self] at h0
-  cases hs : v.sgn (v.perm (Fin.last v.m)) <;> simp [hs] at h0
+    u ≠ flipVertex v hne := by
+  rintro rfl
+  have h := hsgn (v.perm (Fin.last v.m)).val (v.perm _).isLt (v.perm _).isLt
+  simp [flipVertex] at h
 
-private lemma encodeTuckerVertex_swap_ne_swap {n : ℕ} (v : TuckerVertex n)
+private lemma swapVertex_ne_swapVertex {n : ℕ} (v : TuckerVertex n)
     {a b : ℕ} (ha : a < v.m) (hb : b < v.m) (hne : a ≠ b) :
-    encodeTuckerVertex (swapVertex v ha) ≠ encodeTuckerVertex (swapVertex v hb) := by
+    swapVertex v ha ≠ swapVertex v hb := by
   intro heq
-  have hperm := congrArg (flagPerm n) heq
-  rw [flagPerm_encodeTuckerVertex, flagPerm_encodeTuckerVertex] at hperm
-  have hget : ∀ c (hc : c < v.m + 1),
-      (Equiv.swap (⟨a, by omega⟩ : Fin (v.m + 1)) ⟨a + 1, by omega⟩ ⟨c, hc⟩).val =
-        (Equiv.swap (⟨b, by omega⟩ : Fin (v.m + 1)) ⟨b + 1, by omega⟩ ⟨c, hc⟩).val := by
-    intro c hc
-    have h0 := congrArg (fun l => l.getD c 0) hperm
-    rw [getD_psOfPerm, getD_psOfPerm] at h0
-    simp only [swapVertex_m, lt_of_lt_of_le hc v.hm, hc, ↓reduceDIte] at h0
-    dsimp [swapVertex] at h0
-    exact congrArg Fin.val (v.perm.injective (Fin.ext h0))
-  have ha_lt : a < v.m + 1 := by omega
-  have hb_lt : b < v.m + 1 := by omega
-  have hfa := hget a ha_lt
-  rw [Equiv.swap_apply_left] at hfa
-  by_cases h1 : a + 1 = b
-  · have hfb := hget b hb_lt
-    have hba : (⟨b, hb_lt⟩ : Fin (v.m + 1)) = ⟨a + 1, by omega⟩ := Fin.ext h1.symm
-    rw [hba, Equiv.swap_apply_right, ← hba, Equiv.swap_apply_left] at hfb
-    dsimp only at hfb
+  have hperm : v.perm * Equiv.swap (⟨a, by omega⟩ : Fin (v.m + 1)) ⟨a + 1, by omega⟩ =
+      v.perm * Equiv.swap ⟨b, by omega⟩ ⟨b + 1, by omega⟩ := by
+    simpa only [swapVertex, TuckerVertex.mk.injEq, heq_eq_eq, true_and, and_true] using heq
+  have hfa : a + 1 =
+      (Equiv.swap (⟨b, by omega⟩ : Fin (v.m + 1)) ⟨b + 1, by omega⟩ ⟨a, by omega⟩).val := by
+    have h0 := congrArg (fun p : Equiv.Perm (Fin (v.m + 1)) => (p ⟨a, by omega⟩).val)
+      (mul_left_cancel hperm)
+    simpa only [Equiv.swap_apply_left] using h0
+  by_cases h1 : a = b + 1
+  · have hab : (⟨a, by omega⟩ : Fin (v.m + 1)) = ⟨b + 1, by omega⟩ := Fin.ext h1
+    rw [hab, Equiv.swap_apply_right] at hfa
+    dsimp only at hfa
     omega
-  · by_cases h3 : a = b + 1
-    · have hab : (⟨a, ha_lt⟩ : Fin (v.m + 1)) = ⟨b + 1, by omega⟩ := Fin.ext h3
-      rw [hab, Equiv.swap_apply_right] at hfa
-      dsimp only at hfa
-      omega
-    · have hne1 : (⟨a, ha_lt⟩ : Fin (v.m + 1)) ≠ ⟨b, by omega⟩ := fun h => hne (congrArg Fin.val h)
-      have hne2 : (⟨a, ha_lt⟩ : Fin (v.m + 1)) ≠ ⟨b + 1, by omega⟩ := fun h =>
-        h3 (congrArg Fin.val h)
-      rw [Equiv.swap_apply_of_ne_of_ne hne1 hne2] at hfa
-      dsimp only at hfa
-      omega
+  · rw [Equiv.swap_apply_of_ne_of_ne (fun h => hne (congrArg Fin.val h))
+      (fun h => h1 (congrArg Fin.val h))] at hfa
+    dsimp only at hfa
+    omega
 
 private lemma not_mem_tuckerFlagPortsBits (w : List Bool) :
     w ∉ tuckerFlagPortsBits inst w := by
@@ -307,26 +282,15 @@ private lemma not_mem_tuckerFlagPortsBits (w : List Bool) :
   · obtain ⟨v, rfl⟩ := exists_tuckerVertex_of_isValidFlagBits hw
     rw [mem_tuckerFlagPortsBits_iff]
     rintro (⟨r, _, heq⟩ | ⟨hne, _, heq⟩ | ⟨_, _, _, heq⟩ | ⟨_, _, heq⟩)
-    · have hperm := congrArg (flagPerm (inst.dim + 2)) heq
-      rw [flagPerm_encodeTuckerVertex, flagPerm_encodeTuckerVertex] at hperm
-      have h0 := congrArg (fun l => l.getD r.val 0) hperm
-      have hr0_n : r.val < inst.dim + 2 := lt_of_lt_of_le (by omega) v.hm
-      have hr_lt : r.val < v.m + 1 := r.castSucc.isLt
-      rw [getD_psOfPerm, getD_psOfPerm] at h0
-      simp only [swapVertex_m, hr0_n, hr_lt, ↓reduceDIte] at h0
-      dsimp [swapVertex] at h0
-      change (v.perm ⟨r.val, hr_lt⟩).val =
-        (v.perm (Equiv.swap ⟨r.val, by omega⟩ ⟨r.val + 1, by omega⟩ ⟨r.val, hr_lt⟩)).val at h0
-      rw [Equiv.swap_apply_left] at h0
-      have hfin := v.perm.injective (Fin.ext h0)
-      have := congrArg Fin.val hfin
-      simp at this
-    · exact encodeTuckerVertex_ne_flipVertex_of_sgn_eq hne rfl (fun _ _ _ => rfl) heq
-    · have hm := congrArg (flagDim (inst.dim + 2)) heq
-      simp only [flagDim_encodeTuckerVertex, downVertex] at hm
+    · have hv := encodeTuckerVertex_injective heq
+      rcases v with ⟨m, hm, perm, sgn, hsgn⟩
+      simp [swapVertex] at hv
+    · exact ne_flipVertex_of_sgn_eq hne (fun _ _ _ => rfl) (encodeTuckerVertex_injective heq)
+    · have hm := congrArg TuckerVertex.m (encodeTuckerVertex_injective heq)
+      simp only [downVertex_m] at hm
       omega
-    · have hm := congrArg (flagDim (inst.dim + 2)) heq
-      simp only [flagDim_encodeTuckerVertex, upVertex] at hm
+    · have hm := congrArg TuckerVertex.m (encodeTuckerVertex_injective heq)
+      simp only [upVertex_m] at hm
       omega
   · simp [tuckerFlagPortsBits, hw]
 
@@ -349,18 +313,18 @@ private lemma tuckerRidgePort_disj {n : ℕ} (v : TuckerVertex n) {a b : ℕ}
     · exact Or.inr ⟨by omega, Or.inl ⟨h2, List.mem_singleton.1 hy⟩⟩
   rcases hcases a ha x hxa with ⟨ha', rfl⟩ | ⟨rfl, ⟨hne', rfl⟩ | ⟨hm, hlast, rfl⟩⟩ <;>
     rcases hcases b hb _ hxb with ⟨hb', hEq⟩ | ⟨hbm, ⟨hne'', hEq⟩ | ⟨hm', hlast', hEq⟩⟩
-  · exact encodeTuckerVertex_swap_ne_swap v ha' hb' hne hEq
-  · exact encodeTuckerVertex_ne_flipVertex_of_sgn_eq (u := swapVertex v ha') hne''
-      (swapVertex_m v ha') (fun _ _ _ => rfl) hEq
-  · have hm := congrArg (flagDim n) hEq
-    simp only [flagDim_encodeTuckerVertex, swapVertex_m, downVertex_m] at hm
+  · exact swapVertex_ne_swapVertex v ha' hb' hne (encodeTuckerVertex_injective hEq)
+  · exact ne_flipVertex_of_sgn_eq (u := swapVertex v ha') hne'' (fun _ _ _ => rfl)
+      (encodeTuckerVertex_injective hEq)
+  · have hm := congrArg TuckerVertex.m (encodeTuckerVertex_injective hEq)
+    simp only [swapVertex_m, downVertex_m] at hm
     omega
-  · exact encodeTuckerVertex_ne_flipVertex_of_sgn_eq (u := swapVertex v hb') hne'
-      (swapVertex_m v hb') (fun _ _ _ => rfl) hEq.symm
+  · exact ne_flipVertex_of_sgn_eq (u := swapVertex v hb') hne' (fun _ _ _ => rfl)
+      (encodeTuckerVertex_injective hEq.symm)
   · exact hne hbm.symm
   · exact hne hbm.symm
-  · have hm := congrArg (flagDim n) hEq
-    simp only [flagDim_encodeTuckerVertex, swapVertex_m, downVertex_m] at hm
+  · have hm := congrArg TuckerVertex.m (encodeTuckerVertex_injective hEq)
+    simp only [swapVertex_m, downVertex_m] at hm
     omega
   · exact hne hbm.symm
   · exact hne hbm.symm
@@ -416,16 +380,10 @@ private lemma tuckerFlagPortsBits_nodup (w : List Bool) :
         simp only [vertexRidgePortStep, hr, ↓reduceDIte] at hrx
         split_ifs at hrx
         · rw [tuckerRidgePort_eq_encode] at hrx
-          split_ifs at hrx <;> simp only [List.mem_singleton, List.not_mem_nil] at hrx
-          · have hm := congrArg (flagDim (inst.dim + 2)) hrx
-            simp only [flagDim_encodeTuckerVertex, swapVertex, upVertex] at hm
-            omega
-          · have hm := congrArg (flagDim (inst.dim + 2)) hrx
-            simp only [flagDim_encodeTuckerVertex, downVertex, upVertex] at hm
-            omega
-          · have hm := congrArg (flagDim (inst.dim + 2)) hrx
-            simp only [flagDim_encodeTuckerVertex, flipVertex, upVertex] at hm
-            omega
+          split_ifs at hrx <;> simp only [List.mem_singleton, List.not_mem_nil] at hrx <;>
+            · have hm := congrArg TuckerVertex.m (encodeTuckerVertex_injective hrx)
+              simp only [swapVertex_m, downVertex_m, flipVertex_m, upVertex_m] at hm
+              omega
         · simp at hrx
       · simp at hx2
       · simp at hx2

@@ -36,7 +36,8 @@ label magnitudes, signs, and alternating-sequence predicates to `Cslib.Combinato
 * `Cslib.Complexity.OctahedralTucker.length_tuckerN₁`, `length_tuckerN₂`: width preservation of
   the flag-graph neighbor functions.
 * `Cslib.Complexity.OctahedralTucker.isValidFlagBits_encodeTuckerVertex`,
-  `exists_tuckerVertex_of_isValidFlagBits`: round-trip correspondence between valid bit strings and
+  `encodeTuckerVertex_injective`, `exists_tuckerVertex_of_isValidFlagBits`,
+  `isValidFlagBits_eq_true_iff_existsUnique`: round-trip bijection between valid bit strings and
   `TuckerVertex`.
 * `Cslib.Complexity.OctahedralTucker.isAltSkipping_iff_succAbove`, `isAltSkipping_iff_full`:
   semantic equivalence between the bit-level `isAltSkipping` check and `IsAltSeq`.
@@ -69,22 +70,46 @@ private lemma take_drop_flatMap_const {α : Type*} (m b : ℕ) (f : ℕ → List
   induction m generalizing i with
   | zero => exact absurd hi (Nat.not_lt_zero _)
   | succ m ih =>
-    have hpre_len : ((List.range m).flatMap f).length = m * b := by
+    have hpre : ((List.range m).flatMap f).length = m * b := by
       rw [List.length_flatMap_of_forall_length_eq fun j hj =>
           hf j (Nat.lt_succ_of_lt (List.mem_range.1 hj)),
         List.length_range]
     rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
     rcases Nat.lt_succ_iff_lt_or_eq.1 hi with him | rfl
-    · have hle : i * b ≤ ((List.range m).flatMap f).length :=
-        hpre_len.symm ▸ Nat.mul_le_mul_right b him.le
-      rw [List.drop_append_of_le_length hle]
-      have hblen : b ≤ (((List.range m).flatMap f).drop (i * b)).length := by
-        have hmb : i * b + b ≤ m * b := Nat.add_one_mul i b ▸ Nat.mul_le_mul_right b him
-        rw [List.length_drop, hpre_len]
-        omega
-      rw [List.take_append_of_le_length hblen]
+    · rw [List.drop_append_of_le_length (hpre.symm ▸ Nat.mul_le_mul_right b him.le),
+        List.take_append_of_le_length (by
+          have := Nat.add_one_mul i b ▸ Nat.mul_le_mul_right b him
+          rw [List.length_drop, hpre]
+          omega)]
       exact ih (fun j hj => hf j (Nat.lt_succ_of_lt hj)) i him
-    · rw [List.drop_left' hpre_len, List.take_of_length_le (Nat.le_of_eq (hf i hi))]
+    · rw [List.drop_left' hpre, List.take_of_length_le (Nat.le_of_eq (hf i hi))]
+
+private lemma getD_map_range_eq {α : Type*} (n : ℕ) (f : ℕ → α) (d : α) (i : ℕ) :
+    ((List.range n).map f).getD i d = if i < n then f i else d := by
+  by_cases hi : i < n
+  · simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi,
+      Option.map_some, Option.getD_some, hi, ↓reduceIte]
+  · have hle : ((List.range n).map f).length ≤ i := by
+      simp only [List.length_map, List.length_range]
+      omega
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hle, Option.getD_none]
+    simp only [hi, ↓reduceIte]
+
+private lemma getD_map_range_lt {m B : ℕ} {f : ℕ → ℕ}
+    (hf : ∀ j < m, f j < B) (hB : 0 < B) (i : ℕ) :
+    ((List.range m).map f).getD i 0 < B := by
+  rw [getD_map_range_eq]
+  split_ifs with hi
+  · exact hf i hi
+  · exact hB
+
+private lemma length_permChunks (n : ℕ) (ps : List ℕ)
+    (hps : ∀ i < n, ps.getD i 0 < 2 ^ chunkBits n) :
+    ((List.range n).flatMap fun i => binaryWord (chunkBits n) (ps.getD i 0)).length =
+      n * chunkBits n := by
+  rw [List.length_flatMap_of_forall_length_eq fun j hj =>
+      length_binaryWord (hps j (List.mem_range.1 hj)),
+    List.length_range]
 
 private lemma length_encodeFlagLists (n k : ℕ) (ps : List ℕ) (sgs : List Bool)
     (hk : k < 2 ^ chunkBits n) (hps : ∀ i < n, ps.getD i 0 < 2 ^ chunkBits n) :
@@ -93,31 +118,19 @@ private lemma length_encodeFlagLists (n k : ℕ) (ps : List ℕ) (sgs : List Boo
   dsimp only
   split_ifs
   · simp
-  · have hchunks : ((List.range n).flatMap fun i => binaryWord (chunkBits n) (ps.getD i 0)).length =
-        n * chunkBits n := by
-      rw [List.length_flatMap_of_forall_length_eq fun j hj =>
-          length_binaryWord (hps j (List.mem_range.1 hj)),
-        List.length_range]
-    simp only [List.length_append, List.length_cons, List.length_nil, length_binaryWord hk,
-      hchunks, List.length_map, List.length_range]
+  · simp only [List.length_append, List.length_cons, List.length_nil, length_binaryWord hk,
+      length_permChunks n ps hps, List.length_map, List.length_range]
 
 private lemma flagPerm_getD_lt_two_pow (n : ℕ) (w : List Bool) (i : ℕ) :
     (flagPerm n w).getD i 0 < 2 ^ chunkBits n := by
   unfold flagPerm
   dsimp only
   split_ifs
-  · by_cases hi : i < n
-    · rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi,
-        Option.map_some, Option.getD_some]
-      exact lt_of_lt_of_le (binaryValue_lt_two_pow _)
+  · rw [getD_map_range_eq]
+    split_ifs
+    · exact lt_of_lt_of_le (binaryValue_lt_two_pow _)
         (Nat.pow_le_pow_right (by omega) (List.length_take_le _ _))
-    · have hle : ((List.range n).map fun j =>
-          binaryValue
-            ((w.drop (1 + chunkBits n + j * chunkBits n)).take (chunkBits n))).length ≤ i := by
-        simp only [List.length_map, List.length_range]
-        omega
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hle, Option.getD_none]
-      exact Nat.two_pow_pos _
+    · exact Nat.two_pow_pos _
   · by_cases hi : i < n
     · simp only [List.getD_eq_getElem?_getD, List.getElem?_replicate, hi, ↓reduceIte,
         Option.getD_some]
@@ -127,57 +140,6 @@ private lemma flagPerm_getD_lt_two_pow (n : ℕ) (w : List Bool) (i : ℕ) :
         omega
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hle, Option.getD_none]
       exact Nat.two_pow_pos _
-
-private lemma swapInList_getD_lt (ps : List ℕ) (r B : ℕ)
-    (hps : ∀ j, ps.getD j 0 < B) (hB : 0 < B) (i : ℕ) :
-    (swapInList ps r).getD i 0 < B := by
-  unfold swapInList
-  by_cases hi : i < ps.length
-  · rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi,
-      Option.map_some, Option.getD_some]
-    split_ifs <;> exact hps _
-  · have hle : ((List.range ps.length).map fun j =>
-        if j == r then ps.getD (r + 1) 0
-        else if j == r + 1 then ps.getD r 0 else ps.getD j 0).length ≤ i := by
-      simp only [List.length_map, List.length_range]
-      omega
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hle, Option.getD_none]
-    exact hB
-
-private lemma downPermList_getD_lt (n k : ℕ) (ps : List ℕ) (B : ℕ)
-    (hps : ∀ j, ps.getD j 0 < B) (hB : 0 < B) (i : ℕ) :
-    (downPermList n k ps).getD i 0 < B := by
-  unfold downPermList
-  by_cases hi : i < n
-  · rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi,
-      Option.map_some, Option.getD_some]
-    split_ifs
-    · exact hps i
-    · exact hB
-  · have hle : ((List.range n).map fun j =>
-        if decide (j < k - 1) then ps.getD j 0 else 0).length ≤ i := by
-      simp only [List.length_map, List.length_range]
-      omega
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hle, Option.getD_none]
-    exact hB
-
-private lemma upPermList_getD_lt (n k : ℕ) (ps : List ℕ) (B : ℕ)
-    (hps : ∀ j, ps.getD j 0 < B) (hk : k < B) (hB : 0 < B) (i : ℕ) :
-    (upPermList n k ps).getD i 0 < B := by
-  unfold upPermList
-  by_cases hi : i < n
-  · rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi,
-      Option.map_some, Option.getD_some]
-    split_ifs
-    · exact hps i
-    · exact hk
-    · exact hB
-  · have hle : ((List.range n).map fun j =>
-        if decide (j < k) then ps.getD j 0 else if j == k then k else 0).length ≤ i := by
-      simp only [List.length_map, List.length_range]
-      omega
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hle, Option.getD_none]
-    exact hB
 
 /-- Decoded structural invariants of a valid encoded flag bit-string `w` in ambient dimension
 `n`. -/
@@ -248,10 +210,14 @@ private lemma length_mem_tuckerFlagPortsBits (inst : OctahedralTuckerInstance)
         split_ifs at hvr <;> simp only [List.mem_singleton, List.not_mem_nil] at hvr
         · subst hvr
           exact length_encodeFlagLists _ _ _ _ (lt_of_le_of_lt hkn hpow) fun i _ =>
-            swapInList_getD_lt _ r _ (flagPerm_getD_lt_two_pow _ w) hB i
+            getD_map_range_lt (fun j _ => by
+              split_ifs <;> exact flagPerm_getD_lt_two_pow _ w _) hB i
         · subst hvr
           exact length_encodeFlagLists _ _ _ _ (by omega) fun i _ =>
-            downPermList_getD_lt _ _ _ _ (flagPerm_getD_lt_two_pow _ w) hB i
+            getD_map_range_lt (fun j _ => by
+              split_ifs
+              · exact flagPerm_getD_lt_two_pow _ w j
+              · exact hB) hB i
         · subst hvr
           exact length_encodeFlagLists _ _ _ _ (lt_of_le_of_lt hkn hpow) fun i _ =>
             flagPerm_getD_lt_two_pow _ w i
@@ -263,8 +229,11 @@ private lemma length_mem_tuckerFlagPortsBits (inst : OctahedralTuckerInstance)
         simp only [List.mem_singleton] at hv
         subst hv
         exact length_encodeFlagLists _ _ _ _ (by omega) fun i _ =>
-          upPermList_getD_lt _ _ _ _ (flagPerm_getD_lt_two_pow _ w)
-            (lt_of_le_of_lt hkn hpow) hB i
+          getD_map_range_lt (fun j _ => by
+            split_ifs
+            · exact flagPerm_getD_lt_two_pow _ w j
+            · exact lt_of_le_of_lt hkn hpow
+            · exact hB) hB i
       · simp at hv
 
 theorem length_tuckerN₁ : PreservesWidth tuckerVertexWidth tuckerN₁ := by
@@ -322,6 +291,26 @@ theorem tuckerVertex_ext {v₁ v₂ : TuckerVertex n}
   subst hp hs
   rfl
 
+/-- Canonical dimension-`0` root vertex of the octahedral Tucker flag graph. -/
+@[expose] def rootTuckerVertex (n : ℕ) (hn : 1 ≤ n) : TuckerVertex n where
+  m := 0
+  hm := hn
+  perm := Equiv.refl _
+  sgn := fun _ => true
+  hsgn := rfl
+
+/-- The dimension-`0` root is the unique `TuckerVertex` with `v.m = 0`. -/
+theorem eq_rootTuckerVertex_of_m_eq_zero (hn : 1 ≤ n) (v : TuckerVertex n) (hm : v.m = 0) :
+    v = rootTuckerVertex n hn := by
+  refine tuckerVertex_ext hm (fun i hi1 hi2 => ?_) (fun i hi1 _ => ?_)
+  · have h1 := (v.perm ⟨i, hi1⟩).isLt
+    have h2 := ((rootTuckerVertex n hn).perm ⟨i, hi2⟩).isLt
+    simp only [rootTuckerVertex] at h2 ⊢
+    omega
+  · have hlast_eq : (⟨i, hi1⟩ : Fin (v.m + 1)) = Fin.last v.m := Fin.ext (by omega)
+    rw [hlast_eq, v.hsgn]
+    rfl
+
 /-- Pad a permutation `π : Equiv.Perm (Fin (m + 1))` with zeros to a length-`n` list. -/
 @[expose] def psOfPerm (n : ℕ) {m : ℕ} (π : Equiv.Perm (Fin (m + 1))) : List ℕ :=
   (List.range n).map fun i => if h : i < m + 1 then (π ⟨i, h⟩).val else 0
@@ -341,30 +330,26 @@ theorem length_sgsOfSgn (n : ℕ) {m : ℕ} (s : Fin (m + 1) → Bool) :
 theorem getD_psOfPerm (n : ℕ) {m : ℕ} (π : Equiv.Perm (Fin (m + 1))) (i : ℕ) :
     (psOfPerm n π).getD i 0 =
       if _ : i < n then if h : i < m + 1 then (π ⟨i, h⟩).val else 0 else 0 := by
-  by_cases hi : i < n
-  · simp only [psOfPerm, List.getD_eq_getElem?_getD, List.getElem?_map,
-      List.getElem?_range hi, Option.map_some, Option.getD_some, hi, ↓reduceDIte]
-  · have hge : (psOfPerm n π).length ≤ i := by
-      rw [length_psOfPerm]
-      omega
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hge, Option.getD_none]
-    simp only [hi, ↓reduceDIte]
+  rw [psOfPerm, getD_map_range_eq]
+  by_cases hi : i < n <;> simp only [hi, ↓reduceIte, ↓reduceDIte]
 
 theorem getD_sgsOfSgn (n : ℕ) {m : ℕ} (s : Fin (m + 1) → Bool) (i : ℕ) :
     (sgsOfSgn n s).getD i false =
       if _ : i < n then if h : i < m + 1 then s ⟨i, h⟩ else false else false := by
-  by_cases hi : i < n
-  · simp only [sgsOfSgn, List.getD_eq_getElem?_getD, List.getElem?_map,
-      List.getElem?_range hi, Option.map_some, Option.getD_some, hi, ↓reduceDIte]
-  · have hge : (sgsOfSgn n s).length ≤ i := by
-      rw [length_sgsOfSgn]
-      omega
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hge, Option.getD_none]
-    simp only [hi, ↓reduceDIte]
+  rw [sgsOfSgn, getD_map_range_eq]
+  by_cases hi : i < n <;> simp only [hi, ↓reduceIte, ↓reduceDIte]
 
 /-- Canonical bit-string encoding of a `TuckerVertex`. -/
 @[expose] def encodeTuckerVertex (v : TuckerVertex n) : List Bool :=
   encodeFlagLists n (v.m + 1) (psOfPerm n v.perm) (sgsOfSgn n v.sgn)
+
+private lemma list_map_range_eq_of_getD {α : Type} (n : ℕ) (l : List α) (d : α) (hl : l.length = n)
+    (f : ℕ → α) (hf : ∀ i < n, f i = l.getD i d) :
+    (List.range n).map f = l := by
+  refine List.ext_getElem (by simp [hl]) fun i hi _ => ?_
+  simp only [List.length_map, List.length_range] at hi
+  rw [List.getElem_map, List.getElem_range, hf i hi,
+    List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
 
 private lemma encodeFlagLists_one (n : ℕ) (ps : List ℕ) (sgs : List Bool) :
     encodeFlagLists n 1 ps sgs =
@@ -375,180 +360,122 @@ private lemma encodeFlagLists_one (n : ℕ) (ps : List ℕ) (sgs : List Bool) :
   dsimp only
   simp only [beq_self_eq_true, ↓reduceIte, hsum, List.replicate_succ]
 
-private lemma flagK_encodeFlagLists {k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤ n)
-    (ps : List ℕ) (sgs : List Bool) :
-    flagK n (encodeFlagLists n k ps sgs) = k := by
-  by_cases hk : k = 1
-  · subst hk
-    unfold flagK
-    rw [encodeFlagLists_one]
-    simp only [List.headD_cons, Bool.false_eq_true, ↓reduceIte]
-  · unfold flagK encodeFlagLists
-    dsimp only
-    have hbeq : (k == 1) = false := beq_false_of_ne hk
-    have hk_pow : k < 2 ^ chunkBits n := hkn.trans_lt (lt_two_pow_chunkBits n)
-    simp only [hbeq, Bool.false_eq_true, ↓reduceIte, List.cons_append,
-      List.nil_append, List.append_assoc, List.headD_cons, List.drop_one, List.tail_cons]
-    rw [List.take_append_of_le_length (Nat.le_of_eq (length_binaryWord hk_pow).symm),
-      List.take_of_length_le (Nat.le_of_eq (length_binaryWord hk_pow))]
-    exact binaryValue_binaryWord _ _
-
-private lemma flagDim_encodeFlagLists {k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤ n)
-    (ps : List ℕ) (sgs : List Bool) :
-    flagDim n (encodeFlagLists n k ps sgs) = k := by
-  simp only [flagDim, flagK_encodeFlagLists hk1 hkn]
-  omega
-
-private lemma length_encodeFlagLists_chunks {ps : List ℕ}
-    (hps_lt : ∀ i < n, ps.getD i 0 ≤ n) :
-    ((List.range n).flatMap fun j => binaryWord (chunkBits n) (ps.getD j 0)).length =
-      n * chunkBits n := by
-  rw [List.length_flatMap_of_forall_length_eq fun j hj =>
-      length_binaryWord ((hps_lt j (List.mem_range.1 hj)).trans_lt (lt_two_pow_chunkBits n)),
-    List.length_range]
-
-private lemma flagPerm_encodeFlagLists {k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤ n)
-    (ps : List ℕ) (hps_len : ps.length = n) (hps_lt : ∀ i < n, ps.getD i 0 ≤ n)
-    (hps1 : k = 1 → ps = List.replicate n 0) (sgs : List Bool) :
-    flagPerm n (encodeFlagLists n k ps sgs) = ps := by
-  by_cases hk : k = 1
-  · subst hk
-    unfold flagPerm
-    dsimp only
-    rw [encodeFlagLists_one]
-    simp only [List.headD_cons, Bool.false_eq_true, ↓reduceIte]
-    exact (hps1 rfl).symm
-  · unfold flagPerm encodeFlagLists
-    dsimp only
-    have hbeq : (k == 1) = false := beq_false_of_ne hk
-    have hk_pow : k < 2 ^ chunkBits n := hkn.trans_lt (lt_two_pow_chunkBits n)
-    simp only [hbeq, Bool.false_eq_true, ↓reduceIte, List.cons_append,
-      List.nil_append, List.append_assoc, List.headD_cons]
-    refine List.ext_getElem (by simp [hps_len]) fun i hi _ => ?_
-    have hi_n : i < n := by simpa only [List.length_map, List.length_range] using hi
-    simp only [List.getElem_map, List.getElem_range]
-    set b := chunkBits n
-    have hchunks_len :
-        ((List.range n).flatMap fun j => binaryWord b (ps.getD j 0)).length = n * b :=
-      length_encodeFlagLists_chunks hps_lt
-    have hpre_len : (true :: binaryWord b k).length = 1 + b := by
-      simp only [List.length_cons, length_binaryWord hk_pow]
-      omega
-    have hdrop1 : ((true :: (binaryWord b k ++
-        ((List.range n).flatMap fun j => binaryWord b (ps.getD j 0)) ++
-        ((List.range n).map fun j => sgs.getD j false))).drop (1 + b + i * b)).take b =
-        binaryWord b (ps.getD i 0) := by
-      have hdrop_pre :
-          ((true :: binaryWord b k) ++
-              (((List.range n).flatMap fun j => binaryWord b (ps.getD j 0)) ++
-                ((List.range n).map fun j => sgs.getD j false))).drop (1 + b + i * b) =
-            (((List.range n).flatMap fun j => binaryWord b (ps.getD j 0)) ++
-              ((List.range n).map fun j => sgs.getD j false)).drop (i * b) := by
-        rw [← hpre_len, List.drop_append, List.drop_eq_nil_of_le (Nat.le_add_right _ _),
-          Nat.add_sub_cancel_left, List.nil_append]
-      rw [List.append_assoc (binaryWord b k), ← List.cons_append, hdrop_pre]
-      have hblen : b ≤ (((List.range n).flatMap fun j =>
-          binaryWord b (ps.getD j 0)).drop (i * b)).length := by
-        have hni : i * b + b ≤ n * b := Nat.add_one_mul i b ▸ Nat.mul_le_mul_right b hi_n
-        rw [List.length_drop, hchunks_len]
-        omega
-      rw [List.drop_append_of_le_length (hchunks_len.symm ▸ Nat.mul_le_mul_right b hi_n.le),
-        List.take_append_of_le_length hblen]
-      exact take_drop_flatMap_const n b _
-        (fun j hj => length_binaryWord ((hps_lt j hj).trans_lt (lt_two_pow_chunkBits n))) i hi_n
-    rw [List.append_assoc] at hdrop1
-    rw [hdrop1, binaryValue_binaryWord,
-      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-
-private lemma flagSigns_encodeFlagLists {k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤ n)
-    (ps : List ℕ) (hps_lt : ∀ i < n, ps.getD i 0 ≤ n)
-    (sgs : List Bool) (hsgs_len : sgs.length = n)
-    (hsgs1 : k = 1 → sgs = [true] ++ List.replicate (n - 1) false) :
+private lemma flagFields_encodeFlagLists_of_ne_one {k : ℕ} (hk : k ≠ 1) (hkn : k ≤ n)
+    {ps : List ℕ} (hps_len : ps.length = n) (hps_lt : ∀ i < n, ps.getD i 0 ≤ n)
+    {sgs : List Bool} (hsgs_len : sgs.length = n) :
+    flagK n (encodeFlagLists n k ps sgs) = k ∧
+    flagPerm n (encodeFlagLists n k ps sgs) = ps ∧
     flagSigns n (encodeFlagLists n k ps sgs) = sgs := by
-  by_cases hk : k = 1
-  · subst hk
-    unfold flagSigns
-    dsimp only
-    rw [encodeFlagLists_one]
-    simp only [List.headD_cons, Bool.false_eq_true, ↓reduceIte]
-    exact (hsgs1 rfl).symm
-  · unfold flagSigns encodeFlagLists
-    dsimp only
-    have hbeq : (k == 1) = false := beq_false_of_ne hk
-    have hk_pow : k < 2 ^ chunkBits n := hkn.trans_lt (lt_two_pow_chunkBits n)
-    simp only [hbeq, Bool.false_eq_true, ↓reduceIte, List.cons_append,
-      List.nil_append, List.append_assoc, List.headD_cons]
-    set b := chunkBits n
-    have hchunks_len :
-        ((List.range n).flatMap fun j => binaryWord b (ps.getD j 0)).length = n * b :=
-      length_encodeFlagLists_chunks hps_lt
-    have hpre_len :
-        ((true :: binaryWord b k) ++
-          ((List.range n).flatMap fun j => binaryWord b (ps.getD j 0))).length = 1 + b + n * b := by
-      simp only [List.length_append, List.length_cons, length_binaryWord hk_pow, hchunks_len]
+  set b := chunkBits n
+  set hdr := binaryWord b k
+  set chunks := (List.range n).flatMap fun j => binaryWord b (ps.getD j 0)
+  set signs := (List.range n).map fun j => sgs.getD j false
+  have hps_pow : ∀ i < n, ps.getD i 0 < 2 ^ b := fun i hi =>
+    (hps_lt i hi).trans_lt (lt_two_pow_chunkBits n)
+  have hhdr : hdr.length = b := length_binaryWord (hkn.trans_lt (lt_two_pow_chunkBits n))
+  have hchunks : chunks.length = n * b := length_permChunks n ps hps_pow
+  have hw : encodeFlagLists n k ps sgs = (true :: hdr) ++ (chunks ++ signs) := by
+    simp only [encodeFlagLists, beq_false_of_ne hk, Bool.false_eq_true, ↓reduceIte,
+      List.cons_append, List.nil_append, List.append_assoc]
+    rfl
+  have hpre : (true :: hdr).length = 1 + b := by
+    rw [List.length_cons, hhdr, Nat.add_comm]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [flagK, hw]
+    simp only [List.cons_append, List.headD_cons, ↓reduceIte, List.drop_one, List.tail_cons]
+    change binaryValue ((hdr ++ (chunks ++ signs)).take b) = k
+    rw [List.take_left' hhdr, binaryValue_binaryWord]
+  · rw [flagPerm, hw]
+    simp only [List.cons_append, List.headD_cons, ↓reduceIte]
+    refine list_map_range_eq_of_getD n ps 0 hps_len _ fun i hi => ?_
+    have hblen : b ≤ (chunks.drop (i * b)).length := by
+      have := Nat.add_one_mul i b ▸ Nat.mul_le_mul_right b hi
+      rw [List.length_drop, hchunks]
       omega
-    have hdrop_sgs : (true :: (binaryWord b k ++
-        (((List.range n).flatMap fun j => binaryWord b (ps.getD j 0)) ++
-          ((List.range n).map fun j => sgs.getD j false)))).drop (1 + b + n * b) =
-        ((List.range n).map fun j => sgs.getD j false) := by
-      rw [← List.cons_append, ← List.append_assoc, List.drop_left' hpre_len]
-    rw [hdrop_sgs, List.take_of_length_le (by simp)]
-    refine List.ext_getElem (by simp [hsgs_len]) fun i hi _ => ?_
-    simp only [List.length_map, List.length_range] at hi
-    simp only [List.getElem_map, List.getElem_range, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem (by omega), Option.getD_some]
+    rw [← List.cons_append, ← hpre, ← List.drop_drop, List.drop_left,
+      List.drop_append_of_le_length (hchunks.symm ▸ Nat.mul_le_mul_right b hi.le),
+      List.take_append_of_le_length hblen,
+      take_drop_flatMap_const n b _ (fun j hj => length_binaryWord (hps_pow j hj)) i hi,
+      binaryValue_binaryWord]
+  · rw [flagSigns, hw]
+    simp only [List.cons_append, List.headD_cons, ↓reduceIte]
+    have hpre_chunks : ((true :: hdr) ++ chunks).length = 1 + b + n * b := by
+      rw [List.length_append, hpre, hchunks]
+    rw [← List.cons_append, ← List.append_assoc, List.drop_left' hpre_chunks,
+      List.take_of_length_le (by simp only [signs, List.length_map, List.length_range, le_refl])]
+    exact list_map_range_eq_of_getD n sgs false hsgs_len _ fun _ _ => rfl
 
 private lemma psOfPerm_getD_le (v : TuckerVertex n) (i : ℕ) :
     (psOfPerm n v.perm).getD i 0 ≤ n := by
   rw [getD_psOfPerm]
-  by_cases h1 : i < n
-  · by_cases h2 : i < v.m + 1
-    · simp only [h1, h2, ↓reduceDIte]
-      exact le_trans (Nat.le_of_lt (v.perm ⟨i, h2⟩).isLt) v.hm
-    · simp only [h1, h2, ↓reduceDIte]
-      omega
-  · simp only [h1, ↓reduceDIte]
-    omega
+  split_ifs with h1 h2
+  · exact le_trans (Nat.le_of_lt (v.perm ⟨i, h2⟩).isLt) v.hm
+  · exact Nat.zero_le _
+  · exact Nat.zero_le _
+
+private lemma flagFields_encodeTuckerVertex (v : TuckerVertex n) :
+    flagDim n (encodeTuckerVertex v) = v.m + 1 ∧
+    flagPerm n (encodeTuckerVertex v) = psOfPerm n v.perm ∧
+    flagSigns n (encodeTuckerVertex v) = sgsOfSgn n v.sgn := by
+  have hv_hm := v.hm
+  by_cases hm0 : v.m = 0
+  · have hn : 1 ≤ n := by omega
+    obtain rfl := eq_rootTuckerVertex_of_m_eq_zero hn v hm0
+    have hw : encodeTuckerVertex (rootTuckerVertex n hn) =
+        false :: List.replicate (chunkBits n + n * chunkBits n + n) false :=
+      encodeFlagLists_one _ _ _
+    refine ⟨?_, ?_, ?_⟩
+    · rw [flagDim, flagK, hw]
+      simp only [List.headD_cons, Bool.false_eq_true, ↓reduceIte, rootTuckerVertex,
+        Nat.zero_add, Nat.min_eq_right (Nat.succ_le_succ (Nat.zero_le n))]
+    · rw [flagPerm, hw]
+      simp only [List.headD_cons, Bool.false_eq_true, ↓reduceIte]
+      refine List.ext_getElem
+        (by simp only [List.length_replicate, length_psOfPerm]) fun i hi _ => ?_
+      simp only [List.getElem_replicate, psOfPerm, rootTuckerVertex, List.getElem_map,
+        List.getElem_range]
+      split_ifs with h1
+      · omega
+      · rfl
+    · rw [flagSigns, hw]
+      simp only [List.headD_cons, Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0)
+      simp only [List.singleton_append, sgsOfSgn, rootTuckerVertex, List.range_succ_eq_map,
+        List.map_cons, List.map_map, Function.comp_def, Nat.succ_sub_one, Nat.zero_add,
+        Nat.zero_lt_one, Nat.succ_lt_succ_iff, Nat.not_lt_zero, ↓reduceDIte, List.map_const',
+        List.length_range]
+  · obtain ⟨hk, hp, hs⟩ := flagFields_encodeFlagLists_of_ne_one (by omega) v.hm
+      (length_psOfPerm n v.perm) (fun i _ => psOfPerm_getD_le v i) (length_sgsOfSgn n v.sgn)
+    exact ⟨by simp only [encodeTuckerVertex, flagDim, hk]; omega, hp, hs⟩
 
 theorem flagDim_encodeTuckerVertex (v : TuckerVertex n) :
     flagDim n (encodeTuckerVertex v) = v.m + 1 :=
-  flagDim_encodeFlagLists (by omega) v.hm _ _
+  (flagFields_encodeTuckerVertex v).1
 
 theorem flagPerm_encodeTuckerVertex (v : TuckerVertex n) :
-    flagPerm n (encodeTuckerVertex v) = psOfPerm n v.perm := by
-  refine flagPerm_encodeFlagLists (by omega) v.hm (psOfPerm n v.perm) (length_psOfPerm n v.perm)
-    (fun i _ => psOfPerm_getD_le v i) (fun h => ?_) (sgsOfSgn n v.sgn)
-  have hm0 : v.m = 0 := by omega
-  refine List.ext_getElem (by simp [length_psOfPerm]) fun i hi _ => ?_
-  rw [length_psOfPerm] at hi
-  simp only [psOfPerm, List.getElem_map, List.getElem_range, List.getElem_replicate]
-  split_ifs with h1
-  · have := (v.perm ⟨i, h1⟩).isLt
-    omega
-  · rfl
+    flagPerm n (encodeTuckerVertex v) = psOfPerm n v.perm :=
+  (flagFields_encodeTuckerVertex v).2.1
 
 theorem flagSigns_encodeTuckerVertex (v : TuckerVertex n) :
-    flagSigns n (encodeTuckerVertex v) = sgsOfSgn n v.sgn := by
-  refine flagSigns_encodeFlagLists (by omega) v.hm (psOfPerm n v.perm)
-    (fun i _ => psOfPerm_getD_le v i) _ (length_sgsOfSgn n v.sgn) fun h => ?_
-  have hm0 : v.m = 0 := by omega
-  have hlen : (sgsOfSgn n v.sgn).length = ([true] ++ List.replicate (n - 1) false).length := by
-    simp only [length_sgsOfSgn, List.length_append, List.length_singleton, List.length_replicate]
-    have := v.hm
-    omega
-  refine List.ext_getElem hlen fun i hi _ => ?_
-  rw [length_sgsOfSgn] at hi
-  simp only [sgsOfSgn, List.getElem_map, List.getElem_range, List.singleton_append]
-  cases i with
-  | zero =>
-    have hlt : 0 < v.m + 1 := by omega
-    simp only [hlt, ↓reduceDIte, List.getElem_cons_zero]
-    have heq : (⟨0, hlt⟩ : Fin (v.m + 1)) = Fin.last v.m := Fin.ext (by omega)
-    rw [heq]
-    exact v.hsgn
-  | succ j =>
-    have hnot : ¬ (j + 1 < v.m + 1) := by omega
-    simp only [hnot, ↓reduceDIte, List.getElem_cons_succ, List.getElem_replicate]
+    flagSigns n (encodeTuckerVertex v) = sgsOfSgn n v.sgn :=
+  (flagFields_encodeTuckerVertex v).2.2
+
+/-- Canonical flag bit-string encoding is injective on `TuckerVertex`. -/
+theorem encodeTuckerVertex_injective : Function.Injective (encodeTuckerVertex (n := n)) := by
+  intro v₁ v₂ h
+  have hdim : v₁.m + 1 = v₂.m + 1 := by
+    simpa only [flagDim_encodeTuckerVertex] using congrArg (flagDim n) h
+  have hperm : psOfPerm n v₁.perm = psOfPerm n v₂.perm := by
+    simpa only [flagPerm_encodeTuckerVertex] using congrArg (flagPerm n) h
+  have hsgn : sgsOfSgn n v₁.sgn = sgsOfSgn n v₂.sgn := by
+    simpa only [flagSigns_encodeTuckerVertex] using congrArg (flagSigns n) h
+  refine tuckerVertex_ext (by omega) (fun i hi1 hi2 => ?_) (fun i hi1 hi2 => ?_)
+  · have h0 := congrArg (fun l => l.getD i 0) hperm
+    simpa only [getD_psOfPerm, lt_of_lt_of_le hi1 v₁.hm, lt_of_lt_of_le hi2 v₂.hm,
+      hi1, hi2, ↓reduceDIte] using h0
+  · have h0 := congrArg (fun l => l.getD i false) hsgn
+    simpa only [getD_sgsOfSgn, lt_of_lt_of_le hi1 v₁.hm, lt_of_lt_of_le hi2 v₂.hm,
+      hi1, hi2, ↓reduceDIte] using h0
 
 theorem isValidFlagBits_encodeTuckerVertex (v : TuckerVertex n) :
     isValidFlagBits n (encodeTuckerVertex v) = true := by
@@ -569,39 +496,23 @@ theorem isValidFlagBits_encodeTuckerVertex (v : TuckerVertex n) :
       canonical := by
         rw [flagDim_encodeTuckerVertex, flagPerm_encodeTuckerVertex, flagSigns_encodeTuckerVertex]
         rfl }
-  · rw [flagDim_encodeTuckerVertex] at hi ⊢
-    rw [flagPerm_encodeTuckerVertex]
+  · simp only [flagDim_encodeTuckerVertex, flagPerm_encodeTuckerVertex] at hi ⊢
     have hi_n : i < n := lt_of_lt_of_le hi v.hm
-    rw [getD_psOfPerm]
-    simp only [hi_n, hi, ↓reduceDIte]
+    simp only [getD_psOfPerm, hi_n, hi, ↓reduceDIte]
     refine ⟨?_, fun j hj => ?_⟩
     · have := (v.perm ⟨i, hi⟩).isLt
       omega
     · have hj' : j < v.m + 1 := hj.trans hi
-      rw [getD_psOfPerm]
       simp only [lt_of_lt_of_le hj' v.hm, hj', ↓reduceDIte]
       intro heq
-      have : j = i := congrArg Fin.val (v.perm.injective (Fin.ext heq))
+      have hji : j = i := congrArg Fin.val (v.perm.injective (Fin.ext heq))
       omega
   · rw [flagDim_encodeTuckerVertex] at hni
     rw [flagPerm_encodeTuckerVertex, flagSigns_encodeTuckerVertex, getD_psOfPerm, getD_sgsOfSgn]
-    simp [hi, hni]
-  · rw [flagDim_encodeTuckerVertex, flagSigns_encodeTuckerVertex]
-    have hm_n : v.m + 1 - 1 < n := by
-      have := v.hm
-      omega
-    have hm_m : v.m + 1 - 1 < v.m + 1 := by omega
-    rw [getD_sgsOfSgn]
-    simp only [hm_n, hm_m, ↓reduceDIte]
-    simpa [Fin.last] using v.hsgn
-
-private lemma list_map_range_eq_of_getD {α : Type} (n : ℕ) (l : List α) (d : α) (hl : l.length = n)
-    (f : ℕ → α) (hf : ∀ i < n, f i = l.getD i d) :
-    (List.range n).map f = l := by
-  refine List.ext_getElem (by simp [hl]) fun i hi _ => ?_
-  simp only [List.length_map, List.length_range] at hi
-  rw [List.getElem_map, List.getElem_range, hf i hi,
-    List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
+    simp only [hi, hni, ↓reduceDIte, and_self]
+  · simp only [flagDim_encodeTuckerVertex, flagSigns_encodeTuckerVertex, Nat.add_sub_cancel,
+      getD_sgsOfSgn, lt_of_lt_of_le (Nat.lt_succ_self v.m) v.hm, lt_add_one, ↓reduceDIte]
+    exact v.hsgn
 
 theorem exists_tuckerVertex_of_isValidFlagBits {w : List Bool}
     (hw : isValidFlagBits n w = true) :
@@ -612,9 +523,7 @@ theorem exists_tuckerVertex_of_isValidFlagBits {w : List Bool}
   set sgs := flagSigns n w
   have hk1 : 1 ≤ k := hv.one_le_dim
   obtain ⟨m, hm⟩ : ∃ m, k = m + 1 := ⟨k - 1, by omega⟩
-  have hm_le : m + 1 ≤ n := by
-    have := hv.dim_le
-    omega
+  have hm_le : m + 1 ≤ n := hm ▸ hv.dim_le
   -- Phase 1: assemble the permutation and sign assignment on `Fin (m + 1)`.
   have hps_lt : ∀ i : Fin (m + 1), ps.getD i.val 0 < m + 1 := fun i => by
     have hmem : min n (ps.getD i.val 0) + 1 ≤ k := (hv.perm_prefix i.val (by omega)).1
@@ -631,10 +540,8 @@ theorem exists_tuckerVertex_of_isValidFlagBits {w : List Bool}
       (Finite.injective_iff_bijective.mp hp_inj)
   let sgn : Fin (m + 1) → Bool := fun i => sgs.getD i.val false
   have hsgn : sgn (Fin.last m) = true := by
-    dsimp only [sgn, Fin.last]
-    have hkm : k - 1 = m := by omega
-    rw [← hkm]
-    exact hv.last_sign
+    have hlast : sgs.getD (k - 1) false = true := hv.last_sign
+    simpa only [sgn, Fin.last, hm, Nat.add_sub_cancel] using hlast
   let v : TuckerVertex n := ⟨m, hm_le, perm, sgn, hsgn⟩
   -- Phase 2: show `encodeTuckerVertex v` reproduces `w` via `hv.canonical`.
   refine ⟨v, ?_⟩
@@ -651,7 +558,8 @@ theorem exists_tuckerVertex_of_isValidFlagBits {w : List Bool}
     list_map_range_eq_of_getD n ps 0 hps_len _ fun i hi => by
       split_ifs with him
       · rfl
-      · have hik : ¬ (i < k) := by
+      · have hik : ¬ i < flagDim n w := by
+          change ¬ i < k
           rw [hm]
           exact him
         exact (hv.tail_zero i hi hik).1.symm
@@ -659,7 +567,8 @@ theorem exists_tuckerVertex_of_isValidFlagBits {w : List Bool}
     list_map_range_eq_of_getD n sgs false hsgs_len _ fun i hi => by
       split_ifs with him
       · rfl
-      · have hik : ¬ (i < k) := by
+      · have hik : ¬ i < flagDim n w := by
+          change ¬ i < k
           rw [hm]
           exact him
         exact (hv.tail_zero i hi hik).2.symm
@@ -667,26 +576,14 @@ theorem exists_tuckerVertex_of_isValidFlagBits {w : List Bool}
   rw [hps_eq, hsgs_eq, ← hm]
   exact hv.canonical.symm
 
-/-- Canonical dimension-`0` root vertex of the octahedral Tucker flag graph. -/
-@[expose] def rootTuckerVertex (n : ℕ) (hn : 1 ≤ n) : TuckerVertex n where
-  m := 0
-  hm := hn
-  perm := Equiv.refl _
-  sgn := fun _ => true
-  hsgn := rfl
-
-/-- The dimension-`0` root is the unique `TuckerVertex` with `v.m = 0`. -/
-theorem eq_rootTuckerVertex_of_m_eq_zero (hn : 1 ≤ n) (v : TuckerVertex n) (hm : v.m = 0) :
-    v = rootTuckerVertex n hn := by
-  refine tuckerVertex_ext hm (fun i hi1 hi2 => ?_) (fun i hi1 _ => ?_)
-  · have h1 : (v.perm ⟨i, hi1⟩).val < v.m + 1 := (v.perm _).isLt
-    have h2 : ((rootTuckerVertex n hn).perm ⟨i, hi2⟩).val < (rootTuckerVertex n hn).m + 1 :=
-      ((rootTuckerVertex n hn).perm _).isLt
-    dsimp [rootTuckerVertex] at h2 ⊢
-    omega
-  · have hlast_eq : (⟨i, hi1⟩ : Fin (v.m + 1)) = Fin.last v.m := Fin.ext (by omega)
-    rw [hlast_eq, v.hsgn]
-    rfl
+/-- A bit string passes `isValidFlagBits n` if and only if it is the canonical encoding of a unique
+`TuckerVertex n`. -/
+theorem isValidFlagBits_eq_true_iff_existsUnique {w : List Bool} :
+    isValidFlagBits n w = true ↔ ∃! v : TuckerVertex n, encodeTuckerVertex v = w :=
+  ⟨fun hw =>
+    let ⟨v, hv⟩ := exists_tuckerVertex_of_isValidFlagBits hw
+    ⟨v, hv, fun _ hu => encodeTuckerVertex_injective (hu.trans hv.symm)⟩,
+   fun ⟨v, hv, _⟩ => hv ▸ isValidFlagBits_encodeTuckerVertex v⟩
 
 theorem zeroVertex_eq_encodeTuckerVertex (inst : OctahedralTuckerInstance) :
     zeroVertex (tuckerVertexWidth inst) =
@@ -801,39 +698,27 @@ theorem flagMags_getD (v : TuckerVertex (inst.dim + 2)) (r : ℕ) :
     (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
         (sgsOfSgn (inst.dim + 2) v.sgn)).getD r 0 =
       if hr : r < v.m + 1 then (vertexFlagLam inst v ⟨r, hr⟩).natAbs else 0 := by
-  by_cases hr : r < v.m + 1
-  · simp only [flagMags, List.getD_eq_getElem?_getD, List.getElem?_map,
-      List.getElem?_range hr, Option.map_some, Option.getD_some, hr, ↓reduceDIte]
-    rw [flagVecBits_eq_encodeSignVec v hr]
+  rw [flagMags, getD_map_range_eq]
+  split_ifs with hr
+  · rw [flagVecBits_eq_encodeSignVec v hr]
     simp only [vertexFlagLam, OctahedralTuckerInstance.label_eq]
     split_ifs <;> simp
-  · have hlen : (flagMags inst (inst.dim + 2) (v.m + 1)
-        (psOfPerm (inst.dim + 2) v.perm) (sgsOfSgn (inst.dim + 2) v.sgn)).length ≤ r := by
-      simp only [flagMags, List.length_map, List.length_range]
-      omega
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hlen, Option.getD_none]
-    simp only [hr, ↓reduceDIte]
+  · rfl
 
 theorem flagLabSigns_getD (v : TuckerVertex (inst.dim + 2)) (r : ℕ) :
     (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
         (sgsOfSgn (inst.dim + 2) v.sgn)).getD r false =
       if hr : r < v.m + 1 then decide (0 < vertexFlagLam inst v ⟨r, hr⟩) else false := by
-  by_cases hr : r < v.m + 1
-  · simp only [flagLabSigns, List.getD_eq_getElem?_getD, List.getElem?_map,
-      List.getElem?_range hr, Option.map_some, Option.getD_some, hr, ↓reduceDIte]
-    rw [flagVecBits_eq_encodeSignVec v hr]
+  rw [flagLabSigns, getD_map_range_eq]
+  split_ifs with hr
+  · rw [flagVecBits_eq_encodeSignVec v hr]
     have hm := labelMagUnary_pos inst (encodeSignVec (inst.dim + 2)
       (embedVec (inst.dim + 2) (v.m + 1) (flagVec v.perm v.sgn ⟨r, hr⟩)))
     simp only [vertexFlagLam, OctahedralTuckerInstance.label_eq]
     by_cases hls : labelSignBits inst (encodeSignVec (inst.dim + 2)
         (embedVec (inst.dim + 2) (v.m + 1) (flagVec v.perm v.sgn ⟨r, hr⟩))) = true <;>
       simp [hls, hm]
-  · have hlen : (flagLabSigns inst (inst.dim + 2) (v.m + 1)
-        (psOfPerm (inst.dim + 2) v.perm) (sgsOfSgn (inst.dim + 2) v.sgn)).length ≤ r := by
-      simp only [flagLabSigns, List.length_map, List.length_range]
-      omega
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hlen, Option.getD_none]
-    simp only [hr, ↓reduceDIte]
+  · rfl
 
 theorem list_filter_range_length_eq_finset_card {n : ℕ} (p : ℕ → Bool)
     (q : Fin n → Prop) [DecidablePred q] (hpq : ∀ i : Fin n, p i.val = true ↔ q i) :
