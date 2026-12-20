@@ -4,7 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Foundations.Data.Code.BCHCode
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch
+import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.HammingCode
@@ -23,7 +25,8 @@ bound; the minimum distance of a Hadamard code; the size and perfection of the `
 binary Hamming code, and the absence of a binary perfect single-error-correcting code of length
 `4`; the Singleton bound on a Reed–Solomon code, which meets it; the distance and
 dimension of a Reed–Solomon code over `ZMod 5`, the zero code of dimension zero, and unique
-decoding below half its distance; the distance of a Reed–Muller code over `ZMod 3`; and a
+decoding below half its distance; a ternary BCH code attaining its designed distance and the
+effect of shifting its first root; the distance of a Reed–Muller code over `ZMod 3`; and a
 complete Berlekamp–Welch decoding over `ZMod 7` with two errors, the largest number it corrects
 at that length and dimension; and the bound of `16` words on a binary code of length `8` and
 minimum distance `4`, from the Hamming bound at length `7` through the parity extension.
@@ -147,6 +150,33 @@ example {x y w : Fin 5 → ZMod 5} (hx : x ∈ reedSolomon points5 2) (hy : y �
   obtain ⟨q, hq, rfl⟩ := mem_reedSolomon.1 hv
   rw [Nat.cast_zero, Nat.WithBot.lt_zero_iff, degree_eq_bot] at hp hq
   rw [hp, hq]
+
+/-! ### A ternary BCH code -/
+
+/-- The word (1, 2) attains distance two from zero when the first root is 1.
+Changing the first root to −1 excludes this word. -/
+example :
+    (![1, 2] : Fin 2 → ZMod 3) ∈ bchCode (ZMod 3) 2 (-1 : ZMod 3) 0 2 ∧
+    (![1, 2] : Fin 2 → ZMod 3) ∉ bchCode (ZMod 3) 2 (-1 : ZMod 3) 1 2 ∧
+    minDist (bchCode (ZMod 3) 2 (-1 : ZMod 3) 0 2 : Set (Fin 2 → ZMod 3)) = 2 := by
+  have ho : orderOf (-1 : ZMod 3) = 2 := by
+    rw [orderOf_neg_one, ringChar.eq (ZMod 3) 3, ite_eq_right (by decide)]
+  have hi : Function.Injective (fun i : Fin 2 => (-1 : ZMod 3) ^ i.val) := by
+    unfold Function.Injective
+    decide
+  have hp : ∀ i : Fin 2, ((-1 : ZMod 3) ^ i.val) ^ 2 = 1 := by decide
+  have pair : ![1, 2] ∈ bchCode (ZMod 3) 2 (-1 : ZMod 3) 0 2 ∧
+      ![1, 2] ∉ bchCode (ZMod 3) 2 (-1 : ZMod 3) 1 2 := by
+    rw [mem_bchCode_iff_reedSolomon _ ho, mem_bchCode_iff_reedSolomon _ ho,
+      mem_reedSolomon_iff_syndromes_of_pow_eq_one hi hp,
+      mem_reedSolomon_iff_syndromes_of_pow_eq_one hi hp]
+    simp only [Nat.reduceSub, Nat.lt_one_iff, forall_eq, Fin.sum_univ_two,
+      Algebra.algebraMap_self_apply]
+    decide +kernel
+  refine ⟨pair.1, pair.2, le_antisymm ?_ (le_minDist_bchCode _ ho 0 2)⟩
+  refine (minDist_le_hammingDist pair.1 (Submodule.zero_mem _) (by decide)).trans_eq ?_
+  rw [show hammingDist (![1, 2] : Fin 2 → ZMod 3) 0 = 2 by decide]
+  rfl
 
 /-! ### Reed–Muller codes over `ZMod 3` -/
 
